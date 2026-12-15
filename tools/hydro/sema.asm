@@ -28,6 +28,29 @@ contract set_prim_type
     stack_net 0
 end
 
+contract set_vec_type
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_vec_type
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract vec_type_for
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract is_int_type
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -47,7 +70,6 @@ end
 contract mark_mod_uses_fp
     inputs    state
     clobbers  abi.t0, abi.t1, flags
-    stack_max 0
     stack_net 0
 end
 
@@ -78,6 +100,13 @@ contract is_scalar_type
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
+    stack_net 0
+end
+
+contract concretize_untyped
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -283,6 +312,12 @@ contract check_intrinsic_call
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract check_vec_ctor
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 
 // ---- String Constants ----
 
@@ -299,6 +334,20 @@ t_usize:  byte "usize", 0
 t_isize:  byte "isize", 0
 t_f32:    byte "f32", 0
 t_f64:    byte "f64", 0
+t_f32x2:  byte "f32x2", 0
+t_f32x3:  byte "f32x3", 0
+t_f32x4:  byte "f32x4", 0
+t_i32x2:  byte "i32x2", 0
+t_i32x3:  byte "i32x3", 0
+t_i32x4:  byte "i32x4", 0
+t_u32x2:  byte "u32x2", 0
+t_u32x3:  byte "u32x3", 0
+t_u32x4:  byte "u32x4", 0
+
+i_dot:                 byte "dot", 0
+i_min:                 byte "min", 0
+i_max:                 byte "max", 0
+i_clamp:               byte "clamp", 0
 
 i_bswap16:             byte "bswap16", 0
 i_bswap32:             byte "bswap32", 0
@@ -389,6 +438,9 @@ m_ns_collision: byte "namespace member collides with top-level mangled symbol", 
 m_rec_missing:  byte "missing field in struct literal (use '..0' to zero-initialize)", 0
 m_rec_redund:   byte "redundant '..0' when all struct fields are initialized", 0
 m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
+m_bad_swizzle:  byte "invalid vector swizzle", 0
+m_bad_vec_ctor: byte "invalid vector constructor arguments", 0
+m_vec_ret2:     byte "2-value return cannot contain 3-lane or 4-lane vector type", 0
 
 align 4
 
@@ -453,7 +505,36 @@ set_prim_type:
         ret
     end
 
-// init_types(): pre-populate TY_ID_VOID..TY_ID_NIL and cache *const u8
+// set_vec_type(id: arg0, size: arg1, elem: arg2, count: arg3)
+set_vec_type:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        t0 := a0
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
+        t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
+        t0 += t1
+        t1 = 0
+        mem64[t0 + 0] = t1
+        mem64[t0 + 8] = t1
+        mem64[t0 + 16] = t1
+        mem64[t0 + 24] = t1
+        t1 = defs.TY_VEC
+        mem32[t0 + defs.TypeDesc.kind] = t1:32
+        mem32[t0 + defs.TypeDesc.size] = a1:32
+        t1 = 4
+        mem32[t0 + defs.TypeDesc.align] = t1:32
+        mem32[t0 + defs.TypeDesc.elem] = a2:32
+        mem32[t0 + defs.TypeDesc.count] = a3:32
+        ret
+    end
+
+// init_types(): pre-populate TY_ID_VOID..TY_ID_U32X4 and cache *const u8
 init_types:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
@@ -544,6 +625,51 @@ init_types:
             a2 = 8
             a3 = 8
             invoke set_prim_type
+            a0 = defs.TY_ID_F32X2
+            a1 = 8
+            a2 = defs.TY_ID_F32
+            a3 = 2
+            invoke set_vec_type
+            a0 = defs.TY_ID_F32X3
+            a1 = 12
+            a2 = defs.TY_ID_F32
+            a3 = 3
+            invoke set_vec_type
+            a0 = defs.TY_ID_F32X4
+            a1 = 16
+            a2 = defs.TY_ID_F32
+            a3 = 4
+            invoke set_vec_type
+            a0 = defs.TY_ID_I32X2
+            a1 = 8
+            a2 = defs.TY_ID_I32
+            a3 = 2
+            invoke set_vec_type
+            a0 = defs.TY_ID_I32X3
+            a1 = 12
+            a2 = defs.TY_ID_I32
+            a3 = 3
+            invoke set_vec_type
+            a0 = defs.TY_ID_I32X4
+            a1 = 16
+            a2 = defs.TY_ID_I32
+            a3 = 4
+            invoke set_vec_type
+            a0 = defs.TY_ID_U32X2
+            a1 = 8
+            a2 = defs.TY_ID_U32
+            a3 = 2
+            invoke set_vec_type
+            a0 = defs.TY_ID_U32X3
+            a1 = 12
+            a2 = defs.TY_ID_U32
+            a3 = 3
+            invoke set_vec_type
+            a0 = defs.TY_ID_U32X4
+            a1 = 16
+            a2 = defs.TY_ID_U32
+            a3 = 4
+            invoke set_vec_type
             t0 = defs.TY_FIRST_USER
             mem64[state + defs.State.type_cnt] = t0
             t0 = mem64[state + defs.State.sym_cnt]
@@ -623,23 +749,110 @@ is_float_type:
         ret
     end
 
-// mark_mod_uses_fp(): sets NFLG_USES_FP on root NK_MODULE node
+// is_vec_type(tid: arg0) -> bool: ret0
+is_vec_type:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        if a0 == 0 then
+            r0 = 0
+            ret
+        end
+        t0 := a0
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
+        t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
+        t0 += t1
+        t1:32 = mem32[t0 + defs.TypeDesc.kind]
+        if t1 == defs.TY_VEC then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
+
+// vec_type_for(elem_tid: arg0, lanes: arg1 [2..4]) -> vec_tid: ret0
+vec_type_for:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0
+        if a1 <u 2 then
+            r0 = 0
+            ret
+        end
+        if a1 >u 4 then
+            r0 = 0
+            ret
+        end
+        t0 := a1
+        t0 -= 2
+        if a0 == defs.TY_ID_F32 then
+            r0 = defs.TY_ID_F32X2
+            r0 += t0
+            ret
+        elseif a0 == defs.TY_ID_I32 then
+            r0 = defs.TY_ID_I32X2
+            r0 += t0
+            ret
+        elseif a0 == defs.TY_ID_U32 then
+            r0 = defs.TY_ID_U32X2
+            r0 += t0
+            ret
+        end
+        r0 = 0
+        ret
+    end
+
+// mark_mod_uses_fp(): sets NFLG_USES_FP on root NK_MODULE node and SFLG_FP_CLOBBERS on cur_fn_node sym
 mark_mod_uses_fp:
     do
-        let t0 @ abi.t0, t1 @ abi.t1
-        t0 = mem64[state + defs.State.root_node]
-        if t0 ~= 0 then
-            t0 >>= defs.NODE_PAGE_SHIFT
-            t0 <<= 3
-            t1 = mem64[state + defs.State.nodes]
-            t1 = mem64[t1 + t0]
+        let t0 @ abi.t0, t1 @ abi.t1, s_fn @ abi.s0
+        frame save abi.lr, abi.s0, align 16
             t0 = mem64[state + defs.State.root_node]
-            t0 &= defs.NODE_PAGE_MASK
-            t0 <<= 6
-            t0 += t1
-            t1:32 = mem32[t0 + defs.AstNode.flags]
-            t1 |= defs.NFLG_USES_FP
-            mem32[t0 + defs.AstNode.flags] = t1:32
+            if t0 ~= 0 then
+                t0 >>= defs.NODE_PAGE_SHIFT
+                t0 <<= 3
+                t1 = mem64[state + defs.State.nodes]
+                t1 = mem64[t1 + t0]
+                t0 = mem64[state + defs.State.root_node]
+                t0 &= defs.NODE_PAGE_MASK
+                t0 <<= 6
+                t0 += t1
+                t1:32 = mem32[t0 + defs.AstNode.flags]
+                t1 |= defs.NFLG_USES_FP
+                mem32[t0 + defs.AstNode.flags] = t1:32
+            end
+            t0 = mem64[state + defs.State.cur_fn_node]
+            if t0 ~= 0 then
+                t0 >>= defs.NODE_PAGE_SHIFT
+                t0 <<= 3
+                t1 = mem64[state + defs.State.nodes]
+                t1 = mem64[t1 + t0]
+                t0 = mem64[state + defs.State.cur_fn_node]
+                t0 &= defs.NODE_PAGE_MASK
+                t0 <<= 6
+                t0 += t1
+                s_fn:32 = mem32[t0 + defs.AstNode.d]
+                if s_fn ~= 0 then
+                    t0 := s_fn
+                    t0 >>= defs.SYM_PAGE_SHIFT
+                    t0 <<= 3
+                    t1 = mem64[state + defs.State.syms]
+                    t1 = mem64[t1 + t0]
+                    t0 := s_fn
+                    t0 &= defs.SYM_PAGE_MASK
+                    t0 <<= 6
+                    t0 += t1
+                    t1:32 = mem32[t0 + defs.Sym.flags]
+                    t1 |= defs.SFLG_FP_CLOBBERS
+                    mem32[t0 + defs.Sym.flags] = t1:32
+                end
+            end
         end
         ret
     end
@@ -895,10 +1108,48 @@ is_scalar_type:
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
         match t1
-        when defs.TY_STRUCT, defs.TY_ARRAY, defs.TY_VOID then
+        when defs.TY_STRUCT, defs.TY_ARRAY, defs.TY_VOID, defs.TY_VEC then
             r0 = 0
         else
             r0 = 1
+        end
+        ret
+    end
+
+// concretize_untyped(node_id: arg0, target_tid: arg1) — recursively patches TY_ID_UNTYPED_FLOAT/INT to target_tid
+concretize_untyped:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_np @ abi.s0, s_tid @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a0 == 0 then
+                goto .done
+            end
+            s_tid := a1
+            invoke parser.node_ptr
+            s_np := r0
+            t0:32 = mem32[s_np + defs.AstNode.type_id]
+            if t0 == defs.TY_ID_UNTYPED_FLOAT then
+                goto .do_patch
+            elseif t0 == defs.TY_ID_UNTYPED_INT then
+            .do_patch:
+                mem32[s_np + defs.AstNode.type_id] = s_tid:32
+                t1:32 = mem32[s_np + defs.AstNode.kind]
+                if t1 == defs.NK_UNARY then
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_tid
+                    invoke concretize_untyped
+                elseif t1 == defs.NK_BINARY then
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_tid
+                    invoke concretize_untyped
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_tid
+                    invoke concretize_untyped
+                end
+            end
+        .done:
         end
         ret
     end
@@ -1740,6 +1991,30 @@ resolve_prim_name:
                     r0 = defs.TY_ID_USIZE
                     goto .ret
                 end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u32x2
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U32X2
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u32x3
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U32X3
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u32x4
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U32X4
+                    goto .ret
+                end
                 r0 = 0
                 goto .ret
             end
@@ -1784,6 +2059,30 @@ resolve_prim_name:
                     r0 = defs.TY_ID_ISIZE
                     goto .ret
                 end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i32x2
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I32X2
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i32x3
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I32X3
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i32x4
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I32X4
+                    goto .ret
+                end
                 r0 = 0
                 goto .ret
             end
@@ -1814,6 +2113,30 @@ resolve_prim_name:
                 invoke sys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F32
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_f32x2
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_F32X2
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_f32x3
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_F32X3
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_f32x4
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_F32X4
                     goto .ret
                 end
                 r0 = 0
@@ -1988,6 +2311,13 @@ resolve_type:
             s_res = 0
 
         .store:
+            if s_res ~= 0 then
+                a0 := s_res
+                invoke is_vec_type
+                if r0 ~= 0 then
+                    invoke mark_mod_uses_fp
+                end
+            end
             mem32[s_np + defs.AstNode.type_id] = s_res:32
             r0 := s_res
         .ret:
@@ -2984,6 +3314,24 @@ check_expr:
                                     invoke mark_mod_uses_fp
                                     goto .store
                                 end
+                                a0 := s_res
+                                invoke is_vec_type
+                                if r0 ~= 0 then
+                                    invoke mark_mod_uses_fp
+                                    goto .store
+                                end
+                            elseif t0 == defs.OP_BITNOT then
+                                a0 := s_res
+                                invoke is_vec_type
+                                if r0 ~= 0 then
+                                    a0 := s_res
+                                    invoke type_ptr
+                                    t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                                    if t1 ~= defs.TY_ID_F32 then
+                                        invoke mark_mod_uses_fp
+                                        goto .store
+                                    end
+                                end
                             end
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_unary
@@ -3152,6 +3500,12 @@ check_expr:
                         invoke is_float_type
                         if r0 ~= 0 then
                             invoke mark_mod_uses_fp
+                        else
+                            a0 = mem64[stack + frame.lt]
+                            invoke is_vec_type
+                            if r0 ~= 0 then
+                                invoke mark_mod_uses_fp
+                            end
                         end
 
                         // Reject aggregate == / ~= comparisons (comparing addresses silently is a bug)
@@ -3204,10 +3558,118 @@ check_expr:
                     a1 := s_hint
                 elseif a1 == defs.TY_ID_UNTYPED_FLOAT then
                     a1 := s_hint
+                else
+                    a0 := a1
+                    invoke is_vec_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.lt]
+                        invoke type_ptr
+                        a1:32 = mem32[r0 + defs.TypeDesc.elem]
+                    else
+                        a1 = mem64[stack + frame.lt]
+                    end
                 end
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke check_expr
                 mem64[stack + frame.rt] = r0
+
+                // Elementwise vector arithmetic: (V, V), (V, scalar), (scalar, V) for +, -, *, /
+                a0 = mem64[stack + frame.lt]
+                invoke is_vec_type
+                if r0 ~= 0 then
+                    goto .bin_vec
+                end
+                a0 = mem64[stack + frame.rt]
+                invoke is_vec_type
+                if r0 ~= 0 then
+                .bin_vec:
+                    t0 = mem64[stack + frame.tmp1]
+                    if t0 ~= defs.OP_ADD then
+                        if t0 ~= defs.OP_SUB then
+                            if t0 ~= defs.OP_MUL then
+                                if t0 ~= defs.OP_DIV then
+                                    a0 = mem64[stack + frame.line]
+                                    addr.near @a1, m_bad_binary
+                                    invoke sys.diag_err
+                                    s_res = 0
+                                    goto .store
+                                end
+                            end
+                        end
+                    end
+                    invoke mark_mod_uses_fp
+                    a0 = mem64[stack + frame.lt]
+                    invoke is_vec_type
+                    if r0 ~= 0 then
+                        s_res = mem64[stack + frame.lt]
+                        t1 = mem64[stack + frame.rt]
+                        if t1 == 0 then
+                            goto .store
+                        end
+                        if t1 == s_res then
+                            goto .store
+                        end
+                        a0 := s_res
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        mem64[stack + frame.tmp2] = t0
+                        t1 = mem64[stack + frame.rt]
+                        if t1 == defs.TY_ID_UNTYPED_INT then
+                            if t0 == defs.TY_ID_I32 then
+                                goto .bin_vec_fix_r
+                            elseif t0 == defs.TY_ID_U32 then
+                            .bin_vec_fix_r:
+                                a0:32 = mem32[s_np + defs.AstNode.b]
+                                a1 = mem64[stack + frame.tmp2]
+                                invoke concretize_untyped
+                                goto .store
+                            end
+                        elseif t1 == defs.TY_ID_UNTYPED_FLOAT then
+                            if t0 == defs.TY_ID_F32 then
+                                goto .bin_vec_fix_r
+                            end
+                        end
+                        if t1 ~= t0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_bad_binary
+                            invoke sys.diag_err
+                        end
+                        goto .store
+                    else
+                        // (scalar, V)
+                        s_res = mem64[stack + frame.rt]
+                        t1 = mem64[stack + frame.lt]
+                        if t1 == 0 then
+                            goto .store
+                        end
+                        a0 := s_res
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        mem64[stack + frame.tmp2] = t0
+                        t1 = mem64[stack + frame.lt]
+                        if t1 == defs.TY_ID_UNTYPED_INT then
+                            if t0 == defs.TY_ID_I32 then
+                                goto .bin_vec_fix_l
+                            elseif t0 == defs.TY_ID_U32 then
+                            .bin_vec_fix_l:
+                                a0:32 = mem32[s_np + defs.AstNode.a]
+                                a1 = mem64[stack + frame.tmp2]
+                                invoke concretize_untyped
+                                goto .store
+                            end
+                        elseif t1 == defs.TY_ID_UNTYPED_FLOAT then
+                            if t0 == defs.TY_ID_F32 then
+                                goto .bin_vec_fix_l
+                            end
+                        end
+                        if t1 ~= t0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_bad_binary
+                            invoke sys.diag_err
+                        end
+                        goto .store
+                    end
+                end
 
                 t0 = mem64[stack + frame.lt]
                 t1 = mem64[stack + frame.rt]
@@ -3226,17 +3688,7 @@ check_expr:
                     end
                 elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
                     if t1 == defs.TY_ID_UNTYPED_FLOAT then
-                        t0 = defs.TY_ID_F64
-                        mem64[stack + frame.lt] = t0
-                        mem64[stack + frame.rt] = t0
-                        a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke parser.node_ptr
-                        t0 = defs.TY_ID_F64
-                        mem32[r0 + defs.AstNode.type_id] = t0:32
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke parser.node_ptr
-                        t0 = defs.TY_ID_F64
-                        mem32[r0 + defs.AstNode.type_id] = t0:32
+                        // Keep TY_ID_UNTYPED_FLOAT so enclosing context (e.g. (1.0 + 1.0) * f32x4) can concretize to f32
                     else
                         a0 := t1
                         invoke is_float_type
@@ -3244,9 +3696,8 @@ check_expr:
                             t1 = mem64[stack + frame.rt]
                             mem64[stack + frame.lt] = t1
                             a0:32 = mem32[s_np + defs.AstNode.a]
-                            invoke parser.node_ptr
-                            t1 = mem64[stack + frame.rt]
-                            mem32[r0 + defs.AstNode.type_id] = t1:32
+                            a1 := t1
+                            invoke concretize_untyped
                         end
                     end
                 end
@@ -3293,17 +3744,21 @@ check_expr:
                             t0 = mem64[stack + frame.tmp1]
                             if t0 == defs.OP_DIV then
                                 if s_res ~= defs.TY_ID_UNTYPED_INT then
-                                    a0 := s_res
-                                    invoke is_int_type
-                                    if r0 == 0 then
+                                    if s_res == defs.TY_ID_UNTYPED_FLOAT then
+                                        invoke mark_mod_uses_fp
+                                    else
                                         a0 := s_res
-                                        invoke is_float_type
+                                        invoke is_int_type
                                         if r0 == 0 then
-                                            a0 = mem64[stack + frame.line]
-                                            addr.near @a1, m_bad_binary
-                                            invoke sys.diag_err
-                                        else
-                                            invoke mark_mod_uses_fp
+                                            a0 := s_res
+                                            invoke is_float_type
+                                            if r0 == 0 then
+                                                a0 = mem64[stack + frame.line]
+                                                addr.near @a1, m_bad_binary
+                                                invoke sys.diag_err
+                                            else
+                                                invoke mark_mod_uses_fp
+                                            end
                                         end
                                     end
                                 end
@@ -3323,6 +3778,9 @@ check_expr:
                                 if r0 == 0 then
                                     a0 := s_res
                                     invoke is_float_type
+                                    if s_res == defs.TY_ID_UNTYPED_FLOAT then
+                                        r0 = 1
+                                    end
                                     if r0 ~= 0 then
                                         t0 = mem64[stack + frame.tmp1]
                                         if t0 == defs.OP_ADD then
@@ -3560,7 +4018,7 @@ check_expr:
                 if s_res == 0 then
                     goto .store
                 end
-                // Auto-deref 1 level if *Struct or *const Struct
+                // Auto-deref 1 level if *Struct or *const Struct (or *Vec / *const Vec)
                 a0 := s_res
                 invoke is_ptr_type
                 if r0 ~= 0 then
@@ -3571,6 +4029,165 @@ check_expr:
                 a0 := s_res
                 invoke type_ptr
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_VEC then
+                    // Vector component access / swizzle (.xyzw / .rgba + optional '0'/'1')
+                    invoke mark_mod_uses_fp
+                    t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                    mem64[stack + frame.lt] = t0
+                    t0:32 = mem32[r0 + defs.TypeDesc.count]
+                    mem64[stack + frame.rt] = t0
+
+                    t0 = mem64[s_np + defs.AstNode.len]
+                    if t0 <u 1 then
+                        goto .bad_swz
+                    end
+                    if t0 >u 4 then
+                        goto .bad_swz
+                    end
+                    mem64[stack + frame.tmp1] = t0          // out_lanes (packed accumulator in tmp1)
+                    t1 = 0
+                    mem64[stack + frame.tmp2] = t1          // (set_mask | (seen_mask << 8) | (idx << 16))
+                .swz_lp:
+                    t1 = mem64[stack + frame.tmp2]
+                    t0 := t1
+                    t0 >>= 16
+                    a0 = mem64[s_np + defs.AstNode.len]
+                    if t0 >=u a0 then
+                        goto .swz_done
+                    end
+                    a1 = mem64[s_np + defs.AstNode.ptr]
+                    a1 += t0
+                    a1 = mem8[a1]
+                    // Decode char a1 -> a2 = lane (0..5), a0 = set_bit (0, 1, or 2)
+                    a0 = 0
+                    if a1 == 'x' then
+                        a2 = 0
+                        a0 = 1
+                    elseif a1 == 'y' then
+                        a2 = 1
+                        a0 = 1
+                    elseif a1 == 'z' then
+                        a2 = 2
+                        a0 = 1
+                    elseif a1 == 'w' then
+                        a2 = 3
+                        a0 = 1
+                    elseif a1 == 'r' then
+                        a2 = 0
+                        a0 = 2
+                    elseif a1 == 'g' then
+                        a2 = 1
+                        a0 = 2
+                    elseif a1 == 'b' then
+                        a2 = 2
+                        a0 = 2
+                    elseif a1 == 'a' then
+                        a2 = 3
+                        a0 = 2
+                    elseif a1 == '0' then
+                        a2 = 4
+                    elseif a1 == '1' then
+                        a2 = 5
+                    else
+                        goto .bad_swz
+                    end
+                    // Check mixed sets (xyzw vs rgba)
+                    t1 = mem64[stack + frame.tmp2]
+                    t0 := t1
+                    t0 &= 3
+                    t0 |= a0
+                    if t0 == 3 then
+                        goto .bad_swz
+                    end
+                    t1 |= a0
+                    mem64[stack + frame.tmp2] = t1
+
+                    // Check lane bounds & duplicate / const flags
+                    if a2 <u 4 then
+                        a0 = mem64[stack + frame.rt]
+                        if a2 >=u a0 then
+                            goto .bad_swz
+                        end
+                        // seen bit = 1 << (8 + lane)
+                        t0 = 1
+                        if a2 == 0 then
+                            t0 = 256
+                        elseif a2 == 1 then
+                            t0 = 512
+                        elseif a2 == 2 then
+                            t0 = 1024
+                        else
+                            t0 = 2048
+                        end
+                        t1 = mem64[stack + frame.tmp2]
+                        a0 := t1
+                        a0 &= t0
+                        if a0 ~= 0 then
+                            t0 = mem64[stack + frame.tmp1]
+                            a0 = 1
+                            a0 <<= 20                       // has_dup (1 << 20)
+                            t0 |= a0
+                            mem64[stack + frame.tmp1] = t0
+                        else
+                            t1 |= t0
+                            mem64[stack + frame.tmp2] = t1
+                        end
+                    else
+                        t0 = mem64[stack + frame.tmp1]
+                        a0 = 1
+                        a0 <<= 21                           // has_const (1 << 21)
+                        t0 |= a0
+                        mem64[stack + frame.tmp1] = t0
+                    end
+
+                    // Pack lane into tmp1 at bit (4 + idx*4)
+                    t1 = mem64[stack + frame.tmp2]
+                    t0 := t1
+                    t0 >>= 16
+                    if t0 == 0 then
+                        a2 <<= 4
+                    elseif t0 == 1 then
+                        a2 <<= 8
+                    elseif t0 == 2 then
+                        a2 <<= 12
+                    else
+                        a2 <<= 16
+                    end
+                    t0 = mem64[stack + frame.tmp1]
+                    t0 |= a2
+                    mem64[stack + frame.tmp1] = t0
+
+                    t1 = mem64[stack + frame.tmp2]
+                    a0 = 1
+                    a0 <<= 16                               // idx += 1
+                    t1 += a0
+                    mem64[stack + frame.tmp2] = t1
+                    goto .swz_lp
+
+                .swz_done:
+                    t0 = 1
+                    mem32[s_np + defs.AstNode.op] = t0:32
+                    t0 = 0
+                    mem32[s_np + defs.AstNode.d] = t0:32
+                    t0 = mem64[stack + frame.tmp1]
+                    mem64[s_np + defs.AstNode.val] = t0
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a0 = mem64[stack + frame.lt]
+                    if a1 == 1 then
+                        s_res := a0
+                    else
+                        invoke vec_type_for
+                        s_res := r0
+                    end
+                    goto .store
+
+                .bad_swz:
+                    a0 = mem64[stack + frame.line]
+                    addr.near @a1, m_bad_swizzle
+                    invoke sys.diag_err
+                    s_res = 0
+                    goto .store
+                end
                 if t0 ~= defs.TY_STRUCT then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_field
@@ -3663,7 +4280,27 @@ check_expr:
                     a0 = mem64[r0 + defs.AstNode.ptr]
                     invoke lookup_sym
                     if r0 == 0 then
-                        // Check built-in systems intrinsics before erroring
+                        // Check fixed vector constructor (f32x2..4, i32x2..4, u32x2..4)
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        invoke resolve_prim_name
+                        if r0 ~= 0 then
+                            mem64[stack + frame.tmp2] = r0
+                            a0 := r0
+                            invoke is_vec_type
+                            if r0 ~= 0 then
+                                t0 = defs.INTR_VEC_CTOR
+                                mem32[s_np + defs.AstNode.op] = t0:32
+                                a0 := s_np
+                                a1 = mem64[stack + frame.tmp2]
+                                a2 = mem64[stack + frame.line]
+                                invoke check_vec_ctor
+                                s_res := r0
+                                goto .store
+                            end
+                        end
+                        // Check built-in systems & vector intrinsics before erroring
                         t1 = mem64[stack + frame.tmp1]
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
@@ -3683,6 +4320,27 @@ check_expr:
                         s_res = 0
                         goto .store
                     end
+                    // Also allow calling a type alias to TY_VEC as a constructor (e.g. type Vec3 = f32x3; Vec3(...))
+                    mem64[stack + frame.tmp2] = r0
+                    a0 := r0
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_TYPE_ALIAS then
+                        a0:32 = mem32[r0 + defs.Sym.type_id]
+                        mem64[stack + frame.lt] = a0
+                        invoke is_vec_type
+                        if r0 ~= 0 then
+                            t0 = defs.INTR_VEC_CTOR
+                            mem32[s_np + defs.AstNode.op] = t0:32
+                            a0 := s_np
+                            a1 = mem64[stack + frame.lt]
+                            a2 = mem64[stack + frame.line]
+                            invoke check_vec_ctor
+                            s_res := r0
+                            goto .store
+                        end
+                    end
+                    r0 = mem64[stack + frame.tmp2]
                     mem32[s_np + defs.AstNode.d] = r0:32
                     t1 = mem64[stack + frame.tmp1]
                     mem32[t1 + defs.AstNode.d] = r0:32
@@ -4228,6 +4886,12 @@ check_expr:
                 invoke mark_mod_uses_fp
             elseif s_res == defs.TY_ID_F64 then
                 invoke mark_mod_uses_fp
+            elseif s_res ~= 0 then
+                a0 := s_res
+                invoke is_vec_type
+                if r0 ~= 0 then
+                    invoke mark_mod_uses_fp
+                end
             end
             r0 := s_res
         .ret:
@@ -4308,9 +4972,8 @@ check_stmt:
                         elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
                             s_tid = defs.TY_ID_F64
                             a0:32 = mem32[s_np + defs.AstNode.b]
-                            invoke parser.node_ptr
-                            t0 = defs.TY_ID_F64
-                            mem32[r0 + defs.AstNode.type_id] = t0:32
+                            a1 = defs.TY_ID_F64
+                            invoke concretize_untyped
                         elseif r0 == defs.TY_ID_NIL then
                             a0 := s_line
                             addr.near @a1, m_nil_noty
@@ -4660,18 +5323,32 @@ check_stmt:
                     mem64[stack + frame.tmp2] = t1
                     goto .chk_lval_chain
                 elseif t0 == defs.NK_FIELD then
-                    a0:32 = mem32[t1 + defs.AstNode.d]
-                    if a0 ~= 0 then
-                        invoke sym_ptr
-                        t0:32 = mem32[r0 + defs.Sym.kind]
-                        if t0 == defs.SYMK_CONST then
+                    // Check vector swizzle lvalue legality (no duplicate lanes, no '0'/'1' const lanes)
+                    t0:32 = mem32[t1 + defs.AstNode.op]
+                    if t0 == 1 then
+                        t0 = mem64[t1 + defs.AstNode.val]
+                        a0 = 3
+                        a0 <<= 20                           // (has_dup << 20) | (has_const << 21)
+                        t0 &= a0
+                        if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_not_lval
                             invoke sys.diag_err
-                        elseif t0 == defs.SYMK_ENUM_VAR then
-                            a0 := s_line
-                            addr.near @a1, m_not_lval
-                            invoke sys.diag_err
+                        end
+                    else
+                        a0:32 = mem32[t1 + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sym_ptr
+                            t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_CONST then
+                                a0 := s_line
+                                addr.near @a1, m_not_lval
+                                invoke sys.diag_err
+                            elseif t0 == defs.SYMK_ENUM_VAR then
+                                a0 := s_line
+                                addr.near @a1, m_not_lval
+                                invoke sys.diag_err
+                            end
                         end
                     end
                     // Walk nested field/index/deref lvalue chain to catch transitive *const / readonly writes
@@ -4742,6 +5419,9 @@ check_stmt:
                         end
                         break
                     else
+                        a0 := s_line
+                        addr.near @a1, m_not_lval
+                        invoke sys.diag_err
                         break
                     end
                 end
@@ -4749,8 +5429,76 @@ check_stmt:
 
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_tid
+                // For vector compound assign (`v += 1.0`), hint elem type so scalar literals concretize cleanly
+                t0 = mem64[stack + frame.tmp1]
+                if t0 ~= defs.TK_EQ then
+                    if s_tid ~= 0 then
+                        a0 := s_tid
+                        invoke is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_tid
+                            invoke type_ptr
+                            a1:32 = mem32[r0 + defs.TypeDesc.elem]
+                        else
+                            a1 := s_tid
+                        end
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                    end
+                end
                 invoke check_expr
-                a1 := r0
+                mem64[stack + frame.tmp3] = r0
+                // Check RHS compatibility (for vector compound assign, allow V or V.elem)
+                t0 = mem64[stack + frame.tmp1]
+                if t0 ~= defs.TK_EQ then
+                    a0 := s_tid
+                    invoke is_vec_type
+                    if r0 ~= 0 then
+                        // Allowed compound ops on TY_VEC: +=, -=, *=, /=
+                        t0 = mem64[stack + frame.tmp1]
+                        if t0 ~= defs.TK_PLUS_EQ then
+                            if t0 ~= defs.TK_MINUS_EQ then
+                                if t0 ~= defs.TK_STAR_EQ then
+                                    if t0 ~= defs.TK_SLASH_EQ then
+                                        a0 := s_line
+                                        addr.near @a1, m_bad_binary
+                                        invoke sys.diag_err
+                                    end
+                                end
+                            end
+                        end
+                        invoke mark_mod_uses_fp
+                        a0 := s_tid
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        t1 = mem64[stack + frame.tmp3]
+                        if t1 ~= 0 then
+                            if t1 ~= s_tid then
+                                if t1 == defs.TY_ID_UNTYPED_INT then
+                                    if t0 == defs.TY_ID_I32 then
+                                        goto .asgn_vec_fix_r
+                                    elseif t0 == defs.TY_ID_U32 then
+                                    .asgn_vec_fix_r:
+                                        a0:32 = mem32[s_np + defs.AstNode.b]
+                                        a1 := t0
+                                        invoke concretize_untyped
+                                        goto .ret
+                                    end
+                                elseif t1 == defs.TY_ID_UNTYPED_FLOAT then
+                                    if t0 == defs.TY_ID_F32 then
+                                        goto .asgn_vec_fix_r
+                                    end
+                                end
+                                if t1 ~= t0 then
+                                    a0 := s_line
+                                    addr.near @a1, m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                            end
+                        end
+                        goto .ret
+                    end
+                end
+                a1 = mem64[stack + frame.tmp3]
                 a0 := s_tid
                 invoke types_compatible
                 if r0 == 0 then
@@ -5363,6 +6111,8 @@ check_stmt:
                     if t0 == defs.TY_STRUCT then
                         goto .asm_in_bad
                     elseif t0 == defs.TY_ARRAY then
+                        goto .asm_in_bad
+                    elseif t0 == defs.TY_VEC then
                     .asm_in_bad:
                         a0 := s_line
                         addr.near @a1, m_agg_asm
@@ -5433,6 +6183,8 @@ check_stmt:
                                 if t0 == defs.TY_STRUCT then
                                     goto .asm_out_bad
                                 elseif t0 == defs.TY_ARRAY then
+                                    goto .asm_out_bad
+                                elseif t0 == defs.TY_VEC then
                                 .asm_out_bad:
                                     a0 := s_line
                                     addr.near @a1, m_agg_asm
@@ -6400,7 +7152,38 @@ layout_structs:
                     end
                 end
 
-                // Reject 2 returns and f32/f64 returns on export "c" / extern "c"
+                // Reject 2-value returns containing *x3 / *x4 vectors (which already use ret0+ret1)
+                r0 = mem64[stack + frame.falign]
+                if r0 ~= defs.TY_ID_VOID then
+                    a0 = mem64[stack + frame.fsize]
+                    if a0 ~= 0 then
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        a1:32 = mem32[r0 + defs.TypeDesc.size]
+                        if t0 == defs.TY_VEC then
+                            if a1 >u 8 then
+                                a0:32 = mem32[s_np + defs.AstNode.line]
+                                addr.near @a1, m_vec_ret2
+                                invoke sys.diag_err
+                            end
+                        end
+                    end
+                    a0 = mem64[stack + frame.falign]
+                    if a0 ~= 0 then
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        a1:32 = mem32[r0 + defs.TypeDesc.size]
+                        if t0 == defs.TY_VEC then
+                            if a1 >u 8 then
+                                a0:32 = mem32[s_np + defs.AstNode.line]
+                                addr.near @a1, m_vec_ret2
+                                invoke sys.diag_err
+                            end
+                        end
+                    end
+                end
+
+                // Reject 2 returns and f32/f64/vec returns on export "c" / extern "c"
                 t0:32 = mem32[s_np + defs.AstNode.flags]
                 t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
                 if t0 ~= 0 then
@@ -6415,6 +7198,9 @@ layout_structs:
                         invoke type_ptr
                         t0:32 = mem32[r0 + defs.TypeDesc.kind]
                         if t0 == defs.TY_FLOAT then
+                            goto .bad_c_ret_fp
+                        elseif t0 == defs.TY_VEC then
+                        .bad_c_ret_fp:
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_c_float
                             invoke sys.diag_err
@@ -6422,7 +7208,7 @@ layout_structs:
                     end
                 end
 
-                // Resolve param types and count params (reject aggregate struct/array by-value params, and f32/f64 on C ABI)
+                // Resolve param types and count params (reject aggregate struct/array by-value params, and f32/f64/vec on C ABI)
                 t0 = 0
                 mem64[stack + frame.fcnt] = t0
                 t0:32 = mem32[s_np + defs.AstNode.a]
@@ -6450,6 +7236,17 @@ layout_structs:
                         addr.near @a1, m_agg_sig
                         invoke sys.diag_err
                     elseif t0 == defs.TY_FLOAT then
+                        goto .chk_c_prm_fp
+                    elseif t0 == defs.TY_VEC then
+                        // Mark function sym SFLG_FP_CLOBBERS when any param is TY_VEC
+                        a0:32 = mem32[s_np + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sym_ptr
+                            a1:32 = mem32[r0 + defs.Sym.flags]
+                            a1 |= defs.SFLG_FP_CLOBBERS
+                            mem32[r0 + defs.Sym.flags] = a1:32
+                        end
+                    .chk_c_prm_fp:
                         t0:32 = mem32[s_np + defs.AstNode.flags]
                         t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
                         if t0 ~= 0 then
@@ -6854,8 +7651,8 @@ lookup_intrinsic:
             s_ptr := a0
             s_len := a1
 
-            // Fast-path length filter (shortest is "clz32" = 5, longest is "atomic_fetch_add_u64" = 20)
-            if s_len <u 5 then
+            // Fast-path length filter (shortest is "dot"/"min"/"max" = 3, longest is "atomic_fetch_add_u64" = 20)
+            if s_len <u 3 then
                 r0 = 0
                 goto .ret
             end
@@ -6864,6 +7661,38 @@ lookup_intrinsic:
                 goto .ret
             end
 
+            addr.near @a2, i_dot
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_VEC_DOT
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_min
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_VEC_MIN
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_max
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_VEC_MAX
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_clamp
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_VEC_CLAMP
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
             addr.near @a2, i_bswap16
             invoke sys.streq_cstr
             if r0 ~= 0 then
@@ -7116,6 +7945,140 @@ check_intrinsic_call:
             mem64[stack + frame.a1t] = t0
             mem64[stack + frame.a2t] = t0
             s_ret = defs.TY_ID_VOID
+
+            // Vector builtins: dot(a, b), min(a, b), max(a, b), clamp(v, lo, hi)
+            if s_intr >=u defs.INTR_VEC_DOT then
+                if s_intr <=u defs.INTR_VEC_CLAMP then
+                    invoke mark_mod_uses_fp
+                    if s_intr == defs.INTR_VEC_CLAMP then
+                        t1 = 3
+                    else
+                        t1 = 2
+                    end
+                    mem64[stack + frame.argc] = t1
+                    t0:32 = mem32[s_np + defs.AstNode.c]
+                    if t0 ~= t1 then
+                        a0 := s_line
+                        addr.near @a1, m_bad_argc
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
+                    // Arg 0: must be TY_VEC
+                    s_arg:32 = mem32[s_np + defs.AstNode.b]
+                    a0 := s_arg
+                    a1 = 0
+                    invoke check_expr
+                    mem64[stack + frame.aty] = r0
+                    if r0 == 0 then
+                        r0 = 0
+                        goto .ret
+                    end
+                    a0 := r0
+                    invoke is_vec_type
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_ty_mismatch
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
+                    a0 = mem64[stack + frame.aty]
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                    mem64[stack + frame.a1t] = t0           // elem_tid
+                    if s_intr == defs.INTR_VEC_DOT then
+                        s_ret := t0
+                    else
+                        s_ret = mem64[stack + frame.aty]
+                    end
+
+                    // Arg 1: for dot/min/max must be exact V; for clamp may be V or scalar elem
+                    a0 := s_arg
+                    invoke parser.node_ptr
+                    s_arg:32 = mem32[r0 + defs.AstNode.next]
+                    a0 := s_arg
+                    if s_intr == defs.INTR_VEC_CLAMP then
+                        a1 = mem64[stack + frame.a1t]
+                    else
+                        a1 = mem64[stack + frame.aty]
+                    end
+                    invoke check_expr
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.aty]
+                        if r0 ~= t0 then
+                            if s_intr == defs.INTR_VEC_CLAMP then
+                                t1 = mem64[stack + frame.a1t]
+                                if r0 == defs.TY_ID_UNTYPED_INT then
+                                    if t1 == defs.TY_ID_I32 then
+                                        goto .vec_c1_fix
+                                    elseif t1 == defs.TY_ID_U32 then
+                                    .vec_c1_fix:
+                                        a0 := s_arg
+                                        a1 = mem64[stack + frame.a1t]
+                                        invoke concretize_untyped
+                                        goto .vec_c1_ok
+                                    end
+                                elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
+                                    if t1 == defs.TY_ID_F32 then
+                                        goto .vec_c1_fix
+                                    end
+                                end
+                                if r0 ~= t1 then
+                                    a0 := s_line
+                                    addr.near @a1, m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                            .vec_c1_ok:
+                            else
+                                a0 := s_line
+                                addr.near @a1, m_ty_mismatch
+                                invoke sys.diag_err
+                            end
+                        end
+                    end
+
+                    // Arg 2 (clamp only): V or scalar elem
+                    if s_intr == defs.INTR_VEC_CLAMP then
+                        a0 := s_arg
+                        invoke parser.node_ptr
+                        s_arg:32 = mem32[r0 + defs.AstNode.next]
+                        a0 := s_arg
+                        a1 = mem64[stack + frame.a1t]
+                        invoke check_expr
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.aty]
+                            if r0 ~= t0 then
+                                t1 = mem64[stack + frame.a1t]
+                                if r0 == defs.TY_ID_UNTYPED_INT then
+                                    if t1 == defs.TY_ID_I32 then
+                                        goto .vec_c2_fix
+                                    elseif t1 == defs.TY_ID_U32 then
+                                    .vec_c2_fix:
+                                        a0 := s_arg
+                                        a1 = mem64[stack + frame.a1t]
+                                        invoke concretize_untyped
+                                        goto .vec_c2_ok
+                                    end
+                                elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
+                                    if t1 == defs.TY_ID_F32 then
+                                        goto .vec_c2_fix
+                                    end
+                                end
+                                if r0 ~= t1 then
+                                    a0 := s_line
+                                    addr.near @a1, m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                            .vec_c2_ok:
+                            end
+                        end
+                    end
+
+                    r0 := s_ret
+                    goto .ret
+                end
+            end
 
             match s_intr
             when defs.INTR_BSWAP16 then
@@ -7435,6 +8398,140 @@ check_intrinsic_call:
             end
 
             r0 := s_ret
+        .ret:
+        end
+        ret
+    end
+
+// check_vec_ctor(call_np: arg0, vec_tid: arg1, line: arg2) -> vec_tid: ret0
+// Supports splat V(s), identity V(v), component V(x,y,..), and flattening V(rgb, 1.0) / V(a.xy, b.zw).
+check_vec_ctor:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_np @ abi.s0, s_vtid @ abi.s1, s_line @ abi.s2, s_arg @ abi.s3, s_lanes @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(elem: u64, want: u64, argc: u64, aty: u64), align 16
+            s_np := a0
+            s_vtid := a1
+            s_line := a2
+            invoke mark_mod_uses_fp
+
+            a0 := s_vtid
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.elem]
+            mem64[stack + frame.elem] = t0
+            t0:32 = mem32[r0 + defs.TypeDesc.count]
+            mem64[stack + frame.want] = t0
+
+            t0:32 = mem32[s_np + defs.AstNode.c]
+            mem64[stack + frame.argc] = t0
+            if t0 == 0 then
+                a0 := s_line
+                addr.near @a1, m_bad_argc
+                invoke sys.diag_err
+                r0 := s_vtid
+                goto .ret
+            end
+
+            s_arg:32 = mem32[s_np + defs.AstNode.b]
+            if t0 == 1 then
+                // Single-arg: splat scalar (elem) OR identity vector (s_vtid)
+                a0 := s_arg
+                a1 = mem64[stack + frame.elem]
+                invoke check_expr
+                mem64[stack + frame.aty] = r0
+                if r0 ~= 0 then
+                    if r0 ~= s_vtid then
+                        t1 = mem64[stack + frame.elem]
+                        if r0 == defs.TY_ID_UNTYPED_INT then
+                            if t1 == defs.TY_ID_I32 then
+                                goto .ctor1_fix
+                            elseif t1 == defs.TY_ID_U32 then
+                            .ctor1_fix:
+                                a0 := s_arg
+                                a1 = mem64[stack + frame.elem]
+                                invoke concretize_untyped
+                                goto .ctor1_ok
+                            end
+                        elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
+                            if t1 == defs.TY_ID_F32 then
+                                goto .ctor1_fix
+                            end
+                        end
+                        if r0 ~= t1 then
+                            a0 := s_line
+                            addr.near @a1, m_bad_vec_ctor
+                            invoke sys.diag_err
+                        end
+                    .ctor1_ok:
+                    end
+                end
+                r0 := s_vtid
+                goto .ret
+            end
+
+            // Multi-arg: component / flattening constructor; total lanes must equal want
+            s_lanes = 0
+            while s_arg ~= 0 do
+                a0 := s_arg
+                a1 = mem64[stack + frame.elem]
+                invoke check_expr
+                mem64[stack + frame.aty] = r0
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke is_vec_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.aty]
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        t1 = mem64[stack + frame.elem]
+                        if t0 ~= t1 then
+                            a0 := s_line
+                            addr.near @a1, m_bad_vec_ctor
+                            invoke sys.diag_err
+                            a0 = mem64[stack + frame.aty]
+                            invoke type_ptr
+                        end
+                        t0:32 = mem32[r0 + defs.TypeDesc.count]
+                        s_lanes += t0
+                    else
+                        r0 = mem64[stack + frame.aty]
+                        t1 = mem64[stack + frame.elem]
+                        if r0 == defs.TY_ID_UNTYPED_INT then
+                            if t1 == defs.TY_ID_I32 then
+                                goto .ctor_fix
+                            elseif t1 == defs.TY_ID_U32 then
+                            .ctor_fix:
+                                a0 := s_arg
+                                a1 = mem64[stack + frame.elem]
+                                invoke concretize_untyped
+                                goto .ctor_sc_ok
+                            end
+                        elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
+                            if t1 == defs.TY_ID_F32 then
+                                goto .ctor_fix
+                            end
+                        end
+                        if r0 ~= t1 then
+                            a0 := s_line
+                            addr.near @a1, m_bad_vec_ctor
+                            invoke sys.diag_err
+                        end
+                    .ctor_sc_ok:
+                        s_lanes += 1
+                    end
+                end
+                a0 := s_arg
+                invoke parser.node_ptr
+                s_arg:32 = mem32[r0 + defs.AstNode.next]
+            end
+            t0 = mem64[stack + frame.want]
+            if s_lanes ~= t0 then
+                a0 := s_line
+                addr.near @a1, m_bad_vec_ctor
+                invoke sys.diag_err
+            end
+            r0 := s_vtid
         .ret:
         end
         ret

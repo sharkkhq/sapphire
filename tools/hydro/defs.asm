@@ -139,6 +139,7 @@ struct State, layout=c
     inl_sym:         u32[6]
     inl_kind:        u8[8]
     inl_val:         u64[6]
+    cur_vdepth:      u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -417,6 +418,11 @@ INTR_ATOMIC_CAS_U32      = 26
 INTR_ATOMIC_CAS_U64      = 27
 INTR_ATOMIC_FETCH_ADD_U32 = 28
 INTR_ATOMIC_FETCH_ADD_U64 = 29
+INTR_VEC_CTOR            = 30
+INTR_VEC_DOT             = 31
+INTR_VEC_MIN             = 32
+INTR_VEC_MAX             = 33
+INTR_VEC_CLAMP           = 34
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0
@@ -455,6 +461,7 @@ TY_UNTYPED_INT  = 9     // untyped integer literal
 TY_NIL          = 10    // untyped nil pointer
 TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem = first SYMK_ENUM_VAR)
 TY_UNTYPED_FLOAT = 12   // untyped float literal
+TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -474,7 +481,16 @@ TY_ID_F64         = 13
 TY_ID_UNTYPED_INT = 14
 TY_ID_NIL         = 15
 TY_ID_UNTYPED_FLOAT = 16
-TY_FIRST_USER     = 17
+TY_ID_F32X2       = 17
+TY_ID_F32X3       = 18
+TY_ID_F32X4       = 19
+TY_ID_I32X2       = 20
+TY_ID_I32X3       = 21
+TY_ID_I32X4       = 22
+TY_ID_U32X2       = 23
+TY_ID_U32X3       = 24
+TY_ID_U32X4       = 25
+TY_FIRST_USER     = 26
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c

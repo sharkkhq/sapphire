@@ -461,6 +461,1671 @@ emit_fp_mem:
         ret
     end
 
+// ---- Issue #164: Fixed SIMD Vector Codegen Helpers (volatile xmm0..xmm3 / v0..v3 only) ----
+
+// emit_vec_load_ptr(vreg: arg0 [0..1], base_is_t1: arg1 [0=t0, 1=t1], lanes: arg2 [2..4])
+contract emit_vec_load_ptr
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_load_ptr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let s_v @ abi.s0, s_t1 @ abi.s1, s_n @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_v := a0
+            s_t1 := a1
+            s_n := a2
+            if s_n == 2 then
+                addr.near @a0, s_vec_ld8_t0
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_ld8_a64_t0
+                else
+                    addr.near @a0, s_vec_ld8_a64_t1
+                end
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_ld8_x86_t0
+                else
+                    addr.near @a0, s_vec_ld8_x86_t1
+                end
+                invoke sys.out_cstr
+            elseif s_n == 3 then
+                if s_t1 == 0 then
+                    if s_v == 0 then
+                        addr.near @a0, s_vec_ld12_t0_0
+                    else
+                        addr.near @a0, s_vec_ld12_t0_1
+                    end
+                else
+                    if s_v == 0 then
+                        addr.near @a0, s_vec_ld12_t1_0
+                    else
+                        addr.near @a0, s_vec_ld12_t1_1
+                    end
+                end
+                invoke sys.out_cstr
+            else
+                addr.near @a0, s_vec_ld16_a64
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_ld16_x86_t0
+                else
+                    addr.near @a0, s_vec_ld16_x86_t1
+                end
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_ld8_x86_t0
+                else
+                    addr.near @a0, s_vec_ld8_x86_t1
+                end
+                invoke sys.out_cstr
+            end
+        end
+        ret
+    end
+
+// emit_vec_store_ptr(vreg: arg0 [0..1], base_is_t1: arg1 [0=t0, 1=t1], lanes: arg2 [2..4])
+contract emit_vec_store_ptr
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_store_ptr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let s_v @ abi.s0, s_t1 @ abi.s1, s_n @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_v := a0
+            s_t1 := a1
+            s_n := a2
+            if s_n == 2 then
+                addr.near @a0, s_vec_st8_a64
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_st8_x86_t0
+                else
+                    addr.near @a0, s_vec_st8_x86_t1
+                end
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                invoke sys.out_nl
+                addr.near @a0, s_end_nl
+                invoke sys.out_cstr
+            elseif s_n == 3 then
+                if s_t1 == 0 then
+                    if s_v == 0 then
+                        addr.near @a0, s_vec_st12_t0_0
+                    else
+                        addr.near @a0, s_vec_st12_t0_1
+                    end
+                else
+                    if s_v == 0 then
+                        addr.near @a0, s_vec_st12_t1_0
+                    else
+                        addr.near @a0, s_vec_st12_t1_1
+                    end
+                end
+                invoke sys.out_cstr
+            else
+                addr.near @a0, s_vec_st16_a64
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                if s_t1 == 0 then
+                    addr.near @a0, s_vec_st16_x86_t0
+                else
+                    addr.near @a0, s_vec_st16_x86_t1
+                end
+                invoke sys.out_cstr
+                a0 := s_v
+                invoke sys.out_u64
+                invoke sys.out_nl
+                addr.near @a0, s_end_nl
+                invoke sys.out_cstr
+            end
+        end
+        ret
+    end
+
+// emit_vec_splat_t0(vreg: arg0 [0..1])
+contract emit_vec_splat_t0
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_splat_t0:
+    do
+        let a0 @ abi.arg0
+        frame save abi.lr, align 16
+            if a0 == 0 then
+                addr.near @a0, s_vec_splat_0
+            else
+                addr.near @a0, s_vec_splat_1
+            end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_vec_extract_t0(lane: arg0 [0..3]) — extracts lane from v0/xmm0 into t0:32
+contract emit_vec_extract_t0
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_extract_t0:
+    do
+        let a0 @ abi.arg0
+        let s_ln @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ln := a0
+            if s_ln == 0 then
+                addr.near @a0, s_vec_ext0_t0
+                invoke sys.out_cstr
+            else
+                addr.near @a0, s_vec_extk_a64
+                invoke sys.out_cstr
+                a0 := s_ln
+                invoke sys.out_u64
+                addr.near @a0, s_vec_extk_x86
+                invoke sys.out_cstr
+                a0 := s_ln
+                invoke sys.out_u64
+                addr.near @a0, s_vec_extk_end
+                invoke sys.out_cstr
+            end
+        end
+        ret
+    end
+
+// emit_vec_alu(op: arg0 [OP_ADD/SUB/MUL/DIV], elem_tid: arg1, lanes: arg2, vdepth: arg3) — v0 = op(v0, v1)
+contract emit_vec_alu
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_alu:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let s_op @ abi.s0, s_el @ abi.s1, s_n @ abi.s2, s_vd @ abi.s3, s_i @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_op := a0
+            s_el := a1
+            s_n := a2
+            s_vd := a3
+            if s_el == defs.TY_ID_F32 then
+                match s_op
+                when defs.OP_ADD then
+                    addr.near @a0, s_vec_fadd
+                when defs.OP_SUB then
+                    addr.near @a0, s_vec_fsub
+                when defs.OP_MUL then
+                    addr.near @a0, s_vec_fmul
+                else
+                    addr.near @a0, s_vec_fdiv
+                end
+                invoke sys.out_cstr
+                goto .done
+            end
+            if s_op == defs.OP_ADD then
+                addr.near @a0, s_vec_iadd
+                invoke sys.out_cstr
+                goto .done
+            elseif s_op == defs.OP_SUB then
+                addr.near @a0, s_vec_isub
+                invoke sys.out_cstr
+                goto .done
+            elseif s_op == defs.OP_MUL then
+                addr.near @a0, s_vec_imul
+                invoke sys.out_cstr
+                goto .done
+            end
+            // Integer OP_DIV: non-trapping lane-wise via int_divmod (frame.v<vd> = lhs/out, frame.v<vd+1> = rhs)
+            addr.near @a0, s_addr_t1_v
+            invoke sys.out_cstr
+            a0 := s_vd
+            invoke sys.out_u64
+            invoke sys.out_nl
+            a0 = 0
+            a1 = 1
+            a2 := s_n
+            invoke emit_vec_store_ptr
+
+            addr.near @a0, s_addr_t1_v
+            invoke sys.out_cstr
+            a0 := s_vd
+            a0 += 1
+            invoke sys.out_u64
+            invoke sys.out_nl
+            a0 = 1
+            a1 = 1
+            a2 := s_n
+            invoke emit_vec_store_ptr
+
+            s_i = 0
+            while s_i <u s_n do
+                // t0 = lhs[i]
+                addr.near @a0, s_addr_t1_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                invoke sys.out_u64
+                invoke sys.out_nl
+                if s_i == 0 then
+                    addr.near @a0, s_t0_ld32_t1
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_t0_ld32_t1_p
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a0 <<= 2
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                end
+                if s_el == defs.TY_ID_I32 then
+                    a0 = defs.TY_ID_I32
+                    invoke normalize_t0
+                end
+                // t1 = rhs[i]
+                addr.near @a0, s_addr_t1_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                a0 += 1
+                invoke sys.out_u64
+                invoke sys.out_nl
+                if s_i == 0 then
+                    addr.near @a0, s_t1_ld32_t1
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_t1_ld32_t1_p
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a0 <<= 2
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                end
+                if s_el == defs.TY_ID_I32 then
+                    addr.near @a0, s_t1_sext32
+                    invoke sys.out_cstr
+                end
+                a0 = defs.OP_DIV
+                a1 := s_el
+                invoke int_divmod
+                // Store lane result t0:32 into frame.v<vd>[i]
+                addr.near @a0, s_addr_t1_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                invoke sys.out_u64
+                invoke sys.out_nl
+                if s_i == 0 then
+                    addr.near @a0, s_st_32
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_st32_off
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a0 <<= 2
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+                end
+                s_i += 1
+            end
+            addr.near @a0, s_addr_t0_v
+            invoke sys.out_cstr
+            a0 := s_vd
+            invoke sys.out_u64
+            invoke sys.out_nl
+            a0 = 0
+            a1 = 0
+            a2 := s_n
+            invoke emit_vec_load_ptr
+        .done:
+        end
+        ret
+    end
+
+// emit_vec_minmax(is_max: arg0 [0=min, 1=max], elem_tid: arg1) — v0 = min/max(v0, v1)
+contract emit_vec_minmax
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_minmax:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        frame save abi.lr, align 16
+            if a1 == defs.TY_ID_F32 then
+                if a0 == 0 then
+                    addr.near @a0, s_vec_fmin
+                else
+                    addr.near @a0, s_vec_fmax
+                end
+            elseif a1 == defs.TY_ID_I32 then
+                if a0 == 0 then
+                    addr.near @a0, s_vec_smin
+                else
+                    addr.near @a0, s_vec_smax
+                end
+            else
+                if a0 == 0 then
+                    addr.near @a0, s_vec_umin
+                else
+                    addr.near @a0, s_vec_umax
+                end
+            end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_vec_swizzle(packed: arg0, elem_tid: arg1, vdepth: arg2) — swizzles v0 in-place
+contract emit_vec_swizzle
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_swizzle:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let s_pk @ abi.s0, s_el @ abi.s1, s_vd @ abi.s2, s_n @ abi.s3, s_i @ abi.s4
+        let tmp @ abi.t0, tmp2 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(imm: u64), align 16
+            s_pk := a0
+            s_el := a1
+            s_vd := a2
+            s_n := s_pk
+            s_n &= 15
+            tmp := s_pk
+            tmp >>= 21
+            tmp &= 1
+            if tmp == 0 then
+                // Pure lane permutation: NEON ins v2.s[i], v0.s[l_i] / SSE2 pshufd xmm0, xmm0, imm8
+                addr.near @a0, s_vec_swz_a64_p
+                invoke sys.out_cstr
+                tmp = 0
+                mem64[stack + frame.imm] = tmp
+                s_i = 0
+                while s_i <u s_n do
+                    addr.near @a0, s_vec_swz_ins1
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    invoke sys.out_u64
+                    addr.near @a0, s_vec_swz_ins2
+                    invoke sys.out_cstr
+                    tmp := s_pk
+                    if s_i == 0 then
+                        tmp >>= 4
+                    elseif s_i == 1 then
+                        tmp >>= 8
+                    elseif s_i == 2 then
+                        tmp >>= 12
+                    else
+                        tmp >>= 16
+                    end
+                    tmp &= 3
+                    // Accumulate pshufd imm8
+                    tmp2 := tmp
+                    if s_i == 1 then
+                        tmp2 <<= 2
+                    elseif s_i == 2 then
+                        tmp2 <<= 4
+                    elseif s_i == 3 then
+                        tmp2 <<= 6
+                    end
+                    a0 = mem64[stack + frame.imm]
+                    a0 |= tmp2
+                    mem64[stack + frame.imm] = a0
+                    a0 := tmp
+                    invoke sys.out_u64
+                    addr.near @a0, s_vec_swz_ins3
+                    invoke sys.out_cstr
+                    s_i += 1
+                end
+                addr.near @a0, s_vec_swz_x86
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.imm]
+                invoke sys.out_u64
+                invoke sys.out_nl
+                addr.near @a0, s_end_nl
+                invoke sys.out_cstr
+            else
+                // Contains '0' or '1' constant lanes: portable staging via frame.v<vd> -> frame.v<vd+1>
+                addr.near @a0, s_addr_t1_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                invoke sys.out_u64
+                invoke sys.out_nl
+                a0 = 0
+                a1 = 1
+                a2 = 4
+                invoke emit_vec_store_ptr
+
+                s_i = 0
+                while s_i <u s_n do
+                    tmp := s_pk
+                    if s_i == 0 then
+                        tmp >>= 4
+                    elseif s_i == 1 then
+                        tmp >>= 8
+                    elseif s_i == 2 then
+                        tmp >>= 12
+                    else
+                        tmp >>= 16
+                    end
+                    tmp &= 15
+                    mem64[stack + frame.imm] = tmp
+                    if tmp == 4 then
+                        addr.near @a0, s_t0_zero
+                        invoke sys.out_cstr
+                    elseif tmp == 5 then
+                        if s_el == defs.TY_ID_F32 then
+                            a0 = 16256
+                            a0 <<= 16                       // 0x3f800000 = 1.0f
+                            invoke load_imm_t0
+                        else
+                            a0 = 1
+                            invoke load_imm_t0
+                        end
+                    else
+                        addr.near @a0, s_addr_t1_v
+                        invoke sys.out_cstr
+                        a0 := s_vd
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        tmp = mem64[stack + frame.imm]
+                        if tmp == 0 then
+                            addr.near @a0, s_t0_ld32_t1
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_ld32_t1_p
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.imm]
+                            a0 <<= 2
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                        end
+                    end
+                    addr.near @a0, s_addr_t1_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    a0 += 1
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    if s_i == 0 then
+                        addr.near @a0, s_st_32
+                        invoke sys.out_cstr
+                    else
+                        addr.near @a0, s_st32_off
+                        invoke sys.out_cstr
+                        a0 := s_i
+                        a0 <<= 2
+                        invoke sys.out_u64
+                        addr.near @a0, s_spill_e_end
+                        invoke sys.out_cstr
+                    end
+                    s_i += 1
+                end
+                addr.near @a0, s_addr_t0_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                a0 += 1
+                invoke sys.out_u64
+                invoke sys.out_nl
+                a0 = 0
+                a1 = 0
+                a2 := s_n
+                invoke emit_vec_load_ptr
+            end
+        end
+        ret
+    end
+
+// emit_vec_eq(is_neq: arg0 [0=eq, 1=neq], elem_tid: arg1, lanes: arg2) — t0 = bool(v0 ==/!= v1)
+contract emit_vec_eq
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_eq:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let s_neq @ abi.s0, s_el @ abi.s1, s_n @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_neq := a0
+            s_el := a1
+            s_n := a2
+            if s_el == defs.TY_ID_F32 then
+                addr.near @a0, s_vec_feq_a64
+            else
+                addr.near @a0, s_vec_ieq_a64
+            end
+            invoke sys.out_cstr
+            if s_n == 2 then
+                addr.near @a0, s_vec_eq_a64_2
+            elseif s_n == 3 then
+                addr.near @a0, s_vec_eq_a64_3
+            else
+                addr.near @a0, s_vec_eq_a64_4
+            end
+            invoke sys.out_cstr
+            if s_el == defs.TY_ID_F32 then
+                addr.near @a0, s_vec_feq_x86
+            else
+                addr.near @a0, s_vec_ieq_x86
+            end
+            invoke sys.out_cstr
+            if s_n == 2 then
+                addr.near @a0, s_vec_eq_fin_2
+            elseif s_n == 3 then
+                addr.near @a0, s_vec_eq_fin_3
+            else
+                addr.near @a0, s_vec_eq_fin_4
+            end
+            invoke sys.out_cstr
+            if s_neq ~= 0 then
+                addr.near @a0, s_bool_not
+                invoke sys.out_cstr
+            end
+        end
+        ret
+    end
+
+// emit_vec_dot(elem_tid: arg0, lanes: arg1) — t0 = horizontal sum of (v0 * v1)
+contract emit_vec_dot
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_vec_dot:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let s_el @ abi.s0, s_n @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_el := a0
+            s_n := a1
+            a0 = defs.OP_MUL
+            a1 := s_el
+            a2 := s_n
+            a3 = 0
+            invoke emit_vec_alu
+            if s_el == defs.TY_ID_F32 then
+                if s_n == 2 then
+                    addr.near @a0, s_vec_fdot_2
+                elseif s_n == 3 then
+                    addr.near @a0, s_vec_fdot_3
+                else
+                    addr.near @a0, s_vec_fdot_4
+                end
+                invoke sys.out_cstr
+            else
+                if s_n == 2 then
+                    addr.near @a0, s_vec_idot_2
+                elseif s_n == 3 then
+                    addr.near @a0, s_vec_idot_3
+                else
+                    addr.near @a0, s_vec_idot_4
+                end
+                invoke sys.out_cstr
+                if s_el == defs.TY_ID_I32 then
+                    a0 = defs.TY_ID_I32
+                    invoke normalize_t0
+                end
+            end
+        end
+        ret
+    end
+
+// vec_expr(node_id: arg0, depth: arg1, vdepth: arg2) — evaluates any TY_VEC expression into v0/xmm0
+contract vec_expr
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+vec_expr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_vd @ abi.s3, s_aux @ abi.s4
+        let kind @ abi.t0, op @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(el: u64, lanes: u64, off: u64, arg_n: u64, old_vd: u64), align 16
+            s_id := a0
+            s_depth := a1
+            s_vd := a2
+            kind = mem64[state + defs.State.cur_vdepth]
+            mem64[stack + frame.old_vd] = kind
+            mem64[state + defs.State.cur_vdepth] = s_vd
+            invoke parser.node_ptr
+            s_np := r0
+
+            a0 = mem32[s_np + defs.AstNode.type_id]
+            invoke sema.type_ptr
+            kind = mem32[r0 + defs.TypeDesc.elem]
+            mem64[stack + frame.el] = kind
+            kind = mem32[r0 + defs.TypeDesc.count]
+            mem64[stack + frame.lanes] = kind
+
+            kind = mem32[s_np + defs.AstNode.kind]
+
+            // 1. Local/param variable (stack-homed frame.l<slot>)
+            if kind == defs.NK_IDENT then
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke sema.sym_ptr
+                s_aux = mem32[r0 + defs.Sym.slot]
+                addr.near @a0, s_addr_l
+                invoke sys.out_cstr
+                a0 := s_aux
+                invoke sys.out_u64
+                invoke sys.out_nl
+                a0 = 0
+                a1 = 0
+                a2 = mem64[stack + frame.lanes]
+                invoke emit_vec_load_ptr
+                goto .done
+            end
+
+            // 2. Unary: OP_DEREF, OP_NEG, OP_BITNOT
+            if kind == defs.NK_UNARY then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.OP_DEREF then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_depth
+                    invoke expr
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_load_ptr
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_depth
+                a2 := s_vd
+                invoke vec_expr
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.OP_NEG then
+                    kind = mem64[stack + frame.el]
+                    if kind == defs.TY_ID_F32 then
+                        addr.near @a0, s_vec_fneg
+                    else
+                        addr.near @a0, s_vec_ineg
+                    end
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_vec_not
+                    invoke sys.out_cstr
+                end
+                goto .done
+            end
+
+            // 3. Field access: swizzle (op == 1) or struct field of type TY_VEC
+            if kind == defs.NK_FIELD then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == 1 then
+                    // Swizzle: evaluate base TY_VEC (auto-deref if pointer!) -> v0, then swizzle
+                    s_aux = mem32[s_np + defs.AstNode.a]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind == defs.TY_PTR then
+                        goto .swz_ptr
+                    elseif kind == defs.TY_CONST_PTR then
+                    .swz_ptr:
+                        a0 = mem32[r0 + defs.TypeDesc.elem]
+                        invoke sema.type_ptr
+                        op = mem32[r0 + defs.TypeDesc.count]
+                        mem64[stack + frame.off] = op
+                        a0 := s_aux
+                        a1 := s_depth
+                        invoke expr
+                        a0 = 0
+                        a1 = 0
+                        a2 = mem64[stack + frame.off]
+                        invoke emit_vec_load_ptr
+                    else
+                        a0 := s_aux
+                        a1 := s_depth
+                        a2 := s_vd
+                        invoke vec_expr
+                    end
+                    a0 = mem64[s_np + defs.AstNode.val]
+                    a1 = mem64[stack + frame.el]
+                    a2 := s_vd
+                    invoke emit_vec_swizzle
+                    goto .done
+                end
+                a0 := s_id
+                a1 := s_depth
+                invoke addr_expr
+                a0 = 0
+                a1 = 0
+                a2 = mem64[stack + frame.lanes]
+                invoke emit_vec_load_ptr
+                goto .done
+            end
+
+            // 4. Indexing: arr[i] / ptr[i] of type TY_VEC
+            if kind == defs.NK_INDEX then
+                a0 := s_id
+                a1 := s_depth
+                invoke addr_expr
+                a0 = 0
+                a1 = 0
+                a2 = mem64[stack + frame.lanes]
+                invoke emit_vec_load_ptr
+                goto .done
+            end
+
+            // 5. Elementwise binary ops: +, -, *, / on (V, V), (V, scalar), (scalar, V)
+            if kind == defs.NK_BINARY then
+                // Eval LHS into v0, spill to frame.v<vd>
+                s_aux = mem32[s_np + defs.AstNode.a]
+                a0 := s_aux
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_vec_type
+                if r0 ~= 0 then
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    invoke vec_expr
+                else
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke expr
+                    a0 = 0
+                    invoke emit_vec_splat_t0
+                end
+                addr.near @a0, s_addr_t1_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                invoke sys.out_u64
+                invoke sys.out_nl
+                a0 = 0
+                a1 = 1
+                a2 = mem64[stack + frame.lanes]
+                invoke emit_vec_store_ptr
+
+                // Eval RHS into v1 (at vdepth + 1)
+                s_aux = mem32[s_np + defs.AstNode.b]
+                a0 := s_aux
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_vec_type
+                if r0 ~= 0 then
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    a2 += 1
+                    invoke vec_expr
+                    addr.near @a0, s_vec_mov_10
+                    invoke sys.out_cstr
+                else
+                    kind := s_vd
+                    kind += 1
+                    mem64[state + defs.State.cur_vdepth] = kind
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke expr
+                    mem64[state + defs.State.cur_vdepth] = s_vd
+                    a0 = 1
+                    invoke emit_vec_splat_t0
+                end
+
+                // Reload LHS from frame.v<vd> into v0
+                addr.near @a0, s_addr_t0_v
+                invoke sys.out_cstr
+                a0 := s_vd
+                invoke sys.out_u64
+                invoke sys.out_nl
+                a0 = 0
+                a1 = 0
+                a2 = mem64[stack + frame.lanes]
+                invoke emit_vec_load_ptr
+
+                a0 = mem32[s_np + defs.AstNode.op]
+                a1 = mem64[stack + frame.el]
+                a2 = mem64[stack + frame.lanes]
+                a3 := s_vd
+                invoke emit_vec_alu
+                goto .done
+            end
+
+            // 6. Call: constructor, min, max, clamp, or normal function returning TY_VEC
+            if kind == defs.NK_CALL then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.INTR_VEC_CTOR then
+                    kind = mem32[s_np + defs.AstNode.c]
+                    s_aux = mem32[s_np + defs.AstNode.b]
+                    if kind == 1 then
+                        // Splat or identity copy
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            a2 := s_vd
+                            invoke vec_expr
+                        else
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke expr
+                            a0 = 0
+                            invoke emit_vec_splat_t0
+                        end
+                        goto .done
+                    end
+                    // Multi-arg component / flattening ctor: stage into frame.v<vd>
+                    kind = 0
+                    mem64[stack + frame.off] = kind
+                    while s_aux ~= 0 do
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        mem64[stack + frame.arg_n] = a0
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 = mem64[stack + frame.arg_n]
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.count]
+                            mem64[stack + frame.arg_n] = kind
+                            a0 := s_aux
+                            a1 := s_depth
+                            a2 := s_vd
+                            a2 += 1
+                            invoke vec_expr
+                            addr.near @a0, s_addr_t1_v
+                            invoke sys.out_cstr
+                            a0 := s_vd
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            kind = mem64[stack + frame.off]
+                            if kind ~= 0 then
+                                addr.near @a0, s_t1_add_imm
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.off]
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            end
+                            a0 = 0
+                            a1 = 1
+                            a2 = mem64[stack + frame.arg_n]
+                            invoke emit_vec_store_ptr
+                            kind = mem64[stack + frame.arg_n]
+                            kind <<= 2
+                            op = mem64[stack + frame.off]
+                            op += kind
+                            mem64[stack + frame.off] = op
+                        else
+                            kind := s_vd
+                            kind += 1
+                            mem64[state + defs.State.cur_vdepth] = kind
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke expr
+                            mem64[state + defs.State.cur_vdepth] = s_vd
+                            addr.near @a0, s_addr_t1_v
+                            invoke sys.out_cstr
+                            a0 := s_vd
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            kind = mem64[stack + frame.off]
+                            if kind == 0 then
+                                addr.near @a0, s_st_32
+                                invoke sys.out_cstr
+                            else
+                                addr.near @a0, s_st32_off
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.off]
+                                invoke sys.out_u64
+                                addr.near @a0, s_spill_e_end
+                                invoke sys.out_cstr
+                            end
+                            kind = mem64[stack + frame.off]
+                            kind += 4
+                            mem64[stack + frame.off] = kind
+                        end
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        s_aux = mem32[r0 + defs.AstNode.next]
+                    end
+                    addr.near @a0, s_addr_t0_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_load_ptr
+                    goto .done
+                elseif op == defs.INTR_VEC_MIN then
+                    goto .vec_mm
+                elseif op == defs.INTR_VEC_MAX then
+                .vec_mm:
+                    s_aux = mem32[s_np + defs.AstNode.b]
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    invoke vec_expr
+                    addr.near @a0, s_addr_t1_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 1
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_store_ptr
+
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    a2 += 1
+                    invoke vec_expr
+                    addr.near @a0, s_vec_mov_10
+                    invoke sys.out_cstr
+
+                    addr.near @a0, s_addr_t0_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_load_ptr
+
+                    op = mem32[s_np + defs.AstNode.op]
+                    if op == defs.INTR_VEC_MAX then
+                        a0 = 1
+                    else
+                        a0 = 0
+                    end
+                    a1 = mem64[stack + frame.el]
+                    invoke emit_vec_minmax
+                    goto .done
+                elseif op == defs.INTR_VEC_CLAMP then
+                    // v -> frame.v<vd>
+                    s_aux = mem32[s_np + defs.AstNode.b]
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    invoke vec_expr
+                    addr.near @a0, s_addr_t1_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 1
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_store_ptr
+
+                    // lo -> v1; v0 = max(v0, lo) -> frame.v<vd>
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        a0 := s_aux
+                        a1 := s_depth
+                        a2 := s_vd
+                        a2 += 1
+                        invoke vec_expr
+                        addr.near @a0, s_vec_mov_10
+                        invoke sys.out_cstr
+                    else
+                        kind := s_vd
+                        kind += 1
+                        mem64[state + defs.State.cur_vdepth] = kind
+                        a0 := s_aux
+                        a1 := s_depth
+                        invoke expr
+                        mem64[state + defs.State.cur_vdepth] = s_vd
+                        a0 = 1
+                        invoke emit_vec_splat_t0
+                    end
+                    addr.near @a0, s_addr_t0_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_load_ptr
+                    a0 = 1
+                    a1 = mem64[stack + frame.el]
+                    invoke emit_vec_minmax
+                    addr.near @a0, s_addr_t1_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 1
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_store_ptr
+
+                    // hi -> v1; v0 = min(v0, hi)
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        a0 := s_aux
+                        a1 := s_depth
+                        a2 := s_vd
+                        a2 += 1
+                        invoke vec_expr
+                        addr.near @a0, s_vec_mov_10
+                        invoke sys.out_cstr
+                    else
+                        kind := s_vd
+                        kind += 1
+                        mem64[state + defs.State.cur_vdepth] = kind
+                        a0 := s_aux
+                        a1 := s_depth
+                        invoke expr
+                        mem64[state + defs.State.cur_vdepth] = s_vd
+                        a0 = 1
+                        invoke emit_vec_splat_t0
+                    end
+                    addr.near @a0, s_addr_t0_v
+                    invoke sys.out_cstr
+                    a0 := s_vd
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.lanes]
+                    invoke emit_vec_load_ptr
+                    a0 = 0
+                    a1 = mem64[stack + frame.el]
+                    invoke emit_vec_minmax
+                    goto .done
+                else
+                    // Normal function call returning TY_VEC: *x2 in r0, *x3/*x4 in (r0, r1)
+                    a0 := s_id
+                    a1 := s_depth
+                    a2 := s_vd
+                    invoke call_raw
+                    kind = mem64[stack + frame.lanes]
+                    if kind == 2 then
+                        addr.near @a0, s_vec_from_r0
+                    else
+                        addr.near @a0, s_vec_from_r01
+                    end
+                    invoke sys.out_cstr
+                    goto .done
+                end
+            end
+        .done:
+            kind = mem64[stack + frame.old_vd]
+            mem64[state + defs.State.cur_vdepth] = kind
+        end
+        ret
+    end
+
+// calc_vspill_expr(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, has_vec: ret1)
+contract calc_vspill_expr
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+calc_vspill_expr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_np @ abi.s0, s_vd @ abi.s1, s_max @ abi.s2, s_hv @ abi.s3, s_cur @ abi.s4
+        let kind @ abi.t0, op @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u64), align 16
+            if a0 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .done
+            end
+            s_vd := a1
+            s_max = 0
+            s_hv = 0
+            invoke parser.node_ptr
+            s_np := r0
+
+            a0 = mem32[s_np + defs.AstNode.type_id]
+            invoke sema.is_vec_type
+            if r0 ~= 0 then
+                s_hv = 1
+            end
+
+            kind = mem32[s_np + defs.AstNode.kind]
+            if kind == defs.NK_UNARY then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_CAST then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_FIELD then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == 1 then
+                    s_hv = 1
+                    kind = mem64[s_np + defs.AstNode.val]
+                    kind >>= 21
+                    kind &= 1
+                    if kind ~= 0 then
+                        kind := s_vd
+                        kind += 2
+                        if kind >u s_max then
+                            s_max := kind
+                        end
+                    end
+                end
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_INDEX then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_BINARY then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                // Vector binary ops & vector == / ~= spill LHS at vdepth and evaluate RHS at vdepth+1
+                // Integer vector OP_DIV additionally uses vdepth and vdepth+1
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_vec_type
+                kind := r0
+                if kind == 0 then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    kind := r0
+                end
+                if kind ~= 0 then
+                    s_hv = 1
+                    op = mem32[s_np + defs.AstNode.op]
+                    if op == defs.OP_DIV then
+                        kind := s_vd
+                        kind += 2
+                    else
+                        kind := s_vd
+                        kind += 1
+                    end
+                    if kind >u s_max then
+                        s_max := kind
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_vd
+                    a1 += 1
+                    invoke calc_vspill_expr
+                else
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_vd
+                    invoke calc_vspill_expr
+                end
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_CALL then
+                op = mem32[s_np + defs.AstNode.op]
+                s_cur = mem32[s_np + defs.AstNode.b]
+                if op == defs.INTR_VEC_CTOR then
+                    s_hv = 1
+                    kind = mem32[s_np + defs.AstNode.c]
+                    if kind >=u 2 then
+                        kind := s_vd
+                        kind += 1
+                        if kind >u s_max then
+                            s_max := kind
+                        end
+                    end
+                    while s_cur ~= 0 do
+                        a0 := s_cur
+                        a1 := s_vd
+                        a1 += 1
+                        invoke calc_vspill_expr
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        s_hv |= r1
+                        a0 := s_cur
+                        invoke parser.node_ptr
+                        s_cur = mem32[r0 + defs.AstNode.next]
+                    end
+                elseif op >=u defs.INTR_VEC_DOT then
+                    if op <=u defs.INTR_VEC_CLAMP then
+                        s_hv = 1
+                        kind := s_vd
+                        kind += 1
+                        if kind >u s_max then
+                            s_max := kind
+                        end
+                        kind = 0
+                        mem64[stack + frame.idx] = kind
+                        while s_cur ~= 0 do
+                            a0 := s_cur
+                            a1 := s_vd
+                            kind = mem64[stack + frame.idx]
+                            if kind ~= 0 then
+                                a1 += 1
+                            end
+                            invoke calc_vspill_expr
+                            if r0 >u s_max then
+                                s_max := r0
+                            end
+                            s_hv |= r1
+                            kind = mem64[stack + frame.idx]
+                            kind += 1
+                            mem64[stack + frame.idx] = kind
+                            a0 := s_cur
+                            invoke parser.node_ptr
+                            s_cur = mem32[r0 + defs.AstNode.next]
+                        end
+                    end
+                else
+                    // Normal call (or other intrinsic): each arg i evaluated at vdepth + i; *x3/*x4 arg needs slot vdepth+i
+                    kind = 0
+                    mem64[stack + frame.idx] = kind
+                    while s_cur ~= 0 do
+                        a0 := s_cur
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_VEC then
+                            s_hv = 1
+                            op = mem32[r0 + defs.TypeDesc.size]
+                            if op >u 8 then
+                                kind := s_vd
+                                op = mem64[stack + frame.idx]
+                                kind += op
+                                kind += 1
+                                if kind >u s_max then
+                                    s_max := kind
+                                end
+                            end
+                        end
+                        a0 := s_cur
+                        a1 := s_vd
+                        op = mem64[stack + frame.idx]
+                        a1 += op
+                        invoke calc_vspill_expr
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        s_hv |= r1
+                        kind = mem64[stack + frame.idx]
+                        kind += 1
+                        mem64[stack + frame.idx] = kind
+                        a0 := s_cur
+                        invoke parser.node_ptr
+                        s_cur = mem32[r0 + defs.AstNode.next]
+                    end
+                end
+            elseif kind == defs.NK_RECORD_LIT then
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_vd
+                    invoke calc_vspill_expr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+            end
+            r0 := s_max
+            r1 := s_hv
+        .done:
+        end
+        ret
+    end
+
+// calc_vspill_stmt(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, has_vec: ret1)
+contract calc_vspill_stmt
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+calc_vspill_stmt:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_np @ abi.s0, s_vd @ abi.s1, s_max @ abi.s2, s_hv @ abi.s3, s_cur @ abi.s4
+        let kind @ abi.t0, op @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            if a0 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .done
+            end
+            s_vd := a1
+            s_max = 0
+            s_hv = 0
+            invoke parser.node_ptr
+            s_np := r0
+            kind = mem32[s_np + defs.AstNode.kind]
+
+            if kind == defs.NK_BLOCK then
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    a1 := s_vd
+                    invoke calc_vspill_stmt
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+            elseif kind == defs.NK_LOCAL then
+                a0 = mem32[s_np + defs.AstNode.b]
+                if a0 ~= 0 then
+                    a1 := s_vd
+                    invoke calc_vspill_expr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                end
+            elseif kind == defs.NK_LOCAL2 then
+                a0 = mem32[s_np + defs.AstNode.b]
+                if a0 ~= 0 then
+                    a1 := s_vd
+                    invoke calc_vspill_expr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                end
+            elseif kind == defs.NK_ASSIGN then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                // Vector compound assign (including swizzle compound assign) spills old v0 at vdepth (+2 for int div)
+                op = mem32[s_np + defs.AstNode.op]
+                if op ~= defs.TK_EQ then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        s_hv = 1
+                        op = mem32[s_np + defs.AstNode.op]
+                        if op == defs.TK_SLASH_EQ then
+                            kind := s_vd
+                            kind += 2
+                        else
+                            kind := s_vd
+                            kind += 1
+                        end
+                        if kind >u s_max then
+                            s_max := kind
+                        end
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_vd
+                        a1 += 1
+                        invoke calc_vspill_expr
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        s_hv |= r1
+                        goto .ret_res
+                    end
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_IF then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_stmt
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_vd
+                invoke calc_vspill_stmt
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_WHILE then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_stmt
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_FOR_RANGE then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_vd
+                invoke calc_vspill_stmt
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_RETURN then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_EXPR_STMT then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_MATCH then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_vd
+                invoke calc_vspill_expr
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+                s_cur = mem32[s_np + defs.AstNode.b]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.b]
+                    a1 := s_vd
+                    invoke calc_vspill_stmt
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_vd
+                invoke calc_vspill_stmt
+                if r0 >u s_max then
+                    s_max := r0
+                end
+                s_hv |= r1
+            elseif kind == defs.NK_CONST_IF then
+                op = mem64[s_np + defs.AstNode.val]
+                if op == 1 then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                elseif op == 2 then
+                    a0 = mem32[s_np + defs.AstNode.c]
+                else
+                    a0 = 0
+                end
+                if a0 ~= 0 then
+                    a1 := s_vd
+                    invoke calc_vspill_stmt
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                end
+            elseif kind == defs.NK_CONST_FOR then
+                s_cur = mem32[s_np + defs.AstNode.d]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    a1 := s_vd
+                    invoke calc_vspill_stmt
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_hv |= r1
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+            end
+        .ret_res:
+            r0 := s_max
+            r1 := s_hv
+        .done:
+        end
+        ret
+    end
+
 contract load_slot_t0
     inputs    abi.arg0, state
     outputs   none
@@ -827,6 +2492,12 @@ inline_expr_ok:
             mem64[s_bud] = t0
             invoke parser.node_ptr
             s_np := r0
+            a0 = mem32[s_np + defs.AstNode.type_id]
+            invoke sema.is_vec_type
+            if r0 ~= 0 then
+                r0 = 0
+                goto .done
+            end
             s_kind = mem32[s_np + defs.AstNode.kind]
             match s_kind
             when defs.NK_CALL, defs.NK_METHOD_CALL, defs.NK_RAW_ASM, defs.NK_ASM_PORTABLE, defs.NK_RECORD_LIT then
@@ -960,6 +2631,8 @@ can_inline_leaf:
             if t0 == defs.TY_STRUCT then
                 goto .no
             elseif t0 == defs.TY_ARRAY then
+                goto .no
+            elseif t0 == defs.TY_VEC then
                 goto .no
             end
 
@@ -1975,6 +3648,8 @@ is_scalar_mem_type:
                 r0 = 0
             elseif kind == defs.TY_ARRAY then
                 r0 = 0
+            elseif kind == defs.TY_VEC then
+                r0 = 0
             elseif kind == defs.TY_VOID then
                 r0 = 0
             else
@@ -2475,6 +4150,13 @@ sapphire_type:
             when defs.TY_STRUCT then
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
                 invoke sym_name
+            when defs.TY_VEC then
+                addr.near @a0, s_u32_lbrack
+                invoke sys.out_cstr
+                a0 = mem32[s_td + defs.TypeDesc.count]
+                invoke sys.out_u64
+                a0 = 93 // ']'
+                invoke sys.out_ch
             when defs.TY_BOOL then
                 addr.near @a0, s_ty_u8
                 invoke sys.out_cstr
@@ -2544,6 +4226,28 @@ hydro_type:
             .named_ty:
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
                 invoke sym_name
+            elseif s_kind == defs.TY_VEC then
+                match s_tid
+                when defs.TY_ID_F32X2 then
+                    addr.near @a0, s_hty_f32x2
+                when defs.TY_ID_F32X3 then
+                    addr.near @a0, s_hty_f32x3
+                when defs.TY_ID_F32X4 then
+                    addr.near @a0, s_hty_f32x4
+                when defs.TY_ID_I32X2 then
+                    addr.near @a0, s_hty_i32x2
+                when defs.TY_ID_I32X3 then
+                    addr.near @a0, s_hty_i32x3
+                when defs.TY_ID_I32X4 then
+                    addr.near @a0, s_hty_i32x4
+                when defs.TY_ID_U32X2 then
+                    addr.near @a0, s_hty_u32x2
+                when defs.TY_ID_U32X3 then
+                    addr.near @a0, s_hty_u32x3
+                else
+                    addr.near @a0, s_hty_u32x4
+                end
+                invoke sys.out_cstr
             elseif s_kind == defs.TY_FLOAT then
                 if s_sz == 4 then
                     addr.near @a0, s_hty_f32
@@ -2810,6 +4514,10 @@ record_slot_decl:
                 tmp2 |= SLOT_FLG_NONSCALAR
                 mem64[s_ent + SlotInfo.flags] = tmp2
             elseif tmp2 == defs.TY_ARRAY then
+                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 |= SLOT_FLG_NONSCALAR
+                mem64[s_ent + SlotInfo.flags] = tmp2
+            elseif tmp2 == defs.TY_VEC then
                 tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
                 mem64[s_ent + SlotInfo.flags] = tmp2
@@ -3483,9 +5191,11 @@ classify_simple_rhs:
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind ~= defs.TY_STRUCT then
                     if kind ~= defs.TY_ARRAY then
-                        r0 = 2
-                        r1 = mem32[s_sym + defs.Sym.slot]
-                        goto .done
+                        if kind ~= defs.TY_VEC then
+                            r0 = 2
+                            r1 = mem32[s_sym + defs.Sym.slot]
+                            goto .done
+                        end
                     end
                 end
             end
@@ -3713,6 +5423,13 @@ calc_spill_expr:
             end
 
             if kind == defs.NK_FIELD then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == 1 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_depth
+                    invoke calc_spill_expr
+                    goto .done
+                end
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sema.sym_ptr
@@ -4015,6 +5732,14 @@ calc_spill_expr:
                         invoke expr_has_call
                         if r0 ~= 0 then
                             mem64[stack + frame.has_c] = r0
+                        else
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.type_id]
+                            invoke sema.is_vec_type
+                            if r0 ~= 0 then
+                                mem64[stack + frame.has_c] = r0
+                            end
                         end
                     end
                     a0 := s_aux
@@ -4174,6 +5899,79 @@ calc_spill_stmt:
             if kind == defs.NK_ASSIGN then
                 s_aux = mem32[s_np + defs.AstNode.a]   // lhs
                 s_aux2 = mem32[s_np + defs.AstNode.b]  // rhs
+                // Vector or swizzle assignment always spills LHS address to frame.e<depth>
+                a0 := s_aux
+                invoke parser.node_ptr
+                kind = mem32[r0 + defs.AstNode.kind]
+                op = mem32[r0 + defs.AstNode.op]
+                if kind == defs.NK_FIELD then
+                    if op == 1 then
+                        // Swizzle LHS: base may be ptr (calc_spill_expr) or value (calc_spill_addr)
+                        s_max := s_depth
+                        s_max += 1
+                        // Single-lane swizzle compound assign uses e<depth> (lane addr) and e<depth+1> (rhs)
+                        kind = mem64[r0 + defs.AstNode.val]
+                        kind &= 15
+                        if kind == 1 then
+                            op = mem32[s_np + defs.AstNode.op]
+                            if op ~= defs.TK_EQ then
+                                s_max := s_depth
+                                s_max += 2
+                            end
+                        end
+                        a0 = mem32[r0 + defs.AstNode.a]
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_PTR then
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.a]
+                            a1 := s_depth
+                            invoke calc_spill_expr
+                        else
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.a]
+                            a1 := s_depth
+                            invoke calc_spill_addr
+                        end
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        a0 := s_aux2
+                        a1 := s_depth
+                        a1 += 1
+                        invoke calc_spill_expr
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        r0 := s_max
+                        goto .done
+                    end
+                end
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_vec_type
+                if r0 ~= 0 then
+                    s_max := s_depth
+                    s_max += 1
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke calc_spill_addr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    a0 := s_aux2
+                    a1 := s_depth
+                    a1 += 1
+                    invoke calc_spill_expr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    r0 := s_max
+                    goto .done
+                end
                 a0 := s_aux
                 invoke parser.node_ptr
                 kind = mem32[r0 + defs.AstNode.kind]
@@ -5655,6 +7453,10 @@ emit_cmp_branch:
 				invoke sema.type_ptr
 				kind = mem32[r0 + defs.TypeDesc.kind]
 			end
+			if kind == defs.TY_VEC then
+				r0 = 0
+				goto .done
+			end
 			if kind == defs.TY_FLOAT then
 				if s_mode == 0 then
 					r0 = 0
@@ -6193,9 +7995,9 @@ emit_wide_arg_t0:
         ret
     end
 
-// call_raw(call_id: arg0, depth: arg1) -> emits args + `invoke <callee>` (leaves result in r0)
+// call_raw(call_id: arg0, depth: arg1, vdepth: arg2) -> emits args + `invoke <callee>` (leaves result in r0[, r1])
 contract call_raw
-    inputs    abi.arg0, abi.arg1, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -6203,15 +8005,19 @@ end
 align 4
 call_raw:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_idx @ abi.s3, s_argc @ abi.s4
         let tmp @ abi.t0
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(has_c: u64, nxt: u64, rv: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(has_c: u64, nxt: u64, rv: u64, vdepth: u64, old_vd: u64), align 16
             s_depth := a1
+            mem64[stack + frame.vdepth] = a2
+            tmp = mem64[state + defs.State.cur_vdepth]
+            mem64[stack + frame.old_vd] = tmp
+            mem64[state + defs.State.cur_vdepth] = a2
             invoke parser.node_ptr
             s_np := r0
 
-            // Count args and check for nested calls
+            // Count args and check for nested calls or TY_VEC args
             s_aux = mem32[s_np + defs.AstNode.b]
             s_argc = 0
             tmp = 0
@@ -6224,6 +8030,14 @@ call_raw:
                     invoke expr_has_call
                     if r0 ~= 0 then
                         mem64[stack + frame.has_c] = r0
+                    else
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            mem64[stack + frame.has_c] = r0
+                        end
                     end
                 end
                 a0 := s_aux
@@ -6241,6 +8055,52 @@ call_raw:
                     s_aux = mem32[s_np + defs.AstNode.b]
                     s_idx = 0
                     while s_aux ~= 0 do
+                        // Handle TY_VEC single-arg directly: *x2 -> value in t0, *x3/*x4 -> ptr to frame.v<vdepth>
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        mem64[stack + frame.rv] = a0
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            a2 = mem64[stack + frame.vdepth]
+                            invoke vec_expr
+                            a0 = mem64[stack + frame.rv]
+                            invoke sema.type_ptr
+                            tmp = mem32[r0 + defs.TypeDesc.count]
+                            if tmp == 2 then
+                                addr.near @a0, s_vec_to_t0_lo
+                                invoke sys.out_cstr
+                            else
+                                mem64[stack + frame.rv] = tmp
+                                addr.near @a0, s_addr_t1_v
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.vdepth]
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = 0
+                                a1 = 1
+                                a2 = mem64[stack + frame.rv]
+                                invoke emit_vec_store_ptr
+                                addr.near @a0, s_addr_t0_v
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.vdepth]
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            end
+                            addr.near @a0, s_ld_arg_pfx
+                            invoke sys.out_cstr
+                            a0 := s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_mov_arg_t0
+                            invoke sys.out_cstr
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            s_aux = mem32[r0 + defs.AstNode.next]
+                            s_idx += 1
+                            continue
+                        end
                         if s_idx >=u 4 then
                             a0 := s_aux
                             a1 := s_depth
@@ -6363,9 +8223,51 @@ call_raw:
                         end
 
                         a0 := s_aux
-                        a1 := s_depth
-                        a1 += s_idx
-                        invoke expr
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        mem64[stack + frame.rv] = a0
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            a1 += s_idx
+                            a2 = mem64[stack + frame.vdepth]
+                            a2 += s_idx
+                            invoke vec_expr
+                            a0 = mem64[stack + frame.rv]
+                            invoke sema.type_ptr
+                            tmp = mem32[r0 + defs.TypeDesc.count]
+                            if tmp == 2 then
+                                addr.near @a0, s_vec_to_t0_lo
+                                invoke sys.out_cstr
+                            else
+                                mem64[stack + frame.rv] = tmp
+                                addr.near @a0, s_addr_t1_v
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.vdepth]
+                                a0 += s_idx
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = 0
+                                a1 = 1
+                                a2 = mem64[stack + frame.rv]
+                                invoke emit_vec_store_ptr
+                                addr.near @a0, s_addr_t0_v
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.vdepth]
+                                a0 += s_idx
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            end
+                        else
+                            tmp = mem64[stack + frame.vdepth]
+                            tmp += s_idx
+                            mem64[state + defs.State.cur_vdepth] = tmp
+                            a0 := s_aux
+                            a1 := s_depth
+                            a1 += s_idx
+                            invoke expr
+                        end
 
                         tmp = mem64[stack + frame.nxt]
                         if tmp ~= 0 then
@@ -6439,6 +8341,8 @@ call_raw:
                 invoke sys.out_bytes
             end
             invoke sys.out_nl
+            tmp = mem64[stack + frame.old_vd]
+            mem64[state + defs.State.cur_vdepth] = tmp
         end
         ret
     end
@@ -7158,6 +9062,60 @@ expr:
             end
 
             if kind == defs.NK_FIELD then
+                // Single-lane vector swizzle producing scalar f32/i32/u32 in t0
+                op = mem32[s_np + defs.AstNode.op]
+                if op == 1 then
+                    s_aux = mem64[s_np + defs.AstNode.val]
+                    s_aux >>= 4
+                    s_aux &= 15                             // lane 0..5
+                    if s_aux == 4 then
+                        addr.near @a0, s_t0_zero
+                        invoke sys.out_cstr
+                    elseif s_aux == 5 then
+                        kind = mem32[s_np + defs.AstNode.type_id]
+                        if kind == defs.TY_ID_F32 then
+                            a0 = 16256
+                            a0 <<= 16
+                            invoke load_imm_t0
+                        else
+                            a0 = 1
+                            invoke load_imm_t0
+                        end
+                    else
+                        s_aux2 = mem32[s_np + defs.AstNode.a]
+                        a0 := s_aux2
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_PTR then
+                            goto .efld_swz_ptr
+                        elseif kind == defs.TY_CONST_PTR then
+                        .efld_swz_ptr:
+                            a0 = mem32[r0 + defs.TypeDesc.elem]
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.count]
+                            mem64[stack + frame.b_kind] = kind
+                            a0 := s_aux2
+                            a1 := s_depth
+                            invoke expr
+                            a0 = 0
+                            a1 = 0
+                            a2 = mem64[stack + frame.b_kind]
+                            invoke emit_vec_load_ptr
+                        else
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a2 = mem64[state + defs.State.cur_vdepth]
+                            invoke vec_expr
+                        end
+                        a0 := s_aux
+                        invoke emit_vec_extract_t0
+                        a0 = mem32[s_np + defs.AstNode.type_id]
+                        invoke normalize_t0
+                    end
+                    goto .done
+                end
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sema.sym_ptr
@@ -7435,6 +9393,68 @@ expr:
                     addr.near @a0, s_colon_nl
                     invoke sys.out_cstr
                     goto .done
+                end
+
+                // Vector equality: a == b / a ~= b -> bool in t0
+                if s_aux == defs.OP_EQ then
+                    goto .chk_vec_eq
+                elseif s_aux == defs.OP_NEQ then
+                .chk_vec_eq:
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    mem64[stack + frame.b_kind] = a0
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.b_kind]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.elem]
+                        mem64[stack + frame.b_kind] = kind
+                        kind = mem32[r0 + defs.TypeDesc.count]
+                        mem64[stack + frame.idx_r] = kind
+
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        a2 = mem64[state + defs.State.cur_vdepth]
+                        invoke vec_expr
+                        addr.near @a0, s_addr_t1_v
+                        invoke sys.out_cstr
+                        a0 = mem64[state + defs.State.cur_vdepth]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 = 0
+                        a1 = 1
+                        a2 = mem64[stack + frame.idx_r]
+                        invoke emit_vec_store_ptr
+
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        a2 = mem64[state + defs.State.cur_vdepth]
+                        a2 += 1
+                        invoke vec_expr
+                        addr.near @a0, s_vec_mov_10
+                        invoke sys.out_cstr
+
+                        addr.near @a0, s_addr_t0_v
+                        invoke sys.out_cstr
+                        a0 = mem64[state + defs.State.cur_vdepth]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 = 0
+                        a1 = 0
+                        a2 = mem64[stack + frame.idx_r]
+                        invoke emit_vec_load_ptr
+
+                        if s_aux == defs.OP_NEQ then
+                            a0 = 1
+                        else
+                            a0 = 0
+                        end
+                        a1 = mem64[stack + frame.b_kind]
+                        a2 = mem64[stack + frame.idx_r]
+                        invoke emit_vec_eq
+                        goto .done
+                    end
                 end
 
                 // Constant or runtime shifts
@@ -7864,6 +9884,57 @@ expr:
 
             if kind == defs.NK_CALL then
                 kind = mem32[s_np + defs.AstNode.op]
+                if kind == defs.INTR_VEC_DOT then
+                    s_aux = mem32[s_np + defs.AstNode.b]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.elem]
+                    mem64[stack + frame.b_kind] = kind
+                    kind = mem32[r0 + defs.TypeDesc.count]
+                    mem64[stack + frame.idx_r] = kind
+
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 = mem64[state + defs.State.cur_vdepth]
+                    invoke vec_expr
+                    addr.near @a0, s_addr_t1_v
+                    invoke sys.out_cstr
+                    a0 = mem64[state + defs.State.cur_vdepth]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 1
+                    a2 = mem64[stack + frame.idx_r]
+                    invoke emit_vec_store_ptr
+
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 = mem64[state + defs.State.cur_vdepth]
+                    a2 += 1
+                    invoke vec_expr
+                    addr.near @a0, s_vec_mov_10
+                    invoke sys.out_cstr
+
+                    addr.near @a0, s_addr_t0_v
+                    invoke sys.out_cstr
+                    a0 = mem64[state + defs.State.cur_vdepth]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 = mem64[stack + frame.idx_r]
+                    invoke emit_vec_load_ptr
+
+                    a0 = mem64[stack + frame.b_kind]
+                    a1 = mem64[stack + frame.idx_r]
+                    invoke emit_vec_dot
+                    goto .done
+                end
                 if kind ~= 0 then
                     a0 := s_id
                     a1 := s_depth
@@ -7890,6 +9961,7 @@ expr:
                 end
                 a0 := s_id
                 a1 := s_depth
+                a2 = mem64[state + defs.State.cur_vdepth]
                 invoke call_raw
                 kind = mem32[s_np + defs.AstNode.type_id]
                 if kind ~= defs.TY_ID_VOID then
@@ -8470,7 +10542,7 @@ end
 align 4
 record_init:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_cur @ abi.s2, s_fp @ abi.s3, s_sz @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(off: u64, lbl: u64, vnode: u64), align 16
@@ -8670,7 +10742,47 @@ record_init:
                     a1 += 1
                     invoke record_init
                 else
-                    // Scalar/pointer/enum field
+                    // Scalar/pointer/enum or TY_VEC field
+                    a0 = mem32[s_fp + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.vnode]
+                        a1 := s_depth
+                        a1 += 1
+                        a2 = 0
+                        invoke vec_expr
+                        addr.near @a0, s_reload_t1_e
+                        invoke sys.out_cstr
+                        a0 := s_depth
+                        invoke sys.out_u64
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                        s_sz = mem64[s_fp + defs.AstNode.val]
+                        if s_sz ~= 0 then
+                            tmp = 4095
+                            if s_sz <=u tmp then
+                                addr.near @a0, s_t1_add_imm
+                                invoke sys.out_cstr
+                                a0 := s_sz
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            else
+                                addr.near @a0, s_movi_a0
+                                invoke sys.out_cstr
+                                a0 := s_sz
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                addr.near @a0, s_t1_add_a0
+                                invoke sys.out_cstr
+                            end
+                        end
+                        a0 = mem32[s_fp + defs.AstNode.type_id]
+                        invoke sema.type_ptr
+                        a2 = mem32[r0 + defs.TypeDesc.count]
+                        a0 = 0
+                        a1 = 1
+                        invoke emit_vec_store_ptr
+                    else
                     a0 = mem64[stack + frame.vnode]
                     a1 := s_depth
                     a1 += 1
@@ -8702,6 +10814,7 @@ record_init:
                     end
                     a0 = mem32[s_fp + defs.AstNode.type_id]
                     invoke store_typed_t1_t0
+                    end
                 end
                 s_cur = mem32[s_fp + defs.AstNode.next]
             end
@@ -8781,6 +10894,30 @@ stmt:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sema.sym_ptr
                     mem64[stack + frame.lbl_h] = r0
+                    // #164: Fixed SIMD vector local initialization via vec_expr
+                    a0 = mem32[r0 + defs.Sym.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        a0 := s_aux
+                        a1 := s_depth
+                        a2 = 0
+                        invoke vec_expr
+                        addr.near @a0, s_addr_t1_l
+                        invoke sys.out_cstr
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.slot]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.type_id]
+                        invoke sema.type_ptr
+                        a2 = mem32[r0 + defs.TypeDesc.count]
+                        a0 = 0
+                        a1 = 1
+                        invoke emit_vec_store_ptr
+                        goto .done
+                    end
+                    r0 = mem64[stack + frame.lbl_h]
                     // #158: Zero-bounce float local initialization via fp_expr
                     op = mem32[r0 + defs.Sym.type_id]
                     if op == defs.TY_ID_F32 then
@@ -8882,6 +11019,7 @@ stmt:
                 if s_aux ~= 0 then
                     a0 := s_aux
                     a1 := s_depth
+                    a2 = 0
                     invoke call_raw
                 end
                 a0 = mem32[s_np + defs.AstNode.d]
@@ -8952,6 +11090,374 @@ stmt:
                 s_aux = mem32[s_np + defs.AstNode.a]   // lhs node id
                 s_aux2 = mem32[s_np + defs.AstNode.b]  // rhs node id
                 s_aux3 = mem32[s_np + defs.AstNode.op] // TK_EQ or compound
+
+                // #164: Mutable vector swizzle assignment (v.x = ..., v.xy = ..., v.rgb += ...)
+                a0 := s_aux
+                invoke parser.node_ptr
+                kind = mem32[r0 + defs.AstNode.kind]
+                op = mem32[r0 + defs.AstNode.op]
+                if kind == defs.NK_FIELD then
+                    if op == 1 then
+                        mem64[stack + frame.lbl_h] = r0     // lhs NK_FIELD*
+                        // Compute base vector address into t0 (auto-deref if *TY_VEC)
+                        a0 = mem32[r0 + defs.AstNode.a]
+                        mem64[stack + frame.lbl_c] = a0     // base node id
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_PTR then
+                            a0 = mem32[r0 + defs.TypeDesc.elem]
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.elem]
+                            mem64[stack + frame.rk] = kind  // elem_tid
+                            kind = mem32[r0 + defs.TypeDesc.count]
+                            mem64[stack + frame.rv] = kind  // base_lanes
+                            a0 = mem64[stack + frame.lbl_c]
+                            a1 := s_depth
+                            invoke expr
+                        else
+                            kind = mem32[r0 + defs.TypeDesc.elem]
+                            mem64[stack + frame.rk] = kind  // elem_tid
+                            kind = mem32[r0 + defs.TypeDesc.count]
+                            mem64[stack + frame.rv] = kind  // base_lanes
+                            a0 = mem64[stack + frame.lbl_c]
+                            a1 := s_depth
+                            invoke addr_expr
+                        end
+                        // Spill base vector address to frame.e<s_depth>
+                        addr.near @a0, s_spill_e
+                        invoke sys.out_cstr
+                        a0 := s_depth
+                        invoke sys.out_u64
+                        addr.near @a0, s_spill_e_end
+                        invoke sys.out_cstr
+
+                        op = mem64[stack + frame.lbl_h]
+                        kind = mem64[op + defs.AstNode.val]
+                        kind &= 15                          // out_lanes
+                        mem64[stack + frame.lbl_e] = kind
+
+                        if s_aux3 == defs.TK_EQ then
+                            if kind == 1 then
+                                // Single-lane write: eval scalar -> t0, store to base + lane0*4
+                                a0 := s_aux2
+                                a1 := s_depth
+                                a1 += 1
+                                invoke expr
+                                addr.near @a0, s_reload_t1_e
+                                invoke sys.out_cstr
+                                a0 := s_depth
+                                invoke sys.out_u64
+                                addr.near @a0, s_rbrack_nl
+                                invoke sys.out_cstr
+                                op = mem64[stack + frame.lbl_h]
+                                kind = mem64[op + defs.AstNode.val]
+                                kind >>= 4
+                                kind &= 3
+                                if kind == 0 then
+                                    addr.near @a0, s_st_32
+                                    invoke sys.out_cstr
+                                else
+                                    mem64[stack + frame.rk] = kind
+                                    addr.near @a0, s_st32_off
+                                    invoke sys.out_cstr
+                                    a0 = mem64[stack + frame.rk]
+                                    a0 <<= 2
+                                    invoke sys.out_u64
+                                    addr.near @a0, s_spill_e_end
+                                    invoke sys.out_cstr
+                                end
+                                goto .done
+                            else
+                                a0 := s_aux2
+                                a1 := s_depth
+                                a1 += 1
+                                a2 = 0
+                                invoke vec_expr
+                            end
+                        elseif kind == 1 then
+                            // Single-lane compound swizzle assign: exact scalar RMW on base + lane0*4 (0 vector spills, all scalar ops!)
+                            op = mem64[stack + frame.lbl_h]
+                            kind = mem64[op + defs.AstNode.val]
+                            kind >>= 4
+                            kind &= 3
+                            if kind ~= 0 then
+                                mem64[stack + frame.rv] = kind
+                                addr.near @a0, s_t0_add_imm
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.rv]
+                                a0 <<= 2
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                addr.near @a0, s_spill_e
+                                invoke sys.out_cstr
+                                a0 := s_depth
+                                invoke sys.out_u64
+                                addr.near @a0, s_spill_e_end
+                                invoke sys.out_cstr
+                            end
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a1 += 1
+                            invoke expr
+                            addr.near @a0, s_spill_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            a0 += 1
+                            invoke sys.out_u64
+                            addr.near @a0, s_spill_e_end
+                            invoke sys.out_cstr
+                            addr.near @a0, s_reload_t0_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.rk]
+                            invoke load_typed_t0
+                            addr.near @a0, s_reload_t1_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            a0 += 1
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                            a0 := s_aux3
+                            a1 = mem64[stack + frame.rk]
+                            invoke compound_op
+                            addr.near @a0, s_reload_t1_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.rk]
+                            invoke store_typed_t1_t0
+                            goto .done
+                        else
+                            // Multi-lane compound swizzle assign: load base -> swizzle -> spill v0 -> eval rhs -> alu
+                            a0 = 0
+                            a1 = 0
+                            a2 = mem64[stack + frame.rv]
+                            invoke emit_vec_load_ptr
+                            op = mem64[stack + frame.lbl_h]
+                            a0 = mem64[op + defs.AstNode.val]
+                            a1 = mem64[stack + frame.rk]
+                            a2 = 0
+                            invoke emit_vec_swizzle
+                            addr.near @a0, s_addr_t1_v
+                            invoke sys.out_cstr
+                            a0 = 0
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 = 0
+                            a1 = 1
+                            a2 = mem64[stack + frame.lbl_e]
+                            invoke emit_vec_store_ptr
+
+                            a0 := s_aux2
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.type_id]
+                            invoke sema.is_vec_type
+                            if r0 ~= 0 then
+                                a0 := s_aux2
+                                a1 := s_depth
+                                a1 += 1
+                                a2 = 1
+                                invoke vec_expr
+                                addr.near @a0, s_vec_mov_10
+                                invoke sys.out_cstr
+                            else
+                                kind = 1
+                                mem64[state + defs.State.cur_vdepth] = kind
+                                a0 := s_aux2
+                                a1 := s_depth
+                                a1 += 1
+                                invoke expr
+                                kind = 0
+                                mem64[state + defs.State.cur_vdepth] = kind
+                                a0 = 1
+                                invoke emit_vec_splat_t0
+                            end
+
+                            addr.near @a0, s_addr_t0_v
+                            invoke sys.out_cstr
+                            a0 = 0
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 = 0
+                            a1 = 0
+                            a2 = mem64[stack + frame.lbl_e]
+                            invoke emit_vec_load_ptr
+
+                            match s_aux3
+                            when defs.TK_PLUS_EQ then
+                                a0 = defs.OP_ADD
+                            when defs.TK_MINUS_EQ then
+                                a0 = defs.OP_SUB
+                            when defs.TK_STAR_EQ then
+                                a0 = defs.OP_MUL
+                            else
+                                a0 = defs.OP_DIV
+                            end
+                            a1 = mem64[stack + frame.rk]
+                            a2 = mem64[stack + frame.lbl_e]
+                            a3 = 0
+                            invoke emit_vec_alu
+                        end
+
+                        // Scatter out_lanes of v0 into base[lane_i * 4]
+                        s_aux3 = 0
+                    .swz_sc_lp:
+                        kind = mem64[stack + frame.lbl_e]
+                        if s_aux3 <u kind then
+                            a0 := s_aux3
+                            invoke emit_vec_extract_t0
+                            addr.near @a0, s_reload_t1_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                            op = mem64[stack + frame.lbl_h]
+                            kind = mem64[op + defs.AstNode.val]
+                            if s_aux3 == 0 then
+                                kind >>= 4
+                            elseif s_aux3 == 1 then
+                                kind >>= 8
+                            elseif s_aux3 == 2 then
+                                kind >>= 12
+                            else
+                                kind >>= 16
+                            end
+                            kind &= 3
+                            if kind == 0 then
+                                addr.near @a0, s_st_32
+                                invoke sys.out_cstr
+                            else
+                                mem64[stack + frame.rk] = kind
+                                addr.near @a0, s_st32_off
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.rk]
+                                a0 <<= 2
+                                invoke sys.out_u64
+                                addr.near @a0, s_spill_e_end
+                                invoke sys.out_cstr
+                            end
+                            s_aux3 += 1
+                            goto .swz_sc_lp
+                        end
+                        goto .done
+                    end
+                end
+
+                // #164: Non-swizzle TY_VEC assignment (v = ..., v += ..., p.* = ..., arr[i] = ..., s.v = ...)
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                mem64[stack + frame.lbl_h] = a0
+                invoke sema.is_vec_type
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.lbl_h]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.elem]
+                    mem64[stack + frame.rk] = kind          // elem_tid
+                    kind = mem32[r0 + defs.TypeDesc.count]
+                    mem64[stack + frame.rv] = kind          // lanes
+
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke addr_expr
+                    addr.near @a0, s_spill_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+
+                    if s_aux3 == defs.TK_EQ then
+                        a0 := s_aux2
+                        a1 := s_depth
+                        a1 += 1
+                        a2 = 0
+                        invoke vec_expr
+                    else
+                        a0 = 0
+                        a1 = 0
+                        a2 = mem64[stack + frame.rv]
+                        invoke emit_vec_load_ptr
+                        addr.near @a0, s_addr_t1_v
+                        invoke sys.out_cstr
+                        a0 = 0
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 = 0
+                        a1 = 1
+                        a2 = mem64[stack + frame.rv]
+                        invoke emit_vec_store_ptr
+
+                        a0 := s_aux2
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a1 += 1
+                            a2 = 1
+                            invoke vec_expr
+                            addr.near @a0, s_vec_mov_10
+                            invoke sys.out_cstr
+                        else
+                            kind = 1
+                            mem64[state + defs.State.cur_vdepth] = kind
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a1 += 1
+                            invoke expr
+                            kind = 0
+                            mem64[state + defs.State.cur_vdepth] = kind
+                            a0 = 1
+                            invoke emit_vec_splat_t0
+                        end
+
+                        addr.near @a0, s_addr_t0_v
+                        invoke sys.out_cstr
+                        a0 = 0
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 = 0
+                        a1 = 0
+                        a2 = mem64[stack + frame.rv]
+                        invoke emit_vec_load_ptr
+
+                        match s_aux3
+                        when defs.TK_PLUS_EQ then
+                            a0 = defs.OP_ADD
+                        when defs.TK_MINUS_EQ then
+                            a0 = defs.OP_SUB
+                        when defs.TK_STAR_EQ then
+                            a0 = defs.OP_MUL
+                        else
+                            a0 = defs.OP_DIV
+                        end
+                        a1 = mem64[stack + frame.rk]
+                        a2 = mem64[stack + frame.rv]
+                        a3 = 0
+                        invoke emit_vec_alu
+                    end
+
+                    addr.near @a0, s_reload_t1_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                    a0 = 0
+                    a1 = 1
+                    a2 = mem64[stack + frame.rv]
+                    invoke emit_vec_store_ptr
+                    goto .done
+                end
 
                 a0 := s_aux
                 invoke parser.node_ptr
@@ -10337,8 +12843,21 @@ stmt:
                 if s_aux ~= 0 then
                     if s_aux2 ~= 0 then
                         a0 := s_aux
-                        a1 := s_depth
-                        invoke expr
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            a2 = 0
+                            invoke vec_expr
+                            addr.near @a0, s_vec_to_t0_lo
+                            invoke sys.out_cstr
+                        else
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke expr
+                        end
                         addr.near @a0, s_spill_e
                         invoke sys.out_cstr
                         a0 := s_depth
@@ -10346,9 +12865,23 @@ stmt:
                         addr.near @a0, s_spill_e_end
                         invoke sys.out_cstr
                         a0 := s_aux2
-                        a1 := s_depth
-                        a1 += 1
-                        invoke expr
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a1 += 1
+                            a2 = 0
+                            invoke vec_expr
+                            addr.near @a0, s_vec_to_t0_lo
+                            invoke sys.out_cstr
+                        else
+                            a0 := s_aux2
+                            a1 := s_depth
+                            a1 += 1
+                            invoke expr
+                        end
                         addr.near @a0, s_r1_mov_t0
                         invoke sys.out_cstr
                         addr.near @a0, s_reload_r0_e
@@ -10369,10 +12902,32 @@ stmt:
                                 if r0 == 0 then
                                     a0 := s_aux
                                     a1 := s_depth
+                                    a2 = 0
                                     invoke call_raw
                                     goto .ret_val_done
                                 end
                             end
+                        end
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        mem64[stack + frame.rk] = a0
+                        invoke sema.is_vec_type
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            a2 = 0
+                            invoke vec_expr
+                            a0 = mem64[stack + frame.rk]
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.count]
+                            if kind == 2 then
+                                addr.near @a0, s_vec_to_r0_lo
+                            else
+                                addr.near @a0, s_vec_to_r01
+                            end
+                            invoke sys.out_cstr
+                            goto .ret_val_done
                         end
                         a0 := s_aux
                         a1 := s_depth
@@ -10722,9 +13277,21 @@ stmt:
             end
 
             if kind == defs.NK_EXPR_STMT then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_depth
-                invoke expr
+                s_aux = mem32[s_np + defs.AstNode.a]
+                a0 := s_aux
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_vec_type
+                if r0 ~= 0 then
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 = 0
+                    invoke vec_expr
+                else
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke expr
+                end
             end
         .done:
         end
@@ -11174,10 +13741,22 @@ emit_contract_blk:
             tmp2 = mem32[s_sym + defs.Sym.ret2_type_id]
             if tmp == defs.TY_ID_VOID then
                 addr.near @a0, s_none_nl
-            elseif tmp2 == 0 then
-                addr.near @a0, s_ret0_nl
-            else
+            elseif tmp2 ~= 0 then
                 addr.near @a0, s_ret01_nl
+            else
+                a0 := tmp
+                invoke sema.type_ptr
+                tmp = mem32[r0 + defs.TypeDesc.kind]
+                tmp2 = mem32[r0 + defs.TypeDesc.size]
+                if tmp == defs.TY_VEC then
+                    if tmp2 >u 8 then
+                        addr.near @a0, s_ret01_nl
+                    else
+                        addr.near @a0, s_ret0_nl
+                    end
+                else
+                    addr.near @a0, s_ret0_nl
+                end
             end
             invoke sys.out_cstr
 
@@ -11233,10 +13812,10 @@ end
 align 4
 func_body:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64), align 16
             s_id := a0
             invoke parser.node_ptr
             s_np := r0
@@ -11244,6 +13823,31 @@ func_body:
             invoke sema.sym_ptr
             s_sym := r0
             mem64[state + defs.State.cur_fn_node] = s_id
+
+            // #164: Precompute vector spill count and whether function uses SIMD vector ops (body OR params)
+            tmp = 0
+            mem64[state + defs.State.cur_vdepth] = tmp
+            a0 = mem32[s_np + defs.AstNode.c]
+            a1 = 0
+            invoke calc_vspill_stmt
+            mem64[stack + frame.n_vspills] = r0
+            mem64[stack + frame.has_vec] = r1
+            if r1 == 0 then
+                s_i = mem32[s_np + defs.AstNode.a]
+                while s_i ~= 0 do
+                    a0 := s_i
+                    invoke parser.node_ptr
+                    s_n = mem32[r0 + defs.AstNode.next]
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_vec_type
+                    if r0 ~= 0 then
+                        tmp = 1
+                        mem64[stack + frame.has_vec] = tmp
+                        break
+                    end
+                    s_i := s_n
+                end
+            end
 
             // Optional export comment
             tmp = mem32[s_np + defs.AstNode.flags]
@@ -11383,8 +13987,10 @@ func_body:
                 mem64[stack + frame.n_prom] = s_i
 
                 // #158: Promote hot TY_FLOAT locals into universal volatile FP regs (xmm2..xmm5 / s2..s5 / d2..d5)
-                // in pure leaf functions (no calls, no inline asm); in non-leaf functions, share remaining abi.s0..s4.
+                // in pure leaf functions (no calls, no inline asm, no SIMD vector ops); in non-leaf functions, share remaining abi.s0..s4.
                 tmp = mem64[stack + frame.has_calls]
+                tmp2 = mem64[stack + frame.has_vec]
+                tmp |= tmp2
                 if tmp == 0 then
                     a0 = mem32[s_np + defs.AstNode.c]
                     invoke ast_has_raw_asm
@@ -11520,6 +14126,8 @@ func_body:
             tmp |= tmp2
             tmp2 = mem64[stack + frame.n_spills]
             tmp |= tmp2
+            tmp2 = mem64[stack + frame.n_vspills]
+            tmp |= tmp2
             mem64[stack + frame.has_frame] = tmp
 
             // do portable + register aliases
@@ -11613,9 +14221,11 @@ func_body:
                     mem64[stack + frame.need_comma] = tmp
                 end
 
-                // Optional `locals(...)` (omitted when all locals are promoted and n_spills == 0!)
+                // Optional `locals(...)` (omitted when all locals are promoted and n_spills == 0 and n_vspills == 0!)
                 tmp = mem64[stack + frame.n_stk_loc]
                 tmp2 = mem64[stack + frame.n_spills]
+                tmp |= tmp2
+                tmp2 = mem64[stack + frame.n_vspills]
                 tmp |= tmp2
                 if tmp ~= 0 then
                     tmp = mem64[stack + frame.need_comma]
@@ -11697,6 +14307,26 @@ func_body:
                         s_i += 1
                     end
 
+                    // Emit vector spill slots v0..v{n_vspills-1}: u8[16]
+                    s_n = mem64[stack + frame.n_vspills]
+                    s_i = 0
+                    while s_i <u s_n do
+                        tmp = mem64[stack + frame.tmp_val]
+                        if tmp ~= 0 then
+                            addr.near @a0, s_comma_sp
+                            invoke sys.out_cstr
+                        end
+                        a0 = 118 // 'v'
+                        invoke sys.out_ch
+                        a0 := s_i
+                        invoke sys.out_u64
+                        addr.near @a0, s_vspill_decl
+                        invoke sys.out_cstr
+                        tmp = 1
+                        mem64[stack + frame.tmp_val] = tmp
+                        s_i += 1
+                    end
+
                     addr.near @a0, s_rparen
                     invoke sys.out_cstr
                 end
@@ -11735,9 +14365,33 @@ func_body:
                         invoke sys.out_cstr
                     end
                     a0 = mem64[stack + frame.best_score]
+                    invoke sema.type_ptr
+                    tmp = mem32[r0 + defs.TypeDesc.kind]
+                    tmp2 = mem32[r0 + defs.TypeDesc.count]
+                    if tmp == defs.TY_VEC then
+                        if tmp2 >u 2 then
+                            mem64[stack + frame.tmp_val] = tmp2
+                            a0 = 0
+                            a1 = 0
+                            a2 := tmp2
+                            invoke emit_vec_load_ptr
+                            addr.near @a0, s_addr_l
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.best_slot]
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 = 0
+                            a1 = 0
+                            a2 = mem64[stack + frame.tmp_val]
+                            invoke emit_vec_store_ptr
+                            goto .p45_next
+                        end
+                    end
+                    a0 = mem64[stack + frame.best_score]
                     invoke normalize_t0
                     a0 = mem64[stack + frame.best_slot]
                     invoke store_slot_t0
+                .p45_next:
                 end
                 a0 := s_i
                 invoke parser.node_ptr
@@ -11765,6 +14419,31 @@ func_body:
                 invoke sema.type_ptr
                 tmp = mem32[r0 + defs.TypeDesc.kind]
                 tmp2 = mem32[r0 + defs.TypeDesc.size]
+                if tmp == defs.TY_VEC then
+                    if tmp2 >u 8 then
+                        tmp2 = mem32[r0 + defs.TypeDesc.count]
+                        mem64[stack + frame.tmp_val] = tmp2
+                        addr.near @a0, s_t0_mov_a_pfx
+                        invoke sys.out_cstr
+                        a0 := s_n
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        addr.near @a0, s_addr_t1_l
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.best_slot]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 = 0
+                        a1 = 0
+                        a2 = mem64[stack + frame.tmp_val]
+                        invoke emit_vec_load_ptr
+                        a0 = 0
+                        a1 = 1
+                        a2 = mem64[stack + frame.tmp_val]
+                        invoke emit_vec_store_ptr
+                        goto .p_next
+                    end
+                end
                 if tmp == defs.TY_INT then
                     goto .p_norm_chk
                 elseif tmp == defs.TY_UINT then
@@ -14203,3 +16882,95 @@ s_t0_and_rs:      byte "            t0 &= r_s", 0
 s_t0_or_rs:       byte "            t0 |= r_s", 0
 s_t0_xor_rs:      byte "            t0 ~= r_s", 0
 s_one_nl:         byte "1", 10, 0
+
+// ---- Issue #164: Fixed SIMD vector (f32x2..4, i32x2..4, u32x2..4) codegen strings ----
+s_hty_f32x2:      byte "f32x2", 0
+s_hty_f32x3:      byte "f32x3", 0
+s_hty_f32x4:      byte "f32x4", 0
+s_hty_i32x2:      byte "i32x2", 0
+s_hty_i32x3:      byte "i32x3", 0
+s_hty_i32x4:      byte "i32x4", 0
+s_hty_u32x2:      byte "u32x2", 0
+s_hty_u32x3:      byte "u32x3", 0
+s_hty_u32x4:      byte "u32x4", 0
+s_u32_lbrack:     byte "u32[", 0
+s_vspill_decl:    byte ": u8[16]", 0
+s_addr_t0_v:      byte "            addr_stack @t0, frame.v", 0
+s_addr_t1_v:      byte "            addr_stack @t1, frame.v", 0
+s_r1_mov_t1:      byte "            r1 := t1", 10, 0
+s_t0_ld32_t1:     byte "            t0 = mem32[t1]", 10, 0
+s_t0_ld32_t1_p:   byte "            t0 = mem32[t1 + ", 0
+s_t1_ld32_t1:     byte "            t1 = mem32[t1]", 10, 0
+s_t1_ld32_t1_p:   byte "            t1 = mem32[t1 + ", 0
+s_t1_sext32:      byte "            t1 = sext32(t1)", 10, 0
+s_vec_ld8_t0:     byte "            if_arch aarch64", 10, "                ldr d", 0
+s_vec_ld8_a64_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movq xmm", 0
+s_vec_ld8_x86_t0: byte ", [@t0]", 10, "            end", 10, 0
+s_vec_ld8_a64_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movq xmm", 0
+s_vec_ld8_x86_t1: byte ", [@t1]", 10, "            end", 10, 0
+s_vec_ld12_t0_0:  byte "            if_arch aarch64", 10, "                ldr d0, [@t0]", 10, "                ldr s3, [@t0, 8]", 10, "                ins v0.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm0, [@t0]", 10, "                movd xmm3, [@t0 + 8]", 10, "                punpcklqdq xmm0, xmm3", 10, "            end", 10, 0
+s_vec_ld12_t0_1:  byte "            if_arch aarch64", 10, "                ldr d1, [@t0]", 10, "                ldr s3, [@t0, 8]", 10, "                ins v1.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm1, [@t0]", 10, "                movd xmm3, [@t0 + 8]", 10, "                punpcklqdq xmm1, xmm3", 10, "            end", 10, 0
+s_vec_ld12_t1_0:  byte "            if_arch aarch64", 10, "                ldr d0, [@t1]", 10, "                ldr s3, [@t1, 8]", 10, "                ins v0.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm0, [@t1]", 10, "                movd xmm3, [@t1 + 8]", 10, "                punpcklqdq xmm0, xmm3", 10, "            end", 10, 0
+s_vec_ld12_t1_1:  byte "            if_arch aarch64", 10, "                ldr d1, [@t1]", 10, "                ldr s3, [@t1, 8]", 10, "                ins v1.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm1, [@t1]", 10, "                movd xmm3, [@t1 + 8]", 10, "                punpcklqdq xmm1, xmm3", 10, "            end", 10, 0
+s_vec_ld16_a64:   byte "            if_arch aarch64", 10, "                ldr q", 0
+s_vec_ld16_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movups xmm", 0
+s_vec_ld16_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movups xmm", 0
+s_vec_st8_a64:    byte "            if_arch aarch64", 10, "                str d", 0
+s_vec_st8_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm", 0
+s_vec_st8_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm", 0
+s_vec_st12_t0_0:  byte "            if_arch aarch64", 10, "                str d0, [@t0]", 10, "                dup s3, v0.s[2]", 10, "                str s3, [@t0, 8]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movd [@t0 + 8], xmm3", 10, "            end", 10, 0
+s_vec_st12_t0_1:  byte "            if_arch aarch64", 10, "                str d1, [@t0]", 10, "                dup s3, v1.s[2]", 10, "                str s3, [@t0, 8]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm1", 10, "                movdqa xmm3, xmm1", 10, "                psrldq xmm3, 8", 10, "                movd [@t0 + 8], xmm3", 10, "            end", 10, 0
+s_vec_st12_t1_0:  byte "            if_arch aarch64", 10, "                str d0, [@t1]", 10, "                dup s3, v0.s[2]", 10, "                str s3, [@t1, 8]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movd [@t1 + 8], xmm3", 10, "            end", 10, 0
+s_vec_st12_t1_1:  byte "            if_arch aarch64", 10, "                str d1, [@t1]", 10, "                dup s3, v1.s[2]", 10, "                str s3, [@t1, 8]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm1", 10, "                movdqa xmm3, xmm1", 10, "                psrldq xmm3, 8", 10, "                movd [@t1 + 8], xmm3", 10, "            end", 10, 0
+s_vec_st16_a64:   byte "            if_arch aarch64", 10, "                str q", 0
+s_vec_st16_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movups [@t0], xmm", 0
+s_vec_st16_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movups [@t1], xmm", 0
+s_vec_splat_0:    byte "            if_arch aarch64", 10, "                dup v0.4s, @t0:32", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                pshufd xmm0, xmm0, 0", 10, "            end", 10, 0
+s_vec_splat_1:    byte "            if_arch aarch64", 10, "                dup v1.4s, @t0:32", 10, "            elseif_arch x86", 10, "                movd xmm1, @t0:32", 10, "                pshufd xmm1, xmm1, 0", 10, "            end", 10, 0
+s_vec_mov_10:     byte "            if_arch aarch64", 10, "                orr v1.16b, v0.16b, v0.16b", 10, "            elseif_arch x86", 10, "                movdqa xmm1, xmm0", 10, "            end", 10, 0
+s_vec_ext0_t0:    byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_extk_a64:   byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[", 0
+s_vec_extk_x86:   byte "]", 10, "            elseif_arch x86", 10, "                pshufd xmm3, xmm0, ", 0
+s_vec_extk_end:   byte 10, "                movd @t0:32, xmm3", 10, "            end", 10, 0
+s_vec_to_t0_lo:   byte "            if_arch aarch64", 10, "                umov @t0, v0.d[0]", 10, "            elseif_arch x86", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
+s_vec_to_r0_lo:   byte "            if_arch aarch64", 10, "                umov @r0, v0.d[0]", 10, "            elseif_arch x86", 10, "                movq @r0, xmm0", 10, "            end", 10, 0
+s_vec_to_r01:     byte "            if_arch aarch64", 10, "                umov @r0, v0.d[0]", 10, "                umov @r1, v0.d[1]", 10, "            elseif_arch x86", 10, "                movq @r0, xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movq @r1, xmm3", 10, "            end", 10, 0
+s_vec_from_r0:    byte "            if_arch aarch64", 10, "                ins v0.d[0], @r0", 10, "            elseif_arch x86", 10, "                movq xmm0, @r0", 10, "            end", 10, 0
+s_vec_from_r01:   byte "            if_arch aarch64", 10, "                ins v0.d[0], @r0", 10, "                ins v0.d[1], @r1", 10, "            elseif_arch x86", 10, "                movq xmm0, @r0", 10, "                movq xmm1, @r1", 10, "                punpcklqdq xmm0, xmm1", 10, "            end", 10, 0
+s_vec_fneg:       byte "            if_arch aarch64", 10, "                fneg v0.4s, v0.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                xorps xmm0, xmm3", 10, "            end", 10, 0
+s_vec_ineg:       byte "            if_arch aarch64", 10, "                neg v0.4s, v0.4s", 10, "            elseif_arch x86", 10, "                pxor xmm3, xmm3", 10, "                psubd xmm3, xmm0", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
+s_vec_not:        byte "            if_arch aarch64", 10, "                not v0.16b, v0.16b", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pxor xmm0, xmm3", 10, "            end", 10, 0
+s_vec_fadd:       byte "            if_arch aarch64", 10, "                fadd v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                addps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_fsub:       byte "            if_arch aarch64", 10, "                fsub v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                subps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_fmul:       byte "            if_arch aarch64", 10, "                fmul v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                mulps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_fdiv:       byte "            if_arch aarch64", 10, "                fdiv v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                divps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_iadd:       byte "            if_arch aarch64", 10, "                add v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                paddd xmm0, xmm1", 10, "            end", 10, 0
+s_vec_isub:       byte "            if_arch aarch64", 10, "                sub v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                psubd xmm0, xmm1", 10, "            end", 10, 0
+s_vec_imul:       byte "            if_arch aarch64", 10, "                mul v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pmuludq xmm0, xmm1", 10, "                pshufd xmm2, xmm2, 245", 10, "                pshufd xmm3, xmm1, 245", 10, "                pmuludq xmm2, xmm3", 10, "                pshufd xmm0, xmm0, 216", 10, "                pshufd xmm2, xmm2, 216", 10, "                punpckldq xmm0, xmm2", 10, "            end", 10, 0
+s_vec_fmin:       byte "            if_arch aarch64", 10, "                fmin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                minps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_fmax:       byte "            if_arch aarch64", 10, "                fmax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                maxps xmm0, xmm1", 10, "            end", 10, 0
+s_vec_smin:       byte "            if_arch aarch64", 10, "                smin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pcmpgtd xmm2, xmm1", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm1", 10, "                pandn xmm2, xmm0", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
+s_vec_smax:       byte "            if_arch aarch64", 10, "                smax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pcmpgtd xmm2, xmm1", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm0", 10, "                pandn xmm2, xmm1", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
+s_vec_umin:       byte "            if_arch aarch64", 10, "                umin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                movdqa xmm2, xmm0", 10, "                pxor xmm2, xmm3", 10, "                pxor xmm3, xmm1", 10, "                pcmpgtd xmm2, xmm3", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm1", 10, "                pandn xmm2, xmm0", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
+s_vec_umax:       byte "            if_arch aarch64", 10, "                umax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                movdqa xmm2, xmm0", 10, "                pxor xmm2, xmm3", 10, "                pxor xmm3, xmm1", 10, "                pcmpgtd xmm2, xmm3", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm0", 10, "                pandn xmm2, xmm1", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
+s_vec_swz_a64_p:  byte "            if_arch aarch64", 10, 0
+s_vec_swz_ins1:   byte "                ins v2.s[", 0
+s_vec_swz_ins2:   byte "], v0.s[", 0
+s_vec_swz_ins3:   byte "]", 10, 0
+s_vec_swz_x86:    byte "                orr v0.16b, v2.16b, v2.16b", 10, "            elseif_arch x86", 10, "                pshufd xmm0, xmm0, ", 0
+s_vec_feq_a64:    byte "            if_arch aarch64", 10, "                fcmeq v0.4s, v0.4s, v1.4s", 10, 0
+s_vec_ieq_a64:    byte "            if_arch aarch64", 10, "                cmeq v0.4s, v0.4s, v1.4s", 10, 0
+s_vec_eq_a64_2:   byte "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                and @t0:32, @t0:32, 1", 10, 0
+s_vec_eq_a64_3:   byte "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                and @t0:32, @t0:32, 1", 10, 0
+s_vec_eq_a64_4:   byte "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[3]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                and @t0:32, @t0:32, 1", 10, 0
+s_vec_feq_x86:    byte "            elseif_arch x86", 10, "                cmpps xmm0, xmm1, 0", 10, "                movmskps @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_ieq_x86:    byte "            elseif_arch x86", 10, "                pcmpeqd xmm0, xmm1", 10, "                movmskps @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_eq_fin_2:   byte "            if_arch x86", 10, "                and @t0:32, 3", 10, "                cmp @t0:32, 3", 10, "                sete al", 10, "                movzx @t0:32, al", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
+s_vec_eq_fin_3:   byte "            if_arch x86", 10, "                and @t0:32, 7", 10, "                cmp @t0:32, 7", 10, "                sete al", 10, "                movzx @t0:32, al", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
+s_vec_eq_fin_4:   byte "            if_arch x86", 10, "                and @t0:32, 15", 10, "                cmp @t0:32, 15", 10, "                sete al", 10, "                movzx @t0:32, al", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
+s_vec_fdot_2:     byte "            if_arch aarch64", 10, "                dup s1, v0.s[1]", 10, "                fadd s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_fdot_3:     byte "            if_arch aarch64", 10, "                fmov s2, s0", 10, "                dup s1, v0.s[1]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[2]", 10, "                fadd s2, s2, s1", 10, "                fmov @t0:32, s2", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 2", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_fdot_4:     byte "            if_arch aarch64", 10, "                fmov s2, s0", 10, "                dup s1, v0.s[1]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[2]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[3]", 10, "                fadd s2, s2, s1", 10, "                fmov @t0:32, s2", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 2", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 3", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
+s_vec_idot_2:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0
+s_vec_idot_3:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 2", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0
+s_vec_idot_4:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[3]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 2", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 3", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0

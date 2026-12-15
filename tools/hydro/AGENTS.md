@@ -9,10 +9,10 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
 - **Modules & layout:** Unexported items are private, and exported signatures cannot mention private types. Put code in `region text ... end` and keep top-level `module_version M, m, p` outside any `region`.
 - **Semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit. Structs default to `layout=c`; use `struct Name, packed` for byte-packed layout.
 - **Implemented surface** (do not trust older status banners in `docs/hydro-*.md` or `tools/hydro/README.md`):
-  - CPU scalars + `f32`/`f64`, `*T`/`*const T`/`[N]T`, `struct` (incl. `packed`), `enum` + `match`/`when`, `type` aliases, `namespace`, `:method`, `const if`/`const for`, variable shifts.
+  - CPU scalars + `f32`/`f64`, fixed SIMD vectors & swizzles (`f32x2..4`, `i32x2..4`, `u32x2..4`, `.xyzw`/`.rgba`/`0`/`1`, `dot`/`min`/`max`/`clamp`), `*T`/`*const T`/`[N]T`, `struct` (incl. `packed`), `enum` + `match`/`when`, `type` aliases, `namespace`, `:method`, `const if`/`const for`, variable shifts.
   - Systems intrinsics (`bswap*`/`clz*`/`ctz*`/`popcnt*`/`mmio_*`/`fence_*`/`atomic_*`), `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro:`) imports.
   - `shader compute` across `gpu.target`, AMD, Adreno, Apple MSL, Intel, NVIDIA, SPIR-V, and `shader_ir`.
-- **Not yet implemented (do not write or emit):** `pin`, fixed vectors/swizzles (`f32x2..4`, `u32x2..4`, `i32x2..4`), `shader vertex`/`fragment`, `texture`, `defer`, `union`, function pointers.
+- **Not yet implemented (do not write or emit):** `pin`, `shader vertex`/`fragment`, `texture`, `defer`, `union`, function pointers.
 
 ## Compiler Invariants (`tools/hydro/*.asm`)
 - **Module map:** Entry/OS: `hydro.asm` (ELF64/Mach-O root), `hydro_exe.asm` + `os_ruby.asm` (capability-sandboxed `--emit exe`), `spine.asm`, `sys.asm`, `main.asm`. Pipeline: `defs.asm`, `lexer.asm`, `parser.asm`, `sema.asm`, `interop.asm`, `shader.asm`, `emit.asm`.

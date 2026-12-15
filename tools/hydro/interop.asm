@@ -1954,24 +1954,38 @@ parse_hydro_line:
             end
 
             // Reject aggregate struct/array return types on imported // hydro: function signatures
+            // Also reject 2-value returns containing *x3/*x4 vectors (which already use ret0+ret1)
             a0 = mem64[stack + frame.ret1]
             if a0 ~= 0 then
                 invoke sema.type_ptr
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                t1:32 = mem32[r0 + defs.TypeDesc.size]
                 if t0 == defs.TY_STRUCT then
                     goto .bad_sig
                 elseif t0 == defs.TY_ARRAY then
                     goto .bad_sig
+                elseif t0 == defs.TY_VEC then
+                    if t1 >u 8 then
+                        a0 = mem64[stack + frame.ret2]
+                        if a0 ~= defs.TY_ID_VOID then
+                            goto .bad_sig
+                        end
+                    end
                 end
             end
             a0 = mem64[stack + frame.ret2]
             if a0 ~= 0 then
                 invoke sema.type_ptr
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                t1:32 = mem32[r0 + defs.TypeDesc.size]
                 if t0 == defs.TY_STRUCT then
                     goto .bad_sig
                 elseif t0 == defs.TY_ARRAY then
                     goto .bad_sig
+                elseif t0 == defs.TY_VEC then
+                    if t1 >u 8 then
+                        goto .bad_sig
+                    end
                 end
             end
 
