@@ -7,10 +7,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Layer 0: Shared BLAKE3 Constants & Context Struct (dual-arch)
 // ============================================================================
@@ -40,22 +36,29 @@ struct Blake3Ctx
 end
 assert Blake3Ctx.SIZE == 1872
 
+struct _CompressMeta, layout=c
+	ctr:     u64                // +0   counter64
+	blk_len: u32                // +8   block length (0..64)
+	flags:   u32                // +12  domain flags
+end
+assert _CompressMeta.SIZE == 16
+
 // ============================================================================
 // Portable Scalar Contracts
 // ============================================================================
 
-contract blake3_g
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+contract _blake3_g
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 48
 	stack_net 0
 end
 
 contract compress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
 	stack_max 320
 	stack_net 0
 end
@@ -82,7 +85,7 @@ end
 contract init_derive_key
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
 	stack_max 704
 	stack_net 0
 end
@@ -91,8 +94,8 @@ end
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 544
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 576
 	stack_net 0
 end
 
@@ -100,8 +103,8 @@ end
 contract finish
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 576
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 608
 	stack_net 0
 end
 
@@ -109,8 +112,8 @@ end
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 2560
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 2592
 	stack_net 0
 end
 
@@ -140,73 +143,94 @@ b3_g_idx:
 	byte 0, 4, 8, 12,  1, 5, 9, 13,  2, 6, 10, 14,  3, 7, 11, 15
 	byte 0, 5, 10, 15, 1, 6, 11, 12, 2, 7, 8, 13,   3, 4, 9, 14
 
-	// blake3_g(arg0=&v[a], arg1=&v[b], arg2=&v[c], arg3=&v[d], arg4=mx, arg5=my)
+	// _blake3_g(arg0=u32[16]* v, arg1=packed_abcd, arg2=mx, arg3=my)
 	// Rotations (16, 12, 8, 7) on 32-bit words.
 	align 16
-blake3_g:
+_blake3_g:
 	do
-		let pa @ abi.arg0, pb @ abi.arg1, pc @ abi.arg2, pd @ abi.arg3
-		let xv @ abi.arg4, yv @ abi.arg5
-		let dv @ abi.arg4, ac @ abi.t0, bv @ abi.t1
+		let vp @ abi.arg0, abcd @ abi.arg1, xv @ abi.arg2, yv @ abi.arg3
+		let dv @ abi.arg1, ac @ abi.t0, bv @ abi.t1
+		let pa @ abi.s0, pb @ abi.s1, pc @ abi.s2, pd @ abi.s3
 
-		ac = mem32[pa]
-		bv = mem32[pb]
-		ac += bv
-		ac += xv
-		mem32[pa] = ac
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			pa = abcd
+			pa &= 0xFF
+			pa <<= 2
+			pa += vp
+			abcd >>= 8
+			pb = abcd
+			pb &= 0xFF
+			pb <<= 2
+			pb += vp
+			abcd >>= 8
+			pc = abcd
+			pc &= 0xFF
+			pc <<= 2
+			pc += vp
+			abcd >>= 8
+			pd = abcd
+			pd &= 0xFF
+			pd <<= 2
+			pd += vp
 
-		dv = mem32[pd]
-		dv ~= ac
-		if_arch aarch64
-			ror @dv:32, @dv:32, 16
-		elseif_arch x86
-			ror @dv:32, 16
+			ac = mem32[pa]
+			bv = mem32[pb]
+			ac += bv
+			ac += xv
+			mem32[pa] = ac
+
+			dv = mem32[pd]
+			dv ~= ac
+			if_arch aarch64
+				ror @dv:32, @dv:32, 16
+			elseif_arch x86
+				ror @dv:32, 16
+			end
+
+			ac = mem32[pc]
+			ac += dv
+			mem32[pc] = ac
+
+			bv ~= ac
+			if_arch aarch64
+				ror @bv:32, @bv:32, 12
+			elseif_arch x86
+				ror @bv:32, 12
+			end
+
+			ac = mem32[pa]
+			ac += bv
+			ac += yv
+			mem32[pa] = ac
+
+			dv ~= ac
+			if_arch aarch64
+				ror @dv:32, @dv:32, 8
+			elseif_arch x86
+				ror @dv:32, 8
+			end
+			mem32[pd] = dv
+
+			ac = mem32[pc]
+			ac += dv
+			mem32[pc] = ac
+
+			bv ~= ac
+			if_arch aarch64
+				ror @bv:32, @bv:32, 7
+			elseif_arch x86
+				ror @bv:32, 7
+			end
+			mem32[pb] = bv
 		end
-
-		ac = mem32[pc]
-		ac += dv
-		mem32[pc] = ac
-
-		bv ~= ac
-		if_arch aarch64
-			ror @bv:32, @bv:32, 12
-		elseif_arch x86
-			ror @bv:32, 12
-		end
-
-		ac = mem32[pa]
-		ac += bv
-		ac += yv
-		mem32[pa] = ac
-
-		dv ~= ac
-		if_arch aarch64
-			ror @dv:32, @dv:32, 8
-		elseif_arch x86
-			ror @dv:32, 8
-		end
-		mem32[pd] = dv
-
-		ac = mem32[pc]
-		ac += dv
-		mem32[pc] = ac
-
-		bv ~= ac
-		if_arch aarch64
-			ror @bv:32, @bv:32, 7
-		elseif_arch x86
-			ror @bv:32, 7
-		end
-		mem32[pb] = bv
 		ret
 	end
 
-// compress(arg0=u32[8]* cv, arg1=u8[64]* blk, arg2=blk_len, arg3=counter64, arg4=flags, arg5=u32[16]* out16)
+// compress(arg0=u32[8]* cv, arg1=u8[64]* blk, arg2=u32[16]* out16, arg3=const _CompressMeta*)
 align 16
 compress:
 	do
-		let cv_in @ abi.arg0, blk_in @ abi.arg1, blen_in @ abi.arg2
-		let ctr_in @ abi.arg3, flg_in @ abi.arg4, out_in @ abi.arg5
+		let cv_in @ abi.arg0, blk_in @ abi.arg1, out_in @ abi.arg2, meta_in @ abi.arg3
 		let va @ abi.arg0, vb @ abi.arg1, vc @ abi.arg2, vd @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let mp @ abi.s0, vp @ abi.s1, rnd @ abi.s2, sp_sch @ abi.s3
@@ -234,9 +258,12 @@ compress:
 			mem64[vp + 40] = t1
 
 			// v[12] = lo32(counter), v[13] = hi32(counter), v[14] = blk_len, v[15] = flags
-			mem64[vp + 48] = ctr_in
-			mem32[vp + 56] = blen_in
-			mem32[vp + 60] = flg_in
+			t0 = mem64[meta_in + _CompressMeta.ctr]
+			mem64[vp + 48] = t0
+			t0 = mem32[meta_in + _CompressMeta.blk_len]
+			mem32[vp + 56] = t0
+			t0 = mem32[meta_in + _CompressMeta.flags]
+			mem32[vp + 60] = t0
 
 			// 7 rounds of 8 inlined quarter-rounds (va, vb, vc, vd live in registers)
 			addr.near @sp_sch, b3_sched
@@ -749,8 +776,7 @@ align 16
 update:
 	do
 		let ctx_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, dp @ abi.s1, rem @ abi.s2
 		let cctr @ abi.s3, stk_p @ abi.s4
@@ -759,7 +785,7 @@ update:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out16: u32[16], pblk: u8[64], new_cv: u32[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out16: u32[16], pblk: u8[64], new_cv: u32[8], cmeta: _CompressMeta), align 16
 			ctx = ctx_in
 			dp = data_in
 			rem = len_in
@@ -772,15 +798,19 @@ update:
 				if t1 == 0 then
 					if rem >u 64 then
 						if t0 <u 15 then
-							a4 = mem8[ctx + Blake3Ctx.flags]
+							a2 = mem8[ctx + Blake3Ctx.flags]
 							if t0 == 0 then
-								a4 |= B3_CHUNK_START
+								a2 |= B3_CHUNK_START
 							end
+							t0 = mem64[ctx + Blake3Ctx.chunk_ctr]
+							mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+							t0 = 64
+							mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+							mem32[stack + frame.cmeta + _CompressMeta.flags] = a2
 							a0 = ctx
 							a1 = dp
-							a2 = 64
-							a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-							addr_stack @a5, frame.out16
+							addr_stack @a2, frame.out16
+							addr_stack @a3, frame.cmeta
 							invoke compress
 
 							addr_stack @a0, frame.out16
@@ -815,16 +845,20 @@ update:
 						a1 += Blake3Ctx.buf
 						goto .finalize_chunk
 					end
-					a4 = mem8[ctx + Blake3Ctx.flags]
+					a2 = mem8[ctx + Blake3Ctx.flags]
 					if t0 == 0 then
-						a4 |= B3_CHUNK_START
+						a2 |= B3_CHUNK_START
 					end
+					t0 = mem64[ctx + Blake3Ctx.chunk_ctr]
+					mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+					t0 = 64
+					mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+					mem32[stack + frame.cmeta + _CompressMeta.flags] = a2
 					a0 = ctx
 					a1 = ctx
 					a1 += Blake3Ctx.buf
-					a2 = 64
-					a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-					addr_stack @a5, frame.out16
+					addr_stack @a2, frame.out16
+					addr_stack @a3, frame.cmeta
 					invoke compress
 
 					addr_stack @a0, frame.out16
@@ -869,12 +903,16 @@ update:
 
 				.finalize_chunk:
 				// Finalize 16th block (a1 = block ptr) & merge into cv_stack
+				t0 = mem64[ctx + Blake3Ctx.chunk_ctr]
+				mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+				t0 = 64
+				mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+				t0 = mem8[ctx + Blake3Ctx.flags]
+				t0 |= B3_CHUNK_END
+				mem32[stack + frame.cmeta + _CompressMeta.flags] = t0
 				a0 = ctx
-				a2 = 64
-				a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-				a4 = mem8[ctx + Blake3Ctx.flags]
-				a4 |= B3_CHUNK_END
-				addr_stack @a5, frame.out16
+				addr_stack @a2, frame.out16
+				addr_stack @a3, frame.cmeta
 				invoke compress
 
 				// Copy out16[0..7] -> new_cv[0..7]
@@ -926,14 +964,18 @@ update:
 					t0 = mem64[a1 + 24]
 					mem64[a0 + 56] = t0
 
+					t0 = 0
+					mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+					t0 = 64
+					mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+					t0 = mem8[ctx + Blake3Ctx.flags]
+					t0 |= B3_PARENT
+					mem32[stack + frame.cmeta + _CompressMeta.flags] = t0
 					a0 = ctx
 					a0 += Blake3Ctx.key
 					addr_stack @a1, frame.pblk
-					a2 = 64
-					a3 = 0
-					a4 = mem8[ctx + Blake3Ctx.flags]
-					a4 |= B3_PARENT
-					addr_stack @a5, frame.out16
+					addr_stack @a2, frame.out16
+					addr_stack @a3, frame.cmeta
 					invoke compress
 
 					addr_stack @a0, frame.out16
@@ -993,8 +1035,7 @@ align 16
 finish:
 	do
 		let ctx_in @ abi.arg0, out_in @ abi.arg1, olen_in @ abi.arg2
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, outp @ abi.s1, rem @ abi.s2
 		let blen @ abi.s3, stkn @ abi.s4
@@ -1003,7 +1044,7 @@ finish:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out16: u32[16], rblk: u8[64], rcv: u32[8], rlen: u32, rflg: u32, xof_c: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out16: u32[16], rblk: u8[64], rcv: u32[8], rlen: u32, rflg: u32, xof_c: u64, cmeta: _CompressMeta), align 16
 			ctx = ctx_in
 			outp = out_in
 			rem = olen_in
@@ -1046,12 +1087,16 @@ finish:
 			stkn = mem8[ctx + Blake3Ctx.cv_stack_n]
 			if stkn ~= 0 then
 				// Multi-chunk message: compress final chunk first -> out16[0..7]
+				t0 = mem64[ctx + Blake3Ctx.chunk_ctr]
+				mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+				t0 = mem32[stack + frame.rlen]
+				mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+				t0 = mem32[stack + frame.rflg]
+				mem32[stack + frame.cmeta + _CompressMeta.flags] = t0
 				addr_stack @a0, frame.rcv
 				addr_stack @a1, frame.rblk
-				a2 = mem32[stack + frame.rlen]
-				a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-				a4 = mem32[stack + frame.rflg]
-				addr_stack @a5, frame.out16
+				addr_stack @a2, frame.out16
+				addr_stack @a3, frame.cmeta
 				invoke compress
 
 				// Pop cv_stack entries from top down; last pop forms the root node
@@ -1092,12 +1137,16 @@ finish:
 					mem32[stack + frame.rflg] = t0
 
 					if stkn ~= 0 then
+						t0 = 0
+						mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+						t0 = 64
+						mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+						t0 = mem32[stack + frame.rflg]
+						mem32[stack + frame.cmeta + _CompressMeta.flags] = t0
 						addr_stack @a0, frame.rcv
 						addr_stack @a1, frame.rblk
-						a2 = 64
-						a3 = 0
-						a4 = mem32[stack + frame.rflg]
-						addr_stack @a5, frame.out16
+						addr_stack @a2, frame.out16
+						addr_stack @a3, frame.cmeta
 						invoke compress
 					end
 				end
@@ -1107,13 +1156,17 @@ finish:
 			t0 = 0
 			mem64[stack + frame.xof_c] = t0
 			while rem ~= 0 do
+				t0 = mem64[stack + frame.xof_c]
+				mem64[stack + frame.cmeta + _CompressMeta.ctr] = t0
+				t0 = mem32[stack + frame.rlen]
+				mem32[stack + frame.cmeta + _CompressMeta.blk_len] = t0
+				t0 = mem32[stack + frame.rflg]
+				t0 |= B3_ROOT
+				mem32[stack + frame.cmeta + _CompressMeta.flags] = t0
 				addr_stack @a0, frame.rcv
 				addr_stack @a1, frame.rblk
-				a2 = mem32[stack + frame.rlen]
-				a3 = mem64[stack + frame.xof_c]
-				a4 = mem32[stack + frame.rflg]
-				a4 |= B3_ROOT
-				addr_stack @a5, frame.out16
+				addr_stack @a2, frame.out16
+				addr_stack @a3, frame.cmeta
 				invoke compress
 
 				a0 = rem

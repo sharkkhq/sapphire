@@ -1981,7 +1981,7 @@ tls13_server_handle_ch:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2
 		let fl_s @ abi.s3, pos_s @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shared32: u8[32], thash: u8[32], msg130: u8[136], sig_buf: u8[80], raw_sig: u8[64], k32: u8[32], peer_pub: u64, ext_end: u64, sel_cs: u64, fl_ptr: u64, fl_len: u64, ok: u64, io_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shared32: u8[32], thash: u8[32], msg130: u8[136], sig_buf: u8[80], raw_sig: u8[64], k32: u8[32], ed_sp: ed25519.SignParams, peer_pub: u64, ext_end: u64, sel_cs: u64, fl_ptr: u64, fl_len: u64, ok: u64, io_p: u64), align 16
 			conn_s = a0
 			msg_s = a1
 			mlen_s = a2
@@ -2552,11 +2552,17 @@ tls13_server_handle_ch:
 											a5 = 0          // sig_len (0 = failure)
 
 											if a4 == x509.X509_KEY_ED25519 then
-												addr_stack @a0, frame.sig_buf
-												addr_stack @a1, frame.msg130
-												a2 = 130
-												a4 = mem64[a3 + Tls13ServerCfg.pub_ptr]
-												a3 = mem64[a3 + Tls13ServerCfg.priv32]
+												addr_stack @a0, frame.ed_sp
+												addr_stack @t0, frame.sig_buf
+												mem64[a0 + ed25519.SignParams.sig] = t0
+												addr_stack @t0, frame.msg130
+												mem64[a0 + ed25519.SignParams.msg] = t0
+												t0 = 130
+												mem64[a0 + ed25519.SignParams.msg_len] = t0
+												t0 = mem64[a3 + Tls13ServerCfg.priv32]
+												mem64[a0 + ed25519.SignParams.seed] = t0
+												t0 = mem64[a3 + Tls13ServerCfg.pub_ptr]
+												mem64[a0 + ed25519.SignParams.pub] = t0
 												invoke ed25519.sign
 												a5 = 64
 												t0 = TLS_SIG_ED25519

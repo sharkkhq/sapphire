@@ -298,7 +298,7 @@ _start:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let rv @ abi.ret0, t0 @ abi.t0
 
-        frame save abi.lr, align 16
+        frame save abi.lr, locals(ed_sp: ed.SignParams), align 16
             // ---- TEST 1: RFC 8032 §7.1 empty message "" ----
             addr.near @a0, pub_buf
             addr.near @a1, t1_seed
@@ -313,11 +313,16 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, sig_buf
-            a1 = 0
-            a2 = 0
-            addr.near @a3, t1_seed
-            addr.near @a4, pub_buf
+            addr_stack @a0, frame.ed_sp
+            addr.near @t0, sig_buf
+            mem64[a0 + ed.SignParams.sig] = t0
+            t0 = 0
+            mem64[a0 + ed.SignParams.msg] = t0
+            mem64[a0 + ed.SignParams.msg_len] = t0
+            addr.near @t0, t1_seed
+            mem64[a0 + ed.SignParams.seed] = t0
+            addr.near @t0, pub_buf
+            mem64[a0 + ed.SignParams.pub] = t0
             invoke ed.sign
 
             addr.near @a0, sig_buf
@@ -353,11 +358,17 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, sig_buf
-            addr.near @a1, t2_msg
-            a2 = 1
-            addr.near @a3, t2_seed
-            addr.near @a4, pub_buf
+            addr_stack @a0, frame.ed_sp
+            addr.near @t0, sig_buf
+            mem64[a0 + ed.SignParams.sig] = t0
+            addr.near @t0, t2_msg
+            mem64[a0 + ed.SignParams.msg] = t0
+            t0 = 1
+            mem64[a0 + ed.SignParams.msg_len] = t0
+            addr.near @t0, t2_seed
+            mem64[a0 + ed.SignParams.seed] = t0
+            addr.near @t0, pub_buf
+            mem64[a0 + ed.SignParams.pub] = t0
             invoke ed.sign
 
             addr.near @a0, sig_buf
@@ -393,11 +404,17 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, sig_buf
-            addr.near @a1, t3_msg
-            a2 = 2
-            addr.near @a3, t3_seed
-            addr.near @a4, pub_buf
+            addr_stack @a0, frame.ed_sp
+            addr.near @t0, sig_buf
+            mem64[a0 + ed.SignParams.sig] = t0
+            addr.near @t0, t3_msg
+            mem64[a0 + ed.SignParams.msg] = t0
+            t0 = 2
+            mem64[a0 + ed.SignParams.msg_len] = t0
+            addr.near @t0, t3_seed
+            mem64[a0 + ed.SignParams.seed] = t0
+            addr.near @t0, pub_buf
+            mem64[a0 + ed.SignParams.pub] = t0
             invoke ed.sign
 
             addr.near @a0, sig_buf
@@ -433,11 +450,17 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, sig_buf
-            addr.near @a1, tsha_msg
-            a2 = 64
-            addr.near @a3, tsha_seed
-            addr.near @a4, pub_buf
+            addr_stack @a0, frame.ed_sp
+            addr.near @t0, sig_buf
+            mem64[a0 + ed.SignParams.sig] = t0
+            addr.near @t0, tsha_msg
+            mem64[a0 + ed.SignParams.msg] = t0
+            t0 = 64
+            mem64[a0 + ed.SignParams.msg_len] = t0
+            addr.near @t0, tsha_seed
+            mem64[a0 + ed.SignParams.seed] = t0
+            addr.near @t0, pub_buf
+            mem64[a0 + ed.SignParams.pub] = t0
             invoke ed.sign
 
             addr.near @a0, sig_buf
@@ -473,11 +496,17 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, sig_buf
-            addr.near @a1, t1024_msg
-            a2 = 1024
-            addr.near @a3, t1024_seed
-            addr.near @a4, pub_buf
+            addr_stack @a0, frame.ed_sp
+            addr.near @t0, sig_buf
+            mem64[a0 + ed.SignParams.sig] = t0
+            addr.near @t0, t1024_msg
+            mem64[a0 + ed.SignParams.msg] = t0
+            t0 = 1024
+            mem64[a0 + ed.SignParams.msg_len] = t0
+            addr.near @t0, t1024_seed
+            mem64[a0 + ed.SignParams.seed] = t0
+            addr.near @t0, pub_buf
+            mem64[a0 + ed.SignParams.pub] = t0
             invoke ed.sign
 
             addr.near @a0, sig_buf

@@ -47,7 +47,7 @@ contract reseed
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 624
+	stack_max 656
 	stack_net 0
 end
 
@@ -55,8 +55,8 @@ end
 contract fill_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 464
 	stack_net 0
 end
 
@@ -64,8 +64,8 @@ end
 contract u64
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 416
+	clobbers  abi.volatile_gp, flags
+	stack_max 528
 	stack_net 0
 end
 
@@ -73,8 +73,8 @@ end
 contract u64_range
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 464
+	clobbers  abi.volatile_gp, flags
+	stack_max 592
 	stack_net 0
 end
 
@@ -83,7 +83,7 @@ end
 contract hw_caps
 	inputs    none
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 16
 	stack_net 0
 end
@@ -92,8 +92,8 @@ end
 contract has_hw_rng
 	inputs    none
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -101,8 +101,8 @@ end
 contract hw_entropy
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 80
 	stack_net 0
 end
 
@@ -110,8 +110,8 @@ end
 contract init_hw
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 128
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
 	stack_net 0
 end
 
@@ -203,7 +203,6 @@ align 4
 fill_bytes:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let rng_s @ abi.s0, dst_s @ abi.s1, rem_s @ abi.s2, ctr_s @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(blk: u8[64], new_key: u8[32]), align 16
@@ -231,19 +230,19 @@ fill_bytes:
 
 			// Copy up to 32 bytes from blk[32..64] into dst
 			if rem_s ~= 0 then
-				a4 = rem_s
-				if a4 >u 32 then
-					a4 = 32
+				a0 = rem_s
+				if a0 >u 32 then
+					a0 = 32
 				end
 				addr_stack @a3, frame.blk + 32
-				a5 = 0
-				while a5 <u a4 do
-					t0 = mem8[a3 + a5]
-					mem8[dst_s + a5] = t0
-					a5 += 1
+				a1 = 0
+				while a1 <u a0 do
+					t0 = mem8[a3 + a1]
+					mem8[dst_s + a1] = t0
+					a1 += 1
 				end
-				dst_s += a4
-				rem_s -= a4
+				dst_s += a0
+				rem_s -= a0
 			end
 
 			// Remaining bytes: counter = 1, 2, ...
@@ -258,19 +257,19 @@ fill_bytes:
 
 				ctr_s:32 += 1
 
-				a4 = rem_s
-				if a4 >u 64 then
-					a4 = 64
+				a0 = rem_s
+				if a0 >u 64 then
+					a0 = 64
 				end
 				addr_stack @a3, frame.blk
-				a5 = 0
-				while a5 <u a4 do
-					t0 = mem8[a3 + a5]
-					mem8[dst_s + a5] = t0
-					a5 += 1
+				a1 = 0
+				while a1 <u a0 do
+					t0 = mem8[a3 + a1]
+					mem8[dst_s + a1] = t0
+					a1 += 1
 				end
-				dst_s += a4
-				rem_s -= a4
+				dst_s += a0
+				rem_s -= a0
 			end
 
 			// Overwrite rng.key with new_key (forward secrecy)
@@ -355,8 +354,8 @@ u64_range:
 						udiv @a2, @a1, @bound_s
 						msub @thresh_s, @a2, @bound_s, @a1
 					elseif_arch x86
-						xor edx, edx
 						mov rax, @a1
+						xor edx, edx
 						div @bound_s
 						mov @thresh_s, rdx
 					end

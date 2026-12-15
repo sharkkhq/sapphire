@@ -34,45 +34,41 @@ struct Argon2Params
 end
 assert Argon2Params.SIZE == 80
 
-if_arch x86
-	bits 64
-end
-
 import "blake2b.asm" as b2b
 
 // ============================================================================
 // Portable Scalar Contracts
 // ============================================================================
 
-contract argon2_gb
+contract _argon2_gb
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 32
 	stack_net 0
 end
 
-contract argon2_p
+contract _argon2_p
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 96
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
-contract argon2_compress
+contract _argon2_compress
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 2240
+	clobbers  abi.volatile_gp, flags
+	stack_max 2272
 	stack_net 0
 end
 
-contract argon2_hprime
+contract _argon2_hprime
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 1024
+	clobbers  abi.volatile_gp, flags
+	stack_max 1088
 	stack_net 0
 end
 
@@ -80,7 +76,7 @@ end
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 6144
 	stack_net 0
 end
@@ -90,101 +86,103 @@ end
 // ============================================================================
 region text, align=16
 
-// argon2_gb(arg0=&a, arg1=&b, arg2=&c, arg3=&d)
+// _argon2_gb(arg0=&a, arg1=&b, arg2=&c, arg3=&d)
 // RFC 9106 Section 3.5 G_B mixing with 2 * lo32(x) * lo32(y) multiplication.
 align 16
-argon2_gb:
+_argon2_gb:
 	do
 		let pa @ abi.arg0, pb @ abi.arg1, pc @ abi.arg2, pd @ abi.arg3
-		let av @ abi.arg4, bv @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let av @ abi.s0, bv @ abi.s1, t0 @ abi.t0, t1 @ abi.t1
 
-		// 1. a = a + b + 2 * lo32(a) * lo32(b)
-		av = mem64[pa]
-		bv = mem64[pb]
-		t0:32 = av:32
-		t1:32 = bv:32
-		t0 *= t1
-		t0 <<= 1
-		av += bv
-		av += t0
-		mem64[pa] = av
+		frame save abi.s0, abi.s1, align 16
+			// 1. a = a + b + 2 * lo32(a) * lo32(b)
+			av = mem64[pa]
+			bv = mem64[pb]
+			t0:32 = av:32
+			t1:32 = bv:32
+			t0 *= t1
+			t0 <<= 1
+			av += bv
+			av += t0
+			mem64[pa] = av
 
-		// 2. d = rotr(d ^ a, 32)
-		t0 = mem64[pd]
-		t0 ~= av
-		if_arch aarch64
-			ror @t0, @t0, 32
-		elseif_arch x86
-			ror @t0, 32
+			// 2. d = rotr(d ^ a, 32)
+			t0 = mem64[pd]
+			t0 ~= av
+			if_arch aarch64
+				ror @t0, @t0, 32
+			elseif_arch x86
+				ror @t0, 32
+			end
+			mem64[pd] = t0
+
+			// 3. c = c + d + 2 * lo32(c) * lo32(d)  (t0 = d)
+			av = mem64[pc]
+			t1:32 = av:32
+			av += t0
+			t0:32 = t0:32
+			t0 *= t1
+			t0 <<= 1
+			av += t0
+			mem64[pc] = av
+
+			// 4. b = rotr(b ^ c, 24)  (av = c, bv = b)
+			bv ~= av
+			if_arch aarch64
+				ror @bv, @bv, 24
+			elseif_arch x86
+				ror @bv, 24
+			end
+
+			// 5. a = a + b + 2 * lo32(a) * lo32(b)  (bv = b)
+			av = mem64[pa]
+			t0:32 = av:32
+			t1:32 = bv:32
+			t0 *= t1
+			t0 <<= 1
+			av += bv
+			av += t0
+			mem64[pa] = av
+
+			// 6. d = rotr(d ^ a, 16)
+			t0 = mem64[pd]
+			t0 ~= av
+			if_arch aarch64
+				ror @t0, @t0, 16
+			elseif_arch x86
+				ror @t0, 16
+			end
+			mem64[pd] = t0
+
+			// 7. c = c + d + 2 * lo32(c) * lo32(d)  (t0 = d)
+			av = mem64[pc]
+			t1:32 = av:32
+			av += t0
+			t0:32 = t0:32
+			t0 *= t1
+			t0 <<= 1
+			av += t0
+			mem64[pc] = av
+
+			// 8. b = rotr(b ^ c, 63)  (av = c, bv = b)
+			bv ~= av
+			if_arch aarch64
+				ror @bv, @bv, 63
+			elseif_arch x86
+				ror @bv, 63
+			end
+			mem64[pb] = bv
 		end
-		mem64[pd] = t0
-
-		// 3. c = c + d + 2 * lo32(c) * lo32(d)  (t0 = d)
-		av = mem64[pc]
-		t1:32 = av:32
-		av += t0
-		t0:32 = t0:32
-		t0 *= t1
-		t0 <<= 1
-		av += t0
-		mem64[pc] = av
-
-		// 4. b = rotr(b ^ c, 24)  (av = c, bv = b)
-		bv ~= av
-		if_arch aarch64
-			ror @bv, @bv, 24
-		elseif_arch x86
-			ror @bv, 24
-		end
-
-		// 5. a = a + b + 2 * lo32(a) * lo32(b)  (bv = b)
-		av = mem64[pa]
-		t0:32 = av:32
-		t1:32 = bv:32
-		t0 *= t1
-		t0 <<= 1
-		av += bv
-		av += t0
-		mem64[pa] = av
-
-		// 6. d = rotr(d ^ a, 16)
-		t0 = mem64[pd]
-		t0 ~= av
-		if_arch aarch64
-			ror @t0, @t0, 16
-		elseif_arch x86
-			ror @t0, 16
-		end
-		mem64[pd] = t0
-
-		// 7. c = c + d + 2 * lo32(c) * lo32(d)  (t0 = d)
-		av = mem64[pc]
-		t1:32 = av:32
-		av += t0
-		t0:32 = t0:32
-		t0 *= t1
-		t0 <<= 1
-		av += t0
-		mem64[pc] = av
-
-		// 8. b = rotr(b ^ c, 63)  (av = c, bv = b)
-		bv ~= av
-		if_arch aarch64
-			ror @bv, @bv, 63
-		elseif_arch x86
-			ror @bv, 63
-		end
-		mem64[pb] = bv
 		ret
 	end
 
-// argon2_p(arg0=u64* base, arg1=stride_bytes_between_pairs)
+// _argon2_p(arg0=u64* base, arg1=stride_bytes_between_pairs)
 // Applies RFC 9106 permutation P to 8 pairs of u64s:
 //   pair k (k=0..7) is at (base + k*stride + 0, base + k*stride + 8) -> v[2k], v[2k+1].
 //   For a row:    base = &Z[16*row],   stride = 16  (contiguous 16 u64s)
 //   For a column: base = &Z[2*col],    stride = 128 (strided across 8 rows)
 align 16
-argon2_p:
+_argon2_p:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0
@@ -208,7 +206,7 @@ argon2_p:
 			a1 = p2
 			a2 = p4
 			a3 = p6
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (1,5,9,13) = (p0+8, p2+8, p4+8, p6+8)
 			a0 = p0
@@ -219,7 +217,7 @@ argon2_p:
 			a2 += 8
 			a3 = p6
 			a3 += 8
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (2,6,10,14) = (p0+s+0, p2+s+0, p4+s+0, p6+s+0)
 			a0 = p0
@@ -230,7 +228,7 @@ argon2_p:
 			a2 += st
 			a3 = p6
 			a3 += st
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (3,7,11,15) = (p0+s+8, p2+s+8, p4+s+8, p6+s+8)
 			a0 = p0
@@ -245,7 +243,7 @@ argon2_p:
 			a3 = p6
 			a3 += st
 			a3 += 8
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// Diagonal G_B calls:
 			// (0,5,10,15) = (p0+0, p2+8, p4+s+0, p6+s+8)
@@ -257,7 +255,7 @@ argon2_p:
 			a3 = p6
 			a3 += st
 			a3 += 8
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (1,6,11,12) = (p0+8, p2+s+0, p4+s+8, p6+0)
 			a0 = p0
@@ -268,7 +266,7 @@ argon2_p:
 			a2 += st
 			a2 += 8
 			a3 = p6
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (2,7,8,13) = (p0+s+0, p2+s+8, p4+0, p6+8)
 			a0 = p0
@@ -279,7 +277,7 @@ argon2_p:
 			a2 = p4
 			a3 = p6
 			a3 += 8
-			invoke argon2_gb
+			invoke _argon2_gb
 
 			// (3,4,9,14) = (p0+s+8, p2+0, p4+8, p6+s+0)
 			a0 = p0
@@ -290,15 +288,15 @@ argon2_p:
 			a2 += 8
 			a3 = p6
 			a3 += st
-			invoke argon2_gb
+			invoke _argon2_gb
 		end
 		ret
 	end
 
-// argon2_compress(arg0=u64[128]* dst, arg1=u64[128]* x_blk, arg2=u64[128]* y_blk, arg3=xor_into_dst)
+// _argon2_compress(arg0=u64[128]* dst, arg1=u64[128]* x_blk, arg2=u64[128]* y_blk, arg3=xor_into_dst)
 // Computes G(X, Y) = P_col(P_row(X ^ Y)) ^ (X ^ Y); stores or XORs into dst.
 align 16
-argon2_compress:
+_argon2_compress:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
@@ -327,7 +325,7 @@ argon2_compress:
 				a0 = z_p
 				a0 += idx
 				a1 = 16
-				invoke argon2_p
+				invoke _argon2_p
 				idx += 128
 			end
 
@@ -337,7 +335,7 @@ argon2_compress:
 				a0 = z_p
 				a0 += idx
 				a1 = 128
-				invoke argon2_p
+				invoke _argon2_p
 				idx += 16
 			end
 
@@ -366,10 +364,10 @@ argon2_compress:
 		ret
 	end
 
-// argon2_hprime(arg0=u8* out, arg1=out_len, arg2=const u8* in, arg3=in_len) -> ret0=1/0
+// _argon2_hprime(arg0=u8* out, arg1=out_len, arg2=const u8* in, arg3=in_len) -> ret0=1/0
 // RFC 9106 Section 3.3 variable-length hash H'(in, out_len).
 align 16
-argon2_hprime:
+_argon2_hprime:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -476,7 +474,6 @@ align 16
 hash:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let par_s @ abi.s0, mem_s @ abi.s1, k_i @ abi.s2, cur_v @ abi.s3, ref_l @ abi.s4
 
@@ -678,7 +675,7 @@ hash:
 				a1 = 1024
 				addr_stack @a2, frame.h0
 				a3 = 72
-				invoke argon2_hprime
+				invoke _argon2_hprime
 
 				t0 = 1
 				mem32[stack + frame.h0 + 64] = t0:32
@@ -688,7 +685,7 @@ hash:
 				a1 = 1024
 				addr_stack @a2, frame.h0
 				a3 = 72
-				invoke argon2_hprime
+				invoke _argon2_hprime
 
 				k_i += 1
 			end
@@ -777,12 +774,12 @@ hash:
 									addr_stack @a1, frame.zero_blk
 									addr_stack @a2, frame.inp_blk
 									a3 = 0
-									invoke argon2_compress
+									invoke _argon2_compress
 									addr_stack @a0, frame.addr_blk
 									addr_stack @a1, frame.zero_blk
 									addr_stack @a2, frame.addr_blk
 									a3 = 0
-									invoke argon2_compress
+									invoke _argon2_compress
 								end
 							end
 						end
@@ -832,12 +829,12 @@ hash:
 									addr_stack @a1, frame.zero_blk
 									addr_stack @a2, frame.inp_blk
 									a3 = 0
-									invoke argon2_compress
+									invoke _argon2_compress
 									addr_stack @a0, frame.addr_blk
 									addr_stack @a1, frame.zero_blk
 									addr_stack @a2, frame.addr_blk
 									a3 = 0
-									invoke argon2_compress
+									invoke _argon2_compress
 								end
 								addr_stack @a0, frame.addr_blk
 								t0 = k_i
@@ -870,41 +867,41 @@ hash:
 								end
 							end
 
-							// Compute reference area size W (a4) & start_pos (a5) per RFC 9106 Section 3.4.2
+							// Compute reference area size W (a2) & start_pos (a3) per RFC 9106 Section 3.4.2
 							t0 = mem32[stack + frame.pass_i]
 							t1 = mem32[stack + frame.lane_i]
 							if t0 == 0 then
-								a5 = 0                  // start_pos = 0
-								a4 = mem32[stack + frame.slice_i]
+								a3 = 0                  // start_pos = 0
+								a2 = mem32[stack + frame.slice_i]
 								a0 = mem32[stack + frame.seg_len]
-								a4 *= a0                // slice * seg_len
+								a2 *= a0                // slice * seg_len
 								if ref_l == t1 then
-									a4 += k_i
-									a4 -= 1             // W = slice*sl + idx - 1
+									a2 += k_i
+									a2 -= 1             // W = slice*sl + idx - 1
 								else
 									if k_i == 0 then
-										a4 -= 1         // W = slice*sl - (idx==0 ? 1 : 0)
+										a2 -= 1         // W = slice*sl - (idx==0 ? 1 : 0)
 									end
 								end
 							else
 								a0 = mem32[stack + frame.slice_i]
 								if a0 == 3 then
-									a5 = 0
+									a3 = 0
 								else
-									a5 = a0
-									a5 += 1
+									a3 = a0
+									a3 += 1
 									a1 = mem32[stack + frame.seg_len]
-									a5 *= a1            // (slice + 1) * seg_len
+									a3 *= a1            // (slice + 1) * seg_len
 								end
-								a4 = mem32[stack + frame.lane_len]
+								a2 = mem32[stack + frame.lane_len]
 								a0 = mem32[stack + frame.seg_len]
-								a4 -= a0                // q - sl
+								a2 -= a0                // q - sl
 								if ref_l == t1 then
-									a4 += k_i
-									a4 -= 1             // W = q - sl + idx - 1
+									a2 += k_i
+									a2 -= 1             // W = q - sl + idx - 1
 								else
 									if k_i == 0 then
-										a4 -= 1         // W = q - sl - (idx==0 ? 1 : 0)
+										a2 -= 1         // W = q - sl - (idx==0 ? 1 : 0)
 									end
 								end
 							end
@@ -912,13 +909,13 @@ hash:
 							// x = (J1 * J1) >> 32; y = (W * x) >> 32; z = W - 1 - y; ref_idx = (start_pos + z) % q
 							cur_v *= cur_v
 							cur_v >>= 32                // x
-							t0 = a4
+							t0 = a2
 							t0 *= cur_v
 							t0 >>= 32                   // y
-							a4 -= 1
-							a4 -= t0                    // z = W - 1 - y
-							t0 = a5
-							t0 += a4                    // start_pos + z
+							a2 -= 1
+							a2 -= t0                    // z = W - 1 - y
+							t0 = a3
+							t0 += a2                    // start_pos + z
 							t1 = mem32[stack + frame.lane_len]
 							if_arch aarch64
 								udiv @a0, @t0, @t1
@@ -945,7 +942,7 @@ hash:
 							else
 								a3 = 1                  // XOR into dst for pass > 0 (v0x13)
 							end
-							invoke argon2_compress
+							invoke _argon2_compress
 
 							k_i += 1
 							t0 = mem32[stack + frame.seg_len]
@@ -1011,7 +1008,7 @@ hash:
 			a1 = mem32[par_s + Argon2Params.out_len]
 			a2 = ref_l
 			a3 = 1024
-			invoke argon2_hprime
+			invoke _argon2_hprime
 			.done:
 		end
 		ret
@@ -1024,7 +1021,7 @@ end
 // ============================================================================
 if_arch x86_64
 
-	contract argon2_p_avx2
+	contract __argon2_p_avx2
 		inputs    ymm0, ymm1, ymm2, ymm3, ymm12, ymm13, ymm14
 		outputs   ymm0, ymm1, ymm2, ymm3
 		clobbers  ymm0..ymm5
@@ -1032,7 +1029,7 @@ if_arch x86_64
 		stack_net 0
 	end
 
-	contract argon2_compress_avx2
+	contract __argon2_compress_avx2
 		inputs    rdi, rsi, rdx, rcx
 		outputs   none
 		clobbers  rax, rcx, r8..r10, ymm0..ymm5, ymm12..ymm14, flags
@@ -1060,9 +1057,9 @@ if_arch x86_64
 	a2_shuf_r16:
 		byte 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9, 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9
 
-		// argon2_p_avx2(ymm0..ymm3 = 4x4 u64 matrix, ymm12..ymm14 = ror32/24/16 masks) -> ymm0..ymm3
+		// __argon2_p_avx2(ymm0..ymm3 = 4x4 u64 matrix, ymm12..ymm14 = ror32/24/16 masks) -> ymm0..ymm3
 		align 16
-	argon2_p_avx2:
+	__argon2_p_avx2:
 		// Column G_B step: (0,4,8,12), (1,5,9,13), (2,6,10,14), (3,7,11,15)
 		vpmuludq ymm4, ymm0, ymm1
 		vpaddq ymm4, ymm4, ymm4
@@ -1136,9 +1133,9 @@ if_arch x86_64
 		vpermq ymm3, ymm3, 0x39
 		ret
 
-		// argon2_compress_avx2(rdi=dst, rsi=x_blk, rdx=y_blk, ecx=xor_into_dst)
+		// __argon2_compress_avx2(rdi=dst, rsi=x_blk, rdx=y_blk, ecx=xor_into_dst)
 		align 16
-	argon2_compress_avx2:
+	__argon2_compress_avx2:
 		frame locals(r_blk: u64[128], z_blk: u64[128]), align 16
 			lea r8, [rsp + frame.r_blk]
 			lea r9, [rsp + frame.z_blk]
@@ -1166,7 +1163,7 @@ if_arch x86_64
 			vmovdqu ymm1, ymmword [r10 + 32]
 			vmovdqu ymm2, ymmword [r10 + 64]
 			vmovdqu ymm3, ymmword [r10 + 96]
-			call argon2_p_avx2
+			call __argon2_p_avx2
 			vmovdqu ymmword [r10 + 0], ymm0
 			vmovdqu ymmword [r10 + 32], ymm1
 			vmovdqu ymmword [r10 + 64], ymm2
@@ -1187,7 +1184,7 @@ if_arch x86_64
 			vinserti128 ymm2, ymm2, oword [r10 + 640], 1
 			vmovdqu xmm3, oword [r10 + 768]
 			vinserti128 ymm3, ymm3, oword [r10 + 896], 1
-			call argon2_p_avx2
+			call __argon2_p_avx2
 			vmovdqu oword [r10 + 0], xmm0
 			vextracti128 oword [r10 + 128], ymm0, 1
 			vmovdqu oword [r10 + 256], xmm1
@@ -1395,7 +1392,7 @@ if_arch x86_64
 			mov esi, 1024
 			lea rdx, [rsp + frame.h0]
 			mov ecx, 72
-			call argon2_hprime
+			call _argon2_hprime
 
 			mov dword [rsp + frame.h0 + 64], 1
 			mov [rsp + frame.h0 + 68], r12d
@@ -1403,7 +1400,7 @@ if_arch x86_64
 			mov esi, 1024
 			lea rdx, [rsp + frame.h0]
 			mov ecx, 72
-			call argon2_hprime
+			call _argon2_hprime
 
 			add r12d, 1
 			jmp .init_lane
@@ -1489,12 +1486,12 @@ if_arch x86_64
 			lea rsi, [rsp + frame.zero_blk]
 			lea rdx, [rsp + frame.inp_blk]
 			xor ecx, ecx
-			call argon2_compress_avx2
+			call __argon2_compress_avx2
 			lea rdi, [rsp + frame.addr_blk]
 			lea rsi, [rsp + frame.zero_blk]
 			lea rdx, [rsp + frame.addr_blk]
 			xor ecx, ecx
-			call argon2_compress_avx2
+			call __argon2_compress_avx2
 
 		.idx_lp:
 			mov r12d, [rsp + frame.idx_i]
@@ -1538,12 +1535,12 @@ if_arch x86_64
 			lea rsi, [rsp + frame.zero_blk]
 			lea rdx, [rsp + frame.inp_blk]
 			xor ecx, ecx
-			call argon2_compress_avx2
+			call __argon2_compress_avx2
 			lea rdi, [rsp + frame.addr_blk]
 			lea rsi, [rsp + frame.zero_blk]
 			lea rdx, [rsp + frame.addr_blk]
 			xor ecx, ecx
-			call argon2_compress_avx2
+			call __argon2_compress_avx2
 		.read_addr:
 			mov eax, r12d
 			and eax, 127
@@ -1636,7 +1633,7 @@ if_arch x86_64
 			xor ecx, ecx
 			cmp dword [rsp + frame.pass_i], 0
 			setnz cl
-			call argon2_compress_avx2
+			call __argon2_compress_avx2
 
 			add dword [rsp + frame.idx_i], 1
 			jmp .idx_lp
@@ -1691,7 +1688,7 @@ if_arch x86_64
 			mov esi, [rbx + Argon2Params.out_len]
 			lea rdx, [rsp + frame.addr_blk]
 			mov ecx, 1024
-			call argon2_hprime
+			call _argon2_hprime
 			jmp .done
 
 		.fail:

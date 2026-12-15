@@ -32,8 +32,9 @@ if sed 's://.*::' std/crypto/noise.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc
 fi
 echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
-echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
+echo "=== 2. 6-ABI Pin-Safe Contract Verification (sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
+pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/chacha20_poly1305.asm" as cc
@@ -46,23 +47,23 @@ emit sha.text
 emit noise.text
 EOF
 
-OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
     exit 1
 fi
 SUM_COUNT=$(echo "$OUT" | grep -c "0 violated, 0 unproven, 0 findings" || true)
-if [ "$SUM_COUNT" -ne 2 ]; then
-    echo "FAIL: expected clean check summaries for both targets (got $SUM_COUNT)"
+if [ "$SUM_COUNT" -ne 6 ]; then
+    echo "FAIL: expected clean check summaries for all 6 targets (got $SUM_COUNT)"
     exit 1
 fi
 PROVEN_TOTAL=$(echo "$OUT" | grep -c "^\[PROVEN" || true)
-if [ "$PROVEN_TOTAL" -lt 100 ]; then
-    echo "FAIL: expected >=100 PROVEN entries across both targets (got $PROVEN_TOTAL)"
+if [ "$PROVEN_TOTAL" -lt 300 ]; then
+    echo "FAIL: expected >=300 PROVEN entries across all 6 targets (got $PROVEN_TOTAL)"
     exit 1
 fi
-echo "PASS: contracts 100% PROVEN on sysv_x64 and aapcs64 ($PROVEN_TOTAL total proven, 0 violated, 0 unproven, 0 findings)"
+echo "PASS: contracts 100% PROVEN on all 6 ABIs ($PROVEN_TOTAL total proven, 0 violated, 0 unproven, 0 findings)"
 
 echo "=== 3. Generating Independent Python Noise Rev 34 Reference Vectors ==="
 python3 - "$TMP/vectors.inc" <<'PYEOF'
@@ -486,13 +487,12 @@ _start:
         and rsp, -16
     end
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let rv0 @ abi.ret0, rv1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let cfg_p @ abi.s0, st_i @ abi.s1, st_r @ abi.s2
         let i_tx @ abi.s3, i_rx @ abi.s4, r_tx @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cfg: noise.NoiseConfig), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cfg: noise.NoiseConfig, mp: noise.MessageParams, cp: noise.CipherParams), align 16
             addr_stack @cfg_p, frame.cfg
             addr.near @st_i, state_i
             addr.near @st_r, state_r
@@ -566,11 +566,16 @@ _start:
             end
 
             // XX Message 1: Initiator -> Responder
+            addr.near @t0, v_xx_p1
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_p1_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_i
-            addr.near @a1, v_xx_p1
-            a2 = v_xx_p1_LEN
-            addr.near @a3, msg_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 5
@@ -590,11 +595,16 @@ _start:
             end
 
             // Responder reads XX msg 1
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_m1_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, msg_buf
-            a2 = v_xx_m1_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 8
@@ -614,11 +624,16 @@ _start:
             end
 
             // XX Message 2: Responder -> Initiator
+            addr.near @t0, v_xx_p2
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_p2_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, v_xx_p2
-            a2 = v_xx_p2_LEN
-            addr.near @a3, msg_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 11
@@ -638,11 +653,16 @@ _start:
             end
 
             // Initiator reads XX msg 2
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_m2_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_i
-            addr.near @a1, msg_buf
-            a2 = v_xx_m2_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 14
@@ -662,11 +682,16 @@ _start:
             end
 
             // XX Message 3: Initiator -> Responder
+            addr.near @t0, v_xx_p3
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_p3_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_i
-            addr.near @a1, v_xx_p3
-            a2 = v_xx_p3_LEN
-            addr.near @a3, msg_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 17
@@ -686,11 +711,16 @@ _start:
             end
 
             // Responder reads XX msg 3
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_xx_m3_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, msg_buf
-            a2 = v_xx_m3_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 20
@@ -819,12 +849,18 @@ _start:
             // TEST 2: Bidirectional Transport + Negative Tamper Tests + Rekey
             // ================================================================
             // Initiator -> Responder packet #0
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_tx_pt1
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_pt1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_tx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, v_tx_pt1
-            a4 = v_tx_pt1_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 35
@@ -848,12 +884,18 @@ _start:
             t1 = mem8[t0 + 5]
             t1 ~= 0x01
             mem8[t0 + 5] = t1
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, msg_buf
-            a4 = v_tx_ct1_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 38
@@ -873,12 +915,18 @@ _start:
             end
 
             // Negative test B: Wrong AD rejected WITHOUT advancing nonce n!
+            addr.near @t0, v_prologue
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_prologue_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_prologue
-            a2 = v_prologue_LEN
-            addr.near @a3, msg_buf
-            a4 = v_tx_ct1_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 40
@@ -892,12 +940,18 @@ _start:
             end
 
             // Negative test C: Short ciphertext (< 16 bytes) rejected without advancing n
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = 15
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, msg_buf
-            a4 = 15
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 42
@@ -905,12 +959,18 @@ _start:
             end
 
             // Now decrypt valid packet #0 with exact same nonce n == 0 -> must succeed!
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, msg_buf
-            a4 = v_tx_ct1_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 43
@@ -930,12 +990,18 @@ _start:
             end
 
             // Responder -> Initiator packet #0
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_tx_pt2
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_pt2_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = r_tx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, v_tx_pt2
-            a4 = v_tx_pt2_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 46
@@ -950,12 +1016,18 @@ _start:
                 invoke exit_code
             end
 
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct2_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_rx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, msg_buf
-            a4 = v_tx_ct2_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 48
@@ -982,12 +1054,18 @@ _start:
             invoke noise.cipher_rekey
 
             // Post-rekey encrypt & exact match against Python reference!
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_tx_pt3
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_pt3_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_tx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, v_tx_pt3
-            a4 = v_tx_pt3_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 51
@@ -1001,12 +1079,18 @@ _start:
                 a0 = 52
                 invoke exit_code
             end
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct3_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, msg_buf
-            a4 = v_tx_ct3_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 53
@@ -1024,23 +1108,35 @@ _start:
             // Nonce exhaustion test: set n = 0xFFFFFFFFFFFFFFFF -> both encrypt & decrypt fail!
             t0 = -1
             mem64[i_tx + noise.NoiseCipher.n] = t0
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_tx_pt1
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_pt1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_tx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, v_tx_pt1
-            a4 = v_tx_pt1_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 0 then
                 a0 = 55
                 invoke exit_code
             end
+            addr.near @t0, v_tx_ad
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = v_tx_ad_LEN
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_tx_ct1
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_tx_ct1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_tx
-            addr.near @a1, v_tx_ad
-            a2 = v_tx_ad_LEN
-            addr.near @a3, v_tx_ct1
-            a4 = v_tx_ct1_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 56
@@ -1096,11 +1192,16 @@ _start:
             end
 
             // IK Message 1 (0-RTT): Initiator -> Responder
+            addr.near @t0, v_ik_p1
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_ik_p1_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_i
-            addr.near @a1, v_ik_p1
-            a2 = v_ik_p1_LEN
-            addr.near @a3, msg_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 59
@@ -1120,11 +1221,16 @@ _start:
             end
 
             // Responder reads IK msg 1
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_ik_m1_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, msg_buf
-            a2 = v_ik_m1_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 62
@@ -1144,11 +1250,16 @@ _start:
             end
 
             // IK Message 2: Responder -> Initiator
+            addr.near @t0, v_ik_p2
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_ik_p2_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, v_ik_p2
-            a2 = v_ik_p2_LEN
-            addr.near @a3, msg_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 65
@@ -1168,11 +1279,16 @@ _start:
             end
 
             // Initiator reads IK msg 2
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_ik_m2_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_i
-            addr.near @a1, msg_buf
-            a2 = v_ik_m2_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 68
@@ -1229,12 +1345,18 @@ _start:
                 invoke exit_code
             end
 
+            addr.near @t0, v_ik_tpt1
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = 0
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_ik_tpt1
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_ik_tpt1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_tx
-            addr.near @a1, v_ik_tpt1
-            a2 = 0
-            addr.near @a3, v_ik_tpt1
-            a4 = v_ik_tpt1_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 75
@@ -1248,12 +1370,18 @@ _start:
                 a0 = 76
                 invoke exit_code
             end
+            addr.near @t0, v_ik_tpt1
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = 0
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_ik_tct1_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             addr.near @a0, cipher_r_rx
-            addr.near @a1, v_ik_tpt1
-            a2 = 0
-            addr.near @a3, msg_buf
-            a4 = v_ik_tct1_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 77
@@ -1268,12 +1396,18 @@ _start:
                 invoke exit_code
             end
 
+            addr.near @t0, v_ik_tpt2
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = 0
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, v_ik_tpt2
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_ik_tpt2_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = r_tx
-            addr.near @a1, v_ik_tpt2
-            a2 = 0
-            addr.near @a3, v_ik_tpt2
-            a4 = v_ik_tpt2_LEN
-            addr.near @a5, msg_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 79
@@ -1287,12 +1421,18 @@ _start:
                 a0 = 80
                 invoke exit_code
             end
+            addr.near @t0, v_ik_tpt2
+            mem64[stack + frame.cp + noise.CipherParams.ad] = t0
+            t0 = 0
+            mem64[stack + frame.cp + noise.CipherParams.ad_len] = t0
+            addr.near @t0, msg_buf
+            mem64[stack + frame.cp + noise.CipherParams.src] = t0
+            t0 = v_ik_tct2_LEN
+            mem64[stack + frame.cp + noise.CipherParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.cp + noise.CipherParams.dst] = t0
             a0 = i_rx
-            addr.near @a1, v_ik_tpt2
-            a2 = 0
-            addr.near @a3, msg_buf
-            a4 = v_ik_tct2_LEN
-            addr.near @a5, pt_buf
+            addr_stack @a1, frame.cp
             invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 81
@@ -1344,11 +1484,16 @@ _start:
             t1 ~= 0x80
             mem8[a0 + 40] = t1
 
+            addr.near @t0, msg_buf
+            mem64[stack + frame.mp + noise.MessageParams.src] = t0
+            t0 = v_ik_m1_LEN
+            mem64[stack + frame.mp + noise.MessageParams.src_len] = t0
+            addr.near @t0, pt_buf
+            mem64[stack + frame.mp + noise.MessageParams.dst] = t0
+            t0 = 256
+            mem64[stack + frame.mp + noise.MessageParams.dst_cap] = t0
             a0 = st_r
-            addr.near @a1, msg_buf
-            a2 = v_ik_m1_LEN
-            addr.near @a3, pt_buf
-            a4 = 256
+            addr_stack @a1, frame.mp
             invoke noise.read_message
             if rv1 ~= 0 then
                 a0 = 84

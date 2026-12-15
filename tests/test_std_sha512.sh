@@ -290,11 +290,11 @@ mem_eq:
 align 16
 _start:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0
         let rv @ abi.ret0
         let i @ abi.s0, p @ abi.s1
 
-        frame save abi.lr, abi.s0, abi.s1, locals(ctx: u8[216]), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(ctx: u8[216], hm_p: s512.HmacParams, ext_p: s512.HkdfExtractParams, exp_p: s512.HkdfExpandParams), align 16
             // ---- Test 1: SHA-512("") ----
             a0 = 0
             a1 = 0
@@ -442,11 +442,17 @@ _start:
             end
 
             // ---- Test 8: RFC 4231 HMAC-SHA512 Test Case 1 ----
-            addr.near @a0, tc1_key
-            a1 = 20
-            addr.near @a2, tc1_msg
-            a3 = 8
-            addr.near @a4, out_buf
+            addr_stack @a0, frame.hm_p
+            addr.near @t0, tc1_key
+            mem64[a0 + s512.HmacParams.key] = t0
+            t0 = 20
+            mem64[a0 + s512.HmacParams.key_len] = t0
+            addr.near @t0, tc1_msg
+            mem64[a0 + s512.HmacParams.msg] = t0
+            t0 = 8
+            mem64[a0 + s512.HmacParams.msg_len] = t0
+            addr.near @t0, out_buf
+            mem64[a0 + s512.HmacParams.out] = t0
             invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc1_exp
@@ -458,11 +464,17 @@ _start:
             end
 
             // ---- Test 9: RFC 4231 HMAC-SHA512 Test Case 2 ----
-            addr.near @a0, tc2_key
-            a1 = 4
-            addr.near @a2, tc2_msg
-            a3 = 28
-            addr.near @a4, out_buf
+            addr_stack @a0, frame.hm_p
+            addr.near @t0, tc2_key
+            mem64[a0 + s512.HmacParams.key] = t0
+            t0 = 4
+            mem64[a0 + s512.HmacParams.key_len] = t0
+            addr.near @t0, tc2_msg
+            mem64[a0 + s512.HmacParams.msg] = t0
+            t0 = 28
+            mem64[a0 + s512.HmacParams.msg_len] = t0
+            addr.near @t0, out_buf
+            mem64[a0 + s512.HmacParams.out] = t0
             invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc2_exp
@@ -474,11 +486,17 @@ _start:
             end
 
             // ---- Test 10: RFC 4231 HMAC-SHA512 Test Case 3 ----
-            addr.near @a0, tc3_key
-            a1 = 20
-            addr.near @a2, tc3_msg
-            a3 = 50
-            addr.near @a4, out_buf
+            addr_stack @a0, frame.hm_p
+            addr.near @t0, tc3_key
+            mem64[a0 + s512.HmacParams.key] = t0
+            t0 = 20
+            mem64[a0 + s512.HmacParams.key_len] = t0
+            addr.near @t0, tc3_msg
+            mem64[a0 + s512.HmacParams.msg] = t0
+            t0 = 50
+            mem64[a0 + s512.HmacParams.msg_len] = t0
+            addr.near @t0, out_buf
+            mem64[a0 + s512.HmacParams.out] = t0
             invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc3_exp
@@ -490,11 +508,17 @@ _start:
             end
 
             // ---- Test 11: RFC 4231 HMAC-SHA512 Test Case 6 (key_len = 131 > 128) ----
-            addr.near @a0, tc6_key
-            a1 = 131
-            addr.near @a2, tc6_msg
-            a3 = 54
-            addr.near @a4, out_buf
+            addr_stack @a0, frame.hm_p
+            addr.near @t0, tc6_key
+            mem64[a0 + s512.HmacParams.key] = t0
+            t0 = 131
+            mem64[a0 + s512.HmacParams.key_len] = t0
+            addr.near @t0, tc6_msg
+            mem64[a0 + s512.HmacParams.msg] = t0
+            t0 = 54
+            mem64[a0 + s512.HmacParams.msg_len] = t0
+            addr.near @t0, out_buf
+            mem64[a0 + s512.HmacParams.out] = t0
             invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc6_exp
@@ -506,11 +530,17 @@ _start:
             end
 
             // ---- Test 12: HKDF-SHA512 Extract + Expand (salt=13B, info=10B, okm=100B) ----
-            addr.near @a0, hkdf_a_salt
-            a1 = 13
-            addr.near @a2, hkdf_a_ikm
-            a3 = 22
-            addr.near @a4, prk_buf
+            addr_stack @a0, frame.ext_p
+            addr.near @t0, hkdf_a_salt
+            mem64[a0 + s512.HkdfExtractParams.salt] = t0
+            t0 = 13
+            mem64[a0 + s512.HkdfExtractParams.salt_len] = t0
+            addr.near @t0, hkdf_a_ikm
+            mem64[a0 + s512.HkdfExtractParams.ikm] = t0
+            t0 = 22
+            mem64[a0 + s512.HkdfExtractParams.ikm_len] = t0
+            addr.near @t0, prk_buf
+            mem64[a0 + s512.HkdfExtractParams.prk_out] = t0
             invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_a_prk
@@ -521,11 +551,17 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, prk_buf
-            addr.near @a1, hkdf_a_info
-            a2 = 10
-            addr.near @a3, okm_buf
-            a4 = 100
+            addr_stack @a0, frame.exp_p
+            addr.near @t0, prk_buf
+            mem64[a0 + s512.HkdfExpandParams.prk] = t0
+            addr.near @t0, hkdf_a_info
+            mem64[a0 + s512.HkdfExpandParams.info] = t0
+            t0 = 10
+            mem64[a0 + s512.HkdfExpandParams.info_len] = t0
+            addr.near @t0, okm_buf
+            mem64[a0 + s512.HkdfExpandParams.okm_out] = t0
+            t0 = 100
+            mem64[a0 + s512.HkdfExpandParams.okm_len] = t0
             invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 13
@@ -541,11 +577,16 @@ _start:
             end
 
             // ---- Test 13: HKDF-SHA512 Extract (salt=NULL, salt_len=0) + Expand (info_len=0, okm=100B) ----
-            a0 = 0
-            a1 = 0
-            addr.near @a2, hkdf_a_ikm
-            a3 = 22
-            addr.near @a4, prk_buf
+            addr_stack @a0, frame.ext_p
+            t0 = 0
+            mem64[a0 + s512.HkdfExtractParams.salt] = t0
+            mem64[a0 + s512.HkdfExtractParams.salt_len] = t0
+            addr.near @t0, hkdf_a_ikm
+            mem64[a0 + s512.HkdfExtractParams.ikm] = t0
+            t0 = 22
+            mem64[a0 + s512.HkdfExtractParams.ikm_len] = t0
+            addr.near @t0, prk_buf
+            mem64[a0 + s512.HkdfExtractParams.prk_out] = t0
             invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_b_prk
@@ -557,11 +598,11 @@ _start:
             end
 
             // Also test non-null salt pointer with salt_len=0
-            addr.near @a0, hkdf_a_salt
-            a1 = 0
-            addr.near @a2, hkdf_a_ikm
-            a3 = 22
-            addr.near @a4, prk_buf
+            addr_stack @a0, frame.ext_p
+            addr.near @t0, hkdf_a_salt
+            mem64[a0 + s512.HkdfExtractParams.salt] = t0
+            t0 = 0
+            mem64[a0 + s512.HkdfExtractParams.salt_len] = t0
             invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_b_prk
@@ -572,11 +613,16 @@ _start:
                 invoke exit_code
             end
 
-            addr.near @a0, prk_buf
-            a1 = 0
-            a2 = 0
-            addr.near @a3, okm_buf
-            a4 = 100
+            addr_stack @a0, frame.exp_p
+            addr.near @t0, prk_buf
+            mem64[a0 + s512.HkdfExpandParams.prk] = t0
+            t0 = 0
+            mem64[a0 + s512.HkdfExpandParams.info] = t0
+            mem64[a0 + s512.HkdfExpandParams.info_len] = t0
+            addr.near @t0, okm_buf
+            mem64[a0 + s512.HkdfExpandParams.okm_out] = t0
+            t0 = 100
+            mem64[a0 + s512.HkdfExpandParams.okm_len] = t0
             invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 17
@@ -592,22 +638,18 @@ _start:
             end
 
             // ---- Test 14: HKDF-SHA512 Expand length bounds (okm_len > 255*64 fails, okm_len == 0 succeeds) ----
-            addr.near @a0, prk_buf
-            a1 = 0
-            a2 = 0
-            addr.near @a3, okm_buf
-            a4 = 16321
+            addr_stack @a0, frame.exp_p
+            t0 = 16321
+            mem64[a0 + s512.HkdfExpandParams.okm_len] = t0
             invoke s512.hkdf_expand
             if rv ~= 0 then
                 a0 = 19
                 invoke exit_code
             end
 
-            addr.near @a0, prk_buf
-            a1 = 0
-            a2 = 0
-            addr.near @a3, okm_buf
-            a4 = 0
+            addr_stack @a0, frame.exp_p
+            t0 = 0
+            mem64[a0 + s512.HkdfExpandParams.okm_len] = t0
             invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 20

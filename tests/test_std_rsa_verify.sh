@@ -328,15 +328,21 @@ _start:
         let tmp @ abi.t0
         let pp @ abi.s0
 
-        frame save abi.lr, abi.s0, locals(params: rsa.RsaVerifyParams), align 16
+        frame save abi.lr, abi.s0, locals(params: rsa.RsaVerifyParams, mp: rsa.ModexpPubParams), align 16
             addr_stack @pp, frame.params
 
             // ---- Test 1: Direct rsa_modexp_pub (RSA-2048, e=65537) ----
-            addr.near @a0, em_out
-            addr.near @a1, sig2048_pkcs1
-            addr.near @a2, n2048
-            a3 = 256
-            movi @a4, 65537
+            addr_stack @a0, frame.mp
+            addr.near @tmp, em_out
+            mem64[a0 + rsa.ModexpPubParams.out] = tmp
+            addr.near @tmp, sig2048_pkcs1
+            mem64[a0 + rsa.ModexpPubParams.sig] = tmp
+            addr.near @tmp, n2048
+            mem64[a0 + rsa.ModexpPubParams.mod_n] = tmp
+            tmp = 256
+            mem64[a0 + rsa.ModexpPubParams.mod_len] = tmp
+            movi @tmp, 65537
+            mem64[a0 + rsa.ModexpPubParams.exp_e] = tmp
             invoke rsa.rsa_modexp_pub
             if rv ~= 1 then
                 a0 = 1

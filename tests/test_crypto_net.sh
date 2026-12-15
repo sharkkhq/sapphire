@@ -145,8 +145,13 @@ typedef struct {
     const uint8_t *ad;   uint8_t *out;       uint32_t out_len;
     uint32_t t_cost, m_cost, lanes, type, _p4;
 } Argon2Params;
+typedef struct {
+    const uint8_t *key;  uint64_t key_len;
+    const uint8_t *msg;  uint64_t msg_len;
+    uint8_t *out;
+} HmacParams;
 extern void k_sha256(const void*, uint64_t, uint8_t*);
-extern void k_hmac(const void*, uint64_t, const void*, uint64_t, uint8_t*);
+extern void k_hmac(const HmacParams*);
 extern void k_b2b(const void*, uint64_t, uint8_t*, uint64_t);
 extern void k_b3(const void*, uint64_t, uint8_t*, uint64_t);
 extern int64_t k_a2(const Argon2Params*, void*, uint64_t);
@@ -165,7 +170,8 @@ int main(void) {
     k_sha256("abc", 3, out); hex(out, 32, h);
     assert(strcmp(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") == 0);
     uint8_t k[20]; memset(k, 0x0b, 20);
-    k_hmac(k, 20, "Hi There", 8, out); hex(out, 32, h);
+    HmacParams hp = { k, 20, (const uint8_t*)"Hi There", 8, out };
+    k_hmac(&hp); hex(out, 32, h);
     assert(strcmp(h, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7") == 0);
     k_b2b("abc", 3, out, 64); hex(out, 64, h);
     assert(strcmp(h, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923") == 0);

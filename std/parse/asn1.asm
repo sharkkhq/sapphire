@@ -56,8 +56,8 @@ assert Asn1Elem.total_len == 24
 contract next
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -65,8 +65,8 @@ end
 contract expect_tag
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 48
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -74,7 +74,7 @@ end
 contract read_u64
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -83,7 +83,7 @@ end
 contract read_uint_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -92,7 +92,7 @@ end
 contract oid_equal
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -101,7 +101,7 @@ end
 contract parse_two_digits
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -110,7 +110,7 @@ end
 contract parse_time
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 112
 	stack_net 0
 end
@@ -124,104 +124,91 @@ region text, align=16
 next:
 	do
 		let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
-		let tag @ abi.arg3, lbyte @ abi.arg4, vlen @ abi.arg5
+		let tag @ abi.arg3, lbyte @ abi.s0, vlen @ abi.s1
 		let hlen @ abi.t0, tmp @ abi.t1
 		let rv0 @ abi.ret0
 
-		// Minimum DER element is 2 bytes (1-byte tag + 1-byte length)
-		if len <u 2 then
-			rv0 = 0
-			ret
+		frame save abi.s0, abi.s1, align 16
+			hlen = 0
+			// Minimum DER element is 2 bytes (1-byte tag + 1-byte length)
+			if len >=u 2 then
+				tag = mem8[buf]
+				// Reject high-tag-number form (bits 4..0 == 0x1F)
+				tmp = tag
+				tmp &= 0x1F
+				if tmp ~= 0x1F then
+					lbyte = mem8[buf + 1]
+					if lbyte <u 0x80 then
+						// Short-form length 0..127
+						hlen = 2
+						vlen = lbyte
+					else
+						// Long-form length: low 7 bits = number of length octets (must be 1..4)
+						lbyte &= 0x7F
+						if lbyte ~= 0 then
+							if lbyte <=u 4 then
+								hlen = lbyte
+								hlen += 2
+								if len >=u hlen then
+									// Reject leading 0x00 in long-form length (non-minimal)
+									tmp = mem8[buf + 2]
+									if tmp ~= 0 then
+										// Accumulate big-endian length octets buf[2..hlen)
+										vlen = 0
+										lbyte = 2
+										while lbyte <u hlen do
+											tmp = mem8[buf + lbyte]
+											vlen <<= 8
+											vlen |= tmp
+											lbyte += 1
+										end
+										// Reject non-minimal long-form length (< 128)
+										if vlen <u 128 then
+											hlen = 0
+										end
+									else
+										hlen = 0
+									end
+								else
+									hlen = 0
+								end
+							end
+						end
+					end
+				end
+			end
+
+			if hlen ~= 0 then
+				// Overflow-safe bounds check: val_len <= len - hdr_len
+				tmp = len
+				tmp -= hlen
+				if vlen >u tmp then
+					rv0 = 0
+				else
+					// Populate Asn1Elem
+					mem8[out + Asn1Elem.tag] = tag
+					tmp = tag
+					tmp >>= 5
+					tmp &= 1
+					mem8[out + Asn1Elem.constructed] = tmp
+					tmp = 0
+					mem16[out + Asn1Elem._pad] = tmp
+					mem32[out + Asn1Elem.hdr_len] = hlen:32
+
+					tmp = buf
+					tmp += hlen
+					mem64[out + Asn1Elem.val_ptr] = tmp
+					mem64[out + Asn1Elem.val_len] = vlen
+
+					tmp = hlen
+					tmp += vlen
+					mem64[out + Asn1Elem.total_len] = tmp
+					rv0 = 1
+				end
+			else
+				rv0 = 0
+			end
 		end
-
-		tag = mem8[buf]
-		// Reject high-tag-number form (bits 4..0 == 0x1F)
-		tmp = tag
-		tmp &= 0x1F
-		if tmp == 0x1F then
-			rv0 = 0
-			ret
-		end
-
-		lbyte = mem8[buf + 1]
-		if lbyte <u 0x80 then
-			// Short-form length 0..127
-			hlen = 2
-			vlen = lbyte
-		else
-			// Long-form length: low 7 bits = number of length octets (must be 1..4)
-			lbyte &= 0x7F
-			if lbyte == 0 then
-				// Reject indefinite length (0x80)
-				rv0 = 0
-				ret
-			end
-			if lbyte >u 4 then
-				// Reject length-of-length > 4
-				rv0 = 0
-				ret
-			end
-
-			hlen = lbyte
-			hlen += 2
-			if len <u hlen then
-				// Truncated length field
-				rv0 = 0
-				ret
-			end
-
-			// Reject leading 0x00 in long-form length (non-minimal)
-			tmp = mem8[buf + 2]
-			if tmp == 0 then
-				rv0 = 0
-				ret
-			end
-
-			// Accumulate big-endian length octets buf[2..hlen)
-			vlen = 0
-			lbyte = 2
-			while lbyte <u hlen do
-				tmp = mem8[buf + lbyte]
-				vlen <<= 8
-				vlen |= tmp
-				lbyte += 1
-			end
-
-			// Reject non-minimal long-form length (< 128)
-			if vlen <u 128 then
-				rv0 = 0
-				ret
-			end
-		end
-
-		// Overflow-safe bounds check: val_len <= len - hdr_len
-		tmp = len
-		tmp -= hlen
-		if vlen >u tmp then
-			rv0 = 0
-			ret
-		end
-
-		// Populate Asn1Elem
-		mem8[out + Asn1Elem.tag] = tag
-		tmp = tag
-		tmp >>= 5
-		tmp &= 1
-		mem8[out + Asn1Elem.constructed] = tmp
-		tmp = 0
-		mem16[out + Asn1Elem._pad] = tmp
-		mem32[out + Asn1Elem.hdr_len] = hlen:32
-
-		tmp = buf
-		tmp += hlen
-		mem64[out + Asn1Elem.val_ptr] = tmp
-		mem64[out + Asn1Elem.val_len] = vlen
-
-		tmp = hlen
-		tmp += vlen
-		mem64[out + Asn1Elem.total_len] = tmp
-
-		rv0 = 1
 		ret
 	end
 
@@ -257,7 +244,7 @@ expect_tag:
 read_u64:
 	do
 		let elem @ abi.arg0
-		let vptr @ abi.arg3, vlen @ abi.arg4, acc @ abi.arg5
+		let vptr @ abi.arg1, vlen @ abi.arg2, acc @ abi.arg3
 		let idx @ abi.t0, bv @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 
@@ -328,7 +315,7 @@ read_u64:
 read_uint_bytes:
 	do
 		let elem @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2
-		let vptr @ abi.arg3, vlen @ abi.arg4, dst_p @ abi.arg5
+		let vptr @ abi.arg3, vlen @ abi.arg0
 		let idx @ abi.t0, bv @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 
@@ -341,7 +328,6 @@ read_uint_bytes:
 
 		vptr = mem64[elem + Asn1Elem.val_ptr]
 		vlen = mem64[elem + Asn1Elem.val_len]
-		dst_p = dst
 		if vlen == 0 then
 			rv0 = 0
 			rv1 = 0
@@ -383,11 +369,11 @@ read_uint_bytes:
 		idx = 0
 		while idx <u vlen do
 			bv = mem8[vptr + idx]
-			mem8[dst_p + idx] = bv
+			mem8[dst + idx] = bv
 			idx += 1
 		end
 
-		rv0 = vlen
+		rv0 := vlen
 		rv1 = 1
 		ret
 	end
@@ -396,7 +382,7 @@ read_uint_bytes:
 oid_equal:
 	do
 		let elem @ abi.arg0, oid @ abi.arg1, olen @ abi.arg2
-		let vptr @ abi.arg3, vlen @ abi.arg4, idx @ abi.arg5
+		let vptr @ abi.arg3, idx @ abi.arg0
 		let by0 @ abi.t0, by1 @ abi.t1
 		let rv0 @ abi.ret0
 
@@ -407,14 +393,14 @@ oid_equal:
 		end
 
 		vptr = mem64[elem + Asn1Elem.val_ptr]
-		vlen = mem64[elem + Asn1Elem.val_len]
-		if vlen ~= olen then
+		by0 = mem64[elem + Asn1Elem.val_len]
+		if by0 ~= olen then
 			rv0 = 0
 			ret
 		end
 
 		idx = 0
-		while idx <u vlen do
+		while idx <u olen do
 			by0 = mem8[vptr + idx]
 			by1 = mem8[oid + idx]
 			if by0 ~= by1 then
@@ -476,7 +462,7 @@ parse_time:
 		let vptr @ abi.s0, out_p @ abi.s1
 		let yr @ abi.s2, mo @ abi.s3, dy @ abi.s4
 		let a0 @ abi.arg0
-		let t_a @ abi.arg2, t_b @ abi.arg3, t_c @ abi.arg4, t_d @ abi.arg5
+		let t_a @ abi.arg2, t_b @ abi.arg3, t_c @ abi.arg0, t_d @ abi.arg1
 		let u0 @ abi.t0, u1 @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 

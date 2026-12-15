@@ -209,7 +209,7 @@ _compress:
 	do
 		let st_in @ abi.arg0, blk_in @ abi.arg1
 		let a0 @ abi.arg0, rv @ abi.ret0
-		let idx @ abi.arg2, j @ abi.arg3, acc @ abi.arg4, row @ abi.arg5
+		let idx @ abi.arg0, j @ abi.arg1, acc @ abi.arg2, row @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let k_p @ abi.s0, s_p @ abi.s1, l_p @ abi.s2, c0_p @ abi.s3, rnd @ abi.s4
 

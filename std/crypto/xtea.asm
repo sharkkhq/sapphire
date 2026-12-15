@@ -19,7 +19,7 @@ contract encrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 48
+	stack_max 64
 	stack_net 0
 end
 
@@ -28,7 +28,7 @@ contract decrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 48
+	stack_max 64
 	stack_net 0
 end
 
@@ -37,7 +37,7 @@ contract encrypt_be
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 
@@ -46,7 +46,7 @@ contract decrypt_be
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 
@@ -55,7 +55,7 @@ contract encrypt_le
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 
@@ -64,7 +64,7 @@ contract decrypt_le
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 
@@ -180,7 +180,7 @@ align 16
 encrypt_block:
 	do
 		let key4 @ abi.arg0, vp @ abi.arg1, rounds @ abi.arg2
-		let lo_v @ abi.arg3, hi_v @ abi.arg4, sum @ abi.arg5
+		let lo_v @ abi.arg3, hi_v @ abi.s3, sum @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let delta @ abi.s0, mask32 @ abi.s1, kword @ abi.s2
 
@@ -191,7 +191,7 @@ encrypt_block:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask32, 0xFFFFFFFF
 			rounds &= mask32
 			if rounds == 0 then
@@ -265,7 +265,7 @@ align 16
 decrypt_block:
 	do
 		let key4 @ abi.arg0, vp @ abi.arg1, rounds @ abi.arg2
-		let lo_v @ abi.arg3, hi_v @ abi.arg4, sum @ abi.arg5
+		let lo_v @ abi.arg3, hi_v @ abi.s3, sum @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let delta @ abi.s0, mask32 @ abi.s1, kword @ abi.s2
 
@@ -276,7 +276,7 @@ decrypt_block:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask32, 0xFFFFFFFF
 			rounds &= mask32
 			if rounds == 0 then

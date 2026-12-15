@@ -62,8 +62,8 @@ end
 contract init_128
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 80
 	stack_net 0
 end
 
@@ -71,8 +71,8 @@ end
 contract init_256
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 80
 	stack_net 0
 end
 
@@ -80,8 +80,8 @@ end
 contract encrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 96
+	clobbers  abi.volatile_gp, flags
+	stack_max 112
 	stack_net 0
 end
 
@@ -89,23 +89,23 @@ end
 contract ghash_mul
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
 
 contract gcm_gctr
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 224
+	clobbers  abi.volatile_gp, flags
+	stack_max 240
 	stack_net 0
 end
 
 contract gcm_ghash_update
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 144
 	stack_net 0
 end
@@ -113,24 +113,24 @@ end
 contract gcm_compute_tag
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 320
+	clobbers  abi.volatile_gp, flags
+	stack_max 336
 	stack_net 0
 end
 
 contract gcm_seal_ctx
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 400
+	clobbers  abi.volatile_gp, flags
+	stack_max 416
 	stack_net 0
 end
 
 contract gcm_open_ctx
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 416
+	clobbers  abi.volatile_gp, flags
+	stack_max 432
 	stack_net 0
 end
 
@@ -138,8 +138,8 @@ end
 contract seal_128
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 704
+	clobbers  abi.volatile_gp, flags
+	stack_max 752
 	stack_net 0
 end
 
@@ -147,8 +147,8 @@ end
 contract open_128
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 720
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -156,8 +156,8 @@ end
 contract seal_256
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 704
+	clobbers  abi.volatile_gp, flags
+	stack_max 752
 	stack_net 0
 end
 
@@ -165,8 +165,8 @@ end
 contract open_256
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 720
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -245,8 +245,7 @@ aes_sub_word:
 align 4
 init_128:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, sbox_s @ abi.s1, rcon_s @ abi.s2, i_s @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -269,17 +268,17 @@ init_128:
 				a2 <<= 2
 				a3 = mem8[a1 + a2]
 				a3:32 <<= 24
-				a4 = a2
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 = a2
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				t0:32 <<= 16
 				a3:32 |= t0:32
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				t0:32 <<= 8
 				a3:32 |= t0:32
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				a3:32 |= t0:32
 				mem32[ctx_s + i_s * 4] = a3:32
 				i_s += 1
@@ -307,10 +306,10 @@ init_128:
 					a3:32 = rv:32
 
 					// XOR Rcon[i/4 - 1] << 24
-					a4 = i_s
-					a4 >>= 2
-					a4 -= 1
-					t0 = mem8[rcon_s + a4]
+					a0 = i_s
+					a0 >>= 2
+					a0 -= 1
+					t0 = mem8[rcon_s + a0]
 					t0:32 <<= 24
 					a3:32 ~= t0:32
 				end
@@ -330,8 +329,7 @@ init_128:
 align 4
 init_256:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, sbox_s @ abi.s1, rcon_s @ abi.s2, i_s @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -354,17 +352,17 @@ init_256:
 				a2 <<= 2
 				a3 = mem8[a1 + a2]
 				a3:32 <<= 24
-				a4 = a2
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 = a2
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				t0:32 <<= 16
 				a3:32 |= t0:32
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				t0:32 <<= 8
 				a3:32 |= t0:32
-				a4 += 1
-				t0 = mem8[a1 + a4]
+				a0 += 1
+				t0 = mem8[a1 + a0]
 				a3:32 |= t0:32
 				mem32[ctx_s + i_s * 4] = a3:32
 				i_s += 1
@@ -392,10 +390,10 @@ init_256:
 					a3:32 = rv:32
 
 					// XOR Rcon[i/8 - 1] << 24
-					a4 = i_s
-					a4 >>= 3
-					a4 -= 1
-					t0 = mem8[rcon_s + a4]
+					a0 = i_s
+					a0 >>= 3
+					a0 -= 1
+					t0 = mem8[rcon_s + a0]
 					t0:32 <<= 24
 					a3:32 ~= t0:32
 				else
@@ -423,12 +421,11 @@ init_256:
 align 4
 encrypt_block:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, out_s @ abi.s1, st_p @ abi.s2
 		let sbox_s @ abi.s3, r_s @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[16]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[16], b3_s: u64, tt_s: u64), align 16
 			ctx_s = a0
 			out_s = a2
 			addr_stack @st_p, frame.st
@@ -447,38 +444,38 @@ encrypt_block:
 			// Initial AddRoundKey (round 0)
 			a3 = 0
 			while a3 <u 4 do
-				a4 = mem32[ctx_s + a3 * 4]
-				a5 = a3
-				a5 <<= 2
+				a0 = mem32[ctx_s + a3 * 4]
+				a1 = a3
+				a1 <<= 2
 
-				t0 = a4
+				t0 = a0
 				t0 >>= 24
-				t1 = mem8[st_p + a5]
+				t1 = mem8[st_p + a1]
 				t1 ~= t0
-				mem8[st_p + a5] = t1
+				mem8[st_p + a1] = t1
 
-				a5 += 1
-				t0 = a4
+				a1 += 1
+				t0 = a0
 				t0 >>= 16
 				t0 &= 0xff
-				t1 = mem8[st_p + a5]
+				t1 = mem8[st_p + a1]
 				t1 ~= t0
-				mem8[st_p + a5] = t1
+				mem8[st_p + a1] = t1
 
-				a5 += 1
-				t0 = a4
+				a1 += 1
+				t0 = a0
 				t0 >>= 8
 				t0 &= 0xff
-				t1 = mem8[st_p + a5]
+				t1 = mem8[st_p + a1]
 				t1 ~= t0
-				mem8[st_p + a5] = t1
+				mem8[st_p + a1] = t1
 
-				a5 += 1
-				t0 = a4
+				a1 += 1
+				t0 = a0
 				t0 &= 0xff
-				t1 = mem8[st_p + a5]
+				t1 = mem8[st_p + a1]
 				t1 ~= t0
-				mem8[st_p + a5] = t1
+				mem8[st_p + a1] = t1
 
 				a3 += 1
 			end
@@ -539,13 +536,15 @@ encrypt_block:
 						t0 += 1
 						a3 = mem8[st_p + t0]
 						t0 += 1
-						a4 = mem8[st_p + t0]
+						t1 = mem8[st_p + t0]
+						mem64[stack + frame.b3_s] = t1
 
-						// a5 = tt = a1 ^ a2 ^ a3 ^ a4
-						a5 = a1
-						a5 ~= a2
-						a5 ~= a3
-						a5 ~= a4
+						// tt = a1 ^ a2 ^ a3 ^ b3
+						t0 = a1
+						t0 ~= a2
+						t0 ~= a3
+						t0 ~= t1
+						mem64[stack + frame.tt_s] = t0
 
 						// st[a0 + 0] = a1 ^ tt ^ xtime(a1 ^ a2)
 						t0 = a1
@@ -562,7 +561,8 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a1
-						t0 ~= a5
+						t1 = mem64[stack + frame.tt_s]
+						t0 ~= t1
 						mem8[st_p + a0] = t0
 
 						// st[a0 + 1] = a2 ^ tt ^ xtime(a2 ^ a3)
@@ -580,14 +580,15 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a2
-						t0 ~= a5
+						t1 = mem64[stack + frame.tt_s]
+						t0 ~= t1
 						t1 = a0
 						t1 += 1
 						mem8[st_p + t1] = t0
 
-						// st[a0 + 2] = a3 ^ tt ^ xtime(a3 ^ a4)
-						t0 = a3
-						t0 ~= a4
+						// st[a0 + 2] = a3 ^ tt ^ xtime(a3 ^ b3)
+						t0 = mem64[stack + frame.b3_s]
+						t0 ~= a3
 						t1 = t0
 						t1 >>= 7
 						t0 <<= 1
@@ -600,13 +601,15 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a3
-						t0 ~= a5
+						t1 = mem64[stack + frame.tt_s]
+						t0 ~= t1
 						t1 = a0
 						t1 += 2
 						mem8[st_p + t1] = t0
 
-						// st[a0 + 3] = a4 ^ tt ^ xtime(a4 ^ a1)
-						t0 = a4
+						// st[a0 + 3] = b3 ^ tt ^ xtime(b3 ^ a1)
+						a3 = mem64[stack + frame.b3_s]
+						t0 = a3
 						t0 ~= a1
 						t1 = t0
 						t1 >>= 7
@@ -619,8 +622,9 @@ encrypt_block:
 						t0 ~= t1
 						t1 <<= 1
 						t0 ~= t1
-						t0 ~= a4
-						t0 ~= a5
+						t0 ~= a3
+						t1 = mem64[stack + frame.tt_s]
+						t0 ~= t1
 						t1 = a0
 						t1 += 3
 						mem8[st_p + t1] = t0
@@ -635,38 +639,38 @@ encrypt_block:
 				a2 += ctx_s
 				a3 = 0
 				while a3 <u 4 do
-					a4 = mem32[a2 + a3 * 4]
-					a5 = a3
-					a5 <<= 2
+					a0 = mem32[a2 + a3 * 4]
+					a1 = a3
+					a1 <<= 2
 
-					t0 = a4
+					t0 = a0
 					t0 >>= 24
-					t1 = mem8[st_p + a5]
+					t1 = mem8[st_p + a1]
 					t1 ~= t0
-					mem8[st_p + a5] = t1
+					mem8[st_p + a1] = t1
 
-					a5 += 1
-					t0 = a4
+					a1 += 1
+					t0 = a0
 					t0 >>= 16
 					t0 &= 0xff
-					t1 = mem8[st_p + a5]
+					t1 = mem8[st_p + a1]
 					t1 ~= t0
-					mem8[st_p + a5] = t1
+					mem8[st_p + a1] = t1
 
-					a5 += 1
-					t0 = a4
+					a1 += 1
+					t0 = a0
 					t0 >>= 8
 					t0 &= 0xff
-					t1 = mem8[st_p + a5]
+					t1 = mem8[st_p + a1]
 					t1 ~= t0
-					mem8[st_p + a5] = t1
+					mem8[st_p + a1] = t1
 
-					a5 += 1
-					t0 = a4
+					a1 += 1
+					t0 = a0
 					t0 &= 0xff
-					t1 = mem8[st_p + a5]
+					t1 = mem8[st_p + a1]
 					t1 ~= t0
-					mem8[st_p + a5] = t1
+					mem8[st_p + a1] = t1
 
 					a3 += 1
 				end
@@ -694,7 +698,7 @@ align 4
 ghash_mul:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let xh @ abi.arg2, xl @ abi.arg3, cnt @ abi.arg4, mask @ abi.arg5
+		let xh @ abi.arg2, xl @ abi.arg3, cnt @ abi.arg0, mask @ abi.t1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let xptr @ abi.s0, zh @ abi.s1, zl @ abi.s2
 		let vh @ abi.s3, vl @ abi.s4, rpoly @ abi.arg1
@@ -815,20 +819,19 @@ ghash_mul:
 		ret
 	end
 
-// ---- Internal: gcm_gctr(ctx, icb16, src, dst, len) ----
+// ---- Internal: gcm_gctr(ctx, icb16, params) ----
 // NIST SP 800-38D §6.5 GCTR mode (in-place safe src == dst).
 align 4
 gcm_gctr:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, src_s @ abi.s1, dst_s @ abi.s2, rem_s @ abi.s3, cb_p @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: u8[16], ks: u8[16]), align 16
 			ctx_s = a0
-			src_s = a2
-			dst_s = a3
-			rem_s = a4
+			src_s = mem64[a2 + AesGcmParams.src]
+			dst_s = mem64[a2 + AesGcmParams.dst]
+			rem_s = mem64[a2 + AesGcmParams.len]
 			addr_stack @cb_p, frame.cb
 
 			// Copy icb16 -> cb
@@ -864,24 +867,24 @@ gcm_gctr:
 				mem8[cb_p + 12] = t0
 
 				// chunk = min(rem_s, 16)
-				a4 = rem_s
-				if a4 >u 16 then
-					a4 = 16
+				a0 = rem_s
+				if a0 >u 16 then
+					a0 = 16
 				end
 
 				addr_stack @a3, frame.ks
-				a5 = 0
-				while a5 <u a4 do
-					t0 = mem8[src_s + a5]
-					t1 = mem8[a3 + a5]
+				a1 = 0
+				while a1 <u a0 do
+					t0 = mem8[src_s + a1]
+					t1 = mem8[a3 + a1]
 					t0 ~= t1
-					mem8[dst_s + a5] = t0
-					a5 += 1
+					mem8[dst_s + a1] = t0
+					a1 += 1
 				end
 
-				src_s += a4
-				dst_s += a4
-				rem_s -= a4
+				src_s += a0
+				dst_s += a0
+				rem_s -= a0
 			end
 
 			// Scrub cb and ks
@@ -1060,8 +1063,7 @@ gcm_compute_tag:
 align 4
 gcm_seal_ctx:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0
 		let ctx_s @ abi.s0, p_s @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(icb: u8[16]), align 16
@@ -1085,9 +1087,7 @@ gcm_seal_ctx:
 			// 1. Encrypt src -> dst via GCTR (in-place safe)
 			a0 = ctx_s
 			addr_stack @a1, frame.icb
-			a2 = mem64[p_s + AesGcmParams.src]
-			a3 = mem64[p_s + AesGcmParams.dst]
-			a4 = mem64[p_s + AesGcmParams.len]
+			a2 = p_s
 			invoke gcm_gctr
 
 			// 2. Compute tag over AAD + ciphertext (dst)
@@ -1111,8 +1111,7 @@ gcm_seal_ctx:
 align 4
 gcm_open_ctx:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, p_s @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(icb: u8[16], calc_tag: u8[16]), align 16
@@ -1130,13 +1129,13 @@ gcm_open_ctx:
 			a1 = mem64[p_s + AesGcmParams.tag]
 			addr_stack @a2, frame.calc_tag
 			a3 = 0
-			a4 = 0
-			while a4 <u 16 do
-				t0 = mem8[a1 + a4]
-				t1 = mem8[a2 + a4]
+			a0 = 0
+			while a0 <u 16 do
+				t0 = mem8[a1 + a0]
+				t1 = mem8[a2 + a0]
 				t0 ~= t1
 				a3 |= t0
-				a4 += 1
+				a0 += 1
 			end
 
 			// Scrub calc_tag
@@ -1171,9 +1170,7 @@ gcm_open_ctx:
 
 				a0 = ctx_s
 				addr_stack @a1, frame.icb
-				a2 = mem64[p_s + AesGcmParams.src]
-				a3 = mem64[p_s + AesGcmParams.dst]
-				a4 = mem64[p_s + AesGcmParams.len]
+				a2 = p_s
 				invoke gcm_gctr
 
 				t0 = 0

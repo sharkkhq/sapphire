@@ -130,7 +130,7 @@ contract parse
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
+	stack_max 736
 	stack_net 0
 end
 
@@ -139,7 +139,7 @@ contract verify_sig
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 4736
+	stack_max 4800
 	stack_net 0
 end
 
@@ -148,7 +148,7 @@ contract verify_hostname
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -183,7 +183,7 @@ contract x509_dns_match
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
@@ -191,7 +191,7 @@ contract x509_parse_pss_params
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 320
 	stack_net 0
 end
 
@@ -199,7 +199,7 @@ contract x509_parse_sig_alg
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 512
 	stack_net 0
 end
 
@@ -207,7 +207,7 @@ contract x509_decode_ecdsa_der
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 352
 	stack_net 0
 end
 
@@ -215,7 +215,7 @@ contract x509_extract_cn
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 352
 	stack_net 0
 end
 
@@ -223,7 +223,7 @@ contract x509_parse_spki
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 352
 	stack_net 0
 end
 
@@ -231,7 +231,7 @@ contract x509_parse_extensions
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_max 384
 	stack_net 0
 end
 

@@ -7,10 +7,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 import "sha256.asm" as s256
 import "sha512.asm" as s512
 
@@ -39,18 +35,48 @@ assert RsaVerifyParams.sig_len == 32
 assert RsaVerifyParams.msg == 40
 assert RsaVerifyParams.msg_len == 48
 
+struct ModexpPubParams, layout=c
+	out:     u64                // +0   *u8        output buffer (length mod_len)
+	sig:     u64                // +8   *const u8  big-endian signature S (length mod_len)
+	mod_n:   u64                // +16  *const u8  big-endian modulus N (length mod_len)
+	mod_len: u64                // +24  usize      byte length of N (128..512)
+	exp_e:   u64                // +32  u64        odd public exponent e >= 3
+end
+assert ModexpPubParams.SIZE == 40
+assert ModexpPubParams.out == 0
+assert ModexpPubParams.sig == 8
+assert ModexpPubParams.mod_n == 16
+assert ModexpPubParams.mod_len == 24
+assert ModexpPubParams.exp_e == 32
+
+struct _RsaMontMulParams, layout=c
+	dst:    u64
+	a:      u64
+	b:      u64
+	n:      u64
+	k:      u64
+	n0_inv: u64
+end
+assert _RsaMontMulParams.SIZE == 48
+assert _RsaMontMulParams.dst == 0
+assert _RsaMontMulParams.a == 8
+assert _RsaMontMulParams.b == 16
+assert _RsaMontMulParams.n == 24
+assert _RsaMontMulParams.k == 32
+assert _RsaMontMulParams.n0_inv == 40
+
 // ============================================================================
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
 // ---- Public RFC 8017 RSA Verification API ----
 
-// hydro: function rsa_modexp_pub(out: *u8, sig: *const u8, mod_n: *const u8, mod_len: usize, exp_e: u64): bool
+// hydro: function rsa_modexp_pub(params: *const ModexpPubParams): bool
 contract rsa_modexp_pub
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3072
+	stack_max 3200
 	stack_net 0
 end
 
@@ -59,7 +85,7 @@ contract verify_pss_sha256
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 4096
+	stack_max 4224
 	stack_net 0
 end
 
@@ -68,7 +94,7 @@ contract verify_pss_sha384
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 4352
+	stack_max 4480
 	stack_net 0
 end
 
@@ -77,7 +103,7 @@ contract verify_pss_sha512
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 4352
+	stack_max 4480
 	stack_net 0
 end
 
@@ -86,7 +112,7 @@ contract verify_pkcs1_sha256
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3840
+	stack_max 4096
 	stack_net 0
 end
 
@@ -95,7 +121,7 @@ contract verify_pkcs1_sha384
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3840
+	stack_max 4096
 	stack_net 0
 end
 
@@ -104,7 +130,7 @@ contract verify_pkcs1_sha512
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3840
+	stack_max 4096
 	stack_net 0
 end
 
@@ -114,7 +140,7 @@ contract rsa_pss_verify_sha512_family
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 4352
+	stack_max 4480
 	stack_net 0
 end
 
@@ -122,7 +148,7 @@ contract rsa_pkcs1_verify_common
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3712
+	stack_max 3904
 	stack_net 0
 end
 
@@ -139,7 +165,7 @@ end
 contract rsa_ct_memeq
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -147,16 +173,16 @@ end
 contract rsa_be_to_limbs
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 
 contract rsa_limbs_to_be
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -171,7 +197,7 @@ end
 contract rsa_limbs_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
 end
@@ -180,7 +206,7 @@ contract rsa_dbl_mod
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
@@ -193,10 +219,10 @@ contract rsa_mont_n0_inv
 end
 
 contract rsa_mont_mul
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 704
+	stack_max 720
 	stack_net 0
 end
 
@@ -262,15 +288,14 @@ align 16
 rsa_ct_memeq:
 	do
 		let pa @ abi.arg0, pb @ abi.arg1, n @ abi.arg2
-		let idx @ abi.arg3, diff @ abi.arg4, ba @ abi.t0, bb @ abi.t1, rv @ abi.ret0
+		let diff @ abi.arg3, ba @ abi.t0, bb @ abi.t1, rv @ abi.ret0
 		diff = 0
-		idx = 0
-		while idx <u n do
-			ba = mem8[pa + idx]
-			bb = mem8[pb + idx]
+		while n >u 0 do
+			n -= 1
+			ba = mem8[pa + n]
+			bb = mem8[pb + n]
 			ba ~= bb
 			diff |= ba
-			idx += 1
 		end
 		if diff == 0 then
 			rv = 1
@@ -285,10 +310,10 @@ align 16
 rsa_be_to_limbs:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, pos @ abi.arg2, k @ abi.arg3
-		let limb @ abi.arg4, chunk @ abi.arg5, acc @ abi.t0, b @ abi.t1
+		let limb @ abi.s2, chunk @ abi.s3, acc @ abi.t0, b @ abi.t1
 		let j @ abi.s0, base @ abi.s1
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			limb = 0
 			while limb <u k do
 				chunk = 8
@@ -318,22 +343,25 @@ align 16
 rsa_limbs_to_be:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, pos @ abi.arg2, k @ abi.arg3
-		let limb @ abi.arg4, chunk @ abi.arg5, val @ abi.t0, j @ abi.t1
-		limb = 0
-		while pos >u 0 do
-			val = mem64[src + limb * 8]
-			chunk = 8
-			if pos <u chunk then
-				chunk = pos
+		let limb @ abi.s0, chunk @ abi.s1, val @ abi.t0, j @ abi.t1
+
+		frame save abi.s0, abi.s1, align 16
+			limb = 0
+			while pos >u 0 do
+				val = mem64[src + limb * 8]
+				chunk = 8
+				if pos <u chunk then
+					chunk = pos
+				end
+				j = 0
+				while j <u chunk do
+					pos -= 1
+					mem8[dst + pos] = val
+					val >>= 8
+					j += 1
+				end
+				limb += 1
 			end
-			j = 0
-			while j <u chunk do
-				pos -= 1
-				mem8[dst + pos] = val
-				val >>= 8
-				j += 1
-			end
-			limb += 1
 		end
 		ret
 	end
@@ -367,10 +395,10 @@ align 16
 rsa_limbs_sub:
 	do
 		let dst @ abi.arg0, pa @ abi.arg1, pb @ abi.arg2, k @ abi.arg3
-		let idx @ abi.arg4, borrow @ abi.arg5, va @ abi.t0, vb @ abi.t1
+		let idx @ abi.s3, borrow @ abi.s4, va @ abi.t0, vb @ abi.t1
 		let diff1 @ abi.s0, brw1 @ abi.s1, diff2 @ abi.s2
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			borrow = 0
 			idx = 0
 			while idx <u k do
@@ -468,30 +496,34 @@ rsa_mont_n0_inv:
 		ret
 	end
 
-// rsa_mont_mul(dst: *u64, a: *const u64, b: *const u64, n: *const u64, k: usize, n0_inv: u64)
+// rsa_mont_mul(params: *const _RsaMontMulParams)
 // CIOS Montgomery multiplication: dst = a * b * R^(-1) mod n (dst may alias a or b).
 align 16
 rsa_mont_mul:
 	do
-		let dst_in @ abi.arg0, a_in @ abi.arg1, b_in @ abi.arg2
-		let n_in @ abi.arg3, k_in @ abi.arg4, n0_in @ abi.arg5
+		let p_in @ abi.arg0
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 
-		let t_p @ abi.s0, i_idx @ abi.s1, k_reg @ abi.s2
+		let t_p @ abi.s0, carry @ abi.s1, k_reg @ abi.s2
 		let mul_v @ abi.s3, ptr_v @ abi.s4
 
-		// Inner-loop temporaries (avoid abi.arg2, abi.ret0, abi.ret1 for x86-64 rax/rdx mul)
-		let j_idx @ abi.arg0, y_val @ abi.arg1, t_val @ abi.arg3, tmp @ abi.arg4, carry @ abi.arg5
+		// Inner-loop temporaries (avoid abi.arg2/rdx, abi.ret0/rax, and abi.s5 for pin-safety)
+		let j_idx @ abi.arg0, y_val @ abi.arg1, tmp @ abi.arg2, t_val @ abi.arg3
 		let lo @ abi.t0, hi @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64), align 16
-			mem64[stack + frame.dst_p] = dst_in
-			mem64[stack + frame.a_p] = a_in
-			mem64[stack + frame.b_p] = b_in
-			mem64[stack + frame.n_p] = n_in
-			mem64[stack + frame.n0_v] = n0_in
-			k_reg = k_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64, i_idx: u64), align 16
+			lo = mem64[p_in + _RsaMontMulParams.dst]
+			mem64[stack + frame.dst_p] = lo
+			lo = mem64[p_in + _RsaMontMulParams.a]
+			mem64[stack + frame.a_p] = lo
+			lo = mem64[p_in + _RsaMontMulParams.b]
+			mem64[stack + frame.b_p] = lo
+			lo = mem64[p_in + _RsaMontMulParams.n]
+			mem64[stack + frame.n_p] = lo
+			lo = mem64[p_in + _RsaMontMulParams.n0_inv]
+			mem64[stack + frame.n0_v] = lo
+			k_reg = mem64[p_in + _RsaMontMulParams.k]
 			addr_stack @t_p, frame.t
 
 			// Zero t[0..k+1]
@@ -505,11 +537,12 @@ rsa_mont_mul:
 			end
 
 			// Outer CIOS loop: i = 0 .. k-1
-			i_idx = 0
-			while i_idx <u k_reg do
+			lo = 0
+			mem64[stack + frame.i_idx] = lo
+			while lo <u k_reg do
 				// Step A: t = t + a[i] * b
 				ptr_v = mem64[stack + frame.a_p]
-				mul_v = mem64[ptr_v + i_idx * 8]
+				mul_v = mem64[ptr_v + lo * 8]
 				ptr_v = mem64[stack + frame.b_p]
 				carry = 0
 				j_idx = 0
@@ -621,7 +654,9 @@ rsa_mont_mul:
 				t_val += hi
 				mem64[t_p + k_reg * 8] = t_val
 
-				i_idx += 1
+				lo = mem64[stack + frame.i_idx]
+				lo += 1
+				mem64[stack + frame.i_idx] = lo
 			end
 
 			// Final conditional subtraction: if t[k] != 0 || t[0..k-1] >= n then dst = t - n else dst = t
@@ -658,46 +693,56 @@ rsa_mont_mul:
 	end
 
 // ============================================================================
-// Public: rsa_modexp_pub(out, sig, mod_n, mod_len, exp_e) -> bool
+// Public: rsa_modexp_pub(params: *const ModexpPubParams) -> bool
 // ============================================================================
 align 16
 rsa_modexp_pub:
 	do
-		let out_in @ abi.arg0, sig_in @ abi.arg1, mod_in @ abi.arg2
-		let mlen_in @ abi.arg3, exp_in @ abi.arg4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let p_in @ abi.arg0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
-		// Validate mod_len in [128, 512]
-		if mlen_in <u RSA_MIN_BYTES then
+		if p_in == 0 then
 			rv = 0
 			ret
 		end
-		if mlen_in >u RSA_MAX_BYTES then
+		a1 = mem64[p_in + ModexpPubParams.mod_len]
+		// Validate mod_len in [128, 512]
+		if a1 <u RSA_MIN_BYTES then
+			rv = 0
+			ret
+		end
+		if a1 >u RSA_MAX_BYTES then
 			rv = 0
 			ret
 		end
 		// Validate exp_e >= 3 and odd
-		if exp_in <u 3 then
+		a2 = mem64[p_in + ModexpPubParams.exp_e]
+		if a2 <u 3 then
 			rv = 0
 			ret
 		end
-		tmp0 = exp_in
+		tmp0 = a2
 		tmp0 &= 1
 		if tmp0 == 0 then
 			rv = 0
 			ret
 		end
 		// Validate minimal & odd modulus: mod_n[0] != 0 and (mod_n[mod_len-1] & 1) == 1
-		tmp0 = mem8[mod_in]
+		a3 = mem64[p_in + ModexpPubParams.mod_n]
+		if a3 == 0 then
+			rv = 0
+			ret
+		end
+		tmp0 = mem8[a3]
 		if tmp0 == 0 then
 			rv = 0
 			ret
 		end
-		tmp1 = mlen_in
+		tmp1 = a1
 		tmp1 -= 1
-		tmp0 = mem8[mod_in + tmp1]
+		tmp0 = mem8[a3 + tmp1]
 		tmp0 &= 1
 		if tmp0 == 0 then
 			rv = 0
@@ -706,17 +751,19 @@ rsa_modexp_pub:
 
 		let k_s @ abi.s0, n0_s @ abi.s1, e_s @ abi.s2, cnt_s @ abi.s3, ptr_s @ abi.s4, ptr2_s @ abi.arg0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_limbs: u64[64], base: u64[64], acc: u64[64], r2: u64[64], out_p: u64, sig_p: u64, mod_p: u64, mlen_v: u64), align 16
-			mem64[stack + frame.out_p] = out_in
-			mem64[stack + frame.sig_p] = sig_in
-			mem64[stack + frame.mod_p] = mod_in
-			mem64[stack + frame.mlen_v] = mlen_in
-			e_s = exp_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_limbs: u64[64], base: u64[64], acc: u64[64], r2: u64[64], mp: u8[48], out_p: u64, sig_p: u64, mod_p: u64, mlen_v: u64), align 16
+			tmp0 = mem64[p_in + ModexpPubParams.out]
+			mem64[stack + frame.out_p] = tmp0
+			tmp0 = mem64[p_in + ModexpPubParams.sig]
+			mem64[stack + frame.sig_p] = tmp0
+			mem64[stack + frame.mod_p] = a3
+			mem64[stack + frame.mlen_v] = a1
+			e_s = a2
 
 			// Validate sig < mod_n
-			a0 = sig_in
-			a1 = mod_in
-			a2 = mlen_in
+			a0 = tmp0
+			a1 = a3
+			a2 = mem64[stack + frame.mlen_v]
 			invoke rsa_be_lt
 			if rv ~= 0 then
 				// k = (mod_len + 7) >> 3
@@ -742,6 +789,11 @@ rsa_modexp_pub:
 				a0 = mem64[ptr_s]
 				invoke rsa_mont_n0_inv
 				n0_s = rv
+				addr_stack @a0, frame.mp
+				addr_stack @a1, frame.n_limbs
+				mem64[a0 + _RsaMontMulParams.n] = a1
+				mem64[a0 + _RsaMontMulParams.k] = k_s
+				mem64[a0 + _RsaMontMulParams.n0_inv] = n0_s
 
 				// Compute acc = R mod N via 64*k doublings starting from 1
 				addr_stack @ptr_s, frame.acc
@@ -785,12 +837,12 @@ rsa_modexp_pub:
 				end
 
 				// Convert base into Montgomery form: base = sig * R mod N
-				addr_stack @a0, frame.base
+				addr_stack @a0, frame.mp
 				addr_stack @a1, frame.base
 				addr_stack @a2, frame.r2
-				addr_stack @a3, frame.n_limbs
-				a4 = k_s
-				a5 = n0_s
+				mem64[a0 + _RsaMontMulParams.dst] = a1
+				mem64[a0 + _RsaMontMulParams.a] = a1
+				mem64[a0 + _RsaMontMulParams.b] = a2
 				invoke rsa_mont_mul
 
 				// Binary square-and-multiply (acc = R mod N = 1 in Montgomery form)
@@ -798,22 +850,21 @@ rsa_modexp_pub:
 					tmp0 = e_s
 					tmp0 &= 1
 					if tmp0 ~= 0 then
-						addr_stack @a0, frame.acc
+						addr_stack @a0, frame.mp
 						addr_stack @a1, frame.acc
 						addr_stack @a2, frame.base
-						addr_stack @a3, frame.n_limbs
-						a4 = k_s
-						a5 = n0_s
+						mem64[a0 + _RsaMontMulParams.dst] = a1
+						mem64[a0 + _RsaMontMulParams.a] = a1
+						mem64[a0 + _RsaMontMulParams.b] = a2
 						invoke rsa_mont_mul
 					end
 					e_s >>= 1
 					if e_s ~= 0 then
-						addr_stack @a0, frame.base
+						addr_stack @a0, frame.mp
 						addr_stack @a1, frame.base
-						addr_stack @a2, frame.base
-						addr_stack @a3, frame.n_limbs
-						a4 = k_s
-						a5 = n0_s
+						mem64[a0 + _RsaMontMulParams.dst] = a1
+						mem64[a0 + _RsaMontMulParams.a] = a1
+						mem64[a0 + _RsaMontMulParams.b] = a1
 						invoke rsa_mont_mul
 					end
 				end
@@ -829,12 +880,12 @@ rsa_modexp_pub:
 				tmp0 = 1
 				mem64[ptr_s] = tmp0
 
-				addr_stack @a0, frame.acc
+				addr_stack @a0, frame.mp
 				addr_stack @a1, frame.acc
 				addr_stack @a2, frame.r2
-				addr_stack @a3, frame.n_limbs
-				a4 = k_s
-				a5 = n0_s
+				mem64[a0 + _RsaMontMulParams.dst] = a1
+				mem64[a0 + _RsaMontMulParams.a] = a1
+				mem64[a0 + _RsaMontMulParams.b] = a2
 				invoke rsa_mont_mul
 
 				// Serialize acc -> out (big-endian)
@@ -860,14 +911,14 @@ align 16
 verify_pss_sha256:
 	do
 		let p_in @ abi.arg0
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
 		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, ok @ abi.s4
-		let idx @ abi.arg3, ctr @ abi.arg4, off @ abi.arg5
+		let idx @ abi.arg3, ctr @ abi.arg2, off @ abi.arg0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mhash: u8[32], h_prime: u8[32], t_buf: u8[32], ctx: u8[112], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, top_mask: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mep: u8[40], mhash: u8[32], h_prime: u8[32], t_buf: u8[32], ctx: u8[112], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, top_mask: u64), align 16
 			p_s = p_in
 			ok = 0
 
@@ -876,11 +927,16 @@ verify_pss_sha256:
 			tmp1 = mem64[p_s + RsaVerifyParams.sig_len]
 			if tmp0 == tmp1 then
 				// EM = sig^e mod N
-				addr_stack @a0, frame.em
+				addr_stack @a0, frame.mep
+				addr_stack @a1, frame.em
+				mem64[a0 + ModexpPubParams.out] = a1
 				a1 = mem64[p_s + RsaVerifyParams.sig]
-				a2 = mem64[p_s + RsaVerifyParams.mod_n]
-				a3 = tmp0
-				a4 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.sig] = a1
+				a1 = mem64[p_s + RsaVerifyParams.mod_n]
+				mem64[a0 + ModexpPubParams.mod_n] = a1
+				mem64[a0 + ModexpPubParams.mod_len] = tmp0
+				a1 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.exp_e] = a1
 				invoke rsa_modexp_pub
 
 				if rv ~= 0 then
@@ -1003,9 +1059,9 @@ verify_pss_sha256:
 								if ctr >u 32 then
 									ctr = 32
 								end
-								addr_stack @a0, frame.t_buf
 								a1 = em_p
 								a1 += off
+								addr_stack @a0, frame.t_buf
 								idx = 0
 								while idx <u ctr do
 									tmp0 = mem8[a1 + idx]
@@ -1015,6 +1071,7 @@ verify_pss_sha256:
 									idx += 1
 								end
 
+								off = mem64[stack + frame.mgf_off]
 								off += ctr
 								mem64[stack + frame.mgf_off] = off
 								ctr = mem64[stack + frame.mgf_ctr]
@@ -1104,14 +1161,14 @@ align 16
 rsa_pss_verify_sha512_family:
 	do
 		let p_in @ abi.arg0, is384_in @ abi.arg1
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
 		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, ok @ abi.s4
-		let idx @ abi.arg3, ctr @ abi.arg4, off @ abi.arg5
+		let idx @ abi.arg3, ctr @ abi.arg2, off @ abi.arg0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mhash: u8[64], h_prime: u8[64], t_buf: u8[64], ctx: u8[216], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, is_384: u64, hlen: u64, top_mask: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mep: u8[40], mhash: u8[64], h_prime: u8[64], t_buf: u8[64], ctx: u8[216], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, is_384: u64, hlen: u64, top_mask: u64), align 16
 			p_s = p_in
 			mem64[stack + frame.is_384] = is384_in
 			if is384_in ~= 0 then
@@ -1127,11 +1184,16 @@ rsa_pss_verify_sha512_family:
 			tmp1 = mem64[p_s + RsaVerifyParams.sig_len]
 			if tmp0 == tmp1 then
 				// EM = sig^e mod N
-				addr_stack @a0, frame.em
+				addr_stack @a0, frame.mep
+				addr_stack @a1, frame.em
+				mem64[a0 + ModexpPubParams.out] = a1
 				a1 = mem64[p_s + RsaVerifyParams.sig]
-				a2 = mem64[p_s + RsaVerifyParams.mod_n]
-				a3 = tmp0
-				a4 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.sig] = a1
+				a1 = mem64[p_s + RsaVerifyParams.mod_n]
+				mem64[a0 + ModexpPubParams.mod_n] = a1
+				mem64[a0 + ModexpPubParams.mod_len] = tmp0
+				a1 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.exp_e] = a1
 				invoke rsa_modexp_pub
 
 				if rv ~= 0 then
@@ -1273,9 +1335,9 @@ rsa_pss_verify_sha512_family:
 								if ctr >u tmp0 then
 									ctr = tmp0
 								end
-								addr_stack @a0, frame.t_buf
 								a1 = em_p
 								a1 += off
+								addr_stack @a0, frame.t_buf
 								idx = 0
 								while idx <u ctr do
 									tmp0 = mem8[a1 + idx]
@@ -1285,6 +1347,7 @@ rsa_pss_verify_sha512_family:
 									idx += 1
 								end
 
+								off = mem64[stack + frame.mgf_off]
 								off += ctr
 								mem64[stack + frame.mgf_off] = off
 								ctr = mem64[stack + frame.mgf_ctr]
@@ -1410,14 +1473,14 @@ align 16
 rsa_pkcs1_verify_common:
 	do
 		let p_in @ abi.arg0, di_in @ abi.arg1, mh_in @ abi.arg2, hlen_in @ abi.arg3
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
 		let p_s @ abi.s0, em_p @ abi.s1, mlen @ abi.s2, ps_end @ abi.s3, diff @ abi.s4
-		let idx @ abi.arg3, ref_p @ abi.arg4
+		let idx @ abi.arg3, ref_p @ abi.arg2
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], di_p: u64, mh_p: u64, hlen_v: u64, ok_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mep: u8[40], di_p: u64, mh_p: u64, hlen_v: u64, ok_v: u64), align 16
 			p_s = p_in
 			mem64[stack + frame.di_p] = di_in
 			mem64[stack + frame.mh_p] = mh_in
@@ -1430,11 +1493,16 @@ rsa_pkcs1_verify_common:
 			tmp1 = mem64[p_s + RsaVerifyParams.sig_len]
 			if mlen == tmp1 then
 				// EM = sig^e mod N
-				addr_stack @a0, frame.em
+				addr_stack @a0, frame.mep
+				addr_stack @a1, frame.em
+				mem64[a0 + ModexpPubParams.out] = a1
 				a1 = mem64[p_s + RsaVerifyParams.sig]
-				a2 = mem64[p_s + RsaVerifyParams.mod_n]
-				a3 = mlen
-				a4 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.sig] = a1
+				a1 = mem64[p_s + RsaVerifyParams.mod_n]
+				mem64[a0 + ModexpPubParams.mod_n] = a1
+				mem64[a0 + ModexpPubParams.mod_len] = mlen
+				a1 = mem64[p_s + RsaVerifyParams.exp_e]
+				mem64[a0 + ModexpPubParams.exp_e] = a1
 				invoke rsa_modexp_pub
 
 				if rv ~= 0 then

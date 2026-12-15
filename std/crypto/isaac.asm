@@ -51,7 +51,7 @@ contract fill_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 
@@ -81,11 +81,11 @@ align 16
 _mix:
 	do
 		let vp @ abi.arg0
-		let va @ abi.arg1, vb @ abi.arg2, vc @ abi.arg3, vd @ abi.arg4, ve @ abi.arg5
+		let va @ abi.arg1, vb @ abi.arg2, vc @ abi.arg3, vd @ abi.s3, ve @ abi.s4
 		let t0 @ abi.t0, mask32 @ abi.t1
 		let vf @ abi.s0, vg @ abi.s1, vh @ abi.s2
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask32, 0xFFFFFFFF
 			va = mem32[vp]
 			vb = mem32[vp + 4]
@@ -189,11 +189,11 @@ align 16
 _refill:
 	do
 		let st_in @ abi.arg0
-		let aa_v @ abi.arg1, bb_v @ abi.arg2, idx @ abi.arg3, xv @ abi.arg4, yv @ abi.arg5
+		let aa_v @ abi.arg1, bb_v @ abi.arg2, idx @ abi.arg3, xv @ abi.arg0, yv @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let mm_p @ abi.s0, rsl_p @ abi.s1, mask32 @ abi.s2, st_p @ abi.s3
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st_p = st_in
 			movi @mask32, 0xFFFFFFFF
 
@@ -277,7 +277,7 @@ init:
 	do
 		let st_in @ abi.arg0, seed_in @ abi.arg1, nwords_in @ abi.arg2
 		let a0 @ abi.arg0
-		let idx @ abi.arg3, j @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.arg3, j @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
 		let st_p @ abi.s0, mm_p @ abi.s1, mix_p @ abi.s2, mask32 @ abi.s3, limit @ abi.s4
 
 		if st_in == 0 then

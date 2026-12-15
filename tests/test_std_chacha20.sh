@@ -194,7 +194,7 @@ _start:
         let rv @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let ap_ptr @ abi.s0, acc_rng @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(ap: cc.AeadParams), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(ap: cc.AeadParams, sxp: cc.StreamXorParams), align 16
 
             // ---- Test 1: RFC 8439 §2.3.2 ChaCha20 Block ----
             addr.near @a0, v232_key
@@ -213,12 +213,21 @@ _start:
             end
 
             // ---- Test 2: RFC 8439 §2.4.2 ChaCha20 Encryption (114 bytes) ----
-            addr.near @a0, v232_key
-            a1 = 1
-            addr.near @a2, v242_nonce
-            addr.near @a3, v242_pt
-            addr.near @a4, out_buf
-            a5 = 114
+            addr_stack @a0, frame.sxp
+            addr.near @t0, v232_key
+            mem64[a0 + cc.StreamXorParams.key] = t0
+            addr.near @t0, v242_nonce
+            mem64[a0 + cc.StreamXorParams.nonce] = t0
+            addr.near @t0, v242_pt
+            mem64[a0 + cc.StreamXorParams.src] = t0
+            addr.near @t0, out_buf
+            mem64[a0 + cc.StreamXorParams.dst] = t0
+            t0 = 114
+            mem64[a0 + cc.StreamXorParams.len] = t0
+            t0 = 1
+            mem32[a0 + cc.StreamXorParams.counter] = t0:32
+            t0 = 0
+            mem32[a0 + cc.StreamXorParams.pad0] = t0:32
             invoke cc.stream_xor
 
             addr.near @a0, out_buf
@@ -231,12 +240,10 @@ _start:
             end
 
             // Test 2b: In-place ChaCha20 decryption (src == dst) recovers exact plaintext
-            addr.near @a0, v232_key
-            a1 = 1
-            addr.near @a2, v242_nonce
-            addr.near @a3, out_buf
-            addr.near @a4, out_buf
-            a5 = 114
+            addr_stack @a0, frame.sxp
+            addr.near @t0, out_buf
+            mem64[a0 + cc.StreamXorParams.src] = t0
+            mem64[a0 + cc.StreamXorParams.dst] = t0
             invoke cc.stream_xor
 
             addr.near @a0, out_buf

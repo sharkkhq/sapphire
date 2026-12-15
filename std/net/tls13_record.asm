@@ -102,7 +102,7 @@ contract key_schedule_init
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 1120
+	stack_max 1280
 	stack_net 0
 end
 
@@ -239,7 +239,7 @@ hkdf_expand_label:
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sec_s @ abi.s0, lbl_s @ abi.s1, ctx_s @ abi.s2
 		let ctx_len_s @ abi.s3, out_s @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(info: u8[256], out_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(info: u8[256], exp_p: sha.HkdfExpandParams, out_len: u64), align 16
 			sec_s = a0
 			lbl_s = a1
 			ctx_s = a2
@@ -334,12 +334,14 @@ hkdf_expand_label:
 								a4 += 1
 							end
 
-							// Call sha.hkdf_expand(sec_s, info, a2, out_s, out_len)
-							a0 = sec_s
-							a1 = a3
-							// a2 already holds total_len
-							a3 = out_s
-							a4 = mem64[stack + frame.out_len]
+							// Call sha.hkdf_expand(&exp_p)
+							addr_stack @a0, frame.exp_p
+							mem64[a0 + sha.HkdfExpandParams.prk] = sec_s
+							mem64[a0 + sha.HkdfExpandParams.info] = a3
+							mem64[a0 + sha.HkdfExpandParams.info_len] = a2
+							mem64[a0 + sha.HkdfExpandParams.okm_out] = out_s
+							t0 = mem64[stack + frame.out_len]
+							mem64[a0 + sha.HkdfExpandParams.okm_len] = t0
 							invoke sha.hkdf_expand
 						end
 					end
@@ -369,7 +371,7 @@ key_schedule_init:
 		let a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ks_s @ abi.s0
-		frame save abi.lr, abi.s0, align 16
+		frame save abi.lr, abi.s0, locals(ext_p: sha.HkdfExtractParams), align 16
 			ks_s = a0
 
 			// Zero entire Tls13KeySched (224 bytes = 28 qwords)
@@ -381,11 +383,14 @@ key_schedule_init:
 			end
 
 			// early_secret = HKDF-Extract(0^32, 0^32)
-			addr.near @a0, tls13_zeros32
-			a1 = 32
-			a2 = a0
-			a3 = 32
-			a4 = ks_s
+			addr_stack @a0, frame.ext_p
+			addr.near @t0, tls13_zeros32
+			mem64[a0 + sha.HkdfExtractParams.salt] = t0
+			t1 = 32
+			mem64[a0 + sha.HkdfExtractParams.salt_len] = t1
+			mem64[a0 + sha.HkdfExtractParams.ikm] = t0
+			mem64[a0 + sha.HkdfExtractParams.ikm_len] = t1
+			mem64[a0 + sha.HkdfExtractParams.prk_out] = ks_s
 			invoke sha.hkdf_extract
 		end
 		ret
@@ -399,7 +404,7 @@ derive_handshake:
 		let a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0
 		let ks_s @ abi.s0, ss_s @ abi.s1, ss_len_s @ abi.s2, sh_s @ abi.s3, ok_s @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(derived: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(derived: u8[32], ext_p: sha.HkdfExtractParams), align 16
 			ks_s = a0
 			ss_s = a1
 			ss_len_s = a2
@@ -415,12 +420,16 @@ derive_handshake:
 
 			if rv ~= 0 then
 				// 2. hs_secret = HKDF-Extract(derived, shared_secret)
-				addr_stack @a0, frame.derived
-				a1 = 32
-				a2 = ss_s
-				a3 = ss_len_s
-				a4 = ks_s
-				a4 += Tls13KeySched.hs_secret
+				addr_stack @a0, frame.ext_p
+				addr_stack @t0, frame.derived
+				mem64[a0 + sha.HkdfExtractParams.salt] = t0
+				t0 = 32
+				mem64[a0 + sha.HkdfExtractParams.salt_len] = t0
+				mem64[a0 + sha.HkdfExtractParams.ikm] = ss_s
+				mem64[a0 + sha.HkdfExtractParams.ikm_len] = ss_len_s
+				t0 = ks_s
+				t0 += Tls13KeySched.hs_secret
+				mem64[a0 + sha.HkdfExtractParams.prk_out] = t0
 				invoke sha.hkdf_extract
 
 				// 3. c_hs_secret = Derive-Secret(hs_secret, "c hs traffic", sh_hash)
@@ -465,7 +474,7 @@ derive_master:
 		let a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0
 		let ks_s @ abi.s0, sf_s @ abi.s1, ok_s @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(derived: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(derived: u8[32], ext_p: sha.HkdfExtractParams), align 16
 			ks_s = a0
 			sf_s = a1
 			ok_s = 0
@@ -480,12 +489,18 @@ derive_master:
 
 			if rv ~= 0 then
 				// 2. master_secret = HKDF-Extract(derived, 0^32)
-				addr_stack @a0, frame.derived
-				a1 = 32
-				addr.near @a2, tls13_zeros32
-				a3 = 32
-				a4 = ks_s
-				a4 += Tls13KeySched.master_secret
+				addr_stack @a0, frame.ext_p
+				addr_stack @t0, frame.derived
+				mem64[a0 + sha.HkdfExtractParams.salt] = t0
+				t0 = 32
+				mem64[a0 + sha.HkdfExtractParams.salt_len] = t0
+				addr.near @t0, tls13_zeros32
+				mem64[a0 + sha.HkdfExtractParams.ikm] = t0
+				t0 = 32
+				mem64[a0 + sha.HkdfExtractParams.ikm_len] = t0
+				t0 = ks_s
+				t0 += Tls13KeySched.master_secret
+				mem64[a0 + sha.HkdfExtractParams.prk_out] = t0
 				invoke sha.hkdf_extract
 
 				// 3. c_ap_secret = Derive-Secret(master_secret, "c ap traffic", sf_hash)
@@ -530,7 +545,7 @@ finished_verify_data:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0
 		let hash_s @ abi.s0, out_s @ abi.s1, ok_s @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fin_key: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fin_key: u8[32], hm_p: sha.HmacParams), align 16
 			hash_s = a1
 			out_s = a2
 			ok_s = 0
@@ -546,11 +561,14 @@ finished_verify_data:
 
 			if rv ~= 0 then
 				// verify_data = HMAC-SHA256(finished_key, transcript_hash32)
-				addr_stack @a0, frame.fin_key
-				a1 = 32
-				a2 = hash_s
-				a3 = 32
-				a4 = out_s
+				addr_stack @a0, frame.hm_p
+				addr_stack @t0, frame.fin_key
+				mem64[a0 + sha.HmacParams.key] = t0
+				t0 = 32
+				mem64[a0 + sha.HmacParams.key_len] = t0
+				mem64[a0 + sha.HmacParams.msg] = hash_s
+				mem64[a0 + sha.HmacParams.msg_len] = t0
+				mem64[a0 + sha.HmacParams.out] = out_s
 				invoke sha.hmac
 				ok_s = 1
 			end

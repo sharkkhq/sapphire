@@ -59,8 +59,8 @@ end
 contract from_bytes
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 
@@ -68,7 +68,7 @@ end
 contract to_bytes
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
@@ -77,7 +77,7 @@ end
 contract add
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
@@ -86,7 +86,7 @@ end
 contract sub
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
@@ -95,7 +95,7 @@ end
 contract neg
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
@@ -104,7 +104,7 @@ end
 contract mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
 	stack_net 0
 end
@@ -113,7 +113,7 @@ end
 contract square
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
 	stack_net 0
 end
@@ -122,7 +122,7 @@ end
 contract mul_a24
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
 end
@@ -131,8 +131,8 @@ end
 contract cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -140,7 +140,7 @@ end
 contract cmov
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -148,7 +148,7 @@ end
 contract square_n
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 320
 	stack_net 0
 end
@@ -156,7 +156,7 @@ end
 contract pow250m1
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 480
 	stack_net 0
 end
@@ -165,7 +165,7 @@ end
 contract invert
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 640
 	stack_net 0
 end
@@ -174,7 +174,7 @@ end
 contract pow22523
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 640
 	stack_net 0
 end
@@ -183,8 +183,8 @@ end
 contract is_zero
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 128
+	clobbers  abi.volatile_gp, flags
+	stack_max 144
 	stack_net 0
 end
 
@@ -192,8 +192,8 @@ end
 contract is_negative
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 128
+	clobbers  abi.volatile_gp, flags
+	stack_max 144
 	stack_net 0
 end
 
@@ -256,10 +256,10 @@ align 4
 from_bytes:
 	do
 		let out @ abi.arg0, in32 @ abi.arg1
-		let dw0 @ abi.arg2, dw1 @ abi.arg3, dw2 @ abi.arg4, dw3 @ abi.arg5
+		let dw0 @ abi.arg2, dw1 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
-		let mask @ abi.s0
-		frame save abi.s0, align 16
+		let mask @ abi.s0, dw2 @ abi.s1, dw3 @ abi.s2
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			movi @mask, FE25519_MASK51
 			dw0 = mem64[in32 + 0]
 			dw1 = mem64[in32 + 8]
@@ -312,19 +312,18 @@ from_bytes:
 align 4
 to_bytes:
 	do
-		let out32 @ abi.arg0, a @ abi.arg1
-		let c @ abi.arg2, q @ abi.arg3, mask @ abi.arg4, c19 @ abi.arg5
+		let out32 @ abi.arg0, a @ abi.arg1, mask @ abi.arg1
+		let c @ abi.arg2, q @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			movi @mask, FE25519_MASK51
-			c19 = 19
-
 			fh0 = mem64[a + 0]
 			fh1 = mem64[a + 8]
 			fh2 = mem64[a + 16]
 			fh3 = mem64[a + 24]
 			fh4 = mem64[a + 32]
+
+			movi @mask, FE25519_MASK51
 
 			// Carry pass 1
 			c = fh0
@@ -350,7 +349,8 @@ to_bytes:
 			c = fh4
 			c >>= 51
 			fh4 &= mask
-			c *= c19
+			t0 = 19
+			c *= t0
 			fh0 += c
 
 			// Carry pass 2 -> guarantees 0 <= fh_i < 2^51 for all i
@@ -377,7 +377,8 @@ to_bytes:
 			c = fh4
 			c >>= 51
 			fh4 &= mask
-			c *= c19
+			t0 = 19
+			c *= t0
 			fh0 += c
 
 			// Constant-time canonical check: q = (h + 19) >> 255 in {0, 1}
@@ -394,7 +395,8 @@ to_bytes:
 			q >>= 51
 
 			// Conditional subtract p = 2^255 - 19: add 19*q and mask fh4 to 51 bits
-			q *= c19
+			t0 = 19
+			q *= t0
 			fh0 += q
 
 			c = fh0
@@ -459,13 +461,10 @@ align 4
 add:
 	do
 		let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
-		let c @ abi.arg3, c19 @ abi.arg4, mask @ abi.arg5
+		let mask @ abi.arg1, c @ abi.arg3
 		let t0 @ abi.t0
 		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			movi @mask, FE25519_MASK51
-			c19 = 19
-
 			fh0 = mem64[a + 0]
 			t0 = mem64[b + 0]
 			fh0 += t0
@@ -487,6 +486,7 @@ add:
 			fh4 += t0
 
 			// Single carry pass
+			movi @mask, FE25519_MASK51
 			c = fh0
 			c >>= 51
 			fh0 &= mask
@@ -510,7 +510,8 @@ add:
 			c = fh4
 			c >>= 51
 			fh4 &= mask
-			c *= c19
+			t0 = 19
+			c *= t0
 			fh0 += c
 
 			mem64[out + 0] = fh0
@@ -528,12 +529,11 @@ align 4
 sub:
 	do
 		let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
-		let c @ abi.arg3, c19 @ abi.arg4, bias1 @ abi.arg5
+		let bias1 @ abi.arg3, c @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, mask @ abi.t1
 		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @bias1, FE25519_BIAS1
-			c19 = 19
 
 			movi @t1, FE25519_BIAS0
 			fh0 = mem64[a + 0]
@@ -586,7 +586,8 @@ sub:
 			c = fh4
 			c >>= 51
 			fh4 &= mask
-			c *= c19
+			t0 = 19
+			c *= t0
 			fh0 += c
 
 			mem64[out + 0] = fh0
@@ -604,13 +605,11 @@ align 4
 neg:
 	do
 		let out @ abi.arg0, a @ abi.arg1
-		let c @ abi.arg2, c19 @ abi.arg3, bias1 @ abi.arg4, mask @ abi.arg5
+		let bias1 @ abi.arg2, c @ abi.arg2, mask @ abi.arg3
 		let t0 @ abi.t0
 		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			movi @mask, FE25519_MASK51
 			movi @bias1, FE25519_BIAS1
-			c19 = 19
 
 			movi @fh0, FE25519_BIAS0
 			t0 = mem64[a + 0]
@@ -633,6 +632,7 @@ neg:
 			fh4 -= t0
 
 			// Single carry pass
+			movi @mask, FE25519_MASK51
 			c = fh0
 			c >>= 51
 			fh0 &= mask
@@ -656,7 +656,8 @@ neg:
 			c = fh4
 			c >>= 51
 			fh4 &= mask
-			c *= c19
+			t0 = 19
+			c *= t0
 			fh0 += c
 
 			mem64[out + 0] = fh0
@@ -675,7 +676,7 @@ align 4
 mul:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, k_off @ abi.arg0
-		let p_lo @ abi.arg3, p_hi @ abi.arg4, carry @ abi.arg5
+		let p_lo @ abi.arg1, p_hi @ abi.arg2, carry @ abi.arg3
 		let x @ abi.t0, y @ abi.t1
 		let acc_lo @ abi.s0, acc_hi @ abi.s1, a_ptr @ abi.s2
 		let w_cur @ abi.s3, i_off @ abi.s4
@@ -802,7 +803,7 @@ align 4
 mul_a24:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let p_lo @ abi.arg3, p_hi @ abi.arg4, carry @ abi.arg5
+		let p_lo @ abi.arg0, p_hi @ abi.t1, carry @ abi.arg3
 		let x @ abi.t0, y @ abi.t1
 		let out_s @ abi.s0, a_s @ abi.s1, k_off @ abi.s2, c_a24 @ abi.s3, mask @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r_loc: u64[5]), align 16
@@ -832,8 +833,8 @@ mul_a24:
 
 				x = p_lo
 				x &= mask
-				addr_stack @y, frame.r_loc
-				mem64[y + k_off] = x
+				addr_stack @a1, frame.r_loc
+				mem64[a1 + k_off] = x
 
 				p_lo >>= 51
 				p_hi <<= 13
@@ -872,21 +873,23 @@ align 4
 cswap:
 	do
 		let pa @ abi.arg0, pb @ abi.arg1, mask @ abi.arg2
-		let off @ abi.arg3, va @ abi.t0, vb @ abi.t1, diff @ abi.arg4
-		mask &= 1
-		mask = -mask
-		off = 0
-		while off <u 40 do
-			va = mem64[pa + off]
-			vb = mem64[pb + off]
-			diff = va
-			diff ~= vb
-			diff &= mask
-			va ~= diff
-			vb ~= diff
-			mem64[pa + off] = va
-			mem64[pb + off] = vb
-			off += 8
+		let off @ abi.arg3, va @ abi.t0, vb @ abi.t1, diff @ abi.s0
+		frame save abi.s0, align 16
+			mask &= 1
+			mask = -mask
+			off = 0
+			while off <u 40 do
+				va = mem64[pa + off]
+				vb = mem64[pb + off]
+				diff = va
+				diff ~= vb
+				diff &= mask
+				va ~= diff
+				vb ~= diff
+				mem64[pa + off] = va
+				mem64[pb + off] = vb
+				off += 8
+			end
 		end
 		ret
 	end
@@ -897,17 +900,16 @@ align 4
 cmov:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, mask @ abi.arg2
-		let off @ abi.arg3, vd @ abi.t0, vs @ abi.t1, diff @ abi.arg4
+		let off @ abi.arg3, vd @ abi.t0, vs @ abi.t1
 		mask &= 1
 		mask = -mask
 		off = 0
 		while off <u 40 do
 			vd = mem64[dst + off]
 			vs = mem64[src + off]
-			diff = vd
-			diff ~= vs
-			diff &= mask
-			vd ~= diff
+			vs ~= vd
+			vs &= mask
+			vd ~= vs
 			mem64[dst + off] = vd
 			off += 8
 		end

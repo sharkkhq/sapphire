@@ -94,6 +94,34 @@ assert NoiseState.has_rs == 316
 assert NoiseState.has_re == 320
 assert NoiseState.failed == 324
 
+// ---- Cipher Parameter Record (40 bytes, C layout) ----
+struct CipherParams, layout=c
+	ad:      u64
+	ad_len:  u64
+	src:     u64
+	src_len: u64
+	dst:     u64
+end
+assert CipherParams.SIZE == 40
+assert CipherParams.ad == 0
+assert CipherParams.ad_len == 8
+assert CipherParams.src == 16
+assert CipherParams.src_len == 24
+assert CipherParams.dst == 32
+
+// ---- Handshake Message Parameter Record (32 bytes, C layout) ----
+struct MessageParams, layout=c
+	src:     u64
+	src_len: u64
+	dst:     u64
+	dst_cap: u64
+end
+assert MessageParams.SIZE == 32
+assert MessageParams.src == 0
+assert MessageParams.src_len == 8
+assert MessageParams.dst == 16
+assert MessageParams.dst_cap == 24
+
 // ============================================================================
 // Contracts
 // ============================================================================
@@ -107,21 +135,21 @@ contract cipher_init
 	stack_net 0
 end
 
-// hydro: function cipher_encrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, pt: *const u8, pt_len: usize, out: *u8): (usize, bool)
+// hydro: function cipher_encrypt(cs: *NoiseCipher, params: *const CipherParams): (usize, bool)
 contract cipher_encrypt
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 800
+	stack_max 896
 	stack_net 0
 end
 
-// hydro: function cipher_decrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, ct: *const u8, ct_len: usize, out: *u8): (usize, bool)
+// hydro: function cipher_decrypt(cs: *NoiseCipher, params: *const CipherParams): (usize, bool)
 contract cipher_decrypt
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 800
+	stack_max 912
 	stack_net 0
 end
 
@@ -130,7 +158,7 @@ contract cipher_rekey
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 448
+	stack_max 640
 	stack_net 0
 end
 
@@ -139,7 +167,7 @@ contract noise_mix_hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 704
 	stack_net 0
 end
 
@@ -147,7 +175,7 @@ contract noise_mix_key
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 1600
+	stack_max 1760
 	stack_net 0
 end
 
@@ -155,7 +183,7 @@ contract noise_encrypt_and_hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 864
+	stack_max 1024
 	stack_net 0
 end
 
@@ -163,7 +191,7 @@ contract noise_decrypt_and_hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 880
+	stack_max 1056
 	stack_net 0
 end
 
@@ -171,7 +199,7 @@ contract noise_dh_and_mix
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1696
+	stack_max 1856
 	stack_net 0
 end
 
@@ -180,25 +208,25 @@ contract init
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1504
+	stack_max 1600
 	stack_net 0
 end
 
-// hydro: function write_message(st: *NoiseState, payload: *const u8, payload_len: usize, out: *u8, out_cap: usize): (usize, bool)
+// hydro: function write_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
 contract write_message
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1792
+	stack_max 1952
 	stack_net 0
 end
 
-// hydro: function read_message(st: *NoiseState, msg: *const u8, msg_len: usize, out: *u8, out_cap: usize): (usize, bool)
+// hydro: function read_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
 contract read_message
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1792
+	stack_max 1952
 	stack_net 0
 end
 
@@ -207,7 +235,7 @@ contract split
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1600
+	stack_max 1760
 	stack_net 0
 end
 
@@ -259,31 +287,28 @@ cipher_init:
 		ret
 	end
 
-// ---- Noise §5.1: cipher_encrypt(cs, ad, ad_len, pt, pt_len, out) -> (out_len, ok) ----
+// ---- Noise §5.1: cipher_encrypt(cs, params) -> (out_len, ok) ----
 align 4
 cipher_encrypt:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let cs_s @ abi.s0, ad_s @ abi.s1, ad_len_s @ abi.s2
-		let pt_s @ abi.s3, pt_len_s @ abi.s4, out_s @ abi.arg5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
+		let cs_s @ abi.s0, pt_len_s @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
 			cs_s = a0
-			ad_s = a1
-			ad_len_s = a2
-			pt_s = a3
-			pt_len_s = a4
+			pt_len_s = mem64[a1 + CipherParams.src_len]
 
 			t0 = mem64[cs_s + NoiseCipher.has_key]
 			if t0 == 0 then
 				// No key set: copy plaintext verbatim
-				if pt_s ~= out_s then
+				a2 = mem64[a1 + CipherParams.src]
+				a3 = mem64[a1 + CipherParams.dst]
+				if a2 ~= a3 then
 					t0 = 0
 					while t0 <u pt_len_s do
-						t1 = mem8[pt_s + t0]
-						mem8[out_s + t0] = t1
+						t1 = mem8[a2 + t0]
+						mem8[a3 + t0] = t1
 						t0 += 1
 					end
 				end
@@ -309,12 +334,15 @@ cipher_encrypt:
 					mem64[stack + frame.ap + cc.AeadParams.key] = cs_s
 					addr_stack @t0, frame.nonce
 					mem64[stack + frame.ap + cc.AeadParams.nonce] = t0
-					mem64[stack + frame.ap + cc.AeadParams.aad] = ad_s
-					mem64[stack + frame.ap + cc.AeadParams.aad_len] = ad_len_s
-					mem64[stack + frame.ap + cc.AeadParams.src] = pt_s
-					mem64[stack + frame.ap + cc.AeadParams.dst] = out_s
+					t0 = mem64[a1 + CipherParams.ad]
+					mem64[stack + frame.ap + cc.AeadParams.aad] = t0
+					t0 = mem64[a1 + CipherParams.ad_len]
+					mem64[stack + frame.ap + cc.AeadParams.aad_len] = t0
+					t0 = mem64[a1 + CipherParams.src]
+					mem64[stack + frame.ap + cc.AeadParams.src] = t0
+					t0 = mem64[a1 + CipherParams.dst]
+					mem64[stack + frame.ap + cc.AeadParams.dst] = t0
 					mem64[stack + frame.ap + cc.AeadParams.len] = pt_len_s
-					t0 = out_s
 					t0 += pt_len_s
 					mem64[stack + frame.ap + cc.AeadParams.tag] = t0
 
@@ -336,31 +364,28 @@ cipher_encrypt:
 		ret
 	end
 
-// ---- Noise §5.1: cipher_decrypt(cs, ad, ad_len, ct, ct_len, out) -> (out_len, ok) ----
+// ---- Noise §5.1: cipher_decrypt(cs, params) -> (out_len, ok) ----
 align 4
 cipher_decrypt:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let cs_s @ abi.s0, ad_s @ abi.s1, ad_len_s @ abi.s2
-		let ct_s @ abi.s3, ct_len_s @ abi.s4, out_s @ abi.arg5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
+		let cs_s @ abi.s0, ct_len_s @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
 			cs_s = a0
-			ad_s = a1
-			ad_len_s = a2
-			ct_s = a3
-			ct_len_s = a4
+			ct_len_s = mem64[a1 + CipherParams.src_len]
 
 			t0 = mem64[cs_s + NoiseCipher.has_key]
 			if t0 == 0 then
 				// No key set: copy verbatim
-				if ct_s ~= out_s then
+				a2 = mem64[a1 + CipherParams.src]
+				a3 = mem64[a1 + CipherParams.dst]
+				if a2 ~= a3 then
 					t0 = 0
 					while t0 <u ct_len_s do
-						t1 = mem8[ct_s + t0]
-						mem8[out_s + t0] = t1
+						t1 = mem8[a2 + t0]
+						mem8[a3 + t0] = t1
 						t0 += 1
 					end
 				end
@@ -392,12 +417,15 @@ cipher_decrypt:
 						mem64[stack + frame.ap + cc.AeadParams.key] = cs_s
 						addr_stack @t0, frame.nonce
 						mem64[stack + frame.ap + cc.AeadParams.nonce] = t0
-						mem64[stack + frame.ap + cc.AeadParams.aad] = ad_s
-						mem64[stack + frame.ap + cc.AeadParams.aad_len] = ad_len_s
-						mem64[stack + frame.ap + cc.AeadParams.src] = ct_s
-						mem64[stack + frame.ap + cc.AeadParams.dst] = out_s
+						t0 = mem64[a1 + CipherParams.ad]
+						mem64[stack + frame.ap + cc.AeadParams.aad] = t0
+						t0 = mem64[a1 + CipherParams.ad_len]
+						mem64[stack + frame.ap + cc.AeadParams.aad_len] = t0
+						t0 = mem64[a1 + CipherParams.dst]
+						mem64[stack + frame.ap + cc.AeadParams.dst] = t0
 						mem64[stack + frame.ap + cc.AeadParams.len] = ct_len_s
-						t0 = ct_s
+						t0 = mem64[a1 + CipherParams.src]
+						mem64[stack + frame.ap + cc.AeadParams.src] = t0
 						t0 += ct_len_s
 						mem64[stack + frame.ap + cc.AeadParams.tag] = t0
 
@@ -427,11 +455,10 @@ cipher_decrypt:
 align 4
 cipher_rekey:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0
 		let t0 @ abi.t0
 		let cs_s @ abi.s0
-		frame save abi.lr, abi.s0, locals(nonce: u8[16], buf: u8[32]), align 16
+		frame save abi.lr, abi.s0, locals(sxp: cc.StreamXorParams, nonce: u8[16], buf: u8[32]), align 16
 			cs_s = a0
 			t0 = mem64[cs_s + NoiseCipher.has_key]
 			if t0 ~= 0 then
@@ -450,12 +477,20 @@ cipher_rekey:
 				mem64[stack + frame.buf + 24] = t0
 
 				// ChaCha20 counter=1 produces the exact AEAD ciphertext bytes (tag discarded)
-				a0 = cs_s
-				a1 = 1
-				addr_stack @a2, frame.nonce
-				addr_stack @a3, frame.buf
-				addr_stack @a4, frame.buf
-				a5 = 32
+				mem64[stack + frame.sxp + cc.StreamXorParams.key] = cs_s
+				addr_stack @t0, frame.nonce
+				mem64[stack + frame.sxp + cc.StreamXorParams.nonce] = t0
+				addr_stack @t0, frame.buf
+				mem64[stack + frame.sxp + cc.StreamXorParams.src] = t0
+				mem64[stack + frame.sxp + cc.StreamXorParams.dst] = t0
+				t0 = 32
+				mem64[stack + frame.sxp + cc.StreamXorParams.len] = t0
+				t0 = 1
+				mem32[stack + frame.sxp + cc.StreamXorParams.counter] = t0:32
+				t0 = 0
+				mem32[stack + frame.sxp + cc.StreamXorParams.pad0] = t0:32
+
+				addr_stack @a0, frame.sxp
 				invoke cc.stream_xor
 
 				// Copy new key into cs.k and scrub stack buffer
@@ -519,29 +554,38 @@ noise_mix_hash:
 align 4
 noise_mix_key:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0
 		let st_s @ abi.s0, ikm_s @ abi.s1, len_s @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(prk: u8[32], okm: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ext: sha.HkdfExtractParams, exp: sha.HkdfExpandParams, prk: u8[32], okm: u8[64]), align 16
 			st_s = a0
 			ikm_s = a1
 			len_s = a2
 
 			// prk = HMAC-SHA256(ck, ikm)
-			a0 = st_s
-			a0 += NoiseState.ck
-			a1 = 32
-			a2 = ikm_s
-			a3 = len_s
-			addr_stack @a4, frame.prk
+			t0 = st_s
+			t0 += NoiseState.ck
+			mem64[stack + frame.ext + sha.HkdfExtractParams.salt] = t0
+			t0 = 32
+			mem64[stack + frame.ext + sha.HkdfExtractParams.salt_len] = t0
+			mem64[stack + frame.ext + sha.HkdfExtractParams.ikm] = ikm_s
+			mem64[stack + frame.ext + sha.HkdfExtractParams.ikm_len] = len_s
+			addr_stack @t0, frame.prk
+			mem64[stack + frame.ext + sha.HkdfExtractParams.prk_out] = t0
+			addr_stack @a0, frame.ext
 			invoke sha.hkdf_extract
 
 			// okm[0..64) = HKDF-Expand(prk, "", 64)
-			addr_stack @a0, frame.prk
-			addr_stack @a1, frame.prk
-			a2 = 0
-			addr_stack @a3, frame.okm
-			a4 = 64
+			addr_stack @t0, frame.prk
+			mem64[stack + frame.exp + sha.HkdfExpandParams.prk] = t0
+			mem64[stack + frame.exp + sha.HkdfExpandParams.info] = t0
+			t0 = 0
+			mem64[stack + frame.exp + sha.HkdfExpandParams.info_len] = t0
+			addr_stack @t0, frame.okm
+			mem64[stack + frame.exp + sha.HkdfExpandParams.okm_out] = t0
+			t0 = 64
+			mem64[stack + frame.exp + sha.HkdfExpandParams.okm_len] = t0
+			addr_stack @a0, frame.exp
 			invoke sha.hkdf_expand
 
 			// st.ck = okm[0..32)
@@ -581,20 +625,25 @@ noise_mix_key:
 align 4
 noise_encrypt_and_hash:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
+		let t0 @ abi.t0
 		let st_s @ abi.s0, out_s @ abi.s1, out_len_s @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cp: CipherParams), align 16
 			st_s = a0
 			out_s = a3
 
-			a5 = a3
-			a4 = a2
-			a3 = a1
-			a1 = st_s
-			a1 += NoiseState.h
-			a2 = 32
+			t0 = st_s
+			t0 += NoiseState.h
+			mem64[stack + frame.cp + CipherParams.ad] = t0
+			t0 = 32
+			mem64[stack + frame.cp + CipherParams.ad_len] = t0
+			mem64[stack + frame.cp + CipherParams.src] = a1
+			mem64[stack + frame.cp + CipherParams.src_len] = a2
+			mem64[stack + frame.cp + CipherParams.dst] = out_s
+
+			a0 = st_s
+			addr_stack @a1, frame.cp
 			invoke cipher_encrypt
 
 			if rv1 == 0 then
@@ -617,21 +666,26 @@ noise_encrypt_and_hash:
 align 4
 noise_decrypt_and_hash:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
+		let t0 @ abi.t0
 		let st_s @ abi.s0, ct_s @ abi.s1, ct_len_s @ abi.s2, out_len_s @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cp: CipherParams), align 16
 			st_s = a0
 			ct_s = a1
 			ct_len_s = a2
 
-			a5 = a3
-			a4 = a2
-			a3 = a1
-			a1 = st_s
-			a1 += NoiseState.h
-			a2 = 32
+			t0 = st_s
+			t0 += NoiseState.h
+			mem64[stack + frame.cp + CipherParams.ad] = t0
+			t0 = 32
+			mem64[stack + frame.cp + CipherParams.ad_len] = t0
+			mem64[stack + frame.cp + CipherParams.src] = ct_s
+			mem64[stack + frame.cp + CipherParams.src_len] = ct_len_s
+			mem64[stack + frame.cp + CipherParams.dst] = a3
+
+			a0 = st_s
+			addr_stack @a1, frame.cp
 			invoke cipher_decrypt
 
 			if rv1 == 0 then
@@ -852,21 +906,21 @@ init:
 		ret
 	end
 
-// ---- Noise §5.3: write_message(st, payload, payload_len, out, out_cap) -> (written, ok) ----
+// ---- Noise §5.3: write_message(st, params) -> (written, ok) ----
 align 4
 write_message:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let st_s @ abi.s0, pl_s @ abi.s1, pl_len_s @ abi.s2
 		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.arg0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st_s = a0
-			pl_s = a1
-			pl_len_s = a2
-			out_s = a3
-			cap_s = a4
+			pl_s = mem64[a1 + MessageParams.src]
+			pl_len_s = mem64[a1 + MessageParams.src_len]
+			out_s = mem64[a1 + MessageParams.dst]
+			cap_s = mem64[a1 + MessageParams.dst_cap]
 
 			t0 = mem32[st_s + NoiseState.failed]
 			if t0 ~= 0 then
@@ -1321,21 +1375,21 @@ write_message:
 		ret
 	end
 
-// ---- Noise §5.3: read_message(st, msg, msg_len, out, out_cap) -> (pt_len, ok) ----
+// ---- Noise §5.3: read_message(st, params) -> (pt_len, ok) ----
 align 4
 read_message:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let st_s @ abi.s0, msg_s @ abi.s1, msg_len_s @ abi.s2
 		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.arg0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st_s = a0
-			msg_s = a1
-			msg_len_s = a2
-			out_s = a3
-			cap_s = a4
+			msg_s = mem64[a1 + MessageParams.src]
+			msg_len_s = mem64[a1 + MessageParams.src_len]
+			out_s = mem64[a1 + MessageParams.dst]
+			cap_s = mem64[a1 + MessageParams.dst_cap]
 
 			t0 = mem32[st_s + NoiseState.failed]
 			if t0 ~= 0 then
@@ -1817,10 +1871,10 @@ read_message:
 align 4
 split:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let st_s @ abi.s0, tx_s @ abi.s1, rx_s @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(prk: u8[32], okm: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ext: sha.HkdfExtractParams, exp: sha.HkdfExpandParams, prk: u8[32], okm: u8[64]), align 16
 			st_s = a0
 			tx_s = a1
 			rx_s = a2
@@ -1851,19 +1905,29 @@ split:
 			end
 
 			// (temp_k1, temp_k2) = HKDF(ck, zerolen, 2)
-			a0 = st_s
-			a0 += NoiseState.ck
-			a1 = 32
-			addr_stack @a2, frame.prk
-			a3 = 0
-			addr_stack @a4, frame.prk
+			t0 = st_s
+			t0 += NoiseState.ck
+			mem64[stack + frame.ext + sha.HkdfExtractParams.salt] = t0
+			t0 = 32
+			mem64[stack + frame.ext + sha.HkdfExtractParams.salt_len] = t0
+			addr_stack @t0, frame.prk
+			mem64[stack + frame.ext + sha.HkdfExtractParams.ikm] = t0
+			t1 = 0
+			mem64[stack + frame.ext + sha.HkdfExtractParams.ikm_len] = t1
+			mem64[stack + frame.ext + sha.HkdfExtractParams.prk_out] = t0
+			addr_stack @a0, frame.ext
 			invoke sha.hkdf_extract
 
-			addr_stack @a0, frame.prk
-			addr_stack @a1, frame.prk
-			a2 = 0
-			addr_stack @a3, frame.okm
-			a4 = 64
+			addr_stack @t0, frame.prk
+			mem64[stack + frame.exp + sha.HkdfExpandParams.prk] = t0
+			mem64[stack + frame.exp + sha.HkdfExpandParams.info] = t0
+			t0 = 0
+			mem64[stack + frame.exp + sha.HkdfExpandParams.info_len] = t0
+			addr_stack @t0, frame.okm
+			mem64[stack + frame.exp + sha.HkdfExpandParams.okm_out] = t0
+			t0 = 64
+			mem64[stack + frame.exp + sha.HkdfExpandParams.okm_len] = t0
+			addr_stack @a0, frame.exp
 			invoke sha.hkdf_expand
 
 			t0 = mem32[st_s + NoiseState.is_initiator]

@@ -5,10 +5,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Layer 0: Shared Constants & Context Struct (dual-arch)
 // ============================================================================
@@ -23,6 +19,48 @@ struct Sha256Ctx
 	buf:     u8[64]             // +48..111 partial 64-byte block
 end
 assert Sha256Ctx.SIZE == 112
+
+struct HmacParams, layout=c
+	key:     u64                // +0   *const u8
+	key_len: u64                // +8   usize
+	msg:     u64                // +16  *const u8
+	msg_len: u64                // +24  usize
+	out:     u64                // +32  *u8
+end
+assert HmacParams.SIZE == 40
+assert HmacParams.key == 0
+assert HmacParams.key_len == 8
+assert HmacParams.msg == 16
+assert HmacParams.msg_len == 24
+assert HmacParams.out == 32
+
+struct HkdfExtractParams, layout=c
+	salt:     u64               // +0   *const u8
+	salt_len: u64               // +8   usize
+	ikm:      u64               // +16  *const u8
+	ikm_len:  u64               // +24  usize
+	prk_out:  u64               // +32  *u8
+end
+assert HkdfExtractParams.SIZE == 40
+assert HkdfExtractParams.salt == 0
+assert HkdfExtractParams.salt_len == 8
+assert HkdfExtractParams.ikm == 16
+assert HkdfExtractParams.ikm_len == 24
+assert HkdfExtractParams.prk_out == 32
+
+struct HkdfExpandParams, layout=c
+	prk:      u64               // +0   *const u8
+	info:     u64               // +8   *const u8
+	info_len: u64               // +16  usize
+	okm_out:  u64               // +24  *u8
+	okm_len:  u64               // +32  usize
+end
+assert HkdfExpandParams.SIZE == 40
+assert HkdfExpandParams.prk == 0
+assert HkdfExpandParams.info == 8
+assert HkdfExpandParams.info_len == 16
+assert HkdfExpandParams.okm_out == 24
+assert HkdfExpandParams.okm_len == 32
 
 // ============================================================================
 // Portable Scalar Contracts
@@ -41,8 +79,8 @@ end
 contract compress
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 352
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -50,8 +88,8 @@ end
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 416
+	clobbers  abi.volatile_gp, flags
+	stack_max 480
 	stack_net 0
 end
 
@@ -59,8 +97,8 @@ end
 contract finish
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 416
+	clobbers  abi.volatile_gp, flags
+	stack_max 480
 	stack_net 0
 end
 
@@ -68,35 +106,35 @@ end
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 576
+	clobbers  abi.volatile_gp, flags
+	stack_max 672
 	stack_net 0
 end
 
-// hydro: function hmac(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out: *u8)
+// hydro: function hmac(params: *const HmacParams)
 contract hmac
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 928
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
 	stack_net 0
 end
 
-// hydro: function hkdf_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk_out: *u8)
+// hydro: function hkdf_extract(params: *const HkdfExtractParams)
 contract hkdf_extract
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 992
+	clobbers  abi.volatile_gp, flags
+	stack_max 1152
 	stack_net 0
 end
 
-// hydro: function hkdf_expand(prk: *const u8, info: *const u8, info_len: usize, okm_out: *u8, okm_len: usize): bool
+// hydro: function hkdf_expand(params: *const HkdfExpandParams): bool
 contract hkdf_expand
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 1360
+	clobbers  abi.volatile_gp, flags
+	stack_max 1504
 	stack_net 0
 end
 
@@ -106,12 +144,12 @@ end
 region text, align=16
 
 align 16
-sha256_iv:
+_iv:
 	dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
 	dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
 
 	align 16
-sha256_k:
+_k:
 	dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
 	dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
 	dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
@@ -126,7 +164,7 @@ sha256_k:
 init:
 	do
 		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		addr.near @iv_p, sha256_iv
+		addr.near @iv_p, _iv
 		idx = 0
 		while idx <u 8 do
 			tmp = mem32[iv_p + idx * 4]
@@ -144,14 +182,13 @@ align 16
 compress:
 	do
 		let st_in @ abi.arg0, blk @ abi.arg1
-		let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg4, t2 @ abi.arg5
+		let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg0, t2 @ abi.arg1
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4
-		let g @ abi.arg0, h @ abi.arg1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[64], st_p: u64, k_p: u64, f_s: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[64], st_p: u64, k_p: u64, f_s: u64, g_s: u64, h_s: u64), align 16
 			mem64[stack + frame.st_p] = st_in
-			addr.near @tmp0, sha256_k
+			addr.near @tmp0, _k
 			mem64[stack + frame.k_p] = tmp0
 			addr_stack @w_p, frame.w
 
@@ -214,14 +251,16 @@ compress:
 			e = mem32[tmp0 + 16]
 			tmp1 = mem32[tmp0 + 20]
 			mem64[stack + frame.f_s] = tmp1
-			g = mem32[tmp0 + 24]
-			h = mem32[tmp0 + 28]
+			tmp1 = mem32[tmp0 + 24]
+			mem64[stack + frame.g_s] = tmp1
+			tmp1 = mem32[tmp0 + 28]
+			mem64[stack + frame.h_s] = tmp1
 
 			// 4. 64 compression rounds
 			idx = 0
 			while idx <u 64 do
 				// T1 = h + Sigma1(e) + Ch(e,f,g) + K[idx] + W[idx]
-				t1 = h
+				t1 = mem64[stack + frame.h_s]
 
 				// Sigma1(e) = ROTR32(e, 6) ^ ROTR32(e, 11) ^ ROTR32(e, 25)
 				tmp0 = ror32(e, 6)
@@ -233,9 +272,10 @@ compress:
 
 				// Ch(e, f, g) = g ^ (e & (f ^ g))
 				tmp0 = mem64[stack + frame.f_s]
-				tmp0 ~= g
+				tmp1 = mem64[stack + frame.g_s]
+				tmp0 ~= tmp1
 				tmp0 &= e
-				tmp0 ~= g
+				tmp0 ~= tmp1
 				t1 += tmp0
 
 				// + W[idx] + K[idx]
@@ -263,8 +303,10 @@ compress:
 				t2 += tmp0
 
 				// Rotate state (ror32 reads low 32 bits natively; no 64-bit masking needed)
-				h = g
-				g = mem64[stack + frame.f_s]
+				tmp0 = mem64[stack + frame.g_s]
+				mem64[stack + frame.h_s] = tmp0
+				tmp0 = mem64[stack + frame.f_s]
+				mem64[stack + frame.g_s] = tmp0
 				mem64[stack + frame.f_s] = e
 				e = d
 				e += t1
@@ -305,11 +347,13 @@ compress:
 			mem32[tmp0 + 20] = tmp1
 
 			tmp1 = mem32[tmp0 + 24]
-			tmp1 += g
+			t1 = mem64[stack + frame.g_s]
+			tmp1 += t1
 			mem32[tmp0 + 24] = tmp1
 
 			tmp1 = mem32[tmp0 + 28]
-			tmp1 += h
+			t1 = mem64[stack + frame.h_s]
+			tmp1 += t1
 			mem32[tmp0 + 28] = tmp1
 		end
 		ret
@@ -321,7 +365,7 @@ update:
 	do
 		let ctx_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let dst_p @ abi.arg3, take @ abi.arg4, idx @ abi.arg5
+		let dst_p @ abi.arg3, take @ abi.arg2, idx @ abi.arg0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let ctx @ abi.s0, src @ abi.s1, rem @ abi.s2, blen @ abi.s3
 
@@ -401,7 +445,7 @@ finish:
 	do
 		let ctx_in @ abi.arg0, out_in @ abi.arg1
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let blen @ abi.arg2, buf_p @ abi.arg3, idx @ abi.arg4, wval @ abi.arg5
+		let blen @ abi.arg2, buf_p @ abi.arg3, idx @ abi.arg0, wval @ abi.arg1
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let ctx @ abi.s0, outp @ abi.s1
 
@@ -485,24 +529,27 @@ hash:
 		ret
 	end
 
-// hmac(arg0=key, arg1=key_len, arg2=msg, arg3=msg_len, arg4=u8[32]* out)
+// hmac(arg0=const HmacParams*)
 // RFC 4231 HMAC-SHA256 (handles arbitrary key lengths including > 64 bytes).
 align 16
 hmac:
 	do
-		let key_in @ abi.arg0, klen_in @ abi.arg1, msg_in @ abi.arg2
-		let mlen_in @ abi.arg3, out_in @ abi.arg4
+		let par_in @ abi.arg0
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let idx @ abi.arg3, kp @ abi.arg4, pp @ abi.arg5
+		let idx @ abi.arg3, kp @ abi.arg0, pp @ abi.arg1
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let key @ abi.s0, klen @ abi.s1, msg @ abi.s2, mlen @ abi.s3, outp @ abi.s4
 
+		if par_in == 0 then
+			ret
+		end
+
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
-			key = key_in
-			klen = klen_in
-			msg = msg_in
-			mlen = mlen_in
-			outp = out_in
+			key = mem64[par_in + HmacParams.key]
+			klen = mem64[par_in + HmacParams.key_len]
+			msg = mem64[par_in + HmacParams.msg]
+			mlen = mem64[par_in + HmacParams.msg_len]
+			outp = mem64[par_in + HmacParams.out]
 
 			// Zero kblk[64]
 			addr_stack @kp, frame.kblk
@@ -582,59 +629,84 @@ hmac:
 		ret
 	end
 
-// hkdf_extract(arg0=salt, arg1=salt_len, arg2=ikm, arg3=ikm_len, arg4=u8[32]* prk_out)
-// RFC 5869 Section 2.2: PRK = HMAC-SHA256(salt (or 32 zero bytes if salt_len==0), IKM)
+// hkdf_extract(arg0=const HkdfExtractParams*)
+// RFC 5869 Section 2.2: PRK = HMAC-SHA256(salt (or 32 zero bytes if salt==0 || salt_len==0), IKM)
 align 16
 hkdf_extract:
 	do
-		let salt @ abi.arg0, salt_len @ abi.arg1
+		let par_in @ abi.arg0, a0 @ abi.arg0, hp @ abi.arg1
 		let tmp0 @ abi.t0, z_p @ abi.t1
 
-		frame save abi.lr, locals(zsalt: u8[32]), align 16
-			if salt_len == 0 then
-				addr_stack @z_p, frame.zsalt
-				tmp0 = 0
-				mem64[z_p + 0] = tmp0
-				mem64[z_p + 8] = tmp0
-				mem64[z_p + 16] = tmp0
-				mem64[z_p + 24] = tmp0
-				salt = z_p
-				salt_len = 32
+		if par_in == 0 then
+			ret
+		end
+		tmp0 = mem64[par_in + HkdfExtractParams.salt]
+		if tmp0 ~= 0 then
+			tmp0 = mem64[par_in + HkdfExtractParams.salt_len]
+			if tmp0 ~= 0 then
+				tail_invoke hmac
 			end
+		end
+
+		frame save abi.lr, locals(zsalt: u8[32], hpar: HmacParams), align 16
+			addr_stack @z_p, frame.zsalt
+			tmp0 = 0
+			mem64[z_p + 0] = tmp0
+			mem64[z_p + 8] = tmp0
+			mem64[z_p + 16] = tmp0
+			mem64[z_p + 24] = tmp0
+
+			addr_stack @hp, frame.hpar
+			mem64[hp + HmacParams.key] = z_p
+			tmp0 = 32
+			mem64[hp + HmacParams.key_len] = tmp0
+			tmp0 = mem64[par_in + HkdfExtractParams.ikm]
+			mem64[hp + HmacParams.msg] = tmp0
+			tmp0 = mem64[par_in + HkdfExtractParams.ikm_len]
+			mem64[hp + HmacParams.msg_len] = tmp0
+			tmp0 = mem64[par_in + HkdfExtractParams.prk_out]
+			mem64[hp + HmacParams.out] = tmp0
+
+			a0 = hp
 			invoke hmac
 		end
 		ret
 	end
 
-// hkdf_expand(arg0=u8[32]* prk, arg1=info, arg2=info_len, arg3=okm_out, arg4=okm_len) -> ret0=1 ok / 0 err
+// hkdf_expand(arg0=const HkdfExpandParams*) -> ret0=1 ok / 0 err
 // RFC 5869 Section 2.3: supports okm_len <= 255*32 (8160 bytes) and info_len <= 256.
 align 16
 hkdf_expand:
 	do
 		let retv @ abi.ret0
-		let prk_in @ abi.arg0, info_in @ abi.arg1, ilen_in @ abi.arg2
-		let okm_in @ abi.arg3, olen_in @ abi.arg4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let tmp0 @ abi.t0, tmp1 @ abi.t1, tp @ abi.arg5
+		let par_in @ abi.arg0
+		let a0 @ abi.arg0, tp @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let prk @ abi.s0, info @ abi.s1, ilen @ abi.s2, okm @ abi.s3
 		let rem @ abi.s4
 
-		movi @tmp0, 8160
-		if olen_in >u tmp0 then
+		if par_in == 0 then
 			retv = 0
 			ret
 		end
-		if ilen_in >u 256 then
+		tmp1 = mem64[par_in + HkdfExpandParams.okm_len]
+		movi @tmp0, 8160
+		if tmp1 >u tmp0 then
+			retv = 0
+			ret
+		end
+		tmp1 = mem64[par_in + HkdfExpandParams.info_len]
+		if tmp1 >u 256 then
 			retv = 0
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_prev: u8[32], msg: u8[304], ctr_s: u64), align 16
-			prk = prk_in
-			info = info_in
-			ilen = ilen_in
-			okm = okm_in
-			rem = olen_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_prev: u8[32], msg: u8[304], hpar: HmacParams, ctr_s: u64), align 16
+			prk = mem64[par_in + HkdfExpandParams.prk]
+			info = mem64[par_in + HkdfExpandParams.info]
+			ilen = mem64[par_in + HkdfExpandParams.info_len]
+			okm = mem64[par_in + HkdfExpandParams.okm_out]
+			rem = mem64[par_in + HkdfExpandParams.okm_len]
 			tmp0 = 1
 			mem64[stack + frame.ctr_s] = tmp0
 
@@ -666,25 +738,30 @@ hkdf_expand:
 				mem8[a2 + a3] = tmp0
 				a3 += 1
 
-				a0 = prk
-				a1 = 32
-				addr_stack @a4, frame.t_prev
+				addr_stack @a0, frame.hpar
+				mem64[a0 + HmacParams.key] = prk
+				tmp0 = 32
+				mem64[a0 + HmacParams.key_len] = tmp0
+				mem64[a0 + HmacParams.msg] = a2
+				mem64[a0 + HmacParams.msg_len] = a3
+				addr_stack @tmp0, frame.t_prev
+				mem64[a0 + HmacParams.out] = tmp0
 				invoke hmac
 
 				// Copy min(32, rem) bytes from t_prev to okm
-				a4 = rem
-				if a4 >u 32 then
-					a4 = 32
+				a3 = rem
+				if a3 >u 32 then
+					a3 = 32
 				end
 				addr_stack @tp, frame.t_prev
 				tmp0 = 0
-				while tmp0 <u a4 do
+				while tmp0 <u a3 do
 					tmp1 = mem8[tp + tmp0]
 					mem8[okm + tmp0] = tmp1
 					tmp0 += 1
 				end
-				okm += a4
-				rem -= a4
+				okm += a3
+				rem -= a3
 				tmp0 = mem64[stack + frame.ctr_s]
 				tmp0 += 1
 				mem64[stack + frame.ctr_s] = tmp0
@@ -721,7 +798,7 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm11, flags
-		stack_max 576
+		stack_max 672
 		stack_net 0
 	end
 
@@ -730,7 +807,7 @@ if_arch x86_64
 	region text_shani, align=16, requires=sse41+shani
 
 	align 16
-	sha256_bswap_mask:
+	_bswap_mask:
 		byte 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12
 
 		// compress_blocks_shani(rdi=Sha256Ctx*, rsi=const u8* blocks, rdx=num_blocks)
@@ -738,8 +815,8 @@ if_arch x86_64
 	compress_blocks_shani:
 		test rdx, rdx
 		jz .done
-		lea r8, [rel sha256_k]
-		movdqa xmm11, oword [rel sha256_bswap_mask]
+		lea r8, [rel _k]
+		movdqa xmm11, oword [rel _bswap_mask]
 
 		// Load h[0..7] -> STATE0 (xmm5 = {f,e,b,a}), STATE1 (xmm6 = {h,g,d,c})
 		movdqu xmm5, oword [rdi]

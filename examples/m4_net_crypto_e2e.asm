@@ -131,11 +131,17 @@ _start:
         add x0, sp, frame.ed_pub
         add x1, sp, frame.ed_seed
         bl ed25519.pubkey
-        add x0, sp, frame.ed_sig
-        add x1, sp, frame.pk_a
-        mov x2, 32
-        add x3, sp, frame.ed_seed
-        add x4, sp, frame.ed_pub
+        add x0, sp, frame.ap
+        add x9, sp, frame.ed_sig
+        str x9, [x0, ed25519.SignParams.sig]
+        add x9, sp, frame.pk_a
+        str x9, [x0, ed25519.SignParams.msg]
+        mov x9, 32
+        str x9, [x0, ed25519.SignParams.msg_len]
+        add x9, sp, frame.ed_seed
+        str x9, [x0, ed25519.SignParams.seed]
+        add x9, sp, frame.ed_pub
+        str x9, [x0, ed25519.SignParams.pub]
         bl ed25519.sign
         add x0, sp, frame.ed_sig
         add x1, sp, frame.pk_a

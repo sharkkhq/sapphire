@@ -51,8 +51,8 @@ assert P384Point.z == 96
 contract pubkey
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 1600
+	clobbers  abi.volatile_gp, flags
+	stack_max 1632
 	stack_net 0
 end
 
@@ -60,8 +60,8 @@ end
 contract sign_k
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 1808
+	clobbers  abi.volatile_gp, flags
+	stack_max 1840
 	stack_net 0
 end
 
@@ -69,8 +69,8 @@ end
 contract verify
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 2048
+	clobbers  abi.volatile_gp, flags
+	stack_max 2080
 	stack_net 0
 end
 
@@ -135,40 +135,40 @@ end
 contract u384_reduce_once
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-	stack_max 112
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
 contract u384_mod_add
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 112
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
 contract u384_mod_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 112
 	stack_net 0
 end
 
 contract u384_mont_mul
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 192
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
 	stack_net 0
 end
 
 contract u384_mont_pow
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 400
 	stack_net 0
 end
 
@@ -177,15 +177,15 @@ end
 contract fp_add
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 112
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
 contract fp_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 112
 	stack_net 0
 end
@@ -193,40 +193,40 @@ end
 contract fp_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 192
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
 	stack_net 0
 end
 
 contract fp_sq
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 192
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
 	stack_net 0
 end
 
 contract fp_inv
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 400
 	stack_net 0
 end
 
 contract fn_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 192
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
 	stack_net 0
 end
 
 contract fn_inv
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 400
 	stack_net 0
 end
 
@@ -235,7 +235,7 @@ end
 contract point_cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -243,40 +243,40 @@ end
 contract point_add
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 624
+	clobbers  abi.volatile_gp, flags
+	stack_max 672
 	stack_net 0
 end
 
 contract point_double
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 576
+	clobbers  abi.volatile_gp, flags
+	stack_max 624
 	stack_net 0
 end
 
 contract point_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 1056
+	clobbers  abi.volatile_gp, flags
+	stack_max 1104
 	stack_net 0
 end
 
 contract point_decode
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 576
+	clobbers  abi.volatile_gp, flags
+	stack_max 624
 	stack_net 0
 end
 
 contract point_to_affine
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 528
+	clobbers  abi.volatile_gp, flags
+	stack_max 576
 	stack_net 0
 end
 
@@ -295,11 +295,17 @@ end
 region rodata, align=8
 
 // Prime modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1
+// Montgomery context layout at p384_p / p384_n:
+//   +0..+47:  mod (6 x u64)
+//   +48..+95: mont_one (R mod M, 6 x u64)
+//   +96..+103: m0inv (-M[0]^-1 mod 2^64)
 p384_p:
 	qword 0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
 	// R mod p = 2^384 mod p (Montgomery 1 mod p)
 p384_p_r:
 	qword 0xffffffff00000001, 0x00000000ffffffff, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	// -p[0]^-1 mod 2^64 (offset +96 from p384_p)
+	qword P384_P_M0INV
 	// R^2 mod p = 2^768 mod p
 p384_p_r2:
 	qword 0xfffffffe00000001, 0x0000000200000000, 0xfffffffe00000000, 0x0000000200000000, 0x0000000000000001, 0x0000000000000000
@@ -322,6 +328,8 @@ p384_n:
 	// R mod n = 2^384 mod n (Montgomery 1 mod n)
 p384_n_r:
 	qword 0x1313e695333ad68d, 0xa7e5f24db74f5885, 0x389cb27e0bc8d220, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	// -n[0]^-1 mod 2^64 (offset +96 from p384_n)
+	qword P384_N_M0INV
 	// R^2 mod n = 2^768 mod n
 p384_n_r2:
 	qword 0x2d319b2419b409a9, 0xff3d81e5df1aa419, 0xbc3e483afcb82947, 0xd40d49174aab1cc5, 0x3fb05b7a28266895, 0x0c84ee012b39bf21
@@ -609,9 +617,9 @@ align 4
 u384_reduce_once:
 	do
 		let out @ abi.arg0, pa @ abi.arg1, pm @ abi.arg2
-		let mask @ abi.arg3, off @ abi.arg4
+		let mask @ abi.arg3, off @ abi.s0
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(a_loc: U384, d_loc: U384), align 16
+		frame save abi.s0, locals(a_loc: U384, d_loc: U384), align 16
 			t0 = mem64[pa + 0]
 			mem64[stack + frame.a_loc + 0] = t0
 			t1 = mem64[pm + 0]
@@ -697,9 +705,9 @@ align 4
 u384_mod_add:
 	do
 		let out @ abi.arg0, pa @ abi.arg1, pb @ abi.arg2, pm @ abi.arg3
-		let carry @ abi.arg4, mask @ abi.arg5
+		let carry @ abi.arg1, mask @ abi.s0
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(sm_loc: U384, df_loc: U384), align 16
+		frame save abi.s0, locals(sm_loc: U384, df_loc: U384), align 16
 			// Step 1: (carry, sm_loc[5..0]) = a + b
 			t0 = mem64[pa + 0]
 			t1 = mem64[pb + 0]
@@ -840,7 +848,7 @@ align 4
 u384_mod_sub:
 	do
 		let out @ abi.arg0, pa @ abi.arg1, pb @ abi.arg2, pm @ abi.arg3
-		let mask @ abi.arg4
+		let mask @ abi.arg1
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame locals(df_loc: U384, m_loc: U384), align 16
 			// Step 1: df_loc = a - b, capture borrow mask
@@ -978,22 +986,24 @@ u384_mod_sub:
 		ret
 	end
 
-// ---- u384_mont_mul(out: *U384, a: *const U384, b: *const U384, mod_ptr: *const U384, m0inv: u64) ----
+// ---- u384_mont_mul(out: *U384, a: *const U384, b: *const U384, mod_ctx: *const u64) ----
+// mod_ctx layout: +0 mod (U384), +48 mont_one (U384), +96 m0inv (u64).
 // Constant-time 6x64-bit CIOS Montgomery multiplication: out = a * b * 2^-384 mod M.
 // In-place safe (out may alias a and/or b).
 align 4
 u384_mont_mul:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let ai @ abi.arg0, j_off @ abi.arg1, t_ptr @ abi.arg3, lo @ abi.arg4, hi @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let ai @ abi.arg0, lo @ abi.arg1, hi @ abi.arg2, j_off @ abi.arg3
 		let x @ abi.t0, tj @ abi.t1
-		let a_s @ abi.s0, b_s @ abi.s1, m_s @ abi.s2, carry @ abi.s3, i_off @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_loc: u64[7], out_s: u64, t7_s: u64, d_loc: u64[6], m0_loc: u64), align 16
+		let a_s @ abi.s0, b_s @ abi.s1, m_s @ abi.s2, carry @ abi.s3, t_ptr @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_loc: u64[7], out_s: u64, t7_s: u64, d_loc: u64[6], m0_loc: u64, i_off: u64), align 16
 			mem64[stack + frame.out_s] = a0
 			a_s = a1
 			b_s = a2
 			m_s = a3
-			mem64[stack + frame.m0_loc] = a4
+			x = mem64[a3 + 96]
+			mem64[stack + frame.m0_loc] = x
 
 			// Zero accumulator t_loc[0..6]
 			x = 0
@@ -1006,10 +1016,10 @@ u384_mont_mul:
 			mem64[stack + frame.t_loc + 48] = x
 
 			addr_stack @t_ptr, frame.t_loc
-			i_off = 0
-			while i_off <u 48 do
+			mem64[stack + frame.i_off] = x
+			while x <u 48 do
 				// Step 1: t[0..6] += a[i] * b[0..5]
-				ai = mem64[a_s + i_off]
+				ai = mem64[a_s + x]
 				carry = 0
 				j_off = 0
 				while j_off <u 48 do
@@ -1029,8 +1039,8 @@ u384_mont_mul:
 						adc rdx, 0
 						add rax, @carry
 						adc rdx, 0
-						mov @lo, rax
 						mov @carry, rdx
+						mov @lo, rax
 					end
 					mem64[t_ptr + j_off] = lo
 					j_off += 8
@@ -1089,8 +1099,8 @@ u384_mont_mul:
 						adc rdx, 0
 						add rax, @carry
 						adc rdx, 0
-						mov @lo, rax
 						mov @carry, rdx
+						mov @lo, rax
 					end
 					hi = j_off
 					hi -= 8
@@ -1113,7 +1123,9 @@ u384_mont_mul:
 				tj += lo
 				mem64[stack + frame.t_loc + 48] = tj
 
-				i_off += 8
+				x = mem64[stack + frame.i_off]
+				x += 8
+				mem64[stack + frame.i_off] = x
 			end
 
 			// Step 3: Constant-time conditional subtract M (T < 2M -> result in [0, M-1])
@@ -1185,22 +1197,22 @@ u384_mont_mul:
 		ret
 	end
 
-// ---- u384_mont_pow(out, base, exp, mod_ptr, m0inv, mont_one) ----
+// ---- u384_mont_pow(out, base, exp, mod_ctx) ----
+// mod_ctx layout: +0 mod (U384), +48 mont_one (U384), +96 m0inv (u64).
 // Computes base^exp in Montgomery domain for public 384-bit exponent exp (e.g. p-2 or n-2).
 // Constant-time with respect to secret base. In-place safe.
 align 4
 u384_mont_pow:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
-		let exp_s @ abi.s0, mod_s @ abi.s1, m0_s @ abi.s2, limb_i @ abi.s3, bit_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_s: u64, base_c: U384, acc: U384, cur_w: u64), align 16
+		let exp_s @ abi.s0, ctx_s @ abi.s1, limb_i @ abi.s3, bit_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s3, abi.s4, locals(out_s: u64, base_c: U384, acc: U384, cur_w: u64), align 16
 			mem64[stack + frame.out_s] = a0
 			exp_s = a2
-			mod_s = a3
-			m0_s = a4
+			ctx_s = a3
 
-			// Copy base to local base_c (in-place safe), acc = mont_one
+			// Copy base to local base_c (in-place safe), acc = mod_ctx.mont_one (+48)
 			t0 = mem64[a1 + 0]
 			mem64[stack + frame.base_c + 0] = t0
 			t0 = mem64[a1 + 8]
@@ -1214,17 +1226,17 @@ u384_mont_pow:
 			t0 = mem64[a1 + 40]
 			mem64[stack + frame.base_c + 40] = t0
 
-			t0 = mem64[a5 + 0]
+			t0 = mem64[ctx_s + 48]
 			mem64[stack + frame.acc + 0] = t0
-			t0 = mem64[a5 + 8]
+			t0 = mem64[ctx_s + 56]
 			mem64[stack + frame.acc + 8] = t0
-			t0 = mem64[a5 + 16]
+			t0 = mem64[ctx_s + 64]
 			mem64[stack + frame.acc + 16] = t0
-			t0 = mem64[a5 + 24]
+			t0 = mem64[ctx_s + 72]
 			mem64[stack + frame.acc + 24] = t0
-			t0 = mem64[a5 + 32]
+			t0 = mem64[ctx_s + 80]
 			mem64[stack + frame.acc + 32] = t0
-			t0 = mem64[a5 + 40]
+			t0 = mem64[ctx_s + 88]
 			mem64[stack + frame.acc + 40] = t0
 
 			// Left-to-right binary exponentiation over public exp[5..0]
@@ -1239,8 +1251,7 @@ u384_mont_pow:
 					addr_stack @a0, frame.acc
 					addr_stack @a1, frame.acc
 					addr_stack @a2, frame.acc
-					a3 = mod_s
-					a4 = m0_s
+					a3 = ctx_s
 					invoke u384_mont_mul
 
 					t1 = mem64[stack + frame.cur_w]
@@ -1252,8 +1263,7 @@ u384_mont_pow:
 						addr_stack @a0, frame.acc
 						addr_stack @a1, frame.acc
 						addr_stack @a2, frame.base_c
-						a3 = mod_s
-						a4 = m0_s
+						a3 = ctx_s
 						invoke u384_mont_mul
 					end
 					bit_i -= 1
@@ -1315,50 +1325,43 @@ fp_sub:
 align 4
 fp_mul:
 	do
-		let a3 @ abi.arg3, a4 @ abi.arg4
+		let a3 @ abi.arg3
 		addr.near @a3, p384_p
-		movi @a4, P384_P_M0INV
 		tail_invoke u384_mont_mul
 	end
 
 align 4
 fp_sq:
 	do
-		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		a2 = a1
 		addr.near @a3, p384_p
-		movi @a4, P384_P_M0INV
 		tail_invoke u384_mont_mul
 	end
 
 align 4
 fp_inv:
 	do
-		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a2 @ abi.arg2, a3 @ abi.arg3
 		addr.near @a2, p384_p_m2
 		addr.near @a3, p384_p
-		movi @a4, P384_P_M0INV
-		addr.near @a5, p384_p_r
 		tail_invoke u384_mont_pow
 	end
 
 align 4
 fn_mul:
 	do
-		let a3 @ abi.arg3, a4 @ abi.arg4
+		let a3 @ abi.arg3
 		addr.near @a3, p384_n
-		movi @a4, P384_N_M0INV
 		tail_invoke u384_mont_mul
 	end
 
 align 4
 fn_inv:
 	do
-		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a2 @ abi.arg2, a3 @ abi.arg3
 		addr.near @a2, p384_n_m2
 		addr.near @a3, p384_n
-		movi @a4, P384_N_M0INV
-		addr.near @a5, p384_n_r
 		tail_invoke u384_mont_pow
 	end
 
@@ -1423,20 +1426,20 @@ align 4
 point_cswap:
 	do
 		let pp @ abi.arg0, pq @ abi.arg1, mask @ abi.arg2
-		let off @ abi.arg3, diff @ abi.arg4, vp @ abi.t0, vq @ abi.t1
+		let off @ abi.arg3, vp @ abi.t0, vq @ abi.t1
 		mask &= 1
 		mask = -mask
 		off = 0
 		while off <u 144 do
 			vp = mem64[pp + off]
 			vq = mem64[pq + off]
-			diff = vp
-			diff ~= vq
-			diff &= mask
-			vp ~= diff
-			vq ~= diff
-			mem64[pp + off] = vp
+			vp ~= vq
+			vp &= mask
+			vq ~= vp
 			mem64[pq + off] = vq
+			vq = mem64[pp + off]
+			vq ~= vp
+			mem64[pp + off] = vq
 			off += 8
 		end
 		ret

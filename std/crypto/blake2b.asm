@@ -6,10 +6,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Layer 0: Shared Constants & Context Struct (dual-arch)
 // ============================================================================
@@ -26,23 +22,39 @@ struct Blake2bCtx
 end
 assert Blake2bCtx.SIZE == 216
 
+struct MacParams, layout=c
+	key:     u64                // +0   *const u8
+	key_len: u64                // +8   usize
+	data:    u64                // +16  *const u8
+	len:     u64                // +24  usize
+	out:     u64                // +32  *u8
+	out_len: u64                // +40  usize
+end
+assert MacParams.SIZE == 48
+assert MacParams.key == 0
+assert MacParams.key_len == 8
+assert MacParams.data == 16
+assert MacParams.len == 24
+assert MacParams.out == 32
+assert MacParams.out_len == 40
+
 // ============================================================================
 // Portable Scalar Contracts
 // ============================================================================
 
-contract blake2b_g
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+contract _blake2b_g
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 
 contract compress
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 256
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
 	stack_net 0
 end
 
@@ -50,8 +62,8 @@ end
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -59,8 +71,8 @@ end
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 352
+	clobbers  abi.volatile_gp, flags
+	stack_max 416
 	stack_net 0
 end
 
@@ -68,8 +80,8 @@ end
 contract finish
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 352
+	clobbers  abi.volatile_gp, flags
+	stack_max 416
 	stack_net 0
 end
 
@@ -77,17 +89,17 @@ end
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 640
+	clobbers  abi.volatile_gp, flags
+	stack_max 704
 	stack_net 0
 end
 
-// hydro: function mac(key: *const u8, key_len: usize, data: *const u8, len: usize, out: *u8, out_len: usize): bool
+// hydro: function mac(params: *const MacParams): bool
 contract mac
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 640
+	clobbers  abi.volatile_gp, flags
+	stack_max 704
 	stack_net 0
 end
 
@@ -121,64 +133,86 @@ b2b_g_idx:
 	byte 0, 4, 8, 12,  1, 5, 9, 13,  2, 6, 10, 14,  3, 7, 11, 15
 	byte 0, 5, 10, 15, 1, 6, 11, 12, 2, 7, 8, 13,   3, 4, 9, 14
 
-	// blake2b_g(arg0=&v[a], arg1=&v[b], arg2=&v[c], arg3=&v[d], arg4=x, arg5=y)
+	// _blake2b_g(arg0=u64[16]* v, arg1=packed_abcd, arg2=x, arg3=y)
 	// RFC 7693 Section 3.1 G mixing function with rotations (32, 24, 16, 63).
 	align 16
-blake2b_g:
+_blake2b_g:
 	do
-		let pa @ abi.arg0, pb @ abi.arg1, pc @ abi.arg2, pd @ abi.arg3
-		let xv @ abi.arg4, yv @ abi.arg5
-		let dv @ abi.arg4, ac @ abi.t0, bv @ abi.t1
+		let vp @ abi.arg0, abcd @ abi.arg1, xv @ abi.arg2, yv @ abi.arg3
+		let dv @ abi.arg1, ac @ abi.t0, bv @ abi.t1
+		let pa @ abi.s0, pb @ abi.s1, pc @ abi.s2, pd @ abi.s3
 
-		ac = mem64[pa]
-		bv = mem64[pb]
-		ac += bv
-		ac += xv
-		mem64[pa] = ac
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			pa = abcd
+			pa &= 0xFF
+			pa <<= 3
+			pa += vp
+			abcd >>= 8
+			pb = abcd
+			pb &= 0xFF
+			pb <<= 3
+			pb += vp
+			abcd >>= 8
+			pc = abcd
+			pc &= 0xFF
+			pc <<= 3
+			pc += vp
+			abcd >>= 8
+			pd = abcd
+			pd &= 0xFF
+			pd <<= 3
+			pd += vp
 
-		dv = mem64[pd]
-		dv ~= ac
-		if_arch aarch64
-			ror @dv, @dv, 32
-		elseif_arch x86
-			ror @dv, 32
+			ac = mem64[pa]
+			bv = mem64[pb]
+			ac += bv
+			ac += xv
+			mem64[pa] = ac
+
+			dv = mem64[pd]
+			dv ~= ac
+			if_arch aarch64
+				ror @dv, @dv, 32
+			elseif_arch x86
+				ror @dv, 32
+			end
+
+			ac = mem64[pc]
+			ac += dv
+			mem64[pc] = ac
+
+			bv ~= ac
+			if_arch aarch64
+				ror @bv, @bv, 24
+			elseif_arch x86
+				ror @bv, 24
+			end
+
+			ac = mem64[pa]
+			ac += bv
+			ac += yv
+			mem64[pa] = ac
+
+			dv ~= ac
+			if_arch aarch64
+				ror @dv, @dv, 16
+			elseif_arch x86
+				ror @dv, 16
+			end
+			mem64[pd] = dv
+
+			ac = mem64[pc]
+			ac += dv
+			mem64[pc] = ac
+
+			bv ~= ac
+			if_arch aarch64
+				ror @bv, @bv, 63
+			elseif_arch x86
+				ror @bv, 63
+			end
+			mem64[pb] = bv
 		end
-
-		ac = mem64[pc]
-		ac += dv
-		mem64[pc] = ac
-
-		bv ~= ac
-		if_arch aarch64
-			ror @bv, @bv, 24
-		elseif_arch x86
-			ror @bv, 24
-		end
-
-		ac = mem64[pa]
-		ac += bv
-		ac += yv
-		mem64[pa] = ac
-
-		dv ~= ac
-		if_arch aarch64
-			ror @dv, @dv, 16
-		elseif_arch x86
-			ror @dv, 16
-		end
-		mem64[pd] = dv
-
-		ac = mem64[pc]
-		ac += dv
-		mem64[pc] = ac
-
-		bv ~= ac
-		if_arch aarch64
-			ror @bv, @bv, 63
-		elseif_arch x86
-			ror @bv, 63
-		end
-		mem64[pb] = bv
 		ret
 	end
 
@@ -188,7 +222,7 @@ compress:
 	do
 		let ctx_in @ abi.arg0, blk_in @ abi.arg1, is_last @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, mp @ abi.s1, vp @ abi.s2
 		let rnd @ abi.s3, sp_sig @ abi.s4
 
@@ -208,9 +242,9 @@ compress:
 				t1 = mem64[ctx + a3 * 8]
 				mem64[vp + a3 * 8] = t1
 				t1 = mem64[t0 + a3 * 8]
-				a4 = a3
-				a4 += 8
-				mem64[vp + a4 * 8] = t1
+				a0 = a3
+				a0 += 8
+				mem64[vp + a0 * 8] = t1
 				a3 += 1
 			end
 
@@ -259,31 +293,18 @@ compress:
 				t1 = t0
 				t1 += 32
 				while t0 <u t1 do
-					a0 = mem8[t0 + 0]
-					a0 <<= 3
-					a0 += vp
-
-					a1 = mem8[t0 + 1]
-					a1 <<= 3
-					a1 += vp
-
-					a2 = mem8[t0 + 2]
-					a2 <<= 3
-					a2 += vp
-
-					a3 = mem8[t0 + 3]
-					a3 <<= 3
-					a3 += vp
+					a0 = vp
+					a1 = mem32[t0]
 
 					t0 += 4
 					mem64[stack + frame.gidx_s] = t0
 
 					t1 = mem8[sp_sig + 0]
-					a4 = mem64[mp + t1 * 8]
+					a2 = mem64[mp + t1 * 8]
 					t1 = mem8[sp_sig + 1]
-					a5 = mem64[mp + t1 * 8]
+					a3 = mem64[mp + t1 * 8]
 
-					invoke blake2b_g
+					invoke _blake2b_g
 
 					sp_sig += 2
 					t0 = mem64[stack + frame.gidx_s]
@@ -302,9 +323,9 @@ compress:
 			a3 = 0
 			while a3 <u 8 do
 				t0 = mem64[vp + a3 * 8]
-				a4 = a3
-				a4 += 8
-				t1 = mem64[vp + a4 * 8]
+				a0 = a3
+				a0 += 8
+				t1 = mem64[vp + a0 * 8]
 				t0 ~= t1
 				t1 = mem64[ctx + a3 * 8]
 				t1 ~= t0
@@ -321,7 +342,7 @@ init:
 	do
 		let retv @ abi.ret0
 		let ctx @ abi.arg0, out_len @ abi.arg1, key @ abi.arg2, key_len @ abi.arg3
-		let iv_p @ abi.arg4, idx @ abi.arg5, tmp0 @ abi.t0, tmp1 @ abi.t1
+		let iv_p @ abi.s0, idx @ abi.s1, tmp0 @ abi.t0, tmp1 @ abi.t1
 
 		if ctx == 0 then
 			retv = 0
@@ -344,51 +365,53 @@ init:
 			ret
 		end
 
-		if_arch aarch64
-			addr @iv_p, b2b_iv
-		elseif_arch x86
-			lea @iv_p, [rel b2b_iv]
-		end
-		idx = 0
-		while idx <u 8 do
-			tmp0 = mem64[iv_p + idx * 8]
-			mem64[ctx + idx * 8] = tmp0
-			idx += 1
-		end
-
-		// Parameter block word 0: 0x01010000 ^ (key_len << 8) ^ out_len
-		tmp0 = key_len
-		tmp0 <<= 8
-		tmp0 |= out_len
-		movi @tmp1, 0x01010000
-		tmp0 |= tmp1
-		tmp1 = mem64[ctx + 0]
-		tmp1 ~= tmp0
-		mem64[ctx + 0] = tmp1
-
-		tmp0 = 0
-		mem64[ctx + Blake2bCtx.t0] = tmp0
-		mem64[ctx + Blake2bCtx.t1] = tmp0
-		mem32[ctx + Blake2bCtx.buf_len] = tmp0
-		mem32[ctx + Blake2bCtx.out_len] = out_len
-
-		// If keyed: load key padded with zeros to 128B into buf (buf_len = 128, lazy compress)
-		if key_len ~= 0 then
-			iv_p = ctx
-			iv_p += Blake2bCtx.buf
-			idx = 0
-			while idx <u 16 do
-				mem64[iv_p + idx * 8] = tmp0
-				idx += 1
+		frame save abi.s0, abi.s1, align 16
+			if_arch aarch64
+				addr @iv_p, b2b_iv
+			elseif_arch x86
+				lea @iv_p, [rel b2b_iv]
 			end
 			idx = 0
-			while idx <u key_len do
-				tmp1 = mem8[key + idx]
-				mem8[iv_p + idx] = tmp1
+			while idx <u 8 do
+				tmp0 = mem64[iv_p + idx * 8]
+				mem64[ctx + idx * 8] = tmp0
 				idx += 1
 			end
-			tmp0 = 128
+
+			// Parameter block word 0: 0x01010000 ^ (key_len << 8) ^ out_len
+			tmp0 = key_len
+			tmp0 <<= 8
+			tmp0 |= out_len
+			movi @tmp1, 0x01010000
+			tmp0 |= tmp1
+			tmp1 = mem64[ctx + 0]
+			tmp1 ~= tmp0
+			mem64[ctx + 0] = tmp1
+
+			tmp0 = 0
+			mem64[ctx + Blake2bCtx.t0] = tmp0
+			mem64[ctx + Blake2bCtx.t1] = tmp0
 			mem32[ctx + Blake2bCtx.buf_len] = tmp0
+			mem32[ctx + Blake2bCtx.out_len] = out_len
+
+			// If keyed: load key padded with zeros to 128B into buf (buf_len = 128, lazy compress)
+			if key_len ~= 0 then
+				iv_p = ctx
+				iv_p += Blake2bCtx.buf
+				idx = 0
+				while idx <u 16 do
+					mem64[iv_p + idx * 8] = tmp0
+					idx += 1
+				end
+				idx = 0
+				while idx <u key_len do
+					tmp1 = mem8[key + idx]
+					mem8[iv_p + idx] = tmp1
+					idx += 1
+				end
+				tmp0 = 128
+				mem32[ctx + Blake2bCtx.buf_len] = tmp0
+			end
 		end
 
 		retv = 1
@@ -402,7 +425,7 @@ update:
 	do
 		let ctx_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let blen @ abi.arg3, take @ abi.arg4, idx @ abi.arg5
+		let blen @ abi.arg3, take @ abi.arg0, idx @ abi.arg1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, dp @ abi.s1, rem @ abi.s2
 
@@ -462,7 +485,7 @@ finish:
 	do
 		let ctx_in @ abi.arg0, out_in @ abi.arg1
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let blen @ abi.arg3, idx @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
+		let blen @ abi.arg3, idx @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, outp @ abi.s1
 
 		frame save abi.lr, abi.s0, abi.s1, align 16
@@ -535,24 +558,28 @@ hash:
 		ret
 	end
 
-// mac(arg0=key, arg1=key_len, arg2=data, arg3=len, arg4=out, arg5=out_len) -> ret0=1 ok / 0 err
+// mac(arg0=const MacParams*) -> ret0=1 ok / 0 err
 align 16
 mac:
 	do
 		let retv @ abi.ret0
-		let key_in @ abi.arg0, klen_in @ abi.arg1, data_in @ abi.arg2
-		let len_in @ abi.arg3, out_in @ abi.arg4, olen_in @ abi.arg5
+		let par_in @ abi.arg0
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let dp @ abi.s0, dlen @ abi.s1, outp @ abi.s2
 
+		if par_in == 0 then
+			retv = 0
+			ret
+		end
+
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: Blake2bCtx), align 16
-			dp = data_in
-			dlen = len_in
-			outp = out_in
-			a2 = key_in
-			a3 = klen_in
+			dp = mem64[par_in + MacParams.data]
+			dlen = mem64[par_in + MacParams.len]
+			outp = mem64[par_in + MacParams.out]
+			a1 = mem64[par_in + MacParams.out_len]
+			a2 = mem64[par_in + MacParams.key]
+			a3 = mem64[par_in + MacParams.key_len]
 			addr_stack @a0, frame.ctx
-			a1 = olen_in
 			invoke init
 			if retv ~= 0 then
 				addr_stack @a0, frame.ctx

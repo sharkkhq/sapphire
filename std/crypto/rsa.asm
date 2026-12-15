@@ -28,6 +28,22 @@ assert ModexpParams.exp_len == 32
 assert ModexpParams.mod_n == 40
 assert ModexpParams.mod_len == 48
 
+struct _MontMulParams, layout=c
+	dst:    u64
+	a:      u64
+	b:      u64
+	n:      u64
+	k:      u64
+	n0_inv: u64
+end
+assert _MontMulParams.SIZE == 48
+assert _MontMulParams.dst == 0
+assert _MontMulParams.a == 8
+assert _MontMulParams.b == 16
+assert _MontMulParams.n == 24
+assert _MontMulParams.k == 32
+assert _MontMulParams.n0_inv == 40
+
 // ============================================================================
 // Contracts & Hydro Typed Signatures
 // ============================================================================
@@ -37,7 +53,7 @@ contract modexp
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 3584
+	stack_max 3712
 	stack_net 0
 end
 
@@ -53,7 +69,7 @@ contract _limbs_to_be
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
@@ -77,7 +93,7 @@ contract _dbl_mod
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
@@ -85,14 +101,14 @@ contract _add1_mod
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
 contract _cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -106,7 +122,7 @@ contract _mont_n0_inv
 end
 
 contract _mont_mul
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 704
@@ -123,10 +139,10 @@ align 16
 _be_to_limbs:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, pos @ abi.arg2, k @ abi.arg3
-		let limb @ abi.arg4, chunk @ abi.arg5, acc @ abi.t0, bv @ abi.t1
+		let limb @ abi.s2, chunk @ abi.s3, acc @ abi.t0, bv @ abi.t1
 		let j @ abi.s0, base @ abi.s1
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			limb = 0
 			while limb <u k do
 				chunk = 8
@@ -156,26 +172,29 @@ align 16
 _limbs_to_be:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, pos @ abi.arg2, k @ abi.arg3
-		let limb @ abi.arg4, chunk @ abi.arg5, val @ abi.t0, j @ abi.t1
-		limb = 0
-		while pos >u 0 do
-			if limb <u k then
-				val = mem64[src + limb * 8]
-			else
-				val = 0
+		let limb @ abi.s0, chunk @ abi.s1, val @ abi.t0, j @ abi.t1
+
+		frame save abi.s0, abi.s1, align 16
+			limb = 0
+			while pos >u 0 do
+				if limb <u k then
+					val = mem64[src + limb * 8]
+				else
+					val = 0
+				end
+				chunk = 8
+				if pos <u chunk then
+					chunk = pos
+				end
+				j = 0
+				while j <u chunk do
+					pos -= 1
+					mem8[dst + pos] = val
+					val >>= 8
+					j += 1
+				end
+				limb += 1
 			end
-			chunk = 8
-			if pos <u chunk then
-				chunk = pos
-			end
-			j = 0
-			while j <u chunk do
-				pos -= 1
-				mem8[dst + pos] = val
-				val >>= 8
-				j += 1
-			end
-			limb += 1
 		end
 		ret
 	end
@@ -208,10 +227,10 @@ align 16
 _limbs_sub:
 	do
 		let dst @ abi.arg0, pa @ abi.arg1, pb @ abi.arg2, k @ abi.arg3
-		let idx @ abi.arg4, borrow @ abi.arg5, va @ abi.t0, vb @ abi.t1
+		let idx @ abi.s3, borrow @ abi.s4, va @ abi.t0, vb @ abi.t1
 		let diff1 @ abi.s0, brw1 @ abi.s1, diff2 @ abi.s2
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			borrow = 0
 			idx = 0
 			while idx <u k do
@@ -347,20 +366,19 @@ align 16
 _cswap:
 	do
 		let pa @ abi.arg0, pb @ abi.arg1, k @ abi.arg2, mask @ abi.arg3
-		let idx @ abi.arg4, va @ abi.t0, vb @ abi.t1
+		let va @ abi.t0, vb @ abi.t1
 		mask = -mask
-		idx = 0
-		while idx <u k do
-			va = mem64[pa + idx * 8]
-			vb = mem64[pb + idx * 8]
+		while k >u 0 do
+			k -= 1
+			va = mem64[pa + k * 8]
+			vb = mem64[pb + k * 8]
 			va ~= vb
 			va &= mask
 			vb ~= va
-			mem64[pb + idx * 8] = vb
-			vb = mem64[pa + idx * 8]
+			mem64[pb + k * 8] = vb
+			vb = mem64[pa + k * 8]
 			vb ~= va
-			mem64[pa + idx * 8] = vb
-			idx += 1
+			mem64[pa + k * 8] = vb
 		end
 		ret
 	end
@@ -386,30 +404,34 @@ _mont_n0_inv:
 		ret
 	end
 
-// _mont_mul(dst: *u64, a: *const u64, b: *const u64, n: *const u64, k: usize, n0_inv: u64)
+// _mont_mul(params: *const _MontMulParams)
 // Pin-safe CIOS Montgomery multiplication: dst = a * b * R^(-1) mod n (dst may alias a or b).
 align 16
 _mont_mul:
 	do
-		let dst_in @ abi.arg0, a_in @ abi.arg1, b_in @ abi.arg2
-		let n_in @ abi.arg3, k_in @ abi.arg4, n0_in @ abi.arg5
+		let p_in @ abi.arg0
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 
-		let t_p @ abi.s0, i_idx @ abi.s1, k_reg @ abi.s2
+		let t_p @ abi.s0, carry @ abi.s1, k_reg @ abi.s2
 		let mul_v @ abi.s3, ptr_v @ abi.s4
 
 		// Inner-loop temporaries (avoid abi.arg2/rdx, abi.ret0/rax, and abi.s5 for pin-safety)
-		let j_idx @ abi.arg0, y_val @ abi.arg1, t_val @ abi.arg3, tmp @ abi.arg4, carry @ abi.arg5
+		let j_idx @ abi.arg0, y_val @ abi.arg1, tmp @ abi.arg2, t_val @ abi.arg3
 		let lo @ abi.t0, hi @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64), align 16
-			mem64[stack + frame.dst_p] = dst_in
-			mem64[stack + frame.a_p] = a_in
-			mem64[stack + frame.b_p] = b_in
-			mem64[stack + frame.n_p] = n_in
-			mem64[stack + frame.n0_v] = n0_in
-			k_reg = k_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64, i_idx: u64), align 16
+			lo = mem64[p_in + _MontMulParams.dst]
+			mem64[stack + frame.dst_p] = lo
+			lo = mem64[p_in + _MontMulParams.a]
+			mem64[stack + frame.a_p] = lo
+			lo = mem64[p_in + _MontMulParams.b]
+			mem64[stack + frame.b_p] = lo
+			lo = mem64[p_in + _MontMulParams.n]
+			mem64[stack + frame.n_p] = lo
+			lo = mem64[p_in + _MontMulParams.n0_inv]
+			mem64[stack + frame.n0_v] = lo
+			k_reg = mem64[p_in + _MontMulParams.k]
 			addr_stack @t_p, frame.t
 
 			// Zero t[0..k+1]
@@ -423,11 +445,12 @@ _mont_mul:
 			end
 
 			// Outer CIOS loop: i = 0 .. k-1
-			i_idx = 0
-			while i_idx <u k_reg do
+			lo = 0
+			mem64[stack + frame.i_idx] = lo
+			while lo <u k_reg do
 				// Step A: t = t + a[i] * b
 				ptr_v = mem64[stack + frame.a_p]
-				mul_v = mem64[ptr_v + i_idx * 8]
+				mul_v = mem64[ptr_v + lo * 8]
 				ptr_v = mem64[stack + frame.b_p]
 				carry = 0
 				j_idx = 0
@@ -539,7 +562,9 @@ _mont_mul:
 				t_val += hi
 				mem64[t_p + k_reg * 8] = t_val
 
-				i_idx += 1
+				lo = mem64[stack + frame.i_idx]
+				lo += 1
+				mem64[stack + frame.i_idx] = lo
 			end
 
 			// Final conditional subtraction: if t[k] != 0 || t[0..k-1] >= n then dst = t - n else dst = t
@@ -582,7 +607,7 @@ align 16
 modexp:
 	do
 		let p_in @ abi.arg0
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let n_p @ abi.s0, r0_p @ abi.s1, r1_p @ abi.s2, k_v @ abi.s3, idx @ abi.s4
@@ -647,7 +672,7 @@ modexp:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_limbs: u64[64], r0_limbs: u64[64], r1_limbs: u64[64], r2_limbs: u64[64], params_p: u64, n0_inv: u64, cur_byte: u64, bit_cnt: u64, bit_val: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_limbs: u64[64], r0_limbs: u64[64], r1_limbs: u64[64], r2_limbs: u64[64], mp: u8[48], params_p: u64, n0_inv: u64, cur_byte: u64, bit_cnt: u64, bit_val: u64), align 16
 			mem64[stack + frame.params_p] = p_in
 			addr_stack @n_p, frame.n_limbs
 			addr_stack @r0_p, frame.r0_limbs
@@ -700,6 +725,10 @@ modexp:
 			a0 = mem64[n_p]
 			invoke _mont_n0_inv
 			mem64[stack + frame.n0_inv] = rv
+			addr_stack @a1, frame.mp
+			mem64[a1 + _MontMulParams.n] = n_p
+			mem64[a1 + _MontMulParams.k] = k_v
+			mem64[a1 + _MontMulParams.n0_inv] = rv
 
 			// 3. Compute r0 = R mod N = 2^(64*k) mod N
 			idx = 0
@@ -817,12 +846,11 @@ modexp:
 			end
 
 			// 6. Convert reduced base r1 into Montgomery domain: r1 = mont_mul(r1, R^2)
-			a0 = r1_p
-			a1 = r1_p
+			addr_stack @a0, frame.mp
+			mem64[a0 + _MontMulParams.dst] = r1_p
+			mem64[a0 + _MontMulParams.a] = r1_p
 			addr_stack @a2, frame.r2_limbs
-			a3 = n_p
-			a4 = k_v
-			a5 = mem64[stack + frame.n0_inv]
+			mem64[a0 + _MontMulParams.b] = a2
 			invoke _mont_mul
 
 			// 7. Constant-time Montgomery ladder over all bits of exp (MSB -> LSB)
@@ -857,21 +885,17 @@ modexp:
 					invoke _cswap
 
 					// r1 = mont_mul(r0, r1)
-					a0 = r1_p
-					a1 = r0_p
-					a2 = r1_p
-					a3 = n_p
-					a4 = k_v
-					a5 = mem64[stack + frame.n0_inv]
+					addr_stack @a0, frame.mp
+					mem64[a0 + _MontMulParams.dst] = r1_p
+					mem64[a0 + _MontMulParams.a] = r0_p
+					mem64[a0 + _MontMulParams.b] = r1_p
 					invoke _mont_mul
 
 					// r0 = mont_mul(r0, r0)
-					a0 = r0_p
-					a1 = r0_p
-					a2 = r0_p
-					a3 = n_p
-					a4 = k_v
-					a5 = mem64[stack + frame.n0_inv]
+					addr_stack @a0, frame.mp
+					mem64[a0 + _MontMulParams.dst] = r0_p
+					mem64[a0 + _MontMulParams.a] = r0_p
+					mem64[a0 + _MontMulParams.b] = r0_p
 					invoke _mont_mul
 
 					// cswap(r0, r1, k, bit)
@@ -899,12 +923,11 @@ modexp:
 			t0 = 1
 			mem64[a2] = t0
 
-			a0 = r0_p
-			a1 = r0_p
+			addr_stack @a0, frame.mp
+			mem64[a0 + _MontMulParams.dst] = r0_p
+			mem64[a0 + _MontMulParams.a] = r0_p
 			// a2 already points to r2_limbs (= 1)
-			a3 = n_p
-			a4 = k_v
-			a5 = mem64[stack + frame.n0_inv]
+			mem64[a0 + _MontMulParams.b] = a2
 			invoke _mont_mul
 
 			// 9. Serialize r0 as big-endian mod_len bytes into out

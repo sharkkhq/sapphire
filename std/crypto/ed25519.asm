@@ -33,6 +33,21 @@ assert GeExt.y == 40
 assert GeExt.z == 80
 assert GeExt.t == 120
 
+// ---- Sign Parameter Record (40 bytes, C layout) ----
+struct SignParams, layout=c
+	sig:     u64                // +0   *u8 (64 bytes)
+	msg:     u64                // +8   *const u8 (msg_len bytes)
+	msg_len: u64                // +16  usize
+	seed:    u64                // +24  *const u8 (32 bytes)
+	pub:     u64                // +32  *const u8 (32 bytes)
+end
+assert SignParams.SIZE == 40
+assert SignParams.sig == 0
+assert SignParams.msg == 8
+assert SignParams.msg_len == 16
+assert SignParams.seed == 24
+assert SignParams.pub == 32
+
 // ============================================================================
 // Contracts & Hydro Typed Signatures
 // ============================================================================
@@ -43,16 +58,16 @@ assert GeExt.t == 120
 contract pubkey
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 1920
 	stack_net 0
 end
 
-// hydro: function sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8)
+// hydro: function sign(params: *const SignParams)
 contract sign
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 2400
 	stack_net 0
 end
@@ -61,7 +76,7 @@ end
 contract verify
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 2560
 	stack_net 0
 end
@@ -71,7 +86,7 @@ end
 contract sc_is_canonical
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -79,7 +94,7 @@ end
 contract sc_reduce
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 160
 	stack_net 0
 end
@@ -87,7 +102,7 @@ end
 contract sc_muladd
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 352
 	stack_net 0
 end
@@ -98,7 +113,7 @@ contract ge_zero
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.arg0, abi.t0, flags
-	stack_max 32
+	stack_max 48
 	stack_net 0
 end
 
@@ -113,15 +128,15 @@ end
 contract ge_cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
 contract ge_neg
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
 end
@@ -129,7 +144,7 @@ end
 contract ge_add
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 704
 	stack_net 0
 end
@@ -137,7 +152,7 @@ end
 contract ge_scalarmult
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 1216
 	stack_net 0
 end
@@ -145,7 +160,7 @@ end
 contract ge_tobytes
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 832
 	stack_net 0
 end
@@ -153,7 +168,7 @@ end
 contract ge_frombytes
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 1120
 	stack_net 0
 end
@@ -208,7 +223,7 @@ align 16
 sc_is_canonical:
 	do
 		let s_p @ abi.arg0, l_p @ abi.arg1
-		let df0 @ abi.arg2, df1 @ abi.arg3, df2 @ abi.arg4, df3 @ abi.arg5
+		let df0 @ abi.arg2
 		let t0 @ abi.t0, mask @ abi.t1, rv @ abi.ret0
 
 		if_arch aarch64
@@ -217,31 +232,34 @@ sc_is_canonical:
 			lea @l_p, [rel ed25519_L]
 		end
 
-		df0 = mem64[s_p + 0]
-		df1 = mem64[s_p + 8]
-		df2 = mem64[s_p + 16]
-		df3 = mem64[s_p + 24]
-
 		// Constant-time 256-bit subtract: borrow=1 iff s < L
 		if_arch aarch64
+			ldr @df0, [@s_p]
 			ldr @t0, [@l_p]
 			subs @df0, @df0, @t0
+			ldr @df0, [@s_p, 8]
 			ldr @t0, [@l_p, 8]
-			sbcs @df1, @df1, @t0
+			sbcs @df0, @df0, @t0
+			ldr @df0, [@s_p, 16]
 			ldr @t0, [@l_p, 16]
-			sbcs @df2, @df2, @t0
+			sbcs @df0, @df0, @t0
+			ldr @df0, [@s_p, 24]
 			ldr @t0, [@l_p, 24]
-			sbcs @df3, @df3, @t0
+			sbcs @df0, @df0, @t0
 			sbc @mask, xzr, xzr
 		elseif_arch x86
+			mov @df0, qword [@s_p]
 			mov @t0, qword [@l_p]
 			sub @df0, @t0
+			mov @df0, qword [@s_p + 8]
 			mov @t0, qword [@l_p + 8]
-			sbb @df1, @t0
+			sbb @df0, @t0
+			mov @df0, qword [@s_p + 16]
 			mov @t0, qword [@l_p + 16]
-			sbb @df2, @t0
+			sbb @df0, @t0
+			mov @df0, qword [@s_p + 24]
 			mov @t0, qword [@l_p + 24]
-			sbb @df3, @t0
+			sbb @df0, @t0
 			sbb @mask, @mask
 		end
 
@@ -258,8 +276,7 @@ sc_reduce:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let df0 @ abi.arg0, df1 @ abi.arg1, df2 @ abi.arg2, df3 @ abi.arg3
-		let mask @ abi.arg4, lp @ abi.arg5
-		let t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0, t1 @ abi.t1, lp @ abi.t1, mask @ abi.t1
 		let r0 @ abi.s0, r1 @ abi.s1, r2 @ abi.s2, r3 @ abi.s3
 		let cur_w @ abi.s4
 
@@ -288,7 +305,6 @@ sc_reduce:
 
 				t1 = mem64[stack + frame.in_s]
 				cur_w = mem64[t1 + t0 * 8]
-				lp = mem64[stack + frame.l_ptr]
 
 				t0 = 64
 				mem64[stack + frame.bit_cnt] = t0
@@ -321,6 +337,7 @@ sc_reduce:
 					r0 |= t0
 
 					// df = rem - L; mask = -1 iff rem >= L (no borrow), 0 iff rem < L
+					lp = mem64[stack + frame.l_ptr]
 					if_arch aarch64
 						ldr @t0, [@lp]
 						subs @df0, @r0, @t0
@@ -394,7 +411,7 @@ align 16
 sc_muladd:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let p_cur @ abi.arg3, carry @ abi.arg4, lo @ abi.arg5, hi @ abi.arg1
+		let lo @ abi.arg1, hi @ abi.arg2, carry @ abi.arg3
 		let x @ abi.t0, y @ abi.t1
 		let a_s @ abi.s0, b_s @ abi.s1, prod_p @ abi.s2
 		let i_idx @ abi.s3, j_idx @ abi.s4
@@ -430,28 +447,29 @@ sc_muladd:
 					y = mem64[b_s + j_idx * 8]
 					a0 = i_idx
 					a0 += j_idx
-					p_cur = mem64[prod_p + a0 * 8]
 
 					if_arch aarch64
 						mul @lo, @x, @y
 						umulh @hi, @x, @y
-						adds @lo, @lo, @p_cur
+						ldr @x, [@prod_p, @a0, lsl 3]
+						adds @lo, @lo, @x
 						adc @hi, @hi, xzr
 						adds @lo, @lo, @carry
 						adc @hi, @hi, xzr
+						mov @carry, @hi
 					elseif_arch x86
 						mov rax, @x
 						mul @y
-						add rax, @p_cur
+						mov @x, qword [@prod_p + @a0 * 8]
+						add rax, @x
 						adc rdx, 0
 						add rax, @carry
 						adc rdx, 0
 						mov @lo, rax
-						mov @hi, rdx
+						mov @carry, rdx
 					end
 
 					mem64[prod_p + a0 * 8] = lo
-					carry = hi
 					j_idx += 1
 				end
 				a0 = i_idx
@@ -1131,22 +1149,22 @@ pubkey:
 		ret
 	end
 
-// ---- RFC 8032 §5.1.6: sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8) ----
+// ---- RFC 8032 §5.1.6: sign(params: *const SignParams) ----
 align 16
 sign:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0
 		let sig_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2, pub_s @ abi.s3, idx @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h: u8[64], ctx: u8[216], hash64: u8[64], r: u8[32], k: u8[32], pt_r: GeExt), align 16
-			sig_s = a0
-			msg_s = a1
-			mlen_s = a2
-			pub_s = a4
+			sig_s = mem64[a0 + SignParams.sig]
+			msg_s = mem64[a0 + SignParams.msg]
+			mlen_s = mem64[a0 + SignParams.msg_len]
+			pub_s = mem64[a0 + SignParams.pub]
 
 			// 1. h = SHA-512(seed32); a = clamped h[0..32], prefix = h[32..64]
-			a0 = a3
+			a0 = mem64[a0 + SignParams.seed]
 			a1 = 32
 			addr_stack @a2, frame.h
 			invoke s512.hash
