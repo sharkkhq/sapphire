@@ -4,6 +4,24 @@
 // Internal Parameter Records & Shared Context Layouts
 // ============================================================================
 
+// QueryStateOut (1456 bytes, allocated by query.asm / scaffold.asm and stored in ST_QUERY_OUT)
+QSO_FOUND      = 0
+QSO_MOD        = 8
+QSO_SYM        = 16
+QSO_LINE       = 24
+QSO_ACT_REGS   = 32
+QSO_ACT_VECS   = 40
+QSO_ACT_FLAGS  = 48
+QSO_PEAK_STACK = 56
+QSO_ACT_NET    = 64
+QSO_SAW_RET    = 72
+QSO_ANY_UNPROV = 80
+QSO_UNPROV_RSN = 88
+QSO_FRAME_ID   = 96
+QSO_CSTATE     = 104     // 864 bytes (ContractState)
+QSO_CLOBS      = 968     // 512 bytes (ClobOrigin[32])
+QSO_SIZE       = 1480
+
 // PrintContractLineArgs (120 bytes, module-private)
 struct PrintContractLineArgs
 	ctx:        u64
@@ -513,6 +531,12 @@ end
 contract try_build_contract_repair
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract cc_capture_query_state
+	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -9787,6 +9811,126 @@ try_build_contract_repair:
 		ret
 	end
 
+align 4
+// cc_capture_query_state(arg0=ContractCheckCtx*) — snapshots converged state for `query state` or `scaffold contract`
+cc_capture_query_state:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ccc @ abi.s0, qline @ abi.s1, qout @ abi.s2, best_slot @ abi.s3, best_line @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gen: u64, st_idx: u64, st_len: u64, best_fid: u64), align 16
+			ccc = a0
+			qline = mem64[state + sapphire.ST_QUERY_LINE]
+			qout = mem64[state + sapphire.ST_QUERY_OUT]
+			if qout == 0 then
+				goto .ccqs_ret
+			end
+			// Mode -1: contract inference summary snapshot
+			t0 = -1
+			if qline == t0 then
+				t0 = 1
+				mem64[qout + QSO_FOUND] = t0
+				a0 = mem64[ccc + CCC_CD]
+				a0 = mem64[a0 + sapphire.CT_MOD]
+				invoke core.mod_ptr
+				t0 = mem64[r0 + sapphire.MOD_NAME]
+				mem64[qout + QSO_MOD] = t0
+				a0 = mem64[ccc + CCC_CD]
+				t0 = mem64[a0 + sapphire.CT_NAME]
+				mem64[qout + QSO_SYM] = t0
+				t0 = mem64[ccc + CCC_ACT_REGS]
+				mem64[qout + QSO_ACT_REGS] = t0
+				t0 = mem64[ccc + CCC_ACT_VECS]
+				mem64[qout + QSO_ACT_VECS] = t0
+				t0 = mem64[ccc + CCC_ACT_FLAGS]
+				mem64[qout + QSO_ACT_FLAGS] = t0
+				t0 = mem64[ccc + CCC_PEAK_STACK]
+				mem64[qout + QSO_PEAK_STACK] = t0
+				t0 = mem64[ccc + CCC_ACT_NET]
+				mem64[qout + QSO_ACT_NET] = t0
+				t0 = mem64[ccc + CCC_SAW_RET]
+				mem64[qout + QSO_SAW_RET] = t0
+				t0 = mem64[ccc + CCC_ANY_UNPROV]
+				mem64[qout + QSO_ANY_UNPROV] = t0
+				t0 = mem64[ccc + CCC_UNPROV_RSN]
+				mem64[qout + QSO_UNPROV_RSN] = t0
+				goto .ccqs_ret
+			end
+
+			// Mode > 0: capture live CCC_CUR + CCC_CUR_CLOB at current statement `st` when root-file line <= qline
+			a0 = mem64[ccc + CCC_ST]
+			if a0 == 0 then
+				goto .ccqs_ret
+			end
+			t0 = mem64[a0 + sapphire.SN_MOD]
+			if t0 ~= 0 then
+				goto .ccqs_ret
+			end
+			best_line = mem64[a0 + sapphire.SN_LINE]
+			if best_line == 0 then
+				goto .ccqs_ret
+			end
+			if best_line >u qline then
+				goto .ccqs_ret
+			end
+			t1 = mem64[qout + QSO_LINE]
+			if best_line <u t1 then
+				goto .ccqs_ret
+			end
+			// If we already captured this exact line, keep the first (pre-expansion entry) state unless overwritten by a later fixed-point pass on the same stmt_idx
+			if best_line == t1 then
+				t0 = mem64[qout + QSO_FRAME_ID]
+				t1 = mem64[ccc + CCC_CUR_IDX]
+				if t0 ~= t1 then
+					goto .ccqs_ret
+				end
+			end
+
+			t0 = 1
+			mem64[qout + QSO_FOUND] = t0
+			mem64[qout + QSO_LINE] = best_line
+			t0 = mem64[ccc + CCC_CUR_IDX]
+			mem64[qout + QSO_FRAME_ID] = t0
+			a0 = mem64[ccc + CCC_CD]
+			a0 = mem64[a0 + sapphire.CT_MOD]
+			invoke core.mod_ptr
+			t0 = mem64[r0 + sapphire.MOD_NAME]
+			mem64[qout + QSO_MOD] = t0
+			a0 = mem64[ccc + CCC_CD]
+			t0 = mem64[a0 + sapphire.CT_NAME]
+			mem64[qout + QSO_SYM] = t0
+
+			// Copy CCC_CUR (864 bytes)
+			a0 = ccc
+			a0 += CCC_CUR
+			a1 = qout
+			a1 += QSO_CSTATE
+			a2 = advise.CS_SIZE
+			while a2 ~= 0 do
+				t0 = mem64[a0]
+				mem64[a1] = t0
+				a0 += 8
+				a1 += 8
+				a2 -= 8
+			end
+
+			// Copy CCC_CUR_CLOB (512 bytes)
+			a0 = mem64[ccc + CCC_CUR_CLOB]
+			a1 = qout
+			a1 += QSO_CLOBS
+			a2 = 512
+			while a2 ~= 0 do
+				t0 = mem64[a0]
+				mem64[a1] = t0
+				a0 += 8
+				a1 += 8
+				a2 -= 8
+			end
+			.ccqs_ret:
+		end
+		ret
+	end
+
 // check_contracts(arg0=AdviseCtx*)
 // Deferred contract in src/ (calls uncontracted advise.*).
 check_contracts:
@@ -10237,6 +10381,11 @@ check_contracts:
 			invoke core.stmt_ptr
 			st = r0
 			mem64[ccc + CCC_ST] = st
+			t0 = mem64[state + sapphire.ST_QUERY_LINE]
+			if t0 >s 0 then
+				a0 = ccc
+				invoke cc_capture_query_state
+			end
 			t0 = mem64[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				if t0 == sapphire.STMT_DATA then
@@ -10781,6 +10930,13 @@ check_contracts:
 						t0 = 0
 					end
 				end
+			end
+			t0 = mem64[state + sapphire.ST_QUERY_LINE]
+			t1 = -1
+			if t0 == t1 then
+				a0 = ccc
+				invoke cc_capture_query_state
+				goto .cc_next
 			end
 			a0 = ccc
 			invoke cc_eval_and_report

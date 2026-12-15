@@ -140,6 +140,8 @@ align 4
 include once "advise_fmt.asm"
 align 4
 include once "advise_lint.asm"
+align 4
+include once "query.asm"
 end
 
 region bss, write, nobits, align=16

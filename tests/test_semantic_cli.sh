@@ -262,4 +262,82 @@ assert {"import", "pin", "bitfield", "shader"}.issubset(kinds), d
 PY
 ok
 
+echo "=== 8. sapphire query (abi, ident, symbol, state, scope) ==="
+# 8a. query abi (all 6 default + multi-target JSON)
+J_ABI="$("$KY" query abi --json)"
+python3 - "$J_ABI" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+by_abi = {a["abi"]: a for a in d["abis"]}
+assert len(by_abi) == 6, by_abi.keys()
+assert by_abi["win64_x64"]["max_gp_args"] == 4 and by_abi["win64_x64"]["shadow_space"] == 32, by_abi["win64_x64"]
+assert "arg4" not in by_abi["win64_x64"]["roles"] and by_abi["win64_x64"]["roles"]["arg0"] == "rcx", by_abi["win64_x64"]
+assert by_abi["aapcs64"]["roles"]["arg0"] == "x0" and by_abi["aapcs64"]["roles"]["ret0"] == "x0", by_abi["aapcs64"]
+assert by_abi["sysv_x64"]["red_zone"] == 128 and "x18" in by_abi["darwin_a64"]["reserved"], by_abi
+PY
+ok
+
+# 8b. query ident (legal vs arch_register, directive, mnemonic; exit code 0 vs 1)
+"$KY" query ident good_name another_ok --json | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert all(x["ok"] is True for x in d["identifiers"]), d
+'
+set +e
+J_ID="$("$KY" query ident ok_id b3 fs emit str --json)"
+RC_ID=$?
+set -e
+[ "$RC_ID" -eq 1 ] || fail "query ident with reserved names must exit 1 (got $RC_ID)"
+python3 - "$J_ID" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+by_nm = {x["name"]: x for x in d["identifiers"]}
+assert by_nm["ok_id"]["ok"] is True
+assert by_nm["b3"]["ok"] is False and by_nm["b3"]["reason"] == "reserved_arch_register", by_nm["b3"]
+assert by_nm["fs"]["ok"] is False and by_nm["fs"]["reason"] == "reserved_arch_register", by_nm["fs"]
+assert by_nm["emit"]["ok"] is False and by_nm["emit"]["reason"] == "reserved_directive", by_nm["emit"]
+assert by_nm["str"]["ok"] is False, by_nm["str"]
+PY
+ok
+
+# 8c. query symbol
+J_SYM="$("$KY" query symbol "$ROOT/std/ds/hashmap.asm" put --target sysv_x64 --check-unemitted --json)"
+python3 - "$J_SYM" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["module"] == "hashmap" and d["symbol"] == "put" and d["region"] == "text", d
+assert d["contract"]["stack_max"] == 96 and d["contract"]["stack_net"] == 0, d
+PY
+ok
+
+# 8d. query state (including clobbered_by provenance at the exact post-call line on BOTH x64 & a64!)
+J_ST_X64="$("$KY" query state "$TMP/clob_prov.asm" 28 --target sysv_x64 --json)"
+J_ST_A64="$("$KY" query state "$TMP/clob_prov.asm" 28 --target aapcs64 --json)"
+python3 - "$J_ST_X64" "$J_ST_A64" <<'PY'
+import json, sys
+dx = json.loads(sys.argv[1])
+assert dx["symbol"] == "caller_bug" and dx["line"] == 28 and dx["stack_depth"] == 8, dx
+assert "rsi" in dx["unspecified_gp"], dx
+assert any(c["reg"] == "rsi" and c["callee"] == "clobberer" and c["line"] == 27 for c in dx["clobbered_by"]), dx
+da = json.loads(sys.argv[2])
+assert da["symbol"] == "caller_bug" and da["line"] == 28 and da["stack_depth"] == 16, da
+assert "x1" in da["unspecified_gp"], da
+assert any(c["reg"] == "x1" and c["callee"] == "clobberer" and c["line"] == 27 for c in da["clobbered_by"]), da
+PY
+ok
+
+# 8e. query scope (abi. with win64_x64 + --pin-safe, Struct., imported mod., bare)
+J_SC1="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix abi. --target win64_x64 --pin-safe --json)"
+J_SC2="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix HashMap. --check-unemitted --json)"
+python3 - "$J_SC1" "$J_SC2" <<'PY'
+import json, sys
+d1 = json.loads(sys.argv[1])
+names1 = {x["name"] for x in d1["items"]}
+assert "arg0" in names1 and "arg3" in names1 and "arg4" not in names1 and "s5" not in names1, names1
+d2 = json.loads(sys.argv[2])
+vals2 = {x["name"]: x["value"] for x in d2["items"]}
+assert vals2["HashMap.SIZE"] == 32 and vals2["HashMap.len"] == 16, vals2
+PY
+ok
+
 echo "PASS: test_semantic_cli ($PASS checks)"

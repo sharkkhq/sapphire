@@ -335,8 +335,10 @@ struct State
 	last_err_file:   u64
 	last_err_line:   u64
 	last_err_msg:    u64
+	query_line:      u64
+	query_out:       u64
 end
-assert State.SIZE == 1504
+assert State.SIZE == 1520
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -536,6 +538,8 @@ ST_CLI_PIN_CAP     = State.cli_pin_cap
 ST_LAST_ERR_FILE   = State.last_err_file
 ST_LAST_ERR_LINE   = State.last_err_line
 ST_LAST_ERR_MSG    = State.last_err_msg
+ST_QUERY_LINE      = State.query_line
+ST_QUERY_OUT       = State.query_out
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1178,6 +1182,13 @@ host_main:
 			in_path = mem64[t0 + cli.CFG_IN]
 			out_path = mem64[t0 + cli.CFG_OUT]
 
+			movi @t1, cli.VERB_QUERY
+			if verb == t1 then
+				a0 = t0
+				invoke query.run_query_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
 			end
