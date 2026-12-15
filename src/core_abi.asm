@@ -196,6 +196,13 @@ contract parse_contract_reg_num
 	stack_net 0
 end
 
+contract inject_cli_pins
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
 // ============================================================================
 // Machine-Checkable Contract Declaration Parser (0-byte advisory directive)
 // ============================================================================
@@ -3323,3 +3330,99 @@ parse_pin_decl:
 .m_ppd_dupr2: byte "' on '", 0
 .m_ppd_dupr3: byte "' is already pinned by '", 0
 .m_ppd_q:     byte "'", 0
+
+align 4
+// inject_cli_pins() — injects synthetic pin declarations requested by --std-pin / --pin
+inject_cli_pins:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, cnt @ abi.s1, pname @ abi.s2, arr @ abi.s3, slot @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			// Check --std-pin
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			movi @t1, sapphire.ADVF_STD_PIN
+			t0 &= t1
+			if t0 ~= 0 then
+				addr.near @pname, .s_pin_rt
+				a0 = pname
+				invoke pin_find
+				if r0 == 0 then
+					arr = mem64[state + sapphire.ST_PINS]
+					if arr == 0 then
+						a0 = MAX_PINS * PIN_SIZE
+						invoke sys.alloc
+						arr = r0
+						mem64[state + sapphire.ST_PINS] = arr
+					end
+					slot = mem64[state + sapphire.ST_PIN_LEN]
+					if slot <s MAX_PINS then
+						t0 = slot
+						t0 <<= 6
+						t0 += arr
+						mem64[t0 + PIN_NAME] = pname
+						t1 = 15
+						mem64[t0 + PIN_REGS + 0] = t1
+						mem64[t0 + PIN_REGS + 8] = t1
+						mem64[t0 + PIN_REGS + 40] = t1
+						t1 = 28
+						mem64[t0 + PIN_REGS + 16] = t1
+						mem64[t0 + PIN_REGS + 24] = t1
+						mem64[t0 + PIN_REGS + 32] = t1
+						t1 = 0
+						mem64[t0 + PIN_LINE] = t1
+						slot += 1
+						mem64[state + sapphire.ST_PIN_LEN] = slot
+					end
+				end
+			end
+
+			// Check --pin <NAME> entries
+			cnt = mem64[state + sapphire.ST_CLI_PIN_LEN]
+			idx = 0
+			while idx <u cnt do
+				t0 = mem64[state + sapphire.ST_CLI_PINS]
+				pname = mem64[t0 + idx * 8]
+				a0 = pname
+				invoke pin_find
+				if r0 == 0 then
+					arr = mem64[state + sapphire.ST_PINS]
+					if arr == 0 then
+						a0 = MAX_PINS * PIN_SIZE
+						invoke sys.alloc
+						arr = r0
+						mem64[state + sapphire.ST_PINS] = arr
+					end
+					slot = mem64[state + sapphire.ST_PIN_LEN]
+					if slot <s MAX_PINS then
+						t0 = slot
+						t0 <<= 6
+						t0 += arr
+						mem64[t0 + PIN_NAME] = pname
+						// Default to r15/x28 for slot 0, stepping down r14/x27..r12/x25 if multiple pins
+						t1 = 15
+						a1 = slot
+						if a1 <=u 3 then
+							t1 -= a1
+						end
+						mem64[t0 + PIN_REGS + 0] = t1
+						mem64[t0 + PIN_REGS + 8] = t1
+						mem64[t0 + PIN_REGS + 40] = t1
+						t1 = 28
+						if a1 <=u 8 then
+							t1 -= a1
+						end
+						mem64[t0 + PIN_REGS + 16] = t1
+						mem64[t0 + PIN_REGS + 24] = t1
+						mem64[t0 + PIN_REGS + 32] = t1
+						t1 = 0
+						mem64[t0 + PIN_LINE] = t1
+						slot += 1
+						mem64[state + sapphire.ST_PIN_LEN] = slot
+					end
+				end
+				idx += 1
+			end
+		end
+		ret
+	end
+.s_pin_rt: byte "rt", 0

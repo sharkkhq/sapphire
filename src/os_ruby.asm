@@ -111,6 +111,8 @@ ADVF_NO_FMT       = 8192
 ADVF_CHECK_UNEMITTED = 16384
 ADVF_FAILURES_ONLY = 32768
 ADVF_JSON         = 65536
+ADVF_STD_PIN      = 131072
+ADVF_FIX_CONTRACTS = 262144
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -323,8 +325,18 @@ struct State
 	dfg_hlocal_cap:  u64
 	stdin_buf:       u64
 	stdin_len:       u64
+	only_syms:       u64
+	only_len:        u64
+	only_cap:        u64
+	base_dir:        u64
+	cli_pins:        u64
+	cli_pin_len:     u64
+	cli_pin_cap:     u64
+	last_err_file:   u64
+	last_err_line:   u64
+	last_err_msg:    u64
 end
-assert State.SIZE == 1424
+assert State.SIZE == 1504
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -514,6 +526,16 @@ ST_REG_CAP         = State.reg_cap
 ST_CONTRACT_STEPS  = State.contract_steps
 ST_STDIN_BUF       = State.stdin_buf
 ST_STDIN_LEN       = State.stdin_len
+ST_ONLY_SYMS       = State.only_syms
+ST_ONLY_LEN        = State.only_len
+ST_ONLY_CAP        = State.only_cap
+ST_BASE_DIR        = State.base_dir
+ST_CLI_PINS        = State.cli_pins
+ST_CLI_PIN_LEN     = State.cli_pin_len
+ST_CLI_PIN_CAP     = State.cli_pin_cap
+ST_LAST_ERR_FILE   = State.last_err_file
+ST_LAST_ERR_LINE   = State.last_err_line
+ST_LAST_ERR_MSG    = State.last_err_msg
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1294,19 +1316,12 @@ host_main:
 						movi @t1, ADVF_JSON
 						t0 &= t1
 						if t0 ~= 0 then
-							a0 = 1
-							addr.near @a1, msg_json_asmerr_1
-							invoke sys.write_cstr
 							t0 = mem64[stack + frame.ti]
 							t0 <<= 3
 							t0 += cli.CFG_TARGETS
 							t1 = mem64[stack + frame.cfg]
-							a1 = mem64[t1 + t0]
-							a0 = 1
-							invoke sys.write_cstr
-							a0 = 1
-							addr.near @a1, msg_json_asmerr_2
-							invoke sys.write_cstr
+							a0 = mem64[t1 + t0]
+							invoke emit_json_asm_err
 						end
 					else
 						invoke advise.run_advise
@@ -1996,8 +2011,61 @@ msg_mat_comma:    byte ",", 0
 msg_mat_json_open: byte "{\"results\":[", 0
 msg_mat_json_ok:   byte "],\"ok\":true}\n", 0
 msg_mat_json_fail: byte "],\"ok\":false}\n", 0
-msg_json_asmerr_1: byte "{\"target\":\"", 0
-msg_json_asmerr_2: byte "\",\"ok\":false,\"error\":\"assembly failed\"}", 0
+contract emit_json_asm_err
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+
+align 4
+emit_json_asm_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0
+		let tgt @ abi.s0, msg @ abi.s1, file @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			tgt = a0
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+			addr.near @a0, msg_json_asmerr_1
+			invoke sys.out_cstr
+			a0 = tgt
+			invoke sys.out_json_cstr
+			addr.near @a0, msg_json_asmerr_2
+			invoke sys.out_cstr
+			msg = mem64[state + ST_LAST_ERR_MSG]
+			if msg ~= 0 then
+				file = mem64[state + ST_LAST_ERR_FILE]
+				if file ~= 0 then
+					addr.near @a0, msg_json_err_file
+					invoke sys.out_cstr
+					a0 = file
+					invoke sys.out_json_cstr
+					addr.near @a0, msg_json_err_line
+					invoke sys.out_cstr
+					a0 = mem64[state + ST_LAST_ERR_LINE]
+					invoke sys.out_dec
+				end
+				addr.near @a0, msg_json_err_msg
+				invoke sys.out_cstr
+				a0 = msg
+				invoke sys.out_json_cstr
+			end
+			a0 = '}'
+			invoke sys.out_push_byte
+			a0 = 1
+			a1 = mem64[state + ST_OUT_BUF]
+			a2 = mem64[state + ST_OUT_LEN]
+			invoke sys.write_fd
+		end
+		ret
+	end
+
+msg_json_asmerr_1: byte "{\"target\":", 0
+msg_json_asmerr_2: byte ",\"ok\":false,\"error\":\"assembly failed\"", 0
+msg_json_err_file: byte ",\"error_file\":", 0
+msg_json_err_line: byte ",\"error_line\":", 0
+msg_json_err_msg:  byte ",\"error_message\":", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0
@@ -4535,6 +4603,12 @@ diag_err:
 			mem64[state + sapphire.ST_ERR_COUNT] = errs
 			errs = mem64[state + sapphire.ST_DIAG_QUIET]
 			if errs == 0 then
+				errs = mem64[state + sapphire.ST_LAST_ERR_MSG]
+				if errs == 0 then
+					mem64[state + sapphire.ST_LAST_ERR_FILE] = file
+					mem64[state + sapphire.ST_LAST_ERR_LINE] = line
+					mem64[state + sapphire.ST_LAST_ERR_MSG] = msg
+				end
 				if file ~= 0 then
 					a0 = 2
 					a1 = file

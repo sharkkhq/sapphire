@@ -1013,14 +1013,27 @@ resolve_inc_path:
 				goto .rip_ret
 			end
 
-			// 3. Ordinary relative path: cur_dir -> -I dirs -> proj_root
+			// 3. Ordinary relative path: cur_dir (or --base-dir for stdin '-') -> -I dirs -> proj_root
 			a0 = rel
 			addr_stack @a1, frame.cands
 			invoke build_variant_cands
 
-			a0 = cur_file
-			invoke sys.path_dirname
-			cur_dir = r0
+			cur_dir = 0
+			t0 = mem64[state + sapphire.ST_BASE_DIR]
+			if t0 ~= 0 then
+				a0:32 = mem8[cur_file]
+				if a0:32 == '-' then
+					a0:32 = mem8[cur_file + 1]
+					if a0:32 == 0 then
+						cur_dir = t0
+					end
+				end
+			end
+			if cur_dir == 0 then
+				a0 = cur_file
+				invoke sys.path_dirname
+				cur_dir = r0
+			end
 			a0 = cur_dir
 			addr_stack @a1, frame.cands
 			invoke probe_dir_variants

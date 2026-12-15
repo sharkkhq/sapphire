@@ -66,32 +66,37 @@ OPT_FUZZ_COV         = 26
 OPT_KEEP_TMP         = 27
 OPT_FAILURES_ONLY    = 28
 OPT_JSON             = 29
-OPT_FIRST_VAL        = 30
-OPT_TARGET           = 30
-OPT_GPU              = 31
-OPT_EMIT             = 32
-OPT_STD              = 33
-OPT_INCLUDE          = 34
-OPT_DEFINE           = 35
-OPT_OUTPUT           = 36
-OPT_DEFOGGER         = 37
-OPT_MAP              = 38
-OPT_LIST             = 39
-OPT_DEPS             = 40
-OPT_REMAP            = 41
-OPT_HIDE             = 42
-OPT_FORMAT           = 43
-OPT_BITS             = 44
-OPT_ORG              = 45
-OPT_KEY              = 46
-OPT_TRUST            = 47
-OPT_PUBKEY           = 48
-OPT_REQ_TRUST        = 49
-OPT_SOURCE_ROOT      = 50
-OPT_OUT_DIR          = 51
-OPT_CONTRACT_STEPS   = 52
-OPT_FILTER           = 53
-OPT_QEMU             = 54
+OPT_STD_PIN          = 30
+OPT_FIX_CONTRACTS    = 31
+OPT_FIRST_VAL        = 32
+OPT_TARGET           = 32
+OPT_GPU              = 33
+OPT_EMIT             = 34
+OPT_STD              = 35
+OPT_INCLUDE          = 36
+OPT_DEFINE           = 37
+OPT_OUTPUT           = 38
+OPT_DEFOGGER         = 39
+OPT_MAP              = 40
+OPT_LIST             = 41
+OPT_DEPS             = 42
+OPT_REMAP            = 43
+OPT_HIDE             = 44
+OPT_FORMAT           = 45
+OPT_BITS             = 46
+OPT_ORG              = 47
+OPT_KEY              = 48
+OPT_TRUST            = 49
+OPT_PUBKEY           = 50
+OPT_REQ_TRUST        = 51
+OPT_SOURCE_ROOT      = 52
+OPT_OUT_DIR          = 53
+OPT_CONTRACT_STEPS   = 54
+OPT_FILTER           = 55
+OPT_QEMU             = 56
+OPT_ONLY             = 57
+OPT_PIN              = 58
+OPT_BASE_DIR         = 59
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -213,6 +218,22 @@ contract add_adv_hide
 	inputs    abi.arg0, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
 	stack_max 128
+	stack_net 0
+end
+
+contract add_only_syms
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract add_cli_pin
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -478,6 +499,147 @@ add_adv_hide:
 				cnt += 1
 				mem64[state + sapphire.ST_ADV_HIDE_LEN] = cnt
 			end
+		end
+		ret
+	end
+
+align 4
+// add_only_syms(arg0=csv_cstr) -> ret0=1 (ok) / 0 (empty segment)
+add_only_syms:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let p @ abi.s0, seg @ abi.s1, slen @ abi.s2, arr @ abi.s3, cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			p = a0
+			if p == 0 then
+				r0 = 0
+				goto .aos_ret
+			end
+			t0:32 = mem8[p]
+			if t0:32 == 0 then
+				r0 = 0
+				goto .aos_ret
+			end
+			.aos_seg:
+			seg = p
+			slen = 0
+			.aos_scan:
+			t0:32 = mem8[p]
+			if t0:32 == 0 then
+				goto .aos_have
+			end
+			if t0:32 == ',' then
+				goto .aos_have
+			end
+			p += 1
+			slen += 1
+			goto .aos_scan
+			.aos_have:
+			if slen == 0 then
+				r0 = 0
+				goto .aos_ret
+			end
+			// Copy segment into arena NUL-terminated cstr
+			a0 = slen
+			a0 += 1
+			invoke sys.alloc
+			a1 = r0
+			t0 = 0
+			while t0 <u slen do
+				t1:32 = mem8[seg + t0]
+				mem8[a1 + t0] = t1:32
+				t0 += 1
+			end
+			t1 = 0
+			mem8[a1 + slen] = t1:32
+			seg = a1
+			// Ensure capacity in ST_ONLY_SYMS (doubling, no cap)
+			cnt = mem64[state + sapphire.ST_ONLY_LEN]
+			t0 = mem64[state + sapphire.ST_ONLY_CAP]
+			if cnt >=u t0 then
+				if t0 == 0 then
+					t0 = 16
+				else
+					t0 <<= 1
+				end
+				a0 = t0
+				a0 <<= 3
+				mem64[state + sapphire.ST_ONLY_CAP] = t0
+				invoke sys.alloc
+				arr = r0
+				a1 = mem64[state + sapphire.ST_ONLY_SYMS]
+				t0 = 0
+				while t0 <u cnt do
+					t1 = mem64[a1 + t0 * 8]
+					mem64[arr + t0 * 8] = t1
+					t0 += 1
+				end
+				mem64[state + sapphire.ST_ONLY_SYMS] = arr
+			else
+				arr = mem64[state + sapphire.ST_ONLY_SYMS]
+			end
+			mem64[arr + cnt * 8] = seg
+			cnt += 1
+			mem64[state + sapphire.ST_ONLY_LEN] = cnt
+			t0:32 = mem8[p]
+			if t0:32 == ',' then
+				p += 1
+				goto .aos_seg
+			end
+			r0 = 1
+			.aos_ret:
+		end
+		ret
+	end
+
+align 4
+// add_cli_pin(arg0=pin_name_cstr) -> ret0=1 (ok) / 0 (invalid)
+add_cli_pin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let val @ abi.s0, arr @ abi.s1, cnt @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			val = a0
+			if val == 0 then
+				r0 = 0
+				goto .acp_ret
+			end
+			t0:32 = mem8[val]
+			if t0:32 == 0 then
+				r0 = 0
+				goto .acp_ret
+			end
+			cnt = mem64[state + sapphire.ST_CLI_PIN_LEN]
+			t0 = mem64[state + sapphire.ST_CLI_PIN_CAP]
+			if cnt >=u t0 then
+				if t0 == 0 then
+					t0 = 8
+				else
+					t0 <<= 1
+				end
+				a0 = t0
+				a0 <<= 3
+				mem64[state + sapphire.ST_CLI_PIN_CAP] = t0
+				invoke sys.alloc
+				arr = r0
+				a1 = mem64[state + sapphire.ST_CLI_PINS]
+				t0 = 0
+				while t0 <u cnt do
+					t1 = mem64[a1 + t0 * 8]
+					mem64[arr + t0 * 8] = t1
+					t0 += 1
+				end
+				mem64[state + sapphire.ST_CLI_PINS] = arr
+			else
+				arr = mem64[state + sapphire.ST_CLI_PINS]
+			end
+			mem64[arr + cnt * 8] = val
+			cnt += 1
+			mem64[state + sapphire.ST_CLI_PIN_LEN] = cnt
+			r0 = 1
+			.acp_ret:
 		end
 		ret
 	end
@@ -807,6 +969,31 @@ apply_extra_val_opt:
 						mem64[state + sapphire.ST_CONTRACT_STEPS] = r0
 						r0 = PARSE_OK
 					end
+				when OPT_ONLY then
+					a0 = val
+					invoke add_only_syms
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						r0 = PARSE_OK
+					end
+				when OPT_PIN then
+					a0 = val
+					invoke add_cli_pin
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						r0 = PARSE_OK
+					end
+				when OPT_BASE_DIR then
+					mem64[state + sapphire.ST_BASE_DIR] = val
+					r0 = PARSE_OK
 				else
 					r0 = PARSE_ERR
 			end
@@ -1009,6 +1196,16 @@ parse_verb_args:
 								mem64[cfg + CFG_FLAGS] = t0
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								movi @t1, sapphire.ADVF_JSON
+								t0 |= t1
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_STD_PIN then
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								movi @t1, sapphire.ADVF_STD_PIN
+								t0 |= t1
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_FIX_CONTRACTS then
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								movi @t1, sapphire.ADVF_FIX_CONTRACTS
 								t0 |= t1
 								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							else
@@ -1215,6 +1412,11 @@ str_o_check_unemit: byte "--check-unemitted", 0
 str_o_ct_steps:     byte "--contract-steps", 0
 str_o_fail_only:    byte "--failures-only", 0
 str_o_json:         byte "--json", 0
+str_o_only:         byte "--only", 0
+str_o_std_pin:      byte "--std-pin", 0
+str_o_pin:          byte "--pin", 0
+str_o_base_dir:     byte "--base-dir", 0
+str_o_fix_ct:       byte "--fix-contracts", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1299,6 +1501,11 @@ msg_usage:
 	byte "      --diff                  Preview fixes / formatting as unified diff (advise only)\n"
 	byte "      --all-files             Also apply fixes/formatting to imported local files (advise only)\n"
 	byte "      --check-unemitted       Auto-emit unemitted regions for standalone library validation\n"
+	byte "      --std-pin               Inject standard pin rt (r15/x28) for standalone std/ proofs\n"
+	byte "      --pin <NAME>            Inject synthetic pin (r15/x28) for standalone proofs (repeatable)\n"
+	byte "      --only <SYM[,SYM...]>   Scope verification to named symbol(s) (repeatable)\n"
+	byte "      --base-dir <DIR>        Base directory for relative imports when reading stdin '-'\n"
+	byte "      --fix-contracts         Auto-repair safe volatile clobber/stack_max contract drift (advise only)\n"
 	byte "      --contract-steps <N>    Override per-function contract analysis step budget (default: 32768)\n"
 	byte "      --failures-only         Suppress [PROVEN] contract lines (report only VIOLATED/UNPROVEN)\n"
 	byte "      --json                  Emit structured JSON output\n"
@@ -1412,6 +1619,11 @@ opt_tbl:
 	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
 	qword OPT_FAILURES_ONLY, 0,   str_o_fail_only - opt_tbl, 0,           VB_ADV
 	qword OPT_JSON,          0,   str_o_json - opt_tbl,     0,            VB_JSON
+	qword OPT_STD_PIN,       0,   str_o_std_pin - opt_tbl,  0,            VB_ADV
+	qword OPT_FIX_CONTRACTS, 0,   str_o_fix_ct - opt_tbl,   0,            VERB_ADVISE
+	qword OPT_ONLY,          0,   str_o_only - opt_tbl,     OF_VAL,       VB_ADV
+	qword OPT_PIN,           0,   str_o_pin - opt_tbl,      OF_VAL,       VB_ADV
+	qword OPT_BASE_DIR,      0,   str_o_base_dir - opt_tbl, OF_VAL,       VB_ASM
 	qword OPT_HIDE,      'H', str_o_hide - opt_tbl,      OF_VAL,          VB_ADV
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM

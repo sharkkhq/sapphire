@@ -96,14 +96,21 @@ AC_CT_LEN     = 128
 AC_CT_CAP     = 136
 AC_SIZE       = 144
 
-// ---- CtItem Layout (64 bytes, stride 1<<6) ----
-CTI_STATUS = 0      // 0=proven, 1=violated, 2=unproven
-CTI_MOD    = 8
-CTI_SYM    = 16
-CTI_FILE   = 24
-CTI_LINE   = 32
-CTI_DETAIL = 40
-CTI_SIZE   = 64
+// ---- CtItem Layout (128 bytes, stride 1<<7) ----
+CTI_STATUS     = 0      // 0=proven, 1=violated, 2=unproven
+CTI_MOD        = 8
+CTI_SYM        = 16
+CTI_FILE       = 24
+CTI_LINE       = 32
+CTI_DETAIL     = 40
+CTI_CAUSE_FILE = 48
+CTI_CAUSE_LINE = 56
+CTI_CAUSE_SYM  = 64
+CTI_ACT_CLOB   = 72
+CTI_PEAK_STACK = 80
+CTI_STACK_NET  = 88
+CTI_HAS_STATS  = 96
+CTI_SIZE       = 128
 
 // ============================================================================
 // Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
@@ -6081,6 +6088,21 @@ run_advise:
 				invoke advise_contracts.check_contracts
 			end
 
+			// When --only <sym> is active, restrict analysis to the targeted contract(s)
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			if t0 ~= 0 then
+				t0 = mem64[ctx + AC_CT_PROVEN]
+				t1 = mem64[ctx + AC_CT_VIOL]
+				t0 += t1
+				t1 = mem64[ctx + AC_CT_UNPROV]
+				t0 += t1
+				if t0 == 0 then
+					a0 = ctx
+					invoke push_only_no_match
+				end
+				goto .ra_after_sweeps
+			end
+
 			// Cross-target alias clobbers run under `check`, default `advise`, and `advise --lint` (not `--pin-safe` or `--fmt` alone)
 			t0 = mem64[stack + frame.run_proven]
 			if t0 == 0 then
@@ -6159,8 +6181,13 @@ run_advise:
 			end
 
 			// 4b2. Formatting check & composed actuation (edits -> optional format -> actuate ONCE)
+			.ra_after_sweeps:
 			a0 = ctx
 			u0 = mem64[stack + frame.run_fmt]
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			if t0 ~= 0 then
+				u0 = 0
+			end
 			invoke advise_fmt.check_and_format
 
 			// 4c. Deterministic ordering by (file, line, rule_id)
@@ -6313,6 +6340,50 @@ contract emit_json_report
 	stack_net 0
 end
 
+contract push_only_no_match
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// push_only_no_match(arg0=AdviseCtx*) — records finding when --only matched zero contracts
+push_only_no_match:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, fpath @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(fd: u8[64]), align 16
+			ctx = a0
+			fpath = 0
+			t0 = mem64[state + sapphire.ST_MOD_LEN]
+			if t0 ~= 0 then
+				a0 = 0
+				invoke core.mod_ptr
+				fpath = mem64[r0 + sapphire.MOD_PATH]
+			end
+			addr.near @t0, d_r_only_nm
+			mem64[stack + frame.fd + FD_RULE] = t0
+			mem64[stack + frame.fd + FD_FILE] = fpath
+			t0 = 1
+			mem64[stack + frame.fd + FD_LINE] = t0
+			addr.near @t0, d_s_only_nm_msg
+			mem64[stack + frame.fd + FD_MSG] = t0
+			addr.near @t0, d_s_only_nm_act
+			mem64[stack + frame.fd + FD_ACT] = t0
+			addr.near @t0, d_s_only_nm_can
+			mem64[stack + frame.fd + FD_CAN] = t0
+			addr.near @t0, d_s_only_nm_evs
+			mem64[stack + frame.fd + FD_EVS] = t0
+			addr.near @t0, d_s_only_nm_cs
+			mem64[stack + frame.fd + FD_CS] = t0
+			a0 = ctx
+			addr_stack @a1, frame.fd
+			invoke push_finding_rec
+		end
+		ret
+	end
+
 align 4
 // emit_json_report(arg0=AdviseCtx*, arg1=rc) — emits structured JSON object into ST_OUT_BUF (no trailing newline)
 emit_json_report:
@@ -6374,7 +6445,7 @@ emit_json_report:
 					invoke sys.out_push_byte
 				end
 				cur = idx
-				cur <<= 6
+				cur <<= 7
 				t0 = mem64[ctx + AC_CT_ITEMS]
 				cur += t0
 				addr.near @a0, j_s_ct_st
@@ -6408,6 +6479,54 @@ emit_json_report:
 				invoke sys.out_cstr
 				a0 = mem64[cur + CTI_DETAIL]
 				invoke sys.out_json_cstr
+				t0 = mem64[cur + CTI_HAS_STATS]
+				if t0 ~= 0 then
+					t1 = mem64[cur + CTI_ACT_CLOB]
+					if t1 ~= 0 then
+						addr.near @a0, j_s_ct_aclob
+						invoke sys.out_cstr
+						a0 = t1
+						invoke sys.out_json_cstr
+					end
+					addr.near @a0, j_s_ct_speak
+					invoke sys.out_cstr
+					a0 = mem64[cur + CTI_PEAK_STACK]
+					invoke sys.out_dec
+					addr.near @a0, j_s_ct_snet
+					invoke sys.out_cstr
+					t0 = mem64[cur + CTI_STACK_NET]
+					if t0 <s 0 then
+						a0 = '-'
+						invoke sys.out_push_byte
+						t0 = mem64[cur + CTI_STACK_NET]
+						a0 = 0
+						a0 -= t0
+					else
+						a0 = t0
+					end
+					invoke sys.out_dec
+				end
+				t0 = mem64[cur + CTI_CAUSE_LINE]
+				if t0 ~= 0 then
+					t1 = mem64[cur + CTI_CAUSE_FILE]
+					if t1 ~= 0 then
+						addr.near @a0, j_s_ct_cfile
+						invoke sys.out_cstr
+						a0 = t1
+						invoke sys.out_json_cstr
+					end
+					addr.near @a0, j_s_ct_cline
+					invoke sys.out_cstr
+					a0 = mem64[cur + CTI_CAUSE_LINE]
+					invoke sys.out_dec
+					t1 = mem64[cur + CTI_CAUSE_SYM]
+					if t1 ~= 0 then
+						addr.near @a0, j_s_ct_csym
+						invoke sys.out_cstr
+						a0 = t1
+						invoke sys.out_json_cstr
+					end
+				end
 				a0 = '}'
 				invoke sys.out_push_byte
 				idx += 1
@@ -6496,6 +6615,12 @@ j_s_ct_sym:   byte ",\"symbol\":", 0
 j_s_ct_file:  byte ",\"file\":", 0
 j_s_ct_line:  byte ",\"line\":", 0
 j_s_ct_det:   byte ",\"detail\":", 0
+j_s_ct_aclob: byte ",\"actual_clobbers\":", 0
+j_s_ct_speak: byte ",\"peak_stack\":", 0
+j_s_ct_snet:  byte ",\"stack_net\":", 0
+j_s_ct_cfile: byte ",\"cause_file\":", 0
+j_s_ct_cline: byte ",\"cause_line\":", 0
+j_s_ct_csym:  byte ",\"cause_symbol\":", 0
 j_s_finds:    byte "],\"findings\":[", 0
 j_s_fd_file:  byte "{\"file\":", 0
 j_s_fd_rule:  byte ",\"rule\":", 0
@@ -6520,3 +6645,9 @@ d_s_sum_prov: byte " proven, ", 0
 d_s_sum_viol: byte " violated, ", 0
 d_s_sum_unpr: byte " unproven, ", 0
 d_s_sum_find: byte " findings\n", 0
+d_r_only_nm:     byte "only-no-match", 0
+d_s_only_nm_msg: byte "No contract matched --only filter (check symbol name or add --check-unemitted).", 0
+d_s_only_nm_act: byte "0 contracts matched --only filter", 0
+d_s_only_nm_can: byte "pass an exact contract name or module.symbol name to --only", 0
+d_s_only_nm_evs: byte "prevents silent false-pass when a --only filter has a typo or targets an unemitted region", 0
+d_s_only_nm_cs:  byte "verification soundness", 0

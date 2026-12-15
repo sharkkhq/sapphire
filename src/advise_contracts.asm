@@ -4,25 +4,39 @@
 // Internal Parameter Records & Shared Context Layouts
 // ============================================================================
 
-// PrintContractLineArgs (56 bytes, module-private)
+// PrintContractLineArgs (112 bytes, module-private)
 struct PrintContractLineArgs
-	ctx:    u64
-	status: u64
-	mod:    u64
-	sym:    u64
-	file:   u64
-	line:   u64
-	detail: u64
+	ctx:        u64
+	status:     u64
+	mod:        u64
+	sym:        u64
+	file:       u64
+	line:       u64
+	detail:     u64
+	cause_file: u64
+	cause_line: u64
+	cause_sym:  u64
+	act_clob:   u64
+	peak_stack: u64
+	stack_net:  u64
+	has_stats:  u64
 end
-assert PrintContractLineArgs.SIZE == 56
-PCLA_CTX    = PrintContractLineArgs.ctx
-PCLA_STATUS = PrintContractLineArgs.status
-PCLA_MOD    = PrintContractLineArgs.mod
-PCLA_SYM    = PrintContractLineArgs.sym
-PCLA_FILE   = PrintContractLineArgs.file
-PCLA_LINE   = PrintContractLineArgs.line
-PCLA_DETAIL = PrintContractLineArgs.detail
-PCLA_SIZE   = PrintContractLineArgs.SIZE
+assert PrintContractLineArgs.SIZE == 112
+PCLA_CTX        = PrintContractLineArgs.ctx
+PCLA_STATUS     = PrintContractLineArgs.status
+PCLA_MOD        = PrintContractLineArgs.mod
+PCLA_SYM        = PrintContractLineArgs.sym
+PCLA_FILE       = PrintContractLineArgs.file
+PCLA_LINE       = PrintContractLineArgs.line
+PCLA_DETAIL     = PrintContractLineArgs.detail
+PCLA_CAUSE_FILE = PrintContractLineArgs.cause_file
+PCLA_CAUSE_LINE = PrintContractLineArgs.cause_line
+PCLA_CAUSE_SYM  = PrintContractLineArgs.cause_sym
+PCLA_ACT_CLOB   = PrintContractLineArgs.act_clob
+PCLA_PEAK_STACK = PrintContractLineArgs.peak_stack
+PCLA_STACK_NET  = PrintContractLineArgs.stack_net
+PCLA_HAS_STATS  = PrintContractLineArgs.has_stats
+PCLA_SIZE       = PrintContractLineArgs.SIZE
 
 // PushFindingArgs (72 bytes, module-private adapter for advise.push_finding)
 struct PushFindingArgs
@@ -475,7 +489,15 @@ end
 contract check_callback_vtables
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 1536
+	stack_max 1664
+	stack_net 0
+end
+
+contract sym_matches_only
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
 	stack_net 0
 end
 contract cc_step_a64_mem
@@ -2530,12 +2552,12 @@ print_contract_line:
 						a2 <<= 1
 					end
 					a0 = a2
-					a0 <<= 6
+					a0 <<= 7
 					mem64[ctx + advise.AC_CT_CAP] = a2
 					invoke sys.alloc
 					a1 = mem64[ctx + advise.AC_CT_ITEMS]
 					a2 = mem64[ctx + advise.AC_CT_LEN]
-					a2 <<= 6
+					a2 <<= 7
 					a3 = r0
 					t0 = 0
 					while t0 <u a2 do
@@ -2547,7 +2569,7 @@ print_contract_line:
 				end
 				a1 = mem64[ctx + advise.AC_CT_LEN]
 				t0 = a1
-				t0 <<= 6
+				t0 <<= 7
 				a2 = mem64[ctx + advise.AC_CT_ITEMS]
 				a2 += t0
 				mem64[a2 + advise.CTI_STATUS] = st_code
@@ -2561,6 +2583,20 @@ print_contract_line:
 				mem64[a2 + advise.CTI_LINE] = t0
 				t0 = mem64[args + PCLA_DETAIL]
 				mem64[a2 + advise.CTI_DETAIL] = t0
+				t0 = mem64[args + PCLA_CAUSE_FILE]
+				mem64[a2 + advise.CTI_CAUSE_FILE] = t0
+				t0 = mem64[args + PCLA_CAUSE_LINE]
+				mem64[a2 + advise.CTI_CAUSE_LINE] = t0
+				t0 = mem64[args + PCLA_CAUSE_SYM]
+				mem64[a2 + advise.CTI_CAUSE_SYM] = t0
+				t0 = mem64[args + PCLA_ACT_CLOB]
+				mem64[a2 + advise.CTI_ACT_CLOB] = t0
+				t0 = mem64[args + PCLA_PEAK_STACK]
+				mem64[a2 + advise.CTI_PEAK_STACK] = t0
+				t0 = mem64[args + PCLA_STACK_NET]
+				mem64[a2 + advise.CTI_STACK_NET] = t0
+				t0 = mem64[args + PCLA_HAS_STATS]
+				mem64[a2 + advise.CTI_HAS_STATS] = t0
 				a1 += 1
 				mem64[ctx + advise.AC_CT_LEN] = a1
 				goto .pcl_done
@@ -2794,7 +2830,7 @@ check_callback_vtables:
 		if t0 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[56], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[112], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
 			ctx = a0
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			mem64[stack + frame.stmt_len] = t0
@@ -2984,6 +3020,14 @@ check_callback_vtables:
 				mem64[stack + frame.rep_sym] = t0
 				.ccv_emit:
 				// Emit print_contract_line & finding according to status (0=ok, 1=viol, 2=unp)
+				t0 = 0
+				mem64[stack + frame.pcla + PCLA_CAUSE_FILE] = t0
+				mem64[stack + frame.pcla + PCLA_CAUSE_LINE] = t0
+				mem64[stack + frame.pcla + PCLA_CAUSE_SYM] = t0
+				mem64[stack + frame.pcla + PCLA_ACT_CLOB] = t0
+				mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
+				mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
+				mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
 				mem64[stack + frame.pcla + PCLA_CTX] = ctx
 				t0 = mem64[stack + frame.rep_mod]
 				mem64[stack + frame.pcla + PCLA_MOD] = t0
@@ -8165,9 +8209,17 @@ cc_eval_and_report:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, sb @ abi.s2, det @ abi.s3, mod_nm @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[56], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[112], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
 			ccc = a0
 			cd = mem64[ccc + CCC_CD]
+			t0 = 0
+			mem64[stack + frame.pcla + PCLA_CAUSE_FILE] = t0
+			mem64[stack + frame.pcla + PCLA_CAUSE_LINE] = t0
+			mem64[stack + frame.pcla + PCLA_CAUSE_SYM] = t0
+			mem64[stack + frame.pcla + PCLA_ACT_CLOB] = t0
+			mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
+			mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
+			mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
 
 			// Step limit check
 			t0 = mem64[ccc + CCC_STEPS]
@@ -8291,12 +8343,26 @@ cc_eval_and_report:
 			// PROVEN
 			invoke advise.sb_begin
 			sb = r0
-			addr.near @a0, d_s_ct_p1
-			invoke advise.sb_cstr
 			a0 = mem64[ccc + CCC_ACT_REGS]
 			a1 = mem64[ccc + CCC_ACT_VECS]
 			a2 = mem64[ccc + CCC_ACT_FLAGS]
 			invoke advise.sb_reg_mask
+			a0 = sb
+			invoke advise.sb_end
+			mem64[stack + frame.pcla + PCLA_ACT_CLOB] = r0
+			t0 = mem64[ccc + CCC_PEAK_STACK]
+			mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
+			t0 = mem64[ccc + CCC_ACT_NET]
+			mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
+			t0 = 1
+			mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
+
+			invoke advise.sb_begin
+			sb = r0
+			addr.near @a0, d_s_ct_p1
+			invoke advise.sb_cstr
+			a0 = mem64[stack + frame.pcla + PCLA_ACT_CLOB]
+			invoke advise.sb_cstr
 			addr.near @a0, d_s_ct_p2
 			invoke advise.sb_cstr
 			a0 = mem64[stack + frame.perm_r]
@@ -8568,6 +8634,10 @@ cc_eval_and_report:
 						end
 						det = mem64[ccc + CCC_READ_VIOL_ST]
 						if det ~= 0 then
+							t0 = mem64[det + sapphire.SN_FILE]
+							mem64[stack + frame.pcla + PCLA_CAUSE_FILE] = t0
+							t0 = mem64[det + sapphire.SN_LINE]
+							mem64[stack + frame.pcla + PCLA_CAUSE_LINE] = t0
 							addr.near @a0, d_s_ct_at
 							invoke advise.sb_cstr
 							a0 = mem64[det + sapphire.SN_FILE]
@@ -8612,6 +8682,13 @@ cc_eval_and_report:
 									if mod_nm ~= 0 then
 										t0:32 = mem8[mod_nm]
 										if t0 ~= 0 then
+											t0 = mem64[det + sapphire.SN_FILE]
+											if t0 ~= 0 then
+												mem64[stack + frame.pcla + PCLA_CAUSE_FILE] = t0
+											end
+											t0 = mem64[det + sapphire.SN_LINE]
+											mem64[stack + frame.pcla + PCLA_CAUSE_LINE] = t0
+											mem64[stack + frame.pcla + PCLA_CAUSE_SYM] = mod_nm
 											addr.near @a0, d_s_ct_clob1
 											invoke advise.sb_cstr
 											a0 = mod_nm
@@ -8641,6 +8718,24 @@ cc_eval_and_report:
 			a0 = sb
 			invoke advise.sb_end
 			det = r0
+
+			// Format actual clobber mask + stack stats for structured JSON output
+			invoke advise.sb_begin
+			sb = r0
+			a0 = mem64[ccc + CCC_ACT_REGS]
+			a1 = mem64[ccc + CCC_ACT_VECS]
+			a2 = mem64[ccc + CCC_ACT_FLAGS]
+			invoke advise.sb_reg_mask
+			a0 = sb
+			invoke advise.sb_end
+			mem64[stack + frame.pcla + PCLA_ACT_CLOB] = r0
+			t0 = mem64[ccc + CCC_PEAK_STACK]
+			mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
+			t0 = mem64[ccc + CCC_ACT_NET]
+			mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
+			t0 = 1
+			mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
+
 			a0 = mem64[cd + sapphire.CT_MOD]
 			invoke core.mod_ptr
 			mod_nm = mem64[r0 + sapphire.MOD_NAME]
@@ -9052,6 +9147,60 @@ cc_check_redzone:
 	end
 
 align 4
+align 4
+// sym_matches_only(arg0=mod_name_cstr, arg1=sym_name_cstr) -> ret0=1 if matches any --only entry
+sym_matches_only:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let mod_nm @ abi.s0, sym_nm @ abi.s1, idx @ abi.s2, cnt @ abi.s3, pat @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			mod_nm = a0
+			sym_nm = a1
+			cnt = mem64[state + sapphire.ST_ONLY_LEN]
+			idx = 0
+			while idx <u cnt do
+				t0 = mem64[state + sapphire.ST_ONLY_SYMS]
+				pat = mem64[t0 + idx * 8]
+				// 1. Direct match against sym_name
+				a0 = pat
+				a1 = sym_nm
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = 1
+					goto .smo_ret
+				end
+				// 2. Qualified match against mod_name.sym_name
+				if mod_nm ~= 0 then
+					a0 = pat
+					a1 = mod_nm
+					invoke advise.str_has_prefix
+					if r0 ~= 0 then
+						a0 = mod_nm
+						invoke sys.strlen
+						t0 = pat
+						t0 += r0
+						t1:32 = mem8[t0]
+						if t1:32 == '.' then
+							a0 = t0
+							a0 += 1
+							a1 = sym_nm
+							invoke sys.streq
+							if r0 ~= 0 then
+								r0 = 1
+								goto .smo_ret
+							end
+						end
+					end
+				end
+				idx += 1
+			end
+			r0 = 0
+			.smo_ret:
+		end
+		ret
+	end
+
 // check_contracts(arg0=AdviseCtx*)
 // Deferred contract in src/ (calls uncontracted advise.*).
 check_contracts:
@@ -9060,7 +9209,7 @@ check_contracts:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[112]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -9228,6 +9377,19 @@ check_contracts:
 				goto .cc_next
 			end
 
+			// Optional --only <sym[,sym...]> scope filter (ct_ht remains full for sound interprocedural calls)
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			if t0 ~= 0 then
+				a0 = mem64[cd + sapphire.CT_MOD]
+				invoke core.mod_ptr
+				a0 = mem64[r0 + sapphire.MOD_NAME]
+				a1 = mem64[cd + sapphire.CT_NAME]
+				invoke sym_matches_only
+				if r0 == 0 then
+					goto .cc_next
+				end
+			end
+
 			// Look up ordinary symbol (following canonical aliases)
 			a0 = mem64[cd + sapphire.CT_MOD]
 			a1 = mem64[cd + sapphire.CT_NAME]
@@ -9282,6 +9444,14 @@ check_contracts:
 				invoke core.mod_ptr
 				t0 = mem64[r0 + sapphire.MOD_NAME]
 				mem64[stack + frame.pcla + PCLA_MOD] = t0
+				t0 = 0
+				mem64[stack + frame.pcla + PCLA_CAUSE_FILE] = t0
+				mem64[stack + frame.pcla + PCLA_CAUSE_LINE] = t0
+				mem64[stack + frame.pcla + PCLA_CAUSE_SYM] = t0
+				mem64[stack + frame.pcla + PCLA_ACT_CLOB] = t0
+				mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
+				mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
+				mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
 				t0 = mem64[ccc + CCC_CTX]
 				mem64[stack + frame.pcla + PCLA_CTX] = t0
 				addr.near @t0, s_st_unpr
@@ -10035,8 +10205,11 @@ check_contracts:
 			goto .wlp_17
 
 			.cc_done:
-			a0 = mem64[ccc + CCC_CTX]
-			invoke check_callback_vtables
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			if t0 == 0 then
+				a0 = mem64[ccc + CCC_CTX]
+				invoke check_callback_vtables
+			end
 		end
 		ret
 	end

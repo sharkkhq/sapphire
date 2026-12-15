@@ -206,6 +206,7 @@ assemble_file:
 			mem64[state + sapphire.ST_EV_RREG] = t0
 
 			// Parse root file (default bits = 64)
+			invoke core_abi.inject_cli_pins
 			a0 = p0
 			a1 = p0
 			a2 = 0
