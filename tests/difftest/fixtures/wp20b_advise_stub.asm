@@ -26,7 +26,24 @@ AC_CT_HDR    = 48
 AC_CT_PROVEN = 56
 AC_CT_VIOL   = 64
 AC_CT_UNPROV = 72
-AC_SIZE      = 80
+AC_CT_ITEMS  = 120
+AC_CT_LEN    = 128
+AC_CT_CAP    = 136
+AC_SIZE      = 144
+
+CTI_STATUS    = 0
+CTI_MOD       = 8
+CTI_SYM       = 16
+CTI_FILE      = 24
+CTI_LINE      = 32
+CTI_DETAIL    = 40
+CTI_ACT_CLOB  = 48
+CTI_PEAK_STK  = 56
+CTI_STACK_NET = 64
+CTI_CAUSE_F   = 72
+CTI_CAUSE_L   = 80
+CTI_CAUSE_S   = 88
+CTI_SIZE      = 128
 
 contract eval_pure_i64
     inputs    abi.arg0, abi.arg1, state

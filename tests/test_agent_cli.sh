@@ -60,13 +60,13 @@ end
 emit text
 EOF
 
-# Default `check` (no --contracts) must show [VIOLATED] bad_fn and NOT [PROVEN] good_fn
+# Default `check` (no --contracts) reports [contract-violation] finding and suppresses [PROVEN] noise
 set +e
 OUT_DEF="$("$KY" check --target sysv_x64 "$TMP/mixed.asm" 2>&1)"
 RC_DEF=$?
 set -e
 [ "$RC_DEF" -ne 0 ] || fail "check should exit non-zero on violation"
-printf '%s\n' "$OUT_DEF" | grep -qF '[VIOLATED] mixed.bad_fn' || fail "default check missing [VIOLATED]: $OUT_DEF"
+printf '%s\n' "$OUT_DEF" | grep -qF '[contract-violation]' || fail "default check missing [contract-violation]: $OUT_DEF"
 if printf '%s\n' "$OUT_DEF" | grep -qF '[PROVEN  ] mixed.good_fn'; then
 	fail "default check should suppress [PROVEN] lines"
 fi
