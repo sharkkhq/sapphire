@@ -593,12 +593,12 @@ run_version:
 .s_qnl:     byte "\"\n", 0
 .s_vt1:     byte "hydro_version = \"", 0
 .s_vt2:     byte "\"\ncommit = \"dev\"\nbinary_blake3 = \"", 0
-.s_vt3:     byte "\"\ntargets = [\"portable\", \"aapcs64\", \"sysv_x64\"]\n", 0
+.s_vt3:     byte "\"\ntargets = [\"portable\", \"aapcs64\", \"sysv_x64\", \"darwin_a64\", \"darwin_x64\", \"win64_x64\", \"win64_a64\"]\n", 0
 .s_vt_sv:   byte "stdlib_version = \"", 0
 .s_vt_sm:   byte "stdlib_merkle = \"", 0
 .s_vh1:     byte "hydro ", 0
 .s_vh2:     byte " (dev)\nbinary_blake3: ", 0
-.s_vh3:     byte "\ntargets: portable, aapcs64, sysv_x64\n", 0
+.s_vh3:     byte "\ntargets: portable, aapcs64, sysv_x64, darwin_a64, darwin_x64, win64_x64, win64_a64\n", 0
 .s_vh_std:  byte "stdlib: ", 0
 .s_vh_mk:   byte " (merkle ", 0
 
@@ -804,11 +804,13 @@ host_main:
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.cmd_mode]
                     if a0 ~= defs.CMD_COMPILE then
-                        a0 = 2
-                        addr.near @a1, .s_err_target_cmd
-                        invoke sys.write_cstr
-                        r0 = 1
-                        goto .done
+                        if a0 ~= defs.CMD_CHECK then
+                            a0 = 2
+                            addr.near @a1, .s_err_target_cmd
+                            invoke sys.write_cstr
+                            r0 = 1
+                            goto .done
+                        end
                     end
                     idx += 1
                     if idx >=s s_argc then
@@ -831,11 +833,13 @@ host_main:
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.cmd_mode]
                     if a0 ~= defs.CMD_COMPILE then
-                        a0 = 2
-                        addr.near @a1, .s_err_target_cmd
-                        invoke sys.write_cstr
-                        r0 = 1
-                        goto .done
+                        if a0 ~= defs.CMD_CHECK then
+                            a0 = 2
+                            addr.near @a1, .s_err_target_cmd
+                            invoke sys.write_cstr
+                            r0 = 1
+                            goto .done
+                        end
                     end
                     a0 = cur_arg
                     addr.near @a1, .s_abi_aapcs64
@@ -865,11 +869,35 @@ host_main:
                                     a0 = defs.ABI_DARWIN_A64
                                     mem64[stack + frame.abi_mode] = a0
                                 else
-                                    a0 = 2
-                                    addr.near @a1, .s_err_target_val
-                                    invoke sys.write_cstr
-                                    r0 = 1
-                                    goto .done
+                                    a0 = cur_arg
+                                    addr.near @a1, .s_abi_win64_x64
+                                    invoke cstr_eq
+                                    if r0 ~= 0 then
+                                        a0 = defs.ABI_WIN64_X64
+                                        mem64[stack + frame.abi_mode] = a0
+                                    else
+                                        a0 = cur_arg
+                                        addr.near @a1, .s_abi_win64_a64
+                                        invoke cstr_eq
+                                        if r0 ~= 0 then
+                                            a0 = defs.ABI_WIN64_A64
+                                            mem64[stack + frame.abi_mode] = a0
+                                        else
+                                            a0 = cur_arg
+                                            addr.near @a1, .s_abi_darwin_x64
+                                            invoke cstr_eq
+                                            if r0 ~= 0 then
+                                                a0 = defs.ABI_DARWIN_X64
+                                                mem64[stack + frame.abi_mode] = a0
+                                            else
+                                                a0 = 2
+                                                addr.near @a1, .s_err_target_val
+                                                invoke sys.write_cstr
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
                                 end
                             end
                         end
@@ -1215,14 +1243,17 @@ host_main:
 .s_abi_sysv_x64:   byte "sysv_x64", 0
 .s_abi_portable:   byte "portable", 0
 .s_abi_darwin_a64: byte "darwin_a64", 0
+.s_abi_win64_x64:  byte "win64_x64", 0
+.s_abi_win64_a64:  byte "win64_a64", 0
+.s_abi_darwin_x64: byte "darwin_x64", 0
 .s_ok:             byte "ok\n", 0
 .s_err_cmd:        byte "hydro: unknown command\n", 0
 .s_err_opt:        byte "hydro: unknown option\n", 0
 .s_err_o_arg:      byte "hydro: missing argument for -o/--output\n", 0
 .s_err_o_check:    byte "hydro: -o/--output is not valid for check\n", 0
 .s_err_target_arg: byte "hydro: missing argument for -t/--target\n", 0
-.s_err_target_cmd: byte "hydro: -t/--target is only valid for compile\n", 0
-.s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, sysv_x64, or darwin_a64)\n", 0
+.s_err_target_cmd: byte "hydro: -t/--target is only valid for compile and check\n", 0
+.s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, sysv_x64, darwin_a64, darwin_x64, win64_x64, or win64_a64)\n", 0
 .s_err_I_arg:      byte "hydro: missing argument for -I/--include\n", 0
 .s_err_I_max:      byte "hydro: too many -I/--include directories\n", 0
 .s_err_S_arg:      byte "hydro: missing argument for -S/--std\n", 0
@@ -1231,9 +1262,9 @@ host_main:
 .s_err_read:       byte "hydro: failed to read input file\n", 0
 .s_usage:
     byte "Usage:\n"
-    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64] [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
-    byte "  hydro check   <in.hydro> [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro check   <in.hydro> [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
     byte "  hydro version [--toml] [-S, --std <dir>]\n"
     byte "  hydro -h, --help\n", 0

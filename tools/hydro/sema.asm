@@ -345,6 +345,8 @@ m_c_ret2:       byte "C ABI function cannot return 2 values", 0
 m_agg_sig:      byte "aggregate struct/array cannot be passed or returned by value (use *T or *const T)", 0
 m_agg_const:    byte "const declaration requires scalar integer, bool, or enum type", 0
 m_agg_asm:      byte "asm portable bindings require scalar/pointer operands (not aggregate struct/array)", 0
+m_asm_arg45:    byte "abi.arg4/abi.arg5 are unavailable on win64_x64 and portable targets (use abi.arg0..3)", 0
+m_c_float:      byte "export/extern \"c\" functions do not marshal f32/f64 in FP/XMM registers (pass via *f32/*f64 or u32/u64 bits)", 0
 m_uninit_use:   byte "use of uninitialized local", 0
 m_uninit_noty:  byte "uninitialized local requires explicit type annotation", 0
 m_nil_noty:     byte "cannot infer pointer type from untyped nil", 0
@@ -3958,6 +3960,18 @@ check_expr:
 
             .arg_done:
                 t0 = mem64[stack + frame.tmp1]
+                t1 = mem64[t0 + defs.Sym.val]
+                if t1 >=u 5 then
+                    t1 = mem64[state + defs.State.cur_fn_node]
+                    if t1 ~= 0 then
+                        a0 := t1
+                        invoke parser.node_ptr
+                        t1:32 = mem32[r0 + defs.AstNode.flags]
+                        t1 |= defs.NFLG_HAS_WIDE_CALL
+                        mem32[r0 + defs.AstNode.flags] = t1:32
+                    end
+                    t0 = mem64[stack + frame.tmp1]
+                end
                 s_res:32 = mem32[t0 + defs.Sym.type_id]
                 goto .store
             end
@@ -5322,6 +5336,23 @@ check_stmt:
                 invoke parser.node_ptr
                 t1:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.tmp1] = t1
+                t0 = mem64[r0 + defs.AstNode.val]
+                if t0 == defs.ASM_ROLE_ARG4 then
+                    goto .asm_in_chk_abi
+                elseif t0 == defs.ASM_ROLE_ARG5 then
+                .asm_in_chk_abi:
+                    t1 = mem64[state + defs.State.target_abi]
+                    if t1 == defs.ABI_PORTABLE then
+                        goto .asm_in_bad_role
+                    elseif t1 == defs.ABI_WIN64_X64 then
+                    .asm_in_bad_role:
+                        mem64[stack + frame.tmp2] = r0
+                        a0 := s_line
+                        addr.near @a1, m_asm_arg45
+                        invoke sys.diag_err
+                        r0 = mem64[stack + frame.tmp2]
+                    end
+                end
                 a0:32 = mem32[r0 + defs.AstNode.a]
                 a1 = 0
                 invoke check_expr
@@ -5352,6 +5383,23 @@ check_stmt:
                 invoke parser.node_ptr
                 t1:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.tmp1] = t1
+                t0 = mem64[r0 + defs.AstNode.val]
+                if t0 == defs.ASM_ROLE_ARG4 then
+                    goto .asm_out_chk_abi
+                elseif t0 == defs.ASM_ROLE_ARG5 then
+                .asm_out_chk_abi:
+                    t1 = mem64[state + defs.State.target_abi]
+                    if t1 == defs.ABI_PORTABLE then
+                        goto .asm_out_bad_role
+                    elseif t1 == defs.ABI_WIN64_X64 then
+                    .asm_out_bad_role:
+                        mem64[stack + frame.tmp2] = r0
+                        a0 := s_line
+                        addr.near @a1, m_asm_arg45
+                        invoke sys.diag_err
+                        r0 = mem64[stack + frame.tmp2]
+                    end
+                end
                 a0:32 = mem32[r0 + defs.AstNode.a]
                 if a0 ~= 0 then
                     invoke parser.node_ptr
@@ -5691,6 +5739,7 @@ collect_types:
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_C
                             t1 |= defs.SFLG_WIDE_CLOBBERS
+                            t1 |= defs.SFLG_FP_CLOBBERS
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_ASM
@@ -6003,6 +6052,7 @@ collect_decls:
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_C
                             t1 |= defs.SFLG_WIDE_CLOBBERS
+                            t1 |= defs.SFLG_FP_CLOBBERS
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_ASM
@@ -6350,19 +6400,29 @@ layout_structs:
                     end
                 end
 
-                // Reject 2 returns on export "c" / extern "c"
-                r0 = mem64[stack + frame.falign]
-                if r0 ~= defs.TY_ID_VOID then
-                    t0:32 = mem32[s_np + defs.AstNode.flags]
-                    t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
-                    if t0 ~= 0 then
+                // Reject 2 returns and f32/f64 returns on export "c" / extern "c"
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
+                if t0 ~= 0 then
+                    r0 = mem64[stack + frame.falign]
+                    if r0 ~= defs.TY_ID_VOID then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_c_ret2
                         invoke sys.diag_err
                     end
+                    a0 = mem64[stack + frame.fsize]
+                    if a0 ~= 0 then
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        if t0 == defs.TY_FLOAT then
+                            a0:32 = mem32[s_np + defs.AstNode.line]
+                            addr.near @a1, m_c_float
+                            invoke sys.diag_err
+                        end
+                    end
                 end
 
-                // Resolve param types and count params (reject aggregate struct/array by-value params)
+                // Resolve param types and count params (reject aggregate struct/array by-value params, and f32/f64 on C ABI)
                 t0 = 0
                 mem64[stack + frame.fcnt] = t0
                 t0:32 = mem32[s_np + defs.AstNode.a]
@@ -6389,6 +6449,14 @@ layout_structs:
                         a0:32 = mem32[s_tmp + defs.AstNode.line]
                         addr.near @a1, m_agg_sig
                         invoke sys.diag_err
+                    elseif t0 == defs.TY_FLOAT then
+                        t0:32 = mem32[s_np + defs.AstNode.flags]
+                        t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
+                        if t0 ~= 0 then
+                            a0:32 = mem32[s_tmp + defs.AstNode.line]
+                            addr.near @a1, m_c_float
+                            invoke sys.diag_err
+                        end
                     end
                 end
                 t0 = mem64[stack + frame.fcnt]

@@ -398,15 +398,32 @@ s_alias_kw:       byte "alias", 0
 s_dll_import_kw:  byte "dll_import", 0
 s_bitfield_kw:    byte "bitfield", 0
 s_pred_linux:     byte "linux", 0
+s_pred_linux_x64: byte "linux_x86_64", 0
+s_pred_sysv_amd64: byte "sysv_amd64", 0
+s_pred_linux_a64: byte "linux_aarch64", 0
+s_pred_sysv_a64:  byte "sysv_aarch64", 0
 s_pred_sysv:      byte "sysv", 0
 s_pred_lp64:      byte "lp64", 0
+s_pred_llp64:     byte "llp64", 0
 s_pred_sysv_x64:  byte "sysv_x64", 0
 s_pred_aapcs64:   byte "aapcs64", 0
 s_pred_darwin:    byte "darwin", 0
+s_pred_macos:     byte "macos", 0
 s_pred_darwin_a64: byte "darwin_a64", 0
+s_pred_macos_a64: byte "macos_aarch64", 0
+s_pred_darwin_x64: byte "darwin_x64", 0
+s_pred_macos_x64: byte "macos_x86_64", 0
+s_pred_win64:     byte "win64", 0
+s_pred_windows:   byte "windows", 0
+s_pred_win64_x64: byte "win64_x64", 0
+s_pred_win_x64:   byte "windows_x86_64", 0
+s_pred_win64_a64: byte "win64_a64", 0
+s_pred_win_a64:   byte "windows_aarch64", 0
+s_pred_win_arm64: byte "win_arm64", 0
 s_pred_x86:       byte "x86", 0
 s_pred_x86_64:    byte "x86_64", 0
 s_pred_x64:       byte "x64", 0
+s_pred_amd64:     byte "amd64", 0
 s_pred_aarch64:   byte "aarch64", 0
 s_pred_arm64:     byte "arm64", 0
 s_pred_a64:       byte "a64", 0
@@ -2236,20 +2253,27 @@ is_tight_clobber_tok:
                 goto .ret
             end
 
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, s_rsi_tok
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                goto .ret
-            end
+            // Only treat rsi/rdi as tight volatile on concrete SysV/Darwin x64 (callee-saved on win64_x64 & unsafe in portable)
+            t0 = mem64[state + defs.State.target_abi]
+            if t0 == defs.ABI_SYSV_X64 then
+                goto .chk_rsi_rdi
+            elseif t0 == defs.ABI_DARWIN_X64 then
+            .chk_rsi_rdi:
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, s_rsi_tok
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    goto .ret
+                end
 
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, s_rdi_tok
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                goto .ret
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, s_rdi_tok
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    goto .ret
+                end
             end
 
             a0 := s_ptr
@@ -2580,31 +2604,34 @@ scan_contract_clobbers:
                         goto .line_loop
                     end
 
-                    // Check if current conditional branch is active
-                    t0 = mem64[stack + frame.cond_sp]
-                    if t0 ~= 0 then
-                        t0 -= 1
-                        addr_stack @t1, frame.cond_stk
-                        t0 = mem8[t1 + t0]
-                        t0 &= 1
-                        if t0 == 0 then
-                            // Inactive branch: still track block openers (`contract`/`region`/`struct`/`enum`/etc.)
-                            a0 = mem64[stack + frame.wstart]
-                            a1 = mem64[stack + frame.wlen]
-                            a2 = 0
-                            invoke is_asm_blk_open
-                            if r0 == 0 then
+                    // Check if current conditional branch is active (in ABI_PORTABLE, union clobbers across all branches!)
+                    t0 = mem64[state + defs.State.target_abi]
+                    if t0 ~= defs.ABI_PORTABLE then
+                        t0 = mem64[stack + frame.cond_sp]
+                        if t0 ~= 0 then
+                            t0 -= 1
+                            addr_stack @t1, frame.cond_stk
+                            t0 = mem8[t1 + t0]
+                            t0 &= 1
+                            if t0 == 0 then
+                                // Inactive branch: still track block openers (`contract`/`region`/`struct`/`enum`/etc.)
                                 a0 = mem64[stack + frame.wstart]
                                 a1 = mem64[stack + frame.wlen]
-                                addr.near @a2, s_struct_kw
-                                invoke sys.streq_cstr
+                                a2 = 0
+                                invoke is_asm_blk_open
+                                if r0 == 0 then
+                                    a0 = mem64[stack + frame.wstart]
+                                    a1 = mem64[stack + frame.wlen]
+                                    addr.near @a2, s_struct_kw
+                                    invoke sys.streq_cstr
+                                end
+                                if r0 ~= 0 then
+                                    t0 = mem64[stack + frame.blk_depth]
+                                    t0 += 1
+                                    mem64[stack + frame.blk_depth] = t0
+                                end
+                                goto .line_loop
                             end
-                            if r0 ~= 0 then
-                                t0 = mem64[stack + frame.blk_depth]
-                                t0 += 1
-                                mem64[stack + frame.blk_depth] = t0
-                            end
-                            goto .line_loop
                         end
                     end
 
@@ -2692,14 +2719,25 @@ scan_contract_clobbers:
                             t0 |= 1
                             mem64[r0 + defs.Sym.aux] = t0
                         else
-                            // Record unannotated `contract <name>` and enter blk_depth so its `end`
-                            // does not pop cond_sp!
-                            a0 := s_mod
-                            a1 = mem64[stack + frame.wstart]
-                            a2 := s_p
-                            a2 -= a1
-                            a3 = 0
-                            invoke add_sub_import
+                            // Record unannotated `contract <name>` only if current conditional branch is active
+                            // (in ABI_PORTABLE we still scan inactive branches to union clobbers on existing // hydro: funcs!)
+                            t0 = mem64[stack + frame.cond_sp]
+                            if t0 ~= 0 then
+                                t0 -= 1
+                                addr_stack @t1, frame.cond_stk
+                                t0 = mem8[t1 + t0]
+                                t0 &= 1
+                            else
+                                t0 = 1
+                            end
+                            if t0 ~= 0 then
+                                a0 := s_mod
+                                a1 = mem64[stack + frame.wstart]
+                                a2 := s_p
+                                a2 -= a1
+                                a3 = 0
+                                invoke add_sub_import
+                            end
                             t0 = mem64[stack + frame.blk_depth]
                             t0 += 1
                             mem64[stack + frame.blk_depth] = t0
@@ -4682,6 +4720,14 @@ eval_asm_cond_pred:
 					end
 					a0 := s_p
 					a1 := s_len
+					addr.near @a2, s_pred_macos
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
 					addr.near @a2, s_pred_darwin_a64
 					invoke sys.streq_cstr
 					if r0 ~= 0 then
@@ -4690,7 +4736,137 @@ eval_asm_cond_pred:
 					end
 					a0 := s_p
 					a1 := s_len
+					addr.near @a2, s_pred_macos_a64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
 					addr.near @a2, s_pred_lp64
+					invoke sys.streq_cstr
+					goto .ret
+				elseif s_abi == defs.ABI_DARWIN_X64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_darwin
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_macos
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_darwin_x64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_macos_x64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_lp64
+					invoke sys.streq_cstr
+					goto .ret
+				elseif s_abi == defs.ABI_WIN64_X64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_windows
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win64_x64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win_x64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_llp64
+					invoke sys.streq_cstr
+					goto .ret
+				elseif s_abi == defs.ABI_WIN64_A64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_windows
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win64_a64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win_a64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_win_arm64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_llp64
 					invoke sys.streq_cstr
 					goto .ret
 				end
@@ -4723,17 +4899,51 @@ eval_asm_cond_pred:
 					a1 := s_len
 					addr.near @a2, s_pred_aapcs64
 					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_linux_a64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_sysv_a64
+					invoke sys.streq_cstr
 					goto .ret
 				end
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_sysv_x64
 				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_linux_x64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_sysv_amd64
+				invoke sys.streq_cstr
 				goto .ret
 			elseif s_kind == 1 then
 				if s_abi == defs.ABI_AAPCS64 then
 					goto .arch_a64
 				elseif s_abi == defs.ABI_DARWIN_A64 then
+					goto .arch_a64
+				elseif s_abi == defs.ABI_WIN64_A64 then
 				.arch_a64:
 					a0 := s_p
 					a1 := s_len
@@ -4776,6 +4986,14 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_amd64
 				invoke sys.streq_cstr
 				goto .ret
 			else
@@ -6749,13 +6967,55 @@ load_hydro_import:
 			if r0 ~= 0 then
 				invoke parser.module
 				if r0 ~= 0 then
+					// Switch active root_node to imported module (sv_root restores caller's root_node below)
+					mem64[state + defs.State.root_node] = r0
+					// Scan imported module's tokens for any f32/f64/TK_FLOAT so NFLG_USES_FP propagates across body reclamation
 					a0 := r0
 					invoke parser.node_ptr
 					t1 = mem64[r0 + defs.AstNode.val]
 					mem64[stack + frame.sub_ver] = t1
 					t0:32 = mem32[r0 + defs.AstNode.a]
 					mem64[stack + frame.sub_head] = t0
-					a0 := t0
+					a0 = mem64[state + defs.State.toks]
+					a1 = mem64[state + defs.State.tok_cnt]
+					t0 = 0
+					while t0 <u a1 do
+						t1 := t0
+						t1 <<= 6
+						t1 += a0
+						a2:32 = mem32[t1 + defs.Token.kind]
+						if a2 == defs.TK_FLOAT then
+							goto .sub_has_fp
+						elseif a2 == defs.TK_IDENT then
+							a2:32 = mem32[t1 + defs.Token.len]
+							if a2 == 3 then
+								a2 = mem64[t1 + defs.Token.ptr]
+								a3 = mem8[a2]
+								if a3 == 'f' then
+									a3 = mem8[a2 + 1]
+									if a3 == '3' then
+										a3 = mem8[a2 + 2]
+										if a3 == '2' then
+											goto .sub_has_fp
+										end
+									elseif a3 == '6' then
+										a3 = mem8[a2 + 2]
+										if a3 == '4' then
+										.sub_has_fp:
+											a0 = mem64[state + defs.State.root_node]
+											invoke parser.node_ptr
+											t1:32 = mem32[r0 + defs.AstNode.flags]
+											t1 |= defs.NFLG_USES_FP
+											mem32[r0 + defs.AstNode.flags] = t1:32
+											break
+										end
+									end
+								end
+							end
+						end
+						t0 += 1
+					end
+					a0 = mem64[stack + frame.sub_head]
 					invoke sema.collect_types
 					a0 = mem64[stack + frame.sub_head]
 					invoke sema.resolve_imports

@@ -47,6 +47,9 @@ ABI_PORTABLE    = 0
 ABI_AAPCS64     = 1
 ABI_SYSV_X64    = 2
 ABI_DARWIN_A64  = 3
+ABI_WIN64_X64   = 4
+ABI_WIN64_A64   = 5
+ABI_DARWIN_X64  = 6
 
 // ---- Module Cache Entry Kinds & Provenance Records ----
 MOD_KIND_ASM    = 0
@@ -278,8 +281,9 @@ NFLG_TOP_CONST_IF = 1024  // top-level const if (b/c are decl lists)
 NFLG_USES_FP      = 2048  // module uses CPU FP ops (emit abi.farg0, abi.farg1 in clobbers)
 NFLG_EXPORT       = 4096  // module-level Hydro export visibility (function/struct/enum/const)
 NFLG_PACKED       = 8192  // struct Name, packed (byte-packed layout, align=1)
-NFLG_ASM_FP       = 16384 // asm portable clobbers abi.volatile / vector regs
-NFLG_ASM_WIDE     = 32768 // asm portable clobbers abi.volatile_gp
+NFLG_ASM_FP         = 16384 // asm portable clobbers abi.volatile / vector regs
+NFLG_ASM_WIDE       = 32768 // asm portable clobbers abi.volatile_gp
+NFLG_HAS_WIDE_CALL  = 65536 // function contains a call with >= 5 args (win64_x64 needs outargs 48)
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0

@@ -432,7 +432,7 @@ check_clobbers "pure_leaf"       "$TIGHT_CLOB"
 check_clobbers "pure_caller"     "$TIGHT_CLOB"
 check_clobbers "calls_wide_asm"  "abi.volatile_gp, flags"
 check_clobbers "transitive_wide" "abi.volatile_gp, flags"
-check_clobbers "calls_extern_c"  "abi.volatile_gp, flags"
+check_clobbers "calls_extern_c"  "abi.volatile, flags"
 
 # Verify Sapphire contract proof on BOTH sysv_x64 and aapcs64 when called from:
 #  - a tight-contract Sapphire caller calling pure_caller (MUST PROVE on aapcs64!)
@@ -469,7 +469,7 @@ ky_tight_caller:
 contract ky_wide_caller
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 align 4

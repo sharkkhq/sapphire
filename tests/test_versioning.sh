@@ -210,7 +210,7 @@ echo "$HY_VER_TXT" | grep -q "binary_blake3: $HY_B3_EXP"
 echo "$HY_VER_TOML" | grep -q '^hydro_version = "0.1.0"$'
 echo "$HY_VER_TOML" | grep -q '^commit = '
 echo "$HY_VER_TOML" | grep -q "^binary_blake3 = \"$HY_B3_EXP\"$"
-echo "$HY_VER_TOML" | grep -q '^targets = \["portable", "aapcs64", "sysv_x64"\]$'
+echo "$HY_VER_TOML" | grep -q '^targets = \["portable", "aapcs64", "sysv_x64", "darwin_a64", "darwin_x64", "win64_x64", "win64_a64"\]$'
 echo "$HY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
 echo "$HY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
 echo "  PASS: hydro version & --toml verified (binary_blake3=${HY_B3_EXP:0:16}...)"

@@ -3518,6 +3518,9 @@ expr_has_call:
             if kind == defs.NK_CALL then
                 r0 = 1
                 goto .done
+            elseif kind == defs.NK_METHOD_CALL then
+                r0 = 1
+                goto .done
             end
             if kind == defs.NK_UNARY then
                 a0 = mem32[s_np + defs.AstNode.a]
@@ -6168,6 +6171,28 @@ sym_name:
         ret
     end
 
+// emit_wide_arg_t0(idx: arg0, state) — move t0 into arg slot 4 or 5 across all 6 ABIs (Win64 stack / SysV r8-r9 / AArch64 x4-x5)
+contract emit_wide_arg_t0
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_wide_arg_t0:
+    do
+        let a0 @ abi.arg0
+        frame save abi.lr, align 16
+            if a0 == 4 then
+                addr.near @a0, s_put_arg4
+            else
+                addr.near @a0, s_put_arg5
+            end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
 // call_raw(call_id: arg0, depth: arg1) -> emits args + `invoke <callee>` (leaves result in r0)
 contract call_raw
     inputs    abi.arg0, abi.arg1, state
@@ -6212,10 +6237,22 @@ call_raw:
                     tmp = 0
                 end
                 if tmp == 0 then
-                    // Direct arg passing: emit constants & scalar locals straight into a<i>
+                    // Direct arg passing: emit constants & scalar locals straight into a<i> (or t0 -> wide arg4/5)
                     s_aux = mem32[s_np + defs.AstNode.b]
                     s_idx = 0
                     while s_aux ~= 0 do
+                        if s_idx >=u 4 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke expr
+                            a0 := s_idx
+                            invoke emit_wide_arg_t0
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            s_aux = mem32[r0 + defs.AstNode.next]
+                            s_idx += 1
+                            continue
+                        end
                         a0 := s_aux
                         invoke classify_simple_rhs
                         if r0 == 1 then
@@ -6294,32 +6331,34 @@ call_raw:
                         mem64[stack + frame.nxt] = tmp
 
                         if tmp == 0 then
-                            a0 := s_aux
-                            invoke classify_simple_rhs
-                            if r0 == 1 then
-                                mem64[stack + frame.rv] = r1
-                                tmp = 65535
-                                if r1 <=u tmp then
-                                    addr.near @a0, s_ld_arg_pfx
-                                    invoke sys.out_cstr
-                                    a0 := s_idx
+                            if s_idx <u 4 then
+                                a0 := s_aux
+                                invoke classify_simple_rhs
+                                if r0 == 1 then
+                                    mem64[stack + frame.rv] = r1
+                                    tmp = 65535
+                                    if r1 <=u tmp then
+                                        addr.near @a0, s_ld_arg_pfx
+                                        invoke sys.out_cstr
+                                        a0 := s_idx
+                                        invoke sys.out_u64
+                                        addr.near @a0, s_eq_sp
+                                        invoke sys.out_cstr
+                                    else
+                                        addr.near @a0, s_movi_a_pfx
+                                        invoke sys.out_cstr
+                                        a0 := s_idx
+                                        invoke sys.out_u64
+                                        addr.near @a0, s_comma_sp
+                                        invoke sys.out_cstr
+                                    end
+                                    a0 = mem64[stack + frame.rv]
                                     invoke sys.out_u64
-                                    addr.near @a0, s_eq_sp
-                                    invoke sys.out_cstr
-                                else
-                                    addr.near @a0, s_movi_a_pfx
-                                    invoke sys.out_cstr
-                                    a0 := s_idx
-                                    invoke sys.out_u64
-                                    addr.near @a0, s_comma_sp
-                                    invoke sys.out_cstr
+                                    invoke sys.out_nl
+                                    s_aux = mem64[stack + frame.nxt]
+                                    s_idx += 1
+                                    continue
                                 end
-                                a0 = mem64[stack + frame.rv]
-                                invoke sys.out_u64
-                                invoke sys.out_nl
-                                s_aux = mem64[stack + frame.nxt]
-                                s_idx += 1
-                                continue
                             end
                         end
 
@@ -6338,32 +6377,49 @@ call_raw:
                             addr.near @a0, s_spill_e_end
                             invoke sys.out_cstr
                         else
-                            addr.near @a0, s_ld_arg_pfx
-                            invoke sys.out_cstr
-                            a0 := s_idx
-                            invoke sys.out_u64
-                            addr.near @a0, s_mov_arg_t0
-                            invoke sys.out_cstr
+                            if s_idx <u 4 then
+                                addr.near @a0, s_ld_arg_pfx
+                                invoke sys.out_cstr
+                                a0 := s_idx
+                                invoke sys.out_u64
+                                addr.near @a0, s_mov_arg_t0
+                                invoke sys.out_cstr
+                            else
+                                a0 := s_idx
+                                invoke emit_wide_arg_t0
+                            end
                         end
                         s_aux = mem64[stack + frame.nxt]
                         s_idx += 1
                     end
 
-                    // Reload args 0..argc-2 into a0..a{argc-2}
+                    // Reload args 0..argc-2 into a0..a3 (and wide arg4 via t0)
                     s_idx = 0
                     s_argc -= 1
                     while s_idx <u s_argc do
-                        addr.near @a0, s_ld_arg_pfx
-                        invoke sys.out_cstr
-                        a0 := s_idx
-                        invoke sys.out_u64
-                        addr.near @a0, s_ld_arg_mid
-                        invoke sys.out_cstr
-                        a0 := s_depth
-                        a0 += s_idx
-                        invoke sys.out_u64
-                        addr.near @a0, s_rbrack_nl
-                        invoke sys.out_cstr
+                        if s_idx <u 4 then
+                            addr.near @a0, s_ld_arg_pfx
+                            invoke sys.out_cstr
+                            a0 := s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_ld_arg_mid
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            a0 += s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_reload_t0_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            a0 += s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
+                            a0 := s_idx
+                            invoke emit_wide_arg_t0
+                        end
                         s_idx += 1
                     end
                 end
@@ -10798,7 +10854,7 @@ struct_decl:
                 a0 := s_cur
                 invoke parser.node_ptr
                 s_fp := r0
-                addr.near @a0, s_ind4
+                addr.near @a0, s_c_ind4
                 invoke sys.out_cstr
                 a0 = mem64[s_fp + defs.AstNode.ptr]
                 a1 = mem64[s_fp + defs.AstNode.len]
@@ -10884,7 +10940,7 @@ end
 align 4
 func_contract:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0
         let s_sym @ abi.s0, s_i @ abi.s1, s_n @ abi.s2, s_np @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             invoke parser.node_ptr
@@ -10966,23 +11022,124 @@ func_contract:
                 s_i = mem32[s_np + defs.AstNode.d]
             end
 
-            // contract <name>
+            // Determine clobber kind: 0 = tight GP, 1 = wide GP (abi.volatile_gp), 2 = FP (abi.volatile)
+            a0 = mem64[state + defs.State.root_node]
+            invoke parser.node_ptr
+            s_n = mem32[r0 + defs.AstNode.flags]
+            s_n &= defs.NFLG_USES_FP
+            if s_n == 0 then
+                s_n = mem32[s_sym + defs.Sym.flags]
+                s_n &= defs.SFLG_FP_CLOBBERS
+            end
+            if s_n ~= 0 then
+                s_n = 2
+            else
+                s_n = mem32[s_sym + defs.Sym.flags]
+                s_n &= defs.SFLG_WIDE_CLOBBERS
+                if s_n ~= 0 then
+                    s_n = 1
+                else
+                    s_n = 0
+                end
+            end
+
+            // Check whether win64_x64 differs from non-win64_x64 (argc >= 5 or tight GP clobbers)
+            tmp = mem64[state + defs.State.target_abi]
+            if tmp == defs.ABI_WIN64_X64 then
+                // Concrete win64_x64 target: emit single win64_x64 contract
+                a0 := s_i
+                a1 := s_n
+                a2 = 1
+                invoke emit_contract_blk
+                goto .fc_done
+            elseif tmp == defs.ABI_PORTABLE then
+                tmp = mem64[s_sym + defs.Sym.val]
+                if tmp >=u 5 then
+                    goto .fc_port_split
+                elseif s_n == 0 then
+                .fc_port_split:
+                    addr.near @a0, s_if_abi_win64
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a1 := s_n
+                    a2 = 3
+                    invoke emit_contract_blk
+                    addr.near @a0, s_else_nl_col0
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a1 := s_n
+                    a2 = 0
+                    invoke emit_contract_blk
+                    addr.near @a0, s_end_nl_col0
+                    invoke sys.out_cstr
+                    goto .fc_done
+                end
+            end
+            a0 := s_i
+            a1 := s_n
+            a2 = 0
+            invoke emit_contract_blk
+        .fc_done:
+        end
+        ret
+    end
+
+// emit_contract_blk(sym_id: arg0, clob_kind: arg1, mode: arg2)
+// mode bit0 = win64_x64 (cap inputs<=4, omit arg4/arg5 from tight clobbers), bit1 = indent 4 spaces
+contract emit_contract_blk
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_contract_blk:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_sid @ abi.s0, s_sym @ abi.s1, s_clob @ abi.s2, s_mode @ abi.s3, s_i @ abi.s4
+        let tmp @ abi.t0, tmp2 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_sid := a0
+            s_clob := a1
+            s_mode := a2
+            invoke sema.sym_ptr
+            s_sym := r0
+
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
+            end
             addr.near @a0, s_contract_pfx
             invoke sys.out_cstr
-            a0 := s_i
+            a0 := s_sid
             invoke sym_name
             invoke sys.out_nl
 
             // inputs
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
+            end
             addr.near @a0, s_inputs_pfx
             invoke sys.out_cstr
-            s_n = mem64[s_sym + defs.Sym.val] // argc
-            if s_n == 0 then
+            tmp = mem64[s_sym + defs.Sym.val]
+            tmp2 := s_mode
+            tmp2 &= 1
+            if tmp2 ~= 0 then
+                if tmp >u 4 then
+                    tmp = 4
+                end
+            end
+            if tmp == 0 then
                 addr.near @a0, s_none_nl
                 invoke sys.out_cstr
             else
                 s_i = 0
-                while s_i <u s_n do
+                while s_i <u tmp do
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
                         invoke sys.out_cstr
@@ -10992,18 +11149,32 @@ func_contract:
                     a0 := s_i
                     invoke sys.out_u64
                     s_i += 1
+                    tmp = mem64[s_sym + defs.Sym.val]
+                    tmp2 := s_mode
+                    tmp2 &= 1
+                    if tmp2 ~= 0 then
+                        if tmp >u 4 then
+                            tmp = 4
+                        end
+                    end
                 end
                 invoke sys.out_nl
             end
 
             // outputs
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
+            end
             addr.near @a0, s_outputs_pfx
             invoke sys.out_cstr
-            s_i = mem32[s_sym + defs.Sym.type_id]
-            s_n = mem32[s_sym + defs.Sym.ret2_type_id]
-            if s_i == defs.TY_ID_VOID then
+            tmp = mem32[s_sym + defs.Sym.type_id]
+            tmp2 = mem32[s_sym + defs.Sym.ret2_type_id]
+            if tmp == defs.TY_ID_VOID then
                 addr.near @a0, s_none_nl
-            elseif s_n == 0 then
+            elseif tmp2 == 0 then
                 addr.near @a0, s_ret0_nl
             else
                 addr.near @a0, s_ret01_nl
@@ -11011,28 +11182,43 @@ func_contract:
             invoke sys.out_cstr
 
             // clobbers + stack_net 0 + end
-            // - Uses CPU FP ops or transitively calls FP-clobbering routine -> abi.volatile, flags
-            // - Directly or transitively calls extern/wide-clobber func -> abi.volatile_gp, flags
-            // - Pure portable Hydro (or calls tight-contract .asm imports) -> tight GP set
-            a0 = mem64[state + defs.State.root_node]
-            invoke parser.node_ptr
-            s_i = mem32[r0 + defs.AstNode.flags]
-            s_i &= defs.NFLG_USES_FP
-            if s_i == 0 then
-                s_i = mem32[s_sym + defs.Sym.flags]
-                s_i &= defs.SFLG_FP_CLOBBERS
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
             end
-            if s_i ~= 0 then
-                addr.near @a0, s_clobbers_fp_block
+            if s_clob == 2 then
+                addr.near @a0, s_clobbers_fp_line
+            elseif s_clob == 1 then
+                addr.near @a0, s_clobbers_wide_line
             else
-                s_i = mem32[s_sym + defs.Sym.flags]
-                s_i &= defs.SFLG_WIDE_CLOBBERS
-                if s_i ~= 0 then
-                    addr.near @a0, s_clobbers_block
+                tmp := s_mode
+                tmp &= 1
+                if tmp ~= 0 then
+                    addr.near @a0, s_clobbers_wide_line
                 else
-                    addr.near @a0, s_clobbers_tight_block
+                    addr.near @a0, s_clobbers_tight_line
                 end
             end
+            invoke sys.out_cstr
+
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
+            end
+            addr.near @a0, s_stack_net_0
+            invoke sys.out_cstr
+
+            tmp := s_mode
+            tmp &= 2
+            if tmp ~= 0 then
+                addr.near @a0, s_c_ind4
+                invoke sys.out_cstr
+            end
+            addr.near @a0, s_end_nl_col0
             invoke sys.out_cstr
         end
         ret
@@ -11339,6 +11525,13 @@ func_body:
             // do portable + register aliases
             addr.near @a0, s_fn_hdr_pfx
             invoke sys.out_cstr
+            tmp = mem64[state + defs.State.target_abi]
+            if tmp ~= defs.ABI_PORTABLE then
+                if tmp ~= defs.ABI_WIN64_X64 then
+                    addr.near @a0, s_fn_hdr_a45
+                    invoke sys.out_cstr
+                end
+            end
 
             // Emit promoted register aliases: `let r_s0 @ abi.s0, ...`
             s_n = mem64[stack + frame.n_prom]
@@ -11362,6 +11555,16 @@ func_body:
                     s_i += 1
                 end
                 invoke sys.out_nl
+            end
+
+            // Capture incoming 5th/6th params BEFORE frame shifts rsp (Win64 [rsp+40]/[rsp+48], SysV r8/r9, AArch64 x4/x5)
+            tmp = mem64[s_sym + defs.Sym.val]
+            if tmp == 5 then
+                addr.near @a0, s_get_arg4
+                invoke sys.out_cstr
+            elseif tmp == 6 then
+                addr.near @a0, s_get_arg45
+                invoke sys.out_cstr
             end
 
             tmp = mem64[stack + frame.has_frame]
@@ -11494,19 +11697,62 @@ func_body:
                         s_i += 1
                     end
 
-                    addr.near @a0, s_rparen_align16
-                    invoke sys.out_cstr
-                else
-                    addr.near @a0, s_comma_align16
+                    addr.near @a0, s_rparen
                     invoke sys.out_cstr
                 end
+                // Reserve Win64 48B outargs (32B shadow + 16B stack args 5..6) when calling >=5-arg callees
+                tmp = mem32[s_np + defs.AstNode.flags]
+                tmp &= defs.NFLG_HAS_WIDE_CALL
+                if tmp ~= 0 then
+                    tmp2 = mem64[state + defs.State.target_abi]
+                    if tmp2 == defs.ABI_PORTABLE then
+                        goto .emit_outargs48
+                    elseif tmp2 == defs.ABI_WIN64_X64 then
+                    .emit_outargs48:
+                        addr.near @a0, s_comma_outargs48
+                        invoke sys.out_cstr
+                    end
+                end
+                addr.near @a0, s_comma_align16
+                invoke sys.out_cstr
             end
 
-            // Copy incoming params a0..a{argc-1} into promoted r_sK or frame.l<slot>
+            // Store incoming 5th/6th params (already captured in t0/t1) BEFORE params 0..3
+            s_i = mem32[s_np + defs.AstNode.a]
+            s_n = 0
+            while s_i ~= 0 do
+                if s_n >=u 4 then
+                    a0 := s_i
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.d]
+                    invoke sema.sym_ptr
+                    tmp = mem32[r0 + defs.Sym.slot]
+                    tmp2 = mem32[r0 + defs.Sym.type_id]
+                    mem64[stack + frame.best_slot] = tmp
+                    mem64[stack + frame.best_score] = tmp2
+                    if s_n == 5 then
+                        addr.near @a0, s_t0_mov_t1
+                        invoke sys.out_cstr
+                    end
+                    a0 = mem64[stack + frame.best_score]
+                    invoke normalize_t0
+                    a0 = mem64[stack + frame.best_slot]
+                    invoke store_slot_t0
+                end
+                a0 := s_i
+                invoke parser.node_ptr
+                s_i = mem32[r0 + defs.AstNode.next]
+                s_n += 1
+            end
+
+            // Copy incoming params a0..a{min(argc,4)-1} into promoted r_sK or frame.l<slot>
             // Normalize sub-64-bit integer params on entry so 64-bit indexed addressing is always clean
             s_i = mem32[s_np + defs.AstNode.a]
             s_n = 0
             while s_i ~= 0 do
+                if s_n >=u 4 then
+                    break
+                end
                 a0 := s_i
                 invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.d]
@@ -13136,6 +13382,12 @@ emit_provenance:
 				addr.near @a0, s_prov_sysv_x64
 			when defs.ABI_DARWIN_A64 then
 				addr.near @a0, s_prov_darwin_a64
+			when defs.ABI_WIN64_X64 then
+				addr.near @a0, s_prov_win64_x64
+			when defs.ABI_WIN64_A64 then
+				addr.near @a0, s_prov_win64_a64
+			when defs.ABI_DARWIN_X64 then
+				addr.near @a0, s_prov_darwin_x64
 			else
 				addr.near @a0, s_prov_portable
 			end
@@ -13449,12 +13701,25 @@ s_abi_arg:        byte "abi.arg", 0
 s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
 s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
-s_clobbers_block:       byte "    clobbers  abi.volatile_gp, flags", 10, "    stack_net 0", 10, "end", 10, 0
-s_clobbers_tight_block: byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, "    stack_net 0", 10, "end", 10, 0
-s_clobbers_fp_block:    byte "    clobbers  abi.volatile, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_wide_line:   byte "    clobbers  abi.volatile_gp, flags", 10, 0
+s_clobbers_tight_line:  byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, 0
+s_clobbers_fp_line:     byte "    clobbers  abi.volatile, flags", 10, 0
+s_stack_net_0:          byte "    stack_net 0", 10, 0
+s_if_abi_win64:         byte "if_abi win64_x64", 10, 0
+s_else_nl_col0:         byte "else", 10, 0
+s_end_nl_col0:          byte "end", 10, 0
+s_c_ind4:               byte "    ", 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0
-s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
+s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
+s_fn_hdr_a45:     byte "        let a4 @ abi.arg4, a5 @ abi.arg5", 10, 0
+s_get_arg4:       byte "        if_abi win64_x64", 10, "            mov @t0, [rsp + 40]", 10, "        elseif_arch x86_64", 10, "            mov @t0, r8", 10, "        elseif_arch aarch64", 10, "            mov @t0, x4", 10, "        end", 10, 0
+s_get_arg45:      byte "        if_abi win64_x64", 10, "            mov @t0, [rsp + 40]", 10, "            mov @t1, [rsp + 48]", 10, "        elseif_arch x86_64", 10, "            mov @t0, r8", 10, "            mov @t1, r9", 10, "        elseif_arch aarch64", 10, "            mov @t0, x4", 10, "            mov @t1, x5", 10, "        end", 10, 0
+s_put_arg4:       byte "            if_abi win64_x64", 10, "                mov [rsp + 32], @t0", 10, "            elseif_arch x86_64", 10, "                mov r8, @t0", 10, "            elseif_arch aarch64", 10, "                mov x4, @t0", 10, "            end", 10, 0
+s_put_arg5:       byte "            if_abi win64_x64", 10, "                mov [rsp + 40], @t0", 10, "            elseif_arch x86_64", 10, "                mov r9, @t0", 10, "            elseif_arch aarch64", 10, "                mov x5, @t0", 10, "            end", 10, 0
+s_t0_mov_t1:      byte "            t0 := t1", 10, 0
+s_rparen:         byte ")", 0
+s_comma_outargs48: byte ", outargs 48", 0
 s_let_rs_pfx:     byte "        let ", 0
 s_rs_pfx:         byte "r_s", 0
 s_at_abi_s:       byte " @ abi.s", 0
@@ -13464,7 +13729,6 @@ s_abi_lr:         byte "abi.lr", 0
 s_frame_pfx:      byte "        frame ", 0
 s_locals_pfx:     byte "locals(", 0
 s_colon_u64:      byte ": u64", 0
-s_rparen_align16: byte "), align 16", 10, 0
 s_comma_align16:  byte ", align 16", 10, 0
 s_fn_ftr:         byte "        .ret:", 10, "        end", 10, "        ret", 10, "    end", 10, 10, 0
 s_fn_ftr_frameless: byte "        .ret:", 10, "        ret", 10, "    end", 10, 10, 0
@@ -13686,6 +13950,9 @@ s_prov_portable:  byte "portable", 0
 s_prov_aapcs64:   byte "aapcs64", 0
 s_prov_sysv_x64:  byte "sysv_x64", 0
 s_prov_darwin_a64: byte "darwin_a64", 0
+s_prov_win64_x64:  byte "win64_x64", 0
+s_prov_win64_a64:  byte "win64_a64", 0
+s_prov_darwin_x64: byte "darwin_x64", 0
 s_prov_canon_id:  byte "hydro-tool:0.1.0:dev", 0
 s_ld_pfx_u8:      byte "            t0 = mem8[", 0
 s_ld_pfx_u16:     byte "            t0 = mem16[", 0
