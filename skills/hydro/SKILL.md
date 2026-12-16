@@ -32,4 +32,4 @@ sapphire build --target sysv_x64 app.asm -o app
 3. **Calls & returns:** Max **6 GP args** (max 4 direct on `win64_x64`); pass structs/arrays by `*T`/`*const T`. Functions return 0–2 scalars/pointers/enums (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` / `extern "c"` allow 0–1 return.
 4. **Visibility & regions:** Unexported items are private; exported signatures cannot mention private types. Put code in `region text ... end` and keep `module_version M, m, p` top-level outside regions.
 5. **Division semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit.
-6. **Outdated docs warning:** Ignore older "unimplemented" banners in `docs/hydro-*.md` — `tools/hydro/AGENTS.md` and this skill reflect actual `./hydro` support.
+6. **Outdated docs warning:** Ignore older "unimplemented" banners in `docs/hydro-*.md` — all features listed above are implemented in `./hydro`.

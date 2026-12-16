@@ -10,35 +10,35 @@ description: Write, build, prove, format, and introspect Sapphire portable bare-
 ## Agent-First CLI Workflows
 
 ```bash
-# 1. Discover std/ APIs & query compiler truth (zero guessing, 7-18x fewer tokens than full file reads)
-sapphire api --search <sym> [--json]                           # indexed search across all std/ (~2 ms via std/api.kidx; ~1 ms warm in serve)
-sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs/regions/contracts/hydro FFI (incl. decl/body spans)
-sapphire query abi [--target <abi,...>] [--json]               # authoritative 6-ABI reg map, overlaps, red zone, shadow space
-sapphire query ident <name...> [--json]                        # batch check reserved regs/directives/keywords (exits 1 on conflict)
+# 1. Discover std/ APIs & query compiler metadata before reading full files
+sapphire api --search <sym> [--json]                           # search std/ modules & symbols
+sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs, regions, contracts & hydro FFI
+sapphire query abi [--target <abi,...>] [--json]               # 6-ABI register maps, overlaps, red zone & shadow space
+sapphire query ident <name...> [--json]                        # check for reserved regs/directives/keywords (exits 1 on conflict)
 sapphire query symbol <file.asm> <sym> [--target <abi>] [--check-unemitted] [--json]
-sapphire query state  <file.asm> <line> [--target <abi>] [--check-unemitted] [--json]  # live ContractState + clobbered_by at line
+sapphire query state  <file.asm> <line> [--target <abi>] [--check-unemitted] [--json]  # register/stack state & clobber origins at line
 sapphire query scope  <file.asm> <line> [--prefix abi.|Mod.|Struct.] [--target <abi>] [--pin-safe] [--json]
 
-# 2. Deterministic invariant-preserving scaffolding (outputs verified single-tab .asm to stdout)
+# 2. Scaffold verified boilerplate (emits single-tab .asm to stdout)
 sapphire scaffold routine  <name> [--in 0..6] [--out 0..2] [--save 0..5] [--hydro "<sig>"] [--target <abi>]
 sapphire scaffold struct   <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|packed]
 sapphire scaffold module   <name> [--layer L0|L1|L2] [--regions rodata,text]
 sapphire scaffold contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] [--check-unemitted]
 
-# 3. Scoped, zero-harness verification (default `check` suppresses [PROVEN] noise; `--only` skips non-target `do..end` blocks at raw-byte speed and fails closed on 0 matches)
+# 3. Verify contracts, lint & formatting (hides [PROVEN] by default; --only exits non-zero on 0 matches)
 sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json] <file.asm>
 sapphire check --target sysv_x64,aapcs64 --check-unemitted [--std-pin|--pin <name>] --pin-safe --json <std_lib.asm>
 printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
 
-# 4. Proof-gated transactional repair, warm JSON-RPC server & bidirectional projection editing
-sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->
-sapphire project open  <file.asm> <sym> [--json]                                  # Routine/Struct Lens (co-locates distant contract+body + BLAKE3 hash)
-sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # Atomic hash-guarded multi-span splice + proof-gated fix (stdin view)
-sapphire serve                                                                    # Warm stdio JSON-RPC 2.0 server (~0.05-2.8 ms/RPC; auto-rebuilds KAPI in RAM if stale)
+# 4. Transactional repair, routine-lens editing & persistent JSON-RPC server
+sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->  # repairs only if re-verification passes; rolls back on failure
+sapphire project open  <file.asm> <sym> [--json]                                  # returns contract + body together with a concurrency hash
+sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # applies edited view from stdin; rejects stale hashes & unverified edits
+sapphire serve                                                                    # persistent stdio JSON-RPC 2.0 server for repeated api.*/query.ident/check/fix/project.* calls
 
 # 5. Advisory review, safe volatile-only contract repair & formatting
 sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt
-sapphire advise [--fix-contracts] --fix  <file.asm>            # apply safe fixes (never widens callee-saved/x18/body bugs)
+sapphire advise [--fix-contracts] --fix  <file.asm>            # apply safe fixes (never weakens callee-saved/x18 or hides body bugs)
 
 # 6. Build, expand, disassemble, test
 sapphire build --target <abi> [--gpu <gpu>] [--emit bin|obj|exe|exe-lib] [-g <out.defogger>] <in.asm> -o <out>

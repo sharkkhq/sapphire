@@ -7,15 +7,15 @@ description: Debug CPU/GPU binaries, inspect `.defogger` provenance and Hydro lo
 
 Pure-assembly CPU/GPU debugger, KTR time-travel tracer, differential x86↔A64/GPU analyzer, Kscript verifier, and native stdio MCP server.
 
-## Modes: Batch CLI vs Stateful Pure-Assembly MCP
+## Modes: Batch CLI vs Stateful MCP
 
 ```bash
-# One-shot / scripted CLI (stateless, <1 ms startup)
+# One-shot / scripted CLI (stateless)
 defogger [-g <bin.defogger>] [-d <src_dir>] [-e "<cmd>"]... [-x <script.kdb|script.ks>]
 defogger -e help                                      # full command list
 
-# Stateful pure-assembly MCP stdio server (zero external runtime; stdout isolated via memfd + FD_CLOEXEC)
-defogger --mcp [-g <bin.defogger>] [-d <src_dir>]     # safe default (blocks tui & live GPU KFD/SPM)
+# Stateful MCP stdio server (blocks tui & live GPU commands by default)
+defogger --mcp [-g <bin.defogger>] [-d <src_dir>]
 ```
 
 ### MCP Tools (`defogger --mcp`, JSON-RPC 2.0 newline-delimited stdio)
@@ -32,6 +32,6 @@ defogger --mcp [-g <bin.defogger>] [-d <src_dir>]     # safe default (blocks tui
 - **Kscript (`eval` / `assert` / `cond`):** **RPN (postfix) syntax!** Registers use `reg.<name>`, memory uses `mem64(addr)` / `sym("name")`: e.g., `eval reg.rdi`, `assert reg.rdi 21 =`, `eval mem64(sym("g_buf"))`.
 
 ## CRITICAL Safety Hazards
-1. **LIVE GPU KERNEL-HANG HAZARDS:** NEVER run unfrozen live SPM/SQTT captures on the display GPU (RLC SPM writes can land in VMID 0 and hard-hang the OS). NEVER bypass `target/kfd/hazard.asm` guards or `SIGKILL` a live `DBG_TRAP` KFD session (triggers Linux `amdkfd` kernel oops / `synchronize_srcu` wedge).
+1. **LIVE GPU KERNEL-HANG HAZARDS:** NEVER run unfrozen live SPM/SQTT captures on the display GPU (can hard-hang the OS). NEVER bypass KFD safety guards or `SIGKILL` a live GPU debug session (can wedge or oops the kernel).
 2. **`--mcp` guardrails:** `tui` is always blocked; live GPU commands (`gbreak`, `gpu attach|capture|suspend|resume|mode`) are blocked by default unless `--allow-live-gpu` is explicitly passed.
 3. **Provenance sidecars:** Build targets with `sapphire build -g app.defogger ...` to unlock `where`, `list`, `break file:line`, `info contract`, and Hydro `locals`.
