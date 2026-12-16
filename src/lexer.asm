@@ -194,21 +194,30 @@ parse_escape:
 
 align 4
 // _intern_ident(arg0=src, arg1=len) -> ret0=interned NUL-terminated cstr in arena
+// ST_INTERN_TBL points to 32B header: [0]=mask, [8]=count, [16]=slots_ptr (starts 4096 slots = 64 KiB, doubles at 50% load, 0 caps).
 _intern_ident:
 	do
 		let src @ abi.arg0, len @ abi.arg1, h @ abi.arg2, probes @ abi.arg3
 		let c @ abi.arg4, tbl @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let res @ abi.ret0
-		let s_ent @ abi.s0, s_len @ abi.s1
+		let s_ent @ abi.s0, s_len @ abi.s1, s_hdr @ abi.s2, s_old @ abi.s3, s_ocap @ abi.s4
 		tbl = mem64[state + sapphire.ST_INTERN_TBL]
 		if tbl == 0 then
-			frame save abi.lr, abi.s0, abi.s1, align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 				s_ent = src
 				s_len = len
-				movi @src, 65536 * 16
+				src = 32
 				invoke sys.alloc
-				mem64[state + sapphire.ST_INTERN_TBL] = res
-				tbl = res
+				s_hdr = res
+				movi @src, 4096 * 16
+				invoke sys.alloc
+				movi @t0, 4095
+				mem64[s_hdr] = t0
+				t0 = 0
+				mem64[s_hdr + 8] = t0
+				mem64[s_hdr + 16] = res
+				mem64[state + sapphire.ST_INTERN_TBL] = s_hdr
+				tbl = s_hdr
 				src = s_ent
 				len = s_len
 			end
@@ -227,7 +236,8 @@ _intern_ident:
 		probes = h
 		probes <<= 32
 		probes |= len
-		movi @t0, 65535
+		t0 = mem64[tbl]                 // mask
+		tbl = mem64[tbl + 16]           // slots_ptr
 		h &= t0
 		.probe:
 		t0 = h
@@ -239,12 +249,28 @@ _intern_ident:
 		end
 		c = mem64[t0 + 8]
 		if c == probes then
+			// Fast word+byte compare of src[0..len) vs t1[0..len)
 			tbl = 0
+			.ic_wlp:
+			c = len
+			c -= tbl
+			if c >=u 8 then
+				t0 = mem64[src + tbl]
+				c = mem64[t1 + tbl]
+				if t0 ~= c then
+					tbl = mem64[state + sapphire.ST_INTERN_TBL]
+					tbl = mem64[tbl + 16]
+					goto .next_slot
+				end
+				tbl += 8
+				goto .ic_wlp
+			end
 			while tbl <u len do
 				t0 = mem8[src + tbl]
 				c = mem8[t1 + tbl]
 				if t0:32 ~= c:32 then
 					tbl = mem64[state + sapphire.ST_INTERN_TBL]
+					tbl = mem64[tbl + 16]
 					goto .next_slot
 				end
 				tbl += 1
@@ -254,25 +280,66 @@ _intern_ident:
 		end
 		.next_slot:
 		h += 1
-		movi @t0, 65535
+		t0 = mem64[state + sapphire.ST_INTERN_TBL]
+		t0 = mem64[t0]
 		h &= t0
-		t1 = probes
-		t1 >>= 32
-		t1 &= t0
-		if h ~= t1 then
-			goto .probe
-		end
-		frame save abi.lr, align 16
-			invoke sys.strndup
-		end
-		ret
+		goto .probe
 		.insert:
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_ent = t0
 			s_len = probes
 			invoke sys.strndup
 			mem64[s_ent] = res
 			mem64[s_ent + 8] = s_len
+			s_ent = res                 // preserve return cstr across optional grow
+			s_hdr = mem64[state + sapphire.ST_INTERN_TBL]
+			t0 = mem64[s_hdr + 8]
+			t0 += 1
+			mem64[s_hdr + 8] = t0
+			t1 = mem64[s_hdr]
+			t0 <<= 1
+			if t0 >=u t1 then
+				// Grow geometrically (x2) using already-cached upper-32 hash in [slot+8]
+				s_old = mem64[s_hdr + 16]
+				s_ocap = t1
+				s_ocap += 1
+				s_len = s_ocap
+				s_len <<= 1             // new_cap
+				src = s_len
+				src <<= 4
+				invoke sys.alloc
+				t1 = s_len
+				t1 -= 1                 // new_mask
+				mem64[s_hdr] = t1
+				mem64[s_hdr + 16] = res
+				c = 0
+				while c <u s_ocap do
+					t0 = c
+					t0 <<= 4
+					t0 += s_old
+					h = mem64[t0]
+					if h ~= 0 then
+						probes = mem64[t0 + 8]
+						tbl = probes
+						tbl >>= 32
+						tbl &= t1
+						.re_p:
+						len = tbl
+						len <<= 4
+						len += res
+						t0 = mem64[len]
+						if t0 ~= 0 then
+							tbl += 1
+							tbl &= t1
+							goto .re_p
+						end
+						mem64[len] = h
+						mem64[len + 8] = probes
+					end
+					c += 1
+				end
+			end
+			res = s_ent
 		end
 		ret
 	end

@@ -346,8 +346,12 @@ struct State
 	ct_ht:           u64
 	ct_ht_mask:      u64
 	adv_ctx_out:     u64
+	sym_ht_mask:     u64
+	loc_ht_mask:     u64
+	sym_ht_cnt:      u64
+	loc_ht_cnt:      u64
 end
-assert State.SIZE == 1568
+assert State.SIZE == 1600
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -555,6 +559,10 @@ ST_MOD_ALIAS_CNT   = State.mod_alias_cnt
 ST_CT_HT           = State.ct_ht
 ST_CT_HT_MASK      = State.ct_ht_mask
 ST_ADV_CTX_OUT     = State.adv_ctx_out
+ST_SYM_HT_MASK     = State.sym_ht_mask
+ST_LOC_HT_MASK     = State.loc_ht_mask
+ST_SYM_HT_CNT      = State.sym_ht_cnt
+ST_LOC_HT_CNT      = State.loc_ht_cnt
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

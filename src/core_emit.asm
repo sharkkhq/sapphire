@@ -193,12 +193,22 @@ assemble_file:
 			mem64[state + sapphire.ST_EXPORTS] = r0
 			t0 = 4096
 			mem64[state + sapphire.ST_EXPORT_CAP] = t0
-			movi @a0, core.SYM_HT_CAP * 4
+			// L1/L2-resident dynamic symbol & local hash tables (start 4096 slots = 16 KiB each, double at 50% load)
+			movi @a0, 4096 * 4
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYM_HT] = r0
-			movi @a0, core.SYM_HT_CAP * 4
+			movi @a0, 4096 * 4
 			invoke sys.alloc
 			mem64[state + sapphire.ST_LOC_HT] = r0
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				movi @t0, 4095
+				mem64[state + sapphire.ST_SYM_HT_MASK] = t0
+				mem64[state + sapphire.ST_LOC_HT_MASK] = t0
+				t0 = 0
+				mem64[state + sapphire.ST_SYM_HT_CNT] = t0
+				mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+			end
 			t0 = -1
 			mem64[state + sapphire.ST_ACT_REG] = t0
 			mem64[state + sapphire.ST_EMIT_REG] = t0

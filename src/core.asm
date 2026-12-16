@@ -367,7 +367,7 @@ contract add_sym
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 256
 	stack_net 0
 end
 contract add_stmt_region
@@ -395,7 +395,7 @@ contract create_priv_label
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 288
 	stack_net 0
 end
 contract place_priv_label
@@ -1387,7 +1387,15 @@ find_ordinary_sym:
 			syms += 1
 			sid:32 = mem8[syms]
 		end
-		hash:32 &= SYM_HT_MASK
+		movi @tmp, SYM_HT_MASK
+		ht = mem64[state + sapphire.ST_OUT_BUF]
+		if ht ~= 0 then
+			cur = mem64[state + sapphire.ST_SYM_HT_MASK]
+			if cur ~= 0 then
+				tmp = cur
+			end
+		end
+		hash:32 &= tmp:32
 		ht = mem64[state + sapphire.ST_SYM_HT]
 		syms = mem64[state + sapphire.ST_SYMS]
 		.fos_probe:
@@ -1426,7 +1434,15 @@ find_ordinary_sym:
 		end
 		.fos_nx:
 		hash:32 += 1
-		hash:32 &= SYM_HT_MASK
+		movi @tmp, SYM_HT_MASK
+		cur = mem64[state + sapphire.ST_OUT_BUF]
+		if cur ~= 0 then
+			sid = mem64[state + sapphire.ST_SYM_HT_MASK]
+			if sid ~= 0 then
+				tmp = sid
+			end
+		end
+		hash:32 &= tmp:32
 		goto .fos_probe
 	end
 
@@ -1450,7 +1466,15 @@ find_local_sym:
 			syms += 1
 			sid:32 = mem8[syms]
 		end
-		hash:32 &= SYM_HT_MASK
+		movi @tmp, SYM_HT_MASK
+		ht = mem64[state + sapphire.ST_OUT_BUF]
+		if ht ~= 0 then
+			cur = mem64[state + sapphire.ST_LOC_HT_MASK]
+			if cur ~= 0 then
+				tmp = cur
+			end
+		end
+		hash:32 &= tmp:32
 		ht = mem64[state + sapphire.ST_LOC_HT]
 		syms = mem64[state + sapphire.ST_SYMS]
 		.fls_probe:
@@ -1489,7 +1513,15 @@ find_local_sym:
 		end
 		.fls_nx:
 		hash:32 += 1
-		hash:32 &= SYM_HT_MASK
+		movi @tmp, SYM_HT_MASK
+		cur = mem64[state + sapphire.ST_OUT_BUF]
+		if cur ~= 0 then
+			sid = mem64[state + sapphire.ST_LOC_HT_MASK]
+			if sid ~= 0 then
+				tmp = sid
+			end
+		end
+		hash:32 &= tmp:32
 		goto .fls_probe
 	end
 
@@ -2148,7 +2180,7 @@ add_sym:
 			addr.near @kind, s_lim_sym_max
 			tail_invoke fatal_limit
 		end
-		frame save abi.s0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_sid = t0
 			t1 = s_sid
 			t1 += 1
@@ -2171,7 +2203,104 @@ add_sym:
 			mem64[state + sapphire.ST_PARSE_ORD] = t1
 			if kind ~= sapphire.SYM_PRIVATE_LABEL then
 				if name ~= 0 then
+					// Determine active mask (dynamic L1/L2 HT when ST_OUT_BUF != 0 && mask != 0, else SYM_HT_MASK)
+					let s_mask @ abi.s1, s_is_loc @ abi.s2
+					movi @s_mask, SYM_HT_MASK
+					s_is_loc = 0
 					if kind == sapphire.SYM_LOCAL_LABEL then
+						s_is_loc = 1
+					end
+					t0 = mem64[state + sapphire.ST_OUT_BUF]
+					if t0 ~= 0 then
+						if s_is_loc ~= 0 then
+							t1 = mem64[state + sapphire.ST_LOC_HT_MASK]
+						else
+							t1 = mem64[state + sapphire.ST_SYM_HT_MASK]
+						end
+						if t1 ~= 0 then
+							s_mask = t1
+							if s_is_loc ~= 0 then
+								t0 = mem64[state + sapphire.ST_LOC_HT_CNT]
+								t0 += 1
+								mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+							else
+								t0 = mem64[state + sapphire.ST_SYM_HT_CNT]
+								t0 += 1
+								mem64[state + sapphire.ST_SYM_HT_CNT] = t0
+							end
+							t0 <<= 1
+							if t0 >=u s_mask then
+								// Grow HT geometrically x2 and rehash all existing entries in ST_SYMS[0..s_sid]
+								t0 = s_mask
+								t0 += 1
+								t0 <<= 1
+								s_mask = t0
+								s_mask -= 1
+								kind = t0
+								kind <<= 2
+								invoke sys.alloc
+								if s_is_loc ~= 0 then
+									mem64[state + sapphire.ST_LOC_HT] = res
+									mem64[state + sapphire.ST_LOC_HT_MASK] = s_mask
+								else
+									mem64[state + sapphire.ST_SYM_HT] = res
+									mem64[state + sapphire.ST_SYM_HT_MASK] = s_mask
+								end
+								// Rehash ST_SYMS[0..s_sid] inclusive (s_sid itself is already stored!)
+								file = res
+								kind = 0
+								while kind <=u s_sid do
+									t0 = kind
+									t0 <<= 7
+									t1 = mem64[state + sapphire.ST_SYMS]
+									t0 += t1
+									t1 = mem64[t0 + sapphire.SM_KIND]
+									if t1 ~= sapphire.SYM_PRIVATE_LABEL then
+										name = mem64[t0 + sapphire.SM_NAME]
+										if name ~= 0 then
+											mod = 0
+											if t1 == sapphire.SYM_LOCAL_LABEL then
+												mod = 1
+											end
+											if mod == s_is_loc then
+												if s_is_loc ~= 0 then
+													line = mem64[t0 + sapphire.SM_PARENT]
+												else
+													line = mem64[t0 + sapphire.SM_MOD]
+												end
+												movi @t0, 0x811c9dc5
+												movi @t1, 0x01000193
+												t0:32 ~= line:32
+												t0:32 *= t1:32
+												mod = name
+												parent:32 = mem8[mod]
+												while parent ~= 0 do
+													t0:32 ~= parent:32
+													t0:32 *= t1:32
+													mod += 1
+													parent:32 = mem8[mod]
+												end
+												t0:32 &= s_mask:32
+												.as_rhp:
+												parent:32 = mem32[file + t0 * 4]
+												if parent ~= 0 then
+													t0:32 += 1
+													t0:32 &= s_mask:32
+													goto .as_rhp
+												end
+												parent = kind
+												parent += 1
+												mem32[file + t0 * 4] = parent:32
+											end
+										end
+									end
+									kind += 1
+								end
+								goto .as_done
+							end
+						end
+					end
+					if s_is_loc ~= 0 then
 						file = mem64[state + sapphire.ST_LOC_HT]
 						line = parent
 					else
@@ -2191,17 +2320,18 @@ add_sym:
 						mod += 1
 						parent:32 = mem8[mod]
 					end
-					t0:32 &= SYM_HT_MASK
+					t0:32 &= s_mask:32
 					.as_probe:
 					parent:32 = mem32[file + t0 * 4]
 					if parent ~= 0 then
 						t0:32 += 1
-						t0:32 &= SYM_HT_MASK
+						t0:32 &= s_mask:32
 						goto .as_probe
 					end
 					parent = s_sid
 					parent += 1
 					mem32[file + t0 * 4] = parent:32
+					.as_done:
 				end
 			end
 			res = s_sid
