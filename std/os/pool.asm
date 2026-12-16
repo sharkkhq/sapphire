@@ -117,7 +117,7 @@ contract pool_task_cb
 				last_ep:32 = 0
 
 				.ep_wait:
-				// Spin briefly (~64 iters) before sleeping on futex for ultra-low frame latency
+				// Spin briefly (~512 iters) before sleeping on futex for ultra-low frame latency
 				t0 = 0
 				.spin_lp:
 				a0 := p
@@ -125,7 +125,7 @@ contract pool_task_cb
 				if r0:32 ~= last_ep:32 then
 					goto .ep_wake
 				end
-				if t0 <u 64 then
+				if t0 <u 512 then
 					invoke atom.spin_hint
 					t0 += 1
 					goto .spin_lp
@@ -357,11 +357,19 @@ contract pool_task_cb
 				.wait_done:
 				i:32 = mem32[p + Pool.num_spawned]
 				.wd_lp:
+				// Spin briefly (~512 iters) before futex_wait so fast triangle strips never enter kernel!
+				a2 = 0
+				.wd_spin:
 				a0 := p
 				a0 += Pool.done_workers
 				invoke atom.load_acquire_u32
 				if r0:32 >=u i:32 then
 					goto .done
+				end
+				if a2 <u 512 then
+					invoke atom.spin_hint
+					a2 += 1
+					goto .wd_spin
 				end
 				a1:32 = r0:32
 				a0 := p

@@ -2530,8 +2530,22 @@ contract cpu_aot_cb
 						t1 = 0
 						a3:32 = mem32[stack + frame.w]
 						if r0 == 4 then
+							// Fast 16-byte (4-pixel) unrolled row clear (2x u64 stores per iter!)
+							a0:32 = a2:32
+							t0 := a0
+							t0 <<= 32
+							a0 |= t0 // packed u64 = (px << 32) | px
+							t0 := a3
+							t0 &= -4
+							while t1 <u t0 do
+								mem64[a1 + 0] = a0
+								mem64[a1 + 8] = a0
+								a1 += 16
+								t1 += 4
+							end
 							while t1 <u a3 do
-								mem32[a1 + t1 * 4] = a2:32
+								mem32[a1] = a2:32
+								a1 += 4
 								t1 += 1
 							end
 						elseif r0 == 8 then
@@ -2592,18 +2606,42 @@ contract cpu_aot_cb
 					if t0:32 == bt.Load.CLEAR then
 						if a2 ~= 0 then
 							t1:32 = mem32[pass + bt.Pass.clear_depth]
+							mem32[stack + frame.w] = a0:32
+							mem32[stack + frame.h] = a1:32
+							mem64[stack + frame.row_p] = a2
+							mem32[stack + frame.pitch] = a3:32
+							a0:32 = t1:32
+							t0 := a0
+							t0 <<= 32
+							a0 |= t0 // packed u64 = (d << 32) | d
 							y = 0
-							while y <u a1 do
-								t0 := a3
-								t0 *= y
-								t0 += a2
-								i = 0
-								while i <u a0 do
-									mem32[t0 + i * 4] = t1:32
-									i += 1
-								end
-								y += 1
+							.dy_lp:
+							t0:32 = mem32[stack + frame.h]
+							if y >=u t0 then
+								goto .dy_done
 							end
+							t0:32 = mem32[stack + frame.pitch]
+							t0 *= y
+							a2 = mem64[stack + frame.row_p]
+							a2 += t0
+							a1:32 = mem32[stack + frame.w]
+							a3:32 = a1:32
+							a3:32 &= -4
+							i = 0
+							while i <u a3 do
+								mem64[a2 + 0] = a0
+								mem64[a2 + 8] = a0
+								a2 += 16
+								i += 4
+							end
+							while i <u a1 do
+								mem32[a2] = t1:32
+								a2 += 4
+								i += 1
+							end
+							y += 1
+							goto .dy_lp
+							.dy_done:
 						end
 					end
 				end
@@ -2716,7 +2754,7 @@ contract cpu_aot_cb
 			let job @ abi.s0, cdev @ abi.s1, tri @ abi.s2, qy @ abi.s3, qx @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, y_end: u32, x_end: u32, cov: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], invw: u32[4], rgba: u32[4], bary: u32[96], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, y_end: u32, x_end: u32, cov: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, fxo: u32[4], fyo: u32[4], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], invw: u32[4], rgba: u32[4], px4: u32[4], bary: u32[96], vregs: u32[512]), align 16
 				job := a2
 				cdev = mem64[job + RasterJob.cdev]
 				tri = mem64[job + RasterJob.tri]
@@ -2748,8 +2786,6 @@ contract cpu_aot_cb
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
-				addr_stack @t0, frame.sysv
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				addr_stack @t0, frame.bary
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
@@ -2763,6 +2799,18 @@ contract cpu_aot_cb
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
 				t0:32 <<= 2 // 16 for 4-wide, 32 for 8-wide
 				mem32[stack + frame.ww_bytes] = t0:32
+
+				// Preload 2x2 quad center offsets once per strip: fxo={0.5, 1.5, 0.5, 1.5}, fyo={0.5, 0.5, 1.5, 1.5}
+				movi @t0:32, 0x3F000000 // 0.5f
+				movi @t1:32, 0x3FC00000 // 1.5f
+				mem32[stack + frame.fxo + 0] = t0:32
+				mem32[stack + frame.fxo + 4] = t1:32
+				mem32[stack + frame.fxo + 8] = t0:32
+				mem32[stack + frame.fxo + 12] = t1:32
+				mem32[stack + frame.fyo + 0] = t0:32
+				mem32[stack + frame.fyo + 4] = t0:32
+				mem32[stack + frame.fyo + 8] = t1:32
+				mem32[stack + frame.fyo + 12] = t1:32
 
 				// Walk 2x2 pixel quads across strip
 				.qy_lp:
@@ -2780,318 +2828,468 @@ contract cpu_aot_cb
 					goto .qy_lp
 				end
 
-				// Evaluate 3 edge functions & barycentrics for all 4 pixels in 2x2 quad (qx+{0,1}, qy+{0,1})
-				t0 = 0
-				mem64[stack + frame.cov] = t0
-				mem32[stack + frame.lane] = t0:32
-
-				.ev_lane:
-				a0:32 = mem32[stack + frame.lane]
-				if a0:32 >=u 4 then
-					goto .ev_done
-				end
-				// px = qx + (lane & 1), py = qy + (lane >> 1)
-				a1:32 = a0:32
-				a1:32 &= 1
-				a1:32 += qx:32 // px
-				a2:32 = a0:32
-				a2:32 >>= 1
-				a2:32 += qy:32 // py
-
-				// Evaluate e0, e1, e2 at pixel center (px + 0.5, py + 0.5) & compute w0, w1, w2, z, inv_w
-				// Store results in stack.w0/w1/w2/zq/invw[lane] and set cov bit if inside & passes early-Z!
+				// 4-Wide SIMD 2x2 Quad Edge Evaluation + Instant Uncovered Quad Reject!
+				// Computes w0/w1/w2 for all 4 quad pixels simultaneously; skips uncovered quads in ~12 cycles!
+				a0:32 = qx:32
+				a1:32 = qy:32
 				t0 := tri
 				if_arch aarch64
-					ucvtf s0, w1            // px
-					ucvtf s1, w2            // py
-					movi w9, 0x3F000000     // 0.5f
-					fmov s2, w9
-					fadd s0, s0, s2         // fx = px + 0.5
-					fadd s1, s1, s2         // fy = py + 0.5
-					// e0 = ea0*fx + eb0*fy + ec0 (tri in x21 = abi.s2)
-					ldr s3, [x21, TriSetup.ea + 0]
-					ldr s4, [x21, TriSetup.eb + 0]
-					ldr s5, [x21, TriSetup.ec + 0]
-					fmadd s5, s3, s0, s5
-					fmadd s5, s4, s1, s5    // s5 = e0
-					ldr s3, [x21, TriSetup.ea + 4]
-					ldr s4, [x21, TriSetup.eb + 4]
-					ldr s6, [x21, TriSetup.ec + 4]
-					fmadd s6, s3, s0, s6
-					fmadd s6, s4, s1, s6    // s6 = e1
-					ldr s3, [x21, TriSetup.ea + 8]
-					ldr s4, [x21, TriSetup.eb + 8]
-					ldr s7, [x21, TriSetup.ec + 8]
-					fmadd s7, s3, s0, s7
-					fmadd s7, s4, s1, s7    // s7 = e2
-					ldr s2, [x21, TriSetup.inv_a2]
-					fmul s5, s5, s2         // w0 = e0 * inv_a2
-					fmul s6, s6, s2         // w1 = e1 * inv_a2
-					fmul s7, s7, s2         // w2 = e2 * inv_a2
-					// Store w0, w1, w2 at lane (w0 = lane in x0)
-					add x9, sp, frame.w0
-					str s5, [x9, x0, lsl 2]
-					add x9, sp, frame.w1
-					str s6, [x9, x0, lsl 2]
-					add x9, sp, frame.w2
-					str s7, [x9, x0, lsl 2]
-					// z = w0*sz0 + w1*sz1 + w2*sz2; iw = w0*iw0 + w1*iw1 + w2*iw2
-					ldr s3, [x21, TriSetup.sz + 0]
-					fmul s4, s5, s3
-					ldr s3, [x21, TriSetup.sz + 4]
-					fmadd s4, s6, s3, s4
-					ldr s3, [x21, TriSetup.sz + 8]
-					fmadd s4, s7, s3, s4
-					add x9, sp, frame.zq
-					str s4, [x9, x0, lsl 2]
-					ldr s3, [x21, TriSetup.inv_w + 0]
-					fmul s4, s5, s3
-					ldr s3, [x21, TriSetup.inv_w + 4]
-					fmadd s4, s6, s3, s4
-					ldr s3, [x21, TriSetup.inv_w + 8]
-					fmadd s4, s7, s3, s4
-					add x9, sp, frame.invw
-					str s4, [x9, x0, lsl 2]
-					// Coverage test: w0 >= 0 && w1 >= 0 && w2 >= 0 (plus top-left strict > 0 when bias=0)
-					movi w9, 0
-					fmov s2, w9
-					mov w10, 0
-					fcmp s5, s2
-					b.mi .a_out
-					fcmp s6, s2
-					b.mi .a_out
-					fcmp s7, s2
-					b.mi .a_out
-					mov w10, 1
-					.a_out:
-				else
-					// x86-64 SSE2 edge evaluation (volatile xmm0..xmm5 ONLY for Win64 ABI compliance!)
-					// t0 = r10 = tri, a1 = px, a2 = py, a0 = lane
-					if_abi win64
-						cvtsi2ss xmm0, edx      // px
-						cvtsi2ss xmm1, r8d      // py
-						mov r11d, ecx           // lane
-					else
-						cvtsi2ss xmm0, esi      // px
-						cvtsi2ss xmm1, edx      // py
-						mov r11d, edi           // lane
-					end
-					movi eax, 0x3F000000
-					movd xmm2, eax
-					addss xmm0, xmm2            // fx
-					addss xmm1, xmm2            // fy
-					movss xmm2, dword [r10 + TriSetup.inv_a2]
-					// w0
-					movss xmm5, dword [r10 + TriSetup.ea + 0]
-					mulss xmm5, xmm0
-					movss xmm3, dword [r10 + TriSetup.eb + 0]
-					mulss xmm3, xmm1
-					addss xmm5, xmm3
-					addss xmm5, dword [r10 + TriSetup.ec + 0]
-					mulss xmm5, xmm2
-					movss dword [rsp + frame.w0 + r11 * 4], xmm5
+					// w0 = qx, w1 = qy, x9 = tri (x21 = tri)
+					dup v0.4s, w0
+					ucvtf v0.4s, v0.4s
+					add x11, sp, frame.fxo
+					ldr q2, [x11]
+					fadd v0.4s, v0.4s, v2.4s        // fx4 = {qx+0.5, qx+1.5, qx+0.5, qx+1.5}
+					dup v1.4s, w1
+					ucvtf v1.4s, v1.4s
+					add x11, sp, frame.fyo
+					ldr q2, [x11]
+					fadd v1.4s, v1.4s, v2.4s        // fy4 = {qy+0.5, qy+0.5, qy+1.5, qy+1.5}
+					ldr w11, [x9, TriSetup.inv_a2]
+					dup v7.4s, w11                  // inv_a2
+					// w0 = (ea0*fx4 + eb0*fy4 + ec0) * inv_a2
+					ldr w11, [x9, TriSetup.ec + 0]
+					dup v3.4s, w11
+					ldr w11, [x9, TriSetup.ea + 0]
+					dup v2.4s, w11
+					fmla v3.4s, v2.4s, v0.4s
+					ldr w11, [x9, TriSetup.eb + 0]
+					dup v2.4s, w11
+					fmla v3.4s, v2.4s, v1.4s
+					fmul v3.4s, v3.4s, v7.4s        // v3 = w0
 					// w1
-					movss xmm5, dword [r10 + TriSetup.ea + 4]
-					mulss xmm5, xmm0
-					movss xmm3, dword [r10 + TriSetup.eb + 4]
-					mulss xmm3, xmm1
-					addss xmm5, xmm3
-					addss xmm5, dword [r10 + TriSetup.ec + 4]
-					mulss xmm5, xmm2
-					movss dword [rsp + frame.w1 + r11 * 4], xmm5
+					ldr w11, [x9, TriSetup.ec + 4]
+					dup v4.4s, w11
+					ldr w11, [x9, TriSetup.ea + 4]
+					dup v2.4s, w11
+					fmla v4.4s, v2.4s, v0.4s
+					ldr w11, [x9, TriSetup.eb + 4]
+					dup v2.4s, w11
+					fmla v4.4s, v2.4s, v1.4s
+					fmul v4.4s, v4.4s, v7.4s        // v4 = w1
 					// w2
-					movss xmm5, dword [r10 + TriSetup.ea + 8]
-					mulss xmm5, xmm0
-					movss xmm3, dword [r10 + TriSetup.eb + 8]
-					mulss xmm3, xmm1
-					addss xmm5, xmm3
-					addss xmm5, dword [r10 + TriSetup.ec + 8]
-					mulss xmm5, xmm2
-					movss dword [rsp + frame.w2 + r11 * 4], xmm5
-					// Load w0/w1/w2 into xmm0/xmm1/xmm2 for z, inv_w & coverage test
-					movss xmm0, dword [rsp + frame.w0 + r11 * 4]
-					movss xmm1, dword [rsp + frame.w1 + r11 * 4]
-					movss xmm2, dword [rsp + frame.w2 + r11 * 4]
-					movss xmm4, dword [r10 + TriSetup.sz + 0]
-					mulss xmm4, xmm0
-					movss xmm3, dword [r10 + TriSetup.sz + 4]
-					mulss xmm3, xmm1
-					addss xmm4, xmm3
-					movss xmm3, dword [r10 + TriSetup.sz + 8]
-					mulss xmm3, xmm2
-					addss xmm4, xmm3
-					movss dword [rsp + frame.zq + r11 * 4], xmm4
-					movss xmm4, dword [r10 + TriSetup.inv_w + 0]
-					mulss xmm4, xmm0
-					movss xmm3, dword [r10 + TriSetup.inv_w + 4]
-					mulss xmm3, xmm1
-					addss xmm4, xmm3
-					movss xmm3, dword [r10 + TriSetup.inv_w + 8]
-					mulss xmm3, xmm2
-					addss xmm4, xmm3
-					movss dword [rsp + frame.invw + r11 * 4], xmm4
+					ldr w11, [x9, TriSetup.ec + 8]
+					dup v5.4s, w11
+					ldr w11, [x9, TriSetup.ea + 8]
+					dup v2.4s, w11
+					fmla v5.4s, v2.4s, v0.4s
+					ldr w11, [x9, TriSetup.eb + 8]
+					dup v2.4s, w11
+					fmla v5.4s, v2.4s, v1.4s
+					fmul v5.4s, v5.4s, v7.4s        // v5 = w2
+					// Coverage mask: (w0 >= 0) & (w1 >= 0) & (w2 >= 0) -> 4-bit mask in w10 (t1)
+					fcmge v6.4s, v3.4s, #0.0
+					fcmge v2.4s, v4.4s, #0.0
+					and v6.16b, v6.16b, v2.16b
+					fcmge v2.4s, v5.4s, #0.0
+					and v6.16b, v6.16b, v2.16b
+					// Extract 4-bit mask: umov lanes 0..3 -> bit0..bit3 in w10
+					mov w10, 0
+					umov w11, v6.s[0]
+					bfi w10, w11, 0, 1
+					umov w11, v6.s[1]
+					bfi w10, w11, 1, 1
+					umov w11, v6.s[2]
+					bfi w10, w11, 2, 1
+					umov w11, v6.s[3]
+					bfi w10, w11, 3, 1
+					cbz w10, .a_qskip
+					// Covered! Store w0, w1, w2 + compute zq & w_persp = 1.0 / invw in 4-wide NEON!
+					add x11, sp, frame.w0
+					str q3, [x11]
+					add x11, sp, frame.w1
+					str q4, [x11]
+					add x11, sp, frame.w2
+					str q5, [x11]
+					ldr w11, [x9, TriSetup.sz + 0]
+					dup v0.4s, w11
+					fmul v0.4s, v0.4s, v3.4s
+					ldr w11, [x9, TriSetup.sz + 4]
+					dup v1.4s, w11
+					fmla v0.4s, v1.4s, v4.4s
+					ldr w11, [x9, TriSetup.sz + 8]
+					dup v1.4s, w11
+					fmla v0.4s, v1.4s, v5.4s
+					add x11, sp, frame.zq
+					str q0, [x11]
+					ldr w11, [x9, TriSetup.inv_w + 0]
+					dup v0.4s, w11
+					fmul v0.4s, v0.4s, v3.4s
+					ldr w11, [x9, TriSetup.inv_w + 4]
+					dup v1.4s, w11
+					fmla v0.4s, v1.4s, v4.4s
+					ldr w11, [x9, TriSetup.inv_w + 8]
+					dup v1.4s, w11
+					fmla v0.4s, v1.4s, v5.4s
+					movi w11, 0x3F800000
+					dup v1.4s, w11
+					fdiv v0.4s, v1.4s, v0.4s        // w_persp = 1.0 / invw!
+					add x11, sp, frame.invw
+					str q0, [x11]
+					.a_qskip:
+				else
+					// x86-64 SSE2 4-wide quad eval (volatile xmm0..xmm5 ONLY for Win64 ABI!)
+					// t0 = r10 = tri, a0 = qx, a1 = qy -> returns 4-bit mask in r11d (t1)
+					if_abi win64
+						cvtsi2ss xmm0, ecx
+						cvtsi2ss xmm1, edx
+					else
+						cvtsi2ss xmm0, edi
+						cvtsi2ss xmm1, esi
+					end
+					shufps xmm0, xmm0, 0
+					movups xmm2, [rsp + frame.fxo]
+					addps xmm0, xmm2                // fx4
+					shufps xmm1, xmm1, 0
+					movups xmm2, [rsp + frame.fyo]
+					addps xmm1, xmm2                // fy4
+					movss xmm5, dword [r10 + TriSetup.inv_a2]
+					shufps xmm5, xmm5, 0            // inv_a2
+					// w0
+					movss xmm2, dword [r10 + TriSetup.ea + 0]
+					shufps xmm2, xmm2, 0
+					mulps xmm2, xmm0
+					movss xmm3, dword [r10 + TriSetup.eb + 0]
+					shufps xmm3, xmm3, 0
+					mulps xmm3, xmm1
+					addps xmm2, xmm3
+					movss xmm3, dword [r10 + TriSetup.ec + 0]
+					shufps xmm3, xmm3, 0
+					addps xmm2, xmm3
+					mulps xmm2, xmm5
+					movups [rsp + frame.w0], xmm2
+					xorps xmm4, xmm4
+					cmpps xmm4, xmm2, 2              // mask = (0 <= w0)
+					// w1
+					movss xmm2, dword [r10 + TriSetup.ea + 4]
+					shufps xmm2, xmm2, 0
+					mulps xmm2, xmm0
+					movss xmm3, dword [r10 + TriSetup.eb + 4]
+					shufps xmm3, xmm3, 0
+					mulps xmm3, xmm1
+					addps xmm2, xmm3
+					movss xmm3, dword [r10 + TriSetup.ec + 4]
+					shufps xmm3, xmm3, 0
+					addps xmm2, xmm3
+					mulps xmm2, xmm5
+					movups [rsp + frame.w1], xmm2
 					xorps xmm3, xmm3
-					xor r11d, r11d
-					ucomiss xmm0, xmm3
-					jb .x_out
-					ucomiss xmm1, xmm3
-					jb .x_out
-					ucomiss xmm2, xmm3
-					jb .x_out
-					mov r11d, 1
-					.x_out:
+					cmpps xmm3, xmm2, 2
+					andps xmm4, xmm3                // mask &= (0 <= w1)
+					// w2
+					movss xmm2, dword [r10 + TriSetup.ea + 8]
+					shufps xmm2, xmm2, 0
+					mulps xmm2, xmm0
+					movss xmm3, dword [r10 + TriSetup.eb + 8]
+					shufps xmm3, xmm3, 0
+					mulps xmm3, xmm1
+					addps xmm2, xmm3
+					movss xmm3, dword [r10 + TriSetup.ec + 8]
+					shufps xmm3, xmm3, 0
+					addps xmm2, xmm3
+					mulps xmm2, xmm5
+					movups [rsp + frame.w2], xmm2
+					xorps xmm3, xmm3
+					cmpps xmm3, xmm2, 2
+					andps xmm4, xmm3                // mask &= (0 <= w2)
+					movmskps eax, xmm4             // 4-bit mask in 1 instruction!
+					mov r11d, eax
+					test r11d, r11d
+					jz .x_qskip
+					// Covered! Compute zq & w_persp = 1.0 / invw in 4-wide SSE2!
+					movups xmm0, [rsp + frame.w0]
+					movups xmm1, [rsp + frame.w1]
+					movups xmm2, [rsp + frame.w2]
+					movss xmm3, dword [r10 + TriSetup.sz + 0]
+					shufps xmm3, xmm3, 0
+					mulps xmm3, xmm0
+					movss xmm4, dword [r10 + TriSetup.sz + 4]
+					shufps xmm4, xmm4, 0
+					mulps xmm4, xmm1
+					addps xmm3, xmm4
+					movss xmm4, dword [r10 + TriSetup.sz + 8]
+					shufps xmm4, xmm4, 0
+					mulps xmm4, xmm2
+					addps xmm3, xmm4
+					movups [rsp + frame.zq], xmm3
+					movss xmm3, dword [r10 + TriSetup.inv_w + 0]
+					shufps xmm3, xmm3, 0
+					mulps xmm3, xmm0
+					movss xmm4, dword [r10 + TriSetup.inv_w + 4]
+					shufps xmm4, xmm4, 0
+					mulps xmm4, xmm1
+					addps xmm3, xmm4
+					movss xmm4, dword [r10 + TriSetup.inv_w + 8]
+					shufps xmm4, xmm4, 0
+					mulps xmm4, xmm2
+					addps xmm3, xmm4
+					movi eax, 0x3F800000
+					movd xmm4, eax
+					shufps xmm4, xmm4, 0
+					divps xmm4, xmm3                // w_persp = 1.0 / invw!
+					movups [rsp + frame.invw], xmm4
+					.x_qskip:
 				end
 
-				if t1:32 ~= 0 then
-					// Bounds check against [x0..x1) x [y0..y1)
-					a0:32 = mem32[stack + frame.lane]
-					a1:32 = a0:32
-					a1:32 &= 1
-					a1:32 += qx:32
-					a2:32 = a0:32
-					a2:32 >>= 1
-					a2:32 += qy:32
-					t0:32 = mem32[tri + TriSetup.x0]
-					if a1:32 <u t0:32 then
-						goto .ev_nx
-					end
-					t0:32 = mem32[stack + frame.x_end]
-					if a1:32 >=u t0:32 then
-						goto .ev_nx
-					end
-					t0:32 = mem32[tri + TriSetup.y0]
-					if a2:32 <u t0:32 then
-						goto .ev_nx
-					end
-					t0:32 = mem32[stack + frame.y_end]
-					if a2:32 >=u t0:32 then
-						goto .ev_nx
-					end
-
-					// Early-Z depth test BEFORE invoking fragment shader!
-					t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
-					if t0 ~= 0 then
-						t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
-						t1 *= a2
-						t0 += t1
-						a2:32 = mem32[t0 + a1 * 4] // existing z_cur
-						addr_stack @t0, frame.zq
-						a1:32 = mem32[t0 + a0 * 4] // new z_new
-						t0 = mem64[job + RasterJob.pipe]
-						a0:32 = mem32[t0 + CpuPipeRec.depth_cmp]
-						invoke _depth_test_f32
-						if r0:32 == 0 then
-							goto .ev_nx
-						end
-					end
-
-					// Set bit `lane` in cov!
-					t0 = 1
-					t1:32 = mem32[stack + frame.lane]
-					while t1:32 >u 0 do
-						t0 <<= 1
-						t1:32 -= 1
-					end
-					t1 = mem64[stack + frame.cov]
-					t1 |= t0
-					mem64[stack + frame.cov] = t1
-				end
-
-				.ev_nx:
-				t0:32 = mem32[stack + frame.lane]
-				t0:32 += 1
-				mem32[stack + frame.lane] = t0:32
-				goto .ev_lane
-
-				.ev_done:
-				t0 = mem64[stack + frame.cov]
-				if t0 == 0 then
-					// Entire 2x2 quad uncovered or early-Z rejected -> 0 FS work!
+				if t1:32 == 0 then
 					qx:32 += 2
 					goto .qx_lp
 				end
 
-				// Compute w_persp = 1.0f / invw ONCE per covered quad (replaces 12 vector fdivs with 1 fdiv + 12 fmuls!)
-				if_arch aarch64
-					movi w11, 0x3F800000
-					dup v0.4s, w11
-					add x11, sp, frame.invw
-					ldr q1, [x11]
-					fdiv v0.4s, v0.4s, v1.4s
-					str q0, [x11]
-				else
-					movi eax, 0x3F800000
-					movd xmm0, eax
-					shufps xmm0, xmm0, 0
-					movups xmm1, [rsp + frame.invw]
-					divps xmm0, xmm1
-					movups [rsp + frame.invw], xmm0
+				// Fast 4-branch bounding-box clip on 4-bit cov mask (t1)
+				t0:32 = mem32[tri + TriSetup.x0]
+				if qx:32 <u t0:32 then
+					a0:32 = 0xA
+					t1:32 &= a0:32 // clear left lanes 0, 2
+				end
+				a0:32 = qx:32
+				a0:32 += 1
+				t0:32 = mem32[stack + frame.x_end]
+				if a0:32 >=u t0:32 then
+					a0:32 = 0x5
+					t1:32 &= a0:32 // clear right lanes 1, 3
+				end
+				t0:32 = mem32[tri + TriSetup.y0]
+				if qy:32 <u t0:32 then
+					t1:32 &= 0xC // clear top lanes 0, 1
+				end
+				a0:32 = qy:32
+				a0:32 += 1
+				t0:32 = mem32[stack + frame.y_end]
+				if a0:32 >=u t0:32 then
+					t1:32 &= 0x3 // clear bottom lanes 2, 3
+				end
+				if t1:32 == 0 then
+					qx:32 += 2
+					goto .qx_lp
+				end
+				mem64[stack + frame.cov] = t1
+
+				// Early-Z depth test BEFORE barycentrics & fragment shader (inline fast path for LESS/AUTO/LEQUAL!)
+				t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+				if t0 ~= 0 then
+					t1 = mem64[job + RasterJob.pipe]
+					a0:32 = mem32[t1 + CpuPipeRec.depth_cmp]
+					if a0:32 == bt.Compare.AUTO then
+						a0:32 = bt.Compare.LESS
+					end
+					if a0:32 == bt.Compare.LESS then
+						// Ultra-fast inline 4-lane LESS early-Z (0 function calls per quad!)
+						a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+						a2 := qy
+						a2 *= a1
+						t0 += a2
+						a2 := qx
+						a2 <<= 2
+						t0 += a2 // row0 depth ptr; row1 = t0 + a1
+						a3 = mem64[stack + frame.cov]
+						if_arch aarch64
+							// x9 = drow0, x1 = dpitch, x3 = cov
+							add x10, sp, frame.zq
+							tbz w3, 0, .ez_a1
+							ldr s0, [x10, 0]
+							ldr s1, [x9, 0]
+							fcmp s0, s1
+							b.mi .ez_a1
+							bic w3, w3, 1
+							.ez_a1:
+							tbz w3, 1, .ez_a2
+							ldr s0, [x10, 4]
+							ldr s1, [x9, 4]
+							fcmp s0, s1
+							b.mi .ez_a2
+							bic w3, w3, 2
+							.ez_a2:
+							add x9, x9, x1
+							tbz w3, 2, .ez_a3
+							ldr s0, [x10, 8]
+							ldr s1, [x9, 0]
+							fcmp s0, s1
+							b.mi .ez_a3
+							bic w3, w3, 4
+							.ez_a3:
+							tbz w3, 3, .ez_ad
+							ldr s0, [x10, 12]
+							ldr s1, [x9, 4]
+							fcmp s0, s1
+							b.mi .ez_ad
+							bic w3, w3, 8
+							.ez_ad:
+						else
+							// r10 = drow0, a1 = dpitch (esi/edx), a3 = cov (rcx/r9)
+							if_abi win64
+								mov r11, r9
+								mov rax, rdx
+							else
+								mov r11, rcx
+								mov rax, rsi
+							end
+							test r11d, 1
+							jz .ez_x1
+							movss xmm0, dword [rsp + frame.zq + 0]
+							ucomiss xmm0, dword [r10 + 0]
+							jb .ez_x1
+							and r11d, 0xE
+							.ez_x1:
+							test r11d, 2
+							jz .ez_x2
+							movss xmm0, dword [rsp + frame.zq + 4]
+							ucomiss xmm0, dword [r10 + 4]
+							jb .ez_x2
+							and r11d, 0xD
+							.ez_x2:
+							add r10, rax
+							test r11d, 4
+							jz .ez_x3
+							movss xmm0, dword [rsp + frame.zq + 8]
+							ucomiss xmm0, dword [r10 + 0]
+							jb .ez_x3
+							and r11d, 0xB
+							.ez_x3:
+							test r11d, 8
+							jz .ez_xd
+							movss xmm0, dword [rsp + frame.zq + 12]
+							ucomiss xmm0, dword [r10 + 4]
+							jb .ez_xd
+							and r11d, 0x7
+							.ez_xd:
+							if_abi win64
+								mov r9, r11
+							else
+								mov rcx, r11
+							end
+						end
+						mem64[stack + frame.cov] = a3
+						if a3 == 0 then
+							qx:32 += 2
+							goto .qx_lp
+						end
+					elseif a0:32 ~= bt.Compare.ALWAYS then
+						t0:32 = 0
+						mem32[stack + frame.lane] = t0:32
+						.ez_lp:
+						a0:32 = mem32[stack + frame.lane]
+						if a0:32 >=u 4 then
+							goto .ez_done
+						end
+						t0 = 1
+						t1:32 = a0:32
+						while t1:32 >u 0 do
+							t0 <<= 1
+							t1:32 -= 1
+						end
+						t1 = mem64[stack + frame.cov]
+						t1 &= t0
+						if t1 ~= 0 then
+							a1:32 = a0:32
+							a1:32 &= 1
+							a1:32 += qx:32
+							a2:32 = a0:32
+							a2:32 >>= 1
+							a2:32 += qy:32
+							t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+							t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+							t1 *= a2
+							t0 += t1
+							a2:32 = mem32[t0 + a1 * 4] // z_cur
+							addr_stack @t0, frame.zq
+							a1:32 = mem32[t0 + a0 * 4] // z_new
+							t0 = mem64[job + RasterJob.pipe]
+							a0:32 = mem32[t0 + CpuPipeRec.depth_cmp]
+							invoke _depth_test_f32
+							if r0:32 == 0 then
+								t0 = 1
+								t1:32 = mem32[stack + frame.lane]
+								while t1:32 >u 0 do
+									t0 <<= 1
+									t1:32 -= 1
+								end
+								t1 = mem64[stack + frame.cov]
+								t1 ^= t0
+								mem64[stack + frame.cov] = t1
+							end
+						end
+						t0:32 = mem32[stack + frame.lane]
+						t0:32 += 1
+						mem32[stack + frame.lane] = t0:32
+						goto .ez_lp
+						.ez_done:
+						t0 = mem64[stack + frame.cov]
+						if t0 == 0 then
+							qx:32 += 2
+							goto .qx_lp
+						end
+					end
 				end
 
-				// Perspective-correct barycentric interpolation for all 12 varying slots across all 4 quad lanes!
-				// (All 4 lanes interpolated even if some uncovered -> exact WQM 2x2 quad ddx/ddy!)
-				t0:32 = 0
-				mem32[stack + frame.slot] = t0:32
-				.bary_lp:
-				a0:32 = mem32[stack + frame.slot]
-				if a0:32 >=u 12 then
-					goto .run_fs
-				end
-				// vattr offset for slot = slot * 12 bytes (3 f32s)
-				t0 := a0
-				t0 <<= 3
-				t1 := a0
-				t1 <<= 2
-				t0 += t1
-				t0 += tri
+				// Perspective-correct barycentric interpolation across all 12 varying slots!
+				// Pre-multiplies pw0/pw1/pw2 = w0/w1/w2 * w_persp ONCE in SIMD regs (0 stack reloads inside loop!)
+				t0 := tri
 				t0 += TriSetup.vattr
-				t1:32 = mem32[stack + frame.ww_bytes]
-				t1 *= a0 // bary + slot * ww_bytes (16 for 4-wide, 32 for 8-wide)
+				addr_stack @t1, frame.bary
+				a0:32 = mem32[stack + frame.ww_bytes]
 				if_arch aarch64
-					ldr w11, [x9, 0]        // attr0 * inv_w0
-					dup v0.4s, w11
-					ldr w11, [x9, 4]        // attr1 * inv_w1
-					dup v1.4s, w11
-					ldr w11, [x9, 8]        // attr2 * inv_w2
-					dup v2.4s, w11
-					add x11, sp, frame.w0
-					ldr q3, [x11]
-					fmul v0.4s, v0.4s, v3.4s
-					add x11, sp, frame.w1
-					ldr q3, [x11]
-					fmla v0.4s, v1.4s, v3.4s
-					add x11, sp, frame.w2
-					ldr q3, [x11]
-					fmla v0.4s, v2.4s, v3.4s
+					// x9 = &tri.vattr[0], x10 = &frame.bary[0], x0 = ww_bytes
 					add x11, sp, frame.invw
-					ldr q3, [x11]
-					fmul v0.4s, v0.4s, v3.4s // perspective-correct (1 fdiv per quad!)
-					add x11, sp, frame.bary
-					add x11, x11, x10
-					str q0, [x11]
+					ldr q3, [x11]                   // w_persp
+					add x11, sp, frame.w0
+					ldr q4, [x11]
+					fmul v4.4s, v4.4s, v3.4s        // pw0
+					add x11, sp, frame.w1
+					ldr q5, [x11]
+					fmul v5.4s, v5.4s, v3.4s        // pw1
+					add x11, sp, frame.w2
+					ldr q6, [x11]
+					fmul v6.4s, v6.4s, v3.4s        // pw2
+					mov w11, 12
+					.ab_lp:
+					ldr w12, [x9, 0]
+					dup v0.4s, w12
+					fmul v0.4s, v0.4s, v4.4s
+					ldr w12, [x9, 4]
+					dup v1.4s, w12
+					fmla v0.4s, v1.4s, v5.4s
+					ldr w12, [x9, 8]
+					dup v2.4s, w12
+					fmla v0.4s, v2.4s, v6.4s
+					str q0, [x10]
+					add x9, x9, 12
+					add x10, x10, x0
+					subs w11, w11, 1
+					b.ne .ab_lp
 				else
+					// x86-64 SSE2 tight register-resident loop (volatile xmm0..xmm5 ONLY!)
+					// r10 = &tri.vattr[0], r11 = &frame.bary[0], a0 = ww_bytes (edi/ecx)
+					movups xmm0, [rsp + frame.invw] // w_persp
+					movups xmm3, [rsp + frame.w0]
+					mulps xmm3, xmm0                // pw0
+					movups xmm4, [rsp + frame.w1]
+					mulps xmm4, xmm0                // pw1
+					movups xmm5, [rsp + frame.w2]
+					mulps xmm5, xmm0                // pw2
+					mov eax, 12
+					.xb_lp:
 					movss xmm0, dword [r10 + 0]
 					shufps xmm0, xmm0, 0
+					mulps xmm0, xmm3
 					movss xmm1, dword [r10 + 4]
 					shufps xmm1, xmm1, 0
+					mulps xmm1, xmm4
+					addps xmm0, xmm1
 					movss xmm2, dword [r10 + 8]
 					shufps xmm2, xmm2, 0
-					movups xmm3, [rsp + frame.w0]
-					mulps xmm0, xmm3
-					movups xmm3, [rsp + frame.w1]
-					mulps xmm1, xmm3
-					movups xmm3, [rsp + frame.w2]
-					mulps xmm2, xmm3
-					addps xmm0, xmm1
+					mulps xmm2, xmm5
 					addps xmm0, xmm2
-					movups xmm3, [rsp + frame.invw]
-					mulps xmm0, xmm3
-					movups [rsp + frame.bary + r11], xmm0
+					movups [r11], xmm0
+					add r10, 12
+					if_abi win64
+						add r11, rcx
+					else
+						add r11, rdi
+					end
+					dec eax
+					jnz .xb_lp
 				end
-				t0:32 = mem32[stack + frame.slot]
-				t0:32 += 1
-				mem32[stack + frame.slot] = t0:32
-				goto .bary_lp
 
 				// Execute Fragment Shader on 2x2 quad (WQM: exec_mask = 0xF for derivatives, alive_mask = cov)
 				.run_fs:
@@ -3114,6 +3312,222 @@ contract cpu_aot_cb
 					goto .qx_lp
 				end
 
+				// FAST PATH: 4-Wide SIMD Opaque Single-MRT RGBA8 / BGRA8 Writeback (0 function calls per pixel!)
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
+				if t0:32 == 1 then
+					t0 = mem64[job + RasterJob.pipe]
+					t1:32 = mem32[t0 + CpuPipeRec.blend]
+					if t1:32 == bt.Blend.OPAQUE then
+						t1:32 = mem32[stack + frame.ww_bytes]
+						if t1:32 == 16 then
+							a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_fmt + 0]
+							if a1:32 == bt.Format.RGBA8 then
+								goto .wb_fast4
+							elseif a1:32 == bt.Format.BGRA8 then
+								goto .wb_fast4
+							end
+						end
+					end
+				end
+				goto .wb_slow
+
+				.wb_fast4:
+				// Pack all 4 lanes of SoA vregs[0..3] (R4, G4, B4, A4) -> 4 packed u32 pixels in frame.px4!
+				// a1 = format (RGBA8 or BGRA8)
+				addr_stack @t0, frame.vregs
+				if_arch aarch64
+					// x9 = &vregs[0], w1 = fmt
+					ldr q0, [x9, 0]                 // R[0..3]
+					ldr q1, [x9, 16]                // G[0..3]
+					ldr q2, [x9, 32]                // B[0..3]
+					ldr q3, [x9, 48]                // A[0..3]
+					eor v4.16b, v4.16b, v4.16b      // 0.0f
+					movi w11, 0x3F800000
+					dup v5.4s, w11                  // 1.0f
+					fmaxnm v0.4s, v0.4s, v4.4s
+					fminnm v0.4s, v0.4s, v5.4s
+					fmaxnm v1.4s, v1.4s, v4.4s
+					fminnm v1.4s, v1.4s, v5.4s
+					fmaxnm v2.4s, v2.4s, v4.4s
+					fminnm v2.4s, v2.4s, v5.4s
+					fmaxnm v3.4s, v3.4s, v4.4s
+					fminnm v3.4s, v3.4s, v5.4s
+					movi w11, 0x437F0000
+					dup v4.4s, w11                  // 255.0f
+					movi w11, 0x3F000000
+					dup v5.4s, w11                  // 0.5f
+					mov v6.16b, v5.16b
+					fmla v6.4s, v0.4s, v4.4s
+					fcvtzu v0.4s, v6.4s             // R u32x4
+					mov v6.16b, v5.16b
+					fmla v6.4s, v1.4s, v4.4s
+					fcvtzu v1.4s, v6.4s             // G u32x4
+					mov v6.16b, v5.16b
+					fmla v6.4s, v2.4s, v4.4s
+					fcvtzu v2.4s, v6.4s             // B u32x4
+					mov v6.16b, v5.16b
+					fmla v6.4s, v3.4s, v4.4s
+					fcvtzu v3.4s, v6.4s             // A u32x4
+					shl v1.4s, v1.4s, #8            // G << 8
+					shl v3.4s, v3.4s, #24           // A << 24
+					orr v1.16b, v1.16b, v3.16b
+					cmp w1, bt.Format.BGRA8
+					b.eq .af_bgra
+					shl v2.4s, v2.4s, #16           // B << 16
+					orr v0.16b, v0.16b, v2.16b
+					orr v0.16b, v0.16b, v1.16b
+					b .af_st
+					.af_bgra:
+					shl v0.4s, v0.4s, #16           // R << 16
+					orr v0.16b, v0.16b, v2.16b      // B | (R << 16)
+					orr v0.16b, v0.16b, v1.16b
+					.af_st:
+					add x11, sp, frame.px4
+					str q0, [x11]
+				else
+					// x86-64 SSE2 4-wide RGBA8/BGRA8 pack (volatile xmm0..xmm5 ONLY!)
+					// r10 = &vregs[0], a1 = fmt (esi on sysv, edx on win64)
+					xorps xmm4, xmm4                // 0.0f
+					movi eax, 0x3F800000
+					movd xmm5, eax
+					shufps xmm5, xmm5, 0            // 1.0f
+					movi eax, 0x437F0000
+					movd xmm3, eax
+					shufps xmm3, xmm3, 0            // 255.0f
+					// R -> frame.rgba (scratch), G -> xmm1, B -> xmm2, A -> px4
+					movups xmm0, [r10 + 0]
+					maxps xmm0, xmm4
+					minps xmm0, xmm5
+					mulps xmm0, xmm3
+					movi eax, 0x3F000000
+					movd xmm2, eax
+					shufps xmm2, xmm2, 0            // 0.5f
+					addps xmm0, xmm2
+					cvttps2dq xmm0, xmm0
+					movups [rsp + frame.rgba], xmm0 // R u32x4
+					movups xmm1, [r10 + 16]
+					maxps xmm1, xmm4
+					minps xmm1, xmm5
+					mulps xmm1, xmm3
+					addps xmm1, xmm2
+					cvttps2dq xmm1, xmm1
+					pslld xmm1, 8                   // G << 8
+					movups xmm0, [r10 + 48]
+					maxps xmm0, xmm4
+					minps xmm0, xmm5
+					mulps xmm0, xmm3
+					addps xmm0, xmm2
+					cvttps2dq xmm0, xmm0
+					pslld xmm0, 24                  // A << 24
+					por xmm1, xmm0                  // (G<<8) | (A<<24)
+					movups xmm0, [r10 + 32]
+					maxps xmm0, xmm4
+					minps xmm0, xmm5
+					mulps xmm0, xmm3
+					addps xmm0, xmm2
+					cvttps2dq xmm0, xmm0            // B u32x4
+					movups xmm2, [rsp + frame.rgba] // R u32x4
+					if_abi win64
+						cmp edx, bt.Format.BGRA8
+					else
+						cmp esi, bt.Format.BGRA8
+					end
+					je .xf_bgra
+					pslld xmm0, 16                  // B << 16
+					por xmm0, xmm2
+					por xmm0, xmm1
+					jmp .xf_st
+					.xf_bgra:
+					pslld xmm2, 16                  // R << 16
+					por xmm0, xmm2
+					por xmm0, xmm1
+					.xf_st:
+					movups [rsp + frame.px4], xmm0
+				end
+
+				// Write surviving lanes of color MRT0 (row0 = qy, row1 = qy+1)
+				a0 = mem64[cdev + CpuDev.cmd + CpuCmdState.color_ptr + 0]
+				if a0 ~= 0 then
+					a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_pitch + 0]
+					t0 := qy
+					t0 *= a1
+					a0 += t0
+					t0 := qx
+					t0 <<= 2
+					a0 += t0 // row0 = color_ptr + qy*pitch + qx*4
+					a2 = mem64[stack + frame.cov]
+					t0 := a2
+					t0 &= 1
+					if t0 ~= 0 then
+						t1:32 = mem32[stack + frame.px4 + 0]
+						mem32[a0 + 0] = t1:32
+					end
+					t0 := a2
+					t0 &= 2
+					if t0 ~= 0 then
+						t1:32 = mem32[stack + frame.px4 + 4]
+						mem32[a0 + 4] = t1:32
+					end
+					a0 += a1 // row1
+					t0 := a2
+					t0 &= 4
+					if t0 ~= 0 then
+						t1:32 = mem32[stack + frame.px4 + 8]
+						mem32[a0 + 0] = t1:32
+					end
+					t0 := a2
+					t0 &= 8
+					if t0 ~= 0 then
+						t1:32 = mem32[stack + frame.px4 + 12]
+						mem32[a0 + 4] = t1:32
+					end
+				end
+
+				// Write surviving lanes of depth buffer if depth_write != 0
+				t0 = mem64[job + RasterJob.pipe]
+				t1:32 = mem32[t0 + CpuPipeRec.depth_write]
+				if t1:32 ~= 0 then
+					a0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+					if a0 ~= 0 then
+						a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+						t0 := qy
+						t0 *= a1
+						a0 += t0
+						t0 := qx
+						t0 <<= 2
+						a0 += t0
+						a2 = mem64[stack + frame.cov]
+						t0 := a2
+						t0 &= 1
+						if t0 ~= 0 then
+							t1:32 = mem32[stack + frame.zq + 0]
+							mem32[a0 + 0] = t1:32
+						end
+						t0 := a2
+						t0 &= 2
+						if t0 ~= 0 then
+							t1:32 = mem32[stack + frame.zq + 4]
+							mem32[a0 + 4] = t1:32
+						end
+						a0 += a1
+						t0 := a2
+						t0 &= 4
+						if t0 ~= 0 then
+							t1:32 = mem32[stack + frame.zq + 8]
+							mem32[a0 + 0] = t1:32
+						end
+						t0 := a2
+						t0 &= 8
+						if t0 ~= 0 then
+							t1:32 = mem32[stack + frame.zq + 12]
+							mem32[a0 + 4] = t1:32
+						end
+					end
+				end
+				qx:32 += 2
+				goto .qx_lp
+
+				.wb_slow:
 				t0:32 = 0
 				mem32[stack + frame.lane] = t0:32
 				.wb_lane:
