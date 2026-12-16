@@ -1342,6 +1342,22 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_SERVE >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke serve.run_serve_cmd
+				a0 := r0
+				invoke sys.exit
+			end
+			t1 = cli.VERB_PROJECT >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke serve.run_project_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -3935,6 +3951,7 @@ include once "api.asm"
 include once "query.asm"
 include once "scaffold.asm"
 include once "fix.asm"
+include once "serve.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"

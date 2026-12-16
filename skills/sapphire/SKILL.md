@@ -30,11 +30,17 @@ sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json
 sapphire check --target sysv_x64,aapcs64 --check-unemitted [--std-pin|--pin <name>] --pin-safe --json <std_lib.asm>
 printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
 
-# 4. Advisory review, safe volatile-only contract repair & formatting
+# 4. Proof-gated transactional repair, warm JSON-RPC server & bidirectional projection editing
+sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->
+sapphire project open  <file.asm> <sym> [--json]                                  # Routine/Struct Lens (co-locates distant contract+body + BLAKE3 hash)
+sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # Atomic hash-guarded multi-span splice + proof-gated fix (stdin view)
+sapphire serve                                                                    # Warm stdio JSON-RPC 2.0 server (api.*, query.ident, check, fix, project.*)
+
+# 5. Advisory review, safe volatile-only contract repair & formatting
 sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt
 sapphire advise [--fix-contracts] --fix  <file.asm>            # apply safe fixes (never widens callee-saved/x18/body bugs)
 
-# 5. Build, expand, disassemble, test
+# 6. Build, expand, disassemble, test
 sapphire build --target <abi> [--gpu <gpu>] [--emit bin|obj|exe|exe-lib] [-g <out.defogger>] <in.asm> -o <out>
 sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 ```

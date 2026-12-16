@@ -154,6 +154,8 @@ align 4
 include once "scaffold.asm"
 align 4
 include once "fix.asm"
+align 4
+include once "serve.asm"
 end
 
 region bss, write, nobits, align=16

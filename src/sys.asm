@@ -42,6 +42,14 @@ contract read_file
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+
+contract read_stdin_chunk
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
 contract read_file_ex
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1, abi.arg3
@@ -4226,6 +4234,39 @@ spawn_wait:
 				r0:32 += 128
 			end
 			.sw_ret:
+		end
+		ret
+	end
+
+align 4
+// read_stdin_chunk(arg0=buf, arg1=max_len) -> ret0=bytes_read (0=EOF, <0=err)
+read_stdin_chunk:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		.rsc_retry:
+		a2 := a1
+		a1 := a0
+		if_abi darwin_a64
+			mov x0, 0
+			mov x16, sapphire.SYS_READ
+			svc 0x80
+			b.cc .rsc_ok
+			neg x0, x0
+			.rsc_ok:
+		elseif_arch aarch64
+			mov x0, 0
+			mov x8, sapphire.SYS_READ
+			svc 0
+		elseif_arch x86
+			xor edi, edi
+			mov eax, sapphire.SYS_READ
+			syscall
+		end
+		t0 = -4
+		if r0 == t0 then
+			a0 := a1
+			a1 := a2
+			goto .rsc_retry
 		end
 		ret
 	end

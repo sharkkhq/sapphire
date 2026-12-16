@@ -1220,6 +1220,22 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_SERVE >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke serve.run_serve_cmd
+				a0 := r0
+				invoke sys.exit
+			end
+			t1 = cli.VERB_PROJECT >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke serve.run_project_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
 			end
@@ -2165,6 +2181,14 @@ contract read_file
 	inputs    abi.arg0, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract read_stdin_chunk
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
 	stack_net 0
 end
 contract read_file_ex
@@ -5303,3 +5327,11 @@ format_semver_err:
 .sv_ver:   byte "' version ", 0
 .sv_unsat: byte " does not satisfy required ^", 0
 .sv_dot:   byte ".", 0
+
+align 4
+read_stdin_chunk:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
