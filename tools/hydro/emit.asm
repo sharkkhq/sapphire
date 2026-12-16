@@ -7133,8 +7133,23 @@ fp_expr:
                 goto .done
             end
 
-            // 2. Float identifier (FP-promoted local -> 1 FP mov; stack local -> direct FP load; GP local -> 1 xfer)
+            // 2. Float identifier (SYMK_CONST / FP-promoted local / stack local / GP local)
             if kind == defs.NK_IDENT then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sema.sym_ptr
+                    kind:32 = mem32[r0 + defs.Sym.kind]
+                    if kind == defs.SYMK_CONST then
+                        a0 = mem64[r0 + defs.Sym.val]
+                        invoke load_imm_t0
+                        a0 := s_dst
+                        addr.near @a1, s_at_t0
+                        a2 := s_f32
+                        a3 = 1
+                        invoke emit_fp_gp_xfer
+                        goto .done
+                    end
+                end
                 a0 := s_id
                 invoke get_ident_fp_reg
                 if r0 ~= 0 then

@@ -7656,11 +7656,52 @@ layout_structs:
                             t0:32 = mem32[r0 + defs.TypeDesc.kind]
                             if t0 ~= defs.TY_BOOL then
                                 if t0 ~= defs.TY_ENUM then
-                                    a0:32 = mem32[s_np + defs.AstNode.line]
-                                    addr.near @a1, m_agg_const
-                                    invoke sys.diag_err
+                                    if t0 ~= defs.TY_FLOAT then
+                                        a0:32 = mem32[s_np + defs.AstNode.line]
+                                        addr.near @a1, m_agg_const
+                                        invoke sys.diag_err
+                                    end
                                 end
                             end
+                        end
+                    end
+                end
+                // Handle float const (f32 / f64 literal or unary -float literal)
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke parser.node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 == defs.NK_FLOAT_LIT then
+                    if s_tmp == 0 then
+                        s_tmp = defs.TY_ID_F32
+                    end
+                    if s_tmp == defs.TY_ID_F32 then
+                        t0:32 = mem32[r0 + defs.AstNode.a]
+                    else
+                        t0 = mem64[r0 + defs.AstNode.val]
+                    end
+                    mem64[stack + frame.off] = t0
+                    goto .const_val_ready
+                elseif t0 == defs.NK_UNARY then
+                    t0:32 = mem32[r0 + defs.AstNode.op]
+                    if t0 == defs.OP_NEG then
+                        a0:32 = mem32[r0 + defs.AstNode.a]
+                        invoke parser.node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 == defs.NK_FLOAT_LIT then
+                            if s_tmp == 0 then
+                                s_tmp = defs.TY_ID_F32
+                            end
+                            if s_tmp == defs.TY_ID_F32 then
+                                t0:32 = mem32[r0 + defs.AstNode.a]
+                                movi @a0, 0x80000000
+                                t0 ^= a0
+                            else
+                                t0 = mem64[r0 + defs.AstNode.val]
+                                movi @a0, 0x8000000000000000
+                                t0 ^= a0
+                            end
+                            mem64[stack + frame.off] = t0
+                            goto .const_val_ready
                         end
                     end
                 end
@@ -7677,6 +7718,7 @@ layout_structs:
                         s_tmp = defs.TY_ID_UNTYPED_INT
                     end
                 end
+                .const_val_ready:
                 mem32[s_np + defs.AstNode.type_id] = s_tmp:32
                 t0 = mem64[stack + frame.off]
                 mem64[s_np + defs.AstNode.val] = t0
