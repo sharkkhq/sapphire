@@ -3478,11 +3478,11 @@ read_f32:
 					a0 = sv_rem
 				end
 				a1 = mem32[sv_dec + FlacDecoder.channels]
-				r0 = mem64[stack + frame.scale_f64]
+				a3 = mem64[stack + frame.scale_f64]
 				if_arch aarch64
-					fmov d1, @r0
+					fmov d1, @a3
 				elseif_arch x86_64
-					movq xmm1, @r0
+					movq xmm1, @a3
 				end
 
 				while a0 >u 0 do
@@ -3491,19 +3491,19 @@ read_f32:
 						a3 = a2
 						a3 *= t1
 						a3 += t0
-						r0 = mem64[sv_pcm + a3 * 8]
+						a3 = mem64[sv_pcm + a3 * 8]
 						if_arch aarch64
-							scvtf d0, @r0
+							scvtf d0, @a3
 							fmul d0, d0, d1
 							fcvt s0, d0
-							fmov @r0:32, s0
+							fmov @a3:32, s0
 						elseif_arch x86_64
-							cvtsi2sd xmm0, @r0
+							cvtsi2sd xmm0, @a3
 							mulsd xmm0, xmm1
 							cvtsd2ss xmm0, xmm0
-							movd @r0:32, xmm0
+							movd @a3:32, xmm0
 						end
-						mem32[sv_dst] = r0:32
+						mem32[sv_dst] = a3:32
 						sv_dst += 4
 						a2 += 1
 					end
@@ -5770,30 +5770,33 @@ enc_write_f32:
 					// Sanitize NaN/Inf -> 0
 					t1 = t0
 					t1 &= _F32_ABS_MASK
-					movi @r0, _F32_INF_BITS
-					if t1 >u r0 then
+					movi @a3, _F32_INF_BITS
+					if t1 >=u a3 then
 						t0 = 0
 					end
 					movi @t1, _F32_NEG_ONE
-					movi @r0, _F32_ONE
-					a3 = mem64[stack + frame.scale_f64]
+					movi @a3, _F32_ONE
 					if_arch aarch64
 						fmov s0, @t0:32
 						fmov s1, @t1:32
-						fmov s2, @r0:32
+						fmov s2, @a3:32
 						fmax s0, s0, s1
 						fmin s0, s0, s2
 						fcvt d0, s0
+					elseif_arch x86_64
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
+						movd xmm2, @a3:32
+						maxss xmm0, xmm1
+						minss xmm0, xmm2
+						cvtss2sd xmm0, xmm0
+					end
+					a3 = mem64[stack + frame.scale_f64]
+					if_arch aarch64
 						fmov d3, @a3
 						fmul d0, d0, d3
 						fcvtns @t0, d0
 					elseif_arch x86_64
-						movd xmm0, @t0:32
-						movd xmm1, @t1:32
-						movd xmm2, @r0:32
-						maxss xmm0, xmm1
-						minss xmm0, xmm2
-						cvtss2sd xmm0, xmm0
 						movq xmm3, @a3
 						mulsd xmm0, xmm3
 						cvtsd2si @t0, xmm0
