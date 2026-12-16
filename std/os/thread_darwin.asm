@@ -164,6 +164,15 @@ if_abi darwin
 				stack_net 0
 			end
 
+			// hydro: function cpu_count(): u32
+			contract cpu_count
+				inputs    none
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+				stack_max 64
+				stack_net 0
+			end
+
 			// hydro: function barrier_init(b: *Barrier, count: u32)
 			contract barrier_init
 				inputs    abi.arg0, abi.arg1
@@ -407,6 +416,39 @@ if_abi darwin
 								invoke sync.futex_wait
 							end
 							res = 0
+						end
+					end
+					ret
+				end
+
+			// cpu_count() -> ret0=u32 logical CPU count (>= 1, via BSD sysctl CTL_HW/HW_NCPU)
+			cpu_count:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+					let t0 @ abi.t0, res @ abi.ret0
+					frame locals(mib: u32[2], ncpu: u32, _pad: u32, olen: u64), align 16
+						t0:32 = 6 // CTL_HW
+						mem32[stack + frame.mib + 0] = t0:32
+						t0:32 = 3 // HW_NCPU
+						mem32[stack + frame.mib + 4] = t0:32
+						t0:32 = 1
+						mem32[stack + frame.ncpu] = t0:32
+						t0 = 4
+						mem64[stack + frame.olen] = t0
+						addr_stack @a0, frame.mib
+						a1 = 2
+						addr_stack @a2, frame.ncpu
+						addr_stack @a3, frame.olen
+						a4 = 0
+						a5 = 0
+						if_arch aarch64
+							sys_trap 202
+						else
+							sys_trap 0x20000CA
+						end
+						res:32 = mem32[stack + frame.ncpu]
+						if res:32 == 0 then
+							res:32 = 1
 						end
 					end
 					ret

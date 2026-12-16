@@ -52,6 +52,8 @@ if_abi linux
 	alias join_thread  = impl.join_thread // advise:ignore prefix-stutter
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
+	// hydro: function cpu_count(): u32
+	alias cpu_count    = impl.cpu_count
 
 	// Low-level & backwards-compatible Linux aliases
 	// hydro: function spawn_raw(fn_ptr: *const u8, arg: u64, stack_top: *u8, ctid_ptr: *u32): i64
@@ -95,6 +97,8 @@ elseif_abi darwin
 	alias join_thread  = impl.join_thread // advise:ignore prefix-stutter
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
+	// hydro: function cpu_count(): u32
+	alias cpu_count    = impl.cpu_count
 
 	// Low-level & backwards-compatible Darwin aliases
 	alias spawn_raw            = impl.spawn
@@ -157,6 +161,15 @@ elseif_abi win64
 						stack_net 0
 					end
 
+				contract iat_GetSystemInfo
+					callback
+						inputs    abi.arg0
+						outputs   none
+						clobbers  abi.volatile, flags
+						stack_max 0
+						stack_net 0
+					end
+
 					// Uniform cross-OS threading API + backwards-compatible Win64 exports
 					// hydro: function thread_create(start_fn: *const u8, arg: *u8, tid_out: *u32): u64
 					contract thread_create // advise:ignore prefix-stutter
@@ -209,6 +222,15 @@ elseif_abi win64
 						outputs   abi.ret0
 						clobbers  abi.volatile, flags
 						stack_max 64
+						stack_net 0
+					end
+
+					// hydro: function cpu_count(): u32
+					contract cpu_count
+						inputs    none
+						outputs   abi.ret0
+						clobbers  abi.volatile, flags
+						stack_max 128
 						stack_net 0
 					end
 
@@ -304,6 +326,18 @@ elseif_abi win64
 							.jt_err:
 								mov x0, -1
 							.jt_done:
+							end
+							ret
+
+							align 4
+						cpu_count:
+							frame save x30, locals(si: u8[48]), align 16
+								add x0, sp, frame.si
+								call [iat_GetSystemInfo] using x8
+								ldr w0, [sp, frame.si + 32]
+								cbnz w0, .cc_a64_ok
+								mov w0, 1
+							.cc_a64_ok:
 							end
 							ret
 
@@ -410,6 +444,20 @@ elseif_abi win64
 							end
 							ret
 
+							align 16
+							// cpu_count() -> eax=dwNumberOfProcessors (>= 1)
+						cpu_count:
+							frame locals(si: u8[48]), outargs 32 align 16
+								lea rcx, [rsp + frame.si]
+								call [iat_GetSystemInfo] // advise:contract iat_GetSystemInfo
+								mov eax, dword [rsp + frame.si + 32]
+								test eax, eax
+								jnz .cc_ok
+								mov eax, 1
+							.cc_ok:
+							end
+							ret
+
 						else
 							assert 0
 					end
@@ -421,6 +469,7 @@ elseif_abi win64
 						WaitForSingleObject
 						CloseHandle
 						GetCurrentThreadId
+						GetSystemInfo
 					end
 
 					region iat, align=8

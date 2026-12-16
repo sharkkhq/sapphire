@@ -224,6 +224,15 @@ contract entry_cb
 		stack_net 0
 	end
 
+	// hydro: function cpu_count(): u32
+	contract cpu_count
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 192
+		stack_net 0
+	end
+
 	// ============================================================================
 	// Region: text (Layer 2 Linux threading & barrier)
 	// ============================================================================
@@ -555,6 +564,54 @@ contract entry_cb
 	current_id:
 		do
 			sys_trap sys.SYS_GETTID
+			ret
+		end
+
+	// cpu_count() -> ret0=u32 available logical CPUs (>= 1, via SYS_SCHED_GETAFFINITY)
+	cpu_count:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+			frame locals(mask: u64[16]), align 16
+				addr_stack @a2, frame.mask
+				t0 = 0
+				t1 = 0
+				while t0 <u 16 do
+					mem64[a2 + t0 * 8] = t1
+					t0 += 1
+				end
+				a0 = 0
+				a1 = 128
+				addr_stack @a2, frame.mask
+				sys_trap sys.SYS_SCHED_GETAFFINITY
+				if res <=s 0 then
+					res:32 = 1
+					goto .done
+				end
+				// Count set bits across returned bytes
+				a1 := res
+				a1 >>= 3
+				if a1 >u 16 then
+					a1 = 16
+				end
+				addr_stack @a2, frame.mask
+				res = 0
+				a3 = 0
+				while a3 <u a1 do
+					t0 = mem64[a2 + a3 * 8]
+					while t0 ~= 0 do
+						t1 := t0
+						t1 -= 1
+						t0 &= t1
+						res += 1
+					end
+					a3 += 1
+				end
+				if res == 0 then
+					res = 1
+				end
+				.done:
+			end
 			ret
 		end
 
