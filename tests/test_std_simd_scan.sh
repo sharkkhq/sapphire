@@ -221,6 +221,17 @@ call_skip_json_ws_best:
 	end
 
 align 4
+call_scan_json_str_u16_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.scan_json_str_u16_avx2
+		jmp scan.scan_json_str_u16_simd
+	elseif_arch aarch64
+		b scan.scan_json_str_u16_simd
+	end
+
+align 4
 main:
 	do
 		let mid @ abi.s0, len @ abi.s1, pos @ abi.s2, buf @ abi.s3, i @ abi.s4
@@ -903,6 +914,168 @@ main:
 					invoke call_skip_json_ws_best
 					if r0 ~= pos then
 						movi @a0, 77
+						invoke fail_code
+					end
+				end
+
+				len += 1
+			end
+
+			// ---- Test E: scan_json_str_u16 (scalar, SSE2/NEON, AVX2) flush-right guard-page ----
+			len = 0
+			while len <=u 48 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				t1 := len
+				t1 <<= 1
+				buf -= t1
+				// Fill with clean u16 boundary values: 0x0020, 0xD7FF, 0xE000, 0xFFFF, 0x3042
+				i = 0
+				while i <u len do
+					t0 := i
+					t0 &= 3
+					if t0 == 0 then
+						movi @t1, 0x0020
+					elseif t0 == 1 then
+						movi @t1, 0xd7ff
+					elseif t0 == 2 then
+						movi @t1, 0xe000
+					else
+						movi @t1, 0xffff
+					end
+					a0 := i
+					a0 <<= 1
+					mem16[buf + a0] = t1
+					i += 1
+				end
+
+				a0 := buf
+				a1 := len
+				invoke scan.scan_json_str_u16
+				if r0 ~= len then
+					movi @a0, 80
+					invoke fail_code
+				end
+				a0 := buf
+				a1 := len
+				invoke scan.scan_json_str_u16_simd
+				if r0 ~= len then
+					movi @a0, 81
+					invoke fail_code
+				end
+				a0 := buf
+				a1 := len
+				invoke call_scan_json_str_u16_best
+				if r0 ~= len then
+					movi @a0, 82
+					invoke fail_code
+				end
+
+				// Trigger code units at last position (len - 1): '"', '\', 0x001F, 0x0000, 0xD800, 0xDFFF
+				if len >u 0 then
+					pos := len
+					pos -= 1
+					a2 := pos
+					a2 <<= 1
+
+					movi @t0, 0x0022
+					mem16[buf + a2] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16_simd
+					if r0 ~= pos then
+						movi @a0, 83
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_u16_best
+					if r0 ~= pos then
+						movi @a0, 84
+						invoke fail_code
+					end
+
+					a2 := pos
+					a2 <<= 1
+					movi @t0, 0x005c
+					mem16[buf + a2] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16_simd
+					if r0 ~= pos then
+						movi @a0, 85
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_u16_best
+					if r0 ~= pos then
+						movi @a0, 86
+						invoke fail_code
+					end
+
+					a2 := pos
+					a2 <<= 1
+					movi @t0, 0x001f
+					mem16[buf + a2] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16_simd
+					if r0 ~= pos then
+						movi @a0, 87
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_u16_best
+					if r0 ~= pos then
+						movi @a0, 88
+						invoke fail_code
+					end
+
+					a2 := pos
+					a2 <<= 1
+					movi @t0, 0xd800
+					mem16[buf + a2] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16_simd
+					if r0 ~= pos then
+						movi @a0, 89
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_u16_best
+					if r0 ~= pos then
+						movi @a0, 90
+						invoke fail_code
+					end
+
+					a2 := pos
+					a2 <<= 1
+					movi @t0, 0xdfff
+					mem16[buf + a2] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16
+					if r0 ~= pos then
+						movi @a0, 91
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_u16_simd
+					if r0 ~= pos then
+						movi @a0, 92
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_u16_best
+					if r0 ~= pos then
+						movi @a0, 93
 						invoke fail_code
 					end
 				end

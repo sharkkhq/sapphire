@@ -140,6 +140,15 @@ contract skip_json_ws
 	stack_net 0
 end
 
+// hydro: function scan_json_str_u16(ptr: *const u16, len: usize): usize
+contract scan_json_str_u16
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ============================================================================
 // Contracts — Layer 1 SIMD (AArch64 ASIMD / x86-64 SSE2 + SSE4.1 + AVX2)
 // ============================================================================
@@ -206,6 +215,14 @@ if_arch aarch64
 		inputs    x0, x1
 		outputs   x0
 		clobbers  x2..x7, v0..v6, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_json_str_u16_simd(ptr: *const u16, len: usize): usize
+	contract scan_json_str_u16_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v7, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -323,6 +340,20 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		contract _scan_json_str_u16_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_json_str_u16_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract find_byte
 			inputs    rcx, rdx, r8
 			outputs   rax, rdx
@@ -429,6 +460,20 @@ elseif_arch x86_64
 			stack_net 0
 		end
 		contract skip_json_ws_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_json_str_u16_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_json_str_u16_avx2
 			inputs    rcx, rdx
 			outputs   rax
 			clobbers  rcx, r8, ymm0..ymm5, flags
@@ -564,6 +609,22 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		// hydro: function scan_json_str_u16_simd(ptr: *const u16, len: usize): usize
+		contract scan_json_str_u16_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_json_str_u16_avx2(ptr: *const u16, len: usize): usize
+		contract scan_json_str_u16_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -627,6 +688,36 @@ _ws_0d_32:
 	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
 	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
 	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+_jstr16_ctl_16:
+_jstr16_ctl_32:
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+_jstr16_qt_16:
+_jstr16_qt_32:
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+_jstr16_bs_16:
+_jstr16_bs_32:
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+_jstr16_smask_16:
+_jstr16_smask_32:
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+_jstr16_surr_16:
+_jstr16_surr_32:
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
 end
 
 // ============================================================================
@@ -1058,6 +1149,40 @@ skip_json_ws:
 						end
 					end
 				end
+			end
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
+scan_json_str_u16: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, off @ abi.arg2
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		i = 0
+		while i <u len do
+			off := i
+			off <<= 1
+			c = mem16[ptr + off]
+			if c <u 0x20 then
+				r0 := i
+				ret
+			end
+			if c == '"' then
+				r0 := i
+				ret
+			end
+			if c == '\\' then
+				r0 := i
+				ret
+			end
+			off := c
+			off >>= 11
+			if off == 0x1b then
+				r0 := i
+				ret
 			end
 			i += 1
 		end
@@ -1656,6 +1781,75 @@ if_arch aarch64
 		mov x0, x1
 		ret
 
+		align 4
+		// scan_json_str_u16_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	scan_json_str_u16_simd: // advise:ignore prefix-stutter
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 8
+		b.lo .b1
+		mov w2, 0x22
+		dup v0.8h, w2
+		mov w2, 0x5c
+		dup v1.8h, w2
+		mov w2, 0x20
+		dup v2.8h, w2
+		mov w2, 0x1b
+		dup v7.8h, w2
+	.q8:
+		cmp x4, 8
+		b.lo .b1
+		ldr q3, [x3]
+		cmeq v4.8h, v3.8h, v0.8h
+		cmeq v5.8h, v3.8h, v1.8h
+		cmhi v6.8h, v2.8h, v3.8h
+		orr v4.16b, v4.16b, v5.16b
+		orr v4.16b, v4.16b, v6.16b
+		ushr v5.8h, v3.8h, 11
+		cmeq v5.8h, v5.8h, v7.8h
+		orr v4.16b, v4.16b, v5.16b
+		umov x5, v4.d[0]
+		umov x6, v4.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 8
+		b .q8
+	.found_vec:
+		sub x3, x3, x0
+		lsr x3, x3, 1
+		cbnz x5, .found_lane
+		add x3, x3, 4
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 4
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .not_found
+		ldrh w5, [x3]
+		cmp w5, 0x20
+		b.lo .found_scalar
+		cmp w5, 0x22
+		b.eq .found_scalar
+		cmp w5, 0x5c
+		b.eq .found_scalar
+		lsr w6, w5, 11
+		cmp w6, 0x1b
+		b.eq .found_scalar
+		add x3, x3, 2
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		lsr x0, x0, 1
+		ret
+	.not_found:
+		mov x0, x1
+		ret
+
 	end
 end
 
@@ -1734,6 +1928,17 @@ if_arch x86_64
 			mov rdi, rcx
 			mov rsi, rdx
 			call _skip_json_ws_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_json_str_u16_simd: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_json_str_u16_simd_sysv
 			add rsp, 8
 			pop rsi
 			pop rdi
@@ -2190,6 +2395,71 @@ if_arch x86_64
 	.all_ws:
 		mov rax, rsi
 		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_json_str_u16_simd_sysv:
+		else
+		scan_json_str_u16_simd: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 8
+		jb .b1
+		pxor xmm0, xmm0
+		movdqa xmm1, oword [rip + _jstr16_ctl_16]
+		movdqa xmm2, oword [rip + _jstr16_smask_16]
+	.q8:
+		cmp rcx, 8
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		psubusw xmm4, xmm1
+		pcmpeqw xmm4, xmm0
+		movdqa xmm5, xmm3
+		pcmpeqw xmm5, oword [rip + _jstr16_qt_16]
+		por xmm4, xmm5
+		movdqa xmm5, xmm3
+		pcmpeqw xmm5, oword [rip + _jstr16_bs_16]
+		por xmm4, xmm5
+		pand xmm3, xmm2
+		pcmpeqw xmm3, oword [rip + _jstr16_surr_16]
+		por xmm4, xmm3
+		pmovmskb eax, xmm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 8
+		jmp .q8
+	.found_vec:
+		bsf eax, eax
+		shr eax, 1
+		shr r8, 1
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, word [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		and eax, 0xf800
+		cmp eax, 0xd800
+		je .found_scalar
+		add r8, 2
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		shr rax, 1
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
 	end
 
 	region text_sse41, requires=sse41, align=16
@@ -2508,6 +2778,17 @@ if_arch x86_64
 			mov rdi, rcx
 			mov rsi, rdx
 			call _skip_json_ws_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_json_str_u16_avx2: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_json_str_u16_avx2_sysv
 			add rsp, 8
 			pop rsi
 			pop rdi
@@ -3121,6 +3402,71 @@ if_arch x86_64
 		mov rax, r8
 		ret
 	.all_ws:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_json_str_u16_avx2_sysv:
+		else
+		scan_json_str_u16_avx2: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		vpxor ymm0, ymm0, ymm0
+		vbroadcasti128 ymm1, oword [rip + _jstr16_ctl_16]
+		vbroadcasti128 ymm2, oword [rip + _jstr16_smask_16]
+	.q16:
+		cmp rcx, 16
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpsubusw ymm4, ymm3, ymm1
+		vpcmpeqw ymm4, ymm4, ymm0
+		vpcmpeqw ymm5, ymm3, yword [rip + _jstr16_qt_32]
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqw ymm5, ymm3, yword [rip + _jstr16_bs_32]
+		vpor ymm4, ymm4, ymm5
+		vpand ymm3, ymm3, ymm2
+		vpcmpeqw ymm3, ymm3, yword [rip + _jstr16_surr_32]
+		vpor ymm4, ymm4, ymm3
+		vpmovmskb eax, ymm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		shr eax, 1
+		shr r8, 1
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, word [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		and eax, 0xf800
+		cmp eax, 0xd800
+		je .found_scalar
+		add r8, 2
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		shr rax, 1
+		ret
+	.all_ok:
 		mov rax, rsi
 		ret
 	end

@@ -3019,18 +3019,8 @@ contract _cb_alloc
 								t0 <<= 2
 								mem32[a1 + t0] = a0:32
 								// Copy work_slots -> dst_slots + dlen * nslots * 8
-								t0 = 0
-								a0 := a2
-								a1 := nslots
-								while a1 ~= 0 do
-									t1 := a1
-									t1 &= 1
-									if t1 ~= 0 then
-										t0 += a0
-									end
-									a0 <<= 1
-									a1 >>= 1
-								end
+								t0 := a2
+								t0 *= nslots
 								t0 <<= 3
 								a0 = mem64[req + _PikeEpsReq.dst_slots]
 								a0 += t0
@@ -3085,7 +3075,7 @@ contract _cb_alloc
 							let cache @ abi.s0, req @ abi.s1, pos @ abi.s2, cur_len @ abi.s3, k @ abi.s4
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(re: u64, inp: u64, hay: u64, hlen: u64, nslots: u64, work: u64, cur_ids: u64, nxt_ids: u64, cur_sl: u64, nxt_sl: u64, nxt_len: u64, matched: u64, ch: u64, ereq: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(re: u64, inp: u64, hay: u64, hlen: u64, nslots: u64, work: u64, cur_ids: u64, nxt_ids: u64, cur_sl: u64, nxt_sl: u64, nxt_len: u64, matched: u64, ch: u64, cur_out1: u64, ereq: u8[40]), align 16
 								cache := a0
 								req   := a1
 								// Ensure PikeVM buffers allocated
@@ -3250,33 +3240,52 @@ contract _cb_alloc
 								mem64[stack + frame.ch] = t0
 								pos += 1
 								// Compute prev_flags (in callee-saved k) and next_flags at NEW pos
-								a0 := t0
-								invoke _ex_is_word
-								k := r0
-								t0 = mem64[stack + frame.ch]
-								if t0 == 10 then
-									k |= 2
-								elseif t0 == 13 then
-									k |= 2
-								end
-								t0 = mem64[stack + frame.hlen]
-								if pos >=u t0 then
-									a3 = 4
+								// Fast-path when pattern has no look assertions (or no \b/\B word boundary)
+								a1 = mem64[stack + frame.re]
+								t1:32 = mem32[a1 + ty.RegexObj.has_look]
+								if t1 == 0 then
+									k = 0
 								else
-									a1 = mem64[stack + frame.hay]
-									a0 = mem8[a1 + pos]
-									invoke _ex_is_word
-									a3 := r0
-									a1 = mem64[stack + frame.hay]
-									t1 = mem8[a1 + pos]
-									if t1 == 10 then
-										a3 |= 2
-									elseif t1 == 13 then
-										a3 |= 2
+									t1 &= 1
+									if t1 ~= 0 then
+										a0 := t0
+										invoke _ex_is_word
+										k := r0
+										t0 = mem64[stack + frame.ch]
+									else
+										k = 0
 									end
+									if t0 == 10 then
+										k |= 2
+									elseif t0 == 13 then
+										k |= 2
+									end
+									t0 = mem64[stack + frame.hlen]
+									if pos >=u t0 then
+										a3 = 4
+									else
+										a1 = mem64[stack + frame.re]
+										t1:32 = mem32[a1 + ty.RegexObj.has_look]
+										t1 &= 1
+										if t1 ~= 0 then
+											a1 = mem64[stack + frame.hay]
+											a0 = mem8[a1 + pos]
+											invoke _ex_is_word
+											a3 := r0
+										else
+											a3 = 0
+										end
+										a1 = mem64[stack + frame.hay]
+										t1 = mem8[a1 + pos]
+										if t1 == 10 then
+											a3 |= 2
+										elseif t1 == 13 then
+											a3 |= 2
+										end
+									end
+									a3 <<= 8
+									k |= a3
 								end
-								a3 <<= 8
-								k |= a3
 								// Setup ereq for nxt_ids / nxt_sl
 								addr_stack @a1, frame.ereq
 								t0 = mem64[stack + frame.nxt_ids]
@@ -3307,40 +3316,25 @@ contract _cb_alloc
 								a0 = mem64[stack + frame.re]
 								t0 = mem64[a0 + ty.RegexObj.nfa_ptr]
 								a1 += t0
+								// Preload out1 before _ex_byte_accepts so we don't recompute st_ptr twice
+								a3:32 = mem32[a1 + ty.NfaState.out1]
+								mem64[stack + frame.cur_out1] = a3
 								a2 = mem64[stack + frame.ch]
 								invoke _ex_byte_accepts
 								if r0 == 0 then
 									k += 1
 									goto .pk_thr
 								end
-								// Load out1 of nfa[nid]
-								a0 = mem64[stack + frame.cur_ids]
-								t0 := k
-								t0 <<= 2
-								a1:32 = mem32[a0 + t0]
-								a1 <<= 4
-								a0 = mem64[stack + frame.re]
-								t0 = mem64[a0 + ty.RegexObj.nfa_ptr]
-								a1 += t0
-								a2:32 = mem32[a1 + ty.NfaState.out1]
+								a2 = mem64[stack + frame.cur_out1]
 								movi @a3, ty.NFA_NONE
 								if a2 == a3 then
 									k += 1
 									goto .pk_thr
 								end
 								// Copy cur_sl[k * nslots] -> work
-								t0 = 0
-								a0 := k
+								t0 := k
 								a1 = mem64[stack + frame.nslots]
-								while a1 ~= 0 do
-									t1 := a1
-									t1 &= 1
-									if t1 ~= 0 then
-										t0 += a0
-									end
-									a0 <<= 1
-									a1 >>= 1
-								end
+								t0 *= a1
 								t0 <<= 3
 								a1 = mem64[stack + frame.cur_sl]
 								a1 += t0
@@ -3348,16 +3342,8 @@ contract _cb_alloc
 								a2 = mem64[stack + frame.nslots]
 								a2 <<= 3
 								invoke _ex_copy
-								// Reload out1 and run _pike_eps
-								a0 = mem64[stack + frame.cur_ids]
-								t0 := k
-								t0 <<= 2
-								a1:32 = mem32[a0 + t0]
-								a1 <<= 4
-								a0 = mem64[stack + frame.re]
-								t0 = mem64[a0 + ty.RegexObj.nfa_ptr]
-								a1 += t0
-								a2:32 = mem32[a1 + ty.NfaState.out1]
+								// Run _pike_eps on saved out1
+								a2 = mem64[stack + frame.cur_out1]
 								a0 := cache
 								addr_stack @a1, frame.ereq
 								addr_stack @a3, frame.nxt_len
@@ -3754,6 +3740,34 @@ contract _cb_alloc
 								t0 &= ty.RE_FLAG_ANCHORED
 								if t0 ~= 0 then
 									t0 = 1
+								else
+									// SOI-anchored pattern (^ without /m): fwd_start(CAP_START) -> LOOK(SOI)
+									a0 = mem64[re + ty.RegexObj.nfa_ptr]
+									a1:32 = mem32[re + ty.RegexObj.fwd_start]
+									a1 <<= 4
+									a1 += a0
+									a2 = mem8[a1]
+									if a2 == ty.NfaOp.CAP_START then
+										a1:32 = mem32[a1 + ty.NfaState.out1]
+										movi @a3, ty.NFA_NONE
+										if a1 ~= a3 then
+											a1 <<= 4
+											a1 += a0
+											a2 = mem8[a1]
+										else
+											a2 = 255
+										end
+									end
+									if a2 == ty.NfaOp.LOOK then
+										a3:32 = mem32[a1 + ty.NfaState.aux]
+										if a3 == ty.LookKind.SOI then
+											if pos ~= 0 then
+												r0 = 0
+												goto .done
+											end
+											t0 = 1
+										end
+									end
 								end
 								mem64[stack + frame.anch] = t0
 								// ---- Unanchored Prefilter Fast Paths ----
@@ -4212,6 +4226,34 @@ contract _cb_alloc
 								t0 &= ty.RE_FLAG_ANCHORED
 								if t0 ~= 0 then
 									t0 = 1
+								else
+									// SOI-anchored pattern (^ without /m): fwd_start(CAP_START) -> LOOK(SOI)
+									a0 = mem64[re + ty.RegexObj.nfa_ptr]
+									a1:32 = mem32[re + ty.RegexObj.fwd_start]
+									a1 <<= 4
+									a1 += a0
+									a2 = mem8[a1]
+									if a2 == ty.NfaOp.CAP_START then
+										a1:32 = mem32[a1 + ty.NfaState.out1]
+										movi @a3, ty.NFA_NONE
+										if a1 ~= a3 then
+											a1 <<= 4
+											a1 += a0
+											a2 = mem8[a1]
+										else
+											a2 = 255
+										end
+									end
+									if a2 == ty.NfaOp.LOOK then
+										a3:32 = mem32[a1 + ty.NfaState.aux]
+										if a3 == ty.LookKind.SOI then
+											if pos ~= 0 then
+												r0 = 0
+												goto .ret_status
+											end
+											t0 = 1
+										end
+									end
 								end
 								mem64[stack + frame.anch] = t0
 
@@ -4688,18 +4730,8 @@ contract _cb_alloc
 									t0 = 2
 								end
 								t1:32 = mem32[cache + ty.RegexCacheObj.pike_alloc_n]
-								a2 = 0
-								a0 := t1
-								a1 := t0
-								while a1 ~= 0 do
-									t0 := a1
-									t0 &= 1
-									if t0 ~= 0 then
-										a2 += a0
-									end
-									a0 <<= 1
-									a1 >>= 1
-								end
+								a2 := t1
+								a2 *= t0
 								a2 <<= 3
 								t0 = mem64[cache + ty.RegexCacheObj.pike_nxt_slots]
 								a2 += t0
