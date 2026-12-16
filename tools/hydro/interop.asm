@@ -7154,6 +7154,10 @@ load_hydro_import:
 					a0 = mem64[stack + frame.sub_head]
 					invoke sema.layout_structs
 					a0 = mem64[stack + frame.sub_head]
+					invoke sema.check_bodies
+					t0 = 0
+					mem64[state + defs.State.cur_fn_node] = t0
+					a0 = mem64[stack + frame.sub_head]
 					a1 := s_mod
 					a2 := s_line
 					invoke collect_hydro_exports

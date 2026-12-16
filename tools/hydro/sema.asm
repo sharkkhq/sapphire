@@ -8065,8 +8065,11 @@ check_bodies:
                 goto .loop
             end
             if s_kind == defs.NK_SHADER_DECL then
-                a0 := s_cur
-                invoke sh.check_body
+                t0:32 = mem32[s_np + defs.AstNode.b]
+                if t0 ~= 0 then
+                    a0 := s_cur
+                    invoke sh.check_body
+                end
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end

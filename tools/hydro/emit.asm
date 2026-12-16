@@ -2522,8 +2522,24 @@ inline_expr_ok:
             end
             s_kind = mem32[s_np + defs.AstNode.kind]
             match s_kind
-            when defs.NK_CALL, defs.NK_METHOD_CALL, defs.NK_RAW_ASM, defs.NK_ASM_PORTABLE, defs.NK_RECORD_LIT then
+            when defs.NK_CALL, defs.NK_METHOD_CALL, defs.NK_RAW_ASM, defs.NK_ASM_PORTABLE, defs.NK_RECORD_LIT, defs.NK_STR_LIT then
                 r0 = 0
+                goto .done
+            when defs.NK_IDENT then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 == 0 then
+                    r0 = 0
+                    goto .done
+                end
+                invoke sema.sym_ptr
+                t0 = mem32[r0 + defs.Sym.kind]
+                if t0 == defs.SYMK_PARAM then
+                    r0 = 1
+                elseif t0 == defs.SYMK_CONST then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
                 goto .done
             when defs.NK_UNARY then
                 t0 = mem32[s_np + defs.AstNode.op]
@@ -2535,7 +2551,25 @@ inline_expr_ok:
                 a1 := s_bud
                 invoke inline_expr_ok
                 goto .done
-            when defs.NK_CAST, defs.NK_FIELD then
+            when defs.NK_CAST then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_bud
+                invoke inline_expr_ok
+                goto .done
+            when defs.NK_FIELD then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sema.sym_ptr
+                    t0 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_CONST then
+                        if t0 ~= defs.SYMK_ENUM_VAR then
+                            if t0 ~= defs.SYMK_FIELD then
+                                r0 = 0
+                                goto .done
+                            end
+                        end
+                    end
+                end
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_bud
                 invoke inline_expr_ok
@@ -2631,11 +2665,13 @@ can_inline_leaf:
             t0 = mem32[s_sym + defs.Sym.kind]
             if t0 ~= defs.SYMK_FUNC then
                 if t0 ~= defs.SYMK_METHOD then
-                    goto .no
+                    if t0 ~= defs.SYMK_IMPORT_FUNC then
+                        goto .no
+                    end
                 end
             end
             t0 = mem32[s_sym + defs.Sym.flags]
-            t1 = defs.SFLG_EXPORT | defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C | defs.SFLG_EXTERN_ASM | defs.SFLG_HAS_CALLS | defs.SFLG_WIDE_CLOBBERS
+            t1 = defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C | defs.SFLG_HAS_CALLS
             t0 &= t1
             if t0 ~= 0 then
                 goto .no
@@ -2669,8 +2705,12 @@ can_inline_leaf:
             a0 := s_fn_id
             invoke parser.node_ptr
             s_fn := r0
+            t0 = mem32[s_fn + defs.AstNode.kind]
+            if t0 ~= defs.NK_FUNC_DECL then
+                goto .no
+            end
             t0 = mem32[s_fn + defs.AstNode.flags]
-            t1 = defs.NFLG_EXPORT | defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_HAS_CALLS | defs.NFLG_HAS_RET2
+            movi @t1, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_HAS_CALLS | defs.NFLG_HAS_RET2 | defs.NFLG_ASM_WIDE | defs.NFLG_ASM_FP
             t0 &= t1
             if t0 ~= 0 then
                 goto .no
@@ -5937,6 +5977,25 @@ calc_spill_expr:
                     goto .done
                 end
 
+                // Check commutative non-float op with constant LHS (matches bin_operands zero-spill swap!)
+                match s_aux
+                when defs.OP_ADD, defs.OP_MUL, defs.OP_BITAND, defs.OP_BITOR, defs.OP_BITXOR, defs.OP_EQ, defs.OP_NEQ then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_float_type
+                    if r0 == 0 then
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        invoke classify_simple_rhs
+                        if r0 == 1 then
+                            a0 = mem32[s_np + defs.AstNode.b]
+                            a1 := s_depth
+                            invoke calc_spill_expr
+                            goto .done
+                        end
+                    end
+                end
+
                 // Complex RHS: spills LHS to e<depth>, evaluates RHS at depth+1
                 s_max := s_depth
                 s_max += 1
@@ -6737,6 +6796,28 @@ bin_operands:
                 a0 := s_rv
                 invoke load_slot_t1
             else
+                // Commutative non-float op with constant LHS: eval RHS -> t0, load const LHS -> t1 (zero spill!)
+                a0 = mem32[s_np + defs.AstNode.op]
+                match a0
+                when defs.OP_ADD, defs.OP_MUL, defs.OP_BITAND, defs.OP_BITOR, defs.OP_BITXOR, defs.OP_EQ, defs.OP_NEQ then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.is_float_type
+                    if r0 == 0 then
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        invoke classify_simple_rhs
+                        if r0 == 1 then
+                            s_rv := r1
+                            a0 = mem32[s_np + defs.AstNode.b]
+                            a1 := s_depth
+                            invoke expr
+                            a0 := s_rv
+                            invoke load_imm_t1
+                            goto .bo_done
+                        end
+                    end
+                end
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
                 invoke expr
@@ -6761,6 +6842,7 @@ bin_operands:
                 addr.near @a0, s_rbrack_nl
                 invoke sys.out_cstr
             end
+        .bo_done:
         end
         ret
     end

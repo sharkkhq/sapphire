@@ -2993,12 +2993,51 @@ func_decl:
                 addr.near @a1, m_exp_end
                 invoke expect_kw
                 // In interface-only direct .hydro imports, reclaim function body AST nodes (#69)
+                // EXCEPT tiny single-return exported leaf functions (<= 24 AST nodes) for cross-module leaf inlining!
                 t0 = mem64[state + defs.State.import_depth]
                 if t0 ~= 0 then
+                    t1 := s_flags
+                    t1 &= defs.NFLG_EXPORT
+                    if t1 ~= 0 then
+                        t1 := s_flags
+                        t1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
+                        if t1 == 0 then
+                            t1 = mem64[stack + frame.ret2]
+                            if t1 == 0 then
+                                t1 = mem64[state + defs.State.node_cnt]
+                                a0 = mem64[stack + frame.saved_nc]
+                                t1 -= a0
+                                if t1 <=u 24 then
+                                    a0 = mem64[stack + frame.body]
+                                    if a0 ~= 0 then
+                                        invoke node_ptr
+                                        a0:32 = mem32[r0 + defs.AstNode.a]
+                                        if a0 ~= 0 then
+                                            invoke node_ptr
+                                            t1:32 = mem32[r0 + defs.AstNode.next]
+                                            if t1 == 0 then
+                                                t1:32 = mem32[r0 + defs.AstNode.kind]
+                                                if t1 == defs.NK_RETURN then
+                                                    t1:32 = mem32[r0 + defs.AstNode.b]
+                                                    if t1 == 0 then
+                                                        t1:32 = mem32[r0 + defs.AstNode.a]
+                                                        if t1 ~= 0 then
+                                                            goto .imp_keep_leaf
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
                     t0 = mem64[stack + frame.saved_nc]
                     mem64[state + defs.State.node_cnt] = t0
                     t0 = 0
                     mem64[stack + frame.body] = t0
+                .imp_keep_leaf:
                 end
             end
 

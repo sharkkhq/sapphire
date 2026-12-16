@@ -1159,4 +1159,100 @@ EOF
 build_and_run_dual "$TMP/m7/harness.asm" 42 "m7_qual" -I "$TMP/m7" -I "$TMP/m7/sub"
 echo "  PASS: mod.Struct embedded fields, [N]mod.Struct, *const mod.Struct, mod.Enum, alias.CONST, shadowed alias isolation & diamond identity proven and executed (exit 42 on x86_64 & aarch64)"
 
+echo "=== 8. Cross-Module .hydro Leaf Inlining & Zero-Spill Commutative Const-LHS ==="
+mkdir -p "$TMP/m8"
+cat > "$TMP/m8/leaf.hydro" << 'EOF'
+export const TAG_OBJ: u64 = 0xFFFD000000000000
+export const PTR_MASK: u64 = 0x0000FFFFFFFFFFFF
+
+export struct Box
+    len: u32
+    val: u64
+end
+
+region text
+export function tag_ptr(p: *Box): u64
+    return TAG_OBJ | (p as u64)
+end
+
+export function untag_ptr(v: u64): *Box
+    return (v & PTR_MASK) as *Box
+end
+
+export function box_len(b: *Box): u32
+    return b.len
+end
+end
+EOF
+
+cat > "$TMP/m8/user.hydro" << 'EOF'
+import "leaf.hydro" as leaf
+
+region text
+export function run_inline(): u64
+    local b: leaf.Box = { len = 12, val = 30 }
+    local v = leaf.tag_ptr(&b)
+    local p = leaf.untag_ptr(v)
+    return (leaf.box_len(p) as u64) + p.val
+end
+end
+EOF
+
+run_hydro_both "$TMP/m8/leaf.hydro" "$TMP/m8/leaf.asm" -I "$TMP/m8"
+run_hydro_both "$TMP/m8/user.hydro" "$TMP/m8/user.asm" -I "$TMP/m8"
+if grep -q 'invoke leaf\.' "$TMP/m8/user.asm"; then
+    echo "FAIL: expected leaf.* calls to inline into user.asm" >&2
+    cat "$TMP/m8/user.asm" >&2
+    exit 1
+fi
+if grep -A 30 '^tag_ptr:' "$TMP/m8/leaf.asm" | grep -q 'frame\.e0'; then
+    echo "FAIL: expected commutative const-LHS TAG_OBJ | (p as u64) to have zero spill" >&2
+    exit 1
+fi
+
+cat > "$TMP/m8/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "leaf.asm" as leaf
+import "user.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit leaf.text
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_inline
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m8/harness.asm" 42 "m8_xmod_inline" -I "$TMP/m8"
+echo "  PASS: cross-module .hydro leaf inlining (0 invoke leaf.*) & zero-spill const-LHS proven & executed (exit 42 on x86_64 & aarch64)"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="
