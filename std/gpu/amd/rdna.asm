@@ -1264,7 +1264,7 @@ else
 					a4:32 = mem8[a1 + shir.ShaderIrOp.src0]
 					a5:32 = mem8[a1 + shir.ShaderIrOp.src1]
 					match a2
-						when 0, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END goto .ps_nx
+						when 0, shir.SH_OP_BARRIER, shir.SH_OP_DISCARD, shir.SH_OP_SHARED_BYTES, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END goto .ps_nx
 						when shir.SH_OP_FS_OUT then
 							t0:32 = mem32[stack + frame.stage]
 							if t0:32 ~= shir.SH_STAGE_FRAGMENT then
@@ -1692,9 +1692,40 @@ else
 						when shir.SH_OP_SAMPLE_TEX2D goto .op_sample_tex2d
 						when shir.SH_OP_DDX, shir.SH_OP_DDY goto .ddxy_stage
 						when shir.SH_OP_CMP goto .op_cmp
+						when shir.SH_OP_DISCARD goto .op_discard
 						else
 							goto .fail
 					end
+
+					// ---- SH_OP_DISCARD (91) ----
+					// Kills active EXEC lanes in the saved live pixel mask (s7 for num_bufs<=1, s13 for num_bufs>1)
+					// without clobbering EXEC mid-shader (preserves WQM helper lanes and survives SH_OP_ENDIF!).
+					.op_discard:
+					t0:32 = mem32[stack + frame.stage]
+					if t0:32 ~= shir.SH_STAGE_FRAGMENT then
+						goto .fail
+					end
+					t0:32 = mem32[stack + frame.num_bufs]
+					t1 = mem64[out_p + RdnaOut.gen]
+					if t0:32 >u 1 then
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0x910d7e0d
+						else
+							movi @a1:32, 0x8a0d7e0d
+						end
+					else
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0x91077e07
+						else
+							movi @a1:32, 0x8a077e07
+						end
+					end
+					a0 = out_p
+					invoke push_word
+					if res0 == 0 then
+						goto .fail
+					end
+					goto .op_nx
 
 					// ---- SH_OP_END (0) ----
 					.op_end:

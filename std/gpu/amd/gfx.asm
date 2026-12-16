@@ -61,6 +61,8 @@ AMD_GFX_DRAW_BLEND_PREMUL   = 32  // CB_BLEND0_CONTROL = ONE / ONE_MINUS_SRC_ALP
 AMD_GFX_DRAW_BLEND_ADDITIVE = 64  // CB_BLEND0_CONTROL = ONE / ONE (0x61010101)
 AMD_GFX_DRAW_DEPTH_NO_WRITE = 128 // DB_DEPTH_CONTROL omits Z_WRITE_ENABLE (transparent pass)
 AMD_GFX_DRAW_PS_MULTI_BUF   = 256 // Fragment shader uses >1 storage buffer (PS USER_SGPR=12)
+AMD_GFX_DRAW_REVZ           = 512 // Reversed-Z depth compare (FRAG_GREATER instead of FRAG_LESS)
+AMD_GFX_DRAW_KILL_ENABLE    = 1024 // Enable PS lane kill / discard (DB_SHADER_CONTROL.KILL_ENABLE)
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -1424,6 +1426,10 @@ if_arch x86_64
 			mov rdi, rbx
 			mov esi, ag3d.DB_SHADER_CONTROL
 			mov edx, ag3d.EARLY_Z_THEN_LATE_Z << ag3d.DB_SHADER_CONTROL_Z_ORDER_SHIFT
+			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_KILL_ENABLE
+			jz .set_db_sh_ctl
+			or edx, ag3d.DB_SHADER_CONTROL_KILL_ENABLE_MASK
+		.set_db_sh_ctl:
 			call apm4.emit_set_context_reg1
 			test rax, rax
 			jz .fail_rb
@@ -1440,6 +1446,10 @@ if_arch x86_64
 			mov rdi, rbx
 			mov esi, ag3d.DB_DEPTH_CONTROL
 			mov edx, ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK | ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK | (ag3d.FRAG_LESS << ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT)
+			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_REVZ
+			jz .chk_db_nowr
+			mov edx, ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK | ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK | (ag3d.FRAG_GREATER << ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT)
+		.chk_db_nowr:
 			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_DEPTH_NO_WRITE
 			jz .set_db_ctl
 			and edx, ~ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK
@@ -1983,6 +1993,59 @@ if_arch x86_64
 		mov rax, rdx
 		shr rax, 32
 		mov [r10 + 12], eax
+		mov [rdi + apm4.AmdPm4Stream.dwords], r9
+		mov eax, 1
+		ret
+	.fail:
+		xor eax, eax
+		ret
+
+		// emit_bind_fs_tex(rdi=AmdPm4Stream*, rsi=tex_table_gpu_va) -> rax=1/0
+		// Rebinds PS texture descriptor table mid-pass (SPI_SHADER_USER_DATA_PS_0..1 = s[0:1]).
+	emit_bind_fs_tex:
+		test rdi, rdi
+		jz .fail
+		mov r8, [rdi + apm4.AmdPm4Stream.dwords]
+		mov r10, [rdi + apm4.AmdPm4Stream.base]
+		test r10, r10
+		jz .fail
+		lea r9, [r8 + 4]
+		cmp r9, [rdi + apm4.AmdPm4Stream.cap]
+		ja .fail
+		lea r10, [r10 + r8 * 4]
+		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+		mov dword [r10 + 4], (ag3d.SPI_SHADER_USER_DATA_PS_0 - apm4r.SI_SH_REG_OFFSET) >> 2
+		mov [r10 + 8], esi
+		mov rax, rsi
+		shr rax, 32
+		mov [r10 + 12], eax
+		mov [rdi + apm4.AmdPm4Stream.dwords], r9
+		mov eax, 1
+		ret
+	.fail:
+		xor eax, eax
+		ret
+
+		// emit_bind_vs_vb(rdi=AmdPm4Stream*, rsi=vb_gpu_va, edx=vb_stride) -> rax=1/0
+		// Rebinds VS vertex buffer VA & byte stride mid-pass (SPI_SHADER_USER_DATA_VS_0..2 = s[0:2]).
+	emit_bind_vs_vb:
+		test rdi, rdi
+		jz .fail
+		mov r8, [rdi + apm4.AmdPm4Stream.dwords]
+		mov r10, [rdi + apm4.AmdPm4Stream.base]
+		test r10, r10
+		jz .fail
+		lea r9, [r8 + 5]
+		cmp r9, [rdi + apm4.AmdPm4Stream.cap]
+		ja .fail
+		lea r10, [r10 + r8 * 4]
+		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (3 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+		mov dword [r10 + 4], (ag3d.SPI_SHADER_USER_DATA_VS_0 - apm4r.SI_SH_REG_OFFSET) >> 2
+		mov [r10 + 8], esi
+		mov rax, rsi
+		shr rax, 32
+		mov [r10 + 12], eax
+		mov [r10 + 16], edx
 		mov [rdi + apm4.AmdPm4Stream.dwords], r9
 		mov eax, 1
 		ret

@@ -174,7 +174,8 @@ SH_OP_ATOMIC_CAS_BINDLESS   = 87 // dst = cas(bindless_buf[src0][byte_off=src1],
 SH_OP_SAMPLE_BINDLESS_2D    = 88 // (dst..dst+3) = sample2d(tex=imm32&0xffff, samp=imm32>>16, u=src0, v=src1)
 SH_OP_LOAD_BDA_U32          = 89 // dst = *(u32*)(u64(src0, src1) + imm32)
 SH_OP_STORE_BDA_U32         = 90 // *(u32*)(u64(src0, src1) + imm32) = dst
-SH_OP_COUNT                 = 91
+SH_OP_DISCARD               = 91 // Fragment stage: kill active lanes (prevents MRT & late-Z write)
+SH_OP_COUNT                 = 92
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000

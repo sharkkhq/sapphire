@@ -423,6 +423,10 @@ if_arch x86_64
 	alias cmd_begin_pass       = agcmd.begin_pass
 	alias cmd_set_viewport     = agcmd.set_viewport
 	alias cmd_bind_index_buf   = agcmd.bind_index_buf
+	alias cmd_bind_fs_tex      = agcmd.bind_fs_tex
+	alias cmd_bind_vs_vb       = agcmd.bind_vs_vb
+	alias cmd_bind_vs_buf      = agcmd.bind_vs_buf
+	alias cmd_bind_fs_buf      = agcmd.bind_fs_buf
 	alias cmd_draw_fast        = agcmd.draw_fast
 	alias cmd_draw_indirect    = agcmd.draw_indirect
 	alias cmd_end_pass         = agcmd.end_pass

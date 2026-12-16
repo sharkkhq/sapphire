@@ -118,6 +118,7 @@ SH_OP_BFE_U32           = 74
 SH_OP_UNPACK_UNORM4X8_F32 = 75
 SH_OP_PACK_UNORM4X8_F32 = 76
 SH_OP_FSAT              = 77
+SH_OP_DISCARD           = 91
 SH_OP_SHR_S32_IMM       = 78
 SH_OP_MIN_U32           = 79
 SH_OP_MAX_U32           = 80
@@ -2382,6 +2383,39 @@ parse_decl:
 				invoke skip_line
 				addr_stack @a0, frame.sob
 				a1 = SH_OP_BARRIER
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				goto .pd_body
+			end
+
+			// Check `discard` (fragment stage only)
+			a0 = sv3
+			addr.near @a1, sh_s_discard
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.stage]
+				if t0 ~= 2 then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_DISCARD
 				a2 = 0
 				a3 = 0
 				a4 = 0
@@ -5471,6 +5505,7 @@ sh_s_shared:     byte "shared", 0
 sh_s_ld_sh32:    byte "load_shared32", 0
 sh_s_st_sh32:    byte "store_shared32", 0
 sh_s_barrier:    byte "barrier", 0
+sh_s_discard:    byte "discard", 0
 sh_s_atom_add:   byte "atomic_add32", 0
 sh_s_atom_f32:   byte "atomic_add_f32", 0
 sh_s_atom_cas:   byte "atomic_cas32", 0
