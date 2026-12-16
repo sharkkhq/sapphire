@@ -6331,6 +6331,10 @@ run_advise:
 				end
 			end
 			.ra_done:
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				mem64[state + sapphire.ST_ADV_CTX_OUT] = ctx
+			end
 		end
 		ret
 	end

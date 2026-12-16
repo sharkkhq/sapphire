@@ -345,8 +345,9 @@ struct State
 	mod_alias_cnt:   u64
 	ct_ht:           u64
 	ct_ht_mask:      u64
+	adv_ctx_out:     u64
 end
-assert State.SIZE == 1560
+assert State.SIZE == 1568
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -553,6 +554,7 @@ ST_MOD_ALIAS_MASK  = State.mod_alias_mask
 ST_MOD_ALIAS_CNT   = State.mod_alias_cnt
 ST_CT_HT           = State.ct_ht
 ST_CT_HT_MASK      = State.ct_ht_mask
+ST_ADV_CTX_OUT     = State.adv_ctx_out
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1207,6 +1209,14 @@ host_main:
 			if verb == t1 then
 				a0 = t0
 				invoke scaffold.run_scaffold_cmd
+				a0 := r0
+				invoke sys.exit
+			end
+			t1 = cli.VERB_FIX >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke fix.run_fix_cmd
 				a0 := r0
 				invoke sys.exit
 			end

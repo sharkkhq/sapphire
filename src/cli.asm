@@ -19,16 +19,17 @@ VERB_TEST         = 8192
 VERB_API          = 16384
 VERB_QUERY        = 32768
 VERB_SCAFFOLD     = 65536
+VERB_FIX          = 131072
 
-VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD
-VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD
-VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD
+VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
+VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
+VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
 VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
-VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD
+VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
-VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD
+VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
 VB_FILTER   = VERB_TEST | VERB_API
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD
@@ -829,7 +830,7 @@ apply_asm_val_opt:
 			match oid
 				when OPT_TARGET then
 					t0 = mem64[cfg + CFG_VERB]
-					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD
+					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX
 					t0 &= a1
 					if t0 ~= 0 then
 						a0 = val
@@ -1494,6 +1495,7 @@ str_v_test:     byte "test", 0
 str_v_api:      byte "api", 0
 str_v_query:    byte "query", 0
 str_v_scaffold: byte "scaffold", 0
+str_v_fix:      byte "fix", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1707,6 +1709,7 @@ verb_tbl:
 	qword str_v_api - verb_tbl,      VERB_API
 	qword str_v_query - verb_tbl,    VERB_QUERY
 	qword str_v_scaffold - verb_tbl, VERB_SCAFFOLD
+	qword str_v_fix - verb_tbl,      VERB_FIX
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1775,14 +1778,14 @@ opt_tbl:
 	qword OPT_NO_FMT,    0,   str_o_no_fmt - opt_tbl,    0,               VB_ADV
 	qword OPT_FIX,       0,   str_o_fix - opt_tbl,       0,               VERB_ADVISE
 	qword OPT_UNSAFE,    0,   str_o_unsafe - opt_tbl,    0,               VERB_ADVISE
-	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE
+	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE | VERB_FIX
 	qword OPT_ALL_FILES, 0,   str_o_all_files - opt_tbl, 0,               VERB_ADVISE
 	qword OPT_CHECK_UNEMITTED, 0, str_o_check_unemit - opt_tbl, 0,        VB_ADV
 	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
 	qword OPT_FAILURES_ONLY, 0,   str_o_fail_only - opt_tbl, 0,           VB_ADV
 	qword OPT_JSON,          0,   str_o_json - opt_tbl,     0,            VB_JSON
 	qword OPT_STD_PIN,       0,   str_o_std_pin - opt_tbl,  0,            VB_ADV
-	qword OPT_FIX_CONTRACTS, 0,   str_o_fix_ct - opt_tbl,   0,            VERB_ADVISE
+	qword OPT_FIX_CONTRACTS, 0,   str_o_fix_ct - opt_tbl,   0,            VERB_ADVISE | VERB_FIX
 	qword OPT_ONLY,          0,   str_o_only - opt_tbl,     OF_VAL,       VB_ADV
 	qword OPT_PIN,           0,   str_o_pin - opt_tbl,      OF_VAL,       VB_ADV
 	qword OPT_BASE_DIR,      0,   str_o_base_dir - opt_tbl, OF_VAL,       VB_ASM
@@ -1802,7 +1805,7 @@ opt_tbl:
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM
 	qword OPT_ORG,       'O', str_o_org - opt_tbl,       OF_VAL,          VERB_DISASM
 	qword OPT_TOML,             0,   str_o_toml - opt_tbl,       0,               VB_TOML
-	qword OPT_WRITE,            0,   str_o_write - opt_tbl,      0,               VERB_STD_MANIFEST
+	qword OPT_WRITE,            0,   str_o_write - opt_tbl,      0,               VERB_STD_MANIFEST | VERB_FIX
 	qword OPT_CHK_MAN,          0,   str_o_check - opt_tbl,      0,               VERB_STD_MANIFEST
 	qword OPT_KEY,              0,   str_o_key - opt_tbl,        OF_VAL,          VERB_SIGN
 	qword OPT_TRUST,            0,   str_o_trust - opt_tbl,      OF_VAL,          VERB_SIGN
