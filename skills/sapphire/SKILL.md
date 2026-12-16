@@ -11,8 +11,8 @@ description: Write, build, prove, format, and introspect Sapphire portable bare-
 
 ```bash
 # 1. Discover std/ APIs & query compiler truth (zero guessing, 7-18x fewer tokens than full file reads)
-sapphire api --search <sym> [--json]                           # live search across all 291 std/ modules (~29 ms)
-sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs/regions/contracts/hydro FFI
+sapphire api --search <sym> [--json]                           # indexed search across all std/ (~2 ms via std/api.kidx; ~1 ms warm in serve)
+sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs/regions/contracts/hydro FFI (incl. decl/body spans)
 sapphire query abi [--target <abi,...>] [--json]               # authoritative 6-ABI reg map, overlaps, red zone, shadow space
 sapphire query ident <name...> [--json]                        # batch check reserved regs/directives/keywords (exits 1 on conflict)
 sapphire query symbol <file.asm> <sym> [--target <abi>] [--check-unemitted] [--json]
@@ -25,7 +25,7 @@ sapphire scaffold struct   <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|pa
 sapphire scaffold module   <name> [--layer L0|L1|L2] [--regions rodata,text]
 sapphire scaffold contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] [--check-unemitted]
 
-# 3. Scoped, zero-harness verification (default `check` suppresses [PROVEN] noise; `--only` fails closed on 0 matches)
+# 3. Scoped, zero-harness verification (default `check` suppresses [PROVEN] noise; `--only` skips non-target `do..end` blocks at raw-byte speed and fails closed on 0 matches)
 sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json] <file.asm>
 sapphire check --target sysv_x64,aapcs64 --check-unemitted [--std-pin|--pin <name>] --pin-safe --json <std_lib.asm>
 printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
@@ -34,7 +34,7 @@ printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --jso
 sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->
 sapphire project open  <file.asm> <sym> [--json]                                  # Routine/Struct Lens (co-locates distant contract+body + BLAKE3 hash)
 sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # Atomic hash-guarded multi-span splice + proof-gated fix (stdin view)
-sapphire serve                                                                    # Warm stdio JSON-RPC 2.0 server (api.*, query.ident, check, fix, project.*)
+sapphire serve                                                                    # Warm stdio JSON-RPC 2.0 server (~0.05-2.8 ms/RPC; auto-rebuilds KAPI in RAM if stale)
 
 # 5. Advisory review, safe volatile-only contract repair & formatting
 sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt

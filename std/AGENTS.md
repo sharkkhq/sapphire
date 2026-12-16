@@ -3,9 +3,9 @@
 Inherits root `AGENTS.md` (style, ergonomics, 0-byte import, pin-safety). Rules below govern all `std/` modules.
 
 ## Discovery & Manifest Gate
-- Discover existing modules & exact APIs with `./sapphire api --search <sym>` (~29 ms live search across all `std/`), `./sapphire api [--filter <q>]`, and `./sapphire api std/<mod>.asm [--json]`; scaffold new modules/structs/routines via `./sapphire scaffold <module|struct|routine|contract> ...`.
+- Discover existing modules & exact APIs with `./sapphire api --search <sym>` (~2 ms via Merkle-verified `std/api.kidx`, ~1 ms warm in `sapphire serve`), `./sapphire api [--filter <q>]`, and `./sapphire api std/<mod>.asm [--json]`; scaffold new modules/structs/routines via `./sapphire scaffold <module|struct|routine|contract> ...`.
 - Declare top-level `module_version M, m, p` outside any `region` in every `std/*.asm` file.
-- After adding, removing, or editing any `std/` module, regenerate `std/manifest.toml` and `std/manifest.kidx` via `./sapphire std-manifest --write` (CI enforces `./sapphire std-manifest --check`).
+- After adding, removing, or editing any `std/` module, regenerate `std/manifest.toml`, `std/manifest.kidx`, and `std/api.kidx` via `./sapphire std-manifest --write` (CI enforces `./sapphire std-manifest --check`).
 
 ## Layer Architecture
 - **Layer 0** (`abi/`, `arch/`, `types.asm`, `gfx/{dxgi,d3d12,vulkan,spirv}.asm`, `gpu/*/*_regs.asm`, `hw/ahci.asm`): 0-byte constants, structs, and wire layouts only.
