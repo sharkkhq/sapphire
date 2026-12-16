@@ -140,6 +140,29 @@ struct CpuCmdState, layout=c
 	tex_descs:    cabi.CpuTexDesc[4]
 end
 
+MAX_TEX_DIM    = 16384
+MAX_SLAB_BYTES = 0x40000000 // 1 GiB per slab sanity bound
+
+// VAPOR-programmable CPU driver fault injection masks (zero overhead when inject_mask == 0)
+FAULT_ALLOC    = 1
+FAULT_TEXTURE  = 2
+FAULT_PIPELINE = 4
+FAULT_SUBMIT   = 8
+FAULT_DRAW     = 16
+FAULT_COPY     = 32
+
+struct CpuFaults, layout=c
+	inject_mask:     u32
+	inject_err:      i32
+	crash_at_submit: u32
+	recover_count:   u32
+	active_slabs:    u32
+	active_texs:     u32
+	active_pipes:    u32
+	faults_hit:      u32
+end
+assert CpuFaults.SIZE == 32
+
 // Driver state carved in caller DeviceDesc.mem (after 256B DriverOps)
 struct CpuDev, layout=c
 	hlp:         cabi.CpuShaderHelpers // +0..63
@@ -155,6 +178,7 @@ struct CpuDev, layout=c
 	wave_width:  u32
 	num_threads: u32
 	gen_seq:     u32
+	faults:      CpuFaults
 	cmd:         CpuCmdState
 end
 
@@ -199,6 +223,24 @@ contract cpu_aot_cb
 		outputs   none
 		clobbers  abi.arg0, abi.t0
 		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function faults_ptr(dev: *bt.Device): *CpuFaults
+	contract faults_ptr
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.ret0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function recover(dev: *bt.Device): i32
+	contract recover
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
 		stack_net 0
 	end
 
@@ -895,6 +937,14 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				dev := a0
 				desc := a1
 				mem_p = mem64[desc + bt.DeviceDesc.mem]
@@ -981,9 +1031,65 @@ contract cpu_aot_cb
 				// Populate bt.Device
 				t0:32 = bt.BackendKind.CPU
 				mem32[dev + bt.Device.kind] = t0:32
+				t0:32 = 0
+				mem32[dev + bt.Device.lost] = t0:32
 				mem64[dev + bt.Device.state] = cdev
 				r0 = bt.Status.OK
 
+				.done:
+			end
+			ret
+		end
+
+	// faults_ptr(dev: arg0) -> *CpuFaults (or 0 if invalid)
+	align 4
+	faults_ptr:
+		do
+			let dev @ abi.arg0, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = 0
+				ret
+			end
+			r0 = mem64[dev + bt.Device.state]
+			if r0 == 0 then
+				ret
+			end
+			r0 += CpuDev.faults
+			ret
+		end
+
+	// recover(dev: arg0) -> Status.OK / Status.INVALID
+	// Clears Device.lost, transient VAPOR faults, and transient command/pass state so rendering resumes cleanly!
+	align 4
+	recover:
+		do
+			let dev @ abi.s0, cdev @ abi.s1
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = 0
+				mem32[dev + bt.Device.lost] = t0:32
+				mem32[cdev + CpuDev.faults + CpuFaults.inject_mask] = t0:32
+				mem32[cdev + CpuDev.faults + CpuFaults.inject_err] = t0:32
+				mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit] = t0:32
+				// Reset transient command & render-pass state cleanly
+				a0 := cdev
+				a0 += CpuDev.cmd
+				movi @a1, CpuCmdState.SIZE
+				invoke core._zero
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.recover_count]
+				t0:32 += 1
+				mem32[cdev + CpuDev.faults + CpuFaults.recover_count] = t0:32
+				r0 = bt.Status.OK
 				.done:
 			end
 			ret
@@ -995,6 +1101,10 @@ contract cpu_aot_cb
 			let dev @ abi.s0, cdev @ abi.s1, slabs @ abi.s2, i @ abi.s3
 			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				if a0 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
 				dev := a0
 				cdev = mem64[dev + bt.Device.state]
 				if cdev == 0 then
@@ -1089,12 +1199,47 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[a0 + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[a0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				sz := a1
 				mem_k:32 = a2:32
 				out := a3
+				// Check VAPOR injected alloc fault
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_ALLOC
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+					end
+					goto .done
+				end
 				if sz == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @t0, MAX_SLAB_BYTES
+				if sz >u t0 then
+					r0 = bt.Status.OOM
 					goto .done
 				end
 				// Page-align size to 4096
@@ -1150,6 +1295,9 @@ contract cpu_aot_cb
 				mem32[out + bt.Slab.mem] = mem_k:32
 				mem32[out + bt.Slab.tag] = a0:32
 				mem64[out + bt.Slab.owner] = cdev
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_slabs]
+				t0:32 += 1
+				mem32[cdev + CpuDev.faults + CpuFaults.active_slabs] = t0:32
 				r0 = bt.Status.OK
 
 				.done:
@@ -1163,7 +1311,19 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, sl @ abi.s1, a0 @ abi.arg0, a1 @ abi.arg1
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				cdev = mem64[a0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				sl := a1
 				t0:32 = mem32[sl + bt.Slab.handle]
 				if t0:32 == 0 then
@@ -1181,6 +1341,11 @@ contract cpu_aot_cb
 						a1 = mem64[t0 + CpuSlabRec.size]
 						t1:32 = 0
 						mem32[t0 + CpuSlabRec.active] = t1:32
+						t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_slabs]
+						if t1:32 >u 0 then
+							t1:32 -= 1
+							mem32[cdev + CpuDev.faults + CpuFaults.active_slabs] = t1:32
+						end
 						if a0 ~= 0 then
 							invoke vm.free
 						end
@@ -1305,13 +1470,69 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[a0 + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				dev := a0
 				desc := a1
 				out := a2
 				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				a0 := out
 				a1 = bt.Texture.SIZE
 				invoke core._zero
+
+				// Check VAPOR injected texture fault
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_TEXTURE
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+					end
+					goto .done
+				end
+
+				// Validate width & height (1..MAX_TEX_DIM)
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @a0:32, MAX_TEX_DIM
+				if t0:32 >u a0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 >u a0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 
 				// Compute pitch = align16(width * bpp), bytes = pitch * height
 				a0:32 = mem32[desc + bt.TextureDesc.format]
@@ -1403,6 +1624,9 @@ contract cpu_aot_cb
 				mem32[out + bt.Texture.mem] = a0:32
 				a0:32 = 1
 				mem32[out + bt.Texture.mip_levels] = a0:32
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_texs]
+				t0:32 += 1
+				mem32[cdev + CpuDev.faults + CpuFaults.active_texs] = t0:32
 				r0 = bt.Status.OK
 
 				.done:
@@ -1416,30 +1640,54 @@ contract cpu_aot_cb
 			let dev @ abi.s0, tex @ abi.s1, cdev @ abi.s2
 			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				dev := a0
 				tex := a1
 				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0:32 = mem32[tex + bt.Texture.handle + bt.Handle.id]
-				if t0:32 <u MAX_TEXS then
-					movi @t1, CpuTexRec.SIZE
-					t1 *= t0
-					t0 = mem64[cdev + CpuDev.texs_ptr]
-					t0 += t1
-					a0:32 = mem32[t0 + CpuTexRec.slab_o]
-					t1:32 = 0
-					mem32[t0 + CpuTexRec.gen] = t1:32
-					mem32[t0 + CpuTexRec.slab_o] = t1:32
-					if a0:32 ~= 0 then
-						mem32[stack + frame.sl + bt.Slab.handle] = a0:32
-						a0 := dev
-						addr_stack @a1, frame.sl
-						invoke free_slab
+				a0:32 = mem32[tex + bt.Texture.handle + bt.Handle.gen]
+				if a0:32 ~= 0 then
+					if t0:32 <u MAX_TEXS then
+						movi @t1, CpuTexRec.SIZE
+						t1 *= t0
+						t0 = mem64[cdev + CpuDev.texs_ptr]
+						t0 += t1
+						t1:32 = mem32[t0 + CpuTexRec.gen]
+						if t1:32 == a0:32 then
+							a0:32 = mem32[t0 + CpuTexRec.slab_o]
+							t1:32 = 0
+							mem32[t0 + CpuTexRec.gen] = t1:32
+							mem32[t0 + CpuTexRec.slab_o] = t1:32
+							t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_texs]
+							if t1:32 >u 0 then
+								t1:32 -= 1
+								mem32[cdev + CpuDev.faults + CpuFaults.active_texs] = t1:32
+							end
+							if a0:32 ~= 0 then
+								mem32[stack + frame.sl + bt.Slab.handle] = a0:32
+								a0 := dev
+								addr_stack @a1, frame.sl
+								invoke free_slab
+							end
+						end
 					end
 				end
 				a0 := tex
 				a1 = bt.Texture.SIZE
 				invoke core._zero
 				r0 = bt.Status.OK
+				.done:
 			end
 			ret
 		end
@@ -1453,9 +1701,42 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[a0 + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[a0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
 				out := a2
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_PIPELINE
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+					end
+					goto .done
+				end
 				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				i = 0
 				while i <u MAX_PIPES do
@@ -1493,6 +1774,9 @@ contract cpu_aot_cb
 				mem32[pr + CpuPipeRec.gen] = t0:32
 				mem32[out + bt.Handle.id] = i:32
 				mem32[out + bt.Handle.gen] = t0:32
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_pipes]
+				t0:32 += 1
+				mem32[cdev + CpuDev.faults + CpuFaults.active_pipes] = t0:32
 				r0 = bt.Status.OK
 
 				.done:
@@ -1507,9 +1791,42 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[a0 + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[a0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
 				out := a2
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_PIPELINE
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+					end
+					goto .done
+				end
 				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				i = 0
 				while i <u MAX_PIPES do
@@ -1589,6 +1906,9 @@ contract cpu_aot_cb
 				mem32[pr + CpuPipeRec.gen] = t0:32
 				mem32[out + bt.Handle.id] = i:32
 				mem32[out + bt.Handle.gen] = t0:32
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_pipes]
+				t0:32 += 1
+				mem32[cdev + CpuDev.faults + CpuFaults.active_pipes] = t0:32
 				r0 = bt.Status.OK
 
 				.done:
@@ -1599,16 +1919,36 @@ contract cpu_aot_cb
 	align 4
 	free_pipeline:
 		do
-			let cdev @ abi.t0, id @ abi.t1, a0 @ abi.arg0, h @ abi.arg1, r0 @ abi.ret0
+			let cdev @ abi.t0, id @ abi.t1, a0 @ abi.arg0, h @ abi.arg1, gen @ abi.arg2, r0 @ abi.ret0
+			if a0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
 			cdev = mem64[a0 + bt.Device.state]
+			if cdev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
 			id:32 = h:32
-			if id:32 <u MAX_PIPES then
-				movi @r0, CpuPipeRec.SIZE
-				id *= r0
-				cdev = mem64[cdev + CpuDev.pipes_ptr]
-				cdev += id
-				r0:32 = 0
-				mem32[cdev + CpuPipeRec.gen] = r0:32
+			gen := h
+			gen >>= 32 // handle.gen
+			if gen:32 ~= 0 then
+				if id:32 <u MAX_PIPES then
+					movi @r0, CpuPipeRec.SIZE
+					id *= r0
+					r0 = mem64[cdev + CpuDev.pipes_ptr]
+					r0 += id
+					id:32 = mem32[r0 + CpuPipeRec.gen]
+					if id:32 == gen:32 then
+						gen:32 = 0
+						mem32[r0 + CpuPipeRec.gen] = gen:32
+						gen:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_pipes]
+						if gen:32 >u 0 then
+							gen:32 -= 1
+							mem32[cdev + CpuDev.faults + CpuFaults.active_pipes] = gen:32
+						end
+					end
+				end
 			end
 			r0 = bt.Status.OK
 			ret
@@ -1622,6 +1962,19 @@ contract cpu_aot_cb
 			let dev @ abi.arg0, cmd @ abi.arg1, ib @ abi.arg2
 			let t0 @ abi.t0, r0 @ abi.ret0
 			frame save abi.lr, align 16
+				if dev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if cmd == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				mem64[cmd + bt.Cmd.dev] = dev
 				t0 = mem64[dev + bt.Device.ops]
 				mem64[cmd + bt.Cmd.ops] = t0
@@ -1641,6 +1994,7 @@ contract cpu_aot_cb
 				t0:32 = bt.CmdState.RECORDING
 				mem32[cmd + bt.Cmd.state] = t0:32
 				r0 = bt.Status.OK
+				.done:
 			end
 			ret
 		end
@@ -2021,9 +2375,30 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmd: u64, clr_px: u32[4], row_p: u64, w: u32, h: u32, pitch: u32, fmt: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
 				mem64[stack + frame.cmd] = a0
 				t0 = mem64[a0 + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .bp_done
+				end
 				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
 				pass := a1
 				cst := cdev
 				cst += CpuDev.cmd
@@ -2034,12 +2409,16 @@ contract cpu_aot_cb
 					t0:32 = 4
 				end
 				mem32[cst + CpuCmdState.color_count] = t0:32
-				t0:32 = 0
+				t0 = 0
 				mem32[cst + CpuCmdState.color_w] = t0:32
 				mem32[cst + CpuCmdState.color_h] = t0:32
 				mem64[cst + CpuCmdState.depth_ptr] = t0
+				mem64[cst + CpuCmdState.color_ptr + 0] = t0
+				mem64[cst + CpuCmdState.color_ptr + 8] = t0
+				mem64[cst + CpuCmdState.color_ptr + 16] = t0
+				mem64[cst + CpuCmdState.color_ptr + 24] = t0
 
-				// Bind & optionally clear each active color MRT (0..color_count-1)
+				// Bind & optionally clear each active color MRT (0..color_count-1) with strict generation check
 				i = 0
 				.clr_mrt_lp:
 				t0:32 = mem32[cst + CpuCmdState.color_count]
@@ -2051,14 +2430,24 @@ contract cpu_aot_cb
 				t0 <<= 5
 				t0 += pass
 				a0:32 = mem32[t0 + bt.Attach.tex + bt.Handle.id]
+				a2:32 = mem32[t0 + bt.Attach.tex + bt.Handle.gen]
+				if a2:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
 				if a0:32 >=u MAX_TEXS then
-					i += 1
-					goto .clr_mrt_lp
+					r0 = bt.Status.INVALID
+					goto .bp_done
 				end
 				movi @t1, CpuTexRec.SIZE
 				t1 *= a0
 				a1 = mem64[cdev + CpuDev.texs_ptr]
 				a1 += t1 // CpuTexRec*
+				a3:32 = mem32[a1 + CpuTexRec.gen]
+				if a3:32 ~= a2:32 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
 				a2 = mem64[a1 + CpuTexRec.cpu_va]
 				t1 := cst
 				t1 += CpuCmdState.color_ptr
@@ -2087,22 +2476,39 @@ contract cpu_aot_cb
 				a3:32 = mem32[t0 + bt.Attach.load]
 				if a3:32 == bt.Load.CLEAR then
 					if a2 ~= 0 then
-						// Prepare one cleared pixel in clr_px (up to 16 bytes) via _write_pixel_mrt
+						// Support BOTH raw packed BGRA8/RGBA8 clear_bgra (scene.asm: clear_r >= 0x80000000, g=b=a=0)
+						// AND standard f32 RGBA clear_r/g/b/a!
 						a0:32 = mem32[t0 + bt.Attach.clear_r]
 						mem32[stack + frame.clr_px + 0] = a0:32
-						a0:32 = mem32[t0 + bt.Attach.clear_g]
-						mem32[stack + frame.clr_px + 4] = a0:32
-						a0:32 = mem32[t0 + bt.Attach.clear_b]
-						mem32[stack + frame.clr_px + 8] = a0:32
-						a0:32 = mem32[t0 + bt.Attach.clear_a]
-						mem32[stack + frame.clr_px + 12] = a0:32
-						// Convert pixel 0 directly into first pixel of texture, then fill rows!
-						a0 := a2
+						a1:32 = mem32[t0 + bt.Attach.clear_g]
+						mem32[stack + frame.clr_px + 4] = a1:32
+						a3:32 = mem32[t0 + bt.Attach.clear_b]
+						mem32[stack + frame.clr_px + 8] = a3:32
+						t1:32 = mem32[t0 + bt.Attach.clear_a]
+						mem32[stack + frame.clr_px + 12] = t1:32
 						mem64[stack + frame.row_p] = a2
+						a1:32 |= a3:32
+						a1:32 |= t1:32
+						if a1:32 == 0 then
+							movi @t1:32, 0x80000000
+							if a0:32 >=u t1:32 then
+								a3:32 = mem32[stack + frame.fmt]
+								if a3:32 == bt.Format.BGRA8 then
+									mem32[a2 + 0] = a0:32
+									goto .clr_px_ready
+								elseif a3:32 == bt.Format.RGBA8 then
+									mem32[a2 + 0] = a0:32
+									goto .clr_px_ready
+								end
+							end
+						end
+						// Convert float RGBA pixel 0 directly into first pixel of texture, then fill rows!
+						a0 := a2
 						a1:32 = mem32[stack + frame.fmt]
 						a2 = bt.Blend.OPAQUE
 						addr_stack @a3, frame.clr_px
 						invoke _write_pixel_mrt
+						.clr_px_ready:
 						a0:32 = mem32[stack + frame.fmt]
 						invoke core.format_bpp
 						if r0 == 0 then
@@ -2158,38 +2564,45 @@ contract cpu_aot_cb
 				goto .clr_mrt_lp
 
 				.do_depth:
-				a0:32 = mem32[pass + bt.Pass.depth_tex + bt.Handle.gen]
-				if a0:32 ~= 0 then
+				a2:32 = mem32[pass + bt.Pass.depth_tex + bt.Handle.gen]
+				if a2:32 ~= 0 then
 					a0:32 = mem32[pass + bt.Pass.depth_tex + bt.Handle.id]
-					if a0:32 <u MAX_TEXS then
-						movi @t1, CpuTexRec.SIZE
-						t1 *= a0
-						a1 = mem64[cdev + CpuDev.texs_ptr]
-						a1 += t1
-						a2 = mem64[a1 + CpuTexRec.cpu_va]
-						mem64[cst + CpuCmdState.depth_ptr] = a2
-						a3:32 = mem32[a1 + CpuTexRec.pitch]
-						mem32[cst + CpuCmdState.depth_pitch] = a3:32
-						a0:32 = mem32[a1 + CpuTexRec.width]
-						mem32[cst + CpuCmdState.depth_w] = a0:32
-						a1:32 = mem32[a1 + CpuTexRec.height]
-						mem32[cst + CpuCmdState.depth_h] = a1:32
-						t0:32 = mem32[pass + bt.Pass.depth_load]
-						if t0:32 == bt.Load.CLEAR then
-							if a2 ~= 0 then
-								t1:32 = mem32[pass + bt.Pass.clear_depth]
-								y = 0
-								while y <u a1 do
-									t0 := a3
-									t0 *= y
-									t0 += a2
-									i = 0
-									while i <u a0 do
-										mem32[t0 + i * 4] = t1:32
-										i += 1
-									end
-									y += 1
+					if a0:32 >=u MAX_TEXS then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					movi @t1, CpuTexRec.SIZE
+					t1 *= a0
+					a1 = mem64[cdev + CpuDev.texs_ptr]
+					a1 += t1
+					t0:32 = mem32[a1 + CpuTexRec.gen]
+					if t0:32 ~= a2:32 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					a2 = mem64[a1 + CpuTexRec.cpu_va]
+					mem64[cst + CpuCmdState.depth_ptr] = a2
+					a3:32 = mem32[a1 + CpuTexRec.pitch]
+					mem32[cst + CpuCmdState.depth_pitch] = a3:32
+					a0:32 = mem32[a1 + CpuTexRec.width]
+					mem32[cst + CpuCmdState.depth_w] = a0:32
+					a1:32 = mem32[a1 + CpuTexRec.height]
+					mem32[cst + CpuCmdState.depth_h] = a1:32
+					t0:32 = mem32[pass + bt.Pass.depth_load]
+					if t0:32 == bt.Load.CLEAR then
+						if a2 ~= 0 then
+							t1:32 = mem32[pass + bt.Pass.clear_depth]
+							y = 0
+							while y <u a1 do
+								t0 := a3
+								t0 *= y
+								t0 += a2
+								i = 0
+								while i <u a0 do
+									mem32[t0 + i * 4] = t1:32
+									i += 1
 								end
+								y += 1
 							end
 						end
 					end
@@ -2231,6 +2644,7 @@ contract cpu_aot_cb
 				t0:32 |= bt.CMD_FLAG_HAS_GFX
 				mem32[a0 + bt.Cmd.flags] = t0:32
 				r0 = bt.Status.OK
+				.bp_done:
 			end
 			ret
 		end
@@ -3118,12 +3532,17 @@ contract cpu_aot_cb
 					mov dword [rsp + frame.maxy], eax
 				end
 
-				// Degenerate / backface culling check on area2
+				// Degenerate / NaN / Inf / backface culling check on area2
 				t0:32 = mem32[stack + frame.area2]
 				t1:32 = t0:32
 				t1:32 &= 0x7FFFFFFF
-				if t1:32 == 0 then
-					goto .done // zero-area degenerate triangle
+				movi @a0:32, 0x358637BD // 1e-6f
+				if t1:32 <u a0:32 then
+					goto .done // zero/subpixel degenerate triangle
+				end
+				movi @a0:32, 0x7F800000
+				if t1:32 >=u a0:32 then
+					goto .done // NaN or Inf area2
 				end
 				// Sign of area2 (bit 31): on screen Y-down, CCW front has area2 < 0 (bit31==1) or CW has area2 > 0
 				a0:32 = mem32[pipe + CpuPipeRec.cull]
@@ -3303,13 +3722,35 @@ contract cpu_aot_cb
 				pipe := a1
 				vptr := a2
 
-				// Classify vertices 0..2: ins[k] = 1 iff (cz >= 0.0f) && (cw > 1e-5f)
+				// Reject any triangle with NaN or Inf clip coords (cx, cy, cz, cw) + classify inside near plane!
 				out_n = 0
 				e = 0
 				while e <u 3 do
 					t0 := e
 					t0 <<= 6
 					t0 += vptr
+					// IEEE-754 NaN/Inf guard: exponent 0xFF ((bits & 0x7F800000) == 0x7F800000)
+					movi @a3:32, 0x7F800000
+					a0:32 = mem32[t0 + 0]
+					a0:32 &= a3:32
+					if a0:32 == a3:32 then
+						goto .done
+					end
+					a0:32 = mem32[t0 + 4]
+					a0:32 &= a3:32
+					if a0:32 == a3:32 then
+						goto .done
+					end
+					a0:32 = mem32[t0 + 8]
+					a0:32 &= a3:32
+					if a0:32 == a3:32 then
+						goto .done
+					end
+					a0:32 = mem32[t0 + 12]
+					a0:32 &= a3:32
+					if a0:32 == a3:32 then
+						goto .done
+					end
 					if_arch aarch64
 						ldr s0, [x9, 8]          // cz
 						ldr s1, [x9, 12]         // cw
@@ -3813,16 +4254,56 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(job: ComputeJob, cmd: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				mem64[stack + frame.cmd] = a0
 				t0 = mem64[a0 + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
-				// Resolve pipeline (inline desc.pipeline or bound_pipe)
+				// Check VAPOR injected draw/dispatch fault
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_DRAW
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.TIMEOUT
+					end
+					goto .done
+				end
+				// Resolve pipeline with strict generational handle check
 				t0 = mem64[desc + bt.Dispatch.pipeline]
 				if t0 == 0 then
 					t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_pipe]
 				end
 				t1:32 = t0:32
+				a2 := t0
+				a2 >>= 32 // handle.gen
+				if a2:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				if t1:32 >=u MAX_PIPES then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -3832,7 +4313,7 @@ contract cpu_aot_cb
 				pipe = mem64[cdev + CpuDev.pipes_ptr]
 				pipe += a0
 				t0:32 = mem32[pipe + CpuPipeRec.gen]
-				if t0:32 == 0 then
+				if t0:32 ~= a2:32 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -3955,17 +4436,62 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, ib_host: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww_bytes: u32, prim_id: u32, tri_v: u32[48], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww_bytes: u32, prim_id: u32, tri_v: u32[48], sysv: u32[192], vregs: u32[512]), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				cmd := a0
 				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.in_pass]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// Check VAPOR injected draw fault
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_DRAW
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.TIMEOUT
+					end
+					goto .done
+				end
 
 				t0 = mem64[desc + bt.Draw.pipeline]
 				if t0 == 0 then
 					t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_pipe]
 				end
 				t1:32 = t0:32
+				a2 := t0
+				a2 >>= 32 // handle.gen
+				if a2:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				if t1:32 >=u MAX_PIPES then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -3975,7 +4501,7 @@ contract cpu_aot_cb
 				pipe = mem64[cdev + CpuDev.pipes_ptr]
 				pipe += a0
 				t0:32 = mem32[pipe + CpuPipeRec.gen]
-				if t0:32 == 0 then
+				if t0:32 ~= a2:32 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4000,15 +4526,17 @@ contract cpu_aot_cb
 					invoke _bind_draw_textures
 				end
 
-				// Translate VB and optional IB
+				// Translate VB and optional IB (saving remaining byte bounds for OOB-safe reads!)
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.vb_va]
 				invoke _va_to_host
 				mem64[stack + frame.vb_host] = r0
+				mem64[stack + frame.vb_rem] = r1
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.ib_va]
 				invoke _va_to_host
 				mem64[stack + frame.ib_host] = r0
+				mem64[stack + frame.ib_rem] = r1
 
 				t0:32 = mem32[desc + bt.Draw.vb_stride]
 				if t0:32 == 0 then
@@ -4099,20 +4627,39 @@ contract cpu_aot_cb
 				t0 = mem64[stack + frame.ib_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[desc + bt.Draw.idx_type]
+					a2 = mem64[stack + frame.ib_rem]
 					if t1:32 == bt.IndexType.U16 then
+						a3 := a1
+						a3 <<= 1
+						a3 += 2
+						if a3 >u a2 then
+							goto .skip_tri
+						end
 						a1:32 = mem16[t0 + a1 * 2]
 					else
+						a3 := a1
+						a3 <<= 2
+						a3 += 4
+						if a3 >u a2 then
+							goto .skip_tri
+						end
 						a1:32 = mem32[t0 + a1 * 4]
 					end
 					t1:32 = mem32[desc + bt.Draw.vertex_offset]
 					a1:32 += t1:32
 				end
-				// Vertex pointer = vb_host + vidx * stride
+				// Vertex pointer = vb_host + vidx * stride (bounds-checked against vb_rem!)
 				t0 = mem64[stack + frame.vb_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[stack + frame.stride]
 					a2 := a1
 					a2 *= t1
+					a3 := a2
+					a3 += t1
+					a1 = mem64[stack + frame.vb_rem]
+					if a3 >u a1 then
+						goto .skip_tri
+					end
 					t0 += a2
 					// Populate SoA sys_vals using ww_bytes (16B or 32B stride): IN_POS(9..12), IN_COL(13..16), IN_UV(17..20)
 					a1:32 = mem32[stack + frame.ww_bytes]
@@ -4223,6 +4770,7 @@ contract cpu_aot_cb
 				addr_stack @a2, frame.tri_v
 				invoke _clip_and_raster_tri
 
+				.skip_tri:
 				t0:32 = mem32[stack + frame.prim_id]
 				t0:32 += 1
 				mem32[stack + frame.prim_id] = t0:32
@@ -4324,23 +4872,63 @@ contract cpu_aot_cb
 		do
 			let cdev @ abi.s0, desc @ abi.s1, src @ abi.s2, dst @ abi.s3, y @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_rem: u64, src_rem: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0 = mem64[a0 + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
+				// Check VAPOR injected copy fault
+				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
+				t0:32 &= FAULT_COPY
+				if t0:32 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					r0 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+					end
+					goto .done
+				end
 				a0 := cdev
 				a1 = mem64[desc + bt.Copy.dst_va]
 				invoke _va_to_host
 				dst := r0
+				mem64[stack + frame.dst_rem] = r1
 				if dst == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
 				t0:32 = mem32[desc + bt.Copy.kind]
 				if t0:32 == bt.CopyKind.FILL_U32 then
-					t1:32 = mem32[desc + bt.Copy.src_va] // fill value
 					a0 = mem64[desc + bt.Copy.bytes]
+					t0 = mem64[stack + frame.dst_rem]
+					if a0 >u t0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1:32 = mem32[desc + bt.Copy.src_va] // fill value
 					a0 >>= 2
 					y = 0
 					while y <u a0 do
@@ -4354,21 +4942,46 @@ contract cpu_aot_cb
 				a1 = mem64[desc + bt.Copy.src_va]
 				invoke _va_to_host
 				src := r0
+				mem64[stack + frame.src_rem] = r1
 				if src == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
 				t0:32 = mem32[desc + bt.Copy.kind]
 				if t0:32 == bt.CopyKind.BUF_TO_BUF then
+					a2 = mem64[desc + bt.Copy.bytes]
+					t0 = mem64[stack + frame.dst_rem]
+					if a2 >u t0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[stack + frame.src_rem]
+					if a2 >u t0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					a0 := dst
 					a1 := src
-					a2 = mem64[desc + bt.Copy.bytes]
 					invoke core._copy
 				else
-					// 2D pitch copy (BUF_TO_TEX or TEX_TO_BUF)
+					// 2D pitch copy (BUF_TO_TEX or TEX_TO_BUF) with strict bounds check!
 					a2:32 = mem32[desc + bt.Copy.height]
 					if a2:32 == 0 then
 						a2:32 = 1
+					end
+					t0:32 = mem32[desc + bt.Copy.dst_pitch]
+					t0 *= a2
+					t1 = mem64[stack + frame.dst_rem]
+					if t0 >u t1 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.Copy.src_pitch]
+					t0 *= a2
+					t1 = mem64[stack + frame.src_rem]
+					if t0 >u t1 then
+						r0 = bt.Status.INVALID
+						goto .done
 					end
 					y = 0
 					while y <u a2 do
@@ -4384,8 +4997,21 @@ contract cpu_aot_cb
 						if a2:32 == 0 then
 							a2:32 = mem32[desc + bt.Copy.src_pitch]
 						end
+						t0:32 = mem32[desc + bt.Copy.dst_pitch]
+						if a2:32 >u t0:32 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0:32 = mem32[desc + bt.Copy.src_pitch]
+						if a2:32 >u t0:32 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
 						invoke core._copy
 						a2:32 = mem32[desc + bt.Copy.height]
+						if a2:32 == 0 then
+							a2:32 = 1
+						end
 						y += 1
 					end
 				end
@@ -4427,7 +5053,53 @@ contract cpu_aot_cb
 			let dev @ abi.arg0, q @ abi.arg1, cmd @ abi.arg2, out_f @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, align 16
+				if dev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				t0 = mem64[dev + bt.Device.state]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// Check VAPOR injected submit fault & crash_at_submit countdown!
+				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.inject_mask]
+				t1:32 &= FAULT_SUBMIT
+				if t1:32 ~= 0 then
+					t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					t1 = smem32[t0 + CpuDev.faults + CpuFaults.inject_err]
+					if t1 == 0 then
+						t1 = bt.Status.LOST
+					end
+					movi @t0, bt.Status.LOST
+					if t1 == t0 then
+						t0:32 = 1
+						mem32[dev + bt.Device.lost] = t0:32
+					end
+					r0 := t1
+					goto .done
+				end
+				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit]
+				if t1:32 ~= 0 then
+					t1:32 -= 1
+					mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
+					if t1:32 == 0 then
+						t1:32 = 1
+						mem32[dev + bt.Device.lost] = t1:32
+						t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+						t1:32 += 1
+						mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+						r0 = bt.Status.LOST
+						goto .done
+					end
+				end
 				t1 = mem64[t0 + CpuDev.fence_seq]
 				t1 += 1
 				mem64[t0 + CpuDev.fence_seq] = t1
@@ -4438,6 +5110,7 @@ contract cpu_aot_cb
 					mem32[out_f + bt.Fence.status] = t0:32
 				end
 				r0 = bt.Status.OK
+				.done:
 			end
 			ret
 		end
@@ -4448,18 +5121,66 @@ contract cpu_aot_cb
 			let dev @ abi.arg0, desc @ abi.arg1, out_f @ abi.arg2
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, align 16
+				if dev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				t0 = mem64[dev + bt.Device.state]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.inject_mask]
+				t1:32 &= FAULT_SUBMIT
+				if t1:32 ~= 0 then
+					t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 += 1
+					mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					t1 = smem32[t0 + CpuDev.faults + CpuFaults.inject_err]
+					if t1 == 0 then
+						t1 = bt.Status.LOST
+					end
+					movi @t0, bt.Status.LOST
+					if t1 == t0 then
+						t0:32 = 1
+						mem32[dev + bt.Device.lost] = t0:32
+					end
+					r0 := t1
+					goto .done
+				end
+				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit]
+				if t1:32 ~= 0 then
+					t1:32 -= 1
+					mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
+					if t1:32 == 0 then
+						t1:32 = 1
+						mem32[dev + bt.Device.lost] = t1:32
+						t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+						t1:32 += 1
+						mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+						r0 = bt.Status.LOST
+						goto .done
+					end
+				end
 				t1 = mem64[t0 + CpuDev.fence_seq]
 				t1 += 1
 				mem64[t0 + CpuDev.fence_seq] = t1
 				if out_f ~= 0 then
 					mem64[out_f + bt.Fence.value] = t1
-					t0:32 = mem32[desc + bt.Submit.queue]
-					mem32[out_f + bt.Fence.queue] = t0:32
+					if desc ~= 0 then
+						t0:32 = mem32[desc + bt.Submit.queue]
+						mem32[out_f + bt.Fence.queue] = t0:32
+					end
 					t0:32 = bt.Status.OK
 					mem32[out_f + bt.Fence.status] = t0:32
 				end
 				r0 = bt.Status.OK
+				.done:
 			end
 			ret
 		end
