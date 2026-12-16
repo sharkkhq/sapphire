@@ -4737,50 +4737,28 @@ var_shift_t0_t1:
             end
             sz = mem32[r0 + defs.TypeDesc.size]
 
-            if s_shr == 0 then
-                addr.near @s_opstr, s_bsh_shl
-            elseif kind == defs.TY_INT then
-                addr.near @s_opstr, s_bsh_sar
-            else
-                addr.near @s_opstr, s_bsh_shr
-            end
-
             if sz == 8 then
-                addr.near @a0, s_t1_and_63
-                invoke sys.out_cstr
-                s_stage = 32
-            else
-                addr.near @a0, s_t1_and_31
-                invoke sys.out_cstr
-                s_stage = 16
-            end
-
-            while s_stage ~= 0 do
-                addr.near @a0, s_if_t1_geu
-                invoke sys.out_cstr
-                a0 := s_stage
-                invoke sys.out_u64
-                addr.near @a0, s_then_nl
-                invoke sys.out_cstr
-
-                a0 := s_opstr
-                invoke sys.out_cstr
-                a0 := s_stage
-                invoke sys.out_u64
-                invoke sys.out_nl
-
-                if s_stage >u 1 then
-                    addr.near @a0, s_bsh_t1_sub
-                    invoke sys.out_cstr
-                    a0 := s_stage
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                if s_shr == 0 then
+                    addr.near @a0, s_vsh_shl64
+                elseif kind == defs.TY_INT then
+                    addr.near @a0, s_vsh_sar64
+                else
+                    addr.near @a0, s_vsh_shr64
                 end
-
-                addr.near @a0, s_end_nl
                 invoke sys.out_cstr
-
-                s_stage >>= 1
+            else
+                if s_shr == 0 then
+                    addr.near @a0, s_vsh_shl32
+                    invoke sys.out_cstr
+                elseif kind == defs.TY_INT then
+                    addr.near @a0, s_t1_and_31
+                    invoke sys.out_cstr
+                    addr.near @a0, s_vsh_sar64
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_vsh_shr32
+                    invoke sys.out_cstr
+                end
             end
 
             if s_shr == 0 then
@@ -6121,10 +6099,18 @@ calc_spill_expr:
                 if kind == 1 then
                     op = 0
                 else
-                    // Multi-arg built-in intrinsics always spill args 0..argc-2
+                    // Multi-arg built-in intrinsics always spill args 0..argc-2 (except rol*/ror* whose arg1 is a compile-time const)
                     kind = mem32[s_np + defs.AstNode.op]
                     if kind ~= 0 then
-                        op = 1
+                        if kind >=u defs.INTR_ROL32 then
+                            if kind <=u defs.INTR_ROR64 then
+                                op = 0
+                            else
+                                op = 1
+                            end
+                        else
+                            op = 1
+                        end
                     end
                 end
 
@@ -10652,6 +10638,39 @@ emit_intrinsic:
                     invoke sys.out_cstr
                 end
                 goto .done
+            end
+
+            // 2-arg const-count rotates: rol32, rol64, ror32, ror64 (arg1 is compile-time const in s_np.val)
+            if s_intr >=u defs.INTR_ROL32 then
+                if s_intr <=u defs.INTR_ROR64 then
+                    a0 = mem64[stack + frame.arg0]
+                    a1 := s_depth
+                    invoke expr
+                    s_lbl1 = mem64[s_np + defs.AstNode.val]
+                    if s_lbl1 == 0 then
+                        if s_intr == defs.INTR_ROL64 then
+                            goto .done
+                        elseif s_intr == defs.INTR_ROR64 then
+                            goto .done
+                        end
+                    end
+                    match s_intr
+                    when defs.INTR_ROL32 then
+                        addr.near @a0, s_rol32_pfx
+                    when defs.INTR_ROL64 then
+                        addr.near @a0, s_rol64_pfx
+                    when defs.INTR_ROR32 then
+                        addr.near @a0, s_ror32_pfx
+                    else
+                        addr.near @a0, s_ror64_pfx
+                    end
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_rparen_nl
+                    invoke sys.out_cstr
+                    goto .done
+                end
             end
 
             // 2-arg: mmio_write*, atomic_store_rel_*, atomic_fetch_add_*
@@ -18089,13 +18108,12 @@ s_t0_shl:         byte "            t0 <<= ", 0
 s_t0_shr:         byte "            t0 >>= ", 0
 s_t0_sar:         byte "            t0 >>>= ", 0
 s_t1_and_31:      byte "            t1 &= 31", 10, 0
-s_t1_and_63:      byte "            t1 &= 63", 10, 0
-s_if_t1_geu:      byte "            if t1 >=u ", 0
 s_then_nl:        byte " then", 10, 0
-s_bsh_shl:        byte "                t0 <<= ", 0
-s_bsh_shr:        byte "                t0 >>= ", 0
-s_bsh_sar:        byte "                t0 >>>= ", 0
-s_bsh_t1_sub:     byte "                t1 -= ", 0
+s_vsh_shl64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                shl @t0, cl", 10, "            elseif_arch aarch64", 10, "                lslv @t0, @t0, @t1", 10, "            end", 10, 0
+s_vsh_shr64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                shr @t0, cl", 10, "            elseif_arch aarch64", 10, "                lsrv @t0, @t0, @t1", 10, "            end", 10, 0
+s_vsh_sar64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                sar @t0, cl", 10, "            elseif_arch aarch64", 10, "                asrv @t0, @t0, @t1", 10, "            end", 10, 0
+s_vsh_shl32:      byte "            if_arch x86", 10, "                mov ecx, @t1:32", 10, "                shl @t0:32, cl", 10, "            elseif_arch aarch64", 10, "                lslv @t0:32, @t0:32, @t1:32", 10, "            end", 10, 0
+s_vsh_shr32:      byte "            if_arch x86", 10, "                mov ecx, @t1:32", 10, "                shr @t0:32, cl", 10, "            elseif_arch aarch64", 10, "                lsrv @t0:32, @t0:32, @t1:32", 10, "            end", 10, 0
 
 s_cmp_eq:         byte "            if t0 == t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0
 s_cmp_neq:        byte "            if t0 ~= t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0
@@ -18383,6 +18401,10 @@ s_ctz32:          byte "            t0 = ctz32(t0)", 10, 0
 s_ctz64:          byte "            t0 = ctz64(t0)", 10, 0
 s_popcnt32:       byte "            t0 = popcnt32(t0)", 10, 0
 s_popcnt64:       byte "            t0 = popcnt64(t0)", 10, 0
+s_rol32_pfx:      byte "            t0 = rol32(t0, ", 0
+s_rol64_pfx:      byte "            t0 = rol64(t0, ", 0
+s_ror32_pfx:      byte "            t0 = ror32(t0, ", 0
+s_ror64_pfx:      byte "            t0 = ror64(t0, ", 0
 
 s_mmio_r8:        byte "            t0 = mmio8[t0]", 10, 0
 s_mmio_r16:       byte "            t0 = mmio16[t0]", 10, 0

@@ -372,6 +372,10 @@ i_ctz32:               byte "ctz32", 0
 i_ctz64:               byte "ctz64", 0
 i_popcnt32:            byte "popcnt32", 0
 i_popcnt64:            byte "popcnt64", 0
+i_rol32:               byte "rol32", 0
+i_rol64:               byte "rol64", 0
+i_ror32:               byte "ror32", 0
+i_ror64:               byte "ror64", 0
 i_mmio_read8:          byte "mmio_read8", 0
 i_mmio_read16:         byte "mmio_read16", 0
 i_mmio_read32:         byte "mmio_read32", 0
@@ -402,6 +406,7 @@ m_unk_type:     byte "unknown type name", 0
 m_unk_ident:    byte "undeclared identifier", 0
 m_unk_field:    byte "unknown struct field", 0
 m_not_const:    byte "expression is not a compile-time constant", 0
+m_rot_range:    byte "rotate count out of range (expected 0..31 for 32-bit or 0..63 for 64-bit)", 0
 m_cassert_fail: byte "const assert failed", 0
 m_too_many_prm: byte "function exceeds maximum of 6 parameters", 0
 m_c_ret2:       byte "C ABI function cannot return 2 values", 0
@@ -8460,6 +8465,38 @@ lookup_intrinsic:
             end
             a0 := s_ptr
             a1 := s_len
+            addr.near @a2, i_rol32
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_ROL32
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_rol64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_ROL64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_ror32
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_ROR32
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_ror64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_ROR64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
             addr.near @a2, i_mmio_read8
             invoke sys.streq_cstr
             if r0 ~= 0 then
@@ -8627,7 +8664,7 @@ lookup_intrinsic:
 // check_intrinsic_call(call_np: arg0, intr_id: arg1, line: arg2) -> ret_type_id: ret0
 check_intrinsic_call:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_intr @ abi.s1, s_line @ abi.s2, s_ret @ abi.s3, s_arg @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, a0k: u64, a1t: u64, a2t: u64, aty: u64), align 16
@@ -8807,6 +8844,22 @@ check_intrinsic_call:
                 mem64[stack + frame.argc] = t0
                 t0 = defs.TY_ID_U64
                 mem64[stack + frame.a0k] = t0
+                s_ret = defs.TY_ID_U64
+            when defs.INTR_ROL32, defs.INTR_ROR32 then
+                t0 = 2
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_U32
+                mem64[stack + frame.a0k] = t0
+                t0 = 200
+                mem64[stack + frame.a1t] = t0
+                s_ret = defs.TY_ID_U32
+            when defs.INTR_ROL64, defs.INTR_ROR64 then
+                t0 = 2
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_U64
+                mem64[stack + frame.a0k] = t0
+                t0 = 201
+                mem64[stack + frame.a1t] = t0
                 s_ret = defs.TY_ID_U64
             when defs.INTR_MMIO_READ8 then
                 t0 = 1
@@ -9059,6 +9112,33 @@ check_intrinsic_call:
             a0 := s_arg
             invoke parser.node_ptr
             s_arg:32 = mem32[r0 + defs.AstNode.next]
+            t0 = mem64[stack + frame.a1t]
+            if t0 >=u 200 then
+                // Compile-time constant rotate count: 200 -> 0..31, 201 -> 0..63
+                a0 := s_arg
+                invoke eval_const_expr
+                if r1 == 0 then
+                    a0 := s_line
+                    addr.near @a1, m_not_const
+                    invoke sys.diag_err
+                else
+                    t0 = mem64[stack + frame.a1t]
+                    if t0 == 200 then
+                        t1 = 32
+                    else
+                        t1 = 64
+                    end
+                    if r0 >=u t1 then
+                        a0 := s_line
+                        addr.near @a1, m_rot_range
+                        invoke sys.diag_err
+                    else
+                        mem64[s_np + defs.AstNode.val] = r0
+                    end
+                end
+                r0 := s_ret
+                goto .ret
+            end
             a0 := s_arg
             a1 = mem64[stack + frame.a1t]
             invoke check_expr

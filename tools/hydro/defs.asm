@@ -464,6 +464,10 @@ INTR_VEC_DOT             = 31
 INTR_VEC_MIN             = 32
 INTR_VEC_MAX             = 33
 INTR_VEC_CLAMP           = 34
+INTR_ROL32               = 35
+INTR_ROL64               = 36
+INTR_ROR32               = 37
+INTR_ROR64               = 38
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0

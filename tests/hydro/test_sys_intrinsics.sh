@@ -130,6 +130,20 @@ function test_bitops(): u64
     if popcnt64(0 as u64) ~= (0 as u64) then return 19 end
     if popcnt64(0xffffffffffffffff as u64) ~= (64 as u64) then return 20 end
     if popcnt64(0x0123456789abcdef as u64) ~= (32 as u64) then return 21 end
+
+    // rol32 / ror32 / rol64 / ror64 (const counts, incl. 0, 1, 13, 31, 63)
+    if rol32(0x12345678 as u32, 0) ~= (0x12345678 as u32) then return 22 end
+    if rol32(0x12345678 as u32, 8) ~= (0x34567812 as u32) then return 23 end
+    if rol32(0x80000001 as u32, 1) ~= (0x00000003 as u32) then return 24 end
+    if ror32(0x12345678 as u32, 0) ~= (0x12345678 as u32) then return 25 end
+    if ror32(0x12345678 as u32, 8) ~= (0x78123456 as u32) then return 26 end
+    if ror32(0x00000003 as u32, 1) ~= (0x80000001 as u32) then return 27 end
+    if rol64(0x0123456789abcdef as u64, 0) ~= (0x0123456789abcdef as u64) then return 28 end
+    if rol64(0x0123456789abcdef as u64, 16) ~= (0x456789abcdef0123 as u64) then return 29 end
+    if rol64(0x0123456789abcdef as u64, 13) ~= (((0x0123456789abcdef as u64) << 13) | ((0x0123456789abcdef as u64) >> 51)) then return 90 end
+    if ror64(0x0123456789abcdef as u64, 0) ~= (0x0123456789abcdef as u64) then return 91 end
+    if ror64(0x0123456789abcdef as u64, 16) ~= (0xcdef0123456789ab as u64) then return 92 end
+    if ror64(0x0123456789abcdef as u64, 63) ~= rol64(0x0123456789abcdef as u64, 1) then return 93 end
     return 0
 end
 
@@ -392,5 +406,9 @@ expect_neg "fence_r wrong arity" 'function f() fence_r(1) end'
 expect_neg "float modulo rejected" 'function f(a: f64, b: f64): f64 return a % b end'
 expect_neg "atomic_store_rel on *const u32" 'function f(p: *const u32) atomic_store_rel_u32(p, 1) end'
 expect_neg "struct bad attribute" 'struct Bad, bogus x: u8 end'
+expect_neg "rol32 count out of range" 'function f(x: u32): u32 return rol32(x, 32) end'
+expect_neg "ror64 count out of range" 'function f(x: u64): u64 return ror64(x, 64) end'
+expect_neg "rol64 non-const count" 'function f(x: u64, k: u64): u64 return rol64(x, k) end'
+expect_neg "rol32 wrong type" 'function f(x: u64): u32 return rol32(x, 4) end'
 
 echo "=== ALL ISSUE #104 SYS INTRINSICS TESTS PASSED ==="
