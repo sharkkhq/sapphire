@@ -90,6 +90,14 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	contract emit_pkt4_regs
+		inputs    x0, x1, x2, x3
+		outputs   x0
+		clobbers  x1..x7, x9..x12, flags
+		stack_max 16
+		stack_net 0
+	end
+
 	contract emit_nop
 		inputs    x0, x1
 		outputs   x0
@@ -387,24 +395,68 @@ if_arch aarch64
 		orr w0, w0, w4, lsl 23
 		ret
 
-		// emit_pkt4_reg1(x0=stream, w1=reg, w2=val) -> x0=1 ok / 0 overflow (atomic)
+		// emit_pkt4_reg1(x0=stream, w1=reg, w2=val) -> x0=1 ok / 0 overflow (atomic, direct pointer write)
 	emit_pkt4_reg1:
 		frame save x30 align 16
+			ldr x3, [x0, Pm4Stream.dwords]
+			ldr x4, [x0, Pm4Stream.cap]
+			add x5, x3, 2
+			cmp x5, x4
+			b.hi .ovf
 			mov x9, x0
 			mov w10, w2
-			mov w7, w1
-			mov x1, 2
-			bl reserve_words
-			cbz x0, .done
-			mov w0, w7
+			mov x6, x3
+			mov w0, w1
 			mov w1, 1
 			bl pkt4_hdr
-			mov w1, w0
-			mov x0, x9
-			bl push_word
-			mov x0, x9
-			mov w1, w10
-			bl push_word
+			ldr x7, [x9, Pm4Stream.base]
+			add x4, x7, x6, lsl 2
+			str w0,  [x4, 0]
+			str w10, [x4, 4]
+			add x6, x6, 2
+			str x6, [x9, Pm4Stream.dwords]
+			mov x0, 1
+			b .done
+		.ovf:
+			mov x0, 0
+		.done:
+		end
+		ret
+
+		// emit_pkt4_regs(x0=stream, w1=reg_base, x2=src_u32_ptr, w3=count[1..127]) -> x0=1 ok / 0 overflow (atomic)
+	emit_pkt4_regs:
+		frame save x30 align 16
+			cbz w3, .fail
+			cmp w3, 127
+			b.hi .fail
+			ldr x4, [x0, Pm4Stream.dwords]
+			ldr x5, [x0, Pm4Stream.cap]
+			add x6, x4, x3
+			add x6, x6, 1               // 1 header + count dwords
+			cmp x6, x5
+			b.hi .fail
+			mov x9, x0                  // stream
+			mov x10, x2                 // src_ptr
+			mov w11, w3                 // count
+			mov x12, x4                 // old dwords
+			mov w0, w1
+			mov w1, w3
+			bl pkt4_hdr
+			ldr x7, [x9, Pm4Stream.base]
+			add x4, x7, x12, lsl 2
+			str w0, [x4], 4
+			add x6, x12, x11
+			add x6, x6, 1
+			str x6, [x9, Pm4Stream.dwords]
+		.cp_lp:
+			ldr w5, [x10], 4
+			str w5, [x4], 4
+			subs w11, w11, 1
+			b.ne .cp_lp
+			mov x0, 1
+			b .done
+		.fail:
+			mov x0, 0
 		.done:
 		end
 		ret

@@ -55,7 +55,7 @@ if_arch aarch64
 		inputs    x0, x1
 		outputs   x0
 		clobbers  x1..x15, flags
-		stack_max 352
+		stack_max 416
 		stack_net 0
 	end
 
@@ -424,7 +424,8 @@ if_arch aarch64
 			str w6,  [sp, frame.desc + adcs.CsDispatchDesc.grid_y]
 			str w7,  [sp, frame.desc + adcs.CsDispatchDesc.grid_z]
 			str w22, [sp, frame.desc + adcs.CsDispatchDesc.const_upload_vec4s]
-			str wzr, [sp, frame.desc + adcs.CsDispatchDesc._pad0]
+			ldr w5,  [x20, gt.GpuDispatch.flags]
+			str w5,  [sp, frame.desc + adcs.CsDispatchDesc._pad0]
 
 			add x0, sp, frame.stream
 			add x1, sp, frame.desc
@@ -471,7 +472,8 @@ if_arch aarch64
 			ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
 			cbz x5, .fail_inv
 			mov w20, w1
-			bic w9, w20, gt.GPU_BARRIER_ALL
+			mov w9, gt.GPU_BARRIER_ALL | gt.GPU_BARRIER_COMPUTE_TO_INDIRECT | gt.GPU_BARRIER_GFX_TO_HOST
+			bic w9, w20, w9
 			cbnz w9, .fail_inv
 			cbz w20, .ok
 
@@ -483,44 +485,51 @@ if_arch aarch64
 			str x6, [sp, frame.stream + pm4.Pm4Stream.dwords]
 			str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
 
-			// Atomic pre-reserve: 4 dwords (flush+wmw+wfi) or 8 dwords (+inv+wfi+wfm)
-			mov w9, gt.GPU_BARRIER_COMPUTE_TO_COMPUTE | gt.GPU_BARRIER_TRANSFER_TO_COMPUTE
-			tst w20, w9
-			mov x1, 4
-			mov x2, 8
-			csel x1, x2, x1, ne
+			// Atomic pre-reserve max 8 dwords so rollback is trivial
 			add x0, sp, frame.stream
+			mov x1, 8
 			bl pm4.reserve_words
 			cbz x0, .fail_ovf
 
-			// 1. Flush dirty UCHE/L2 writes & drain before invalidating read caches
+			mov x21, 1
+
+			// 1. Flush dirty UCHE/L2 to DRAM ONLY when host/gfx needs visibility (NOT for pure CS->CS L2 coherency!)
+			mov w9, gt.GPU_BARRIER_COMPUTE_TO_HOST | gt.GPU_BARRIER_GFX_TO_HOST
+			tst w20, w9
+			b.eq .no_dram_flush
 			add x0, sp, frame.stream
 			mov w1, pm4r.CACHE_FLUSH7
 			bl pm4.emit_event_write7_bare
-			mov x21, x0
-
+			and x21, x21, x0
 			add x0, sp, frame.stream
 			bl pm4.emit_wait_mem_writes
 			and x21, x21, x0
-
 			add x0, sp, frame.stream
 			bl pm4.emit_wait_for_idle
 			and x21, x21, x0
-
-			// 2. If another GPU pass will read written buffers, invalidate read caches & sync ME
-			mov w9, gt.GPU_BARRIER_COMPUTE_TO_COMPUTE | gt.GPU_BARRIER_TRANSFER_TO_COMPUTE
+			b .chk_inv
+		.no_dram_flush:
+			// CS->CS or CS->INDIRECT: drain SP waves into shared L2 with WFI (keeps L2 hot!)
+			mov w9, gt.GPU_BARRIER_COMPUTE_TO_COMPUTE | gt.GPU_BARRIER_COMPUTE_TO_INDIRECT
+			tst w20, w9
+			b.eq .chk_inv
+			add x0, sp, frame.stream
+			bl pm4.emit_wait_for_idle
+			and x21, x21, x0
+		.chk_inv:
+			// 2. Invalidate read caches ONLY on host->CS transfer or indirect command buffer visibility
+			mov w9, gt.GPU_BARRIER_TRANSFER_TO_COMPUTE | gt.GPU_BARRIER_COMPUTE_TO_INDIRECT
 			tst w20, w9
 			b.eq .chk_res
-
 			add x0, sp, frame.stream
 			mov w1, pm4r.CACHE_INVALIDATE7
 			bl pm4.emit_event_write7_bare
 			and x21, x21, x0
-
 			add x0, sp, frame.stream
 			bl pm4.emit_wait_for_idle
 			and x21, x21, x0
-
+			tst w20, gt.GPU_BARRIER_COMPUTE_TO_INDIRECT
+			b.eq .chk_res
 			add x0, sp, frame.stream
 			bl pm4.emit_wait_for_me
 			and x21, x21, x0
@@ -783,7 +792,7 @@ if_arch aarch64
 		cbnz x1, .sticky
 		ldr x1, [x0, gt.GpuCmdBuf.cursor_bytes]
 		cbz x1, .bad
-		dsb sy
+		dsb oshst
 		mov x0, gt.GPU_OK
 		ret
 	.sticky:

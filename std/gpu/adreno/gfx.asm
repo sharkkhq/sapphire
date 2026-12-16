@@ -83,6 +83,11 @@ if_arch aarch64
 	// Machine-Checkable Contracts
 	// ============================================================================
 
+	// Optional flags in GfxDrawDesc.cull_mode[15:8] (bits [1:0] = cull 0..2; 0 = legacy full single-draw flush)
+	GFX_FLAG_NO_FLUSH  = 1 << 8         // omit post-draw CCU flush + WMW + WFI (call emit_end_pass once at pass end!)
+	GFX_FLAG_NO_PRE    = 1 << 9         // omit pre-draw CCU/UCHE/HLSQ invalidates + WFIs (mid-pass state switch!)
+	GFX_FLAG_IDX16     = 1 << 10        // use 16-bit index buffer (DI_INDEX_SIZE_16) instead of 32-bit
+
 	contract emit_tex_state
 		inputs    x0, x1
 		outputs   x0
@@ -104,6 +109,22 @@ if_arch aarch64
 		outputs   x0
 		clobbers  x1..x7, x9..x15, v0, v1, flags
 		stack_max 528
+		stack_net 0
+	end
+
+	contract emit_draw_fast
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x1..x7, x9..x15, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	contract emit_end_pass
+		inputs    x0, x1, x2
+		outputs   x0
+		clobbers  x1..x7, x9..x15, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -241,23 +262,25 @@ if_arch aarch64
 			// exactly as Mesa fd6_texture.cc requires on Adreno A6xx/A7xx!
 			ldr x9,  [x20, GfxDrawExt.desc_cpu_va]
 			cbz x9, .emit_direct
-			// Copy samp (64B -> desc+0) and memobj (256B -> desc+64)
+			// Copy only active tex_count descriptors (tex_count*16B samp -> desc+0, tex_count*64B memobj -> desc+64)
+			lsl x14, x21, 4
 			mov x11, 0
 		.cp_samp:
 			ldr x12, [x24, x11]
 			str x12, [x9, x11]
 			add x11, x11, 8
-			cmp x11, 64
+			cmp x11, x14
 			b.lo .cp_samp
 			add x13, x9, 64
+			lsl x14, x21, 6
 			mov x11, 0
 		.cp_mem:
 			ldr x12, [x23, x11]
 			str x12, [x13, x11]
 			add x11, x11, 8
-			cmp x11, 256
+			cmp x11, x14
 			b.lo .cp_mem
-			dsb sy
+			dsb oshst
 
 			mov x0, x19
 			mov w1, r3d.CP_LOAD_STATE6_FRAG
@@ -528,25 +551,38 @@ if_arch aarch64
 			b.ne .fail
 		.val_ib_ok:
 			ldr w9, [x20, GfxDrawDesc.cull_mode]
-			cmp w9, 2
+			mov w10, 0x703
+			bic w10, w9, w10
+			cbnz w10, .fail
+			and w10, w9, 3
+			cmp w10, 2
 			b.hi .fail
 
-			// 1. Direct sysmem render pass preamble: thread control, invalidate caches, disable draw states
+			// 1. Direct sysmem render pass preamble (skippable mid-pass via GFX_FLAG_NO_PRE!)
+			mov x25, 1
+			tst w9, GFX_FLAG_NO_PRE
+			b.ne .skip_pre_inv
+
 			mov x0, x19
 			movi w1, pm4r.CP_SET_THREAD_BR | pm4r.CP_THREAD_CONTROL_0_CONCURRENT_BIN_DISABLE_MASK
 			bl pm4.emit_thread_control
 			mov x25, x0
 
+			ldr w11, [sp, frame.cswap]
+			cmp w11, -1
+			b.eq .no_pre_col
 			mov x0, x19
 			mov w1, pm4r.CCU_INVALIDATE_COLOR
 			bl pm4.emit_event_write7_bare
 			and x25, x25, x0
-
+		.no_pre_col:
+			ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
+			cbz x9, .no_pre_dep
 			mov x0, x19
 			mov w1, pm4r.CCU_INVALIDATE_DEPTH
 			bl pm4.emit_event_write7_bare
 			and x25, x25, x0
-
+		.no_pre_dep:
 			mov x0, x19
 			mov w1, pm4r.CACHE_INVALIDATE7
 			bl pm4.emit_event_write7_bare
@@ -588,6 +624,7 @@ if_arch aarch64
 			mov w2, 0
 			bl pm4.emit_pkt7_1
 			and x25, x25, x0
+		.skip_pre_inv:
 
 			// 2. Direct sysmem binning & render control (A7xx)
 			mov x0, x19
@@ -927,8 +964,9 @@ if_arch aarch64
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 
-			// Triangle setup / cull mode
+			// Triangle setup / cull mode (bits [1:0])
 			ldr w9, [x20, GfxDrawDesc.cull_mode]
+			and w9, w9, 3
 			mov w2, 0
 			cmp w9, 1
 			mov w10, 2                              // CULL_BACK (bit 1)
@@ -1799,7 +1837,12 @@ if_arch aarch64
 			b .post_draw
 		.draw_indexed:
 			mov x0, x19
+			ldr w9, [x20, GfxDrawDesc.cull_mode]
 			movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_DMA << 6) | (r3d.DI_VIS_IGNORE << 8) | (r3d.DI_INDEX_SIZE_32 << 10)
+			tst w9, GFX_FLAG_IDX16
+			b.eq .idx_32
+			movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_DMA << 6) | (r3d.DI_VIS_IGNORE << 8) | (r3d.DI_INDEX_SIZE_16 << 10)
+		.idx_32:
 			mov w2, 1
 			ldr w3, [x20, GfxDrawDesc.vertex_count]
 			mov w5, w3                              // max_indices = index_count
@@ -1807,22 +1850,26 @@ if_arch aarch64
 			and x25, x25, x0
 
 		.post_draw:
-			// 12. Flush RB CCU color & depth caches to sysmem + WMW + WFI
+			// 12. Flush RB CCU color & depth caches to sysmem + WMW + WFI (skippable via GFX_FLAG_NO_FLUSH!)
+			ldr w9, [x20, GfxDrawDesc.cull_mode]
+			tst w9, GFX_FLAG_NO_FLUSH
+			b.ne .skip_post_flush
+
+			ldr w11, [sp, frame.cswap]
+			cmp w11, -1
+			b.eq .no_fl_col
 			mov x0, x19
 			mov w1, pm4r.CCU_FLUSH_COLOR
 			bl pm4.emit_event_write7_bare
 			and x25, x25, x0
-
+		.no_fl_col:
+			ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
+			cbz x9, .no_fl_dep
 			mov x0, x19
 			mov w1, pm4r.CCU_FLUSH_DEPTH
 			bl pm4.emit_event_write7_bare
 			and x25, x25, x0
-
-			mov x0, x19
-			mov w1, pm4r.CACHE_FLUSH7
-			bl pm4.emit_event_write7_bare
-			and x25, x25, x0
-
+		.no_fl_dep:
 			mov x0, x19
 			bl pm4.emit_wait_mem_writes
 			and x25, x25, x0
@@ -1830,6 +1877,7 @@ if_arch aarch64
 			mov x0, x19
 			bl pm4.emit_wait_for_idle
 			and x25, x25, x0
+		.skip_post_flush:
 
 			cbz x25, .fail
 			mov x0, 1
@@ -1840,6 +1888,133 @@ if_arch aarch64
 		.ret_zero:
 			mov x0, 0
 		.done:
+		end
+		ret
+
+		// emit_draw_fast(x0=Pm4Stream*, x1=GfxDrawDesc*) -> x0=1 ok / 0 overflow or invalid (atomic)
+		// Ultra-fast mid-pass draw for same-pipeline meshes: emits ONLY VB + VS/FS constants + CP_DRAW_INDX_OFFSET!
+		// ZERO WFIs, ZERO CCU/UCHE/HLSQ flushes, ~16..36 dwords instead of 300+ dwords!
+	emit_draw_fast:
+		frame save x30, x19..x22, locals(vb_regs: u32[4]) align 16
+			cbz x0, .f_zero
+			cbz x1, .f_zero
+			mov x19, x0
+			mov x20, x1
+			ldr x21, [x19, pm4.Pm4Stream.dwords]
+			ldr w9, [x20, GfxDrawDesc.vertex_count]
+			cbz w9, .f_fail
+			ldr x9, [x20, GfxDrawDesc.vb_gpu_va]
+			cbz x9, .f_fail
+			mov x22, 1
+
+			// 1. Batched VFD_FETCH_0_BASE[0..1], SIZE, STRIDE (0xa010..0xa013 -> 1 PKT4 = 5 dwords!)
+			str w9,  [sp, frame.vb_regs + 0]
+			lsr x9, x9, 32
+			str w9,  [sp, frame.vb_regs + 4]
+			ldr w9,  [x20, GfxDrawDesc.vb_size]
+			str w9,  [sp, frame.vb_regs + 8]
+			ldr w9,  [x20, GfxDrawDesc.vb_stride]
+			str w9,  [sp, frame.vb_regs + 12]
+			mov x0, x19
+			movi w1, r3d.VFD_FETCH_0_BASE
+			add x2, sp, frame.vb_regs
+			mov w3, 4
+			bl pm4.emit_pkt4_regs
+			and x22, x22, x0
+
+			// 2. Upload VS constants if requested
+			ldr w3, [x20, GfxDrawDesc.vs_const_upload_vec4s]
+			cbz w3, .f_no_vsc
+			mov x0, x19
+			mov w1, r3d.CP_LOAD_STATE6_GEOM
+			mov w2, r3d.SB6_VS_SHADER
+			ldr x4, [x20, GfxDrawDesc.vs_consts_ptr]
+			bl pm4.emit_load_state6_stage
+			and x22, x22, x0
+		.f_no_vsc:
+			// 3. Upload FS constants if requested
+			ldr w3, [x20, GfxDrawDesc.fs_const_upload_vec4s]
+			cbz w3, .f_no_fsc
+			mov x0, x19
+			mov w1, r3d.CP_LOAD_STATE6_FRAG
+			mov w2, r3d.SB6_FS_SHADER
+			ldr x4, [x20, GfxDrawDesc.fs_consts_ptr]
+			bl pm4.emit_load_state6_stage
+			and x22, x22, x0
+		.f_no_fsc:
+			// 4. CP_DRAW_INDX_OFFSET (indexed DMA 16/32-bit or non-indexed AUTO_INDEX)
+			ldr x4, [x20, GfxDrawDesc.ib_gpu_va]
+			cbnz x4, .f_idx
+			mov x0, x19
+			movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_AUTO_INDEX << 6) | (r3d.DI_VIS_IGNORE << 8)
+			mov w2, 1
+			ldr w3, [x20, GfxDrawDesc.vertex_count]
+			bl pm4.emit_draw_indx_offset
+			and x22, x22, x0
+			b .f_chk
+		.f_idx:
+			mov x0, x19
+			ldr w9, [x20, GfxDrawDesc.cull_mode]
+			movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_DMA << 6) | (r3d.DI_VIS_IGNORE << 8) | (r3d.DI_INDEX_SIZE_32 << 10)
+			tst w9, GFX_FLAG_IDX16
+			b.eq .f_idx32
+			movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_DMA << 6) | (r3d.DI_VIS_IGNORE << 8) | (r3d.DI_INDEX_SIZE_16 << 10)
+		.f_idx32:
+			mov w2, 1
+			ldr w3, [x20, GfxDrawDesc.vertex_count]
+			mov w5, w3
+			bl pm4.emit_draw_indx_offset_dma
+			and x22, x22, x0
+		.f_chk:
+			cbz x22, .f_fail
+			mov x0, 1
+			b .f_done
+		.f_fail:
+			str x21, [x19, pm4.Pm4Stream.dwords]
+		.f_zero:
+			mov x0, 0
+		.f_done:
+		end
+		ret
+
+		// emit_end_pass(x0=Pm4Stream*, w1=has_color, w2=has_depth) -> x0=1 ok / 0 overflow (atomic)
+		// Emits pass-end RB CCU flush (color/depth as active) + WMW + WFI ONCE per render pass!
+	emit_end_pass:
+		frame save x30, x19..x22 align 16
+			cbz x0, .e_zero
+			mov x19, x0
+			mov w20, w1
+			mov w21, w2
+			ldr x22, [x19, pm4.Pm4Stream.dwords]
+			mov x0, x19
+			mov x1, 6
+			bl pm4.reserve_words
+			cbz x0, .e_fail
+			cbz w20, .e_no_col
+			mov x0, x19
+			mov w1, pm4r.CCU_FLUSH_COLOR
+			bl pm4.emit_event_write7_bare
+			cbz x0, .e_fail
+		.e_no_col:
+			cbz w21, .e_no_dep
+			mov x0, x19
+			mov w1, pm4r.CCU_FLUSH_DEPTH
+			bl pm4.emit_event_write7_bare
+			cbz x0, .e_fail
+		.e_no_dep:
+			mov x0, x19
+			bl pm4.emit_wait_mem_writes
+			cbz x0, .e_fail
+			mov x0, x19
+			bl pm4.emit_wait_for_idle
+			cbz x0, .e_fail
+			mov x0, 1
+			b .e_done
+		.e_fail:
+			str x22, [x19, pm4.Pm4Stream.dwords]
+		.e_zero:
+			mov x0, 0
+		.e_done:
 		end
 		ret
 
