@@ -11,7 +11,12 @@ import "core.asm" as core
 import "sim.asm" as sim
 import "bifrost.asm" as bf
 import "transport.asm" as xport
+import "driver_gpu_ops.asm" as gpu_br
 import "driver_amd.asm" as amd_drv
+import "driver_intel.asm" as intel_drv
+import "driver_nvidia.asm" as nv_drv
+import "driver_adreno.asm" as adreno_drv
+import "driver_metal.asm" as metal_drv
 
 alias adapters        = xport.adapters
 alias drm_render_path = xport.drm_render_path
@@ -52,6 +57,29 @@ _try_open_kind:
 			dev := a0
 			desc := a1
 			kind:32 = a2:32
+
+			// Direct delegation for Bridge-backed drivers (Intel, NVIDIA, Adreno, Metal)
+			if kind:32 == bt.BackendKind.INTEL then
+				a0 := dev
+				a1 := desc
+				invoke intel_drv.open_device
+				goto .done
+			elseif kind:32 == bt.BackendKind.NVIDIA then
+				a0 := dev
+				a1 := desc
+				invoke nv_drv.open_device
+				goto .done
+			elseif kind:32 == bt.BackendKind.ADRENO then
+				a0 := dev
+				a1 := desc
+				invoke adreno_drv.open_device
+				goto .done
+			elseif kind:32 == bt.BackendKind.METAL then
+				a0 := dev
+				a1 := desc
+				invoke metal_drv.open_device
+				goto .done
+			end
 
 			t0 = mem64[desc + bt.DeviceDesc.mem]
 			if t0 == 0 then
@@ -184,6 +212,11 @@ end
 region core, align=16
 	emit bf.core
 	emit xport.text
+	emit gpu_br.text
 	emit amd_drv.core
+	emit intel_drv.core
+	emit nv_drv.core
+	emit adreno_drv.core
+	emit metal_drv.core
 	emit text
 end

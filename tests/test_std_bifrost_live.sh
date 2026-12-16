@@ -7,12 +7,24 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_std_bifrost_live.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. 6-ABI Pin-Safe Proofs for transport.asm, driver_amd.asm & auto.asm ==="
-for f in std/bifrost/transport.asm std/bifrost/driver_amd.asm std/bifrost/auto.asm; do
+echo "=== 1. 6-ABI Pin-Safe Proofs for ALL Milestone 2..4 Bifrost Modules ==="
+for f in std/bifrost/transport.asm std/bifrost/driver_gpu_ops.asm std/bifrost/driver_amd.asm std/bifrost/driver_intel.asm std/bifrost/driver_nvidia.asm std/bifrost/driver_adreno.asm std/bifrost/driver_metal.asm std/bifrost/shader_lower.asm std/bifrost/static.asm std/bifrost/auto.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
-echo "PASS: transport.asm, driver_amd.asm, auto.asm PROVEN across all 6 ABIs (0 findings)."
+echo "PASS: all 10 hardware/auto/static/lowerer Bifrost modules PROVEN across all 6 ABIs (0 findings)."
+
+echo "=== 1b. Static --gpu Zero-Cost Selector Build Check (amd_rdna2 + shader_ir) ==="
+cat > "$TMP/imp_static.asm" <<'EOF'
+import "std/bifrost/static.asm" as bfs
+EOF
+"$KY" build --target sysv_x64 --gpu amd_rdna2 "$TMP/imp_static.asm" -o "$TMP/imp_st_amd.bin"
+"$KY" build --target aapcs64 --gpu shader_ir "$TMP/imp_static.asm" -o "$TMP/imp_st_sim.bin"
+if [ "$(wc -c < "$TMP/imp_st_amd.bin")" -ne 0 ] || [ "$(wc -c < "$TMP/imp_st_sim.bin")" -ne 0 ]; then
+	echo "FAIL: static.asm emitted non-zero bytes on import"
+	exit 1
+fi
+echo "PASS: static.asm 0-byte import verified for --gpu amd_rdna2 and --gpu shader_ir."
 
 echo "=== 2. Build Bare-Metal Bifrost Live Silicon Test (Compute + 3D Raster + Multi-GPU Scoring) ==="
 cat > "$TMP/bf_live.asm" <<'EOF'
@@ -23,6 +35,7 @@ import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
+import "std/bifrost/shader_lower.asm" as shl
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 
@@ -571,6 +584,109 @@ run_3d_raster:
 		ret
 	end
 
+// test_on_device_lowering(arg0=scratch_ptr) -> ret0 = 0 ok / err
+// Lowers portable `k_xor_ir` (`emit xor_rgba as shader_ir`) at runtime to AMD, Intel, NVIDIA, and Adreno!
+test_on_device_lowering:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let scr @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, locals(ir_p: bt.Program, rdesc: shl.ResolveDesc, out_p: bt.Program), align 16
+			scr := a0
+			addr_stack @a0, frame.ir_p
+			a1 = bt.Program.SIZE
+			invoke core._zero
+			t0 = bt.ProgramKind.SHADER_IR
+			mem32[stack + frame.ir_p + bt.Program.kind] = t0:32
+			addr.near @t0, k_xor_ir
+			mem64[stack + frame.ir_p + bt.Program.code_ptr] = t0
+			movi @t0, k_xor_ir.SIZE
+			mem64[stack + frame.ir_p + bt.Program.code_bytes] = t0
+			t0 = 8
+			mem32[stack + frame.ir_p + bt.Program.local_x] = t0:32
+			mem32[stack + frame.ir_p + bt.Program.local_y] = t0:32
+			t0 = 1
+			mem32[stack + frame.ir_p + bt.Program.local_z] = t0:32
+			mem32[stack + frame.ir_p + bt.Program.num_bufs] = t0:32
+
+			addr_stack @t0, frame.ir_p
+			mem64[stack + frame.rdesc + shl.ResolveDesc.prog] = t0
+			mem64[stack + frame.rdesc + shl.ResolveDesc.scratch_code] = scr
+			movi @t0, 8192
+			mem64[stack + frame.rdesc + shl.ResolveDesc.scratch_cap] = t0
+
+			// 1. Lower to AMD RDNA 2
+			t0 = bt.BackendKind.AMD
+			mem32[stack + frame.rdesc + shl.ResolveDesc.target_kind] = t0:32
+			addr_stack @a0, frame.rdesc
+			addr_stack @a1, frame.out_p
+			invoke shl.resolve_program
+			if r0 ~= bt.Status.OK then
+				r0 = 60
+				goto .done
+			end
+			t0 = mem64[stack + frame.out_p + bt.Program.code_bytes]
+			if t0 == 0 then
+				r0 = 61
+				goto .done
+			end
+
+			// 2. Lower to Intel Xe
+			t0 = bt.BackendKind.INTEL
+			mem32[stack + frame.rdesc + shl.ResolveDesc.target_kind] = t0:32
+			addr_stack @a0, frame.rdesc
+			addr_stack @a1, frame.out_p
+			invoke shl.resolve_program
+			if r0 ~= bt.Status.OK then
+				r0 = 62
+				goto .done
+			end
+			t0 = mem64[stack + frame.out_p + bt.Program.code_bytes]
+			if t0 == 0 then
+				r0 = 63
+				goto .done
+			end
+
+			// 3. Lower to NVIDIA SM80
+			t0 = bt.BackendKind.NVIDIA
+			mem32[stack + frame.rdesc + shl.ResolveDesc.target_kind] = t0:32
+			addr_stack @a0, frame.rdesc
+			addr_stack @a1, frame.out_p
+			invoke shl.resolve_program
+			if r0 ~= bt.Status.OK then
+				r0 = 64
+				goto .done
+			end
+			t0 = mem64[stack + frame.out_p + bt.Program.code_bytes]
+			if t0 == 0 then
+				r0 = 65
+				goto .done
+			end
+
+			// 4. Lower to Qualcomm Adreno A7xx
+			t0 = bt.BackendKind.ADRENO
+			mem32[stack + frame.rdesc + shl.ResolveDesc.target_kind] = t0:32
+			addr_stack @a0, frame.rdesc
+			addr_stack @a1, frame.out_p
+			invoke shl.resolve_program
+			if r0 ~= bt.Status.OK then
+				r0 = 66
+				goto .done
+			end
+			t0 = mem64[stack + frame.out_p + bt.Program.code_bytes]
+			if t0 == 0 then
+				r0 = 67
+				goto .done
+			end
+
+			addr.near @a0, s_lower_ok
+			a1 = 56
+			invoke print_str
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -597,6 +713,14 @@ _start:
 			a0 = bt.Power.HIGH
 			addr.near @a1, g_arena_hi
 			invoke run_compute_on_power
+			if r0 ~= 0 then
+				a0 := r0
+				invoke osproc.exit
+			end
+
+			// 2b. Verify on-device portable ShaderIr lowering to ALL 4 GPU ISAs (AMD, Intel, NVIDIA, Adreno)!
+			addr.near @a0, g_lower_scratch
+			invoke test_on_device_lowering
 			if r0 ~= 0 then
 				a0 := r0
 				invoke osproc.exit
@@ -639,13 +763,16 @@ emit osproc.text
 emit osio.text
 emit fmt.text
 emit bfa.core
+emit shl.all_lowerers
 
 align 256
-k_xor: emit xor_rgba as amd_rdna2
+k_xor:    emit xor_rgba as amd_rdna2
+align 8
+k_xor_ir: emit xor_rgba as shader_ir
 align 256
-k_vs:  emit tri_vs as amd_rdna2
+k_vs:     emit tri_vs as amd_rdna2
 align 256
-k_fs:  emit tri_fs as amd_rdna2
+k_fs:     emit tri_fs as amd_rdna2
 
 // 3 vertices (pos vec4 + col vec4 = 32B/vert): large centered green triangle in NDC
 align 16
@@ -660,16 +787,18 @@ tri_verts:
 	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
 	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
 
-s_gpu_ok: byte "  AMD COMPUTE: vram_mb="
-s_mb_ts:  byte " hw_ticks="
-s_3d_ok:  byte "  AMD 3D RASTER: PASS (bg+tri bit-exact!)\n"
-s_nl:     byte 10
+s_gpu_ok:   byte "  AMD COMPUTE: vram_mb="
+s_mb_ts:    byte " hw_ticks="
+s_3d_ok:    byte "  AMD 3D RASTER: PASS (bg+tri bit-exact!)\n"
+s_lower_ok: byte "  ON-DEVICE SHADER_IR LOWER: PASS (AMD+Intel+NV+Adreno)\n"
+s_nl:       byte 10
 
 text_end:
 align 4096
 g_arena_hi:
-g_arena_lo = g_arena_hi + 65536
-bss_end    = g_arena_lo + 65536
+g_arena_lo      = g_arena_hi + 65536
+g_lower_scratch = g_arena_lo + 65536
+bss_end         = g_lower_scratch + 16384
 EOF
 
 "$KY" build --target sysv_x64 "$TMP/bf_live.asm" -o "$TMP/bf_live"

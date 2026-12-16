@@ -1,0 +1,218 @@
+// std/bifrost/static.asm — Layer 2: Compile-Time Zero-Overhead `--gpu` Static Backend Selector
+// Selected automatically by `--gpu <target>` + `--target <abi>`.
+// Emits 0 bytes on import and binds hot-path Bifrost verbs via zero-byte `alias` directly
+// to the concrete backend (0 indirect calls, 0 unused drivers linked in!).
+
+module_version 1, 0, 0
+
+import "core.asm" as core
+
+alias format_bpp   = core.format_bpp
+alias slice_buffer = core.slice_buffer
+
+if_gpu amd_rdna2
+	if_abi sysv_x64
+		import "driver_amd.asm" as impl
+
+		alias open              = impl.open
+		alias close             = impl.close
+		alias caps              = impl.caps
+		alias alloc_slab        = impl.alloc_slab
+		alias free_slab         = impl.free_slab
+		alias sync_host         = impl.sync_host
+		alias new_buffer        = impl.new_buffer
+		alias free_buffer       = impl.free_buffer
+		alias new_texture       = impl.new_texture
+		alias free_texture      = impl.free_texture
+		alias new_compute       = impl.new_compute
+		alias new_gfx           = impl.new_gfx
+		alias free_pipeline     = impl.free_pipeline
+		alias begin             = impl.begin
+		alias finish            = impl.finish
+		alias bind              = impl.bind
+		alias constants         = impl.constants
+		alias begin_pass        = impl.begin_pass
+		alias viewport          = impl.viewport
+		alias scissor           = impl.scissor
+		alias draw              = impl.draw
+		alias draw_indirect     = impl.draw_indirect
+		alias end_pass          = impl.end_pass
+		alias dispatch          = impl.dispatch
+		alias dispatch_indirect = impl.dispatch_indirect
+		alias copy              = impl.copy
+		alias barrier           = impl.barrier
+		alias timestamp         = impl.timestamp
+		alias submit            = impl.submit
+		alias submit_batch      = impl.submit_batch
+		alias wait              = impl.wait
+		alias poll              = impl.poll
+
+		region core, align=16
+			emit core.text
+			emit impl.core
+		end
+	else
+		import "sim.asm" as impl
+
+		alias open              = impl.open
+		alias close             = impl.close
+		alias caps              = impl.caps
+		alias alloc_slab        = impl.alloc_slab
+		alias free_slab         = impl.free_slab
+		alias sync_host         = impl.sync_host
+		alias new_buffer        = impl.new_buffer
+		alias free_buffer       = impl.free_buffer
+		alias new_texture       = impl.new_texture
+		alias free_texture      = impl.free_texture
+		alias new_compute       = impl.new_compute
+		alias new_gfx           = impl.new_gfx
+		alias free_pipeline     = impl.free_pipeline
+		alias begin             = impl.begin
+		alias finish            = impl.finish
+		alias bind              = impl.bind
+		alias constants         = impl.constants
+		alias begin_pass        = impl.begin_pass
+		alias viewport          = impl.viewport
+		alias scissor           = impl.scissor
+		alias draw              = impl.draw
+		alias draw_indirect     = impl.draw_indirect
+		alias end_pass          = impl.end_pass
+		alias dispatch          = impl.dispatch
+		alias dispatch_indirect = impl.dispatch_indirect
+		alias copy              = impl.copy
+		alias barrier           = impl.barrier
+		alias timestamp         = impl.timestamp
+		alias submit            = impl.submit
+		alias submit_batch      = impl.submit_batch
+		alias wait              = impl.wait
+		alias poll              = impl.poll
+
+		region core, align=16
+			emit core.text
+			emit impl.text
+		end
+	end
+elseif_gpu amd_rdna3
+	if_abi sysv_x64
+		import "driver_amd.asm" as impl
+
+		alias open              = impl.open
+		alias close             = impl.close
+		alias caps              = impl.caps
+		alias alloc_slab        = impl.alloc_slab
+		alias free_slab         = impl.free_slab
+		alias sync_host         = impl.sync_host
+		alias new_buffer        = impl.new_buffer
+		alias free_buffer       = impl.free_buffer
+		alias new_texture       = impl.new_texture
+		alias free_texture      = impl.free_texture
+		alias new_compute       = impl.new_compute
+		alias new_gfx           = impl.new_gfx
+		alias free_pipeline     = impl.free_pipeline
+		alias begin             = impl.begin
+		alias finish            = impl.finish
+		alias bind              = impl.bind
+		alias constants         = impl.constants
+		alias begin_pass        = impl.begin_pass
+		alias viewport          = impl.viewport
+		alias scissor           = impl.scissor
+		alias draw              = impl.draw
+		alias draw_indirect     = impl.draw_indirect
+		alias end_pass          = impl.end_pass
+		alias dispatch          = impl.dispatch
+		alias dispatch_indirect = impl.dispatch_indirect
+		alias copy              = impl.copy
+		alias barrier           = impl.barrier
+		alias timestamp         = impl.timestamp
+		alias submit            = impl.submit
+		alias submit_batch      = impl.submit_batch
+		alias wait              = impl.wait
+		alias poll              = impl.poll
+
+		region core, align=16
+			emit core.text
+			emit impl.core
+		end
+	else
+		import "sim.asm" as impl
+
+		alias open              = impl.open
+		alias close             = impl.close
+		alias caps              = impl.caps
+		alias alloc_slab        = impl.alloc_slab
+		alias free_slab         = impl.free_slab
+		alias sync_host         = impl.sync_host
+		alias new_buffer        = impl.new_buffer
+		alias free_buffer       = impl.free_buffer
+		alias new_texture       = impl.new_texture
+		alias free_texture      = impl.free_texture
+		alias new_compute       = impl.new_compute
+		alias new_gfx           = impl.new_gfx
+		alias free_pipeline     = impl.free_pipeline
+		alias begin             = impl.begin
+		alias finish            = impl.finish
+		alias bind              = impl.bind
+		alias constants         = impl.constants
+		alias begin_pass        = impl.begin_pass
+		alias viewport          = impl.viewport
+		alias scissor           = impl.scissor
+		alias draw              = impl.draw
+		alias draw_indirect     = impl.draw_indirect
+		alias end_pass          = impl.end_pass
+		alias dispatch          = impl.dispatch
+		alias dispatch_indirect = impl.dispatch_indirect
+		alias copy              = impl.copy
+		alias barrier           = impl.barrier
+		alias timestamp         = impl.timestamp
+		alias submit            = impl.submit
+		alias submit_batch      = impl.submit_batch
+		alias wait              = impl.wait
+		alias poll              = impl.poll
+
+		region core, align=16
+			emit core.text
+			emit impl.text
+		end
+	end
+else
+	// Default / `--gpu shader_ir` / freestanding targets -> deterministic zero-syscall SIM backend
+	import "sim.asm" as impl
+
+	alias open              = impl.open
+	alias close             = impl.close
+	alias caps              = impl.caps
+	alias alloc_slab        = impl.alloc_slab
+	alias free_slab         = impl.free_slab
+	alias sync_host         = impl.sync_host
+	alias new_buffer        = impl.new_buffer
+	alias free_buffer       = impl.free_buffer
+	alias new_texture       = impl.new_texture
+	alias free_texture      = impl.free_texture
+	alias new_compute       = impl.new_compute
+	alias new_gfx           = impl.new_gfx
+	alias free_pipeline     = impl.free_pipeline
+	alias begin             = impl.begin
+	alias finish            = impl.finish
+	alias bind              = impl.bind
+	alias constants         = impl.constants
+	alias begin_pass        = impl.begin_pass
+	alias viewport          = impl.viewport
+	alias scissor           = impl.scissor
+	alias draw              = impl.draw
+	alias draw_indirect     = impl.draw_indirect
+	alias end_pass          = impl.end_pass
+	alias dispatch          = impl.dispatch
+	alias dispatch_indirect = impl.dispatch_indirect
+	alias copy              = impl.copy
+	alias barrier           = impl.barrier
+	alias timestamp         = impl.timestamp
+	alias submit            = impl.submit
+	alias submit_batch      = impl.submit_batch
+	alias wait              = impl.wait
+	alias poll              = impl.poll
+
+	region core, align=16
+		emit core.text
+		emit impl.text
+	end
+end
