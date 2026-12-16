@@ -136,6 +136,14 @@ contract warp_pointer
 	stack_net 0
 end
 
+contract set_size
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 96
+	stack_net 0
+end
+
 contract set_cursor_mode
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -3109,6 +3117,76 @@ warp_pointer:
 				rv = 0
 			end
 			.wp_done:
+		end
+		ret
+	end
+
+// set_size(arg0=X11Window*, arg1=new_w, arg2=new_h) -> ret0=0 ok / -err
+// Sends X11 ConfigureWindow (opcode 12, width|height) when fd >= 0 and updates cached dimensions.
+align 16
+set_size:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(req: u8[20]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .ss_done
+			end
+			if a1:32 <u 64 then
+				rv = -sys.EINVAL
+				goto .ss_done
+			end
+			if a2:32 <u 64 then
+				rv = -sys.EINVAL
+				goto .ss_done
+			end
+			movi @t0, 16384
+			if a1:32 >u t0:32 then
+				rv = -sys.EINVAL
+				goto .ss_done
+			end
+			if a2:32 >u t0:32 then
+				rv = -sys.EINVAL
+				goto .ss_done
+			end
+			mem32[a0 + X11Window.width] = a1:32
+			mem32[a0 + X11Window.height] = a2:32
+			t0 = mem64[a0 + X11Window.input_ptr]
+			if t0 ~= 0 then
+				mem32[t0 + wl.LinuxInput.client_w] = a1:32
+				mem32[t0 + wl.LinuxInput.client_h] = a2:32
+				t1 = 0
+				mem32[t0 + wl.LinuxInput.resized] = t1:32
+			end
+			t0 = mem32[a0 + X11Window.fd]
+			if t0:32 <s 0 then
+				rv = 0
+				goto .ss_done
+			end
+			// X11 ConfigureWindow (opcode 12, length 5 dwords = 20 bytes, mask = WIDTH | HEIGHT)
+			t0 = x11p.X11_REQ_CONFIGURE_WINDOW
+			mem8[stack + frame.req + 0] = t0:32
+			t0 = 0
+			mem8[stack + frame.req + 1] = t0:32
+			t0 = 5
+			mem16[stack + frame.req + 2] = t0:32
+			t0 = mem32[a0 + X11Window.wid]
+			mem32[stack + frame.req + 4] = t0:32
+			t0 = x11p.X11_CONFIG_WIN_WIDTH | x11p.X11_CONFIG_WIN_HEIGHT
+			mem16[stack + frame.req + 8] = t0:32
+			t0 = 0
+			mem16[stack + frame.req + 10] = t0:32
+			mem32[stack + frame.req + 12] = a1:32
+			mem32[stack + frame.req + 16] = a2:32
+			a0 = mem32[a0 + X11Window.fd]
+			addr_stack @a1, frame.req
+			a2 = 20
+			invoke linux.write_all
+			if rv >=s 0 then
+				rv = 0
+			end
+			.ss_done:
 		end
 		ret
 	end

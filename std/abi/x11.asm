@@ -19,6 +19,9 @@ X11_REQ_PUT_IMAGE                = 72
 X11_REQ_CREATE_COLORMAP          = 78
 X11_REQ_FREE_COLORMAP            = 79
 X11_REQ_GET_KEYBOARD_MAPPING     = 101
+X11_REQ_CONFIGURE_WINDOW         = 12
+X11_CONFIG_WIN_WIDTH             = 1 << 2
+X11_CONFIG_WIN_HEIGHT            = 1 << 3
 
 // ---- X11 Window Classes, Visual Classes & Masks ----
 X11_CLASS_INPUT_OUTPUT  = 1

@@ -1168,14 +1168,14 @@ check_resize:
 
 			t0 = mem32[a1 + wl.LinuxInput.client_w]
 			t1 = mem32[a1 + wl.LinuxInput.client_h]
-			if t0:32 <u 128 then
-				t0 = 128
+			if t0:32 <u 64 then
+				t0 = 64
 			end
 			if t0:32 >u a2:32 then
 				t0:32 = a2:32
 			end
-			if t1:32 <u 128 then
-				t1 = 128
+			if t1:32 <u 64 then
+				t1 = 64
 			end
 			if t1:32 >u a3:32 then
 				t1:32 = a3:32

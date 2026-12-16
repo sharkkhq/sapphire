@@ -78,6 +78,7 @@ WIN_OP_TOGGLE_FULLSCREEN = 6    // advise:ignore prefix-stutter
 WIN_OP_SET_CURSOR_MODE   = 7    // advise:ignore prefix-stutter
 WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
 WIN_OP_SET_CURSOR_IMAGE  = 9    // advise:ignore prefix-stutter (arg = *const WinCursorImage or 0 to revert)
+WIN_OP_SET_SIZE          = 10   // advise:ignore prefix-stutter (arg = (h << 32) | w; client size in px)
 
 // ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
 CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity

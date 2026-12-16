@@ -2451,7 +2451,7 @@ open_fd:
 			mem32[t1 + 0] = t0:32
 			movi @t0, (16 << 16) | wl.XDG_TOPLEVEL_REQ_SET_MIN_SIZE
 			mem32[t1 + 4] = t0:32
-			t0 = 256
+			t0 = 64
 			mem32[t1 + 8] = t0:32
 			mem32[t1 + 12] = t0:32
 			t0 = wl.WL_ID_SURFACE
@@ -2704,7 +2704,7 @@ resize:
 				rv = -sys.EINVAL
 				goto .done
 			end
-			t0 = 4096
+			movi @t0, 16384
 			if a1:32 >u t0:32 then
 				rv = -sys.EINVAL
 				goto .done
@@ -2720,26 +2720,29 @@ resize:
 			// Destroy old triple-buffered SHM objects if active
 			t0 = mem32[win + WlWindow.pool_id]
 			if t0:32 ~= 0 then
-				t1 = mem32[win + WlWindow.buf0_id]
-				mem32[stack + frame.tx + 0] = t1:32
-				movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
-				mem32[stack + frame.tx + 4] = t1:32
-				t1 = mem32[win + WlWindow.buf1_id]
-				mem32[stack + frame.tx + 8] = t1:32
-				movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
-				mem32[stack + frame.tx + 12] = t1:32
-				t1 = mem32[win + WlWindow.buf2_id]
-				mem32[stack + frame.tx + 16] = t1:32
-				movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
-				mem32[stack + frame.tx + 20] = t1:32
-				mem32[stack + frame.tx + 24] = t0:32
-				movi @t1, (8 << 16) | wl.WL_SHM_POOL_REQ_DESTROY
-				mem32[stack + frame.tx + 28] = t1:32
-				a0 = mem32[win + WlWindow.fd]
-				addr_stack @a1, frame.tx
-				a2 = 32
-				a3 = -1
-				invoke send_raw
+				t1 = mem32[win + WlWindow.fd]
+				if t1:32 >=s 0 then
+					t1 = mem32[win + WlWindow.buf0_id]
+					mem32[stack + frame.tx + 0] = t1:32
+					movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+					mem32[stack + frame.tx + 4] = t1:32
+					t1 = mem32[win + WlWindow.buf1_id]
+					mem32[stack + frame.tx + 8] = t1:32
+					movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+					mem32[stack + frame.tx + 12] = t1:32
+					t1 = mem32[win + WlWindow.buf2_id]
+					mem32[stack + frame.tx + 16] = t1:32
+					movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+					mem32[stack + frame.tx + 20] = t1:32
+					mem32[stack + frame.tx + 24] = t0:32
+					movi @t1, (8 << 16) | wl.WL_SHM_POOL_REQ_DESTROY
+					mem32[stack + frame.tx + 28] = t1:32
+					a0 = mem32[win + WlWindow.fd]
+					addr_stack @a1, frame.tx
+					a2 = 32
+					a3 = -1
+					invoke send_raw
+				end
 				t0 = 0
 				mem32[win + WlWindow.pool_id] = t0:32
 				mem32[win + WlWindow.buf0_id] = t0:32
@@ -2773,6 +2776,8 @@ resize:
 			if t0 ~= 0 then
 				mem32[t0 + wl.LinuxInput.client_w] = w:32
 				mem32[t0 + wl.LinuxInput.client_h] = h:32
+				t1 = 0
+				mem32[t0 + wl.LinuxInput.resized] = t1:32
 			end
 
 			t0:32 = w:32
@@ -2782,6 +2787,18 @@ resize:
 			u1 = t0
 			u1 <<= 1
 			u1 += t0                    // shm_size = 3 * frame_bytes
+			t1 = mem32[win + WlWindow.fd]
+			if t1:32 <s 0 then
+				t0 = 0
+				mem64[win + WlWindow.shm_size] = t0
+				rv = 0
+				goto .done
+			end
+			movi @t0, 0x7fffffff
+			if u1 >u t0 then
+				rv = -sys.ENOMEM
+				goto .done
+			end
 			mem64[win + WlWindow.shm_size] = u1
 
 			addr.near @a0, wl_s_memfd
@@ -2995,14 +3012,14 @@ check_resize:
 			mem32[a1 + wl.LinuxInput.resized] = t0:32
 			t0 = mem32[a1 + wl.LinuxInput.client_w]
 			t1 = mem32[a1 + wl.LinuxInput.client_h]
-			if t0:32 <u 128 then
-				t0 = 128
+			if t0:32 <u 64 then
+				t0 = 64
 			end
 			if t0:32 >u a2:32 then
 				t0:32 = a2:32
 			end
-			if t1:32 <u 128 then
-				t1 = 128
+			if t1:32 <u 64 then
+				t1 = 64
 			end
 			if t1:32 >u a3:32 then
 				t1:32 = a3:32

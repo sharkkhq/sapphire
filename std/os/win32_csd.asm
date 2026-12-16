@@ -1077,7 +1077,7 @@ if_abi win64
 							// op(arg0=Win32CsdState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / negative error
 						op:
 							if_arch x86_64
-								frame save rbx, rsi, rdi, r12, locals(pt: u32[4]), outargs 32, align 16
+								frame save rbx, rsi, rdi, r12, locals(pt: u32[4]), outargs 64, align 16
 									mov rbx, rcx                            // csd
 									mov esi, edx                            // op
 									mov r12, r8                             // arg (64-bit for WARP_POINTER)
@@ -1107,6 +1107,8 @@ if_abi win64
 									je .op_cmode_x64
 									cmp esi, wabi.WIN_OP_WARP_POINTER
 									je .op_warp_x64
+									cmp esi, wabi.WIN_OP_SET_SIZE
+									je .op_setsize_x64
 									mov rax, wabi.WIN_EINVAL
 									jmp .op_done_x64
 
@@ -1350,6 +1352,46 @@ if_abi win64
 									xor eax, eax
 									jmp .op_done_x64
 
+								.op_setsize_x64:
+									test dword [rbx + Win32CsdState.state], wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN
+									jnz .op_again_x64
+									mov eax, r12d
+									cmp eax, 64
+									jb .op_inval_x64
+									cmp eax, 16384
+									ja .op_inval_x64
+									mov rdx, r12
+									shr rdx, 32
+									cmp edx, 64
+									jb .op_inval_x64
+									cmp edx, 16384
+									ja .op_inval_x64
+									mov rsi, [rbx + Win32CsdState.ext_procs]
+									test rsi, rsi
+									jz .op_unsup_x64
+									mov rax, [rsi + Win32CsdExtProcs.set_window_pos]
+									test rax, rax
+									jz .op_unsup_x64
+									mov ecx, r12d
+									mov [rsp + 32], rcx                     // cx = w
+									mov [rsp + 40], rdx                     // cy = h
+									mov qword [rsp + 48], 0x0016            // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+									mov rcx, [rbx + Win32CsdState.hwnd]
+									xor edx, edx
+									xor r8d, r8d
+									xor r9d, r9d
+									call rax                                // advise:contract cb_w32_4
+									mov eax, r12d
+									mov [rbx + Win32CsdState.width], eax
+									mov rdx, r12
+									shr rdx, 32
+									mov [rbx + Win32CsdState.height], edx
+									xor eax, eax
+									jmp .op_done_x64
+
+								.op_again_x64:
+									mov rax, wabi.WIN_EAGAIN
+									jmp .op_done_x64
 								.op_inval_x64:
 									mov rax, wabi.WIN_EINVAL
 									jmp .op_done_x64
@@ -1387,6 +1429,8 @@ if_abi win64
 									b.eq .op_cmode_a64
 									cmp w21, wabi.WIN_OP_WARP_POINTER
 									b.eq .op_warp_a64
+									cmp w21, wabi.WIN_OP_SET_SIZE
+									b.eq .op_setsize_a64
 									mov x0, wabi.WIN_EINVAL
 									b .op_done_a64
 
@@ -1610,6 +1654,42 @@ if_abi win64
 									mov x0, 0
 									b .op_done_a64
 
+								.op_setsize_a64:
+									ldr w9, [x19, Win32CsdState.state]
+									tst w9, wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN
+									b.ne .op_again_a64
+									mov w9, w22
+									cmp w9, 64
+									b.lo .op_inval_a64
+									mov w10, 16384
+									cmp w9, w10
+									b.hi .op_inval_a64
+									lsr x11, x22, 32
+									cmp w11, 64
+									b.lo .op_inval_a64
+									cmp w11, w10
+									b.hi .op_inval_a64
+									ldr x21, [x19, Win32CsdState.ext_procs]
+									cbz x21, .op_unsup_a64
+									ldr x9, [x21, Win32CsdExtProcs.set_window_pos]
+									cbz x9, .op_unsup_a64
+									ldr x0, [x19, Win32CsdState.hwnd]
+									mov x1, 0
+									mov w2, 0
+									mov w3, 0
+									mov w4, w22
+									lsr x5, x22, 32
+									mov w6, 0x0016                          // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+									blr x9                                  // advise:contract cb_w32_4
+									str w22, [x19, Win32CsdState.width]
+									lsr x10, x22, 32
+									str w10, [x19, Win32CsdState.height]
+									mov x0, 0
+									b .op_done_a64
+
+								.op_again_a64:
+									mov x0, wabi.WIN_EAGAIN
+									b .op_done_a64
 								.op_inval_a64:
 									mov x0, wabi.WIN_EINVAL
 									b .op_done_a64

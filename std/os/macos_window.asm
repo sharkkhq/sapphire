@@ -2582,6 +2582,8 @@ if_abi darwin
 											je .mop_cmode_x64
 											cmp r12d, wabi.WIN_OP_WARP_POINTER
 											je .mop_warp_x64
+											cmp r12d, wabi.WIN_OP_SET_SIZE
+											je .mop_setsize_x64
 											mov rax, wabi.WIN_EINVAL
 											jmp .mop_done_x64
 
@@ -2732,6 +2734,57 @@ if_abi darwin
 											xor eax, eax
 											jmp .mop_done_x64
 
+										.mop_setsize_x64:
+											test dword [rbx + MacWindowState.state], wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN
+											jnz .mop_again_x64
+											mov eax, r14d
+											cmp eax, 64
+											jb .mop_inval_x64
+											cmp eax, 16384
+											ja .mop_inval_x64
+											mov rcx, r14
+											shr rcx, 32
+											cmp ecx, 64
+											jb .mop_inval_x64
+											cmp ecx, 16384
+											ja .mop_inval_x64
+											lea rdi, [rel mac_sel_set_csize]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rsi, rax
+											mov rdi, [rbx + MacWindowState.ns_win]
+											mov eax, r14d
+											mov rcx, r14
+											shr rcx, 32
+											cvtsi2sd xmm0, rax
+											cvtsi2sd xmm1, rcx
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											cmp qword [rbx + MacWindowState.effect_view], 0
+											je .mop_ss_save_x64
+											cmp qword [rbx + MacWindowState.content_view], 0
+											je .mop_ss_save_x64
+											lea rdi, [rel mac_sel_set_fsize]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rsi, rax
+											mov rdi, [rbx + MacWindowState.content_view]
+											mov eax, r14d
+											mov rcx, r14
+											shr rcx, 32
+											cvtsi2sd xmm0, rax
+											cvtsi2sd xmm1, rcx
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mop_ss_save_x64:
+											mov eax, r14d
+											mov [rbx + MacWindowState.width], eax
+											mov rcx, r14
+											shr rcx, 32
+											mov [rbx + MacWindowState.height], ecx
+											xor eax, eax
+											jmp .mop_done_x64
+
 										.mop_inval_x64:
 											mov rax, wabi.WIN_EINVAL
 											jmp .mop_done_x64
@@ -2772,6 +2825,8 @@ if_abi darwin
 											b.eq .mop_cmode_a64
 											cmp w20, wabi.WIN_OP_WARP_POINTER
 											b.eq .mop_warp_a64
+											cmp w20, wabi.WIN_OP_SET_SIZE
+											b.eq .mop_setsize_a64
 											mov x0, wabi.WIN_EINVAL
 											b .mop_done_a64
 
@@ -2915,6 +2970,54 @@ if_abi darwin
 											scvtf d0, x10
 											scvtf d1, x11
 											blr x9                                          // advise:contract cb_dar_0
+											mov x0, 0
+											b .mop_done_a64
+
+										.mop_setsize_a64:
+											ldr w9, [x19, MacWindowState.state]
+											tst w9, wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN
+											b.ne .mop_again_a64
+											mov w9, w22
+											cmp w9, 64
+											b.lo .mop_inval_a64
+											mov w10, 16384
+											cmp w9, w10
+											b.hi .mop_inval_a64
+											lsr x11, x22, 32
+											cmp w11, 64
+											b.lo .mop_inval_a64
+											cmp w11, w10
+											b.hi .mop_inval_a64
+											adr x0, mac_sel_set_csize
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.ns_win]
+											mov w9, w22
+											lsr x10, x22, 32
+											ucvtf d0, w9
+											ucvtf d1, w10
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											ldr x9, [x19, MacWindowState.effect_view]
+											cbz x9, .mop_ss_save_a64
+											ldr x9, [x19, MacWindowState.content_view]
+											cbz x9, .mop_ss_save_a64
+											adr x0, mac_sel_set_fsize
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.content_view]
+											mov w9, w22
+											lsr x10, x22, 32
+											ucvtf d0, w9
+											ucvtf d1, w10
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mop_ss_save_a64:
+											str w22, [x19, MacWindowState.width]
+											lsr x10, x22, 32
+											str w10, [x19, MacWindowState.height]
 											mov x0, 0
 											b .mop_done_a64
 
@@ -3484,6 +3587,8 @@ if_abi darwin
 								mac_sel_utf8_str:      byte "UTF8String", 0
 								mac_sel_is_key:        byte "isKeyWindow", 0
 								mac_sel_toggle_fs:     byte "toggleFullScreen:", 0
+								mac_sel_set_csize:     byte "setContentSize:", 0
+								mac_sel_set_fsize:     byte "setFrameSize:", 0
 								mac_sel_hide:          byte "hide", 0
 								mac_sel_unhide:        byte "unhide", 0
 								mac_cls_nspb:          byte "NSPasteboard", 0

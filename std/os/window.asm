@@ -1686,6 +1686,69 @@ else
 								r0 = wabi.WIN_EUNSUPPORTED
 								goto .wop_done
 							end
+						when wabi.WIN_OP_SET_SIZE then
+							t0:32 = arg:32
+							t1 = arg
+							t1 >>>= 32
+							if t0:32 <u 64 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							if t1:32 <u 64 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							movi @a1, 16384
+							if t0:32 >u a1:32 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							if t1:32 >u a1:32 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							op:32 = t0:32
+							arg:32 = t1:32
+							t0:32 = mem32[win + wabi.Window.state]
+							t0:32 &= wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN
+							if t0:32 ~= 0 then
+								r0 = wabi.WIN_EAGAIN
+								goto .wop_done
+							end
+							invoke lwin.state
+							r0:32 &= wl_abi.WIN_STATE_MAXIMIZED | wl_abi.WIN_STATE_FULLSCREEN
+							if r0:32 ~= 0 then
+								r0 = wabi.WIN_EAGAIN
+								goto .wop_done
+							end
+							t1:32 = mem32[win + wabi.Window.backend_id]
+							if t1:32 == wabi.WIN_BACKEND_WAYLAND then
+								a0 = mem64[win + wabi.Window.backend_storage]
+								a0 += LinuxWinAdapter.lw
+								a1:32 = op:32
+								a2:32 = arg:32
+								invoke lwin.resize
+								if r0 >=s 0 then
+									mem32[win + wabi.Window.client_w] = op:32
+									mem32[win + wabi.Window.client_h] = arg:32
+								end
+							elseif t1:32 == wabi.WIN_BACKEND_X11 then
+								a0 = mem64[win + wabi.Window.backend_storage]
+								a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+								a1:32 = op:32
+								a2:32 = arg:32
+								invoke x11_os.set_size
+								if r0 >=s 0 then
+									t0 = mem64[win + wabi.Window.backend_storage]
+									mem32[t0 + LinuxWinAdapter.lw + lwin.LinuxWindow.width] = op:32
+									mem32[t0 + LinuxWinAdapter.lw + lwin.LinuxWindow.height] = arg:32
+									mem32[win + wabi.Window.client_w] = op:32
+									mem32[win + wabi.Window.client_h] = arg:32
+								end
+							else
+								r0 = wabi.WIN_EUNSUPPORTED
+								goto .wop_done
+							end
 						else
 							r0 = wabi.WIN_EUNSUPPORTED
 							goto .wop_done
@@ -2266,6 +2329,10 @@ else
 					mov r10, [rbx + wabi.Window.backend_storage]
 					mov r11d, [r10 + wcsd.Win32CsdState.state]
 					mov [rbx + wabi.Window.state], r11d
+					mov r11d, [r10 + wcsd.Win32CsdState.width]
+					mov [rbx + wabi.Window.client_w], r11d
+					mov r11d, [r10 + wcsd.Win32CsdState.height]
+					mov [rbx + wabi.Window.client_h], r11d
 				.w64op_done:
 				end
 				ret
@@ -2282,6 +2349,10 @@ else
 					ldr x9, [x19, wabi.Window.backend_storage]
 					ldr w10, [x9, wcsd.Win32CsdState.state]
 					str w10, [x19, wabi.Window.state]
+					ldr w10, [x9, wcsd.Win32CsdState.width]
+					str w10, [x19, wabi.Window.client_w]
+					ldr w10, [x9, wcsd.Win32CsdState.height]
+					str w10, [x19, wabi.Window.client_h]
 				.wa64op_done:
 				end
 				ret
@@ -2748,6 +2819,10 @@ else
 					mov r10, [rbx + wabi.Window.backend_storage]
 					mov r11d, [r10 + mac.MacWindowState.state]
 					mov [rbx + wabi.Window.state], r11d
+					mov r11d, [r10 + mac.MacWindowState.width]
+					mov [rbx + wabi.Window.client_w], r11d
+					mov r11d, [r10 + mac.MacWindowState.height]
+					mov [rbx + wabi.Window.client_h], r11d
 				.dop_done_x64:
 				end
 				ret
@@ -2764,6 +2839,10 @@ else
 					ldr x9, [x19, wabi.Window.backend_storage]
 					ldr w10, [x9, mac.MacWindowState.state]
 					str w10, [x19, wabi.Window.state]
+					ldr w10, [x9, mac.MacWindowState.width]
+					str w10, [x19, wabi.Window.client_w]
+					ldr w10, [x9, mac.MacWindowState.height]
+					str w10, [x19, wabi.Window.client_h]
 				.dop_done_a64:
 				end
 				ret
