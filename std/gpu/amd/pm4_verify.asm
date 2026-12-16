@@ -361,8 +361,8 @@ mmu_map:
 				t1 = mem64[t0 + Pm4MmuEntry.base_va]
 				if t1 <u bva then
 					// Previous entry must end <= bva (no overlap)
-					r0 = mem64[t0 + Pm4MmuEntry.size]
-					t1 += r0
+					a2 = mem64[t0 + Pm4MmuEntry.size]
+					t1 += a2
 					if t1 >u bva then
 						r0 = PM4_ERR_OVERLAP
 						goto .done
