@@ -152,27 +152,27 @@ export struct Light
 end
 
 export struct SceneNode
-	gen:          u32
-	alive:        u32
-	kind:         u32
-	visible:      u32
-	parent_id:    u32
-	parent_gen:   u32
-	next_free:    u32
-	world_stamp:  u32
-	pos:          Vec3
-	_p0:          u32
-	rot:          Vec3
-	_p1:          u32
-	scale:        Vec3
-	_p2:          u32
-	local_mat:    Mat4
-	world_mat:    Mat4
-	geo:          Geometry
-	mat:          Material
-	indirect_va:  u64
-	indirect_max: u32
-	_p3:          u32
+	gen:             u32
+	alive:           u32
+	kind:            u32
+	visible:         u32
+	parent_id:       u32
+	parent_gen:      u32
+	next_free:       u32
+	world_stamp:     u32
+	pos:             Vec3
+	dirty:           u32
+	rot:             Vec3
+	world_visible:   u32
+	scale:           Vec3
+	world_max_scale: f32
+	local_mat:       Mat4
+	world_mat:       Mat4
+	geo:             Geometry
+	mat:             Material
+	indirect_va:     u64
+	indirect_max:    u32
+	_p3:             u32
 end
 
 export struct Scene
@@ -213,13 +213,28 @@ export struct Renderer
 	ib_buf:          bt.Buffer
 	ubo_cursor:      u64
 	geo_cursor:      u64
+	ib_slot_bytes:   u64
+	ubo_slot_bytes:  u64
+	ring_slots:      u32
 	clear_bgra:      u32
 	clear_depth:     f32
 	last_draws:      u32
 	last_culled:     u32
+	_pad0:           u32
 	frames_rendered: u64
 	custom_cb:       function(*bt.Cmd, u64): i32
 	custom_ctx:      u64
+end
+
+struct FrameUniformTail
+	cam_x:         f32
+	cam_y:         f32
+	cam_z:         f32
+	_pad:          f32
+	light_dir_int: [4]f32
+	light_col_amb: [4]f32
+	pt_pos_int:    [4]f32
+	pt_col_pad:    [4]f32
 end
 
 region text
@@ -254,8 +269,8 @@ export function sqrt_f32(x: f32): f32
 	return g
 end
 
-// Range-reduced minimax sin(x) accurate to < 1e-6 across all angles
-export function sin_f32(rad: f32): f32
+// Shared range-reduced sincos(rad) accurate to < 1e-6 across all angles
+export function sincos_f32(rad: f32): (f32, f32)
 	local pi: f32 = 3.14159265
 	local two_pi: f32 = 6.28318530
 	local inv_two_pi: f32 = 0.15915494
@@ -267,22 +282,31 @@ export function sin_f32(rad: f32): f32
 	elseif x < -pi then
 		x = x + two_pi
 	end
-	// Fold to [-pi/2, pi/2]
+	// Fold to [-pi/2, pi/2], flipping cosine sign when crossing +/- pi/2
 	local half_pi: f32 = 1.57079633
+	local cos_sign: f32 = 1.0
 	if x > half_pi then
 		x = pi - x
+		cos_sign = -1.0
 	elseif x < -half_pi then
 		x = -pi - x
+		cos_sign = -1.0
 	end
 	local x2 = x * x
-	local x3 = x2 * x
-	local x5 = x3 * x2
-	local x7 = x5 * x2
-	return x - x3 * 0.16666667 + x5 * 0.00833333 - x7 * 0.00019841
+	local s = x * (1.0 + x2 * (-0.16666667 + x2 * (0.0083333338 + x2 * (-0.0001984127 + x2 * (0.0000027557319 - x2 * 0.000000025052108)))))
+	local c = cos_sign * (1.0 + x2 * (-0.5 + x2 * (0.041666668 + x2 * (-0.0013888889 + x2 * (0.000024801587 - x2 * 0.00000027557319)))))
+	return s, c
+end
+
+// Range-reduced sin(x) accurate to < 1e-6 across all angles
+export function sin_f32(rad: f32): f32
+	local s, _ = sincos_f32(rad)
+	return s
 end
 
 export function cos_f32(rad: f32): f32
-	return sin_f32(rad + 1.57079633)
+	local _, c = sincos_f32(rad)
+	return c
 end
 
 function hash_mix(h: u64, v: u64): u64
@@ -314,33 +338,55 @@ export function mat4_identity(dst: *Mat4)
 	dst.m[15] = 1.0
 end
 
-// Row-major matrix multiply: dst = a * b (safe even if dst aliases a or b)
+// Row-major matrix multiply: dst = a * b using portable f32x4 SIMD (alias-safe even if dst == a or b)
 export function mat4_mul(dst: *Mat4, a: *const Mat4, b: *const Mat4)
-	local tmp: Mat4
-	for r in 0 ..< 4 do
-		local r4 = (r as usize) * 4
-		local a0: f32 = a.m[r4]
-		local a1: f32 = a.m[r4 + 1]
-		local a2: f32 = a.m[r4 + 2]
-		local a3: f32 = a.m[r4 + 3]
-		for c in 0 ..< 4 do
-			local cu = c as usize
-			tmp.m[r4 + cu] = a0 * b.m[cu] + a1 * b.m[cu + 4] + a2 * b.m[cu + 8] + a3 * b.m[cu + 12]
-		end
-	end
-	for i in 0 ..< 16 do
-		dst.m[i] = tmp.m[i]
-	end
+	local bp = (&b.m[0]) as *const f32x4
+	local b0: f32x4 = bp[0]
+	local b1: f32x4 = bp[1]
+	local b2: f32x4 = bp[2]
+	local b3: f32x4 = bp[3]
+
+	local r0: f32x4 = f32x4(a.m[0]) * b0 + f32x4(a.m[1]) * b1 + f32x4(a.m[2]) * b2 + f32x4(a.m[3]) * b3
+	local r1: f32x4 = f32x4(a.m[4]) * b0 + f32x4(a.m[5]) * b1 + f32x4(a.m[6]) * b2 + f32x4(a.m[7]) * b3
+	local r2: f32x4 = f32x4(a.m[8]) * b0 + f32x4(a.m[9]) * b1 + f32x4(a.m[10]) * b2 + f32x4(a.m[11]) * b3
+	local r3: f32x4 = f32x4(a.m[12]) * b0 + f32x4(a.m[13]) * b1 + f32x4(a.m[14]) * b2 + f32x4(a.m[15]) * b3
+
+	local dp = (&dst.m[0]) as *f32x4
+	dp[0] = r0
+	dp[1] = r1
+	dp[2] = r2
+	dp[3] = r3
 end
 
 // Row-major TRS matrix: T * Ry * Rx * Rz * S
 export function mat4_trs(dst: *Mat4, pos: *const Vec3, rot: *const Vec3, scl: *const Vec3)
-	local sx = sin_f32(rot.x)
-	local cx = cos_f32(rot.x)
-	local sy = sin_f32(rot.y)
-	local cy = cos_f32(rot.y)
-	local sz = sin_f32(rot.z)
-	local cz = cos_f32(rot.z)
+	// Fast path: zero rotation -> diagonal scale + translation directly (0 trig calls!)
+	if rot.x == 0.0 and rot.y == 0.0 and rot.z == 0.0 then
+		dst.m[0]  = scl.x
+		dst.m[1]  = 0.0
+		dst.m[2]  = 0.0
+		dst.m[3]  = pos.x
+
+		dst.m[4]  = 0.0
+		dst.m[5]  = scl.y
+		dst.m[6]  = 0.0
+		dst.m[7]  = pos.y
+
+		dst.m[8]  = 0.0
+		dst.m[9]  = 0.0
+		dst.m[10] = scl.z
+		dst.m[11] = pos.z
+
+		dst.m[12] = 0.0
+		dst.m[13] = 0.0
+		dst.m[14] = 0.0
+		dst.m[15] = 1.0
+		return
+	end
+
+	local sx, cx = sincos_f32(rot.x)
+	local sy, cy = sincos_f32(rot.y)
+	local sz, cz = sincos_f32(rot.z)
 
 	// R = Ry * Rx * Rz (Y-X-Z Euler, Three.js intuitive orbit order)
 	local r00 = cy * cz + sy * sx * sz
@@ -380,8 +426,7 @@ export function mat4_perspective(dst: *Mat4, fov_deg: f32, aspect: f32, near_z: 
 		dst.m[i] = 0.0
 	end
 	local half_rad = fov_deg * 0.0087266463 // deg * pi / 360
-	local s = sin_f32(half_rad)
-	local c = cos_f32(half_rad)
+	local s, c = sincos_f32(half_rad)
 	local f: f32 = 1.0
 	if s > 0.0001 or s < -0.0001 then
 		f = c / s
@@ -468,17 +513,18 @@ function normalize_plane(p: *Plane)
 end
 
 // Gribb-Hartmann frustum extraction from row-major VP (0 <= z <= w)
+// Planes ordered [Near, Left, Right, Top, Bottom, Far] so behind-camera objects reject on plane 0!
 export function frustum_from_vp(out: *Frustum, vp: *const Mat4)
+	// Near (z >= 0): row2
+	out.p[0] = { nx = vp.m[8], ny = vp.m[9], nz = vp.m[10], d = vp.m[11] }
 	// Left: row3 + row0
-	out.p[0] = { nx = vp.m[12] + vp.m[0], ny = vp.m[13] + vp.m[1], nz = vp.m[14] + vp.m[2], d = vp.m[15] + vp.m[3] }
+	out.p[1] = { nx = vp.m[12] + vp.m[0], ny = vp.m[13] + vp.m[1], nz = vp.m[14] + vp.m[2], d = vp.m[15] + vp.m[3] }
 	// Right: row3 - row0
-	out.p[1] = { nx = vp.m[12] - vp.m[0], ny = vp.m[13] - vp.m[1], nz = vp.m[14] - vp.m[2], d = vp.m[15] - vp.m[3] }
-	// Bottom: row3 + row1
-	out.p[2] = { nx = vp.m[12] + vp.m[4], ny = vp.m[13] + vp.m[5], nz = vp.m[14] + vp.m[6], d = vp.m[15] + vp.m[7] }
+	out.p[2] = { nx = vp.m[12] - vp.m[0], ny = vp.m[13] - vp.m[1], nz = vp.m[14] - vp.m[2], d = vp.m[15] - vp.m[3] }
 	// Top: row3 - row1
 	out.p[3] = { nx = vp.m[12] - vp.m[4], ny = vp.m[13] - vp.m[5], nz = vp.m[14] - vp.m[6], d = vp.m[15] - vp.m[7] }
-	// Near (z >= 0): row2
-	out.p[4] = { nx = vp.m[8], ny = vp.m[9], nz = vp.m[10], d = vp.m[11] }
+	// Bottom: row3 + row1
+	out.p[4] = { nx = vp.m[12] + vp.m[4], ny = vp.m[13] + vp.m[5], nz = vp.m[14] + vp.m[6], d = vp.m[15] + vp.m[7] }
 	// Far (z <= w): row3 - row2
 	out.p[5] = { nx = vp.m[12] - vp.m[8], ny = vp.m[13] - vp.m[9], nz = vp.m[14] - vp.m[10], d = vp.m[15] - vp.m[11] }
 	for i in 0 ..< 6 do
@@ -775,13 +821,11 @@ export function sphere_geometry(r: *Renderer, radius: f32, segs_u: u32, segs_v: 
 	for iv in 0 ..< (segs_v + 1) do
 		local vf = (iv as f32) * inv_v
 		local phi = vf * pi
-		local sp = sin_f32(phi)
-		local cp = cos_f32(phi)
+		local sp, cp = sincos_f32(phi)
 		for iu in 0 ..< (segs_u + 1) do
 			local uf = (iu as f32) * inv_u
 			local theta = uf * two_pi
-			local st = sin_f32(theta)
-			local ct = cos_f32(theta)
+			local st, ct = sincos_f32(theta)
 			local nx = sp * ct
 			local ny = cp
 			local nz = sp * st
@@ -840,13 +884,11 @@ export function torus_geometry(r: *Renderer, radius: f32, tube: f32, radial_segs
 	for ir in 0 ..< (radial_segs + 1) do
 		local uf = (ir as f32) * inv_r
 		local u_ang = uf * two_pi
-		local cu = cos_f32(u_ang)
-		local su = sin_f32(u_ang)
+		local su, cu = sincos_f32(u_ang)
 		for it in 0 ..< (tubular_segs + 1) do
 			local vf = (it as f32) * inv_t
 			local v_ang = vf * two_pi
-			local cv = cos_f32(v_ang)
-			local sv = sin_f32(v_ang)
+			local sv, cv = sincos_f32(v_ang)
 			local ring = radius + tube * cv
 			local px = ring * cu
 			local py = tube * sv
@@ -953,15 +995,18 @@ function scene_alloc_node(self: *Scene, kind: u32): u64
 	end
 	local nd = &self.nodes[id as usize]
 	nd.* = {
-		gen        = gen,
-		alive      = 1,
-		kind       = kind,
-		visible    = 1,
-		parent_id  = NODE_FREE_NONE,
-		parent_gen = 0,
-		next_free  = NODE_FREE_NONE,
-		world_stamp = 0,
-		scale      = { x = 1.0, y = 1.0, z = 1.0 },
+		gen             = gen,
+		alive           = 1,
+		kind            = kind,
+		visible         = 1,
+		parent_id       = NODE_FREE_NONE,
+		parent_gen      = 0,
+		next_free       = NODE_FREE_NONE,
+		world_stamp     = 0,
+		dirty           = 1,
+		world_visible   = 1,
+		scale           = { x = 1.0, y = 1.0, z = 1.0 },
+		world_max_scale = 1.0,
 		..0
 	}
 	mat4_identity(&nd.local_mat)
@@ -1017,6 +1062,7 @@ export function Scene.set_parent(self: *Scene, child_h: u64, parent_h: u64): i32
 	if parent_h == 0 then
 		ch.parent_id = NODE_FREE_NONE
 		ch.parent_gen = 0
+		ch.dirty = 1
 		return bt.OK
 	end
 	if child_h == parent_h then return bt.ERR_INVALID end
@@ -1040,6 +1086,7 @@ export function Scene.set_parent(self: *Scene, child_h: u64, parent_h: u64): i32
 	end
 	ch.parent_id = (parent_h & 0xFFFFFFFF) as u32
 	ch.parent_gen = (parent_h >> 32) as u32
+	ch.dirty = 1
 	return bt.OK
 end
 
@@ -1049,6 +1096,7 @@ export function Scene.set_position(self: *Scene, h: u64, x: f32, y: f32, z: f32)
 	nd.pos.x = x
 	nd.pos.y = y
 	nd.pos.z = z
+	nd.dirty = 1
 	return bt.OK
 end
 
@@ -1058,6 +1106,7 @@ export function Scene.set_rotation(self: *Scene, h: u64, rx: f32, ry: f32, rz: f
 	nd.rot.x = rx
 	nd.rot.y = ry
 	nd.rot.z = rz
+	nd.dirty = 1
 	return bt.OK
 end
 
@@ -1065,6 +1114,7 @@ export function Scene.rotate_y(self: *Scene, h: u64, dy: f32): i32
 	local nd = scene_get_node(self, h)
 	if nd == nil then return bt.ERR_INVALID end
 	nd.rot.y = nd.rot.y + dy
+	nd.dirty = 1
 	return bt.OK
 end
 
@@ -1074,13 +1124,19 @@ export function Scene.set_scale(self: *Scene, h: u64, sx: f32, sy: f32, sz: f32)
 	nd.scale.x = sx
 	nd.scale.y = sy
 	nd.scale.z = sz
+	nd.dirty = 1
 	return bt.OK
 end
 
 export function Scene.set_visible(self: *Scene, h: u64, vis: u32): i32
 	local nd = scene_get_node(self, h)
 	if nd == nil then return bt.ERR_INVALID end
-	nd.visible = vis
+	if vis ~= 0 then
+		nd.visible = 1
+	else
+		nd.visible = 0
+	end
+	nd.dirty = 1
 	return bt.OK
 end
 
@@ -1132,27 +1188,56 @@ export function Scene.add_point_light(self: *Scene, px: f32, py: f32, pz: f32, c
 	return bt.OK
 end
 
-// Non-recursive hierarchical world matrix update (supports arbitrary parent-creation order!)
+function node_local_max_scale(nd: *const SceneNode): f32
+	local ms = f32_abs(nd.scale.x)
+	local sy = f32_abs(nd.scale.y)
+	local sz = f32_abs(nd.scale.z)
+	if sy > ms then ms = sy end
+	if sz > ms then ms = sz end
+	return ms
+end
+
+// Single-pass top-down + dirty-tracked hierarchical world matrix update (0 stack recursion, supports arbitrary parent-creation order!)
 export function Scene.update_world_matrices(self: *Scene)
 	if self == nil then return end
 	self.stamp = self.stamp + 1
 	if self.stamp == 0 then self.stamp = 1 end
 	local cur_stamp = self.stamp
 
-	// Pass 1: compute every live node's local TRS matrix
+	// Pass 1: dirty-tracked local TRS + inline top-down parent->child world resolution
+	local unresolved: u32 = 0
 	for i in 0 ..< self.node_bump do
 		local nd = &self.nodes[i as usize]
 		if nd.alive ~= 0 then
-			mat4_trs(&nd.local_mat, &nd.pos, &nd.rot, &nd.scale)
+			if nd.dirty ~= 0 then
+				mat4_trs(&nd.local_mat, &nd.pos, &nd.rot, &nd.scale)
+				nd.dirty = 0
+			end
 			if nd.parent_id == NODE_FREE_NONE then
 				nd.world_mat = nd.local_mat
+				nd.world_visible = nd.visible
+				nd.world_max_scale = node_local_max_scale(nd)
 				nd.world_stamp = cur_stamp
+			else
+				local pa = scene_get_node(self, pack_handle(nd.parent_id, nd.parent_gen))
+				if pa == nil then
+					nd.world_mat = nd.local_mat
+					nd.world_visible = nd.visible
+					nd.world_max_scale = node_local_max_scale(nd)
+					nd.world_stamp = cur_stamp
+				elseif pa.world_stamp == cur_stamp then
+					mat4_mul(&nd.world_mat, &pa.world_mat, &nd.local_mat)
+					nd.world_visible = nd.visible & pa.world_visible
+					nd.world_max_scale = pa.world_max_scale * node_local_max_scale(nd)
+					nd.world_stamp = cur_stamp
+				else
+					unresolved = 1
+				end
 			end
 		end
 	end
 
-	// Pass 2: iteratively propagate parent -> child world matrices to fixed point (0 stack recursion!)
-	local unresolved: u32 = 1
+	// Pass 2: only runs if any child was allocated before its parent!
 	local guard: u32 = 0
 	while unresolved ~= 0 and guard < self.node_bump do
 		unresolved = 0
@@ -1162,9 +1247,13 @@ export function Scene.update_world_matrices(self: *Scene)
 				local pa = scene_get_node(self, pack_handle(nd.parent_id, nd.parent_gen))
 				if pa == nil then
 					nd.world_mat = nd.local_mat
+					nd.world_visible = nd.visible
+					nd.world_max_scale = node_local_max_scale(nd)
 					nd.world_stamp = cur_stamp
 				elseif pa.world_stamp == cur_stamp then
 					mat4_mul(&nd.world_mat, &pa.world_mat, &nd.local_mat)
+					nd.world_visible = nd.visible & pa.world_visible
+					nd.world_max_scale = pa.world_max_scale * node_local_max_scale(nd)
 					nd.world_stamp = cur_stamp
 				else
 					unresolved = 1
@@ -1210,14 +1299,25 @@ export function Renderer.init(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchai
 	local geo_sz = cfg.geo_slab_bytes
 	if geo_sz == 0 then geo_sz = 1048576 end
 
-	local rc = bf.alloc_slab(dev, ib_sz, bt.MEM_UPLOAD | bt.MEM_CMD, &self.ib_slab)
+	local slots: u32 = 1
+	if sc ~= nil and sc.slot_count > 1 then
+		slots = sc.slot_count
+	end
+	self.ring_slots     = slots
+	self.ib_slot_bytes  = ib_sz
+	self.ubo_slot_bytes = ubo_sz
+
+	local ib_total  = ib_sz * (slots as u64)
+	local ubo_total = ubo_sz * (slots as u64)
+
+	local rc = bf.alloc_slab(dev, ib_total, bt.MEM_UPLOAD | bt.MEM_CMD, &self.ib_slab)
 	if rc ~= bt.OK then return rc end
 	rc = bf.slice_buffer(&self.ib_slab, 0, ib_sz, &self.ib_buf)
 	if rc ~= bt.OK then
 		bf.free_slab(dev, &self.ib_slab)
 		return rc
 	end
-	rc = bf.alloc_slab(dev, ubo_sz, bt.MEM_UPLOAD, &self.ubo_slab)
+	rc = bf.alloc_slab(dev, ubo_total, bt.MEM_UPLOAD, &self.ubo_slab)
 	if rc ~= bt.OK then
 		bf.free_slab(dev, &self.ib_slab)
 		return rc
@@ -1260,40 +1360,29 @@ export function Renderer.set_custom_pass(self: *Renderer, cb: function(*bt.Cmd, 
 	end
 end
 
-function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, scene: *const Scene, cam: *const Camera, node_id: u32)
-	local mvp: Mat4
-	mat4_mul(&mvp, &cam.vp, &nd.world_mat)
-	for i in 0 ..< 16 do
-		u.mvp[i]   = mvp.m[i]
-		u.model[i] = nd.world_mat.m[i]
-	end
-	color_from_hex(nd.mat.color_hex, &u.base_color[0])
-	u.base_color[3] = nd.mat.opacity
-	color_from_hex(nd.mat.emissive_hex, &u.emissive_rough[0])
-	u.emissive_rough[3] = nd.mat.roughness
-
-	u.cam_pos_metal[0] = cam.pos.x
-	u.cam_pos_metal[1] = cam.pos.y
-	u.cam_pos_metal[2] = cam.pos.z
-	u.cam_pos_metal[3] = nd.mat.metallic
+function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, cam: *const Camera)
+	out.cam_x = cam.pos.x
+	out.cam_y = cam.pos.y
+	out.cam_z = cam.pos.z
+	out._pad  = 0.0
 
 	// Default soft studio key light if scene has no directional light
-	u.light_dir_int[0] = 0.577
-	u.light_dir_int[1] = 0.577
-	u.light_dir_int[2] = 0.577
-	u.light_dir_int[3] = 1.4
-	u.light_col_amb[0] = 1.0
-	u.light_col_amb[1] = 0.98
-	u.light_col_amb[2] = 0.94
-	u.light_col_amb[3] = scene.ambient
-	u.pt_pos_int[0] = 0.0
-	u.pt_pos_int[1] = 0.0
-	u.pt_pos_int[2] = 0.0
-	u.pt_pos_int[3] = 0.0
-	u.pt_col_pad[0] = 0.0
-	u.pt_col_pad[1] = 0.0
-	u.pt_col_pad[2] = 0.0
-	u.pt_col_pad[3] = 0.0
+	out.light_dir_int[0] = 0.577
+	out.light_dir_int[1] = 0.577
+	out.light_dir_int[2] = 0.577
+	out.light_dir_int[3] = 1.4
+	out.light_col_amb[0] = 1.0
+	out.light_col_amb[1] = 0.98
+	out.light_col_amb[2] = 0.94
+	out.light_col_amb[3] = scene.ambient
+	out.pt_pos_int[0] = 0.0
+	out.pt_pos_int[1] = 0.0
+	out.pt_pos_int[2] = 0.0
+	out.pt_pos_int[3] = 0.0
+	out.pt_col_pad[0] = 0.0
+	out.pt_col_pad[1] = 0.0
+	out.pt_col_pad[2] = 0.0
+	out.pt_col_pad[3] = 0.0
 
 	// Populate first directional light and first point light from Scene
 	local got_dir: u32 = 0
@@ -1302,23 +1391,52 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, scene: *const Sce
 		local lt = &scene.lights[i as usize]
 		if lt.enabled ~= 0 then
 			if lt.kind == LIGHT_DIR and got_dir == 0 then
-				u.light_dir_int[0] = -lt.x
-				u.light_dir_int[1] = -lt.y
-				u.light_dir_int[2] = -lt.z
-				u.light_dir_int[3] = lt.intensity
-				color_from_hex(lt.color_hex, &u.light_col_amb[0])
-				u.light_col_amb[3] = scene.ambient
+				out.light_dir_int[0] = -lt.x
+				out.light_dir_int[1] = -lt.y
+				out.light_dir_int[2] = -lt.z
+				out.light_dir_int[3] = lt.intensity
+				color_from_hex(lt.color_hex, &out.light_col_amb[0])
+				out.light_col_amb[3] = scene.ambient
 				got_dir = 1
 			elseif lt.kind == LIGHT_POINT and got_pt == 0 then
-				u.pt_pos_int[0] = lt.x
-				u.pt_pos_int[1] = lt.y
-				u.pt_pos_int[2] = lt.z
-				u.pt_pos_int[3] = lt.intensity
-				color_from_hex(lt.color_hex, &u.pt_col_pad[0])
+				out.pt_pos_int[0] = lt.x
+				out.pt_pos_int[1] = lt.y
+				out.pt_pos_int[2] = lt.z
+				out.pt_pos_int[3] = lt.intensity
+				color_from_hex(lt.color_hex, &out.pt_col_pad[0])
+				out.pt_col_pad[3] = 0.0
 				got_pt = 1
 			end
 		end
 	end
+end
+
+function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail, node_id: u32)
+	// Strictly sequential +0..255 writes (write-combining friendly for GPU upload slabs!)
+	mat4_mul((&u.mvp[0]) as *Mat4, vp, &nd.world_mat)
+	local mp = (&u.model[0]) as *f32x4
+	local wp = (&nd.world_mat.m[0]) as *const f32x4
+	mp[0] = wp[0]
+	mp[1] = wp[1]
+	mp[2] = wp[2]
+	mp[3] = wp[3]
+
+	color_from_hex(nd.mat.color_hex, &u.base_color[0])
+	u.base_color[3] = nd.mat.opacity
+	color_from_hex(nd.mat.emissive_hex, &u.emissive_rough[0])
+	u.emissive_rough[3] = nd.mat.roughness
+
+	u.cam_pos_metal[0] = tail.cam_x
+	u.cam_pos_metal[1] = tail.cam_y
+	u.cam_pos_metal[2] = tail.cam_z
+	u.cam_pos_metal[3] = nd.mat.metallic
+
+	local dst_l = (&u.light_dir_int[0]) as *f32x4
+	local src_l = (&tail.light_dir_int[0]) as *const f32x4
+	dst_l[0] = src_l[0]
+	dst_l[1] = src_l[1]
+	dst_l[2] = src_l[2]
+	dst_l[3] = src_l[3]
 
 	u.extra[0] = nd.mat.kind
 	u.extra[1] = nd.mat.flags
@@ -1326,13 +1444,23 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, scene: *const Sce
 	u.extra[3] = 0
 end
 
-function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *bt.Cmd, color_tex_h: u64): i32
+function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *bt.Cmd, color_tex_h: u64, slot: u32): i32
 	scene:update_world_matrices()
 	self.ubo_cursor  = 0
 	self.last_draws  = 0
 	self.last_culled = 0
 
-	local rc = bf.begin(self.dev, cmd, &self.ib_buf)
+	// Async swapchain ring-slot slicing: concurrent Mailbox frames never overwrite a live GPU IB or UBO!
+	local ring_idx: u64 = 0
+	if self.ring_slots > 1 then
+		ring_idx = (slot % self.ring_slots) as u64
+	end
+	local ib_off   = ring_idx * self.ib_slot_bytes
+	local ubo_base = ring_idx * self.ubo_slot_bytes
+	local rc = bf.slice_buffer(&self.ib_slab, ib_off, self.ib_slot_bytes, &self.ib_buf)
+	if rc ~= bt.OK then return rc end
+
+	rc = bf.begin(self.dev, cmd, &self.ib_buf)
 	if rc ~= bt.OK then return rc end
 
 	local pass: bt.Pass = {
@@ -1354,17 +1482,16 @@ function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *b
 	rc = bf.begin_pass(cmd, &pass)
 	if rc ~= bt.OK then return rc end
 
-	// Linear L1-hot pass over flat SceneNode pool with sphere frustum culling!
+	// Hoist frame-invariant light/camera UBO tail & reusable Draw descriptor outside the node loop!
+	local tail: FrameUniformTail
+	build_frame_uniform_tail(&tail, scene, cam)
+	local dr: bt.Draw = { instances = 1, ..0 }
+
+	// Linear L1-hot pass over flat SceneNode pool with inherited visibility/scale sphere frustum culling!
 	for i in 0 ..< scene.node_bump do
 		local nd = &scene.nodes[i as usize]
-		if nd.alive ~= 0 and nd.visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) then
-			// Compute world-space bounding sphere radius = bound_radius * max(|sx|, |sy|, |sz|)
-			local ms = f32_abs(nd.scale.x)
-			local sy = f32_abs(nd.scale.y)
-			local sz = f32_abs(nd.scale.z)
-			if sy > ms then ms = sy end
-			if sz > ms then ms = sz end
-			local rad = nd.geo.bound_radius * ms
+		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) then
+			local rad = nd.geo.bound_radius * nd.world_max_scale
 			local wx = nd.world_mat.m[3]
 			local wy = nd.world_mat.m[7]
 			local wz = nd.world_mat.m[11]
@@ -1385,15 +1512,15 @@ function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *b
 				// Pack per-draw 256B GPU uniform slot (or custom ShaderMaterial uniform VA)
 				local ubo_va = nd.mat.custom_unif_va
 				if ubo_va == 0 then
-					if self.ubo_cursor + UBO_STRIDE > self.ubo_slab.size then
+					if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
 						bf.end_pass(cmd)
 						return bt.ERR_OOM
 					end
-					local off = self.ubo_cursor
+					local off = ubo_base + self.ubo_cursor
 					self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
 					ubo_va = self.ubo_slab.gpu_va + off
 					local ubo_cpu = (self.ubo_slab.cpu_va + off) as *DrawUniforms
-					pack_draw_ubo(ubo_cpu, nd, scene, cam, i)
+					pack_draw_ubo(ubo_cpu, nd, &cam.vp, &tail, i)
 				end
 
 				bf.constants(cmd, 3, ubo_va as *const u8, 256)
@@ -1414,20 +1541,16 @@ function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *b
 						return rc
 					end
 				else
-					local dr: bt.Draw = {
-						pipeline     = pipe,
-						vb_va        = nd.geo.vb_va,
-						ib_va        = nd.geo.ib_va,
-						idx_type     = nd.geo.idx_type,
-						count        = nd.geo.idx_count,
-						instances    = 1,
-						vb_stride    = nd.geo.vb_stride,
-						tex_table_va = nd.mat.tex_table_va,
-						..0
-					}
+					dr.pipeline     = pipe
+					dr.vb_va        = nd.geo.vb_va
+					dr.ib_va        = nd.geo.ib_va
+					dr.idx_type     = nd.geo.idx_type
+					dr.count        = nd.geo.idx_count
 					if dr.count == 0 then
 						dr.count = nd.geo.vert_count
 					end
+					dr.vb_stride    = nd.geo.vb_stride
+					dr.tex_table_va = nd.mat.tex_table_va
 					rc = bf.draw(cmd, &dr)
 					if rc ~= bt.OK then
 						bf.end_pass(cmd)
@@ -1459,7 +1582,7 @@ export function Renderer.render_to_target(self: *Renderer, scene: *Scene, cam: *
 		return bt.ERR_INVALID
 	end
 	local cmd: bt.Cmd
-	local rc = record_scene_pass(self, scene, cam, &cmd, color_tex_h)
+	local rc = record_scene_pass(self, scene, cam, &cmd, color_tex_h, self.frames_rendered as u32)
 	if rc ~= bt.OK then return rc end
 	rc = bf.submit(self.dev, bt.QUEUE_GFX, &cmd, out_fence)
 	if rc == bt.OK then
@@ -1479,7 +1602,7 @@ export function Renderer.render(self: *Renderer, scene: *Scene, cam: *Camera): i
 
 	local ctex_h = pack_handle(bb.tex.id, bb.tex.gen)
 	local cmd: bt.Cmd
-	rc = record_scene_pass(self, scene, cam, &cmd, ctex_h)
+	rc = record_scene_pass(self, scene, cam, &cmd, ctex_h, bb.slot)
 	if rc ~= bt.OK then return rc end
 
 	rc = bf.present(self.sc, &cmd, &bb)
