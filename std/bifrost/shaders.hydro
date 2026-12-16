@@ -271,56 +271,60 @@ export shader fragment standard_fs
 		out_col.z = 0.0
 	end
 
-	// 4. Hemisphere sky lift + ambient (reuses n_inv slot!) + per-channel PBR combine & Reinhard tonemap
+	// 4. Hemisphere sky lift + ambient -> add to all 3 channels (interleaved, 0 RAW stalls!), then reuse n_inv for f0_c0!
 	n_inv = v.wny * n_inv
 	n_inv = max(n_inv, 0.0)
 	n_inv = n_inv * 0.14
 	n_inv = n_inv + u.light_col_amb.w
-
-	// Red channel (f0 = (base - 0.08) * met + 0.08; f0*(lc*spec + rim) = f0*rim + (f0*spec)*lc)
-	out_col.a = u.base_color.x
-	out_col.a = out_col.a - 0.08
-	out_col.a = out_col.a * u.cam_pos_metal.w
-	out_col.a = out_col.a + 0.08
 	out_col.x = out_col.x + n_inv
+	out_col.y = out_col.y + n_inv
+	out_col.z = out_col.z + n_inv
+
+	// f0 = (base - 0.08) * met + 0.08 = base * met + (0.08 - 0.08 * met); stays <= 16 vregs (v0..v15)!
+	n_inv = u.cam_pos_metal.w
+	n_inv = n_inv * 0.08
+	n_inv = 0.08 - n_inv
+
+	// Red channel pre-tonemap
+	out_col.a = u.base_color.x
+	out_col.a = fma(out_col.a, u.cam_pos_metal.w, n_inv)
 	out_col.x = fma(u.light_col_amb.x, diff_k, out_col.x)
 	out_col.x = out_col.x * u.base_color.x
 	out_col.x = fma(out_col.a, rim, out_col.x)
 	out_col.a = out_col.a * spec
 	out_col.x = fma(out_col.a, u.light_col_amb.x, out_col.x)
 	out_col.x = out_col.x + u.emissive_rough.x
-	out_col.a = out_col.x + 1.0
-	out_col.x = out_col.x / out_col.a
 
-	// Green channel
+	// Green channel pre-tonemap
 	out_col.a = u.base_color.y
-	out_col.a = out_col.a - 0.08
-	out_col.a = out_col.a * u.cam_pos_metal.w
-	out_col.a = out_col.a + 0.08
-	out_col.y = out_col.y + n_inv
+	out_col.a = fma(out_col.a, u.cam_pos_metal.w, n_inv)
 	out_col.y = fma(u.light_col_amb.y, diff_k, out_col.y)
 	out_col.y = out_col.y * u.base_color.y
 	out_col.y = fma(out_col.a, rim, out_col.y)
 	out_col.a = out_col.a * spec
 	out_col.y = fma(out_col.a, u.light_col_amb.y, out_col.y)
 	out_col.y = out_col.y + u.emissive_rough.y
-	out_col.a = out_col.y + 1.0
-	out_col.y = out_col.y / out_col.a
 
-	// Blue channel
+	// Blue channel pre-tonemap
 	out_col.a = u.base_color.z
-	out_col.a = out_col.a - 0.08
-	out_col.a = out_col.a * u.cam_pos_metal.w
-	out_col.a = out_col.a + 0.08
-	out_col.z = out_col.z + n_inv
+	out_col.a = fma(out_col.a, u.cam_pos_metal.w, n_inv)
 	out_col.z = fma(u.light_col_amb.z, diff_k, out_col.z)
 	out_col.z = out_col.z * u.base_color.z
 	out_col.z = fma(out_col.a, rim, out_col.z)
 	out_col.a = out_col.a * spec
 	out_col.z = fma(out_col.a, u.light_col_amb.z, out_col.z)
 	out_col.z = out_col.z + u.emissive_rough.z
-	out_col.a = out_col.z + 1.0
-	out_col.z = out_col.z / out_col.a
+
+	// Interleaved Reinhard tonemap: issue ALL 3 SFU rcp() back-to-back into dead locals (n_inv, diff_k, rim) so SFUs overlap!
+	n_inv  = out_col.x + 1.0
+	diff_k = out_col.y + 1.0
+	rim    = out_col.z + 1.0
+	n_inv  = rcp(n_inv)
+	diff_k = rcp(diff_k)
+	rim    = rcp(rim)
+	out_col.x = out_col.x * n_inv
+	out_col.y = out_col.y * diff_k
+	out_col.z = out_col.z * rim
 
 	out_col.a = u.base_color.a
 end

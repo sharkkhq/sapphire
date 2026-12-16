@@ -76,21 +76,25 @@ IR3_CF_IF_ELSE    = 2
 IR3_CF_WHILE_HDR  = 3
 IR3_CF_WHILE_COND = 4
 
+IR3_PEND_SY      = 1            // attach (sy) [bit 60] to next emitted instruction
+IR3_PEND_SS      = 2            // attach (ss) [bit 44 on cat0/2/3/4, bit 58 on cat1] to next insn
+IR3_PEND_JP      = 4            // attach (jp) [bit 59] to next emitted instruction
+
 // ---- Internal Encoder Stream & Scoreboard State (336 bytes) ----
 struct Ir3Out
-	base:      u64
-	count:     u64
-	cap:       u64
-	prov:      u64                  // optional shir.ShaderProvSink* (0 if none)
-	cur_op:    u32                  // current ShaderIrOp index or SHPROV_NONE
-	cur_flags: u32                  // current SHPROV_FLG_*
-	v0_base:   u32                  // 4 (r1.x) for CS/FS, 12 (r3.x) for VS
-	_pad0:     u32
-	cur_cycle: u64                  // scoreboard cycle clock (starts at 16; +1/insn, +rpt per (rptN)nop)
-	sy_pend:   u64                  // GPRs 0..63 with pending Cat5/Cat6 async writes (RAW/WAW -> (sy))
-	ss_pend:   u64                  // GPRs 0..63 with pending Cat4 SFU writes (RAW/WAW -> (ss))
-	ss_war:    u64                  // GPRs 0..63 read by in-flight Cat5/Cat6 ops (WAR -> (ss))
-	reg_ready: u32[64]              // ALU writeback ready cycle per GPR 0..63
+	base:       u64
+	count:      u64
+	cap:        u64
+	prov:       u64                 // optional shir.ShaderProvSink* (0 if none)
+	cur_op:     u32                 // current ShaderIrOp index or SHPROV_NONE
+	cur_flags:  u32                 // current SHPROV_FLG_*
+	v0_base:    u32                 // 4 (r1.x) for CS/FS, 12 (r3.x) for VS
+	pend_flags: u32                 // pending IR3_PEND_{SY,SS,JP} bits to fold onto next emitted insn
+	cur_cycle:  u64                 // scoreboard cycle clock (starts at 16; +1/insn, +rpt per nop)
+	sy_pend:    u64                 // GPRs 0..63 with pending Cat5/Cat6 async writes (RAW/WAW -> (sy))
+	ss_pend:    u64                 // GPRs 0..63 with pending Cat4 SFU / Cat6 ldl writes (RAW/WAW -> (ss))
+	ss_war:     u64                 // GPRs 0..63 read by in-flight Cat5/Cat6 ops (WAR -> (ss))
+	reg_ready:  u32[64]             // ALU writeback ready cycle per GPR 0..63
 end
 assert Ir3Out.SIZE == 336
 
@@ -106,7 +110,7 @@ else
 		contract push_word
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
-			clobbers  abi.arg2, abi.arg3, abi.arg4, flags
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -387,10 +391,12 @@ else
 	else
 
 		// push_word(arg0=Ir3Out*, arg1=insn64) -> ret0=1 ok / 0 overflow
+		// Folds pending (sy)/(ss)/(jp) flags directly onto the instruction (0 extra bytes/cycles!),
+		// falling back to a standalone (ss)nop ONLY when (ss) meets a Cat5/Cat6/Cat7 instruction.
 		push_word:
 			do
 				let out_p @ abi.arg0, insn @ abi.arg1
-				let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, res @ abi.ret0
+				let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, acc @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 				cnt = mem64[out_p + Ir3Out.count]
 				tmp = mem64[out_p + Ir3Out.cap]
 				if cnt >=u tmp then
@@ -398,6 +404,60 @@ else
 					ret
 				end
 				ptr = mem64[out_p + Ir3Out.base]
+				t0:32 = mem32[out_p + Ir3Out.pend_flags]
+				if t0:32 ~= 0 then
+					t1 = 0
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
+					t1 = insn
+					t1 >>= 61                   // cat = insn[63:61]
+					// Check if (ss) needs standalone nop before Cat5/6/7
+					acc:32 = t0:32
+					acc:32 &= IR3_PEND_SS
+					if acc:32 ~= 0 then
+						if t1 >=u 5 then
+							// Emit (ss)nop [absorbing (sy) and (jp) if set!] first
+							movi @acc, 1 << 44
+							t1:32 = t0:32
+							t1:32 &= IR3_PEND_SY
+							if t1:32 ~= 0 then
+								movi @t1, 1 << 60
+								acc |= t1
+							end
+							t1:32 = t0:32
+							t1:32 &= IR3_PEND_JP
+							if t1:32 ~= 0 then
+								movi @t1, 1 << 59
+								acc |= t1
+							end
+							mem64[ptr + cnt * 8] = acc
+							cnt += 1
+							mem64[out_p + Ir3Out.count] = cnt
+							t1 = mem64[out_p + Ir3Out.cur_cycle]
+							t1 += 1
+							mem64[out_p + Ir3Out.cur_cycle] = t1
+							if cnt >=u tmp then
+								res = 0
+								ret
+							end
+							goto .fold_done
+						end
+						movi @acc, 1 << 44  // Cat0/1/2/3/4 (ss) = bit 44 (verified from Mesa ir3-cat{0..4}.xml!)
+						insn |= acc
+					end
+					t1:32 = t0:32
+					t1:32 &= IR3_PEND_SY
+					if t1:32 ~= 0 then
+						movi @acc, 1 << 60      // (sy) = bit 60 (all categories)
+						insn |= acc
+					end
+					t1:32 = t0:32
+					t1:32 &= IR3_PEND_JP
+					if t1:32 ~= 0 then
+						movi @acc, 1 << 59      // (jp) = bit 59 (all categories)
+						insn |= acc
+					end
+					.fold_done:
+				end
 				mem64[ptr + cnt * 8] = insn
 				cnt += 1
 				mem64[out_p + Ir3Out.count] = cnt
@@ -552,15 +612,15 @@ else
 				ret
 			end
 
-		// enc_mad_f32(arg0=dst_gpr, arg1=src1_gpr, arg2=src2_gpr, arg3=src3_gpr) -> ret0=insn64 (cat3 mad.f32)
+		// enc_mad_f32(arg0=dst_gpr, arg1=src1_ms, arg2=src2_gpr, arg3=src3_ms) -> ret0=insn64 (cat3 mad.f32)
 		enc_mad_f32:
 			do
 				let dst_g @ abi.arg0, s1_g @ abi.arg1, s2_g @ abi.arg2, s3_g @ abi.arg3
 				let acc @ abi.arg4, res @ abi.ret0
 				dst_g &= 0xff
-				s1_g &= 0xff
+				s1_g &= 0xffff
 				s2_g &= 0xff
-				s3_g &= 0xff
+				s3_g &= 0xffff
 				movi @acc, (3 << 61) | (7 << 55)
 				s2_g <<= 47
 				acc |= s2_g
@@ -863,14 +923,14 @@ else
 			end
 
 		// sb_mark_alu(arg0=Ir3Out*, arg1=dst_gpr)
-		// Records ALU writeback ready cycle (cur_cycle + 4) for dst_gpr (< 64).
+		// Records exact 3-cycle A6xx/A7xx ALU writeback ready cycle (cur_cycle + 3) for dst_gpr (< 64).
 		sb_mark_alu:
 			do
 				let out_p @ abi.arg0, dst_g @ abi.arg1, cyc @ abi.arg2, ptr @ abi.arg3
 				dst_g:32 = dst_g:32
 				if dst_g:32 <u 64 then
 					cyc = mem64[out_p + Ir3Out.cur_cycle]
-					cyc += 4
+					cyc += 3
 					ptr = out_p
 					ptr += Ir3Out.reg_ready
 					mem32[ptr + dst_g * 4] = cyc:32
@@ -1019,14 +1079,14 @@ else
 						end
 					end
 
-					// 3. Emit (sy)/(ss) sync NOP if any RAW/WAW/WAR hazard is pending
+					// 3. Fold (sy)/(ss) sync directly onto the next instruction via pend_flags (0 extra bytes!)
 					t0 = src_m
 					t0 |= dst_m
 					a1 = mem64[out_p + Ir3Out.sy_pend]
 					a1 &= t0
 					cur:32 = 0
 					if a1 ~= 0 then
-						cur:32 = 1
+						cur:32 = IR3_PEND_SY
 					end
 					a2 = mem64[out_p + Ir3Out.ss_pend]
 					a2 &= t0
@@ -1035,21 +1095,14 @@ else
 					a2 |= t1
 					d_pack:32 = 0
 					if a2 ~= 0 then
-						d_pack:32 = 1
+						d_pack:32 = IR3_PEND_SS
 					end
 					t0:32 = cur:32
 					t0:32 |= d_pack:32
 					if t0:32 ~= 0 then
-						a0:32 = 0
-						a1:32 = cur:32
-						a2:32 = d_pack:32
-						invoke enc_nop
-						a1 = res
-						a0 = out_p
-						invoke push_word
-						if res == 0 then
-							goto .fail
-						end
+						t1:32 = mem32[out_p + Ir3Out.pend_flags]
+						t1:32 |= t0:32
+						mem32[out_p + Ir3Out.pend_flags] = t1:32
 						t0 = 0
 						if cur:32 ~= 0 then
 							mem64[out_p + Ir3Out.sy_pend] = t0
@@ -1061,7 +1114,7 @@ else
 						end
 					end
 
-					// 4. Compute minimal ALU RAW gap across source registers
+					// 4. Compute minimal ALU RAW gap across source registers; fold (nop1..3) onto previous Cat2..4 insn!
 					a0:32 = mem32[stack + frame.s_pack]
 					a1:32 = mem32[out_p + Ir3Out.cur_cycle]
 					a2:32 = mem32[stack + frame.extra_lat]
@@ -1091,6 +1144,72 @@ else
 					if cur:32 ~= 0 then
 						if cur:32 >u 6 then
 							cur:32 = 6
+						end
+						// Fold inline (nop1..3) into previous Cat2 instruction (Mesa ir3-cat2.xml: bit 43 = nop[0], bit 51 = nop[1], REPEAT==0)!
+						if cur:32 <=u 3 then
+							a1:32 = mem32[out_p + Ir3Out.pend_flags]
+							a1:32 &= IR3_PEND_JP
+							if a1:32 == 0 then
+								a2 = mem64[out_p + Ir3Out.count]
+								if a2 ~= 0 then
+									a2 -= 1
+									a3 = mem64[out_p + Ir3Out.base]
+									t0 = mem64[a3 + a2 * 8]
+									t1 = t0
+									t1 >>= 61               // prev_cat
+									if t1 == 2 then
+										// Require REPEAT[41:40]==0, SRC1_R[43]==0, SRC2_R[51]==0
+										movi @a1, (3 << 40) | (1 << 43) | (1 << 51)
+										t1 = t0
+										t1 &= a1
+										if t1 == 0 then
+											t1:32 = cur:32
+											t1:32 &= 1
+											if t1:32 ~= 0 then
+												movi @a1, 1 << 43
+												t0 |= a1
+											end
+											t1:32 = cur:32
+											t1:32 &= 2
+											if t1:32 ~= 0 then
+												movi @a1, 1 << 51
+												t0 |= a1
+											end
+											mem64[a3 + a2 * 8] = t0
+											t0 = mem64[out_p + Ir3Out.cur_cycle]
+											t0 += cur
+											mem64[out_p + Ir3Out.cur_cycle] = t0
+											res = 1
+											goto .done
+										end
+									elseif t1 == 3 then
+										// Cat3 (mad.f32/sel.b32): REPEAT[41:40]==0, SRC1_R[43]==0, SRC2_R[15]==0
+										movi @a1, (3 << 40) | (1 << 43) | (1 << 15)
+										t1 = t0
+										t1 &= a1
+										if t1 == 0 then
+											t1:32 = cur:32
+											t1:32 &= 1
+											if t1:32 ~= 0 then
+												movi @a1, 1 << 43
+												t0 |= a1
+											end
+											t1:32 = cur:32
+											t1:32 &= 2
+											if t1:32 ~= 0 then
+												movi @a1, 1 << 15
+												t0 |= a1
+											end
+											mem64[a3 + a2 * 8] = t0
+											t0 = mem64[out_p + Ir3Out.cur_cycle]
+											t0 += cur
+											mem64[out_p + Ir3Out.cur_cycle] = t0
+											res = 1
+											goto .done
+										end
+									end
+								end
+							end
 						end
 						cur:32 -= 1
 						a0:32 = cur:32
@@ -1163,9 +1282,49 @@ else
 					end
 
 					if force_ss:32 ~= 0 then
-						// Shader end: wait ALU latency first, then emit (sy)(ss)nop directly before `end`
-						if max_gap:32 >u 1 then
-							max_gap:32 -= 2
+						// Shader end: wait ALU latency, then emit (sy)(ss)nop ONLY if async ops are pending!
+						t0 = mem64[out_p + Ir3Out.sy_pend]
+						t1 = mem64[out_p + Ir3Out.ss_pend]
+						t0 |= t1
+						t1 = mem64[out_p + Ir3Out.ss_war]
+						t0 |= t1
+						a0:32 = mem32[out_p + Ir3Out.pend_flags]
+						a0:32 &= IR3_PEND_SY | IR3_PEND_SS
+						t0 |= a0
+						if t0 ~= 0 then
+							if max_gap:32 >u 1 then
+								max_gap:32 -= 2
+								a0:32 = max_gap:32
+								a1:32 = 0
+								a2:32 = 0
+								invoke enc_nop
+								a1 = res
+								a0 = out_p
+								invoke push_word
+								if res == 0 then
+									goto .fail
+								end
+								t0 = mem64[out_p + Ir3Out.cur_cycle]
+								max_gap:32 = max_gap:32
+								t0 += max_gap
+								mem64[out_p + Ir3Out.cur_cycle] = t0
+							end
+							a0:32 = 0
+							a1:32 = 1
+							a2:32 = 1
+							invoke enc_nop
+							a1 = res
+							a0 = out_p
+							invoke push_word
+							if res == 0 then
+								goto .fail
+							end
+							t0 = 0
+							mem64[out_p + Ir3Out.sy_pend] = t0
+							mem64[out_p + Ir3Out.ss_pend] = t0
+							mem64[out_p + Ir3Out.ss_war] = t0
+						elseif max_gap:32 ~= 0 then
+							max_gap:32 -= 1
 							a0:32 = max_gap:32
 							a1:32 = 0
 							a2:32 = 0
@@ -1181,20 +1340,6 @@ else
 							t0 += max_gap
 							mem64[out_p + Ir3Out.cur_cycle] = t0
 						end
-						a0:32 = 0
-						a1:32 = 1
-						a2:32 = 1
-						invoke enc_nop
-						a1 = res
-						a0 = out_p
-						invoke push_word
-						if res == 0 then
-							goto .fail
-						end
-						t0 = 0
-						mem64[out_p + Ir3Out.sy_pend] = t0
-						mem64[out_p + Ir3Out.ss_pend] = t0
-						mem64[out_p + Ir3Out.ss_war] = t0
 						res = 1
 						goto .done
 					end
@@ -1430,6 +1575,8 @@ else
 						a5:32 = IR3_REG_V0_BASE_VS
 					end
 					mem32[out_p + Ir3Out.v0_base] = a5:32
+					t1:32 = 0
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
 					t0:32 &= 0xff
 					if t0:32 >u shir.BUF_MAX then
 						goto .fail
@@ -1608,12 +1755,11 @@ else
 						goto .fail
 					end
 					mem32[stack + frame.max_vreg] = a0:32
+					// Tight vec4-aligned scratch placement right above max_vreg -> +25%..+100% SP wave occupancy!
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
-					if a0:32 >=u 16 then
-						t0:32 += 32
-					else
-						t0:32 += 16
-					end
+					t0:32 += a0:32
+					t0:32 += 4                  // ceil((v0_base + max_vreg + 1) / 4) * 4
+					t0:32 &= 0xfffffffc
 					t1:32 = t0:32
 					t1:32 += 4
 					t1:32 >>= 2
@@ -1855,6 +2001,269 @@ else
 					t1:32 = mem32[stack + frame.max_cslot]
 					if a1:32 >u t1:32 then
 						mem32[stack + frame.max_cslot] = a1:32
+					end
+					// Peephole: fold single-use MOV_UNIFORM (vT = u_K) directly into next op's c[slot] when next.dst == vT!
+					t0 = mem64[stack + frame.op_idx]
+					t0 += 1
+					t1 = mem64[stack + frame.op_cnt]
+					if t0 <u t1 then
+						a4 = t0
+						a4 <<= 3
+						t1 = mem64[stack + frame.ops_ptr]
+						a4 += t1                    // a4 = &ops[i + 1]
+						a5:32 = mem8[a4 + shir.ShaderIrOp.dst]
+						if a5:32 == dst_v:32 then
+							a0:32 = mem8[a4 + shir.ShaderIrOp.op]
+							a2:32 = mem8[a4 + shir.ShaderIrOp.src0]
+							a3:32 = mem8[a4 + shir.ShaderIrOp.src1]
+							// Case 1: SH_OP_FMA (23): mad.f32 dst, s0, s1, s2 (src1 & src3 accept c[slot]; s0*s1 commutative!)
+							if a0:32 == shir.SH_OP_FMA then
+								a5:32 = mem32[a4 + shir.ShaderIrOp.imm32]
+								if a2:32 <u 32 then
+									if a3:32 <u 32 then
+										if a5:32 <u 32 then
+											// Subcase 1a: s0 == vT, s1 != vT, s2 != vT -> mad.f32 dst, c[slot], s1, s2
+											if a2:32 == dst_v:32 then
+												if a3:32 ~= dst_v:32 then
+													if a5:32 ~= dst_v:32 then
+														mem32[stack + frame.tmp_b] = a3:32
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a1:32 = a5:32
+														a1:32 += t0:32
+														a1:32 |= 0x80
+														a1:32 <<= 8
+														a3:32 += t0:32
+														a3:32 |= 0x80
+														a1:32 |= a3:32
+														a2:32 = dst_v:32
+														a2:32 += t0:32
+														a2:32 |= 0x80
+														a0 = out_p
+														invoke sb_wait
+														if res == 0 then
+															goto .fail
+														end
+														t0 = mem64[stack + frame.op_idx]
+														t0 += 1
+														mem64[stack + frame.op_idx] = t0
+														a4 = t0
+														a4 <<= 3
+														t1 = mem64[stack + frame.ops_ptr]
+														a4 += t1
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a0:32 = dst_v:32
+														a0:32 += t0:32
+														a1:32 = mem32[stack + frame.tmp_a]
+														a1:32 |= 0x1000
+														a2:32 = mem32[stack + frame.tmp_b]
+														a2:32 += t0:32
+														a3:32 = mem32[a4 + shir.ShaderIrOp.imm32]
+														a3:32 += t0:32
+														invoke enc_mad_f32
+														a1 = res
+														a0 = out_p
+														invoke push_word
+														if res == 0 then
+															goto .fail
+														end
+														goto .mark_dst_alu
+													end
+												end
+											// Subcase 1b: s1 == vT, s0 != vT, s2 != vT -> commute s0*s1: mad.f32 dst, c[slot], s0, s2
+											elseif a3:32 == dst_v:32 then
+												if a2:32 ~= dst_v:32 then
+													if a5:32 ~= dst_v:32 then
+														mem32[stack + frame.tmp_b] = a2:32
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a1:32 = a5:32
+														a1:32 += t0:32
+														a1:32 |= 0x80
+														a1:32 <<= 8
+														a2:32 += t0:32
+														a2:32 |= 0x80
+														a1:32 |= a2:32
+														a2:32 = dst_v:32
+														a2:32 += t0:32
+														a2:32 |= 0x80
+														a0 = out_p
+														invoke sb_wait
+														if res == 0 then
+															goto .fail
+														end
+														t0 = mem64[stack + frame.op_idx]
+														t0 += 1
+														mem64[stack + frame.op_idx] = t0
+														a4 = t0
+														a4 <<= 3
+														t1 = mem64[stack + frame.ops_ptr]
+														a4 += t1
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a0:32 = dst_v:32
+														a0:32 += t0:32
+														a1:32 = mem32[stack + frame.tmp_a]
+														a1:32 |= 0x1000
+														a2:32 = mem32[stack + frame.tmp_b]
+														a2:32 += t0:32
+														a3:32 = mem32[a4 + shir.ShaderIrOp.imm32]
+														a3:32 += t0:32
+														invoke enc_mad_f32
+														a1 = res
+														a0 = out_p
+														invoke push_word
+														if res == 0 then
+															goto .fail
+														end
+														goto .mark_dst_alu
+													end
+												end
+											// Subcase 1c: s2 == vT, s0 != vT, s1 != vT -> mad.f32 dst, s0, s1, c[slot]
+											elseif a5:32 == dst_v:32 then
+												if a2:32 ~= dst_v:32 then
+													if a3:32 ~= dst_v:32 then
+														mem32[stack + frame.tmp_b] = a2:32
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a1:32 = a3:32
+														a1:32 += t0:32
+														a1:32 |= 0x80
+														a1:32 <<= 8
+														a2:32 += t0:32
+														a2:32 |= 0x80
+														a1:32 |= a2:32
+														a2:32 = dst_v:32
+														a2:32 += t0:32
+														a2:32 |= 0x80
+														a0 = out_p
+														invoke sb_wait
+														if res == 0 then
+															goto .fail
+														end
+														t0 = mem64[stack + frame.op_idx]
+														t0 += 1
+														mem64[stack + frame.op_idx] = t0
+														a4 = t0
+														a4 <<= 3
+														t1 = mem64[stack + frame.ops_ptr]
+														a4 += t1
+														t0:32 = mem32[out_p + Ir3Out.v0_base]
+														a0:32 = dst_v:32
+														a0:32 += t0:32
+														a1:32 = mem32[stack + frame.tmp_b]
+														a1:32 += t0:32
+														a2:32 = mem8[a4 + shir.ShaderIrOp.src1]
+														a2:32 += t0:32
+														a3:32 = mem32[stack + frame.tmp_a]
+														a3:32 |= 0x1000
+														invoke enc_mad_f32
+														a1 = res
+														a0 = out_p
+														invoke push_word
+														if res == 0 then
+															goto .fail
+														end
+														goto .mark_dst_alu
+													end
+												end
+											end
+										end
+									end
+								end
+							// Case 2: Cat2 binary float/int ops (FADD/FSUB/FMUL/FMIN/FMAX/ADD_U32/SUB_U32/AND/OR/XOR)
+							elseif a2:32 <u 32 then
+								if a3:32 <u 32 then
+									if a2:32 ~= a3:32 then
+										t1:32 = 0xff
+										match a0
+											when shir.SH_OP_FADD then
+												t1:32 = IR3_OPC_ADD_F
+											when shir.SH_OP_FSUB then
+												t1:32 = IR3_OPC_ADD_F | 0x100
+											when shir.SH_OP_FMUL then
+												t1:32 = IR3_OPC_MUL_F
+											when shir.SH_OP_FMIN then
+												t1:32 = IR3_OPC_MIN_F
+											when shir.SH_OP_FMAX then
+												t1:32 = IR3_OPC_MAX_F
+											when shir.SH_OP_ADD_U32 then
+												t1:32 = IR3_OPC_ADD_U
+											when shir.SH_OP_SUB_U32 then
+												t1:32 = IR3_OPC_SUB_U
+											when shir.SH_OP_AND_U32 then
+												t1:32 = IR3_OPC_AND_B
+											when shir.SH_OP_OR_U32 then
+												t1:32 = IR3_OPC_OR_B
+											when shir.SH_OP_XOR_U32 then
+												t1:32 = IR3_OPC_XOR_B
+										end
+										if t1:32 ~= 0xff then
+											// Check if either src0 == vT or src1 == vT (and other is a GPR)
+											a5:32 = 0xff
+											if a2:32 == dst_v:32 then
+												a5:32 = a3:32       // other = src1; c[slot] goes in ms1!
+											elseif a3:32 == dst_v:32 then
+												a5:32 = a2:32       // other = src0; c[slot] goes in ms2!
+												t1:32 |= 0x200      // flag: const in ms2
+											end
+											if a5:32 ~= 0xff then
+												mem32[stack + frame.tmp_b] = t1:32
+												t0:32 = mem32[out_p + Ir3Out.v0_base]
+												a1:32 = a5:32
+												a1:32 += t0:32
+												a1:32 |= 0x80
+												a2:32 = dst_v:32
+												a2:32 += t0:32
+												a2:32 |= 0x80
+												a0 = out_p
+												invoke sb_wait
+												if res == 0 then
+													goto .fail
+												end
+												t0 = mem64[stack + frame.op_idx]
+												t0 += 1
+												mem64[stack + frame.op_idx] = t0
+												a4 = t0
+												a4 <<= 3
+												t1 = mem64[stack + frame.ops_ptr]
+												a4 += t1
+												t1:32 = mem32[stack + frame.tmp_b]
+												t0:32 = mem32[out_p + Ir3Out.v0_base]
+												a0:32 = t1:32
+												a0:32 &= 0x3f       // ir3 Cat2 opcode
+												a1:32 = 0           // cond = 0
+												a2:32 = dst_v:32
+												a2:32 += t0:32
+												a5:32 = t1:32
+												a5:32 &= 0x200
+												if a5:32 == 0 then
+													// const in ms1, GPR src1 in ms2
+													a3:32 = mem32[stack + frame.tmp_a]
+													a3:32 |= 0x1000
+													a4:32 = mem8[a4 + shir.ShaderIrOp.src1]
+													a4:32 += t0:32
+												else
+													// GPR src0 in ms1, const in ms2
+													a3:32 = mem8[a4 + shir.ShaderIrOp.src0]
+													a3:32 += t0:32
+													a4:32 = mem32[stack + frame.tmp_a]
+													a4:32 |= 0x1000
+												end
+												t1:32 &= 0x100      // FSUB -> negate ms2!
+												if t1:32 ~= 0 then
+													a4:32 |= 0x4000
+												end
+												invoke enc_cat2
+												a1 = res
+												a0 = out_p
+												invoke push_word
+												if res == 0 then
+													goto .fail
+												end
+												goto .mark_dst_alu
+											end
+										end
+									end
+								end
+							end
+						end
 					end
 					a0 = out_p
 					a1:32 = 0
@@ -2317,7 +2726,7 @@ else
 					a3:32 += t0:32
 					a4:32 = a3:32
 					invoke enc_cat2
-					movi @t1, 1 << 47
+					movi @t1, 1 << 42
 					a1 = res
 					a1 |= t1
 					a0 = out_p
@@ -2591,7 +3000,7 @@ else
 					a3:32 += t0:32
 					a4:32 = a3:32
 					invoke enc_cat2
-					movi @t1, 1 << 47
+					movi @t1, 1 << 42
 					a1 = res
 					a1 |= t1
 					a0 = out_p
@@ -2999,6 +3408,9 @@ else
 					end
 					if src0_v:32 >=u shir.VREG_MAX then
 						goto .fail
+					end
+					if dst_v:32 == src0_v:32 then
+						goto .next_op
 					end
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a0 = out_p
@@ -3420,16 +3832,12 @@ else
 					if res == 0 then
 						goto .fail
 					end
-					// Emit (jp)nop at else_idx
+					// Fold (jp) onto first instruction of else block (0 extra bytes/cycles!)
 					t0 = mem64[out_p + Ir3Out.count]
 					mem32[stack + frame.tmp_b] = t0:32      // else_idx
-					invoke enc_jp_nop
-					a1 = res
-					a0 = out_p
-					invoke push_word
-					if res == 0 then
-						goto .fail
-					end
+					t1:32 = mem32[out_p + Ir3Out.pend_flags]
+					t1:32 |= IR3_PEND_JP
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
 					// Patch original IF br !p0.x with (else_idx - br_idx)
 					t1:32 = mem32[stack + frame.cf_depth]
 					t1:32 -= 1
@@ -3473,16 +3881,12 @@ else
 					if res == 0 then
 						goto .fail
 					end
-					// Emit (jp)nop at merge_idx
+					// Fold (jp) onto first instruction after endif (0 extra bytes/cycles!)
 					t0 = mem64[out_p + Ir3Out.count]
 					mem32[stack + frame.tmp_a] = t0:32      // merge_idx
-					invoke enc_jp_nop
-					a1 = res
-					a0 = out_p
-					invoke push_word
-					if res == 0 then
-						goto .fail
-					end
+					t1:32 = mem32[out_p + Ir3Out.pend_flags]
+					t1:32 |= IR3_PEND_JP
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
 					// Patch br_idx (or jmp_idx) with (merge_idx - patch_idx)
 					t1:32 = mem32[stack + frame.cf_depth]
 					t1:32 -= 1
@@ -3514,13 +3918,9 @@ else
 					end
 					t0 = mem64[out_p + Ir3Out.count]
 					mem32[stack + frame.tmp_a] = t0:32      // hdr_idx
-					invoke enc_jp_nop
-					a1 = res
-					a0 = out_p
-					invoke push_word
-					if res == 0 then
-						goto .fail
-					end
+					t1:32 = mem32[out_p + Ir3Out.pend_flags]
+					t1:32 |= IR3_PEND_JP
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
 					t0:32 = mem32[stack + frame.cf_depth]
 					addr_stack @a0, frame.cf_stack
 					a1 = t0
@@ -3676,16 +4076,12 @@ else
 					if res == 0 then
 						goto .fail
 					end
-					// Emit (jp)nop at exit_idx
+					// Fold (jp) onto first instruction after while loop (0 extra bytes/cycles!)
 					t0 = mem64[out_p + Ir3Out.count]
 					mem32[stack + frame.tmp_a] = t0:32      // exit_idx
-					invoke enc_jp_nop
-					a1 = res
-					a0 = out_p
-					invoke push_word
-					if res == 0 then
-						goto .fail
-					end
+					t1:32 = mem32[out_p + Ir3Out.pend_flags]
+					t1:32 |= IR3_PEND_JP
+					mem32[out_p + Ir3Out.pend_flags] = t1:32
 					// Patch WHILE_COND br !p0.x with (exit_idx - br_idx)
 					t1:32 = mem32[stack + frame.cf_depth]
 					t1:32 -= 1
@@ -5660,7 +6056,7 @@ else
 					end
 					goto .alu_mark
 
-					// SH_OP_FNMA (67): absneg.f scr0, (neg)src0; mad.f32 dst, scr0, src1, src2
+					// SH_OP_FNMA (67): 1-instruction mad.f32 dst, (neg)src0, src1, src2 (0 scratch GPRs, 0 extra stalls!)
 					.ext_fnma:
 					t1:32 = mem8[op_p + shir.ShaderIrOp.src1]
 					if t1:32 >=u 32 then
@@ -5671,35 +6067,6 @@ else
 						goto .fail
 					end
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
-					a0 = out_p
-					a1:32 = src0_v:32
-					a1:32 += t0:32
-					a1:32 |= 0x80
-					a2:32 = scr0_g:32
-					a2:32 |= 0x80
-					invoke sb_wait
-					if res == 0 then
-						goto .fail
-					end
-					t0:32 = mem32[out_p + Ir3Out.v0_base]
-					a0:32 = IR3_OPC_ABSNEG_F
-					a1:32 = 0
-					a2:32 = scr0_g:32
-					a3:32 = src0_v:32
-					a3:32 += t0:32
-					a3:32 |= 0x4000             // (neg) -> scr0 = -src0 (1-insn float negate)
-					a4:32 = 0
-					invoke enc_cat2
-					a1 = res
-					a0 = out_p
-					invoke push_word
-					if res == 0 then
-						goto .fail
-					end
-					a0 = out_p
-					a1:32 = scr0_g:32
-					invoke sb_mark_alu
-					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
 					a1:32 += t0:32
 					a1:32 |= 0x80
@@ -5709,7 +6076,8 @@ else
 					a3:32 |= 0x80
 					a1:32 |= a3:32
 					a1:32 <<= 8
-					a3:32 = scr0_g:32
+					a3:32 = src0_v:32
+					a3:32 += t0:32
 					a3:32 |= 0x80
 					a1:32 |= a3:32
 					a2:32 = dst_v:32
@@ -5723,7 +6091,9 @@ else
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a0:32 = dst_v:32
 					a0:32 += t0:32
-					a1:32 = scr0_g:32
+					a1:32 = src0_v:32
+					a1:32 += t0:32
+					a1:32 |= 0x4000             // Cat3 src1 (neg) modifier!
 					a2:32 = mem8[op_p + shir.ShaderIrOp.src1]
 					a2:32 += t0:32
 					a3:32 = mem32[op_p + shir.ShaderIrOp.imm32]

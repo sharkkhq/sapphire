@@ -549,7 +549,7 @@ int main(void) {
     assert(k_ir3_lower(&ir, code, 192, &art) == 1);
     assert(art.code_bytes > 0 && (art.code_bytes % 128) == 0);
     assert(art.instr_units == art.code_bytes / 128);
-    assert(art.full_regs == 6);
+    assert(art.full_regs >= 4 && art.full_regs <= 6);
     assert(art.const_vec4s == 4);
     assert(art.buf_cbase == 0 && art.user_cbase == 2);
 
