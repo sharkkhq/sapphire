@@ -1,0 +1,2707 @@
+// std/bifrost/driver_amd.asm — Layer 2: Raw Bare-Metal AMD RDNA 2/3 Bifrost Driver (Linux AMDGPU DRM)
+// Zero libc, zero Mesa, zero Vulkan, zero OpenGL, zero hidden globals, 0 bytes emitted on import.
+// Drives AMDGPU_HW_IP_GFX + AMDGPU_HW_IP_COMPUTE directly via raw PM4 command streams (`std/gpu/backend/amd_drm.asm`).
+// On non-sysv_x64 targets, exposes a clean 0-byte-import stub returning Status.UNSUPPORTED so
+// cross-platform code compiles uniformly across all 6 ABI profiles.
+
+module_version 1, 0, 0
+
+import "types.asm" as bt
+import "core.asm" as core
+import "transport.asm" as xport
+
+if_abi sysv_x64
+	import "../gpu/types.asm" as gt
+	import "../gpu/mem.asm" as gmem
+	import "../gpu/amd/pm4.asm" as apm4
+	import "../gpu/amd/compute.asm" as acs
+	import "../gpu/amd/cmd.asm" as acmd
+	import "../gpu/amd/gfx.asm" as agfx
+	import "../gpu/amd/cmd_gfx.asm" as agcmd
+	import "../gpu/drm/amdgpu_rt.asm" as amdgpu
+	import "../gpu/backend/amd_drm.asm" as amd
+
+	AMD_SHADER_SLAB_BYTES = 2 * 1024 * 1024
+	AMD_PIPE_COMPUTE = 1
+	AMD_PIPE_GFX = 2
+
+	// Resident AMD compute or 3D graphics pipeline record (128 bytes)
+	struct AmdPipe, layout=c
+		gpipe: gt.GpuPipeline // +0..87 (88B; compute GpuPipeline or VS code_buf/meta)
+		fs_va: u64            // +88    FS machine code GPU VA
+		fs_vgprs: u32         // +96    FS FULLREGS
+		vs_params: u32        // +100   VS CONSTVEC4S
+		cull: u32             // +104   GPU_CULL_*
+		pass_flags: u32       // +108   blend & depth-write GPU_PASS_* bits
+		vb_stride: u32        // +112   bytes per vertex
+		color_swap: u32       // +116   GPU_COLOR_*
+		kind: u32             // +120   AMD_PIPE_COMPUTE or AMD_PIPE_GFX
+		_pad0: u32            // +124
+	end
+	assert AmdPipe.SIZE == 128
+	assert AmdPipe.fs_va == 88
+	assert AmdPipe.kind == 120
+
+	// Caller-owned AMD driver state carved from DeviceDesc.mem (560 bytes)
+	struct AmdState, layout=c
+		res_tbl: bt.ResTable        // +0..31    (32B)
+		amd_dev: amd.GpuDevice      // +32..247  (216B)
+		shader_slab: gt.GpuSlab     // +248..295 (48B)
+		shader_arena: gt.GpuArena   // +296..343 (48B)
+		cur_pass: gt.GpuRenderPass  // +344..471 (128B)
+		pipes_ptr: u64              // +472      caller-sized AmdPipe[pipe_cap]
+		pipe_cap: u32               // +480
+		pipe_next: u32              // +484
+		pass_started: u32           // +488
+		cur_queue: u32              // +492
+		vs_unif_va: u64             // +496
+		fs_unif_va: u64             // +504
+		node_index: u32             // +512
+		is_discrete: u32            // +516
+		_pad0: u64[5]               // +520..559
+	end
+	assert AmdState.SIZE == 560
+	assert AmdState.amd_dev == 32
+	assert AmdState.shader_slab == 248
+	assert AmdState.cur_pass == 344
+	assert AmdState.pipes_ptr == 472
+end
+
+// ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
+
+// hydro: function get_ops(out_ops: *bt.DriverOps)
+contract get_ops
+	inputs    abi.arg0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function open(dev: *bt.Device, desc: *const bt.DeviceDesc): i32
+contract open
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// hydro: function close(dev: *bt.Device): i32
+contract close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+// hydro: function caps(dev: *const bt.Device, out_caps: *bt.Caps): i32
+contract caps
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function export_dmabuf(dev: *bt.Device, slab: *const bt.Slab, out_fd: *i32): i32
+contract export_dmabuf
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+if_abi sysv_x64
+	contract alloc_slab
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract free_slab
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract sync_host
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract new_buffer
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract free_buffer
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 352
+		stack_net 0
+	end
+
+	contract new_texture
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract free_texture
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 352
+		stack_net 0
+	end
+
+	contract new_compute
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract new_gfx
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract free_pipeline
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract begin
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract finish
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract bind
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract constants
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract begin_pass
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract viewport
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract scissor
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract draw
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract draw_indirect
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract end_pass
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract dispatch
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 560
+		stack_net 0
+	end
+
+	contract dispatch_indirect
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract copy
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract barrier
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract timestamp
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract submit
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract submit_batch
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract wait
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract poll
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _fmt_to_swap
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _cb_load
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _cb_store
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
+region text, align=16
+
+if_abi sysv_x64
+
+	_fmt_to_swap:
+		do
+			let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			t0:32 = fmt:32
+			r0 = gt.GPU_COLOR_RGBA8
+			match t0
+				when bt.Format.BGRA8 then
+					r0 = gt.GPU_COLOR_BGRA8
+				when bt.Format.RGBA16F then
+					r0 = gt.GPU_COLOR_RGBA16F
+				when bt.Format.R32U then
+					r0 = gt.GPU_COLOR_R32_UINT
+				when bt.Format.NONE then
+					movi @r0, gt.GPU_COLOR_NONE
+			end
+			ret
+		end
+
+	// _cb_load(cmd: arg0, out_cb: arg1) — copy bt.Cmd ring cursor into gt.GpuCmdBuf
+	_cb_load:
+		do
+			let cmd @ abi.arg0, cb @ abi.arg1, t0 @ abi.t0
+			t0 = mem64[cmd + bt.Cmd.ib_gpu_va]
+			mem64[cb + gt.GpuCmdBuf.ib_gpu_va] = t0
+			t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+			mem64[cb + gt.GpuCmdBuf.ib_cpu_va] = t0
+			t0 = mem64[cmd + bt.Cmd.ib_cap]
+			mem64[cb + gt.GpuCmdBuf.ib_cap_bytes] = t0
+			t0 = mem64[cmd + bt.Cmd.cursor]
+			mem64[cb + gt.GpuCmdBuf.cursor_bytes] = t0
+			t0 = 0
+			mem32[cb + gt.GpuCmdBuf.dispatch_count] = t0:32
+			t0:32 = mem32[cmd + bt.Cmd.flags]
+			mem32[cb + gt.GpuCmdBuf.flags] = t0:32
+			t0:32 = mem32[cmd + bt.Cmd.err]
+			mem32[cb + gt.GpuCmdBuf.err] = t0:32
+			t0 = 0
+			mem32[cb + gt.GpuCmdBuf._pad0] = t0:32
+			ret
+		end
+
+	// _cb_store(cmd: arg0, cb: arg1) — sync updated cursor & sticky err back to bt.Cmd
+	_cb_store:
+		do
+			let cmd @ abi.arg0, cb @ abi.arg1, t0 @ abi.t0
+			t0 = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
+			mem64[cmd + bt.Cmd.cursor] = t0
+			t0:32 = mem32[cb + gt.GpuCmdBuf.err]
+			mem32[cmd + bt.Cmd.err] = t0:32
+			ret
+		end
+
+	get_ops:
+		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, close
+			mem64[out + bt.DriverOps.close] = fn_p
+			addr.near @fn_p, caps
+			mem64[out + bt.DriverOps.caps] = fn_p
+			addr.near @fn_p, alloc_slab
+			mem64[out + bt.DriverOps.alloc_slab] = fn_p
+			addr.near @fn_p, free_slab
+			mem64[out + bt.DriverOps.free_slab] = fn_p
+			addr.near @fn_p, sync_host
+			mem64[out + bt.DriverOps.sync_host] = fn_p
+			addr.near @fn_p, new_buffer
+			mem64[out + bt.DriverOps.new_buffer] = fn_p
+			addr.near @fn_p, free_buffer
+			mem64[out + bt.DriverOps.free_buffer] = fn_p
+			addr.near @fn_p, new_texture
+			mem64[out + bt.DriverOps.new_texture] = fn_p
+			addr.near @fn_p, free_texture
+			mem64[out + bt.DriverOps.free_texture] = fn_p
+			addr.near @fn_p, new_compute
+			mem64[out + bt.DriverOps.new_compute] = fn_p
+			addr.near @fn_p, new_gfx
+			mem64[out + bt.DriverOps.new_gfx] = fn_p
+			addr.near @fn_p, free_pipeline
+			mem64[out + bt.DriverOps.free_pipeline] = fn_p
+			addr.near @fn_p, begin
+			mem64[out + bt.DriverOps.begin] = fn_p
+			addr.near @fn_p, finish
+			mem64[out + bt.DriverOps.finish] = fn_p
+			addr.near @fn_p, bind
+			mem64[out + bt.DriverOps.bind] = fn_p
+			addr.near @fn_p, constants
+			mem64[out + bt.DriverOps.constants] = fn_p
+			addr.near @fn_p, begin_pass
+			mem64[out + bt.DriverOps.begin_pass] = fn_p
+			addr.near @fn_p, viewport
+			mem64[out + bt.DriverOps.viewport] = fn_p
+			addr.near @fn_p, scissor
+			mem64[out + bt.DriverOps.scissor] = fn_p
+			addr.near @fn_p, draw
+			mem64[out + bt.DriverOps.draw] = fn_p
+			addr.near @fn_p, draw_indirect
+			mem64[out + bt.DriverOps.draw_indirect] = fn_p
+			addr.near @fn_p, end_pass
+			mem64[out + bt.DriverOps.end_pass] = fn_p
+			addr.near @fn_p, dispatch
+			mem64[out + bt.DriverOps.dispatch] = fn_p
+			addr.near @fn_p, dispatch_indirect
+			mem64[out + bt.DriverOps.dispatch_indirect] = fn_p
+			addr.near @fn_p, copy
+			mem64[out + bt.DriverOps.copy] = fn_p
+			addr.near @fn_p, barrier
+			mem64[out + bt.DriverOps.barrier] = fn_p
+			addr.near @fn_p, timestamp
+			mem64[out + bt.DriverOps.timestamp] = fn_p
+			addr.near @fn_p, submit
+			mem64[out + bt.DriverOps.submit] = fn_p
+			addr.near @fn_p, submit_batch
+			mem64[out + bt.DriverOps.submit_batch] = fn_p
+			addr.near @fn_p, wait
+			mem64[out + bt.DriverOps.wait] = fn_p
+			addr.near @fn_p, poll
+			mem64[out + bt.DriverOps.poll] = fn_p
+			ret
+		end
+
+	open:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, desc @ abi.s1, st @ abi.s2, cur @ abi.s3, rcap @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adps: bt.Adapter[8], cnt: u32, pbuf: u8[24], pcap: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				t0 = mem64[desc + bt.DeviceDesc.mem]
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @r0, 4096
+				if t1 <u r0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				st := t0
+				a0 := st
+				movi @a1, AmdState.SIZE
+				invoke core._zero
+
+				// Carve caller-sized ResTable (0 artificial cap)
+				rcap = 0
+				t0:32 = mem32[desc + bt.DeviceDesc.max_buffers]
+				rcap += t0
+				t0:32 = mem32[desc + bt.DeviceDesc.max_textures]
+				rcap += t0
+				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+				rcap += t0
+				t0:32 = mem32[desc + bt.DeviceDesc.max_slabs]
+				rcap += t0
+				if rcap == 0 then
+					rcap = 64
+				end
+
+				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+				if t0:32 == 0 then
+					t0 = 32
+				end
+				mem32[stack + frame.pcap] = t0:32
+
+				cur = AmdState.SIZE
+				cur += 63
+				cur &= -64
+				t0 = rcap
+				t0 <<= 6
+				t1 = cur
+				t1 += t0
+				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if t1 >=u r0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				a0 := st
+				a1 = st
+				a1 += cur
+				a2 := rcap
+				invoke core.table_init
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				t0 = rcap
+				t0 <<= 6
+				cur += t0
+				cur += 63
+				cur &= -64
+
+				// Carve AmdPipe[pcap]
+				t0:32 = mem32[stack + frame.pcap]
+				t1 = t0
+				t1 <<= 7
+				r0 = cur
+				r0 += t1
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if r0 >u t1 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t1 = st
+				t1 += cur
+				mem64[st + AmdState.pipes_ptr] = t1
+				mem32[st + AmdState.pipe_cap] = t0:32
+				t0 = 0
+				mem32[st + AmdState.pipe_next] = t0:32
+				mem64[dev + bt.Device.mem_used] = r0
+
+				// Pick target DRM render node: explicit path_cstr, or best scored AMD adapter
+				t1 = mem64[desc + bt.DeviceDesc.path_cstr]
+				if t1 ~= 0 then
+					a0 = st
+					a0 += AmdState.amd_dev
+					a1 := t1
+					invoke amd.dev_open_path
+					if r0 ~= 0 then
+						r0 = bt.Status.NO_DEVICE
+						goto .done
+					end
+					goto .opened
+				end
+
+				// Enumerate & score adapters according to desc.power (HIGH -> RX 6700 XT, LOW -> 610M)
+				addr_stack @a0, frame.adps
+				a1 = 8
+				a2:32 = mem32[desc + bt.DeviceDesc.power]
+				addr_stack @a3, frame.cnt
+				invoke xport.adapters
+				if r0 ~= bt.Status.OK then
+					r0 = bt.Status.NO_DEVICE
+					goto .done
+				end
+
+				// Select matching AMD adapter (respecting optional adapter_index)
+				t0 = 0
+				t1:32 = mem32[stack + frame.cnt]
+				rcap:32 = mem32[desc + bt.DeviceDesc.adapter_index]
+				.find_amd:
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.NO_DEVICE
+					goto .done
+				end
+				cur = t0
+				cur <<= 6
+				addr_stack @r0, frame.adps
+				r0 += cur
+				cur:32 = mem32[r0 + bt.Adapter.kind]
+				if cur:32 == bt.BackendKind.AMD then
+					if rcap:32 == 0 then
+						cur:32 = mem32[r0 + bt.Adapter.node_index]
+						mem32[st + AmdState.node_index] = cur:32
+						t1:32 = mem32[r0 + bt.Adapter.flags]
+						t1:32 &= bt.CapFlags.DISCRETE
+						mem32[st + AmdState.is_discrete] = t1:32
+						a0:32 = cur:32
+						addr_stack @a1, frame.pbuf
+						a2 = 24
+						invoke xport.drm_render_path
+						a0 = st
+						a0 += AmdState.amd_dev
+						addr_stack @a1, frame.pbuf
+						invoke amd.dev_open_path
+						if r0 ~= 0 then
+							r0 = bt.Status.NO_DEVICE
+							goto .done
+						end
+						goto .opened
+					end
+					rcap:32 -= 1
+				end
+				t0:32 += 1
+				goto .find_amd
+
+				.opened:
+				// Allocate 2 MiB GPU shader code slab + linear arena
+				a0 = st
+				a0 += AmdState.amd_dev
+				movi @a1, AMD_SHADER_SLAB_BYTES
+				movi @a2, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_SHADER_CODE
+				a3 = st
+				a3 += AmdState.shader_slab
+				invoke amd.slab_alloc
+				if r0 ~= 0 then
+					a0 = st
+					a0 += AmdState.amd_dev
+					invoke amd.dev_close
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 = st
+				a0 += AmdState.shader_arena
+				a1 = st
+				a1 += AmdState.shader_slab
+				invoke gmem.arena_init
+
+				// Populate Device header
+				mem64[dev + bt.Device.state] = st
+				mem64[dev + bt.Device.mem] = st
+				t0 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				mem64[dev + bt.Device.mem_bytes] = t0
+				t0 = bt.BackendKind.AMD
+				mem32[dev + bt.Device.kind] = t0:32
+				t0:32 = mem32[desc + bt.DeviceDesc.flags]
+				mem32[dev + bt.Device.flags] = t0:32
+				t0 = mem64[desc + bt.DeviceDesc.user_ctx]
+				mem64[dev + bt.Device.user_ctx] = t0
+				mem64[dev + bt.Device.res_table] = st
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.cap]
+				mem32[dev + bt.Device.res_cap] = t0:32
+				t0 = 0
+				mem32[dev + bt.Device.res_alive] = t0:32
+				mem32[dev + bt.Device.lost] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	close:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let dev @ abi.s0, st @ abi.s1
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0 = mem64[st + AmdState.shader_slab + gt.GpuSlab.size]
+				if t0 ~= 0 then
+					a0 = st
+					a0 += AmdState.amd_dev
+					a1 = st
+					a1 += AmdState.shader_slab
+					invoke amd.slab_free
+				end
+				a0 = st
+				a0 += AmdState.amd_dev
+				invoke amd.dev_close
+				t0 = 0
+				mem64[dev + bt.Device.state] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	caps:
+		do
+			let dev @ abi.arg0, out @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if out == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t1 = mem64[dev + bt.Device.state]
+			if t1 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = bt.BackendKind.AMD
+			mem32[out + bt.Caps.kind] = t0:32
+			t0 = 0x1002
+			mem32[out + bt.Caps.vendor_id] = t0:32
+			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
+			mem32[out + bt.Caps.device_id] = t0:32
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS
+			r0:32 = mem32[t1 + AmdState.is_discrete]
+			if r0:32 ~= 0 then
+				t0 |= bt.CapFlags.DISCRETE
+			end
+			mem32[out + bt.Caps.flags] = t0:32
+			t0 = mem64[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.vram_bytes]
+			mem64[out + bt.Caps.vram_bytes] = t0
+			t0 = mem64[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.clock_freq_hz]
+			mem64[out + bt.Caps.clock_hz] = t0
+			t0 = 32
+			mem32[out + bt.Caps.wave_size] = t0:32
+			t0 = 1024
+			mem32[out + bt.Caps.max_wg_size] = t0:32
+			t0 = 4
+			mem32[out + bt.Caps.max_mrts] = t0:32
+			t0 = 256
+			mem32[out + bt.Caps.max_push_bytes] = t0:32
+			t0 = 256
+			mem32[out + bt.Caps.min_buf_align] = t0:32
+			mem32[out + bt.Caps.tex_pitch_align] = t0:32
+			mem32[out + bt.Caps.shader_align] = t0:32
+			t0 = 0
+			mem32[out + bt.Caps._pad0] = t0:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	export_dmabuf:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let st @ abi.s0, out_fd @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(gs: gt.GpuSlab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[a0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				out_fd := a2
+				// Mirror bt.Slab into gt.GpuSlab (handle at +24)
+				t0 = mem64[a1 + bt.Slab.gpu_va]
+				mem64[stack + frame.gs + gt.GpuSlab.gpu_va] = t0
+				t0 = mem64[a1 + bt.Slab.cpu_va]
+				mem64[stack + frame.gs + gt.GpuSlab.cpu_va] = t0
+				t0 = mem64[a1 + bt.Slab.size]
+				mem64[stack + frame.gs + gt.GpuSlab.size] = t0
+				t0:32 = mem32[a1 + bt.Slab.handle]
+				mem32[stack + frame.gs + gt.GpuSlab.handle] = t0:32
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.gs
+				invoke amd.slab_export_dmabuf
+				if r0 <s 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				mem32[out_fd] = r0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	alloc_slab:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, st @ abi.s1, bytes @ abi.s2, out @ abi.s3, mflags @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gs: gt.GpuSlab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				bytes := a1
+				mflags:32 = a2:32
+				out := a3
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Translate bt.Mem flags -> gt.GPU_MEM_* flags
+				t0 = gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF
+				t1:32 = mflags:32
+				t1:32 &= bt.Mem.EXPORT
+				if t1:32 ~= 0 then
+					t0 |= gt.GPU_MEM_EXPORTABLE
+				end
+				t1:32 = mflags:32
+				t1:32 &= bt.Mem.CMD
+				if t1:32 ~= 0 then
+					t0 |= gt.GPU_MEM_CMD_BUFFER
+				end
+				t1:32 = mflags:32
+				t1:32 &= bt.Mem.SHADER
+				if t1:32 ~= 0 then
+					t0 |= gt.GPU_MEM_SHADER_CODE
+				end
+
+				a0 = st
+				a0 += AmdState.amd_dev
+				a1 := bytes
+				a2:32 = t0:32
+				addr_stack @a3, frame.gs
+				invoke amd.slab_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				t0 = mem64[stack + frame.gs + gt.GpuSlab.gpu_va]
+				mem64[out + bt.Slab.gpu_va] = t0
+				t0 = mem64[stack + frame.gs + gt.GpuSlab.cpu_va]
+				mem64[out + bt.Slab.cpu_va] = t0
+				t0 = mem64[stack + frame.gs + gt.GpuSlab.size]
+				mem64[out + bt.Slab.size] = t0
+				t0:32 = mem32[stack + frame.gs + gt.GpuSlab.handle]
+				mem32[out + bt.Slab.handle] = t0:32
+				t0:32 = mem32[stack + frame.gs + gt.GpuSlab.resource]
+				mem32[out + bt.Slab.aux] = t0:32
+				mem32[out + bt.Slab.mem] = mflags:32
+				t0 = bt.BackendKind.AMD
+				mem32[out + bt.Slab.tag] = t0:32
+				mem64[out + bt.Slab.owner] = dev
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_slab:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let st @ abi.s0, slab @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(gs: gt.GpuSlab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[a0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				slab := a1
+				t0 = mem64[slab + bt.Slab.size]
+				if t0 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0 = mem64[slab + bt.Slab.gpu_va]
+				mem64[stack + frame.gs + gt.GpuSlab.gpu_va] = t0
+				t0 = mem64[slab + bt.Slab.cpu_va]
+				mem64[stack + frame.gs + gt.GpuSlab.cpu_va] = t0
+				t0 = mem64[slab + bt.Slab.size]
+				mem64[stack + frame.gs + gt.GpuSlab.size] = t0
+				t0:32 = mem32[slab + bt.Slab.handle]
+				mem32[stack + frame.gs + gt.GpuSlab.handle] = t0:32
+				t0:32 = mem32[slab + bt.Slab.aux]
+				mem32[stack + frame.gs + gt.GpuSlab.resource] = t0:32
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.gs
+				invoke amd.slab_free
+				t0 = 0
+				mem64[slab + bt.Slab.gpu_va] = t0
+				mem64[slab + bt.Slab.cpu_va] = t0
+				mem64[slab + bt.Slab.size] = t0
+				mem32[slab + bt.Slab.handle] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	sync_host:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let r0 @ abi.ret0
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = mem64[a0 + bt.Device.state]
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 += AmdState.amd_dev
+				invoke amd.slab_sync_host
+				.done:
+			end
+			ret
+		end
+
+	new_buffer:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, slab_p @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[desc + bt.BufferDesc.size]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				slab_p = mem64[desc + bt.BufferDesc.slab]
+				if slab_p == 0 then
+					a0 := dev
+					a1 := t0
+					a2:32 = mem32[desc + bt.BufferDesc.mem]
+					addr_stack @a3, frame.tmp_slab
+					invoke alloc_slab
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					addr_stack @slab_p, frame.tmp_slab
+				else
+					t1 = mem64[slab_p + bt.Slab.size]
+					if t0 >u t1 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+				end
+
+				a0 := st
+				a1 = bt.ResKind.BUFFER
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					t0 = mem64[desc + bt.BufferDesc.slab]
+					if t0 == 0 then
+						a0 := dev
+						addr_stack @a1, frame.tmp_slab
+						invoke free_slab
+					end
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				t0 = mem64[slab_p + bt.Slab.gpu_va]
+				mem64[out + bt.Buffer.gpu_va] = t0
+				t0 = mem64[slab_p + bt.Slab.cpu_va]
+				mem64[out + bt.Buffer.cpu_va] = t0
+				t0 = mem64[desc + bt.BufferDesc.size]
+				mem64[out + bt.Buffer.size] = t0
+				t1 = 0
+				mem64[out + bt.Buffer.offset] = t1
+				t0 = mem64[stack + frame.h]
+				mem64[out + bt.Buffer.handle] = t0
+				t1:32 = mem32[desc + bt.BufferDesc.mem]
+				mem32[out + bt.Buffer.mem] = t1:32
+
+				// Record owned GEM handle + slab size in ResSlot for clean free_buffer
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.BUFFER
+				invoke core.table_get
+				if r0 ~= 0 then
+					t0 = mem64[slab_p + bt.Slab.gpu_va]
+					mem64[r0 + bt.ResSlot.va] = t0
+					t0 = mem64[slab_p + bt.Slab.cpu_va]
+					mem64[r0 + bt.ResSlot.cpu_va] = t0
+					t0 = mem64[slab_p + bt.Slab.size]
+					mem64[r0 + bt.ResSlot.size] = t0
+					t0 = mem64[desc + bt.BufferDesc.slab]
+					if t0 == 0 then
+						t0:32 = mem32[stack + frame.tmp_slab + bt.Slab.handle]
+						mem64[r0 + bt.ResSlot.aux0] = t0
+					end
+				end
+
+				t0 = mem64[desc + bt.BufferDesc.init_data]
+				t1 = mem64[desc + bt.BufferDesc.init_bytes]
+				if t0 ~= 0 then
+					if t1 >u 0 then
+						r0 = mem64[out + bt.Buffer.size]
+						if t1 >u r0 then
+							t1 := r0
+						end
+						a0 = mem64[out + bt.Buffer.cpu_va]
+						a1 := t0
+						a2 := t1
+						invoke core._copy
+					end
+				end
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_buffer:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, st @ abi.s1, buf @ abi.s2
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				buf := a1
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[buf + bt.Buffer.handle]
+				a2 = bt.ResKind.BUFFER
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.aux0]
+				if t0 ~= 0 then
+					mem32[stack + frame.sl + bt.Slab.handle] = t0:32
+					t0 = mem64[r0 + bt.ResSlot.va]
+					mem64[stack + frame.sl + bt.Slab.gpu_va] = t0
+					t0 = mem64[r0 + bt.ResSlot.cpu_va]
+					mem64[stack + frame.sl + bt.Slab.cpu_va] = t0
+					t0 = mem64[r0 + bt.ResSlot.size]
+					mem64[stack + frame.sl + bt.Slab.size] = t0
+					a0 := dev
+					addr_stack @a1, frame.sl
+					invoke free_slab
+				end
+				a0 := st
+				a1 = mem64[buf + bt.Buffer.handle]
+				a2 = bt.ResKind.BUFFER
+				invoke core.table_free
+				t0 = 0
+				mem64[buf + bt.Buffer.handle] = t0
+				mem64[buf + bt.Buffer.gpu_va] = t0
+				mem64[buf + bt.Buffer.cpu_va] = t0
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	new_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0:32 = mem32[desc + bt.TextureDesc.format]
+				invoke core.format_bpp
+				if r0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// 256-byte linear pitch alignment for GFX10.3 CB & DMA-BUF
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				pitch = t0
+				pitch *= r0
+				pitch += 255
+				pitch &= -256
+
+				// For Z32_FLOAT (SW_64KB_Z) align height up to 16 and total to 64 KiB
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				t0:32 = mem32[desc + bt.TextureDesc.format]
+				if t0:32 == bt.Format.D32F then
+					t1 += 15
+					t1 &= -16
+				end
+				t0 = pitch
+				t0 *= t1
+				t1:32 = mem32[desc + bt.TextureDesc.format]
+				if t1:32 == bt.Format.D32F then
+					movi @t1, 65535
+					t0 += t1
+					movi @t1, -65536
+					t0 &= t1
+				end
+				mem64[stack + frame.total] = t0
+
+				t1 = mem64[desc + bt.TextureDesc.slab]
+				if t1 == 0 then
+					a0 := dev
+					a1 := t0
+					a2:32 = mem32[desc + bt.TextureDesc.mem]
+					addr_stack @a3, frame.tmp_slab
+					invoke alloc_slab
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					addr_stack @t1, frame.tmp_slab
+				end
+				mem64[stack + frame.slab_p] = t1
+
+				a0 := st
+				a1 = bt.ResKind.TEXTURE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					t0 = mem64[desc + bt.TextureDesc.slab]
+					if t0 == 0 then
+						a0 := dev
+						addr_stack @a1, frame.tmp_slab
+						invoke free_slab
+					end
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				t1 = mem64[stack + frame.slab_p]
+				t0 = mem64[t1 + bt.Slab.gpu_va]
+				mem64[out + bt.Texture.gpu_va] = t0
+				t0 = mem64[t1 + bt.Slab.cpu_va]
+				mem64[out + bt.Texture.cpu_va] = t0
+				t0 = mem64[stack + frame.h]
+				mem64[out + bt.Texture.handle] = t0
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				mem32[out + bt.Texture.width] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.height]
+				mem32[out + bt.Texture.height] = t0:32
+				mem32[out + bt.Texture.pitch] = pitch:32
+				t0:32 = mem32[desc + bt.TextureDesc.format]
+				mem32[out + bt.Texture.format] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.mem]
+				mem32[out + bt.Texture.mem] = t0:32
+				t0 = 1
+				mem32[out + bt.Texture.mip_levels] = t0:32
+
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 ~= 0 then
+					t0 = mem64[out + bt.Texture.gpu_va]
+					mem64[r0 + bt.ResSlot.va] = t0
+					t0 = mem64[out + bt.Texture.cpu_va]
+					mem64[r0 + bt.ResSlot.cpu_va] = t0
+					t0 = mem64[stack + frame.total]
+					mem64[r0 + bt.ResSlot.size] = t0
+					t0:32 = mem32[out + bt.Texture.width]
+					mem32[r0 + bt.ResSlot.w] = t0:32
+					t0:32 = mem32[out + bt.Texture.height]
+					mem32[r0 + bt.ResSlot.h] = t0:32
+					// Pack pitch (lo32) | format (hi32) into aux1
+					t0:32 = mem32[out + bt.Texture.format]
+					t0 <<= 32
+					t0 |= pitch
+					mem64[r0 + bt.ResSlot.aux1] = t0
+					t0 = mem64[desc + bt.TextureDesc.slab]
+					if t0 == 0 then
+						t0:32 = mem32[stack + frame.tmp_slab + bt.Slab.handle]
+						mem64[r0 + bt.ResSlot.aux0] = t0
+					end
+				end
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, st @ abi.s1, tex @ abi.s2
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				tex := a1
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.aux0]
+				if t0 ~= 0 then
+					mem32[stack + frame.sl + bt.Slab.handle] = t0:32
+					t0 = mem64[r0 + bt.ResSlot.va]
+					mem64[stack + frame.sl + bt.Slab.gpu_va] = t0
+					t0 = mem64[r0 + bt.ResSlot.cpu_va]
+					mem64[stack + frame.sl + bt.Slab.cpu_va] = t0
+					t0 = mem64[r0 + bt.ResSlot.size]
+					mem64[stack + frame.sl + bt.Slab.size] = t0
+					a0 := dev
+					addr_stack @a1, frame.sl
+					invoke free_slab
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_free
+				t0 = 0
+				mem64[tex + bt.Texture.handle] = t0
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	new_compute:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sd: gt.GpuShaderDesc), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.pipe_next]
+				t1:32 = mem32[st + AmdState.pipe_cap]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				ap = t0
+				ap <<= 7
+				t1 = mem64[st + AmdState.pipes_ptr]
+				ap += t1
+
+				// Translate bt.Program -> gt.GpuShaderDesc (56B exact field match)
+				t0 = mem64[desc + bt.ComputeDesc.prog + bt.Program.code_ptr]
+				mem64[stack + frame.sd + gt.GpuShaderDesc.code_ptr] = t0
+				t0 = mem64[desc + bt.ComputeDesc.prog + bt.Program.code_bytes]
+				mem64[stack + frame.sd + gt.GpuShaderDesc.code_bytes] = t0
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.instr_units]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.instr_units] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.full_regs]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.full_regs] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.const_vec4s]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.const_vec4s] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.buf_cbase]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.buf_cbase] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.user_cbase]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.user_cbase] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.branchstack]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.branchstack] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.local_x]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.local_x] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.local_y]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.local_y] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.local_z]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.local_z] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.prog + bt.Program.num_bufs]
+				mem32[stack + frame.sd + gt.GpuShaderDesc.num_bufs] = t0:32
+
+				// Upload shader binary into 256B-aligned GPU shader_arena via amd.pipeline_create
+				a0 := ap
+				addr_stack @a1, frame.sd
+				a2 = st
+				a2 += AmdState.shader_arena
+				invoke amd.pipeline_create
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0 = AMD_PIPE_COMPUTE
+				mem32[ap + AmdPipe.kind] = t0:32
+
+				a0 := st
+				a1 = bt.ResKind.PIPELINE
+				a2 := out
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[out]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 ~= 0 then
+					mem64[r0 + bt.ResSlot.aux0] = ap
+				end
+				t0:32 = mem32[st + AmdState.pipe_next]
+				t0:32 += 1
+				mem32[st + AmdState.pipe_next] = t0:32
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	new_gfx:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.pipe_next]
+				t1:32 = mem32[st + AmdState.pipe_cap]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				ap = t0
+				ap <<= 7
+				t1 = mem64[st + AmdState.pipes_ptr]
+				ap += t1
+
+				// Upload VS binary into 256B-aligned GPU shader_arena
+				t0 = mem64[desc + bt.GfxDesc.vs + bt.Program.code_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = st
+				a0 += AmdState.shader_arena
+				a1 := t0
+				a2 = 256
+				a3 = gt.GPU_MEM_SHADER_CODE
+				addr_stack @a4, frame.vs_buf
+				invoke gmem.arena_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 = mem64[stack + frame.vs_buf + gt.GpuBuffer.cpu_va]
+				a1 = mem64[desc + bt.GfxDesc.vs + bt.Program.code_ptr]
+				a2 = mem64[desc + bt.GfxDesc.vs + bt.Program.code_bytes]
+				invoke core._copy
+
+				// Upload FS binary into 256B-aligned GPU shader_arena
+				t0 = mem64[desc + bt.GfxDesc.fs + bt.Program.code_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = st
+				a0 += AmdState.shader_arena
+				a1 := t0
+				a2 = 256
+				a3 = gt.GPU_MEM_SHADER_CODE
+				addr_stack @a4, frame.fs_buf
+				invoke gmem.arena_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 = mem64[stack + frame.fs_buf + gt.GpuBuffer.cpu_va]
+				a1 = mem64[desc + bt.GfxDesc.fs + bt.Program.code_ptr]
+				a2 = mem64[desc + bt.GfxDesc.fs + bt.Program.code_bytes]
+				invoke core._copy
+
+				// Populate AmdPipe GFX record
+				t0 = mem64[stack + frame.vs_buf + gt.GpuBuffer.gpu_va]
+				mem64[ap + AmdPipe.gpipe + gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va] = t0
+				t0:32 = mem32[desc + bt.GfxDesc.vs + bt.Program.full_regs]
+				mem32[ap + AmdPipe.gpipe + gt.GpuPipeline.full_regs] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.vs + bt.Program.const_vec4s]
+				mem32[ap + AmdPipe.vs_params] = t0:32
+				t0 = mem64[stack + frame.fs_buf + gt.GpuBuffer.gpu_va]
+				mem64[ap + AmdPipe.fs_va] = t0
+				t0:32 = mem32[desc + bt.GfxDesc.fs + bt.Program.full_regs]
+				mem32[ap + AmdPipe.fs_vgprs] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.cull]
+				mem32[ap + AmdPipe.cull] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.vb_stride]
+				mem32[ap + AmdPipe.vb_stride] = t0:32
+
+				// Translate blend & depth_write to GPU_PASS_* flags
+				t0 = 0
+				t1:32 = mem32[desc + bt.GfxDesc.blend]
+				if t1:32 == bt.Blend.PREMUL then
+					t0 |= gt.GPU_PASS_BLEND_PREMUL
+				elseif t1:32 == bt.Blend.ADDITIVE then
+					t0 |= gt.GPU_PASS_BLEND_ADDITIVE
+				elseif t1:32 == bt.Blend.ALPHA then
+					t0 |= gt.GPU_PASS_BLEND_PREMUL
+				end
+				t1:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				if t1:32 ~= bt.Format.NONE then
+					t1:32 = mem32[desc + bt.GfxDesc.depth_write]
+					if t1:32 == 0 then
+						// Note: depth_write==0 means default write-enabled unless explicitly NO_WRITE flag bit0 is set
+						t1:32 = mem32[desc + bt.GfxDesc.flags]
+						t1:32 &= 1
+						if t1:32 ~= 0 then
+							t0 |= gt.GPU_PASS_DEPTH_NO_WRITE
+						end
+					end
+				end
+				mem32[ap + AmdPipe.pass_flags] = t0:32
+
+				a0:32 = mem32[desc + bt.GfxDesc.color_fmt]
+				invoke _fmt_to_swap
+				mem32[ap + AmdPipe.color_swap] = r0:32
+				t0 = AMD_PIPE_GFX
+				mem32[ap + AmdPipe.kind] = t0:32
+
+				a0 := st
+				a1 = bt.ResKind.PIPELINE
+				a2 := out
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[out]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 ~= 0 then
+					mem64[r0 + bt.ResSlot.aux0] = ap
+				end
+				t0:32 = mem32[st + AmdState.pipe_next]
+				t0:32 += 1
+				mem32[st + AmdState.pipe_next] = t0:32
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_pipeline:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, st @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := st
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_free
+				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
+				mem32[dev + bt.Device.res_alive] = t0:32
+				.done:
+			end
+			ret
+		end
+
+	begin:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, cmd @ abi.s1, ib @ abi.s2
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cb: gt.GpuCmdBuf, gb: gt.GpuBuffer), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				cmd := a1
+				ib := a2
+
+				t0 = mem64[ib + bt.Buffer.gpu_va]
+				mem64[stack + frame.gb + gt.GpuBuffer.gpu_va] = t0
+				t0 = mem64[ib + bt.Buffer.cpu_va]
+				mem64[stack + frame.gb + gt.GpuBuffer.cpu_va] = t0
+				t0 = mem64[ib + bt.Buffer.size]
+				mem64[stack + frame.gb + gt.GpuBuffer.size] = t0
+				t0 = 0
+				mem64[stack + frame.gb + gt.GpuBuffer.offset] = t0
+
+				addr_stack @a0, frame.cb
+				addr_stack @a1, frame.gb
+				invoke amd.cmd_begin
+				if r0 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem64[cmd + bt.Cmd.dev] = dev
+				t0 = mem64[dev + bt.Device.ops]
+				mem64[cmd + bt.Cmd.ops] = t0
+				t0 = mem64[ib + bt.Buffer.gpu_va]
+				mem64[cmd + bt.Cmd.ib_gpu_va] = t0
+				t0 = mem64[ib + bt.Buffer.cpu_va]
+				mem64[cmd + bt.Cmd.ib_cpu_va] = t0
+				t0 = mem64[ib + bt.Buffer.size]
+				mem64[cmd + bt.Cmd.ib_cap] = t0
+				t0 = 0
+				mem64[cmd + bt.Cmd.cursor] = t0
+				mem64[cmd + bt.Cmd.cur_pipe] = t0
+				mem32[cmd + bt.Cmd.flags] = t0:32
+				mem32[cmd + bt.Cmd.err] = t0:32
+				t0 = bt.CmdState.RECORDING
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	finish:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let cmd @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.RECORDING then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				addr_stack @a0, frame.cb
+				invoke amd.cmd_end
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				t0 = bt.CmdState.FINISHED
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	bind:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, h @ abi.s1, st @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				h := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				a0 := st
+				a1 := h
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem64[cmd + bt.Cmd.cur_pipe] = h
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	// constants(cmd, stage, gpu_va_or_ptr, bytes) — binds VS/FS uniform buffer VA for pass draws
+	constants:
+		do
+			let cmd @ abi.arg0, stage @ abi.arg1, ptr @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = mem64[cmd + bt.Cmd.dev]
+			t0 = mem64[t0 + bt.Device.state]
+			t1:32 = stage:32
+			t1:32 &= bt.Stage.VERTEX
+			if t1:32 ~= 0 then
+				mem64[t0 + AmdState.vs_unif_va] = ptr
+			end
+			t1:32 = stage:32
+			t1:32 &= bt.Stage.FRAGMENT
+			if t1:32 ~= 0 then
+				mem64[t0 + AmdState.fs_unif_va] = ptr
+			end
+			r0 = bt.Status.OK
+			ret
+		end
+
+	begin_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, rp @ abi.s3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				pass := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				rp = st
+				rp += AmdState.cur_pass
+				a0 := rp
+				a1 = gt.GpuRenderPass.SIZE
+				invoke core._zero
+
+				// Resolve color0 texture attachment (or NONE for depth-only pass)
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >u 0 then
+					a0 := st
+					a1 = mem64[pass + bt.Pass.color + bt.Attach.tex]
+					a2 = bt.ResKind.TEXTURE
+					invoke core.table_get
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[r0 + bt.ResSlot.va]
+					mem64[rp + gt.GpuRenderPass.color_gpu_va] = t0
+					t0:32 = mem32[r0 + bt.ResSlot.w]
+					mem32[rp + gt.GpuRenderPass.width] = t0:32
+					t0:32 = mem32[r0 + bt.ResSlot.h]
+					mem32[rp + gt.GpuRenderPass.height] = t0:32
+					t0 = mem64[r0 + bt.ResSlot.aux1]
+					mem32[rp + gt.GpuRenderPass.color_pitch] = t0:32
+					t0 >>= 32
+					a0:32 = t0:32
+					invoke _fmt_to_swap
+					mem32[rp + gt.GpuRenderPass.color_swap] = r0:32
+					t0:32 = mem32[pass + bt.Pass.color + bt.Attach.load]
+					if t0:32 == bt.Load.CLEAR then
+						t1 = gt.GPU_PASS_CLEAR_COLOR
+						mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
+						// Clear color bits: pass raw u32 from clear_r if non-zero, else 0xFF000000 opaque black
+						t1:32 = mem32[pass + bt.Pass.color + bt.Attach.clear_r]
+						mem32[rp + gt.GpuRenderPass.clear_color] = t1:32
+					end
+				else
+					movi @t0, gt.GPU_COLOR_NONE
+					mem32[rp + gt.GpuRenderPass.color_swap] = t0:32
+				end
+
+				// Resolve optional depth texture
+				t0 = mem64[pass + bt.Pass.depth_tex]
+				if t0 ~= 0 then
+					a0 := st
+					a1 := t0
+					a2 = bt.ResKind.TEXTURE
+					invoke core.table_get
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[r0 + bt.ResSlot.va]
+					mem64[rp + gt.GpuRenderPass.depth_gpu_va] = t0
+					// If depth-only pass, inherit dimensions from depth texture
+					t1:32 = mem32[rp + gt.GpuRenderPass.width]
+					if t1:32 == 0 then
+						t0:32 = mem32[r0 + bt.ResSlot.w]
+						mem32[rp + gt.GpuRenderPass.width] = t0:32
+						t0:32 = mem32[r0 + bt.ResSlot.h]
+						mem32[rp + gt.GpuRenderPass.height] = t0:32
+					end
+					t0:32 = mem32[pass + bt.Pass.depth_load]
+					if t0:32 == bt.Load.CLEAR then
+						t1:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
+						t1:32 |= gt.GPU_PASS_CLEAR_DEPTH
+						mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
+						t1:32 = mem32[pass + bt.Pass.clear_depth]
+						if t1:32 == 0 then
+							movi @t1, 0x3f800000 // 1.0f default
+						end
+						mem32[rp + gt.GpuRenderPass.clear_depth] = t1:32
+					end
+				end
+
+				t0 = 0
+				mem32[st + AmdState.pass_started] = t0:32
+				t0 = bt.CmdState.IN_PASS
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	viewport:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let cmd @ abi.s0, vp @ abi.s1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				vp := a1
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				addr_stack @a0, frame.cb
+				a1 := vp
+				invoke amd.cmd_set_viewport
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	scissor:
+		do
+			let a0 @ abi.arg0, r0 @ abi.ret0
+			if a0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			r0 = bt.Status.OK
+			ret
+		end
+
+	draw:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				desc := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				rp = st
+				rp += AmdState.cur_pass
+
+				t0 = mem64[desc + bt.Draw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				a0 := st
+				a1 = mem64[cmd + bt.Cmd.cur_pipe]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				ap = mem64[r0 + bt.ResSlot.aux0]
+				t0:32 = mem32[ap + AmdPipe.kind]
+				if t0:32 ~= AMD_PIPE_GFX then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Populate hardware GpuRenderPass directly from AmdPipe + bt.Draw
+				t0 = mem64[ap + AmdPipe.gpipe + gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
+				mem64[rp + gt.GpuRenderPass.vs_gpu_va] = t0
+				t0:32 = mem32[ap + AmdPipe.gpipe + gt.GpuPipeline.full_regs]
+				mem32[rp + gt.GpuRenderPass.vs_vgprs] = t0:32
+				t0:32 = mem32[ap + AmdPipe.vs_params]
+				mem32[rp + gt.GpuRenderPass.vs_num_params] = t0:32
+				t0 = mem64[ap + AmdPipe.fs_va]
+				mem64[rp + gt.GpuRenderPass.fs_gpu_va] = t0
+				t0:32 = mem32[ap + AmdPipe.fs_vgprs]
+				mem32[rp + gt.GpuRenderPass.fs_vgprs] = t0:32
+				t0:32 = mem32[ap + AmdPipe.cull]
+				mem32[rp + gt.GpuRenderPass.cull_mode] = t0:32
+				t0 = mem64[st + AmdState.vs_unif_va]
+				mem64[rp + gt.GpuRenderPass.vs_unif_gpu_va] = t0
+				t0 = mem64[st + AmdState.fs_unif_va]
+				mem64[rp + gt.GpuRenderPass.fs_unif_gpu_va] = t0
+				t0 = mem64[desc + bt.Draw.vb_va]
+				mem64[rp + gt.GpuRenderPass.vb_gpu_va] = t0
+				t0:32 = mem32[desc + bt.Draw.vb_stride]
+				if t0:32 == 0 then
+					t0:32 = mem32[ap + AmdPipe.vb_stride]
+				end
+				mem32[rp + gt.GpuRenderPass.vb_stride] = t0:32
+				t0:32 = mem32[desc + bt.Draw.count]
+				mem32[rp + gt.GpuRenderPass.vertex_count] = t0:32
+				t0 = mem64[desc + bt.Draw.tex_table_va]
+				mem64[rp + gt.GpuRenderPass.fs_tex_table_gpu_va] = t0
+				t0 = mem64[desc + bt.Draw.ib_va]
+				mem64[rp + gt.GpuRenderPass.idx_gpu_va] = t0
+				t0:32 = mem32[desc + bt.Draw.idx_type]
+				mem32[rp + gt.GpuRenderPass.idx_type] = t0:32
+
+				// Merge pipeline blend/depth flags + keep CB/DB hot until end_pass
+				t0:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
+				t1:32 = mem32[ap + AmdPipe.pass_flags]
+				t0:32 |= t1:32
+				t0:32 |= gt.GPU_PASS_NO_FLUSH
+				t1:32 = mem32[st + AmdState.pass_started]
+				if t1:32 ~= 0 then
+					t0:32 |= gt.GPU_PASS_NO_CLEAR_STATE
+					movi @t1, 0xFFFFFFFF ^ (gt.GPU_PASS_CLEAR_COLOR | gt.GPU_PASS_CLEAR_DEPTH)
+					t0:32 &= t1:32
+				end
+				mem32[rp + gt.GpuRenderPass.pass_flags] = t0:32
+
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				addr_stack @a0, frame.cb
+				a1 := rp
+				invoke amd.cmd_begin_pass
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				t0 = 1
+				mem32[st + AmdState.pass_started] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	draw_indirect:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				desc := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				rp = st
+				rp += AmdState.cur_pass
+
+				t0 = mem64[desc + bt.IndirectDraw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				a0 := st
+				a1 = mem64[cmd + bt.Cmd.cur_pipe]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				ap = mem64[r0 + bt.ResSlot.aux0]
+
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+
+				// Bind pipeline & pass state via GPU_PASS_STATE_ONLY if first draw in pass
+				t1:32 = mem32[st + AmdState.pass_started]
+				if t1:32 == 0 then
+					t0 = mem64[ap + AmdPipe.gpipe + gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
+					mem64[rp + gt.GpuRenderPass.vs_gpu_va] = t0
+					t0:32 = mem32[ap + AmdPipe.gpipe + gt.GpuPipeline.full_regs]
+					mem32[rp + gt.GpuRenderPass.vs_vgprs] = t0:32
+					t0:32 = mem32[ap + AmdPipe.vs_params]
+					mem32[rp + gt.GpuRenderPass.vs_num_params] = t0:32
+					t0 = mem64[ap + AmdPipe.fs_va]
+					mem64[rp + gt.GpuRenderPass.fs_gpu_va] = t0
+					t0:32 = mem32[ap + AmdPipe.fs_vgprs]
+					mem32[rp + gt.GpuRenderPass.fs_vgprs] = t0:32
+					t0:32 = mem32[ap + AmdPipe.cull]
+					mem32[rp + gt.GpuRenderPass.cull_mode] = t0:32
+					t0:32 = mem32[ap + AmdPipe.vb_stride]
+					mem32[rp + gt.GpuRenderPass.vb_stride] = t0:32
+					t0 = mem64[desc + bt.IndirectDraw.ib_va]
+					mem64[rp + gt.GpuRenderPass.idx_gpu_va] = t0
+					t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+					mem32[rp + gt.GpuRenderPass.idx_type] = t0:32
+					t0:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
+					t1:32 = mem32[ap + AmdPipe.pass_flags]
+					t0:32 |= t1:32
+					movi @t1, gt.GPU_PASS_STATE_ONLY | gt.GPU_PASS_NO_FLUSH
+					t0:32 |= t1:32
+					mem32[rp + gt.GpuRenderPass.pass_flags] = t0:32
+					addr_stack @a0, frame.cb
+					a1 := rp
+					invoke amd.cmd_begin_pass
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = 1
+					mem32[st + AmdState.pass_started] = t0:32
+				end
+
+				t0 = mem64[desc + bt.IndirectDraw.ib_va]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 := t0
+					movi @a2, 0x100000
+					invoke amd.cmd_bind_index_buf
+				end
+
+				addr_stack @a0, frame.cb
+				a1 = mem64[desc + bt.IndirectDraw.args_va]
+				a2 = mem64[st + AmdState.vs_unif_va]
+				a3 = mem64[st + AmdState.fs_unif_va]
+				invoke amd.cmd_draw_indirect
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	end_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let cmd @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				addr_stack @a0, frame.cb
+				a1 = 0
+				invoke amd.cmd_end_pass
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				t0 = bt.CmdState.RECORDING
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	dispatch:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, ap @ abi.s3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cb: gt.GpuCmdBuf, gd: gt.GpuDispatch), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				desc := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+
+				t0 = mem64[desc + bt.Dispatch.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				a0 := st
+				a1 = mem64[cmd + bt.Cmd.cur_pipe]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				ap = mem64[r0 + bt.ResSlot.aux0]
+				t0:32 = mem32[ap + AmdPipe.kind]
+				if t0:32 ~= AMD_PIPE_COMPUTE then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				addr_stack @a0, frame.gd
+				a1 = gt.GpuDispatch.SIZE
+				invoke core._zero
+				mem64[stack + frame.gd + gt.GpuDispatch.pipeline_ptr] = ap
+				t0 = mem64[desc + bt.Dispatch.buf_va + 0]
+				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
+				t0 = mem64[desc + bt.Dispatch.buf_va + 8]
+				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
+				t0 = mem64[desc + bt.Dispatch.buf_va + 16]
+				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 16] = t0
+				t0 = mem64[desc + bt.Dispatch.buf_va + 24]
+				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 24] = t0
+				t0:32 = mem32[desc + bt.Dispatch.gx]
+				mem32[stack + frame.gd + gt.GpuDispatch.grid_x] = t0:32
+				t0:32 = mem32[desc + bt.Dispatch.gy]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.gd + gt.GpuDispatch.grid_y] = t0:32
+				t0:32 = mem32[desc + bt.Dispatch.gz]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.gd + gt.GpuDispatch.grid_z] = t0:32
+
+				// Copy up to 8 inline u32 push constants into gt.GpuDispatch.uniforms[0..7]
+				t0 = mem64[desc + bt.Dispatch.push_ptr]
+				t1:32 = mem32[desc + bt.Dispatch.push_bytes]
+				if t0 ~= 0 then
+					if t1:32 >u 0 then
+						if t1:32 >u 32 then
+							t1 = 32
+						end
+						addr_stack @a0, frame.gd
+						a0 += gt.GpuDispatch.uniforms
+						a1 := t0
+						a2 := t1
+						invoke core._copy
+						t1:32 = mem32[desc + bt.Dispatch.push_bytes]
+						if t1:32 >u 32 then
+							t1 = 32
+						end
+						t1:32 += 3
+						t1:32 >>= 2
+						mem32[stack + frame.gd + gt.GpuDispatch.num_uniforms] = t1:32
+					end
+				end
+
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				addr_stack @a0, frame.cb
+				addr_stack @a1, frame.gd
+				invoke amd.cmd_dispatch
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	dispatch_indirect:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	copy:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+			if a0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if a1 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	barrier:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let cmd @ abi.s0, mask @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				mask:32 = a1:32
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+
+				// Emit GFX-only PFP_SYNC_ME only when caller explicitly targets TO_INDIRECT (not generic Barrier.ALL on MEC compute ring)
+				if mask:32 ~= bt.Barrier.ALL then
+					t0:32 = mask:32
+					t0:32 &= bt.Barrier.TO_INDIRECT
+					if t0:32 ~= 0 then
+						addr_stack @a0, frame.cb
+						invoke amd.cmd_barrier_indirect
+						if r0 ~= 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
+					end
+				end
+
+				t0:32 = mask:32
+				movi @r0, bt.Barrier.COMPUTE | bt.Barrier.TO_GFX | bt.Barrier.TO_COMPUTE | bt.Barrier.GFX | bt.Barrier.TO_HOST
+				t0:32 &= r0:32
+				if t0:32 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = gt.GPU_BARRIER_ALL
+					invoke amd.cmd_barrier
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	timestamp:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let cmd @ abi.s0, dst @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(cb: gt.GpuCmdBuf), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				dst := a1
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				addr_stack @a0, frame.cb
+				a1 := dst
+				if t0:32 == bt.CmdState.IN_PASS then
+					invoke amd.cmd_gfx_timestamp
+				else
+					invoke amd.cmd_timestamp
+				end
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_store
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	submit:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let dev @ abi.s0, q @ abi.s1, cmd @ abi.s2, out @ abi.s3, st @ abi.s4
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				q:32 = a1:32
+				cmd := a2
+				out := a3
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := cmd
+				addr_stack @a1, frame.cb
+				invoke _cb_load
+
+				// amd.submit_queue(rdi=amd_dev*, rsi=GpuCmdBuf*, edx=queue_id, ecx=shared_bo, r8=GpuFence*)
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.cb
+				a2:32 = q:32
+				a3 = 0
+				addr_stack @a4, frame.gf
+				invoke amd.submit_queue
+				if r0 ~= 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				t0 = mem64[stack + frame.gf + gt.GpuFence.value]
+				mem64[out + bt.Fence.value] = t0
+				t0 = 0
+				mem64[out + bt.Fence.cpu_va] = t0
+				t0:32 = mem32[stack + frame.gf + gt.GpuFence.sync_obj]
+				mem32[out + bt.Fence.sync_obj] = t0:32
+				mem32[out + bt.Fence.queue] = q:32
+				t0 = bt.BackendKind.AMD
+				mem32[out + bt.Fence.tag] = t0:32
+				t0 = 0
+				mem32[out + bt.Fence.status] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	submit_batch:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, idx @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Wait on any cross-queue wait_fences first
+				idx = 0
+				.wlp:
+				t0:32 = mem32[desc + bt.Submit.wait_count]
+				if idx:32 <u t0:32 then
+					t1 = idx
+					t1 <<= 5
+					a1 = mem64[desc + bt.Submit.wait_fences]
+					a1 += t1
+					a0 := dev
+					movi @a2, -1
+					invoke wait
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					idx:32 += 1
+					goto .wlp
+				end
+
+				// Submit each command buffer on desc.queue with optional shared_bo (DMA-BUF)
+				idx = 0
+				.slp:
+				t0:32 = mem32[desc + bt.Submit.cmd_count]
+				if idx:32 <u t0:32 then
+					t1 = idx
+					t1 <<= 3
+					a0 = mem64[desc + bt.Submit.cmds]
+					a0 = mem64[a0 + t1]
+					addr_stack @a1, frame.cb
+					invoke _cb_load
+					a0 = st
+					a0 += AmdState.amd_dev
+					addr_stack @a1, frame.cb
+					a2:32 = mem32[desc + bt.Submit.queue]
+					a3:32 = mem32[desc + bt.Submit.shared_bo]
+					addr_stack @a4, frame.gf
+					invoke amd.submit_queue
+					if r0 ~= 0 then
+						r0 = bt.Status.IO
+						goto .done
+					end
+					idx:32 += 1
+					goto .slp
+				end
+				t0 = mem64[stack + frame.gf + gt.GpuFence.value]
+				mem64[out + bt.Fence.value] = t0
+				t0 = 0
+				mem64[out + bt.Fence.cpu_va] = t0
+				t0:32 = mem32[stack + frame.gf + gt.GpuFence.sync_obj]
+				mem32[out + bt.Fence.sync_obj] = t0:32
+				t0:32 = mem32[desc + bt.Submit.queue]
+				mem32[out + bt.Fence.queue] = t0:32
+				t0 = bt.BackendKind.AMD
+				mem32[out + bt.Fence.tag] = t0:32
+				t0 = 0
+				mem32[out + bt.Fence.status] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	wait:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let st @ abi.s0, tout @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(gf: gt.GpuFence), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[a0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				tout := a2
+				t0 = mem64[a1 + bt.Fence.value]
+				mem64[stack + frame.gf + gt.GpuFence.value] = t0
+				t0:32 = mem32[a1 + bt.Fence.sync_obj]
+				mem32[stack + frame.gf + gt.GpuFence.sync_obj] = t0:32
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.gf
+				a2 := tout
+				invoke amd.wait_fence
+				movi @t0, gt.GPU_ERR_TIMEOUT
+				if r0 == t0 then
+					r0 = bt.Status.TIMEOUT
+				elseif r0 ~= 0 then
+					r0 = bt.Status.IO
+				end
+				.done:
+			end
+			ret
+		end
+
+	poll:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let st @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, locals(gf: gt.GpuFence), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[a0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[a1 + bt.Fence.value]
+				mem64[stack + frame.gf + gt.GpuFence.value] = t0
+				t0:32 = mem32[a1 + bt.Fence.sync_obj]
+				mem32[stack + frame.gf + gt.GpuFence.sync_obj] = t0:32
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.gf
+				invoke amd.poll_fence
+				movi @t0, gt.GPU_ERR_TIMEOUT
+				if r0 == 0 then
+					r0 = 1
+				elseif r0 == t0 then
+					r0 = 0
+				else
+					r0 = bt.Status.IO
+				end
+				.done:
+			end
+			ret
+		end
+
+else
+
+	// Clean 6-ABI stub on non-sysv_x64 targets
+	get_ops:
+		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, close
+			mem64[out + bt.DriverOps.close] = fn_p
+			addr.near @fn_p, caps
+			mem64[out + bt.DriverOps.caps] = fn_p
+			ret
+		end
+
+	open:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	close:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	caps:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	export_dmabuf:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+end
+
+end
+
+// Composable backend regions (emits internal AMD PM4/DRM dependencies cleanly)
+region core, align=16
+if_abi sysv_x64
+	emit gmem.text
+	emit amdgpu.text
+	emit apm4.text
+	emit acmd.core
+	emit amd.core
+	emit acs.text
+	emit acmd.compute
+	emit amd.compute
+	emit agfx.text
+	emit agcmd.text
+	emit amd.gfx
+end
+	emit text
+end
