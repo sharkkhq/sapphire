@@ -280,6 +280,12 @@ enum CapFlags
 	SW_EXEC = 256
 end
 
+enum DeviceFlags
+	VALIDATE_PM4 = 1
+end
+
+DEV_FLAG_VALIDATE_PM4 = 1
+
 enum ResKind
 	NONE = 0
 	BUFFER = 1

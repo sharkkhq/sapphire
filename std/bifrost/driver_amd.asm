@@ -18,6 +18,7 @@ if_abi sysv_x64
 	import "../gpu/amd/cmd.asm" as acmd
 	import "../gpu/amd/gfx.asm" as agfx
 	import "../gpu/amd/cmd_gfx.asm" as agcmd
+	import "../gpu/amd/pm4_verify.asm" as pm4v
 	import "../gpu/drm/amdgpu_rt.asm" as amdgpu
 	import "../gpu/backend/amd_drm.asm" as amd
 
@@ -68,12 +69,14 @@ if_abi sysv_x64
 		has_custom_vp: u32          // +568      1 if bf.viewport() set a custom viewport in pass
 		_pad_vp: u32                // +572
 		cur_vp: gt.GpuViewport      // +576..591 (16B) active pass viewport
+		mmu: pm4v.Pm4MmuTable       // +592..607 (16B) virtual GPU MMU shadow table
 	end
-	assert AmdState.SIZE == 592
+	assert AmdState.SIZE == 608
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
 	assert AmdState.pipes_ptr == 472
+	assert AmdState.mmu == 592
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
@@ -327,7 +330,7 @@ if_abi sysv_x64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 1024
 		stack_net 0
 	end
 
@@ -335,7 +338,7 @@ if_abi sysv_x64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 1024
 		stack_net 0
 	end
 
@@ -609,7 +612,37 @@ if_abi sysv_x64
 				mem32[st + AmdState.pipe_cap] = t0:32
 				t0 = 0
 				mem32[st + AmdState.pipe_next] = t0:32
-				mem64[dev + bt.Device.mem_used] = r0
+
+				// Carve Pm4MmuEntry[] from ALL remaining 16B-aligned bytes of DeviceDesc.mem (zero artificial cap)
+				cur = r0
+				cur += 15
+				cur &= -16
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				t0 = 0
+				if cur <u t1 then
+					t0 = t1
+					t0 -= cur
+					t0 >>= 4
+				end
+				a0 = st
+				a0 += AmdState.mmu
+				a1 = st
+				a1 += cur
+				a2:32 = t0:32
+				invoke pm4v.mmu_init
+				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+				t1 = t0
+				t1 <<= 4
+				cur += t1
+				mem64[dev + bt.Device.mem_used] = cur
+				t1:32 = mem32[desc + bt.DeviceDesc.flags]
+				t1:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t1:32 ~= 0 then
+					if t0:32 <u 2 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+				end
 
 				// Pick target DRM render node: explicit path_cstr, or best scored AMD adapter
 				t1 = mem64[desc + bt.DeviceDesc.path_cstr]
@@ -697,6 +730,14 @@ if_abi sysv_x64
 				a1 = st
 				a1 += AmdState.shader_slab
 				invoke gmem.arena_init
+				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+				if t0:32 >u 0 then
+					a0 = st
+					a0 += AmdState.mmu
+					a1 = mem64[st + AmdState.shader_slab + gt.GpuSlab.gpu_va]
+					a2 = mem64[st + AmdState.shader_slab + gt.GpuSlab.size]
+					invoke pm4v.mmu_map
+				end
 
 				// Populate Device header
 				mem64[dev + bt.Device.state] = st
@@ -881,6 +922,17 @@ if_abi sysv_x64
 					goto .done
 				end
 
+				t0:32 = mem32[dev + bt.Device.flags]
+				t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.count]
+					t1:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+					if t0:32 >=u t1:32 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+				end
+
 				// Translate bt.Mem flags -> gt.GPU_MEM_* flags:
 				// - Place MEM_GPU (without MEM_READBACK) in local GDDR6 VRAM (GPU_MEM_DEVICE_LOCAL)
 				//   for 384+ GB/s + Infinity Cache bandwidth instead of PCIe GTT!
@@ -932,6 +984,27 @@ if_abi sysv_x64
 				if r0 ~= 0 then
 					r0 = bt.Status.OOM
 					goto .done
+				end
+
+				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+				if t0:32 >u 0 then
+					a0 = st
+					a0 += AmdState.mmu
+					a1 = mem64[stack + frame.gs + gt.GpuSlab.gpu_va]
+					a2 = mem64[stack + frame.gs + gt.GpuSlab.size]
+					invoke pm4v.mmu_map
+					if r0 ~= pm4v.PM4_OK then
+						t0:32 = mem32[dev + bt.Device.flags]
+						t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+						if t0:32 ~= 0 then
+							a0 = st
+							a0 += AmdState.amd_dev
+							addr_stack @a1, frame.gs
+							invoke amd.slab_free
+							r0 = bt.Status.OOM
+							goto .done
+						end
+					end
 				end
 
 				t0 = mem64[stack + frame.gs + gt.GpuSlab.gpu_va]
@@ -992,6 +1065,13 @@ if_abi sysv_x64
 				a0 += AmdState.amd_dev
 				addr_stack @a1, frame.gs
 				invoke amd.slab_free
+				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+				if t0:32 >u 0 then
+					a0 = st
+					a0 += AmdState.mmu
+					a1 = mem64[slab + bt.Slab.gpu_va]
+					invoke pm4v.mmu_unmap
+				end
 				t0 = 0
 				mem64[slab + bt.Slab.gpu_va] = t0
 				mem64[slab + bt.Slab.cpu_va] = t0
@@ -1216,7 +1296,7 @@ if_abi sysv_x64
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
-			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
@@ -1254,36 +1334,27 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				// 256-byte linear pitch alignment for GFX10.3 CB & DMA-BUF;
-				// for Z32_FLOAT (SW_64KB_Z) macrotiles are 128x128 (64 KiB each),
-				// matching std/gpu/amd/gfx.asm CP DMA depth clear byte-for-byte!
-				t0:32 = mem32[desc + bt.TextureDesc.width]
-				t1:32 = mem32[desc + bt.TextureDesc.format]
-				if t1:32 == bt.Format.D32F then
-					t0 += 127
-					t0 &= -128
-					pitch = t0
-					pitch <<= 2
-					t1:32 = mem32[desc + bt.TextureDesc.height]
-					t1 += 127
-					t1 &= -128
-					t0 = pitch
-					t0 *= t1
-				else
-					pitch = t0
-					pitch *= r0
-					pitch += 255
-					pitch &= -256
-					t1:32 = mem32[desc + bt.TextureDesc.height]
-					t0 = pitch
-					t0 *= t1
+				// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
+				a0:32 = r0:32
+				a1 = pm4v.SW_LINEAR
+				t0:32 = mem32[desc + bt.TextureDesc.format]
+				if t0:32 == bt.Format.D32F then
+					a1 = pm4v.SW_64KB_Z
 				end
-				mem64[stack + frame.total] = t0
+				a2:32 = mem32[desc + bt.TextureDesc.width]
+				a3:32 = mem32[desc + bt.TextureDesc.height]
+				invoke pm4v.surface_layout
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				pitch := r0
+				mem64[stack + frame.total] = r1
 
 				t1 = mem64[desc + bt.TextureDesc.slab]
 				if t1 == 0 then
 					a0 := dev
-					a1 := t0
+					a1 = mem64[stack + frame.total]
 					a2:32 = mem32[desc + bt.TextureDesc.mem]
 					addr_stack @a3, frame.tmp_slab
 					invoke alloc_slab
@@ -1291,6 +1362,24 @@ if_abi sysv_x64
 						goto .done
 					end
 					addr_stack @t1, frame.tmp_slab
+				else
+					t0 = mem64[t1 + bt.Slab.size]
+					r0 = mem64[stack + frame.total]
+					if t0 <u r0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					t0 = mem64[t1 + bt.Slab.gpu_va]
+					r0:32 = mem32[desc + bt.TextureDesc.format]
+					if r0:32 == bt.Format.D32F then
+						t0 &= 0xffff
+					else
+						t0 &= 0xff
+					end
+					if t0 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 				end
 				mem64[stack + frame.slab_p] = t1
 
@@ -2382,9 +2471,29 @@ if_abi sysv_x64
 				.ind_ready:
 				t0 = mem64[desc + bt.IndirectDraw.ib_va]
 				if t0 ~= 0 then
-					addr_stack @a0, frame.cb
-					a1 := t0
 					movi @a2, 0x100000
+					t1:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.count]
+					if t1:32 >u 0 then
+						a0 = st
+						a0 += AmdState.mmu
+						a1 := t0
+						a2 = 2
+						a3 = 1
+						invoke pm4v.mmu_lookup
+						if r0 ~= 0 then
+							t1:32 = mem32[desc + bt.IndirectDraw.idx_type]
+							if t1:32 == bt.IndexType.U32 then
+								r0 >>= 2
+							else
+								r0 >>= 1
+							end
+							a2 := r0
+						else
+							movi @a2, 0x100000
+						end
+					end
+					addr_stack @a0, frame.cb
+					a1 = mem64[desc + bt.IndirectDraw.ib_va]
 					invoke amd.cmd_bind_index_buf
 				end
 
@@ -2697,7 +2806,7 @@ if_abi sysv_x64
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, q @ abi.s1, cmd @ abi.s2, out @ abi.s3, st @ abi.s4
 			let t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence, vdesc: pm4v.Pm4VerifyDesc, verr: pm4v.Pm4VerifyError), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2719,6 +2828,16 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.FINISHED then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[cmd + bt.Cmd.err]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
 				// Hardware ring-safety guard: never submit GFX-only PM4 packets to MEC Compute ring!
 				if q:32 == bt.Queue.COMPUTE then
 					t0:32 = mem32[cmd + bt.Cmd.flags]
@@ -2734,6 +2853,41 @@ if_abi sysv_x64
 				if t0 >u r0 then
 					r0 = bt.Status.OVERFLOW
 					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.flags]
+				t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t0:32 ~= 0 then
+					t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+					mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_cpu_va] = t0
+					t0 = mem64[cmd + bt.Cmd.ib_gpu_va]
+					mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_gpu_va] = t0
+					t0 = mem64[cmd + bt.Cmd.cursor]
+					mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_bytes] = t0
+					mem32[stack + frame.vdesc + pm4v.Pm4VerifyDesc.queue] = q:32
+					t0 = 0
+					mem32[stack + frame.vdesc + pm4v.Pm4VerifyDesc.flags] = t0:32
+					a0 = st
+					a0 += AmdState.mmu
+					addr_stack @a1, frame.vdesc
+					addr_stack @a2, frame.verr
+					invoke pm4v.verify_ib
+					if r0 ~= pm4v.PM4_OK then
+						t0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.dword_idx]
+						t0 <<= 32
+						r0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.code]
+						t0 |= r0
+						mem64[dev + bt.Device.aux0] = t0
+						t0 = mem64[stack + frame.verr + pm4v.Pm4VerifyError.bad_va]
+						mem64[dev + bt.Device.aux1] = t0
+						t0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.code]
+						movi @r0, pm4v.PM4_ERR_IB_SIZE
+						if t0:32 == r0:32 then
+							r0 = bt.Status.OVERFLOW
+						else
+							r0 = bt.Status.HAZARD
+						end
+						goto .done
+					end
 				end
 				a0 := cmd
 				addr_stack @a1, frame.cb
@@ -2773,7 +2927,7 @@ if_abi sysv_x64
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, idx @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, gf: gt.GpuFence, vdesc: pm4v.Pm4VerifyDesc, verr: pm4v.Pm4VerifyError), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2793,6 +2947,88 @@ if_abi sysv_x64
 				if st == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
+				end
+
+				// Atomic fail-closed pre-validation of ALL 0 ..< cmd_count IBs before submitting IB 0
+				idx = 0
+				.vlp:
+				t0:32 = mem32[desc + bt.Submit.cmd_count]
+				if idx:32 <u t0:32 then
+					a0 = mem64[desc + bt.Submit.cmds]
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1 = idx
+					t1 <<= 3
+					a0 = mem64[a0 + t1]
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[a0 + bt.Cmd.state]
+					if t0:32 ~= bt.CmdState.FINISHED then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[a0 + bt.Cmd.err]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.Submit.queue]
+					if t0:32 == bt.Queue.COMPUTE then
+						t0:32 = mem32[a0 + bt.Cmd.flags]
+						t0:32 &= bt.CMD_FLAG_HAS_GFX
+						if t0:32 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
+					t0 = mem64[a0 + bt.Cmd.cursor]
+					movi @t1, 1048576
+					if t0 >u t1 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0:32 = mem32[dev + bt.Device.flags]
+					t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+					if t0:32 ~= 0 then
+						t0 = mem64[a0 + bt.Cmd.ib_cpu_va]
+						mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_cpu_va] = t0
+						t0 = mem64[a0 + bt.Cmd.ib_gpu_va]
+						mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_gpu_va] = t0
+						t0 = mem64[a0 + bt.Cmd.cursor]
+						mem64[stack + frame.vdesc + pm4v.Pm4VerifyDesc.ib_bytes] = t0
+						t0:32 = mem32[desc + bt.Submit.queue]
+						mem32[stack + frame.vdesc + pm4v.Pm4VerifyDesc.queue] = t0:32
+						t0 = 0
+						mem32[stack + frame.vdesc + pm4v.Pm4VerifyDesc.flags] = t0:32
+						a0 = st
+						a0 += AmdState.mmu
+						addr_stack @a1, frame.vdesc
+						addr_stack @a2, frame.verr
+						invoke pm4v.verify_ib
+						if r0 ~= pm4v.PM4_OK then
+							t0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.dword_idx]
+							t0 <<= 32
+							r0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.code]
+							t0 |= r0
+							mem64[dev + bt.Device.aux0] = t0
+							t0 = mem64[stack + frame.verr + pm4v.Pm4VerifyError.bad_va]
+							mem64[dev + bt.Device.aux1] = t0
+							t0:32 = mem32[stack + frame.verr + pm4v.Pm4VerifyError.code]
+							movi @r0, pm4v.PM4_ERR_IB_SIZE
+							if t0:32 == r0:32 then
+								r0 = bt.Status.OVERFLOW
+							else
+								r0 = bt.Status.HAZARD
+							end
+							goto .done
+						end
+					end
+					idx:32 += 1
+					goto .vlp
 				end
 
 				// Wait on any cross-queue wait_fences first
@@ -2823,21 +3059,6 @@ if_abi sysv_x64
 					t1 <<= 3
 					a0 = mem64[desc + bt.Submit.cmds]
 					a0 = mem64[a0 + t1]
-					t0:32 = mem32[desc + bt.Submit.queue]
-					if t0:32 == bt.Queue.COMPUTE then
-						t0:32 = mem32[a0 + bt.Cmd.flags]
-						t0:32 &= bt.CMD_FLAG_HAS_GFX
-						if t0:32 ~= 0 then
-							r0 = bt.Status.INVALID
-							goto .done
-						end
-					end
-					t0 = mem64[a0 + bt.Cmd.cursor]
-					movi @t1, 1048576
-					if t0 >u t1 then
-						r0 = bt.Status.OVERFLOW
-						goto .done
-					end
 					addr_stack @a1, frame.cb
 					invoke _cb_load
 					a0 = st
@@ -3014,6 +3235,7 @@ if_abi sysv_x64
 	emit agfx.text
 	emit agcmd.text
 	emit amd.gfx
+	emit pm4v.text
 end
 	emit text
 end
