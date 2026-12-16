@@ -17311,11 +17311,20 @@ prov_canon_path:
 		ret
 	end
 
-contract emit_provenance
-	inputs    abi.arg0, state
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_net 0
+if_abi sysv_x64
+	contract emit_provenance
+		inputs    abi.arg0, state
+		outputs   none
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract emit_provenance
+		inputs    abi.arg0, state
+		outputs   none
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		stack_net 0
+	end
 end
 align 4
 // emit_provenance(root_node: arg0) — emit deterministic zero-byte provenance trailer
@@ -17349,8 +17358,7 @@ emit_provenance:
 				addr.near @a0, s_prov_canon_id
 				a1 = 20
 				addr_stack @a2, frame.tool_dig
-				a3 = 32
-				invoke blake3.hash
+				invoke sys.hash_blake3
 			else
 				addr_stack @a0, frame.ebuf
 				a1 = 512
@@ -17362,8 +17370,7 @@ emit_provenance:
 						a0 := r0
 						a1 := r1
 						addr_stack @a2, frame.tool_dig
-						a3 = 32
-						invoke blake3.hash
+						invoke sys.hash_blake3
 					end
 				end
 			end
@@ -17454,8 +17461,7 @@ emit_provenance:
 			a1 = mem64[state + defs.State.src_len]
 			if a0 ~= 0 then
 				addr_stack @a2, frame.root_dig
-				a3 = 32
-				invoke blake3.hash
+				invoke sys.hash_blake3
 			end
 
 			// Collect root .hydro + all mod_cache entries into ProvEntry[1 + mod_cache_cnt]
@@ -17626,11 +17632,20 @@ emit_provenance:
 		ret
 	end
 
-contract module
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+if_abi sysv_x64
+    contract module
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+        stack_net 0
+    end
+else
+    contract module
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
 end
 align 4
 contract emit_pin_decls
@@ -17836,6 +17851,21 @@ module:
             s_root := a0
             kind = 0
             mem64[state + defs.State.last_loc_line] = kind
+
+            // Pre-size output buffer from src_len (~12x expansion) while out_len == 0 to avoid repeated grow_out copies
+            a0 = mem64[state + defs.State.out_len]
+            if a0 == 0 then
+                a0 = mem64[state + defs.State.src_len]
+                kind := a0
+                kind <<= 3
+                a0 <<= 2
+                a0 += kind
+                kind = mem64[state + defs.State.out_cap]
+                if a0 >u kind then
+                    invoke sys.grow_out
+                end
+            end
+            a0 := s_root
             invoke parser.node_ptr
             s_head = mem32[r0 + defs.AstNode.a]
 

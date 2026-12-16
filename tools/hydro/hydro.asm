@@ -10,6 +10,9 @@ end
 include once "defs.asm"
 include once "spine.asm"
 import "std/crypto/blake3.asm" as blake3
+if_abi sysv_x64
+    import "std/simd/cpu.asm" as cpu
+end
 include once "sys.asm"
 include once "lexer.asm"
 include once "parser.asm"
@@ -19,6 +22,10 @@ include once "shader.asm" as sh
 include once "emit.asm" as codegen
 include once "main.asm"
 emit blake3.text
+if_abi sysv_x64
+    emit cpu.text
+    emit blake3.text_avx2
+end
 
 if_abi darwin_a64
     align 0x4000

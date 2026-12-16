@@ -260,6 +260,22 @@ contract spawn_wait
     stack_net 0
 end
 
+if_abi sysv_x64
+    contract hash_blake3
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   none
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+        stack_net 0
+    end
+else
+    contract hash_blake3
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   none
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+end
+
 // ---- Process & Memory ----
 
 align 4
@@ -286,7 +302,7 @@ mmap_anon:
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0
         let s_sz @ abi.s0
-        frame save abi.lr, abi.s0, locals(saved_x8: u64), align 16
+        frame save abi.lr, abi.s0, locals(saved_x8: u64, saved_ptr: u64), align 16
             if_abi darwin_a64
                 str x16, [sp, frame.saved_x8]
             elseif_arch aarch64
@@ -338,6 +354,26 @@ mmap_anon:
                 syscall
                 cmp rax, -4096
                 ja .oom
+            end
+            movi @t0, 2097152
+            if s_sz >=u t0 then
+                if_abi darwin_a64
+                elseif_arch aarch64
+                    str x0, [sp, frame.saved_ptr]
+                    mov x1, @s_sz
+                    mov x2, 14
+                    mov x8, 233
+                    svc 0
+                    ldr x0, [sp, frame.saved_ptr]
+                elseif_arch x86
+                    mov [rsp + frame.saved_ptr], rax
+                    mov rdi, rax
+                    mov rsi, @s_sz
+                    mov edx, 14
+                    mov eax, 28
+                    syscall
+                    mov rax, [rsp + frame.saved_ptr]
+                end
             end
             if_abi darwin_a64
                 ldr x16, [sp, frame.saved_x8]
@@ -2231,3 +2267,43 @@ spawn_wait:
 		end
 		ret
 	end
+
+align 4
+// hash_blake3(arg0=data, arg1=len, arg2=out32) — AVX2 8-chunk parallel on sysv_x64 (>=8 KiB), scalar fallback
+if_abi sysv_x64
+hash_blake3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_ptr @ abi.s0, s_len @ abi.s1, s_out @ abi.s2
+		movi @t0, 8192
+		if a1 >=u t0 then
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				s_ptr := a0
+				s_len := a1
+				s_out := a2
+				invoke cpu.has_avx2
+				t0 := r0
+				a0 := s_ptr
+				a1 := s_len
+				a2 := s_out
+				a3 = 32
+				if t0 ~= 0 then
+					invoke blake3.hash_avx2 // advise:ignore cpu-feature-mismatch
+				else
+					invoke blake3.hash
+				end
+			end
+			ret
+		end
+		a3 = 32
+		tail_invoke blake3.hash
+	end
+else
+hash_blake3:
+	do
+		let a3 @ abi.arg3
+		a3 = 32
+		tail_invoke blake3.hash
+	end
+end

@@ -7,6 +7,9 @@ export _start
 
 include once "defs.asm"
 import "std/crypto/blake3.asm" as blake3
+if_abi sysv_x64
+	import "std/simd/cpu.asm" as cpu
+end
 
 region text, exec, align=16
 _start:
@@ -62,6 +65,10 @@ include once "emit.asm" as codegen
 align 4
 include once "main.asm"
 emit blake3.text
+if_abi sysv_x64
+	emit cpu.text
+	emit blake3.text_avx2
+end
 end
 
 region bss, write, nobits, align=16

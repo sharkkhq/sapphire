@@ -267,6 +267,22 @@ contract spawn_wait
 	stack_net 0
 end
 
+if_abi sysv_x64
+	contract hash_blake3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract hash_blake3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		stack_net 0
+	end
+end
+
 // ---- Capability-Scoped Path Resolver (Zero Ambient Traversal) ----
 
 align 4
@@ -1649,3 +1665,42 @@ spawn_wait:
 		r0 = -1
 		ret
 	end
+
+align 4
+if_abi sysv_x64
+hash_blake3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_ptr @ abi.s0, s_len @ abi.s1, s_out @ abi.s2
+		movi @t0, 8192
+		if a1 >=u t0 then
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				s_ptr := a0
+				s_len := a1
+				s_out := a2
+				invoke cpu.has_avx2
+				t0 := r0
+				a0 := s_ptr
+				a1 := s_len
+				a2 := s_out
+				a3 = 32
+				if t0 ~= 0 then
+					invoke blake3.hash_avx2 // advise:ignore cpu-feature-mismatch
+				else
+					invoke blake3.hash
+				end
+			end
+			ret
+		end
+		a3 = 32
+		tail_invoke blake3.hash
+	end
+else
+hash_blake3:
+	do
+		let a3 @ abi.arg3
+		a3 = 32
+		tail_invoke blake3.hash
+	end
+end

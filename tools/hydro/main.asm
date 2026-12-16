@@ -53,11 +53,20 @@ contract parse_manifest_key
     stack_net 0
 end
 
-contract run_version
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+if_abi sysv_x64
+    contract run_version
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+        stack_net 0
+    end
+else
+    contract run_version
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
 end
 
 contract has_substr
@@ -124,11 +133,20 @@ contract run_test_cmd
     stack_net 0
 end
 
-contract host_main
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-    stack_net 0
+if_abi sysv_x64
+    contract host_main
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, abi.syscall_clobbers, ymm0..ymm15, flags
+        stack_net 0
+    end
+else
+    contract host_main
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0
+        clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+        stack_net 0
+    end
 end
 
 contract slice_has_substr_ci
@@ -525,8 +543,7 @@ run_version:
                     a0 := r0
                     a1 := r1
                     addr_stack @a2, frame.dig
-                    a3 = 32
-                    invoke blake3.hash
+                    invoke sys.hash_blake3
                     s_has_h = 1
                 end
             end

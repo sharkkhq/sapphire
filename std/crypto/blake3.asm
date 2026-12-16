@@ -1676,7 +1676,7 @@ if_arch x86_64
 		// Uses 8-chunk lockstep AVX2 compression whenever chunk-aligned and strictly > 8192 bytes remain!
 		align 16
 	update_avx2:
-		frame save rbx, r12, r13, r14, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], ci: u32, pad0: u32), align 16
+		frame save rbx, r12, r13, r14, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], meta: _CompressMeta, ci: u32, pad0: u32), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov r13, rdx
@@ -1705,13 +1705,16 @@ if_arch x86_64
 			sub r13, r14
 		.flush_cur:
 			// Finish the now-full chunk (blocks_c==15 && buf_len==64) since > 8192 bytes still follow!
+			mov rax, [rbx + Blake3Ctx.chunk_ctr]
+			mov [rsp + frame.meta + _CompressMeta.ctr], rax
+			mov dword [rsp + frame.meta + _CompressMeta.blk_len], 64
+			movzx eax, byte [rbx + Blake3Ctx.flags]
+			or eax, B3_CHUNK_END
+			mov [rsp + frame.meta + _CompressMeta.flags], eax
 			mov rdi, rbx
 			lea rsi, [rbx + Blake3Ctx.buf]
-			mov edx, 64
-			mov rcx, [rbx + Blake3Ctx.chunk_ctr]
-			movzx r8d, byte [rbx + Blake3Ctx.flags]
-			or r8d, B3_CHUNK_END
-			lea r9, [rsp + frame.out16]
+			lea rdx, [rsp + frame.out16]
+			lea rcx, [rsp + frame.meta]
 			call compress
 			xor ecx, ecx
 		.fc_cp:
@@ -1741,13 +1744,16 @@ if_arch x86_64
 			add ecx, 1
 			cmp ecx, 8
 			jb .fc_pb
+			xor eax, eax
+			mov [rsp + frame.meta + _CompressMeta.ctr], rax
+			mov dword [rsp + frame.meta + _CompressMeta.blk_len], 64
+			movzx eax, byte [rbx + Blake3Ctx.flags]
+			or eax, B3_PARENT
+			mov [rsp + frame.meta + _CompressMeta.flags], eax
 			lea rdi, [rbx + Blake3Ctx.key]
 			lea rsi, [rsp + frame.pblk]
-			mov edx, 64
-			xor ecx, ecx
-			movzx r8d, byte [rbx + Blake3Ctx.flags]
-			or r8d, B3_PARENT
-			lea r9, [rsp + frame.out16]
+			lea rdx, [rsp + frame.out16]
+			lea rcx, [rsp + frame.meta]
 			call compress
 			xor ecx, ecx
 		.fc_pc:
@@ -1836,13 +1842,16 @@ if_arch x86_64
 			add ecx, 1
 			cmp ecx, 8
 			jb .ci_pb
+			xor eax, eax
+			mov [rsp + frame.meta + _CompressMeta.ctr], rax
+			mov dword [rsp + frame.meta + _CompressMeta.blk_len], 64
+			movzx eax, byte [rbx + Blake3Ctx.flags]
+			or eax, B3_PARENT
+			mov [rsp + frame.meta + _CompressMeta.flags], eax
 			lea rdi, [rbx + Blake3Ctx.key]
 			lea rsi, [rsp + frame.pblk]
-			mov edx, 64
-			xor ecx, ecx
-			movzx r8d, byte [rbx + Blake3Ctx.flags]
-			or r8d, B3_PARENT
-			lea r9, [rsp + frame.out16]
+			lea rdx, [rsp + frame.out16]
+			lea rcx, [rsp + frame.meta]
 			call compress
 			xor ecx, ecx
 		.ci_pc:

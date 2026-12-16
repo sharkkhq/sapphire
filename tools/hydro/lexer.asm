@@ -620,6 +620,31 @@ tokenize:
             mem64[stack + frame.sp_val2] = t0
             mem64[stack + frame.tok_ovf] = t0
 
+            // Pre-size token buffer from src_len so large inputs skip repeated grow_toks copies
+            t0 := slen
+            t0 >>= 1
+            t0 += 256
+            t1 = mem64[state + defs.State.tok_cap]
+            if t0 >u t1 then
+                a0 := t0
+                a0 <<= 6
+                if a0 >u t0 then
+                    mem64[stack + frame.sp_k] = t0
+                    invoke sys.mmap_anon
+                    a1 = mem64[state + defs.State.toks]
+                    a2 = mem64[state + defs.State.tok_cap]
+                    mem64[state + defs.State.toks] = r0
+                    t0 = mem64[stack + frame.sp_k]
+                    mem64[state + defs.State.tok_cap] = t0
+                    if a1 ~= 0 then
+                        a0 := a1
+                        a1 := a2
+                        a1 <<= 6
+                        invoke sys.munmap_anon
+                    end
+                end
+            end
+
         .loop:
             if pos >=u slen then
                 goto .eof
