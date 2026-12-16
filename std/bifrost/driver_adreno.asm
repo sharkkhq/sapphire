@@ -10,12 +10,14 @@ import "core.asm" as core
 import "driver_gpu_ops.asm" as br
 
 if_abi aapcs64
+	import "../gpu/mem.asm" as gmem
 	import "../gpu/adreno/pm4.asm" as pm4
 	import "../gpu/adreno/compute.asm" as adcs
 	import "../gpu/adreno/cmd.asm" as acmd
 	import "../gpu/dxg/rt.asm" as dxgrt
 	import "../gpu/backend/adreno_dxg.asm" as be
 elseif_abi win64_a64
+	import "../gpu/mem.asm" as gmem
 	import "../gpu/adreno/pm4.asm" as pm4
 	import "../gpu/adreno/compute.asm" as adcs
 	import "../gpu/adreno/cmd.asm" as acmd
@@ -290,12 +292,14 @@ end
 
 region core, align=16
 if_abi aapcs64
+	emit gmem.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text
 	emit dxgrt.text
 	emit be.text
 elseif_abi win64_a64
+	emit gmem.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text

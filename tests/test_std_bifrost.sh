@@ -446,7 +446,7 @@ EOF
 "$KY" build --target aapcs64  "$TMP/bf_host.asm" -o "$TMP/bf_a64"
 chmod +x "$TMP/bf_x64" "$TMP/bf_a64"
 
-OUT_X64="$("$TMP/bf_x64")"
+OUT_X64="$(run_x64 "$TMP/bf_x64")"
 echo "  x86-64:  $OUT_X64"
 if [ -n "$A64_QEMU" ] || [ "$HOST_ARCH" = "aarch64" ]; then
 	OUT_A64="$(run_a64 "$TMP/bf_a64")"
@@ -828,7 +828,7 @@ EOF
 	"$KY" build -I "$VAPOR_DIR" --target aapcs64  "$TMP/bf_vapor_host.asm" -o "$TMP/bf_vapor_a64"
 	chmod +x "$TMP/bf_vapor_x64" "$TMP/bf_vapor_a64"
 
-	V_X64="$("$TMP/bf_vapor_x64")"
+	V_X64="$(run_x64 "$TMP/bf_vapor_x64")"
 	echo "  VAPOR x86-64:  $V_X64"
 	if [ -n "$A64_QEMU" ] || [ "$HOST_ARCH" = "aarch64" ]; then
 		V_A64="$(run_a64 "$TMP/bf_vapor_a64")"

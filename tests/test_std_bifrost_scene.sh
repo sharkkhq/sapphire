@@ -294,7 +294,7 @@ EOF
 "$KY" build --target aapcs64  "$TMP/scene_host.asm" -o "$TMP/scene_a64"
 chmod +x "$TMP/scene_x64" "$TMP/scene_a64"
 
-OUT_X64="$("$TMP/scene_x64")"
+OUT_X64="$(run_x64 "$TMP/scene_x64")"
 echo "  x86-64:  $OUT_X64"
 if [ -n "$A64_QEMU" ] || [ "$HOST_ARCH" = "aarch64" ]; then
 	OUT_A64="$(run_a64 "$TMP/scene_a64")"
@@ -567,7 +567,7 @@ EOF
 	"$KY" build -I "$VAPOR_DIR" --target sysv_x64 "$TMP/scene_vapor_host.asm" -o "$TMP/sv_x64"
 	"$KY" build -I "$VAPOR_DIR" --target aapcs64  "$TMP/scene_vapor_host.asm" -o "$TMP/sv_a64"
 	chmod +x "$TMP/sv_x64" "$TMP/sv_a64"
-	SV_X64="$("$TMP/sv_x64")"
+	SV_X64="$(run_x64 "$TMP/sv_x64")"
 	echo "  VAPOR x86-64:  $SV_X64"
 	if [ -n "$A64_QEMU" ] || [ "$HOST_ARCH" = "aarch64" ]; then
 		SV_A64="$(run_a64 "$TMP/sv_a64")"

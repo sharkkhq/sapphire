@@ -471,6 +471,32 @@ adapters:
 			invoke _probe_platform
 			cnt:32 = r0:32
 
+			// Always append built-in multi-core SIMD CPU renderer (score = 100, above SIM=10, below real GPUs=900+)
+			if cnt:32 <u cap:32 then
+				a0 = cnt
+				a0 <<= 6
+				a0 += out
+				a1 = bt.Adapter.SIZE
+				invoke core._zero
+				t0 = cnt
+				t0 <<= 6
+				t0 += out
+				t1 = bt.BackendKind.CPU
+				mem32[t0 + bt.Adapter.kind] = t1:32
+				movi @t1, 0x53415048
+				mem32[t0 + bt.Adapter.vendor_id] = t1:32
+				movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC
+				mem32[t0 + bt.Adapter.flags] = t1:32
+				t1 = 100
+				mem32[t0 + bt.Adapter.score] = t1:32
+				a0 = t0
+				a0 += bt.Adapter.name
+				addr.near @a1, _s_cpu_name
+				a2 = 12
+				invoke core._copy
+				cnt:32 += 1
+			end
+
 			// Always append built-in deterministic SIM adapter as universal fallback (score = 10)
 			if cnt:32 <u cap:32 then
 				a0 = cnt
@@ -510,6 +536,7 @@ adapters:
 	end
 
 _s_render_pfx: byte "/dev/dri/renderD"
+_s_cpu_name:   byte "bifrost-cpu", 0
 _s_sim_name:   byte "bifrost-sim", 0
 
 end

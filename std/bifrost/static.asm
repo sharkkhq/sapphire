@@ -174,6 +174,47 @@ elseif_gpu amd_rdna3
 			emit impl.text
 		end
 	end
+elseif_gpu cpu
+	// Pure-CPU multi-core tiled SIMD backend (NEON / SSE2 / AVX2 + 92-opcode ShaderIr)
+	import "driver_cpu.asm" as impl
+
+	alias open              = impl.open
+	alias close             = impl.close
+	alias caps              = impl.caps
+	alias alloc_slab        = impl.alloc_slab
+	alias free_slab         = impl.free_slab
+	alias sync_host         = impl.sync_host
+	alias new_buffer        = impl.new_buffer
+	alias free_buffer       = impl.free_buffer
+	alias new_texture       = impl.new_texture
+	alias free_texture      = impl.free_texture
+	alias new_compute       = impl.new_compute
+	alias new_gfx           = impl.new_gfx
+	alias free_pipeline     = impl.free_pipeline
+	alias begin             = impl.begin
+	alias finish            = impl.finish
+	alias bind              = impl.bind
+	alias constants         = impl.constants
+	alias begin_pass        = impl.begin_pass
+	alias viewport          = impl.viewport
+	alias scissor           = impl.scissor
+	alias draw              = impl.draw
+	alias draw_indirect     = impl.draw_indirect
+	alias end_pass          = impl.end_pass
+	alias dispatch          = impl.dispatch
+	alias dispatch_indirect = impl.dispatch_indirect
+	alias copy              = impl.copy
+	alias barrier           = impl.barrier
+	alias timestamp         = impl.timestamp
+	alias submit            = impl.submit
+	alias submit_batch      = impl.submit_batch
+	alias wait              = impl.wait
+	alias poll              = impl.poll
+
+	region core, align=16
+		emit core.text
+		emit impl.core
+	end
 else
 	// Default / `--gpu shader_ir` / freestanding targets -> deterministic zero-syscall SIM backend
 	import "sim.asm" as impl

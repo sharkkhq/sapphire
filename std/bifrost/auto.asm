@@ -17,6 +17,7 @@ import "driver_intel.asm" as intel_drv
 import "driver_nvidia.asm" as nv_drv
 import "driver_adreno.asm" as adreno_drv
 import "driver_metal.asm" as metal_drv
+import "driver_cpu.asm" as cpu_drv
 
 alias adapters        = xport.adapters
 alias drm_render_path = xport.drm_render_path
@@ -100,6 +101,9 @@ _try_open_kind:
 			if kind:32 == bt.BackendKind.AMD then
 				a0 := ops_p
 				invoke amd_drv.get_ops
+			elseif kind:32 == bt.BackendKind.CPU then
+				a0 := ops_p
+				invoke cpu_drv.get_ops
 			elseif kind:32 == bt.BackendKind.SIM then
 				a0 := ops_p
 				invoke sim.get_ops
@@ -218,5 +222,6 @@ region core, align=16
 	emit nv_drv.core
 	emit adreno_drv.core
 	emit metal_drv.core
+	emit cpu_drv.core
 	emit text
 end

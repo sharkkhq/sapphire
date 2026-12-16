@@ -672,7 +672,7 @@ _lower_impl:
 		let ir @ abi.s0, ctx @ abi.s1, ops @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u64, actx: AvxCtx, op_v: u32, dst_v: u32, s0_v: u32, s1_v: u32, imm_v: u32, lane: u32, cf_stk: CfSlot[CF_MAX]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u64, actx: AvxCtx, op_v: u32, dst_v: u32, s0_v: u32, s1_v: u32, imm_v: u32, lane: u32, tmp_v: u32, cf_stk: CfSlot[CF_MAX]), align 16
 			ir = mem64[a0 + 0]
 			t0 = mem64[a0 + 8]
 			t1 = mem64[a0 + 16]
@@ -2263,6 +2263,216 @@ _lower_impl:
 						invoke _sync_ymm4
 					end
 					goto .next_op
+
+				when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+					// 8-lane masked call to [rbp + fn_sample2d](rbx, slot, rsp+64, rsp+80)
+					// Skip inactive lanes via `test r13d, (1 << lane)` so 4-wide FS waves only sample lanes 0..3!
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.smp_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 8 then
+						t0:32 = mem32[ctx + AvxCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _sync_ymm4
+						end
+						goto .next_op
+					end
+					// test r13d, (1 << lane); jz +skip_len
+					// (Emit unconditional lane test? Simpler: check `bt r13d, lane; jnc .skip`!)
+					// Actually emit: `test r13d, imm32` (41 F7 C5 imm32) + `jz rel32` (0F 84 rel32) -> patch!
+					a0 := ctx
+					a1 = 0x41
+					a2 = 0xF7
+					a3 = 0xC5
+					invoke _eb3
+					t1:32 = 1
+					a2:32 = mem32[stack + frame.lane]
+					while a2:32 >u 0 do
+						t1:32 <<= 1
+						a2:32 -= 1
+					end
+					a0 := ctx
+					a1:32 = t1:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x84
+					invoke _eb2
+					t0 = mem64[ctx + AvxCtx.pos]
+					mem32[stack + frame.tmp_v] = t0:32 // patch site
+					a0 := ctx
+					a1 = 0
+					invoke _ed
+
+					// Copy u -> [rsp+64], v -> [rsp+68]
+					a0 := ctx
+					movi @a1:32, 0x24848B41 // mov eax, [r12+disp32]
+					invoke _ed
+					t0:32 = mem32[stack + frame.s0_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x40244489 // mov [rsp+64], eax
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848B41
+					invoke _ed
+					t0:32 = mem32[stack + frame.s1_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44244489 // mov [rsp+68], eax
+					invoke _ed
+					// Set args for SysV (rdi, esi, rdx, rcx) or Win64 (rcx, edx, r8, r9)
+					t0:32 = mem32[ctx + AvxCtx.is_win64]
+					if t0:32 ~= 0 then
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xD9
+						invoke _eb3
+						a0 := ctx
+						a1 = 0xBA
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 3
+						invoke _ed
+						a0 := ctx
+						movi @a1:32, 0x24448D4C // lea r8, [rsp+64]
+						invoke _ed
+						a0 := ctx
+						a1 = 64
+						invoke _eb
+						a0 := ctx
+						movi @a1:32, 0x244C8D4C // lea r9, [rsp+80]
+						invoke _ed
+						a0 := ctx
+						a1 = 80
+						invoke _eb
+					else
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xDF
+						invoke _eb3
+						a0 := ctx
+						a1 = 0xBE
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 3
+						invoke _ed
+						a0 := ctx
+						movi @a1:32, 0x24548D48 // lea rdx, [rsp+64]
+						invoke _ed
+						a0 := ctx
+						a1 = 64
+						invoke _eb
+						a0 := ctx
+						movi @a1:32, 0x244C8D48 // lea rcx, [rsp+80]
+						invoke _ed
+						a0 := ctx
+						a1 = 80
+						invoke _eb
+					end
+					// vzeroupper (C5 F8 77) before calling scalar/SSE helper
+					a0 := ctx
+					a1 = 0xC5
+					a2 = 0xF8
+					a3 = 0x77
+					invoke _eb3
+					// call [rbp + fn_sample2d]
+					a0 := ctx
+					a1 = 0xFF
+					a2 = 0x55
+					a3 = cabi.CpuShaderHelpers.fn_sample2d
+					invoke _eb3
+					// Scatter RGBA [rsp+80..92] into dst+0..3 at lane
+					// Channel 0 (R)
+					a0 := ctx
+					movi @a1:32, 0x5024448B // mov eax, [rsp+80]
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Channel 1 (G)
+					a0 := ctx
+					movi @a1:32, 0x5424448B // mov eax, [rsp+84]
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 += 1
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Channel 2 (B)
+					a0 := ctx
+					movi @a1:32, 0x5824448B // mov eax, [rsp+88]
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 += 2
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Channel 3 (A)
+					a0 := ctx
+					movi @a1:32, 0x5C24448B // mov eax, [rsp+92]
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 += 3
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Patch jz rel32 to here!
+					a0 := ctx
+					a1:32 = mem32[stack + frame.tmp_v]
+					a2 = mem64[ctx + AvxCtx.pos]
+					invoke _patch_rel32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .smp_lp
 
 				else
 					r0 = -1
