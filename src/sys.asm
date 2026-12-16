@@ -1260,6 +1260,8 @@ read_file_ex:
 				invoke munmap_anon
 			end
 			buf = mem64[stack + frame.sv_buf]
+			t0 = 0
+			mem64[stack + frame.sv_cap] = t0
 
 			.rf_done:
 			t0 = mem64[stack + frame.sv_stdin]
