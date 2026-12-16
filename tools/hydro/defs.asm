@@ -331,6 +331,7 @@ NK_NAMESPACE    = 22    // ptr/len = ns name, a = first child decl (linked via .
 NK_MOD_VERSION  = 23    // val = (1<<48) | (maj<<32) | (min<<16) | pat
 NK_PIN_DECL     = 24    // ptr/len = name, a = type_node, b = opt spec node (0=default), d = sym_id
 NK_TY_FN        = 25    // a = first param type_node (linked via .next), b = ret type_node (0=void), val = param count
+NK_REGION_ALIGN = 26    // val = alignment bytes (`align N` inside region)
 
 SH_STAGE_COMPUTE  = 0
 SH_STAGE_VERTEX   = 1
@@ -571,6 +572,7 @@ SYMK_PIN         = 17   // pinned global register (type_id = scalar/ptr tid, nod
 SYMK_SH_TEXTURE  = 18   // shader texture binding (slot = 0..3)
 SYMK_SH_INPUT    = 19   // shader stage input binding (flags = SHSEM_*, slot = vreg base)
 SYMK_SH_OUTPUT   = 20   // shader stage output binding (flags = SHSEM_*, slot = vreg base)
+SYMK_SH_EMIT     = 21   // labeled shader emit artifact (`lbl: emit sh as target`; &lbl -> *const u8, lbl.SIZE -> int)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2

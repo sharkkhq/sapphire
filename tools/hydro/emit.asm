@@ -8813,6 +8813,17 @@ addr_expr:
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke sema.sym_ptr
+                kind:32 = mem32[r0 + defs.Sym.kind]
+                if kind == defs.SYMK_SH_EMIT then
+                    s_aux := r0
+                    addr.near @a0, s_addr_near_t0
+                    invoke sys.out_cstr
+                    a0 = mem64[s_aux + defs.Sym.name_ptr]
+                    a1 = mem64[s_aux + defs.Sym.name_len]
+                    invoke sys.out_bytes
+                    invoke sys.out_nl
+                    goto .done
+                end
                 s_aux = mem32[r0 + defs.Sym.slot]
                 addr.near @a0, s_addr_l
                 invoke sys.out_cstr
@@ -9584,6 +9595,21 @@ expr:
                 if a0 ~= 0 then
                     invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
+                    if kind == defs.SYMK_SH_EMIT then
+                        s_aux := r0
+                        addr.near @a0, s_movi_t0
+                        invoke sys.out_cstr
+                        a0 = mem64[s_aux + defs.Sym.name_ptr]
+                        a1 = mem64[s_aux + defs.Sym.name_len]
+                        invoke sys.out_bytes
+                        a0 = 46 // '.'
+                        invoke sys.out_ch
+                        a0 = mem64[s_np + defs.AstNode.ptr]
+                        a1 = mem64[s_np + defs.AstNode.len]
+                        invoke sys.out_bytes
+                        invoke sys.out_nl
+                        goto .done
+                    end
                     if kind == defs.SYMK_ENUM_VAR then
                         a0 = mem64[s_np + defs.AstNode.val]
                         invoke load_imm_t0
@@ -16071,6 +16097,12 @@ region_p2:
                 elseif kind == defs.NK_SHADER_EMIT then
                     a0 := s_cur
                     invoke sh.emit_artifact
+                elseif kind == defs.NK_REGION_ALIGN then
+                    addr.near @a0, s_reg_align_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_np + defs.AstNode.val]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]
                     invoke region_p2
@@ -16787,6 +16819,12 @@ top_list:
                 elseif kind == defs.NK_SHADER_EMIT then
                     a0 := s_cur
                     invoke sh.emit_artifact
+                elseif kind == defs.NK_REGION_ALIGN then
+                    addr.near @a0, s_reg_align_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_np + defs.AstNode.val]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
                 elseif kind == defs.NK_REGION_DECL then
                     a0 := s_cur
                     invoke region_decl
@@ -17954,6 +17992,7 @@ s_mov_a_pfx:      byte " := a", 0
 
 s_t0_eq:          byte "            t0 = ", 0
 s_movi_t0:        byte "            movi @t0, ", 0
+s_reg_align_sp:   byte "    align ", 0
 s_t1_eq:          byte "            t1 = ", 0
 s_movi_t1:        byte "            movi @t1, ", 0
 s_t0_zero:        byte "            t0 = 0", 10, 0

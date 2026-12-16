@@ -6743,6 +6743,8 @@ collect_hydro_exports:
                 mem64[r0 + defs.Sym.val] = t1
             elseif t0 == defs.NK_CONST_DECL then
                 goto .exp_plain
+            elseif t0 == defs.NK_SHADER_DECL then
+                goto .exp_plain
             elseif t0 == defs.NK_TYPE_ALIAS then
             .exp_plain:
                 a0:32 = mem32[s_np + defs.AstNode.d]

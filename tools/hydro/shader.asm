@@ -208,6 +208,14 @@ contract emit_buf_stride_off
     stack_net 0
 end
 
+contract is_shader_meta_field
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
 contract record_temps
     inputs    abi.arg0, abi.arg1
     clobbers  abi.t0, abi.t1, flags
@@ -478,6 +486,18 @@ s_tgt_cpu:     byte "cpu", 0
 s_tgt_cpu_sse: byte "cpu_x64_sse2", 0
 s_tgt_cpu_avx: byte "cpu_x64_avx2", 0
 s_tgt_cpu_neo: byte "cpu_a64_neon", 0
+s_mf_size:     byte "SIZE", 0
+s_mf_ilen:     byte "INSTRLEN", 0
+s_mf_fregs:    byte "FULLREGS", 0
+s_mf_cv4:      byte "CONSTVEC4S", 0
+s_mf_bcb:      byte "BUF_CBASE", 0
+s_mf_ucb:      byte "USER_CBASE", 0
+s_mf_opc:      byte "OP_COUNT", 0
+s_mf_nbuf:     byte "NUM_BUFS", 0
+s_mf_lx:       byte "LOCAL_X", 0
+s_mf_ly:       byte "LOCAL_Y", 0
+s_mf_lz:       byte "LOCAL_Z", 0
+s_mf_bstack:   byte "BRANCHSTACK", 0
 
 s_sem_in_pos:  byte "in_pos", 0
 s_sem_in_col:  byte "in_col", 0
@@ -1653,6 +1673,54 @@ lookup_sh_intrinsic:
                 goto .ret
             end
             s_cur += 16
+            goto .lp
+        .ret:
+        end
+        ret
+    end
+
+align 8
+sh_meta_tbl:
+    qword s_mf_size - sh_meta_tbl
+    qword s_mf_ilen - sh_meta_tbl
+    qword s_mf_fregs - sh_meta_tbl
+    qword s_mf_cv4 - sh_meta_tbl
+    qword s_mf_bcb - sh_meta_tbl
+    qword s_mf_ucb - sh_meta_tbl
+    qword s_mf_opc - sh_meta_tbl
+    qword s_mf_nbuf - sh_meta_tbl
+    qword s_mf_lx - sh_meta_tbl
+    qword s_mf_ly - sh_meta_tbl
+    qword s_mf_lz - sh_meta_tbl
+    qword s_mf_bstack - sh_meta_tbl
+    qword 0
+
+// is_shader_meta_field(ptr: arg0, len: arg1) -> bool: ret0
+is_shader_meta_field:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+        let s_p @ abi.s0, s_l @ abi.s1, s_tb @ abi.s2, s_cur @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_p := a0
+            s_l := a1
+            addr.near @s_tb, sh_meta_tbl
+            s_cur := s_tb
+            .lp:
+            t0 = mem64[s_cur]
+            if t0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            a2 := s_tb
+            a2 += t0
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = 1
+                goto .ret
+            end
+            s_cur += 8
             goto .lp
         .ret:
         end
@@ -3209,15 +3277,41 @@ check_expr:
                     r1 := t1
                     goto .ret
                 end
-                t0 = mem64[stack + frame.ltmp]
-                t0 += 1
-                t1 = mem64[stack + frame.rtmp]
-                t1 += 2
-                if s_tmp == defs.OP_DIV then
-                    t1 += 1
+                // Exact scalar binary temp count (static operands use 0 temp slots)
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                a1 = 0
+                invoke try_static_vreg
+                if r0 == 0 then
+                    t0 = mem64[stack + frame.ltmp]
+                    t0 += 1
+                    t1 = 1
+                else
+                    t0 = 0
+                    t1 = 0
                 end
-                if t1 >u t0 then
-                    t0 := t1
+                mem64[stack + frame.maxt] = t0     // peak
+                mem64[stack + frame.acur] = t1     // cursor after lhs
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                a1 = 0
+                invoke try_static_vreg
+                t0 = mem64[stack + frame.maxt]
+                if r0 == 0 then
+                    t1 = mem64[stack + frame.rtmp]
+                    a0 = mem64[stack + frame.acur]
+                    t1 += a0
+                    t1 += 1
+                    if s_tmp == defs.OP_DIV then
+                        t1 += 1
+                    end
+                    if t1 >u t0 then
+                        t0 := t1
+                    end
+                elseif s_tmp == defs.OP_DIV then
+                    a0 = mem64[stack + frame.acur]
+                    a0 += 1
+                    if a0 >u t0 then
+                        t0 := a0
+                    end
                 end
                 r0 = mem64[stack + frame.pcur]
                 r1 := t0
@@ -3785,12 +3879,23 @@ check_expr:
                         end
                         mem32[s_np + defs.AstNode.type_id] = r0:32
                         mem64[stack + frame.lt] = r0
+                        a0 := r0
+                        invoke sh_type_lanes
+                        if r0 == 0 then
+                            r0 = 1
+                        end
+                        // Binary op: max(ltmp, rtmp + lanes, 2*lanes)
                         r1 = mem64[stack + frame.ltmp]
                         t0 = mem64[stack + frame.rtmp]
+                        t0 += r0
                         if t0 >u r1 then
                             r1 := t0
                         end
-                        r1 += 8
+                        t0 := r0
+                        t0 += r0
+                        if t0 >u r1 then
+                            r1 := t0
+                        end
                         r0 = mem64[stack + frame.lt]
                         goto .ret
                     elseif r0 <=u SH_INTR_SELECT then
@@ -3816,20 +3921,14 @@ check_expr:
                         a1 := s_ctx
                         invoke check_expr
                         mem64[stack + frame.rt] = r0   // arg1 ty
-                        t0 = mem64[stack + frame.maxt]
-                        if r1 >u t0 then
-                            mem64[stack + frame.maxt] = r1
-                        end
+                        mem64[stack + frame.ltmp] = r1 // arg1 temps
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.next]
                         a1 := s_ctx
                         invoke check_expr
                         mem64[stack + frame.pcur] = r0 // arg2 ty
-                        t0 = mem64[stack + frame.maxt]
-                        if r1 >u t0 then
-                            mem64[stack + frame.maxt] = r1
-                        end
+                        mem64[stack + frame.rtmp] = r1 // arg2 temps
 
                         t0 = mem64[stack + frame.fn_sym]
                         if t0 == SH_INTR_SELECT then
@@ -3888,8 +3987,88 @@ check_expr:
                         end
                         mem32[s_np + defs.AstNode.type_id] = r0:32
                         mem64[stack + frame.lt] = r0
-                        r1 = mem64[stack + frame.maxt]
-                        r1 += 12
+                        a0 := r0
+                        invoke sh_type_lanes
+                        if r0 == 0 then
+                            r0 = 1
+                        end
+                        mem64[stack + frame.rt] = r0   // lanes
+                        // Exact temp bound matching emit_expr (static scalar args take 0 slots)
+                        if r0 == 1 then
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            mem64[stack + frame.acur] = a0
+                            a1 = 0
+                            invoke try_static_vreg
+                            if r0 == 0 then
+                                t1 = mem64[stack + frame.maxt]
+                                t1 += 1
+                                r1 := t1
+                                t0 = 1
+                            else
+                                r1 = 0
+                                t0 = 0
+                            end
+                            mem64[stack + frame.pcur] = t0
+                            mem64[stack + frame.maxt] = r1
+                            a0 = mem64[stack + frame.acur]
+                            invoke parser.node_ptr
+                            a0:32 = mem32[r0 + defs.AstNode.next]
+                            mem64[stack + frame.acur] = a0
+                            a1 = 0
+                            invoke try_static_vreg
+                            t0 = mem64[stack + frame.pcur]
+                            r1 = mem64[stack + frame.maxt]
+                            if r0 == 0 then
+                                t1 = mem64[stack + frame.ltmp]
+                                t1 += t0
+                                t1 += 1
+                                if t1 >u r1 then
+                                    r1 := t1
+                                end
+                                t0 += 1
+                            end
+                            mem64[stack + frame.pcur] = t0
+                            mem64[stack + frame.maxt] = r1
+                            a0 = mem64[stack + frame.acur]
+                            invoke parser.node_ptr
+                            a0:32 = mem32[r0 + defs.AstNode.next]
+                            a1 = 0
+                            invoke try_static_vreg
+                            t0 = mem64[stack + frame.pcur]
+                            r1 = mem64[stack + frame.maxt]
+                            if r0 == 0 then
+                                t1 = mem64[stack + frame.rtmp]
+                                t1 += t0
+                                t1 += 1
+                                if t1 >u r1 then
+                                    r1 := t1
+                                end
+                                t0 += 1
+                            end
+                            if t0 >u r1 then
+                                r1 := t0
+                            end
+                        else
+                            r0 = mem64[stack + frame.rt]
+                            r1 = mem64[stack + frame.maxt]
+                            t0 = mem64[stack + frame.ltmp]
+                            t0 += r0
+                            if t0 >u r1 then
+                                r1 := t0
+                            end
+                            t0 = mem64[stack + frame.rtmp]
+                            t0 += r0
+                            t0 += r0
+                            if t0 >u r1 then
+                                r1 := t0
+                            end
+                            t0 := r0
+                            t0 += r0
+                            t0 += r0
+                            if t0 >u r1 then
+                                r1 := t0
+                            end
+                        end
                         r0 = mem64[stack + frame.lt]
                         goto .ret
                     elseif r0 <=u SH_INTR_NORMALIZE then
@@ -4196,7 +4375,6 @@ check_expr:
                         r0 = mem64[stack + frame.lt]
                         mem32[s_np + defs.AstNode.type_id] = r0:32
                         r1 = mem64[stack + frame.pcur]
-                        r1 += 4
                         goto .ret
                     end
                 end
@@ -4721,11 +4899,17 @@ check_stmt:
                         invoke sys.diag_err
                     end
 
-                    // Temps needed: max(1 + idx_temps, 2 + val_temps) + extra for multi-lane stores
+                    // Temps needed: max(1 + idx_temps, 1 + lanes + val_temps)
+                    a0 = mem64[stack + frame.tid]
+                    invoke sh_type_lanes
+                    if r0 == 0 then
+                        r0 = 1
+                    end
                     t0 = mem64[stack + frame.tmp1]
-                    t0 += 2
+                    t0 += 1
                     t1 = mem64[stack + frame.tmp2]
-                    t1 += 6
+                    t1 += r0
+                    t1 += 1
                     if t1 >u t0 then
                         t0 := t1
                     end

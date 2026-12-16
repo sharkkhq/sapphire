@@ -3515,6 +3515,10 @@ check_expr:
                         a0 := r0
                         invoke sym_ptr
                         t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_SH_EMIT then
+                            s_res = mem64[state + defs.State.ty_const_u8_ptr]
+                            goto .store
+                        end
                         if t0 == defs.SYMK_PIN then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
@@ -4261,6 +4265,24 @@ check_expr:
                                     t0 = defs.SYMK_TYPE_ALIAS
                                 end
                             end
+                        end
+                        if t0 == defs.SYMK_SH_EMIT then
+                            a0 = mem64[s_np + defs.AstNode.ptr]
+                            a1 = mem64[s_np + defs.AstNode.len]
+                            invoke sh.is_shader_meta_field
+                            if r0 == 0 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_unk_field
+                                invoke sys.diag_err
+                                s_res = 0
+                                goto .store
+                            end
+                            t1 = mem64[stack + frame.tmp2]
+                            mem32[s_np + defs.AstNode.d] = t1:32
+                            t0 = 2
+                            mem32[s_np + defs.AstNode.op] = t0:32
+                            s_res = defs.TY_ID_UNTYPED_INT
+                            goto .store
                         end
                         if t0 == defs.SYMK_ENUM then
                             t1 = mem64[stack + frame.tmp1]
@@ -7055,6 +7077,41 @@ collect_types:
                         t0 = defs.TY_ID_VOID
                         mem32[r0 + defs.Sym.type_id] = t0:32
                         mem32[r0 + defs.Sym.node_id] = s_cur:32
+                        t0:32 = mem32[s_np + defs.AstNode.flags]
+                        t0 &= defs.NFLG_EXPORT
+                        if t0 ~= 0 then
+                            t0 = defs.SFLG_EXPORT
+                            mem32[r0 + defs.Sym.flags] = t0:32
+                        end
+                    end
+                end
+            elseif s_kind == defs.NK_SHADER_EMIT then
+                t0 = mem64[s_np + defs.AstNode.len]
+                if t0 ~= 0 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 := t0
+                    a2 = 0
+                    invoke lookup_sym_in_scope
+                    if r0 ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_dup_top
+                        invoke sys.diag_err
+                    else
+                        a0 = defs.SYMK_SH_EMIT
+                        a1 = 0
+                        a2 = mem64[s_np + defs.AstNode.ptr]
+                        a3 = mem64[s_np + defs.AstNode.len]
+                        a4:32 = mem32[s_np + defs.AstNode.line]
+                        invoke alloc_sym
+                        if r0 ~= 0 then
+                            a0 := r0
+                            invoke sym_ptr
+                            t0 = defs.TY_ID_U8
+                            mem32[r0 + defs.Sym.type_id] = t0:32
+                            t0 = defs.SFLG_READONLY
+                            mem32[r0 + defs.Sym.flags] = t0:32
+                            mem32[r0 + defs.Sym.node_id] = s_cur:32
+                        end
                     end
                 end
             end

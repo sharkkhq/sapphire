@@ -267,6 +267,7 @@ s_require_kw: byte "require", 0
 s_max_vregs:  byte "max_vregs", 0
 s_shared:     byte "shared", 0
 s_uniform:    byte "uniform", 0
+s_align_dir:  byte "align", 0
 s_buffer:     byte "buffer", 0
 s_readonly:   byte "readonly", 0
 s_writeonly:  byte "writeonly", 0
@@ -4544,6 +4545,8 @@ top_decl:
                     goto .exp_decl
                 elseif r0 == defs.KW_PIN then
                     goto .exp_decl
+                elseif r0 == defs.KW_SHADER then
+                    goto .exp_decl
                 elseif r0 == defs.KW_CONST then
                 .exp_decl:
                     invoke top_decl
@@ -4569,6 +4572,10 @@ top_decl:
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32
                         elseif t0 == defs.NK_PIN_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_SHADER_DECL then
                             t1:32 = mem32[r0 + defs.AstNode.flags]
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32
@@ -5376,6 +5383,39 @@ top_decl:
                             end
                         end
                     end
+                end
+                // Check `align <int>` inside region / top-level
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_align_dir
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    invoke advance
+                    invoke cur_tok
+                    t0 := r0
+                    t1:32 = mem32[t0 + defs.Token.kind]
+                    if t1 == defs.TK_INT then
+                        s_b = mem64[t0 + defs.Token.val]
+                        invoke advance
+                    else
+                        a0 := s_line
+                        addr.near @a1, m_bad_top
+                        invoke sys.diag_err
+                        s_b = 1
+                    end
+                    a0 = defs.NK_REGION_ALIGN
+                    a1 := s_line
+                    invoke alloc_node
+                    s_nid := r0
+                    if s_nid ~= 0 then
+                        a0 := s_nid
+                        invoke node_ptr
+                        mem64[r0 + defs.AstNode.val] = s_b
+                    end
+                    r0 := s_nid
+                    goto .ret
                 end
                 t0 = mem64[state + defs.State.tok_pos]
                 t0 += 1
