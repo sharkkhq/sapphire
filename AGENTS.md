@@ -46,7 +46,7 @@ make test-selfhost                                                    # Domain s
 ./sapphire advise [--fix-contracts] --diff <file.asm>                 # Preview safe autofixes, contract repairs & fmt; --fix applies
 ./sapphire fix --target sysv_x64,aapcs64 [--write|--diff] [--json] <file.asm|-> # Proof-gated transactional repair (no auto-weakening; idempotent)
 ./sapphire project <open|apply> <file.asm> <sym> [--target <abi,...>] [--write] # Bidirectional Routine/Struct Lens projection editing
-./sapphire serve                                                      # Warm stdio JSON-RPC 2.0 server (api.*, query.ident, check, fix, project.*)
+./sapphire serve [--mcp]                                              # Warm stdio MCP / JSON-RPC 2.0 server (7 tools: api, query, check, fix, project_*, scaffold; array/batch support)
 ./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
 ./defogger --mcp [-g <bin.defogger>]                                  # Pure-assembly stateful MCP stdio server (safe defaults)
 ```

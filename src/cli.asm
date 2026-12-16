@@ -1320,14 +1320,14 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_JSON
 								mem64[cfg + CFG_FLAGS] = t0
-							when OPT_MCP then
-								t0 = mem64[cfg + CFG_FLAGS]
-								t0 |= CFGF_MCP
-								mem64[cfg + CFG_FLAGS] = t0
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								movi @t1, sapphire.ADVF_JSON
 								t0 |= t1
 								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_MCP then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_MCP
+								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_STD_PIN then
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								movi @t1, sapphire.ADVF_STD_PIN

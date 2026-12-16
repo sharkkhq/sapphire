@@ -849,6 +849,12 @@ discover_and_load:
 		let res0 @ abi.ret0, res1 @ abi.ret1
 		let cwd @ abi.s0, cur @ abi.s1, depth @ abi.s2, cand @ abi.s3, parent @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			// Idempotent fast-path: skip re-discovery when already loaded (e.g. warm `sapphire serve`)
+			res0 = mem64[state + sapphire.ST_CONFIG_PATH]
+			if res0 ~= 0 then
+				res0 = 1
+				goto .dl_ret
+			end
 			invoke sys.getcwd
 			if res0 == 0 then
 				res0 = 1
@@ -917,6 +923,7 @@ discover_and_load:
 					res0 = 1
 				end
 			end
+			.dl_ret:
 		end
 		ret
 	end

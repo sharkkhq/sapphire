@@ -34,7 +34,7 @@ printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --jso
 sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->  # repairs only if re-verification passes; rolls back on failure
 sapphire project open  <file.asm> <sym> [--json]                                  # returns contract + body together with a concurrency hash
 sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # applies edited view from stdin; rejects stale hashes & unverified edits
-sapphire serve                                                                    # persistent stdio JSON-RPC 2.0 server for repeated api.*/query.ident/check/fix/project.* calls
+sapphire serve [--mcp]                                                            # warm stdio MCP / JSON-RPC 2.0 server (7 tools: sapphire_{api,query,check,fix,project_open,project_apply,scaffold}; batch arrays & Code Mode ready)
 
 # 5. Advisory review, safe volatile-only contract repair & formatting
 sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt
