@@ -74,6 +74,28 @@ struct AdrenoPassState, layout=c
 end
 assert AdrenoPassState.SIZE == 128
 
+// Safe VAPOR fault-injection & recovery state (48 bytes; carved at ops_p + 384 per device)
+// Never submits corrupt PM4 or invalid GPU VAs to hardware — zero desktop/WDDM TDR risk!
+ADRENO_GFX_TAG = 0x47465831
+FAULT_ALLOC    = 1 << 0
+FAULT_TEXTURE  = 1 << 1
+FAULT_GFX      = 1 << 2
+FAULT_DRAW     = 1 << 3
+FAULT_SUBMIT   = 1 << 4
+
+struct AdrenoFaults, layout=c
+	inject_mask:     u32 // +0  FAULT_* bitmask
+	inject_err:      i32 // +4  Status error to return (0 -> default)
+	crash_at_submit: u32 // +8  if nonzero: next submit latches Device.lost=1 in software (0 HW TDR!)
+	faults_hit:      u32 // +12 total injected faults observed
+	recover_count:   u32 // +16 total successful recover() calls
+	_pad0:           u32 // +20
+	_pad1:           u64 // +24
+	_pad2:           u64 // +32
+	_pad3:           u64 // +40
+end
+assert AdrenoFaults.SIZE == 48
+
 // hydro: function fill_cfg(out_cfg: *br.BridgeCfg): i32
 contract fill_cfg
 	inputs    abi.arg0
@@ -89,6 +111,33 @@ contract open_device
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 416
+	stack_net 0
+end
+
+// hydro: function faults_ptr(dev: *bt.Device): *AdrenoFaults
+contract faults_ptr
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function recover(dev: *bt.Device): i32
+contract recover
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+// hydro: function hw_exec_state(dev: *bt.Device): i32
+contract hw_exec_state
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
 	stack_net 0
 end
 
@@ -158,6 +207,22 @@ if_arch aarch64
 			stack_max 256
 			stack_net 0
 		end
+
+		contract _adreno_alloc_slab
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 384
+			stack_net 0
+		end
+
+		contract _adreno_submit
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 768
+			stack_net 0
+		end
 	end
 end
 
@@ -173,6 +238,27 @@ if_arch aarch64
 			end
 
 		open_device:
+			do
+				let r0 @ abi.ret0
+				r0 = bt.Status.UNSUPPORTED
+				ret
+			end
+
+		faults_ptr:
+			do
+				let r0 @ abi.ret0
+				r0 = 0
+				ret
+			end
+
+		recover:
+			do
+				let r0 @ abi.ret0
+				r0 = bt.Status.UNSUPPORTED
+				ret
+			end
+
+		hw_exec_state:
 			do
 				let r0 @ abi.ret0
 				r0 = bt.Status.UNSUPPORTED
@@ -236,14 +322,18 @@ if_arch aarch64
 						goto .done
 					end
 					r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-					if r0 <u 384 then
+					if r0 <u 448 then
 						r0 = bt.Status.OOM
 						goto .done
 					end
 					ops_p := t0
 					a0 := ops_p
 					invoke br.get_ops
-					// Wire native Adreno A7xx 3D Graphics verbs onto DriverOps!
+					// Wire hardened Adreno A7xx alloc/submit + native 3D Graphics verbs onto DriverOps!
+					addr.near @t0, _adreno_alloc_slab
+					mem64[ops_p + bt.DriverOps.alloc_slab] = t0
+					addr.near @t0, _adreno_submit
+					mem64[ops_p + bt.DriverOps.submit] = t0
 					addr.near @t0, _adreno_new_texture
 					mem64[ops_p + bt.DriverOps.new_texture] = t0
 					addr.near @t0, _adreno_free_texture
@@ -261,10 +351,10 @@ if_arch aarch64
 					mem64[ops_p + bt.DriverOps.draw] = t0
 					addr.near @t0, _adreno_end_pass
 					mem64[ops_p + bt.DriverOps.end_pass] = t0
-					// Zero 128-byte per-device AdrenoPassState at ops_p + 256
+					// Zero 128B AdrenoPassState (ops_p+256) + 64B AdrenoFaults area (ops_p+384)
 					a0 = ops_p
 					a0 += 256
-					a1 = AdrenoPassState.SIZE
+					a1 = 192
 					invoke core._zero
 					addr_stack @a0, frame.cfg
 					invoke fill_cfg
@@ -273,17 +363,203 @@ if_arch aarch64
 					a2 = bt.DeviceDesc.SIZE
 					invoke core._copy
 					t0 = mem64[desc + bt.DeviceDesc.mem]
-					t0 += 384
+					t0 += 448
 					addr_stack @a1, frame.dcopy
 					mem64[a1 + bt.DeviceDesc.mem] = t0
 					r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-					r0 -= 384
+					r0 -= 448
 					mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
 					addr_stack @t0, frame.cfg
 					mem64[a1 + bt.DeviceDesc.user_ctx] = t0
 					a0 := dev
 					a2 := ops_p
 					invoke core.open_ops
+					.done:
+				end
+				ret
+			end
+
+		// faults_ptr(dev: *bt.Device) -> *AdrenoFaults (0 if invalid or not Adreno)
+		faults_ptr:
+			do
+				let dev @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+				if dev == 0 then
+					r0 = 0
+					ret
+				end
+				t0:32 = mem32[dev + bt.Device.kind]
+				if t0:32 ~= bt.BackendKind.ADRENO then
+					r0 = 0
+					ret
+				end
+				r0 = mem64[dev + bt.Device.ops]
+				if r0 == 0 then
+					ret
+				end
+				r0 += 384
+				ret
+			end
+
+		// hw_exec_state(dev: *bt.Device) -> real hardware WDDM execution_state (1=ACTIVE, !=1 TDR/reset, <0 error)
+		hw_exec_state:
+			do
+				let a0 @ abi.arg0, st @ abi.t0, r0 @ abi.ret0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					st = mem64[a0 + bt.Device.state]
+					if st == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a0 = mem64[st + br.BridgeState.gpu_dev_ptr]
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					addr.near @st, be.exec_state
+					invoke_ind @st // advise:contract br.cb_gpu_1
+					.done:
+				end
+				ret
+			end
+
+		// recover(dev: *bt.Device) -> Status.OK (clears Device.lost & injected faults, resets pass state, verifies real HW ACTIVE!)
+		recover:
+			do
+				let a0 @ abi.arg0, dev @ abi.s0, ops_p @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+				frame save abi.lr, abi.s0, abi.s1, align 16
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					dev := a0
+					ops_p = mem64[dev + bt.Device.ops]
+					if ops_p == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					// Verify underlying Adreno hardware context is healthy (ACTIVE == 1)
+					a0 := dev
+					invoke hw_exec_state
+					if r0 ~= 1 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t0 = 0
+					mem32[dev + bt.Device.lost] = t0:32
+					// Reset active pass state & clear fault injection latches
+					mem32[ops_p + 256 + AdrenoPassState.in_pass] = t0:32
+					mem32[ops_p + 256 + AdrenoPassState.draw_count] = t0:32
+					mem64[ops_p + 256 + AdrenoPassState.last_pipe] = t0
+					mem32[ops_p + 384 + AdrenoFaults.inject_mask] = t0:32
+					mem32[ops_p + 384 + AdrenoFaults.inject_err] = t0:32
+					mem32[ops_p + 384 + AdrenoFaults.crash_at_submit] = t0:32
+					t0:32 = mem32[ops_p + 384 + AdrenoFaults.recover_count]
+					t0:32 += 1
+					mem32[ops_p + 384 + AdrenoFaults.recover_count] = t0:32
+					r0 = bt.Status.OK
+					.done:
+				end
+				ret
+			end
+
+		// _adreno_alloc_slab(dev, bytes, mem, out_slab) -> Status (guards Device.lost & FAULT_ALLOC before /dev/dxg)
+		_adreno_alloc_slab:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if a1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[a0 + bt.Device.lost]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t0 = mem64[a0 + bt.Device.ops]
+					if t0 ~= 0 then
+						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 &= FAULT_ALLOC
+						if t1:32 ~= 0 then
+							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 += 1
+							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							if r0 == 0 then
+								r0 = bt.Status.OOM
+							end
+							goto .done
+						end
+					end
+					invoke br.alloc_slab
+					.done:
+				end
+				ret
+			end
+
+		// _adreno_submit(dev, queue, cmd, out_fence) -> Status
+		// Guards Device.lost, unclosed render pass, crash_at_submit (safe software LOST latch!), & FAULT_SUBMIT!
+		_adreno_submit:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if a2 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[a0 + bt.Device.lost]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t0 = mem64[a0 + bt.Device.ops]
+					if t0 ~= 0 then
+						// Reject submitting an unclosed render pass (prevents partial PM4 reaching hardware!)
+						t1:32 = mem32[t0 + 256 + AdrenoPassState.in_pass]
+						if t1:32 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t1:32 = mem32[t0 + 384 + AdrenoFaults.crash_at_submit]
+						if t1:32 ~= 0 then
+							t1:32 = 0
+							mem32[t0 + 384 + AdrenoFaults.crash_at_submit] = t1:32
+							t1:32 = 1
+							mem32[a0 + bt.Device.lost] = t1:32
+							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 += 1
+							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							r0 = bt.Status.LOST
+							goto .done
+						end
+						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 &= FAULT_SUBMIT
+						if t1:32 ~= 0 then
+							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 += 1
+							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							if r0 == 0 then
+								r0 = bt.Status.TIMEOUT
+							end
+							goto .done
+						end
+					end
+					invoke br.submit
 					.done:
 				end
 				ret
@@ -312,6 +588,26 @@ if_arch aarch64
 					dev := a0
 					desc := a1
 					out := a2
+					t0:32 = mem32[dev + bt.Device.lost]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t0 = mem64[dev + bt.Device.ops]
+					if t0 ~= 0 then
+						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 &= FAULT_TEXTURE
+						if t1:32 ~= 0 then
+							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 += 1
+							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							if r0 == 0 then
+								r0 = bt.Status.OOM
+							end
+							goto .done
+						end
+					end
 					st = mem64[dev + bt.Device.state]
 					if st == 0 then
 						r0 = bt.Status.INVALID
@@ -561,11 +857,57 @@ if_arch aarch64
 					t1 = mem64[st + br.BridgeState.pipes_ptr]
 					gp += t1
 
-					// Upload VS IR3 code (128B aligned)
+					// Upload VS IR3 code (128B aligned; validate code_ptr, 128B alignment, full_regs <= 48, Device.lost, FAULT_GFX)
+					t0:32 = mem32[dev + bt.Device.lost]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t0 = mem64[dev + bt.Device.ops]
+					if t0 ~= 0 then
+						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 &= FAULT_GFX
+						if t1:32 ~= 0 then
+							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 += 1
+							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							if r0 == 0 then
+								r0 = bt.Status.OOM
+							end
+							goto .done
+						end
+					end
+					t0 = mem64[desc + bt.GfxDesc.vs + bt.Program.code_ptr]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[desc + bt.GfxDesc.fs + bt.Program.code_ptr]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.GfxDesc.vs + bt.Program.full_regs]
+					if t0:32 >u 48 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.GfxDesc.fs + bt.Program.full_regs]
+					if t0:32 >u 48 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					a0 = st
 					a0 += br.BridgeState.shader_arena
 					a1 = mem64[desc + bt.GfxDesc.vs + bt.Program.code_bytes]
 					if a1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = a1
+					t0 &= 127
+					if t0 ~= 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
@@ -679,6 +1021,8 @@ if_arch aarch64
 						goto .done
 					end
 					mem64[r0 + bt.ResSlot.aux0] = gp
+					movi @t0, ADRENO_GFX_TAG
+					mem64[r0 + bt.ResSlot.aux1] = t0
 					t0:32 = mem32[st + br.BridgeState.pipe_next]
 					t0:32 += 1
 					mem32[st + br.BridgeState.pipe_next] = t0:32
@@ -736,9 +1080,32 @@ if_arch aarch64
 					cmd := a0
 					pass := a1
 					t0 = mem64[cmd + bt.Cmd.dev]
+					t1:32 = mem32[t0 + bt.Device.lost]
+					if t1:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
 					st = mem64[t0 + bt.Device.state]
 					ps = mem64[cmd + bt.Cmd.ops]
 					ps += 256
+					// Reject nested begin_pass & empty/invalid attachment counts
+					t0:32 = mem32[ps + AdrenoPassState.in_pass]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[pass + bt.Pass.color_count]
+					if t0:32 >u 4 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if t0:32 == 0 then
+						t1 = mem64[pass + bt.Pass.depth_tex]
+						if t1 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
 					// Reset pass state (preserving constants)
 					t0 = 0
 					mem64[ps + AdrenoPassState.color_gpu_va] = t0
@@ -874,8 +1241,36 @@ if_arch aarch64
 					cmd := a0
 					dr := a1
 					ps = mem64[cmd + bt.Cmd.ops]
+					t0 = mem64[cmd + bt.Cmd.dev]
+					t1:32 = mem32[t0 + bt.Device.lost]
+					if t1:32 ~= 0 then
+						r0 = bt.Status.LOST
+						goto .done
+					end
+					t1:32 = mem32[ps + 384 + AdrenoFaults.inject_mask]
+					t1:32 &= FAULT_DRAW
+					if t1:32 ~= 0 then
+						t1:32 = mem32[ps + 384 + AdrenoFaults.faults_hit]
+						t1:32 += 1
+						mem32[ps + 384 + AdrenoFaults.faults_hit] = t1:32
+						r0 = smem32[ps + 384 + AdrenoFaults.inject_err]
+						if r0 == 0 then
+							r0 = bt.Status.TIMEOUT
+						end
+						goto .done
+					end
 					ps += 256
 					t0:32 = mem32[ps + AdrenoPassState.in_pass]
+					if t0:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[dr + bt.Draw.vb_va]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[dr + bt.Draw.count]
 					if t0:32 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -891,6 +1286,13 @@ if_arch aarch64
 					a2 = bt.ResKind.PIPELINE
 					invoke core.table_get
 					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					// Verify handle is a GFX pipeline (reject compute pipeline type confusion!)
+					t0 = mem64[r0 + bt.ResSlot.aux1]
+					movi @t1, ADRENO_GFX_TAG
+					if t0 ~= t1 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
@@ -1098,6 +1500,27 @@ else
 		end
 
 	open_device:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	faults_ptr:
+		do
+			let r0 @ abi.ret0
+			r0 = 0
+			ret
+		end
+
+	recover:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	hw_exec_state:
 		do
 			let r0 @ abi.ret0
 			r0 = bt.Status.UNSUPPORTED
