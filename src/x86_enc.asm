@@ -1213,71 +1213,107 @@ parse_cc:
 
 align 4
 // lookup_tbl(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
-// Searches null-terminated (qword str_off, qword val) table via sys.streq.
+// Searches null-terminated (qword str_off, qword val) table — 0-stack leaf with first-byte filter & inline compare.
 lookup_tbl:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, key @ abi.arg2, base @ abi.arg3
+		let tbl @ abi.arg4, ch0 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			key = a0
-			tbl = a1
-			base = a1
-			a1 = mem64[tbl]
-			while a1 ~= 0 do
-				a1 += base
-				a0 = key
-				invoke sys.streq
-				if r0 ~= 0 then
+		assert_distinct key, r0
+		assert_distinct base, r0
+		assert_distinct base, r1
+		assert_distinct tbl, r0
+		assert_distinct tbl, r1
+		key = a0
+		base = a1
+		tbl = a1
+		ch0:32 = mem8[key]
+		a1 = mem64[tbl]
+		while a1 ~= 0 do
+			a1 += base
+			t0:32 = mem8[a1]
+			if t0:32 == ch0:32 then
+				if ch0:32 == 0 then
 					r0 = 1
 					r1 = mem64[tbl + 8]
-					goto .ret
+					ret
 				end
-				tbl += 16
-				a1 = mem64[tbl]
+				a0 = key
+				.lt_eq:
+				a0 += 1
+				a1 += 1
+				t0:32 = mem8[a0]
+				t1:32 = mem8[a1]
+				if t0:32 == t1:32 then
+					if t0:32 == 0 then
+						r0 = 1
+						r1 = mem64[tbl + 8]
+						ret
+					end
+					goto .lt_eq
+				end
 			end
-			r0 = 0
-			r1 = 0
-			.ret:
+			tbl += 16
+			a1 = mem64[tbl]
 		end
+		r0 = 0
+		r1 = 0
 		ret
 	end
 
 align 4
 // lookup_tbl_ci(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
-// Searches null-terminated (qword str_off, qword val) table via sys.strcaseeq.
+// Searches null-terminated (qword str_off, qword val) table — 0-stack leaf with ASCII case-insensitive inline compare.
 lookup_tbl_ci:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, key @ abi.arg2, base @ abi.arg3
+		let tbl @ abi.arg4, ch0 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2, ch0 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			key = a0
-			ch0:32 = mem8[key]
-			ch0:32 |= 0x20
-			tbl = a1
-			base = a1
-			a1 = mem64[tbl]
-			while a1 ~= 0 do
-				a1 += base
-				t0:32 = mem8[a1]
-				t0:32 |= 0x20
-				if t0:32 == ch0:32 then
-					a0 = key
-					invoke sys.strcaseeq
-					if r0 ~= 0 then
-						r0 = 1
-						r1 = mem64[tbl + 8]
-						goto .ret
+		assert_distinct key, r0
+		assert_distinct base, r0
+		assert_distinct base, r1
+		assert_distinct tbl, r0
+		assert_distinct tbl, r1
+		key = a0
+		base = a1
+		tbl = a1
+		ch0:32 = mem8[key]
+		ch0:32 |= 0x20
+		a1 = mem64[tbl]
+		while a1 ~= 0 do
+			a1 += base
+			t0:32 = mem8[a1]
+			t0:32 |= 0x20
+			if t0:32 == ch0:32 then
+				a0 = key
+				.ltc_eq:
+				t0:32 = mem8[a0]
+				t1:32 = mem8[a1]
+				if t0:32 ~= t1:32 then
+					t1:32 ~= t0:32
+					if t1:32 ~= 0x20 then
+						goto .ltc_nx
 					end
+					t1:32 |= t0:32
+					t1:32 -= 'a'
+					if t1:32 >=u 26 then
+						goto .ltc_nx
+					end
+				elseif t0:32 == 0 then
+					r0 = 1
+					r1 = mem64[tbl + 8]
+					ret
 				end
-				tbl += 16
-				a1 = mem64[tbl]
+				a0 += 1
+				a1 += 1
+				goto .ltc_eq
 			end
-			r0 = 0
-			r1 = 0
-			.ret:
+			.ltc_nx:
+			tbl += 16
+			a1 = mem64[tbl]
 		end
+		r0 = 0
+		r1 = 0
 		ret
 	end
 
@@ -5617,20 +5653,98 @@ enc_alu_grp1:
 			p4 = p3
 			p4 += XO_SIZE               // o1
 
-			t0 = 0
-			mem64[stack + frame.alu] = t0
-			while t0 <s 8 do
-				addr.near @t1, _alu_tbl
-				a1 = mem64[t1 + t0 * 8]
-				a1 += t1
-				a0 = mem64[p0 + XEC_MNEM]
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .alu_hit
+			// Inline 0-call match for ALU group 1: 0=add, 1=or, 2=adc, 3=sbb, 4=and, 5=sub, 6=xor, 7=cmp
+			a0 = mem64[p0 + XEC_MNEM]
+			t0:32 = mem8[a0]
+			if t0:32 == 'a' then
+				t1:32 = mem8[a0 + 1]
+				if t1:32 == 'd' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'd' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 0
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					elseif t0:32 == 'c' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 2
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
+				elseif t1:32 == 'n' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'd' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 4
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
 				end
-				t0 = mem64[stack + frame.alu]
-				t0 += 1
-				mem64[stack + frame.alu] = t0
+			elseif t0:32 == 'c' then
+				t1:32 = mem8[a0 + 1]
+				if t1:32 == 'm' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'p' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 7
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
+				end
+			elseif t0:32 == 's' then
+				t1:32 = mem8[a0 + 1]
+				if t1:32 == 'u' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'b' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 5
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
+				elseif t1:32 == 'b' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'b' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 3
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
+				end
+			elseif t0:32 == 'x' then
+				t1:32 = mem8[a0 + 1]
+				if t1:32 == 'o' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 'r' then
+						t1:32 = mem8[a0 + 3]
+						if t1:32 == 0 then
+							t0 = 6
+							mem64[stack + frame.alu] = t0
+							goto .alu_hit
+						end
+					end
+				end
+			elseif t0:32 == 'o' then
+				t1:32 = mem8[a0 + 1]
+				if t1:32 == 'r' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 0 then
+						t0 = 1
+						mem64[stack + frame.alu] = t0
+						goto .alu_hit
+					end
+				end
 			end
 			r0 = XRES_NEXT
 			goto .ret
@@ -10873,18 +10987,32 @@ encode_stmt:
 			t1 = mem64[state + sapphire.ST_TMP_BUF]
 			mem64[t1 + XR_DYN_OFF] = t0
 
-			// Dispatch by operand count; GP 2-op encoders run before x86_simd.try_encode
+			// Dispatch by operand count + first mnemonic byte (avoids frame-save cascades on hot GP ops)
 			t0 = mem64[p0 + XEC_NOPS]
 			if t0 == 2 then
-				a0 = p0
-				invoke enc_mov
-				if r0 ~= XRES_NEXT then
-					goto .dispatch_res
-				end
-				a0 = p0
-				invoke enc_alu_grp1
-				if r0 ~= XRES_NEXT then
-					goto .dispatch_res
+				t1 = mem64[p0 + XEC_MNEM]
+				a1:32 = mem8[t1]
+				if a1:32 == 'm' then
+					a0 = p0
+					invoke enc_mov
+					if r0 ~= XRES_NEXT then
+						goto .dispatch_res
+					end
+				elseif a1:32 == 'a' then
+					goto .d2_alu
+				elseif a1:32 == 'c' then
+					goto .d2_alu
+				elseif a1:32 == 's' then
+					goto .d2_alu
+				elseif a1:32 == 'x' then
+					goto .d2_alu
+				elseif a1:32 == 'o' then
+					.d2_alu:
+					a0 = p0
+					invoke enc_alu_grp1
+					if r0 ~= XRES_NEXT then
+						goto .dispatch_res
+					end
 				end
 				a0 = p0
 				invoke enc_test_lea_shift

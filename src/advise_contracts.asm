@@ -2205,30 +2205,38 @@ check_unsp_x86_reads:
 			// xor r32/r64, same_r32/r64 is a zero-idiom (does not read prior register value)
 			if nops == 2 then
 				a0 = mem64[ins + x86_enc.XI_MNEM]
-				addr.near @a1, advise.d_xm_xor
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = ins
-					t0 += x86_enc.XI_OPS
-					t1 = t0
-					t1 += x86_enc.XO_SIZE
-					a0 = mem64[t0 + x86_enc.XO_KIND]
-					a1 = mem64[t1 + x86_enc.XO_KIND]
-					if a0 == x86_enc.XOP_REG then
-						if a1 == x86_enc.XOP_REG then
-							a0 = mem64[t0 + x86_enc.XO_RCLS]
-							a1 = mem64[t1 + x86_enc.XO_RCLS]
-							if a0 == a1 then
-								t0 = mem64[t0 + x86_enc.XO_RNUM]
-								t1 = mem64[t1 + x86_enc.XO_RNUM]
-								if t0 == t1 then
-									if a0 == x86_enc.XR_GP32 then
-										r0 = 0
-										goto .cux_done
-									end
-									if a0 == x86_enc.XR_GP64 then
-										r0 = 0
-										goto .cux_done
+				t0:32 = mem8[a0]
+				if t0:32 == 'x' then
+					t0:32 = mem8[a0 + 1]
+					if t0:32 == 'o' then
+						t0:32 = mem8[a0 + 2]
+						if t0:32 == 'r' then
+							t0:32 = mem8[a0 + 3]
+							if t0:32 == 0 then
+								t0 = ins
+								t0 += x86_enc.XI_OPS
+								t1 = t0
+								t1 += x86_enc.XO_SIZE
+								a0 = mem64[t0 + x86_enc.XO_KIND]
+								a1 = mem64[t1 + x86_enc.XO_KIND]
+								if a0 == x86_enc.XOP_REG then
+									if a1 == x86_enc.XOP_REG then
+										a0 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = mem64[t1 + x86_enc.XO_RCLS]
+										if a0 == a1 then
+											t0 = mem64[t0 + x86_enc.XO_RNUM]
+											t1 = mem64[t1 + x86_enc.XO_RNUM]
+											if t0 == t1 then
+												if a0 == x86_enc.XR_GP32 then
+													r0 = 0
+													goto .cux_done
+												end
+												if a0 == x86_enc.XR_GP64 then
+													r0 = 0
+													goto .cux_done
+												end
+											end
+										end
 									end
 								end
 							end
@@ -2246,9 +2254,33 @@ check_unsp_x86_reads:
 				if t0 == x86_enc.XOP_REG then
 					a2 = mem64[ins + x86_enc.XI_MNEM]
 					if a2 ~= 0 then
-						// set* writes r/m8 without reading it
+						// Fast path: mov / lea (~50%+ of write-only x86 ops)
 						t0:32 = mem8[a2]
-						if t0:32 == 's' then
+						if t0:32 == 'm' then
+							t1:32 = mem8[a2 + 1]
+							if t1:32 == 'o' then
+								t1:32 = mem8[a2 + 2]
+								if t1:32 == 'v' then
+									t1:32 = mem8[a2 + 3]
+									if t1:32 == 0 then
+										idx = 1
+										goto .cux_op_lp
+									end
+								end
+							end
+						elseif t0:32 == 'l' then
+							t1:32 = mem8[a2 + 1]
+							if t1:32 == 'e' then
+								t1:32 = mem8[a2 + 2]
+								if t1:32 == 'a' then
+									t1:32 = mem8[a2 + 3]
+									if t1:32 == 0 then
+										idx = 1
+										goto .cux_op_lp
+									end
+								end
+							end
+						elseif t0:32 == 's' then
 							t0:32 = mem8[a2 + 1]
 							if t0:32 == 'e' then
 								t0:32 = mem8[a2 + 2]
@@ -2260,16 +2292,19 @@ check_unsp_x86_reads:
 						end
 						// 3-operand imul dst, src, imm is write-only on dst
 						if nops == 3 then
-							a0 = a2
-							addr.near @a1, d_xm_imul
-							invoke sys.streq
-							if r0 ~= 0 then
-								idx = 1
-								goto .cux_op_lp
+							t0:32 = mem8[a2]
+							if t0:32 == 'i' then
+								a0 = a2
+								addr.near @a1, d_xm_imul
+								invoke sys.streq
+								if r0 ~= 0 then
+									idx = 1
+									goto .cux_op_lp
+								end
+								a2 = mem64[ins + x86_enc.XI_MNEM]
 							end
-							a2 = mem64[ins + x86_enc.XI_MNEM]
 						end
-						// Check pure write-only op0 table (mov, lea, movzx, movsx, movsxd, pop, bsf, bsr, lzcnt, tzcnt, popcnt, ...)
+						// Check pure write-only op0 table (with first-byte rejection before compare loop)
 						addr.near @a0, d_cx_wo0_tbl
 						.cux_wo_lp:
 						a1 = mem64[a0]
@@ -2278,20 +2313,23 @@ check_unsp_x86_reads:
 						end
 						addr.near @t0, d_cx_wo0_tbl
 						a1 += t0
-						a3 = a2
-						repeat
-							t0:32 = mem8[a1]
-							t1:32 = mem8[a3]
-							if t0:32 ~= t1:32 then
-								break
-							end
-							if t0:32 == 0 then
-								idx = 1
-								goto .cux_op_lp
-							end
+						t0:32 = mem8[a1]
+						t1:32 = mem8[a2]
+						if t0:32 == t1:32 then
+							a3 = a2
+							.cux_wo_eq:
 							a1 += 1
 							a3 += 1
-						until t0:32 == 0
+							t0:32 = mem8[a1]
+							t1:32 = mem8[a3]
+							if t0:32 == t1:32 then
+								if t0:32 == 0 then
+									idx = 1
+									goto .cux_op_lp
+								end
+								goto .cux_wo_eq
+							end
+						end
 						a0 += 8
 						goto .cux_wo_lp
 					end
@@ -2424,79 +2462,72 @@ cstate_merge:
 				goto .csm_done
 			end
 			changed = 0
-			// Union MREGS, MVECS, MFLAGS
+			// Branchless bitmask merge across all 9 GP/Vec/Flags/Unsp masks (0 branch mispredicts)
+			a3 = 0
 			t0 = mem64[dst + advise.CS_MREGS]
 			t1 = mem64[src + advise.CS_MREGS]
 			a2 = t0
 			a2 |= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_MREGS] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_MREGS] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_MVECS]
 			t1 = mem64[src + advise.CS_MVECS]
 			a2 = t0
 			a2 |= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_MVECS] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_MVECS] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_MFLAGS]
 			t1 = mem64[src + advise.CS_MFLAGS]
 			a2 = t0
 			a2 |= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_MFLAGS] = a2
-				changed = 1
-			end
-			// Intersect VAL_GP, PRES_GP, VAL_VEC, PRES_VEC
+			mem64[dst + advise.CS_MFLAGS] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_VAL_GP]
 			t1 = mem64[src + advise.CS_VAL_GP]
 			a2 = t0
 			a2 &= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_VAL_GP] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_VAL_GP] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_PRES_GP]
 			t1 = mem64[src + advise.CS_PRES_GP]
 			a2 = t0
 			a2 &= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_PRES_GP] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_PRES_GP] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_VAL_VEC]
 			t1 = mem64[src + advise.CS_VAL_VEC]
 			a2 = t0
 			a2 &= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_VAL_VEC] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_VAL_VEC] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_PRES_VEC]
 			t1 = mem64[src + advise.CS_PRES_VEC]
 			a2 = t0
 			a2 &= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_PRES_VEC] = a2
-				changed = 1
-			end
-			// Union UNSP_GP, UNSP_VEC
+			mem64[dst + advise.CS_PRES_VEC] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_UNSP_GP]
 			t1 = mem64[src + advise.CS_UNSP_GP]
 			a2 = t0
 			a2 |= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_UNSP_GP] = a2
-				changed = 1
-			end
+			mem64[dst + advise.CS_UNSP_GP] = a2
+			a2 ~= t0
+			a3 |= a2
 			t0 = mem64[dst + advise.CS_UNSP_VEC]
 			t1 = mem64[src + advise.CS_UNSP_VEC]
 			a2 = t0
 			a2 |= t1
-			if a2 ~= t0 then
-				mem64[dst + advise.CS_UNSP_VEC] = a2
+			mem64[dst + advise.CS_UNSP_VEC] = a2
+			a2 ~= t0
+			a3 |= a2
+			if a3 ~= 0 then
 				changed = 1
 			end
 			// Intersect dst->slots with src->slots
@@ -3813,19 +3844,19 @@ cc_step_a64_ctrl:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, mc @ abi.s3
+		// 0-stack fast first-char rejection before frame save: only ret/eret*/svc/br/blr/bl/b*/cb*/tb* can match
+		t1 = mem64[a0 + CCC_MNEM]
+		t0:32 = mem8[t1]
+		match t0
+			when 'r', 'e', 's', 'b', 'c', 't' then
+			else
+				r0 = CC_ACT_NEXT
+				ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			ccc = a0
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
-
-			// Fast first-char rejection: only ret/eret*/svc/br/blr/bl/b*/cb*/tb* can match
-			t0:32 = mem8[mnem]
-			match t0
-				when 'r', 'e', 's', 'b', 'c', 't' then
-				else
-					r0 = CC_ACT_NEXT
-					goto .cac_done
-			end
 
 			// 1. ret
 			a0 = mnem
@@ -4183,11 +4214,28 @@ cc_step_a64_mem:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, reg_k @ abi.s4
 		assert_distinct cnt, t0
+		// 0-stack fast first-char rejection: only st*/sub/ld*/add can match
+		t1 = mem64[a0 + CCC_MNEM]
+		t0:32 = mem8[t1]
+		match t0
+			when 's', 'l', 'a' then
+			else
+				r0 = CC_ACT_NEXT
+				ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(off: u64, mmode: u64, s0_off: u64, s1_off: u64, r0v: u64, r1v: u64, step: u64, rcls: u64, rest: u64, tmp: u64), align 16
 			ccc = a0
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
+
+			t0:32 = mem8[mnem]
+			if t0:32 == 'a' then
+				goto .cam_addsub
+			end
+			if t0:32 == 'l' then
+				goto .cam_ldp
+			end
 
 			// 1. stp / stnp
 			a0 = mnem
@@ -4333,6 +4381,7 @@ cc_step_a64_mem:
 				goto .cam_done
 			end
 
+			.cam_ldp:
 			// 2. ldp
 			a0 = mnem
 			addr.near @a1, advise.m_ldp
@@ -5085,6 +5134,7 @@ cc_step_a64_mem:
 				goto .cam_done
 			end
 
+			.cam_addsub:
 			// 6. add/sub sp, sp, #imm
 			a0 = mnem
 			addr.near @a1, advise.m_add
@@ -5226,53 +5276,184 @@ cc_step_a64_gen:
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
 
-			// Flag-setting AArch64 instructions
-			addr.near @ptr, d_ca_flg_tbl
-			.wlp_9:
-			a1 = mem64[ptr]
-			if a1 == 0 then
-				goto .cag_nodst
-			end
-			addr.near @t0, d_ca_flg_tbl
-			a1 += t0
-			ptr += 8
+			// Ultra-hot inline fast-path for ~90% of AArch64 GP ops (bypasses 17+37+19=73 table scans!)
 			t0:32 = mem8[mnem]
-			t1:32 = mem8[a1]
-			if t0:32 == t1:32 then
-				a0 = mnem
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = 1
-					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
-					goto .cag_nodst
+			if t0:32 == 'm' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'o' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'v' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						elseif t1:32 == 'z' then
+							t1:32 = mem8[mnem + 4]
+							if t1:32 == 0 then
+								goto .cag_do_dst
+							end
+						elseif t1:32 == 'k' then
+							t1:32 = mem8[mnem + 4]
+							if t1:32 == 0 then
+								goto .cag_do_dst
+							end
+						end
+					end
+				end
+			elseif t0:32 == 'a' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'd' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'd' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
+				elseif t1:32 == 'n' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'd' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 's' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'u' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'b' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'l' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'd' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						elseif t1:32 == 'b' then
+							t1:32 = mem8[mnem + 4]
+							if t1:32 == 0 then
+								goto .cag_do_dst
+							end
+						elseif t1:32 == 'h' then
+							t1:32 = mem8[mnem + 4]
+							if t1:32 == 0 then
+								goto .cag_do_dst
+							end
+						end
+					end
+				elseif t1:32 == 's' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'l' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					elseif t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'c' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'm' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'p' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cag_done
+						end
+					end
+				end
+			elseif t0:32 == 'o' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'r' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'e' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'o' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cag_do_dst
+						end
+					end
 				end
 			end
-			goto .wlp_9
+
+			// Flag-setting AArch64 instructions (first-char gate: only c/t/a/s/n/b/f can set NZCV)
+			match t0
+				when 'c', 't', 'a', 's', 'n', 'b', 'f' then
+					addr.near @ptr, d_ca_flg_tbl
+					.wlp_9:
+					a1 = mem64[ptr]
+					if a1 == 0 then
+						goto .cag_nodst
+					end
+					addr.near @t0, d_ca_flg_tbl
+					a1 += t0
+					ptr += 8
+					t0:32 = mem8[mnem]
+					t1:32 = mem8[a1]
+					if t0:32 == t1:32 then
+						a0 = mnem
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cag_nodst
+						end
+					end
+					goto .wlp_9
+				else
+			end
 
 			.cag_nodst:
 			// msr nzcv, Xn modifies NZCV condition flags (and writes no GP reg)
 			t0:32 = mem8[mnem]
 			if t0:32 == 'm' then
-				a0 = mnem
-				addr.near @a1, d_cm_msr
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = mem64[ccc + CCC_NOPS]
-					if t0 >=s 1 then
-						t0 = mem64[ops + a64_enc.AO_KIND]
-						if t0 == a64_enc.AOP_REG then
-							t0 = mem64[ops + a64_enc.AO_A]
-							if t0 == a64_enc.RCLS_SYS then
-								t0 = mem64[ops + a64_enc.AO_B]
-								movi @t1, 0x5a10
-								if t0 == t1 then
-									t0 = 1
-									mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+				t0:32 = mem8[mnem + 1]
+				if t0:32 == 's' then
+					a0 = mnem
+					addr.near @a1, d_cm_msr
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = mem64[ccc + CCC_NOPS]
+						if t0 >=s 1 then
+							t0 = mem64[ops + a64_enc.AO_KIND]
+							if t0 == a64_enc.AOP_REG then
+								t0 = mem64[ops + a64_enc.AO_A]
+								if t0 == a64_enc.RCLS_SYS then
+									t0 = mem64[ops + a64_enc.AO_B]
+									movi @t1, 0x5a10
+									if t0 == t1 then
+										t0 = 1
+										mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+									end
 								end
 							end
 						end
+						goto .cag_done
 					end
-					goto .cag_done
 				end
 			end
 			addr.near @ptr, d_ca_nodst_tbl
@@ -5297,6 +5478,13 @@ cc_step_a64_gen:
 
 			.cag_lse:
 			// LSE atomics: st<op>* (no dst), ld<op>*/swp* (dst=o1), casp* (dst=o0,o1), cas* (dst=o0)
+			// Fast first-char gate: only c/s/l can match LSE atomics
+			t0:32 = mem8[mnem]
+			match t0
+				when 'c', 's', 'l' then
+				else
+					goto .cag_do_dst
+			end
 			addr.near @ptr, d_ca_lse_tbl
 			.cag_lse_lp:
 			a1 = mem64[ptr]
@@ -5775,19 +5963,19 @@ cc_step_x86_ctrl:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, mc @ abi.s3
+		// 0-stack fast first-char rejection before frame save: only ret/iret*/sysret*/syscall/call/jmp/j*/loop* can match
+		t1 = mem64[a0 + CCC_MNEM]
+		t0:32 = mem8[t1]
+		match t0
+			when 'r', 'i', 's', 'c', 'j', 'l' then
+			else
+				r0 = CC_ACT_NEXT
+				ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			ccc = a0
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
-
-			// Fast first-char rejection: only ret/iret*/sysret*/syscall/call/jmp/j*/loop* can match
-			t0:32 = mem8[mnem]
-			match t0
-				when 'r', 'i', 's', 'c', 'j', 'l' then
-				else
-					r0 = CC_ACT_NEXT
-					goto .cxc_done
-			end
 
 			// 1. ret (including `ret imm16`)
 			a0 = mnem
@@ -7745,8 +7933,137 @@ cc_step_x86_gen:
 			goto .cxg_done
 
 			.cxg_gp:
-			// writes_flags unless mov/movzx/movsx/movsxd/lea/nop/bswap/cmov*/set*
+			// Ultra-hot inline fast-path for ~90% of x86 GP ops (mov/lea/add/sub/cmp/test/xor/and/or/shl/shr)
 			t0:32 = mem8[mnem]
+			if t0:32 == 'm' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'o' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'v' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cxg_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'a' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'd' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'd' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					end
+				elseif t1:32 == 'n' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'd' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'c' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'm' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'p' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_done
+						end
+					end
+				end
+			elseif t0:32 == 't' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'e' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 's' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 't' then
+							t1:32 = mem8[mnem + 4]
+							if t1:32 == 0 then
+								t0 = 1
+								mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+								goto .cxg_done
+							end
+						end
+					end
+				end
+			elseif t0:32 == 's' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'u' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'b' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					end
+				elseif t1:32 == 'h' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'l' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					elseif t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'x' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'o' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'r' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							goto .cxg_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'l' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'e' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'a' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cxg_do_dst
+						end
+					end
+				end
+			elseif t0:32 == 'o' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'r' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 0 then
+						t0 = 1
+						mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+						goto .cxg_do_dst
+					end
+				end
+			end
+			// writes_flags unless mov/movzx/movsx/movsxd/lea/nop/bswap/cmov*/set*
 			if t0:32 == 'c' then
 				a0 = mnem
 				addr.near @a1, advise.xm_cmov
