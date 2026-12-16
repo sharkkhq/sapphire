@@ -163,6 +163,22 @@ if_arch x86_64
 		stack_net 0
 	end
 
+	contract emit_bind_fs_tex
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, r8, r9, r10, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract emit_bind_vs_vb
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, r8, r9, r10, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	// ============================================================================
 	// Implementation
 	// ============================================================================

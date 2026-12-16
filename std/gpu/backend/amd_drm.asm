@@ -93,14 +93,14 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 336
+		stack_max 352
 		stack_net 0
 	end
 
 	contract cmd_barrier
 		inputs    rdi, rsi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 112
 		stack_net 0
 	end

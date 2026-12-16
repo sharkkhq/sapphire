@@ -47,14 +47,14 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 336
+		stack_max 352
 		stack_net 0
 	end
 
 	contract barrier
 		inputs    rdi, rsi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 96
 		stack_net 0
 	end
@@ -138,6 +138,51 @@ if_arch x86_64
 		ret
 	.bad:
 		mov rax, gt.GPU_ERR_INVALID
+		ret
+
+		// finish(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
+		// Pads recorded PM4 IB to 8-dword alignment and returns sticky error if any.
+	finish:
+		frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
+			test rdi, rdi
+			jz .bad
+			mov rbx, rdi
+			mov eax, [rbx + gt.GpuCmdBuf.err]
+			test eax, eax
+			jnz .sticky
+
+			mov rax, [rbx + gt.GpuCmdBuf.ib_cpu_va]
+			mov [rsp + frame.s + apm4.AmdPm4Stream.base], rax
+			mov rax, [rbx + gt.GpuCmdBuf.cursor_bytes]
+			shr rax, 2
+			mov [rsp + frame.s + apm4.AmdPm4Stream.dwords], rax
+			mov rax, [rbx + gt.GpuCmdBuf.ib_cap_bytes]
+			shr rax, 2
+			mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
+
+			lea rdi, [rsp + frame.s]
+			mov esi, 8
+			call apm4.emit_pad_align
+			test rax, rax
+			jz .ovf
+
+			mov rax, [rsp + frame.s + apm4.AmdPm4Stream.dwords]
+			shl rax, 2
+			mov [rbx + gt.GpuCmdBuf.cursor_bytes], rax
+			sfence
+			xor eax, eax
+			jmp .done
+		.ovf:
+			mov dword [rbx + gt.GpuCmdBuf.err], gt.GPU_ERR_OVERFLOW
+			mov rax, gt.GPU_ERR_OVERFLOW
+			jmp .done
+		.sticky:
+			movsxd rax, eax
+			jmp .done
+		.bad:
+			mov rax, gt.GPU_ERR_INVALID
+		.done:
+		end
 		ret
 
 	end
@@ -570,51 +615,6 @@ if_arch x86_64
 			mov rax, [rsp + frame.s + apm4.AmdPm4Stream.dwords]
 			shl rax, 2
 			mov [rbx + gt.GpuCmdBuf.cursor_bytes], rax
-			xor eax, eax
-			jmp .done
-		.ovf:
-			mov dword [rbx + gt.GpuCmdBuf.err], gt.GPU_ERR_OVERFLOW
-			mov rax, gt.GPU_ERR_OVERFLOW
-			jmp .done
-		.sticky:
-			movsxd rax, eax
-			jmp .done
-		.bad:
-			mov rax, gt.GPU_ERR_INVALID
-		.done:
-		end
-		ret
-
-		// finish(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
-		// Pads recorded PM4 IB to 8-dword alignment and returns sticky error if any.
-	finish:
-		frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
-			test rdi, rdi
-			jz .bad
-			mov rbx, rdi
-			mov eax, [rbx + gt.GpuCmdBuf.err]
-			test eax, eax
-			jnz .sticky
-
-			mov rax, [rbx + gt.GpuCmdBuf.ib_cpu_va]
-			mov [rsp + frame.s + apm4.AmdPm4Stream.base], rax
-			mov rax, [rbx + gt.GpuCmdBuf.cursor_bytes]
-			shr rax, 2
-			mov [rsp + frame.s + apm4.AmdPm4Stream.dwords], rax
-			mov rax, [rbx + gt.GpuCmdBuf.ib_cap_bytes]
-			shr rax, 2
-			mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
-
-			lea rdi, [rsp + frame.s]
-			mov esi, 8
-			call apm4.emit_pad_align
-			test rax, rax
-			jz .ovf
-
-			mov rax, [rsp + frame.s + apm4.AmdPm4Stream.dwords]
-			shl rax, 2
-			mov [rbx + gt.GpuCmdBuf.cursor_bytes], rax
-			sfence
 			xor eax, eax
 			jmp .done
 		.ovf:
