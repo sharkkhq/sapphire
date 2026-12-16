@@ -1923,21 +1923,23 @@ if_arch aarch64
 			and x22, x22, x0
 
 			// 2. Upload VS constants if requested
-			ldr w3, [x20, GfxDrawDesc.vs_const_upload_vec4s]
-			cbz w3, .f_no_vsc
+			ldr w5, [x20, GfxDrawDesc.vs_const_upload_vec4s]
+			cbz w5, .f_no_vsc
 			mov x0, x19
 			mov w1, r3d.CP_LOAD_STATE6_GEOM
 			mov w2, r3d.SB6_VS_SHADER
+			mov w3, 0
 			ldr x4, [x20, GfxDrawDesc.vs_consts_ptr]
 			bl pm4.emit_load_state6_stage
 			and x22, x22, x0
 		.f_no_vsc:
 			// 3. Upload FS constants if requested
-			ldr w3, [x20, GfxDrawDesc.fs_const_upload_vec4s]
-			cbz w3, .f_no_fsc
+			ldr w5, [x20, GfxDrawDesc.fs_const_upload_vec4s]
+			cbz w5, .f_no_fsc
 			mov x0, x19
 			mov w1, r3d.CP_LOAD_STATE6_FRAG
 			mov w2, r3d.SB6_FS_SHADER
+			mov w3, 0
 			ldr x4, [x20, GfxDrawDesc.fs_consts_ptr]
 			bl pm4.emit_load_state6_stage
 			and x22, x22, x0
