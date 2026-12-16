@@ -3225,6 +3225,182 @@ contract _cb_alloc
 										goto .pk_finish
 									end
 								end
+								// ---- Fast Path: 1-thread anchored deterministic step (zero slot copies!) ----
+								if cur_len == 1 then
+									t0 = mem64[req + _PikeReq.anchored]
+									if t0 ~= 0 then
+										t1 = mem64[stack + frame.matched]
+										if t1 == 0 then
+											a0 = mem64[stack + frame.inp]
+											t0 = mem64[a0 + ty.RegexInput.fuel]
+											if t0 == 0 then
+												a0 = mem64[stack + frame.hay]
+												t0 = mem8[a0 + pos]
+												mem64[stack + frame.ch] = t0
+												a1 = mem64[stack + frame.cur_ids]
+												a2:32 = mem32[a1]
+												a2 <<= 4
+												a0 = mem64[stack + frame.re]
+												a3 = mem64[a0 + ty.RegexObj.nfa_ptr]
+												a2 += a3
+												t1 = mem8[a2]
+												if t1 == ty.NfaOp.BYTE then
+													a1:32 = mem32[a2 + ty.NfaState.aux]
+													a3 := a1
+													a3 &= 0xff
+													if t0 <u a3 then
+														goto .pk_finish
+													end
+													a1 >>= 8
+													a1 &= 0xff
+													if t0 >u a1 then
+														goto .pk_finish
+													end
+												elseif t1 == ty.NfaOp.BITSET then
+													a1:32 = mem32[a2 + ty.NfaState.aux]
+													a1 <<= 5
+													a3 = mem64[a0 + ty.RegexObj.bitsets_ptr]
+													a1 += a3
+													a3 := t0
+													a3 >>= 3
+													a1 = mem8[a1 + a3]
+													addr @a3, _bit_mask8
+													t1 := t0
+													t1 &= 7
+													a3 = mem8[a3 + t1]
+													a1 &= a3
+													if a1 == 0 then
+														goto .pk_finish
+													end
+												else
+													goto .pk_slow_byte
+												end
+												// Accepted byte in-place! Follow deterministic CAP_START/CAP_END chain
+												pos += 1
+												a2:32 = mem32[a2 + ty.NfaState.out1]
+												movi @a3, ty.NFA_NONE
+												if a2 == a3 then
+													goto .pk_finish
+												end
+												a0 = mem64[stack + frame.re]
+												a1 = mem64[a0 + ty.RegexObj.nfa_ptr]
+												.pk_fast_eps:
+												t0 := a2
+												t0 <<= 4
+												t0 += a1
+												t1 = mem8[t0]
+												if t1 <=u ty.NfaOp.BITSET then
+													a3 = mem64[stack + frame.cur_ids]
+													mem32[a3] = a2:32
+													goto .pk_loop
+												end
+												if t1 == ty.NfaOp.CAP_START then
+													goto .pk_fast_cap
+												end
+												if t1 == ty.NfaOp.CAP_END then
+													.pk_fast_cap:
+													a3:32 = mem32[t0 + ty.NfaState.aux]
+													a0 = mem64[stack + frame.nslots]
+													if a3 <u a0 then
+														a3 <<= 3
+														a0 = mem64[stack + frame.cur_sl]
+														mem64[a0 + a3] = pos
+													end
+													a2:32 = mem32[t0 + ty.NfaState.out1]
+													movi @a3, ty.NFA_NONE
+													if a2 == a3 then
+														goto .pk_finish
+													end
+													goto .pk_fast_eps
+												end
+												// Hit SPLIT / LOOK / CLEAR_CAPS / MATCH -> hand off nid in a2 to _pike_eps
+												mem64[stack + frame.cur_out1] = a2
+												t0 = mem64[stack + frame.ch]
+												a1 = mem64[stack + frame.re]
+												t1:32 = mem32[a1 + ty.RegexObj.has_look]
+												if t1 == 0 then
+													k = 0
+													t0 = mem64[stack + frame.hlen]
+													if pos >=u t0 then
+														k = 0x400
+													end
+												else
+													t1 &= 1
+													if t1 ~= 0 then
+														a0 := t0
+														invoke _ex_is_word
+														k := r0
+														t0 = mem64[stack + frame.ch]
+													else
+														k = 0
+													end
+													if t0 == 10 then
+														k |= 2
+													elseif t0 == 13 then
+														k |= 2
+													end
+													t0 = mem64[stack + frame.hlen]
+													if pos >=u t0 then
+														a3 = 4
+													else
+														a1 = mem64[stack + frame.re]
+														t1:32 = mem32[a1 + ty.RegexObj.has_look]
+														t1 &= 1
+														if t1 ~= 0 then
+															a1 = mem64[stack + frame.hay]
+															a0 = mem8[a1 + pos]
+															invoke _ex_is_word
+															a3 := r0
+														else
+															a3 = 0
+														end
+														a1 = mem64[stack + frame.hay]
+														t1 = mem8[a1 + pos]
+														if t1 == 10 then
+															a3 |= 2
+														elseif t1 == 13 then
+															a3 |= 2
+														end
+													end
+													a3 <<= 8
+													k |= a3
+												end
+												addr_stack @a1, frame.ereq
+												t0 = mem64[stack + frame.nxt_ids]
+												mem64[a1 + _PikeEpsReq.dst_ids] = t0
+												t0 = mem64[stack + frame.nxt_sl]
+												mem64[a1 + _PikeEpsReq.dst_slots] = t0
+												t0 = mem64[req + _PikeReq.out_slots]
+												mem64[a1 + _PikeEpsReq.out_slots] = t0
+												mem64[a1 + _PikeEpsReq.pos] = pos
+												mem64[a1 + _PikeEpsReq.flags_pk] = k
+												a0 := cache
+												invoke _ex_next_gen
+												t0 = 0
+												mem64[stack + frame.nxt_len] = t0
+												a0 = mem64[stack + frame.work]
+												a1 = mem64[stack + frame.cur_sl]
+												a2 = mem64[stack + frame.nslots]
+												a2 <<= 3
+												invoke _ex_copy
+												a0 := cache
+												addr_stack @a1, frame.ereq
+												a2 = mem64[stack + frame.cur_out1]
+												addr_stack @a3, frame.nxt_len
+												invoke _pike_eps
+												if r0 <s 0 then
+													goto .done
+												end
+												if r0 ~= 0 then
+													t0 = 1
+													mem64[stack + frame.matched] = t0
+												end
+												goto .pk_swap
+											end
+										end
+									end
+								end
+								.pk_slow_byte:
 								// Fuel check
 								a0 = mem64[stack + frame.inp]
 								a1 = 1
