@@ -623,9 +623,10 @@ if_arch x86_64
 			test rax, rax
 			js .fail_unmap_cpu
 
-			// Advance VA cursor & commit GpuSlab
+			// Advance VA cursor (+ 64 KiB unmapped guard gap so no BO overrun can touch an adjacent IB!)
 			mov rax, [r14 + gt.GpuSlab.gpu_va]
 			add rax, r12
+			add rax, 0x10000
 			mov [rbx + AmdgpuDevice.va_cursor], rax
 			mov [r14 + gt.GpuSlab.size], r12
 			mov [r14 + gt.GpuSlab.handle], r13d

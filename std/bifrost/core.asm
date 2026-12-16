@@ -58,7 +58,7 @@ contract cb_ops_1
 				contract _zero
 					inputs    abi.arg0, abi.arg1
 					outputs   none
-					clobbers  abi.t0, abi.t1, flags
+					clobbers  abi.arg2, abi.t0, abi.t1, flags
 					stack_max 0
 					stack_net 0
 				end
@@ -66,7 +66,7 @@ contract cb_ops_1
 				contract _copy
 					inputs    abi.arg0, abi.arg1, abi.arg2
 					outputs   none
-					clobbers  abi.arg3, abi.t0, flags
+					clobbers  abi.arg3, abi.t0, abi.t1, flags
 					stack_max 0
 					stack_net 0
 				end
@@ -409,9 +409,15 @@ contract cb_ops_1
 
 				_zero:
 					do
-						let dst @ abi.arg0, len @ abi.arg1, i @ abi.t0, z @ abi.t1
-						i = 0
+						let dst @ abi.arg0, len @ abi.arg1, lim @ abi.arg2, i @ abi.t0, z @ abi.t1
 						z = 0
+						lim = len
+						lim &= -8
+						i = 0
+						while i <u lim do
+							mem64[dst + i] = z
+							i += 8
+						end
 						while i <u len do
 							mem8[dst + i] = z:32
 							i += 1
@@ -422,11 +428,18 @@ contract cb_ops_1
 				_copy:
 					do
 						let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2, i @ abi.arg3
-						let b @ abi.t0
+						let val @ abi.t0, lim @ abi.t1
+						lim = len
+						lim &= -8
 						i = 0
+						while i <u lim do
+							val = mem64[src + i]
+							mem64[dst + i] = val
+							i += 8
+						end
 						while i <u len do
-							b = mem8[src + i]
-							mem8[dst + i] = b:32
+							val = mem8[src + i]
+							mem8[dst + i] = val:32
 							i += 1
 						end
 						ret

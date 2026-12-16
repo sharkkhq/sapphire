@@ -323,7 +323,7 @@ if_arch x86_64
 		end
 		ret
 
-		// draw_indirect(rdi=GpuCmdBuf* cb, rsi=ind_va, rdx=vs_unif_va, rcx=fs_unif_va) -> rax=GPU_OK/-err
+		// draw_indirect(rdi=GpuCmdBuf* cb, rsi=vs_unif_va_or_0, rdx=ind_va, ecx=byte_off) -> rax=GPU_OK/-err
 	draw_indirect:
 		frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
 			test rdi, rdi
@@ -477,7 +477,7 @@ if_arch x86_64
 			test rax, rax
 			jz .ovf
 			lea rdi, [rsp + frame.s]
-			mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+			mov esi, apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
 			xor edx, edx
 			call apm4.emit_acquire_mem
 			test rax, rax
