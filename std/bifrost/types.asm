@@ -1,0 +1,810 @@
+// std/bifrost/types.asm — Layer 0: Bifrost Prefix-Free Portable GPU ABI Types & Enums
+// Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
+// Dependencies: none (strictly freestanding, 0 bytes emitted on import).
+// All structs use explicit C layout, explicit padding, and compile-time size/offset assertions.
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Status / Error Codes (0 = OK, negative = failure)
+// ============================================================================
+enum Status
+	OK = 0
+	INVALID = -1
+	OOM = -2
+	NO_DEVICE = -3
+	IO = -4
+	OVERFLOW = -5
+	TIMEOUT = -6
+	LOST = -7
+	OUT_OF_DATE = -8
+	UNSUPPORTED = -9
+	BUSY = -10
+	HAZARD = -11
+end
+
+// ============================================================================
+// Memory Domains & Usage Flags (bitmask)
+// ============================================================================
+enum Mem
+	GPU = 1
+	UPLOAD = 2
+	READBACK = 4
+	EXPORT = 8
+	SHADER = 16
+	CMD = 32
+	COHERENT = 64
+end
+
+// ============================================================================
+// Pixel & Depth Formats
+// ============================================================================
+enum Format
+	NONE = 0
+	RGBA8 = 1
+	BGRA8 = 2
+	RGBA16F = 3
+	RGBA32F = 4
+	R32U = 5
+	D32F = 6
+	R8 = 7
+	R32F = 8
+	RG16F = 9
+	RGBA8_SRGB = 10
+end
+
+// ============================================================================
+// Fixed-Function Rasterizer, Blend, Depth & Sampler States
+// (Zero-values are clean defaults so `{ ..0 }` literals need minimal fields.)
+// ============================================================================
+enum Blend
+	OPAQUE = 0
+	ALPHA = 1
+	PREMUL = 2
+	ADDITIVE = 3
+end
+
+enum Cull
+	NONE = 0
+	BACK = 1
+	FRONT = 2
+end
+
+enum Front
+	CCW = 0
+	CW = 1
+end
+
+enum Compare
+	AUTO = 0
+	LESS = 1
+	LEQUAL = 2
+	GREATER = 3
+	GEQUAL = 4
+	EQUAL = 5
+	ALWAYS = 6
+	NEVER = 7
+end
+
+enum Topology
+	TRIANGLES = 0
+	TRI_STRIP = 1
+	LINES = 2
+	POINTS = 3
+end
+
+enum IndexType
+	NONE = 0
+	U16 = 1
+	U32 = 2
+end
+
+enum Filter
+	NEAREST = 0
+	LINEAR = 1
+end
+
+enum Wrap
+	REPEAT = 0
+	CLAMP = 1
+end
+
+enum Load
+	KEEP = 0
+	CLEAR = 1
+	DISCARD = 2
+end
+
+enum Store
+	KEEP = 0
+	DISCARD = 1
+end
+
+// ============================================================================
+// Hardware Queues, Shader Stages & Cache Barrier Scopes
+// ============================================================================
+enum Queue
+	GFX = 0
+	COMPUTE = 1
+end
+
+enum Stage
+	VERTEX = 1
+	FRAGMENT = 2
+	COMPUTE = 4
+	ALL_GFX = 3
+	ALL = 7
+end
+
+enum Barrier
+	COMPUTE = 1
+	TO_GFX = 2
+	TO_INDIRECT = 4
+	TO_COMPUTE = 8
+	GFX = 16
+	TO_HOST = 32
+	ALL = 63
+end
+
+enum Power
+	HIGH = 0
+	LOW = 1
+	ANY = 2
+end
+
+enum PresentMode
+	MAILBOX = 0
+	FIFO = 1
+	IMMEDIATE = 2
+end
+
+// ============================================================================
+// Open-Ended Backend / Driver Identifiers & Program Kinds
+// (Values >= BackendKind.CUSTOM are freely usable by pluggable user drivers.)
+// ============================================================================
+enum BackendKind
+	AUTO = 0
+	SIM = 1
+	AMD = 2
+	INTEL = 3
+	NVIDIA = 4
+	ADRENO = 5
+	METAL = 6
+	FALLBACK = 7
+	CUSTOM = 8
+end
+
+enum ProgramKind
+	NATIVE = 0
+	SHADER_IR = 1
+	SHADER_IR2 = 2
+	BUNDLE = 3
+end
+
+enum CapFlags
+	BDA = 1
+	BINDLESS = 2
+	INDIRECT = 4
+	ASYNC_COMPUTE = 8
+	HDR16F = 16
+	DMABUF = 32
+	TIMESTAMPS = 64
+	DISCRETE = 128
+	SW_EXEC = 256
+end
+
+enum ResKind
+	NONE = 0
+	BUFFER = 1
+	TEXTURE = 2
+	PIPELINE = 3
+	SLAB = 4
+end
+
+enum CmdState
+	IDLE = 0
+	RECORDING = 1
+	IN_PASS = 2
+	FINISHED = 3
+end
+
+enum SwapSlotState
+	FREE = 0
+	ACQUIRED = 1
+	IN_FLIGHT = 2
+	COMPOSITOR = 3
+end
+
+enum CopyKind
+	BUF_TO_BUF = 0
+	BUF_TO_TEX = 1
+	TEX_TO_BUF = 2
+	FILL_U32 = 3
+end
+
+// ============================================================================
+// Core POD Structs (layout=c, explicitly padded, statically asserted)
+// ============================================================================
+
+// Generational bindless handle (8 bytes; gen == 0 is invalid sentinel)
+struct Handle, layout=c
+	id: u32
+	gen: u32
+end
+assert Handle.SIZE == 8
+assert Handle.id == 0
+assert Handle.gen == 4
+
+// Viewport region (16 bytes; w == 0 defaults to full render target)
+struct Viewport, layout=c
+	x: u32
+	y: u32
+	w: u32
+	h: u32
+end
+assert Viewport.SIZE == 16
+
+// Scissor rectangle (16 bytes; w == 0 defaults to viewport)
+struct Rect, layout=c
+	x: i32
+	y: i32
+	w: u32
+	h: u32
+end
+assert Rect.SIZE == 16
+
+// Enumerated hardware / virtual adapter descriptor (64 bytes)
+struct Adapter, layout=c
+	kind: u32
+	vendor_id: u32
+	device_id: u32
+	flags: u32
+	vram_bytes: u64
+	score: u32
+	node_index: u32
+	name: u8[32]
+end
+assert Adapter.SIZE == 64
+assert Adapter.vram_bytes == 16
+assert Adapter.name == 32
+
+// Active device capabilities & hardware alignments (64 bytes)
+struct Caps, layout=c
+	kind: u32
+	vendor_id: u32
+	device_id: u32
+	flags: u32
+	vram_bytes: u64
+	clock_hz: u64
+	wave_size: u32
+	max_wg_size: u32
+	max_mrts: u32
+	max_push_bytes: u32
+	min_buf_align: u32
+	tex_pitch_align: u32
+	shader_align: u32
+	_pad0: u32
+end
+assert Caps.SIZE == 64
+assert Caps.vram_bytes == 16
+assert Caps.clock_hz == 24
+assert Caps.wave_size == 32
+
+// Contiguous OS/driver GPU memory slab (48 bytes)
+struct Slab, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	size: u64
+	handle: u32
+	aux: u32
+	mem: u32
+	tag: u32
+	owner: u64
+end
+assert Slab.SIZE == 48
+assert Slab.handle == 24
+assert Slab.owner == 40
+
+// Lightweight GPU buffer slice with direct BDA + CPU mapping (48 bytes)
+struct Buffer, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	size: u64
+	offset: u64
+	handle: Handle
+	mem: u32
+	_pad0: u32
+end
+assert Buffer.SIZE == 48
+assert Buffer.offset == 24
+assert Buffer.handle == 32
+
+// Buffer creation descriptor (56 bytes; pass slab or arena for 0-syscall sub-alloc)
+struct BufferDesc, layout=c
+	size: u64
+	mem: u32
+	align: u32
+	slab: u64
+	arena: u64
+	init_data: u64
+	init_bytes: u64
+	flags: u32
+	_pad0: u32
+end
+assert BufferDesc.SIZE == 56
+assert BufferDesc.slab == 16
+assert BufferDesc.init_data == 32
+
+// 2D Texture + bindless descriptor handle (48 bytes)
+struct Texture, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	handle: Handle
+	width: u32
+	height: u32
+	pitch: u32
+	format: u32
+	mem: u32
+	mip_levels: u32
+end
+assert Texture.SIZE == 48
+assert Texture.handle == 16
+assert Texture.width == 24
+assert Texture.format == 36
+
+// 2D Texture creation descriptor (48 bytes)
+struct TextureDesc, layout=c
+	width: u32
+	height: u32
+	depth: u32
+	mip_levels: u32
+	format: u32
+	mem: u32
+	filter: u32
+	wrap: u32
+	slab: u64
+	arena: u64
+end
+assert TextureDesc.SIZE == 48
+assert TextureDesc.format == 16
+assert TextureDesc.slab == 32
+
+// Shader binary or portable IR reference (64 bytes)
+// Populated directly from `emit sh as gpu.target` (<lbl>.* constants) or `shader_ir`.
+struct Program, layout=c
+	kind: u32
+	isa_id: u32
+	code_ptr: u64
+	code_bytes: u64
+	instr_units: u32
+	full_regs: u32
+	const_vec4s: u32
+	buf_cbase: u32
+	user_cbase: u32
+	branchstack: u32
+	local_x: u32
+	local_y: u32
+	local_z: u32
+	num_bufs: u32
+end
+assert Program.SIZE == 64
+assert Program.code_ptr == 8
+assert Program.instr_units == 24
+assert Program.local_x == 48
+
+// Multi-ISA fat shader bundle entry (72 bytes)
+struct ProgramEntry, layout=c
+	isa_id: u32
+	_pad0: u32
+	prog: Program
+end
+assert ProgramEntry.SIZE == 72
+
+// Compute pipeline descriptor (72 bytes)
+struct ComputeDesc, layout=c
+	prog: Program
+	flags: u32
+	_pad0: u32
+end
+assert ComputeDesc.SIZE == 72
+
+// Graphics pipeline descriptor (192 bytes; minimal valid literal needs only vs, fs, color_fmt[0])
+struct GfxDesc, layout=c
+	vs: Program
+	fs: Program
+	color_fmt: u32[4]
+	color_count: u32
+	depth_fmt: u32
+	topology: u32
+	cull: u32
+	front: u32
+	blend: u32
+	depth_cmp: u32
+	depth_write: u32
+	vb_stride: u32
+	flags: u32
+	_pad0: u64
+end
+assert GfxDesc.SIZE == 192
+assert GfxDesc.fs == 64
+assert GfxDesc.color_fmt == 128
+assert GfxDesc.color_count == 144
+assert GfxDesc.depth_fmt == 148
+
+// Render pass color attachment (32 bytes)
+struct Attach, layout=c
+	tex: Handle
+	load: u32
+	store: u32
+	clear_r: f32
+	clear_g: f32
+	clear_b: f32
+	clear_a: f32
+end
+assert Attach.SIZE == 32
+assert Attach.load == 8
+assert Attach.clear_r == 16
+
+// Dynamic render pass descriptor (176 bytes; 0..4 MRTs + optional depth)
+struct Pass, layout=c
+	color: Attach[4]
+	depth_tex: Handle
+	depth_load: u32
+	depth_store: u32
+	clear_depth: f32
+	color_count: u32
+	vp: Viewport
+	flags: u32
+	_pad0: u32
+end
+assert Pass.SIZE == 176
+assert Pass.depth_tex == 128
+assert Pass.clear_depth == 144
+assert Pass.vp == 152
+
+// Graphics draw call descriptor (80 bytes; optional inline pipeline & push constants)
+struct Draw, layout=c
+	pipeline: Handle
+	vb_va: u64
+	ib_va: u64
+	idx_type: u32
+	count: u32
+	instances: u32
+	first_vertex: u32
+	first_instance: u32
+	vertex_offset: i32
+	vb_stride: u32
+	flags: u32
+	push_ptr: u64
+	push_bytes: u32
+	_pad0: u32
+	tex_table_va: u64
+end
+assert Draw.SIZE == 80
+assert Draw.vb_va == 8
+assert Draw.count == 28
+assert Draw.push_ptr == 56
+assert Draw.tex_table_va == 72
+
+// Exact 20-byte hardware indirect indexed draw command (AMD/Intel/NVIDIA/Vulkan/D3D12 native)
+struct IndirectDrawCmd, layout=c
+	index_count: u32
+	instance_count: u32
+	first_index: u32
+	vertex_offset: i32
+	first_instance: u32
+end
+assert IndirectDrawCmd.SIZE == 20
+
+// Indirect draw call descriptor (48 bytes)
+struct IndirectDraw, layout=c
+	pipeline: Handle
+	args_va: u64
+	count_va: u64
+	max_draws: u32
+	stride: u32
+	ib_va: u64
+	idx_type: u32
+	flags: u32
+end
+assert IndirectDraw.SIZE == 48
+assert IndirectDraw.args_va == 8
+assert IndirectDraw.ib_va == 32
+
+// Compute dispatch descriptor (80 bytes; optional inline pipeline & push constants)
+struct Dispatch, layout=c
+	pipeline: Handle
+	buf_va: u64[4]
+	gx: u32
+	gy: u32
+	gz: u32
+	flags: u32
+	push_ptr: u64
+	push_bytes: u32
+	_pad0: u32
+	unif_va: u64
+end
+assert Dispatch.SIZE == 80
+assert Dispatch.buf_va == 8
+assert Dispatch.gx == 40
+assert Dispatch.push_ptr == 56
+assert Dispatch.unif_va == 72
+
+// DMA copy / fill descriptor (48 bytes)
+struct Copy, layout=c
+	src_va: u64
+	dst_va: u64
+	bytes: u64
+	src_pitch: u32
+	dst_pitch: u32
+	width: u32
+	height: u32
+	kind: u32
+	_pad0: u32
+end
+assert Copy.SIZE == 48
+assert Copy.bytes == 16
+assert Copy.kind == 40
+
+// Monotonic timeline fence (32 bytes)
+struct Fence, layout=c
+	value: u64
+	cpu_va: u64
+	sync_obj: u32
+	queue: u32
+	tag: u32
+	status: i32
+end
+assert Fence.SIZE == 32
+assert Fence.sync_obj == 16
+assert Fence.status == 28
+
+// Batched multi-command & cross-queue wait submission descriptor (40 bytes)
+struct Submit, layout=c
+	cmds: u64
+	cmd_count: u32
+	queue: u32
+	wait_fences: u64
+	wait_count: u32
+	shared_bo: u32
+	flags: u32
+	_pad0: u32
+end
+assert Submit.SIZE == 40
+assert Submit.wait_fences == 16
+assert Submit.shared_bo == 28
+
+// Caller-owned lock-free command buffer (88 bytes; ops cached in first cache line)
+struct Cmd, layout=c
+	dev: u64
+	ops: u64
+	ib_gpu_va: u64
+	ib_cpu_va: u64
+	ib_cap: u64
+	cursor: u64
+	cur_pipe: Handle
+	flags: u32
+	state: u32
+	err: i32
+	_pad0: u32
+	aux0: u64
+	aux1: u64
+end
+assert Cmd.SIZE == 88
+assert Cmd.ops == 8
+assert Cmd.cursor == 40
+assert Cmd.cur_pipe == 48
+assert Cmd.state == 60
+assert Cmd.err == 64
+
+// Acquired swapchain backbuffer slice (48 bytes)
+struct Backbuffer, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	tex: Handle
+	slot: u32
+	width: u32
+	height: u32
+	pitch: u32
+	format: u32
+	flags: u32
+end
+assert Backbuffer.SIZE == 48
+assert Backbuffer.tex == 16
+assert Backbuffer.slot == 24
+
+// Caller-owned N-slot swapchain element (104 bytes; no artificial slot cap)
+struct SwapSlot, layout=c
+	slab: Slab
+	fence: Fence
+	dmabuf_fd: i32
+	wl_buf_id: u32
+	state: u32
+	_pad0: u32
+	tex: Handle
+end
+assert SwapSlot.SIZE == 104
+assert SwapSlot.fence == 48
+assert SwapSlot.dmabuf_fd == 80
+assert SwapSlot.tex == 96
+
+// Swapchain creation descriptor (56 bytes)
+struct SwapchainDesc, layout=c
+	win: u64
+	slots_ptr: u64
+	slot_count: u32
+	width: u32
+	height: u32
+	format: u32
+	present_mode: u32
+	chrome_h: u32
+	max_fb_bytes: u64
+	flags: u32
+	_pad0: u32
+end
+assert SwapchainDesc.SIZE == 56
+assert SwapchainDesc.slots_ptr == 8
+assert SwapchainDesc.max_fb_bytes == 40
+
+// Caller-owned N-slot zero-copy Mailbox swapchain (88 bytes)
+struct Swapchain, layout=c
+	dev: u64
+	ops: u64
+	win: u64
+	slots: u64
+	slot_count: u32
+	cur_slot: u32
+	width: u32
+	height: u32
+	gpu_w: u32
+	gpu_h: u32
+	format: u32
+	chrome_h: u32
+	use_dmabuf: u32
+	present_mode: u32
+	max_fb_bytes: u64
+	staging_ptr: u64
+end
+assert Swapchain.SIZE == 88
+assert Swapchain.slots == 24
+assert Swapchain.slot_count == 32
+assert Swapchain.max_fb_bytes == 72
+
+// Device creation descriptor (72 bytes; minimal literal needs only mem & mem_bytes)
+struct DeviceDesc, layout=c
+	kind: u32
+	power: u32
+	adapter_index: u32
+	flags: u32
+	path_cstr: u64
+	mem: u64
+	mem_bytes: u64
+	max_buffers: u32
+	max_textures: u32
+	max_pipelines: u32
+	max_slabs: u32
+	driver_ops: u64
+	user_ctx: u64
+end
+assert DeviceDesc.SIZE == 72
+assert DeviceDesc.mem == 24
+assert DeviceDesc.mem_bytes == 32
+assert DeviceDesc.driver_ops == 56
+
+// Open-ended pluggable GPU driver vtable (256 bytes, 32 slots, all <= 4 GP args)
+struct DriverOps, layout=c
+	open: u64
+	close: u64
+	caps: u64
+	alloc_slab: u64
+	free_slab: u64
+	sync_host: u64
+	new_buffer: u64
+	free_buffer: u64
+	new_texture: u64
+	free_texture: u64
+	new_compute: u64
+	new_gfx: u64
+	free_pipeline: u64
+	begin: u64
+	finish: u64
+	bind: u64
+	constants: u64
+	begin_pass: u64
+	viewport: u64
+	scissor: u64
+	draw: u64
+	draw_indirect: u64
+	end_pass: u64
+	dispatch: u64
+	dispatch_indirect: u64
+	copy: u64
+	barrier: u64
+	timestamp: u64
+	submit: u64
+	submit_batch: u64
+	wait: u64
+	poll: u64
+end
+assert DriverOps.SIZE == 256
+assert DriverOps.open == 0
+assert DriverOps.begin == 104
+assert DriverOps.draw == 160
+assert DriverOps.submit == 224
+assert DriverOps.poll == 248
+
+// Caller-owned GPU device (96 bytes; zero hidden globals, zero hidden malloc)
+struct Device, layout=c
+	ops: u64
+	state: u64
+	mem: u64
+	mem_bytes: u64
+	mem_used: u64
+	kind: u32
+	flags: u32
+	user_ctx: u64
+	res_table: u64
+	res_cap: u32
+	res_alive: u32
+	next_gen: u32
+	lost: u32
+	aux0: u64
+	aux1: u64
+end
+assert Device.SIZE == 96
+assert Device.ops == 0
+assert Device.state == 8
+assert Device.mem == 16
+assert Device.res_table == 56
+assert Device.lost == 76
+
+// Internal generational resource slot (64 bytes; caller-sized via DeviceDesc.mem)
+struct ResSlot, layout=c
+	va: u64
+	cpu_va: u64
+	size: u64
+	aux0: u64
+	aux1: u64
+	gen: u32
+	kind: u32
+	flags: u32
+	next_free: u32
+	w: u32
+	h: u32
+end
+assert ResSlot.SIZE == 64
+assert ResSlot.gen == 40
+assert ResSlot.kind == 44
+assert ResSlot.next_free == 52
+
+// Generational O(1) free-list resource table header (32 bytes)
+struct ResTable, layout=c
+	slots: u64
+	cap: u32
+	alive: u32
+	free_head: u32
+	bump: u32
+	next_gen: u32
+	_pad0: u32
+end
+assert ResTable.SIZE == 32
+assert ResTable.cap == 8
+assert ResTable.free_head == 16
+assert ResTable.bump == 20
+
+// Caller-owned pluggable driver registry entry (16 bytes)
+struct DriverEntry, layout=c
+	kind: u32
+	_pad0: u32
+	ops: u64
+end
+assert DriverEntry.SIZE == 16
+
+// Caller-owned pluggable driver registry (24 bytes; zero global mutable state)
+struct DriverRegistry, layout=c
+	entries: u64
+	count: u32
+	cap: u32
+	_pad0: u64
+end
+assert DriverRegistry.SIZE == 24
