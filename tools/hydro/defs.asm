@@ -468,6 +468,10 @@ INTR_ROL32               = 35
 INTR_ROL64               = 36
 INTR_ROR32               = 37
 INTR_ROR64               = 38
+INTR_MUL_WIDE_U64        = 39
+INTR_MUL_WIDE_I64        = 40
+INTR_DIVMOD_U64          = 41
+INTR_DIVMOD_I64          = 42
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0

@@ -10563,7 +10563,7 @@ end
 align 4
 emit_intrinsic:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_intr @ abi.s2, s_lbl1 @ abi.s3, s_lbl2 @ abi.s4
         let tmp @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arg0: u64, arg1: u64, arg2: u64, lbl3: u64), align 16
@@ -10755,29 +10755,49 @@ emit_intrinsic:
                 end
             end
 
-            // 2-arg: mmio_write*, atomic_store_rel_*, atomic_fetch_add_*
+            // 2-arg: mmio_write*, atomic_store_rel_*, atomic_fetch_add_*, mul_wide_*, divmod_*
             tmp = mem64[stack + frame.arg1]
             if tmp ~= 0 then
-                // arg0 -> e<depth>, arg1 -> t0, reload arg0 -> t1
-                a0 = mem64[stack + frame.arg0]
-                a1 := s_depth
-                invoke expr
-                addr.near @a0, s_spill_e
-                invoke sys.out_cstr
-                a0 := s_depth
-                invoke sys.out_u64
-                addr.near @a0, s_spill_e_end
-                invoke sys.out_cstr
-                a0 = mem64[stack + frame.arg1]
-                a1 := s_depth
-                a1 += 1
-                invoke expr
-                addr.near @a0, s_reload_t1_e
-                invoke sys.out_cstr
-                a0 := s_depth
-                invoke sys.out_u64
-                addr.near @a0, s_rbrack_nl
-                invoke sys.out_cstr
+                // Zero-spill fast path when arg1 is a simple immediate or local/param
+                a0 := tmp
+                invoke classify_simple_rhs
+                if r0 ~= 0 then
+                    s_lbl1 := r0
+                    s_lbl2 := r1
+                    a0 = mem64[stack + frame.arg0]
+                    a1 := s_depth
+                    invoke expr
+                    addr.near @a0, s_t1_mov_t0
+                    invoke sys.out_cstr
+                    if s_lbl1 == 1 then
+                        a0 := s_lbl2
+                        invoke load_imm_t0
+                    else
+                        a0 := s_lbl2
+                        invoke load_slot_t0
+                    end
+                else
+                    // arg0 -> e<depth>, arg1 -> t0, reload arg0 -> t1
+                    a0 = mem64[stack + frame.arg0]
+                    a1 := s_depth
+                    invoke expr
+                    addr.near @a0, s_spill_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.arg1]
+                    a1 := s_depth
+                    a1 += 1
+                    invoke expr
+                    addr.near @a0, s_reload_t1_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                end
 
                 match s_intr
                 when defs.INTR_MMIO_WRITE8 then
@@ -10823,6 +10843,38 @@ emit_intrinsic:
                     a0 := s_lbl1
                     invoke sys.out_u64
                     addr.near @a0, s_afa64_3
+                    invoke sys.out_cstr
+                when defs.INTR_MUL_WIDE_U64 then
+                    addr.near @a0, s_mul_wu64
+                    invoke sys.out_cstr
+                when defs.INTR_MUL_WIDE_I64 then
+                    addr.near @a0, s_mul_wi64
+                    invoke sys.out_cstr
+                when defs.INTR_DIVMOD_U64 then
+                    addr.near @a0, s_dm_u64
+                    invoke sys.out_cstr
+                when defs.INTR_DIVMOD_I64 then
+                    invoke alloc_lbl
+                    s_lbl1 := r0
+                    invoke alloc_lbl
+                    s_lbl2 := r0
+                    addr.near @a0, s_dm_i64_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_dm_i64_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_dm_i64_3
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_dm_i64_4
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_dm_i64_5
                     invoke sys.out_cstr
                 end
                 goto .done
@@ -11710,9 +11762,18 @@ stmt:
                 s_aux = mem32[s_np + defs.AstNode.b]
                 if s_aux ~= 0 then
                     a0 := s_aux
-                    a1 := s_depth
-                    a2 = 0
-                    invoke call_raw
+                    invoke parser.node_ptr
+                    op = mem32[r0 + defs.AstNode.op]
+                    if op ~= 0 then
+                        a0 := s_aux
+                        a1 := s_depth
+                        invoke emit_intrinsic
+                    else
+                        a0 := s_aux
+                        a1 := s_depth
+                        a2 = 0
+                        invoke call_raw
+                    end
                 end
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
@@ -18487,6 +18548,14 @@ s_rol32_pfx:      byte "            t0 = rol32(t0, ", 0
 s_rol64_pfx:      byte "            t0 = rol64(t0, ", 0
 s_ror32_pfx:      byte "            t0 = ror32(t0, ", 0
 s_ror64_pfx:      byte "            t0 = ror64(t0, ", 0
+s_mul_wu64:       byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                mul @t0", 10, "            elseif_arch aarch64", 10, "                mul @r0, @t1, @t0", 10, "                umulh @r1, @t1, @t0", 10, "            end", 10, "            t0 := r0", 10, 0
+s_mul_wi64:       byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                imul @t0", 10, "            elseif_arch aarch64", 10, "                mul @r0, @t1, @t0", 10, "                smulh @r1, @t1, @t0", 10, "            end", 10, "            t0 := r0", 10, 0
+s_dm_u64:         byte "            if t0 == 0 then", 10, "                r0 = 0", 10, "                r1 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t1", 10, "                    xor edx, edx", 10, "                    div @t0", 10, "                elseif_arch aarch64", 10, "                    udiv @r0, @t1, @t0", 10, "                    msub @r1, @r0, @t0, @t1", 10, "                end", 10, "            end", 10, "            t0 := r0", 10, 0
+s_dm_i64_1:       byte "            if t0 == 0 then", 10, "                r0 = 0", 10, "                r1 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t0, -1", 10, "                    je .L", 0
+s_dm_i64_2:       byte 10, "                    mov rax, @t1", 10, "                    cqo", 10, "                    idiv @t0", 10, "                    jmp .L", 0
+s_dm_i64_3:       byte 10, "                .L", 0
+s_dm_i64_4:       byte ":", 10, "                    mov rax, @t1", 10, "                    neg rax", 10, "                    xor edx, edx", 10, "                .L", 0
+s_dm_i64_5:       byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @r0, @t1, @t0", 10, "                    msub @r1, @r0, @t0, @t1", 10, "                end", 10, "            end", 10, "            t0 := r0", 10, 0
 
 s_mmio_r8:        byte "            t0 = mmio8[t0]", 10, 0
 s_mmio_r16:       byte "            t0 = mmio16[t0]", 10, 0

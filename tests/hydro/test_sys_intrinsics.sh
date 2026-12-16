@@ -144,6 +144,32 @@ function test_bitops(): u64
     if ror64(0x0123456789abcdef as u64, 0) ~= (0x0123456789abcdef as u64) then return 91 end
     if ror64(0x0123456789abcdef as u64, 16) ~= (0xcdef0123456789ab as u64) then return 92 end
     if ror64(0x0123456789abcdef as u64, 63) ~= rol64(0x0123456789abcdef as u64, 1) then return 93 end
+
+    // mul_wide_u64 / mul_wide_i64 / divmod_u64 / divmod_i64 (2-return intrinsics)
+    local lo1, hi1 = mul_wide_u64(0xffffffffffffffff as u64, 0xffffffffffffffff as u64)
+    if lo1 ~= 1 or hi1 ~= (0xfffffffffffffffe as u64) then return 94 end
+    local lo2, hi2 = mul_wide_u64(0x100000000 as u64, 0x100000000 as u64)
+    if lo2 ~= 0 or hi2 ~= 1 then return 95 end
+    local slo1, shi1 = mul_wide_i64(-2 as i64, 3 as i64)
+    if slo1 ~= -6 or shi1 ~= -1 then return 96 end
+    local slo2, shi2 = mul_wide_i64((-9223372036854775807 - 1) as i64, -1 as i64)
+    if slo2 ~= ((-9223372036854775807 - 1) as i64) or shi2 ~= 0 then return 97 end
+    local uq1, ur1 = divmod_u64(1000000007 as u64, 97 as u64)
+    if uq1 ~= 10309278 or ur1 ~= 41 then return 98 end
+    local uq0, ur0 = divmod_u64(42 as u64, 0 as u64)
+    if uq0 ~= 0 or ur0 ~= 0 then return 99 end
+    local sq1, sr1 = divmod_i64(-100 as i64, 7 as i64)
+    if sq1 ~= -14 or sr1 ~= -2 then return 100 end
+    local imin: i64 = (-9223372036854775807 - 1) as i64
+    local sq2, sr2 = divmod_i64(imin, -1 as i64)
+    if sq2 ~= imin or sr2 ~= 0 then return 101 end
+    local sq0, sr0 = divmod_i64(-99 as i64, 0 as i64)
+    if sq0 ~= 0 or sr0 ~= 0 then return 102 end
+    // Complex-arg spill path + discard `_` binding
+    local _, hi3 = mul_wide_u64((lo1 + 0xfffffffffffffffe) as u64, (hi1 + 1) as u64)
+    if hi3 ~= (0xfffffffffffffffe as u64) then return 103 end
+    local q3, _ = divmod_u64((uq1 + 100) as u64, (ur1 + 56) as u64)
+    if q3 ~= 106282 then return 104 end
     return 0
 end
 
@@ -410,5 +436,7 @@ expect_neg "rol32 count out of range" 'function f(x: u32): u32 return rol32(x, 3
 expect_neg "ror64 count out of range" 'function f(x: u64): u64 return ror64(x, 64) end'
 expect_neg "rol64 non-const count" 'function f(x: u64, k: u64): u64 return rol64(x, k) end'
 expect_neg "rol32 wrong type" 'function f(x: u64): u32 return rol32(x, 4) end'
+expect_neg "mul_wide_u64 wrong type" 'function f(x: i64, y: i64): u64 local lo, hi = mul_wide_u64(x, y); return lo + hi end'
+expect_neg "divmod_i64 wrong arity" 'function f(x: i64): i64 local q, r = divmod_i64(x); return q + r end'
 
 echo "=== ALL ISSUE #104 SYS INTRINSICS TESTS PASSED ==="

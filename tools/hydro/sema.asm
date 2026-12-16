@@ -376,6 +376,10 @@ i_rol32:               byte "rol32", 0
 i_rol64:               byte "rol64", 0
 i_ror32:               byte "ror32", 0
 i_ror64:               byte "ror64", 0
+i_mul_wide_u64:        byte "mul_wide_u64", 0
+i_mul_wide_i64:        byte "mul_wide_i64", 0
+i_divmod_u64:          byte "divmod_u64", 0
+i_divmod_i64:          byte "divmod_i64", 0
 i_mmio_read8:          byte "mmio_read8", 0
 i_mmio_read16:         byte "mmio_read16", 0
 i_mmio_read32:         byte "mmio_read32", 0
@@ -5500,11 +5504,27 @@ check_stmt:
                 mem64[stack + frame.tmp2] = t0         // ret2_tid
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke parser.node_ptr
-                a0:32 = mem32[r0 + defs.AstNode.d]
+                t1 := r0
+                a0:32 = mem32[t1 + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sym_ptr
                     t0:32 = mem32[r0 + defs.Sym.ret2_type_id]
                     mem64[stack + frame.tmp2] = t0
+                else
+                    t0:32 = mem32[t1 + defs.AstNode.op]
+                    if t0 == defs.INTR_MUL_WIDE_U64 then
+                        t1 = defs.TY_ID_U64
+                        mem64[stack + frame.tmp2] = t1
+                    elseif t0 == defs.INTR_DIVMOD_U64 then
+                        t1 = defs.TY_ID_U64
+                        mem64[stack + frame.tmp2] = t1
+                    elseif t0 == defs.INTR_MUL_WIDE_I64 then
+                        t1 = defs.TY_ID_I64
+                        mem64[stack + frame.tmp2] = t1
+                    elseif t0 == defs.INTR_DIVMOD_I64 then
+                        t1 = defs.TY_ID_I64
+                        mem64[stack + frame.tmp2] = t1
+                    end
                 end
                 t0 = mem64[stack + frame.tmp2]
                 if t0 == defs.TY_ID_VOID then
@@ -8500,6 +8520,38 @@ lookup_intrinsic:
             end
             a0 := s_ptr
             a1 := s_len
+            addr.near @a2, i_mul_wide_u64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_MUL_WIDE_U64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_mul_wide_i64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_MUL_WIDE_I64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_divmod_u64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_DIVMOD_U64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, i_divmod_i64
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = defs.INTR_DIVMOD_I64
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
             addr.near @a2, i_mmio_read8
             invoke sys.streq_cstr
             if r0 ~= 0 then
@@ -8864,6 +8916,20 @@ check_intrinsic_call:
                 t0 = 201
                 mem64[stack + frame.a1t] = t0
                 s_ret = defs.TY_ID_U64
+            when defs.INTR_MUL_WIDE_U64, defs.INTR_DIVMOD_U64 then
+                t0 = 2
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_U64
+                mem64[stack + frame.a0k] = t0
+                mem64[stack + frame.a1t] = t0
+                s_ret = defs.TY_ID_U64
+            when defs.INTR_MUL_WIDE_I64, defs.INTR_DIVMOD_I64 then
+                t0 = 2
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_I64
+                mem64[stack + frame.a0k] = t0
+                mem64[stack + frame.a1t] = t0
+                s_ret = defs.TY_ID_I64
             when defs.INTR_MMIO_READ8 then
                 t0 = 1
                 mem64[stack + frame.argc] = t0
