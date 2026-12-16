@@ -1,0 +1,195 @@
+// examples/gpu/bifrost_three_demo.hydro — Three.js-Style Bare-Metal Lit 3D PBR Scene in Hydro
+// Drives AMD Radeon RX 6700 XT directly via Bifrost (`std/bifrost/scene.asm` + `std/bifrost/shaders.asm`),
+// rendering a metallic sapphire-blue Torus, an orbiting golden Cube (hierarchical `set_parent`),
+// a ruby-red Sphere, and a studio floor Plane with directional + warm point lighting & hardware D32F depth!
+
+module_version 1, 0, 0
+
+import "std/abi/window.asm" as wabi
+import "std/os/window.asm" as oswin
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/window_present.asm" as wp
+import "std/bifrost/scene.asm" as three
+
+export const DEMO_W: u32 = 640
+export const DEMO_H: u32 = 512
+
+export struct DemoShaders
+	std_vs: bt.Program
+	std_fs: bt.Program
+	bas_vs: bt.Program
+	bas_fs: bt.Program
+	present_fn: u64
+	title_z: u64
+end
+
+export struct DemoMem
+	bf_arena:    *u8
+	slots:       *bt.SwapSlot
+	nodes:       *three.SceneNode
+	lights:      *three.Light
+	win_backend: *u8
+	win_bytes:   u64
+	evq:         *wabi.WinEventQueue
+end
+
+region text
+
+export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const DemoMem): i32
+	// 1. Open 640x512 desktop window (Wayland/X11/Win32/macOS)
+	local cfg: wabi.WinConfig = {
+		size         = sizeof(wabi.WinConfig) as u32,
+		width        = DEMO_W,
+		height       = DEMO_H,
+		title_utf8_z = sh.title_z,
+		platform_ctx = envp,
+		..0
+	}
+	local win: wabi.Window = {
+		backend_storage = mem.win_backend as u64,
+		backend_bytes   = mem.win_bytes,
+		..0
+	}
+	if oswin.open(&win, &cfg, mem.evq) < 0 then return 1 end
+
+	// 2. Open highest-scoring hardware GPU via Bifrost AUTO selector
+	local dev: bt.Device
+	local ddesc: bt.DeviceDesc = {
+		kind      = bt.BACKEND_AUTO,
+		power     = bt.POWER_HIGH,
+		mem       = mem.bf_arena as u64,
+		mem_bytes = 65536,
+		..0
+	}
+	if bfa.open(&dev, &ddesc) ~= bt.OK then return 2 end
+
+	// 3. Create built-in Standard (lit PBR) & Basic pipelines (BGRA8 + D32F depth)
+	local std_pipe: bt.Handle
+	local bas_pipe: bt.Handle
+	local gdesc: bt.GfxDesc = {
+		vs          = sh.std_vs,
+		fs          = sh.std_fs,
+		color_count = 1,
+		depth_fmt   = bt.FMT_D32F,
+		cull        = bt.CULL_NONE,
+		vb_stride   = three.VERTEX_STRIDE,
+		..0
+	}
+	gdesc.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&dev, &gdesc, &std_pipe) ~= bt.OK then return 3 end
+
+	gdesc.vs = sh.bas_vs
+	gdesc.fs = sh.bas_fs
+	if bf.new_gfx(&dev, &gdesc, &bas_pipe) ~= bt.OK then return 4 end
+
+	// 4. Create D32F hardware depth target + 3-slot Mailbox Swapchain
+	local depth_tex: bt.Texture
+	local dtd: bt.TextureDesc = {
+		width  = DEMO_W,
+		height = DEMO_H,
+		format = bt.FMT_D32F,
+		mem    = bt.MEM_GPU,
+		..0
+	}
+	if bf.new_texture(&dev, &dtd, &depth_tex) ~= bt.OK then return 5 end
+
+	local sc: bt.Swapchain
+	local scd: bt.SwapchainDesc = {
+		win        = (&win) as u64,
+		slots_ptr  = mem.slots as u64,
+		slot_count = 3,
+		width      = DEMO_W,
+		height     = DEMO_H,
+		format     = bt.FMT_BGRA8,
+		..0
+	}
+	if bf.new_swapchain(&dev, &sc, &scd) ~= bt.OK then return 6 end
+	bf.set_presenter(&sc, sh.present_fn)
+
+	// 5. Three.js-style Renderer, Camera, Scene, Geometries, PBR Materials & Lights!
+	local renderer: three.Renderer
+	local rcfg: three.RendererConfig = {
+		standard_pipe  = std_pipe,
+		basic_pipe     = bas_pipe,
+		depth_tex      = depth_tex.handle,
+		ib_bytes       = 65536,
+		ubo_bytes      = 65536,
+		geo_slab_bytes = 524288,
+		clear_bgra     = 0xFF0E121B,
+		flags          = 0
+	}
+	if renderer:init(&dev, &sc, &rcfg) ~= bt.OK then return 7 end
+
+	local camera: three.Camera
+	camera:perspective(50.0, 1.25, 0.1, 100.0)
+	camera:set_position(0.0, 2.2, 5.2)
+	camera:look_at(0.0, 0.0, 0.0)
+
+	local scene: three.Scene
+	scene:init(mem.nodes, 32, mem.lights, 8)
+	scene:add_directional_light(-0.6, -1.0, -0.7, 0xFFF5E8, 2.6)
+	scene:add_point_light(2.6, 1.8, 2.4, 0xFF8844, 5.5)
+
+	// Procedural Geometries
+	local geo_torus: three.Geometry
+	local geo_box: three.Geometry
+	local geo_sphere: three.Geometry
+	local geo_plane: three.Geometry
+	three.torus_geometry(&renderer, 1.05, 0.36, 48, 24, &geo_torus)
+	three.box_geometry(&renderer, 0.68, 0.68, 0.68, &geo_box)
+	three.sphere_geometry(&renderer, 0.48, 28, 18, &geo_sphere)
+	three.plane_geometry(&renderer, 8.0, 8.0, &geo_plane)
+
+	// PBR Materials
+	local mat_sapphire: three.Material
+	local mat_gold: three.Material
+	local mat_ruby: three.Material
+	local mat_floor: three.Material
+	three.material_standard(0x2B7FFF, 0.22, 0.78, &mat_sapphire)
+	three.material_standard(0xFFB830, 0.26, 0.85, &mat_gold)
+	three.material_standard(0xFF3355, 0.30, 0.45, &mat_ruby)
+	three.material_standard(0x242A38, 0.85, 0.10, &mat_floor)
+
+	// Scene Hierarchy: Torus at center, Gold Cube + Ruby Sphere orbiting as children of a pivot Group!
+	local floor_h = scene:add_mesh(&geo_plane, &mat_floor)
+	scene:set_position(floor_h, 0.0, -1.55, 0.0)
+
+	local torus_h = scene:add_mesh(&geo_torus, &mat_sapphire)
+	scene:set_position(torus_h, 0.0, 0.1, 0.0)
+	scene:set_rotation(torus_h, 0.55, 0.40, 0.15)
+
+	local pivot_h = scene:add_group()
+	scene:set_position(pivot_h, 0.0, 0.1, 0.0)
+
+	local cube_h = scene:add_mesh(&geo_box, &mat_gold)
+	scene:set_parent(cube_h, pivot_h)
+	scene:set_position(cube_h, 1.95, 0.35, 0.2)
+	scene:set_rotation(cube_h, 0.4, 0.6, 0.2)
+
+	local sphere_h = scene:add_mesh(&geo_sphere, &mat_ruby)
+	scene:set_parent(sphere_h, pivot_h)
+	scene:set_position(sphere_h, -1.85, -0.15, 0.4)
+
+	// 6. Main interactive 3D render loop!
+	while true do
+		oswin.pump(&win)
+		if (oswin.state(&win) & wabi.WIN_STATE_CLOSE_REQUESTED) ~= 0 then
+			break
+		end
+		scene:rotate_y(torus_h, 0.012)
+		scene:rotate_y(pivot_h, 0.016)
+		scene:rotate_y(cube_h, 0.025)
+		renderer:render(&scene, &camera)
+	end
+
+	renderer:destroy()
+	bf.free_swapchain(&sc)
+	bf.free_texture(&dev, &depth_tex)
+	bf.close(&dev)
+	oswin.close(&win)
+	return 0
+end
+
+end
