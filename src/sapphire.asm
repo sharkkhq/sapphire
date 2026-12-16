@@ -3533,6 +3533,9 @@ run_std_manifest:
 					r0 = 1
 					goto .rsm_ret
 				end
+				a0 = s_std
+				addr_stack @a1, frame.merkle
+				invoke api.write_std_api_index
 				r0 = 0
 				goto .rsm_ret
 			end

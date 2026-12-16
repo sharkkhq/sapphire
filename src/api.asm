@@ -20,18 +20,24 @@ end
 assert ApiKind.COUNT == 10
 
 struct ApiItem
-	kind:       u64     // +0  ApiKind.*
-	line:       u64     // +8  1-based source line
-	name:       u64     // +16 primary name/header cstr
-	extra:      u64     // +24 secondary text (region attrs / alias target / struct fields / enum variants / hydro sig)
-	in_str:     u64     // +32 contract inputs cstr (or 0)
-	out_str:    u64     // +40 contract outputs cstr (or 0)
-	clob_str:   u64     // +48 contract clobbers cstr (or 0)
-	smax_str:   u64     // +56 contract stack_max cstr (or 0)
-	snet_str:   u64     // +64 contract stack_net cstr (or 0)
-	flags:      u64     // +72 bit0=callback, bit1=noreturn
+	kind:       u64     // +0   ApiKind.*
+	line:       u64     // +8   1-based source line
+	name:       u64     // +16  primary name/header cstr
+	extra:      u64     // +24  secondary text (region attrs / alias target / struct fields / enum variants / hydro sig)
+	in_str:     u64     // +32  contract inputs cstr (or 0)
+	out_str:    u64     // +40  contract outputs cstr (or 0)
+	clob_str:   u64     // +48  contract clobbers cstr (or 0)
+	smax_str:   u64     // +56  contract stack_max cstr (or 0)
+	snet_str:   u64     // +64  contract stack_net cstr (or 0)
+	flags:      u64     // +72  bit0=callback, bit1=noreturn
+	start_off:  u64     // +80  byte offset of declaration start (incl. preceding // hydro: line)
+	end_off:    u64     // +88  exclusive byte offset of declaration end
+	body_line:  u64     // +96  1-based line of matching routine label (0 if none)
+	body_start: u64     // +104 byte offset of routine body start
+	body_end:   u64     // +112 exclusive byte offset of routine body end
+	_pad:       u64     // +120
 end
-assert ApiItem.SIZE == 80
+assert ApiItem.SIZE == 128
 
 AF_CALLBACK = 1
 AF_NORETURN = 2
@@ -149,6 +155,13 @@ end
 
 contract run_api_cmd
 	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract write_std_api_index
+	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -457,19 +470,13 @@ _push_item:
 				else
 					cap <<= 1
 				end
-				// cap * 80 = (cap << 6) + (cap << 4)
+				// cap * 128 = cap << 7
 				a0 = cap
-				a0 <<= 6
-				t0 = cap
-				t0 <<= 4
-				a0 += t0
+				a0 <<= 7
 				invoke sys.alloc
 				a1 = mem64[lst + ApiList.items]
 				a2 = n
-				a2 <<= 6
-				t0 = n
-				t0 <<= 4
-				a2 += t0
+				a2 <<= 7
 				t0 = 0
 				while t0 <u a2 do
 					t1 = mem64[a1 + t0]
@@ -481,10 +488,7 @@ _push_item:
 			end
 			a0 = mem64[lst + ApiList.items]
 			t0 = n
-			t0 <<= 6
-			t1 = n
-			t1 <<= 4
-			t0 += t1
+			t0 <<= 7
 			r0 := a0
 			r0 += t0
 			n += 1
@@ -603,11 +607,12 @@ align 4
 // _scan_source(arg0=buf, arg1=len, arg2=ApiList*)
 _scan_source:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cur @ abi.s0, endp @ abi.s1, lst @ abi.s2, lno @ abi.s3, mode @ abi.s4
 		// mode: 0=top, 1=in_contract, 2=in_struct, 3=in_enum
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, p_raw: u64, p_end: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, pend_hoff: u64, p_raw: u64, p_end: u64, body_it: u64, body_depth: u64, body_saw_do: u64), align 16
+			mem64[stack + frame.src_base] = a0
 			cur = a0
 			endp = a0
 			endp += a1
@@ -617,6 +622,10 @@ _scan_source:
 			t0 = 0
 			mem64[stack + frame.active_it] = t0
 			mem64[stack + frame.pend_hydro] = t0
+			mem64[stack + frame.pend_hoff] = t0
+			mem64[stack + frame.body_it] = t0
+			mem64[stack + frame.body_depth] = t0
+			mem64[stack + frame.body_saw_do] = t0
 
 			while cur <u endp do
 				lno += 1
@@ -683,6 +692,10 @@ _scan_source:
 									a1 := r1
 									invoke _dup_slice
 									mem64[stack + frame.pend_hydro] = r0
+									t0 = mem64[stack + frame.lstart]
+									t1 = mem64[stack + frame.src_base]
+									t0 -= t1
+									mem64[stack + frame.pend_hoff] = t0
 								end
 							end
 							continue
@@ -712,6 +725,13 @@ _scan_source:
 					if r0 ~= 0 then
 						t0 = mem64[stack + frame.p_end]
 						if r0 == t0 then
+							a0 = mem64[stack + frame.active_it]
+							if a0 ~= 0 then
+								t0 = cur
+								t1 = mem64[stack + frame.src_base]
+								t0 -= t1
+								mem64[a0 + ApiItem.end_off] = t0
+							end
 							mode = 0
 							t0 = 0
 							mem64[stack + frame.active_it] = t0
@@ -855,6 +875,18 @@ _scan_source:
 					mem64[r0 + ApiItem.name] = t0
 					t0 = mem64[stack + frame.pend_hydro]
 					mem64[r0 + ApiItem.extra] = t0
+					if t0 ~= 0 then
+						t1 = mem64[stack + frame.pend_hoff]
+					else
+						t1 = mem64[stack + frame.lstart]
+						a2 = mem64[stack + frame.src_base]
+						t1 -= a2
+					end
+					mem64[r0 + ApiItem.start_off] = t1
+					t1 = cur
+					a2 = mem64[stack + frame.src_base]
+					t1 -= a2
+					mem64[r0 + ApiItem.end_off] = t1
 					t0 = 0
 					mem64[stack + frame.pend_hydro] = t0
 					mem64[stack + frame.active_it] = r0
@@ -903,6 +935,13 @@ _scan_source:
 					mem64[r0 + ApiItem.line] = lno
 					t0 = mem64[stack + frame.p_raw]
 					mem64[r0 + ApiItem.name] = t0
+					t0 = mem64[stack + frame.lstart]
+					t1 = mem64[stack + frame.src_base]
+					t0 -= t1
+					mem64[r0 + ApiItem.start_off] = t0
+					t0 = cur
+					t0 -= t1
+					mem64[r0 + ApiItem.end_off] = t0
 					mem64[stack + frame.active_it] = r0
 					mode = 2
 					continue
@@ -925,6 +964,13 @@ _scan_source:
 					mem64[r0 + ApiItem.line] = lno
 					t0 = mem64[stack + frame.p_raw]
 					mem64[r0 + ApiItem.name] = t0
+					t0 = mem64[stack + frame.lstart]
+					t1 = mem64[stack + frame.src_base]
+					t0 -= t1
+					mem64[r0 + ApiItem.start_off] = t0
+					t0 = cur
+					t0 -= t1
+					mem64[r0 + ApiItem.end_off] = t0
 					mem64[stack + frame.active_it] = r0
 					mode = 3
 					continue
@@ -1027,6 +1073,13 @@ _scan_source:
 					mem64[r0 + ApiItem.line] = lno
 					t0 = mem64[stack + frame.p_raw]
 					mem64[r0 + ApiItem.name] = t0
+					t0 = mem64[stack + frame.lstart]
+					t1 = mem64[stack + frame.src_base]
+					t0 -= t1
+					mem64[r0 + ApiItem.start_off] = t0
+					t0 = cur
+					t0 -= t1
+					mem64[r0 + ApiItem.end_off] = t0
 					mem64[stack + frame.active_it] = r0
 					mode = 2
 					continue
@@ -1049,8 +1102,236 @@ _scan_source:
 					mem64[r0 + ApiItem.line] = lno
 					t0 = mem64[stack + frame.p_raw]
 					mem64[r0 + ApiItem.name] = t0
+					t0 = mem64[stack + frame.lstart]
+					t1 = mem64[stack + frame.src_base]
+					t0 -= t1
+					mem64[r0 + ApiItem.start_off] = t0
+					t0 = cur
+					t0 -= t1
+					mem64[r0 + ApiItem.end_off] = t0
 					continue
 				end
+
+				// Track active routine body block depth (`do`/`frame`/`if`/`while`/`match`/`if_arch`/`if_abi`/`if_gpu` ... `end`)
+				a0 = mem64[stack + frame.body_it]
+				if a0 ~= 0 then
+					// Check block-open keywords on trimmed line
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					t0 = a1
+					t0 -= a0
+					// Exact `do` or `do portable`
+					if t0 == 2 then
+						t1:32 = mem8[a0]
+						if t1:32 == 'd' then
+							t1:32 = mem8[a0 + 1]
+							if t1:32 == 'o' then
+								t0 = mem64[stack + frame.body_depth]
+								t0 += 1
+								mem64[stack + frame.body_depth] = t0
+								t1 = 1
+								mem64[stack + frame.body_saw_do] = t1
+								continue
+							end
+						end
+					elseif t0 == 3 then
+						t1:32 = mem8[a0]
+						if t1:32 == 'e' then
+							t1:32 = mem8[a0 + 1]
+							if t1:32 == 'n' then
+								t1:32 = mem8[a0 + 2]
+								if t1:32 == 'd' then
+									t0 = mem64[stack + frame.body_depth]
+									if t0 >u 0 then
+										t0 -= 1
+										mem64[stack + frame.body_depth] = t0
+										if t0 == 0 then
+											t1 = mem64[stack + frame.body_saw_do]
+											if t1 ~= 0 then
+												a0 = mem64[stack + frame.body_it]
+												t0 = cur
+												t1 = mem64[stack + frame.src_base]
+												t0 -= t1
+												mem64[a0 + ApiItem.body_end] = t0
+												t0 = 0
+												mem64[stack + frame.body_it] = t0
+												mem64[stack + frame.body_saw_do] = t0
+											end
+										end
+									end
+									continue
+								end
+							end
+						end
+					end
+					// Nested block openers inside body: frame / if / if_arch / if_abi / if_gpu / while / match
+					addr.near @a2, api_kw_if
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_while
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_frame
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_match
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_ifarch
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_ifabi
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_ifgpu
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.body_depth]
+						t0 += 1
+						mem64[stack + frame.body_depth] = t0
+						continue
+					end
+				end
+
+				// Top-level label `<name>:` (not `.local:`): attach body span to matching CONTRACT item
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				t0 = a1
+				t0 -= a0
+				if t0 >=u 2 then
+					t1:32 = mem8[a1 - 1]
+					if t1:32 == ':' then
+						t1:32 = mem8[a0]
+						if t1:32 ~= '.' then
+							// Verify all chars in [a0 .. a1-1) are ident chars (no spaces)
+							a2 = a0
+							a1 -= 1
+							while a2 <u a1 do
+								t1:32 = mem8[a2]
+								if t1:32 == ' ' then
+									break
+								end
+								if t1:32 == 9 then
+									break
+								end
+								if t1:32 == ':' then
+									break
+								end
+								a2 += 1
+							end
+							if a2 == a1 then
+								// Close any previous raw routine body at this label's start
+								t0 = mem64[stack + frame.body_it]
+								if t0 ~= 0 then
+									t1 = mem64[stack + frame.lstart]
+									a2 = mem64[stack + frame.src_base]
+									t1 -= a2
+									mem64[t0 + ApiItem.body_end] = t1
+									t0 = 0
+									mem64[stack + frame.body_it] = t0
+									mem64[stack + frame.body_depth] = t0
+									mem64[stack + frame.body_saw_do] = t0
+								end
+								// Match against existing CONTRACT items in lst
+								a2 = 0
+								t1 = mem64[lst + ApiList.len]
+								while a2 <u t1 do
+									a3 = a2
+									a3 <<= 7
+									a4 = mem64[lst + ApiList.items]
+									a3 += a4
+									a4 = mem64[a3 + ApiItem.kind]
+									if a4 == ApiKind.CONTRACT then
+										a4 = mem64[a3 + ApiItem.body_line]
+										if a4 == 0 then
+											// Compare ApiItem.name against [p_raw .. a1)
+											a5 = mem64[a3 + ApiItem.name]
+											t0 = mem64[stack + frame.p_raw]
+											while t0 <u a1 do
+												a4:32 = mem8[t0]
+												a0:32 = mem8[a5]
+												if a4:32 ~= a0:32 then
+													break
+												end
+												t0 += 1
+												a5 += 1
+											end
+											if t0 == a1 then
+												a0:32 = mem8[a5]
+												if a0:32 == 0 then
+													mem64[a3 + ApiItem.body_line] = lno
+													t0 = mem64[stack + frame.lstart]
+													a4 = mem64[stack + frame.src_base]
+													t0 -= a4
+													mem64[a3 + ApiItem.body_start] = t0
+													t0 = cur
+													t0 -= a4
+													mem64[a3 + ApiItem.body_end] = t0
+													mem64[stack + frame.body_it] = a3
+													t0 = 0
+													mem64[stack + frame.body_depth] = t0
+													mem64[stack + frame.body_saw_do] = t0
+													break
+												end
+											end
+										end
+									end
+									a2 += 1
+								end
+							end
+						end
+					end
+				end
+			end
+			// Close any trailing raw routine body at EOF
+			a0 = mem64[stack + frame.body_it]
+			if a0 ~= 0 then
+				t0 = endp
+				t1 = mem64[stack + frame.src_base]
+				t0 -= t1
+				mem64[a0 + ApiItem.body_end] = t0
 			end
 		end
 		ret
@@ -1090,10 +1371,7 @@ _emit_api_text:
 			idx = 0
 			while idx <u cnt do
 				it = idx
-				it <<= 6
-				t0 = idx
-				t0 <<= 4
-				it += t0
+				it <<= 7
 				t0 = mem64[lst + ApiList.items]
 				it += t0
 
@@ -1310,10 +1588,7 @@ _emit_api_json:
 			idx = 0
 			while idx <u cnt do
 				it = idx
-				it <<= 6
-				t0 = idx
-				t0 <<= 4
-				it += t0
+				it <<= 7
 				t0 = mem64[lst + ApiList.items]
 				it += t0
 
@@ -1367,6 +1642,32 @@ _emit_api_json:
 				invoke sys.out_cstr
 				a0 = mem64[it + ApiItem.line]
 				invoke sys.out_dec
+				t0 = mem64[it + ApiItem.end_off]
+				if t0 ~= 0 then
+					addr.near @a0, api_j_soff
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.start_off]
+					invoke sys.out_dec
+					addr.near @a0, api_j_eoff
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.end_off]
+					invoke sys.out_dec
+				end
+				t0 = mem64[it + ApiItem.body_line]
+				if t0 ~= 0 then
+					addr.near @a0, api_j_bline
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.body_line]
+					invoke sys.out_dec
+					addr.near @a0, api_j_bsoff
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.body_start]
+					invoke sys.out_dec
+					addr.near @a0, api_j_beoff
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.body_end]
+					invoke sys.out_dec
+				end
 
 				t0 = mem64[it + ApiItem.kind]
 				if t0 == ApiKind.CONTRACT then
@@ -1464,7 +1765,7 @@ align 4
 // _run_std_list(arg0=is_json, arg1=filter_cstr_or_0) -> ret0=exit_code
 _run_std_list:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let is_j @ abi.s0, flt @ abi.s1, cur @ abi.s2, endp @ abi.s3, cur_path @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(emitted: u64, lstart: u64, lend: u64), align 16
@@ -1650,7 +1951,7 @@ align 4
 // _run_std_search(arg0=is_json, arg1=query_cstr) -> ret0=exit_code
 _run_std_search:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let is_j @ abi.s0, qry @ abi.s1, cur @ abi.s2, endp @ abi.s3, cur_path @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(emitted: u64, lstart: u64, lend: u64, idx: u64, cnt: u64, it: u64, mptr: u64, mlen: u64, lst: u8[ApiList.SIZE]), align 16
@@ -1667,6 +1968,247 @@ _run_std_search:
 				r0 = 1
 				goto .rss_ret
 			end
+			// Fast path: use std/api.kidx when present and its 32-byte Merkle matches std/manifest.kidx
+			addr.near @a1, api_s_slash
+			addr.near @a2, api_s_man_kidx
+			invoke _join_cstr
+			a0 := r0
+			invoke sys.read_file
+			if r0 ~= 0 then
+				if r1 >=u 56 then
+					mem64[stack + frame.mptr] = r0
+					a0 = mem64[state + sapphire.ST_STD_DIR]
+					addr.near @a1, api_s_slash
+					addr.near @a2, api_s_api_kidx
+					invoke _join_cstr
+					a0 := r0
+					invoke sys.read_file
+					if r0 ~= 0 then
+						if r1 >=u 44 then
+							cur = r0
+							endp = r0
+							endp += r1
+							// Verify "KAPI" magic + version==1 + 32-byte Merkle == manifest.kidx[24..56]
+							t0:32 = mem32[cur]
+							movi @t1, 0x4950414b
+							if t0:32 == t1:32 then
+								t0:32 = mem32[cur + 4]
+								if t0:32 == 1 then
+									a0 = mem64[stack + frame.mptr]
+									a0 += 24
+									a1 = cur
+									a1 += 12
+									a2 = 0
+									while a2 <u 32 do
+										t0 = mem64[a0 + a2]
+										t1 = mem64[a1 + a2]
+										if t0 ~= t1 then
+											break
+										end
+										a2 += 8
+									end
+									if a2 == 32 then
+										// Verified fresh api.kidx! Scan compact records in-place (<0.5 ms)
+										t0 = 0
+										mem64[state + sapphire.ST_OUT_LEN] = t0
+										if is_j ~= 0 then
+											addr.near @a0, api_j_srch_open
+											invoke sys.out_cstr
+											a0 = qry
+											invoke sys.out_json_cstr
+											addr.near @a0, api_j_srch_m
+											invoke sys.out_cstr
+										end
+										t0:32 = mem32[cur + 8]
+										mem64[stack + frame.cnt] = t0
+										t0 = 0
+										mem64[stack + frame.idx] = t0
+										cur += 44
+										.rss_kidx_lp:
+										t0 = mem64[stack + frame.idx]
+										t1 = mem64[stack + frame.cnt]
+										if t0 >=u t1 then
+											goto .rss_kidx_done
+										end
+										a0 = cur
+										a0 += 11
+										if a0 >u endp then
+											goto .rss_kidx_done
+										end
+										t0:32 = mem8[cur]          // kind
+										t1:32 = mem32[cur + 1]     // line
+										a2:32 = mem16[cur + 5]     // path_len
+										a3:32 = mem16[cur + 7]     // name_len
+										a4:32 = mem16[cur + 9]     // extra_len
+										cur_path = cur
+										cur_path += 11
+										a0 = cur_path
+										a0 += a2
+										a0 += 1                    // name_ptr
+										a1 = a0
+										a1 += a3
+										a1 += 1                    // extra_ptr
+										a5 = a1
+										a5 += a4
+										a5 += 1                    // next_rec
+										if a5 >u endp then
+											goto .rss_kidx_done
+										end
+										cur = a5
+										mem64[stack + frame.lstart] = t0   // kind
+										mem64[stack + frame.lend] = t1     // line
+										mem64[stack + frame.mptr] = a0     // name
+										if a4 == 0 then
+											a1 = 0
+										end
+										mem64[stack + frame.mlen] = a1     // extra (or 0)
+										// Match qry against name or extra
+										a1 = qry
+										invoke _has_substr_ci
+										if r0 == 0 then
+											t0 = mem64[stack + frame.mlen]
+											if t0 ~= 0 then
+												a0 = t0
+												a1 = qry
+												invoke _has_substr_ci
+											end
+										end
+										if r0 ~= 0 then
+											if is_j ~= 0 then
+												t0 = mem64[stack + frame.emitted]
+												if t0 ~= 0 then
+													a0 = ','
+													invoke sys.out_push_byte
+												end
+												t0 += 1
+												mem64[stack + frame.emitted] = t0
+												addr.near @a0, api_j_mp
+												invoke sys.out_cstr
+												a0 = cur_path
+												invoke sys.out_json_cstr
+												addr.near @a0, api_j_kind_c
+												invoke sys.out_cstr
+												t0 = mem64[stack + frame.lstart]
+												match t0
+													when ApiKind.REGION then
+														addr.near @a0, api_j_k_reg
+													when ApiKind.EXPORT then
+														addr.near @a0, api_j_k_exp
+													when ApiKind.ALIAS then
+														addr.near @a0, api_j_k_als
+													when ApiKind.STRUCT then
+														addr.near @a0, api_j_k_str
+													when ApiKind.ENUM then
+														addr.near @a0, api_j_k_enm
+													when ApiKind.IMPORT then
+														addr.near @a0, api_j_k_imp
+													when ApiKind.PIN then
+														addr.near @a0, api_j_k_pin
+													when ApiKind.BITFIELD then
+														addr.near @a0, api_j_k_bf
+													when ApiKind.SHADER then
+														addr.near @a0, api_j_k_shd
+													else
+														addr.near @a0, api_j_k_ct
+												end
+												invoke sys.out_cstr
+												addr.near @a0, api_j_name
+												invoke sys.out_cstr
+												a0 = mem64[stack + frame.mptr]
+												invoke sys.out_json_cstr
+												addr.near @a0, api_j_line
+												invoke sys.out_cstr
+												a0 = mem64[stack + frame.lend]
+												invoke sys.out_dec
+												t0 = mem64[stack + frame.lstart]
+												if t0 == ApiKind.CONTRACT then
+													a0 = mem64[stack + frame.mlen]
+													if a0 ~= 0 then
+														addr.near @a0, api_j_hydro
+														invoke sys.out_cstr
+														a0 = mem64[stack + frame.mlen]
+														invoke sys.out_json_cstr
+													end
+												end
+												a0 = '}'
+												invoke sys.out_push_byte
+											else
+												a0 = cur_path
+												invoke sys.out_cstr
+												a0 = ':'
+												invoke sys.out_push_byte
+												a0 = mem64[stack + frame.lend]
+												invoke sys.out_dec
+												a0 = ' '
+												invoke sys.out_push_byte
+												t0 = mem64[stack + frame.lstart]
+												match t0
+													when ApiKind.REGION then
+														addr.near @a0, api_t_region
+													when ApiKind.EXPORT then
+														addr.near @a0, api_t_export
+													when ApiKind.ALIAS then
+														addr.near @a0, api_t_alias
+													when ApiKind.STRUCT then
+														addr.near @a0, api_t_struct
+													when ApiKind.ENUM then
+														addr.near @a0, api_t_enum
+													when ApiKind.IMPORT then
+														addr.near @a0, api_t_import
+													when ApiKind.PIN then
+														addr.near @a0, api_t_pin
+													when ApiKind.BITFIELD then
+														addr.near @a0, api_t_bitfield
+													when ApiKind.SHADER then
+														addr.near @a0, api_t_shader
+													else
+														addr.near @a0, api_t_contract
+												end
+												invoke sys.out_cstr
+												a0 = mem64[stack + frame.mptr]
+												invoke sys.out_cstr
+												t0 = mem64[stack + frame.lstart]
+												if t0 == ApiKind.CONTRACT then
+													a0 = mem64[stack + frame.mlen]
+													if a0 ~= 0 then
+														addr.near @a0, api_t_hydro
+														invoke sys.out_cstr
+														a0 = mem64[stack + frame.mlen]
+														invoke sys.out_cstr
+														a0 = ']'
+														invoke sys.out_push_byte
+													end
+												end
+												a0 = 10
+												invoke sys.out_push_byte
+											end
+										end
+										t0 = mem64[stack + frame.idx]
+										t0 += 1
+										mem64[stack + frame.idx] = t0
+										goto .rss_kidx_lp
+										.rss_kidx_done:
+										if is_j ~= 0 then
+											addr.near @a0, api_j_close
+											invoke sys.out_cstr
+										end
+										a2 = mem64[state + sapphire.ST_OUT_LEN]
+										if a2 ~= 0 then
+											a0 = 1
+											a1 = mem64[state + sapphire.ST_OUT_BUF]
+											invoke sys.write_fd
+										end
+										r0 = 0
+										goto .rss_ret
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			a0 = mem64[state + sapphire.ST_STD_DIR]
 			addr.near @a1, api_s_slash
 			addr.near @a2, api_s_man_toml
 			invoke _join_cstr
@@ -1785,10 +2327,7 @@ _run_std_search:
 					goto .rss_mod_done
 				end
 				a0 = t0
-				a0 <<= 6
-				a1 = t0
-				a1 <<= 4
-				a0 += a1
+				a0 <<= 7
 				addr_stack @t1, frame.lst
 				t1 = mem64[t1 + ApiList.items]
 				a0 += t1
@@ -2034,6 +2573,250 @@ run_api_cmd:
 		ret
 	end
 
+align 4
+// write_std_api_index(arg0=std_dir_cstr, arg1=merkle32_ptr) -> ret0=0(ok)/1(err)
+// Builds compact <std_dir>/api.kidx from <std_dir>/manifest.toml for <0.5ms `sapphire api --search`.
+write_std_api_index:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let std_d @ abi.s0, cur @ abi.s1, endp @ abi.s2, cur_path @ abi.s3, total @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(merkle: u64, lstart: u64, lend: u64, idx: u64, cnt: u64, it: u64, plen: u64, nlen: u64, elen: u64, mptr: u64, mlen: u64, lst: u8[ApiList.SIZE]), align 16
+			std_d = a0
+			mem64[stack + frame.merkle] = a1
+			total = 0
+
+			addr.near @a1, api_s_slash
+			addr.near @a2, api_s_man_toml
+			invoke _join_cstr
+			a0 := r0
+			invoke sys.read_file
+			if r0 == 0 then
+				r0 = 1
+				goto .wsi_ret
+			end
+			cur = r0
+			endp = r0
+			endp += r1
+
+			// Emit 44-byte header into ST_OUT_BUF (patch rec_count at +8 after scan)
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			addr.near @a0, api_s_kapi_mag
+			a1 = 4
+			invoke sys.out_bytes
+			a0 = 1
+			invoke sys.out_push_u32
+			a0 = 0
+			invoke sys.out_push_u32
+			a0 = mem64[stack + frame.merkle]
+			a1 = 32
+			invoke sys.out_bytes
+
+			while cur <u endp do
+				mem64[stack + frame.lstart] = cur
+				t0 = cur
+				while t0 <u endp do
+					t1:32 = mem8[t0]
+					if t1:32 == 10 then
+						break
+					end
+					t0 += 1
+				end
+				mem64[stack + frame.lend] = t0
+				if t0 <u endp then
+					cur = t0
+					cur += 1
+				else
+					cur = endp
+				end
+
+				a0 = mem64[stack + frame.lstart]
+				a1 = mem64[stack + frame.lend]
+				invoke _trim_slice
+				mem64[stack + frame.lstart] = r0
+				mem64[stack + frame.lend] = r1
+				if r0 >=u r1 then
+					continue
+				end
+
+				a0 = mem64[stack + frame.lstart]
+				a1 = mem64[stack + frame.lend]
+				addr.near @a2, api_kw_path
+				invoke _starts_kw
+				if r0 == 0 then
+					continue
+				end
+
+				t0 = r0
+				t1 = mem64[stack + frame.lend]
+				while t0 <u t1 do
+					a2:32 = mem8[t0]
+					if a2:32 == '"' then
+						t0 += 1
+						break
+					end
+					t0 += 1
+				end
+				a0 = t0
+				while t0 <u t1 do
+					a2:32 = mem8[t0]
+					if a2:32 == '"' then
+						break
+					end
+					t0 += 1
+				end
+				a1 = t0
+				invoke _dup_slice
+				cur_path = r0
+				a0 = cur_path
+				invoke sys.strlen
+				mem64[stack + frame.plen] = r0
+
+				// Resolve relative to std_d (strip leading "std/" if present)
+				a2 = cur_path
+				t0:32 = mem8[a2]
+				if t0:32 == 's' then
+					t0:32 = mem8[a2 + 1]
+					if t0:32 == 't' then
+						t0:32 = mem8[a2 + 2]
+						if t0:32 == 'd' then
+							t0:32 = mem8[a2 + 3]
+							if t0:32 == '/' then
+								a2 += 4
+							end
+						end
+					end
+				end
+				a0 = std_d
+				addr.near @a1, api_s_slash
+				invoke _join_cstr
+				a0 := r0
+				invoke sys.read_file
+				if r0 == 0 then
+					continue
+				end
+				mem64[stack + frame.mptr] = r0
+				mem64[stack + frame.mlen] = r1
+
+				addr_stack @a2, frame.lst
+				t0 = 0
+				mem64[a2 + ApiList.items] = t0
+				mem64[a2 + ApiList.len] = t0
+				mem64[a2 + ApiList.cap] = t0
+				mem64[a2 + ApiList.ver] = t0
+				a0 = mem64[stack + frame.mptr]
+				a1 = mem64[stack + frame.mlen]
+				invoke _scan_source
+
+				addr_stack @t0, frame.lst
+				t1 = mem64[t0 + ApiList.len]
+				mem64[stack + frame.cnt] = t1
+				t1 = 0
+				mem64[stack + frame.idx] = t1
+
+				.wsi_it_lp:
+				t0 = mem64[stack + frame.idx]
+				t1 = mem64[stack + frame.cnt]
+				if t0 >=u t1 then
+					goto .wsi_mod_done
+				end
+				a0 = t0
+				a0 <<= 7
+				addr_stack @t1, frame.lst
+				t1 = mem64[t1 + ApiList.items]
+				a0 += t1
+				mem64[stack + frame.it] = a0
+
+				a0 = mem64[a0 + ApiItem.name]
+				if a0 == 0 then
+					goto .wsi_it_nx
+				end
+				invoke sys.strlen
+				movi @t0, 65530
+				if r0 >u t0 then
+					goto .wsi_it_nx
+				end
+				mem64[stack + frame.nlen] = r0
+				a1 = mem64[stack + frame.it]
+				a0 = mem64[a1 + ApiItem.extra]
+				if a0 ~= 0 then
+					invoke sys.strlen
+					movi @t0, 65530
+					if r0 >u t0 then
+						r0 = 0
+					end
+					mem64[stack + frame.elen] = r0
+				else
+					t0 = 0
+					mem64[stack + frame.elen] = t0
+				end
+
+				// Write record: u8 kind, u32 line, u16 plen, u16 nlen, u16 elen, path\0, name\0, extra\0
+				a1 = mem64[stack + frame.it]
+				a0 = mem64[a1 + ApiItem.kind]
+				invoke sys.out_push_byte
+				a1 = mem64[stack + frame.it]
+				a0 = mem64[a1 + ApiItem.line]
+				invoke sys.out_push_u32
+				a0 = mem64[stack + frame.plen]
+				invoke sys.out_push_u16
+				a0 = mem64[stack + frame.nlen]
+				invoke sys.out_push_u16
+				a0 = mem64[stack + frame.elen]
+				invoke sys.out_push_u16
+				a0 = cur_path
+				a1 = mem64[stack + frame.plen]
+				a1 += 1
+				invoke sys.out_bytes
+				a2 = mem64[stack + frame.it]
+				a0 = mem64[a2 + ApiItem.name]
+				a1 = mem64[stack + frame.nlen]
+				a1 += 1
+				invoke sys.out_bytes
+				a1 = mem64[stack + frame.elen]
+				if a1 ~= 0 then
+					a2 = mem64[stack + frame.it]
+					a0 = mem64[a2 + ApiItem.extra]
+					a1 += 1
+					invoke sys.out_bytes
+				else
+					a0 = 0
+					invoke sys.out_push_byte
+				end
+				total += 1
+
+				.wsi_it_nx:
+				t0 = mem64[stack + frame.idx]
+				t0 += 1
+				mem64[stack + frame.idx] = t0
+				goto .wsi_it_lp
+				.wsi_mod_done:
+			end
+
+			// Patch total record count at header +8
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			mem32[t0 + 8] = total:32
+
+			// Write <std_dir>/api.kidx
+			a0 = std_d
+			addr.near @a1, api_s_slash
+			addr.near @a2, api_s_api_kidx
+			invoke _join_cstr
+			a0 := r0
+			a1 = mem64[state + sapphire.ST_OUT_BUF]
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke sys.write_file
+			if r0 ~= 0 then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			.wsi_ret:
+		end
+		ret
+	end
+
 // ============================================================================
 // String Literals
 // ============================================================================
@@ -2064,6 +2847,16 @@ api_kw_smax:     byte "stack_max", 0
 api_kw_snet:     byte "stack_net", 0
 api_kw_path:     byte "path", 0
 api_kw_version:  byte "version", 0
+api_kw_if:       byte "if", 0
+api_kw_while:    byte "while", 0
+api_kw_frame:    byte "frame", 0
+api_kw_match:    byte "match", 0
+api_kw_ifarch:   byte "if_arch", 0
+api_kw_ifabi:    byte "if_abi", 0
+api_kw_ifgpu:    byte "if_gpu", 0
+api_s_man_kidx:  byte "manifest.kidx", 0
+api_s_api_kidx:  byte "api.kidx", 0
+api_s_kapi_mag:  byte "KAPI", 0
 
 api_t_hdr:       byte "# ", 0
 api_t_ver_pre:   byte " (v", 0
@@ -2109,6 +2902,11 @@ api_j_srch_open: byte "{\"query\":", 0
 api_j_srch_m:    byte ",\"matches\":[", 0
 api_j_name:      byte ",\"name\":", 0
 api_j_line:      byte ",\"line\":", 0
+api_j_soff:      byte ",\"start_off\":", 0
+api_j_eoff:      byte ",\"end_off\":", 0
+api_j_bline:     byte ",\"body_line\":", 0
+api_j_bsoff:     byte ",\"body_start\":", 0
+api_j_beoff:     byte ",\"body_end\":", 0
 api_j_hydro:     byte ",\"hydro\":", 0
 api_j_cb:        byte ",\"callback\":true", 0
 api_j_nr:        byte ",\"noreturn\":true", 0
