@@ -2028,6 +2028,9 @@ begin_pass:
 			end
 			t0 = bt.CmdState.IN_PASS
 			mem32[cmd + bt.Cmd.state] = t0:32
+			t0:32 = mem32[cmd + bt.Cmd.flags]
+			t0:32 |= bt.CMD_FLAG_HAS_GFX
+			mem32[cmd + bt.Cmd.flags] = t0:32
 			a0 = mem64[st + SimState.cmd_hash]
 			a1 := cnt
 			invoke _hash_mix
@@ -2803,6 +2806,16 @@ submit_batch:
 				if t0:32 ~= 0 then
 					r0 = smem32[t1 + bt.Cmd.err]
 					goto .done
+				end
+				// Ring-safety guard: reject GFX-only packets submitted to Queue.COMPUTE!
+				t0:32 = mem32[desc + bt.Submit.queue]
+				if t0:32 == bt.Queue.COMPUTE then
+					t0:32 = mem32[t1 + bt.Cmd.flags]
+					t0:32 &= bt.CMD_FLAG_HAS_GFX
+					if t0:32 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 				end
 				t0:32 = mem32[stack + frame.idx]
 				t0:32 += 1

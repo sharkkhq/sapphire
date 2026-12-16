@@ -295,6 +295,10 @@ enum CmdState
 	FINISHED = 3
 end
 
+// Command buffer packet class bitmask (Cmd.flags) for ring-safety validation
+CMD_FLAG_HAS_GFX     = 1
+CMD_FLAG_HAS_COMPUTE = 2
+
 enum SwapSlotState
 	FREE = 0
 	ACQUIRED = 1

@@ -1902,6 +1902,9 @@ if_abi sysv_x64
 				mem32[st + AmdState.pass_started] = t0:32
 				t0 = bt.CmdState.IN_PASS
 				mem32[cmd + bt.Cmd.state] = t0:32
+				t0:32 = mem32[cmd + bt.Cmd.flags]
+				t0:32 |= bt.CMD_FLAG_HAS_GFX
+				mem32[cmd + bt.Cmd.flags] = t0:32
 				r0 = bt.Status.OK
 				.done:
 			end
@@ -2341,6 +2344,9 @@ if_abi sysv_x64
 					t0:32 = mask:32
 					t0:32 &= bt.Barrier.TO_INDIRECT
 					if t0:32 ~= 0 then
+						t0:32 = mem32[cmd + bt.Cmd.flags]
+						t0:32 |= bt.CMD_FLAG_HAS_GFX
+						mem32[cmd + bt.Cmd.flags] = t0:32
 						addr_stack @a0, frame.cb
 						invoke amd.cmd_barrier_indirect
 						if r0 ~= 0 then
@@ -2438,6 +2444,15 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				// Hardware ring-safety guard: never submit GFX-only PM4 packets to MEC Compute ring!
+				if q:32 == bt.Queue.COMPUTE then
+					t0:32 = mem32[cmd + bt.Cmd.flags]
+					t0:32 &= bt.CMD_FLAG_HAS_GFX
+					if t0:32 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_load
@@ -2526,6 +2541,15 @@ if_abi sysv_x64
 					t1 <<= 3
 					a0 = mem64[desc + bt.Submit.cmds]
 					a0 = mem64[a0 + t1]
+					t0:32 = mem32[desc + bt.Submit.queue]
+					if t0:32 == bt.Queue.COMPUTE then
+						t0:32 = mem32[a0 + bt.Cmd.flags]
+						t0:32 &= bt.CMD_FLAG_HAS_GFX
+						if t0:32 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
 					addr_stack @a1, frame.cb
 					invoke _cb_load
 					a0 = st

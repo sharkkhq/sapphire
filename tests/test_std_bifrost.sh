@@ -214,11 +214,30 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	rc = bf.wait(&dev, &f_gfx, 5000)
 	if rc ~= bt.ERR_TIMEOUT then return 31, 0 end
 
+	// Ring-safety guard: submitting a GFX-pass Cmd to QUEUE_COMPUTE MUST be rejected with ERR_INVALID!
+	local f_bad: bt.Fence
+	rc = bf.submit(&dev, bt.QUEUE_COMPUTE, &cmd, &f_bad)
+	if rc ~= bt.ERR_INVALID then return 32, 0 end
+
+	// Record a pure compute-only command buffer for Queue.COMPUTE
+	local cmd_cs: bt.Cmd
+	local ib_cs: bt.Buffer
+	rc = bf.slice_buffer(&slab, 2560, 1024, &ib_cs)
+	if rc ~= bt.OK then return 32, 0 end
+	rc = bf.begin(&dev, &cmd_cs, &ib_cs)
+	if rc ~= bt.OK then return 32, 0 end
+	rc = bf.dispatch(&cmd_cs, &disp)
+	if rc ~= bt.OK then return 32, 0 end
+	rc = bf.barrier(&cmd_cs, bt.BARRIER_ALL)
+	if rc ~= bt.OK then return 32, 0 end
+	rc = bf.finish(&cmd_cs)
+	if rc ~= bt.OK then return 32, 0 end
+
 	// Submit dependent Compute batch waiting on f_gfx while Whirlpool partitions queues
 	faults.partition_queues = 1
 	local sub_cs: bt.Submit
 	local cmd_arr: [1]u64
-	cmd_arr[0] = (&cmd) as u64
+	cmd_arr[0] = (&cmd_cs) as u64
 	sub_cs.cmds = (&cmd_arr[0]) as u64
 	sub_cs.cmd_count = 1
 	sub_cs.queue = bt.QUEUE_COMPUTE
