@@ -6880,6 +6880,185 @@ parse_file_tokens:
 						goto .pft_skip_line
 					end
 				end
+				// Fast routine-scoped skip under `check/advise --only`: skip non-target `do ... end` bodies
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_COLLECT_ADV]
+					if t0 ~= 0 then
+						t0 = mem64[state + sapphire.ST_ONLY_LEN]
+						if t0 ~= 0 then
+							t1 = mem64[s_ctx + PC_SCOPE]
+							if t1 >=s 0 then
+								a0 = t1
+								invoke sym_ptr
+								a4 = mem64[r0 + sapphire.SM_NAME]
+								// Check if any --only pattern's bare suffix matches sym_name
+								a2 = 0
+								a3 = mem64[state + sapphire.ST_ONLY_LEN]
+								a5 = 0
+								while a2 <u a3 do
+									t0 = mem64[state + sapphire.ST_ONLY_SYMS]
+									a0 = mem64[t0 + a2 * 8]
+									// Advance past optional `mod.` prefix in pattern
+									t1 = a0
+									.pft_only_dot:
+									t0:32 = mem8[t1]
+									if t0:32 == 0 then
+										goto .pft_only_cmp
+									end
+									if t0:32 == '.' then
+										a0 = t1
+										a0 += 1
+										goto .pft_only_cmp
+									end
+									t1 += 1
+									goto .pft_only_dot
+									.pft_only_cmp:
+									a1 = a4
+									if a0 == a1 then
+										a5 = 1
+										break
+									end
+									t0:32 = mem8[a0]
+									t1:32 = mem8[a1]
+									if t0:32 == t1:32 then
+										mem64[stack + frame.args] = a2
+										mem64[stack + frame.args + 8] = a3
+										mem64[stack + frame.args + 16] = a4
+										invoke sys.streq
+										a2 = mem64[stack + frame.args]
+										a3 = mem64[stack + frame.args + 8]
+										a4 = mem64[stack + frame.args + 16]
+										if r0 ~= 0 then
+											a5 = 1
+											break
+										end
+									end
+									a2 += 1
+								end
+								if a5 == 0 then
+									// Scan forward to matching `end` of this `do` block (line-start keywords only)
+									a2 = mem64[s_ctx + PC_POS]
+									a2 += 1
+									a3 = mem64[s_ctx + PC_NTOKS]
+									a1 = sapphire.TK_SIZE
+									a1 *= a2
+									t0 = mem64[s_ctx + PC_TOKS]
+									a1 += t0            // cur_tok_ptr
+									a4 = 1              // depth = 1
+									a5 = 0              // at_bol = 0
+									while a2 <s a3 do
+										t0 = mem64[a1 + sapphire.TK_KIND]
+										if t0 == sapphire.TOK_EOF then
+											break
+										end
+										if t0 == sapphire.TOK_NEWLINE then
+											a5 = 1
+											a1 += sapphire.TK_SIZE
+											a2 += 1
+											continue
+										end
+										if a5 ~= 0 then
+											a5 = 0
+											if t0 == sapphire.TOK_IDENT then
+												t1 = mem64[a1 + sapphire.TK_TEXT]
+												t0:32 = mem8[t1]
+												if t0:32 == 'e' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'n' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 'd' then
+															t0:32 = mem8[t1 + 3]
+															if t0:32 == 0 then
+																a4 -= 1
+																if a4 == 0 then
+																	a2 += 1
+																	mem64[s_ctx + PC_POS] = a2
+																	goto .pft_loop
+																end
+															end
+														end
+													end
+												elseif t0:32 == 'd' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'o' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 0 then
+															a4 += 1
+														end
+													end
+												elseif t0:32 == 'i' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'f' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 0 then
+															a4 += 1
+														elseif t0:32 == '_' then
+															a4 += 1
+														end
+													end
+												elseif t0:32 == 'w' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'h' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 'i' then
+															t0:32 = mem8[t1 + 3]
+															if t0:32 == 'l' then
+																t0:32 = mem8[t1 + 4]
+																if t0:32 == 'e' then
+																	t0:32 = mem8[t1 + 5]
+																	if t0:32 == 0 then
+																		a4 += 1
+																	end
+																end
+															end
+														end
+													end
+												elseif t0:32 == 'f' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'r' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 'a' then
+															t0:32 = mem8[t1 + 3]
+															if t0:32 == 'm' then
+																t0:32 = mem8[t1 + 4]
+																if t0:32 == 'e' then
+																	t0:32 = mem8[t1 + 5]
+																	if t0:32 == 0 then
+																		a4 += 1
+																	end
+																end
+															end
+														end
+													end
+												elseif t0:32 == 'm' then
+													t0:32 = mem8[t1 + 1]
+													if t0:32 == 'a' then
+														t0:32 = mem8[t1 + 2]
+														if t0:32 == 't' then
+															t0:32 = mem8[t1 + 3]
+															if t0:32 == 'c' then
+																t0:32 = mem8[t1 + 4]
+																if t0:32 == 'h' then
+																	t0:32 = mem8[t1 + 5]
+																	if t0:32 == 0 then
+																		a4 += 1
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+										a1 += sapphire.TK_SIZE
+										a2 += 1
+									end
+								end
+							end
+						end
+					end
+				end
 				addr_stack @a0, frame.args
 				t0 = mem64[s_ctx + PC_TOKS]
 				mem64[a0 + ext.PDOA_TOKS] = t0
