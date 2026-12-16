@@ -118,7 +118,7 @@ contract clamp
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 32
+	stack_max 64
 	stack_net 0
 end
 
