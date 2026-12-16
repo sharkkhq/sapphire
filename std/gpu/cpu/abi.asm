@@ -927,5 +927,6 @@ end
 // Composable region emitting math_f64 + cpu helpers
 region helpers, align=16
 	emit m64.text
+	emit m64.rodata
 	emit text
 end

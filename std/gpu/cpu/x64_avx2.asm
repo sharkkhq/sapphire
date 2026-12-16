@@ -11,13 +11,13 @@ import "abi.asm" as cabi
 
 CF_MAX = 32
 
-// Stack frame inside emitted AVX2 shader (728 bytes + 5 pushes = 768 -> 16B aligned before calls):
+// Stack frame inside emitted AVX2 shader (5 pushes = 40B -> rsp%16==0, sub rsp, 736 keeps rsp%16==0 before calls!):
 //   [rsp +   0.. 31]: Win64 shadow space (32 bytes)
 //   [rsp +  32.. 63]: lane bitmask {1, 2, 4, 8, 16, 32, 64, 128} (32 bytes)
 //   [rsp +  64..127]: scratch area (uv_tmp/rgba_tmp/8-lane spill, 64 bytes)
 //   [rsp + 128..135]: runtime cf_sp pointer (8 bytes)
 //   [rsp + 144..655]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
-AVX_FRAME_SZ   = 728
+AVX_FRAME_SZ   = 736
 AVX_OFF_BITS   = 32
 AVX_OFF_SCR    = 64
 AVX_OFF_CFSP   = 128
@@ -51,7 +51,7 @@ assert CfSlot.SIZE == 16
 contract lower
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1440
 	stack_net 0
 end
@@ -60,7 +60,7 @@ end
 contract lower_win64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1440
 	stack_net 0
 end
@@ -68,7 +68,7 @@ end
 contract _lower_impl
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1280
 	stack_net 0
 end

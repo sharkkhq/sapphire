@@ -11,13 +11,13 @@ import "abi.asm" as cabi
 
 CF_MAX = 32
 
-// Emitted x86-64 stack frame (656 bytes + 5 pushes = 696 -> sub rsp, 664 keeps 16B alignment before calls!):
+// Emitted x86-64 stack frame (5 pushes = 40B -> rsp%16==0, sub rsp, 656 keeps rsp%16==0 for SSE2 aligned loads & calls!):
 //   [rsp +   0.. 31]: Win64 shadow space (32 bytes, harmless on SysV)
-//   [rsp +  32.. 47]: lane bitmask {1, 2, 4, 8} (16 bytes)
+//   [rsp +  32.. 47]: lane bitmask {1, 2, 4, 8} (16 bytes, 16-byte aligned!)
 //   [rsp +  48.. 95]: scratch area (uv_tmp/rgba_tmp/cn_tmp/lane_spill, 48 bytes)
 //   [rsp +  96..103]: runtime cf_sp pointer (8 bytes)
 //   [rsp + 112..623]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
-X64_FRAME_SZ   = 664
+X64_FRAME_SZ   = 656
 X64_OFF_BITS   = 32
 X64_OFF_SCR    = 48
 X64_OFF_CFSP   = 96
@@ -51,7 +51,7 @@ assert CfSlot.SIZE == 16
 contract lower
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1440
 	stack_net 0
 end
@@ -60,7 +60,7 @@ end
 contract lower_win64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1440
 	stack_net 0
 end
@@ -68,7 +68,7 @@ end
 contract _lower_impl
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1280
 	stack_net 0
 end

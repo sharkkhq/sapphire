@@ -76,33 +76,37 @@ _cmp_lane:
 			if_arch aarch64
 				fmov s0, w1
 				fmov s1, w2
-				fcmp s0, s1
-				mov w0, 0
 				cmp w9, shir.SH_CMP_LT
 				b.ne .af_le
+				fcmp s0, s1
 				cset w0, mi
 				ret
 				.af_le:
 				cmp w9, shir.SH_CMP_LE
 				b.ne .af_gt
+				fcmp s0, s1
 				cset w0, ls
 				ret
 				.af_gt:
 				cmp w9, shir.SH_CMP_GT
 				b.ne .af_ge
+				fcmp s0, s1
 				cset w0, gt
 				ret
 				.af_ge:
 				cmp w9, shir.SH_CMP_GE
 				b.ne .af_eq
+				fcmp s0, s1
 				cset w0, ge
 				ret
 				.af_eq:
 				cmp w9, shir.SH_CMP_EQ
 				b.ne .af_ne
+				fcmp s0, s1
 				cset w0, eq
 				ret
 				.af_ne:
+				fcmp s0, s1
 				cset w0, ne
 				ret
 			else
@@ -114,38 +118,48 @@ _cmp_lane:
 					movd xmm1, edx
 				end
 				xor eax, eax
-				ucomiss xmm0, xmm1
-				jp .xf_unord
 				cmp r10d, shir.SH_CMP_LT
 				jne .xf_le
+				ucomiss xmm0, xmm1
+				jp .xf_ret
 				setb al
 				ret
 				.xf_le:
 				cmp r10d, shir.SH_CMP_LE
 				jne .xf_gt
+				ucomiss xmm0, xmm1
+				jp .xf_ret
 				setbe al
 				ret
 				.xf_gt:
 				cmp r10d, shir.SH_CMP_GT
 				jne .xf_ge
+				ucomiss xmm0, xmm1
+				jp .xf_ret
 				seta al
 				ret
 				.xf_ge:
 				cmp r10d, shir.SH_CMP_GE
 				jne .xf_eq
+				ucomiss xmm0, xmm1
+				jp .xf_ret
 				setae al
 				ret
 				.xf_eq:
 				cmp r10d, shir.SH_CMP_EQ
 				jne .xf_ne
+				ucomiss xmm0, xmm1
+				jp .xf_ret
 				sete al
 				ret
 				.xf_ne:
+				ucomiss xmm0, xmm1
+				jp .xf_one
 				setne al
 				ret
-				.xf_unord:
-				cmp r10d, shir.SH_CMP_NE
-				sete al
+				.xf_one:
+				mov eax, 1
+				.xf_ret:
 				ret
 			end
 		elseif cty:32 == shir.SH_CMPTYPE_S32 then

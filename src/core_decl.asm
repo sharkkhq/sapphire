@@ -1439,7 +1439,7 @@ eval_gpu_cond:
 				goto .egc_bad
 			end
 			cur_gpu = mem64[state + sapphire.ST_GPU]
-			if r0 <=s 15 then
+			if r0 <=s 18 then
 				if cur_gpu == r0 then
 					r0 = 1
 				else
@@ -1488,6 +1488,19 @@ eval_gpu_cond:
 					r0 = 1
 				elseif cur_gpu >=s sapphire.GPU_INTEL_GEN9 then
 					if cur_gpu <=s sapphire.GPU_INTEL_XE2 then
+						r0 = 1
+					else
+						r0 = 0
+					end
+				else
+					r0 = 0
+				end
+				goto .egc_ret
+			end
+			// 68 = cpu (GPU_CPU_SSE2 | GPU_CPU_AVX2 | GPU_CPU_NEON)
+			if r0 == 68 then
+				if cur_gpu >=s sapphire.GPU_CPU_SSE2 then
+					if cur_gpu <=s sapphire.GPU_CPU_NEON then
 						r0 = 1
 					else
 						r0 = 0

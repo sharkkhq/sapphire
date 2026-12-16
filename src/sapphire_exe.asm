@@ -11,6 +11,9 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/gpu/dxil.asm" as gpu_dxil
+import "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
+import "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
+import "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
 import "std/gpu/intel/eu.asm" as gpu_eu
 import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/gpu/nvidia/sass64.asm" as gpu_sass64
@@ -94,6 +97,9 @@ emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
 emit gpu_dxil.text
+emit gpu_cpu_neon.text
+emit gpu_cpu_sse2.text
+emit gpu_cpu_avx2.text
 emit gpu_eu.text
 emit gpu_sass.text
 emit gpu_sass64.text

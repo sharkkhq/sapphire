@@ -165,6 +165,9 @@ GPU_TGT_INTEL_GEN9  = 12
 GPU_TGT_INTEL_GEN12 = 13
 GPU_TGT_INTEL_XE2   = 14
 GPU_TGT_DXIL        = 15
+GPU_TGT_CPU_SSE2    = 16
+GPU_TGT_CPU_AVX2    = 17
+GPU_TGT_CPU_NEON    = 18
 
 // ShAlias entry (24 bytes)
 SA_NAME  = 0
@@ -4791,6 +4794,108 @@ lower_target:
 				goto .lt_ret
 			end
 
+			// Targets 16, 17, 18 & portable `cpu` alias (delegates to std/gpu/cpu/{x64_sse2,x64_avx2,a64_neon}.asm)
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_cpu
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_AARCH64 then
+					a2 = GPU_TGT_CPU_NEON
+				else
+					a2 = GPU_TGT_CPU_SSE2
+				end
+				goto .lt_cpu_go
+			end
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_csse2
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a2 = GPU_TGT_CPU_SSE2
+				goto .lt_cpu_go
+			end
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_cavx2
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a2 = GPU_TGT_CPU_AVX2
+				goto .lt_cpu_go
+			end
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_cneon
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a2 = GPU_TGT_CPU_NEON
+				goto .lt_cpu_go
+			end
+			goto .lt_not_cpu
+
+			.lt_cpu_go:
+			mem64[stack + frame.cap_u] = a2 // save chosen GPU_TGT_CPU_* temporarily
+			slen = mem64[sd + SD_OP_LEN]
+			t0 = slen
+			t0 <<= 8
+			movi @t1, 8192
+			t0 += t1            // generous cap_bytes for native AOT CPU SIMD machine code
+			mem64[stack + frame.art + 0] = t0 // save cap_bytes
+			a0 = t0
+			invoke sys.alloc
+			out_buf = r0
+
+			t0 = mem64[sd + SD_OPS]
+			mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+			mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+			mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+			t0 = mem32[sd + SD_LOCAL_X]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+			t0 = mem32[sd + SD_LOCAL_Y]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+			t0 = mem32[sd + SD_LOCAL_Z]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+			t0 = mem32[sd + SD_NUM_BUFS]
+			t1 = mem32[sd + SD_STAGE]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
+
+			a2 = mem64[stack + frame.art + 0] // cap_bytes
+			t0 = mem64[stack + frame.cap_u]   // GPU_TGT_CPU_*
+			addr_stack @a0, frame.sh_ir
+			a1 = out_buf
+			addr_stack @a3, frame.art
+			if t0 == GPU_TGT_CPU_NEON then
+				invoke gpu_cpu_neon.lower
+			elseif t0 == GPU_TGT_CPU_AVX2 then
+				t1 = mem64[state + sapphire.ST_ABI]
+				if t1 == sapphire.ABI_WIN64_X64 then
+					invoke gpu_cpu_avx2.lower_win64
+				else
+					invoke gpu_cpu_avx2.lower
+				end
+			else
+				t1 = mem64[state + sapphire.ST_ABI]
+				if t1 == sapphire.ABI_WIN64_X64 then
+					invoke gpu_cpu_sse2.lower_win64
+				else
+					invoke gpu_cpu_sse2.lower
+				end
+			end
+			if r0 <s 0 then
+				goto .lt_fail
+			end
+
+			a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+			t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+			mem64[meta + SMETA_SIZE] = a1
+			mem64[meta + SMETA_INSTRLEN] = t0
+			t0 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+			mem64[meta + SMETA_FULLREGS] = t0
+			r0 = out_buf
+			a2 = mem64[stack + frame.cap_u]
+			goto .lt_ret
+
+			.lt_not_cpu:
+
 			// Targets 7, 12, 13, 14: intel_xe, intel_gen9, intel_gen12, intel_xe2 (delegates to std/gpu/intel/eu.asm)
 			t1 = 0
 			a0 = tgt
@@ -5585,6 +5690,10 @@ sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_msl:    byte "apple_msl", 0
 sh_s_tgt_dxil:   byte "dxil", 0
+sh_s_tgt_cpu:    byte "cpu", 0
+sh_s_tgt_csse2:  byte "cpu_x64_sse2", 0
+sh_s_tgt_cavx2:  byte "cpu_x64_avx2", 0
+sh_s_tgt_cneon:  byte "cpu_a64_neon", 0
 sh_s_tgt_xe:     byte "intel_xe", 0
 sh_s_tgt_gen9:   byte "intel_gen9", 0
 sh_s_tgt_gen12:  byte "intel_gen12", 0
@@ -5620,7 +5729,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, cpu_a64_neon)", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8

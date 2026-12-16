@@ -51,7 +51,7 @@ assert CfSlot.SIZE == 16
 contract lower
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 1280
 	stack_net 0
 end
@@ -1457,11 +1457,10 @@ lower:
 					a1:32 |= t0:32
 					a0 := ctx
 					invoke _emit32
-					// Zero v0 first
+					// Zero v0 first (eor v0.16b, v0.16b, v0.16b — preserves x9!)
 					a0 := ctx
-					a1 = 0
-					a2 = 0
-					invoke _emit_dup_imm
+					movi @a1:32, 0x6E201C00
+					invoke _emit32
 					// Unrolled 4-lane masked gather
 					t0:32 = 0
 					mem32[stack + frame.lane] = t0:32
@@ -1474,10 +1473,10 @@ lower:
 						invoke _emit_st_vreg
 						goto .next_op
 					end
-					// tbz x21, #lane, +7 insns (skip if inactive)
+					// tbz x21, #lane, +8 insns (skip if inactive)
 					t1:32 = t0:32
 					t1:32 <<= 19
-					movi @a1:32, 0x36000000 | (7 << 5) | 21
+					movi @a1:32, 0x36000000 | (8 << 5) | 21
 					a1:32 |= t1:32
 					a0 := ctx
 					invoke _emit32
@@ -1609,9 +1608,8 @@ lower:
 					movi @a1:32, 0xF9400000 | ((cabi.CpuWaveCtx.shared_size >> 3) << 10) | (19 << 5) | 10
 					invoke _emit32
 					a0 := ctx
-					a1 = 0
-					a2 = 0
-					invoke _emit_dup_imm
+					movi @a1:32, 0x6E201C00 // eor v0.16b, v0.16b, v0.16b (preserves x9!)
+					invoke _emit32
 					t0:32 = 0
 					mem32[stack + frame.lane] = t0:32
 					.lds_lp:
@@ -1625,7 +1623,7 @@ lower:
 					end
 					t1:32 = t0:32
 					t1:32 <<= 19
-					movi @a1:32, 0x36000000 | (7 << 5) | 21
+					movi @a1:32, 0x36000000 | (8 << 5) | 21
 					a1:32 |= t1:32
 					a0 := ctx
 					invoke _emit32

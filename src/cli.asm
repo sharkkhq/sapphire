@@ -1584,6 +1584,10 @@ str_gpu_spv:    byte "spirv10", 0
 str_gpu_ir:     byte "shader_ir", 0
 str_gpu_msl:    byte "apple_msl", 0
 str_gpu_dxil:   byte "dxil", 0
+str_gpu_csse2:  byte "cpu_x64_sse2", 0
+str_gpu_cavx2:  byte "cpu_x64_avx2", 0
+str_gpu_cneon:  byte "cpu_a64_neon", 0
+str_gpu_cpu:    byte "cpu", 0
 str_gpu_xe:     byte "intel_xe", 0
 str_gpu_gen9:   byte "intel_gen9", 0
 str_gpu_gen12:  byte "intel_gen12", 0
@@ -1623,7 +1627,7 @@ msg_usage:
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
 	byte "\nAssembly options (build, check, advise, expand):\n"
-	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30\n"
+	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30|cpu|cpu_x64_sse2|cpu_x64_avx2|cpu_a64_neon\n"
 	byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
 	byte "  -p, --prune                 Enable dead-code pruning\n"
 	byte "  -P, --no-prune              Disable dead-code pruning (default)\n"
@@ -1675,7 +1679,7 @@ msg_missing_in: byte "error: missing input file\n", 0
 msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
-msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, or nvidia_sm30)\n", 0
+msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, or cpu_a64_neon)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
@@ -1734,6 +1738,10 @@ gpu_tbl:
 	qword str_gpu_nv35 - gpu_tbl,  sapphire.GPU_NVIDIA_SM35
 	qword str_gpu_nv50 - gpu_tbl,  sapphire.GPU_NVIDIA_SM50
 	qword str_gpu_dxil - gpu_tbl,  sapphire.GPU_DXIL
+	qword str_gpu_csse2 - gpu_tbl, sapphire.GPU_CPU_SSE2
+	qword str_gpu_cavx2 - gpu_tbl, sapphire.GPU_CPU_AVX2
+	qword str_gpu_cneon - gpu_tbl, sapphire.GPU_CPU_NEON
+	qword str_gpu_cpu - gpu_tbl,   sapphire.GPU_CPU_SSE2
 	qword 0, 0
 
 // Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry
