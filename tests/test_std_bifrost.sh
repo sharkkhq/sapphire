@@ -27,16 +27,16 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	fi
 done
 
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm; do
+for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm std/bifrost/swapchain.asm; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f must have 0 syscall instructions (Layer 0/1 freestanding)"
 		exit 1
 	fi
 done
-echo "PASS: 0-byte import verified across 4 targets; types/core/sim are Layer 0/1 freestanding."
+echo "PASS: 0-byte import verified across 4 targets; types/core/sim/swapchain are Layer 0/1 freestanding."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm std/bifrost/bifrost.asm; do
+for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm std/bifrost/swapchain.asm std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
@@ -292,10 +292,56 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	rc = bf.free_buffer(&dev, &src_buf)
 	if rc ~= bt.ERR_INVALID then return 52, 0 end
 
+	// 11. N-Slot Mailbox Swapchain (5 slots — proves zero 4-slot cap!), FSM, resize, faults & clean teardown
+	local slots: [5]bt.SwapSlot
+	local sc: bt.Swapchain
+	local scd: bt.SwapchainDesc = {
+		slots_ptr = (&slots[0]) as u64,
+		slot_count = 5,
+		width = 64,
+		height = 32,
+		format = bt.FMT_RGBA8,
+		max_fb_bytes = 16384,
+		..0
+	}
+	rc = bf.new_swapchain(&dev, &sc, &scd)
+	if rc ~= bt.OK then return 54, 0 end
+
+	local bb: bt.Backbuffer
+	rc = bf.acquire(&sc, &bb)
+	if rc ~= bt.OK or bb.slot ~= 0 or bb.pitch ~= 256 then return 55, 0 end
+	rc = bf.present(&sc, &cmd, &bb)
+	if rc ~= bt.OK then return 56, 0 end
+	// Double-present on same Backbuffer without re-acquiring MUST fail FSM!
+	rc = bf.present(&sc, &cmd, &bb)
+	if rc ~= bt.ERR_INVALID then return 57, 0 end
+
+	// ThunderWave compositor stall -> acquire returns TIMEOUT until cured
+	faults.stall_mask = sim.STALL_COMPOSITOR
+	rc = bf.acquire(&sc, &bb)
+	if rc ~= bt.ERR_TIMEOUT then return 58, 0 end
+	faults.stall_mask = 0
+
+	// Disable acquire -> OUT_OF_DATE -> resize -> acquire succeeds at new size!
+	faults.inject_mask = sim.FAULT_ACQUIRE
+	faults.inject_err = bt.ERR_OUT_OF_DATE
+	rc = bf.acquire(&sc, &bb)
+	if rc ~= bt.ERR_OUT_OF_DATE then return 59, 0 end
+	faults.inject_mask = 0
+
+	rc = bf.resize(&sc, 128, 32)
+	if rc ~= bt.OK then return 60, 0 end
+	rc = bf.acquire(&sc, &bb)
+	if rc ~= bt.OK or bb.width ~= 128 or bb.pitch ~= 512 then return 61, 0 end
+	rc = bf.present(&sc, nil, &bb)
+	if rc ~= bt.OK then return 62, 0 end
+
 	// Capture deterministic zero-pointer snap_hash BEFORE closing
 	local sh = sim.snap_hash(&dev)
 
-	// Clean teardown of remaining resources
+	// Clean teardown of swapchain + remaining resources (0 leaked handles!)
+	rc = bf.free_swapchain(&sc)
+	if rc ~= bt.OK then return 63, 0 end
 	bf.free_buffer(&dev, &dst_buf)
 	bf.free_texture(&dev, &hdr_tex)
 	bf.free_texture(&dev, &depth_tex)
@@ -365,6 +411,7 @@ emit osproc.text
 emit osio.text
 emit fmt.text
 emit bf.core
+emit bf.swapchain
 emit rt.text
 
 s_prefix: byte "SNAP_HASH="

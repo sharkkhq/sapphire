@@ -12,6 +12,7 @@ module_version 1, 0, 0
 import "types.asm" as bt
 import "core.asm" as core
 import "sim.asm" as sim
+import "swapchain.asm" as sw
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_bpp        = core.format_bpp
@@ -56,6 +57,14 @@ alias submit            = core.submit
 alias submit_batch      = core.submit_batch
 alias wait              = core.wait
 alias poll              = core.poll
+
+alias new_swapchain     = sw.new_swapchain
+alias set_presenter     = sw.set_presenter
+alias drain             = sw.drain
+alias acquire           = sw.acquire
+alias present           = sw.present
+alias resize            = sw.resize
+alias free_swapchain    = sw.free_swapchain
 
 // ---- High-Level Device Open (Selects DriverOps by desc.kind / override / AUTO) ----
 
@@ -214,4 +223,5 @@ region gfx, align=16
 end
 
 region swapchain, align=16
+	emit sw.text
 end
