@@ -243,6 +243,7 @@ enum BackendKind
 	ADRENO = 5
 	METAL = 6
 	FALLBACK = 7
+	CPU = 7
 	CUSTOM = 8
 end
 
@@ -254,6 +255,7 @@ BACKEND_NVIDIA   = 4
 BACKEND_ADRENO   = 5
 BACKEND_METAL    = 6
 BACKEND_FALLBACK = 7
+BACKEND_CPU      = 7
 BACKEND_CUSTOM   = 8
 
 enum ProgramKind

@@ -12,20 +12,24 @@ import "core.asm" as core
 import "../gpu/shader_ir.asm" as shir
 
 if_abi win64
+	import "../gpu/dxil.asm" as dxil
 else
 	import "../gpu/amd/rdna.asm" as rdna
 	import "../gpu/intel/eu.asm" as eu
 	import "../gpu/nvidia/sass.asm" as sass
+	import "../gpu/nvidia/sass64.asm" as sass64
 	import "../gpu/adreno/ir3.asm" as ir3
+	import "../gpu/apple/msl.asm" as msl
+	import "../gpu/dxil.asm" as dxil
 end
 
 // Input descriptor for resolve_program (32 bytes, fits <= 4 GP args cleanly)
 struct ResolveDesc, layout=c
-	prog: u64
-	scratch_code: u64
-	scratch_cap: u64
-	target_kind: u32
-	_pad0: u32
+	prog:          u64
+	scratch_code:  u64
+	scratch_cap:   u64
+	target_kind:   u32
+	target_subrev: u32 // 0=default; AMD: 3=RDNA3; Intel: 1..4=Gen9/Gen12/Xe/Xe2; NVIDIA: 30/35/50=SM30/35/50; Win64: 12=DXIL
 end
 assert ResolveDesc.SIZE == 32
 
@@ -36,7 +40,7 @@ contract resolve_program
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1728
+	stack_max 4096
 	stack_net 0
 end
 
@@ -44,7 +48,7 @@ contract _lower_ir_target
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1536
+	stack_max 3840
 	stack_net 0
 end
 
@@ -56,10 +60,36 @@ region text, align=16
 
 if_abi win64
 
+	// Win64 6-ABI runtime lowering: supports D3D12 (dxil) natively!
 	_lower_ir_target:
 		do
-			let r0 @ abi.ret0
-			r0 = bt.Status.UNSUPPORTED
+			let ir_p @ abi.arg0, desc @ abi.arg1, art_p @ abi.arg2, tgt @ abi.arg3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let s_sub @ abi.s0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				s_sub:32 = mem32[desc + ResolveDesc.target_subrev]
+				a0 := ir_p
+				a3 := art_p
+				a2 = mem64[desc + ResolveDesc.scratch_cap]
+				a1 = mem64[desc + ResolveDesc.scratch_code]
+				if s_sub:32 == 12 then
+					invoke dxil.lower
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+					else
+						r0 = bt.Status.OK
+					end
+				elseif tgt:32 == bt.BackendKind.INTEL then
+					invoke dxil.lower
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+					else
+						r0 = bt.Status.OK
+					end
+				else
+					r0 = bt.Status.UNSUPPORTED
+				end
+			end
 			ret
 		end
 
@@ -69,17 +99,22 @@ else
 	_lower_ir_target:
 		do
 			let ir_p @ abi.arg0, desc @ abi.arg1, art_p @ abi.arg2, tgt @ abi.arg3
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let s_tgt @ abi.s0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let s_tgt @ abi.s0, s_sub @ abi.s1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
 				s_tgt:32 = tgt:32
+				s_sub:32 = mem32[desc + ResolveDesc.target_subrev]
 				a0 := ir_p
 				a3 := art_p
 				a2 = mem64[desc + ResolveDesc.scratch_cap]
 				a1 = mem64[desc + ResolveDesc.scratch_code]
 				if s_tgt:32 == bt.BackendKind.AMD then
 					a2 >>= 2
-					invoke rdna.lower
+					if s_sub:32 == 3 then
+						invoke rdna.lower_rdna3
+					else
+						invoke rdna.lower
+					end
 					if r0 == 0 then
 						r0 = bt.Status.INVALID
 					else
@@ -94,14 +129,45 @@ else
 						r0 = bt.Status.OK
 					end
 				elseif s_tgt:32 == bt.BackendKind.INTEL then
+					if s_sub:32 >=u 1 then
+						if s_sub:32 <=u 4 then
+							a4:32 = s_sub:32
+							a4:32 -= 1
+							invoke eu.lower_isa
+							goto .chk_neg
+						end
+					end
 					invoke eu.lower
+					.chk_neg:
 					if r0 <s 0 then
 						r0 = bt.Status.INVALID
 					else
 						r0 = bt.Status.OK
 					end
 				elseif s_tgt:32 == bt.BackendKind.NVIDIA then
-					invoke sass.lower
+					if s_sub:32 == 30 then
+						invoke sass64.lower_sm30
+					elseif s_sub:32 == 35 then
+						invoke sass64.lower_sm35
+					elseif s_sub:32 == 50 then
+						invoke sass64.lower_sm50
+					else
+						invoke sass.lower
+					end
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+					else
+						r0 = bt.Status.OK
+					end
+				elseif s_tgt:32 == bt.BackendKind.METAL then
+					invoke msl.lower
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+					else
+						r0 = bt.Status.OK
+					end
+				elseif s_sub:32 == 12 then
+					invoke dxil.lower
 					if r0 <s 0 then
 						r0 = bt.Status.INVALID
 					else
@@ -157,6 +223,16 @@ resolve_program:
 				invoke core._copy
 				r0 = bt.Status.OK
 				goto .done
+			end
+			if tgt:32 == bt.BackendKind.CPU then
+				if kind:32 == bt.ProgramKind.SHADER_IR then
+					a0 := out
+					a1 := prog
+					a2 = bt.Program.SIZE
+					invoke core._copy
+					r0 = bt.Status.OK
+					goto .done
+				end
 			end
 
 			// Case 2: Multi-ISA fat bundle (code_ptr = ProgramEntry*, code_bytes = count)
@@ -283,11 +359,15 @@ end
 // Composable freestanding lowerer region
 region all_lowerers, align=16
 if_abi win64
+	emit dxil.text
 else
 	emit rdna.text
 	emit eu.text
 	emit sass.text
+	emit sass64.text
 	emit ir3.text
+	emit msl.text
+	emit dxil.text
 end
 	emit text
 end

@@ -242,6 +242,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-amd-pm4-safety", "bash tests/test_amd_pm4_safety.sh", 2.0),
         Suite("test-vapor-pm4-shadow", "bash tests/test_vapor_pm4_shadow.sh", 5.0),
         Suite("test-gpu-dxil-169", "bash tests/test_gpu_dxil_169.sh", 4.0),
+        Suite("test-gpu-m2-parity", "bash tests/test_gpu_m2_parity.sh", 6.0),
         Suite("test-tooling-167", "bash tests/test_tooling_167.sh && bash tests/defogger/test_hydro_locals.sh", 6.0),
         Suite("test-agent-cli", "bash tests/test_agent_cli.sh", 2.0),
         Suite("test-semantic-cli", "bash tests/test_semantic_cli.sh", 2.0),

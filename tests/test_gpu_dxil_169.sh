@@ -156,9 +156,9 @@ def decode_llvm37(bc: bytes):
     blocks, ty_codes, fn_codes, vst_names, consts_i32 = [], [], [], {}, {}
     md_nodes, md_named = [], {}
     cur_md_name = None
-    cur_val_id = 16
+    cur_val_id = 0
     cur_cst_ty = -1
-    def walk(abw: int, end_bit: int):
+    def walk(abw: int, end_bit: int, cur_bid: int = -1):
         nonlocal cur_md_name, cur_val_id, cur_cst_ty
         while br.p < end_bit:
             abv = br.bits(abw)
@@ -172,14 +172,16 @@ def decode_llvm37(bc: bytes):
                 nwords = br.bits(32)
                 sub_end = br.p + nwords * 32
                 blocks.append(bid)
-                walk(nw, sub_end)
+                walk(nw, sub_end, bid)
                 assert br.p == sub_end, f"block {bid}: {br.p} != {sub_end}"
             elif abv == 3:
                 code = br.vbr(6)
                 nops = br.vbr(6)
                 ops = [br.vbr(6) for _ in range(nops)]
-                bid = blocks[-1] if blocks else -1
-                if bid == 17:
+                bid = cur_bid
+                if bid == 8 and code == 8:
+                    cur_val_id += 1
+                elif bid == 17:
                     ty_codes.append(code)
                 elif bid == 11:
                     if code == 1:

@@ -6073,6 +6073,10 @@ _lower_impl:
 				elseif tmp == shir.SH_OP_STORE_BDA_U32 then
 					a0 = ctx
 					invoke _imm_find_or_add
+				elseif tmp == shir.SH_OP_DISCARD then
+					a0 = ctx
+					a1 = DXOP_DISCARD
+					invoke _imm_find_or_add
 				end
 			elseif tmp == shir.SH_OP_FS_OUT then
 				if a1 <u shir.SH_MRT_MAX then

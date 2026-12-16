@@ -3908,9 +3908,9 @@ else
 						when shir.SH_OP_DISCARD then
 							a0 := ctx
 							a1 = EuOp.HALT
-							a2 = 0
-							a3 = 0
-							a4 = 0
+							a2 = 8
+							a3 = 16
+							a4 = 16
 							invoke _emit_branch
 
 						else
