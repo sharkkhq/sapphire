@@ -1,10 +1,11 @@
 // std/audio/vorbis.asm — Layer 1: Freestanding Vorbis I Audio Decoder
-// Dependencies: std/audio/ogg.asm, std/enc/bitstream.asm, std/math_f64_bits.asm
+// Dependencies: std/audio/types.asm, std/audio/ogg.asm, std/enc/bitstream.asm, std/math_f64_bits.asm
 // Zero OS imports, zero syscalls, zero heap, zero hidden globals, 0 bytes on import, pin-safe.
 // Regions: rodata, text
 
 module_version 1, 0, 0
 
+import "types.asm" as at
 import "ogg.asm" as ogg
 import "../enc/bitstream.asm" as bs
 import "../math_f64_bits.asm" as fb
@@ -20,7 +21,8 @@ ERR_CORRUPT     = -3
 ERR_UNSUPPORTED = -4
 ERR_BUFFER      = -5
 
-SCRATCH_BYTES = 786432
+SCRATCH_BYTES        = 786432
+STREAM_SCRATCH_BYTES = 917504
 
 // ============================================================================
 // Internal Limits & Scratch Buffer Layout (total < 768 KiB)
@@ -112,9 +114,20 @@ _OFF_FLOOR_ORDER = 654080
 _OFF_FLOOR_CURVE = 654592
 _OFF_PKT_BUF     = 662784
 _OFF_CODE_LENS   = 679168
-_OFF_END         = 695552
+_OFF_TW_COS      = 695552
+_OFF_TW_SIN      = 711936
+_OFF_TW_META     = 728320
+_OFF_END         = 728352
+
+_STREAM_OGG_OFF   = 786432
+_STREAM_OGG_CAP   = 65536
+_STREAM_PCM_OFF   = 851968
+_STREAM_PCM_BYTES = 65536
 
 assert _OFF_END <= SCRATCH_BYTES
+assert _STREAM_OGG_OFF == SCRATCH_BYTES
+assert _STREAM_OGG_OFF + _STREAM_OGG_CAP == _STREAM_PCM_OFF
+assert _STREAM_PCM_OFF + _STREAM_PCM_BYTES == STREAM_SCRATCH_BYTES
 
 // IEEE-754 f64 constants
 _F64_HALF_PI   = 0x3FF921FB54442D18
@@ -179,6 +192,32 @@ end
 assert DecodeDesc.SIZE == 64
 assert DecodeDesc.ALIGN == 8
 
+struct VorbisStream, layout=c
+	ogg_st:      ogg.SourceStream
+	dec:         VorbisDecoder
+	info:        at.StreamInfo
+	scratch:     ptr
+	scratch_len: usize
+	pcm_pos:     u32
+	pcm_len:     u32
+	opened:      u32
+	eof:         u32
+	cur_frame:   u64
+end
+
+assert VorbisStream.SIZE == 264
+assert VorbisStream.ALIGN == 8
+assert VorbisStream.ogg_st == 0
+assert VorbisStream.dec == 96
+assert VorbisStream.info == 160
+assert VorbisStream.scratch == 224
+assert VorbisStream.scratch_len == 232
+assert VorbisStream.pcm_pos == 240
+assert VorbisStream.pcm_len == 244
+assert VorbisStream.opened == 248
+assert VorbisStream.eof == 252
+assert VorbisStream.cur_frame == 256
+
 // ============================================================================
 // Public Contracts
 // ============================================================================
@@ -234,6 +273,82 @@ contract decode_ogg
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 1088
+	stack_net 0
+end
+
+// hydro: function reset_decoder(dec: *VorbisDecoder)
+contract reset_decoder
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function probe(head: *const u8, len: usize): u32
+contract probe
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function query_scratch(info: *const at.StreamInfo): usize
+contract query_scratch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function stream_open(st: *VorbisStream, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+contract stream_open
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function stream_read_f32(st: *VorbisStream, dst: *f32, max_frames: u32): isize
+contract stream_read_f32
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function stream_read_i16(st: *VorbisStream, dst: *i16, max_frames: u32): isize
+contract stream_read_i16
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function stream_seek(st: *VorbisStream, frame_idx: u64): i32
+contract stream_seek
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function stream_reset(st: *VorbisStream): i32
+contract stream_reset
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function fill_decoder_ops(out_ops: *at.DecoderOps)
+contract fill_decoder_ops
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.t0, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -361,6 +476,13 @@ contract _decode_packet_core
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 768
+	stack_net 0
+end
+
+contract _stream_refill
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
 	stack_net 0
 end
 
@@ -1034,6 +1156,9 @@ _parse_setup_header:
 				a1 = 16
 				invoke _rb
 				if r1 == 0 then
+					goto .ps_err
+				end
+				if r0 == 0 then
 					goto .ps_err
 				end
 				mem64[stack + frame.dim] = r0
@@ -2744,7 +2869,7 @@ _decode_residue:
 								t0 = mem64[stack + frame.k]
 								a2 = s_pc
 								a2 += t0
-								movi @t1, _MAX_HALF_N
+								movi @t1, _MAX_BLOCKSIZE
 								if a2 <u t1 then
 									a0 = mem64[stack + frame.base]
 									movi @t1, _OFF_PART_CLS
@@ -3104,7 +3229,7 @@ _imdct_n:
 		let s_re @ abi.s0, s_im @ abi.s1, s_spec @ abi.s2
 		let s_k @ abi.s3, s_m @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, n: u64, n2: u64, tw_step: u64, f_ang: u64, f_c: u64, f_s: u64, f_a: u64, f_b: u64, length: u64, half: u64, i_idx: u64, wlen_re: u64, wlen_im: u64, w_re: u64, w_im: u64, u_re: u64, u_im: u64, v_re: u64, v_im: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, n: u64, n2: u64, tw_step: u64, f_ang: u64, f_c: u64, f_s: u64, f_a: u64, f_b: u64, length: u64, half: u64, i_idx: u64, wlen_re: u64, wlen_im: u64, w_re: u64, w_im: u64, u_re: u64, u_im: u64, v_re: u64, v_im: u64, tw_cos_p: u64, tw_sin_p: u64), align 16
 			t0 = mem64[a0 + VorbisDecoder.scratch]
 			movi @t1, _OFF_IMDCT_RE
 			s_re = t0
@@ -3112,45 +3237,80 @@ _imdct_n:
 			movi @t1, _OFF_IMDCT_IM
 			s_im = t0
 			s_im += t1
+			movi @t1, _OFF_TW_COS
+			a0 = t0
+			a0 += t1
+			mem64[stack + frame.tw_cos_p] = a0
+			movi @t1, _OFF_TW_SIN
+			a0 = t0
+			a0 += t1
+			mem64[stack + frame.tw_sin_p] = a0
 
 			s_spec = a1
 			mem64[stack + frame.out_p] = a2
 			mem64[stack + frame.n] = a3
-			t0 = a3
-			t0 >>= 1
-			mem64[stack + frame.n2] = t0
+			t1 = a3
+			t1 >>= 1
+			mem64[stack + frame.n2] = t1
 			s_m = a3
 			s_m >>= 2
 
-			// tw_step = -2 * pi / N
-			a0 = a3
-			invoke fb.from_i64
-			a1 := r0
-			movi @a0, fb.TAU
-			invoke fb.div
-			a0 := r0
-			invoke fb.neg
-			mem64[stack + frame.tw_step] = r0
+			// Populate cached twiddle tables if cached_tw_n != n
+			movi @t1, _OFF_TW_META
+			t0 += t1
+			t1 = mem64[t0]
+			if t1 ~= a3 then
+				// tw_step = -2 * pi / N
+				a0 = a3
+				invoke fb.from_i64
+				a1 := r0
+				movi @a0, fb.TAU
+				invoke fb.div
+				a0 := r0
+				invoke fb.neg
+				mem64[stack + frame.tw_step] = r0
+
+				s_k = 0
+				while s_k <u s_m do
+					a0 = s_k
+					invoke fb.from_i64
+					a0 := r0
+					movi @a1, _F64_EIGHTH
+					invoke fb.add
+					a0 := r0
+					a1 = mem64[stack + frame.tw_step]
+					invoke fb.mul
+					mem64[stack + frame.f_ang] = r0
+
+					a0 := r0
+					invoke fb.cos
+					t0 = mem64[stack + frame.tw_cos_p]
+					mem64[t0 + s_k * 8] = r0
+
+					a0 = mem64[stack + frame.f_ang]
+					invoke fb.sin
+					t0 = mem64[stack + frame.tw_sin_p]
+					mem64[t0 + s_k * 8] = r0
+
+					s_k += 1
+				end
+
+				t0 = mem64[stack + frame.tw_sin_p]
+				movi @t1, _OFF_TW_META - _OFF_TW_SIN
+				t0 += t1
+				t1 = mem64[stack + frame.n]
+				mem64[t0] = t1
+			end
 
 			// 1. Pre-twiddle: Z[k] = (X[2k] + i * X[N/2-1-2k]) * exp(-i * 2pi/N * (k + 0.125))
 			s_k = 0
 			while s_k <u s_m do
-				a0 = s_k
-				invoke fb.from_i64
-				a0 := r0
-				movi @a1, _F64_EIGHTH
-				invoke fb.add
-				a0 := r0
-				a1 = mem64[stack + frame.tw_step]
-				invoke fb.mul
-				mem64[stack + frame.f_ang] = r0
-
-				a0 := r0
-				invoke fb.cos
-				mem64[stack + frame.f_c] = r0
-				a0 = mem64[stack + frame.f_ang]
-				invoke fb.sin
-				mem64[stack + frame.f_s] = r0
+				t0 = mem64[stack + frame.tw_cos_p]
+				a0 = mem64[t0 + s_k * 8]
+				mem64[stack + frame.f_c] = a0
+				t0 = mem64[stack + frame.tw_sin_p]
+				a0 = mem64[t0 + s_k * 8]
+				mem64[stack + frame.f_s] = a0
 
 				// a = X[2k], b = X[n2 - 1 - 2k]
 				t0 = s_k
@@ -3388,22 +3548,12 @@ _imdct_n:
 
 			s_k = 0
 			while s_k <u s_m do
-				a0 = s_k
-				invoke fb.from_i64
-				a0 := r0
-				movi @a1, _F64_EIGHTH
-				invoke fb.add
-				a0 := r0
-				a1 = mem64[stack + frame.tw_step]
-				invoke fb.mul
-				mem64[stack + frame.f_ang] = r0
-
-				a0 := r0
-				invoke fb.cos
-				mem64[stack + frame.f_c] = r0
-				a0 = mem64[stack + frame.f_ang]
-				invoke fb.sin
-				mem64[stack + frame.f_s] = r0
+				t0 = mem64[stack + frame.tw_cos_p]
+				a0 = mem64[t0 + s_k * 8]
+				mem64[stack + frame.f_c] = a0
+				t0 = mem64[stack + frame.tw_sin_p]
+				a0 = mem64[t0 + s_k * 8]
+				mem64[stack + frame.f_s] = a0
 
 				a0 = mem64[s_re + s_k * 8]
 				mem64[stack + frame.f_a] = a0
@@ -3512,11 +3662,28 @@ _build_window:
 		let s_win @ abi.s0, s_i @ abi.s1, s_ls @ abi.s2
 		let s_le @ abi.s3, s_rs @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n: u64, re: u64, l_step: u64, r_step: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n: u64, re: u64, l_step: u64, r_step: u64, win_key: u64, meta_p: u64), align 16
 			t0 = mem64[a0 + VorbisDecoder.scratch]
 			movi @t1, _OFF_WIN_BUF
 			s_win = t0
 			s_win += t1
+
+			movi @t1, _OFF_TW_META
+			t0 += t1
+			mem64[stack + frame.meta_p] = t0
+
+			// key = (n << 32) | (left_n << 16) | right_n
+			s_i = a1
+			s_i <<= 32
+			t1 = a2
+			t1 <<= 16
+			s_i |= t1
+			s_i |= a3
+			t1 = mem64[t0 + 8]
+			if t1 == s_i then
+				goto .bw_done
+			end
+			mem64[stack + frame.win_key] = s_i
 
 			mem64[stack + frame.n] = a1
 			// ls = n/4 - left_n/2, le = n/4 + left_n/2
@@ -3641,6 +3808,11 @@ _build_window:
 				mem64[s_win + s_i * 8] = t0
 				s_i += 1
 			end
+
+			t0 = mem64[stack + frame.meta_p]
+			t1 = mem64[stack + frame.win_key]
+			mem64[t0 + 8] = t1
+			.bw_done:
 		end
 		ret
 	end
@@ -4206,6 +4378,21 @@ _decode_packet_core:
 							a2 = mem64[stack + frame.out_pcm]
 							mem32[a2 + t0 * 4] = r0
 						else
+							// Clamp f64 to [-1.0, +1.0] (with NaN -> 0.0) before scaling so +Inf never wraps on x86-64
+							movi @a1, fb.NEG_ONE
+							movi @a2, fb.ONE
+							invoke fb.clamp
+							a0 := r0
+							invoke fb.is_nan
+							if r0 ~= 0 then
+								a0 = 0
+							else
+								a0 = mem64[stack + frame.f_s]
+								movi @a1, fb.NEG_ONE
+								movi @a2, fb.ONE
+								invoke fb.clamp
+								a0 := r0
+							end
 							movi @a1, _F64_SCALE_I16
 							invoke fb.mul
 							a0 := r0
@@ -4300,6 +4487,10 @@ init:
 		mem64[dec + VorbisDecoder.has_prev] = t1
 		mem64[dec + VorbisDecoder.vq_used] = t1
 		mem64[dec + VorbisDecoder.total_frames] = t1
+		movi @t0, _OFF_TW_META
+		t0 += scratch
+		mem64[t0] = t1
+		mem64[t0 + 8] = t1
 		r0 = OK
 		ret
 	end
@@ -4700,6 +4891,684 @@ decode_ogg:
 			r0 = s_frames
 			.do_done:
 		end
+		ret
+	end
+
+// reset_decoder(dec: *VorbisDecoder)
+reset_decoder:
+	do
+		let dec @ abi.arg0, t0 @ abi.t0
+
+		if dec == 0 then
+			ret
+		end
+		t0 = 0
+		mem16[dec + VorbisDecoder.prev_n] = t0
+		mem16[dec + VorbisDecoder.has_prev] = t0
+		mem64[dec + VorbisDecoder.total_frames] = t0
+		ret
+	end
+
+// probe(head: *const u8, len: usize) -> u32
+probe:
+	do
+		let head @ abi.arg0, len @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+
+		if head == 0 then
+			r0 = 0
+			ret
+		end
+		if len <u 35 then
+			r0 = 0
+			ret
+		end
+
+		// Verify "OggS" at +0
+		t0 = mem32[head]
+		movi @t1, 0x5367674F
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+
+		// First packet starts at 27 + head[26]; need 7 bytes for "\x01vorbis"
+		t0 = mem8[head + 26]
+		t0 += 27
+		t1 = t0
+		t1 += 7
+		if t1 >u len then
+			r0 = 0
+			ret
+		end
+
+		t0 += head
+		t1 = mem8[t0]
+		if t1 ~= 1 then
+			r0 = 0
+			ret
+		end
+		t1 = mem32[t0 + 1]
+		movi @len, 0x62726F76 // "vorb" LE
+		if t1:32 ~= len:32 then
+			r0 = 0
+			ret
+		end
+		t1 = mem16[t0 + 5]
+		movi @len, 0x7369 // "is" LE
+		if t1:32 ~= len:32 then
+			r0 = 0
+			ret
+		end
+
+		r0 = 95
+		ret
+	end
+
+// query_scratch(info: *const at.StreamInfo) -> usize
+query_scratch:
+	do
+		let r0 @ abi.ret0
+		movi @r0, STREAM_SCRATCH_BYTES
+		ret
+	end
+
+// _stream_refill(st: *VorbisStream) -> isize (>0 frames buffered, 0 on EOF, <0 on error)
+_stream_refill:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_sc @ abi.s1, s_pkt @ abi.s2
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(pkt_len: u64), align 16
+			s_st = a0
+			s_sc = mem64[s_st + VorbisStream.scratch]
+			movi @t0, _OFF_PKT_BUF
+			s_pkt = s_sc
+			s_pkt += t0
+
+			while s_st == s_st do
+				t0 = mem32[s_st + VorbisStream.eof]
+				if t0:32 ~= 0 then
+					r0 = 0
+					goto .sr_done
+				end
+
+				a0 = s_st
+				a1 = s_pkt
+				movi @a2, _MAX_PKT_BYTES
+				addr_stack @a3, frame.pkt_len
+				invoke ogg.source_next_packet
+				if r0:32 == ogg.PKT_EOF then
+					t0 = 1
+					mem32[s_st + VorbisStream.eof] = t0:32
+					r0 = 0
+					goto .sr_done
+				end
+				if r0:32 ~= ogg.PKT_OK then
+					r0 = at.Status.CORRUPT
+					goto .sr_done
+				end
+
+				t0 = mem64[stack + frame.pkt_len]
+				if t0 == 0 then
+					continue
+				end
+
+				// Skip Vorbis header packets (first byte bit 0 == 1)
+				t1 = mem8[s_pkt]
+				t1 &= 1
+				if t1 ~= 0 then
+					continue
+				end
+
+				a0 = s_st
+				a0 += VorbisStream.dec
+				a1 = s_pkt
+				a2 = t0
+				movi @t1, _STREAM_PCM_OFF
+				a3 = s_sc
+				a3 += t1
+				t1 = mem16[a0 + VorbisDecoder.channels]
+				if t1 == 1 then
+					movi @a4, 16384
+				else
+					movi @a4, 8192
+				end
+				a5 = 1
+				invoke _decode_packet_core
+				if r0 <s 0 then
+					r0 = at.Status.CORRUPT
+					goto .sr_done
+				end
+				if r0 == 0 then
+					continue
+				end
+
+				// Trim final packet on EOS page to granule_pos when applicable
+				t0 = mem8[s_st + ogg.SourceStream.eos_seen]
+				if t0 ~= 0 then
+					t0 = mem8[s_st + ogg.SourceStream.seg_idx]
+					t1 = mem8[s_st + ogg.SourceStream.num_segments]
+					if t0 >=u t1 then
+						t0 = mem64[s_st + ogg.SourceStream.granule_pos]
+						if t0 >s 0 then
+							t1 = mem64[s_st + VorbisStream.cur_frame]
+							a2 = t1
+							a2 += r0
+							if a2 >u t0 then
+								if t0 >u t1 then
+									r0 = t0
+									r0 -= t1
+								else
+									t0 = 1
+									mem32[s_st + VorbisStream.eof] = t0:32
+									r0 = 0
+									goto .sr_done
+								end
+							end
+						end
+					end
+				end
+
+				t0 = 0
+				mem32[s_st + VorbisStream.pcm_pos] = t0:32
+				mem32[s_st + VorbisStream.pcm_len] = r0:32
+				goto .sr_done
+			end
+
+			r0 = 0
+			.sr_done:
+		end
+		ret
+	end
+
+// stream_open(st: *VorbisStream, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo) -> i32
+stream_open:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_src @ abi.s1, s_sc @ abi.s2, s_out @ abi.s3, s_idx @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt_len: u64, sc_len: u64), align 16
+			s_st = a0
+			s_src = a1
+			s_out = a3
+
+			if s_st == 0 then
+				r0 = at.Status.INVALID
+				goto .so_done
+			end
+			if s_src == 0 then
+				r0 = at.Status.INVALID
+				goto .so_done
+			end
+			if a2 == 0 then
+				r0 = at.Status.INVALID
+				goto .so_done
+			end
+
+			s_sc = mem64[a2 + at.ScratchSlice.buf]
+			t0 = mem64[a2 + at.ScratchSlice.len]
+			if s_sc == 0 then
+				r0 = at.Status.INVALID
+				goto .so_done
+			end
+			movi @t1, STREAM_SCRATCH_BYTES
+			if t0 <u t1 then
+				r0 = at.Status.BUFFER
+				goto .so_done
+			end
+			mem64[stack + frame.sc_len] = t0
+
+			// Reset stream state fields
+			t0 = 0
+			mem64[s_st + VorbisStream.scratch] = s_sc
+			t1 = mem64[stack + frame.sc_len]
+			mem64[s_st + VorbisStream.scratch_len] = t1
+			mem32[s_st + VorbisStream.pcm_pos] = t0:32
+			mem32[s_st + VorbisStream.pcm_len] = t0:32
+			mem32[s_st + VorbisStream.opened] = t0:32
+			mem32[s_st + VorbisStream.eof] = t0:32
+			mem64[s_st + VorbisStream.cur_frame] = t0
+
+			// Init Ogg SourceStream with page buffer at [786432 .. 851968)
+			a0 = s_st
+			a1 = s_src
+			movi @t0, _STREAM_OGG_OFF
+			a2 = s_sc
+			a2 += t0
+			movi @a3, _STREAM_OGG_CAP
+			invoke ogg.source_init
+			if r0 <s 0 then
+				goto .so_done
+			end
+
+			// Init VorbisDecoder with scratch [0 .. 786432)
+			a0 = s_st
+			a0 += VorbisStream.dec
+			a1 = s_sc
+			movi @a2, SCRATCH_BYTES
+			invoke init
+			if r0 <s 0 then
+				r0 = at.Status.INVALID
+				goto .so_done
+			end
+
+			// Read and parse the 3 Vorbis header packets (ID, Comment, Setup)
+			s_idx = 0
+			while s_idx <u 3 do
+				a0 = s_st
+				movi @t0, _OFF_PKT_BUF
+				a1 = s_sc
+				a1 += t0
+				movi @a2, _MAX_PKT_BYTES
+				addr_stack @a3, frame.pkt_len
+				invoke ogg.source_next_packet
+				if r0:32 ~= ogg.PKT_OK then
+					r0 = at.Status.CORRUPT
+					goto .so_done
+				end
+
+				a0 = s_st
+				a0 += VorbisStream.dec
+				movi @t0, _OFF_PKT_BUF
+				a1 = s_sc
+				a1 += t0
+				a2 = mem64[stack + frame.pkt_len]
+				invoke parse_header
+				if r0 <s 0 then
+					t0 = ERR_UNSUPPORTED
+					if r0 == t0 then
+						r0 = at.Status.UNSUPPORTED
+					else
+						r0 = at.Status.CORRUPT
+					end
+					goto .so_done
+				end
+				s_idx += 1
+			end
+
+			// Populate st.info (at.StreamInfo)
+			a0 = s_st
+			a0 += VorbisStream.info
+			a1 = s_st
+			a1 += VorbisStream.dec
+
+			t0 = mem32[a1 + VorbisDecoder.sample_rate]
+			mem32[a0 + at.AudioFormat.sample_rate] = t0:32
+			t0 = mem16[a1 + VorbisDecoder.channels]
+			mem32[a0 + at.AudioFormat.channels] = t0:32
+			t1 = at.SampleFormat.F32
+			mem32[a0 + at.AudioFormat.format] = t1:32
+			if t0 == 1 then
+				t1 = at.ChannelMask.MONO
+			else
+				t1 = at.ChannelMask.STEREO
+			end
+			mem32[a0 + at.AudioFormat.channel_mask] = t1:32
+			t0 <<= 2
+			mem32[a0 + at.AudioFormat.frame_bytes] = t0:32
+			t0 = 0
+			mem32[a0 + at.AudioFormat._pad] = t0:32
+
+			t1 = at.CodecId.OGG_VORBIS
+			mem32[a0 + at.StreamInfo.codec] = t1:32
+			t1 = mem64[s_src + at.ByteSource.seek]
+			if t1 ~= 0 then
+				t1 = at.StreamFlags.SEEKABLE
+			else
+				t1 = 0
+			end
+			mem32[a0 + at.StreamInfo.flags] = t1:32
+			mem64[a0 + at.StreamInfo.total_frames] = t0
+			mem64[a0 + at.StreamInfo.loop_start] = t0
+			mem64[a0 + at.StreamInfo.loop_end] = t0
+			t1 = mem32[a1 + VorbisDecoder.bitrate_nom]
+			mem32[a0 + at.StreamInfo.bitrate_bps] = t1:32
+			mem32[a0 + at.StreamInfo.pre_skip] = t0:32
+
+			// Copy StreamInfo to out_info if non-null
+			if s_out ~= 0 then
+				t0 = mem64[a0 + 0]
+				mem64[s_out + 0] = t0
+				t0 = mem64[a0 + 8]
+				mem64[s_out + 8] = t0
+				t0 = mem64[a0 + 16]
+				mem64[s_out + 16] = t0
+				t0 = mem64[a0 + 24]
+				mem64[s_out + 24] = t0
+				t0 = mem64[a0 + 32]
+				mem64[s_out + 32] = t0
+				t0 = mem64[a0 + 40]
+				mem64[s_out + 40] = t0
+				t0 = mem64[a0 + 48]
+				mem64[s_out + 48] = t0
+				t0 = mem64[a0 + 56]
+				mem64[s_out + 56] = t0
+			end
+
+			t0 = 1
+			mem32[s_st + VorbisStream.opened] = t0:32
+			r0 = at.Status.OK
+			.so_done:
+		end
+		ret
+	end
+
+// stream_read_f32(st: *VorbisStream, dst: *f32, max_frames: u32) -> isize
+stream_read_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_dst @ abi.s1, s_max @ abi.s2, s_written @ abi.s3, s_chs @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_st = a0
+			s_dst = a1
+			s_max:32 = a2:32
+
+			if s_st == 0 then
+				r0 = at.Status.INVALID
+				goto .srf_done
+			end
+			if s_max == 0 then
+				r0 = 0
+				goto .srf_done
+			end
+			if s_dst == 0 then
+				r0 = at.Status.INVALID
+				goto .srf_done
+			end
+			t0 = mem32[s_st + VorbisStream.opened]
+			if t0:32 == 0 then
+				r0 = at.Status.INVALID
+				goto .srf_done
+			end
+
+			t0 = s_st
+			t0 += VorbisStream.dec
+			s_chs = mem16[t0 + VorbisDecoder.channels]
+			s_written = 0
+
+			while s_written <u s_max do
+				t0 = mem32[s_st + VorbisStream.pcm_pos]
+				t1 = mem32[s_st + VorbisStream.pcm_len]
+				if t0 >=u t1 then
+					a0 = s_st
+					invoke _stream_refill
+					if r0 <s 0 then
+						if s_written ~= 0 then
+							break
+						end
+						goto .srf_done
+					end
+					if r0 == 0 then
+						break
+					end
+					t0 = mem32[s_st + VorbisStream.pcm_pos]
+					t1 = mem32[s_st + VorbisStream.pcm_len]
+				end
+
+				// take = min(pcm_len - pcm_pos, max_frames - written)
+				a0 = t1
+				a0 -= t0
+				a1 = s_max
+				a1 -= s_written
+				if a0 >u a1 then
+					a0 = a1
+				end
+
+				// src_p = scratch + _STREAM_PCM_OFF + pcm_pos * chs * 4
+				a1 = mem64[s_st + VorbisStream.scratch]
+				movi @a2, _STREAM_PCM_OFF
+				a1 += a2
+				a2 = t0
+				a2 *= s_chs
+				a2 <<= 2
+				a1 += a2
+
+				// Copy a0 * s_chs f32 samples
+				a2 = a0
+				a2 *= s_chs
+				while a2 ~= 0 do
+					t1 = mem32[a1]
+					mem32[s_dst] = t1:32
+					a1 += 4
+					s_dst += 4
+					a2 -= 1
+				end
+
+				t0 += a0
+				mem32[s_st + VorbisStream.pcm_pos] = t0:32
+				s_written += a0
+				t1 = mem64[s_st + VorbisStream.cur_frame]
+				t1 += a0
+				mem64[s_st + VorbisStream.cur_frame] = t1
+			end
+
+			r0 = s_written
+			.srf_done:
+		end
+		ret
+	end
+
+// stream_read_i16(st: *VorbisStream, dst: *i16, max_frames: u32) -> isize
+stream_read_i16:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_dst @ abi.s1, s_max @ abi.s2, s_written @ abi.s3, s_src @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chs: u64, take: u64, rem: u64), align 16
+			s_st = a0
+			s_dst = a1
+			s_max:32 = a2:32
+
+			if s_st == 0 then
+				r0 = at.Status.INVALID
+				goto .sri_done
+			end
+			if s_max == 0 then
+				r0 = 0
+				goto .sri_done
+			end
+			if s_dst == 0 then
+				r0 = at.Status.INVALID
+				goto .sri_done
+			end
+			t0 = mem32[s_st + VorbisStream.opened]
+			if t0:32 == 0 then
+				r0 = at.Status.INVALID
+				goto .sri_done
+			end
+
+			t0 = s_st
+			t0 += VorbisStream.dec
+			t1 = mem16[t0 + VorbisDecoder.channels]
+			mem64[stack + frame.chs] = t1
+			s_written = 0
+
+			while s_written <u s_max do
+				t0 = mem32[s_st + VorbisStream.pcm_pos]
+				t1 = mem32[s_st + VorbisStream.pcm_len]
+				if t0 >=u t1 then
+					a0 = s_st
+					invoke _stream_refill
+					if r0 <s 0 then
+						if s_written ~= 0 then
+							break
+						end
+						goto .sri_done
+					end
+					if r0 == 0 then
+						break
+					end
+					t0 = mem32[s_st + VorbisStream.pcm_pos]
+					t1 = mem32[s_st + VorbisStream.pcm_len]
+				end
+
+				// take = min(pcm_len - pcm_pos, max_frames - written)
+				a0 = t1
+				a0 -= t0
+				a1 = s_max
+				a1 -= s_written
+				if a0 >u a1 then
+					a0 = a1
+				end
+				mem64[stack + frame.take] = a0
+
+				// s_src = scratch + _STREAM_PCM_OFF + pcm_pos * chs * 4
+				s_src = mem64[s_st + VorbisStream.scratch]
+				movi @a2, _STREAM_PCM_OFF
+				s_src += a2
+				t1 = mem64[stack + frame.chs]
+				a2 = t0
+				a2 *= t1
+				a2 <<= 2
+				s_src += a2
+
+				// Convert take * chs f32 samples to clamped i16
+				a0 *= t1
+				mem64[stack + frame.rem] = a0
+				while s_st == s_st do
+					t0 = mem64[stack + frame.rem]
+					if t0 == 0 then
+						break
+					end
+					t0 -= 1
+					mem64[stack + frame.rem] = t0
+
+					a0 = mem32[s_src]
+					s_src += 4
+					invoke fb.from_f32
+					a0 := r0
+					movi @a1, fb.NEG_ONE
+					movi @a2, fb.ONE
+					invoke fb.clamp
+					a0 := r0
+					movi @a1, _F64_SCALE_I16
+					invoke fb.mul
+					a0 := r0
+					invoke fb.to_i64
+					movi @t0, 32767
+					if r0 >s t0 then
+						r0 = t0
+					end
+					movi @t0, -32768
+					if r0 <s t0 then
+						r0 = t0
+					end
+					mem16[s_dst] = r0
+					s_dst += 2
+				end
+
+				a0 = mem64[stack + frame.take]
+				t0 = mem32[s_st + VorbisStream.pcm_pos]
+				t0 += a0
+				mem32[s_st + VorbisStream.pcm_pos] = t0:32
+				s_written += a0
+				t1 = mem64[s_st + VorbisStream.cur_frame]
+				t1 += a0
+				mem64[s_st + VorbisStream.cur_frame] = t1
+			end
+
+			r0 = s_written
+			.sri_done:
+		end
+		ret
+	end
+
+// stream_seek(st: *VorbisStream, frame_idx: u64) -> i32
+stream_seek:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_target @ abi.s1
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_st = a0
+			s_target = a1
+
+			if s_st == 0 then
+				r0 = at.Status.INVALID
+				goto .ssk_done
+			end
+			t0 = mem32[s_st + VorbisStream.opened]
+			if t0:32 == 0 then
+				r0 = at.Status.INVALID
+				goto .ssk_done
+			end
+
+			a0 = s_st
+			a1 = s_target
+			invoke ogg.source_seek_granule
+			if r0 <s 0 then
+				goto .ssk_done
+			end
+
+			a0 = s_st
+			a0 += VorbisStream.dec
+			invoke reset_decoder
+
+			t0 = 0
+			mem32[s_st + VorbisStream.pcm_pos] = t0:32
+			mem32[s_st + VorbisStream.pcm_len] = t0:32
+			mem32[s_st + VorbisStream.eof] = t0:32
+
+			t0 = mem64[s_st + ogg.SourceStream.page_file_off]
+			t1 = mem64[s_st + ogg.SourceStream.stream_start]
+			if t0 == t1 then
+				t0 = 0
+				mem64[s_st + VorbisStream.cur_frame] = t0
+			else
+				mem64[s_st + VorbisStream.cur_frame] = s_target
+			end
+
+			r0 = at.Status.OK
+			.ssk_done:
+		end
+		ret
+	end
+
+// stream_reset(st: *VorbisStream) -> i32
+stream_reset:
+	do
+		let a1 @ abi.arg1
+		frame save abi.lr, align 16
+			a1 = 0
+			invoke stream_seek
+		end
+		ret
+	end
+
+// fill_decoder_ops(out_ops: *at.DecoderOps)
+fill_decoder_ops:
+	do
+		let ops @ abi.arg0, t0 @ abi.t0
+
+		if ops == 0 then
+			ret
+		end
+		t0 = at.CodecId.OGG_VORBIS
+		mem32[ops + at.DecoderOps.codec_id] = t0:32
+		t0 = 0
+		mem32[ops + at.DecoderOps._pad] = t0:32
+		addr.near @t0, probe
+		mem64[ops + at.DecoderOps.probe] = t0
+		addr.near @t0, query_scratch
+		mem64[ops + at.DecoderOps.query_scratch] = t0
+		addr.near @t0, stream_open
+		mem64[ops + at.DecoderOps.open] = t0
+		addr.near @t0, stream_read_f32
+		mem64[ops + at.DecoderOps.read_f32] = t0
+		addr.near @t0, stream_read_i16
+		mem64[ops + at.DecoderOps.read_i16] = t0
+		addr.near @t0, stream_seek
+		mem64[ops + at.DecoderOps.seek] = t0
+		addr.near @t0, stream_reset
+		mem64[ops + at.DecoderOps.reset] = t0
 		ret
 	end
 end
