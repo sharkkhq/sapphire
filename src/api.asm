@@ -2610,8 +2610,19 @@ write_std_api_index:
 			a0 = 0
 			invoke sys.out_push_u32
 			a0 = mem64[stack + frame.merkle]
-			a1 = 32
-			invoke sys.out_bytes
+			if a0 ~= 0 then
+				a1 = 32
+				invoke sys.out_bytes
+			else
+				a0 = 0
+				invoke sys.out_push_u64
+				a0 = 0
+				invoke sys.out_push_u64
+				a0 = 0
+				invoke sys.out_push_u64
+				a0 = 0
+				invoke sys.out_push_u64
+			end
 
 			while cur <u endp do
 				mem64[stack + frame.lstart] = cur
@@ -2798,7 +2809,12 @@ write_std_api_index:
 			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			mem32[t0 + 8] = total:32
 
-			// Write <std_dir>/api.kidx
+			// Write <std_dir>/api.kidx (when merkle != 0; merkle == 0 builds in-memory into ST_OUT_BUF)
+			t0 = mem64[stack + frame.merkle]
+			if t0 == 0 then
+				r0 = 0
+				goto .wsi_ret
+			end
 			a0 = std_d
 			addr.near @a1, api_s_slash
 			addr.near @a2, api_s_api_kidx

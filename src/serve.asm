@@ -1761,6 +1761,7 @@ _serve_warm_kidx:
 			mem64[sctx + ServeCtx.kidx_len] = t0
 			mem64[sctx + ServeCtx.kidx_cnt] = t0
 
+			// Fast path: load verified <std_dir>/api.kidx when present & fresh
 			a0 = mem64[state + sapphire.ST_STD_DIR]
 			if a0 == 0 then
 				goto .swk_ret
@@ -1771,10 +1772,10 @@ _serve_warm_kidx:
 			a0 := r0
 			invoke sys.read_file
 			if r0 == 0 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			if r1 <u 56 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			mptr = r0
 
@@ -1785,21 +1786,21 @@ _serve_warm_kidx:
 			a0 := r0
 			invoke sys.read_file
 			if r0 == 0 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			if r1 <u 44 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			kptr = r0
 			klen = r1
 			t0:32 = mem32[kptr]
 			movi @t1, 0x4950414b
 			if t0:32 ~= t1:32 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			t0:32 = mem32[kptr + 4]
 			if t0:32 ~= 1 then
-				goto .swk_ret
+				goto .swk_live
 			end
 			// Verify 32-byte Merkle root matches manifest.kidx
 			a0 = mptr
@@ -1811,7 +1812,7 @@ _serve_warm_kidx:
 				t0 = mem64[a0 + a2]
 				t1 = mem64[a1 + a2]
 				if t0 ~= t1 then
-					goto .swk_ret
+					goto .swk_live
 				end
 				a2 += 8
 			end
@@ -1819,6 +1820,35 @@ _serve_warm_kidx:
 			mem64[sctx + ServeCtx.kidx_len] = klen
 			t0:32 = mem32[kptr + 8]
 			mem64[sctx + ServeCtx.kidx_cnt] = t0
+			goto .swk_ret
+
+			.swk_live:
+			// Fallback: build KAPI index in-memory from std/manifest.toml (zero disk writes, immune to stale/missing api.kidx)
+			a0 = mem64[state + sapphire.ST_STD_DIR]
+			a1 = 0
+			invoke api.write_std_api_index
+			if r0 == 0 then
+				klen = mem64[state + sapphire.ST_OUT_LEN]
+				if klen >=u 44 then
+					a0 = klen
+					invoke sys.alloc
+					kptr = r0
+					a0 = mem64[state + sapphire.ST_OUT_BUF]
+					a1 = kptr
+					a2 = 0
+					while a2 <u klen do
+						t0:32 = mem8[a0 + a2]
+						mem8[a1 + a2] = t0:32
+						a2 += 1
+					end
+					mem64[sctx + ServeCtx.kidx_buf] = kptr
+					mem64[sctx + ServeCtx.kidx_len] = klen
+					t0:32 = mem32[kptr + 8]
+					mem64[sctx + ServeCtx.kidx_cnt] = t0
+				end
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
+			end
 			.swk_ret:
 		end
 		ret
