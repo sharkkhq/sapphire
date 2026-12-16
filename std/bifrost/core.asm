@@ -409,18 +409,31 @@ contract cb_ops_1
 
 				_zero:
 					do
-						let dst @ abi.arg0, len @ abi.arg1, lim @ abi.arg2, i @ abi.t0, z @ abi.t1
+						let dst @ abi.arg0, len @ abi.arg1, p @ abi.arg2, end_p @ abi.t0, z @ abi.t1
 						z = 0
-						lim = len
-						lim &= -8
-						i = 0
-						while i <u lim do
-							mem64[dst + i] = z
-							i += 8
+						end_p = len
+						end_p &= -32
+						p = dst
+						end_p += dst
+						while p <u end_p do
+							mem64[p] = z
+							mem64[p + 8] = z
+							mem64[p + 16] = z
+							mem64[p + 24] = z
+							p += 32
 						end
-						while i <u len do
-							mem8[dst + i] = z:32
-							i += 1
+						end_p = len
+						end_p &= -8
+						end_p += dst
+						while p <u end_p do
+							mem64[p] = z
+							p += 8
+						end
+						end_p = dst
+						end_p += len
+						while p <u end_p do
+							mem8[p] = z:32
+							p += 1
 						end
 						ret
 					end
@@ -430,8 +443,24 @@ contract cb_ops_1
 						let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2, i @ abi.arg3
 						let val @ abi.t0, lim @ abi.t1
 						lim = len
-						lim &= -8
+						lim &= -32
 						i = 0
+						while i <u lim do
+							val = mem64[src + i]
+							mem64[dst + i] = val
+							i += 8
+							val = mem64[src + i]
+							mem64[dst + i] = val
+							i += 8
+							val = mem64[src + i]
+							mem64[dst + i] = val
+							i += 8
+							val = mem64[src + i]
+							mem64[dst + i] = val
+							i += 8
+						end
+						lim = len
+						lim &= -8
 						while i <u lim do
 							val = mem64[src + i]
 							mem64[dst + i] = val
@@ -664,6 +693,17 @@ contract cb_ops_1
 						t1 <<= 6
 						r0 = mem64[tbl + bt.ResTable.slots]
 						r0 += t1
+						if expect:32 ~= 0 then
+							// Fast path: 1 single 64-bit load proves alive (kind!=0), gen, AND kind!
+							t1:32 = expect:32
+							t1 <<= 32
+							t0 |= t1
+							t1 = mem64[r0 + bt.ResSlot.gen]
+							if t1 ~= t0 then
+								r0 = 0
+							end
+							ret
+						end
 						t1:32 = mem32[r0 + bt.ResSlot.flags]
 						t1:32 &= 1
 						if t1:32 == 0 then
@@ -673,14 +713,6 @@ contract cb_ops_1
 						t1:32 = mem32[r0 + bt.ResSlot.gen]
 						if t1:32 ~= t0:32 then
 							r0 = 0
-							ret
-						end
-						if expect:32 ~= 0 then
-							t1:32 = mem32[r0 + bt.ResSlot.kind]
-							if t1:32 ~= expect:32 then
-								r0 = 0
-								ret
-							end
 						end
 						ret
 					end

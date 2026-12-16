@@ -2,16 +2,16 @@
 
 module_version 1, 0, 0
 struct DrawUniforms, layout=c
-    mvp: u32[16] // hydro: [16]f32
-    model: u32[16] // hydro: [16]f32
-    base_color: u32[4] // hydro: f32x4
-    emissive_rough: u32[4] // hydro: f32x4
-    cam_pos_metal: u32[4] // hydro: f32x4
-    light_dir_int: u32[4] // hydro: f32x4
-    light_col_amb: u32[4] // hydro: f32x4
-    pt_pos_int: u32[4] // hydro: f32x4
-    pt_col_pad: u32[4] // hydro: f32x4
-    extra: u32[4] // hydro: u32x4
+	mvp: u32[16] // hydro: [16]f32
+	model: u32[16] // hydro: [16]f32
+	base_color: u32[4] // hydro: f32x4
+	emissive_rough: u32[4] // hydro: f32x4
+	cam_pos_metal: u32[4] // hydro: f32x4
+	light_dir_int: u32[4] // hydro: f32x4
+	light_col_amb: u32[4] // hydro: f32x4
+	pt_pos_int: u32[4] // hydro: f32x4
+	pt_col_pad: u32[4] // hydro: f32x4
+	extra: u32[4] // hydro: u32x4
 end
 assert DrawUniforms.SIZE == 256
 assert DrawUniforms.mvp == 0
@@ -26,18 +26,18 @@ assert DrawUniforms.pt_col_pad == 224
 assert DrawUniforms.extra == 240
 
 struct BasicLink, layout=c
-    color: u32[4] // hydro: f32x4
+	color: u32[4] // hydro: f32x4
 end
 assert BasicLink.SIZE == 16
 assert BasicLink.color == 0
 
 struct StandardLink, layout=c
-    wnx: u32 // hydro: f32
-    wny: u32 // hydro: f32
-    wnz: u32 // hydro: f32
-    wpx: u32 // hydro: f32
-    wpy: u32 // hydro: f32
-    wpz: u32 // hydro: f32
+	wnx: u32 // hydro: f32
+	wny: u32 // hydro: f32
+	wnz: u32 // hydro: f32
+	wpx: u32 // hydro: f32
+	wpy: u32 // hydro: f32
+	wpz: u32 // hydro: f32
 end
 assert StandardLink.SIZE == 24
 assert StandardLink.wnx == 0
@@ -48,723 +48,723 @@ assert StandardLink.wpy == 16
 assert StandardLink.wpz == 20
 
 shader vertex basic_vs
-    uniform u_0 @ 0
-    uniform u_1 @ 1
-    uniform u_2 @ 2
-    uniform u_3 @ 3
-    uniform u_4 @ 4
-    uniform u_5 @ 5
-    uniform u_6 @ 6
-    uniform u_7 @ 7
-    uniform u_8 @ 8
-    uniform u_9 @ 9
-    uniform u_10 @ 10
-    uniform u_11 @ 11
-    uniform u_12 @ 12
-    uniform u_13 @ 13
-    uniform u_14 @ 14
-    uniform u_15 @ 15
-    uniform u_16 @ 16
-    uniform u_17 @ 17
-    uniform u_18 @ 18
-    uniform u_19 @ 19
-    uniform u_20 @ 20
-    uniform u_21 @ 21
-    uniform u_22 @ 22
-    uniform u_23 @ 23
-    uniform u_24 @ 24
-    uniform u_25 @ 25
-    uniform u_26 @ 26
-    uniform u_27 @ 27
-    uniform u_28 @ 28
-    uniform u_29 @ 29
-    uniform u_30 @ 30
-    uniform u_31 @ 31
-    uniform u_32 @ 32
-    uniform u_33 @ 33
-    uniform u_34 @ 34
-    uniform u_35 @ 35
-    uniform u_36 @ 36
-    uniform u_37 @ 37
-    uniform u_38 @ 38
-    uniform u_39 @ 39
-    uniform u_40 @ 40
-    uniform u_41 @ 41
-    uniform u_42 @ 42
-    uniform u_43 @ 43
-    uniform u_44 @ 44
-    uniform u_45 @ 45
-    uniform u_46 @ 46
-    uniform u_47 @ 47
-    uniform u_48 @ 48
-    uniform u_49 @ 49
-    uniform u_50 @ 50
-    uniform u_51 @ 51
-    uniform u_52 @ 52
-    uniform u_53 @ 53
-    uniform u_54 @ 54
-    uniform u_55 @ 55
-    uniform u_56 @ 56
-    uniform u_57 @ 57
-    uniform u_58 @ 58
-    uniform u_59 @ 59
-    uniform u_60 @ 60
-    uniform u_61 @ 61
-    uniform u_62 @ 62
-    uniform u_63 @ 63
-    v0 = in_pos.x
-    v1 = in_pos.y
-    v2 = in_pos.z
-    v3 = in_pos.w
-    v13 = u_0
-    v12 = fmul(v13, v0)
-    v4 = v12
-    v13 = u_1
-    v12 = fma(v13, v1, v4)
-    v4 = v12
-    v13 = u_2
-    v12 = fma(v13, v2, v4)
-    v4 = v12
-    v13 = u_3
-    v12 = fma(v13, v3, v4)
-    v4 = v12
-    v13 = u_4
-    v12 = fmul(v13, v0)
-    v5 = v12
-    v13 = u_5
-    v12 = fma(v13, v1, v5)
-    v5 = v12
-    v13 = u_6
-    v12 = fma(v13, v2, v5)
-    v5 = v12
-    v13 = u_7
-    v12 = fma(v13, v3, v5)
-    v5 = v12
-    v13 = u_8
-    v12 = fmul(v13, v0)
-    v6 = v12
-    v13 = u_9
-    v12 = fma(v13, v1, v6)
-    v6 = v12
-    v13 = u_10
-    v12 = fma(v13, v2, v6)
-    v6 = v12
-    v13 = u_11
-    v12 = fma(v13, v3, v6)
-    v6 = v12
-    v13 = u_12
-    v12 = fmul(v13, v0)
-    v7 = v12
-    v13 = u_13
-    v12 = fma(v13, v1, v7)
-    v7 = v12
-    v13 = u_14
-    v12 = fma(v13, v2, v7)
-    v7 = v12
-    v13 = u_15
-    v12 = fma(v13, v3, v7)
-    v7 = v12
-    v12 = u_32
-    v13 = u_33
-    v14 = u_34
-    v15 = u_35
-    v8 = v12
-    v9 = v13
-    v10 = v14
-    v11 = v15
-    end_shader
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	v0 = in_pos.x
+	v1 = in_pos.y
+	v2 = in_pos.z
+	v3 = in_pos.w
+	v13 = u_0
+	v12 = fmul(v13, v0)
+	v4 = v12
+	v13 = u_1
+	v12 = fma(v13, v1, v4)
+	v4 = v12
+	v13 = u_2
+	v12 = fma(v13, v2, v4)
+	v4 = v12
+	v13 = u_3
+	v12 = fma(v13, v3, v4)
+	v4 = v12
+	v13 = u_4
+	v12 = fmul(v13, v0)
+	v5 = v12
+	v13 = u_5
+	v12 = fma(v13, v1, v5)
+	v5 = v12
+	v13 = u_6
+	v12 = fma(v13, v2, v5)
+	v5 = v12
+	v13 = u_7
+	v12 = fma(v13, v3, v5)
+	v5 = v12
+	v13 = u_8
+	v12 = fmul(v13, v0)
+	v6 = v12
+	v13 = u_9
+	v12 = fma(v13, v1, v6)
+	v6 = v12
+	v13 = u_10
+	v12 = fma(v13, v2, v6)
+	v6 = v12
+	v13 = u_11
+	v12 = fma(v13, v3, v6)
+	v6 = v12
+	v13 = u_12
+	v12 = fmul(v13, v0)
+	v7 = v12
+	v13 = u_13
+	v12 = fma(v13, v1, v7)
+	v7 = v12
+	v13 = u_14
+	v12 = fma(v13, v2, v7)
+	v7 = v12
+	v13 = u_15
+	v12 = fma(v13, v3, v7)
+	v7 = v12
+	v12 = u_32
+	v13 = u_33
+	v14 = u_34
+	v15 = u_35
+	v8 = v12
+	v9 = v13
+	v10 = v14
+	v11 = v15
+	end_shader
 end
 
 shader fragment basic_fs
-    mrt 0, rgba
-    v4 = bary(0)
-    v5 = bary(1)
-    v6 = bary(2)
-    v7 = bary_last(3)
-    v8 = v4
-    v9 = v5
-    v10 = v6
-    v11 = v7
-    v0 = v8
-    v1 = v9
-    v2 = v10
-    v3 = v11
-    end_shader
+	mrt 0, rgba
+	v4 = bary(0)
+	v5 = bary(1)
+	v6 = bary(2)
+	v7 = bary_last(3)
+	v8 = v4
+	v9 = v5
+	v10 = v6
+	v11 = v7
+	v0 = v8
+	v1 = v9
+	v2 = v10
+	v3 = v11
+	end_shader
 end
 
 shader vertex standard_vs
-    uniform u_0 @ 0
-    uniform u_1 @ 1
-    uniform u_2 @ 2
-    uniform u_3 @ 3
-    uniform u_4 @ 4
-    uniform u_5 @ 5
-    uniform u_6 @ 6
-    uniform u_7 @ 7
-    uniform u_8 @ 8
-    uniform u_9 @ 9
-    uniform u_10 @ 10
-    uniform u_11 @ 11
-    uniform u_12 @ 12
-    uniform u_13 @ 13
-    uniform u_14 @ 14
-    uniform u_15 @ 15
-    uniform u_16 @ 16
-    uniform u_17 @ 17
-    uniform u_18 @ 18
-    uniform u_19 @ 19
-    uniform u_20 @ 20
-    uniform u_21 @ 21
-    uniform u_22 @ 22
-    uniform u_23 @ 23
-    uniform u_24 @ 24
-    uniform u_25 @ 25
-    uniform u_26 @ 26
-    uniform u_27 @ 27
-    uniform u_28 @ 28
-    uniform u_29 @ 29
-    uniform u_30 @ 30
-    uniform u_31 @ 31
-    uniform u_32 @ 32
-    uniform u_33 @ 33
-    uniform u_34 @ 34
-    uniform u_35 @ 35
-    uniform u_36 @ 36
-    uniform u_37 @ 37
-    uniform u_38 @ 38
-    uniform u_39 @ 39
-    uniform u_40 @ 40
-    uniform u_41 @ 41
-    uniform u_42 @ 42
-    uniform u_43 @ 43
-    uniform u_44 @ 44
-    uniform u_45 @ 45
-    uniform u_46 @ 46
-    uniform u_47 @ 47
-    uniform u_48 @ 48
-    uniform u_49 @ 49
-    uniform u_50 @ 50
-    uniform u_51 @ 51
-    uniform u_52 @ 52
-    uniform u_53 @ 53
-    uniform u_54 @ 54
-    uniform u_55 @ 55
-    uniform u_56 @ 56
-    uniform u_57 @ 57
-    uniform u_58 @ 58
-    uniform u_59 @ 59
-    uniform u_60 @ 60
-    uniform u_61 @ 61
-    uniform u_62 @ 62
-    uniform u_63 @ 63
-    v14 = in_col.x
-    v0 = v14
-    v14 = in_col.y
-    v1 = v14
-    v14 = in_col.z
-    v2 = v14
-    v15 = u_16
-    v14 = fmul(v15, v0)
-    v4 = v14
-    v15 = u_17
-    v14 = fma(v15, v1, v4)
-    v4 = v14
-    v15 = u_18
-    v14 = fma(v15, v2, v4)
-    v4 = v14
-    v15 = u_20
-    v14 = fmul(v15, v0)
-    v5 = v14
-    v15 = u_21
-    v14 = fma(v15, v1, v5)
-    v5 = v14
-    v15 = u_22
-    v14 = fma(v15, v2, v5)
-    v5 = v14
-    v15 = u_24
-    v14 = fmul(v15, v0)
-    v6 = v14
-    v15 = u_25
-    v14 = fma(v15, v1, v6)
-    v6 = v14
-    v15 = u_26
-    v14 = fma(v15, v2, v6)
-    v6 = v14
-    v14 = v4
-    v8 = v14
-    v14 = v5
-    v9 = v14
-    v14 = v6
-    v10 = v14
-    v14 = in_pos.x
-    v0 = v14
-    v14 = in_pos.y
-    v1 = v14
-    v14 = in_pos.z
-    v2 = v14
-    v14 = in_pos.w
-    v3 = v14
-    v15 = u_16
-    v14 = fmul(v15, v0)
-    v4 = v14
-    v15 = u_17
-    v14 = fma(v15, v1, v4)
-    v4 = v14
-    v15 = u_18
-    v14 = fma(v15, v2, v4)
-    v4 = v14
-    v15 = u_19
-    v14 = fma(v15, v3, v4)
-    v4 = v14
-    v15 = u_20
-    v14 = fmul(v15, v0)
-    v5 = v14
-    v15 = u_21
-    v14 = fma(v15, v1, v5)
-    v5 = v14
-    v15 = u_22
-    v14 = fma(v15, v2, v5)
-    v5 = v14
-    v15 = u_23
-    v14 = fma(v15, v3, v5)
-    v5 = v14
-    v15 = u_24
-    v14 = fmul(v15, v0)
-    v6 = v14
-    v15 = u_25
-    v14 = fma(v15, v1, v6)
-    v6 = v14
-    v15 = u_26
-    v14 = fma(v15, v2, v6)
-    v6 = v14
-    v15 = u_27
-    v14 = fma(v15, v3, v6)
-    v6 = v14
-    v14 = v4
-    v11 = v14
-    v14 = v5
-    v12 = v14
-    v14 = v6
-    v13 = v14
-    v15 = u_0
-    v14 = fmul(v15, v0)
-    v4 = v14
-    v15 = u_1
-    v14 = fma(v15, v1, v4)
-    v4 = v14
-    v15 = u_2
-    v14 = fma(v15, v2, v4)
-    v4 = v14
-    v15 = u_3
-    v14 = fma(v15, v3, v4)
-    v4 = v14
-    v15 = u_4
-    v14 = fmul(v15, v0)
-    v5 = v14
-    v15 = u_5
-    v14 = fma(v15, v1, v5)
-    v5 = v14
-    v15 = u_6
-    v14 = fma(v15, v2, v5)
-    v5 = v14
-    v15 = u_7
-    v14 = fma(v15, v3, v5)
-    v5 = v14
-    v15 = u_8
-    v14 = fmul(v15, v0)
-    v6 = v14
-    v15 = u_9
-    v14 = fma(v15, v1, v6)
-    v6 = v14
-    v15 = u_10
-    v14 = fma(v15, v2, v6)
-    v6 = v14
-    v15 = u_11
-    v14 = fma(v15, v3, v6)
-    v6 = v14
-    v15 = u_12
-    v14 = fmul(v15, v0)
-    v7 = v14
-    v15 = u_13
-    v14 = fma(v15, v1, v7)
-    v7 = v14
-    v15 = u_14
-    v14 = fma(v15, v2, v7)
-    v7 = v14
-    v15 = u_15
-    v14 = fma(v15, v3, v7)
-    v7 = v14
-    end_shader
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	v14 = in_col.x
+	v0 = v14
+	v14 = in_col.y
+	v1 = v14
+	v14 = in_col.z
+	v2 = v14
+	v15 = u_16
+	v14 = fmul(v15, v0)
+	v4 = v14
+	v15 = u_17
+	v14 = fma(v15, v1, v4)
+	v4 = v14
+	v15 = u_18
+	v14 = fma(v15, v2, v4)
+	v4 = v14
+	v15 = u_20
+	v14 = fmul(v15, v0)
+	v5 = v14
+	v15 = u_21
+	v14 = fma(v15, v1, v5)
+	v5 = v14
+	v15 = u_22
+	v14 = fma(v15, v2, v5)
+	v5 = v14
+	v15 = u_24
+	v14 = fmul(v15, v0)
+	v6 = v14
+	v15 = u_25
+	v14 = fma(v15, v1, v6)
+	v6 = v14
+	v15 = u_26
+	v14 = fma(v15, v2, v6)
+	v6 = v14
+	v14 = v4
+	v8 = v14
+	v14 = v5
+	v9 = v14
+	v14 = v6
+	v10 = v14
+	v14 = in_pos.x
+	v0 = v14
+	v14 = in_pos.y
+	v1 = v14
+	v14 = in_pos.z
+	v2 = v14
+	v14 = in_pos.w
+	v3 = v14
+	v15 = u_16
+	v14 = fmul(v15, v0)
+	v4 = v14
+	v15 = u_17
+	v14 = fma(v15, v1, v4)
+	v4 = v14
+	v15 = u_18
+	v14 = fma(v15, v2, v4)
+	v4 = v14
+	v15 = u_19
+	v14 = fma(v15, v3, v4)
+	v4 = v14
+	v15 = u_20
+	v14 = fmul(v15, v0)
+	v5 = v14
+	v15 = u_21
+	v14 = fma(v15, v1, v5)
+	v5 = v14
+	v15 = u_22
+	v14 = fma(v15, v2, v5)
+	v5 = v14
+	v15 = u_23
+	v14 = fma(v15, v3, v5)
+	v5 = v14
+	v15 = u_24
+	v14 = fmul(v15, v0)
+	v6 = v14
+	v15 = u_25
+	v14 = fma(v15, v1, v6)
+	v6 = v14
+	v15 = u_26
+	v14 = fma(v15, v2, v6)
+	v6 = v14
+	v15 = u_27
+	v14 = fma(v15, v3, v6)
+	v6 = v14
+	v14 = v4
+	v11 = v14
+	v14 = v5
+	v12 = v14
+	v14 = v6
+	v13 = v14
+	v15 = u_0
+	v14 = fmul(v15, v0)
+	v4 = v14
+	v15 = u_1
+	v14 = fma(v15, v1, v4)
+	v4 = v14
+	v15 = u_2
+	v14 = fma(v15, v2, v4)
+	v4 = v14
+	v15 = u_3
+	v14 = fma(v15, v3, v4)
+	v4 = v14
+	v15 = u_4
+	v14 = fmul(v15, v0)
+	v5 = v14
+	v15 = u_5
+	v14 = fma(v15, v1, v5)
+	v5 = v14
+	v15 = u_6
+	v14 = fma(v15, v2, v5)
+	v5 = v14
+	v15 = u_7
+	v14 = fma(v15, v3, v5)
+	v5 = v14
+	v15 = u_8
+	v14 = fmul(v15, v0)
+	v6 = v14
+	v15 = u_9
+	v14 = fma(v15, v1, v6)
+	v6 = v14
+	v15 = u_10
+	v14 = fma(v15, v2, v6)
+	v6 = v14
+	v15 = u_11
+	v14 = fma(v15, v3, v6)
+	v6 = v14
+	v15 = u_12
+	v14 = fmul(v15, v0)
+	v7 = v14
+	v15 = u_13
+	v14 = fma(v15, v1, v7)
+	v7 = v14
+	v15 = u_14
+	v14 = fma(v15, v2, v7)
+	v7 = v14
+	v15 = u_15
+	v14 = fma(v15, v3, v7)
+	v7 = v14
+	end_shader
 end
 
 shader fragment standard_fs
-    uniform u_0 @ 0
-    uniform u_1 @ 1
-    uniform u_2 @ 2
-    uniform u_3 @ 3
-    uniform u_4 @ 4
-    uniform u_5 @ 5
-    uniform u_6 @ 6
-    uniform u_7 @ 7
-    uniform u_8 @ 8
-    uniform u_9 @ 9
-    uniform u_10 @ 10
-    uniform u_11 @ 11
-    uniform u_12 @ 12
-    uniform u_13 @ 13
-    uniform u_14 @ 14
-    uniform u_15 @ 15
-    uniform u_16 @ 16
-    uniform u_17 @ 17
-    uniform u_18 @ 18
-    uniform u_19 @ 19
-    uniform u_20 @ 20
-    uniform u_21 @ 21
-    uniform u_22 @ 22
-    uniform u_23 @ 23
-    uniform u_24 @ 24
-    uniform u_25 @ 25
-    uniform u_26 @ 26
-    uniform u_27 @ 27
-    uniform u_28 @ 28
-    uniform u_29 @ 29
-    uniform u_30 @ 30
-    uniform u_31 @ 31
-    uniform u_32 @ 32
-    uniform u_33 @ 33
-    uniform u_34 @ 34
-    uniform u_35 @ 35
-    uniform u_36 @ 36
-    uniform u_37 @ 37
-    uniform u_38 @ 38
-    uniform u_39 @ 39
-    uniform u_40 @ 40
-    uniform u_41 @ 41
-    uniform u_42 @ 42
-    uniform u_43 @ 43
-    uniform u_44 @ 44
-    uniform u_45 @ 45
-    uniform u_46 @ 46
-    uniform u_47 @ 47
-    uniform u_48 @ 48
-    uniform u_49 @ 49
-    uniform u_50 @ 50
-    uniform u_51 @ 51
-    uniform u_52 @ 52
-    uniform u_53 @ 53
-    uniform u_54 @ 54
-    uniform u_55 @ 55
-    uniform u_56 @ 56
-    uniform u_57 @ 57
-    uniform u_58 @ 58
-    uniform u_59 @ 59
-    uniform u_60 @ 60
-    uniform u_61 @ 61
-    uniform u_62 @ 62
-    uniform u_63 @ 63
-    mrt 0, rgba
-    v4 = bary(0)
-    v5 = bary(1)
-    v6 = bary(2)
-    v7 = bary(3)
-    v8 = bary(4)
-    v9 = bary_last(5)
-    v10 = fmul(v4, v4)
-    v10 = fma(v5, v5, v10)
-    v10 = fma(v6, v6, v10)
-    v14 = 925353388
-    v10 = fmax(v10, v14)
-    v14 = v10
-    v10 = frsq(v14)
-    v15 = u_40
-    v14 = fsub(v15, v7)
-    v0 = v14
-    v15 = u_41
-    v14 = fsub(v15, v8)
-    v1 = v14
-    v15 = u_42
-    v14 = fsub(v15, v9)
-    v2 = v14
-    v14 = fmul(v0, v0)
-    v3 = v14
-    v14 = fma(v1, v1, v3)
-    v3 = v14
-    v14 = fma(v2, v2, v3)
-    v3 = v14
-    v15 = 925353388
-    v14 = fmax(v3, v15)
-    v3 = v14
-    v15 = v3
-    v14 = frsq(v15)
-    v3 = v14
-    v14 = fmul(v0, v3)
-    v0 = v14
-    v14 = fmul(v1, v3)
-    v1 = v14
-    v14 = fmul(v2, v3)
-    v2 = v14
-    v11 = fmul(v4, v0)
-    v11 = fma(v5, v1, v11)
-    v11 = fma(v6, v2, v11)
-    v11 = fmul(v11, v10)
-    v14 = 0
-    v11 = fmax(v11, v14)
-    v14 = 1065353216
-    v11 = fsub(v14, v11)
-    v11 = fmul(v11, v11)
-    v14 = 1043878380
-    v11 = fmul(v11, v14)
-    v14 = u_44
-    v12 = fmul(v4, v14)
-    v14 = u_45
-    v12 = fma(v5, v14, v12)
-    v14 = u_46
-    v12 = fma(v6, v14, v12)
-    v12 = fmul(v12, v10)
-    v14 = 0
-    v12 = fmax(v12, v14)
-    v14 = u_47
-    v12 = fmul(v12, v14)
-    v15 = u_44
-    v14 = fadd(v0, v15)
-    v0 = v14
-    v15 = u_45
-    v14 = fadd(v1, v15)
-    v1 = v14
-    v15 = u_46
-    v14 = fadd(v2, v15)
-    v2 = v14
-    v14 = fmul(v0, v0)
-    v3 = v14
-    v14 = fma(v1, v1, v3)
-    v3 = v14
-    v14 = fma(v2, v2, v3)
-    v3 = v14
-    v15 = 925353388
-    v14 = fmax(v3, v15)
-    v3 = v14
-    v15 = v3
-    v14 = frsq(v15)
-    v3 = v14
-    v13 = fmul(v4, v0)
-    v13 = fma(v5, v1, v13)
-    v13 = fma(v6, v2, v13)
-    v13 = fmul(v13, v10)
-    v13 = fmul(v13, v3)
-    v14 = 0
-    v13 = fmax(v13, v14)
-    v13 = fmul(v13, v13)
-    v13 = fmul(v13, v13)
-    v13 = fmul(v13, v13)
-    v14 = u_39
-    v0 = v14
-    v15 = 1034147594
-    v14 = fmax(v0, v15)
-    v0 = v14
-    v14 = fmul(v13, v13)
-    v3 = v14
-    v14 = fmul(v3, v3)
-    v3 = v14
-    v15 = 1065353216
-    v14 = fsub(v15, v0)
-    v1 = v14
-    v13 = fmul(v13, v0)
-    v13 = fma(v1, v3, v13)
-    v15 = 1068289229
-    v14 = fsub(v15, v0)
-    v1 = v14
-    v13 = fmul(v13, v1)
-    v13 = fmul(v13, v12)
-    v14 = u_43
-    v0 = v14
-    v15 = 1060655596
-    v14 = fmul(v0, v15)
-    v0 = v14
-    v15 = 1065353216
-    v14 = fsub(v15, v0)
-    v0 = v14
-    v12 = fmul(v12, v0)
-    v14 = u_55
-    v3 = v14
-    v14 = 0
-    if f32 v3 > v14 then
-        v15 = u_52
-        v14 = fsub(v15, v7)
-        v0 = v14
-        v15 = u_53
-        v14 = fsub(v15, v8)
-        v1 = v14
-        v15 = u_54
-        v14 = fsub(v15, v9)
-        v2 = v14
-        v14 = fmul(v0, v0)
-        v3 = v14
-        v14 = fma(v1, v1, v3)
-        v3 = v14
-        v14 = fma(v2, v2, v3)
-        v3 = v14
-        v14 = fmul(v4, v0)
-        v0 = v14
-        v14 = fma(v5, v1, v0)
-        v0 = v14
-        v14 = fma(v6, v2, v0)
-        v0 = v14
-        v14 = fmul(v0, v10)
-        v0 = v14
-        v15 = 925353388
-        v14 = fmax(v3, v15)
-        v1 = v14
-        v15 = v1
-        v14 = frsq(v15)
-        v1 = v14
-        v14 = fmul(v0, v1)
-        v0 = v14
-        v15 = 0
-        v14 = fmax(v0, v15)
-        v0 = v14
-        v15 = 1039516303
-        v14 = fmul(v3, v15)
-        v1 = v14
-        v15 = 1065353216
-        v14 = fadd(v1, v15)
-        v1 = v14
-        v15 = v1
-        v14 = frcp(v15)
-        v1 = v14
-        v15 = u_55
-        v14 = fmul(v1, v15)
-        v1 = v14
-        v14 = fmul(v0, v1)
-        v3 = v14
-        v14 = u_43
-        v1 = v14
-        v15 = 1060655596
-        v14 = fmul(v1, v15)
-        v1 = v14
-        v15 = 1065353216
-        v14 = fsub(v15, v1)
-        v1 = v14
-        v14 = fmul(v3, v1)
-        v3 = v14
-        v15 = u_56
-        v14 = fmul(v15, v3)
-        v0 = v14
-        v15 = u_57
-        v14 = fmul(v15, v3)
-        v1 = v14
-        v15 = u_58
-        v14 = fmul(v15, v3)
-        v2 = v14
-    else
-        v14 = 0
-        v0 = v14
-        v14 = 0
-        v1 = v14
-        v14 = 0
-        v2 = v14
-    end
-    v10 = fmul(v5, v10)
-    v14 = 0
-    v10 = fmax(v10, v14)
-    v14 = 1041194025
-    v10 = fmul(v10, v14)
-    v14 = u_51
-    v10 = fadd(v10, v14)
-    v14 = fadd(v0, v10)
-    v0 = v14
-    v14 = fadd(v1, v10)
-    v1 = v14
-    v14 = fadd(v2, v10)
-    v2 = v14
-    v10 = u_43
-    v14 = 1034147594
-    v10 = fmul(v10, v14)
-    v14 = 1034147594
-    v10 = fsub(v14, v10)
-    v14 = u_32
-    v3 = v14
-    v15 = u_43
-    v14 = fma(v3, v15, v10)
-    v3 = v14
-    v15 = u_48
-    v14 = fma(v15, v12, v0)
-    v0 = v14
-    v15 = u_32
-    v14 = fmul(v0, v15)
-    v0 = v14
-    v14 = fma(v3, v11, v0)
-    v0 = v14
-    v14 = fmul(v3, v13)
-    v3 = v14
-    v15 = u_48
-    v14 = fma(v3, v15, v0)
-    v0 = v14
-    v15 = u_36
-    v14 = fadd(v0, v15)
-    v0 = v14
-    v14 = u_33
-    v3 = v14
-    v15 = u_43
-    v14 = fma(v3, v15, v10)
-    v3 = v14
-    v15 = u_49
-    v14 = fma(v15, v12, v1)
-    v1 = v14
-    v15 = u_33
-    v14 = fmul(v1, v15)
-    v1 = v14
-    v14 = fma(v3, v11, v1)
-    v1 = v14
-    v14 = fmul(v3, v13)
-    v3 = v14
-    v15 = u_49
-    v14 = fma(v3, v15, v1)
-    v1 = v14
-    v15 = u_37
-    v14 = fadd(v1, v15)
-    v1 = v14
-    v14 = u_34
-    v3 = v14
-    v15 = u_43
-    v14 = fma(v3, v15, v10)
-    v3 = v14
-    v15 = u_50
-    v14 = fma(v15, v12, v2)
-    v2 = v14
-    v15 = u_34
-    v14 = fmul(v2, v15)
-    v2 = v14
-    v14 = fma(v3, v11, v2)
-    v2 = v14
-    v14 = fmul(v3, v13)
-    v3 = v14
-    v15 = u_50
-    v14 = fma(v3, v15, v2)
-    v2 = v14
-    v15 = u_38
-    v14 = fadd(v2, v15)
-    v2 = v14
-    v14 = 1065353216
-    v10 = fadd(v0, v14)
-    v14 = 1065353216
-    v12 = fadd(v1, v14)
-    v14 = 1065353216
-    v11 = fadd(v2, v14)
-    v14 = v10
-    v10 = frcp(v14)
-    v14 = v12
-    v12 = frcp(v14)
-    v14 = v11
-    v11 = frcp(v14)
-    v14 = fmul(v0, v10)
-    v0 = v14
-    v14 = fmul(v1, v12)
-    v1 = v14
-    v14 = fmul(v2, v11)
-    v2 = v14
-    v14 = u_35
-    v3 = v14
-    end_shader
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	mrt 0, rgba
+	v4 = bary(0)
+	v5 = bary(1)
+	v6 = bary(2)
+	v7 = bary(3)
+	v8 = bary(4)
+	v9 = bary_last(5)
+	v10 = fmul(v4, v4)
+	v10 = fma(v5, v5, v10)
+	v10 = fma(v6, v6, v10)
+	v14 = 925353388
+	v10 = fmax(v10, v14)
+	v14 = v10
+	v10 = frsq(v14)
+	v15 = u_40
+	v14 = fsub(v15, v7)
+	v0 = v14
+	v15 = u_41
+	v14 = fsub(v15, v8)
+	v1 = v14
+	v15 = u_42
+	v14 = fsub(v15, v9)
+	v2 = v14
+	v14 = fmul(v0, v0)
+	v3 = v14
+	v14 = fma(v1, v1, v3)
+	v3 = v14
+	v14 = fma(v2, v2, v3)
+	v3 = v14
+	v15 = 925353388
+	v14 = fmax(v3, v15)
+	v3 = v14
+	v15 = v3
+	v14 = frsq(v15)
+	v3 = v14
+	v14 = fmul(v0, v3)
+	v0 = v14
+	v14 = fmul(v1, v3)
+	v1 = v14
+	v14 = fmul(v2, v3)
+	v2 = v14
+	v11 = fmul(v4, v0)
+	v11 = fma(v5, v1, v11)
+	v11 = fma(v6, v2, v11)
+	v11 = fmul(v11, v10)
+	v14 = 0
+	v11 = fmax(v11, v14)
+	v14 = 1065353216
+	v11 = fsub(v14, v11)
+	v11 = fmul(v11, v11)
+	v14 = 1043878380
+	v11 = fmul(v11, v14)
+	v14 = u_44
+	v12 = fmul(v4, v14)
+	v14 = u_45
+	v12 = fma(v5, v14, v12)
+	v14 = u_46
+	v12 = fma(v6, v14, v12)
+	v12 = fmul(v12, v10)
+	v14 = 0
+	v12 = fmax(v12, v14)
+	v14 = u_47
+	v12 = fmul(v12, v14)
+	v15 = u_44
+	v14 = fadd(v0, v15)
+	v0 = v14
+	v15 = u_45
+	v14 = fadd(v1, v15)
+	v1 = v14
+	v15 = u_46
+	v14 = fadd(v2, v15)
+	v2 = v14
+	v14 = fmul(v0, v0)
+	v3 = v14
+	v14 = fma(v1, v1, v3)
+	v3 = v14
+	v14 = fma(v2, v2, v3)
+	v3 = v14
+	v15 = 925353388
+	v14 = fmax(v3, v15)
+	v3 = v14
+	v15 = v3
+	v14 = frsq(v15)
+	v3 = v14
+	v13 = fmul(v4, v0)
+	v13 = fma(v5, v1, v13)
+	v13 = fma(v6, v2, v13)
+	v13 = fmul(v13, v10)
+	v13 = fmul(v13, v3)
+	v14 = 0
+	v13 = fmax(v13, v14)
+	v13 = fmul(v13, v13)
+	v13 = fmul(v13, v13)
+	v13 = fmul(v13, v13)
+	v14 = u_39
+	v0 = v14
+	v15 = 1034147594
+	v14 = fmax(v0, v15)
+	v0 = v14
+	v14 = fmul(v13, v13)
+	v3 = v14
+	v14 = fmul(v3, v3)
+	v3 = v14
+	v15 = 1065353216
+	v14 = fsub(v15, v0)
+	v1 = v14
+	v13 = fmul(v13, v0)
+	v13 = fma(v1, v3, v13)
+	v15 = 1068289229
+	v14 = fsub(v15, v0)
+	v1 = v14
+	v13 = fmul(v13, v1)
+	v13 = fmul(v13, v12)
+	v14 = u_43
+	v0 = v14
+	v15 = 1060655596
+	v14 = fmul(v0, v15)
+	v0 = v14
+	v15 = 1065353216
+	v14 = fsub(v15, v0)
+	v0 = v14
+	v12 = fmul(v12, v0)
+	v14 = u_55
+	v3 = v14
+	v14 = 0
+	if f32 v3 > v14 then
+		v15 = u_52
+		v14 = fsub(v15, v7)
+		v0 = v14
+		v15 = u_53
+		v14 = fsub(v15, v8)
+		v1 = v14
+		v15 = u_54
+		v14 = fsub(v15, v9)
+		v2 = v14
+		v14 = fmul(v0, v0)
+		v3 = v14
+		v14 = fma(v1, v1, v3)
+		v3 = v14
+		v14 = fma(v2, v2, v3)
+		v3 = v14
+		v14 = fmul(v4, v0)
+		v0 = v14
+		v14 = fma(v5, v1, v0)
+		v0 = v14
+		v14 = fma(v6, v2, v0)
+		v0 = v14
+		v14 = fmul(v0, v10)
+		v0 = v14
+		v15 = 925353388
+		v14 = fmax(v3, v15)
+		v1 = v14
+		v15 = v1
+		v14 = frsq(v15)
+		v1 = v14
+		v14 = fmul(v0, v1)
+		v0 = v14
+		v15 = 0
+		v14 = fmax(v0, v15)
+		v0 = v14
+		v15 = 1039516303
+		v14 = fmul(v3, v15)
+		v1 = v14
+		v15 = 1065353216
+		v14 = fadd(v1, v15)
+		v1 = v14
+		v15 = v1
+		v14 = frcp(v15)
+		v1 = v14
+		v15 = u_55
+		v14 = fmul(v1, v15)
+		v1 = v14
+		v14 = fmul(v0, v1)
+		v3 = v14
+		v14 = u_43
+		v1 = v14
+		v15 = 1060655596
+		v14 = fmul(v1, v15)
+		v1 = v14
+		v15 = 1065353216
+		v14 = fsub(v15, v1)
+		v1 = v14
+		v14 = fmul(v3, v1)
+		v3 = v14
+		v15 = u_56
+		v14 = fmul(v15, v3)
+		v0 = v14
+		v15 = u_57
+		v14 = fmul(v15, v3)
+		v1 = v14
+		v15 = u_58
+		v14 = fmul(v15, v3)
+		v2 = v14
+	else
+		v14 = 0
+		v0 = v14
+		v14 = 0
+		v1 = v14
+		v14 = 0
+		v2 = v14
+	end
+	v10 = fmul(v5, v10)
+	v14 = 0
+	v10 = fmax(v10, v14)
+	v14 = 1041194025
+	v10 = fmul(v10, v14)
+	v14 = u_51
+	v10 = fadd(v10, v14)
+	v14 = fadd(v0, v10)
+	v0 = v14
+	v14 = fadd(v1, v10)
+	v1 = v14
+	v14 = fadd(v2, v10)
+	v2 = v14
+	v10 = u_43
+	v14 = 1034147594
+	v10 = fmul(v10, v14)
+	v14 = 1034147594
+	v10 = fsub(v14, v10)
+	v14 = u_32
+	v3 = v14
+	v15 = u_43
+	v14 = fma(v3, v15, v10)
+	v3 = v14
+	v15 = u_48
+	v14 = fma(v15, v12, v0)
+	v0 = v14
+	v15 = u_32
+	v14 = fmul(v0, v15)
+	v0 = v14
+	v14 = fma(v3, v11, v0)
+	v0 = v14
+	v14 = fmul(v3, v13)
+	v3 = v14
+	v15 = u_48
+	v14 = fma(v3, v15, v0)
+	v0 = v14
+	v15 = u_36
+	v14 = fadd(v0, v15)
+	v0 = v14
+	v14 = u_33
+	v3 = v14
+	v15 = u_43
+	v14 = fma(v3, v15, v10)
+	v3 = v14
+	v15 = u_49
+	v14 = fma(v15, v12, v1)
+	v1 = v14
+	v15 = u_33
+	v14 = fmul(v1, v15)
+	v1 = v14
+	v14 = fma(v3, v11, v1)
+	v1 = v14
+	v14 = fmul(v3, v13)
+	v3 = v14
+	v15 = u_49
+	v14 = fma(v3, v15, v1)
+	v1 = v14
+	v15 = u_37
+	v14 = fadd(v1, v15)
+	v1 = v14
+	v14 = u_34
+	v3 = v14
+	v15 = u_43
+	v14 = fma(v3, v15, v10)
+	v3 = v14
+	v15 = u_50
+	v14 = fma(v15, v12, v2)
+	v2 = v14
+	v15 = u_34
+	v14 = fmul(v2, v15)
+	v2 = v14
+	v14 = fma(v3, v11, v2)
+	v2 = v14
+	v14 = fmul(v3, v13)
+	v3 = v14
+	v15 = u_50
+	v14 = fma(v3, v15, v2)
+	v2 = v14
+	v15 = u_38
+	v14 = fadd(v2, v15)
+	v2 = v14
+	v14 = 1065353216
+	v10 = fadd(v0, v14)
+	v14 = 1065353216
+	v12 = fadd(v1, v14)
+	v14 = 1065353216
+	v11 = fadd(v2, v14)
+	v14 = v10
+	v10 = frcp(v14)
+	v14 = v12
+	v12 = frcp(v14)
+	v14 = v11
+	v11 = frcp(v14)
+	v14 = fmul(v0, v10)
+	v0 = v14
+	v14 = fmul(v1, v12)
+	v1 = v14
+	v14 = fmul(v2, v11)
+	v2 = v14
+	v14 = u_35
+	v3 = v14
+	end_shader
 end
 
 // @hydro-provenance v1

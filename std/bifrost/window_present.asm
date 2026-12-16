@@ -127,13 +127,19 @@ present_window_packed:
 			.rlp:
 			t0:32 = mem32[stack + frame.h]
 			if row:32 <u t0:32 then
-				// Copy row_b bytes from src to dst (4-byte aligned dwords)
+				// Copy row_b bytes from src to dst using 64-bit qwords (2x faster!) + 4B tail
 				t0 = mem64[stack + frame.src]
+				a1 = row_b
+				a1 &= -8
 				a0 = 0
-				while a0 <u row_b do
+				while a0 <u a1 do
+					t1 = mem64[t0 + a0]
+					mem64[dst + a0] = t1
+					a0 += 8
+				end
+				if a0 <u row_b then
 					t1:32 = mem32[t0 + a0]
 					mem32[dst + a0] = t1:32
-					a0 += 4
 				end
 				t1:32 = mem32[stack + frame.pitch]
 				t0 += t1

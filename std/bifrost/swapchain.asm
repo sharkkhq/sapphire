@@ -369,7 +369,33 @@ contract cb_present
 					end
 				end
 
-				// Pass 1 (0-wait Mailbox fast path): scan for FREE or already-signaled IN_FLIGHT slot
+				// Pass 0 (0-syscall pure-memory fast path): grab any FREE slot before invoking poll ioctls!
+				k = 0
+				.p0:
+				t0:32 = mem32[sc + bt.Swapchain.slot_count]
+				if k:32 >=u t0:32 then
+					goto .p1_init
+				end
+				t1:32 = mem32[sc + bt.Swapchain.cur_slot]
+				t1:32 += k:32
+				if t1:32 >=u t0:32 then
+					t1:32 -= t0:32
+				end
+				mem32[stack + frame.slot_idx] = t1:32
+				movi @t0, bt.SwapSlot.SIZE
+				sl = t1
+				sl *= t0
+				t0 = mem64[sc + bt.Swapchain.slots]
+				sl += t0
+				t0:32 = mem32[sl + bt.SwapSlot.state]
+				if t0:32 == bt.SwapSlotState.FREE then
+					goto .got
+				end
+				k:32 += 1
+				goto .p0
+
+				// Pass 1 (0-wait Mailbox fast path): poll IN_FLIGHT slots for already-signaled fence
+				.p1_init:
 				k = 0
 				.p1:
 				t0:32 = mem32[sc + bt.Swapchain.slot_count]
@@ -388,9 +414,6 @@ contract cb_present
 				t0 = mem64[sc + bt.Swapchain.slots]
 				sl += t0
 				t0:32 = mem32[sl + bt.SwapSlot.state]
-				if t0:32 == bt.SwapSlotState.FREE then
-					goto .got
-				end
 				if t0:32 == bt.SwapSlotState.IN_FLIGHT then
 					a0 := dev
 					a1 = sl
@@ -617,6 +640,16 @@ contract cb_present
 							end
 							goto .done
 						end
+					end
+				end
+
+				// Fast no-op early-out when dimensions haven't changed (avoids GPU drain + reallocation!)
+				t0:32 = mem32[sc + bt.Swapchain.width]
+				if t0:32 == nw:32 then
+					t1:32 = mem32[sc + bt.Swapchain.height]
+					if t1:32 == nh:32 then
+						r0 = bt.Status.OK
+						goto .done
 					end
 				end
 

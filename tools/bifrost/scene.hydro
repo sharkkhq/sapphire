@@ -1197,53 +1197,66 @@ function node_local_max_scale(nd: *const SceneNode): f32
 	return ms
 end
 
-// Single-pass top-down + dirty-tracked hierarchical world matrix update (0 stack recursion, supports arbitrary parent-creation order!)
+// Single-pass top-down + dirty-tracked hierarchical world matrix update (0 stack recursion, O(dirty) for static subtrees!)
 export function Scene.update_world_matrices(self: *Scene)
 	if self == nil then return end
 	self.stamp = self.stamp + 1
 	if self.stamp == 0 then self.stamp = 1 end
 	local cur_stamp = self.stamp
 
-	// Pass 1: dirty-tracked local TRS + inline top-down parent->child world resolution
+	// Pass 1: skip clean static subtrees completely; propagate world_stamp = cur_stamp ONLY when a node actually changed!
 	local unresolved: u32 = 0
 	for i in 0 ..< self.node_bump do
 		local nd = &self.nodes[i as usize]
 		if nd.alive ~= 0 then
+			local self_dirty: u32 = nd.dirty
+			if nd.world_stamp == 0 then self_dirty = 1 end
 			if nd.dirty ~= 0 then
 				mat4_trs(&nd.local_mat, &nd.pos, &nd.rot, &nd.scale)
 				nd.dirty = 0
 			end
 			if nd.parent_id == NODE_FREE_NONE then
-				nd.world_mat = nd.local_mat
-				nd.world_visible = nd.visible
-				nd.world_max_scale = node_local_max_scale(nd)
-				nd.world_stamp = cur_stamp
-			else
-				local pa = scene_get_node(self, pack_handle(nd.parent_id, nd.parent_gen))
-				if pa == nil then
+				if self_dirty ~= 0 then
 					nd.world_mat = nd.local_mat
 					nd.world_visible = nd.visible
 					nd.world_max_scale = node_local_max_scale(nd)
 					nd.world_stamp = cur_stamp
-				elseif pa.world_stamp == cur_stamp then
-					mat4_mul(&nd.world_mat, &pa.world_mat, &nd.local_mat)
-					nd.world_visible = nd.visible & pa.world_visible
-					nd.world_max_scale = pa.world_max_scale * node_local_max_scale(nd)
-					nd.world_stamp = cur_stamp
-				else
-					unresolved = 1
+				end
+			else
+				local pa = scene_get_node(self, pack_handle(nd.parent_id, nd.parent_gen))
+				if pa == nil then
+					if self_dirty ~= 0 then
+						nd.world_mat = nd.local_mat
+						nd.world_visible = nd.visible
+						nd.world_max_scale = node_local_max_scale(nd)
+						nd.world_stamp = cur_stamp
+					end
+				elseif pa.world_stamp == cur_stamp or self_dirty ~= 0 then
+					if nd.parent_id > i and pa.world_stamp ~= cur_stamp and (pa.dirty ~= 0 or pa.world_stamp == 0) then
+						unresolved = 1
+					else
+						mat4_mul(&nd.world_mat, &pa.world_mat, &nd.local_mat)
+						nd.world_visible = nd.visible & pa.world_visible
+						nd.world_max_scale = pa.world_max_scale * node_local_max_scale(nd)
+						nd.world_stamp = cur_stamp
+					end
+				elseif nd.parent_id > i then
+					// Parent lives at a higher index and hasn't been checked yet in Pass 1
+					if pa.dirty ~= 0 or pa.world_stamp == 0 then
+						unresolved = 1
+					end
 				end
 			end
 		end
 	end
 
-	// Pass 2: only runs if any child was allocated before its parent!
+	// Pass 2: only runs if any dirty child was allocated before its parent!
 	local guard: u32 = 0
 	while unresolved ~= 0 and guard < self.node_bump do
 		unresolved = 0
 		for i in 0 ..< self.node_bump do
 			local nd = &self.nodes[i as usize]
-			if nd.alive ~= 0 and nd.world_stamp ~= cur_stamp then
+			if nd.alive ~= 0 and nd.world_stamp ~= cur_stamp and nd.parent_id ~= NODE_FREE_NONE then
 				local pa = scene_get_node(self, pack_handle(nd.parent_id, nd.parent_gen))
 				if pa == nil then
 					nd.world_mat = nd.local_mat
@@ -1255,7 +1268,6 @@ export function Scene.update_world_matrices(self: *Scene)
 					nd.world_visible = nd.visible & pa.world_visible
 					nd.world_max_scale = pa.world_max_scale * node_local_max_scale(nd)
 					nd.world_stamp = cur_stamp
-				else
 					unresolved = 1
 				end
 			end
@@ -1423,7 +1435,13 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 
 	color_from_hex(nd.mat.color_hex, &u.base_color[0])
 	u.base_color[3] = nd.mat.opacity
-	color_from_hex(nd.mat.emissive_hex, &u.emissive_rough[0])
+	if nd.mat.emissive_hex == 0 then
+		u.emissive_rough[0] = 0.0
+		u.emissive_rough[1] = 0.0
+		u.emissive_rough[2] = 0.0
+	else
+		color_from_hex(nd.mat.emissive_hex, &u.emissive_rough[0])
+	end
 	u.emissive_rough[3] = nd.mat.roughness
 
 	u.cam_pos_metal[0] = tail.cam_x
@@ -1487,79 +1505,97 @@ function record_scene_pass(self: *Renderer, scene: *Scene, cam: *Camera, cmd: *b
 	build_frame_uniform_tail(&tail, scene, cam)
 	local dr: bt.Draw = { instances = 1, ..0 }
 
-	// Linear L1-hot pass over flat SceneNode pool with inherited visibility/scale sphere frustum culling!
-	for i in 0 ..< scene.node_bump do
-		local nd = &scene.nodes[i as usize]
-		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) then
-			local rad = nd.geo.bound_radius * nd.world_max_scale
-			local wx = nd.world_mat.m[3]
-			local wy = nd.world_mat.m[7]
-			local wz = nd.world_mat.m[11]
+	// Pipeline-grouped pass over flat SceneNode pool (0 extra passes when all meshes share 1 material kind!)
+	// Keeps driver_amd & driver_adreno on their 30-dword emit_draw_fast path with zero mid-pass state rolls!
+	local seen_buckets: u32 = 1 // bit 0 = standard, bit 1 = basic, bit 2 = custom
+	local bkt: u32 = 0
+	while bkt < 3 do
+		if (seen_buckets & ((1 as u32) << bkt)) ~= 0 then
+			for i in 0 ..< scene.node_bump do
+				local nd = &scene.nodes[i as usize]
+				if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) then
+					local nbkt: u32 = 0
+					if nd.mat.pipeline.gen ~= 0 then
+						nbkt = 2
+					elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
+						nbkt = 1
+					end
+					if bkt == 0 and nbkt ~= 0 then
+						seen_buckets = seen_buckets | ((1 as u32) << nbkt)
+					end
+					if nbkt == bkt then
+						local rad = nd.geo.bound_radius * nd.world_max_scale
+						local wx = nd.world_mat.m[3]
+						local wy = nd.world_mat.m[7]
+						local wz = nd.world_mat.m[11]
 
-			if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
-				self.last_culled = self.last_culled + 1
-			else
-				// Pick pipeline (material override -> basic -> standard)
-				local pipe = nd.mat.pipeline
-				if pipe.gen == 0 then
-					if nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
-						pipe = self.basic_pipe
-					else
-						pipe = self.standard_pipe
+						if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
+							self.last_culled = self.last_culled + 1
+						else
+							local pipe = nd.mat.pipeline
+							if pipe.gen == 0 then
+								if nbkt == 1 then
+									pipe = self.basic_pipe
+								else
+									pipe = self.standard_pipe
+								end
+							end
+
+							// Pack per-draw 256B GPU uniform slot (or custom ShaderMaterial uniform VA)
+							local ubo_va = nd.mat.custom_unif_va
+							if ubo_va == 0 then
+								if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
+									bf.end_pass(cmd)
+									return bt.ERR_OOM
+								end
+								local off = ubo_base + self.ubo_cursor
+								self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
+								ubo_va = self.ubo_slab.gpu_va + off
+								local ubo_cpu = (self.ubo_slab.cpu_va + off) as *DrawUniforms
+								pack_draw_ubo(ubo_cpu, nd, &cam.vp, &tail, i)
+							end
+
+							bf.constants(cmd, 3, ubo_va as *const u8, 256)
+
+							if nd.kind == NODE_INSTANCED then
+								local ind: bt.IndirectDraw = {
+									pipeline  = pipe,
+									args_va   = nd.indirect_va,
+									max_draws = nd.indirect_max,
+									stride    = 20,
+									ib_va     = nd.geo.ib_va,
+									idx_type  = nd.geo.idx_type,
+									..0
+								}
+								rc = bf.draw_indirect(cmd, &ind)
+								if rc ~= bt.OK then
+									bf.end_pass(cmd)
+									return rc
+								end
+							else
+								dr.pipeline     = pipe
+								dr.vb_va        = nd.geo.vb_va
+								dr.ib_va        = nd.geo.ib_va
+								dr.idx_type     = nd.geo.idx_type
+								dr.count        = nd.geo.idx_count
+								if dr.count == 0 then
+									dr.count = nd.geo.vert_count
+								end
+								dr.vb_stride    = nd.geo.vb_stride
+								dr.tex_table_va = nd.mat.tex_table_va
+								rc = bf.draw(cmd, &dr)
+								if rc ~= bt.OK then
+									bf.end_pass(cmd)
+									return rc
+								end
+							end
+							self.last_draws = self.last_draws + 1
+						end
 					end
 				end
-
-				// Pack per-draw 256B GPU uniform slot (or custom ShaderMaterial uniform VA)
-				local ubo_va = nd.mat.custom_unif_va
-				if ubo_va == 0 then
-					if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
-						bf.end_pass(cmd)
-						return bt.ERR_OOM
-					end
-					local off = ubo_base + self.ubo_cursor
-					self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
-					ubo_va = self.ubo_slab.gpu_va + off
-					local ubo_cpu = (self.ubo_slab.cpu_va + off) as *DrawUniforms
-					pack_draw_ubo(ubo_cpu, nd, &cam.vp, &tail, i)
-				end
-
-				bf.constants(cmd, 3, ubo_va as *const u8, 256)
-
-				if nd.kind == NODE_INSTANCED then
-					local ind: bt.IndirectDraw = {
-						pipeline  = pipe,
-						args_va   = nd.indirect_va,
-						max_draws = nd.indirect_max,
-						stride    = 20,
-						ib_va     = nd.geo.ib_va,
-						idx_type  = nd.geo.idx_type,
-						..0
-					}
-					rc = bf.draw_indirect(cmd, &ind)
-					if rc ~= bt.OK then
-						bf.end_pass(cmd)
-						return rc
-					end
-				else
-					dr.pipeline     = pipe
-					dr.vb_va        = nd.geo.vb_va
-					dr.ib_va        = nd.geo.ib_va
-					dr.idx_type     = nd.geo.idx_type
-					dr.count        = nd.geo.idx_count
-					if dr.count == 0 then
-						dr.count = nd.geo.vert_count
-					end
-					dr.vb_stride    = nd.geo.vb_stride
-					dr.tex_table_va = nd.mat.tex_table_va
-					rc = bf.draw(cmd, &dr)
-					if rc ~= bt.OK then
-						bf.end_pass(cmd)
-						return rc
-					end
-				end
-				self.last_draws = self.last_draws + 1
 			end
 		end
+		bkt = bkt + 1
 	end
 
 	// Bare-metal escape hatch: caller can inject arbitrary raw Bifrost draws/compute mid-frame!
