@@ -138,6 +138,13 @@ contract block_has_early_ret
     stack_net 0
 end
 
+contract try_static_vreg
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract record_temps
     inputs    abi.arg0, abi.arg1
     clobbers  abi.t0, abi.t1, flags
@@ -899,6 +906,104 @@ block_has_early_ret:
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
             end
             r0 = 0
+        .ret:
+        end
+        ret
+    end
+
+// try_static_vreg(nid: arg0, ctx: arg1, state) -> (ok: ret0, vreg: ret1)
+// Returns (1, vreg) if expr lives directly in contiguous static vregs (zero temps, zero side effects).
+// ctx may be 0 during sema (skips inline lookup).
+try_static_vreg:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_np @ abi.s0, s_ctx @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a0 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            s_ctx := a1
+            invoke parser.node_ptr
+            s_np := r0
+            t0:32 = mem32[s_np + defs.AstNode.kind]
+            if t0 == defs.NK_IDENT then
+                if s_ctx ~= 0 then
+                    t1 = mem64[s_ctx + ShEmitCtx.in_inline]
+                    if t1 ~= 0 then
+                        a0 := s_ctx
+                        a1 = mem64[s_np + defs.AstNode.ptr]
+                        a2 = mem64[s_np + defs.AstNode.len]
+                        invoke lookup_inline
+                        if r0 ~= 0 then
+                            goto .ret
+                        end
+                    end
+                end
+                a0:32 = mem32[s_np + defs.AstNode.d]
+                if a0 == 0 then
+                    r0 = 0
+                    r1 = 0
+                    goto .ret
+                end
+                invoke sema.sym_ptr
+                t1:32 = mem32[r0 + defs.Sym.kind]
+                if t1 == defs.SYMK_LOCAL then
+                    r1:32 = mem32[r0 + defs.Sym.slot]
+                    r0 = 1
+                    goto .ret
+                elseif t1 == defs.SYMK_SH_OUTPUT then
+                    r1:32 = mem32[r0 + defs.Sym.slot]
+                    r0 = 1
+                    goto .ret
+                elseif t1 == defs.SYMK_SH_INPUT then
+                    t0:32 = mem32[r0 + defs.Sym.flags]
+                    if t0 == defs.SHSEM_VARYINGS then
+                        r1:32 = mem32[r0 + defs.Sym.slot]
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                r0 = 0
+                r1 = 0
+                goto .ret
+            elseif t0 == defs.NK_FIELD then
+                t1:32 = mem32[s_np + defs.AstNode.op]
+                if t1 == 3 then
+                    // Struct field on static base
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        t0 = mem64[s_np + defs.AstNode.val]
+                        r1 += t0
+                        goto .ret
+                    end
+                elseif t1 == 2 then
+                    // 1-lane swizzle (lane < 4) on static base
+                    a0:32 = mem32[s_np + defs.AstNode.type_id]
+                    invoke sh_type_lanes
+                    if r0 == 1 then
+                        t0 = mem64[s_np + defs.AstNode.val]
+                        t0 &= 15
+                        if t0 <u 4 then
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            a1 := s_ctx
+                            invoke try_static_vreg
+                            if r0 ~= 0 then
+                                t0 = mem64[s_np + defs.AstNode.val]
+                                t0 &= 15
+                                r1 += t0
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
         .ret:
         end
         ret
@@ -2069,6 +2174,17 @@ check_expr:
                             a1 = mem64[stack + frame.rtmp]
                             invoke sh_make_vec_type
                             mem32[s_np + defs.AstNode.type_id] = r0:32
+                            mem64[stack + frame.lt] = r0
+                            // Zero extra temps when base is a direct static vreg (or 1-lane swizzle of in_pos/col/uv)
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            a1 = 0
+                            invoke try_static_vreg
+                            if r0 ~= 0 then
+                                r0 = mem64[stack + frame.lt]
+                                r1 = mem64[stack + frame.pcur]
+                                goto .ret
+                            end
+                            r0 = mem64[stack + frame.lt]
                             r1 = mem64[stack + frame.pcur]
                             r1 += 4
                             goto .ret
@@ -4078,7 +4194,7 @@ check_body:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_cur @ abi.s1, s_bp @ abi.s2, s_ctx @ abi.s3, s_line @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShSemaCtx, slot_end: u32[128], c_sym: u64, c_lanes: u64, c_def: u64, c_end: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShSemaCtx, slot_end: u32[128], c_sym: u64, c_lanes: u64, c_def: u64, c_end: u64, mrt_hi: u64, vary_lanes: u64), align 16
             invoke parser.node_ptr
             s_np := r0
             s_line:32 = mem32[s_np + defs.AstNode.line]
@@ -4095,15 +4211,54 @@ check_body:
             mem64[s_ctx + ShSemaCtx.vary_in_bp] = t0
             mem64[s_ctx + ShSemaCtx.in_helper] = t0
             mem64[s_ctx + ShSemaCtx.helper_ret_tid] = t0
+            mem64[stack + frame.vary_lanes] = t0
+            t0 = 4
+            mem64[stack + frame.mrt_hi] = t0
             t0:32 = mem32[s_np + defs.AstNode.op]
             mem64[s_ctx + ShSemaCtx.stage] = t0
 
+            // For fragment shaders, pre-scan declared MRTs to find minimal mrt_hi (4..16)
+            if t0 == defs.SH_STAGE_FRAGMENT then
+                s_cur:32 = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_bp := r0
+                    t0:32 = mem32[s_bp + defs.AstNode.op]
+                    if t0 == defs.SHB_MRT then
+                        t1 = mem64[s_bp + defs.AstNode.val]
+                        t1 += 1
+                        t1 <<= 2
+                        t0 = mem64[stack + frame.mrt_hi]
+                        if t1 >u t0 then
+                            mem64[stack + frame.mrt_hi] = t1
+                        end
+                    elseif t0 == defs.SHB_OUTPUT then
+                        t0:32 = mem32[s_bp + defs.AstNode.flags]
+                        if t0 >=u defs.SHSEM_MRT0 then
+                            t1 := t0
+                            t1 -= defs.SHSEM_MRT0
+                            t1 += 1
+                            t1 <<= 2
+                            t0 = mem64[stack + frame.mrt_hi]
+                            if t1 >u t0 then
+                                mem64[stack + frame.mrt_hi] = t1
+                            end
+                        end
+                    end
+                    s_cur:32 = mem32[s_bp + defs.AstNode.next]
+                end
+            end
+
             invoke sema.open_scope
 
-            // Register shader bindings in scope 1 (and reserve v0..v19+bary_lanes for VS/FS)
+            // Register shader bindings in scope 1
             t0:32 = mem32[s_np + defs.AstNode.op]
-            if t0 ~= defs.SH_STAGE_COMPUTE then
+            if t0 == defs.SH_STAGE_VERTEX then
                 t1 = 20
+                mem64[s_ctx + ShSemaCtx.next_local] = t1
+            elseif t0 == defs.SH_STAGE_FRAGMENT then
+                t1 = mem64[stack + frame.mrt_hi]
                 mem64[s_ctx + ShSemaCtx.next_local] = t1
             end
             s_cur:32 = mem32[s_np + defs.AstNode.a]
@@ -4184,7 +4339,7 @@ check_body:
                             end
                         elseif t1 == defs.SHB_INPUT then
                             if t0 == defs.SHSEM_VARYINGS then
-                                t1 = 16
+                                t1 = mem64[stack + frame.mrt_hi]
                                 mem32[r0 + defs.Sym.slot] = t1:32
                                 t0 = mem64[s_ctx + ShSemaCtx.has_vary_in]
                                 if t0 ~= 0 then
@@ -4199,12 +4354,13 @@ check_body:
                                 a0:32 = mem32[s_bp + defs.AstNode.type_id]
                                 invoke sh_type_lanes
                                 mem64[stack + frame.c_lanes] = r0
+                                mem64[stack + frame.vary_lanes] = r0
                                 if r0 >u 12 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
                                     invoke sys.diag_err
                                 end
-                                t0 = 16
+                                t0 = mem64[stack + frame.mrt_hi]
                                 t1 = mem64[stack + frame.c_lanes]
                                 t0 += t1
                                 t1 = mem64[s_ctx + ShSemaCtx.next_local]
@@ -4235,9 +4391,8 @@ check_body:
 
             invoke sema.close_scope
 
-            // Linear-scan liveness compaction (compute stage only; multi-lane aware for f32x2..4/sample2d!)
-            t0:32 = mem32[s_np + defs.AstNode.op]
-            if t0 == defs.SH_STAGE_COMPUTE then
+            // Linear-scan liveness compaction across ALL 3 stages (compute, vertex, fragment)!
+            // Fixed hardware I/O vregs are marked permanently occupied (0xFFFFFFFF) so locals pack around them tightly.
             t0 = mem64[s_ctx + ShSemaCtx.num_loc_syms]
             if t0 >u 0 then
                 if t0 <=u 128 then
@@ -4249,8 +4404,31 @@ check_body:
                         mem32[a0 + a1 * 4] = t1:32
                         a1 += 1
                     end
+                    s_bp = 0         // max_slots (high-water mark for temps)
+                    t0:32 = mem32[s_np + defs.AstNode.op]
+                    if t0 == defs.SH_STAGE_VERTEX then
+                        // Reserve v4..v19 (clip_pos + param0..param2); v0..v3 & v20.. are free for compaction!
+                        a1 = 4
+                        movi @t1, 0xFFFFFFFF
+                        while a1 <u 20 do
+                            mem32[a0 + a1 * 4] = t1:32
+                            a1 += 1
+                        end
+                        s_bp = 20
+                    elseif t0 == defs.SH_STAGE_FRAGMENT then
+                        // Reserve v0..v(mrt_hi + vary_lanes - 1); everything above is free for compaction!
+                        t0 = mem64[stack + frame.mrt_hi]
+                        t1 = mem64[stack + frame.vary_lanes]
+                        t0 += t1
+                        s_bp := t0
+                        a1 = 0
+                        movi @t1, 0xFFFFFFFF
+                        while a1 <u t0 do
+                            mem32[a0 + a1 * 4] = t1:32
+                            a1 += 1
+                        end
+                    end
                     s_cur = 0        // i = local index
-                    s_bp = 0         // max_slots
                     .compact_lp:
                     t0 = mem64[s_ctx + ShSemaCtx.num_loc_syms]
                     if s_cur >=u t0 then
@@ -4323,7 +4501,6 @@ check_body:
                     .compact_done:
                     mem64[s_ctx + ShSemaCtx.next_local] = s_bp
                 end
-            end
             end
 
             // Save num_locals in shader_node.val and verify vreg budget
@@ -4748,7 +4925,26 @@ emit_vec_expr:
                     mem64[stack + frame.i] = t0
                     goto .ve_cp_lp
                 end
-                // Vector swizzle (op == 2): emit base into s_tb, then select lanes
+                // Vector swizzle (op == 2): read directly from static base if non-overlapping, else emit into s_tb
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                a1 := s_ctx
+                invoke try_static_vreg
+                if r0 ~= 0 then
+                    // Check if [s_dst, s_dst+lanes) overlaps [r1, r1+4)
+                    t0 := s_dst
+                    t1 = mem64[stack + frame.lanes]
+                    t0 += t1
+                    if t0 <=u r1 then
+                        mem64[stack + frame.src] = r1
+                        goto .ve_swz_go
+                    end
+                    t0 := r1
+                    t0 += 4
+                    if s_dst >=u t0 then
+                        mem64[stack + frame.src] = r1
+                        goto .ve_swz_go
+                    end
+                end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
                 a2 := s_tb
@@ -4756,6 +4952,8 @@ emit_vec_expr:
                 a3 += 4
                 a4 := s_ind
                 invoke emit_vec_expr
+                mem64[stack + frame.src] = s_tb
+                .ve_swz_go:
                 t0 = mem64[s_np + defs.AstNode.val]
                 mem64[stack + frame.pack] = t0
                 t0 = 0
@@ -4766,6 +4964,23 @@ emit_vec_expr:
                 if t0 >=u t1 then
                     goto .ret
                 end
+                t0 = mem64[stack + frame.pack]
+                t1 := t0
+                t1 &= 15
+                t0 >>= 4
+                mem64[stack + frame.pack] = t0
+                mem64[stack + frame.sem] = t1
+                // Elide self-copy vX = vX
+                if t1 <u 4 then
+                    a0 := s_dst
+                    a1 = mem64[stack + frame.i]
+                    a0 += a1
+                    a1 = mem64[stack + frame.src]
+                    a1 += t1
+                    if a0 == a1 then
+                        goto .ve_swz_nx
+                    end
+                end
                 a0 := s_ind
                 invoke out_indent
                 a0 := s_dst
@@ -4774,11 +4989,7 @@ emit_vec_expr:
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
                 invoke sys.out_cstr
-                t0 = mem64[stack + frame.pack]
-                t1 := t0
-                t1 &= 15
-                t0 >>= 4
-                mem64[stack + frame.pack] = t0
+                t1 = mem64[stack + frame.sem]
                 if t1 == 4 then
                     addr.near @a0, s_sh_f32_zero
                     invoke sys.out_cstr
@@ -4786,11 +4997,12 @@ emit_vec_expr:
                     addr.near @a0, s_sh_f32_one
                     invoke sys.out_cstr
                 else
-                    a0 := s_tb
+                    a0 = mem64[stack + frame.src]
                     a0 += t1
                     invoke out_vreg
                     invoke sys.out_nl
                 end
+                .ve_swz_nx:
                 t0 = mem64[stack + frame.i]
                 t0 += 1
                 mem64[stack + frame.i] = t0
@@ -5297,6 +5509,66 @@ emit_expr:
                         invoke sys.out_cstr
                         goto .ret
                     end
+                    // Direct 0-temp path for static base (local/output/varying/field) or vertex input (in_pos/col/uv)!
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.v2]
+                        r1 += t0
+                        if r1 ~= s_dst then
+                            mem64[stack + frame.v1] = r1
+                            a0 := s_ind
+                            invoke out_indent
+                            a0 := s_dst
+                            invoke out_vreg
+                            addr.near @a0, s_eq_sp
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.v1]
+                            invoke out_vreg
+                            invoke sys.out_nl
+                        end
+                        goto .ret
+                    end
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 == defs.NK_IDENT then
+                        a0:32 = mem32[r0 + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sema.sym_ptr
+                            t1:32 = mem32[r0 + defs.Sym.kind]
+                            if t1 == defs.SYMK_SH_INPUT then
+                                t0:32 = mem32[r0 + defs.Sym.flags]
+                                if t0 ~= defs.SHSEM_VARYINGS then
+                                    mem64[stack + frame.v1] = t0
+                                    a0 := s_ind
+                                    invoke out_indent
+                                    a0 := s_dst
+                                    invoke out_vreg
+                                    addr.near @a0, s_eq_sp
+                                    invoke sys.out_cstr
+                                    t0 = mem64[stack + frame.v1]
+                                    if t0 == defs.SHSEM_IN_POS then
+                                        addr.near @a0, s_sem_in_pos
+                                    elseif t0 == defs.SHSEM_IN_COL then
+                                        addr.near @a0, s_sem_in_col
+                                    else
+                                        addr.near @a0, s_sem_in_uv
+                                    end
+                                    invoke sys.out_cstr
+                                    a0 = 46 // '.'
+                                    invoke sys.out_ch
+                                    addr.near @a1, s_sh_xyzw
+                                    t0 = mem64[stack + frame.v2]
+                                    a0:32 = mem8[a1 + t0]
+                                    invoke sys.out_ch
+                                    invoke sys.out_nl
+                                    goto .ret
+                                end
+                            end
+                        end
+                    end
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 := s_ctx
                     a2 := s_tb
@@ -5604,29 +5876,45 @@ emit_expr:
                 goto .ret
 
             .emit_bin2:
-                // Evaluate LHS into v1 = s_tb, RHS into v2 = s_tb + 1 (alias-safe even when s_dst is a local!)
-                mem64[stack + frame.v1] = s_tb
-                t0 := s_tb
-                t0 += 1
-                mem64[stack + frame.v2] = t0
-
+                // Forward direct static vreg operands without copying to scratch!
+                mem64[stack + frame.alanes] = s_tb // next free temp cursor
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
-                a2 = mem64[stack + frame.v1]
-                a3 = mem64[stack + frame.v2]
-                a4 := s_ind
-                invoke emit_expr
+                invoke try_static_vreg
+                if r0 ~= 0 then
+                    mem64[stack + frame.v1] = r1
+                else
+                    t0 = mem64[stack + frame.alanes]
+                    mem64[stack + frame.v1] = t0
+                    t0 += 1
+                    mem64[stack + frame.alanes] = t0
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_ctx
+                    a2 = mem64[stack + frame.v1]
+                    a3 = mem64[stack + frame.alanes]
+                    a4 := s_ind
+                    invoke emit_expr
+                end
 
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
-                a2 = mem64[stack + frame.v2]
-                a3 := s_tb
-                a3 += 2
-                a4 := s_ind
-                invoke emit_expr
+                invoke try_static_vreg
+                if r0 ~= 0 then
+                    mem64[stack + frame.v2] = r1
+                else
+                    t0 = mem64[stack + frame.alanes]
+                    mem64[stack + frame.v2] = t0
+                    t0 += 1
+                    mem64[stack + frame.alanes] = t0
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_ctx
+                    a2 = mem64[stack + frame.v2]
+                    a3 = mem64[stack + frame.alanes]
+                    a4 := s_ind
+                    invoke emit_expr
+                end
 
-                a0 := s_tb
-                a0 += 2
+                a0 = mem64[stack + frame.alanes]
                 a0 <<= 32
                 t0 = mem64[stack + frame.tid]
                 t0 <<= 16
@@ -6571,25 +6859,47 @@ emit_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke parser.node_ptr
                 mem64[stack + frame.cond_p] = r0
+                mem64[stack + frame.body_tb] = s_tb
 
-                // Evaluate LHS into s_tb, RHS into s_tb + 1
+                // Forward static vregs directly when available (0 temps!)
                 a0:32 = mem32[r0 + defs.AstNode.a]
                 a1 := s_ctx
-                a2 := s_tb
-                a3 := s_tb
-                a3 += 1
-                a4 := s_ind
-                invoke emit_expr
+                invoke try_static_vreg
+                if r0 ~= 0 then
+                    mem64[stack + frame.v1] = r1
+                else
+                    t0 = mem64[stack + frame.body_tb]
+                    mem64[stack + frame.v1] = t0
+                    t0 += 1
+                    mem64[stack + frame.body_tb] = t0
+                    t1 = mem64[stack + frame.cond_p]
+                    a0:32 = mem32[t1 + defs.AstNode.a]
+                    a1 := s_ctx
+                    a2 = mem64[stack + frame.v1]
+                    a3 = mem64[stack + frame.body_tb]
+                    a4 := s_ind
+                    invoke emit_expr
+                end
 
                 t0 = mem64[stack + frame.cond_p]
                 a0:32 = mem32[t0 + defs.AstNode.b]
                 a1 := s_ctx
-                a2 := s_tb
-                a2 += 1
-                a3 := s_tb
-                a3 += 2
-                a4 := s_ind
-                invoke emit_expr
+                invoke try_static_vreg
+                if r0 ~= 0 then
+                    mem64[stack + frame.v2] = r1
+                else
+                    t0 = mem64[stack + frame.body_tb]
+                    mem64[stack + frame.v2] = t0
+                    t0 += 1
+                    mem64[stack + frame.body_tb] = t0
+                    t1 = mem64[stack + frame.cond_p]
+                    a0:32 = mem32[t1 + defs.AstNode.b]
+                    a1 := s_ctx
+                    a2 = mem64[stack + frame.v2]
+                    a3 = mem64[stack + frame.body_tb]
+                    a4 := s_ind
+                    invoke emit_expr
+                end
 
                 a0 := s_ind
                 invoke out_indent
@@ -6600,13 +6910,12 @@ emit_stmt:
                 invoke out_cf_type
                 a0 = 32 // ' '
                 invoke sys.out_ch
-                a0 := s_tb
+                a0 = mem64[stack + frame.v1]
                 invoke out_vreg
                 t0 = mem64[stack + frame.cond_p]
                 a0:32 = mem32[t0 + defs.AstNode.op]
                 invoke out_cmp_op
-                a0 := s_tb
-                a0 += 1
+                a0 = mem64[stack + frame.v2]
                 invoke out_vreg
                 addr.near @a0, s_sp_then
                 invoke sys.out_cstr
@@ -7021,7 +7330,9 @@ emit_decl:
                                     if a0 ~= 0 then
                                         a0 = 1
                                         invoke out_indent
-                                        a0 = 16
+                                        a0:32 = mem32[s_bp + defs.AstNode.d]
+                                        invoke sema.sym_ptr
+                                        a0:32 = mem32[r0 + defs.Sym.slot]
                                         a0 += s_ctx
                                         invoke out_vreg
                                         addr.near @a0, s_eq_sp
