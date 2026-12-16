@@ -1675,6 +1675,17 @@ else
 								r0 = wabi.WIN_EUNSUPPORTED
 								goto .wop_done
 							end
+						when wabi.WIN_OP_SET_CURSOR_IMAGE then
+							t1:32 = mem32[win + wabi.Window.backend_id]
+							if t1:32 == wabi.WIN_BACKEND_WAYLAND then
+								a0 = mem64[win + wabi.Window.backend_storage]
+								a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+								a1 = arg
+								invoke wl_os.set_cursor_image
+							else
+								r0 = wabi.WIN_EUNSUPPORTED
+								goto .wop_done
+							end
 						else
 							r0 = wabi.WIN_EUNSUPPORTED
 							goto .wop_done

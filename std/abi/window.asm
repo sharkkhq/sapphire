@@ -77,6 +77,7 @@ WIN_OP_SET_CURSOR        = 5    // advise:ignore prefix-stutter
 WIN_OP_TOGGLE_FULLSCREEN = 6    // advise:ignore prefix-stutter
 WIN_OP_SET_CURSOR_MODE   = 7    // advise:ignore prefix-stutter
 WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
+WIN_OP_SET_CURSOR_IMAGE  = 9    // advise:ignore prefix-stutter (arg = *const WinCursorImage or 0 to revert)
 
 // ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
 CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity
@@ -110,6 +111,18 @@ CURSOR_SHAPE_NS      = 4
 CURSOR_SHAPE_NWSE    = 5
 CURSOR_SHAPE_NESW    = 6
 CURSOR_SHAPE_COUNT   = 7
+
+// ---- Custom Hardware Cursor Image Descriptor (WIN_OP_SET_CURSOR_IMAGE arg) ----
+// Pixels are premultiplied ARGB8888 (0xAARRGGBB = BGRA bytes on LE), matching Wayland & XRender natively.
+struct WinCursorImage
+	pixels: u64                 // +0  *const u32 premultiplied ARGB8888 (width * height * 4 bytes)
+	width:  u32                 // +8  1..128
+	height: u32                 // +12 1..128
+	hot_x:  i32                 // +16 hotspot X (0..width-1)
+	hot_y:  i32                 // +20 hotspot Y (0..height-1)
+	_pad0:  u64                 // +24
+end
+assert WinCursorImage.SIZE == 32
 
 // ---- Requested Backdrop Blur Mode (WinConfig.backdrop) ----
 WIN_BLUR_NONE     = 0           // advise:ignore prefix-stutter enum-opportunity

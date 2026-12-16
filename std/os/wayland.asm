@@ -10,6 +10,7 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
+import "../abi/window.asm" as wabi
 import "../mem.asm" as mem
 import "linux.asm" as linux
 
@@ -87,7 +88,17 @@ struct WlWindow
 	rel_ptr_mgr_id:   u32           // +10064 bound zwp_relative_pointer_manager_v1 id
 	rel_ptr_id:       u32           // +10068 active zwp_relative_pointer_v1 object id
 	cursor_mode:      u32           // +10072 0=NORMAL, 1=HIDDEN, 2=LOCKED
-	_pad_ext:         u32           // +10076
+	cur_active:       u32           // +10076 1 if custom hardware cursor surface is active
+	cur_shm_ptr:      u64           // +10080 mmap base of 128 KiB double-buffered cursor SHM pool
+	cur_shm_fd:       i32           // +10088 memfd_create fd for custom cursor (-1 if none)
+	cur_surf_id:      u32           // +10092 dedicated wl_surface id for custom cursor
+	cur_pool_id:      u32           // +10096 dedicated wl_shm_pool id for custom cursor
+	cur_buf0_id:      u32           // +10100 active wl_buffer id for slot 0
+	cur_buf1_id:      u32           // +10104 active wl_buffer id for slot 1
+	cur_buf_idx:      u32           // +10108 last written slot (0 or 1)
+	cur_hot_x:        i32           // +10112 active custom cursor hotspot X
+	cur_hot_y:        i32           // +10116 active custom cursor hotspot Y
+	_pad_ext:         u64           // +10120
 end
 assert WlWindow.SIZE <= 16480
 assert WlWindow.app_id_ptr == 168
@@ -371,6 +382,14 @@ contract set_cursor_mode
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max _WL_OP_STK
+	stack_net 0
+end
+
+contract set_cursor_image
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 512
 	stack_net 0
 end
 
@@ -1373,6 +1392,31 @@ dispatch_one:
 										a0 = win
 										addr_stack @a1, frame.tx
 										invoke push_ev
+										// Re-apply active custom hardware cursor on wl_pointer.enter (Wayland spec requirement!)
+										t0 = mem32[win + WlWindow.cur_active]
+										if t0:32 ~= 0 then
+											t0 = mem32[win + WlWindow.cursor_mode]
+											if t0:32 == 0 then
+												t0 = mem32[win + WlWindow.cur_surf_id]
+												if t0:32 ~= 0 then
+													t1 = mem32[win + WlWindow.ptr_id]
+													mem32[stack + frame.tx + 0] = t1:32
+													movi @t1, (24 << 16) | wl.WL_POINTER_REQ_SET_CURSOR
+													mem32[stack + frame.tx + 4] = t1:32
+													mem32[stack + frame.tx + 8] = u2:32
+													mem32[stack + frame.tx + 12] = t0:32
+													t1 = mem32[win + WlWindow.cur_hot_x]
+													mem32[stack + frame.tx + 16] = t1:32
+													t1 = mem32[win + WlWindow.cur_hot_y]
+													mem32[stack + frame.tx + 20] = t1:32
+													a0 = mem32[win + WlWindow.fd]
+													addr_stack @a1, frame.tx
+													a2 = 24
+													a3 = -1
+													invoke send_raw
+												end
+											end
+										end
 									end
 
 								when wl.WL_POINTER_EV_LEAVE then
@@ -1841,6 +1885,7 @@ open_fd:
 			t0 = -1
 			mem32[win + WlWindow.shm_fd] = t0:32
 			mem32[win + WlWindow.keymap_fd] = t0:32
+			mem32[win + WlWindow.cur_shm_fd] = t0:32
 			t0 = wl.WL_ID_TOPLEVEL + 1
 			mem32[win + WlWindow.next_id] = t0:32
 			mem64[win + WlWindow.input_ptr] = inp
@@ -3675,6 +3720,8 @@ op:
 						mem32[stack + frame.tx + 20] = t0:32
 						a2 = 24
 					else
+						t0 = 0
+						mem32[win + WlWindow.cur_active] = t0:32
 						t0 = mem32[win + WlWindow.cursor_dev_id]
 						if t0:32 == 0 then
 							rv = 0
@@ -3947,6 +3994,19 @@ close:
 				t0 = -1
 				mem32[win + WlWindow.keymap_fd] = t0:32
 			end
+			a0 = mem64[win + WlWindow.cur_shm_ptr]
+			if a0 ~= 0 then
+				movi @a1, 131072
+				invoke linux.munmap
+				t0 = 0
+				mem64[win + WlWindow.cur_shm_ptr] = t0
+			end
+			a0 = mem32[win + WlWindow.cur_shm_fd]
+			if a0:32 >=s 0 then
+				invoke linux.close
+				t0 = -1
+				mem32[win + WlWindow.cur_shm_fd] = t0:32
+			end
 			while win == win do
 				t0 = mem32[win + WlWindow.rx_fd_head]
 				t1 = mem32[win + WlWindow.rx_fd_tail]
@@ -4054,21 +4114,46 @@ set_cursor_mode:
 			end
 
 			if mode:32 == 0 then
-				// NORMAL: restore default cursor shape if cursor_shape_device bound
-				t0 = mem32[win + WlWindow.cursor_dev_id]
+				// NORMAL: restore active custom hardware cursor if set, else default system cursor shape
+				t0 = mem32[win + WlWindow.cur_active]
 				if t0:32 ~= 0 then
-					mem32[stack + frame.tx + 0] = t0:32
-					movi @t1, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
-					mem32[stack + frame.tx + 4] = t1:32
-					t1 = mem32[win + WlWindow.ptr_enter_ser]
-					mem32[stack + frame.tx + 8] = t1:32
-					t1 = wl.WP_CURSOR_SHAPE_DEFAULT
-					mem32[stack + frame.tx + 12] = t1:32
-					a0 = mem32[win + WlWindow.fd]
-					addr_stack @a1, frame.tx
-					a2 = 16
-					a3 = -1
-					invoke send_raw
+					t0 = mem32[win + WlWindow.cur_surf_id]
+					t1 = mem32[win + WlWindow.ptr_id]
+					if t0:32 ~= 0 then
+						if t1:32 ~= 0 then
+							mem32[stack + frame.tx + 0] = t1:32
+							movi @t1, (24 << 16) | wl.WL_POINTER_REQ_SET_CURSOR
+							mem32[stack + frame.tx + 4] = t1:32
+							t1 = mem32[win + WlWindow.ptr_enter_ser]
+							mem32[stack + frame.tx + 8] = t1:32
+							mem32[stack + frame.tx + 12] = t0:32
+							t1 = mem32[win + WlWindow.cur_hot_x]
+							mem32[stack + frame.tx + 16] = t1:32
+							t1 = mem32[win + WlWindow.cur_hot_y]
+							mem32[stack + frame.tx + 20] = t1:32
+							a0 = mem32[win + WlWindow.fd]
+							addr_stack @a1, frame.tx
+							a2 = 24
+							a3 = -1
+							invoke send_raw
+						end
+					end
+				else
+					t0 = mem32[win + WlWindow.cursor_dev_id]
+					if t0:32 ~= 0 then
+						mem32[stack + frame.tx + 0] = t0:32
+						movi @t1, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+						mem32[stack + frame.tx + 4] = t1:32
+						t1 = mem32[win + WlWindow.ptr_enter_ser]
+						mem32[stack + frame.tx + 8] = t1:32
+						t1 = wl.WP_CURSOR_SHAPE_DEFAULT
+						mem32[stack + frame.tx + 12] = t1:32
+						a0 = mem32[win + WlWindow.fd]
+						addr_stack @a1, frame.tx
+						a2 = 16
+						a3 = -1
+						invoke send_raw
+					end
 				end
 			else
 				// HIDDEN or LOCKED: hide cursor via wl_pointer.set_cursor(serial, 0, 0, 0)
@@ -4150,6 +4235,300 @@ set_cursor_mode:
 			end
 			rv = 0
 			.scm_done:
+		end
+		ret
+	end
+
+// set_cursor_image(arg0=WlWindow*, arg1=const WinCursorImage* or 0) -> ret0=0 ok / -err
+// Uploads premultiplied ARGB8888 hardware cursor into double-buffered 128 KiB wl_shm cursor surface
+// and binds via wl_pointer.set_cursor(serial, cur_surf_id, hot_x, hot_y). Zero libc/libwayland!
+align 16
+set_cursor_image:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let win @ abi.s0, img @ abi.s1, curw @ abi.s2, curh @ abi.s3, slot @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tx: u8[160]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+			win = a0
+			img = a1
+			t0 = mem32[win + WlWindow.fd]
+			if t0:32 <s 0 then
+				rv = 0
+				goto .sci_done
+			end
+
+			// img == 0 -> revert to default system cursor shape
+			if img == 0 then
+				t0 = 0
+				mem32[win + WlWindow.cur_active] = t0:32
+				t0 = mem32[win + WlWindow.cursor_mode]
+				if t0:32 == 0 then
+					t0 = mem32[win + WlWindow.cursor_dev_id]
+					if t0:32 ~= 0 then
+						mem32[stack + frame.tx + 0] = t0:32
+						movi @t1, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+						mem32[stack + frame.tx + 4] = t1:32
+						t1 = mem32[win + WlWindow.ptr_enter_ser]
+						mem32[stack + frame.tx + 8] = t1:32
+						t1 = wl.WP_CURSOR_SHAPE_DEFAULT
+						mem32[stack + frame.tx + 12] = t1:32
+						a0 = mem32[win + WlWindow.fd]
+						addr_stack @a1, frame.tx
+						a2 = 16
+						a3 = -1
+						invoke send_raw
+					end
+				end
+				rv = 0
+				goto .sci_done
+			end
+
+			t0 = mem64[img + wabi.WinCursorImage.pixels]
+			curw = mem32[img + wabi.WinCursorImage.width]
+			curh = mem32[img + wabi.WinCursorImage.height]
+			if t0 == 0 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+			if curw:32 == 0 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+			if curw:32 >u 128 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+			if curh:32 == 0 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+			if curh:32 >u 128 then
+				rv = -sys.EINVAL
+				goto .sci_done
+			end
+
+			// 1. Lazily create dedicated wl_surface + 128 KiB double-buffered wl_shm_pool once
+			t0 = mem32[win + WlWindow.cur_surf_id]
+			if t0:32 == 0 then
+				t0 = mem32[win + WlWindow.next_id]
+				mem32[win + WlWindow.cur_surf_id] = t0:32
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[win + WlWindow.cur_pool_id] = t1:32
+				t1:32 += 1
+				mem32[win + WlWindow.next_id] = t1:32
+
+				// wl_compositor.create_surface(cur_surf_id)
+				t1 = wl.WL_ID_COMPOSITOR
+				mem32[stack + frame.tx + 0] = t1:32
+				movi @t1, (12 << 16) | wl.WL_COMPOSITOR_REQ_CREATE_SURFACE
+				mem32[stack + frame.tx + 4] = t1:32
+				mem32[stack + frame.tx + 8] = t0:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 12
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .sci_done
+				end
+
+				// memfd_create + ftruncate(131072) + mmap(131072)
+				addr.near @a0, wl_s_memfd
+				a1 = sys.MFD_CLOEXEC
+				invoke linux.memfd_create
+				if rv <s 0 then
+					goto .sci_done
+				end
+				mem32[win + WlWindow.cur_shm_fd] = rv:32
+
+				a0:32 = rv:32
+				movi @a1, 131072
+				invoke linux.ftruncate
+				if rv <s 0 then
+					goto .sci_done
+				end
+
+				a0 = 0
+				movi @a1, 131072
+				a2 = sys.PROT_READ | sys.PROT_WRITE
+				a3 = sys.MAP_SHARED
+				a4 = mem32[win + WlWindow.cur_shm_fd]
+				a5 = 0
+				invoke linux.mmap
+				t0 = -4095
+				if rv >=u t0 then
+					rv = -sys.ENOMEM
+					goto .sci_done
+				end
+				mem64[win + WlWindow.cur_shm_ptr] = rv
+
+				// wl_shm.create_pool(cur_pool_id, cur_shm_fd, 131072)
+				t0 = wl.WL_ID_SHM
+				mem32[stack + frame.tx + 0] = t0:32
+				movi @t0, (16 << 16) | wl.WL_SHM_REQ_CREATE_POOL
+				mem32[stack + frame.tx + 4] = t0:32
+				t0 = mem32[win + WlWindow.cur_pool_id]
+				mem32[stack + frame.tx + 8] = t0:32
+				movi @t0, 131072
+				mem32[stack + frame.tx + 12] = t0:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 16
+				a3 = mem32[win + WlWindow.cur_shm_fd]
+				invoke send_raw
+				if rv ~= 0 then
+					goto .sci_done
+				end
+			end
+
+			// 2. Flip double-buffer slot (0 or 1), copy premultiplied ARGB8888 pixels into SHM
+			slot = mem32[win + WlWindow.cur_buf_idx]
+			slot:32 ^= 1
+			mem32[win + WlWindow.cur_buf_idx] = slot:32
+
+			a0 = mem64[win + WlWindow.cur_shm_ptr]
+			if slot:32 ~= 0 then
+				movi @t0, 65536
+				a0 += t0
+			end
+			a1 = mem64[img + wabi.WinCursorImage.pixels]
+			a2:32 = curw:32
+			a2 *= curh
+			a2 <<= 2
+			invoke mem.copy
+
+			// 3. Emit [optional wl_buffer.destroy] + create_buffer + attach + damage + commit + [set_cursor]
+			addr_stack @a4, frame.tx
+			a2 = 0
+
+			// Destroy old buffer in this slot if non-zero
+			if slot:32 == 0 then
+				t0 = mem32[win + WlWindow.cur_buf0_id]
+			else
+				t0 = mem32[win + WlWindow.cur_buf1_id]
+			end
+			if t0:32 ~= 0 then
+				mem32[a4 + 0] = t0:32
+				movi @t1, (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+				mem32[a4 + 4] = t1:32
+				a4 += 8
+				a2 += 8
+			end
+
+			// Allocate new wl_buffer id for this slot
+			t0 = mem32[win + WlWindow.next_id]
+			t1:32 = t0:32
+			t1:32 += 1
+			mem32[win + WlWindow.next_id] = t1:32
+			if slot:32 == 0 then
+				mem32[win + WlWindow.cur_buf0_id] = t0:32
+			else
+				mem32[win + WlWindow.cur_buf1_id] = t0:32
+			end
+
+			// wl_shm_pool.create_buffer(new_buf_id, offset, w, h, w*4, WL_SHM_FORMAT_ARGB8888=0)
+			t1 = mem32[win + WlWindow.cur_pool_id]
+			mem32[a4 + 0] = t1:32
+			movi @t1, (32 << 16) | wl.WL_SHM_POOL_REQ_CREATE_BUF
+			mem32[a4 + 4] = t1:32
+			mem32[a4 + 8] = t0:32
+			t1 = 0
+			if slot:32 ~= 0 then
+				movi @t1, 65536
+			end
+			mem32[a4 + 12] = t1:32
+			mem32[a4 + 16] = curw:32
+			mem32[a4 + 20] = curh:32
+			t1:32 = curw:32
+			t1:32 <<= 2
+			mem32[a4 + 24] = t1:32
+			t1 = wl.WL_SHM_FORMAT_ARGB8888
+			mem32[a4 + 28] = t1:32
+			a4 += 32
+			a2 += 32
+
+			// wl_surface.attach(cur_surf_id, new_buf_id, 0, 0)
+			t1 = mem32[win + WlWindow.cur_surf_id]
+			mem32[a4 + 0] = t1:32
+			movi @a3, (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
+			mem32[a4 + 4] = a3:32
+			mem32[a4 + 8] = t0:32
+			a3 = 0
+			mem32[a4 + 12] = a3:32
+			mem32[a4 + 16] = a3:32
+			a4 += 20
+			a2 += 20
+
+			// wl_surface.damage(cur_surf_id, 0, 0, w, h)
+			mem32[a4 + 0] = t1:32
+			movi @a3, (24 << 16) | wl.WL_SURFACE_REQ_DAMAGE
+			mem32[a4 + 4] = a3:32
+			a3 = 0
+			mem32[a4 + 8] = a3:32
+			mem32[a4 + 12] = a3:32
+			mem32[a4 + 16] = curw:32
+			mem32[a4 + 20] = curh:32
+			a4 += 24
+			a2 += 24
+
+			// wl_surface.commit(cur_surf_id)
+			mem32[a4 + 0] = t1:32
+			movi @a3, (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
+			mem32[a4 + 4] = a3:32
+			a4 += 8
+			a2 += 8
+
+			// Clamp & save hotspot, mark custom cursor active
+			t0 = mem32[img + wabi.WinCursorImage.hot_x]
+			if t0:32 <s 0 then
+				t0 = 0
+			end
+			if t0:32 >=s curw:32 then
+				t0:32 = curw:32
+				t0:32 -= 1
+			end
+			mem32[win + WlWindow.cur_hot_x] = t0:32
+
+			a3 = mem32[img + wabi.WinCursorImage.hot_y]
+			if a3:32 <s 0 then
+				a3 = 0
+			end
+			if a3:32 >=s curh:32 then
+				a3:32 = curh:32
+				a3:32 -= 1
+			end
+			mem32[win + WlWindow.cur_hot_y] = a3:32
+
+			a5 = 1
+			mem32[win + WlWindow.cur_active] = a5:32
+
+			// wl_pointer.set_cursor(ptr_enter_ser, cur_surf_id, hot_x, hot_y) if pointer bound & visible
+			a5 = mem32[win + WlWindow.cursor_mode]
+			if a5:32 == 0 then
+				a5 = mem32[win + WlWindow.ptr_id]
+				if a5:32 ~= 0 then
+					mem32[a4 + 0] = a5:32
+					movi @a5, (24 << 16) | wl.WL_POINTER_REQ_SET_CURSOR
+					mem32[a4 + 4] = a5:32
+					a5 = mem32[win + WlWindow.ptr_enter_ser]
+					mem32[a4 + 8] = a5:32
+					mem32[a4 + 12] = t1:32
+					mem32[a4 + 16] = t0:32
+					mem32[a4 + 20] = a3:32
+					a2 += 24
+				end
+			end
+
+			a0 = mem32[win + WlWindow.fd]
+			addr_stack @a1, frame.tx
+			a3 = -1
+			invoke send_raw
+			.sci_done:
 		end
 		ret
 	end
