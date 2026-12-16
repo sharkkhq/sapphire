@@ -1305,6 +1305,10 @@ _run_scaffold_contract:
 				mem64[a0 + sapphire.CT_FILE] = t0
 				t0 = mem64[a1 + sapphire.SM_LINE]
 				mem64[a0 + sapphire.CT_LINE] = t0
+				a0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+				a0 -= 1
+				invoke core_abi.ct_ht_insert
+				a0 = mem64[stack + frame.existing_ct]
 				// Seed inputs (honoring --in <0..6> if given) and outputs (honoring --out <0..2> if given)
 				a1 = mem64[cfg + cli.CFG_OPT_IN]
 				if a1 ~= 0 then

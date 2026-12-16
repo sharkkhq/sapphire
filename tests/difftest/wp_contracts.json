@@ -31,7 +31,7 @@
       }
     ],
     "expected": {
-      "core_abi.": 21,
+      "core_abi.": 23,
       "core_decl.": 31
     },
     "seed_mode": "counts"

@@ -54,6 +54,21 @@ contract abi_lookup_const
 	stack_net 0
 end
 
+contract ct_ht_insert
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract ct_ht_lookup
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract gpu_lookup_const
 	inputs    abi.arg0, state
 	outputs   abi.ret0, abi.ret1
@@ -751,8 +766,10 @@ parse_contract_decl:
 				a3 = mem64[args + CDA_FILE]
 				invoke core.expect_eol
 				t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+				a0 = t0
 				t0 += 1
 				mem64[state + sapphire.ST_CONTRACT_LEN] = t0
+				invoke ct_ht_insert
 				goto .pcd_ret
 			end
 
@@ -3440,3 +3457,182 @@ inject_cli_pins:
 		ret
 	end
 .s_pin_rt: byte "rt", 0
+
+align 4
+// ct_ht_insert(arg0=ct_idx) — inserts ST_CONTRACTS[ct_idx] into ST_CT_HT (grows geometrically, 0 caps)
+ct_ht_insert:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_idx @ abi.s0, s_ht @ abi.s1, s_mask @ abi.s2, s_arr @ abi.s3, s_i @ abi.s4
+		t0 = mem64[state + sapphire.ST_OUT_BUF]
+		if t0 == 0 then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64), align 16
+			s_idx = a0
+			s_arr = mem64[state + sapphire.ST_CONTRACTS]
+			s_ht = mem64[state + sapphire.ST_CT_HT]
+			s_mask = mem64[state + sapphire.ST_CT_HT_MASK]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			if s_ht == 0 then
+				movi @a0, 512 * 4
+				invoke sys.alloc
+				s_ht = r0
+				movi @s_mask, 511
+				mem64[state + sapphire.ST_CT_HT] = s_ht
+				mem64[state + sapphire.ST_CT_HT_MASK] = s_mask
+				// Reindex any pre-existing contracts 0..s_idx in order
+				s_i = 0
+				t0 = s_idx
+				t0 += 1
+				mem64[stack + frame.cnt] = t0
+				goto .chi_rehash
+			end
+			t1 = t0
+			t1 <<= 1
+			if t1 >=u s_mask then
+				t1 = s_mask
+				t1 += 1
+				t1 <<= 1
+				a0 = t1
+				a0 <<= 2
+				s_mask = t1
+				s_mask -= 1
+				mem64[stack + frame.cnt] = t0
+				invoke sys.alloc
+				s_ht = r0
+				mem64[state + sapphire.ST_CT_HT] = s_ht
+				mem64[state + sapphire.ST_CT_HT_MASK] = s_mask
+				s_i = 0
+				.chi_rehash:
+				a3 = mem64[stack + frame.cnt]
+				while s_i <u a3 do
+					a0 = sapphire.CT_SIZE
+					a0 *= s_i
+					a0 += s_arr
+					t0 = mem64[a0 + sapphire.CT_MOD]
+					a1 = mem64[a0 + sapphire.CT_NAME]
+					movi @a2, 0x811c9dc5
+					movi @t1, 0x01000193
+					a2:32 ~= t0:32
+					a2:32 *= t1:32
+					t0:32 = mem8[a1]
+					while t0:32 ~= 0 do
+						a2:32 ~= t0:32
+						a2:32 *= t1:32
+						a1 += 1
+						t0:32 = mem8[a1]
+					end
+					a2 &= s_mask
+					.chi_rhp:
+					t0:32 = mem32[s_ht + a2 * 4]
+					if t0:32 ~= 0 then
+						a2 += 1
+						a2 &= s_mask
+						goto .chi_rhp
+					end
+					t0 = s_i
+					t0 += 1
+					mem32[s_ht + a2 * 4] = t0:32
+					s_i += 1
+				end
+				goto .chi_done
+			end
+			// Fast path: insert single s_idx into existing s_ht
+			a0 = sapphire.CT_SIZE
+			a0 *= s_idx
+			a0 += s_arr
+			t0 = mem64[a0 + sapphire.CT_MOD]
+			a1 = mem64[a0 + sapphire.CT_NAME]
+			movi @a2, 0x811c9dc5
+			movi @t1, 0x01000193
+			a2:32 ~= t0:32
+			a2:32 *= t1:32
+			t0:32 = mem8[a1]
+			while t0:32 ~= 0 do
+				a2:32 ~= t0:32
+				a2:32 *= t1:32
+				a1 += 1
+				t0:32 = mem8[a1]
+			end
+			a2 &= s_mask
+			.chi_p:
+			t0:32 = mem32[s_ht + a2 * 4]
+			if t0:32 ~= 0 then
+				a2 += 1
+				a2 &= s_mask
+				goto .chi_p
+			end
+			t0 = s_idx
+			t0 += 1
+			mem32[s_ht + a2 * 4] = t0:32
+			.chi_done:
+		end
+		ret
+	end
+
+align 4
+// ct_ht_lookup(arg0=mod_idx, arg1=name) -> ret0=ContractDecl* or 0 (O(1) leaf; requires ST_CT_HT != 0)
+ct_ht_lookup:
+	do
+		let mod @ abi.arg0, name @ abi.arg1, hash @ abi.arg2, ht @ abi.arg3
+		let mask @ abi.arg4, cur @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+		assert_distinct mod, hash
+		assert_distinct name, hash
+		movi @hash, 0x811c9dc5
+		movi @t1, 0x01000193
+		hash:32 ~= mod:32
+		hash:32 *= t1:32
+		cur = name
+		t0:32 = mem8[cur]
+		while t0:32 ~= 0 do
+			hash:32 ~= t0:32
+			hash:32 *= t1:32
+			cur += 1
+			t0:32 = mem8[cur]
+		end
+		ht = mem64[state + sapphire.ST_CT_HT]
+		mask = mem64[state + sapphire.ST_CT_HT_MASK]
+		hash &= mask
+		.chl_probe:
+		t0:32 = mem32[ht + hash * 4]
+		if t0:32 == 0 then
+			res = 0
+			ret
+		end
+		t0 -= 1
+		cur = sapphire.CT_SIZE
+		cur *= t0
+		t1 = mem64[state + sapphire.ST_CONTRACTS]
+		cur += t1
+		t0 = mem64[cur + sapphire.CT_MOD]
+		if t0 == mod then
+			t0 = mem64[cur + sapphire.CT_NAME]
+			if t0 == name then
+				res = cur
+				ret
+			end
+			t1 = name
+			.chl_eq:
+			ht:32 = mem8[t0]
+			mask:32 = mem8[t1]
+			if ht:32 ~= mask:32 then
+				ht = mem64[state + sapphire.ST_CT_HT]
+				mask = mem64[state + sapphire.ST_CT_HT_MASK]
+				goto .chl_nx
+			end
+			if ht:32 == 0 then
+				res = cur
+				ret
+			end
+			t0 += 1
+			t1 += 1
+			goto .chl_eq
+		end
+		.chl_nx:
+		hash += 1
+		hash &= mask
+		goto .chl_probe
+	end

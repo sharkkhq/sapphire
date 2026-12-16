@@ -1255,20 +1255,24 @@ pop_loop:
 is_syntax_word:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let name @ abi.s0, tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let name @ abi.s0, tbl @ abi.s1, ch0 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			name = a0
+			ch0:32 = mem8[name]
 			addr.near @tbl, ext_sw_tbl
 			a1 = mem64[tbl]
 			if a1 ~= 0 then
 				repeat
 					addr.near @a2, ext_sw_tbl
 					a1 += a2
-					a0 = name
-					invoke sys.streq
-					if r0 ~= 0 then
-						r0 = 1
-						goto .ret
+					a2:32 = mem8[a1]
+					if a2:32 == ch0:32 then
+						a0 = name
+						invoke sys.streq
+						if r0 ~= 0 then
+							r0 = 1
+							goto .ret
+						end
 					end
 					tbl += 8
 					a1 = mem64[tbl]
@@ -1445,10 +1449,11 @@ is_mech_kw:
 find_alias:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-		let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3, ch0 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			ctx = a0
 			name = a1
+			ch0:32 = mem8[name]
 			idx = mem64[ctx + EC_ALIAS_LEN]
 			aliases = mem64[ctx + EC_ALIASES]
 			if idx ~= 0 then
@@ -1458,15 +1463,23 @@ find_alias:
 					t0 <<= 5
 					t0 += aliases
 					a1 = mem64[t0]
-					a0 = name
-					invoke sys.streq
-					if r0 ~= 0 then
-						t0 = idx
-						t0 <<= 5
-						t0 += aliases
+					if a1 == name then
 						r0 = mem64[t0 + 8]
 						r1 = mem64[t0 + 16]
 						goto .ret
+					end
+					t1:32 = mem8[a1]
+					if t1:32 == ch0:32 then
+						a0 = name
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = idx
+							t0 <<= 5
+							t0 += aliases
+							r0 = mem64[t0 + 8]
+							r1 = mem64[t0 + 16]
+							goto .ret
+						end
 					end
 				until idx == 0
 			end
@@ -2615,10 +2628,18 @@ al_find_contract:
 						while cur ~= 0 do
 							a0 = mem64[cur + sapphire.MA_NAME]
 							a1 = mem64[stack + frame.alias]
-							invoke sys.streq
-							if r0 ~= 0 then
+							if a0 == a1 then
 								mod = mem64[cur + sapphire.MA_TARGET]
 								goto .afc_scan
+							end
+							t0:32 = mem8[a0]
+							t1:32 = mem8[a1]
+							if t0:32 == t1:32 then
+								invoke sys.streq
+								if r0 ~= 0 then
+									mod = mem64[cur + sapphire.MA_TARGET]
+									goto .afc_scan
+								end
 							end
 							cur = mem64[cur + sapphire.MA_NEXT]
 						end
@@ -2632,10 +2653,18 @@ al_find_contract:
 					while cur ~= 0 do
 						a0 = mem64[cur + sapphire.MA_NAME]
 						a1 = mem64[stack + frame.alias]
-						invoke sys.streq
-						if r0 ~= 0 then
+						if a0 == a1 then
 							mod = mem64[cur + sapphire.MA_TARGET]
 							goto .afc_scan
+						end
+						t0:32 = mem8[a0]
+						t1:32 = mem8[a1]
+						if t0:32 == t1:32 then
+							invoke sys.streq
+							if r0 ~= 0 then
+								mod = mem64[cur + sapphire.MA_TARGET]
+								goto .afc_scan
+							end
 						end
 						cur = mem64[cur + sapphire.MA_NEXT]
 					end
@@ -2653,10 +2682,18 @@ al_find_contract:
 					a2 += t0
 					a0 = mem64[a2 + sapphire.MOD_NAME]
 					a1 = mem64[stack + frame.alias]
-					invoke sys.streq
-					if r0 ~= 0 then
+					if a0 == a1 then
 						mod = idx
 						goto .afc_scan
+					end
+					t0:32 = mem8[a0]
+					t1:32 = mem8[a1]
+					if t0:32 == t1:32 then
+						invoke sys.streq
+						if r0 ~= 0 then
+							mod = idx
+							goto .afc_scan
+						end
 					end
 					idx += 1
 				end
@@ -2669,6 +2706,57 @@ al_find_contract:
 				goto .afc_ret
 			end
 			.afc_scan:
+			// O(1) ST_CT_HT lookup when available (guarded for compact difftest stubs)
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				cur = mem64[state + sapphire.ST_CT_HT]
+				if cur ~= 0 then
+					a2 = mem64[state + sapphire.ST_CT_HT_MASK]
+					movi @idx, 0x811c9dc5
+					movi @t1, 0x01000193
+					idx:32 ~= mod:32
+					idx:32 *= t1:32
+					a0 = name
+					t0:32 = mem8[a0]
+					while t0:32 ~= 0 do
+						idx:32 ~= t0:32
+						idx:32 *= t1:32
+						a0 += 1
+						t0:32 = mem8[a0]
+					end
+					idx &= a2
+					.afc_htp:
+					t0:32 = mem32[cur + idx * 4]
+					if t0:32 == 0 then
+						r0 = 0
+						goto .afc_ret
+					end
+					t0 -= 1
+					t1 = sapphire.CT_SIZE
+					t0 *= t1
+					t1 = mem64[state + sapphire.ST_CONTRACTS]
+					t0 += t1
+					t1 = mem64[t0 + sapphire.CT_MOD]
+					if t1 == mod then
+						a0 = mem64[t0 + sapphire.CT_NAME]
+						if a0 == name then
+							r0 = t0
+							goto .afc_ret
+						end
+						mem64[stack + frame.alias] = t0
+						a1 = name
+						invoke sys.streq
+						if r0 ~= 0 then
+							r0 = mem64[stack + frame.alias]
+							goto .afc_ret
+						end
+						a2 = mem64[state + sapphire.ST_CT_HT_MASK]
+					end
+					idx += 1
+					idx &= a2
+					goto .afc_htp
+				end
+			end
 			idx = 0
 			cur = mem64[state + sapphire.ST_CONTRACT_LEN]
 			while idx <s cur do

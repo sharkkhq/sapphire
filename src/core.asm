@@ -898,8 +898,8 @@ is_reserved:
 // find_mod_alias(mod_idx, name) -> target_mid or -1
 find_mod_alias:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let s_name @ abi.s0, s_cur @ abi.s1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let s_name @ abi.s0, s_cur @ abi.s1, s_ht @ abi.s2, s_mask @ abi.s3
 		if a0 <s 0 then
 			r0 = -1
 			ret
@@ -909,8 +909,62 @@ find_mod_alias:
 			r0 = -1
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(h_sv: u64), align 16
 			s_name = a1
+			// O(1) FNV-1a open-addressed hash table fast path (guarded for compact difftest stubs)
+			a2 = mem64[state + sapphire.ST_OUT_BUF]
+			if a2 ~= 0 then
+				s_ht = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+				if s_ht ~= 0 then
+					s_mask = mem64[state + sapphire.ST_MOD_ALIAS_MASK]
+					s_cur = a0
+					s_cur += 1                  // key_mod = mod_idx + 1 (0 = empty)
+					movi @a2, 0x811c9dc5
+					movi @a3, 0x01000193
+					a2:32 ~= a0:32
+					a2:32 *= a3:32
+					a0 = s_name
+					a1:32 = mem8[a0]
+					while a1:32 ~= 0 do
+						a2:32 ~= a1:32
+						a2:32 *= a3:32
+						a0 += 1
+						a1:32 = mem8[a0]
+					end
+					a2 &= s_mask
+					.fma_probe:
+					a3 = a2
+					a3 <<= 4
+					a3 += s_ht
+					a1:32 = mem32[a3]
+					if a1:32 == 0 then
+						r0 = -1
+						goto .fma_ret
+					end
+					if a1:32 == s_cur:32 then
+						a0 = mem64[a3 + 8]
+						if a0 == s_name then
+							r0:32 = mem32[a3 + 4]
+							goto .fma_ret
+						end
+						mem64[stack + frame.h_sv] = a2
+						a1 = s_name
+						invoke sys.streq
+						a2 = mem64[stack + frame.h_sv]
+						if r0 ~= 0 then
+							a3 = a2
+							a3 <<= 4
+							a3 += s_ht
+							r0:32 = mem32[a3 + 4]
+							goto .fma_ret
+						end
+					end
+					.fma_nx:
+					a2 += 1
+					a2 &= s_mask
+					goto .fma_probe
+				end
+			end
 			invoke mod_ptr
 			s_cur = mem64[r0 + sapphire.MOD_ALIASES]
 			while s_cur ~= 0 do
@@ -936,9 +990,9 @@ find_mod_alias:
 // bind_mod_alias(caller_mid, name, target_mid) -> 1(ok) or 0(conflict)
 bind_mod_alias:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
-		let s_cid @ abi.s0, s_name @ abi.s1, s_tid @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let s_cid @ abi.s0, s_name @ abi.s1, s_tid @ abi.s2, s_ht @ abi.s3, s_mask @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_ht: u64, old_cap: u64, idx: u64), align 16
 			s_cid = a0
 			s_name = a1
 			s_tid = a2
@@ -955,12 +1009,124 @@ bind_mod_alias:
 			invoke sys.alloc
 			mem64[r0 + sapphire.MA_NAME] = s_name
 			mem64[r0 + sapphire.MA_TARGET] = s_tid
-			s_tid = r0
+			s_ht = r0
 			a0 = s_cid
 			invoke mod_ptr
 			t0 = mem64[r0 + sapphire.MOD_ALIASES]
-			mem64[s_tid + sapphire.MA_NEXT] = t0
-			mem64[r0 + sapphire.MOD_ALIASES] = s_tid
+			mem64[s_ht + sapphire.MA_NEXT] = t0
+			mem64[r0 + sapphire.MOD_ALIASES] = s_ht
+			// Insert into ST_MOD_ALIAS_HT (guarded for compact difftest stubs; grows geometrically)
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				s_ht = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+				s_mask = mem64[state + sapphire.ST_MOD_ALIAS_MASK]
+				a2 = mem64[state + sapphire.ST_MOD_ALIAS_CNT]
+				if s_ht == 0 then
+					movi @a0, 256 * 16
+					invoke sys.alloc
+					s_ht = r0
+					s_mask = 255
+					mem64[state + sapphire.ST_MOD_ALIAS_HT] = s_ht
+					mem64[state + sapphire.ST_MOD_ALIAS_MASK] = s_mask
+				else
+					a3 = a2
+					a3 <<= 1
+					if a3 >=u s_mask then
+						mem64[stack + frame.old_ht] = s_ht
+						t0 = s_mask
+						t0 += 1
+						mem64[stack + frame.old_cap] = t0
+						t0 <<= 1
+						a0 = t0
+						a0 <<= 4
+						s_mask = t0
+						s_mask -= 1
+						invoke sys.alloc
+						s_ht = r0
+						mem64[state + sapphire.ST_MOD_ALIAS_HT] = s_ht
+						mem64[state + sapphire.ST_MOD_ALIAS_MASK] = s_mask
+						t0 = 0
+						mem64[stack + frame.idx] = t0
+						.bma_rehash:
+						a2 = mem64[stack + frame.idx]
+						a3 = mem64[stack + frame.old_cap]
+						if a2 <u a3 then
+							a0 = a2
+							a0 <<= 4
+							t0 = mem64[stack + frame.old_ht]
+							a0 += t0
+							a1:32 = mem32[a0]
+							if a1:32 ~= 0 then
+								// Reinsert (caller_mid = a1 - 1, target = mem32[a0+4], name = mem64[a0+8])
+								a1 -= 1
+								movi @a2, 0x811c9dc5
+								movi @a3, 0x01000193
+								a2:32 ~= a1:32
+								a2:32 *= a3:32
+								a1 = mem64[a0 + 8]
+								t0:32 = mem8[a1]
+								while t0:32 ~= 0 do
+									a2:32 ~= t0:32
+									a2:32 *= a3:32
+									a1 += 1
+									t0:32 = mem8[a1]
+								end
+								a2 &= s_mask
+								.bma_rhp:
+								a3 = a2
+								a3 <<= 4
+								a3 += s_ht
+								t0:32 = mem32[a3]
+								if t0:32 ~= 0 then
+									a2 += 1
+									a2 &= s_mask
+									goto .bma_rhp
+								end
+								t0 = mem64[a0]
+								mem64[a3] = t0
+								t0 = mem64[a0 + 8]
+								mem64[a3 + 8] = t0
+							end
+							t0 = mem64[stack + frame.idx]
+							t0 += 1
+							mem64[stack + frame.idx] = t0
+							goto .bma_rehash
+						end
+					end
+				end
+				// Hash (s_cid, s_name) and insert into s_ht
+				movi @a2, 0x811c9dc5
+				movi @a3, 0x01000193
+				a2:32 ~= s_cid:32
+				a2:32 *= a3:32
+				a0 = s_name
+				t0:32 = mem8[a0]
+				while t0:32 ~= 0 do
+					a2:32 ~= t0:32
+					a2:32 *= a3:32
+					a0 += 1
+					t0:32 = mem8[a0]
+				end
+				a2 &= s_mask
+				.bma_ins:
+				a3 = a2
+				a3 <<= 4
+				a3 += s_ht
+				t0:32 = mem32[a3]
+				if t0:32 ~= 0 then
+					a2 += 1
+					a2 &= s_mask
+					goto .bma_ins
+				end
+				t0 = s_cid
+				t0 += 1
+				mem32[a3] = t0:32
+				mem32[a3 + 4] = s_tid:32
+				mem64[a3 + 8] = s_name
+				t0 = mem64[state + sapphire.ST_MOD_ALIAS_CNT]
+				t0 += 1
+				mem64[state + sapphire.ST_MOD_ALIAS_CNT] = t0
+			end
 			r0 = 1
 			.bma_ret:
 		end
