@@ -1146,6 +1146,8 @@ contract cb_gpu_1
 								t0 = 1
 							end
 							mem32[stack + frame.gd + gt.GpuDispatch.grid_z] = t0:32
+							t0:32 = mem32[desc + bt.Dispatch.flags]
+							mem32[stack + frame.gd + gt.GpuDispatch.flags] = t0:32
 							t0 = mem64[desc + bt.Dispatch.push_ptr]
 							t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 							if t0 ~= 0 then
@@ -1194,13 +1196,18 @@ contract cb_gpu_1
 				barrier:
 					do
 						let a0 @ abi.arg0, a1 @ abi.arg1
-						let cmd @ abi.s0, st @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
-						frame save abi.lr, abi.s0, abi.s1, locals(cb: gt.GpuCmdBuf), align 16
+						let cmd @ abi.s0, st @ abi.s1, mask @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cb: gt.GpuCmdBuf), align 16
 							if a0 == 0 then
 								r0 = bt.Status.INVALID
 								goto .done
 							end
+							if a1:32 == 0 then
+								r0 = bt.Status.OK
+								goto .done
+							end
 							cmd := a0
+							mask:32 = a1:32
 							t0 = mem64[cmd + bt.Cmd.dev]
 							st = mem64[t0 + bt.Device.state]
 							a0 := cmd
@@ -1208,8 +1215,28 @@ contract cb_gpu_1
 							invoke _cb_load
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_cmd_barrier]
 							if t0 ~= 0 then
+								// Translate bt.Barrier bits into minimal gt.GPU_BARRIER_* flags (keeps L2 hot!)
+								a1 = 0
+								movi @a0:32, bt.Barrier.COMPUTE | bt.Barrier.TO_COMPUTE
+								t1:32 = mask:32
+								t1:32 &= a0:32
+								if t1:32 ~= 0 then
+									a1 |= gt.GPU_BARRIER_COMPUTE_TO_COMPUTE
+								end
+								t1:32 = mask:32
+								t1:32 &= bt.Barrier.TO_HOST
+								if t1:32 ~= 0 then
+									a1 |= gt.GPU_BARRIER_COMPUTE_TO_HOST
+								end
+								t1:32 = mask:32
+								t1:32 &= bt.Barrier.TO_INDIRECT
+								if t1:32 ~= 0 then
+									a1 |= gt.GPU_BARRIER_COMPUTE_TO_INDIRECT
+								end
+								if a1 == 0 then
+									a1 = gt.GPU_BARRIER_ALL
+								end
 								addr_stack @a0, frame.cb
-								a1 = gt.GPU_BARRIER_ALL
 								invoke_ind @t0 // advise:contract cb_gpu_2
 								if r0 ~= 0 then
 									r0 = bt.Status.OVERFLOW

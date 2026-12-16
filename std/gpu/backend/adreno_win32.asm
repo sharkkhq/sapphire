@@ -43,6 +43,14 @@ if_arch aarch64
 	assert GpuDevice.SIZE == 128
 	assert GpuDevice.info == 72
 
+	contract fill_ops
+		inputs    x0
+		outputs   x0
+		clobbers  x1, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	region text, align=16
 
 	// dev_open(x0=GpuDevice*) -> x0=GPU_OK / -err
