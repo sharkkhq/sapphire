@@ -176,12 +176,13 @@ enum BcType
 	T_FN_CBUF_LOAD
 	T_FN_LOAD_IN
 	T_FN_STORE_OUT
+	T_FN_DISCARD
 	T_METADATA
 	T_FN_MAIN_PTR
 	T_COUNT
 end
 
-// ---- Fixed Module Value IDs (0..34) ----
+// ---- Fixed Module Value IDs (0..35) ----
 enum BcVal
 	V_FN_MAIN = 0
 	V_FN_CREATE_HANDLE
@@ -199,6 +200,7 @@ enum BcVal
 	V_FN_CBUF_LOAD
 	V_FN_LOAD_IN
 	V_FN_STORE_OUT
+	V_FN_DISCARD
 	V_C_I32_0
 	V_C_I32_1
 	V_C_I32_2
@@ -243,6 +245,7 @@ DXOP_CBUF_LOAD        = 59
 DXOP_SAMPLE           = 60
 DXOP_ATOMIC_BINOP     = 78
 DXOP_BARRIER          = 80
+DXOP_DISCARD          = 82
 DXOP_DDX              = 83
 DXOP_DDY              = 84
 DXOP_THREAD_ID        = 93
@@ -535,6 +538,14 @@ else
 		outputs   abi.ret0
 		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 		stack_max 304
+		stack_net 0
+	end
+
+	contract _find_cf_target
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -2244,6 +2255,7 @@ _s_dx_t_f32:     byte "dx.op.tertiary.f32"
 _s_dx_cbload:    byte "dx.op.cbufferLoadLegacy.i32"
 _s_dx_ldin:      byte "dx.op.loadInput.f32"
 _s_dx_stout:     byte "dx.op.storeOutput.f32"
+_s_dx_discard:   byte "dx.op.discard"
 _s_md_ver:       byte "dx.version"
 _s_md_sm:        byte "dx.shaderModel"
 _s_md_res:       byte "dx.resources"
@@ -2635,7 +2647,21 @@ _emit_bc_types:
 			a1 = TY_FUNCTION
 			a3 = 7
 			invoke _bs_rec_arr
-			// 27: metadata
+			// 27: T_FN_DISCARD = void (i32, i1)
+			addr_stack @a2, frame.ops
+			t0:32 = 0
+			mem32[a2 + 0] = t0:32
+			t0:32 = BcType.T_VOID
+			mem32[a2 + 4] = t0:32
+			t0:32 = BcType.T_I32
+			mem32[a2 + 8] = t0:32
+			t0:32 = BcType.T_I1
+			mem32[a2 + 12] = t0:32
+			a0 = ctx
+			a1 = TY_FUNCTION
+			a3 = 4
+			invoke _bs_rec_arr
+			// 28: metadata
 			a0 = ctx
 			a1 = TY_METADATA
 			invoke _bs_rec0
@@ -3045,6 +3071,99 @@ _emit_buf_handle:
 		ret
 	end
 
+// ---- Exact CF Target BB Scanner ----
+// _find_cf_target(ctx: arg0, op_i: arg1, cur_bb: arg2) -> target_bb: ret0
+// For IF: returns matching ELSE or ENDIF BB.
+// For ELSE: returns matching ENDIF BB.
+// For WHILE_COND: returns matching WHILE_END BB.
+align 4
+_find_cf_target:
+	do
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let ctx @ abi.arg0, op_i @ abi.arg1, cur_bb @ abi.arg2
+			let j @ abi.s0, cnt @ abi.s1, bb @ abi.s2, depth @ abi.s3
+			let src_op @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+			cnt = mem64[ctx + Ctx.ops_cnt]
+			t0 = mem64[ctx + Ctx.ops_ptr]
+			t1:32 = mem32[ctx + Ctx.is_v2]
+			if t1:32 ~= 0 then
+				t1 = op_i
+				t1 <<= 4
+				t0 += t1
+				t1 = op_i
+				t1 <<= 2
+				t0 += t1
+				src_op:32 = mem16[t0 + shir.ShaderIrOp2.op]
+			else
+				t1 = op_i
+				t1 <<= 3
+				t0 += t1
+				src_op:32 = mem8[t0 + shir.ShaderIrOp.op]
+			end
+			j = op_i
+			j += 1
+			bb = cur_bb
+			bb += 1
+			depth = 0
+			while j <u cnt do
+				t0 = mem64[ctx + Ctx.ops_ptr]
+				t1:32 = mem32[ctx + Ctx.is_v2]
+				if t1:32 ~= 0 then
+					t1 = j
+					t1 <<= 4
+					t0 += t1
+					t1 = j
+					t1 <<= 2
+					t0 += t1
+					t0:32 = mem16[t0 + shir.ShaderIrOp2.op]
+				else
+					t1 = j
+					t1 <<= 3
+					t0 += t1
+					t0:32 = mem8[t0 + shir.ShaderIrOp.op]
+				end
+				if t0:32 == shir.SH_OP_IF then
+					bb += 1
+					depth += 1
+				elseif t0:32 == shir.SH_OP_WHILE_BEGIN then
+					bb += 1
+					depth += 1
+				elseif t0:32 == shir.SH_OP_WHILE_COND then
+					bb += 1
+				elseif t0:32 == shir.SH_OP_ELSE then
+					bb += 1
+					if depth == 0 then
+						if src_op:32 == shir.SH_OP_IF then
+							res := bb
+							goto .ret
+						end
+					end
+				elseif t0:32 == shir.SH_OP_ENDIF then
+					bb += 1
+					if depth == 0 then
+						res := bb
+						goto .ret
+					end
+					depth -= 1
+				elseif t0:32 == shir.SH_OP_WHILE_END then
+					bb += 1
+					if depth == 0 then
+						if src_op:32 == shir.SH_OP_WHILE_COND then
+							res := bb
+							goto .ret
+						end
+					else
+						depth -= 1
+					end
+				end
+				j += 1
+			end
+			res := bb
+		.ret:
+		end
+		ret
+	end
+
 // ---- LLVM FUNCTION_BLOCK (ID 12) ----
 align 4
 _emit_bc_func:
@@ -3261,7 +3380,7 @@ _emit_bc_func:
 					a2 = v0_id
 					invoke _emit_vreg_store
 
-				when shir.SH_OP_MOV_SYS, shir.SH_OP_BARY_F then
+				when shir.SH_OP_MOV_SYS then
 					t1:32 = mem32[stack + frame.cur_s0]
 					if t1 <u shir.SH_SYS_COMPUTE_COUNT then
 						// Distinguish LOCAL_ID (95), WG_ID (94), GLOBAL_ID (93)
@@ -3310,6 +3429,18 @@ _emit_bc_func:
 						a1 = DXOP_LOAD_INPUT
 						invoke _imm_find_or_add
 						v1_id = res
+						// Compute input_id = (sys - IN_POS_X) >> 2, col = (sys - IN_POS_X) & 3
+						t1:32 = mem32[stack + frame.cur_s0]
+						if t1 >=u shir.SH_SYS_IN_POS_X then
+							t1 -= shir.SH_SYS_IN_POS_X
+						else
+							t1 = 0
+						end
+						a0 = ctx
+						a1 = t1
+						a1 >>= 2
+						invoke _imm_find_or_add
+						mem32[stack + frame.cur_imm] = res:32
 						v0_id:32 = mem32[ctx + Ctx.next_val]
 						addr_stack @a2, frame.ops
 						t0:32 = 0
@@ -3321,9 +3452,12 @@ _emit_bc_func:
 						t0 = v0_id
 						t0 -= v1_id
 						mem32[a2 + 12] = t0:32
+						t1:32 = mem32[stack + frame.cur_imm]
+						t0 = v0_id
+						t0 -= t1
+						mem32[a2 + 16] = t0:32
 						t0 = v0_id
 						t0 -= BcVal.V_C_I32_0
-						mem32[a2 + 16] = t0:32
 						mem32[a2 + 20] = t0:32
 						t0 = v0_id
 						t0 -= BcVal.V_C_I8_1
@@ -3348,6 +3482,58 @@ _emit_bc_func:
 					a0 = ctx
 					a1:32 = mem32[stack + frame.cur_dst]
 					a2 = v0_id
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_BARY_F then
+					// Fragment interpolated varying slot (0..11) -> dx.op.loadInput(4, input_id=slot>>2, row=0, col=slot&3, undef)
+					a0 = ctx
+					a1 = DXOP_LOAD_INPUT
+					invoke _imm_find_or_add
+					v1_id = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s0]
+					a1 >>= 2
+					invoke _imm_find_or_add
+					mem32[stack + frame.cur_imm] = res:32
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					addr_stack @a2, frame.ops
+					t0:32 = 0
+					mem32[a2 + 0] = t0:32
+					mem32[a2 + 4] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_FN_LOAD_IN
+					mem32[a2 + 8] = t0:32
+					t0 = v0_id
+					t0 -= v1_id
+					mem32[a2 + 12] = t0:32
+					t1:32 = mem32[stack + frame.cur_imm]
+					t0 = v0_id
+					t0 -= t1
+					mem32[a2 + 16] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_C_I32_0
+					mem32[a2 + 20] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_C_I8_1
+					mem32[a2 + 24] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_C_I32_0
+					mem32[a2 + 28] = t0:32
+					a0 = ctx
+					a1 = FN_INST_CALL
+					a3 = 8
+					invoke _bs_rec_arr
+					t0 = v0_id
+					t0 += 1
+					mem32[ctx + Ctx.next_val] = t0:32
+					a0 = ctx
+					a1 = v0_id
+					a2 = BcType.T_I32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
 					invoke _emit_vreg_store
 
 				when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32 then
@@ -4274,11 +4460,17 @@ _emit_bc_func:
 					t1 += 1
 					mem32[ctx + Ctx.next_val] = t1:32
 					v1_id:32 = mem32[ctx + Ctx.cur_bb]
+					a0 = ctx
+					a1 = op_i
+					a2 = v1_id
+					invoke _find_cf_target
+					mem32[stack + frame.lhs] = res:32 // exact false/exit BB
+					t1:32 = mem32[ctx + Ctx.next_val]
 					addr_stack @a2, frame.ops
 					t0 = v1_id
 					t0 += 1
 					mem32[a2 + 0] = t0:32
-					t0 += 1
+					t0:32 = mem32[stack + frame.lhs]
 					mem32[a2 + 4] = t0:32
 					t0 = t1
 					t0 -= v0_id
@@ -4331,7 +4523,21 @@ _emit_bc_func:
 					a1 = FN_INST_BR
 					invoke _bs_rec1
 
-				when shir.SH_OP_ELSE, shir.SH_OP_ENDIF then
+				when shir.SH_OP_ELSE then
+					// Branch from end of THEN block directly to matching ENDIF merge BB
+					v1_id:32 = mem32[ctx + Ctx.cur_bb]
+					a0 = ctx
+					a1 = op_i
+					a2 = v1_id
+					invoke _find_cf_target
+					a2 = res
+					a0 = ctx
+					a1 = FN_INST_BR
+					invoke _bs_rec1
+					v1_id += 1
+					mem32[ctx + Ctx.cur_bb] = v1_id:32
+
+				when shir.SH_OP_ENDIF then
 					v1_id:32 = mem32[ctx + Ctx.cur_bb]
 					v1_id += 1
 					mem32[ctx + Ctx.cur_bb] = v1_id:32
@@ -4339,6 +4545,610 @@ _emit_bc_func:
 					a1 = FN_INST_BR
 					a2 = v1_id
 					invoke _bs_rec1
+
+				when shir.SH_OP_DISCARD then
+					// void @dx.op.discard(i32 82, i1 true)
+					a0 = ctx
+					a1 = DXOP_DISCARD
+					invoke _imm_find_or_add
+					v1_id = res
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					addr_stack @a2, frame.ops
+					t0:32 = 0
+					mem32[a2 + 0] = t0:32
+					mem32[a2 + 4] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_FN_DISCARD
+					mem32[a2 + 8] = t0:32
+					t0 = v0_id
+					t0 -= v1_id
+					mem32[a2 + 12] = t0:32
+					t0 = v0_id
+					t0 -= BcVal.V_C_I1_1
+					mem32[a2 + 16] = t0:32
+					a0 = ctx
+					a1 = FN_INST_CALL
+					a3 = 5
+					invoke _bs_rec_arr
+
+				when shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s0]
+					invoke _emit_vreg_load
+					v0_id = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s1]
+					invoke _emit_vreg_load
+					v1_id = res
+					t0:32 = mem32[stack + frame.cur_op]
+					if t0 == shir.SH_OP_MIN_U32 then
+						a3 = ICMP_ULT
+					elseif t0 == shir.SH_OP_MAX_U32 then
+						a3 = ICMP_UGT
+					elseif t0 == shir.SH_OP_MIN_S32 then
+						a3 = ICMP_SLT
+					else
+						a3 = ICMP_SGT
+					end
+					t1:32 = mem32[ctx + Ctx.next_val]
+					addr_stack @a2, frame.ops
+					t0 = t1
+					t0 -= v0_id
+					mem32[a2 + 0] = t0:32
+					t0 = t1
+					t0 -= v1_id
+					mem32[a2 + 4] = t0:32
+					mem32[a2 + 8] = a3:32
+					a0 = ctx
+					a1 = FN_INST_CMP2
+					a3 = 3
+					invoke _bs_rec_arr
+					t1:32 = mem32[ctx + Ctx.next_val]
+					mem32[stack + frame.lhs] = t1:32 // cmp i1
+					t1 += 1
+					mem32[ctx + Ctx.next_val] = t1:32
+					addr_stack @a2, frame.ops
+					t0 = t1
+					t0 -= v0_id
+					mem32[a2 + 0] = t0:32
+					t0 = t1
+					t0 -= v1_id
+					mem32[a2 + 4] = t0:32
+					t0:32 = mem32[stack + frame.lhs]
+					a3 = t1
+					a3 -= t0
+					mem32[a2 + 8] = a3:32
+					a0 = ctx
+					a1 = FN_INST_VSELECT
+					a3 = 3
+					invoke _bs_rec_arr
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					t1 = v0_id
+					t1 += 1
+					mem32[ctx + Ctx.next_val] = t1:32
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					a2 = v0_id
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_BFE_U32 then
+					// dst = (src0 >> (imm & 31)) & ((1 << width) - 1)
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s0]
+					invoke _emit_vreg_load
+					v0_id = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_imm]
+					a1 &= 31
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					v0_id = res
+					t0:32 = mem32[stack + frame.cur_imm]
+					t0 >>= 8
+					t0 &= 31
+					if t0 == 0 then
+						a1 = 0
+					else
+						a0 = 1
+						a1 = t0
+						invoke _shl64
+						a1 = res
+						a1 -= 1
+					end
+					a0 = ctx
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+					// dst = bitcast(uitofp((src0 >> (lane*8)) & 0xFF) * (1/255.0))
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s0]
+					invoke _emit_vreg_load
+					v0_id = res
+					a1:32 = mem32[stack + frame.cur_imm]
+					a1 &= 3
+					a1 <<= 3
+					a0 = ctx
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					v0_id = res
+					a0 = ctx
+					a1 = 0xFF
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_F32
+					a3 = CAST_UITOFP
+					invoke _emit_cast
+					v0_id = res
+					a0 = ctx
+					movi @a1, 0x3b808081 // 1.0f / 255.0f
+					invoke _imm_find_or_add
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_F32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_MUL
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_I32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_PACK_UNORM4X8_F32 then
+					// dst = pack 4 x clamp(v[src0+k], 0, 1) * 255 + 0.5 into RGBA8 u32
+					v1_id = BcVal.V_C_I32_0 // accumulator
+					t0 = 0
+					mem32[stack + frame.cur_s1] = t0:32 // lane k = 0..3
+					.pack4_lp:
+					t0:32 = mem32[stack + frame.cur_s1]
+					if t0 >=u 4 then
+						goto .pack4_done
+					end
+					a1:32 = mem32[stack + frame.cur_s0]
+					a1 += t0
+					a0 = ctx
+					invoke _emit_vreg_load
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_F32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					v0_id = res
+					// dx.op.unary.f32(DXOP_FSAT, val)
+					a0 = ctx
+					a1 = DXOP_FSAT
+					invoke _imm_find_or_add
+					mem32[stack + frame.lhs] = res:32
+					t1:32 = mem32[ctx + Ctx.next_val]
+					addr_stack @a2, frame.ops
+					t0:32 = 0
+					mem32[a2 + 0] = t0:32
+					mem32[a2 + 4] = t0:32
+					t0 = t1
+					t0 -= BcVal.V_FN_UNARY_F32
+					mem32[a2 + 8] = t0:32
+					t0:32 = mem32[stack + frame.lhs]
+					a3 = t1
+					a3 -= t0
+					mem32[a2 + 12] = a3:32
+					t0 = t1
+					t0 -= v0_id
+					mem32[a2 + 16] = t0:32
+					a0 = ctx
+					a1 = FN_INST_CALL
+					a3 = 5
+					invoke _bs_rec_arr
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					t1 = v0_id
+					t1 += 1
+					mem32[ctx + Ctx.next_val] = t1:32
+					// * 255.0f + 0.5f -> fptoui i32
+					a0 = ctx
+					movi @a1, 0x437f0000 // 255.0f
+					invoke _imm_find_or_add
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_F32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_MUL
+					invoke _emit_binop
+					v0_id = res
+					a0 = ctx
+					movi @a1, 0x3f000000 // 0.5f
+					invoke _imm_find_or_add
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_F32
+					a3 = CAST_BITCAST
+					invoke _emit_cast
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_ADD
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a2 = BcType.T_I32
+					a3 = CAST_FPTOUI
+					invoke _emit_cast
+					v0_id = res
+					// shift left by k*8 and OR into v1_id
+					t0:32 = mem32[stack + frame.cur_s1]
+					t0 <<= 3
+					a0 = ctx
+					a1 = t0
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_OR
+					invoke _emit_binop
+					v1_id = res
+					t0:32 = mem32[stack + frame.cur_s1]
+					t0 += 1
+					mem32[stack + frame.cur_s1] = t0:32
+					goto .pack4_lp
+					.pack4_done:
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					a2 = v1_id
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32 then
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s0]
+					invoke _emit_vreg_load
+					v0_id = res
+					t0:32 = mem32[stack + frame.cur_op]
+					if t0 == shir.SH_OP_F16_HI_TO_F32 then
+						a0 = ctx
+						a1 = 16
+						invoke _imm_find_or_add
+						a2 = res
+						a0 = ctx
+						a1 = v0_id
+						a3 = BINOP_LSHR
+						invoke _emit_binop
+						v0_id = res
+					end
+					// sign = (h & 0x8000) << 16
+					a0 = ctx
+					a1 = 0x8000
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					v1_id = res
+					a0 = ctx
+					a1 = 16
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					mem32[stack + frame.lhs] = res:32 // sign32
+					// exp = (((h >> 10) & 31) + 112) << 23
+					a0 = ctx
+					a1 = 10
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					v1_id = res
+					a0 = ctx
+					a1 = 31
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					v1_id = res
+					a0 = ctx
+					a1 = 112
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_ADD
+					invoke _emit_binop
+					v1_id = res
+					a0 = ctx
+					a1 = 23
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					v1_id = res
+					// mant = (h & 0x3FF) << 13
+					a0 = ctx
+					a1 = 0x3FF
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					mem32[stack + frame.cur_s1] = res:32
+					a0 = ctx
+					a1 = 13
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s1]
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_OR
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.lhs]
+					a3 = BINOP_OR
+					invoke _emit_binop
+					v1_id = res // non-zero f32 bits
+					// zero-check: (h & 0x7FFF) == 0 ? sign32 : v1_id
+					a0 = ctx
+					a1 = 0x7FFF
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					v0_id = res
+					t1:32 = mem32[ctx + Ctx.next_val]
+					addr_stack @a2, frame.ops
+					t0 = t1
+					t0 -= v0_id
+					mem32[a2 + 0] = t0:32
+					t0 = t1
+					t0 -= BcVal.V_C_I32_0
+					mem32[a2 + 4] = t0:32
+					t0:32 = ICMP_EQ
+					mem32[a2 + 8] = t0:32
+					a0 = ctx
+					a1 = FN_INST_CMP2
+					a3 = 3
+					invoke _bs_rec_arr
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					t1 = v0_id
+					t1 += 1
+					mem32[ctx + Ctx.next_val] = t1:32
+					addr_stack @a2, frame.ops
+					t0:32 = mem32[stack + frame.lhs]
+					a3 = t1
+					a3 -= t0
+					mem32[a2 + 0] = a3:32
+					t0 = t1
+					t0 -= v1_id
+					mem32[a2 + 4] = t0:32
+					t0 = t1
+					t0 -= v0_id
+					mem32[a2 + 8] = t0:32
+					a0 = ctx
+					a1 = FN_INST_VSELECT
+					a3 = 3
+					invoke _bs_rec_arr
+					v0_id:32 = mem32[ctx + Ctx.next_val]
+					t1 = v0_id
+					t1 += 1
+					mem32[ctx + Ctx.next_val] = t1:32
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					a2 = v0_id
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_PACK_F16 then
+					// Pack s0 (lo) and s1 (hi) f32s to binary16x2
+					t0 = 0
+					mem32[stack + frame.cur_imm] = t0:32 // half idx 0=lo, 1=hi
+					v1_id = BcVal.V_C_I32_0
+					.pk16_lp:
+					t0:32 = mem32[stack + frame.cur_imm]
+					if t0 == 0 then
+						a1:32 = mem32[stack + frame.cur_s0]
+					else
+						a1:32 = mem32[stack + frame.cur_s1]
+					end
+					a0 = ctx
+					invoke _emit_vreg_load
+					v0_id = res
+					// sign16 = (x >> 16) & 0x8000
+					a0 = ctx
+					a1 = 16
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					mem32[stack + frame.lhs] = res:32
+					a0 = ctx
+					a1 = 0x8000
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.lhs]
+					a3 = BINOP_AND
+					invoke _emit_binop
+					mem32[stack + frame.lhs] = res:32 // sign16
+					// exp = ((x >> 23) & 0xFF) - 112
+					a0 = ctx
+					a1 = 23
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a1 = 0xFF
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					t0:32 = mem32[ctx + Ctx.next_val]
+					t0 -= 1
+					a1 = t0
+					a3 = BINOP_AND
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a1 = 112
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					t0:32 = mem32[ctx + Ctx.next_val]
+					t0 -= 1
+					a1 = t0
+					a3 = BINOP_SUB
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a1 = 31
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					t0:32 = mem32[ctx + Ctx.next_val]
+					t0 -= 1
+					a1 = t0
+					a3 = BINOP_AND
+					invoke _emit_binop
+					a1 = res
+					a0 = ctx
+					a1 = 10
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					t0:32 = mem32[ctx + Ctx.next_val]
+					t0 -= 1
+					a1 = t0
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.lhs]
+					a3 = BINOP_OR
+					invoke _emit_binop
+					mem32[stack + frame.lhs] = res:32 // sign16 | exp16
+					// mant16 = (x >> 13) & 0x3FF
+					a0 = ctx
+					a1 = 13
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_LSHR
+					invoke _emit_binop
+					v0_id = res
+					a0 = ctx
+					a1 = 0x3FF
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_AND
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.lhs]
+					a3 = BINOP_OR
+					invoke _emit_binop
+					v0_id = res
+					t0:32 = mem32[stack + frame.cur_imm]
+					if t0 == 0 then
+						v1_id = v0_id
+						t0 = 1
+						mem32[stack + frame.cur_imm] = t0:32
+						goto .pk16_lp
+					end
+					a0 = ctx
+					a1 = 16
+					invoke _imm_find_or_add
+					a2 = res
+					a0 = ctx
+					a1 = v0_id
+					a3 = BINOP_SHL
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1 = v1_id
+					a3 = BINOP_OR
+					invoke _emit_binop
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_LOAD_SHARED_U32 then
+					// Load from TGSM scratch alloca (slot 0)
+					a0 = ctx
+					a1 = 0
+					invoke _emit_vreg_load
+					a2 = res
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_dst]
+					invoke _emit_vreg_store
+
+				when shir.SH_OP_STORE_SHARED_U32 then
+					// Store to TGSM scratch alloca (slot 0)
+					a0 = ctx
+					a1:32 = mem32[stack + frame.cur_s1]
+					invoke _emit_vreg_load
+					a2 = res
+					a0 = ctx
+					a1 = 0
+					invoke _emit_vreg_store
 
 				else
 					// Declarative/auxiliary ops
@@ -4458,6 +5268,11 @@ _emit_bc_symtab:
 			a1 = BcVal.V_FN_STORE_OUT
 			addr.near @a2, _s_dx_stout
 			a3 = 21
+			invoke _vst_entry
+			a0 = ctx
+			a1 = BcVal.V_FN_DISCARD
+			addr.near @a2, _s_dx_discard
+			a3 = 13
 			invoke _vst_entry
 
 			a0 = ctx
@@ -4812,9 +5627,9 @@ _emit_dxil_chunk:
 			a0 = ctx
 			invoke _emit_bc_types
 
-			// Declare 16 module-level functions (Value IDs 0..15)
+			// Declare 17 module-level functions (Value IDs 0..16)
 			fn_i = 0
-			while fn_i <u 16 do
+			while fn_i <u 17 do
 				addr_stack @a2, frame.fn_rec
 				t0 = fn_i
 				t0 += BcType.T_FN_MAIN
@@ -5188,13 +6003,28 @@ _lower_impl:
 					a1 = DXOP_GROUP_ID
 					invoke _imm_find_or_add
 				elseif a2 >=u shir.SH_SYS_COMPUTE_COUNT then
+					mem32[stack + frame._pad] = a2:32
 					a0 = ctx
 					a1 = DXOP_LOAD_INPUT
 					invoke _imm_find_or_add
+					a1:32 = mem32[stack + frame._pad]
+					if a1 >=u shir.SH_SYS_IN_POS_X then
+						a1 -= shir.SH_SYS_IN_POS_X
+					else
+						a1 = 0
+					end
+					a1 >>= 2
+					a0 = ctx
+					invoke _imm_find_or_add
 				end
 			elseif tmp == shir.SH_OP_BARY_F then
+				mem32[stack + frame._pad] = a2:32
 				a0 = ctx
 				a1 = DXOP_LOAD_INPUT
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1:32 = mem32[stack + frame._pad]
+				a1 >>= 2
 				invoke _imm_find_or_add
 			elseif tmp == shir.SH_OP_SAMPLE_TEX2D then
 				t1 = a3
@@ -5262,7 +6092,7 @@ _lower_impl:
 				end
 			elseif tmp == shir.SH_OP_IF then
 				t0:32 = mem32[ctx + Ctx.num_bbs]
-				t0 += 2
+				t0 += 1
 				mem32[ctx + Ctx.num_bbs] = t0:32
 			elseif tmp == shir.SH_OP_ELSE then
 				t0:32 = mem32[ctx + Ctx.num_bbs]
@@ -5278,12 +6108,106 @@ _lower_impl:
 				mem32[ctx + Ctx.num_bbs] = t0:32
 			elseif tmp == shir.SH_OP_WHILE_COND then
 				t0:32 = mem32[ctx + Ctx.num_bbs]
-				t0 += 2
+				t0 += 1
 				mem32[ctx + Ctx.num_bbs] = t0:32
 			elseif tmp == shir.SH_OP_WHILE_END then
 				t0:32 = mem32[ctx + Ctx.num_bbs]
 				t0 += 1
 				mem32[ctx + Ctx.num_bbs] = t0:32
+			elseif tmp == shir.SH_OP_DISCARD then
+				a0 = ctx
+				a1 = DXOP_DISCARD
+				invoke _imm_find_or_add
+			elseif tmp == shir.SH_OP_BFE_U32 then
+				mem32[stack + frame._pad] = a3:32
+				a0 = ctx
+				a1 = a3
+				a1 &= 31
+				invoke _imm_find_or_add
+				t0:32 = mem32[stack + frame._pad]
+				t0 >>= 8
+				t0 &= 31
+				if t0 == 0 then
+					a1 = 0
+				else
+					a0 = 1
+					a1 = t0
+					invoke _shl64
+					a1 = res
+					a1 -= 1
+				end
+				a0 = ctx
+				invoke _imm_find_or_add
+			elseif tmp == shir.SH_OP_UNPACK_UNORM4X8_F32 then
+				a1 = a3
+				a1 &= 3
+				a1 <<= 3
+				a0 = ctx
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0xFF
+				invoke _imm_find_or_add
+				a0 = ctx
+				movi @a1, 0x3b808081
+				invoke _imm_find_or_add
+			elseif tmp == shir.SH_OP_PACK_UNORM4X8_F32 then
+				a0 = ctx
+				a1 = DXOP_FSAT
+				invoke _imm_find_or_add
+				a0 = ctx
+				movi @a1, 0x437f0000
+				invoke _imm_find_or_add
+				a0 = ctx
+				movi @a1, 0x3f000000
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 8
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 16
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 24
+				invoke _imm_find_or_add
+			elseif tmp == shir.SH_OP_F16_LO_TO_F32 then
+				goto .p0_f16
+			elseif tmp == shir.SH_OP_F16_HI_TO_F32 then
+				goto .p0_f16
+			elseif tmp == shir.SH_OP_PACK_F16 then
+				.p0_f16:
+				a0 = ctx
+				a1 = 16
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0x8000
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 10
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 31
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 112
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 23
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0x3FF
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 13
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0x7FFF
+				invoke _imm_find_or_add
+				a0 = ctx
+				a1 = 0xFF
+				invoke _imm_find_or_add
 			elseif tmp == shir.SH_OP_LOAD_U32 then
 				a0 = ctx
 				a1 = a2
