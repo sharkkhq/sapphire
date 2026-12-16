@@ -3,6 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/tests/test_common.sh"
 KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_amd_pm4_safety.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -386,5 +387,5 @@ bss_end = g_ib_buf + 262144
 EOF
 "$KY" build --target sysv_x64 "$TMP/pm4_audit.asm" -o "$TMP/pm4_audit"
 chmod +x "$TMP/pm4_audit"
-"$TMP/pm4_audit"
+run_x64 "$TMP/pm4_audit"
 echo "PASS: All 8 adversarial resolutions + 1,000-draw PM4 IB mathematically validated with 0 GPU syscalls!"

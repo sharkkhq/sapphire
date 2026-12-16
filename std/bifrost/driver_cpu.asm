@@ -2597,6 +2597,23 @@ contract cpu_aot_cb
 					goto .qx_lp
 				end
 
+				// Compute w_persp = 1.0f / invw ONCE per covered quad (replaces 12 vector fdivs with 1 fdiv + 12 fmuls!)
+				if_arch aarch64
+					movi w11, 0x3F800000
+					dup v0.4s, w11
+					add x11, sp, frame.invw
+					ldr q1, [x11]
+					fdiv v0.4s, v0.4s, v1.4s
+					str q0, [x11]
+				else
+					movi eax, 0x3F800000
+					movd xmm0, eax
+					shufps xmm0, xmm0, 0
+					movups xmm1, [rsp + frame.invw]
+					divps xmm0, xmm1
+					movups [rsp + frame.invw], xmm0
+				end
+
 				// Perspective-correct barycentric interpolation for all 12 varying slots across all 4 quad lanes!
 				// (All 4 lanes interpolated even if some uncovered -> exact WQM 2x2 quad ddx/ddy!)
 				t0:32 = 0
@@ -2634,7 +2651,7 @@ contract cpu_aot_cb
 					fmla v0.4s, v2.4s, v3.4s
 					add x11, sp, frame.invw
 					ldr q3, [x11]
-					fdiv v0.4s, v0.4s, v3.4s // perspective-correct!
+					fmul v0.4s, v0.4s, v3.4s // perspective-correct (1 fdiv per quad!)
 					add x11, sp, frame.bary
 					add x11, x11, x10
 					str q0, [x11]
@@ -2654,7 +2671,7 @@ contract cpu_aot_cb
 					addps xmm0, xmm1
 					addps xmm0, xmm2
 					movups xmm3, [rsp + frame.invw]
-					divps xmm0, xmm3
+					mulps xmm0, xmm3
 					movups [rsp + frame.bary + r11], xmm0
 				end
 				t0:32 = mem32[stack + frame.slot]
@@ -3249,8 +3266,8 @@ contract cpu_aot_cb
 				a1:32 -= t0:32
 				a1:32 += TILE_STRIP_H - 1
 				a1:32 >>= 4 // ceil((y1 - y0) / 16) strips
-				if a1:32 <=u 2 then
-					// Small triangle (<= 32px tall): run inline on current thread (zero wake overhead!)
+				if a1:32 <=u 3 then
+					// Small triangle (<= 48px tall): run inline on current thread (zero futex wake overhead!)
 					t0:32 = mem32[tri + TriSetup.y1]
 					t1:32 = mem32[tri + TriSetup.y0]
 					t0:32 -= t1:32

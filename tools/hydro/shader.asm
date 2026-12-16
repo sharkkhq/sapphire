@@ -1928,6 +1928,22 @@ resolve_uniform_access:
                         r1 += t0
                         goto .ret
                     end
+                elseif t1 == 2 then
+                    // Single-lane swizzle on uniform vector (e.g. u.cam_pos_metal.w) -> direct 1-slot load!
+                    a0:32 = mem32[s_np + defs.AstNode.type_id]
+                    invoke sh_type_lanes
+                    if r0 == 1 then
+                        t0 = mem64[s_np + defs.AstNode.val]
+                        if t0 <u 4 then
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            invoke resolve_uniform_access
+                            if r0 ~= 0 then
+                                t0 = mem64[s_np + defs.AstNode.val]
+                                r1 += t0
+                                goto .ret
+                            end
+                        end
+                    end
                 end
             elseif t0 == defs.NK_INDEX then
                 t1:32 = mem32[s_np + defs.AstNode.op]
@@ -5795,6 +5811,7 @@ check_body:
                                 mem32[r0 + defs.Sym.slot] = t1:32
                                 a0:32 = mem32[s_bp + defs.AstNode.type_id]
                                 invoke sh_type_lanes
+                                mem64[stack + frame.vary_lanes] = r0
                                 if r0 >u 12 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
@@ -5887,14 +5904,16 @@ check_body:
                     s_bp = 0         // max_slots (high-water mark for temps)
                     t0:32 = mem32[s_np + defs.AstNode.op]
                     if t0 == defs.SH_STAGE_VERTEX then
-                        // Reserve v4..v19 (clip_pos + param0..param2); v0..v3 & v20.. are free for compaction!
+                        // Reserve v4..v(8 + vary_lanes - 1) (clip_pos + active varyings only); v0..v3 & above are free!
+                        t0 = mem64[stack + frame.vary_lanes]
+                        t0 += 8
+                        s_bp := t0
                         a1 = 4
                         movi @t1, 0xFFFFFFFF
-                        while a1 <u 20 do
+                        while a1 <u t0 do
                             mem32[a0 + a1 * 4] = t1:32
                             a1 += 1
                         end
-                        s_bp = 20
                     elseif t0 == defs.SH_STAGE_FRAGMENT then
                         // Reserve v0..v(mrt_hi + vary_lanes - 1); everything above is free for compaction!
                         t0 = mem64[stack + frame.mrt_hi]
@@ -8385,25 +8404,48 @@ emit_expr:
                         invoke emit_poly_math_lane
                         goto .ret
                     elseif t1 <=u SH_INTR_MAX then
-                        // Binary scalar math (30..32: pack_f16, min, max)
+                        // Binary scalar math (30..32: pack_f16, min, max) — forward static vregs!
+                        mem64[stack + frame.alanes] = s_tb
                         a0:32 = mem32[s_np + defs.AstNode.b]
                         mem64[stack + frame.acur] = a0
                         a1 := s_ctx
-                        a2 := s_tb
-                        a3 := s_tb
-                        a3 += 1
-                        a4 := s_ind
-                        invoke emit_expr
+                        invoke try_static_vreg
+                        if r0 ~= 0 then
+                            mem64[stack + frame.v1] = r1
+                        else
+                            t0 = mem64[stack + frame.alanes]
+                            mem64[stack + frame.v1] = t0
+                            t1 := t0
+                            t1 += 1
+                            mem64[stack + frame.alanes] = t1
+                            a0 = mem64[stack + frame.acur]
+                            a1 := s_ctx
+                            a2 := t0
+                            a3 := t1
+                            a4 := s_ind
+                            invoke emit_expr
+                        end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.next]
+                        mem64[stack + frame.acur] = a0
                         a1 := s_ctx
-                        a2 := s_tb
-                        a2 += 1
-                        a3 := s_tb
-                        a3 += 2
-                        a4 := s_ind
-                        invoke emit_expr
+                        invoke try_static_vreg
+                        if r0 ~= 0 then
+                            mem64[stack + frame.pcur] = r1
+                        else
+                            t0 = mem64[stack + frame.alanes]
+                            mem64[stack + frame.pcur] = t0
+                            t1 := t0
+                            t1 += 1
+                            mem64[stack + frame.alanes] = t1
+                            a0 = mem64[stack + frame.acur]
+                            a1 := s_ctx
+                            a2 := t0
+                            a3 := t1
+                            a4 := s_ind
+                            invoke emit_expr
+                        end
                         a0 := s_ind
                         a0 <<= 32
                         t0:32 = mem32[s_np + defs.AstNode.type_id]
@@ -8412,9 +8454,8 @@ emit_expr:
                         t1 = mem64[stack + frame.v2]
                         a0 |= t1
                         a1 := s_dst
-                        a2 := s_tb
-                        a3 := s_tb
-                        a3 += 1
+                        a2 = mem64[stack + frame.v1]
+                        a3 = mem64[stack + frame.pcur]
                         a4 = 0
                         invoke emit_poly_math_lane
                         goto .ret

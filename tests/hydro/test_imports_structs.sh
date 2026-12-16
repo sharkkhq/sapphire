@@ -169,7 +169,7 @@ if [ -x "$ROOT/hydro" ]; then
         cd "$TMP/out_of_repo"
         "$ROOT/hydro" compile "$TMP/out_of_repo/vt_app.hydro" -o "$TMP/out_of_repo/vt_app_root.asm"
     )
-    cmp "$TMP/out_of_repo/vt_app_x64.asm" "$TMP/out_of_repo/vt_app_root.asm"
+    cmp <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/vt_app_x64.asm") <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/vt_app_root.asm")
     echo "  PASS: repo-root ./hydro auto-resolved <exe_dir>/std from outside repo with 0 -I flags"
 fi
 

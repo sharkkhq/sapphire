@@ -1,0 +1,326 @@
+// std/bifrost/shaders.hydro — Layer 1: Built-In Portable Three.js-Compatible Basic & Lit PBR Shaders
+// Compiled to `std/bifrost/shaders.asm` via `./hydro compile --reproducible std/bifrost/shaders.hydro -o std/bifrost/shaders.asm`.
+// Emits 0 bytes on import; lowers cleanly to all 15 GPU targets AND CPU SIMD (NEON/SSE2/AVX2) + ShaderIr!
+// Statically proven <= 24 VGPRs (max_v <= 15) on AMD RDNA2/RDNA3 across all 4 built-in shaders!
+// Matches `std/bifrost/scene.asm` `Vertex` (48B: in_pos + in_col(normal) + in_uv) and `DrawUniforms` (256B: u0..u63).
+
+module_version 1, 0, 0
+
+export struct DrawUniforms
+	mvp:            [16]f32
+	model:          [16]f32
+	base_color:     f32x4
+	emissive_rough: f32x4
+	cam_pos_metal:  f32x4
+	light_dir_int:  f32x4
+	light_col_amb:  f32x4
+	pt_pos_int:     f32x4
+	pt_col_pad:     f32x4
+	extra:          u32x4
+end
+
+export struct BasicLink
+	color: f32x4
+end
+
+export struct StandardLink
+	wnx: f32
+	wny: f32
+	wnz: f32
+	wpx: f32
+	wpy: f32
+	wpz: f32
+end
+
+// ============================================================================
+// 1. MeshBasicMaterial (Unlit Flat / Color-Tinted)
+// ============================================================================
+
+export shader vertex basic_vs
+	uniform u: DrawUniforms @ 0
+	input pos: f32x4 @ in_pos
+	output clip: f32x4 @ clip_pos
+	output link: BasicLink @ varyings
+
+	local p: f32x4 = pos
+	clip.x = u.mvp[0] * p.x
+	clip.x = fma(u.mvp[1], p.y, clip.x)
+	clip.x = fma(u.mvp[2], p.z, clip.x)
+	clip.x = fma(u.mvp[3], p.w, clip.x)
+
+	clip.y = u.mvp[4] * p.x
+	clip.y = fma(u.mvp[5], p.y, clip.y)
+	clip.y = fma(u.mvp[6], p.z, clip.y)
+	clip.y = fma(u.mvp[7], p.w, clip.y)
+
+	clip.z = u.mvp[8] * p.x
+	clip.z = fma(u.mvp[9], p.y, clip.z)
+	clip.z = fma(u.mvp[10], p.z, clip.z)
+	clip.z = fma(u.mvp[11], p.w, clip.z)
+
+	clip.w = u.mvp[12] * p.x
+	clip.w = fma(u.mvp[13], p.y, clip.w)
+	clip.w = fma(u.mvp[14], p.z, clip.w)
+	clip.w = fma(u.mvp[15], p.w, clip.w)
+
+	link.color = u.base_color
+end
+
+export shader fragment basic_fs
+	mrt 0, rgba
+	input v: BasicLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	out_col = v.color
+end
+
+// ============================================================================
+// 2. MeshStandardMaterial (Lit PBR-Inspired Directional + Point + Specular + Rim)
+// ============================================================================
+
+export shader vertex standard_vs
+	uniform u: DrawUniforms @ 0
+	input pos: f32x4 @ in_pos
+	input nrm: f32x3 @ in_col
+	output clip: f32x4 @ clip_pos
+	output link: StandardLink @ varyings
+
+	// Transform normal first into clip.xyz scratch (Adreno alias-safe before reading in_pos)
+	local p: f32x4
+	p.x = nrm.x
+	p.y = nrm.y
+	p.z = nrm.z
+
+	clip.x = u.model[0] * p.x
+	clip.x = fma(u.model[1], p.y, clip.x)
+	clip.x = fma(u.model[2], p.z, clip.x)
+
+	clip.y = u.model[4] * p.x
+	clip.y = fma(u.model[5], p.y, clip.y)
+	clip.y = fma(u.model[6], p.z, clip.y)
+
+	clip.z = u.model[8] * p.x
+	clip.z = fma(u.model[9], p.y, clip.z)
+	clip.z = fma(u.model[10], p.z, clip.z)
+	link.wnx = clip.x
+	link.wny = clip.y
+	link.wnz = clip.z
+
+	p.x = pos.x
+	p.y = pos.y
+	p.z = pos.z
+	p.w = pos.w
+
+	// World-space position -> clip.xyz scratch -> link.wpx/y/z
+	clip.x = u.model[0] * p.x
+	clip.x = fma(u.model[1], p.y, clip.x)
+	clip.x = fma(u.model[2], p.z, clip.x)
+	clip.x = fma(u.model[3], p.w, clip.x)
+
+	clip.y = u.model[4] * p.x
+	clip.y = fma(u.model[5], p.y, clip.y)
+	clip.y = fma(u.model[6], p.z, clip.y)
+	clip.y = fma(u.model[7], p.w, clip.y)
+
+	clip.z = u.model[8] * p.x
+	clip.z = fma(u.model[9], p.y, clip.z)
+	clip.z = fma(u.model[10], p.z, clip.z)
+	clip.z = fma(u.model[11], p.w, clip.z)
+	link.wpx = clip.x
+	link.wpy = clip.y
+	link.wpz = clip.z
+
+	// Clip-space position = MVP * pos
+	clip.x = u.mvp[0] * p.x
+	clip.x = fma(u.mvp[1], p.y, clip.x)
+	clip.x = fma(u.mvp[2], p.z, clip.x)
+	clip.x = fma(u.mvp[3], p.w, clip.x)
+
+	clip.y = u.mvp[4] * p.x
+	clip.y = fma(u.mvp[5], p.y, clip.y)
+	clip.y = fma(u.mvp[6], p.z, clip.y)
+	clip.y = fma(u.mvp[7], p.w, clip.y)
+
+	clip.z = u.mvp[8] * p.x
+	clip.z = fma(u.mvp[9], p.y, clip.z)
+	clip.z = fma(u.mvp[10], p.z, clip.z)
+	clip.z = fma(u.mvp[11], p.w, clip.z)
+
+	clip.w = u.mvp[12] * p.x
+	clip.w = fma(u.mvp[13], p.y, clip.w)
+	clip.w = fma(u.mvp[14], p.z, clip.w)
+	clip.w = fma(u.mvp[15], p.w, clip.w)
+end
+
+export shader fragment standard_fs
+	uniform u: DrawUniforms @ 0
+	mrt 0, rgba
+	input v: StandardLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// 4 compact scalar locals (v10..v13) + 2 temps (v14..v15) -> <= 24 VGPRs on RDNA2!
+	// n_inv = 1 / |wnorm|
+	local n_inv: f32 = v.wnx * v.wnx
+	n_inv = fma(v.wny, v.wny, n_inv)
+	n_inv = fma(v.wnz, v.wnz, n_inv)
+	n_inv = max(n_inv, 0.00001)
+	n_inv = rsqrt(n_inv)
+
+	// 1. View vector V = normalize(cam_pos - P) stored temporarily in out_col.xyz
+	out_col.x = u.cam_pos_metal.x - v.wpx
+	out_col.y = u.cam_pos_metal.y - v.wpy
+	out_col.z = u.cam_pos_metal.z - v.wpz
+	out_col.a = out_col.x * out_col.x
+	out_col.a = fma(out_col.y, out_col.y, out_col.a)
+	out_col.a = fma(out_col.z, out_col.z, out_col.a)
+	out_col.a = max(out_col.a, 0.00001)
+	out_col.a = rsqrt(out_col.a)
+	out_col.x = out_col.x * out_col.a
+	out_col.y = out_col.y * out_col.a
+	out_col.z = out_col.z * out_col.a
+
+	// Fresnel rim = (1 - max(dot(N, V), 0))^2 * 0.18
+	local rim: f32 = v.wnx * out_col.x
+	rim = fma(v.wny, out_col.y, rim)
+	rim = fma(v.wnz, out_col.z, rim)
+	rim = rim * n_inv
+	rim = max(rim, 0.0)
+	rim = 1.0 - rim
+	rim = rim * rim
+	rim = rim * 0.18
+
+	// 2. Directional key light diffuse scalar & Blinn-Phong roughness specular lobe
+	local diff_k: f32 = v.wnx * u.light_dir_int.x
+	diff_k = fma(v.wny, u.light_dir_int.y, diff_k)
+	diff_k = fma(v.wnz, u.light_dir_int.z, diff_k)
+	diff_k = diff_k * n_inv
+	diff_k = max(diff_k, 0.0)
+	diff_k = diff_k * u.light_dir_int.w
+
+	// Half-vector H = L + V in out_col.xyz
+	out_col.x = out_col.x + u.light_dir_int.x
+	out_col.y = out_col.y + u.light_dir_int.y
+	out_col.z = out_col.z + u.light_dir_int.z
+	out_col.a = out_col.x * out_col.x
+	out_col.a = fma(out_col.y, out_col.y, out_col.a)
+	out_col.a = fma(out_col.z, out_col.z, out_col.a)
+	out_col.a = max(out_col.a, 0.00001)
+	out_col.a = rsqrt(out_col.a)
+
+	local spec: f32 = v.wnx * out_col.x
+	spec = fma(v.wny, out_col.y, spec)
+	spec = fma(v.wnz, out_col.z, spec)
+	spec = spec * n_inv
+	spec = spec * out_col.a
+	spec = max(spec, 0.0)
+	// pow(ndh, 8) & pow(ndh, 32) roughness blend
+	spec = spec * spec
+	spec = spec * spec
+	spec = spec * spec
+	out_col.x = u.emissive_rough.w
+	out_col.x = max(out_col.x, 0.08)
+	out_col.a = spec * spec
+	out_col.a = out_col.a * out_col.a
+	out_col.y = 1.0 - out_col.x
+	spec = spec * out_col.x
+	spec = fma(out_col.y, out_col.a, spec)
+	out_col.y = 1.35 - out_col.x
+	spec = spec * out_col.y
+	spec = spec * diff_k
+
+	// Scale diffuse by (1 - 0.72 * metallic)
+	out_col.x = u.cam_pos_metal.w
+	out_col.x = out_col.x * 0.72
+	out_col.x = 1.0 - out_col.x
+	diff_k = diff_k * out_col.x
+
+	// 3. Dynamic point light irradiance -> accumulated directly in out_col.rgb
+	out_col.a = u.pt_pos_int.w
+	if out_col.a > 0.0 then
+		out_col.x = u.pt_pos_int.x - v.wpx
+		out_col.y = u.pt_pos_int.y - v.wpy
+		out_col.z = u.pt_pos_int.z - v.wpz
+		out_col.a = out_col.x * out_col.x
+		out_col.a = fma(out_col.y, out_col.y, out_col.a)
+		out_col.a = fma(out_col.z, out_col.z, out_col.a)
+		// ndl = max(dot(N, pl) * rsqrt(max(dist2, 1e-5)), 0)
+		out_col.x = v.wnx * out_col.x
+		out_col.x = fma(v.wny, out_col.y, out_col.x)
+		out_col.x = fma(v.wnz, out_col.z, out_col.x)
+		out_col.x = out_col.x * n_inv
+		out_col.y = max(out_col.a, 0.00001)
+		out_col.y = rsqrt(out_col.y)
+		out_col.x = out_col.x * out_col.y
+		out_col.x = max(out_col.x, 0.0)
+		// atten = pt_int / (1 + 0.12 * dist2)
+		out_col.y = out_col.a * 0.12
+		out_col.y = out_col.y + 1.0
+		out_col.y = rcp(out_col.y)
+		out_col.y = out_col.y * u.pt_pos_int.w
+		out_col.a = out_col.x * out_col.y
+		out_col.y = u.cam_pos_metal.w
+		out_col.y = out_col.y * 0.72
+		out_col.y = 1.0 - out_col.y
+		out_col.a = out_col.a * out_col.y
+		out_col.x = u.pt_col_pad.x * out_col.a
+		out_col.y = u.pt_col_pad.y * out_col.a
+		out_col.z = u.pt_col_pad.z * out_col.a
+	else
+		out_col.x = 0.0
+		out_col.y = 0.0
+		out_col.z = 0.0
+	end
+
+	// 4. Hemisphere sky lift + ambient (reuses n_inv slot!) + per-channel PBR combine & Reinhard tonemap
+	n_inv = v.wny * n_inv
+	n_inv = max(n_inv, 0.0)
+	n_inv = n_inv * 0.14
+	n_inv = n_inv + u.light_col_amb.w
+
+	// Red channel (f0 = (base - 0.08) * met + 0.08; f0*(lc*spec + rim) = f0*rim + (f0*spec)*lc)
+	out_col.a = u.base_color.x
+	out_col.a = out_col.a - 0.08
+	out_col.a = out_col.a * u.cam_pos_metal.w
+	out_col.a = out_col.a + 0.08
+	out_col.x = out_col.x + n_inv
+	out_col.x = fma(u.light_col_amb.x, diff_k, out_col.x)
+	out_col.x = out_col.x * u.base_color.x
+	out_col.x = fma(out_col.a, rim, out_col.x)
+	out_col.a = out_col.a * spec
+	out_col.x = fma(out_col.a, u.light_col_amb.x, out_col.x)
+	out_col.x = out_col.x + u.emissive_rough.x
+	out_col.a = out_col.x + 1.0
+	out_col.x = out_col.x / out_col.a
+
+	// Green channel
+	out_col.a = u.base_color.y
+	out_col.a = out_col.a - 0.08
+	out_col.a = out_col.a * u.cam_pos_metal.w
+	out_col.a = out_col.a + 0.08
+	out_col.y = out_col.y + n_inv
+	out_col.y = fma(u.light_col_amb.y, diff_k, out_col.y)
+	out_col.y = out_col.y * u.base_color.y
+	out_col.y = fma(out_col.a, rim, out_col.y)
+	out_col.a = out_col.a * spec
+	out_col.y = fma(out_col.a, u.light_col_amb.y, out_col.y)
+	out_col.y = out_col.y + u.emissive_rough.y
+	out_col.a = out_col.y + 1.0
+	out_col.y = out_col.y / out_col.a
+
+	// Blue channel
+	out_col.a = u.base_color.z
+	out_col.a = out_col.a - 0.08
+	out_col.a = out_col.a * u.cam_pos_metal.w
+	out_col.a = out_col.a + 0.08
+	out_col.z = out_col.z + n_inv
+	out_col.z = fma(u.light_col_amb.z, diff_k, out_col.z)
+	out_col.z = out_col.z * u.base_color.z
+	out_col.z = fma(out_col.a, rim, out_col.z)
+	out_col.a = out_col.a * spec
+	out_col.z = fma(out_col.a, u.light_col_amb.z, out_col.z)
+	out_col.z = out_col.z + u.emissive_rough.z
+	out_col.a = out_col.z + 1.0
+	out_col.z = out_col.z / out_col.a
+
+	out_col.a = u.base_color.a
+end

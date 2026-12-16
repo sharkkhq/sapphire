@@ -424,7 +424,7 @@ _dup_imm:
 align 4
 _sync_xmm4:
 	do
-		let ctx @ abi.s0, a0 @ abi.arg0, a1 @ abi.arg1
+		let ctx @ abi.s0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		frame save abi.lr, abi.s0, align 16
 			ctx := a0
 			// 66 41 0F 6E E5 (movd xmm4, r13d)
@@ -437,26 +437,22 @@ _sync_xmm4:
 			a0 := ctx
 			movi @a1:32, 0x00E4C60F
 			invoke _ed
-			// 66 0F DB 64 24 X64_OFF_BITS (pand xmm4, [rsp+32])
+			// F3 0F 6F 6C 24 X64_OFF_BITS (movdqu xmm5, [rsp+32] — safe for ANY stack alignment!)
 			a0 := ctx
-			movi @a1:32, 0x64DB0F66
+			movi @a1:32, 0x6C6F0FF3
 			invoke _ed
 			a0 := ctx
 			a1 = 0x24
-			invoke _eb
+			a2 = X64_OFF_BITS
+			invoke _eb2
+			// 66 0F DB E5 (pand xmm4, xmm5)
 			a0 := ctx
-			a1 = X64_OFF_BITS
-			invoke _eb
-			// 66 0F 76 64 24 X64_OFF_BITS (pcmpeqd xmm4, [rsp+32])
-			a0 := ctx
-			movi @a1:32, 0x64760F66
+			movi @a1:32, 0xE5DB0F66
 			invoke _ed
+			// 66 0F 76 E5 (pcmpeqd xmm4, xmm5)
 			a0 := ctx
-			a1 = 0x24
-			invoke _eb
-			a0 := ctx
-			a1 = X64_OFF_BITS
-			invoke _eb
+			movi @a1:32, 0xE5760F66
+			invoke _ed
 		end
 		ret
 	end

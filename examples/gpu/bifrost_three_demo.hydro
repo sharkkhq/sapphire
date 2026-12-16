@@ -1,7 +1,8 @@
-// examples/gpu/bifrost_three_demo.hydro — Three.js-Style Bare-Metal Lit 3D PBR Scene in Hydro
-// Drives AMD Radeon RX 6700 XT directly via Bifrost (`std/bifrost/scene.asm` + `std/bifrost/shaders.asm`),
-// rendering a metallic sapphire-blue Torus, an orbiting golden Cube (hierarchical `set_parent`),
-// a ruby-red Sphere, and a studio floor Plane with directional + warm point lighting & hardware D32F depth!
+// examples/gpu/bifrost_three_demo.hydro — Three.js-Style Bare-Metal Lit 3D PBR Scene in Pure Hydro
+// Runs seamlessly on BOTH raw hardware GPUs (AMD RDNA2/3, Adreno A7xx, Intel, NVIDIA, Apple Metal)
+// AND multi-core pure-CPU SIMD (`std/bifrost/driver_cpu.asm`: AOT NEON / SSE2 / AVX2 + ShaderIr fallback)!
+// Renders a metallic sapphire-blue Torus, an orbiting golden Cube (hierarchical `set_parent`),
+// a ruby-red Sphere, and a studio floor Plane with directional + warm point lighting & D32F depth!
 
 module_version 1, 0, 0
 
@@ -17,12 +18,16 @@ export const DEMO_W: u32 = 640
 export const DEMO_H: u32 = 512
 
 export struct DemoShaders
-	std_vs: bt.Program
-	std_fs: bt.Program
-	bas_vs: bt.Program
-	bas_fs: bt.Program
+	std_vs:     bt.Program
+	std_fs:     bt.Program
+	bas_vs:     bt.Program
+	bas_fs:     bt.Program
+	cpu_std_vs: bt.Program
+	cpu_std_fs: bt.Program
+	cpu_bas_vs: bt.Program
+	cpu_bas_fs: bt.Program
 	present_fn: u64
-	title_z: u64
+	title_z:    u64
 end
 
 export struct DemoMem
@@ -36,6 +41,17 @@ export struct DemoMem
 end
 
 region text
+
+function fnv1a_bytes(ptr: *const u8, len: u64): u64
+	local h: u64 = 0xCBF29CE484222325
+	local i: u64 = 0
+	while i < len do
+		local b: u64 = ptr[i] as u64
+		h = (h ^ b) * 0x100000001B3
+		i += 1
+	end
+	return h
+end
 
 export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const DemoMem): i32
 	// 1. Open 640x512 desktop window (Wayland/X11/Win32/macOS)
@@ -54,7 +70,7 @@ export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const De
 	}
 	if oswin.open(&win, &cfg, mem.evq) < 0 then return 1 end
 
-	// 2. Open highest-scoring hardware GPU via Bifrost AUTO selector
+	// 2. Open highest-scoring hardware GPU or pure-CPU multi-core SIMD via Bifrost AUTO selector
 	local dev: bt.Device
 	local ddesc: bt.DeviceDesc = {
 		kind      = bt.BACKEND_AUTO,
@@ -64,6 +80,9 @@ export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const De
 		..0
 	}
 	if bfa.open(&dev, &ddesc) ~= bt.OK then return 2 end
+
+	local caps: bt.Caps
+	if bf.caps(&dev, &caps) ~= bt.OK then return 2 end
 
 	// 3. Create built-in Standard (lit PBR) & Basic pipelines (BGRA8 + D32F depth)
 	local std_pipe: bt.Handle
@@ -77,14 +96,23 @@ export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const De
 		vb_stride   = three.VERTEX_STRIDE,
 		..0
 	}
+	if caps.kind == bt.BACKEND_CPU then
+		gdesc.vs = sh.cpu_std_vs
+		gdesc.fs = sh.cpu_std_fs
+	end
 	gdesc.color_fmt[0] = bt.FMT_BGRA8
 	if bf.new_gfx(&dev, &gdesc, &std_pipe) ~= bt.OK then return 3 end
 
-	gdesc.vs = sh.bas_vs
-	gdesc.fs = sh.bas_fs
+	if caps.kind == bt.BACKEND_CPU then
+		gdesc.vs = sh.cpu_bas_vs
+		gdesc.fs = sh.cpu_bas_fs
+	else
+		gdesc.vs = sh.bas_vs
+		gdesc.fs = sh.bas_fs
+	end
 	if bf.new_gfx(&dev, &gdesc, &bas_pipe) ~= bt.OK then return 4 end
 
-	// 4. Create D32F hardware depth target + 3-slot Mailbox Swapchain
+	// 4. Create D32F depth target + 3-slot Mailbox Swapchain
 	local depth_tex: bt.Texture
 	local dtd: bt.TextureDesc = {
 		width  = DEMO_W,
@@ -189,6 +217,157 @@ export function run_three_demo(envp: u64, sh: *const DemoShaders, mem: *const De
 	bf.free_texture(&dev, &depth_tex)
 	bf.close(&dev)
 	oswin.close(&win)
+	return 0
+end
+
+// Headless pure-CPU multi-core PBR renderer & benchmark entry point (any W x H, N frames)
+export function render_three_offscreen(w: u32, h: u32, frames: u32, sh: *const DemoShaders, mem: *const DemoMem, out_hash: *u64): i32
+	local dev: bt.Device
+	local ddesc: bt.DeviceDesc = {
+		kind      = bt.BACKEND_CPU,
+		power     = bt.POWER_HIGH,
+		mem       = mem.bf_arena as u64,
+		mem_bytes = 65536,
+		..0
+	}
+	if bfa.open(&dev, &ddesc) ~= bt.OK then return 2 end
+
+	local std_pipe: bt.Handle
+	local bas_pipe: bt.Handle
+	local gdesc: bt.GfxDesc = {
+		vs          = sh.cpu_std_vs,
+		fs          = sh.cpu_std_fs,
+		color_count = 1,
+		depth_fmt   = bt.FMT_D32F,
+		cull        = bt.CULL_BACK,
+		depth_cmp   = 1,
+		depth_write = 1,
+		vb_stride   = three.VERTEX_STRIDE,
+		..0
+	}
+	gdesc.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&dev, &gdesc, &std_pipe) ~= bt.OK then return 3 end
+
+	gdesc.vs = sh.cpu_bas_vs
+	gdesc.fs = sh.cpu_bas_fs
+	if bf.new_gfx(&dev, &gdesc, &bas_pipe) ~= bt.OK then return 4 end
+
+	local depth_tex: bt.Texture
+	local dtd: bt.TextureDesc = {
+		width  = w,
+		height = h,
+		format = bt.FMT_D32F,
+		mem    = bt.MEM_GPU,
+		..0
+	}
+	if bf.new_texture(&dev, &dtd, &depth_tex) ~= bt.OK then return 5 end
+
+	local sc: bt.Swapchain
+	local scd: bt.SwapchainDesc = {
+		win        = 0,
+		slots_ptr  = mem.slots as u64,
+		slot_count = 1,
+		width      = w,
+		height     = h,
+		format     = bt.FMT_BGRA8,
+		..0
+	}
+	if bf.new_swapchain(&dev, &sc, &scd) ~= bt.OK then return 6 end
+
+	local renderer: three.Renderer
+	local rcfg: three.RendererConfig = {
+		standard_pipe  = std_pipe,
+		basic_pipe     = bas_pipe,
+		depth_tex      = depth_tex.handle,
+		ib_bytes       = 65536,
+		ubo_bytes      = 65536,
+		geo_slab_bytes = 524288,
+		clear_bgra     = 0xFF0E121B,
+		flags          = 0
+	}
+	if renderer:init(&dev, &sc, &rcfg) ~= bt.OK then return 7 end
+
+	local aspect: f32 = (w as f32) / (h as f32)
+	local camera: three.Camera
+	camera:perspective(50.0, aspect, 0.1, 100.0)
+	camera:set_position(0.0, 2.2, 5.2)
+	camera:look_at(0.0, 0.0, 0.0)
+
+	local scene: three.Scene
+	scene:init(mem.nodes, 32, mem.lights, 8)
+	scene:add_directional_light(-0.6, -1.0, -0.7, 0xFFF5E8, 2.6)
+	scene:add_point_light(2.6, 1.8, 2.4, 0xFF8844, 5.5)
+
+	local geo_torus: three.Geometry
+	local geo_box: three.Geometry
+	local geo_sphere: three.Geometry
+	local geo_plane: three.Geometry
+	three.torus_geometry(&renderer, 1.05, 0.36, 32, 16, &geo_torus)
+	three.box_geometry(&renderer, 0.68, 0.68, 0.68, &geo_box)
+	three.sphere_geometry(&renderer, 0.48, 20, 14, &geo_sphere)
+	three.plane_geometry(&renderer, 8.0, 8.0, &geo_plane)
+
+	local mat_sapphire: three.Material
+	local mat_gold: three.Material
+	local mat_ruby: three.Material
+	local mat_floor: three.Material
+	three.material_standard(0x2B7FFF, 0.22, 0.78, &mat_sapphire)
+	three.material_standard(0xFFB830, 0.26, 0.85, &mat_gold)
+	three.material_standard(0xFF3355, 0.30, 0.45, &mat_ruby)
+	three.material_standard(0x242A38, 0.85, 0.10, &mat_floor)
+
+	local floor_h = scene:add_mesh(&geo_plane, &mat_floor)
+	scene:set_position(floor_h, 0.0, -1.55, 0.0)
+
+	local torus_h = scene:add_mesh(&geo_torus, &mat_sapphire)
+	scene:set_position(torus_h, 0.0, 0.1, 0.0)
+	scene:set_rotation(torus_h, 0.55, 0.40, 0.15)
+
+	local pivot_h = scene:add_group()
+	scene:set_position(pivot_h, 0.0, 0.1, 0.0)
+
+	local cube_h = scene:add_mesh(&geo_box, &mat_gold)
+	scene:set_parent(cube_h, pivot_h)
+	scene:set_position(cube_h, 1.95, 0.35, 0.2)
+	scene:set_rotation(cube_h, 0.4, 0.6, 0.2)
+
+	local sphere_h = scene:add_mesh(&geo_sphere, &mat_ruby)
+	scene:set_parent(sphere_h, pivot_h)
+	scene:set_position(sphere_h, -1.85, -0.15, 0.4)
+
+	local fi: u32 = 0
+	while fi < frames do
+		scene:rotate_y(torus_h, 0.012)
+		scene:rotate_y(pivot_h, 0.016)
+		scene:rotate_y(cube_h, 0.025)
+		local rrc: i32 = renderer:render(&scene, &camera)
+		if rrc ~= bt.OK then return 8 end
+		fi += 1
+	end
+
+	// Verify real non-clear lit 3D pixels were rendered + compute deterministic FNV-1a 64-bit hash!
+	local fb_ptr: *const u8 = mem.slots[0].slab.cpu_va as *const u8
+	local fb_u32: *const u32 = fb_ptr as *const u32
+	local npix: u64 = (w as u64) * (h as u64)
+	local non_clr: u64 = 0
+	local pi: u64 = 0
+	while pi < npix do
+		if fb_u32[pi] ~= 0xFF0E121B then
+			non_clr += 1
+		end
+		pi += 1
+	end
+	if non_clr < 100 then
+		return 9
+	end
+	if out_hash ~= 0 as *u64 then
+		out_hash[0] = fnv1a_bytes(fb_ptr, npix * 4)
+	end
+
+	renderer:destroy()
+	bf.free_swapchain(&sc)
+	bf.free_texture(&dev, &depth_tex)
+	bf.close(&dev)
 	return 0
 end
 

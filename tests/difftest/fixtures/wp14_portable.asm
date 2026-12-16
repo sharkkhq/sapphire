@@ -17,6 +17,9 @@ include once "std/gpu/dxil.asm" as gpu_dxil
 include once "std/gpu/intel/eu.asm" as gpu_eu
 include once "std/gpu/nvidia/sass.asm" as gpu_sass
 include once "std/gpu/nvidia/sass64.asm" as gpu_sass64
+include once "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
+include once "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
+include once "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
 emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
@@ -25,6 +28,9 @@ emit gpu_dxil.text
 emit gpu_eu.text
 emit gpu_sass.text
 emit gpu_sass64.text
+emit gpu_cpu_neon.text
+emit gpu_cpu_sse2.text
+emit gpu_cpu_avx2.text
 include once "src/shader.asm" as shdr
 
 // Direct pass-throughs
