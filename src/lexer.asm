@@ -195,6 +195,7 @@ parse_escape:
 align 4
 // _intern_ident(arg0=src, arg1=len) -> ret0=interned NUL-terminated cstr in arena
 // ST_INTERN_TBL points to 32B header: [0]=mask, [8]=count, [16]=slots_ptr (starts 4096 slots = 64 KiB, doubles at 50% load, 0 caps).
+// Uses guard-page-safe word hashing (1-2 muls for len<=16, 8B/step for len>16) + zero-loop exact compare.
 _intern_ident:
 	do
 		let src @ abi.arg0, len @ abi.arg1, h @ abi.arg2, probes @ abi.arg3
@@ -222,16 +223,53 @@ _intern_ident:
 				len = s_len
 			end
 		end
-		// FNV-1a 32-bit hash over src[0..len)
-		movi @h, 2166136261
-		movi @t0, 16777619
-		probes = 0
-		while probes <u len do
-			c = mem8[src + probes]
-			h:32 ~= c:32
-			h:32 *= t0:32
-			probes += 1
+		// Fast guard-page-safe 64-bit word hash (0 byte-loop for len <= 16, 8B/iter for len > 16)
+		movi @t0, 0x9e3779b97f4a7c15
+		if len <u 4 then
+			h = mem8[src]
+			if len >u 1 then
+				c = len
+				c -= 1
+				t1 = mem8[src + c]
+				t1 <<= 8
+				h |= t1
+				if len == 3 then
+					t1 = mem8[src + 1]
+					t1 <<= 16
+					h |= t1
+				end
+			end
+		elseif len <u 8 then
+			h:32 = mem32[src]
+			c = len
+			c -= 4
+			t1:32 = mem32[src + c]
+			t1 <<= 32
+			h |= t1
+		elseif len <=u 16 then
+			h = mem64[src]
+			h *= t0
+			c = len
+			c -= 8
+			t1 = mem64[src + c]
+			h ~= t1
+		else
+			h = len
+			probes = 0
+			c = len
+			c -= 8
+			while probes <u c do
+				t1 = mem64[src + probes]
+				h ~= t1
+				h *= t0
+				probes += 8
+			end
+			t1 = mem64[src + c]
+			h ~= t1
 		end
+		h ~= len
+		h *= t0
+		h >>= 32
 		// Pack (full_hash32 << 32) | len32 into probes for 1-cycle (hash, len) rejection
 		probes = h
 		probes <<= 32
@@ -249,7 +287,62 @@ _intern_ident:
 		end
 		c = mem64[t0 + 8]
 		if c == probes then
-			// Fast word+byte compare of src[0..len) vs t1[0..len)
+			// Zero-loop guard-page-safe compare for len <= 16 (98%+ of identifiers), 8B loop for len > 16
+			if len <u 4 then
+				t0:32 = mem8[src]
+				c:32 = mem8[t1]
+				if t0:32 ~= c:32 then
+					goto .next_slot
+				end
+				if len >u 1 then
+					c = len
+					c -= 1
+					t0:32 = mem8[src + c]
+					c:32 = mem8[t1 + c]
+					if t0:32 ~= c:32 then
+						goto .next_slot
+					end
+					if len == 3 then
+						t0:32 = mem8[src + 1]
+						c:32 = mem8[t1 + 1]
+						if t0:32 ~= c:32 then
+							goto .next_slot
+						end
+					end
+				end
+				res := t1
+				ret
+			elseif len <u 8 then
+				t0:32 = mem32[src]
+				c:32 = mem32[t1]
+				if t0:32 ~= c:32 then
+					goto .next_slot
+				end
+				c = len
+				c -= 4
+				t0:32 = mem32[src + c]
+				c:32 = mem32[t1 + c]
+				if t0:32 ~= c:32 then
+					goto .next_slot
+				end
+				res := t1
+				ret
+			elseif len <=u 16 then
+				t0 = mem64[src]
+				c = mem64[t1]
+				if t0 ~= c then
+					goto .next_slot
+				end
+				c = len
+				c -= 8
+				t0 = mem64[src + c]
+				c = mem64[t1 + c]
+				if t0 ~= c then
+					goto .next_slot
+				end
+				res := t1
+				ret
+			end
 			tbl = 0
 			.ic_wlp:
 			c = len
@@ -265,15 +358,14 @@ _intern_ident:
 				tbl += 8
 				goto .ic_wlp
 			end
-			while tbl <u len do
-				t0 = mem8[src + tbl]
-				c = mem8[t1 + tbl]
-				if t0:32 ~= c:32 then
-					tbl = mem64[state + sapphire.ST_INTERN_TBL]
-					tbl = mem64[tbl + 16]
-					goto .next_slot
-				end
-				tbl += 1
+			c = len
+			c -= 8
+			t0 = mem64[src + c]
+			c = mem64[t1 + c]
+			if t0 ~= c then
+				tbl = mem64[state + sapphire.ST_INTERN_TBL]
+				tbl = mem64[tbl + 16]
+				goto .next_slot
 			end
 			res := t1
 			ret
