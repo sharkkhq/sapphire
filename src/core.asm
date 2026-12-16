@@ -3073,13 +3073,48 @@ parse_include_ex:
 				t0 = 0
 				mem64[stack + frame.tok_cap] = t0
 			end
-			// Release temporary source mmap immediately after lexing (tokens already own strndup'd text)
-			a1 = mem64[stack + frame.src_cap]
-			if a1 ~= 0 then
-				a0 = mem64[stack + frame.src_ptr]
-				invoke sys.munmap_anon
+			// Return temporary source mmap to ST_LEX_SCRATCH pool (4 slots; freed at end of assemble_file)
+			t1 = mem64[stack + frame.src_cap]
+			if t1 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.src_cap] = t0
+				movi @a2, sapphire.ST_LEX_SCRATCH
+				a2 += state
+				a3 = 0
+				a4 = -1
+				a5 = -1
+				while a3 <u 64 do
+					t0 = mem64[a2 + a3]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.src_ptr]
+						mem64[a2 + a3] = t0
+						a3 += 8
+						mem64[a2 + a3] = t1
+						goto .pi_src_done
+					end
+					t0 = a3
+					t0 += 8
+					t0 = mem64[a2 + t0]
+					if t0 <u a5 then
+						a5 = t0
+						a4 = a3
+					end
+					a3 += 16
+				end
+				if t1 >u a5 then
+					a0 = mem64[a2 + a4]
+					a1 = a5
+					t0 = mem64[stack + frame.src_ptr]
+					mem64[a2 + a4] = t0
+					a4 += 8
+					mem64[a2 + a4] = t1
+					invoke sys.munmap_anon
+				else
+					a0 = mem64[stack + frame.src_ptr]
+					a1 = t1
+					invoke sys.munmap_anon
+				end
+				.pi_src_done:
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			t1 = mem64[stack + frame.err0]
@@ -3129,19 +3164,12 @@ parse_include_ex:
 			invoke parse_file_tokens
 			t1 = mem64[stack + frame.tok_cap]
 			if t1 ~= 0 then
-				movi @t0, 524288
-				if t1 >u t0 then
-					a0 = mem64[stack + frame.toks]
-					a1 = t1
-					invoke sys.munmap_anon
-					goto .pi_scratch_done
-				end
 				movi @a2, sapphire.ST_LEX_SCRATCH
 				a2 += state
 				a3 = 0
 				a4 = -1
 				a5 = -1
-				while a3 <u 32 do
+				while a3 <u 64 do
 					t0 = mem64[a2 + a3]
 					if t0 == 0 then
 						t0 = mem64[stack + frame.toks]

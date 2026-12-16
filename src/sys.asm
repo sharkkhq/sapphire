@@ -1095,15 +1095,15 @@ read_file_ex:
 				goto .rf_done
 			end
 
-			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available (arena mode only), else temporary mmap_anon (256 KiB, doubling)
-			t0 = mem64[stack + frame.sv_tmp]
-			if t0 == 0 then
-				t0 = mem64[state + sapphire.ST_OUT_BUF]
-				if t0 ~= 0 then
-					movi @a1, sapphire.ST_LEX_SCRATCH
-					a1 += state
-					a2 = 0
-					movi @a3, 262144
+			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available (borrow in arena mode, pop in tmp mode), else mmap_anon (256 KiB, doubling)
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				movi @a1, sapphire.ST_LEX_SCRATCH
+				a1 += state
+				a2 = 0
+				movi @a3, 262144
+				t0 = mem64[stack + frame.sv_tmp]
+				if t0 == 0 then
 					while a2 <u 64 do
 						t0 = mem64[a1 + a2]
 						if t0 ~= 0 then
@@ -1119,6 +1119,37 @@ read_file_ex:
 							end
 						end
 						a2 += 16
+					end
+				else
+					// Pop smallest ST_LEX_SCRATCH slot >= 256 KiB (caller returns it to pool after lexing)
+					a0 = -1
+					cap = -1
+					while a2 <u 64 do
+						t0 = mem64[a1 + a2]
+						if t0 ~= 0 then
+							t1 = a2
+							t1 += 8
+							t1 = mem64[a1 + t1]
+							if t1 >=u a3 then
+								if t1 <u cap then
+									cap = t1
+									a0 = a2
+								end
+							end
+						end
+						a2 += 16
+					end
+					if a0 >=s 0 then
+						a2 = a0
+						t1 = mem64[a1 + a2]
+						t0 = 0
+						mem64[a1 + a2] = t0
+						a2 += 8
+						mem64[a1 + a2] = t0
+						t0 = 1
+						mem64[stack + frame.sv_own] = t0
+						res0 = t1
+						goto .rf_big_copy
 					end
 				end
 			end
