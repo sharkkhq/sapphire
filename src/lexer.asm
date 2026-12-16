@@ -219,13 +219,16 @@ _intern_ident:
 		probes = 0
 		while probes <u len do
 			c = mem8[src + probes]
-			h ~= c
-			h *= t0
+			h:32 ~= c:32
+			h:32 *= t0:32
 			probes += 1
 		end
+		// Pack (full_hash32 << 32) | len32 into probes for 1-cycle (hash, len) rejection
+		probes = h
+		probes <<= 32
+		probes |= len
 		movi @t0, 65535
 		h &= t0
-		movi @probes, 65536
 		.probe:
 		t0 = h
 		t0 <<= 4
@@ -235,7 +238,7 @@ _intern_ident:
 			goto .insert
 		end
 		c = mem64[t0 + 8]
-		if c == len then
+		if c == probes then
 			tbl = 0
 			while tbl <u len do
 				t0 = mem8[src + tbl]
@@ -253,8 +256,10 @@ _intern_ident:
 		h += 1
 		movi @t0, 65535
 		h &= t0
-		probes -= 1
-		if probes ~= 0 then
+		t1 = probes
+		t1 >>= 32
+		t1 &= t0
+		if h ~= t1 then
 			goto .probe
 		end
 		frame save abi.lr, align 16
@@ -264,7 +269,7 @@ _intern_ident:
 		.insert:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_ent = t0
-			s_len = len
+			s_len = probes
 			invoke sys.strndup
 			mem64[s_ent] = res
 			mem64[s_ent + 8] = s_len
@@ -679,6 +684,25 @@ _lex_core:
 			.line_comment:
 			pos += 2
 			t0 = pos                // comment start
+			// 64-bit SWAR 8-byte parallel scan for '\n' (0x0a)
+			a4 = slen
+			a4 -= 8
+			movi @a1, 0x0a0a0a0a0a0a0a0a
+			movi @a2, 0x0101010101010101
+			movi @a3, 0x8080808080808080
+			while pos <=s a4 do
+				a0 = mem64[src + pos]
+				a0 ~= a1
+				a5 = a0
+				a5 -= a2
+				a0 = ~a0
+				a5 &= a0
+				a5 &= a3
+				if a5 ~= 0 then
+					break
+				end
+				pos += 8
+			end
 			while pos <s slen do
 				a0 = mem8[src + pos]
 				if a0:32 == 10 then
@@ -888,6 +912,73 @@ _lex_core:
 			end
 			if a0:32 == '\\' then
 				pos += 1
+				if pos <s slen then
+					a1 = mem8[src + pos]
+					if a1:32 == 'x' then
+						a2 = pos
+						a2 += 3
+						if a2 <=s slen then
+							addr.near @a3, _lex_hexval
+							a2 = src
+							a2 += pos
+							a1 = mem8[a2 + 1]
+							a4 = mem8[a3 + a1]
+							a4 = sext8(a4)
+							if a4 >=s 0 then
+								a1 = mem8[a2 + 2]
+								a5 = mem8[a3 + a1]
+								a5 = sext8(a5)
+								if a5 >=s 0 then
+									a4 <<= 4
+									a4 |= a5
+									mem8[t0 + t1] = a4
+									t1 += 1
+									pos += 3
+									goto .str_loop
+								end
+							end
+						end
+					elseif a1:32 == 'n' then
+						a4 = 10
+						mem8[t0 + t1] = a4
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == '0' then
+						a4 = 0
+						mem8[t0 + t1] = a4
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == 't' then
+						a4 = 9
+						mem8[t0 + t1] = a4
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == 'r' then
+						a4 = 13
+						mem8[t0 + t1] = a4
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == '\\' then
+						mem8[t0 + t1] = a1
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == '"' then
+						mem8[t0 + t1] = a1
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					elseif a1:32 == '\'' then
+						mem8[t0 + t1] = a1
+						t1 += 1
+						pos += 1
+						goto .str_loop
+					end
+				end
 				mem64[stack + frame.sp_t0] = t0
 				mem64[stack + frame.sp_t1] = t1
 				mem64[stack + frame.sp_esc_pos] = pos

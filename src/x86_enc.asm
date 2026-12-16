@@ -1248,22 +1248,28 @@ align 4
 // Searches null-terminated (qword str_off, qword val) table via sys.strcaseeq.
 lookup_tbl_ci:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2, ch0 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			key = a0
+			ch0:32 = mem8[key]
+			ch0:32 |= 0x20
 			tbl = a1
 			base = a1
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
 				a1 += base
-				a0 = key
-				invoke sys.strcaseeq
-				if r0 ~= 0 then
-					r0 = 1
-					r1 = mem64[tbl + 8]
-					goto .ret
+				t0:32 = mem8[a1]
+				t0:32 |= 0x20
+				if t0:32 == ch0:32 then
+					a0 = key
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						r0 = 1
+						r1 = mem64[tbl + 8]
+						goto .ret
+					end
 				end
 				tbl += 16
 				a1 = mem64[tbl]

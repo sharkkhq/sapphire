@@ -3818,6 +3818,15 @@ cc_step_a64_ctrl:
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
 
+			// Fast first-char rejection: only ret/eret*/svc/br/blr/bl/b*/cb*/tb* can match
+			t0:32 = mem8[mnem]
+			match t0
+				when 'r', 'e', 's', 'b', 'c', 't' then
+				else
+					r0 = CC_ACT_NEXT
+					goto .cac_done
+			end
+
 			// 1. ret
 			a0 = mnem
 			addr.near @a1, advise.m_ret
@@ -5227,37 +5236,44 @@ cc_step_a64_gen:
 			addr.near @t0, d_ca_flg_tbl
 			a1 += t0
 			ptr += 8
-			a0 = mnem
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = 1
-				mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
-				goto .cag_nodst
+			t0:32 = mem8[mnem]
+			t1:32 = mem8[a1]
+			if t0:32 == t1:32 then
+				a0 = mnem
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1
+					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+					goto .cag_nodst
+				end
 			end
 			goto .wlp_9
 
 			.cag_nodst:
 			// msr nzcv, Xn modifies NZCV condition flags (and writes no GP reg)
-			a0 = mnem
-			addr.near @a1, d_cm_msr
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = mem64[ccc + CCC_NOPS]
-				if t0 >=s 1 then
-					t0 = mem64[ops + a64_enc.AO_KIND]
-					if t0 == a64_enc.AOP_REG then
-						t0 = mem64[ops + a64_enc.AO_A]
-						if t0 == a64_enc.RCLS_SYS then
-							t0 = mem64[ops + a64_enc.AO_B]
-							movi @t1, 0x5a10
-							if t0 == t1 then
-								t0 = 1
-								mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+			t0:32 = mem8[mnem]
+			if t0:32 == 'm' then
+				a0 = mnem
+				addr.near @a1, d_cm_msr
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[ccc + CCC_NOPS]
+					if t0 >=s 1 then
+						t0 = mem64[ops + a64_enc.AO_KIND]
+						if t0 == a64_enc.AOP_REG then
+							t0 = mem64[ops + a64_enc.AO_A]
+							if t0 == a64_enc.RCLS_SYS then
+								t0 = mem64[ops + a64_enc.AO_B]
+								movi @t1, 0x5a10
+								if t0 == t1 then
+									t0 = 1
+									mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+								end
 							end
 						end
 					end
+					goto .cag_done
 				end
-				goto .cag_done
 			end
 			addr.near @ptr, d_ca_nodst_tbl
 			.wlp_10:
@@ -5268,10 +5284,14 @@ cc_step_a64_gen:
 			addr.near @t0, d_ca_nodst_tbl
 			a1 += t0
 			ptr += 8
-			a0 = mnem
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .cag_pair
+			t0:32 = mem8[mnem]
+			t1:32 = mem8[a1]
+			if t0:32 == t1:32 then
+				a0 = mnem
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cag_pair
+				end
 			end
 			goto .wlp_10
 
@@ -5760,6 +5780,15 @@ cc_step_x86_ctrl:
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
 
+			// Fast first-char rejection: only ret/iret*/sysret*/syscall/call/jmp/j*/loop* can match
+			t0:32 = mem8[mnem]
+			match t0
+				when 'r', 'i', 's', 'c', 'j', 'l' then
+				else
+					r0 = CC_ACT_NEXT
+					goto .cxc_done
+			end
+
 			// 1. ret (including `ret imm16`)
 			a0 = mnem
 			addr.near @a1, advise.m_ret
@@ -6206,6 +6235,30 @@ cc_step_x86_mem:
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
+
+			// Fast first-char rejection & direct jump for plain `mov` (most frequent x86 insn)
+			t0:32 = mem8[mnem]
+			if t0:32 == 'm' then
+				t1:32 = mem8[mnem + 1]
+				if t1:32 == 'o' then
+					t1:32 = mem8[mnem + 2]
+					if t1:32 == 'v' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							t0 = 0
+							mem64[stack + frame.is_xmm] = t0
+							goto .cxm_mr_go
+						end
+					end
+				end
+			else
+				match t0
+					when 'p', 'c', 'l', 's', 'a', 'x', 'r', 'd', 'i', 'v' then
+					else
+						r0 = CC_ACT_NEXT
+						goto .cxm_done
+				end
+			end
 
 			// 1. push (8-byte default, 2-byte for 16-bit reg/mem)
 			a0 = mnem
@@ -7693,17 +7746,21 @@ cc_step_x86_gen:
 
 			.cxg_gp:
 			// writes_flags unless mov/movzx/movsx/movsxd/lea/nop/bswap/cmov*/set*
-			a0 = mnem
-			addr.near @a1, advise.xm_cmov
-			invoke advise.str_has_prefix
-			if r0 ~= 0 then
-				goto .cxg_gp_dst
-			end
-			a0 = mnem
-			addr.near @a1, advise.xm_set
-			invoke advise.str_has_prefix
-			if r0 ~= 0 then
-				goto .cxg_gp_dst
+			t0:32 = mem8[mnem]
+			if t0:32 == 'c' then
+				a0 = mnem
+				addr.near @a1, advise.xm_cmov
+				invoke advise.str_has_prefix
+				if r0 ~= 0 then
+					goto .cxg_gp_dst
+				end
+			elseif t0:32 == 's' then
+				a0 = mnem
+				addr.near @a1, advise.xm_set
+				invoke advise.str_has_prefix
+				if r0 ~= 0 then
+					goto .cxg_gp_dst
+				end
 			end
 			addr.near @ptr, d_cx_noflg_tbl
 			.wlp_11:
@@ -7716,10 +7773,14 @@ cc_step_x86_gen:
 			addr.near @t0, d_cx_noflg_tbl
 			a1 += t0
 			ptr += 8
-			a0 = mnem
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .cxg_gp_dst
+			t0:32 = mem8[mnem]
+			t1:32 = mem8[a1]
+			if t0:32 == t1:32 then
+				a0 = mnem
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxg_gp_dst
+				end
 			end
 			goto .wlp_11
 
@@ -7733,10 +7794,14 @@ cc_step_x86_gen:
 			addr.near @t0, d_cx_nodst_tbl
 			a1 += t0
 			ptr += 8
-			a0 = mnem
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .cxg_done
+			t0:32 = mem8[mnem]
+			t1:32 = mem8[a1]
+			if t0:32 == t1:32 then
+				a0 = mnem
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxg_done
+				end
 			end
 			goto .wlp_12
 
