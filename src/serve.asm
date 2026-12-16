@@ -97,6 +97,89 @@ contract _js_parse_str_arr
 	stack_net 0
 end
 
+contract _js_val_to_cstr
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_validate_targets
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_trim_nl
+	inputs    state
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _serve_emit_mcp_result
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_api
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_query
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_check
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_fix
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_project_open
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_project_apply
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_scaffold
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_exec_tool
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _proj_find_item
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -746,6 +829,173 @@ _js_parse_str_arr:
 			.jsa_done:
 			r0 = arr
 			r1 = cnt
+		end
+		ret
+	end
+
+align 4
+// _js_val_to_cstr(arg0=val_start, arg1=val_end) -> ret0=cstr (0 if missing/invalid)
+// Accepts either a JSON string or a JSON integer (e.g. 42 or "42").
+_js_val_to_cstr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let p @ abi.s0, endp @ abi.s1, dst @ abi.s2, n @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			if a0 == 0 then
+				r0 = 0
+				goto .jvc_ret
+			end
+			endp = a1
+			invoke _js_skip_ws
+			p = r0
+			if p >=u endp then
+				r0 = 0
+				goto .jvc_ret
+			end
+			t0:32 = mem8[p]
+			if t0:32 == '"' then
+				a0 = p
+				a1 = endp
+				invoke _js_decode_str
+				goto .jvc_ret
+			end
+			// Trim trailing whitespace from primitive slice
+			while endp >u p do
+				t0 = endp
+				t0 -= 1
+				t1:32 = mem8[t0]
+				if t1:32 == ' ' then
+					endp = t0
+				elseif t1:32 == 9 then
+					endp = t0
+				elseif t1:32 == 10 then
+					endp = t0
+				elseif t1:32 == 13 then
+					endp = t0
+				else
+					break
+				end
+			end
+			n = endp
+			n -= p
+			if n == 0 then
+				r0 = 0
+				goto .jvc_ret
+			end
+			// Verify integer syntax: optional leading '-', then 1+ ASCII digits
+			t0 = 0
+			t1:32 = mem8[p]
+			if t1:32 == '-' then
+				t0 = 1
+				if n <=u 1 then
+					r0 = 0
+					goto .jvc_ret
+				end
+			end
+			while t0 <u n do
+				t1:32 = mem8[p + t0]
+				if t1:32 <u '0' then
+					r0 = 0
+					goto .jvc_ret
+				end
+				if t1:32 >u '9' then
+					r0 = 0
+					goto .jvc_ret
+				end
+				t0 += 1
+			end
+			a0 = n
+			a0 += 1
+			invoke sys.alloc
+			dst = r0
+			t0 = 0
+			while t0 <u n do
+				t1:32 = mem8[p + t0]
+				mem8[dst + t0] = t1:32
+				t0 += 1
+			end
+			t1 = 0
+			mem8[dst + n] = t1:32
+			r0 = dst
+			.jvc_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_validate_targets(arg0=cstr* arr, arg1=cnt) -> ret0=1(all valid)/0(invalid)
+_serve_validate_targets:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let arr @ abi.s0, cnt @ abi.s1, idx @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			arr = a0
+			cnt = a1
+			idx = 0
+			while idx <u cnt do
+				a0 = mem64[arr + idx * 8]
+				invoke cli.parse_target
+				if r0 == 0 then
+					r0 = 0
+					goto .svt_ret
+				end
+				idx += 1
+			end
+			r0 = 1
+			.svt_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_trim_nl() — trims trailing '\n' / '\r' from ST_OUT_BUF
+_serve_trim_nl:
+	do
+		let t0 @ abi.t0, t1 @ abi.t1
+		.stnl_lp:
+		t0 = mem64[state + sapphire.ST_OUT_LEN]
+		if t0 == 0 then
+			ret
+		end
+		t0 -= 1
+		t1 = mem64[state + sapphire.ST_OUT_BUF]
+		t1:32 = mem8[t1 + t0]
+		if t1:32 == 10 then
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			goto .stnl_lp
+		elseif t1:32 == 13 then
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			goto .stnl_lp
+		end
+		ret
+	end
+
+align 4
+// _serve_emit_mcp_result(arg0=ids, arg1=ide, arg2=payload_ptr, arg3=payload_len, arg4=is_err)
+_serve_emit_mcp_result:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let ids @ abi.s0, ide @ abi.s1, pptr @ abi.s2, plen @ abi.s3, is_e @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ids = a0
+			ide = a1
+			pptr = a2
+			plen = a3
+			is_e = a4
+			a0 = ids
+			a1 = ide
+			invoke _rpc_ok_prefix
+			addr.near @a0, srv_mcp_tc1
+			invoke sys.out_cstr
+			a0 = pptr
+			a1 = plen
+			invoke sys.out_json_str
+			if is_e ~= 0 then
+				addr.near @a0, srv_mcp_tc_err
+			else
+				addr.near @a0, srv_mcp_tc_ok
+			end
+			invoke sys.out_cstr
 		end
 		ret
 	end
@@ -2063,303 +2313,433 @@ _serve_api_search:
 		ret
 	end
 
+// ============================================================================
+// Unified Operation Handlers (Shared by Raw JSON-RPC 2.0 & MCP tools/call)
+// Contract: write compact single-line JSON into ST_OUT_BUF[0..ST_OUT_LEN],
+//           return ret0=0 (ok), ret0=-32602 (bad params), or ret0<0 (err code), ret1=err_cstr.
+// ============================================================================
+
 align 4
-// _serve_dispatch(arg0=ServeCtx*, arg1=line_ptr, arg2=line_len) — handles 1 JSON-RPC 2.0 request line
-_serve_dispatch:
+// _op_api(arg0=ServeCtx*, arg1=ps, arg2=pe) -> ret0=code, ret1=err_cstr
+_op_api:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let sctx @ abi.s0, lptr @ abi.s1, lend @ abi.s2, ps @ abi.s3, pe @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ids: u64, ide: u64, meth: u64, fpath: u64, sym: u64, flt: u64, def_tgt: u64, freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], pareq: u8[ProjApplyReq.SIZE], lst: u8[api.ApiList.SIZE], sv_only_p: u64, sv_only_l: u64, tmp_p: u64, tmp_l: u64), align 16
+		let sctx @ abi.s0, ps @ abi.s1, pe @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q_one: u64, q_arr: u64, q_cnt: u64, f_one: u64, f_arr: u64, f_cnt: u64, flt: u64, obuf: u64, olen: u64, ocap: u64, tmp_p: u64, tmp_l: u64, lst: u8[api.ApiList.SIZE]), align 16
 			sctx = a0
-			lptr = a1
-			lend = a1
-			lend += a2
+			ps = a1
+			pe = a2
 
-			// Validate root JSON object first (returns -32700 on invalid JSON, -32600 on non-object root!)
-			a0 = lptr
-			a1 = lend
-			invoke _js_skip_ws
-			if r0 >=u lend then
-				goto .sd_done
-			end
-			t0:32 = mem8[r0]
-			if t0:32 ~= '{' then
-				if t0:32 == '[' then
-					movi @a2, -32600
-					addr.near @a3, srv_e_badreq
-				else
-					movi @a2, -32700
-					addr.near @a3, srv_e_parse
-				end
-				a0 = 0
-				a1 = 0
-				invoke _rpc_err_emit
-				goto .sd_flush
-			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_queries
+			invoke _js_find_key
 			a0 := r0
-			a1 = lend
-			invoke _js_skip_val
-			// Check that root '{' closed properly with '}'
-			if r0 <=u lptr then
-				a0 = 0
-				a1 = 0
-				movi @a2, -32700
-				addr.near @a3, srv_e_parse
-				invoke _rpc_err_emit
-				goto .sd_flush
-			end
-			t0 = r0
-			t0 -= 1
-			t1:32 = mem8[t0]
-			if t1:32 ~= '}' then
-				a0 = 0
-				a1 = 0
-				movi @a2, -32700
-				addr.near @a3, srv_e_parse
-				invoke _rpc_err_emit
-				goto .sd_flush
-			end
+			a1 := r1
+			invoke _js_parse_str_arr
+			mem64[stack + frame.q_arr] = r0
+			mem64[stack + frame.q_cnt] = r1
 
-			// Parse "id" (raw JSON token) and "method" (string) and "params" (object)
-			a0 = lptr
-			a1 = lend
-			addr.near @a2, srv_k_id
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_query
 			invoke _js_find_key
-			mem64[stack + frame.ids] = r0
-			mem64[stack + frame.ide] = r1
-
-			a0 = lptr
-			a1 = lend
-			addr.near @a2, srv_k_method
-			invoke _js_find_key
-			if r0 == 0 then
-				t0 = mem64[stack + frame.ids]
-				if t0 == 0 then
-					goto .sd_done
-				end
-				a0 = t0
-				a1 = mem64[stack + frame.ide]
-				movi @a2, -32600
-				addr.near @a3, srv_e_badreq
-				invoke _rpc_err_emit
-				goto .sd_flush
-			end
 			a0 := r0
 			a1 := r1
 			invoke _js_decode_str
-			if r0 == 0 then
-				t0 = mem64[stack + frame.ids]
-				if t0 == 0 then
-					goto .sd_done
-				end
-				a0 = t0
-				a1 = mem64[stack + frame.ide]
-				movi @a2, -32600
-				addr.near @a3, srv_e_badreq
-				invoke _rpc_err_emit
-				goto .sd_flush
-			end
-			mem64[stack + frame.meth] = r0
+			mem64[stack + frame.q_one] = r0
 
-			// JSON-RPC 2.0 notifications (no "id"): handle shutdown side-effect, otherwise MUST emit 0 bytes!
-			t0 = mem64[stack + frame.ids]
-			if t0 == 0 then
-				a0 := r0
-				addr.near @a1, srv_m_shut
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = 0
-					mem64[sctx + ServeCtx.running] = t0
-				end
-				goto .sd_done
-			end
-
-			a0 = lptr
-			a1 = lend
-			addr.near @a2, srv_k_params
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_files
 			invoke _js_find_key
-			ps = r0
-			pe = r1
-			if ps == 0 then
-				addr.near @ps, srv_s_empty_obj
-				pe = ps
-				pe += 2
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			mem64[stack + frame.f_arr] = r0
+			mem64[stack + frame.f_cnt] = r1
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			mem64[stack + frame.f_one] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_filter
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			mem64[stack + frame.flt] = r0
+
+			// Fast path 1: single "query" only (exact api.search schema)
+			t0 = mem64[stack + frame.q_one]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.q_cnt]
+				a0 = mem64[stack + frame.f_one]
+				t1 |= a0
+				a0 = mem64[stack + frame.f_cnt]
+				t1 |= a0
+				if t1 == 0 then
+					t1 = 0
+					mem64[state + sapphire.ST_OUT_LEN] = t1
+					a0 = sctx
+					a1 = t0
+					invoke _serve_api_search
+					r0 = 0
+					r1 = 0
+					goto .oa_ret
+				end
 			end
 
-			// ---- 1. ping / initialize / shutdown ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_ping
-			invoke sys.streq
-			if r0 ~= 0 then
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				addr.near @a0, srv_r_pong
-				invoke sys.out_cstr
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+			// Fast path 2: single "file" only (exact api.outline schema)
+			t0 = mem64[stack + frame.f_one]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.f_cnt]
+				a0 = mem64[stack + frame.q_one]
+				t1 |= a0
+				a0 = mem64[stack + frame.q_cnt]
+				t1 |= a0
+				if t1 == 0 then
+					a0 = t0
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 ~= 0 then
+						movi @r0, -32602
+						addr.near @r1, srv_e_badpar
+						goto .oa_ret
+					end
+					a0 = mem64[stack + frame.f_one]
+					invoke api._resolve_api_path
+					a0 := r0
+					invoke sys.read_file
+					if r0 == 0 then
+						movi @r0, -32001
+						addr.near @r1, srv_e_read
+						goto .oa_ret
+					end
+					mem64[stack + frame.tmp_p] = r0
+					mem64[stack + frame.tmp_l] = r1
+					addr_stack @a2, frame.lst
+					t0 = 0
+					mem64[a2 + api.ApiList.items] = t0
+					mem64[a2 + api.ApiList.len] = t0
+					mem64[a2 + api.ApiList.cap] = t0
+					mem64[a2 + api.ApiList.ver] = t0
+					a0 = mem64[stack + frame.tmp_p]
+					a1 = mem64[stack + frame.tmp_l]
+					invoke api._scan_source
+					a0 = mem64[stack + frame.f_one]
+					addr_stack @a1, frame.lst
+					a2 = mem64[stack + frame.flt]
+					invoke api._emit_api_json
+					invoke _serve_trim_nl
+					r0 = 0
+					r1 = 0
+					goto .oa_ret
+				end
 			end
 
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_init
-			invoke sys.streq
-			if r0 ~= 0 then
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				addr.near @a0, srv_r_init
-				invoke sys.out_cstr
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+			// Batch / combined mode: normalize single query/file into 1-elem array if needed
+			t0 = mem64[stack + frame.q_cnt]
+			if t0 == 0 then
+				t1 = mem64[stack + frame.q_one]
+				if t1 ~= 0 then
+					addr_stack @t0, frame.q_one
+					mem64[stack + frame.q_arr] = t0
+					t0 = 1
+					mem64[stack + frame.q_cnt] = t0
+				end
+			end
+			t0 = mem64[stack + frame.f_cnt]
+			if t0 == 0 then
+				t1 = mem64[stack + frame.f_one]
+				if t1 ~= 0 then
+					addr_stack @t0, frame.f_one
+					mem64[stack + frame.f_arr] = t0
+					t0 = 1
+					mem64[stack + frame.f_cnt] = t0
+				end
+			end
+			t0 = mem64[stack + frame.q_cnt]
+			t1 = mem64[stack + frame.f_cnt]
+			t0 |= t1
+			if t0 == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .oa_ret
 			end
 
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_shut
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = 0
-				mem64[sctx + ServeCtx.running] = t0
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				addr.near @a0, srv_r_shut
-				invoke sys.out_cstr
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+			t0 = 0
+			mem64[stack + frame.obuf] = t0
+			mem64[stack + frame.olen] = t0
+			mem64[stack + frame.ocap] = t0
+			addr_stack @a0, frame.obuf
+			addr_stack @a1, frame.olen
+			addr_stack @a2, frame.ocap
+			addr.near @a3, srv_s_lbrace
+			a4 = 1
+			invoke fix._buf_append
+
+			// Batch searches
+			cnt = mem64[stack + frame.q_cnt]
+			if cnt >u 0 then
+				addr_stack @a0, frame.obuf
+				addr_stack @a1, frame.olen
+				addr_stack @a2, frame.ocap
+				addr.near @a3, srv_j_srchs
+				a4 = 12
+				invoke fix._buf_append
+				idx = 0
+				while idx <u cnt do
+					if idx ~= 0 then
+						addr_stack @a0, frame.obuf
+						addr_stack @a1, frame.olen
+						addr_stack @a2, frame.ocap
+						addr.near @a3, srv_s_comma
+						a4 = 1
+						invoke fix._buf_append
+					end
+					t0 = 0
+					mem64[state + sapphire.ST_OUT_LEN] = t0
+					a0 = sctx
+					t1 = mem64[stack + frame.q_arr]
+					a1 = mem64[t1 + idx * 8]
+					invoke _serve_api_search
+					addr_stack @a0, frame.obuf
+					addr_stack @a1, frame.olen
+					addr_stack @a2, frame.ocap
+					a3 = mem64[state + sapphire.ST_OUT_BUF]
+					a4 = mem64[state + sapphire.ST_OUT_LEN]
+					invoke fix._buf_append
+					idx += 1
+				end
+				addr_stack @a0, frame.obuf
+				addr_stack @a1, frame.olen
+				addr_stack @a2, frame.ocap
+				addr.near @a3, srv_s_rbrack
+				a4 = 1
+				invoke fix._buf_append
 			end
 
-			// ---- 2. api.search ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_apisrch
-			invoke sys.streq
-			if r0 ~= 0 then
+			// Batch outlines
+			cnt = mem64[stack + frame.f_cnt]
+			if cnt >u 0 then
+				t0 = mem64[stack + frame.q_cnt]
+				if t0 >u 0 then
+					addr_stack @a0, frame.obuf
+					addr_stack @a1, frame.olen
+					addr_stack @a2, frame.ocap
+					addr.near @a3, srv_s_comma
+					a4 = 1
+					invoke fix._buf_append
+				end
+				addr_stack @a0, frame.obuf
+				addr_stack @a1, frame.olen
+				addr_stack @a2, frame.ocap
+				addr.near @a3, srv_j_outls
+				a4 = 12
+				invoke fix._buf_append
+				idx = 0
+				while idx <u cnt do
+					t1 = mem64[stack + frame.f_arr]
+					a0 = mem64[t1 + idx * 8]
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 ~= 0 then
+						movi @r0, -32602
+						addr.near @r1, srv_e_badpar
+						goto .oa_ret
+					end
+					if idx ~= 0 then
+						addr_stack @a0, frame.obuf
+						addr_stack @a1, frame.olen
+						addr_stack @a2, frame.ocap
+						addr.near @a3, srv_s_comma
+						a4 = 1
+						invoke fix._buf_append
+					end
+					t1 = mem64[stack + frame.f_arr]
+					a0 = mem64[t1 + idx * 8]
+					invoke api._resolve_api_path
+					a0 := r0
+					invoke sys.read_file
+					if r0 == 0 then
+						t0 = 0
+						mem64[state + sapphire.ST_OUT_LEN] = t0
+						addr.near @a0, srv_pj_1
+						invoke sys.out_cstr
+						t1 = mem64[stack + frame.f_arr]
+						a0 = mem64[t1 + idx * 8]
+						invoke sys.out_json_cstr
+						addr.near @a0, srv_j_err_rd
+						invoke sys.out_cstr
+					else
+						mem64[stack + frame.tmp_p] = r0
+						mem64[stack + frame.tmp_l] = r1
+						addr_stack @a2, frame.lst
+						t0 = 0
+						mem64[a2 + api.ApiList.items] = t0
+						mem64[a2 + api.ApiList.len] = t0
+						mem64[a2 + api.ApiList.cap] = t0
+						mem64[a2 + api.ApiList.ver] = t0
+						a0 = mem64[stack + frame.tmp_p]
+						a1 = mem64[stack + frame.tmp_l]
+						invoke api._scan_source
+						t1 = mem64[stack + frame.f_arr]
+						a0 = mem64[t1 + idx * 8]
+						addr_stack @a1, frame.lst
+						a2 = mem64[stack + frame.flt]
+						invoke api._emit_api_json
+						invoke _serve_trim_nl
+					end
+					addr_stack @a0, frame.obuf
+					addr_stack @a1, frame.olen
+					addr_stack @a2, frame.ocap
+					a3 = mem64[state + sapphire.ST_OUT_BUF]
+					a4 = mem64[state + sapphire.ST_OUT_LEN]
+					invoke fix._buf_append
+					idx += 1
+				end
+				addr_stack @a0, frame.obuf
+				addr_stack @a1, frame.olen
+				addr_stack @a2, frame.ocap
+				addr.near @a3, srv_s_rbrack
+				a4 = 1
+				invoke fix._buf_append
+			end
+
+			addr_stack @a0, frame.obuf
+			addr_stack @a1, frame.olen
+			addr_stack @a2, frame.ocap
+			addr.near @a3, srv_s_rbrace
+			a4 = 1
+			invoke fix._buf_append
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			a0 = mem64[stack + frame.obuf]
+			a1 = mem64[stack + frame.olen]
+			invoke sys.out_bytes
+			r0 = 0
+			r1 = 0
+			.oa_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_query(arg0=ps, arg1=pe, arg2=def_kind_or_0) -> ret0=code, ret1=err_cstr
+_op_query:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1, kind @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arr: u64, tmp: u64, fpath: u64, sym: u64, pfx: u64, pos: u64[4], cfg: u8[cli.CFG_SIZE]), align 16
+			ps = a0
+			pe = a1
+			kind = a2
+			if kind == 0 then
 				a0 = ps
 				a1 = pe
-				addr.near @a2, srv_k_query
+				addr.near @a2, srv_k_kind
 				invoke _js_find_key
 				a0 := r0
 				a1 := r1
 				invoke _js_decode_str
-				if r0 == 0 then
-					a0 = mem64[stack + frame.ids]
-					a1 = mem64[stack + frame.ide]
-					movi @a2, -32602
-					addr.near @a3, srv_e_badpar
-					invoke _rpc_err_emit
-					goto .sd_flush
+				kind = r0
+				if kind == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oq_ret
 				end
-				mem64[stack + frame.flt] = r0
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				a0 = sctx
-				a1 = mem64[stack + frame.flt]
-				invoke _serve_api_search
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
 			end
 
-			// ---- 3. api.outline ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_apiout
+			// 1. query abi (optional targets: string[], zero cap, rejects invalid targets!)
+			a0 = kind
+			addr.near @a1, query.q_sub_abi
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = ps
 				a1 = pe
-				addr.near @a2, srv_k_file
+				addr.near @a2, srv_k_targets
 				invoke _js_find_key
 				a0 := r0
 				a1 := r1
-				invoke _js_decode_str
-				if r0 == 0 then
-					a0 = mem64[stack + frame.ids]
-					a1 = mem64[stack + frame.ide]
-					movi @a2, -32602
-					addr.near @a3, srv_e_badpar
-					invoke _rpc_err_emit
-					goto .sd_flush
-				end
-				mem64[stack + frame.fpath] = r0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_filter
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				mem64[stack + frame.flt] = r0
-				a0 = mem64[stack + frame.fpath]
-				addr.near @a1, fix.fix_s_dash
-				invoke sys.streq
-				if r0 ~= 0 then
-					a0 = mem64[stack + frame.ids]
-					a1 = mem64[stack + frame.ide]
-					movi @a2, -32602
-					addr.near @a3, srv_e_badpar
-					invoke _rpc_err_emit
-					goto .sd_flush
-				end
-				a0 = mem64[stack + frame.fpath]
-				invoke api._resolve_api_path
-				a0 := r0
-				invoke sys.read_file
-				if r0 == 0 then
-					a0 = mem64[stack + frame.ids]
-					a1 = mem64[stack + frame.ide]
-					movi @a2, -32001
-					addr.near @a3, srv_e_read
-					invoke _rpc_err_emit
-					goto .sd_flush
-				end
-				mem64[stack + frame.tmp_p] = r0
-				mem64[stack + frame.tmp_l] = r1
-				addr_stack @a2, frame.lst
-				t0 = 0
-				mem64[a2 + api.ApiList.items] = t0
-				mem64[a2 + api.ApiList.len] = t0
-				mem64[a2 + api.ApiList.cap] = t0
-				mem64[a2 + api.ApiList.ver] = t0
-				a0 = mem64[stack + frame.tmp_p]
-				a1 = mem64[stack + frame.tmp_l]
-				invoke api._scan_source
-				// Render api JSON into ST_OUT_BUF then copy out so we can wrap in JSON-RPC envelope
-				a0 = mem64[stack + frame.fpath]
-				addr_stack @a1, frame.lst
-				a2 = mem64[stack + frame.flt]
-				invoke api._emit_api_json
-				a0 = mem64[state + sapphire.ST_OUT_LEN]
-				if a0 >u 0 then
-					t0 = mem64[state + sapphire.ST_OUT_BUF]
-					t0 += a0
-					t1:32 = mem8[t0 - 1]
-					if t1:32 == 10 then
-						a0 -= 1
+				invoke _js_parse_str_arr
+				mem64[stack + frame.arr] = r0
+				cnt = r1
+				if cnt >u 0 then
+					a0 := r0
+					a1 = cnt
+					invoke _serve_validate_targets
+					if r0 == 0 then
+						movi @r0, -32002
+						addr.near @r1, srv_e_badtgt
+						goto .oq_ret
 					end
 				end
-				mem64[stack + frame.tmp_l] = a0
-				a1 := a0
-				a0 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.strndup
-				mem64[stack + frame.tmp_p] = r0
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				a0 = mem64[stack + frame.tmp_p]
-				a1 = mem64[stack + frame.tmp_l]
-				invoke sys.out_bytes
-				addr.near @a0, srv_rpc_end1
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
+				addr.near @a0, query.q_j_abis_open
 				invoke sys.out_cstr
-				goto .sd_flush
+				if cnt == 0 then
+					idx = 1
+					while idx <=u 6 do
+						if idx ~= 1 then
+							a0 = ','
+							invoke sys.out_push_byte
+						end
+						a0 = idx
+						a1 = 1
+						invoke query._emit_one_abi
+						idx += 1
+					end
+				else
+					idx = 0
+					while idx <u cnt do
+						if idx ~= 0 then
+							a0 = ','
+							invoke sys.out_push_byte
+						end
+						t1 = mem64[stack + frame.arr]
+						a0 = mem64[t1 + idx * 8]
+						invoke query._abi_num_from_name
+						if r0 == 0 then
+							t1 = mem64[stack + frame.arr]
+							a0 = mem64[t1 + idx * 8]
+							addr.near @a1, query.q_s_aarch64
+							invoke sys.streq
+							if r0 ~= 0 then
+								r0 = sapphire.ABI_AAPCS64
+							else
+								r0 = sapphire.ABI_SYSV_X64
+							end
+						end
+						a0 := r0
+						a1 = 1
+						invoke query._emit_one_abi
+						idx += 1
+					end
+				end
+				addr.near @a0, srv_s_arr_cls
+				invoke sys.out_cstr
+				r0 = 0
+				r1 = 0
+				goto .oq_ret
 			end
 
-			// ---- 4. query.ident ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_qident
+			// 2. query ident (accepts names: string[] or single name: string; returns ok + reason)
+			a0 = kind
+			addr.near @a1, query.q_sub_ident
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = ps
@@ -2369,67 +2749,369 @@ _serve_dispatch:
 				a0 := r0
 				a1 := r1
 				invoke _js_parse_str_arr
-				mem64[stack + frame.tmp_p] = r0
-				mem64[stack + frame.tmp_l] = r1
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
+				mem64[stack + frame.arr] = r0
+				cnt = r1
+				if cnt == 0 then
+					a0 = ps
+					a1 = pe
+					addr.near @a2, srv_k_name
+					invoke _js_find_key
+					a0 := r0
+					a1 := r1
+					invoke _js_decode_str
+					if r0 ~= 0 then
+						mem64[stack + frame.pos] = r0
+						addr_stack @t0, frame.pos
+						mem64[stack + frame.arr] = t0
+						cnt = 1
+					end
+				end
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
 				addr.near @a0, srv_qi_open
 				invoke sys.out_cstr
-				a2 = 0
-				.sd_qi_lp:
-				a3 = mem64[stack + frame.tmp_l]
-				if a2 >=u a3 then
-					goto .sd_qi_done
-				end
-				if a2 ~= 0 then
-					mem64[stack + frame.flt] = a2
-					a0 = ','
-					invoke sys.out_push_byte
-					a2 = mem64[stack + frame.flt]
-				end
-				mem64[stack + frame.flt] = a2
-				t0 = mem64[stack + frame.tmp_p]
-				a0 = mem64[t0 + a2 * 8]
-				mem64[stack + frame.sym] = a0
-				invoke query._classify_ident
-				mem64[stack + frame.fpath] = r0
-				addr.near @a0, srv_qi_it1
-				invoke sys.out_cstr
-				a0 = mem64[stack + frame.sym]
-				invoke sys.out_json_cstr
-				addr.near @a0, srv_qi_it2
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.fpath]
-				if t0 == 0 then
-					addr.near @a0, fix.fix_j_true
+				idx = 0
+				while idx <u cnt do
+					if idx ~= 0 then
+						a0 = ','
+						invoke sys.out_push_byte
+					end
+					t1 = mem64[stack + frame.arr]
+					a0 = mem64[t1 + idx * 8]
+					mem64[stack + frame.sym] = a0
+					invoke query._classify_ident
+					mem64[stack + frame.tmp] = r0
+					addr.near @a0, srv_qi_it1
 					invoke sys.out_cstr
-				else
-					addr.near @a0, fix.fix_j_false
-					invoke sys.out_cstr
-					addr.near @a0, srv_qi_rsn
-					invoke sys.out_cstr
-					a0 = mem64[stack + frame.fpath]
+					a0 = mem64[stack + frame.sym]
 					invoke sys.out_json_cstr
+					addr.near @a0, srv_qi_it2
+					invoke sys.out_cstr
+					t0 = mem64[stack + frame.tmp]
+					if t0 == 0 then
+						addr.near @a0, fix.fix_j_true
+						invoke sys.out_cstr
+					else
+						addr.near @a0, fix.fix_j_false
+						invoke sys.out_cstr
+						addr.near @a0, srv_qi_rsn
+						invoke sys.out_cstr
+						a0 = mem64[stack + frame.tmp]
+						invoke sys.out_json_cstr
+					end
+					a0 = '}'
+					invoke sys.out_push_byte
+					idx += 1
 				end
-				a0 = '}'
-				invoke sys.out_push_byte
-				a2 = mem64[stack + frame.flt]
-				a2 += 1
-				goto .sd_qi_lp
-				.sd_qi_done:
 				addr.near @a0, srv_s_arr_cls
 				invoke sys.out_cstr
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+				r0 = 0
+				r1 = 0
+				goto .oq_ret
 			end
 
-			// ---- 5. check ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_check
+			// 3/4/5. query symbol / state / scope — prepare clean CliCfg with CFGF_JSON | CFGF_NO_STDOUT
+			addr_stack @a2, frame.cfg
+			t0 = 0
+			t1 = 0
+			while t0 <u cli.CFG_SIZE do
+				mem64[a2 + t0] = t1
+				t0 += 8
+			end
+			movi @t0, cli.CFGF_JSON | cli.CFGF_NO_STDOUT
+			mem64[a2 + cli.CFG_FLAGS] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+
+			// Optional single "target"
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_target
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				invoke cli.parse_target
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .oq_ret
+				end
+			end
+
+			// Required "file" (reject "-")
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .oq_ret
+			end
+			mem64[stack + frame.fpath] = r0
+			a0 := r0
+			addr.near @a1, fix.fix_s_dash
 			invoke sys.streq
 			if r0 ~= 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .oq_ret
+			end
+
+			// 3. query symbol
+			a0 = kind
+			addr.near @a1, query.q_sub_symbol
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_symbol
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oq_ret
+				end
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				t0 = mem64[stack + frame.fpath]
+				mem64[a2 + 8] = t0
+				mem64[a2 + 16] = r0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 3
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke query._run_query_symbol
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_nosym
+					goto .oq_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .oq_ret
+			end
+
+			// 4. query state
+			a0 = kind
+			addr.near @a1, query.q_sub_state
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_line
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_val_to_cstr
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oq_ret
+				end
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				t0 = mem64[stack + frame.fpath]
+				mem64[a2 + 8] = t0
+				mem64[a2 + 16] = r0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 3
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke query._run_query_state
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_qfail
+					goto .oq_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .oq_ret
+			end
+
+			// 5. query scope
+			a0 = kind
+			addr.near @a1, query.q_sub_scope
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_line
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_val_to_cstr
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oq_ret
+				end
+				mem64[stack + frame.sym] = r0
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_prefix
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				mem64[stack + frame.pfx] = r0
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				t0 = mem64[stack + frame.fpath]
+				mem64[a2 + 8] = t0
+				t0 = mem64[stack + frame.sym]
+				mem64[a2 + 16] = t0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 3
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				t0 = mem64[stack + frame.pfx]
+				mem64[a0 + cli.CFG_KEY] = t0
+				invoke query._run_query_scope
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_qfail
+					goto .oq_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .oq_ret
+			end
+
+			movi @r0, -32602
+			addr.near @r1, srv_e_badpar
+			.oq_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_check(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+// Supports single `file` (+ optional `source`) OR batch `files: string[]`, across 1..N `targets: string[]`.
+_op_check:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1, idx @ abi.s2, fcnt @ abi.s3, flg @ abi.s4
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fpath: u64, farr: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], tot_e: u64, tot_v: u64, tot_u: u64, tot_f: u64, tot_p: u64, all_ok: u64, obuf: u64, olen: u64, ocap: u64), align 16
+			ps = a0
+			pe = a1
+
+			// Parse targets (validate every target!)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_targets
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[stack + frame.tmp_p] = r0
+				mem64[stack + frame.tmp_l] = r1
+				a0 := r0
+				a1 := r1
+				invoke _serve_validate_targets
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .oc_ret
+				end
+				addr_stack @a3, frame.freq
+				t0 = mem64[stack + frame.tmp_p]
+				t1 = mem64[stack + frame.tmp_l]
+				mem64[a3 + fix.FixReq.targets_ptr] = t0
+				mem64[a3 + fix.FixReq.ntargets] = t1
+			else
+				addr_stack @a3, frame.freq
+				addr.near @t0, fix.fix_tgt_host
+				mem64[stack + frame.def_tgt] = t0
+				addr_stack @t0, frame.def_tgt
+				mem64[a3 + fix.FixReq.targets_ptr] = t0
+				t0 = 1
+				mem64[a3 + fix.FixReq.ntargets] = t0
+			end
+
+			// Parse boolean flags into flg
+			flg = 0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_cu
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_CHECK_UNEMIT
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_stdpin
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_STD_PIN
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_pinsafe
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_PIN_SAFE
+			end
+			addr_stack @a3, frame.freq
+			mem64[a3 + fix.FixReq.flags] = flg
+
+			// Parse files array vs single file
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_files
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			mem64[stack + frame.farr] = r0
+			fcnt = r1
+
+			// Save ST_ONLY_SYMS and apply optional "only"
+			t0 = mem64[state + sapphire.ST_ONLY_SYMS]
+			mem64[stack + frame.sv_op] = t0
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			mem64[stack + frame.sv_ol] = t0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_only
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[state + sapphire.ST_ONLY_SYMS] = r0
+				mem64[state + sapphire.ST_ONLY_LEN] = r1
+			end
+
+			if fcnt == 0 then
+				// Single-file check (backward-compatible exact schema)
 				a0 = ps
 				a1 = pe
 				addr.near @a2, srv_k_file
@@ -2438,15 +3120,16 @@ _serve_dispatch:
 				a1 := r1
 				invoke _js_decode_str
 				if r0 == 0 then
-					a0 = mem64[stack + frame.ids]
-					a1 = mem64[stack + frame.ide]
-					movi @a2, -32602
-					addr.near @a3, srv_e_badpar
-					invoke _rpc_err_emit
-					goto .sd_flush
+					t0 = mem64[stack + frame.sv_op]
+					mem64[state + sapphire.ST_ONLY_SYMS] = t0
+					t0 = mem64[stack + frame.sv_ol]
+					mem64[state + sapphire.ST_ONLY_LEN] = t0
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oc_ret
 				end
 				mem64[stack + frame.fpath] = r0
-				// Optional inline "source" else read from disk
+
 				a0 = ps
 				a1 = pe
 				addr.near @a2, srv_k_source
@@ -2459,28 +3142,29 @@ _serve_dispatch:
 					addr.near @a1, fix.fix_s_dash
 					invoke sys.streq
 					if r0 ~= 0 then
-						a0 = mem64[stack + frame.ids]
-						a1 = mem64[stack + frame.ide]
-						movi @a2, -32602
-						addr.near @a3, srv_e_badpar
-						invoke _rpc_err_emit
-						goto .sd_flush
+						t0 = mem64[stack + frame.sv_op]
+						mem64[state + sapphire.ST_ONLY_SYMS] = t0
+						t0 = mem64[stack + frame.sv_ol]
+						mem64[state + sapphire.ST_ONLY_LEN] = t0
+						movi @r0, -32602
+						addr.near @r1, srv_e_badpar
+						goto .oc_ret
 					end
 					a0 = mem64[stack + frame.fpath]
 					invoke sys.read_file
 					if r0 == 0 then
-						a0 = mem64[stack + frame.ids]
-						a1 = mem64[stack + frame.ide]
-						movi @a2, -32001
-						addr.near @a3, srv_e_read
-						invoke _rpc_err_emit
-						goto .sd_flush
+						t0 = mem64[stack + frame.sv_op]
+						mem64[state + sapphire.ST_ONLY_SYMS] = t0
+						t0 = mem64[stack + frame.sv_ol]
+						mem64[state + sapphire.ST_ONLY_LEN] = t0
+						movi @r0, -32001
+						addr.near @r1, srv_e_read
+						goto .oc_ret
 					end
 				end
 				mem64[stack + frame.tmp_p] = r0
 				mem64[stack + frame.tmp_l] = r1
 
-				// Parse targets, only, check_unemitted, std_pin, pin_safe
 				addr_stack @a2, frame.freq
 				t0 = mem64[stack + frame.fpath]
 				mem64[a2 + fix.FixReq.in_path] = t0
@@ -2489,88 +3173,6 @@ _serve_dispatch:
 				addr_stack @a2, frame.freq
 				mem64[a2 + fix.FixReq.base_dir] = r0
 
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_targets
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_parse_str_arr
-				addr_stack @a3, frame.freq
-				if r1 >u 0 then
-					mem64[a3 + fix.FixReq.targets_ptr] = r0
-					mem64[a3 + fix.FixReq.ntargets] = r1
-				else
-					addr.near @t0, fix.fix_tgt_host
-					mem64[stack + frame.def_tgt] = t0
-					addr_stack @t0, frame.def_tgt
-					mem64[a3 + fix.FixReq.targets_ptr] = t0
-					t0 = 1
-					mem64[a3 + fix.FixReq.ntargets] = t0
-				end
-
-				t0 = 0
-				mem64[stack + frame.flt] = t0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_cu
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_CHECK_UNEMIT
-					mem64[stack + frame.flt] = t0
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_stdpin
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_STD_PIN
-					mem64[stack + frame.flt] = t0
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_pinsafe
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_PIN_SAFE
-					mem64[stack + frame.flt] = t0
-				end
-				addr_stack @a2, frame.freq
-				t0 = mem64[stack + frame.flt]
-				mem64[a2 + fix.FixReq.flags] = t0
-
-				// Optional "only" filter array
-				t0 = mem64[state + sapphire.ST_ONLY_SYMS]
-				mem64[stack + frame.sv_only_p] = t0
-				t0 = mem64[state + sapphire.ST_ONLY_LEN]
-				mem64[stack + frame.sv_only_l] = t0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_only
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_parse_str_arr
-				if r1 >u 0 then
-					mem64[state + sapphire.ST_ONLY_SYMS] = r0
-					mem64[state + sapphire.ST_ONLY_LEN] = r1
-				end
-
 				addr_stack @a0, frame.freq
 				a1 = mem64[stack + frame.tmp_p]
 				a2 = mem64[stack + frame.tmp_l]
@@ -2578,14 +3180,13 @@ _serve_dispatch:
 				addr_stack @a4, frame.vres
 				invoke fix._verify_buf_all
 
-				t0 = mem64[stack + frame.sv_only_p]
+				t0 = mem64[stack + frame.sv_op]
 				mem64[state + sapphire.ST_ONLY_SYMS] = t0
-				t0 = mem64[stack + frame.sv_only_l]
+				t0 = mem64[stack + frame.sv_ol]
 				mem64[state + sapphire.ST_ONLY_LEN] = t0
 
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
 				addr.near @a0, srv_chk_ok
 				invoke sys.out_cstr
 				addr_stack @a2, frame.vres
@@ -2627,14 +3228,961 @@ _serve_dispatch:
 				invoke sys.out_dec
 				a0 = '}'
 				invoke sys.out_push_byte
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+				r0 = 0
+				r1 = 0
+				goto .oc_ret
 			end
 
-			// ---- 6. fix (in-process proof-gated transactional repair!) ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_fix
+			// Batch multi-file check!
+			t0 = 0
+			mem64[stack + frame.tot_e] = t0
+			mem64[stack + frame.tot_v] = t0
+			mem64[stack + frame.tot_u] = t0
+			mem64[stack + frame.tot_f] = t0
+			mem64[stack + frame.tot_p] = t0
+			mem64[stack + frame.obuf] = t0
+			mem64[stack + frame.olen] = t0
+			mem64[stack + frame.ocap] = t0
+			t0 = 1
+			mem64[stack + frame.all_ok] = t0
+
+			idx = 0
+			while idx <u fcnt do
+				t1 = mem64[stack + frame.farr]
+				a0 = mem64[t1 + idx * 8]
+				mem64[stack + frame.fpath] = a0
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.sv_op]
+					mem64[state + sapphire.ST_ONLY_SYMS] = t0
+					t0 = mem64[stack + frame.sv_ol]
+					mem64[state + sapphire.ST_ONLY_LEN] = t0
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .oc_ret
+				end
+				if idx ~= 0 then
+					addr_stack @a0, frame.obuf
+					addr_stack @a1, frame.olen
+					addr_stack @a2, frame.ocap
+					addr.near @a3, srv_s_comma
+					a4 = 1
+					invoke fix._buf_append
+				end
+				a0 = mem64[stack + frame.fpath]
+				invoke sys.read_file
+				if r0 == 0 then
+					t0 = 0
+					mem64[stack + frame.all_ok] = t0
+					t1 = mem64[stack + frame.tot_e]
+					t1 += 1
+					mem64[stack + frame.tot_e] = t1
+					mem64[state + sapphire.ST_OUT_LEN] = t0
+					addr.near @a0, srv_pj_1
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.fpath]
+					invoke sys.out_json_cstr
+					addr.near @a0, srv_j_err_rd_okf
+					invoke sys.out_cstr
+				else
+					mem64[stack + frame.tmp_p] = r0
+					mem64[stack + frame.tmp_l] = r1
+					addr_stack @a2, frame.freq
+					t0 = mem64[stack + frame.fpath]
+					mem64[a2 + fix.FixReq.in_path] = t0
+					a0 = t0
+					invoke fix._dirname_of
+					addr_stack @a2, frame.freq
+					mem64[a2 + fix.FixReq.base_dir] = r0
+
+					addr_stack @a0, frame.freq
+					a1 = mem64[stack + frame.tmp_p]
+					a2 = mem64[stack + frame.tmp_l]
+					a3 = 0
+					addr_stack @a4, frame.vres
+					invoke fix._verify_buf_all
+
+					addr_stack @a2, frame.vres
+					t0 = mem64[a2 + fix.FixVerifyRes.errs]
+					t1 = mem64[stack + frame.tot_e]
+					t1 += t0
+					mem64[stack + frame.tot_e] = t1
+					t0 = mem64[a2 + fix.FixVerifyRes.viols]
+					t1 = mem64[stack + frame.tot_v]
+					t1 += t0
+					mem64[stack + frame.tot_v] = t1
+					t0 = mem64[a2 + fix.FixVerifyRes.unprov]
+					t1 = mem64[stack + frame.tot_u]
+					t1 += t0
+					mem64[stack + frame.tot_u] = t1
+					t0 = mem64[a2 + fix.FixVerifyRes.findings]
+					t1 = mem64[stack + frame.tot_f]
+					t1 += t0
+					mem64[stack + frame.tot_f] = t1
+					t0 = mem64[a2 + fix.FixVerifyRes.proven]
+					t1 = mem64[stack + frame.tot_p]
+					t1 += t0
+					mem64[stack + frame.tot_p] = t1
+
+					t0 = 0
+					mem64[state + sapphire.ST_OUT_LEN] = t0
+					addr.near @a0, srv_pj_1
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.fpath]
+					invoke sys.out_json_cstr
+					addr.near @a0, srv_j_c_ok
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					t0 = mem64[a2 + fix.FixVerifyRes.errs]
+					t1 = mem64[a2 + fix.FixVerifyRes.viols]
+					t0 |= t1
+					t1 = mem64[a2 + fix.FixVerifyRes.unprov]
+					t0 |= t1
+					if t0 == 0 then
+						addr.near @a0, fix.fix_j_true
+					else
+						t1 = 0
+						mem64[stack + frame.all_ok] = t1
+						addr.near @a0, fix.fix_j_false
+					end
+					invoke sys.out_cstr
+					addr.near @a0, srv_chk_err
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.errs]
+					invoke sys.out_dec
+					addr.near @a0, srv_chk_vio
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.viols]
+					invoke sys.out_dec
+					addr.near @a0, srv_chk_unp
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.unprov]
+					invoke sys.out_dec
+					addr.near @a0, srv_chk_fnd
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.findings]
+					invoke sys.out_dec
+					addr.near @a0, srv_chk_prv
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.proven]
+					invoke sys.out_dec
+					a0 = '}'
+					invoke sys.out_push_byte
+				end
+				addr_stack @a0, frame.obuf
+				addr_stack @a1, frame.olen
+				addr_stack @a2, frame.ocap
+				a3 = mem64[state + sapphire.ST_OUT_BUF]
+				a4 = mem64[state + sapphire.ST_OUT_LEN]
+				invoke fix._buf_append
+				idx += 1
+			end
+
+			t0 = mem64[stack + frame.sv_op]
+			mem64[state + sapphire.ST_ONLY_SYMS] = t0
+			t0 = mem64[stack + frame.sv_ol]
+			mem64[state + sapphire.ST_ONLY_LEN] = t0
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			addr.near @a0, srv_chk_ok
+			invoke sys.out_cstr
+			t0 = mem64[stack + frame.all_ok]
+			if t0 ~= 0 then
+				addr.near @a0, fix.fix_j_true
+			else
+				addr.near @a0, fix.fix_j_false
+			end
+			invoke sys.out_cstr
+			addr.near @a0, srv_chk_err
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.tot_e]
+			invoke sys.out_dec
+			addr.near @a0, srv_chk_vio
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.tot_v]
+			invoke sys.out_dec
+			addr.near @a0, srv_chk_unp
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.tot_u]
+			invoke sys.out_dec
+			addr.near @a0, srv_chk_fnd
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.tot_f]
+			invoke sys.out_dec
+			addr.near @a0, srv_chk_prv
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.tot_p]
+			invoke sys.out_dec
+			addr.near @a0, srv_j_files
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.obuf]
+			a1 = mem64[stack + frame.olen]
+			invoke sys.out_bytes
+			addr.near @a0, srv_s_arr_cls
+			invoke sys.out_cstr
+			r0 = 0
+			r1 = 0
+			.oc_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_fix(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+_op_fix:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1, flg @ abi.s2
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fpath: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, freq: u8[fix.FixReq.SIZE]), align 16
+			ps = a0
+			pe = a1
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				addr.near @r0, fix.fix_s_dash
+			end
+			mem64[stack + frame.fpath] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_source
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				a0 = mem64[stack + frame.fpath]
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .of_ret
+				end
+				a0 = mem64[stack + frame.fpath]
+				invoke sys.read_file
+				if r0 == 0 then
+					movi @r0, -32001
+					addr.near @r1, srv_e_read
+					goto .of_ret
+				end
+			end
+			mem64[stack + frame.tmp_p] = r0
+			mem64[stack + frame.tmp_l] = r1
+
+			addr_stack @a2, frame.freq
+			t0 = mem64[stack + frame.fpath]
+			mem64[a2 + fix.FixReq.in_path] = t0
+			t0 = mem64[stack + frame.tmp_p]
+			mem64[a2 + fix.FixReq.src_ptr] = t0
+			t0 = mem64[stack + frame.tmp_l]
+			mem64[a2 + fix.FixReq.src_len] = t0
+			a0 = mem64[stack + frame.fpath]
+			invoke fix._dirname_of
+			addr_stack @a2, frame.freq
+			mem64[a2 + fix.FixReq.base_dir] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_targets
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[stack + frame.tmp_p] = r0
+				mem64[stack + frame.tmp_l] = r1
+				a0 := r0
+				a1 := r1
+				invoke _serve_validate_targets
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .of_ret
+				end
+				addr_stack @a3, frame.freq
+				t0 = mem64[stack + frame.tmp_p]
+				t1 = mem64[stack + frame.tmp_l]
+				mem64[a3 + fix.FixReq.targets_ptr] = t0
+				mem64[a3 + fix.FixReq.ntargets] = t1
+			else
+				addr_stack @a3, frame.freq
+				addr.near @t0, fix.fix_tgt_host
+				mem64[stack + frame.def_tgt] = t0
+				addr_stack @t0, frame.def_tgt
+				mem64[a3 + fix.FixReq.targets_ptr] = t0
+				t0 = 1
+				mem64[a3 + fix.FixReq.ntargets] = t0
+			end
+
+			flg = 0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_write
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_WRITE
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_fixct
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_ALLOW_WEAKEN
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_cu
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_CHECK_UNEMIT
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_stdpin
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_STD_PIN
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_pinsafe
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				flg |= fix.FIXF_PIN_SAFE
+			end
+			addr_stack @a3, frame.freq
+			mem64[a3 + fix.FixReq.flags] = flg
+
+			t0 = mem64[state + sapphire.ST_ONLY_SYMS]
+			mem64[stack + frame.sv_op] = t0
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			mem64[stack + frame.sv_ol] = t0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_only
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[state + sapphire.ST_ONLY_SYMS] = r0
+				mem64[state + sapphire.ST_ONLY_LEN] = r1
+			end
+
+			addr_stack @a0, frame.freq
+			invoke fix.fix_buffer
+
+			t0 = mem64[stack + frame.sv_op]
+			mem64[state + sapphire.ST_ONLY_SYMS] = t0
+			t0 = mem64[stack + frame.sv_ol]
+			mem64[state + sapphire.ST_ONLY_LEN] = t0
+
+			addr_stack @a2, frame.freq
+			t0 = mem64[a2 + fix.FixReq.flags]
+			t0 &= fix.FIXF_WRITE
+			if t0 ~= 0 then
+				t1 = mem64[a2 + fix.FixReq.committed]
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.fpath]
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 == 0 then
+						addr_stack @a2, frame.freq
+						a0 = mem64[stack + frame.fpath]
+						a1 = mem64[a2 + fix.FixReq.out_ptr]
+						a2 = mem64[a2 + fix.FixReq.out_len]
+						invoke sys.write_file
+						if r0 <s 0 then
+							movi @r0, -32001
+							addr.near @r1, srv_e_write
+							goto .of_ret
+						end
+					end
+				end
+			end
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			addr_stack @a0, frame.freq
+			invoke fix.emit_fix_json
+			r0 = 0
+			r1 = 0
+			.of_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_project_open(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+_op_project_open:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let ps @ abi.s0, pe @ abi.s1, fpath @ abi.s2, sym @ abi.s3
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ps = a0
+			pe = a1
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			fpath = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_symbol
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			sym = r0
+			if fpath == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opo_ret
+			end
+			if sym == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opo_ret
+			end
+			a0 = fpath
+			addr.near @a1, fix.fix_s_dash
+			invoke sys.streq
+			if r0 ~= 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opo_ret
+			end
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			a0 = fpath
+			a1 = sym
+			a2 = 1
+			invoke _proj_open_emit
+			if r0 ~= 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_nosym
+				goto .opo_ret
+			end
+			r0 = 0
+			r1 = 0
+			.opo_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_project_apply(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+_op_project_apply:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, locals(pareq: u8[ProjApplyReq.SIZE], tmp_p: u64, tmp_l: u64), align 16
+			ps = a0
+			pe = a1
+			addr_stack @a2, frame.pareq
+			t0 = 0
+			t1 = 0
+			while t0 <u ProjApplyReq.SIZE do
+				mem64[a2 + t0] = t1
+				t0 += 8
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.pareq
+			mem64[a2 + ProjApplyReq.file_path] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_symbol
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.pareq
+			mem64[a2 + ProjApplyReq.sym_name] = r0
+			t0 = mem64[a2 + ProjApplyReq.file_path]
+			if t0 == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opa_ret
+			end
+			if r0 == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opa_ret
+			end
+			a0 = t0
+			addr.near @a1, fix.fix_s_dash
+			invoke sys.streq
+			if r0 ~= 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .opa_ret
+			end
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_efh
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.pareq
+			mem64[a2 + ProjApplyReq.exp_hash] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_view
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				a1 := r1
+				addr_stack @a2, frame.pareq
+				invoke _proj_split_view
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_ct
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				addr_stack @a3, frame.pareq
+				mem64[a3 + ProjApplyReq.new_ct] = r0
+				mem64[a3 + ProjApplyReq.new_ct_len] = r1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_body
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				addr_stack @a3, frame.pareq
+				mem64[a3 + ProjApplyReq.new_body] = r0
+				mem64[a3 + ProjApplyReq.new_body_len] = r1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_targets
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[stack + frame.tmp_p] = r0
+				mem64[stack + frame.tmp_l] = r1
+				a0 := r0
+				a1 := r1
+				invoke _serve_validate_targets
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .opa_ret
+				end
+				addr_stack @a3, frame.pareq
+				t0 = mem64[stack + frame.tmp_p]
+				t1 = mem64[stack + frame.tmp_l]
+				mem64[a3 + ProjApplyReq.targets_ptr] = t0
+				mem64[a3 + ProjApplyReq.ntargets] = t1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_autofix
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.auto_fix] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_fixct
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.fix_contracts] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_reqprf
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 1
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.require_proof] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_write
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.write_disk] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_cu
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.check_unemit] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_stdpin
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.std_pin] = r0
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_pinsafe
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			addr_stack @a3, frame.pareq
+			mem64[a3 + ProjApplyReq.pin_safe] = r0
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			addr_stack @a0, frame.pareq
+			invoke _proj_apply_emit
+			r0 = 0
+			r1 = 0
+			.opa_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_scaffold(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+_op_scaffold:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1, kind @ abi.s2
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fpath: u64, sym: u64, pos: u64[4], cfg: u8[cli.CFG_SIZE]), align 16
+			ps = a0
+			pe = a1
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_kind
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			kind = r0
+			if kind == 0 then
+				movi @r0, -32602
+				addr.near @r1, srv_e_badpar
+				goto .osc_ret
+			end
+
+			addr_stack @a2, frame.cfg
+			t0 = 0
+			t1 = 0
+			while t0 <u cli.CFG_SIZE do
+				mem64[a2 + t0] = t1
+				t0 += 8
+			end
+			movi @t0, cli.CFGF_JSON | cli.CFGF_NO_STDOUT
+			mem64[a2 + cli.CFG_FLAGS] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+
+			// Optional "target"
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_target
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				invoke cli.parse_target
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .osc_ret
+				end
+			end
+
+			// Common optional string/int fields -> CliCfg
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_in
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_val_to_cstr
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_IN] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_out
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_val_to_cstr
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_OUT] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_save
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_val_to_cstr
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_SAVE] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_locals
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_LOCALS] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_hydro
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_HYDRO] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_fields
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_FIELDS] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_layout
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_LAYOUT] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_layer
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_LAYER] = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_regions
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			addr_stack @a2, frame.cfg
+			mem64[a2 + cli.CFG_OPT_REGIONS] = r0
+
+			// 1. routine
+			a0 = kind
+			addr.near @a1, scaffold.sc_sub_routine
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_name
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
+				end
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				mem64[a2 + 8] = r0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 2
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke scaffold._run_scaffold_routine
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_scfail
+					goto .osc_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .osc_ret
+			end
+
+			// 2. struct
+			a0 = kind
+			addr.near @a1, scaffold.sc_sub_struct
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_name
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
+				end
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				mem64[a2 + 8] = r0
+				addr_stack @a0, frame.cfg
+				t1 = mem64[a0 + cli.CFG_OPT_FIELDS]
+				if t1 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
+				end
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 2
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke scaffold._run_scaffold_struct
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_scfail
+					goto .osc_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .osc_ret
+			end
+
+			// 3. module
+			a0 = kind
+			addr.near @a1, scaffold.sc_sub_module
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_name
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
+				end
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				mem64[a2 + 8] = r0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 2
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke scaffold._run_scaffold_module
+				if r0 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_scfail
+					goto .osc_ret
+				end
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .osc_ret
+			end
+
+			// 4. contract
+			a0 = kind
+			addr.near @a1, scaffold.sc_sub_contract
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = ps
@@ -2645,104 +4193,32 @@ _serve_dispatch:
 				a1 := r1
 				invoke _js_decode_str
 				if r0 == 0 then
-					addr.near @r0, fix.fix_s_dash
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
 				end
 				mem64[stack + frame.fpath] = r0
-
-				// Optional inline "source" else read from disk
+				a0 := r0
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
+				end
 				a0 = ps
 				a1 = pe
-				addr.near @a2, srv_k_source
+				addr.near @a2, srv_k_symbol
 				invoke _js_find_key
 				a0 := r0
 				a1 := r1
 				invoke _js_decode_str
 				if r0 == 0 then
-					a0 = mem64[stack + frame.fpath]
-					addr.near @a1, fix.fix_s_dash
-					invoke sys.streq
-					if r0 ~= 0 then
-						a0 = mem64[stack + frame.ids]
-						a1 = mem64[stack + frame.ide]
-						movi @a2, -32602
-						addr.near @a3, srv_e_badpar
-						invoke _rpc_err_emit
-						goto .sd_flush
-					end
-					a0 = mem64[stack + frame.fpath]
-					invoke sys.read_file
-					if r0 == 0 then
-						a0 = mem64[stack + frame.ids]
-						a1 = mem64[stack + frame.ide]
-						movi @a2, -32001
-						addr.near @a3, srv_e_read
-						invoke _rpc_err_emit
-						goto .sd_flush
-					end
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .osc_ret
 				end
-				mem64[stack + frame.tmp_p] = r0
-				mem64[stack + frame.tmp_l] = r1
-
-				addr_stack @a2, frame.freq
-				t0 = mem64[stack + frame.fpath]
-				mem64[a2 + fix.FixReq.in_path] = t0
-				t0 = mem64[stack + frame.tmp_p]
-				mem64[a2 + fix.FixReq.src_ptr] = t0
-				t0 = mem64[stack + frame.tmp_l]
-				mem64[a2 + fix.FixReq.src_len] = t0
-				a0 = mem64[stack + frame.fpath]
-				invoke fix._dirname_of
-				addr_stack @a2, frame.freq
-				mem64[a2 + fix.FixReq.base_dir] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_targets
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_parse_str_arr
-				addr_stack @a3, frame.freq
-				if r1 >u 0 then
-					mem64[a3 + fix.FixReq.targets_ptr] = r0
-					mem64[a3 + fix.FixReq.ntargets] = r1
-				else
-					addr.near @t0, fix.fix_tgt_host
-					mem64[stack + frame.def_tgt] = t0
-					addr_stack @t0, frame.def_tgt
-					mem64[a3 + fix.FixReq.targets_ptr] = t0
-					t0 = 1
-					mem64[a3 + fix.FixReq.ntargets] = t0
-				end
-
-				t0 = 0
-				mem64[stack + frame.flt] = t0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_write
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_WRITE
-					mem64[stack + frame.flt] = t0
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_fixct
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_ALLOW_WEAKEN
-					mem64[stack + frame.flt] = t0
-				end
+				mem64[stack + frame.sym] = r0
 				a0 = ps
 				a1 = pe
 				addr.near @a2, srv_k_cu
@@ -2752,9 +4228,10 @@ _serve_dispatch:
 				a2 = 0
 				invoke _js_parse_bool
 				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_CHECK_UNEMIT
-					mem64[stack + frame.flt] = t0
+					t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+					movi @t1, sapphire.ADVF_CHECK_UNEMITTED
+					t0 |= t1
+					mem64[state + sapphire.ST_ADV_FLAGS] = t0
 				end
 				a0 = ps
 				a1 = pe
@@ -2765,116 +4242,498 @@ _serve_dispatch:
 				a2 = 0
 				invoke _js_parse_bool
 				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_STD_PIN
-					mem64[stack + frame.flt] = t0
+					t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+					movi @t1, sapphire.ADVF_STD_PIN
+					t0 |= t1
+					mem64[state + sapphire.ST_ADV_FLAGS] = t0
 				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_pinsafe
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
+				addr_stack @a2, frame.pos
+				mem64[a2] = kind
+				t0 = mem64[stack + frame.fpath]
+				mem64[a2 + 8] = t0
+				t0 = mem64[stack + frame.sym]
+				mem64[a2 + 16] = t0
+				addr_stack @a0, frame.cfg
+				mem64[a0 + cli.CFG_POS_ARGS] = a2
+				t0 = 3
+				mem64[a0 + cli.CFG_POS_LEN] = t0
+				invoke scaffold._run_scaffold_contract
 				if r0 ~= 0 then
-					t0 = mem64[stack + frame.flt]
-					t0 |= fix.FIXF_PIN_SAFE
-					mem64[stack + frame.flt] = t0
+					movi @r0, -32002
+					addr.near @r1, srv_e_scfail
+					goto .osc_ret
 				end
-				addr_stack @a2, frame.freq
-				t0 = mem64[stack + frame.flt]
-				mem64[a2 + fix.FixReq.flags] = t0
-
-				t0 = mem64[state + sapphire.ST_ONLY_SYMS]
-				mem64[stack + frame.sv_only_p] = t0
-				t0 = mem64[state + sapphire.ST_ONLY_LEN]
-				mem64[stack + frame.sv_only_l] = t0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_only
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_parse_str_arr
-				if r1 >u 0 then
-					mem64[state + sapphire.ST_ONLY_SYMS] = r0
-					mem64[state + sapphire.ST_ONLY_LEN] = r1
-				end
-
-				addr_stack @a0, frame.freq
-				invoke fix.fix_buffer
-
-				t0 = mem64[stack + frame.sv_only_p]
-				mem64[state + sapphire.ST_ONLY_SYMS] = t0
-				t0 = mem64[stack + frame.sv_only_l]
-				mem64[state + sapphire.ST_ONLY_LEN] = t0
-
-				// Write to disk if requested & committed & file != "-"
-				addr_stack @a2, frame.freq
-				t0 = mem64[a2 + fix.FixReq.flags]
-				t0 &= fix.FIXF_WRITE
-				if t0 ~= 0 then
-					t1 = mem64[a2 + fix.FixReq.committed]
-					if t1 ~= 0 then
-						a0 = mem64[stack + frame.fpath]
-						addr.near @a1, fix.fix_s_dash
-						invoke sys.streq
-						if r0 == 0 then
-							addr_stack @a2, frame.freq
-							a0 = mem64[stack + frame.fpath]
-							a1 = mem64[a2 + fix.FixReq.out_ptr]
-							a2 = mem64[a2 + fix.FixReq.out_len]
-							invoke sys.write_file
-							if r0 <s 0 then
-								a0 = mem64[stack + frame.ids]
-								a1 = mem64[stack + frame.ide]
-								movi @a2, -32001
-								addr.near @a3, srv_e_write
-								invoke _rpc_err_emit
-								goto .sd_flush
-							end
-						end
-					end
-				end
-
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				addr_stack @a0, frame.freq
-				invoke fix.emit_fix_json
-				addr.near @a0, srv_rpc_end1
-				invoke sys.out_cstr
-				goto .sd_flush
+				invoke _serve_trim_nl
+				r0 = 0
+				r1 = 0
+				goto .osc_ret
 			end
 
-			// ---- 7. project.open ----
-			a0 = mem64[stack + frame.meth]
+			movi @r0, -32602
+			addr.near @r1, srv_e_badpar
+			.osc_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_exec_tool(arg0=ServeCtx*, arg1=name_cstr, arg2=ps, arg3=pe) -> ret0=code (0=ok, -32601=unknown), ret1=err_cstr
+_serve_exec_tool:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let sctx @ abi.s0, nm @ abi.s1, ps @ abi.s2, pe @ abi.s3
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			sctx = a0
+			nm = a1
+			ps = a2
+			pe = a3
+
+			// 1. sapphire_api / api.search / api.outline
+			a0 = nm
+			addr.near @a1, srv_t_api
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = sctx
+				a1 = ps
+				a2 = pe
+				invoke _op_api
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_apisrch
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = sctx
+				a1 = ps
+				a2 = pe
+				invoke _op_api
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_apiout
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = sctx
+				a1 = ps
+				a2 = pe
+				invoke _op_api
+				goto .set_ret
+			end
+
+			// 2. sapphire_query / query.{abi,ident,symbol,state,scope}
+			a0 = nm
+			addr.near @a1, srv_t_query
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				a2 = 0
+				invoke _op_query
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_qabi
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, query.q_sub_abi
+				invoke _op_query
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_qident
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, query.q_sub_ident
+				invoke _op_query
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_qsym
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, query.q_sub_symbol
+				invoke _op_query
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_qstate
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, query.q_sub_state
+				invoke _op_query
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_qscope
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, query.q_sub_scope
+				invoke _op_query
+				goto .set_ret
+			end
+
+			// 3. sapphire_check / check
+			a0 = nm
+			addr.near @a1, srv_t_check
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_check
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_check
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_check
+				goto .set_ret
+			end
+
+			// 4. sapphire_fix / fix
+			a0 = nm
+			addr.near @a1, srv_t_fix
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_fix
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_fix
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_fix
+				goto .set_ret
+			end
+
+			// 5. sapphire_project_open / project.open
+			a0 = nm
+			addr.near @a1, srv_t_popen
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_project_open
+				goto .set_ret
+			end
+			a0 = nm
 			addr.near @a1, srv_m_popen
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = ps
 				a1 = pe
-				addr.near @a2, srv_k_file
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				mem64[stack + frame.fpath] = r0
+				invoke _op_project_open
+				goto .set_ret
+			end
+
+			// 6. sapphire_project_apply / project.apply
+			a0 = nm
+			addr.near @a1, srv_t_papply
+			invoke sys.streq
+			if r0 ~= 0 then
 				a0 = ps
 				a1 = pe
-				addr.near @a2, srv_k_symbol
+				invoke _op_project_apply
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_papply
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_project_apply
+				goto .set_ret
+			end
+
+			// 7. sapphire_scaffold / scaffold
+			a0 = nm
+			addr.near @a1, srv_t_scaff
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_scaffold
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_scaff
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_scaffold
+				goto .set_ret
+			end
+
+			movi @r0, -32601
+			addr.near @r1, srv_e_nometh
+			.set_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_dispatch(arg0=ServeCtx*, arg1=line_ptr, arg2=line_len) — handles 1 JSON-RPC 2.0 / MCP request line
+_serve_dispatch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, lptr @ abi.s1, lend @ abi.s2, ps @ abi.s3, pe @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ids: u64, ide: u64, meth: u64, tmp_p: u64, tmp_l: u64, arg_s: u64, arg_e: u64, tnm: u64, pver: u64), align 16
+			sctx = a0
+			lptr = a1
+			lend = a1
+			lend += a2
+
+			// Validate root JSON object first (-32700 on invalid JSON, -32600 on non-object root)
+			a0 = lptr
+			a1 = lend
+			invoke _js_skip_ws
+			if r0 >=u lend then
+				goto .sd_done
+			end
+			t0:32 = mem8[r0]
+			if t0:32 ~= '{' then
+				if t0:32 == '[' then
+					movi @a2, -32600
+					addr.near @a3, srv_e_badreq
+				else
+					movi @a2, -32700
+					addr.near @a3, srv_e_parse
+				end
+				a0 = 0
+				a1 = 0
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			a0 := r0
+			a1 = lend
+			invoke _js_skip_val
+			if r0 <=u lptr then
+				a0 = 0
+				a1 = 0
+				movi @a2, -32700
+				addr.near @a3, srv_e_parse
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			t0 = r0
+			t0 -= 1
+			t1:32 = mem8[t0]
+			if t1:32 ~= '}' then
+				a0 = 0
+				a1 = 0
+				movi @a2, -32700
+				addr.near @a3, srv_e_parse
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+
+			// Parse "id" (raw JSON token), "method" (string), and "params" (object)
+			a0 = lptr
+			a1 = lend
+			addr.near @a2, srv_k_id
+			invoke _js_find_key
+			mem64[stack + frame.ids] = r0
+			mem64[stack + frame.ide] = r1
+
+			a0 = lptr
+			a1 = lend
+			addr.near @a2, srv_k_method
+			invoke _js_find_key
+			if r0 == 0 then
+				t0 = mem64[stack + frame.ids]
+				if t0 == 0 then
+					goto .sd_done
+				end
+				a0 = t0
+				a1 = mem64[stack + frame.ide]
+				movi @a2, -32600
+				addr.near @a3, srv_e_badreq
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				t0 = mem64[stack + frame.ids]
+				if t0 == 0 then
+					goto .sd_done
+				end
+				a0 = t0
+				a1 = mem64[stack + frame.ide]
+				movi @a2, -32600
+				addr.near @a3, srv_e_badreq
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			mem64[stack + frame.meth] = r0
+
+			// JSON-RPC 2.0 / MCP notifications (no "id"): handle shutdown side-effect, emit 0 bytes!
+			t0 = mem64[stack + frame.ids]
+			if t0 == 0 then
+				a0 := r0
+				addr.near @a1, srv_m_shut
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[sctx + ServeCtx.running] = t0
+				end
+				goto .sd_done
+			end
+
+			a0 = lptr
+			a1 = lend
+			addr.near @a2, srv_k_params
+			invoke _js_find_key
+			ps = r0
+			pe = r1
+			if ps == 0 then
+				addr.near @ps, srv_s_empty_obj
+				pe = ps
+				pe += 2
+			end
+
+			// ---- 1. ping ----
+			a0 = mem64[stack + frame.meth]
+			addr.near @a1, srv_m_ping
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.ids]
+				a1 = mem64[stack + frame.ide]
+				invoke _rpc_ok_prefix
+				t0 = mem64[sctx + ServeCtx.mcp_mode]
+				if t0 ~= 0 then
+					addr.near @a0, srv_s_empty_obj
+				else
+					addr.near @a0, srv_r_pong
+				end
+				invoke sys.out_cstr
+				addr.near @a0, srv_rpc_end1
+				invoke sys.out_cstr
+				goto .sd_flush
+			end
+
+			// ---- 2. initialize (MCP handshake if --mcp OR params.protocolVersion present; else raw) ----
+			a0 = mem64[stack + frame.meth]
+			addr.near @a1, srv_m_init
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_pver
 				invoke _js_find_key
 				a0 := r0
 				a1 := r1
 				invoke _js_decode_str
-				mem64[stack + frame.sym] = r0
-				t0 = mem64[stack + frame.fpath]
-				if t0 == 0 then
-					goto .sd_badpar
+				mem64[stack + frame.pver] = r0
+				t0 = mem64[sctx + ServeCtx.mcp_mode]
+				t0 |= r0
+				if t0 ~= 0 then
+					// Switch context into MCP mode if client negotiated MCP protocolVersion
+					t1 = 1
+					mem64[sctx + ServeCtx.mcp_mode] = t1
+					a0 = mem64[stack + frame.ids]
+					a1 = mem64[stack + frame.ide]
+					invoke _rpc_ok_prefix
+					addr.near @a0, srv_mcp_init1
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.pver]
+					if a0 == 0 then
+						addr.near @a0, srv_mcp_pver
+					else
+						t1:32 = mem8[a0]
+						if t1:32 == 0 then
+							addr.near @a0, srv_mcp_pver
+						end
+					end
+					invoke sys.out_json_cstr
+					addr.near @a0, srv_mcp_init2
+					invoke sys.out_cstr
+					addr.near @a0, srv_rpc_end1
+					invoke sys.out_cstr
+				else
+					a0 = mem64[stack + frame.ids]
+					a1 = mem64[stack + frame.ide]
+					invoke _rpc_ok_prefix
+					addr.near @a0, srv_r_init
+					invoke sys.out_cstr
+					addr.near @a0, srv_rpc_end1
+					invoke sys.out_cstr
 				end
+				goto .sd_flush
+			end
+
+			// ---- 3. shutdown ----
+			a0 = mem64[stack + frame.meth]
+			addr.near @a1, srv_m_shut
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0
+				mem64[sctx + ServeCtx.running] = t0
+				a0 = mem64[stack + frame.ids]
+				a1 = mem64[stack + frame.ide]
+				invoke _rpc_ok_prefix
+				t0 = mem64[sctx + ServeCtx.mcp_mode]
+				if t0 ~= 0 then
+					addr.near @a0, srv_s_empty_obj
+				else
+					addr.near @a0, srv_r_shut
+				end
+				invoke sys.out_cstr
+				addr.near @a0, srv_rpc_end1
+				invoke sys.out_cstr
+				goto .sd_flush
+			end
+
+			// ---- 4. MCP tools/list ----
+			a0 = mem64[stack + frame.meth]
+			addr.near @a1, srv_m_tlist
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.ids]
+				a1 = mem64[stack + frame.ide]
+				invoke _rpc_ok_prefix
+				addr.near @a0, srv_mcp_tools_list
+				invoke sys.out_cstr
+				addr.near @a0, srv_rpc_end1
+				invoke sys.out_cstr
+				goto .sd_flush
+			end
+
+			// ---- 5. MCP tools/call ----
+			a0 = mem64[stack + frame.meth]
+			addr.near @a1, srv_m_tcall
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_name
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
 				if r0 == 0 then
-					.sd_badpar:
 					a0 = mem64[stack + frame.ids]
 					a1 = mem64[stack + frame.ide]
 					movi @a2, -32602
@@ -2882,218 +4741,133 @@ _serve_dispatch:
 					invoke _rpc_err_emit
 					goto .sd_flush
 				end
-				a0 = mem64[stack + frame.fpath]
-				addr.near @a1, fix.fix_s_dash
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .sd_badpar
+				mem64[stack + frame.tnm] = r0
+
+				// Verify tool name has "sapphire_" prefix (official MCP catalog)
+				a0 := r0
+				addr.near @a1, srv_t_pfx
+				a2 = 0
+				while a2 <u 9 do
+					t0:32 = mem8[a0 + a2]
+					t1:32 = mem8[a1 + a2]
+					if t0:32 ~= t1:32 then
+						a0 = mem64[stack + frame.ids]
+						a1 = mem64[stack + frame.ide]
+						movi @a2, -32602
+						addr.near @a3, srv_e_unktool
+						invoke _rpc_err_emit
+						goto .sd_flush
+					end
+					a2 += 1
 				end
-				a0 = mem64[stack + frame.ids]
-				a1 = mem64[stack + frame.ide]
-				invoke _rpc_ok_prefix
-				a0 = mem64[stack + frame.fpath]
-				a1 = mem64[stack + frame.sym]
-				a2 = 1
-				invoke _proj_open_emit
-				if r0 ~= 0 then
+
+				// Extract optional params.arguments (must be object or omitted/null)
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_args
+				invoke _js_find_key
+				if r0 == 0 then
+					addr.near @t0, srv_s_empty_obj
+					mem64[stack + frame.arg_s] = t0
+					t0 += 2
+					mem64[stack + frame.arg_e] = t0
+				else
+					mem64[stack + frame.arg_e] = r1
+					a0 := r0
+					a1 := r1
+					invoke _js_skip_ws
+					t0 = mem64[stack + frame.arg_e]
+					if r0 >=u t0 then
+						addr.near @t0, srv_s_empty_obj
+						mem64[stack + frame.arg_s] = t0
+						t0 += 2
+						mem64[stack + frame.arg_e] = t0
+					else
+						t1:32 = mem8[r0]
+						if t1:32 == '{' then
+							mem64[stack + frame.arg_s] = r0
+						elseif t1:32 == 'n' then
+							addr.near @t0, srv_s_empty_obj
+							mem64[stack + frame.arg_s] = t0
+							t0 += 2
+							mem64[stack + frame.arg_e] = t0
+						else
+							a0 = mem64[stack + frame.ids]
+							a1 = mem64[stack + frame.ide]
+							movi @a2, -32602
+							addr.near @a3, srv_e_badpar
+							invoke _rpc_err_emit
+							goto .sd_flush
+						end
+					end
+				end
+
+				a0 = sctx
+				a1 = mem64[stack + frame.tnm]
+				a2 = mem64[stack + frame.arg_s]
+				a3 = mem64[stack + frame.arg_e]
+				invoke _serve_exec_tool
+				if r0 == 0 then
+					a1 = mem64[state + sapphire.ST_OUT_LEN]
+					mem64[stack + frame.tmp_l] = a1
+					a0 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.strndup
+					a2 := r0
 					a0 = mem64[stack + frame.ids]
 					a1 = mem64[stack + frame.ide]
-					movi @a2, -32002
-					addr.near @a3, srv_e_nosym
+					a3 = mem64[stack + frame.tmp_l]
+					a4 = 0
+					invoke _serve_emit_mcp_result
+					goto .sd_flush
+				end
+				movi @t0, -32601
+				if r0 == t0 then
+					a0 = mem64[stack + frame.ids]
+					a1 = mem64[stack + frame.ide]
+					movi @a2, -32602
+					addr.near @a3, srv_e_unktool
 					invoke _rpc_err_emit
 					goto .sd_flush
 				end
-				addr.near @a0, srv_rpc_end1
+				movi @t0, -32602
+				if r0 == t0 then
+					a3 = r1
+					a0 = mem64[stack + frame.ids]
+					a1 = mem64[stack + frame.ide]
+					movi @a2, -32602
+					invoke _rpc_err_emit
+					goto .sd_flush
+				end
+				// Domain/IO error -> structured MCP tool error (isError: true)
+				mem64[stack + frame.tmp_p] = r1
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
+				addr.near @a0, srv_j_err_o
 				invoke sys.out_cstr
+				a0 = mem64[stack + frame.tmp_p]
+				invoke sys.out_json_cstr
+				a0 = '}'
+				invoke sys.out_push_byte
+				a1 = mem64[state + sapphire.ST_OUT_LEN]
+				mem64[stack + frame.tmp_l] = a1
+				a0 = mem64[state + sapphire.ST_OUT_BUF]
+				invoke sys.strndup
+				a2 := r0
+				a0 = mem64[stack + frame.ids]
+				a1 = mem64[stack + frame.ide]
+				a3 = mem64[stack + frame.tmp_l]
+				a4 = 1
+				invoke _serve_emit_mcp_result
 				goto .sd_flush
 			end
 
-			// ---- 8. project.apply ----
-			a0 = mem64[stack + frame.meth]
-			addr.near @a1, srv_m_papply
-			invoke sys.streq
-			if r0 ~= 0 then
-				// Zero ProjApplyReq
-				addr_stack @a2, frame.pareq
-				t0 = 0
-				t1 = 0
-				while t0 <u ProjApplyReq.SIZE do
-					mem64[a2 + t0] = t1
-					t0 += 8
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_file
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.file_path] = r0
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_symbol
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.sym_name] = r0
-				t0 = mem64[a2 + ProjApplyReq.file_path]
-				if t0 == 0 then
-					goto .sd_badpar
-				end
-				if r0 == 0 then
-					goto .sd_badpar
-				end
-				a0 = t0
-				addr.near @a1, fix.fix_s_dash
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .sd_badpar
-				end
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_efh
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.exp_hash] = r0
-
-				// Optional "view" (split into contract/body), or explicit "contract" / "body"
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_view
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				if r0 ~= 0 then
-					a0 := r0
-					a1 := r1
-					addr_stack @a2, frame.pareq
-					invoke _proj_split_view
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_ct
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				if r0 ~= 0 then
-					addr_stack @a3, frame.pareq
-					mem64[a3 + ProjApplyReq.new_ct] = r0
-					mem64[a3 + ProjApplyReq.new_ct_len] = r1
-				end
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_body
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_decode_str
-				if r0 ~= 0 then
-					addr_stack @a3, frame.pareq
-					mem64[a3 + ProjApplyReq.new_body] = r0
-					mem64[a3 + ProjApplyReq.new_body_len] = r1
-				end
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_targets
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				invoke _js_parse_str_arr
-				addr_stack @a3, frame.pareq
-				mem64[a3 + ProjApplyReq.targets_ptr] = r0
-				mem64[a3 + ProjApplyReq.ntargets] = r1
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_autofix
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.auto_fix] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_fixct
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.fix_contracts] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_reqprf
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 1
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.require_proof] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_write
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.write_disk] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_cu
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.check_unemit] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_stdpin
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.std_pin] = r0
-
-				a0 = ps
-				a1 = pe
-				addr.near @a2, srv_k_pinsafe
-				invoke _js_find_key
-				a0 := r0
-				a1 := r1
-				a2 = 0
-				invoke _js_parse_bool
-				addr_stack @a2, frame.pareq
-				mem64[a2 + ProjApplyReq.pin_safe] = r0
-
-				t0 = 0
-				mem64[state + sapphire.ST_OUT_LEN] = t0
-				addr_stack @a0, frame.pareq
-				invoke _proj_apply_emit
+			// ---- 6. Raw JSON-RPC 2.0 dispatch (api.*, query.*, check, fix, project.*, scaffold) ----
+			a0 = sctx
+			a1 = mem64[stack + frame.meth]
+			a2 = ps
+			a3 = pe
+			invoke _serve_exec_tool
+			if r0 == 0 then
 				a1 = mem64[state + sapphire.ST_OUT_LEN]
 				mem64[stack + frame.tmp_l] = a1
 				a0 = mem64[state + sapphire.ST_OUT_BUF]
@@ -3109,12 +4883,10 @@ _serve_dispatch:
 				invoke sys.out_cstr
 				goto .sd_flush
 			end
-
-			// Unknown method
+			a3 := r1
+			a2 := r0
 			a0 = mem64[stack + frame.ids]
 			a1 = mem64[stack + frame.ide]
-			movi @a2, -32601
-			addr.near @a3, srv_e_nometh
 			invoke _rpc_err_emit
 
 			.sd_flush:
@@ -3317,7 +5089,12 @@ run_serve_cmd:
 			a2 = llen
 			invoke _serve_dispatch
 
-			// Free per-RPC slab chain immediately
+			// Free per-RPC do-scratch & slab chain immediately (zero leaks!)
+			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
+			if a0 ~= 0 then
+				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
+				invoke sys.munmap_anon
+			end
 			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
 			while t0 ~= 0 do
 				t1 = mem64[t0]
@@ -3555,8 +5332,80 @@ srv_rpc_end1:    byte "}\n", 0
 srv_rpc_end2:    byte "}}\n", 0
 
 srv_r_pong:      byte "{\"pong\":true}", 0
-srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.1.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.ident\",\"check\",\"fix\",\"project.open\",\"project.apply\"]}", 0
+srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.1.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"tools/list\",\"tools/call\"]}", 0
 srv_r_shut:      byte "{\"shutdown\":true}", 0
+
+srv_s_lbrace:    byte "{", 0
+srv_s_rbrace:    byte "}", 0
+srv_s_rbrack:    byte "]", 0
+srv_s_comma:     byte ",", 0
+
+srv_k_queries:   byte "queries", 0
+srv_k_files:     byte "files", 0
+srv_k_kind:      byte "kind", 0
+srv_k_name:      byte "name", 0
+srv_k_target:    byte "target", 0
+srv_k_line:      byte "line", 0
+srv_k_prefix:    byte "prefix", 0
+srv_k_in:        byte "in", 0
+srv_k_out:       byte "out", 0
+srv_k_save:      byte "save", 0
+srv_k_locals:    byte "locals", 0
+srv_k_hydro:     byte "hydro", 0
+srv_k_fields:    byte "fields", 0
+srv_k_layout:    byte "layout", 0
+srv_k_layer:     byte "layer", 0
+srv_k_regions:   byte "regions", 0
+srv_k_pver:      byte "protocolVersion", 0
+srv_k_args:      byte "arguments", 0
+
+srv_m_qabi:      byte "query.abi", 0
+srv_m_qsym:      byte "query.symbol", 0
+srv_m_qstate:    byte "query.state", 0
+srv_m_qscope:    byte "query.scope", 0
+srv_m_scaff:     byte "scaffold", 0
+srv_m_tlist:     byte "tools/list", 0
+srv_m_tcall:     byte "tools/call", 0
+
+srv_t_pfx:       byte "sapphire_", 0
+srv_t_api:       byte "sapphire_api", 0
+srv_t_query:     byte "sapphire_query", 0
+srv_t_check:     byte "sapphire_check", 0
+srv_t_fix:       byte "sapphire_fix", 0
+srv_t_popen:     byte "sapphire_project_open", 0
+srv_t_papply:    byte "sapphire_project_apply", 0
+srv_t_scaff:     byte "sapphire_scaffold", 0
+
+srv_j_srchs:     byte "\"searches\":[", 0
+srv_j_outls:     byte "\"outlines\":[", 0
+srv_j_files:     byte ",\"files\":[", 0
+srv_j_c_ok:      byte ",\"ok\":", 0
+srv_j_err_o:     byte "{\"ok\":false,\"error\":", 0
+srv_j_err_rd:    byte ",\"error\":\"cannot read file\"}", 0
+srv_j_err_rd_okf: byte ",\"ok\":false,\"error\":\"cannot read file\"}", 0
+
+srv_mcp_pver:    byte "2024-11-05", 0
+srv_mcp_init1:   byte "{\"protocolVersion\":", 0
+srv_mcp_init2:   byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sapphire\",\"version\":\"0.1.0\"}}", 0
+srv_mcp_tc1:     byte "{\"content\":[{\"type\":\"text\",\"text\":", 0
+srv_mcp_tc_ok:   byte "}],\"isError\":false}}\n", 0
+srv_mcp_tc_err:  byte "}],\"isError\":true}}\n", 0
+
+srv_mcp_tools_list:
+	byte "{\"tools\":["
+	byte "{\"name\":\"sapphire_api\",\"description\":\"Search warm std/ API index (query/queries) and/or outline .asm files (file/files). Returns compact JSON.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"filter\":{\"type\":\"string\"}}}},"
+	byte "{\"name\":\"sapphire_query\",\"description\":\"Query 6-ABI register maps (abi), identifier legality (ident), symbol metadata (symbol), line register state (state), or legal identifiers in scope (scope).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"abi\",\"ident\",\"symbol\",\"state\",\"scope\"]},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"target\":{\"type\":\"string\"},\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"line\":{\"type\":[\"integer\",\"string\"]},\"prefix\":{\"type\":\"string\"}},\"required\":[\"kind\"]}},"
+	byte "{\"name\":\"sapphire_check\",\"description\":\"Verify contracts and lint one or more .asm files (file/files or inline source) across one or more target ABIs in one call.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_fix\",\"description\":\"Proof-gated transactional repair for .asm files (zero auto-weakening, idempotent, multi-ABI).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"write\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
+	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"
+	byte "{\"name\":\"sapphire_scaffold\",\"description\":\"Generate contract-ready single-tab Sapphire boilerplate (routine, struct, module, or contract).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"routine\",\"struct\",\"module\",\"contract\"]},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"in\":{\"type\":[\"integer\",\"string\"]},\"out\":{\"type\":[\"integer\",\"string\"]},\"save\":{\"type\":[\"integer\",\"string\"]},\"locals\":{\"type\":\"string\"},\"hydro\":{\"type\":\"string\"},\"fields\":{\"type\":\"string\"},\"layout\":{\"type\":\"string\"},\"layer\":{\"type\":\"string\"},\"regions\":{\"type\":\"string\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}},\"required\":[\"kind\"]}}"
+	byte "]}", 0
+
+srv_e_unktool:   byte "unknown tool", 0
+srv_e_badtgt:    byte "invalid target ABI", 0
+srv_e_qfail:     byte "query failed", 0
+srv_e_scfail:    byte "scaffold failed", 0
 
 srv_qi_open:     byte "{\"items\":[", 0
 srv_qi_it1:      byte "{\"name\":", 0
