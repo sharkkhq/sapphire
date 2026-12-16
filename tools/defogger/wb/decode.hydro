@@ -1,0 +1,1456 @@
+// tools/defogger/wb/decode.hydro — Portable Multi-ISA Structured Decoders, Formatters & Shared Semantic IR Lifters
+// Supports AArch64, x86-64, Adreno A7xx ir3, AMD RDNA2/3, and SPIR-V 1.x natively on ARM64, x86-64, and macOS.
+// Single source of truth: every decoder fills semir.DecInsn (64B) -> feeds formatter, CFG/xrefs, doctor, and SemIR lifter!
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+
+region text
+
+function _sext(val: u64, bits: u64): u64
+	local shift: u64 = 64 - bits
+	local s: i64 = ((val << shift) as i64) >> (shift as i64)
+	return s as u64
+end
+
+function _zero_dec(d: *semir.DecInsn, va: u64, arch: u32)
+	d.va = va
+	d.target = 0
+	d.imm = 0
+	d.reads_mask = 0
+	d.writes_mask = 0
+	d.len = 0
+	d.arch = arch as u8
+	d.cf = 0
+	d.mem_rw = 0
+	d.cond = 0
+	d.width = 8
+	d.gpu_flags = 0
+	d.op_kind = 47 // IrOp.UNKNOWN
+	d.rd = -1
+	d.rn = -1
+	d.rm = -1
+	d.ra = -1
+	d.raw0 = 0
+	d.raw1 = 0
+end
+
+function _bit(r: i16): u64
+	if r < 0 or r >= 64 then return 0 end
+	return (1 as u64) << (r as u64)
+end
+
+// Map AArch64 4-bit cond -> CondKind
+function _a64_cond(c: u32): u8
+	local cc: u32 = c & 15
+	if cc == 0 then return 1 end  // EQ
+	if cc == 1 then return 2 end  // NE
+	if cc == 2 then return 6 end  // CS/HS -> UGE
+	if cc == 3 then return 3 end  // CC/LO -> ULT
+	if cc == 8 then return 5 end  // HI -> UGT
+	if cc == 9 then return 4 end  // LS -> ULE
+	if cc == 10 then return 10 end // GE -> SGE
+	if cc == 11 then return 7 end  // LT -> SLT
+	if cc == 12 then return 9 end  // GT -> SGT
+	if cc == 13 then return 8 end  // LE -> SLE
+	return 1
+end
+
+// Map x86 4-bit jcc/cmovcc -> CondKind
+function _x64_cond(c: u32): u8
+	local cc: u32 = c & 15
+	if cc == 2 then return 3 end  // B -> ULT
+	if cc == 3 then return 6 end  // AE -> UGE
+	if cc == 4 then return 1 end  // E -> EQ
+	if cc == 5 then return 2 end  // NE -> NE
+	if cc == 6 then return 4 end  // BE -> ULE
+	if cc == 7 then return 5 end  // A -> UGT
+	if cc == 12 then return 7 end // L -> SLT
+	if cc == 13 then return 10 end // GE -> SGE
+	if cc == 14 then return 8 end // LE -> SLE
+	if cc == 15 then return 9 end // G -> SGT
+	return 1
+end
+
+// ============================================================================
+// 1. AArch64 Structured Decoder (ARMv8/v9 base, branches, load/store, ALU, sys)
+// ============================================================================
+
+export function decode_a64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	_zero_dec(d, va, 2)
+	if avail < 4 then return false end
+	local w: u32 = wb.rd_u32(bytes, 0)
+	d.len = 4
+	d.raw0 = w
+	local op0: u32 = (w >> 25) & 15
+
+	// NOP (0xd503201f)
+	if w == 0xd503201f then
+		d.op_kind = 0 // NOP
+		return true
+	end
+
+	// Unconditional branch imm: B (0x14000000) / BL (0x94000000)
+	if (w & 0x7c000000) == 0x14000000 then
+		local imm26: u64 = _sext((w & 0x03ffffff) as u64, 26) << 2
+		d.target = va + imm26
+		d.imm = imm26
+		if (w & 0x80000000) ~= 0 then
+			d.cf = 3 // CALL
+			d.op_kind = 34 // CALL
+			d.writes_mask = _bit(30)
+		else
+			d.cf = 1 // JMP
+			d.op_kind = 36 // BR
+		end
+		return true
+	end
+
+	// Conditional branch B.cond (0x54000000)
+	if (w & 0xff000010) == 0x54000000 then
+		local imm19: u64 = _sext(((w >> 5) & 0x7ffff) as u64, 19) << 2
+		d.target = va + imm19
+		d.imm = imm19
+		d.cf = 2 // JCC
+		d.cond = _a64_cond(w & 15)
+		d.op_kind = 37 // CBR
+		return true
+	end
+
+	// CBZ / CBNZ (0x34000000)
+	if (w & 0x7e000000) == 0x34000000 then
+		local imm19: u64 = _sext(((w >> 5) & 0x7ffff) as u64, 19) << 2
+		local rt: i16 = (w & 31) as i16
+		d.target = va + imm19
+		d.imm = imm19
+		d.rn = rt
+		d.cf = 2 // JCC
+		if (w & 0x01000000) ~= 0 then d.cond = 2 else d.cond = 1 end
+		d.op_kind = 37 // CBR
+		if rt < 31 then d.reads_mask = _bit(rt) end
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		return true
+	end
+
+	// TBZ / TBNZ (0x36000000)
+	if (w & 0x7e000000) == 0x36000000 then
+		local imm14: u64 = _sext(((w >> 5) & 0x3fff) as u64, 14) << 2
+		local rt: i16 = (w & 31) as i16
+		d.target = va + imm14
+		d.imm = (((w >> 31) & 1) << 5) as u64 | (((w >> 19) & 31) as u64)
+		d.rn = rt
+		d.cf = 2 // JCC
+		if (w & 0x01000000) ~= 0 then d.cond = 2 else d.cond = 1 end
+		d.op_kind = 37 // CBR
+		if rt < 31 then d.reads_mask = _bit(rt) end
+		return true
+	end
+
+	// BR / BLR / RET (0xd6000000)
+	if (w & 0xff9ffc1f) == 0xd61f0000 then
+		local opc: u32 = (w >> 21) & 3
+		local rn: i16 = ((w >> 5) & 31) as i16
+		d.rn = rn
+		if rn < 31 then d.reads_mask = _bit(rn) end
+		if opc == 0 then
+			d.cf = 5 // JMP_IND
+			d.op_kind = 36
+		elseif opc == 1 then
+			d.cf = 4 // CALL_IND
+			d.op_kind = 35
+			d.writes_mask = _bit(30)
+		elseif opc == 2 then
+			d.cf = 6 // RET
+			d.op_kind = 38
+		end
+		return true
+	end
+
+	// SVC / BRK / HLT (0xd4000000)
+	if (w & 0xff000000) == 0xd4000000 then
+		d.imm = ((w >> 5) & 0xffff) as u64
+		if (w & 0xffe0001f) == 0xd4000001 then
+			d.cf = 8 // SYSCALL
+			d.op_kind = 40 // SYSCALL
+			d.reads_mask = _bit(8) | _bit(0) | _bit(1) | _bit(2) | _bit(3) | _bit(4) | _bit(5)
+			d.writes_mask = _bit(0)
+		else
+			d.cf = 7 // TRAP
+			d.op_kind = 39 // TRAP
+		end
+		return true
+	end
+
+	// ADR / ADRP (0x10000000)
+	if (w & 0x1f000000) == 0x10000000 then
+		local rd: i16 = (w & 31) as i16
+		local immlo: u64 = ((w >> 29) & 3) as u64
+		local immhi: u64 = ((w >> 5) & 0x7ffff) as u64
+		local off21: u64 = _sext((immhi << 2) | immlo, 21)
+		d.rd = rd
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		d.mem_rw = 8 // MEM_PC_REL
+		d.op_kind = 33 // ADDR_GLOBAL
+		if (w & 0x80000000) ~= 0 then
+			local page: u64 = va & (~(4095 as u64))
+			d.target = page + (off21 << 12)
+			d.imm = d.target
+		else
+			d.target = va + off21
+			d.imm = d.target
+		end
+		return true
+	end
+
+	// Move wide imm: MOVN(0), MOVZ(2), MOVK(3) — (0x12800000)
+	if (w & 0x1f800000) == 0x12800000 then
+		local rd: i16 = (w & 31) as i16
+		local hw: u64 = ((w >> 21) & 3) as u64
+		local imm16: u64 = ((w >> 5) & 0xffff) as u64
+		local opc: u32 = (w >> 29) & 3
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		d.rd = rd
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		local shifted: u64 = imm16 << (hw * 16)
+		if opc == 0 then
+			d.imm = ~shifted
+			d.op_kind = 1 // CONST
+		elseif opc == 2 then
+			d.imm = shifted
+			d.op_kind = 1 // CONST
+		else
+			d.imm = shifted
+			d.rn = rd
+			if rd < 31 then d.reads_mask = _bit(rd) end
+			d.op_kind = 12 // OR
+		end
+		return true
+	end
+
+	// ADD / ADDS / SUB / SUBS immediate (0x11000000)
+	if (w & 0x1f000000) == 0x11000000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local imm12: u64 = ((w >> 10) & 0xfff) as u64
+		if ((w >> 22) & 1) ~= 0 then imm12 = imm12 << 12 end
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		local is_sub: bool = ((w >> 30) & 1) ~= 0
+		local sets_f: bool = ((w >> 29) & 1) ~= 0
+		d.rd = rd
+		d.rn = rn
+		d.imm = imm12
+		d.reads_mask = _bit(rn)
+		if sets_f and rd == 31 then
+			// CMP / CMN
+			d.rd = -1
+			d.op_kind = 23 // EQ/compare
+		else
+			d.writes_mask = _bit(rd)
+			if is_sub then d.op_kind = 4 else d.op_kind = 3 end
+			if rn == 31 and imm12 == 0 and not is_sub and not sets_f then
+				d.op_kind = 2 // MOV from SP
+			end
+		end
+		return true
+	end
+
+	// ADD / ADDS / SUB / SUBS shifted register (0x0b000000)
+	if (w & 0x1f200000) == 0x0b000000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rm: i16 = ((w >> 16) & 31) as i16
+		local imm6: u64 = ((w >> 10) & 63) as u64
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		local is_sub: bool = ((w >> 30) & 1) ~= 0
+		local sets_f: bool = ((w >> 29) & 1) ~= 0
+		d.rd = rd
+		d.rn = rn
+		d.rm = rm
+		d.imm = imm6
+		if rn < 31 then d.reads_mask = d.reads_mask | _bit(rn) end
+		if rm < 31 then d.reads_mask = d.reads_mask | _bit(rm) end
+		if sets_f and rd == 31 then
+			d.rd = -1
+			d.op_kind = 23 // CMP
+		else
+			if rd < 31 then d.writes_mask = _bit(rd) end
+			if is_sub then
+				if rn == 31 then d.op_kind = 10 else d.op_kind = 4 end // NEG vs SUB
+			else
+				d.op_kind = 3 // ADD
+			end
+		end
+		return true
+	end
+
+	// Logical shifted register: AND/ORR/EOR/ANDS + MOV reg alias (ORR rd, xzr, rm) (0x0a000000)
+	if (w & 0x1f000000) == 0x0a000000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rm: i16 = ((w >> 16) & 31) as i16
+		local opc: u32 = (w >> 29) & 3
+		local nbit: u32 = (w >> 21) & 1
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		d.rd = rd
+		d.rn = rn
+		d.rm = rm
+		if rn < 31 then d.reads_mask = d.reads_mask | _bit(rn) end
+		if rm < 31 then d.reads_mask = d.reads_mask | _bit(rm) end
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		if opc == 1 and nbit == 0 and rn == 31 and ((w >> 10) & 63) == 0 then
+			// MOV rd, rm
+			d.rn = rm
+			d.rm = -1
+			d.op_kind = 2 // MOV
+		elseif opc == 1 and nbit == 1 and rn == 31 then
+			d.rn = rm
+			d.rm = -1
+			d.op_kind = 14 // NOT (MVN)
+		elseif opc == 0 or opc == 3 then
+			d.op_kind = 11 // AND
+			if opc == 3 and rd == 31 then d.rd = -1 end // TST
+		elseif opc == 1 then
+			d.op_kind = 12 // OR
+		else
+			d.op_kind = 13 // XOR
+		end
+		return true
+	end
+
+	// Data-processing 2-source: UDIV/SDIV/LSLV/LSRV/ASRV (0x1ac00000)
+	if (w & 0x5fe00000) == 0x1ac00000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rm: i16 = ((w >> 16) & 31) as i16
+		local op2: u32 = (w >> 10) & 63
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		d.rd = rd
+		d.rn = rn
+		d.rm = rm
+		if rn < 31 then d.reads_mask = d.reads_mask | _bit(rn) end
+		if rm < 31 then d.reads_mask = d.reads_mask | _bit(rm) end
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		if op2 == 2 then d.op_kind = 6       // UDIV
+		elseif op2 == 3 then d.op_kind = 7   // SDIV
+		elseif op2 == 8 then d.op_kind = 15  // SHL
+		elseif op2 == 9 then d.op_kind = 16  // SHR
+		elseif op2 == 10 then d.op_kind = 17 // SAR
+		end
+		return true
+	end
+
+	// MADD / MUL (0x1b000000)
+	if (w & 0x7fe08000) == 0x1b000000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rm: i16 = ((w >> 16) & 31) as i16
+		local ra: i16 = ((w >> 10) & 31) as i16
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		d.rd = rd
+		d.rn = rn
+		d.rm = rm
+		d.ra = ra
+		if rn < 31 then d.reads_mask = d.reads_mask | _bit(rn) end
+		if rm < 31 then d.reads_mask = d.reads_mask | _bit(rm) end
+		if ra < 31 then d.reads_mask = d.reads_mask | _bit(ra) end
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		d.op_kind = 5 // MUL
+		return true
+	end
+
+	// CSEL / CSINC (0x1a800000)
+	if (w & 0x1fe00000) == 0x1a800000 then
+		local rd: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rm: i16 = ((w >> 16) & 31) as i16
+		d.rd = rd
+		d.rn = rn
+		d.rm = rm
+		d.cond = _a64_cond((w >> 12) & 15)
+		if (w & 0x80000000) == 0 then d.width = 4 end
+		if rn < 31 then d.reads_mask = d.reads_mask | _bit(rn) end
+		if rm < 31 then d.reads_mask = d.reads_mask | _bit(rm) end
+		if rd < 31 then d.writes_mask = _bit(rd) end
+		d.op_kind = 29 // SELECT
+		return true
+	end
+
+	// Load/Store Pair: LDP / STP (0x28000000 .. 0xa9ffffff)
+	if (w & 0x3a000000) == 0x28000000 then
+		local rt: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local rt2: i16 = ((w >> 10) & 31) as i16
+		local opc: u32 = (w >> 30) & 3
+		local is_load: bool = ((w >> 22) & 1) ~= 0
+		local scale: u64 = 2 + ((opc >> 1) as u64)
+		local imm7: u64 = _sext(((w >> 15) & 0x7f) as u64, 7) << scale
+		d.rd = rt
+		d.rn = rn
+		d.rm = rt2
+		d.imm = imm7
+		d.width = (1 as u8) << (scale as u8)
+		d.reads_mask = _bit(rn)
+		if rn == 31 or rn == 29 then d.mem_rw = d.mem_rw | 4 end // STACK_REL
+		if ((w >> 23) & 3) == 1 or ((w >> 23) & 3) == 3 then
+			// post-index or pre-index updates rn (e.g. stp x29, x30, [sp, #-16]!)
+			d.writes_mask = d.writes_mask | _bit(rn)
+		end
+		if is_load then
+			d.mem_rw = d.mem_rw | 1
+			d.op_kind = 30 // LOAD
+			if rt < 31 then d.writes_mask = d.writes_mask | _bit(rt) end
+			if rt2 < 31 then d.writes_mask = d.writes_mask | _bit(rt2) end
+		else
+			d.mem_rw = d.mem_rw | 2
+			d.op_kind = 31 // STORE
+			if rt < 31 then d.reads_mask = d.reads_mask | _bit(rt) end
+			if rt2 < 31 then d.reads_mask = d.reads_mask | _bit(rt2) end
+		end
+		return true
+	end
+
+	// Load/Store Register (unsigned immediate): LDR/STR/LDRB/STRB/LDRH/STRH (0x39000000)
+	if (w & 0x3b000000) == 0x39000000 then
+		local rt: i16 = (w & 31) as i16
+		local rn: i16 = ((w >> 5) & 31) as i16
+		local sz: u64 = ((w >> 30) & 3) as u64
+		local opc: u32 = (w >> 22) & 3
+		local imm12: u64 = (((w >> 10) & 0xfff) as u64) << sz
+		d.rd = rt
+		d.rn = rn
+		d.imm = imm12
+		d.width = (1 as u8) << (sz as u8)
+		d.reads_mask = _bit(rn)
+		if rn == 31 or rn == 29 then d.mem_rw = d.mem_rw | 4 end
+		if opc == 0 then
+			d.mem_rw = d.mem_rw | 2
+			d.op_kind = 31 // STORE
+			if rt < 31 then d.reads_mask = d.reads_mask | _bit(rt) end
+		else
+			d.mem_rw = d.mem_rw | 1
+			d.op_kind = 30 // LOAD
+			if rt < 31 then d.writes_mask = _bit(rt) end
+		end
+		return true
+	end
+
+	// LDR literal (PC-relative) (0x18000000 / 0x58000000)
+	if (w & 0x3b000000) == 0x18000000 then
+		local rt: i16 = (w & 31) as i16
+		local imm19: u64 = _sext(((w >> 5) & 0x7ffff) as u64, 19) << 2
+		d.rd = rt
+		d.target = va + imm19
+		d.imm = d.target
+		d.mem_rw = 1 | 8 // READ | PC_REL
+		d.op_kind = 30 // LOAD
+		if rt < 31 then d.writes_mask = _bit(rt) end
+		return true
+	end
+
+	// Keep op0 referenced cleanly; unrecognized A64 word stays UNKNOWN honestly
+	if op0 == 0 then
+		d.op_kind = 47
+	end
+	return true
+end
+
+// ============================================================================
+// 2. x86-64 Structured Decoder (1..15B, REX, ModRM/SIB, RIP-rel, ALU, CF, sys)
+// ============================================================================
+
+// Parses ModRM + optional SIB/disp, returning (ok, next_pos) and writing resolved rm reg (-1 if RIP-rel) to d.ra
+function _x64_modrm_len(bytes: *const u8, pos: u64, avail: u64, rex_xb: u64, va: u64, d: *semir.DecInsn): (bool, u64)
+	if pos >= avail then return false, pos end
+	local rex_b: u64 = rex_xb & 1
+	local rex_x: u64 = (rex_xb >> 1) & 1
+	local modrm: u8 = bytes[pos]
+	local md: u64 = ((modrm >> 6) & 3) as u64
+	local rm: u64 = ((modrm & 7) as u64) | (rex_b << 3)
+	local p: u64 = pos + 1
+	if md == 3 then
+		d.ra = rm as i16
+		return true, p
+	end
+	local rm_lo: u64 = (modrm & 7) as u64
+	if rm_lo == 4 then
+		// SIB byte
+		if p >= avail then return false, p end
+		local sib: u8 = bytes[p]
+		local base: u64 = ((sib & 7) as u64) | (rex_b << 3)
+		local idx: u64 = (((sib >> 3) & 7) as u64) | (rex_x << 3)
+		p = p + 1
+		if (sib & 7) == 5 and md == 0 then
+			if p + 4 > avail then return false, p end
+			d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+			p = p + 4
+		else
+			d.reads_mask = d.reads_mask | _bit(base as i16)
+			if base == 4 or base == 5 then d.mem_rw = d.mem_rw | 4 end
+		end
+		if ((sib >> 3) & 7) ~= 4 then
+			d.reads_mask = d.reads_mask | _bit(idx as i16)
+		end
+		if md == 1 then
+			if p + 1 > avail then return false, p end
+			d.imm = _sext(bytes[p] as u64, 8)
+			p = p + 1
+		elseif md == 2 then
+			if p + 4 > avail then return false, p end
+			d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+			p = p + 4
+		end
+		d.ra = base as i16
+		return true, p
+	end
+	if md == 0 and rm_lo == 5 then
+		// RIP-relative disp32!
+		if p + 4 > avail then return false, p end
+		local disp: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		p = p + 4
+		d.imm = disp
+		d.mem_rw = d.mem_rw | 8 // PC_REL
+		d.target = va + p + disp
+		d.ra = -1
+		return true, p
+	end
+	d.reads_mask = d.reads_mask | _bit(rm as i16)
+	if rm == 4 or rm == 5 then d.mem_rw = d.mem_rw | 4 end
+	if md == 1 then
+		if p + 1 > avail then return false, p end
+		d.imm = _sext(bytes[p] as u64, 8)
+		p = p + 1
+	elseif md == 2 then
+		if p + 4 > avail then return false, p end
+		d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		p = p + 4
+	end
+	d.ra = rm as i16
+	return true, p
+end
+
+export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	_zero_dec(d, va, 1)
+	if avail == 0 then return false end
+	local p: u64 = 0
+	local rex_w: u64 = 0
+	local rex_r: u64 = 0
+	local rex_x: u64 = 0
+	local rex_b: u64 = 0
+	local has_66: bool = false
+	local has_f3: bool = false
+
+	// Prefixes (up to 4)
+	while p < avail and p < 8 do
+		local b: u8 = bytes[p]
+		if b >= 0x40 and b <= 0x4f then
+			rex_w = ((b >> 3) & 1) as u64
+			rex_r = ((b >> 2) & 1) as u64
+			rex_x = ((b >> 1) & 1) as u64
+			rex_b = (b & 1) as u64
+			p = p + 1
+		elseif b == 0x66 then
+			has_66 = true
+			p = p + 1
+		elseif b == 0xf3 then
+			has_f3 = true
+			p = p + 1
+		elseif b == 0xf2 or b == 0x2e or b == 0x3e or b == 0x64 or b == 0x65 or b == 0xf0 then
+			p = p + 1
+		else
+			break
+		end
+	end
+	if p >= avail then
+		d.len = avail as u8
+		return true
+	end
+
+	local op: u8 = bytes[p]
+	p = p + 1
+	if rex_w ~= 0 then d.width = 8 elseif has_66 then d.width = 2 else d.width = 4 end
+
+	// ENDBR64 (f3 0f 1e fa)
+	if has_f3 and op == 0x0f and p + 2 <= avail and bytes[p] == 0x1e and bytes[p + 1] == 0xfa then
+		d.len = (p + 2) as u8
+		d.op_kind = 0 // NOP
+		return true
+	end
+
+	// NOP (0x90)
+	if op == 0x90 then
+		d.len = p as u8
+		d.op_kind = 0
+		return true
+	end
+	// RET (0xc3)
+	if op == 0xc3 then
+		d.len = p as u8
+		d.cf = 6 // RET
+		d.op_kind = 38 // RET
+		d.reads_mask = _bit(4)
+		d.writes_mask = _bit(4)
+		return true
+	end
+	// LEAVE (0xc9)
+	if op == 0xc9 then
+		d.len = p as u8
+		d.op_kind = 2
+		d.reads_mask = _bit(5)
+		d.writes_mask = _bit(4) | _bit(5)
+		return true
+	end
+	// INT3 (0xcc)
+	if op == 0xcc then
+		d.len = p as u8
+		d.cf = 7
+		d.op_kind = 39
+		return true
+	end
+
+	// PUSH r64 (0x50..0x57) / POP r64 (0x58..0x5f)
+	if op >= 0x50 and op <= 0x5f then
+		local r: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
+		d.len = p as u8
+		d.width = 8
+		d.mem_rw = 4 // STACK_REL
+		if op < 0x58 then
+			d.rn = r
+			d.mem_rw = d.mem_rw | 2
+			d.reads_mask = _bit(r) | _bit(4)
+			d.writes_mask = _bit(4)
+			d.op_kind = 31 // STORE
+		else
+			d.rd = r
+			d.mem_rw = d.mem_rw | 1
+			d.reads_mask = _bit(4)
+			d.writes_mask = _bit(r) | _bit(4)
+			d.op_kind = 30 // LOAD
+		end
+		return true
+	end
+
+	// MOV r, imm (0xb8..0xbf)
+	if op >= 0xb8 and op <= 0xbf then
+		local r: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
+		d.rd = r
+		d.writes_mask = _bit(r)
+		d.op_kind = 1 // CONST
+		if rex_w ~= 0 and p + 8 <= avail then
+			d.imm = wb.rd_u64(bytes, p)
+			d.len = (p + 8) as u8
+		elseif p + 4 <= avail then
+			d.imm = wb.rd_u32(bytes, p) as u64
+			d.len = (p + 4) as u8
+		else
+			d.len = avail as u8
+		end
+		return true
+	end
+
+	// CALL rel32 (0xe8) / JMP rel32 (0xe9) / JMP rel8 (0xeb)
+	if op == 0xe8 or op == 0xe9 then
+		if p + 4 > avail then d.len = avail as u8 return true end
+		local rel: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		d.len = (p + 4) as u8
+		d.imm = rel
+		d.target = va + (d.len as u64) + rel
+		if op == 0xe8 then
+			d.cf = 3
+			d.op_kind = 34
+			d.reads_mask = _bit(4)
+			d.writes_mask = _bit(4) | _bit(0)
+		else
+			d.cf = 1
+			d.op_kind = 36
+		end
+		return true
+	end
+	if op == 0xeb then
+		if p + 1 > avail then d.len = avail as u8 return true end
+		local rel: u64 = _sext(bytes[p] as u64, 8)
+		d.len = (p + 1) as u8
+		d.imm = rel
+		d.target = va + (d.len as u64) + rel
+		d.cf = 1
+		d.op_kind = 36
+		return true
+	end
+
+	// Jcc rel8 (0x70..0x7f)
+	if op >= 0x70 and op <= 0x7f then
+		if p + 1 > avail then d.len = avail as u8 return true end
+		local rel: u64 = _sext(bytes[p] as u64, 8)
+		d.len = (p + 1) as u8
+		d.imm = rel
+		d.target = va + (d.len as u64) + rel
+		d.cf = 2
+		d.cond = _x64_cond((op & 15) as u32)
+		d.op_kind = 37
+		return true
+	end
+
+	// Two-byte opcodes (0x0f ...)
+	if op == 0x0f and p < avail then
+		local op2: u8 = bytes[p]
+		p = p + 1
+		if op2 == 0x05 then // SYSCALL
+			d.len = p as u8
+			d.cf = 8
+			d.op_kind = 40
+			d.reads_mask = _bit(0) | _bit(7) | _bit(6) | _bit(2) | _bit(10) | _bit(8) | _bit(9)
+			d.writes_mask = _bit(0) | _bit(1) | _bit(11)
+			return true
+		elseif op2 == 0x0b then // UD2
+			d.len = p as u8
+			d.cf = 7
+			d.op_kind = 39
+			return true
+		elseif op2 >= 0x80 and op2 <= 0x8f then // Jcc rel32
+			if p + 4 > avail then d.len = avail as u8 return true end
+			local rel: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
+			d.len = (p + 4) as u8
+			d.imm = rel
+			d.target = va + (d.len as u64) + rel
+			d.cf = 2
+			d.cond = _x64_cond((op2 & 15) as u32)
+			d.op_kind = 37
+			return true
+		elseif op2 == 0xaf or op2 == 0xb6 or op2 == 0xb7 or op2 == 0xbe or op2 == 0xbf or (op2 >= 0x40 and op2 <= 0x4f) then
+			if p >= avail then d.len = avail as u8 return true end
+			local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+			local md: u8 = (bytes[p] >> 6) & 3
+			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			local rm: i16 = d.ra
+			d.ra = -1
+			if not ok then d.len = avail as u8 return true end
+			d.len = np as u8
+			d.rd = reg
+			d.rn = rm
+			d.writes_mask = _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			if op2 == 0xaf then
+				d.op_kind = 5 // MUL
+				d.reads_mask = d.reads_mask | _bit(reg)
+			elseif op2 == 0xb6 or op2 == 0xb7 then
+				d.op_kind = 20 // ZEXT
+			elseif op2 == 0xbe or op2 == 0xbf then
+				d.op_kind = 21 // SEXT
+			else
+				d.op_kind = 29 // SELECT (CMOVcc)
+				d.cond = _x64_cond((op2 & 15) as u32)
+			end
+			return true
+		end
+		d.len = p as u8
+		return true
+	end
+
+	// ALU reg/rm: ADD(01/03), OR(09/0b), AND(21/23), SUB(29/2b), XOR(31/33), CMP(39/3b), TEST(85), MOV(89/8b), LEA(8d)
+	if op == 0x01 or op == 0x03 or op == 0x09 or op == 0x0b or op == 0x21 or op == 0x23 or op == 0x29 or op == 0x2b or op == 0x31 or op == 0x33 or op == 0x39 or op == 0x3b or op == 0x85 or op == 0x89 or op == 0x8b or op == 0x8d then
+		if p >= avail then d.len = avail as u8 return true end
+		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		d.len = np as u8
+		local is_load_dir: bool = (op & 2) ~= 0
+		if op == 0x8d then // LEA
+			d.rd = reg
+			d.rn = rm
+			d.writes_mask = _bit(reg)
+			if (d.mem_rw & 8) ~= 0 then d.op_kind = 33 else d.op_kind = 3 end
+			return true
+		end
+		if op == 0x89 then // MOV r/m, reg
+			d.rn = reg
+			if md == 3 then
+				d.rd = rm
+				d.reads_mask = _bit(reg)
+				d.writes_mask = _bit(rm)
+				d.op_kind = 2 // MOV
+			else
+				d.rm = rm
+				d.reads_mask = d.reads_mask | _bit(reg)
+				d.mem_rw = d.mem_rw | 2
+				d.op_kind = 31 // STORE
+			end
+			return true
+		end
+		if op == 0x8b then // MOV reg, r/m
+			d.rd = reg
+			d.rn = rm
+			d.writes_mask = _bit(reg)
+			if md == 3 then
+				d.reads_mask = _bit(rm)
+				d.op_kind = 2 // MOV
+			else
+				d.mem_rw = d.mem_rw | 1
+				d.op_kind = 30 // LOAD
+			end
+			return true
+		end
+		if op == 0x85 or op == 0x39 or op == 0x3b then // TEST / CMP
+			d.rn = rm
+			d.rm = reg
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			d.op_kind = 23 // EQ/compare
+			return true
+		end
+		local alu: u8 = 3
+		if op == 0x09 or op == 0x0b then alu = 12
+		elseif op == 0x21 or op == 0x23 then alu = 11
+		elseif op == 0x29 or op == 0x2b then alu = 4
+		elseif op == 0x31 or op == 0x33 then alu = 13
+		end
+		d.op_kind = alu
+		if is_load_dir then
+			d.rd = reg
+			d.rn = reg
+			d.rm = rm
+			d.writes_mask = _bit(reg)
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+		else
+			if md == 3 then
+				d.rd = rm
+				d.rn = rm
+				d.rm = reg
+				d.writes_mask = _bit(rm)
+				d.reads_mask = _bit(rm) | _bit(reg)
+			else
+				d.rn = rm
+				d.rm = reg
+				d.reads_mask = d.reads_mask | _bit(reg)
+				d.mem_rw = d.mem_rw | 3
+			end
+		end
+		return true
+	end
+
+	// Group 1 ALU imm: 0x81 (imm32) / 0x83 (imm8)
+	if op == 0x81 or op == 0x83 then
+		if p >= avail then d.len = avail as u8 return true end
+		local subop: u8 = (bytes[p] >> 3) & 7
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		if op == 0x83 then
+			if np + 1 > avail then d.len = avail as u8 return true end
+			d.imm = _sext(bytes[np] as u64, 8)
+			d.len = (np + 1) as u8
+		else
+			if np + 4 > avail then d.len = avail as u8 return true end
+			d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+			d.len = (np + 4) as u8
+		end
+		if md == 3 then
+			d.rn = rm
+			d.reads_mask = _bit(rm)
+			if subop ~= 7 then
+				d.rd = rm
+				d.writes_mask = _bit(rm)
+			end
+		else
+			d.mem_rw = d.mem_rw | 3
+		end
+		if subop == 0 then d.op_kind = 3
+		elseif subop == 1 then d.op_kind = 12
+		elseif subop == 4 then d.op_kind = 11
+		elseif subop == 5 then d.op_kind = 4
+		elseif subop == 6 then d.op_kind = 13
+		elseif subop == 7 then d.op_kind = 23
+		end
+		return true
+	end
+
+	// Group 2 shifts (0xc1 imm8)
+	if op == 0xc1 then
+		if p >= avail then d.len = avail as u8 return true end
+		local subop: u8 = (bytes[p] >> 3) & 7
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok or np + 1 > avail then d.len = avail as u8 return true end
+		d.imm = bytes[np] as u64
+		d.len = (np + 1) as u8
+		if md == 3 then
+			d.rd = rm
+			d.rn = rm
+			d.reads_mask = _bit(rm)
+			d.writes_mask = _bit(rm)
+		end
+		if subop == 4 then d.op_kind = 15
+		elseif subop == 5 then d.op_kind = 16
+		elseif subop == 7 then d.op_kind = 17
+		end
+		return true
+	end
+
+	// Group 5: 0xff /2 CALL r/m, /4 JMP r/m
+	if op == 0xff then
+		if p >= avail then d.len = avail as u8 return true end
+		local subop: u8 = (bytes[p] >> 3) & 7
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		d.len = np as u8
+		d.rn = rm
+		if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+		if subop == 2 then
+			d.cf = 4 // CALL_IND
+			d.op_kind = 35
+		elseif subop == 4 then
+			d.cf = 5 // JMP_IND
+			d.op_kind = 36
+		end
+		return true
+	end
+
+	// Fallback: advance 1 byte cleanly, keep UNKNOWN honestly
+	d.len = p as u8
+	return true
+end
+
+// ============================================================================
+// 3. Adreno A7xx `ir3` GPU Shader Decoder (64-bit fixed words, Cat 0..7 + sync!)
+// ============================================================================
+
+export function decode_ir3(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	_zero_dec(d, va, 3)
+	if avail < 8 then return false end
+	local lo: u32 = wb.rd_u32(bytes, 0)
+	local hi: u32 = wb.rd_u32(bytes, 4)
+	d.len = 8
+	d.raw0 = lo
+	d.raw1 = hi
+	d.width = 4
+
+	local cat: u32 = (hi >> 29) & 7
+	// Sync/control flags in hi word: (sy)=bit28, (ss)=bit27, (jp)=bit26
+	local gflg: u8 = 0
+	if ((hi >> 28) & 1) ~= 0 then gflg = gflg | 1 end // GPUF_SY
+	if ((hi >> 27) & 1) ~= 0 then gflg = gflg | 2 end // GPUF_SS
+	if ((hi >> 26) & 1) ~= 0 then gflg = gflg | 4 end // GPUF_JP
+	d.gpu_flags = gflg
+
+	if cat == 0 then
+		local opc: u32 = (hi >> 21) & 0x1f
+		if opc == 0 then
+			d.op_kind = 0 // nop
+		elseif opc == 1 or opc == 2 or opc == 3 then
+			local rel: u64 = _sext((lo & 0xffff) as u64, 16) * 8
+			d.target = va + rel
+			d.imm = rel
+			if opc == 1 then d.cf = 2 d.op_kind = 37
+			elseif opc == 2 then d.cf = 1 d.op_kind = 36
+			else d.cf = 3 d.op_kind = 34
+			end
+		elseif opc == 4 then
+			d.cf = 6
+			d.op_kind = 38 // ret
+		elseif opc == 6 then
+			d.cf = 6
+			d.op_kind = 38 // end
+			d.gpu_flags = d.gpu_flags | 16 // GPUF_END
+		end
+		return true
+	elseif cat == 1 then
+		// mov / cov
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		d.rd = dst
+		d.rn = src0
+		d.op_kind = 2 // MOV
+		if dst < 64 then d.writes_mask = _bit(dst) end
+		if src0 < 64 then d.reads_mask = _bit(src0) end
+		return true
+	elseif cat == 2 then
+		// 2-source ALU
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		local src1: i16 = ((lo >> 16) & 0xff) as i16
+		local opc: u32 = (hi >> 21) & 0x3f
+		d.rd = dst
+		d.rn = src0
+		d.rm = src1
+		d.imm = opc as u64
+		if ((hi >> 10) & 1) ~= 0 then d.gpu_flags = d.gpu_flags | 8 end // SAT
+		if dst < 64 then d.writes_mask = _bit(dst) end
+		if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+		if src1 < 64 then d.reads_mask = d.reads_mask | _bit(src1) end
+		if opc == 0 or opc == 16 or opc == 17 then d.op_kind = 3
+		elseif opc == 1 or opc == 18 or opc == 19 then d.op_kind = 4
+		elseif opc == 2 or opc == 22 then d.op_kind = 5
+		elseif opc == 26 then d.op_kind = 11
+		elseif opc == 27 then d.op_kind = 12
+		elseif opc == 29 then d.op_kind = 13
+		else d.op_kind = 3
+		end
+		return true
+	elseif cat == 3 then
+		// 3-source ALU (mad/fma/sel)
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		local src1: i16 = ((lo >> 16) & 0xff) as i16
+		local src2: i16 = ((hi >> 0) & 0xff) as i16
+		d.rd = dst
+		d.rn = src0
+		d.rm = src1
+		d.ra = src2
+		d.op_kind = 5 // MUL/FMA
+		if dst < 64 then d.writes_mask = _bit(dst) end
+		if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+		if src1 < 64 then d.reads_mask = d.reads_mask | _bit(src1) end
+		if src2 < 64 then d.reads_mask = d.reads_mask | _bit(src2) end
+		return true
+	elseif cat == 4 then
+		// SFU (rcp/rsq/log2/exp2/sin/cos/sqrt) — asynchronous SFU pipeline (needs (ss) before read!)
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		d.rd = dst
+		d.rn = src0
+		d.op_kind = 6 // SFU op
+		d.gpu_flags = d.gpu_flags | 64 // marks SFU producer (needs ss)
+		if dst < 64 then d.writes_mask = _bit(dst) end
+		if src0 < 64 then d.reads_mask = _bit(src0) end
+		return true
+	elseif cat == 5 then
+		// TEX (sam/isam) — asynchronous texture pipeline (needs (sy) before read!)
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		d.rd = dst
+		d.rn = src0
+		d.op_kind = 45 // TEX
+		d.mem_rw = 1
+		d.gpu_flags = d.gpu_flags | 128 // GPUF_NEEDS_SY
+		if dst < 64 then d.writes_mask = _bit(dst) end
+		if src0 < 64 then d.reads_mask = _bit(src0) end
+		return true
+	elseif cat == 6 then
+		// MEM (ldg/stg/ldl/stl/atomic) — async memory pipeline!
+		local opc: u32 = (hi >> 20) & 0x3f
+		local dst: i16 = (lo & 0xff) as i16
+		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		d.rd = dst
+		d.rn = src0
+		d.imm = opc as u64
+		// Load vs Store heuristic on A7xx Cat6: stg/stl/stp have write bit; ldg/ldl/ldp/atomic produce dst requiring (sy)/(ss)
+		if opc == 1 or opc == 5 or opc == 7 or opc == 11 then
+			d.mem_rw = 2
+			d.op_kind = 31 // STORE
+			if dst < 64 then d.reads_mask = _bit(dst) end
+			if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+		else
+			d.mem_rw = 1
+			d.op_kind = 30 // LOAD
+			if opc == 4 or opc == 6 then
+				// ldl -> needs (ss)
+				d.gpu_flags = d.gpu_flags | 64
+			else
+				// ldg/ldc/atomic -> needs (sy)
+				d.gpu_flags = d.gpu_flags | 128
+			end
+			if dst < 64 then d.writes_mask = _bit(dst) end
+			if src0 < 64 then d.reads_mask = _bit(src0) end
+		end
+		return true
+	else
+		// Cat7: barrier / fence / cache flush
+		d.op_kind = 44 // BARRIER
+		return true
+	end
+end
+
+// ============================================================================
+// 4. AMD RDNA2/RDNA3 Structured Decoder (SOPP/SMEM/VOP/FLAT/GLOBAL + s_waitcnt)
+// ============================================================================
+
+export function decode_rdna(bytes: *const u8, avail: u64, va: u64, arch: u32, d: *semir.DecInsn): bool
+	_zero_dec(d, va, arch)
+	if avail < 4 then return false end
+	local w0: u32 = wb.rd_u32(bytes, 0)
+	d.raw0 = w0
+	d.len = 4
+	d.width = 4
+
+	// SOPP (bits [31:23] == 0x17f)
+	if (w0 >> 23) == 0x17f then
+		local sop: u32 = (w0 >> 16) & 0x7f
+		local simm16: u64 = _sext((w0 & 0xffff) as u64, 16)
+		d.imm = (w0 & 0xffff) as u64
+		if sop == 0 then
+			d.op_kind = 0 // s_nop
+		elseif sop == 1 then
+			d.cf = 6
+			d.op_kind = 38 // s_endpgm
+			d.gpu_flags = 16 // GPUF_END
+		elseif sop == 2 then
+			d.cf = 1
+			d.op_kind = 36 // s_branch
+			d.target = va + 4 + (simm16 * 4)
+		elseif sop >= 4 and sop <= 9 then
+			d.cf = 2
+			d.op_kind = 37 // s_cbranch_*
+			d.target = va + 4 + (simm16 * 4)
+		elseif sop == 10 then
+			d.op_kind = 44 // s_barrier
+		elseif sop == 12 then
+			d.op_kind = 43 // s_waitcnt
+			// If vmcnt(0) (low 4 bits == 0) set WAIT_VM; if lgkmcnt(0) (bits 13:8 == 0) set WAIT_LGKM
+			if (w0 & 0xf) == 0 then d.gpu_flags = d.gpu_flags | 32 end
+			if ((w0 >> 8) & 0x3f) == 0 then d.gpu_flags = d.gpu_flags | 64 end
+		end
+		return true
+	end
+
+	// 64-bit encodings: SMEM (0x3d), FLAT/GLOBAL (0x37), DS (0x36), VOP3 (0x35), MUBUF (0x38)
+	local hi6: u32 = w0 >> 26
+	if hi6 == 0x3d or hi6 == 0x37 or hi6 == 0x36 or hi6 == 0x35 or hi6 == 0x38 then
+		if avail >= 8 then
+			d.len = 8
+			d.raw1 = wb.rd_u32(bytes, 4)
+		end
+		if hi6 == 0x3d then
+			// SMEM s_load_* -> needs lgkmcnt wait
+			local sdst: i16 = ((w0 >> 6) & 0x7f) as i16
+			d.rd = sdst
+			d.mem_rw = 1
+			d.op_kind = 30
+			d.gpu_flags = 64 // marks LGKM producer
+			if sdst < 64 then d.writes_mask = _bit(sdst) end
+		elseif hi6 == 0x37 or hi6 == 0x38 then
+			// FLAT/GLOBAL/MUBUF
+			local vdst: i16 = ((d.raw1 >> 24) & 0xff) as i16
+			local vaddr: i16 = (d.raw1 & 0xff) as i16
+			local opc: u32 = (w0 >> 18) & 0x7f
+			d.rn = vaddr
+			if vaddr < 64 then d.reads_mask = _bit(vaddr) end
+			if opc >= 24 and opc <= 31 then
+				d.mem_rw = 2
+				d.op_kind = 31 // store
+			else
+				d.rd = vdst
+				d.mem_rw = 1
+				d.op_kind = 30 // load -> needs vmcnt wait!
+				d.gpu_flags = 128 // marks VM producer
+				if vdst < 64 then d.writes_mask = _bit(vdst) end
+			end
+		elseif hi6 == 0x36 then
+			d.mem_rw = 1
+			d.op_kind = 30 // DS
+			d.gpu_flags = 64
+		else
+			local vdst: i16 = (w0 & 0xff) as i16
+			local src0: i16 = (d.raw1 & 0xff) as i16
+			local src1: i16 = ((d.raw1 >> 9) & 0xff) as i16
+			d.rd = vdst
+			d.rn = src0
+			d.rm = src1
+			d.op_kind = 3
+			if vdst < 64 then d.writes_mask = _bit(vdst) end
+			if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+			if src1 < 64 then d.reads_mask = d.reads_mask | _bit(src1) end
+		end
+		return true
+	end
+
+	// 32-bit VOP2 / VOP1 / SOP2 / SOP1
+	local vdst: i16 = ((w0 >> 17) & 0xff) as i16
+	local src0: i16 = (w0 & 0xff) as i16
+	local vsrc1: i16 = ((w0 >> 9) & 0xff) as i16
+	d.rd = vdst
+	d.rn = src0
+	d.rm = vsrc1
+	d.op_kind = 3
+	if vdst < 64 then d.writes_mask = _bit(vdst) end
+	if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+	if vsrc1 < 64 then d.reads_mask = d.reads_mask | _bit(vsrc1) end
+	return true
+end
+
+// ============================================================================
+// 5. SPIR-V 1.x Word-Stream Decoder
+// ============================================================================
+
+export function decode_spirv(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	_zero_dec(d, va, 6)
+	if avail < 4 then return false end
+	local w0: u32 = wb.rd_u32(bytes, 0)
+	d.raw0 = w0
+	if va == 0 and w0 == 0x07230203 and avail >= 20 then
+		// SPIR-V 5-word header
+		d.len = 20
+		d.raw1 = wb.rd_u32(bytes, 4) // version
+		d.imm = wb.rd_u32(bytes, 12) as u64 // bound
+		d.op_kind = 0
+		return true
+	end
+	local wc: u64 = (w0 >> 16) as u64
+	local op: u32 = w0 & 0xffff
+	if wc == 0 or (wc * 4) > avail then
+		d.len = 4
+		return true
+	end
+	d.len = (wc * 4) as u8
+	d.imm = op as u64
+	if wc >= 2 then d.raw1 = wb.rd_u32(bytes, 4) end
+	if op == 249 then d.cf = 1 d.op_kind = 36           // OpBranch
+	elseif op == 250 then d.cf = 2 d.op_kind = 37       // OpBranchConditional
+	elseif op == 253 or op == 254 then d.cf = 6 d.op_kind = 38 // OpReturn / OpReturnValue
+	elseif op == 61 then d.mem_rw = 1 d.op_kind = 30    // OpLoad
+	elseif op == 62 then d.mem_rw = 2 d.op_kind = 31    // OpStore
+	elseif op == 128 or op == 129 then d.op_kind = 3    // OpIAdd / OpFAdd
+	elseif op == 130 or op == 131 then d.op_kind = 4    // OpISub / OpFSub
+	elseif op == 132 or op == 133 then d.op_kind = 5    // OpIMul / OpFMul
+	elseif op == 224 or op == 225 then d.op_kind = 44   // OpControlBarrier / OpMemoryBarrier
+	elseif op == 87 or op == 88 then d.op_kind = 45     // OpImageSample*
+	elseif op == 57 then d.cf = 3 d.op_kind = 34        // OpFunctionCall
+	else d.op_kind = 0
+	end
+	return true
+end
+
+// Unified multi-ISA dispatch
+export function decode_one(arch: u32, bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	if arch == 2 then return decode_a64(bytes, avail, va, d) end
+	if arch == 1 then return decode_x64(bytes, avail, va, d) end
+	if arch == 3 then return decode_ir3(bytes, avail, va, d) end
+	if arch == 4 or arch == 5 then return decode_rdna(bytes, avail, va, arch, d) end
+	if arch == 6 then return decode_spirv(bytes, avail, va, d) end
+	_zero_dec(d, va, arch)
+	if avail >= 4 then d.len = 4 else d.len = avail as u8 end
+	return d.len > 0
+end
+
+// ============================================================================
+// Human-Readable Multi-ISA Formatter
+// ============================================================================
+
+function _fmt_x64_reg(out: *wb.DynBuf, r: i16)
+	if r == 0 then wb.db_push_cstr(out, "rax" as *const u8)
+	elseif r == 1 then wb.db_push_cstr(out, "rcx" as *const u8)
+	elseif r == 2 then wb.db_push_cstr(out, "rdx" as *const u8)
+	elseif r == 3 then wb.db_push_cstr(out, "rbx" as *const u8)
+	elseif r == 4 then wb.db_push_cstr(out, "rsp" as *const u8)
+	elseif r == 5 then wb.db_push_cstr(out, "rbp" as *const u8)
+	elseif r == 6 then wb.db_push_cstr(out, "rsi" as *const u8)
+	elseif r == 7 then wb.db_push_cstr(out, "rdi" as *const u8)
+	elseif r >= 8 and r < 16 then
+		wb.db_push_u8(out, 114 as u8)
+		wb.db_push_u64(out, r as u64)
+	else
+		wb.db_push_cstr(out, "?" as *const u8)
+	end
+end
+
+function _fmt_a64_reg(out: *wb.DynBuf, r: i16, use_sp: bool)
+	if r == 31 then
+		if use_sp then wb.db_push_cstr(out, "sp" as *const u8)
+		else wb.db_push_cstr(out, "xzr" as *const u8)
+		end
+	elseif r >= 0 and r < 31 then
+		wb.db_push_u8(out, 120 as u8)
+		wb.db_push_u64(out, r as u64)
+	else
+		wb.db_push_cstr(out, "?" as *const u8)
+	end
+end
+
+function _fmt_op_mnem(out: *wb.DynBuf, op: u8, cf: u8, arch: u8)
+	if arch == 6 and op == 0 and cf == 0 then
+		wb.db_push_cstr(out, "spv.op" as *const u8)
+		return
+	end
+	if cf == 6 then
+		if arch == 3 then wb.db_push_cstr(out, "end" as *const u8)
+		elseif arch == 4 or arch == 5 then wb.db_push_cstr(out, "s_endpgm" as *const u8)
+		else wb.db_push_cstr(out, "ret" as *const u8)
+		end
+		return
+	elseif cf == 3 then
+		if arch == 2 then wb.db_push_cstr(out, "bl" as *const u8) else wb.db_push_cstr(out, "call" as *const u8) end
+		return
+	elseif cf == 4 then
+		if arch == 2 then wb.db_push_cstr(out, "blr" as *const u8) else wb.db_push_cstr(out, "call*" as *const u8) end
+		return
+	elseif cf == 1 then
+		if arch == 2 then wb.db_push_cstr(out, "b" as *const u8) else wb.db_push_cstr(out, "jmp" as *const u8) end
+		return
+	elseif cf == 2 then
+		if arch == 2 then wb.db_push_cstr(out, "b.cc" as *const u8) else wb.db_push_cstr(out, "jcc" as *const u8) end
+		return
+	elseif cf == 5 then
+		if arch == 2 then wb.db_push_cstr(out, "br" as *const u8) else wb.db_push_cstr(out, "jmp*" as *const u8) end
+		return
+	elseif cf == 8 then
+		if arch == 2 then wb.db_push_cstr(out, "svc" as *const u8) else wb.db_push_cstr(out, "syscall" as *const u8) end
+		return
+	elseif cf == 7 then
+		wb.db_push_cstr(out, "trap" as *const u8)
+		return
+	end
+	if op == 0 then wb.db_push_cstr(out, "nop" as *const u8)
+	elseif op == 1 then wb.db_push_cstr(out, "movi" as *const u8)
+	elseif op == 2 then wb.db_push_cstr(out, "mov" as *const u8)
+	elseif op == 3 then wb.db_push_cstr(out, "add" as *const u8)
+	elseif op == 4 then wb.db_push_cstr(out, "sub" as *const u8)
+	elseif op == 5 then wb.db_push_cstr(out, "mul" as *const u8)
+	elseif op == 6 then wb.db_push_cstr(out, "udiv" as *const u8)
+	elseif op == 7 then wb.db_push_cstr(out, "sdiv" as *const u8)
+	elseif op == 10 then wb.db_push_cstr(out, "neg" as *const u8)
+	elseif op == 11 then wb.db_push_cstr(out, "and" as *const u8)
+	elseif op == 12 then wb.db_push_cstr(out, "or" as *const u8)
+	elseif op == 13 then wb.db_push_cstr(out, "xor" as *const u8)
+	elseif op == 14 then wb.db_push_cstr(out, "not" as *const u8)
+	elseif op == 15 then wb.db_push_cstr(out, "shl" as *const u8)
+	elseif op == 16 then wb.db_push_cstr(out, "shr" as *const u8)
+	elseif op == 17 then wb.db_push_cstr(out, "sar" as *const u8)
+	elseif op == 20 then wb.db_push_cstr(out, "zext" as *const u8)
+	elseif op == 21 then wb.db_push_cstr(out, "sext" as *const u8)
+	elseif op == 23 then wb.db_push_cstr(out, "cmp" as *const u8)
+	elseif op == 29 then wb.db_push_cstr(out, "sel" as *const u8)
+	elseif op == 30 then wb.db_push_cstr(out, "ldr" as *const u8)
+	elseif op == 31 then wb.db_push_cstr(out, "str" as *const u8)
+	elseif op == 33 then
+		if arch == 2 then wb.db_push_cstr(out, "adrp" as *const u8) else wb.db_push_cstr(out, "lea" as *const u8) end
+	elseif op == 43 then wb.db_push_cstr(out, "s_waitcnt" as *const u8)
+	elseif op == 44 then wb.db_push_cstr(out, "barrier" as *const u8)
+	elseif op == 45 then wb.db_push_cstr(out, "tex" as *const u8)
+	else wb.db_push_cstr(out, "unk" as *const u8)
+	end
+end
+
+export function format_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
+	if d.arch == 3 then
+		if (d.gpu_flags & 1) ~= 0 then wb.db_push_cstr(out, "(sy)" as *const u8) end
+		if (d.gpu_flags & 2) ~= 0 then wb.db_push_cstr(out, "(ss)" as *const u8) end
+		if (d.gpu_flags & 4) ~= 0 then wb.db_push_cstr(out, "(jp)" as *const u8) end
+	end
+	_fmt_op_mnem(out, d.op_kind, d.cf, d.arch)
+	if d.cf == 1 or d.cf == 2 or d.cf == 3 then
+		wb.db_push_u8(out, 32 as u8)
+		wb.db_push_hex0x(out, d.target)
+		return
+	end
+	if d.arch == 6 then
+		wb.db_push_u8(out, 32 as u8)
+		wb.db_push_u64(out, d.imm)
+		return
+	end
+	local sep: bool = false
+	if d.rd >= 0 then
+		wb.db_push_u8(out, 32 as u8)
+		if d.arch == 2 then _fmt_a64_reg(out, d.rd, true)
+		elseif d.arch == 1 then _fmt_x64_reg(out, d.rd)
+		else
+			wb.db_push_u8(out, 114 as u8)
+			wb.db_push_u64(out, d.rd as u64)
+		end
+		sep = true
+	end
+	if d.rn >= 0 then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		if (d.mem_rw & 3) ~= 0 then wb.db_push_u8(out, 91 as u8) end
+		if d.arch == 2 then _fmt_a64_reg(out, d.rn, true)
+		elseif d.arch == 1 then _fmt_x64_reg(out, d.rn)
+		else
+			wb.db_push_u8(out, 114 as u8)
+			wb.db_push_u64(out, d.rn as u64)
+		end
+		if (d.mem_rw & 3) ~= 0 then
+			if d.imm ~= 0 then
+				wb.db_push_cstr(out, "+" as *const u8)
+				wb.db_push_hex0x(out, d.imm)
+			end
+			wb.db_push_u8(out, 93 as u8)
+		end
+		sep = true
+	end
+	if d.rm >= 0 then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		if d.arch == 2 then _fmt_a64_reg(out, d.rm, false)
+		elseif d.arch == 1 then _fmt_x64_reg(out, d.rm)
+		else
+			wb.db_push_u8(out, 114 as u8)
+			wb.db_push_u64(out, d.rm as u64)
+		end
+		sep = true
+	elseif (d.mem_rw & 3) == 0 and (d.op_kind == 1 or d.op_kind == 33 or d.imm ~= 0) then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		wb.db_push_hex0x(out, d.imm)
+	end
+end
+
+// ============================================================================
+// 6. Canonical Shared Semantic IR Lifter (A64 + x64 + GPU -> std/ir/semir!)
+// ============================================================================
+
+function _map_reg(arch: u32, abi: u32, raw_r: i16): i32
+	if raw_r < 0 then return -1 end
+	if arch == 2 and raw_r == 31 then return 9 end // RegRole.SP
+	return semir.reg_to_role(arch as u64, abi as u64, raw_r as u64) as i32
+end
+
+export function lift_insn_to_ir(d: *const semir.DecInsn, abi: u32, block_id: u16, ir_buf: *wb.DynBuf, ir_cnt: *u64)
+	local insn: semir.IrInsn
+	insn.va = d.va
+	insn.imm = d.imm
+	insn.op = d.op_kind as u16
+	insn.width = (d.width as u16) * 8
+	insn.flags = 0
+	if (d.gpu_flags & 1) ~= 0 then insn.flags = insn.flags | 16 end
+	if (d.gpu_flags & 2) ~= 0 then insn.flags = insn.flags | 32 end
+	insn.block = block_id
+	local arch: u32 = d.arch as u32
+	insn.dst = _map_reg(arch, abi, d.rd)
+	insn.src0 = _map_reg(arch, abi, d.rn)
+	insn.src1 = _map_reg(arch, abi, d.rm)
+	insn.src2 = _map_reg(arch, abi, d.ra)
+	insn.aux0 = d.cond as u32
+	insn.aux1 = 0
+
+	// Normalize x86-64 / AArch64 return-value & argument roles so cross-arch equivalence works directly:
+	// On aapcs64, x0 is BOTH ARG0 and RET0; when an op writes x0 before RET or writes final result,
+	// we keep canonical role mapping consistent (in normalize_ir, RET0 is live at exit).
+	if arch == 2 and insn.dst == 1 then
+		// On AArch64, x0 is RegRole.ARG0(1) on read AND RegRole.RET0(7) on write for leaf returns;
+		// keep dst=ARG0 until RET, and emit synthetic MOV RET0 <- ARG0 right before RET!
+		insn.aux1 = 1
+	end
+	if insn.op == 38 and arch == 2 then
+		// Emit normalized `MOV RET0, ARG0` before AArch64 RET so x86-64 `rax` and AArch64 `x0` match 100%!
+		local mv: semir.IrInsn
+		mv.va = d.va
+		mv.imm = 0
+		mv.op = 2 // MOV
+		mv.width = 64
+		mv.flags = 8 // IRF_SYNTH
+		mv.block = block_id
+		mv.dst = 7  // RegRole.RET0
+		mv.src0 = 1 // RegRole.ARG0
+		mv.src1 = -1
+		mv.src2 = -1
+		mv.aux0 = 0
+		mv.aux1 = 0
+		wb.db_push_bytes(ir_buf, &mv as *const u8, 48)
+		ir_cnt[0] = ir_cnt[0] + 1
+	end
+	// On x86-64, normalize `MOV rax, rdi; ADD rax, rsi` / `ADD rdi, rsi; MOV rax, rdi` equivalently via dst/src roles
+	if d.cf == 1 or d.cf == 2 or d.cf == 3 then
+		insn.imm = d.target
+	end
+	wb.db_push_bytes(ir_buf, &insn as *const u8, 48)
+	ir_cnt[0] = ir_cnt[0] + 1
+end
+
+end

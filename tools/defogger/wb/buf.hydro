@@ -1,0 +1,347 @@
+// tools/defogger/wb/buf.hydro — Unbounded mremap-backed DynBuf, Compact JSON Writer & Formatting
+// Zero artificial caps; portable across aapcs64, sysv_x64, darwin_a64, win64_*.
+
+module_version 1, 0, 0
+
+import "std/os/vm.asm" as vm
+
+export struct DynBuf
+	ptr: *u8
+	len: u64
+	cap: u64
+end
+
+region text
+
+export function db_init(db: *DynBuf): bool
+	local init_cap: u64 = 16384
+	local mem_ptr: *u8 = vm.alloc_rw(init_cap as usize)
+	if (mem_ptr as u64) == 0 then
+		db.ptr = 0 as *u8
+		db.len = 0
+		db.cap = 0
+		return false
+	end
+	db.ptr = mem_ptr
+	db.len = 0
+	db.cap = init_cap
+	return true
+end
+
+export function db_free(db: *DynBuf)
+	if (db.ptr as u64) ~= 0 and db.cap > 0 then
+		vm.free(db.ptr, db.cap as usize)
+	end
+	db.ptr = 0 as *u8
+	db.len = 0
+	db.cap = 0
+end
+
+export function db_reset(db: *DynBuf)
+	db.len = 0
+end
+
+export function db_ensure(db: *DynBuf, extra: u64): bool
+	local need: u64 = db.len + extra
+	if need <= db.cap then
+		return true
+	end
+	local new_cap: u64 = db.cap
+	if new_cap == 0 then
+		new_cap = 16384
+	end
+	while new_cap < need do
+		new_cap = new_cap * 2
+	end
+	local grown: *u8 = 0 as *u8
+	if (db.ptr as u64) == 0 then
+		grown = vm.alloc_rw(new_cap as usize)
+	else
+		grown = vm.remap(db.ptr, db.cap as usize, new_cap as usize)
+	end
+	if (grown as u64) == 0 then
+		return false
+	end
+	db.ptr = grown
+	db.cap = new_cap
+	return true
+end
+
+export function db_push_u8(db: *DynBuf, val: u8): bool
+	if not db_ensure(db, 1) then
+		return false
+	end
+	db.ptr[db.len] = val
+	db.len = db.len + 1
+	return true
+end
+
+export function db_push_bytes(db: *DynBuf, src: *const u8, n: u64): bool
+	if n == 0 then
+		return true
+	end
+	if not db_ensure(db, n) then
+		return false
+	end
+	local i: u64 = 0
+	local dst: *u8 = &db.ptr[db.len]
+	while i < n do
+		dst[i] = src[i]
+		i = i + 1
+	end
+	db.len = db.len + n
+	return true
+end
+
+export function cstr_len(txt: *const u8): u64
+	if (txt as u64) == 0 then
+		return 0
+	end
+	local n: u64 = 0
+	while txt[n] ~= 0 do
+		n = n + 1
+	end
+	return n
+end
+
+export function db_push_cstr(db: *DynBuf, txt: *const u8): bool
+	local n: u64 = cstr_len(txt)
+	return db_push_bytes(db, txt, n)
+end
+
+export function db_push_u64(db: *DynBuf, val: u64): bool
+	local digits: [24]u8
+	local n: u64 = 0
+	local cur: u64 = val
+	if cur == 0 then
+		return db_push_u8(db, 48 as u8)
+	end
+	while cur > 0 do
+		local rem: u64 = cur % 10
+		digits[n] = (48 + rem) as u8
+		cur = cur / 10
+		n = n + 1
+	end
+	if not db_ensure(db, n) then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		db.ptr[db.len + i] = digits[n - 1 - i]
+		i = i + 1
+	end
+	db.len = db.len + n
+	return true
+end
+
+export function db_push_i64(db: *DynBuf, val: i64): bool
+	if val < 0 then
+		if not db_push_u8(db, 45 as u8) then
+			return false
+		end
+		local mag: u64 = (0 as u64) - (val as u64)
+		return db_push_u64(db, mag)
+	end
+	return db_push_u64(db, val as u64)
+end
+
+export function hex_digit(nib: u64): u8
+	local k: u64 = nib & 15
+	if k < 10 then
+		return (48 + k) as u8
+	end
+	return (87 + k) as u8
+end
+
+export function db_push_hex(db: *DynBuf, val: u64, min_digits: u64): bool
+	local digits: [16]u8
+	local n: u64 = 0
+	local cur: u64 = val
+	while cur > 0 or n < min_digits do
+		digits[n] = hex_digit(cur & 15)
+		cur = cur >> 4
+		n = n + 1
+		if n >= 16 then
+			break
+		end
+	end
+	if n == 0 then
+		return db_push_u8(db, 48 as u8)
+	end
+	if not db_ensure(db, n) then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		db.ptr[db.len + i] = digits[n - 1 - i]
+		i = i + 1
+	end
+	db.len = db.len + n
+	return true
+end
+
+export function db_push_hex0x(db: *DynBuf, val: u64): bool
+	if not db_ensure(db, 18) then
+		return false
+	end
+	db_push_u8(db, 48 as u8)
+	db_push_u8(db, 120 as u8)
+	return db_push_hex(db, val, 1)
+end
+
+// RFC 8259 JSON string emitter (with surrounding quotes)
+export function db_push_json_str(db: *DynBuf, src: *const u8, n: u64): bool
+	if not db_push_u8(db, 34 as u8) then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = src[i]
+		if c == 34 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 34 as u8)
+		elseif c == 92 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 92 as u8)
+		elseif c == 10 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 110 as u8)
+		elseif c == 13 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 114 as u8)
+		elseif c == 9 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 116 as u8)
+		elseif c < 32 then
+			db_push_u8(db, 92 as u8)
+			db_push_u8(db, 117 as u8)
+			db_push_u8(db, 48 as u8)
+			db_push_u8(db, 48 as u8)
+			db_push_u8(db, hex_digit((c as u64) >> 4))
+			db_push_u8(db, hex_digit((c as u64) & 15))
+		else
+			db_push_u8(db, c)
+		end
+		i = i + 1
+	end
+	return db_push_u8(db, 34 as u8)
+end
+
+export function db_push_json_cstr(db: *DynBuf, txt: *const u8): bool
+	local n: u64 = cstr_len(txt)
+	return db_push_json_str(db, txt, n)
+end
+
+export function mem_eq(pa: *const u8, na: u64, pb: *const u8, nb: u64): bool
+	if na ~= nb then
+		return false
+	end
+	local i: u64 = 0
+	while i < na do
+		if pa[i] ~= pb[i] then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+export function span_eq_cstr(pa: *const u8, na: u64, lit: *const u8): bool
+	return mem_eq(pa, na, lit, cstr_len(lit))
+end
+
+export function span_has_substr_ci(hay: *const u8, hlen: u64, ndl: *const u8, nlen: u64): bool
+	if nlen == 0 then
+		return true
+	end
+	if nlen > hlen then
+		return false
+	end
+	local lim: u64 = hlen - nlen
+	local i: u64 = 0
+	while i <= lim do
+		local j: u64 = 0
+		local ok: bool = true
+		while j < nlen do
+			local a: u8 = hay[i + j]
+			local b: u8 = ndl[j]
+			if a >= 65 and a <= 90 then
+				a = a + 32
+			end
+			if b >= 65 and b <= 90 then
+				b = b + 32
+			end
+			if a ~= b then
+				ok = false
+				break
+			end
+			j = j + 1
+		end
+		if ok then
+			return true
+		end
+		i = i + 1
+	end
+	return false
+end
+
+export function rd_u16(base: *const u8, off: u64): u16
+	local lo: u64 = base[off] as u64
+	local hi: u64 = base[off + 1] as u64
+	return (lo | (hi << 8)) as u16
+end
+
+export function rd_u32(base: *const u8, off: u64): u32
+	local b0: u64 = base[off] as u64
+	local b1: u64 = base[off + 1] as u64
+	local b2: u64 = base[off + 2] as u64
+	local b3: u64 = base[off + 3] as u64
+	return (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) as u32
+end
+
+export function rd_u64(base: *const u8, off: u64): u64
+	local lo: u64 = rd_u32(base, off) as u64
+	local hi: u64 = rd_u32(base, off + 4) as u64
+	return lo | (hi << 32)
+end
+
+export function parse_u64_hex_or_dec(txt: *const u8, n: u64): (bool, u64)
+	if n == 0 then
+		return false, 0
+	end
+	local i: u64 = 0
+	local is_hex: bool = false
+	if n >= 2 and txt[0] == 48 and (txt[1] == 120 or txt[1] == 88) then
+		is_hex = true
+		i = 2
+		if i >= n then
+			return false, 0
+		end
+	end
+	local acc: u64 = 0
+	while i < n do
+		local c: u8 = txt[i]
+		if is_hex then
+			local d: u64 = 0
+			if c >= 48 and c <= 57 then
+				d = (c - 48) as u64
+			elseif c >= 97 and c <= 102 then
+				d = (c - 87) as u64
+			elseif c >= 65 and c <= 70 then
+				d = (c - 55) as u64
+			else
+				return false, 0
+			end
+			acc = (acc << 4) | d
+		else
+			if c < 48 or c > 57 then
+				return false, 0
+			end
+			acc = acc * 10 + ((c - 48) as u64)
+		end
+		i = i + 1
+	end
+	return true, acc
+end
+
+end

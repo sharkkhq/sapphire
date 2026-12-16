@@ -1,0 +1,783 @@
+// tools/defogger/wb/loader.hydro — Zero-Copy Portable Binary & Sidecar Loader
+// Supports ELF64 (+ ET_CORE NT_PRSTATUS), PE32+, Mach-O 64, EXE1, SPIR-V, .defogger (DFGR v1), and raw blobs.
+// Zero artificial caps (all section/symbol/string/contract tables live in mremap-backed DynBufs).
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+
+// Binary container format IDs
+export const FMT_RAW:     u32 = 0
+export const FMT_ELF64:   u32 = 1
+export const FMT_ELFCORE: u32 = 2
+export const FMT_PE64:    u32 = 3
+export const FMT_MACHO64: u32 = 4
+export const FMT_EXE1:    u32 = 5
+export const FMT_SPIRV:   u32 = 6
+
+// Section permissions
+export const PERM_R: u32 = 1
+export const PERM_W: u32 = 2
+export const PERM_X: u32 = 4
+
+// Symbol kinds
+export const SYM_UNKNOWN: u32 = 0
+export const SYM_FUNC:    u32 = 1
+export const SYM_OBJECT:  u32 = 2
+export const SYM_EXPORT:  u32 = 3
+export const SYM_IMPORT:  u32 = 4
+export const SYM_CONTRACT: u32 = 5
+
+export struct ImgSection
+	va:       u64
+	file_off: u64
+	file_sz:  u64
+	mem_sz:   u64
+	perms:    u32
+	name_off: u32 // offset into Image.str_pool (NUL-terminated)
+end
+
+export struct ImgSymbol
+	va:       u64
+	size:     u64
+	name_off: u32 // offset into Image.str_pool
+	kind:     u32
+	clobbers: u64 // optional contract clobber mask (from .defogger)
+	stack_max: u32
+	has_contract: u32
+end
+
+export struct ImgString
+	va:       u64
+	file_off: u64
+	len:      u32
+	sec_idx:  u32
+end
+
+export struct CoreState
+	valid:    u32
+	signal:   u32
+	fault_pc: u64
+	fault_sp: u64
+	fault_fp: u64
+	fault_lr: u64
+	regs:     [32]u64
+end
+
+export struct BinaryImage
+	raw:        *const u8
+	raw_len:    u64
+	path_off:   u32 // offset into str_pool
+	fmt:        u32
+	arch:       u32 // semir.ArchId
+	abi:        u32 // semir.AbiId
+	entry_va:   u64
+	image_base: u64
+	has_sidecar: u32
+	_pad0:      u32
+	sec_buf:    wb.DynBuf // array of ImgSection
+	sec_cnt:    u64
+	sym_buf:    wb.DynBuf // array of ImgSymbol
+	sym_cnt:    u64
+	str_buf:    wb.DynBuf // array of ImgString
+	str_cnt:    u64
+	str_pool:   wb.DynBuf // NUL-terminated names pool
+	core_st:    CoreState
+end
+
+region text
+
+export function img_init(img: *BinaryImage): bool
+	img.raw = 0 as *const u8
+	img.raw_len = 0
+	img.path_off = 0
+	img.fmt = FMT_RAW
+	img.arch = 0
+	img.abi = 0
+	img.entry_va = 0
+	img.image_base = 0
+	img.has_sidecar = 0
+	img._pad0 = 0
+	img.sec_cnt = 0
+	img.sym_cnt = 0
+	img.str_cnt = 0
+	img.core_st.valid = 0
+	img.core_st.signal = 0
+	img.core_st.fault_pc = 0
+	img.core_st.fault_sp = 0
+	img.core_st.fault_fp = 0
+	img.core_st.fault_lr = 0
+	if not wb.db_init(&img.sec_buf) then return false end
+	if not wb.db_init(&img.sym_buf) then return false end
+	if not wb.db_init(&img.str_buf) then return false end
+	if not wb.db_init(&img.str_pool) then return false end
+	// Reserve offset 0 as empty string ""
+	wb.db_push_u8(&img.str_pool, 0 as u8)
+	return true
+end
+
+export function img_free(img: *BinaryImage)
+	wb.db_free(&img.sec_buf)
+	wb.db_free(&img.sym_buf)
+	wb.db_free(&img.str_buf)
+	wb.db_free(&img.str_pool)
+	img.sec_cnt = 0
+	img.sym_cnt = 0
+	img.str_cnt = 0
+end
+
+export function img_pool_add(img: *BinaryImage, txt: *const u8, n: u64): u32
+	if n == 0 or (txt as u64) == 0 then
+		return 0
+	end
+	local off: u32 = img.str_pool.len as u32
+	wb.db_push_bytes(&img.str_pool, txt, n)
+	wb.db_push_u8(&img.str_pool, 0 as u8)
+	return off
+end
+
+export function img_pool_add_cstr(img: *BinaryImage, txt: *const u8): u32
+	return img_pool_add(img, txt, wb.cstr_len(txt))
+end
+
+export function img_pool_cstr(img: *const BinaryImage, off: u32): *const u8
+	if (off as u64) >= img.str_pool.len then
+		return &img.str_pool.ptr[0] as *const u8
+	end
+	return &img.str_pool.ptr[off as u64] as *const u8
+end
+
+export function img_add_section(img: *BinaryImage, va: u64, foff: u64, fsz: u64, msz: u64, perms_name: u64)
+	local rec: ImgSection
+	rec.va = va
+	rec.file_off = foff
+	rec.file_sz = fsz
+	rec.mem_sz = msz
+	rec.perms = (perms_name & 0xffffffff) as u32
+	rec.name_off = (perms_name >> 32) as u32
+	wb.db_push_bytes(&img.sec_buf, &rec as *const u8, 40)
+	img.sec_cnt = img.sec_cnt + 1
+end
+
+export function img_sec_at(img: *const BinaryImage, idx: u64): *ImgSection
+	local base: *ImgSection = img.sec_buf.ptr as *ImgSection
+	return &base[idx]
+end
+
+export function img_add_symbol(img: *BinaryImage, va: u64, sz: u64, name_off: u32, kind: u32)
+	if va == 0 and kind == SYM_UNKNOWN then
+		return
+	end
+	local rec: ImgSymbol
+	rec.va = va
+	rec.size = sz
+	rec.name_off = name_off
+	rec.kind = kind
+	rec.clobbers = 0
+	rec.stack_max = 0
+	rec.has_contract = 0
+	wb.db_push_bytes(&img.sym_buf, &rec as *const u8, 40)
+	img.sym_cnt = img.sym_cnt + 1
+end
+
+export function img_sym_at(img: *const BinaryImage, idx: u64): *ImgSymbol
+	local base: *ImgSymbol = img.sym_buf.ptr as *ImgSymbol
+	return &base[idx]
+end
+
+export function img_str_at(img: *const BinaryImage, idx: u64): *ImgString
+	local base: *ImgString = img.str_buf.ptr as *ImgString
+	return &base[idx]
+end
+
+// Map virtual address -> (ok, file_offset, avail_bytes, sec_idx)
+export function img_va_to_file(img: *const BinaryImage, va: u64): (bool, u64)
+	local i: u64 = 0
+	while i < img.sec_cnt do
+		local sec: *ImgSection = img_sec_at(img, i)
+		if sec.file_sz > 0 and va >= sec.va and va < (sec.va + sec.file_sz) then
+			local delta: u64 = va - sec.va
+			local foff: u64 = sec.file_off + delta
+			if foff < img.raw_len then
+				return true, foff
+			end
+		end
+		i = i + 1
+	end
+	return false, 0
+end
+
+export function img_va_avail(img: *const BinaryImage, va: u64): u64
+	local i: u64 = 0
+	while i < img.sec_cnt do
+		local sec: *ImgSection = img_sec_at(img, i)
+		if sec.file_sz > 0 and va >= sec.va and va < (sec.va + sec.file_sz) then
+			local delta: u64 = va - sec.va
+			local foff: u64 = sec.file_off + delta
+			if foff < img.raw_len then
+				local rem_sec: u64 = sec.file_sz - delta
+				local rem_file: u64 = img.raw_len - foff
+				if rem_sec < rem_file then
+					return rem_sec
+				end
+				return rem_file
+			end
+		end
+		i = i + 1
+	end
+	return 0
+end
+
+export function img_va_perms(img: *const BinaryImage, va: u64): u32
+	local i: u64 = 0
+	while i < img.sec_cnt do
+		local sec: *ImgSection = img_sec_at(img, i)
+		local span: u64 = sec.mem_sz
+		if span < sec.file_sz then span = sec.file_sz end
+		if span > 0 and va >= sec.va and va < (sec.va + span) then
+			return sec.perms
+		end
+		i = i + 1
+	end
+	return 0
+end
+
+export function img_find_sym_by_name(img: *const BinaryImage, nm: *const u8, nlen: u64): (bool, u64)
+	local i: u64 = 0
+	while i < img.sym_cnt do
+		local sym: *ImgSymbol = img_sym_at(img, i)
+		local snm: *const u8 = img_pool_cstr(img, sym.name_off)
+		if wb.span_eq_cstr(nm, nlen, snm) then
+			return true, i
+		end
+		i = i + 1
+	end
+	return false, 0
+end
+
+export function img_find_sym_at_va(img: *const BinaryImage, va: u64): (bool, u64)
+	local best_ok: bool = false
+	local best_idx: u64 = 0
+	local best_va: u64 = 0
+	local i: u64 = 0
+	while i < img.sym_cnt do
+		local sym: *ImgSymbol = img_sym_at(img, i)
+		if sym.va == va then
+			return true, i
+		end
+		if sym.va < va and sym.va >= best_va then
+			local end_va: u64 = sym.va + sym.size
+			if sym.size == 0 or va < end_va then
+				best_ok = true
+				best_idx = i
+				best_va = sym.va
+			end
+		end
+		i = i + 1
+	end
+	return best_ok, best_idx
+end
+
+// Extract printable ASCII strings (len >= 4) across mapped readable non-exec (or all) sections
+export function img_scan_strings(img: *BinaryImage, min_len: u64)
+	local i: u64 = 0
+	while i < img.sec_cnt do
+		local sec: *ImgSection = img_sec_at(img, i)
+		if sec.file_sz >= min_len and sec.file_off < img.raw_len then
+			local lim: u64 = sec.file_sz
+			if sec.file_off + lim > img.raw_len then
+				lim = img.raw_len - sec.file_off
+			end
+			local pos: u64 = 0
+			while pos < lim do
+				local start_p: u64 = pos
+				while pos < lim do
+					local b: u8 = img.raw[sec.file_off + pos]
+					if (b >= 32 and b <= 126) or b == 9 then
+						pos = pos + 1
+					else
+						break
+					end
+				end
+				local slen: u64 = pos - start_p
+				if slen >= min_len then
+					local rec: ImgString
+					rec.va = sec.va + start_p
+					rec.file_off = sec.file_off + start_p
+					rec.len = slen as u32
+					rec.sec_idx = i as u32
+					wb.db_push_bytes(&img.str_buf, &rec as *const u8, 24)
+					img.str_cnt = img.str_cnt + 1
+				end
+				pos = pos + 1
+			end
+		end
+		i = i + 1
+	end
+end
+
+// Parse ELF64 (ET_EXEC, ET_DYN, ET_REL, ET_CORE incl. PT_NOTE NT_PRSTATUS)
+function _parse_elf64(img: *BinaryImage): bool
+	local raw: *const u8 = img.raw
+	local rlen: u64 = img.raw_len
+	if rlen < 64 then
+		return false
+	end
+	local e_type: u16 = wb.rd_u16(raw, 16)
+	local e_mach: u16 = wb.rd_u16(raw, 18)
+	img.entry_va = wb.rd_u64(raw, 24)
+	local phoff: u64 = wb.rd_u64(raw, 32)
+	local shoff: u64 = wb.rd_u64(raw, 40)
+	local phentsz: u64 = wb.rd_u16(raw, 54) as u64
+	local phnum: u64 = wb.rd_u16(raw, 56) as u64
+	local shentsz: u64 = wb.rd_u16(raw, 58) as u64
+	local shnum: u64 = wb.rd_u16(raw, 60) as u64
+	local shstrndx: u64 = wb.rd_u16(raw, 62) as u64
+
+	if e_type == 4 then
+		img.fmt = FMT_ELFCORE
+	else
+		img.fmt = FMT_ELF64
+	end
+	if e_mach == 62 then
+		img.arch = 1 // ArchId.X86_64
+		img.abi = 1  // AbiId.SYSV_X64
+	elseif e_mach == 183 then
+		img.arch = 2 // ArchId.AARCH64
+		img.abi = 4  // AbiId.AAPCS64
+	elseif e_mach == 224 then
+		img.arch = 4 // ArchId.AMD_RDNA2
+		img.abi = 0
+	end
+
+	// Prefer section headers if present; always parse PT_LOAD + PT_NOTE (for ET_CORE)
+	local added_sec: bool = false
+	if shoff > 0 and shnum > 0 and shentsz >= 64 and (shoff + shnum * shentsz) <= rlen then
+		local shstr_off: u64 = 0
+		local shstr_sz: u64 = 0
+		if shstrndx < shnum then
+			local so: u64 = shoff + shstrndx * shentsz
+			shstr_off = wb.rd_u64(raw, so + 24)
+			shstr_sz = wb.rd_u64(raw, so + 32)
+		end
+		local si: u64 = 0
+		while si < shnum do
+			local off: u64 = shoff + si * shentsz
+			local sh_name: u64 = wb.rd_u32(raw, off + 0) as u64
+			local sh_type: u32 = wb.rd_u32(raw, off + 4)
+			local sh_flags: u64 = wb.rd_u64(raw, off + 8)
+			local sh_addr: u64 = wb.rd_u64(raw, off + 16)
+			local sh_off: u64 = wb.rd_u64(raw, off + 24)
+			local sh_size: u64 = wb.rd_u64(raw, off + 32)
+			local sh_link: u32 = wb.rd_u32(raw, off + 40)
+			local sh_entsz: u64 = wb.rd_u64(raw, off + 56)
+
+			// SHF_ALLOC (bit 1) -> mapped section
+			if (sh_flags & 2) ~= 0 and sh_size > 0 then
+				local perms: u32 = PERM_R
+				if (sh_flags & 1) ~= 0 then perms = perms | PERM_W end
+				if (sh_flags & 4) ~= 0 then perms = perms | PERM_X end
+				local noff: u32 = 0
+				if shstr_off > 0 and sh_name < shstr_sz and (shstr_off + sh_name) < rlen then
+					noff = img_pool_add_cstr(img, &raw[shstr_off + sh_name])
+				end
+				local fsz: u64 = sh_size
+				if sh_type == 8 then fsz = 0 end // SHT_NOBITS
+				img_add_section(img, sh_addr, sh_off, fsz, sh_size, (perms as u64) | ((noff as u64) << 32))
+				if img.image_base == 0 and sh_addr > 0 then
+					img.image_base = sh_addr
+				end
+				added_sec = true
+			end
+
+			// SHT_SYMTAB (2) or SHT_DYNSYM (11)
+			if (sh_type == 2 or sh_type == 11) and sh_entsz >= 24 and (sh_link as u64) < shnum then
+				local str_sh: u64 = shoff + (sh_link as u64) * shentsz
+				local str_off: u64 = wb.rd_u64(raw, str_sh + 24)
+				local str_sz: u64 = wb.rd_u64(raw, str_sh + 32)
+				local nsyms: u64 = sh_size / sh_entsz
+				local k: u64 = 0
+				while k < nsyms do
+					local eo: u64 = sh_off + k * sh_entsz
+					if eo + 24 > rlen then break end
+					local st_name: u64 = wb.rd_u32(raw, eo + 0) as u64
+					local st_info: u8 = raw[eo + 4]
+					local st_val: u64 = wb.rd_u64(raw, eo + 8)
+					local st_sz: u64 = wb.rd_u64(raw, eo + 16)
+					local st_ty: u8 = st_info & 15
+					if st_val ~= 0 and st_name > 0 and st_name < str_sz and (str_off + st_name) < rlen then
+						local skind: u32 = SYM_UNKNOWN
+						if st_ty == 2 then skind = SYM_FUNC
+						elseif st_ty == 1 then skind = SYM_OBJECT
+						end
+						local noff: u32 = img_pool_add_cstr(img, &raw[str_off + st_name])
+						img_add_symbol(img, st_val, st_sz, noff, skind)
+					end
+					k = k + 1
+				end
+			end
+			si = si + 1
+		end
+	end
+
+	// Parse program headers (always for PT_NOTE on ET_CORE, and fallback PT_LOAD when stripped of SHT)
+	if phoff > 0 and phnum > 0 and phentsz >= 56 and (phoff + phnum * phentsz) <= rlen then
+		local pi: u64 = 0
+		while pi < phnum do
+			local po: u64 = phoff + pi * phentsz
+			local p_type: u32 = wb.rd_u32(raw, po + 0)
+			local p_flags: u32 = wb.rd_u32(raw, po + 4)
+			local p_off: u64 = wb.rd_u64(raw, po + 8)
+			local p_va: u64 = wb.rd_u64(raw, po + 16)
+			local p_fsz: u64 = wb.rd_u64(raw, po + 32)
+			local p_msz: u64 = wb.rd_u64(raw, po + 40)
+			if p_type == 1 and not added_sec then // PT_LOAD
+				local perms: u32 = 0
+				if (p_flags & 4) ~= 0 then perms = perms | PERM_R end
+				if (p_flags & 2) ~= 0 then perms = perms | PERM_W end
+				if (p_flags & 1) ~= 0 then perms = perms | PERM_X end
+				local nm: u32 = img_pool_add(img, "PT_LOAD" as *const u8, 7)
+				img_add_section(img, p_va, p_off, p_fsz, p_msz, (perms as u64) | ((nm as u64) << 32))
+				if img.image_base == 0 then
+					img.image_base = p_va
+				end
+			elseif p_type == 4 and p_off < rlen then // PT_NOTE -> extract NT_PRSTATUS (type=1)
+				local ncur: u64 = p_off
+				local nend: u64 = p_off + p_fsz
+				if nend > rlen then nend = rlen end
+				while ncur + 12 <= nend do
+					local namesz: u64 = wb.rd_u32(raw, ncur + 0) as u64
+					local descsz: u64 = wb.rd_u32(raw, ncur + 4) as u64
+					local ntype: u32 = wb.rd_u32(raw, ncur + 8)
+					local name_al: u64 = (namesz + 3) & (~(3 as u64))
+					local desc_al: u64 = (descsz + 3) & (~(3 as u64))
+					local doff: u64 = ncur + 12 + name_al
+					if doff + descsz > nend then break end
+					if ntype == 1 and descsz >= 336 then // NT_PRSTATUS
+						img.core_st.valid = 1
+						img.core_st.signal = wb.rd_u32(raw, doff + 12) // pr_cursig
+						// pr_reg starts at offset 112 in Linux elf_prstatus (both x86_64 & aarch64)
+						local roff: u64 = doff + 112
+						if img.arch == 2 and (roff + 272) <= (doff + descsz) then
+							// AArch64 user_pt_regs: x0..x30 (31*8=248), sp (+248), pc (+256), pstate (+264)
+							local ri: u64 = 0
+							while ri < 31 do
+								img.core_st.regs[ri] = wb.rd_u64(raw, roff + ri * 8)
+								ri = ri + 1
+							end
+							img.core_st.fault_sp = wb.rd_u64(raw, roff + 248)
+							img.core_st.fault_pc = wb.rd_u64(raw, roff + 256)
+							img.core_st.fault_fp = img.core_st.regs[29]
+							img.core_st.fault_lr = img.core_st.regs[30]
+							img.core_st.regs[31] = img.core_st.fault_sp
+						elseif img.arch == 1 and (roff + 216) <= (doff + descsz) then
+							// x86-64 user_regs_struct: r15..rax, rip(+128), rsp(+152), rbp(+32)
+							img.core_st.fault_pc = wb.rd_u64(raw, roff + 128)
+							img.core_st.fault_sp = wb.rd_u64(raw, roff + 152)
+							img.core_st.fault_fp = wb.rd_u64(raw, roff + 32)
+							img.core_st.regs[0] = wb.rd_u64(raw, roff + 80)  // rax
+							img.core_st.regs[1] = wb.rd_u64(raw, roff + 88)  // rcx
+							img.core_st.regs[2] = wb.rd_u64(raw, roff + 96)  // rdx
+							img.core_st.regs[3] = wb.rd_u64(raw, roff + 40)  // rbx
+							img.core_st.regs[4] = img.core_st.fault_sp
+							img.core_st.regs[5] = img.core_st.fault_fp
+							img.core_st.regs[6] = wb.rd_u64(raw, roff + 104) // rsi
+							img.core_st.regs[7] = wb.rd_u64(raw, roff + 112) // rdi
+						end
+					end
+					ncur = doff + desc_al
+				end
+			end
+			pi = pi + 1
+		end
+	end
+	return true
+end
+
+// Parse PE32+ (Windows x64 / ARM64 .exe / .dll)
+function _parse_pe64(img: *BinaryImage): bool
+	local raw: *const u8 = img.raw
+	local rlen: u64 = img.raw_len
+	if rlen < 128 then return false end
+	local pe_off: u64 = wb.rd_u32(raw, 60) as u64
+	if pe_off + 24 + 112 > rlen then return false end
+	if wb.rd_u32(raw, pe_off) ~= 0x00004550 then return false end // "PE\0\0"
+	local mach: u16 = wb.rd_u16(raw, pe_off + 4)
+	local nsec: u64 = wb.rd_u16(raw, pe_off + 6) as u64
+	local opt_sz: u64 = wb.rd_u16(raw, pe_off + 20) as u64
+	local opt_off: u64 = pe_off + 24
+	if wb.rd_u16(raw, opt_off) ~= 0x020b then return false end // PE32+
+
+	img.fmt = FMT_PE64
+	if mach == 0x8664 then
+		img.arch = 1 // X86_64
+		img.abi = 2  // WIN64_X64
+	elseif mach == 0xAA64 then
+		img.arch = 2 // AARCH64
+		img.abi = 5  // WIN64_A64
+	end
+	local entry_rva: u64 = wb.rd_u32(raw, opt_off + 16) as u64
+	img.image_base = wb.rd_u64(raw, opt_off + 24)
+	img.entry_va = img.image_base + entry_rva
+
+	local sec_off: u64 = opt_off + opt_sz
+	local si: u64 = 0
+	while si < nsec do
+		local so: u64 = sec_off + si * 40
+		if so + 40 > rlen then break end
+		local nlen: u64 = 0
+		while nlen < 8 and raw[so + nlen] ~= 0 do
+			nlen = nlen + 1
+		end
+		local noff: u32 = img_pool_add(img, &raw[so], nlen)
+		local vsz: u64 = wb.rd_u32(raw, so + 8) as u64
+		local rva: u64 = wb.rd_u32(raw, so + 12) as u64
+		local rsz: u64 = wb.rd_u32(raw, so + 16) as u64
+		local rptr: u64 = wb.rd_u32(raw, so + 20) as u64
+		local chrs: u32 = wb.rd_u32(raw, so + 36)
+		local perms: u32 = 0
+		if (chrs & 0x40000000) ~= 0 then perms = perms | PERM_R end
+		if (chrs & 0x80000000) ~= 0 then perms = perms | PERM_W end
+		if (chrs & 0x20000000) ~= 0 then perms = perms | PERM_X end
+		img_add_section(img, img.image_base + rva, rptr, rsz, vsz, (perms as u64) | ((noff as u64) << 32))
+		si = si + 1
+	end
+	return true
+end
+
+// Parse Mach-O 64 (macOS arm64 / x86_64)
+function _parse_macho64(img: *BinaryImage): bool
+	local raw: *const u8 = img.raw
+	local rlen: u64 = img.raw_len
+	if rlen < 32 then return false end
+	local cputype: u32 = wb.rd_u32(raw, 4)
+	local ncmds: u64 = wb.rd_u32(raw, 16) as u64
+	img.fmt = FMT_MACHO64
+	if cputype == 0x0100000c then
+		img.arch = 2 // AARCH64
+		img.abi = 6  // DARWIN_A64
+	elseif cputype == 0x01000007 then
+		img.arch = 1 // X86_64
+		img.abi = 3  // DARWIN_X64
+	end
+
+	local cur: u64 = 32
+	local ci: u64 = 0
+	while ci < ncmds and cur + 8 <= rlen do
+		local cmd: u32 = wb.rd_u32(raw, cur + 0)
+		local csz: u64 = wb.rd_u32(raw, cur + 4) as u64
+		if csz < 8 or cur + csz > rlen then break end
+		if cmd == 0x19 and csz >= 72 then // LC_SEGMENT_64
+			local vmaddr: u64 = wb.rd_u64(raw, cur + 24)
+			local vmsize: u64 = wb.rd_u64(raw, cur + 32)
+			local foff: u64 = wb.rd_u64(raw, cur + 40)
+			local fsz: u64 = wb.rd_u64(raw, cur + 48)
+			local initp: u32 = wb.rd_u32(raw, cur + 56)
+			local nsects: u64 = wb.rd_u32(raw, cur + 64) as u64
+			if img.image_base == 0 and vmaddr > 0 and fsz > 0 then
+				img.image_base = vmaddr
+			end
+			if nsects == 0 and fsz > 0 then
+				local nlen: u64 = 0
+				while nlen < 16 and raw[cur + 8 + nlen] ~= 0 do nlen = nlen + 1 end
+				local noff: u32 = img_pool_add(img, &raw[cur + 8], nlen)
+				img_add_section(img, vmaddr, foff, fsz, vmsize, ((initp & 7) as u64) | ((noff as u64) << 32))
+			else
+				local si: u64 = 0
+				while si < nsects do
+					local so: u64 = cur + 72 + si * 80
+					if so + 80 > cur + csz then break end
+					local nlen: u64 = 0
+					while nlen < 16 and raw[so + nlen] ~= 0 do nlen = nlen + 1 end
+					local noff: u32 = img_pool_add(img, &raw[so], nlen)
+					local sva: u64 = wb.rd_u64(raw, so + 32)
+					local ssz: u64 = wb.rd_u64(raw, so + 40)
+					local sfo: u64 = wb.rd_u32(raw, so + 48) as u64
+					img_add_section(img, sva, sfo, ssz, ssz, ((initp & 7) as u64) | ((noff as u64) << 32))
+					si = si + 1
+				end
+			end
+		elseif cmd == 0x80000028 and csz >= 16 then // LC_MAIN
+			local eoff: u64 = wb.rd_u64(raw, cur + 8)
+			img.entry_va = img.image_base + eoff
+		elseif cmd == 0x02 and csz >= 24 then // LC_SYMTAB
+			local symoff: u64 = wb.rd_u32(raw, cur + 8) as u64
+			local nsyms: u64 = wb.rd_u32(raw, cur + 12) as u64
+			local stroff: u64 = wb.rd_u32(raw, cur + 16) as u64
+			local strsz: u64 = wb.rd_u32(raw, cur + 20) as u64
+			local k: u64 = 0
+			while k < nsyms do
+				local eo: u64 = symoff + k * 16
+				if eo + 16 > rlen then break end
+				local n_strx: u64 = wb.rd_u32(raw, eo + 0) as u64
+				local n_val: u64 = wb.rd_u64(raw, eo + 8)
+				if n_val ~= 0 and n_strx > 0 and n_strx < strsz and (stroff + n_strx) < rlen then
+					local noff: u32 = img_pool_add_cstr(img, &raw[stroff + n_strx])
+					img_add_symbol(img, n_val, 0, noff, SYM_FUNC)
+				end
+				k = k + 1
+			end
+		end
+		cur = cur + csz
+		ci = ci + 1
+	end
+	return true
+end
+
+// Parse EXE1 (Sapphire verifiable executable)
+function _parse_exe1(img: *BinaryImage): bool
+	local raw: *const u8 = img.raw
+	local rlen: u64 = img.raw_len
+	if rlen < 64 then return false end
+	img.fmt = FMT_EXE1
+	local arch_code: u16 = wb.rd_u16(raw, 6)
+	if arch_code == 1 then
+		img.arch = 1
+		img.abi = 1
+	elseif arch_code == 2 then
+		img.arch = 2
+		img.abi = 4
+	end
+	local entry_off: u64 = wb.rd_u64(raw, 16)
+	local code_off: u64 = wb.rd_u64(raw, 24)
+	local code_sz: u64 = wb.rd_u64(raw, 32)
+	img.image_base = 0x10000
+	img.entry_va = img.image_base + entry_off
+	if code_sz > 0 and code_off + code_sz <= rlen then
+		local nm: u32 = img_pool_add(img, ".text" as *const u8, 5)
+		img_add_section(img, img.image_base, code_off, code_sz, code_sz, ((PERM_R | PERM_X) as u64) | ((nm as u64) << 32))
+	else
+		local nm: u32 = img_pool_add(img, "exe1" as *const u8, 4)
+		img_add_section(img, img.image_base, 0, rlen, rlen, ((PERM_R | PERM_X) as u64) | ((nm as u64) << 32))
+	end
+	return true
+end
+
+// Parse Sapphire .defogger (DFGR v1) sidecar and overlay symbols & contracts onto BinaryImage!
+export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64): bool
+	if slen < 80 then return false end
+	if wb.rd_u32(sraw, 0) ~= 0x52474644 then return false end // "DFGR"
+	local ntbl: u64 = wb.rd_u32(sraw, 56) as u64
+	local tbl_dir: u64 = wb.rd_u64(sraw, 64)
+	if tbl_dir + ntbl * 24 > slen then return false end
+
+	// Locate STRINGS (1), SYMBOLS (7), CONTRACTS (8)
+	local str_off: u64 = 0
+	local str_sz: u64 = 0
+	local sym_off: u64 = 0
+	local sym_cnt: u64 = 0
+	local ct_off: u64 = 0
+	local ct_cnt: u64 = 0
+	local ti: u64 = 0
+	while ti < ntbl do
+		local eo: u64 = tbl_dir + ti * 24
+		local kind: u32 = wb.rd_u32(sraw, eo + 0)
+		local toff: u64 = wb.rd_u64(sraw, eo + 8)
+		local tsz: u64 = wb.rd_u64(sraw, eo + 16)
+		if toff + tsz <= slen then
+			if kind == 1 then
+				str_off = toff
+				str_sz = tsz
+			elseif kind == 7 then
+				sym_off = toff
+				sym_cnt = tsz / 32
+			elseif kind == 8 then
+				ct_off = toff
+				ct_cnt = tsz / 48
+			end
+		end
+		ti = ti + 1
+	end
+
+	// Overlay sidecar symbols
+	if sym_off > 0 and str_off > 0 then
+		local i: u64 = 0
+		while i < sym_cnt do
+			local so: u64 = sym_off + i * 32
+			local name_id: u64 = wb.rd_u32(sraw, so + 0) as u64
+			local sym_va: u64 = wb.rd_u64(sraw, so + 8)
+			local sym_sz: u64 = wb.rd_u64(sraw, so + 16)
+			if sym_va ~= 0 and name_id < str_sz then
+				local noff: u32 = img_pool_add_cstr(img, &sraw[str_off + name_id])
+				img_add_symbol(img, sym_va, sym_sz, noff, SYM_FUNC)
+			end
+			i = i + 1
+		end
+	end
+	// Overlay contracts (attach clobbers + stack_max to matching symbol)
+	if ct_off > 0 and sym_off > 0 then
+		local ci: u64 = 0
+		while ci < ct_cnt do
+			local co: u64 = ct_off + ci * 48
+			local sid: u64 = wb.rd_u32(sraw, co + 0) as u64
+			local clob: u64 = wb.rd_u64(sraw, co + 24)
+			local smax: u32 = wb.rd_u32(sraw, co + 32)
+			if sid < sym_cnt then
+				local sym_va: u64 = wb.rd_u64(sraw, sym_off + sid * 32 + 8)
+				local ok: bool, idx: u64 = img_find_sym_at_va(img, sym_va)
+				if ok then
+					local sym: *ImgSymbol = img_sym_at(img, idx)
+					sym.clobbers = clob
+					sym.stack_max = smax
+					sym.has_contract = 1
+				end
+			end
+			ci = ci + 1
+		end
+	end
+	img.has_sidecar = 1
+	return true
+end
+
+// Master binary parser: auto-detects ELF64/ET_CORE, PE32+, Mach-O 64, EXE1, SPIR-V, or raw blob
+export function img_load_bytes(img: *BinaryImage, raw: *const u8, rlen: u64, path: *const u8, force_arch: u32, force_org: u64): bool
+	img.raw = raw
+	img.raw_len = rlen
+	img.path_off = img_pool_add_cstr(img, path)
+	if rlen >= 4 then
+		local m32: u32 = wb.rd_u32(raw, 0)
+		local m16: u16 = wb.rd_u16(raw, 0)
+		if m32 == 0x464c457f then
+			_parse_elf64(img)
+		elseif m16 == 0x5a4d then
+			_parse_pe64(img)
+		elseif m32 == 0xfeedfacf then
+			_parse_macho64(img)
+		elseif m32 == 0x31455845 then
+			_parse_exe1(img)
+		elseif m32 == 0x07230203 then
+			img.fmt = FMT_SPIRV
+			img.arch = 6 // ArchId.SPIRV
+			img.image_base = 0
+			img.entry_va = 0
+			local nm: u32 = img_pool_add(img, "spirv" as *const u8, 5)
+			img_add_section(img, 0, 0, rlen, rlen, ((PERM_R | PERM_X) as u64) | ((nm as u64) << 32))
+		end
+	end
+	// Fallback: raw flat blob / GPU shader binary
+	if img.sec_cnt == 0 and rlen > 0 then
+		img.fmt = FMT_RAW
+		img.image_base = force_org
+		img.entry_va = force_org
+		local nm: u32 = img_pool_add(img, ".raw" as *const u8, 4)
+		img_add_section(img, force_org, 0, rlen, rlen, ((PERM_R | PERM_X) as u64) | ((nm as u64) << 32))
+	end
+	if force_arch ~= 0 then
+		img.arch = force_arch
+		if force_arch == 1 then img.abi = 1
+		elseif force_arch == 2 then img.abi = 4
+		end
+	end
+	if img.entry_va ~= 0 then
+		local ok: bool, _ = img_find_sym_at_va(img, img.entry_va)
+		if not ok then
+			local enm: u32 = img_pool_add(img, "_start" as *const u8, 6)
+			img_add_symbol(img, img.entry_va, 0, enm, SYM_FUNC)
+		end
+	end
+	img_scan_strings(img, 4)
+	return true
+end
+
+end
