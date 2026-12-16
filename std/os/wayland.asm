@@ -2110,13 +2110,11 @@ open_fd:
 					goto .fail_close
 				end
 			else
-				t0 = mem32[win + WlWindow.cfg_flags]
-				t0:32 &= wl.WIN_CFG_CSD
-				if t0:32 ~= 0 then
-					t1 = mem32[win + WlWindow.win_state]
-					t1:32 |= wl.WIN_STATE_CSD
-					mem32[win + WlWindow.win_state] = t1:32
-				end
+				// Compositor does not advertise zxdg_decoration_manager_v1 (e.g. WSLg Weston / GNOME):
+				// SSD is unavailable so client-side decorations are active regardless of cfg_flags.
+				t1 = mem32[win + WlWindow.win_state]
+				t1:32 |= wl.WIN_STATE_CSD
+				mem32[win + WlWindow.win_state] = t1:32
 			end
 
 			// Optional zwp_linux_dmabuf_v1

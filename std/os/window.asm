@@ -908,11 +908,17 @@ else
 					t0:32 = mem32[cfg + wabi.WinConfig.flags]
 					mem32[win + wabi.Window.cfg_flags] = t0:32
 
-					// Forward WIN_CFG_NO_ESC_QUIT to LinuxWindow before lwin.open
+					// Forward WIN_CFG_NO_ESC_QUIT & !WIN_CFG_SSD -> WIN_CFG_CSD to LinuxWindow before lwin.open
 					a1 = 0
-					t0:32 &= wabi.WIN_CFG_NO_ESC_QUIT
-					if t0:32 ~= 0 then
-						a1 = wl_abi.WIN_CFG_NO_ESC_QUIT
+					t1:32 = t0:32
+					t1:32 &= wabi.WIN_CFG_NO_ESC_QUIT
+					if t1:32 ~= 0 then
+						a1:32 |= wl_abi.WIN_CFG_NO_ESC_QUIT
+					end
+					t1:32 = t0:32
+					t1:32 &= wabi.WIN_CFG_SSD
+					if t1:32 == 0 then
+						a1:32 |= wl_abi.WIN_CFG_CSD
 					end
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
@@ -955,7 +961,25 @@ else
 						t1 = wabi.WIN_BACKEND_X11
 					end
 					mem32[win + wabi.Window.backend_id] = t1:32
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.state
 					t0 = wabi.WIN_STATE_FOCUSED
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_CSD
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_CSD
+					end
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_MAXIMIZED
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_MAXIMIZED
+					end
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_FULLSCREEN
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_FULLSCREEN
+					end
 					mem32[win + wabi.Window.state] = t0:32
 					r0 = 0
 					.wo_done:
@@ -966,7 +990,7 @@ else
 		// set_config(arg0=Window*, arg1=cfg_flags:u32) -> WIN_OK / WIN_EINVAL
 		set_config:
 			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 				frame save abi.lr, align 16
 					if a0 == 0 then
 						r0 = wabi.WIN_EINVAL
@@ -978,10 +1002,16 @@ else
 						a0 = t0
 						a0 += LinuxWinAdapter.lw
 						t0:32 = a1:32
-						t0:32 &= wabi.WIN_CFG_NO_ESC_QUIT
 						a1 = 0
-						if t0:32 ~= 0 then
-							a1 = wl_abi.WIN_CFG_NO_ESC_QUIT
+						t1:32 = t0:32
+						t1:32 &= wabi.WIN_CFG_NO_ESC_QUIT
+						if t1:32 ~= 0 then
+							a1:32 |= wl_abi.WIN_CFG_NO_ESC_QUIT
+						end
+						t1:32 = t0:32
+						t1:32 &= wabi.WIN_CFG_SSD
+						if t1:32 == 0 then
+							a1:32 |= wl_abi.WIN_CFG_CSD
 						end
 						invoke lwin.set_config
 					end
@@ -1372,6 +1402,30 @@ else
 						addr_stack @a1, frame.ev
 						invoke evq_push
 					end
+
+					// Sync compositor-driven MAXIMIZED / FULLSCREEN / CSD bits (clear-and-set) into Window.state
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.state
+					t0:32 = mem32[win + wabi.Window.state]
+					movi @t1, ~(wabi.WIN_STATE_MAXIMIZED | wabi.WIN_STATE_FULLSCREEN | wabi.WIN_STATE_CSD)
+					t0:32 &= t1:32
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_MAXIMIZED
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_MAXIMIZED
+					end
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_FULLSCREEN
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_FULLSCREEN
+					end
+					t1:32 = r0:32
+					t1:32 &= wl_abi.WIN_STATE_CSD
+					if t1:32 ~= 0 then
+						t0:32 |= wabi.WIN_STATE_CSD
+					end
+					mem32[win + wabi.Window.state] = t0:32
 
 					// Synthesize EV_CLOSE once if legacy quit_req was triggered (e.g. Esc without NO_ESC_QUIT)
 					movi @t1, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
