@@ -437,11 +437,15 @@ _run_query_abi:
 				addr.near @a0, q_j_arr_close
 				invoke sys.out_cstr
 			end
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			r0 = 0
 		end
@@ -588,11 +592,15 @@ _run_query_ident:
 				addr.near @a0, q_j_arr_close
 				invoke sys.out_cstr
 			end
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			r0 = any_bad
 			.rqi_ret:
@@ -968,11 +976,15 @@ _run_query_symbol:
 				end
 			end
 
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			r0 = 0
 			.rqs_ret:
@@ -1241,11 +1253,15 @@ _run_query_state:
 				invoke sys.out_push_byte
 			end
 
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			r0 = 0
 			.rqst_ret:
@@ -1726,11 +1742,15 @@ _run_query_scope:
 				addr.near @a0, q_j_arr_close
 				invoke sys.out_cstr
 			end
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			r0 = 0
 			.rqsc_ret:

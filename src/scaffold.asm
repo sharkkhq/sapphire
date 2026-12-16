@@ -181,12 +181,18 @@ _emit_json_wrap:
 			kstr = a0
 			nstr = a1
 			is_j = a2
-			if is_j == 0 then
-				a2 = mem64[state + sapphire.ST_OUT_LEN]
-				if a2 ~= 0 then
-					a0 = 1
-					a1 = mem64[state + sapphire.ST_OUT_BUF]
-					invoke sys.write_fd
+			t0 = is_j
+			t0 &= cli.CFGF_JSON
+			if t0 == 0 then
+				t0 = is_j
+				t0 &= cli.CFGF_NO_STDOUT
+				if t0 == 0 then
+					a2 = mem64[state + sapphire.ST_OUT_LEN]
+					if a2 ~= 0 then
+						a0 = 1
+						a1 = mem64[state + sapphire.ST_OUT_BUF]
+						invoke sys.write_fd
+					end
 				end
 				goto .ejw_ret
 			end
@@ -224,11 +230,15 @@ _emit_json_wrap:
 			addr.near @a0, sc_j_close
 			invoke sys.out_cstr
 
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			if a2 ~= 0 then
-				a0 = 1
-				a1 = mem64[state + sapphire.ST_OUT_BUF]
-				invoke sys.write_fd
+			t0 = is_j
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
 			end
 			.ejw_ret:
 		end
@@ -248,7 +258,6 @@ _run_scaffold_routine:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, locs: u64, hydro: u64, pin_safe: u64, idx: u64, smax: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
-			t0 &= cli.CFGF_JSON
 			mem64[stack + frame.is_j] = t0
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 			t0 &= sapphire.ADVF_PIN_SAFE
@@ -632,7 +641,6 @@ _run_scaffold_struct:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, is_packed: u64, f_spec: u64, f_names: u64, f_offs: u64, f_cnt: u64, f_cap: u64, nm_s: u64, nm_l: u64, ty_s: u64, ty_l: u64, arr_n: u64, fsz: u64, fal: u64, idx: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
-			t0 &= cli.CFGF_JSON
 			mem64[stack + frame.is_j] = t0
 
 			t0 = mem64[cfg + cli.CFG_POS_LEN]
@@ -1029,7 +1037,6 @@ _run_scaffold_module:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, seg: u64, slen: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
-			t0 &= cli.CFGF_JSON
 			mem64[stack + frame.is_j] = t0
 
 			t0 = mem64[cfg + cli.CFG_POS_LEN]
@@ -1137,7 +1144,6 @@ _run_scaffold_contract:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, in_p: u64, actx: u64, found_sym: u64, mod_idx: u64, existing_ct: u64, in_mask: u64, out_mask: u64, clob_mask: u64, flags_bit: u64, peak_stk: u64, snet: u64, pin_safe: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
-			t0 &= cli.CFGF_JSON
 			mem64[stack + frame.is_j] = t0
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 			t0 &= sapphire.ADVF_PIN_SAFE

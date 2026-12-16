@@ -3298,11 +3298,13 @@ try_eval_const_quiet:
 		let r0 @ abi.ret0, t0 @ abi.t0
 		let s_ex @ abi.s0, s_ec @ abi.s1
 		assert_distinct r0, a1, a2
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(sv_dq: u64), align 16
 			s_ex = a0
 			s_ec = mem64[state + sapphire.ST_ERR_COUNT]
 			mem64[state + sapphire.ST_CUR_MOD] = a1
 			mem64[state + sapphire.ST_CUR_SCOPE] = a2
+			t0 = mem64[state + sapphire.ST_DIAG_QUIET]
+			mem64[stack + frame.sv_dq] = t0
 			t0 = 1
 			mem64[state + sapphire.ST_LAYOUT_ONLY] = t0
 			mem64[state + sapphire.ST_ALLOW_UNRES] = t0
@@ -3312,8 +3314,9 @@ try_eval_const_quiet:
 			invoke core.reset_const_caches
 			a0 = s_ex
 			invoke expr.eval
-			t0 = 0
+			t0 = mem64[stack + frame.sv_dq]
 			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			t0 = 0
 			mem64[state + sapphire.ST_LAYOUT_ONLY] = t0
 			mem64[state + sapphire.ST_ALLOW_UNRES] = t0
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]

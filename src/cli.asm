@@ -74,46 +74,47 @@ OPT_FAILURES_ONLY    = 28
 OPT_JSON             = 29
 OPT_STD_PIN          = 30
 OPT_FIX_CONTRACTS    = 31
-OPT_FIRST_VAL        = 32
-OPT_TARGET           = 32
-OPT_GPU              = 33
-OPT_EMIT             = 34
-OPT_STD              = 35
-OPT_INCLUDE          = 36
-OPT_DEFINE           = 37
-OPT_OUTPUT           = 38
-OPT_DEFOGGER         = 39
-OPT_MAP              = 40
-OPT_LIST             = 41
-OPT_DEPS             = 42
-OPT_REMAP            = 43
-OPT_HIDE             = 44
-OPT_FORMAT           = 45
-OPT_BITS             = 46
-OPT_ORG              = 47
-OPT_KEY              = 48
-OPT_TRUST            = 49
-OPT_PUBKEY           = 50
-OPT_REQ_TRUST        = 51
-OPT_SOURCE_ROOT      = 52
-OPT_OUT_DIR          = 53
-OPT_CONTRACT_STEPS   = 54
-OPT_FILTER           = 55
-OPT_QEMU             = 56
-OPT_ONLY             = 57
-OPT_PIN              = 58
-OPT_BASE_DIR         = 59
-OPT_SEARCH           = 60
-OPT_PREFIX           = 61
-OPT_IN               = 62
-OPT_OUT              = 63
-OPT_SAVE             = 64
-OPT_LOCALS           = 65
-OPT_HYDRO            = 66
-OPT_FIELDS           = 67
-OPT_LAYOUT           = 68
-OPT_LAYER            = 69
-OPT_REGIONS          = 70
+OPT_MCP              = 32
+OPT_FIRST_VAL        = 33
+OPT_TARGET           = 33
+OPT_GPU              = 34
+OPT_EMIT             = 35
+OPT_STD              = 36
+OPT_INCLUDE          = 37
+OPT_DEFINE           = 38
+OPT_OUTPUT           = 39
+OPT_DEFOGGER         = 40
+OPT_MAP              = 41
+OPT_LIST             = 42
+OPT_DEPS             = 43
+OPT_REMAP            = 44
+OPT_HIDE             = 45
+OPT_FORMAT           = 46
+OPT_BITS             = 47
+OPT_ORG              = 48
+OPT_KEY              = 49
+OPT_TRUST            = 50
+OPT_PUBKEY           = 51
+OPT_REQ_TRUST        = 52
+OPT_SOURCE_ROOT      = 53
+OPT_OUT_DIR          = 54
+OPT_CONTRACT_STEPS   = 55
+OPT_FILTER           = 56
+OPT_QEMU             = 57
+OPT_ONLY             = 58
+OPT_PIN              = 59
+OPT_BASE_DIR         = 60
+OPT_SEARCH           = 61
+OPT_PREFIX           = 62
+OPT_IN               = 63
+OPT_OUT              = 64
+OPT_SAVE             = 65
+OPT_LOCALS           = 66
+OPT_HYDRO            = 67
+OPT_FIELDS           = 68
+OPT_LAYOUT           = 69
+OPT_LAYER            = 70
+OPT_REGIONS          = 71
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -129,6 +130,8 @@ CFGF_ALLOW_MAJOR      = 32
 CFGF_SIGN_MACHO       = 64
 CFGF_KEEP_TMP         = 128
 CFGF_JSON             = 256
+CFGF_MCP              = 512
+CFGF_NO_STDOUT        = 1024
 
 // Parsed CLI configuration (240 bytes)
 struct CliCfg
@@ -1317,6 +1320,10 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_JSON
 								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_MCP then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_MCP
+								mem64[cfg + CFG_FLAGS] = t0
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								movi @t1, sapphire.ADVF_JSON
 								t0 |= t1
@@ -1557,6 +1564,7 @@ str_o_check_unemit: byte "--check-unemitted", 0
 str_o_ct_steps:     byte "--contract-steps", 0
 str_o_fail_only:    byte "--failures-only", 0
 str_o_json:         byte "--json", 0
+str_o_mcp:          byte "--mcp", 0
 str_o_only:         byte "--only", 0
 str_o_std_pin:      byte "--std-pin", 0
 str_o_pin:          byte "--pin", 0
@@ -1629,6 +1637,9 @@ msg_usage:
 	byte "  sapphire api [file.asm] [--filter <SUBSTR>] [--search <SUBSTR>] [--json] [-S <DIR>]\n"
 	byte "  sapphire query <abi|ident|symbol|state|scope> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire scaffold <contract|routine|struct|module> [args...] [--target <ABI,...>] [--json]\n"
+	byte "  sapphire fix [options] <input.asm>\n"
+	byte "  sapphire project <open|apply> <file.asm> <sym> [options]\n"
+	byte "  sapphire serve [--mcp]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1790,6 +1801,7 @@ opt_tbl:
 	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
 	qword OPT_FAILURES_ONLY, 0,   str_o_fail_only - opt_tbl, 0,           VB_ADV
 	qword OPT_JSON,          0,   str_o_json - opt_tbl,     0,            VB_JSON
+	qword OPT_MCP,           0,   str_o_mcp - opt_tbl,      0,            VERB_SERVE
 	qword OPT_STD_PIN,       0,   str_o_std_pin - opt_tbl,  0,            VB_ADV
 	qword OPT_FIX_CONTRACTS, 0,   str_o_fix_ct - opt_tbl,   0,            VERB_ADVISE | VERB_FIX | VERB_PROJECT
 	qword OPT_ONLY,          0,   str_o_only - opt_tbl,     OF_VAL,       VB_ADV

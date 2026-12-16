@@ -2723,11 +2723,19 @@ _verify_buf_all:
 			end
 			mem64[state + sapphire.ST_ADV_FLAGS] = t0
 
-			// Select target[ti]
+			// Select target[ti] — reject unknown targets instead of silently verifying wrong ABI!
 			t0 = mem64[stack + frame.ti]
 			t1 = mem64[req + FixReq.targets_ptr]
 			a0 = mem64[t1 + t0 * 8]
 			invoke cli.parse_target
+			if r0 == 0 then
+				t1 = mem64[out + FixVerifyRes.errs]
+				t1 += 1
+				mem64[out + FixVerifyRes.errs] = t1
+				t0 = 0
+				mem64[out + FixVerifyRes.ok_all] = t0
+				goto .vba_cleanup
+			end
 
 			// Assemble from in-memory buffer via "-"
 			addr.near @a0, fix_s_dash

@@ -11,8 +11,9 @@ struct ServeCtx, layout=c
 	kidx_len:   u64     // +8  length of kidx_buf
 	kidx_cnt:   u64     // +16 verified record count in kidx_buf
 	running:    u64     // +24 1 while serving, 0 on shutdown
+	mcp_mode:   u64     // +32 1 if --mcp passed on CLI
 end
-assert ServeCtx.SIZE == 32
+assert ServeCtx.SIZE == 40
 
 struct ProjApplyReq, layout=c
 	file_path:     u64  // +0   canonical file path cstr
@@ -285,7 +286,10 @@ _js_skip_val:
 				while p <u endp do
 					t0:32 = mem8[p]
 					if t0:32 == '\\' then
-						p += 2
+						p += 1
+						if p <u endp then
+							p += 1
+						end
 						continue
 					end
 					if t0:32 == '"' then
@@ -311,7 +315,10 @@ _js_skip_val:
 						while p <u endp do
 							t1:32 = mem8[p]
 							if t1:32 == '\\' then
-								p += 2
+								p += 1
+								if p <u endp then
+									p += 1
+								end
 								continue
 							end
 							if t1:32 == '"' then
@@ -540,27 +547,73 @@ _js_decode_str:
 					elseif t1:32 == 'f' then
 						t0 = 12
 					elseif t1:32 == 'u' then
-						// \uXXXX -> low byte if \u00XX
+						// \uXXXX -> full BMP UTF-8 (1..3 bytes, always <= 6 input bytes)
 						a2 = p
 						a2 += 4
 						if a2 <=u endp then
+							a0:32 = mem8[p]
+							invoke _hex_nibble
+							if r0 <s 0 then
+								goto .jds_bad_u
+							end
+							hi = r0
+							a0:32 = mem8[p + 1]
+							invoke _hex_nibble
+							if r0 <s 0 then
+								goto .jds_bad_u
+							end
+							hi <<= 4
+							hi |= r0
 							a0:32 = mem8[p + 2]
 							invoke _hex_nibble
-							hi = r0
+							if r0 <s 0 then
+								goto .jds_bad_u
+							end
+							hi <<= 4
+							hi |= r0
 							a0:32 = mem8[p + 3]
 							invoke _hex_nibble
-							if hi >=s 0 then
-								if r0 >=s 0 then
-									t0 = hi
-									t0 <<= 4
-									t0 |= r0
-									p += 4
-									mem8[dst + out_len] = t0:32
-									out_len += 1
-									continue
-								end
+							if r0 <s 0 then
+								goto .jds_bad_u
 							end
+							hi <<= 4
+							hi |= r0
+							p += 4
+							if hi <=u 0x7f then
+								mem8[dst + out_len] = hi:32
+								out_len += 1
+							elseif hi <=u 0x7ff then
+								t0 = hi
+								t0 >>= 6
+								t0 |= 0xc0
+								mem8[dst + out_len] = t0:32
+								out_len += 1
+								t0 = hi
+								t0 &= 0x3f
+								t0 |= 0x80
+								mem8[dst + out_len] = t0:32
+								out_len += 1
+							else
+								t0 = hi
+								t0 >>= 12
+								t0 |= 0xe0
+								mem8[dst + out_len] = t0:32
+								out_len += 1
+								t0 = hi
+								t0 >>= 6
+								t0 &= 0x3f
+								t0 |= 0x80
+								mem8[dst + out_len] = t0:32
+								out_len += 1
+								t0 = hi
+								t0 &= 0x3f
+								t0 |= 0x80
+								mem8[dst + out_len] = t0:32
+								out_len += 1
+							end
+							continue
 						end
+						.jds_bad_u:
 						t0 = '?'
 					else
 						t0:32 = t1:32
@@ -995,7 +1048,7 @@ _proj_open_emit:
 			addr_stack @a1, frame.vlen
 			addr_stack @a2, frame.vcap
 			addr.near @a3, srv_v_hdr1
-			a4 = 29
+			a4 = 26
 			invoke fix._buf_append
 			a0 = fpath
 			invoke sys.strlen
@@ -1023,7 +1076,7 @@ _proj_open_emit:
 			addr_stack @a1, frame.vlen
 			addr_stack @a2, frame.vcap
 			addr.near @a3, srv_v_hdr3
-			a4 = 8
+			a4 = 7
 			invoke fix._buf_append
 			addr_stack @a0, frame.vbuf
 			addr_stack @a1, frame.vlen
@@ -1034,8 +1087,8 @@ _proj_open_emit:
 			addr_stack @a0, frame.vbuf
 			addr_stack @a1, frame.vlen
 			addr_stack @a2, frame.vcap
-			addr.near @a3, srv_s_nl
-			a4 = 1
+			addr.near @a3, srv_s_rp_nl
+			a4 = 2
 			invoke fix._buf_append
 
 			// Append read-only pin declarations from this file
@@ -1562,6 +1615,8 @@ _proj_apply_emit:
 					t0 = mem64[a0 + fix.FixVerifyRes.errs]
 					t1 = mem64[a0 + fix.FixVerifyRes.viols]
 					t0 |= t1
+					t1 = mem64[a0 + fix.FixVerifyRes.unprov]
+					t0 |= t1
 					if t0 ~= 0 then
 						t1 = mem64[req + ProjApplyReq.require_proof]
 						if t1 ~= 0 then
@@ -2021,6 +2076,51 @@ _serve_dispatch:
 			lend = a1
 			lend += a2
 
+			// Validate root JSON object first (returns -32700 on invalid JSON, -32600 on non-object root!)
+			a0 = lptr
+			a1 = lend
+			invoke _js_skip_ws
+			if r0 >=u lend then
+				goto .sd_done
+			end
+			t0:32 = mem8[r0]
+			if t0:32 ~= '{' then
+				if t0:32 == '[' then
+					movi @a2, -32600
+					addr.near @a3, srv_e_badreq
+				else
+					movi @a2, -32700
+					addr.near @a3, srv_e_parse
+				end
+				a0 = 0
+				a1 = 0
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			a0 := r0
+			a1 = lend
+			invoke _js_skip_val
+			// Check that root '{' closed properly with '}'
+			if r0 <=u lptr then
+				a0 = 0
+				a1 = 0
+				movi @a2, -32700
+				addr.near @a3, srv_e_parse
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+			t0 = r0
+			t0 -= 1
+			t1:32 = mem8[t0]
+			if t1:32 ~= '}' then
+				a0 = 0
+				a1 = 0
+				movi @a2, -32700
+				addr.near @a3, srv_e_parse
+				invoke _rpc_err_emit
+				goto .sd_flush
+			end
+
 			// Parse "id" (raw JSON token) and "method" (string) and "params" (object)
 			a0 = lptr
 			a1 = lend
@@ -2034,7 +2134,11 @@ _serve_dispatch:
 			addr.near @a2, srv_k_method
 			invoke _js_find_key
 			if r0 == 0 then
-				a0 = mem64[stack + frame.ids]
+				t0 = mem64[stack + frame.ids]
+				if t0 == 0 then
+					goto .sd_done
+				end
+				a0 = t0
 				a1 = mem64[stack + frame.ide]
 				movi @a2, -32600
 				addr.near @a3, srv_e_badreq
@@ -2045,7 +2149,11 @@ _serve_dispatch:
 			a1 := r1
 			invoke _js_decode_str
 			if r0 == 0 then
-				a0 = mem64[stack + frame.ids]
+				t0 = mem64[stack + frame.ids]
+				if t0 == 0 then
+					goto .sd_done
+				end
+				a0 = t0
 				a1 = mem64[stack + frame.ide]
 				movi @a2, -32600
 				addr.near @a3, srv_e_badreq
@@ -2053,6 +2161,19 @@ _serve_dispatch:
 				goto .sd_flush
 			end
 			mem64[stack + frame.meth] = r0
+
+			// JSON-RPC 2.0 notifications (no "id"): handle shutdown side-effect, otherwise MUST emit 0 bytes!
+			t0 = mem64[stack + frame.ids]
+			if t0 == 0 then
+				a0 := r0
+				addr.near @a1, srv_m_shut
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[sctx + ServeCtx.running] = t0
+				end
+				goto .sd_done
+			end
 
 			a0 = lptr
 			a1 = lend
@@ -2173,6 +2294,17 @@ _serve_dispatch:
 				invoke _js_decode_str
 				mem64[stack + frame.flt] = r0
 				a0 = mem64[stack + frame.fpath]
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.ids]
+					a1 = mem64[stack + frame.ide]
+					movi @a2, -32602
+					addr.near @a3, srv_e_badpar
+					invoke _rpc_err_emit
+					goto .sd_flush
+				end
+				a0 = mem64[stack + frame.fpath]
 				invoke api._resolve_api_path
 				a0 := r0
 				invoke sys.read_file
@@ -2271,10 +2403,15 @@ _serve_dispatch:
 				t0 = mem64[stack + frame.fpath]
 				if t0 == 0 then
 					addr.near @a0, fix.fix_j_true
+					invoke sys.out_cstr
 				else
 					addr.near @a0, fix.fix_j_false
+					invoke sys.out_cstr
+					addr.near @a0, srv_qi_rsn
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.fpath]
+					invoke sys.out_json_cstr
 				end
-				invoke sys.out_cstr
 				a0 = '}'
 				invoke sys.out_push_byte
 				a2 = mem64[stack + frame.flt]
@@ -2318,6 +2455,17 @@ _serve_dispatch:
 				a1 := r1
 				invoke _js_decode_str
 				if r0 == 0 then
+					a0 = mem64[stack + frame.fpath]
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.ids]
+						a1 = mem64[stack + frame.ide]
+						movi @a2, -32602
+						addr.near @a3, srv_e_badpar
+						invoke _rpc_err_emit
+						goto .sd_flush
+					end
 					a0 = mem64[stack + frame.fpath]
 					invoke sys.read_file
 					if r0 == 0 then
@@ -2511,6 +2659,17 @@ _serve_dispatch:
 				invoke _js_decode_str
 				if r0 == 0 then
 					a0 = mem64[stack + frame.fpath]
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.ids]
+						a1 = mem64[stack + frame.ide]
+						movi @a2, -32602
+						addr.near @a3, srv_e_badpar
+						invoke _rpc_err_emit
+						goto .sd_flush
+					end
+					a0 = mem64[stack + frame.fpath]
 					invoke sys.read_file
 					if r0 == 0 then
 						a0 = mem64[stack + frame.ids]
@@ -2659,11 +2818,22 @@ _serve_dispatch:
 					t1 = mem64[a2 + fix.FixReq.committed]
 					if t1 ~= 0 then
 						a0 = mem64[stack + frame.fpath]
-						t0:32 = mem8[a0]
-						if t0:32 ~= '-' then
+						addr.near @a1, fix.fix_s_dash
+						invoke sys.streq
+						if r0 == 0 then
+							addr_stack @a2, frame.freq
+							a0 = mem64[stack + frame.fpath]
 							a1 = mem64[a2 + fix.FixReq.out_ptr]
 							a2 = mem64[a2 + fix.FixReq.out_len]
 							invoke sys.write_file
+							if r0 <s 0 then
+								a0 = mem64[stack + frame.ids]
+								a1 = mem64[stack + frame.ide]
+								movi @a2, -32001
+								addr.near @a3, srv_e_write
+								invoke _rpc_err_emit
+								goto .sd_flush
+							end
 						end
 					end
 				end
@@ -2711,6 +2881,12 @@ _serve_dispatch:
 					addr.near @a3, srv_e_badpar
 					invoke _rpc_err_emit
 					goto .sd_flush
+				end
+				a0 = mem64[stack + frame.fpath]
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .sd_badpar
 				end
 				a0 = mem64[stack + frame.ids]
 				a1 = mem64[stack + frame.ide]
@@ -2768,6 +2944,12 @@ _serve_dispatch:
 					goto .sd_badpar
 				end
 				if r0 == 0 then
+					goto .sd_badpar
+				end
+				a0 = t0
+				addr.near @a1, fix.fix_s_dash
+				invoke sys.streq
+				if r0 ~= 0 then
 					goto .sd_badpar
 				end
 
@@ -2939,7 +3121,14 @@ _serve_dispatch:
 			a0 = 1
 			a1 = mem64[state + sapphire.ST_OUT_BUF]
 			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			invoke sys.write_fd
+			if a2 ~= 0 then
+				invoke sys.write_fd
+				if r0 <s 0 then
+					t0 = 0
+					mem64[sctx + ServeCtx.running] = t0
+				end
+			end
+			.sd_done:
 		end
 		ret
 	end
@@ -2956,6 +3145,18 @@ run_serve_cmd:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let rbuf @ abi.s0, rlen @ abi.s1, rpos @ abi.s2, lbuf @ abi.s3, llen @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u8[ServeCtx.SIZE], snap: u8[sapphire.ST_SIZE], lcap: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_nx: u64, eof_f: u64), align 16
+			// Capture --mcp mode from CliCfg.flags before overwriting a0
+			t0 = 0
+			if a0 ~= 0 then
+				t1 = mem64[a0 + cli.CFG_FLAGS]
+				t1 &= cli.CFGF_MCP
+				if t1 ~= 0 then
+					t0 = 1
+				end
+			end
+			addr_stack @a1, frame.sctx
+			mem64[a1 + ServeCtx.mcp_mode] = t0
+
 			// Warm discovery ONCE for the entire server lifetime
 			invoke toml.discover_and_load
 			invoke toml.discover_std
@@ -3050,6 +3251,21 @@ run_serve_cmd:
 			goto .srv_rd_line
 
 			.srv_got_line:
+			// Strip trailing CR (\r) and skip blank / whitespace-only lines cleanly (CRLF safe!)
+			while llen >u 0 do
+				t0 = llen
+				t0 -= 1
+				t1:32 = mem8[lbuf + t0]
+				if t1:32 == 13 then
+					llen = t0
+				elseif t1:32 == ' ' then
+					llen = t0
+				elseif t1:32 == 9 then
+					llen = t0
+				else
+					break
+				end
+			end
 			if llen == 0 then
 				t0 = mem64[stack + frame.eof_f]
 				if t0 ~= 0 then
@@ -3345,6 +3561,9 @@ srv_r_shut:      byte "{\"shutdown\":true}", 0
 srv_qi_open:     byte "{\"items\":[", 0
 srv_qi_it1:      byte "{\"name\":", 0
 srv_qi_it2:      byte ",\"ok\":", 0
+srv_qi_rsn:      byte ",\"reason\":", 0
+srv_s_rp_nl:     byte ")\n", 0
+srv_e_write:     byte "cannot write file", 0
 
 srv_chk_ok:      byte "{\"ok\":", 0
 srv_chk_err:     byte ",\"errors\":", 0
@@ -3378,6 +3597,7 @@ srv_pa_ef:       byte "{\"ok\":false,\"error\":\"cannot read file\"}", 0
 srv_pa_esym:     byte "{\"ok\":false,\"error\":\"symbol not found\"}", 0
 srv_pa_stale:    byte "{\"ok\":false,\"error\":\"stale file hash: file modified concurrently\",\"current_hash\":", 0
 
+srv_e_parse:     byte "parse error", 0
 srv_e_badreq:    byte "invalid JSON-RPC request", 0
 srv_e_badpar:    byte "missing or invalid params", 0
 srv_e_nometh:    byte "method not found", 0
