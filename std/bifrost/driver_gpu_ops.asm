@@ -38,7 +38,8 @@ struct BridgeState, layout=c
 	pipes_ptr: u64
 	pipe_cap: u32
 	pipe_next: u32
-	_pad0: u64
+	backend_id: u32
+	_pad0: u32
 end
 assert BridgeState.SIZE == 320
 assert BridgeState.cfg == 32
@@ -448,6 +449,12 @@ contract cb_gpu_1
 								r0 = bt.Status.NO_DEVICE
 								goto .done
 							end
+							// Cache underlying backend_id from GpuDeviceInfo for GpuFence.backend_tag
+							t0 = mem64[st + BridgeState.gpu_dev_ptr]
+							t1:32 = mem32[st + BridgeState.cfg + BridgeCfg.info_offset]
+							t0 += t1
+							t0:32 = mem32[t0 + gt.GpuDeviceInfo.backend_id]
+							mem32[st + BridgeState.backend_id] = t0:32
 
 							// Allocate 1 MiB shader code slab + arena via gops.fn_slab_alloc
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_slab_alloc]
@@ -616,12 +623,32 @@ contract cb_gpu_1
 							end
 							a0 = mem64[st + BridgeState.gpu_dev_ptr]
 							a1 := bytes
-							movi @a2, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF
+							// Translate bt.Mem flags accurately (preserve DEVICE_LOCAL when neither UPLOAD nor READBACK!)
+							a2 = gt.GPU_MEM_STORAGE_BUF
+							movi @t0:32, bt.Mem.UPLOAD | bt.Mem.READBACK | bt.Mem.CMD | bt.Mem.SHADER
+							t1:32 = mflags:32
+							t1:32 &= t0:32
+							if t1:32 ~= 0 then
+								a2 |= gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT
+							else
+								a2 |= gt.GPU_MEM_DEVICE_LOCAL
+							end
+							t1:32 = mflags:32
+							t1:32 &= bt.Mem.CMD
+							if t1:32 ~= 0 then
+								a2 |= gt.GPU_MEM_CMD_BUFFER
+							end
+							t1:32 = mflags:32
+							t1:32 &= bt.Mem.SHADER
+							if t1:32 ~= 0 then
+								a2 |= gt.GPU_MEM_SHADER_CODE
+							end
 							t1:32 = mflags:32
 							t1:32 &= bt.Mem.EXPORT
 							if t1:32 ~= 0 then
 								a2 |= gt.GPU_MEM_EXPORTABLE
 							end
+							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_slab_alloc]
 							addr_stack @a3, frame.gs
 							invoke_ind @t0 // advise:contract cb_gpu_4
 							if r0 ~= 0 then
@@ -1005,6 +1032,9 @@ contract cb_gpu_1
 							t0 = 0
 							mem64[cmd + bt.Cmd.cursor] = t0
 							mem64[cmd + bt.Cmd.cur_pipe] = t0
+							t0:32 = mem32[stack + frame.cb + gt.GpuCmdBuf.flags]
+							mem32[cmd + bt.Cmd.flags] = t0:32
+							t0 = 0
 							mem32[cmd + bt.Cmd.err] = t0:32
 							t0 = bt.CmdState.RECORDING
 							mem32[cmd + bt.Cmd.state] = t0:32
@@ -1310,6 +1340,8 @@ contract cb_gpu_1
 							mem64[stack + frame.gf + gt.GpuFence.fence_cpu_va] = t0
 							t0:32 = mem32[a1 + bt.Fence.sync_obj]
 							mem32[stack + frame.gf + gt.GpuFence.sync_obj] = t0:32
+							t0:32 = mem32[st + BridgeState.backend_id]
+							mem32[stack + frame.gf + gt.GpuFence.backend_tag] = t0:32
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_wait]
 							if t0 == 0 then
 								r0 = bt.Status.UNSUPPORTED
@@ -1354,6 +1386,8 @@ contract cb_gpu_1
 							mem64[stack + frame.gf + gt.GpuFence.fence_cpu_va] = t0
 							t0:32 = mem32[a1 + bt.Fence.sync_obj]
 							mem32[stack + frame.gf + gt.GpuFence.sync_obj] = t0:32
+							t0:32 = mem32[st + BridgeState.backend_id]
+							mem32[stack + frame.gf + gt.GpuFence.backend_tag] = t0:32
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_poll]
 							if t0 == 0 then
 								r0 = bt.Status.UNSUPPORTED
@@ -1368,13 +1402,14 @@ contract cb_gpu_1
 								addr_stack @a0, frame.gf
 								invoke_ind @t0 // advise:contract cb_gpu_1
 							end
+							// All GpuBackendOps.fn_poll backends return 1=ready, 0=pending, GPU_ERR_TIMEOUT=pending, <0=error
 							movi @t0, gt.GPU_ERR_TIMEOUT
-							if r0 == 0 then
+							if r0 == 1 then
 								r0 = 1
+							elseif r0 == 0 then
+								r0 = 0
 							elseif r0 == t0 then
 								r0 = 0
-							elseif r0 == 1 then
-								r0 = 1
 							else
 								r0 = bt.Status.IO
 							end

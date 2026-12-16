@@ -976,11 +976,6 @@ if_arch aarch64
 			mov w2, 2
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			mov x0, x19
-			movi w1, r3d.HLSQ_FS_UNKNOWN_A9AA_OFFSET
-			mov w2, 0                               // fs_disable = false
-			bl pm4.emit_pkt4_reg1
-			and x25, x25, x0
 
 			// 4. Disable unused shader stages (HS, DS, GS)
 			mov x0, x19
@@ -1205,16 +1200,18 @@ if_arch aarch64
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 
-			// VS -> VPC outputs (parameterized for nvars = 4, 8, or 12!)
-			//   nvars=4:  out[0]=r3(12)->loc0, out[1]=r2(8)->loc4
-			//   nvars=8:  out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r2(8)->loc8
-			//   nvars=12: out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r5(20)->loc8, out[3]=r2(8)->loc12
+			// VS -> VPC outputs (matches ir3.asm IR3_REG_V0_BASE_VS = 12 [r3.x], disjoint from r0..r2 VFD inputs!):
+			//   v4..v7   (clip_pos) = r4 (16), v8..v11  (loc 0..3) = r5 (20),
+			//   v12..v15 (loc 4..7) = r6 (24), v16..v19 (loc 8..11)= r7 (28)
+			//   nvars=4:  out[0]=r5(20)->loc0, out[1]=r4(16)->loc4
+			//   nvars=8:  out[0]=r5(20)->loc0, out[1]=r6(24)->loc4, out[2]=r4(16)->loc8
+			//   nvars=12: out[0]=r5(20)->loc0, out[1]=r6(24)->loc4, out[2]=r7(28)->loc8, out[3]=r4(16)->loc12
 			ldr w3, [sp, frame.nvars]
 			cmp w3, 4
 			b.ne .vs_out_8
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_0
-			movi w2, (12 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
+			movi w2, (20 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1227,7 +1224,7 @@ if_arch aarch64
 		.vs_out_8:
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_0
-			movi w2, (12 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
+			movi w2, (20 | (0xf << 8)) | ((24 | (0xf << 8)) << 16)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			ldr w3, [sp, frame.nvars]
@@ -1235,7 +1232,7 @@ if_arch aarch64
 			b.ne .vs_out_12
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_1
-			movi w2, 8 | (0xf << 8)
+			movi w2, 16 | (0xf << 8)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1248,7 +1245,7 @@ if_arch aarch64
 		.vs_out_12:
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_1
-			movi w2, (20 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
+			movi w2, (28 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19

@@ -844,9 +844,9 @@ if_abi darwin_a64
 		mov x0, gt.GPU_OK
 		ret
 
-		// poll(x0=GpuDevice*, x1=GpuFence*) -> x0=GPU_OK (done)
+		// poll(x0=GpuDevice*, x1=GpuFence*) -> x0=1 (ready)
 	poll:
-		mov x0, gt.GPU_OK
+		mov x0, 1
 		ret
 
 		// exec_state(x0=GpuDevice*) -> x0=1 (ACTIVE)

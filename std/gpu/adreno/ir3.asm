@@ -917,7 +917,7 @@ else
 						end
 					end
 
-					// Mark Cat4 SFU (ss_pend) or Cat5/Cat6 load/tex/atomic (sy_pend) destination(s)
+					// Mark Cat4 SFU (kind=0) or Cat6 ldl (kind=3) -> ss_pend; Cat5/Cat6 ldg/tex/atomic (kind=1) -> sy_pend
 					if kind:32 ~= 2 then
 						t0:32 = d_pack:32
 						t0:32 &= 0x80
@@ -946,6 +946,10 @@ else
 								a2:32 -= 1
 							end
 							if kind:32 == 0 then
+								t0 = mem64[out_p + Ir3Out.ss_pend]
+								t0 |= acc
+								mem64[out_p + Ir3Out.ss_pend] = t0
+							elseif kind:32 == 3 then
 								t0 = mem64[out_p + Ir3Out.ss_pend]
 								t0 |= acc
 								mem64[out_p + Ir3Out.ss_pend] = t0
@@ -2313,7 +2317,7 @@ else
 					a3:32 += t0:32
 					a4:32 = a3:32
 					invoke enc_cat2
-					movi @t1, 1 << 45
+					movi @t1, 1 << 47
 					a1 = res
 					a1 |= t1
 					a0 = out_p
@@ -2587,7 +2591,7 @@ else
 					a3:32 += t0:32
 					a4:32 = a3:32
 					invoke enc_cat2
-					movi @t1, 1 << 45
+					movi @t1, 1 << 47
 					a1 = res
 					a1 |= t1
 					a0 = out_p
@@ -4977,7 +4981,7 @@ else
 					a2:32 = dst_v:32
 					a2:32 += t0:32
 					a2:32 |= 0x80 | (1 << 8)
-					a2:32 |= 1 << 16    // kind = 1 -> sy_pend(dst) + ss_war(addr)
+					a2:32 |= 3 << 16    // kind = 3 -> ldl retires on (ss): ss_pend(dst) + ss_war(addr)
 					invoke sb_mark_async
 					res = 1
 					goto .done
@@ -5254,6 +5258,7 @@ else
 					end
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a0:32 = scr0_g:32
+					a0:32 <<= 1                     // MERGEDREGS: hr{scr0*2} = low 16b of r{scr0}
 					a1:32 = src0_v:32
 					a1:32 += t0:32
 					a2:32 = IR3_TYPE_U32
@@ -5283,6 +5288,7 @@ else
 					a0:32 = dst_v:32
 					a0:32 += t0:32
 					a1:32 = scr0_g:32
+					a1:32 <<= 1
 					a2:32 = IR3_TYPE_F16
 					a3:32 = IR3_TYPE_F32
 					invoke enc_cov
@@ -5332,6 +5338,7 @@ else
 						goto .fail
 					end
 					a0:32 = scr0_g:32
+					a0:32 <<= 1                     // MERGEDREGS: hr{scr0*2} = low 16b of r{scr0}
 					a1:32 = scr0_g:32
 					a2:32 = IR3_TYPE_U32
 					a3:32 = IR3_TYPE_U16
@@ -5360,6 +5367,7 @@ else
 					a0:32 = dst_v:32
 					a0:32 += t0:32
 					a1:32 = scr0_g:32
+					a1:32 <<= 1
 					a2:32 = IR3_TYPE_F16
 					a3:32 = IR3_TYPE_F32
 					invoke enc_cov
@@ -5389,6 +5397,7 @@ else
 					end
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a0:32 = scr0_g:32
+					a0:32 <<= 1                     // MERGEDREGS: hr{scr0*2} = low 16b of r{scr0}
 					a1:32 = src0_v:32
 					a1:32 += t0:32
 					a2:32 = IR3_TYPE_F32
@@ -5418,6 +5427,7 @@ else
 					t0:32 = mem32[out_p + Ir3Out.v0_base]
 					a0:32 = scr0_g:32
 					a0:32 += 1
+					a0:32 <<= 1                     // MERGEDREGS: hr{(scr0+1)*2} = low 16b of r{scr0+1}
 					a1:32 = mem8[op_p + shir.ShaderIrOp.src1]
 					a1:32 += t0:32
 					a2:32 = IR3_TYPE_F32
@@ -5443,6 +5453,7 @@ else
 					end
 					a0:32 = scr0_g:32
 					a1:32 = scr0_g:32
+					a1:32 <<= 1
 					a2:32 = IR3_TYPE_U16
 					a3:32 = IR3_TYPE_U32
 					invoke enc_cov
@@ -5467,6 +5478,7 @@ else
 					a0:32 = scr0_g:32
 					a0:32 += 1
 					a1:32 = a0:32
+					a1:32 <<= 1
 					a2:32 = IR3_TYPE_U16
 					a3:32 = IR3_TYPE_U32
 					invoke enc_cov
