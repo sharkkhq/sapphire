@@ -373,11 +373,29 @@ _lex_core:
 		assert_distinct r0, r1
 		assert_distinct r0, a3
 		assert_distinct r1, a3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64, sp_toks: u64, sp_mmap_cap: u64, sp_mode: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64, sp_toks: u64, sp_mmap_cap: u64, sp_mode: u64, sp_skip_only: u64, sp_lbl_st: u64, sp_at_bol: u64), align 16
 			mem64[stack + frame.sp_file] = a0
 			mem64[stack + frame.sp_mode] = a3
 			src = a1
 			slen = a2
+			// Check if raw-byte --only do-block skipping is active (only in mode==1 under check/advise --only)
+			t0 = 0
+			mem64[stack + frame.sp_lbl_st] = t0
+			t1 = 1
+			mem64[stack + frame.sp_at_bol] = t1
+			if a3 ~= 0 then
+				t1 = mem64[state + sapphire.ST_OUT_BUF]
+				if t1 ~= 0 then
+					t1 = mem64[state + sapphire.ST_COLLECT_ADV]
+					if t1 ~= 0 then
+						t1 = mem64[state + sapphire.ST_ONLY_LEN]
+						if t1 ~= 0 then
+							t0 = 1
+						end
+					end
+				end
+			end
+			mem64[stack + frame.sp_skip_only] = t0
 
 			// mode==1: caller owns temporary mmap_anon buffer (zero arena copy, munmap after parse).
 			// mode==0, slen<=64: tight direct arena allocation ((slen + 2) * TK_SIZE).
@@ -482,6 +500,8 @@ _lex_core:
 				cur_tok += sapphire.TK_SIZE
 				ntoks += 1
 				mem64[stack + frame.sp_prev_kind] = t0
+				t0 = 1
+				mem64[stack + frame.sp_at_bol] = t0
 				pos += 1
 				t1 += 1
 				mem64[stack + frame.sp_line] = t1
@@ -1775,6 +1795,473 @@ _lex_core:
 				end
 				pos += 1
 			end
+			// Fast raw-byte --only skip: track top-level labels & skip non-target `do ... end` blocks without lexing/interning!
+			a2 = mem64[stack + frame.sp_skip_only]
+			if a2 ~= 0 then
+				a2 = mem64[stack + frame.sp_at_bol]
+				if a2 ~= 0 then
+					// 1. Line-start `<ident>:` (NOT `:32` width suffix or `:=`!) -> classify against --only
+					if pos <s slen then
+						a3:32 = mem8[src + pos]
+						if a3:32 == ':' then
+							a4 = 1
+							a2 = pos
+							a2 += 1
+							if a2 <s slen then
+								a3:32 = mem8[src + a2]
+								if a3:32 ~= 10 then
+									if a3:32 ~= 13 then
+										if a3:32 ~= ' ' then
+											if a3:32 ~= 9 then
+												if a3:32 ~= '/' then
+													a4 = 0
+												end
+											end
+										end
+									end
+								end
+							end
+							if a4 ~= 0 then
+								mem64[stack + frame.sp_t0] = t0
+							a0 = src
+							a0 += t0
+							a1 = pos
+							a1 -= t0            // id_len
+							a2 = 0
+							a3 = mem64[state + sapphire.ST_ONLY_LEN]
+							a4 = 0              // matched
+							while a2 <u a3 do
+								a5 = mem64[state + sapphire.ST_ONLY_SYMS]
+								a5 = mem64[a5 + a2 * 8]
+								// Strip optional `mod.` prefix in pattern
+								t1 = a5
+								.lex_od:
+								t0:32 = mem8[t1]
+								if t0:32 == 0 then
+									goto .lex_oc
+								end
+								if t0:32 == '.' then
+									a5 = t1
+									a5 += 1
+									goto .lex_oc
+								end
+								t1 += 1
+								goto .lex_od
+								.lex_oc:
+								t1 = 0
+								while t1 <u a1 do
+									t0:32 = mem8[a5 + t1]
+									if t0:32 == 0 then
+										break
+									end
+									a4:32 = mem8[a0 + t1]
+									if t0:32 ~= a4:32 then
+										break
+									end
+									t1 += 1
+								end
+								a4 = 0
+								if t1 == a1 then
+									t0:32 = mem8[a5 + t1]
+									if t0:32 == 0 then
+										a4 = 1
+										break
+									end
+								end
+								a2 += 1
+							end
+							t0 = mem64[stack + frame.sp_t0]
+							if a4 ~= 0 then
+								a2 = 2          // target label!
+								mem64[stack + frame.sp_lbl_st] = a2
+							else
+								a2 = mem64[stack + frame.sp_lbl_st]
+								if a2 ~= 2 then
+									a2 = 1      // non-target label
+									mem64[stack + frame.sp_lbl_st] = a2
+								end
+							end
+							goto .ident_normal
+							end
+						end
+					end
+					// 2. Line-start `do` -> if sp_lbl_st == 1 (non-target), skip raw `do ... end` bytes!
+					a1 = pos
+					a1 -= t0
+					if a1 == 2 then
+						a0 = src
+						a0 += t0
+						a2:32 = mem8[a0]
+						if a2:32 == 'd' then
+							a2:32 = mem8[a0 + 1]
+							if a2:32 == 'o' then
+								a2 = mem64[stack + frame.sp_lbl_st]
+								if a2 == 2 then
+									a2 = 0
+									mem64[stack + frame.sp_lbl_st] = a2
+									goto .ident_normal
+								end
+								if a2 == 1 then
+									// Verify `do` is standalone (followed by ws, newline, '/', or EOF)
+									a3 = 1
+									if pos <s slen then
+										a0:32 = mem8[src + pos]
+										if a0:32 ~= 10 then
+											if a0:32 ~= 13 then
+												if a0:32 ~= ' ' then
+													if a0:32 ~= 9 then
+														if a0:32 ~= '/' then
+															a3 = 0
+														end
+													end
+												end
+											end
+										end
+									end
+									if a3 ~= 0 then
+										// Raw-byte balanced `do ... end` skip with exact line counting + SWAR '\n' scan!
+										mem64[stack + frame.sp_t0] = pos
+										a2 = mem64[stack + frame.sp_line]
+										mem64[stack + frame.sp_t1] = a2
+										a4 = 1          // depth = 1
+										// Advance to end of `do` line
+										.sk_eol:
+										while pos <s slen do
+											a0:32 = mem8[src + pos]
+											if a0:32 == 10 then
+												pos += 1
+												a2 = mem64[stack + frame.sp_line]
+												a2 += 1
+												mem64[stack + frame.sp_line] = a2
+												goto .sk_bol
+											end
+											pos += 1
+										end
+										// Unterminated do block -> restore pos/line and fall back to normal lexing
+										pos = mem64[stack + frame.sp_t0]
+										a2 = mem64[stack + frame.sp_t1]
+										mem64[stack + frame.sp_line] = a2
+										goto .ident_normal
+
+										.sk_bol:
+										if pos >=s slen then
+											pos = mem64[stack + frame.sp_t0]
+											a2 = mem64[stack + frame.sp_t1]
+											mem64[stack + frame.sp_line] = a2
+											goto .ident_normal
+										end
+										// Skip leading spaces/tabs
+										while pos <s slen do
+											a0:32 = mem8[src + pos]
+											if a0:32 == ' ' then
+												pos += 1
+											elseif a0:32 == 9 then
+												pos += 1
+											else
+												break
+											end
+										end
+										if pos >=s slen then
+											pos = mem64[stack + frame.sp_t0]
+											a2 = mem64[stack + frame.sp_t1]
+											mem64[stack + frame.sp_line] = a2
+											goto .ident_normal
+										end
+										// Measure first word length [pos .. a3)
+										a0:32 = mem8[src + pos]
+										if a0:32 == 10 then
+											pos += 1
+											a2 = mem64[stack + frame.sp_line]
+											a2 += 1
+											mem64[stack + frame.sp_line] = a2
+											goto .sk_bol
+										end
+										// Fast first-char dispatch: e(nd), d(o), i(f/if_*), w(hile), f(rame), m(atch)
+										if a0:32 == 'e' then
+											a2 = pos
+											a2 += 3
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'n' then
+													a3:32 = mem8[a1 + 2]
+													if a3:32 == 'd' then
+														// Verify word boundary after `end`
+														a5 = 1
+														if a2 <s slen then
+															a3:32 = mem8[src + a2]
+															addr.near @t1, _lex_ctype
+															a3:32 = mem8[t1 + a3]
+															a3:32 &= 2
+															if a3:32 ~= 0 then
+																a5 = 0
+															end
+														end
+														if a5 ~= 0 then
+															a4 -= 1
+															if a4 == 0 then
+																pos = a2
+																a2 = 0
+																mem64[stack + frame.sp_lbl_st] = a2
+																mem64[stack + frame.sp_at_bol] = a2
+																goto .loop
+															end
+														end
+													end
+												end
+											end
+										elseif a0:32 == 'd' then
+											a2 = pos
+											a2 += 2
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'o' then
+													a5 = 1
+													if a2 <s slen then
+														a3:32 = mem8[src + a2]
+														addr.near @t1, _lex_ctype
+														a3:32 = mem8[t1 + a3]
+														a3:32 &= 2
+														if a3:32 ~= 0 then
+															a5 = 0
+														end
+													end
+													if a5 ~= 0 then
+														a4 += 1
+													end
+												end
+											end
+										elseif a0:32 == 'i' then
+											a2 = pos
+											a2 += 2
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'f' then
+													a5 = 0
+													if a2 == slen then
+														a5 = 1
+													else
+														a3:32 = mem8[src + a2]
+														if a3:32 == '_' then
+															// Match only if_arch (7), if_abi (6), if_gpu (6), if_const (8)
+															a3 = pos
+															a3 += 6
+															if a3 <=s slen then
+																a0:32 = mem8[a1 + 3]
+																if a0:32 == 'a' then
+																	a0:32 = mem8[a1 + 4]
+																	if a0:32 == 'b' then
+																		a0:32 = mem8[a1 + 5]
+																		if a0:32 == 'i' then
+																			a5 = 1
+																		end
+																	elseif a0:32 == 'r' then
+																		a3 += 1
+																		if a3 <=s slen then
+																			a0:32 = mem8[a1 + 5]
+																			if a0:32 == 'c' then
+																				a0:32 = mem8[a1 + 6]
+																				if a0:32 == 'h' then
+																					a5 = 1
+																				end
+																			end
+																		end
+																	end
+																elseif a0:32 == 'g' then
+																	a0:32 = mem8[a1 + 4]
+																	if a0:32 == 'p' then
+																		a0:32 = mem8[a1 + 5]
+																		if a0:32 == 'u' then
+																			a5 = 1
+																		end
+																	end
+																elseif a0:32 == 'c' then
+																	a3 += 2
+																	if a3 <=s slen then
+																		a0:32 = mem8[a1 + 4]
+																		if a0:32 == 'o' then
+																			a0:32 = mem8[a1 + 5]
+																			if a0:32 == 'n' then
+																				a0:32 = mem8[a1 + 6]
+																				if a0:32 == 's' then
+																					a0:32 = mem8[a1 + 7]
+																					if a0:32 == 't' then
+																						a5 = 1
+																					end
+																				end
+																			end
+																		end
+																	end
+																end
+															end
+															if a5 ~= 0 then
+																if a3 <s slen then
+																	a0:32 = mem8[src + a3]
+																	addr.near @t1, _lex_ctype
+																	a0:32 = mem8[t1 + a0]
+																	a0:32 &= 2
+																	if a0:32 ~= 0 then
+																		a5 = 0
+																	end
+																end
+															end
+														else
+															addr.near @t1, _lex_ctype
+															a3:32 = mem8[t1 + a3]
+															a3:32 &= 2
+															if a3:32 == 0 then
+																a5 = 1
+															end
+														end
+													end
+													if a5 ~= 0 then
+														a4 += 1
+													end
+												end
+											end
+										elseif a0:32 == '/' then
+											// If block comment `/*` appears, bail out cleanly to full lexer
+											a2 = pos
+											a2 += 1
+											if a2 <s slen then
+												a3:32 = mem8[src + a2]
+												if a3:32 == '*' then
+													pos = mem64[stack + frame.sp_t0]
+													a2 = mem64[stack + frame.sp_t1]
+													mem64[stack + frame.sp_line] = a2
+													goto .ident_normal
+												end
+											end
+										elseif a0:32 == 'w' then
+											a2 = pos
+											a2 += 5
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'h' then
+													a3:32 = mem8[a1 + 2]
+													if a3:32 == 'i' then
+														a3:32 = mem8[a1 + 3]
+														if a3:32 == 'l' then
+															a3:32 = mem8[a1 + 4]
+															if a3:32 == 'e' then
+																a5 = 1
+																if a2 <s slen then
+																	a3:32 = mem8[src + a2]
+																	addr.near @t1, _lex_ctype
+																	a3:32 = mem8[t1 + a3]
+																	a3:32 &= 2
+																	if a3:32 ~= 0 then
+																		a5 = 0
+																	end
+																end
+																if a5 ~= 0 then
+																	a4 += 1
+																end
+															end
+														end
+													end
+												end
+											end
+										elseif a0:32 == 'f' then
+											a2 = pos
+											a2 += 5
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'r' then
+													a3:32 = mem8[a1 + 2]
+													if a3:32 == 'a' then
+														a3:32 = mem8[a1 + 3]
+														if a3:32 == 'm' then
+															a3:32 = mem8[a1 + 4]
+															if a3:32 == 'e' then
+																a5 = 1
+																if a2 <s slen then
+																	a3:32 = mem8[src + a2]
+																	addr.near @t1, _lex_ctype
+																	a3:32 = mem8[t1 + a3]
+																	a3:32 &= 2
+																	if a3:32 ~= 0 then
+																		a5 = 0
+																	end
+																end
+																if a5 ~= 0 then
+																	a4 += 1
+																end
+															end
+														end
+													end
+												end
+											end
+										elseif a0:32 == 'm' then
+											a2 = pos
+											a2 += 5
+											if a2 <=s slen then
+												a1 = src
+												a1 += pos
+												a3:32 = mem8[a1 + 1]
+												if a3:32 == 'a' then
+													a3:32 = mem8[a1 + 2]
+													if a3:32 == 't' then
+														a3:32 = mem8[a1 + 3]
+														if a3:32 == 'c' then
+															a3:32 = mem8[a1 + 4]
+															if a3:32 == 'h' then
+																a5 = 1
+																if a2 <s slen then
+																	a3:32 = mem8[src + a2]
+																	addr.near @t1, _lex_ctype
+																	a3:32 = mem8[t1 + a3]
+																	a3:32 &= 2
+																	if a3:32 ~= 0 then
+																		a5 = 0
+																	end
+																end
+																if a5 ~= 0 then
+																	a4 += 1
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+										// SWAR 8-byte fast scan to next '\n'
+										a5 = slen
+										a5 -= 8
+										movi @a1, 0x0a0a0a0a0a0a0a0a
+										movi @a2, 0x0101010101010101
+										movi @a3, 0x8080808080808080
+										while pos <=s a5 do
+											a0 = mem64[src + pos]
+											a0 ~= a1
+											t1 = a0
+											t1 -= a2
+											a0 = ~a0
+											t1 &= a0
+											t1 &= a3
+											if t1 ~= 0 then
+												break
+											end
+											pos += 8
+										end
+										goto .sk_eol
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			.ident_normal:
 			a0 = src
 			a0 += t0
 			a1 = pos
@@ -1853,6 +2340,8 @@ _lex_core:
 			mem64[stack + frame.sp_prev_end] = pos
 			t0 = 2
 			mem64[stack + frame.sp_prev_kind] = t0
+			t0 = 0
+			mem64[stack + frame.sp_at_bol] = t0
 			goto .loop
 
 			// ---- Shared Token Emitters (tail-jump targets; zero call overhead) ----
@@ -1871,6 +2360,7 @@ _lex_core:
 			ntoks += 1
 			t0 = 0
 			mem64[stack + frame.sp_prev_kind] = t0
+			mem64[stack + frame.sp_at_bol] = t0
 			goto .loop
 
 			.emit_tok_ident:
@@ -1885,6 +2375,8 @@ _lex_core:
 			mem64[stack + frame.sp_prev_end] = pos
 			t0 = 1
 			mem64[stack + frame.sp_prev_kind] = t0
+			t0 = 0
+			mem64[stack + frame.sp_at_bol] = t0
 			goto .loop
 
 			.eof:
