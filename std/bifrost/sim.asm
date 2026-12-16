@@ -6,7 +6,6 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as mem
 import "types.asm" as bt
 import "core.asm" as core
 
@@ -24,12 +23,24 @@ enum FaultOp
 	CREATE = 64
 end
 
+FAULT_ALLOC   = 1
+FAULT_SUBMIT  = 2
+FAULT_WAIT    = 4
+FAULT_ACQUIRE = 8
+FAULT_PRESENT = 16
+FAULT_RESIZE  = 32
+FAULT_CREATE  = 64
+
 // Queue stall bitmask (SimFaults.stall_mask)
 enum StallMask
 	GFX = 1
 	COMPUTE = 2
 	COMPOSITOR = 4
 end
+
+STALL_GFX        = 1
+STALL_COMPUTE    = 2
+STALL_COMPOSITOR = 4
 
 // Hardware cache dirty bits tracked for barrier hazard detection
 DIRTY_COMPUTE = 1
@@ -46,6 +57,13 @@ enum InvCode
 	VRAM_OVERFLOW = 104
 	ALIVE_MISMATCH = 105
 end
+
+INV_OK             = 0
+INV_HAZARD         = 101 // advise:ignore enum-opportunity
+INV_UAF            = 102
+INV_FENCE_REGRESS  = 103
+INV_VRAM_OVERFLOW  = 104
+INV_ALIVE_MISMATCH = 105
 
 // Pipeline kind tags stored in ResSlot.aux0
 PIPE_COMPUTE = 1
@@ -690,7 +708,7 @@ open:
 			st := t0
 			a0 := st
 			movi @a1, SimState.SIZE
-			invoke mem.zero
+			invoke core._zero
 
 			// Populate Device fields (preserve ops if caller already set it)
 			mem64[dev + bt.Device.state] = st
@@ -782,7 +800,7 @@ open:
 			a0 = st
 			a0 += cur
 			a1 := t1
-			invoke mem.zero
+			invoke core._zero
 			t0 = st
 			t0 += cur
 			mem64[st + SimState.queue_ptr] = t0
@@ -1245,7 +1263,7 @@ new_buffer:
 					a0 = mem64[out + bt.Buffer.cpu_va]
 					a1 := t0
 					a2 := t1
-					invoke mem.copy
+					invoke core._copy
 				end
 			end
 
@@ -2488,7 +2506,7 @@ copy:
 								a0 = a1
 								a0 += t1
 								a1 += t0
-								invoke mem.copy
+								invoke core._copy
 							end
 						end
 					end

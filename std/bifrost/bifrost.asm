@@ -9,7 +9,6 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as mem
 import "types.asm" as bt
 import "core.asm" as core
 import "sim.asm" as sim
@@ -140,7 +139,7 @@ open:
 			addr_stack @a0, frame.dcopy
 			a1 := desc
 			movi @a2, bt.DeviceDesc.SIZE
-			invoke mem.copy
+			invoke core._copy
 			t0 = mem64[desc + bt.DeviceDesc.mem]
 			t0 += 256
 			addr_stack @a1, frame.dcopy
@@ -203,7 +202,6 @@ end
 // ---- Composable Zero-Overhead Regions ----
 
 region core, align=16
-	emit mem.text
 	emit core.text
 	emit sim.text
 	emit text

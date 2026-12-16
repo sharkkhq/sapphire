@@ -55,6 +55,22 @@ contract cb_ops_1
 					stack_net 0
 				end
 
+				contract _zero
+					inputs    abi.arg0, abi.arg1
+					outputs   none
+					clobbers  abi.t0, abi.t1, flags
+					stack_max 0
+					stack_net 0
+				end
+
+				contract _copy
+					inputs    abi.arg0, abi.arg1, abi.arg2
+					outputs   none
+					clobbers  abi.arg3, abi.t0, flags
+					stack_max 0
+					stack_net 0
+				end
+
 				// hydro: function slice_buffer(slab: *const bt.Slab, offset: u64, len: u64, out_buf: *bt.Buffer): i32
 				contract slice_buffer
 					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -390,6 +406,31 @@ contract cb_ops_1
 				// ============================================================================
 
 				region text, align=16
+
+				_zero:
+					do
+						let dst @ abi.arg0, len @ abi.arg1, i @ abi.t0, z @ abi.t1
+						i = 0
+						z = 0
+						while i <u len do
+							mem8[dst + i] = z:32
+							i += 1
+						end
+						ret
+					end
+
+				_copy:
+					do
+						let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2, i @ abi.arg3
+						let b @ abi.t0
+						i = 0
+						while i <u len do
+							b = mem8[src + i]
+							mem8[dst + i] = b:32
+							i += 1
+						end
+						ret
+					end
 
 				format_bpp:
 					do

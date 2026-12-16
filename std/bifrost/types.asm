@@ -23,6 +23,19 @@ enum Status
 	HAZARD = -11
 end
 
+OK              = 0
+ERR_INVALID     = -1
+ERR_OOM         = -2
+ERR_NO_DEVICE   = -3
+ERR_IO          = -4
+ERR_OVERFLOW    = -5
+ERR_TIMEOUT     = -6
+ERR_LOST        = -7
+ERR_OUT_OF_DATE = -8
+ERR_UNSUPPORTED = -9
+ERR_BUSY        = -10
+ERR_HAZARD      = -11
+
 // ============================================================================
 // Memory Domains & Usage Flags (bitmask)
 // ============================================================================
@@ -35,6 +48,14 @@ enum Mem
 	CMD = 32
 	COHERENT = 64
 end
+
+MEM_GPU      = 1
+MEM_UPLOAD   = 2
+MEM_READBACK = 4
+MEM_EXPORT   = 8
+MEM_SHADER   = 16
+MEM_CMD      = 32
+MEM_COHERENT = 64
 
 // ============================================================================
 // Pixel & Depth Formats
@@ -53,6 +74,18 @@ enum Format
 	RGBA8_SRGB = 10
 end
 
+FMT_NONE       = 0 // advise:ignore enum-opportunity
+FMT_RGBA8      = 1
+FMT_BGRA8      = 2
+FMT_RGBA16F    = 3
+FMT_RGBA32F    = 4
+FMT_R32U       = 5
+FMT_D32F       = 6
+FMT_R8         = 7
+FMT_R32F       = 8
+FMT_RG16F      = 9
+FMT_RGBA8_SRGB = 10
+
 // ============================================================================
 // Fixed-Function Rasterizer, Blend, Depth & Sampler States
 // (Zero-values are clean defaults so `{ ..0 }` literals need minimal fields.)
@@ -64,11 +97,20 @@ enum Blend
 	ADDITIVE = 3
 end
 
+BLEND_OPAQUE   = 0 // advise:ignore enum-opportunity
+BLEND_ALPHA    = 1
+BLEND_PREMUL   = 2
+BLEND_ADDITIVE = 3
+
 enum Cull
 	NONE = 0
 	BACK = 1
 	FRONT = 2
 end
+
+CULL_NONE  = 0
+CULL_BACK  = 1
+CULL_FRONT = 2
 
 enum Front
 	CCW = 0
@@ -99,6 +141,10 @@ enum IndexType
 	U32 = 2
 end
 
+IDX_NONE = 0
+IDX_U16  = 1
+IDX_U32  = 2
+
 enum Filter
 	NEAREST = 0
 	LINEAR = 1
@@ -115,10 +161,17 @@ enum Load
 	DISCARD = 2
 end
 
+LOAD_KEEP    = 0
+LOAD_CLEAR   = 1
+LOAD_DISCARD = 2
+
 enum Store
 	KEEP = 0
 	DISCARD = 1
 end
+
+STORE_KEEP    = 0
+STORE_DISCARD = 1
 
 // ============================================================================
 // Hardware Queues, Shader Stages & Cache Barrier Scopes
@@ -127,6 +180,9 @@ enum Queue
 	GFX = 0
 	COMPUTE = 1
 end
+
+QUEUE_GFX     = 0
+QUEUE_COMPUTE = 1
 
 enum Stage
 	VERTEX = 1
@@ -146,17 +202,33 @@ enum Barrier
 	ALL = 63
 end
 
+BARRIER_COMPUTE     = 1
+BARRIER_TO_GFX      = 2
+BARRIER_TO_INDIRECT = 4
+BARRIER_TO_COMPUTE  = 8
+BARRIER_GFX         = 16
+BARRIER_TO_HOST     = 32
+BARRIER_ALL         = 63
+
 enum Power
 	HIGH = 0
 	LOW = 1
 	ANY = 2
 end
 
+POWER_HIGH = 0
+POWER_LOW  = 1
+POWER_ANY  = 2
+
 enum PresentMode
 	MAILBOX = 0
 	FIFO = 1
 	IMMEDIATE = 2
 end
+
+PRESENT_MAILBOX   = 0
+PRESENT_FIFO      = 1
+PRESENT_IMMEDIATE = 2
 
 // ============================================================================
 // Open-Ended Backend / Driver Identifiers & Program Kinds
@@ -174,12 +246,27 @@ enum BackendKind
 	CUSTOM = 8
 end
 
+BACKEND_AUTO     = 0 // advise:ignore enum-opportunity
+BACKEND_SIM      = 1
+BACKEND_AMD      = 2
+BACKEND_INTEL    = 3
+BACKEND_NVIDIA   = 4
+BACKEND_ADRENO   = 5
+BACKEND_METAL    = 6
+BACKEND_FALLBACK = 7
+BACKEND_CUSTOM   = 8
+
 enum ProgramKind
 	NATIVE = 0
 	SHADER_IR = 1
 	SHADER_IR2 = 2
 	BUNDLE = 3
 end
+
+PROG_NATIVE     = 0 // advise:ignore enum-opportunity
+PROG_SHADER_IR  = 1
+PROG_SHADER_IR2 = 2
+PROG_BUNDLE     = 3
 
 enum CapFlags
 	BDA = 1
@@ -221,6 +308,11 @@ enum CopyKind
 	TEX_TO_BUF = 2
 	FILL_U32 = 3
 end
+
+COPY_BUF_TO_BUF = 0 // advise:ignore enum-opportunity
+COPY_BUF_TO_TEX = 1
+COPY_TEX_TO_BUF = 2
+COPY_FILL_U32   = 3
 
 // ============================================================================
 // Core POD Structs (layout=c, explicitly padded, statically asserted)
