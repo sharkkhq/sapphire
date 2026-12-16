@@ -3240,11 +3240,16 @@ contract _cb_alloc
 								mem64[stack + frame.ch] = t0
 								pos += 1
 								// Compute prev_flags (in callee-saved k) and next_flags at NEW pos
-								// Fast-path when pattern has no look assertions (or no \b/\B word boundary)
+								// Fast-path when pattern has no word-boundary or multiline look assertions
+								// Note: EOI (0x400 when pos >= hlen) is always needed for '$' (LookKind.EOI)!
 								a1 = mem64[stack + frame.re]
 								t1:32 = mem32[a1 + ty.RegexObj.has_look]
 								if t1 == 0 then
 									k = 0
+									t0 = mem64[stack + frame.hlen]
+									if pos >=u t0 then
+										k = 0x400
+									end
 								else
 									t1 &= 1
 									if t1 ~= 0 then
