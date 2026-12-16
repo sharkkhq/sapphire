@@ -676,7 +676,9 @@ run:
     js .lr_loop
     push rax                    // [rsp] = act_slot
 
-    // Check CPU tier on symbol's machine code bytes (restoring INT3 byte at offset 0)
+    // Check CPU tier on symbol's machine code bytes (cached per EntryBpRec when clean!)
+    cmp dword [r15 + EntryBpRec.pad0], 1
+    je .lr_en_psn
     mov rcx, qword [r15 + EntryBpRec.sym_size]
     test rcx, rcx
     jz .lr_en_psn
@@ -711,6 +713,9 @@ run:
     lea rdx, [r8 + LiveWork.code]
     mov r8, r13                 // base_va
     call eng.check_code_tier
+    test rax, rax
+    jnz .lr_en_psn
+    mov dword [r15 + EntryBpRec.pad0], 1
 
 .lr_en_psn:
     mov rcx, qword [rbx + ct.ContractEngine.poison_bytes]

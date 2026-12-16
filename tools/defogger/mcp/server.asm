@@ -256,12 +256,19 @@ if_arch x86_64
 	s_c_suspend:   byte "suspend", 0
 	s_c_resume:    byte "resume", 0
 	s_c_mode:      byte "mode", 0
+	s_c_perf:      byte "perf", 0
+	s_c_replay:    byte "replay", 0
+	s_c_goto:      byte "goto", 0
+	s_c_diffrep:   byte "diff-replay", 0
+	s_c_gpuperf:   byte "gpuperf", 0
+	s_c_source:    byte "source", 0
 	s_p_eval:      byte "eval ", 0
 	s_p_assert:    byte "assert ", 0
 
 	s_blk_tui:     byte "error: 'tui' is interactive-only and disabled in --mcp mode\n", 0
 	s_blk_quit:    byte "note: 'quit' ignored in --mcp mode; close stdin to end session\n", 0
 	s_blk_gpu:     byte "error: live GPU command blocked in --mcp mode (pass --allow-live-gpu to opt in)\n", 0
+	s_blk_src:     byte "error: 'source' is disabled in --mcp mode (use defogger_batch instead)\n", 0
 
 	s_st_1:        byte "{\"pid\":", 0
 	s_st_2:        byte ",\"tgid\":", 0
@@ -802,12 +809,29 @@ if_arch x86_64
 						goto .ret
 					end
 
+					// Block 'source' in --mcp mode so script files cannot bypass policy guardrails
+					a0 = tok
+					a1 = tlen
+					addr.near @a2, s_c_source
+					invoke _span_eq_cstr
+					if r0 ~= 0 then
+						addr.near @r0, s_blk_src
+						goto .ret
+					end
 					// Live GPU safety guardrails unless --allow-live-gpu was passed
 					t0:32 = mem32[ctx + McpCtx.allow_live_gpu]
 					if t0:32 == 0 then
 						a0 = tok
 						a1 = tlen
 						addr.near @a2, s_c_gbreak
+						invoke _span_eq_cstr
+						if r0 ~= 0 then
+							addr.near @r0, s_blk_gpu
+							goto .ret
+						end
+						a0 = tok
+						a1 = tlen
+						addr.near @a2, s_c_gpuperf
 						invoke _span_eq_cstr
 						if r0 ~= 0 then
 							addr.near @r0, s_blk_gpu
@@ -859,6 +883,38 @@ if_arch x86_64
 								a0 = tok
 								a1 = tlen
 								addr.near @a2, s_c_mode
+								invoke _span_eq_cstr
+								if r0 ~= 0 then
+									addr.near @r0, s_blk_gpu
+									goto .ret
+								end
+								a0 = tok
+								a1 = tlen
+								addr.near @a2, s_c_perf
+								invoke _span_eq_cstr
+								if r0 ~= 0 then
+									addr.near @r0, s_blk_gpu
+									goto .ret
+								end
+								a0 = tok
+								a1 = tlen
+								addr.near @a2, s_c_replay
+								invoke _span_eq_cstr
+								if r0 ~= 0 then
+									addr.near @r0, s_blk_gpu
+									goto .ret
+								end
+								a0 = tok
+								a1 = tlen
+								addr.near @a2, s_c_goto
+								invoke _span_eq_cstr
+								if r0 ~= 0 then
+									addr.near @r0, s_blk_gpu
+									goto .ret
+								end
+								a0 = tok
+								a1 = tlen
+								addr.near @a2, s_c_diffrep
 								invoke _span_eq_cstr
 								if r0 ~= 0 then
 									addr.near @r0, s_blk_gpu
@@ -1363,6 +1419,9 @@ if_arch x86_64
 						end
 						a0 = ctx
 						invoke _cap_reset
+						addr.near @t0, st.g_exit_code
+						t1 = 0
+						mem32[t0] = t1:32
 						a0 = ctx
 						a1 = mem64[ctx + McpCtx.cmd + DynBuf.ptr]
 						a2 = mem64[ctx + McpCtx.cmd + DynBuf.len]
@@ -1381,11 +1440,17 @@ if_arch x86_64
 						end
 						a0 = ctx
 						invoke _cap_read
+						addr.near @t0, st.g_exit_code
+						t1:32 = mem32[t0]
+						if t1:32 ~= 0 then
+							a4 = 1
+						else
+							a4 = 0
+						end
 						a0 = ctx
 						a1 = id_idx
 						a2 = mem64[ctx + McpCtx.cap + DynBuf.ptr]
 						a3 = mem64[ctx + McpCtx.cap + DynBuf.len]
-						a4 = 0
 						invoke _send_tool_text
 						goto .ret
 					end
@@ -1455,6 +1520,9 @@ if_arch x86_64
 							end
 							mem64[stack + frame.eval_len] = t0
 							if a2 ~= 0 then
+								addr.near @t0, st.g_exit_code
+								t1 = 0
+								mem32[t0] = t1:32
 								a0 = ctx
 								a1 = cur
 								invoke _exec_one_checked
@@ -1467,6 +1535,13 @@ if_arch x86_64
 									a0:32 = mem32[ctx + McpCtx.cap_fd]
 									a1 = cur
 									invoke linux.write_all
+									t0 = 1
+									mem64[stack + frame.is_assert] = t0
+									break
+								end
+								addr.near @t0, st.g_exit_code
+								t1:32 = mem32[t0]
+								if t1:32 ~= 0 then
 									t0 = 1
 									mem64[stack + frame.is_assert] = t0
 									break

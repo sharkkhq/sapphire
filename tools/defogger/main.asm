@@ -1030,6 +1030,7 @@ exec_line:
     jmp .el_done
 
 .el_unknown:
+    mov dword [st.g_exit_code], 1
     lea rdi, [s_err_cmd]
     call io.write_cstr
     mov rdi, r14
@@ -1039,6 +1040,7 @@ exec_line:
     jmp .el_done
 
 .el_nocap:
+    mov dword [st.g_exit_code], 1
     test rdx, ct.TCAP_STOPPED | ct.TCAP_ACTIVE
     jnz .el_notgt
     lea rdi, [s_err_nocap]

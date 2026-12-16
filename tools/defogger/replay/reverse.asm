@@ -1679,14 +1679,15 @@ if_arch x86_64
         mov r8, qword [rbx + RevCtx.cur_step]
         cmp r8, qword [rbx + RevCtx.total_steps]
         jae .lw_do_query
-        // Seek first event with local_tick >= cur_step
+        // Seek first event with local_tick >= cur_step (rdx=source_id=-1, rcx=target_tick, r8=ev_buf, r9=KidxPos*)
         push rdx
         push rcx
         mov rdi, r12
         lea rsi, [rbx + RevCtx.ktr_reader]
-        mov rdx, r8
-        // rcx already ev_buf
-        xor r8d, r8d
+        mov r9, r8
+        mov r8, rcx
+        mov rcx, r9
+        mov edx, -1
         lea r9, [rsp + 32 + 16]
         call kidx.seek_time
         pop rcx

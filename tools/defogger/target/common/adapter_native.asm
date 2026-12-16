@@ -500,6 +500,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
+        sub rsp, 32                     // [rsp+0..15]=local iovec, [rsp+16..31]=remote iovec
         mov rbx, rdi
         mov r12, rsi                    // addr
         mov r13, rdx                    // buf
@@ -507,6 +508,28 @@ if_arch x86_64
         cmp dword [rbx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
         jne .not_st
         xor r15d, r15d
+        test r14, r14
+        jz .done
+        // Fast path: bulk process_vm_writev(pid, &local, 1, &remote, 1, 0) for writable pages
+        cmp r14, 2
+        jb .lp
+        mov qword [rsp + 0], r13
+        mov qword [rsp + 8], r14
+        mov qword [rsp + 16], r12
+        mov qword [rsp + 24], r14
+        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        lea rsi, [rsp + 0]
+        mov edx, 1
+        lea r10, [rsp + 16]
+        mov r8d, 1
+        xor r9d, r9d
+        mov eax, 311                    // SYS_process_vm_writev
+        syscall
+        test rax, rax
+        jle .lp
+        mov r15, rax
+        cmp r15, r14
+        jae .done
     .lp:
         cmp r15, r14
         jae .done
@@ -529,6 +552,7 @@ if_arch x86_64
     .not_st:
         mov rax, t.TERR_NOT_STOPPED
     .out:
+        add rsp, 32
         pop r15
         pop r14
         pop r13
