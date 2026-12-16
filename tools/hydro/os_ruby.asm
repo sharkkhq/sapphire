@@ -509,7 +509,7 @@ init_tables:
 			movi @t0, defs.DIR_INIT_CAP
 			mem64[state + defs.State.node_page_cap] = t0
 			movi @a0, defs.NODE_PAGE_BYTES
-			invoke mmap_anon
+			invoke alloc
 			mem64[s_dir] = r0
 			movi @t0, defs.NODE_PAGE_CNT
 			mem64[state + defs.State.node_cap] = t0
@@ -523,7 +523,7 @@ init_tables:
 			movi @t0, defs.DIR_INIT_CAP
 			mem64[state + defs.State.type_page_cap] = t0
 			movi @a0, defs.TYPE_PAGE_BYTES
-			invoke mmap_anon
+			invoke alloc
 			mem64[s_dir] = r0
 			movi @t0, defs.TYPE_PAGE_CNT
 			mem64[state + defs.State.type_cap] = t0
@@ -535,7 +535,7 @@ init_tables:
 			movi @t0, defs.DIR_INIT_CAP
 			mem64[state + defs.State.sym_page_cap] = t0
 			movi @a0, defs.SYM_PAGE_BYTES
-			invoke mmap_anon
+			invoke alloc
 			mem64[s_dir] = r0
 			movi @t0, defs.SYM_PAGE_CNT
 			mem64[state + defs.State.sym_cap] = t0

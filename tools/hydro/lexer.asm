@@ -646,34 +646,28 @@ tokenize:
             end
 
         .loop:
-            if pos >=u slen then
-                goto .eof
+            // Tight inner whitespace loop for spaces/tabs/CR/LF
+            while pos <u slen do
+                a0 = mem8[src + pos]
+                if a0:32 == ' ' then
+                    pos += 1
+                elseif a0:32 == 9 then
+                    pos += 1
+                elseif a0:32 == 10 then
+                    pos += 1
+                    line += 1
+                    lstart := pos
+                    t0 = 1
+                    mem64[stack + frame.saw_nl] = t0
+                elseif a0:32 == 13 then
+                    pos += 1
+                else
+                    goto .tok_start
+                end
             end
+            goto .eof
 
-            a0 = mem8[src + pos]
-
-            // Whitespace: ' ', '\t', '\r', '\n'
-            if a0:32 == ' ' then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 9 then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 13 then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 10 then
-                pos += 1
-                line += 1
-                lstart := pos
-                t0 = 1
-                mem64[stack + frame.saw_nl] = t0
-                goto .loop
-            end
-
+        .tok_start:
             // Comments: // or /* ... */
             if a0:32 == '/' then
                 a1 := pos
@@ -697,6 +691,16 @@ tokenize:
             t0 += 1
             mem64[stack + frame.sp_col] = t0
 
+            // Fast path: Identifier / Keyword [A-Za-z_] or Integer literal [0-9] (~60%+ of all tokens)
+            addr.near @a1, .ch_class_lut
+            a2 = mem8[a1 + a0]
+            if a2:32 == 2 then
+                goto .do_ident
+            end
+            if a2:32 == 1 then
+                goto .do_number
+            end
+
             // Raw payload [=[ ... ]=] (k >= 1 '=' chars) or '['
             if a0:32 == '[' then
                 goto .do_lbrack
@@ -710,16 +714,6 @@ tokenize:
             // Character literal '...'
             if a0:32 == '\'' then
                 goto .do_char
-            end
-
-            // Integer literal [0-9]... or Identifier / Reserved Keyword [A-Za-z_]...
-            addr.near @a1, .ch_class_lut
-            a2 = mem8[a1 + a0]
-            if a2:32 == 1 then
-                goto .do_number
-            end
-            if a2:32 == 2 then
-                goto .do_ident
             end
 
             // Operators & Punctuation (longest-match)
@@ -915,8 +909,28 @@ tokenize:
 
         // ---- Comments: // and /* ... */ ----
         .line_comment:
-            // Line comment: skip until '\n' or EOF
+            // Line comment: 64-bit SWAR 8-byte parallel scan until '\n' or EOF
             pos += 2
+            if slen >=u 8 then
+                a4 = slen
+                a4 -= 8
+                movi @a1, 0x0a0a0a0a0a0a0a0a
+                movi @a2, 0x0101010101010101
+                movi @a3, 0x8080808080808080
+                while pos <=u a4 do
+                    a0 = mem64[src + pos]
+                    a0 ~= a1
+                    a5 = a0
+                    a5 -= a2
+                    a0 = ~a0
+                    a5 &= a0
+                    a5 &= a3
+                    if a5 ~= 0 then
+                        break
+                    end
+                    pos += 8
+                end
+            end
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == 10 then

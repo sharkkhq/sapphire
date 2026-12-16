@@ -616,7 +616,7 @@ alloc_node:
                     mem64[state + defs.State.nodes] = s_dir
                 end
                 movi @a0, defs.NODE_PAGE_BYTES
-                invoke sys.mmap_anon
+                invoke sys.alloc
                 s_dir = mem64[state + defs.State.nodes]
                 t0 := s_pidx
                 t0 <<= 3

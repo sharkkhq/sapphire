@@ -1492,7 +1492,7 @@ alloc_type:
                     mem64[state + defs.State.types] = t1
                 end
                 movi @a0, defs.TYPE_PAGE_BYTES
-                invoke sys.mmap_anon
+                invoke sys.alloc
                 t1 = mem64[state + defs.State.types]
                 t0 = mem64[stack + frame.pidx]
                 t0 <<= 3
@@ -1861,7 +1861,7 @@ alloc_sym:
                     mem64[state + defs.State.syms] = t1
                 end
                 movi @a0, defs.SYM_PAGE_BYTES
-                invoke sys.mmap_anon
+                invoke sys.alloc
                 t1 = mem64[state + defs.State.syms]
                 t0 = mem64[stack + frame.pidx]
                 t0 <<= 3

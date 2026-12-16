@@ -475,7 +475,7 @@ init_tables:
             movi @t0, defs.DIR_INIT_CAP
             mem64[state + defs.State.node_page_cap] = t0
             movi @a0, defs.NODE_PAGE_BYTES
-            invoke mmap_anon
+            invoke alloc
             mem64[s_dir] = r0
             movi @t0, defs.NODE_PAGE_CNT
             mem64[state + defs.State.node_cap] = t0
@@ -490,7 +490,7 @@ init_tables:
             movi @t0, defs.DIR_INIT_CAP
             mem64[state + defs.State.type_page_cap] = t0
             movi @a0, defs.TYPE_PAGE_BYTES
-            invoke mmap_anon
+            invoke alloc
             mem64[s_dir] = r0
             movi @t0, defs.TYPE_PAGE_CNT
             mem64[state + defs.State.type_cap] = t0
@@ -503,7 +503,7 @@ init_tables:
             movi @t0, defs.DIR_INIT_CAP
             mem64[state + defs.State.sym_page_cap] = t0
             movi @a0, defs.SYM_PAGE_BYTES
-            invoke mmap_anon
+            invoke alloc
             mem64[s_dir] = r0
             movi @t0, defs.SYM_PAGE_CNT
             mem64[state + defs.State.sym_cap] = t0
@@ -1607,11 +1607,12 @@ out_bytes:
         ret
     end
 
-// out_cstr(arg0=cstr) — single-pass copy into growable out_buf
+// out_cstr(arg0=cstr) — single-pass 4x-unrolled pointer copy into growable out_buf
 out_cstr:
     do
         let src @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let dst @ abi.arg2, len @ abi.arg3, cap @ abi.arg4, bval @ abi.arg5
+        let t0 @ abi.t0
         let s_src @ abi.s0
         bval = mem8[src]
         if bval:32 == 0 then
@@ -1620,12 +1621,52 @@ out_cstr:
         dst = mem64[state + defs.State.out_buf]
         len = mem64[state + defs.State.out_len]
         cap = mem64[state + defs.State.out_cap]
-        // Fast path while buffer has space
+        dst += len
+        // Fast 4-byte unrolled loop while >= 4 bytes of headroom remain
+        .fast4:
+        t0 = len
+        t0 += 4
+        if t0 >u cap then
+            goto .byte_lp
+        end
+        mem8[dst] = bval
+        bval = mem8[src + 1]
+        if bval:32 == 0 then
+            len += 1
+            mem64[state + defs.State.out_len] = len
+            ret
+        end
+        mem8[dst + 1] = bval
+        bval = mem8[src + 2]
+        if bval:32 == 0 then
+            len += 2
+            mem64[state + defs.State.out_len] = len
+            ret
+        end
+        mem8[dst + 2] = bval
+        bval = mem8[src + 3]
+        if bval:32 == 0 then
+            len += 3
+            mem64[state + defs.State.out_len] = len
+            ret
+        end
+        mem8[dst + 3] = bval
+        src += 4
+        dst += 4
+        len += 4
+        bval = mem8[src]
+        if bval:32 ~= 0 then
+            goto .fast4
+        end
+        mem64[state + defs.State.out_len] = len
+        ret
+        .byte_lp:
         repeat
             if len >=u cap then
                 goto .slow
             end
-            mem8[dst + len] = bval
+            mem8[dst] = bval
+            dst += 1
             len += 1
             src += 1
             bval = mem8[src]
