@@ -577,57 +577,54 @@ if_arch aarch64
 
 		// signal_fence_gpu2(x0=fd, w1=ctx, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
 	signal_fence_gpu2:
-		frame save x30, x19..x22, locals(req: dxg.D3dkmtSignalSynchronizationObjectFromGpu2, h_obj: u32, h_ctx: u32, fval: u64) align 16
-			mov x19, x0
-			mov w20, w1
-			mov w21, w2
-			mov x22, x3
-			add x0, sp, frame.req
-			mov x1, dxg.D3dkmtSignalSynchronizationObjectFromGpu2.SIZE
-			bl mem.zero
-			str w21, [sp, frame.h_obj]
-			str w20, [sp, frame.h_ctx]
-			str x22, [sp, frame.fval]
-			mov w4, 1
-			str w4, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.object_count]
-			add x5, sp, frame.h_obj
-			str x5, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.objects]
-			str w4, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.context_count]
-			add x5, sp, frame.h_ctx
-			str x5, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.contexts]
-			add x5, sp, frame.fval
-			str x5, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.monitored_fence_values]
-			mov x0, x19
+		frame locals(req: dxg.D3dkmtSignalSynchronizationObjectFromGpu2, h_obj: u32, h_ctx: u32, fval: u64) align 16
+			add x4, sp, frame.req
+			stp xzr, xzr, [x4, 0]
+			stp xzr, xzr, [x4, 16]
+			stp xzr, xzr, [x4, 32]
+			stp xzr, xzr, [x4, 48]
+			stp xzr, xzr, [x4, 64]
+			stp xzr, xzr, [x4, 80]
+			str w2, [sp, frame.h_obj]
+			str w1, [sp, frame.h_ctx]
+			str x3, [sp, frame.fval]
+			mov w5, 1
+			str w5, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.object_count]
+			add x9, sp, frame.h_obj
+			str x9, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.objects]
+			str w5, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.context_count]
+			add x9, sp, frame.h_ctx
+			str x9, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.contexts]
+			add x9, sp, frame.fval
+			str x9, [sp, frame.req + dxg.D3dkmtSignalSynchronizationObjectFromGpu2.monitored_fence_values]
 			movi w1, dxg.LX_DXSIGNALSYNCHRONIZATIONOBJECTFROMGPU2
-			add x2, sp, frame.req
-			bl linux.ioctl
+			mov x2, x4
+			sys_trap sys.SYS_IOCTL
 		end
 		ret
 
 		// wait_fence_cpu(x0=fd, w1=device, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
 	wait_fence_cpu:
-		frame save x30, x19..x22, locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, h_obj: u32, _p0: u32, fval: u64) align 16
-			mov x19, x0
-			mov w20, w1
-			mov w21, w2
-			mov x22, x3
-			add x0, sp, frame.req
-			mov x1, dxg.D3dkmtWaitForSynchronizationObjectFromCpu.SIZE
-			bl mem.zero
-			str w21, [sp, frame.h_obj]
-			str x22, [sp, frame.fval]
-			str w20, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.device]
-			mov w4, 1
-			str w4,  [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.object_count]
-			add x5, sp, frame.h_obj
-			str x5,  [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.objects]
-			add x5, sp, frame.fval
-			str x5,  [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.fence_values]
+		frame locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, h_obj: u32, _p0: u32, fval: u64) align 16
+			add x4, sp, frame.req
+			stp xzr, xzr, [x4, 0]
+			stp xzr, xzr, [x4, 16]
+			str xzr, [x4, 32]
+			str w2, [sp, frame.h_obj]
+			str x3, [sp, frame.fval]
+			str w1, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.device]
+			mov w5, 1
+			str w5, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.object_count]
+			add x9, sp, frame.h_obj
+			str x9, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.objects]
+			add x9, sp, frame.fval
+			str x9, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.fence_values]
+			mov x5, x0
 		.retry:
-			mov x0, x19
+			mov x0, x5
 			movi w1, dxg.LX_DXWAITFORSYNCHRONIZATIONOBJECTFROMCPU
-			add x2, sp, frame.req
-			bl linux.ioctl
+			mov x2, x4
+			sys_trap sys.SYS_IOCTL
 			cmn x0, sys.EINTR
 			b.eq .retry
 		end
@@ -635,21 +632,15 @@ if_arch aarch64
 
 		// get_device_state(x0=fd, w1=device, w2=state_type, x3=out_state) -> x0=ioctl_ret
 	get_device_state:
-		frame save x30, x19..x22 align 16
-			mov x19, x0
-			mov w20, w1
-			mov w21, w2
-			mov x22, x3
-			mov x0, x22
-			mov x1, dxg.D3dkmtGetDeviceState.SIZE
-			bl mem.zero
-			str w20, [x22, dxg.D3dkmtGetDeviceState.device]
-			str w21, [x22, dxg.D3dkmtGetDeviceState.state_type]
-			mov x0, x19
-			movi w1, dxg.LX_DXGETDEVICESTATE
-			mov x2, x22
-			bl linux.ioctl
-		end
+		stp xzr, xzr, [x3, 0]
+		stp xzr, xzr, [x3, 16]
+		stp xzr, xzr, [x3, 32]
+		str xzr, [x3, 48]
+		str w1, [x3, dxg.D3dkmtGetDeviceState.device]
+		str w2, [x3, dxg.D3dkmtGetDeviceState.state_type]
+		movi w1, dxg.LX_DXGETDEVICESTATE
+		mov x2, x3
+		sys_trap sys.SYS_IOCTL
 		ret
 
 		// invalidate_cache(x0=fd, w1=device, w2=alloc, x3=offset, x4=len) -> x0=ioctl_ret

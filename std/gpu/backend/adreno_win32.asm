@@ -16,7 +16,6 @@ if_arch aarch64
 	import "../../abi/dxg.asm" as dxg
 	import "../../mem.asm" as mem
 	import "../types.asm" as gt
-	import "../mem.asm" as gmem
 	import "../adreno/cmd.asm" as acmd
 	import "../dxg/win32.asm" as dxgw
 
@@ -56,8 +55,8 @@ if_arch aarch64
 			mov x1, GpuDevice.SIZE
 			bl mem.zero
 
-			// 1. Enumerate WDDM adapters via gdi32.dll!D3DKMTEnumAdapters3
-			mov x0, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY
+			// 1. Enumerate render adapters (filter=0 skips MCDM compute-only Hexagon NPU)
+			mov x0, 0
 			add x1, sp, frame.adapters
 			mov w2, 8
 			bl dxgw.enum_adapters3
@@ -78,6 +77,7 @@ if_arch aarch64
 			madd x10, x22, x9, x24
 			ldr w0, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
 			cbz w0, .enum_nx
+			cbnz w23, .enum_close
 			bl dxgw.query_adapter_type
 			cmp x1, 0
 			b.lt .enum_close
@@ -87,7 +87,6 @@ if_arch aarch64
 			b.ne .enum_close
 			tst w0, dxg.ADAPTERTYPE_SOFTWARE_DEVICE
 			b.ne .enum_close
-			cbnz w23, .enum_close
 			mov x9, dxg.D3dkmtAdapterInfo.SIZE
 			madd x10, x22, x9, x24
 			ldr w23, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
@@ -104,9 +103,13 @@ if_arch aarch64
 			cbz w23, .no_dev
 			str w23, [x19, GpuDevice.adapter]
 
-			// Populate GpuDeviceInfo
+			// Populate GpuDeviceInfo (Qualcomm Adreno A7xx defaults)
 			mov w9, gt.GPU_BACKEND_ADRENO_WIN32
 			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+			mov w9, 0x5143
+			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.vendor_id]
+			movi x9, 19200000
+			str x9, [x19, GpuDevice.info + gt.GpuDeviceInfo.clock_freq_hz]
 			mov w9, 1024
 			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.max_wg_size]
 			mov w9, 4
@@ -312,14 +315,31 @@ if_arch aarch64
 			cmp x10, x9
 			csel x2, x10, x9, hi
 			cbz x2, .skip_pw
-			str x2, [x19, GpuDevice.pfence_val]
+			ldr x11, [x19, GpuDevice.pfence_cpu]
+			cbz x11, .do_pw
+			ldar x12, [x11]
+			cmp x12, x2
+			b.hs .pw_ok
+		.do_pw:
 			mov w0, w24
 			ldr w1, [x19, GpuDevice.pfence_sync]
 			bl dxgw.wait_fence_cpu
 			cmp x0, 0
 			b.lt .rb_freeva
+		.pw_ok:
+			ldr x9, [sp, frame.mr_fence]
+			ldr x10, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.paging_fence_value]
+			cmp x10, x9
+			csel x2, x10, x9, hi
+			str x2, [x19, GpuDevice.pfence_val]
 		.skip_pw:
 
+			mov x9, 0
+			tst w20, gt.GPU_MEM_DEVICE_LOCAL
+			b.eq .do_lock2
+			tst w20, gt.GPU_MEM_HOST_VISIBLE
+			b.eq .skip_lock2
+		.do_lock2:
 			str xzr, [sp, frame.cpu_va]
 			mov w0, w24
 			mov w1, w25
@@ -329,6 +349,8 @@ if_arch aarch64
 			b.lt .rb_freeva
 			ldr x9, [sp, frame.cpu_va]
 			cbz x9, .rb_unlock
+			orr w20, w20, gt.GPU_MEM_HOST_VISIBLE
+		.skip_lock2:
 
 			str x26, [x21, gt.GpuSlab.gpu_va]
 			str x9,  [x21, gt.GpuSlab.cpu_va]
@@ -336,7 +358,6 @@ if_arch aarch64
 			str w25, [x21, gt.GpuSlab.handle]
 			ldr w10, [sp, frame.calloc + dxg.D3dkmtCreateAllocation.resource]
 			str w10, [x21, gt.GpuSlab.resource]
-			orr w20, w20, gt.GPU_MEM_HOST_VISIBLE
 			str w20, [x21, gt.GpuSlab.flags]
 			mov w10, gt.GPU_BACKEND_ADRENO_WIN32
 			str w10, [x21, gt.GpuSlab.backend_tag]
@@ -392,9 +413,12 @@ if_arch aarch64
 			cbz w9, .bad
 			str w21, [sp, frame.h_alloc]
 
+			ldr x9, [x20, gt.GpuSlab.cpu_va]
+			cbz x9, .no_unlock
 			ldr w0, [x19, GpuDevice.device]
 			mov w1, w21
 			bl dxgw.unlock2
+		.no_unlock:
 
 			ldr x1, [x20, gt.GpuSlab.gpu_va]
 			ldr x2, [x20, gt.GpuSlab.size]
@@ -489,20 +513,26 @@ if_arch aarch64
 			cbnz x3, .sticky
 			ldr x4, [x20, gt.GpuCmdBuf.cursor_bytes]
 			cbz x4, .bad
+			tst x4, 3
+			b.ne .bad
 			lsr x5, x4, 32
 			cbnz x5, .bad
-			ldr w5, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
-			cmp w5, gt.GPU_BACKEND_ADRENO_WIN32
+			ldr x5, [x20, gt.GpuCmdBuf.ib_gpu_va]
+			cbz x5, .bad
+			ldr w6, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+			cmp w6, gt.GPU_BACKEND_ADRENO_WIN32
 			b.ne .bad
-			ldr w5, [x19, GpuDevice.device]
-			cbz w5, .bad
-			dsb sy
+			ldr w6, [x19, GpuDevice.device]
+			cbz w6, .bad
+			dsb oshst
 
 			add x0, sp, frame.sub
-			mov x1, dxg.D3dkmtSubmitCommand.SIZE
-			bl mem.zero
-			ldr x5, [x20, gt.GpuCmdBuf.ib_gpu_va]
-			ldr x4, [x20, gt.GpuCmdBuf.cursor_bytes]
+			add x1, x0, dxg.D3dkmtSubmitCommand.SIZE
+		.z_sub:
+			stp xzr, xzr, [x0], 16
+			cmp x0, x1
+			b.lo .z_sub
+
 			str x5, [sp, frame.sub + dxg.D3dkmtSubmitCommand.command_buffer]
 			str w4, [sp, frame.sub + dxg.D3dkmtSubmitCommand.command_length]
 			mov w6, 1
@@ -515,26 +545,25 @@ if_arch aarch64
 			cmp x0, 0
 			b.lt .fail_io
 
-			ldr x2, [x19, GpuDevice.fence_val]
-			add x2, x2, 1
+			cbz x21, .ok
+
+			ldr x20, [x19, GpuDevice.fence_val]
+			add x20, x20, 1
 			ldr w0, [x19, GpuDevice.context]
 			ldr w1, [x19, GpuDevice.fence_sync]
+			mov x2, x20
 			bl dxgw.signal_fence_gpu2
 			cmp x0, 0
 			b.lt .fail_io
 
-			ldr x3, [x19, GpuDevice.fence_val]
-			add x3, x3, 1
-			str x3, [x19, GpuDevice.fence_val]
-
-			cbz x21, .ok
+			str x20, [x19, GpuDevice.fence_val]
 			ldr x4, [x19, GpuDevice.fence_cpu_va]
 			ldr w5, [x19, GpuDevice.fence_sync]
 			mov w6, gt.GPU_BACKEND_ADRENO_WIN32
-			str x3, [x21, gt.GpuFence.value]
-			str x4, [x21, gt.GpuFence.fence_cpu_va]
-			str w5, [x21, gt.GpuFence.sync_obj]
-			str w6, [x21, gt.GpuFence.backend_tag]
+			str x20, [x21, gt.GpuFence.value]
+			str x4,  [x21, gt.GpuFence.fence_cpu_va]
+			str w5,  [x21, gt.GpuFence.sync_obj]
+			str w6,  [x21, gt.GpuFence.backend_tag]
 		.ok:
 			mov x0, gt.GPU_OK
 			b .done
@@ -571,10 +600,34 @@ if_arch aarch64
 			ldr w4, [x20, gt.GpuFence.backend_tag]
 			cmp w4, gt.GPU_BACKEND_ADRENO_WIN32
 			b.ne .bad
+
+			ldr x6, [x20, gt.GpuFence.fence_cpu_va]
+			cbz x6, .kernel_wait
+			mov w7, 256
+		.spin_lp:
+			ldar x8, [x6]
+			cmp x8, x2
+			b.hs .chk_tdr
+			yield
+			subs w7, w7, 1
+			b.ne .spin_lp
+
+		.kernel_wait:
 			bl dxgw.wait_fence_cpu
 			cmp x0, 0
-			b.lt .fail_io
+			b.lt .chk_state
+			ldr x6, [x20, gt.GpuFence.fence_cpu_va]
+			cbz x6, .ok_done
+			ldar x8, [x6]
+		.chk_tdr:
+			cmn x8, 1
+			b.eq .chk_state
+		.ok_done:
+			dsb ish
+			mov x0, gt.GPU_OK
+			b .done
 
+		.chk_state:
 			ldr w0, [x19, GpuDevice.device]
 			mov w1, dxg.D3DKMT_DEVICESTATE_EXECUTION
 			add x2, sp, frame.st
@@ -584,9 +637,7 @@ if_arch aarch64
 			ldr w4, [sp, frame.st + dxg.D3dkmtGetDeviceState.state_data]
 			cmp w4, 1
 			b.ne .lost
-			dsb sy
-			mov x0, gt.GPU_OK
-			b .done
+			b .fail_io
 		.lost:
 			mov x0, gt.GPU_ERR_LOST
 			b .done

@@ -15,7 +15,6 @@ if_arch aarch64
 	import "../../mem.asm" as mem
 	import "../../os/linux.asm" as linux
 	import "../types.asm" as gt
-	import "../mem.asm" as gmem
 	import "../adreno/cmd.asm" as acmd
 	import "../dxg/rt.asm" as dxgrt
 
@@ -159,9 +158,9 @@ if_arch aarch64
 			mov w9, gt.GPU_BACKEND_ADRENO_DXG
 			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
 
-			// 2. Enumerate adapters and select first render GPU (bit 0 set, compute-only bit 11 clear)
+			// 2. Enumerate render adapters (filter=0 skips MCDM compute-only Hexagon NPU -> saves 2 ioctls!)
 			mov x0, x20
-			mov x1, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY
+			mov x1, 0
 			add x2, sp, frame.adapters
 			mov w3, 8
 			bl dxgrt.enum_adapters3
@@ -182,6 +181,7 @@ if_arch aarch64
 			madd x10, x22, x9, x24
 			ldr w2, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
 			cbz w2, .enum_nx
+			cbnz w23, .enum_close       // already picked primary render GPU -> skip query ioctl!
 			mov x0, x20
 			mov w1, w2
 			bl dxgrt.query_adapter_type
@@ -193,7 +193,6 @@ if_arch aarch64
 			b.ne .enum_close
 			tst w0, dxg.ADAPTERTYPE_SOFTWARE_DEVICE
 			b.ne .enum_close
-			cbnz w23, .enum_close       // already picked primary render GPU
 			mov x9, dxg.D3dkmtAdapterInfo.SIZE
 			madd x10, x22, x9, x24
 			ldr w23, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
@@ -212,8 +211,8 @@ if_arch aarch64
 			str w23, [x19, GpuDevice.adapter]
 
 			// Populate GpuDeviceInfo (best-effort VRAM & GPU clock queries)
-			mov w9, gt.GPU_BACKEND_ADRENO_DXG
-			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+			mov w9, 0x5143              // Qualcomm PCI/ACPI vendor ID
+			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.vendor_id]
 			mov w9, 1024
 			str w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.max_wg_size]
 			mov w9, 4
@@ -471,22 +470,39 @@ if_arch aarch64
 			ldr x26, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.virtual_address]
 			cbz x26, .rb_evict
 
-			// 4. Wait on max(mr_fence, mapva.paging_fence_value)
+			// 4. Wait on max(mr_fence, mapva.paging_fence_value) with userspace ldar fast-path!
 			ldr x9,  [sp, frame.mr_fence]
 			ldr x10, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.paging_fence_value]
 			cmp x10, x9
 			csel x3, x10, x9, hi
 			cbz x3, .skip_pwait
-			str x3, [x19, GpuDevice.pfence_val]
+			ldr x11, [x19, GpuDevice.pfence_cpu]
+			cbz x11, .do_pwait
+			ldar x12, [x11]
+			cmp x12, x3
+			b.hs .pwait_ok
+		.do_pwait:
 			mov x0, x23
 			mov w1, w24
 			ldr w2, [x19, GpuDevice.pfence_sync]
 			bl dxgrt.wait_fence_cpu
 			cmp x0, 0
 			b.lt .rb_freeva
+		.pwait_ok:
+			ldr x9, [sp, frame.mr_fence]
+			ldr x10, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.paging_fence_value]
+			cmp x10, x9
+			csel x3, x10, x9, hi
+			str x3, [x19, GpuDevice.pfence_val]
 		.skip_pwait:
 
-			// 5. Lock CPU VA
+			// 5. Lock CPU VA (skip lock2 ioctl for pure DEVICE_LOCAL slabs without HOST_VISIBLE!)
+			mov x9, 0
+			tst w20, gt.GPU_MEM_DEVICE_LOCAL
+			b.eq .do_lock2
+			tst w20, gt.GPU_MEM_HOST_VISIBLE
+			b.eq .skip_lock2
+		.do_lock2:
 			str xzr, [sp, frame.cpu_va]
 			mov x0, x23
 			mov w1, w24
@@ -497,6 +513,8 @@ if_arch aarch64
 			b.lt .rb_freeva
 			ldr x9, [sp, frame.cpu_va]
 			cbz x9, .rb_unlock
+			orr w20, w20, gt.GPU_MEM_HOST_VISIBLE
+		.skip_lock2:
 
 			// Commit GpuSlab
 			str x26, [x21, gt.GpuSlab.gpu_va]
@@ -505,7 +523,6 @@ if_arch aarch64
 			str w25, [x21, gt.GpuSlab.handle]
 			ldr w10, [sp, frame.calloc + dxg.D3dkmtCreateAllocation.resource]
 			str w10, [x21, gt.GpuSlab.resource]
-			orr w20, w20, gt.GPU_MEM_HOST_VISIBLE
 			str w20, [x21, gt.GpuSlab.flags]
 			mov w10, gt.GPU_BACKEND_ADRENO_DXG
 			str w10, [x21, gt.GpuSlab.backend_tag]
@@ -533,7 +550,7 @@ if_arch aarch64
 		.rb_destroy:
 			mov x0, x23
 			mov w1, w24
-			mov w2, 0
+			ldr w2, [sp, frame.calloc + dxg.D3dkmtCreateAllocation.resource]
 			add x3, sp, frame.h_alloc
 			mov w4, 1
 			bl dxgrt.destroy_alloc
@@ -569,11 +586,14 @@ if_arch aarch64
 			cmp x22, 0
 			b.lt .bad
 
-			// 1. Unlock CPU mapping
+			// 1. Unlock CPU mapping (only if CPU-mapped!)
+			ldr x9, [x20, gt.GpuSlab.cpu_va]
+			cbz x9, .no_unlock
 			mov x0, x22
 			ldr w1, [x19, GpuDevice.device]
 			mov w2, w21
 			bl dxgrt.unlock2
+		.no_unlock:
 
 			// 2. Free GPU virtual address range
 			ldr x2, [x20, gt.GpuSlab.gpu_va]
@@ -613,7 +633,7 @@ if_arch aarch64
 		// slab_sync_host(x0=GpuDevice*, x1=GpuSlab*, x2=offset, x3=length) -> x0=GPU_OK / -err
 		// Invalidates CPU cache lines covering [offset, offset+length) after GPU writes.
 	slab_sync_host:
-		frame save x30, x19 align 16
+		frame save x30 align 16
 			cbz x0, .bad
 			cbz x1, .bad
 			ldr x4, [x1, gt.GpuSlab.size]
@@ -631,20 +651,14 @@ if_arch aarch64
 			ldr w7, [x0, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
 			cmp w7, gt.GPU_BACKEND_ADRENO_DXG
 			b.ne .bad
-			ldr w7, [x0, GpuDevice.device]
-			cbz w7, .bad
-			ldr x7, [x0, GpuDevice.fd]
-			cmp x7, 0
+			ldr w1, [x0, GpuDevice.device]
+			cbz w1, .bad
+			ldr x0, [x0, GpuDevice.fd]
+			cmp x0, 0
 			b.lt .bad
-			mov x19, x0
-			mov x0, x7
-			ldr w1, [x19, GpuDevice.device]
-			mov w4, w6
-			mov x5, x2
-			mov x6, x3
-			mov w2, w4
-			mov x3, x5
-			mov x4, x6
+			mov x4, x3
+			mov x3, x2
+			mov w2, w6
 			bl dxgrt.invalidate_cache
 			dsb sy
 			cmp x0, 0
@@ -684,26 +698,33 @@ if_arch aarch64
 			cbnz x3, .sticky
 			ldr x4, [x20, gt.GpuCmdBuf.cursor_bytes]
 			cbz x4, .bad
+			tst x4, 3
+			b.ne .bad                   // PM4 requires 4-byte dword alignment
 			lsr x5, x4, 32
 			cbnz x5, .bad               // exceeds u32 command_length
+			ldr x5, [x20, gt.GpuCmdBuf.ib_gpu_va]
+			cbz x5, .bad
 
-			ldr w5, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
-			cmp w5, gt.GPU_BACKEND_ADRENO_DXG
+			ldr w6, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+			cmp w6, gt.GPU_BACKEND_ADRENO_DXG
 			b.ne .bad
-			ldr w5, [x19, GpuDevice.device]
-			cbz w5, .bad
+			ldr w6, [x19, GpuDevice.device]
+			cbz w6, .bad
 			ldr x22, [x19, GpuDevice.fd]
 			cmp x22, 0
 			b.lt .bad
 
-			// Ensure all CPU writes to IB1 / shader buffers are visible before submit
-			dsb sy
+			// Store-only outer-shareable barrier so IB1/buffer writes are visible to GPU
+			dsb oshst
 
+			// Fast inline zeroing of 384-byte D3dkmtSubmitCommand (24 x 16B stp, 0 calls!)
 			add x0, sp, frame.sub
-			mov x1, dxg.D3dkmtSubmitCommand.SIZE
-			bl mem.zero
-			ldr x5, [x20, gt.GpuCmdBuf.ib_gpu_va]
-			ldr x4, [x20, gt.GpuCmdBuf.cursor_bytes]
+			add x1, x0, dxg.D3dkmtSubmitCommand.SIZE
+		.z_sub:
+			stp xzr, xzr, [x0], 16
+			cmp x0, x1
+			b.lo .z_sub
+
 			str x5, [sp, frame.sub + dxg.D3dkmtSubmitCommand.command_buffer]
 			str w4, [sp, frame.sub + dxg.D3dkmtSubmitCommand.command_length]
 			mov w6, 1
@@ -717,29 +738,29 @@ if_arch aarch64
 			cmp x0, 0
 			b.lt .fail_io
 
+			// Skip 2nd ioctl (signal_fence_gpu2) entirely when caller passes out_fence == NULL!
+			cbz x21, .ok
+
 			// Signal next timeline fence value and commit fence_val only after signal succeeds
-			ldr x3, [x19, GpuDevice.fence_val]
-			add x3, x3, 1
+			ldr x20, [x19, GpuDevice.fence_val]
+			add x20, x20, 1
 
 			mov x0, x22
 			ldr w1, [x19, GpuDevice.context]
 			ldr w2, [x19, GpuDevice.fence_sync]
+			mov x3, x20
 			bl dxgrt.signal_fence_gpu2
 			cmp x0, 0
 			b.lt .fail_io
 
-			ldr x3, [x19, GpuDevice.fence_val]
-			add x3, x3, 1
-			str x3, [x19, GpuDevice.fence_val]
-
-			cbz x21, .ok
+			str x20, [x19, GpuDevice.fence_val]
 			ldr x4, [x19, GpuDevice.fence_cpu_va]
 			ldr w5, [x19, GpuDevice.fence_sync]
 			mov w6, gt.GPU_BACKEND_ADRENO_DXG
-			str x3, [x21, gt.GpuFence.value]
-			str x4, [x21, gt.GpuFence.fence_cpu_va]
-			str w5, [x21, gt.GpuFence.sync_obj]
-			str w6, [x21, gt.GpuFence.backend_tag]
+			str x20, [x21, gt.GpuFence.value]
+			str x4,  [x21, gt.GpuFence.fence_cpu_va]
+			str w5,  [x21, gt.GpuFence.sync_obj]
+			str w6,  [x21, gt.GpuFence.backend_tag]
 		.ok:
 			mov x0, gt.GPU_OK
 			b .done
@@ -756,6 +777,8 @@ if_arch aarch64
 		ret
 
 		// wait(x0=GpuDevice*, x1=GpuFence*) -> x0=GPU_OK / -err
+		// Fast path: userspace ldar(*fence_cpu_va) + bounded yield-spin -> 0 syscalls when retired!
+		// Slow path: WaitForSynchronizationObjectFromCpu; GetDeviceState ONLY on error or TDR (~0ULL)!
 	wait:
 		frame save x30, x19..x20, locals(st: dxg.D3dkmtGetDeviceState) align 16
 			cbz x0, .bad
@@ -778,12 +801,36 @@ if_arch aarch64
 			cmp w5, gt.GPU_BACKEND_ADRENO_DXG
 			b.ne .bad
 
+			// Userspace monitored-fence fast path + short yield spin (hides VMBus wake latency!)
+			ldr x6, [x20, gt.GpuFence.fence_cpu_va]
+			cbz x6, .kernel_wait
+			mov w7, 256
+		.spin_lp:
+			ldar x8, [x6]
+			cmp x8, x3
+			b.hs .chk_tdr
+			yield
+			subs w7, w7, 1
+			b.ne .spin_lp
+
+		.kernel_wait:
 			mov w1, w4
 			bl dxgrt.wait_fence_cpu
 			cmp x0, 0
-			b.lt .fail_io
+			b.lt .chk_state
+			ldr x6, [x20, gt.GpuFence.fence_cpu_va]
+			cbz x6, .ok_done
+			ldar x8, [x6]
+		.chk_tdr:
+			// WDDM signals monitored fence to UINT64_MAX (~0ULL) on TDR / device reset
+			cmn x8, 1
+			b.eq .chk_state
+		.ok_done:
+			dsb ish
+			mov x0, gt.GPU_OK
+			b .done
 
-			// Verify device execution state == 1 (ACTIVE / not reset or hung)
+		.chk_state:
 			ldr x0, [x19, GpuDevice.fd]
 			ldr w1, [x19, GpuDevice.device]
 			mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
@@ -794,9 +841,7 @@ if_arch aarch64
 			ldr w4, [sp, frame.st + dxg.D3dkmtGetDeviceState.state_data]
 			cmp w4, 1
 			b.ne .lost
-			dsb sy
-			mov x0, gt.GPU_OK
-			b .done
+			b .fail_io
 		.lost:
 			mov x0, gt.GPU_ERR_LOST
 			b .done
@@ -829,15 +874,14 @@ if_arch aarch64
 
 		// exec_state(x0=GpuDevice*) -> x0=execution_state (1=ACTIVE) or -err
 	exec_state:
-		frame save x30, x19, locals(st: dxg.D3dkmtGetDeviceState) align 16
+		frame save x30, locals(st: dxg.D3dkmtGetDeviceState) align 16
 			cbz x0, .bad
-			mov x19, x0
-			ldr w1, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+			ldr w1, [x0, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
 			cmp w1, gt.GPU_BACKEND_ADRENO_DXG
 			b.ne .bad
-			ldr w1, [x19, GpuDevice.device]
+			ldr w1, [x0, GpuDevice.device]
 			cbz w1, .bad
-			ldr x0, [x19, GpuDevice.fd]
+			ldr x0, [x0, GpuDevice.fd]
 			cmp x0, 0
 			b.lt .bad
 			mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
