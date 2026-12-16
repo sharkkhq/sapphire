@@ -1,8 +1,10 @@
-// std/audio/ogg.asm — Layer 1: Freestanding RFC 3533 Ogg Page Scanner & Packet Reassembler
-// Dependencies: none (zero OS imports, zero syscalls, 0 bytes on import, --no-simd, pin-safe)
+// std/audio/ogg.asm — Layer 1: Freestanding RFC 3533 Ogg Page Scanner, Streaming Reader & Muxer
+// Dependencies: std/audio/types.asm (L0, 0 bytes on import, zero OS imports, zero syscalls, --no-simd, pin-safe)
 // Regions: rodata, text
 
 module_version 1, 0, 0
+
+import "types.asm" as at
 
 // ============================================================================
 // Constants
@@ -11,13 +13,16 @@ module_version 1, 0, 0
 FLAG_CONTINUED = 0x01
 FLAG_BOS       = 0x02
 FLAG_EOS       = 0x04
+FLAG_FLUSH     = 0x10
 
 PKT_OK  = 1
 PKT_EOF = 0
 PKT_ERR = -1
 
-_OGG_MAGIC   = 0x5367674F
-_OGG_HDR_MIN = 27
+_OGG_MAGIC        = 0x5367674F
+_OGG_HDR_MIN      = 27
+_OGG_PAGE_MIN_CAP = 282
+_OGG_MAX_SEGMENTS = 255
 
 // ============================================================================
 // Caller-Owned Structs
@@ -88,6 +93,89 @@ assert StreamState.bos_seen == 60
 assert StreamState.eos_seen == 61
 assert StreamState.has_serial == 62
 
+struct SourceStream, layout=c
+	src:           ptr
+	page_buf:      ptr
+	page_cap:      usize
+	page_file_off: u64
+	next_file_off: u64
+	granule_pos:   i64
+	body_pos:      u32
+	page_len:      u32
+	serial:        u32
+	seq_no:        u32
+	header_type:   u8
+	num_segments:  u8
+	seg_idx:       u8
+	has_page:      u8
+	bos_seen:      u8
+	eos_seen:      u8
+	has_serial:    u8
+	_pad0:         u8
+	stream_start:  u64
+	stream_end:    u64
+	_pad1:         u64
+end
+
+assert SourceStream.SIZE == 96
+assert SourceStream.ALIGN == 8
+assert SourceStream.src == 0
+assert SourceStream.page_buf == 8
+assert SourceStream.page_cap == 16
+assert SourceStream.page_file_off == 24
+assert SourceStream.next_file_off == 32
+assert SourceStream.granule_pos == 40
+assert SourceStream.body_pos == 48
+assert SourceStream.page_len == 52
+assert SourceStream.serial == 56
+assert SourceStream.seq_no == 60
+assert SourceStream.header_type == 64
+assert SourceStream.num_segments == 65
+assert SourceStream.seg_idx == 66
+assert SourceStream.has_page == 67
+assert SourceStream.bos_seen == 68
+assert SourceStream.eos_seen == 69
+assert SourceStream.has_serial == 70
+assert SourceStream.stream_start == 72
+assert SourceStream.stream_end == 80
+
+struct OggMuxer, layout=c
+	sink:         ptr
+	page_buf:     ptr
+	page_cap:     usize
+	serial:       u32
+	seq_no:       u32
+	seg_count:    u32
+	body_len:     u32
+	last_granule: i64
+end
+
+assert OggMuxer.SIZE == 48
+assert OggMuxer.ALIGN == 8
+assert OggMuxer.sink == 0
+assert OggMuxer.page_buf == 8
+assert OggMuxer.page_cap == 16
+assert OggMuxer.serial == 24
+assert OggMuxer.seq_no == 28
+assert OggMuxer.seg_count == 32
+assert OggMuxer.body_len == 36
+assert OggMuxer.last_granule == 40
+
+struct OggPacketDesc, layout=c
+	data:        ptr
+	len:         usize
+	granule_pos: i64
+	flags:       u32
+	_pad:        u32
+end
+
+assert OggPacketDesc.SIZE == 32
+assert OggPacketDesc.ALIGN == 8
+assert OggPacketDesc.data == 0
+assert OggPacketDesc.len == 8
+assert OggPacketDesc.granule_pos == 16
+assert OggPacketDesc.flags == 24
+
 // ============================================================================
 // Public Contracts
 // ============================================================================
@@ -106,7 +194,7 @@ contract verify_page
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
-	stack_max 96
+	stack_max 160
 	stack_net 0
 end
 
@@ -115,7 +203,7 @@ contract parse_page
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
@@ -132,7 +220,65 @@ contract next_packet
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
-	stack_max 192
+	stack_max 256
+	stack_net 0
+end
+
+// hydro: function source_init(st: *SourceStream, src: *at.ByteSource, page_buf: *u8, page_cap: usize): i32
+contract source_init
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function source_next_packet(st: *SourceStream, out_pkt: *u8, out_cap: usize, out_len: *usize): i32
+contract source_next_packet
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function source_seek_granule(st: *SourceStream, target_granule: i64): i32
+contract source_seek_granule
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function mux_init(mx: *OggMuxer, sink: *at.ByteSink, page_buf: *u8, page_cap: usize): i32
+contract mux_init
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function mux_set_serial(mx: *OggMuxer, serial: u32)
+contract mux_set_serial
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function mux_write_packet(mx: *OggMuxer, pkt_desc: *const OggPacketDesc): i32
+contract mux_write_packet
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+// hydro: function mux_flush(mx: *OggMuxer): i32
+contract mux_flush
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_net 0
 end
 
@@ -145,6 +291,48 @@ contract _crc32_update
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _src_read_exact
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+contract _sink_write_all
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+contract _src_seek_set
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+contract _read_next_page
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+contract _find_page_from
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
+contract _mux_emit_page
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_net 0
 end
 
@@ -589,4 +777,1171 @@ next_packet:
 		end
 		ret
 	end
+
+// ============================================================================
+// Internal ByteSource / ByteSink Helpers (Zero Dependency on stream.asm)
+// ============================================================================
+
+// _src_read_exact(src: *at.ByteSource, dst: *u8, len: usize) -> i32 (Status)
+_src_read_exact:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let fn_p @ abi.t0, res @ abi.ret0
+		let s_src @ abi.s0, s_dst @ abi.s1, s_rem @ abi.s2, s_fn @ abi.s3
+
+		if a0 == 0 then
+			res = at.Status.INVALID
+			ret
+		end
+		if a2 == 0 then
+			res = at.Status.OK
+			ret
+		end
+		if a1 == 0 then
+			res = at.Status.INVALID
+			ret
+		end
+		fn_p = mem64[a0 + at.ByteSource.read]
+		if fn_p == 0 then
+			res = at.Status.UNSUPPORTED
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_src = a0
+			s_dst = a1
+			s_rem = a2
+			s_fn = fn_p
+
+			while s_rem >u 0 do
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				a1 = s_dst
+				a2 = s_rem
+				fn_p = s_fn
+				invoke_ind @fn_p // advise:contract _cb_io_3
+				if res <s 0 then
+					goto .sre_done
+				end
+				if res == 0 then
+					res = at.Status.EOF
+					goto .sre_done
+				end
+				if res >u s_rem then
+					res = s_rem
+				end
+				s_dst += res
+				s_rem -= res
+			end
+			res = at.Status.OK
+			.sre_done:
+		end
+		ret
+	end
+
+// _sink_write_all(sink: *at.ByteSink, data: *const u8, len: usize) -> i32 (Status)
+_sink_write_all:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let fn_p @ abi.t0, res @ abi.ret0
+		let s_sink @ abi.s0, s_data @ abi.s1, s_rem @ abi.s2, s_fn @ abi.s3
+
+		if a0 == 0 then
+			res = at.Status.INVALID
+			ret
+		end
+		if a2 == 0 then
+			res = at.Status.OK
+			ret
+		end
+		if a1 == 0 then
+			res = at.Status.INVALID
+			ret
+		end
+		fn_p = mem64[a0 + at.ByteSink.write]
+		if fn_p == 0 then
+			res = at.Status.UNSUPPORTED
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_sink = a0
+			s_data = a1
+			s_rem = a2
+			s_fn = fn_p
+
+			while s_rem >u 0 do
+				a0 = mem64[s_sink + at.ByteSink.ctx]
+				a1 = s_data
+				a2 = s_rem
+				fn_p = s_fn
+				invoke_ind @fn_p // advise:contract _cb_io_3
+				if res <s 0 then
+					goto .swa_done
+				end
+				if res == 0 then
+					res = at.Status.IO
+					goto .swa_done
+				end
+				if res >u s_rem then
+					res = s_rem
+				end
+				s_data += res
+				s_rem -= res
+			end
+			res = at.Status.OK
+			.swa_done:
+		end
+		ret
+	end
+
+// _src_seek_set(src: *at.ByteSource, off: i64) -> i64
+_src_seek_set:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let fn_p @ abi.t0, res @ abi.ret0
+
+		if a0 == 0 then
+			res = at.Status.INVALID
+			ret
+		end
+		fn_p = mem64[a0 + at.ByteSource.seek]
+		if fn_p == 0 then
+			res = at.Status.UNSUPPORTED
+			ret
+		end
+
+		frame save abi.lr, align 16
+			a0 = mem64[a0 + at.ByteSource.ctx]
+			a2 = at.SeekWhence.SET
+			invoke_ind @fn_p // advise:contract _cb_io_3
+		end
+		ret
+	end
+
+// _read_next_page(st: *SourceStream, out_pinfo: *PageInfo) -> i32 (Status)
+_read_next_page:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_st @ abi.s0, s_pinfo @ abi.s1, s_buf @ abi.s2
+		let s_got @ abi.s3, s_page_len @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_st = a0
+			s_pinfo = a1
+			s_buf = mem64[s_st + SourceStream.page_buf]
+			s_got = 0
+
+			// Read 27-byte fixed Ogg header, distinguishing clean EOF (0 bytes) from truncation
+			t0 = mem64[s_st + SourceStream.src]
+			if t0 == 0 then
+				r0 = at.Status.INVALID
+				goto .rnp_done
+			end
+			t1 = mem64[t0 + at.ByteSource.read]
+			if t1 == 0 then
+				r0 = at.Status.UNSUPPORTED
+				goto .rnp_done
+			end
+
+			while s_got <u _OGG_HDR_MIN do
+				t0 = mem64[s_st + SourceStream.src]
+				a0 = mem64[t0 + at.ByteSource.ctx]
+				a1 = s_buf
+				a1 += s_got
+				a2 = _OGG_HDR_MIN
+				a2 -= s_got
+				t1 = mem64[t0 + at.ByteSource.read]
+				invoke_ind @t1 // advise:contract _cb_io_3
+				if r0 <s 0 then
+					goto .rnp_done
+				end
+				if r0 == 0 then
+					if s_got == 0 then
+						r0 = at.Status.EOF
+					else
+						r0 = at.Status.CORRUPT
+					end
+					goto .rnp_done
+				end
+				t0 = _OGG_HDR_MIN
+				t0 -= s_got
+				if r0 >u t0 then
+					r0 = t0
+				end
+				s_got += r0
+			end
+
+			// Validate "OggS" magic and version == 0
+			t0 = mem32[s_buf]
+			movi @t1, _OGG_MAGIC
+			if t0:32 ~= t1:32 then
+				r0 = at.Status.CORRUPT
+				goto .rnp_done
+			end
+			t0 = mem8[s_buf + 4]
+			if t0 ~= 0 then
+				r0 = at.Status.CORRUPT
+				goto .rnp_done
+			end
+
+			// Read segment table
+			s_got = mem8[s_buf + 26]
+			s_page_len = _OGG_HDR_MIN
+			s_page_len += s_got
+			t0 = mem64[s_st + SourceStream.page_cap]
+			if s_page_len >u t0 then
+				r0 = at.Status.BUFFER
+				goto .rnp_done
+			end
+			if s_got ~= 0 then
+				a0 = mem64[s_st + SourceStream.src]
+				a1 = s_buf
+				a1 += _OGG_HDR_MIN
+				a2 = s_got
+				invoke _src_read_exact
+				if r0 ~= 0 then
+					t0 = at.Status.EOF
+					if r0 == t0 then
+						r0 = at.Status.CORRUPT
+					end
+					goto .rnp_done
+				end
+			end
+
+			// Sum segment table -> body_len
+			a2 = 0
+			a1 = 0
+			while a1 <u s_got do
+				t0 = _OGG_HDR_MIN
+				t0 += a1
+				t1 = mem8[s_buf + t0]
+				a2 += t1
+				a1 += 1
+			end
+
+			// Check total page_len <= page_cap and read body
+			s_got = s_page_len
+			s_page_len += a2
+			t0 = mem64[s_st + SourceStream.page_cap]
+			if s_page_len >u t0 then
+				r0 = at.Status.BUFFER
+				goto .rnp_done
+			end
+			if a2 ~= 0 then
+				a0 = mem64[s_st + SourceStream.src]
+				a1 = s_buf
+				a1 += s_got
+				// a2 already holds body_len
+				invoke _src_read_exact
+				if r0 ~= 0 then
+					t0 = at.Status.EOF
+					if r0 == t0 then
+						r0 = at.Status.CORRUPT
+					end
+					goto .rnp_done
+				end
+			end
+
+			// Verify CRC-32 and populate PageInfo
+			a0 = s_buf
+			a1 = s_page_len
+			a2 = s_pinfo
+			invoke parse_page
+			if r0 == 0 then
+				r0 = at.Status.CORRUPT
+				goto .rnp_done
+			end
+
+			// Advance stream file offsets
+			t0 = mem64[s_st + SourceStream.next_file_off]
+			mem64[s_st + SourceStream.page_file_off] = t0
+			t0 += s_page_len
+			mem64[s_st + SourceStream.next_file_off] = t0
+			r0 = at.Status.OK
+			.rnp_done:
+		end
+		ret
+	end
+
+// ============================================================================
+// Streaming ByteSource-Backed Ogg Reader
+// ============================================================================
+
+// source_init(st: *SourceStream, src: *at.ByteSource, page_buf: *u8, page_cap: usize) -> i32
+source_init:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_st @ abi.s0, s_src @ abi.s1
+
+		if a0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a1 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a2 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a3 <u _OGG_PAGE_MIN_CAP then
+			r0 = at.Status.INVALID
+			ret
+		end
+		t0 = mem64[a1 + at.ByteSource.read]
+		if t0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+
+		// Zero SourceStream (96 bytes)
+		t0 = 0
+		mem64[a0 + 0] = t0
+		mem64[a0 + 8] = t0
+		mem64[a0 + 16] = t0
+		mem64[a0 + 24] = t0
+		mem64[a0 + 32] = t0
+		mem64[a0 + 40] = t0
+		mem64[a0 + 48] = t0
+		mem64[a0 + 56] = t0
+		mem64[a0 + 64] = t0
+		mem64[a0 + 72] = t0
+		mem64[a0 + 80] = t0
+		mem64[a0 + 88] = t0
+
+		mem64[a0 + SourceStream.src] = a1
+		mem64[a0 + SourceStream.page_buf] = a2
+		mem64[a0 + SourceStream.page_cap] = a3
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_st = a0
+			s_src = a1
+
+			// Query initial tell offset if supported
+			t1 = mem64[s_src + at.ByteSource.tell]
+			if t1 ~= 0 then
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				invoke_ind @t1 // advise:contract _cb_io_1
+				if r0 >=s 0 then
+					mem64[s_st + SourceStream.stream_start] = r0
+					mem64[s_st + SourceStream.page_file_off] = r0
+					mem64[s_st + SourceStream.next_file_off] = r0
+				end
+			end
+
+			// Query total source size if supported
+			t1 = mem64[s_src + at.ByteSource.size]
+			if t1 ~= 0 then
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				invoke_ind @t1 // advise:contract _cb_io_1
+				if r0 >s 0 then
+					mem64[s_st + SourceStream.stream_end] = r0
+				end
+			end
+
+			r0 = at.Status.OK
+		end
+		ret
+	end
+
+// source_next_packet(st: *SourceStream, out_pkt: *u8, out_cap: usize, out_len: *usize) -> i32
+// Returns: PKT_OK (1), PKT_EOF (0), PKT_ERR (-1)
+source_next_packet:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_st @ abi.s0, s_dst @ abi.s1, s_cap @ abi.s2
+		let s_written @ abi.s3, s_in_pkt @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pinfo: PageInfo, out_len_p: u64), align 16
+			s_st = a0
+			s_dst = a1
+			s_cap = a2
+			mem64[stack + frame.out_len_p] = a3
+			s_written = 0
+			s_in_pkt = 0
+			r0 = PKT_ERR
+
+			if s_st == 0 then
+				goto .snp_done
+			end
+			if a3 == 0 then
+				goto .snp_done
+			end
+			t0 = 0
+			mem64[a3] = t0
+
+			.snp_loop:
+			// Check if current page still has unread segments
+			t0 = mem8[s_st + SourceStream.has_page]
+			if t0 ~= 0 then
+				t0 = mem8[s_st + SourceStream.seg_idx]
+				t1 = mem8[s_st + SourceStream.num_segments]
+				if t0 <u t1 then
+					goto .snp_have_seg
+				end
+			end
+
+			// Read next page from ByteSource
+			a0 = s_st
+			addr_stack @a1, frame.pinfo
+			invoke _read_next_page
+			t0 = at.Status.EOF
+			if r0 == t0 then
+				if s_in_pkt ~= 0 then
+					r0 = PKT_ERR
+				else
+					r0 = PKT_EOF
+				end
+				goto .snp_done
+			end
+			if r0 ~= 0 then
+				r0 = PKT_ERR
+				goto .snp_done
+			end
+
+			// Filter by logical bitstream serial (lock onto first stream seen)
+			t0 = mem8[s_st + SourceStream.has_serial]
+			t1 = mem32[stack + frame.pinfo + PageInfo.serial]
+			if t0 == 0 then
+				mem32[s_st + SourceStream.serial] = t1:32
+				t0 = 1
+				mem8[s_st + SourceStream.has_serial] = t0
+			else
+				t0 = mem32[s_st + SourceStream.serial]
+				if t0:32 ~= t1:32 then
+					t0 = 0
+					mem8[s_st + SourceStream.has_page] = t0
+					goto .snp_loop
+				end
+			end
+
+			// Update SourceStream page metadata
+			t0 = mem32[stack + frame.pinfo + PageInfo.header_len]
+			mem32[s_st + SourceStream.body_pos] = t0:32
+			t0 = mem32[stack + frame.pinfo + PageInfo.page_len]
+			mem32[s_st + SourceStream.page_len] = t0:32
+			t0 = mem64[stack + frame.pinfo + PageInfo.granule_pos]
+			mem64[s_st + SourceStream.granule_pos] = t0
+			t0 = mem32[stack + frame.pinfo + PageInfo.seq_no]
+			mem32[s_st + SourceStream.seq_no] = t0:32
+			t0 = mem8[stack + frame.pinfo + PageInfo.header_type]
+			mem8[s_st + SourceStream.header_type] = t0
+			t1 = t0
+			t1 &= FLAG_BOS
+			if t1 ~= 0 then
+				t1 = 1
+				mem8[s_st + SourceStream.bos_seen] = t1
+			end
+			t1 = t0
+			t1 &= FLAG_EOS
+			if t1 ~= 0 then
+				t1 = 1
+				mem8[s_st + SourceStream.eos_seen] = t1
+			end
+
+			t0 = mem8[stack + frame.pinfo + PageInfo.num_segments]
+			mem8[s_st + SourceStream.num_segments] = t0
+			t1 = 0
+			mem8[s_st + SourceStream.seg_idx] = t1
+			t1 = 1
+			mem8[s_st + SourceStream.has_page] = t1
+			if t0 == 0 then
+				goto .snp_loop
+			end
+
+			.snp_have_seg:
+			// Read lacing value for current segment
+			t0 = mem64[s_st + SourceStream.page_buf]
+			t0 += _OGG_HDR_MIN
+			t1 = mem8[s_st + SourceStream.seg_idx]
+			a2 = mem8[t0 + t1]
+
+			// Advance seg_idx
+			t1 += 1
+			mem8[s_st + SourceStream.seg_idx] = t1
+
+			// Check output capacity
+			t0 = s_written
+			t0 += a2
+			if t0 >u s_cap then
+				r0 = PKT_ERR
+				goto .snp_done
+			end
+
+			// Copy a2 bytes from page_buf + body_pos to out_pkt + s_written
+			a0 = mem32[s_st + SourceStream.body_pos]
+			if a2 ~= 0 then
+				if s_dst == 0 then
+					r0 = PKT_ERR
+					goto .snp_done
+				end
+				a1 = mem64[s_st + SourceStream.page_buf]
+				a1 += a0
+				a3 = s_dst
+				a3 += s_written
+				t0 = a2
+				repeat
+					t1 = mem8[a1]
+					mem8[a3] = t1
+					a1 += 1
+					a3 += 1
+					t0 -= 1
+				until t0 == 0
+			end
+
+			a0 += a2
+			mem32[s_st + SourceStream.body_pos] = a0:32
+			s_written += a2
+			s_in_pkt = 1
+
+			// Segment < 255 terminates the packet
+			if a2 <u 255 then
+				t0 = mem64[stack + frame.out_len_p]
+				mem64[t0] = s_written
+				r0 = PKT_OK
+				goto .snp_done
+			end
+			goto .snp_loop
+
+			.snp_done:
+		end
+		ret
+	end
+
+// _find_page_from(st: *SourceStream, start_off: u64, scan_limit: u64, out_pinfo: *PageInfo) -> i64
+// Scans [start_off, scan_limit) for the first valid Ogg page matching st.serial with granule_pos >= 0.
+// Returns page file offset (>= 0) on success, or -1 if none found.
+_find_page_from:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_st @ abi.s0, s_cur @ abi.s1, s_lim @ abi.s2, s_pinfo @ abi.s3, s_chunk @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u64), align 16
+			s_st = a0
+			s_cur = a1
+			s_lim = a2
+			s_pinfo = a3
+
+			.fpf_outer:
+			if s_cur >=u s_lim then
+				r0 = -1
+				goto .fpf_done
+			end
+			t0 = mem64[s_st + SourceStream.stream_end]
+			t1 = s_cur
+			t1 += _OGG_HDR_MIN
+			if t1 >u t0 then
+				r0 = -1
+				goto .fpf_done
+			end
+
+			// Compute chunk_len = min(stream_end - s_cur, page_cap, (s_lim - s_cur) + 4)
+			s_chunk = t0
+			s_chunk -= s_cur
+			t1 = mem64[s_st + SourceStream.page_cap]
+			if s_chunk >u t1 then
+				s_chunk = t1
+			end
+			t1 = s_lim
+			t1 -= s_cur
+			t1 += 4
+			if t1 >=u 4 then
+				if s_chunk >u t1 then
+					s_chunk = t1
+				end
+			end
+
+			// Seek to s_cur and read chunk into page_buf
+			a0 = mem64[s_st + SourceStream.src]
+			a1 = s_cur
+			invoke _src_seek_set
+			if r0 <s 0 then
+				r0 = -1
+				goto .fpf_done
+			end
+
+			a0 = mem64[s_st + SourceStream.src]
+			a1 = mem64[s_st + SourceStream.page_buf]
+			a2 = s_chunk
+			invoke _src_read_exact
+			if r0 ~= 0 then
+				r0 = -1
+				goto .fpf_done
+			end
+
+			// Scan chunk for "OggS" capture pattern
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			.fpf_scan:
+			a0 = mem64[stack + frame.idx]
+			t0 = a0
+			t0 += 4
+			if t0 >u s_chunk then
+				goto .fpf_next_chunk
+			end
+			t0 = s_cur
+			t0 += a0
+			if t0 >=u s_lim then
+				goto .fpf_next_chunk
+			end
+
+			a1 = mem64[s_st + SourceStream.page_buf]
+			t0 = mem32[a1 + a0]
+			movi @t1, _OGG_MAGIC
+			if t0:32 == t1:32 then
+				// Candidate page at cand_off = s_cur + idx
+				s_cur += a0
+				a0 = mem64[s_st + SourceStream.src]
+				a1 = s_cur
+				invoke _src_seek_set
+				if r0 <s 0 then
+					r0 = -1
+					goto .fpf_done
+				end
+				mem64[s_st + SourceStream.next_file_off] = s_cur
+				a0 = s_st
+				a1 = s_pinfo
+				invoke _read_next_page
+				if r0 == 0 then
+					// Check serial match (if locked)
+					t0 = mem8[s_st + SourceStream.has_serial]
+					if t0 ~= 0 then
+						t0 = mem32[s_st + SourceStream.serial]
+						t1 = mem32[s_pinfo + PageInfo.serial]
+						if t0:32 ~= t1:32 then
+							s_cur = mem64[s_st + SourceStream.next_file_off]
+							goto .fpf_outer
+						end
+					end
+					// Check granule_pos >= 0
+					t0 = mem64[s_pinfo + PageInfo.granule_pos]
+					if t0 >=s 0 then
+						r0 = s_cur
+						goto .fpf_done
+					end
+					// Continuation page (granule_pos == -1): advance past it
+					s_cur = mem64[s_st + SourceStream.next_file_off]
+					goto .fpf_outer
+				end
+				// False positive capture pattern: resume scan at cand_off + 1
+				s_cur += 1
+				goto .fpf_outer
+			end
+
+			a0 += 1
+			mem64[stack + frame.idx] = a0
+			goto .fpf_scan
+
+			.fpf_next_chunk:
+			if s_chunk <=u 3 then
+				r0 = -1
+				goto .fpf_done
+			end
+			t0 = s_chunk
+			t0 -= 3
+			s_cur += t0
+			goto .fpf_outer
+
+			.fpf_done:
+		end
+		ret
+	end
+
+// source_seek_granule(st: *SourceStream, target_granule: i64) -> i32 (Status)
+source_seek_granule:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_st @ abi.s0, s_target @ abi.s1, s_lo @ abi.s2, s_hi @ abi.s3, s_best @ abi.s4
+
+		if a0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		t0 = mem64[a0 + SourceStream.src]
+		if t0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		t1 = mem64[t0 + at.ByteSource.seek]
+		if t1 == 0 then
+			r0 = at.Status.UNSUPPORTED
+			ret
+		end
+		t0 = mem64[a0 + SourceStream.stream_end]
+		t1 = mem64[a0 + SourceStream.stream_start]
+		if t0 == 0 then
+			r0 = at.Status.UNSUPPORTED
+			ret
+		end
+		if t0 <=u t1 then
+			r0 = at.Status.UNSUPPORTED
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pinfo: PageInfo, mid: u64), align 16
+			s_st = a0
+			s_target = a1
+			s_best = mem64[s_st + SourceStream.stream_start]
+
+			// Fast path: target_granule <= 0 seeks directly to stream_start
+			if s_target <=s 0 then
+				goto .ssg_finish
+			end
+
+			// If serial not yet locked, inspect first page at stream_start
+			t0 = mem8[s_st + SourceStream.has_serial]
+			if t0 == 0 then
+				a0 = mem64[s_st + SourceStream.src]
+				a1 = s_best
+				invoke _src_seek_set
+				if r0 <s 0 then
+					r0 = at.Status.SEEK
+					goto .ssg_done
+				end
+				mem64[s_st + SourceStream.next_file_off] = s_best
+				a0 = s_st
+				addr_stack @a1, frame.pinfo
+				invoke _read_next_page
+				if r0 == 0 then
+					t1 = mem32[stack + frame.pinfo + PageInfo.serial]
+					mem32[s_st + SourceStream.serial] = t1:32
+					t0 = 1
+					mem8[s_st + SourceStream.has_serial] = t0
+				end
+			end
+
+			// RFC 3533 granule-position bisection over [stream_start, stream_end)
+			s_lo = s_best
+			s_hi = mem64[s_st + SourceStream.stream_end]
+
+			while s_lo <u s_hi do
+				t0 = s_hi
+				t0 -= s_lo
+				t0 >>= 1
+				t0 += s_lo
+				mem64[stack + frame.mid] = t0
+
+				a0 = s_st
+				a1 = t0
+				a2 = s_hi
+				addr_stack @a3, frame.pinfo
+				invoke _find_page_from
+
+				if r0 <s 0 then
+					s_hi = mem64[stack + frame.mid]
+				else
+					t1 = mem64[stack + frame.pinfo + PageInfo.granule_pos]
+					if t1 <=s s_target then
+						s_best = r0
+						t0 = mem32[stack + frame.pinfo + PageInfo.page_len]
+						s_lo = r0
+						s_lo += t0
+					else
+						s_hi = mem64[stack + frame.mid]
+					end
+				end
+			end
+
+			.ssg_finish:
+			a0 = mem64[s_st + SourceStream.src]
+			a1 = s_best
+			invoke _src_seek_set
+			if r0 <s 0 then
+				r0 = at.Status.SEEK
+				goto .ssg_done
+			end
+
+			// Position stream cleanly at s_best
+			t0 = 0
+			mem8[s_st + SourceStream.has_page] = t0
+			mem8[s_st + SourceStream.eos_seen] = t0
+			mem8[s_st + SourceStream.seg_idx] = t0
+			mem8[s_st + SourceStream.num_segments] = t0
+			mem64[s_st + SourceStream.page_file_off] = s_best
+			mem64[s_st + SourceStream.next_file_off] = s_best
+			r0 = at.Status.OK
+
+			.ssg_done:
+		end
+		ret
+	end
+
+// ============================================================================
+// RFC 3533 Ogg Page Muxer / Writer
+// ============================================================================
+
+// _mux_emit_page(mx: *OggMuxer, header_type: u8, granule_pos: i64) -> i32 (Status)
+// Staging layout in mx.page_buf:
+//   [0..26]             27-byte Ogg page header
+//   [27..27+seg_count)  segment lacing table
+//   [282..282+body_len) page body bytes
+_mux_emit_page:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_mx @ abi.s0, s_buf @ abi.s1, s_hdr_len @ abi.s2, s_body_len @ abi.s3
+
+		t0 = mem32[a0 + OggMuxer.seg_count]
+		if t0:32 == 0 then
+			r0 = at.Status.OK
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_mx = a0
+			s_buf = mem64[s_mx + OggMuxer.page_buf]
+			s_hdr_len = mem32[s_mx + OggMuxer.seg_count]
+			s_body_len = mem32[s_mx + OggMuxer.body_len]
+
+			// Fill 27-byte RFC 3533 page header (CRC field zeroed for calculation)
+			movi @t0, _OGG_MAGIC
+			mem32[s_buf + 0] = t0:32
+			t0 = 0
+			mem8[s_buf + 4] = t0
+			mem8[s_buf + 5] = a1
+			mem64[s_buf + 6] = a2
+			t0 = mem32[s_mx + OggMuxer.serial]
+			mem32[s_buf + 14] = t0:32
+			t0 = mem32[s_mx + OggMuxer.seq_no]
+			mem32[s_buf + 18] = t0:32
+			t0 = 0
+			mem32[s_buf + 22] = t0:32
+			mem8[s_buf + 26] = s_hdr_len
+
+			s_hdr_len += _OGG_HDR_MIN
+
+			// Compute CRC-32 across header+segments and body
+			a0 = 0
+			a1 = s_buf
+			a2 = s_hdr_len
+			invoke _crc32_update
+
+			if s_body_len ~= 0 then
+				a0 := r0
+				a1 = s_buf
+				a1 += _OGG_PAGE_MIN_CAP
+				a2 = s_body_len
+				invoke _crc32_update
+			end
+
+			mem32[s_buf + 22] = r0:32
+
+			// Write header + segment table to sink
+			a0 = mem64[s_mx + OggMuxer.sink]
+			a1 = s_buf
+			a2 = s_hdr_len
+			invoke _sink_write_all
+			if r0 ~= 0 then
+				goto .mep_done
+			end
+
+			// Write body bytes to sink
+			if s_body_len ~= 0 then
+				a0 = mem64[s_mx + OggMuxer.sink]
+				a1 = s_buf
+				a1 += _OGG_PAGE_MIN_CAP
+				a2 = s_body_len
+				invoke _sink_write_all
+				if r0 ~= 0 then
+					goto .mep_done
+				end
+			end
+
+			// Advance seq_no and clear staging counters
+			t0 = mem32[s_mx + OggMuxer.seq_no]
+			t0 += 1
+			mem32[s_mx + OggMuxer.seq_no] = t0:32
+			t0 = 0
+			mem32[s_mx + OggMuxer.seg_count] = t0:32
+			mem32[s_mx + OggMuxer.body_len] = t0:32
+			r0 = at.Status.OK
+
+			.mep_done:
+		end
+		ret
+	end
+
+// mux_init(mx: *OggMuxer, sink: *at.ByteSink, page_buf: *u8, page_cap: usize) -> i32
+mux_init:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, r0 @ abi.ret0
+
+		if a0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a1 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a2 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a3 <u _OGG_PAGE_MIN_CAP then
+			r0 = at.Status.INVALID
+			ret
+		end
+		t0 = mem64[a1 + at.ByteSink.write]
+		if t0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+
+		mem64[a0 + OggMuxer.sink] = a1
+		mem64[a0 + OggMuxer.page_buf] = a2
+		mem64[a0 + OggMuxer.page_cap] = a3
+		t0 = 1
+		mem32[a0 + OggMuxer.serial] = t0:32
+		t0 = 0
+		mem32[a0 + OggMuxer.seq_no] = t0:32
+		mem32[a0 + OggMuxer.seg_count] = t0:32
+		mem32[a0 + OggMuxer.body_len] = t0:32
+		mem64[a0 + OggMuxer.last_granule] = t0
+
+		r0 = at.Status.OK
+		ret
+	end
+
+// mux_set_serial(mx: *OggMuxer, serial: u32)
+mux_set_serial:
+	do
+		let mx @ abi.arg0, serial @ abi.arg1
+
+		if mx ~= 0 then
+			mem32[mx + OggMuxer.serial] = serial:32
+		end
+		ret
+	end
+
+// mux_write_packet(mx: *OggMuxer, pkt_desc: *const OggPacketDesc) -> i32
+mux_write_packet:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_mx @ abi.s0, s_data @ abi.s1, s_rem @ abi.s2, s_max_body @ abi.s3, s_desc @ abi.s4
+
+		if a0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		if a1 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+		t0 = mem64[a1 + OggPacketDesc.len]
+		if t0 ~= 0 then
+			t1 = mem64[a1 + OggPacketDesc.data]
+			if t1 == 0 then
+				r0 = at.Status.INVALID
+				ret
+			end
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_type: u64, has_comp: u64, started: u64, is_final: u64), align 16
+			s_mx = a0
+			s_desc = a1
+			s_data = mem64[s_desc + OggPacketDesc.data]
+			s_rem = mem64[s_desc + OggPacketDesc.len]
+			s_max_body = mem64[s_mx + OggMuxer.page_cap]
+			s_max_body -= _OGG_PAGE_MIN_CAP
+
+			// If FLAG_BOS is set and previous segments are buffered, flush them first
+			t0 = mem32[s_desc + OggPacketDesc.flags]
+			t1 = t0
+			t1 &= FLAG_BOS
+			if t1 ~= 0 then
+				t0 = mem32[s_mx + OggMuxer.seg_count]
+				if t0:32 ~= 0 then
+					a0 = s_mx
+					a1 = 0
+					a2 = mem64[s_mx + OggMuxer.last_granule]
+					invoke _mux_emit_page
+					if r0 ~= 0 then
+						goto .mwp_done
+					end
+				end
+				t0 = FLAG_BOS
+			else
+				t0 = 0
+			end
+			mem64[stack + frame.hdr_type] = t0
+
+			t0 = mem32[s_mx + OggMuxer.seg_count]
+			if t0:32 ~= 0 then
+				t1 = 1
+			else
+				t1 = 0
+			end
+			mem64[stack + frame.has_comp] = t1
+			t0 = 0
+			mem64[stack + frame.started] = t0
+
+			.mwp_seg_loop:
+			// Next segment: 255 bytes if rem >= 255 (not final), else rem bytes (final)
+			if s_rem >=u 255 then
+				a3 = 255
+				t0 = 0
+			else
+				a3 = s_rem
+				t0 = 1
+			end
+			mem64[stack + frame.is_final] = t0
+
+			if a3 >u s_max_body then
+				r0 = at.Status.BUFFER
+				goto .mwp_done
+			end
+
+			// Check if current page has room for this segment
+			t0 = mem32[s_mx + OggMuxer.seg_count]
+			t1 = mem32[s_mx + OggMuxer.body_len]
+			t1 += a3
+			if t0 >=u _OGG_MAX_SEGMENTS then
+				goto .mwp_flush_mid
+			end
+			if t1 >u s_max_body then
+				.mwp_flush_mid:
+				// Determine granule_pos for flushed page:
+				// last_granule if a prior packet completed on this page, else -1
+				t0 = mem64[stack + frame.has_comp]
+				if t0 ~= 0 then
+					a2 = mem64[s_mx + OggMuxer.last_granule]
+				else
+					a2 = -1
+				end
+				a0 = s_mx
+				a1 = mem64[stack + frame.hdr_type]
+				invoke _mux_emit_page
+				if r0 ~= 0 then
+					goto .mwp_done
+				end
+				t0 = 0
+				mem64[stack + frame.has_comp] = t0
+				t1 = mem64[stack + frame.started]
+				if t1 ~= 0 then
+					t0 = FLAG_CONTINUED
+				end
+				mem64[stack + frame.hdr_type] = t0
+
+				// Re-derive segment length in a3
+				if s_rem >=u 255 then
+					a3 = 255
+				else
+					a3 = s_rem
+				end
+			end
+
+			// Append segment lacing byte & body bytes into staging buffer
+			t0 = mem32[s_mx + OggMuxer.seg_count]
+			a0 = mem64[s_mx + OggMuxer.page_buf]
+			t1 = a0
+			t1 += _OGG_HDR_MIN
+			mem8[t1 + t0] = a3
+			t0 += 1
+			mem32[s_mx + OggMuxer.seg_count] = t0:32
+
+			t0 = mem32[s_mx + OggMuxer.body_len]
+			if a3 ~= 0 then
+				a1 = a0
+				a1 += _OGG_PAGE_MIN_CAP
+				a1 += t0
+				a2 = a3
+				repeat
+					t1 = mem8[s_data]
+					mem8[a1] = t1
+					s_data += 1
+					a1 += 1
+					a2 -= 1
+				until a2 == 0
+				t0 += a3
+				mem32[s_mx + OggMuxer.body_len] = t0:32
+				s_rem -= a3
+			end
+
+			t0 = 1
+			mem64[stack + frame.started] = t0
+
+			t0 = mem64[stack + frame.is_final]
+			if t0 == 0 then
+				goto .mwp_seg_loop
+			end
+
+			// Final segment added: record granule_pos and flush if BOS/EOS/CONTINUED/FLUSH
+			t0 = mem64[s_desc + OggPacketDesc.granule_pos]
+			mem64[s_mx + OggMuxer.last_granule] = t0
+			t1 = mem32[s_desc + OggPacketDesc.flags]
+			a1 = mem64[stack + frame.hdr_type]
+			a2 = t1
+			a2 &= FLAG_EOS
+			a1 |= a2
+
+			t1 &= FLAG_FLUSH
+			t1 |= a1
+			if t1 ~= 0 then
+				a0 = s_mx
+				// a1 holds final header_type
+				a2 = t0
+				invoke _mux_emit_page
+				goto .mwp_done
+			end
+
+			r0 = at.Status.OK
+			.mwp_done:
+		end
+		ret
+	end
+
+// mux_flush(mx: *OggMuxer) -> i32
+mux_flush:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+
+		if a0 == 0 then
+			r0 = at.Status.INVALID
+			ret
+		end
+
+		frame save abi.lr, align 16
+			a1 = 0
+			a2 = mem64[a0 + OggMuxer.last_granule]
+			invoke _mux_emit_page
+		end
+		ret
+	end
 end
+
+// ============================================================================
+// Typed Callback Contracts for ByteSource / ByteSink Vtable Dispatch
+// ============================================================================
+
+contract _cb_io_1
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+
+	contract _cb_io_3
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
