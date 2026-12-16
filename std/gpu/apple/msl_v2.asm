@@ -404,6 +404,18 @@ else
 						r0 = 0
 						goto .v2_op_done
 
+					when shir.SH_OP_DISCARD then
+						t0:32 = mem32[mb_s + MslBuf2.stage]
+						if t0:32 ~= shir.SH_STAGE_FRAGMENT then
+							r0 = -1
+							goto .v2_op_done
+						end
+						mb = mb_s
+						addr.near @a1, .v2_s_discard
+						invoke _v2_put_cstr
+						r0 = 0
+						goto .v2_op_done
+
 					when shir.SH_OP_END then
 						t0:32 = mem32[mb_s + MslBuf2.stage]
 						if t0:32 == shir.SH_STAGE_VERTEX then
@@ -2182,6 +2194,7 @@ else
 	.v2_s_fs_oc:    byte "_o.c", 0
 	.v2_s_fs_f4:    byte "=float4(", 0
 	.v2_s_fs_ret1:  byte "return _o;\n", 0
+	.v2_s_discard:  byte "discard_fragment();\n", 0
 	.v2_s_eq_pc:    byte "=pc[", 0
 	.v2_s_plus_lp:  byte "+(", 0
 	.v2_s_shr2_rp:  byte ">>2)", 0

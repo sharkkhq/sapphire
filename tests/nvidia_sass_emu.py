@@ -115,6 +115,7 @@ def decode_insn(data, off, sm=80):
         0x942: ("BREAK", False, False, True),
         0x947: ("BRA", False, False, True),
         0x94D: ("EXIT", False, False, True),
+        0x95B: ("KIL", False, False, True),
         0x321: ("ALD", True, False, False),
         0x322: ("AST", True, False, False),
         0x326: ("IPA", True, False, False),

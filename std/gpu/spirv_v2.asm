@@ -3861,6 +3861,7 @@ else
 				match a1
 					when shir.SH_OP_END goto .v2_op_end
 					when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID goto .v2_op_nx
+					when shir.SH_OP_DISCARD goto .v2_op_discard
 					when shir.SH_OP_MOV_IMM goto .v2_mov_imm
 					when shir.SH_OP_MOV_REG goto .v2_mov_reg
 					when shir.SH_OP_MOV_UNIFORM goto .v2_mov_unif
@@ -7546,6 +7547,23 @@ else
 				goto .v2_op_lp
 
 				// ---- SH_OP_END: Stage Epilogue + OpReturn + OpFunctionEnd + Patch Bound ----
+				.v2_op_discard:
+				a0 := ctx
+				a1:32 = spv.OP_KILL
+				a2:32 = 1
+				invoke _v2_hdr
+				a0 := ctx
+				invoke _v2_new_id
+				mem32[stack + frame.src1] = res:32
+				a0 := ctx
+				a1:32 = spv.OP_LABEL
+				a2:32 = 2
+				invoke _v2_hdr
+				a0 := ctx
+				a1:32 = mem32[stack + frame.src1]
+				invoke _v2_write_word
+				goto .v2_op_nx
+
 				.v2_op_end:
 				t0:32 = mem32[ctx + SpvCtx2.cf_depth]
 				if t0:32 ~= 0 then

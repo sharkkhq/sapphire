@@ -135,6 +135,14 @@ else
 			stack_net 0
 		end
 
+		contract enc_kill
+			inputs    none
+			outputs   abi.ret0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+		end
+
 		contract enc_jp_nop
 			inputs    none
 			outputs   abi.ret0
@@ -474,6 +482,14 @@ else
 			do
 				let res @ abi.ret0
 				movi @res, 6 << 55
+				ret
+			end
+
+		// enc_kill() -> ret0=insn64 (cat0, opc=5: kill p0.x)
+		enc_kill:
+			do
+				let res @ abi.ret0
+				movi @res, 5 << 55
 				ret
 			end
 
@@ -1504,6 +1520,27 @@ else
 							end
 							a1 += 1
 							goto .scan_lp
+						when shir.SH_OP_DISCARD then
+							a5:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+							a5:32 >>= 8
+							if a5:32 ~= shir.SH_STAGE_FRAGMENT then
+								goto .fail
+							end
+							a1 += 1
+							goto .scan_lp
+						when shir.SH_OP_MOV_SYS then
+							a5:32 = mem8[a4 + shir.ShaderIrOp.src0]
+							if a5:32 == shir.SH_SYS_INSTANCE_ID then
+								a5:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+								a5:32 >>= 8
+								if a5:32 ~= shir.SH_STAGE_VERTEX then
+									goto .fail
+								end
+								// Reserve r3.x (regid 12) for VFD_CONTROL_1.REGID4INST; shift VS v0_base to r4.x (16)
+								a5:32 = 16
+								mem32[out_p + Ir3Out.v0_base] = a5:32
+							end
+							goto .scan_chk_dst
 						when shir.SH_OP_SAMPLE_TEX2D then
 							t1:32 += 3              // SAMPLE_TEX2D writes dst..dst+3!
 							goto .scan_chk_dst
@@ -1711,9 +1748,40 @@ else
 						when shir.SH_OP_ATOMIC_ADD_F32 goto .op_atomic_add_f32
 						when shir.SH_OP_SHARED_BYTES goto .op_shared_bytes
 						when shir.SH_OP_BARY_F goto .op_bary_f
+						when shir.SH_OP_DISCARD goto .op_discard
 						else
 							goto .op_ext
 					end
+
+					// ---- SH_OP_DISCARD (91): cmps.u32.eq p0.x, r0.x, r0.x; (rpt5)nop; kill p0.x ----
+					.op_discard:
+					a0:32 = IR3_OPC_CMPS_U
+					a1:32 = 4               // EQ (always true for r0.x == r0.x)
+					a2:32 = IR3_REG_P0_X
+					a3:32 = 0
+					a4:32 = 0
+					invoke enc_cat2
+					a1 = res
+					a0 = out_p
+					invoke push_word
+					if res == 0 then
+						goto .fail
+					end
+					a0 = out_p
+					a1:32 = 6               // 6-cycle ALU -> cat0 predicate latency
+					a2:32 = 0
+					invoke sb_flush
+					if res == 0 then
+						goto .fail
+					end
+					invoke enc_kill
+					a1 = res
+					a0 = out_p
+					invoke push_word
+					if res == 0 then
+						goto .fail
+					end
+					goto .next_op
 
 					// ---- SH_OP_END ----
 					.op_end:
@@ -1816,7 +1884,34 @@ else
 						goto .fail
 					end
 					if src0_v:32 == shir.SH_SYS_INSTANCE_ID then
-						goto .fail          // SH_SYS_INSTANCE_ID unsupported on bare A7xx VS (do not alias r3.x!)
+						t1:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+						t1:32 >>= 8
+						if t1:32 ~= shir.SH_STAGE_VERTEX then
+							goto .fail
+						end
+						// Adreno A7xx VS instance_id arrives in r3.x (regid 12) via VFD_CONTROL_1.REGID4INST (v0_base shifted to 16)
+						a0 = out_p
+						a1:32 = 12 | 0x80
+						a2:32 = dst_v:32
+						t0:32 = mem32[out_p + Ir3Out.v0_base]
+						a2:32 += t0:32
+						a2:32 |= 0x80
+						invoke sb_wait
+						if res == 0 then
+							goto .fail
+						end
+						a0:32 = dst_v:32
+						t0:32 = mem32[out_p + Ir3Out.v0_base]
+						a0:32 += t0:32
+						a1:32 = 12
+						invoke enc_mov_gpr
+						a1 = res
+						a0 = out_p
+						invoke push_word
+						if res == 0 then
+							goto .fail
+						end
+						goto .mark_dst_alu
 					end
 					if src0_v:32 == shir.SH_SYS_PRIM_ID then
 						t1:32 = mem32[ir_p + shir.ShaderIr.num_bufs]

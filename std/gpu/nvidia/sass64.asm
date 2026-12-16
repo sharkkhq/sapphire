@@ -87,6 +87,7 @@ enum OpRow
 	STS = 43
 	SHFL_BFLY = 44
 	MEMBAR_GL = 45
+	KIL = 46
 end
 
 REL_BRA = 0
@@ -1526,7 +1527,7 @@ lower_with_prov:
 				tb = mem8[ta + shir.ShaderIrOp.op]
 				// dst is a vreg for all ops except control/meta/store_u32/store_shared/fs_out
 				match tb
-					when shir.SH_OP_END, shir.SH_OP_STORE_U32, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+					when shir.SH_OP_END, shir.SH_OP_STORE_U32, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID, shir.SH_OP_DISCARD then
 					else
 						rv = mem8[ta + shir.ShaderIrOp.dst]
 						if tb == shir.SH_OP_SAMPLE_TEX2D then
@@ -1538,7 +1539,7 @@ lower_with_prov:
 				end
 				// src0 is a vreg except mov_imm/unif/sys/load_u32/bary/meta/control-no-args
 				match tb
-					when shir.SH_OP_END, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_LOAD_U32, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARY_F, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+					when shir.SH_OP_END, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_LOAD_U32, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARY_F, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID, shir.SH_OP_DISCARD then
 					else
 						rv = mem8[ta + shir.ShaderIrOp.src0]
 						if tb == shir.SH_OP_PACK_UNORM4X8_F32 then
@@ -1816,6 +1817,12 @@ lower_with_prov:
 					end
 					goto .next_op
 				when shir.SH_OP_VS_EXPORT_PRIM_ID goto .next_op
+				when shir.SH_OP_DISCARD then
+					a1 = 0
+					a2 = 0
+					a3 = 0
+					a4 = OpRow.KIL
+					goto .do_tbl
 				when shir.SH_OP_LOAD_U32 goto .op_load_u32
 				when shir.SH_OP_STORE_U32 goto .op_store_u32
 				when shir.SH_OP_ATOMIC_ADD_U32 goto .op_atom_add
@@ -3149,4 +3156,5 @@ _op_tbl:
 	dword 0x00001c85, 0xc9000000, 0x001c0002, 0x7ae00000, 0x00070000, 0xef5c0000, SchedKind.VAR_R, 0 // 43: STS
 	dword 0x00001f65, 0x8df00c00, 0x801c0002, 0x78bb8067, 0xf0070000, 0xef17700c, SchedKind.VAR_W, 0 // 44: SHFL_BFLY
 	dword 0x00001c25, 0xe0000000, 0x001c0402, 0x7cc00000, 0x00070100, 0xef980000, SchedKind.VAR_RW, 0 // 45: MEMBAR.GL
+	dword 0x00001de7, 0x98000000, 0x001c003c, 0x19800000, 0x0007000f, 0xe3300000, SchedKind.CTRL, 0 // 46: KIL
 end

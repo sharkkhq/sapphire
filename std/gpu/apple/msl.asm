@@ -429,6 +429,18 @@ else
 						when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
 							r0 = 0
 
+						// SH_OP_DISCARD (91): Fragment stage kill
+						when shir.SH_OP_DISCARD then
+							t0 = mem64[mb_s + MslBuf.stage]
+							if t0 ~= shir.SH_STAGE_FRAGMENT then
+								r0 = -1
+							else
+								mb = mb_s
+								addr.near @a1, .s_discard
+								invoke put_cstr
+								r0 = 0
+							end
+
 							// SH_OP_END
 						when shir.SH_OP_END then
 							t0 = mem64[mb_s + MslBuf.stage]
@@ -1959,6 +1971,7 @@ else
 		.s_fs_oc:    byte "_o.c", 0
 		.s_fs_f4:    byte "=float4(", 0
 		.s_fs_ret1:  byte "return _o;\n", 0
+		.s_discard:  byte "discard_fragment();\n", 0
 
 		align 4
 		// lower(arg0=ShaderIr*, arg1=out_buf*, arg2=out_cap, arg3=ShaderArtifact*) -> ret0=0 / neg err

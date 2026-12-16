@@ -79,6 +79,7 @@ OP_VECTOR_TIMES_SCALAR  = 142
 OP_MATRIX_TIMES_VECTOR  = 145
 OP_DOT                  = 148
 OP_LABEL                = 248
+OP_KILL                 = 252
 OP_RETURN               = 253
 
 // ---- GLSL.std.450 Extended Instruction Opcodes ----

@@ -82,6 +82,7 @@ OP_BSYNC        = 0x941
 OP_BREAK        = 0x942
 OP_BRA          = 0x947
 OP_EXIT         = 0x94d
+OP_KIL          = 0x95b
 OP_ALD          = 0x321
 OP_AST          = 0x322
 OP_IPA          = 0x326
@@ -898,10 +899,21 @@ lower_with_prov:
 					when shir.SH_OP_MAX_U32 goto .op_max_u32
 					when shir.SH_OP_MIN_S32 goto .op_min_s32
 					when shir.SH_OP_MAX_S32 goto .op_max_s32
+					when shir.SH_OP_DISCARD goto .op_discard
 					else
 						rv = gt.GPU_ERR_UNSUPPORTED
 						goto .done
 				end
+
+				// -------- 91: DISCARD (KIL) --------
+				.op_discard:
+				a0 := ctx
+				movi @a1, OP_KIL | (PRED_PT << 12)
+				a2 = 0
+				movi @a3, DW2_PT_COND
+				movi @a4, CTRL_CF_DRAIN
+				invoke _emit_insn
+				goto .check_err
 
 				// -------- 0: END --------
 				.op_end:

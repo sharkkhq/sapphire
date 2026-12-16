@@ -993,6 +993,12 @@ else
 								goto .p0_fail
 							end
 							goto .p0_nx
+						when shir.SH_OP_DISCARD then
+							tmp:32 = mem32[ctx + SpvCtx.stage]
+							if tmp:32 ~= shir.SH_STAGE_FRAGMENT then
+								goto .p0_fail
+							end
+							goto .p0_nx
 						when shir.SH_OP_ATOMIC_ADD_F32 goto .p0_atom_f32
 						when shir.SH_OP_ATOMIC_CAS_U32 goto .p0_atom_cas
 						when shir.SH_OP_STORE_U32 goto .p0_store
@@ -3967,6 +3973,7 @@ else
 						when shir.SH_OP_BARRIER goto .op_bar
 						when shir.SH_OP_ATOMIC_ADD_U32 goto .op_atom
 						when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID goto .op_nx
+						when shir.SH_OP_DISCARD goto .op_discard
 						when shir.SH_OP_BARY_F goto .op_bary
 						when shir.SH_OP_SAMPLE_TEX2D goto .op_tex2d
 						when shir.SH_OP_FSIN goto .op_fsin
@@ -7009,6 +7016,24 @@ else
 					.op_nx:
 					op_idx += 1
 					goto .op_lp
+
+					// ---- SH_OP_DISCARD (91): OpKill + fresh unreachable OpLabel ----
+					.op_discard:
+					a0 = ctx
+					a1:32 = spv.OP_KILL
+					a2:32 = 1
+					invoke hdr
+					a0 = ctx
+					invoke new_id
+					dst:32 = res:32
+					a0 = ctx
+					a1:32 = spv.OP_LABEL
+					a2:32 = 2
+					invoke hdr
+					a0 = ctx
+					a1:32 = dst:32
+					invoke write_word
+					goto .op_nx
 
 					// ---- 11. SH_OP_END: Stage Epilogue + OpReturn + OpFunctionEnd + Patch Header Bound ----
 					.op_end:

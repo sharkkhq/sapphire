@@ -116,6 +116,7 @@ enum EuOp
 	ENDIF = 23
 	WHILE = 24
 	BREAK = 25
+	HALT = 26
 end
 
 // Condition modifiers, math functions, sync functions
@@ -510,6 +511,7 @@ else
 		byte 0x31, 0x31, 0x22, 0x22 // SEND, IF
 		byte 0x24, 0x24, 0x25, 0x25 // ELSE, ENDIF
 		byte 0x27, 0x27, 0x28, 0x28 // WHILE, BREAK
+		byte 0x2a, 0x2a             // HALT (discard/kill active lanes)
 
 		// DataType (0..9) -> [pre_xe_reg, pre_xe_imm, xe_reg_imm, xe_3src_short]
 	_type_tbl:
@@ -3902,6 +3904,14 @@ else
 
 						when shir.SH_OP_VS_EXPORT_PRIM_ID then
 							// Declarative no-op
+
+						when shir.SH_OP_DISCARD then
+							a0 := ctx
+							a1 = EuOp.HALT
+							a2 = 0
+							a3 = 0
+							a4 = 0
+							invoke _emit_branch
 
 						else
 							res = gt.GPU_ERR_UNSUPPORTED
