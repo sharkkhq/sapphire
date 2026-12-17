@@ -165,6 +165,12 @@ for tgt in win64_x64 win64_a64; do
 	printf '%s\n' "$OUT" | grep -q "Name: USER32.dll" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing USER32.dll"; exit 1; }
 	printf '%s\n' "$OUT" | grep -q "Name: GDI32.dll" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GDI32.dll"; exit 1; }
 	printf '%s\n' "$OUT" | grep -q "Symbol: CreateWindowExA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing CreateWindowExA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: ReleaseCapture" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing ReleaseCapture"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: LoadCursorA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing LoadCursorA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowTextA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowTextA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowLongPtrA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowLongPtrA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: GetWindowLongPtrA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GetWindowLongPtrA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: SetDIBitsToDevice" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetDIBitsToDevice"; exit 1; }
 	printf '%s\n' "$OUT" | grep -q "Symbol: StretchDIBits" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing StretchDIBits"; exit 1; }
 done
 echo "PASS: win64_x64 & win64_a64 PE32+ GUI headers verified via llvm-readobj (Subsystem=2, KERNEL32+USER32+GDI32)."
@@ -223,6 +229,65 @@ for tgt in win64_x64 win64_a64; do
 	printf '%s\n' "$OUT" | grep -q "Symbol: MessageBoxA" || { printf '%s\n' "$OUT"; echo "FAIL: win_custom $tgt MessageBoxA"; exit 1; }
 done
 echo "PASS: Custom Win64 subsystem + host.k32_* DLL import composition verified on win64_x64 & win64_a64."
+
+echo "=== 5b. Verify Composable Win64 header_gui + host.gui_{iat,idt,rdata} Composition ==="
+cat > "$TMP/win_gui_compose.asm" <<'EOF'
+import "std/host_exe.asm" as host
+
+org host.ORG_BASE
+
+if_abi win64
+	dll_import extra_dwm, "dwmapi.dll"
+		DwmSetWindowAttribute
+	end
+end
+
+emit host.header_gui(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=mem_end, rdata_start=comp_rdata_start, rdata_end=comp_rdata_end, import_rva=comp_idt_start, import_size=comp_idt_end - comp_idt_start, iat_rva=comp_iat_start, iat_size=comp_iat_end - comp_iat_start)
+emit host.start_main(entry_fn=main)
+
+align 16
+main:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+align host.PAGE_SIZE
+text_end:
+comp_rdata_start:
+comp_iat_start:
+	emit host.gui_iat
+	emit extra_dwm_iat
+comp_iat_end:
+comp_idt_start:
+	emit host.gui_idt
+	emit extra_dwm_idt
+	fill 20, 0
+comp_idt_end:
+	emit host.gui_rdata
+	emit extra_dwm_rdata
+	align host.PAGE_SIZE
+comp_rdata_end:
+data_start:
+	qword 1
+align host.PAGE_SIZE
+data_end:
+mem_end:
+EOF
+
+for tgt in win64_x64 win64_a64; do
+	"$SAPPHIRE" build --target "$tgt" "$TMP/win_gui_compose.asm" -o "$TMP/win_gui_compose_${tgt}"
+	OUT="$(llvm-readobj --file-header --coff-imports "$TMP/win_gui_compose_${tgt}")"
+	printf '%s\n' "$OUT" | grep -q "IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt subsystem"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: SetDIBitsToDevice" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetDIBitsToDevice"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: ReleaseCapture" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt ReleaseCapture"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: LoadCursorA" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt LoadCursorA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowTextA" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetWindowTextA"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Name: dwmapi.dll" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt dwmapi.dll"; exit 1; }
+	printf '%s\n' "$OUT" | grep -q "Symbol: DwmSetWindowAttribute" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt DwmSetWindowAttribute"; exit 1; }
+done
+echo "PASS: Composable Win64 header_gui + host.gui_{iat,idt,rdata} verified on win64_x64 & win64_a64."
 
 echo "=== 6. Verify Darwin Mach-O GUI & Metal GUI Spines via llvm-readobj + Chained-Fixups Walk ==="
 for tgt in darwin_a64 darwin_x64; do

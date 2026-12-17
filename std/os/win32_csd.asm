@@ -306,7 +306,7 @@ if_abi win64
 								ret
 							end
 
-						// set_toolkit_procs(arg0=Win32CsdState*, arg1=const Win32CsdToolkitProcs*) -> ret0=WIN_OK / WIN_EINVAL
+							// set_toolkit_procs(arg0=Win32CsdState*, arg1=const Win32CsdToolkitProcs*) -> ret0=WIN_OK / WIN_EINVAL
 						set_toolkit_procs:
 							do
 								let csd @ abi.arg0, tp @ abi.arg1, rv @ abi.ret0
@@ -319,7 +319,7 @@ if_abi win64
 								ret
 							end
 
-							// evq_push(arg0=WinEventQueue*, arg1=const InputEvent*)
+						// evq_push(arg0=WinEventQueue*, arg1=const InputEvent*)
 						evq_push:
 							if_arch x86_64
 								test rcx, rcx
@@ -716,35 +716,86 @@ if_abi win64
 						// wnd_proc(arg0=HWND, arg1=UINT msg, arg2=WPARAM, arg3=LPARAM) -> LRESULT
 						wnd_proc:
 							if_arch x86_64
-								frame save rbx, rsi, rdi, r12, r13, locals(msg: w32.Msg), outargs 32, align 16
+								frame save rbx, rsi, rdi, r12, r13, outargs 32, align 16
 									mov rbx, rcx                    // hwnd
 									mov esi, edx                    // msg
 									mov rdi, r8                     // wparam
 									mov r12, r9                     // lparam
+									cmp esi, w32.WM_NCCREATE
+									jne .wp_other_x64
+									test r12, r12
+									jz .wp_nccreate_ok_x64
+									mov rax, [r12 + 0]              // csd = CREATESTRUCTA.lpCreateParams
+									test rax, rax
+									jz .wp_nccreate_ok_x64
+									mov r13, [rax + Win32CsdState.ext_procs]
+									test r13, r13
+									jz .wp_nccreate_ok_x64
+									mov r10, [r13 + Win32CsdExtProcs.set_window_long_ptr_a]
+									test r10, r10
+									jz .wp_nccreate_def_x64
+									mov rcx, rbx
+									mov rdx, w32.GWLP_USERDATA
+									mov r8, rax
+									call r10                        // advise:contract cb_w32_3
+								.wp_nccreate_def_x64:
+									mov r10, [r13 + Win32CsdExtProcs.def_window_proc_a]
+									test r10, r10
+									jz .wp_nccreate_ok_x64
+									mov rcx, rbx
+									mov edx, esi
+									mov r8, rdi
+									mov r9, r12
+									call r10                        // advise:contract cb_w32_4
+									jmp .wp_done_x64
+								.wp_nccreate_ok_x64:
+									mov eax, 1                      // TRUE so CreateWindowExA succeeds
+									jmp .wp_done_x64
+								.wp_other_x64:
 									xor eax, eax
-									// Look up Win32CsdState* from GWLP_USERDATA if possible
-									// (WM_NCCREATE attaches it when ext_procs.set_window_long_ptr_a is available)
-									mov [rsp + frame.msg + w32.Msg.hwnd], rbx
-									mov [rsp + frame.msg + w32.Msg.message], esi
-									mov [rsp + frame.msg + w32.Msg.w_param], rdi
-									mov [rsp + frame.msg + w32.Msg.l_param], r12
-									mov dword [rsp + frame.msg + w32.Msg.time], 0
-									// Default return 0 when no DefWindowProcA bound
-									xor eax, eax
+									cmp esi, w32.WM_NCHITTEST
+									jne .wp_done_x64
+									mov eax, w32.HTCLIENT
+								.wp_done_x64:
 								end
 								ret
 							elseif_arch aarch64
-								frame save x30, x19, x20, x21, x22, locals(msg: w32.Msg), align 16
-									mov x19, x0
-									mov w20, w1
-									mov x21, x2
-									mov x22, x3
-									str x19, [sp, frame.msg + w32.Msg.hwnd]
-									str w20, [sp, frame.msg + w32.Msg.message]
-									str x21, [sp, frame.msg + w32.Msg.w_param]
-									str x22, [sp, frame.msg + w32.Msg.l_param]
-									str wzr, [sp, frame.msg + w32.Msg.time]
+								frame save x30, x19, x20, x21, x22, x23, align 16
+									mov x19, x0                     // hwnd
+									mov w20, w1                     // msg
+									mov x21, x2                     // wparam
+									mov x22, x3                     // lparam
+									cmp w20, w32.WM_NCCREATE
+									b.ne .wp_other_a64
+									cbz x22, .wp_nccreate_ok_a64
+									ldr x9, [x22, 0]                // csd = CREATESTRUCTA.lpCreateParams
+									cbz x9, .wp_nccreate_ok_a64
+									ldr x23, [x9, Win32CsdState.ext_procs]
+									cbz x23, .wp_nccreate_ok_a64
+									ldr x10, [x23, Win32CsdExtProcs.set_window_long_ptr_a]
+									cbz x10, .wp_nccreate_def_a64
+									mov x0, x19
+									mov x1, w32.GWLP_USERDATA
+									mov x2, x9
+									blr x10                         // advise:contract cb_w32_3
+								.wp_nccreate_def_a64:
+									ldr x10, [x23, Win32CsdExtProcs.def_window_proc_a]
+									cbz x10, .wp_nccreate_ok_a64
+									mov x0, x19
+									mov w1, w20
+									mov x2, x21
+									mov x3, x22
+									blr x10                         // advise:contract cb_w32_4
+									b .wp_done_a64
+								.wp_nccreate_ok_a64:
+									mov x0, 1                       // TRUE so CreateWindowExA succeeds
+									b .wp_done_a64
+								.wp_other_a64:
 									mov x0, 0
+									cmp w20, w32.WM_NCHITTEST
+									b.ne .wp_done_a64
+									mov x0, w32.HTCLIENT
+								.wp_done_a64:
 								end
 								ret
 							end
@@ -849,6 +900,10 @@ if_abi win64
 									mov rax, [rdi + w32.Win32CsdProcs.create_window_ex_a]
 									call rax                        // advise:contract cb_w32_4
 									mov [rbx + Win32CsdState.hwnd], rax
+									test rax, rax
+									jnz .wo_dpi_x64
+									mov rax, wabi.WIN_EIO
+									jmp .wo_done_x64
 
 								.wo_dpi_x64:
 									cmp qword [rbx + Win32CsdState.hwnd], 0
@@ -961,6 +1016,9 @@ if_abi win64
 									ldr x9, [x21, w32.Win32CsdProcs.create_window_ex_a]
 									blr x9                          // advise:contract cb_w32_4
 									str x0, [x19, Win32CsdState.hwnd]
+									cbnz x0, .wo_dpi_a64
+									mov x0, wabi.WIN_EIO
+									b .wo_done_a64
 
 								.wo_dpi_a64:
 									ldr x0, [x19, Win32CsdState.hwnd]
@@ -2798,7 +2856,7 @@ if_abi win64
 								ret
 							end
 
-						// wait_events(arg0=Win32CsdState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
+							// wait_events(arg0=Win32CsdState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
 						wait_events:
 							if_arch x86_64
 								frame save rbx, rsi, rdi, locals(msg: w32.Msg), outargs 48, align 16
@@ -2962,7 +3020,7 @@ if_abi win64
 								ret
 							end
 
-						// system_appearance(arg0=const Win32CsdState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
+							// system_appearance(arg0=const Win32CsdState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
 						system_appearance:
 							if_arch x86_64
 								frame save rbx, rsi, rdi, locals(val: u32, cb: u32, col: u32, opq: u32), outargs 64, align 16
@@ -3088,8 +3146,8 @@ if_abi win64
 							word w32.IDC_CROSS, w32.IDC_IBEAM, w32.IDC_HAND, w32.IDC_ARROW
 							word w32.IDC_SIZEALL, w32.IDC_NO, w32.IDC_NO, w32.IDC_HAND
 							word w32.IDC_HAND, w32.IDC_SIZEALL, w32.IDC_CROSS, w32.IDC_CROSS
-						align 4
-						// UTF-16LE: "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+							align 4
+							// UTF-16LE: "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 						wcsd_reg_personalize_w:
 							word 83,111,102,116,119,97,114,101,92
 							word 77,105,99,114,111,115,111,102,116,92
@@ -3097,12 +3155,12 @@ if_abi win64
 							word 67,117,114,114,101,110,116,86,101,114,115,105,111,110,92
 							word 84,104,101,109,101,115,92
 							word 80,101,114,115,111,110,97,108,105,122,101,0
-						// UTF-16LE: "AppsUseLightTheme"
+							// UTF-16LE: "AppsUseLightTheme"
 						wcsd_reg_light_theme_w:
 							word 65,112,112,115,85,115,101,76,105,103,104,116,84,104,101,109,101,0
 
-						// 256-byte Win32 VK_* -> Linux evdev keycode LUT (0 = unmapped)
-						align 8
+							// 256-byte Win32 VK_* -> Linux evdev keycode LUT (0 = unmapped)
+							align 8
 						wcsd_vk_to_evdev:
 							// 0x00..0x0F: BS=14(0x08), Tab=15(0x09), Ret=28(0x0D)
 							byte 0, 0, 0, 0, 0, 0, 0, 0, 14, 15, 0, 0, 0, 28, 0, 0

@@ -127,6 +127,15 @@ if_abi linux
 	region rdata_gui
 	end
 
+	region gui_iat
+	end
+
+	region gui_idt
+	end
+
+	region gui_rdata
+	end
+
 	region got_gui
 	end
 
@@ -250,6 +259,15 @@ elseif_abi darwin
 	region rdata_gui
 	end
 
+	region gui_iat
+	end
+
+	region gui_idt
+	end
+
+	region gui_rdata
+	end
+
 	// Unpadded GOT blocks emitted at `data_start:` so user `.data` globals can follow on the same page
 	region got_gui
 	_host_gui_got_start:
@@ -355,9 +373,18 @@ elseif_abi win64
 		DestroyWindow
 		GetDC
 		ReleaseDC
+		ReleaseCapture
+		SendMessageA
+		IsZoomed
+		LoadCursorA
+		SetCursor
+		SetWindowTextA
+		SetWindowLongPtrA
+		GetWindowLongPtrA
 	end
 
 	dll_import _host_gui_g32, "GDI32.dll"
+		SetDIBitsToDevice
 		StretchDIBits
 	end
 
@@ -365,7 +392,7 @@ elseif_abi win64
 		emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=entry, text_start=0x1000, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=(((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, import_rva=import_rva, import_size=import_size, iat_rva=iat_rva, iat_size=iat_size, image_base=IMAGE_BASE, subsystem=subsystem, data_raw_size=data_end - data_start)
 	end
 
-	region header_gui(entry, text_end, data_start, data_end, mem_end)
+	region header_gui(entry, text_end, data_start, data_end, mem_end, rdata_start=_host_gui_rdata_start, rdata_end=_host_gui_rdata_end, import_rva=_host_gui_idt_start, import_size=_host_gui_idt_end - _host_gui_idt_start, iat_rva=_host_gui_iat_start, iat_size=_host_gui_iat_end - _host_gui_iat_start)
 	_host_gui_dos:
 		word pe.IMAGE_DOS_SIGNATURE
 		fill 58, 0
@@ -379,7 +406,7 @@ elseif_abi win64
 	_host_gui_opt:
 		word pe.IMAGE_NT_OPTIONAL_PE32P
 		byte 14, 0
-		dword text_end - 0x1000, _host_gui_rdata_end - _host_gui_rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
+		dword text_end - 0x1000, rdata_end - rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
 		dword entry, 0x1000
 		qword IMAGE_BASE
 		dword 0x1000, pe.PE_FILE_ALIGN
@@ -389,20 +416,20 @@ elseif_abi win64
 		qword 0x200000, 0x40000, 0x100000, 0x1000
 		dword 0, 16
 		dword 0, 0
-		dword _host_gui_idt_start, _host_gui_idt_end - _host_gui_idt_start
+		dword import_rva, import_size
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		fill 6 * 8, 0
-		dword _host_gui_iat_start, _host_gui_iat_end - _host_gui_iat_start
+		dword iat_rva, iat_size
 		fill 3 * 8, 0
 		byte ".text", 0, 0, 0
 		dword text_end - 0x1000, 0x1000, text_end - 0x1000, 0x1000, 0, 0
 		word 0, 0
 		dword pe.SCN_TEXT
 		byte ".rdata", 0, 0
-		dword _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, 0, 0
+		dword rdata_end - rdata_start, rdata_start, rdata_end - rdata_start, rdata_start, 0, 0
 		word 0, 0
 		dword pe.SCN_RDATA
 		byte ".data", 0, 0, 0
@@ -412,7 +439,7 @@ elseif_abi win64
 		padto 0x1000
 	end
 
-	region header_gui_metal(entry, text_end, data_start, data_end, mem_end)
+	region header_gui_metal(entry, text_end, data_start, data_end, mem_end, rdata_start=_host_gui_rdata_start, rdata_end=_host_gui_rdata_end, import_rva=_host_gui_idt_start, import_size=_host_gui_idt_end - _host_gui_idt_start, iat_rva=_host_gui_iat_start, iat_size=_host_gui_iat_end - _host_gui_iat_start)
 	_host_gm_dos:
 		word pe.IMAGE_DOS_SIGNATURE
 		fill 58, 0
@@ -426,7 +453,7 @@ elseif_abi win64
 	_host_gm_opt:
 		word pe.IMAGE_NT_OPTIONAL_PE32P
 		byte 14, 0
-		dword text_end - 0x1000, _host_gui_rdata_end - _host_gui_rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
+		dword text_end - 0x1000, rdata_end - rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
 		dword entry, 0x1000
 		qword IMAGE_BASE
 		dword 0x1000, pe.PE_FILE_ALIGN
@@ -436,20 +463,20 @@ elseif_abi win64
 		qword 0x200000, 0x40000, 0x100000, 0x1000
 		dword 0, 16
 		dword 0, 0
-		dword _host_gui_idt_start, _host_gui_idt_end - _host_gui_idt_start
+		dword import_rva, import_size
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		fill 6 * 8, 0
-		dword _host_gui_iat_start, _host_gui_iat_end - _host_gui_iat_start
+		dword iat_rva, iat_size
 		fill 3 * 8, 0
 		byte ".text", 0, 0, 0
 		dword text_end - 0x1000, 0x1000, text_end - 0x1000, 0x1000, 0, 0
 		word 0, 0
 		dword pe.SCN_TEXT
 		byte ".rdata", 0, 0
-		dword _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, 0, 0
+		dword rdata_end - rdata_start, rdata_start, rdata_end - rdata_start, rdata_start, 0, 0
 		word 0, 0
 		dword pe.SCN_RDATA
 		byte ".data", 0, 0, 0
@@ -555,22 +582,22 @@ elseif_abi win64
 	_host_rdata_end:
 	end
 
-	region rdata_gui
-	_host_gui_rdata_start:
-	_host_gui_iat_start:
+	region gui_iat
 	_host_gui_k32_iat:
 		qword _host_gui_k32_hn
 		qword 0
 		emit _host_gui_u32_iat
 		emit _host_gui_g32_iat
-	_host_gui_iat_end:
-	_host_gui_idt_start:
+	end
+
+	region gui_idt
 		dword _host_gui_k32_ilt, 0, 0, _host_gui_k32_name, _host_gui_k32_iat
 		emit _host_gui_u32_idt
 		emit _host_gui_g32_idt
-		fill 20, 0
-	_host_gui_idt_end:
-		align 8
+	end
+
+	region gui_rdata
+	align 8
 	_host_gui_k32_ilt:
 		qword _host_gui_k32_hn
 		qword 0
@@ -582,6 +609,141 @@ elseif_abi win64
 		byte "KERNEL32.dll", 0
 		emit _host_gui_u32_rdata
 		emit _host_gui_g32_rdata
+	end
+
+	region rdata_gui
+	_host_gui_rdata_start:
+	_host_gui_iat_start:
+	_host_rg_k32_iat:
+		qword _host_rg_k32_hn
+		qword 0
+	_host_rg_u32_iat:
+		qword _host_rg_u32_hn0, _host_rg_u32_hn1, _host_rg_u32_hn2, _host_rg_u32_hn3
+		qword _host_rg_u32_hn4, _host_rg_u32_hn5, _host_rg_u32_hn6, _host_rg_u32_hn7
+		qword _host_rg_u32_hn8, _host_rg_u32_hn9, _host_rg_u32_hn10, _host_rg_u32_hn11
+		qword _host_rg_u32_hn12, _host_rg_u32_hn13, _host_rg_u32_hn14, _host_rg_u32_hn15
+		qword _host_rg_u32_hn16, _host_rg_u32_hn17, _host_rg_u32_hn18
+		qword 0
+	_host_rg_g32_iat:
+		qword _host_rg_g32_hn0, _host_rg_g32_hn1
+		qword 0
+	_host_gui_iat_end:
+	_host_gui_idt_start:
+		dword _host_rg_k32_ilt, 0, 0, _host_rg_k32_name, _host_rg_k32_iat
+		dword _host_rg_u32_ilt, 0, 0, _host_rg_u32_name, _host_rg_u32_iat
+		dword _host_rg_g32_ilt, 0, 0, _host_rg_g32_name, _host_rg_g32_iat
+		fill 20, 0
+	_host_gui_idt_end:
+		align 8
+	_host_rg_k32_ilt:
+		qword _host_rg_k32_hn
+		qword 0
+	_host_rg_u32_ilt:
+		qword _host_rg_u32_hn0, _host_rg_u32_hn1, _host_rg_u32_hn2, _host_rg_u32_hn3
+		qword _host_rg_u32_hn4, _host_rg_u32_hn5, _host_rg_u32_hn6, _host_rg_u32_hn7
+		qword _host_rg_u32_hn8, _host_rg_u32_hn9, _host_rg_u32_hn10, _host_rg_u32_hn11
+		qword _host_rg_u32_hn12, _host_rg_u32_hn13, _host_rg_u32_hn14, _host_rg_u32_hn15
+		qword _host_rg_u32_hn16, _host_rg_u32_hn17, _host_rg_u32_hn18
+		qword 0
+	_host_rg_g32_ilt:
+		qword _host_rg_g32_hn0, _host_rg_g32_hn1
+		qword 0
+	_host_rg_k32_hn:
+		word 0
+		byte "ExitProcess", 0
+		align 2
+	_host_rg_k32_name:
+		byte "KERNEL32.dll", 0
+		align 2
+	_host_rg_u32_hn0:
+		word 0
+		byte "RegisterClassExA", 0
+		align 2
+	_host_rg_u32_hn1:
+		word 0
+		byte "CreateWindowExA", 0
+		align 2
+	_host_rg_u32_hn2:
+		word 0
+		byte "DefWindowProcA", 0
+		align 2
+	_host_rg_u32_hn3:
+		word 0
+		byte "ShowWindow", 0
+		align 2
+	_host_rg_u32_hn4:
+		word 0
+		byte "PeekMessageA", 0
+		align 2
+	_host_rg_u32_hn5:
+		word 0
+		byte "TranslateMessage", 0
+		align 2
+	_host_rg_u32_hn6:
+		word 0
+		byte "DispatchMessageA", 0
+		align 2
+	_host_rg_u32_hn7:
+		word 0
+		byte "PostQuitMessage", 0
+		align 2
+	_host_rg_u32_hn8:
+		word 0
+		byte "DestroyWindow", 0
+		align 2
+	_host_rg_u32_hn9:
+		word 0
+		byte "GetDC", 0
+		align 2
+	_host_rg_u32_hn10:
+		word 0
+		byte "ReleaseDC", 0
+		align 2
+	_host_rg_u32_hn11:
+		word 0
+		byte "ReleaseCapture", 0
+		align 2
+	_host_rg_u32_hn12:
+		word 0
+		byte "SendMessageA", 0
+		align 2
+	_host_rg_u32_hn13:
+		word 0
+		byte "IsZoomed", 0
+		align 2
+	_host_rg_u32_hn14:
+		word 0
+		byte "LoadCursorA", 0
+		align 2
+	_host_rg_u32_hn15:
+		word 0
+		byte "SetCursor", 0
+		align 2
+	_host_rg_u32_hn16:
+		word 0
+		byte "SetWindowTextA", 0
+		align 2
+	_host_rg_u32_hn17:
+		word 0
+		byte "SetWindowLongPtrA", 0
+		align 2
+	_host_rg_u32_hn18:
+		word 0
+		byte "GetWindowLongPtrA", 0
+		align 2
+	_host_rg_u32_name:
+		byte "USER32.dll", 0
+		align 2
+	_host_rg_g32_hn0:
+		word 0
+		byte "SetDIBitsToDevice", 0
+		align 2
+	_host_rg_g32_hn1:
+		word 0
+		byte "StretchDIBits", 0
+		align 2
+	_host_rg_g32_name:
+		byte "GDI32.dll", 0
 		align 0x1000
 	_host_gui_rdata_end:
 	end

@@ -15,7 +15,7 @@ import "../abi/window.asm" as wabi
 // while keeping legacy 112-byte DarwinProcs callers 100% backwards-compatible.
 struct MacExtProcs, layout=c
 	cg_color_space_create_with_name: u64 // +0  CGColorSpaceRef (*)(CFStringRef name)
-	k_cg_color_space_srgb:           u64 // +8  CFStringRef (nullable; falls back to NSString "kCGColorSpaceSRGB")
+	k_cg_color_space_srgb:           u64 // +8  const CFStringRef* (address of _kCGColorSpaceSRGB global; nullable; falls back to NSString "kCGColorSpaceSRGB")
 	cg_associate_mouse:              u64 // +16 CGError (*)(boolean_t connected)
 	cg_warp_mouse:                   u64 // +24 CGError (*)(CGPoint newCursorPosition)
 	cg_display_hide_cursor:          u64 // +32 CGError (*)(CGDirectDisplayID)
@@ -2414,7 +2414,11 @@ if_abi darwin
 											je .mpr_dev_rgb_x64
 											mov rdi, [r14 + MacExtProcs.k_cg_color_space_srgb]
 											test rdi, rdi
+											jz .mpr_srgb_nsstr_x64
+											mov rdi, [rdi]
+											test rdi, rdi
 											jnz .mpr_srgb_call_x64
+										.mpr_srgb_nsstr_x64:
 											// Toll-free bridged NSString @"kCGColorSpaceSRGB" as CFStringRef
 											lea rdi, [rel mac_cls_nsstr]
 											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
@@ -2554,7 +2558,10 @@ if_abi darwin
 											ldr x9, [x23, MacExtProcs.cg_color_space_create_with_name]
 											cbz x9, .mpr_dev_rgb_a64
 											ldr x0, [x23, MacExtProcs.k_cg_color_space_srgb]
+											cbz x0, .mpr_srgb_nsstr_a64
+											ldr x0, [x0]
 											cbnz x0, .mpr_srgb_call_a64
+										.mpr_srgb_nsstr_a64:
 											adr x0, mac_cls_nsstr
 											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
 											blr x9                                          // advise:contract cb_dar_1
@@ -4260,7 +4267,7 @@ if_abi darwin
 										ret
 									end
 
-								// wait_events(arg0=MacWindowState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
+									// wait_events(arg0=MacWindowState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
 								wait_events:
 									if_arch x86_64
 										frame save rbx, rbp, r12, r13, r14, locals(pool: u64, mode: u64), align 16
@@ -4447,7 +4454,7 @@ if_abi darwin
 										ret
 									end
 
-								// system_appearance(arg0=const MacWindowState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
+									// system_appearance(arg0=const MacWindowState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
 								system_appearance:
 									if_arch x86_64
 										frame save rbx, rbp, r12, r13, r14, align 16
