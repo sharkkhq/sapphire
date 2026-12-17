@@ -1302,13 +1302,9 @@ emit_simple_vec_rhs_v1:
                 a0 := s_id
             end
             invoke classify_simple_rhs
-            if r0 == 1 then
-                a0 := r1
-                invoke load_imm_t0
-            else
-                a0 := r1
-                invoke load_slot_t0
-            end
+            a0 := r0
+            a1 := r1
+            invoke load_rhs_t0
             a0 = 1
             invoke emit_vec_splat_t0
         .done:
@@ -3860,6 +3856,14 @@ bind_inline_args:
 						t0 = 4
 						mem64[stack + frame.tmp_k] = t0
 					end
+				elseif r0 == 3 then
+					t0 = 2
+					mem64[stack + frame.tmp_k] = t0
+					mem64[stack + frame.tmp_v] = r1
+				elseif r0 == 4 then
+					t0 = 3
+					mem64[stack + frame.tmp_k] = t0
+					mem64[stack + frame.tmp_v] = r1
 				else
 				.spill_arg:
 					// Evaluate arg in outer inline frame and spill ONCE into frame.e<s_cur_d>
@@ -4093,6 +4097,14 @@ try_calc_spill_inline:
 						t0 = 4
 						mem64[stack + frame.tmp_k] = t0
 					end
+				elseif r0 == 3 then
+					t0 = 2
+					mem64[stack + frame.tmp_k] = t0
+					mem64[stack + frame.tmp_v] = r1
+				elseif r0 == 4 then
+					t0 = 3
+					mem64[stack + frame.tmp_k] = t0
+					mem64[stack + frame.tmp_v] = r1
 				else
 				.spill_arg:
 					a0 := s_arg
@@ -4479,6 +4491,35 @@ store_simple_rs:
 				end
 				r0 = 1
 				goto .done
+			elseif r0 == 3 then
+				s_src := r1
+				if s_src ~= s_dst then
+					addr.near @a0, s_rs_ind
+					invoke sys.out_cstr
+					a0 := s_dst
+					invoke sys.out_u64
+					addr.near @a0, s_mov_rs_pfx
+					invoke sys.out_cstr
+					a0 := s_src
+					invoke sys.out_u64
+					invoke sys.out_nl
+				end
+				r0 = 1
+				goto .done
+			elseif r0 == 4 then
+				s_val := r1
+				addr.near @a0, s_rs_ind
+				invoke sys.out_cstr
+				a0 := s_dst
+				invoke sys.out_u64
+				addr.near @a0, s_ld_arg_mid
+				invoke sys.out_cstr
+				a0 := s_val
+				invoke sys.out_u64
+				addr.near @a0, s_rbrack_nl
+				invoke sys.out_cstr
+				r0 = 1
+				goto .done
 			end
 			r0 = 0
 		.done:
@@ -4622,6 +4663,80 @@ load_imm_t1:
         end
         ret
     end
+
+// load_rhs_t0(kind: arg0 [1=imm, 2=slot, 3=inl_rs, 4=inl_e], val: arg1, state)
+contract load_rhs_t0
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+load_rhs_t0:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, s_val @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_val := a1
+			if a0 == 1 then
+				a0 := s_val
+				invoke load_imm_t0
+			elseif a0 == 2 then
+				a0 := s_val
+				invoke load_slot_t0
+			elseif a0 == 3 then
+				addr.near @a0, s_t0_mov_rs
+				invoke sys.out_cstr
+				a0 := s_val
+				invoke sys.out_u64
+				invoke sys.out_nl
+			elseif a0 == 4 then
+				addr.near @a0, s_reload_t0_e
+				invoke sys.out_cstr
+				a0 := s_val
+				invoke sys.out_u64
+				addr.near @a0, s_rbrack_nl
+				invoke sys.out_cstr
+			end
+		end
+		ret
+	end
+
+// load_rhs_t1(kind: arg0 [1=imm, 2=slot, 3=inl_rs, 4=inl_e], val: arg1, state)
+contract load_rhs_t1
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+load_rhs_t1:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, s_val @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_val := a1
+			if a0 == 1 then
+				a0 := s_val
+				invoke load_imm_t1
+			elseif a0 == 2 then
+				a0 := s_val
+				invoke load_slot_t1
+			elseif a0 == 3 then
+				addr.near @a0, s_t1_mov_rs
+				invoke sys.out_cstr
+				a0 := s_val
+				invoke sys.out_u64
+				invoke sys.out_nl
+			elseif a0 == 4 then
+				addr.near @a0, s_reload_t1_e
+				invoke sys.out_cstr
+				a0 := s_val
+				invoke sys.out_u64
+				addr.near @a0, s_rbrack_nl
+				invoke sys.out_cstr
+			end
+		end
+		ret
+	end
 
 contract normalize_t0
     inputs    abi.arg0, state
@@ -5191,6 +5306,75 @@ emit_load_base_off:
         ret
     end
 
+// emit_load_base_off_t1(base_reg: arg0 [0..4=r_sN], disp: arg1, tid: arg2, state)
+contract emit_load_base_off_t1
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_load_base_off_t1:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let s_kind @ abi.s0, s_sz @ abi.s1, s_reg @ abi.s2, s_disp @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_reg := a0
+			s_disp := a1
+			a0 := a2
+			invoke sema.type_ptr
+			s_kind = mem32[r0 + defs.TypeDesc.kind]
+			if s_kind == defs.TY_ENUM then
+				a0 = mem32[r0 + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_kind = mem32[r0 + defs.TypeDesc.kind]
+			end
+			s_sz = mem32[r0 + defs.TypeDesc.size]
+			if s_kind == defs.TY_INT then
+				match s_sz
+				when 1 then
+					addr.near @a0, s_ld_t1_pfx_s8
+				when 2 then
+					addr.near @a0, s_ld_t1_pfx_s16
+				when 4 then
+					addr.near @a0, s_ld_t1_pfx_s32
+				else
+					addr.near @a0, s_ld_t1_pfx_64
+				end
+			else
+				match s_sz
+				when 1 then
+					addr.near @a0, s_ld_t1_pfx_u8
+				when 2 then
+					addr.near @a0, s_ld_t1_pfx_u16
+				when 4 then
+					addr.near @a0, s_ld_t1_pfx_u32
+				else
+					addr.near @a0, s_ld_t1_pfx_64
+				end
+			end
+			invoke sys.out_cstr
+			if s_reg <u 5 then
+				addr.near @a0, s_rs_pfx
+				invoke sys.out_cstr
+				a0 := s_reg
+				invoke sys.out_u64
+			else
+				addr.near @a0, s_t0_name
+				invoke sys.out_cstr
+			end
+			if s_disp ~= 0 then
+				addr.near @a0, s_plus_sp
+				invoke sys.out_cstr
+				a0 := s_disp
+				invoke sys.out_u64
+			end
+			addr.near @a0, s_rbrack_nl
+			invoke sys.out_cstr
+		end
+		ret
+	end
+
 // emit_store_base_off(type_id: arg0, reg_num: arg1 [0..4=r_sN], disp: arg2, state)
 contract emit_store_base_off
     inputs    abi.arg0, abi.arg1, abi.arg2, state
@@ -5261,6 +5445,18 @@ try_opt2_base_off:
             s_lhs := r0
             kind = mem32[s_lhs + defs.AstNode.kind]
             if kind == defs.NK_FIELD then
+                op = mem32[s_lhs + defs.AstNode.op]
+                if op ~= 0 then
+                    goto .fail
+                end
+                a0 = mem32[s_lhs + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sema.sym_ptr
+                    op = mem32[r0 + defs.Sym.kind]
+                    if op ~= defs.SYMK_FIELD then
+                        goto .fail
+                    end
+                end
                 s_disp = mem64[s_lhs + defs.AstNode.val]
                 a0 := s_disp
                 a1 := s_ab
@@ -5305,6 +5501,7 @@ try_opt2_base_off:
                     end
                 end
             end
+        .fail:
             r0 = 5
             r1 = 0
         .done:
@@ -7384,7 +7581,7 @@ try_eval_int_const:
     end
 
 // ---- Simple RHS Classifier & Call Detector ----
-// classify_simple_rhs(node_id) -> (ret0=kind: 0=complex, 1=imm, 2=scalar_local; ret1=val_or_slot)
+// classify_simple_rhs(node_id) -> (ret0=kind: 0=complex, 1=imm, 2=scalar_local, 3=inl_rs, 4=inl_e; ret1=val_or_slot_or_reg_or_d)
 
 contract classify_simple_rhs
     inputs    abi.arg0, state
@@ -7492,6 +7689,12 @@ classify_simple_rhs:
                 invoke lookup_inline_param
                 if r0 ~= 0 then
                     if r0 == 1 then
+                        goto .done
+                    elseif r0 == 2 then
+                        r0 = 3
+                        goto .done
+                    elseif r0 == 3 then
+                        r0 = 4
                         goto .done
                     elseif r0 == 4 then
                         r0 = 2
@@ -8024,6 +8227,18 @@ calc_spill_expr:
                     invoke calc_spill_expr
                     goto .done
                 end
+                // Opt 2: Check if RHS is simple base+off memory load (`r_sN.field`, `r_sN[k]`, `r_sN.*`) -> 0 spills!
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke parser.node_ptr
+                a1 = mem32[r0 + defs.AstNode.type_id]
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke try_opt2_base_off
+                if r0 <u 5 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_depth
+                    invoke calc_spill_expr
+                    goto .done
+                end
 
                 // Check commutative non-float op with constant LHS (matches bin_operands zero-spill swap!)
                 match s_aux
@@ -8139,17 +8354,31 @@ calc_spill_expr:
                 if kind == 1 then
                     op = 0
                 else
-                    // Multi-arg built-in intrinsics always spill args 0..argc-2 (except rol*/ror* whose arg1 is a compile-time const)
+                    // Multi-arg built-in intrinsics always spill args 0..argc-2 (except rol*/ror* or 2-arg with simple arg1)
                     kind = mem32[s_np + defs.AstNode.op]
                     if kind ~= 0 then
                         if kind >=u defs.INTR_ROL32 then
                             if kind <=u defs.INTR_ROR64 then
                                 op = 0
                             else
-                                op = 1
+                                goto .cse_intr_chk2
                             end
                         else
-                            op = 1
+                        .cse_intr_chk2:
+                            a0 = mem64[stack + frame.argc]
+                            if a0 == 2 then
+                                a0 = mem32[s_np + defs.AstNode.b]
+                                invoke parser.node_ptr
+                                a0 = mem32[r0 + defs.AstNode.next]
+                                invoke classify_simple_rhs
+                                if r0 ~= 0 then
+                                    op = 0
+                                else
+                                    op = 1
+                                end
+                            else
+                                op = 1
+                            end
                         end
                     end
                 end
@@ -8536,6 +8765,35 @@ calc_spill_stmt:
                         end
                     end
                 end
+                // Zero-spill fast path for general scalar store with simple or base+off RHS (mirrors stmt NK_ASSIGN)
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.TK_EQ then
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke is_scalar_mem_type
+                    if r0 ~= 0 then
+                        a0 := s_aux2
+                        invoke classify_simple_rhs
+                        if r0 ~= 0 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke calc_spill_addr
+                            goto .done
+                        end
+                        a0 := s_aux2
+                        invoke parser.node_ptr
+                        a1 = mem32[r0 + defs.AstNode.type_id]
+                        a0 := s_aux2
+                        invoke try_opt2_base_off
+                        if r0 <u 5 then
+                            a0 := s_aux
+                            a1 := s_depth
+                            invoke calc_spill_addr
+                            goto .done
+                        end
+                    end
+                end
                 // General memory lvalue: always spills address to e<depth>
                 s_max := s_depth
                 s_max += 1
@@ -8835,9 +9093,9 @@ end
 align 4
 bin_operands:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
-        let s_np @ abi.s0, s_depth @ abi.s1, s_rk @ abi.s2, s_rv @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_np @ abi.s0, s_depth @ abi.s1, s_rk @ abi.s2, s_rv @ abi.s3, s_tid @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_np := a0
             s_depth := a1
             a0 = mem32[s_np + defs.AstNode.b]
@@ -8845,19 +9103,33 @@ bin_operands:
             s_rk := r0
             s_rv := r1
 
-            if s_rk == 1 then
+            if s_rk ~= 0 then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
                 invoke expr
-                a0 := s_rv
-                invoke load_imm_t1
-            elseif s_rk == 2 then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_depth
-                invoke expr
-                a0 := s_rv
-                invoke load_slot_t1
+                a0 := s_rk
+                a1 := s_rv
+                invoke load_rhs_t1
             else
+                // Opt 2: Simple base+off memory RHS (`r_sN.field`, `r_sN[k]`, `r_sN.*`) -> zero spill!
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke parser.node_ptr
+                s_tid = mem32[r0 + defs.AstNode.type_id]
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_tid
+                invoke try_opt2_base_off
+                if r0 <u 5 then
+                    s_rk := r0
+                    s_rv := r1
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_depth
+                    invoke expr
+                    a0 := s_rk
+                    a1 := s_rv
+                    a2 := s_tid
+                    invoke emit_load_base_off_t1
+                    goto .bo_done
+                end
                 // Commutative non-float op with constant LHS: eval RHS -> t0, load const LHS -> t1 (zero spill!)
                 a0 = mem32[s_np + defs.AstNode.op]
                 match a0
@@ -9039,19 +9311,20 @@ get_ident_fp_reg:
 contract is_simple_fp_rhs
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
 is_simple_fp_rhs:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        let s_np @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let s_np @ abi.s0, s_id @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
             if a0 == 0 then
                 r0 = 0
                 goto .done
             end
+            s_id := a0
             invoke parser.node_ptr
             s_np := r0
             t0 = mem32[s_np + defs.AstNode.kind]
@@ -9082,6 +9355,13 @@ is_simple_fp_rhs:
                         goto .done
                     end
                 end
+            end
+            a0 := s_id
+            a1 = mem32[s_np + defs.AstNode.type_id]
+            invoke try_opt2_base_off
+            if r0 <u 5 then
+                r0 = 1
+                goto .done
             end
             r0 = 0
         .done:
@@ -9123,8 +9403,15 @@ can_eval_fp_rhs_first:
                 r0 = 1
                 goto .done
             elseif t0 == defs.NK_FIELD then
-                r0 = 1
-                goto .done
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sema.sym_ptr
+                    t0 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_CONST then
+                        r0 = 1
+                        goto .done
+                    end
+                end
             elseif t0 == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke lookup_inline_param
@@ -10292,41 +10579,46 @@ emit_cmp_branch:
 				end
 			end
 
-			// Case 2: promoted register local RHS (r_sR)
+			// Case 2: promoted register local RHS (r_sR) or inlined r_sK
 			kind = mem64[stack + frame.rk]
 			if kind == 2 then
 				a0 = mem64[stack + frame.rv]
 				invoke get_slot_reg
 				if r0 <u 5 then
 					mem64[stack + frame.rreg] = r0
-					if s_lreg >=u 5 then
-						a0 = mem32[s_np + defs.AstNode.a]
-						a1 := s_depth
-						invoke expr
-					end
-					if s_lreg <u 5 then
-						addr.near @a0, s_if_rs_pfx
-						invoke sys.out_cstr
-						a0 := s_lreg
-						invoke sys.out_u64
-					else
-						addr.near @a0, s_if_t0_pfx
-						invoke sys.out_cstr
-					end
-					a0 = mem32[s_np + defs.AstNode.op]
-					a1 = mem64[stack + frame.is_s]
-					if s_mode == 1 then
-						a2 = 1
-					else
-						a2 = 0
-					end
-					invoke emit_cmp_op
-					addr.near @a0, s_rs_pfx
-					invoke sys.out_cstr
-					a0 = mem64[stack + frame.rreg]
-					invoke sys.out_u64
-					goto .emit_tail
+					goto .cmp_rs_rhs
 				end
+			elseif kind == 3 then
+				kind = mem64[stack + frame.rv]
+				mem64[stack + frame.rreg] = kind
+			.cmp_rs_rhs:
+				if s_lreg >=u 5 then
+					a0 = mem32[s_np + defs.AstNode.a]
+					a1 := s_depth
+					invoke expr
+				end
+				if s_lreg <u 5 then
+					addr.near @a0, s_if_rs_pfx
+					invoke sys.out_cstr
+					a0 := s_lreg
+					invoke sys.out_u64
+				else
+					addr.near @a0, s_if_t0_pfx
+					invoke sys.out_cstr
+				end
+				a0 = mem32[s_np + defs.AstNode.op]
+				a1 = mem64[stack + frame.is_s]
+				if s_mode == 1 then
+					a2 = 1
+				else
+					a2 = 0
+				end
+				invoke emit_cmp_op
+				addr.near @a0, s_rs_pfx
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.rreg]
+				invoke sys.out_u64
+				goto .emit_tail
 			end
 
 			// Case 3: promoted LHS (r_sL) with general RHS evaluated directly into t0
@@ -10984,6 +11276,29 @@ call_raw:
                                 addr.near @a0, s_rbrack_nl
                                 invoke sys.out_cstr
                             end
+                        elseif r0 == 3 then
+                            mem64[stack + frame.rv] = r1
+                            addr.near @a0, s_ld_arg_pfx
+                            invoke sys.out_cstr
+                            a0 := s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_mov_rs_pfx
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.rv]
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                        elseif r0 == 4 then
+                            mem64[stack + frame.rv] = r1
+                            addr.near @a0, s_ld_arg_pfx
+                            invoke sys.out_cstr
+                            a0 := s_idx
+                            invoke sys.out_u64
+                            addr.near @a0, s_ld_arg_mid
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.rv]
+                            invoke sys.out_u64
+                            addr.near @a0, s_rbrack_nl
+                            invoke sys.out_cstr
                         else
                             a0 := s_aux
                             a1 := s_depth
@@ -11036,6 +11351,35 @@ call_raw:
                                     a0 = mem64[stack + frame.rv]
                                     invoke sys.out_u64
                                     invoke sys.out_nl
+                                    s_aux = mem64[stack + frame.nxt]
+                                    s_idx += 1
+                                    continue
+                                elseif r0 == 3 then
+                                    mem64[stack + frame.rv] = r1
+                                    addr.near @a0, s_ld_arg_pfx
+                                    invoke sys.out_cstr
+                                    a0 := s_idx
+                                    invoke sys.out_u64
+                                    addr.near @a0, s_mov_rs_pfx
+                                    invoke sys.out_cstr
+                                    a0 = mem64[stack + frame.rv]
+                                    invoke sys.out_u64
+                                    invoke sys.out_nl
+                                    s_aux = mem64[stack + frame.nxt]
+                                    s_idx += 1
+                                    continue
+                                elseif r0 == 4 then
+                                    mem64[stack + frame.rv] = r1
+                                    addr.near @a0, s_ld_arg_pfx
+                                    invoke sys.out_cstr
+                                    a0 := s_idx
+                                    invoke sys.out_u64
+                                    addr.near @a0, s_ld_arg_mid
+                                    invoke sys.out_cstr
+                                    a0 = mem64[stack + frame.rv]
+                                    invoke sys.out_u64
+                                    addr.near @a0, s_rbrack_nl
+                                    invoke sys.out_cstr
                                     s_aux = mem64[stack + frame.nxt]
                                     s_idx += 1
                                     continue
@@ -13288,13 +13632,9 @@ emit_intrinsic:
                     invoke expr
                     addr.near @a0, s_t1_mov_t0
                     invoke sys.out_cstr
-                    if s_lbl1 == 1 then
-                        a0 := s_lbl2
-                        invoke load_imm_t0
-                    else
-                        a0 := s_lbl2
-                        invoke load_slot_t0
-                    end
+                    a0 := s_lbl1
+                    a1 := s_lbl2
+                    invoke load_rhs_t0
                 else
                     // arg0 -> e<depth>, arg1 -> t0, reload arg0 -> t1
                     a0 = mem64[stack + frame.arg0]
@@ -15261,6 +15601,33 @@ stmt:
                                         end
                                         goto .done
                                     end
+                                elseif kind == 3 then
+                                    a0 := s_aux3
+                                    invoke is_direct_rs_op
+                                    if r0 ~= 0 then
+                                        a0 := s_aux3
+                                        a1 = mem64[stack + frame.lbl_c]
+                                        a2 = mem64[stack + frame.rv]
+                                        op = mem64[stack + frame.lbl_h]
+                                        a3 = mem32[op + defs.Sym.type_id]
+                                        invoke emit_rs_op_rhs
+                                        goto .done
+                                    end
+                                elseif kind == 4 then
+                                    a0 := s_aux3
+                                    invoke is_direct_rs_op
+                                    if r0 ~= 0 then
+                                        a0 = 4
+                                        a1 = mem64[stack + frame.rv]
+                                        invoke load_rhs_t0
+                                        a0 := s_aux3
+                                        a1 = mem64[stack + frame.lbl_c]
+                                        a2 = 5
+                                        op = mem64[stack + frame.lbl_h]
+                                        a3 = mem32[op + defs.Sym.type_id]
+                                        invoke emit_rs_op_rhs
+                                        goto .done
+                                    end
                                 else
                                     a0 := s_aux3
                                     invoke is_direct_rs_op
@@ -15449,9 +15816,10 @@ stmt:
                                 end
                                 end
                             else
-                                // Scalar local/param RHS -> load directly into t1
-                                a0 = mem64[stack + frame.rv]
-                                invoke load_slot_t1
+                                // Scalar local/param/inline RHS -> load directly into t1
+                                a0 = mem64[stack + frame.rk]
+                                a1 = mem64[stack + frame.rv]
+                                invoke load_rhs_t1
                                 op = mem64[stack + frame.lbl_h]
                                 a1 = mem32[op + defs.Sym.type_id]
                                 a0 := s_aux3
@@ -15650,13 +16018,9 @@ stmt:
                                             invoke normalize_t0
                                             addr.near @a0, s_t1_mov_t0
                                             invoke sys.out_cstr
-                                            kind = mem64[stack + frame.rv]
-                                            a0 = mem64[stack + frame.lbl_c]
-                                            if kind == 1 then
-                                                invoke load_imm_t0
-                                            else
-                                                invoke load_slot_t0
-                                            end
+                                            a0 = mem64[stack + frame.rv]
+                                            a1 = mem64[stack + frame.lbl_c]
+                                            invoke load_rhs_t0
                                             a0 = mem64[stack + frame.lbl_h]
                                             a1 = mem64[stack + frame.rk]
                                             a2 = 6
@@ -15838,8 +16202,9 @@ stmt:
                                                 invoke compound_op
                                             end
                                         else
-                                            a0 = mem64[stack + frame.rv]
-                                            invoke load_slot_t1
+                                            a0 = mem64[stack + frame.rk]
+                                            a1 = mem64[stack + frame.rv]
+                                            invoke load_rhs_t1
                                             a0 := s_aux3
                                             a1 = mem64[stack + frame.lbl_h]
                                             invoke compound_op
@@ -15851,6 +16216,54 @@ stmt:
                                         goto .done
                                     end
                                 end
+                            end
+                        end
+                    end
+
+                    // Zero-spill fast path for general scalar store with simple or base+off RHS (mirrors calc_spill_stmt)
+                    if s_aux3 == defs.TK_EQ then
+                        a0 = mem64[stack + frame.lbl_h]
+                        invoke is_scalar_mem_type
+                        if r0 ~= 0 then
+                            a0 := s_aux2
+                            invoke classify_simple_rhs
+                            if r0 ~= 0 then
+                                mem64[stack + frame.rk] = r0
+                                mem64[stack + frame.rv] = r1
+                                a0 := s_aux
+                                a1 := s_depth
+                                invoke addr_expr
+                                addr.near @a0, s_t1_mov_t0
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.rk]
+                                a1 = mem64[stack + frame.rv]
+                                invoke load_rhs_t0
+                                a0 = mem64[stack + frame.lbl_h]
+                                invoke store_typed_t1_t0
+                                goto .done
+                            end
+                            a0 := s_aux2
+                            invoke parser.node_ptr
+                            op = mem32[r0 + defs.AstNode.type_id]
+                            mem64[stack + frame.lbl_c] = op
+                            a0 := s_aux2
+                            a1 := op
+                            invoke try_opt2_base_off
+                            if r0 <u 5 then
+                                mem64[stack + frame.rk] = r0
+                                mem64[stack + frame.rv] = r1
+                                a0 := s_aux
+                                a1 := s_depth
+                                invoke addr_expr
+                                addr.near @a0, s_t1_mov_t0
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.lbl_c]
+                                a1 = mem64[stack + frame.rk]
+                                a2 = mem64[stack + frame.rv]
+                                invoke emit_load_base_off
+                                a0 = mem64[stack + frame.lbl_h]
+                                invoke store_typed_t1_t0
+                                goto .done
                             end
                         end
                     end
@@ -15988,8 +16401,9 @@ stmt:
                                 end
                                 end
                             else
-                                a0 = mem64[stack + frame.rv]
-                                invoke load_slot_t1
+                                a0 = mem64[stack + frame.rk]
+                                a1 = mem64[stack + frame.rv]
+                                invoke load_rhs_t1
                                 a0 := s_aux3
                                 a1 = mem64[stack + frame.lbl_h]
                                 invoke compound_op
@@ -22107,6 +22521,13 @@ s_ld_pfx_64:      byte "            t0 = mem64[", 0
 s_ld_pfx_s8:      byte "            t0 = smem8[", 0
 s_ld_pfx_s16:     byte "            t0 = smem16[", 0
 s_ld_pfx_s32:     byte "            t0 = smem32[", 0
+s_ld_t1_pfx_u8:   byte "            t1 = mem8[", 0
+s_ld_t1_pfx_u16:  byte "            t1 = mem16[", 0
+s_ld_t1_pfx_u32:  byte "            t1 = mem32[", 0
+s_ld_t1_pfx_64:   byte "            t1 = mem64[", 0
+s_ld_t1_pfx_s8:   byte "            t1 = smem8[", 0
+s_ld_t1_pfx_s16:  byte "            t1 = smem16[", 0
+s_ld_t1_pfx_s32:  byte "            t1 = smem32[", 0
 s_t0_name:        byte "t0", 0
 s_t1_name:        byte "t1", 0
 s_plus_sp:        byte " + ", 0
