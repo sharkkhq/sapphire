@@ -1,9 +1,11 @@
-// tools/bifrost/scene.hydro — Authoritative Hydro Source for Bifrost Three.js-Style Scene Layer
+// tools/bifrost/scene.hydro — Authoritative Hydro Source for Bifrost Ergo Core Scene & Renderer Engine
 // Compiles deterministically to `std/bifrost/scene.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls).
-// Zero GC, zero hidden heap, zero artificial caps (caller-sized flat pools & GPU slabs),
-// generational NodeHandles (UAF-safe), cycle-checked parent hierarchy, frustum culling,
+// Zero GC, zero hidden heap, zero artificial caps (caller-sized flat pools, PSO cache & GPU slabs),
+// generational NodeHandles (UAF-safe), cycle-checked parent hierarchy, f32x4 SIMD frustum culling,
+// uncapped O(K log K) key-sorted draws, perspective/orthographic/reverse-Z cameras, unproject & raycasting,
 // procedural Box/Plane/Sphere/Torus geometries, Basic/Standard(PBR)/Shader materials,
-// InstancedMesh (`draw_indirect`), bare-metal `custom_pass` escape hatch, and zero-pointer VAPOR `snap_hash`.
+// InstancedMesh (`draw_indirect` + `count_va`), composable frame lifecycle, compute/overlay/custom passes,
+// and zero-pointer VAPOR `snap_hash`.
 
 module_version 1, 0, 0
 
@@ -23,9 +25,13 @@ export const MAT_SHADER:     u32 = 2
 export const LIGHT_DIR:      u32 = 1
 export const LIGHT_POINT:    u32 = 2
 export const LIGHT_AMBIENT:  u32 = 3
+export const LIGHT_SPOT:     u32 = 4
 
 export const UBO_STRIDE:     u64 = 256
 export const VERTEX_STRIDE:  u32 = 48
+
+export const CAM_PERSPECTIVE:  u32 = 0
+export const CAM_ORTHOGRAPHIC: u32 = 1
 
 export const CAM_RH:         u32 = 0
 export const CAM_LH:         u32 = 1
@@ -36,9 +42,6 @@ export const FOG_EXP:        u32 = 2
 
 export const CLEAR_COLOR:    u32 = 1
 export const CLEAR_DEPTH:    u32 = 2
-
-const SCENE_EXT_FLAG:        u32 = 0x80000000
-const RENDERER_EXT_MAGIC:    u32 = 0x52455831 // "REX1"
 
 // ============================================================================
 // Math & Shared CPU/GPU POD Types
@@ -102,28 +105,125 @@ end
 const assert(sizeof(DrawUniforms) == 256)
 
 // ============================================================================
-// Three.js-Familiar Public Objects
+// Bifrost Ergo Public Objects & Descriptors
 // ============================================================================
 
-export struct Camera
-	pos:      Vec3
-	fov_deg:  f32
-	target:   Vec3
-	aspect:   f32
-	up:       Vec3
-	near_z:   f32
-	far_z:    f32
-	is_ortho: u32 // bit 0 = is_ortho, bit 1 = CAM_LH handedness
-	ortho_l:  f32
-	ortho_r:  f32
-	ortho_b:  f32
-	ortho_t:  f32 // bitcast u32 layer_mask (0 = 0xFFFFFFFF all layers)
-	view:     Mat4
-	proj:     Mat4
-	vp:       Mat4
-	frustum:  Frustum
+export struct OrthoDesc
+	left:   f32
+	right:  f32
+	bottom: f32
+	top:    f32
+	near_z: f32
+	far_z:  f32
 end
-const assert(sizeof(Camera) == 360)
+const assert(sizeof(OrthoDesc) == 24)
+
+export struct Ray
+	origin: Vec3
+	_pad0:  f32
+	dir:    Vec3
+	_pad1:  f32
+end
+const assert(sizeof(Ray) == 32)
+
+export struct Aabb
+	min:   Vec3
+	_pad0: f32
+	max:   Vec3
+	_pad1: f32
+end
+const assert(sizeof(Aabb) == 32)
+
+export struct DrawSortItem
+	key:     u64
+	node_id: u32
+	aux:     u32
+end
+const assert(sizeof(DrawSortItem) == 16)
+
+export struct SpotLightDesc
+	pos:         Vec3
+	intensity:   f32
+	dir:         Vec3
+	range:       f32
+	color_hex:   u32
+	inner_cos:   f32
+	outer_cos:   f32
+	cast_shadow: u32
+end
+const assert(sizeof(SpotLightDesc) == 48)
+
+export struct TargetSyncDesc
+	depth_tex:   bt.Handle
+	pick_tex:    bt.Handle
+	pick_cpu_va: u64
+	pick_pitch:  u32
+	pick_w:      u32
+	pick_h:      u32
+	_pad0:       u32
+end
+const assert(sizeof(TargetSyncDesc) == 40)
+
+export struct PsoEntry
+	key:  u64
+	pipe: bt.Handle
+end
+const assert(sizeof(PsoEntry) == 16)
+
+export struct ShaderLibrary
+	std_vs:   bt.Program
+	std_fs:   bt.Program
+	basic_vs: bt.Program
+	basic_fs: bt.Program
+	pick_fs:  bt.Program
+	sky_vs:   bt.Program
+	sky_fs:   bt.Program
+end
+
+export struct PsoKeyDesc
+	shader_kind: u32
+	blend:       u32
+	cull:        u32
+	depth_cmp:   u32
+	depth_write: u32
+	topology:    u32
+	color_fmt0:  u32
+	color_fmt1:  u32
+	depth_fmt:   u32
+	_pad0:       u32
+end
+const assert(sizeof(PsoKeyDesc) == 40)
+
+export struct PsoCache
+	dev:     *bt.Device
+	lib:     *const ShaderLibrary
+	entries: *PsoEntry
+	cap:     u32
+	count:   u32
+end
+
+export struct Camera
+	pos:        Vec3
+	fov_deg:    f32
+	target:     Vec3
+	aspect:     f32
+	up:         Vec3
+	near_z:     f32
+	far_z:      f32
+	proj_kind:  u32
+	handedness: u32
+	reverse_z:  u32
+	ortho_l:    f32
+	ortho_r:    f32
+	ortho_b:    f32
+	ortho_t:    f32
+	layer_mask: u32
+	_pad_c0:    u32
+	vp:         Mat4
+	inv_vp:     Mat4
+	frustum:    Frustum
+end
+const assert(sizeof(Camera) == 312)
 
 export struct Geometry
 	vb_va:        u64
@@ -152,44 +252,58 @@ export struct Material
 	pipeline:       bt.Handle
 	custom_unif_va: u64
 	tex_table_va:   u64
+	topology:       u32
+	alpha_cutoff:   f32
 end
+const assert(sizeof(Material) == 72)
 
 export struct Light
-	kind:      u32
-	color_hex: u32
-	x:         f32
-	y:         f32
-	z:         f32
-	intensity: f32
-	range:     f32
-	enabled:   u32
+	kind:        u32
+	color_hex:   u32
+	x:           f32
+	y:           f32
+	z:           f32
+	intensity:   f32
+	range:       f32
+	enabled:     u32
+	dir_x:       f32
+	dir_y:       f32
+	dir_z:       f32
+	inner_cos:   f32
+	outer_cos:   f32
+	cast_shadow: u32
+	_pad0:       u32
+	_pad1:       u32
 end
+const assert(sizeof(Light) == 64)
 
 export struct SceneNode
-	gen:             u32
-	alive:           u32
-	kind:            u32
-	visible:         u32
-	parent_id:       u32
-	parent_gen:      u32
-	next_free:       u32
-	world_stamp:     u32
-	pos:             Vec3
-	dirty:           u32
-	rot:             Vec3
-	world_visible:   u32
-	scale:           Vec3
-	world_max_scale: f32
-	local_mat:       Mat4
-	world_mat:       Mat4
-	geo:             Geometry
-	mat:             Material
-	indirect_va:     u64
-	indirect_max:    u32
-	_p3:             u32
-	layer_mask:      u32
-	pick_id:         u32
+	gen:               u32
+	alive:             u32
+	kind:              u32
+	visible:           u32
+	parent_id:         u32
+	parent_gen:        u32
+	next_free:         u32
+	world_stamp:       u32
+	pos:               Vec3
+	dirty:             u32
+	rot:               Vec3
+	world_visible:     u32
+	scale:             Vec3
+	world_max_scale:   f32
+	local_mat:         Mat4
+	world_mat:         Mat4
+	geo:               Geometry
+	mat:               Material
+	indirect_va:       u64
+	indirect_count_va: u64
+	indirect_max:      u32
+	instance_count:    u32
+	layer_mask:        u32
+	pick_id:           u32
 end
+const assert(sizeof(SceneNode) <= 512)
 
 export struct Scene
 	nodes:           *SceneNode
@@ -234,6 +348,18 @@ export struct RenderTargetDesc
 	_pad0:       u32
 	out_fence:   *bt.Fence
 end
+
+export struct FrameCtx
+	cmd:         *bt.Cmd
+	color_tex_h: u64
+	rt:          *const RenderTargetDesc
+	slot:        u32
+	color_fmt:   u32
+	depth_fmt:   u32
+	_pad0:       u32
+	ubo_base:    u64
+end
+const assert(sizeof(FrameCtx) == 48)
 
 export struct StaticBatch
 	vb_va:        u64
@@ -297,6 +423,8 @@ export struct RendererConfigEx
 	basic_fs_prog:  *const bt.Program
 	color_fmt:      u32
 	depth_fmt:      u32
+	ring_slots:     u32
+	_pad_ex0:       u32
 end
 
 export struct Renderer
@@ -318,7 +446,7 @@ export struct Renderer
 	clear_depth:      f32
 	last_draws:       u32
 	last_culled:      u32
-	_pad0:            u32
+	color_fmt:        u32
 	frames_rendered:  u64
 	custom_cb:        function(*bt.Cmd, u64): i32
 	custom_ctx:       u64
@@ -333,15 +461,23 @@ export struct Renderer
 	pick_h:           u32
 	max_mrts:         u32
 	owned_pipes_mask: u32
-	_pad_r1:          u32
+	depth_fmt:        u32
 	sky_vb_va:        u64
+	compute_cb:       function(*bt.Cmd, u64): i32
+	compute_ctx:      u64
+	overlay_cb:       function(*bt.Cmd, u64, u64): i32
+	overlay_ctx:      u64
+	sort_scratch:     *DrawSortItem
+	sort_cap:         u32
+	_pad_r2:          u32
+	pso_cache:        *PsoCache
 end
 
 struct FrameUniformTail
 	cam_x:         f32
 	cam_y:         f32
 	cam_z:         f32
-	_pad:          f32
+	pt_inv_range2: f32
 	light_dir_int: [4]f32
 	light_col_amb: [4]f32
 	pt_pos_int:    [4]f32
@@ -349,15 +485,7 @@ struct FrameUniformTail
 	fog_mode:      u32
 	fog_packed:    u32
 	fog_inv_bits:  u32
-	_pad_f0:       u32
-end
-
-struct PassArgs
-	cmd:         *bt.Cmd
-	color_tex_h: u64
-	rt:          *const RenderTargetDesc
-	slot:        u32
-	_pad0:       u32
+	active_lights: u32
 end
 
 region text
@@ -705,6 +833,110 @@ export function mat4_look_at_lh(dst: *Mat4, eye: *const Vec3, target: *const Vec
 	dst.m[15] = 1.0
 end
 
+// Right-handed orthographic matrix with [0, 1] depth
+export function mat4_orthographic(dst: *Mat4, desc: *const OrthoDesc)
+	if dst == nil or desc == nil then return end
+	for i in 0 ..< 16 do
+		dst.m[i] = 0.0
+	end
+	local rl = desc.right - desc.left
+	if rl > -0.00001 and rl < 0.00001 then rl = 1.0 end
+	local tb = desc.top - desc.bottom
+	if tb > -0.00001 and tb < 0.00001 then tb = 1.0 end
+	local fn = desc.far_z - desc.near_z
+	if fn > -0.00001 and fn < 0.00001 then fn = 1.0 end
+	dst.m[0]  = 2.0 / rl
+	dst.m[3]  = -(desc.right + desc.left) / rl
+	dst.m[5]  = 2.0 / tb
+	dst.m[7]  = -(desc.top + desc.bottom) / tb
+	dst.m[10] = -1.0 / fn
+	dst.m[11] = -desc.near_z / fn
+	dst.m[15] = 1.0
+end
+
+// Left-handed orthographic matrix with [0, 1] depth
+export function mat4_orthographic_lh(dst: *Mat4, desc: *const OrthoDesc)
+	if dst == nil or desc == nil then return end
+	for i in 0 ..< 16 do
+		dst.m[i] = 0.0
+	end
+	local rl = desc.right - desc.left
+	if rl > -0.00001 and rl < 0.00001 then rl = 1.0 end
+	local tb = desc.top - desc.bottom
+	if tb > -0.00001 and tb < 0.00001 then tb = 1.0 end
+	local fn = desc.far_z - desc.near_z
+	if fn > -0.00001 and fn < 0.00001 then fn = 1.0 end
+	dst.m[0]  = 2.0 / rl
+	dst.m[3]  = -(desc.right + desc.left) / rl
+	dst.m[5]  = 2.0 / tb
+	dst.m[7]  = -(desc.top + desc.bottom) / tb
+	dst.m[10] = 1.0 / fn
+	dst.m[11] = -desc.near_z / fn
+	dst.m[15] = 1.0
+end
+
+// Exact 4x4 matrix inversion (alias-safe). Returns 1 on success, 0 if singular.
+export function mat4_invert(dst: *Mat4, src: *const Mat4): i32
+	if dst == nil or src == nil then return 0 end
+	local m0  = src.m[0]
+	local m1  = src.m[1]
+	local m2  = src.m[2]
+	local m3  = src.m[3]
+	local m4  = src.m[4]
+	local m5  = src.m[5]
+	local m6  = src.m[6]
+	local m7  = src.m[7]
+	local m8  = src.m[8]
+	local m9  = src.m[9]
+	local m10 = src.m[10]
+	local m11 = src.m[11]
+	local m12 = src.m[12]
+	local m13 = src.m[13]
+	local m14 = src.m[14]
+	local m15 = src.m[15]
+
+	local s0 = m0 * m5 - m4 * m1
+	local s1 = m0 * m6 - m4 * m2
+	local s2 = m0 * m7 - m4 * m3
+	local s3 = m1 * m6 - m5 * m2
+	local s4 = m1 * m7 - m5 * m3
+	local s5 = m2 * m7 - m6 * m3
+
+	local c5 = m10 * m15 - m14 * m11
+	local c4 = m9 * m15 - m13 * m11
+	local c3 = m9 * m14 - m13 * m10
+	local c2 = m8 * m15 - m12 * m11
+	local c1 = m8 * m14 - m12 * m10
+	local c0 = m8 * m13 - m12 * m9
+
+	local det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+	if f32_abs(det) <= 0.000000000001 then
+		return 0
+	end
+	local inv = 1.0 / det
+
+	dst.m[0]  = ( m5 * c5 - m6 * c4 + m7 * c3) * inv
+	dst.m[1]  = (-m1 * c5 + m2 * c4 - m3 * c3) * inv
+	dst.m[2]  = ( m13 * s5 - m14 * s4 + m15 * s3) * inv
+	dst.m[3]  = (-m9 * s5 + m10 * s4 - m11 * s3) * inv
+
+	dst.m[4]  = (-m4 * c5 + m6 * c2 - m7 * c1) * inv
+	dst.m[5]  = ( m0 * c5 - m2 * c2 + m3 * c1) * inv
+	dst.m[6]  = (-m12 * s5 + m14 * s2 - m15 * s1) * inv
+	dst.m[7]  = ( m8 * s5 - m10 * s2 + m11 * s1) * inv
+
+	dst.m[8]  = ( m4 * c4 - m5 * c2 + m7 * c0) * inv
+	dst.m[9]  = (-m0 * c4 + m1 * c2 - m3 * c0) * inv
+	dst.m[10] = ( m12 * s4 - m13 * s2 + m15 * s0) * inv
+	dst.m[11] = (-m8 * s4 + m9 * s2 - m11 * s0) * inv
+
+	dst.m[12] = (-m4 * c3 + m5 * c1 - m6 * c0) * inv
+	dst.m[13] = ( m0 * c3 - m1 * c1 + m2 * c0) * inv
+	dst.m[14] = (-m12 * s3 + m13 * s1 - m14 * s0) * inv
+	dst.m[15] = ( m8 * s3 - m9 * s1 + m10 * s0) * inv
+	return 1
+end
+
 function normalize_plane(p: *Plane)
 	local len = sqrt_f32(p.nx * p.nx + p.ny * p.ny + p.nz * p.nz)
 	if len > 0.00001 then
@@ -736,30 +968,89 @@ export function frustum_from_vp(out: *Frustum, vp: *const Mat4)
 	end
 end
 
+// Portable f32x4 SIMD 6-plane frustum sphere test (Plane 0 = Near for instant behind-camera reject)
 export function frustum_test_sphere(f: *const Frustum, cx: f32, cy: f32, cz: f32, radius: f32): bool
-	for i in 0 ..< 6 do
-		local dist = f.p[i].nx * cx + f.p[i].ny * cy + f.p[i].nz * cz + f.p[i].d
-		if dist < -radius then
-			return false
-		end
-	end
+	local c: f32x4 = f32x4(cx, cy, cz, 1.0)
+	local neg_r: f32 = -radius
+	local pp = (&f.p[0]) as *const f32x4
+	if dot(pp[0], c) < neg_r then return false end
+	if dot(pp[1], c) < neg_r then return false end
+	if dot(pp[2], c) < neg_r then return false end
+	if dot(pp[3], c) < neg_r then return false end
+	if dot(pp[4], c) < neg_r then return false end
+	if dot(pp[5], c) < neg_r then return false end
 	return true
 end
 
 // ============================================================================
-// Camera Methods (Three.js PerspectiveCamera Ergonomics)
+// Camera Methods (Perspective, Orthographic, Reverse-Z, Unproject, Raycasting)
 // ============================================================================
 
 export function Camera.perspective(self: *Camera, fov_deg: f32, aspect: f32, near_z: f32, far_z: f32)
-	self.fov_deg  = fov_deg
-	self.aspect   = aspect
-	self.near_z   = near_z
-	self.far_z    = far_z
-	self.is_ortho = 0
-	self.ortho_t  = 0.0
-	self.pos      = { x = 0.0, y = 0.0, z = 5.0 }
-	self.target   = { x = 0.0, y = 0.0, z = 0.0 }
-	self.up       = { x = 0.0, y = 1.0, z = 0.0 }
+	self.fov_deg    = fov_deg
+	self.aspect     = aspect
+	self.near_z     = near_z
+	self.far_z      = far_z
+	self.proj_kind  = CAM_PERSPECTIVE
+	self.handedness = CAM_RH
+	self.reverse_z  = 0
+	self.ortho_l    = 0.0
+	self.ortho_r    = 0.0
+	self.ortho_b    = 0.0
+	self.ortho_t    = 0.0
+	self.layer_mask = 0xFFFFFFFF
+	self._pad_c0    = 0
+	self.pos        = { x = 0.0, y = 0.0, z = 5.0 }
+	self.target     = { x = 0.0, y = 0.0, z = 0.0 }
+	self.up         = { x = 0.0, y = 1.0, z = 0.0 }
+	self:update()
+end
+
+export function Camera.orthographic(self: *Camera, half_w: f32, half_h: f32, near_z: f32, far_z: f32)
+	self.fov_deg    = 0.0
+	self.aspect     = 1.0
+	if half_h > 0.0001 or half_h < -0.0001 then
+		self.aspect = half_w / half_h
+	end
+	self.near_z     = near_z
+	self.far_z      = far_z
+	self.proj_kind  = CAM_ORTHOGRAPHIC
+	self.handedness = CAM_RH
+	self.reverse_z  = 0
+	self.ortho_l    = -half_w
+	self.ortho_r    = half_w
+	self.ortho_b    = -half_h
+	self.ortho_t    = half_h
+	self.layer_mask = 0xFFFFFFFF
+	self._pad_c0    = 0
+	self.pos        = { x = 0.0, y = 0.0, z = 5.0 }
+	self.target     = { x = 0.0, y = 0.0, z = 0.0 }
+	self.up         = { x = 0.0, y = 1.0, z = 0.0 }
+	self:update()
+end
+
+export function Camera.orthographic_box(self: *Camera, desc: *const OrthoDesc)
+	if self == nil or desc == nil then return end
+	self.proj_kind = CAM_ORTHOGRAPHIC
+	self.ortho_l   = desc.left
+	self.ortho_r   = desc.right
+	self.ortho_b   = desc.bottom
+	self.ortho_t   = desc.top
+	self.near_z    = desc.near_z
+	self.far_z     = desc.far_z
+	if self.up.x == 0.0 and self.up.y == 0.0 and self.up.z == 0.0 then
+		self.up = { x = 0.0, y = 1.0, z = 0.0 }
+	end
+	self:update()
+end
+
+export function Camera.set_reverse_z(self: *Camera, enabled: u32)
+	if self == nil then return end
+	if enabled ~= 0 then
+		self.reverse_z = 1
+	else
+		self.reverse_z = 0
+	end
 	self:update()
 end
 
@@ -778,48 +1069,74 @@ export function Camera.look_at(self: *Camera, x: f32, y: f32, z: f32)
 end
 
 export function Camera.update(self: *Camera)
-	if (self.is_ortho & 2) ~= 0 then
-		mat4_look_at_lh(&self.view, &self.pos, &self.target, &self.up)
-		mat4_perspective_lh(&self.proj, self.fov_deg, self.aspect, self.near_z, self.far_z)
+	local view: Mat4
+	local proj: Mat4
+	if self.handedness ~= 0 then
+		mat4_look_at_lh(&view, &self.pos, &self.target, &self.up)
 	else
-		mat4_look_at(&self.view, &self.pos, &self.target, &self.up)
-		mat4_perspective(&self.proj, self.fov_deg, self.aspect, self.near_z, self.far_z)
+		mat4_look_at(&view, &self.pos, &self.target, &self.up)
 	end
-	mat4_mul(&self.vp, &self.proj, &self.view)
+	if self.proj_kind == CAM_ORTHOGRAPHIC then
+		local od: OrthoDesc = {
+			left   = self.ortho_l,
+			right  = self.ortho_r,
+			bottom = self.ortho_b,
+			top    = self.ortho_t,
+			near_z = self.near_z,
+			far_z  = self.far_z
+		}
+		if self.handedness ~= 0 then
+			mat4_orthographic_lh(&proj, &od)
+		else
+			mat4_orthographic(&proj, &od)
+		end
+	else
+		if self.handedness ~= 0 then
+			mat4_perspective_lh(&proj, self.fov_deg, self.aspect, self.near_z, self.far_z)
+		else
+			mat4_perspective(&proj, self.fov_deg, self.aspect, self.near_z, self.far_z)
+		end
+	end
+	if self.reverse_z ~= 0 then
+		// Reverse-Z depth mapping: z' = w - z => near maps to 1.0, far maps to 0.0
+		proj.m[8]  = proj.m[12] - proj.m[8]
+		proj.m[9]  = proj.m[13] - proj.m[9]
+		proj.m[10] = proj.m[14] - proj.m[10]
+		proj.m[11] = proj.m[15] - proj.m[11]
+	end
+	mat4_mul(&self.vp, &proj, &view)
+	mat4_invert(&self.inv_vp, &self.vp)
 	frustum_from_vp(&self.frustum, &self.vp)
 end
 
 export function camera_set_handedness(cam: *Camera, handedness: u32)
 	if cam == nil then return end
 	if handedness ~= 0 then
-		cam.is_ortho = cam.is_ortho | 2
+		cam.handedness = CAM_LH
 	else
-		cam.is_ortho = cam.is_ortho & 0xFFFFFFFD
+		cam.handedness = CAM_RH
 	end
 	cam:update()
 end
 
 export function camera_set_matrices(cam: *Camera, view: *const Mat4, proj: *const Mat4)
 	if cam == nil or view == nil or proj == nil then return end
-	cam.view = view.*
-	cam.proj = proj.*
-	mat4_mul(&cam.vp, &cam.proj, &cam.view)
+	mat4_mul(&cam.vp, proj, view)
+	mat4_invert(&cam.inv_vp, &cam.vp)
 	frustum_from_vp(&cam.frustum, &cam.vp)
 end
 
 export function camera_set_layer_mask(cam: *Camera, mask: u32)
 	if cam ~= nil then
-		local fb: FloatBits = { u = mask }
-		cam.ortho_t = fb.f
+		cam.layer_mask = mask
 	end
 end
 
 function camera_get_layer_mask(cam: *const Camera): u32
-	local fb: FloatBits = { f = cam.ortho_t }
-	if fb.u == 0 then
+	if cam.layer_mask == 0 then
 		return 0xFFFFFFFF
 	end
-	return fb.u
+	return cam.layer_mask
 end
 
 // Project world point into pixel screen coordinates (vp_wh = vp_w | (vp_h << 32)).
@@ -850,36 +1167,195 @@ export function camera_project(cam: *const Camera, world_xyz: *const Vec3, vp_wh
 	return 1
 end
 
+// Unproject pixel screen coordinates (x, y, ndc_z in [0, 1]) back to world space using cached inv_vp.
+export function camera_unproject(cam: *const Camera, screen_xyz: *const Vec3, vp_wh: u64, out_world: *Vec3): i32
+	if cam == nil or screen_xyz == nil or out_world == nil then
+		return 0
+	end
+	local vp_w = (vp_wh & 0xFFFFFFFF) as f32
+	local vp_h = (vp_wh >> 32) as f32
+	if vp_w <= 0.00001 or vp_h <= 0.00001 then
+		return 0
+	end
+	local nx = (screen_xyz.x / vp_w) * 2.0 - 1.0
+	local ny = 1.0 - (screen_xyz.y / vp_h) * 2.0
+	local nz = screen_xyz.z
+	local wx = cam.inv_vp.m[0] * nx + cam.inv_vp.m[1] * ny + cam.inv_vp.m[2] * nz + cam.inv_vp.m[3]
+	local wy = cam.inv_vp.m[4] * nx + cam.inv_vp.m[5] * ny + cam.inv_vp.m[6] * nz + cam.inv_vp.m[7]
+	local wz = cam.inv_vp.m[8] * nx + cam.inv_vp.m[9] * ny + cam.inv_vp.m[10] * nz + cam.inv_vp.m[11]
+	local ww = cam.inv_vp.m[12] * nx + cam.inv_vp.m[13] * ny + cam.inv_vp.m[14] * nz + cam.inv_vp.m[15]
+	if f32_abs(ww) <= 0.0000001 then
+		return 0
+	end
+	local inv_w = 1.0 / ww
+	out_world.x = wx * inv_w
+	out_world.y = wy * inv_w
+	out_world.z = wz * inv_w
+	return 1
+end
+
+// Construct a normalized world-space picking ray from pixel screen coordinates (perspective, ortho & reverse-Z safe).
+export function camera_screen_to_ray(cam: *const Camera, screen_xy: *const Vec3, vp_wh: u64, out_ray: *Ray): i32
+	if cam == nil or screen_xy == nil or out_ray == nil then
+		return 0
+	end
+	local z_near: f32 = 0.0
+	if cam.reverse_z ~= 0 then
+		z_near = 1.0
+	end
+	local s0: Vec3 = { x = screen_xy.x, y = screen_xy.y, z = z_near }
+	local s1: Vec3 = { x = screen_xy.x, y = screen_xy.y, z = 0.5 }
+	local p0: Vec3
+	local p1: Vec3
+	if camera_unproject(cam, &s0, vp_wh, &p0) == 0 then return 0 end
+	if camera_unproject(cam, &s1, vp_wh, &p1) == 0 then return 0 end
+	local dx = p1.x - p0.x
+	local dy = p1.y - p0.y
+	local dz = p1.z - p0.z
+	local len = sqrt_f32(dx * dx + dy * dy + dz * dz)
+	if len <= 0.0000001 then
+		return 0
+	end
+	local inv = 1.0 / len
+	out_ray.origin = p0
+	out_ray._pad0  = 0.0
+	out_ray.dir    = { x = dx * inv, y = dy * inv, z = dz * inv }
+	out_ray._pad1  = 0.0
+	return 1
+end
+
+export function ray_intersect_sphere(ray: *const Ray, center: *const Vec3, radius: f32, out_t: *f32): i32
+	if ray == nil or center == nil or radius < 0.0 then
+		return 0
+	end
+	local ox = ray.origin.x - center.x
+	local oy = ray.origin.y - center.y
+	local oz = ray.origin.z - center.z
+	local dx = ray.dir.x
+	local dy = ray.dir.y
+	local dz = ray.dir.z
+	local a = dx * dx + dy * dy + dz * dz
+	if a <= 0.000000000001 then
+		return 0
+	end
+	local half_b = ox * dx + oy * dy + oz * dz
+	local c = ox * ox + oy * oy + oz * oz - radius * radius
+	local disc = half_b * half_b - a * c
+	if disc < 0.0 then
+		return 0
+	end
+	local sq = sqrt_f32(disc)
+	local t = (-half_b - sq) / a
+	if t < 0.0 then
+		t = (-half_b + sq) / a
+	end
+	if t < 0.0 then
+		return 0
+	end
+	if out_t ~= nil then
+		out_t.* = t
+	end
+	return 1
+end
+
+export function ray_intersect_aabb(ray: *const Ray, box: *const Aabb, out_t: *f32): i32
+	if ray == nil or box == nil then
+		return 0
+	end
+	local tmin: f32 = 0.0
+	local tmax: f32 = 1.0e30
+
+	// X slab
+	if f32_abs(ray.dir.x) < 0.00000001 then
+		if ray.origin.x < box.min.x or ray.origin.x > box.max.x then return 0 end
+	else
+		local inv = 1.0 / ray.dir.x
+		local t1 = (box.min.x - ray.origin.x) * inv
+		local t2 = (box.max.x - ray.origin.x) * inv
+		if t1 > t2 then
+			local tmp = t1
+			t1 = t2
+			t2 = tmp
+		end
+		if t1 > tmin then tmin = t1 end
+		if t2 < tmax then tmax = t2 end
+		if tmin > tmax then return 0 end
+	end
+
+	// Y slab
+	if f32_abs(ray.dir.y) < 0.00000001 then
+		if ray.origin.y < box.min.y or ray.origin.y > box.max.y then return 0 end
+	else
+		local inv = 1.0 / ray.dir.y
+		local t1 = (box.min.y - ray.origin.y) * inv
+		local t2 = (box.max.y - ray.origin.y) * inv
+		if t1 > t2 then
+			local tmp = t1
+			t1 = t2
+			t2 = tmp
+		end
+		if t1 > tmin then tmin = t1 end
+		if t2 < tmax then tmax = t2 end
+		if tmin > tmax then return 0 end
+	end
+
+	// Z slab
+	if f32_abs(ray.dir.z) < 0.00000001 then
+		if ray.origin.z < box.min.z or ray.origin.z > box.max.z then return 0 end
+	else
+		local inv = 1.0 / ray.dir.z
+		local t1 = (box.min.z - ray.origin.z) * inv
+		local t2 = (box.max.z - ray.origin.z) * inv
+		if t1 > t2 then
+			local tmp = t1
+			t1 = t2
+			t2 = tmp
+		end
+		if t1 > tmin then tmin = t1 end
+		if t2 < tmax then tmax = t2 end
+		if tmin > tmax then return 0 end
+	end
+
+	if out_t ~= nil then
+		out_t.* = tmin
+	end
+	return 1
+end
+
 // ============================================================================
 // Material Constructors (Three.js MeshBasicMaterial / MeshStandardMaterial / ShaderMaterial)
 // ============================================================================
 
 export function material_basic(hex_rgb: u32, out: *Material)
 	out.* = {
-		kind        = MAT_BASIC,
-		color_hex   = hex_rgb,
+		kind         = MAT_BASIC,
+		color_hex    = hex_rgb,
 		emissive_hex = 0,
-		roughness   = 1.0,
-		metallic    = 0.0,
-		opacity     = 1.0,
-		blend       = bt.BLEND_OPAQUE,
-		cull        = bt.CULL_BACK,
-		depth_write = 1,
+		roughness    = 1.0,
+		metallic     = 0.0,
+		opacity      = 1.0,
+		blend        = bt.BLEND_OPAQUE,
+		cull         = bt.CULL_BACK,
+		depth_write  = 1,
+		topology     = 0,
+		alpha_cutoff = 0.5,
 		..0
 	}
 end
 
 export function material_standard(hex_rgb: u32, roughness: f32, metallic: f32, out: *Material)
 	out.* = {
-		kind        = MAT_STANDARD,
-		color_hex   = hex_rgb,
+		kind         = MAT_STANDARD,
+		color_hex    = hex_rgb,
 		emissive_hex = 0,
-		roughness   = roughness,
-		metallic    = metallic,
-		opacity     = 1.0,
-		blend       = bt.BLEND_OPAQUE,
-		cull        = bt.CULL_BACK,
-		depth_write = 1,
+		roughness    = roughness,
+		metallic     = metallic,
+		opacity      = 1.0,
+		blend        = bt.BLEND_OPAQUE,
+		cull         = bt.CULL_BACK,
+		depth_write  = 1,
+		topology     = 0,
+		alpha_cutoff = 0.5,
 		..0
 	}
 end
@@ -891,6 +1367,8 @@ export function material_shader(pipe_h: u64, unif_va: u64, out: *Material)
 		opacity        = 1.0,
 		depth_write    = 1,
 		custom_unif_va = unif_va,
+		topology       = 0,
+		alpha_cutoff   = 0.5,
 		..0
 	}
 	out.pipeline.id  = (pipe_h & 0xFFFFFFFF) as u32
@@ -1265,6 +1743,37 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 	local pick_off = (tint_pick >> 32) as u32
 	local max_r2 = sb.bound_radius * sb.bound_radius
 
+	// Exact 3x3 cofactor matrix cof(xform_3x3) hoisted outside the vertex loop so non-uniform scales never skew normals!
+	local c00: f32 = 1.0
+	local c01: f32 = 0.0
+	local c02: f32 = 0.0
+	local c10: f32 = 0.0
+	local c11: f32 = 1.0
+	local c12: f32 = 0.0
+	local c20: f32 = 0.0
+	local c21: f32 = 0.0
+	local c22: f32 = 1.0
+	if xform ~= nil then
+		local a = xform.m[0]
+		local b = xform.m[1]
+		local c = xform.m[2]
+		local d = xform.m[4]
+		local e = xform.m[5]
+		local f = xform.m[6]
+		local g = xform.m[8]
+		local h = xform.m[9]
+		local k = xform.m[10]
+		c00 = e * k - f * h
+		c01 = f * g - d * k
+		c02 = d * h - e * g
+		c10 = c * h - b * k
+		c11 = a * k - c * g
+		c12 = b * g - a * h
+		c20 = b * f - c * e
+		c21 = c * d - a * f
+		c22 = a * e - b * d
+	end
+
 	for i in 0 ..< src_geo.vert_count do
 		local sv = &src_vs[i as usize]
 		local dv = &dst_vs[(base_v + i) as usize]
@@ -1281,9 +1790,9 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 			px = tx
 			py = ty
 			pz = tz
-			local rnx = xform.m[0] * nx + xform.m[1] * ny + xform.m[2] * nz
-			local rny = xform.m[4] * nx + xform.m[5] * ny + xform.m[6] * nz
-			local rnz = xform.m[8] * nx + xform.m[9] * ny + xform.m[10] * nz
+			local rnx = c00 * nx + c01 * ny + c02 * nz
+			local rny = c10 * nx + c11 * ny + c12 * nz
+			local rnz = c20 * nx + c21 * ny + c22 * nz
 			local nlen = sqrt_f32(rnx * rnx + rny * rny + rnz * rnz)
 			if nlen > 0.00001 then
 				local inv = 1.0 / nlen
@@ -1451,44 +1960,37 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	if self == nil or nodes_ptr == nil or node_cap == 0 or node_cap >= NODE_FREE_NONE then
 		return bt.ERR_INVALID
 	end
-	self.nodes       = nodes_ptr
-	self.node_cap    = node_cap
-	self.node_bump   = 0
-	self.node_alive  = 0
-	self.free_head   = NODE_FREE_NONE
-	self.next_gen    = 1
-	self.stamp       = 1
-	self.lights      = lights_ptr
-	self.light_cap   = light_cap
-	self.light_count = 0
-	self.bg_hex      = 0x141822
-	self.ambient     = 0.18
+	self.nodes           = nodes_ptr
+	self.node_cap        = node_cap
+	self.node_bump       = 0
+	self.node_alive      = 0
+	self.free_head       = NODE_FREE_NONE
+	self.next_gen        = 1
+	self.stamp           = 1
+	self.lights          = lights_ptr
+	self.light_cap       = light_cap
+	self.light_count     = 0
+	self.bg_hex          = 0x141822
+	self.ambient         = 0.18
+	self.fog_mode        = FOG_NONE
+	self.fog_color_hex   = 0
+	self.fog_start       = 0.0
+	self.fog_inv_range   = 0.0
+	self.sky_enabled     = 0
+	self.sky_zenith_hex  = 0x1A2E5C
+	self.sky_horizon_hex = 0x8CAED4
+	self._pad_s0         = 0
 	return bt.OK
 end
 
 export function Scene.set_background(self: *Scene, hex_rgb: u32)
 	if self ~= nil then
-		self.bg_hex = (self.bg_hex & SCENE_EXT_FLAG) | (hex_rgb & 0x00FFFFFF)
-	end
-end
-
-function scene_ensure_ext(scene: *Scene)
-	if (scene.bg_hex & SCENE_EXT_FLAG) == 0 then
-		scene.bg_hex          = scene.bg_hex | SCENE_EXT_FLAG
-		scene.fog_mode        = FOG_NONE
-		scene.fog_color_hex   = 0
-		scene.fog_start       = 0.0
-		scene.fog_inv_range   = 0.0
-		scene.sky_enabled     = 0
-		scene.sky_zenith_hex  = 0x1A2E5C
-		scene.sky_horizon_hex = 0x8CAED4
-		scene._pad_s0         = 0
+		self.bg_hex = hex_rgb & 0x00FFFFFF
 	end
 end
 
 export function scene_set_fog_desc(scene: *Scene, desc: *const FogDesc)
 	if scene == nil or desc == nil then return end
-	scene_ensure_ext(scene)
 	scene.fog_mode      = desc.mode
 	scene.fog_color_hex = desc.color_hex & 0x00FFFFFF
 	scene.fog_start     = desc.start
@@ -1508,7 +2010,6 @@ end
 
 export function scene_set_sky(scene: *Scene, enabled: u32, zenith_hex: u32, horizon_hex: u32)
 	if scene == nil then return end
-	scene_ensure_ext(scene)
 	if enabled ~= 0 then
 		scene.sky_enabled = 1
 	else
@@ -1549,6 +2050,7 @@ function scene_alloc_node(self: *Scene, kind: u32): u64
 		world_visible   = 1,
 		scale           = { x = 1.0, y = 1.0, z = 1.0 },
 		world_max_scale = 1.0,
+		instance_count  = 1,
 		layer_mask      = 0xFFFFFFFF,
 		pick_id         = id,
 		..0
@@ -1698,6 +2200,20 @@ export function node_set_pick_id(scene: *Scene, h: u64, pick_id: u32): i32
 	return bt.OK
 end
 
+export function node_set_instance_count(scene: *Scene, h: u64, count: u32): i32
+	local nd = scene_get_node(scene, h)
+	if nd == nil or count == 0 then return bt.ERR_INVALID end
+	nd.instance_count = count
+	return bt.OK
+end
+
+export function node_set_indirect_count_va(scene: *Scene, h: u64, count_va: u64): i32
+	local nd = scene_get_node(scene, h)
+	if nd == nil then return bt.ERR_INVALID end
+	nd.indirect_count_va = count_va
+	return bt.OK
+end
+
 export function Scene.add_directional_light(self: *Scene, dx: f32, dy: f32, dz: f32, color_hex: u32, intensity: f32): i32
 	if self == nil or self.lights == nil or self.light_count >= self.light_cap then
 		return bt.ERR_OOM
@@ -1721,7 +2237,11 @@ export function Scene.add_directional_light(self: *Scene, dx: f32, dy: f32, dz: 
 		z         = nz,
 		intensity = intensity,
 		range     = 0.0,
-		enabled   = 1
+		enabled   = 1,
+		dir_x     = nx,
+		dir_y     = ny,
+		dir_z     = nz,
+		..0
 	}
 	self.light_count = self.light_count + 1
 	return bt.OK
@@ -1740,10 +2260,136 @@ export function Scene.add_point_light(self: *Scene, px: f32, py: f32, pz: f32, c
 		z         = pz,
 		intensity = intensity,
 		range     = 20.0,
-		enabled   = 1
+		enabled   = 1,
+		..0
 	}
 	self.light_count = self.light_count + 1
 	return bt.OK
+end
+
+export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): i32
+	if self == nil or desc == nil or self.lights == nil then
+		return bt.ERR_INVALID
+	end
+	if self.light_count >= self.light_cap then
+		return bt.ERR_OOM
+	end
+	local dx = desc.dir.x
+	local dy = desc.dir.y
+	local dz = desc.dir.z
+	local len = sqrt_f32(dx * dx + dy * dy + dz * dz)
+	if len > 0.00001 then
+		local inv = 1.0 / len
+		dx = dx * inv
+		dy = dy * inv
+		dz = dz * inv
+	else
+		dx = 0.0
+		dy = -1.0
+		dz = 0.0
+	end
+	local idx = self.light_count as usize
+	self.lights[idx] = {
+		kind        = LIGHT_SPOT,
+		color_hex   = desc.color_hex,
+		x           = desc.pos.x,
+		y           = desc.pos.y,
+		z           = desc.pos.z,
+		intensity   = desc.intensity,
+		range       = desc.range,
+		enabled     = 1,
+		dir_x       = dx,
+		dir_y       = dy,
+		dir_z       = dz,
+		inner_cos   = desc.inner_cos,
+		outer_cos   = desc.outer_cos,
+		cast_shadow = desc.cast_shadow,
+		..0
+	}
+	self.light_count = self.light_count + 1
+	return bt.OK
+end
+
+export function Scene.add_ambient_light(self: *Scene, color_hex: u32, intensity: f32): i32
+	if self == nil or self.lights == nil then
+		return bt.ERR_INVALID
+	end
+	if self.light_count >= self.light_cap then
+		return bt.ERR_OOM
+	end
+	local idx = self.light_count as usize
+	self.lights[idx] = {
+		kind      = LIGHT_AMBIENT,
+		color_hex = color_hex,
+		intensity = intensity,
+		enabled   = 1,
+		..0
+	}
+	self.light_count = self.light_count + 1
+	return bt.OK
+end
+
+export function Scene.set_light_range(self: *Scene, light_idx: u32, range: f32): i32
+	if self == nil or self.lights == nil or light_idx >= self.light_count then
+		return bt.ERR_INVALID
+	end
+	self.lights[light_idx as usize].range = range
+	return bt.OK
+end
+
+// Pack ALL active lights into a 2-row RGBA32F data texture (width = max_lights, height = 2)
+// Row 0 texel k: (pos_or_neg_dir.xyz, intensity); Row 1 texel k: (r, g, b, inv_range2 [0=dir, >0=point/spot, -1=ambient])
+export function scene_pack_lights_tex(scene: *const Scene, dst_rgba32f: *f32, max_lights: u32): u32
+	if scene == nil or scene.lights == nil or dst_rgba32f == nil or max_lights == 0 then
+		return 0
+	end
+	local row1_base: usize = (max_lights as usize) * 4
+	local out_n: u32 = 0
+	local rgb: [4]f32
+	for i in 0 ..< scene.light_count do
+		if out_n >= max_lights then break end
+		local lt = &scene.lights[i as usize]
+		if lt.enabled ~= 0 then
+			local r0: usize = (out_n as usize) * 4
+			local r1: usize = row1_base + r0
+			color_from_hex(lt.color_hex, &rgb[0])
+			if lt.kind == LIGHT_DIR then
+				dst_rgba32f[r0 + 0] = -lt.x
+				dst_rgba32f[r0 + 1] = -lt.y
+				dst_rgba32f[r0 + 2] = -lt.z
+				dst_rgba32f[r0 + 3] = lt.intensity
+				dst_rgba32f[r1 + 0] = rgb[0]
+				dst_rgba32f[r1 + 1] = rgb[1]
+				dst_rgba32f[r1 + 2] = rgb[2]
+				dst_rgba32f[r1 + 3] = 0.0
+			elseif lt.kind == LIGHT_AMBIENT then
+				dst_rgba32f[r0 + 0] = 0.0
+				dst_rgba32f[r0 + 1] = 0.0
+				dst_rgba32f[r0 + 2] = 0.0
+				dst_rgba32f[r0 + 3] = lt.intensity
+				dst_rgba32f[r1 + 0] = rgb[0]
+				dst_rgba32f[r1 + 1] = rgb[1]
+				dst_rgba32f[r1 + 2] = rgb[2]
+				dst_rgba32f[r1 + 3] = -1.0
+			else
+				// LIGHT_POINT or LIGHT_SPOT
+				local inv_r2: f32 = 0.000001
+				if lt.range > 0.0001 then
+					inv_r2 = 1.0 / (lt.range * lt.range)
+				end
+				dst_rgba32f[r0 + 0] = lt.x
+				dst_rgba32f[r0 + 1] = lt.y
+				dst_rgba32f[r0 + 2] = lt.z
+				dst_rgba32f[r0 + 3] = lt.intensity
+				dst_rgba32f[r1 + 0] = rgb[0]
+				dst_rgba32f[r1 + 1] = rgb[1]
+				dst_rgba32f[r1 + 2] = rgb[2]
+				dst_rgba32f[r1 + 3] = inv_r2
+			end
+			out_n = out_n + 1
+		end
+	end
+	return out_n
 end
 
 function node_local_max_scale(nd: *const SceneNode): f32
@@ -1844,34 +2490,210 @@ export function Scene.node_world_pos(self: *Scene, h: u64, out_pos: *Vec3): i32
 end
 
 // ============================================================================
-// Renderer (Three.js WebGLRenderer + Direct Bare-Metal Escape Hatches)
+// Uncapped Caller-Backed PSO Cache (Zero Heap, O(1) Open-Addressing Hash)
 // ============================================================================
 
-export function Renderer.init(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain, cfg: *const RendererConfig): i32
+function pso_pack_key(d: *const PsoKeyDesc): u64
+	local k: u64 = ((d.shader_kind & 0xF) as u64)
+	k = k | (((d.blend & 0xF) as u64) << 4)
+	k = k | (((d.cull & 0x7) as u64) << 8)
+	k = k | (((d.depth_cmp & 0xF) as u64) << 11)
+	k = k | (((d.depth_write & 0x3) as u64) << 15)
+	k = k | (((d.topology & 0x7) as u64) << 17)
+	k = k | (((d.color_fmt0 & 0x3F) as u64) << 20)
+	k = k | (((d.color_fmt1 & 0x3F) as u64) << 26)
+	k = k | (((d.depth_fmt & 0x3F) as u64) << 32)
+	return k | ((1 as u64) << 63)
+end
+
+export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const ShaderLibrary, entries: *PsoEntry, cap: u32): i32
+	if pc == nil or dev == nil or lib == nil or entries == nil or cap == 0 then
+		return bt.ERR_INVALID
+	end
+	for i in 0 ..< cap do
+		entries[i as usize] = { key = 0, pipe = { id = 0, gen = 0 } }
+	end
+	pc.dev     = dev
+	pc.lib     = lib
+	pc.entries = entries
+	pc.cap     = cap
+	pc.count   = 0
+	return bt.OK
+end
+
+export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, out_pipe: *bt.Handle): i32
+	if pc == nil or pc.dev == nil or pc.lib == nil or pc.entries == nil or pc.cap == 0 or desc == nil or out_pipe == nil then
+		return bt.ERR_INVALID
+	end
+	local key = pso_pack_key(desc)
+	local start = (hash_mix(key, 0x50534F31) % (pc.cap as u64)) as u32
+	local idx = start
+	for _ in 0 ..< pc.cap do
+		local ent = &pc.entries[idx as usize]
+		if ent.key == key then
+			out_pipe.* = ent.pipe
+			return bt.OK
+		end
+		if ent.key == 0 then
+			local vs_p: bt.Program = pc.lib.std_vs
+			local fs_p: bt.Program = pc.lib.std_fs
+			if desc.shader_kind == MAT_BASIC and pc.lib.basic_vs.code_ptr ~= 0 and pc.lib.basic_fs.code_ptr ~= 0 then
+				vs_p = pc.lib.basic_vs
+				fs_p = pc.lib.basic_fs
+			end
+			if desc.color_fmt1 ~= 0 and pc.lib.pick_fs.code_ptr ~= 0 then
+				fs_p = pc.lib.pick_fs
+			end
+			local ccnt: u32 = 1
+			if desc.color_fmt1 ~= 0 then
+				ccnt = 2
+			end
+			local gd: bt.GfxDesc = {
+				vs          = vs_p,
+				fs          = fs_p,
+				color_count = ccnt,
+				depth_fmt   = desc.depth_fmt,
+				topology    = desc.topology,
+				cull        = desc.cull,
+				blend       = desc.blend,
+				depth_cmp   = desc.depth_cmp,
+				depth_write = desc.depth_write,
+				vb_stride   = VERTEX_STRIDE,
+				..0
+			}
+			gd.color_fmt[0] = desc.color_fmt0
+			if ccnt > 1 then
+				gd.color_fmt[1] = desc.color_fmt1
+			end
+			local rc = bf.new_gfx(pc.dev, &gd, out_pipe)
+			if rc ~= bt.OK then
+				return rc
+			end
+			ent.key  = key
+			ent.pipe = out_pipe.*
+			pc.count = pc.count + 1
+			return bt.OK
+		end
+		idx = idx + 1
+		if idx >= pc.cap then
+			idx = 0
+		end
+	end
+	return bt.ERR_OOM
+end
+
+export function pso_cache_destroy(pc: *PsoCache): i32
+	if pc == nil or pc.dev == nil or pc.entries == nil then
+		return bt.ERR_INVALID
+	end
+	for i in 0 ..< pc.cap do
+		local ent = &pc.entries[i as usize]
+		if ent.key ~= 0 and ent.pipe.gen ~= 0 then
+			bf.free_pipeline(pc.dev, pack_handle(ent.pipe.id, ent.pipe.gen))
+		end
+		ent.key      = 0
+		ent.pipe.id  = 0
+		ent.pipe.gen = 0
+	end
+	pc.count = 0
+	return bt.OK
+end
+
+// ============================================================================
+// Iterative In-Place HeapSort (Zero Recursion, Strict O(K log K))
+// ============================================================================
+
+function heap_sift_down(items: *DrawSortItem, root_in: u32, count: u32)
+	local root = root_in
+	while true do
+		local left = root * 2 + 1
+		if left >= count then break end
+		local largest = root
+		if items[left as usize].key > items[largest as usize].key then
+			largest = left
+		end
+		local right = left + 1
+		if right < count and items[right as usize].key > items[largest as usize].key then
+			largest = right
+		end
+		if largest == root then break end
+		local tmp = items[root as usize]
+		items[root as usize]    = items[largest as usize]
+		items[largest as usize] = tmp
+		root = largest
+	end
+end
+
+export function sort_draw_items(items: *DrawSortItem, count: u32)
+	if items == nil or count <= 1 then return end
+	local start = count / 2
+	while start > 0 do
+		start = start - 1
+		heap_sift_down(items, start, count)
+	end
+	local end_i = count - 1
+	while end_i > 0 do
+		local tmp = items[0]
+		items[0]              = items[end_i as usize]
+		items[end_i as usize] = tmp
+		heap_sift_down(items, 0, end_i)
+		end_i = end_i - 1
+	end
+end
+
+// ============================================================================
+// Bifrost Ergo Renderer (Composable Frame Lifecycle + Bare-Metal Escape Hatches)
+// ============================================================================
+
+function renderer_init_core(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain, cfg: *const RendererConfig, ring_override: u32): i32
 	if self == nil or dev == nil or cfg == nil then return bt.ERR_INVALID end
-	// Write strictly within the original 312-byte Renderer prefix so pre-compiled callers stay 100% ABI-safe!
-	self.dev             = dev
-	self.sc              = sc
-	self.standard_pipe   = cfg.standard_pipe
-	self.basic_pipe      = cfg.basic_pipe
-	self.depth_tex       = cfg.depth_tex
-	self.ib_slab         = { ..0 }
-	self.ubo_slab        = { ..0 }
-	self.geo_slab        = { ..0 }
-	self.ib_buf          = { ..0 }
-	self.ubo_cursor      = 0
-	self.geo_cursor      = 0
-	self.ib_slot_bytes   = 0
-	self.ubo_slot_bytes  = 0
-	self.ring_slots      = 1
-	self.clear_bgra      = cfg.clear_bgra
-	self.clear_depth     = 1.0
-	self.last_draws      = 0
-	self.last_culled     = 0
-	self._pad0           = 0
-	self.frames_rendered = 0
-	self.custom_cb       = nil
-	self.custom_ctx      = 0
+	self.dev              = dev
+	self.sc               = sc
+	self.standard_pipe    = cfg.standard_pipe
+	self.basic_pipe       = cfg.basic_pipe
+	self.depth_tex        = cfg.depth_tex
+	self.ib_slab          = { ..0 }
+	self.ubo_slab         = { ..0 }
+	self.geo_slab         = { ..0 }
+	self.ib_buf           = { ..0 }
+	self.ubo_cursor       = 0
+	self.geo_cursor       = 0
+	self.ib_slot_bytes    = 0
+	self.ubo_slot_bytes   = 0
+	self.ring_slots       = 1
+	self.clear_bgra       = cfg.clear_bgra
+	self.clear_depth      = 1.0
+	self.last_draws       = 0
+	self.last_culled      = 0
+	self.color_fmt        = bt.FMT_BGRA8
+	self.frames_rendered  = 0
+	self.custom_cb        = nil
+	self.custom_ctx       = 0
+	self.sky_pipe         = { ..0 }
+	self.trans_pipe       = { ..0 }
+	self.cull_none_pipe   = { ..0 }
+	self.pick_pipe        = { ..0 }
+	self.pick_tex         = { ..0 }
+	self.pick_cpu_va      = 0
+	self.pick_pitch       = 0
+	self.pick_w           = 0
+	self.pick_h           = 0
+	self.max_mrts         = 1
+	self.owned_pipes_mask = 0
+	self.depth_fmt        = bt.FMT_NONE
+	if cfg.depth_tex.gen ~= 0 then
+		self.depth_fmt = bt.FMT_D32F
+	end
+	self.sky_vb_va        = 0
+	self.compute_cb       = nil
+	self.compute_ctx      = 0
+	self.overlay_cb       = nil
+	self.overlay_ctx      = 0
+	self.sort_scratch     = nil
+	self.sort_cap         = 0
+	self._pad_r2          = 0
+	self.pso_cache        = nil
+
 	if self.clear_bgra == 0 then
 		self.clear_bgra = 0xFF141822
 	end
@@ -1885,6 +2707,8 @@ export function Renderer.init(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchai
 	local slots: u32 = 1
 	if sc ~= nil and sc.slot_count > 1 then
 		slots = sc.slot_count
+	elseif ring_override > 1 then
+		slots = ring_override
 	end
 	self.ring_slots     = slots
 	self.ib_slot_bytes  = ib_sz
@@ -1914,7 +2738,11 @@ export function Renderer.init(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchai
 	return bt.OK
 end
 
-// Extended Renderer init supporting multi-pass pipes, MRT/2-pass picking, and zero-boilerplate ProgramKind.BUNDLE auto-pipeline creation
+export function Renderer.init(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain, cfg: *const RendererConfig): i32
+	return renderer_init_core(self, dev, sc, cfg, 0)
+end
+
+// Extended Renderer init supporting multi-pass pipes, MRT/2-pass picking, ring_slots, and ProgramKind.BUNDLE auto-pipelines
 export function Renderer.init_ex(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain, cfg: *const RendererConfigEx): i32
 	if self == nil or dev == nil or cfg == nil then return bt.ERR_INVALID end
 	local base_cfg: RendererConfig = {
@@ -1927,23 +2755,19 @@ export function Renderer.init_ex(self: *Renderer, dev: *bt.Device, sc: *bt.Swapc
 		clear_bgra     = cfg.clear_bgra,
 		flags          = cfg.flags
 	}
-	local rc = self:init(dev, sc, &base_cfg)
+	local rc = renderer_init_core(self, dev, sc, &base_cfg, cfg.ring_slots)
 	if rc ~= bt.OK then return rc end
 
-	self._pad0            = RENDERER_EXT_MAGIC
-	self.sky_pipe         = cfg.sky_pipe
-	self.trans_pipe       = cfg.trans_pipe
-	self.cull_none_pipe   = cfg.cull_none_pipe
-	self.pick_pipe        = cfg.pick_pipe
-	self.pick_tex         = cfg.pick_tex
-	self.pick_cpu_va      = cfg.pick_cpu_va
-	self.pick_pitch       = cfg.pick_pitch
-	self.pick_w           = cfg.pick_w
-	self.pick_h           = cfg.pick_h
-	self.max_mrts         = cfg.max_mrts
-	self.owned_pipes_mask = 0
-	self._pad_r1          = 0
-	self.sky_vb_va        = 0
+	self.sky_pipe       = cfg.sky_pipe
+	self.trans_pipe     = cfg.trans_pipe
+	self.cull_none_pipe = cfg.cull_none_pipe
+	self.pick_pipe      = cfg.pick_pipe
+	self.pick_tex       = cfg.pick_tex
+	self.pick_cpu_va    = cfg.pick_cpu_va
+	self.pick_pitch     = cfg.pick_pitch
+	self.pick_w         = cfg.pick_w
+	self.pick_h         = cfg.pick_h
+	self.max_mrts       = cfg.max_mrts
 	if self.max_mrts == 0 then
 		local dc: bt.Caps
 		if bf.caps(dev, &dc) == bt.OK and dc.max_mrts > 0 then
@@ -1957,6 +2781,8 @@ export function Renderer.init_ex(self: *Renderer, dev: *bt.Device, sc: *bt.Swapc
 	if cfmt == 0 then cfmt = bt.FMT_BGRA8 end
 	local dfmt = cfg.depth_fmt
 	if dfmt == 0 and cfg.depth_tex.gen ~= 0 then dfmt = bt.FMT_D32F end
+	self.color_fmt = cfmt
+	self.depth_fmt = dfmt
 
 	if self.standard_pipe.gen == 0 and cfg.std_vs_prog ~= nil and cfg.std_fs_prog ~= nil then
 		local gd: bt.GfxDesc = {
@@ -2004,19 +2830,17 @@ end
 
 export function Renderer.destroy(self: *Renderer): i32
 	if self == nil or self.dev == nil then return bt.ERR_INVALID end
-	if self._pad0 == RENDERER_EXT_MAGIC then
-		if (self.owned_pipes_mask & 1) ~= 0 and self.standard_pipe.gen ~= 0 then
-			bf.free_pipeline(self.dev, pack_handle(self.standard_pipe.id, self.standard_pipe.gen))
-			self.standard_pipe.id  = 0
-			self.standard_pipe.gen = 0
-		end
-		if (self.owned_pipes_mask & 2) ~= 0 and self.basic_pipe.gen ~= 0 then
-			bf.free_pipeline(self.dev, pack_handle(self.basic_pipe.id, self.basic_pipe.gen))
-			self.basic_pipe.id  = 0
-			self.basic_pipe.gen = 0
-		end
-		self.owned_pipes_mask = 0
+	if (self.owned_pipes_mask & 1) ~= 0 and self.standard_pipe.gen ~= 0 then
+		bf.free_pipeline(self.dev, pack_handle(self.standard_pipe.id, self.standard_pipe.gen))
+		self.standard_pipe.id  = 0
+		self.standard_pipe.gen = 0
 	end
+	if (self.owned_pipes_mask & 2) ~= 0 and self.basic_pipe.gen ~= 0 then
+		bf.free_pipeline(self.dev, pack_handle(self.basic_pipe.id, self.basic_pipe.gen))
+		self.basic_pipe.id  = 0
+		self.basic_pipe.gen = 0
+	end
+	self.owned_pipes_mask = 0
 	bf.free_slab(self.dev, &self.geo_slab)
 	bf.free_slab(self.dev, &self.ubo_slab)
 	bf.free_slab(self.dev, &self.ib_slab)
@@ -2037,28 +2861,8 @@ export function Renderer.set_depth_texture(self: *Renderer, depth_tex_h: u64)
 	end
 end
 
-function renderer_ensure_ext(self: *Renderer)
-	if self._pad0 ~= RENDERER_EXT_MAGIC then
-		self._pad0            = RENDERER_EXT_MAGIC
-		self.sky_pipe         = { ..0 }
-		self.trans_pipe       = { ..0 }
-		self.cull_none_pipe   = { ..0 }
-		self.pick_pipe        = { ..0 }
-		self.pick_tex         = { ..0 }
-		self.pick_cpu_va      = 0
-		self.pick_pitch       = 0
-		self.pick_w           = 0
-		self.pick_h           = 0
-		self.max_mrts         = 1
-		self.owned_pipes_mask = 0
-		self._pad_r1          = 0
-		self.sky_vb_va        = 0
-	end
-end
-
 export function Renderer.set_extra_pipes(self: *Renderer, sky_h: u64, trans_h: u64, cull_none_h: u64, pick_h: u64)
 	if self == nil then return end
-	renderer_ensure_ext(self)
 	self.sky_pipe.id        = (sky_h & 0xFFFFFFFF) as u32
 	self.sky_pipe.gen       = (sky_h >> 32) as u32
 	self.trans_pipe.id      = (trans_h & 0xFFFFFFFF) as u32
@@ -2071,7 +2875,6 @@ end
 
 export function Renderer.set_pick_target(self: *Renderer, pick_tex_h: u64, cpu_va: u64, pitch: u32, wh: u64)
 	if self == nil then return end
-	renderer_ensure_ext(self)
 	self.pick_tex.id  = (pick_tex_h & 0xFFFFFFFF) as u32
 	self.pick_tex.gen = (pick_tex_h >> 32) as u32
 	self.pick_cpu_va  = cpu_va
@@ -2080,8 +2883,34 @@ export function Renderer.set_pick_target(self: *Renderer, pick_tex_h: u64, cpu_v
 	self.pick_h       = (wh >> 32) as u32
 end
 
+export function Renderer.sync_targets(self: *Renderer, desc: *const TargetSyncDesc)
+	if self == nil or desc == nil then return end
+	self.depth_tex   = desc.depth_tex
+	self.pick_tex    = desc.pick_tex
+	self.pick_cpu_va = desc.pick_cpu_va
+	self.pick_pitch  = desc.pick_pitch
+	self.pick_w      = desc.pick_w
+	self.pick_h      = desc.pick_h
+end
+
+export function Renderer.mark_geometry(self: *const Renderer): u64
+	if self == nil then return 0 end
+	return self.geo_cursor
+end
+
+export function Renderer.reset_geometry(self: *Renderer, mark: u64): i32
+	if self == nil or mark > self.geo_slab.size then
+		return bt.ERR_INVALID
+	end
+	self.geo_cursor = mark
+	if self.sky_vb_va ~= 0 and self.sky_vb_va >= self.geo_slab.gpu_va + mark then
+		self.sky_vb_va = 0
+	end
+	return bt.OK
+end
+
 export function renderer_pick_sample(r: *const Renderer, x: u32, y: u32): u32
-	if r == nil or r._pad0 ~= RENDERER_EXT_MAGIC or r.pick_cpu_va == 0 or x >= r.pick_w or y >= r.pick_h then
+	if r == nil or r.pick_cpu_va == 0 or x >= r.pick_w or y >= r.pick_h then
 		return 0
 	end
 	local off = (y as u64) * (r.pick_pitch as u64) + (x as u64) * 4
@@ -2096,11 +2925,38 @@ export function Renderer.set_custom_pass(self: *Renderer, cb: function(*bt.Cmd, 
 	end
 end
 
+export function Renderer.set_compute_pass(self: *Renderer, cb: function(*bt.Cmd, u64): i32, ctx: u64)
+	if self ~= nil then
+		self.compute_cb  = cb
+		self.compute_ctx = ctx
+	end
+end
+
+export function Renderer.set_overlay_pass(self: *Renderer, cb: function(*bt.Cmd, u64, u64): i32, ctx: u64)
+	if self ~= nil then
+		self.overlay_cb  = cb
+		self.overlay_ctx = ctx
+	end
+end
+
+export function Renderer.set_sort_scratch(self: *Renderer, ptr: *DrawSortItem, cap: u32)
+	if self ~= nil then
+		self.sort_scratch = ptr
+		self.sort_cap     = cap
+	end
+end
+
+export function Renderer.set_pso_cache(self: *Renderer, cache: *PsoCache)
+	if self ~= nil then
+		self.pso_cache = cache
+	end
+end
+
 function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, cam: *const Camera)
-	out.cam_x = cam.pos.x
-	out.cam_y = cam.pos.y
-	out.cam_z = cam.pos.z
-	out._pad  = 0.0
+	out.cam_x         = cam.pos.x
+	out.cam_y         = cam.pos.y
+	out.cam_z         = cam.pos.z
+	out.pt_inv_range2 = 0.0
 
 	// Default soft studio key light if scene has no directional light
 	out.light_dir_int[0] = 0.577
@@ -2122,21 +2978,23 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 	out.fog_mode      = 0
 	out.fog_packed    = 0
 	out.fog_inv_bits  = 0
-	out._pad_f0       = 0
+	out.active_lights = 0
 
-	// Populate first directional light and first point light from Scene
+	// Populate first directional light, first point light, and accumulate all enabled LIGHT_AMBIENT lights
 	local got_dir: u32 = 0
 	local got_pt: u32 = 0
+	local amb_acc: f32 = scene.ambient
+	local amb_rgb: [4]f32
 	for i in 0 ..< scene.light_count do
 		local lt = &scene.lights[i as usize]
 		if lt.enabled ~= 0 then
+			out.active_lights = out.active_lights + 1
 			if lt.kind == LIGHT_DIR and got_dir == 0 then
 				out.light_dir_int[0] = -lt.x
 				out.light_dir_int[1] = -lt.y
 				out.light_dir_int[2] = -lt.z
 				out.light_dir_int[3] = lt.intensity
 				color_from_hex(lt.color_hex, &out.light_col_amb[0])
-				out.light_col_amb[3] = scene.ambient
 				got_dir = 1
 			elseif lt.kind == LIGHT_POINT and got_pt == 0 then
 				out.pt_pos_int[0] = lt.x
@@ -2145,13 +3003,21 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 				out.pt_pos_int[3] = lt.intensity
 				color_from_hex(lt.color_hex, &out.pt_col_pad[0])
 				out.pt_col_pad[3] = 0.0
+				if lt.range > 0.0001 then
+					out.pt_inv_range2 = 1.0 / (lt.range * lt.range)
+				end
 				got_pt = 1
+			elseif lt.kind == LIGHT_AMBIENT then
+				color_from_hex(lt.color_hex, &amb_rgb[0])
+				local lum = amb_rgb[0] * 0.2126 + amb_rgb[1] * 0.7152 + amb_rgb[2] * 0.0722
+				amb_acc = amb_acc + lum * lt.intensity
 			end
 		end
 	end
+	out.light_col_amb[3] = amb_acc
 
 	// Pack fog uniforms after light loop so pt_col_pad[3] = fog_start is preserved
-	if (scene.bg_hex & SCENE_EXT_FLAG) ~= 0 and scene.fog_mode ~= FOG_NONE then
+	if scene.fog_mode ~= FOG_NONE then
 		out.fog_mode      = scene.fog_mode
 		out.pt_col_pad[3] = scene.fog_start
 		out.fog_packed    = (scene.fog_color_hex & 0x00FFFFFF) | ((scene.fog_mode & 0xFF) << 24)
@@ -2168,7 +3034,14 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	mp[0] = wp[0]
 	mp[1] = wp[1]
 	mp[2] = wp[2]
-	mp[3] = wp[3]
+
+	// Zero-collision bottom row of model (never read by basic/standard/game VS):
+	// model[12] = mat.flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = 1.0
+	local flg_bits: FloatBits = { u = nd.mat.flags }
+	u.model[12] = flg_bits.f
+	u.model[13] = tail.pt_inv_range2
+	u.model[14] = nd.mat.alpha_cutoff
+	u.model[15] = 1.0
 
 	color_from_hex(nd.mat.color_hex, &u.base_color[0])
 	u.base_color[3] = nd.mat.opacity
@@ -2193,12 +3066,8 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	dst_l[2] = src_l[2]
 	dst_l[3] = src_l[3]
 
-	u.extra[0] = nd.mat.kind
-	if tail.fog_mode ~= FOG_NONE then
-		u.extra[1] = tail.fog_packed
-	else
-		u.extra[1] = nd.mat.flags
-	end
+	u.extra[0] = (nd.mat.kind & 0xFF) | ((tail.active_lights & 0xFFF) << 8) | ((nd.mat.flags & 0xFFF) << 20)
+	u.extra[1] = tail.fog_packed
 	u.extra[2] = nd.pick_id
 	u.extra[3] = tail.fog_inv_bits
 end
@@ -2219,6 +3088,7 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 		local ind: bt.IndirectDraw = {
 			pipeline     = pipe.*,
 			args_va      = nd.indirect_va,
+			count_va     = nd.indirect_count_va,
 			max_draws    = nd.indirect_max,
 			stride       = 20,
 			ib_va        = nd.geo.ib_va,
@@ -2230,13 +3100,17 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 		}
 		return bf.draw_indirect(cmd, &ind)
 	end
+	local insts = nd.instance_count
+	if insts == 0 then
+		insts = 1
+	end
 	local dr: bt.Draw = {
 		pipeline     = pipe.*,
 		vb_va        = nd.geo.vb_va,
 		ib_va        = nd.geo.ib_va,
 		idx_type     = nd.geo.idx_type,
 		count        = nd.geo.idx_count,
-		instances    = 1,
+		instances    = insts,
 		vb_stride    = stride,
 		tex_table_va = nd.mat.tex_table_va,
 		..0
@@ -2247,17 +3121,17 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 	return bf.draw(cmd, &dr)
 end
 
-function alloc_node_ubo(self: *Renderer, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail, ubo_base: u64, node_id: u32): u64
+function alloc_node_ubo(self: *Renderer, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail, ubo_base: u64, ubo_limit: u64): u64
 	if nd.mat.custom_unif_va ~= 0 then
 		return nd.mat.custom_unif_va
 	end
-	if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
+	if self.ubo_cursor + UBO_STRIDE > ubo_limit then
 		return 0
 	end
 	local off = ubo_base + self.ubo_cursor
 	self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
 	local ubo_cpu = (self.ubo_slab.cpu_va + off) as *DrawUniforms
-	pack_draw_ubo(ubo_cpu, nd, vp, tail, node_id)
+	pack_draw_ubo(ubo_cpu, nd, vp, tail, nd.pick_id)
 	return self.ubo_slab.gpu_va + off
 end
 
@@ -2295,37 +3169,146 @@ function record_sky_pass(self: *Renderer, scene: *const Scene, cmd: *bt.Cmd, ubo
 	return bf.draw(cmd, &dr)
 end
 
-function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: *const PassArgs): i32
-	local cmd = pa.cmd
-	local color_tex_h = pa.color_tex_h
-	local slot = pa.slot
-	local rt = pa.rt
-	scene:update_world_matrices()
-	self.ubo_cursor  = 0
-	self.last_draws  = 0
-	self.last_culled = 0
+function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Camera, ctx: *const FrameCtx, use_mrt_pick: u32, out_pipe: *bt.Handle): i32
+	if nd.mat.pipeline.gen ~= 0 then
+		out_pipe.* = nd.mat.pipeline
+		return bt.OK
+	end
+	if self.pso_cache ~= nil then
+		local dcmp: u32 = 1 // Compare.LESS
+		if cam.reverse_z ~= 0 then
+			dcmp = 4 // Compare.GEQUAL
+		end
+		local dw: u32 = bt.DEPTH_WRITE_OFF
+		if nd.mat.depth_write ~= 0 then
+			dw = bt.DEPTH_WRITE_ON
+		end
+		local cf0 = ctx.color_fmt
+		if cf0 == 0 then cf0 = bt.FMT_BGRA8 end
+		local cf1: u32 = bt.FMT_NONE
+		if use_mrt_pick ~= 0 then
+			cf1 = bt.FMT_R32U
+		end
+		local pkd: PsoKeyDesc = {
+			shader_kind = nd.mat.kind,
+			blend       = nd.mat.blend,
+			cull        = nd.mat.cull,
+			depth_cmp   = dcmp,
+			depth_write = dw,
+			topology    = nd.mat.topology,
+			color_fmt0  = cf0,
+			color_fmt1  = cf1,
+			depth_fmt   = ctx.depth_fmt,
+			_pad0       = 0
+		}
+		return pso_cache_get_or_create(self.pso_cache, &pkd, out_pipe)
+	end
+	if nd.mat.blend ~= bt.BLEND_OPAQUE then
+		if self.trans_pipe.gen ~= 0 then
+			out_pipe.* = self.trans_pipe
+		elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
+			out_pipe.* = self.basic_pipe
+		else
+			out_pipe.* = self.standard_pipe
+		end
+		return bt.OK
+	end
+	if use_mrt_pick ~= 0 then
+		out_pipe.* = self.pick_pipe
+	elseif nd.mat.cull == bt.CULL_NONE and self.cull_none_pipe.gen ~= 0 then
+		out_pipe.* = self.cull_none_pipe
+	elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
+		out_pipe.* = self.basic_pipe
+	else
+		out_pipe.* = self.standard_pipe
+	end
+	return bt.OK
+end
 
-	// Async swapchain ring-slot slicing: concurrent Mailbox frames never overwrite a live GPU IB or UBO!
+function renderer_begin_cmd_slot(self: *Renderer, cmd: *bt.Cmd, slot: u32, out_ubo_base: *u64): i32
 	local ring_idx: u64 = 0
 	if self.ring_slots > 1 then
 		ring_idx = (slot % self.ring_slots) as u64
 	end
-	local ib_off   = ring_idx * self.ib_slot_bytes
-	local ubo_base = ring_idx * self.ubo_slot_bytes
+	local ib_off = ring_idx * self.ib_slot_bytes
+	out_ubo_base.* = ring_idx * self.ubo_slot_bytes
 	local rc = bf.slice_buffer(&self.ib_slab, ib_off, self.ib_slot_bytes, &self.ib_buf)
 	if rc ~= bt.OK then return rc end
-
 	rc = bf.begin(self.dev, cmd, &self.ib_buf)
 	if rc ~= bt.OK then return rc end
+	self.ubo_cursor  = 0
+	self.last_draws  = 0
+	self.last_culled = 0
+	if self.compute_cb ~= nil then
+		rc = self.compute_cb(cmd, self.compute_ctx)
+		if rc ~= bt.OK then return rc end
+	end
+	return bt.OK
+end
 
-	local has_ext_r: u32 = 0
-	if self._pad0 == RENDERER_EXT_MAGIC then has_ext_r = 1 end
-	local has_ext_s: u32 = 0
-	if (scene.bg_hex & SCENE_EXT_FLAG) ~= 0 then has_ext_s = 1 end
+export function Renderer.begin_frame(self: *Renderer, cmd: *bt.Cmd, out_bb: *bt.Backbuffer, out_ctx: *FrameCtx): i32
+	if self == nil or self.sc == nil or cmd == nil or out_bb == nil or out_ctx == nil then
+		return bt.ERR_INVALID
+	end
+	local rc = bf.acquire(self.sc, out_bb)
+	if rc ~= bt.OK then return rc end
+	local ubo_base: u64 = 0
+	rc = renderer_begin_cmd_slot(self, cmd, out_bb.slot, &ubo_base)
+	if rc ~= bt.OK then return rc end
+	local cf = out_bb.format
+	if cf == 0 then cf = self.color_fmt end
+	out_ctx.* = {
+		cmd         = cmd,
+		color_tex_h = pack_handle(out_bb.tex.id, out_bb.tex.gen),
+		rt          = nil,
+		slot        = out_bb.slot,
+		color_fmt   = cf,
+		depth_fmt   = self.depth_fmt,
+		_pad0       = 0,
+		ubo_base    = ubo_base
+	}
+	return bt.OK
+end
+
+export function Renderer.begin_offscreen(self: *Renderer, cmd: *bt.Cmd, rt: *const RenderTargetDesc, out_ctx: *FrameCtx): i32
+	if self == nil or cmd == nil or rt == nil or out_ctx == nil then
+		return bt.ERR_INVALID
+	end
+	local slot = self.frames_rendered as u32
+	local ubo_base: u64 = 0
+	local rc = renderer_begin_cmd_slot(self, cmd, slot, &ubo_base)
+	if rc ~= bt.OK then return rc end
+	local df = self.depth_fmt
+	if rt.depth_tex.gen ~= 0 and df == bt.FMT_NONE then
+		df = bt.FMT_D32F
+	end
+	out_ctx.* = {
+		cmd         = cmd,
+		color_tex_h = pack_handle(rt.color_tex.id, rt.color_tex.gen),
+		rt          = rt,
+		slot        = slot,
+		color_fmt   = self.color_fmt,
+		depth_fmt   = df,
+		_pad0       = 0,
+		ubo_base    = ubo_base
+	}
+	return bt.OK
+end
+
+export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Camera, ctx: *FrameCtx): i32
+	if self == nil or scene == nil or cam == nil or ctx == nil or ctx.cmd == nil then
+		return bt.ERR_INVALID
+	end
+	local cmd         = ctx.cmd
+	local color_tex_h = ctx.color_tex_h
+	local rt          = ctx.rt
+	local ubo_base    = ctx.ubo_base
+
+	scene:update_world_matrices()
 
 	local use_mrt_pick: u32 = 0
 	local use_2pass_pick: u32 = 0
-	if rt == nil and has_ext_r ~= 0 and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
+	if rt == nil and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
 		if self.max_mrts >= 2 then
 			use_mrt_pick = 1
 		else
@@ -2333,12 +3316,17 @@ function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: 
 		end
 	end
 
+	local cdepth = self.clear_depth
+	if cam.reverse_z ~= 0 then
+		cdepth = 0.0
+	end
+
 	local pass: bt.Pass = {
 		color_count = 1,
 		depth_tex   = self.depth_tex,
 		depth_load  = bt.LOAD_CLEAR,
 		depth_store = bt.STORE_KEEP,
-		clear_depth = self.clear_depth,
+		clear_depth = cdepth,
 		..0
 	}
 	if rt ~= nil then
@@ -2380,11 +3368,11 @@ function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: 
 		end
 	end
 
-	rc = bf.begin_pass(cmd, &pass)
+	local rc = bf.begin_pass(cmd, &pass)
 	if rc ~= bt.OK then return rc end
 
 	// Pass 1a: Optional Sky vertical gradient backdrop
-	if has_ext_r ~= 0 and has_ext_s ~= 0 and self.sky_pipe.gen ~= 0 and scene.sky_enabled ~= 0 then
+	if self.sky_pipe.gen ~= 0 and scene.sky_enabled ~= 0 then
 		rc = record_sky_pass(self, scene, cmd, ubo_base)
 		if rc ~= bt.OK then
 			bf.end_pass(cmd)
@@ -2392,200 +3380,152 @@ function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: 
 		end
 	end
 
-	// Hoist frame-invariant light/camera/fog UBO tail outside the node loops
+	// Hoist frame-invariant light/camera/fog UBO tail outside the node scan
 	local tail: FrameUniformTail
 	build_frame_uniform_tail(&tail, scene, cam)
 	local cam_mask = camera_get_layer_mask(cam)
 
-	// Pass 1b: Opaque pass (pipeline-grouped over flat SceneNode pool; 0 extra passes when 1 material kind!)
-	local seen_buckets: u32 = 1 // bit 0 = standard, bit 1 = basic, bit 2 = custom, bit 3 = cull_none
-	local has_trans: u32 = 0
-	local bkt: u32 = 0
-	while bkt < 4 do
-		if (seen_buckets & ((1 as u32) << bkt)) ~= 0 then
-			for i in 0 ..< scene.node_bump do
-				local nd = &scene.nodes[i as usize]
-				if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
-					if nd.mat.blend ~= bt.BLEND_OPAQUE then
-						if bkt == 0 then has_trans = 1 end
-					else
-						local nbkt: u32 = 0
-						if nd.mat.pipeline.gen ~= 0 then
-							nbkt = 2
-						elseif use_mrt_pick ~= 0 then
-							nbkt = 0
-						elseif nd.mat.cull == bt.CULL_NONE and has_ext_r ~= 0 and self.cull_none_pipe.gen ~= 0 then
-							nbkt = 3
-						elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
-							nbkt = 1
-						end
-						if bkt == 0 and nbkt ~= 0 then
-							seen_buckets = seen_buckets | ((1 as u32) << nbkt)
-						end
-						if nbkt == bkt then
-							local rad = nd.geo.bound_radius * nd.world_max_scale
-							local wx = nd.world_mat.m[3]
-							local wy = nd.world_mat.m[7]
-							local wz = nd.world_mat.m[11]
-
-							if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
-								self.last_culled = self.last_culled + 1
-							else
-								local pipe = nd.mat.pipeline
-								if pipe.gen == 0 then
-									if use_mrt_pick ~= 0 then
-										pipe = self.pick_pipe
-									elseif nbkt == 3 then
-										pipe = self.cull_none_pipe
-									elseif nbkt == 1 then
-										pipe = self.basic_pipe
-									else
-										pipe = self.standard_pipe
-									end
-								end
-								local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, i)
-								if ubo_va == 0 then
-									bf.end_pass(cmd)
-									return bt.ERR_OOM
-								end
-								rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
-								if rc ~= bt.OK then
-									bf.end_pass(cmd)
-									return rc
-								end
-								self.last_draws = self.last_draws + 1
-							end
-						end
-					end
-				end
-			end
-		end
-		bkt = bkt + 1
+	// Single-pass f32x4 frustum cull + uncapped two-ended DrawSortItem collection:
+	// Opaque grows upward from buf[0 ..< opq_cnt]; Translucent grows downward from buf[cap - trans_cnt ..< cap].
+	local stack_buf: [64]DrawSortItem
+	local buf: *DrawSortItem = &stack_buf[0]
+	local cap: u32 = 64
+	local spilled_ubo: u32 = 0
+	if self.sort_scratch ~= nil and self.sort_cap > 64 then
+		buf = self.sort_scratch
+		cap = self.sort_cap
 	end
+	local opq_cnt: u32 = 0
+	local trans_cnt: u32 = 0
 
-	// Pass 1c: Translucent pass (back-to-front sorted by squared camera distance; zero heap, zero node cap!)
-	if has_trans ~= 0 then
-		local t_idx: [64]u32
-		local t_d2:  [64]f32
-		local t_cnt: u32 = 0
-		local t_overflow: u32 = 0
-		for i in 0 ..< scene.node_bump do
-			local nd = &scene.nodes[i as usize]
-			if nd.alive ~= 0 and nd.world_visible ~= 0 and nd.mat.blend ~= bt.BLEND_OPAQUE and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
-				local rad = nd.geo.bound_radius * nd.world_max_scale
-				local wx = nd.world_mat.m[3]
-				local wy = nd.world_mat.m[7]
-				local wz = nd.world_mat.m[11]
-				if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
-					self.last_culled = self.last_culled + 1
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
+			local rad = nd.geo.bound_radius * nd.world_max_scale
+			local wx = nd.world_mat.m[3]
+			local wy = nd.world_mat.m[7]
+			local wz = nd.world_mat.m[11]
+			if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
+				self.last_culled = self.last_culled + 1
+			else
+				// Auto-spill to top-down tail of current frame's ubo_slab if > 64 visible items (ZERO artificial cap!)
+				if opq_cnt + trans_cnt >= cap then
+					if spilled_ubo ~= 0 then
+						bf.end_pass(cmd)
+						return bt.ERR_OOM
+					end
+					local avail = self.ubo_slot_bytes - self.ubo_cursor
+					local max_tail = (avail / 16) as u32
+					local new_cap = scene.node_bump
+					if new_cap > max_tail then
+						new_cap = max_tail
+					end
+					if new_cap <= cap then
+						bf.end_pass(cmd)
+						return bt.ERR_OOM
+					end
+					local new_buf = (self.ubo_slab.cpu_va + ubo_base + self.ubo_slot_bytes - (new_cap as u64) * 16) as *DrawSortItem
+					for ci in 0 ..< opq_cnt do
+						new_buf[ci as usize] = buf[ci as usize]
+					end
+					for ci in 0 ..< trans_cnt do
+						new_buf[(new_cap - 1 - ci) as usize] = buf[(cap - 1 - ci) as usize]
+					end
+					buf         = new_buf
+					cap         = new_cap
+					spilled_ubo = 1
+				end
+
+				local dx = wx - cam.pos.x
+				local dy = wy - cam.pos.y
+				local dz = wz - cam.pos.z
+				local d2 = dx * dx + dy * dy + dz * dz
+				local db: FloatBits = { f = d2 }
+				local dist_u32 = db.u
+
+				if nd.mat.blend == bt.BLEND_OPAQUE then
+					local pipe: bt.Handle
+					rc = resolve_node_pipe(self, nd, cam, ctx, use_mrt_pick, &pipe)
+					if rc ~= bt.OK then
+						bf.end_pass(cmd)
+						return rc
+					end
+					local pso_id = (pipe.id & 0xFFFF) as u64
+					local thash  = (((nd.mat.tex_table_va >> 4) ^ (nd.mat.tex_table_va >> 20)) & 0xFFFF) as u64
+					local key    = (pso_id << 48) | (thash << 32) | (dist_u32 as u64)
+					buf[opq_cnt as usize] = { key = key, node_id = i, aux = 0 }
+					opq_cnt = opq_cnt + 1
 				else
-					local dx = wx - cam.pos.x
-					local dy = wy - cam.pos.y
-					local dz = wz - cam.pos.z
-					local d2 = dx * dx + dy * dy + dz * dz
-					if t_cnt < 64 then
-						// Insertion sort descending by d2 (back-to-front)
-						local pos: u32 = t_cnt
-						while pos > 0 and t_d2[(pos - 1) as usize] < d2 do
-							t_d2[pos as usize]  = t_d2[(pos - 1) as usize]
-							t_idx[pos as usize] = t_idx[(pos - 1) as usize]
-							pos = pos - 1
-						end
-						t_d2[pos as usize]  = d2
-						t_idx[pos as usize] = i
-						t_cnt = t_cnt + 1
-					else
-						t_overflow = 1
-					end
+					local inv_dist = 0xFFFFFFFF - dist_u32
+					local key      = ((inv_dist as u64) << 32) | ((0xFFFFFFFF - i) as u64)
+					trans_cnt = trans_cnt + 1
+					buf[(cap - trans_cnt) as usize] = { key = key, node_id = i, aux = 1 }
 				end
-			end
-		end
-
-		if t_overflow == 0 then
-			for k in 0 ..< t_cnt do
-				local ni = t_idx[k as usize]
-				local nd = &scene.nodes[ni as usize]
-				local pipe = nd.mat.pipeline
-				if pipe.gen == 0 then
-					if has_ext_r ~= 0 and self.trans_pipe.gen ~= 0 then
-						pipe = self.trans_pipe
-					elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
-						pipe = self.basic_pipe
-					else
-						pipe = self.standard_pipe
-					end
-				end
-				local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, ni)
-				if ubo_va == 0 then
-					bf.end_pass(cmd)
-					return bt.ERR_OOM
-				end
-				rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
-				if rc ~= bt.OK then
-					bf.end_pass(cmd)
-					return rc
-				end
-				self.last_draws = self.last_draws + 1
-			end
-		else
-			// Uncapped deterministic descending-distance selection fallback for > 64 translucent nodes
-			local prev_d2: f32 = 1.0e38
-			local prev_id: u32 = 0xFFFFFFFF
-			while true do
-				local best_id: u32 = 0xFFFFFFFF
-				local best_d2: f32 = -1.0
-				for i in 0 ..< scene.node_bump do
-					local nd = &scene.nodes[i as usize]
-					if nd.alive ~= 0 and nd.world_visible ~= 0 and nd.mat.blend ~= bt.BLEND_OPAQUE and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
-						local rad = nd.geo.bound_radius * nd.world_max_scale
-						local wx = nd.world_mat.m[3]
-						local wy = nd.world_mat.m[7]
-						local wz = nd.world_mat.m[11]
-						if frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
-							local dx = wx - cam.pos.x
-							local dy = wy - cam.pos.y
-							local dz = wz - cam.pos.z
-							local d2 = dx * dx + dy * dy + dz * dz
-							local before_prev = (d2 < prev_d2) or (d2 == prev_d2 and i < prev_id)
-							if before_prev then
-								if best_id == 0xFFFFFFFF or d2 > best_d2 or (d2 == best_d2 and i > best_id) then
-									best_id = i
-									best_d2 = d2
-								end
-							end
-						end
-					end
-				end
-				if best_id == 0xFFFFFFFF then break end
-				prev_d2 = best_d2
-				prev_id = best_id
-				local nd = &scene.nodes[best_id as usize]
-				local pipe = nd.mat.pipeline
-				if pipe.gen == 0 then
-					if has_ext_r ~= 0 and self.trans_pipe.gen ~= 0 then
-						pipe = self.trans_pipe
-					elseif nd.mat.kind == MAT_BASIC and self.basic_pipe.gen ~= 0 then
-						pipe = self.basic_pipe
-					else
-						pipe = self.standard_pipe
-					end
-				end
-				local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, best_id)
-				if ubo_va == 0 then
-					bf.end_pass(cmd)
-					return bt.ERR_OOM
-				end
-				rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
-				if rc ~= bt.OK then
-					bf.end_pass(cmd)
-					return rc
-				end
-				self.last_draws = self.last_draws + 1
 			end
 		end
 	end
 
-	// Bare-metal escape hatch: caller can inject arbitrary raw Bifrost draws/compute mid-frame!
+	local ubo_limit = self.ubo_slot_bytes
+	if spilled_ubo ~= 0 then
+		ubo_limit = self.ubo_slot_bytes - (cap as u64) * 16
+	end
+
+	// Pass 1b: Opaque draws sorted by (pso_id << 48) | (tex_hash << 32) | front_to_back_dist_u32
+	if opq_cnt > 1 then
+		sort_draw_items(buf, opq_cnt)
+	end
+	for k in 0 ..< opq_cnt do
+		local ni = buf[k as usize].node_id
+		local nd = &scene.nodes[ni as usize]
+		local pipe: bt.Handle
+		rc = resolve_node_pipe(self, nd, cam, ctx, use_mrt_pick, &pipe)
+		if rc ~= bt.OK then
+			bf.end_pass(cmd)
+			return rc
+		end
+		local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, ubo_limit)
+		if ubo_va == 0 then
+			bf.end_pass(cmd)
+			return bt.ERR_OOM
+		end
+		rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
+		if rc ~= bt.OK then
+			bf.end_pass(cmd)
+			return rc
+		end
+		self.last_draws = self.last_draws + 1
+	end
+
+	// Pass 1c: Translucent draws sorted strictly back-to-front (strict O(T log T), zero cap!)
+	if trans_cnt > 0 then
+		local t_base = cap - trans_cnt
+		if trans_cnt > 1 then
+			sort_draw_items(&buf[t_base as usize], trans_cnt)
+		end
+		for k in 0 ..< trans_cnt do
+			local ni = buf[(t_base + k) as usize].node_id
+			local nd = &scene.nodes[ni as usize]
+			local pipe: bt.Handle
+			rc = resolve_node_pipe(self, nd, cam, ctx, use_mrt_pick, &pipe)
+			if rc ~= bt.OK then
+				bf.end_pass(cmd)
+				return rc
+			end
+			local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, ubo_limit)
+			if ubo_va == 0 then
+				bf.end_pass(cmd)
+				return bt.ERR_OOM
+			end
+			rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
+			if rc ~= bt.OK then
+				bf.end_pass(cmd)
+				return rc
+			end
+			self.last_draws = self.last_draws + 1
+		end
+	end
+
+	// Bare-metal escape hatch: caller can inject arbitrary raw Bifrost draws mid-pass!
 	if self.custom_cb ~= nil then
 		rc = self.custom_cb(cmd, self.custom_ctx)
 		if rc ~= bt.OK then
@@ -2604,7 +3544,7 @@ function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: 
 			depth_tex   = self.depth_tex,
 			depth_load  = bt.LOAD_CLEAR,
 			depth_store = bt.STORE_DISCARD,
-			clear_depth = self.clear_depth,
+			clear_depth = cdepth,
 			..0
 		}
 		p2.color[0].tex     = self.pick_tex
@@ -2613,48 +3553,84 @@ function record_scene_pass_ex(self: *Renderer, scene: *Scene, cam: *Camera, pa: 
 		p2.color[0].clear_r = 0.0
 		rc = bf.begin_pass(cmd, &p2)
 		if rc ~= bt.OK then return rc end
-		for i in 0 ..< scene.node_bump do
-			local nd = &scene.nodes[i as usize]
-			if nd.alive ~= 0 and nd.world_visible ~= 0 and nd.mat.blend == bt.BLEND_OPAQUE and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
-				local rad = nd.geo.bound_radius * nd.world_max_scale
-				local wx = nd.world_mat.m[3]
-				local wy = nd.world_mat.m[7]
-				local wz = nd.world_mat.m[11]
-				if frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
-					local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, i)
-					if ubo_va == 0 then
-						bf.end_pass(cmd)
-						return bt.ERR_OOM
-					end
-					rc = emit_node_draw(self, cmd, nd, &self.pick_pipe, ubo_va)
-					if rc ~= bt.OK then
-						bf.end_pass(cmd)
-						return rc
-					end
-				end
+		for k in 0 ..< opq_cnt do
+			local ni = buf[k as usize].node_id
+			local nd = &scene.nodes[ni as usize]
+			local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, ubo_limit)
+			if ubo_va == 0 then
+				bf.end_pass(cmd)
+				return bt.ERR_OOM
+			end
+			rc = emit_node_draw(self, cmd, nd, &self.pick_pipe, ubo_va)
+			if rc ~= bt.OK then
+				bf.end_pass(cmd)
+				return rc
 			end
 		end
 		rc = bf.end_pass(cmd)
 		if rc ~= bt.OK then return rc end
 	end
 
-	return bf.finish(cmd)
+	return bt.OK
 end
 
-// Render scene to an arbitrary offscreen Texture target (RenderTarget)
+export function Renderer.end_frame(self: *Renderer, ctx: *FrameCtx, bb: *const bt.Backbuffer): i32
+	if self == nil or self.sc == nil or ctx == nil or ctx.cmd == nil or bb == nil then
+		return bt.ERR_INVALID
+	end
+	if self.overlay_cb ~= nil then
+		local rc = self.overlay_cb(ctx.cmd, ctx.color_tex_h, self.overlay_ctx)
+		if rc ~= bt.OK then return rc end
+	end
+	local rc = bf.finish(ctx.cmd)
+	if rc ~= bt.OK then return rc end
+	rc = bf.present(self.sc, ctx.cmd, bb)
+	if rc == bt.OK then
+		self.frames_rendered = self.frames_rendered + 1
+	end
+	return rc
+end
+
+export function Renderer.end_offscreen(self: *Renderer, ctx: *FrameCtx, out_fence: *bt.Fence): i32
+	if self == nil or ctx == nil or ctx.cmd == nil or out_fence == nil then
+		return bt.ERR_INVALID
+	end
+	if self.overlay_cb ~= nil then
+		local rc = self.overlay_cb(ctx.cmd, ctx.color_tex_h, self.overlay_ctx)
+		if rc ~= bt.OK then return rc end
+	end
+	local rc = bf.finish(ctx.cmd)
+	if rc ~= bt.OK then return rc end
+	rc = bf.submit(self.dev, bt.QUEUE_GFX, ctx.cmd, out_fence)
+	if rc == bt.OK then
+		self.frames_rendered = self.frames_rendered + 1
+	end
+	return rc
+end
+
+// Render scene to an arbitrary offscreen Texture target (RenderTarget; preserves MRT/2-pass pick)
 export function Renderer.render_to_target(self: *Renderer, scene: *Scene, cam: *Camera, color_tex_h: u64, out_fence: *bt.Fence): i32
 	if self == nil or scene == nil or cam == nil or out_fence == nil then
 		return bt.ERR_INVALID
 	end
 	local cmd: bt.Cmd
-	local pa: PassArgs = { cmd = &cmd, color_tex_h = color_tex_h, rt = nil, slot = self.frames_rendered as u32, _pad0 = 0 }
-	local rc = record_scene_pass_ex(self, scene, cam, &pa)
+	local slot = self.frames_rendered as u32
+	local ubo_base: u64 = 0
+	local rc = renderer_begin_cmd_slot(self, &cmd, slot, &ubo_base)
 	if rc ~= bt.OK then return rc end
-	rc = bf.submit(self.dev, bt.QUEUE_GFX, &cmd, out_fence)
-	if rc == bt.OK then
-		self.frames_rendered = self.frames_rendered + 1
-	end
-	return rc
+	local ctx: FrameCtx = {
+		cmd         = &cmd,
+		color_tex_h = color_tex_h,
+		rt          = nil,
+		slot        = slot,
+		color_fmt   = self.color_fmt,
+		depth_fmt   = self.depth_fmt,
+		_pad0       = 0,
+		ubo_base    = ubo_base
+	}
+	rc = self:record_scene(scene, cam, &ctx)
+	if rc ~= bt.OK then return rc end
+	return self:end_offscreen(&ctx, out_fence)
 end
 
 // Offscreen render with custom viewport, depth target, and RGBA float clear color (portraits, minimaps, 3D icons)
@@ -2663,37 +3639,27 @@ export function render_to_target_ex(r: *Renderer, scene: *Scene, cam: *Camera, t
 		return bt.ERR_INVALID
 	end
 	local cmd: bt.Cmd
-	local ctex_h = pack_handle(target.color_tex.id, target.color_tex.gen)
-	local pa: PassArgs = { cmd = &cmd, color_tex_h = ctex_h, rt = target, slot = r.frames_rendered as u32, _pad0 = 0 }
-	local rc = record_scene_pass_ex(r, scene, cam, &pa)
+	local ctx: FrameCtx
+	local rc = r:begin_offscreen(&cmd, target, &ctx)
 	if rc ~= bt.OK then return rc end
-	rc = bf.submit(r.dev, bt.QUEUE_GFX, &cmd, target.out_fence)
-	if rc == bt.OK then
-		r.frames_rendered = r.frames_rendered + 1
-	end
-	return rc
+	rc = r:record_scene(scene, cam, &ctx)
+	if rc ~= bt.OK then return rc end
+	return r:end_offscreen(&ctx, target.out_fence)
 end
 
-// 1-call Three.js frame loop: acquire swapchain -> render scene -> present!
+// 1-call Bifrost Ergo frame loop: begin_frame -> record_scene -> end_frame!
 export function Renderer.render(self: *Renderer, scene: *Scene, cam: *Camera): i32
 	if self == nil or self.sc == nil or scene == nil or cam == nil then
 		return bt.ERR_INVALID
 	end
-	local bb: bt.Backbuffer
-	local rc = bf.acquire(self.sc, &bb)
-	if rc ~= bt.OK then return rc end
-
-	local ctex_h = pack_handle(bb.tex.id, bb.tex.gen)
 	local cmd: bt.Cmd
-	local pa: PassArgs = { cmd = &cmd, color_tex_h = ctex_h, rt = nil, slot = bb.slot, _pad0 = 0 }
-	rc = record_scene_pass_ex(self, scene, cam, &pa)
+	local bb: bt.Backbuffer
+	local ctx: FrameCtx
+	local rc = self:begin_frame(&cmd, &bb, &ctx)
 	if rc ~= bt.OK then return rc end
-
-	rc = bf.present(self.sc, &cmd, &bb)
-	if rc == bt.OK then
-		self.frames_rendered = self.frames_rendered + 1
-	end
-	return rc
+	rc = self:record_scene(scene, cam, &ctx)
+	if rc ~= bt.OK then return rc end
+	return self:end_frame(&ctx, &bb)
 end
 
 // Deterministic ZERO-POINTER canonical digest for VAPOR Mist / cross-arch parity!
