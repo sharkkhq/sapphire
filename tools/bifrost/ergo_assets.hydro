@@ -8,6 +8,8 @@
 
 module_version 1, 0, 0
 
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three
 import "std/json.asm" as json
 import "std/parse.asm" as prs
@@ -31,6 +33,22 @@ export const GLTF_COMP_F32:  u32 = 5126
 // ============================================================================
 // Public Descriptor & Scratch Structs (Zero Artificial Caps, <= 4 GP Args)
 // ============================================================================
+
+export struct MipTextureDesc
+	dev:         *bt.Device  // +0  Bifrost device
+	src_rgba8:   *const u8   // +8  mip 0 tightly-packed RGBA8/BGRA8 pixels (width * height * 4)
+	width:       u32         // +16 base width (>= 1)
+	height:      u32         // +20 base height (>= 1)
+	format:      u32         // +24 bt.FMT_RGBA8 (0 default), bt.FMT_RGBA8_SRGB, or bt.FMT_BGRA8
+	mip_levels:  u32         // +28 0 or bt.MIP_LEVELS_AUTO -> full chain; else explicit 1..full
+	mem_flags:   u32         // +32 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
+	filter:      u32         // +36 0 -> bt.FILTER_LINEAR_MIPMAP_LINEAR
+	wrap:        u32         // +40 0=REPEAT, 1=CLAMP
+	_pad0:       u32         // +44
+	scratch:     *u8         // +48 ping-pong scratch >= 2 * ((w>>1)*(h>>1)*4) bytes (nullable if 1 mip)
+	scratch_cap: u64         // +56 scratch byte capacity
+	out_tex:     *bt.Texture // +64 output Bifrost Texture
+end
 
 export struct CylinderDesc
 	radius_top:  f32
@@ -1791,6 +1809,101 @@ export function tex_gen_mip_rgba8(src: *const u8, src_w: u32, src_h: u32, dst: *
 				dst[dp + c] = ((sum + 2) >> 2) as u8
 			end
 		end
+	end
+	return STATUS_OK
+end
+
+// Three.js `generateMipmaps = true` analog: allocates a multi-mip Bifrost Texture, uploads mip 0,
+// generates every subsequent mip 1..N-1 with 2x2 box downsampling, and uploads every level via bf.upload_tex_mip!
+export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
+	if desc == nil or desc.dev == nil or desc.src_rgba8 == nil or desc.out_tex == nil then
+		return ERR_INVALID
+	end
+	if desc.width == 0 or desc.height == 0 then
+		return ERR_INVALID
+	end
+	local fmt: u32 = desc.format
+	if fmt == 0 then fmt = bt.FMT_RGBA8 end
+	local mem_fl: u32 = desc.mem_flags
+	if mem_fl == 0 then mem_fl = bt.MEM_UPLOAD | bt.MEM_GPU end
+	local flt: u32 = desc.filter
+	if flt == 0 then flt = bt.FILTER_LINEAR_MIPMAP_LINEAR end
+	local req_mips: u32 = desc.mip_levels
+	if req_mips == 0 then req_mips = bt.MIP_LEVELS_AUTO end
+	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, req_mips)
+
+	// Verify ping-pong scratch capacity if generating mips >= 1
+	local half_w: u32 = desc.width >> 1
+	if half_w == 0 then half_w = 1 end
+	local half_h: u32 = desc.height >> 1
+	if half_h == 0 then half_h = 1 end
+	local half_bytes: u64 = ((half_w as u64) * (half_h as u64) * 4 + 63) & 0xFFFFFFFFFFFFFFC0
+	if mips > 1 then
+		if desc.scratch == nil or desc.scratch_cap < (half_bytes * 2) then
+			return ERR_OOM
+		end
+	end
+
+	local td: bt.TextureDesc = {
+		width      = desc.width,
+		height     = desc.height,
+		depth      = 1,
+		mip_levels = mips,
+		format     = fmt,
+		mem        = mem_fl,
+		filter     = flt,
+		wrap       = desc.wrap & 1,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	if rc ~= STATUS_OK then return rc end
+
+	// Upload mip 0
+	local up: bt.TexMipUpload = {
+		src_ptr      = desc.src_rgba8 as u64,
+		src_pitch    = desc.width * 4,
+		mip_level    = 0,
+		dst_override = 0
+	}
+	rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+	if rc ~= STATUS_OK then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return rc
+	end
+
+	// Generate & upload mips 1..mips-1 via ping-pong buffers in desc.scratch
+	local cur_src: *const u8 = desc.src_rgba8
+	local cur_w: u32 = desc.width
+	local cur_h: u32 = desc.height
+	local buf_a: *u8 = desc.scratch
+	local buf_b: *u8 = ((desc.scratch as usize) + (half_bytes as usize)) as *u8
+	for m in 1 ..< mips do
+		local dst_buf: *u8 = buf_a
+		if (m & 1) == 0 then dst_buf = buf_b end
+		rc = tex_gen_mip_rgba8(cur_src, cur_w, cur_h, dst_buf)
+		if rc ~= STATUS_OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return rc
+		end
+		local nw: u32 = cur_w >> 1
+		if nw == 0 then nw = 1 end
+		local nh: u32 = cur_h >> 1
+		if nh == 0 then nh = 1 end
+		up = {
+			src_ptr      = dst_buf as u64,
+			src_pitch    = nw * 4,
+			mip_level    = m,
+			dst_override = 0
+		}
+		rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+		if rc ~= STATUS_OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return rc
+		end
+		cur_src = dst_buf as *const u8
+		cur_w = nw
+		cur_h = nh
 	end
 	return STATUS_OK
 end

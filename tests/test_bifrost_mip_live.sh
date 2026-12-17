@@ -21,9 +21,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/mip_rt.hydro" <<'EOF'
 import "std/mem.asm" as smem
+import "std/gfx/tex.asm" as tex
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/scene.asm" as sc
+import "std/bifrost/ergo_assets.asm" as ast
+import "std/bifrost/ergo_pack.asm" as epack
 
 export struct MipShaders
 	vs: bt.Program
@@ -46,6 +50,8 @@ export struct MipReport
 	aniso_16x:  u32      // 8:1 oblique with 16x aniso (expects mip 0 = Red)
 	bc1_mip:    [4]u32   // BC1 mips 0, 2, 5, 6
 	npot_mip:   [4]u32   // NPOT 96x48 mips 0, 2, 4, 6
+	ergo_auto:  u32      // ast.tex_create_mipmapped 32x32 checker -> mip 5 purple
+	pack_mip:   [3]u32   // epack.TEX_MIP_ALL 3-mip TEX1 -> mips 0(R), 1(G), 2(B)
 	d32_guard:  i32      // expected ERR_UNSUPPORTED
 	rt_guard:   i32      // expected ERR_UNSUPPORTED
 	res_alive:  u32
@@ -245,6 +251,87 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	end
 	if upload_rgba_chain(dev, &tex_npot, scratch) ~= bt.OK then out.err_code = 24; return 24 end
 
+	// 4b. Ergo Three.js `ast.tex_create_mipmapped` on a 32x32 Red/Blue checkerboard -> mip 5 (1x1) averages to Purple (128,0,128)!
+	local chk_src = (arena + 0x060000) as *u8
+	local chk_sc  = (arena + 0x070000) as *u8
+	if ast.tex_gen_checkerboard(chk_src, 32, 1, 0xFFFF0000FF0000FF) ~= bt.OK then out.err_code = 241; return 241 end
+	local tex_auto: bt.Texture = { ..0 }
+	local mtd: ast.MipTextureDesc = {
+		dev         = dev,
+		src_rgba8   = chk_src as *const u8,
+		width       = 32,
+		height      = 32,
+		format      = bt.FMT_RGBA8,
+		mip_levels  = bt.MIP_LEVELS_AUTO,
+		mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		filter      = bt.FILTER_LINEAR_MIPMAP_LINEAR,
+		wrap        = 0,
+		_pad0       = 0,
+		scratch     = chk_sc,
+		scratch_cap = 32768,
+		out_tex     = &tex_auto
+	}
+	if ast.tex_create_mipmapped(&mtd) ~= bt.OK then out.err_code = 242; return 242 end
+	if tex_auto.mip_levels ~= 6 then out.err_code = 243; return 243 end
+
+	// 4c. Ergo `epack.TEX_MIP_ALL` full-chain TEX1 streaming: encode 3-mip 32x32 RGBA8 TEX1 (R, G, B) & load ALL mips in 1 call!
+	local tex1_dst = (arena + 0x080000) as *u8
+	local b3_sc    = (arena + 0x090000) as *u8
+	local pack_sc  = (arena + 0x0A0000) as *u8
+	local m0_buf   = (arena + 0x0C0000) as *u8
+	local m1_buf   = (arena + 0x0C2000) as *u8
+	local m2_buf   = (arena + 0x0C3000) as *u8
+	fill_solid_rgba(m0_buf, 32, 32, 0xFF0000FF) // Red
+	fill_solid_rgba(m1_buf, 16, 16, 0xFF00FF00) // Green
+	fill_solid_rgba(m2_buf,  8,  8, 0xFFFF0000) // Blue
+	local eopts: tex.TexEncodeOpts
+	local _z0 = smem.zero((&eopts) as *u8, sizeof(tex.TexEncodeOpts))
+	eopts.pixel_format    = tex.TEX_FMT_RGBA8
+	eopts.dimension       = tex.TEX_DIM_2D
+	eopts.color_space     = tex.TEX_CS_LINEAR
+	eopts.mip_count       = 3
+	eopts.tail_mip_count  = 1
+	eopts.wrap_u          = tex.TEX_WRAP_REPEAT
+	eopts.wrap_v          = tex.TEX_WRAP_REPEAT
+	eopts.wrap_w          = tex.TEX_WRAP_REPEAT
+	eopts.max_aniso       = 1
+	eopts.page_shift      = 12
+	eopts.flags           = tex.TEX_F_TAIL_STREAMABLE
+	eopts.width           = 32
+	eopts.height          = 32
+	eopts.depth_or_layers = 1
+	local minps: [3]tex.TexMipInput
+	local _z1 = smem.zero((&minps[0]) as *u8, sizeof(tex.TexMipInput) * 3)
+	minps[0].data = m0_buf as *const u8; minps[0].len = 32 * 32 * 4; minps[0].compression = tex.TEX_COMP_NONE
+	minps[1].data = m1_buf as *const u8; minps[1].len = 16 * 16 * 4; minps[1].compression = tex.TEX_COMP_NONE
+	minps[2].data = m2_buf as *const u8; minps[2].len =  8 *  8 * 4; minps[2].compression = tex.TEX_COMP_NONE
+	local tex1_len: usize = 0
+	local ereq: tex.TexEncodeReq = {
+		opts         = &eopts,
+		mips         = &minps[0],
+		dst          = tex1_dst,
+		dst_cap      = 65536,
+		b3_scratch   = b3_sc,
+		comp_scratch = nil,
+		comp_cap     = 0,
+		out_bytes    = &tex1_len
+	}
+	if tex.encode(&ereq) ~= tex.OK then out.err_code = 248; return 248 end
+	local tex_pack: bt.Texture = { ..0 }
+	local tud: epack.TexUploadDesc = {
+		dev         = dev,
+		tex_buf     = tex1_dst as *const u8,
+		tex_len     = tex1_len as u64,
+		mip_level   = epack.TEX_MIP_ALL,
+		mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		scratch     = pack_sc,
+		scratch_cap = 131072,
+		out_tex     = &tex_pack,
+		out_hdr     = nil
+	}
+	if epack.tex_load_memory(&tud) ~= bt.OK then out.err_code = 249; return 249 end
+	if tex_pack.mip_levels ~= 3 then out.err_code = 250; return 250 end
+
 	// 5. Create graphics pipeline (vb_stride = 16: x, y, u, v)
 	local pipe: bt.Handle = { id = 0, gen = 0 }
 	st.gd = {
@@ -270,9 +357,10 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local tbl_slab: bt.Slab = { ..0 }
 	if bf.alloc_slab(dev, 4096, bt.MEM_UPLOAD | bt.MEM_GPU, &tbl_slab) ~= bt.OK then out.err_code = 27; return 27 end
 
-	// Write 5 descriptor tables (each at offset i*256)
-	local tbl_bufs: [5]bt.Buffer
+	// Write 7 descriptor tables (each at offset i*256), exercising Three.js `sc.Texture2D` on slots 2, 5, 6!
+	local tbl_bufs: [7]bt.Buffer
 	local bind: bt.TexBinding = { ..0 }
+	local t2d: sc.Texture2D = { ..0 }
 
 	bf.slice_buffer(&tbl_slab, 0, 256, &tbl_bufs[0])
 	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
@@ -282,9 +370,11 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR, wrap = 0 }
 	if bf.write_tex_table(dev, &tbl_bufs[1], &bind, 1) ~= bt.OK then out.err_code = 29; return 29 end
 
+	// Slot 2 via Three.js-analog `sc.Texture2D` + `sc.texture2d_bind_table` with anisotropy = 16!
 	bf.slice_buffer(&tbl_slab, 512, 256, &tbl_bufs[2])
-	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR | bt.FILTER_ANISO_16X, wrap = 0 }
-	if bf.write_tex_table(dev, &tbl_bufs[2], &bind, 1) ~= bt.OK then out.err_code = 30; return 30 end
+	sc.texture2d_init(&tex_rgba, &t2d)
+	t2d.anisotropy = 16
+	if sc.texture2d_bind_table(dev, &tbl_bufs[2], &t2d, 1) ~= bt.OK then out.err_code = 30; return 30 end
 
 	bf.slice_buffer(&tbl_slab, 768, 256, &tbl_bufs[3])
 	if has_bcn then
@@ -295,6 +385,18 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	bf.slice_buffer(&tbl_slab, 1024, 256, &tbl_bufs[4])
 	bind = { tex = (&tex_npot) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
 	if bf.write_tex_table(dev, &tbl_bufs[4], &bind, 1) ~= bt.OK then out.err_code = 32; return 32 end
+
+	// Slot 5: Ergo `ast.tex_create_mipmapped` via `sc.Texture2D`
+	bf.slice_buffer(&tbl_slab, 1280, 256, &tbl_bufs[5])
+	sc.texture2d_init(&tex_auto, &t2d)
+	t2d.min_filter = sc.LINEAR_MIPMAP_NEAREST_FILTER
+	if sc.texture2d_bind_table(dev, &tbl_bufs[5], &t2d, 1) ~= bt.OK then out.err_code = 321; return 321 end
+
+	// Slot 6: Ergo `epack.TEX_MIP_ALL` via `sc.Texture2D`
+	bf.slice_buffer(&tbl_slab, 1536, 256, &tbl_bufs[6])
+	sc.texture2d_init(&tex_pack, &t2d)
+	t2d.min_filter = sc.LINEAR_MIPMAP_NEAREST_FILTER
+	if sc.texture2d_bind_table(dev, &tbl_bufs[6], &t2d, 1) ~= bt.OK then out.err_code = 322; return 322 end
 
 	// Build 18 test quads (32x32 pixel cells in 256x256 RT):
 	// Row 0 (y=0..32): RGBA8 mips 0..6 (cells 0..6), Trilinear LOD=0.5 (cell 7)
@@ -322,6 +424,13 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	write_cell32(verts, 90,  32.0, 96.0,  1.33333337,  2.66666675) // q15: NPOT mip 2 (Blue)
 	write_cell32(verts, 96,  64.0, 96.0,  5.33333349, 10.66666698) // q16: NPOT mip 4 (Cyan)
 	write_cell32(verts, 102, 96.0, 96.0, 21.33333397, 42.66666794) // q17: NPOT mip 6 (White)
+
+	// Row 4 (y=128..160): Ergo `ast.tex_create_mipmapped` (32x32 @ LOD 5 -> Purple, cell 0) +
+	//                     Ergo `epack.TEX_MIP_ALL` (32x32 @ LOD 0, 1, 2 -> Red, Green, Blue, cells 1..3)
+	write_cell32(verts, 108,  0.0, 128.0, 32.0, 32.0) // q18: tex_auto mip 5 (Purple)
+	write_cell32(verts, 114, 32.0, 128.0,  1.0,  1.0) // q19: tex_pack mip 0 (Red)
+	write_cell32(verts, 120, 64.0, 128.0,  2.0,  2.0) // q20: tex_pack mip 1 (Green)
+	write_cell32(verts, 126, 96.0, 128.0,  4.0,  4.0) // q21: tex_pack mip 2 (Blue)
 
 	// 7. Guardrail (AMD): begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
 	if bf.begin(dev, &st.cmd, &ib_buf) ~= bt.OK then out.err_code = 33; return 33 end
@@ -376,6 +485,14 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	dr.vb_va = vb_buf.gpu_va + (84 * 16); dr.count = 24; dr.tex_table_va = tbl_bufs[4].gpu_va
 	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 48; return 48 end
 
+	// Draw Ergo tex_create_mipmapped @ LOD 5 (slot 5, verts 108..114)
+	dr.vb_va = vb_buf.gpu_va + (108 * 16); dr.count = 6; dr.tex_table_va = tbl_bufs[5].gpu_va
+	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 481; return 481 end
+
+	// Draw Ergo epack.TEX_MIP_ALL mips 0, 1, 2 (slot 6, verts 114..132)
+	dr.vb_va = vb_buf.gpu_va + (114 * 16); dr.count = 18; dr.tex_table_va = tbl_bufs[6].gpu_va
+	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 482; return 482 end
+
 	if bf.end_pass(&st.cmd) ~= bt.OK then out.err_code = 49; return 49 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 50; return 50 end
 	if bf.finish(&st.cmd) ~= bt.OK then out.err_code = 51; return 51 end
@@ -393,12 +510,18 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 		out.bc1_mip[i as usize]  = sample_rt_px(rt.cpu_va, rt.pitch, ((i as u32) * 32) + 16,  80)
 		out.npot_mip[i as usize] = sample_rt_px(rt.cpu_va, rt.pitch, ((i as u32) * 32) + 16, 112)
 	end
+	out.ergo_auto   = sample_rt_px(rt.cpu_va, rt.pitch,  16, 144)
+	out.pack_mip[0] = sample_rt_px(rt.cpu_va, rt.pitch,  48, 144)
+	out.pack_mip[1] = sample_rt_px(rt.cpu_va, rt.pitch,  80, 144)
+	out.pack_mip[2] = sample_rt_px(rt.cpu_va, rt.pitch, 112, 144)
 
 	// 10. Full teardown before checking pixel assertions (always leaves RES_ALIVE == 0!)
 	bf.free_slab(dev, &tbl_slab)
 	bf.free_slab(dev, &vb_slab)
 	bf.free_slab(dev, &ib_slab)
 	bf.free_pipeline(dev, pipe_h)
+	bf.free_texture(dev, &tex_pack)
+	bf.free_texture(dev, &tex_auto)
 	bf.free_texture(dev, &tex_npot)
 	if has_bcn then
 		bf.free_texture(dev, &tex_bc1)
@@ -442,6 +565,12 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if not check_rgb(out.npot_mip[2], LO, HI, HI) then out.err_code = 76; return 76 end
 	if not check_rgb(out.npot_mip[3], HI, HI, HI) then out.err_code = 77; return 77 end
 
+	// Ergo Three.js `tex_create_mipmapped` (Red+Blue checker -> Purple @ mip 5) + `TEX_MIP_ALL` (R, G, B)
+	if not check_rgb(out.ergo_auto,   MID, LO, MID) then out.err_code = 78; return 78 end
+	if not check_rgb(out.pack_mip[0], HI,  LO, LO)  then out.err_code = 79; return 79 end
+	if not check_rgb(out.pack_mip[1], LO,  HI, LO)  then out.err_code = 80; return 80 end
+	if not check_rgb(out.pack_mip[2], LO,  LO, HI)  then out.err_code = 81; return 81 end
+
 	return 0
 end
 
@@ -479,6 +608,7 @@ import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/ergo.asm" as ergo
 import "$TMP/mip_rt.asm" as rt
 
 org 0x400000
@@ -705,6 +835,14 @@ emit lnx.text
 emit osproc.text
 emit fmt.text
 emit bfa.core
+emit bf.swapchain
+emit ergo.core
+emit ergo.ui2d
+emit ergo.post
+emit ergo.anim
+emit ergo.assets
+emit ergo.pack_deps
+emit ergo.pack
 emit rt.text
 
 s_m0:   byte "RGBA_MIP0=0x"
@@ -752,7 +890,7 @@ text_end:
 
 align 4096
 test_arena:
-bss_end = test_arena + 0x100000
+bss_end = test_arena + 0x200000
 EOF
 
 run_gpu_target() {
@@ -792,6 +930,7 @@ import "std/gpu/cpu/abi.asm" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/ergo.asm" as ergo
 import "$TMP/mip_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -1038,6 +1177,14 @@ emit lnx.text
 emit osproc.text
 emit fmt.text
 emit bfa.core
+emit bf.swapchain
+emit ergo.core
+emit ergo.ui2d
+emit ergo.post
+emit ergo.anim
+emit ergo.assets
+emit ergo.pack_deps
+emit ergo.pack
 emit rt.text
 
 s_m0:   byte "RGBA_MIP0=0x"

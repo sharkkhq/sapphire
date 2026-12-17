@@ -87,6 +87,10 @@ alias render_to_target_ex      = sc.render_to_target_ex
 alias pso_cache_init           = sc.pso_cache_init
 alias pso_cache_get_or_create  = sc.pso_cache_get_or_create
 alias pso_cache_destroy        = sc.pso_cache_destroy
+alias aniso_to_filter_bits     = sc.aniso_to_filter_bits
+alias texture2d_init           = sc.texture2d_init
+alias texture2d_to_binding     = sc.texture2d_to_binding
+alias texture2d_bind_table     = sc.texture2d_bind_table
 
 // ---- Zero-Byte Re-Exports: UI2D Batcher ----
 alias ui_init                  = ui.init
@@ -172,6 +176,7 @@ alias obj_load_geometry        = ast.obj_load_geometry
 alias glb_load_scene           = ast.glb_load_scene
 alias tex_gen_checkerboard     = ast.tex_gen_checkerboard
 alias tex_gen_mip_rgba8        = ast.tex_gen_mip_rgba8
+alias tex_create_mipmapped     = ast.tex_create_mipmapped
 
 // ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL Loader ----
 alias pack_open_single         = pack.pack_open_single

@@ -257,6 +257,27 @@ export struct Material
 end
 const assert(sizeof(Material) == 72)
 
+// Three.js-analog Texture2D filter/wrap constants & sampler descriptor (32 bytes)
+export const NEAREST_FILTER:                u32 = bt.FILTER_NEAREST
+export const LINEAR_FILTER:                 u32 = bt.FILTER_LINEAR
+export const NEAREST_MIPMAP_NEAREST_FILTER: u32 = bt.FILTER_NEAREST_MIPMAP_NEAREST
+export const LINEAR_MIPMAP_NEAREST_FILTER:  u32 = bt.FILTER_LINEAR_MIPMAP_NEAREST
+export const NEAREST_MIPMAP_LINEAR_FILTER:  u32 = bt.FILTER_NEAREST_MIPMAP_LINEAR
+export const LINEAR_MIPMAP_LINEAR_FILTER:   u32 = bt.FILTER_LINEAR_MIPMAP_LINEAR
+export const REPEAT_WRAPPING:               u32 = 0
+export const CLAMP_TO_EDGE_WRAPPING:        u32 = 1
+
+export struct Texture2D
+	tex:              *const bt.Texture // +0  underlying Bifrost Texture
+	min_filter:       u32               // +8  NEAREST/LINEAR[_MIPMAP_NEAREST|_MIPMAP_LINEAR]_FILTER
+	mag_filter:       u32               // +12 NEAREST_FILTER or LINEAR_FILTER
+	wrap:             u32               // +16 REPEAT_WRAPPING or CLAMP_TO_EDGE_WRAPPING
+	anisotropy:       u32               // +20 1, 2, 4, 8, or 16 (clamped to 1..16)
+	generate_mipmaps: u32               // +24 1 = mipmapped (Three.js default), 0 = base level only
+	_pad0:            u32               // +28
+end
+const assert(sizeof(Texture2D) == 32)
+
 export struct Light
 	kind:        u32
 	color_hex:   u32
@@ -3687,6 +3708,96 @@ export function Renderer.snap_hash(self: *const Renderer, scene: *const Scene): 
 		end
 	end
 	return h
+end
+
+export function aniso_to_filter_bits(anisotropy: u32): u32
+	if anisotropy >= 16 then
+		return bt.FILTER_ANISO_16X
+	elseif anisotropy >= 8 then
+		return bt.FILTER_ANISO_8X
+	elseif anisotropy >= 4 then
+		return bt.FILTER_ANISO_4X
+	elseif anisotropy >= 2 then
+		return bt.FILTER_ANISO_2X
+	end
+	return 0
+end
+
+export function texture2d_init(tex: *const bt.Texture, out: *Texture2D)
+	if out == nil then return end
+	local min_f: u32 = LINEAR_FILTER
+	local gen_m: u32 = 0
+	if tex ~= nil and tex.mip_levels > 1 then
+		min_f = LINEAR_MIPMAP_LINEAR_FILTER
+		gen_m = 1
+	end
+	out.* = {
+		tex              = tex,
+		min_filter       = min_f,
+		mag_filter       = LINEAR_FILTER,
+		wrap             = REPEAT_WRAPPING,
+		anisotropy       = 1,
+		generate_mipmaps = gen_m,
+		_pad0            = 0
+	}
+end
+
+export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
+	if t == nil or out == nil then return end
+	local flt: u32 = t.min_filter & 0x0D // bit0=MIN, bits[3:2]=MIP_FILTER
+	if t.generate_mipmaps == 0 then
+		flt = flt & 1 // force MIP_NONE when generate_mipmaps == 0
+	end
+	local min_b: u32 = flt & 1
+	local mag_b: u32 = t.mag_filter & 1
+	if mag_b ~= min_b then
+		if mag_b ~= 0 then
+			flt = flt | bt.FILTER_MAG_LINEAR
+		else
+			flt = flt | bt.FILTER_MAG_NEAREST
+		end
+	end
+	flt = flt | aniso_to_filter_bits(t.anisotropy)
+	out.* = {
+		tex    = (t.tex as u64),
+		filter = flt,
+		wrap   = t.wrap & 1
+	}
+end
+
+// Zero-cap Texture2D[] -> hardware descriptor table binder (chunks of 16, works on ALL Bifrost backends!)
+export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.Buffer, textures: *const Texture2D, count: u32): i32
+	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
+	if count == 0 then return bt.OK end
+	if textures == nil then return bt.ERR_INVALID end
+	local stride: u64 = 48
+	if dev.kind == 7 then // bt.BackendKind.ADRENO
+		stride = 32
+	end
+	local binds: [16]bt.TexBinding
+	local off_idx: u32 = 0
+	while off_idx < count do
+		local batch: u32 = count - off_idx
+		if batch > 16 then batch = 16 end
+		for i in 0 ..< batch do
+			texture2d_to_binding(&textures[(off_idx + i) as usize], &binds[i as usize])
+		end
+		local byte_off: u64 = (off_idx as u64) * stride
+		if byte_off >= dst_buf.size then return bt.ERR_OVERFLOW end
+		local sub: bt.Buffer = {
+			gpu_va = dst_buf.gpu_va + byte_off,
+			cpu_va = dst_buf.cpu_va + byte_off,
+			size   = dst_buf.size - byte_off,
+			offset = dst_buf.offset + byte_off,
+			handle = dst_buf.handle,
+			mem    = dst_buf.mem,
+			_pad0  = 0
+		}
+		local rc = bf.write_tex_table(dev, &sub, &binds[0], batch)
+		if rc ~= bt.OK then return rc end
+		off_idx = off_idx + batch
+	end
+	return bt.OK
 end
 
 end
