@@ -2235,7 +2235,7 @@ if_abi sysv_x64
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64, mips: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2292,46 +2292,73 @@ if_abi sysv_x64
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
-				a0:32 = t0:32
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
+
+				a0:32 = mem32[desc + bt.TextureDesc.format]
 				invoke core.format_bpp
 				if r0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
 				pitch:32 = r0:32
-				a0:32 = mem32[desc + bt.TextureDesc.format]
-				invoke core.format_is_block4x4
-				if r0:32 ~= 0 then
-					// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
-					t0:32 = mem32[desc + bt.TextureDesc.width]
-					t0 += 3
-					t0 >>= 2
-					pitch *= t0
-					pitch += 255
-					pitch &= -256
-					t1:32 = mem32[desc + bt.TextureDesc.height]
-					t1 += 3
-					t1 >>= 2
-					t0 = pitch
-					t0 *= t1
-					mem64[stack + frame.total] = t0
-				else
-					// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
-					a0:32 = pitch:32
-					a1 = pm4v.SW_LINEAR
-					t0:32 = mem32[desc + bt.TextureDesc.format]
-					if t0:32 == bt.Format.D32F then
-						a1 = pm4v.SW_64KB_Z
+				t0:32 = mem32[stack + frame.mips]
+				if t0:32 >u 1 then
+					t1:32 = mem32[desc + bt.TextureDesc.format]
+					if t1:32 == bt.Format.D32F then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
 					end
-					a2:32 = mem32[desc + bt.TextureDesc.width]
-					a3:32 = mem32[desc + bt.TextureDesc.height]
-					invoke pm4v.surface_layout
+					// GFX10.3 SW_4KB_S tiled multi-mip allocation (supports RGBA8, HDR, R8, BC1..BC7, NPOT!)
+					a0:32 = t1:32
+					a1:32 = mem32[desc + bt.TextureDesc.width]
+					a2:32 = mem32[desc + bt.TextureDesc.height]
+					a3:32 = t0:32
+					invoke core.amd_sw4kb_s_total_bytes
 					if r0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					pitch := r0
-					mem64[stack + frame.total] = r1
+					mem64[stack + frame.total] = r0
+					pitch = 0
+				else
+					a0:32 = mem32[desc + bt.TextureDesc.format]
+					invoke core.format_is_block4x4
+					if r0:32 ~= 0 then
+						// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
+						t0:32 = mem32[desc + bt.TextureDesc.width]
+						t0 += 3
+						t0 >>= 2
+						pitch *= t0
+						pitch += 255
+						pitch &= -256
+						t1:32 = mem32[desc + bt.TextureDesc.height]
+						t1 += 3
+						t1 >>= 2
+						t0 = pitch
+						t0 *= t1
+						mem64[stack + frame.total] = t0
+					else
+						// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
+						a0:32 = pitch:32
+						a1 = pm4v.SW_LINEAR
+						t0:32 = mem32[desc + bt.TextureDesc.format]
+						if t0:32 == bt.Format.D32F then
+							a1 = pm4v.SW_64KB_Z
+						end
+						a2:32 = mem32[desc + bt.TextureDesc.width]
+						a3:32 = mem32[desc + bt.TextureDesc.height]
+						invoke pm4v.surface_layout
+						if r0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						pitch := r0
+						mem64[stack + frame.total] = r1
+					end
 				end
 
 				t1 = mem64[desc + bt.TextureDesc.slab]
@@ -2357,7 +2384,12 @@ if_abi sysv_x64
 					if r0:32 == bt.Format.D32F then
 						t0 &= 0xffff
 					else
-						t0 &= 0xff
+						r0:32 = mem32[stack + frame.mips]
+						if r0:32 >u 1 then
+							t0 &= 0xfff // 4 KiB aligned for SW_4KB_S!
+						else
+							t0 &= 0xff
+						end
 					end
 					if t0 ~= 0 then
 						r0 = bt.Status.INVALID
@@ -2397,7 +2429,7 @@ if_abi sysv_x64
 				mem32[out + bt.Texture.format] = t0:32
 				t0:32 = mem32[desc + bt.TextureDesc.mem]
 				mem32[out + bt.Texture.mem] = t0:32
-				t0 = 1
+				t0:32 = mem32[stack + frame.mips]
 				mem32[out + bt.Texture.mip_levels] = t0:32
 
 				a0 := st
@@ -2405,6 +2437,10 @@ if_abi sysv_x64
 				a2 = bt.ResKind.TEXTURE
 				invoke core.table_get
 				if r0 ~= 0 then
+					t0:32 = mem32[stack + frame.mips]
+					t0:32 <<= 8
+					t0:32 |= 1
+					mem32[r0 + bt.ResSlot.flags] = t0:32
 					t0 = mem64[out + bt.Texture.gpu_va]
 					mem64[r0 + bt.ResSlot.va] = t0
 					t0 = mem64[out + bt.Texture.cpu_va]
@@ -3182,6 +3218,12 @@ if_abi sysv_x64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0:32 = mem32[r0 + bt.ResSlot.flags]
+					t0:32 >>= 8
+					if t0:32 >u 1 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0 = mem64[r0 + bt.ResSlot.aux0]
 					t0 >>= 32
 					mem32[st + AmdState.pass_export_bo] = t0:32
@@ -3229,6 +3271,12 @@ if_abi sysv_x64
 						invoke core.table_get
 						if r0 == 0 then
 							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0:32 = mem32[r0 + bt.ResSlot.flags]
+						t0:32 >>= 8
+						if t0:32 >u 1 then
+							r0 = bt.Status.UNSUPPORTED
 							goto .done
 						end
 						t1 = idx
