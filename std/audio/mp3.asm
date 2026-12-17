@@ -22,6 +22,7 @@ _IN_BUF_CAP         = 8192
 _RES_MAX_HIST       = 4096
 _RES_CAP            = 6144
 _MAX_SCAN_BYTES     = 65536
+_MP3_DECODER_DELAY  = 529
 
 // Scratch offsets
 _SCR_IN_BUF         = 0        // 8192 bytes: input read-ahead buffer
@@ -4892,7 +4893,9 @@ open:
 					a1 >>= 4
 					tmp0 |= a1 // encoder_delay
 					mem32[sv_dec + Mp3Decoder.encoder_delay] = tmp0:32
-					mem32[sv_dec + Mp3Decoder.skip_frames] = tmp0:32
+					a1 = tmp0
+					a1 += _MP3_DECODER_DELAY
+					mem32[sv_dec + Mp3Decoder.skip_frames] = a1:32
 					tmp1 &= 15
 					tmp1 <<= 8
 					a1 = mem8[a0 + 2]
@@ -5028,6 +5031,20 @@ read_f32:
 			sv_fb = mem32[sv_dec + Mp3Decoder.channels]
 			sv_fb <<= 2 // frame_bytes (f32 * channels)
 
+			// Clamp to total_frames if known (trims trailing encoder_padding)
+			tmp0 = mem64[sv_dec + Mp3Decoder.info + at.StreamInfo.total_frames]
+			if tmp0 >u 0 then
+				tmp1 = mem64[sv_dec + Mp3Decoder.cur_frame]
+				if tmp1 >=u tmp0 then
+					res = 0
+					goto .done
+				end
+				tmp0 -= tmp1
+				if sv_rem >u tmp0 then
+					sv_rem = tmp0
+				end
+			end
+
 			while sv_rem >u 0 do
 				tmp0 = mem32[sv_dec + Mp3Decoder.pcm_pos]
 				tmp1 = mem32[sv_dec + Mp3Decoder.pcm_len]
@@ -5121,6 +5138,20 @@ read_i16:
 			sv_rem = a2
 			sv_done = 0
 			sv_ch = mem32[sv_dec + Mp3Decoder.channels]
+
+			// Clamp to total_frames if known (trims trailing encoder_padding)
+			tmp0 = mem64[sv_dec + Mp3Decoder.info + at.StreamInfo.total_frames]
+			if tmp0 >u 0 then
+				tmp1 = mem64[sv_dec + Mp3Decoder.cur_frame]
+				if tmp1 >=u tmp0 then
+					res = 0
+					goto .done
+				end
+				tmp0 -= tmp1
+				if sv_rem >u tmp0 then
+					sv_rem = tmp0
+				end
+			end
 
 			while sv_rem >u 0 do
 				tmp0 = mem32[sv_dec + Mp3Decoder.pcm_pos]
@@ -5225,6 +5256,11 @@ seek:
 			if sv_fidx == 0 then
 				sv_off = mem64[sv_dec + Mp3Decoder.first_frame_off]
 				sv_skip = mem32[sv_dec + Mp3Decoder.encoder_delay]
+				tmp0 = mem32[sv_dec + Mp3Decoder.encoder_padding]
+				tmp0 |= sv_skip
+				if tmp0 ~= 0 then
+					sv_skip += _MP3_DECODER_DELAY
+				end
 			else
 				// Check Xing TOC seek
 				tmp0 = mem32[sv_dec + Mp3Decoder.has_toc]
@@ -5262,6 +5298,12 @@ seek:
 								end
 							end
 							sv_skip = 0
+							tmp0 = mem32[sv_dec + Mp3Decoder.encoder_delay]
+							tmp1 = mem32[sv_dec + Mp3Decoder.encoder_padding]
+							tmp0 |= tmp1
+							if tmp0 ~= 0 then
+								sv_skip = _MP3_DECODER_DELAY
+							end
 							goto .do_seek
 						end
 					end
@@ -5279,15 +5321,24 @@ seek:
 				end
 				sv_off = res // avg_frame_bytes
 
-				// mp3_frame = sv_fidx / spf; rem = sv_fidx % spf
+				// target_raw = sv_fidx + (gapless ? encoder_delay + _MP3_DECODER_DELAY : 0)
 				a0 = sv_fidx
+				tmp0 = mem32[sv_dec + Mp3Decoder.encoder_delay]
+				tmp1 = mem32[sv_dec + Mp3Decoder.encoder_padding]
+				tmp1 |= tmp0
+				if tmp1 ~= 0 then
+					a0 += tmp0
+					a0 += _MP3_DECODER_DELAY
+				end
+				sv_skip = a0
+
+				// mp3_frame = target_raw / spf; rem = target_raw % spf
 				a1 = mem32[sv_dec + Mp3Decoder.spf]
 				invoke _udiv64
 				tmp0 = res // target mp3 frame
 				tmp1 = tmp0
 				a0 = mem32[sv_dec + Mp3Decoder.spf]
 				tmp1 *= a0
-				sv_skip = sv_fidx
 				sv_skip -= tmp1 // sub-frame remainder
 
 				// Pre-roll 2 MP3 frames for bit reservoir priming

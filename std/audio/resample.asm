@@ -18,8 +18,8 @@ _F32_ONE      = 0x3F800000
 _F32_INF_BITS = 0x7F800000
 _F32_SIGN_BIT = 0x80000000
 
-_F64_0P08     = 0x3FB47AE147AE147B
-_F64_0P42     = 0x3FDAE147AE147AE1
+_F64_0P16     = 0x3FC47AE147AE147B
+_F64_0P34     = 0x3FD5C28F5C28F5C3
 _F64_0P95     = 0x3FEE666666666666
 _F64_THREE    = 0x4008000000000000
 _F64_FOUR     = 0x4010000000000000
@@ -31,6 +31,17 @@ _F64_EPS      = 0x3E7AD7F29ABCAF48
 
 _WEIGHT_TILE  = 64
 _MAX_TAPS_U32 = 0x7FFFFFFE
+
+// Sinc + Blackman 2-step Chebyshev recurrence state (9 u64s = 72 bytes)
+_SS_X         = 0
+_SS_THETA     = 8
+_SS_DTHETA    = 16
+_SS_TWO_CD    = 24
+_SS_S_CURR    = 32
+_SS_S_NEXT    = 40
+_SS_TWO_CA    = 48
+_SS_C_CURR    = 56
+_SS_C_NEXT    = 64
 
 // ---- Public Contracts ----
 
@@ -84,7 +95,7 @@ contract process_f32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 896
+	stack_max 1024
 	stack_net 0
 end
 
@@ -131,11 +142,19 @@ contract _compute_cutoff_ratio
 	stack_net 0
 end
 
-contract _sinc_weight
+contract _sinc_state_init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 160
+	stack_net 0
+end
+
+contract _sinc_state_next
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 128
+	stack_max 0
 	stack_net 0
 end
 
@@ -237,109 +256,223 @@ _compute_cutoff_ratio:
 		ret
 	end
 
-// _sinc_weight(k: u64, taps: u64, frac_f64: u64, cutoff_f64: u64) -> weight_f64: u64
-// Computes sinc(pi * cutoff * x) * Blackman(u), where:
-//   x = k - (taps/2 - 1) - frac
-//   u = (k + (1 - frac)) / taps
+// _sinc_state_init(st: *u64, taps: u64, frac_f64: u64, cutoff_f64: u64)
+// Initializes the O(1)-trig Chebyshev 2-step recurrence for Blackman-windowed sinc weights:
+//   x_k    = k - (taps/2 - 1) - frac,  theta_k = pi * cutoff * x_k
+//   ang1_k = 2 * pi * (k + (1 - frac)) / taps
 align 16
-_sinc_weight:
+_sinc_state_init:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let sv_k @ abi.s0, sv_taps @ abi.s1, sv_frac @ abi.s2, sv_cut @ abi.s3, sv_tmp @ abi.s4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let sv_st @ abi.s0, sv_taps @ abi.s1, sv_frac @ abi.s2, sv_cut @ abi.s3, sv_tmp @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sinc_val: u64, ang1: u64, w_acc: u64), align 16
-			sv_k = a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, theta0: u64, dang1: u64, ang1_0: u64), align 16
+			sv_st = a0
 			sv_taps = a1
 			sv_frac = a2
 			sv_cut = a3
 
-			// x = f64(i64(k) - i64(taps/2 - 1)) - frac
+			// x_0 = f64(-(i64(taps/2 - 1))) - frac
 			t0 = sv_taps
 			t0 >>= 1
 			t0 -= 1
-			a0 = sv_k
+			a0 = 0
 			a0 -= t0
 			invoke fb.from_i64
 			a0 := r0
 			a1 = sv_frac
 			invoke fb.sub
+			mem64[sv_st + _SS_X] = r0
+			sv_tmp = r0
 
-			// If |x| < 1e-7 -> sinc = 1.0, else sin(pi * cutoff * x) / (pi * cutoff * x)
-			t0 = r0
-			t0 <<= 1
-			t0 >>= 1
-			movi @t1, _F64_EPS
-			if t0 <u t1 then
-				movi @t0, fb.ONE
-				mem64[stack + frame.sinc_val] = t0
-			else
-				a0 := r0
-				movi @a1, fb.PI
-				invoke fb.mul
-				a0 := r0
-				a1 = sv_cut
-				invoke fb.mul
-				sv_tmp = r0
-				a0 = sv_tmp
-				invoke fb.sin
-				a0 := r0
-				a1 = sv_tmp
-				invoke fb.div
-				mem64[stack + frame.sinc_val] = r0
-			end
+			// d_theta = pi * cutoff
+			movi @a0, fb.PI
+			a1 = sv_cut
+			invoke fb.mul
+			mem64[sv_st + _SS_DTHETA] = r0
+			mem64[stack + frame.dtheta] = r0
 
-			// u = (f64(k) + (1.0 - frac)) / f64(taps)
+			// theta_0 = d_theta * x_0
+			a0 := r0
+			a1 = sv_tmp
+			invoke fb.mul
+			mem64[sv_st + _SS_THETA] = r0
+			mem64[stack + frame.theta0] = r0
+
+			// two_cd = 2.0 * cos(d_theta)
+			a0 = mem64[stack + frame.dtheta]
+			invoke fb.cos
+			a0 := r0
+			movi @a1, fb.TWO
+			invoke fb.mul
+			mem64[sv_st + _SS_TWO_CD] = r0
+
+			// s_curr = sin(theta_0), s_next = sin(theta_0 + d_theta)
+			a0 = mem64[stack + frame.theta0]
+			invoke fb.sin
+			mem64[sv_st + _SS_S_CURR] = r0
+			a0 = mem64[stack + frame.theta0]
+			a1 = mem64[stack + frame.dtheta]
+			invoke fb.add
+			a0 := r0
+			invoke fb.sin
+			mem64[sv_st + _SS_S_NEXT] = r0
+
+			// d_ang1 = 2 * pi / f64(taps)
+			a0 = sv_taps
+			invoke fb.from_u64
+			a1 := r0
+			movi @a0, fb.TAU
+			invoke fb.div
+			mem64[stack + frame.dang1] = r0
+
+			// ang1_0 = d_ang1 * (1.0 - frac)
 			movi @a0, fb.ONE
 			a1 = sv_frac
 			invoke fb.sub
-			sv_tmp = r0
-			a0 = sv_k
-			invoke fb.from_u64
 			a0 := r0
-			a1 = sv_tmp
-			invoke fb.add
-			sv_tmp = r0
-			a0 = sv_taps
-			invoke fb.from_u64
-			a1 = r0
-			a0 = sv_tmp
-			invoke fb.div
-
-			// ang1 = 2 * pi * u
-			a0 := r0
-			movi @a1, fb.TAU
+			a1 = mem64[stack + frame.dang1]
 			invoke fb.mul
-			mem64[stack + frame.ang1] = r0
+			mem64[stack + frame.ang1_0] = r0
 
-			// w_acc = 0.42 - 0.5 * cos(ang1)
-			a0 := r0
+			// two_ca = 2.0 * cos(d_ang1)
+			a0 = mem64[stack + frame.dang1]
 			invoke fb.cos
 			a0 := r0
-			movi @a1, fb.HALF
+			movi @a1, fb.TWO
 			invoke fb.mul
-			a1 = r0
-			movi @a0, _F64_0P42
-			invoke fb.sub
-			mem64[stack + frame.w_acc] = r0
+			mem64[sv_st + _SS_TWO_CA] = r0
 
-			// win = w_acc + 0.08 * cos(2 * ang1)
-			a0 = mem64[stack + frame.ang1]
-			a1 = a0
+			// c_curr = cos(ang1_0), c_next = cos(ang1_0 + d_ang1)
+			a0 = mem64[stack + frame.ang1_0]
+			invoke fb.cos
+			mem64[sv_st + _SS_C_CURR] = r0
+			a0 = mem64[stack + frame.ang1_0]
+			a1 = mem64[stack + frame.dang1]
 			invoke fb.add
 			a0 := r0
 			invoke fb.cos
-			a0 := r0
-			movi @a1, _F64_0P08
-			invoke fb.mul
-			a1 = r0
-			a0 = mem64[stack + frame.w_acc]
-			invoke fb.add
+			mem64[sv_st + _SS_C_NEXT] = r0
+		end
+		ret
+	end
 
-			// result = sinc * win
-			a0 := r0
-			a1 = mem64[stack + frame.sinc_val]
-			invoke fb.mul
+// _sinc_state_next(st: *u64) -> weight_f64: u64
+// Evaluates sinc(theta_k) * Blackman(ang1_k) and advances the 2-step Chebyshev recurrence.
+align 16
+_sinc_state_next:
+	do
+		let st @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+		// 1. sinc_val = (|x| < 1e-7) ? 1.0 : s_curr / theta -> d0 / xmm0
+		t0 = mem64[st + _SS_X]
+		t0 <<= 1
+		t0 >>= 1
+		movi @t1, _F64_EPS
+		if t0 <u t1 then
+			movi @t0, fb.ONE
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86_64
+				movq xmm0, @t0
+			end
+		else
+			if_arch aarch64
+				ldr d0, [@st, #_SS_S_CURR]
+				ldr d1, [@st, #_SS_THETA]
+				fdiv d0, d0, d1
+			elseif_arch x86_64
+				movsd xmm0, qword [@st + _SS_S_CURR]
+				divsd xmm0, qword [@st + _SS_THETA]
+			end
+		end
+
+		// 2. Blackman(ang1) = 0.42 - 0.5*c + 0.08*(2*c^2 - 1) = 0.34 - 0.5*c + 0.16*c^2
+		movi @t0, _F64_0P16
+		movi @t1, fb.HALF
+		if_arch aarch64
+			ldr d1, [@st, #_SS_C_CURR]
+			fmul d2, d1, d1
+			fmov d3, @t0
+			fmul d2, d2, d3
+			fmov d3, @t1
+			fmul d1, d1, d3
+			movi @t0, _F64_0P34
+			fmov d3, @t0
+			fsub d3, d3, d1
+			fadd d3, d3, d2
+			fmul d0, d0, d3
+		elseif_arch x86_64
+			movsd xmm1, qword [@st + _SS_C_CURR]
+			movsd xmm2, xmm1
+			mulsd xmm2, xmm2
+			movq xmm3, @t0
+			mulsd xmm2, xmm3
+			movq xmm3, @t1
+			mulsd xmm1, xmm3
+			movi @t0, _F64_0P34
+			movq xmm3, @t0
+			subsd xmm3, xmm1
+			addsd xmm3, xmm2
+			mulsd xmm0, xmm3
+		end
+
+		// 3. Advance x, theta, sin recurrence, and cos recurrence (preserve weight in d0/xmm0)
+		movi @t0, fb.ONE
+		if_arch aarch64
+			ldr d1, [@st, #_SS_X]
+			fmov d2, @t0
+			fadd d1, d1, d2
+			str d1, [@st, #_SS_X]
+
+			ldr d1, [@st, #_SS_THETA]
+			ldr d2, [@st, #_SS_DTHETA]
+			fadd d1, d1, d2
+			str d1, [@st, #_SS_THETA]
+
+			ldr d1, [@st, #_SS_TWO_CD]
+			ldr d2, [@st, #_SS_S_NEXT]
+			ldr d3, [@st, #_SS_S_CURR]
+			fmul d1, d1, d2
+			fsub d1, d1, d3
+			str d2, [@st, #_SS_S_CURR]
+			str d1, [@st, #_SS_S_NEXT]
+
+			ldr d1, [@st, #_SS_TWO_CA]
+			ldr d2, [@st, #_SS_C_NEXT]
+			ldr d3, [@st, #_SS_C_CURR]
+			fmul d1, d1, d2
+			fsub d1, d1, d3
+			str d2, [@st, #_SS_C_CURR]
+			str d1, [@st, #_SS_C_NEXT]
+
+			fmov @r0, d0
+		elseif_arch x86_64
+			movsd xmm1, qword [@st + _SS_X]
+			movq xmm2, @t0
+			addsd xmm1, xmm2
+			movsd qword [@st + _SS_X], xmm1
+
+			movsd xmm1, qword [@st + _SS_THETA]
+			addsd xmm1, qword [@st + _SS_DTHETA]
+			movsd qword [@st + _SS_THETA], xmm1
+
+			movsd xmm1, qword [@st + _SS_TWO_CD]
+			movsd xmm2, qword [@st + _SS_S_NEXT]
+			mulsd xmm1, xmm2
+			subsd xmm1, qword [@st + _SS_S_CURR]
+			movsd qword [@st + _SS_S_CURR], xmm2
+			movsd qword [@st + _SS_S_NEXT], xmm1
+
+			movsd xmm1, qword [@st + _SS_TWO_CA]
+			movsd xmm2, qword [@st + _SS_C_NEXT]
+			mulsd xmm1, xmm2
+			subsd xmm1, qword [@st + _SS_C_CURR]
+			movsd qword [@st + _SS_C_CURR], xmm2
+			movsd qword [@st + _SS_C_NEXT], xmm1
+
+			movq @r0, xmm0
 		end
 		ret
 	end
@@ -493,7 +626,14 @@ configure:
 							mem32[sv_rs + at.Resampler.taps] = r0:32
 							t1 = 0
 							mem64[sv_rs + at.Resampler.phase_q32] = t1
-							mem32[sv_rs + at.Resampler.hist_len] = t1:32
+							if r0 >=u 2 then
+								a0 := r0
+								a0 >>= 1
+								a0 -= 1
+							else
+								a0 = 0
+							end
+							mem32[sv_rs + at.Resampler.hist_len] = a0:32
 
 							// Zero history[0..taps*channels)
 							a0 = sv_hist
@@ -537,6 +677,9 @@ set_ratio:
 
 				a0 = sv_sr
 				a0 <<= 32
+				a1 = sv_dr
+				a1 >>= 1
+				a0 += a1
 				a1 = sv_dr
 				invoke _udiv64
 				if r0 == 0 then
@@ -635,7 +778,7 @@ process_f32:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sv_rs @ abi.s0, sv_io @ abi.s1, sv_phase @ abi.s2, sv_cons @ abi.s3, sv_writ @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(weights: u64[64], src_ptr: u64, dst_ptr: u64, src_frames: u64, dst_cap: u64, hist_ptr: u64, channels: u64, frame_bytes: u64, quality: u64, taps: u64, hist_len: u64, step_q32: u64, cutoff_f64: u64, frac_f64: u64, w_sum: u64, k_idx: u64, k_end: u64, tmp0: u64, tmp1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(weights: u64[64], sinc_st: u64[9], src_ptr: u64, dst_ptr: u64, src_frames: u64, dst_cap: u64, hist_ptr: u64, channels: u64, frame_bytes: u64, quality: u64, taps: u64, hist_len: u64, step_q32: u64, cutoff_f64: u64, frac_f64: u64, w_sum: u64, k_idx: u64, k_end: u64, tmp0: u64, tmp1: u64), align 16
 			sv_rs = a0
 			sv_io = a1
 
@@ -911,7 +1054,13 @@ process_f32:
 											mem64[a2 + 24] = r0
 											t0 = 1
 										else
-											// HIGH: Blackman-windowed sinc FIR
+											// HIGH: Blackman-windowed sinc FIR (O(1) trig via Chebyshev recurrence)
+											addr_stack @a0, frame.sinc_st
+											a1 = mem64[stack + frame.taps]
+											a2 = mem64[stack + frame.frac_f64]
+											a3 = mem64[stack + frame.cutoff_f64]
+											invoke _sinc_state_init
+
 											t1 = mem64[stack + frame.taps]
 											if t1 <=u _WEIGHT_TILE then
 												// Fast single-pass path (taps <= 64): compute & normalize into frame.weights
@@ -919,11 +1068,8 @@ process_f32:
 												mem64[stack + frame.w_sum] = t0
 												mem64[stack + frame.k_idx] = t0
 												while t0 <u t1 do
-													a0 = t0
-													a1 = t1
-													a2 = mem64[stack + frame.frac_f64]
-													a3 = mem64[stack + frame.cutoff_f64]
-													invoke _sinc_weight
+													addr_stack @a0, frame.sinc_st
+													invoke _sinc_state_next
 													t0 = mem64[stack + frame.k_idx]
 													addr_stack @a2, frame.weights
 													a3 = t0
@@ -975,11 +1121,8 @@ process_f32:
 												mem64[stack + frame.w_sum] = t0
 												mem64[stack + frame.k_idx] = t0
 												while t0 <u t1 do
-													a0 = t0
-													a1 = t1
-													a2 = mem64[stack + frame.frac_f64]
-													a3 = mem64[stack + frame.cutoff_f64]
-													invoke _sinc_weight
+													addr_stack @a0, frame.sinc_st
+													invoke _sinc_state_next
 													a0 := r0
 													a1 = mem64[stack + frame.w_sum]
 													invoke fb.add
@@ -994,6 +1137,13 @@ process_f32:
 													movi @t0, fb.ONE
 													mem64[stack + frame.w_sum] = t0
 												end
+
+												// Re-init recurrence for Pass 2
+												addr_stack @a0, frame.sinc_st
+												a1 = mem64[stack + frame.taps]
+												a2 = mem64[stack + frame.frac_f64]
+												a3 = mem64[stack + frame.cutoff_f64]
+												invoke _sinc_state_init
 
 												// Zero output frame before accumulating tiles
 												a0 = mem64[stack + frame.frame_bytes]
@@ -1024,12 +1174,8 @@ process_f32:
 													mem64[stack + frame.k_idx] = a0
 													t1 = mem64[stack + frame.k_end]
 													while a0 <u t1 do
-														t0 = mem64[stack + frame.tmp1]
-														a0 += t0
-														a1 = mem64[stack + frame.taps]
-														a2 = mem64[stack + frame.frac_f64]
-														a3 = mem64[stack + frame.cutoff_f64]
-														invoke _sinc_weight
+														addr_stack @a0, frame.sinc_st
+														invoke _sinc_state_next
 														a0 := r0
 														a1 = mem64[stack + frame.w_sum]
 														invoke fb.div
@@ -1202,6 +1348,13 @@ reset:
 		if rs ~= 0 then
 			cnt = 0
 			mem64[rs + at.Resampler.phase_q32] = cnt
+			cnt = mem32[rs + at.Resampler.taps]
+			if cnt >=u 2 then
+				cnt >>= 1
+				cnt -= 1
+			else
+				cnt = 0
+			end
 			mem32[rs + at.Resampler.hist_len] = cnt:32
 
 			hist = mem64[rs + at.Resampler.history]

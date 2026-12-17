@@ -486,6 +486,13 @@ contract _stream_refill
 	stack_net 0
 end
 
+contract _scan_last_granule
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_net 0
+end
+
 // ============================================================================
 // Read-Only Data: Vorbis I Floor 1 Inverse-dB Table (256 f64 entries)
 // ============================================================================
@@ -5084,6 +5091,161 @@ _stream_refill:
 		ret
 	end
 
+// _scan_last_granule(st: *VorbisStream, src: *at.ByteSource, tail_buf: *u8, tail_cap: usize) -> total_frames: u64
+// Scans the last Ogg page (tail up to tail_cap bytes) of a seekable ByteSource to extract the
+// final granule_pos for st.ogg_st.serial, then restores the ByteSource position back to where it was.
+_scan_last_granule:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_st @ abi.s0, s_src @ abi.s1, s_buf @ abi.s2, s_cap @ abi.s3, s_best @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_off: u64, tail_len: u64, got: u64, pos: u64, serial: u64, pinfo: ogg.PageInfo), align 16
+			s_st = a0
+			s_src = a1
+			s_buf = a2
+			s_cap = a3
+			s_best = 0
+
+			t0 = mem64[s_src + at.ByteSource.seek]
+			if t0 == 0 then
+				goto .slg_done
+			end
+			t0 = mem64[s_src + at.ByteSource.read]
+			if t0 == 0 then
+				goto .slg_done
+			end
+
+			// Save current stream offset (prefer ByteSource.tell, fallback to ogg next_file_off)
+			t0 = mem64[s_st + ogg.SourceStream.next_file_off]
+			mem64[stack + frame.saved_off] = t0
+			t1 = mem64[s_src + at.ByteSource.tell]
+			if t1 ~= 0 then
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				invoke_ind @t1 // advise:contract _cb_io_1
+				if r0 >=s 0 then
+					mem64[stack + frame.saved_off] = r0
+				end
+			end
+
+			// Determine stream end (prefer ogg.stream_end, else seek(0, END))
+			t0 = mem64[s_st + ogg.SourceStream.stream_end]
+			if t0 == 0 then
+				t1 = mem64[s_src + at.ByteSource.seek]
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				a1 = 0
+				a2 = at.SeekWhence.END
+				invoke_ind @t1 // advise:contract _cb_io_3
+				if r0 >s 0 then
+					t0 = r0
+					mem64[s_st + ogg.SourceStream.stream_end] = t0
+				else
+					t0 = 0
+				end
+			end
+			if t0 <=u 27 then
+				goto .slg_restore
+			end
+
+			// tail_len = min(file_end, tail_cap), tail_off = file_end - tail_len
+			a1 = t0
+			if a1 >u s_cap then
+				a1 = s_cap
+			end
+			mem64[stack + frame.tail_len] = a1
+			t0 -= a1
+
+			// Seek to tail_off
+			t1 = mem64[s_src + at.ByteSource.seek]
+			a0 = mem64[s_src + at.ByteSource.ctx]
+			a1 = t0
+			a2 = at.SeekWhence.SET
+			invoke_ind @t1 // advise:contract _cb_io_3
+			if r0 <s 0 then
+				goto .slg_restore
+			end
+
+			// Read up to tail_len bytes into s_buf
+			t0 = 0
+			mem64[stack + frame.got] = t0
+			while s_st == s_st do
+				t0 = mem64[stack + frame.got]
+				t1 = mem64[stack + frame.tail_len]
+				if t0 >=u t1 then
+					break
+				end
+				a2 = t1
+				a2 -= t0
+				a1 = s_buf
+				a1 += t0
+				a0 = mem64[s_src + at.ByteSource.ctx]
+				t1 = mem64[s_src + at.ByteSource.read]
+				invoke_ind @t1 // advise:contract _cb_io_3
+				if r0 <=s 0 then
+					break
+				end
+				t0 = mem64[stack + frame.got]
+				t0 += r0
+				mem64[stack + frame.got] = t0
+			end
+
+			// Scan tail buffer for valid Ogg pages belonging to this logical bitstream
+			t0 = mem32[s_st + ogg.SourceStream.serial]
+			mem64[stack + frame.serial] = t0
+			t0 = 0
+			mem64[stack + frame.pos] = t0
+			while s_st == s_st do
+				t0 = mem64[stack + frame.pos]
+				t1 = mem64[stack + frame.got]
+				a0 = t0
+				a0 += 27
+				if a0 >u t1 then
+					break
+				end
+				a0 = s_buf
+				a0 += t0
+				a1 = mem32[a0]
+				movi @a2, 0x5367674F
+				if a1:32 == a2:32 then
+					a1 = t1
+					a1 -= t0
+					addr_stack @a2, frame.pinfo
+					invoke ogg.parse_page
+					if r0 ~= 0 then
+						t0 = mem32[stack + frame.pinfo + ogg.PageInfo.serial]
+						t1 = mem64[stack + frame.serial]
+						if t0:32 == t1:32 then
+							t0 = mem64[stack + frame.pinfo + ogg.PageInfo.granule_pos]
+							if t0 >s 0 then
+								s_best = t0
+							end
+						end
+						t0 = mem64[stack + frame.pos]
+						t1 = mem32[stack + frame.pinfo + ogg.PageInfo.page_len]
+						t0 += t1
+						mem64[stack + frame.pos] = t0
+						continue
+					end
+				end
+				t0 = mem64[stack + frame.pos]
+				t0 += 1
+				mem64[stack + frame.pos] = t0
+			end
+
+			.slg_restore:
+			// Restore ByteSource position back to right after the 3 Vorbis headers
+			t1 = mem64[s_src + at.ByteSource.seek]
+			a0 = mem64[s_src + at.ByteSource.ctx]
+			a1 = mem64[stack + frame.saved_off]
+			a2 = at.SeekWhence.SET
+			invoke_ind @t1 // advise:contract _cb_io_3
+
+			.slg_done:
+			r0 = s_best
+		end
+		ret
+	end
+
 // stream_open(st: *VorbisStream, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo) -> i32
 stream_open:
 	do
@@ -5190,6 +5352,20 @@ stream_open:
 				s_idx += 1
 			end
 
+			// If seekable, scan last Ogg page (tail up to 64 KiB) for exact total_frames
+			s_idx = 0
+			t1 = mem64[s_src + at.ByteSource.seek]
+			if t1 ~= 0 then
+				a0 = s_st
+				a1 = s_src
+				movi @t0, _STREAM_PCM_OFF
+				a2 = s_sc
+				a2 += t0
+				movi @a3, _STREAM_PCM_BYTES
+				invoke _scan_last_granule
+				s_idx = r0
+			end
+
 			// Populate st.info (at.StreamInfo)
 			a0 = s_st
 			a0 += VorbisStream.info
@@ -5222,7 +5398,8 @@ stream_open:
 				t1 = 0
 			end
 			mem32[a0 + at.StreamInfo.flags] = t1:32
-			mem64[a0 + at.StreamInfo.total_frames] = t0
+			mem64[a0 + at.StreamInfo.total_frames] = s_idx
+			mem64[a1 + VorbisDecoder.total_frames] = s_idx
 			mem64[a0 + at.StreamInfo.loop_start] = t0
 			mem64[a0 + at.StreamInfo.loop_end] = t0
 			t1 = mem32[a1 + VorbisDecoder.bitrate_nom]
@@ -5572,3 +5749,19 @@ fill_decoder_ops:
 		ret
 	end
 end
+
+contract _cb_io_1
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+
+	contract _cb_io_3
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
