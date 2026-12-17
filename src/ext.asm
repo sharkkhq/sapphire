@@ -15838,6 +15838,16 @@ parse_port_addr_near:
 			else
 				t0 = mem64[stack + frame.mode]
 				if t0 == 0 then
+					// Mach-O ARM64 has no ADR_PREL_LO21 relocation; widen addr.near to adrp+add under --emit obj.
+					a0 = mem64[state + sapphire.ST_OUT_FMT]
+					if a0 == sapphire.FMT_ELF64_OBJ then
+						a0 = mem64[state + sapphire.ST_ABI]
+						if a0 == sapphire.ABI_DARWIN_A64 then
+							t0 = 1
+						end
+					end
+				end
+				if t0 == 0 then
 					// AArch64 addr.near: adr Xd, sym (±1 MiB)
 					a0 = ctx
 					addr.near @a1, ext_mn_adr
