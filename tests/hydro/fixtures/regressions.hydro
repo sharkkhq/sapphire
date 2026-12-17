@@ -314,7 +314,8 @@ export "c" function hydro_main(): u64
     end
 
     // 7. 2-value tuple return in a leaf function
-    if leaf_pair_inc(40, 100) ~= 41 then
+    local p1, p2 = leaf_pair_inc(40, 100)
+    if p1 ~= 41 or p2 ~= 102 then
         return 17
     end
 

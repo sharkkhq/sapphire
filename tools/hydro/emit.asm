@@ -14907,6 +14907,61 @@ struct_decl:
             a0 = mem32[s_np + defs.AstNode.d]
             invoke sema.sym_ptr
             s_sym := r0
+            a0 = mem32[s_sym + defs.Sym.flags]
+            movi @a1, defs.SFLG_EMITTED
+            a0 &= a1
+            if a0 ~= 0 then
+                goto .struct_done
+            end
+            a0 = mem32[s_sym + defs.Sym.flags]
+            movi @a1, defs.SFLG_EMITTED
+            a0 |= a1
+            mem32[s_sym + defs.Sym.flags] = a0:32
+
+            // Topological emission: emit any local by-value struct field dependencies first
+            s_cur = mem32[s_np + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_fp := r0
+                a0 = mem32[s_fp + defs.AstNode.type_id]
+                if a0 == 0 then
+                    a0 = mem32[s_fp + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                    end
+                end
+                .sd_unwrap:
+                if a0 ~= 0 then
+                    invoke sema.type_ptr
+                    s_td := r0
+                    a1 = mem32[s_td + defs.TypeDesc.kind]
+                    if a1 == defs.TY_ARRAY then
+                        a0 = mem32[s_td + defs.TypeDesc.elem]
+                        goto .sd_unwrap
+                    end
+                    if a1 == defs.TY_STRUCT then
+                        a0 = mem32[s_td + defs.TypeDesc.sym_id]
+                        if a0 ~= 0 then
+                            invoke sema.sym_ptr
+                            s_td := r0
+                            a1 = mem32[s_td + defs.Sym.node_id]
+                            if a1 ~= 0 then
+                                a0 = mem32[s_td + defs.Sym.flags]
+                                movi @s_td, defs.SFLG_EMITTED
+                                a0 &= s_td
+                                if a0 == 0 then
+                                    a0 := a1
+                                    invoke struct_decl
+                                end
+                            end
+                        end
+                    end
+                end
+                s_cur = mem32[s_fp + defs.AstNode.next]
+            end
+
             a0 = mem32[s_sym + defs.Sym.type_id]
             invoke sema.type_ptr
             s_td := r0

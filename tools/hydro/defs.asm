@@ -65,7 +65,7 @@ struct ModCacheEntry, layout=c
 	packed_ver: u64     // +32  (1<<48)|(maj<<32)|(min<<16)|pat, or 0 if unversioned
 	kind:       u64     // +40  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
 	hash_ptr:   u64     // +48  pointer to 32-byte BLAKE3-256 digest of raw file bytes
-	_pad:       u64     // +56
+	target_abi: u64     // +56  ABI mode this cache entry was loaded under (0 = ABI_PORTABLE)
 end
 assert ModCacheEntry.SIZE == 64
 
@@ -157,6 +157,10 @@ struct State, layout=c
     jt_head:         u64
     jt_tail:         u64
     jt_cnt:          u64
+    flow_init_ptr:   u64
+    flow_init_cap:   u64
+    flow_term:       u64
+    allow_ret2:      u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -516,6 +520,7 @@ TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem
 TY_UNTYPED_FLOAT = 12   // untyped float literal
 TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
 TY_FN           = 14    // typed function pointer (size=8, align=8, elem=ret_tid, count=argc, name_ptr=u32[6] param tids)
+TY_ERROR        = 15    // poison/error type sentinel (suppresses cascading diagnostics)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -544,7 +549,8 @@ TY_ID_I32X4       = 22
 TY_ID_U32X2       = 23
 TY_ID_U32X3       = 24
 TY_ID_U32X4       = 25
-TY_FIRST_USER     = 26
+TY_ID_ERROR       = 26
+TY_FIRST_USER     = 27
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c
@@ -599,6 +605,10 @@ SFLG_FP_CLOBBERS   = 512   // function directly or transitively clobbers FP/vect
 SFLG_UNION         = 1024  // SYMK_STRUCT is a union (all fields at offset 0)
 SFLG_PIN_READ      = 2048  // function directly or transitively reads a pinned register
 SFLG_PIN_WRITE     = 4096  // function directly or transitively writes a pinned register
+SFLG_EVALUATING    = 8192  // cycle guard while evaluating const / laying out struct / resolving alias
+SFLG_LAID_OUT      = 16384 // struct/union layout finalized (for on-demand layout)
+SFLG_PACKED        = 32768 // packed struct layout (align=1, no field/tail padding)
+SFLG_EMITTED       = 65536 // struct/union already emitted in topological codegen order
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
