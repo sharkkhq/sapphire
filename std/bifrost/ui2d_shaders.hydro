@@ -1,0 +1,111 @@
+// std/bifrost/ui2d_shaders.hydro — Portable Layer-2 2D UI Quad/Sprite/Glyph/Disc/RoundedRect Shaders
+// Compiled to `std/bifrost/ui2d_shaders.asm` via:
+//   ./hydro compile --reproducible std/bifrost/ui2d_shaders.hydro -o std/bifrost/ui2d_shaders.asm
+// Emits 0 bytes on import; lowers cleanly across AMD RDNA2/3, Adreno A7xx (<= 24 VGPRs!), Apple MSL,
+// Intel/NVIDIA/SPIR-V, CPU SIMD (AVX2/SSE2/NEON), and ShaderIr.
+// Matches `std/bifrost/ui2d.asm` `UiVertex` (48B: in_pos + in_col + in_uv) and `UiUniforms` (16B).
+
+module_version 1, 0, 0
+
+export struct UiUniforms
+	inv_w_2: f32 // 2.0 / vp_w
+	inv_h_2: f32 // 2.0 / vp_h
+	vp_w:    f32
+	vp_h:    f32
+end
+
+export struct UiLink
+	col:  f32x4 // per-vertex RGBA tint (r, g, b, a)
+	uv:   f32x2 // texture (u, v) or rounded-rect (half_w, half_h)
+	loc:  f32x2 // quad-local signed offset (lx, ly)
+	meta: f32x2 // (param, mode): mode 0=solid, 1=rgba sprite, 2=r8 glyph, 3=disc, 4=rounded rect
+end
+
+// ============================================================================
+// ui2d_vs — Pixel-Space 2D Vertex Shader (48B 3-vec4 VFD -> NDC + UiLink)
+// ============================================================================
+
+export shader vertex ui2d_vs
+	uniform u: UiUniforms @ 0
+	input pos: f32x4 @ in_pos
+	input col: f32x4 @ in_col
+	input uv:  f32x4 @ in_uv
+	output clip: f32x4 @ clip_pos
+	output link: UiLink @ varyings
+
+	// Forward attributes to varyings before writing clip (Adreno alias-safe)
+	link.col  = col
+	link.uv   = f32x2(uv.x, uv.y)
+	link.meta = f32x2(uv.z, uv.w)
+	link.loc  = f32x2(pos.z, pos.w)
+
+	// Map pixel (sx, sy) in [0..vp_w, 0..vp_h] -> NDC [-1..+1, +1..-1]
+	local sy: f32 = pos.y * u.inv_h_2
+	clip.x = fma(pos.x, u.inv_w_2, -1.0)
+	clip.y = 1.0 - sy
+	clip.z = 0.0
+	clip.w = 1.0
+end
+
+// ============================================================================
+// ui2d_fs — Multi-Mode 2D UI Fragment Shader (<= 24 VGPRs across all GPUs)
+//   mode 0.0: solid / 2-way / 4-corner gradient quad
+//   mode 1.0: textured RGBA/BGRA sprite from tex0
+//   mode 2.0: R8 alpha-mask glyph from tex0 (col.rgb, col.a * tex.r)
+//   mode 3.0: circular disc mask (lx^2 + ly^2 <= 1.0), optional tex0 when param > 0.5
+//   mode 4.0: analytical SDF rounded rect (uv = half_w, half_h; param = radius_px)
+// ============================================================================
+
+export shader fragment ui2d_fs
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: UiLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// Start with per-vertex RGBA in out_col (v0..v3); avoids extra f32x4 copies!
+	out_col.x = v.col.x
+	out_col.y = v.col.y
+	out_col.z = v.col.z
+	out_col.w = v.col.w
+
+	if v.meta.y > 0.5 then
+		if v.meta.y < 1.5 then
+			// Mode 1: Textured RGBA/BGRA sprite
+			local t: f32x4 = sample2d(tex0, v.uv)
+			out_col.x = out_col.x * t.x
+			out_col.y = out_col.y * t.y
+			out_col.z = out_col.z * t.z
+			out_col.w = out_col.w * t.w
+		elseif v.meta.y < 2.5 then
+			// Mode 2: R8 alpha-mask glyph
+			local g: f32x4 = sample2d(tex0, v.uv)
+			out_col.w = out_col.w * g.x
+		elseif v.meta.y < 3.5 then
+			// Mode 3: Disc / circular mask (with optional tex0 when param > 0.5)
+			local r2: f32 = fma(v.loc.x, v.loc.x, v.loc.y * v.loc.y)
+			local mask: f32 = 1.0 - r2
+			mask = mask * 32.0
+			mask = clamp(mask, 0.0, 1.0)
+			if v.meta.x > 0.5 then
+				local dt: f32x4 = sample2d(tex0, v.uv)
+				out_col.x = out_col.x * dt.x
+				out_col.y = out_col.y * dt.y
+				out_col.z = out_col.z * dt.z
+				out_col.w = out_col.w * dt.w
+			end
+			out_col.w = out_col.w * mask
+		else
+			// Mode 4: Analytical SDF rounded rect (v.uv = half_w, half_h; param = radius_px)
+			local qx: f32 = abs(v.loc.x) - (v.uv.x - v.meta.x)
+			local qy: f32 = abs(v.loc.y) - (v.uv.y - v.meta.x)
+			local ox: f32 = max(qx, 0.0)
+			local oy: f32 = max(qy, 0.0)
+			local d: f32 = sqrt(fma(ox, ox, oy * oy))
+			local in_d: f32 = min(max(qx, qy), 0.0)
+			d = d + in_d - v.meta.x
+			d = 0.5 - d
+			d = clamp(d, 0.0, 1.0)
+			out_col.w = out_col.w * d
+		end
+	end
+end

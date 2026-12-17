@@ -1,0 +1,951 @@
+// tools/bifrost/ui2d.hydro — Portable Layer-2 2D Quad/Sprite/Glyph/Disc/Scissor Batcher
+// Compiles deterministically to `std/bifrost/ui2d.asm` via:
+//   ./hydro compile --reproducible tools/bifrost/ui2d.hydro -o std/bifrost/ui2d.asm
+// Layer 1 freestanding (imports `std/bifrost/types.asm` & `std/bifrost/bifrost.asm` only):
+// 0 syscalls, 0 hidden globals, zero artificial caps (caller-owned VB/IB/UBO/TexTable/UiBatch),
+// automatic sub-batch splitting on scissor or texture changes, nested intersection-clipped scissor
+// stack, and single-pass `Load.KEEP` / `Load.CLEAR` GPU flush with zero CPU backbuffer touch.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+
+export const VERTEX_STRIDE:     u32 = 48
+export const TEX_SLOT_STRIDE:   u64 = 64
+export const SCISSOR_STACK_CAP: u32 = 16
+
+export const FLIP_H: u32 = 1
+export const FLIP_V: u32 = 2
+
+export const MODE_SOLID:    f32 = 0.0
+export const MODE_SPRITE:   f32 = 1.0
+export const MODE_GLYPH_R8: f32 = 2.0
+export const MODE_DISC:     f32 = 3.0
+export const MODE_ROUNDED:  f32 = 4.0
+
+// ============================================================================
+// GPU & Batcher POD Types
+// ============================================================================
+
+// 48-byte hardware 3-vec4 VFD vertex matching `std/bifrost/ui2d_shaders.asm`
+export struct UiVertex
+	sx:    f32 // in_pos.x: screen X (px)
+	sy:    f32 // in_pos.y: screen Y (px)
+	lx:    f32 // in_pos.z: quad-local signed X
+	ly:    f32 // in_pos.w: quad-local signed Y
+	r:     f32 // in_col.x: red   [0..1]
+	g:     f32 // in_col.y: green [0..1]
+	b:     f32 // in_col.z: blue  [0..1]
+	a:     f32 // in_col.w: alpha [0..1]
+	u:     f32 // in_uv.x:  tex U (or half_w for MODE_ROUNDED)
+	v:     f32 // in_uv.y:  tex V (or half_h for MODE_ROUNDED)
+	param: f32 // in_uv.z:  disc textured flag (>0.5) or rounded radius_px
+	mode:  f32 // in_uv.w:  0=solid, 1=sprite, 2=r8 glyph, 3=disc, 4=rounded
+end
+const assert(sizeof(UiVertex) == 48)
+
+// 16-byte viewport uniform block written at offset 0 of caller's 256B `ubo_buf`
+export struct UiUniforms
+	inv_w_2: f32 // 2.0 / vp_w
+	inv_h_2: f32 // 2.0 / vp_h
+	vp_w:    f32
+	vp_h:    f32
+end
+const assert(sizeof(UiUniforms) == 16)
+
+// Sub-batch record emitted per contiguous (scissor, tex_table_va) run
+export struct UiBatch
+	first_index:  u32
+	index_count:  u32
+	scissor:      bt.Rect
+	tex_table_va: u64
+end
+const assert(sizeof(UiBatch) == 32)
+
+// Caller-owned configuration passed to `init()`
+export struct Ui2dConfig
+	dev:         *bt.Device
+	pipe:        bt.Handle
+	vb_buf:      bt.Buffer
+	ib_buf:      bt.Buffer
+	ubo_buf:     bt.Buffer
+	tex_tbl_buf: bt.Buffer
+	batches:     *UiBatch
+	max_batches: u32
+	clear_bgra:  u32
+end
+
+export struct Ui2dBatcher
+	dev:            *bt.Device
+	pipe:           bt.Handle
+	vb_buf:         bt.Buffer
+	ib_buf:         bt.Buffer
+	ubo_buf:        bt.Buffer
+	tex_tbl_buf:    bt.Buffer
+	batches:        *UiBatch
+	max_batches:    u32
+	batch_count:    u32
+	max_verts:      u32
+	max_indices:    u32
+	vert_count:     u32
+	index_count:    u32
+	vp_w:           u32
+	vp_h:           u32
+	clear_bgra:     u32
+	_pad0:          u32
+	tex_tbl_cursor: u64
+	cur_tex_va:     u64
+	cur_scissor:    bt.Rect
+	scissor_stack:  [16]bt.Rect
+	scissor_depth:  u32
+	_pad1:          u32
+end
+
+// ============================================================================
+// Primitive Descriptors (Color convention: 0xRRGGBBAA)
+// ============================================================================
+
+export struct UiRectGrad
+	x:    f32
+	y:    f32
+	w:    f32
+	h:    f32
+	c_tl: u32 // top-left     0xRRGGBBAA
+	c_tr: u32 // top-right    0xRRGGBBAA
+	c_br: u32 // bottom-right 0xRRGGBBAA
+	c_bl: u32 // bottom-left  0xRRGGBBAA
+end
+const assert(sizeof(UiRectGrad) == 32)
+
+export struct UiRectRounded
+	x:         f32
+	y:         f32
+	w:         f32
+	h:         f32
+	radius_px: f32
+	rgba:      u32 // 0xRRGGBBAA
+end
+const assert(sizeof(UiRectRounded) == 24)
+
+export struct UiOutline
+	x:         f32
+	y:         f32
+	w:         f32
+	h:         f32
+	thickness: f32
+	rgba:      u32 // 0xRRGGBBAA
+end
+const assert(sizeof(UiOutline) == 24)
+
+export struct UiDisc
+	cx:        f32
+	cy:        f32
+	radius:    f32
+	angle_rad: f32 // optional rotation (minimap/compass/orb)
+	u0:        f32
+	v0:        f32
+	u1:        f32
+	v1:        f32
+	rgba:      u32 // 0xRRGGBBAA
+	textured:  u32 // 0 = solid disc, 1 = circularly-masked tex0
+end
+const assert(sizeof(UiDisc) == 40)
+
+export struct UiSprite
+	x:         f32
+	y:         f32
+	w:         f32
+	h:         f32
+	u0:        f32
+	v0:        f32
+	u1:        f32
+	v1:        f32
+	angle_rad: f32 // pivot rotation in radians
+	pivot_x:   f32 // normalized [0..1] (0.5 = center)
+	pivot_y:   f32 // normalized [0..1] (0.5 = center)
+	rgba:      u32 // 0xRRGGBBAA tint
+	flags:     u32 // FLIP_H (1) | FLIP_V (2)
+	_pad0:     u32
+end
+const assert(sizeof(UiSprite) == 56)
+
+export struct UiNineSlice
+	x:     f32
+	y:     f32
+	w:     f32
+	h:     f32
+	pad_l: f32 // left border (px)
+	pad_t: f32 // top border (px)
+	pad_r: f32 // right border (px)
+	pad_b: f32 // bottom border (px)
+	u0:    f32 // outer atlas UV
+	v0:    f32
+	u1:    f32
+	v1:    f32
+	iu0:   f32 // inner atlas UV (center slice)
+	iv0:   f32
+	iu1:   f32
+	iv1:   f32
+	rgba:  u32 // 0xRRGGBBAA tint
+	_pad0: u32
+end
+const assert(sizeof(UiNineSlice) == 72)
+
+export struct UiGlyph
+	x:           f32
+	y:           f32
+	w:           f32
+	h:           f32
+	u0:          f32
+	v0:          f32
+	u1:          f32
+	v1:          f32
+	rgba:        u32 // foreground 0xRRGGBBAA
+	shadow_rgba: u32 // if != 0, emits 1px drop shadow at (x+1, y+1) first
+end
+const assert(sizeof(UiGlyph) == 40)
+
+union FloatBits
+	f: f32
+	u: u32
+end
+
+region text
+
+// ============================================================================
+// Portable Helpers (Freestanding, 0 External Dependencies)
+// ============================================================================
+
+export function pack_rgba(r: u32, g: u32, b: u32, a: u32): u32
+	return ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF)
+end
+
+export function pack_handle(id: u32, gen: u32): u64
+	return (id as u64) | ((gen as u64) << 32)
+end
+
+// Range-reduced sincos(rad) accurate to < 1e-6 across all angles
+function sincos_f32(rad: f32): (f32, f32)
+	local pi: f32 = 3.14159265
+	local two_pi: f32 = 6.28318530
+	local inv_two_pi: f32 = 0.15915494
+	local k = (rad * inv_two_pi) as i32
+	local x = rad - (k as f32) * two_pi
+	if x > pi then
+		x = x - two_pi
+	elseif x < -pi then
+		x = x + two_pi
+	end
+	local half_pi: f32 = 1.57079633
+	local cos_sign: f32 = 1.0
+	if x > half_pi then
+		x = pi - x
+		cos_sign = -1.0
+	elseif x < -half_pi then
+		x = -pi - x
+		cos_sign = -1.0
+	end
+	local x2 = x * x
+	local s = x * (1.0 + x2 * (-0.16666667 + x2 * (0.0083333338 + x2 * (-0.0001984127 + x2 * (0.0000027557319 - x2 * 0.000000025052108)))))
+	local c = cos_sign * (1.0 + x2 * (-0.5 + x2 * (0.041666668 + x2 * (-0.0013888889 + x2 * (0.000024801587 - x2 * 0.00000027557319)))))
+	return s, c
+end
+
+function unpack_rgba(rgba: u32, dst: *UiVertex)
+	local inv255: f32 = 0.00392156862745098
+	dst.r = (((rgba >> 24) & 0xFF) as f32) * inv255
+	dst.g = (((rgba >> 16) & 0xFF) as f32) * inv255
+	dst.b = (((rgba >> 8)  & 0xFF) as f32) * inv255
+	dst.a = ((rgba & 0xFF) as f32) * inv255
+end
+
+function write_v_pos(v: *UiVertex, sx: f32, sy: f32, lx: f32, ly: f32)
+	v.sx = sx
+	v.sy = sy
+	v.lx = lx
+	v.ly = ly
+end
+
+function write_v_uv(v: *UiVertex, u: f32, vv: f32, param: f32, mode: f32)
+	v.u     = u
+	v.v     = vv
+	v.param = param
+	v.mode  = mode
+end
+
+// Ensure an active sub-batch matches (cur_scissor, cur_tex_va) and reserve 4 verts + 6 indices.
+// Returns (first_vert_index, status). If scissor is empty, returns (0, 1) to signal skip.
+function reserve_quad(b: *Ui2dBatcher): (u32, i32)
+	if b == nil then return 0, bt.ERR_INVALID end
+	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then
+		return 0, 1
+	end
+	if b.vert_count + 4 > b.max_verts or b.index_count + 6 > b.max_indices then
+		return 0, bt.ERR_OVERFLOW
+	end
+
+	local bat: *UiBatch = nil
+	if b.batch_count > 0 then
+		local prev = &b.batches[(b.batch_count - 1) as usize]
+		if prev.tex_table_va == b.cur_tex_va and
+		   prev.scissor.x == b.cur_scissor.x and
+		   prev.scissor.y == b.cur_scissor.y and
+		   prev.scissor.w == b.cur_scissor.w and
+		   prev.scissor.h == b.cur_scissor.h then
+			bat = prev
+		end
+	end
+	if bat == nil then
+		if b.batch_count >= b.max_batches then
+			return 0, bt.ERR_OVERFLOW
+		end
+		bat = &b.batches[b.batch_count as usize]
+		bat.first_index  = b.index_count
+		bat.index_count  = 0
+		bat.scissor      = b.cur_scissor
+		bat.tex_table_va = b.cur_tex_va
+		b.batch_count = b.batch_count + 1
+	end
+
+	local base = b.vert_count
+	local idx = b.ib_buf.cpu_va as *u32
+	local ii = b.index_count as usize
+	idx[ii + 0] = base + 0
+	idx[ii + 1] = base + 1
+	idx[ii + 2] = base + 2
+	idx[ii + 3] = base + 0
+	idx[ii + 4] = base + 2
+	idx[ii + 5] = base + 3
+
+	b.vert_count  = base + 4
+	b.index_count = b.index_count + 6
+	bat.index_count = bat.index_count + 6
+	return base, bt.OK
+end
+
+// ============================================================================
+// Lifecycle & State API
+// ============================================================================
+
+export function init(b: *Ui2dBatcher, cfg: *const Ui2dConfig): i32
+	if b == nil or cfg == nil or cfg.dev == nil or cfg.batches == nil or cfg.max_batches == 0 then
+		return bt.ERR_INVALID
+	end
+	if cfg.vb_buf.cpu_va == 0 or cfg.vb_buf.size < 192 or
+	   cfg.ib_buf.cpu_va == 0 or cfg.ib_buf.size < 24 or
+	   cfg.ubo_buf.cpu_va == 0 or cfg.ubo_buf.size < 16 then
+		return bt.ERR_INVALID
+	end
+
+	b.* = {
+		dev         = cfg.dev,
+		pipe        = cfg.pipe,
+		vb_buf      = cfg.vb_buf,
+		ib_buf      = cfg.ib_buf,
+		ubo_buf     = cfg.ubo_buf,
+		tex_tbl_buf = cfg.tex_tbl_buf,
+		batches     = cfg.batches,
+		max_batches = cfg.max_batches,
+		max_verts   = (cfg.vb_buf.size / 48) as u32,
+		max_indices = (cfg.ib_buf.size / 4) as u32,
+		clear_bgra  = cfg.clear_bgra,
+		..0
+	}
+	return bt.OK
+end
+
+export function begin(b: *Ui2dBatcher, vp_w: u32, vp_h: u32): i32
+	if b == nil or vp_w == 0 or vp_h == 0 then
+		return bt.ERR_INVALID
+	end
+	b.batch_count    = 0
+	b.vert_count     = 0
+	b.index_count    = 0
+	b.tex_tbl_cursor = 0
+	b.cur_tex_va     = 0
+	b.scissor_depth  = 0
+	b.vp_w           = vp_w
+	b.vp_h           = vp_h
+	b.cur_scissor    = { x = 0, y = 0, w = vp_w, h = vp_h }
+
+	local ubo = b.ubo_buf.cpu_va as *UiUniforms
+	local fw = vp_w as f32
+	local fh = vp_h as f32
+	ubo.inv_w_2 = 2.0 / fw
+	ubo.inv_h_2 = 2.0 / fh
+	ubo.vp_w    = fw
+	ubo.vp_h    = fh
+	return bt.OK
+end
+
+export function push_scissor(b: *Ui2dBatcher, x: i32, y: i32, w: u32, h: u32): i32
+	if b == nil then return bt.ERR_INVALID end
+	if b.scissor_depth >= SCISSOR_STACK_CAP then
+		return bt.ERR_OVERFLOW
+	end
+	b.scissor_stack[b.scissor_depth as usize] = b.cur_scissor
+	b.scissor_depth = b.scissor_depth + 1
+
+	local ax0 = b.cur_scissor.x as i64
+	local ay0 = b.cur_scissor.y as i64
+	local ax1 = ax0 + (b.cur_scissor.w as i64)
+	local ay1 = ay0 + (b.cur_scissor.h as i64)
+
+	local bx0 = x as i64
+	local by0 = y as i64
+	local bx1 = bx0 + (w as i64)
+	local by1 = by0 + (h as i64)
+
+	local ix0 = ax0
+	if bx0 > ix0 then ix0 = bx0 end
+	local iy0 = ay0
+	if by0 > iy0 then iy0 = by0 end
+	local ix1 = ax1
+	if bx1 < ix1 then ix1 = bx1 end
+	local iy1 = ay1
+	if by1 < iy1 then iy1 = by1 end
+
+	if ix1 <= ix0 or iy1 <= iy0 then
+		b.cur_scissor = { x = ix0 as i32, y = iy0 as i32, w = 0, h = 0 }
+	else
+		b.cur_scissor = { x = ix0 as i32, y = iy0 as i32, w = (ix1 - ix0) as u32, h = (iy1 - iy0) as u32 }
+	end
+	return bt.OK
+end
+
+export function pop_scissor(b: *Ui2dBatcher): i32
+	if b == nil or b.scissor_depth == 0 then
+		return bt.ERR_INVALID
+	end
+	b.scissor_depth = b.scissor_depth - 1
+	b.cur_scissor = b.scissor_stack[b.scissor_depth as usize]
+	return bt.OK
+end
+
+export function set_texture(b: *Ui2dBatcher, tex_table_va: u64): i32
+	if b == nil then return bt.ERR_INVALID end
+	b.cur_tex_va = tex_table_va
+	return bt.OK
+end
+
+export function bind_texture(b: *Ui2dBatcher, tex: *const bt.Texture, filter: u32, wrap: u32): i32
+	if b == nil or tex == nil then return bt.ERR_INVALID end
+	if b.tex_tbl_buf.cpu_va == 0 or b.tex_tbl_cursor + TEX_SLOT_STRIDE > b.tex_tbl_buf.size then
+		return bt.ERR_OVERFLOW
+	end
+	local sub: bt.Buffer = {
+		gpu_va = b.tex_tbl_buf.gpu_va + b.tex_tbl_cursor,
+		cpu_va = b.tex_tbl_buf.cpu_va + b.tex_tbl_cursor,
+		size   = TEX_SLOT_STRIDE,
+		offset = b.tex_tbl_buf.offset + b.tex_tbl_cursor,
+		handle = b.tex_tbl_buf.handle,
+		mem    = b.tex_tbl_buf.mem,
+		_pad0  = 0
+	}
+	local binding: bt.TexBinding = {
+		tex    = tex as u64,
+		filter = filter,
+		wrap   = wrap
+	}
+	local rc = bf.write_tex_table(b.dev, &sub, &binding, 1)
+	if rc ~= bt.OK then return rc end
+	b.tex_tbl_cursor = b.tex_tbl_cursor + TEX_SLOT_STRIDE
+	b.cur_tex_va = sub.gpu_va
+	return bt.OK
+end
+
+// ============================================================================
+// 2D Primitives
+// ============================================================================
+
+export function rect(b: *Ui2dBatcher, x: f32, y: f32, w: f32, h: f32, rgba: u32): i32
+	if w <= 0.0 or h <= 0.0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x1 = x + w
+	local y1 = y + h
+	write_v_pos(v0, x,  y,  -1.0, -1.0)
+	write_v_pos(v1, x1, y,   1.0, -1.0)
+	write_v_pos(v2, x1, y1,  1.0,  1.0)
+	write_v_pos(v3, x,  y1, -1.0,  1.0)
+
+	unpack_rgba(rgba, v0)
+	v1.r = v0.r
+	v1.g = v0.g
+	v1.b = v0.b
+	v1.a = v0.a
+	v2.r = v0.r
+	v2.g = v0.g
+	v2.b = v0.b
+	v2.a = v0.a
+	v3.r = v0.r
+	v3.g = v0.g
+	v3.b = v0.b
+	v3.a = v0.a
+
+	write_v_uv(v0, 0.0, 0.0, 0.0, MODE_SOLID)
+	write_v_uv(v1, 1.0, 0.0, 0.0, MODE_SOLID)
+	write_v_uv(v2, 1.0, 1.0, 0.0, MODE_SOLID)
+	write_v_uv(v3, 0.0, 1.0, 0.0, MODE_SOLID)
+	return bt.OK
+end
+
+export function rect_grad(b: *Ui2dBatcher, desc: *const UiRectGrad): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x1 = desc.x + desc.w
+	local y1 = desc.y + desc.h
+	write_v_pos(v0, desc.x, desc.y, -1.0, -1.0)
+	write_v_pos(v1, x1,     desc.y,  1.0, -1.0)
+	write_v_pos(v2, x1,     y1,      1.0,  1.0)
+	write_v_pos(v3, desc.x, y1,     -1.0,  1.0)
+
+	unpack_rgba(desc.c_tl, v0)
+	unpack_rgba(desc.c_tr, v1)
+	unpack_rgba(desc.c_br, v2)
+	unpack_rgba(desc.c_bl, v3)
+
+	write_v_uv(v0, 0.0, 0.0, 0.0, MODE_SOLID)
+	write_v_uv(v1, 1.0, 0.0, 0.0, MODE_SOLID)
+	write_v_uv(v2, 1.0, 1.0, 0.0, MODE_SOLID)
+	write_v_uv(v3, 0.0, 1.0, 0.0, MODE_SOLID)
+	return bt.OK
+end
+
+export function rect_rounded(b: *Ui2dBatcher, desc: *const UiRectRounded): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local hw = desc.w * 0.5
+	local hh = desc.h * 0.5
+	local rad = desc.radius_px
+	if rad < 0.0 then rad = 0.0 end
+	if rad > hw then rad = hw end
+	if rad > hh then rad = hh end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x1 = desc.x + desc.w
+	local y1 = desc.y + desc.h
+	write_v_pos(v0, desc.x, desc.y, -hw, -hh)
+	write_v_pos(v1, x1,     desc.y,  hw, -hh)
+	write_v_pos(v2, x1,     y1,      hw,  hh)
+	write_v_pos(v3, desc.x, y1,     -hw,  hh)
+
+	unpack_rgba(desc.rgba, v0)
+	v1.r = v0.r
+	v1.g = v0.g
+	v1.b = v0.b
+	v1.a = v0.a
+	v2.r = v0.r
+	v2.g = v0.g
+	v2.b = v0.b
+	v2.a = v0.a
+	v3.r = v0.r
+	v3.g = v0.g
+	v3.b = v0.b
+	v3.a = v0.a
+
+	write_v_uv(v0, hw, hh, rad, MODE_ROUNDED)
+	write_v_uv(v1, hw, hh, rad, MODE_ROUNDED)
+	write_v_uv(v2, hw, hh, rad, MODE_ROUNDED)
+	write_v_uv(v3, hw, hh, rad, MODE_ROUNDED)
+	return bt.OK
+end
+
+export function rect_outline(b: *Ui2dBatcher, desc: *const UiOutline): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 or desc.thickness <= 0.0 then
+		return bt.OK
+	end
+	local t = desc.thickness
+	if t * 2.0 >= desc.w or t * 2.0 >= desc.h then
+		return rect(b, desc.x, desc.y, desc.w, desc.h, desc.rgba)
+	end
+	local rc = rect(b, desc.x, desc.y, desc.w, t, desc.rgba)
+	if rc ~= bt.OK then return rc end
+	rc = rect(b, desc.x, desc.y + desc.h - t, desc.w, t, desc.rgba)
+	if rc ~= bt.OK then return rc end
+	local mid_h = desc.h - t * 2.0
+	rc = rect(b, desc.x, desc.y + t, t, mid_h, desc.rgba)
+	if rc ~= bt.OK then return rc end
+	return rect(b, desc.x + desc.w - t, desc.y + t, t, mid_h, desc.rgba)
+end
+
+export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.radius <= 0.0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local r = desc.radius
+	local cx = desc.cx
+	local cy = desc.cy
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	if desc.angle_rad == 0.0 then
+		write_v_pos(v0, cx - r, cy - r, -1.0, -1.0)
+		write_v_pos(v1, cx + r, cy - r,  1.0, -1.0)
+		write_v_pos(v2, cx + r, cy + r,  1.0,  1.0)
+		write_v_pos(v3, cx - r, cy + r, -1.0,  1.0)
+	else
+		local s, c = sincos_f32(desc.angle_rad)
+		local rx = r * c
+		local ry = r * s
+		// Rotated basis vectors: u_vec = (rx, ry), v_vec = (-ry, rx)
+		write_v_pos(v0, cx - rx + ry, cy - ry - rx, -1.0, -1.0)
+		write_v_pos(v1, cx + rx + ry, cy + ry - rx,  1.0, -1.0)
+		write_v_pos(v2, cx + rx - ry, cy + ry + rx,  1.0,  1.0)
+		write_v_pos(v3, cx - rx - ry, cy - ry + rx, -1.0,  1.0)
+	end
+
+	unpack_rgba(desc.rgba, v0)
+	v1.r = v0.r
+	v1.g = v0.g
+	v1.b = v0.b
+	v1.a = v0.a
+	v2.r = v0.r
+	v2.g = v0.g
+	v2.b = v0.b
+	v2.a = v0.a
+	v3.r = v0.r
+	v3.g = v0.g
+	v3.b = v0.b
+	v3.a = v0.a
+
+	local p: f32 = 0.0
+	if desc.textured ~= 0 then
+		p = 1.0
+	end
+	write_v_uv(v0, desc.u0, desc.v0, p, MODE_DISC)
+	write_v_uv(v1, desc.u1, desc.v0, p, MODE_DISC)
+	write_v_uv(v2, desc.u1, desc.v1, p, MODE_DISC)
+	write_v_uv(v3, desc.u0, desc.v1, p, MODE_DISC)
+	return bt.OK
+end
+
+export function sprite(b: *Ui2dBatcher, desc: *const UiSprite): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local u0 = desc.u0
+	local v0_uv = desc.v0
+	local u1 = desc.u1
+	local v1_uv = desc.v1
+	if (desc.flags & FLIP_H) ~= 0 then
+		local tmp = u0
+		u0 = u1
+		u1 = tmp
+	end
+	if (desc.flags & FLIP_V) ~= 0 then
+		local tmp = v0_uv
+		v0_uv = v1_uv
+		v1_uv = tmp
+	end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	if desc.angle_rad == 0.0 then
+		local x1 = desc.x + desc.w
+		local y1 = desc.y + desc.h
+		write_v_pos(v0, desc.x, desc.y, -1.0, -1.0)
+		write_v_pos(v1, x1,     desc.y,  1.0, -1.0)
+		write_v_pos(v2, x1,     y1,      1.0,  1.0)
+		write_v_pos(v3, desc.x, y1,     -1.0,  1.0)
+	else
+		local s, c = sincos_f32(desc.angle_rad)
+		local px = desc.x + desc.w * desc.pivot_x
+		local py = desc.y + desc.h * desc.pivot_y
+		local lx0 = -desc.w * desc.pivot_x
+		local ly0 = -desc.h * desc.pivot_y
+		local lx1 = lx0 + desc.w
+		local ly1 = ly0 + desc.h
+
+		write_v_pos(v0, px + lx0 * c - ly0 * s, py + lx0 * s + ly0 * c, -1.0, -1.0)
+		write_v_pos(v1, px + lx1 * c - ly0 * s, py + lx1 * s + ly0 * c,  1.0, -1.0)
+		write_v_pos(v2, px + lx1 * c - ly1 * s, py + lx1 * s + ly1 * c,  1.0,  1.0)
+		write_v_pos(v3, px + lx0 * c - ly1 * s, py + lx0 * s + ly1 * c, -1.0,  1.0)
+	end
+
+	unpack_rgba(desc.rgba, v0)
+	v1.r = v0.r
+	v1.g = v0.g
+	v1.b = v0.b
+	v1.a = v0.a
+	v2.r = v0.r
+	v2.g = v0.g
+	v2.b = v0.b
+	v2.a = v0.a
+	v3.r = v0.r
+	v3.g = v0.g
+	v3.b = v0.b
+	v3.a = v0.a
+
+	write_v_uv(v0, u0, v0_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v1, u1, v0_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v2, u1, v1_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v3, u0, v1_uv, 0.0, MODE_SPRITE)
+	return bt.OK
+end
+
+export function nine_slice(b: *Ui2dBatcher, desc: *const UiNineSlice): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+
+	local pl = desc.pad_l
+	local pr = desc.pad_r
+	if pl < 0.0 then pl = 0.0 end
+	if pr < 0.0 then pr = 0.0 end
+	if pl + pr > desc.w then
+		local sc = desc.w / (pl + pr)
+		pl = pl * sc
+		pr = pr * sc
+	end
+
+	local pt = desc.pad_t
+	local pb = desc.pad_b
+	if pt < 0.0 then pt = 0.0 end
+	if pb < 0.0 then pb = 0.0 end
+	if pt + pb > desc.h then
+		local sc = desc.h / (pt + pb)
+		pt = pt * sc
+		pb = pb * sc
+	end
+
+	local xs: [4]f32
+	xs[0] = desc.x
+	xs[1] = desc.x + pl
+	xs[2] = desc.x + desc.w - pr
+	xs[3] = desc.x + desc.w
+
+	local ys: [4]f32
+	ys[0] = desc.y
+	ys[1] = desc.y + pt
+	ys[2] = desc.y + desc.h - pb
+	ys[3] = desc.y + desc.h
+
+	local us: [4]f32
+	us[0] = desc.u0
+	us[1] = desc.iu0
+	us[2] = desc.iu1
+	us[3] = desc.u1
+
+	local vs_uv: [4]f32
+	vs_uv[0] = desc.v0
+	vs_uv[1] = desc.iv0
+	vs_uv[2] = desc.iv1
+	vs_uv[3] = desc.v1
+
+	for row in 0 ..< 3 do
+		for col in 0 ..< 3 do
+			local qx0 = xs[col]
+			local qy0 = ys[row]
+			local qx1 = xs[col + 1]
+			local qy1 = ys[row + 1]
+			if qx1 > qx0 and qy1 > qy0 then
+				local base, rc = reserve_quad(b)
+				if rc == 1 then
+					return bt.OK
+				end
+				if rc ~= bt.OK then
+					return rc
+				end
+				local vs = b.vb_buf.cpu_va as *UiVertex
+				local v0 = &vs[(base + 0) as usize]
+				local v1 = &vs[(base + 1) as usize]
+				local v2 = &vs[(base + 2) as usize]
+				local v3 = &vs[(base + 3) as usize]
+
+				write_v_pos(v0, qx0, qy0, -1.0, -1.0)
+				write_v_pos(v1, qx1, qy0,  1.0, -1.0)
+				write_v_pos(v2, qx1, qy1,  1.0,  1.0)
+				write_v_pos(v3, qx0, qy1, -1.0,  1.0)
+
+				unpack_rgba(desc.rgba, v0)
+				v1.r = v0.r
+				v1.g = v0.g
+				v1.b = v0.b
+				v1.a = v0.a
+				v2.r = v0.r
+				v2.g = v0.g
+				v2.b = v0.b
+				v2.a = v0.a
+				v3.r = v0.r
+				v3.g = v0.g
+				v3.b = v0.b
+				v3.a = v0.a
+
+				write_v_uv(v0, us[col],     vs_uv[row],     0.0, MODE_SPRITE)
+				write_v_uv(v1, us[col + 1], vs_uv[row],     0.0, MODE_SPRITE)
+				write_v_uv(v2, us[col + 1], vs_uv[row + 1], 0.0, MODE_SPRITE)
+				write_v_uv(v3, us[col],     vs_uv[row + 1], 0.0, MODE_SPRITE)
+			end
+		end
+	end
+	return bt.OK
+end
+
+function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, rgba: u32): i32
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x1 = x + desc.w
+	local y1 = y + desc.h
+	write_v_pos(v0, x,  y,  -1.0, -1.0)
+	write_v_pos(v1, x1, y,   1.0, -1.0)
+	write_v_pos(v2, x1, y1,  1.0,  1.0)
+	write_v_pos(v3, x,  y1, -1.0,  1.0)
+
+	unpack_rgba(rgba, v0)
+	v1.r = v0.r
+	v1.g = v0.g
+	v1.b = v0.b
+	v1.a = v0.a
+	v2.r = v0.r
+	v2.g = v0.g
+	v2.b = v0.b
+	v2.a = v0.a
+	v3.r = v0.r
+	v3.g = v0.g
+	v3.b = v0.b
+	v3.a = v0.a
+
+	write_v_uv(v0, desc.u0, desc.v0, 0.0, MODE_GLYPH_R8)
+	write_v_uv(v1, desc.u1, desc.v0, 0.0, MODE_GLYPH_R8)
+	write_v_uv(v2, desc.u1, desc.v1, 0.0, MODE_GLYPH_R8)
+	write_v_uv(v3, desc.u0, desc.v1, 0.0, MODE_GLYPH_R8)
+	return bt.OK
+end
+
+export function glyph_r8(b: *Ui2dBatcher, desc: *const UiGlyph): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	if desc.shadow_rgba ~= 0 then
+		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba)
+		if rc ~= bt.OK then return rc end
+	end
+	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba)
+end
+
+// ============================================================================
+// Single-Pass GPU Flush (Load.KEEP overlay or Load.CLEAR standalone)
+// ============================================================================
+
+export function flush(b: *Ui2dBatcher, cmd: *bt.Cmd, target_tex_h: u64, clear_mode: u32): i32
+	if b == nil or cmd == nil or target_tex_h == 0 then
+		return bt.ERR_INVALID
+	end
+	if b.batch_count == 0 and clear_mode == 0 then
+		return bt.OK
+	end
+
+	local pass: bt.Pass = {
+		color_count = 1,
+		depth_load  = bt.LOAD_DISCARD,
+		depth_store = bt.STORE_DISCARD,
+		vp          = { x = 0, y = 0, w = b.vp_w, h = b.vp_h },
+		..0
+	}
+	pass.color[0].tex.id  = (target_tex_h & 0xFFFFFFFF) as u32
+	pass.color[0].tex.gen = (target_tex_h >> 32) as u32
+	if clear_mode == 1 then
+		pass.color[0].load = bt.LOAD_CLEAR
+	else
+		pass.color[0].load = bt.LOAD_KEEP
+	end
+	pass.color[0].store = bt.STORE_KEEP
+	local cbits: FloatBits = { u = b.clear_bgra }
+	pass.color[0].clear_r = cbits.f
+
+	local rc = bf.begin_pass(cmd, &pass)
+	if rc ~= bt.OK then return rc end
+
+	rc = bf.viewport(cmd, &pass.vp)
+	if rc ~= bt.OK then
+		bf.end_pass(cmd)
+		return rc
+	end
+
+	rc = bf.constants(cmd, 3, b.ubo_buf.gpu_va as *const u8, 256)
+	if rc ~= bt.OK then
+		bf.end_pass(cmd)
+		return rc
+	end
+
+	local dr: bt.Draw = {
+		pipeline  = b.pipe,
+		vb_va     = b.vb_buf.gpu_va,
+		idx_type  = bt.IDX_U32,
+		instances = 1,
+		vb_stride = VERTEX_STRIDE,
+		..0
+	}
+
+	for i in 0 ..< b.batch_count do
+		local bat = &b.batches[i as usize]
+		if bat.index_count > 0 then
+			rc = bf.scissor(cmd, &bat.scissor)
+			if rc ~= bt.OK then
+				bf.end_pass(cmd)
+				return rc
+			end
+			dr.ib_va        = b.ib_buf.gpu_va + ((bat.first_index as u64) << 2)
+			dr.count        = bat.index_count
+			dr.tex_table_va = bat.tex_table_va
+			rc = bf.draw(cmd, &dr)
+			if rc ~= bt.OK then
+				bf.end_pass(cmd)
+				return rc
+			end
+		end
+	end
+
+	return bf.end_pass(cmd)
+end
+
+end
