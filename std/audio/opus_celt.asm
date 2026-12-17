@@ -4613,25 +4613,46 @@ _decode_pvq_leaf:
 			.pvq_fold_norm:
 			a0 = mem64[stack + frame.sum_sq]
 			invoke fb.sqrt
+			mem64[stack + frame.inv_n] = res
 			if res ~= 0 then
-				a1 := res
-				a0 = mem64[stack + frame.gain_v]
-				invoke fb.div
-				mem64[stack + frame.inv_n] = res
+				a0 := res
+				invoke fb.is_finite
+				if res ~= 0 then
+					a1 = mem64[stack + frame.inv_n]
+					a0 = mem64[stack + frame.gain_v]
+					invoke fb.div
+					mem64[stack + frame.inv_n] = res
+					a0 := res
+					invoke fb.is_finite
+					if res ~= 0 then
+						s_i = 0
+						.pvq_fold_n2:
+						t0 = mem64[stack + frame.n_bins]
+						if s_i >=u t0 then
+							goto .pvq_leaf_done
+						end
+						t0 = mem64[stack + frame.dst_p]
+						a0 = mem64[t0 + s_i * 8]
+						a1 = mem64[stack + frame.inv_n]
+						invoke fb.mul
+						t0 = mem64[stack + frame.dst_p]
+						mem64[t0 + s_i * 8] = res
+						s_i += 1
+						goto .pvq_fold_n2
+					end
+				end
+				// Non-finite sum_sq / inv_n: zero dst_p to prevent NaN/Inf propagation
 				s_i = 0
-				.pvq_fold_n2:
+				t1 = 0
+				.pvq_fold_z:
 				t0 = mem64[stack + frame.n_bins]
 				if s_i >=u t0 then
 					goto .pvq_leaf_done
 				end
 				t0 = mem64[stack + frame.dst_p]
-				a0 = mem64[t0 + s_i * 8]
-				a1 = mem64[stack + frame.inv_n]
-				invoke fb.mul
-				t0 = mem64[stack + frame.dst_p]
-				mem64[t0 + s_i * 8] = res
+				mem64[t0 + s_i * 8] = t1
 				s_i += 1
-				goto .pvq_fold_n2
+				goto .pvq_fold_z
 			end
 
 			.pvq_leaf_done:
@@ -5667,9 +5688,17 @@ _quant_all_bands:
 			mem64[stack + frame.upd_lb] = t0
 
 			// norm_p = _OFF_TIME, norm2_p = _OFF_TIME + 5120 (unused during quant_all_bands)
+			// Zero full _OFF_TIME.._OFF_TMP_Y region (17280 bytes = 2160 f64s) so Hybrid / start_band > 0
+			// can never read uninitialized caller scratch or stale time-domain PCM.
 			movi @t0, _OFF_TIME
 			t0 += s_scr
 			mem64[stack + frame.norm_p] = t0
+			s_i = 0
+			t1 = 0
+			while s_i <u 2160 do
+				mem64[t0 + s_i * 8] = t1
+				s_i += 1
+			end
 			movi @t1, 5120
 			t0 += t1
 			mem64[stack + frame.norm2_p] = t0
@@ -5964,6 +5993,33 @@ _quant_all_bands:
 					s_j += 1
 					goto .qb_avg_norm
 					.qb_avg_done:
+				end
+			end
+
+			// RFC 6716: When lowband folding is active and fewer than bin_n normalized bins exist
+			// (bin_s - norm_off < bin_n, e.g. Hybrid Band 18 with 64 bins available and bin_n = 96),
+			// wrap-replicate [0 .. bin_s - norm_off) across [bin_s - norm_off .. bin_n).
+			t0 = mem64[stack + frame.lb_cur]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.bin_s]
+				a1 = mem64[stack + frame.norm_off]
+				a0 -= a1
+				a1 = mem64[stack + frame.bin_n]
+				if a0 >u 0 then
+					if a0 <u a1 then
+						s_j = a0
+						while s_j <u a1 do
+							t0 = s_j
+							t0 -= a0
+							t1 = mem64[stack + frame.norm_p]
+							a2 = mem64[t1 + t0 * 8]
+							mem64[t1 + s_j * 8] = a2
+							t1 = mem64[stack + frame.norm2_p]
+							a2 = mem64[t1 + t0 * 8]
+							mem64[t1 + s_j * 8] = a2
+							s_j += 1
+						end
+					end
 				end
 			end
 
@@ -7897,6 +7953,7 @@ _synthesize_and_output:
 				end
 
 				// Save tail 120 samples windowed by w[119-i] into ovl_c[0..119]
+				// Sanitize non-finite IMDCT outputs to 0.0 so a corrupt frame cannot poison next frame's overlap state.
 				s_i = 0
 				while s_i <u _OVERLAP_LEN do
 					t0 = mem64[stack + frame.fsize]
@@ -7908,8 +7965,14 @@ _synthesize_and_output:
 					t1 = mem64[stack + frame.win_p]
 					a1 = mem64[t1 + t0 * 8]
 					invoke fb.mul
+					a2 = res
+					a0 := res
+					invoke fb.is_finite
+					if res == 0 then
+						a2 = 0
+					end
 					t1 = mem64[stack + frame.ovl_c]
-					mem64[t1 + s_i * 8] = res
+					mem64[t1 + s_i * 8] = a2
 					s_i += 1
 				end
 			else
@@ -7971,7 +8034,7 @@ _synthesize_and_output:
 					s_i += 1
 				end
 
-				// Window tail 120 samples into ovl_c[0..119]
+				// Window tail 120 samples into ovl_c[0..119] (sanitize non-finite values to 0.0)
 				s_i = 0
 				while s_i <u _OVERLAP_LEN do
 					t0 = mem64[stack + frame.tmp_out]
@@ -7982,8 +8045,14 @@ _synthesize_and_output:
 					t1 = mem64[stack + frame.win_p]
 					a1 = mem64[t1 + t0 * 8]
 					invoke fb.mul
+					a2 = res
+					a0 := res
+					invoke fb.is_finite
+					if res == 0 then
+						a2 = 0
+					end
 					t1 = mem64[stack + frame.ovl_c]
-					mem64[t1 + s_i * 8] = res
+					mem64[t1 + s_i * 8] = a2
 					s_i += 1
 				end
 
@@ -8289,12 +8358,18 @@ _synthesize_and_output:
 				mem64[a0 + s_i * 8] = a2
 				s_i += 1
 			end
-			a2 = mem64[stack + frame.time_c]
 			s_i = 0
 			while s_i <u t1 do
+				a2 = mem64[stack + frame.time_c]
+				a3 = mem64[a2 + s_i * 8]
+				movi @a1, _F64_EXP_MASK
+				a2 = a3
+				a2 &= a1
+				if a2 == a1 then
+					a3 = 0
+				end
 				a1 = t0
 				a1 += s_i
-				a3 = mem64[a2 + s_i * 8]
 				mem64[a0 + a1 * 8] = a3
 				s_i += 1
 			end
@@ -8747,8 +8822,13 @@ decode_frame:
 			t0 = 0
 			mem32[s_dec + CeltDecoder.loss_count] = t0:32
 
-			// total_bits = ec.storage * 8
+			// total_bits = ec.storage * 8 (guard against 32-bit overflow of storage << 3)
 			t0 = mem32[s_ec + ec.EcDec.storage]
+			movi @t1, 0x0FFFFFFF
+			if t0 >u t1 then
+				res = at.Status.CORRUPT
+				goto .df_ret
+			end
 			t0 <<= 3
 			mem64[stack + frame.tot_bits] = t0
 			mem32[s_ctx + _CTX_TOTAL_BITS] = t0:32

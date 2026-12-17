@@ -257,7 +257,8 @@ _compute_cutoff_ratio:
 	end
 
 // _sinc_state_init(st: *u64, taps: u64, frac_f64: u64, cutoff_f64: u64)
-// Initializes the O(1)-trig Chebyshev 2-step recurrence for Blackman-windowed sinc weights:
+// Initializes the O(1)-trig Chebyshev 2-step recurrence for Blackman-windowed sinc weights
+// starting at tap index k0 = mem64[st + _SS_X]:
 //   x_k    = k - (taps/2 - 1) - frac,  theta_k = pi * cutoff * x_k
 //   ang1_k = 2 * pi * (k + (1 - frac)) / taps
 align 16
@@ -267,17 +268,19 @@ _sinc_state_init:
 		let r0 @ abi.ret0, t0 @ abi.t0
 		let sv_st @ abi.s0, sv_taps @ abi.s1, sv_frac @ abi.s2, sv_cut @ abi.s3, sv_tmp @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, theta0: u64, dang1: u64, ang1_0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, theta0: u64, dang1: u64, ang1_0: u64, k0: u64), align 16
 			sv_st = a0
 			sv_taps = a1
 			sv_frac = a2
 			sv_cut = a3
+			t0 = mem64[sv_st + _SS_X]
+			mem64[stack + frame.k0] = t0
 
-			// x_0 = f64(-(i64(taps/2 - 1))) - frac
+			// x_k0 = f64(i64(k0) - i64(taps/2 - 1)) - frac
 			t0 = sv_taps
 			t0 >>= 1
 			t0 -= 1
-			a0 = 0
+			a0 = mem64[stack + frame.k0]
 			a0 -= t0
 			invoke fb.from_i64
 			a0 := r0
@@ -293,7 +296,7 @@ _sinc_state_init:
 			mem64[sv_st + _SS_DTHETA] = r0
 			mem64[stack + frame.dtheta] = r0
 
-			// theta_0 = d_theta * x_0
+			// theta_k0 = d_theta * x_k0
 			a0 := r0
 			a1 = sv_tmp
 			invoke fb.mul
@@ -308,7 +311,7 @@ _sinc_state_init:
 			invoke fb.mul
 			mem64[sv_st + _SS_TWO_CD] = r0
 
-			// s_curr = sin(theta_0), s_next = sin(theta_0 + d_theta)
+			// s_curr = sin(theta_k0), s_next = sin(theta_k0 + d_theta)
 			a0 = mem64[stack + frame.theta0]
 			invoke fb.sin
 			mem64[sv_st + _SS_S_CURR] = r0
@@ -327,10 +330,16 @@ _sinc_state_init:
 			invoke fb.div
 			mem64[stack + frame.dang1] = r0
 
-			// ang1_0 = d_ang1 * (1.0 - frac)
+			// ang1_k0 = d_ang1 * (f64(k0) + (1.0 - frac))
 			movi @a0, fb.ONE
 			a1 = sv_frac
 			invoke fb.sub
+			sv_tmp = r0
+			a0 = mem64[stack + frame.k0]
+			invoke fb.from_u64
+			a0 := r0
+			a1 = sv_tmp
+			invoke fb.add
 			a0 := r0
 			a1 = mem64[stack + frame.dang1]
 			invoke fb.mul
@@ -344,7 +353,7 @@ _sinc_state_init:
 			invoke fb.mul
 			mem64[sv_st + _SS_TWO_CA] = r0
 
-			// c_curr = cos(ang1_0), c_next = cos(ang1_0 + d_ang1)
+			// c_curr = cos(ang1_k0), c_next = cos(ang1_k0 + d_ang1)
 			a0 = mem64[stack + frame.ang1_0]
 			invoke fb.cos
 			mem64[sv_st + _SS_C_CURR] = r0
@@ -1054,19 +1063,23 @@ process_f32:
 											mem64[a2 + 24] = r0
 											t0 = 1
 										else
-											// HIGH: Blackman-windowed sinc FIR (O(1) trig via Chebyshev recurrence)
-											addr_stack @a0, frame.sinc_st
-											a1 = mem64[stack + frame.taps]
-											a2 = mem64[stack + frame.frac_f64]
-											a3 = mem64[stack + frame.cutoff_f64]
-											invoke _sinc_state_init
-
+											// HIGH: Blackman-windowed sinc FIR (O(1) trig via Chebyshev recurrence,
+											// reseeded cleanly at each 64-tap tile to eliminate recurrence drift)
 											t1 = mem64[stack + frame.taps]
 											if t1 <=u _WEIGHT_TILE then
 												// Fast single-pass path (taps <= 64): compute & normalize into frame.weights
+												addr_stack @a0, frame.sinc_st
+												t0 = 0
+												mem64[a0 + _SS_X] = t0
+												a1 = t1
+												a2 = mem64[stack + frame.frac_f64]
+												a3 = mem64[stack + frame.cutoff_f64]
+												invoke _sinc_state_init
+
 												t0 = 0
 												mem64[stack + frame.w_sum] = t0
 												mem64[stack + frame.k_idx] = t0
+												t1 = mem64[stack + frame.taps]
 												while t0 <u t1 do
 													addr_stack @a0, frame.sinc_st
 													invoke _sinc_state_next
@@ -1116,20 +1129,46 @@ process_f32:
 												t0 = 1
 											else
 												// Uncapped tiled path (taps > 64):
-												// Pass 1: compute total w_sum across all taps
+												// Pass 1: compute total w_sum across all taps, reseeding each 64-tap tile
 												t0 = 0
 												mem64[stack + frame.w_sum] = t0
-												mem64[stack + frame.k_idx] = t0
+												mem64[stack + frame.tmp1] = t0
+												t1 = mem64[stack + frame.taps]
 												while t0 <u t1 do
+													t1 -= t0
+													if t1 >u _WEIGHT_TILE then
+														t1 = _WEIGHT_TILE
+													end
+													mem64[stack + frame.k_end] = t1
+
 													addr_stack @a0, frame.sinc_st
-													invoke _sinc_state_next
-													a0 := r0
-													a1 = mem64[stack + frame.w_sum]
-													invoke fb.add
-													mem64[stack + frame.w_sum] = r0
-													t0 = mem64[stack + frame.k_idx]
-													t0 += 1
-													mem64[stack + frame.k_idx] = t0
+													mem64[a0 + _SS_X] = t0
+													a1 = mem64[stack + frame.taps]
+													a2 = mem64[stack + frame.frac_f64]
+													a3 = mem64[stack + frame.cutoff_f64]
+													invoke _sinc_state_init
+
+													a0 = 0
+													mem64[stack + frame.k_idx] = a0
+													t1 = mem64[stack + frame.k_end]
+													while a0 <u t1 do
+														addr_stack @a0, frame.sinc_st
+														invoke _sinc_state_next
+														a0 := r0
+														a1 = mem64[stack + frame.w_sum]
+														invoke fb.add
+														mem64[stack + frame.w_sum] = r0
+														t0 = mem64[stack + frame.k_idx]
+														t0 += 1
+														mem64[stack + frame.k_idx] = t0
+														a0 = t0
+														t1 = mem64[stack + frame.k_end]
+													end
+
+													t0 = mem64[stack + frame.tmp1]
+													t1 = mem64[stack + frame.k_end]
+													t0 += t1
+													mem64[stack + frame.tmp1] = t0
 													t1 = mem64[stack + frame.taps]
 												end
 												t0 = mem64[stack + frame.w_sum]
@@ -1137,13 +1176,6 @@ process_f32:
 													movi @t0, fb.ONE
 													mem64[stack + frame.w_sum] = t0
 												end
-
-												// Re-init recurrence for Pass 2
-												addr_stack @a0, frame.sinc_st
-												a1 = mem64[stack + frame.taps]
-												a2 = mem64[stack + frame.frac_f64]
-												a3 = mem64[stack + frame.cutoff_f64]
-												invoke _sinc_state_init
 
 												// Zero output frame before accumulating tiles
 												a0 = mem64[stack + frame.frame_bytes]
@@ -1158,7 +1190,7 @@ process_f32:
 													a1 -= 1
 												end
 
-												// Pass 2: tile taps in chunks of 64
+												// Pass 2: tile taps in chunks of 64, reseeding each tile at tile_start
 												t0 = 0
 												mem64[stack + frame.tmp1] = t0
 												t1 = mem64[stack + frame.taps]
@@ -1168,6 +1200,13 @@ process_f32:
 														t1 = _WEIGHT_TILE
 													end
 													mem64[stack + frame.k_end] = t1
+
+													addr_stack @a0, frame.sinc_st
+													mem64[a0 + _SS_X] = t0
+													a1 = mem64[stack + frame.taps]
+													a2 = mem64[stack + frame.frac_f64]
+													a3 = mem64[stack + frame.cutoff_f64]
+													invoke _sinc_state_init
 
 													// Compute normalized tile weights[0..tile_len-1]
 													a0 = 0

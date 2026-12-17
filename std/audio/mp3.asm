@@ -4081,21 +4081,34 @@ _decode_next_frame:
 			a1 = sv_si
 			invoke _parse_header
 			if res ~= 0 then
-				// Valid header! Ensure full frame_size is buffered
-				tmp0 = mem32[sv_si + _SI_HDR_FRAME_SIZE]
-				mem64[stack + frame.fsize] = tmp0
-				a0 = sv_dec
-				a1 = tmp0
-				invoke _in_fill
-				if res <s 0 then
-					goto .done
+				// Require MPEG version, sample-rate index, and channel count to match stream format
+				tmp0 = mem32[sv_si + _SI_HDR_VER]
+				tmp1 = mem32[sv_dec + Mp3Decoder.mpeg_ver]
+				if tmp0 == tmp1 then
+					tmp0 = mem32[sv_si + _SI_HDR_SR_IDX]
+					tmp1 = mem32[sv_dec + Mp3Decoder.sr_idx]
+					if tmp0 == tmp1 then
+						tmp0 = mem32[sv_si + _SI_HDR_CHANNELS]
+						tmp1 = mem32[sv_dec + Mp3Decoder.channels]
+						if tmp0 == tmp1 then
+							// Valid header! Ensure full frame_size is buffered
+							tmp0 = mem32[sv_si + _SI_HDR_FRAME_SIZE]
+							mem64[stack + frame.fsize] = tmp0
+							a0 = sv_dec
+							a1 = tmp0
+							invoke _in_fill
+							if res <s 0 then
+								goto .done
+							end
+							tmp0 = mem64[stack + frame.fsize]
+							if res <u tmp0 then
+								res = 0 // Truncated trailing frame -> clean EOF
+								goto .done
+							end
+							goto .have_frame
+						end
+					end
 				end
-				tmp0 = mem64[stack + frame.fsize]
-				if res <u tmp0 then
-					res = 0 // Truncated trailing frame -> clean EOF
-					goto .done
-				end
-				goto .have_frame
 			end
 
 			// Advance by 1 byte and continue scanning
@@ -4544,10 +4557,10 @@ open:
 			tmp0 = mem64[stack + frame.scr_len]
 			mem64[sv_dec + Mp3Decoder.scratch_len] = tmp0
 
-			// Zero working scratch buffers (reservoir, synth V, prev_blck, toc)
+			// Zero working scratch buffers (reservoir, synth V, prev_blck, pcm_out, toc)
 			movi @a0, _SCR_RESERVOIR
 			a0 += sv_scr
-			a1 = _RES_CAP + 8192 + 4608
+			movi @a1, _RES_CAP + 8192 + 4608 + 9216
 			invoke _zero_bytes
 			movi @a0, _SCR_TOC
 			a0 += sv_scr
@@ -5240,7 +5253,7 @@ seek:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mp3_frame: u64, limit: u64), align 16
 			sv_dec = a0
 			sv_fidx = a1
 			sv_scr = mem64[sv_dec + Mp3Decoder.scratch]
@@ -5321,14 +5334,17 @@ seek:
 				end
 				sv_off = res // avg_frame_bytes
 
-				// target_raw = sv_fidx + (gapless ? encoder_delay + _MP3_DECODER_DELAY : 0)
+				// target_raw = sat_add(sv_fidx, gapless ? encoder_delay + _MP3_DECODER_DELAY : 0)
 				a0 = sv_fidx
 				tmp0 = mem32[sv_dec + Mp3Decoder.encoder_delay]
 				tmp1 = mem32[sv_dec + Mp3Decoder.encoder_padding]
 				tmp1 |= tmp0
 				if tmp1 ~= 0 then
+					tmp0 += _MP3_DECODER_DELAY
 					a0 += tmp0
-					a0 += _MP3_DECODER_DELAY
+					if a0 <u sv_fidx then
+						movi @a0, 0xFFFFFFFFFFFFFFFF
+					end
 				end
 				sv_skip = a0
 
@@ -5354,9 +5370,31 @@ seek:
 					sv_skip += tmp1
 					tmp0 = 0
 				end
-				sv_off *= tmp0
-				tmp0 = mem64[sv_dec + Mp3Decoder.first_frame_off]
-				sv_off += tmp0
+
+				// Guard avg_frame_bytes * mp3_frame + first_frame_off against u64 overflow
+				// and clamp to file_size (or max positive i64 if file_size is unknown)
+				mem64[stack + frame.mp3_frame] = tmp0
+				a0 = mem64[sv_dec + Mp3Decoder.file_size]
+				if a0 == 0 then
+					movi @a0, 0x7FFFFFFFFFFFFFFF
+				end
+				mem64[stack + frame.limit] = a0
+				tmp1 = mem64[sv_dec + Mp3Decoder.first_frame_off]
+				if tmp1 >=u a0 then
+					sv_off = a0
+				else
+					a0 -= tmp1
+					a1 = sv_off
+					invoke _udiv64
+					tmp0 = mem64[stack + frame.mp3_frame]
+					if tmp0 >u res then
+						sv_off = mem64[stack + frame.limit]
+					else
+						sv_off *= tmp0
+						tmp1 = mem64[sv_dec + Mp3Decoder.first_frame_off]
+						sv_off += tmp1
+					end
+				end
 			end
 
 			.do_seek:

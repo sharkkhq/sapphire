@@ -5185,6 +5185,11 @@ _scan_last_granule:
 					break
 				end
 				t0 = mem64[stack + frame.got]
+				t1 = mem64[stack + frame.tail_len]
+				t1 -= t0
+				if r0 >u t1 then
+					r0 = t1
+				end
 				t0 += r0
 				mem64[stack + frame.got] = t0
 			end

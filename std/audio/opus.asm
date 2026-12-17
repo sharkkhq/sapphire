@@ -654,6 +654,11 @@ _parse_packet_frames:
 			r0 = at.Status.CORRUPT
 			ret
 		end
+		movi @t0, 0x0FFFFFFF
+		if a1 >u t0 then
+			r0 = at.Status.CORRUPT
+			ret
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fsize: u64, mcnt: u64, pend: u64, vbr_flag: u64, sum_len: u64, idx: u64), align 16
 			s_pkt = a0
@@ -1565,7 +1570,7 @@ raw_decode_f32:
 			// RFC 6716 §4.2.5: Hybrid redundancy flag (+ celt_to_silk + redundancy_bytes) before CELT suffix
 			addr_stack @a0, frame.ec_st
 			invoke ec.tell
-			r0 += 17
+			r0 += 37
 			t1 = mem64[stack + frame.flen]
 			t1 <<= 3
 			if r0 <=s t1 then
@@ -1581,10 +1586,20 @@ raw_decode_f32:
 					invoke ec.dec_uint
 					r0 += 2
 					t0 = mem32[stack + frame.ec_st + ec.EcDec.storage]
-					if r0 <=u t0 then
-						t0 -= r0
-						mem32[stack + frame.ec_st + ec.EcDec.storage] = t0:32
-						mem64[stack + frame.flen] = t0
+					if r0 >u t0 then
+						r0 = at.Status.CORRUPT
+						goto .rdf_done
+					end
+					t0 -= r0
+					mem32[stack + frame.ec_st + ec.EcDec.storage] = t0:32
+					mem64[stack + frame.flen] = t0
+					addr_stack @a0, frame.ec_st
+					invoke ec.tell
+					t0 = mem64[stack + frame.flen]
+					t0 <<= 3
+					if r0 >s t0 then
+						r0 = at.Status.CORRUPT
+						goto .rdf_done
 					end
 				end
 			end
@@ -2030,13 +2045,11 @@ open:
 			t0 = mem64[s_dec + ogg.SourceStream.next_file_off]
 			mem64[s_dec + OpusDecoder.header_end_off] = t0
 
-			// Initialize embedded raw Opus decoder (1..2 ch for primary stream)
+			// Initialize embedded raw Opus decoder with stream's 1 + coupled_count channels (RFC 7845 §5.1.1)
 			a0 = s_dec
 			a0 += OpusDecoder.raw
-			a1 = mem64[stack + frame.ch]
-			if a1 >u 2 then
-				a1 = 2
-			end
+			a1 = mem8[s_dec + OpusDecoder.coupled_count]
+			a1 += 1
 			a2 = s_scr
 			movi @a3, RAW_SCRATCH_BYTES
 			invoke raw_init
@@ -2172,54 +2185,110 @@ _stream_refill:
 			end
 			s_nf = r0
 
-			// Apply OggOpus chan_map for mapping_family == 1 (swap/duplicate/silence channels)
+			// Apply OggOpus chan_map for mapping_family == 1 (1..2 raw_ch -> 1..2 out_ch)
 			t0 = mem8[s_dec + OpusDecoder.mapping_family]
 			if t0 == 1 then
-				t1 = mem32[s_dec + OpusDecoder.raw + OpusRawDecoder.channels]
+				t0 = mem32[s_dec + OpusDecoder.raw + OpusRawDecoder.channels]
+				t1 = mem32[s_dec + OpusDecoder.info + at.StreamInfo.format + at.AudioFormat.channels]
 				a0 = mem8[s_dec + OpusDecoder.chan_map + 0]
 				if t1 == 1 then
-					if a0 == 255 then
-						a0 = s_pcm
-						a1 = s_nf
-						a1 <<= 2
-						invoke _zero_bytes
+					if t0 == 1 then
+						// 1 -> 1: keep ch 0 or silence (255)
+						if a0 == 255 then
+							a0 = s_pcm
+							a1 = s_nf
+							a1 <<= 2
+							invoke _zero_bytes
+						end
+					else
+						// 2 -> 1: select L (0), R (1), or silence (255) forward in-place
+						if a0 == 255 then
+							a0 = s_pcm
+							a1 = s_nf
+							a1 <<= 2
+							invoke _zero_bytes
+						else
+							a2 = 0
+							while a2 <u s_nf do
+								a3 = a2
+								a3 <<= 3
+								a3 += s_pcm
+								if a0 == 0 then
+									t0:32 = mem32[a3]
+								else
+									t0:32 = mem32[a3 + 4]
+								end
+								a1 = a2
+								a1 <<= 2
+								a1 += s_pcm
+								mem32[a1] = t0:32
+								a2 += 1
+							end
+						end
 					end
 				else
 					a1 = mem8[s_dec + OpusDecoder.chan_map + 1]
-					t0 = 0
-					if a0 ~= 0 then
-						t0 = 1
-					end
-					if a1 ~= 1 then
-						t0 = 1
-					end
-					if t0 ~= 0 then
-						a2 = 0
-						while a2 <u s_nf do
+					if t0 == 1 then
+						// 1 -> 2: expand mono stream backward in-place honoring chan_map[0..1]
+						t1 = 0
+						a2 = s_nf
+						while a2 >u 0 do
+							a2 -= 1
+							a3 = a2
+							a3 <<= 2
+							a3 += s_pcm
+							t0:32 = mem32[a3]
 							a3 = a2
 							a3 <<= 3
 							a3 += s_pcm
-							t0:32 = mem32[a3]
-							t1:32 = mem32[a3 + 4]
-							a0 = mem8[s_dec + OpusDecoder.chan_map + 0]
 							if a0 == 0 then
 								mem32[a3] = t0:32
-							elseif a0 == 1 then
-								mem32[a3] = t1:32
 							else
-								r0 = 0
-								mem32[a3] = r0:32
+								mem32[a3] = t1:32
 							end
-							a1 = mem8[s_dec + OpusDecoder.chan_map + 1]
 							if a1 == 0 then
 								mem32[a3 + 4] = t0:32
-							elseif a1 == 1 then
-								mem32[a3 + 4] = t1:32
 							else
-								r0 = 0
-								mem32[a3 + 4] = r0:32
+								mem32[a3 + 4] = t1:32
 							end
-							a2 += 1
+						end
+					else
+						// 2 -> 2: identity if [0, 1], else remap in-place
+						t0 = 0
+						if a0 ~= 0 then
+							t0 = 1
+						end
+						if a1 ~= 1 then
+							t0 = 1
+						end
+						if t0 ~= 0 then
+							a2 = 0
+							while a2 <u s_nf do
+								a3 = a2
+								a3 <<= 3
+								a3 += s_pcm
+								t0:32 = mem32[a3]
+								t1:32 = mem32[a3 + 4]
+								a0 = mem8[s_dec + OpusDecoder.chan_map + 0]
+								if a0 == 0 then
+									mem32[a3] = t0:32
+								elseif a0 == 1 then
+									mem32[a3] = t1:32
+								else
+									r0 = 0
+									mem32[a3] = r0:32
+								end
+								a1 = mem8[s_dec + OpusDecoder.chan_map + 1]
+								if a1 == 0 then
+									mem32[a3 + 4] = t0:32
+								elseif a1 == 1 then
+									mem32[a3 + 4] = t1:32
+								else
+									r0 = 0
+									mem32[a3 + 4] = r0:32
+								end
+								a2 += 1
+							end
 						end
 					end
 				end
@@ -2320,7 +2389,7 @@ read_f32:
 			s_max <<= 32
 			s_max >>= 32
 			s_written = 0
-			s_ch = mem32[s_dec + OpusDecoder.raw + OpusRawDecoder.channels]
+			s_ch = mem32[s_dec + OpusDecoder.info + at.StreamInfo.format + at.AudioFormat.channels]
 
 			t0 = mem64[s_dec + OpusDecoder.scratch]
 			movi @t1, _STR_OFF_PCM_BUF
@@ -2420,7 +2489,7 @@ read_i16:
 			s_max <<= 32
 			s_max >>= 32
 			s_written = 0
-			s_ch = mem32[s_dec + OpusDecoder.raw + OpusRawDecoder.channels]
+			s_ch = mem32[s_dec + OpusDecoder.info + at.StreamInfo.format + at.AudioFormat.channels]
 
 			t0 = mem64[s_dec + OpusDecoder.scratch]
 			movi @t1, _STR_OFF_PCM_BUF
@@ -2556,7 +2625,12 @@ seek:
 			if s_page_off == t1 then
 				t0 = 0
 				mem64[s_dec + OpusDecoder.decoded_granule] = t0
-				mem32[s_dec + OpusDecoder.skip_rem] = s_tgran:32
+				t0 = s_tgran
+				movi @t1, 0xFFFFFFFF
+				if t0 >u t1 then
+					t0 = t1
+				end
+				mem32[s_dec + OpusDecoder.skip_rem] = t0:32
 				mem64[s_dec + OpusDecoder.cur_frame] = s_fidx
 				r0 = at.Status.OK
 				goto .sk_done
@@ -2625,6 +2699,10 @@ seek:
 			if s_tgran >u t0 then
 				t1 = s_tgran
 				t1 -= t0
+				movi @a0, 0xFFFFFFFF
+				if t1 >u a0 then
+					t1 = a0
+				end
 				mem32[s_dec + OpusDecoder.skip_rem] = t1:32
 			else
 				t1 = 0
