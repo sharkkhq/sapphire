@@ -16,13 +16,26 @@ MAX_POOL_WORKERS   = 63
 if_abi darwin
 	CAN_SPAWN = 0
 	STK_BYTES = 0
+	WIN_STK_COMMIT = 0
 elseif_abi linux
 	CAN_SPAWN = 1
 	STK_BYTES = WORKER_STACK_BYTES
+	WIN_STK_COMMIT = 0
 else
 	CAN_SPAWN = 1
 	STK_BYTES = 0
+	WIN_STK_COMMIT = 0x40000
 end
+
+// Extended pool init descriptor (32 bytes; supplies optional Darwin pthread GOT procs)
+struct PoolDesc, layout=c
+	max_threads:      u32 // +0:  0 = auto cpu_count()
+	_pad0:            u32 // +4
+	mem:              u64 // +8:  caller-owned backing memory
+	mem_bytes:        u64 // +16: backing memory byte capacity
+	darwin_thr_procs: u64 // +24: optional *const DarwinThreadProcs on darwin (0 = single-thread)
+end
+assert PoolDesc.SIZE == 32
 
 // Per-worker argument descriptor carved out of caller `mem` (16 bytes)
 struct PoolWorkerArg, layout=c
@@ -66,6 +79,15 @@ contract pool_task_cb
 	// hydro: function init(p: *Pool, max_threads: u32, mem: *u8, mem_bytes: usize): u32
 	contract init
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	// hydro: function init_desc(p: *Pool, desc: *const PoolDesc): u32
+	contract init_desc
+		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 384
@@ -185,14 +207,46 @@ contract pool_task_cb
 	align 4
 	init:
 		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0
+			frame save abi.lr, locals(d: PoolDesc), align 16
+				mem32[stack + frame.d + PoolDesc.max_threads] = a1:32
+				t0 = 0
+				mem32[stack + frame.d + PoolDesc._pad0] = t0:32
+				mem64[stack + frame.d + PoolDesc.mem] = a2
+				mem64[stack + frame.d + PoolDesc.mem_bytes] = a3
+				mem64[stack + frame.d + PoolDesc.darwin_thr_procs] = t0
+				addr_stack @a1, frame.d
+				invoke init_desc
+			end
+			ret
+		end
+
+	// init_desc(p: arg0, desc: arg1 = *const PoolDesc) -> total_threads (>= 1)
+	align 4
+	init_desc:
+		do
 			let p @ abi.s0, want @ abi.s1, mem_p @ abi.s2, mem_rem @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: thr.ThreadStack), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: thr.ThreadStack, dar_procs: u64), align 16
+				if a0 == 0 then
+					r0 = 1
+					goto .done
+				end
 				p := a0
-				want:32 = a1:32
-				mem_p := a2
-				mem_rem := a3
+				if a1 == 0 then
+					want:32 = 0
+					mem_p = 0
+					mem_rem = 0
+					t0 = 0
+				else
+					want:32 = mem32[a1 + PoolDesc.max_threads]
+					mem_p = mem64[a1 + PoolDesc.mem]
+					mem_rem = mem64[a1 + PoolDesc.mem_bytes]
+					t0 = mem64[a1 + PoolDesc.darwin_thr_procs]
+				end
+				mem64[stack + frame.dar_procs] = t0
 				// Zero Pool header
 				t0 = 0
 				t1 = 0
@@ -220,8 +274,11 @@ contract pool_task_cb
 
 				t0 = CAN_SPAWN
 				if t0 == 0 then
-					r0 = 1
-					goto .done
+					t1 = mem64[stack + frame.dar_procs]
+					if t1 == 0 then
+						r0 = 1
+						goto .done
+					end
 				end
 				// Carve Thread[want] (64B each) + PoolWorkerArg[want] (16B each) + stacks (Linux: 64KiB each)
 				movi @t0, thr.Thread.SIZE + PoolWorkerArg.SIZE + STK_BYTES
@@ -277,7 +334,23 @@ contract pool_task_cb
 						mem_p += t0
 						addr_stack @a3, frame.st
 					else
-						a3 = 0
+						movi @t0, WIN_STK_COMMIT
+						if t0 ~= 0 then
+							t1 = 0
+							mem64[stack + frame.st + thr.ThreadStack.base] = t1
+							mem64[stack + frame.st + thr.ThreadStack.size] = t0
+							addr_stack @a3, frame.st
+						else
+							t1 = mem64[stack + frame.dar_procs]
+							if t1 ~= 0 then
+								t0 = 0
+								mem64[stack + frame.st + thr.ThreadStack.base] = t1
+								mem64[stack + frame.st + thr.ThreadStack.size] = t0
+								addr_stack @a3, frame.st
+							else
+								a3 = 0
+							end
+						end
 					end
 					invoke thr.spawn
 					if r0 ~= 0 then
@@ -434,10 +507,38 @@ contract pool_task_cb
 
 	end
 
-	// Composable region emitting atomic + thread + sync + pool
+	// Composable region emitting atomic + thread + sync + pool (including Win64 futex_text)
 	region all_text, align=16
 		emit atom.text
 		emit thr.text
 		emit sync.text
+	if_abi win64
+		emit sync.futex_text
+	end
 		emit text
+	end
+
+	// Composable Win64 PE64 import regions (0 bytes on non-Win64)
+	region pe_iat, align=8
+	if_abi win64
+		emit thr.iat
+		emit sync.iat
+		emit sync.futex_iat
+	end
+	end
+
+	region pe_idt, align=4
+	if_abi win64
+		emit thr.idt
+		emit sync.idt
+		emit sync.futex_idt
+	end
+	end
+
+	region pe_rdata, align=8
+	if_abi win64
+		emit thr.rdata
+		emit sync.rdata
+		emit sync.futex_rdata
+	end
 	end

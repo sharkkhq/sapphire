@@ -143,6 +143,41 @@ contract cb_ops_1
 					stack_net 0
 				end
 
+				// hydro: function resolve_program(prog: *const bt.Program, primary_isa: u32, secondary_isa: u32): *const bt.Program
+				contract resolve_program
+					inputs    abi.arg0, abi.arg1, abi.arg2
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_max 64
+					stack_net 0
+				end
+
+				contract _f32_unorm8
+					inputs    abi.arg0
+					outputs   abi.ret0
+					clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+					stack_max 0
+					stack_net 0
+				end
+
+				// hydro: function pack_clear_color(fmt: u32, att: *const bt.Attach): u32
+				contract pack_clear_color
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_max 128
+					stack_net 0
+				end
+
+				// hydro: function write_tex_table(dev: *const bt.Device, dst_buf: *const bt.Buffer, bindings: *const bt.TexBinding, count: u32): i32
+				contract write_tex_table
+					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_max 128
+					stack_net 0
+				end
+
 				// ---- Dynamic DriverOps Public Dispatch Contracts (all <= 4 GP args, pin-safe) ----
 
 				// hydro: function open_ops(dev: *bt.Device, desc: *const bt.DeviceDesc, ops: *const bt.DriverOps): i32
@@ -856,6 +891,496 @@ contract cb_ops_1
 							idx:32 += 1
 						end
 						r0 = 0
+						ret
+					end
+
+				// resolve_program(prog: arg0, primary_isa: arg1, secondary_isa: arg2) -> *const bt.Program or 0
+				// Resolves ProgramKind.BUNDLE entries in priority order: primary_isa -> secondary_isa -> SHADER_IR.
+				// Non-bundle programs are returned verbatim.
+				resolve_program:
+					do
+						let prog @ abi.s0, pri @ abi.s1, sec @ abi.s2, sec_hit @ abi.s3, ir_hit @ abi.s4
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+						let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
+							if a0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							prog := a0
+							pri:32 = a1:32
+							sec:32 = a2:32
+							t0:32 = mem32[prog + bt.Program.kind]
+							if t0:32 ~= bt.ProgramKind.BUNDLE then
+								r0 := prog
+								goto .done
+							end
+							a0 = mem64[prog + bt.Program.code_ptr]
+							a1 = mem64[prog + bt.Program.code_bytes]
+							if a0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							sec_hit = 0
+							ir_hit = 0
+							a2 = 0
+							while a2 <u a1 do
+								movi @t0, bt.ProgramEntry.SIZE
+								t0 *= a2
+								t0 += a0
+								t1:32 = mem32[t0 + bt.ProgramEntry.isa_id]
+								a3 := t0
+								a3 += bt.ProgramEntry.prog
+								if pri:32 ~= 0 then
+									if t1:32 == pri:32 then
+										r0 := a3
+										goto .done
+									end
+								end
+								if sec:32 ~= 0 then
+									if t1:32 == sec:32 then
+										if sec_hit == 0 then
+											sec_hit := a3
+										end
+									end
+								end
+								t1:32 = mem32[a3 + bt.Program.kind]
+								if t1:32 == bt.ProgramKind.SHADER_IR then
+									if ir_hit == 0 then
+										ir_hit := a3
+									end
+								elseif t1:32 == bt.ProgramKind.SHADER_IR2 then
+									if ir_hit == 0 then
+										ir_hit := a3
+									end
+								end
+								a2 += 1
+							end
+							if sec_hit ~= 0 then
+								r0 := sec_hit
+							else
+								r0 := ir_hit
+							end
+							.done:
+						end
+						ret
+					end
+
+				// _f32_unorm8(fbits: arg0) -> u8 [0..255] rounded from IEEE-754 f32 in [0.0, 1.0]
+				_f32_unorm8:
+					do
+						let fbits @ abi.arg0, exp @ abi.arg1, sh @ abi.arg2
+						let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						t0:32 = fbits:32
+						t0:32 &= 0x80000000
+						if t0:32 ~= 0 then
+							r0 = 0
+							ret
+						end
+						exp:32 = fbits:32
+						exp:32 >>= 23
+						exp:32 &= 0xff
+						if exp:32 <u 118 then
+							r0 = 0
+							ret
+						end
+						if exp:32 >=u 127 then
+							if exp:32 == 255 then
+								t0:32 = fbits:32
+								t0:32 &= 0x7fffff
+								if t0:32 ~= 0 then
+									r0 = 0
+									ret
+								end
+							end
+							r0 = 255
+							ret
+						end
+						t0:32 = fbits:32
+						t0:32 &= 0x7fffff
+						t0:32 |= 0x800000
+						t1 = 255
+						t0 *= t1
+						// shift = 150 - exp in [24..32]; ((t0 >> (shift - 1)) + 1) >> 1
+						t0 >>= 23
+						sh = 126
+						t1:32 = exp:32
+						sh -= t1
+						while sh >u 0 do
+							t0 >>= 1
+							sh -= 1
+						end
+						t0 += 1
+						t0 >>= 1
+						if t0 >u 255 then
+							t0 = 255
+						end
+						r0 := t0
+						ret
+					end
+
+				// pack_clear_color(fmt: arg0, att: arg1 = *const bt.Attach) -> u32 packed native pixel
+				// Standardizes Attach.clear_r/g/b/a as f32 [0.0, 1.0] RGBA across all backends.
+				// Backward-compat guard: if clear_g|clear_b|clear_a == 0 and clear_r >=u 0x80000000,
+				// returns raw packed u32 clear_r verbatim; FMT_R32U returns clear_r bit-pattern verbatim.
+				pack_clear_color:
+					do
+						let fmt @ abi.s0, att @ abi.s1, rr @ abi.s2, gg @ abi.s3, bb @ abi.s4
+						let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
+							if a1 == 0 then
+								r0 = 0
+								goto .done
+							end
+							fmt:32 = a0:32
+							att := a1
+							t0:32 = mem32[att + bt.Attach.clear_r]
+							if fmt:32 == bt.Format.R32U then
+								r0:32 = t0:32
+								goto .done
+							end
+							t1:32 = mem32[att + bt.Attach.clear_g]
+							a0:32 = mem32[att + bt.Attach.clear_b]
+							t1:32 |= a0:32
+							a0:32 = mem32[att + bt.Attach.clear_a]
+							t1:32 |= a0:32
+							if t1:32 == 0 then
+								movi @a0:32, 0x80000000
+								if t0:32 >=u a0:32 then
+									r0:32 = t0:32
+									goto .done
+								end
+							end
+							a0:32 = t0:32
+							invoke _f32_unorm8
+							rr:32 = r0:32
+							a0:32 = mem32[att + bt.Attach.clear_g]
+							invoke _f32_unorm8
+							gg:32 = r0:32
+							a0:32 = mem32[att + bt.Attach.clear_b]
+							invoke _f32_unorm8
+							bb:32 = r0:32
+							a0:32 = mem32[att + bt.Attach.clear_a]
+							invoke _f32_unorm8
+							// r0:32 = aa
+							if fmt:32 == bt.Format.BGRA8 then
+								t0:32 = bb:32
+								t1:32 = gg:32
+								t1:32 <<= 8
+								t0:32 |= t1:32
+								t1:32 = rr:32
+								t1:32 <<= 16
+								t0:32 |= t1:32
+								t1:32 = r0:32
+								t1:32 <<= 24
+								t0:32 |= t1:32
+								r0:32 = t0:32
+							elseif fmt:32 == bt.Format.R8 then
+								movi @t1:32, 0x01010101
+								r0:32 = rr:32
+								r0:32 *= t1:32
+							else
+								t0:32 = rr:32
+								t1:32 = gg:32
+								t1:32 <<= 8
+								t0:32 |= t1:32
+								t1:32 = bb:32
+								t1:32 <<= 16
+								t0:32 |= t1:32
+								t1:32 = r0:32
+								t1:32 <<= 24
+								t0:32 |= t1:32
+								r0:32 = t0:32
+							end
+							.done:
+						end
+						ret
+					end
+
+				// write_tex_table(dev: arg0, dst_buf: arg1, bindings: arg2, count: arg3) -> Status.OK / -err
+				// Packs native hardware/CPU texture descriptors into dst_buf.cpu_va for the active backend.
+				write_tex_table:
+					do
+						let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+						let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32), align 16
+							if a0 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							if a1 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							if a3:32 == 0 then
+								r0 = bt.Status.OK
+								goto .done
+							end
+							if a2 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							kind:32 = mem32[a0 + bt.Device.kind]
+							dst = mem64[a1 + bt.Buffer.cpu_va]
+							if dst == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							binds := a2
+							cnt:32 = a3:32
+							if kind:32 == bt.BackendKind.ADRENO then
+								t0 = 32
+							else
+								t0 = 48
+							end
+							mem64[stack + frame.stride] = t0
+							t1:32 = cnt:32
+							t1 *= t0
+							t0 = mem64[a1 + bt.Buffer.size]
+							if t0 <u t1 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
+
+							idx = 0
+							while idx <u cnt do
+								// Load TexBinding[idx]
+								t0 := idx
+								t0 <<= 4
+								t0 += binds
+								a0 = mem64[t0 + bt.TexBinding.tex]
+								if a0 == 0 then
+									r0 = bt.Status.INVALID
+									goto .done
+								end
+								mem64[stack + frame.tex_p] = a0
+								t1:32 = mem32[t0 + bt.TexBinding.filter]
+								mem32[stack + frame.flt] = t1:32
+								t1:32 = mem32[t0 + bt.TexBinding.wrap]
+								mem32[stack + frame.wrp] = t1:32
+
+								// Compute slot pointer = dst + idx * stride
+								a1 = mem64[stack + frame.stride]
+								a1 *= idx
+								a1 += dst
+								// Zero slot
+								a2 = 0
+								a3 = mem64[stack + frame.stride]
+								while a2 <u a3 do
+									t0 = 0
+									mem64[a1 + a2] = t0
+									a2 += 8
+								end
+
+								a0 = mem64[stack + frame.tex_p]
+								if kind:32 == bt.BackendKind.AMD then
+									// GFX10.3 linear 2D T# (32B) + S# (16B) = 48B
+									a2 = mem64[a0 + bt.Texture.gpu_va]
+									if a2 == 0 then
+										r0 = bt.Status.INVALID
+										goto .done
+									end
+									t0:32 = mem32[a0 + bt.Texture.width]
+									t1:32 = mem32[a0 + bt.Texture.height]
+									if t0:32 == 0 then
+										r0 = bt.Status.INVALID
+										goto .done
+									end
+									if t1:32 == 0 then
+										r0 = bt.Status.INVALID
+										goto .done
+									end
+									// Map bt.Format -> (gfx10_fmt in a3:32, rsrc3 stored directly to [a1+12], bpp in t0:32)
+									t0:32 = mem32[a0 + bt.Texture.format]
+									movi @t1:32, 0x90000fac
+									a3:32 = 56
+									if t0:32 == bt.Format.BGRA8 then
+										movi @t1:32, 0x90000f2e
+										t0:32 = 4
+									elseif t0:32 == bt.Format.R8 then
+										a3:32 = 1
+										movi @t1:32, 0x90000204
+										t0:32 = 1
+									elseif t0:32 == bt.Format.R32U then
+										a3:32 = 20
+										movi @t1:32, 0x90000204
+										t0:32 = 4
+									elseif t0:32 == bt.Format.R32F then
+										a3:32 = 22
+										movi @t1:32, 0x90000204
+										t0:32 = 4
+									elseif t0:32 == bt.Format.D32F then
+										a3:32 = 22
+										movi @t1:32, 0x90000204
+										t0:32 = 4
+									elseif t0:32 == bt.Format.RG16F then
+										a3:32 = 29
+										movi @t1:32, 0x9000022c
+										t0:32 = 4
+									elseif t0:32 == bt.Format.RGBA16F then
+										a3:32 = 71
+										t0:32 = 8
+									elseif t0:32 == bt.Format.RGBA32F then
+										a3:32 = 77
+										t0:32 = 16
+									elseif t0:32 == bt.Format.RGBA8_SRGB then
+										a3:32 = 130
+										t0:32 = 4
+									else
+										t0:32 = 4
+									end
+									// rsrc[3]
+									mem32[a1 + 12] = t1:32
+									// rsrc[4] = pitch_texels - 1 (pitch / bpp - 1; fallback to width - 1)
+									t1:32 = mem32[a0 + bt.Texture.pitch]
+									if t1:32 ~= 0 then
+										if t0:32 == 16 then
+											t1:32 >>= 4
+										elseif t0:32 == 8 then
+											t1:32 >>= 3
+										elseif t0:32 == 4 then
+											t1:32 >>= 2
+										end
+									else
+										t1:32 = mem32[a0 + bt.Texture.width]
+									end
+									if t1:32 >u 0 then
+										t1:32 -= 1
+									end
+									mem32[a1 + 16] = t1:32
+									// rsrc[0] = gpu_va >> 8
+									t0 := a2
+									t0 >>= 8
+									mem32[a1 + 0] = t0:32
+									// w - 1 in t1:32
+									t1:32 = mem32[a0 + bt.Texture.width]
+									t1:32 -= 1
+									// rsrc[1] = ((va >> 40) & 0xff) | (gfx10_fmt << 20) | (((w - 1) & 3) << 30)
+									t0 := a2
+									t0 >>= 40
+									t0:32 &= 0xff
+									a3:32 <<= 20
+									t0:32 |= a3:32
+									a3:32 = t1:32
+									a3:32 &= 3
+									a3:32 <<= 30
+									t0:32 |= a3:32
+									mem32[a1 + 4] = t0:32
+									// rsrc[2] = ((w - 1) >> 2) | ((h - 1) << 14) | 0x80000000
+									t0:32 = t1:32
+									t0:32 >>= 2
+									a3:32 = mem32[a0 + bt.Texture.height]
+									a3:32 -= 1
+									a3:32 <<= 14
+									t0:32 |= a3:32
+									movi @a3:32, 0x80000000
+									t0:32 |= a3:32
+									mem32[a1 + 8] = t0:32
+									// rsrc[5] = PERF_MOD (4 << 20)
+									movi @t0:32, 4 << 20
+									mem32[a1 + 20] = t0:32
+									// samp[0]: CLAMP (0=WRAP, 2=CLAMP_LAST_TEXEL) | DISABLE_CUBE_WRAP(1<<28)
+									t0:32 = mem32[stack + frame.wrp]
+									if t0:32 == bt.Wrap.CLAMP then
+										movi @t0:32, (1 << 28) | 2 | (2 << 3) | (2 << 6)
+									else
+										movi @t0:32, 1 << 28
+									end
+									mem32[a1 + 32] = t0:32
+									// samp[2]: XY_MAG_FILTER(flt<<20) | XY_MIN_FILTER(flt<<22)
+									t0:32 = mem32[stack + frame.flt]
+									t0:32 &= 1
+									t1:32 = t0:32
+									t0:32 <<= 20
+									t1:32 <<= 22
+									t0:32 |= t1:32
+									mem32[a1 + 40] = t0:32
+								elseif kind:32 == bt.BackendKind.CPU then
+									// CpuTexDesc (48B): data_ptr, w, h, stride, fmt, flags
+									t0 = mem64[a0 + bt.Texture.cpu_va]
+									if t0 == 0 then
+										t0 = mem64[a0 + bt.Texture.gpu_va]
+									end
+									mem64[a1 + 0] = t0
+									t0:32 = mem32[a0 + bt.Texture.width]
+									mem32[a1 + 8] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.height]
+									mem32[a1 + 12] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.pitch]
+									mem32[a1 + 16] = t0:32
+									// Map bt.Format -> CPU_TEX_FMT_* (0=RGBA8,1=RGBA16F,2=RGBA32F,3=BGRA8,4=R8,5=R32U,6=R32F,7=RGBA8_SRGB)
+									t0:32 = mem32[a0 + bt.Texture.format]
+									t1:32 = 0
+									if t0:32 == bt.Format.RGBA16F then
+										t1:32 = 1
+									elseif t0:32 == bt.Format.RGBA32F then
+										t1:32 = 2
+									elseif t0:32 == bt.Format.BGRA8 then
+										t1:32 = 3
+									elseif t0:32 == bt.Format.R8 then
+										t1:32 = 4
+									elseif t0:32 == bt.Format.R32U then
+										t1:32 = 5
+									elseif t0:32 == bt.Format.R32F then
+										t1:32 = 6
+									elseif t0:32 == bt.Format.RGBA8_SRGB then
+										t1:32 = 7
+									end
+									mem32[a1 + 20] = t1:32
+									// flags: bit 0 = WRAP_CLAMP, bit 1 = FILTER_NEAREST
+									t0:32 = mem32[stack + frame.wrp]
+									t0:32 &= 1
+									t1:32 = mem32[stack + frame.flt]
+									if t1:32 == bt.Filter.NEAREST then
+										t0:32 |= 2
+									end
+									mem32[a1 + 24] = t0:32
+								elseif kind:32 == bt.BackendKind.ADRENO then
+									// GfxTexDesc (32B): gpu_va, w, h, pitch, filter, wrap, format
+									t0 = mem64[a0 + bt.Texture.gpu_va]
+									mem64[a1 + 0] = t0
+									t0:32 = mem32[a0 + bt.Texture.width]
+									mem32[a1 + 8] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.height]
+									mem32[a1 + 12] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.pitch]
+									mem32[a1 + 16] = t0:32
+									t0:32 = mem32[stack + frame.flt]
+									t0:32 &= 1
+									mem32[a1 + 20] = t0:32
+									t0:32 = mem32[stack + frame.wrp]
+									t0:32 &= 1
+									mem32[a1 + 24] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.format]
+									mem32[a1 + 28] = t0:32
+								else
+									// Portable 48B descriptor for Metal/Intel/NVIDIA/SIM/Custom:
+									// +0 gpu_va, +8 cpu_va, +16 handle, +24 width, +28 height, +32 pitch, +36 format, +40 filter, +44 wrap
+									t0 = mem64[a0 + bt.Texture.gpu_va]
+									mem64[a1 + 0] = t0
+									t0 = mem64[a0 + bt.Texture.cpu_va]
+									mem64[a1 + 8] = t0
+									t0 = mem64[a0 + bt.Texture.handle]
+									mem64[a1 + 16] = t0
+									t0:32 = mem32[a0 + bt.Texture.width]
+									mem32[a1 + 24] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.height]
+									mem32[a1 + 28] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.pitch]
+									mem32[a1 + 32] = t0:32
+									t0:32 = mem32[a0 + bt.Texture.format]
+									mem32[a1 + 36] = t0:32
+									t0:32 = mem32[stack + frame.flt]
+									mem32[a1 + 40] = t0:32
+									t0:32 = mem32[stack + frame.wrp]
+									mem32[a1 + 44] = t0:32
+								end
+								idx += 1
+							end
+							r0 = bt.Status.OK
+							.done:
+						end
 						ret
 					end
 

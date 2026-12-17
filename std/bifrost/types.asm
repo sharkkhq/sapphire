@@ -128,6 +128,22 @@ enum Compare
 	NEVER = 7
 end
 
+enum DepthWrite
+	AUTO = 0
+	ON = 1
+	OFF = 2
+end
+
+DEPTH_WRITE_AUTO = 0 // advise:ignore enum-opportunity
+DEPTH_WRITE_ON   = 1
+DEPTH_WRITE_OFF  = 2
+
+enum GfxFlags
+	DEPTH_NO_WRITE = 1
+end
+
+GFX_FLAG_DEPTH_NO_WRITE = 1
+
 enum Topology
 	TRIANGLES = 0
 	TRI_STRIP = 1
@@ -280,13 +296,60 @@ enum CapFlags
 	TIMESTAMPS = 64
 	DISCRETE = 128
 	SW_EXEC = 256
+	GFX = 512
 end
+
+CAP_GFX = 512
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
+	REQUIRE_GFX = 2
+	REQUIRE_MRT = 4
 end
 
 DEV_FLAG_VALIDATE_PM4 = 1
+DEV_FLAG_REQUIRE_GFX  = 2
+DEV_FLAG_REQUIRE_MRT  = 4
+
+enum IsaId
+	NONE = 0
+	CPU_SSE2 = 1
+	CPU_AVX2 = 2
+	CPU_NEON = 3
+	SHADER_IR = 4
+	AMD_RDNA2 = 10
+	AMD_RDNA3 = 11
+	ADRENO_A7XX = 12
+	APPLE_MSL = 13
+	INTEL_GEN9 = 14 // advise:ignore enum-opportunity
+	INTEL_GEN12 = 15
+	INTEL_XE = 16
+	INTEL_XE2 = 17
+	NVIDIA_SM70 = 18
+	NVIDIA_SM80 = 19
+end
+
+ISA_NONE        = 0 // advise:ignore enum-opportunity
+ISA_CPU_SSE2    = 1
+ISA_CPU_AVX2    = 2
+ISA_CPU_NEON    = 3
+ISA_SHADER_IR   = 4
+ISA_AMD_RDNA2   = 10 // advise:ignore enum-opportunity
+ISA_AMD_RDNA3   = 11
+ISA_ADRENO_A7XX = 12
+ISA_APPLE_MSL   = 13
+ISA_INTEL_GEN9  = 14 // advise:ignore enum-opportunity
+ISA_INTEL_GEN12 = 15
+ISA_INTEL_XE    = 16
+ISA_INTEL_XE2   = 17
+ISA_NVIDIA_SM70 = 18
+ISA_NVIDIA_SM80 = 19
+
+enum SwapchainFlags
+	DMABUF = 1
+end
+
+SWAPCHAIN_DMABUF = 1
 
 enum ResKind
 	NONE = 0
@@ -600,7 +663,7 @@ struct IndirectDrawCmd, layout=c
 end
 assert IndirectDrawCmd.SIZE == 20
 
-// Indirect draw call descriptor (48 bytes)
+// Indirect draw call descriptor (72 bytes; vb_va/tex_table_va/vb_stride appended at +48)
 struct IndirectDraw, layout=c
 	pipeline: Handle
 	args_va: u64
@@ -610,10 +673,17 @@ struct IndirectDraw, layout=c
 	ib_va: u64
 	idx_type: u32
 	flags: u32
+	vb_va: u64
+	tex_table_va: u64
+	vb_stride: u32
+	_pad0: u32
 end
-assert IndirectDraw.SIZE == 48
+assert IndirectDraw.SIZE == 72
 assert IndirectDraw.args_va == 8
 assert IndirectDraw.ib_va == 32
+assert IndirectDraw.vb_va == 48
+assert IndirectDraw.tex_table_va == 56
+assert IndirectDraw.vb_stride == 64
 
 // Compute dispatch descriptor (80 bytes; optional inline pipeline & push constants)
 struct Dispatch, layout=c
@@ -912,3 +982,31 @@ struct DriverRegistry, layout=c
 	_pad0: u64
 end
 assert DriverRegistry.SIZE == 24
+
+// Portable texture descriptor slot budget (covers AMD 48B, CPU 48B, Adreno 32B, Metal 16B, Intel/NV 64B)
+TEX_SLOT_STRIDE = 64
+
+// Portable texture + sampler binding descriptor for bf.write_tex_table() (16 bytes)
+struct TexBinding, layout=c
+	tex: u64
+	filter: u32
+	wrap: u32
+end
+assert TexBinding.SIZE == 16
+assert TexBinding.filter == 8
+assert TexBinding.wrap == 12
+
+// Optional Darwin platform context passed via DeviceDesc.user_ctx (32 bytes)
+// Allows supplying MetalProcs + DarwinThreadProcs + DarwinProcs cleanly on macOS.
+DARWIN_CTX_MAGIC = 0x4246444152574358
+
+struct DarwinCtx, layout=c
+	magic: u64
+	metal_procs: u64
+	thread_procs: u64
+	cocoa_procs: u64
+end
+assert DarwinCtx.SIZE == 32
+assert DarwinCtx.metal_procs == 8
+assert DarwinCtx.thread_procs == 16
+assert DarwinCtx.cocoa_procs == 24
