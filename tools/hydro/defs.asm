@@ -153,6 +153,10 @@ struct State, layout=c
     last_err_line:   u64
     last_err_msg:    u64
     filter_str:      u64
+    cur_fn_has_jt:   u64
+    jt_head:         u64
+    jt_tail:         u64
+    jt_cnt:          u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
