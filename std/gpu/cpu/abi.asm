@@ -7,6 +7,7 @@
 module_version 1, 0, 0
 
 import "../../math_f64.asm" as m64
+import "../../math_f64_bits.asm" as fb
 
 // ---- CPU Wave ISA Constants ----
 CPU_ISA_NONE = 0 // advise:ignore enum-opportunity
@@ -1790,9 +1791,8 @@ atomic_cas_u32_helper:
 
 end
 
-// Composable region emitting math_f64 + cpu helpers
+// Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + cpu helpers
 region helpers, align=16
-	emit m64.text
-	emit m64.rodata
+	emit fb.text
 	emit text
 end

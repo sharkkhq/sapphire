@@ -584,6 +584,7 @@ if_arch aarch64
 	SYS_SETSID            = 157
 	SYS_GETPID            = 172
 	SYS_GETPPID       = 173
+	SYS_GETUID        = 174
 	SYS_GETTID        = 178
 	SYS_SOCKET        = 198
 	SYS_BIND          = 200
@@ -650,6 +651,7 @@ elseif_arch x86
 	SYS_FTRUNCATE     = 77
 	SYS_GETCWD        = 79
 	SYS_CHDIR         = 80
+	SYS_GETUID        = 102
 	SYS_GETPPID       = 110
 	SYS_SETSID        = 112
 	SYS_GETTID        = 186
