@@ -1,0 +1,697 @@
+// tools/bifrost/ergo_debug.hydro — Authoritative Hydro Source for Bifrost Ergo 3D Debug & GPU Profiler
+// Compiles deterministically to `std/bifrost/ergo_debug.asm` via:
+//   ./hydro compile --reproducible tools/bifrost/ergo_debug.hydro -o std/bifrost/ergo_debug.asm
+// Layer 1 freestanding (All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, zero artificial caps):
+//   - Immediate 3D `LineBatcher` (`Topology.LINES`, caller-sized ring VB + 256B UBO ring, sNaN-safe RGBA)
+//   - Immediate 3D `PointBatcher` (`Topology.POINTS`, caller-sized ring VB + 256B UBO ring, sNaN-safe RGBA)
+//   - Hardware `GpuProfiler` (`bf.timestamp` + `Caps.clock_hz`, overflow-safe ticks->ns conversion)
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+
+export const VERTEX_STRIDE:    u32 = 48
+export const UBO_STRIDE:       u64 = 256
+export const SPHERE_SEGMENTS:  u32 = 16
+
+// Packed little-endian RGBA8 (R | G<<8 | B<<16 | A<<24) matching `three.vertex_set_rgba_pick`
+export const COLOR_AXIS_X:     u32 = 0xFF0000FF // Red   (+X)
+export const COLOR_AXIS_Y:     u32 = 0xFF00FF00 // Green (+Y)
+export const COLOR_AXIS_Z:     u32 = 0xFFFF0000 // Blue  (+Z)
+
+const NS_PER_SEC:      u64 = 1000000000
+const MAX_SAFE_MUL_NS: u64 = 18446744073
+const SPHERE_STEP_RAD: f32 = 0.39269908169872414 // 2*pi / 16
+
+// ============================================================================
+// Public POD Config & State Structs (Zero Hidden Globals, Caller-Sized Rings)
+// ============================================================================
+
+export struct LineBatchConfig
+	dev:        *bt.Device
+	line_pipe:  bt.Handle
+	vb_buf:     bt.Buffer
+	ubo_buf:    bt.Buffer
+	ring_slots: u32
+	_pad0:      u32
+end
+
+export struct LineBatcher
+	dev:           *bt.Device
+	line_pipe:     bt.Handle
+	vb_buf:        bt.Buffer
+	ubo_buf:       bt.Buffer
+	vb_slot_bytes: u64
+	ring_slots:    u32
+	cur_slot:      u32
+	max_verts:     u32
+	vert_count:    u32
+end
+
+export struct PointBatchConfig
+	dev:        *bt.Device
+	point_pipe: bt.Handle
+	vb_buf:     bt.Buffer
+	ubo_buf:    bt.Buffer
+	ring_slots: u32
+	_pad0:      u32
+end
+
+export struct PointBatcher
+	dev:           *bt.Device
+	point_pipe:    bt.Handle
+	vb_buf:        bt.Buffer
+	ubo_buf:       bt.Buffer
+	vb_slot_bytes: u64
+	ring_slots:    u32
+	cur_slot:      u32
+	max_verts:     u32
+	vert_count:    u32
+end
+
+export struct GpuProfilerConfig
+	dev:         *bt.Device
+	ts_buf:      bt.Buffer
+	max_queries: u32
+	_pad0:       u32
+	clock_hz:    u64
+end
+
+export struct GpuProfiler
+	ts_gpu_va:   u64
+	ts_cpu_va:   u64
+	max_queries: u32
+	query_count: u32
+	clock_hz:    u64
+end
+
+region text
+
+// ============================================================================
+// Internal Helpers
+// ============================================================================
+
+function write_debug_vertex(v: *three.Vertex, p: *const three.Vec3, rgba_u32: u32)
+	v.px = p.x
+	v.py = p.y
+	v.pz = p.z
+	v.pw = 1.0
+	v.nx = 0.0
+	v.ny = 1.0
+	v.nz = 0.0
+	v.nw = 0.0
+	v.u  = 0.0
+	v.v  = 0.0
+	v.cr = 0.0
+	v.cg = 0.0
+	three.vertex_set_rgba_pick(v, rgba_u32, 0)
+end
+
+function pack_debug_ubo(u: *three.DrawUniforms, cam: *const three.Camera)
+	for i in 0 ..< 16 do
+		u.mvp[i] = cam.vp.m[i]
+	end
+	three.mat4_identity((&u.model[0]) as *three.Mat4)
+
+	u.base_color[0] = 1.0
+	u.base_color[1] = 1.0
+	u.base_color[2] = 1.0
+	u.base_color[3] = 1.0
+
+	u.emissive_rough[0] = 0.0
+	u.emissive_rough[1] = 0.0
+	u.emissive_rough[2] = 0.0
+	u.emissive_rough[3] = 1.0
+
+	u.cam_pos_metal[0] = cam.pos.x
+	u.cam_pos_metal[1] = cam.pos.y
+	u.cam_pos_metal[2] = cam.pos.z
+	u.cam_pos_metal[3] = 0.0
+
+	u.light_dir_int[0] = 0.0
+	u.light_dir_int[1] = 0.0
+	u.light_dir_int[2] = 0.0
+	u.light_dir_int[3] = 0.0
+
+	u.light_col_amb[0] = 0.0
+	u.light_col_amb[1] = 0.0
+	u.light_col_amb[2] = 0.0
+	u.light_col_amb[3] = 1.0
+
+	u.pt_pos_int[0] = 0.0
+	u.pt_pos_int[1] = 0.0
+	u.pt_pos_int[2] = 0.0
+	u.pt_pos_int[3] = 0.0
+
+	u.pt_col_pad[0] = 0.0
+	u.pt_col_pad[1] = 0.0
+	u.pt_col_pad[2] = 0.0
+	u.pt_col_pad[3] = 0.0
+
+	u.extra[0] = 0
+	u.extra[1] = 0
+	u.extra[2] = 0
+	u.extra[3] = 0
+end
+
+function push_seg(lb: *LineBatcher, a: *const three.Vec3, b: *const three.Vec3, rgba_u32: u32)
+	local slot_off = (lb.cur_slot as u64) * lb.vb_slot_bytes
+	local verts = (lb.vb_buf.cpu_va + slot_off) as *three.Vertex
+	local idx = lb.vert_count as usize
+	write_debug_vertex(&verts[idx], a, rgba_u32)
+	write_debug_vertex(&verts[idx + 1], b, rgba_u32)
+	lb.vert_count = lb.vert_count + 2
+end
+
+function unproject_ndc_corner(inv_vp: *const three.Mat4, ndc: *const three.Vec3, out: *three.Vec3): i32
+	local nx = ndc.x
+	local ny = ndc.y
+	local nz = ndc.z
+	local wx = inv_vp.m[0] * nx + inv_vp.m[1] * ny + inv_vp.m[2] * nz + inv_vp.m[3]
+	local wy = inv_vp.m[4] * nx + inv_vp.m[5] * ny + inv_vp.m[6] * nz + inv_vp.m[7]
+	local wz = inv_vp.m[8] * nx + inv_vp.m[9] * ny + inv_vp.m[10] * nz + inv_vp.m[11]
+	local ww = inv_vp.m[12] * nx + inv_vp.m[13] * ny + inv_vp.m[14] * nz + inv_vp.m[15]
+	if ww >= -0.0000001 and ww <= 0.0000001 then
+		return bt.ERR_INVALID
+	end
+	local inv_w = 1.0 / ww
+	out.x = wx * inv_w
+	out.y = wy * inv_w
+	out.z = wz * inv_w
+	return bt.OK
+end
+
+// ============================================================================
+// 1. Immediate 3D LineBatcher (`Topology.LINES`)
+// ============================================================================
+
+export function lines_init(lb: *LineBatcher, cfg: *const LineBatchConfig): i32
+	if lb == nil or cfg == nil then
+		return bt.ERR_INVALID
+	end
+	if cfg.vb_buf.cpu_va == 0 or cfg.vb_buf.gpu_va == 0 or cfg.ubo_buf.cpu_va == 0 or cfg.ubo_buf.gpu_va == 0 then
+		return bt.ERR_INVALID
+	end
+	local slots = cfg.ring_slots
+	if slots == 0 then
+		slots = 1
+	end
+	local slots_u64 = slots as u64
+	if cfg.ubo_buf.size < slots_u64 * UBO_STRIDE then
+		return bt.ERR_INVALID
+	end
+	local denom = slots_u64 * (VERTEX_STRIDE as u64)
+	local max_v = cfg.vb_buf.size / denom
+	if max_v < 2 then
+		return bt.ERR_INVALID
+	end
+	if max_v > 0xFFFFFFFF then
+		max_v = 0xFFFFFFFF
+	end
+	lb.* = {
+		dev           = cfg.dev,
+		line_pipe     = cfg.line_pipe,
+		vb_buf        = cfg.vb_buf,
+		ubo_buf       = cfg.ubo_buf,
+		vb_slot_bytes = max_v * (VERTEX_STRIDE as u64),
+		ring_slots    = slots,
+		cur_slot      = 0,
+		max_verts     = max_v as u32,
+		vert_count    = 0
+	}
+	return bt.OK
+end
+
+export function lines_begin(lb: *LineBatcher, slot: u32)
+	if lb == nil or lb.ring_slots == 0 then
+		return
+	end
+	lb.cur_slot   = slot % lb.ring_slots
+	lb.vert_count = 0
+end
+
+export function lines_seg(lb: *LineBatcher, a: *const three.Vec3, b: *const three.Vec3, rgba_u32: u32): i32
+	if lb == nil or a == nil or b == nil then
+		return bt.ERR_INVALID
+	end
+	if lb.max_verts < 2 or lb.vert_count > lb.max_verts - 2 then
+		return bt.ERR_OVERFLOW
+	end
+	push_seg(lb, a, b, rgba_u32)
+	return bt.OK
+end
+
+export function lines_aabb(lb: *LineBatcher, box: *const three.Aabb, rgba_u32: u32): i32
+	if lb == nil or box == nil then
+		return bt.ERR_INVALID
+	end
+	if lb.max_verts < 24 or lb.vert_count > lb.max_verts - 24 then
+		return bt.ERR_OVERFLOW
+	end
+	local x0 = box.min.x
+	local y0 = box.min.y
+	local z0 = box.min.z
+	local x1 = box.max.x
+	local y1 = box.max.y
+	local z1 = box.max.z
+
+	local c0: three.Vec3 = { x = x0, y = y0, z = z0 }
+	local c1: three.Vec3 = { x = x1, y = y0, z = z0 }
+	local c2: three.Vec3 = { x = x1, y = y0, z = z1 }
+	local c3: three.Vec3 = { x = x0, y = y0, z = z1 }
+	local c4: three.Vec3 = { x = x0, y = y1, z = z0 }
+	local c5: three.Vec3 = { x = x1, y = y1, z = z0 }
+	local c6: three.Vec3 = { x = x1, y = y1, z = z1 }
+	local c7: three.Vec3 = { x = x0, y = y1, z = z1 }
+
+	// Bottom face (y0)
+	push_seg(lb, &c0, &c1, rgba_u32)
+	push_seg(lb, &c1, &c2, rgba_u32)
+	push_seg(lb, &c2, &c3, rgba_u32)
+	push_seg(lb, &c3, &c0, rgba_u32)
+
+	// Top face (y1)
+	push_seg(lb, &c4, &c5, rgba_u32)
+	push_seg(lb, &c5, &c6, rgba_u32)
+	push_seg(lb, &c6, &c7, rgba_u32)
+	push_seg(lb, &c7, &c4, rgba_u32)
+
+	// Vertical edges
+	push_seg(lb, &c0, &c4, rgba_u32)
+	push_seg(lb, &c1, &c5, rgba_u32)
+	push_seg(lb, &c2, &c6, rgba_u32)
+	push_seg(lb, &c3, &c7, rgba_u32)
+	return bt.OK
+end
+
+export function lines_sphere(lb: *LineBatcher, center: *const three.Vec3, radius: f32, rgba_u32: u32): i32
+	if lb == nil or center == nil then
+		return bt.ERR_INVALID
+	end
+	// 3 orthogonal 16-segment rings = 48 segments = 96 vertices
+	if lb.max_verts < 96 or lb.vert_count > lb.max_verts - 96 then
+		return bt.ERR_OVERFLOW
+	end
+	local cx = center.x
+	local cy = center.y
+	local cz = center.z
+
+	local s0: f32 = 0.0
+	local c0: f32 = 1.0
+	local a: three.Vec3
+	local b: three.Vec3
+	for i in 0 ..< 16 do
+		local s1: f32 = 0.0
+		local c1: f32 = 1.0
+		if i + 1 < 16 then
+			local ang = ((i + 1) as f32) * SPHERE_STEP_RAD
+			local ss, cc = three.sincos_f32(ang)
+			s1 = ss
+			c1 = cc
+		end
+		local rc0 = radius * c0
+		local rs0 = radius * s0
+		local rc1 = radius * c1
+		local rs1 = radius * s1
+
+		// XY ring
+		a.x = cx + rc0
+		a.y = cy + rs0
+		a.z = cz
+		b.x = cx + rc1
+		b.y = cy + rs1
+		b.z = cz
+		push_seg(lb, &a, &b, rgba_u32)
+
+		// XZ ring
+		a.x = cx + rc0
+		a.y = cy
+		a.z = cz + rs0
+		b.x = cx + rc1
+		b.y = cy
+		b.z = cz + rs1
+		push_seg(lb, &a, &b, rgba_u32)
+
+		// YZ ring
+		a.x = cx
+		a.y = cy + rc0
+		a.z = cz + rs0
+		b.x = cx
+		b.y = cy + rc1
+		b.z = cz + rs1
+		push_seg(lb, &a, &b, rgba_u32)
+
+		s0 = s1
+		c0 = c1
+	end
+	return bt.OK
+end
+
+export function lines_frustum(lb: *LineBatcher, inv_vp: *const three.Mat4, rgba_u32: u32): i32
+	if lb == nil or inv_vp == nil then
+		return bt.ERR_INVALID
+	end
+	if lb.max_verts < 24 or lb.vert_count > lb.max_verts - 24 then
+		return bt.ERR_OVERFLOW
+	end
+	local c: [8]three.Vec3
+	local ndc: three.Vec3
+	// Near plane (NDC z = 0)
+	ndc = { x = -1.0, y = -1.0, z = 0.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[0]) < 0 then return bt.ERR_INVALID end
+	ndc = { x =  1.0, y = -1.0, z = 0.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[1]) < 0 then return bt.ERR_INVALID end
+	ndc = { x =  1.0, y =  1.0, z = 0.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[2]) < 0 then return bt.ERR_INVALID end
+	ndc = { x = -1.0, y =  1.0, z = 0.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[3]) < 0 then return bt.ERR_INVALID end
+	// Far plane (NDC z = 1)
+	ndc = { x = -1.0, y = -1.0, z = 1.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[4]) < 0 then return bt.ERR_INVALID end
+	ndc = { x =  1.0, y = -1.0, z = 1.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[5]) < 0 then return bt.ERR_INVALID end
+	ndc = { x =  1.0, y =  1.0, z = 1.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[6]) < 0 then return bt.ERR_INVALID end
+	ndc = { x = -1.0, y =  1.0, z = 1.0 }
+	if unproject_ndc_corner(inv_vp, &ndc, &c[7]) < 0 then return bt.ERR_INVALID end
+
+	// Near quad
+	push_seg(lb, &c[0], &c[1], rgba_u32)
+	push_seg(lb, &c[1], &c[2], rgba_u32)
+	push_seg(lb, &c[2], &c[3], rgba_u32)
+	push_seg(lb, &c[3], &c[0], rgba_u32)
+
+	// Far quad
+	push_seg(lb, &c[4], &c[5], rgba_u32)
+	push_seg(lb, &c[5], &c[6], rgba_u32)
+	push_seg(lb, &c[6], &c[7], rgba_u32)
+	push_seg(lb, &c[7], &c[4], rgba_u32)
+
+	// 4 frustum edges connecting near to far
+	push_seg(lb, &c[0], &c[4], rgba_u32)
+	push_seg(lb, &c[1], &c[5], rgba_u32)
+	push_seg(lb, &c[2], &c[6], rgba_u32)
+	push_seg(lb, &c[3], &c[7], rgba_u32)
+	return bt.OK
+end
+
+export function lines_axes(lb: *LineBatcher, origin: *const three.Vec3, len: f32): i32
+	if lb == nil or origin == nil then
+		return bt.ERR_INVALID
+	end
+	if lb.max_verts < 6 or lb.vert_count > lb.max_verts - 6 then
+		return bt.ERR_OVERFLOW
+	end
+	local ox = origin.x
+	local oy = origin.y
+	local oz = origin.z
+	local tip_x: three.Vec3 = { x = ox + len, y = oy, z = oz }
+	local tip_y: three.Vec3 = { x = ox, y = oy + len, z = oz }
+	local tip_z: three.Vec3 = { x = ox, y = oy, z = oz + len }
+	push_seg(lb, origin, &tip_x, COLOR_AXIS_X)
+	push_seg(lb, origin, &tip_y, COLOR_AXIS_Y)
+	push_seg(lb, origin, &tip_z, COLOR_AXIS_Z)
+	return bt.OK
+end
+
+export function lines_grid(lb: *LineBatcher, half_extent: i32, step: f32, rgba_u32: u32): i32
+	if lb == nil or half_extent < 0 then
+		return bt.ERR_INVALID
+	end
+	local lines_per_axis = (half_extent as u64) * 2 + 1
+	local need_verts = lines_per_axis * 4
+	if (lb.vert_count as u64) + need_verts > (lb.max_verts as u64) then
+		return bt.ERR_OVERFLOW
+	end
+	local max_coord = (half_extent as f32) * step
+	local a: three.Vec3
+	local b: three.Vec3
+	local i: i32 = -half_extent
+	while i <= half_extent do
+		local p = (i as f32) * step
+		// Parallel to X at z = p
+		a.x = -max_coord
+		a.y = 0.0
+		a.z = p
+		b.x = max_coord
+		b.y = 0.0
+		b.z = p
+		push_seg(lb, &a, &b, rgba_u32)
+		// Parallel to Z at x = p
+		a.x = p
+		a.y = 0.0
+		a.z = -max_coord
+		b.x = p
+		b.y = 0.0
+		b.z = max_coord
+		push_seg(lb, &a, &b, rgba_u32)
+		i = i + 1
+	end
+	return bt.OK
+end
+
+export function lines_flush(lb: *LineBatcher, cmd: *bt.Cmd, cam: *const three.Camera): i32
+	if lb == nil or cmd == nil or cam == nil then
+		return bt.ERR_INVALID
+	end
+	if lb.vert_count == 0 then
+		return bt.OK
+	end
+	local ubo_off = (lb.cur_slot as u64) * UBO_STRIDE
+	local ubo_cpu = (lb.ubo_buf.cpu_va + ubo_off) as *three.DrawUniforms
+	pack_debug_ubo(ubo_cpu, cam)
+
+	local ubo_va = lb.ubo_buf.gpu_va + ubo_off
+	local rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
+	if rc < 0 then
+		return rc
+	end
+
+	local vb_va = lb.vb_buf.gpu_va + (lb.cur_slot as u64) * lb.vb_slot_bytes
+	local dr: bt.Draw = {
+		pipeline  = lb.line_pipe,
+		vb_va     = vb_va,
+		ib_va     = 0,
+		idx_type  = bt.IDX_NONE,
+		count     = lb.vert_count,
+		instances = 1,
+		vb_stride = VERTEX_STRIDE,
+		..0
+	}
+	return bf.draw(cmd, &dr)
+end
+
+// ============================================================================
+// 2. Immediate 3D PointBatcher (`Topology.POINTS`)
+// ============================================================================
+
+export function points_init(pb: *PointBatcher, cfg: *const PointBatchConfig): i32
+	if pb == nil or cfg == nil then
+		return bt.ERR_INVALID
+	end
+	if cfg.vb_buf.cpu_va == 0 or cfg.vb_buf.gpu_va == 0 or cfg.ubo_buf.cpu_va == 0 or cfg.ubo_buf.gpu_va == 0 then
+		return bt.ERR_INVALID
+	end
+	local slots = cfg.ring_slots
+	if slots == 0 then
+		slots = 1
+	end
+	local slots_u64 = slots as u64
+	if cfg.ubo_buf.size < slots_u64 * UBO_STRIDE then
+		return bt.ERR_INVALID
+	end
+	local denom = slots_u64 * (VERTEX_STRIDE as u64)
+	local max_v = cfg.vb_buf.size / denom
+	if max_v == 0 then
+		return bt.ERR_INVALID
+	end
+	if max_v > 0xFFFFFFFF then
+		max_v = 0xFFFFFFFF
+	end
+	pb.* = {
+		dev           = cfg.dev,
+		point_pipe    = cfg.point_pipe,
+		vb_buf        = cfg.vb_buf,
+		ubo_buf       = cfg.ubo_buf,
+		vb_slot_bytes = max_v * (VERTEX_STRIDE as u64),
+		ring_slots    = slots,
+		cur_slot      = 0,
+		max_verts     = max_v as u32,
+		vert_count    = 0
+	}
+	return bt.OK
+end
+
+export function points_begin(pb: *PointBatcher, slot: u32)
+	if pb == nil or pb.ring_slots == 0 then
+		return
+	end
+	pb.cur_slot   = slot % pb.ring_slots
+	pb.vert_count = 0
+end
+
+export function points_add(pb: *PointBatcher, p: *const three.Vec3, rgba_u32: u32): i32
+	if pb == nil or p == nil then
+		return bt.ERR_INVALID
+	end
+	if pb.vert_count >= pb.max_verts then
+		return bt.ERR_OVERFLOW
+	end
+	local slot_off = (pb.cur_slot as u64) * pb.vb_slot_bytes
+	local verts = (pb.vb_buf.cpu_va + slot_off) as *three.Vertex
+	local idx = pb.vert_count as usize
+	write_debug_vertex(&verts[idx], p, rgba_u32)
+	pb.vert_count = pb.vert_count + 1
+	return bt.OK
+end
+
+export function points_flush(pb: *PointBatcher, cmd: *bt.Cmd, cam: *const three.Camera): i32
+	if pb == nil or cmd == nil or cam == nil then
+		return bt.ERR_INVALID
+	end
+	if pb.vert_count == 0 then
+		return bt.OK
+	end
+	local ubo_off = (pb.cur_slot as u64) * UBO_STRIDE
+	local ubo_cpu = (pb.ubo_buf.cpu_va + ubo_off) as *three.DrawUniforms
+	pack_debug_ubo(ubo_cpu, cam)
+
+	local ubo_va = pb.ubo_buf.gpu_va + ubo_off
+	local rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
+	if rc < 0 then
+		return rc
+	end
+
+	local vb_va = pb.vb_buf.gpu_va + (pb.cur_slot as u64) * pb.vb_slot_bytes
+	local dr: bt.Draw = {
+		pipeline  = pb.point_pipe,
+		vb_va     = vb_va,
+		ib_va     = 0,
+		idx_type  = bt.IDX_NONE,
+		count     = pb.vert_count,
+		instances = 1,
+		vb_stride = VERTEX_STRIDE,
+		..0
+	}
+	return bf.draw(cmd, &dr)
+end
+
+// ============================================================================
+// 3. Hardware GpuProfiler (`bf.timestamp` + `Caps.clock_hz`, Zero Caps)
+// ============================================================================
+
+export function profiler_init(pr: *GpuProfiler, cfg: *const GpuProfilerConfig): i32
+	if pr == nil or cfg == nil then
+		return bt.ERR_INVALID
+	end
+	if cfg.ts_buf.gpu_va == 0 or cfg.ts_buf.cpu_va == 0 then
+		return bt.ERR_INVALID
+	end
+	local buf_slots = cfg.ts_buf.size / 8
+	if buf_slots == 0 then
+		return bt.ERR_INVALID
+	end
+	local max_q: u64 = cfg.max_queries as u64
+	if max_q == 0 then
+		max_q = buf_slots
+	else
+		if max_q > buf_slots then
+			return bt.ERR_INVALID
+		end
+	end
+	if max_q > 0x7FFFFFFF then
+		max_q = 0x7FFFFFFF
+	end
+
+	local hz = cfg.clock_hz
+	if hz == 0 then
+		if cfg.dev == nil then
+			return bt.ERR_INVALID
+		end
+		local c: bt.Caps = { ..0 }
+		local rc = bf.caps(cfg.dev, &c)
+		if rc < 0 then
+			return rc
+		end
+		hz = c.clock_hz
+	end
+
+	pr.* = {
+		ts_gpu_va   = cfg.ts_buf.gpu_va,
+		ts_cpu_va   = cfg.ts_buf.cpu_va,
+		max_queries = max_q as u32,
+		query_count = 0,
+		clock_hz    = hz
+	}
+	return bt.OK
+end
+
+export function profiler_reset(pr: *GpuProfiler)
+	if pr == nil then
+		return
+	end
+	pr.query_count = 0
+end
+
+export function profiler_mark(pr: *GpuProfiler, cmd: *bt.Cmd, flags: u32): i32
+	if pr == nil or cmd == nil then
+		return bt.ERR_INVALID
+	end
+	if pr.query_count >= pr.max_queries or pr.query_count >= 0x7FFFFFFF then
+		return bt.ERR_OVERFLOW
+	end
+	local idx = pr.query_count
+	local dst_va = pr.ts_gpu_va + (idx as u64) * 8
+	local rc = bf.timestamp(cmd, dst_va, flags)
+	if rc < 0 then
+		return rc
+	end
+	pr.query_count = idx + 1
+	return idx as i32
+end
+
+export function profiler_delta_ticks(pr: *const GpuProfiler, start_idx: u32, end_idx: u32): u64
+	if pr == nil or pr.ts_cpu_va == 0 then
+		return 0
+	end
+	if start_idx >= pr.max_queries or end_idx >= pr.max_queries then
+		return 0
+	end
+	local ts = pr.ts_cpu_va as *const u64
+	local t0 = ts[start_idx as usize]
+	local t1 = ts[end_idx as usize]
+	if t1 <= t0 then
+		return 0
+	end
+	return t1 - t0
+end
+
+export function profiler_delta_ns(pr: *const GpuProfiler, start_idx: u32, end_idx: u32): u64
+	local ticks = profiler_delta_ticks(pr, start_idx, end_idx)
+	if ticks == 0 or pr.clock_hz == 0 then
+		return 0
+	end
+	local hz = pr.clock_hz
+	if hz == NS_PER_SEC then
+		return ticks
+	end
+	local q = ticks / hz
+	local r = ticks % hz
+	if r <= MAX_SAFE_MUL_NS then
+		return q * NS_PER_SEC + (r * NS_PER_SEC) / hz
+	end
+	local rr = r
+	local dd = hz
+	while rr > MAX_SAFE_MUL_NS do
+		rr = rr >> 1
+		dd = dd >> 1
+	end
+	if dd == 0 then
+		return q * NS_PER_SEC
+	end
+	return q * NS_PER_SEC + (rr * NS_PER_SEC) / dd
+end
+
+end
