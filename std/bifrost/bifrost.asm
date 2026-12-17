@@ -16,9 +16,13 @@ import "sim.asm" as sim
 import "swapchain.asm" as sw
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
-alias format_bpp        = core.format_bpp
+alias format_bpp         = core.format_bpp
 alias format_is_block4x4 = core.format_is_block4x4
-alias slice_buffer      = core.slice_buffer
+alias calc_mip_levels    = core.calc_mip_levels
+alias resolve_mip_levels = core.resolve_mip_levels
+alias tex_mip_layout     = core.tex_mip_layout
+alias upload_tex_mip     = core.upload_tex_mip
+alias slice_buffer       = core.slice_buffer
 alias table_init        = core.table_init
 alias table_alloc       = core.table_alloc
 alias table_get         = core.table_get

@@ -188,7 +188,48 @@ IDX_U32  = 2
 enum Filter
 	NEAREST = 0
 	LINEAR = 1
+	// Extended sampler flags packed into upper bits of TexBinding.filter (100% backwards-compatible!)
+	//   bit 0:    MIN filter (0=NEAREST, 1=LINEAR)
+	//   bits 3:2: MIP filter (0=NONE, 1=NEAREST/POINT, 2=LINEAR)
+	//   bits 6:4: MAX_ANISO  (0=1x, 1=2x, 2=4x, 3=8x, 4=16x)
+	//   bit 7:    MAG_OVERRIDE (0=mag matches min, 1=mag uses bit 8)
+	//   bit 8:    MAG filter (0=NEAREST, 1=LINEAR)
+	MIP_NONE = 0
+	MIP_NEAREST = 4
+	MIP_LINEAR = 8
+	ANISO_2X = 16
+	ANISO_4X = 32
+	ANISO_8X = 48
+	ANISO_16X = 64
+	MAG_NEAREST = 128
+	MAG_LINEAR = 384
+	// Three.js-compatible minFilter presets
+	NEAREST_MIPMAP_NEAREST = 4
+	LINEAR_MIPMAP_NEAREST = 5
+	NEAREST_MIPMAP_LINEAR = 8
+	LINEAR_MIPMAP_LINEAR = 9
 end
+
+FILTER_NEAREST                = 0
+FILTER_LINEAR                 = 1
+FILTER_MIP_NONE               = 0
+FILTER_MIP_NEAREST            = 4
+FILTER_MIP_LINEAR             = 8
+FILTER_ANISO_2X               = 16
+FILTER_ANISO_4X               = 32
+FILTER_ANISO_8X               = 48
+FILTER_ANISO_16X              = 64
+FILTER_MAG_NEAREST            = 128
+FILTER_MAG_LINEAR             = 384
+FILTER_NEAREST_MIPMAP_NEAREST = 4
+FILTER_LINEAR_MIPMAP_NEAREST  = 5
+FILTER_NEAREST_MIPMAP_LINEAR  = 8
+FILTER_LINEAR_MIPMAP_LINEAR   = 9
+
+MIP_LEVELS_AUTO        = 0xffffffff
+MIP_LAYOUT_LINEAR      = 0
+MIP_LAYOUT_AMD_SW4KB_S = 1
+MIP_LAYOUT_ADRENO_LIN  = 2
 
 enum Wrap
 	REPEAT = 0
@@ -1024,6 +1065,32 @@ end
 assert TexBinding.SIZE == 16
 assert TexBinding.filter == 8
 assert TexBinding.wrap == 12
+
+// Zero-cap single-mip layout query result from bf.tex_mip_layout() (32 bytes)
+struct MipLayout, layout=c
+	byte_off: u64
+	size_bytes: u64
+	width: u32
+	height: u32
+	pitch: u32
+	flags: u32
+end
+assert MipLayout.SIZE == 32
+assert MipLayout.size_bytes == 8
+assert MipLayout.width == 16
+assert MipLayout.pitch == 24
+
+// Portable multi-mip upload descriptor for bf.upload_tex_mip() (24 bytes, <= 4 GP args!)
+struct TexMipUpload, layout=c
+	src_ptr: u64
+	src_pitch: u32
+	mip_level: u32
+	dst_override: u64
+end
+assert TexMipUpload.SIZE == 24
+assert TexMipUpload.src_pitch == 8
+assert TexMipUpload.mip_level == 12
+assert TexMipUpload.dst_override == 16
 
 // Optional Darwin platform context passed via DeviceDesc.user_ctx (32 bytes)
 // Allows supplying MetalProcs + DarwinThreadProcs + DarwinProcs cleanly on macOS.
