@@ -993,14 +993,25 @@ _cwrs_log2_frac_m1:
 			res = a1
 			ret
 		end
-		// Normalize v so bit 15 is MSB
+		// Normalize v so bit 15 is MSB (ceiling-rounded right shift matching RFC 6716 cache_bits50)
 		t0 = v
 		if a1 >u 15 then
 			t1 = a1
 			t1 -= 15
+			a2 = 0
 			while t1 >u 0 do
+				a2 |= t0
+				a2 &= 1
 				t0 >>= 1
 				t1 -= 1
+			end
+			if a2 ~= 0 then
+				t0 += 1
+				movi @t1, 65536
+				if t0 >=u t1 then
+					t0 >>= 1
+					a1 += 1
+				end
 			end
 		else
 			t1 = 15
@@ -1300,7 +1311,7 @@ reset:
 			mem32[s_dec + CeltDecoder.postfilter_tapset] = t0:32
 			mem32[s_dec + CeltDecoder.preemph_mem] = t0:32
 			mem32[s_dec + CeltDecoder.preemph_mem + 4] = t0:32
-			movi @t0, 22222
+			t0 = 0
 			mem32[s_dec + CeltDecoder.rng_state] = t0:32
 
 			if s_scr ~= 0 then
@@ -3156,12 +3167,14 @@ _noise_fill_unit:
 			while s_i <u s_n do
 				a0 = s_dec
 				invoke _rng_next
-				// Sign-extend 32-bit random to i64, scale by 2^-31
+				// Exact RFC 6716 §4.3.4.3: (i32)seed >> 20
 				a0 = sext32(res)
+				if_arch aarch64
+					asr @a0, @a0, #20
+				else
+					sar @a0, 20
+				end
 				invoke fb.from_i64
-				a0 := res
-				movi @a1, _F64_INV_2P31
-				invoke fb.mul
 				mem64[s_dst + s_i * 8] = res
 				a0 := res
 				a1 = res
@@ -6774,7 +6787,7 @@ _anti_collapse:
 			t1 = mem8[t0 + s_i]
 			a0 -= t1
 			a1 := a0
-			movi @t0, _OFF_BAND_BITS
+			movi @t0, _OFF_PULSES
 			t0 += s_scr
 			a0 = mem32[t0 + s_i * 4]
 			a0 = sext32(a0)
@@ -9027,11 +9040,15 @@ decode_frame:
 
 			t0 = mem32[s_ctx + _CTX_ANTI_COLL_ON]
 			if t0 ~= 0 then
+				// RFC 6716 §4.3.5: anti_collapse receives st->rng (post-quant_all_bands), before st->rng = ec->rng
 				a0 = s_dec
 				a1 = s_desc
 				a2 = s_ctx
 				invoke _anti_collapse
 			end
+			// RFC 6716 §4.3.4: persist ec->rng as next frame's quant_all_bands seed
+			t1 = mem32[s_ec + ec.EcDec.rng]
+			mem32[s_dec + CeltDecoder.rng_state] = t1:32
 
 			a0 = s_dec
 			a1 = s_desc
