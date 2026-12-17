@@ -129,6 +129,10 @@ include once "x86_dis.asm"
 align 4
 include once "elf64_obj.asm"
 align 4
+include once "macho64_obj.asm"
+align 4
+include once "coff64_obj.asm"
+align 4
 include once "exe_emit.asm"
 align 4
 include once "debug_info.asm"

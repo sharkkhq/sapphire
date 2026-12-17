@@ -2294,7 +2294,18 @@ layout_and_emit_obj:
 			if t0 ~= 0 then
 				goto .lo_fail
 			end
-			invoke elf64_obj.write_object
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				invoke macho64_obj.write_object
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				invoke macho64_obj.write_object
+			elseif t0 == sapphire.ABI_WIN64_X64 then
+				invoke coff64_obj.write_object
+			elseif t0 == sapphire.ABI_WIN64_A64 then
+				invoke coff64_obj.write_object
+			else
+				invoke elf64_obj.write_object
+			end
 			goto .lo_ret
 
 			.lo_fail_clr:

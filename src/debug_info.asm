@@ -4466,11 +4466,11 @@ write_defogger_file:
 				mem64[stack + frame.rng_cnt] = sv1
 			else
 				// ---- 7b. ELF64-OBJ SECTIONS + RANGES ----
-				t0 = mem64[stack + frame.hdr_flags]
-				t0 |= DFG_FLG_ELF_SECTIONS
-				mem64[stack + frame.hdr_flags] = t0
 				sv2 = mem64[state + sapphire.ST_DFG_ELF]
 				if sv2 ~= 0 then
+					t0 = mem64[stack + frame.hdr_flags]
+					t0 |= DFG_FLG_ELF_SECTIONS
+					mem64[stack + frame.hdr_flags] = t0
 					t0 = mem64[sv2 + ELFS_SECS]
 					mem64[stack + frame.sp_a] = t0
 					t0 = mem64[sv2 + ELFS_SEC_LEN]
