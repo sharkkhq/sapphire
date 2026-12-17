@@ -79,14 +79,48 @@ if_arch aarch64
 	end
 	assert GfxDrawExt.SIZE == 40
 
+	// Optional Extended Render State Descriptor (64 bytes; zero fields use Track 4/5 defaults)
+	struct GfxDrawState
+		blend:       u32                // +0   0=OPAQUE, 1=ALPHA, 2=PREMUL, 3=ADDITIVE
+		depth_cmp:   u32                // +4   0=AUTO(LESS), 1=LESS, 2=LEQUAL, 3=GREATER, 4=GEQUAL, 5=EQUAL, 6=ALWAYS, 7=NEVER
+		depth_write: u32                // +8   0=AUTO(ON when depth!=0), 1=ON, 2=OFF
+		mrt1_fmt:    u32                // +12  0=none, 1=RGBA8, 2=BGRA8, 5=R32U
+		mrt1_gpu_va: u64                // +16  64B-aligned MRT1 GPU VA (required if mrt1_fmt != 0)
+		mrt1_pitch:  u32                // +24  64B-aligned MRT1 pitch in bytes
+		vp_w:        u32                // +28  0=full RT; else custom viewport width
+		vp_x:        u32                // +32  custom viewport x
+		vp_y:        u32                // +36  custom viewport y
+		vp_h:        u32                // +40  custom viewport height
+		sc_w:        u32                // +44  0=full RT; else custom scissor width
+		sc_x:        i32                // +48  custom scissor x
+		sc_y:        i32                // +52  custom scissor y
+		sc_h:        u32                // +56  custom scissor height
+		_pad0:       u32                // +60
+	end
+	assert GfxDrawState.SIZE == 64
+
+	// Additional A7xx formats & MRT1 register offsets (Mesa a6xx_enums.xml / a6xx.xml)
+	FMT6_8_UNORM           = 0x03
+	FMT6_32_UINT           = 0x5c
+	FMT6_32_FLOAT          = 0x5e
+	RB_MRT_CONTROL_1       = 0x8828 // advise:ignore enum-opportunity
+	RB_MRT_BLEND_CONTROL_1 = 0x8829
+	RB_MRT_BUF_INFO_1      = 0x882a
+	RB_MRT_PITCH_1         = 0x882b
+	RB_MRT_ARRAY_PITCH_1   = 0x882c
+	RB_MRT_BASE_1          = 0x882d
+	RB_MRT_BASE_GMEM_1     = 0x882f
+	SP_FS_OUTPUT_1         = 0xa98f
+	SP_FS_MRT_1            = 0xa997
+
 	// ============================================================================
 	// Machine-Checkable Contracts
 	// ============================================================================
 
 	// Optional flags in GfxDrawDesc.cull_mode[15:8] (bits [1:0] = cull 0..2; 0 = legacy full single-draw flush)
-	GFX_FLAG_NO_FLUSH  = 1 << 8         // omit post-draw CCU flush + WMW + WFI (call emit_end_pass once at pass end!)
-	GFX_FLAG_NO_PRE    = 1 << 9         // omit pre-draw CCU/UCHE/HLSQ invalidates + WFIs (mid-pass state switch!)
-	GFX_FLAG_IDX16     = 1 << 10        // use 16-bit index buffer (DI_INDEX_SIZE_16) instead of 32-bit
+	GFX_FLAG_NO_FLUSH  = 1 << 8         // advise:ignore prefix-stutter
+	GFX_FLAG_NO_PRE    = 1 << 9         // advise:ignore prefix-stutter
+	GFX_FLAG_IDX16     = 1 << 10        // advise:ignore prefix-stutter
 
 	contract emit_tex_state
 		inputs    x0, x1
@@ -100,7 +134,7 @@ if_arch aarch64
 		inputs    x0, x1
 		outputs   x0
 		clobbers  x1..x7, x9..x15, v0, v1, flags
-		stack_max 528
+		stack_max 544
 		stack_net 0
 	end
 
@@ -108,7 +142,15 @@ if_arch aarch64
 		inputs    x0, x1, x2
 		outputs   x0
 		clobbers  x1..x7, x9..x15, v0, v1, flags
-		stack_max 528
+		stack_max 544
+		stack_net 0
+	end
+
+	contract emit_draw_ex2
+		inputs    x0, x1, x2, x3
+		outputs   x0
+		clobbers  x1..x7, x9..x15, v0, v1, flags
+		stack_max 544
 		stack_net 0
 	end
 
@@ -124,6 +166,14 @@ if_arch aarch64
 		inputs    x0, x1, x2
 		outputs   x0
 		clobbers  x1..x7, x9..x15, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract emit_memcpy
+		inputs    x0, x1, x2, x3
+		outputs   x0
+		clobbers  x1..x7, x9..x12, flags
 		stack_max 64
 		stack_net 0
 	end
@@ -193,7 +243,10 @@ if_arch aarch64
 			cmp w13, 16384
 			b.hi .fail
 			ldr w14, [x10, GfxTexDesc.pitch]
+			ldr w6,  [x10, GfxTexDesc.pad0]     // optional bt.Format: 0/1=RGBA8, 2=BGRA8, 5=R32U, 7=R8, 8=R32F
 			lsl w15, w12, 2
+			cmp w6, 7                           // R8: 1 byte per texel
+			csel w15, w12, w15, eq
 			cmp w14, w15
 			b.lo .fail
 			movi w15, 0x3fffc0          // max 64B-aligned stride fitting A6XX_TEX_CONST_2_PITCH[28:7]
@@ -208,10 +261,28 @@ if_arch aarch64
 			cmp w5, 1
 			b.hi .fail
 
-			// Pack A6XX_TEX_MEMOBJ (16 dwords)
-			add x6, x23, x9, lsl 6      // &memobj[i*16]
-			// dw0: LINEAR(0) | SWIZ(X=0,Y=1,Z=2,W=3) | MIPLVLS=0 | FMT6_8_8_8_8_UNORM(0x30)<<22 | SWAP=0
+			// Pack A6XX_TEX_MEMOBJ (16 dwords); select format + swap from pad0 (w6)
 			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22)
+			cmp w6, 2
+			b.ne .tf_r8
+			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22) | (1 << 30)
+			b .tf_ok
+		.tf_r8:
+			cmp w6, 7
+			b.ne .tf_r32u
+			movi w7, (0 << 4) | (4 << 7) | (4 << 10) | (5 << 13) | (FMT6_8_UNORM << 22)
+			b .tf_ok
+		.tf_r32u:
+			cmp w6, 5
+			b.ne .tf_r32f
+			movi w7, (0 << 4) | (4 << 7) | (4 << 10) | (5 << 13) | (FMT6_32_UINT << 22)
+			b .tf_ok
+		.tf_r32f:
+			cmp w6, 8
+			b.ne .tf_ok
+			movi w7, (0 << 4) | (4 << 7) | (4 << 10) | (5 << 13) | (FMT6_32_FLOAT << 22)
+		.tf_ok:
+			add x6, x23, x9, lsl 6      // &memobj[i*16]
 			str w7, [x6, 0]
 			// dw1: WIDTH[14:0] | HEIGHT[29:15]
 			orr w7, w12, w13, lsl 15
@@ -350,13 +421,20 @@ if_arch aarch64
 		// fallthrough into emit_draw_ex
 
 		// emit_draw_ex(x0=Pm4Stream*, x1=GfxDrawDesc*, x2=GfxDrawExt*_or_null) -> x0=1 ok / 0 fail (atomic)
-		// Emits complete Adreno A7xx direct-sysmem 3D rasterization state, optional TPL1 textures,
-		// multi-varying VPC (4/8/12 varyings), 2 or 3 vertex attributes, RGBA8/BGRA8 swap, and draw!
 	emit_draw_ex:
-		frame save x30, x19..x27, locals(ext_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
+		mov x3, 0
+		// fallthrough into emit_draw_ex2
+
+		// emit_draw_ex2(x0=Pm4Stream*, x1=GfxDrawDesc*, x2=GfxDrawExt*_or_null, x3=GfxDrawState*_or_null) -> x0=1 ok / 0 fail (atomic)
+		// Emits complete Adreno A7xx direct-sysmem 3D rasterization state, optional TPL1 textures,
+		// multi-varying VPC (4/8/12 varyings), 2 or 3 vertex attributes, RGBA8/BGRA8/R32U MRT0+MRT1,
+		// blend, depth compare/write, custom viewport/scissor, and draw!
+	emit_draw_ex2:
+		frame save x30, x19..x27, locals(ext_ptr: u64, st_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
 			mov x19, x0                 // Pm4Stream*
 			mov x20, x1                 // GfxDrawDesc*
 			str x2,  [sp, frame.ext_ptr]
+			str x3,  [sp, frame.st_ptr]
 			cbz x19, .ret_zero
 			ldr x27, [x19, pm4.Pm4Stream.dwords]
 			cbz x20, .fail
@@ -557,6 +635,46 @@ if_arch aarch64
 			and w10, w9, 3
 			cmp w10, 2
 			b.hi .fail
+
+			// Optional GfxDrawState validation (atomic before emitting any PM4)
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .val_st_ok
+			ldr w10, [x12, GfxDrawState.blend]
+			cmp w10, 3
+			b.hi .fail
+			ldr w10, [x12, GfxDrawState.depth_cmp]
+			cmp w10, 7
+			b.hi .fail
+			ldr w10, [x12, GfxDrawState.depth_write]
+			cmp w10, 2
+			b.hi .fail
+			ldr w10, [x12, GfxDrawState.mrt1_fmt]
+			cbz w10, .val_st_ok
+			ldr w11, [sp, frame.cswap]
+			cmp w11, -1
+			b.eq .fail
+			cmp w10, 1
+			b.eq .val_mrt1_va
+			cmp w10, 2
+			b.eq .val_mrt1_va
+			cmp w10, 5
+			b.ne .fail
+		.val_mrt1_va:
+			ldr x10, [x12, GfxDrawState.mrt1_gpu_va]
+			cbz x10, .fail
+			tst x10, 63
+			b.ne .fail
+			ldr w10, [x12, GfxDrawState.mrt1_pitch]
+			cbz w10, .fail
+			tst w10, 63
+			b.ne .fail
+			lsl w11, w22, 2
+			cmp w10, w11
+			b.lo .fail
+			movi w11, 0x3fffc0
+			cmp w10, w11
+			b.hi .fail
+		.val_st_ok:
 
 			// 1. Direct sysmem render pass preamble (skippable mid-pass via GFX_FLAG_NO_PRE!)
 			mov x25, 1
@@ -878,19 +996,29 @@ if_arch aarch64
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 
-			// Compute f32 half_w = width * 0.5, half_h = height * 0.5, -half_h
-			ucvtf s0, w22
-			movi w9, 0x3f000000                     // 0.5f
-			fmov s1, w9
+			// Compute f32 viewport (defaults to [0..width, 0..height], or custom GfxDrawState.vp_*)
+			mov w9, 0
+			mov w11, w22
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .vp_x_calc
+			ldr w13, [x12, GfxDrawState.vp_w]
+			ldr w14, [x12, GfxDrawState.vp_h]
+			cbz w13, .vp_x_calc
+			cbz w14, .vp_x_calc
+			ldr w9,  [x12, GfxDrawState.vp_x]
+			mov w11, w13
+		.vp_x_calc:
+			ucvtf s0, w11
+			movi w13, 0x3f000000                    // 0.5f
+			fmov s1, w13
 			fmul s0, s0, s1                         // s0 = half_w
-			fmov w24, s0                            // w24 = f32(half_w)
-			ucvtf s0, w23
-			fmul s0, s0, s1                         // s0 = half_h
-			fmov w26, s0                            // w26 = f32(half_h)
+			fmov w24, s0                            // w24 = f32(xscale)
+			ucvtf s1, w9
+			fadd s0, s0, s1                         // s0 = vp_x + half_w
+			fmov w2, s0                             // w2 = f32(xoffset)
 
 			mov x0, x19
 			movi w1, r3d.GRAS_CL_VPORT_XOFFSET_0
-			mov w2, w24
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -898,9 +1026,29 @@ if_arch aarch64
 			mov w2, w24
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+
+			mov w10, 0
+			mov w11, w23
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .vp_y_calc
+			ldr w13, [x12, GfxDrawState.vp_w]
+			ldr w14, [x12, GfxDrawState.vp_h]
+			cbz w13, .vp_y_calc
+			cbz w14, .vp_y_calc
+			ldr w10, [x12, GfxDrawState.vp_y]
+			mov w11, w14
+		.vp_y_calc:
+			ucvtf s0, w11
+			movi w13, 0x3f000000                    // 0.5f
+			fmov s1, w13
+			fmul s0, s0, s1                         // s0 = half_h
+			fmov w26, s0                            // w26 = f32(half_h)
+			ucvtf s1, w10
+			fadd s0, s0, s1                         // s0 = vp_y + half_h
+			fmov w2, s0                             // w2 = f32(yoffset)
+
 			mov x0, x19
 			movi w1, r3d.GRAS_CL_VPORT_YOFFSET_0
-			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -929,13 +1077,41 @@ if_arch aarch64
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 
-			// Scissors: TL=(0,0), BR=(width-1, height-1)
+			// Scissors: default TL=(0,0), BR=(width-1, height-1), or clamped GfxDrawState.sc_*
+			mov w26, 0                              // tl_xy
 			sub w9, w22, 1
 			sub w10, w23, 1
 			orr w24, w9, w10, lsl 16                // br_xy
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .sc_emit
+			ldr w13, [x12, GfxDrawState.sc_w]
+			ldr w14, [x12, GfxDrawState.sc_h]
+			cbz w13, .sc_emit
+			cbz w14, .sc_emit
+			ldr w11, [x12, GfxDrawState.sc_x]
+			cmp w11, 0
+			csel w11, wzr, w11, lt
+			cmp w11, w9
+			csel w11, w9, w11, hi
+			ldr w15, [x12, GfxDrawState.sc_y]
+			cmp w15, 0
+			csel w15, wzr, w15, lt
+			cmp w15, w10
+			csel w15, w10, w15, hi
+			orr w26, w11, w15, lsl 16               // tl_xy
+			add w13, w11, w13
+			sub w13, w13, 1
+			cmp w13, w9
+			csel w13, w9, w13, hi
+			add w14, w15, w14
+			sub w14, w14, 1
+			cmp w14, w10
+			csel w14, w10, w14, hi
+			orr w24, w13, w14, lsl 16               // br_xy
+		.sc_emit:
 			mov x0, x19
 			movi w1, r3d.GRAS_SC_WINDOW_SCISSOR_TL_OFFSET
-			mov w2, 0
+			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -945,7 +1121,7 @@ if_arch aarch64
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.GRAS_SC_VIEWPORT_SCISSOR_TL_0
-			mov w2, 0
+			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -955,7 +1131,7 @@ if_arch aarch64
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.GRAS_SC_SCREEN_SCISSOR_TL_0
-			mov w2, 0
+			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1615,32 +1791,50 @@ if_arch aarch64
 			b .mrt0_done
 
 		.mrt0_enabled:
+			// Check if MRT1 is active in GfxDrawState
+			mov w24, 0                              // w24 = mrt1_fmt (0 = single RT)
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .mrt_cnt_ok
+			ldr w24, [x12, GfxDrawState.mrt1_fmt]
+		.mrt_cnt_ok:
+			mov w2, 1                               // 1 MRT
+			cmp w24, 0
+			mov w10, 2                              // 2 MRTs
+			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.SP_FS_OUTPUT_CNTL1_OFFSET
-			mov w2, 1                               // 1 MRT
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			mov w2, 1
+			cmp w24, 0
+			mov w10, 2
+			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.RB_FS_OUTPUT_CNTL1_OFFSET
-			mov w2, 1                               // 1 MRT
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+
+			// Compute render components mask: RT0[3:0] | RT1[7:4]
 			ldr w9, [sp, frame.cswap]
-			mov w2, 0xf                             // RT0 RGBA
+			mov w26, 0xf                            // RT0 RGBA
 			cmp w9, 3
 			mov w10, 0x1                            // RT0 R only for R32_UINT
-			csel w2, w10, w2, eq
+			csel w26, w10, w26, eq
+			cbz w24, .rc_ok
+			mov w10, 0xf0                           // RT1 RGBA
+			cmp w24, 5
+			mov w11, 0x10                           // RT1 R only for R32_UINT
+			csel w10, w11, w10, eq
+			orr w26, w26, w10
+		.rc_ok:
 			mov x0, x19
 			movi w1, r3d.SP_FS_RENDER_COMPONENTS_OFFSET
+			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			ldr w9, [sp, frame.cswap]
-			mov w2, 0xf
-			cmp w9, 3
-			mov w10, 0x1
-			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.RB_RENDER_COMPONENTS_OFFSET
+			mov w2, w26
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1651,20 +1845,36 @@ if_arch aarch64
 			ldr w9, [sp, frame.cswap]
 			mov w2, r3d.FMT6_8_8_8_8_UNORM
 			cmp w9, 3
-			mov w10, 0x5c                           // FMT6_32_UINT (Mesa a6xx_enums.xml)
+			mov w10, FMT6_32_UINT                   // FMT6_32_UINT (Mesa a6xx_enums.xml)
 			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.SP_FS_MRT_0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+
+			// Blend state on MRT0 (disabled when blend == 0 or MRT0 is integer R32_UINT)
+			mov w26, 0                              // w26 = effective blend mode (0..3)
+			ldr w9, [sp, frame.cswap]
+			cmp w9, 3
+			b.eq .blend_ok
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .blend_ok
+			ldr w26, [x12, GfxDrawState.blend]
+		.blend_ok:
+			mov w2, 0
+			cmp w26, 0
+			mov w10, 1                              // ENABLE_BLEND bit 0 for MRT0
+			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.SP_BLEND_CNTL_OFFSET
-			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			movi w2, 0xffff << 16                   // sample_mask = 0xffff
+			cmp w26, 0
+			orr w10, w2, 1                          // ENABLE_BLEND bit 0 for MRT0
+			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.RB_BLEND_CNTL_OFFSET
-			movi w2, 0xffff << 16                   // sample_mask = 0xffff, blend off
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			ldr w9, [sp, frame.cswap]
@@ -1672,8 +1882,31 @@ if_arch aarch64
 			cmp w9, 3
 			mov w10, 0x1 << 7                       // COMPONENT_ENABLE = 0x1 (R) for R32_UINT
 			csel w2, w10, w2, eq
+			cmp w26, 0
+			orr w10, w2, 3                          // BLEND(0) | BLEND2(1)
+			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.RB_MRT_CONTROL_0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			// RB_MRT_BLEND_CONTROL_0: ALPHA=0x07010706, PREMUL=0x07010701, ADDITIVE=0x01010106
+			mov w2, 0
+			cmp w26, 1
+			b.ne .bl_premul
+			movi w2, 0x07010706
+			b .bl_emit
+		.bl_premul:
+			cmp w26, 2
+			b.ne .bl_add
+			movi w2, 0x07010701
+			b .bl_emit
+		.bl_add:
+			cmp w26, 3
+			b.ne .bl_emit
+			movi w2, 0x01010106
+		.bl_emit:
+			mov x0, x19
+			movi w1, r3d.RB_MRT_BLEND_CONTROL_0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1685,7 +1918,7 @@ if_arch aarch64
 			orr w2, w2, w9, lsl 13
 			b .mrt_set_buf
 		.mrt_r32u:
-			mov w2, 0x5c                            // FMT6_32_UINT, LINEAR, swap=0
+			mov w2, FMT6_32_UINT                    // FMT6_32_UINT, LINEAR, swap=0
 		.mrt_set_buf:
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
@@ -1707,6 +1940,69 @@ if_arch aarch64
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.RB_MRT_BASE_GMEM_0
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+
+			// Optional MRT1 (e.g. R32_UINT object-ID picking or RGBA8/BGRA8 secondary RT -> FS r2.xyzw)
+			cbz w24, .mrt0_done
+			mov x0, x19
+			movi w1, SP_FS_OUTPUT_1
+			mov w2, 8                               // r2.x
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov w2, r3d.FMT6_8_8_8_8_UNORM
+			cmp w24, 5
+			mov w10, FMT6_32_UINT
+			csel w2, w10, w2, eq
+			mov x0, x19
+			movi w1, SP_FS_MRT_1
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov w2, 0xf << 7
+			cmp w24, 5
+			mov w10, 0x1 << 7
+			csel w2, w10, w2, eq
+			mov x0, x19
+			movi w1, RB_MRT_CONTROL_1
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, RB_MRT_BLEND_CONTROL_1
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov w2, r3d.FMT6_8_8_8_8_UNORM
+			cmp w24, 2
+			orr w10, w2, 1 << 13                    // BGRA8 swap
+			csel w2, w10, w2, eq
+			cmp w24, 5
+			mov w10, FMT6_32_UINT
+			csel w2, w10, w2, eq
+			mov x0, x19
+			movi w1, RB_MRT_BUF_INFO_1
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			ldr x12, [sp, frame.st_ptr]
+			ldr w2, [x12, GfxDrawState.mrt1_pitch]
+			lsr w2, w2, 6
+			mov x0, x19
+			movi w1, RB_MRT_PITCH_1
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, RB_MRT_ARRAY_PITCH_1
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			ldr x12, [sp, frame.st_ptr]
+			ldr x2, [x12, GfxDrawState.mrt1_gpu_va]
+			mov x0, x19
+			movi w1, RB_MRT_BASE_1
+			bl pm4.emit_pkt4_reg2
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, RB_MRT_BASE_GMEM_1
 			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
@@ -1737,10 +2033,39 @@ if_arch aarch64
 			ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
 			cbz x9, .no_depth
 
-			// Depth enabled: Z_TEST_ENABLE | Z_WRITE_ENABLE | FUNC_LESS<<2 | Z_READ_ENABLE
+			// Depth enabled: Z_TEST_ENABLE | (z_write << 1) | (zfunc << 2) | Z_READ_ENABLE
+			mov w9, r3d.FUNC_LESS
+			mov w10, 1                              // Z_WRITE_ENABLE default ON
+			ldr x12, [sp, frame.st_ptr]
+			cbz x12, .z_cntl_emit
+			ldr w11, [x12, GfxDrawState.depth_write]
+			cmp w11, 2                              // DepthWrite.OFF
+			csel w10, wzr, w10, eq
+			ldr w11, [x12, GfxDrawState.depth_cmp]
+			cmp w11, 2
+			mov w13, r3d.FUNC_LEQUAL
+			csel w9, w13, w9, eq
+			cmp w11, 3
+			mov w13, r3d.FUNC_GREATER
+			csel w9, w13, w9, eq
+			cmp w11, 4
+			mov w13, r3d.FUNC_GEQUAL
+			csel w9, w13, w9, eq
+			cmp w11, 5
+			mov w13, r3d.FUNC_EQUAL
+			csel w9, w13, w9, eq
+			cmp w11, 6
+			mov w13, r3d.FUNC_ALWAYS
+			csel w9, w13, w9, eq
+			cmp w11, 7
+			mov w13, r3d.FUNC_NEVER
+			csel w9, w13, w9, eq
+		.z_cntl_emit:
+			mov w2, 1 | (1 << 6)                    // Z_TEST_ENABLE | Z_READ_ENABLE
+			orr w2, w2, w10, lsl 1
+			orr w2, w2, w9, lsl 2
 			mov x0, x19
 			movi w1, r3d.RB_DEPTH_CNTL_OFFSET
-			mov w2, 1 | (1 << 1) | (r3d.FUNC_LESS << 2) | (1 << 6)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -2017,6 +2342,54 @@ if_arch aarch64
 		.e_zero:
 			mov x0, 0
 		.e_done:
+		end
+		ret
+
+		// emit_memcpy(x0=Pm4Stream*, x1=dst_gpu_va, x2=src_gpu_va, w3=num_dwords) -> x0=1 ok / 0 fail (atomic)
+		// Emits Adreno PM4 CP_MEMCPY (opcode 0x75): [dw_count, src_lo, src_hi, dst_lo, dst_hi] (6 dwords total).
+	emit_memcpy:
+		frame save x30, x19..x22 align 16
+			cbz x0, .m_zero
+			cbz x1, .m_zero
+			cbz x2, .m_zero
+			cbz w3, .m_zero
+			tst x1, 3
+			b.ne .m_zero
+			tst x2, 3
+			b.ne .m_zero
+			mov x19, x0
+			mov x20, x1                 // dst_gpu_va
+			mov x21, x2                 // src_gpu_va
+			mov w22, w3                 // num_dwords
+			mov x1, 6
+			bl pm4.reserve_words
+			cbz x0, .m_zero
+			mov w0, pm4r.CP_MEMCPY
+			mov w1, 5
+			bl pm4.pkt7_hdr
+			mov w1, w0
+			mov x0, x19
+			bl pm4.push_word
+			mov x0, x19
+			mov w1, w22
+			bl pm4.push_word
+			mov x0, x19
+			mov w1, w21
+			bl pm4.push_word
+			mov x0, x19
+			lsr x1, x21, 32
+			bl pm4.push_word
+			mov x0, x19
+			mov w1, w20
+			bl pm4.push_word
+			mov x0, x19
+			lsr x1, x20, 32
+			bl pm4.push_word
+			mov x0, 1
+			b .m_done
+		.m_zero:
+			mov x0, 0
+		.m_done:
 		end
 		ret
 
