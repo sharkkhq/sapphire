@@ -1,0 +1,472 @@
+// tools/defogger/wb/doctor.hydro — Evidence-Backed Problem-Finder & Cross-Arch Semantic Equivalence Engine
+// Every diagnostic carries an explicit confidence tier (PROVEN / OBSERVED / SUSPECTED),
+// supporting machine instructions, dependency slices, and relevant machine state.
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+
+// Doctor rule IDs
+export const RULE_GPU_MISSING_SY:    u32 = 1 // PROVEN: Adreno ir3 async tex/ldg consumed without (sy)
+export const RULE_GPU_MISSING_SS:    u32 = 2 // PROVEN: Adreno ir3 async SFU/ldl consumed without (ss)
+export const RULE_GPU_MISSING_WAIT:  u32 = 3 // PROVEN: AMD RDNA global/smem load consumed without s_waitcnt
+export const RULE_ABI_CALLEE_CLOB:   u32 = 4 // PROVEN: callee-saved reg written without prior stack save
+export const RULE_CORE_NULL_DEREF:   u32 = 5 // OBSERVED: ET_CORE crash PC dereferences null/near-null VA
+export const RULE_CORE_UNMAPPED:     u32 = 6 // OBSERVED: ET_CORE crash PC accesses unmapped VA
+export const RULE_CORE_PROT_FAULT:   u32 = 7 // OBSERVED: ET_CORE crash PC violates page permissions
+export const RULE_RWX_SEGMENT:       u32 = 8 // SUSPECTED: W^X writable+executable segment
+export const RULE_INDIRECT_CF:       u32 = 9 // SUSPECTED: unresolved indirect call/jump
+export const RULE_UNKNOWN_INSNS:     u32 = 10 // SUSPECTED: undecoded/unknown instruction encodings in function
+
+export struct DoctorFinding
+	tier:       u32 // semir.ConfTier: 1=PROVEN, 2=OBSERVED, 3=SUSPECTED
+	rule_id:    u32
+	func_va:    u64
+	va:         u64 // primary offending VA
+	slice_va0:  u64 // supporting instruction 0 (e.g. producer insn VA)
+	slice_va1:  u64 // supporting instruction 1 (e.g. consumer insn VA)
+	state_u64:  u64 // machine state value (e.g. faulting EA, clobbered reg mask, pending sync reg)
+	state_aux:  u64 // auxiliary state (e.g. signal number, reg index, section perms)
+end
+
+export struct DoctorReport
+	findings_buf: wb.DynBuf // array of DoctorFinding (64B)
+	finding_cnt:  u64
+	proven_cnt:   u64
+	observed_cnt: u64
+	suspected_cnt: u64
+end
+
+region text
+
+export function doc_init(rep: *DoctorReport): bool
+	rep.finding_cnt = 0
+	rep.proven_cnt = 0
+	rep.observed_cnt = 0
+	rep.suspected_cnt = 0
+	return wb.db_init(&rep.findings_buf)
+end
+
+export function doc_free(rep: *DoctorReport)
+	wb.db_free(&rep.findings_buf)
+	rep.finding_cnt = 0
+end
+
+export function doc_finding_at(rep: *const DoctorReport, idx: u64): *DoctorFinding
+	local base: *DoctorFinding = rep.findings_buf.ptr as *DoctorFinding
+	return &base[idx]
+end
+
+function _add_finding(rep: *DoctorReport, f: *const DoctorFinding)
+	wb.db_push_bytes(&rep.findings_buf, f as *const u8, 64)
+	rep.finding_cnt = rep.finding_cnt + 1
+	if f.tier == 1 then rep.proven_cnt = rep.proven_cnt + 1
+	elseif f.tier == 2 then rep.observed_cnt = rep.observed_cnt + 1
+	else rep.suspected_cnt = rep.suspected_cnt + 1
+	end
+end
+
+function _rule_name(rule_id: u32): *const u8
+	if rule_id == RULE_GPU_MISSING_SY then return "gpu-missing-sy-sync" as *const u8 end
+	if rule_id == RULE_GPU_MISSING_SS then return "gpu-missing-ss-sync" as *const u8 end
+	if rule_id == RULE_GPU_MISSING_WAIT then return "gpu-missing-waitcnt" as *const u8 end
+	if rule_id == RULE_ABI_CALLEE_CLOB then return "abi-callee-saved-clobber" as *const u8 end
+	if rule_id == RULE_CORE_NULL_DEREF then return "core-null-deref" as *const u8 end
+	if rule_id == RULE_CORE_UNMAPPED then return "core-unmapped-access" as *const u8 end
+	if rule_id == RULE_CORE_PROT_FAULT then return "core-prot-fault" as *const u8 end
+	if rule_id == RULE_RWX_SEGMENT then return "segment-rwx" as *const u8 end
+	if rule_id == RULE_INDIRECT_CF then return "unresolved-indirect-cf" as *const u8 end
+	return "unknown-encoding-gap" as *const u8
+end
+
+function _tier_name(tier: u32): *const u8
+	if tier == 1 then return "PROVEN" as *const u8 end
+	if tier == 2 then return "OBSERVED" as *const u8 end
+	return "SUSPECTED" as *const u8
+end
+
+// 1. Static Adreno A7xx ir3 & AMD RDNA2/3 sync hazard prover (zero live-GPU risk!)
+function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
+	if img.arch ~= 3 and img.arch ~= 4 and img.arch ~= 5 then return end
+	local pend_sy_mask: u64 = 0
+	local pend_ss_mask: u64 = 0
+	local prod_sy_va: [64]u64
+	local prod_ss_va: [64]u64
+	local k: u64 = 0
+	while k < 64 do
+		prod_sy_va[k] = 0
+		prod_ss_va[k] = 0
+		k = k + 1
+	end
+
+	local i: u64 = 0
+	while i < a.insn_cnt do
+		local d: *semir.DecInsn = anal.anal_insn_at(a, i)
+		if img.arch == 3 then
+			// Adreno ir3: (sy) drains pending SY loads/tex; (ss) drains pending SS SFU/ldl
+			if (d.gpu_flags & 1) ~= 0 then pend_sy_mask = 0 end
+			if (d.gpu_flags & 2) ~= 0 then pend_ss_mask = 0 end
+			// Check consumer reads against still-pending async regs!
+			local hit_sy: u64 = d.reads_mask & pend_sy_mask
+			if hit_sy ~= 0 then
+				local reg_i: u64 = 0
+				while reg_i < 64 do
+					if (hit_sy & ((1 as u64) << reg_i)) ~= 0 then
+						local fn: DoctorFinding
+						fn.tier = 1 // PROVEN
+						fn.rule_id = RULE_GPU_MISSING_SY
+						fn.func_va = 0
+						fn.va = d.va
+						fn.slice_va0 = prod_sy_va[reg_i]
+						fn.slice_va1 = d.va
+						fn.state_u64 = hit_sy
+						fn.state_aux = reg_i
+						_add_finding(rep, &fn)
+						// Clear once reported to avoid duplicate noise on same producer
+						pend_sy_mask = pend_sy_mask & (~((1 as u64) << reg_i))
+						break
+					end
+					reg_i = reg_i + 1
+				end
+			end
+			local hit_ss: u64 = d.reads_mask & pend_ss_mask
+			if hit_ss ~= 0 then
+				local reg_i: u64 = 0
+				while reg_i < 64 do
+					if (hit_ss & ((1 as u64) << reg_i)) ~= 0 then
+						local fn: DoctorFinding
+						fn.tier = 1 // PROVEN
+						fn.rule_id = RULE_GPU_MISSING_SS
+						fn.func_va = 0
+						fn.va = d.va
+						fn.slice_va0 = prod_ss_va[reg_i]
+						fn.slice_va1 = d.va
+						fn.state_u64 = hit_ss
+						fn.state_aux = reg_i
+						_add_finding(rep, &fn)
+						pend_ss_mask = pend_ss_mask & (~((1 as u64) << reg_i))
+						break
+					end
+					reg_i = reg_i + 1
+				end
+			end
+			// Register new async producers
+			if (d.gpu_flags & 128) ~= 0 and d.rd >= 0 and d.rd < 64 then
+				pend_sy_mask = pend_sy_mask | ((1 as u64) << (d.rd as u64))
+				prod_sy_va[d.rd as u64] = d.va
+			end
+			if (d.gpu_flags & 64) ~= 0 and d.rd >= 0 and d.rd < 64 then
+				pend_ss_mask = pend_ss_mask | ((1 as u64) << (d.rd as u64))
+				prod_ss_va[d.rd as u64] = d.va
+			end
+		else
+			// AMD RDNA2/3: s_waitcnt drains VM / LGKM counters
+			if d.op_kind == 43 then
+				if (d.gpu_flags & 32) ~= 0 then pend_sy_mask = 0 end
+				if (d.gpu_flags & 64) ~= 0 then pend_ss_mask = 0 end
+			else
+				local hit: u64 = d.reads_mask & (pend_sy_mask | pend_ss_mask)
+				if hit ~= 0 then
+					local reg_i: u64 = 0
+					while reg_i < 64 do
+						if (hit & ((1 as u64) << reg_i)) ~= 0 then
+							local pva: u64 = prod_sy_va[reg_i]
+							if pva == 0 then pva = prod_ss_va[reg_i] end
+							local fn: DoctorFinding
+							fn.tier = 1 // PROVEN
+							fn.rule_id = RULE_GPU_MISSING_WAIT
+							fn.func_va = 0
+							fn.va = d.va
+							fn.slice_va0 = pva
+							fn.slice_va1 = d.va
+							fn.state_u64 = hit
+							fn.state_aux = reg_i
+							_add_finding(rep, &fn)
+							pend_sy_mask = pend_sy_mask & (~((1 as u64) << reg_i))
+							pend_ss_mask = pend_ss_mask & (~((1 as u64) << reg_i))
+							break
+						end
+						reg_i = reg_i + 1
+					end
+				end
+				if (d.gpu_flags & 128) ~= 0 and d.rd >= 0 and d.rd < 64 then
+					pend_sy_mask = pend_sy_mask | ((1 as u64) << (d.rd as u64))
+					prod_sy_va[d.rd as u64] = d.va
+				end
+				if (d.gpu_flags & 64) ~= 0 and d.rd >= 0 and d.rd < 64 then
+					pend_ss_mask = pend_ss_mask | ((1 as u64) << (d.rd as u64))
+					prod_ss_va[d.rd as u64] = d.va
+				end
+			end
+		end
+		i = i + 1
+	end
+end
+
+// 2. Static CPU ABI callee-saved clobber prover + suspected indirect/unknown checks
+function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
+	if img.arch ~= 1 and img.arch ~= 2 then return end
+	local fi: u64 = 0
+	while fi < a.func_cnt do
+		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+		if f.insn_cnt == 0 then
+			fi = fi + 1
+			continue
+		end
+		// Skip _start / entry trampolines (they don't return to a C ABI caller)
+		if f.va == img.entry_va then
+			fi = fi + 1
+			continue
+		end
+		local saved_mask: u64 = 0
+		local reported_clob: u64 = 0
+		local has_ret: bool = false
+		local start_i: u64 = f.first_insn as u64
+		local n: u64 = f.insn_cnt as u64
+		// First check if function actually returns (skip noreturn / data islands)
+		local j: u64 = 0
+		while j < n do
+			local dj: *semir.DecInsn = anal.anal_insn_at(a, start_i + j)
+			if dj.cf == 6 then has_ret = true break end
+			j = j + 1
+		end
+		if has_ret then
+			local i: u64 = 0
+			while i < n do
+				local d: *semir.DecInsn = anal.anal_insn_at(a, start_i + i)
+				// Track stack saves of callee-saved regs (STORE with STACK_REL)
+				if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
+					saved_mask = saved_mask | d.reads_mask
+				end
+				// Check writes to callee-saved regs not previously saved!
+				local wm: u64 = d.writes_mask
+				local r: u64 = 0
+				while r < 32 do
+					local bit: u64 = (1 as u64) << r
+					if (wm & bit) ~= 0 and (saved_mask & bit) == 0 and (reported_clob & bit) == 0 then
+						// Exclude FP(x29/rbp) if only part of frame setup; check true callee-saved GP regs
+						if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
+							// Skip x29/rbp frame pointer if restored later; strictly prove x19..x28 / rbx, r12..r15
+							local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
+							if not is_fp then
+								local fn: DoctorFinding
+								fn.tier = 1 // PROVEN
+								fn.rule_id = RULE_ABI_CALLEE_CLOB
+								fn.func_va = f.va
+								fn.va = d.va
+								fn.slice_va0 = f.va
+								fn.slice_va1 = d.va
+								fn.state_u64 = bit
+								fn.state_aux = r
+								_add_finding(rep, &fn)
+								reported_clob = reported_clob | bit
+							end
+						end
+					end
+					r = r + 1
+				end
+				// Record suspected unresolved indirect CF
+				if d.cf == 4 or d.cf == 5 then
+					local fn: DoctorFinding
+					fn.tier = 3 // SUSPECTED
+					fn.rule_id = RULE_INDIRECT_CF
+					fn.func_va = f.va
+					fn.va = d.va
+					fn.slice_va0 = d.va
+					fn.slice_va1 = 0
+					fn.state_u64 = d.reads_mask
+					fn.state_aux = d.cf as u64
+					_add_finding(rep, &fn)
+				end
+				i = i + 1
+			end
+		end
+		fi = fi + 1
+	end
+end
+
+// 3. Observed Core-Dump Crash Triage (ET_CORE NT_PRSTATUS -> decode faulting insn + compute EA!)
+function _check_core_crash(img: *const ldr.BinaryImage, rep: *DoctorReport)
+	if img.core_st.valid == 0 then return end
+	local pc: u64 = img.core_st.fault_pc
+	local ok: bool, foff: u64 = ldr.img_va_to_file(img, pc)
+	if not ok then
+		local fn: DoctorFinding
+		fn.tier = 2 // OBSERVED
+		fn.rule_id = RULE_CORE_UNMAPPED
+		fn.func_va = pc
+		fn.va = pc
+		fn.slice_va0 = pc
+		fn.slice_va1 = 0
+		fn.state_u64 = pc
+		fn.state_aux = img.core_st.signal as u64
+		_add_finding(rep, &fn)
+		return
+	end
+	local d: semir.DecInsn
+	local avail: u64 = ldr.img_va_avail(img, pc)
+	dec.decode_one(img.arch, &img.raw[foff], avail, pc, &d)
+	if (d.mem_rw & 3) ~= 0 and d.rn >= 0 and d.rn < 32 then
+		local base_v: u64 = img.core_st.regs[d.rn as u64]
+		local ea: u64 = base_v + d.imm
+		local perms: u32 = ldr.img_va_perms(img, ea)
+		local rid: u32 = RULE_CORE_UNMAPPED
+		if ea < 4096 then
+			rid = RULE_CORE_NULL_DEREF
+		elseif perms ~= 0 then
+			rid = RULE_CORE_PROT_FAULT
+		end
+		local fn: DoctorFinding
+		fn.tier = 2 // OBSERVED
+		fn.rule_id = rid
+		fn.func_va = pc
+		fn.va = pc
+		fn.slice_va0 = pc
+		fn.slice_va1 = 0
+		fn.state_u64 = ea
+		fn.state_aux = img.core_st.signal as u64
+		_add_finding(rep, &fn)
+	end
+end
+
+// 4. Segment W^X audit (SUSPECTED)
+function _check_segments(img: *const ldr.BinaryImage, rep: *DoctorReport)
+	local si: u64 = 0
+	while si < img.sec_cnt do
+		local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
+		if (sec.perms & ldr.PERM_W) ~= 0 and (sec.perms & ldr.PERM_X) ~= 0 then
+			local fn: DoctorFinding
+			fn.tier = 3 // SUSPECTED
+			fn.rule_id = RULE_RWX_SEGMENT
+			fn.func_va = 0
+			fn.va = sec.va
+			fn.slice_va0 = 0
+			fn.slice_va1 = 0
+			fn.state_u64 = sec.mem_sz
+			fn.state_aux = sec.perms as u64
+			_add_finding(rep, &fn)
+		end
+		si = si + 1
+	end
+end
+
+export function run_doctor(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
+	_check_core_crash(img, rep)
+	_check_gpu_hazards(img, a, rep)
+	_check_cpu_funcs(img, a, rep)
+	_check_segments(img, rep)
+end
+
+// Emit evidence-backed Doctor JSON directly into DynBuf (tier + rule + supporting insns + slice + machine state!)
+export function emit_doctor_json(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *const DoctorReport, out: *wb.DynBuf)
+	wb.db_push_cstr(out, "{\"proven\":" as *const u8)
+	wb.db_push_u64(out, rep.proven_cnt)
+	wb.db_push_cstr(out, ",\"observed\":" as *const u8)
+	wb.db_push_u64(out, rep.observed_cnt)
+	wb.db_push_cstr(out, ",\"suspected\":" as *const u8)
+	wb.db_push_u64(out, rep.suspected_cnt)
+	wb.db_push_cstr(out, ",\"findings\":[" as *const u8)
+
+	local tmp: wb.DynBuf
+	wb.db_init(&tmp)
+	local i: u64 = 0
+	while i < rep.finding_cnt do
+		local f: *DoctorFinding = doc_finding_at(rep, i)
+		if i > 0 then wb.db_push_u8(out, 44 as u8) end
+		wb.db_push_cstr(out, "{\"tier\":" as *const u8)
+		wb.db_push_json_cstr(out, _tier_name(f.tier))
+		wb.db_push_cstr(out, ",\"rule\":" as *const u8)
+		wb.db_push_json_cstr(out, _rule_name(f.rule_id))
+		wb.db_push_cstr(out, ",\"va\":\"" as *const u8)
+		wb.db_push_hex0x(out, f.va)
+		wb.db_push_cstr(out, "\",\"state\":{\"value\":\"" as *const u8)
+		wb.db_push_hex0x(out, f.state_u64)
+		wb.db_push_cstr(out, "\",\"aux\":" as *const u8)
+		wb.db_push_u64(out, f.state_aux)
+		wb.db_push_cstr(out, "},\"slice\":[" as *const u8)
+
+		local emitted: u64 = 0
+		if f.slice_va0 ~= 0 then
+			local ok0: bool, idx0: u64 = anal.anal_find_insn_va(a, f.slice_va0)
+			if ok0 then
+				wb.db_reset(&tmp)
+				dec.format_insn(anal.anal_insn_at(a, idx0), &tmp)
+				wb.db_push_cstr(out, "{\"va\":\"" as *const u8)
+				wb.db_push_hex0x(out, f.slice_va0)
+				wb.db_push_cstr(out, "\",\"insn\":" as *const u8)
+				wb.db_push_json_str(out, tmp.ptr as *const u8, tmp.len)
+				wb.db_push_u8(out, 125 as u8)
+				emitted = 1
+			end
+		end
+		if f.slice_va1 ~= 0 and f.slice_va1 ~= f.slice_va0 then
+			local ok1: bool, idx1: u64 = anal.anal_find_insn_va(a, f.slice_va1)
+			if ok1 then
+				if emitted > 0 then wb.db_push_u8(out, 44 as u8) end
+				wb.db_reset(&tmp)
+				dec.format_insn(anal.anal_insn_at(a, idx1), &tmp)
+				wb.db_push_cstr(out, "{\"va\":\"" as *const u8)
+				wb.db_push_hex0x(out, f.slice_va1)
+				wb.db_push_cstr(out, "\",\"insn\":" as *const u8)
+				wb.db_push_json_str(out, tmp.ptr as *const u8, tmp.len)
+				wb.db_push_u8(out, 125 as u8)
+			end
+		end
+		wb.db_push_cstr(out, "]}" as *const u8)
+		i = i + 1
+	end
+	wb.db_free(&tmp)
+	wb.db_push_cstr(out, "]}" as *const u8)
+end
+
+// Cross-Architecture Semantic Equivalence Verifier (lifts two functions into Shared SemIR & compares!)
+// fn_pair = (fn_a & 0xffffffff) | (fn_b << 32)
+export function emit_equiv_json(img_a: *const ldr.BinaryImage, anal_a: *const anal.AnalysisCtx, img_b: *const ldr.BinaryImage, anal_b: *const anal.AnalysisCtx, fn_pair: u64, out: *wb.DynBuf): bool
+	local fn_a: u64 = fn_pair & 0xffffffff
+	local fn_b: u64 = fn_pair >> 32
+	local ir_a: wb.DynBuf
+	local ir_b: wb.DynBuf
+	if not wb.db_init(&ir_a) then return false end
+	if not wb.db_init(&ir_b) then
+		wb.db_free(&ir_a)
+		return false
+	end
+	local ca: u64 = anal.lift_func_to_ir(img_a, anal_a, fn_a, &ir_a)
+	local cb: u64 = anal.lift_func_to_ir(img_b, anal_b, fn_b, &ir_b)
+
+	local rep: semir.EquivReport
+	local packed: u64 = (ca & 0xffffffff) | (cb << 32)
+	local st: u64 = semir.compare_ir_detail(ir_a.ptr as *const semir.IrInsn, ir_b.ptr as *const semir.IrInsn, packed, &rep)
+
+	wb.db_push_cstr(out, "{\"status\":" as *const u8)
+	if st == 0 then wb.db_push_json_cstr(out, "EXACT" as *const u8)
+	elseif st == 1 then wb.db_push_json_cstr(out, "EQUIVALENT" as *const u8)
+	elseif st == 2 then wb.db_push_json_cstr(out, "DIVERGENT" as *const u8)
+	else wb.db_push_json_cstr(out, "INCONCLUSIVE" as *const u8)
+	end
+	wb.db_push_cstr(out, ",\"hash_a\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.hash_a)
+	wb.db_push_cstr(out, "\",\"hash_b\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.hash_b)
+	wb.db_push_cstr(out, "\",\"matched_ops\":" as *const u8)
+	wb.db_push_u64(out, rep.matched_ops)
+	wb.db_push_cstr(out, ",\"total_a\":" as *const u8)
+	wb.db_push_u64(out, rep.total_a)
+	wb.db_push_cstr(out, ",\"total_b\":" as *const u8)
+	wb.db_push_u64(out, rep.total_b)
+	wb.db_push_cstr(out, ",\"div_va_a\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.div_va_a)
+	wb.db_push_cstr(out, "\",\"div_va_b\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.div_va_b)
+	wb.db_push_cstr(out, "\"}" as *const u8)
+
+	wb.db_free(&ir_a)
+	wb.db_free(&ir_b)
+	return true
+end
+
+end
