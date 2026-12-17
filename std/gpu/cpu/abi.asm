@@ -6,11 +6,10 @@
 
 module_version 1, 0, 0
 
-import "../shader_ir.asm" as shir
 import "../../math_f64.asm" as m64
 
 // ---- CPU Wave ISA Constants ----
-CPU_ISA_NONE = 0
+CPU_ISA_NONE = 0 // advise:ignore enum-opportunity
 CPU_ISA_SSE2 = 1 // 4-wide 128-bit x86-64 SSE2 (one 2x2 quad per wave)
 CPU_ISA_AVX2 = 2 // 8-wide 256-bit x86-64 AVX2 + FMA3 (two 2x2 quads per wave)
 CPU_ISA_NEON = 3 // 4-wide 128-bit AArch64 NEON (one 2x2 quad per wave)
@@ -19,12 +18,18 @@ CPU_WAVE_4 = 4
 CPU_WAVE_8 = 8
 
 // ---- Texture Formats & Sampler Flags ----
-CPU_TEX_FMT_RGBA8   = 0
-CPU_TEX_FMT_RGBA16F = 1
-CPU_TEX_FMT_RGBA32F = 2
+CPU_TEX_FMT_RGBA8      = 0 // advise:ignore enum-opportunity
+CPU_TEX_FMT_RGBA16F    = 1
+CPU_TEX_FMT_RGBA32F    = 2
+CPU_TEX_FMT_BGRA8      = 3
+CPU_TEX_FMT_R8         = 4
+CPU_TEX_FMT_R32U       = 5
+CPU_TEX_FMT_R32F       = 6
+CPU_TEX_FMT_RGBA8_SRGB = 7
 
-CPU_TEX_WRAP_REPEAT = 0
-CPU_TEX_WRAP_CLAMP  = 1
+CPU_TEX_WRAP_REPEAT    = 0
+CPU_TEX_WRAP_CLAMP     = 1
+CPU_TEX_FILTER_NEAREST = 2
 
 // ---- Texture Descriptor (48 bytes, 8-byte aligned) ----
 struct CpuTexDesc, layout=c
@@ -33,7 +38,7 @@ struct CpuTexDesc, layout=c
 	height:   u32 // +12: height in texels
 	stride:   u32 // +16: row stride in bytes
 	fmt:      u32 // +20: CPU_TEX_FMT_*
-	flags:    u32 // +24: bit 0 = CPU_TEX_WRAP_CLAMP
+	flags:    u32 // +24: bit 0 = CPU_TEX_WRAP_CLAMP, bit 1 = CPU_TEX_FILTER_NEAREST
 	_pad0:    u32 // +28
 	_rsv0:    u64 // +32
 	_rsv1:    u64 // +40
@@ -504,8 +509,50 @@ _fetch_texel_rgba:
 					mem32[out + lane * 4] = r0:32
 					lane += 1
 				end
+			elseif fmt:32 == CPU_TEX_FMT_R8 then
+				ptr += a1
+				t0:32 = mem8[ptr]
+				if_arch aarch64
+					ucvtf s0, w9
+					movi w10, 0x3B808081 // 1/255.0f
+					fmov s1, w10
+					fmul s0, s0, s1
+					fmov w9, s0
+				else
+					cvtsi2ss xmm0, r10d
+					movi r11d, 0x3B808081
+					movd xmm1, r11d
+					mulss xmm0, xmm1
+					movd r10d, xmm0
+				end
+				mem32[out + 0] = t0:32
+				t0:32 = 0
+				mem32[out + 4] = t0:32
+				mem32[out + 8] = t0:32
+				movi @t0:32, 0x3F800000
+				mem32[out + 12] = t0:32
+			elseif fmt:32 == CPU_TEX_FMT_R32U then
+				a1 <<= 2
+				ptr += a1
+				t0:32 = mem32[ptr]
+				mem32[out + 0] = t0:32
+				t0:32 = 0
+				mem32[out + 4] = t0:32
+				mem32[out + 8] = t0:32
+				movi @t0:32, 0x3F800000
+				mem32[out + 12] = t0:32
+			elseif fmt:32 == CPU_TEX_FMT_R32F then
+				a1 <<= 2
+				ptr += a1
+				t0:32 = mem32[ptr]
+				mem32[out + 0] = t0:32
+				t0:32 = 0
+				mem32[out + 4] = t0:32
+				mem32[out + 8] = t0:32
+				movi @t0:32, 0x3F800000
+				mem32[out + 12] = t0:32
 			else
-				// CPU_TEX_FMT_RGBA8: u8 -> f32 / 255.0
+				// CPU_TEX_FMT_RGBA8 / BGRA8 / RGBA8_SRGB: u8 -> f32 / 255.0
 				a1 <<= 2
 				ptr += a1
 				lane = 0
@@ -526,6 +573,47 @@ _fetch_texel_rgba:
 					end
 					mem32[out + lane * 4] = t0:32
 					lane += 1
+				end
+				if fmt:32 == CPU_TEX_FMT_BGRA8 then
+					t0:32 = mem32[out + 0]
+					t1:32 = mem32[out + 8]
+					mem32[out + 0] = t1:32
+					mem32[out + 8] = t0:32
+				elseif fmt:32 == CPU_TEX_FMT_RGBA8_SRGB then
+					// Accurate sRGB -> linear cubic on RGB (alpha stays linear): c*(c*(c*0.305306011+0.682171111)+0.012522878)
+					lane = 0
+					while lane <u 3 do
+						t0:32 = mem32[out + lane * 4]
+						if_arch aarch64
+							fmov s0, w9
+							movi w10, 0x3E9C512D
+							fmov s1, w10
+							movi w10, 0x3F2EA2C4
+							fmov s2, w10
+							fmadd s1, s0, s1, s2
+							movi w10, 0x3C4D2CA0
+							fmov s2, w10
+							fmadd s1, s0, s1, s2
+							fmul s0, s0, s1
+							fmov w9, s0
+						else
+							movd xmm0, r10d
+							movi r11d, 0x3E9C512D
+							movd xmm1, r11d
+							mulss xmm1, xmm0
+							movi r11d, 0x3F2EA2C4
+							movd xmm2, r11d
+							addss xmm1, xmm2
+							mulss xmm1, xmm0
+							movi r11d, 0x3C4D2CA0
+							movd xmm2, r11d
+							addss xmm1, xmm2
+							mulss xmm0, xmm1
+							movd r10d, xmm0
+						end
+						mem32[out + lane * 4] = t0:32
+						lane += 1
+					end
 				end
 			end
 			.done:
@@ -627,6 +715,73 @@ sample2d_helper:
 			mem32[stack + frame.v_b] = t0:32
 			mem32[stack + frame.wf] = w:32
 			mem32[stack + frame.hf] = h:32
+
+			// Fast 1-texel nearest-neighbor path when CPU_TEX_FILTER_NEAREST (bit 1) is set
+			t0:32 = flg:32
+			t0:32 &= CPU_TEX_FILTER_NEAREST
+			if t0:32 ~= 0 then
+				if_arch aarch64
+					ldr w9, [sp, frame.u_b]
+					fmov s0, w9
+					ldr w10, [sp, frame.wf]
+					ucvtf s1, w10
+					fmul s0, s0, s1
+					frintm s3, s0
+					fcvtzs w9, s3
+					str w9, [sp, frame.x0]
+
+					ldr w9, [sp, frame.v_b]
+					fmov s0, w9
+					ldr w10, [sp, frame.hf]
+					ucvtf s1, w10
+					fmul s0, s0, s1
+					frintm s3, s0
+					fcvtzs w9, s3
+					str w9, [sp, frame.y0]
+				else
+					mov r10d, dword [rsp + frame.u_b]
+					movd xmm0, r10d
+					mov r11d, dword [rsp + frame.wf]
+					cvtsi2ss xmm1, r11d
+					mulss xmm0, xmm1
+					cvttss2si r10d, xmm0
+					cvtsi2ss xmm3, r10d
+					ucomiss xmm3, xmm0
+					jbe .x64_nfx_ok
+					sub r10d, 1
+					.x64_nfx_ok:
+					mov dword [rsp + frame.x0], r10d
+
+					mov r10d, dword [rsp + frame.v_b]
+					movd xmm0, r10d
+					mov r11d, dword [rsp + frame.hf]
+					cvtsi2ss xmm1, r11d
+					mulss xmm0, xmm1
+					cvttss2si r10d, xmm0
+					cvtsi2ss xmm3, r10d
+					ucomiss xmm3, xmm0
+					jbe .x64_nfy_ok
+					sub r10d, 1
+					.x64_nfy_ok:
+					mov dword [rsp + frame.y0], r10d
+				end
+				a0:32 = mem32[stack + frame.x0]
+				a1:32 = w:32
+				a2:32 = flg:32
+				invoke _wrap_coord
+				mem32[stack + frame.x0] = r0:32
+
+				a0:32 = mem32[stack + frame.y0]
+				a1:32 = h:32
+				a2:32 = flg:32
+				invoke _wrap_coord
+				a2:32 = r0:32
+				a0 := td
+				a1:32 = mem32[stack + frame.x0]
+				a3 := out
+				invoke _fetch_texel_rgba
+				goto .done
+			end
 
 			// Compute texel coords + bilinear weights (u * w - 0.5, v * h - 0.5)
 			if_arch aarch64

@@ -17,18 +17,21 @@ import "cpu_interp.asm" as interp
 import "../os/vm.asm" as vm
 import "../os/pool.asm" as pool
 
-CPU_VA_BASE    = 0x200000000
-MAX_SLABS      = 64
-MAX_BUFS       = 256
-MAX_TEXS       = 128
-MAX_PIPES      = 128
-TILE_STRIP_H   = 16
-MAX_POOL_BYTES = 1048576 // 1 MiB for up to 15 worker stacks (64KiB each)
+CPU_VA_BASE      = 0x200000000
+MAX_SLABS        = 64
+MAX_BUFS         = 256
+MAX_TEXS         = 128
+MAX_PIPES        = 128
+TILE_STRIP_H     = 16
+MAX_POOL_BYTES   = 1048576 // 1 MiB for up to 15 worker stacks (64KiB each)
+WORKER_LDS_BYTES = 32768   // 32 KiB per-worker compute LDS (full SH_MAX_SHARED_BYTES)
 
 if_arch aarch64
-	HOST_CPU_ISA = cabi.CPU_ISA_NEON
+	HOST_CPU_ISA     = cabi.CPU_ISA_NEON
+	FALLBACK_CPU_ISA = 0
 else
-	HOST_CPU_ISA = cabi.CPU_ISA_SSE2
+	HOST_CPU_ISA     = cabi.CPU_ISA_SSE2
+	FALLBACK_CPU_ISA = cabi.CPU_ISA_SSE2
 end
 
 // ---- Internal Resource Records ----
@@ -52,7 +55,7 @@ struct CpuTexRec, layout=c
 	wrap:   u32
 	gen:    u32
 	slab_o: u32 // 1 if driver-owned vm slab
-	_pad0:  u32
+	filter: u32 // bt.Filter.*
 end
 assert CpuTexRec.SIZE == 48
 
@@ -134,10 +137,14 @@ struct CpuCmdState, layout=c
 	sc_y:         i32
 	sc_w:         u32
 	sc_h:         u32
-	bound_pipe:   u64 // Handle
-	vs_unifs:     u32[64]
-	fs_unifs:     u32[64]
-	tex_descs:    cabi.CpuTexDesc[4]
+	bound_pipe:      u64 // Handle
+	bound_vb_va:     u64
+	bound_tex_va:    u64
+	bound_vb_stride: u32
+	_pad_cmd:        u32
+	vs_unifs:        u32[64]
+	fs_unifs:        u32[64]
+	tex_descs:       cabi.CpuTexDesc[4]
 end
 
 MAX_TEX_DIM    = 16384
@@ -169,11 +176,17 @@ struct CpuDev, layout=c
 	wpool:       pool.Pool             // +64..191
 	pool_mem:    u64
 	pool_bytes:  u64
+	lds_mem:     u64
+	lds_bytes:   u64
 	slabs_ptr:   u64
 	texs_ptr:    u64
 	pipes_ptr:   u64
 	next_va:     u64
 	fence_seq:   u64
+	slabs_cap:   u32
+	texs_cap:    u32
+	pipes_cap:   u32
+	_pad_caps:   u32
 	host_isa:    u32
 	wave_width:  u32
 	num_threads: u32
@@ -257,7 +270,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 576
 		stack_net 0
 	end
 
@@ -598,6 +611,38 @@ contract cpu_aot_cb
 		stack_net 0
 	end
 
+	contract _detect_cpu_isa
+		inputs    none
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 16
+		stack_net 0
+	end
+
+	contract _shade_pixel
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 4608
+		stack_net 0
+	end
+
+	contract _raster_point
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 4864
+		stack_net 0
+	end
+
+	contract _raster_line
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 5120
+		stack_net 0
+	end
+
 	// ============================================================================
 	// Implementation
 	// ============================================================================
@@ -749,27 +794,32 @@ contract cpu_aot_cb
 				end
 				slabs = mem64[cdev + CpuDev.slabs_ptr]
 				i = 0
-				while i <u MAX_SLABS do
-					t0 := i
-					t0 <<= 5 // * 32
-					t0 += slabs
-					t1:32 = mem32[t0 + CpuSlabRec.active]
-					if t1:32 ~= 0 then
-						t1 = mem64[t0 + CpuSlabRec.gpu_va]
-						if va >=u t1 then
-							r1 = mem64[t0 + CpuSlabRec.size]
-							r0 := va
-							r0 -= t1
-							if r0 <u r1 then
-								r1 -= r0
-								t1 = mem64[t0 + CpuSlabRec.cpu_va]
-								r0 += t1
-								goto .done
-							end
+				.va_lp:
+				t0:32 = mem32[cdev + CpuDev.slabs_cap]
+				if i >=u t0 then
+					goto .va_fb
+				end
+				t0 := i
+				t0 <<= 5 // * 32
+				t0 += slabs
+				t1:32 = mem32[t0 + CpuSlabRec.active]
+				if t1:32 ~= 0 then
+					t1 = mem64[t0 + CpuSlabRec.gpu_va]
+					if va >=u t1 then
+						r1 = mem64[t0 + CpuSlabRec.size]
+						r0 := va
+						r0 -= t1
+						if r0 <u r1 then
+							r1 -= r0
+							t1 = mem64[t0 + CpuSlabRec.cpu_va]
+							r0 += t1
+							goto .done
 						end
 					end
-					i += 1
 				end
+				i += 1
+				goto .va_lp
+				.va_fb:
 				// Fallback: treat as direct host pointer (e.g. high userspace stack/mmap pointer)
 				r0 := va
 				movi @r1, 0x10000000
@@ -828,54 +878,22 @@ contract cpu_aot_cb
 					mem64[out + CpuExecProg.ptr] = t1
 					goto .copy_meta
 				elseif t0:32 == bt.ProgramKind.BUNDLE then
-					// Scan ProgramEntry[code_bytes] for best CPU match: host_isa -> SSE2 -> SHADER_IR
-					t0 = mem64[prog + bt.Program.code_ptr]
-					t1 = mem64[prog + bt.Program.code_bytes]
-					if t0 == 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					best = 0
-					i = 0
-					while i <u t1 do
-						movi @a0, bt.ProgramEntry.SIZE
-						a0 *= i
-						a0 += t0
-						a1:32 = mem32[a0 + bt.ProgramEntry.isa_id]
-						a2:32 = mem32[cdev + CpuDev.host_isa]
-						if a1:32 == a2:32 then
-							best := a0
-							best += bt.ProgramEntry.prog
-							break
-						end
-						if a1:32 == bt.BackendKind.CPU then
-							best := a0
-							best += bt.ProgramEntry.prog
-						elseif a1:32 == cabi.CPU_ISA_SSE2 then
-							if a2:32 == cabi.CPU_ISA_AVX2 then
-								best := a0
-								best += bt.ProgramEntry.prog
-							end
-						elseif best == 0 then
-							a1:32 = mem32[a0 + bt.ProgramEntry.prog + bt.Program.kind]
-							if a1:32 == bt.ProgramKind.SHADER_IR then
-								best := a0
-								best += bt.ProgramEntry.prog
-							end
-						end
-						i += 1
-					end
-					if best == 0 then
+					// Resolve bundle in priority order: host_isa -> SSE2 (on x86) -> SHADER_IR
+					a0 := prog
+					a1:32 = mem32[cdev + CpuDev.host_isa]
+					a2 = FALLBACK_CPU_ISA
+					invoke core.resolve_program
+					if r0 == 0 then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end
 					// Prevent nested-bundle infinite loop
-					t0:32 = mem32[best + bt.Program.kind]
+					t0:32 = mem32[r0 + bt.Program.kind]
 					if t0:32 == bt.ProgramKind.BUNDLE then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					prog := best
+					prog := r0
 					goto .dispatch_kind
 				else
 					r0 = bt.Status.UNSUPPORTED
@@ -928,15 +946,57 @@ contract cpu_aot_cb
 			ret
 		end
 
-	// ---- DriverOps Lifecycle & Memory ----
-
+	// _detect_cpu_isa() -> (isa: ret0, wave_width: ret1)
+	// Runtime x86-64 CPUID (leaf 1 OSXSAVE+AVX+FMA3 + xgetbv(0) XMM+YMM + leaf 7 AVX2) -> AVX2/8 or SSE2/4.
+	// On AArch64 -> NEON/4.
 	align 4
+	_detect_cpu_isa:
+		if_arch aarch64
+			mov w0, cabi.CPU_ISA_NEON
+			mov w1, 4
+			ret
+		else
+			push rbx
+			mov r8d, cabi.CPU_ISA_SSE2
+			mov r9d, 4
+			xor eax, eax
+			cpuid
+			cmp eax, 7
+			jb .dci_done
+			mov eax, 1
+			xor ecx, ecx
+			cpuid
+			and ecx, 0x18001000 // OSXSAVE(27) | AVX(28) | FMA3(12)
+			cmp ecx, 0x18001000
+			jne .dci_done
+			xor ecx, ecx
+			xgetbv
+			and eax, 6 // XMM(1) | YMM(2)
+			cmp eax, 6
+			jne .dci_done
+			mov eax, 7
+			xor ecx, ecx
+			cpuid
+			test ebx, 0x00000020 // AVX2(5)
+			jz .dci_done
+			mov r8d, cabi.CPU_ISA_AVX2
+			mov r9d, 8
+		.dci_done:
+			mov eax, r8d
+			mov edx, r9d
+			pop rbx
+			ret
+		end
+
+		// ---- DriverOps Lifecycle & Memory ----
+
+		align 4
 	open:
 		do
 			let dev @ abi.s0, desc @ abi.s1, cdev @ abi.s2, mem_p @ abi.s3, need @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pdesc: pool.PoolDesc, sc: u32, tc: u32, pc: u32, sb: u64, tb: u64, pb: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -949,11 +1009,45 @@ contract cpu_aot_cb
 				desc := a1
 				mem_p = mem64[desc + bt.DeviceDesc.mem]
 				need = mem64[desc + bt.DeviceDesc.mem_bytes]
-				movi @t0, CpuDev.SIZE + MAX_SLABS * CpuSlabRec.SIZE + MAX_TEXS * CpuTexRec.SIZE + MAX_PIPES * CpuPipeRec.SIZE + 64
 				if mem_p == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+
+				// Caller-sized resource table capacities (uncapped; defaults when 0)
+				t0:32 = mem32[desc + bt.DeviceDesc.max_slabs]
+				if t0:32 == 0 then
+					t0:32 = MAX_SLABS
+				end
+				mem32[stack + frame.sc] = t0:32
+				t0 <<= 5 // * CpuSlabRec.SIZE (32)
+				mem64[stack + frame.sb] = t0
+
+				t0:32 = mem32[desc + bt.DeviceDesc.max_textures]
+				if t0:32 == 0 then
+					t0:32 = MAX_TEXS
+				end
+				mem32[stack + frame.tc] = t0:32
+				movi @t1, CpuTexRec.SIZE
+				t0 *= t1
+				mem64[stack + frame.tb] = t0
+
+				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+				if t0:32 == 0 then
+					t0:32 = MAX_PIPES
+				end
+				mem32[stack + frame.pc] = t0:32
+				movi @t1, CpuPipeRec.SIZE
+				t0 *= t1
+				mem64[stack + frame.pb] = t0
+
+				movi @t0, CpuDev.SIZE + 64
+				t1 = mem64[stack + frame.sb]
+				t0 += t1
+				t1 = mem64[stack + frame.tb]
+				t0 += t1
+				t1 = mem64[stack + frame.pb]
+				t0 += t1
 				if need <u t0 then
 					r0 = bt.Status.OOM
 					goto .done
@@ -968,6 +1062,14 @@ contract cpu_aot_cb
 				movi @a1, CpuDev.SIZE
 				invoke core._zero
 
+				// Store runtime capacities
+				t0:32 = mem32[stack + frame.sc]
+				mem32[cdev + CpuDev.slabs_cap] = t0:32
+				t0:32 = mem32[stack + frame.tc]
+				mem32[cdev + CpuDev.texs_cap] = t0:32
+				t0:32 = mem32[stack + frame.pc]
+				mem32[cdev + CpuDev.pipes_cap] = t0:32
+
 				// Carve slabs, textures, pipelines tables right after CpuDev
 				t1 := cdev
 				movi @t0, CpuDev.SIZE
@@ -976,21 +1078,21 @@ contract cpu_aot_cb
 				t1 &= -16
 				mem64[cdev + CpuDev.slabs_ptr] = t1
 				a0 := t1
-				movi @a1, MAX_SLABS * CpuSlabRec.SIZE
+				a1 = mem64[stack + frame.sb]
 				invoke core._zero
 				t1 = mem64[cdev + CpuDev.slabs_ptr]
-				movi @t0, MAX_SLABS * CpuSlabRec.SIZE
+				t0 = mem64[stack + frame.sb]
 				t1 += t0
 				mem64[cdev + CpuDev.texs_ptr] = t1
 				a0 := t1
-				movi @a1, MAX_TEXS * CpuTexRec.SIZE
+				a1 = mem64[stack + frame.tb]
 				invoke core._zero
 				t1 = mem64[cdev + CpuDev.texs_ptr]
-				movi @t0, MAX_TEXS * CpuTexRec.SIZE
+				t0 = mem64[stack + frame.tb]
 				t1 += t0
 				mem64[cdev + CpuDev.pipes_ptr] = t1
 				a0 := t1
-				movi @a1, MAX_PIPES * CpuPipeRec.SIZE
+				a1 = mem64[stack + frame.pb]
 				invoke core._zero
 
 				movi @t0, CPU_VA_BASE
@@ -999,11 +1101,10 @@ contract cpu_aot_cb
 				mem64[cdev + CpuDev.fence_seq] = t0
 				mem32[cdev + CpuDev.gen_seq] = t0:32
 
-				// Detect host CPU SIMD ISA (AArch64 -> NEON, x86-64 -> SSE2 default)
-				t0:32 = HOST_CPU_ISA
-				t1:32 = 4
-				mem32[cdev + CpuDev.host_isa] = t0:32
-				mem32[cdev + CpuDev.wave_width] = t1:32
+				// Runtime CPU SIMD ISA detection (x86-64: AVX2+FMA3 -> 8-wide else SSE2/4; AArch64: NEON/4)
+				invoke _detect_cpu_isa
+				mem32[cdev + CpuDev.host_isa] = r0:32
+				mem32[cdev + CpuDev.wave_width] = r1:32
 
 				// Initialize shader helpers vtable
 				a0 := cdev
@@ -1013,19 +1114,47 @@ contract cpu_aot_cb
 				movi @a0, MAX_POOL_BYTES
 				invoke vm.alloc_rw
 				if r0 ~= 0 then
-					a2 := r0
-					mem64[cdev + CpuDev.pool_mem] = a2
+					mem64[cdev + CpuDev.pool_mem] = r0
 					movi @t0, MAX_POOL_BYTES
 					mem64[cdev + CpuDev.pool_bytes] = t0
+					t1 = 0
+					mem32[stack + frame.pdesc + pool.PoolDesc.max_threads] = t1:32
+					mem32[stack + frame.pdesc + pool.PoolDesc._pad0] = t1:32
+					mem64[stack + frame.pdesc + pool.PoolDesc.mem] = r0
+					mem64[stack + frame.pdesc + pool.PoolDesc.mem_bytes] = t0
+					mem64[stack + frame.pdesc + pool.PoolDesc.darwin_thr_procs] = t1
+					// Forward DarwinCtx.thread_procs if caller provided DarwinCtx in desc.user_ctx
+					t0 = mem64[desc + bt.DeviceDesc.user_ctx]
+					if t0 ~= 0 then
+						a0 = mem64[t0 + bt.DarwinCtx.magic]
+						movi @a1, bt.DARWIN_CTX_MAGIC
+						if a0 == a1 then
+							t1 = mem64[t0 + bt.DarwinCtx.thread_procs]
+							mem64[stack + frame.pdesc + pool.PoolDesc.darwin_thr_procs] = t1
+						end
+					end
 					a0 := cdev
 					a0 += CpuDev.wpool
-					a1 = 0 // auto cpu_count()
-					movi @a3, MAX_POOL_BYTES
-					invoke pool.init
+					addr_stack @a1, frame.pdesc
+					invoke pool.init_desc
 					mem32[cdev + CpuDev.num_threads] = r0:32
 				else
 					t0:32 = 1
 					mem32[cdev + CpuDev.num_threads] = t0:32
+				end
+
+				// Allocate 32 KiB per-worker compute LDS arena (full SH_MAX_SHARED_BYTES)
+				a0:32 = mem32[cdev + CpuDev.num_threads]
+				if a0:32 == 0 then
+					a0:32 = 1
+				end
+				a0 <<= 15 // * 32768
+				mem64[cdev + CpuDev.lds_bytes] = a0
+				invoke vm.alloc_rw
+				mem64[cdev + CpuDev.lds_mem] = r0
+				if r0 == 0 then
+					t0 = 0
+					mem64[cdev + CpuDev.lds_bytes] = t0
 				end
 
 				// Populate bt.Device
@@ -1122,28 +1251,41 @@ contract cpu_aot_cb
 					t0 = 0
 					mem64[cdev + CpuDev.pool_mem] = t0
 				end
+				// Free per-worker compute LDS arena
+				a0 = mem64[cdev + CpuDev.lds_mem]
+				if a0 ~= 0 then
+					a1 = mem64[cdev + CpuDev.lds_bytes]
+					invoke vm.free
+					t0 = 0
+					mem64[cdev + CpuDev.lds_mem] = t0
+				end
 				// Free any leaked slabs
 				slabs = mem64[cdev + CpuDev.slabs_ptr]
 				i = 0
-				while i <u MAX_SLABS do
+				.cl_sl_lp:
+				t0:32 = mem32[cdev + CpuDev.slabs_cap]
+				if i >=u t0 then
+					goto .cl_sl_dn
+				end
+				t0 := i
+				t0 <<= 5
+				t0 += slabs
+				a0:32 = mem32[t0 + CpuSlabRec.active]
+				if a0:32 ~= 0 then
+					a0 = mem64[t0 + CpuSlabRec.cpu_va]
+					a1 = mem64[t0 + CpuSlabRec.size]
+					if a0 ~= 0 then
+						invoke vm.free
+					end
 					t0 := i
 					t0 <<= 5
 					t0 += slabs
-					a0:32 = mem32[t0 + CpuSlabRec.active]
-					if a0:32 ~= 0 then
-						a0 = mem64[t0 + CpuSlabRec.cpu_va]
-						a1 = mem64[t0 + CpuSlabRec.size]
-						if a0 ~= 0 then
-							invoke vm.free
-						end
-						t0 := i
-						t0 <<= 5
-						t0 += slabs
-						a0:32 = 0
-						mem32[t0 + CpuSlabRec.active] = a0:32
-					end
-					i += 1
+					a0:32 = 0
+					mem32[t0 + CpuSlabRec.active] = a0:32
 				end
+				i += 1
+				goto .cl_sl_lp
+				.cl_sl_dn:
 				t0 = 0
 				mem64[dev + bt.Device.state] = t0
 				r0 = bt.Status.OK
@@ -1169,7 +1311,7 @@ contract cpu_aot_cb
 				mem32[out + bt.Caps.vendor_id] = t0:32
 				t0:32 = mem32[cdev + CpuDev.host_isa]
 				mem32[out + bt.Caps.device_id] = t0:32
-				t0:32 = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC
+				t0:32 = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX
 				mem32[out + bt.Caps.flags] = t0:32
 				movi @t0, 0x100000000 // 4 GiB virtual address space
 				mem64[out + bt.Caps.vram_bytes] = t0
@@ -1248,18 +1390,21 @@ contract cpu_aot_cb
 				// Find free slab slot
 				t1 = mem64[cdev + CpuDev.slabs_ptr]
 				i = 0
-				while i <u MAX_SLABS do
-					t0 := i
-					t0 <<= 5
-					t0 += t1
-					a0:32 = mem32[t0 + CpuSlabRec.active]
-					if a0:32 == 0 then
-						goto .found
-					end
-					i += 1
+				.as_lp:
+				a0:32 = mem32[cdev + CpuDev.slabs_cap]
+				if i >=u a0 then
+					r0 = bt.Status.OOM
+					goto .done
 				end
-				r0 = bt.Status.OOM
-				goto .done
+				t0 := i
+				t0 <<= 5
+				t0 += t1
+				a0:32 = mem32[t0 + CpuSlabRec.active]
+				if a0:32 == 0 then
+					goto .found
+				end
+				i += 1
+				goto .as_lp
 
 				.found:
 				a0 := sz
@@ -1331,7 +1476,8 @@ contract cpu_aot_cb
 					goto .done
 				end
 				t0:32 -= 1
-				if t0:32 <u MAX_SLABS then
+				a0:32 = mem32[cdev + CpuDev.slabs_cap]
+				if t0:32 <u a0:32 then
 					t0 <<= 5
 					t1 = mem64[cdev + CpuDev.slabs_ptr]
 					t0 += t1
@@ -1377,10 +1523,31 @@ contract cpu_aot_cb
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[a0 + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				dev := a0
 				desc := a1
 				out := a2
 				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				a0 := out
 				a1 = bt.Buffer.SIZE
 				invoke core._zero
@@ -1445,6 +1612,19 @@ contract cpu_aot_cb
 			let dev @ abi.s0, buf @ abi.s1, a0 @ abi.arg0, a1 @ abi.arg1
 			let t0 @ abi.t0, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[a0 + bt.Device.state]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				dev := a0
 				buf := a1
 				t0:32 = mem32[buf + bt.Buffer.handle + bt.Handle.gen]
@@ -1459,6 +1639,7 @@ contract cpu_aot_cb
 				a1 = bt.Buffer.SIZE
 				invoke core._zero
 				r0 = bt.Status.OK
+				.done:
 			end
 			ret
 		end
@@ -1552,18 +1733,21 @@ contract cpu_aot_cb
 				// Find free texture slot
 				t1 = mem64[cdev + CpuDev.texs_ptr]
 				i = 0
-				while i <u MAX_TEXS do
-					movi @t0, CpuTexRec.SIZE
-					t0 *= i
-					t0 += t1
-					a0:32 = mem32[t0 + CpuTexRec.gen]
-					if a0:32 == 0 then
-						goto .t_found
-					end
-					i += 1
+				.nt_lp:
+				a0:32 = mem32[cdev + CpuDev.texs_cap]
+				if i >=u a0 then
+					r0 = bt.Status.OOM
+					goto .done
 				end
-				r0 = bt.Status.OOM
-				goto .done
+				movi @t0, CpuTexRec.SIZE
+				t0 *= i
+				t0 += t1
+				a0:32 = mem32[t0 + CpuTexRec.gen]
+				if a0:32 == 0 then
+					goto .t_found
+				end
+				i += 1
+				goto .nt_lp
 
 				.t_found:
 				t0 = mem64[desc + bt.TextureDesc.slab]
@@ -1612,6 +1796,8 @@ contract cpu_aot_cb
 				mem32[out + bt.Texture.format] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.wrap]
 				mem32[t0 + CpuTexRec.wrap] = a0:32
+				a0:32 = mem32[desc + bt.TextureDesc.filter]
+				mem32[t0 + CpuTexRec.filter] = a0:32
 				a0:32 = mem32[stack + frame.own]
 				mem32[t0 + CpuTexRec.slab_o] = a0:32
 				a0:32 = mem32[cdev + CpuDev.gen_seq]
@@ -1658,7 +1844,8 @@ contract cpu_aot_cb
 				t0:32 = mem32[tex + bt.Texture.handle + bt.Handle.id]
 				a0:32 = mem32[tex + bt.Texture.handle + bt.Handle.gen]
 				if a0:32 ~= 0 then
-					if t0:32 <u MAX_TEXS then
+					t1:32 = mem32[cdev + CpuDev.texs_cap]
+					if t0:32 <u t1:32 then
 						movi @t1, CpuTexRec.SIZE
 						t1 *= t0
 						t0 = mem64[cdev + CpuDev.texs_ptr]
@@ -1739,19 +1926,22 @@ contract cpu_aot_cb
 				end
 				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				i = 0
-				while i <u MAX_PIPES do
-					movi @t0, CpuPipeRec.SIZE
-					t0 *= i
-					t0 += t1
-					a0:32 = mem32[t0 + CpuPipeRec.gen]
-					if a0:32 == 0 then
-						pr := t0
-						goto .p_found
-					end
-					i += 1
+				.p_scan:
+				a0:32 = mem32[cdev + CpuDev.pipes_cap]
+				if i >=u a0 then
+					r0 = bt.Status.OOM
+					goto .done
 				end
-				r0 = bt.Status.OOM
-				goto .done
+				movi @t0, CpuPipeRec.SIZE
+				t0 *= i
+				t0 += t1
+				a0:32 = mem32[t0 + CpuPipeRec.gen]
+				if a0:32 == 0 then
+					pr := t0
+					goto .p_found
+				end
+				i += 1
+				goto .p_scan
 
 				.p_found:
 				a0 := pr
@@ -1829,19 +2019,22 @@ contract cpu_aot_cb
 				end
 				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				i = 0
-				while i <u MAX_PIPES do
-					movi @t0, CpuPipeRec.SIZE
-					t0 *= i
-					t0 += t1
-					a0:32 = mem32[t0 + CpuPipeRec.gen]
-					if a0:32 == 0 then
-						pr := t0
-						goto .p_found
-					end
-					i += 1
+				.p_scan:
+				a0:32 = mem32[cdev + CpuDev.pipes_cap]
+				if i >=u a0 then
+					r0 = bt.Status.OOM
+					goto .done
 				end
-				r0 = bt.Status.OOM
-				goto .done
+				movi @t0, CpuPipeRec.SIZE
+				t0 *= i
+				t0 += t1
+				a0:32 = mem32[t0 + CpuPipeRec.gen]
+				if a0:32 == 0 then
+					pr := t0
+					goto .p_found
+				end
+				i += 1
+				goto .p_scan
 
 				.p_found:
 				a0 := pr
@@ -1892,7 +2085,19 @@ contract cpu_aot_cb
 				mem32[pr + CpuPipeRec.blend] = t0:32
 				t0:32 = mem32[desc + bt.GfxDesc.depth_cmp]
 				mem32[pr + CpuPipeRec.depth_cmp] = t0:32
-				t0:32 = mem32[desc + bt.GfxDesc.depth_write]
+				// DepthWrite.AUTO rule: write_en = (depth_fmt != NONE) && (depth_write != OFF) && ((flags & DEPTH_NO_WRITE) == 0)
+				t0:32 = 0
+				t1:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				if t1:32 ~= bt.Format.NONE then
+					t1:32 = mem32[desc + bt.GfxDesc.depth_write]
+					if t1:32 ~= bt.DepthWrite.OFF then
+						t1:32 = mem32[desc + bt.GfxDesc.flags]
+						t1:32 &= bt.GfxFlags.DEPTH_NO_WRITE
+						if t1:32 == 0 then
+							t0:32 = 1
+						end
+					end
+				end
 				mem32[pr + CpuPipeRec.depth_write] = t0:32
 				t0:32 = mem32[desc + bt.GfxDesc.vb_stride]
 				if t0:32 == 0 then
@@ -1933,7 +2138,8 @@ contract cpu_aot_cb
 			gen := h
 			gen >>= 32 // handle.gen
 			if gen:32 ~= 0 then
-				if id:32 <u MAX_PIPES then
+				r0:32 = mem32[cdev + CpuDev.pipes_cap]
+				if id:32 <u r0:32 then
 					movi @r0, CpuPipeRec.SIZE
 					id *= r0
 					r0 = mem64[cdev + CpuDev.pipes_ptr]
@@ -2256,6 +2462,7 @@ contract cpu_aot_cb
 						cmp w9, bt.Blend.PREMUL
 						b.eq .ab_pm
 						fmul v0.4s, v0.4s, v2.4s
+						ins v0.s[3], v2.s[0]     // Porter-Duff ALPHA: a_out = sa + da * (1 - sa)
 						.ab_pm:
 						fmla v0.4s, v1.4s, v3.4s
 						.ab_st:
@@ -2277,6 +2484,9 @@ contract cpu_aot_cb
 						cmp r10d, bt.Blend.PREMUL
 						je .xb_pm
 						mulps xmm0, xmm2
+						movaps xmm4, xmm0
+						shufps xmm4, xmm2, 0x0A // {b', b', sa, sa}
+						shufps xmm0, xmm4, 0x84 // {r', g', b', sa} -> a_out = sa + da * (1 - sa)
 						.xb_pm:
 						mulps xmm1, xmm3
 						addps xmm0, xmm1
@@ -2435,7 +2645,8 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .bp_done
 				end
-				if a0:32 >=u MAX_TEXS then
+				t1:32 = mem32[cdev + CpuDev.texs_cap]
+				if a0:32 >=u t1:32 then
 					r0 = bt.Status.INVALID
 					goto .bp_done
 				end
@@ -2476,38 +2687,38 @@ contract cpu_aot_cb
 				a3:32 = mem32[t0 + bt.Attach.load]
 				if a3:32 == bt.Load.CLEAR then
 					if a2 ~= 0 then
-						// Support BOTH raw packed BGRA8/RGBA8 clear_bgra (scene.asm: clear_r >= 0x80000000, g=b=a=0)
-						// AND standard f32 RGBA clear_r/g/b/a!
-						a0:32 = mem32[t0 + bt.Attach.clear_r]
-						mem32[stack + frame.clr_px + 0] = a0:32
-						a1:32 = mem32[t0 + bt.Attach.clear_g]
-						mem32[stack + frame.clr_px + 4] = a1:32
-						a3:32 = mem32[t0 + bt.Attach.clear_b]
-						mem32[stack + frame.clr_px + 8] = a3:32
-						t1:32 = mem32[t0 + bt.Attach.clear_a]
-						mem32[stack + frame.clr_px + 12] = t1:32
 						mem64[stack + frame.row_p] = a2
-						a1:32 |= a3:32
-						a1:32 |= t1:32
-						if a1:32 == 0 then
-							movi @t1:32, 0x80000000
-							if a0:32 >=u t1:32 then
-								a3:32 = mem32[stack + frame.fmt]
-								if a3:32 == bt.Format.BGRA8 then
-									mem32[a2 + 0] = a0:32
-									goto .clr_px_ready
-								elseif a3:32 == bt.Format.RGBA8 then
-									mem32[a2 + 0] = a0:32
-									goto .clr_px_ready
-								end
-							end
+						a3:32 = mem32[stack + frame.fmt]
+						if a3:32 == bt.Format.RGBA16F then
+							goto .clr_float_px
+						elseif a3:32 == bt.Format.RGBA32F then
+							.clr_float_px:
+							a0:32 = mem32[t0 + bt.Attach.clear_r]
+							mem32[stack + frame.clr_px + 0] = a0:32
+							a1:32 = mem32[t0 + bt.Attach.clear_g]
+							mem32[stack + frame.clr_px + 4] = a1:32
+							a3:32 = mem32[t0 + bt.Attach.clear_b]
+							mem32[stack + frame.clr_px + 8] = a3:32
+							t1:32 = mem32[t0 + bt.Attach.clear_a]
+							mem32[stack + frame.clr_px + 12] = t1:32
+							a0 := a2
+							a1:32 = mem32[stack + frame.fmt]
+							a2 = bt.Blend.OPAQUE
+							addr_stack @a3, frame.clr_px
+							invoke _write_pixel_mrt
+							goto .clr_px_ready
 						end
-						// Convert float RGBA pixel 0 directly into first pixel of texture, then fill rows!
-						a0 := a2
-						a1:32 = mem32[stack + frame.fmt]
-						a2 = bt.Blend.OPAQUE
-						addr_stack @a3, frame.clr_px
-						invoke _write_pixel_mrt
+						// Standardized f32 RGBA (and legacy raw packed) color clear via core.pack_clear_color
+						a0:32 = a3:32
+						a1 := t0
+						invoke core.pack_clear_color
+						a2 = mem64[stack + frame.row_p]
+						t0:32 = mem32[stack + frame.fmt]
+						if t0:32 == bt.Format.R8 then
+							mem8[a2 + 0] = r0:32
+						else
+							mem32[a2 + 0] = r0:32
+						end
 						.clr_px_ready:
 						a0:32 = mem32[stack + frame.fmt]
 						invoke core.format_bpp
@@ -2518,7 +2729,11 @@ contract cpu_aot_cb
 						mem32[stack + frame.fmt] = r0:32
 						// Copy pixel 0 across all (w, h)
 						a1 = mem64[stack + frame.row_p]
-						a2:32 = mem32[a1 + 0]
+						if r0 == 1 then
+							a2:32 = mem8[a1 + 0]
+						else
+							a2:32 = mem32[a1 + 0]
+						end
 						y = 0
 						.cy_lp:
 						t0:32 = mem32[stack + frame.h]
@@ -2532,7 +2747,12 @@ contract cpu_aot_cb
 						t1 = 0
 						a3:32 = mem32[stack + frame.w]
 						r0:32 = mem32[stack + frame.fmt]
-						if r0 == 4 then
+						if r0 == 1 then
+							while t1 <u a3 do
+								mem8[a1 + t1] = a2:32
+								t1 += 1
+							end
+						elseif r0 == 4 then
 							// Fast 16-byte (4-pixel) unrolled row clear (2x u64 stores per iter!)
 							a0:32 = a2:32
 							t0 := a0
@@ -3315,20 +3535,17 @@ contract cpu_aot_cb
 					goto .qx_lp
 				end
 
-				// FAST PATH: 4-Wide SIMD Opaque Single-MRT RGBA8 / BGRA8 Writeback (0 function calls per pixel!)
+				// FAST PATH: 4-Wide SIMD Opaque Single-MRT RGBA8 / BGRA8 Writeback (0 function calls per pixel, 4-wide & 8-wide!)
 				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
 				if t0:32 == 1 then
 					t0 = mem64[job + RasterJob.pipe]
 					t1:32 = mem32[t0 + CpuPipeRec.blend]
 					if t1:32 == bt.Blend.OPAQUE then
-						t1:32 = mem32[stack + frame.ww_bytes]
-						if t1:32 == 16 then
-							a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_fmt + 0]
-							if a1:32 == bt.Format.RGBA8 then
-								goto .wb_fast4
-							elseif a1:32 == bt.Format.BGRA8 then
-								goto .wb_fast4
-							end
+						a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_fmt + 0]
+						if a1:32 == bt.Format.RGBA8 then
+							goto .wb_fast4
+						elseif a1:32 == bt.Format.BGRA8 then
+							goto .wb_fast4
 						end
 					end
 				end
@@ -3336,14 +3553,18 @@ contract cpu_aot_cb
 
 				.wb_fast4:
 				// Pack all 4 lanes of SoA vregs[0..3] (R4, G4, B4, A4) -> 4 packed u32 pixels in frame.px4!
-				// a1 = format (RGBA8 or BGRA8)
+				// a1 = format (RGBA8 or BGRA8), t1 = ww_bytes (16 for 4-wide, 32 for 8-wide AVX2)
 				addr_stack @t0, frame.vregs
+				t1:32 = mem32[stack + frame.ww_bytes]
 				if_arch aarch64
-					// x9 = &vregs[0], w1 = fmt
-					ldr q0, [x9, 0]                 // R[0..3]
-					ldr q1, [x9, 16]                // G[0..3]
-					ldr q2, [x9, 32]                // B[0..3]
-					ldr q3, [x9, 48]                // A[0..3]
+					// x9 = &vregs[0], x10 = ww_bytes, w1 = fmt
+					ldr q0, [x9]                    // R[0..3]
+					add x9, x9, x10
+					ldr q1, [x9]                    // G[0..3]
+					add x9, x9, x10
+					ldr q2, [x9]                    // B[0..3]
+					add x9, x9, x10
+					ldr q3, [x9]                    // A[0..3]
 					eor v4.16b, v4.16b, v4.16b      // 0.0f
 					movi w11, 0x3F800000
 					dup v5.4s, w11                  // 1.0f
@@ -3388,8 +3609,7 @@ contract cpu_aot_cb
 					add x11, sp, frame.px4
 					str q0, [x11]
 				else
-					// x86-64 SSE2 4-wide RGBA8/BGRA8 pack (volatile xmm0..xmm5 ONLY!)
-					// r10 = &vregs[0], a1 = fmt (esi on sysv, edx on win64)
+					// x86-64 SSE2 4-wide RGBA8/BGRA8 pack (volatile xmm0..xmm5 ONLY; r10 = &vregs[0], r11 = ww_bytes)
 					xorps xmm4, xmm4                // 0.0f
 					movi eax, 0x3F800000
 					movd xmm5, eax
@@ -3397,8 +3617,8 @@ contract cpu_aot_cb
 					movi eax, 0x437F0000
 					movd xmm3, eax
 					shufps xmm3, xmm3, 0            // 255.0f
-					// R -> frame.rgba (scratch), G -> xmm1, B -> xmm2, A -> px4
-					movups xmm0, [r10 + 0]
+					// R -> frame.rgba (scratch), G -> xmm1, B -> frame.px4 (scratch), A -> xmm0
+					movups xmm0, [r10]
 					maxps xmm0, xmm4
 					minps xmm0, xmm5
 					mulps xmm0, xmm3
@@ -3408,14 +3628,24 @@ contract cpu_aot_cb
 					addps xmm0, xmm2
 					cvttps2dq xmm0, xmm0
 					movups [rsp + frame.rgba], xmm0 // R u32x4
-					movups xmm1, [r10 + 16]
+					add r10, r11
+					movups xmm1, [r10]
 					maxps xmm1, xmm4
 					minps xmm1, xmm5
 					mulps xmm1, xmm3
 					addps xmm1, xmm2
 					cvttps2dq xmm1, xmm1
 					pslld xmm1, 8                   // G << 8
-					movups xmm0, [r10 + 48]
+					add r10, r11
+					movups xmm0, [r10]
+					maxps xmm0, xmm4
+					minps xmm0, xmm5
+					mulps xmm0, xmm3
+					addps xmm0, xmm2
+					cvttps2dq xmm0, xmm0
+					movups [rsp + frame.px4], xmm0  // B u32x4
+					add r10, r11
+					movups xmm0, [r10]
 					maxps xmm0, xmm4
 					minps xmm0, xmm5
 					mulps xmm0, xmm3
@@ -3423,12 +3653,7 @@ contract cpu_aot_cb
 					cvttps2dq xmm0, xmm0
 					pslld xmm0, 24                  // A << 24
 					por xmm1, xmm0                  // (G<<8) | (A<<24)
-					movups xmm0, [r10 + 32]
-					maxps xmm0, xmm4
-					minps xmm0, xmm5
-					mulps xmm0, xmm3
-					addps xmm0, xmm2
-					cvttps2dq xmm0, xmm0            // B u32x4
+					movups xmm0, [rsp + frame.px4]  // B u32x4
 					movups xmm2, [rsp + frame.rgba] // R u32x4
 					if_abi win64
 						cmp edx, bt.Format.BGRA8
@@ -4343,6 +4568,768 @@ contract cpu_aot_cb
 			ret
 		end
 
+	// _shade_pixel(cdev: arg0, pipe: arg1, px_py_z: arg2 = *const u32[3], varyings: arg3 = *const u32[12])
+	// Shades a single screen pixel (for Topology.POINTS and Topology.LINES) with full scissor, depth, discard, blend & MRT!
+	align 4
+	_shade_pixel:
+		do
+			let cdev @ abi.s0, pipe @ abi.s1, vary @ abi.s2, mrt @ abi.s3, px @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, py: i32, pz: u32, ww_bytes: u32, rgba: u32[4], bary: u32[96], vregs: u32[512]), align 16
+				cdev := a0
+				pipe := a1
+				vary := a3
+				px:32 = mem32[a2 + 0]
+				t0:32 = mem32[a2 + 4]
+				mem32[stack + frame.py] = t0:32
+				t0:32 = mem32[a2 + 8]
+				mem32[stack + frame.pz] = t0:32
+
+				// Scissor & render-target bounds check
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_x]
+				if t0:32 <s 0 then
+					t0:32 = 0
+				end
+				if px:32 <s t0:32 then
+					goto .done
+				end
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_w]
+				t0:32 += t1:32
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_w]
+				if t0:32 >s t1:32 then
+					t0:32 = t1:32
+				end
+				if px:32 >=s t0:32 then
+					goto .done
+				end
+
+				a1:32 = mem32[stack + frame.py]
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_y]
+				if t0:32 <s 0 then
+					t0:32 = 0
+				end
+				if a1:32 <s t0:32 then
+					goto .done
+				end
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_h]
+				t0:32 += t1:32
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_h]
+				if t0:32 >s t1:32 then
+					t0:32 = t1:32
+				end
+				if a1:32 >=s t0:32 then
+					goto .done
+				end
+
+				// Early depth test
+				t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+				if t0 ~= 0 then
+					t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+					a2:32 = mem32[stack + frame.py]
+					t1 *= a2
+					t0 += t1
+					a2:32 = mem32[t0 + px * 4] // z_cur
+					a1:32 = mem32[stack + frame.pz]
+					a0:32 = mem32[pipe + CpuPipeRec.depth_cmp]
+					invoke _depth_test_f32
+					if r0:32 == 0 then
+						goto .done
+					end
+				end
+
+				// Setup 1-lane FS CpuWaveCtx
+				addr_stack @a0, frame.wctx
+				a1 = cabi.CpuWaveCtx.SIZE
+				invoke core._zero
+				addr_stack @t0, frame.vregs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.fs_unifs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.tex_descs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
+				addr_stack @t0, frame.bary
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
+				t0:32 = shir.SH_STAGE_FRAGMENT
+				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.fs + CpuExecProg.wave_width]
+				if t0:32 == 0 then
+					t0:32 = 4
+				end
+				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
+				t0:32 <<= 2
+				mem32[stack + frame.ww_bytes] = t0:32
+
+				// Replicate varyings[0..11] across lanes 0..3 so ddx/ddy = 0
+				a0 = 0
+				addr_stack @a1, frame.bary
+				a2:32 = mem32[stack + frame.ww_bytes]
+				while a0 <u 12 do
+					t0:32 = mem32[vary + a0 * 4]
+					mem32[a1 + 0] = t0:32
+					mem32[a1 + 4] = t0:32
+					mem32[a1 + 8] = t0:32
+					mem32[a1 + 12] = t0:32
+					a1 += a2
+					a0 += 1
+				end
+
+				t0 = 1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
+				a0 := pipe
+				a0 += CpuPipeRec.fs
+				addr_stack @a1, frame.wctx
+				invoke _exec_prog_wave
+
+				t0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask]
+				t0 &= 1
+				if t0 == 0 then
+					goto .done
+				end
+
+				// Write depth if enabled
+				t1:32 = mem32[pipe + CpuPipeRec.depth_write]
+				if t1:32 ~= 0 then
+					t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+					if t0 ~= 0 then
+						t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+						a2:32 = mem32[stack + frame.py]
+						t1 *= a2
+						t0 += t1
+						a1:32 = mem32[stack + frame.pz]
+						mem32[t0 + px * 4] = a1:32
+					end
+				end
+
+				// Write active MRTs 0..color_count-1
+				mrt = 0
+				.sp_mrt:
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
+				if mrt:32 >=u t0:32 then
+					goto .done
+				end
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.color_ptr
+				a0 = mem64[t0 + mrt * 8]
+				if a0 == 0 then
+					mrt += 1
+					goto .sp_mrt
+				end
+				a0:32 = mem32[stack + frame.ww_bytes]
+				t0 := mrt
+				t0 <<= 2
+				t0 *= a0
+				addr_stack @t1, frame.vregs
+				t1 += t0
+				a2:32 = mem32[t1]
+				mem32[stack + frame.rgba + 0] = a2:32
+				t1 += a0
+				a2:32 = mem32[t1]
+				mem32[stack + frame.rgba + 4] = a2:32
+				t1 += a0
+				a2:32 = mem32[t1]
+				mem32[stack + frame.rgba + 8] = a2:32
+				t1 += a0
+				a2:32 = mem32[t1]
+				mem32[stack + frame.rgba + 12] = a2:32
+
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.color_fmt
+				a0:32 = mem32[t0 + mrt * 4]
+				invoke core.format_bpp
+				if r0 == 0 then
+					r0 = 4
+				end
+				a1 := px
+				a1 *= r0
+				a2:32 = mem32[stack + frame.py]
+				t1 := cdev
+				t1 += CpuDev.cmd + CpuCmdState.color_pitch
+				t0:32 = mem32[t1 + mrt * 4]
+				t0 *= a2
+				t1 := cdev
+				t1 += CpuDev.cmd + CpuCmdState.color_ptr
+				a0 = mem64[t1 + mrt * 8]
+				a0 += t0
+				a0 += a1
+				t1 := cdev
+				t1 += CpuDev.cmd + CpuCmdState.color_fmt
+				a1:32 = mem32[t1 + mrt * 4]
+				a2:32 = mem32[pipe + CpuPipeRec.blend]
+				addr_stack @a3, frame.rgba
+				invoke _write_pixel_mrt
+				mrt += 1
+				goto .sp_mrt
+
+				.done:
+			end
+			ret
+		end
+
+	// _raster_point(cdev: arg0, pipe: arg1, v0_ptr: arg2)
+	// 1-pixel point rasterization for Topology.POINTS.
+	align 4
+	_raster_point:
+		do
+			let cdev @ abi.s0, pipe @ abi.s1, vptr @ abi.s2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(vpf: u32[4], ppz: u32[3], ok: u32), align 16
+				cdev := a0
+				pipe := a1
+				vptr := a2
+				// NaN/Inf guard on clip_pos[0..3]
+				movi @a3:32, 0x7F800000
+				t0:32 = mem32[vptr + 0]
+				t0:32 &= a3:32
+				if t0:32 == a3:32 then
+					goto .done
+				end
+				t0:32 = mem32[vptr + 4]
+				t0:32 &= a3:32
+				if t0:32 == a3:32 then
+					goto .done
+				end
+				t0:32 = mem32[vptr + 8]
+				t0:32 &= a3:32
+				if t0:32 == a3:32 then
+					goto .done
+				end
+				t0:32 = mem32[vptr + 12]
+				t0:32 &= a3:32
+				if t0:32 == a3:32 then
+					goto .done
+				end
+
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_x]
+				mem32[stack + frame.vpf + 0] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_y]
+				mem32[stack + frame.vpf + 4] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_w]
+				mem32[stack + frame.vpf + 8] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_h]
+				mem32[stack + frame.vpf + 12] = t0:32
+
+				t0:32 = 0
+				mem32[stack + frame.ok] = t0:32
+				t0 := vptr
+				if_arch aarch64
+					ldr s0, [x9, 0]
+					ldr s1, [x9, 4]
+					ldr s2, [x9, 8]
+					ldr s3, [x9, 12]
+					fcmp s2, #0.0
+					b.lt .rp_a_out
+					movi w10, 0x3727C5AC
+					fmov s4, w10
+					fcmp s3, s4
+					b.le .rp_a_out
+					movi w10, 0x3F800000
+					fmov s4, w10
+					fdiv s3, s4, s3
+					fmul s0, s0, s3
+					fmul s1, s1, s3
+					fmul s2, s2, s3
+					movi w10, 0x3F000000
+					fmov s4, w10
+					fmadd s0, s0, s4, s4
+					fmsub s1, s1, s4, s4
+					ldr w10, [sp, frame.vpf + 8]
+					ucvtf s5, w10
+					ldr w10, [sp, frame.vpf + 0]
+					ucvtf s6, w10
+					fmadd s0, s0, s5, s6
+					ldr w10, [sp, frame.vpf + 12]
+					ucvtf s5, w10
+					ldr w10, [sp, frame.vpf + 4]
+					ucvtf s6, w10
+					fmadd s1, s1, s5, s6
+					frintm s0, s0
+					fcvtzs w10, s0
+					str w10, [sp, frame.ppz + 0]
+					frintm s1, s1
+					fcvtzs w10, s1
+					str w10, [sp, frame.ppz + 4]
+					str s2, [sp, frame.ppz + 8]
+					mov w10, 1
+					str w10, [sp, frame.ok]
+					.rp_a_out:
+				else
+					movss xmm0, dword [r10 + 0]
+					movss xmm1, dword [r10 + 4]
+					movss xmm2, dword [r10 + 8]
+					movss xmm3, dword [r10 + 12]
+					xorps xmm4, xmm4
+					ucomiss xmm2, xmm4
+					jb .rp_x_out
+					movi eax, 0x3727C5AC
+					movd xmm4, eax
+					ucomiss xmm3, xmm4
+					jbe .rp_x_out
+					movi eax, 0x3F800000
+					movd xmm4, eax
+					divss xmm4, xmm3
+					mulss xmm0, xmm4
+					mulss xmm1, xmm4
+					mulss xmm2, xmm4
+					movi eax, 0x3F000000
+					movd xmm5, eax
+					mulss xmm0, xmm5
+					addss xmm0, xmm5
+					mulss xmm1, xmm5
+					movaps xmm3, xmm5
+					subss xmm3, xmm1
+					mov eax, dword [rsp + frame.vpf + 8]
+					cvtsi2ss xmm1, eax
+					mulss xmm0, xmm1
+					mov eax, dword [rsp + frame.vpf + 0]
+					cvtsi2ss xmm1, eax
+					addss xmm0, xmm1
+					mov eax, dword [rsp + frame.vpf + 12]
+					cvtsi2ss xmm1, eax
+					mulss xmm3, xmm1
+					mov eax, dword [rsp + frame.vpf + 4]
+					cvtsi2ss xmm1, eax
+					addss xmm3, xmm1
+					cvttss2si eax, xmm0
+					cvtsi2ss xmm1, eax
+					ucomiss xmm1, xmm0
+					jbe .rp_xfx
+					sub eax, 1
+					.rp_xfx:
+					mov dword [rsp + frame.ppz + 0], eax
+					cvttss2si eax, xmm3
+					cvtsi2ss xmm1, eax
+					ucomiss xmm1, xmm3
+					jbe .rp_xfy
+					sub eax, 1
+					.rp_xfy:
+					mov dword [rsp + frame.ppz + 4], eax
+					movss dword [rsp + frame.ppz + 8], xmm2
+					mov dword [rsp + frame.ok], 1
+					.rp_x_out:
+				end
+				t0:32 = mem32[stack + frame.ok]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					a1 := pipe
+					addr_stack @a2, frame.ppz
+					a3 := vptr
+					a3 += 16
+					invoke _shade_pixel
+				end
+				.done:
+			end
+			ret
+		end
+
+	// _raster_line(cdev: arg0, pipe: arg1, v01_ptr: arg2)
+	// Near-plane clipped DDA line rasterization with linear attribute interpolation for Topology.LINES.
+	align 4
+	_raster_line:
+		do
+			let cdev @ abi.s0, pipe @ abi.s1, cur @ abi.s2, steps @ abi.s3, k @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vpf: u32[4], v0: u32[16], v1: u32[16], sc0: u32[3], sc1: u32[3], ppz: u32[3], iv: u32[12], tf: u32, in0: u32, in1: u32), align 16
+				cdev := a0
+				pipe := a1
+				// Copy v0 and v1 (128 bytes total) to stack + NaN/Inf check on clip_pos[0..3]
+				k = 0
+				while k <u 2 do
+					t0 := k
+					t0 <<= 6
+					t0 += a2
+					movi @a3:32, 0x7F800000
+					t1:32 = mem32[t0 + 0]
+					t1:32 &= a3:32
+					if t1:32 == a3:32 then
+						goto .done
+					end
+					t1:32 = mem32[t0 + 4]
+					t1:32 &= a3:32
+					if t1:32 == a3:32 then
+						goto .done
+					end
+					t1:32 = mem32[t0 + 8]
+					t1:32 &= a3:32
+					if t1:32 == a3:32 then
+						goto .done
+					end
+					t1:32 = mem32[t0 + 12]
+					t1:32 &= a3:32
+					if t1:32 == a3:32 then
+						goto .done
+					end
+					k += 1
+				end
+				addr_stack @a0, frame.v0
+				a1 := a2
+				a2 = 128
+				invoke core._copy
+
+				// Near-plane classify v0 and v1 (cz >= 0 && cw > 1e-5)
+				addr_stack @t0, frame.v0
+				addr_stack @t1, frame.v1
+				if_arch aarch64
+					movi w11, 0x3727C5AC
+					fmov s2, w11
+					ldr s0, [x9, 8]
+					ldr s1, [x9, 12]
+					mov w11, 0
+					fcmp s0, #0.0
+					b.lt .rl_a0
+					fcmp s1, s2
+					b.le .rl_a0
+					mov w11, 1
+					.rl_a0:
+					str w11, [sp, frame.in0]
+					ldr s0, [x10, 8]
+					ldr s1, [x10, 12]
+					mov w11, 0
+					fcmp s0, #0.0
+					b.lt .rl_a1
+					fcmp s1, s2
+					b.le .rl_a1
+					mov w11, 1
+					.rl_a1:
+					str w11, [sp, frame.in1]
+				else
+					xorps xmm2, xmm2
+					movi eax, 0x3727C5AC
+					movd xmm3, eax
+					xor eax, eax
+					movss xmm0, dword [r10 + 8]
+					movss xmm1, dword [r10 + 12]
+					ucomiss xmm0, xmm2
+					jb .rl_x0
+					ucomiss xmm1, xmm3
+					jbe .rl_x0
+					mov eax, 1
+					.rl_x0:
+					mov dword [rsp + frame.in0], eax
+					xor eax, eax
+					movss xmm0, dword [r11 + 8]
+					movss xmm1, dword [r11 + 12]
+					ucomiss xmm0, xmm2
+					jb .rl_x1
+					ucomiss xmm1, xmm3
+					jbe .rl_x1
+					mov eax, 1
+					.rl_x1:
+					mov dword [rsp + frame.in1], eax
+				end
+
+				t0:32 = mem32[stack + frame.in0]
+				t1:32 = mem32[stack + frame.in1]
+				a0:32 = t0:32
+				a0:32 |= t1:32
+				if a0:32 == 0 then
+					goto .done
+				end
+				if t0:32 ~= t1:32 then
+					// Clip outside endpoint against z = 0
+					if t0:32 == 0 then
+						addr_stack @a2, frame.v0
+					else
+						addr_stack @a2, frame.v1
+					end
+					addr_stack @t0, frame.v0
+					addr_stack @t1, frame.v1
+					if_arch aarch64
+						ldr s0, [x9, 8]
+						ldr s1, [x10, 8]
+						fsub s2, s0, s1
+						fdiv s0, s0, s2
+						mov x11, 0
+						.rl_ac:
+						ldr s1, [x9, x11]
+						ldr s2, [x10, x11]
+						fsub s2, s2, s1
+						fmadd s1, s0, s2, s1
+						str s1, [x2, x11]
+						add x11, x11, 4
+						cmp x11, 64
+						b.lo .rl_ac
+					else
+						movss xmm0, dword [r10 + 8]
+						movss xmm1, dword [r11 + 8]
+						movaps xmm2, xmm0
+						subss xmm2, xmm1
+						divss xmm0, xmm2
+						xor rax, rax
+						.rl_xc:
+						movss xmm1, dword [r10 + rax]
+						movss xmm2, dword [r11 + rax]
+						subss xmm2, xmm1
+						mulss xmm2, xmm0
+						addss xmm1, xmm2
+						if_abi win64
+							movss dword [r8 + rax], xmm1
+						else
+							movss dword [rdx + rax], xmm1
+						end
+						add rax, 4
+						cmp rax, 64
+						jb .rl_xc
+					end
+				end
+
+				// Load viewport & transform both endpoints to screen space (sc0, sc1)
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_x]
+				mem32[stack + frame.vpf + 0] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_y]
+				mem32[stack + frame.vpf + 4] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_w]
+				mem32[stack + frame.vpf + 8] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_h]
+				mem32[stack + frame.vpf + 12] = t0:32
+
+				k = 0
+				while k <u 2 do
+					if k == 0 then
+						addr_stack @t0, frame.v0
+						addr_stack @t1, frame.sc0
+					else
+						addr_stack @t0, frame.v1
+						addr_stack @t1, frame.sc1
+					end
+					if_arch aarch64
+						ldr s0, [x9, 0]
+						ldr s1, [x9, 4]
+						ldr s2, [x9, 8]
+						ldr s3, [x9, 12]
+						movi w11, 0x3F800000
+						fmov s4, w11
+						fdiv s3, s4, s3
+						fmul s0, s0, s3
+						fmul s1, s1, s3
+						fmul s2, s2, s3
+						movi w11, 0x3F000000
+						fmov s4, w11
+						fmadd s0, s0, s4, s4
+						fmsub s1, s1, s4, s4
+						ldr w11, [sp, frame.vpf + 8]
+						ucvtf s5, w11
+						ldr w11, [sp, frame.vpf + 0]
+						ucvtf s6, w11
+						fmadd s0, s0, s5, s6
+						ldr w11, [sp, frame.vpf + 12]
+						ucvtf s5, w11
+						ldr w11, [sp, frame.vpf + 4]
+						ucvtf s6, w11
+						fmadd s1, s1, s5, s6
+						str s0, [x10, 0]
+						str s1, [x10, 4]
+						str s2, [x10, 8]
+					else
+						movss xmm0, dword [r10 + 0]
+						movss xmm1, dword [r10 + 4]
+						movss xmm2, dword [r10 + 8]
+						movss xmm3, dword [r10 + 12]
+						movi eax, 0x3F800000
+						movd xmm4, eax
+						divss xmm4, xmm3
+						mulss xmm0, xmm4
+						mulss xmm1, xmm4
+						mulss xmm2, xmm4
+						movi eax, 0x3F000000
+						movd xmm5, eax
+						mulss xmm0, xmm5
+						addss xmm0, xmm5
+						mulss xmm1, xmm5
+						movaps xmm3, xmm5
+						subss xmm3, xmm1
+						mov eax, dword [rsp + frame.vpf + 8]
+						cvtsi2ss xmm1, eax
+						mulss xmm0, xmm1
+						mov eax, dword [rsp + frame.vpf + 0]
+						cvtsi2ss xmm1, eax
+						addss xmm0, xmm1
+						mov eax, dword [rsp + frame.vpf + 12]
+						cvtsi2ss xmm1, eax
+						mulss xmm3, xmm1
+						mov eax, dword [rsp + frame.vpf + 4]
+						cvtsi2ss xmm1, eax
+						addss xmm3, xmm1
+						movss dword [r11 + 0], xmm0
+						movss dword [r11 + 4], xmm3
+						movss dword [r11 + 8], xmm2
+					end
+					k += 1
+				end
+
+				// steps = ceil(max(|sx1 - sx0|, |sy1 - sy0|)), clamped to 32768
+				if_arch aarch64
+					ldr s0, [sp, frame.sc1 + 0]
+					ldr s1, [sp, frame.sc0 + 0]
+					fsub s0, s0, s1
+					fabs s0, s0
+					ldr s1, [sp, frame.sc1 + 4]
+					ldr s2, [sp, frame.sc0 + 4]
+					fsub s1, s1, s2
+					fabs s1, s1
+					fmaxnm s0, s0, s1
+					frintp s0, s0
+					fcvtzu w9, s0
+				else
+					movss xmm0, dword [rsp + frame.sc1 + 0]
+					subss xmm0, dword [rsp + frame.sc0 + 0]
+					movss xmm1, dword [rsp + frame.sc1 + 4]
+					subss xmm1, dword [rsp + frame.sc0 + 4]
+					movi eax, 0x7FFFFFFF
+					movd xmm2, eax
+					andps xmm0, xmm2
+					andps xmm1, xmm2
+					maxss xmm0, xmm1
+					movi eax, 0x3F7FFFFF
+					movd xmm2, eax
+					addss xmm0, xmm2
+					cvttss2si r10d, xmm0
+				end
+				steps:32 = t0:32
+				movi @t0:32, 32768
+				if steps:32 >u t0:32 then
+					steps:32 = t0:32
+				end
+
+				// DDA loop: cur = 0 .. steps inclusive
+				cur = 0
+				.dda_lp:
+				if cur:32 >u steps:32 then
+					goto .done
+				end
+				t0:32 = cur:32
+				t1:32 = steps:32
+				if_arch aarch64
+					cbz w10, .rl_az
+					ucvtf s0, w9
+					ucvtf s1, w10
+					fdiv s0, s0, s1
+					b .rl_at
+					.rl_az:
+					fmov s0, wzr
+					.rl_at:
+					str s0, [sp, frame.tf]
+					// px = floor(sx0 + (sx1 - sx0) * t)
+					ldr s1, [sp, frame.sc0 + 0]
+					ldr s2, [sp, frame.sc1 + 0]
+					fsub s2, s2, s1
+					fmadd s1, s0, s2, s1
+					frintm s1, s1
+					fcvtzs w9, s1
+					str w9, [sp, frame.ppz + 0]
+					// py = floor(sy0 + (sy1 - sy0) * t)
+					ldr s1, [sp, frame.sc0 + 4]
+					ldr s2, [sp, frame.sc1 + 4]
+					fsub s2, s2, s1
+					fmadd s1, s0, s2, s1
+					frintm s1, s1
+					fcvtzs w9, s1
+					str w9, [sp, frame.ppz + 4]
+					// pz = sz0 + (sz1 - sz0) * t
+					ldr s1, [sp, frame.sc0 + 8]
+					ldr s2, [sp, frame.sc1 + 8]
+					fsub s2, s2, s1
+					fmadd s1, s0, s2, s1
+					str s1, [sp, frame.ppz + 8]
+				else
+					test r11d, r11d
+					jz .rl_xz
+					cvtsi2ss xmm0, r10d
+					cvtsi2ss xmm1, r11d
+					divss xmm0, xmm1
+					jmp .rl_xt
+					.rl_xz:
+					xorps xmm0, xmm0
+					.rl_xt:
+					movss dword [rsp + frame.tf], xmm0
+					movss xmm1, dword [rsp + frame.sc0 + 0]
+					movss xmm2, dword [rsp + frame.sc1 + 0]
+					subss xmm2, xmm1
+					mulss xmm2, xmm0
+					addss xmm1, xmm2
+					cvttss2si eax, xmm1
+					cvtsi2ss xmm2, eax
+					ucomiss xmm2, xmm1
+					jbe .rl_xfx
+					sub eax, 1
+					.rl_xfx:
+					mov dword [rsp + frame.ppz + 0], eax
+					movss xmm1, dword [rsp + frame.sc0 + 4]
+					movss xmm2, dword [rsp + frame.sc1 + 4]
+					subss xmm2, xmm1
+					mulss xmm2, xmm0
+					addss xmm1, xmm2
+					cvttss2si eax, xmm1
+					cvtsi2ss xmm2, eax
+					ucomiss xmm2, xmm1
+					jbe .rl_xfy
+					sub eax, 1
+					.rl_xfy:
+					mov dword [rsp + frame.ppz + 4], eax
+					movss xmm1, dword [rsp + frame.sc0 + 8]
+					movss xmm2, dword [rsp + frame.sc1 + 8]
+					subss xmm2, xmm1
+					mulss xmm2, xmm0
+					addss xmm1, xmm2
+					movss dword [rsp + frame.ppz + 8], xmm1
+				end
+
+				// Linearly interpolate 12 varyings
+				addr_stack @t0, frame.v0
+				t0 += 16
+				addr_stack @t1, frame.v1
+				t1 += 16
+				addr_stack @a2, frame.iv
+				if_arch aarch64
+					ldr s0, [sp, frame.tf]
+					mov x11, 0
+					.rl_av:
+					ldr s1, [x9, x11]
+					ldr s2, [x10, x11]
+					fsub s2, s2, s1
+					fmadd s1, s0, s2, s1
+					str s1, [x2, x11]
+					add x11, x11, 4
+					cmp x11, 48
+					b.lo .rl_av
+				else
+					movss xmm0, dword [rsp + frame.tf]
+					xor rax, rax
+					.rl_xv:
+					movss xmm1, dword [r10 + rax]
+					movss xmm2, dword [r11 + rax]
+					subss xmm2, xmm1
+					mulss xmm2, xmm0
+					addss xmm1, xmm2
+					if_abi win64
+						movss dword [r8 + rax], xmm1
+					else
+						movss dword [rdx + rax], xmm1
+					end
+					add rax, 4
+					cmp rax, 48
+					jb .rl_xv
+				end
+
+				a0 := cdev
+				a1 := pipe
+				addr_stack @a2, frame.ppz
+				addr_stack @a3, frame.iv
+				invoke _shade_pixel
+				cur:32 += 1
+				goto .dda_lp
+
+				.done:
+			end
+			ret
+		end
+
 	// _bind_draw_textures(cdev: arg0, tex_table_va: arg1)
 	// Supports BOTH direct bt.Texture.gpu_va (single texture bound to slot 0)
 	// AND a pointer/GPU-VA to cabi.CpuTexDesc[4] (up to 4 texture slots)!
@@ -4362,45 +5349,64 @@ contract cpu_aot_cb
 
 				// 1. Check if tva matches an active CpuTexRec.gpu_va directly
 				i = 0
-				while i <u MAX_TEXS do
-					movi @t0, CpuTexRec.SIZE
-					t0 *= i
-					a0 = mem64[cdev + CpuDev.texs_ptr]
-					a0 += t0
-					t0:32 = mem32[a0 + CpuTexRec.gen]
-					if t0:32 ~= 0 then
-						t1 = mem64[a0 + CpuTexRec.gpu_va]
-						if t1 == tva then
-							t0 = mem64[a0 + CpuTexRec.cpu_va]
-							mem64[dst + cabi.CpuTexDesc.data_ptr] = t0
-							t0:32 = mem32[a0 + CpuTexRec.width]
-							mem32[dst + cabi.CpuTexDesc.width] = t0:32
-							t0:32 = mem32[a0 + CpuTexRec.height]
-							mem32[dst + cabi.CpuTexDesc.height] = t0:32
-							t0:32 = mem32[a0 + CpuTexRec.pitch]
-							mem32[dst + cabi.CpuTexDesc.stride] = t0:32
-							t0:32 = mem32[a0 + CpuTexRec.format]
-							if t0:32 == bt.Format.RGBA32F then
-								t1:32 = cabi.CPU_TEX_FMT_RGBA32F
-							elseif t0:32 == bt.Format.RGBA16F then
-								t1:32 = cabi.CPU_TEX_FMT_RGBA16F
-							else
-								t1:32 = cabi.CPU_TEX_FMT_RGBA8
-							end
-							mem32[dst + cabi.CpuTexDesc.fmt] = t1:32
-							t0:32 = mem32[a0 + CpuTexRec.wrap]
-							if t0:32 == bt.Wrap.CLAMP then
-								t1:32 = cabi.CPU_TEX_WRAP_CLAMP
-							else
-								t1:32 = cabi.CPU_TEX_WRAP_REPEAT
-							end
-							mem32[dst + cabi.CpuTexDesc.flags] = t1:32
-							goto .done
-						end
-					end
-					i += 1
+				.bdt_lp:
+				t0:32 = mem32[cdev + CpuDev.texs_cap]
+				if i >=u t0 then
+					goto .bdt_tbl
 				end
+				movi @t0, CpuTexRec.SIZE
+				t0 *= i
+				a0 = mem64[cdev + CpuDev.texs_ptr]
+				a0 += t0
+				t0:32 = mem32[a0 + CpuTexRec.gen]
+				if t0:32 ~= 0 then
+					t1 = mem64[a0 + CpuTexRec.gpu_va]
+					if t1 == tva then
+						t0 = mem64[a0 + CpuTexRec.cpu_va]
+						mem64[dst + cabi.CpuTexDesc.data_ptr] = t0
+						t0:32 = mem32[a0 + CpuTexRec.width]
+						mem32[dst + cabi.CpuTexDesc.width] = t0:32
+						t0:32 = mem32[a0 + CpuTexRec.height]
+						mem32[dst + cabi.CpuTexDesc.height] = t0:32
+						t0:32 = mem32[a0 + CpuTexRec.pitch]
+						mem32[dst + cabi.CpuTexDesc.stride] = t0:32
+						t0:32 = mem32[a0 + CpuTexRec.format]
+						if t0:32 == bt.Format.RGBA16F then
+							t1:32 = cabi.CPU_TEX_FMT_RGBA16F
+						elseif t0:32 == bt.Format.RGBA32F then
+							t1:32 = cabi.CPU_TEX_FMT_RGBA32F
+						elseif t0:32 == bt.Format.BGRA8 then
+							t1:32 = cabi.CPU_TEX_FMT_BGRA8
+						elseif t0:32 == bt.Format.R8 then
+							t1:32 = cabi.CPU_TEX_FMT_R8
+						elseif t0:32 == bt.Format.R32U then
+							t1:32 = cabi.CPU_TEX_FMT_R32U
+						elseif t0:32 == bt.Format.R32F then
+							t1:32 = cabi.CPU_TEX_FMT_R32F
+						elseif t0:32 == bt.Format.RGBA8_SRGB then
+							t1:32 = cabi.CPU_TEX_FMT_RGBA8_SRGB
+						else
+							t1:32 = cabi.CPU_TEX_FMT_RGBA8
+						end
+						mem32[dst + cabi.CpuTexDesc.fmt] = t1:32
+						t0:32 = mem32[a0 + CpuTexRec.wrap]
+						if t0:32 == bt.Wrap.CLAMP then
+							t1:32 = cabi.CPU_TEX_WRAP_CLAMP
+						else
+							t1:32 = cabi.CPU_TEX_WRAP_REPEAT
+						end
+						t0:32 = mem32[a0 + CpuTexRec.filter]
+						if t0:32 == bt.Filter.NEAREST then
+							t1:32 |= cabi.CPU_TEX_FILTER_NEAREST
+						end
+						mem32[dst + cabi.CpuTexDesc.flags] = t1:32
+						goto .done
+					end
+				end
+				i += 1
+				goto .bdt_lp
 
+				.bdt_tbl:
 				// 2. Otherwise treat tva as pointer/GPU-VA to CpuTexDesc[4] table
 				a0 := cdev
 				a1 := tva
@@ -4485,7 +5491,8 @@ contract cpu_aot_cb
 			let job @ abi.s0, cdev @ abi.s1, pipe @ abi.s2, lid @ abi.s3, total_inv @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, wgx: u32, wgy: u32, wgz: u32, lx: u32, ly: u32, lz: u32, ww: u32, lane: u32, em: u64, vregs: u32[512], sysv: u32[192], lds: u8[1024]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, wid: u32, wgx: u32, wgy: u32, wgz: u32, lx: u32, ly: u32, lz: u32, ww: u32, lane: u32, em: u64, vregs: u32[512], sysv: u32[192]), align 16
+				mem32[stack + frame.wid] = a1:32
 				job := a2
 				cdev = mem64[job + ComputeJob.cdev]
 				pipe = mem64[job + ComputeJob.pipe]
@@ -4538,10 +5545,19 @@ contract cpu_aot_cb
 				t0 := job
 				t0 += ComputeJob.buf_sizes
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_sizes] = t0
-				addr_stack @t0, frame.lds
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
-				t0 = 1024
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = t0
+				t0 = mem64[cdev + CpuDev.lds_mem]
+				if t0 ~= 0 then
+					t1:32 = mem32[stack + frame.wid]
+					t1 <<= 15 // wid * 32768
+					t0 += t1
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
+					movi @t0, WORKER_LDS_BYTES
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = t0
+				else
+					t0 = 0
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = t0
+				end
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
@@ -4721,7 +5737,8 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				if t1:32 >=u MAX_PIPES then
+				a0:32 = mem32[cdev + CpuDev.pipes_cap]
+				if t1:32 >=u a0:32 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4853,7 +5870,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww_bytes: u32, prim_id: u32, tri_v: u32[48], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww_bytes: u32, prim_id: u32, pverts: u32, pstep: u32, tri_v: u32[48], sysv: u32[192], vregs: u32[512]), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -4909,7 +5926,8 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				if t1:32 >=u MAX_PIPES then
+				a0:32 = mem32[cdev + CpuDev.pipes_cap]
+				if t1:32 >=u a0:32 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4939,6 +5957,7 @@ contract cpu_aot_cb
 				// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[4] table)
 				a1 = mem64[desc + bt.Draw.tex_table_va]
 				if a1 ~= 0 then
+					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = a1
 					a0 := cdev
 					invoke _bind_draw_textures
 				end
@@ -4946,6 +5965,9 @@ contract cpu_aot_cb
 				// Translate VB and optional IB (saving remaining byte bounds for OOB-safe reads!)
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.vb_va]
+				if a1 ~= 0 then
+					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_vb_va] = a1
+				end
 				invoke _va_to_host
 				mem64[stack + frame.vb_host] = r0
 				mem64[stack + frame.vb_rem] = r1
@@ -4956,7 +5978,9 @@ contract cpu_aot_cb
 				mem64[stack + frame.ib_rem] = r1
 
 				t0:32 = mem32[desc + bt.Draw.vb_stride]
-				if t0:32 == 0 then
+				if t0:32 ~= 0 then
+					mem32[cdev + CpuDev.cmd + CpuCmdState.bound_vb_stride] = t0:32
+				else
 					t0:32 = mem32[pipe + CpuPipeRec.vb_stride]
 				end
 				mem32[stack + frame.stride] = t0:32
@@ -4993,7 +6017,25 @@ contract cpu_aot_cb
 				t0:32 <<= 2 // 16 for 4-wide, 32 for 8-wide
 				mem32[stack + frame.ww_bytes] = t0:32
 
-				// Instance & triangle loop
+				// Compute vertices-per-primitive & index step from pipeline topology
+				t0:32 = mem32[pipe + CpuPipeRec.topology]
+				if t0:32 == bt.Topology.POINTS then
+					t0:32 = 1
+					t1:32 = 1
+				elseif t0:32 == bt.Topology.LINES then
+					t0:32 = 2
+					t1:32 = 2
+				elseif t0:32 == bt.Topology.TRI_STRIP then
+					t0:32 = 3
+					t1:32 = 1
+				else
+					t0:32 = 3
+					t1:32 = 3
+				end
+				mem32[stack + frame.pverts] = t0:32
+				mem32[stack + frame.pstep] = t1:32
+
+				// Instance & primitive loop
 				t0:32 = 0
 				mem32[stack + frame.cur_inst] = t0:32
 				.inst_lp:
@@ -5009,7 +6051,8 @@ contract cpu_aot_cb
 				mem32[stack + frame.prim_id] = t0:32
 				.tri_lp:
 				t0:32 = tri_i:32
-				t0:32 += 3
+				t1:32 = mem32[stack + frame.pverts]
+				t0:32 += t1:32
 				t1:32 = mem32[stack + frame.count]
 				if t0:32 >u t1:32 then
 					t0:32 = mem32[stack + frame.cur_inst]
@@ -5018,12 +6061,13 @@ contract cpu_aot_cb
 					goto .inst_lp
 				end
 
-				// Load 3 vertex indices (indexed U16/U32 or non-indexed, TRIANGLES or TRI_STRIP) + run 3-lane VS wave!
+				// Load pverts vertex indices (1=POINTS, 2=LINES, 3=TRIANGLES/TRI_STRIP) + run VS wave!
 				t0:32 = 0
 				mem32[stack + frame.lane] = t0:32
 				.vload_lp:
 				a0:32 = mem32[stack + frame.lane]
-				if a0:32 >=u 3 then
+				t1:32 = mem32[stack + frame.pverts]
+				if a0:32 >=u t1:32 then
 					goto .run_vs
 				end
 				a1:32 = a0:32
@@ -5151,7 +6195,14 @@ contract cpu_aot_cb
 				goto .vload_lp
 
 				.run_vs:
-				t0 = 0x7 // 3 active lanes (v0, v1, v2 of triangle)
+				t1:32 = mem32[stack + frame.pverts]
+				if t1:32 == 1 then
+					t0 = 0x1
+				elseif t1:32 == 2 then
+					t0 = 0x3
+				else
+					t0 = 0x7
+				end
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
 				a0 := pipe
@@ -5159,44 +6210,52 @@ contract cpu_aot_cb
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
 
-				// Pack VS outputs (v4..v19 = clip_pos[4] + varyings[12]) for vertices 0..2 into tri_v (3 x 64B)
-				a0 = 0 // vert 0..2
-				while a0 <u 3 do
-					a1 := a0
-					a1 <<= 6
-					addr_stack @a2, frame.tri_v
-					a2 += a1
-					a3 = 0 // reg 0..15 (vregs 4..19)
-					while a3 <u 16 do
-						t0 := a3
-						t0 += 4
-						t1:32 = mem32[stack + frame.ww_bytes]
-						t0 *= t1
-						addr_stack @t1, frame.vregs
-						t1 += t0
-						t0:32 = mem32[t1 + a0 * 4]
-						mem32[a2 + a3 * 4] = t0:32
-						a3 += 1
-					end
-					a0 += 1
+				// Pack VS outputs (v4..v19 = clip_pos[4] + varyings[12]) for vertices 0..pverts-1 into tri_v
+				a0 = 0
+				.vpack_lp:
+				t0:32 = mem32[stack + frame.pverts]
+				if a0 >=u t0 then
+					goto .vpack_dn
 				end
+				a1 := a0
+				a1 <<= 6
+				addr_stack @a2, frame.tri_v
+				a2 += a1
+				a3 = 0 // reg 0..15 (vregs 4..19)
+				while a3 <u 16 do
+					t0 := a3
+					t0 += 4
+					t1:32 = mem32[stack + frame.ww_bytes]
+					t0 *= t1
+					addr_stack @t1, frame.vregs
+					t1 += t0
+					t0:32 = mem32[t1 + a0 * 4]
+					mem32[a2 + a3 * 4] = t0:32
+					a3 += 1
+				end
+				a0 += 1
+				goto .vpack_lp
+				.vpack_dn:
 
-				// Near-plane clip, setup & multi-core tiled rasterize triangle!
+				// Clip & rasterize primitive according to pipeline topology!
+				t0:32 = mem32[pipe + CpuPipeRec.topology]
 				a0 := cdev
 				a1 := pipe
 				addr_stack @a2, frame.tri_v
-				invoke _clip_and_raster_tri
+				if t0:32 == bt.Topology.POINTS then
+					invoke _raster_point
+				elseif t0:32 == bt.Topology.LINES then
+					invoke _raster_line
+				else
+					invoke _clip_and_raster_tri
+				end
 
 				.skip_tri:
 				t0:32 = mem32[stack + frame.prim_id]
 				t0:32 += 1
 				mem32[stack + frame.prim_id] = t0:32
-				t0:32 = mem32[pipe + CpuPipeRec.topology]
-				if t0:32 == bt.Topology.TRI_STRIP then
-					tri_i += 1
-				else
-					tri_i += 3
-				end
+				t0:32 = mem32[stack + frame.pstep]
+				tri_i += t0
 				goto .tri_lp
 
 				.done:
@@ -5210,9 +6269,30 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, i @ abi.s3, args_h @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr: bt.Draw, ndraws: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				cmd := a0
 				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
 				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				desc := a1
 				a0 := cdev
 				a1 = mem64[desc + bt.IndirectDraw.args_va]
@@ -5243,9 +6323,7 @@ contract cpu_aot_cb
 				if i >=u t0 then
 					goto .di_done
 				end
-				a0 := cmd
-				addr_stack @a1, frame.dr
-				a0 := a1
+				addr_stack @a0, frame.dr
 				a1 = bt.Draw.SIZE
 				invoke core._zero
 				t0:32 = mem32[desc + bt.IndirectDraw.stride]
@@ -5256,6 +6334,21 @@ contract cpu_aot_cb
 				t0 += args_h
 				t1 = mem64[desc + bt.IndirectDraw.pipeline]
 				mem64[stack + frame.dr + bt.Draw.pipeline] = t1
+				t1 = mem64[desc + bt.IndirectDraw.vb_va]
+				if t1 == 0 then
+					t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_vb_va]
+				end
+				mem64[stack + frame.dr + bt.Draw.vb_va] = t1
+				t1 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				if t1 == 0 then
+					t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va]
+				end
+				mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
+				t1:32 = mem32[desc + bt.IndirectDraw.vb_stride]
+				if t1:32 == 0 then
+					t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_vb_stride]
+				end
+				mem32[stack + frame.dr + bt.Draw.vb_stride] = t1:32
 				t1 = mem64[desc + bt.IndirectDraw.ib_va]
 				mem64[stack + frame.dr + bt.Draw.ib_va] = t1
 				t1:32 = mem32[desc + bt.IndirectDraw.idx_type]
@@ -5627,4 +6720,26 @@ contract cpu_aot_cb
 		emit cabi.helpers
 		emit interp.text
 		emit text
+	end
+
+	// Composable Win64 PE64 import regions (0 bytes on non-Win64)
+	region pe_iat, align=8
+	if_abi win64
+		emit vm.iat
+		emit pool.pe_iat
+	end
+	end
+
+	region pe_idt, align=4
+	if_abi win64
+		emit vm.idt
+		emit pool.pe_idt
+	end
+	end
+
+	region pe_rdata, align=8
+	if_abi win64
+		emit vm.rdata
+		emit pool.pe_rdata
+	end
 	end
