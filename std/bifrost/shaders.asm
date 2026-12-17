@@ -767,7 +767,643 @@ shader fragment standard_fs
 	end_shader
 end
 
+struct GameUniforms, layout=c
+	mvp: u32[16] // hydro: [16]f32
+	model: u32[16] // hydro: [16]f32
+	base_color: u32[4] // hydro: f32x4
+	emissive_rough: u32[4] // hydro: f32x4
+	cam_pos_metal: u32[4] // hydro: f32x4
+	light_dir_int: u32[4] // hydro: f32x4
+	light_col_amb: u32[4] // hydro: f32x4
+	pt_pos_int: u32[4] // hydro: f32x4
+	pt_col_pad: u32[4] // hydro: f32x4
+	extra0: u32
+	fog_packed: u32
+	pick_base: u32
+	fog_inv_range: u32 // hydro: f32
+end
+assert GameUniforms.SIZE == 256
+assert GameUniforms.mvp == 0
+assert GameUniforms.model == 64
+assert GameUniforms.base_color == 128
+assert GameUniforms.emissive_rough == 144
+assert GameUniforms.cam_pos_metal == 160
+assert GameUniforms.light_dir_int == 176
+assert GameUniforms.light_col_amb == 192
+assert GameUniforms.pt_pos_int == 208
+assert GameUniforms.pt_col_pad == 224
+assert GameUniforms.extra0 == 240
+assert GameUniforms.fog_packed == 244
+assert GameUniforms.pick_base == 248
+assert GameUniforms.fog_inv_range == 252
+
+struct SkyLink, layout=c
+	t: u32 // hydro: f32
+end
+assert SkyLink.SIZE == 4
+assert SkyLink.t == 0
+
+struct GameLink, layout=c
+	r: u32 // hydro: f32
+	g: u32 // hydro: f32
+	b: u32 // hydro: f32
+	a: u32 // hydro: f32
+	pick_lo: u32 // hydro: f32
+	pick_hi: u32 // hydro: f32
+end
+assert GameLink.SIZE == 24
+assert GameLink.r == 0
+assert GameLink.g == 4
+assert GameLink.b == 8
+assert GameLink.a == 12
+assert GameLink.pick_lo == 16
+assert GameLink.pick_hi == 20
+
+shader vertex sky_vs
+	v0 = in_pos.y
+	v9 = in_pos.x
+	v4 = v9
+	v9 = v0
+	v5 = v9
+	v9 = 1065351538
+	v6 = v9
+	v9 = 1065353216
+	v7 = v9
+	v10 = 1056964608
+	v11 = 1056964608
+	v9 = fma(v0, v10, v11)
+	v8 = v9
+	end_shader
+end
+
+shader fragment sky_fs
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	mrt 0, rgba
+	v4 = bary_last(0)
+	v6 = v4
+	v5 = fsat(v6)
+	v7 = u_36
+	v8 = u_32
+	v6 = fsub(v8, v7)
+	v6 = fma(v6, v5, v7)
+	v0 = v6
+	v7 = u_37
+	v8 = u_33
+	v6 = fsub(v8, v7)
+	v6 = fma(v6, v5, v7)
+	v1 = v6
+	v7 = u_38
+	v8 = u_34
+	v6 = fsub(v8, v7)
+	v6 = fma(v6, v5, v7)
+	v2 = v6
+	v7 = u_39
+	v8 = u_35
+	v6 = fsub(v8, v7)
+	v6 = fma(v6, v5, v7)
+	v3 = v6
+	end_shader
+end
+
+shader vertex game_vs
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	v14 = in_col.x
+	v0 = v14
+	v14 = in_col.y
+	v1 = v14
+	v14 = in_col.z
+	v2 = v14
+	v14 = in_col.w
+	v13 = v14
+	v15 = u_16
+	v14 = fmul(v15, v0)
+	v4 = v14
+	v15 = u_17
+	v14 = fma(v15, v1, v4)
+	v4 = v14
+	v15 = u_18
+	v14 = fma(v15, v2, v4)
+	v4 = v14
+	v15 = u_20
+	v14 = fmul(v15, v0)
+	v5 = v14
+	v15 = u_21
+	v14 = fma(v15, v1, v5)
+	v5 = v14
+	v15 = u_22
+	v14 = fma(v15, v2, v5)
+	v5 = v14
+	v15 = u_24
+	v14 = fmul(v15, v0)
+	v6 = v14
+	v15 = u_25
+	v14 = fma(v15, v1, v6)
+	v6 = v14
+	v15 = u_26
+	v14 = fma(v15, v2, v6)
+	v6 = v14
+	v14 = fmul(v4, v4)
+	v7 = v14
+	v14 = fma(v5, v5, v7)
+	v7 = v14
+	v14 = fma(v6, v6, v7)
+	v7 = v14
+	v15 = 925353388
+	v14 = fmax(v7, v15)
+	v7 = v14
+	v15 = v7
+	v14 = frsq(v15)
+	v7 = v14
+	v15 = u_44
+	v14 = fmul(v4, v15)
+	v12 = v14
+	v15 = u_45
+	v14 = fma(v5, v15, v12)
+	v12 = v14
+	v15 = u_46
+	v14 = fma(v6, v15, v12)
+	v12 = v14
+	v14 = fmul(v12, v7)
+	v12 = v14
+	v15 = 0
+	v14 = fmax(v12, v15)
+	v12 = v14
+	v15 = u_47
+	v14 = fmul(v12, v15)
+	v12 = v14
+	v15 = 998244352
+	v14 = fmul(v13, v15)
+	v7 = v14
+	v15 = v7
+	v14 = ffloor(v15)
+	v7 = v14
+	v15 = 1132462080
+	v15 = fneg(v15)
+	v14 = fma(v7, v15, v13)
+	v8 = v14
+	v15 = 998277248
+	v14 = fmul(v8, v15)
+	v8 = v14
+	v15 = 998277248
+	v14 = fmul(v7, v15)
+	v9 = v14
+	v14 = in_uv.z
+	v0 = v14
+	v14 = in_uv.w
+	v1 = v14
+	v15 = 998244352
+	v14 = fmul(v0, v15)
+	v7 = v14
+	v15 = v7
+	v14 = ffloor(v15)
+	v7 = v14
+	v15 = 1132462080
+	v15 = fneg(v15)
+	v14 = fma(v7, v15, v0)
+	v10 = v14
+	v15 = 998277248
+	v14 = fmul(v10, v15)
+	v10 = v14
+	v15 = 998277248
+	v14 = fmul(v7, v15)
+	v11 = v14
+	v15 = u_48
+	v14 = fmul(v15, v12)
+	v7 = v14
+	v15 = u_51
+	v14 = fadd(v7, v15)
+	v7 = v14
+	v15 = u_32
+	v14 = fmul(v8, v15)
+	v8 = v14
+	v14 = fmul(v8, v7)
+	v8 = v14
+	v15 = u_49
+	v14 = fmul(v15, v12)
+	v7 = v14
+	v15 = u_51
+	v14 = fadd(v7, v15)
+	v7 = v14
+	v15 = u_33
+	v14 = fmul(v9, v15)
+	v9 = v14
+	v14 = fmul(v9, v7)
+	v9 = v14
+	v15 = u_50
+	v14 = fmul(v15, v12)
+	v7 = v14
+	v15 = u_51
+	v14 = fadd(v7, v15)
+	v7 = v14
+	v15 = u_34
+	v14 = fmul(v10, v15)
+	v10 = v14
+	v14 = fmul(v10, v7)
+	v10 = v14
+	v15 = u_35
+	v14 = fmul(v11, v15)
+	v11 = v14
+	v15 = 1056964608
+	v14 = fadd(v1, v15)
+	v1 = v14
+	v3 = v1
+	v3 = f32_to_u32(v3)
+	v14 = u_62
+	v3 = v3 + v14
+	v15 = 65535
+	v14 = v3 & v15
+	v14 = u32_to_f32(v14)
+	v12 = v14
+	v14 = v3
+	v14 = v14 >> 16
+	v14 = u32_to_f32(v14)
+	v13 = v14
+	v14 = in_pos.x
+	v0 = v14
+	v14 = in_pos.y
+	v1 = v14
+	v14 = in_pos.z
+	v2 = v14
+	v3 = u_61
+	v3 = v3 >> 24
+	v14 = 0
+	if u32 v3 != v14 then
+		v15 = u_16
+		v14 = fmul(v15, v0)
+		v4 = v14
+		v15 = u_17
+		v14 = fma(v15, v1, v4)
+		v4 = v14
+		v15 = u_18
+		v14 = fma(v15, v2, v4)
+		v4 = v14
+		v15 = u_19
+		v14 = fadd(v4, v15)
+		v4 = v14
+		v15 = u_40
+		v14 = fsub(v4, v15)
+		v4 = v14
+		v15 = u_20
+		v14 = fmul(v15, v0)
+		v5 = v14
+		v15 = u_21
+		v14 = fma(v15, v1, v5)
+		v5 = v14
+		v15 = u_22
+		v14 = fma(v15, v2, v5)
+		v5 = v14
+		v15 = u_23
+		v14 = fadd(v5, v15)
+		v5 = v14
+		v15 = u_41
+		v14 = fsub(v5, v15)
+		v5 = v14
+		v15 = u_24
+		v14 = fmul(v15, v0)
+		v6 = v14
+		v15 = u_25
+		v14 = fma(v15, v1, v6)
+		v6 = v14
+		v15 = u_26
+		v14 = fma(v15, v2, v6)
+		v6 = v14
+		v15 = u_27
+		v14 = fadd(v6, v15)
+		v6 = v14
+		v15 = u_42
+		v14 = fsub(v6, v15)
+		v6 = v14
+		v14 = fmul(v4, v4)
+		v7 = v14
+		v14 = fma(v5, v5, v7)
+		v7 = v14
+		v14 = fma(v6, v6, v7)
+		v7 = v14
+		v15 = v7
+		v14 = fsqrt(v15)
+		v7 = v14
+		v15 = u_59
+		v14 = fsub(v7, v15)
+		v7 = v14
+		v15 = 0
+		v14 = fmax(v7, v15)
+		v7 = v14
+		v14 = 1
+		if u32 v3 == v14 then
+			v15 = u_63
+			v14 = fmul(v7, v15)
+			v7 = v14
+			v15 = v7
+			v14 = fsat(v15)
+			v7 = v14
+		else
+			v15 = u_63
+			v14 = fmul(v7, v15)
+			v7 = v14
+			v15 = 1069066811
+			v15 = fneg(v15)
+			v14 = fmul(v7, v15)
+			v7 = v14
+			v15 = v7
+			v14 = fexp2(v15)
+			v7 = v14
+			v15 = 1065353216
+			v14 = fsub(v15, v7)
+			v7 = v14
+			v15 = v7
+			v14 = fsat(v15)
+			v7 = v14
+		end
+		v3 = u_61
+		v3 = v3 >> 16
+		v14 = 255
+		v3 = v3 & v14
+		v14 = v3
+		v14 = u32_to_f32(v14)
+		v4 = v14
+		v15 = 998277248
+		v14 = fmul(v4, v15)
+		v4 = v14
+		v14 = fsub(v4, v8)
+		v14 = fma(v14, v7, v8)
+		v8 = v14
+		v3 = u_61
+		v3 = v3 >> 8
+		v14 = 255
+		v3 = v3 & v14
+		v14 = v3
+		v14 = u32_to_f32(v14)
+		v4 = v14
+		v15 = 998277248
+		v14 = fmul(v4, v15)
+		v4 = v14
+		v14 = fsub(v4, v9)
+		v14 = fma(v14, v7, v9)
+		v9 = v14
+		v14 = u_61
+		v15 = 255
+		v3 = v14 & v15
+		v14 = v3
+		v14 = u32_to_f32(v14)
+		v4 = v14
+		v15 = 998277248
+		v14 = fmul(v4, v15)
+		v4 = v14
+		v14 = fsub(v4, v10)
+		v14 = fma(v14, v7, v10)
+		v10 = v14
+	end
+	v15 = v8
+	v14 = fsat(v15)
+	v8 = v14
+	v15 = v9
+	v14 = fsat(v15)
+	v9 = v14
+	v15 = v10
+	v14 = fsat(v15)
+	v10 = v14
+	v15 = v11
+	v14 = fsat(v15)
+	v11 = v14
+	v15 = u_0
+	v14 = fmul(v15, v0)
+	v4 = v14
+	v15 = u_1
+	v14 = fma(v15, v1, v4)
+	v4 = v14
+	v15 = u_2
+	v14 = fma(v15, v2, v4)
+	v4 = v14
+	v15 = u_3
+	v14 = fadd(v4, v15)
+	v4 = v14
+	v15 = u_4
+	v14 = fmul(v15, v0)
+	v5 = v14
+	v15 = u_5
+	v14 = fma(v15, v1, v5)
+	v5 = v14
+	v15 = u_6
+	v14 = fma(v15, v2, v5)
+	v5 = v14
+	v15 = u_7
+	v14 = fadd(v5, v15)
+	v5 = v14
+	v15 = u_8
+	v14 = fmul(v15, v0)
+	v6 = v14
+	v15 = u_9
+	v14 = fma(v15, v1, v6)
+	v6 = v14
+	v15 = u_10
+	v14 = fma(v15, v2, v6)
+	v6 = v14
+	v15 = u_11
+	v14 = fadd(v6, v15)
+	v6 = v14
+	v15 = u_12
+	v14 = fmul(v15, v0)
+	v7 = v14
+	v15 = u_13
+	v14 = fma(v15, v1, v7)
+	v7 = v14
+	v15 = u_14
+	v14 = fma(v15, v2, v7)
+	v7 = v14
+	v15 = u_15
+	v14 = fadd(v7, v15)
+	v7 = v14
+	end_shader
+end
+
+shader fragment game_fs
+	mrt 0, rgba
+	v4 = bary(0)
+	v5 = bary(1)
+	v6 = bary(2)
+	v7 = bary_last(3)
+	v10 = v4
+	v0 = v10
+	v10 = v5
+	v1 = v10
+	v10 = v6
+	v2 = v10
+	v10 = v7
+	v3 = v10
+	end_shader
+end
+
+shader fragment game_pick_fs
+	mrt 0, rgba
+	mrt 1, r32u
+	v8 = bary(0)
+	v9 = bary(1)
+	v10 = bary(2)
+	v11 = bary(3)
+	v12 = bary(4)
+	v13 = bary_last(5)
+	v14 = v8
+	v0 = v14
+	v14 = v9
+	v1 = v14
+	v14 = v10
+	v2 = v14
+	v14 = v11
+	v3 = v14
+	v14 = 1056964608
+	v4 = fadd(v13, v14)
+	v4 = f32_to_u32(v4)
+	v4 = v4 << 16
+	v15 = 1056964608
+	v14 = fadd(v12, v15)
+	v14 = f32_to_u32(v14)
+	v4 = v4 | v14
+	end_shader
+end
+
+shader fragment pick_only_fs
+	mrt 0, r32u
+	v8 = bary(4)
+	v9 = bary_last(5)
+	v12 = 1056964608
+	v10 = fadd(v8, v12)
+	v10 = f32_to_u32(v10)
+	v12 = 1056964608
+	v11 = fadd(v9, v12)
+	v11 = f32_to_u32(v11)
+	v12 = v11
+	v12 = v12 << 16
+	v0 = v10 | v12
+	end_shader
+end
+
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=9e14bbec235834b77e3f5fcdc65b0854cc2544e4bf00ac3d9d64f319a51843b5
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=66c3a0eb17e5e451279eb522fe350bb3cdcb4d84e90b31e48187dbef00085303
 // @hydro-provenance-end
