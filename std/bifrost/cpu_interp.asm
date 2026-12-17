@@ -18,7 +18,7 @@ contract exec_wave
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1536
+	stack_max 2048
 	stack_net 0
 end
 
@@ -599,7 +599,7 @@ exec_wave:
 		let ops @ abi.s0, cnt @ abi.s1, ctx @ abi.s2, pc @ abi.s3, vregs @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cf_sp: u64, lane: u64, pmask: u64, op_v: u32, dst_v: u32, s0_v: u32, s1_v: u32, imm_v: u32, _pad: u32, uv_tmp: u32[2], rgba_tmp: u32[4], cn_tmp: u32[2], cf_save: u64[CF_STACK_MAX], cf_else: u64[CF_STACK_MAX], cf_pc: u64[CF_STACK_MAX]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cf_sp: u64, lane: u64, pmask: u64, op_v: u32, dst_v: u32, s0_v: u32, s1_v: u32, imm_v: u32, _pad: u32, uv_tmp: u32[6], rgba_tmp: u32[4], cn_tmp: u32[2], cf_save: u64[CF_STACK_MAX], cf_else: u64[CF_STACK_MAX], cf_pc: u64[CF_STACK_MAX]), align 16
 			if a0 == 0 then
 				r0 = -1
 				goto .done
@@ -944,6 +944,54 @@ exec_wave:
 				mem32[t0 + 4] = r0:32
 				mem32[t0 + 12] = r0:32
 				goto .next_op
+			end
+
+			// Precompute 2x2 quad UV derivatives BEFORE lane loop so dst aliasing s0/s1 cannot corrupt them!
+			if t1:32 == shir.SH_OP_SAMPLE_TEX2D then
+				goto .precomp_uvg
+			end
+			if t1:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
+				.precomp_uvg:
+				// du_dx = u[1] - u[0]
+				a0 = shir.SH_OP_FSUB
+				t0:32 = mem32[stack + frame.s0_v]
+				t0 <<= 4
+				t0 += vregs
+				a1:32 = mem32[t0 + 4]
+				a2:32 = mem32[t0 + 0]
+				a3 = 0
+				invoke _f32_alu
+				mem32[stack + frame.uv_tmp + 8] = r0:32
+				// dv_dx = v[1] - v[0]
+				a0 = shir.SH_OP_FSUB
+				t0:32 = mem32[stack + frame.s1_v]
+				t0 <<= 4
+				t0 += vregs
+				a1:32 = mem32[t0 + 4]
+				a2:32 = mem32[t0 + 0]
+				a3 = 0
+				invoke _f32_alu
+				mem32[stack + frame.uv_tmp + 12] = r0:32
+				// du_dy = u[2] - u[0]
+				a0 = shir.SH_OP_FSUB
+				t0:32 = mem32[stack + frame.s0_v]
+				t0 <<= 4
+				t0 += vregs
+				a1:32 = mem32[t0 + 8]
+				a2:32 = mem32[t0 + 0]
+				a3 = 0
+				invoke _f32_alu
+				mem32[stack + frame.uv_tmp + 16] = r0:32
+				// dv_dy = v[2] - v[0]
+				a0 = shir.SH_OP_FSUB
+				t0:32 = mem32[stack + frame.s1_v]
+				t0 <<= 4
+				t0 += vregs
+				a1:32 = mem32[t0 + 8]
+				a2:32 = mem32[t0 + 0]
+				a3 = 0
+				invoke _f32_alu
+				mem32[stack + frame.uv_tmp + 20] = r0:32
 			end
 
 			// ---- Per-Lane Execution Loop (lanes 0..3 masked by exec_mask) ----
@@ -1346,7 +1394,7 @@ exec_wave:
 					a1:32 &= 0xFFFF
 					addr_stack @a2, frame.uv_tmp
 					addr_stack @a3, frame.rgba_tmp
-					invoke cabi.sample2d_helper
+					invoke cabi.sample2d_lod_helper
 					// Scatter RGBA f32 into dst..dst+3 at current lane
 					a3 = mem64[stack + frame.lane]
 					a0:32 = mem32[stack + frame.dst_v]

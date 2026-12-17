@@ -199,11 +199,18 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.resolve_mip_levels(64, 64, 0) ~= 1 then out.err_code = 12; return 12 end
 	if bf.resolve_mip_levels(64, 64, 999) ~= 7 then out.err_code = 13; return 13 end
 
-	// 2. Guardrail: D32F multi-mip must return ERR_UNSUPPORTED on AMD
-	local bad_d32: bt.Texture = { ..0 }
-	local td_d32: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_D32F, mem = bt.MEM_GPU, mip_levels = 4, ..0 }
-	out.d32_guard = bf.new_texture(dev, &td_d32, &bad_d32)
-	if out.d32_guard ~= bt.ERR_UNSUPPORTED then out.err_code = 14; return 14 end
+	// Check device capabilities (BC1 hardware support + AMD-specific guardrails)
+	local caps: bt.Caps = { ..0 }
+	if bf.caps(dev, &caps) ~= bt.OK then out.err_code = 131; return 131 end
+	local has_bcn: bool = (caps.flags & bt.CAP_BCN) ~= 0
+
+	// 2. Guardrail (AMD): D32F multi-mip must return ERR_UNSUPPORTED
+	if has_bcn then
+		local bad_d32: bt.Texture = { ..0 }
+		local td_d32: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_D32F, mem = bt.MEM_GPU, mip_levels = 4, ..0 }
+		out.d32_guard = bf.new_texture(dev, &td_d32, &bad_d32)
+		if out.d32_guard ~= bt.ERR_UNSUPPORTED then out.err_code = 14; return 14 end
+	end
 
 	// 3. Create 256x256 BGRA8 render target
 	local rt: bt.Texture = { ..0 }
@@ -212,7 +219,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 
 	// 4. Create multi-mip textures:
 	//    tex_rgba: 64x64 RGBA8, full chain (MIP_LEVELS_AUTO -> 7 mips)
-	//    tex_bc1:  64x64 BC1,   full chain (7 mips)
+	//    tex_bc1:  64x64 BC1,   full chain (7 mips, when CAP_BCN)
 	//    tex_npot: 96x48 RGBA8, full chain (7 mips)
 	local tex_rgba: bt.Texture = { ..0 }
 	local td_rgba: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
@@ -220,18 +227,22 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if tex_rgba.mip_levels ~= 7 then out.err_code = 17; return 17 end
 
 	local tex_bc1: bt.Texture = { ..0 }
-	local td_bc1: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_BC1, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
-	if bf.new_texture(dev, &td_bc1, &tex_bc1) ~= bt.OK then out.err_code = 18; return 18 end
-	if tex_bc1.mip_levels ~= 7 then out.err_code = 19; return 19 end
+	if has_bcn then
+		local td_bc1: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_BC1, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
+		if bf.new_texture(dev, &td_bc1, &tex_bc1) ~= bt.OK then out.err_code = 18; return 18 end
+		if tex_bc1.mip_levels ~= 7 then out.err_code = 19; return 19 end
+	end
 
 	local tex_npot: bt.Texture = { ..0 }
 	local td_npot: bt.TextureDesc = { width = 96, height = 48, format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
 	if bf.new_texture(dev, &td_npot, &tex_npot) ~= bt.OK then out.err_code = 20; return 20 end
 	if tex_npot.mip_levels ~= 7 then out.err_code = 21; return 21 end
 
-	// Upload all mip levels for all 3 textures via portable bf.upload_tex_mip!
+	// Upload all mip levels via portable bf.upload_tex_mip!
 	if upload_rgba_chain(dev, &tex_rgba, scratch) ~= bt.OK then out.err_code = 22; return 22 end
-	if upload_bc1_chain(dev, &tex_bc1, scratch) ~= bt.OK then out.err_code = 23; return 23 end
+	if has_bcn then
+		if upload_bc1_chain(dev, &tex_bc1, scratch) ~= bt.OK then out.err_code = 23; return 23 end
+	end
 	if upload_rgba_chain(dev, &tex_npot, scratch) ~= bt.OK then out.err_code = 24; return 24 end
 
 	// 5. Create graphics pipeline (vb_stride = 16: x, y, u, v)
@@ -276,8 +287,10 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.write_tex_table(dev, &tbl_bufs[2], &bind, 1) ~= bt.OK then out.err_code = 30; return 30 end
 
 	bf.slice_buffer(&tbl_slab, 768, 256, &tbl_bufs[3])
-	bind = { tex = (&tex_bc1) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
-	if bf.write_tex_table(dev, &tbl_bufs[3], &bind, 1) ~= bt.OK then out.err_code = 31; return 31 end
+	if has_bcn then
+		bind = { tex = (&tex_bc1) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
+		if bf.write_tex_table(dev, &tbl_bufs[3], &bind, 1) ~= bt.OK then out.err_code = 31; return 31 end
+	end
 
 	bf.slice_buffer(&tbl_slab, 1024, 256, &tbl_bufs[4])
 	bind = { tex = (&tex_npot) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
@@ -310,14 +323,16 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	write_cell32(verts, 96,  64.0, 96.0,  5.33333349, 10.66666698) // q16: NPOT mip 4 (Cyan)
 	write_cell32(verts, 102, 96.0, 96.0, 21.33333397, 42.66666794) // q17: NPOT mip 6 (White)
 
-	// 7. Guardrail: begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
+	// 7. Guardrail (AMD): begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
 	if bf.begin(dev, &st.cmd, &ib_buf) ~= bt.OK then out.err_code = 33; return 33 end
-	local bad_pass: bt.Pass = { ..0 }
-	bad_pass.color_count = 1
-	bad_pass.color[0].tex = tex_rgba.handle
-	bad_pass.color[0].load = bt.LOAD_CLEAR
-	out.rt_guard = bf.begin_pass(&st.cmd, &bad_pass)
-	if out.rt_guard ~= bt.ERR_UNSUPPORTED then out.err_code = 34; return 34 end
+	if has_bcn then
+		local bad_pass: bt.Pass = { ..0 }
+		bad_pass.color_count = 1
+		bad_pass.color[0].tex = tex_rgba.handle
+		bad_pass.color[0].load = bt.LOAD_CLEAR
+		out.rt_guard = bf.begin_pass(&st.cmd, &bad_pass)
+		if out.rt_guard ~= bt.ERR_UNSUPPORTED then out.err_code = 34; return 34 end
+	end
 
 	// 8. Record real render pass into 256x256 RT
 	st.pass = { ..0 }
@@ -352,8 +367,10 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 44; return 44 end
 
 	// Draw BC1 mips 0, 2, 5, 6 (slot 3, verts 60..84)
-	dr.vb_va = vb_buf.gpu_va + (60 * 16); dr.count = 24; dr.tex_table_va = tbl_bufs[3].gpu_va
-	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 46; return 46 end
+	if has_bcn then
+		dr.vb_va = vb_buf.gpu_va + (60 * 16); dr.count = 24; dr.tex_table_va = tbl_bufs[3].gpu_va
+		if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 46; return 46 end
+	end
 
 	// Draw NPOT mips 0, 2, 4, 6 (slot 4, verts 84..108)
 	dr.vb_va = vb_buf.gpu_va + (84 * 16); dr.count = 24; dr.tex_table_va = tbl_bufs[4].gpu_va
@@ -383,7 +400,9 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	bf.free_slab(dev, &ib_slab)
 	bf.free_pipeline(dev, pipe_h)
 	bf.free_texture(dev, &tex_npot)
-	bf.free_texture(dev, &tex_bc1)
+	if has_bcn then
+		bf.free_texture(dev, &tex_bc1)
+	end
 	bf.free_texture(dev, &tex_rgba)
 	bf.free_texture(dev, &rt)
 
@@ -409,11 +428,13 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if not check_rgb(out.aniso_1x,  (255 << 8) | 200, (255 << 8) | 200, LO_BC) then out.err_code = 68; return 68 end
 	if not check_rgb(out.aniso_16x, (255 << 8) | 220, (40 << 8) | 0,    LO_BC) then out.err_code = 69; return 69 end
 
-	// BC1 mips 0 (Red), 2 (Blue), 5 (Magenta), 6 (White)
-	if not check_rgb(out.bc1_mip[0], HI_BC, LO_BC, LO_BC) then out.err_code = 70; return 70 end
-	if not check_rgb(out.bc1_mip[1], LO_BC, LO_BC, HI_BC) then out.err_code = 71; return 71 end
-	if not check_rgb(out.bc1_mip[2], HI_BC, LO_BC, HI_BC) then out.err_code = 72; return 72 end
-	if not check_rgb(out.bc1_mip[3], HI_BC, HI_BC, HI_BC) then out.err_code = 73; return 73 end
+	// BC1 mips 0 (Red), 2 (Blue), 5 (Magenta), 6 (White) when CAP_BCN
+	if has_bcn then
+		if not check_rgb(out.bc1_mip[0], HI_BC, LO_BC, LO_BC) then out.err_code = 70; return 70 end
+		if not check_rgb(out.bc1_mip[1], LO_BC, LO_BC, HI_BC) then out.err_code = 71; return 71 end
+		if not check_rgb(out.bc1_mip[2], HI_BC, LO_BC, HI_BC) then out.err_code = 72; return 72 end
+		if not check_rgb(out.bc1_mip[3], HI_BC, HI_BC, HI_BC) then out.err_code = 73; return 73 end
+	end
 
 	// NPOT 96x48 mips 0 (Red), 2 (Blue), 4 (Cyan), 6 (White)
 	if not check_rgb(out.npot_mip[0], HI, LO, LO) then out.err_code = 74; return 74 end
@@ -760,6 +781,332 @@ run_gpu_target() {
 	fi
 	echo "PASS: $label multi-mip + trilinear + 16x aniso + BC1 + NPOT clean (0 GPU faults)!"
 }
+
+cat > "$TMP/mip_cpu_main.asm" <<EOF
+import "std/elf64_exe.asm" as elf
+import "std/mem.asm" as smem
+import "std/os/linux.asm" as lnx
+import "std/os/proc.asm" as osproc
+import "std/fmt.asm" as fmt
+import "std/gpu/cpu/abi.asm" as cabi
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "$TMP/mip_rt.asm" as rt
+
+if_gpu cpu_x64_avx2
+	AOT_ISA_ID = cabi.CPU_ISA_AVX2
+	IS_IR = 0
+elseif_gpu cpu_x64_sse2
+	AOT_ISA_ID = cabi.CPU_ISA_SSE2
+	IS_IR = 0
+elseif_gpu cpu_a64_neon
+	AOT_ISA_ID = cabi.CPU_ISA_NEON
+	IS_IR = 0
+else
+	AOT_ISA_ID = 0
+	IS_IR = 1
+end
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+shader vertex mip_vs
+	v8 = in_pos.z
+	v9 = in_pos.w
+	v4 = in_pos.x
+	v5 = in_pos.y
+	v6 = 0
+	v7 = 1065353216
+	end_shader
+end
+
+shader fragment mip_fs
+	texture tex0 @ 0
+	v4 = bary(0)
+	v5 = bary_last(1)
+	(v0, v1, v2, v3) = sample2d(tex0, v4, v5)
+	end_shader
+end
+
+align 4
+_print_kv_hex:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_hex
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_print_kv_dec:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_dec
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let rc_s @ abi.s0
+		frame save abi.lr, abi.s0, locals(sh: rt.MipShaders, args: rt.MipRunArgs, rep: rt.MipReport), align 16
+			addr_stack @a0, frame.sh
+			a1 = 0
+			movi @a2, rt.MipShaders.SIZE
+			invoke smem.set
+
+			addr_stack @a0, frame.args
+			a1 = 0
+			movi @a2, rt.MipRunArgs.SIZE
+			invoke smem.set
+
+			t0:32 = IS_IR
+			if t0:32 ~= 0 then
+				t0:32 = bt.ProgramKind.SHADER_IR
+				mem32[stack + frame.sh + rt.MipShaders.vs + bt.Program.kind] = t0:32
+				addr.near @t0, k_mip_vs
+				mem64[stack + frame.sh + rt.MipShaders.vs + bt.Program.code_ptr] = t0
+				movi @t0, k_mip_vs.SIZE
+				mem64[stack + frame.sh + rt.MipShaders.vs + bt.Program.code_bytes] = t0
+
+				t0:32 = bt.ProgramKind.SHADER_IR
+				mem32[stack + frame.sh + rt.MipShaders.fs + bt.Program.kind] = t0:32
+				addr.near @t0, k_mip_fs
+				mem64[stack + frame.sh + rt.MipShaders.fs + bt.Program.code_ptr] = t0
+				movi @t0, k_mip_fs.SIZE
+				mem64[stack + frame.sh + rt.MipShaders.fs + bt.Program.code_bytes] = t0
+			else
+				t0:32 = bt.ProgramKind.NATIVE
+				mem32[stack + frame.sh + rt.MipShaders.vs + bt.Program.kind] = t0:32
+				t0:32 = AOT_ISA_ID
+				mem32[stack + frame.sh + rt.MipShaders.vs + bt.Program.isa_id] = t0:32
+				addr.near @t0, k_mip_vs
+				mem64[stack + frame.sh + rt.MipShaders.vs + bt.Program.code_ptr] = t0
+
+				t0:32 = bt.ProgramKind.NATIVE
+				mem32[stack + frame.sh + rt.MipShaders.fs + bt.Program.kind] = t0:32
+				t0:32 = AOT_ISA_ID
+				mem32[stack + frame.sh + rt.MipShaders.fs + bt.Program.isa_id] = t0:32
+				addr.near @t0, k_mip_fs
+				mem64[stack + frame.sh + rt.MipShaders.fs + bt.Program.code_ptr] = t0
+			end
+
+			t0:32 = bt.BackendKind.CPU
+			mem32[stack + frame.args + rt.MipRunArgs.kind] = t0:32
+			addr_stack @t0, frame.sh
+			mem64[stack + frame.args + rt.MipRunArgs.sh] = t0
+			addr.near @t0, test_arena
+			mem64[stack + frame.args + rt.MipRunArgs.arena] = t0
+
+			addr_stack @a0, frame.args
+			addr_stack @a1, frame.rep
+			invoke rt.run_mip_entry
+			rc_s := r0
+
+			addr.near @a0, s_m0
+			movi @a1, s_m0_end - s_m0
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 0]
+			invoke _print_kv_hex
+			addr.near @a0, s_m1
+			movi @a1, s_m1_end - s_m1
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 4]
+			invoke _print_kv_hex
+			addr.near @a0, s_m2
+			movi @a1, s_m2_end - s_m2
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 8]
+			invoke _print_kv_hex
+			addr.near @a0, s_m3
+			movi @a1, s_m3_end - s_m3
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 12]
+			invoke _print_kv_hex
+			addr.near @a0, s_m4
+			movi @a1, s_m4_end - s_m4
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 16]
+			invoke _print_kv_hex
+			addr.near @a0, s_m5
+			movi @a1, s_m5_end - s_m5
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 20]
+			invoke _print_kv_hex
+			addr.near @a0, s_m6
+			movi @a1, s_m6_end - s_m6
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.rgba_mip + 24]
+			invoke _print_kv_hex
+			addr.near @a0, s_tri
+			movi @a1, s_tri_end - s_tri
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.trilinear]
+			invoke _print_kv_hex
+			addr.near @a0, s_a1
+			movi @a1, s_a1_end - s_a1
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.aniso_1x]
+			invoke _print_kv_hex
+			addr.near @a0, s_a16
+			movi @a1, s_a16_end - s_a16
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.aniso_16x]
+			invoke _print_kv_hex
+			addr.near @a0, s_np0
+			movi @a1, s_np0_end - s_np0
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.npot_mip + 0]
+			invoke _print_kv_hex
+			addr.near @a0, s_np2
+			movi @a1, s_np2_end - s_np2
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.npot_mip + 4]
+			invoke _print_kv_hex
+			addr.near @a0, s_np4
+			movi @a1, s_np4_end - s_np4
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.npot_mip + 8]
+			invoke _print_kv_hex
+			addr.near @a0, s_np6
+			movi @a1, s_np6_end - s_np6
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.npot_mip + 12]
+			invoke _print_kv_hex
+			addr.near @a0, s_err
+			movi @a1, s_err_end - s_err
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.err_code]
+			invoke _print_kv_dec
+			addr.near @a0, s_res
+			movi @a1, s_res_end - s_res
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.res_alive]
+			invoke _print_kv_dec
+
+			a0 := rc_s
+			invoke osproc.exit
+		end
+	end
+
+align 16
+if_gpu cpu_x64_avx2
+k_mip_vs: emit mip_vs as cpu_x64_avx2
+align 16
+k_mip_fs: emit mip_fs as cpu_x64_avx2
+elseif_gpu cpu_x64_sse2
+k_mip_vs: emit mip_vs as cpu_x64_sse2
+align 16
+k_mip_fs: emit mip_fs as cpu_x64_sse2
+elseif_gpu cpu_a64_neon
+k_mip_vs: emit mip_vs as cpu_a64_neon
+align 16
+k_mip_fs: emit mip_fs as cpu_a64_neon
+else
+k_mip_vs: emit mip_vs as shader_ir
+align 16
+k_mip_fs: emit mip_fs as shader_ir
+end
+
+emit smem.text
+emit lnx.text
+emit osproc.text
+emit fmt.text
+emit bfa.core
+emit rt.text
+
+s_m0:   byte "RGBA_MIP0=0x"
+s_m0_end:
+s_m1:   byte "RGBA_MIP1=0x"
+s_m1_end:
+s_m2:   byte "RGBA_MIP2=0x"
+s_m2_end:
+s_m3:   byte "RGBA_MIP3=0x"
+s_m3_end:
+s_m4:   byte "RGBA_MIP4=0x"
+s_m4_end:
+s_m5:   byte "RGBA_MIP5=0x"
+s_m5_end:
+s_m6:   byte "RGBA_MIP6=0x"
+s_m6_end:
+s_tri:  byte "TRILINEAR=0x"
+s_tri_end:
+s_a1:   byte "ANISO_1X=0x"
+s_a1_end:
+s_a16:  byte "ANISO_16X=0x"
+s_a16_end:
+s_np0:  byte "NPOT_MIP0=0x"
+s_np0_end:
+s_np2:  byte "NPOT_MIP2=0x"
+s_np2_end:
+s_np4:  byte "NPOT_MIP4=0x"
+s_np4_end:
+s_np6:  byte "NPOT_MIP6=0x"
+s_np6_end:
+s_err:  byte "ERR_CODE="
+s_err_end:
+s_res:  byte "RES_ALIVE="
+s_res_end:
+
+text_end:
+
+align 4096
+test_arena:
+bss_end = test_arena + 0x200000
+EOF
+
+run_cpu_target() {
+	local label="$1"
+	local target="$2"
+	local gpu="$3"
+	local runner="$4"
+	echo "=== CPU Backend ($label: $target / $gpu) ==="
+	"$SAP" build --target "$target" --gpu "$gpu" "$TMP/mip_cpu_main.asm" -o "$TMP/mip_${label}"
+	chmod +x "$TMP/mip_${label}"
+	local rc=0
+	if [ -n "$runner" ]; then
+		"$runner" "$TMP/mip_${label}" || rc=$?
+	else
+		"$TMP/mip_${label}" || rc=$?
+	fi
+	if [ "$rc" -ne 0 ]; then
+		echo "FAIL: $label returned exit code $rc"
+		exit 1
+	fi
+	echo "PASS: $label multi-mip + trilinear + 16x aniso + NPOT clean!"
+}
+
+run_cpu_target "cpu_avx2"  "sysv_x64" "cpu_x64_avx2" ""
+run_cpu_target "cpu_sse2"  "sysv_x64" "cpu_x64_sse2" ""
+run_cpu_target "cpu_ir"    "sysv_x64" "shader_ir"    ""
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+	run_cpu_target "cpu_neon" "aapcs64" "cpu_a64_neon" "qemu-aarch64"
+fi
 
 if [ -e /dev/dri/renderD128 ]; then
 	run_gpu_target "amd_power_low" "bt.POWER_LOW"

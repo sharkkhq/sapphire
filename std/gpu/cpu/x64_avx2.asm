@@ -3106,7 +3106,262 @@ _lower_impl:
 					a2 = 0xF8
 					a3 = 0x77
 					invoke _eb3
-					// 8-lane masked call to [helpers + fn_sample2d](rbx, slot, rsp+64, rsp+80)
+					// Precompute BOTH quads' UV derivatives BEFORE the 8-lane loop so dst aliasing s0/s1 cannot corrupt them!
+					// Quad 0 (lanes 0..2) -> [rsp+72..84], Quad 1 (lanes 4..6) -> [rsp+104..116]
+					// Q0 du_dx = s0[1] - s0[0] -> [rsp+72]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 4
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 72
+					invoke _eb2
+					// Q0 dv_dx = s1[1] - s1[0] -> [rsp+76]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 4
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 76
+					invoke _eb2
+					// Q0 du_dy = s0[2] - s0[0] -> [rsp+80]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 8
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 80
+					invoke _eb2
+					// Q0 dv_dy = s1[2] - s1[0] -> [rsp+84]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 8
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 84
+					invoke _eb2
+					// Q1 du_dx = s0[5] - s0[4] -> [rsp+104]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 20
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 16
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 104
+					invoke _eb2
+					// Q1 dv_dx = s1[5] - s1[4] -> [rsp+108]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 20
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 16
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 108
+					invoke _eb2
+					// Q1 du_dy = s0[6] - s0[4] -> [rsp+112]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 24
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s0_v]
+					a1:32 <<= 5
+					a1:32 += 16
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 112
+					invoke _eb2
+					// Q1 dv_dy = s1[6] - s1[4] -> [rsp+116]
+					a0 := ctx
+					movi @a1:32, 0x100F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 24
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x5C0F41F3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x84
+					a2 = 0x24
+					invoke _eb2
+					a0 := ctx
+					a1:32 = mem32[stack + frame.s1_v]
+					a1:32 <<= 5
+					a1:32 += 16
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44110FF3
+					invoke _ed
+					a0 := ctx
+					a1 = 0x24
+					a2 = 116
+					invoke _eb2
+
+					// 8-lane masked call to [helpers + fn_sample2d_lod](rbx, slot, rsp+64, rsp+88)
 					// Skip inactive lanes via `test r13d, (1 << lane)` so 4-wide FS waves only sample lanes 0..3!
 					t0:32 = 0
 					mem32[stack + frame.lane] = t0:32
@@ -3122,6 +3377,21 @@ _lower_impl:
 							invoke _sync_ymm3
 						end
 						goto .next_op
+					end
+					// Before lane 4's active-mask guard, copy Quad 1 derivatives [rsp+104..119] -> [rsp+72..87]!
+					if t0:32 == 4 then
+						a0 := ctx
+						movi @a1:32, 0x2444100F // movups xmm0, [rsp+104]
+						invoke _ed
+						a0 := ctx
+						a1 = 104
+						invoke _eb
+						a0 := ctx
+						movi @a1:32, 0x2444110F // movups [rsp+72], xmm0
+						invoke _ed
+						a0 := ctx
+						a1 = 72
+						invoke _eb
 					end
 					// test r13d, (1 << lane); jz +skip_len
 					// (Emit unconditional lane test? Simpler: check `bt r13d, lane; jnc .skip`!)
@@ -3201,10 +3471,10 @@ _lower_impl:
 						a1 = 64
 						invoke _eb
 						a0 := ctx
-						movi @a1:32, 0x244C8D4C // lea r9, [rsp+80]
+						movi @a1:32, 0x244C8D4C // lea r9, [rsp+88]
 						invoke _ed
 						a0 := ctx
-						a1 = 80
+						a1 = 88
 						invoke _eb
 					else
 						a0 := ctx
@@ -3226,25 +3496,25 @@ _lower_impl:
 						a1 = 64
 						invoke _eb
 						a0 := ctx
-						movi @a1:32, 0x244C8D48 // lea rcx, [rsp+80]
+						movi @a1:32, 0x244C8D48 // lea rcx, [rsp+88]
 						invoke _ed
 						a0 := ctx
-						a1 = 80
+						a1 = 88
 						invoke _eb
 					end
-					// mov rax, [rbx + 0x58] (helpers); call [rax + fn_sample2d]
+					// mov rax, [rbx + 0x58] (helpers); call [rax + fn_sample2d_lod]
 					a0 := ctx
 					movi @a1:32, 0x58438B48
 					invoke _ed
 					a0 := ctx
 					a1 = 0xFF
 					a2 = 0x50
-					a3 = cabi.CpuShaderHelpers.fn_sample2d
+					a3 = cabi.CpuShaderHelpers.fn_sample2d_lod
 					invoke _eb3
-					// Scatter RGBA [rsp+80..92] into dst+0..3 at lane
+					// Scatter RGBA [rsp+88..100] into dst+0..3 at lane
 					// Channel 0 (R)
 					a0 := ctx
-					movi @a1:32, 0x5024448B // mov eax, [rsp+80]
+					movi @a1:32, 0x5824448B // mov eax, [rsp+88]
 					invoke _ed
 					a0 := ctx
 					movi @a1:32, 0x24848941
@@ -3259,7 +3529,7 @@ _lower_impl:
 					invoke _ed
 					// Channel 1 (G)
 					a0 := ctx
-					movi @a1:32, 0x5424448B // mov eax, [rsp+84]
+					movi @a1:32, 0x5C24448B // mov eax, [rsp+92]
 					invoke _ed
 					a0 := ctx
 					movi @a1:32, 0x24848941
@@ -3275,7 +3545,7 @@ _lower_impl:
 					invoke _ed
 					// Channel 2 (B)
 					a0 := ctx
-					movi @a1:32, 0x5824448B // mov eax, [rsp+88]
+					movi @a1:32, 0x6024448B // mov eax, [rsp+96]
 					invoke _ed
 					a0 := ctx
 					movi @a1:32, 0x24848941
@@ -3291,7 +3561,7 @@ _lower_impl:
 					invoke _ed
 					// Channel 3 (A)
 					a0 := ctx
-					movi @a1:32, 0x5C24448B // mov eax, [rsp+92]
+					movi @a1:32, 0x6424448B // mov eax, [rsp+100]
 					invoke _ed
 					a0 := ctx
 					movi @a1:32, 0x24848941

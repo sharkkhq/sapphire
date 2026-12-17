@@ -624,7 +624,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 1792
+		stack_max 2176
 		stack_net 0
 	end
 
@@ -736,7 +736,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 4608
+		stack_max 5120
 		stack_net 0
 	end
 
@@ -744,7 +744,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 4864
+		stack_max 5376
 		stack_net 0
 	end
 
@@ -752,7 +752,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5120
+		stack_max 5632
 		stack_net 0
 	end
 
@@ -1813,7 +1813,7 @@ contract cpu_aot_cb
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, cdev @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32, mips: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1878,7 +1878,14 @@ contract cpu_aot_cb
 					goto .done
 				end
 
-				// Compute pitch = align16(width * bpp), bytes = pitch * height
+				// Resolve mip count (0 -> 1, 0xFFFFFFFF -> full chain, clamped to 1..full)
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
+
+				// Compute mip-0 pitch = align16(width * bpp), bytes = full linear mip chain when mips > 1
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				invoke core.format_bpp
 				if r0 == 0 then
@@ -1889,9 +1896,25 @@ contract cpu_aot_cb
 				t0 += 15
 				t0 &= -16
 				mem32[stack + frame.pitch] = t0:32
-				t1:32 = mem32[desc + bt.TextureDesc.height]
-				t0 *= t1
-				mem64[stack + frame.bytes] = t0
+				t1:32 = mem32[stack + frame.mips]
+				if t1:32 >u 1 then
+					a0:32 = mem32[desc + bt.TextureDesc.format]
+					a1:32 = mem32[desc + bt.TextureDesc.width]
+					a2:32 = mem32[desc + bt.TextureDesc.height]
+					a3 := t1
+					a3 <<= 32
+					a3 |= 16
+					invoke core.linear_mip_total_bytes
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[stack + frame.bytes] = r0
+				else
+					t1:32 = mem32[desc + bt.TextureDesc.height]
+					t0 *= t1
+					mem64[stack + frame.bytes] = t0
+				end
 
 				// Find free texture slot
 				t1 = mem64[cdev + CpuDev.texs_ptr]
@@ -1958,6 +1981,10 @@ contract cpu_aot_cb
 				mem32[t0 + CpuTexRec.format] = a0:32
 				mem32[out + bt.Texture.format] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.wrap]
+				a0:32 &= 1
+				a1:32 = mem32[stack + frame.mips]
+				a1:32 <<= 16
+				a0:32 |= a1:32
 				mem32[t0 + CpuTexRec.wrap] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.filter]
 				mem32[t0 + CpuTexRec.filter] = a0:32
@@ -1971,7 +1998,7 @@ contract cpu_aot_cb
 				mem32[out + bt.Texture.handle + bt.Handle.gen] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.mem]
 				mem32[out + bt.Texture.mem] = a0:32
-				a0:32 = 1
+				a0:32 = mem32[stack + frame.mips]
 				mem32[out + bt.Texture.mip_levels] = a0:32
 				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_texs]
 				t0:32 += 1
@@ -6682,15 +6709,26 @@ contract cpu_aot_cb
 						end
 						mem32[dst + cabi.CpuTexDesc.fmt] = t1:32
 						t0:32 = mem32[a0 + CpuTexRec.wrap]
+						t1:32 = t0:32
+						t1:32 >>= 16
+						if t1:32 == 0 then
+							t1:32 = 1
+						end
+						mem32[dst + cabi.CpuTexDesc.mip_levels] = t1:32
+						t0:32 &= 1
 						if t0:32 == bt.Wrap.CLAMP then
 							t1:32 = cabi.CPU_TEX_WRAP_CLAMP
 						else
 							t1:32 = cabi.CPU_TEX_WRAP_REPEAT
 						end
 						t0:32 = mem32[a0 + CpuTexRec.filter]
-						if t0:32 == bt.Filter.NEAREST then
+						a1:32 = t0:32
+						a1:32 &= 1
+						if a1:32 == bt.Filter.NEAREST then
 							t1:32 |= cabi.CPU_TEX_FILTER_NEAREST
 						end
+						t0:32 &= 0x1fc
+						t1:32 |= t0:32
 						mem32[dst + cabi.CpuTexDesc.flags] = t1:32
 						goto .done
 					end
@@ -6736,6 +6774,8 @@ contract cpu_aot_cb
 					mem32[t1 + cabi.CpuTexDesc.fmt] = t0:32
 					t0:32 = mem32[a0 + cabi.CpuTexDesc.flags]
 					mem32[t1 + cabi.CpuTexDesc.flags] = t0:32
+					t0:32 = mem32[a0 + cabi.CpuTexDesc.mip_levels]
+					mem32[t1 + cabi.CpuTexDesc.mip_levels] = t0:32
 					i += 1
 				end
 

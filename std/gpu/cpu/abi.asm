@@ -33,19 +33,19 @@ CPU_TEX_FILTER_NEAREST = 2
 
 // ---- Texture Descriptor (48 bytes, 8-byte aligned) ----
 struct CpuTexDesc, layout=c
-	data_ptr: u64 // +0:  host pointer to texel data
-	width:    u32 // +8:  width in texels
-	height:   u32 // +12: height in texels
-	stride:   u32 // +16: row stride in bytes
-	fmt:      u32 // +20: CPU_TEX_FMT_*
-	flags:    u32 // +24: bit 0 = CPU_TEX_WRAP_CLAMP, bit 1 = CPU_TEX_FILTER_NEAREST
-	_pad0:    u32 // +28
-	_rsv0:    u64 // +32
-	_rsv1:    u64 // +40
+	data_ptr:   u64 // +0:  host pointer to texel data (mip 0 base; contiguous 16B-aligned mip chain)
+	width:      u32 // +8:  width in texels (mip 0)
+	height:     u32 // +12: height in texels (mip 0)
+	stride:     u32 // +16: row stride in bytes (mip 0)
+	fmt:        u32 // +20: CPU_TEX_FMT_*
+	flags:      u32 // +24: bit0=CLAMP, bit1=MIN_NEAREST, [3:2]=MIP_F, [6:4]=ANISO, [8:7]=MAG
+	mip_levels: u32 // +28: mip count (0 or 1 = single mip)
+	_rsv0:      u64 // +32
+	_rsv1:      u64 // +40
 end
 assert CpuTexDesc.SIZE == 48
 
-// ---- Helper Function Vtable (64 bytes, 8-byte aligned, PIC-safe) ----
+// ---- Helper Function Vtable (72 bytes, 8-byte aligned, PIC-safe) ----
 // All helpers take <= 4 GP args (6-ABI compliant) and preserve callee-saved regs + pin.
 struct CpuShaderHelpers, layout=c
 	fn_sin_f32:       u64 // +0:  (u32 bits) -> u32 bits
@@ -56,8 +56,9 @@ struct CpuShaderHelpers, layout=c
 	fn_barrier:       u64 // +40: (CpuWaveCtx*)
 	fn_atomic_add:    u64 // +48: (CpuWaveCtx*, buf_slot: u32, byte_off: u32, val: u32) -> u32 old
 	fn_atomic_cas:    u64 // +56: (CpuWaveCtx*, buf_slot: u32, byte_off: u32, cmp_new_u32x2: *const u32) -> u32 old
+	fn_sample2d_lod:  u64 // +64: (CpuWaveCtx*, tex_slot: u32, uv_grad_f32x6_ptr: *const u32, out_rgba_f32x4: *u32)
 end
-assert CpuShaderHelpers.SIZE == 64
+assert CpuShaderHelpers.SIZE == 72
 
 // ---- Wave Execution Context (128 bytes, 16-byte aligned) ----
 // Passed in abi.arg0 to every AOT CPU SIMD shader and to cpu_interp.exec_wave.
@@ -156,7 +157,40 @@ contract sample2d_helper
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
+	stack_max 384
+	stack_net 0
+end
+
+// hydro: function sample2d_lod_helper(ctx: *CpuWaveCtx, slot: u32, uv_grad: *const u32, out_rgba: *u32)
+contract sample2d_lod_helper
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 896
+	stack_net 0
+end
+
+contract _sample_desc_2d
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
 	stack_max 320
+	stack_net 0
+end
+
+contract _sample_mip_idx
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 448
+	stack_net 0
+end
+
+contract _sample_at_lod
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 640
 	stack_net 0
 end
 
@@ -230,6 +264,8 @@ init_helpers:
 		mem64[out + CpuShaderHelpers.fn_atomic_add] = t0
 		addr.near @t0, atomic_cas_u32_helper
 		mem64[out + CpuShaderHelpers.fn_atomic_cas] = t0
+		addr.near @t0, sample2d_lod_helper
+		mem64[out + CpuShaderHelpers.fn_sample2d_lod] = t0
 		ret
 	end
 
@@ -676,30 +712,17 @@ _wrap_coord:
 		ret
 	end
 
-// sample2d_helper(ctx: arg0, slot: arg1, uv_ptr: arg2, out_rgba: arg3)
-// Bilinear texture filter supporting RGBA8 / RGBA16F / RGBA32F with repeat or clamp-to-edge!
+// _sample_desc_2d(td: arg0, uv_ptr: arg1, out_rgba: arg2)
+// Bilinear / nearest texture filter on a single mip level (all 8 CPU formats, repeat/clamp).
 align 4
-sample2d_helper:
+_sample_desc_2d:
 	do
 		let td @ abi.s0, out @ abi.s1, w @ abi.s2, h @ abi.s3, flg @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(c00: u32[4], c10: u32[4], c01: u32[4], c11: u32[4], fx: u32, fy: u32, x0: u32, x1: u32, y0: u32, y1: u32, u_b: u32, v_b: u32, wf: u32, hf: u32), align 16
-			out := a3
-			if a1:32 >=u 4 then
-				goto .zero
-			end
-			t0 = mem64[a0 + CpuWaveCtx.tex_descs]
-			if t0 == 0 then
-				goto .zero
-			end
-			// td = tex_descs + slot * 48
-			t1 := a1
-			t1 <<= 5
-			a1 <<= 4
-			t1 += a1
-			td := t0
-			td += t1
+			td := a0
+			out := a2
 			w:32 = mem32[td + CpuTexDesc.width]
 			h:32 = mem32[td + CpuTexDesc.height]
 			if w:32 == 0 then
@@ -709,9 +732,9 @@ sample2d_helper:
 				goto .zero
 			end
 			flg:32 = mem32[td + CpuTexDesc.flags]
-			t0:32 = mem32[a2 + 0]
+			t0:32 = mem32[a1 + 0]
 			mem32[stack + frame.u_b] = t0:32
-			t0:32 = mem32[a2 + 4]
+			t0:32 = mem32[a1 + 4]
 			mem32[stack + frame.v_b] = t0:32
 			mem32[stack + frame.wf] = w:32
 			mem32[stack + frame.hf] = h:32
@@ -790,14 +813,14 @@ sample2d_helper:
 				ldr w10, [sp, frame.wf]
 				ucvtf s1, w10
 				fmul s0, s0, s1
-				movi w9, 0x3F000000     // 0.5f
+				movi w9, 0x3F000000 // 0.5f
 				fmov s2, w9
 				fsub s0, s0, s2
-				frintm s3, s0           // floor
-				fsub s4, s0, s3         // fx = u*w - 0.5 - floor
+				frintm s3, s0 // floor
+				fsub s4, s0, s3 // fx = u*w - 0.5 - floor
 				fmov w9, s4
 				str w9, [sp, frame.fx]
-				fcvtzs w9, s3           // ix0 (signed)
+				fcvtzs w9, s3 // ix0 (signed)
 				str w9, [sp, frame.x0]
 
 				ldr w9, [sp, frame.v_b]
@@ -807,10 +830,10 @@ sample2d_helper:
 				fmul s0, s0, s1
 				fsub s0, s0, s2
 				frintm s3, s0
-				fsub s4, s0, s3         // fy
+				fsub s4, s0, s3 // fy
 				fmov w9, s4
 				str w9, [sp, frame.fy]
-				fcvtzs w9, s3           // iy0 (signed)
+				fcvtzs w9, s3 // iy0 (signed)
 				str w9, [sp, frame.y0]
 			else
 				// SSE2 floor (works on every x86-64 CPU without SSE4.1)
@@ -915,24 +938,24 @@ sample2d_helper:
 			t0 := out
 			if_arch aarch64
 				add x10, sp, frame.c00
-				ldr q0, [x10]            // c00
+				ldr q0, [x10] // c00
 				add x10, sp, frame.c10
-				ldr q1, [x10]            // c10
+				ldr q1, [x10] // c10
 				add x10, sp, frame.c01
-				ldr q2, [x10]            // c01
+				ldr q2, [x10] // c01
 				add x10, sp, frame.c11
-				ldr q3, [x10]            // c11
+				ldr q3, [x10] // c11
 				ldr w10, [sp, frame.fx]
-				dup v4.4s, w10           // fx
+				dup v4.4s, w10 // fx
 				ldr w11, [sp, frame.fy]
-				dup v5.4s, w11           // fy
+				dup v5.4s, w11 // fy
 				fsub v1.4s, v1.4s, v0.4s
 				fmla v0.4s, v1.4s, v4.4s // top = c00 + (c10 - c00) * fx
 				fsub v3.4s, v3.4s, v2.4s
 				fmla v2.4s, v3.4s, v4.4s // bot = c01 + (c11 - c01) * fx
 				fsub v2.4s, v2.4s, v0.4s
 				fmla v0.4s, v2.4s, v5.4s // res = top + (bot - top) * fy
-				str q0, [x9]             // out (abi.t0 = x9)
+				str q0, [x9] // out (abi.t0 = x9)
 			else
 				movups xmm0, [rsp + frame.c00]
 				movups xmm1, [rsp + frame.c10]
@@ -951,6 +974,694 @@ sample2d_helper:
 				subps xmm2, xmm0
 				mulps xmm2, xmm5
 				addps xmm0, xmm2
+				movups [r10], xmm0
+			end
+			goto .done
+
+			.zero:
+			t0:32 = 0
+			mem32[out + 0] = t0:32
+			mem32[out + 4] = t0:32
+			mem32[out + 8] = t0:32
+			movi @t0:32, 0x3F800000
+			mem32[out + 12] = t0:32
+
+			.done:
+		end
+		ret
+	end
+
+// sample2d_helper(ctx: arg0, slot: arg1, uv_ptr: arg2, out_rgba: arg3)
+// Single-mip (mip 0) sampler — 100% backwards-compatible!
+align 4
+sample2d_helper:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			if a1:32 >=u 4 then
+				goto .zero
+			end
+			t0 = mem64[a0 + CpuWaveCtx.tex_descs]
+			if t0 == 0 then
+				goto .zero
+			end
+			t1 := a1
+			t1 <<= 5
+			a1 <<= 4
+			t1 += a1
+			a0 := t0
+			a0 += t1
+			a1 := a2
+			a2 := a3
+			invoke _sample_desc_2d
+			goto .done
+			.zero:
+			t0:32 = 0
+			mem32[a3 + 0] = t0:32
+			mem32[a3 + 4] = t0:32
+			mem32[a3 + 8] = t0:32
+			movi @t0:32, 0x3F800000
+			mem32[a3 + 12] = t0:32
+			.done:
+		end
+		ret
+	end
+
+// _sample_mip_idx(td: arg0, mip_and_flags: arg1, uv_ptr: arg2, out_rgba: arg3)
+// mip_and_flags: lo16 = mip_idx, hi16 = resolved single-level flags (bit0=CLAMP, bit1=NEAREST)
+// Walks contiguous 16B-aligned linear mip chain matching core.tex_mip_layout exactly!
+align 4
+_sample_mip_idx:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sub_td: CpuTexDesc), align 16
+			let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+			sv0 := a0 // base td
+			sv1:32 = a1:32 // mip_and_flags
+			sv2 := a2 // uv_ptr
+			sv3 := a3 // out_rgba
+			// Determine bpp from td.fmt
+			t0:32 = mem32[sv0 + CpuTexDesc.fmt]
+			if t0:32 == CPU_TEX_FMT_RGBA32F then
+				a3:32 = 16
+			elseif t0:32 == CPU_TEX_FMT_RGBA16F then
+				a3:32 = 8
+			elseif t0:32 == CPU_TEX_FMT_R8 then
+				a3:32 = 1
+			else
+				a3:32 = 4
+			end
+			// Walk m = 0 .. mip_idx
+			a0:32 = mem32[sv0 + CpuTexDesc.width]
+			a1:32 = mem32[sv0 + CpuTexDesc.height]
+			a2 = mem64[sv0 + CpuTexDesc.data_ptr] // running byte ptr
+			t1:32 = sv1:32
+			t1:32 &= 0xFFFF // target mip
+			// First compute mip 0 pitch (honor td.stride if nonzero)
+			t0:32 = mem32[sv0 + CpuTexDesc.stride]
+			if t0:32 == 0 then
+				t0:32 = a0:32
+				t0:32 *= a3:32
+				t0:32 += 15
+				t0:32 &= -16
+			end
+			while t1:32 >u 0 do
+				// Advance ptr by pitch * h
+				t0 *= a1
+				a2 += t0
+				if a0:32 >u 1 then
+					a0:32 >>= 1
+				end
+				if a1:32 >u 1 then
+					a1:32 >>= 1
+				end
+				// Mip > 0 pitch = align16(w * bpp)
+				t0:32 = a0:32
+				t0:32 *= a3:32
+				t0:32 += 15
+				t0:32 &= -16
+				t1:32 -= 1
+			end
+			// Populate stack CpuTexDesc for this mip level
+			mem64[stack + frame.sub_td + CpuTexDesc.data_ptr] = a2
+			mem32[stack + frame.sub_td + CpuTexDesc.width] = a0:32
+			mem32[stack + frame.sub_td + CpuTexDesc.height] = a1:32
+			mem32[stack + frame.sub_td + CpuTexDesc.stride] = t0:32
+			t0:32 = mem32[sv0 + CpuTexDesc.fmt]
+			mem32[stack + frame.sub_td + CpuTexDesc.fmt] = t0:32
+			t0:32 = sv1:32
+			t0:32 >>= 16
+			mem32[stack + frame.sub_td + CpuTexDesc.flags] = t0:32
+			t0:32 = 1
+			mem32[stack + frame.sub_td + CpuTexDesc.mip_levels] = t0:32
+			addr_stack @a0, frame.sub_td
+			a1 := sv2
+			a2 := sv3
+			invoke _sample_desc_2d
+		end
+		ret
+	end
+
+// _sample_at_lod(td: arg0, uv_ptr: arg1, lod_bits: arg2, out_rgba: arg3)
+// Samples td at continuous f32 LOD respecting MAG_OVERRIDE, MIP_NEAREST, and MIP_LINEAR (trilinear)!
+align 4
+_sample_at_lod:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(c0: u32[4], c1: u32[4], lod_b: u32, frac_b: u32, m0: u32, m1: u32, max_m: u32, sflg: u32), align 16
+			let td @ abi.s0, uvp @ abi.s1, out @ abi.s2, flg @ abi.s3, mip_f @ abi.s4
+			td := a0
+			uvp := a1
+			mem32[stack + frame.lod_b] = a2:32
+			out := a3
+			flg:32 = mem32[td + CpuTexDesc.flags]
+			mip_f:32 = flg:32
+			mip_f:32 >>= 2
+			mip_f:32 &= 3
+			t0:32 = mem32[td + CpuTexDesc.mip_levels]
+			if t0:32 <=u 1 then
+				t0:32 = 0
+			else
+				t0:32 -= 1
+			end
+			mem32[stack + frame.max_m] = t0:32
+
+			// Check if lod <= 0.0 (magnification) -> resolve MAG filter & sample mip 0
+			if_arch aarch64
+				ldr w9, [sp, frame.lod_b]
+				fmov s0, w9
+				fcmp s0, #0.0
+				mov w9, #0
+				cset w9, le
+			else
+				mov r10d, dword [rsp + frame.lod_b]
+				movd xmm0, r10d
+				xorps xmm1, xmm1
+				xor r10d, r10d
+				ucomiss xmm0, xmm1
+				ja .x64_not_mag
+				mov r10d, 1
+				.x64_not_mag:
+			end
+			if t0:32 ~= 0 then
+				// Magnification: use MAG_OVERRIDE (bit7 -> bit8) if set, else MIN filter (bit1)
+				t0:32 = flg:32
+				t0:32 &= 1 // wrap
+				t1:32 = flg:32
+				t1:32 &= 128 // MAG_OVERRIDE
+				if t1:32 ~= 0 then
+					t1:32 = flg:32
+					t1:32 &= 256 // MAG_LINEAR
+					if t1:32 == 0 then
+						t0:32 |= CPU_TEX_FILTER_NEAREST
+					end
+				else
+					t1:32 = flg:32
+					t1:32 &= CPU_TEX_FILTER_NEAREST
+					t0:32 |= t1:32
+				end
+				t0:32 <<= 16 // mip 0 in lo16, flags in hi16
+				a0 := td
+				a1:32 = t0:32
+				a2 := uvp
+				a3 := out
+				invoke _sample_mip_idx
+				goto .done
+			end
+
+			// Minification: resolved single-level flags = wrap(bit0) | min_nearest(bit1)
+			t0:32 = flg:32
+			t0:32 &= 3
+			mem32[stack + frame.sflg] = t0:32
+
+			// If mip_f == 0 or max_m == 0, sample mip 0
+			t1:32 = mem32[stack + frame.max_m]
+			if mip_f:32 == 0 then
+				t0:32 <<= 16
+				a0 := td
+				a1:32 = t0:32
+				a2 := uvp
+				a3 := out
+				invoke _sample_mip_idx
+				goto .done
+			end
+			if t1:32 == 0 then
+				t0:32 <<= 16
+				a0 := td
+				a1:32 = t0:32
+				a2 := uvp
+				a3 := out
+				invoke _sample_mip_idx
+				goto .done
+			end
+
+			if mip_f:32 == 1 then
+				// MIP_NEAREST: m0 = clamp(floor(lod + 0.5), 0, max_m)
+				if_arch aarch64
+					ldr w9, [sp, frame.lod_b]
+					fmov s0, w9
+					movi w10, 0x3F000000 // 0.5f
+					fmov s1, w10
+					fadd s0, s0, s1
+					frintm s0, s0
+					fcvtzs w9, s0
+				else
+					mov r10d, dword [rsp + frame.lod_b]
+					movd xmm0, r10d
+					movi r11d, 0x3F000000
+					movd xmm1, r11d
+					addss xmm0, xmm1
+					cvttss2si r10d, xmm0
+				end
+				if t0:32 <s 0 then
+					t0:32 = 0
+				end
+				t1:32 = mem32[stack + frame.max_m]
+				if t0:32 >u t1:32 then
+					t0:32 = t1:32
+				end
+				t1:32 = mem32[stack + frame.sflg]
+				t1:32 <<= 16
+				t0:32 |= t1:32
+				a0 := td
+				a1:32 = t0:32
+				a2 := uvp
+				a3 := out
+				invoke _sample_mip_idx
+				goto .done
+			end
+
+			// MIP_LINEAR (trilinear): m0 = floor(lod), frac = lod - m0, m1 = min(m0 + 1, max_m)
+			if_arch aarch64
+				ldr w9, [sp, frame.lod_b]
+				fmov s0, w9
+				ldr w10, [sp, frame.max_m]
+				ucvtf s2, w10
+				fminnm s0, s0, s2
+				frintm s1, s0
+				fsub s3, s0, s1 // frac
+				fcvtzs w9, s1 // m0
+				str w9, [sp, frame.m0]
+				fmov w10, s3
+				str w10, [sp, frame.frac_b]
+			else
+				mov r10d, dword [rsp + frame.lod_b]
+				movd xmm0, r10d
+				mov r11d, dword [rsp + frame.max_m]
+				cvtsi2ss xmm2, r11d
+				minss xmm0, xmm2
+				cvttss2si r10d, xmm0
+				cvtsi2ss xmm1, r10d
+				subss xmm0, xmm1
+				mov dword [rsp + frame.m0], r10d
+				movd r11d, xmm0
+				mov dword [rsp + frame.frac_b], r11d
+			end
+			t0:32 = mem32[stack + frame.m0]
+			t1:32 = mem32[stack + frame.max_m]
+			if t0:32 >=u t1:32 then
+				t0:32 = t1:32
+				t1:32 = mem32[stack + frame.sflg]
+				t1:32 <<= 16
+				t0:32 |= t1:32
+				a0 := td
+				a1:32 = t0:32
+				a2 := uvp
+				a3 := out
+				invoke _sample_mip_idx
+				goto .done
+			end
+			t1:32 = t0:32
+			t1:32 += 1
+			mem32[stack + frame.m1] = t1:32
+
+			// Sample m0 -> c0, m1 -> c1, then lerp!
+			t1:32 = mem32[stack + frame.sflg]
+			t1:32 <<= 16
+			a0 := td
+			a1:32 = t0:32
+			a1:32 |= t1:32
+			a2 := uvp
+			addr_stack @a3, frame.c0
+			invoke _sample_mip_idx
+
+			t0:32 = mem32[stack + frame.m1]
+			t1:32 = mem32[stack + frame.sflg]
+			t1:32 <<= 16
+			a0 := td
+			a1:32 = t0:32
+			a1:32 |= t1:32
+			a2 := uvp
+			addr_stack @a3, frame.c1
+			invoke _sample_mip_idx
+
+			t0 := out
+			if_arch aarch64
+				add x10, sp, frame.c0
+				ldr q0, [x10]
+				add x10, sp, frame.c1
+				ldr q1, [x10]
+				ldr w10, [sp, frame.frac_b]
+				dup v2.4s, w10
+				fsub v1.4s, v1.4s, v0.4s
+				fmla v0.4s, v1.4s, v2.4s
+				str q0, [x9]
+			else
+				movups xmm0, [rsp + frame.c0]
+				movups xmm1, [rsp + frame.c1]
+				movss xmm2, dword [rsp + frame.frac_b]
+				shufps xmm2, xmm2, 0
+				subps xmm1, xmm0
+				mulps xmm1, xmm2
+				addps xmm0, xmm1
+				movups [r10], xmm0
+			end
+			.done:
+		end
+		ret
+	end
+
+// sample2d_lod_helper(ctx: arg0, slot: arg1, uv_grad: arg2, out_rgba: arg3)
+// uv_grad points to f32[6]: [u, v, du_dx, dv_dx, du_dy, dv_dy].
+// Supports full mip-chain selection, trilinear filtering, AND 2x..16x anisotropic filtering!
+align 4
+sample2d_lod_helper:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(acc: u32[4], tap: u32[4], tap_uv: u32[2], pmax2: u32, pmin2: u32, maj_du: u32, maj_dv: u32, lod_b: u32, n_taps: u32, tap_i: u32, inv_n: u32, wf: u32, hf: u32), align 16
+			let td @ abi.s0, uvg @ abi.s1, out @ abi.s2, flg @ abi.s3, max_an @ abi.s4
+			out := a3
+			uvg := a2
+			if a1:32 >=u 4 then
+				goto .zero
+			end
+			t0 = mem64[a0 + CpuWaveCtx.tex_descs]
+			if t0 == 0 then
+				goto .zero
+			end
+			t1 := a1
+			t1 <<= 5
+			a1 <<= 4
+			t1 += a1
+			td := t0
+			td += t1
+
+			t0:32 = mem32[td + CpuTexDesc.width]
+			t1:32 = mem32[td + CpuTexDesc.height]
+			if t0:32 == 0 then
+				goto .zero
+			end
+			if t1:32 == 0 then
+				goto .zero
+			end
+			mem32[stack + frame.wf] = t0:32
+			mem32[stack + frame.hf] = t1:32
+
+			flg:32 = mem32[td + CpuTexDesc.flags]
+			t0:32 = mem32[td + CpuTexDesc.mip_levels]
+			// Fast path: single-mip or no mip/aniso flags -> direct single-level sample!
+			t1:32 = flg:32
+			t1:32 &= 0x7C // MIP_FILTER[3:2] | ANISO[6:4]
+			if t0:32 <=u 1 then
+				a0 := td
+				a1 := uvg
+				a2 := out
+				invoke _sample_desc_2d
+				goto .done
+			end
+			if t1:32 == 0 then
+				a0 := td
+				a1 := uvg
+				a2 := out
+				invoke _sample_desc_2d
+				goto .done
+			end
+
+			// Compute max_aniso = 1 << clamp((flags >> 4) & 7, 0, 4)
+			t0:32 = flg:32
+			t0:32 >>= 4
+			t0:32 &= 7
+			if t0:32 >u 4 then
+				t0:32 = 4
+			end
+			max_an:32 = 1
+			while t0:32 >u 0 do
+				max_an:32 <<= 1
+				t0:32 -= 1
+			end
+
+			// Compute texel-space squared lengths px2 = (du_dx*w)^2 + (dv_dx*h)^2, py2 = (du_dy*w)^2 + (dv_dy*h)^2
+			// Select major axis (maj_du, maj_dv) and store pmax2, pmin2
+			t0 := uvg
+			if_arch aarch64
+				ldr w10, [sp, frame.wf]
+				ucvtf s4, w10 // wf
+				ldr w10, [sp, frame.hf]
+				ucvtf s5, w10 // hf
+				ldr s0, [x9, #8] // du_dx
+				ldr s1, [x9, #12] // dv_dx
+				fmul s0, s0, s4
+				fmul s1, s1, s5
+				fmul s0, s0, s0
+				fmadd s0, s1, s1, s0 // px2
+				ldr s2, [x9, #16] // du_dy
+				ldr s3, [x9, #20] // dv_dy
+				fmul s2, s2, s4
+				fmul s3, s3, s5
+				fmul s2, s2, s2
+				fmadd s2, s3, s3, s2 // py2
+				fcmp s0, s2
+				b.lt .a64_py_maj
+				str s0, [sp, frame.pmax2]
+				str s2, [sp, frame.pmin2]
+				ldr w10, [x9, #8]
+				str w10, [sp, frame.maj_du]
+				ldr w10, [x9, #12]
+				str w10, [sp, frame.maj_dv]
+				b .a64_jac_done
+				.a64_py_maj:
+				str s2, [sp, frame.pmax2]
+				str s0, [sp, frame.pmin2]
+				ldr w10, [x9, #16]
+				str w10, [sp, frame.maj_du]
+				ldr w10, [x9, #20]
+				str w10, [sp, frame.maj_dv]
+				.a64_jac_done:
+			else
+				mov r11d, dword [rsp + frame.wf]
+				cvtsi2ss xmm4, r11d
+				mov r11d, dword [rsp + frame.hf]
+				cvtsi2ss xmm5, r11d
+				movss xmm0, dword [r10 + 8]
+				movss xmm1, dword [r10 + 12]
+				mulss xmm0, xmm4
+				mulss xmm1, xmm5
+				mulss xmm0, xmm0
+				mulss xmm1, xmm1
+				addss xmm0, xmm1 // px2
+				movss xmm2, dword [r10 + 16]
+				movss xmm3, dword [r10 + 20]
+				mulss xmm2, xmm4
+				mulss xmm3, xmm5
+				mulss xmm2, xmm2
+				mulss xmm3, xmm3
+				addss xmm2, xmm3 // py2
+				ucomiss xmm0, xmm2
+				jb .x64_py_maj
+				movss dword [rsp + frame.pmax2], xmm0
+				movss dword [rsp + frame.pmin2], xmm2
+				mov r11d, dword [r10 + 8]
+				mov dword [rsp + frame.maj_du], r11d
+				mov r11d, dword [r10 + 12]
+				mov dword [rsp + frame.maj_dv], r11d
+				jmp .x64_jac_done
+				.x64_py_maj:
+				movss dword [rsp + frame.pmax2], xmm2
+				movss dword [rsp + frame.pmin2], xmm0
+				mov r11d, dword [r10 + 16]
+				mov dword [rsp + frame.maj_du], r11d
+				mov r11d, dword [r10 + 20]
+				mov dword [rsp + frame.maj_dv], r11d
+				.x64_jac_done:
+			end
+
+			// Compute N_taps = 1 (isotropic) or clamp(ceil(sqrt(pmax2 / pmin2)), 1, max_aniso)
+			t0:32 = 1
+			mem32[stack + frame.n_taps] = t0:32
+			if max_an:32 >u 1 then
+				if_arch aarch64
+					ldr s0, [sp, frame.pmax2]
+					ldr s1, [sp, frame.pmin2]
+					movi w10, 0x2B8CBCCC // 1e-12f
+					fmov s2, w10
+					fmaxnm s1, s1, s2
+					fdiv s0, s0, s1
+					fsqrt s0, s0
+					frintp s0, s0 // ceil(ratio)
+					fcvtzs w9, s0
+				else
+					movss xmm0, dword [rsp + frame.pmax2]
+					movss xmm1, dword [rsp + frame.pmin2]
+					movi r11d, 0x2B8CBCCC
+					movd xmm2, r11d
+					maxss xmm1, xmm2
+					divss xmm0, xmm1
+					sqrtss xmm0, xmm0
+					cvttss2si r10d, xmm0
+					cvtsi2ss xmm3, r10d
+					ucomiss xmm3, xmm0
+					jae .x64_ceil_ok
+					add r10d, 1
+					.x64_ceil_ok:
+				end
+				if t0:32 <s 1 then
+					t0:32 = 1
+				end
+				if t0:32 >u max_an:32 then
+					t0:32 = max_an:32
+				end
+				mem32[stack + frame.n_taps] = t0:32
+			end
+
+			// Effective squared footprint = pmax2 / (N * N) -> lod = 0.5 * log2(max(eff2, 1e-24))
+			if_arch aarch64
+				ldr s0, [sp, frame.pmax2]
+				ldr w10, [sp, frame.n_taps]
+				ucvtf s1, w10
+				fmul s1, s1, s1
+				fdiv s0, s0, s1
+				movi w10, 0x17A24260 // 1e-24f
+				fmov s2, w10
+				fmaxnm s0, s0, s2
+				fmov w9, s0
+			else
+				movss xmm0, dword [rsp + frame.pmax2]
+				mov r11d, dword [rsp + frame.n_taps]
+				cvtsi2ss xmm1, r11d
+				mulss xmm1, xmm1
+				divss xmm0, xmm1
+				movi r11d, 0x17A24260
+				movd xmm2, r11d
+				maxss xmm0, xmm2
+				movd r10d, xmm0
+			end
+			a0:32 = t0:32
+			invoke log2_f32_bits
+			t0:32 = r0:32
+			// lod = 0.5 * log2(eff2)
+			if_arch aarch64
+				fmov s0, w9
+				movi w10, 0x3F000000 // 0.5f
+				fmov s1, w10
+				fmul s0, s0, s1
+				fmov w9, s0
+			else
+				movd xmm0, r10d
+				movi r11d, 0x3F000000
+				movd xmm1, r11d
+				mulss xmm0, xmm1
+				movd r10d, xmm0
+			end
+			mem32[stack + frame.lod_b] = t0:32
+
+			// Isotropic fast path (N == 1): 1 call to _sample_at_lod!
+			t1:32 = mem32[stack + frame.n_taps]
+			if t1:32 <=u 1 then
+				a0 := td
+				a1 := uvg
+				a2:32 = t0:32
+				a3 := out
+				invoke _sample_at_lod
+				goto .done
+			end
+
+			// Anisotropic multi-tap loop: average N taps along major axis (maj_du, maj_dv)
+			t0:32 = 0
+			mem32[stack + frame.acc + 0] = t0:32
+			mem32[stack + frame.acc + 4] = t0:32
+			mem32[stack + frame.acc + 8] = t0:32
+			mem32[stack + frame.acc + 12] = t0:32
+			if_arch aarch64
+				ldr w10, [sp, frame.n_taps]
+				ucvtf s1, w10
+				movi w10, 0x3F800000 // 1.0f
+				fmov s0, w10
+				fdiv s0, s0, s1
+				str s0, [sp, frame.inv_n]
+			else
+				mov r11d, dword [rsp + frame.n_taps]
+				cvtsi2ss xmm1, r11d
+				movi r11d, 0x3F800000
+				movd xmm0, r11d
+				divss xmm0, xmm1
+				movss dword [rsp + frame.inv_n], xmm0
+			end
+
+			t0:32 = 0
+			mem32[stack + frame.tap_i] = t0:32
+			.aniso_lp:
+			t0:32 = mem32[stack + frame.tap_i]
+			t1:32 = mem32[stack + frame.n_taps]
+			if t0:32 >=u t1:32 then
+				goto .aniso_done
+			end
+			// t = ((tap_i + 0.5) * inv_n) - 0.5; tap_uv = (u + maj_du*t, v + maj_dv*t)
+			t0 := uvg
+			if_arch aarch64
+				ldr w10, [sp, frame.tap_i]
+				ucvtf s0, w10
+				movi w10, 0x3F000000 // 0.5f
+				fmov s1, w10
+				fadd s0, s0, s1
+				ldr s2, [sp, frame.inv_n]
+				fmul s0, s0, s2
+				fsub s0, s0, s1 // t
+				ldr s2, [x9, #0] // u
+				ldr s3, [sp, frame.maj_du]
+				fmadd s2, s3, s0, s2
+				str s2, [sp, frame.tap_uv + 0]
+				ldr s2, [x9, #4] // v
+				ldr s3, [sp, frame.maj_dv]
+				fmadd s2, s3, s0, s2
+				str s2, [sp, frame.tap_uv + 4]
+			else
+				mov r11d, dword [rsp + frame.tap_i]
+				cvtsi2ss xmm0, r11d
+				movi r11d, 0x3F000000
+				movd xmm1, r11d
+				addss xmm0, xmm1
+				mulss xmm0, dword [rsp + frame.inv_n]
+				subss xmm0, xmm1 // t
+				movss xmm2, dword [rsp + frame.maj_du]
+				mulss xmm2, xmm0
+				addss xmm2, dword [r10 + 0]
+				movss dword [rsp + frame.tap_uv + 0], xmm2
+				movss xmm3, dword [rsp + frame.maj_dv]
+				mulss xmm3, xmm0
+				addss xmm3, dword [r10 + 4]
+				movss dword [rsp + frame.tap_uv + 4], xmm3
+			end
+			a0 := td
+			addr_stack @a1, frame.tap_uv
+			a2:32 = mem32[stack + frame.lod_b]
+			addr_stack @a3, frame.tap
+			invoke _sample_at_lod
+			if_arch aarch64
+				add x10, sp, frame.acc
+				ldr q0, [x10]
+				add x11, sp, frame.tap
+				ldr q1, [x11]
+				fadd v0.4s, v0.4s, v1.4s
+				str q0, [x10]
+			else
+				movups xmm0, [rsp + frame.acc]
+				movups xmm1, [rsp + frame.tap]
+				addps xmm0, xmm1
+				movups [rsp + frame.acc], xmm0
+			end
+			t0:32 = mem32[stack + frame.tap_i]
+			t0:32 += 1
+			mem32[stack + frame.tap_i] = t0:32
+			goto .aniso_lp
+
+			.aniso_done:
+			t0 := out
+			if_arch aarch64
+				add x10, sp, frame.acc
+				ldr q0, [x10]
+				ldr w10, [sp, frame.inv_n]
+				dup v1.4s, w10
+				fmul v0.4s, v0.4s, v1.4s
+				str q0, [x9]
+			else
+				movups xmm0, [rsp + frame.acc]
+				movss xmm1, dword [rsp + frame.inv_n]
+				shufps xmm1, xmm1, 0
+				mulps xmm0, xmm1
 				movups [r10], xmm0
 			end
 			goto .done

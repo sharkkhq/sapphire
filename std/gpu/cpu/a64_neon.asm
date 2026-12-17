@@ -15,13 +15,14 @@ CF_MAX = 32
 //   [sp +   0.. 79]: saved x29, x30, x19..x26 (80 bytes; x25=uniforms, x26=bary_vals)
 //   [sp +  80.. 95]: lane bitmask vector {1, 2, 4, 8} (16 bytes)
 //   [sp +  96..127]: scratch area for uv_tmp / rgba_tmp / cn_tmp (32 bytes)
-//   [sp + 128..639]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
-// Total frame = 656 bytes (16-byte aligned).
+//   [sp + 96..143]:  48B scratch (u, v, du_dx, dv_dx, du_dy, dv_dy, out_rgba[4])
+//   [sp + 144..655]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
+// Total frame = 672 bytes (16-byte aligned).
 // Promoted virtual registers: shader v0..v15 live directly in caller-saved NEON v16..v31!
-A64_FRAME_SZ   = 656
+A64_FRAME_SZ   = 672
 A64_OFF_BITS   = 80
 A64_OFF_SCR    = 96
-A64_OFF_CF     = 128
+A64_OFF_CF     = 144
 
 // Lowerer context (56 bytes)
 struct NeonCtx, layout=c
@@ -2056,9 +2057,96 @@ lower:
 					goto .sts_lp
 
 				when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
-					// 4-lane masked call to [x23 + fn_sample2d](x19, slot, &uv, &rgba)
+					// 4-lane masked call to [x23 + fn_sample2d_lod](x19, slot, &uv_grad, &rgba)
 					a0 := ctx
 					invoke _emit_spill_all16
+					// Precompute 2x2 quad UV derivatives [du_dx, dv_dx, du_dy, dv_dy] into [sp + A64_OFF_SCR + 8..20]
+					// BEFORE the lane loop so dst aliasing s0/s1 cannot corrupt them!
+					// du_dx = s0[1] - s0[0] -> [sp + A64_OFF_SCR + 8]
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 2
+					t1:32 += 1
+					t1:32 <<= 10
+					movi @a1:32, 0xBD400000 | (20 << 5) | 0
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 12
+					movi @a1:32, 0xBD400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x1E213800 // fsub s0, s0, s1
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xBD000000 | (((A64_OFF_SCR + 8) >> 2) << 10) | (31 << 5) | 0
+					invoke _emit32
+					// dv_dx = s1[1] - s1[0] -> [sp + A64_OFF_SCR + 12]
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 2
+					t1:32 += 1
+					t1:32 <<= 10
+					movi @a1:32, 0xBD400000 | (20 << 5) | 0
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 12
+					movi @a1:32, 0xBD400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x1E213800 // fsub s0, s0, s1
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xBD000000 | (((A64_OFF_SCR + 12) >> 2) << 10) | (31 << 5) | 0
+					invoke _emit32
+					// du_dy = s0[2] - s0[0] -> [sp + A64_OFF_SCR + 16]
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 2
+					t1:32 += 2
+					t1:32 <<= 10
+					movi @a1:32, 0xBD400000 | (20 << 5) | 0
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 12
+					movi @a1:32, 0xBD400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x1E213800 // fsub s0, s0, s1
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xBD000000 | (((A64_OFF_SCR + 16) >> 2) << 10) | (31 << 5) | 0
+					invoke _emit32
+					// dv_dy = s1[2] - s1[0] -> [sp + A64_OFF_SCR + 20]
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 2
+					t1:32 += 2
+					t1:32 <<= 10
+					movi @a1:32, 0xBD400000 | (20 << 5) | 0
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 12
+					movi @a1:32, 0xBD400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x1E213800 // fsub s0, s0, s1
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xBD000000 | (((A64_OFF_SCR + 20) >> 2) << 10) | (31 << 5) | 0
+					invoke _emit32
+
 					t0:32 = 0
 					mem32[stack + frame.lane] = t0:32
 					.smp_lp:
@@ -2073,7 +2161,7 @@ lower:
 						end
 						goto .next_op
 					end
-					// tbz x21, #lane, +20 insns
+					// tbz x21, #lane, +20 insns (per-lane body stays EXACTLY 20 insns!)
 					t1:32 = t0:32
 					t1:32 <<= 19
 					movi @a1:32, 0x36000000 | (20 << 5) | 21
@@ -2105,7 +2193,7 @@ lower:
 					a0 := ctx
 					movi @a1:32, 0xB9000000 | (((A64_OFF_SCR + 4) >> 2) << 10) | (31 << 5) | 9
 					invoke _emit32
-					// x0=x19, w1=tex_slot, x2=sp+A64_OFF_SCR, x3=sp+A64_OFF_SCR+16
+					// x0=x19, w1=tex_slot, x2=sp+A64_OFF_SCR, x3=sp+A64_OFF_SCR+24
 					a0 := ctx
 					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
 					invoke _emit32
@@ -2120,20 +2208,20 @@ lower:
 					movi @a1:32, 0x910003E0 | (A64_OFF_SCR << 10) | 2
 					invoke _emit32
 					a0 := ctx
-					movi @a1:32, 0x910003E0 | ((A64_OFF_SCR + 16) << 10) | 3
+					movi @a1:32, 0x910003E0 | ((A64_OFF_SCR + 24) << 10) | 3
 					invoke _emit32
-					// ldr x9, [x23, #fn_sample2d]; blr x9
+					// ldr x9, [x23, #fn_sample2d_lod]; blr x9
 					a0 := ctx
-					movi @a1:32, 0xF9400000 | ((cabi.CpuShaderHelpers.fn_sample2d >> 3) << 10) | (23 << 5) | 9
+					movi @a1:32, 0xF9400000 | ((cabi.CpuShaderHelpers.fn_sample2d_lod >> 3) << 10) | (23 << 5) | 9
 					invoke _emit32
 					a0 := ctx
 					movi @a1:32, 0xD63F0000 | (9 << 5)
 					invoke _emit32
-					// Scatter 4 RGBA words from [sp + A64_OFF_SCR + 16..28] into dst+0..3 at lane
+					// Scatter 4 RGBA words from [sp + A64_OFF_SCR + 24..36] into dst+0..3 at lane
 					t0:32 = mem32[stack + frame.lane]
 					// R
 					a0 := ctx
-					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 16) >> 2) << 10) | (31 << 5) | 9
+					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 24) >> 2) << 10) | (31 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.lane]
 					t1:32 = mem32[stack + frame.dst_v]
@@ -2146,7 +2234,7 @@ lower:
 					invoke _emit32
 					// G
 					a0 := ctx
-					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 20) >> 2) << 10) | (31 << 5) | 9
+					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 28) >> 2) << 10) | (31 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.lane]
 					t1:32 = mem32[stack + frame.dst_v]
@@ -2160,7 +2248,7 @@ lower:
 					invoke _emit32
 					// B
 					a0 := ctx
-					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 24) >> 2) << 10) | (31 << 5) | 9
+					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 32) >> 2) << 10) | (31 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.lane]
 					t1:32 = mem32[stack + frame.dst_v]
@@ -2174,7 +2262,7 @@ lower:
 					invoke _emit32
 					// A
 					a0 := ctx
-					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 28) >> 2) << 10) | (31 << 5) | 9
+					movi @a1:32, 0xB9400000 | (((A64_OFF_SCR + 36) >> 2) << 10) | (31 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.lane]
 					t1:32 = mem32[stack + frame.dst_v]
