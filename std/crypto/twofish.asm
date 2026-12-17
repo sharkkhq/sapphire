@@ -1,4 +1,6 @@
 // std/crypto/twofish.asm — Layer 1: Schneier Twofish Block Cipher (128/192/256-bit keys)
+// Constant-time: zero secret-dependent branches, zero secret-indexed memory lookups,
+// register-only nibble-packed q0/q1 permutations, and zeroed stack locals on return.
 // Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
 // Regions: rodata, text
 
@@ -10,17 +12,17 @@ KEY_SIZE_128 = 16
 KEY_SIZE_192 = 24
 KEY_SIZE_256 = 32
 
-// ---- Twofish Expanded Key Schedule (4264 bytes, C layout) ----
+// ---- Twofish Expanded Key Schedule (184 bytes, C layout) ----
 struct TwofishKey, layout=c
 	k_words: u32 // +0     2 (128-bit), 3 (192-bit), or 4 (256-bit)
 	pad0: u32 // +4     alignment padding
 	rk: u32[40] // +8     40 round/whitening subkeys K0..K39
-	sbox: u32[1024] // +168   4 x 256 MDS-premultiplied key-dependent S-boxes
+	s_vec: u32[4] // +168   reversed RS key vector S_{k-1}..S_0
 end
-assert TwofishKey.SIZE == 4264
+assert TwofishKey.SIZE == 184
 assert TwofishKey.k_words == 0
 assert TwofishKey.rk == 8
-assert TwofishKey.sbox == 168
+assert TwofishKey.s_vec == 168
 
 // ============================================================================
 // Contracts
@@ -34,11 +36,11 @@ contract _gf_mul
 	stack_net 0
 end
 
-contract _mds_col
+contract _q_perm
 	inputs abi.arg0, abi.arg1
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 96
+	stack_max 0
 	stack_net 0
 end
 
@@ -46,7 +48,7 @@ contract _h_func
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 192
+	stack_max 112
 	stack_net 0
 end
 
@@ -55,7 +57,7 @@ contract init
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 368
+	stack_max 256
 	stack_net 0
 end
 
@@ -64,7 +66,7 @@ contract encrypt_block
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs none
 	clobbers abi.volatile_gp, flags
-	stack_max 128
+	stack_max 240
 	stack_net 0
 end
 
@@ -73,51 +75,15 @@ contract decrypt_block
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs none
 	clobbers abi.volatile_gp, flags
-	stack_max 128
+	stack_max 240
 	stack_net 0
 end
 
 // ============================================================================
-// Read-Only Tables
+// Read-Only Public Matrices (RS & MDS — indexed only by public loop counters)
 // ============================================================================
 
 region rodata, align=16
-
-_tf_q0:
-	byte 0xa9, 0x67, 0xb3, 0xe8, 0x04, 0xfd, 0xa3, 0x76, 0x9a, 0x92, 0x80, 0x78, 0xe4, 0xdd, 0xd1, 0x38
-	byte 0x0d, 0xc6, 0x35, 0x98, 0x18, 0xf7, 0xec, 0x6c, 0x43, 0x75, 0x37, 0x26, 0xfa, 0x13, 0x94, 0x48
-	byte 0xf2, 0xd0, 0x8b, 0x30, 0x84, 0x54, 0xdf, 0x23, 0x19, 0x5b, 0x3d, 0x59, 0xf3, 0xae, 0xa2, 0x82
-	byte 0x63, 0x01, 0x83, 0x2e, 0xd9, 0x51, 0x9b, 0x7c, 0xa6, 0xeb, 0xa5, 0xbe, 0x16, 0x0c, 0xe3, 0x61
-	byte 0xc0, 0x8c, 0x3a, 0xf5, 0x73, 0x2c, 0x25, 0x0b, 0xbb, 0x4e, 0x89, 0x6b, 0x53, 0x6a, 0xb4, 0xf1
-	byte 0xe1, 0xe6, 0xbd, 0x45, 0xe2, 0xf4, 0xb6, 0x66, 0xcc, 0x95, 0x03, 0x56, 0xd4, 0x1c, 0x1e, 0xd7
-	byte 0xfb, 0xc3, 0x8e, 0xb5, 0xe9, 0xcf, 0xbf, 0xba, 0xea, 0x77, 0x39, 0xaf, 0x33, 0xc9, 0x62, 0x71
-	byte 0x81, 0x79, 0x09, 0xad, 0x24, 0xcd, 0xf9, 0xd8, 0xe5, 0xc5, 0xb9, 0x4d, 0x44, 0x08, 0x86, 0xe7
-	byte 0xa1, 0x1d, 0xaa, 0xed, 0x06, 0x70, 0xb2, 0xd2, 0x41, 0x7b, 0xa0, 0x11, 0x31, 0xc2, 0x27, 0x90
-	byte 0x20, 0xf6, 0x60, 0xff, 0x96, 0x5c, 0xb1, 0xab, 0x9e, 0x9c, 0x52, 0x1b, 0x5f, 0x93, 0x0a, 0xef
-	byte 0x91, 0x85, 0x49, 0xee, 0x2d, 0x4f, 0x8f, 0x3b, 0x47, 0x87, 0x6d, 0x46, 0xd6, 0x3e, 0x69, 0x64
-	byte 0x2a, 0xce, 0xcb, 0x2f, 0xfc, 0x97, 0x05, 0x7a, 0xac, 0x7f, 0xd5, 0x1a, 0x4b, 0x0e, 0xa7, 0x5a
-	byte 0x28, 0x14, 0x3f, 0x29, 0x88, 0x3c, 0x4c, 0x02, 0xb8, 0xda, 0xb0, 0x17, 0x55, 0x1f, 0x8a, 0x7d
-	byte 0x57, 0xc7, 0x8d, 0x74, 0xb7, 0xc4, 0x9f, 0x72, 0x7e, 0x15, 0x22, 0x12, 0x58, 0x07, 0x99, 0x34
-	byte 0x6e, 0x50, 0xde, 0x68, 0x65, 0xbc, 0xdb, 0xf8, 0xc8, 0xa8, 0x2b, 0x40, 0xdc, 0xfe, 0x32, 0xa4
-	byte 0xca, 0x10, 0x21, 0xf0, 0xd3, 0x5d, 0x0f, 0x00, 0x6f, 0x9d, 0x36, 0x42, 0x4a, 0x5e, 0xc1, 0xe0
-
-_tf_q1:
-	byte 0x75, 0xf3, 0xc6, 0xf4, 0xdb, 0x7b, 0xfb, 0xc8, 0x4a, 0xd3, 0xe6, 0x6b, 0x45, 0x7d, 0xe8, 0x4b
-	byte 0xd6, 0x32, 0xd8, 0xfd, 0x37, 0x71, 0xf1, 0xe1, 0x30, 0x0f, 0xf8, 0x1b, 0x87, 0xfa, 0x06, 0x3f
-	byte 0x5e, 0xba, 0xae, 0x5b, 0x8a, 0x00, 0xbc, 0x9d, 0x6d, 0xc1, 0xb1, 0x0e, 0x80, 0x5d, 0xd2, 0xd5
-	byte 0xa0, 0x84, 0x07, 0x14, 0xb5, 0x90, 0x2c, 0xa3, 0xb2, 0x73, 0x4c, 0x54, 0x92, 0x74, 0x36, 0x51
-	byte 0x38, 0xb0, 0xbd, 0x5a, 0xfc, 0x60, 0x62, 0x96, 0x6c, 0x42, 0xf7, 0x10, 0x7c, 0x28, 0x27, 0x8c
-	byte 0x13, 0x95, 0x9c, 0xc7, 0x24, 0x46, 0x3b, 0x70, 0xca, 0xe3, 0x85, 0xcb, 0x11, 0xd0, 0x93, 0xb8
-	byte 0xa6, 0x83, 0x20, 0xff, 0x9f, 0x77, 0xc3, 0xcc, 0x03, 0x6f, 0x08, 0xbf, 0x40, 0xe7, 0x2b, 0xe2
-	byte 0x79, 0x0c, 0xaa, 0x82, 0x41, 0x3a, 0xea, 0xb9, 0xe4, 0x9a, 0xa4, 0x97, 0x7e, 0xda, 0x7a, 0x17
-	byte 0x66, 0x94, 0xa1, 0x1d, 0x3d, 0xf0, 0xde, 0xb3, 0x0b, 0x72, 0xa7, 0x1c, 0xef, 0xd1, 0x53, 0x3e
-	byte 0x8f, 0x33, 0x26, 0x5f, 0xec, 0x76, 0x2a, 0x49, 0x81, 0x88, 0xee, 0x21, 0xc4, 0x1a, 0xeb, 0xd9
-	byte 0xc5, 0x39, 0x99, 0xcd, 0xad, 0x31, 0x8b, 0x01, 0x18, 0x23, 0xdd, 0x1f, 0x4e, 0x2d, 0xf9, 0x48
-	byte 0x4f, 0xf2, 0x65, 0x8e, 0x78, 0x5c, 0x58, 0x19, 0x8d, 0xe5, 0x98, 0x57, 0x67, 0x7f, 0x05, 0x64
-	byte 0xaf, 0x63, 0xb6, 0xfe, 0xf5, 0xb7, 0x3c, 0xa5, 0xce, 0xe9, 0x68, 0x44, 0xe0, 0x4d, 0x43, 0x69
-	byte 0x29, 0x2e, 0xac, 0x15, 0x59, 0xa8, 0x0a, 0x9e, 0x6e, 0x47, 0xdf, 0x34, 0x35, 0x6a, 0xcf, 0xdc
-	byte 0x22, 0xc9, 0xc0, 0x9b, 0x89, 0xd4, 0xed, 0xab, 0x12, 0xa2, 0x0d, 0x52, 0xbb, 0x02, 0x2f, 0xa9
-	byte 0xd7, 0x61, 0x1e, 0xb4, 0x50, 0x04, 0xf6, 0xc2, 0x16, 0x25, 0x86, 0x56, 0x55, 0x09, 0xbe, 0x91
 
 _tf_rs:
 	byte 0x01, 0xa4, 0x55, 0x87, 0x5a, 0x58, 0xdb, 0x9e
@@ -139,29 +105,33 @@ end
 
 region text, align=16
 
-// Internal: _gf_mul(a: u8, b: u8, poly_low8: u8): u8
+// Internal: _gf_mul(a: u8, b: u8, poly_low8: u8): u8 (branchless constant-time)
 align 4
 _gf_mul:
 	do
 		let a_in @ abi.arg0, b_in @ abi.arg1, poly @ abi.arg2
-		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, cnt @ abi.arg3
-		let acc @ abi.t1
-		// Use a_in, b_in directly; avoid clobbering a_in via rv on aapcs64
+		let rv @ abi.ret0, t0 @ abi.t0, acc @ abi.t1, cnt @ abi.arg3
+		a_in &= 0xff
+		b_in &= 0xff
+		poly &= 0xff
 		acc = 0
 		cnt = 8
 		while cnt ~= 0 do
+			// acc ^= a_in & (0 - (b_in & 1))
 			t0 := b_in
 			t0 &= 1
-			if t0 ~= 0 then
-				acc ^= a_in
-			end
+			t0 = -t0
+			t0 &= a_in
+			acc ^= t0
+			// a_in = ((a_in << 1) & 0xff) ^ (poly & (0 - ((a_in >> 7) & 1)))
 			t0 := a_in
-			t0 &= 0x80
+			t0 >>= 7
+			t0 &= 1
+			t0 = -t0
+			t0 &= poly
 			a_in <<= 1
 			a_in &= 0xff
-			if t0 ~= 0 then
-				a_in ^= poly
-			end
+			a_in ^= t0
 			b_in >>= 1
 			cnt -= 1
 		end
@@ -169,59 +139,242 @@ _gf_mul:
 		ret
 	end
 
-// Internal: _mds_col(col: u64 (0..3), y: u8): u32
+// Internal: _q_perm(x: u8, sel: u64): u8 (sel=0 -> q0, sel=1 -> q1)
+// Register-only 4x4-bit nibble-packed permutation (zero memory accesses).
 align 4
-_mds_col:
+_q_perm:
 	do
-		let col_in @ abi.arg0, y_in @ abi.arg1
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let rv @ abi.ret0, t0 @ abi.t0
-		let col_s @ abi.s0, y_s @ abi.s1, res_s @ abi.s2, row_s @ abi.s3, mds_p @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			col_s := col_in
-			y_s := y_in
-			addr.near @mds_p, _tf_mds
-			res_s = 0
-			row_s = 0
-			while row_s <u 4 do
-				t0 := row_s
-				t0 <<= 2
-				t0 += col_s
-				a0 = mem8[mds_p + t0]
-				a1 := y_s
-				a2 = 0x69
-				invoke _gf_mul
-				// Shift byte into position (row_s * 8)
-				t0 := row_s
-				if t0 == 1 then
-					rv <<= 8
-				end
-				if t0 == 2 then
-					rv <<= 16
-				end
-				if t0 == 3 then
-					rv <<= 24
-				end
-				res_s |= rv
-				row_s += 1
-			end
-			rv := res_s
+		let x_in @ abi.arg0, sel @ abi.arg1
+		let a @ abi.arg2, b @ abi.arg3
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		a := x_in
+		a >>= 4
+		a &= 0xf
+		b := x_in
+		b &= 0xf
+
+		// Round 1: a1 = a ^ b; b1 = a ^ ror4(b, 1) ^ ((a << 3) & 0xf)
+		t0 := b
+		t0 >>= 1
+		t1 := b
+		t1 <<= 3
+		t0 |= t1
+		t1 := a
+		t1 <<= 3
+		t0 ^= t1
+		t0 ^= a
+		t0 &= 0xf
+		a ^= b
+		b := t0
+
+		// Nibble tables t0, t1 packed into 64-bit immediates
+		// Extract a2 = (T0 >> (a * 4)) & 0xf via 4-bit CT barrel shift
+		if sel == 0 then
+			movi @t0, 0x4ace95b023f6d718
+		else
+			movi @t0, 0x5ca04913e67fdb82
 		end
+		x_in := a
+		x_in >>= 3
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 32
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in >>= 2
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 16
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in >>= 1
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 8
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 4
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		a := t0
+		a &= 0xf
+
+		// Extract b2 = (T1 >> (b * 4)) & 0xf via 4-bit CT barrel shift
+		if sel == 0 then
+			movi @t0, 0xd9076a4f53218bce
+		else
+			movi @t0, 0x809f5ad673c4b2e1
+		end
+		x_in := b
+		x_in >>= 3
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 32
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in >>= 2
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 16
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in >>= 1
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 8
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 4
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		b := t0
+		b &= 0xf
+
+		// Round 2: a3 = a2 ^ b2; b3 = a2 ^ ror4(b2, 1) ^ ((a2 << 3) & 0xf)
+		t0 := b
+		t0 >>= 1
+		t1 := b
+		t1 <<= 3
+		t0 |= t1
+		t1 := a
+		t1 <<= 3
+		t0 ^= t1
+		t0 ^= a
+		t0 &= 0xf
+		a ^= b
+		b := t0
+
+		// Extract a4 = (T2 >> (a * 4)) & 0xf via 4-bit CT barrel shift
+		if sel == 0 then
+			movi @t0, 0x17423f8c09d6e5ab
+		else
+			movi @t0, 0xf3b28de0a96157c4
+		end
+		x_in := a
+		x_in >>= 3
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 32
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in >>= 2
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 16
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in >>= 1
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 8
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := a
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 4
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		a := t0
+		a &= 0xf
+
+		// Extract b4 = (T3 >> (b * 4)) & 0xf via 4-bit CT barrel shift
+		if sel == 0 then
+			movi @t0, 0xac5803b9e6214f7d
+		else
+			movi @t0, 0xa802f746ed3c159b
+		end
+		x_in := b
+		x_in >>= 3
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 32
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in >>= 2
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 16
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in >>= 1
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 8
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		x_in := b
+		x_in &= 1
+		x_in = -x_in
+		t1 := t0
+		t1 >>= 4
+		t1 ^= t0
+		t1 &= x_in
+		t0 ^= t1
+		t0 &= 0xf
+
+		t0 <<= 4
+		t0 |= a
+		rv := t0
 		ret
 	end
 
 // Internal: _h_func(x: u32, L: *const u32, k_words: u64): u32
+// Also computes g(X) = h(X, S, k_words) on the fly with zero secret-indexed lookups.
 align 4
 _h_func:
 	do
 		let x_in @ abi.arg0, l_in @ abi.arg1, k_in @ abi.arg2
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let l_s @ abi.s0, q0_p @ abi.s1, q1_p @ abi.s2, acc_s @ abi.s3, idx_s @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(yb: u8[4]), align 16
+		let l_s @ abi.s0, k_s @ abi.s1, acc_s @ abi.s2, col_s @ abi.s3, row_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(yb: u8[8]), align 16
 			l_s := l_in
-			addr.near @q0_p, _tf_q0
-			addr.near @q1_p, _tf_q1
+			k_s := k_in
 
 			// Unpack x into yb[0..3]
 			t0 := x_in
@@ -240,114 +393,166 @@ _h_func:
 			t0 &= 0xff
 			mem8[stack + frame.yb + 3] = t0
 
-			if k_in == 4 then
-				t0 = mem8[stack + frame.yb + 0]
-				t0 = mem8[q1_p + t0]
+			if k_s == 4 then
+				a0 = mem8[stack + frame.yb + 0]
+				a1 = 1
+				invoke _q_perm
 				t1 = mem8[l_s + 12]
-				t0 ^= t1
-				mem8[stack + frame.yb + 0] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 0] = rv
 
-				t0 = mem8[stack + frame.yb + 1]
-				t0 = mem8[q0_p + t0]
+				a0 = mem8[stack + frame.yb + 1]
+				a1 = 0
+				invoke _q_perm
 				t1 = mem8[l_s + 13]
-				t0 ^= t1
-				mem8[stack + frame.yb + 1] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 1] = rv
 
-				t0 = mem8[stack + frame.yb + 2]
-				t0 = mem8[q0_p + t0]
+				a0 = mem8[stack + frame.yb + 2]
+				a1 = 0
+				invoke _q_perm
 				t1 = mem8[l_s + 14]
-				t0 ^= t1
-				mem8[stack + frame.yb + 2] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 2] = rv
 
-				t0 = mem8[stack + frame.yb + 3]
-				t0 = mem8[q1_p + t0]
+				a0 = mem8[stack + frame.yb + 3]
+				a1 = 1
+				invoke _q_perm
 				t1 = mem8[l_s + 15]
-				t0 ^= t1
-				mem8[stack + frame.yb + 3] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 3] = rv
 			end
 
-			if k_in >=u 3 then
-				t0 = mem8[stack + frame.yb + 0]
-				t0 = mem8[q1_p + t0]
+			if k_s >=u 3 then
+				a0 = mem8[stack + frame.yb + 0]
+				a1 = 1
+				invoke _q_perm
 				t1 = mem8[l_s + 8]
-				t0 ^= t1
-				mem8[stack + frame.yb + 0] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 0] = rv
 
-				t0 = mem8[stack + frame.yb + 1]
-				t0 = mem8[q1_p + t0]
+				a0 = mem8[stack + frame.yb + 1]
+				a1 = 1
+				invoke _q_perm
 				t1 = mem8[l_s + 9]
-				t0 ^= t1
-				mem8[stack + frame.yb + 1] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 1] = rv
 
-				t0 = mem8[stack + frame.yb + 2]
-				t0 = mem8[q0_p + t0]
+				a0 = mem8[stack + frame.yb + 2]
+				a1 = 0
+				invoke _q_perm
 				t1 = mem8[l_s + 10]
-				t0 ^= t1
-				mem8[stack + frame.yb + 2] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 2] = rv
 
-				t0 = mem8[stack + frame.yb + 3]
-				t0 = mem8[q0_p + t0]
+				a0 = mem8[stack + frame.yb + 3]
+				a1 = 0
+				invoke _q_perm
 				t1 = mem8[l_s + 11]
-				t0 ^= t1
-				mem8[stack + frame.yb + 3] = t0
+				rv ^= t1
+				mem8[stack + frame.yb + 3] = rv
 			end
 
 			// Stage 2 & 1 & final q-box
 			// y0 = q1[q0[q0[y0] ^ L1_0] ^ L0_0]
-			t0 = mem8[stack + frame.yb + 0]
-			t0 = mem8[q0_p + t0]
+			a0 = mem8[stack + frame.yb + 0]
+			a1 = 0
+			invoke _q_perm
 			t1 = mem8[l_s + 4]
-			t0 ^= t1
-			t0 = mem8[q0_p + t0]
+			a0 := rv
+			a0 ^= t1
+			a1 = 0
+			invoke _q_perm
 			t1 = mem8[l_s + 0]
-			t0 ^= t1
-			t0 = mem8[q1_p + t0]
-			mem8[stack + frame.yb + 0] = t0
+			a0 := rv
+			a0 ^= t1
+			a1 = 1
+			invoke _q_perm
+			mem8[stack + frame.yb + 0] = rv
 
 			// y1 = q0[q0[q1[y1] ^ L1_1] ^ L0_1]
-			t0 = mem8[stack + frame.yb + 1]
-			t0 = mem8[q1_p + t0]
+			a0 = mem8[stack + frame.yb + 1]
+			a1 = 1
+			invoke _q_perm
 			t1 = mem8[l_s + 5]
-			t0 ^= t1
-			t0 = mem8[q0_p + t0]
+			a0 := rv
+			a0 ^= t1
+			a1 = 0
+			invoke _q_perm
 			t1 = mem8[l_s + 1]
-			t0 ^= t1
-			t0 = mem8[q0_p + t0]
-			mem8[stack + frame.yb + 1] = t0
+			a0 := rv
+			a0 ^= t1
+			a1 = 0
+			invoke _q_perm
+			mem8[stack + frame.yb + 1] = rv
 
 			// y2 = q1[q1[q0[y2] ^ L1_2] ^ L0_2]
-			t0 = mem8[stack + frame.yb + 2]
-			t0 = mem8[q0_p + t0]
+			a0 = mem8[stack + frame.yb + 2]
+			a1 = 0
+			invoke _q_perm
 			t1 = mem8[l_s + 6]
-			t0 ^= t1
-			t0 = mem8[q1_p + t0]
+			a0 := rv
+			a0 ^= t1
+			a1 = 1
+			invoke _q_perm
 			t1 = mem8[l_s + 2]
-			t0 ^= t1
-			t0 = mem8[q1_p + t0]
-			mem8[stack + frame.yb + 2] = t0
+			a0 := rv
+			a0 ^= t1
+			a1 = 1
+			invoke _q_perm
+			mem8[stack + frame.yb + 2] = rv
 
 			// y3 = q0[q1[q1[y3] ^ L1_3] ^ L0_3]
-			t0 = mem8[stack + frame.yb + 3]
-			t0 = mem8[q1_p + t0]
+			a0 = mem8[stack + frame.yb + 3]
+			a1 = 1
+			invoke _q_perm
 			t1 = mem8[l_s + 7]
-			t0 ^= t1
-			t0 = mem8[q1_p + t0]
+			a0 := rv
+			a0 ^= t1
+			a1 = 1
+			invoke _q_perm
 			t1 = mem8[l_s + 3]
-			t0 ^= t1
-			t0 = mem8[q0_p + t0]
-			mem8[stack + frame.yb + 3] = t0
+			a0 := rv
+			a0 ^= t1
+			a1 = 0
+			invoke _q_perm
+			mem8[stack + frame.yb + 3] = rv
 
-			// MDS multiply
+			// Branchless MDS matrix multiply (reuse l_s for _tf_mds pointer)
+			addr.near @l_s, _tf_mds
 			acc_s = 0
-			idx_s = 0
-			while idx_s <u 4 do
+			col_s = 0
+			while col_s <u 4 do
 				addr_stack @t0, frame.yb
-				a1 = mem8[t0 + idx_s]
-				a0 := idx_s
-				invoke _mds_col
-				acc_s ^= rv
-				idx_s += 1
+				k_s = mem8[t0 + col_s]
+				row_s = 0
+				while row_s <u 4 do
+					t0 := row_s
+					t0 <<= 2
+					t0 += col_s
+					a0 = mem8[l_s + t0]
+					a1 := k_s
+					a2 = 0x69
+					invoke _gf_mul
+					// Shift byte into position (row_s * 8; row_s is public 0..3)
+					if row_s == 1 then
+						rv <<= 8
+					end
+					if row_s == 2 then
+						rv <<= 16
+					end
+					if row_s == 3 then
+						rv <<= 24
+					end
+					acc_s ^= rv
+					row_s += 1
+				end
+				col_s += 1
 			end
+
+			// Zero stack locals before return
+			t0 = 0
+			mem64[stack + frame.yb] = t0
 			rv := acc_s
 		end
 		ret
@@ -377,7 +582,7 @@ init:
 				end
 			end
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(me: u32[4], mo: u32[4], s_vec: u32[4], q0_p: u64, q1_p: u64, row_v: u64, col_v: u64, acc_v: u64, a_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(me: u32[4], mo: u32[4], row_v: u64, acc_v: u64, a_v: u64), align 16
 			ks := ks_in
 			key_s := key_in
 			kw := klen_in
@@ -385,6 +590,12 @@ init:
 			mem32[ks + TwofishKey.k_words] = kw:32
 			t0 = 0
 			mem32[ks + 4] = t0:32
+			mem64[ks + TwofishKey.s_vec + 0] = t0
+			mem64[ks + TwofishKey.s_vec + 8] = t0
+			mem64[stack + frame.me + 0] = t0
+			mem64[stack + frame.me + 8] = t0
+			mem64[stack + frame.mo + 0] = t0
+			mem64[stack + frame.mo + 8] = t0
 
 			// Split key into Me (even 32-bit words) and Mo (odd 32-bit words)
 			i_s = 0
@@ -404,7 +615,7 @@ init:
 				i_s += 1
 			end
 
-			// Compute S vector via RS matrix (stored in reverse order: s_vec[k-1-i] = S_i)
+			// Compute S vector via RS matrix directly into TwofishKey.s_vec (reverse order)
 			i_s = 0
 			while i_s <u kw do
 				t0 = 0
@@ -412,7 +623,6 @@ init:
 				while t0 <u 4 do
 					t1 = 0
 					mem64[stack + frame.acc_v] = t1
-					mem64[stack + frame.col_v] = t1
 					j_s = 0
 					while j_s <u 8 do
 						// RS[row][col] * key[8*i + col] in GF(2^8, 0x14d)
@@ -436,16 +646,16 @@ init:
 						j_s += 1
 					end
 
-					// Store byte into s_vec[(kw - 1 - i_s)*4 + row]
+					// Store byte into ks.s_vec[(kw - 1 - i_s)*4 + row]
 					t0 := kw
 					t0 -= 1
 					t0 -= i_s
 					t0 <<= 2
 					t1 = mem64[stack + frame.row_v]
 					t0 += t1
-					addr_stack @a0, frame.s_vec
+					t0 += TwofishKey.s_vec
 					t1 = mem64[stack + frame.acc_v]
-					mem8[a0 + t0] = t1
+					mem8[ks + t0] = t1
 
 					t0 = mem64[stack + frame.row_v]
 					t0 += 1
@@ -505,140 +715,15 @@ init:
 				i_s += 1
 			end
 
-			// Precompute 4 x 256 MDS-combined S-boxes
-			addr.near @t0, _tf_q0
-			mem64[stack + frame.q0_p] = t0
-			addr.near @t0, _tf_q1
-			mem64[stack + frame.q1_p] = t0
-
-			i_s = 0
-			while i_s <u 256 do
-				// Column 0
-				t0 := i_s
-				addr_stack @a1, frame.s_vec
-				if kw == 4 then
-					a0 = mem64[stack + frame.q1_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 12]
-					t0 ^= t1
-				end
-				if kw >=u 3 then
-					a0 = mem64[stack + frame.q1_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 8]
-					t0 ^= t1
-				end
-				a0 = mem64[stack + frame.q0_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 4]
-				t0 ^= t1
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 0]
-				t0 ^= t1
-				a0 = mem64[stack + frame.q1_p]
-				a1 = mem8[a0 + t0]
-				a0 = 0
-				invoke _mds_col
-				j_s := i_s
-				j_s <<= 2
-				j_s += TwofishKey.sbox
-				mem32[ks + j_s] = rv:32
-
-				// Column 1
-				t0 := i_s
-				addr_stack @a1, frame.s_vec
-				if kw == 4 then
-					a0 = mem64[stack + frame.q0_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 13]
-					t0 ^= t1
-				end
-				if kw >=u 3 then
-					a0 = mem64[stack + frame.q1_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 9]
-					t0 ^= t1
-				end
-				a0 = mem64[stack + frame.q1_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 5]
-				t0 ^= t1
-				a0 = mem64[stack + frame.q0_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 1]
-				t0 ^= t1
-				a1 = mem8[a0 + t0]
-				a0 = 1
-				invoke _mds_col
-				j_s := i_s
-				j_s <<= 2
-				j_s += TwofishKey.sbox + 1024
-				mem32[ks + j_s] = rv:32
-
-				// Column 2
-				t0 := i_s
-				addr_stack @a1, frame.s_vec
-				if kw == 4 then
-					a0 = mem64[stack + frame.q0_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 14]
-					t0 ^= t1
-				end
-				if kw >=u 3 then
-					a0 = mem64[stack + frame.q0_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 10]
-					t0 ^= t1
-				end
-				a0 = mem64[stack + frame.q0_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 6]
-				t0 ^= t1
-				a0 = mem64[stack + frame.q1_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 2]
-				t0 ^= t1
-				a1 = mem8[a0 + t0]
-				a0 = 2
-				invoke _mds_col
-				j_s := i_s
-				j_s <<= 2
-				j_s += TwofishKey.sbox + 2048
-				mem32[ks + j_s] = rv:32
-
-				// Column 3
-				t0 := i_s
-				addr_stack @a1, frame.s_vec
-				if kw == 4 then
-					a0 = mem64[stack + frame.q1_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 15]
-					t0 ^= t1
-				end
-				if kw >=u 3 then
-					a0 = mem64[stack + frame.q0_p]
-					t0 = mem8[a0 + t0]
-					t1 = mem8[a1 + 11]
-					t0 ^= t1
-				end
-				a0 = mem64[stack + frame.q1_p]
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 7]
-				t0 ^= t1
-				t0 = mem8[a0 + t0]
-				t1 = mem8[a1 + 3]
-				t0 ^= t1
-				a0 = mem64[stack + frame.q0_p]
-				a1 = mem8[a0 + t0]
-				a0 = 3
-				invoke _mds_col
-				j_s := i_s
-				j_s <<= 2
-				j_s += TwofishKey.sbox + 3072
-				mem32[ks + j_s] = rv:32
-
-				i_s += 1
-			end
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.me + 0] = t0
+			mem64[stack + frame.me + 8] = t0
+			mem64[stack + frame.mo + 0] = t0
+			mem64[stack + frame.mo + 8] = t0
+			mem64[stack + frame.row_v] = t0
+			mem64[stack + frame.acc_v] = t0
+			mem64[stack + frame.a_v] = t0
 
 			rv = 1
 		end
@@ -651,105 +736,62 @@ encrypt_block:
 	do
 		let ks_in @ abi.arg0, in_p @ abi.arg1, out_p @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-		let sb @ abi.s0, r_0 @ abi.s1, r_1 @ abi.s2, r_2 @ abi.s3, r_3 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ks_s: u64, out_s: u64, rnd: u64, f0: u64), align 16
-			mem64[stack + frame.ks_s] = ks_in
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ks @ abi.s0, r_0 @ abi.s1, r_1 @ abi.s2, r_2 @ abi.s3, r_3 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_s: u64, rnd: u64, t0_v: u64, f0: u64), align 16
+			ks := ks_in
 			mem64[stack + frame.out_s] = out_p
-			sb := ks_in
-			sb += TwofishKey.sbox
 
 			// Load + input whitening (K0..K3)
 			r_0 = mem32[in_p + 0]
-			t0 = mem32[ks_in + TwofishKey.rk + 0]
+			t0 = mem32[ks + TwofishKey.rk + 0]
 			r_0:32 ^= t0:32
 			r_1 = mem32[in_p + 4]
-			t0 = mem32[ks_in + TwofishKey.rk + 4]
+			t0 = mem32[ks + TwofishKey.rk + 4]
 			r_1:32 ^= t0:32
 			r_2 = mem32[in_p + 8]
-			t0 = mem32[ks_in + TwofishKey.rk + 8]
+			t0 = mem32[ks + TwofishKey.rk + 8]
 			r_2:32 ^= t0:32
 			r_3 = mem32[in_p + 12]
-			t0 = mem32[ks_in + TwofishKey.rk + 12]
+			t0 = mem32[ks + TwofishKey.rk + 12]
 			r_3:32 ^= t0:32
 
 			t0 = 0
 			mem64[stack + frame.rnd] = t0
 			while t0 <u 16 do
-				// T0 = g(r_0) in a0
-				t1 := r_0
-				t1 &= 0xff
-				t1 <<= 2
-				a0 = mem32[sb + t1]
+				// T0 = g(r_0) = h(r_0, s_vec, k_words)
+				a0:32 := r_0:32
+				a1 := ks
+				a1 += TwofishKey.s_vec
+				a2 = mem32[ks + TwofishKey.k_words]
+				invoke _h_func
+				mem64[stack + frame.t0_v] = rv
 
-				t1 := r_0
-				t1 >>= 8
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 1024
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				t1 := r_0
-				t1 >>= 16
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 2048
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				t1 := r_0
-				t1 >>= 24
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 3072
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				// T1 = g(rol32(r_1, 8)) in a1
-				// rol32(r_1, 8) bytes are (b3, b0, b1, b2)
-				t1 := r_1
-				t1 >>= 24
-				t1 &= 0xff
-				t1 <<= 2
-				a1 = mem32[sb + t1]
-
-				t1 := r_1
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 1024
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
-
-				t1 := r_1
-				t1 >>= 8
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 2048
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
-
-				t1 := r_1
-				t1 >>= 16
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 3072
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
+				// T1 = g(rol32(r_1, 8)) = h(rol32(r_1, 8), s_vec, k_words)
+				a0:32 := r_1:32
+				t1:32 := r_1:32
+				a0:32 <<= 8
+				t1:32 >>= 24
+				a0:32 |= t1:32
+				a1 := ks
+				a1 += TwofishKey.s_vec
+				a2 = mem32[ks + TwofishKey.k_words]
+				invoke _h_func
+				a1:32 := rv:32
+				a0 = mem64[stack + frame.t0_v]
 
 				// F0 = T0 + T1 + K[2r+8], F1 = T0 + 2*T1 + K[2r+9]
-				a2 = mem64[stack + frame.ks_s]
 				t0 = mem64[stack + frame.rnd]
 				t1 := t0
 				t1 <<= 3
 				t1 += TwofishKey.rk + 32
-				a3 = mem32[a2 + t1]
+				a3 = mem32[ks + t1]
 				a3:32 += a0:32
 				a3:32 += a1:32
 				mem64[stack + frame.f0] = a3
 
 				t1 += 4
-				a3 = mem32[a2 + t1]
+				a3 = mem32[ks + t1]
 				a3:32 += a0:32
 				a1:32 <<= 1
 				a3:32 += a1:32
@@ -783,24 +825,30 @@ encrypt_block:
 			end
 
 			// Undo last swap + output whitening (K4..K7)
-			a2 = mem64[stack + frame.ks_s]
 			a3 = mem64[stack + frame.out_s]
 
-			t0 = mem32[a2 + TwofishKey.rk + 16]
+			t0 = mem32[ks + TwofishKey.rk + 16]
 			r_2:32 ^= t0:32
 			mem32[a3 + 0] = r_2:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 20]
+			t0 = mem32[ks + TwofishKey.rk + 20]
 			r_3:32 ^= t0:32
 			mem32[a3 + 4] = r_3:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 24]
+			t0 = mem32[ks + TwofishKey.rk + 24]
 			r_0:32 ^= t0:32
 			mem32[a3 + 8] = r_0:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 28]
+			t0 = mem32[ks + TwofishKey.rk + 28]
 			r_1:32 ^= t0:32
 			mem32[a3 + 12] = r_1:32
+
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.out_s] = t0
+			mem64[stack + frame.rnd] = t0
+			mem64[stack + frame.t0_v] = t0
+			mem64[stack + frame.f0] = t0
 		end
 		ret
 	end
@@ -811,26 +859,24 @@ decrypt_block:
 	do
 		let ks_in @ abi.arg0, in_p @ abi.arg1, out_p @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-		let sb @ abi.s0, r_0 @ abi.s1, r_1 @ abi.s2, r_2 @ abi.s3, r_3 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ks_s: u64, out_s: u64, rnd: u64, f0: u64), align 16
-			mem64[stack + frame.ks_s] = ks_in
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ks @ abi.s0, r_0 @ abi.s1, r_1 @ abi.s2, r_2 @ abi.s3, r_3 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_s: u64, rnd: u64, t0_v: u64, f0: u64), align 16
+			ks := ks_in
 			mem64[stack + frame.out_s] = out_p
-			sb := ks_in
-			sb += TwofishKey.sbox
 
 			// Load + input whitening (K4..K7)
 			r_0 = mem32[in_p + 0]
-			t0 = mem32[ks_in + TwofishKey.rk + 16]
+			t0 = mem32[ks + TwofishKey.rk + 16]
 			r_0:32 ^= t0:32
 			r_1 = mem32[in_p + 4]
-			t0 = mem32[ks_in + TwofishKey.rk + 20]
+			t0 = mem32[ks + TwofishKey.rk + 20]
 			r_1:32 ^= t0:32
 			r_2 = mem32[in_p + 8]
-			t0 = mem32[ks_in + TwofishKey.rk + 24]
+			t0 = mem32[ks + TwofishKey.rk + 24]
 			r_2:32 ^= t0:32
 			r_3 = mem32[in_p + 12]
-			t0 = mem32[ks_in + TwofishKey.rk + 28]
+			t0 = mem32[ks + TwofishKey.rk + 28]
 			r_3:32 ^= t0:32
 
 			t0 = 16
@@ -839,79 +885,39 @@ decrypt_block:
 				t0 -= 1
 				mem64[stack + frame.rnd] = t0
 
-				// T0 = g(r_0) in a0
-				t1 := r_0
-				t1 &= 0xff
-				t1 <<= 2
-				a0 = mem32[sb + t1]
+				// T0 = g(r_0) = h(r_0, s_vec, k_words)
+				a0:32 := r_0:32
+				a1 := ks
+				a1 += TwofishKey.s_vec
+				a2 = mem32[ks + TwofishKey.k_words]
+				invoke _h_func
+				mem64[stack + frame.t0_v] = rv
 
-				t1 := r_0
-				t1 >>= 8
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 1024
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				t1 := r_0
-				t1 >>= 16
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 2048
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				t1 := r_0
-				t1 >>= 24
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 3072
-				a1 = mem32[sb + t1]
-				a0:32 ^= a1:32
-
-				// T1 = g(rol32(r_1, 8)) in a1
-				t1 := r_1
-				t1 >>= 24
-				t1 &= 0xff
-				t1 <<= 2
-				a1 = mem32[sb + t1]
-
-				t1 := r_1
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 1024
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
-
-				t1 := r_1
-				t1 >>= 8
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 2048
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
-
-				t1 := r_1
-				t1 >>= 16
-				t1 &= 0xff
-				t1 <<= 2
-				t1 += 3072
-				a2 = mem32[sb + t1]
-				a1:32 ^= a2:32
+				// T1 = g(rol32(r_1, 8)) = h(rol32(r_1, 8), s_vec, k_words)
+				a0:32 := r_1:32
+				t1:32 := r_1:32
+				a0:32 <<= 8
+				t1:32 >>= 24
+				a0:32 |= t1:32
+				a1 := ks
+				a1 += TwofishKey.s_vec
+				a2 = mem32[ks + TwofishKey.k_words]
+				invoke _h_func
+				a1:32 := rv:32
+				a0 = mem64[stack + frame.t0_v]
 
 				// F0 = T0 + T1 + K[2r+8], F1 = T0 + 2*T1 + K[2r+9]
-				a2 = mem64[stack + frame.ks_s]
 				t0 = mem64[stack + frame.rnd]
 				t1 := t0
 				t1 <<= 3
 				t1 += TwofishKey.rk + 32
-				a3 = mem32[a2 + t1]
+				a3 = mem32[ks + t1]
 				a3:32 += a0:32
 				a3:32 += a1:32
 				mem64[stack + frame.f0] = a3
 
 				t1 += 4
-				a3 = mem32[a2 + t1]
+				a3 = mem32[ks + t1]
 				a3:32 += a0:32
 				a1:32 <<= 1
 				a3:32 += a1:32
@@ -943,24 +949,30 @@ decrypt_block:
 			end
 
 			// Undo last swap + output whitening (K0..K3)
-			a2 = mem64[stack + frame.ks_s]
 			a3 = mem64[stack + frame.out_s]
 
-			t0 = mem32[a2 + TwofishKey.rk + 0]
+			t0 = mem32[ks + TwofishKey.rk + 0]
 			r_2:32 ^= t0:32
 			mem32[a3 + 0] = r_2:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 4]
+			t0 = mem32[ks + TwofishKey.rk + 4]
 			r_3:32 ^= t0:32
 			mem32[a3 + 4] = r_3:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 8]
+			t0 = mem32[ks + TwofishKey.rk + 8]
 			r_0:32 ^= t0:32
 			mem32[a3 + 8] = r_0:32
 
-			t0 = mem32[a2 + TwofishKey.rk + 12]
+			t0 = mem32[ks + TwofishKey.rk + 12]
 			r_1:32 ^= t0:32
 			mem32[a3 + 12] = r_1:32
+
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.out_s] = t0
+			mem64[stack + frame.rnd] = t0
+			mem64[stack + frame.t0_v] = t0
+			mem64[stack + frame.f0] = t0
 		end
 		ret
 	end

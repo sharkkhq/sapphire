@@ -1,4 +1,6 @@
 // std/crypto/kuznyechik.asm — Layer 1: GOST R 34.12-2015 / RFC 7801 Kuznyechik (256-bit key, 128-bit block)
+// Constant-time: branchless _gf_mul, single-pass batched 16-way 32-u64 scan over _pi/_pi_inv,
+// and zeroed stack locals on return.
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
 // Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
 // Regions: rodata, text
@@ -48,8 +50,16 @@ end
 contract _gf_mul
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _sbox16_ct
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -120,35 +130,130 @@ end
 
 region text, align=16
 
-// GF(2^8) multiply modulo x^8 + x^7 + x^6 + x + 1 (0x1C3)
+// GF(2^8) multiply modulo x^8 + x^7 + x^6 + x + 1 (0x1C3) — branchless constant-time
 _gf_mul:
 	do
-		let x @ abi.arg0, y @ abi.arg1, cnt @ abi.arg2
+		let x @ abi.arg0, y @ abi.arg1, cnt @ abi.arg2, poly @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let rv @ abi.ret0
 
 		x &= 0xff
 		y &= 0xff
+		poly = 0xc3
 		t0 = 0
 		cnt = 8
-		repeat
-			t1 = y
+		while cnt ~= 0 do
+			// t0 ^= x & (0 - (y & 1))
+			t1 := y
 			t1 &= 1
-			if t1 ~= 0 then
-				t0 ~= x
-			end
-			t1 = x
-			t1 &= 0x80
+			t1 = -t1
+			t1 &= x
+			t0 ^= t1
+			// x = ((x << 1) & 0xff) ^ (0xc3 & (0 - ((x >> 7) & 1)))
+			t1 := x
+			t1 >>= 7
+			t1 &= 1
+			t1 = -t1
+			t1 &= poly
 			x <<= 1
 			x &= 0xff
-			if t1 ~= 0 then
-				t1 = 0xc3
-				x ~= t1
-			end
+			x ^= t1
 			y >>= 1
 			cnt -= 1
-		until cnt == 0
-		rv = t0
+		end
+		rv := t0
+		ret
+	end
+
+// Single-pass batched 16-way 32-u64 constant-time S-box lookup:
+// Applies tbl256[buf16[j]] for all j in 0..15, touching every cache line identically.
+_sbox16_ct:
+	do
+		let in_buf @ abi.arg0, in_tbl @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, u0 @ abi.arg2, u1 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let buf @ abi.s0, tbl @ abi.s1, w @ abi.s2, wval @ abi.s3, j @ abi.s4
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out16: u8[16]), align 16
+			buf := in_buf
+			tbl := in_tbl
+
+			t0 = 0
+			mem64[stack + frame.out16 + 0] = t0
+			mem64[stack + frame.out16 + 8] = t0
+
+			w = 0
+			while w <u 32 do
+				t0 := w
+				t0 <<= 3
+				wval = mem64[tbl + t0]
+				j = 0
+				while j <u 16 do
+					u1 = mem8[buf + j]
+					// eq_mask = -1 iff (u1 >> 3) == w else 0
+					t0 := u1
+					t0 >>= 3
+					t0 ^= w
+					t1 := t0
+					t1 = -t1
+					t0 |= t1
+					t0 >>= 63
+					t0 -= 1
+					// Extract byte (u1 & 7) from wval via 3-bit CT barrel shift
+					a0 := wval
+					a1 := u1
+					a1 >>= 2
+					a1 &= 1
+					a1 = -a1
+					t1 := a0
+					t1 >>= 32
+					t1 ^= a0
+					t1 &= a1
+					a0 ^= t1
+
+					a1 := u1
+					a1 >>= 1
+					a1 &= 1
+					a1 = -a1
+					t1 := a0
+					t1 >>= 16
+					t1 ^= a0
+					t1 &= a1
+					a0 ^= t1
+
+					a1 := u1
+					a1 &= 1
+					a1 = -a1
+					t1 := a0
+					t1 >>= 8
+					t1 ^= a0
+					t1 &= a1
+					a0 ^= t1
+
+					a0 &= 0xff
+					a0 &= t0
+					addr_stack @u0, frame.out16
+					t1 = mem8[u0 + j]
+					t1 |= a0
+					mem8[u0 + j] = t1
+					j += 1
+				end
+				w += 1
+			end
+
+			addr_stack @u0, frame.out16
+			j = 0
+			while j <u 16 do
+				t0 = mem8[u0 + j]
+				mem8[buf + j] = t0
+				j += 1
+			end
+
+			// Zero stack locals before return
+			t0 = 0
+			mem64[stack + frame.out16 + 0] = t0
+			mem64[stack + frame.out16 + 8] = t0
+		end
 		ret
 	end
 
@@ -284,10 +389,13 @@ init:
 						t0 = mem8[p1 + idx]
 						t1 = mem8[p2 + idx]
 						t0 ~= t1
-						t0 = mem8[pi_p + t0]
 						mem8[p3 + idx] = t0
 						idx += 1
 					end
+
+					addr_stack @a0, frame.tmp
+					p1 := pi_p
+					invoke _sbox16_ct
 
 					addr_stack @a0, frame.tmp
 					invoke _lin_l
@@ -328,6 +436,17 @@ init:
 
 				pair += 1
 			end
+
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.k1 + 0] = t0
+			mem64[stack + frame.k1 + 8] = t0
+			mem64[stack + frame.k2 + 0] = t0
+			mem64[stack + frame.k2 + 8] = t0
+			mem64[stack + frame.cbuf + 0] = t0
+			mem64[stack + frame.cbuf + 8] = t0
+			mem64[stack + frame.tmp + 0] = t0
+			mem64[stack + frame.tmp + 8] = t0
 		end
 		ret
 	end
@@ -336,7 +455,7 @@ encrypt_block:
 	do
 		let in_k @ abi.arg0, in_src @ abi.arg1, in_dst @ abi.arg2
 		let rk_p @ abi.s0, dst_p @ abi.s1, pi_p @ abi.s2, round @ abi.s3, idx @ abi.s4
-		let a0 @ abi.arg0, st_p @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, st_p @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u8[16]), align 16
@@ -363,10 +482,12 @@ encrypt_block:
 					t0 = mem8[st_p + idx]
 					t1 = mem8[rk_p + t1]
 					t0 ~= t1
-					t0 = mem8[pi_p + t0]
 					mem8[st_p + idx] = t0
 					idx += 1
 				end
+				addr_stack @a0, frame.st
+				a1 := pi_p
+				invoke _sbox16_ct
 				addr_stack @a0, frame.st
 				invoke _lin_l
 				round += 1
@@ -383,6 +504,11 @@ encrypt_block:
 				mem8[dst_p + idx] = t0
 				idx += 1
 			end
+
+			// Zero stack locals before return
+			t0 = 0
+			mem64[stack + frame.st + 0] = t0
+			mem64[stack + frame.st + 8] = t0
 		end
 		ret
 	end
@@ -391,7 +517,7 @@ decrypt_block:
 	do
 		let in_k @ abi.arg0, in_src @ abi.arg1, in_dst @ abi.arg2
 		let rk_p @ abi.s0, dst_p @ abi.s1, pi_p @ abi.s2, round @ abi.s3, idx @ abi.s4
-		let a0 @ abi.arg0, st_p @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, st_p @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u8[16]), align 16
@@ -417,11 +543,14 @@ decrypt_block:
 				addr_stack @a0, frame.st
 				invoke _lin_l_inv
 
+				addr_stack @a0, frame.st
+				a1 := pi_p
+				invoke _sbox16_ct
+
 				addr_stack @st_p, frame.st
 				idx = 0
 				while idx <u 16 do
 					t0 = mem8[st_p + idx]
-					t0 = mem8[pi_p + t0]
 					t1 = round
 					t1 <<= 4
 					t1 += idx
@@ -439,6 +568,11 @@ decrypt_block:
 				mem8[dst_p + idx] = t0
 				idx += 1
 			end
+
+			// Zero stack locals before return
+			t0 = 0
+			mem64[stack + frame.st + 0] = t0
+			mem64[stack + frame.st + 8] = t0
 		end
 		ret
 	end

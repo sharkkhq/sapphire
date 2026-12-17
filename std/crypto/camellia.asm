@@ -1,4 +1,6 @@
 // std/crypto/camellia.asm — Layer 1: RFC 3713 Camellia Block Cipher (128/192/256-bit keys)
+// Constant-time: zero secret-dependent branches, single-pass batched 8-way 32-u64 scan
+// over _cam_s1 (identical cache-line touches), O(1) _rol128, and zeroed stack locals on return.
 // Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
 // Regions: rodata, text
 
@@ -171,28 +173,109 @@ _store_be64:
 	end
 
 // Internal: _rol128(hi: u64, lo: u64, n: u64): (new_hi, new_lo)
+// O(1) constant-time 128-bit left rotation via 6-step barrel rotator.
 align 4
 _rol128:
 	do
 		let hi @ abi.arg0, lo @ abi.arg1, n @ abi.arg2
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
+		n &= 127
 		if n >=u 64 then
 			t0 := hi
 			hi := lo
 			lo := t0
 			n -= 64
 		end
-		while n ~= 0 do
+		t0 := n
+		t0 &= 32
+		if t0 ~= 0 then
 			t0 := hi
-			t0 >>= 63
+			t0 <<= 32
+			t1 := lo
+			t1 >>= 32
+			t0 |= t1
+			t1 := lo
+			t1 <<= 32
+			hi >>= 32
+			t1 |= hi
+			hi := t0
+			lo := t1
+		end
+		t0 := n
+		t0 &= 16
+		if t0 ~= 0 then
+			t0 := hi
+			t0 <<= 16
+			t1 := lo
+			t1 >>= 48
+			t0 |= t1
+			t1 := lo
+			t1 <<= 16
+			hi >>= 48
+			t1 |= hi
+			hi := t0
+			lo := t1
+		end
+		t0 := n
+		t0 &= 8
+		if t0 ~= 0 then
+			t0 := hi
+			t0 <<= 8
+			t1 := lo
+			t1 >>= 56
+			t0 |= t1
+			t1 := lo
+			t1 <<= 8
+			hi >>= 56
+			t1 |= hi
+			hi := t0
+			lo := t1
+		end
+		t0 := n
+		t0 &= 4
+		if t0 ~= 0 then
+			t0 := hi
+			t0 <<= 4
+			t1 := lo
+			t1 >>= 60
+			t0 |= t1
+			t1 := lo
+			t1 <<= 4
+			hi >>= 60
+			t1 |= hi
+			hi := t0
+			lo := t1
+		end
+		t0 := n
+		t0 &= 2
+		if t0 ~= 0 then
+			t0 := hi
+			t0 <<= 2
+			t1 := lo
+			t1 >>= 62
+			t0 |= t1
+			t1 := lo
+			t1 <<= 2
+			hi >>= 62
+			t1 |= hi
+			hi := t0
+			lo := t1
+		end
+		t0 := n
+		t0 &= 1
+		if t0 ~= 0 then
+			t0 := hi
+			t0 <<= 1
 			t1 := lo
 			t1 >>= 63
-			hi <<= 1
-			hi |= t1
-			lo <<= 1
-			lo |= t0
-			n -= 1
+			t0 |= t1
+			t1 := lo
+			t1 <<= 1
+			hi >>= 63
+			t1 |= hi
+			hi := t0
+			lo := t1
 		end
 		t0 := hi
 		t1 := lo
@@ -202,49 +285,35 @@ _rol128:
 	end
 
 // Internal: _cam_f(x: u64, k: u64): u64 (RFC 3713 §2.2)
+// Constant-time: single-pass batched 8-way 32-u64 scan over _cam_s1.
 align 4
 _cam_f:
 	do
 		let x_in @ abi.arg0, k_in @ abi.arg1
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let sb @ abi.s0, b_lo @ abi.s1, b_hi @ abi.s2, acc @ abi.s3
+		let sb @ abi.s0, w @ abi.s1, wval @ abi.s2, j @ abi.s3, acc @ abi.s4
 		let u0 @ abi.arg2, u1 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(tb: u8[8]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u8[8], tb: u8[8]), align 16
 			addr.near @sb, _cam_s1
 			x_in ^= k_in
 
-			// t1 = S1[(x >> 56) & 0xff]
+			// Prepare 8 S1 input indices in frame.idx[0..7]
 			t0 := x_in
 			t0 >>= 56
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			mem8[stack + frame.tb + 0] = t0
+			mem8[stack + frame.idx + 0] = t0
 
-			// t2 = rol8(S1[(x >> 48) & 0xff], 1)
 			t0 := x_in
 			t0 >>= 48
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			t1 := t0
-			t0 <<= 1
-			t1 >>= 7
-			t0 |= t1
-			t0 &= 0xff
-			mem8[stack + frame.tb + 1] = t0
+			mem8[stack + frame.idx + 1] = t0
 
-			// t3 = ror8(S1[(x >> 40) & 0xff], 1)
 			t0 := x_in
 			t0 >>= 40
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			t1 := t0
-			t0 >>= 1
-			t1 <<= 7
-			t0 |= t1
-			t0 &= 0xff
-			mem8[stack + frame.tb + 2] = t0
+			mem8[stack + frame.idx + 2] = t0
 
-			// t4 = S1[rol8((x >> 32) & 0xff, 1)]
+			// idx[3] = rol8((x >> 32) & 0xff, 1)
 			t0 := x_in
 			t0 >>= 32
 			t0 &= 0xff
@@ -253,34 +322,19 @@ _cam_f:
 			t1 >>= 7
 			t0 |= t1
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			mem8[stack + frame.tb + 3] = t0
+			mem8[stack + frame.idx + 3] = t0
 
-			// t5 = rol8(S1[(x >> 24) & 0xff], 1)
 			t0 := x_in
 			t0 >>= 24
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			t1 := t0
-			t0 <<= 1
-			t1 >>= 7
-			t0 |= t1
-			t0 &= 0xff
-			mem8[stack + frame.tb + 4] = t0
+			mem8[stack + frame.idx + 4] = t0
 
-			// t6 = ror8(S1[(x >> 16) & 0xff], 1)
 			t0 := x_in
 			t0 >>= 16
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			t1 := t0
-			t0 >>= 1
-			t1 <<= 7
-			t0 |= t1
-			t0 &= 0xff
-			mem8[stack + frame.tb + 5] = t0
+			mem8[stack + frame.idx + 5] = t0
 
-			// t7 = S1[rol8((x >> 8) & 0xff, 1)]
+			// idx[6] = rol8((x >> 8) & 0xff, 1)
 			t0 := x_in
 			t0 >>= 8
 			t0 &= 0xff
@@ -289,14 +343,111 @@ _cam_f:
 			t1 >>= 7
 			t0 |= t1
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			mem8[stack + frame.tb + 6] = t0
+			mem8[stack + frame.idx + 6] = t0
 
-			// t8 = S1[x & 0xff]
 			t0 := x_in
 			t0 &= 0xff
-			t0 = mem8[sb + t0]
-			mem8[stack + frame.tb + 7] = t0
+			mem8[stack + frame.idx + 7] = t0
+
+			// Single-pass batched 8-way 32-u64 constant-time scan over _cam_s1
+			t0 = 0
+			mem64[stack + frame.tb] = t0
+			w = 0
+			while w <u 32 do
+				t0 := w
+				t0 <<= 3
+				wval = mem64[sb + t0]
+				j = 0
+				while j <u 8 do
+					addr_stack @u0, frame.idx
+					u1 = mem8[u0 + j]
+					// eq_mask = -1 iff (u1 >> 3) == w else 0
+					t0 := u1
+					t0 >>= 3
+					t0 ^= w
+					t1 := t0
+					t1 = -t1
+					t0 |= t1
+					t0 >>= 63
+					t0 -= 1
+					// Extract byte (u1 & 7) from wval via 3-bit CT barrel shift
+					acc := wval
+					k_in := u1
+					k_in >>= 2
+					k_in &= 1
+					k_in = -k_in
+					t1 := acc
+					t1 >>= 32
+					t1 ^= acc
+					t1 &= k_in
+					acc ^= t1
+
+					k_in := u1
+					k_in >>= 1
+					k_in &= 1
+					k_in = -k_in
+					t1 := acc
+					t1 >>= 16
+					t1 ^= acc
+					t1 &= k_in
+					acc ^= t1
+
+					k_in := u1
+					k_in &= 1
+					k_in = -k_in
+					t1 := acc
+					t1 >>= 8
+					t1 ^= acc
+					t1 &= k_in
+					acc ^= t1
+
+					acc &= 0xff
+					acc &= t0
+					addr_stack @u0, frame.tb
+					t1 = mem8[u0 + j]
+					t1 |= acc
+					mem8[u0 + j] = t1
+					j += 1
+				end
+				w += 1
+			end
+
+			// Apply post-S1 rotations for t2, t3, t5, t6
+			// t2 = rol8(tb[1], 1)
+			t0 = mem8[stack + frame.tb + 1]
+			t1 := t0
+			t0 <<= 1
+			t1 >>= 7
+			t0 |= t1
+			t0 &= 0xff
+			mem8[stack + frame.tb + 1] = t0
+
+			// t3 = ror8(tb[2], 1)
+			t0 = mem8[stack + frame.tb + 2]
+			t1 := t0
+			t0 >>= 1
+			t1 <<= 7
+			t0 |= t1
+			t0 &= 0xff
+			mem8[stack + frame.tb + 2] = t0
+
+			// t5 = rol8(tb[4], 1)
+			t0 = mem8[stack + frame.tb + 4]
+			t1 := t0
+			t0 <<= 1
+			t1 >>= 7
+			t0 |= t1
+			t0 &= 0xff
+			mem8[stack + frame.tb + 4] = t0
+
+			// t6 = ror8(tb[5], 1)
+			t0 = mem8[stack + frame.tb + 5]
+			t1 := t0
+			t0 >>= 1
+			t1 <<= 7
+			t0 |= t1
+			t0 &= 0xff
+			mem8[stack + frame.tb + 5] = t0
 
 			// P-function: load t1..t8 and mix
 			// Reuse b_lo = t1^t2^t3^t4? Better compute each y_i directly from tb[0..7]
@@ -411,9 +562,10 @@ _cam_f:
 			acc <<= 8
 			acc |= u0
 
-			b_lo = 0
-			b_hi = 0
-			u1 = 0
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			mem64[stack + frame.tb] = t0
 			rv := acc
 		end
 		ret
@@ -848,6 +1000,17 @@ init:
 				mem64[ks + CamelliaKey.rk + 184] = rv1
 			end
 
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.kl_hi] = t0
+			mem64[stack + frame.kl_lo] = t0
+			mem64[stack + frame.kr_hi] = t0
+			mem64[stack + frame.kr_lo] = t0
+			mem64[stack + frame.ka_hi] = t0
+			mem64[stack + frame.ka_lo] = t0
+			mem64[stack + frame.kb_hi] = t0
+			mem64[stack + frame.kb_lo] = t0
+
 			rv0 = 1
 		end
 		ret
@@ -992,6 +1155,12 @@ encrypt_block:
 			a0 += 8
 			a1 := d_1
 			invoke _store_be64
+
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.ngrp] = t0
+			mem64[stack + frame.in_s] = t0
+			mem64[stack + frame.rk_i] = t0
 		end
 		ret
 	end
@@ -1130,6 +1299,11 @@ decrypt_block:
 			a0 += 8
 			a1 := d_1
 			invoke _store_be64
+
+			// Zero all stack locals before return
+			t0 = 0
+			mem64[stack + frame.in_s] = t0
+			mem64[stack + frame.rk_i] = t0
 		end
 		ret
 	end
