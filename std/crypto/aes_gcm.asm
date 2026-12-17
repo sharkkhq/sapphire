@@ -5,18 +5,14 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Constants & Structs (C layout)
 // ============================================================================
-AES128_KEY_SIZE    = 16
-AES256_KEY_SIZE    = 32
-AES_BLOCK_SIZE     = 16
-AES_GCM_NONCE_SIZE = 12
-AES_GCM_TAG_SIZE   = 16
+AES128_KEY_SIZE = 16
+AES256_KEY_SIZE = 32
+AES_BLOCK_SIZE  = 16
+NONCE_SIZE      = 12
+TAG_SIZE        = 16
 
 struct AesGcmParams, layout=c
 	key:     u64                // +0   *const u8 (16 bytes for AES-128, 32 bytes for AES-256)
@@ -50,11 +46,19 @@ assert AesCtx.rounds == 240
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
+contract _aes_sub_bytes
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 112
+	stack_net 0
+end
+
 contract aes_sub_word
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 176
 	stack_net 0
 end
 
@@ -63,7 +67,7 @@ contract init_128
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 80
+	stack_max 256
 	stack_net 0
 end
 
@@ -72,7 +76,7 @@ contract init_256
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 80
+	stack_max 256
 	stack_net 0
 end
 
@@ -81,7 +85,7 @@ contract encrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 224
 	stack_net 0
 end
 
@@ -98,7 +102,7 @@ contract gcm_gctr
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 240
+	stack_max 336
 	stack_net 0
 end
 
@@ -114,7 +118,7 @@ contract gcm_compute_tag
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 336
+	stack_max 368
 	stack_net 0
 end
 
@@ -122,7 +126,7 @@ contract gcm_seal_ctx
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 416
+	stack_max 448
 	stack_net 0
 end
 
@@ -130,7 +134,7 @@ contract gcm_open_ctx
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 432
+	stack_max 464
 	stack_net 0
 end
 
@@ -139,7 +143,7 @@ contract seal_128
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 752
+	stack_max 768
 	stack_net 0
 end
 
@@ -148,7 +152,7 @@ contract open_128
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 784
 	stack_net 0
 end
 
@@ -157,7 +161,7 @@ contract seal_256
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 752
+	stack_max 768
 	stack_net 0
 end
 
@@ -166,33 +170,14 @@ contract open_256
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 784
 	stack_net 0
 end
 
 // ============================================================================
-// Read-Only Constants Region (FIPS 197 Forward S-Box & Rcon)
+// Read-Only Constants Region (FIPS 197 Rcon — zero S-box tables!)
 // ============================================================================
 region rodata, align=16
-
-aes_sbox:
-	byte 0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76
-	byte 0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0
-	byte 0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15
-	byte 0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75
-	byte 0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84
-	byte 0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf
-	byte 0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8
-	byte 0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2
-	byte 0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73
-	byte 0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb
-	byte 0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79
-	byte 0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08
-	byte 0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a
-	byte 0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e
-	byte 0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf
-	byte 0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16
-	assert $ - aes_sbox == 256
 
 aes_rcon:
 	byte 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36
@@ -205,39 +190,662 @@ end
 // ============================================================================
 region text, align=16
 
-// ---- Internal: aes_sub_word(w: u32, sbox: *const u8) -> u32 ----
+// ---- Internal: _aes_sub_bytes(st_p: *u8) ----
+// 100% constant-time leaf bitsliced 16-byte AES forward SubBytes (Boyar-Peralta GF(2^8), zero tables).
+align 4
+_aes_sub_bytes:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let st_s @ abi.s0, p_ptr @ abi.s1, q_ptr @ abi.s2, prod_p @ abi.s3, d_p @ abi.s4
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p: u16[8], q: u16[8], prod: u16[4], d: u16[4], tw: u16[2]), align 16
+			st_s := a0
+			addr_stack @p_ptr, frame.p
+			addr_stack @q_ptr, frame.q
+			addr_stack @prod_p, frame.prod
+			addr_stack @d_p, frame.d
+
+			// Zero bit-planes p[0..7]
+			t0 = 0
+			mem64[p_ptr + 0] = t0
+			mem64[p_ptr + 8] = t0
+
+			// Bitslice st[15..0] -> p[0..7] (byte 0 in bit 0, byte 15 in bit 15)
+			a0 = 16
+			while a0 >u 0 do
+				a0 -= 1
+				a1 = mem8[st_s + a0]
+
+				t0 = mem16[p_ptr + 0]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 0] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 2]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 2] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 4]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 4] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 6]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 6] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 8]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 8] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 10]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 10] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 12]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 12] = t0
+				a1 >>= 1
+
+				t0 = mem16[p_ptr + 14]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem16[p_ptr + 14] = t0
+			end
+
+			// AES Forward Top Linear Transform U: p[0..7] -> q[0..7]
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 0] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			mem16[q_ptr + 2] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 8]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			mem16[q_ptr + 4] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 4]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 6] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 4]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 6]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			mem16[q_ptr + 8] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			mem16[q_ptr + 10] = t0
+
+			t0 = mem16[p_ptr + 0]
+			mem16[q_ptr + 12] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 6]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 8]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 14] = t0
+
+			// Boyar-Peralta GF(((2^2)^2)^2) normal-basis inversion: q[0..7] -> p[0..7]
+			// 1. prod = ah * al (ah = q[4..7], al = q[0..3])
+			a0 = mem16[q_ptr + 14]
+			t0 = mem16[q_ptr + 10]
+			a0 ^= t0
+			a1 = mem16[q_ptr + 12]
+			t0 = mem16[q_ptr + 8]
+			a1 ^= t0
+			a2 = mem16[q_ptr + 6]
+			t0 = mem16[q_ptr + 2]
+			a2 ^= t0
+			a3 = mem16[q_ptr + 4]
+			t0 = mem16[q_ptr + 0]
+			a3 ^= t0
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+			mem16[stack + frame.tw + 2] = a1
+			a0 ^= a1
+			mem16[stack + frame.tw + 0] = a0
+
+			a0 = mem16[q_ptr + 14]
+			a1 = mem16[q_ptr + 12]
+			a2 = mem16[q_ptr + 6]
+			a3 = mem16[q_ptr + 4]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[prod_p + 6] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[prod_p + 4] = a1
+
+			a0 = mem16[q_ptr + 10]
+			a1 = mem16[q_ptr + 8]
+			a2 = mem16[q_ptr + 2]
+			a3 = mem16[q_ptr + 0]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[prod_p + 2] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[prod_p + 0] = a1
+
+			// 2. s = ah ^ al; prod ^= s^2 * nu (nu = (0,0,0,1))
+			a0 = mem16[q_ptr + 8]
+			t0 = mem16[q_ptr + 0]
+			a0 ^= t0
+			a1 = mem16[q_ptr + 10]
+			t0 = mem16[q_ptr + 2]
+			a1 ^= t0
+			a2 = mem16[q_ptr + 12]
+			t0 = mem16[q_ptr + 4]
+			a2 ^= t0
+			a3 = mem16[q_ptr + 14]
+			t0 = mem16[q_ptr + 6]
+			a3 ^= t0
+
+			t0 = mem16[prod_p + 0]
+			t0 ^= a0
+			mem16[prod_p + 0] = t0
+
+			t0 = mem16[prod_p + 2]
+			t0 ^= a1
+			t0 ^= a0
+			mem16[prod_p + 2] = t0
+
+			t0 = mem16[prod_p + 4]
+			t0 ^= a3
+			t0 ^= a1
+			mem16[prod_p + 4] = t0
+
+			t0 = mem16[prod_p + 6]
+			t0 ^= a2
+			t0 ^= a0
+			mem16[prod_p + 6] = t0
+
+			// 3. d = gf16_inv(prod)
+			a0 = mem16[prod_p + 6]
+			a1 = mem16[prod_p + 4]
+			a2 = mem16[prod_p + 2]
+			a3 = mem16[prod_p + 0]
+
+			t0 = a0
+			t0 ^= a2
+			mem16[d_p + 4] = t0
+			t1 = a1
+			t1 ^= a3
+			t1 ^= t0
+			mem16[d_p + 0] = t1
+
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+
+			t0 = mem16[d_p + 0]
+			a1 ^= t0
+			mem16[d_p + 0] = a1
+			t0 = mem16[d_p + 4]
+			a0 ^= t0
+			mem16[d_p + 4] = a0
+
+			a0 = mem16[d_p + 0]
+			a1 = mem16[d_p + 4]
+			a2 = mem16[prod_p + 2]
+			a3 = mem16[prod_p + 0]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			mem16[d_p + 6] = a0
+			a1 &= a3
+			a1 ^= t0
+			mem16[p_ptr + 0] = a1
+
+			a0 = mem16[d_p + 0]
+			a1 = mem16[d_p + 4]
+			a2 = mem16[prod_p + 6]
+			a3 = mem16[prod_p + 4]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			mem16[d_p + 2] = a0
+			a1 &= a3
+			a1 ^= t0
+			mem16[d_p + 0] = a1
+			t0 = mem16[p_ptr + 0]
+			mem16[d_p + 4] = t0
+
+			// 4. p[4..7] = d * al (al = q[0..3])
+			a0 = mem16[d_p + 6]
+			t0 = mem16[d_p + 2]
+			a0 ^= t0
+			a1 = mem16[d_p + 4]
+			t0 = mem16[d_p + 0]
+			a1 ^= t0
+			a2 = mem16[q_ptr + 6]
+			t0 = mem16[q_ptr + 2]
+			a2 ^= t0
+			a3 = mem16[q_ptr + 4]
+			t0 = mem16[q_ptr + 0]
+			a3 ^= t0
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+			mem16[stack + frame.tw + 2] = a1
+			a0 ^= a1
+			mem16[stack + frame.tw + 0] = a0
+
+			a0 = mem16[d_p + 6]
+			a1 = mem16[d_p + 4]
+			a2 = mem16[q_ptr + 6]
+			a3 = mem16[q_ptr + 4]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[p_ptr + 14] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[p_ptr + 12] = a1
+
+			a0 = mem16[d_p + 2]
+			a1 = mem16[d_p + 0]
+			a2 = mem16[q_ptr + 2]
+			a3 = mem16[q_ptr + 0]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[p_ptr + 10] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[p_ptr + 8] = a1
+
+			// 5. p[0..3] = d * ah (ah = q[4..7])
+			a0 = mem16[d_p + 6]
+			t0 = mem16[d_p + 2]
+			a0 ^= t0
+			a1 = mem16[d_p + 4]
+			t0 = mem16[d_p + 0]
+			a1 ^= t0
+			a2 = mem16[q_ptr + 14]
+			t0 = mem16[q_ptr + 10]
+			a2 ^= t0
+			a3 = mem16[q_ptr + 12]
+			t0 = mem16[q_ptr + 8]
+			a3 ^= t0
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+			mem16[stack + frame.tw + 2] = a1
+			a0 ^= a1
+			mem16[stack + frame.tw + 0] = a0
+
+			a0 = mem16[d_p + 6]
+			a1 = mem16[d_p + 4]
+			a2 = mem16[q_ptr + 14]
+			a3 = mem16[q_ptr + 12]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[p_ptr + 6] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[p_ptr + 4] = a1
+
+			a0 = mem16[d_p + 2]
+			a1 = mem16[d_p + 0]
+			a2 = mem16[q_ptr + 10]
+			a3 = mem16[q_ptr + 8]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			t1 = mem16[stack + frame.tw + 2]
+			a0 ^= t1
+			mem16[p_ptr + 2] = a0
+			a1 &= a3
+			a1 ^= t0
+			t1 = mem16[stack + frame.tw + 0]
+			a1 ^= t1
+			mem16[p_ptr + 0] = a1
+
+			// AES Forward Bottom Linear Transform B_fwd ^ 0x63: p[0..7] -> q[0..7]
+			a3 = 0xffff
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 4]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t0 ^= a3
+			mem16[q_ptr + 0] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 10]
+			t0 ^= t1
+			t0 ^= a3
+			mem16[q_ptr + 2] = t0
+
+			t0 = mem16[p_ptr + 2]
+			t1 = mem16[p_ptr + 4]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 8]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 12]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 4] = t0
+
+			t0 = mem16[p_ptr + 0]
+			t1 = mem16[p_ptr + 2]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 4]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 6]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 6] = t0
+
+			t0 = mem16[p_ptr + 2]
+			t1 = mem16[p_ptr + 6]
+			t0 ^= t1
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 8] = t0
+
+			t0 = mem16[p_ptr + 4]
+			t1 = mem16[p_ptr + 8]
+			t0 ^= t1
+			t0 ^= a3
+			mem16[q_ptr + 10] = t0
+
+			t0 = mem16[p_ptr + 6]
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			t0 ^= a3
+			mem16[q_ptr + 12] = t0
+
+			t0 = mem16[p_ptr + 2]
+			t1 = mem16[p_ptr + 14]
+			t0 ^= t1
+			mem16[q_ptr + 14] = t0
+
+			// Un-bitslice q[0..7] -> st[0..15]
+			a0 = 0
+			while a0 <u 16 do
+				a1 = 0
+
+				t0 = mem16[q_ptr + 14]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 14] = t0
+
+				t0 = mem16[q_ptr + 12]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 12] = t0
+
+				t0 = mem16[q_ptr + 10]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 10] = t0
+
+				t0 = mem16[q_ptr + 8]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 8] = t0
+
+				t0 = mem16[q_ptr + 6]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 6] = t0
+
+				t0 = mem16[q_ptr + 4]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 4] = t0
+
+				t0 = mem16[q_ptr + 2]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 2] = t0
+
+				t0 = mem16[q_ptr + 0]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem16[q_ptr + 0] = t0
+
+				mem8[st_s + a0] = a1
+				a0 += 1
+			end
+
+			// Zero all stack locals (p, q, prod, d, tw)
+			t0 = 0
+			mem64[p_ptr + 0] = t0
+			mem64[p_ptr + 8] = t0
+			mem64[q_ptr + 0] = t0
+			mem64[q_ptr + 8] = t0
+			mem64[prod_p + 0] = t0
+			mem64[d_p + 0] = t0
+			mem32[stack + frame.tw] = t0:32
+		end
+		ret
+	end
+
+// ---- Internal: aes_sub_word(w: u32) -> u32 ----
+// Constant-time bitsliced SubWord via _aes_sub_bytes (zero tables, zeros stack buffer).
 align 4
 aes_sub_word:
 	do
-		let w @ abi.arg0, sbox @ abi.arg1
-		let acc @ abi.arg2, idx @ abi.arg3, b @ abi.t0, rv @ abi.ret0
+		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let buf_p @ abi.s0
+		frame save abi.lr, abi.s0, locals(tmp: u8[16]), align 16
+			addr_stack @buf_p, frame.tmp
+			t0 = 0
+			mem64[buf_p + 0] = t0
+			mem64[buf_p + 8] = t0
 
-		idx:32 = w:32
-		idx:32 >>= 24
-		b = mem8[sbox + idx]
-		acc:32 = b:32
-		acc:32 <<= 24
+			t0:32 := a0:32
+			t0:32 >>= 24
+			mem8[buf_p + 0] = t0
+			t0:32 := a0:32
+			t0:32 >>= 16
+			mem8[buf_p + 1] = t0
+			t0:32 := a0:32
+			t0:32 >>= 8
+			mem8[buf_p + 2] = t0
+			mem8[buf_p + 3] = a0
 
-		idx:32 = w:32
-		idx:32 >>= 16
-		idx:32 &= 0xff
-		b = mem8[sbox + idx]
-		b:32 <<= 16
-		acc:32 |= b:32
+			a0 = buf_p
+			invoke _aes_sub_bytes
 
-		idx:32 = w:32
-		idx:32 >>= 8
-		idx:32 &= 0xff
-		b = mem8[sbox + idx]
-		b:32 <<= 8
-		acc:32 |= b:32
+			t0 = mem8[buf_p + 0]
+			t0:32 <<= 24
+			t1 = mem8[buf_p + 1]
+			t1:32 <<= 16
+			t0:32 |= t1:32
+			t1 = mem8[buf_p + 2]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			t1 = mem8[buf_p + 3]
+			t0:32 |= t1:32
 
-		idx:32 = w:32
-		idx:32 &= 0xff
-		b = mem8[sbox + idx]
-		acc:32 |= b:32
+			// Zero stack local tmp
+			t1 = 0
+			mem64[buf_p + 0] = t1
+			mem64[buf_p + 8] = t1
 
-		rv:32 = acc:32
+			rv:32 := t0:32
+		end
 		ret
 	end
 
@@ -247,16 +855,10 @@ init_128:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let ctx_s @ abi.s0, sbox_s @ abi.s1, rcon_s @ abi.s2, i_s @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let ctx_s @ abi.s0, rcon_s @ abi.s1, i_s @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			ctx_s = a0
-			if_arch aarch64
-				addr @sbox_s, aes_sbox
-				addr @rcon_s, aes_rcon
-			elseif_arch x86
-				lea @sbox_s, [rel aes_sbox]
-				lea @rcon_s, [rel aes_rcon]
-			end
+			addr.near @rcon_s, aes_rcon
 
 			t0 = 10
 			mem64[ctx_s + AesCtx.rounds] = t0
@@ -301,7 +903,6 @@ init_128:
 
 					// SubWord
 					a0:32 = a3:32
-					a1 = sbox_s
 					invoke aes_sub_word
 					a3:32 = rv:32
 
@@ -331,16 +932,10 @@ init_256:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let ctx_s @ abi.s0, sbox_s @ abi.s1, rcon_s @ abi.s2, i_s @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let ctx_s @ abi.s0, rcon_s @ abi.s1, i_s @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			ctx_s = a0
-			if_arch aarch64
-				addr @sbox_s, aes_sbox
-				addr @rcon_s, aes_rcon
-			elseif_arch x86
-				lea @sbox_s, [rel aes_sbox]
-				lea @rcon_s, [rel aes_rcon]
-			end
+			addr.near @rcon_s, aes_rcon
 
 			t0 = 14
 			mem64[ctx_s + AesCtx.rounds] = t0
@@ -385,7 +980,6 @@ init_256:
 
 					// SubWord
 					a0:32 = a3:32
-					a1 = sbox_s
 					invoke aes_sub_word
 					a3:32 = rv:32
 
@@ -399,7 +993,6 @@ init_256:
 				else
 					if t0 == 4 then
 						a0:32 = a3:32
-						a1 = sbox_s
 						invoke aes_sub_word
 						a3:32 = rv:32
 					end
@@ -423,17 +1016,11 @@ encrypt_block:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ctx_s @ abi.s0, out_s @ abi.s1, st_p @ abi.s2
-		let sbox_s @ abi.s3, r_s @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[16], b3_s: u64, tt_s: u64), align 16
+		let ctx_s @ abi.s0, out_s @ abi.s1, st_p @ abi.s2, r_s @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(st: u8[16], b3_s: u8, tt_s: u8), align 16
 			ctx_s = a0
 			out_s = a2
 			addr_stack @st_p, frame.st
-			if_arch aarch64
-				addr @sbox_s, aes_sbox
-			elseif_arch x86
-				lea @sbox_s, [rel aes_sbox]
-			end
 
 			// Copy in16 -> st[0..15]
 			t0 = mem64[a1 + 0]
@@ -484,14 +1071,9 @@ encrypt_block:
 			r_s = 1
 			t0 = mem64[ctx_s + AesCtx.rounds]
 			while r_s <=u t0 do
-				// SubBytes
-				a3 = 0
-				while a3 <u 16 do
-					t0 = mem8[st_p + a3]
-					t1 = mem8[sbox_s + t0]
-					mem8[st_p + a3] = t1
-					a3 += 1
-				end
+				// SubBytes (constant-time bitsliced Boyar-Peralta)
+				a0 = st_p
+				invoke _aes_sub_bytes
 
 				// ShiftRows
 				// Row 1: (1, 5, 9, 13) <- (5, 9, 13, 1)
@@ -537,14 +1119,14 @@ encrypt_block:
 						a3 = mem8[st_p + t0]
 						t0 += 1
 						t1 = mem8[st_p + t0]
-						mem64[stack + frame.b3_s] = t1
+						mem8[stack + frame.b3_s] = t1
 
 						// tt = a1 ^ a2 ^ a3 ^ b3
 						t0 = a1
 						t0 ~= a2
 						t0 ~= a3
 						t0 ~= t1
-						mem64[stack + frame.tt_s] = t0
+						mem8[stack + frame.tt_s] = t0
 
 						// st[a0 + 0] = a1 ^ tt ^ xtime(a1 ^ a2)
 						t0 = a1
@@ -561,7 +1143,7 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a1
-						t1 = mem64[stack + frame.tt_s]
+						t1 = mem8[stack + frame.tt_s]
 						t0 ~= t1
 						mem8[st_p + a0] = t0
 
@@ -580,14 +1162,14 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a2
-						t1 = mem64[stack + frame.tt_s]
+						t1 = mem8[stack + frame.tt_s]
 						t0 ~= t1
 						t1 = a0
 						t1 += 1
 						mem8[st_p + t1] = t0
 
 						// st[a0 + 2] = a3 ^ tt ^ xtime(a3 ^ b3)
-						t0 = mem64[stack + frame.b3_s]
+						t0 = mem8[stack + frame.b3_s]
 						t0 ~= a3
 						t1 = t0
 						t1 >>= 7
@@ -601,14 +1183,14 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a3
-						t1 = mem64[stack + frame.tt_s]
+						t1 = mem8[stack + frame.tt_s]
 						t0 ~= t1
 						t1 = a0
 						t1 += 2
 						mem8[st_p + t1] = t0
 
 						// st[a0 + 3] = b3 ^ tt ^ xtime(b3 ^ a1)
-						a3 = mem64[stack + frame.b3_s]
+						a3 = mem8[stack + frame.b3_s]
 						t0 = a3
 						t0 ~= a1
 						t1 = t0
@@ -623,7 +1205,7 @@ encrypt_block:
 						t1 <<= 1
 						t0 ~= t1
 						t0 ~= a3
-						t1 = mem64[stack + frame.tt_s]
+						t1 = mem8[stack + frame.tt_s]
 						t0 ~= t1
 						t1 = a0
 						t1 += 3
@@ -679,7 +1261,7 @@ encrypt_block:
 				t0 = mem64[ctx_s + AesCtx.rounds]
 			end
 
-			// Copy st[0..15] -> out16 and scrub st
+			// Copy st[0..15] -> out16 and scrub all stack locals (st, b3_s, tt_s)
 			t0 = mem64[st_p + 0]
 			mem64[out_s + 0] = t0
 			t0 = mem64[st_p + 8]
@@ -688,6 +1270,8 @@ encrypt_block:
 			t0 = 0
 			mem64[st_p + 0] = t0
 			mem64[st_p + 8] = t0
+			mem8[stack + frame.b3_s] = t0
+			mem8[stack + frame.tt_s] = t0
 		end
 		ret
 	end
@@ -955,7 +1539,7 @@ gcm_compute_tag:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, p_s @ abi.s1, ct_s @ abi.s2, tag_s @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(h: u8[16], j0: u8[16], gh: u8[16], s: u8[16], lens: u8[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(h: u8[16], j0: u8[16], gh: u8[16], s: u8[16]), align 16
 			ctx_s = a0
 			p_s = a1
 			ct_s = a2
@@ -988,8 +1572,8 @@ gcm_compute_tag:
 			a3 = mem64[p_s + AesGcmParams.len]
 			invoke gcm_ghash_update
 
-			// Build lens = be64(aad_len * 8) || be64(len * 8)
-			addr_stack @a2, frame.lens
+			// Build lens = be64(aad_len * 8) || be64(len * 8) in j0 (disjoint lifetime from J0)
+			addr_stack @a2, frame.j0
 			t0 = mem64[p_s + AesGcmParams.aad_len]
 			t0 <<= 3
 			a3 = 8
@@ -1010,7 +1594,7 @@ gcm_compute_tag:
 			// GHASH over lens (16 bytes)
 			addr_stack @a0, frame.gh
 			addr_stack @a1, frame.h
-			addr_stack @a2, frame.lens
+			addr_stack @a2, frame.j0
 			a3 = 16
 			invoke gcm_ghash_update
 

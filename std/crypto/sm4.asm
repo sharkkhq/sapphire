@@ -23,7 +23,7 @@ contract init
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 576
 	stack_net 0
 end
 
@@ -32,7 +32,7 @@ contract encrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 592
 	stack_net 0
 end
 
@@ -41,7 +41,7 @@ contract decrypt_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 592
 	stack_net 0
 end
 
@@ -61,11 +61,27 @@ contract _store_be32
 	stack_net 0
 end
 
+contract _bp_gf16_mul
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+contract _bp_gf256_inv
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
 contract _tau
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg2, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 464
 	stack_net 0
 end
 
@@ -73,33 +89,15 @@ contract _crypt_dir
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 592
 	stack_net 0
 end
 
 // ============================================================================
-// Read-Only Tables
+// Read-Only Constants (System Parameters FK & Round Constants CK — no S-box!)
 // ============================================================================
 
 region rodata, align=16
-_sbox:
-	byte 0xd6, 0x90, 0xe9, 0xfe, 0xcc, 0xe1, 0x3d, 0xb7, 0x16, 0xb6, 0x14, 0xc2, 0x28, 0xfb, 0x2c, 0x05
-	byte 0x2b, 0x67, 0x9a, 0x76, 0x2a, 0xbe, 0x04, 0xc3, 0xaa, 0x44, 0x13, 0x26, 0x49, 0x86, 0x06, 0x99
-	byte 0x9c, 0x42, 0x50, 0xf4, 0x91, 0xef, 0x98, 0x7a, 0x33, 0x54, 0x0b, 0x43, 0xed, 0xcf, 0xac, 0x62
-	byte 0xe4, 0xb3, 0x1c, 0xa9, 0xc9, 0x08, 0xe8, 0x95, 0x80, 0xdf, 0x94, 0xfa, 0x75, 0x8f, 0x3f, 0xa6
-	byte 0x47, 0x07, 0xa7, 0xfc, 0xf3, 0x73, 0x17, 0xba, 0x83, 0x59, 0x3c, 0x19, 0xe6, 0x85, 0x4f, 0xa8
-	byte 0x68, 0x6b, 0x81, 0xb2, 0x71, 0x64, 0xda, 0x8b, 0xf8, 0xeb, 0x0f, 0x4b, 0x70, 0x56, 0x9d, 0x35
-	byte 0x1e, 0x24, 0x0e, 0x5e, 0x63, 0x58, 0xd1, 0xa2, 0x25, 0x22, 0x7c, 0x3b, 0x01, 0x21, 0x78, 0x87
-	byte 0xd4, 0x00, 0x46, 0x57, 0x9f, 0xd3, 0x27, 0x52, 0x4c, 0x36, 0x02, 0xe7, 0xa0, 0xc4, 0xc8, 0x9e
-	byte 0xea, 0xbf, 0x8a, 0xd2, 0x40, 0xc7, 0x38, 0xb5, 0xa3, 0xf7, 0xf2, 0xce, 0xf9, 0x61, 0x15, 0xa1
-	byte 0xe0, 0xae, 0x5d, 0xa4, 0x9b, 0x34, 0x1a, 0x55, 0xad, 0x93, 0x32, 0x30, 0xf5, 0x8c, 0xb1, 0xe3
-	byte 0x1d, 0xf6, 0xe2, 0x2e, 0x82, 0x66, 0xca, 0x60, 0xc0, 0x29, 0x23, 0xab, 0x0d, 0x53, 0x4e, 0x6f
-	byte 0xd5, 0xdb, 0x37, 0x45, 0xde, 0xfd, 0x8e, 0x2f, 0x03, 0xff, 0x6a, 0x72, 0x6d, 0x6c, 0x5b, 0x51
-	byte 0x8d, 0x1b, 0xaf, 0x92, 0xbb, 0xdd, 0xbc, 0x7f, 0x11, 0xd9, 0x5c, 0x41, 0x1f, 0x10, 0x5a, 0xd8
-	byte 0x0a, 0xc1, 0x31, 0x88, 0xa5, 0xcd, 0x7b, 0xbd, 0x2d, 0x74, 0xd0, 0x12, 0xb8, 0xe5, 0xb4, 0xb0
-	byte 0x89, 0x69, 0x97, 0x4a, 0x0c, 0x96, 0x77, 0x7e, 0x65, 0xb9, 0xf1, 0x09, 0xc5, 0x6e, 0xc6, 0x84
-	byte 0x18, 0xf0, 0x7d, 0xec, 0x3a, 0xdc, 0x4d, 0x20, 0x79, 0xee, 0x5f, 0x3e, 0xd7, 0xcb, 0x39, 0x48
-
 _fk:
 	dword 0xa3b1bac6, 0x56aa3350, 0x677d9197, 0xb27022dc
 
@@ -158,37 +156,605 @@ _store_be32:
 		ret
 	end
 
+// ---- Internal: _bp_gf16_mul(a_p: *const u64, b_p: *const u64, out_p: *u64) ----
+// Constant-time bitsliced GF(2^4) normal-basis multiply (zero tables, zero locals).
+_bp_gf16_mul:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let pa @ abi.s0, pb @ abi.s1, po @ abi.s2, tw1 @ abi.s3, tw0 @ abi.s4
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			pa := a0
+			pb := a1
+			po := a2
+
+			// (a_h ^ a_l) * (b_h ^ b_l) * W^2
+			a0 = mem64[pa + 24]
+			t0 = mem64[pa + 8]
+			a0 ^= t0
+			a1 = mem64[pa + 16]
+			t0 = mem64[pa + 0]
+			a1 ^= t0
+			a2 = mem64[pb + 24]
+			t0 = mem64[pb + 8]
+			a2 ^= t0
+			a3 = mem64[pb + 16]
+			t0 = mem64[pb + 0]
+			a3 ^= t0
+
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+
+			// mul_W2(a0, a1) = (a1, a0 ^ a1)
+			tw1 = a1
+			tw0 = a0
+			tw0 ^= a1
+
+			// a_h * b_h ^ tw -> out[3..2]
+			a0 = mem64[pa + 24]
+			a1 = mem64[pa + 16]
+			a2 = mem64[pb + 24]
+			a3 = mem64[pb + 16]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a0 ^= tw1
+			mem64[po + 24] = a0
+			a1 &= a3
+			a1 ^= t0
+			a1 ^= tw0
+			mem64[po + 16] = a1
+
+			// a_l * b_l ^ tw -> out[1..0]
+			a0 = mem64[pa + 8]
+			a1 = mem64[pa + 0]
+			a2 = mem64[pb + 8]
+			a3 = mem64[pb + 0]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a0 ^= tw1
+			mem64[po + 8] = a0
+			a1 &= a3
+			a1 ^= t0
+			a1 ^= tw0
+			mem64[po + 0] = a1
+		end
+		ret
+	end
+
+// ---- Internal: _bp_gf256_inv(planes: *u64) ----
+// Constant-time bitsliced Boyar-Peralta / Canright GF(((2^2)^2)^2) normal-basis inverter.
+// Operates in-place on 8 u64 bit-planes (planes[0..7]); zeros all stack locals before return.
+_bp_gf256_inv:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let pl_p @ abi.s0, orig_p @ abi.s1, prod_p @ abi.s2, d_p @ abi.s3, sv @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig: u64[8], prod: u64[4], d: u64[4]), align 16
+			pl_p := a0
+			addr_stack @orig_p, frame.orig
+			addr_stack @prod_p, frame.prod
+			addr_stack @d_p, frame.d
+
+			// Copy planes[0..7] -> orig[0..7] (al = orig[0..3], ah = orig[4..7])
+			a0 = 0
+			while a0 <u 64 do
+				t0 = mem64[pl_p + a0]
+				mem64[orig_p + a0] = t0
+				a0 += 8
+			end
+
+			// prod = ah * al
+			a0 = orig_p
+			a0 += 32
+			a1 = orig_p
+			a2 = prod_p
+			invoke _bp_gf16_mul
+
+			// s = ah ^ al; prod ^= s^2 * nu (nu = (0,0,0,1))
+			a0 = mem64[orig_p + 32]
+			t0 = mem64[orig_p + 0]
+			a0 ^= t0
+			a1 = mem64[orig_p + 40]
+			t0 = mem64[orig_p + 8]
+			a1 ^= t0
+			a2 = mem64[orig_p + 48]
+			t0 = mem64[orig_p + 16]
+			a2 ^= t0
+			a3 = mem64[orig_p + 56]
+			t0 = mem64[orig_p + 24]
+			a3 ^= t0
+
+			// prod[0] ^= s0
+			t0 = mem64[prod_p + 0]
+			t0 ^= a0
+			mem64[prod_p + 0] = t0
+			// prod[1] ^= s1 ^ s0
+			t0 = mem64[prod_p + 8]
+			t0 ^= a1
+			t0 ^= a0
+			mem64[prod_p + 8] = t0
+			// prod[2] ^= s3 ^ s1
+			t0 = mem64[prod_p + 16]
+			t0 ^= a3
+			t0 ^= a1
+			mem64[prod_p + 16] = t0
+			// prod[3] ^= s2 ^ s0
+			t0 = mem64[prod_p + 24]
+			t0 ^= a2
+			t0 ^= a0
+			mem64[prod_p + 24] = t0
+
+			// d = gf16_inv(prod)
+			a0 = mem64[prod_p + 24]
+			a1 = mem64[prod_p + 16]
+			a2 = mem64[prod_p + 8]
+			a3 = mem64[prod_p + 0]
+
+			// tw1 = p3 ^ p1 -> sv; tw0 = (p2 ^ p0) ^ tw1 -> d[0]
+			t0 = a0
+			t0 ^= a2
+			sv = t0
+			t1 = a1
+			t1 ^= a3
+			t1 ^= sv
+			mem64[d_p + 0] = t1
+
+			// (hl1, hl0) = gf4_mul(p3, p2, p1, p0)
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			a1 &= a3
+			a1 ^= t0
+
+			// d1 = hl0 ^ tw0 -> d[0]; d0 = hl1 ^ tw1 -> sv
+			t0 = mem64[d_p + 0]
+			a1 ^= t0
+			mem64[d_p + 0] = a1
+			a0 ^= sv
+			sv = a0
+
+			// (d[3], d[2]) = gf4_mul(d1, d0, p1, p0)
+			a0 = mem64[d_p + 0]
+			a1 = sv
+			a2 = mem64[prod_p + 8]
+			a3 = mem64[prod_p + 0]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			mem64[d_p + 24] = a0
+			a1 &= a3
+			a1 ^= t0
+			mem64[d_p + 16] = a1
+
+			// (d[1], d[0]) = gf4_mul(d1, d0, p3, p2)
+			a0 = mem64[d_p + 0]
+			a1 = sv
+			a2 = mem64[prod_p + 24]
+			a3 = mem64[prod_p + 16]
+			t0 = a0
+			t0 ^= a1
+			t1 = a2
+			t1 ^= a3
+			t0 &= t1
+			a0 &= a2
+			a0 ^= t0
+			mem64[d_p + 8] = a0
+			a1 &= a3
+			a1 ^= t0
+			mem64[d_p + 0] = a1
+
+			// planes[4..7] = d * al
+			a0 = d_p
+			a1 = orig_p
+			a2 = pl_p
+			a2 += 32
+			invoke _bp_gf16_mul
+
+			// planes[0..3] = d * ah
+			a0 = d_p
+			a1 = orig_p
+			a1 += 32
+			a2 = pl_p
+			invoke _bp_gf16_mul
+
+			// Zero all stack locals (orig, prod, d)
+			t0 = 0
+			a0 = 0
+			while a0 <u 64 do
+				mem64[orig_p + a0] = t0
+				a0 += 8
+			end
+			a0 = 0
+			while a0 <u 32 do
+				mem64[prod_p + a0] = t0
+				mem64[d_p + a0] = t0
+				a0 += 8
+			end
+		end
+		ret
+	end
+
+// ---- Internal: _tau(w: u32) -> u32 ----
+// 100% constant-time bitsliced 4-byte SM4 S-box using Boyar-Peralta GF(2^8) inverter.
 _tau:
 	do
-		let w @ abi.arg0, sbox @ abi.arg1
-		let idx @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let rv @ abi.ret0
+		let w_s @ abi.s0, p_ptr @ abi.s1, q_ptr @ abi.s2, idx @ abi.s3, msk @ abi.s4
 
-		idx:32 := w:32
-		idx:32 >>= 24
-		t0 = mem8[sbox + idx]
-		t0:32 <<= 24
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p: u64[8], q: u64[8]), align 16
+			w_s:32 := a0:32
+			addr_stack @p_ptr, frame.p
+			addr_stack @q_ptr, frame.q
 
-		idx:32 := w:32
-		idx:32 >>= 16
-		idx:32 &= 0xff
-		t1 = mem8[sbox + idx]
-		t1:32 <<= 16
-		t0:32 |= t1:32
+			// Zero bit-planes p[0..7]
+			t0 = 0
+			idx = 0
+			while idx <u 64 do
+				mem64[p_ptr + idx] = t0
+				idx += 8
+			end
 
-		idx:32 := w:32
-		idx:32 >>= 8
-		idx:32 &= 0xff
-		t1 = mem8[sbox + idx]
-		t1:32 <<= 8
-		t0:32 |= t1:32
+			// Bitslice 4 bytes of w_s (byte 0 = LSB .. byte 3 = MSB) into p[0..7]
+			// Push byte 3, 2, 1, 0 so byte 0 ends up in bit 0 and byte 3 in bit 3
+			idx = 0
+			while idx <u 4 do
+				// Extract top byte of w_s (MSB-first: b3, b2, b1, b0)
+				a1:32 = w_s:32
+				a1:32 >>= 24
+				w_s:32 <<= 8
 
-		idx:32 := w:32
-		idx:32 &= 0xff
-		t1 = mem8[sbox + idx]
-		t0:32 |= t1:32
+				t0 = mem64[p_ptr + 0]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 0] = t0
+				a1 >>= 1
 
-		rv:32 := t0:32
+				t0 = mem64[p_ptr + 8]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 8] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 16]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 16] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 24]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 24] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 32]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 32] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 40]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 40] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 48]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 48] = t0
+				a1 >>= 1
+
+				t0 = mem64[p_ptr + 56]
+				t0 <<= 1
+				t1 = a1
+				t1 &= 1
+				t0 |= t1
+				mem64[p_ptr + 56] = t0
+
+				idx += 1
+			end
+
+			// Top linear transform U_sm4 ^ 0x0b: p[0..7] -> q[0..7]
+			msk = 0xf
+			// q[0] = p[0] ^ p[2] ^ p[4] ^ p[7] ^ 0xf
+			t0 = mem64[p_ptr + 0]
+			t1 = mem64[p_ptr + 16]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 56]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[q_ptr + 0] = t0
+
+			// q[1] = p[3] ^ p[5] ^ p[7] ^ 0xf
+			t0 = mem64[p_ptr + 24]
+			t1 = mem64[p_ptr + 40]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 56]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[q_ptr + 8] = t0
+
+			// q[2] = p[1] ^ p[3] ^ p[7]
+			t0 = mem64[p_ptr + 8]
+			t1 = mem64[p_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 56]
+			t0 ^= t1
+			mem64[q_ptr + 16] = t0
+
+			// q[3] = p[2] ^ p[3] ^ p[4] ^ p[5] ^ 0xf
+			t0 = mem64[p_ptr + 16]
+			t1 = mem64[p_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 40]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[q_ptr + 24] = t0
+
+			// q[4] = p[1] ^ p[2] ^ p[6]
+			t0 = mem64[p_ptr + 8]
+			t1 = mem64[p_ptr + 16]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 48]
+			t0 ^= t1
+			mem64[q_ptr + 32] = t0
+
+			// q[5] = p[2] ^ p[6]
+			t0 = mem64[p_ptr + 16]
+			t1 = mem64[p_ptr + 48]
+			t0 ^= t1
+			mem64[q_ptr + 40] = t0
+
+			// q[6] = p[0] ^ p[2] ^ p[3] ^ p[4] ^ p[6] ^ p[7]
+			t0 = mem64[p_ptr + 0]
+			t1 = mem64[p_ptr + 16]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 48]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 56]
+			t0 ^= t1
+			mem64[q_ptr + 48] = t0
+
+			// q[7] = p[0] ^ p[1] ^ p[3] ^ p[5]
+			t0 = mem64[p_ptr + 0]
+			t1 = mem64[p_ptr + 8]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[p_ptr + 40]
+			t0 ^= t1
+			mem64[q_ptr + 56] = t0
+
+			// GF(2^8) normal-basis inversion in-place on q[0..7]
+			a0 = q_ptr
+			invoke _bp_gf256_inv
+
+			// Bottom linear transform B_sm4 ^ 0xd3: q[0..7] -> p[0..7]
+			// p[0] = q[3] ^ q[4] ^ q[7] ^ 0xf
+			t0 = mem64[q_ptr + 24]
+			t1 = mem64[q_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 56]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[p_ptr + 0] = t0
+
+			// p[1] = q[0] ^ q[1] ^ q[2] ^ q[3] ^ q[4] ^ q[5] ^ q[7] ^ 0xf
+			t0 = mem64[q_ptr + 0]
+			t1 = mem64[q_ptr + 8]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 16]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 40]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 56]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[p_ptr + 8] = t0
+
+			// p[2] = q[0] ^ q[1] ^ q[3] ^ q[5]
+			t0 = mem64[q_ptr + 0]
+			t1 = mem64[q_ptr + 8]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 40]
+			t0 ^= t1
+			mem64[p_ptr + 16] = t0
+
+			// p[3] = q[2]
+			t0 = mem64[q_ptr + 16]
+			mem64[p_ptr + 24] = t0
+
+			// p[4] = q[3] ^ q[4] ^ q[5] ^ q[7] ^ 0xf
+			t0 = mem64[q_ptr + 24]
+			t1 = mem64[q_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 40]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 56]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[p_ptr + 32] = t0
+
+			// p[5] = q[0] ^ q[1] ^ q[3] ^ q[7]
+			t0 = mem64[q_ptr + 0]
+			t1 = mem64[q_ptr + 8]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 56]
+			t0 ^= t1
+			mem64[p_ptr + 40] = t0
+
+			// p[6] = q[0] ^ q[1] ^ q[2] ^ q[3] ^ q[4] ^ q[5] ^ q[6] ^ 0xf
+			t0 = mem64[q_ptr + 0]
+			t1 = mem64[q_ptr + 8]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 16]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 24]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 32]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 40]
+			t0 ^= t1
+			t1 = mem64[q_ptr + 48]
+			t0 ^= t1
+			t0 ^= msk
+			mem64[p_ptr + 48] = t0
+
+			// p[7] = q[1] ^ 0xf
+			t0 = mem64[q_ptr + 8]
+			t0 ^= msk
+			mem64[p_ptr + 56] = t0
+
+			// Un-bitslice 4 bytes from p[0..7] (bit 0 = byte 0 .. bit 3 = byte 3) -> w_s
+			w_s = 0
+			idx = 0
+			while idx <u 4 do
+				a1 = 0
+
+				t0 = mem64[p_ptr + 56]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 56] = t0
+
+				t0 = mem64[p_ptr + 48]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 48] = t0
+
+				t0 = mem64[p_ptr + 40]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 40] = t0
+
+				t0 = mem64[p_ptr + 32]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 32] = t0
+
+				t0 = mem64[p_ptr + 24]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 24] = t0
+
+				t0 = mem64[p_ptr + 16]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 16] = t0
+
+				t0 = mem64[p_ptr + 8]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 8] = t0
+
+				t0 = mem64[p_ptr + 0]
+				t1 = t0
+				t1 &= 1
+				a1 <<= 1
+				a1 |= t1
+				t0 >>= 1
+				mem64[p_ptr + 0] = t0
+
+				// Place byte idx into w_s (byte 0 = LSB, byte 3 = MSB)
+				// Rotate w_s right by 8 and insert a1 at MSB (bits 24..31)
+				w_s:32 >>= 8
+				a1:32 <<= 24
+				w_s:32 |= a1:32
+
+				idx += 1
+			end
+
+			// Zero all stack locals (p, q)
+			t0 = 0
+			idx = 0
+			while idx <u 64 do
+				mem64[p_ptr + idx] = t0
+				mem64[q_ptr + idx] = t0
+				idx += 8
+			end
+
+			rv:32 := w_s:32
+		end
 		ret
 	end
 
@@ -232,7 +798,6 @@ init:
 			rv:32 ~= t1:32
 			mem32[stack + frame.k3] = rv:32
 
-			addr.near @sbox, _sbox
 			addr.near @ckp, _ck
 			idx = 0
 			while idx <u 32 do
@@ -245,7 +810,6 @@ init:
 				t0:32 ~= t1:32
 
 				a0:32 := t0:32
-				a1 := sbox
 				invoke _tau
 				nw:32 := rv:32
 
@@ -280,6 +844,13 @@ init:
 
 				idx += 1
 			end
+
+			// Zero all stack locals (k0..k3)
+			t0 = 0
+			mem32[stack + frame.k0] = t0:32
+			mem32[stack + frame.k1] = t0:32
+			mem32[stack + frame.k2] = t0:32
+			mem32[stack + frame.k3] = t0:32
 		end
 		ret
 	end
@@ -317,7 +888,6 @@ _crypt_dir:
 			invoke _load_be32
 			mem32[stack + frame.w3] = rv:32
 
-			addr.near @sbox, _sbox
 			idx = 0
 			while idx <u 32 do
 				t0 = mem32[stack + frame.w1]
@@ -337,7 +907,6 @@ _crypt_dir:
 				t0:32 ~= t1:32
 
 				a0:32 := t0:32
-				a1 := sbox
 				invoke _tau
 				bb:32 := rv:32
 				nw:32 := bb:32
@@ -405,6 +974,15 @@ _crypt_dir:
 			a0 += 12
 			a1 = mem32[stack + frame.w0]
 			invoke _store_be32
+
+			// Zero all stack locals (w0..w3, out_p, dir)
+			t0 = 0
+			mem32[stack + frame.w0] = t0:32
+			mem32[stack + frame.w1] = t0:32
+			mem32[stack + frame.w2] = t0:32
+			mem32[stack + frame.w3] = t0:32
+			mem64[stack + frame.out_p] = t0
+			mem64[stack + frame.dir] = t0
 		end
 		ret
 	end

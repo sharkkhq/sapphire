@@ -39,11 +39,11 @@ echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; Layer 1 free
 echo "=== 2. Direct 4-Target --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/aes.asm 2>&1)
 echo "$check_out"
-if [ "$(printf '%s\n' "$check_out" | grep -c '50 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
-	echo "FAIL: expected '50 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
+if [ "$(printf '%s\n' "$check_out" | grep -c '53 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
+	echo "FAIL: expected '53 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
 	exit 1
 fi
-echo "PASS: 50/50 contracts PROVEN across all 4 targets (200/200) with 0 findings!"
+echo "PASS: 53/53 contracts PROVEN across all 4 targets (212/212) with 0 findings!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Calling All 24 Public Functions ==="
