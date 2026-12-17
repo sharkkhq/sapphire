@@ -38,11 +38,16 @@ export struct BenchResults
 	// 1A. Sync round-trip latency (1-WG compute, 200 iters)
 	rt_wall_ns:       u64
 	rt_iters:         u64
-	// 1B. 1080p Compute 1-deep sync (100 iters) vs 4-in-flight pipelined (100 iters)
+	// 1B. 1080p Compute GTT Readback: 1-deep sync (100 iters) vs 4-in-flight pipelined (100 iters)
 	cs1_wall_ns:      u64
 	cs1_gpu_ticks:    u64
 	cs4_wall_ns:      u64
 	cs4_gpu_ticks:    u64
+	// 1D. 1080p Compute Pure VRAM (MEM_GPU): 1-deep sync (100 iters) vs 4-in-flight pipelined (100 iters)
+	cs_vram_wall_ns:    u64
+	cs_vram_gpu_ticks:  u64
+	cs_vram_p4_wall_ns: u64
+	cs_vram_p4_ticks:   u64
 	cs_iters:         u64
 	// 2. Pure CPU raw PM4 recording ceiling (1,000 draws x 50 iters)
 	raw_rec_ns:       u64
@@ -77,9 +82,11 @@ export struct BenchResults
 	low_nv_bytes:     u64
 	low_adreno_bytes: u64
 	low_iters:        u64
-	// 6. Radeon 610M iGPU 1080p Compute (50 iters, own clock_hz)
+	// 6. Radeon 610M iGPU 1080p Compute GTT Readback + Pure VRAM (50 iters each, own clock_hz)
 	igpu_wall_ns:          u64
 	igpu_gpu_ticks:        u64
+	igpu_vram_wall_ns:     u64
+	igpu_vram_gpu_ticks:   u64
 	igpu_iters:            u64
 	// 6B. Radeon 610M iGPU 3D Lit PBR (720p 1-deep, 720p 3-in-flight Mailbox, 1080p 3-in-flight)
 	igpu_gfx720_sync_ns:   u64
@@ -222,6 +229,72 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	out.cs4_wall_ns   = p1 - p0
 	out.cs4_gpu_ticks = tot_ticks4
 
+	// 1D & 1E. Full 1080p Compute in Pure GDDR6 VRAM (bt.MEM_GPU, 8 MiB slab)
+	local fb_vram_slab: bt.Slab
+	if bf.alloc_slab(dev, 8388608, bt.MEM_GPU, &fb_vram_slab) ~= bt.OK then
+		bf.free_slab(dev, &slab)
+		bf.free_pipeline(dev, (cs_pipe.id as u64) | ((cs_pipe.gen as u64) << 32))
+		return 13
+	end
+	local fb_vram: bt.Buffer
+	bf.slice_buffer(&fb_vram_slab, 0, 8294400, &fb_vram)
+	local d_vram: bt.Dispatch = { pipeline = cs_pipe, gx = 240, gy = 135, gz = 1, push_ptr = (&unif[0]) as u64, push_bytes = 4, ..0 }
+	d_vram.buf_va[0] = fb_vram.gpu_va
+
+	// Warmup 10 dispatches to local GDDR6 VRAM
+	for _ in 0 ..< 10 do
+		bf.begin(dev, &cmd, &ibs[0])
+		bf.dispatch(&cmd, &d_vram)
+		bf.finish(&cmd)
+		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
+		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+	end
+
+	// 1D. 1-deep sync (100 timed)
+	local tot_vticks1: u64 = 0
+	local vc0 = ostime.clock_monotonic_ns()
+	for _ in 0 ..< 100 do
+		bf.begin(dev, &cmd, &ibs[0])
+		bf.timestamp(&cmd, ts.gpu_va, 0)
+		bf.dispatch(&cmd, &d_vram)
+		bf.timestamp(&cmd, ts.gpu_va + 8, 0)
+		bf.finish(&cmd)
+		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
+		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		tot_vticks1 = tot_vticks1 + (tsp[1] - tsp[0])
+	end
+	local vc1 = ostime.clock_monotonic_ns()
+	out.cs_vram_wall_ns   = vc1 - vc0
+	out.cs_vram_gpu_ticks = tot_vticks1
+
+	// 1E. 4-in-flight pipelined ring (100 dispatches)
+	local vp0 = ostime.clock_monotonic_ns()
+	local tot_vticks4: u64 = 0
+	for i in 0 ..< 100 do
+		local slot = (i & 3) as usize
+		if i >= 4 then
+			bf.wait(dev, &fences[slot], 0xFFFFFFFFFFFFFFFF)
+			local t_off = (slot * 2) as usize
+			tot_vticks4 = tot_vticks4 + (tsp[t_off + 1] - tsp[t_off])
+		end
+		local ts_va = ts.gpu_va + ((slot as u64) * 16)
+		bf.begin(dev, &cmd, &ibs[slot])
+		bf.timestamp(&cmd, ts_va, 0)
+		bf.dispatch(&cmd, &d_vram)
+		bf.timestamp(&cmd, ts_va + 8, 0)
+		bf.finish(&cmd)
+		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fences[slot])
+	end
+	for slot in 0 ..< 4 do
+		bf.wait(dev, &fences[slot as usize], 0xFFFFFFFFFFFFFFFF)
+		local t_off = ((slot as usize) * 2)
+		tot_vticks4 = tot_vticks4 + (tsp[t_off + 1] - tsp[t_off])
+	end
+	local vp1 = ostime.clock_monotonic_ns()
+	out.cs_vram_p4_wall_ns = vp1 - vp0
+	out.cs_vram_p4_ticks   = tot_vticks4
+
+	bf.free_slab(dev, &fb_vram_slab)
 	bf.free_slab(dev, &slab)
 	bf.free_pipeline(dev, (cs_pipe.id as u64) | ((cs_pipe.gen as u64) << 32))
 	return 0
@@ -782,6 +855,41 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i3
 	out.igpu_wall_ns   = ostime.clock_monotonic_ns() - ig0
 	out.igpu_gpu_ticks = ticks
 	out.igpu_iters     = 50
+
+	// 6A-VRAM: 1080p Compute in Pure Device Memory (bt.MEM_GPU, 8 MiB slab)
+	local fb_vram_slab: bt.Slab
+	if bf.alloc_slab(&dev2, 8388608, bt.MEM_GPU, &fb_vram_slab) ~= bt.OK then
+		bf.free_slab(&dev2, &s2)
+		bf.free_pipeline(&dev2, (p2.id as u64) | ((p2.gen as u64) << 32))
+		bf.close(&dev2)
+		return 45
+	end
+	local fb_vram: bt.Buffer
+	bf.slice_buffer(&fb_vram_slab, 0, 8294400, &fb_vram)
+	local d2_vram: bt.Dispatch = { pipeline = p2, gx = 240, gy = 135, gz = 1, push_ptr = (&u2[0]) as u64, push_bytes = 4, ..0 }
+	d2_vram.buf_va[0] = fb_vram.gpu_va
+	for _ in 0 ..< 5 do
+		bf.begin(&dev2, &c2, &ib2)
+		bf.dispatch(&c2, &d2_vram)
+		bf.finish(&c2)
+		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
+		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+	end
+	local vticks: u64 = 0
+	local igv0 = ostime.clock_monotonic_ns()
+	for _ in 0 ..< 50 do
+		bf.begin(&dev2, &c2, &ib2)
+		bf.timestamp(&c2, ts2.gpu_va, 0)
+		bf.dispatch(&c2, &d2_vram)
+		bf.timestamp(&c2, ts2.gpu_va + 8, 0)
+		bf.finish(&c2)
+		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
+		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		vticks = vticks + (tp2[1] - tp2[0])
+	end
+	out.igpu_vram_wall_ns   = ostime.clock_monotonic_ns() - igv0
+	out.igpu_vram_gpu_ticks = vticks
+	bf.free_slab(&dev2, &fb_vram_slab)
 	bf.free_slab(&dev2, &s2)
 	bf.free_pipeline(&dev2, (p2.id as u64) | ((p2.gen as u64) << 32))
 
@@ -1063,6 +1171,22 @@ _start:
 			a1 = 14
 			a2 = mem64[stack + frame.res + bc.BenchResults.cs4_gpu_ticks]
 			invoke print_kv
+			addr.near @a0, k_csvw
+			a1 = 16
+			a2 = mem64[stack + frame.res + bc.BenchResults.cs_vram_wall_ns]
+			invoke print_kv
+			addr.near @a0, k_csvt
+			a1 = 18
+			a2 = mem64[stack + frame.res + bc.BenchResults.cs_vram_gpu_ticks]
+			invoke print_kv
+			addr.near @a0, k_cspw
+			a1 = 19
+			a2 = mem64[stack + frame.res + bc.BenchResults.cs_vram_p4_wall_ns]
+			invoke print_kv
+			addr.near @a0, k_cspt
+			a1 = 17
+			a2 = mem64[stack + frame.res + bc.BenchResults.cs_vram_p4_ticks]
+			invoke print_kv
 			addr.near @a0, k_rrec
 			a1 = 11
 			a2 = mem64[stack + frame.res + bc.BenchResults.raw_rec_ns]
@@ -1147,6 +1271,14 @@ _start:
 			a1 = 15
 			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gpu_ticks]
 			invoke print_kv
+			addr.near @a0, k_igvw
+			a1 = 18
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_vram_wall_ns]
+			invoke print_kv
+			addr.near @a0, k_igvt
+			a1 = 20
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_vram_gpu_ticks]
+			invoke print_kv
 			addr.near @a0, k_ig720
 			a1 = 20
 			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx720_sync_ns]
@@ -1227,6 +1359,10 @@ k_cs1w: byte "cs1_wall_ns="
 k_cs1t: byte "cs1_gpu_ticks="
 k_cs4w: byte "cs4_wall_ns="
 k_cs4t: byte "cs4_gpu_ticks="
+k_csvw: byte "cs_vram_wall_ns="
+k_csvt: byte "cs_vram_gpu_ticks="
+k_cspw: byte "cs_vram_p4_wall_ns="
+k_cspt: byte "cs_vram_p4_ticks="
 k_rrec: byte "raw_rec_ns="
 k_rib:  byte "raw_ib_bytes="
 k_sgst: byte "sg_static_ns="
@@ -1248,6 +1384,8 @@ k_bnv:  byte "low_nv_bytes="
 k_badr: byte "low_adreno_bytes="
 k_igw:    byte "igpu_wall_ns="
 k_igt:    byte "igpu_gpu_ticks="
+k_igvw:   byte "igpu_vram_wall_ns="
+k_igvt:   byte "igpu_vram_gpu_ticks="
 k_ig720:  byte "igpu_gfx720_sync_ns="
 k_ig720f: byte "igpu_gfx720_frames="
 k_igmb:   byte "igpu_gfx720_mb_ns="
@@ -1312,9 +1450,19 @@ rt_us   = kv["rt_wall_ns"] / 200.0 / 1000.0
 cs1_w   = kv["cs1_wall_ns"] / 100.0 / 1000.0
 cs1_g   = (kv["cs1_gpu_ticks"] / 100.0) / dclk * 1e6
 cs1_gpx = (1920 * 1080) / (cs1_g * 1e-6) / 1e9 if cs1_g > 0 else 0.0
+cs1_gbs = (1920 * 1080 * 4) / (cs1_g * 1e-6) / 1e9 if cs1_g > 0 else 0.0
 cs4_w   = kv["cs4_wall_ns"] / 100.0 / 1000.0
 cs4_g   = (kv["cs4_gpu_ticks"] / 100.0) / dclk * 1e6
 cs4_gpx = (1920 * 1080) / (cs4_w * 1e-6) / 1e9 if cs4_w > 0 else 0.0
+
+csv_w   = kv.get("cs_vram_wall_ns", 0) / 100.0 / 1000.0
+csv_g   = (kv.get("cs_vram_gpu_ticks", 0) / 100.0) / dclk * 1e6
+csv_gpx = (1920 * 1080) / (csv_g * 1e-6) / 1e9 if csv_g > 0 else 0.0
+csv_gbs = (1920 * 1080 * 4) / (csv_g * 1e-6) / 1e9 if csv_g > 0 else 0.0
+csp4_w   = kv.get("cs_vram_p4_wall_ns", 0) / 100.0 / 1000.0
+csp4_g   = (kv.get("cs_vram_p4_ticks", 0) / 100.0) / dclk * 1e6
+csp4_gpx = (1920 * 1080) / (csp4_w * 1e-6) / 1e9 if csp4_w > 0 else 0.0
+csp4_gbs = (1920 * 1080 * 4) / (csp4_w * 1e-6) / 1e9 if csp4_w > 0 else 0.0
 
 raw_ns_d = kv["raw_rec_ns"] / (50.0 * 1000.0)
 raw_mdrs = 1e3 / raw_ns_d if raw_ns_d > 0 else 0.0
@@ -1339,12 +1487,19 @@ cs_st  = stats_us(samples.get("cs_samples", []))
 gfx_st = stats_us(samples.get("gfx_samples", []))
 
 has_igpu = kv.get("igpu_wall_ns", 0) > 0
-ig_w = ig_g = ig_gpx = 0.0
+ig_w = ig_g = ig_gpx = ig_gbs = 0.0
+igv_w = igv_g = igv_gpx = igv_gbs = 0.0
 ig720_ms = ig720_fps = igmb_ms = igmb_fps = ig108_ms = ig108_fps = 0.0
 if has_igpu:
     ig_w = kv["igpu_wall_ns"] / 50.0 / 1000.0
     ig_g = (kv["igpu_gpu_ticks"] / 50.0) / iclk * 1e6
     ig_gpx = (1920 * 1080) / (ig_g * 1e-6) / 1e9 if ig_g > 0 else 0.0
+    ig_gbs = (1920 * 1080 * 4) / (ig_g * 1e-6) / 1e9 if ig_g > 0 else 0.0
+    if kv.get("igpu_vram_wall_ns", 0) > 0:
+        igv_w = kv["igpu_vram_wall_ns"] / 50.0 / 1000.0
+        igv_g = (kv.get("igpu_vram_gpu_ticks", 0) / 50.0) / iclk * 1e6
+        igv_gpx = (1920 * 1080) / (igv_g * 1e-6) / 1e9 if igv_g > 0 else 0.0
+        igv_gbs = (1920 * 1080 * 4) / (igv_g * 1e-6) / 1e9 if igv_g > 0 else 0.0
     if kv.get("igpu_gfx720_sync_ns", 0) > 0:
         ig720_ms  = kv["igpu_gfx720_sync_ns"] / max(kv.get("igpu_gfx720_frames", 20), 1) / 1e6
         ig720_fps = 1000.0 / ig720_ms if ig720_ms > 0 else 0.0
@@ -1364,8 +1519,10 @@ report = {
     },
     "benchmarks": {
         "compute_1wg_sync_rt_us": round(rt_us, 2),
-        "compute_1080p_1deep": {"wall_mean_us": round(cs1_w, 2), "wall_stats_us": cs_st, "gpu_us": round(cs1_g, 2), "gpu_gpx_s": round(cs1_gpx, 2)},
+        "compute_1080p_1deep": {"wall_mean_us": round(cs1_w, 2), "wall_stats_us": cs_st, "gpu_us": round(cs1_g, 2), "gpu_gpx_s": round(cs1_gpx, 2), "gpu_gb_s": round(cs1_gbs, 2)},
         "compute_1080p_4inflight": {"wall_mean_us": round(cs4_w, 2), "wall_fps": round(1e6 / cs4_w, 1), "gpu_us": round(cs4_g, 2), "effective_gpx_s": round(cs4_gpx, 2)},
+        "compute_1080p_vram_1deep": {"wall_mean_us": round(csv_w, 2), "gpu_us": round(csv_g, 2), "gpu_gpx_s": round(csv_gpx, 2), "gpu_gb_s": round(csv_gbs, 2)},
+        "compute_1080p_vram_4inflight": {"wall_mean_us": round(csp4_w, 2), "wall_fps": round(1e6 / csp4_w, 1) if csp4_w > 0 else 0.0, "gpu_us": round(csp4_g, 2), "effective_gpx_s": round(csp4_gpx, 2), "effective_gb_s": round(csp4_gbs, 2)},
         "raw_pm4_record_1000draws": {"ns_per_draw": round(raw_ns_d, 1), "m_draws_per_s": round(raw_mdrs, 2), "ib_bytes": kv["raw_ib_bytes"], "bytes_per_draw": round(raw_b_d, 1)},
         "scene_graph_2001nodes": {"static_us": round(sg_st_us, 2), "rot_root_us": round(sg_rt_us, 2), "deep8_us": round(sg_d8_us, 2)},
         "pbr_720p_1000draws_vram_1deep": {"mean_ms": round(g720_ms, 3), "fps": round(g720_fps, 1), "wall_stats_us": gfx_st, "cpu_record_us": round(g720_rec, 1), "ns_per_draw": round(g720_nsd, 1), "draws": kv["gfx720_draws"], "culled": kv["gfx720_culled"]},
@@ -1380,7 +1537,9 @@ report = {
     },
 }
 if has_igpu:
-    report["benchmarks"]["igpu_1080p_compute"] = {"wall_us": round(ig_w, 2), "gpu_us": round(ig_g, 2), "gpu_gpx_s": round(ig_gpx, 2), "fps": round(1e6 / ig_w, 1)}
+    report["benchmarks"]["igpu_1080p_compute"] = {"wall_us": round(ig_w, 2), "gpu_us": round(ig_g, 2), "gpu_gpx_s": round(ig_gpx, 2), "gpu_gb_s": round(ig_gbs, 2), "fps": round(1e6 / ig_w, 1)}
+    if igv_w > 0:
+        report["benchmarks"]["igpu_1080p_compute_vram"] = {"wall_us": round(igv_w, 2), "gpu_us": round(igv_g, 2), "gpu_gpx_s": round(igv_gpx, 2), "gpu_gb_s": round(igv_gbs, 2), "fps": round(1e6 / igv_w, 1)}
     if ig720_ms > 0:
         report["benchmarks"]["igpu_pbr_720p_1000draws_vram_1deep"] = {"mean_ms": round(ig720_ms, 3), "fps": round(ig720_fps, 1), "frames": kv.get("igpu_gfx720_frames", 20)}
     if igmb_ms > 0:
@@ -1397,8 +1556,10 @@ print("\n==================== BIFROST E2E SILICON PERFORMANCE REPORT ===========
 print(f"dGPU: {kv['dgpu_vram_mb']} MiB VRAM @ {dclk/1e6:.0f} MHz TS (hw_exec={kv.get('dgpu_hw_exec', 0)}) | iGPU: {kv['igpu_vram_mb']} MiB @ {iclk/1e6:.0f} MHz TS (hw_exec={kv.get('igpu_hw_exec', 0)}) | commit {report['meta']['git_sha']}")
 print("--------------------------------------------------------------------------------")
 print(f"1A. Kernel Sync Round-Trip (1-WG compute, 200x):        {rt_us:7.1f} us/submit")
-print(f"1B. 1080p Compute (2.07M thr, 1-deep sync, 100x):       p50={cs_st['p50']:6.1f} us (p95={cs_st['p95']:6.1f}, MAD={cs_st['mad']:4.1f}) | HW GPU={cs1_g:5.1f} us ({cs1_gpx:5.2f} GPx/s)")
-print(f"1C. 1080p Compute (4-in-flight pipelined, 100x):        {cs4_w:7.1f} us/disp ({1e6/cs4_w:6.0f} FPS, {cs4_gpx:5.2f} eff GPx/s) | HW GPU={cs4_g:5.1f} us")
+print(f"1B. 1080p Compute GTT Readback (1-deep sync, 100x):     p50={cs_st['p50']:6.1f} us (p95={cs_st['p95']:6.1f}, MAD={cs_st['mad']:4.1f}) | HW GPU={cs1_g:5.1f} us ({cs1_gpx:5.2f} GPx/s, {cs1_gbs:5.1f} GB/s)")
+print(f"1C. 1080p Compute GTT Readback (4-in-flight, 100x):     {cs4_w:7.1f} us/disp ({1e6/cs4_w:6.0f} FPS, {cs4_gpx:5.2f} eff GPx/s) | HW GPU={cs4_g:5.1f} us")
+print(f"1D. 1080p Compute Pure VRAM (1-deep sync, 100x):        {csv_w:7.1f} us wall | HW GPU={csv_g:5.1f} us ({csv_gpx:5.2f} GPx/s, {csv_gbs:5.1f} GB/s)")
+print(f"1E. 1080p Compute Pure VRAM (4-in-flight, 100x):        {csp4_w:7.1f} us/disp ({(1e6/csp4_w if csp4_w > 0 else 0.0):6.0f} FPS, {csp4_gpx:5.2f} eff GPx/s, {csp4_gbs:5.1f} GB/s) | HW GPU={csp4_g:5.1f} us")
 print(f"2.  Raw PM4 Recording Ceiling (1,000 draws x 50):       {raw_ns_d:6.1f} ns/draw ({raw_mdrs:5.2f} M draws/s) | IB={kv['raw_ib_bytes']:,} B ({raw_b_d:.1f} B/draw)")
 print(f"3.  Three.js Scene Graph (2,001 nodes x 100):")
 print(f"    Static (dirty-skip): {sg_st_us:6.2f} us ({sg_st_us*1000/2001:4.1f} ns/node) | Rot-Root (SIMD): {sg_rt_us:6.2f} us ({sg_rt_us*1000/2001:4.1f} ns/node) | Depth-8: {sg_d8_us:6.2f} us")
@@ -1411,15 +1572,27 @@ print(f"    AMD RDNA: {kv['low_amd_ns']/1e5:5.2f} us ({kv['low_amd_bytes']}B) | 
 if has_igpu:
     print("--------------------------------------------------------------------------------")
     print("6.  DUAL-GPU COMPARISON: RX 6700 XT dGPU (POWER_HIGH) vs Radeon 610M iGPU (POWER_LOW)")
-    print(f"    {'Workload':<38} | {'RX 6700 XT dGPU':<22} | {'Radeon 610M iGPU':<22}")
-    print(f"    {'-'*38}-+-{'-'*22}-+-{'-'*22}")
-    print(f"    {'1080p Compute (1-deep wall / HW GPU)':<38} | {cs1_w:6.1f} us / {cs1_g:5.1f} us  | {ig_w:6.1f} us / {ig_g:5.1f} us")
+    print(f"    {'Workload':<42} | {'RX 6700 XT dGPU':<34} | {'Radeon 610M iGPU':<34}")
+    print(f"    {'-'*42}-+-{'-'*34}-+-{'-'*34}")
+    if igv_g > 0:
+        d_vram_col = f"{csv_g:5.1f} us ({csv_gpx:5.1f} GPx/s, {csv_gbs:5.1f} GB/s)"
+        i_vram_col = f"{igv_g:5.1f} us ({igv_gpx:5.1f} GPx/s, {igv_gbs:5.1f} GB/s)"
+        print(f"    {'1080p Compute (VRAM — GDDR6/IC)':<42} | {d_vram_col:<34} | {i_vram_col:<34}")
+    d_gtt_col = f"{cs1_w:6.1f} us wall / {cs1_g:5.1f} us GPU"
+    i_gtt_col = f"{ig_w:6.1f} us wall / {ig_g:5.1f} us GPU"
+    print(f"    {'1080p Compute (GTT Readback — PCIe/DDR5)':<42} | {d_gtt_col:<34} | {i_gtt_col:<34}")
     if ig720_ms > 0:
-        print(f"    {'720p 1,000-Draw Lit PBR (1-deep)':<38} | {g720_ms:6.3f} ms ({g720_fps:6.1f} FPS) | {ig720_ms:6.3f} ms ({ig720_fps:6.1f} FPS)")
+        d_720_col = f"{g720_ms:6.3f} ms ({g720_fps:6.1f} FPS)"
+        i_720_col = f"{ig720_ms:6.3f} ms ({ig720_fps:6.1f} FPS)"
+        print(f"    {'720p 1,000-Draw Lit PBR (1-deep)':<42} | {d_720_col:<34} | {i_720_col:<34}")
     if igmb_ms > 0:
-        print(f"    {'720p 1,000-Draw Lit PBR (3x Mailbox)':<38} | {gmb_ms:6.3f} ms ({gmb_fps:6.1f} FPS) | {igmb_ms:6.3f} ms ({igmb_fps:6.1f} FPS)")
+        d_mb_col = f"{gmb_ms:6.3f} ms ({gmb_fps:6.1f} FPS)"
+        i_mb_col = f"{igmb_ms:6.3f} ms ({igmb_fps:6.1f} FPS)"
+        print(f"    {'720p 1,000-Draw Lit PBR (3x Mailbox)':<42} | {d_mb_col:<34} | {i_mb_col:<34}")
     if ig108_ms > 0:
-        print(f"    {'1080p 1,000-Draw Lit PBR (3x VRAM)':<38} | {g108_ms:6.3f} ms ({g108_fps:6.1f} FPS) | {ig108_ms:6.3f} ms ({ig108_fps:6.1f} FPS)")
+        d_108_col = f"{g108_ms:6.3f} ms ({g108_fps:6.1f} FPS)"
+        i_108_col = f"{ig108_ms:6.3f} ms ({ig108_fps:6.1f} FPS)"
+        print(f"    {'1080p 1,000-Draw Lit PBR (3x VRAM)':<42} | {d_108_col:<34} | {i_108_col:<34}")
 if out_path:
     print(f"JSON report written to: {out_path}")
 print("================================================================================")
