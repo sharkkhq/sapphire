@@ -1,0 +1,1189 @@
+// src/mex_text.hydro — Tier-1 .mex UTF-8 Text Parser, Compiler & Deterministic Writer
+// Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/crypto/blake3.asm" as blake3
+import "std/gfx/mex.asm" as mex
+import "std/gfx/mex_mat.asm" as mmat
+
+export const MEX_TEXT_MAX_INLINE_VERTS: u32 = 4095
+export const MEX_TEXT_SCRATCH_MIN:      usize = 262144 // 256 KiB caller arena (comfortably holds 4,095 inline verts)
+
+// Symbol kinds for acyclic @name table
+const SYM_REF:  u32 = 1
+const SYM_MAT:  u32 = 2
+const SYM_MESH: u32 = 3
+const SYM_RIG:  u32 = 4
+
+struct TextSym
+    kind:     u32
+    index:    u32
+    name_off: u32
+    name_len: u32
+end
+const assert(sizeof(TextSym) == 16)
+
+struct TextVert
+    px: f32
+    py: f32
+    pz: f32
+    nx: f32
+    ny: f32
+    nz: f32
+    u:  f32
+    v:  f32
+end
+const assert(sizeof(TextVert) == 32)
+
+// Arena layout inside caller-provided scratch buffer (>= 256 KiB)
+struct ParseArena
+    src:          *const u8
+    src_len:      usize
+    pos:          usize
+    unit_scale:   f32
+    sym_count:    u32
+    ref_count:    u32
+    mat_count:    u32
+    tref_count:   u32
+    mesh_count:   u32
+    rig_count:    u32
+    vert_count:   u32
+    tri_count:    u32
+    hint_pool_sz: u32
+    pad0:         u32
+    syms:         *TextSym                  // max 128 -> 2048 B
+    refs:         *mex.MexExternalRef       // max 64  -> 3072 B
+    hint_pool:    *u8                       // 2048 B
+    slots:        *mmat.MexMaterialSlotDesc // max 32  -> 1024 B
+    params:       *mmat.MexMaterialParams   // max 32  -> 4096 B
+    trefs:        *mmat.MexTextureRef       // max 64  -> 3072 B
+    verts:        *TextVert                 // max 4096 -> 131072 B
+    tmp_buf:      *u8                       // remaining (>= 112 KiB) for section staging
+    tmp_cap:      usize
+end
+const assert(sizeof(ParseArena) == 144)
+
+region text
+
+// ============================================================================
+// Lexical Helpers
+// ============================================================================
+
+function is_space(c: u8): bool
+    return c == 32 or c == 9
+end
+
+function is_alpha(c: u8): bool
+    return (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+end
+
+function is_digit(c: u8): bool
+    return c >= 48 and c <= 57
+end
+
+function is_ident_char(c: u8): bool
+    return is_alpha(c) or is_digit(c) or c == 95 or c == 45 or c == 46
+end
+
+function hex_val(c: u8): i32
+    if c >= 48 and c <= 57 then return (c - 48) as i32 end
+    if c >= 65 and c <= 70 then return (c - 65 + 10) as i32 end
+    if c >= 97 and c <= 102 then return (c - 97 + 10) as i32 end
+    return -1
+end
+
+function tok_eq(src: *const u8, off: usize, len: usize, lit: *const u8, lit_len: usize): bool
+    if len ~= lit_len then return false end
+    return smem.eq(((src as usize) + off) as *const u8, lit, len)
+end
+
+// Pre-scan entire input for UTF-8 BOM, NUL bytes, bare CR, and strict RFC 3629 UTF-8
+function check_encoding(src: *const u8, len: usize): i32
+    if len >= 3 and src[0] == 0xEF and src[1] == 0xBB and src[2] == 0xBF then
+        return mex.MEX_ERR_SYNTAX
+    end
+    local i: usize = 0
+    while i < len do
+        local c0: u8 = src[i]
+        if c0 == 0 then
+            return mex.MEX_ERR_SYNTAX
+        elseif c0 == 13 then // '\r'
+            if (i + 1) >= len or src[i + 1] ~= 10 then
+                return mex.MEX_ERR_SYNTAX
+            end
+            i += 1
+        elseif c0 < 0x80 then
+            i += 1
+        elseif c0 >= 0xC2 and c0 <= 0xDF then
+            if (i + 1) >= len then return mex.MEX_ERR_SYNTAX end
+            local c1: u8 = src[i + 1]
+            if (c1 & 0xC0) ~= 0x80 then return mex.MEX_ERR_SYNTAX end
+            i += 2
+        elseif c0 >= 0xE0 and c0 <= 0xEF then
+            if (i + 2) >= len then return mex.MEX_ERR_SYNTAX end
+            local c1: u8 = src[i + 1]
+            local c2: u8 = src[i + 2]
+            if (c1 & 0xC0) ~= 0x80 or (c2 & 0xC0) ~= 0x80 then return mex.MEX_ERR_SYNTAX end
+            if c0 == 0xE0 and c1 < 0xA0 then return mex.MEX_ERR_SYNTAX end // overlong
+            if c0 == 0xED and c1 >= 0xA0 then return mex.MEX_ERR_SYNTAX end // UTF-16 surrogate
+            i += 3
+        elseif c0 >= 0xF0 and c0 <= 0xF4 then
+            if (i + 3) >= len then return mex.MEX_ERR_SYNTAX end
+            local c1: u8 = src[i + 1]
+            local c2: u8 = src[i + 2]
+            local c3: u8 = src[i + 3]
+            if (c1 & 0xC0) ~= 0x80 or (c2 & 0xC0) ~= 0x80 or (c3 & 0xC0) ~= 0x80 then return mex.MEX_ERR_SYNTAX end
+            if c0 == 0xF0 and c1 < 0x90 then return mex.MEX_ERR_SYNTAX end // overlong
+            if c0 == 0xF4 and c1 >= 0x90 then return mex.MEX_ERR_SYNTAX end // > U+10FFFF
+            i += 4
+        else
+            return mex.MEX_ERR_SYNTAX
+        end
+    end
+    return mex.MEX_OK
+end
+
+function skip_hspaces(a: *ParseArena)
+    while a.pos < a.src_len and is_space(a.src[a.pos]) do
+        a.pos += 1
+    end
+end
+
+function skip_comment_and_eol(a: *ParseArena): i32
+    skip_hspaces(a)
+    if a.pos + 1 < a.src_len and a.src[a.pos] == 47 and a.src[a.pos + 1] == 47 then
+        while a.pos < a.src_len and a.src[a.pos] ~= 10 and a.src[a.pos] ~= 13 do
+            a.pos += 1
+        end
+    end
+    if a.pos >= a.src_len then
+        return mex.MEX_OK
+    end
+    if a.src[a.pos] == 13 then
+        a.pos += 2 // validated CRLF
+        return mex.MEX_OK
+    end
+    if a.src[a.pos] == 10 then
+        a.pos += 1
+        return mex.MEX_OK
+    end
+    return mex.MEX_ERR_SYNTAX
+end
+
+function skip_blank_lines(a: *ParseArena)
+    while a.pos < a.src_len do
+        skip_hspaces(a)
+        if a.pos >= a.src_len then break end
+        local c: u8 = a.src[a.pos]
+        if c == 10 then
+            a.pos += 1
+        elseif c == 13 then
+            a.pos += 2
+        elseif c == 47 and (a.pos + 1) < a.src_len and a.src[a.pos + 1] == 47 then
+            while a.pos < a.src_len and a.src[a.pos] ~= 10 and a.src[a.pos] ~= 13 do
+                a.pos += 1
+            end
+            if a.pos < a.src_len then
+                if a.src[a.pos] == 13 then a.pos += 2 else a.pos += 1 end
+            end
+        else
+            break
+        end
+    end
+end
+
+// Read next non-whitespace token on current line; returns (off, len)
+function read_tok(a: *ParseArena): (usize, usize)
+    skip_hspaces(a)
+    if a.pos >= a.src_len then return a.pos, 0 end
+    local c: u8 = a.src[a.pos]
+    if c == 10 or c == 13 then return a.pos, 0 end
+    if c == 47 and (a.pos + 1) < a.src_len and a.src[a.pos + 1] == 47 then
+        return a.pos, 0
+    end
+    local start: usize = a.pos
+    while a.pos < a.src_len do
+        local ch: u8 = a.src[a.pos]
+        if is_space(ch) or ch == 10 or ch == 13 then break end
+        if ch == 47 and (a.pos + 1) < a.src_len and a.src[a.pos + 1] == 47 then break end
+        a.pos += 1
+    end
+    return start, a.pos - start
+end
+
+function read_quoted_string(a: *ParseArena): (usize, usize)
+    skip_hspaces(a)
+    if a.pos >= a.src_len or a.src[a.pos] ~= 34 then // '"'
+        return 0, 0
+    end
+    a.pos += 1
+    local start: usize = a.pos
+    while a.pos < a.src_len and a.src[a.pos] ~= 34 do
+        local ch: u8 = a.src[a.pos]
+        if ch < 0x20 or ch == 92 then // ctrl or '\'
+            return 0, 0
+        end
+        a.pos += 1
+    end
+    if a.pos >= a.src_len or a.src[a.pos] ~= 34 then
+        return 0, 0
+    end
+    local slen: usize = a.pos - start
+    a.pos += 1
+    return start, slen
+end
+
+function parse_u32_tok(src: *const u8, off: usize, len: usize): (u32, i32)
+    if len == 0 then return 0, mex.MEX_ERR_SYNTAX end
+    local v: u64 = 0
+    local i: usize = 0
+    while i < len do
+        local c: u8 = src[off + i]
+        if not is_digit(c) then return 0, mex.MEX_ERR_SYNTAX end
+        v = v * 10 + ((c - 48) as u64)
+        if v > 0xFFFFFFFF then return 0, mex.MEX_ERR_RANGE end
+        i += 1
+    end
+    return v as u32, mex.MEX_OK
+end
+
+function parse_f32_tok(src: *const u8, off: usize, len: usize): (f32, i32)
+    if len == 0 then return 0.0, mex.MEX_ERR_SYNTAX end
+
+    // Reject NaN / Inf / -Inf / +Inf explicitly with MEX_ERR_RANGE
+    local c0: u8 = src[off]
+    if c0 == 78 or c0 == 110 or c0 == 73 or c0 == 105 then // N/n/I/i
+        return 0.0, mex.MEX_ERR_RANGE
+    end
+    if (c0 == 45 or c0 == 43) and len > 1 then
+        local c1: u8 = src[off + 1]
+        if c1 == 78 or c1 == 110 or c1 == 73 or c1 == 105 then
+            return 0.0, mex.MEX_ERR_RANGE
+        end
+    end
+
+    local i: usize = 0
+    local neg: bool = false
+    if src[off] == 45 then
+        neg = true
+        i = 1
+    end
+    if i >= len or not is_digit(src[off + i]) then
+        return 0.0, mex.MEX_ERR_SYNTAX
+    end
+
+    local val: f64 = 0.0
+    while i < len and is_digit(src[off + i]) do
+        val = val * 10.0 + ((src[off + i] - 48) as f64)
+        i += 1
+    end
+
+    if i < len and src[off + i] == 46 then // '.'
+        i += 1
+        if i >= len or not is_digit(src[off + i]) then
+            return 0.0, mex.MEX_ERR_SYNTAX
+        end
+        local frac_div: f64 = 10.0
+        while i < len and is_digit(src[off + i]) do
+            val += ((src[off + i] - 48) as f64) / frac_div
+            frac_div *= 10.0
+            i += 1
+        end
+    end
+
+    if i < len and (src[off + i] == 101 or src[off + i] == 69) then // 'e' or 'E'
+        i += 1
+        local eneg: bool = false
+        if i < len and (src[off + i] == 43 or src[off + i] == 45) then
+            eneg = src[off + i] == 45
+            i += 1
+        end
+        if i >= len or not is_digit(src[off + i]) then
+            return 0.0, mex.MEX_ERR_SYNTAX
+        end
+        local exp_v: i32 = 0
+        while i < len and is_digit(src[off + i]) do
+            exp_v = exp_v * 10 + ((src[off + i] - 48) as i32)
+            if exp_v > 60 then return 0.0, mex.MEX_ERR_RANGE end
+            i += 1
+        end
+        local e: i32 = 0
+        while e < exp_v do
+            if eneg then val /= 10.0 else val *= 10.0 end
+            e += 1
+        end
+    end
+
+    if i ~= len then
+        return 0.0, mex.MEX_ERR_SYNTAX
+    end
+    if neg then val = -val end
+    local res: f32 = val as f32
+    if not mex.mex_f32_is_finite(res) then
+        return 0.0, mex.MEX_ERR_RANGE
+    end
+    return res, mex.MEX_OK
+end
+
+function read_f32(a: *ParseArena): (f32, i32)
+    local off, len = read_tok(a)
+    local v, rc = parse_f32_tok(a.src, off, len)
+    return v, rc
+end
+
+function read_u32(a: *ParseArena): (u32, i32)
+    local off, len = read_tok(a)
+    local v, rc = parse_u32_tok(a.src, off, len)
+    return v, rc
+end
+
+function validate_ident(src: *const u8, off: usize, len: usize): bool
+    if len == 0 or len > 63 then return false end
+    if not is_alpha(src[off]) then return false end
+    local i: usize = 1
+    while i < len do
+        if not is_ident_char(src[off + i]) then return false end
+        i += 1
+    end
+    return true
+end
+
+// ============================================================================
+// Acyclic Symbol Table
+// ============================================================================
+
+function find_sym(a: *ParseArena, name_off: usize, name_len: usize, out_sym: *TextSym): bool
+    local i: u32 = 0
+    while i < a.sym_count do
+        local s: TextSym
+        local _p: *u8 = smem.copy((&s) as *u8, ((a.syms as usize) + (i as usize) * sizeof(TextSym)) as *const u8, sizeof(TextSym))
+        if (s.name_len as usize) == name_len then
+            if smem.eq(((a.src as usize) + (s.name_off as usize)) as *const u8, ((a.src as usize) + name_off) as *const u8, name_len) then
+                _p = smem.copy(out_sym as *u8, (&s) as *const u8, sizeof(TextSym))
+                return true
+            end
+        end
+        i += 1
+    end
+    return false
+end
+
+function add_sym(a: *ParseArena, kind: u32, idx: u32, name_off: usize, name_len: usize): i32
+    local existing: TextSym
+    if find_sym(a, name_off, name_len, &existing) then
+        return mex.MEX_ERR_INVAL
+    end
+    if a.sym_count >= 128 then return mex.MEX_ERR_LIMIT end
+    local s: TextSym
+    s.kind = kind
+    s.index = idx
+    s.name_off = name_off as u32
+    s.name_len = name_len as u32
+    local _p: *u8 = smem.copy(((a.syms as usize) + (a.sym_count as usize) * sizeof(TextSym)) as *u8, (&s) as *const u8, sizeof(TextSym))
+    a.sym_count += 1
+    return mex.MEX_OK
+end
+
+function resolve_ref_tok(a: *ParseArena, expected_kind: u32, out_idx: *u32): i32
+    local off, len = read_tok(a)
+    if len < 2 or a.src[off] ~= 64 then // '@'
+        return mex.MEX_ERR_SYNTAX
+    end
+    local s: TextSym
+    if not find_sym(a, off + 1, len - 1, &s) then
+        return mex.MEX_ERR_INVAL
+    end
+    if expected_kind ~= 0 and s.kind ~= expected_kind then
+        return mex.MEX_ERR_INVAL
+    end
+    out_idx.* = s.index
+    return mex.MEX_OK
+end
+
+// ============================================================================
+// Declaration Parsers
+// ============================================================================
+
+function parse_ref_decl(a: *ParseArena): i32
+    local name_off, name_len = read_tok(a)
+    if not validate_ident(a.src, name_off, name_len) then return mex.MEX_ERR_SYNTAX end
+
+    local h_off, h_len = read_tok(a)
+    if h_len ~= 71 then return mex.MEX_ERR_SYNTAX end // "blake3:" (7) + 64 hex
+    if not tok_eq(a.src, h_off, 7, "blake3:", 7) then return mex.MEX_ERR_SYNTAX end
+
+    if a.ref_count >= 64 then return mex.MEX_ERR_LIMIT end
+    local er: mex.MexExternalRef
+    local _p: *u8 = smem.zero((&er) as *u8, sizeof(mex.MexExternalRef))
+    er.section_kind = 0
+    er.flags = mex.MEX_MREF_F_REQUIRED
+
+    local b: usize = 0
+    while b < 32 do
+        local hi: i32 = hex_val(a.src[h_off + 7 + b * 2])
+        local lo: i32 = hex_val(a.src[h_off + 7 + b * 2 + 1])
+        if hi < 0 or lo < 0 then return mex.MEX_ERR_SYNTAX end
+        er.blake3_256[b] = ((hi << 4) | lo) as u8
+        b += 1
+    end
+
+    // Optional: hint "<confined-rel-path>"
+    local opt_off, opt_len = read_tok(a)
+    if opt_len > 0 then
+        if not tok_eq(a.src, opt_off, opt_len, "hint", 4) then
+            return mex.MEX_ERR_SYNTAX
+        end
+        local q_off, q_len = read_quoted_string(a)
+        if q_len == 0 then return mex.MEX_ERR_SYNTAX end
+        if not mex.mex_validate_confined_hint(((a.src as usize) + q_off) as *const u8, q_len) then
+            return mex.MEX_ERR_INVAL
+        end
+        if (a.hint_pool_sz as usize) + q_len > 2048 then
+            return mex.MEX_ERR_LIMIT
+        end
+        er.flags |= mex.MEX_MREF_F_HAS_HINT
+        er.hint_off = a.hint_pool_sz
+        er.hint_len = q_len as u32
+        _p = smem.copy(((a.hint_pool as usize) + (a.hint_pool_sz as usize)) as *u8, ((a.src as usize) + q_off) as *const u8, q_len)
+        a.hint_pool_sz += q_len as u32
+    end
+
+    local eol_rc: i32 = skip_comment_and_eol(a)
+    if eol_rc ~= mex.MEX_OK then return eol_rc end
+
+    local idx: u32 = a.ref_count
+    _p = smem.copy(((a.refs as usize) + (idx as usize) * sizeof(mex.MexExternalRef)) as *u8, (&er) as *const u8, sizeof(mex.MexExternalRef))
+    a.ref_count += 1
+    return add_sym(a, SYM_REF, idx, name_off, name_len)
+end
+
+function add_mat_tex_ref(a: *ParseArena, ref_idx: u32, slot_idx: u8, cs: u8): i32
+    if a.tref_count >= 64 then return mex.MEX_ERR_LIMIT end
+    local er: mex.MexExternalRef
+    local _p: *u8 = smem.copy((&er) as *u8, ((a.refs as usize) + (ref_idx as usize) * sizeof(mex.MexExternalRef)) as *const u8, sizeof(mex.MexExternalRef))
+    local tr: mmat.MexTextureRef
+    _p = smem.zero((&tr) as *u8, sizeof(mmat.MexTextureRef))
+    _p = smem.copy(&tr.tex_blake3[0], &er.blake3_256[0], 32)
+    tr.fallback_rgba8 = 0xFFFFFFFF
+    tr.slot_index = slot_idx
+    tr.expected_cs = cs
+    tr.expected_dim = mmat.MEX_TEX_DIM_2D
+    tr.uv_set_index = 0
+    tr.sampler_preset = 0xFFFF
+    tr.ref_flags = mmat.MEX_TREF_F_REQUIRED
+    tr.client_token_id = mmat.MEX_CTOK_NONE
+    _p = smem.copy(((a.trefs as usize) + (a.tref_count as usize) * sizeof(mmat.MexTextureRef)) as *u8, (&tr) as *const u8, sizeof(mmat.MexTextureRef))
+    a.tref_count += 1
+    return mex.MEX_OK
+end
+
+function parse_mat_decl(a: *ParseArena): i32
+    local name_off, name_len = read_tok(a)
+    if not validate_ident(a.src, name_off, name_len) then return mex.MEX_ERR_SYNTAX end
+    local eol_rc: i32 = skip_comment_and_eol(a)
+    if eol_rc ~= mex.MEX_OK then return eol_rc end
+
+    if a.mat_count >= 32 then return mex.MEX_ERR_LIMIT end
+
+    local mp: mmat.MexMaterialParams
+    mmat.mex_mat_params_default(&mp)
+
+    local sl: mmat.MexMaterialSlotDesc
+    local _p: *u8 = smem.zero((&sl) as *u8, sizeof(mmat.MexMaterialSlotDesc))
+    local digest: [32]u8
+    blake3.hash(((a.src as usize) + name_off) as *const u8, name_len, &digest[0], 32)
+    _p = smem.copy((&sl.name_hash64) as *u8, &digest[0], 8)
+    sl.params_index = a.mat_count
+    sl.tex_ref_first = a.tref_count
+    sl.tex_ref_count = 0
+    sl.cull_mode = 1
+    sl.color_write_mask = 0x0F
+    sl.depth_flags = 0x03
+
+    while true do
+        skip_blank_lines(a)
+        if a.pos >= a.src_len then return mex.MEX_ERR_SYNTAX end
+        local kw_off, kw_len = read_tok(a)
+        if kw_len == 0 then return mex.MEX_ERR_SYNTAX end
+
+        if tok_eq(a.src, kw_off, kw_len, "end", 3) then
+            eol_rc = skip_comment_and_eol(a)
+            if eol_rc ~= mex.MEX_OK then return eol_rc end
+            break
+        elseif tok_eq(a.src, kw_off, kw_len, "pipeline", 8) then
+            local p_off, p_len = read_tok(a)
+            if not validate_ident(a.src, p_off, p_len) then return mex.MEX_ERR_SYNTAX end
+        elseif tok_eq(a.src, kw_off, kw_len, "base_color", 10) then
+            local c: u32 = 0
+            while c < 4 do
+                local v, rc = read_f32(a)
+                if rc ~= mex.MEX_OK then return rc end
+                mp.base_color_factor[c] = v
+                c += 1
+            end
+        elseif tok_eq(a.src, kw_off, kw_len, "emissive", 8) then
+            local c: u32 = 0
+            while c < 3 do
+                local v, rc = read_f32(a)
+                if rc ~= mex.MEX_OK then return rc end
+                mp.emissive_factor_and_ior[c] = v
+                c += 1
+            end
+        elseif tok_eq(a.src, kw_off, kw_len, "ior", 3) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.emissive_factor_and_ior[3] = v
+        elseif tok_eq(a.src, kw_off, kw_len, "roughness", 9) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.roughness_factor = v
+        elseif tok_eq(a.src, kw_off, kw_len, "metallic", 8) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.metallic_factor = v
+        elseif tok_eq(a.src, kw_off, kw_len, "ao_strength", 11) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.ao_strength = v
+        elseif tok_eq(a.src, kw_off, kw_len, "normal_scale", 12) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.normal_scale = v
+        elseif tok_eq(a.src, kw_off, kw_len, "alpha_cutoff", 12) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.alpha_cutoff = v
+        elseif tok_eq(a.src, kw_off, kw_len, "clearcoat", 9) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.clearcoat_factor = v
+            if v > 0.0 then mp.material_flags |= mmat.MEX_MAT_F_CLEARCOAT end
+        elseif tok_eq(a.src, kw_off, kw_len, "clearcoat_roughness", 19) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.clearcoat_roughness = v
+        elseif tok_eq(a.src, kw_off, kw_len, "diffuse_scale_linear", 20) then
+            local v, rc = read_f32(a)
+            if rc ~= mex.MEX_OK then return rc end
+            mp.diffuse_scale_linear = v
+        elseif tok_eq(a.src, kw_off, kw_len, "albedo_tex", 10) then
+            local ridx: u32 = 0
+            local rc: i32 = resolve_ref_tok(a, SYM_REF, &ridx)
+            if rc ~= mex.MEX_OK then return rc end
+            rc = add_mat_tex_ref(a, ridx, mmat.MEX_TEX_SLOT_ALBEDO as u8, mmat.MEX_TEX_CS_SRGB)
+            if rc ~= mex.MEX_OK then return rc end
+            sl.tex_ref_count += 1
+        elseif tok_eq(a.src, kw_off, kw_len, "normal_tex", 10) then
+            local ridx: u32 = 0
+            local rc: i32 = resolve_ref_tok(a, SYM_REF, &ridx)
+            if rc ~= mex.MEX_OK then return rc end
+            rc = add_mat_tex_ref(a, ridx, mmat.MEX_TEX_SLOT_NORMAL as u8, mmat.MEX_TEX_CS_LINEAR)
+            if rc ~= mex.MEX_OK then return rc end
+            sl.tex_ref_count += 1
+        elseif tok_eq(a.src, kw_off, kw_len, "flags", 5) then
+            local fcnt: u32 = 0
+            while true do
+                local f_off, f_len = read_tok(a)
+                if f_len == 0 then break end
+                fcnt += 1
+                if tok_eq(a.src, f_off, f_len, "two_sided", 9) or tok_eq(a.src, f_off, f_len, "double_sided", 12) then
+                    mp.material_flags |= mmat.MEX_MAT_F_DOUBLE_SIDED
+                    sl.cull_mode = 0
+                elseif tok_eq(a.src, f_off, f_len, "unlit", 5) then
+                    mp.material_flags |= mmat.MEX_MAT_F_UNLIT
+                elseif tok_eq(a.src, f_off, f_len, "clearcoat", 9) then
+                    mp.material_flags |= mmat.MEX_MAT_F_CLEARCOAT
+                elseif tok_eq(a.src, f_off, f_len, "vertex_color", 12) then
+                    mp.material_flags |= mmat.MEX_MAT_F_VERTEX_COLOR
+                elseif tok_eq(a.src, f_off, f_len, "modulate2x", 10) then
+                    mp.material_flags |= mmat.MEX_MAT_F_MODULATE2X
+                else
+                    return mex.MEX_ERR_INVAL
+                end
+            end
+            if fcnt == 0 then return mex.MEX_ERR_SYNTAX end
+        else
+            return mex.MEX_ERR_SYNTAX
+        end
+
+        eol_rc = skip_comment_and_eol(a)
+        if eol_rc ~= mex.MEX_OK then return eol_rc end
+    end
+
+    local vrc: i32 = mmat.mex_validate_material_params(&mp, 0)
+    if vrc ~= mex.MEX_OK then return vrc end
+
+    local idx: u32 = a.mat_count
+    _p = smem.copy(((a.slots as usize) + (idx as usize) * sizeof(mmat.MexMaterialSlotDesc)) as *u8, (&sl) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+    _p = smem.copy(((a.params as usize) + (idx as usize) * sizeof(mmat.MexMaterialParams)) as *u8, (&mp) as *const u8, sizeof(mmat.MexMaterialParams))
+    a.mat_count += 1
+    return add_sym(a, SYM_MAT, idx, name_off, name_len)
+end
+
+function parse_mesh_decl(a: *ParseArena): i32
+    local name_off, name_len = read_tok(a)
+    if not validate_ident(a.src, name_off, name_len) then return mex.MEX_ERR_SYNTAX end
+
+    // Optional: rig @ref (MUST resolve to SYM_RIG, never @material)
+    local opt_off, opt_len = read_tok(a)
+    if opt_len > 0 then
+        if not tok_eq(a.src, opt_off, opt_len, "rig", 3) then return mex.MEX_ERR_SYNTAX end
+        local ridx: u32 = 0
+        local rrc: i32 = resolve_ref_tok(a, SYM_RIG, &ridx)
+        if rrc ~= mex.MEX_OK then return rrc end
+    end
+
+    local eol_rc: i32 = skip_comment_and_eol(a)
+    if eol_rc ~= mex.MEX_OK then return eol_rc end
+
+    while true do
+        skip_blank_lines(a)
+        if a.pos >= a.src_len then return mex.MEX_ERR_SYNTAX end
+        local kw_off, kw_len = read_tok(a)
+        if kw_len == 0 then return mex.MEX_ERR_SYNTAX end
+
+        if tok_eq(a.src, kw_off, kw_len, "end", 3) then
+            eol_rc = skip_comment_and_eol(a)
+            if eol_rc ~= mex.MEX_OK then return eol_rc end
+            break
+        elseif tok_eq(a.src, kw_off, kw_len, "v", 1) then
+            // Tier-1 strict limit: total inline vertices MUST be < 4,096
+            if a.vert_count >= MEX_TEXT_MAX_INLINE_VERTS then
+                return mex.MEX_ERR_LIMIT
+            end
+            local tv: TextVert
+            local f0, rc0 = read_f32(a)
+            if rc0 ~= mex.MEX_OK then return rc0 end
+            local f1, rc1 = read_f32(a)
+            if rc1 ~= mex.MEX_OK then return rc1 end
+            local f2, rc2 = read_f32(a)
+            if rc2 ~= mex.MEX_OK then return rc2 end
+            local f3, rc3 = read_f32(a)
+            if rc3 ~= mex.MEX_OK then return rc3 end
+            local f4, rc4 = read_f32(a)
+            if rc4 ~= mex.MEX_OK then return rc4 end
+            local f5, rc5 = read_f32(a)
+            if rc5 ~= mex.MEX_OK then return rc5 end
+            local f6, rc6 = read_f32(a)
+            if rc6 ~= mex.MEX_OK then return rc6 end
+            local f7, rc7 = read_f32(a)
+            if rc7 ~= mex.MEX_OK then return rc7 end
+
+            tv.px = f0 * a.unit_scale
+            tv.py = f1 * a.unit_scale
+            tv.pz = f2 * a.unit_scale
+            tv.nx = f3
+            tv.ny = f4
+            tv.nz = f5
+            tv.u = f6
+            tv.v = f7
+            local _p: *u8 = smem.copy(((a.verts as usize) + (a.vert_count as usize) * sizeof(TextVert)) as *u8, (&tv) as *const u8, sizeof(TextVert))
+            a.vert_count += 1
+        elseif tok_eq(a.src, kw_off, kw_len, "tri", 3) then
+            if a.tri_count >= 4096 then return mex.MEX_ERR_LIMIT end
+            local i0, rc0 = read_u32(a)
+            if rc0 ~= mex.MEX_OK then return rc0 end
+            local i1, rc1 = read_u32(a)
+            if rc1 ~= mex.MEX_OK then return rc1 end
+            local i2, rc2 = read_u32(a)
+            if rc2 ~= mex.MEX_OK then return rc2 end
+            if i0 >= a.vert_count or i1 >= a.vert_count or i2 >= a.vert_count then
+                return mex.MEX_ERR_RANGE
+            end
+            a.tri_count += 1
+        elseif tok_eq(a.src, kw_off, kw_len, "stream", 6) then
+            local s_off, s_len = read_tok(a)
+            if not validate_ident(a.src, s_off, s_len) then return mex.MEX_ERR_SYNTAX end
+            local ridx: u32 = 0
+            local rrc: i32 = resolve_ref_tok(a, SYM_REF, &ridx)
+            if rrc ~= mex.MEX_OK then return rrc end
+        elseif tok_eq(a.src, kw_off, kw_len, "lod", 3) then
+            local _l, lrc = read_u32(a)
+            if lrc ~= mex.MEX_OK then return lrc end
+            local _d, drc = read_f32(a)
+            if drc ~= mex.MEX_OK then return drc end
+            eol_rc = skip_comment_and_eol(a)
+            if eol_rc ~= mex.MEX_OK then return eol_rc end
+            while true do
+                skip_blank_lines(a)
+                if a.pos >= a.src_len then return mex.MEX_ERR_SYNTAX end
+                local sk_off, sk_len = read_tok(a)
+                if tok_eq(a.src, sk_off, sk_len, "end", 3) then
+                    break
+                elseif tok_eq(a.src, sk_off, sk_len, "submesh", 7) then
+                    local sn_off, sn_len = read_tok(a)
+                    if not validate_ident(a.src, sn_off, sn_len) then return mex.MEX_ERR_SYNTAX end
+                    local mk_off, mk_len = read_tok(a)
+                    if not tok_eq(a.src, mk_off, mk_len, "mat", 3) then return mex.MEX_ERR_SYNTAX end
+                    local midx: u32 = 0
+                    local mrc: i32 = resolve_ref_tok(a, SYM_MAT, &midx)
+                    if mrc ~= mex.MEX_OK then return mrc end
+                    local ml_off, ml_len = read_tok(a)
+                    if not tok_eq(a.src, ml_off, ml_len, "meshlets", 8) then return mex.MEX_ERR_SYNTAX end
+                    local _f, frc = read_u32(a)
+                    if frc ~= mex.MEX_OK then return frc end
+                    local _c, crc = read_u32(a)
+                    if crc ~= mex.MEX_OK then return crc end
+                    eol_rc = skip_comment_and_eol(a)
+                    if eol_rc ~= mex.MEX_OK then return eol_rc end
+                else
+                    return mex.MEX_ERR_SYNTAX
+                end
+            end
+        else
+            return mex.MEX_ERR_SYNTAX
+        end
+
+        eol_rc = skip_comment_and_eol(a)
+        if eol_rc ~= mex.MEX_OK then return eol_rc end
+    end
+
+    local idx: u32 = a.mesh_count
+    a.mesh_count += 1
+    return add_sym(a, SYM_MESH, idx, name_off, name_len)
+end
+
+// ============================================================================
+// Tier-1 .mex Text Compiler -> Validated .mexb
+// ============================================================================
+
+// Round f64 lattice coordinate to nearest i32 with strict [-MEX_LATTICE_MAX, +MEX_LATTICE_MAX] check
+function round_lattice_f64(v: f64): (i32, i32)
+    local lim: f64 = mex.MEX_LATTICE_MAX as f64
+    if v < -lim or v > lim then
+        return 0, mex.MEX_ERR_RANGE
+    end
+    if v >= 0.0 then
+        return (v + 0.5) as i32, mex.MEX_OK
+    else
+        return (v - 0.5) as i32, mex.MEX_OK
+    end
+end
+
+export function mex_text_compile_to_mexb(src: *const u8, src_len: usize, scratch: *u8, scratch_bytes: usize, out_buf: *u8, out_cap: usize): (usize, i32)
+    if scratch == (0 as *u8) or scratch_bytes < MEX_TEXT_SCRATCH_MIN then
+        return 0, mex.MEX_ERR_NOSPACE
+    end
+
+    local enc_rc: i32 = check_encoding(src, src_len)
+    if enc_rc ~= mex.MEX_OK then return 0, enc_rc end
+
+    local a: ParseArena
+    local _p: *u8 = smem.zero((&a) as *u8, sizeof(ParseArena))
+    a.src = src
+    a.src_len = src_len
+    a.pos = 0
+    a.unit_scale = 1.0
+
+    // Carve arena pointers from caller scratch (>= 256 KiB)
+    local base: usize = scratch as usize
+    a.syms = base as *TextSym
+    base += 2048
+    a.refs = base as *mex.MexExternalRef
+    base += 3072
+    a.hint_pool = base as *u8
+    base += 2048
+    a.slots = base as *mmat.MexMaterialSlotDesc
+    base += 1024
+    a.params = base as *mmat.MexMaterialParams
+    base += 4096
+    a.trefs = base as *mmat.MexTextureRef
+    base += 3072
+    a.verts = base as *TextVert
+    base += 131072
+    a.tmp_buf = base as *u8
+    a.tmp_cap = scratch_bytes - (base - (scratch as usize))
+
+    // 1. Parse mandatory header lines: mex 1 / units m|cm|mm / coords y-up right-handed
+    skip_blank_lines(&a)
+    local t0_off, t0_len = read_tok(&a)
+    if not tok_eq(src, t0_off, t0_len, "mex", 3) then return 0, mex.MEX_ERR_SYNTAX end
+    local v_off, v_len = read_tok(&a)
+    if not tok_eq(src, v_off, v_len, "1", 1) then return 0, mex.MEX_ERR_SYNTAX end
+    local rc: i32 = skip_comment_and_eol(&a)
+    if rc ~= mex.MEX_OK then return 0, rc end
+
+    skip_blank_lines(&a)
+    local u0_off, u0_len = read_tok(&a)
+    if not tok_eq(src, u0_off, u0_len, "units", 5) then return 0, mex.MEX_ERR_SYNTAX end
+    local u1_off, u1_len = read_tok(&a)
+    if tok_eq(src, u1_off, u1_len, "m", 1) then
+        a.unit_scale = 1.0
+    elseif tok_eq(src, u1_off, u1_len, "cm", 2) then
+        a.unit_scale = 0.01
+    elseif tok_eq(src, u1_off, u1_len, "mm", 2) then
+        a.unit_scale = 0.001
+    else
+        return 0, mex.MEX_ERR_SYNTAX
+    end
+    rc = skip_comment_and_eol(&a)
+    if rc ~= mex.MEX_OK then return 0, rc end
+
+    skip_blank_lines(&a)
+    local c0_off, c0_len = read_tok(&a)
+    if not tok_eq(src, c0_off, c0_len, "coords", 6) then return 0, mex.MEX_ERR_SYNTAX end
+    local c1_off, c1_len = read_tok(&a)
+    if not tok_eq(src, c1_off, c1_len, "y-up", 4) then return 0, mex.MEX_ERR_SYNTAX end
+    local c2_off, c2_len = read_tok(&a)
+    if not tok_eq(src, c2_off, c2_len, "right-handed", 12) then return 0, mex.MEX_ERR_SYNTAX end
+    rc = skip_comment_and_eol(&a)
+    if rc ~= mex.MEX_OK then return 0, rc end
+
+    // 2. Parse top-level declarations
+    while true do
+        skip_blank_lines(&a)
+        if a.pos >= a.src_len then break end
+        local kw_off, kw_len = read_tok(&a)
+        if kw_len == 0 then break end
+        if tok_eq(src, kw_off, kw_len, "ref", 3) then
+            rc = parse_ref_decl(&a)
+        elseif tok_eq(src, kw_off, kw_len, "material", 8) then
+            rc = parse_mat_decl(&a)
+        elseif tok_eq(src, kw_off, kw_len, "mesh", 4) then
+            rc = parse_mesh_decl(&a)
+        else
+            return 0, mex.MEX_ERR_SYNTAX
+        end
+        if rc ~= mex.MEX_OK then return 0, rc end
+    end
+
+    // 3. Stage sections into tmp_buf and invoke mex_build_mexb
+    local secs: [16]mex.MexBuildSection
+    local sec_cnt: u32 = 0
+    local tmp_cur: usize = 0
+
+    local opts: mex.MexBuildOpts
+    _p = smem.zero((&opts) as *u8, sizeof(mex.MexBuildOpts))
+    opts.page_shift = 0
+    opts.grid_exp = -14
+    opts.material_count = a.mat_count
+
+    if a.mesh_count > 0 then
+        opts.kind = mex.MEX_KIND_ASSET
+        if a.vert_count > 0 then
+            opts.flags = mex.MEX_HDR_F_STATIC_MESH
+            opts.vertex_count = a.vert_count
+            opts.vchunk_count = 1
+
+            local scale_f, sc_err = mex.mex_grid_scale_f32(-14)
+            if sc_err ~= mex.MEX_OK then return 0, sc_err end
+            local inv_scale: f64 = 1.0 / (scale_f as f64)
+
+            // Compute integer lattice bounding origin in f64 with strict range check
+            local min_gx: i32 = 0x7FFFFFFF
+            local min_gy: i32 = 0x7FFFFFFF
+            local min_gz: i32 = 0x7FFFFFFF
+            local vi: u32 = 0
+            while vi < a.vert_count do
+                local tv: TextVert
+                _p = smem.copy((&tv) as *u8, ((a.verts as usize) + (vi as usize) * sizeof(TextVert)) as *const u8, sizeof(TextVert))
+                local gx, rx = round_lattice_f64((tv.px as f64) * inv_scale)
+                if rx ~= mex.MEX_OK then return 0, rx end
+                local gy, ry = round_lattice_f64((tv.py as f64) * inv_scale)
+                if ry ~= mex.MEX_OK then return 0, ry end
+                local gz, rz = round_lattice_f64((tv.pz as f64) * inv_scale)
+                if rz ~= mex.MEX_OK then return 0, rz end
+                if gx < min_gx then min_gx = gx end
+                if gy < min_gy then min_gy = gy end
+                if gz < min_gz then min_gz = gz end
+                vi += 1
+            end
+
+            // Stage VCHUNKS (32 B)
+            local vchunk_ptr: *u8 = ((a.tmp_buf as usize) + tmp_cur) as *u8
+            local ch: mex.MexVertexChunk
+            _p = smem.zero((&ch) as *u8, sizeof(mex.MexVertexChunk))
+            ch.base_i32[0] = min_gx
+            ch.base_i32[1] = min_gy
+            ch.base_i32[2] = min_gz
+            ch.first_vertex = 0
+            ch.vertex_count = a.vert_count
+            ch.first_meshlet = 0
+            ch.meshlet_count = 0
+            if tmp_cur + sizeof(mex.MexVertexChunk) > a.tmp_cap then return 0, mex.MEX_ERR_NOSPACE end
+            _p = smem.copy(vchunk_ptr, (&ch) as *const u8, sizeof(mex.MexVertexChunk))
+            tmp_cur += sizeof(mex.MexVertexChunk)
+
+            local bs: mex.MexBuildSection
+            bs.kind = mex.MEX_SEC_VCHUNKS
+            bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+            bs.data = vchunk_ptr
+            bs.byte_len = sizeof(mex.MexVertexChunk) as u64
+            bs.elem_count = 1
+            bs.elem_stride = sizeof(mex.MexVertexChunk) as u32
+            _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+            sec_cnt += 1
+
+            // Stage VPOS (8 B * vert_count)
+            local vpos_bytes: usize = (a.vert_count as usize) * sizeof(mex.MexVpos)
+            if tmp_cur + vpos_bytes > a.tmp_cap then return 0, mex.MEX_ERR_NOSPACE end
+            local vpos_ptr: *u8 = ((a.tmp_buf as usize) + tmp_cur) as *u8
+            vi = 0
+            while vi < a.vert_count do
+                local tv: TextVert
+                _p = smem.copy((&tv) as *u8, ((a.verts as usize) + (vi as usize) * sizeof(TextVert)) as *const u8, sizeof(TextVert))
+                local gx, rx = round_lattice_f64((tv.px as f64) * inv_scale)
+                if rx ~= mex.MEX_OK then return 0, rx end
+                local gy, ry = round_lattice_f64((tv.py as f64) * inv_scale)
+                if ry ~= mex.MEX_OK then return 0, ry end
+                local gz, rz = round_lattice_f64((tv.pz as f64) * inv_scale)
+                if rz ~= mex.MEX_OK then return 0, rz end
+                local vp: mex.MexVpos
+                rc = mex.mex_lattice_encode_vpos(gx, gy, gz, &ch, 0x00FF, &vp)
+                if rc ~= mex.MEX_OK then return 0, rc end
+                _p = smem.copy(((vpos_ptr as usize) + (vi as usize) * sizeof(mex.MexVpos)) as *u8, (&vp) as *const u8, sizeof(mex.MexVpos))
+                vi += 1
+            end
+            tmp_cur += vpos_bytes
+
+            bs.kind = mex.MEX_SEC_VPOS
+            bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+            bs.data = vpos_ptr
+            bs.byte_len = vpos_bytes as u64
+            bs.elem_count = a.vert_count
+            bs.elem_stride = sizeof(mex.MexVpos) as u32
+            _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+            sec_cnt += 1
+        end
+    else
+        opts.kind = mex.MEX_KIND_MAT
+    end
+
+    // Stage MATS section if materials present
+    if a.mat_count > 0 then
+        local mi: mmat.MexMatsBuildInput
+        _p = smem.zero((&mi) as *u8, sizeof(mmat.MexMatsBuildInput))
+        if opts.kind == mex.MEX_KIND_MAT then
+            mi.flags = mmat.MEX_MATS_F_STANDALONE_LIB
+        end
+        mi.material_count = a.mat_count
+        mi.tex_ref_count = a.tref_count
+        mi.slots = a.slots
+        mi.params = a.params
+        mi.tex_refs = a.trefs
+
+        local mats_ptr: *u8 = ((a.tmp_buf as usize) + tmp_cur) as *u8
+        local mats_len, mats_rc = mmat.mex_build_mats(&mi, mats_ptr, a.tmp_cap - tmp_cur)
+        if mats_rc ~= mex.MEX_OK then return 0, mats_rc end
+        tmp_cur += mats_len
+
+        local bs: mex.MexBuildSection
+        bs.kind = mex.MEX_SEC_MATS
+        bs.flags = 0
+        bs.data = mats_ptr
+        bs.byte_len = mats_len as u64
+        bs.elem_count = a.mat_count
+        bs.elem_stride = 0
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        sec_cnt += 1
+    end
+
+    // Stage MREF section if refs present (fixed elem_stride == 48 + trailing hint pool)
+    if a.ref_count > 0 then
+        local refs_tbl_bytes: usize = (a.ref_count as usize) * sizeof(mex.MexExternalRef)
+        local mref_bytes: usize = refs_tbl_bytes + (a.hint_pool_sz as usize)
+        if tmp_cur + mref_bytes > a.tmp_cap then return 0, mex.MEX_ERR_NOSPACE end
+        local mref_ptr: *u8 = ((a.tmp_buf as usize) + tmp_cur) as *u8
+
+        local ri: u32 = 0
+        while ri < a.ref_count do
+            local er: mex.MexExternalRef
+            _p = smem.copy((&er) as *u8, ((a.refs as usize) + (ri as usize) * sizeof(mex.MexExternalRef)) as *const u8, sizeof(mex.MexExternalRef))
+            if (er.flags & mex.MEX_MREF_F_HAS_HINT) ~= 0 then
+                er.hint_off += refs_tbl_bytes as u32
+            end
+            _p = smem.copy(((mref_ptr as usize) + (ri as usize) * sizeof(mex.MexExternalRef)) as *u8, (&er) as *const u8, sizeof(mex.MexExternalRef))
+            ri += 1
+        end
+        if a.hint_pool_sz > 0 then
+            _p = smem.copy(((mref_ptr as usize) + refs_tbl_bytes) as *u8, a.hint_pool, a.hint_pool_sz as usize)
+        end
+        tmp_cur += mref_bytes
+
+        local bs: mex.MexBuildSection
+        bs.kind = mex.MEX_SEC_MREF
+        bs.flags = 0
+        bs.data = mref_ptr
+        bs.byte_len = mref_bytes as u64
+        bs.elem_count = a.ref_count
+        bs.elem_stride = sizeof(mex.MexExternalRef) as u32
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        sec_cnt += 1
+    end
+
+    local out_n, out_rc = mex.mex_build_mexb(&opts, &secs[0], sec_cnt, out_buf, out_cap)
+    return out_n, out_rc
+end
+
+// ============================================================================
+// Deterministic .mex Material Writer (Canonicalizes -0.0 to 0)
+// ============================================================================
+
+struct TextWriter
+    buf: *u8
+    cap: usize
+    len: usize
+    err: i32
+end
+
+function tw_put_bytes(w: *TextWriter, src: *const u8, n: usize)
+    if w.err ~= mex.MEX_OK then return end
+    if w.len + n > w.cap then
+        w.err = mex.MEX_ERR_NOSPACE
+        return
+    end
+    local _p: *u8 = smem.copy(((w.buf as usize) + w.len) as *u8, src, n)
+    w.len += n
+end
+
+function tw_put_byte(w: *TextWriter, c: u8)
+    if w.err ~= mex.MEX_OK then return end
+    if w.len + 1 > w.cap then
+        w.err = mex.MEX_ERR_NOSPACE
+        return
+    end
+    w.buf[w.len] = c
+    w.len += 1
+end
+
+function tw_put_u32(w: *TextWriter, v: u32)
+    local digits: [12]u8
+    local n: usize = 0
+    local cur: u32 = v
+    if cur == 0 then
+        tw_put_byte(w, 48)
+        return
+    end
+    while cur > 0 do
+        digits[n] = ((cur % 10) + 48) as u8
+        cur /= 10
+        n += 1
+    end
+    while n > 0 do
+        n -= 1
+        tw_put_byte(w, digits[n])
+    end
+end
+
+// Canonical 4-decimal fixed writer with trailing-zero stripping, -0.0 -> 0, and overflow guard
+function tw_put_f32(w: *TextWriter, x: f32)
+    if not mex.mex_f32_is_finite(x) then
+        w.err = mex.MEX_ERR_RANGE
+        return
+    end
+    local v: f32 = x
+    if v == 0.0 then
+        tw_put_byte(w, 48) // canonicalizes -0.0 to "0"
+        return
+    end
+    if v < 0.0 then
+        tw_put_byte(w, 45)
+        v = -v
+    end
+    // Guard against u32/u64 overflow on huge finite floats
+    if (v as f64) > 429496.0 then
+        w.err = mex.MEX_ERR_RANGE
+        return
+    end
+    local scaled: u64 = ((v as f64) * 10000.0 + 0.5) as u64
+    local ipart: u32 = (scaled / 10000) as u32
+    local fpart: u32 = (scaled % 10000) as u32
+    tw_put_u32(w, ipart)
+    if fpart > 0 then
+        tw_put_byte(w, 46)
+        local d: [4]u8
+        d[0] = (((fpart / 1000) % 10) + 48) as u8
+        d[1] = (((fpart / 100) % 10) + 48) as u8
+        d[2] = (((fpart / 10) % 10) + 48) as u8
+        d[3] = ((fpart % 10) + 48) as u8
+        local end_i: usize = 4
+        while end_i > 1 and d[end_i - 1] == 48 do
+            end_i -= 1
+        end
+        tw_put_bytes(w, &d[0], end_i)
+    end
+end
+
+export function mex_text_write_material(name: *const u8, name_len: usize, params: *const mmat.MexMaterialParams, out_buf: *u8, out_cap: usize): (usize, i32)
+    if not validate_ident(name, 0, name_len) then return 0, mex.MEX_ERR_SYNTAX end
+    local vrc: i32 = mmat.mex_validate_material_params(params, 0)
+    if vrc ~= mex.MEX_OK then return 0, vrc end
+
+    local w: TextWriter
+    w.buf = out_buf
+    w.cap = out_cap
+    w.len = 0
+    w.err = mex.MEX_OK
+
+    tw_put_bytes(&w, "mex 1\nunits m\ncoords y-up right-handed\n\nmaterial ", 49)
+    tw_put_bytes(&w, name, name_len)
+    tw_put_bytes(&w, "\n    base_color ", 16)
+    tw_put_f32(&w, params.base_color_factor[0])
+    tw_put_byte(&w, 32)
+    tw_put_f32(&w, params.base_color_factor[1])
+    tw_put_byte(&w, 32)
+    tw_put_f32(&w, params.base_color_factor[2])
+    tw_put_byte(&w, 32)
+    tw_put_f32(&w, params.base_color_factor[3])
+
+    if params.emissive_factor_and_ior[0] ~= 0.0 or params.emissive_factor_and_ior[1] ~= 0.0 or params.emissive_factor_and_ior[2] ~= 0.0 then
+        tw_put_bytes(&w, "\n    emissive ", 14)
+        tw_put_f32(&w, params.emissive_factor_and_ior[0])
+        tw_put_byte(&w, 32)
+        tw_put_f32(&w, params.emissive_factor_and_ior[1])
+        tw_put_byte(&w, 32)
+        tw_put_f32(&w, params.emissive_factor_and_ior[2])
+    end
+
+    tw_put_bytes(&w, "\n    roughness ", 15)
+    tw_put_f32(&w, params.roughness_factor)
+    tw_put_bytes(&w, "\n    metallic ", 14)
+    tw_put_f32(&w, params.metallic_factor)
+    tw_put_bytes(&w, "\n    ior ", 9)
+    tw_put_f32(&w, params.emissive_factor_and_ior[3])
+
+    if params.ao_strength ~= 1.0 then
+        tw_put_bytes(&w, "\n    ao_strength ", 17)
+        tw_put_f32(&w, params.ao_strength)
+    end
+    if params.normal_scale ~= 1.0 then
+        tw_put_bytes(&w, "\n    normal_scale ", 18)
+        tw_put_f32(&w, params.normal_scale)
+    end
+    if params.alpha_cutoff ~= 0.5 then
+        tw_put_bytes(&w, "\n    alpha_cutoff ", 18)
+        tw_put_f32(&w, params.alpha_cutoff)
+    end
+    if params.clearcoat_factor ~= 0.0 then
+        tw_put_bytes(&w, "\n    clearcoat ", 15)
+        tw_put_f32(&w, params.clearcoat_factor)
+    end
+    if params.clearcoat_roughness ~= 0.04 then
+        tw_put_bytes(&w, "\n    clearcoat_roughness ", 25)
+        tw_put_f32(&w, params.clearcoat_roughness)
+    end
+    if params.diffuse_scale_linear ~= 1.0 then
+        tw_put_bytes(&w, "\n    diffuse_scale_linear ", 26)
+        tw_put_f32(&w, params.diffuse_scale_linear)
+    end
+
+    local wf: u32 = params.material_flags & (mmat.MEX_MAT_F_DOUBLE_SIDED | mmat.MEX_MAT_F_UNLIT | mmat.MEX_MAT_F_CLEARCOAT | mmat.MEX_MAT_F_VERTEX_COLOR | mmat.MEX_MAT_F_MODULATE2X)
+    if wf ~= 0 then
+        tw_put_bytes(&w, "\n    flags", 10)
+        if (wf & mmat.MEX_MAT_F_DOUBLE_SIDED) ~= 0 then tw_put_bytes(&w, " two_sided", 10) end
+        if (wf & mmat.MEX_MAT_F_UNLIT) ~= 0 then tw_put_bytes(&w, " unlit", 6) end
+        if (wf & mmat.MEX_MAT_F_CLEARCOAT) ~= 0 then tw_put_bytes(&w, " clearcoat", 10) end
+        if (wf & mmat.MEX_MAT_F_VERTEX_COLOR) ~= 0 then tw_put_bytes(&w, " vertex_color", 13) end
+        if (wf & mmat.MEX_MAT_F_MODULATE2X) ~= 0 then tw_put_bytes(&w, " modulate2x", 11) end
+    end
+    tw_put_bytes(&w, "\nend\n", 5)
+
+    if w.err ~= mex.MEX_OK then
+        return 0, w.err
+    end
+    return w.len, mex.MEX_OK
+end
+
+end // region text

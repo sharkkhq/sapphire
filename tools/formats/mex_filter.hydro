@@ -1,0 +1,211 @@
+// src/mex_filter.hydro — MEX1 Reversible Byte-Plane Transpose + Delta Pre-Filter
+// Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/gfx/mex.asm" as mex
+
+region text
+
+// Generic K-lane byte-plane transpose:
+// src has `count` elements of `stride` bytes -> dst has `stride` planes of `count` bytes.
+function transpose_encode(src: *const u8, dst: *u8, count: usize, stride: usize)
+    local i: usize = 0
+    while i < count do
+        local s: usize = 0
+        while s < stride do
+            dst[s * count + i] = src[i * stride + s]
+            s += 1
+        end
+        i += 1
+    end
+end
+
+function transpose_decode(src: *const u8, dst: *u8, count: usize, stride: usize)
+    local i: usize = 0
+    while i < count do
+        local s: usize = 0
+        while s < stride do
+            dst[i * stride + s] = src[s * count + i]
+            s += 1
+        end
+        i += 1
+    end
+end
+
+// VPOS (8 B/vert): 4-lane u16 wrapping delta + 8-plane byte transpose
+function vpos_encode(src: *const u8, dst: *u8, count: usize)
+    local prev: [4]u16
+    prev[0] = 0
+    prev[1] = 0
+    prev[2] = 0
+    prev[3] = 0
+    local i: usize = 0
+    while i < count do
+        local base: usize = i * 8
+        local lane: usize = 0
+        while lane < 4 do
+            local lo: u16 = src[base + lane * 2] as u16
+            local hi: u16 = src[base + lane * 2 + 1] as u16
+            local cur: u16 = lo | (hi << 8)
+            local delta: u16 = (cur - prev[lane]) as u16
+            prev[lane] = cur
+            dst[(lane * 2) * count + i] = (delta & 0xFF) as u8
+            dst[(lane * 2 + 1) * count + i] = ((delta >> 8) & 0xFF) as u8
+            lane += 1
+        end
+        i += 1
+    end
+end
+
+function vpos_decode(src: *const u8, dst: *u8, count: usize)
+    local prev: [4]u16
+    prev[0] = 0
+    prev[1] = 0
+    prev[2] = 0
+    prev[3] = 0
+    local i: usize = 0
+    while i < count do
+        local base: usize = i * 8
+        local lane: usize = 0
+        while lane < 4 do
+            local lo: u16 = src[(lane * 2) * count + i] as u16
+            local hi: u16 = src[(lane * 2 + 1) * count + i] as u16
+            local delta: u16 = lo | (hi << 8)
+            local cur: u16 = (prev[lane] + delta) as u16
+            prev[lane] = cur
+            dst[base + lane * 2] = (cur & 0xFF) as u8
+            dst[base + lane * 2 + 1] = ((cur >> 8) & 0xFF) as u8
+            lane += 1
+        end
+        i += 1
+    end
+end
+
+// MVERTS (u16 stream): sequential u16 wrapping delta + 2-plane byte transpose
+function mverts_u16_encode(src: *const u8, dst: *u8, count: usize)
+    local prev: u16 = 0
+    local i: usize = 0
+    while i < count do
+        local cur: u16 = (src[i * 2] as u16) | ((src[i * 2 + 1] as u16) << 8)
+        local delta: u16 = (cur - prev) as u16
+        prev = cur
+        dst[i] = (delta & 0xFF) as u8
+        dst[count + i] = ((delta >> 8) & 0xFF) as u8
+        i += 1
+    end
+end
+
+function mverts_u16_decode(src: *const u8, dst: *u8, count: usize)
+    local prev: u16 = 0
+    local i: usize = 0
+    while i < count do
+        local delta: u16 = (src[i] as u16) | ((src[count + i] as u16) << 8)
+        local cur: u16 = (prev + delta) as u16
+        prev = cur
+        dst[i * 2] = (cur & 0xFF) as u8
+        dst[i * 2 + 1] = ((cur >> 8) & 0xFF) as u8
+        i += 1
+    end
+end
+
+// MTRIS (u8 micro-index stream): sequential u8 wrapping delta
+function mtris_u8_encode(src: *const u8, dst: *u8, len: usize)
+    local prev: u8 = 0
+    local i: usize = 0
+    while i < len do
+        local cur: u8 = src[i]
+        dst[i] = (cur - prev) as u8
+        prev = cur
+        i += 1
+    end
+end
+
+function mtris_u8_decode(src: *const u8, dst: *u8, len: usize)
+    local prev: u8 = 0
+    local i: usize = 0
+    while i < len do
+        local cur: u8 = (prev + src[i]) as u8
+        dst[i] = cur
+        prev = cur
+        i += 1
+    end
+end
+
+function ranges_overlap(src: *const u8, dst: *u8, len: usize): bool
+    local sa: usize = src as usize
+    local da: usize = dst as usize
+    if sa == da then return true end
+    if sa < da then
+        return (da - sa) < len
+    else
+        return (sa - da) < len
+    end
+end
+
+export function mex_filter_encode(stream_kind: u32, src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, i32)
+    if len > dst_cap then
+        return 0, mex.MEX_ERR_NOSPACE
+    end
+    if len == 0 then
+        return 0, mex.MEX_OK
+    end
+    if ranges_overlap(src, dst, len) then
+        return 0, mex.MEX_ERR_INVAL
+    end
+
+    if stream_kind == mex.MEX_SEC_VPOS and (len & 7) == 0 then
+        vpos_encode(src, dst, len >> 3)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_VATTR and (len & 7) == 0 then
+        transpose_encode(src, dst, len >> 3, 8)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_MVERTS and (len & 1) == 0 then
+        mverts_u16_encode(src, dst, len >> 1)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_MTRIS then
+        mtris_u8_encode(src, dst, len)
+        return len, mex.MEX_OK
+    elseif (len & 3) == 0 then
+        transpose_encode(src, dst, len >> 2, 4)
+        return len, mex.MEX_OK
+    else
+        local _p: *u8 = smem.copy(dst, src, len)
+        return len, mex.MEX_OK
+    end
+end
+
+export function mex_filter_decode(stream_kind: u32, src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, i32)
+    if len > dst_cap then
+        return 0, mex.MEX_ERR_NOSPACE
+    end
+    if len == 0 then
+        return 0, mex.MEX_OK
+    end
+    if ranges_overlap(src, dst, len) then
+        return 0, mex.MEX_ERR_INVAL
+    end
+
+    if stream_kind == mex.MEX_SEC_VPOS and (len & 7) == 0 then
+        vpos_decode(src, dst, len >> 3)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_VATTR and (len & 7) == 0 then
+        transpose_decode(src, dst, len >> 3, 8)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_MVERTS and (len & 1) == 0 then
+        mverts_u16_decode(src, dst, len >> 1)
+        return len, mex.MEX_OK
+    elseif stream_kind == mex.MEX_SEC_MTRIS then
+        mtris_u8_decode(src, dst, len)
+        return len, mex.MEX_OK
+    elseif (len & 3) == 0 then
+        transpose_decode(src, dst, len >> 2, 4)
+        return len, mex.MEX_OK
+    else
+        local _p: *u8 = smem.copy(dst, src, len)
+        return len, mex.MEX_OK
+    end
+end
+
+end // region text
