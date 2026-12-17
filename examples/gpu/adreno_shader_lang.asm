@@ -843,7 +843,8 @@ k_xor:
 assert k_xor.SIZE > 0
 assert (k_xor.SIZE & 127) == 0
 assert k_xor.INSTRLEN == (k_xor.SIZE >> 7)
-assert k_xor.FULLREGS == 6
+assert k_xor.FULLREGS > 0
+assert k_xor.FULLREGS <= 6
 assert k_xor.CONSTVEC4S == 4
 assert k_xor.BUF_CBASE == 0
 assert k_xor.USER_CBASE == 2

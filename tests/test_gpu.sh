@@ -219,8 +219,8 @@ EOF
 "$SAPPHIRE"   advise --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
-if [ "$proven_cnt" -ne 31 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
-    echo "FAIL: expected 31/31 PROVEN contracts (got $proven_cnt)"
+if [ "$proven_cnt" -ne 32 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
+    echo "FAIL: expected 32/32 PROVEN contracts (got $proven_cnt)"
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
@@ -230,7 +230,7 @@ if [ -n "$adv_find" ]; then
     echo "$adv_find"
     exit 1
 fi
-echo "    OK: 31/31 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
+echo "    OK: 32/32 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
 if [ "$A64_CAN_RUN" = "1" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
