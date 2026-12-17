@@ -117,8 +117,9 @@ struct _Pm4Shadow, layout=c
 	vs_ud: u32[16]          // +192..255 (64B)
 	ps_ud: u32[12]          // +256..303 (48B)
 	cs_ud: u32[8]           // +304..335 (32B; s0..s7 = 4x 64b buf VAs)
+	cs_indirect_base_va: u64 // +336 PKT3_SET_BASE(1) with PM4_SHADER_TYPE_COMPUTE
 end
-assert _Pm4Shadow.SIZE == 336
+assert _Pm4Shadow.SIZE == 344
 assert _Pm4Shadow.vs_ud == 192
 assert _Pm4Shadow.ps_ud == 256
 assert _Pm4Shadow.cs_ud == 304
@@ -1823,7 +1824,13 @@ verify_ib:
 				t1 = mem32[a3 + 12]
 				t1 <<= 32
 				t0 |= t1
-				mem64[stack + frame.sh + _Pm4Shadow.indirect_base_va] = t0
+				a0:32 = mem32[a3 + 0]
+				a0:32 &= 2                  // PM4_SHADER_TYPE_COMPUTE << PM4_SHADER_TYPE_SHIFT
+				if a0:32 ~= 0 then
+					mem64[stack + frame.sh + _Pm4Shadow.cs_indirect_base_va] = t0
+				else
+					mem64[stack + frame.sh + _Pm4Shadow.indirect_base_va] = t0
+				end
 				goto .next_pkt
 			end
 
@@ -2023,6 +2030,119 @@ verify_ib:
 				goto .next_pkt
 			end
 
+			if t0:32 == apm4r.PKT3_DRAW_INDEX_INDIRECT_MULTI then
+				goto .do_draw_ind_multi
+			end
+			if t0:32 == apm4r.PKT3_DRAW_INDIRECT_MULTI then
+				.do_draw_ind_multi:
+				if queue:32 == QUEUE_COMPUTE then
+					r0 = PM4_ERR_RING_VIOL
+					goto .fail
+				end
+				t1:32 = mem32[stack + frame.pkt_cnt]
+				if t1:32 ~= 8 then
+					r0 = PM4_ERR_BAD_HEADER
+					goto .fail
+				end
+				// Reject same-IB compute->indirect without PFP_SYNC_ME!
+				t0:32 = mem32[stack + frame.sh + _Pm4Shadow.dirty_cs_pfp]
+				if t0:32 ~= 0 then
+					r0 = PM4_ERR_HAZARD
+					goto .fail
+				end
+				t0:32 = mem32[stack + frame.pkt_op]
+				if t0:32 == apm4r.PKT3_DRAW_INDEX_INDIRECT_MULTI then
+					t0:32 = mem32[stack + frame.sh + _Pm4Shadow.idx_type_set]
+					if t0:32 == 0 then
+						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+					t0 = mem64[stack + frame.sh + _Pm4Shadow.index_base_va]
+					if t0 == 0 then
+						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+				end
+				t1 = mem64[stack + frame.sh + _Pm4Shadow.indirect_base_va]
+				if t1 == 0 then
+					r0 = PM4_ERR_STATE
+					goto .fail
+				end
+				a0:32 = mem32[a3 + 4]       // pkt[1]: byte offset in indirect buffer
+				t0:32 = a0:32
+				t0:32 &= 3
+				if t0:32 ~= 0 then
+					r0 = PM4_ERR_ALIGN
+					goto .fail
+				end
+				a1:32 = mem32[a3 + 20]      // pkt[5]: max_draws
+				if a1:32 == 0 then
+					r0 = PM4_ERR_STATE
+					goto .fail
+				end
+				t0:32 = mem32[a3 + 32]      // pkt[8]: stride
+				a2 := a1
+				a2 *= t0                    // max_draws * stride (64-bit)
+				if a2 <u 16 then
+					a2 = 16
+				end
+				t1 += a0
+				mem64[stack + frame.bad_va] = t1
+				a0 := mmu
+				a1 := t1
+				a3 = 3
+				invoke mmu_lookup
+				if r0 == 0 then
+					t1 = mem64[stack + frame.bad_va]
+					r0 = PM4_ERR_MMU_BOUNDS
+					goto .fail_va
+				end
+				// If COUNT_INDIRECT_ENABLE (pkt[4] bit 30), validate 4B-aligned count_va (pkt[6..7])
+				a3 := cur
+				a3 <<= 2
+				a3 += base
+				t0:32 = mem32[a3 + 16]      // pkt[4]
+				movi @t1, apm4r.S_2C3_COUNT_INDIRECT_ENABLE
+				t0:32 &= t1:32
+				if t0:32 ~= 0 then
+					t0 = mem32[a3 + 24]     // pkt[6]: count_va lo
+					t1 = mem32[a3 + 28]     // pkt[7]: count_va hi
+					t1 <<= 32
+					t0 |= t1
+					mem64[stack + frame.bad_va] = t0
+					t1 := t0
+					t1 &= 3
+					if t1 ~= 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_ALIGN
+						goto .fail_va
+					end
+					a0 := mmu
+					a1 := t0
+					a2 = 4
+					a3 = 3
+					invoke mmu_lookup
+					if r0 == 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_MMU_BOUNDS
+						goto .fail_va
+					end
+				end
+				// Hardware overwrites VS_6..7 with base_vertex/start_instance
+				t0 = 0
+				mem64[stack + frame.sh + _Pm4Shadow.vs_ud + 24] = t0
+				a0 := mmu
+				addr_stack @a1, frame.sh
+				a2 = 1
+				addr_stack @a3, frame.bad_va
+				invoke _check_draw_state
+				if r0 ~= PM4_OK then
+					t1 = mem64[stack + frame.bad_va]
+					goto .fail_va
+				end
+				goto .next_pkt
+			end
+
 			if t0:32 == apm4r.PKT3_DISPATCH_DIRECT then
 				t1:32 = mem32[stack + frame.pkt_cnt]
 				if t1:32 ~= 3 then
@@ -2049,6 +2169,99 @@ verify_ib:
 				if t0:32 == 0 then
 					r0 = PM4_ERR_STATE
 					goto .fail
+				end
+				a0 := mmu
+				addr_stack @a1, frame.sh
+				addr_stack @a2, frame.bad_va
+				invoke _check_dispatch_state
+				if r0 ~= PM4_OK then
+					t1 = mem64[stack + frame.bad_va]
+					goto .fail_va
+				end
+				if queue:32 == QUEUE_GFX then
+					t0 = 1
+					mem32[stack + frame.sh + _Pm4Shadow.dirty_cs_pfp] = t0:32
+				end
+				goto .next_pkt
+			end
+
+			if t0:32 == apm4r.PKT3_DISPATCH_INDIRECT then
+				if queue:32 == QUEUE_COMPUTE then
+					t1:32 = mem32[stack + frame.pkt_cnt]
+					if t1:32 ~= 2 then
+						r0 = PM4_ERR_BAD_HEADER
+						goto .fail
+					end
+					t0:32 = mem32[a3 + 12]  // pkt[3]: initiator
+					t0:32 &= 1
+					if t0:32 == 0 then
+						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+					t0 = mem32[a3 + 4]      // pkt[1]: va lo
+					t1 = mem32[a3 + 8]      // pkt[2]: va hi
+					t1 <<= 32
+					t0 |= t1
+					mem64[stack + frame.bad_va] = t0
+					t1 := t0
+					t1 &= 3
+					if t1 ~= 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_ALIGN
+						goto .fail_va
+					end
+					a0 := mmu
+					a1 := t0
+					a2 = 12
+					a3 = 3
+					invoke mmu_lookup
+					if r0 == 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_MMU_BOUNDS
+						goto .fail_va
+					end
+				else
+					t1:32 = mem32[stack + frame.pkt_cnt]
+					if t1:32 ~= 1 then
+						r0 = PM4_ERR_BAD_HEADER
+						goto .fail
+					end
+					t0:32 = mem32[stack + frame.sh + _Pm4Shadow.dirty_cs_pfp]
+					if t0:32 ~= 0 then
+						r0 = PM4_ERR_HAZARD
+						goto .fail
+					end
+					t0:32 = mem32[a3 + 8]   // pkt[2]: initiator
+					t0:32 &= 1
+					if t0:32 == 0 then
+						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+					t1 = mem64[stack + frame.sh + _Pm4Shadow.cs_indirect_base_va]
+					if t1 == 0 then
+						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+					a0:32 = mem32[a3 + 4]   // pkt[1]: byte offset
+					t1 += a0
+					mem64[stack + frame.bad_va] = t1
+					t0 := t1
+					t0 &= 3
+					if t0 ~= 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_ALIGN
+						goto .fail_va
+					end
+					a0 := mmu
+					a1 := t1
+					a2 = 12
+					a3 = 3
+					invoke mmu_lookup
+					if r0 == 0 then
+						t1 = mem64[stack + frame.bad_va]
+						r0 = PM4_ERR_MMU_BOUNDS
+						goto .fail_va
+					end
 				end
 				a0 := mmu
 				addr_stack @a1, frame.sh

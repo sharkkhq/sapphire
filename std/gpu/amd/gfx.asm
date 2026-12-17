@@ -52,6 +52,7 @@ assert AmdGfxDrawDesc.clear_color == 120
 AMD_GFX_IDX_NONE            = 0
 AMD_GFX_IDX_U16             = 1
 AMD_GFX_IDX_U32             = 2
+AMD_GFX_COLOR_R32F          = 4     // Linear 32-bit IEEE-754 float single-channel color target (4 bytes/pixel)
 AMD_GFX_DRAW_NO_CLEAR_STATE = 1
 AMD_GFX_DRAW_NO_FLUSH       = 2
 AMD_GFX_DRAW_CLEAR_COLOR    = 4
@@ -296,7 +297,7 @@ if_arch x86_64
 			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
 			cmp eax, 0xffffffff
 			je .val_depth_only
-			cmp eax, 3
+			cmp eax, AMD_GFX_COLOR_R32F
 			ja .fail_rb
 			mov rax, [r12 + AmdGfxDrawDesc.color_gpu_va]
 			test rax, rax
@@ -1161,14 +1162,17 @@ if_arch x86_64
 
 			// PS color export format:
 			//   RGBA8/BGRA8/RGBA16F: SPI_SHADER_FP16_ABGR (4)
-			//   R32_UINT (3):        SPI_SHADER_32_R (1)
+			//   R32_UINT (3) / R32F (4): SPI_SHADER_32_R (1)
 			//   COLOR_NONE (depth):  0 (disabled)
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_COL_FORMAT
 			mov edx, ag3d.SPI_SHADER_FP16_ABGR
 			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
 			cmp eax, 3
+			je .col_fmt_32r
+			cmp eax, AMD_GFX_COLOR_R32F
 			jne .chk_col_fmt_none
+		.col_fmt_32r:
 			mov edx, ag3d.SPI_SHADER_32_R
 			jmp .set_col_fmt
 		.chk_col_fmt_none:
@@ -1241,8 +1245,12 @@ if_arch x86_64
 
 		.cb_mrt0_enabled:
 			mov edx, 0xf
-			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+			cmp eax, 3
+			je .cb_tmask_r
+			cmp eax, AMD_GFX_COLOR_R32F
 			jne .set_cb_tmask
+		.cb_tmask_r:
 			mov edx, 0x1
 		.set_cb_tmask:
 			mov rdi, rbx
@@ -1251,8 +1259,12 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 			mov edx, 0xf
-			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+			cmp eax, 3
+			je .cb_smask_r
+			cmp eax, AMD_GFX_COLOR_R32F
 			jne .set_cb_smask
+		.cb_smask_r:
 			mov edx, 0x1
 		.set_cb_smask:
 			mov rdi, rbx
@@ -1365,11 +1377,14 @@ if_arch x86_64
 			//   color_swap 0..1: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP
 			//   color_swap 2:    COLOR_16_16_16_16 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (unclamped HDR!)
 			//   color_swap 3:    COLOR_32 | NUMBER_UINT(4) | BLEND_BYPASS (R32_UINT ID/picking buffer!)
+			//   color_swap 4:    COLOR_32 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (R32F linear shadow/depth!)
 			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
 			cmp eax, 2
 			je .cb_info_f16
 			cmp eax, 3
 			je .cb_info_r32u
+			cmp eax, AMD_GFX_COLOR_R32F
+			je .cb_info_r32f
 			mov edx, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
 			shl eax, ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT
 			or edx, eax
@@ -1379,6 +1394,9 @@ if_arch x86_64
 			jmp .set_cb_info
 		.cb_info_r32u:
 			mov edx, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (4 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
+			jmp .set_cb_info
+		.cb_info_r32f:
+			mov edx, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (7 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
 		.set_cb_info:
 			mov rdi, rbx
 			mov esi, ag3d.CB_COLOR0_INFO
