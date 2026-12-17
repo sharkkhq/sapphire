@@ -75,16 +75,25 @@ contract alloc
 	stack_net 0
 end
 
+contract _write_cap
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t1, flags
+	stack_max 64
+	stack_net 0
+end
+
 contract write_fd
 	inputs    abi.arg0, abi.arg1, abi.arg2
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t1, flags
 	stack_max 64
 	stack_net 0
 end
 
 contract write_cstr
 	inputs    abi.arg0, abi.arg1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
 	stack_max 96
 	stack_net 0
 end
@@ -155,7 +164,7 @@ end
 contract diag_err
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 176
+	stack_max 384
 	stack_net 0
 end
 
@@ -363,6 +372,16 @@ _resolve_cap_path:
 					cbyte = mem8[path + 3]
 					if cbyte:32 == '/' then
 						path += 4
+						cbyte = mem8[path]
+						while cbyte:32 == '/' do
+							path += 1
+							cbyte = mem8[path]
+						end
+						if cbyte:32 == 0 then
+							res_cap = 0
+							res_rel = 0
+							ret
+						end
 						cbyte := path
 						res_cap = mem64[caps + RubySandboxCaps.std_dir_cap]
 						res_rel := cbyte
@@ -459,16 +478,19 @@ munmap_anon:
 			if s_p ~= 0 then
 				if s_sz ~= 0 then
 					movi @t0, 0x3fff
-					s_sz += t0
-					movi @t0, ~0x3fff
-					s_sz &= t0
-					addr @t0, hydro_exe.g_ruby_caps
-					t0 = mem64[t0]
-					if t0 ~= 0 then
-						a0 = mem64[t0 + RubySandboxCaps.vm_space]
-						a1 := s_p
-						a2 := s_sz
-						sys_trap RUBY_SYS_VM_UNMAP
+					t0 += s_sz
+					if t0 >=u s_sz then
+						s_sz := t0
+						movi @t0, ~0x3fff
+						s_sz &= t0
+						addr @t0, hydro_exe.g_ruby_caps
+						t0 = mem64[t0]
+						if t0 ~= 0 then
+							a0 = mem64[t0 + RubySandboxCaps.vm_space]
+							a1 := s_p
+							a2 := s_sz
+							sys_trap RUBY_SYS_VM_UNMAP
+						end
 					end
 				end
 			end
@@ -562,6 +584,10 @@ alloc:
 		let res @ abi.ret0
 		let t0 @ abi.t0
 		let s_sz @ abi.s0, s_slab @ abi.s1
+		movi @t0, 0x7ffffffffffffff0
+		if sz >u t0 then
+			goto .oom_slow
+		end
 		sz += 7
 		sz &= ~7
 		if sz == 0 then
@@ -580,24 +606,9 @@ alloc:
 		end
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_sz := sz
-			movi @t0, 0x7fffffffffffffff
-			if s_sz >=u t0 then
-				sz = 2
-				addr.near @cur, .s_oom
-				invoke write_cstr
-				sz = 2
-				invoke exit
-			end
 			movi @s_slab, defs.ARENA_SLAB_MIN
 			movi @t0, 0x4000
 			t0 += s_sz
-			if t0 <u s_sz then
-				sz = 2
-				addr.near @cur, .s_oom
-				invoke write_cstr
-				sz = 2
-				invoke exit
-			end
 			if t0 >u s_slab then
 				s_slab := t0
 			end
@@ -607,50 +618,52 @@ alloc:
 			s_slab &= t0
 			sz := s_slab
 			invoke mmap_anon
-			cur := res
-			cur += s_sz
-			endp := res
-			endp += s_slab
-			mem64[state + defs.State.arena_cur] = cur
-			mem64[state + defs.State.arena_end] = endp
+			// Only replace active bump slab if the new slab has more remaining space
+			// than the current slab; otherwise return res directly as a dedicated slab.
+			t0 := s_slab
+			t0 -= s_sz
+			cur = mem64[state + defs.State.arena_cur]
+			endp = mem64[state + defs.State.arena_end]
+			endp -= cur
+			if t0 >u endp then
+				cur := res
+				cur += s_sz
+				endp := res
+				endp += s_slab
+				mem64[state + defs.State.arena_cur] = cur
+				mem64[state + defs.State.arena_end] = endp
+			end
 		end
 		ret
+	.oom_slow:
+		frame save abi.lr, align 16
+			sz = 2
+			addr.near @cur, .s_oom
+			invoke write_cstr
+			sz = 2
+			invoke exit
+		end
 	end
 .s_oom: byte "fatal: out of arena memory\n", 0
 
 // ---- Capability-Scoped I/O ----
 
 align 4
-// write_fd(arg0=fd_or_cap, arg1=buf, arg2=len)
-write_fd:
+// _write_cap(arg0=cap, arg1=buf, arg2=len) -> ret0=1 on full write, 0 on error
+_write_cap:
 	do
 		let cap @ abi.s0, buf @ abi.s1, rem @ abi.s2
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, nw @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
 		frame save abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
 			if_arch aarch64
 				str x8, [sp, frame.saved_x8]
 			elseif_arch x86
 			end
+			cap = a0
 			buf = a1
 			rem = a2
-			if a0 == 1 then
-				addr @t0, hydro_exe.g_ruby_caps
-				t0 = mem64[t0]
-				if t0 == 0 then
-					goto .done
-				end
-				cap = mem64[t0 + RubySandboxCaps.stdout_cap]
-			elseif a0 == 2 then
-				addr @t0, hydro_exe.g_ruby_caps
-				t0 = mem64[t0]
-				if t0 == 0 then
-					goto .done
-				end
-				cap = mem64[t0 + RubySandboxCaps.stderr_cap]
-			else
-				cap = a0
-			end
 			if cap == 0 then
+				nw = 0
 				goto .done
 			end
 			while rem ~= 0 do
@@ -664,6 +677,11 @@ write_fd:
 				buf += nw
 				rem -= nw
 			end
+			if rem == 0 then
+				nw = 1
+			else
+				nw = 0
+			end
 		.done:
 			if_arch aarch64
 				ldr x8, [sp, frame.saved_x8]
@@ -671,6 +689,31 @@ write_fd:
 			end
 		end
 		ret
+	end
+
+align 4
+// write_fd(arg0=fd_or_cap, arg1=buf, arg2=len) -> ret0=1 on full write, 0 on error
+write_fd:
+	do
+		let a0 @ abi.arg0, a3 @ abi.arg3, nw @ abi.ret0
+		if a0 == 1 then
+			addr @a3, hydro_exe.g_ruby_caps
+			a3 = mem64[a3]
+			if a3 == 0 then
+				nw = 0
+				ret
+			end
+			a0 = mem64[a3 + RubySandboxCaps.stdout_cap]
+		elseif a0 == 2 then
+			addr @a3, hydro_exe.g_ruby_caps
+			a3 = mem64[a3]
+			if a3 == 0 then
+				nw = 0
+				ret
+			end
+			a0 = mem64[a3 + RubySandboxCaps.stderr_cap]
+		end
+		tail_invoke _write_cap
 	end
 
 // strlen(arg0=cstr) -> ret0=len (aligned 64-bit SWAR word-at-a-time scan)
@@ -1032,10 +1075,15 @@ write_file:
 				a0 = fd
 				a1 = buf
 				a2 = len
-				invoke write_fd
+				invoke _write_cap
+				buf = res
 				a0 = fd
 				sys_trap RUBY_SYS_CAP_CLOSE
-				res = 1
+				if res <s 0 then
+					res = 0
+				else
+					res = buf
+				end
 			end
 		.done:
 			if_arch aarch64
@@ -1222,43 +1270,200 @@ streq_cstr:
 diag_err:
 	do
 		let line @ abi.s0, msg @ abi.s1, src_p @ abi.s2
-		let a0 @ abi.arg0, a1 @ abi.arg1, errs @ abi.arg2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let slen @ abi.s3, mlen @ abi.s4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, ptr @ abi.arg4, end_p @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0
+		assert_distinct a1, r0
+		assert_distinct a1, a2
+		assert_distinct a3, r0
+		assert_distinct a3, a2
+		assert_distinct t0, r0
+		assert_distinct t0, a2
+		assert_distinct ptr, r0
+		assert_distinct ptr, a2
+		assert_distinct end_p, r0
+		assert_distinct end_p, a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[256]), align 16
 			line = a0
 			msg = a1
-			errs = mem64[state + defs.State.err_cnt]
-			errs += 1
-			mem64[state + defs.State.err_cnt] = errs
-			errs = mem64[state + defs.State.last_err_msg]
-			if errs == 0 then
+			a2 = mem64[state + defs.State.err_cnt]
+			a2 += 1
+			mem64[state + defs.State.err_cnt] = a2
+			a2 = mem64[state + defs.State.last_err_msg]
+			if a2 == 0 then
 				mem64[state + defs.State.last_err_line] = line
 				mem64[state + defs.State.last_err_msg] = msg
 			end
 			src_p = mem64[state + defs.State.src_path]
+			a0 = msg
+			invoke strlen
+			mlen := r0
 			if src_p ~= 0 then
+				a0 = src_p
+				invoke strlen
+				slen := r0
+				t0 := slen
+				t0 += mlen
+				if t0 <u slen then
+					goto .fallback_src
+				end
+				if t0 >u 224 then
+					goto .fallback_src
+				end
+				addr_stack @a3, frame.buf
+				a1 := src_p
+				a2 := slen
+				while a2 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a3] = t0
+					a3 += 1
+					a1 += 1
+					a2 -= 1
+				end
+				t0 = ':'
+				mem8[a3] = t0
+				a3 += 1
+				addr_stack @end_p, frame.buf + 255
+				ptr := end_p
+				a1 := line
+				t0 = 10
+				repeat
+					if_arch aarch64
+						udiv @r0, @a1, @t0
+						msub @a2, @r0, @t0, @a1
+					elseif_arch x86
+						mov rax, @a1
+						xor edx, edx
+						div @t0
+					end
+					a2:32 += '0'
+					ptr -= 1
+					mem8[ptr] = a2
+					a1 = r0
+				until a1 == 0
+				while ptr <u end_p do
+					t0 = mem8[ptr]
+					mem8[a3] = t0
+					a3 += 1
+					ptr += 1
+				end
+				addr.near @a1, .s_col_err
+				a2 = 9
+				while a2 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a3] = t0
+					a3 += 1
+					a1 += 1
+					a2 -= 1
+				end
+				a1 := msg
+				a2 := mlen
+				while a2 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a3] = t0
+					a3 += 1
+					a1 += 1
+					a2 -= 1
+				end
+				t0 = 10
+				mem8[a3] = t0
+				a3 += 1
+				addr_stack @a1, frame.buf
+				a2 := a3
+				a2 -= a1
+				a0 = 2
+				invoke write_fd
+				goto .done
+			.fallback_src:
 				a0 = 2
 				a1 = src_p
-				invoke write_cstr
+				a2 = slen
+				invoke write_fd
 				a0 = 2
 				addr.near @a1, .s_colon
-				invoke write_cstr
+				a2 = 1
+				invoke write_fd
+				addr_stack @end_p, frame.buf + 255
+				ptr := end_p
+				a1 := line
+				t0 = 10
+				repeat
+					if_arch aarch64
+						udiv @r0, @a1, @t0
+						msub @a2, @r0, @t0, @a1
+					elseif_arch x86
+						mov rax, @a1
+						xor edx, edx
+						div @t0
+					end
+					a2:32 += '0'
+					ptr -= 1
+					mem8[ptr] = a2
+					a1 = r0
+				until a1 == 0
 				a0 = 2
-				a1 = line
-				invoke write_u64_fd
+				a1 := ptr
+				a2 := end_p
+				a2 -= ptr
+				invoke write_fd
 				a0 = 2
 				addr.near @a1, .s_col_err
-				invoke write_cstr
-			else
+				a2 = 9
+				invoke write_fd
 				a0 = 2
-				addr.near @a1, .s_err
-				invoke write_cstr
+				a1 = msg
+				a2 = mlen
+				invoke write_fd
+				a0 = 2
+				addr.near @a1, .s_nl
+				a2 = 1
+				invoke write_fd
+			else
+				if mlen >u 248 then
+					a0 = 2
+					addr.near @a1, .s_err
+					a2 = 7
+					invoke write_fd
+					a0 = 2
+					a1 = msg
+					a2 = mlen
+					invoke write_fd
+					a0 = 2
+					addr.near @a1, .s_nl
+					a2 = 1
+					invoke write_fd
+				else
+					addr_stack @a3, frame.buf
+					addr.near @a1, .s_err
+					a2 = 7
+					while a2 ~= 0 do
+						t0 = mem8[a1]
+						mem8[a3] = t0
+						a3 += 1
+						a1 += 1
+						a2 -= 1
+					end
+					a1 := msg
+					a2 := mlen
+					while a2 ~= 0 do
+						t0 = mem8[a1]
+						mem8[a3] = t0
+						a3 += 1
+						a1 += 1
+						a2 -= 1
+					end
+					t0 = 10
+					mem8[a3] = t0
+					a3 += 1
+					addr_stack @a1, frame.buf
+					a2 := a3
+					a2 -= a1
+					a0 = 2
+					invoke write_fd
+				end
 			end
-			a0 = 2
-			a1 = msg
-			invoke write_cstr
-			a0 = 2
-			addr.near @a1, .s_nl
-			invoke write_cstr
+		.done:
 		end
 		ret
 	end
@@ -1399,11 +1604,12 @@ out_bytes:
 		ret
 	end
 
-// out_cstr(arg0=cstr)
+// out_cstr(arg0=cstr) — single-pass 4x-unrolled pointer copy into growable out_buf
 out_cstr:
 	do
 		let src @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let dst @ abi.arg2, len @ abi.arg3, cap @ abi.arg4, bval @ abi.arg5
+		let t0 @ abi.t0
 		let s_src @ abi.s0
 		bval = mem8[src]
 		if bval:32 == 0 then
@@ -1412,11 +1618,52 @@ out_cstr:
 		dst = mem64[state + defs.State.out_buf]
 		len = mem64[state + defs.State.out_len]
 		cap = mem64[state + defs.State.out_cap]
+		dst += len
+		// Fast 4-byte unrolled loop while >= 4 bytes of headroom remain
+		.fast4:
+		t0 = len
+		t0 += 4
+		if t0 >u cap then
+			goto .byte_lp
+		end
+		mem8[dst] = bval
+		bval = mem8[src + 1]
+		if bval:32 == 0 then
+			len += 1
+			mem64[state + defs.State.out_len] = len
+			ret
+		end
+		mem8[dst + 1] = bval
+		bval = mem8[src + 2]
+		if bval:32 == 0 then
+			len += 2
+			mem64[state + defs.State.out_len] = len
+			ret
+		end
+		mem8[dst + 2] = bval
+		bval = mem8[src + 3]
+		if bval:32 == 0 then
+			len += 3
+			mem64[state + defs.State.out_len] = len
+			ret
+		end
+		mem8[dst + 3] = bval
+		src += 4
+		dst += 4
+		len += 4
+		bval = mem8[src]
+		if bval:32 ~= 0 then
+			goto .fast4
+		end
+		mem64[state + defs.State.out_len] = len
+		ret
+		.byte_lp:
 		repeat
 			if len >=u cap then
 				goto .slow
 			end
-			mem8[dst + len] = bval
+			mem8[dst] = bval
+			dst += 1
 			len += 1
 			src += 1
 			bval = mem8[src]
@@ -1439,54 +1686,75 @@ align 4
 out_json_str:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let p @ abi.s0, len @ abi.s1, idx @ abi.s2, chr @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let p @ abi.s0, len @ abi.s1, idx @ abi.s2, run_start @ abi.s3, chr @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			p = a0
 			len = a1
 			a0 = '"'
 			invoke out_ch
 			idx = 0
+			run_start = 0
 			while idx <u len do
 				chr:32 = mem8[p + idx]
+				if chr:32 >=u 32 then
+					if chr:32 ~= '"' then
+						if chr:32 ~= '\\' then
+							idx += 1
+							continue
+						end
+					end
+				end
+				if idx >u run_start then
+					a0 := p
+					a0 += run_start
+					a1 := idx
+					a1 -= run_start
+					invoke out_bytes
+				end
 				if chr:32 == '"' then
-					a0 = '\\'
-					invoke out_ch
-					a0 = '"'
-					invoke out_ch
+					addr.near @a0, .s_je_quot
+					a1 = 2
+					invoke out_bytes
 				elseif chr:32 == '\\' then
-					a0 = '\\'
-					invoke out_ch
-					a0 = '\\'
-					invoke out_ch
+					addr.near @a0, .s_je_bsl
+					a1 = 2
+					invoke out_bytes
 				elseif chr:32 == 10 then
-					a0 = '\\'
-					invoke out_ch
-					a0 = 'n'
-					invoke out_ch
+					addr.near @a0, .s_je_n
+					a1 = 2
+					invoke out_bytes
 				elseif chr:32 == 13 then
-					a0 = '\\'
-					invoke out_ch
-					a0 = 'r'
-					invoke out_ch
+					addr.near @a0, .s_je_r
+					a1 = 2
+					invoke out_bytes
 				elseif chr:32 == 9 then
-					a0 = '\\'
-					invoke out_ch
-					a0 = 't'
-					invoke out_ch
-				elseif chr:32 <u 32 then
-					a0 = ' '
-					invoke out_ch
+					addr.near @a0, .s_je_t
+					a1 = 2
+					invoke out_bytes
 				else
-					a0 = chr
+					a0 = ' '
 					invoke out_ch
 				end
 				idx += 1
+				run_start := idx
+			end
+			if idx >u run_start then
+				a0 := p
+				a0 += run_start
+				a1 := idx
+				a1 -= run_start
+				invoke out_bytes
 			end
 			a0 = '"'
 			invoke out_ch
 		end
 		ret
 	end
+.s_je_quot: byte "\\\""
+.s_je_bsl:  byte "\\\\"
+.s_je_n:    byte "\\n"
+.s_je_r:    byte "\\r"
+.s_je_t:    byte "\\t"
 
 align 4
 out_json_cstr:

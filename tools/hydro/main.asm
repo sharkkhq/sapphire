@@ -86,7 +86,7 @@ contract is_test_hydro_name
 end
 
 contract collect_hydro_tests
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_net 0
 end
@@ -223,23 +223,32 @@ cstr_prefix:
 write_output:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, align 16
             a0 = mem64[state + defs.State.out_path]
             a1 = mem64[state + defs.State.out_buf]
             a2 = mem64[state + defs.State.out_len]
             if a0 ~= 0 then
-                invoke sys.write_file
-                if res == 0 then
-                    a0 = 2
-                    addr.near @a1, .s_err_write
-                    invoke sys.write_cstr
-                    res = 1
-                else
-                    res = 0
+                t0:32 = mem8[a0]
+                if t0:32 == '-' then
+                    t1:32 = mem8[a0 + 1]
+                    if t1:32 == 0 then
+                        a0 = 0
+                    end
                 end
+            end
+            if a0 ~= 0 then
+                invoke sys.write_file
             else
                 a0 = 1
                 invoke sys.write_fd
+            end
+            if res == 0 then
+                a0 = 2
+                addr.near @a1, .s_err_write
+                invoke sys.write_cstr
+                res = 1
+            else
                 res = 0
             end
         end
@@ -322,14 +331,14 @@ discover_std:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_buf @ abi.s0, s_dlen @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(ebuf: u8[512]), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(ebuf: u8[4096]), align 16
             t0 = mem64[state + defs.State.std_dir]
             if t0 ~= 0 then
                 goto .ret
             end
             addr_stack @s_buf, frame.ebuf
             a0 := s_buf
-            a1 = 512
+            a1 = 4096
             invoke sys.readlink_exe
             if r0 == 0 then
                 goto .ret
@@ -519,7 +528,7 @@ run_version:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let s_toml @ abi.s0, s_has_h @ abi.s1, s_mbuf @ abi.s2, s_mlen @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ebuf: u8[512], pbuf: u8[1024], dig: u8[32], sv_p: u64, sv_l: u64, sm_p: u64, sm_l: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_p: u64, sv_l: u64, sm_p: u64, sm_l: u64, dig: u8[32], pbuf: u8[1024], ebuf: u8[4096], _pad: u8[3008]), align 16
             s_toml := a0
             s_has_h = 0
             s_mbuf = 0
@@ -534,7 +543,7 @@ run_version:
 
             // Compute self-binary BLAKE3-256
             addr_stack @a0, frame.ebuf
-            a1 = 512
+            a1 = 4096
             invoke sys.readlink_exe
             if r0 ~= 0 then
                 addr_stack @a0, frame.ebuf
@@ -680,11 +689,7 @@ run_version:
                 end
             end
 
-            a0 = 1
-            a1 = mem64[state + defs.State.out_buf]
-            a2 = mem64[state + defs.State.out_len]
-            invoke sys.write_fd
-            r0 = 0
+            invoke write_output
         end
         ret
     end
@@ -765,6 +770,8 @@ ht_s_sum4:       byte " skipped\n", 0
 ht_s_notests:    byte "hydro test: no matching tests found\n", 0
 ht_s_bad_tgt:    byte "hydro test: unknown target ABI in --target\n", 0
 ht_s_bad_arg:    byte "hydro test: missing option argument\n", 0
+ht_s_bad_opt:    byte "hydro test: unknown option\n", 0
+ht_s_minus:      byte "-", 0
 ht_s_test_pfx:   byte "test_", 0
 ht_s_test_suf:   byte "_test.hydro", 0
 ht_s_hydro_suf:  byte ".hydro", 0
@@ -855,18 +862,22 @@ is_test_hydro_name:
     end
 
 align 4
-// collect_hydro_tests(arg0=dir, arg1=filter, arg2=arr_ptr*, arg3=cnt_ptr*, arg4=cap_ptr*)
+// collect_hydro_tests(arg0=dir, arg1=filter, arg2=arr_ptr*, arg3=cnt_ptr*, arg4=cap_ptr*, arg5=depth)
 collect_hydro_tests:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_dir @ abi.s0, s_ents @ abi.s1, s_ecnt @ abi.s2, s_i @ abi.s3, s_full @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flt: u64, arr_p: u64, cnt_p: u64, cap_p: u64, dlen: u64, nlen: u64, namep: u64, isdir: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flt: u64, arr_p: u64, cnt_p: u64, cap_p: u64, depth: u64, dlen: u64, nlen: u64, namep: u64, isdir: u64), align 16
+            if a5 >=u 64 then
+                goto .done
+            end
             s_dir := a0
             mem64[stack + frame.flt] = a1
             mem64[stack + frame.arr_p] = a2
             mem64[stack + frame.cnt_p] = a3
             mem64[stack + frame.cap_p] = a4
+            mem64[stack + frame.depth] = a5
 
             a0 := s_dir
             invoke sys.strlen
@@ -919,6 +930,8 @@ collect_hydro_tests:
                     a2 = mem64[stack + frame.arr_p]
                     a3 = mem64[stack + frame.cnt_p]
                     a4 = mem64[stack + frame.cap_p]
+                    a5 = mem64[stack + frame.depth]
+                    a5 += 1
                     invoke collect_hydro_tests
                 else
                     a0 = mem64[stack + frame.namep]
@@ -979,12 +992,12 @@ detect_qemu:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_abi @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            if a1 ~= 0 then
-                r0 := a1
-                goto .done
-            end
             s_abi := a0
             if s_abi == defs.ABI_AAPCS64 then
+                if a1 ~= 0 then
+                    r0 := a1
+                    goto .done
+                end
                 addr.near @a0, ht_s_qemu_a64_1
                 invoke sys.file_exists
                 if r0 ~= 0 then
@@ -998,6 +1011,10 @@ detect_qemu:
                     goto .done
                 end
             elseif s_abi == defs.ABI_SYSV_X64 then
+                if a1 ~= 0 then
+                    r0 := a1
+                    goto .done
+                end
                 addr.near @a0, ht_s_qemu_x64_1
                 invoke sys.file_exists
                 if r0 ~= 0 then
@@ -1263,10 +1280,10 @@ align 4
 // run_test_cmd(arg0=argc, arg1=argv) -> ret0=exit_code (0 iff failed == 0)
 run_test_cmd:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_cur @ abi.s3, s_ti @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_p: u64, flt_p: u64, qemu_p: u64, tgt_csv: u64, keep_tmp: u64, n_tgts: u64, tgts: u64[16], t_arr: u64, t_cnt: u64, t_cap: u64, self_p: u64, sap_p: u64, pid16: u64, n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_aname: u64, cargv: u64[10], self_buf: u8[512], sap_buf: u8[512], asm_buf: u8[128], bin_buf: u8[128]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_p: u64, flt_p: u64, qemu_p: u64, tgt_csv: u64, keep_tmp: u64, n_tgts: u64, tgts: u64[16], t_arr: u64, t_cnt: u64, t_cap: u64, self_p: u64, sap_p: u64, pid16: u64, n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_aname: u64, cargv: u64[10], asm_buf: u8[128], bin_buf: u8[128], sap_buf: u8[512], self_buf: u8[4096], _pad: u8[2976]), align 16
             s_argc := a0
             s_argv := a1
 
@@ -1381,6 +1398,16 @@ run_test_cmd:
                     continue
                 end
 
+                // Reject unknown options starting with '-'
+                t0:32 = mem8[s_cur]
+                if t0:32 == '-' then
+                    a0 = 2
+                    addr.near @a1, ht_s_bad_opt
+                    invoke sys.write_cstr
+                    r0 = 1
+                    goto .ret
+                end
+
                 // Positional path|dir
                 mem64[stack + frame.root_p] = s_cur
                 s_i += 1
@@ -1429,6 +1456,7 @@ run_test_cmd:
                 addr_stack @a2, frame.t_arr
                 addr_stack @a3, frame.t_cnt
                 addr_stack @a4, frame.t_cap
+                a5 = 0
                 invoke collect_hydro_tests
             else
                 a0 = mem64[stack + frame.root_p]
@@ -1451,15 +1479,16 @@ run_test_cmd:
 
             t0 = mem64[stack + frame.t_cnt]
             if t0 == 0 then
-                a0 = 1
+                a0 = 2
                 addr.near @a1, ht_s_notests
                 invoke sys.write_cstr
-                goto .summary
+                r0 = 1
+                goto .ret
             end
 
             // Locate <self> and <sapphire> executables
             addr_stack @a0, frame.self_buf
-            a1 = 512
+            a1 = 4096
             invoke sys.readlink_exe
             if r0 ~= 0 then
                 addr_stack @t0, frame.self_buf
@@ -1674,8 +1703,16 @@ run_test_cmd:
                         a0 = 1
                         addr.near @a1, ht_s_rc_pre
                         invoke sys.write_cstr
+                        if s_cur <s 0 then
+                            a0 = 1
+                            addr.near @a1, ht_s_minus
+                            invoke sys.write_cstr
+                            a1 = 0
+                            a1 -= s_cur
+                        else
+                            a1 := s_cur
+                        end
                         a0 = 1
-                        a1 := s_cur
                         invoke sys.write_u64_fd
                         a0 = 1
                         addr.near @a1, ht_s_rc_suf
@@ -2301,6 +2338,8 @@ host_main:
             // Dispatch 0-input version subcommand
             a0 = mem64[stack + frame.cmd_mode]
             if a0 == defs.CMD_VERSION then
+                a1 = mem64[stack + frame.out_p]
+                mem64[state + defs.State.out_path] = a1
                 a0 = mem64[stack + frame.ver_toml]
                 invoke run_version
                 goto .done
@@ -2337,8 +2376,13 @@ host_main:
                 a0 = 2
                 addr.near @a1, .s_err_read
                 invoke sys.write_cstr
-                r0 = 1
-                goto .done
+                a0 = 1
+                mem64[state + defs.State.err_cnt] = a0
+                a0 = 0
+                mem64[state + defs.State.last_err_line] = a0
+                addr.near @a0, .s_err_read_msg
+                mem64[state + defs.State.last_err_msg] = a0
+                goto .fail_stage
             end
             mem64[state + defs.State.src_ptr] = r0
             mem64[state + defs.State.src_len] = r1
@@ -2488,6 +2532,7 @@ host_main:
 .s_err_extra:      byte "hydro: unexpected extra argument\n", 0
 .s_err_no_input:   byte "hydro: missing input file\n", 0
 .s_err_read:       byte "hydro: failed to read input file\n", 0
+.s_err_read_msg:   byte "failed to read input file", 0
 .s_usage:
     byte "Usage:\n"
     byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
@@ -2642,7 +2687,7 @@ run_hydro_api:
 			cnt = mem64[state + defs.State.sym_cnt]
 			idx = 1
 			.rha_lp:
-			if idx >u cnt then
+			if idx >=u cnt then
 				goto .rha_done
 			end
 			a0 = idx
@@ -2726,6 +2771,8 @@ run_hydro_api:
 						addr.near @a0, .ha_k_shader
 					when defs.SYMK_MODULE then
 						addr.near @a0, .ha_k_mod
+					when defs.SYMK_NAMESPACE then
+						addr.near @a0, .ha_k_ns
 					else
 						addr.near @a0, .ha_k_other
 				end
@@ -2768,8 +2815,15 @@ run_hydro_api:
 				elseif t0 == defs.SYMK_CONST then
 					addr.near @a0, .ha_j_val
 					invoke sys.out_cstr
+					a0:32 = mem32[symp + defs.Sym.type_id]
+					invoke sema.type_ptr
+					t0:32 = mem32[r0 + defs.TypeDesc.kind]
 					a0 = mem64[symp + defs.Sym.val]
-					invoke sys.out_u64
+					if t0:32 == defs.TY_INT then
+						invoke sys.out_i64
+					else
+						invoke sys.out_u64
+					end
 				end
 				a0 = '}'
 				invoke sys.out_ch
@@ -2809,6 +2863,8 @@ run_hydro_api:
 						addr.near @a0, .ha_t_shader
 					when defs.SYMK_MODULE then
 						addr.near @a0, .ha_t_mod
+					when defs.SYMK_NAMESPACE then
+						addr.near @a0, .ha_t_ns
 					else
 						addr.near @a0, .ha_t_other
 				end
@@ -2843,8 +2899,15 @@ run_hydro_api:
 				elseif t0 == defs.SYMK_CONST then
 					addr.near @a0, .ha_t_eq
 					invoke sys.out_cstr
+					a0:32 = mem32[symp + defs.Sym.type_id]
+					invoke sema.type_ptr
+					t0:32 = mem32[r0 + defs.TypeDesc.kind]
 					a0 = mem64[symp + defs.Sym.val]
-					invoke sys.out_u64
+					if t0:32 == defs.TY_INT then
+						invoke sys.out_i64
+					else
+						invoke sys.out_u64
+					end
 				end
 				a0 = 10
 				invoke sys.out_ch
@@ -2858,11 +2921,7 @@ run_hydro_api:
 				addr.near @a0, .ha_j_end
 				invoke sys.out_cstr
 			end
-			a0 = 1
-			a1 = mem64[state + defs.State.out_buf]
-			a2 = mem64[state + defs.State.out_len]
-			invoke sys.write_fd
-			r0 = 0
+			invoke write_output
 		end
 		ret
 	end
@@ -2879,6 +2938,7 @@ run_hydro_api:
 .ha_k_pin:    byte "\"pin\"", 0
 .ha_k_shader: byte "\"shader\"", 0
 .ha_k_mod:    byte "\"import\"", 0
+.ha_k_ns:     byte "\"namespace\"", 0
 .ha_k_other:  byte "\"symbol\"", 0
 .ha_j_nm:     byte ",\"name\":", 0
 .ha_j_exp:    byte ",\"exported\":true", 0
@@ -2899,6 +2959,7 @@ run_hydro_api:
 .ha_t_pin:    byte "pin ", 0
 .ha_t_shader: byte "shader ", 0
 .ha_t_mod:    byte "import ", 0
+.ha_t_ns:     byte "namespace ", 0
 .ha_t_other:  byte "symbol ", 0
 .ha_t_sz:     byte " (size=", 0
 .ha_t_al:     byte ", align=", 0
