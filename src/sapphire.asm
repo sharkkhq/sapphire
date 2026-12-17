@@ -2867,7 +2867,7 @@ manifest_check_diff:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_olds @ abi.s2, s_ocnt @ abi.s3, s_ocap @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(items: u64, ncnt: u64, oi: u64, ni: u64, diffs: u64, sv_obuf: u64, sv_olen: u64, sv_new_ver: u64, sv_new_hex: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(items: u64, ncnt: u64, oi: u64, ni: u64, diffs: u64, sv_olen: u64, sv_new_ver: u64, sv_new_hex: u64), align 16
 			s_cur = a0
 			s_end = a0
 			s_end += a1

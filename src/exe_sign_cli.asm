@@ -487,7 +487,7 @@ run_sign:
 			invoke sys.alloc
 			mem64[stack + frame.out_buf] = r0
 
-			a2 = mem64[stack + frame.out_buf]
+			a2 := r0
 			a0 = s_buf
 			a1 = mem64[stack + frame.in_len]
 			a3 = mem64[stack + frame.out_sz]

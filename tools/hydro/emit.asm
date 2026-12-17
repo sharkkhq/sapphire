@@ -20650,7 +20650,7 @@ func_body:
                 tmp2 = mem32[r0 + defs.Sym.type_id]
                 mem64[stack + frame.best_slot] = tmp
                 mem64[stack + frame.best_score] = tmp2
-                a0 = mem64[stack + frame.best_score]
+                a0 := tmp2
                 invoke sema.type_ptr
                 tmp = mem32[r0 + defs.TypeDesc.kind]
                 tmp2 = mem32[r0 + defs.TypeDesc.size]

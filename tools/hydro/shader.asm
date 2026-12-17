@@ -10944,7 +10944,7 @@ emit_stmt:
                     a0 = mem64[stack + frame.tid]
                     invoke sh_type_lanes
                     mem64[stack + frame.v2] = r0
-                    t0 = mem64[stack + frame.v2]
+                    t0 := r0
                     if t0 >u 1 then
                         // Alias-safe vector assignment: evaluate RHS into s_tb..s_tb+lanes-1 first, then copy to dst
                         a0:32 = mem32[s_np + defs.AstNode.b]

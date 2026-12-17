@@ -2963,7 +2963,6 @@ build_gpu_tables:
 			mem64[stack + frame.sp_shrg_cnt] = t0
 			mem64[stack + frame.sp_i] = t0
 
-			t0 = mem64[stack + frame.sp_i]
 			t1 = mem64[state + sapphire.ST_DFG_SHLEN]
 			while t0 <s t1 do
 				t2 = mem64[state + sapphire.ST_DFG_SHADERS]
