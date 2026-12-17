@@ -1184,7 +1184,7 @@ else
 		// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 		lower_with_prov:
 			do
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32), align 16
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 					let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
 					let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4
@@ -1415,6 +1415,11 @@ else
 					mem32[stack + frame.max_cf_depth] = t0:32
 					mem32[stack + frame.saw_end] = t0:32
 					mem32[stack + frame.saw_vstore] = t0:32
+					mem32[stack + frame.vs_voff_valid] = t0:32
+					mem32[stack + frame.unif_base] = t0:32
+					mem32[stack + frame.unif_cap] = t0:32
+					mem32[stack + frame.unif_min] = t0:32
+					mem32[stack + frame.unif_mask] = t0:32
 					mem64[stack + frame.sb + RdnaSb.vm_lo] = t0
 					mem64[stack + frame.sb + RdnaSb.vm_hi] = t0
 					mem64[stack + frame.sb + RdnaSb.lgkm_lo] = t0
@@ -1471,6 +1476,236 @@ else
 						end
 					end
 
+					// Prologue SGPR uniform batch preloading (VS/PS only; CS uses inline USER_SGPR s8..s15):
+					// Preload unconditional top-level (cf_depth == 0) uniform slots into aligned SGPRs in
+					// s[unif_base..51] (s24..s51 when max_cf_depth <= 4, shifted up to avoid CF save stack
+					// s20..s(20+max_cf-1) when deeper) with minimal s_load_dwordx8/x4/x2/x1 bursts + 1 waitcnt.
+					t0:32 = mem32[stack + frame.stage]
+					if t0:32 ~= 0 then
+						// Pass 1: find max_cf_depth and minimum top-level (cf_depth == 0) uniform slot
+						a0 = mem64[stack + frame.op_cnt]
+						op_idx = 0
+						sv0:32 = 0              // cur_cf_depth
+						t0:32 = 0               // max_cf_depth
+						a3:32 = shir.UNIF_MAX   // min_slot
+						.up_scan1:
+						if op_idx >=u a0 then
+							goto .up_scan1_done
+						end
+						a1 = op_idx
+						a1 <<= 3
+						a1 += ops_p
+						a2:32 = mem8[a1 + shir.ShaderIrOp.op]
+						match a2
+							when shir.SH_OP_IF, shir.SH_OP_WHILE_BEGIN then
+								sv0:32 += 1
+								if sv0:32 >u t0:32 then
+									t0:32 = sv0:32
+								end
+							when shir.SH_OP_ENDIF, shir.SH_OP_WHILE_END then
+								if sv0:32 ~= 0 then
+									sv0:32 -= 1
+								end
+							when shir.SH_OP_MOV_UNIFORM then
+								if sv0:32 == 0 then
+									a4:32 = mem8[a1 + shir.ShaderIrOp.src0]
+									if a4:32 <u a3:32 then
+										a3:32 = a4:32
+									end
+								end
+						end
+						op_idx += 1
+						goto .up_scan1
+						.up_scan1_done:
+						if a3:32 <u shir.UNIF_MAX then
+							// Select 4-aligned SGPR base >= 24 strictly above CF save stack s20..s(20+max_cf-1)
+							if t0:32 <=u 4 then
+								a4:32 = 24
+							else
+								a4:32 = t0:32
+								a4:32 += 23
+								a4:32 &= ~3
+							end
+							if a4:32 <u 52 then
+								a5:32 = 52
+								a5:32 -= a4:32
+								mem32[stack + frame.unif_base] = a4:32
+								mem32[stack + frame.unif_cap] = a5:32
+								mem32[stack + frame.unif_min] = a3:32
+
+								// Pass 2: build bitmask of top-level slots in [min_slot .. min_slot + cap - 1]
+								op_idx = 0
+								sv0:32 = 0      // cur_cf_depth
+								t0:32 = 0       // unif_mask
+								.up_scan2:
+								if op_idx >=u a0 then
+									goto .up_scan2_done
+								end
+								a1 = op_idx
+								a1 <<= 3
+								a1 += ops_p
+								a2:32 = mem8[a1 + shir.ShaderIrOp.op]
+								match a2
+									when shir.SH_OP_IF, shir.SH_OP_WHILE_BEGIN then
+										sv0:32 += 1
+									when shir.SH_OP_ENDIF, shir.SH_OP_WHILE_END then
+										if sv0:32 ~= 0 then
+											sv0:32 -= 1
+										end
+									when shir.SH_OP_MOV_UNIFORM then
+										if sv0:32 == 0 then
+											a4:32 = mem8[a1 + shir.ShaderIrOp.src0]
+											if a4:32 <u shir.UNIF_MAX then
+												a4:32 -= a3:32
+												if a4:32 <u a5:32 then
+													t1:32 = 1
+													a2:32 = a4:32
+													a2:32 &= 16
+													if a2:32 ~= 0 then
+														t1:32 <<= 16
+													end
+													a2:32 = a4:32
+													a2:32 &= 8
+													if a2:32 ~= 0 then
+														t1:32 <<= 8
+													end
+													a2:32 = a4:32
+													a2:32 &= 4
+													if a2:32 ~= 0 then
+														t1:32 <<= 4
+													end
+													a2:32 = a4:32
+													a2:32 &= 2
+													if a2:32 ~= 0 then
+														t1:32 <<= 2
+													end
+													a2:32 = a4:32
+													a2:32 &= 1
+													if a2:32 ~= 0 then
+														t1:32 <<= 1
+													end
+													t0:32 |= t1:32
+												end
+											end
+										end
+								end
+								op_idx += 1
+								goto .up_scan2
+								.up_scan2_done:
+								if t0:32 ~= 0 then
+									mem32[stack + frame.unif_mask] = t0:32
+									// Emit minimal contiguous aligned s_load_dwordx8/x4/x2/x1 bursts
+									// op_idx = k (slot offset from unif_min), sv0 = remaining mask shifted by k
+									op_idx = 0
+									sv0:32 = t0:32
+									.up_emit_lp:
+									if sv0:32 == 0 then
+										goto .up_emit_done
+									end
+									t0:32 = sv0:32
+									t0:32 &= 1
+									if t0:32 == 0 then
+										sv0:32 >>= 1
+										op_idx += 1
+										goto .up_emit_lp
+									end
+									a3:32 = mem32[stack + frame.unif_base]
+									a3:32 += op_idx:32      // dst_sgpr
+									a4:32 = 0               // SMEM op (0=x1, 1=x2, 2=x4, 3=x8)
+									a5:32 = 1               // step (1, 2, 4, 8)
+									t0:32 = a3:32
+									t0:32 &= 3
+									if t0:32 == 0 then
+										t1:32 = sv0:32
+										t1:32 &= 0xff
+										if t1:32 == 0xff then
+											a4:32 = 3
+											a5:32 = 8
+										else
+											t1:32 = sv0:32
+											t1:32 &= 0x0f
+											if t1:32 == 0x0f then
+												a4:32 = 2
+												a5:32 = 4
+											else
+												t1:32 = sv0:32
+												t1:32 &= 0x03
+												if t1:32 == 0x03 then
+													a4:32 = 1
+													a5:32 = 2
+												end
+											end
+										end
+									else
+										t0:32 = a3:32
+										t0:32 &= 1
+										if t0:32 == 0 then
+											t1:32 = sv0:32
+											t1:32 &= 0x03
+											if t1:32 == 0x03 then
+												a4:32 = 1
+												a5:32 = 2
+											end
+										end
+									end
+									// w0 = 0xf4000002 | (op << 18) | (dst_sgpr << 6)  [sbase=2 -> s[4:5]]
+									movi @a1:32, 0xf4000002
+									a4:32 <<= 18
+									a1:32 |= a4:32
+									a3:32 <<= 6
+									a1:32 |= a3:32
+									// w1 = soffset_null | ((unif_min + k) << 2)
+									a2:32 = mem32[stack + frame.unif_min]
+									a2:32 += op_idx:32
+									a2:32 <<= 2
+									t1 = mem64[out_p + RdnaOut.gen]
+									if t1:32 == RDNA_GEN_3 then
+										movi @t0:32, 0xf8000000
+									else
+										movi @t0:32, 0xfa000000
+									end
+									a2:32 |= t0:32
+									mem32[stack + frame.tmp0] = a5:32
+									a0 = out_p
+									invoke push2
+									if res0 == 0 then
+										goto .fail
+									end
+									a5:32 = mem32[stack + frame.tmp0]
+									match a5
+										when 8 then
+											sv0:32 >>= 8
+											op_idx += 8
+										when 4 then
+											sv0:32 >>= 4
+											op_idx += 4
+										when 2 then
+											sv0:32 >>= 2
+											op_idx += 2
+										else
+											sv0:32 >>= 1
+											op_idx += 1
+									end
+									goto .up_emit_lp
+									.up_emit_done:
+									// Single s_waitcnt lgkmcnt(0) for all prologue uniform loads
+									t1 = mem64[out_p + RdnaOut.gen]
+									if t1:32 == RDNA_GEN_3 then
+										movi @a1:32, RDNA3_S_WAITCNT_LGKM0
+									else
+										movi @a1:32, RDNA_S_WAITCNT_LGKM0
+									end
+									a0 = out_p
+									invoke push_word
+									if res0 == 0 then
+										goto .fail
+									end
+								end
+							end
+						end
+						op_idx = 0
+					end
+
 					.op_lp:
 					t0 = mem64[stack + frame.op_cnt]
 					if op_idx >=u t0 then
@@ -1520,6 +1755,18 @@ else
 					a2:32 = mem8[t1 + shir.ShaderIrOp.src0]
 					a3:32 = mem8[t1 + shir.ShaderIrOp.src1]
 					a4:32 = mem32[t1 + shir.ShaderIrOp.imm32]
+
+					// Invalidate cached VS vertex offset (v[scr0] = s2 * v0) on any control-flow op
+					// or any op that may clobber v[scr0].
+					t0:32 = mem32[stack + frame.vs_voff_valid]
+					if t0:32 ~= 0 then
+						match a0
+							when shir.SH_OP_MOV_SYS, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_REG, shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16, shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_FSAT, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_SELECT, shir.SH_OP_CMP, shir.SH_OP_VS_EXPORT_PRIM_ID then
+							else
+								t0:32 = 0
+								mem32[stack + frame.vs_voff_valid] = t0:32
+						end
+					end
 
 					match a0
 						when shir.SH_OP_END goto .op_end
@@ -2055,6 +2302,58 @@ else
 					if a2:32 >=u shir.UNIF_MAX then
 						goto .fail
 					end
+					// Fast path: uniform was batch-preloaded into s[unif_base + (slot - unif_min)] in prologue
+					t0:32 = mem32[stack + frame.unif_mask]
+					if t0:32 ~= 0 then
+						t1:32 = mem32[stack + frame.unif_min]
+						if a2:32 >=u t1:32 then
+							sv0:32 = a2:32
+							sv0:32 -= t1:32
+							a3:32 = mem32[stack + frame.unif_cap]
+							if sv0:32 <u a3:32 then
+								a4:32 = sv0:32
+								a4:32 &= 16
+								if a4:32 ~= 0 then
+									t0:32 >>= 16
+								end
+								a4:32 = sv0:32
+								a4:32 &= 8
+								if a4:32 ~= 0 then
+									t0:32 >>= 8
+								end
+								a4:32 = sv0:32
+								a4:32 &= 4
+								if a4:32 ~= 0 then
+									t0:32 >>= 4
+								end
+								a4:32 = sv0:32
+								a4:32 &= 2
+								if a4:32 ~= 0 then
+									t0:32 >>= 2
+								end
+								a4:32 = sv0:32
+								a4:32 &= 1
+								if a4:32 ~= 0 then
+									t0:32 >>= 1
+								end
+								t0:32 &= 1
+								if t0:32 ~= 0 then
+									a0:32 = RDNA_VOP1_MOV_B32
+									a1:32 += RDNA_V0_BASE
+									a2:32 = mem32[stack + frame.unif_base]
+									a2:32 += sv0:32
+									invoke enc_vop1
+									a1:32 = res0:32
+									a0 = out_p
+									invoke push_word
+									if res0 == 0 then
+										goto .fail
+									end
+									goto .op_nx
+								end
+							end
+						end
+					end
 					sv0:32 = a1:32
 					sv0:32 += RDNA_V0_BASE
 					a2:32 <<= 2
@@ -2129,24 +2428,29 @@ else
 						a2:32 -= shir.SH_SYS_IN_POS_X
 						a2:32 <<= 2
 						mem32[stack + frame.tmp0] = a2:32
-						t1 = mem64[out_p + RdnaOut.gen]
-						if t1:32 == RDNA_GEN_3 then
-							a0:32 = RDNA3_VOP3_MUL_LO_U32
-						else
-							a0:32 = RDNA_VOP3_MUL_LO_U32
-						end
-						a1:32 = scr0:32
-						a2:32 = 0
-						a3:32 = 2
-						a4:32 = 0x100
-						a5:32 = RDNA_SRC_INT0
-						invoke enc_vop3
-						a2:32 = res1:32
-						a1:32 = res0:32
-						a0 = out_p
-						invoke push2
-						if res0 == 0 then
-							goto .fail
+						t0:32 = mem32[stack + frame.vs_voff_valid]
+						if t0:32 == 0 then
+							t1 = mem64[out_p + RdnaOut.gen]
+							if t1:32 == RDNA_GEN_3 then
+								a0:32 = RDNA3_VOP3_MUL_LO_U32
+							else
+								a0:32 = RDNA_VOP3_MUL_LO_U32
+							end
+							a1:32 = scr0:32
+							a2:32 = 0
+							a3:32 = 2
+							a4:32 = 0x100
+							a5:32 = RDNA_SRC_INT0
+							invoke enc_vop3
+							a2:32 = res1:32
+							a1:32 = res0:32
+							a0 = out_p
+							invoke push2
+							if res0 == 0 then
+								goto .fail
+							end
+							t0:32 = 1
+							mem32[stack + frame.vs_voff_valid] = t0:32
 						end
 						// Perf 1: Hardware saddr=s[0:1] + 13-bit signed attr_off (0..44), zero 64-bit VOP3 carry math!
 						t0:32 = mem32[stack + frame.tmp0]
