@@ -119,36 +119,73 @@ struct TriSetup, layout=c
 end
 assert TriSetup.SIZE == 256
 
-// Per-draw FS-visible state snapshot for deferred 64x64 tile-binned rasterization (464 bytes)
+// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (752 bytes)
 struct PassDrawState, layout=c
 	pipe:      u64                // +0:   *CpuPipeRec
-	fs_unifs:  u32[64]            // +8:   256B snapshot of CpuCmdState.fs_unifs
-	tex_descs: cabi.CpuTexDesc[4] // +264: 192B snapshot of CpuCmdState.tex_descs
-	_pad0:     u64                // +456
+	vs_unifs:  u32[64]            // +8:   256B snapshot of CpuCmdState.vs_unifs
+	fs_unifs:  u32[64]            // +264: 256B snapshot of CpuCmdState.fs_unifs
+	tex_descs: cabi.CpuTexDesc[4] // +520: 192B snapshot of CpuCmdState.tex_descs
+	vp_x:      u32                // +712
+	vp_y:      u32                // +716
+	vp_w:      u32                // +720
+	vp_h:      u32                // +724
+	sc_x:      i32                // +728
+	sc_y:      i32                // +732
+	sc_w:      u32                // +736
+	sc_h:      u32                // +740
+	_pad0:     u64                // +744
 end
-assert PassDrawState.SIZE == 464
+assert PassDrawState.SIZE == 752
 
-// Dynamically growable per-pass triangle + 64x64 tile-binning storage (112 bytes in CpuDev, outside CpuCmdState!)
+// Per-draw/instance deferred triangle draw descriptor (64 bytes)
+struct PassDrawRec, layout=c
+	vb_host:        u64 // +0
+	vb_rem:         u64 // +8
+	ib_host:        u64 // +16
+	ib_rem:         u64 // +24
+	stride:         u32 // +32
+	pstep:          u32 // +36
+	first_vertex:   u32 // +40
+	vertex_offset:  u32 // +44
+	idx_type:       u32 // +48
+	first_instance: u32 // +52
+	cur_inst:       u32 // +56
+	state_id:       u32 // +60
+end
+assert PassDrawRec.SIZE == 64
+
+// Whole-pass parallel geometry chunk descriptor (16 bytes)
+struct ChunkMeta, layout=c
+	draw_id:    u32 // +0:  index into CpuPassBin.draws_ptr[]
+	prim_start: u32 // +4:  starting primitive index in draw
+	prim_count: u32 // +8:  triangles in chunk (1..GEOM_CHUNK_TRIS)
+	out_slot:   u32 // +12: reserved base TriSetup index in tris_ptr (2*prim_count slots)
+end
+assert ChunkMeta.SIZE == 16
+
+// Dynamically growable whole-pass geometry + 64x64 tile-binning storage (144 bytes in CpuDev, outside CpuCmdState!)
 // All backing buffers use vm.alloc_rw directly (never touching CpuFaults.active_slabs), reset on begin_pass/recover, freed in close.
 struct CpuPassBin, layout=c
-	tris_ptr:     u64 // *TriSetup (256B each)
+	tris_ptr:     u64 // *TriSetup (256B each; zero-copy direct indexed by chunk out_slot + k!)
 	tris_bytes:   u64
-	tris_cap:     u32
-	tris_len:     u32
-	states_ptr:   u64 // *PassDrawState (464B each)
-	states_bytes: u64
-	states_cap:   u32
+	tris_slots:   u32 // total reserved TriSetup slots across all queued chunks
 	states_len:   u32
-	chunk_tris:   u64 // *TriSetup[max_chunks * 2 * GEOM_CHUNK_TRIS]
-	chunk_tbytes: u64
-	chunk_cnts:   u64 // *u32[max_chunks]
+	states_ptr:   u64 // *PassDrawState (752B each)
+	states_bytes: u64
+	draws_ptr:    u64 // *PassDrawRec (64B each)
+	draws_bytes:  u64
+	draws_len:    u32
+	chunks_len:   u32 // non-zero iff pending deferred triangles exist in current pass!
+	chunks_ptr:   u64 // *ChunkMeta (16B each)
+	chunks_bytes: u64
+	chunk_cnts:   u64 // *u32[chunks_len]
 	chunk_cbytes: u64
 	tcnt_ptr:     u64 // *u32[ntiles*3] (counts + offsets + write cursors)
 	tcnt_bytes:   u64
 	tlist_ptr:    u64 // *u32[total_tile_refs]
 	tlist_bytes:  u64
 end
-assert CpuPassBin.SIZE == 112
+assert CpuPassBin.SIZE == 128
 
 // Active render pass & command state embedded in CpuDev
 struct CpuCmdState, layout=c
@@ -242,26 +279,6 @@ struct TileJob, layout=c
 	target_h:  u32 // clamped target height
 end
 assert TileJob.SIZE == 48
-
-// Parallel geometry (VS + clip + TriSetup) chunk job descriptor
-struct GeomJob, layout=c
-	cdev:        u64 // *CpuDev
-	pipe:        u64 // *CpuPipeRec
-	desc:        u64 // *const bt.Draw
-	vb_host:     u64
-	vb_rem:      u64
-	ib_host:     u64
-	ib_rem:      u64
-	chunk_tris:  u64 // *TriSetup[num_chunks * 2 * GEOM_CHUNK_TRIS]
-	chunk_cnts:  u64 // *u32[num_chunks]
-	stride:      u32
-	pstep:       u32
-	total_prims: u32
-	state_id:    u32
-	cur_inst:    u32
-	chunk_sz:    u32
-end
-assert GeomJob.SIZE == 96
 
 // Parallel compute workgroup job descriptor
 struct ComputeJob, layout=c
@@ -1302,8 +1319,10 @@ contract cpu_aot_cb
 				mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit] = t0:32
 				// Reset transient command & render-pass state cleanly (keep growable bin backing allocations!)
 				t0:32 = 0
-				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_slots] = t0:32
 				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.draws_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len] = t0:32
 				a0 := cdev
 				a0 += CpuDev.cmd
 				movi @a1, CpuCmdState.SIZE
@@ -1565,7 +1584,7 @@ contract cpu_aot_cb
 					goto .done
 				end
 				sl := a1
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -1941,7 +1960,7 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -2242,7 +2261,7 @@ contract cpu_aot_cb
 					goto .done
 				end
 				h := a1
-				id:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				id:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if id:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -2728,8 +2747,10 @@ contract cpu_aot_cb
 				cst := cdev
 				cst += CpuDev.cmd
 				t0:32 = 0
-				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_slots] = t0:32
 				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.draws_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len] = t0:32
 				t0:32 = 1
 				mem32[cst + CpuCmdState.in_pass] = t0:32
 				t0:32 = mem32[pass + bt.Pass.color_count]
@@ -3075,7 +3096,7 @@ contract cpu_aot_cb
 				cmd := a0
 				t0 = mem64[cmd + bt.Cmd.dev]
 				cdev = mem64[t0 + bt.Device.state]
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -3171,9 +3192,14 @@ contract cpu_aot_cb
 					a1 = mem64[bin + CpuPassBin.states_bytes]
 					invoke vm.free
 				end
-				a0 = mem64[bin + CpuPassBin.chunk_tris]
+				a0 = mem64[bin + CpuPassBin.draws_ptr]
 				if a0 ~= 0 then
-					a1 = mem64[bin + CpuPassBin.chunk_tbytes]
+					a1 = mem64[bin + CpuPassBin.draws_bytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.chunks_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.chunks_bytes]
 					invoke vm.free
 				end
 				a0 = mem64[bin + CpuPassBin.chunk_cnts]
@@ -3198,25 +3224,24 @@ contract cpu_aot_cb
 			ret
 		end
 
-	// _flush_pass_bins(cdev: arg0) — O(N) 64x64 tile-binning + single multi-core pool.parallel_for rasterization!
+	// _flush_pass_bins(cdev: arg0)
+	// Phase 1: ONE pool.parallel_for across ALL geometry chunks of ALL queued draws in the pass (ZERO per-draw futex wakes, ZERO 25MB TriSetup compaction!)
+	// Phase 2: Zero-copy O(N) 64x64 tile-binning + ONE pool.parallel_for across all 64x64 screen tiles!
 	align 4
 	_flush_pass_bins:
 		do
-			let cdev @ abi.s0, bin @ abi.s1, tris @ abi.s2, i @ abi.s3, ntri @ abi.s4
+			let cdev @ abi.s0, bin @ abi.s1, tris @ abi.s2, ci @ abi.s3, nchk @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tjob: TileJob, tcur_ptr: u64, ntiles: u32, non_empty: u32, total_refs: u32, tx0: u32, tx1: u32, ty0: u32, ty1: u32, tx: u32, ty: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tjob: TileJob, tcur_ptr: u64, ntiles: u32, non_empty: u32, total_refs: u32, cur_tid: u32, end_tid: u32, tx0: u32, tx1: u32, ty: u32, ty1: u32), align 16
 				cdev := a0
 				bin := cdev
 				bin += CpuDev.bin
-				ntri:32 = mem32[bin + CpuPassBin.tris_len]
-				if ntri:32 == 0 then
+				nchk:32 = mem32[bin + CpuPassBin.chunks_len]
+				if nchk:32 == 0 then
 					goto .reset
 				end
-				tris = mem64[bin + CpuPassBin.tris_ptr]
-				if tris == 0 then
-					goto .reset
-				end
+
 				// Resolve target dimensions
 				a0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_w]
 				a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_h]
@@ -3246,14 +3271,67 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.ntiles] = a2:32
 
+				// ---- Phase 1: Whole-Pass Parallel Geometry (ONE pool.parallel_for across ALL draws!) ----
+				a0 := bin
+				a0 += CpuPassBin.tris_ptr
+				a1 := bin
+				a1 += CpuPassBin.tris_bytes
+				a2:32 = mem32[bin + CpuPassBin.tris_slots]
+				if a2:32 == 0 then
+					goto .reset
+				end
+				a2 <<= 8 // * 256 (TriSetup.SIZE)
+				a3 = 0
+				invoke _bin_grow
+				if r0 == 0 then
+					goto .reset
+				end
+				tris := r0
+
+				a0 := bin
+				a0 += CpuPassBin.chunk_cnts
+				a1 := bin
+				a1 += CpuPassBin.chunk_cbytes
+				a2:32 = nchk:32
+				a2 <<= 2
+				a3 = 0
+				invoke _bin_grow
+				if r0 == 0 then
+					goto .reset
+				end
+
+				t0:32 = mem32[cdev + CpuDev.wpool + pool.Pool.num_spawned]
+				if nchk:32 >u 1 then
+					if t0:32 ~= 0 then
+						a0 := cdev
+						a0 += CpuDev.wpool
+						a1:32 = nchk:32
+						addr.near @a2, _geom_chunk_task
+						a3 := cdev
+						invoke pool.parallel_for
+						goto .geom_done
+					end
+				end
+				// Single chunk or single-core: execute inline with ZERO futex wake!
+				ci = 0
+				while ci:32 <u nchk:32 do
+					a0:32 = ci:32
+					a1 = 0
+					a2 := cdev
+					invoke _geom_chunk_task
+					ci += 1
+				end
+				.geom_done:
+
+				// ---- Phase 2: Zero-Copy O(N) 64x64 Tile Binning ----
 				// Ensure tcnt_ptr holds 3 * ntiles u32s: [tcnt | toff | tcur]
 				a0 := bin
 				a0 += CpuPassBin.tcnt_ptr
 				a1 := bin
 				a1 += CpuPassBin.tcnt_bytes
-				a2 := a2
-				a2 += a2
-				t0:32 = mem32[stack + frame.ntiles]
+				a2:32 = mem32[stack + frame.ntiles]
+				t0:32 = a2:32
+				a2 += t0
 				a2 += t0
 				a2 <<= 2
 				a3 = 0
@@ -3274,15 +3352,37 @@ contract cpu_aot_cb
 				a1 := t0
 				invoke core._zero
 
-				// Pass 1: Count triangle references per 64x64 tile
+				// Pass 1: Count triangle references per 64x64 tile directly over chunk slices (ZERO copy!)
 				t0:32 = 0
 				mem32[stack + frame.total_refs] = t0:32
-				i = 0
-				.cnt_lp:
-				if i:32 >=u ntri:32 then
+				ci = 0
+				.cnt_chk_lp:
+				if ci:32 >=u nchk:32 then
 					goto .cnt_dn
 				end
-				t0 := i
+				t0 = mem64[bin + CpuPassBin.chunk_cnts]
+				t1:32 = mem32[t0 + ci * 4]
+				if t1:32 == 0 then
+					ci += 1
+					goto .cnt_chk_lp
+				end
+				t0 := ci
+				t0 <<= 4 // * ChunkMeta.SIZE (16)
+				a0 = mem64[bin + CpuPassBin.chunks_ptr]
+				a0 += t0
+				a0:32 = mem32[a0 + ChunkMeta.out_slot]
+				mem32[stack + frame.cur_tid] = a0:32
+				a0:32 += t1:32
+				mem32[stack + frame.end_tid] = a0:32
+
+				.cnt_tri_lp:
+				a0:32 = mem32[stack + frame.cur_tid]
+				a1:32 = mem32[stack + frame.end_tid]
+				if a0:32 >=u a1:32 then
+					ci += 1
+					goto .cnt_chk_lp
+				end
+				t0 := a0
 				t0 <<= 8 // * 256 (TriSetup.SIZE)
 				t0 += tris
 				a0:32 = mem32[t0 + TriSetup.x0]
@@ -3299,11 +3399,11 @@ contract cpu_aot_cb
 						a3:32 >>= TILE_SHIFT
 						mem32[stack + frame.tx0] = a0:32
 						mem32[stack + frame.tx1] = a1:32
-						mem32[stack + frame.ty0] = a2:32
+						mem32[stack + frame.ty] = a2:32
 						mem32[stack + frame.ty1] = a3:32
 						t1 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
-						a2:32 = mem32[stack + frame.ty0]
 						.cnt_ylp:
+						a2:32 = mem32[stack + frame.ty]
 						a3:32 = mem32[stack + frame.ty1]
 						if a2:32 >u a3:32 then
 							goto .cnt_nx
@@ -3312,11 +3412,13 @@ contract cpu_aot_cb
 						a3:32 = a2:32
 						a3:32 *= t0:32
 						a0:32 = mem32[stack + frame.tx0]
-						a3:32 += a0:32 // tile_id = ty * tw + tx0
+						a3:32 += a0:32
 						a1:32 = mem32[stack + frame.tx1]
 						.cnt_xlp:
 						if a0:32 >u a1:32 then
-							a2:32 += 1
+							t0:32 = mem32[stack + frame.ty]
+							t0:32 += 1
+							mem32[stack + frame.ty] = t0:32
 							goto .cnt_ylp
 						end
 						t0:32 = mem32[t1 + a3 * 4]
@@ -3331,8 +3433,10 @@ contract cpu_aot_cb
 					end
 				end
 				.cnt_nx:
-				i += 1
-				goto .cnt_lp
+				t0:32 = mem32[stack + frame.cur_tid]
+				t0:32 += 1
+				mem32[stack + frame.cur_tid] = t0:32
+				goto .cnt_tri_lp
 				.cnt_dn:
 
 				t0:32 = mem32[stack + frame.total_refs]
@@ -3346,17 +3450,17 @@ contract cpu_aot_cb
 				a3:32 = mem32[stack + frame.ntiles]
 				t0:32 = 0 // sum
 				t1:32 = 0 // non_empty
-				i = 0
-				while i:32 <u a3:32 do
-					mem32[a1 + i * 4] = t0:32
-					mem32[a2 + i * 4] = t0:32
+				ci = 0
+				while ci:32 <u a3:32 do
+					mem32[a1 + ci * 4] = t0:32
+					mem32[a2 + ci * 4] = t0:32
 					r0 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
-					r0:32 = mem32[r0 + i * 4]
+					r0:32 = mem32[r0 + ci * 4]
 					if r0:32 ~= 0 then
 						t0:32 += r0:32
 						t1:32 += 1
 					end
-					i += 1
+					ci += 1
 				end
 				mem32[stack + frame.non_empty] = t1:32
 
@@ -3374,13 +3478,35 @@ contract cpu_aot_cb
 				end
 				mem64[stack + frame.tjob + TileJob.tlist_ptr] = r0
 
-				// Pass 3: Scatter triangle indices 0..ntri-1 into tile lists in EXACT submission order!
-				i = 0
-				.sct_lp:
-				if i:32 >=u ntri:32 then
+				// Pass 3: Scatter direct TriSetup slot indices into tile lists in EXACT ascending draw & chunk order!
+				ci = 0
+				.sct_chk_lp:
+				if ci:32 >=u nchk:32 then
 					goto .sct_dn
 				end
-				t0 := i
+				t0 = mem64[bin + CpuPassBin.chunk_cnts]
+				t1:32 = mem32[t0 + ci * 4]
+				if t1:32 == 0 then
+					ci += 1
+					goto .sct_chk_lp
+				end
+				t0 := ci
+				t0 <<= 4
+				a0 = mem64[bin + CpuPassBin.chunks_ptr]
+				a0 += t0
+				a0:32 = mem32[a0 + ChunkMeta.out_slot]
+				mem32[stack + frame.cur_tid] = a0:32
+				a0:32 += t1:32
+				mem32[stack + frame.end_tid] = a0:32
+
+				.sct_tri_lp:
+				a0:32 = mem32[stack + frame.cur_tid]
+				a1:32 = mem32[stack + frame.end_tid]
+				if a0:32 >=u a1:32 then
+					ci += 1
+					goto .sct_chk_lp
+				end
+				t0 := a0
 				t0 <<= 8
 				t0 += tris
 				a0:32 = mem32[t0 + TriSetup.x0]
@@ -3421,17 +3547,21 @@ contract cpu_aot_cb
 							goto .sct_ylp
 						end
 						t0:32 = mem32[t1 + a3 * 4]
-						mem32[r0 + t0 * 4] = i:32
+						a1:32 = mem32[stack + frame.cur_tid]
+						mem32[r0 + t0 * 4] = a1:32
 						t0:32 += 1
 						mem32[t1 + a3 * 4] = t0:32
+						a1:32 = mem32[stack + frame.tx1]
 						a3:32 += 1
 						a2:32 += 1
 						goto .sct_xlp
 					end
 				end
 				.sct_nx:
-				i += 1
-				goto .sct_lp
+				t0:32 = mem32[stack + frame.cur_tid]
+				t0:32 += 1
+				mem32[stack + frame.cur_tid] = t0:32
+				goto .sct_tri_lp
 				.sct_dn:
 
 				// Pass 4: Rasterize all 64x64 tiles (1 tile or 1-thread -> inline zero-futex; else ONE pool.parallel_for!)
@@ -3453,27 +3583,29 @@ contract cpu_aot_cb
 				goto .reset
 
 				.inline_tiles:
-				i = 0
+				ci = 0
 				.inl_lp:
 				t0:32 = mem32[stack + frame.ntiles]
-				if i:32 >=u t0:32 then
+				if ci:32 >=u t0:32 then
 					goto .reset
 				end
 				t1 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
-				t0:32 = mem32[t1 + i * 4]
+				t0:32 = mem32[t1 + ci * 4]
 				if t0:32 ~= 0 then
-					a0:32 = i:32
+					a0:32 = ci:32
 					a1 = 0
 					addr_stack @a2, frame.tjob
 					invoke _raster_tile_task
 				end
-				i += 1
+				ci += 1
 				goto .inl_lp
 
 				.reset:
 				t0:32 = 0
-				mem32[bin + CpuPassBin.tris_len] = t0:32
+				mem32[bin + CpuPassBin.tris_slots] = t0:32
 				mem32[bin + CpuPassBin.states_len] = t0:32
+				mem32[bin + CpuPassBin.draws_len] = t0:32
+				mem32[bin + CpuPassBin.chunks_len] = t0:32
 			end
 			ret
 		end
@@ -4481,28 +4613,28 @@ contract cpu_aot_cb
 			ret
 		end
 
-	// _setup_tri_to(cdev: arg0, pipe: arg1, verts3_ptr: arg2, out_tri: arg3) -> ret0 (1=kept, 0=culled)
-	// Pure & thread-safe! Writes prepared screen-space TriSetup into *out_tri (caller sets state_id).
+	// _setup_tri_to(cdev: arg0, st: arg1 (*PassDrawState), verts3_ptr: arg2, out_tri: arg3) -> ret0 (1=kept, 0=culled)
+	// Pure & thread-safe! Reads snapshotted viewport/scissor/pipe from `st`, writes TriSetup into *out_tri.
 	align 4
 	_setup_tri_to:
 		do
-			let cdev @ abi.s0, pipe @ abi.s1, vptr @ abi.s2, tri @ abi.s3, i @ abi.s4
+			let cdev @ abi.s0, st @ abi.s1, vptr @ abi.s2, tri @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vpf: u32[4], area2: u32, minx: i32, miny: i32, maxx: i32, maxy: i32, s_ok: u32, slot: u32), align 16
 				cdev := a0
-				pipe := a1
+				st := a1
 				vptr := a2
 				tri := a3
 
-				// Load viewport dims
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_x]
+				// Load snapshotted viewport dims from PassDrawState
+				t0:32 = mem32[st + PassDrawState.vp_x]
 				mem32[stack + frame.vpf + 0] = t0:32
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_y]
+				t0:32 = mem32[st + PassDrawState.vp_y]
 				mem32[stack + frame.vpf + 4] = t0:32
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_w]
+				t0:32 = mem32[st + PassDrawState.vp_w]
 				mem32[stack + frame.vpf + 8] = t0:32
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_h]
+				t0:32 = mem32[st + PassDrawState.vp_h]
 				mem32[stack + frame.vpf + 12] = t0:32
 
 				// Reject triangles with any vertex behind near plane (w <= 1e-5 or z < 0)
@@ -4780,11 +4912,12 @@ contract cpu_aot_cb
 					goto .done // NaN or Inf area2
 				end
 				// Sign of area2 (bit 31): on screen Y-down, CCW front has area2 < 0 (bit31==1) or CW has area2 > 0
-				a0:32 = mem32[pipe + CpuPipeRec.cull]
+				t1 = mem64[st + PassDrawState.pipe]
+				a0:32 = mem32[t1 + CpuPipeRec.cull]
 				if a0:32 ~= bt.Cull.NONE then
 					a1:32 = t0:32
 					a1:32 >>= 31 // 1 if area2 < 0 (CCW in Y-down), 0 if area2 > 0 (CW)
-					a2:32 = mem32[pipe + CpuPipeRec.front]
+					a2:32 = mem32[t1 + CpuPipeRec.front]
 					// is_front = (front == CCW) ? (a1 == 1) : (a1 == 0)
 					if a2:32 == bt.Front.CW then
 						a1:32 ^= 1
@@ -4800,9 +4933,9 @@ contract cpu_aot_cb
 					end
 				end
 
-				// Clamp bbox to Scissor intersect [0..color_w) x [0..color_h)
+				// Clamp bbox to snapshotted Scissor intersect [0..color_w) x [0..color_h)
 				a0:32 = mem32[stack + frame.minx]
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_x]
+				t0:32 = mem32[st + PassDrawState.sc_x]
 				if t0:32 <s 0 then
 					t0:32 = 0
 				end
@@ -4811,7 +4944,7 @@ contract cpu_aot_cb
 				end
 				a1:32 = mem32[stack + frame.maxx]
 				t1:32 = t0:32
-				a2:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_w]
+				a2:32 = mem32[st + PassDrawState.sc_w]
 				t1:32 += a2:32
 				a2:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_w]
 				if t1:32 >s a2:32 then
@@ -4827,7 +4960,7 @@ contract cpu_aot_cb
 				mem32[tri + TriSetup.x1] = a1:32
 
 				a0:32 = mem32[stack + frame.miny]
-				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_y]
+				t0:32 = mem32[st + PassDrawState.sc_y]
 				if t0:32 <s 0 then
 					t0:32 = 0
 				end
@@ -4836,7 +4969,7 @@ contract cpu_aot_cb
 				end
 				a1:32 = mem32[stack + frame.maxy]
 				t1:32 = t0:32
-				a2:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.sc_h]
+				a2:32 = mem32[st + PassDrawState.sc_h]
 				t1:32 += a2:32
 				a2:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_h]
 				if t1:32 >s a2:32 then
@@ -6364,7 +6497,7 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -6521,73 +6654,78 @@ contract cpu_aot_cb
 
 	// ---- Graphics Draw & Indirect Draw ----
 
-	// _geom_chunk_task(chunk_idx: arg0, worker_id: arg1, gjob_ptr: arg2)
-	// Pure & thread-safe multi-core geometry worker!
-	// Shades chunk_idx's triangles [prim_start..prim_end) in full 8-wide AVX2 / 4-wide SSE2+NEON waves,
-	// clips & prepares TriSetup records into disjoint slice chunk_tris[chunk_idx * 2 * chunk_sz ..],
-	// stamps state_id on each, and writes surviving count to chunk_cnts[chunk_idx].
+	// _geom_chunk_task(chunk_idx: arg0, worker_id: arg1, cdev: arg2)
+	// Whole-pass multi-core geometry worker!
+	// Looks up ChunkMeta[chunk_idx] -> PassDrawRec -> PassDrawState, shades `prim_count` triangles in full
+	// 8-wide AVX2 / 4-wide SSE2+NEON waves, clips & writes TriSetups directly into bin.tris_ptr[out_slot ..],
+	// stamps state_id on each, and writes surviving count to bin.chunk_cnts[chunk_idx]. ZERO compaction copy!
 	align 4
 	_geom_chunk_task:
 		do
-			let gjob @ abi.s0, cdev @ abi.s1, pipe @ abi.s2, desc @ abi.s3, rem_v @ abi.s4
+			let cdev @ abi.s0, drec @ abi.s1, st @ abi.s2, pipe @ abi.s3, rem_v @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
 				mem32[stack + frame.chunk_idx] = a0:32
-				gjob := a2
-				cdev = mem64[gjob + GeomJob.cdev]
-				pipe = mem64[gjob + GeomJob.pipe]
-				desc = mem64[gjob + GeomJob.desc]
+				cdev := a2
 
-				// Compute [prim_start, prim_end) for this chunk
-				t0:32 = mem32[gjob + GeomJob.chunk_sz]
-				t1:32 = a0:32
-				t1:32 *= t0:32 // prim_start
-				a1:32 = t1:32
-				a1:32 += t0:32 // prim_end
-				a2:32 = mem32[gjob + GeomJob.total_prims]
-				if a1:32 >u a2:32 then
-					a1:32 = a2:32
-				end
-				if t1:32 >=u a1:32 then
-					t0 = mem64[gjob + GeomJob.chunk_cnts]
+				// Resolve ChunkMeta[chunk_idx]
+				t0 := a0
+				t0 <<= 4 // * ChunkMeta.SIZE (16)
+				t1 = mem64[cdev + CpuDev.bin + CpuPassBin.chunks_ptr]
+				t1 += t0
+				a1:32 = mem32[t1 + ChunkMeta.draw_id]
+				a2:32 = mem32[t1 + ChunkMeta.prim_start]
+				a3:32 = mem32[t1 + ChunkMeta.prim_count]
+				t0:32 = mem32[t1 + ChunkMeta.out_slot]
+				if a3:32 == 0 then
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.chunk_cnts]
 					t1:32 = 0
 					mem32[t0 + a0 * 4] = t1:32
 					goto .done
 				end
-				mem32[stack + frame.cur_prim] = t1:32
-				a1:32 -= t1:32 // n_prims in chunk
-				rem_v := a1
-				rem_v += a1
-				rem_v += a1 // rem_v = n_prims * 3
+				mem32[stack + frame.cur_prim] = a2:32
+				rem_v := a3
+				rem_v += a3
+				rem_v += a3 // rem_v = prim_count * 3
 
-				// out_cur = chunk_tris + chunk_idx * (2 * chunk_sz) * 256
-				t0:32 = mem32[gjob + GeomJob.chunk_sz]
-				t0 <<= 9 // * 2 * 256
-				t0 *= a0
-				t1 = mem64[gjob + GeomJob.chunk_tris]
+				// Direct zero-copy output slice: bin.tris_ptr + out_slot * 256
+				t0 <<= 8
+				t1 = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
 				t1 += t0
 				mem64[stack + frame.out_cur] = t1
+
+				// Resolve PassDrawRec[draw_id] and PassDrawState[drec.state_id]
+				a1 <<= 6 // * PassDrawRec.SIZE (64)
+				drec = mem64[cdev + CpuDev.bin + CpuPassBin.draws_ptr]
+				drec += a1
+				t0:32 = mem32[drec + PassDrawRec.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				st = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
+				st += t1
+				pipe = mem64[st + PassDrawState.pipe]
+
 				t0:32 = 0
 				mem32[stack + frame.out_cnt] = t0:32
 				mem32[stack + frame.cur_corner] = t0:32
 				mem32[stack + frame.pend_v] = t0:32
 				mem32[stack + frame.v_ok] = t0:32
 
-				// Setup VS CpuWaveCtx once per chunk
+				// Setup VS CpuWaveCtx from snapshotted PassDrawState once per chunk!
 				addr_stack @a0, frame.wctx
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				addr_stack @t0, frame.vregs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
-				t0 := cdev
-				t0 += CpuDev.cmd + CpuCmdState.vs_unifs
+				t0 := st
+				t0 += PassDrawState.vs_unifs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
 				addr_stack @t0, frame.sysv
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
-				t0 := cdev
-				t0 += CpuDev.cmd + CpuCmdState.tex_descs
+				t0 := st
+				t0 += PassDrawState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
 				t0:32 = shir.SH_STAGE_VERTEX
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
@@ -6625,7 +6763,7 @@ contract cpu_aot_cb
 
 				.wave_lp:
 				if rem_v:32 == 0 then
-					t0 = mem64[gjob + GeomJob.chunk_cnts]
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.chunk_cnts]
 					t1:32 = mem32[stack + frame.chunk_idx]
 					a0:32 = mem32[stack + frame.out_cnt]
 					mem32[t0 + t1 * 4] = a0:32
@@ -6658,15 +6796,15 @@ contract cpu_aot_cb
 						end
 					end
 				end
-				t0:32 = mem32[gjob + GeomJob.pstep]
+				t0:32 = mem32[drec + PassDrawRec.pstep]
 				a2:32 *= t0:32
 				a1:32 += a2:32
-				a2:32 = mem32[desc + bt.Draw.first_vertex]
+				a2:32 = mem32[drec + PassDrawRec.first_vertex]
 				a1:32 += a2:32
-				t0 = mem64[gjob + GeomJob.ib_host]
+				t0 = mem64[drec + PassDrawRec.ib_host]
 				if t0 ~= 0 then
-					t1:32 = mem32[desc + bt.Draw.idx_type]
-					a2 = mem64[gjob + GeomJob.ib_rem]
+					t1:32 = mem32[drec + PassDrawRec.idx_type]
+					a2 = mem64[drec + PassDrawRec.ib_rem]
 					if t1:32 == bt.IndexType.U16 then
 						a3 := a1
 						a3 <<= 1
@@ -6684,17 +6822,17 @@ contract cpu_aot_cb
 						end
 						a1:32 = mem32[t0 + a1 * 4]
 					end
-					t1:32 = mem32[desc + bt.Draw.vertex_offset]
+					t1:32 = mem32[drec + PassDrawRec.vertex_offset]
 					a1:32 += t1:32
 				end
-				t0 = mem64[gjob + GeomJob.vb_host]
+				t0 = mem64[drec + PassDrawRec.vb_host]
 				if t0 ~= 0 then
-					t1:32 = mem32[gjob + GeomJob.stride]
+					t1:32 = mem32[drec + PassDrawRec.stride]
 					a2 := a1
 					a2 *= t1
 					a3 := a2
 					a3 += t1
-					a1 = mem64[gjob + GeomJob.vb_rem]
+					a1 = mem64[drec + PassDrawRec.vb_rem]
 					if a3 >u a1 then
 						goto .lane_oob
 					end
@@ -6747,14 +6885,13 @@ contract cpu_aot_cb
 				end
 				a1:32 = mem32[stack + frame.ww_bytes]
 				a3 = mem64[stack + frame.sys_inst_ptr]
-				a2:32 = mem32[gjob + GeomJob.cur_inst]
-				t1:32 = mem32[desc + bt.Draw.first_instance]
+				a2:32 = mem32[drec + PassDrawRec.cur_inst]
+				t1:32 = mem32[drec + PassDrawRec.first_instance]
 				a2:32 += t1:32
 				mem32[a3 + a0 * 4] = a2:32
 				a3 += a1
 				a2:32 = mem32[stack + frame.cur_prim]
 				mem32[a3 + a0 * 4] = a2:32
-				// Set valid bit (pend_v + lane) in v_ok
 				t0:32 = 1
 				a2:32 = mem32[stack + frame.pend_v]
 				a2:32 += a0:32
@@ -6809,7 +6946,6 @@ contract cpu_aot_cb
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
 
-				// Fast zero-multiply SoA->AoS unpack of v4..v19 for wave_n vertices into tri_v[pend_v + lane]
 				a0 = 0
 				t1:32 = mem32[stack + frame.wave_n]
 				a3:32 = mem32[stack + frame.ww_bytes]
@@ -6883,7 +7019,6 @@ contract cpu_aot_cb
 				t1:32 += t0:32
 				mem32[stack + frame.pend_v] = t1:32
 
-				// Drain complete triangles into out_cur via pure _clip_and_setup_tri!
 				t0:32 = 0
 				mem32[stack + frame.rd_v] = t0:32
 				.drain_lp:
@@ -6899,12 +7034,12 @@ contract cpu_aot_cb
 					addr_stack @a3, frame.tri_v
 					a2 += a3
 					a0 := cdev
-					a1 := pipe
+					a1 := st
 					a3 = mem64[stack + frame.out_cur]
 					invoke _clip_and_setup_tri
 					if r0:32 ~= 0 then
 						t0 = mem64[stack + frame.out_cur]
-						t1:32 = mem32[gjob + GeomJob.state_id]
+						t1:32 = mem32[drec + PassDrawRec.state_id]
 						mem32[t0 + TriSetup.state_id] = t1:32
 						if r0:32 == 2 then
 							mem32[t0 + 256 + TriSetup.state_id] = t1:32
@@ -6955,7 +7090,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gjob: GeomJob, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, count: u32, insts: u32, cur_inst: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, num_chunks: u32, inline_cnt: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -7047,23 +7182,20 @@ contract cpu_aot_cb
 					invoke _bind_draw_textures
 				end
 
-				// Translate VB and optional IB into GeomJob (saving remaining byte bounds for OOB-safe reads!)
-				mem64[stack + frame.gjob + GeomJob.cdev] = cdev
-				mem64[stack + frame.gjob + GeomJob.pipe] = pipe
-				mem64[stack + frame.gjob + GeomJob.desc] = desc
+				// Translate VB and optional IB into PassDrawRec (saving remaining byte bounds for OOB-safe reads!)
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.vb_va]
 				if a1 ~= 0 then
 					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_vb_va] = a1
 				end
 				invoke _va_to_host
-				mem64[stack + frame.gjob + GeomJob.vb_host] = r0
-				mem64[stack + frame.gjob + GeomJob.vb_rem] = r1
+				mem64[stack + frame.drec + PassDrawRec.vb_host] = r0
+				mem64[stack + frame.drec + PassDrawRec.vb_rem] = r1
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.ib_va]
 				invoke _va_to_host
-				mem64[stack + frame.gjob + GeomJob.ib_host] = r0
-				mem64[stack + frame.gjob + GeomJob.ib_rem] = r1
+				mem64[stack + frame.drec + PassDrawRec.ib_host] = r0
+				mem64[stack + frame.drec + PassDrawRec.ib_rem] = r1
 
 				t0:32 = mem32[desc + bt.Draw.vb_stride]
 				if t0:32 ~= 0 then
@@ -7071,7 +7203,15 @@ contract cpu_aot_cb
 				else
 					t0:32 = mem32[pipe + CpuPipeRec.vb_stride]
 				end
-				mem32[stack + frame.gjob + GeomJob.stride] = t0:32
+				mem32[stack + frame.drec + PassDrawRec.stride] = t0:32
+				t0:32 = mem32[desc + bt.Draw.first_vertex]
+				mem32[stack + frame.drec + PassDrawRec.first_vertex] = t0:32
+				t0:32 = mem32[desc + bt.Draw.vertex_offset]
+				mem32[stack + frame.drec + PassDrawRec.vertex_offset] = t0:32
+				t0:32 = mem32[desc + bt.Draw.idx_type]
+				mem32[stack + frame.drec + PassDrawRec.idx_type] = t0:32
+				t0:32 = mem32[desc + bt.Draw.first_instance]
+				mem32[stack + frame.drec + PassDrawRec.first_instance] = t0:32
 				t0:32 = mem32[desc + bt.Draw.count]
 				mem32[stack + frame.count] = t0:32
 				t0:32 = mem32[desc + bt.Draw.instances]
@@ -7080,7 +7220,7 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.insts] = t0:32
 
-				// Fast multi-core parallel-geometry + 64x64 tile-binned path for TRI_LIST & TRI_STRIP!
+				// Whole-pass deferred parallel-geometry + 64x64 tile-binned path for TRI_LIST & TRI_STRIP!
 				t0:32 = mem32[pipe + CpuPipeRec.topology]
 				if t0:32 == bt.Topology.POINTS then
 					goto .pts_lines_path
@@ -7089,7 +7229,6 @@ contract cpu_aot_cb
 					goto .pts_lines_path
 				end
 
-				// Compute total_prims & pstep for TRI_LIST or TRI_STRIP
 				a0:32 = mem32[stack + frame.count]
 				if t0:32 == bt.Topology.TRI_STRIP then
 					t1:32 = 1
@@ -7114,12 +7253,12 @@ contract cpu_aot_cb
 					r0 = bt.Status.OK
 					goto .done
 				end
-				mem32[stack + frame.gjob + GeomJob.pstep] = t1:32
-				mem32[stack + frame.gjob + GeomJob.total_prims] = a1:32
+				mem32[stack + frame.drec + PassDrawRec.pstep] = t1:32
+				mem32[stack + frame.total_prims] = a1:32
 
-				// Snapshot PassDrawState (pipe + fs_unifs + tex_descs) into CpuPassBin.states[state_id]
+				// Snapshot full PassDrawState (pipe, vs_unifs, fs_unifs, tex_descs, vp_*, sc_*) into bin.states[state_id]
 				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.states_len]
-				mem32[stack + frame.gjob + GeomJob.state_id] = a2:32
+				mem32[stack + frame.drec + PassDrawRec.state_id] = a2:32
 				a2:32 += 1
 				movi @t0, PassDrawState.SIZE
 				a2 *= t0
@@ -7127,197 +7266,132 @@ contract cpu_aot_cb
 				a0 += CpuDev.bin + CpuPassBin.states_ptr
 				a1 := cdev
 				a1 += CpuDev.bin + CpuPassBin.states_bytes
-				a3 = 1 // preserve existing pass draw states!
-				invoke _bin_grow
-				if r0 == 0 then
-					r0 = bt.Status.OOM
-					goto .done
-				end
-				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
-				movi @t1, PassDrawState.SIZE
-				t1 *= t0
-				r0 += t1
-				mem64[r0 + PassDrawState.pipe] = pipe
-				a0 := r0
-				a0 += PassDrawState.fs_unifs
-				a1 := cdev
-				a1 += CpuDev.cmd + CpuCmdState.fs_unifs
-				a2 = 256
-				invoke core._copy
-				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
-				movi @t1, PassDrawState.SIZE
-				t1 *= t0
-				a0 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
-				a0 += t1
-				a0 += PassDrawState.tex_descs
-				a1 := cdev
-				a1 += CpuDev.cmd + CpuCmdState.tex_descs
-				a2 = 192
-				invoke core._copy
-				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
-				t0:32 += 1
-				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
-
-				// Dispatch geometry per instance (parallel pool.parallel_for for >= 128 tris, inline zero-futex for small draws!)
-				t0:32 = 0
-				mem32[stack + frame.cur_inst] = t0:32
-				.tri_inst_lp:
-				t0:32 = mem32[stack + frame.cur_inst]
-				t1:32 = mem32[stack + frame.insts]
-				if t0:32 >=u t1:32 then
-					r0 = bt.Status.OK
-					goto .done
-				end
-				mem32[stack + frame.gjob + GeomJob.cur_inst] = t0:32
-
-				a0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
-				a1:32 = mem32[cdev + CpuDev.wpool + pool.Pool.num_spawned]
-				if a0:32 >=u PARALLEL_TRI_THRESH then
-					if a1:32 ~= 0 then
-						// Parallel geometry: split into GEOM_CHUNK_TRIS (64-tri) chunks across ALL cores!
-						a2:32 = a0:32
-						a2:32 += GEOM_CHUNK_TRIS - 1
-						a2:32 >>= 6
-						mem32[stack + frame.num_chunks] = a2:32
-						t0:32 = GEOM_CHUNK_TRIS
-						mem32[stack + frame.gjob + GeomJob.chunk_sz] = t0:32
-
-						// Ensure chunk_tris holds num_chunks * 2 * GEOM_CHUNK_TRIS * 256 bytes
-						a0 := cdev
-						a0 += CpuDev.bin + CpuPassBin.chunk_tris
-						a1 := cdev
-						a1 += CpuDev.bin + CpuPassBin.chunk_tbytes
-						a2:32 = mem32[stack + frame.num_chunks]
-						a2 <<= 15 // * 128 * 256 = 32768 B per chunk
-						a3 = 0
-						invoke _bin_grow
-						if r0 == 0 then
-							r0 = bt.Status.OOM
-							goto .done
-						end
-						mem64[stack + frame.gjob + GeomJob.chunk_tris] = r0
-
-						// Ensure chunk_cnts holds num_chunks * 4 bytes
-						a0 := cdev
-						a0 += CpuDev.bin + CpuPassBin.chunk_cnts
-						a1 := cdev
-						a1 += CpuDev.bin + CpuPassBin.chunk_cbytes
-						a2:32 = mem32[stack + frame.num_chunks]
-						a2 <<= 2
-						a3 = 0
-						invoke _bin_grow
-						if r0 == 0 then
-							r0 = bt.Status.OOM
-							goto .done
-						end
-						mem64[stack + frame.gjob + GeomJob.chunk_cnts] = r0
-
-						// ONE parallel_for across all geometry chunks!
-						a0 := cdev
-						a0 += CpuDev.wpool
-						a1:32 = mem32[stack + frame.num_chunks]
-						addr.near @a2, _geom_chunk_task
-						addr_stack @a3, frame.gjob
-						invoke pool.parallel_for
-
-						// Sum surviving triangle count across chunks 0..num_chunks-1
-						a0 = mem64[stack + frame.gjob + GeomJob.chunk_cnts]
-						a1:32 = mem32[stack + frame.num_chunks]
-						t0:32 = 0 // surviving total
-						tri_i = 0
-						while tri_i:32 <u a1:32 do
-							t1:32 = mem32[a0 + tri_i * 4]
-							t0:32 += t1:32
-							tri_i += 1
-						end
-						if t0:32 ~= 0 then
-							// Grow bin.tris to hold existing tris_len + surviving total
-							a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
-							a2:32 += t0:32
-							a2 <<= 8
-							a0 := cdev
-							a0 += CpuDev.bin + CpuPassBin.tris_ptr
-							a1 := cdev
-							a1 += CpuDev.bin + CpuPassBin.tris_bytes
-							a3 = 1 // preserve prior draws in this pass!
-							invoke _bin_grow
-							if r0 == 0 then
-								r0 = bt.Status.OOM
-								goto .done
-							end
-							// Compact non-empty chunks 0..num_chunks-1 in EXACT ascending order!
-							tri_i = 0
-							.cmp_lp:
-							t1:32 = mem32[stack + frame.num_chunks]
-							if tri_i:32 >=u t1:32 then
-								goto .tri_inst_nx
-							end
-							t0 = mem64[stack + frame.gjob + GeomJob.chunk_cnts]
-							a2:32 = mem32[t0 + tri_i * 4]
-							if a2:32 ~= 0 then
-								a0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
-								t1:32 = a0:32
-								t1:32 += a2:32
-								mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t1:32
-								a0 <<= 8
-								t1 = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
-								a0 += t1
-								a1 := tri_i
-								a1 <<= 15 // * 128 * 256
-								t1 = mem64[stack + frame.gjob + GeomJob.chunk_tris]
-								a1 += t1
-								a2 <<= 8
-								invoke core._copy
-							end
-							tri_i += 1
-							goto .cmp_lp
-						end
-						goto .tri_inst_nx
-					end
-				end
-
-				// Inline zero-futex geometry path for small draws (< 128 tris) or single-core hosts!
-				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
-				t0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
-				t0:32 <<= 1 // 2x worst case for near-plane clip split
-				a2:32 += t0:32
-				a2 <<= 8
-				a0 := cdev
-				a0 += CpuDev.bin + CpuPassBin.tris_ptr
-				a1 := cdev
-				a1 += CpuDev.bin + CpuPassBin.tris_bytes
 				a3 = 1
 				invoke _bin_grow
 				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
-				t0 <<= 8
-				r0 += t0
-				mem64[stack + frame.gjob + GeomJob.chunk_tris] = r0
-				addr_stack @t0, frame.inline_cnt
-				mem64[stack + frame.gjob + GeomJob.chunk_cnts] = t0
-				t0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
-				mem32[stack + frame.gjob + GeomJob.chunk_sz] = t0:32
-				a0 = 0
-				a1 = 0
-				addr_stack @a2, frame.gjob
-				invoke _geom_chunk_task
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
-				t1:32 = mem32[stack + frame.inline_cnt]
-				t0:32 += t1:32
-				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
-
-				.tri_inst_nx:
-				t0:32 = mem32[stack + frame.cur_inst]
+				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				r0 += t1
+				mem64[r0 + PassDrawState.pipe] = pipe
+				// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(192) = 704 contiguous bytes from CpuCmdState!
+				a0 := r0
+				a0 += PassDrawState.vs_unifs
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.vs_unifs
+				a2 = 704
+				invoke core._copy
+				// Copy snapshotted vp_x/y/w/h + sc_x/y/w/h (32 contiguous bytes from CpuCmdState.vp_x!)
+				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				a0 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
+				a0 += t1
+				a0 += PassDrawState.vp_x
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.vp_x
+				a2 = 32
+				invoke core._copy
+				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
 				t0:32 += 1
+				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
+
+				// Queue 1 PassDrawRec + ceil(total_prims / 64) ChunkMeta records per instance (ZERO futex wakes!)
+				t0:32 = 0
 				mem32[stack + frame.cur_inst] = t0:32
-				goto .tri_inst_lp
+				.q_inst_lp:
+				t0:32 = mem32[stack + frame.cur_inst]
+				t1:32 = mem32[stack + frame.insts]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				mem32[stack + frame.drec + PassDrawRec.cur_inst] = t0:32
+
+				// Append PassDrawRec to bin.draws_ptr
+				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.draws_len]
+				mem32[stack + frame.draw_id] = a2:32
+				a2:32 += 1
+				a2 <<= 6 // * PassDrawRec.SIZE (64)
+				a0 := cdev
+				a0 += CpuDev.bin + CpuPassBin.draws_ptr
+				a1 := cdev
+				a1 += CpuDev.bin + CpuPassBin.draws_bytes
+				a3 = 1
+				invoke _bin_grow
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0:32 = mem32[stack + frame.draw_id]
+				t0 <<= 6
+				a0 := r0
+				a0 += t0
+				addr_stack @a1, frame.drec
+				a2 = PassDrawRec.SIZE
+				invoke core._copy
+				t0:32 = mem32[stack + frame.draw_id]
+				t0:32 += 1
+				mem32[cdev + CpuDev.bin + CpuPassBin.draws_len] = t0:32
+
+				// Append ceil(total_prims / GEOM_CHUNK_TRIS) ChunkMeta entries to bin.chunks_ptr
+				a0:32 = mem32[stack + frame.total_prims]
+				a0:32 += GEOM_CHUNK_TRIS - 1
+				a0:32 >>= 6 // n_chunks for this instance
+				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
+				a2:32 += a0:32
+				a2 <<= 4 // * ChunkMeta.SIZE (16)
+				a0 := cdev
+				a0 += CpuDev.bin + CpuPassBin.chunks_ptr
+				a1 := cdev
+				a1 += CpuDev.bin + CpuPassBin.chunks_bytes
+				a3 = 1
+				invoke _bin_grow
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				tri_i = 0 // prim_start within this draw
+				.q_chk_lp:
+				t0:32 = mem32[stack + frame.total_prims]
+				if tri_i:32 >=u t0:32 then
+					t0:32 = mem32[stack + frame.cur_inst]
+					t0:32 += 1
+					mem32[stack + frame.cur_inst] = t0:32
+					goto .q_inst_lp
+				end
+				t1:32 = t0:32
+				t1:32 -= tri_i:32
+				if t1:32 >u GEOM_CHUNK_TRIS then
+					t1:32 = GEOM_CHUNK_TRIS
+				end
+				a0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
+				a1:32 = a0:32
+				a1:32 += 1
+				mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len] = a1:32
+				a0 <<= 4
+				a2 = mem64[cdev + CpuDev.bin + CpuPassBin.chunks_ptr]
+				a2 += a0
+				a3:32 = mem32[stack + frame.draw_id]
+				mem32[a2 + ChunkMeta.draw_id] = a3:32
+				mem32[a2 + ChunkMeta.prim_start] = tri_i:32
+				mem32[a2 + ChunkMeta.prim_count] = t1:32
+				a3:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_slots]
+				mem32[a2 + ChunkMeta.out_slot] = a3:32
+				a0:32 = t1:32
+				a0:32 <<= 1 // 2 * prim_count worst-case clip slots
+				a3:32 += a0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_slots] = a3:32
+				tri_i += t1
+				goto .q_chk_lp
 
 				// ---- POINTS / LINES path: flush pending triangles first to guarantee exact draw order! ----
 				.pts_lines_path:
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
@@ -7385,7 +7459,7 @@ contract cpu_aot_cb
 					a1:32 &= 0xFFFFFFFE
 				end
 				mem32[stack + frame.pverts] = t0:32
-				mem32[stack + frame.gjob + GeomJob.pstep] = t1:32
+				mem32[stack + frame.drec + PassDrawRec.pstep] = t1:32
 				mem32[stack + frame.total_slots] = a1:32
 				if a1:32 == 0 then
 					r0 = bt.Status.OK
@@ -7445,15 +7519,15 @@ contract cpu_aot_cb
 						end
 					end
 				end
-				t0:32 = mem32[stack + frame.gjob + GeomJob.pstep]
+				t0:32 = mem32[stack + frame.drec + PassDrawRec.pstep]
 				a2:32 *= t0:32
 				a1:32 += a2:32
 				a2:32 = mem32[desc + bt.Draw.first_vertex]
 				a1:32 += a2:32
-				t0 = mem64[stack + frame.gjob + GeomJob.ib_host]
+				t0 = mem64[stack + frame.drec + PassDrawRec.ib_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[desc + bt.Draw.idx_type]
-					a2 = mem64[stack + frame.gjob + GeomJob.ib_rem]
+					a2 = mem64[stack + frame.drec + PassDrawRec.ib_rem]
 					if t1:32 == bt.IndexType.U16 then
 						a3 := a1
 						a3 <<= 1
@@ -7475,14 +7549,14 @@ contract cpu_aot_cb
 					a1:32 += t1:32
 				end
 				// Vertex pointer = vb_host + vidx * stride (bounds-checked against vb_rem!)
-				t0 = mem64[stack + frame.gjob + GeomJob.vb_host]
+				t0 = mem64[stack + frame.drec + PassDrawRec.vb_host]
 				if t0 ~= 0 then
-					t1:32 = mem32[stack + frame.gjob + GeomJob.stride]
+					t1:32 = mem32[stack + frame.drec + PassDrawRec.stride]
 					a2 := a1
 					a2 *= t1
 					a3 := a2
 					a3 += t1
-					a1 = mem64[stack + frame.gjob + GeomJob.vb_rem]
+					a1 = mem64[stack + frame.drec + PassDrawRec.vb_rem]
 					if a3 >u a1 then
 						goto .lane_oob
 					end
@@ -7892,7 +7966,7 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
-				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
