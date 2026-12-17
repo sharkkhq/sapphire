@@ -20,9 +20,22 @@ MTL_MAX_PIPES     = 64
 MTL_CONST_BYTES   = 4096
 MTL_SCRATCH_BYTES = 16384
 MTL_GFX_TAG       = 0x4d544c47
-MTL_PF_R8_UNORM     = 10
-MTL_PF_R32_FLOAT    = 55
-MTL_PF_RGBA32_FLOAT = 125
+MTL_PF_R8_UNORM         = 10 // advise:ignore enum-opportunity
+MTL_PF_R32_FLOAT        = 55
+MTL_PF_RGBA8_UNORM_SRGB = 71
+MTL_PF_RGBA8_SNORM      = 72
+MTL_PF_RGBA32_FLOAT     = 125
+MTL_PF_BC1_RGBA         = 130
+MTL_PF_BC1_RGBA_SRGB    = 131
+MTL_PF_BC3_RGBA         = 134
+MTL_PF_BC3_RGBA_SRGB    = 135
+MTL_PF_BC4_RUNORM       = 140
+MTL_PF_BC5_RGUNORM      = 142
+MTL_PF_BC6H_RGBUFLOAT   = 150
+MTL_PF_BC7_RGBA         = 152
+MTL_PF_BC7_RGBA_SRGB    = 153
+MTL_PF_ASTC_4X4_LDR     = 186
+MTL_PF_ASTC_4X4_SRGB    = 204
 
 // Recorded command stream opcodes (stored inside caller's Cmd IB)
 enum MetalPkt
@@ -471,7 +484,9 @@ if_abi darwin
 				when bt.Format.RGBA8 then
 					r0 = mgfx.MTL_PF_RGBA8_UNORM
 				when bt.Format.RGBA8_SRGB then
-					r0 = mgfx.MTL_PF_RGBA8_UNORM
+					r0 = MTL_PF_RGBA8_UNORM_SRGB
+				when bt.Format.RGBA8_SNORM then
+					r0 = MTL_PF_RGBA8_SNORM
 				when bt.Format.BGRA8 then
 					r0 = mgfx.MTL_PF_BGRA8_UNORM
 				when bt.Format.RGBA16F then
@@ -486,6 +501,28 @@ if_abi darwin
 					r0 = MTL_PF_R8_UNORM
 				when bt.Format.R32F then
 					r0 = MTL_PF_R32_FLOAT
+				when bt.Format.BC1 then
+					r0 = MTL_PF_BC1_RGBA
+				when bt.Format.BC1_SRGB then
+					r0 = MTL_PF_BC1_RGBA_SRGB
+				when bt.Format.BC3 then
+					r0 = MTL_PF_BC3_RGBA
+				when bt.Format.BC3_SRGB then
+					r0 = MTL_PF_BC3_RGBA_SRGB
+				when bt.Format.BC4 then
+					r0 = MTL_PF_BC4_RUNORM
+				when bt.Format.BC5 then
+					r0 = MTL_PF_BC5_RGUNORM
+				when bt.Format.BC6H_UF16 then
+					r0 = MTL_PF_BC6H_RGBUFLOAT
+				when bt.Format.BC7 then
+					r0 = MTL_PF_BC7_RGBA
+				when bt.Format.BC7_SRGB then
+					r0 = MTL_PF_BC7_RGBA_SRGB
+				when bt.Format.ASTC_4X4 then
+					r0 = MTL_PF_ASTC_4X4_LDR
+				when bt.Format.ASTC_4X4_SRGB then
+					r0 = MTL_PF_ASTC_4X4_SRGB
 			end
 			ret
 		end
@@ -889,7 +926,7 @@ if_abi darwin
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0 = 0
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.BCN | bt.CapFlags.ASTC
 			mem32[out + bt.Caps.flags] = t0:32
 			t0 = 0
 			mem64[out + bt.Caps.vram_bytes] = t0
@@ -1203,12 +1240,24 @@ if_abi darwin
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0:32 = mem32[desc + bt.TextureDesc.width]
-				pitch = t0
-				pitch *= r0
-				pitch += 255
-				pitch &= -256
-				t1:32 = mem32[desc + bt.TextureDesc.height]
+				pitch := r0
+				a0:32 = mem32[stack + frame.fmt]
+				invoke core.format_is_block4x4
+				if r0 ~= 0 then
+					t0:32 = mem32[desc + bt.TextureDesc.width]
+					t0 += 3
+					t0 >>= 2
+					pitch *= t0
+					t1:32 = mem32[desc + bt.TextureDesc.height]
+					t1 += 3
+					t1 >>= 2
+				else
+					t0:32 = mem32[desc + bt.TextureDesc.width]
+					pitch *= t0
+					pitch += 255
+					pitch &= -256
+					t1:32 = mem32[desc + bt.TextureDesc.height]
+				end
 				t0 = pitch
 				t0 *= t1
 				mem64[stack + frame.bytes] = t0

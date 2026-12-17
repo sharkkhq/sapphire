@@ -391,7 +391,7 @@ if_arch aarch64
 					mem32[out + br.BridgeCfg.info_offset] = t0:32
 					t0 = 0
 					mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-					movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+					movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 					mem32[out + br.BridgeCfg.flags] = t0:32
 					a0 = out
 					a0 += br.BridgeCfg.gops
@@ -940,10 +940,11 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					t0:32 = mem32[desc + bt.TextureDesc.width]
+					pitch := r0
 					t1:32 = mem32[stack + frame.fmt]
 					if t1:32 == bt.Format.D32F then
 						// TILE6_3 macrotiled Z32_FLOAT: pitch = align_up(w, 64) * 4, height = align_up(h, 16)
+						t0:32 = mem32[desc + bt.TextureDesc.width]
 						pitch:32 = t0:32
 						pitch:32 += 63
 						pitch:32 &= 0xffffffc0
@@ -952,11 +953,26 @@ if_arch aarch64
 						t1:32 += 15
 						t1:32 &= 0xfffffff0
 					else
-						pitch = t0
-						pitch *= r0
-						pitch += 63
-						pitch &= -64
-						t1:32 = mem32[desc + bt.TextureDesc.height]
+						a0:32 = t1:32
+						invoke core.format_is_block4x4
+						if r0 ~= 0 then
+							// Linear 64B-aligned 4x4 block format (BC1..BC7, ASTC_4X4)
+							t0:32 = mem32[desc + bt.TextureDesc.width]
+							t0 += 3
+							t0 >>= 2
+							pitch *= t0
+							pitch += 63
+							pitch &= -64
+							t1:32 = mem32[desc + bt.TextureDesc.height]
+							t1 += 3
+							t1 >>= 2
+						else
+							t0:32 = mem32[desc + bt.TextureDesc.width]
+							pitch *= t0
+							pitch += 63
+							pitch &= -64
+							t1:32 = mem32[desc + bt.TextureDesc.height]
+						end
 					end
 					t0 = pitch
 					t0 *= t1

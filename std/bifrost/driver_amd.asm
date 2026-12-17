@@ -1607,7 +1607,7 @@ if_abi sysv_x64
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 			r0:32 = mem32[t1 + AmdState.is_discrete]
 			if r0:32 ~= 0 then
 				t0 |= bt.CapFlags.DISCRETE
@@ -2283,28 +2283,56 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				a0:32 = mem32[desc + bt.TextureDesc.format]
+				t0:32 = mem32[desc + bt.TextureDesc.format]
+				if t0:32 == bt.Format.ASTC_4X4 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if t0:32 == bt.Format.ASTC_4X4_SRGB then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				a0:32 = t0:32
 				invoke core.format_bpp
 				if r0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
-				a0:32 = r0:32
-				a1 = pm4v.SW_LINEAR
-				t0:32 = mem32[desc + bt.TextureDesc.format]
-				if t0:32 == bt.Format.D32F then
-					a1 = pm4v.SW_64KB_Z
+				pitch:32 = r0:32
+				a0:32 = mem32[desc + bt.TextureDesc.format]
+				invoke core.format_is_block4x4
+				if r0:32 ~= 0 then
+					// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
+					t0:32 = mem32[desc + bt.TextureDesc.width]
+					t0 += 3
+					t0 >>= 2
+					pitch *= t0
+					pitch += 255
+					pitch &= -256
+					t1:32 = mem32[desc + bt.TextureDesc.height]
+					t1 += 3
+					t1 >>= 2
+					t0 = pitch
+					t0 *= t1
+					mem64[stack + frame.total] = t0
+				else
+					// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
+					a0:32 = pitch:32
+					a1 = pm4v.SW_LINEAR
+					t0:32 = mem32[desc + bt.TextureDesc.format]
+					if t0:32 == bt.Format.D32F then
+						a1 = pm4v.SW_64KB_Z
+					end
+					a2:32 = mem32[desc + bt.TextureDesc.width]
+					a3:32 = mem32[desc + bt.TextureDesc.height]
+					invoke pm4v.surface_layout
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					pitch := r0
+					mem64[stack + frame.total] = r1
 				end
-				a2:32 = mem32[desc + bt.TextureDesc.width]
-				a3:32 = mem32[desc + bt.TextureDesc.height]
-				invoke pm4v.surface_layout
-				if r0 == 0 then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				pitch := r0
-				mem64[stack + frame.total] = r1
 
 				t1 = mem64[desc + bt.TextureDesc.slab]
 				if t1 == 0 then
