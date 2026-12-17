@@ -20,10 +20,13 @@ import "../os/pool.asm" as pool
 CPU_VA_BASE      = 0x200000000
 MAX_SLABS        = 64
 MAX_BUFS         = 256
-MAX_TEXS         = 128
-MAX_PIPES        = 128
-TILE_STRIP_H     = 16
-MAX_POOL_BYTES   = 1048576 // 1 MiB for up to 15 worker stacks (64KiB each)
+MAX_TEXS            = 128
+MAX_PIPES           = 128
+TILE_SZ             = 64
+TILE_SHIFT          = 6
+GEOM_CHUNK_TRIS     = 64
+PARALLEL_TRI_THRESH = 128
+MAX_POOL_BYTES      = 1048576 // 1 MiB for up to 15 worker stacks (64KiB each)
 WORKER_LDS_BYTES = 32768   // 32 KiB per-worker compute LDS (full SH_MAX_SHARED_BYTES)
 
 if_arch aarch64
@@ -109,12 +112,43 @@ struct TriSetup, layout=c
 	x1:     u32
 	y1:     u32
 	// Top-left bias bits (bit i = 1 if edge i is top-left)
-	tl_msk: u32
-	_pad0:  u32
+	tl_msk:   u32
+	state_id: u32 // index into CpuPassBin.states[]
 	// Pre-divided varyings attr[slot][v] * inv_w[v] (12 slots x 3 verts x 4B = 144 bytes)
-	vattr:  u32[36]
+	vattr:    u32[36]
 end
 assert TriSetup.SIZE == 256
+
+// Per-draw FS-visible state snapshot for deferred 64x64 tile-binned rasterization (464 bytes)
+struct PassDrawState, layout=c
+	pipe:      u64                // +0:   *CpuPipeRec
+	fs_unifs:  u32[64]            // +8:   256B snapshot of CpuCmdState.fs_unifs
+	tex_descs: cabi.CpuTexDesc[4] // +264: 192B snapshot of CpuCmdState.tex_descs
+	_pad0:     u64                // +456
+end
+assert PassDrawState.SIZE == 464
+
+// Dynamically growable per-pass triangle + 64x64 tile-binning storage (112 bytes in CpuDev, outside CpuCmdState!)
+// All backing buffers use vm.alloc_rw directly (never touching CpuFaults.active_slabs), reset on begin_pass/recover, freed in close.
+struct CpuPassBin, layout=c
+	tris_ptr:     u64 // *TriSetup (256B each)
+	tris_bytes:   u64
+	tris_cap:     u32
+	tris_len:     u32
+	states_ptr:   u64 // *PassDrawState (464B each)
+	states_bytes: u64
+	states_cap:   u32
+	states_len:   u32
+	chunk_tris:   u64 // *TriSetup[max_chunks * 2 * GEOM_CHUNK_TRIS]
+	chunk_tbytes: u64
+	chunk_cnts:   u64 // *u32[max_chunks]
+	chunk_cbytes: u64
+	tcnt_ptr:     u64 // *u32[ntiles*3] (counts + offsets + write cursors)
+	tcnt_bytes:   u64
+	tlist_ptr:    u64 // *u32[total_tile_refs]
+	tlist_bytes:  u64
+end
+assert CpuPassBin.SIZE == 112
 
 // Active render pass & command state embedded in CpuDev
 struct CpuCmdState, layout=c
@@ -192,18 +226,42 @@ struct CpuDev, layout=c
 	num_threads: u32
 	gen_seq:     u32
 	faults:      CpuFaults
+	bin:         CpuPassBin
 	cmd:         CpuCmdState
 end
 
-// Parallel tile raster job descriptor passed to pool.parallel_for
-struct RasterJob, layout=c
-	cdev:     u64 // *CpuDev
-	pipe:     u64 // *CpuPipeRec
-	tri:      u64 // *TriSetup
-	strip_y0: u32
-	strip_h:  u32
+// Parallel 64x64 screen-tile rasterization job descriptor
+struct TileJob, layout=c
+	cdev:      u64 // *CpuDev
+	tcnt_ptr:  u64 // *u32[ntiles]
+	toff_ptr:  u64 // *u32[ntiles]
+	tlist_ptr: u64 // *u32[total_refs]
+	tw:        u32 // tile columns
+	th:        u32 // tile rows
+	target_w:  u32 // clamped target width
+	target_h:  u32 // clamped target height
 end
-assert RasterJob.SIZE == 32
+assert TileJob.SIZE == 48
+
+// Parallel geometry (VS + clip + TriSetup) chunk job descriptor
+struct GeomJob, layout=c
+	cdev:        u64 // *CpuDev
+	pipe:        u64 // *CpuPipeRec
+	desc:        u64 // *const bt.Draw
+	vb_host:     u64
+	vb_rem:      u64
+	ib_host:     u64
+	ib_rem:      u64
+	chunk_tris:  u64 // *TriSetup[num_chunks * 2 * GEOM_CHUNK_TRIS]
+	chunk_cnts:  u64 // *u32[num_chunks]
+	stride:      u32
+	pstep:       u32
+	total_prims: u32
+	state_id:    u32
+	cur_inst:    u32
+	chunk_sz:    u32
+end
+assert GeomJob.SIZE == 96
 
 // Parallel compute workgroup job descriptor
 struct ComputeJob, layout=c
@@ -302,7 +360,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 192
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -326,7 +384,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 320
+		stack_max 8448
 		stack_net 0
 	end
 
@@ -342,7 +400,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 320
+		stack_max 8448
 		stack_net 0
 	end
 
@@ -366,7 +424,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 64
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -445,8 +503,8 @@ contract cpu_aot_cb
 	contract end_pass
 		inputs    abi.arg0
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.t0, abi.t1, abi.ret0, flags
-		stack_max 0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -454,7 +512,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5120
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -462,7 +520,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5376
+		stack_max 8448
 		stack_net 0
 	end
 
@@ -470,7 +528,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 256
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -547,7 +605,39 @@ contract cpu_aot_cb
 		stack_net 0
 	end
 
-	contract _raster_strip_task
+	contract _bin_grow
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _free_pass_bin
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _flush_pass_bins
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 7680
+		stack_net 0
+	end
+
+	contract _raster_tile_task
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 6144
+		stack_net 0
+	end
+
+	contract _geom_chunk_task
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
@@ -563,19 +653,19 @@ contract cpu_aot_cb
 		stack_net 0
 	end
 
-	contract _setup_and_raster_tri
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
+	contract _setup_tri_to
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 6656
+		stack_max 384
 		stack_net 0
 	end
 
-	contract _clip_and_raster_tri
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
+	contract _clip_and_setup_tri
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 7680
+		stack_max 1280
 		stack_net 0
 	end
 
@@ -1210,7 +1300,10 @@ contract cpu_aot_cb
 				mem32[cdev + CpuDev.faults + CpuFaults.inject_mask] = t0:32
 				mem32[cdev + CpuDev.faults + CpuFaults.inject_err] = t0:32
 				mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit] = t0:32
-				// Reset transient command & render-pass state cleanly
+				// Reset transient command & render-pass state cleanly (keep growable bin backing allocations!)
+				t0:32 = 0
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
 				a0 := cdev
 				a0 += CpuDev.cmd
 				movi @a1, CpuCmdState.SIZE
@@ -1251,7 +1344,9 @@ contract cpu_aot_cb
 					t0 = 0
 					mem64[cdev + CpuDev.pool_mem] = t0
 				end
-				// Free per-worker compute LDS arena
+				// Free per-worker compute LDS arena & dynamic pass-binning buffers
+				a0 := cdev
+				invoke _free_pass_bin
 				a0 = mem64[cdev + CpuDev.lds_mem]
 				if a0 ~= 0 then
 					a1 = mem64[cdev + CpuDev.lds_bytes]
@@ -1470,6 +1565,11 @@ contract cpu_aot_cb
 					goto .done
 				end
 				sl := a1
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
 				t0:32 = mem32[sl + bt.Slab.handle]
 				if t0:32 == 0 then
 					r0 = bt.Status.OK
@@ -1841,6 +1941,11 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
 				t0:32 = mem32[tex + bt.Texture.handle + bt.Handle.id]
 				a0:32 = mem32[tex + bt.Texture.handle + bt.Handle.gen]
 				if a0:32 ~= 0 then
@@ -2124,39 +2229,49 @@ contract cpu_aot_cb
 	align 4
 	free_pipeline:
 		do
-			let cdev @ abi.t0, id @ abi.t1, a0 @ abi.arg0, h @ abi.arg1, gen @ abi.arg2, r0 @ abi.ret0
-			if a0 == 0 then
-				r0 = bt.Status.INVALID
-				ret
-			end
-			cdev = mem64[a0 + bt.Device.state]
-			if cdev == 0 then
-				r0 = bt.Status.INVALID
-				ret
-			end
-			id:32 = h:32
-			gen := h
-			gen >>= 32 // handle.gen
-			if gen:32 ~= 0 then
-				r0:32 = mem32[cdev + CpuDev.pipes_cap]
-				if id:32 <u r0:32 then
-					movi @r0, CpuPipeRec.SIZE
-					id *= r0
-					r0 = mem64[cdev + CpuDev.pipes_ptr]
-					r0 += id
-					id:32 = mem32[r0 + CpuPipeRec.gen]
-					if id:32 == gen:32 then
-						gen:32 = 0
-						mem32[r0 + CpuPipeRec.gen] = gen:32
-						gen:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_pipes]
-						if gen:32 >u 0 then
-							gen:32 -= 1
-							mem32[cdev + CpuDev.faults + CpuFaults.active_pipes] = gen:32
+			let cdev @ abi.s0, h @ abi.s1, a0 @ abi.arg0, a1 @ abi.arg1
+			let id @ abi.t0, gen @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cdev = mem64[a0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				h := a1
+				id:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if id:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
+				id:32 = h:32
+				gen := h
+				gen >>= 32 // handle.gen
+				if gen:32 ~= 0 then
+					r0:32 = mem32[cdev + CpuDev.pipes_cap]
+					if id:32 <u r0:32 then
+						movi @r0, CpuPipeRec.SIZE
+						id *= r0
+						r0 = mem64[cdev + CpuDev.pipes_ptr]
+						r0 += id
+						id:32 = mem32[r0 + CpuPipeRec.gen]
+						if id:32 == gen:32 then
+							gen:32 = 0
+							mem32[r0 + CpuPipeRec.gen] = gen:32
+							gen:32 = mem32[cdev + CpuDev.faults + CpuFaults.active_pipes]
+							if gen:32 >u 0 then
+								gen:32 -= 1
+								mem32[cdev + CpuDev.faults + CpuFaults.active_pipes] = gen:32
+							end
 						end
 					end
 				end
+				r0 = bt.Status.OK
+				.done:
 			end
-			r0 = bt.Status.OK
 			ret
 		end
 
@@ -2612,6 +2727,9 @@ contract cpu_aot_cb
 				pass := a1
 				cst := cdev
 				cst += CpuDev.cmd
+				t0:32 = 0
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
 				t0:32 = 1
 				mem32[cst + CpuCmdState.in_pass] = t0:32
 				t0:32 = mem32[pass + bt.Pass.color_count]
@@ -2952,79 +3070,474 @@ contract cpu_aot_cb
 	align 4
 	end_pass:
 		do
-			let cmd @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			t0 = mem64[cmd + bt.Cmd.dev]
-			t0 = mem64[t0 + bt.Device.state]
-			t1:32 = 0
-			mem32[t0 + CpuDev.cmd + CpuCmdState.in_pass] = t1:32
-			t1:32 = bt.CmdState.RECORDING
-			mem32[cmd + bt.Cmd.state] = t1:32
-			r0 = bt.Status.OK
+			let cmd @ abi.s0, cdev @ abi.s1, a0 @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				cmd := a0
+				t0 = mem64[cmd + bt.Cmd.dev]
+				cdev = mem64[t0 + bt.Device.state]
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
+				t0:32 = 0
+				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
+				mem32[cdev + CpuDev.cmd + CpuCmdState.in_pass] = t0:32
+				t0:32 = bt.CmdState.RECORDING
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+			end
 			ret
 		end
 
-	// ---- Multi-Core Tiled 2x2-Quad Rasterizer ----
+	// ---- Dynamically Growable Per-Pass 64x64 Tile Binning Engine (Zero Caps, Zero Leaks) ----
 
-	// _raster_strip_task(strip_idx: arg0, worker_id: arg1, job_ptr: arg2)
-	// Rasterizes one horizontal tile strip [sy0..sy1) of a triangle in 2x2 pixel quads with:
-	//   - Exact top-left edge fill rule
-	//   - Early-Z depth test BEFORE invoking fragment shader
-	//   - Perspective-correct barycentric interpolation across all 12 varying slots (exact 2x2 ddx/ddy!)
-	//   - Direct AOT NEON/SSE2/AVX2 FS or 92-opcode cpu_interp execution
-	//   - SH_OP_DISCARD (alive_mask), depth write, alpha/add/premul blend, up to 4 MRTs!
+	// _bin_grow(ptr_slot: arg0, bytes_slot: arg1, need_bytes: arg2, preserve: arg3) -> new_ptr (0 on OOM)
 	align 4
-	_raster_strip_task:
+	_bin_grow:
+		do
+			let pslot @ abi.s0, bslot @ abi.s1, need @ abi.s2, pres @ abi.s3, nptr @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				pslot := a0
+				bslot := a1
+				need := a2
+				pres := a3
+				r0 = mem64[pslot]
+				t0 = mem64[bslot]
+				if r0 ~= 0 then
+					if t0 >=u need then
+						goto .done
+					end
+				end
+				// Page-align need and grow at least 2x previous allocation (zero artificial caps!)
+				t1 := need
+				t1 += 4095
+				t1 &= -4096
+				if t1 == 0 then
+					t1 = 4096
+				end
+				a0 := t0
+				a0 <<= 1
+				if a0 >u t1 then
+					t1 := a0
+				end
+				need := t1 // new_bytes
+				a0 := need
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					goto .done
+				end
+				nptr := r0
+				t0 = mem64[pslot]
+				if t0 ~= 0 then
+					t1 = mem64[bslot]
+					if pres:32 ~= 0 then
+						if t1 >u 0 then
+							a0 := nptr
+							a1 := t0
+							a2 := t1
+							invoke core._copy
+						end
+					end
+					a0 = mem64[pslot]
+					a1 = mem64[bslot]
+					invoke vm.free
+				end
+				mem64[pslot] = nptr
+				mem64[bslot] = need
+				r0 := nptr
+				.done:
+			end
+			ret
+		end
+
+	// _free_pass_bin(cdev: arg0) — frees all dynamic vm.alloc_rw pass-bin buffers on device close()
+	align 4
+	_free_pass_bin:
+		do
+			let bin @ abi.s0, a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+			frame save abi.lr, abi.s0, align 16
+				bin := a0
+				bin += CpuDev.bin
+				a0 = mem64[bin + CpuPassBin.tris_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.tris_bytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.states_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.states_bytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.chunk_tris]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.chunk_tbytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.chunk_cnts]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.chunk_cbytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.tcnt_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.tcnt_bytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.tlist_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.tlist_bytes]
+					invoke vm.free
+				end
+				a0 := bin
+				movi @a1, CpuPassBin.SIZE
+				invoke core._zero
+			end
+			ret
+		end
+
+	// _flush_pass_bins(cdev: arg0) — O(N) 64x64 tile-binning + single multi-core pool.parallel_for rasterization!
+	align 4
+	_flush_pass_bins:
+		do
+			let cdev @ abi.s0, bin @ abi.s1, tris @ abi.s2, i @ abi.s3, ntri @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tjob: TileJob, tcur_ptr: u64, ntiles: u32, non_empty: u32, total_refs: u32, tx0: u32, tx1: u32, ty0: u32, ty1: u32, tx: u32, ty: u32), align 16
+				cdev := a0
+				bin := cdev
+				bin += CpuDev.bin
+				ntri:32 = mem32[bin + CpuPassBin.tris_len]
+				if ntri:32 == 0 then
+					goto .reset
+				end
+				tris = mem64[bin + CpuPassBin.tris_ptr]
+				if tris == 0 then
+					goto .reset
+				end
+				// Resolve target dimensions
+				a0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_w]
+				a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_h]
+				if a0:32 == 0 then
+					a0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_w]
+					a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_h]
+				end
+				if a0:32 == 0 then
+					goto .reset
+				end
+				if a1:32 == 0 then
+					goto .reset
+				end
+				mem32[stack + frame.tjob + TileJob.target_w] = a0:32
+				mem32[stack + frame.tjob + TileJob.target_h] = a1:32
+				// 64x64 tile grid: tw = (w + 63) >> 6, th = (h + 63) >> 6
+				a0:32 += TILE_SZ - 1
+				a0:32 >>= TILE_SHIFT
+				a1:32 += TILE_SZ - 1
+				a1:32 >>= TILE_SHIFT
+				mem32[stack + frame.tjob + TileJob.tw] = a0:32
+				mem32[stack + frame.tjob + TileJob.th] = a1:32
+				a2:32 = a0:32
+				a2:32 *= a1:32
+				if a2:32 == 0 then
+					goto .reset
+				end
+				mem32[stack + frame.ntiles] = a2:32
+
+				// Ensure tcnt_ptr holds 3 * ntiles u32s: [tcnt | toff | tcur]
+				a0 := bin
+				a0 += CpuPassBin.tcnt_ptr
+				a1 := bin
+				a1 += CpuPassBin.tcnt_bytes
+				a2 := a2
+				a2 += a2
+				t0:32 = mem32[stack + frame.ntiles]
+				a2 += t0
+				a2 <<= 2
+				a3 = 0
+				invoke _bin_grow
+				if r0 == 0 then
+					goto .reset
+				end
+				mem64[stack + frame.tjob + TileJob.tcnt_ptr] = r0
+				t0:32 = mem32[stack + frame.ntiles]
+				t0 <<= 2
+				a0 := r0
+				a0 += t0
+				mem64[stack + frame.tjob + TileJob.toff_ptr] = a0
+				a0 += t0
+				mem64[stack + frame.tcur_ptr] = a0
+				// Zero tcnt[0..ntiles-1]
+				a0 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
+				a1 := t0
+				invoke core._zero
+
+				// Pass 1: Count triangle references per 64x64 tile
+				t0:32 = 0
+				mem32[stack + frame.total_refs] = t0:32
+				i = 0
+				.cnt_lp:
+				if i:32 >=u ntri:32 then
+					goto .cnt_dn
+				end
+				t0 := i
+				t0 <<= 8 // * 256 (TriSetup.SIZE)
+				t0 += tris
+				a0:32 = mem32[t0 + TriSetup.x0]
+				a1:32 = mem32[t0 + TriSetup.x1]
+				a2:32 = mem32[t0 + TriSetup.y0]
+				a3:32 = mem32[t0 + TriSetup.y1]
+				if a0:32 <u a1:32 then
+					if a2:32 <u a3:32 then
+						a0:32 >>= TILE_SHIFT
+						a1:32 -= 1
+						a1:32 >>= TILE_SHIFT
+						a2:32 >>= TILE_SHIFT
+						a3:32 -= 1
+						a3:32 >>= TILE_SHIFT
+						mem32[stack + frame.tx0] = a0:32
+						mem32[stack + frame.tx1] = a1:32
+						mem32[stack + frame.ty0] = a2:32
+						mem32[stack + frame.ty1] = a3:32
+						t1 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
+						a2:32 = mem32[stack + frame.ty0]
+						.cnt_ylp:
+						a3:32 = mem32[stack + frame.ty1]
+						if a2:32 >u a3:32 then
+							goto .cnt_nx
+						end
+						t0:32 = mem32[stack + frame.tjob + TileJob.tw]
+						a3:32 = a2:32
+						a3:32 *= t0:32
+						a0:32 = mem32[stack + frame.tx0]
+						a3:32 += a0:32 // tile_id = ty * tw + tx0
+						a1:32 = mem32[stack + frame.tx1]
+						.cnt_xlp:
+						if a0:32 >u a1:32 then
+							a2:32 += 1
+							goto .cnt_ylp
+						end
+						t0:32 = mem32[t1 + a3 * 4]
+						t0:32 += 1
+						mem32[t1 + a3 * 4] = t0:32
+						t0:32 = mem32[stack + frame.total_refs]
+						t0:32 += 1
+						mem32[stack + frame.total_refs] = t0:32
+						a3:32 += 1
+						a0:32 += 1
+						goto .cnt_xlp
+					end
+				end
+				.cnt_nx:
+				i += 1
+				goto .cnt_lp
+				.cnt_dn:
+
+				t0:32 = mem32[stack + frame.total_refs]
+				if t0:32 == 0 then
+					goto .reset
+				end
+
+				// Pass 2: Exclusive prefix sum toff[t] = tcur[t] = running sum; count non-empty tiles
+				a1 = mem64[stack + frame.tjob + TileJob.toff_ptr]
+				a2 = mem64[stack + frame.tcur_ptr]
+				a3:32 = mem32[stack + frame.ntiles]
+				t0:32 = 0 // sum
+				t1:32 = 0 // non_empty
+				i = 0
+				while i:32 <u a3:32 do
+					mem32[a1 + i * 4] = t0:32
+					mem32[a2 + i * 4] = t0:32
+					r0 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
+					r0:32 = mem32[r0 + i * 4]
+					if r0:32 ~= 0 then
+						t0:32 += r0:32
+						t1:32 += 1
+					end
+					i += 1
+				end
+				mem32[stack + frame.non_empty] = t1:32
+
+				// Ensure tlist_ptr holds total_refs u32s
+				a0 := bin
+				a0 += CpuPassBin.tlist_ptr
+				a1 := bin
+				a1 += CpuPassBin.tlist_bytes
+				a2:32 = mem32[stack + frame.total_refs]
+				a2 <<= 2
+				a3 = 0
+				invoke _bin_grow
+				if r0 == 0 then
+					goto .reset
+				end
+				mem64[stack + frame.tjob + TileJob.tlist_ptr] = r0
+
+				// Pass 3: Scatter triangle indices 0..ntri-1 into tile lists in EXACT submission order!
+				i = 0
+				.sct_lp:
+				if i:32 >=u ntri:32 then
+					goto .sct_dn
+				end
+				t0 := i
+				t0 <<= 8
+				t0 += tris
+				a0:32 = mem32[t0 + TriSetup.x0]
+				a1:32 = mem32[t0 + TriSetup.x1]
+				a2:32 = mem32[t0 + TriSetup.y0]
+				a3:32 = mem32[t0 + TriSetup.y1]
+				if a0:32 <u a1:32 then
+					if a2:32 <u a3:32 then
+						a0:32 >>= TILE_SHIFT
+						a1:32 -= 1
+						a1:32 >>= TILE_SHIFT
+						a2:32 >>= TILE_SHIFT
+						a3:32 -= 1
+						a3:32 >>= TILE_SHIFT
+						mem32[stack + frame.tx0] = a0:32
+						mem32[stack + frame.tx1] = a1:32
+						mem32[stack + frame.ty] = a2:32
+						mem32[stack + frame.ty1] = a3:32
+						r0 = mem64[stack + frame.tjob + TileJob.tlist_ptr]
+						t1 = mem64[stack + frame.tcur_ptr]
+						.sct_ylp:
+						a2:32 = mem32[stack + frame.ty]
+						a3:32 = mem32[stack + frame.ty1]
+						if a2:32 >u a3:32 then
+							goto .sct_nx
+						end
+						t0:32 = mem32[stack + frame.tjob + TileJob.tw]
+						a3:32 = a2:32
+						a3:32 *= t0:32
+						a2:32 = mem32[stack + frame.tx0]
+						a3:32 += a2:32
+						a1:32 = mem32[stack + frame.tx1]
+						.sct_xlp:
+						if a2:32 >u a1:32 then
+							t0:32 = mem32[stack + frame.ty]
+							t0:32 += 1
+							mem32[stack + frame.ty] = t0:32
+							goto .sct_ylp
+						end
+						t0:32 = mem32[t1 + a3 * 4]
+						mem32[r0 + t0 * 4] = i:32
+						t0:32 += 1
+						mem32[t1 + a3 * 4] = t0:32
+						a3:32 += 1
+						a2:32 += 1
+						goto .sct_xlp
+					end
+				end
+				.sct_nx:
+				i += 1
+				goto .sct_lp
+				.sct_dn:
+
+				// Pass 4: Rasterize all 64x64 tiles (1 tile or 1-thread -> inline zero-futex; else ONE pool.parallel_for!)
+				mem64[stack + frame.tjob + TileJob.cdev] = cdev
+				t0:32 = mem32[stack + frame.non_empty]
+				t1:32 = mem32[cdev + CpuDev.wpool + pool.Pool.num_spawned]
+				if t0:32 <=u 1 then
+					goto .inline_tiles
+				end
+				if t1:32 == 0 then
+					goto .inline_tiles
+				end
+				a0 := cdev
+				a0 += CpuDev.wpool
+				a1:32 = mem32[stack + frame.ntiles]
+				addr.near @a2, _raster_tile_task
+				addr_stack @a3, frame.tjob
+				invoke pool.parallel_for
+				goto .reset
+
+				.inline_tiles:
+				i = 0
+				.inl_lp:
+				t0:32 = mem32[stack + frame.ntiles]
+				if i:32 >=u t0:32 then
+					goto .reset
+				end
+				t1 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
+				t0:32 = mem32[t1 + i * 4]
+				if t0:32 ~= 0 then
+					a0:32 = i:32
+					a1 = 0
+					addr_stack @a2, frame.tjob
+					invoke _raster_tile_task
+				end
+				i += 1
+				goto .inl_lp
+
+				.reset:
+				t0:32 = 0
+				mem32[bin + CpuPassBin.tris_len] = t0:32
+				mem32[bin + CpuPassBin.states_len] = t0:32
+			end
+			ret
+		end
+
+	// ---- Multi-Core 64x64 Screen-Tile 2x2-Quad Rasterizer ----
+
+	// _raster_tile_task(tile_idx: arg0, worker_id: arg1, job_ptr: arg2)
+	// Rasterizes ALL binned triangles overlapping disjoint 64x64 screen tile `tile_idx` in exact submission order!
+	// Zero inter-tile data races, zero cache-line false sharing (64px * 4B = 256B = 4 cache lines), L1-cache resident!
+	align 4
+	_raster_tile_task:
 		do
 			let job @ abi.s0, cdev @ abi.s1, tri @ abi.s2, qy @ abi.s3, qx @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, y_end: u32, x_end: u32, cov: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, fxo: u32[4], fyo: u32[4], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], invw: u32[4], rgba: u32[4], px4: u32[4], bary: u32[96], vregs: u32[512]), align 16
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, cur_pipe: u64, tile_x0: u32, tile_x1: u32, tile_y0: u32, tile_y1: u32, x_min: u32, y_min: u32, y_end: u32, x_end: u32, cur_k: u32, end_k: u32, prev_st: u32, cov: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, fxo: u32[4], fyo: u32[4], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], invw: u32[4], rgba: u32[4], px4: u32[4], bary: u32[96], vregs: u32[512]), align 16
 				job := a2
-				cdev = mem64[job + RasterJob.cdev]
-				tri = mem64[job + RasterJob.tri]
-				// Compute strip [qy, y_end) clamped to [tri.y0, tri.y1)
-				t0:32 = mem32[job + RasterJob.strip_h]
-				qy:32 = a0:32
-				qy:32 *= t0:32
-				t1:32 = mem32[job + RasterJob.strip_y0]
-				qy:32 += t1:32
-				t1:32 = qy:32
-				t1:32 += t0:32
-				a3:32 = mem32[tri + TriSetup.y1]
-				if t1:32 >u a3:32 then
-					t1:32 = a3:32
+				cdev = mem64[job + TileJob.cdev]
+				// Check tile triangle count first (instant return for empty tiles!)
+				t0 = mem64[job + TileJob.tcnt_ptr]
+				t1:32 = mem32[t0 + a0 * 4]
+				if t1:32 == 0 then
+					goto .done
 				end
-				mem32[stack + frame.y_end] = t1:32
-				a3:32 = mem32[tri + TriSetup.x1]
-				mem32[stack + frame.x_end] = a3:32
+				t0 = mem64[job + TileJob.toff_ptr]
+				a3:32 = mem32[t0 + a0 * 4]
+				mem32[stack + frame.cur_k] = a3:32
+				a3:32 += t1:32
+				mem32[stack + frame.end_k] = a3:32
 
-				// Setup invariant CpuWaveCtx fields once per strip
+				// Compute disjoint 64x64 tile bounds [tile_x0..tile_x1) x [tile_y0..tile_y1)
+				a1:32 = mem32[job + TileJob.tw]
+				invoke _udivmod_u32 // r0 = tile_y, r1 = tile_x
+				r1:32 <<= TILE_SHIFT
+				mem32[stack + frame.tile_x0] = r1:32
+				r1:32 += TILE_SZ
+				t0:32 = mem32[job + TileJob.target_w]
+				if r1:32 >u t0:32 then
+					r1:32 = t0:32
+				end
+				mem32[stack + frame.tile_x1] = r1:32
+				r0:32 <<= TILE_SHIFT
+				mem32[stack + frame.tile_y0] = r0:32
+				r0:32 += TILE_SZ
+				t0:32 = mem32[job + TileJob.target_h]
+				if r0:32 >u t0:32 then
+					r0:32 = t0:32
+				end
+				mem32[stack + frame.tile_y1] = r0:32
+
+				// Setup invariant CpuWaveCtx fields & 2x2 quad center offsets ONCE per 64x64 tile!
 				addr_stack @a0, frame.wctx
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				addr_stack @t0, frame.vregs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
-				t0 := cdev
-				t0 += CpuDev.cmd + CpuCmdState.fs_unifs
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
-				t0 := cdev
-				t0 += CpuDev.cmd + CpuCmdState.tex_descs
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
 				addr_stack @t0, frame.bary
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0:32 = shir.SH_STAGE_FRAGMENT
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
-				t1 = mem64[job + RasterJob.pipe]
-				t0:32 = mem32[t1 + CpuPipeRec.fs + CpuExecProg.wave_width]
-				if t0:32 == 0 then
-					t0:32 = 4
-				end
-				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
-				t0:32 <<= 2 // 16 for 4-wide, 32 for 8-wide
-				mem32[stack + frame.ww_bytes] = t0:32
+				movi @t0:32, 0xFFFFFFFF
+				mem32[stack + frame.prev_st] = t0:32
 
-				// Preload 2x2 quad center offsets once per strip: fxo={0.5, 1.5, 0.5, 1.5}, fyo={0.5, 0.5, 1.5, 1.5}
 				movi @t0:32, 0x3F000000 // 0.5f
 				movi @t1:32, 0x3FC00000 // 1.5f
 				mem32[stack + frame.fxo + 0] = t0:32
@@ -3036,14 +3549,89 @@ contract cpu_aot_cb
 				mem32[stack + frame.fyo + 8] = t1:32
 				mem32[stack + frame.fyo + 12] = t1:32
 
-				// Walk 2x2 pixel quads across strip
+				// Walk every binned triangle in exact submission order cur_k .. end_k - 1
+				.tile_tri_lp:
+				t0:32 = mem32[stack + frame.cur_k]
+				t1:32 = mem32[stack + frame.end_k]
+				if t0:32 >=u t1:32 then
+					goto .done
+				end
+				a0 = mem64[job + TileJob.tlist_ptr]
+				a1:32 = mem32[a0 + t0 * 4] // tri_idx
+				a1 <<= 8
+				tri = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
+				tri += a1
+
+				// Bind PassDrawState only when state_id changes!
+				a0:32 = mem32[tri + TriSetup.state_id]
+				a1:32 = mem32[stack + frame.prev_st]
+				if a0:32 ~= a1:32 then
+					mem32[stack + frame.prev_st] = a0:32
+					movi @t0, PassDrawState.SIZE
+					t0 *= a0
+					t1 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
+					t1 += t0
+					a2 = mem64[t1 + PassDrawState.pipe]
+					mem64[stack + frame.cur_pipe] = a2
+					a3 := t1
+					a3 += PassDrawState.fs_unifs
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = a3
+					a3 := t1
+					a3 += PassDrawState.tex_descs
+					mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = a3
+					t0:32 = mem32[a2 + CpuPipeRec.fs + CpuExecProg.wave_width]
+					if t0:32 == 0 then
+						t0:32 = 4
+					end
+					mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
+					t0:32 <<= 2
+					mem32[stack + frame.ww_bytes] = t0:32
+				end
+
+				// Clamp triangle bbox to this tile's disjoint rect [tile_x0..tile_x1) x [tile_y0..tile_y1)
+				a0:32 = mem32[tri + TriSetup.x0]
+				t0:32 = mem32[stack + frame.tile_x0]
+				if a0:32 <u t0:32 then
+					a0:32 = t0:32
+				end
+				a1:32 = mem32[tri + TriSetup.x1]
+				t1:32 = mem32[stack + frame.tile_x1]
+				if a1:32 >u t1:32 then
+					a1:32 = t1:32
+				end
+				if a0:32 >=u a1:32 then
+					goto .tile_tri_nx
+				end
+				mem32[stack + frame.x_min] = a0:32
+				mem32[stack + frame.x_end] = a1:32
+
+				a2:32 = mem32[tri + TriSetup.y0]
+				t0:32 = mem32[stack + frame.tile_y0]
+				if a2:32 <u t0:32 then
+					a2:32 = t0:32
+				end
+				a3:32 = mem32[tri + TriSetup.y1]
+				t1:32 = mem32[stack + frame.tile_y1]
+				if a3:32 >u t1:32 then
+					a3:32 = t1:32
+				end
+				if a2:32 >=u a3:32 then
+					goto .tile_tri_nx
+				end
+				mem32[stack + frame.y_min] = a2:32
+				mem32[stack + frame.y_end] = a3:32
+
+				qy:32 = a2:32
+				qy:32 &= 0xFFFFFFFE // align down to even quad y (>= tile_y0 since tile_y0 is multiple of 64!)
+
+				// Walk 2x2 pixel quads across clamped tile intersection
 				.qy_lp:
 				t0:32 = mem32[stack + frame.y_end]
 				if qy:32 >=u t0:32 then
-					goto .done
+					goto .tile_tri_nx
 				end
-				qx:32 = mem32[tri + TriSetup.x0]
-				qx:32 &= 0xFFFFFFFE // align to even quad x
+				qx:32 = mem32[stack + frame.x_min]
+				qx:32 &= 0xFFFFFFFE // align down to even quad x (>= tile_x0 since tile_x0 is multiple of 64!)
 
 				.qx_lp:
 				t0:32 = mem32[stack + frame.x_end]
@@ -3260,8 +3848,8 @@ contract cpu_aot_cb
 					goto .qx_lp
 				end
 
-				// Fast 4-branch bounding-box clip on 4-bit cov mask (t1)
-				t0:32 = mem32[tri + TriSetup.x0]
+				// Fast 4-branch tile+bbox clip on 4-bit cov mask (t1) — guarantees disjoint tile pixel ownership!
+				t0:32 = mem32[stack + frame.x_min]
 				if qx:32 <u t0:32 then
 					a0:32 = 0xA
 					t1:32 &= a0:32 // clear left lanes 0, 2
@@ -3273,7 +3861,7 @@ contract cpu_aot_cb
 					a0:32 = 0x5
 					t1:32 &= a0:32 // clear right lanes 1, 3
 				end
-				t0:32 = mem32[tri + TriSetup.y0]
+				t0:32 = mem32[stack + frame.y_min]
 				if qy:32 <u t0:32 then
 					t1:32 &= 0xC // clear top lanes 0, 1
 				end
@@ -3292,7 +3880,7 @@ contract cpu_aot_cb
 				// Early-Z depth test BEFORE barycentrics & fragment shader (inline fast path for LESS/AUTO/LEQUAL!)
 				t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
 				if t0 ~= 0 then
-					t1 = mem64[job + RasterJob.pipe]
+					t1 = mem64[stack + frame.cur_pipe]
 					a0:32 = mem32[t1 + CpuPipeRec.depth_cmp]
 					if a0:32 == bt.Compare.AUTO then
 						a0:32 = bt.Compare.LESS
@@ -3418,7 +4006,7 @@ contract cpu_aot_cb
 							a2:32 = mem32[t0 + a1 * 4] // z_cur
 							addr_stack @t0, frame.zq
 							a1:32 = mem32[t0 + a0 * 4] // z_new
-							t0 = mem64[job + RasterJob.pipe]
+							t0 = mem64[stack + frame.cur_pipe]
 							a0:32 = mem32[t0 + CpuPipeRec.depth_cmp]
 							invoke _depth_test_f32
 							if r0:32 == 0 then
@@ -3521,7 +4109,7 @@ contract cpu_aot_cb
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
 				t0 = mem64[stack + frame.cov]
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
-				a0 = mem64[job + RasterJob.pipe]
+				a0 = mem64[stack + frame.cur_pipe]
 				a0 += CpuPipeRec.fs
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
@@ -3539,7 +4127,7 @@ contract cpu_aot_cb
 				// FAST PATH: 4-Wide SIMD Opaque Single-MRT RGBA8 / BGRA8 Writeback (0 function calls per pixel, 4-wide & 8-wide!)
 				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
 				if t0:32 == 1 then
-					t0 = mem64[job + RasterJob.pipe]
+					t0 = mem64[stack + frame.cur_pipe]
 					t1:32 = mem32[t0 + CpuPipeRec.blend]
 					if t1:32 == bt.Blend.OPAQUE then
 						a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_fmt + 0]
@@ -3713,7 +4301,7 @@ contract cpu_aot_cb
 				end
 
 				// Write surviving lanes of depth buffer if depth_write != 0
-				t0 = mem64[job + RasterJob.pipe]
+				t0 = mem64[stack + frame.cur_pipe]
 				t1:32 = mem32[t0 + CpuPipeRec.depth_write]
 				if t1:32 ~= 0 then
 					a0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
@@ -3786,7 +4374,7 @@ contract cpu_aot_cb
 				a2:32 += qy:32
 
 				// Write depth if depth_write != 0
-				t0 = mem64[job + RasterJob.pipe]
+				t0 = mem64[stack + frame.cur_pipe]
 				t1:32 = mem32[t0 + CpuPipeRec.depth_write]
 				if t1:32 ~= 0 then
 					t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
@@ -3865,7 +4453,7 @@ contract cpu_aot_cb
 				t1 := cdev
 				t1 += CpuDev.cmd + CpuCmdState.color_fmt
 				a1:32 = mem32[t1 + a3 * 4]
-				t0 = mem64[job + RasterJob.pipe]
+				t0 = mem64[stack + frame.cur_pipe]
 				a2:32 = mem32[t0 + CpuPipeRec.blend]
 				addr_stack @a3, frame.rgba
 				invoke _write_pixel_mrt
@@ -3882,26 +4470,30 @@ contract cpu_aot_cb
 				mem32[stack + frame.lane] = t0:32
 				goto .wb_lane
 
+				.tile_tri_nx:
+				t0:32 = mem32[stack + frame.cur_k]
+				t0:32 += 1
+				mem32[stack + frame.cur_k] = t0:32
+				goto .tile_tri_lp
+
 				.done:
 			end
 			ret
 		end
 
-	// _setup_and_raster_tri(cdev: arg0, pipe: arg1, verts3_ptr: arg2)
-	// Input verts3_ptr: 3 vertices x 16 f32s (clip_pos[0..3], varyings[0..11] = 64 bytes each = 192 bytes)
-	// Performs near-plane reject/clip (w > 1e-5, z >= 0), perspective divide, viewport transform,
-	// backface culling, edge equation setup, pre-divided varyings, bbox clamp & tiled multi-core raster!
+	// _setup_tri_to(cdev: arg0, pipe: arg1, verts3_ptr: arg2, out_tri: arg3) -> ret0 (1=kept, 0=culled)
+	// Pure & thread-safe! Writes prepared screen-space TriSetup into *out_tri (caller sets state_id).
 	align 4
-	_setup_and_raster_tri:
+	_setup_tri_to:
 		do
 			let cdev @ abi.s0, pipe @ abi.s1, vptr @ abi.s2, tri @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let t0 @ abi.t0, t1 @ abi.t1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ts: TriSetup, job: RasterJob, vpf: u32[4], area2: u32, minx: i32, miny: i32, maxx: i32, maxy: i32, s_ok: u32, slot: u32), align 16
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vpf: u32[4], area2: u32, minx: i32, miny: i32, maxx: i32, maxy: i32, s_ok: u32, slot: u32), align 16
 				cdev := a0
 				pipe := a1
 				vptr := a2
-				addr_stack @tri, frame.ts
+				tri := a3
 
 				// Load viewport dims
 				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.vp_x]
@@ -4316,54 +4908,31 @@ contract cpu_aot_cb
 					i += 1
 				end
 
-				// Dispatch horizontal 16px strips across ALL CPU cores via pool.parallel_for!
-				mem64[stack + frame.job + RasterJob.cdev] = cdev
-				mem64[stack + frame.job + RasterJob.pipe] = pipe
-				mem64[stack + frame.job + RasterJob.tri] = tri
-				t0:32 = mem32[tri + TriSetup.y0]
-				mem32[stack + frame.job + RasterJob.strip_y0] = t0:32
-				t1:32 = TILE_STRIP_H
-				mem32[stack + frame.job + RasterJob.strip_h] = t1:32
-				a1:32 = mem32[tri + TriSetup.y1]
-				a1:32 -= t0:32
-				a1:32 += TILE_STRIP_H - 1
-				a1:32 >>= 4 // ceil((y1 - y0) / 16) strips
-				if a1:32 <=u 3 then
-					// Small triangle (<= 48px tall): run inline on current thread (zero futex wake overhead!)
-					t0:32 = mem32[tri + TriSetup.y1]
-					t1:32 = mem32[tri + TriSetup.y0]
-					t0:32 -= t1:32
-					mem32[stack + frame.job + RasterJob.strip_h] = t0:32
-					a0 = 0
-					a1 = 0
-					addr_stack @a2, frame.job
-					invoke _raster_strip_task
-				else
-					a0 := cdev
-					a0 += CpuDev.wpool
-					addr.near @a2, _raster_strip_task
-					addr_stack @a3, frame.job
-					invoke pool.parallel_for
-				end
+				r0 = 1
+				goto .ret_ok
 
 				.done:
+				r0 = 0
+				.ret_ok:
 			end
 			ret
 		end
 
-	// _clip_and_raster_tri(cdev: arg0, pipe: arg1, verts3_ptr: arg2)
-	// Exact Sutherland-Hodgman near-plane clip (z_clip >= 0, w > 1e-5) emitting 0, 1, or 2 triangles
-	// to _setup_and_raster_tri. Fast path (all 3 inside) has zero copies!
+	// _clip_and_setup_tri(cdev: arg0, pipe: arg1, verts3_ptr: arg2, out_buf: arg3) -> ret0 (0, 1, or 2 TriSetups written)
+	// Pure & thread-safe! Exact Sutherland-Hodgman near-plane clip (z_clip >= 0, w > 1e-5) + safe frustum reject.
 	align 4
-	_clip_and_raster_tri:
+	_clip_and_setup_tri:
 		do
 			let cdev @ abi.s0, pipe @ abi.s1, vptr @ abi.s2, out_n @ abi.s3, e @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let t0 @ abi.t0, t1 @ abi.t1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ins: u32[4], out_v: u32[64], tri2: u32[48]), align 16
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_buf: u64, emitted: u32, ins: u32[4], out_v: u32[64], tri2: u32[48]), align 16
 				cdev := a0
 				pipe := a1
 				vptr := a2
+				mem64[stack + frame.out_buf] = a3
+				t0:32 = 0
+				mem32[stack + frame.emitted] = t0:32
 
 				// Reject any triangle with NaN or Inf clip coords (cx, cy, cz, cw) + classify inside near plane!
 				out_n = 0
@@ -4500,7 +5069,9 @@ contract cpu_aot_cb
 					a0 := cdev
 					a1 := pipe
 					a2 := vptr
-					invoke _setup_and_raster_tri
+					a3 = mem64[stack + frame.out_buf]
+					invoke _setup_tri_to
+					mem32[stack + frame.emitted] = r0:32
 					goto .done
 				end
 				if out_n:32 == 0 then
@@ -4609,7 +5180,9 @@ contract cpu_aot_cb
 					a0 := cdev
 					a1 := pipe
 					addr_stack @a2, frame.out_v
-					invoke _setup_and_raster_tri
+					a3 = mem64[stack + frame.out_buf]
+					invoke _setup_tri_to
+					mem32[stack + frame.emitted] = r0:32
 				end
 				if out_n:32 == 4 then
 					addr_stack @a0, frame.out_v
@@ -4631,10 +5204,18 @@ contract cpu_aot_cb
 					a0 := cdev
 					a1 := pipe
 					addr_stack @a2, frame.tri2
-					invoke _setup_and_raster_tri
+					a3 = mem64[stack + frame.out_buf]
+					t0:32 = mem32[stack + frame.emitted]
+					t0 <<= 8
+					a3 += t0
+					invoke _setup_tri_to
+					t0:32 = mem32[stack + frame.emitted]
+					t0:32 += r0:32
+					mem32[stack + frame.emitted] = t0:32
 				end
 
 				.done:
+				r0:32 = mem32[stack + frame.emitted]
 			end
 			ret
 		end
@@ -5783,6 +6364,11 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
 				// Check VAPOR injected draw/dispatch fault
 				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t0:32 &= FAULT_DRAW
@@ -5935,13 +6521,441 @@ contract cpu_aot_cb
 
 	// ---- Graphics Draw & Indirect Draw ----
 
+	// _geom_chunk_task(chunk_idx: arg0, worker_id: arg1, gjob_ptr: arg2)
+	// Pure & thread-safe multi-core geometry worker!
+	// Shades chunk_idx's triangles [prim_start..prim_end) in full 8-wide AVX2 / 4-wide SSE2+NEON waves,
+	// clips & prepares TriSetup records into disjoint slice chunk_tris[chunk_idx * 2 * chunk_sz ..],
+	// stamps state_id on each, and writes surviving count to chunk_cnts[chunk_idx].
+	align 4
+	_geom_chunk_task:
+		do
+			let gjob @ abi.s0, cdev @ abi.s1, pipe @ abi.s2, desc @ abi.s3, rem_v @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
+				mem32[stack + frame.chunk_idx] = a0:32
+				gjob := a2
+				cdev = mem64[gjob + GeomJob.cdev]
+				pipe = mem64[gjob + GeomJob.pipe]
+				desc = mem64[gjob + GeomJob.desc]
+
+				// Compute [prim_start, prim_end) for this chunk
+				t0:32 = mem32[gjob + GeomJob.chunk_sz]
+				t1:32 = a0:32
+				t1:32 *= t0:32 // prim_start
+				a1:32 = t1:32
+				a1:32 += t0:32 // prim_end
+				a2:32 = mem32[gjob + GeomJob.total_prims]
+				if a1:32 >u a2:32 then
+					a1:32 = a2:32
+				end
+				if t1:32 >=u a1:32 then
+					t0 = mem64[gjob + GeomJob.chunk_cnts]
+					t1:32 = 0
+					mem32[t0 + a0 * 4] = t1:32
+					goto .done
+				end
+				mem32[stack + frame.cur_prim] = t1:32
+				a1:32 -= t1:32 // n_prims in chunk
+				rem_v := a1
+				rem_v += a1
+				rem_v += a1 // rem_v = n_prims * 3
+
+				// out_cur = chunk_tris + chunk_idx * (2 * chunk_sz) * 256
+				t0:32 = mem32[gjob + GeomJob.chunk_sz]
+				t0 <<= 9 // * 2 * 256
+				t0 *= a0
+				t1 = mem64[gjob + GeomJob.chunk_tris]
+				t1 += t0
+				mem64[stack + frame.out_cur] = t1
+				t0:32 = 0
+				mem32[stack + frame.out_cnt] = t0:32
+				mem32[stack + frame.cur_corner] = t0:32
+				mem32[stack + frame.pend_v] = t0:32
+				mem32[stack + frame.v_ok] = t0:32
+
+				// Setup VS CpuWaveCtx once per chunk
+				addr_stack @a0, frame.wctx
+				a1 = cabi.CpuWaveCtx.SIZE
+				invoke core._zero
+				addr_stack @t0, frame.vregs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.vs_unifs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
+				addr_stack @t0, frame.sysv
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.tex_descs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
+				t0:32 = shir.SH_STAGE_VERTEX
+				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.vs + CpuExecProg.wave_width]
+				if t0:32 == 0 then
+					t0:32 = 4
+				end
+				if t0:32 >u 8 then
+					t0:32 = 8
+				end
+				mem32[stack + frame.ww] = t0:32
+				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
+				t0:32 <<= 2
+				mem32[stack + frame.ww_bytes] = t0:32
+				t1 := t0
+				t1 <<= 3
+				t1 += t0 // * 9
+				addr_stack @a0, frame.sysv
+				a0 += t1
+				mem64[stack + frame.sys_pos_ptr] = a0
+				t1 := t0
+				t1 <<= 4
+				a0 := t0
+				a0 <<= 2
+				t1 += a0
+				t1 += t0 // * 21
+				addr_stack @a0, frame.sysv
+				a0 += t1
+				mem64[stack + frame.sys_inst_ptr] = a0
+				t1 := t0
+				t1 <<= 2 // * 4
+				addr_stack @a0, frame.vregs
+				a0 += t1
+				mem64[stack + frame.vreg4_ptr] = a0
+
+				.wave_lp:
+				if rem_v:32 == 0 then
+					t0 = mem64[gjob + GeomJob.chunk_cnts]
+					t1:32 = mem32[stack + frame.chunk_idx]
+					a0:32 = mem32[stack + frame.out_cnt]
+					mem32[t0 + t1 * 4] = a0:32
+					goto .done
+				end
+				t1:32 = rem_v:32
+				a0:32 = mem32[stack + frame.ww]
+				if t1:32 >u a0:32 then
+					t1:32 = a0:32
+				end
+				mem32[stack + frame.wave_n] = t1:32
+
+				t0:32 = 0
+				mem32[stack + frame.lane] = t0:32
+				.vload_lp:
+				a0:32 = mem32[stack + frame.lane]
+				t1:32 = mem32[stack + frame.wave_n]
+				if a0:32 >=u t1:32 then
+					goto .run_vs
+				end
+				a1:32 = mem32[stack + frame.cur_corner]
+				a2:32 = mem32[stack + frame.cur_prim]
+				t0:32 = mem32[pipe + CpuPipeRec.topology]
+				if t0:32 == bt.Topology.TRI_STRIP then
+					t1:32 = a2:32
+					t1:32 &= 1
+					if t1:32 ~= 0 then
+						if a1:32 <u 2 then
+							a1:32 ^= 1
+						end
+					end
+				end
+				t0:32 = mem32[gjob + GeomJob.pstep]
+				a2:32 *= t0:32
+				a1:32 += a2:32
+				a2:32 = mem32[desc + bt.Draw.first_vertex]
+				a1:32 += a2:32
+				t0 = mem64[gjob + GeomJob.ib_host]
+				if t0 ~= 0 then
+					t1:32 = mem32[desc + bt.Draw.idx_type]
+					a2 = mem64[gjob + GeomJob.ib_rem]
+					if t1:32 == bt.IndexType.U16 then
+						a3 := a1
+						a3 <<= 1
+						a3 += 2
+						if a3 >u a2 then
+							goto .lane_oob
+						end
+						a1:32 = mem16[t0 + a1 * 2]
+					else
+						a3 := a1
+						a3 <<= 2
+						a3 += 4
+						if a3 >u a2 then
+							goto .lane_oob
+						end
+						a1:32 = mem32[t0 + a1 * 4]
+					end
+					t1:32 = mem32[desc + bt.Draw.vertex_offset]
+					a1:32 += t1:32
+				end
+				t0 = mem64[gjob + GeomJob.vb_host]
+				if t0 ~= 0 then
+					t1:32 = mem32[gjob + GeomJob.stride]
+					a2 := a1
+					a2 *= t1
+					a3 := a2
+					a3 += t1
+					a1 = mem64[gjob + GeomJob.vb_rem]
+					if a3 >u a1 then
+						goto .lane_oob
+					end
+					t0 += a2
+					a1:32 = mem32[stack + frame.ww_bytes]
+					a3 = mem64[stack + frame.sys_pos_ptr]
+					a2:32 = mem32[t0 + 0]
+					mem32[a3 + a0 * 4] = a2:32
+					a3 += a1
+					a2:32 = mem32[t0 + 4]
+					mem32[a3 + a0 * 4] = a2:32
+					a3 += a1
+					a2:32 = mem32[t0 + 8]
+					mem32[a3 + a0 * 4] = a2:32
+					a3 += a1
+					if t1:32 >=u 16 then
+						a2:32 = mem32[t0 + 12]
+					else
+						movi @a2:32, 0x3F800000
+					end
+					mem32[a3 + a0 * 4] = a2:32
+					if t1:32 >=u 32 then
+						a3 += a1
+						a2:32 = mem32[t0 + 16]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 20]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 24]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 28]
+						mem32[a3 + a0 * 4] = a2:32
+					end
+					if t1:32 >=u 48 then
+						a3 += a1
+						a2:32 = mem32[t0 + 32]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 36]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 40]
+						mem32[a3 + a0 * 4] = a2:32
+						a3 += a1
+						a2:32 = mem32[t0 + 44]
+						mem32[a3 + a0 * 4] = a2:32
+					end
+				end
+				a1:32 = mem32[stack + frame.ww_bytes]
+				a3 = mem64[stack + frame.sys_inst_ptr]
+				a2:32 = mem32[gjob + GeomJob.cur_inst]
+				t1:32 = mem32[desc + bt.Draw.first_instance]
+				a2:32 += t1:32
+				mem32[a3 + a0 * 4] = a2:32
+				a3 += a1
+				a2:32 = mem32[stack + frame.cur_prim]
+				mem32[a3 + a0 * 4] = a2:32
+				// Set valid bit (pend_v + lane) in v_ok
+				t0:32 = 1
+				a2:32 = mem32[stack + frame.pend_v]
+				a2:32 += a0:32
+				while a2:32 >u 0 do
+					t0:32 <<= 1
+					a2:32 -= 1
+				end
+				t1:32 = mem32[stack + frame.v_ok]
+				t1:32 |= t0:32
+				mem32[stack + frame.v_ok] = t1:32
+				goto .lane_next
+
+				.lane_oob:
+				a1:32 = mem32[stack + frame.ww_bytes]
+				a3 = mem64[stack + frame.sys_pos_ptr]
+				t0:32 = 0
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				movi @t0:32, 0x3F800000
+				mem32[a3 + a0 * 4] = t0:32
+
+				.lane_next:
+				a0:32 += 1
+				mem32[stack + frame.lane] = a0:32
+				t0:32 = mem32[stack + frame.cur_corner]
+				t0:32 += 1
+				if t0:32 >=u 3 then
+					t0:32 = 0
+					t1:32 = mem32[stack + frame.cur_prim]
+					t1:32 += 1
+					mem32[stack + frame.cur_prim] = t1:32
+				end
+				mem32[stack + frame.cur_corner] = t0:32
+				goto .vload_lp
+
+				.run_vs:
+				t0 = 1
+				t1:32 = mem32[stack + frame.wave_n]
+				while t1:32 >u 0 do
+					t0 <<= 1
+					t1:32 -= 1
+				end
+				t0 -= 1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
+				a0 := pipe
+				a0 += CpuPipeRec.vs
+				addr_stack @a1, frame.wctx
+				invoke _exec_prog_wave
+
+				// Fast zero-multiply SoA->AoS unpack of v4..v19 for wave_n vertices into tri_v[pend_v + lane]
+				a0 = 0
+				t1:32 = mem32[stack + frame.wave_n]
+				a3:32 = mem32[stack + frame.ww_bytes]
+				.vpack_lp:
+				if a0 >=u t1 then
+					goto .vpack_dn
+				end
+				a1:32 = mem32[stack + frame.pend_v]
+				a1 += a0
+				a1 <<= 6
+				addr_stack @a2, frame.tri_v
+				a2 += a1
+				t0 = mem64[stack + frame.vreg4_ptr]
+				a1 := a0
+				a1 <<= 2
+				t0 += a1
+				a1:32 = mem32[t0]
+				mem32[a2 + 0] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 4] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 8] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 12] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 16] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 20] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 24] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 28] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 32] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 36] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 40] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 44] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 48] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 52] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 56] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 60] = a1:32
+				a0 += 1
+				goto .vpack_lp
+				.vpack_dn:
+
+				t0:32 = mem32[stack + frame.wave_n]
+				rem_v:32 -= t0:32
+				t1:32 = mem32[stack + frame.pend_v]
+				t1:32 += t0:32
+				mem32[stack + frame.pend_v] = t1:32
+
+				// Drain complete triangles into out_cur via pure _clip_and_setup_tri!
+				t0:32 = 0
+				mem32[stack + frame.rd_v] = t0:32
+				.drain_lp:
+				t0:32 = mem32[stack + frame.pend_v]
+				if t0:32 <u 3 then
+					goto .drain_shift
+				end
+				a1:32 = mem32[stack + frame.v_ok]
+				a1:32 &= 7
+				if a1:32 == 7 then
+					a2:32 = mem32[stack + frame.rd_v]
+					a2 <<= 6
+					addr_stack @a3, frame.tri_v
+					a2 += a3
+					a0 := cdev
+					a1 := pipe
+					a3 = mem64[stack + frame.out_cur]
+					invoke _clip_and_setup_tri
+					if r0:32 ~= 0 then
+						t0 = mem64[stack + frame.out_cur]
+						t1:32 = mem32[gjob + GeomJob.state_id]
+						mem32[t0 + TriSetup.state_id] = t1:32
+						if r0:32 == 2 then
+							mem32[t0 + 256 + TriSetup.state_id] = t1:32
+						end
+						t1 := r0
+						t1 <<= 8
+						t0 += t1
+						mem64[stack + frame.out_cur] = t0
+						t1:32 = mem32[stack + frame.out_cnt]
+						t1:32 += r0:32
+						mem32[stack + frame.out_cnt] = t1:32
+					end
+				end
+				t0:32 = mem32[stack + frame.rd_v]
+				t0:32 += 3
+				mem32[stack + frame.rd_v] = t0:32
+				t0:32 = mem32[stack + frame.pend_v]
+				t0:32 -= 3
+				mem32[stack + frame.pend_v] = t0:32
+				a0:32 = mem32[stack + frame.v_ok]
+				a0:32 >>= 3
+				mem32[stack + frame.v_ok] = a0:32
+				goto .drain_lp
+
+				.drain_shift:
+				t0:32 = mem32[stack + frame.pend_v]
+				if t0:32 >u 0 then
+					a1:32 = mem32[stack + frame.rd_v]
+					if a1:32 >u 0 then
+						addr_stack @a0, frame.tri_v
+						a1 <<= 6
+						a1 += a0
+						a2 := t0
+						a2 <<= 6
+						invoke core._copy
+					end
+				end
+				goto .wave_lp
+
+				.done:
+			end
+			ret
+		end
+
 	align 4
 	draw:
 		do
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, pstep: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gjob: GeomJob, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, count: u32, insts: u32, cur_inst: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, num_chunks: u32, inline_cnt: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -6033,20 +7047,23 @@ contract cpu_aot_cb
 					invoke _bind_draw_textures
 				end
 
-				// Translate VB and optional IB (saving remaining byte bounds for OOB-safe reads!)
+				// Translate VB and optional IB into GeomJob (saving remaining byte bounds for OOB-safe reads!)
+				mem64[stack + frame.gjob + GeomJob.cdev] = cdev
+				mem64[stack + frame.gjob + GeomJob.pipe] = pipe
+				mem64[stack + frame.gjob + GeomJob.desc] = desc
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.vb_va]
 				if a1 ~= 0 then
 					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_vb_va] = a1
 				end
 				invoke _va_to_host
-				mem64[stack + frame.vb_host] = r0
-				mem64[stack + frame.vb_rem] = r1
+				mem64[stack + frame.gjob + GeomJob.vb_host] = r0
+				mem64[stack + frame.gjob + GeomJob.vb_rem] = r1
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.ib_va]
 				invoke _va_to_host
-				mem64[stack + frame.ib_host] = r0
-				mem64[stack + frame.ib_rem] = r1
+				mem64[stack + frame.gjob + GeomJob.ib_host] = r0
+				mem64[stack + frame.gjob + GeomJob.ib_rem] = r1
 
 				t0:32 = mem32[desc + bt.Draw.vb_stride]
 				if t0:32 ~= 0 then
@@ -6054,7 +7071,7 @@ contract cpu_aot_cb
 				else
 					t0:32 = mem32[pipe + CpuPipeRec.vb_stride]
 				end
-				mem32[stack + frame.stride] = t0:32
+				mem32[stack + frame.gjob + GeomJob.stride] = t0:32
 				t0:32 = mem32[desc + bt.Draw.count]
 				mem32[stack + frame.count] = t0:32
 				t0:32 = mem32[desc + bt.Draw.instances]
@@ -6063,7 +7080,250 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.insts] = t0:32
 
-				// Setup VS CpuWaveCtx
+				// Fast multi-core parallel-geometry + 64x64 tile-binned path for TRI_LIST & TRI_STRIP!
+				t0:32 = mem32[pipe + CpuPipeRec.topology]
+				if t0:32 == bt.Topology.POINTS then
+					goto .pts_lines_path
+				end
+				if t0:32 == bt.Topology.LINES then
+					goto .pts_lines_path
+				end
+
+				// Compute total_prims & pstep for TRI_LIST or TRI_STRIP
+				a0:32 = mem32[stack + frame.count]
+				if t0:32 == bt.Topology.TRI_STRIP then
+					t1:32 = 1
+					if a0:32 <u 3 then
+						a1:32 = 0
+					else
+						a1:32 = a0:32
+						a1:32 -= 2
+					end
+				else
+					t1:32 = 3
+					if a0:32 <u 3 then
+						a1:32 = 0
+					else
+						a1 := a0
+						movi @a2, 0xAAAAAAAB
+						a1 *= a2
+						a1 >>= 33
+					end
+				end
+				if a1:32 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				mem32[stack + frame.gjob + GeomJob.pstep] = t1:32
+				mem32[stack + frame.gjob + GeomJob.total_prims] = a1:32
+
+				// Snapshot PassDrawState (pipe + fs_unifs + tex_descs) into CpuPassBin.states[state_id]
+				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.states_len]
+				mem32[stack + frame.gjob + GeomJob.state_id] = a2:32
+				a2:32 += 1
+				movi @t0, PassDrawState.SIZE
+				a2 *= t0
+				a0 := cdev
+				a0 += CpuDev.bin + CpuPassBin.states_ptr
+				a1 := cdev
+				a1 += CpuDev.bin + CpuPassBin.states_bytes
+				a3 = 1 // preserve existing pass draw states!
+				invoke _bin_grow
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				r0 += t1
+				mem64[r0 + PassDrawState.pipe] = pipe
+				a0 := r0
+				a0 += PassDrawState.fs_unifs
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.fs_unifs
+				a2 = 256
+				invoke core._copy
+				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				a0 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
+				a0 += t1
+				a0 += PassDrawState.tex_descs
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.tex_descs
+				a2 = 192
+				invoke core._copy
+				t0:32 = mem32[stack + frame.gjob + GeomJob.state_id]
+				t0:32 += 1
+				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
+
+				// Dispatch geometry per instance (parallel pool.parallel_for for >= 128 tris, inline zero-futex for small draws!)
+				t0:32 = 0
+				mem32[stack + frame.cur_inst] = t0:32
+				.tri_inst_lp:
+				t0:32 = mem32[stack + frame.cur_inst]
+				t1:32 = mem32[stack + frame.insts]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				mem32[stack + frame.gjob + GeomJob.cur_inst] = t0:32
+
+				a0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
+				a1:32 = mem32[cdev + CpuDev.wpool + pool.Pool.num_spawned]
+				if a0:32 >=u PARALLEL_TRI_THRESH then
+					if a1:32 ~= 0 then
+						// Parallel geometry: split into GEOM_CHUNK_TRIS (64-tri) chunks across ALL cores!
+						a2:32 = a0:32
+						a2:32 += GEOM_CHUNK_TRIS - 1
+						a2:32 >>= 6
+						mem32[stack + frame.num_chunks] = a2:32
+						t0:32 = GEOM_CHUNK_TRIS
+						mem32[stack + frame.gjob + GeomJob.chunk_sz] = t0:32
+
+						// Ensure chunk_tris holds num_chunks * 2 * GEOM_CHUNK_TRIS * 256 bytes
+						a0 := cdev
+						a0 += CpuDev.bin + CpuPassBin.chunk_tris
+						a1 := cdev
+						a1 += CpuDev.bin + CpuPassBin.chunk_tbytes
+						a2:32 = mem32[stack + frame.num_chunks]
+						a2 <<= 15 // * 128 * 256 = 32768 B per chunk
+						a3 = 0
+						invoke _bin_grow
+						if r0 == 0 then
+							r0 = bt.Status.OOM
+							goto .done
+						end
+						mem64[stack + frame.gjob + GeomJob.chunk_tris] = r0
+
+						// Ensure chunk_cnts holds num_chunks * 4 bytes
+						a0 := cdev
+						a0 += CpuDev.bin + CpuPassBin.chunk_cnts
+						a1 := cdev
+						a1 += CpuDev.bin + CpuPassBin.chunk_cbytes
+						a2:32 = mem32[stack + frame.num_chunks]
+						a2 <<= 2
+						a3 = 0
+						invoke _bin_grow
+						if r0 == 0 then
+							r0 = bt.Status.OOM
+							goto .done
+						end
+						mem64[stack + frame.gjob + GeomJob.chunk_cnts] = r0
+
+						// ONE parallel_for across all geometry chunks!
+						a0 := cdev
+						a0 += CpuDev.wpool
+						a1:32 = mem32[stack + frame.num_chunks]
+						addr.near @a2, _geom_chunk_task
+						addr_stack @a3, frame.gjob
+						invoke pool.parallel_for
+
+						// Sum surviving triangle count across chunks 0..num_chunks-1
+						a0 = mem64[stack + frame.gjob + GeomJob.chunk_cnts]
+						a1:32 = mem32[stack + frame.num_chunks]
+						t0:32 = 0 // surviving total
+						tri_i = 0
+						while tri_i:32 <u a1:32 do
+							t1:32 = mem32[a0 + tri_i * 4]
+							t0:32 += t1:32
+							tri_i += 1
+						end
+						if t0:32 ~= 0 then
+							// Grow bin.tris to hold existing tris_len + surviving total
+							a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+							a2:32 += t0:32
+							a2 <<= 8
+							a0 := cdev
+							a0 += CpuDev.bin + CpuPassBin.tris_ptr
+							a1 := cdev
+							a1 += CpuDev.bin + CpuPassBin.tris_bytes
+							a3 = 1 // preserve prior draws in this pass!
+							invoke _bin_grow
+							if r0 == 0 then
+								r0 = bt.Status.OOM
+								goto .done
+							end
+							// Compact non-empty chunks 0..num_chunks-1 in EXACT ascending order!
+							tri_i = 0
+							.cmp_lp:
+							t1:32 = mem32[stack + frame.num_chunks]
+							if tri_i:32 >=u t1:32 then
+								goto .tri_inst_nx
+							end
+							t0 = mem64[stack + frame.gjob + GeomJob.chunk_cnts]
+							a2:32 = mem32[t0 + tri_i * 4]
+							if a2:32 ~= 0 then
+								a0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+								t1:32 = a0:32
+								t1:32 += a2:32
+								mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t1:32
+								a0 <<= 8
+								t1 = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
+								a0 += t1
+								a1 := tri_i
+								a1 <<= 15 // * 128 * 256
+								t1 = mem64[stack + frame.gjob + GeomJob.chunk_tris]
+								a1 += t1
+								a2 <<= 8
+								invoke core._copy
+							end
+							tri_i += 1
+							goto .cmp_lp
+						end
+						goto .tri_inst_nx
+					end
+				end
+
+				// Inline zero-futex geometry path for small draws (< 128 tris) or single-core hosts!
+				a2:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
+				t0:32 <<= 1 // 2x worst case for near-plane clip split
+				a2:32 += t0:32
+				a2 <<= 8
+				a0 := cdev
+				a0 += CpuDev.bin + CpuPassBin.tris_ptr
+				a1 := cdev
+				a1 += CpuDev.bin + CpuPassBin.tris_bytes
+				a3 = 1
+				invoke _bin_grow
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t0 <<= 8
+				r0 += t0
+				mem64[stack + frame.gjob + GeomJob.chunk_tris] = r0
+				addr_stack @t0, frame.inline_cnt
+				mem64[stack + frame.gjob + GeomJob.chunk_cnts] = t0
+				t0:32 = mem32[stack + frame.gjob + GeomJob.total_prims]
+				mem32[stack + frame.gjob + GeomJob.chunk_sz] = t0:32
+				a0 = 0
+				a1 = 0
+				addr_stack @a2, frame.gjob
+				invoke _geom_chunk_task
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				t1:32 = mem32[stack + frame.inline_cnt]
+				t0:32 += t1:32
+				mem32[cdev + CpuDev.bin + CpuPassBin.tris_len] = t0:32
+
+				.tri_inst_nx:
+				t0:32 = mem32[stack + frame.cur_inst]
+				t0:32 += 1
+				mem32[stack + frame.cur_inst] = t0:32
+				goto .tri_inst_lp
+
+				// ---- POINTS / LINES path: flush pending triangles first to guarantee exact draw order! ----
+				.pts_lines_path:
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
+
+				// Setup VS CpuWaveCtx for POINTS / LINES
 				addr_stack @a0, frame.wctx
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
@@ -6089,12 +7349,11 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.ww] = t0:32
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
-				t0:32 <<= 2 // 16 for 4-wide, 32 for 8-wide
+				t0:32 <<= 2
 				mem32[stack + frame.ww_bytes] = t0:32
-				// Precompute hoisted SoA base pointers (sys_vals[9], sys_vals[21], vregs[4])
 				t1 := t0
 				t1 <<= 3
-				t1 += t0 // ww_bytes * 9
+				t1 += t0
 				addr_stack @a0, frame.sysv
 				a0 += t1
 				mem64[stack + frame.sys_pos_ptr] = a0
@@ -6103,58 +7362,30 @@ contract cpu_aot_cb
 				a0 := t0
 				a0 <<= 2
 				t1 += a0
-				t1 += t0 // ww_bytes * 21
+				t1 += t0
 				addr_stack @a0, frame.sysv
 				a0 += t1
 				mem64[stack + frame.sys_inst_ptr] = a0
 				t1 := t0
-				t1 <<= 2 // ww_bytes * 4
+				t1 <<= 2
 				addr_stack @a0, frame.vregs
 				a0 += t1
 				mem64[stack + frame.vreg4_ptr] = a0
 
-				// Compute vertices-per-primitive, index step & total vertex slots per instance
 				t0:32 = mem32[pipe + CpuPipeRec.topology]
 				a0:32 = mem32[stack + frame.count]
 				if t0:32 == bt.Topology.POINTS then
 					t0:32 = 1
 					t1:32 = 1
 					a1:32 = a0:32
-				elseif t0:32 == bt.Topology.LINES then
+				else
 					t0:32 = 2
 					t1:32 = 2
 					a1:32 = a0:32
 					a1:32 &= 0xFFFFFFFE
-				elseif t0:32 == bt.Topology.TRI_STRIP then
-					t0:32 = 3
-					t1:32 = 1
-					if a0:32 <u 3 then
-						a1:32 = 0
-					else
-						a1:32 = a0:32
-						a1:32 -= 2
-						a2:32 = a1:32
-						a1:32 += a2:32
-						a1:32 += a2:32
-					end
-				else
-					t0:32 = 3
-					t1:32 = 3
-					// floor(count / 3) * 3 without division if count < 3
-					if a0:32 <u 3 then
-						a1:32 = 0
-					else
-						a1 := a0
-						movi @a2, 0xAAAAAAAB
-						a1 *= a2
-						a1 >>= 33
-						a2 := a1
-						a1 += a2
-						a1 += a2
-					end
 				end
 				mem32[stack + frame.pverts] = t0:32
-				mem32[stack + frame.pstep] = t1:32
+				mem32[stack + frame.gjob + GeomJob.pstep] = t1:32
 				mem32[stack + frame.total_slots] = a1:32
 				if a1:32 == 0 then
 					r0 = bt.Status.OK
@@ -6214,15 +7445,15 @@ contract cpu_aot_cb
 						end
 					end
 				end
-				t0:32 = mem32[stack + frame.pstep]
+				t0:32 = mem32[stack + frame.gjob + GeomJob.pstep]
 				a2:32 *= t0:32
 				a1:32 += a2:32
 				a2:32 = mem32[desc + bt.Draw.first_vertex]
 				a1:32 += a2:32
-				t0 = mem64[stack + frame.ib_host]
+				t0 = mem64[stack + frame.gjob + GeomJob.ib_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[desc + bt.Draw.idx_type]
-					a2 = mem64[stack + frame.ib_rem]
+					a2 = mem64[stack + frame.gjob + GeomJob.ib_rem]
 					if t1:32 == bt.IndexType.U16 then
 						a3 := a1
 						a3 <<= 1
@@ -6244,14 +7475,14 @@ contract cpu_aot_cb
 					a1:32 += t1:32
 				end
 				// Vertex pointer = vb_host + vidx * stride (bounds-checked against vb_rem!)
-				t0 = mem64[stack + frame.vb_host]
+				t0 = mem64[stack + frame.gjob + GeomJob.vb_host]
 				if t0 ~= 0 then
-					t1:32 = mem32[stack + frame.stride]
+					t1:32 = mem32[stack + frame.gjob + GeomJob.stride]
 					a2 := a1
 					a2 *= t1
 					a3 := a2
 					a3 += t1
-					a1 = mem64[stack + frame.vb_rem]
+					a1 = mem64[stack + frame.gjob + GeomJob.vb_rem]
 					if a3 >u a1 then
 						goto .lane_oob
 					end
@@ -6475,10 +7706,8 @@ contract cpu_aot_cb
 					t0:32 = mem32[pipe + CpuPipeRec.topology]
 					if t0:32 == bt.Topology.POINTS then
 						invoke _raster_point
-					elseif t0:32 == bt.Topology.LINES then
-						invoke _raster_line
 					else
-						invoke _clip_and_raster_tri
+						invoke _raster_line
 					end
 				end
 				t1:32 = mem32[stack + frame.pverts]
@@ -6663,6 +7892,11 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.tris_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
 				// Check VAPOR injected copy fault
 				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t0:32 &= FAULT_COPY
