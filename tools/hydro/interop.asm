@@ -8382,11 +8382,25 @@ collect_hydro_exports:
                 goto .next
             end
 
-            t1:32 = mem32[s_np + defs.AstNode.flags]
-            t1 &= defs.NFLG_EXPORT
-            if t1 == 0 then
-                goto .next
-            end
+			t1:32 = mem32[s_np + defs.AstNode.flags]
+			t1 &= defs.NFLG_EXPORT
+			if t1 == 0 then
+				if t0 == defs.NK_FUNC_DECL then
+					t1:32 = mem32[s_np + defs.AstNode.flags]
+					t1 &= defs.NFLG_METHOD
+					if t1 == 0 then
+						a0:32 = mem32[s_np + defs.AstNode.d]
+						if a0 ~= 0 then
+							invoke sema.sym_ptr
+							s_sym := r0
+							a0 := s_sym
+							invoke _mangle_ns_sym
+							mem32[s_sym + defs.Sym.slot] = s_mod:32
+						end
+					end
+				end
+				goto .next
+			end
 
             if t0 == defs.NK_STRUCT_DECL then
                 goto .exp_type
@@ -9018,7 +9032,15 @@ load_hydro_import:
 					mem64[stack + frame.sv_scnt] = t0
 					a0 = mem64[stack + frame.sub_head]
 					invoke sema.resolve_imports
-					// Propagate transitive SFLG_FP_CLOBBERS from any module imported by this .hydro file
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.collect_decls
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.layout_structs
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.check_bodies
+					t0 = 0
+					mem64[state + defs.State.cur_fn_node] = t0
+					// Propagate transitive SFLG_FP_CLOBBERS from imported modules and extern "c" functions
 					s_ent = mem64[stack + frame.sv_scnt]
 					t1 = mem64[state + defs.State.sym_cnt]
 					while s_ent <u t1 do
@@ -9028,6 +9050,8 @@ load_hydro_import:
 						if t0 == defs.SYMK_IMPORT_FUNC then
 							goto .chk_tr_fp
 						elseif t0 == defs.SYMK_METHOD then
+							goto .chk_tr_fp
+						elseif t0 == defs.SYMK_FUNC then
 						.chk_tr_fp:
 							t0:32 = mem32[r0 + defs.Sym.flags]
 							t0 &= defs.SFLG_FP_CLOBBERS
@@ -9043,14 +9067,6 @@ load_hydro_import:
 						s_ent += 1
 						t1 = mem64[state + defs.State.sym_cnt]
 					end
-					a0 = mem64[stack + frame.sub_head]
-					invoke sema.collect_decls
-					a0 = mem64[stack + frame.sub_head]
-					invoke sema.layout_structs
-					a0 = mem64[stack + frame.sub_head]
-					invoke sema.check_bodies
-					t0 = 0
-					mem64[state + defs.State.cur_fn_node] = t0
 					a0 = mem64[stack + frame.sub_head]
 					a1 := s_mod
 					a2 := s_line

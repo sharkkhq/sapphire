@@ -3091,46 +3091,70 @@ func_decl:
                 addr.near @a1, m_exp_end
                 invoke expect_kw
                 // In interface-only direct .hydro imports, reclaim function body AST nodes (#69)
-                // EXCEPT tiny single-return exported leaf functions (<= 24 AST nodes) for cross-module leaf inlining!
+                // EXCEPT small loop-free, string-free functions (exported or private, <= 40 AST nodes,
+                // 0 or 1 return value) for cross-module inlining!
                 t0 = mem64[state + defs.State.import_depth]
                 if t0 ~= 0 then
                     t1 := s_flags
-                    t1 &= defs.NFLG_EXPORT
+                    t1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
                     if t1 ~= 0 then
-                        t1 := s_flags
-                        t1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
-                        if t1 == 0 then
-                            t1 = mem64[stack + frame.ret2]
-                            if t1 == 0 then
-                                t1 = mem64[state + defs.State.node_cnt]
-                                a0 = mem64[stack + frame.saved_nc]
-                                t1 -= a0
-                                if t1 <=u 24 then
-                                    a0 = mem64[stack + frame.body]
-                                    if a0 ~= 0 then
-                                        invoke node_ptr
-                                        a0:32 = mem32[r0 + defs.AstNode.a]
-                                        if a0 ~= 0 then
-                                            invoke node_ptr
-                                            t1:32 = mem32[r0 + defs.AstNode.next]
-                                            if t1 == 0 then
-                                                t1:32 = mem32[r0 + defs.AstNode.kind]
-                                                if t1 == defs.NK_RETURN then
-                                                    t1:32 = mem32[r0 + defs.AstNode.b]
-                                                    if t1 == 0 then
-                                                        t1:32 = mem32[r0 + defs.AstNode.a]
-                                                        if t1 ~= 0 then
-                                                            goto .imp_keep_leaf
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
+                        goto .imp_reclaim
                     end
+                    t1 = mem64[stack + frame.ret2]
+                    if t1 ~= 0 then
+                        goto .imp_reclaim
+                    end
+                    s_ptail = mem64[state + defs.State.node_cnt]
+                    s_nid = mem64[stack + frame.saved_nc]
+                    t1 := s_ptail
+                    t1 -= s_nid
+                    if t1 >u 40 then
+                        goto .imp_reclaim
+                    end
+                    t1 = mem64[stack + frame.body]
+                    if t1 == 0 then
+                        goto .imp_reclaim
+                    end
+                .imp_scan:
+                    if s_nid >=u s_ptail then
+                        goto .imp_keep_leaf
+                    end
+                    a0 := s_nid
+                    invoke node_ptr
+                    t1:32 = mem32[r0 + defs.AstNode.kind]
+                    if t1 == defs.NK_STR_LIT then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_WHILE then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_FOR_RANGE then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_CONST_FOR then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_MATCH then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_DEFER then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_RAW_ASM then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_ASM_PORTABLE then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_RECORD_LIT then
+                        goto .imp_reclaim
+                    end
+                    if t1 == defs.NK_LOCAL2 then
+                        goto .imp_reclaim
+                    end
+                    s_nid += 1
+                    goto .imp_scan
+                .imp_reclaim:
                     t0 = mem64[stack + frame.saved_nc]
                     mem64[state + defs.State.node_cnt] = t0
                     t0 = 0

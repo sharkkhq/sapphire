@@ -8706,6 +8706,13 @@ collect_types:
                             a0 := r0
                             invoke sym_ptr
                             mem32[r0 + defs.Sym.node_id] = s_cur:32
+							t0 = mem64[state + defs.State.import_depth]
+							if t0 == 0 then
+								t1:32 = mem32[r0 + defs.Sym.flags]
+								movi @t0, defs.SFLG_ROOT_MOD
+								t1 |= t0
+								mem32[r0 + defs.Sym.flags] = t1:32
+							end
                         end
                     end
                 end

@@ -622,6 +622,7 @@ SFLG_EVALUATING    = 8192  // cycle guard while evaluating const / laying out st
 SFLG_LAID_OUT      = 16384 // struct/union layout finalized (for on-demand layout)
 SFLG_PACKED        = 32768 // packed struct layout (align=1, no field/tail padding)
 SFLG_EMITTED       = 65536 // struct/union already emitted in topological codegen order
+SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation unit (import_depth == 0)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
