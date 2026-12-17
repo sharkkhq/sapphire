@@ -191,6 +191,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-hash-crc", "bash tests/test_std_hash_crc.sh", 2.5),
         Suite("test-std-hash-fast", "bash tests/test_std_hash_fast.sh", 2.5),
         Suite("test-std-hash-ext", "bash tests/test_std_hash_ext.sh", 3.0),
+        Suite("test-std-hash-perf", "bash tests/test_std_hash_perf.sh", 3.0),
         Suite("test-std-core-enc", "bash tests/test_std_core_enc.sh", 3.0),
         Suite("test-std-enc-ans", "bash tests/test_std_enc_ans.sh", 3.0),
         Suite("test-std-deflate-gemm", "bash tests/test_std_deflate_gemm.sh", 2.0),
