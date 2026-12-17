@@ -7614,18 +7614,24 @@ emit_vec_expr:
                 a1 := s_ctx
                 invoke try_static_vreg
                 if r0 ~= 0 then
-                    // Check if [s_dst, s_dst+lanes) overlaps [r1, r1+4)
+                    // Check if [s_dst, s_dst+lanes) overlaps [r1, r1+base_lanes)
+                    mem64[stack + frame.src] = r1
                     t0 := s_dst
                     t1 = mem64[stack + frame.lanes]
                     t0 += t1
                     if t0 <=u r1 then
-                        mem64[stack + frame.src] = r1
                         goto .ve_swz_go
                     end
-                    t0 := r1
-                    t0 += 4
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sh_type_lanes
+                    if r0 == 0 then
+                        r0 = 4
+                    end
+                    t0 = mem64[stack + frame.src]
+                    t0 += r0
                     if s_dst >=u t0 then
-                        mem64[stack + frame.src] = r1
                         goto .ve_swz_go
                     end
                 end

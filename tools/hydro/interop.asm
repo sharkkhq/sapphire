@@ -140,7 +140,7 @@ contract step_asm_cond
 end
 
 contract push_hydro_line
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
 	stack_net 0
 end
@@ -343,6 +343,12 @@ contract load_import
     stack_net 0
 end
 
+contract _mangle_ns_sym
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 contract collect_hydro_exports
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -494,6 +500,13 @@ s_r8_tok:         byte "r8", 0
 s_r9_tok:         byte "r9", 0
 s_r10_tok:        byte "r10", 0
 s_r11_tok:        byte "r11", 0
+s_ptr_ty:         byte "ptr", 0
+s_c_long_ty:      byte "c_long", 0
+s_c_ulong_ty:     byte "c_ulong", 0
+s_byte_ty:        byte "byte", 0
+s_word_ty:        byte "word", 0
+s_dword_ty:       byte "dword", 0
+s_qword_ty:       byte "qword", 0
 
 m_import_open:    byte "cannot open imported file", 0
 m_cyclic_import:  byte "cyclic .hydro import", 0
@@ -3381,18 +3394,19 @@ struct ScanOut, layout=c
 end
 assert ScanOut.SIZE == 64
 
-// push_hydro_line(out: arg0, ptr: arg1, end_p: arg2)
-// Appends a `// hydro: function` line slice (16B: ptr, end_p) to ScanOut.hlines.
+// push_hydro_line(out: arg0, ptr: arg1, end_p: arg2, line_no: arg3)
+// Appends a `// hydro: function` line slice (32B: ptr, end_p, line_no, 0) to ScanOut.hlines.
 align 4
 push_hydro_line:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let s_out @ abi.s0, s_ptr @ abi.s1, s_end @ abi.s2, s_new @ abi.s3, s_old @ abi.s4
+		let s_out @ abi.s0, s_ptr @ abi.s1, s_end @ abi.s2, s_ln @ abi.s3, s_old @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_out := a0
 			s_ptr := a1
 			s_end := a2
+			s_ln := a3
 			if s_out == 0 then
 				goto .ret
 			end
@@ -3407,31 +3421,31 @@ push_hydro_line:
 				s_old = mem64[s_out + ScanOut.hlines_ptr]
 				mem64[s_out + ScanOut.hlines_cap] = t1
 				a0 := t1
-				a0 <<= 4
+				a0 <<= 5
 				invoke sys.alloc
-				s_new := r0
-				if s_new == 0 then
+				if r0 == 0 then
 					goto .ret
 				end
 				if s_old ~= 0 then
 					t0 = mem64[s_out + ScanOut.hlines_cnt]
-					t0 <<= 4
-					a0 = 0
-					while a0 <u t0 do
-						t1 = mem64[s_old + a0]
-						mem64[s_new + a0] = t1
-						a0 += 8
+					t0 <<= 5
+					a1 = 0
+					while a1 <u t0 do
+						t1 = mem64[s_old + a1]
+						mem64[r0 + a1] = t1
+						a1 += 8
 					end
 				end
-				mem64[s_out + ScanOut.hlines_ptr] = s_new
+				mem64[s_out + ScanOut.hlines_ptr] = r0
 			end
 			t0 = mem64[s_out + ScanOut.hlines_cnt]
 			t1 := t0
-			t1 <<= 4
+			t1 <<= 5
 			a0 = mem64[s_out + ScanOut.hlines_ptr]
 			t1 += a0
 			mem64[t1] = s_ptr
 			mem64[t1 + 8] = s_end
+			mem64[t1 + 16] = s_ln
 			t0 += 1
 			mem64[s_out + ScanOut.hlines_cnt] = t0
 		.ret:
@@ -5573,6 +5587,81 @@ parse_asm_field_type:
             a1 = mem64[stack + frame.nlen]
             invoke sema.resolve_prim_name
             if r0 == 0 then
+                // Recognize Sapphire .asm primitive field type names
+                t0 = mem64[stack + frame.nlen]
+                if t0 == 3 then
+                    a0 := s_tmp
+                    a1 := t0
+                    addr.near @a2, s_ptr_ty
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        r0 = defs.TY_ID_U64
+                    end
+                elseif t0 == 4 then
+                    a0 := s_tmp
+                    a1 := t0
+                    addr.near @a2, s_byte_ty
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        r0 = defs.TY_ID_U8
+                    else
+                        a0 := s_tmp
+                        a1 = 4
+                        addr.near @a2, s_word_ty
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            r0 = defs.TY_ID_U16
+                        end
+                    end
+                elseif t0 == 5 then
+                    a0 := s_tmp
+                    a1 := t0
+                    addr.near @a2, s_dword_ty
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        r0 = defs.TY_ID_U32
+                    else
+                        a0 := s_tmp
+                        a1 = 5
+                        addr.near @a2, s_qword_ty
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            r0 = defs.TY_ID_U64
+                        end
+                    end
+                elseif t0 == 6 then
+                    a0 := s_tmp
+                    a1 := t0
+                    addr.near @a2, s_c_long_ty
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = mem64[state + defs.State.target_abi]
+                        if t0 == defs.ABI_WIN64_X64 then
+                            r0 = defs.TY_ID_I32
+                        elseif t0 == defs.ABI_WIN64_A64 then
+                            r0 = defs.TY_ID_I32
+                        else
+                            r0 = defs.TY_ID_I64
+                        end
+                    end
+                elseif t0 == 7 then
+                    a0 := s_tmp
+                    a1 := t0
+                    addr.near @a2, s_c_ulong_ty
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = mem64[state + defs.State.target_abi]
+                        if t0 == defs.ABI_WIN64_X64 then
+                            r0 = defs.TY_ID_U32
+                        elseif t0 == defs.ABI_WIN64_A64 then
+                            r0 = defs.TY_ID_U32
+                        else
+                            r0 = defs.TY_ID_U64
+                        end
+                    end
+                end
+            end
+            if r0 == 0 then
                 a0 := s_mod
                 a1 := s_tmp
                 a2 = mem64[stack + frame.nlen]
@@ -6447,7 +6536,7 @@ scan_asm_structs:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, line_no: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, reg_cond_base: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
@@ -6459,12 +6548,14 @@ scan_asm_structs:
             invoke alloc_asm_ctbl
             mem64[stack + frame.ctbl] = r0
             t0 = 0
+            mem64[stack + frame.line_no] = t0
             mem64[stack + frame.in_st] = t0
             mem64[stack + frame.blk_depth] = t0
             mem64[stack + frame.in_enum] = t0
             mem64[stack + frame.cur_st_sym] = t0
             mem64[stack + frame.in_blk_cmt] = t0
             mem64[stack + frame.cond_sp] = t0
+            mem64[stack + frame.reg_cond_base] = t0
             mem64[stack + frame.alias_head] = t0
             mem64[stack + frame.in_region] = t0
             mem64[stack + frame.is_packed] = t0
@@ -6479,6 +6570,9 @@ scan_asm_structs:
             if s_cur >=u s_end then
                 goto .ret
             end
+            t0 = mem64[stack + frame.line_no]
+            t0 += 1
+            mem64[stack + frame.line_no] = t0
             s_p := s_cur
             while s_cur <u s_end do
                 t0 = mem8[s_cur]
@@ -6601,6 +6695,7 @@ scan_asm_structs:
                             a1 = mem64[stack + frame.cmt_ptr]
                             a1 -= 2
                             a2 = mem64[stack + frame.cmt_end]
+                            a3 = mem64[stack + frame.line_no]
                             invoke push_hydro_line
                             goto .line_loop
                         end
@@ -7075,6 +7170,19 @@ scan_asm_structs:
                 invoke sys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.blk_depth]
+                    if t0 == 1 then
+                        t1 = mem64[stack + frame.in_region]
+                        if t1 ~= 0 then
+                            t0 = mem64[stack + frame.cond_sp]
+                            t1 = mem64[stack + frame.reg_cond_base]
+                            if t0 >u t1 then
+                                t0 -= 1
+                                mem64[stack + frame.cond_sp] = t0
+                                goto .line_loop
+                            end
+                            t0 = 1
+                        end
+                    end
                     if t0 ~= 0 then
                         t0 -= 1
                         mem64[stack + frame.blk_depth] = t0
@@ -7107,24 +7215,30 @@ scan_asm_structs:
             end
             t0 = mem64[stack + frame.blk_depth]
             if t0 == 0 then
-                // Ignore labels like `else:` (immediately followed by ':')
-                t1 = 0
-                if s_p <u s_lend then
-                    t0 = mem8[s_p]
-                    if t0 == ':' then
-                        t1 = 1
+                goto .try_asm_cond
+            elseif t0 == 1 then
+                t1 = mem64[stack + frame.in_region]
+                if t1 ~= 0 then
+                .try_asm_cond:
+                    // Ignore labels like `else:` (immediately followed by ':')
+                    t1 = 0
+                    if s_p <u s_lend then
+                        t0 = mem8[s_p]
+                        if t0 == ':' then
+                            t1 = 1
+                        end
                     end
-                end
-                if t1 == 0 then
-                    a0 = mem64[stack + frame.wstart]
-                    a1 = mem64[stack + frame.wlen]
-                    a2 := s_p
-                    a3 := s_lend
-                    addr_stack @a4, frame.cond_stk
-                    addr_stack @a5, frame.cond_sp
-                    invoke step_asm_cond
-                    if r0 ~= 0 then
-                        goto .line_loop
+                    if t1 == 0 then
+                        a0 = mem64[stack + frame.wstart]
+                        a1 = mem64[stack + frame.wlen]
+                        a2 := s_p
+                        a3 := s_lend
+                        addr_stack @a4, frame.cond_stk
+                        addr_stack @a5, frame.cond_sp
+                        invoke step_asm_cond
+                        if r0 ~= 0 then
+                            goto .line_loop
+                        end
                     end
                 end
             end
@@ -7150,6 +7264,8 @@ scan_asm_structs:
                         if r0 ~= 0 then
                             t1 = 1
                             mem64[stack + frame.in_region] = t1
+                            t1 = mem64[stack + frame.cond_sp]
+                            mem64[stack + frame.reg_cond_base] = t1
                             goto .inc_blk_depth
                         end
                     end
@@ -8162,6 +8278,65 @@ MOD_CACHE_INIT = 64
 // collect_hydro_exports(head_id: arg0, mod_sym_id: arg1, import_line: arg2)
 // Walks parsed & interface-checked .hydro AST declarations, extracting ONLY `export`-marked
 // symbols onto mod_sym_id.val while filtering private methods off exported structs/enums.
+// _mangle_ns_sym(sym_ptr: arg0)
+// If sym_ptr.slot refers to a SYMK_NAMESPACE, allocate `<ns>__<name>` in arena and update name_ptr/name_len.
+align 4
+_mangle_ns_sym:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_sym @ abi.s0, s_ns @ abi.s1, s_buf @ abi.s2, s_nlen @ abi.s3, s_ilen @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_sym := a0
+			a0:32 = mem32[s_sym + defs.Sym.slot]
+			if a0 == 0 then
+				goto .ret
+			end
+			invoke sema.sym_ptr
+			s_ns := r0
+			t0:32 = mem32[s_ns + defs.Sym.kind]
+			if t0 ~= defs.SYMK_NAMESPACE then
+				goto .ret
+			end
+			s_nlen = mem64[s_ns + defs.Sym.name_len]
+			s_ilen = mem64[s_sym + defs.Sym.name_len]
+			a0 := s_nlen
+			a0 += 2
+			a0 += s_ilen
+			invoke sys.alloc
+			s_buf := r0
+			if s_buf == 0 then
+				goto .ret
+			end
+			a0 = mem64[s_ns + defs.Sym.name_ptr]
+			t0 = 0
+			while t0 <u s_nlen do
+				t1 = mem8[a0 + t0]
+				mem8[s_buf + t0] = t1
+				t0 += 1
+			end
+			t1 = '_'
+			mem8[s_buf + s_nlen] = t1
+			t0 := s_nlen
+			t0 += 1
+			mem8[s_buf + t0] = t1
+			t0 += 1
+			a0 = mem64[s_sym + defs.Sym.name_ptr]
+			a1 = 0
+			while a1 <u s_ilen do
+				t1 = mem8[a0 + a1]
+				mem8[s_buf + t0] = t1
+				t0 += 1
+				a1 += 1
+			end
+			mem64[s_sym + defs.Sym.name_ptr] = s_buf
+			mem64[s_sym + defs.Sym.name_len] = t0
+		.ret:
+		end
+		ret
+	end
+
 collect_hydro_exports:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
@@ -8226,6 +8401,8 @@ collect_hydro_exports:
                 s_sym := r0
                 movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
+                a0 := s_sym
+                invoke _mangle_ns_sym
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 // Filter method list on s_sym.val to keep ONLY SFLG_EXPORT methods
                 t0 = mem64[s_sym + defs.Sym.val]
@@ -8303,6 +8480,8 @@ collect_hydro_exports:
                 s_sym := r0
                 movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
+                a0 := s_sym
+                invoke _mangle_ns_sym
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 a0 := s_mod
                 invoke sema.sym_ptr
@@ -8327,6 +8506,8 @@ collect_hydro_exports:
                 mem32[s_sym + defs.Sym.kind] = t0:32
                 movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
+                a0 := s_sym
+                invoke _mangle_ns_sym
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 t0:32 = mem32[s_sym + defs.Sym.flags]
                 t0 |= defs.SFLG_EXTERN_ASM
@@ -9502,14 +9683,14 @@ load_asm_import:
 			end
 			a1 = mem64[t1 + ScanOut.hlines_ptr]
 			t1 := t0
-			t1 <<= 4
+			t1 <<= 5
 			t1 += a1
 			t0 += 1
 			mem64[stack + frame.hidx] = t0
 			a0 = mem64[t1]
 			a1 = mem64[t1 + 8]
 			a2 := s_mod
-			a3 := s_line
+			a3 = mem64[t1 + 16]
 			invoke parse_hydro_line
 			goto .hline_loop
 		.hlines_done:

@@ -266,6 +266,12 @@ contract resolve_type
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract norm_const_val
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
 contract eval_const_expr
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
@@ -2075,8 +2081,18 @@ intern_array_type:
 				invoke type_ptr
 				mem32[r0 + defs.TypeDesc.elem] = s_elem:32
 				mem32[r0 + defs.TypeDesc.count] = s_cnt:32
+				a0 := s_elem
+				invoke type_ptr
+				t0:32 = mem32[r0 + defs.TypeDesc.kind]
+				t1:32 = mem32[r0 + defs.TypeDesc.size]
+				if t0 == defs.TY_STRUCT then
+					if t1 == 0 then
+						goto .skip_ht_ins
+					end
+				end
 				a0 := s_ht
 				invoke type_ht_insert
+			.skip_ht_ins:
 			end
 			r0 := s_ht
 		.ret:
@@ -3103,13 +3119,23 @@ resolve_type:
                     goto .store
                 end
                 // Ensure struct element is laid out before computing array byte size
+                // Skip if SFLG_EVALUATING is already set (pointer-to-array of self-struct);
+                // by-value array cycles are still caught in layout_one_struct.
                 a0 := s_res
                 invoke type_ptr
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
                 if t0 == defs.TY_STRUCT then
                     a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
                     if a0 ~= 0 then
-                        invoke layout_one_struct
+                        mem64[stack + frame.asym] = a0
+                        invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.flags]
+                        movi @a1, defs.SFLG_EVALUATING
+                        t0 &= a1
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.asym]
+                            invoke layout_one_struct
+                        end
                     end
                 end
                 a0:32 = mem32[s_np + defs.AstNode.b]
@@ -3146,6 +3172,57 @@ resolve_type:
         end
         ret
     end
+
+// norm_const_val(val: arg0, tid: arg1) -> val: ret0
+align 4
+norm_const_val:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_val @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_val := a0
+			if a1 == 0 then
+				r0 := s_val
+				goto .ret
+			end
+			if a1 == defs.TY_ID_ERROR then
+				r0 := s_val
+				goto .ret
+			end
+			a0 := a1
+			invoke type_ptr
+			t0:32 = mem32[r0 + defs.TypeDesc.kind]
+			t1:32 = mem32[r0 + defs.TypeDesc.size]
+			r0 := s_val
+			if t0 == defs.TY_BOOL then
+				if r0 ~= 0 then
+					r0 = 1
+				else
+					r0 = 0
+				end
+			elseif t0 == defs.TY_UINT then
+				if t1 == 1 then
+					r0 = zext8(r0)
+				elseif t1 == 2 then
+					r0 = zext16(r0)
+				elseif t1 == 4 then
+					movi @t0, 0xffffffff
+					r0 &= t0
+				end
+			elseif t0 == defs.TY_INT then
+				if t1 == 1 then
+					r0 = sext8(r0)
+				elseif t1 == 2 then
+					r0 = sext16(r0)
+				elseif t1 == 4 then
+					r0 = sext32(r0)
+				end
+			end
+		.ret:
+		end
+		ret
+	end
 
 // eval_const_expr(node_id: arg0) -> (val: ret0, ok: ret1)
 eval_const_expr:
@@ -3208,17 +3285,39 @@ eval_const_expr:
                                 t1 |= a1
                                 mem32[s_rval + defs.Sym.flags] = t1:32
                                 invoke parser.node_ptr
-                                a0:32 = mem32[r0 + defs.AstNode.b]
+                                s_lval := r0
+                                a0:32 = mem32[s_lval + defs.AstNode.b]
                                 invoke eval_const_expr
+                                s_kind := r1
+                                if s_kind ~= 0 then
+                                    s_nid := r0
+                                    a1:32 = mem32[s_rval + defs.Sym.type_id]
+                                    if a1 == 0 then
+                                        a0:32 = mem32[s_lval + defs.AstNode.a]
+                                        if a0 ~= 0 then
+                                            invoke resolve_type
+                                            a1 := r0
+                                        else
+                                            a1 = 0
+                                        end
+                                    end
+                                    if a1 ~= 0 then
+                                        a0 := s_nid
+                                        invoke norm_const_val
+                                        s_nid := r0
+                                    end
+                                    r0 := s_nid
+                                end
                                 t1:32 = mem32[s_rval + defs.Sym.flags]
                                 movi @t0, defs.SFLG_EVALUATING
                                 t0 = ~t0
                                 t1 &= t0
-                                if r1 ~= 0 then
+                                if s_kind ~= 0 then
                                     mem64[s_rval + defs.Sym.val] = r0
                                     t1 |= defs.SFLG_INIT
                                 end
                                 mem32[s_rval + defs.Sym.flags] = t1:32
+                                r1 := s_kind
                                 goto .ret
                             end
                         end
@@ -6884,6 +6983,9 @@ check_stmt:
                     mem32[s_np + defs.AstNode.type_id] = s_tid:32
                     invoke alloc_fn_slot
                     mem64[stack + frame.tmp3] = r0
+                    a0 := r0
+                    a0 >>= 6
+                    invoke flow_ensure_cap
                     a0 = mem64[stack + frame.tmp2]
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.type_id] = s_tid:32
@@ -9250,13 +9352,19 @@ layout_one_struct:
 			mem64[stack + frame.ftid] = r0      // field type_id
 			mem32[s_tmp + defs.AstNode.type_id] = r0:32
 
-			// Ensure by-value struct field is laid out (with cycle check) before reading size/align
+			// Ensure by-value struct field (including arrays of structs) is laid out (with cycle check) before reading size/align
 			if r0 ~= 0 then
 				if r0 ~= defs.TY_ID_ERROR then
 					a0 := r0
+				.chk_val_agg:
 					invoke type_ptr
 					t0:32 = mem32[r0 + defs.TypeDesc.kind]
-					if t0 == defs.TY_STRUCT then
+					if t0 == defs.TY_ARRAY then
+						a0:32 = mem32[r0 + defs.TypeDesc.elem]
+						if a0 ~= 0 then
+							goto .chk_val_agg
+						end
+					elseif t0 == defs.TY_STRUCT then
 						a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
 						if a0 ~= 0 then
 							invoke layout_one_struct
@@ -9567,6 +9675,7 @@ layout_structs:
                 mem64[stack + frame.fsize] = r0         // expr_tid
                 t0 = 0
                 mem64[stack + frame.off] = t0
+                mem64[stack + frame.falign] = t0
                 if s_tmp ~= 0 then
                     // Declared type present: verify compatibility
                     a0 := s_tmp
@@ -9642,6 +9751,9 @@ layout_structs:
                     // Non-float declared type: evaluate via eval_const_expr
                     a0:32 = mem32[s_np + defs.AstNode.b]
                     invoke eval_const_expr
+                    a0 := r0
+                    a1 := s_tmp
+                    invoke norm_const_val
                     mem64[stack + frame.off] = r0
                     goto .const_clear_eval
                 else
@@ -9654,6 +9766,9 @@ layout_structs:
                         s_tmp = defs.TY_ID_BOOL
                         a0:32 = mem32[s_np + defs.AstNode.b]
                         invoke eval_const_expr
+                        a0 := r0
+                        a1 := s_tmp
+                        invoke norm_const_val
                         mem64[stack + frame.off] = r0
                         goto .const_clear_eval
                     elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
@@ -9672,6 +9787,10 @@ layout_structs:
                             if s_tmp == defs.TY_ID_F32 then
                                 t0:32 = mem32[r0 + defs.AstNode.a]
                             else
+                                if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+                                    t0:32 = mem32[r0 + defs.AstNode.a]
+                                    mem64[stack + frame.falign] = t0
+                                end
                                 t0 = mem64[r0 + defs.AstNode.val]
                             end
                             mem64[stack + frame.off] = t0
@@ -9688,6 +9807,12 @@ layout_structs:
                                         movi @a0, 0x80000000
                                         t0 ^= a0
                                     else
+                                        if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+                                            t0:32 = mem32[r0 + defs.AstNode.a]
+                                            movi @a1, 0x80000000
+                                            t0 ^= a1
+                                            mem64[stack + frame.falign] = t0
+                                        end
                                         t0 = mem64[r0 + defs.AstNode.val]
                                         movi @a0, 0x8000000000000000
                                         t0 ^= a0
@@ -9725,6 +9850,9 @@ layout_structs:
                         s_tmp = mem64[stack + frame.fsize]
                         a0:32 = mem32[s_np + defs.AstNode.b]
                         invoke eval_const_expr
+                        a0 := r0
+                        a1 := s_tmp
+                        invoke norm_const_val
                         mem64[stack + frame.off] = r0
                     end
                 end
@@ -9738,6 +9866,10 @@ layout_structs:
                     mem32[r0 + defs.Sym.type_id] = s_tmp:32
                     t0 = mem64[stack + frame.off]
                     mem64[r0 + defs.Sym.val] = t0
+                    if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+                        t0 = mem64[stack + frame.falign]
+                        mem64[r0 + defs.Sym.aux] = t0
+                    end
                     t0:32 = mem32[r0 + defs.Sym.flags]
                     movi @a1, defs.SFLG_EVALUATING
                     a1 = ~a1

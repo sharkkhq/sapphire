@@ -319,8 +319,7 @@ range_ok:
 			// @loc sidx.hydro:141
 			if r_s0 >u r_s1 then
 				// @loc sidx.hydro:142
-				t0 = 0
-				r0 := t0
+				r0 = 0
 				goto .L1
 			end
 			// @loc sidx.hydro:144
@@ -328,13 +327,11 @@ range_ok:
 			t0 -= r_s0
 			if r_s2 >u t0 then
 				// @loc sidx.hydro:145
-				t0 = 0
-				r0 := t0
+				r0 = 0
 				goto .L1
 			end
 			// @loc sidx.hydro:147
-			t0 = 1
-			r0 := t0
+			r0 = 1
 			.L1:
 		end
 		ret
@@ -370,21 +367,18 @@ ranges_disjoint:
 			// @loc sidx.hydro:153
 			if r_s4 <=u r_s1 then
 				// @loc sidx.hydro:154
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L2
 			end
 			// @loc sidx.hydro:156
 			t0 = mem64[stack + frame.l5]
 			if t0 <=u r_s0 then
 				// @loc sidx.hydro:157
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L2
 			end
 			// @loc sidx.hydro:159
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L2:
 		end
 		ret
@@ -460,29 +454,25 @@ cmp_bytes:
 				// @loc sidx.hydro:175
 				if r_s3 ~= 0 then
 					// @loc sidx.hydro:176
-					t0 := r_s3
-					r0 := t0
+					r0 := r_s3
 					goto .L4
 				end
 			end
 			// @loc sidx.hydro:179
 			if r_s2 <u r_s0 then
 				// @loc sidx.hydro:180
-				t0 = 1
-				t0 = -t0
+				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L4
 			end
 			// @loc sidx.hydro:182
 			if r_s2 >u r_s0 then
 				// @loc sidx.hydro:183
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L4
 			end
 			// @loc sidx.hydro:185
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L4:
 		end
 		ret
@@ -509,8 +499,7 @@ pack_input_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
 				// @loc sidx.hydro:190
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L5
 			end
 			// @loc sidx.hydro:192
@@ -521,8 +510,7 @@ pack_input_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
 				// @loc sidx.hydro:193
-				t0 = 0
-				r0 := t0
+				r0 = 0
 				goto .L5
 			end
 			// @loc sidx.hydro:195
@@ -533,8 +521,7 @@ pack_input_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
 				// @loc sidx.hydro:196
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L5
 			end
 			// @loc sidx.hydro:198
@@ -545,8 +532,7 @@ pack_input_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
 				// @loc sidx.hydro:199
-				t0 = 0
-				r0 := t0
+				r0 = 0
 				goto .L5
 			end
 			// @loc sidx.hydro:201
@@ -600,8 +586,7 @@ sidx_entry_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
 				// @loc sidx.hydro:206
-				t0 = 1
-				r0 := t0
+				r0 = 1
 				goto .L6
 			end
 			// @loc sidx.hydro:208
@@ -612,8 +597,7 @@ sidx_entry_less:
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
 				// @loc sidx.hydro:209
-				t0 = 0
-				r0 := t0
+				r0 = 0
 				goto .L6
 			end
 			// @loc sidx.hydro:211
@@ -1190,12 +1174,7 @@ sidx_merge:
 			// @loc sidx.hydro:304
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			movi @t1, 4294967292
 			t0 &= t1
 			if t0 ~= 0 then
 				// @loc sidx.hydro:305
@@ -1232,13 +1211,11 @@ sidx_merge:
 			t0 = 8
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l2]
-			t1 = 7
-			t0 &= t1
+			t0 &= 7
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			t1 = 7
-			t0 &= t1
+			t0 &= 7
 			mem64[stack + frame.l4] = t0
 			// @loc sidx.hydro:315
 			t0 = mem64[stack + frame.l4]
@@ -1526,12 +1503,7 @@ sidx_merge:
 			// @loc sidx.hydro:358
 			addr_stack @t0, frame.l18
 			t0 = mem32[t0 + 24]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			movi @t1, 4294967294
 			t0 &= t1
 			if t0 ~= 0 then
 				// @loc sidx.hydro:359
@@ -1903,8 +1875,8 @@ sidx_merge:
 			// @loc sidx.hydro:429
 			addr_stack @t0, frame.l38
 			t0 = mem32[t0 + 20]
-			t1 = 1
-			t0 &= t1
+			t0 &= 1
+			t0:32 := t0:32
 			if t0 ~= 0 then
 				// @loc sidx.hydro:430
 				t0 = 1
@@ -2684,8 +2656,7 @@ sidx_merge:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc sidx.hydro:590
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L13:
 		end
 		ret
@@ -2869,12 +2840,7 @@ sidx_validate:
 			// @loc sidx.hydro:626
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			movi @t1, 4294967292
 			t0 &= t1
 			if t0 ~= 0 then
 				// @loc sidx.hydro:627
@@ -2997,8 +2963,7 @@ sidx_validate:
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 24]
-			t1 = 7
-			t0 &= t1
+			t0 &= 7
 			if t0 ~= 0 then
 				goto .L53
 			end
@@ -3029,8 +2994,7 @@ sidx_validate:
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
-			t1 = 7
-			t0 &= t1
+			t0 &= 7
 			if t0 ~= 0 then
 				goto .L55
 			end
@@ -3061,8 +3025,7 @@ sidx_validate:
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
-			t1 = 7
-			t0 &= t1
+			t0 &= 7
 			if t0 ~= 0 then
 				goto .L57
 			end
@@ -3256,12 +3219,7 @@ sidx_validate:
 			// @loc sidx.hydro:689
 			addr_stack @t0, frame.l17
 			t0 = mem32[t0 + 52]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			movi @t1, 4294967294
 			t0 &= t1
 			if t0 ~= 0 then
 				goto .L65
@@ -3539,8 +3497,7 @@ sidx_validate:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc sidx.hydro:745
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L41:
 		end
 		ret
@@ -3754,8 +3711,7 @@ sidx_find:
 					t0 := r0
 					mem64[stack + frame.l17] = t0
 					// @loc sidx.hydro:790
-					t0 = 0
-					r0 := t0
+					r0 = 0
 					goto .L73
 				end
 			end
@@ -3783,5 +3739,5 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=c8b905fa7a4fe0a3c924da815dce2cc6ec0cf6320aa2be865f62ea17f9a376ab
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=b57dfb04e9c8e9bf61a288cbae84f63d1ef717f515b832c67af1079a045d6457
 // @hydro-provenance-end

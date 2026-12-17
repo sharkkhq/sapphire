@@ -5904,7 +5904,15 @@ try_eval_int_const:
             kind = mem32[s_np + defs.AstNode.kind]
 
             if kind == defs.NK_INT_LIT then
-                r1 = mem64[s_np + defs.AstNode.val]
+                s_l = mem64[s_np + defs.AstNode.val]
+                a0 = mem32[s_np + defs.AstNode.type_id]
+                if a0 ~= 0 then
+                    invoke sema.type_ptr
+                    s_kind = mem32[r0 + defs.TypeDesc.kind]
+                    s_sz = mem32[r0 + defs.TypeDesc.size]
+                    goto .norm_ret
+                end
+                r1 := s_l
                 r0 = 1
                 goto .done
             end
@@ -8396,7 +8404,16 @@ fp_expr:
                     invoke sema.sym_ptr
                     kind:32 = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_CONST then
-                        a0 = mem64[r0 + defs.Sym.val]
+                        kind:32 = mem32[r0 + defs.Sym.type_id]
+                        if kind == defs.TY_ID_UNTYPED_FLOAT then
+                            if s_f32 ~= 0 then
+                                a0 = mem64[r0 + defs.Sym.aux]
+                            else
+                                a0 = mem64[r0 + defs.Sym.val]
+                            end
+                        else
+                            a0 = mem64[r0 + defs.Sym.val]
+                        end
                         invoke load_imm_t0
                         a0 := s_dst
                         addr.near @a1, s_at_t0
@@ -8489,7 +8506,16 @@ fp_expr:
                     invoke sema.sym_ptr
                     kind:32 = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_CONST then
-                        a0 = mem64[r0 + defs.Sym.val]
+                        kind:32 = mem32[r0 + defs.Sym.type_id]
+                        if kind == defs.TY_ID_UNTYPED_FLOAT then
+                            if s_f32 ~= 0 then
+                                a0 = mem64[r0 + defs.Sym.aux]
+                            else
+                                a0 = mem64[r0 + defs.Sym.val]
+                            end
+                        else
+                            a0 = mem64[r0 + defs.Sym.val]
+                        end
                         invoke load_imm_t0
                         a0 := s_dst
                         addr.near @a1, s_at_t0
@@ -10789,6 +10815,13 @@ expr:
                 kind = mem32[s_aux + defs.Sym.kind]
                 if kind == defs.SYMK_CONST then
                     a0 = mem64[s_aux + defs.Sym.val]
+                    kind = mem32[s_aux + defs.Sym.type_id]
+                    if kind == defs.TY_ID_UNTYPED_FLOAT then
+                        kind = mem32[s_np + defs.AstNode.type_id]
+                        if kind == defs.TY_ID_F32 then
+                            a0 = mem64[s_aux + defs.Sym.aux]
+                        end
+                    end
                     invoke load_imm_t0
                 elseif kind == defs.SYMK_PIN then
                     addr.near @a0, s_t0_eq_sp
@@ -10997,7 +11030,17 @@ expr:
                         invoke load_imm_t0
                         goto .done
                     elseif kind == defs.SYMK_CONST then
-                        a0 = mem64[s_np + defs.AstNode.val]
+                        kind = mem32[r0 + defs.Sym.type_id]
+                        if kind == defs.TY_ID_UNTYPED_FLOAT then
+                            kind = mem32[s_np + defs.AstNode.type_id]
+                            if kind == defs.TY_ID_F32 then
+                                a0 = mem64[r0 + defs.Sym.aux]
+                            else
+                                a0 = mem64[s_np + defs.AstNode.val]
+                            end
+                        else
+                            a0 = mem64[s_np + defs.AstNode.val]
+                        end
                         invoke load_imm_t0
                         goto .done
                     elseif kind == defs.SYMK_IMPORT_FUNC then
@@ -15037,14 +15080,12 @@ stmt:
                 addr.near @a0, s_colon_nl
                 invoke sys.out_cstr
 
-                // cond (direct inverted branch to .L<end>; elide unreachable exit on `while true`)
+                // cond (direct inverted branch to .L<end>; elide unreachable exit on constant-true `while`)
                 a0 = mem32[s_np + defs.AstNode.a]
-                invoke parser.node_ptr
-                kind = mem32[r0 + defs.AstNode.kind]
-                op = mem64[r0 + defs.AstNode.val]
-                if kind ~= defs.NK_BOOL_LIT then
+                invoke try_eval_int_const
+                if r0 == 0 then
                     goto .while_emit_cond
-                elseif op == 0 then
+                elseif r1 == 0 then
                 .while_emit_cond:
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
@@ -16396,6 +16437,14 @@ struct_decl:
                         if a0 ~= 0 then
                             invoke sema.sym_ptr
                             s_td := r0
+                            a0 = mem32[s_td + defs.Sym.slot]
+                            if a0 ~= 0 then
+                                invoke sema.sym_ptr
+                                a0 = mem32[r0 + defs.Sym.kind]
+                                if a0 == defs.SYMK_MODULE then
+                                    goto .sd_skip_dep
+                                end
+                            end
                             a1 = mem32[s_td + defs.Sym.node_id]
                             if a1 ~= 0 then
                                 a0 = mem32[s_td + defs.Sym.flags]
@@ -16406,6 +16455,7 @@ struct_decl:
                                     invoke struct_decl
                                 end
                             end
+                        .sd_skip_dep:
                         end
                     end
                 end
@@ -16655,10 +16705,13 @@ func_contract:
                     invoke sys.out_bytes
                     a0 = 46 // '.'
                     invoke sys.out_ch
+                    a1 = mem64[s_sym + defs.Sym.name_len]
+                    a0 = mem64[s_sym + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                else
+                    a0 := s_i
+                    invoke sym_name
                 end
-                a1 = mem64[s_sym + defs.Sym.name_len]
-                a0 = mem64[s_sym + defs.Sym.name_ptr]
-                invoke sys.out_bytes
                 a0 = 40 // '('
                 invoke sys.out_ch
 
@@ -20136,7 +20189,8 @@ emit_provenance:
 			addr_stack @t0, frame.root_dig
 			mem64[s_arr + defs.ProvEntry.hash_ptr] = t0
 
-			// Entries 1..mod_cache_cnt: transitive .hydro and .asm imports
+			// Entries 1..mod_cache_cnt: transitive .hydro and .asm imports (skip shadow-only probes)
+			s_cnt = 1
 			s_i = 0
 			s_j = mem64[state + defs.State.mod_cache_cnt]
 			while s_i <u s_j do
@@ -20144,6 +20198,11 @@ emit_provenance:
 				t0 <<= 6
 				s_cur = mem64[state + defs.State.mod_cache]
 				s_cur += t0
+				t1 = mem64[s_cur + defs.ModCacheEntry.hash_ptr]
+				if t1 == 0 then
+					s_i += 1
+					continue
+				end
 				a0 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
 				a1 = mem64[stack + frame.std_buf]
 				a2 = mem64[stack + frame.std_len]
@@ -20151,8 +20210,7 @@ emit_provenance:
 				a4 = mem64[stack + frame.root_dlen]
 				a5 = mem64[stack + frame.scratch]
 				invoke prov_canon_path
-				t0 := s_i
-				t0 += 1
+				t0 := s_cnt
 				t0 <<= 5
 				t0 += s_arr
 				mem64[t0 + defs.ProvEntry.path_ptr] = r0
@@ -20163,6 +20221,7 @@ emit_provenance:
 				mem64[t0 + defs.ProvEntry.packed_ver] = t1
 				t1 = mem64[s_cur + defs.ModCacheEntry.hash_ptr]
 				mem64[t0 + defs.ProvEntry.hash_ptr] = t1
+				s_cnt += 1
 				s_i += 1
 			end
 
