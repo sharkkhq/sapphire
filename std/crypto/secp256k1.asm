@@ -1785,6 +1785,12 @@ _point_to_affine:
 				a3 = mod_s
 				invoke _u256_mont_mul
 
+				addr_stack @a0, frame.zinv
+				a1 = 32
+				invoke ct.memzero
+				addr_stack @a0, frame.tmp
+				a1 = 32
+				invoke ct.memzero
 				rv = 1
 			end
 		end
@@ -2105,6 +2111,15 @@ pubkey:
 			addr_stack @a0, frame.k
 			a1 = 32
 			invoke ct.memzero
+			addr_stack @a0, frame.res_pt
+			a1 = SecpPoint.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.ax
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ay
+			a1 = 32
+			invoke ct.memzero
 			rv = ok_s
 		end
 		ret
@@ -2160,6 +2175,15 @@ pubkey_compressed:
 			addr_stack @a0, frame.k
 			a1 = 32
 			invoke ct.memzero
+			addr_stack @a0, frame.res_pt
+			a1 = SecpPoint.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.ax
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ay
+			a1 = 32
+			invoke ct.memzero
 			rv = ok_s
 		end
 		ret
@@ -2213,6 +2237,15 @@ shared_secret:
 			end
 
 			addr_stack @a0, frame.k
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.res_pt
+			a1 = SecpPoint.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.ax
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ay
 			a1 = 32
 			invoke ct.memzero
 			rv = ok_s
@@ -2369,7 +2402,25 @@ sign_k:
 			end
 
 			addr_stack @a0, frame.d
-			a1 = 64
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.k
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.z
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.r
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.sv
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.tmp
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.r_pt
+			a1 = SecpPoint.SIZE
 			invoke ct.memzero
 			rv = ok_s
 		end
@@ -2552,6 +2603,15 @@ schnorr_pubkey:
 			end
 
 			addr_stack @a0, frame.k
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.res_pt
+			a1 = SecpPoint.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.ax
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ay
 			a1 = 32
 			invoke ct.memzero
 			rv = ok_s
@@ -2778,12 +2838,42 @@ schnorr_sign:
 				end
 			end
 
-			// Scrub secret temporaries
+			// Scrub all secret temporaries, points, and SHA-256 hash context
 			addr_stack @a0, frame.d
-			a1 = 128
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.d_neg
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.k
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.k_neg
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ev
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.sv
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ax
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.ay
+			a1 = 32
 			invoke ct.memzero
 			addr_stack @a0, frame.t_buf
-			a1 = 64
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.h_buf
+			a1 = 32
+			invoke ct.memzero
+			addr_stack @a0, frame.r_pt
+			a1 = SecpPoint.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.hctx
+			a1 = s256.Sha256Ctx.SIZE
 			invoke ct.memzero
 
 			rv = ok_s

@@ -70,7 +70,7 @@ contract keccak_f1600
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 320
 	stack_net 0
 end
 
@@ -150,7 +150,7 @@ contract absorb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 448
 	stack_net 0
 end
 
@@ -159,7 +159,7 @@ contract squeeze
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 448
 	stack_net 0
 end
 
@@ -168,7 +168,7 @@ contract finish
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_max 512
 	stack_net 0
 end
 
@@ -176,7 +176,7 @@ contract _oneshot
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
+	stack_max 768
 	stack_net 0
 end
 
@@ -185,7 +185,7 @@ contract sha3_224
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 832
 	stack_net 0
 end
 
@@ -194,7 +194,7 @@ contract sha3_256
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 832
 	stack_net 0
 end
 
@@ -203,7 +203,7 @@ contract sha3_384
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 832
 	stack_net 0
 end
 
@@ -212,7 +212,7 @@ contract sha3_512
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 832
 	stack_net 0
 end
 
@@ -221,7 +221,7 @@ contract keccak_256
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 832
 	stack_net 0
 end
 
@@ -230,7 +230,7 @@ contract shake128
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
+	stack_max 768
 	stack_net 0
 end
 
@@ -239,7 +239,7 @@ contract shake256
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
+	stack_max 768
 	stack_net 0
 end
 
@@ -247,7 +247,7 @@ contract _absorb_left_encode
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 352
+	stack_max 544
 	stack_net 0
 end
 
@@ -255,7 +255,7 @@ contract _absorb_right_encode
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 352
+	stack_max 544
 	stack_net 0
 end
 
@@ -263,7 +263,7 @@ contract _kmac_core
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 704
+	stack_max 896
 	stack_net 0
 end
 
@@ -272,7 +272,7 @@ contract kmac128
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 960
 	stack_net 0
 end
 
@@ -281,7 +281,7 @@ contract kmac256
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 960
 	stack_net 0
 end
 
@@ -314,216 +314,388 @@ _kmac_n_encoded:
 keccak_f1600:
 	do
 		let st_in @ abi.arg0
-		let st @ abi.s0, rnd @ abi.s1, bc_p @ abi.s2, idx @ abi.s3, val @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let src @ abi.s0, dst @ abi.s1, rc_p @ abi.s2, rnd @ abi.s3, l4 @ abi.s4
+		let l0 @ abi.arg0, l1 @ abi.arg1, l2 @ abi.arg2, l3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bc: u64[5]), align 16
-			st := st_in
-			addr_stack @bc_p, frame.bc
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: u64[25], d: u64[5]), align 16
+			src := st_in
+			addr_stack @dst, frame.tmp
+			addr.near @rc_p, _keccak_rc
 
-			rnd = 0
-			while rnd <u 24 do
-				// --- Theta ---
-				idx = 0
-				while idx <u 5 do
-					a0 = mem64[st + idx * 8]
-					a1 = idx
-					a1 += 5
-					t0 = mem64[st + a1 * 8]
-					a0 ^= t0
-					a1 += 5
-					t0 = mem64[st + a1 * 8]
-					a0 ^= t0
-					a1 += 5
-					t0 = mem64[st + a1 * 8]
-					a0 ^= t0
-					a1 += 5
-					t0 = mem64[st + a1 * 8]
-					a0 ^= t0
-					mem64[bc_p + idx * 8] = a0
-					idx += 1
-				end
+			rnd = 24
+			while rnd ~= 0 do
+				// --- Unrolled Theta: compute C0..C4 in l0..l4, D0..D4 in frame.d ---
+				l0 = mem64[src + 0]
+				t0 = mem64[src + 40]
+				l0 ^= t0
+				t0 = mem64[src + 80]
+				l0 ^= t0
+				t0 = mem64[src + 120]
+				l0 ^= t0
+				t0 = mem64[src + 160]
+				l0 ^= t0
 
-				idx = 0
-				while idx <u 5 do
-					// d = bc[(idx + 4) % 5] ^ rol64(bc[(idx + 1) % 5], 1)
-					a0 = idx
-					a0 += 4
-					if a0 >=u 5 then
-						a0 -= 5
-					end
-					a1 = idx
-					a1 += 1
-					if a1 >=u 5 then
-						a1 -= 5
-					end
-					t0 = mem64[bc_p + a0 * 8]
-					t1 = mem64[bc_p + a1 * 8]
-					t1 = rol64(t1, 1)
-					t0 ^= t1
+				l1 = mem64[src + 8]
+				t0 = mem64[src + 48]
+				l1 ^= t0
+				t0 = mem64[src + 88]
+				l1 ^= t0
+				t0 = mem64[src + 128]
+				l1 ^= t0
+				t0 = mem64[src + 168]
+				l1 ^= t0
 
-					a2 = idx
-					while a2 <u 25 do
-						a3 = mem64[st + a2 * 8]
-						a3 ^= t0
-						mem64[st + a2 * 8] = a3
-						a2 += 5
-					end
-					idx += 1
-				end
+				l2 = mem64[src + 16]
+				t0 = mem64[src + 56]
+				l2 ^= t0
+				t0 = mem64[src + 96]
+				l2 ^= t0
+				t0 = mem64[src + 136]
+				l2 ^= t0
+				t0 = mem64[src + 176]
+				l2 ^= t0
 
-				// --- Rho & Pi (24 lanes unrolled with immediate rol64) ---
-				val = mem64[st + 8]
-				a2 = mem64[st + 80]
-				t0 = rol64(val, 1)
-				mem64[st + 80] = t0
-				val := a2
-				a2 = mem64[st + 56]
-				t0 = rol64(val, 3)
-				mem64[st + 56] = t0
-				val := a2
-				a2 = mem64[st + 88]
-				t0 = rol64(val, 6)
-				mem64[st + 88] = t0
-				val := a2
-				a2 = mem64[st + 136]
-				t0 = rol64(val, 10)
-				mem64[st + 136] = t0
-				val := a2
-				a2 = mem64[st + 144]
-				t0 = rol64(val, 15)
-				mem64[st + 144] = t0
-				val := a2
-				a2 = mem64[st + 24]
-				t0 = rol64(val, 21)
-				mem64[st + 24] = t0
-				val := a2
-				a2 = mem64[st + 40]
-				t0 = rol64(val, 28)
-				mem64[st + 40] = t0
-				val := a2
-				a2 = mem64[st + 128]
-				t0 = rol64(val, 36)
-				mem64[st + 128] = t0
-				val := a2
-				a2 = mem64[st + 64]
-				t0 = rol64(val, 45)
-				mem64[st + 64] = t0
-				val := a2
-				a2 = mem64[st + 168]
-				t0 = rol64(val, 55)
-				mem64[st + 168] = t0
-				val := a2
-				a2 = mem64[st + 192]
-				t0 = rol64(val, 2)
-				mem64[st + 192] = t0
-				val := a2
-				a2 = mem64[st + 32]
-				t0 = rol64(val, 14)
-				mem64[st + 32] = t0
-				val := a2
-				a2 = mem64[st + 120]
-				t0 = rol64(val, 27)
-				mem64[st + 120] = t0
-				val := a2
-				a2 = mem64[st + 184]
-				t0 = rol64(val, 41)
-				mem64[st + 184] = t0
-				val := a2
-				a2 = mem64[st + 152]
-				t0 = rol64(val, 56)
-				mem64[st + 152] = t0
-				val := a2
-				a2 = mem64[st + 104]
-				t0 = rol64(val, 8)
-				mem64[st + 104] = t0
-				val := a2
-				a2 = mem64[st + 96]
-				t0 = rol64(val, 25)
-				mem64[st + 96] = t0
-				val := a2
-				a2 = mem64[st + 16]
-				t0 = rol64(val, 43)
-				mem64[st + 16] = t0
-				val := a2
-				a2 = mem64[st + 160]
-				t0 = rol64(val, 62)
-				mem64[st + 160] = t0
-				val := a2
-				a2 = mem64[st + 112]
-				t0 = rol64(val, 18)
-				mem64[st + 112] = t0
-				val := a2
-				a2 = mem64[st + 176]
-				t0 = rol64(val, 39)
-				mem64[st + 176] = t0
-				val := a2
-				a2 = mem64[st + 72]
-				t0 = rol64(val, 61)
-				mem64[st + 72] = t0
-				val := a2
-				a2 = mem64[st + 48]
-				t0 = rol64(val, 20)
-				mem64[st + 48] = t0
-				val := a2
-				t0 = rol64(val, 44)
-				mem64[st + 8] = t0
+				l3 = mem64[src + 24]
+				t0 = mem64[src + 64]
+				l3 ^= t0
+				t0 = mem64[src + 104]
+				l3 ^= t0
+				t0 = mem64[src + 144]
+				l3 ^= t0
+				t0 = mem64[src + 184]
+				l3 ^= t0
 
-				// --- Chi ---
-				idx = 0
-				while idx <u 25 do
-					a0 = mem64[st + idx * 8]
-					mem64[bc_p + 0] = a0
-					a1 = idx
-					a1 += 1
-					a0 = mem64[st + a1 * 8]
-					mem64[bc_p + 8] = a0
-					a1 += 1
-					a0 = mem64[st + a1 * 8]
-					mem64[bc_p + 16] = a0
-					a1 += 1
-					a0 = mem64[st + a1 * 8]
-					mem64[bc_p + 24] = a0
-					a1 += 1
-					a0 = mem64[st + a1 * 8]
-					mem64[bc_p + 32] = a0
+				l4 = mem64[src + 32]
+				t0 = mem64[src + 72]
+				l4 ^= t0
+				t0 = mem64[src + 112]
+				l4 ^= t0
+				t0 = mem64[src + 152]
+				l4 ^= t0
+				t0 = mem64[src + 192]
+				l4 ^= t0
 
-					a0 = 0
-					while a0 <u 5 do
-						a1 = a0
-						a1 += 1
-						if a1 >=u 5 then
-							a1 -= 5
-						end
-						a2 = a0
-						a2 += 2
-						if a2 >=u 5 then
-							a2 -= 5
-						end
-						t0 = mem64[bc_p + a1 * 8]
-						t1 = -1
-						t0 ^= t1
-						t1 = mem64[bc_p + a2 * 8]
-						t0 &= t1
-						t1 = mem64[bc_p + a0 * 8]
-						t0 ^= t1
-						a3 = idx
-						a3 += a0
-						mem64[st + a3 * 8] = t0
-						a0 += 1
-					end
-					idx += 5
-				end
+				t0 = rol64(l1, 1)
+				t0 ^= l4
+				mem64[stack + frame.d + 0] = t0
 
-				// --- Iota ---
-				addr.near @a0, _keccak_rc
-				t0 = mem64[a0 + rnd * 8]
-				t1 = mem64[st]
-				t1 ^= t0
-				mem64[st] = t1
+				t0 = rol64(l2, 1)
+				t0 ^= l0
+				mem64[stack + frame.d + 8] = t0
 
-				rnd += 1
+				t0 = rol64(l3, 1)
+				t0 ^= l1
+				mem64[stack + frame.d + 16] = t0
+
+				t0 = rol64(l4, 1)
+				t0 ^= l2
+				mem64[stack + frame.d + 24] = t0
+
+				t0 = rol64(l0, 1)
+				t0 ^= l3
+				mem64[stack + frame.d + 32] = t0
+
+				// --- Fused Theta-XOR + Rho + Pi + Chi + Iota (Row Y=0) ---
+				l0 = mem64[src + 0]
+				t0 = mem64[stack + frame.d + 0]
+				l0 ^= t0
+
+				l1 = mem64[src + 48]
+				t0 = mem64[stack + frame.d + 8]
+				l1 ^= t0
+				l1 = rol64(l1, 44)
+
+				l2 = mem64[src + 96]
+				t0 = mem64[stack + frame.d + 16]
+				l2 ^= t0
+				l2 = rol64(l2, 43)
+
+				l3 = mem64[src + 144]
+				t0 = mem64[stack + frame.d + 24]
+				l3 ^= t0
+				l3 = rol64(l3, 21)
+
+				l4 = mem64[src + 192]
+				t0 = mem64[stack + frame.d + 32]
+				l4 ^= t0
+				l4 = rol64(l4, 14)
+
+				t0 := l1
+				t0 = ~t0
+				t0 &= l2
+				t0 ^= l0
+				t1 = mem64[rc_p]
+				t0 ^= t1
+				mem64[dst + 0] = t0
+
+				t0 := l2
+				t0 = ~t0
+				t0 &= l3
+				t0 ^= l1
+				mem64[dst + 8] = t0
+
+				t0 := l3
+				t0 = ~t0
+				t0 &= l4
+				t0 ^= l2
+				mem64[dst + 16] = t0
+
+				t0 := l4
+				t0 = ~t0
+				t0 &= l0
+				t0 ^= l3
+				mem64[dst + 24] = t0
+
+				t0 := l0
+				t0 = ~t0
+				t0 &= l1
+				t0 ^= l4
+				mem64[dst + 32] = t0
+
+				// --- Row Y=1 ---
+				l0 = mem64[src + 24]
+				t0 = mem64[stack + frame.d + 24]
+				l0 ^= t0
+				l0 = rol64(l0, 28)
+
+				l1 = mem64[src + 72]
+				t0 = mem64[stack + frame.d + 32]
+				l1 ^= t0
+				l1 = rol64(l1, 20)
+
+				l2 = mem64[src + 80]
+				t0 = mem64[stack + frame.d + 0]
+				l2 ^= t0
+				l2 = rol64(l2, 3)
+
+				l3 = mem64[src + 128]
+				t0 = mem64[stack + frame.d + 8]
+				l3 ^= t0
+				l3 = rol64(l3, 45)
+
+				l4 = mem64[src + 176]
+				t0 = mem64[stack + frame.d + 16]
+				l4 ^= t0
+				l4 = rol64(l4, 61)
+
+				t0 := l1
+				t0 = ~t0
+				t0 &= l2
+				t0 ^= l0
+				mem64[dst + 40] = t0
+
+				t0 := l2
+				t0 = ~t0
+				t0 &= l3
+				t0 ^= l1
+				mem64[dst + 48] = t0
+
+				t0 := l3
+				t0 = ~t0
+				t0 &= l4
+				t0 ^= l2
+				mem64[dst + 56] = t0
+
+				t0 := l4
+				t0 = ~t0
+				t0 &= l0
+				t0 ^= l3
+				mem64[dst + 64] = t0
+
+				t0 := l0
+				t0 = ~t0
+				t0 &= l1
+				t0 ^= l4
+				mem64[dst + 72] = t0
+
+				// --- Row Y=2 ---
+				l0 = mem64[src + 8]
+				t0 = mem64[stack + frame.d + 8]
+				l0 ^= t0
+				l0 = rol64(l0, 1)
+
+				l1 = mem64[src + 56]
+				t0 = mem64[stack + frame.d + 16]
+				l1 ^= t0
+				l1 = rol64(l1, 6)
+
+				l2 = mem64[src + 104]
+				t0 = mem64[stack + frame.d + 24]
+				l2 ^= t0
+				l2 = rol64(l2, 25)
+
+				l3 = mem64[src + 152]
+				t0 = mem64[stack + frame.d + 32]
+				l3 ^= t0
+				l3 = rol64(l3, 8)
+
+				l4 = mem64[src + 160]
+				t0 = mem64[stack + frame.d + 0]
+				l4 ^= t0
+				l4 = rol64(l4, 18)
+
+				t0 := l1
+				t0 = ~t0
+				t0 &= l2
+				t0 ^= l0
+				mem64[dst + 80] = t0
+
+				t0 := l2
+				t0 = ~t0
+				t0 &= l3
+				t0 ^= l1
+				mem64[dst + 88] = t0
+
+				t0 := l3
+				t0 = ~t0
+				t0 &= l4
+				t0 ^= l2
+				mem64[dst + 96] = t0
+
+				t0 := l4
+				t0 = ~t0
+				t0 &= l0
+				t0 ^= l3
+				mem64[dst + 104] = t0
+
+				t0 := l0
+				t0 = ~t0
+				t0 &= l1
+				t0 ^= l4
+				mem64[dst + 112] = t0
+
+				// --- Row Y=3 ---
+				l0 = mem64[src + 32]
+				t0 = mem64[stack + frame.d + 32]
+				l0 ^= t0
+				l0 = rol64(l0, 27)
+
+				l1 = mem64[src + 40]
+				t0 = mem64[stack + frame.d + 0]
+				l1 ^= t0
+				l1 = rol64(l1, 36)
+
+				l2 = mem64[src + 88]
+				t0 = mem64[stack + frame.d + 8]
+				l2 ^= t0
+				l2 = rol64(l2, 10)
+
+				l3 = mem64[src + 136]
+				t0 = mem64[stack + frame.d + 16]
+				l3 ^= t0
+				l3 = rol64(l3, 15)
+
+				l4 = mem64[src + 184]
+				t0 = mem64[stack + frame.d + 24]
+				l4 ^= t0
+				l4 = rol64(l4, 56)
+
+				t0 := l1
+				t0 = ~t0
+				t0 &= l2
+				t0 ^= l0
+				mem64[dst + 120] = t0
+
+				t0 := l2
+				t0 = ~t0
+				t0 &= l3
+				t0 ^= l1
+				mem64[dst + 128] = t0
+
+				t0 := l3
+				t0 = ~t0
+				t0 &= l4
+				t0 ^= l2
+				mem64[dst + 136] = t0
+
+				t0 := l4
+				t0 = ~t0
+				t0 &= l0
+				t0 ^= l3
+				mem64[dst + 144] = t0
+
+				t0 := l0
+				t0 = ~t0
+				t0 &= l1
+				t0 ^= l4
+				mem64[dst + 152] = t0
+
+				// --- Row Y=4 ---
+				l0 = mem64[src + 16]
+				t0 = mem64[stack + frame.d + 16]
+				l0 ^= t0
+				l0 = rol64(l0, 62)
+
+				l1 = mem64[src + 64]
+				t0 = mem64[stack + frame.d + 24]
+				l1 ^= t0
+				l1 = rol64(l1, 55)
+
+				l2 = mem64[src + 112]
+				t0 = mem64[stack + frame.d + 32]
+				l2 ^= t0
+				l2 = rol64(l2, 39)
+
+				l3 = mem64[src + 120]
+				t0 = mem64[stack + frame.d + 0]
+				l3 ^= t0
+				l3 = rol64(l3, 41)
+
+				l4 = mem64[src + 168]
+				t0 = mem64[stack + frame.d + 8]
+				l4 ^= t0
+				l4 = rol64(l4, 2)
+
+				t0 := l1
+				t0 = ~t0
+				t0 &= l2
+				t0 ^= l0
+				mem64[dst + 160] = t0
+
+				t0 := l2
+				t0 = ~t0
+				t0 &= l3
+				t0 ^= l1
+				mem64[dst + 168] = t0
+
+				t0 := l3
+				t0 = ~t0
+				t0 &= l4
+				t0 ^= l2
+				mem64[dst + 176] = t0
+
+				t0 := l4
+				t0 = ~t0
+				t0 &= l0
+				t0 ^= l3
+				mem64[dst + 184] = t0
+
+				t0 := l0
+				t0 = ~t0
+				t0 &= l1
+				t0 ^= l4
+				mem64[dst + 192] = t0
+
+				// Swap src <-> dst (24 is even, so final output lands in caller's state)
+				t0 := src
+				src := dst
+				dst := t0
+				rc_p += 8
+				rnd -= 1
+			end
+
+			// Scrub scratch locals (tmp[25] + d[5])
+			t0 = 0
+			mem64[stack + frame.d + 0] = t0
+			mem64[stack + frame.d + 8] = t0
+			mem64[stack + frame.d + 16] = t0
+			mem64[stack + frame.d + 24] = t0
+			mem64[stack + frame.d + 32] = t0
+			l0 = 0
+			while l0 <u 200 do
+				mem64[dst + l0] = t0
+				l0 += 8
 			end
 		end
 		ret
@@ -642,7 +814,7 @@ absorb:
 	do
 		let st_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
 		let st @ abi.s0, dp @ abi.s1, rem @ abi.s2, pos @ abi.s3, rate @ abi.s4
-		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
 
 		if st_in == 0 then
 			ret
@@ -661,6 +833,39 @@ absorb:
 			rate = mem32[st + Sha3State.rate]
 			pos = mem32[st + Sha3State.pos]
 
+			if pos ~= 0 then
+				while rem ~= 0 do
+					t0 = mem8[dp]
+					t1 = mem8[st + pos]
+					t1 ^= t0
+					mem8[st + pos] = t1
+					dp += 1
+					rem -= 1
+					pos += 1
+					if pos == rate then
+						a0 := st
+						invoke keccak_f1600
+						pos = 0
+						break
+					end
+				end
+			end
+
+			while rem >=u rate do
+				a1 = 0
+				while a1 <u rate do
+					t0 = mem64[dp + a1]
+					t1 = mem64[st + a1]
+					t1 ^= t0
+					mem64[st + a1] = t1
+					a1 += 8
+				end
+				dp += rate
+				rem -= rate
+				a0 := st
+				invoke keccak_f1600
+			end
+
 			while rem ~= 0 do
 				t0 = mem8[dp]
 				t1 = mem8[st + pos]
@@ -669,11 +874,6 @@ absorb:
 				dp += 1
 				rem -= 1
 				pos += 1
-				if pos == rate then
-					a0 := st
-					invoke keccak_f1600
-					pos = 0
-				end
 			end
 			mem32[st + Sha3State.pos] = pos
 		end
@@ -754,7 +954,7 @@ _oneshot:
 	do
 		let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2, spec_in @ abi.arg3
 		let st_p @ abi.s0, dp @ abi.s1, dlen @ abi.s2, op @ abi.s3, spec @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[Sha3State.SIZE]), align 16
 			dp := data_in
@@ -786,6 +986,14 @@ _oneshot:
 			a2 >>= 8
 			a2 &= 0x7F
 			invoke squeeze
+
+			// Scrub sponge state on stack
+			t0 = 0
+			a0 = 0
+			while a0 <u Sha3State.SIZE do
+				mem64[st_p + a0] = t0
+				a0 += 8
+			end
 		end
 		ret
 	end
@@ -851,7 +1059,7 @@ shake128:
 	do
 		let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2, olen_in @ abi.arg3
 		let st_p @ abi.s0, dp @ abi.s1, dlen @ abi.s2, op @ abi.s3, olen @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[Sha3State.SIZE]), align 16
 			dp := data_in
@@ -874,6 +1082,14 @@ shake128:
 			a1 := op
 			a2 := olen
 			invoke squeeze
+
+			// Scrub sponge state on stack
+			t0 = 0
+			a0 = 0
+			while a0 <u Sha3State.SIZE do
+				mem64[st_p + a0] = t0
+				a0 += 8
+			end
 		end
 		ret
 	end
@@ -884,7 +1100,7 @@ shake256:
 	do
 		let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2, olen_in @ abi.arg3
 		let st_p @ abi.s0, dp @ abi.s1, dlen @ abi.s2, op @ abi.s3, olen @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[Sha3State.SIZE]), align 16
 			dp := data_in
@@ -907,6 +1123,14 @@ shake256:
 			a1 := op
 			a2 := olen
 			invoke squeeze
+
+			// Scrub sponge state on stack
+			t0 = 0
+			a0 = 0
+			while a0 <u Sha3State.SIZE do
+				mem64[st_p + a0] = t0
+				a0 += 8
+			end
 		end
 		ret
 	end
@@ -1082,6 +1306,14 @@ _kmac_core:
 			a1 = mem64[kp + KmacParams.out]
 			a2 = mem64[kp + KmacParams.out_len]
 			invoke squeeze
+
+			// Scrub sponge state on stack
+			t0 = 0
+			a0 = 0
+			while a0 <u Sha3State.SIZE do
+				mem64[st_p + a0] = t0
+				a0 += 8
+			end
 		end
 		ret
 	end

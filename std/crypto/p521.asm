@@ -2119,6 +2119,10 @@ _point_to_affine:
 				a3 = mod_s
 				invoke _u521_mont_mul
 
+				addr_stack @a0, frame.zinv
+				invoke _u521_zero
+				addr_stack @a0, frame.tmp
+				invoke _u521_zero
 				rv = 1
 			end
 		end
@@ -2180,6 +2184,18 @@ pubkey:
 
 			addr_stack @a0, frame.k
 			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			a0 += 72
+			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			a0 += 144
+			invoke _u521_zero
+			addr_stack @a0, frame.ax
+			invoke _u521_zero
+			addr_stack @a0, frame.ay
+			invoke _u521_zero
 			rv = ok_s
 		end
 		ret
@@ -2231,6 +2247,18 @@ shared_secret:
 			end
 
 			addr_stack @a0, frame.k
+			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			a0 += 72
+			invoke _u521_zero
+			addr_stack @a0, frame.res_pt
+			a0 += 144
+			invoke _u521_zero
+			addr_stack @a0, frame.ax
+			invoke _u521_zero
+			addr_stack @a0, frame.ay
 			invoke _u521_zero
 			rv = ok_s
 		end
@@ -2385,6 +2413,22 @@ sign_k:
 			addr_stack @a0, frame.d
 			invoke _u521_zero
 			addr_stack @a0, frame.k
+			invoke _u521_zero
+			addr_stack @a0, frame.z
+			invoke _u521_zero
+			addr_stack @a0, frame.r
+			invoke _u521_zero
+			addr_stack @a0, frame.sv
+			invoke _u521_zero
+			addr_stack @a0, frame.tmp
+			invoke _u521_zero
+			addr_stack @a0, frame.r_pt
+			invoke _u521_zero
+			addr_stack @a0, frame.r_pt
+			a0 += 72
+			invoke _u521_zero
+			addr_stack @a0, frame.r_pt
+			a0 += 144
 			invoke _u521_zero
 			rv = ok_s
 		end

@@ -772,6 +772,11 @@ encrypt_block:
 			t1 = mem32[a0 + 12]
 			t0:32 ^= t1:32
 			mem32[out_s + 12] = t0:32
+
+			// Scrub block state on stack
+			t0 = 0
+			mem64[st_p + 0] = t0
+			mem64[st_p + 8] = t0
 		end
 		ret
 	end
@@ -942,6 +947,11 @@ decrypt_block:
 			mem32[out_s + 8] = r_2:32
 			r_3 = mem32[st_p + 12]
 			mem32[out_s + 12] = r_3:32
+
+			// Scrub block state on stack
+			t0 = 0
+			mem64[st_p + 0] = t0
+			mem64[st_p + 8] = t0
 		end
 		ret
 	end

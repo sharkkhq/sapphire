@@ -307,6 +307,14 @@ _salsa20_8:
 				mem32[blk + i0 * 4] = t0
 				i0 += 1
 			end
+
+			// Scrub stack state z (64 bytes)
+			t0 = 0
+			i0 = 0
+			while i0 <u 64 do
+				mem64[z_p + i0] = t0
+				i0 += 8
+			end
 		end
 		ret
 	end
@@ -402,7 +410,7 @@ derive:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pb: pbkdf2.Pbkdf2Params, n_s: u64, r_s: u64, p_s: u64, blk_sz: u64, t64_p: u64, p_idx: u64, k_idx: u64, b_cur: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pb: pbkdf2.Pbkdf2Params, n_s: u64, r_s: u64, p_s: u64, blk_sz: u64, work_sz: u64, t64_p: u64, p_idx: u64, k_idx: u64, b_cur: u64), align 16
 			params = p_in
 
 			// Basic pointer / length checks
@@ -450,6 +458,7 @@ derive:
 				res = 0
 				goto .fail
 			end
+			mem64[stack + frame.work_sz] = res
 			t0 = mem64[params + ScryptParams.work_len]
 			if t0 <u res then
 				res = 0
@@ -507,7 +516,7 @@ derive:
 			invoke pbkdf2.derive_sha256
 			if res == 0 then
 				res = 0
-				goto .fail
+				goto .zero_work
 			end
 
 			// Step 2: For p_idx = 0 .. p - 1: SMix(B[p_idx], r, N, V, X, Y, T)
@@ -644,27 +653,14 @@ derive:
 			mem64[a0 + pbkdf2.Pbkdf2Params.out_len] = t0
 			invoke pbkdf2.derive_sha256
 
-			// Zero B, X, Y, T scratch buffers (keep res in a0? Save res across zeroing!)
+			// Zero ENTIRE work[0 .. work_sz) buffer (B, V, X, Y, T) before returning
+		.zero_work:
 			a2 = res
 			t0 = 0
-			t1 = mem64[stack + frame.p_s]
-			a0 = mem64[stack + frame.blk_sz]
-			t1 *= a0
+			t1 = mem64[stack + frame.work_sz]
 			a1 = 0
 			while t0 <u t1 do
 				mem64[b_base + t0] = a1
-				t0 += 8
-			end
-			t0 = 0
-			while t0 <u a0 do
-				mem64[x_p + t0] = a1
-				mem64[y_p + t0] = a1
-				t0 += 8
-			end
-			a0 = mem64[stack + frame.t64_p]
-			t0 = 0
-			while t0 <u 64 do
-				mem64[a0 + t0] = a1
 				t0 += 8
 			end
 			res = a2

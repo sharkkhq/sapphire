@@ -133,7 +133,7 @@ _permute:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_p: u64, rnd: u64, c0: u64, c1: u64, c2: u64, c3: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_p: u64, rnd: u64), align 16
 			mem64[stack + frame.st_p] = st_in
 			mem64[stack + frame.rnd] = r_in
 
@@ -150,7 +150,7 @@ _permute:
 				a1 = mem8[a0 + a2]
 				lane2 ^= a1
 
-				// Substitution layer (5-bit bitsliced S-box)
+				// Substitution layer (5-bit bitsliced S-box, zero stack spills)
 				lane0 ^= lane4
 				lane4 ^= lane3
 				lane2 ^= lane1
@@ -158,35 +158,27 @@ _permute:
 				a0 = -1
 				a0 ^= lane0
 				a0 &= lane1
-				mem64[stack + frame.c0] = a0
 
 				a1 = -1
 				a1 ^= lane1
 				a1 &= lane2
-				mem64[stack + frame.c1] = a1
 
 				a3 = -1
 				a3 ^= lane2
 				a3 &= lane3
-				mem64[stack + frame.c2] = a3
 
 				t0 = -1
 				t0 ^= lane3
 				t0 &= lane4
-				mem64[stack + frame.c3] = t0
 
 				t1 = -1
 				t1 ^= lane4
 				t1 &= lane0
 
-				a1 = mem64[stack + frame.c1]
 				lane0 ^= a1
-				a3 = mem64[stack + frame.c2]
 				lane1 ^= a3
-				t0 = mem64[stack + frame.c3]
 				lane2 ^= t0
 				lane3 ^= t1
-				a0 = mem64[stack + frame.c0]
 				lane4 ^= a0
 
 				lane1 ^= lane0
@@ -722,6 +714,11 @@ _sponge_hash:
 				mem8[op + a0] = t0
 				a0 += 1
 			end
+
+			// Scrub sponge state on stack
+			a0 := st_p
+			a1 = 40
+			invoke ct.memzero
 		end
 		ret
 	end

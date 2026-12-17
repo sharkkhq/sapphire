@@ -5,10 +5,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Constants ----
 CHACHA20_KEY_SIZE   = 32
 CHACHA20_NONCE_SIZE = 12
@@ -327,6 +323,15 @@ block:
 				mem32[out_s + cnt] = t0:32
 				cnt += 4
 			end
+
+			// Scrub init_st and work_st on stack
+			t0 = 0
+			cnt = 0
+			while cnt <u 64 do
+				mem64[init_p + cnt] = t0
+				mem64[work_p + cnt] = t0
+				cnt += 8
+			end
 		end
 		ret
 	end
@@ -380,6 +385,15 @@ stream_xor:
 				t0 -= a1
 				mem64[stack + frame.rem_s] = t0
 				a1 = t0
+			end
+
+			// Scrub keystream block on stack
+			t0 = 0
+			addr_stack @a3, frame.blk
+			a2 = 0
+			while a2 <u 64 do
+				mem64[a3 + a2] = t0
+				a2 += 8
 			end
 		end
 		ret
@@ -692,6 +706,14 @@ poly1305_block:
 			mem64[st + 16] = ah2
 			mem64[st + 24] = ah3
 			mem64[st + 32] = ah4
+
+			// Scrub intermediate products on stack
+			a0 = 0
+			mem64[stack + frame.d0] = a0
+			mem64[stack + frame.d1] = a0
+			mem64[stack + frame.d2] = a0
+			mem64[stack + frame.d3] = a0
+			mem64[stack + frame.d4] = a0
 		end
 		ret
 	end
@@ -733,6 +755,9 @@ poly1305_update_padded:
 				addr_stack @a1, frame.tmp
 				movi @a2, 0x01000000
 				invoke poly1305_block
+				t0 = 0
+				mem64[stack + frame.tmp] = t0
+				mem64[stack + frame.tmp + 8] = t0
 			end
 		end
 		ret
@@ -945,6 +970,17 @@ mac:
 			addr_stack @a0, frame.pst
 			a1 = tag_s
 			invoke poly1305_finish
+
+			// Scrub Poly1305 state and partial block buffer on stack
+			t0 = 0
+			addr_stack @a0, frame.pst
+			a1 = 0
+			while a1 <u Poly1305State.SIZE do
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
+			mem64[stack + frame.tmp] = t0
+			mem64[stack + frame.tmp + 8] = t0
 		end
 		ret
 	end
@@ -1013,12 +1049,20 @@ seal:
 			a1 = mem64[p + AeadParams.tag]
 			invoke poly1305_finish
 
-			// Scrub one-time key material on stack
+			// Scrub one-time key material (all 64B) and Poly1305 state on stack
 			t0 = 0
-			mem64[stack + frame.otk] = t0
-			mem64[stack + frame.otk + 8] = t0
-			mem64[stack + frame.otk + 16] = t0
-			mem64[stack + frame.otk + 24] = t0
+			addr_stack @a0, frame.otk
+			a1 = 0
+			while a1 <u 64 do
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
+			addr_stack @a0, frame.pst
+			a1 = 0
+			while a1 <u Poly1305State.SIZE do
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
 
 			rv = 1
 		end
@@ -1071,12 +1115,20 @@ open:
 			addr_stack @a1, frame.calc_tag
 			invoke poly1305_finish
 
-			// Scrub one-time key material on stack
+			// Scrub one-time key material (all 64B) and Poly1305 state on stack
 			t0 = 0
-			mem64[stack + frame.otk] = t0
-			mem64[stack + frame.otk + 8] = t0
-			mem64[stack + frame.otk + 16] = t0
-			mem64[stack + frame.otk + 24] = t0
+			addr_stack @a0, frame.otk
+			a1 = 0
+			while a1 <u 64 do
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
+			addr_stack @a0, frame.pst
+			a1 = 0
+			while a1 <u Poly1305State.SIZE do
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
 
 			// 3. Constant-time tag comparison (OR-accumulator over all 16 bytes, no early exit)
 			a1 = mem64[p + AeadParams.tag]
@@ -1090,6 +1142,11 @@ open:
 				a3 |= t0
 				a0 += 1
 			end
+
+			// Scrub computed tag on stack
+			t0 = 0
+			mem64[stack + frame.calc_tag] = t0
+			mem64[stack + frame.calc_tag + 8] = t0
 
 			// 4. On mismatch, zero dst[0..len) and return 0; on match, decrypt src -> dst and return 1
 			if a3 ~= 0 then

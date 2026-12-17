@@ -301,7 +301,7 @@ contract _dom4_init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 448
+	stack_max 640
 	stack_net 0
 end
 
@@ -2228,6 +2228,9 @@ x448_shared_secret:
 			addr_stack @a0, frame.k
 			a1 = 840
 			invoke ct.memzero
+			t0 = 0
+			mem64[stack + frame.cur_w] = t0
+			mem64[stack + frame.kt_s] = t0
 
 			rv = swap_s
 		end
@@ -2299,6 +2302,9 @@ ed448_pubkey:
 
 			addr_stack @a0, frame.h114
 			a1 = 114
+			invoke ct.memzero
+			addr_stack @a0, frame.res_pt
+			a1 = Ed448Point.SIZE
 			invoke ct.memzero
 		end
 		ret
@@ -2444,6 +2450,12 @@ ed448_sign:
 			invoke ct.memzero
 			addr_stack @a0, frame.r_sc
 			a1 = 168
+			invoke ct.memzero
+			addr_stack @a0, frame.r_pt
+			a1 = Ed448Point.SIZE
+			invoke ct.memzero
+			addr_stack @a0, frame.st
+			a1 = sha3.Sha3State.SIZE
 			invoke ct.memzero
 
 			rv = ok_s

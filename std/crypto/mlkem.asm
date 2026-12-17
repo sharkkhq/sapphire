@@ -174,7 +174,7 @@ contract _sample_ntt
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs none
 	clobbers abi.volatile_gp, flags
-	stack_max 448
+	stack_max 640
 	stack_net 0
 end
 
@@ -182,7 +182,7 @@ contract _sample_cbd
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs none
 	clobbers abi.volatile_gp, flags
-	stack_max 704
+	stack_max 960
 	stack_net 0
 end
 
@@ -190,7 +190,7 @@ contract _kpke_encrypt
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 896
+	stack_max 1152
 	stack_net 0
 end
 
@@ -243,7 +243,7 @@ contract keygen_derand
 	inputs abi.arg0
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 896
+	stack_max 1152
 	stack_net 0
 end
 
@@ -252,7 +252,7 @@ contract encaps_derand
 	inputs abi.arg0
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 1280
 	stack_net 0
 end
 
@@ -261,7 +261,7 @@ contract decaps
 	inputs abi.arg0
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 1088
+	stack_max 1344
 	stack_net 0
 end
 
