@@ -1,0 +1,799 @@
+// tools/formats/sidx.hydro — SIDX Multi-Tier Overlay VFS Index (Merger, Validator & Lookup)
+// Pure freestanding (ptr, len) implementation: zero OS syscalls, zero heap allocations.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/hash/crc32c.asm" as crc32c
+import "std/crypto/blake3.asm" as blake3
+import "std/storage/spk.asm" as spk
+
+// ---- Wire Constants ----
+export const SIDX_MAGIC:              u32 = 0x58444953 // "SIDX" LE
+export const SIDX_VERSION:            u16 = 1
+
+// SidxHeader.flags
+export const SIDX_F_ALLOW_MODS:       u32 = 1
+export const SIDX_F_VERIFY_PACKS:     u32 = 2
+export const SIDX_F_KNOWN_MASK:       u32 = 3
+
+// SidxPackRef.flags
+export const SIDX_PACK_F_OPTIONAL:    u32 = 1
+export const SIDX_PACK_F_KNOWN_MASK:  u32 = 1
+
+// ---- On-Disk Binary Structures (little-endian, layout=c) ----
+
+export struct SidxHeader
+    magic:          u32     // +0x00: SIDX_MAGIC ("SIDX")
+    format_version: u16     // +0x04: 1
+    page_shift:     u8      // +0x06: [12..16]
+    reserved0:      u8      // +0x07: must be 0
+    flags:          u32     // +0x08: SIDX_F_*
+    pack_count:     u32     // +0x0C: number of mounted .spk archives
+    entry_count:    u64     // +0x10: number of merged sorted SidxEntry records
+    packs_off:      u64     // +0x18: file offset >= (1 << page_shift), 8-byte aligned
+    entries_off:    u64     // +0x20: file offset to SidxEntry[entry_count], 8-byte aligned
+    strings_off:    u64     // +0x28: file offset to UTF-8 string pool, 8-byte aligned
+    strings_bytes:  u64     // +0x30: exact byte length of string pool
+    file_bytes:     u64     // +0x38: exact total .sidx file length
+    index_blake3:   [32]u8  // +0x40: BLAKE3-256 over [0x00..0x40) || [packs_off..file_bytes)
+    reserved1:      [24]u8  // +0x60: must be 0
+    header_crc32c:  u32     // +0x78: Castagnoli CRC32C over [0x00..0x78)
+    reserved2:      u32     // +0x7C: must be 0
+end
+const assert(sizeof(SidxHeader) == 128)
+const assert(offsetof(SidxHeader, flags) == 8)
+const assert(offsetof(SidxHeader, entry_count) == 16)
+const assert(offsetof(SidxHeader, packs_off) == 24)
+const assert(offsetof(SidxHeader, entries_off) == 32)
+const assert(offsetof(SidxHeader, strings_off) == 40)
+const assert(offsetof(SidxHeader, file_bytes) == 56)
+const assert(offsetof(SidxHeader, index_blake3) == 64)
+const assert(offsetof(SidxHeader, header_crc32c) == 120)
+
+export struct SidxPackRef
+    pack_blake3:   [32]u8 // +0x00: expected BLAKE3-256 digest of mounted .spk
+    pack_bytes:    u64    // +0x20: expected .spk file size in bytes
+    path_str_off:  u32    // +0x28: relative .spk filename offset in strings pool
+    path_str_len:  u32    // +0x2C: relative .spk filename byte length
+    priority_tier: u16    // +0x30: opaque caller-defined priority tier (higher wins)
+    sub_order:     u16    // +0x32: tie-breaker within same tier (higher wins)
+    flags:         u32    // +0x34: SIDX_PACK_F_*
+    reserved0:     u64    // +0x38: must be 0
+end
+const assert(sizeof(SidxPackRef) == 64)
+const assert(offsetof(SidxPackRef, pack_bytes) == 32)
+const assert(offsetof(SidxPackRef, path_str_off) == 40)
+const assert(offsetof(SidxPackRef, priority_tier) == 48)
+const assert(offsetof(SidxPackRef, flags) == 52)
+
+export struct SidxEntry
+    path_hash64:  u64  // +0x00: LE first 8 B of BLAKE3-256(normalized path)
+    pack_index:   u32  // +0x08: winning pack index in SidxPackRef[pack_count]
+    dir_index:    u32  // +0x0C: exact SpkDirEntry index inside winning .spk
+    path_str_off: u32  // +0x10: UTF-8 path offset in strings pool
+    path_str_len: u16  // +0x14: UTF-8 path byte length
+    flags:        u16  // +0x16: must be 0
+end
+const assert(sizeof(SidxEntry) == 24)
+const assert(offsetof(SidxEntry, pack_index) == 8)
+const assert(offsetof(SidxEntry, dir_index) == 12)
+const assert(offsetof(SidxEntry, path_str_off) == 16)
+const assert(offsetof(SidxEntry, flags) == 22)
+
+// ---- Runtime Views & Merge Request Structs ----
+
+export struct SidxIndex
+    hdr:  SidxHeader // +0x00 (128 B)
+    data: *const u8  // +0x80 (8 B)
+    len:  usize      // +0x88 (8 B)
+end
+const assert(sizeof(SidxIndex) == 144)
+
+export struct SidxPackInput
+    arch:          *const spk.SpkArchive
+    name_ptr:      *const u8
+    name_len:      u32
+    priority_tier: u16
+    sub_order:     u16
+    flags:         u32
+    _pad0:         u32
+end
+const assert(sizeof(SidxPackInput) == 32)
+
+export struct SidxMergeReq
+    packs:       *const SidxPackInput
+    pack_count:  u32
+    flags:       u32
+    max_entries: u32
+    strings_cap: u32
+    page_shift:  u8
+    _pad0:       [7]u8
+    out_buf:     *u8
+    out_cap:     usize
+    work_buf:    *u8
+    work_cap:    usize
+end
+const assert(sizeof(SidxMergeReq) == 64)
+
+// Internal merge working record (32 B)
+struct MergeItem
+    path_hash64:  u64
+    pack_index:   u32
+    dir_index:    u32
+    path_str_off: u32
+    path_str_len: u16
+    tombstone:    u16
+    _pad0:        u64
+end
+const assert(sizeof(MergeItem) == 32)
+
+// ---- Internal Helpers ----
+
+region text
+
+function align_up(v: u64, align: u64): u64
+    local mask: u64 = align - 1
+    return (v + mask) & (~mask)
+end
+
+function range_ok(off: u64, len: u64, limit: u64): bool
+    if off > limit then
+        return false
+    end
+    if len > (limit - off) then
+        return false
+    end
+    return true
+end
+
+function ranges_disjoint(a_off: u64, a_len: u64, b_off: u64, b_len: u64): bool
+    local a_end: u64 = a_off + a_len
+    local b_end: u64 = b_off + b_len
+    if a_end <= b_off then
+        return true
+    end
+    if b_end <= a_off then
+        return true
+    end
+    return false
+end
+
+function read_u64_le(p: *const u8): u64
+    local v: u64 = 0
+    local _ = smem.copy((&v) as *u8, p, 8)
+    return v
+end
+
+function cmp_bytes(a: *const u8, a_len: usize, b: *const u8, b_len: usize): i64
+    local min_len: usize = a_len
+    if b_len < min_len then
+        min_len = b_len
+    end
+    if min_len > 0 then
+        local c: i64 = smem.cmp(a, b, min_len)
+        if c ~= 0 then
+            return c
+        end
+    end
+    if a_len < b_len then
+        return -1
+    end
+    if a_len > b_len then
+        return 1
+    end
+    return 0
+end
+
+function pack_input_less(a: *const SidxPackInput, b: *const SidxPackInput): bool
+    if a.priority_tier < b.priority_tier then
+        return true
+    end
+    if a.priority_tier > b.priority_tier then
+        return false
+    end
+    if a.sub_order < b.sub_order then
+        return true
+    end
+    if a.sub_order > b.sub_order then
+        return false
+    end
+    return cmp_bytes(a.name_ptr, a.name_len as usize, b.name_ptr, b.name_len as usize) < 0
+end
+
+function sidx_entry_less(strings: *const u8, a: *const SidxEntry, b: *const SidxEntry): bool
+    if a.path_hash64 < b.path_hash64 then
+        return true
+    end
+    if a.path_hash64 > b.path_hash64 then
+        return false
+    end
+    local pa: *const u8 = ((strings as usize) + (a.path_str_off as usize)) as *const u8
+    local pb: *const u8 = ((strings as usize) + (b.path_str_off as usize)) as *const u8
+    return cmp_bytes(pa, a.path_str_len as usize, pb, b.path_str_len as usize) < 0
+end
+
+function sift_down_packs(packs: *const SidxPackInput, order: *u32, root_in: u32, count: u32)
+    local root: u32 = root_in
+    while true do
+        local left: u32 = (root << 1) + 1
+        if left >= count then
+            break
+        end
+        local swap_idx: u32 = root
+        local p_swap: SidxPackInput
+        local p_left: SidxPackInput
+        local ps: *const u8 = ((packs as usize) + ((order[swap_idx] as usize) * sizeof(SidxPackInput))) as *const u8
+        local pl: *const u8 = ((packs as usize) + ((order[left] as usize) * sizeof(SidxPackInput))) as *const u8
+        local _s = smem.copy((&p_swap) as *u8, ps, sizeof(SidxPackInput))
+        _s = smem.copy((&p_left) as *u8, pl, sizeof(SidxPackInput))
+        if pack_input_less(&p_swap, &p_left) then
+            swap_idx = left
+            _s = smem.copy((&p_swap) as *u8, (&p_left) as *const u8, sizeof(SidxPackInput))
+        end
+        local right: u32 = left + 1
+        if right < count then
+            local p_right: SidxPackInput
+            local pr: *const u8 = ((packs as usize) + ((order[right] as usize) * sizeof(SidxPackInput))) as *const u8
+            _s = smem.copy((&p_right) as *u8, pr, sizeof(SidxPackInput))
+            if pack_input_less(&p_swap, &p_right) then
+                swap_idx = right
+            end
+        end
+        if swap_idx == root then
+            break
+        end
+        local tmp: u32 = order[root]
+        order[root] = order[swap_idx]
+        order[swap_idx] = tmp
+        root = swap_idx
+    end
+end
+
+function sift_down_entries(entries: *SidxEntry, strings: *const u8, root_in: u32, count: u32)
+    local root: u32 = root_in
+    while true do
+        local left: u32 = (root << 1) + 1
+        if left >= count then
+            break
+        end
+        local swap_idx: u32 = root
+        local e_swap: SidxEntry
+        local e_left: SidxEntry
+        local ps: *const u8 = ((entries as usize) + ((swap_idx as usize) * sizeof(SidxEntry))) as *const u8
+        local pl: *const u8 = ((entries as usize) + ((left as usize) * sizeof(SidxEntry))) as *const u8
+        local _s = smem.copy((&e_swap) as *u8, ps, sizeof(SidxEntry))
+        _s = smem.copy((&e_left) as *u8, pl, sizeof(SidxEntry))
+        if sidx_entry_less(strings, &e_swap, &e_left) then
+            swap_idx = left
+            _s = smem.copy((&e_swap) as *u8, (&e_left) as *const u8, sizeof(SidxEntry))
+        end
+        local right: u32 = left + 1
+        if right < count then
+            local e_right: SidxEntry
+            local pr: *const u8 = ((entries as usize) + ((right as usize) * sizeof(SidxEntry))) as *const u8
+            _s = smem.copy((&e_right) as *u8, pr, sizeof(SidxEntry))
+            if sidx_entry_less(strings, &e_swap, &e_right) then
+                swap_idx = right
+            end
+        end
+        if swap_idx == root then
+            break
+        end
+        local p_root: *u8 = ((entries as usize) + ((root as usize) * sizeof(SidxEntry))) as *u8
+        local p_best: *u8 = ((entries as usize) + ((swap_idx as usize) * sizeof(SidxEntry))) as *u8
+        local tr: SidxEntry
+        local tb: SidxEntry
+        _s = smem.copy((&tr) as *u8, p_root as *const u8, sizeof(SidxEntry))
+        _s = smem.copy((&tb) as *u8, p_best as *const u8, sizeof(SidxEntry))
+        _s = smem.copy(p_root, (&tb) as *const u8, sizeof(SidxEntry))
+        _s = smem.copy(p_best, (&tr) as *const u8, sizeof(SidxEntry))
+        root = swap_idx
+    end
+end
+
+// ---- SIDX Merge ----
+
+export function sidx_merge(req: *const SidxMergeReq, out_bytes: *usize): i32
+    if req == nil or out_bytes == nil or req.out_buf == nil or req.work_buf == nil then
+        return spk.SPK_ERR_INVAL
+    end
+    if req.pack_count > 0 and req.packs == nil then
+        return spk.SPK_ERR_INVAL
+    end
+    if (req.flags & (~SIDX_F_KNOWN_MASK)) ~= 0 then
+        return spk.SPK_ERR_INVAL
+    end
+    if req.page_shift < spk.SPK_PAGE_SHIFT_MIN or req.page_shift > spk.SPK_PAGE_SHIFT_MAX then
+        return spk.SPK_ERR_INVAL
+    end
+
+    // Partition workspace using overflow-safe relative offset accounting (all 8-byte aligned)
+    local wbase: usize = req.work_buf as usize
+    local wcap: u64 = req.work_cap as u64
+    local used: u64 = ((8 - ((wbase as u64) & 7)) & 7)
+    if used > wcap then
+        return spk.SPK_ERR_NO_SPACE
+    end
+
+    local order_sz: u64 = align_up((req.pack_count as u64) * 4, 8)
+    if order_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local order_ptr: *u32 = (wbase + (used as usize)) as *u32
+    used = used + order_sz
+
+    local refs_sz: u64 = align_up((req.pack_count as u64) * (sizeof(SidxPackRef) as u64), 8)
+    if refs_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local refs_ptr: *SidxPackRef = (wbase + (used as usize)) as *SidxPackRef
+    used = used + refs_sz
+
+    local items_sz: u64 = align_up((req.max_entries as u64) * (sizeof(MergeItem) as u64), 8)
+    if items_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local items_ptr: *MergeItem = (wbase + (used as usize)) as *MergeItem
+    used = used + items_sz
+
+    local entries_sz: u64 = align_up((req.max_entries as u64) * (sizeof(SidxEntry) as u64), 8)
+    if entries_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local entries_ptr: *SidxEntry = (wbase + (used as usize)) as *SidxEntry
+    used = used + entries_sz
+
+    local strings_sz: u64 = align_up(req.strings_cap as u64, 8)
+    if strings_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local strings_ptr: *u8 = (wbase + (used as usize)) as *u8
+    used = used + strings_sz
+
+    local b3_sz: u64 = align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
+    if b3_sz > (wcap - used) then return spk.SPK_ERR_NO_SPACE end
+    local b3_ptr: *blake3.Blake3Ctx = (wbase + (used as usize)) as *blake3.Blake3Ctx
+    used = used + b3_sz
+
+    // Validate pack inputs and initialize order[0..pack_count)
+    local pi: u32 = 0
+    while pi < req.pack_count do
+        local p_in: SidxPackInput
+        local p_in_ptr: *const u8 = ((req.packs as usize) + ((pi as usize) * sizeof(SidxPackInput))) as *const u8
+        local _p = smem.copy((&p_in) as *u8, p_in_ptr, sizeof(SidxPackInput))
+        if p_in.arch == nil or p_in.name_ptr == nil or p_in.name_len == 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        if (p_in.flags & (~SIDX_PACK_F_KNOWN_MASK)) ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        order_ptr[pi] = pi
+        pi = pi + 1
+    end
+
+    // In-place O(P log P) heapsort of order[] by (priority_tier ASC, sub_order ASC, name_lex ASC)
+    if req.pack_count >= 2 then
+        local hi_p: u32 = req.pack_count >> 1
+        while hi_p > 0 do
+            hi_p = hi_p - 1
+            sift_down_packs(req.packs, order_ptr, hi_p, req.pack_count)
+        end
+        local end_p: u32 = req.pack_count - 1
+        while end_p > 0 do
+            local tmp_o: u32 = order_ptr[0]
+            order_ptr[0] = order_ptr[end_p]
+            order_ptr[end_p] = tmp_o
+            sift_down_packs(req.packs, order_ptr, 0, end_p)
+            end_p = end_p - 1
+        end
+    end
+
+    // Build SidxPackRef[] and merge directories in ascending priority order
+    local strings_len: u32 = 0
+    local item_count: u32 = 0
+    local p_ord: u32 = 0
+    while p_ord < req.pack_count do
+        local orig_idx: u32 = order_ptr[p_ord]
+        local p_in: SidxPackInput
+        local p_in_ptr: *const u8 = ((req.packs as usize) + ((orig_idx as usize) * sizeof(SidxPackInput))) as *const u8
+        local _c = smem.copy((&p_in) as *u8, p_in_ptr, sizeof(SidxPackInput))
+
+        // Append pack filename to strings pool
+        if ((strings_len as u64) + (p_in.name_len as u64)) > (req.strings_cap as u64) then
+            return spk.SPK_ERR_NO_SPACE
+        end
+        local name_off: u32 = strings_len
+        local n_dst: *u8 = ((strings_ptr as usize) + (name_off as usize)) as *u8
+        _c = smem.copy(n_dst, p_in.name_ptr, p_in.name_len as usize)
+        strings_len = strings_len + p_in.name_len
+
+        // Populate SidxPackRef
+        local pref: SidxPackRef
+        _c = smem.zero((&pref) as *u8, sizeof(SidxPackRef))
+        blake3.init(b3_ptr)
+        blake3.update(b3_ptr, p_in.arch.data, p_in.arch.len)
+        blake3.finish(b3_ptr, (&pref.pack_blake3[0]) as *u8, 32)
+        pref.pack_bytes = p_in.arch.len as u64
+        pref.path_str_off = name_off
+        pref.path_str_len = p_in.name_len
+        pref.priority_tier = p_in.priority_tier
+        pref.sub_order = p_in.sub_order
+        pref.flags = p_in.flags
+        local pref_dst: *u8 = ((refs_ptr as usize) + ((p_ord as usize) * sizeof(SidxPackRef))) as *u8
+        _c = smem.copy(pref_dst, (&pref) as *const u8, sizeof(SidxPackRef))
+
+        // Merge all SpkDirEntry records from this archive
+        local dcount: u32 = p_in.arch.hdr.dir_count
+        local arch_strings: usize = (p_in.arch.data as usize) + (p_in.arch.meta.strings_off as usize)
+        local di: u32 = 0
+        while di < dcount do
+            local de: spk.SpkDirEntry
+            local derr: i32 = spk.spk_get_dir(p_in.arch, di, &de)
+            if derr ~= spk.SPK_OK then
+                return derr
+            end
+            local dpath: *const u8 = (arch_strings + (de.path_str_off as usize)) as *const u8
+            local dlen: usize = de.path_str_len as usize
+            local is_tomb: u16 = 0
+            if (de.flags & spk.SPK_DIR_F_TOMBSTONE) ~= 0 then
+                is_tomb = 1
+            end
+
+            // Search existing merged items for identical path
+            local found: bool = false
+            local mi: u32 = 0
+            while mi < item_count do
+                local it: MergeItem
+                local ip: *u8 = ((items_ptr as usize) + ((mi as usize) * sizeof(MergeItem))) as *u8
+                local _mi = smem.copy((&it) as *u8, ip as *const u8, sizeof(MergeItem))
+                if it.path_hash64 == de.path_hash64 and (it.path_str_len as usize) == dlen then
+                    local ep: *const u8 = ((strings_ptr as usize) + (it.path_str_off as usize)) as *const u8
+                    if smem.eq(ep, dpath, dlen) then
+                        // Higher-priority pack shadows lower-priority pack
+                        it.pack_index = p_ord
+                        it.dir_index = di
+                        it.tombstone = is_tomb
+                        _mi = smem.copy(ip, (&it) as *const u8, sizeof(MergeItem))
+                        found = true
+                        break
+                    end
+                end
+                mi = mi + 1
+            end
+
+            if not found then
+                if item_count >= req.max_entries then
+                    return spk.SPK_ERR_NO_SPACE
+                end
+                if ((strings_len as u64) + (dlen as u64)) > (req.strings_cap as u64) then
+                    return spk.SPK_ERR_NO_SPACE
+                end
+                local soff: u32 = strings_len
+                local sdst: *u8 = ((strings_ptr as usize) + (soff as usize)) as *u8
+                local _sc = smem.copy(sdst, dpath, dlen)
+                strings_len = strings_len + (dlen as u32)
+
+                local nit: MergeItem
+                _sc = smem.zero((&nit) as *u8, sizeof(MergeItem))
+                nit.path_hash64 = de.path_hash64
+                nit.pack_index = p_ord
+                nit.dir_index = di
+                nit.path_str_off = soff
+                nit.path_str_len = de.path_str_len
+                nit.tombstone = is_tomb
+                local nip: *u8 = ((items_ptr as usize) + ((item_count as usize) * sizeof(MergeItem))) as *u8
+                _sc = smem.copy(nip, (&nit) as *const u8, sizeof(MergeItem))
+                item_count = item_count + 1
+            end
+
+            di = di + 1
+        end
+
+        p_ord = p_ord + 1
+    end
+
+    // Filter out tombstones into SidxEntry[]
+    local entry_count: u32 = 0
+    local fi: u32 = 0
+    while fi < item_count do
+        local it: MergeItem
+        local ip: *const u8 = ((items_ptr as usize) + ((fi as usize) * sizeof(MergeItem))) as *const u8
+        local _f = smem.copy((&it) as *u8, ip, sizeof(MergeItem))
+        if it.tombstone == 0 then
+            local se: SidxEntry
+            se.path_hash64 = it.path_hash64
+            se.pack_index = it.pack_index
+            se.dir_index = it.dir_index
+            se.path_str_off = it.path_str_off
+            se.path_str_len = it.path_str_len
+            se.flags = 0
+            local ep: *u8 = ((entries_ptr as usize) + ((entry_count as usize) * sizeof(SidxEntry))) as *u8
+            _f = smem.copy(ep, (&se) as *const u8, sizeof(SidxEntry))
+            entry_count = entry_count + 1
+        end
+        fi = fi + 1
+    end
+
+    // In-place O(N log N) heapsort of surviving SidxEntry[] ascending by (path_hash64, path_bytes)
+    if entry_count >= 2 then
+        local hi_e: u32 = entry_count >> 1
+        while hi_e > 0 do
+            hi_e = hi_e - 1
+            sift_down_entries(entries_ptr, strings_ptr as *const u8, hi_e, entry_count)
+        end
+        local end_e: u32 = entry_count - 1
+        while end_e > 0 do
+            local p0: *u8 = entries_ptr as *u8
+            local pe: *u8 = ((entries_ptr as usize) + ((end_e as usize) * sizeof(SidxEntry))) as *u8
+            local t0: SidxEntry
+            local te: SidxEntry
+            local _hs = smem.copy((&t0) as *u8, p0 as *const u8, sizeof(SidxEntry))
+            _hs = smem.copy((&te) as *u8, pe as *const u8, sizeof(SidxEntry))
+            _hs = smem.copy(p0, (&te) as *const u8, sizeof(SidxEntry))
+            _hs = smem.copy(pe, (&t0) as *const u8, sizeof(SidxEntry))
+            sift_down_entries(entries_ptr, strings_ptr as *const u8, 0, end_e)
+            end_e = end_e - 1
+        end
+    end
+
+    // Lay out final .sidx binary
+    local page_size: u64 = (1 as u64) << (req.page_shift as u64)
+    local packs_bytes: u64 = (req.pack_count as u64) * (sizeof(SidxPackRef) as u64)
+    local entries_bytes: u64 = (entry_count as u64) * (sizeof(SidxEntry) as u64)
+    local strings_padded: u64 = align_up(strings_len as u64, 8)
+
+    local packs_off: u64 = page_size
+    local entries_off: u64 = packs_off + packs_bytes
+    local strings_off: u64 = entries_off + entries_bytes
+    local file_bytes: u64 = strings_off + strings_padded
+    if file_bytes > (req.out_cap as u64) then
+        return spk.SPK_ERR_NO_SPACE
+    end
+
+    // Zero page 0
+    local _o = smem.zero(req.out_buf, page_size as usize)
+
+    if packs_bytes > 0 then
+        local p_dst: *u8 = ((req.out_buf as usize) + (packs_off as usize)) as *u8
+        _o = smem.copy(p_dst, refs_ptr as *const u8, packs_bytes as usize)
+    end
+    if entries_bytes > 0 then
+        local e_dst: *u8 = ((req.out_buf as usize) + (entries_off as usize)) as *u8
+        _o = smem.copy(e_dst, entries_ptr as *const u8, entries_bytes as usize)
+    end
+    if strings_padded > 0 then
+        local s_dst: *u8 = ((req.out_buf as usize) + (strings_off as usize)) as *u8
+        _o = smem.zero(s_dst, strings_padded as usize)
+        if strings_len > 0 then
+            _o = smem.copy(s_dst, strings_ptr as *const u8, strings_len as usize)
+        end
+    end
+
+    // Build SidxHeader
+    local hdr: SidxHeader
+    _o = smem.zero((&hdr) as *u8, sizeof(SidxHeader))
+    hdr.magic = SIDX_MAGIC
+    hdr.format_version = SIDX_VERSION
+    hdr.page_shift = req.page_shift
+    hdr.flags = req.flags
+    hdr.pack_count = req.pack_count
+    hdr.entry_count = entry_count as u64
+    hdr.packs_off = packs_off
+    hdr.entries_off = entries_off
+    hdr.strings_off = strings_off
+    hdr.strings_bytes = strings_len as u64
+    hdr.file_bytes = file_bytes
+
+    // index_blake3 = BLAKE3-256([0x00..0x40) || [packs_off..file_bytes))
+    blake3.init(b3_ptr)
+    blake3.update(b3_ptr, (&hdr) as *const u8, 64)
+    local body_ptr: *const u8 = ((req.out_buf as usize) + (packs_off as usize)) as *const u8
+    blake3.update(b3_ptr, body_ptr, (file_bytes - packs_off) as usize)
+    blake3.finish(b3_ptr, (&hdr.index_blake3[0]) as *u8, 32)
+
+    // header_crc32c = CRC32C([0x00..0x78))
+    hdr.header_crc32c = crc32c.hash((&hdr) as *const u8, 120)
+    _o = smem.copy(req.out_buf, (&hdr) as *const u8, sizeof(SidxHeader))
+
+    out_bytes.* = file_bytes as usize
+    return spk.SPK_OK
+end
+
+// ---- SIDX Validate & Lookup ----
+
+export function sidx_validate(data: *const u8, len: usize, out_idx: *SidxIndex, scratch: *u8, scratch_cap: usize): i32
+    if data == nil or out_idx == nil or len < sizeof(SidxHeader) then
+        return spk.SPK_ERR_INVAL
+    end
+    if scratch == nil or scratch_cap < spk.SPK_BLAKE3_CTX_BYTES then
+        return spk.SPK_ERR_NO_SPACE
+    end
+
+    // Snapshot SidxHeader
+    local hdr: SidxHeader
+    local _h = smem.copy((&hdr) as *u8, data, sizeof(SidxHeader))
+
+    if hdr.magic ~= SIDX_MAGIC then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.format_version ~= SIDX_VERSION then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.page_shift < spk.SPK_PAGE_SHIFT_MIN or hdr.page_shift > spk.SPK_PAGE_SHIFT_MAX then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.reserved0 ~= 0 or hdr.reserved2 ~= 0 then
+        return spk.SPK_ERR_INVAL
+    end
+    local ri: usize = 0
+    while ri < 24 do
+        if hdr.reserved1[ri] ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        ri = ri + 1
+    end
+    if (hdr.flags & (~SIDX_F_KNOWN_MASK)) ~= 0 then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.file_bytes ~= (len as u64) then
+        return spk.SPK_ERR_INVAL
+    end
+
+    local page_size: u64 = (1 as u64) << (hdr.page_shift as u64)
+    if hdr.file_bytes < page_size then
+        return spk.SPK_ERR_INVAL
+    end
+
+    // Verify header_crc32c
+    local hcrc: u32 = crc32c.hash((&hdr) as *const u8, 120)
+    if hcrc ~= hdr.header_crc32c then
+        return spk.SPK_ERR_CORRUPT
+    end
+
+    // Overflow-safe section bounds & disjointness
+    local packs_bytes: u64 = (hdr.pack_count as u64) * (sizeof(SidxPackRef) as u64)
+    if hdr.entry_count > (hdr.file_bytes / (sizeof(SidxEntry) as u64)) then
+        return spk.SPK_ERR_INVAL
+    end
+    local entries_bytes: u64 = hdr.entry_count * (sizeof(SidxEntry) as u64)
+
+    if hdr.packs_off < page_size or (hdr.packs_off & 7) ~= 0 or not range_ok(hdr.packs_off, packs_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.entries_off < page_size or (hdr.entries_off & 7) ~= 0 or not range_ok(hdr.entries_off, entries_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.strings_off < page_size or (hdr.strings_off & 7) ~= 0 or not range_ok(hdr.strings_off, hdr.strings_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.entries_off, entries_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.strings_off, hdr.strings_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.entries_off, entries_bytes, hdr.strings_off, hdr.strings_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+
+    // Verify index_blake3 over [0x00..0x40) || [packs_off..file_bytes)
+    local digest: [32]u8
+    local ctx: *blake3.Blake3Ctx = scratch as *blake3.Blake3Ctx
+    blake3.init(ctx)
+    blake3.update(ctx, (&hdr) as *const u8, 64)
+    local body_ptr: *const u8 = ((data as usize) + (hdr.packs_off as usize)) as *const u8
+    blake3.update(ctx, body_ptr, (hdr.file_bytes - hdr.packs_off) as usize)
+    blake3.finish(ctx, (&digest[0]) as *u8, 32)
+    if not smem.eq((&digest[0]) as *const u8, (&hdr.index_blake3[0]) as *const u8, 32) then
+        return spk.SPK_ERR_CORRUPT
+    end
+
+    // Validate SidxPackRef[]
+    local packs_base: usize = (data as usize) + (hdr.packs_off as usize)
+    local pi: u32 = 0
+    while pi < hdr.pack_count do
+        local pr: SidxPackRef
+        local pp: *const u8 = (packs_base + ((pi as usize) * sizeof(SidxPackRef))) as *const u8
+        local _p = smem.copy((&pr) as *u8, pp, sizeof(SidxPackRef))
+        if (pr.flags & (~SIDX_PACK_F_KNOWN_MASK)) ~= 0 or pr.reserved0 ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        if pr.path_str_len == 0 or not range_ok(pr.path_str_off as u64, pr.path_str_len as u64, hdr.strings_bytes) then
+            return spk.SPK_ERR_INVAL
+        end
+        pi = pi + 1
+    end
+
+    // Validate SidxEntry[] (sorted ascending by path_hash64)
+    local entries_base: usize = (data as usize) + (hdr.entries_off as usize)
+    local strings_base: usize = (data as usize) + (hdr.strings_off as usize)
+    local prev_hash: u64 = 0
+    local prev_off: u32 = 0
+    local prev_len: u16 = 0
+    local ei: u64 = 0
+    while ei < hdr.entry_count do
+        local se: SidxEntry
+        local ep: *const u8 = (entries_base + ((ei as usize) * sizeof(SidxEntry))) as *const u8
+        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
+        if se.flags ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        if se.pack_index >= hdr.pack_count then
+            return spk.SPK_ERR_INVAL
+        end
+        if se.path_str_len == 0 or not range_ok(se.path_str_off as u64, se.path_str_len as u64, hdr.strings_bytes) then
+            return spk.SPK_ERR_INVAL
+        end
+        local pb: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
+        if not spk.spk_path_is_normalized(pb, se.path_str_len as usize) then
+            return spk.SPK_ERR_INVAL
+        end
+        if spk.spk_path_hash64_ctx(pb, se.path_str_len as usize, scratch) ~= se.path_hash64 then
+            return spk.SPK_ERR_INVAL
+        end
+        if ei > 0 then
+            if se.path_hash64 < prev_hash then
+                return spk.SPK_ERR_INVAL
+            end
+            if se.path_hash64 == prev_hash then
+                local pa: *const u8 = (strings_base + (prev_off as usize)) as *const u8
+                if cmp_bytes(pa, prev_len as usize, pb, se.path_str_len as usize) >= 0 then
+                    return spk.SPK_ERR_INVAL
+                end
+            end
+        end
+        prev_hash = se.path_hash64
+        prev_off = se.path_str_off
+        prev_len = se.path_str_len
+        ei = ei + 1
+    end
+
+    _h = smem.copy((&out_idx.hdr) as *u8, (&hdr) as *const u8, sizeof(SidxHeader))
+    out_idx.data = data
+    out_idx.len = len
+    return spk.SPK_OK
+end
+
+export function sidx_find(idx: *const SidxIndex, path: *const u8, path_len: usize, out_entry: *SidxEntry): i32
+    if idx == nil or out_entry == nil then
+        return spk.SPK_ERR_INVAL
+    end
+    local h, nerr = spk.spk_norm_hash64(path, path_len)
+    if nerr ~= spk.SPK_OK then
+        return nerr
+    end
+
+    local count: u64 = idx.hdr.entry_count
+    if count == 0 then
+        return spk.SPK_ERR_NOT_FOUND
+    end
+
+    local entries_base: usize = (idx.data as usize) + (idx.hdr.entries_off as usize)
+    local strings_base: usize = (idx.data as usize) + (idx.hdr.strings_off as usize)
+
+    local lo: u64 = 0
+    local hi: u64 = count
+    while lo < hi do
+        local mid: u64 = lo + ((hi - lo) >> 1)
+        local mp: *const u8 = (entries_base + ((mid as usize) * sizeof(SidxEntry))) as *const u8
+        local mh: u64 = read_u64_le(mp)
+        if mh < h then
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+
+    local i: u64 = lo
+    while i < count do
+        local se: SidxEntry
+        local ep: *const u8 = (entries_base + ((i as usize) * sizeof(SidxEntry))) as *const u8
+        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
+        if se.path_hash64 ~= h then
+            break
+        end
+        if (se.path_str_len as usize) == path_len then
+            local sp: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
+            if spk.spk_path_eq_norm(path, sp, path_len) then
+                _e = smem.copy(out_entry as *u8, (&se) as *const u8, sizeof(SidxEntry))
+                return spk.SPK_OK
+            end
+        end
+        i = i + 1
+    end
+
+    return spk.SPK_ERR_NOT_FOUND
+end
+
+end
