@@ -22,10 +22,11 @@ struct BridgeCfg, layout=c
 	info_offset: u32
 	poll_takes_dev: u32
 	flags: u32
-	_pad0: u32
+	max_mrts: u32
 	gops: gt.GpuBackendOps
 end
 assert BridgeCfg.SIZE == 160
+assert BridgeCfg.max_mrts == 28
 assert BridgeCfg.gops == 32
 
 // Caller-owned universal bridge state carved from DeviceDesc.mem (320 bytes + raw GpuDevice bytes)
@@ -560,6 +561,8 @@ contract cb_gpu_1
 						mem32[out + bt.Caps.flags] = t0:32
 						t0:32 = mem32[t1 + BridgeState.cfg + BridgeCfg.wave_size]
 						mem32[out + bt.Caps.wave_size] = t0:32
+						t0:32 = mem32[t1 + BridgeState.cfg + BridgeCfg.max_mrts]
+						mem32[out + bt.Caps.max_mrts] = t0:32
 
 						// Read GpuDeviceInfo from underlying GpuDevice + info_offset
 						t0:32 = mem32[t1 + BridgeState.cfg + BridgeCfg.info_offset]
@@ -579,8 +582,6 @@ contract cb_gpu_1
 						mem32[out + bt.Caps.shader_align] = t0:32
 						t0 = 256
 						mem32[out + bt.Caps.tex_pitch_align] = t0:32
-						t0 = 4
-						mem32[out + bt.Caps.max_mrts] = t0:32
 						t0 = 256
 						mem32[out + bt.Caps.max_push_bytes] = t0:32
 						t0 = 0

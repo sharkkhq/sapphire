@@ -1,24 +1,111 @@
-// std/bifrost/driver_metal.asm — Layer 2: Apple Silicon Metal Bifrost Driver (darwin_a64)
-// Targets: `darwin_a64` (clean 0-byte-import stub on non-darwin_a64 ABIs).
-// Reuses std/bifrost/driver_gpu_ops.asm over std/gpu/backend/apple_metal.asm.
+// std/bifrost/driver_metal.asm — Layer 2: Apple Metal 3D + Compute Bifrost Driver (darwin_a64 & darwin_x64)
+// Targets: `darwin_a64` (Apple Silicon) & `darwin_x64` (Intel Mac); clean 0-byte-import stub elsewhere.
+// Directly drives Metal 3D Graphics + Compute via std/gpu/apple/{metal_rt,metal_gfx,msl}.asm.
+// Zero hidden globals, zero libc, 100% PIC, pin-safe (never touches r15/x28/x18).
 
 module_version 1, 0, 0
 
 import "types.asm" as bt
 import "core.asm" as core
-import "driver_gpu_ops.asm" as br
 
-if_abi darwin_a64
+if_abi darwin
+	import "../gpu/types.asm" as gt
+	import "../gpu/apple/msl.asm" as msl
 	import "../gpu/apple/metal_rt.asm" as mtl
-	import "../gpu/backend/apple_metal.asm" as be
+	import "../gpu/apple/metal_gfx.asm" as mgfx
 end
 
-// hydro: function fill_cfg(out_cfg: *br.BridgeCfg): i32
-contract fill_cfg
+MTL_MAX_SLABS     = 32
+MTL_MAX_PIPES     = 64
+MTL_CONST_BYTES   = 4096
+MTL_SCRATCH_BYTES = 16384
+MTL_GFX_TAG       = 0x4d544c47
+MTL_PF_R8_UNORM   = 10
+
+// Recorded command stream opcodes (stored inside caller's Cmd IB)
+enum MetalPkt
+	DISPATCH = 1
+	BEGIN_PASS = 2
+	VIEWPORT = 3
+	SCISSOR = 4
+	CONSTANTS = 5
+	DRAW = 6
+	DRAW_INDIRECT = 7
+	END_PASS = 8
+	COPY = 9
+	BARRIER = 10
+end
+
+if_abi darwin
+
+	// Compiled Metal Compute or 3D Graphics Pipeline (128 bytes)
+	struct MetalPipe, layout=c
+		is_gfx:      u32
+		blend:       u32
+		cull:        u32
+		front:       u32
+		depth_cmp:   u32
+		depth_write: u32
+		vb_stride:   u32
+		topology:    u32
+		local_x:     u32
+		local_y:     u32
+		local_z:     u32
+		color_count: u32
+		color_fmt0:  u32
+		color_fmt1:  u32
+		depth_fmt:   u32
+		_pad0:       u32
+		kernel:      mtl.MetalKernel // +64..79  (16B)
+		gpipe:       mgfx.MetalGfxPipe // +80..119 (40B)
+		_pad1:       u64 // +120..127
+	end
+	assert MetalPipe.SIZE == 128
+
+	// Caller-owned Metal Bifrost device state carved from DeviceDesc.mem (1024 bytes)
+	struct MetalDev, layout=c
+		res_tbl:       bt.ResTable // +0..31   (32B)
+		mctx:          mtl.MetalCtx // +32..63  (32B)
+		const_buf:     mtl.MetalBuf // +64..87  (24B)
+		fence_val:     u64 // +88..95
+		pipes_ptr:     u64 // +96..103
+		scratch_ptr:   u64 // +104..111
+		scratch_cap:   u64 // +112..119
+		pipe_cap:      u32 // +120..123
+		pipe_next:     u32 // +124..127
+		slab_count:    u32 // +128..131
+		pass_active:   u32 // +132..135
+		pass_color0:   u64 // +136..143 (ResSlot*)
+		pass_color1:   u64 // +144..151 (ResSlot*)
+		pass_depth:    u64 // +152..159 (ResSlot*)
+		clear_r:       u64 // +160..167 (f64 bits)
+		clear_g:       u64 // +168..175 (f64 bits)
+		clear_b:       u64 // +176..183 (f64 bits)
+		clear_a:       u64 // +184..191 (f64 bits)
+		consts_bytes:  u32 // +192..195
+		consts_stages: u32 // +196..199
+		vp:            bt.Viewport // +200..215 (16B)
+		sc:            bt.Rect // +216..231 (16B)
+		_pad0:         u64[3] // +232..255 (24B)
+		slab_va:       u64[MTL_MAX_SLABS] // +256..511 (256B)
+		slab_sz:       u64[MTL_MAX_SLABS] // +512..767 (256B)
+		slab_mtl:      u64[MTL_MAX_SLABS] // +768..1023 (256B)
+	end
+	assert MetalDev.SIZE == 1024
+	assert MetalDev.mctx == 32
+	assert MetalDev.const_buf == 64
+	assert MetalDev.slab_va == 256
+	assert MetalDev.slab_mtl == 768
+
+end
+
+// ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
+
+// hydro: function get_ops(out_ops: *bt.DriverOps)
+contract get_ops
 	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	clobbers  abi.t0, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -31,42 +118,526 @@ contract open_device
 	stack_net 0
 end
 
+if_abi darwin
+
+	contract _f32_to_f64_bits
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _fmt_to_mtl_pf
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _find_slab_buf
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _cmd_alloc
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg3, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _slot_to_mtex
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract open
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract caps
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract alloc_slab
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract free_slab
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract sync_host
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract new_buffer
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract free_buffer
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract new_texture
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract free_texture
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract new_compute
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 896
+		stack_net 0
+	end
+
+	contract new_gfx
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 1024
+		stack_net 0
+	end
+
+	contract free_pipeline
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract begin
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract finish
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract bind
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract constants
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract begin_pass
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract viewport
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract scissor
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract draw
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract draw_indirect
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract end_pass
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	contract dispatch
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract copy
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract barrier
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	contract _exec_draw
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract _exec_dispatch
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract submit
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 896
+		stack_net 0
+	end
+
+	contract wait
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract poll
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
 region text, align=16
 
-if_abi darwin_a64
+if_abi darwin
 
-	fill_cfg:
+	// Pure GP IEEE-754 f32 -> f64 bit converter (handles 0, normals, inf/nan; 0 FP regs touched)
+	_f32_to_f64_bits:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1
-			let out @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, align 16
-				if a0 == 0 then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				out := a0
-				a1 = br.BridgeCfg.SIZE
-				invoke core._zero
-				t0 = bt.BackendKind.METAL
-				mem32[out + br.BridgeCfg.kind] = t0:32
-				t0 = 0x106b
-				mem32[out + br.BridgeCfg.vendor_id] = t0:32
-				t0 = 32
-				mem32[out + br.BridgeCfg.wave_size] = t0:32
-				t0 = be.GpuDevice.SIZE
-				mem32[out + br.BridgeCfg.dev_bytes] = t0:32
-				t0 = be.GpuDevice.info
-				mem32[out + br.BridgeCfg.info_offset] = t0:32
-				t0 = 0
-				mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS
-				mem32[out + br.BridgeCfg.flags] = t0:32
-				a0 = out
-				a0 += br.BridgeCfg.gops
-				invoke be.fill_ops
-				r0 = bt.Status.OK
-				.done:
+			let fbits @ abi.arg0, exp @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			t0:32 = fbits:32
+			t1:32 = t0:32
+			t1 &= 0x7fffffff
+			if t1 == 0 then
+				r0 := t0
+				r0 <<= 32
+				ret
 			end
+			// sign bit -> bit 63
+			r0 := t0
+			r0 >>= 31
+			r0 <<= 63
+			// exponent
+			exp:32 = t0:32
+			exp:32 >>= 23
+			exp:32 &= 0xff
+			t1:32 = t0:32
+			t1:32 &= 0x7fffff
+			if exp:32 == 0xff then
+				movi @t0, 0x7ff
+				t0 <<= 52
+				r0 |= t0
+				t1 <<= 29
+				r0 |= t1
+				ret
+			elseif exp:32 == 0 then
+				// subnormal -> clamp to signed zero
+				ret
+			end
+			exp += 896
+			exp <<= 52
+			r0 |= exp
+			t1 <<= 29
+			r0 |= t1
+			ret
+		end
+
+	// Map bt.Format -> MTLPixelFormat (0 if unsupported/NONE)
+	_fmt_to_mtl_pf:
+		do
+			let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			t0:32 = fmt:32
+			r0 = 0
+			match t0
+				when bt.Format.RGBA8 then
+					r0 = mgfx.MTL_PF_RGBA8_UNORM
+				when bt.Format.RGBA8_SRGB then
+					r0 = mgfx.MTL_PF_RGBA8_UNORM
+				when bt.Format.BGRA8 then
+					r0 = mgfx.MTL_PF_BGRA8_UNORM
+				when bt.Format.RGBA16F then
+					r0 = mgfx.MTL_PF_RGBA16_FLOAT
+				when bt.Format.R32U then
+					r0 = mgfx.MTL_PF_R32_UINT
+				when bt.Format.D32F then
+					r0 = mgfx.MTL_PF_DEPTH32_FLOAT
+				when bt.Format.R8 then
+					r0 = MTL_PF_R8_UNORM
+			end
+			ret
+		end
+
+	// _find_slab_buf(st: arg0, va: arg1, out_mbuf: arg2) -> 1 if found, 0 if not
+	_find_slab_buf:
+		do
+			let st @ abi.arg0, va @ abi.arg1, out @ abi.arg2, idx @ abi.arg3, off @ abi.arg4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if va == 0 then
+				r0 = 0
+				ret
+			end
+			idx = 0
+			while idx <u MTL_MAX_SLABS do
+				t0 = st
+				t0 += MetalDev.slab_mtl
+				t0 = mem64[t0 + idx * 8]
+				if t0 ~= 0 then
+					t1 = st
+					t1 += MetalDev.slab_va
+					t1 = mem64[t1 + idx * 8]
+					if va >=u t1 then
+						off = va
+						off -= t1
+						t1 = st
+						t1 += MetalDev.slab_sz
+						t1 = mem64[t1 + idx * 8]
+						if off <u t1 then
+							mem64[out + mtl.MetalBuf.mtl_buf] = t0
+							mem64[out + mtl.MetalBuf.cpu_ptr] = va
+							mem64[out + mtl.MetalBuf.size] = t1
+							r0 = 1
+							ret
+						end
+					end
+				end
+				idx += 1
+			end
+			r0 = 0
+			ret
+		end
+
+	// _cmd_alloc(cmd: arg0, op: arg1, total_bytes: arg2) -> payload_ptr or 0 on overflow
+	_cmd_alloc:
+		do
+			let cmd @ abi.arg0, op @ abi.arg1, nbytes @ abi.arg2, cur @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			cur = mem64[cmd + bt.Cmd.cursor]
+			t0 = cur
+			t0 += nbytes
+			t1 = mem64[cmd + bt.Cmd.ib_cap]
+			if t0 >u t1 then
+				t1 = bt.Status.OVERFLOW
+				mem32[cmd + bt.Cmd.err] = t1:32
+				r0 = 0
+				ret
+			end
+			mem64[cmd + bt.Cmd.cursor] = t0
+			r0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+			r0 += cur
+			mem32[r0 + 0] = op:32
+			mem32[r0 + 4] = nbytes:32
+			r0 += 8
+			ret
+		end
+
+	// _slot_to_mtex(slot: arg0, out_mtex: arg1) -> 1 if valid, 0 if null
+	_slot_to_mtex:
+		do
+			let sl @ abi.arg0, out @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+			if sl == 0 then
+				r0 = 0
+				ret
+			end
+			t0 = mem64[sl + bt.ResSlot.aux0]
+			if t0 == 0 then
+				r0 = 0
+				ret
+			end
+			mem64[out + mgfx.MetalTex.mtl_tex] = t0
+			t0:32 = mem32[sl + bt.ResSlot.w]
+			mem32[out + mgfx.MetalTex.width] = t0:32
+			t0:32 = mem32[sl + bt.ResSlot.h]
+			mem32[out + mgfx.MetalTex.height] = t0:32
+			t0 = mem64[sl + bt.ResSlot.aux1]
+			t0:32 &= 0xffff
+			mem32[out + mgfx.MetalTex.fmt] = t0:32
+			t0 = 0
+			mem32[out + mgfx.MetalTex._pad] = t0:32
+			r0 = 1
+			ret
+		end
+
+	get_ops:
+		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, close
+			mem64[out + bt.DriverOps.close] = fn_p
+			addr.near @fn_p, caps
+			mem64[out + bt.DriverOps.caps] = fn_p
+			addr.near @fn_p, alloc_slab
+			mem64[out + bt.DriverOps.alloc_slab] = fn_p
+			addr.near @fn_p, free_slab
+			mem64[out + bt.DriverOps.free_slab] = fn_p
+			addr.near @fn_p, sync_host
+			mem64[out + bt.DriverOps.sync_host] = fn_p
+			addr.near @fn_p, new_buffer
+			mem64[out + bt.DriverOps.new_buffer] = fn_p
+			addr.near @fn_p, free_buffer
+			mem64[out + bt.DriverOps.free_buffer] = fn_p
+			addr.near @fn_p, new_texture
+			mem64[out + bt.DriverOps.new_texture] = fn_p
+			addr.near @fn_p, free_texture
+			mem64[out + bt.DriverOps.free_texture] = fn_p
+			addr.near @fn_p, new_compute
+			mem64[out + bt.DriverOps.new_compute] = fn_p
+			addr.near @fn_p, new_gfx
+			mem64[out + bt.DriverOps.new_gfx] = fn_p
+			addr.near @fn_p, free_pipeline
+			mem64[out + bt.DriverOps.free_pipeline] = fn_p
+			addr.near @fn_p, begin
+			mem64[out + bt.DriverOps.begin] = fn_p
+			addr.near @fn_p, finish
+			mem64[out + bt.DriverOps.finish] = fn_p
+			addr.near @fn_p, bind
+			mem64[out + bt.DriverOps.bind] = fn_p
+			addr.near @fn_p, constants
+			mem64[out + bt.DriverOps.constants] = fn_p
+			addr.near @fn_p, begin_pass
+			mem64[out + bt.DriverOps.begin_pass] = fn_p
+			addr.near @fn_p, viewport
+			mem64[out + bt.DriverOps.viewport] = fn_p
+			addr.near @fn_p, scissor
+			mem64[out + bt.DriverOps.scissor] = fn_p
+			addr.near @fn_p, draw
+			mem64[out + bt.DriverOps.draw] = fn_p
+			addr.near @fn_p, draw_indirect
+			mem64[out + bt.DriverOps.draw_indirect] = fn_p
+			addr.near @fn_p, end_pass
+			mem64[out + bt.DriverOps.end_pass] = fn_p
+			addr.near @fn_p, dispatch
+			mem64[out + bt.DriverOps.dispatch] = fn_p
+			addr.near @fn_p, copy
+			mem64[out + bt.DriverOps.copy] = fn_p
+			addr.near @fn_p, barrier
+			mem64[out + bt.DriverOps.barrier] = fn_p
+			addr.near @fn_p, submit
+			mem64[out + bt.DriverOps.submit] = fn_p
+			addr.near @fn_p, wait
+			mem64[out + bt.DriverOps.wait] = fn_p
+			addr.near @fn_p, poll
+			mem64[out + bt.DriverOps.poll] = fn_p
 			ret
 		end
 
@@ -74,7 +645,7 @@ if_abi darwin_a64
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let dev @ abi.s0, desc @ abi.s1, ops_p @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cfg: br.BridgeCfg, dcopy: bt.DeviceDesc), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dcopy: bt.DeviceDesc), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -97,9 +668,10 @@ if_abi darwin_a64
 				end
 				ops_p := t0
 				a0 := ops_p
-				invoke br.get_ops
-				addr_stack @a0, frame.cfg
-				invoke fill_cfg
+				a1 = bt.DriverOps.SIZE
+				invoke core._zero
+				a0 := ops_p
+				invoke get_ops
 				addr_stack @a0, frame.dcopy
 				a1 := desc
 				a2 = bt.DeviceDesc.SIZE
@@ -111,8 +683,6 @@ if_abi darwin_a64
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
 				r0 -= 256
 				mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
-				addr_stack @t0, frame.cfg
-				mem64[a1 + bt.DeviceDesc.user_ctx] = t0
 				a0 := dev
 				a2 := ops_p
 				invoke core.open_ops
@@ -121,12 +691,2058 @@ if_abi darwin_a64
 			ret
 		end
 
-else
+	open:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, desc @ abi.s1, st @ abi.s2, cur @ abi.s3, procs @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
 
-	fill_cfg:
+				// Resolve MetalProcs from desc.user_ctx (supports DarwinCtx or direct *const MetalProcs)
+				t0 = mem64[desc + bt.DeviceDesc.user_ctx]
+				if t0 == 0 then
+					r0 = bt.Status.NO_DEVICE
+					goto .done
+				end
+				t1 = mem64[t0]
+				movi @r0, bt.DARWIN_CTX_MAGIC
+				if t1 == r0 then
+					procs = mem64[t0 + bt.DarwinCtx.metal_procs]
+					if procs == 0 then
+						r0 = bt.Status.NO_DEVICE
+						goto .done
+					end
+				else
+					procs := t0
+				end
+
+				t0 = mem64[desc + bt.DeviceDesc.mem]
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @r0, 8192
+				if t1 <u r0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				st := t0
+				a0 := st
+				movi @a1, MetalDev.SIZE
+				invoke core._zero
+
+				// Initialize Metal device + command queue
+				a0 = st
+				a0 += MetalDev.mctx
+				a1 := procs
+				invoke mtl.init
+				if r0 ~= 0 then
+					r0 = bt.Status.NO_DEVICE
+					goto .done
+				end
+
+				// Carve ResTable slots (64B each)
+				cur = MetalDev.SIZE
+				t0 = 64
+				t1:32 = mem32[desc + bt.DeviceDesc.max_buffers]
+				if t1:32 >u 0 then
+					t0 := t1
+					t1:32 = mem32[desc + bt.DeviceDesc.max_textures]
+					t0 += t1
+					t1:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+					t0 += t1
+					t1:32 = mem32[desc + bt.DeviceDesc.max_slabs]
+					t0 += t1
+				end
+				t1 = t0
+				t1 <<= 6
+				r0 = cur
+				r0 += t1
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if r0 >=u t1 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 := st
+				a1 = st
+				a1 += cur
+				a2 := t0
+				invoke core.table_init
+				t0:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
+				t0 <<= 6
+				cur += t0
+				cur += 63
+				cur &= -64
+
+				// Carve MetalPipe array (128B each)
+				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+				if t0:32 == 0 then
+					t0 = 16
+				end
+				if t0 >u MTL_MAX_PIPES then
+					t0 = MTL_MAX_PIPES
+				end
+				t1 = t0
+				t1 <<= 7
+				r0 = cur
+				r0 += t1
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if r0 >u t1 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t1 = st
+				t1 += cur
+				mem64[st + MetalDev.pipes_ptr] = t1
+				mem32[st + MetalDev.pipe_cap] = t0:32
+				cur := r0
+
+				// Carve optional MSL scratch buffer from remaining DeviceDesc.mem (up to 16 KiB)
+				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				if t1 >u cur then
+					t0 = t1
+					t0 -= cur
+					movi @r0, MTL_SCRATCH_BYTES
+					if t0 >u r0 then
+						t0 := r0
+					end
+					if t0 >=u 1024 then
+						t1 = st
+						t1 += cur
+						mem64[st + MetalDev.scratch_ptr] = t1
+						mem64[st + MetalDev.scratch_cap] = t0
+						cur += t0
+					end
+				end
+
+				// Allocate 4 KiB shared MetalBuf for push constants / uniforms
+				a0 = st
+				a0 += MetalDev.mctx
+				a1 = st
+				a1 += MetalDev.const_buf
+				movi @a2, MTL_CONST_BYTES
+				invoke mtl.buf_alloc
+
+				mem64[dev + bt.Device.state] = st
+				mem64[dev + bt.Device.mem] = st
+				t0 = mem64[desc + bt.DeviceDesc.mem_bytes]
+				mem64[dev + bt.Device.mem_bytes] = t0
+				mem64[dev + bt.Device.mem_used] = cur
+				t0 = bt.BackendKind.METAL
+				mem32[dev + bt.Device.kind] = t0:32
+				mem64[dev + bt.Device.res_table] = st
+				t0:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
+				mem32[dev + bt.Device.res_cap] = t0:32
+				t0 = 0
+				mem32[dev + bt.Device.res_alive] = t0:32
+				mem32[dev + bt.Device.lost] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	close:
+		do
+			let dev @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = 0
+			mem64[dev + bt.Device.state] = t0
+			r0 = bt.Status.OK
+			ret
+		end
+
+	caps:
+		do
+			let dev @ abi.arg0, out @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if out == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = bt.BackendKind.METAL
+			mem32[out + bt.Caps.kind] = t0:32
+			t0 = 0x106b
+			mem32[out + bt.Caps.vendor_id] = t0:32
+			t0 = 0
+			mem32[out + bt.Caps.device_id] = t0:32
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS
+			mem32[out + bt.Caps.flags] = t0:32
+			t0 = 0
+			mem64[out + bt.Caps.vram_bytes] = t0
+			movi @t0, 1000000000
+			mem64[out + bt.Caps.clock_hz] = t0
+			t0 = 32
+			mem32[out + bt.Caps.wave_size] = t0:32
+			t0 = 1024
+			mem32[out + bt.Caps.max_wg_size] = t0:32
+			t0 = 2
+			mem32[out + bt.Caps.max_mrts] = t0:32
+			t0 = 256
+			mem32[out + bt.Caps.max_push_bytes] = t0:32
+			t0 = 16
+			mem32[out + bt.Caps.min_buf_align] = t0:32
+			t0 = 256
+			mem32[out + bt.Caps.tex_pitch_align] = t0:32
+			t0 = 64
+			mem32[out + bt.Caps.shader_align] = t0:32
+			t0 = 0
+			mem32[out + bt.Caps._pad0] = t0:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	alloc_slab:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, st @ abi.s1, bytes @ abi.s2, out @ abi.s3, slot @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mbuf: mtl.MetalBuf, mflags: u32, _p0: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				bytes := a1
+				mem32[stack + frame.mflags] = a2:32
+				out := a3
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// Find free slot in 0..MTL_MAX_SLABS-1
+				slot = 0
+				while slot <u MTL_MAX_SLABS do
+					t0 = st
+					t0 += MetalDev.slab_mtl
+					t0 = mem64[t0 + slot * 8]
+					if t0 == 0 then
+						break
+					end
+					slot += 1
+				end
+				if slot >=u MTL_MAX_SLABS then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 = st
+				a0 += MetalDev.mctx
+				addr_stack @a1, frame.mbuf
+				a2 := bytes
+				invoke mtl.buf_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0 = mem64[stack + frame.mbuf + mtl.MetalBuf.cpu_ptr]
+				t1 = st
+				t1 += MetalDev.slab_va
+				mem64[t1 + slot * 8] = t0
+				t1 = st
+				t1 += MetalDev.slab_sz
+				mem64[t1 + slot * 8] = bytes
+				t1 = mem64[stack + frame.mbuf + mtl.MetalBuf.mtl_buf]
+				r0 = st
+				r0 += MetalDev.slab_mtl
+				mem64[r0 + slot * 8] = t1
+				r0:32 = mem32[st + MetalDev.slab_count]
+				r0:32 += 1
+				mem32[st + MetalDev.slab_count] = r0:32
+
+				mem64[out + bt.Slab.gpu_va] = t0
+				mem64[out + bt.Slab.cpu_va] = t0
+				mem64[out + bt.Slab.size] = bytes
+				t0 = slot
+				t0 += 1
+				mem32[out + bt.Slab.handle] = t0:32
+				t0 = 0
+				mem32[out + bt.Slab.aux] = t0:32
+				t0:32 = mem32[stack + frame.mflags]
+				mem32[out + bt.Slab.mem] = t0:32
+				t0 = bt.BackendKind.METAL
+				mem32[out + bt.Slab.tag] = t0:32
+				mem64[out + bt.Slab.owner] = dev
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_slab:
+		do
+			let dev @ abi.arg0, slab @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if slab == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = mem64[dev + bt.Device.state]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t1:32 = mem32[slab + bt.Slab.handle]
+			if t1:32 >u 0 then
+				t1:32 -= 1
+				if t1:32 <u MTL_MAX_SLABS then
+					r0 = 0
+					t1 <<= 3
+					t1 += t0
+					mem64[t1 + MetalDev.slab_va] = r0
+					mem64[t1 + MetalDev.slab_sz] = r0
+					mem64[t1 + MetalDev.slab_mtl] = r0
+					r0:32 = mem32[t0 + MetalDev.slab_count]
+					if r0:32 >u 0 then
+						r0:32 -= 1
+						mem32[t0 + MetalDev.slab_count] = r0:32
+					end
+				end
+			end
+			t1 = 0
+			mem64[slab + bt.Slab.size] = t1
+			mem32[slab + bt.Slab.handle] = t1:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	sync_host:
 		do
 			let r0 @ abi.ret0
-			r0 = bt.Status.UNSUPPORTED
+			r0 = bt.Status.OK
+			ret
+		end
+
+	new_buffer:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, slab_p @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[desc + bt.BufferDesc.size]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				slab_p = mem64[desc + bt.BufferDesc.slab]
+				if slab_p == 0 then
+					a0 := dev
+					a1 := t0
+					a2:32 = mem32[desc + bt.BufferDesc.mem]
+					addr_stack @a3, frame.tmp_slab
+					invoke alloc_slab
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					addr_stack @slab_p, frame.tmp_slab
+				end
+				a0 := st
+				a1 = bt.ResKind.BUFFER
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				t0 = mem64[slab_p + bt.Slab.gpu_va]
+				mem64[out + bt.Buffer.gpu_va] = t0
+				t0 = mem64[slab_p + bt.Slab.cpu_va]
+				mem64[out + bt.Buffer.cpu_va] = t0
+				t0 = mem64[desc + bt.BufferDesc.size]
+				mem64[out + bt.Buffer.size] = t0
+				t1 = 0
+				mem64[out + bt.Buffer.offset] = t1
+				t0 = mem64[stack + frame.h]
+				mem64[out + bt.Buffer.handle] = t0
+				t0:32 = mem32[desc + bt.BufferDesc.mem]
+				mem32[out + bt.Buffer.mem] = t0:32
+				mem32[out + bt.Buffer._pad0] = t1:32
+				t0 = mem64[desc + bt.BufferDesc.init_data]
+				t1 = mem64[desc + bt.BufferDesc.init_bytes]
+				if t0 ~= 0 then
+					if t1 >u 0 then
+						a0 = mem64[out + bt.Buffer.cpu_va]
+						a1 := t0
+						a2 := t1
+						invoke core._copy
+					end
+				end
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_buffer:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let r0 @ abi.ret0
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = mem64[a0 + bt.Device.state]
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a1 = mem64[a1 + bt.Buffer.handle]
+				a2 = bt.ResKind.BUFFER
+				invoke core.table_free
+				.done:
+			end
+			ret
+		end
+
+	new_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mtex: mgfx.MetalTex, sl: bt.Slab, h: bt.Handle, bytes: u64, mtl_pf: u32, fmt: u32, owned: u32, _p0: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0:32 = mem32[desc + bt.TextureDesc.format]
+				mem32[stack + frame.fmt] = a0:32
+				invoke _fmt_to_mtl_pf
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				mem32[stack + frame.mtl_pf] = r0:32
+
+				a0:32 = mem32[stack + frame.fmt]
+				invoke core.format_bpp
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				pitch = t0
+				pitch *= r0
+				pitch += 255
+				pitch &= -256
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				t0 = pitch
+				t0 *= t1
+				mem64[stack + frame.bytes] = t0
+
+				// Allocate Metal MTLTexture
+				a0 = st
+				a0 += MetalDev.mctx
+				addr_stack @a1, frame.mtex
+				a2:32 = mem32[desc + bt.TextureDesc.width]
+				a3:32 = mem32[desc + bt.TextureDesc.height]
+				a4:32 = mem32[stack + frame.mtl_pf]
+				a5 = mgfx.MTL_USAGE_READ_RT
+				invoke mgfx.tex_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+
+				// Linear CPU backing buffer for upload/readback (reuse caller slab if given)
+				t0 = 0
+				mem64[stack + frame.sl + bt.Slab.gpu_va] = t0
+				mem64[stack + frame.sl + bt.Slab.cpu_va] = t0
+				mem64[stack + frame.sl + bt.Slab.size] = t0
+				mem32[stack + frame.sl + bt.Slab.handle] = t0:32
+				mem32[stack + frame.owned] = t0:32
+				t0 = mem64[desc + bt.TextureDesc.slab]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + bt.Slab.gpu_va]
+					mem64[stack + frame.sl + bt.Slab.gpu_va] = a0
+					a0 = mem64[t0 + bt.Slab.cpu_va]
+					mem64[stack + frame.sl + bt.Slab.cpu_va] = a0
+					a0 = mem64[stack + frame.bytes]
+					mem64[stack + frame.sl + bt.Slab.size] = a0
+				else
+					t1:32 = mem32[stack + frame.fmt]
+					if t1:32 ~= bt.Format.D32F then
+						a0 := dev
+						a1 = mem64[stack + frame.bytes]
+						a2:32 = mem32[desc + bt.TextureDesc.mem]
+						a2:32 |= bt.Mem.UPLOAD | bt.Mem.READBACK
+						addr_stack @a3, frame.sl
+						invoke alloc_slab
+						if r0 == bt.Status.OK then
+							t1 = 1
+							mem32[stack + frame.owned] = t1:32
+						end
+					end
+				end
+
+				a0 := st
+				a1 = bt.ResKind.TEXTURE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				t0 = mem64[stack + frame.sl + bt.Slab.gpu_va]
+				mem64[r0 + bt.ResSlot.va] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.cpu_va]
+				mem64[r0 + bt.ResSlot.cpu_va] = t0
+				t0 = mem64[stack + frame.bytes]
+				mem64[r0 + bt.ResSlot.size] = t0
+				t0 = mem64[stack + frame.mtex + mgfx.MetalTex.mtl_tex]
+				mem64[r0 + bt.ResSlot.aux0] = t0
+				// aux1 = mtl_pf[15:0] | (owned << 16) | (slab_handle[7:0] << 24) | (pitch[31:0] << 32)
+				t0:32 = mem32[stack + frame.mtl_pf]
+				t1:32 = mem32[stack + frame.owned]
+				t1:32 <<= 16
+				t0:32 |= t1:32
+				t1:32 = mem32[stack + frame.sl + bt.Slab.handle]
+				t1:32 &= 0xff
+				t1:32 <<= 24
+				t0:32 |= t1:32
+				t1 := pitch
+				t1 <<= 32
+				t0 |= t1
+				mem64[r0 + bt.ResSlot.aux1] = t0
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				mem32[r0 + bt.ResSlot.w] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.height]
+				mem32[r0 + bt.ResSlot.h] = t0:32
+
+				a0 := out
+				a1 = bt.Texture.SIZE
+				invoke core._zero
+				t0 = mem64[stack + frame.h]
+				mem64[out + bt.Texture.handle] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.gpu_va]
+				mem64[out + bt.Texture.gpu_va] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.cpu_va]
+				mem64[out + bt.Texture.cpu_va] = t0
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				mem32[out + bt.Texture.width] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.height]
+				mem32[out + bt.Texture.height] = t0:32
+				mem32[out + bt.Texture.pitch] = pitch:32
+				t0:32 = mem32[stack + frame.fmt]
+				mem32[out + bt.Texture.format] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, tex @ abi.s1, st @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				tex := a1
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.aux1]
+				t1 = t0
+				t1 >>= 16
+				t1 &= 1
+				if t1 ~= 0 then
+					t0 >>= 24
+					t0 &= 0xff
+					mem32[stack + frame.sl + bt.Slab.handle] = t0:32
+					a0 := dev
+					addr_stack @a1, frame.sl
+					invoke free_slab
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_free
+				t0 = 0
+				mem64[tex + bt.Texture.handle] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	new_compute:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, prog @ abi.s1, out @ abi.s2, st @ abi.s3, pipe @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u8[64], h: bt.Handle), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// Resolve bundle -> APPLE_MSL or SHADER_IR
+				a0 := a1
+				a1 = bt.IsaId.APPLE_MSL
+				a2 = 0
+				invoke core.resolve_program
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				prog := r0
+
+				t0:32 = mem32[st + MetalDev.pipe_next]
+				t1:32 = mem32[st + MetalDev.pipe_cap]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				pipe = t0
+				pipe <<= 7
+				t1 = mem64[st + MetalDev.pipes_ptr]
+				pipe += t1
+				a0 := pipe
+				a1 = MetalPipe.SIZE
+				invoke core._zero
+
+				// Lower SHADER_IR -> MSL or use native MSL source directly
+				t0:32 = mem32[prog + bt.Program.kind]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					t1 = mem64[st + MetalDev.scratch_ptr]
+					if t1 == 0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					a0 = mem64[prog + bt.Program.code_ptr]
+					a1 := t1
+					a2 = mem64[st + MetalDev.scratch_cap]
+					addr_stack @a3, frame.art
+					invoke msl.lower
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a2 = mem64[st + MetalDev.scratch_ptr]
+				else
+					a2 = mem64[prog + bt.Program.code_ptr]
+					if a2 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
+
+				a0 = st
+				a0 += MetalDev.mctx
+				a1 = pipe
+				a1 += MetalPipe.kernel
+				addr.near @a3, _s_sapphire_main
+				invoke mtl.compile_msl
+				if r0 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				t0:32 = mem32[prog + bt.Program.local_x]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[pipe + MetalPipe.local_x] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_y]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[pipe + MetalPipe.local_y] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_z]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[pipe + MetalPipe.local_z] = t0:32
+
+				a0 := st
+				a1 = bt.ResKind.PIPELINE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				mem64[r0 + bt.ResSlot.aux0] = pipe
+				t0 = 0
+				mem64[r0 + bt.ResSlot.aux1] = t0
+				t0:32 = mem32[st + MetalDev.pipe_next]
+				t0:32 += 1
+				mem32[st + MetalDev.pipe_next] = t0:32
+				t0 = mem64[stack + frame.h]
+				mem64[out] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	new_gfx:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pipe @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u8[64], h: bt.Handle, vs_msl: u64, fs_msl: u64, cfmt: u64, dfmt: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				t0:32 = mem32[st + MetalDev.pipe_next]
+				t1:32 = mem32[st + MetalDev.pipe_cap]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				pipe = t0
+				pipe <<= 7
+				t1 = mem64[st + MetalDev.pipes_ptr]
+				pipe += t1
+				a0 := pipe
+				a1 = MetalPipe.SIZE
+				invoke core._zero
+
+				// Resolve & lower VS
+				a0 = desc
+				a0 += bt.GfxDesc.vs
+				a1 = bt.IsaId.APPLE_MSL
+				a2 = 0
+				invoke core.resolve_program
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[r0 + bt.Program.kind]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					t1 = mem64[st + MetalDev.scratch_ptr]
+					if t1 == 0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					a0 = mem64[r0 + bt.Program.code_ptr]
+					a1 := t1
+					a2 = mem64[st + MetalDev.scratch_cap]
+					a2 >>= 1
+					addr_stack @a3, frame.art
+					invoke msl.lower
+					if r0 <s 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[st + MetalDev.scratch_ptr]
+					mem64[stack + frame.vs_msl] = t0
+				else
+					t0 = mem64[r0 + bt.Program.code_ptr]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[stack + frame.vs_msl] = t0
+				end
+
+				// Resolve & lower optional FS (null allowed for depth-only shadow passes)
+				t0 = 0
+				mem64[stack + frame.fs_msl] = t0
+				a0 = desc
+				a0 += bt.GfxDesc.fs
+				a1 = bt.IsaId.APPLE_MSL
+				a2 = 0
+				invoke core.resolve_program
+				if r0 ~= 0 then
+					t1 = mem64[r0 + bt.Program.code_ptr]
+					if t1 ~= 0 then
+						t0:32 = mem32[r0 + bt.Program.kind]
+						if t0:32 == bt.ProgramKind.SHADER_IR then
+							t1 = mem64[st + MetalDev.scratch_ptr]
+							if t1 == 0 then
+								r0 = bt.Status.OOM
+								goto .done
+							end
+							a2 = mem64[st + MetalDev.scratch_cap]
+							a2 >>= 1
+							a1 = t1
+							a1 += a2
+							a0 = mem64[r0 + bt.Program.code_ptr]
+							addr_stack @a3, frame.art
+							invoke msl.lower
+							if r0 <s 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							t1 = mem64[st + MetalDev.scratch_ptr]
+							a2 = mem64[st + MetalDev.scratch_cap]
+							a2 >>= 1
+							t1 += a2
+							mem64[stack + frame.fs_msl] = t1
+						else
+							mem64[stack + frame.fs_msl] = t1
+						end
+					end
+				end
+
+				// Pack color_fmt[0] | (color_fmt[1] << 16)
+				t0:32 = mem32[desc + bt.GfxDesc.color_count]
+				if t0:32 == 0 then
+					t1:32 = mem32[desc + bt.GfxDesc.color_fmt + 0]
+					if t1:32 ~= 0 then
+						t0 = 1
+					end
+				end
+				mem32[pipe + MetalPipe.color_count] = t0:32
+				if t0:32 == 0 then
+					movi @t1, gt.GPU_COLOR_NONE
+					mem64[stack + frame.cfmt] = t1
+				else
+					a0:32 = mem32[desc + bt.GfxDesc.color_fmt + 0]
+					mem32[pipe + MetalPipe.color_fmt0] = a0:32
+					invoke _fmt_to_mtl_pf
+					if r0 == 0 then
+						r0 = mgfx.MTL_PF_RGBA8_UNORM
+					end
+					mem64[stack + frame.cfmt] = r0
+					t0:32 = mem32[pipe + MetalPipe.color_count]
+					if t0:32 >=u 2 then
+						a0:32 = mem32[desc + bt.GfxDesc.color_fmt + 4]
+						mem32[pipe + MetalPipe.color_fmt1] = a0:32
+						invoke _fmt_to_mtl_pf
+						r0 <<= 16
+						t1 = mem64[stack + frame.cfmt]
+						t1 |= r0
+						mem64[stack + frame.cfmt] = t1
+					end
+				end
+
+				// Depth format & DepthWrite.AUTO resolution
+				a0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				mem32[pipe + MetalPipe.depth_fmt] = a0:32
+				invoke _fmt_to_mtl_pf
+				mem64[stack + frame.dfmt] = r0
+
+				t0:32 = mem32[desc + bt.GfxDesc.depth_write]
+				if t0:32 == bt.DepthWrite.AUTO then
+					t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+					t1:32 = mem32[desc + bt.GfxDesc.flags]
+					t1:32 &= bt.GfxFlags.DEPTH_NO_WRITE
+					if t0:32 ~= bt.Format.NONE then
+						if t1:32 == 0 then
+							t0 = 1
+						else
+							t0 = 0
+						end
+					else
+						t0 = 0
+					end
+				elseif t0:32 == bt.DepthWrite.ON then
+					t0 = 1
+				else
+					t0 = 0
+				end
+				mem32[pipe + MetalPipe.depth_write] = t0:32
+
+				t0 = 1
+				mem32[pipe + MetalPipe.is_gfx] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.blend]
+				mem32[pipe + MetalPipe.blend] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.cull]
+				mem32[pipe + MetalPipe.cull] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.front]
+				mem32[pipe + MetalPipe.front] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_cmp]
+				mem32[pipe + MetalPipe.depth_cmp] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.topology]
+				mem32[pipe + MetalPipe.topology] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.vb_stride]
+				if t0:32 == 0 then
+					t0 = 32
+				end
+				mem32[pipe + MetalPipe.vb_stride] = t0:32
+
+				// Compile Metal RenderPipelineState + DepthStencilState + SamplerState
+				a0 = st
+				a0 += MetalDev.mctx
+				a1 = pipe
+				a1 += MetalPipe.gpipe
+				a2 = mem64[stack + frame.vs_msl]
+				a3 = mem64[stack + frame.fs_msl]
+				a4 = mem64[stack + frame.cfmt]
+				a5 = mem64[stack + frame.dfmt]
+				invoke mgfx.pipe_create
+				if r0 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				a0 := st
+				a1 = bt.ResKind.PIPELINE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				mem64[r0 + bt.ResSlot.aux0] = pipe
+				movi @t0, MTL_GFX_TAG
+				mem64[r0 + bt.ResSlot.aux1] = t0
+				t0:32 = mem32[st + MetalDev.pipe_next]
+				t0:32 += 1
+				mem32[st + MetalDev.pipe_next] = t0:32
+				t0 = mem64[stack + frame.h]
+				mem64[out] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	free_pipeline:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let r0 @ abi.ret0
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = mem64[a0 + bt.Device.state]
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_free
+				.done:
+			end
+			ret
+		end
+
+	begin:
+		do
+			let dev @ abi.arg0, cmd @ abi.arg1, ib @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if ib == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = mem64[ib + bt.Buffer.cpu_va]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			mem64[cmd + bt.Cmd.dev] = dev
+			t0 = mem64[dev + bt.Device.ops]
+			mem64[cmd + bt.Cmd.ops] = t0
+			t0 = mem64[ib + bt.Buffer.gpu_va]
+			mem64[cmd + bt.Cmd.ib_gpu_va] = t0
+			t0 = mem64[ib + bt.Buffer.cpu_va]
+			mem64[cmd + bt.Cmd.ib_cpu_va] = t0
+			t0 = mem64[ib + bt.Buffer.size]
+			mem64[cmd + bt.Cmd.ib_cap] = t0
+			t0 = 0
+			mem64[cmd + bt.Cmd.cursor] = t0
+			mem64[cmd + bt.Cmd.cur_pipe] = t0
+			mem32[cmd + bt.Cmd.flags] = t0:32
+			mem32[cmd + bt.Cmd.err] = t0:32
+			t0 = bt.CmdState.RECORDING
+			mem32[cmd + bt.Cmd.state] = t0:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	finish:
+		do
+			let cmd @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0:32 = mem32[cmd + bt.Cmd.err]
+			if t0:32 ~= 0 then
+				r0 = bt.Status.OVERFLOW
+				ret
+			end
+			t0 = bt.CmdState.FINISHED
+			mem32[cmd + bt.Cmd.state] = t0:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	bind:
+		do
+			let cmd @ abi.arg0, h @ abi.arg1, r0 @ abi.ret0
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			mem64[cmd + bt.Cmd.cur_pipe] = h
+			r0 = bt.Status.OK
+			ret
+		end
+
+	constants:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cmd @ abi.s0, stg @ abi.s1, src @ abi.s2, nbytes @ abi.s3
+			let r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3:32 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				stg:32 = a1:32
+				src := a2
+				nbytes:32 = a3:32
+				if nbytes:32 >u 256 then
+					nbytes = 256
+				end
+				a2 := nbytes
+				a2 += 23
+				a2 &= -8
+				a0 := cmd
+				a1 = MetalPkt.CONSTANTS
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				mem32[r0 + 0] = stg:32
+				mem32[r0 + 4] = nbytes:32
+				a0 := r0
+				a0 += 8
+				a1 := src
+				a2 := nbytes
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	begin_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, pass @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				pass := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.RECORDING then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := cmd
+				a1 = MetalPkt.BEGIN_PASS
+				a2 = 8 + bt.Pass.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := r0
+				a1 := pass
+				a2 = bt.Pass.SIZE
+				invoke core._copy
+				t0 = bt.CmdState.IN_PASS
+				mem32[cmd + bt.Cmd.state] = t0:32
+				t0:32 = mem32[cmd + bt.Cmd.flags]
+				t0:32 |= bt.CMD_FLAG_HAS_GFX
+				mem32[cmd + bt.Cmd.flags] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	viewport:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let vp @ abi.s0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				vp := a1
+				a1 = MetalPkt.VIEWPORT
+				a2 = 8 + bt.Viewport.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := r0
+				a1 := vp
+				a2 = bt.Viewport.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	scissor:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let sc @ abi.s0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				sc := a1
+				a1 = MetalPkt.SCISSOR
+				a2 = 8 + bt.Rect.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := r0
+				a1 := sc
+				a2 = bt.Rect.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	draw:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, dr @ abi.s1, pipe_h @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				dr := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				pipe_h = mem64[dr + bt.Draw.pipeline]
+				if pipe_h ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = pipe_h
+				else
+					pipe_h = mem64[cmd + bt.Cmd.cur_pipe]
+				end
+				a0 := cmd
+				a1 = MetalPkt.DRAW
+				a2 = 16 + bt.Draw.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				mem64[r0 + 0] = pipe_h
+				a0 := r0
+				a0 += 8
+				a1 := dr
+				a2 = bt.Draw.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	draw_indirect:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, idr @ abi.s1, pipe_h @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				idr := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				pipe_h = mem64[idr + bt.IndirectDraw.pipeline]
+				if pipe_h ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = pipe_h
+				else
+					pipe_h = mem64[cmd + bt.Cmd.cur_pipe]
+				end
+				a0 := cmd
+				a1 = MetalPkt.DRAW_INDIRECT
+				a2 = 16 + bt.IndirectDraw.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				mem64[r0 + 0] = pipe_h
+				a0 := r0
+				a0 += 8
+				a1 := idr
+				a2 = bt.IndirectDraw.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	end_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				a1 = MetalPkt.END_PASS
+				a2 = 8
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				t0 = bt.CmdState.RECORDING
+				mem32[cmd + bt.Cmd.state] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	dispatch:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cmd @ abi.s0, disp @ abi.s1, pipe_h @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				disp := a1
+				pipe_h = mem64[disp + bt.Dispatch.pipeline]
+				if pipe_h ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = pipe_h
+				else
+					pipe_h = mem64[cmd + bt.Cmd.cur_pipe]
+				end
+				a0 := cmd
+				a1 = MetalPkt.DISPATCH
+				a2 = 16 + bt.Dispatch.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				mem64[r0 + 0] = pipe_h
+				a0 := r0
+				a0 += 8
+				a1 := disp
+				a2 = bt.Dispatch.SIZE
+				invoke core._copy
+				t0:32 = mem32[cmd + bt.Cmd.flags]
+				t0:32 |= bt.CMD_FLAG_HAS_COMPUTE
+				mem32[cmd + bt.Cmd.flags] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	copy:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cp @ abi.s0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cp := a1
+				a1 = MetalPkt.COPY
+				a2 = 8 + bt.Copy.SIZE
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				a0 := r0
+				a1 := cp
+				a2 = bt.Copy.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	barrier:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let mask @ abi.s0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mask:32 = a1:32
+				a1 = MetalPkt.BARRIER
+				a2 = 16
+				invoke _cmd_alloc
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				mem32[r0 + 0] = mask:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	// _exec_draw(st: arg0, pipe_h: arg1, dr: arg2) -> Status
+	_exec_draw:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let st @ abi.s0, dr @ abi.s1, pipe @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, mvb: mtl.MetalBuf), align 16
+				st := a0
+				dr := a2
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				pipe = mem64[r0 + bt.ResSlot.aux0]
+				if pipe == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				addr_stack @a0, frame.mdd
+				a1 = mgfx.MetalDrawDesc.SIZE
+				invoke core._zero
+
+				// Color0, optional Color1, optional Depth
+				a0 = mem64[st + MetalDev.pass_color0]
+				addr_stack @a1, frame.mtex0
+				invoke _slot_to_mtex
+				if r0 ~= 0 then
+					addr_stack @t0, frame.mtex0
+					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.color_tex] = t0
+				end
+				a0 = mem64[st + MetalDev.pass_depth]
+				addr_stack @a1, frame.mtexd
+				invoke _slot_to_mtex
+				if r0 ~= 0 then
+					addr_stack @t0, frame.mtexd
+					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.depth_tex] = t0
+				end
+
+				// Vertex buffer
+				a0 := st
+				a1 = mem64[dr + bt.Draw.vb_va]
+				addr_stack @a2, frame.mvb
+				invoke _find_slab_buf
+				if r0 ~= 0 then
+					addr_stack @t0, frame.mvb
+					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vb] = t0
+				end
+
+				// Push constants / uniforms -> st.const_buf
+				t0 = mem64[dr + bt.Draw.push_ptr]
+				t1:32 = mem32[dr + bt.Draw.push_bytes]
+				if t0 ~= 0 then
+					if t1:32 >u 0 then
+						movi @a0, MTL_CONST_BYTES
+						if t1:32 >u a0:32 then
+							t1 := a0
+						end
+						a0 = mem64[st + MetalDev.const_buf + mtl.MetalBuf.cpu_ptr]
+						if a0 ~= 0 then
+							a1 := t0
+							a2 := t1
+							invoke core._copy
+							t0 = st
+							t0 += MetalDev.const_buf
+							mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vs_unif] = t0
+							mem64[stack + frame.mdd + mgfx.MetalDrawDesc.fs_unif] = t0
+						end
+					end
+				else
+					t1:32 = mem32[st + MetalDev.consts_bytes]
+					if t1:32 >u 0 then
+						t0 = st
+						t0 += MetalDev.const_buf
+						mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vs_unif] = t0
+						mem64[stack + frame.mdd + mgfx.MetalDrawDesc.fs_unif] = t0
+					end
+				end
+
+				t0:32 = mem32[dr + bt.Draw.vb_stride]
+				if t0:32 == 0 then
+					t0:32 = mem32[pipe + MetalPipe.vb_stride]
+				end
+				t0:32 >>= 2
+				mem32[stack + frame.mdd + mgfx.MetalDrawDesc.vb_stride_u32] = t0:32
+				t0:32 = mem32[dr + bt.Draw.count]
+				mem32[stack + frame.mdd + mgfx.MetalDrawDesc.vcount] = t0:32
+
+				t0 = mem64[st + MetalDev.clear_r]
+				mem64[stack + frame.mdd + mgfx.MetalDrawDesc.clear_r] = t0
+				t0 = mem64[st + MetalDev.clear_g]
+				mem64[stack + frame.mdd + mgfx.MetalDrawDesc.clear_g] = t0
+				t0 = mem64[st + MetalDev.clear_b]
+				mem64[stack + frame.mdd + mgfx.MetalDrawDesc.clear_b] = t0
+				t0 = mem64[st + MetalDev.clear_a]
+				mem64[stack + frame.mdd + mgfx.MetalDrawDesc.clear_a] = t0
+
+				// Optional MRT1
+				a0 = mem64[st + MetalDev.pass_color1]
+				addr_stack @a1, frame.mtex1
+				invoke _slot_to_mtex
+				if r0 ~= 0 then
+					a0 = st
+					a0 += MetalDev.mctx
+					a1 = pipe
+					a1 += MetalPipe.gpipe
+					addr_stack @a2, frame.mdd
+					addr_stack @a3, frame.mtex1
+					invoke mgfx.draw_mrt2_sync
+				else
+					t0:32 = mem32[dr + bt.Draw.instances]
+					if t0:32 >u 1 then
+						a0 = st
+						a0 += MetalDev.mctx
+						a1 = pipe
+						a1 += MetalPipe.gpipe
+						addr_stack @a2, frame.mdd
+						a3 = 0
+						a4:32 = t0:32
+						invoke mgfx.draw_instanced_sync
+					else
+						a0 = st
+						a0 += MetalDev.mctx
+						a1 = pipe
+						a1 += MetalPipe.gpipe
+						addr_stack @a2, frame.mdd
+						invoke mgfx.draw_sync
+					end
+				end
+				if r0 ~= 0 then
+					r0 = bt.Status.IO
+				else
+					r0 = bt.Status.OK
+				end
+				.done:
+			end
+			ret
+		end
+
+	// _exec_dispatch(st: arg0, pipe_h: arg1, disp: arg2) -> Status
+	_exec_dispatch:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let st @ abi.s0, disp @ abi.s1, pipe @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(md: mtl.MetalDispatch, b0: mtl.MetalBuf, b1: mtl.MetalBuf, b2: mtl.MetalBuf, b3: mtl.MetalBuf), align 16
+				st := a0
+				disp := a2
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				pipe = mem64[r0 + bt.ResSlot.aux0]
+				if pipe == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				addr_stack @a0, frame.md
+				a1 = mtl.MetalDispatch.SIZE
+				invoke core._zero
+
+				a0 := st
+				a1 = mem64[disp + bt.Dispatch.buf_va + 0]
+				addr_stack @a2, frame.b0
+				invoke _find_slab_buf
+				if r0 ~= 0 then
+					addr_stack @t0, frame.b0
+					mem64[stack + frame.md + mtl.MetalDispatch.buf0] = t0
+				end
+				a0 := st
+				a1 = mem64[disp + bt.Dispatch.buf_va + 8]
+				addr_stack @a2, frame.b1
+				invoke _find_slab_buf
+				if r0 ~= 0 then
+					addr_stack @t0, frame.b1
+					mem64[stack + frame.md + mtl.MetalDispatch.buf1] = t0
+				end
+				a0 := st
+				a1 = mem64[disp + bt.Dispatch.buf_va + 16]
+				addr_stack @a2, frame.b2
+				invoke _find_slab_buf
+				if r0 ~= 0 then
+					addr_stack @t0, frame.b2
+					mem64[stack + frame.md + mtl.MetalDispatch.buf2] = t0
+				end
+				a0 := st
+				a1 = mem64[disp + bt.Dispatch.buf_va + 24]
+				addr_stack @a2, frame.b3
+				invoke _find_slab_buf
+				if r0 ~= 0 then
+					addr_stack @t0, frame.b3
+					mem64[stack + frame.md + mtl.MetalDispatch.buf3] = t0
+				end
+
+				t0 = mem64[disp + bt.Dispatch.push_ptr]
+				t1:32 = mem32[disp + bt.Dispatch.push_bytes]
+				if t0 ~= 0 then
+					if t1:32 >u 0 then
+						movi @a0, MTL_CONST_BYTES
+						if t1:32 >u a0:32 then
+							t1 := a0
+						end
+						a0 = mem64[st + MetalDev.const_buf + mtl.MetalBuf.cpu_ptr]
+						if a0 ~= 0 then
+							a1 := t0
+							a2 := t1
+							invoke core._copy
+							t0 = st
+							t0 += MetalDev.const_buf
+							mem64[stack + frame.md + mtl.MetalDispatch.unif] = t0
+						end
+					end
+				end
+
+				t0:32 = mem32[disp + bt.Dispatch.gx]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem64[stack + frame.md + mtl.MetalDispatch.grid_x] = t0
+				t0:32 = mem32[disp + bt.Dispatch.gy]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem64[stack + frame.md + mtl.MetalDispatch.grid_y] = t0
+				t0:32 = mem32[disp + bt.Dispatch.gz]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem64[stack + frame.md + mtl.MetalDispatch.grid_z] = t0
+				t0:32 = mem32[pipe + MetalPipe.local_x]
+				mem64[stack + frame.md + mtl.MetalDispatch.local_x] = t0
+				t0:32 = mem32[pipe + MetalPipe.local_y]
+				mem64[stack + frame.md + mtl.MetalDispatch.local_y] = t0
+				t0:32 = mem32[pipe + MetalPipe.local_z]
+				mem64[stack + frame.md + mtl.MetalDispatch.local_z] = t0
+
+				a0 = st
+				a0 += MetalDev.mctx
+				a1 = pipe
+				a1 += MetalPipe.kernel
+				addr_stack @a2, frame.md
+				invoke mtl.dispatch_sync
+				if r0 ~= 0 then
+					r0 = bt.Status.IO
+				else
+					r0 = bt.Status.OK
+				end
+				.done:
+			end
+			ret
+		end
+
+	submit:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let st @ abi.s0, cur @ abi.s1, end_p @ abi.s2, out_f @ abi.s3, q @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mtex: mgfx.MetalTex, tmp_dr: bt.Draw, pkt_len: u64, ind_i: u32, ind_n: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[a0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				q:32 = a1:32
+				out_f := a3
+				cur = mem64[a2 + bt.Cmd.ib_cpu_va]
+				end_p = mem64[a2 + bt.Cmd.cursor]
+				end_p += cur
+
+				while cur <u end_p do
+					t0:32 = mem32[cur + 0]
+					t1:32 = mem32[cur + 4]
+					if t1:32 <u 8 then
+						break
+					end
+					mem64[stack + frame.pkt_len] = t1
+
+					if t0:32 == MetalPkt.BEGIN_PASS then
+						// Payload at cur + 8 is bt.Pass
+						t0 = 0
+						mem64[st + MetalDev.pass_color0] = t0
+						mem64[st + MetalDev.pass_color1] = t0
+						mem64[st + MetalDev.pass_depth] = t0
+						t0:32 = mem32[cur + 8 + bt.Pass.color_count]
+						if t0:32 >=u 1 then
+							a0 := st
+							a1 = mem64[cur + 8 + bt.Pass.color + bt.Attach.tex]
+							a2 = bt.ResKind.TEXTURE
+							invoke core.table_get
+							mem64[st + MetalDev.pass_color0] = r0
+							a0:32 = mem32[cur + 8 + bt.Pass.color + bt.Attach.clear_r]
+							invoke _f32_to_f64_bits
+							mem64[st + MetalDev.clear_r] = r0
+							a0:32 = mem32[cur + 8 + bt.Pass.color + bt.Attach.clear_g]
+							invoke _f32_to_f64_bits
+							mem64[st + MetalDev.clear_g] = r0
+							a0:32 = mem32[cur + 8 + bt.Pass.color + bt.Attach.clear_b]
+							invoke _f32_to_f64_bits
+							mem64[st + MetalDev.clear_b] = r0
+							a0:32 = mem32[cur + 8 + bt.Pass.color + bt.Attach.clear_a]
+							invoke _f32_to_f64_bits
+							mem64[st + MetalDev.clear_a] = r0
+						end
+						t0:32 = mem32[cur + 8 + bt.Pass.color_count]
+						if t0:32 >=u 2 then
+							a0 := st
+							a1 = mem64[cur + 8 + bt.Pass.color + bt.Attach.SIZE + bt.Attach.tex]
+							a2 = bt.ResKind.TEXTURE
+							invoke core.table_get
+							mem64[st + MetalDev.pass_color1] = r0
+						end
+						a1 = mem64[cur + 8 + bt.Pass.depth_tex]
+						if a1 ~= 0 then
+							a0 := st
+							a2 = bt.ResKind.TEXTURE
+							invoke core.table_get
+							mem64[st + MetalDev.pass_depth] = r0
+						end
+						t0 = 1
+						mem32[st + MetalDev.pass_active] = t0:32
+					elseif t0:32 == MetalPkt.VIEWPORT then
+						a0 = st
+						a0 += MetalDev.vp
+						a1 = cur
+						a1 += 8
+						a2 = bt.Viewport.SIZE
+						invoke core._copy
+					elseif t0:32 == MetalPkt.SCISSOR then
+						a0 = st
+						a0 += MetalDev.sc
+						a1 = cur
+						a1 += 8
+						a2 = bt.Rect.SIZE
+						invoke core._copy
+					elseif t0:32 == MetalPkt.CONSTANTS then
+						t0:32 = mem32[cur + 8]
+						t1:32 = mem32[cur + 12]
+						mem32[st + MetalDev.consts_stages] = t0:32
+						mem32[st + MetalDev.consts_bytes] = t1:32
+						a0 = mem64[st + MetalDev.const_buf + mtl.MetalBuf.cpu_ptr]
+						if a0 ~= 0 then
+							if t1:32 >u 0 then
+								a1 = cur
+								a1 += 16
+								a2 := t1
+								invoke core._copy
+							end
+						end
+					elseif t0:32 == MetalPkt.DRAW then
+						a0 := st
+						a1 = mem64[cur + 8]
+						a2 = cur
+						a2 += 16
+						invoke _exec_draw
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+					elseif t0:32 == MetalPkt.DRAW_INDIRECT then
+						// Replay IndirectDrawCmds from shared args_va
+						t0:32 = mem32[cur + 16 + bt.IndirectDraw.max_draws]
+						t1 = mem64[cur + 16 + bt.IndirectDraw.count_va]
+						if t1 ~= 0 then
+							t1:32 = mem32[t1]
+							if t1:32 <u t0:32 then
+								t0:32 = t1:32
+							end
+						end
+						mem32[stack + frame.ind_n] = t0:32
+						t0 = 0
+						mem32[stack + frame.ind_i] = t0:32
+						t1:32 = mem32[stack + frame.ind_n]
+						while t0:32 <u t1:32 do
+							addr_stack @a0, frame.tmp_dr
+							a1 = bt.Draw.SIZE
+							invoke core._zero
+							t0:32 = mem32[cur + 16 + bt.IndirectDraw.stride]
+							if t0:32 <u bt.IndirectDrawCmd.SIZE then
+								t0 = bt.IndirectDrawCmd.SIZE
+							end
+							t1:32 = mem32[stack + frame.ind_i]
+							t0 *= t1
+							t1 = mem64[cur + 16 + bt.IndirectDraw.args_va]
+							t0 += t1
+							t1:32 = mem32[t0 + bt.IndirectDrawCmd.index_count]
+							mem32[stack + frame.tmp_dr + bt.Draw.count] = t1:32
+							t1:32 = mem32[t0 + bt.IndirectDrawCmd.instance_count]
+							mem32[stack + frame.tmp_dr + bt.Draw.instances] = t1:32
+							t1 = mem64[cur + 16 + bt.IndirectDraw.vb_va]
+							mem64[stack + frame.tmp_dr + bt.Draw.vb_va] = t1
+							t1 = mem64[cur + 16 + bt.IndirectDraw.ib_va]
+							mem64[stack + frame.tmp_dr + bt.Draw.ib_va] = t1
+							t1:32 = mem32[cur + 16 + bt.IndirectDraw.vb_stride]
+							mem32[stack + frame.tmp_dr + bt.Draw.vb_stride] = t1:32
+							a0 := st
+							a1 = mem64[cur + 8]
+							addr_stack @a2, frame.tmp_dr
+							invoke _exec_draw
+							if r0 ~= bt.Status.OK then
+								goto .done
+							end
+							t0:32 = mem32[stack + frame.ind_i]
+							t0:32 += 1
+							mem32[stack + frame.ind_i] = t0:32
+							t1:32 = mem32[stack + frame.ind_n]
+						end
+					elseif t0:32 == MetalPkt.END_PASS then
+						// Sync color0 & color1 back into linear CPU backing buffer if mapped
+						a0 = mem64[st + MetalDev.pass_color0]
+						if a0 ~= 0 then
+							t0 = mem64[a0 + bt.ResSlot.cpu_va]
+							if t0 ~= 0 then
+								addr_stack @a1, frame.mtex
+								invoke _slot_to_mtex
+								if r0 ~= 0 then
+									t1 = mem64[st + MetalDev.pass_color0]
+									a0 = st
+									a0 += MetalDev.mctx
+									addr_stack @a1, frame.mtex
+									a2 = mem64[t1 + bt.ResSlot.cpu_va]
+									a3 = mem64[t1 + bt.ResSlot.aux1]
+									a3 >>= 32
+									invoke mgfx.tex_readback
+								end
+							end
+						end
+						a0 = mem64[st + MetalDev.pass_color1]
+						if a0 ~= 0 then
+							t0 = mem64[a0 + bt.ResSlot.cpu_va]
+							if t0 ~= 0 then
+								addr_stack @a1, frame.mtex
+								invoke _slot_to_mtex
+								if r0 ~= 0 then
+									t1 = mem64[st + MetalDev.pass_color1]
+									a0 = st
+									a0 += MetalDev.mctx
+									addr_stack @a1, frame.mtex
+									a2 = mem64[t1 + bt.ResSlot.cpu_va]
+									a3 = mem64[t1 + bt.ResSlot.aux1]
+									a3 >>= 32
+									invoke mgfx.tex_readback
+								end
+							end
+						end
+						t0 = 0
+						mem32[st + MetalDev.pass_active] = t0:32
+					elseif t0:32 == MetalPkt.DISPATCH then
+						a0 := st
+						a1 = mem64[cur + 8]
+						a2 = cur
+						a2 += 16
+						invoke _exec_dispatch
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+					elseif t0:32 == MetalPkt.COPY then
+						t0:32 = mem32[cur + 8 + bt.Copy.kind]
+						if t0:32 == bt.CopyKind.FILL_U32 then
+							a0 = mem64[cur + 8 + bt.Copy.dst_va]
+							a1 = mem64[cur + 8 + bt.Copy.src_va]
+							a2 = mem64[cur + 8 + bt.Copy.bytes]
+							a2 &= -4
+							t0 = 0
+							while t0 <u a2 do
+								mem32[a0 + t0] = a1:32
+								t0 += 4
+							end
+						else
+							a0 = mem64[cur + 8 + bt.Copy.dst_va]
+							a1 = mem64[cur + 8 + bt.Copy.src_va]
+							a2 = mem64[cur + 8 + bt.Copy.bytes]
+							if a0 ~= 0 then
+								if a1 ~= 0 then
+									if a2 >u 0 then
+										invoke core._copy
+									end
+								end
+							end
+						end
+					end
+
+					t1 = mem64[stack + frame.pkt_len]
+					cur += t1
+				end
+
+				// Advance timeline fence
+				t0 = mem64[st + MetalDev.fence_val]
+				t0 += 1
+				mem64[st + MetalDev.fence_val] = t0
+				mem64[out_f + bt.Fence.value] = t0
+				t1 = st
+				t1 += MetalDev.fence_val
+				mem64[out_f + bt.Fence.cpu_va] = t1
+				t0 = 0
+				mem32[out_f + bt.Fence.sync_obj] = t0:32
+				mem32[out_f + bt.Fence.queue] = q:32
+				t1 = bt.BackendKind.METAL
+				mem32[out_f + bt.Fence.tag] = t1:32
+				mem32[out_f + bt.Fence.status] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	wait:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.OK
+			ret
+		end
+
+	poll:
+		do
+			let r0 @ abi.ret0
+			r0 = 1
+			ret
+		end
+
+	_s_sapphire_main: byte "sapphire_main", 0
+
+else
+
+	get_ops:
+		do
 			ret
 		end
 
@@ -142,9 +2758,10 @@ end
 end
 
 region core, align=16
-if_abi darwin_a64
+if_abi darwin
+	emit msl.text
 	emit mtl.text
-	emit be.text
+	emit mgfx.text
 end
 	emit text
 end

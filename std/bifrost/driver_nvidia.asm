@@ -1,19 +1,69 @@
-// std/bifrost/driver_nvidia.asm — Layer 2: Raw NVIDIA SM30..SM89 (Nouveau DRM VM_BIND + EXEC) Bifrost Driver
+// std/bifrost/driver_nvidia.asm — Layer 2: Raw NVIDIA SM30..SM89 (Nouveau DRM VM_BIND + EXEC) 3D + Compute Bifrost Driver
 // Targets: Linux `sysv_x64` & `aapcs64` (clean 0-byte-import stub on non-Linux ABIs).
-// Reuses std/bifrost/driver_gpu_ops.asm over std/gpu/backend/nvidia_drm.asm (zero boilerplate).
+// Reuses std/bifrost/driver_gpu_ops.asm over std/gpu/backend/nvidia_drm.asm + std/gpu/nvidia/gfx.asm.
 
 module_version 1, 0, 0
 
+import "../gpu/types.asm" as gt
 import "types.asm" as bt
 import "core.asm" as core
 import "driver_gpu_ops.asm" as br
 
 if_abi linux
+	import "../gpu/mem.asm" as gmem
+	import "../gpu/nvidia/regs.asm" as nvr
 	import "../gpu/nvidia/cmd.asm" as nvcmd
 	import "../gpu/nvidia/compute.asm" as nvcs
 	import "../gpu/nvidia/gfx.asm" as nvgfx
 	import "../gpu/backend/nvidia_drm.asm" as be
 end
+
+NV_GFX_TAG = 0x4e564447
+
+// NVIDIA 3D Graphics Pipeline Record (80 bytes; stored inside gt.GpuPipeline[128] slot)
+struct NvGfxPipe, layout=c
+	vs_gpu_va:   u64 // +0
+	fs_gpu_va:   u64 // +8
+	vs_regs:     u32 // +16
+	fs_regs:     u32 // +20
+	vb_stride:   u32 // +24
+	cull_mode:   u32 // +28
+	topology:    u32 // +32
+	color_fmt0:  u32 // +36
+	color_fmt1:  u32 // +40
+	depth_fmt:   u32 // +44
+	depth_write: u32 // +48
+	blend:       u32 // +52
+	depth_cmp:   u32 // +56
+	_pad0:       u32 // +60
+	_pad1:       u64[2] // +64..79
+end
+assert NvGfxPipe.SIZE == 80
+
+// Active Render Pass State (128 bytes; carved at ops_p + 256 per device — 100% reentrant)
+struct NvPassState, layout=c
+	color0_va:     u64 // +0
+	color1_va:     u64 // +8
+	depth_va:      u64 // +16
+	last_pipe:     u64 // +24
+	consts_ptr:    u64 // +32
+	width:         u32 // +40
+	height:        u32 // +44
+	color0_fmt:    u32 // +48
+	color1_fmt:    u32 // +52
+	has_color0:    u32 // +56
+	has_color1:    u32 // +60
+	has_depth:     u32 // +64
+	in_pass:       u32 // +68
+	draw_count:    u32 // +72
+	consts_bytes:  u32 // +76
+	consts_stages: u32 // +80
+	clear_color:   u32 // +84
+	vp:            bt.Viewport // +88..103
+	sc:            bt.Rect // +104..119
+	_pad0:         u64 // +120..127
+end
+assert NvPassState.SIZE == 128
 
 // hydro: function fill_cfg(out_cfg: *br.BridgeCfg): i32
 contract fill_cfg
@@ -33,9 +83,118 @@ contract open_device
 	stack_net 0
 end
 
+if_abi linux
+	contract _nv_ct_fmt
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _nv_new_texture
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract _nv_free_texture
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract _nv_new_gfx
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract _nv_constants
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _nv_viewport
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _nv_scissor
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract _nv_begin_pass
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract _nv_draw
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract _nv_end_pass
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _nv_copy
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+end
+
 region text, align=16
 
 if_abi linux
+
+	// Map bt.Format -> NVIDIA CT_FMT_*
+	_nv_ct_fmt:
+		do
+			let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			t0:32 = fmt:32
+			r0 = nvr.CT_FMT_A8B8G8R8_UNORM
+			match t0
+				when bt.Format.BGRA8 then
+					r0 = nvr.CT_FMT_A8R8G8B8_UNORM
+				when bt.Format.RGBA16F then
+					r0 = nvr.CT_FMT_R16G16B16A16_FLOAT
+				when bt.Format.RGBA32F then
+					r0 = nvr.CT_FMT_R32G32B32A32_FLOAT
+				when bt.Format.R32U then
+					r0 = nvr.CT_FMT_R32_UINT
+			end
+			ret
+		end
 
 	fill_cfg:
 		do
@@ -61,8 +220,10 @@ if_abi linux
 				mem32[out + br.BridgeCfg.info_offset] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.DISCRETE
+				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.DISCRETE | bt.CapFlags.GFX
 				mem32[out + br.BridgeCfg.flags] = t0:32
+				t0 = 2
+				mem32[out + br.BridgeCfg.max_mrts] = t0:32
 				a0 = out
 				a0 += br.BridgeCfg.gops
 				invoke be.fill_ops
@@ -93,13 +254,42 @@ if_abi linux
 					goto .done
 				end
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if r0 <u 256 then
+				if r0 <u 384 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
 				ops_p := t0
 				a0 := ops_p
+				a1 = bt.DriverOps.SIZE
+				invoke core._zero
+				a0 := ops_p
 				invoke br.get_ops
+				// Wire NVIDIA 3D Graphics DriverOps overrides
+				addr.near @t0, _nv_new_texture
+				mem64[ops_p + bt.DriverOps.new_texture] = t0
+				addr.near @t0, _nv_free_texture
+				mem64[ops_p + bt.DriverOps.free_texture] = t0
+				addr.near @t0, _nv_new_gfx
+				mem64[ops_p + bt.DriverOps.new_gfx] = t0
+				addr.near @t0, _nv_constants
+				mem64[ops_p + bt.DriverOps.constants] = t0
+				addr.near @t0, _nv_begin_pass
+				mem64[ops_p + bt.DriverOps.begin_pass] = t0
+				addr.near @t0, _nv_viewport
+				mem64[ops_p + bt.DriverOps.viewport] = t0
+				addr.near @t0, _nv_scissor
+				mem64[ops_p + bt.DriverOps.scissor] = t0
+				addr.near @t0, _nv_draw
+				mem64[ops_p + bt.DriverOps.draw] = t0
+				addr.near @t0, _nv_end_pass
+				mem64[ops_p + bt.DriverOps.end_pass] = t0
+				addr.near @t0, _nv_copy
+				mem64[ops_p + bt.DriverOps.copy] = t0
+				// Zero 128B NvPassState at ops_p + 256
+				a0 = ops_p
+				a0 += 256
+				a1 = NvPassState.SIZE
+				invoke core._zero
 				addr_stack @a0, frame.cfg
 				invoke fill_cfg
 				addr_stack @a0, frame.dcopy
@@ -107,17 +297,1091 @@ if_abi linux
 				a2 = bt.DeviceDesc.SIZE
 				invoke core._copy
 				t0 = mem64[desc + bt.DeviceDesc.mem]
-				t0 += 256
+				t0 += 384
 				addr_stack @a1, frame.dcopy
 				mem64[a1 + bt.DeviceDesc.mem] = t0
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				r0 -= 256
+				r0 -= 384
 				mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
 				addr_stack @t0, frame.cfg
 				mem64[a1 + bt.DeviceDesc.user_ctx] = t0
 				a0 := dev
 				a2 := ops_p
 				invoke core.open_ops
+				.done:
+			end
+			ret
+		end
+
+	_nv_new_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, h: bt.Handle, bytes: u64, owned: u32, fmt: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0:32 = mem32[desc + bt.TextureDesc.format]
+				mem32[stack + frame.fmt] = a0:32
+				invoke core.format_bpp
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				pitch = t0
+				pitch *= r0
+				pitch += 255
+				pitch &= -256
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				t0 = pitch
+				t0 *= t1
+				mem64[stack + frame.bytes] = t0
+
+				t0 = mem64[desc + bt.TextureDesc.slab]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + bt.Slab.gpu_va]
+					mem64[stack + frame.sl + bt.Slab.gpu_va] = a0
+					a0 = mem64[t0 + bt.Slab.cpu_va]
+					mem64[stack + frame.sl + bt.Slab.cpu_va] = a0
+					a0 = mem64[stack + frame.bytes]
+					mem64[stack + frame.sl + bt.Slab.size] = a0
+					t1 = 0
+					mem32[stack + frame.sl + bt.Slab.handle] = t1:32
+					mem32[stack + frame.owned] = t1:32
+				else
+					a0 := dev
+					a1 = mem64[stack + frame.bytes]
+					a2:32 = mem32[desc + bt.TextureDesc.mem]
+					a2:32 |= bt.Mem.UPLOAD | bt.Mem.READBACK
+					addr_stack @a3, frame.sl
+					invoke core.alloc_slab
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					t1 = 1
+					mem32[stack + frame.owned] = t1:32
+				end
+
+				a0 := st
+				a1 = bt.ResKind.TEXTURE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					t1:32 = mem32[stack + frame.owned]
+					if t1:32 ~= 0 then
+						a0 := dev
+						addr_stack @a1, frame.sl
+						invoke core.free_slab
+					end
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				t0 = mem64[stack + frame.sl + bt.Slab.gpu_va]
+				mem64[r0 + bt.ResSlot.va] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.cpu_va]
+				mem64[r0 + bt.ResSlot.cpu_va] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.size]
+				mem64[r0 + bt.ResSlot.size] = t0
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				mem32[r0 + bt.ResSlot.w] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.height]
+				mem32[r0 + bt.ResSlot.h] = t0:32
+				mem64[r0 + bt.ResSlot.aux0] = pitch
+				t0:32 = mem32[stack + frame.fmt]
+				t1:32 = mem32[stack + frame.owned]
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				t1:32 = mem32[stack + frame.sl + bt.Slab.handle]
+				t1 <<= 32
+				t0 |= t1
+				mem64[r0 + bt.ResSlot.aux1] = t0
+
+				a0 := out
+				a1 = bt.Texture.SIZE
+				invoke core._zero
+				t0 = mem64[stack + frame.h]
+				mem64[out + bt.Texture.handle] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.gpu_va]
+				mem64[out + bt.Texture.gpu_va] = t0
+				t0 = mem64[stack + frame.sl + bt.Slab.cpu_va]
+				mem64[out + bt.Texture.cpu_va] = t0
+				t0:32 = mem32[desc + bt.TextureDesc.width]
+				mem32[out + bt.Texture.width] = t0:32
+				t0:32 = mem32[desc + bt.TextureDesc.height]
+				mem32[out + bt.Texture.height] = t0:32
+				mem32[out + bt.Texture.pitch] = pitch:32
+				t0:32 = mem32[stack + frame.fmt]
+				mem32[out + bt.Texture.format] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_free_texture:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let dev @ abi.s0, tex @ abi.s1, st @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				tex := a1
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.aux1]
+				t1 = t0
+				t1 &= 0x100
+				if t1 ~= 0 then
+					a1 := r0
+					t1 = mem64[a1 + bt.ResSlot.va]
+					mem64[stack + frame.sl + bt.Slab.gpu_va] = t1
+					t1 = mem64[a1 + bt.ResSlot.cpu_va]
+					mem64[stack + frame.sl + bt.Slab.cpu_va] = t1
+					t1 = mem64[a1 + bt.ResSlot.size]
+					mem64[stack + frame.sl + bt.Slab.size] = t1
+					t0 >>= 32
+					mem32[stack + frame.sl + bt.Slab.handle] = t0:32
+					t1 = 0
+					mem32[stack + frame.sl + bt.Slab.aux] = t1:32
+					a0 := dev
+					addr_stack @a1, frame.sl
+					invoke core.free_slab
+				end
+				a0 := st
+				a1 = mem64[tex + bt.Texture.handle]
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_free
+				t0 = 0
+				mem64[tex + bt.Texture.handle] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_new_gfx:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, gp @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vbuf: gt.GpuBuffer, fbuf: gt.GpuBuffer, h: bt.Handle, vs_p: u64, fs_p: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[st + br.BridgeState.pipe_next]
+				t1:32 = mem32[st + br.BridgeState.pipe_cap]
+				if t0:32 >=u t1:32 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				movi @t1, gt.GpuPipeline.SIZE
+				gp = t0
+				gp *= t1
+				t1 = mem64[st + br.BridgeState.pipes_ptr]
+				gp += t1
+
+				// Resolve VS program (SM80 / SM70)
+				a0 = desc
+				a0 += bt.GfxDesc.vs
+				a1 = bt.IsaId.NVIDIA_SM80
+				a2 = bt.IsaId.NVIDIA_SM70
+				invoke core.resolve_program
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				mem64[stack + frame.vs_p] = r0
+				t0 = mem64[r0 + bt.Program.code_ptr]
+				t1 = mem64[r0 + bt.Program.code_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Upload VS into shader_arena (128B aligned per nvr.SHADER_ALIGN)
+				a0 = st
+				a0 += br.BridgeState.shader_arena
+				a1 := t1
+				a2 = nvr.SHADER_ALIGN
+				a3 = gt.GPU_MEM_SHADER_CODE
+				addr_stack @a4, frame.vbuf
+				invoke gmem.arena_alloc
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				t0 = mem64[stack + frame.vs_p]
+				a0 = mem64[stack + frame.vbuf + gt.GpuBuffer.cpu_va]
+				a1 = mem64[t0 + bt.Program.code_ptr]
+				a2 = mem64[t0 + bt.Program.code_bytes]
+				invoke core._copy
+
+				// Resolve & upload optional FS
+				t0 = 0
+				mem64[stack + frame.fbuf + gt.GpuBuffer.gpu_va] = t0
+				mem64[stack + frame.fs_p] = t0
+				a0 = desc
+				a0 += bt.GfxDesc.fs
+				a1 = bt.IsaId.NVIDIA_SM80
+				a2 = bt.IsaId.NVIDIA_SM70
+				invoke core.resolve_program
+				if r0 ~= 0 then
+					t0 = mem64[r0 + bt.Program.code_ptr]
+					t1 = mem64[r0 + bt.Program.code_bytes]
+					if t0 ~= 0 then
+						if t1 ~= 0 then
+							mem64[stack + frame.fs_p] = r0
+							a0 = st
+							a0 += br.BridgeState.shader_arena
+							a1 := t1
+							a2 = nvr.SHADER_ALIGN
+							a3 = gt.GPU_MEM_SHADER_CODE
+							addr_stack @a4, frame.fbuf
+							invoke gmem.arena_alloc
+							if r0 ~= 0 then
+								r0 = bt.Status.OOM
+								goto .done
+							end
+							t0 = mem64[stack + frame.fs_p]
+							a0 = mem64[stack + frame.fbuf + gt.GpuBuffer.cpu_va]
+							a1 = mem64[t0 + bt.Program.code_ptr]
+							a2 = mem64[t0 + bt.Program.code_bytes]
+							invoke core._copy
+						end
+					end
+				end
+
+				// Populate NvGfxPipe inside gp[0..79]
+				a0 := gp
+				a1 = NvGfxPipe.SIZE
+				invoke core._zero
+				t0 = mem64[stack + frame.vbuf + gt.GpuBuffer.gpu_va]
+				mem64[gp + NvGfxPipe.vs_gpu_va] = t0
+				t0 = mem64[stack + frame.fbuf + gt.GpuBuffer.gpu_va]
+				mem64[gp + NvGfxPipe.fs_gpu_va] = t0
+				t0 = mem64[stack + frame.vs_p]
+				t1:32 = mem32[t0 + bt.Program.full_regs]
+				if t1:32 == 0 then
+					t1 = 16
+				end
+				mem32[gp + NvGfxPipe.vs_regs] = t1:32
+				t0 = mem64[stack + frame.fs_p]
+				t1 = 16
+				if t0 ~= 0 then
+					t1:32 = mem32[t0 + bt.Program.full_regs]
+					if t1:32 == 0 then
+						t1 = 16
+					end
+				end
+				mem32[gp + NvGfxPipe.fs_regs] = t1:32
+				t0:32 = mem32[desc + bt.GfxDesc.vb_stride]
+				if t0:32 == 0 then
+					t0 = 32
+				end
+				mem32[gp + NvGfxPipe.vb_stride] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.cull]
+				mem32[gp + NvGfxPipe.cull_mode] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.topology]
+				mem32[gp + NvGfxPipe.topology] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.color_fmt + 0]
+				mem32[gp + NvGfxPipe.color_fmt0] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.color_fmt + 4]
+				mem32[gp + NvGfxPipe.color_fmt1] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				mem32[gp + NvGfxPipe.depth_fmt] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.blend]
+				mem32[gp + NvGfxPipe.blend] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_cmp]
+				mem32[gp + NvGfxPipe.depth_cmp] = t0:32
+
+				// Resolve DepthWrite.AUTO rule
+				t0:32 = mem32[desc + bt.GfxDesc.depth_write]
+				if t0:32 == bt.DepthWrite.AUTO then
+					t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+					t1:32 = mem32[desc + bt.GfxDesc.flags]
+					t1:32 &= bt.GfxFlags.DEPTH_NO_WRITE
+					if t0:32 ~= bt.Format.NONE then
+						if t1:32 == 0 then
+							t0 = 1
+						else
+							t0 = 0
+						end
+					else
+						t0 = 0
+					end
+				elseif t0:32 == bt.DepthWrite.ON then
+					t0 = 1
+				else
+					t0 = 0
+				end
+				mem32[gp + NvGfxPipe.depth_write] = t0:32
+
+				a0 := st
+				a1 = bt.ResKind.PIPELINE
+				addr_stack @a2, frame.h
+				invoke core.table_alloc
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[stack + frame.h]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				mem64[r0 + bt.ResSlot.aux0] = gp
+				movi @t0, NV_GFX_TAG
+				mem64[r0 + bt.ResSlot.aux1] = t0
+				t0:32 = mem32[st + br.BridgeState.pipe_next]
+				t0:32 += 1
+				mem32[st + br.BridgeState.pipe_next] = t0:32
+				t0 = mem64[stack + frame.h]
+				mem64[out] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_constants:
+		do
+			let cmd @ abi.arg0, stages @ abi.arg1, data @ abi.arg2, bytes @ abi.arg3
+			let t0 @ abi.t0, r0 @ abi.ret0
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = mem64[cmd + bt.Cmd.ops]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 += 256
+			mem64[t0 + NvPassState.consts_ptr] = data
+			mem32[t0 + NvPassState.consts_bytes] = bytes:32
+			mem32[t0 + NvPassState.consts_stages] = stages:32
+			r0 = bt.Status.OK
+			ret
+		end
+
+	_nv_viewport:
+		do
+			let cmd @ abi.arg0, vp @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if cmd == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			if vp == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 = mem64[cmd + bt.Cmd.ops]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			t0 += 256
+			t1 = mem64[vp + 0]
+			mem64[t0 + NvPassState.vp + 0] = t1
+			t1 = mem64[vp + 8]
+			mem64[t0 + NvPassState.vp + 8] = t1
+			r0 = bt.Status.OK
+			ret
+		end
+
+	_nv_scissor:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let cmd @ abi.s0, sc @ abi.s1, ps @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(stream: nvcmd.PushStream), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				sc := a1
+				ps = mem64[cmd + bt.Cmd.ops]
+				if ps == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				ps += 256
+				t0 = mem64[sc + 0]
+				mem64[ps + NvPassState.sc + 0] = t0
+				t0 = mem64[sc + 8]
+				mem64[ps + NvPassState.sc + 8] = t0
+
+				// Emit hardware 3D scissor methods into PushStream
+				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
+				t0 = mem64[cmd + bt.Cmd.ib_cap]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
+				t0 = mem64[cmd + bt.Cmd.cursor]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
+				t0 = 0
+				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+
+				addr_stack @a0, frame.stream
+				a1 = nvr.Subchannel.GRAPHICS
+				movi @a2, nvr.MTH_3D_SCISSOR_ENABLE
+				a3 = 1
+				invoke nvcmd.inc1
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				t0:32 = mem32[sc + bt.Rect.x]
+				t1:32 = mem32[sc + bt.Rect.w]
+				t1:32 += t0:32
+				t0:32 &= 0xffff
+				t1:32 <<= 16
+				a3:32 = t0:32
+				a3:32 |= t1:32
+				t0:32 = mem32[sc + bt.Rect.y]
+				t1:32 = mem32[sc + bt.Rect.h]
+				t1:32 += t0:32
+				t0:32 &= 0xffff
+				t1:32 <<= 16
+				a4:32 = t0:32
+				a4:32 |= t1:32
+				addr_stack @a0, frame.stream
+				a1 = nvr.Subchannel.GRAPHICS
+				movi @a2, nvr.MTH_3D_SCISSOR_HORIZ
+				invoke nvcmd.inc2
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				t0:32 = mem32[stack + frame.stream + nvcmd.PushStream.pos_dw]
+				t0 <<= 2
+				mem64[cmd + bt.Cmd.cursor] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_begin_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, ps @ abi.s3, sl @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: nvcmd.PushStream, ctd: nvgfx.ColorTargetDesc), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				pass := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				ps = mem64[cmd + bt.Cmd.ops]
+				ps += 256
+				t0:32 = mem32[ps + NvPassState.in_pass]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				t0 = 0
+				mem64[ps + NvPassState.color0_va] = t0
+				mem64[ps + NvPassState.color1_va] = t0
+				mem64[ps + NvPassState.depth_va] = t0
+				mem64[ps + NvPassState.last_pipe] = t0
+				mem32[ps + NvPassState.has_color0] = t0:32
+				mem32[ps + NvPassState.has_color1] = t0:32
+				mem32[ps + NvPassState.has_depth] = t0:32
+				mem32[ps + NvPassState.draw_count] = t0:32
+
+				// Open PushStream
+				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
+				t0 = mem64[cmd + bt.Cmd.ib_cap]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
+				t0 = mem64[cmd + bt.Cmd.cursor]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
+				t0 = 0
+				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+
+				// Bind hardware 3D class on subchannel 0
+				t0 = mem64[st + br.BridgeState.gpu_dev_ptr]
+				a2:32 = mem32[t0 + be.GpuDevice.cls_3d]
+				if a2:32 == 0 then
+					movi @a2, nvr.CLS_AMPERE_3D_A
+				end
+				addr_stack @a0, frame.stream
+				a1 = nvr.Subchannel.GRAPHICS
+				invoke nvcmd.set_object
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+
+				// Optional color attachment 0 (MRT0)
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >=u 1 then
+					a0 := st
+					a1 = mem64[pass + bt.Pass.color + bt.Attach.tex]
+					a2 = bt.ResKind.TEXTURE
+					invoke core.table_get
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					sl := r0
+					t0 = mem64[sl + bt.ResSlot.va]
+					mem64[ps + NvPassState.color0_va] = t0
+					t0:32 = mem32[sl + bt.ResSlot.w]
+					mem32[ps + NvPassState.width] = t0:32
+					t0:32 = mem32[sl + bt.ResSlot.h]
+					mem32[ps + NvPassState.height] = t0:32
+					t0 = mem64[sl + bt.ResSlot.aux1]
+					t0:32 &= 0xff
+					mem32[ps + NvPassState.color0_fmt] = t0:32
+					t1 = 1
+					mem32[ps + NvPassState.has_color0] = t1:32
+
+					a0:32 = t0:32
+					a1 = pass
+					a1 += bt.Pass.color
+					invoke core.pack_clear_color
+					mem32[ps + NvPassState.clear_color] = r0:32
+
+					t0:32 = mem32[pass + bt.Pass.color + bt.Attach.load]
+					if t0:32 == bt.LOAD_CLEAR then
+						a0 = mem64[sl + bt.ResSlot.cpu_va]
+						if a0 ~= 0 then
+							a1 = mem64[sl + bt.ResSlot.size]
+							a1 &= -4
+							a1 += a0
+							t1:32 = mem32[ps + NvPassState.clear_color]
+							while a0 <u a1 do
+								mem32[a0] = t1:32
+								a0 += 4
+							end
+						end
+					end
+
+					// Emit CT0 via nvgfx.emit_color_target
+					t0 = mem64[sl + bt.ResSlot.va]
+					mem64[stack + frame.ctd + nvgfx.ColorTargetDesc.va] = t0
+					t0 = mem64[sl + bt.ResSlot.aux0]
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.width] = t0:32
+					t0:32 = mem32[sl + bt.ResSlot.h]
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.height] = t0:32
+					a0:32 = mem32[ps + NvPassState.color0_fmt]
+					invoke _nv_ct_fmt
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.format] = r0:32
+					movi @t0, nvr.CT_MEM_LAYOUT_PITCH
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.memory] = t0:32
+					t0 = 0
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.slot] = t0:32
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc._pad0] = t0:32
+					addr_stack @a0, frame.stream
+					addr_stack @a1, frame.ctd
+					invoke nvgfx.emit_color_target
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				// Optional color attachment 1 (MRT1)
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >=u 2 then
+					a0 := st
+					a1 = mem64[pass + bt.Pass.color + bt.Attach.SIZE + bt.Attach.tex]
+					a2 = bt.ResKind.TEXTURE
+					invoke core.table_get
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					sl := r0
+					t0 = mem64[sl + bt.ResSlot.va]
+					mem64[ps + NvPassState.color1_va] = t0
+					t0 = mem64[sl + bt.ResSlot.aux1]
+					t0:32 &= 0xff
+					mem32[ps + NvPassState.color1_fmt] = t0:32
+					t1 = 1
+					mem32[ps + NvPassState.has_color1] = t1:32
+
+					t0:32 = mem32[pass + bt.Pass.color + bt.Attach.SIZE + bt.Attach.load]
+					if t0:32 == bt.LOAD_CLEAR then
+						a0:32 = mem32[ps + NvPassState.color1_fmt]
+						a1 = pass
+						a1 += bt.Pass.color + bt.Attach.SIZE
+						invoke core.pack_clear_color
+						t1:32 = r0:32
+						a0 = mem64[sl + bt.ResSlot.cpu_va]
+						if a0 ~= 0 then
+							a1 = mem64[sl + bt.ResSlot.size]
+							a1 &= -4
+							a1 += a0
+							while a0 <u a1 do
+								mem32[a0] = t1:32
+								a0 += 4
+							end
+						end
+					end
+
+					t0 = mem64[sl + bt.ResSlot.va]
+					mem64[stack + frame.ctd + nvgfx.ColorTargetDesc.va] = t0
+					t0 = mem64[sl + bt.ResSlot.aux0]
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.width] = t0:32
+					t0:32 = mem32[sl + bt.ResSlot.h]
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.height] = t0:32
+					a0:32 = mem32[ps + NvPassState.color1_fmt]
+					invoke _nv_ct_fmt
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.format] = r0:32
+					movi @t0, nvr.CT_MEM_LAYOUT_PITCH
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.memory] = t0:32
+					t0 = 1
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc.slot] = t0:32
+					t0 = 0
+					mem32[stack + frame.ctd + nvgfx.ColorTargetDesc._pad0] = t0:32
+					addr_stack @a0, frame.stream
+					addr_stack @a1, frame.ctd
+					invoke nvgfx.emit_color_target
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				// Optional depth attachment (ZT)
+				a1 = mem64[pass + bt.Pass.depth_tex]
+				if a1 ~= 0 then
+					a0 := st
+					a2 = bt.ResKind.TEXTURE
+					invoke core.table_get
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					sl := r0
+					t0 = mem64[sl + bt.ResSlot.va]
+					mem64[ps + NvPassState.depth_va] = t0
+					t1:32 = mem32[ps + NvPassState.has_color0]
+					if t1:32 == 0 then
+						t0:32 = mem32[sl + bt.ResSlot.w]
+						mem32[ps + NvPassState.width] = t0:32
+						t0:32 = mem32[sl + bt.ResSlot.h]
+						mem32[ps + NvPassState.height] = t0:32
+					end
+					t1 = 1
+					mem32[ps + NvPassState.has_depth] = t1:32
+
+					t0:32 = mem32[pass + bt.Pass.depth_load]
+					if t0:32 == bt.LOAD_CLEAR then
+						a0 = mem64[sl + bt.ResSlot.cpu_va]
+						if a0 ~= 0 then
+							a1 = mem64[sl + bt.ResSlot.size]
+							a1 &= -4
+							a1 += a0
+							t1:32 = mem32[pass + bt.Pass.clear_depth]
+							while a0 <u a1 do
+								mem32[a0] = t1:32
+								a0 += 4
+							end
+						end
+					end
+
+					t0 = mem64[sl + bt.ResSlot.va]
+					a3 := t0
+					a3 >>= 32
+					a4:32 = t0:32
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_3D_ZT_A
+					invoke nvcmd.inc2
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_3D_ZT_FORMAT
+					a3 = nvr.ZT_FMT_Z32_FLOAT
+					invoke nvcmd.inc1
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_3D_ZT_SELECT
+					a3 = 1
+					invoke nvcmd.inc1
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				t0:32 = mem32[stack + frame.stream + nvcmd.PushStream.pos_dw]
+				t0 <<= 2
+				mem64[cmd + bt.Cmd.cursor] = t0
+				t0 = 1
+				mem32[ps + NvPassState.in_pass] = t0:32
+				t0:32 = mem32[cmd + bt.Cmd.flags]
+				t0:32 |= bt.CMD_FLAG_HAS_GFX
+				mem32[cmd + bt.Cmd.flags] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_draw:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let cmd @ abi.s0, dr @ abi.s1, ps @ abi.s2, gp @ abi.s3, st @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: nvcmd.PushStream), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				dr := a1
+				ps = mem64[cmd + bt.Cmd.ops]
+				ps += 256
+				t0:32 = mem32[ps + NvPassState.in_pass]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dr + bt.Draw.count]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[cmd + bt.Cmd.dev]
+				st = mem64[t0 + bt.Device.state]
+				t0 = mem64[dr + bt.Draw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				a0 := st
+				a1 = mem64[cmd + bt.Cmd.cur_pipe]
+				a2 = bt.ResKind.PIPELINE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.aux1]
+				movi @t1, NV_GFX_TAG
+				if t0 ~= t1 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				gp = mem64[r0 + bt.ResSlot.aux0]
+
+				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
+				t0 = mem64[cmd + bt.Cmd.ib_cap]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
+				t0 = mem64[cmd + bt.Cmd.cursor]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
+				t0 = 0
+				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+
+				// Bind VS + optional PS on pipeline change
+				t0 = mem64[ps + NvPassState.last_pipe]
+				if t0 ~= gp then
+					addr_stack @a0, frame.stream
+					a1 = 1
+					a2 = nvr.SphStage.VERTEX
+					a3:32 = mem32[gp + NvGfxPipe.vs_regs]
+					a4 = mem64[gp + NvGfxPipe.vs_gpu_va]
+					invoke nvgfx.emit_bind_shader
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					a4 = mem64[gp + NvGfxPipe.fs_gpu_va]
+					if a4 ~= 0 then
+						addr_stack @a0, frame.stream
+						a1 = 5
+						a2 = nvr.SphStage.PIXEL
+						a3:32 = mem32[gp + NvGfxPipe.fs_regs]
+						invoke nvgfx.emit_bind_shader
+						if r0 ~= 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
+					end
+				end
+
+				// Bind vertex buffer stream 0 if vb_va != 0
+				t0 = mem64[dr + bt.Draw.vb_va]
+				if t0 ~= 0 then
+					a3 := t0
+					a3 >>= 32
+					a4:32 = t0:32
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_3D_VERTEX_STREAM_LOC_A
+					invoke nvcmd.inc2
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0:32 = mem32[dr + bt.Draw.vb_stride]
+					if t0:32 == 0 then
+						t0:32 = mem32[gp + NvGfxPipe.vb_stride]
+					end
+					movi @a3, 1 << 12
+					a3 |= t0
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_3D_VERTEX_STREAM_FMT
+					invoke nvcmd.inc1
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				// Emit draw_arrays
+				t0:32 = mem32[gp + NvGfxPipe.topology]
+				a1 = nvr.PRIM_TRIANGLES
+				if t0:32 == bt.Topology.TRI_STRIP then
+					a1 = nvr.PRIM_TRIANGLE_STRIP
+				elseif t0:32 == bt.Topology.LINES then
+					a1 = nvr.PRIM_LINES
+				elseif t0:32 == bt.Topology.POINTS then
+					a1 = nvr.PRIM_POINTS
+				end
+				addr_stack @a0, frame.stream
+				a2:32 = mem32[dr + bt.Draw.first_vertex]
+				a3:32 = mem32[dr + bt.Draw.count]
+				invoke nvgfx.emit_draw_arrays
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+
+				t0:32 = mem32[stack + frame.stream + nvcmd.PushStream.pos_dw]
+				t0 <<= 2
+				mem64[cmd + bt.Cmd.cursor] = t0
+				mem64[ps + NvPassState.last_pipe] = gp
+				t0:32 = mem32[ps + NvPassState.draw_count]
+				t0:32 += 1
+				mem32[ps + NvPassState.draw_count] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_end_pass:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cmd @ abi.s0, ps @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(stream: nvcmd.PushStream), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				ps = mem64[cmd + bt.Cmd.ops]
+				ps += 256
+				t0:32 = mem32[ps + NvPassState.in_pass]
+				if t0:32 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0:32 = mem32[ps + NvPassState.draw_count]
+				if t0:32 ~= 0 then
+					t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+					mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
+					t0 = mem64[cmd + bt.Cmd.ib_cap]
+					t0 >>= 2
+					mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
+					t0 = mem64[cmd + bt.Cmd.cursor]
+					t0 >>= 2
+					mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
+					t0 = 0
+					mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+					addr_stack @a0, frame.stream
+					a1 = nvr.Subchannel.GRAPHICS
+					movi @a2, nvr.MTH_WAIT_FOR_IDLE
+					a3 = 0
+					invoke nvcmd.inc1
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0:32 = mem32[stack + frame.stream + nvcmd.PushStream.pos_dw]
+					t0 <<= 2
+					mem64[cmd + bt.Cmd.cursor] = t0
+				end
+				t0 = 0
+				mem32[ps + NvPassState.in_pass] = t0:32
+				mem32[ps + NvPassState.draw_count] = t0:32
+				mem64[ps + NvPassState.last_pipe] = t0
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	_nv_copy:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cmd @ abi.s0, cp @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(stream: nvcmd.PushStream), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				cp := a1
+				t0:32 = mem32[cp + bt.Copy.kind]
+				if t0:32 == bt.CopyKind.FILL_U32 then
+					a0 = mem64[cp + bt.Copy.dst_va]
+					a2 = mem64[cp + bt.Copy.bytes]
+					a1 = mem64[cp + bt.Copy.src_va]
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a2 &= -4
+					t0 = 0
+					while t0 <u a2 do
+						mem32[a0 + t0] = a1:32
+						t0 += 4
+					end
+					r0 = bt.Status.OK
+					goto .done
+				end
+				// Emit GPU Copy Engine DMA memcpy into PushStream
+				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
+				t0 = mem64[cmd + bt.Cmd.ib_cap]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
+				t0 = mem64[cmd + bt.Cmd.cursor]
+				t0 >>= 2
+				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
+				t0 = 0
+				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+				addr_stack @a0, frame.stream
+				a1 = mem64[cp + bt.Copy.src_va]
+				a2 = mem64[cp + bt.Copy.dst_va]
+				a3 = mem64[cp + bt.Copy.bytes]
+				invoke nvcmd.ce_memcpy
+				if r0 ~= 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+				t0:32 = mem32[stack + frame.stream + nvcmd.PushStream.pos_dw]
+				t0 <<= 2
+				mem64[cmd + bt.Cmd.cursor] = t0
+				r0 = bt.Status.OK
 				.done:
 			end
 			ret
@@ -145,6 +1409,7 @@ end
 
 region core, align=16
 if_abi linux
+	emit gmem.text
 	emit nvcmd.text
 	emit nvcs.text
 	emit nvgfx.text
