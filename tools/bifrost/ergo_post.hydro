@@ -1,0 +1,1058 @@
+// tools/bifrost/ergo_post.hydro — Authoritative Hydro Source for Bifrost Ergo
+// Opt-In HDR Post-Processing (PostChain), Shadow Maps (ShadowMap), and
+// GPU Compute / CPU SIMD Frustum Culling (GpuCuller).
+//
+// Compiles deterministically to `std/bifrost/ergo_post.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, zero artificial caps).
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+
+export const POST_UBO_STRIDE:     u64 = 256
+export const POST_TEX_TBL_STRIDE: u64 = 128
+export const POST_TEX_TBL_SLOTS:  u64 = 5
+
+// ============================================================================
+// Shared GPU Uniform & Buffer POD Layouts (100% matching std/bifrost/shaders.hydro)
+// ============================================================================
+
+export struct PostUniforms
+	texel_x:   f32
+	texel_y:   f32
+	threshold: f32
+	knee:      f32
+	exposure:  f32
+	gamma_inv: f32
+	_pad0:     f32
+	_pad1:     f32
+end
+const assert(sizeof(PostUniforms) == 32)
+
+export struct CullUniforms
+	total_items: u32
+	_pad0:       u32
+	_pad1:       u32
+	_pad2:       u32
+end
+const assert(sizeof(CullUniforms) == 16)
+
+// Exact 40-byte CullItem matching std/bifrost/shaders.hydro (4xf32 sphere + 20B IndirectDrawCmd + 4B pad)
+export struct CullItem
+	cx:             f32
+	cy:             f32
+	cz:             f32
+	radius:         f32
+	index_count:    u32
+	instance_count: u32
+	first_index:    u32
+	vertex_offset:  u32
+	first_instance: u32
+	_pad0:          u32
+end
+const assert(sizeof(CullItem) == 40)
+
+// ============================================================================
+// 1. PostChain (FMT_RGBA16F HDR -> Soft-Knee Bright -> Dual-Kawase Bloom -> ACES + sRGB)
+// ============================================================================
+
+export struct PostConfig
+	dev:             *bt.Device
+	width:           u32
+	height:          u32
+	bright_pipe:     bt.Handle
+	blur_pipe:       bt.Handle
+	aces_pipe:       bt.Handle
+	threshold:       f32
+	knee:            f32
+	bloom_intensity: f32
+	exposure:        f32
+	blur_passes:     u32
+	_pad0:           u32
+end
+const assert(sizeof(PostConfig) == 64)
+
+export struct PostParams
+	threshold:       f32
+	knee:            f32
+	bloom_intensity: f32
+	exposure:        f32
+	gamma_inv:       f32
+	blur_passes:     u32
+end
+const assert(sizeof(PostParams) == 24)
+
+export struct PostChain
+	dev:             *bt.Device
+	width:           u32
+	height:          u32
+	bloom_w:         u32
+	bloom_h:         u32
+	bright_pipe:     bt.Handle
+	blur_pipe:       bt.Handle
+	aces_pipe:       bt.Handle
+	hdr_tex:         bt.Texture
+	bloom_a:         bt.Texture
+	bloom_b:         bt.Texture
+	vb_buf:          bt.Buffer
+	ubo_buf:         bt.Buffer
+	tex_tbl_buf:     bt.Buffer
+	threshold:       f32
+	knee:            f32
+	bloom_intensity: f32
+	exposure:        f32
+	gamma_inv:       f32
+	blur_passes:     u32
+	ubo_slots:       u32
+	_pad0:           u32
+end
+
+// ============================================================================
+// 2. ShadowMap (Universal Linear FMT_R32F + FMT_D32F Directional/Spot Shadow Pass)
+// ============================================================================
+
+export struct ShadowConfig
+	dev:         *bt.Device
+	shadow_pipe: bt.Handle
+	size:        u32
+	ortho_half:  f32
+	near_z:      f32
+	far_z:       f32
+end
+const assert(sizeof(ShadowConfig) == 32)
+
+export struct ShadowMap
+	dev:         *bt.Device
+	shadow_pipe: bt.Handle
+	r32f_tex:    bt.Texture
+	d32f_tex:    bt.Texture
+	size:        u32
+	ortho_half:  f32
+	near_z:      f32
+	far_z:       f32
+	light_cam:   three.Camera
+	light_vp:    three.Mat4
+	last_draws:  u32
+	_pad0:       u32
+end
+
+// ============================================================================
+// 3. GpuCuller (GPU Compute Frustum Culling + Automatic CPU SIMD Fallback)
+// ============================================================================
+
+export struct GpuCullConfig
+	dev:       *bt.Device
+	cull_pipe: bt.Handle
+	max_items: u32
+	_pad0:     u32
+end
+const assert(sizeof(GpuCullConfig) == 24)
+
+export struct GpuCuller
+	dev:          *bt.Device
+	cull_pipe:    bt.Handle
+	in_buf:       bt.Buffer
+	out_buf:      bt.Buffer
+	count_buf:    bt.Buffer
+	planes_buf:   bt.Buffer
+	ubo_buf:      bt.Buffer
+	max_items:    u32
+	use_gpu:      u32
+	last_visible: u32
+	_pad0:        u32
+end
+
+struct PostTexSet
+	hdr:     bt.Texture
+	bloom_a: bt.Texture
+	bloom_b: bt.Texture
+end
+
+struct PostPassDesc
+	pipe:       bt.Handle
+	dst_tex:    bt.Handle
+	vb_va:      u64
+	ubo_va:     u64
+	tex_tbl_va: u64
+	vp_w:       u32
+	vp_h:       u32
+end
+
+region text
+
+// ============================================================================
+// Internal Helpers
+// ============================================================================
+
+function f32_abs_local(x: f32): f32
+	if x < 0.0 then
+		return -x
+	end
+	return x
+end
+
+function frustum_test_node_simd(f: *const three.Frustum, nd: *const three.SceneNode): bool
+	local rad = nd.geo.bound_radius * nd.world_max_scale
+	local center: f32x4 = f32x4(nd.world_mat.m[3], nd.world_mat.m[7], nd.world_mat.m[11], 1.0)
+	local neg_r: f32 = -rad
+	local pp = (&f.p[0]) as *const f32x4
+	if dot(pp[0], center) < neg_r then return false end
+	if dot(pp[1], center) < neg_r then return false end
+	if dot(pp[2], center) < neg_r then return false end
+	if dot(pp[3], center) < neg_r then return false end
+	if dot(pp[4], center) < neg_r then return false end
+	if dot(pp[5], center) < neg_r then return false end
+	return true
+end
+
+function post_bake_tex_tables(p: *PostChain): i32
+	// Slot 0: [hdr_tex]
+	// Slot 1: [bloom_a]
+	// Slot 2: [bloom_b]
+	// Slot 3: [hdr_tex, bloom_a]
+	// Slot 4: [hdr_tex, bloom_b]
+	local sub: bt.Buffer = {
+		gpu_va = p.tex_tbl_buf.gpu_va,
+		cpu_va = p.tex_tbl_buf.cpu_va,
+		size   = POST_TEX_TBL_STRIDE,
+		offset = p.tex_tbl_buf.offset,
+		handle = p.tex_tbl_buf.handle,
+		mem    = p.tex_tbl_buf.mem,
+		_pad0  = 0
+	}
+	local binds: [2]bt.TexBinding
+
+	// Slot 0: hdr_tex
+	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
+	local rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
+	if rc ~= bt.OK then return rc end
+
+	// Slot 1: bloom_a
+	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE
+	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE
+	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE
+	binds[0] = { tex = (&p.bloom_a) as u64, filter = 1, wrap = 1 }
+	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
+	if rc ~= bt.OK then return rc end
+
+	// Slot 2: bloom_b
+	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 2
+	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 2
+	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 2
+	binds[0] = { tex = (&p.bloom_b) as u64, filter = 1, wrap = 1 }
+	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
+	if rc ~= bt.OK then return rc end
+
+	// Slot 3: [hdr_tex, bloom_a]
+	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 3
+	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 3
+	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 3
+	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
+	binds[1] = { tex = (&p.bloom_a) as u64, filter = 1, wrap = 1 }
+	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 2)
+	if rc ~= bt.OK then return rc end
+
+	// Slot 4: [hdr_tex, bloom_b]
+	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 4
+	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 4
+	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 4
+	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
+	binds[1] = { tex = (&p.bloom_b) as u64, filter = 1, wrap = 1 }
+	return bf.write_tex_table(p.dev, &sub, &binds[0], 2)
+end
+
+function post_alloc_textures(dev: *bt.Device, w: u32, h: u32, out_set: *PostTexSet): i32
+	local bw = w >> 1
+	if bw == 0 then bw = 1 end
+	local bh = h >> 1
+	if bh == 0 then bh = 1 end
+
+	out_set.* = { ..0 }
+
+	local td_hdr: bt.TextureDesc = {
+		width      = w,
+		height     = h,
+		depth      = 1,
+		mip_levels = 1,
+		format     = bt.FMT_RGBA16F,
+		mem        = bt.MEM_GPU,
+		filter     = 1,
+		wrap       = 1,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(dev, &td_hdr, &out_set.hdr)
+	if rc ~= bt.OK then return rc end
+
+	local td_bloom: bt.TextureDesc = {
+		width      = bw,
+		height     = bh,
+		depth      = 1,
+		mip_levels = 1,
+		format     = bt.FMT_RGBA16F,
+		mem        = bt.MEM_GPU,
+		filter     = 1,
+		wrap       = 1,
+		slab       = 0,
+		arena      = 0
+	}
+	rc = bf.new_texture(dev, &td_bloom, &out_set.bloom_a)
+	if rc ~= bt.OK then
+		bf.free_texture(dev, &out_set.hdr)
+		out_set.* = { ..0 }
+		return rc
+	end
+
+	rc = bf.new_texture(dev, &td_bloom, &out_set.bloom_b)
+	if rc ~= bt.OK then
+		bf.free_texture(dev, &out_set.bloom_a)
+		bf.free_texture(dev, &out_set.hdr)
+		out_set.* = { ..0 }
+		return rc
+	end
+	return bt.OK
+end
+
+function post_write_fs_tri(vb_cpu: u64)
+	local vs = vb_cpu as *three.Vertex
+	// Fullscreen CCW triangle covering [-1, 1] x [-1, 1] (3 x 48B)
+	vs[0] = { px = -1.0, py = -1.0, pz = 0.0, pw = 1.0, nx = 0.0, ny = 0.0, nz = 1.0, nw = 1.0, u = 0.0, v = 1.0, cr = 1.0, cg = 1.0 }
+	vs[1] = { px =  3.0, py = -1.0, pz = 0.0, pw = 1.0, nx = 0.0, ny = 0.0, nz = 1.0, nw = 1.0, u = 2.0, v = 1.0, cr = 1.0, cg = 1.0 }
+	vs[2] = { px = -1.0, py =  3.0, pz = 0.0, pw = 1.0, nx = 0.0, ny = 0.0, nz = 1.0, nw = 1.0, u = 0.0, v = -1.0, cr = 1.0, cg = 1.0 }
+end
+
+function post_run_fs_pass(cmd: *bt.Cmd, pd: *const PostPassDesc): i32
+	local pass: bt.Pass = {
+		color_count = 1,
+		..0
+	}
+	pass.color[0].tex   = pd.dst_tex
+	pass.color[0].load  = bt.LOAD_DISCARD
+	pass.color[0].store = bt.STORE_KEEP
+	pass.vp.w           = pd.vp_w
+	pass.vp.h           = pd.vp_h
+
+	local rc = bf.begin_pass(cmd, &pass)
+	if rc ~= bt.OK then return rc end
+
+	bf.constants(cmd, 3, pd.ubo_va as *const u8, 256)
+	local dr: bt.Draw = {
+		pipeline     = pd.pipe,
+		vb_va        = pd.vb_va,
+		count        = 3,
+		instances    = 1,
+		vb_stride    = three.VERTEX_STRIDE,
+		tex_table_va = pd.tex_tbl_va,
+		..0
+	}
+	rc = bf.draw(cmd, &dr)
+	if rc ~= bt.OK then
+		bf.end_pass(cmd)
+		return rc
+	end
+	return bf.end_pass(cmd)
+end
+
+// ============================================================================
+// 1. PostChain Public API
+// ============================================================================
+
+export function post_init(p: *PostChain, cfg: *const PostConfig): i32
+	if p == nil or cfg == nil or cfg.dev == nil or cfg.width == 0 or cfg.height == 0 then
+		return bt.ERR_INVALID
+	end
+	p.* = {
+		dev             = cfg.dev,
+		width           = cfg.width,
+		height          = cfg.height,
+		bloom_w         = cfg.width >> 1,
+		bloom_h         = cfg.height >> 1,
+		bright_pipe     = cfg.bright_pipe,
+		blur_pipe       = cfg.blur_pipe,
+		aces_pipe       = cfg.aces_pipe,
+		threshold       = cfg.threshold,
+		knee            = cfg.knee,
+		bloom_intensity = cfg.bloom_intensity,
+		exposure        = cfg.exposure,
+		gamma_inv       = 0.45454545,
+		blur_passes     = cfg.blur_passes,
+		..0
+	}
+	if p.bloom_w == 0 then p.bloom_w = 1 end
+	if p.bloom_h == 0 then p.bloom_h = 1 end
+	if p.exposure <= 0.0 then p.exposure = 1.0 end
+
+	local ubo_slots: u32 = cfg.blur_passes + 2
+	if ubo_slots < 4 then ubo_slots = 4 end
+	p.ubo_slots = ubo_slots
+
+	local tset: PostTexSet
+	local rc = post_alloc_textures(cfg.dev, cfg.width, cfg.height, &tset)
+	if rc ~= bt.OK then
+		p.* = { ..0 }
+		return rc
+	end
+	p.hdr_tex = tset.hdr
+	p.bloom_a = tset.bloom_a
+	p.bloom_b = tset.bloom_b
+
+	local bd_vb: bt.BufferDesc = {
+		size  = 256,
+		mem   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_vb, &p.vb_buf)
+	if rc ~= bt.OK then
+		post_destroy(p)
+		return rc
+	end
+	post_write_fs_tri(p.vb_buf.cpu_va)
+
+	local bd_ubo: bt.BufferDesc = {
+		size  = (ubo_slots as u64) * POST_UBO_STRIDE,
+		mem   = bt.MEM_UPLOAD,
+		align = 256,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_ubo, &p.ubo_buf)
+	if rc ~= bt.OK then
+		post_destroy(p)
+		return rc
+	end
+
+	local bd_tbl: bt.BufferDesc = {
+		size  = POST_TEX_TBL_SLOTS * POST_TEX_TBL_STRIDE,
+		mem   = bt.MEM_UPLOAD,
+		align = 128,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_tbl, &p.tex_tbl_buf)
+	if rc ~= bt.OK then
+		post_destroy(p)
+		return rc
+	end
+
+	rc = post_bake_tex_tables(p)
+	if rc ~= bt.OK then
+		post_destroy(p)
+		return rc
+	end
+	return bt.OK
+end
+
+export function post_resize(p: *PostChain, width: u32, height: u32): i32
+	if p == nil or p.dev == nil or width == 0 or height == 0 then
+		return bt.ERR_INVALID
+	end
+	if p.width == width and p.height == height and p.hdr_tex.handle.gen ~= 0 then
+		return bt.OK
+	end
+
+	local tset: PostTexSet
+	local rc = post_alloc_textures(p.dev, width, height, &tset)
+	if rc ~= bt.OK then return rc end
+
+	if p.bloom_b.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_b) end
+	if p.bloom_a.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_a) end
+	if p.hdr_tex.handle.gen ~= 0 then bf.free_texture(p.dev, &p.hdr_tex) end
+
+	p.hdr_tex = tset.hdr
+	p.bloom_a = tset.bloom_a
+	p.bloom_b = tset.bloom_b
+	p.width   = width
+	p.height  = height
+	p.bloom_w = width >> 1
+	p.bloom_h = height >> 1
+	if p.bloom_w == 0 then p.bloom_w = 1 end
+	if p.bloom_h == 0 then p.bloom_h = 1 end
+
+	return post_bake_tex_tables(p)
+end
+
+export function post_set_params(p: *PostChain, params: *const PostParams): i32
+	if p == nil or params == nil then
+		return bt.ERR_INVALID
+	end
+	p.threshold       = params.threshold
+	p.knee            = params.knee
+	p.bloom_intensity = params.bloom_intensity
+	p.exposure        = params.exposure
+	if p.exposure <= 0.0 then p.exposure = 1.0 end
+	if params.gamma_inv > 0.0 then
+		p.gamma_inv = params.gamma_inv
+	end
+	p.blur_passes = params.blur_passes
+	return bt.OK
+end
+
+export function post_hdr_target(p: *const PostChain, out_rt: *three.RenderTargetDesc): i32
+	if p == nil or out_rt == nil or p.hdr_tex.handle.gen == 0 then
+		return bt.ERR_INVALID
+	end
+	out_rt.* = {
+		color_tex   = p.hdr_tex.handle,
+		vp_w        = p.width,
+		vp_h        = p.height,
+		clear_r     = 0.0,
+		clear_g     = 0.0,
+		clear_b     = 0.0,
+		clear_a     = 1.0,
+		clear_flags = three.CLEAR_COLOR | three.CLEAR_DEPTH,
+		..0
+	}
+	return bt.OK
+end
+
+export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i32
+	if p == nil or cmd == nil or p.dev == nil or dst_ldr_tex_h == 0 then
+		return bt.ERR_INVALID
+	end
+	if p.hdr_tex.handle.gen == 0 or p.bright_pipe.gen == 0 or p.aces_pipe.gen == 0 then
+		return bt.ERR_INVALID
+	end
+
+	// Barrier after Renderer.record_scene wrote hdr_tex (same bt.Cmd, 0 extra submits!)
+	local rc = bf.barrier(cmd, bt.BARRIER_GFX)
+	if rc ~= bt.OK then return rc end
+
+	local inv_w:  f32 = 1.0 / (p.width as f32)
+	local inv_h:  f32 = 1.0 / (p.height as f32)
+	local inv_bw: f32 = 1.0 / (p.bloom_w as f32)
+	local inv_bh: f32 = 1.0 / (p.bloom_h as f32)
+
+	// Pass 1: Soft-Knee Bright Extract (hdr_tex -> bloom_a at half-res)
+	local u_bright = p.ubo_buf.cpu_va as *PostUniforms
+	u_bright.* = {
+		texel_x   = inv_w,
+		texel_y   = inv_h,
+		threshold = p.threshold,
+		knee      = p.knee,
+		exposure  = p.exposure,
+		gamma_inv = p.gamma_inv,
+		_pad0     = 0.0,
+		_pad1     = 0.0
+	}
+	local pd: PostPassDesc = {
+		pipe       = p.bright_pipe,
+		dst_tex    = p.bloom_a.handle,
+		vb_va      = p.vb_buf.gpu_va,
+		ubo_va     = p.ubo_buf.gpu_va,
+		tex_tbl_va = p.tex_tbl_buf.gpu_va,
+		vp_w       = p.bloom_w,
+		vp_h       = p.bloom_h
+	}
+	rc = post_run_fs_pass(cmd, &pd)
+	if rc ~= bt.OK then return rc end
+
+	rc = bf.barrier(cmd, bt.BARRIER_GFX)
+	if rc ~= bt.OK then return rc end
+
+	// Pass 2: Dual-Kawase Ping-Pong Blur (bloom_a <-> bloom_b at half-res)
+	local bloom_in_b: u32 = 0
+	if p.blur_passes > 0 and p.blur_pipe.gen ~= 0 then
+		for k in 0 ..< p.blur_passes do
+			local slot_idx: u32 = k + 2
+			if slot_idx >= p.ubo_slots then
+				slot_idx = p.ubo_slots - 1
+			end
+			local ubo_off = (slot_idx as u64) * POST_UBO_STRIDE
+			local u_blur = (p.ubo_buf.cpu_va + ubo_off) as *PostUniforms
+			u_blur.* = {
+				texel_x   = inv_bw,
+				texel_y   = inv_bh,
+				threshold = 1.0 + (k as f32),
+				knee      = 0.0,
+				exposure  = 1.0,
+				gamma_inv = p.gamma_inv,
+				_pad0     = 0.0,
+				_pad1     = 0.0
+			}
+			pd.pipe   = p.blur_pipe
+			pd.ubo_va = p.ubo_buf.gpu_va + ubo_off
+			pd.vp_w   = p.bloom_w
+			pd.vp_h   = p.bloom_h
+			if bloom_in_b == 0 then
+				pd.dst_tex    = p.bloom_b.handle
+				pd.tex_tbl_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE
+			else
+				pd.dst_tex    = p.bloom_a.handle
+				pd.tex_tbl_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 2
+			end
+			rc = post_run_fs_pass(cmd, &pd)
+			if rc ~= bt.OK then return rc end
+
+			rc = bf.barrier(cmd, bt.BARRIER_GFX)
+			if rc ~= bt.OK then return rc end
+
+			bloom_in_b = 1 - bloom_in_b
+		end
+	end
+
+	// Pass 3: ACES Filmic Tonemap + Bloom Composite + sRGB Gamma Resolve (hdr_tex + bloom -> dst_ldr_tex_h)
+	local u_aces = (p.ubo_buf.cpu_va + POST_UBO_STRIDE) as *PostUniforms
+	u_aces.* = {
+		texel_x   = inv_w,
+		texel_y   = inv_h,
+		threshold = p.threshold,
+		knee      = p.bloom_intensity,
+		exposure  = p.exposure,
+		gamma_inv = p.gamma_inv,
+		_pad0     = 0.0,
+		_pad1     = 0.0
+	}
+	pd.pipe        = p.aces_pipe
+	pd.dst_tex.id  = (dst_ldr_tex_h & 0xFFFFFFFF) as u32
+	pd.dst_tex.gen = (dst_ldr_tex_h >> 32) as u32
+	pd.ubo_va      = p.ubo_buf.gpu_va + POST_UBO_STRIDE
+	pd.vp_w        = p.width
+	pd.vp_h        = p.height
+	if bloom_in_b ~= 0 then
+		pd.tex_tbl_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 4
+	else
+		pd.tex_tbl_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 3
+	end
+	return post_run_fs_pass(cmd, &pd)
+end
+
+export function post_destroy(p: *PostChain): i32
+	if p == nil or p.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if p.tex_tbl_buf.handle.gen ~= 0 then bf.free_buffer(p.dev, &p.tex_tbl_buf) end
+	if p.ubo_buf.handle.gen ~= 0 then bf.free_buffer(p.dev, &p.ubo_buf) end
+	if p.vb_buf.handle.gen ~= 0 then bf.free_buffer(p.dev, &p.vb_buf) end
+	if p.bloom_b.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_b) end
+	if p.bloom_a.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_a) end
+	if p.hdr_tex.handle.gen ~= 0 then bf.free_texture(p.dev, &p.hdr_tex) end
+	p.* = { ..0 }
+	return bt.OK
+end
+
+// ============================================================================
+// 2. ShadowMap Public API
+// ============================================================================
+
+export function shadow_init(sm: *ShadowMap, cfg: *const ShadowConfig): i32
+	if sm == nil or cfg == nil or cfg.dev == nil or cfg.size == 0 then
+		return bt.ERR_INVALID
+	end
+	local half = cfg.ortho_half
+	if half <= 0.0 then half = 20.0 end
+	local nz = cfg.near_z
+	if nz <= 0.0 then nz = 0.1 end
+	local fz = cfg.far_z
+	if fz <= nz then fz = nz + 100.0 end
+
+	sm.* = {
+		dev         = cfg.dev,
+		shadow_pipe = cfg.shadow_pipe,
+		size        = cfg.size,
+		ortho_half  = half,
+		near_z      = nz,
+		far_z       = fz,
+		..0
+	}
+
+	local td_r32: bt.TextureDesc = {
+		width      = cfg.size,
+		height     = cfg.size,
+		depth      = 1,
+		mip_levels = 1,
+		format     = bt.FMT_R32F,
+		mem        = bt.MEM_GPU,
+		filter     = 0,
+		wrap       = 1,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(cfg.dev, &td_r32, &sm.r32f_tex)
+	if rc ~= bt.OK then
+		sm.* = { ..0 }
+		return rc
+	end
+
+	local td_d32: bt.TextureDesc = {
+		width      = cfg.size,
+		height     = cfg.size,
+		depth      = 1,
+		mip_levels = 1,
+		format     = bt.FMT_D32F,
+		mem        = bt.MEM_GPU,
+		filter     = 0,
+		wrap       = 1,
+		slab       = 0,
+		arena      = 0
+	}
+	rc = bf.new_texture(cfg.dev, &td_d32, &sm.d32f_tex)
+	if rc ~= bt.OK then
+		bf.free_texture(cfg.dev, &sm.r32f_tex)
+		sm.* = { ..0 }
+		return rc
+	end
+
+	// Initialize orthographic light camera with default top-down directional light
+	local def_dir: three.Vec3 = { x = 0.0, y = -1.0, z = 0.0 }
+	local def_ctr: three.Vec3 = { x = 0.0, y = 0.0, z = 0.0 }
+	shadow_update_directional(sm, &def_dir, &def_ctr)
+	return bt.OK
+end
+
+export function shadow_update_directional(sm: *ShadowMap, dir: *const three.Vec3, center: *const three.Vec3): i32
+	if sm == nil or dir == nil or center == nil then
+		return bt.ERR_INVALID
+	end
+	local dx = dir.x
+	local dy = dir.y
+	local dz = dir.z
+	local len = three.sqrt_f32(dx * dx + dy * dy + dz * dz)
+	if len > 0.00001 then
+		local inv = 1.0 / len
+		dx = dx * inv
+		dy = dy * inv
+		dz = dz * inv
+	else
+		dx = 0.0
+		dy = -1.0
+		dz = 0.0
+	end
+
+	local dist = (sm.far_z - sm.near_z) * 0.5
+	sm.light_cam.proj_kind  = three.CAM_ORTHOGRAPHIC
+	sm.light_cam.handedness = three.CAM_RH
+	sm.light_cam.reverse_z  = 0
+	sm.light_cam.ortho_l    = -sm.ortho_half
+	sm.light_cam.ortho_r    = sm.ortho_half
+	sm.light_cam.ortho_b    = -sm.ortho_half
+	sm.light_cam.ortho_t    = sm.ortho_half
+	sm.light_cam.near_z     = sm.near_z
+	sm.light_cam.far_z      = sm.far_z
+	sm.light_cam.layer_mask = 0xFFFFFFFF
+	sm.light_cam.pos        = { x = center.x - dx * dist, y = center.y - dy * dist, z = center.z - dz * dist }
+	sm.light_cam.target     = center.*
+	if f32_abs_local(dy) > 0.99 then
+		sm.light_cam.up = { x = 0.0, y = 0.0, z = 1.0 }
+	else
+		sm.light_cam.up = { x = 0.0, y = 1.0, z = 0.0 }
+	end
+	three.Camera.update(&sm.light_cam)
+	sm.light_vp = sm.light_cam.vp
+	return bt.OK
+end
+
+export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if sm == nil or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then
+		return bt.ERR_INVALID
+	end
+	if sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 then
+		return bt.ERR_INVALID
+	end
+
+	three.Scene.update_world_matrices(scene)
+	sm.last_draws = 0
+
+	local cmd = ctx.cmd
+	local pass: bt.Pass = {
+		color_count = 1,
+		depth_tex   = sm.d32f_tex.handle,
+		depth_load  = bt.LOAD_CLEAR,
+		depth_store = bt.STORE_KEEP,
+		clear_depth = 1.0,
+		..0
+	}
+	pass.color[0].tex     = sm.r32f_tex.handle
+	pass.color[0].load    = bt.LOAD_CLEAR
+	pass.color[0].store   = bt.STORE_KEEP
+	pass.color[0].clear_r = 1.0
+	pass.color[0].clear_g = 0.0
+	pass.color[0].clear_b = 0.0
+	pass.color[0].clear_a = 1.0
+	pass.vp.w             = sm.size
+	pass.vp.h             = sm.size
+
+	local rc = bf.begin_pass(cmd, &pass)
+	if rc ~= bt.OK then return rc end
+
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == three.NODE_MESH or nd.kind == three.NODE_INSTANCED) then
+			if frustum_test_node_simd(&sm.light_cam.frustum, nd) then
+				if r.ubo_cursor + three.UBO_STRIDE > r.ubo_slot_bytes then
+					bf.end_pass(cmd)
+					return bt.ERR_OOM
+				end
+				local off = ctx.ubo_base + r.ubo_cursor
+				r.ubo_cursor = r.ubo_cursor + three.UBO_STRIDE
+				local ubo_cpu = (r.ubo_slab.cpu_va + off) as *three.DrawUniforms
+				three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, &sm.light_vp, &nd.world_mat)
+				local ubo_va = r.ubo_slab.gpu_va + off
+				bf.constants(cmd, 3, ubo_va as *const u8, 256)
+
+				local stride = nd.geo.vb_stride
+				if stride == 0 then stride = three.VERTEX_STRIDE end
+				if nd.kind == three.NODE_INSTANCED then
+					local ind: bt.IndirectDraw = {
+						pipeline     = sm.shadow_pipe,
+						args_va      = nd.indirect_va,
+						count_va     = nd.indirect_count_va,
+						max_draws    = nd.indirect_max,
+						stride       = 20,
+						ib_va        = nd.geo.ib_va,
+						idx_type     = nd.geo.idx_type,
+						vb_va        = nd.geo.vb_va,
+						tex_table_va = 0,
+						vb_stride    = stride,
+						..0
+					}
+					rc = bf.draw_indirect(cmd, &ind)
+				else
+					local insts = nd.instance_count
+					if insts == 0 then insts = 1 end
+					local dr: bt.Draw = {
+						pipeline     = sm.shadow_pipe,
+						vb_va        = nd.geo.vb_va,
+						ib_va        = nd.geo.ib_va,
+						idx_type     = nd.geo.idx_type,
+						count        = nd.geo.idx_count,
+						instances    = insts,
+						vb_stride    = stride,
+						tex_table_va = 0,
+						..0
+					}
+					if dr.count == 0 then dr.count = nd.geo.vert_count end
+					rc = bf.draw(cmd, &dr)
+				end
+				if rc ~= bt.OK then
+					bf.end_pass(cmd)
+					return rc
+				end
+				sm.last_draws = sm.last_draws + 1
+			end
+		end
+	end
+
+	rc = bf.end_pass(cmd)
+	if rc ~= bt.OK then return rc end
+	return bf.barrier(cmd, bt.BARRIER_GFX)
+end
+
+export function shadow_destroy(sm: *ShadowMap): i32
+	if sm == nil or sm.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if sm.d32f_tex.handle.gen ~= 0 then bf.free_texture(sm.dev, &sm.d32f_tex) end
+	if sm.r32f_tex.handle.gen ~= 0 then bf.free_texture(sm.dev, &sm.r32f_tex) end
+	sm.* = { ..0 }
+	return bt.OK
+end
+
+// ============================================================================
+// 3. GpuCuller Public API (GPU Compute + Automatic CPU f32x4 SIMD Fallback)
+// ============================================================================
+
+export function culler_init(c: *GpuCuller, cfg: *const GpuCullConfig): i32
+	if c == nil or cfg == nil or cfg.dev == nil or cfg.max_items == 0 then
+		return bt.ERR_INVALID
+	end
+	c.* = {
+		dev       = cfg.dev,
+		cull_pipe = cfg.cull_pipe,
+		max_items = cfg.max_items,
+		use_gpu   = 0,
+		..0
+	}
+
+	if cfg.cull_pipe.gen ~= 0 then
+		local dc: bt.Caps = { ..0 }
+		if bf.caps(cfg.dev, &dc) == bt.OK and (dc.flags & 4) ~= 0 then
+			c.use_gpu = 1
+		end
+	end
+
+	local in_bytes  = (cfg.max_items as u64) * 40
+	local out_bytes = (cfg.max_items as u64) * 20
+
+	local bd_in: bt.BufferDesc = {
+		size  = in_bytes,
+		mem   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	local rc = bf.new_buffer(cfg.dev, &bd_in, &c.in_buf)
+	if rc ~= bt.OK then
+		c.* = { ..0 }
+		return rc
+	end
+
+	local bd_out: bt.BufferDesc = {
+		size  = out_bytes,
+		mem   = bt.MEM_UPLOAD | bt.MEM_READBACK,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_out, &c.out_buf)
+	if rc ~= bt.OK then
+		culler_destroy(c)
+		return rc
+	end
+
+	local bd_cnt: bt.BufferDesc = {
+		size  = 64,
+		mem   = bt.MEM_UPLOAD | bt.MEM_READBACK,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_cnt, &c.count_buf)
+	if rc ~= bt.OK then
+		culler_destroy(c)
+		return rc
+	end
+	(c.count_buf.cpu_va as *u32).* = 0
+
+	local bd_pl: bt.BufferDesc = {
+		size  = 128,
+		mem   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_pl, &c.planes_buf)
+	if rc ~= bt.OK then
+		culler_destroy(c)
+		return rc
+	end
+
+	local bd_ubo: bt.BufferDesc = {
+		size  = 256,
+		mem   = bt.MEM_UPLOAD,
+		align = 256,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_ubo, &c.ubo_buf)
+	if rc ~= bt.OK then
+		culler_destroy(c)
+		return rc
+	end
+
+	return bt.OK
+end
+
+export function culler_set_item(c: *GpuCuller, idx: u32, sphere_xyzw: *const f32, cmd_ptr: *const bt.IndirectDrawCmd): i32
+	if c == nil or sphere_xyzw == nil or cmd_ptr == nil or c.in_buf.cpu_va == 0 or idx >= c.max_items then
+		return bt.ERR_INVALID
+	end
+	local items = c.in_buf.cpu_va as *CullItem
+	items[idx as usize] = {
+		cx             = sphere_xyzw[0],
+		cy             = sphere_xyzw[1],
+		cz             = sphere_xyzw[2],
+		radius         = sphere_xyzw[3],
+		index_count    = cmd_ptr.index_count,
+		instance_count = cmd_ptr.instance_count,
+		first_index    = cmd_ptr.first_index,
+		vertex_offset  = cmd_ptr.vertex_offset as u32,
+		first_instance = cmd_ptr.first_instance,
+		_pad0          = 0
+	}
+	return bt.OK
+end
+
+export function culler_record(c: *GpuCuller, cmd: *bt.Cmd, cam: *const three.Camera, item_count: u32): i32
+	if c == nil or cam == nil or c.dev == nil or item_count > c.max_items then
+		return bt.ERR_INVALID
+	end
+	local cnt_ptr = c.count_buf.cpu_va as *u32
+	cnt_ptr.* = 0
+	c.last_visible = 0
+	if item_count == 0 then
+		return bt.OK
+	end
+
+	if c.use_gpu ~= 0 and cmd ~= nil then
+		// Upload 6 frustum planes (6 x f32x4 = 96B)
+		local dst_pl = c.planes_buf.cpu_va as *f32x4
+		local src_pl = (&cam.frustum.p[0]) as *const f32x4
+		dst_pl[0] = src_pl[0]
+		dst_pl[1] = src_pl[1]
+		dst_pl[2] = src_pl[2]
+		dst_pl[3] = src_pl[3]
+		dst_pl[4] = src_pl[4]
+		dst_pl[5] = src_pl[5]
+
+		// Upload CullUniforms
+		local ubo = c.ubo_buf.cpu_va as *CullUniforms
+		ubo.* = {
+			total_items = item_count,
+			_pad0       = 0,
+			_pad1       = 0,
+			_pad2       = 0
+		}
+
+		local gx: u32 = (item_count + 63) / 64
+		local disp: bt.Dispatch = {
+			pipeline = c.cull_pipe,
+			gx       = gx,
+			gy       = 1,
+			gz       = 1,
+			unif_va  = c.ubo_buf.gpu_va,
+			..0
+		}
+		disp.buf_va[0] = c.in_buf.gpu_va
+		disp.buf_va[1] = c.out_buf.gpu_va
+		disp.buf_va[2] = c.count_buf.gpu_va
+		disp.buf_va[3] = c.planes_buf.gpu_va
+
+		local rc = bf.dispatch(cmd, &disp)
+		if rc ~= bt.OK then return rc end
+		return bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_INDIRECT)
+	end
+
+	// Automatic CPU f32x4 SIMD frustum culling fallback (0 caller branches!)
+	local pp = (&cam.frustum.p[0]) as *const f32x4
+	local pl0: f32x4 = pp[0]
+	local pl1: f32x4 = pp[1]
+	local pl2: f32x4 = pp[2]
+	local pl3: f32x4 = pp[3]
+	local pl4: f32x4 = pp[4]
+	local pl5: f32x4 = pp[5]
+
+	local items = c.in_buf.cpu_va as *const CullItem
+	local out_cmds = c.out_buf.cpu_va as *bt.IndirectDrawCmd
+	local vis: u32 = 0
+
+	for i in 0 ..< item_count do
+		local it = &items[i as usize]
+		local center: f32x4 = f32x4(it.cx, it.cy, it.cz, 1.0)
+		local neg_r: f32 = -it.radius
+		if dot(pl0, center) >= neg_r and dot(pl1, center) >= neg_r and dot(pl2, center) >= neg_r and dot(pl3, center) >= neg_r and dot(pl4, center) >= neg_r and dot(pl5, center) >= neg_r then
+			out_cmds[vis as usize] = {
+				index_count    = it.index_count,
+				instance_count = it.instance_count,
+				first_index    = it.first_index,
+				vertex_offset  = it.vertex_offset as i32,
+				first_instance = it.first_instance
+			}
+			vis = vis + 1
+		end
+	end
+
+	cnt_ptr.* = vis
+	c.last_visible = vis
+	return bt.OK
+end
+
+export function culler_destroy(c: *GpuCuller): i32
+	if c == nil or c.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if c.ubo_buf.handle.gen ~= 0 then bf.free_buffer(c.dev, &c.ubo_buf) end
+	if c.planes_buf.handle.gen ~= 0 then bf.free_buffer(c.dev, &c.planes_buf) end
+	if c.count_buf.handle.gen ~= 0 then bf.free_buffer(c.dev, &c.count_buf) end
+	if c.out_buf.handle.gen ~= 0 then bf.free_buffer(c.dev, &c.out_buf) end
+	if c.in_buf.handle.gen ~= 0 then bf.free_buffer(c.dev, &c.in_buf) end
+	c.* = { ..0 }
+	return bt.OK
+end
+
+end
