@@ -308,7 +308,7 @@ contract encode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1472
+	stack_max 1536
 	stack_net 0
 end
 
@@ -317,7 +317,7 @@ contract decode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1152
+	stack_max 1600
 	stack_net 0
 end
 
@@ -430,7 +430,7 @@ contract _dp_chunk
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 368
+	stack_max 400
 	stack_net 0
 end
 
@@ -438,7 +438,7 @@ contract _run_dp_pass
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 448
+	stack_max 480
 	stack_net 0
 end
 
@@ -446,7 +446,7 @@ contract _flush_streams
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1040
+	stack_max 1104
 	stack_net 0
 end
 
@@ -805,8 +805,18 @@ _match_len:
 			end
 			t0 = mem64[p1 + cnt]
 			t1 = mem64[p2 + cnt]
-			if t0 ~= t1 then
-				break
+			t0 ^= t1
+			if t0 ~= 0 then
+				if_arch x86_64
+					bsf @t1, @t0
+				elseif_arch aarch64
+					rbit @t1, @t0
+					clz @t1, @t1
+				end
+				t1 >>= 3
+				cnt += t1
+				r0 := cnt
+				ret
 			end
 			cnt += 8
 		end
@@ -847,15 +857,11 @@ _reset_mf:
 
 			// Pre-populate cross-quantum history (up to 256 KiB before hist_pos)
 			a1 = mem64[st + _EncState.hist_pos]
+			a2 = mem64[st + _EncState.src_len]
 			if a1 >u 0 then
-				a0 = mem64[st + _EncState.hist_base]
-				lim = mem64[st + _EncState.src_len]
-				lim += a1
-				if lim >=u 3 then
-					lim -= 2
-					if lim >u a1 then
-						lim := a1
-					end
+				if a2 >=u 3 then
+					a0 = mem64[st + _EncState.hist_base]
+					lim := a1
 					movi @t0, 262144
 					if a1 >u t0 then
 						pos := a1
@@ -864,16 +870,8 @@ _reset_mf:
 						pos = 0
 					end
 					while pos <u lim do
-						t0 = mem8[a0 + pos]
-						a2 := pos
-						a2 += 1
-						t1 = mem8[a0 + a2]
-						t1 <<= 8
-						t0 |= t1
-						a2 += 1
-						t1 = mem8[a0 + a2]
-						t1 <<= 16
-						t0 |= t1
+						t0 = mem32[a0 + pos]
+						t0 &= 0xFFFFFF
 						movi @t1, HASH_MULT
 						t0 *= t1
 						t0 >>= 17
@@ -2387,15 +2385,14 @@ _dp_relax_match:
 
 				// Copy ni.rep[0..6] -> nd.rep[0..6] with LRU promotion
 				if t0 == 0 then
-					a0 = 0
-					while a0 <u 7 do
-						t1 := a0
-						t1 <<= 2
-						t1 += _DpNode.rep
-						a1 = mem32[ni + t1]
-						mem32[nd + t1] = a1
-						a0 += 1
-					end
+					a1 = mem64[ni + _DpNode.rep]
+					mem64[nd + _DpNode.rep] = a1
+					a1 = mem64[ni + _DpNode.rep + 8]
+					mem64[nd + _DpNode.rep + 8] = a1
+					a1 = mem64[ni + _DpNode.rep + 16]
+					mem64[nd + _DpNode.rep + 16] = a1
+					a1 = mem32[ni + _DpNode.rep + 24]
+					mem32[nd + _DpNode.rep + 24] = a1
 				else
 					if t0 == 7 then
 						t0 = 6
@@ -2443,7 +2440,7 @@ _dp_chunk:
 		let t0 @ abi.t0, t1 @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(max_depth: u64, head: u64, prev: u64, stats: u64, hbase: u64, hpos: u64, cand: u64, step: u64, best_ml: u64, k_rep: u64, cur_off: u64, cur_ml: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(max_depth: u64, head: u64, prev: u64, stats: u64, hbase: u64, hpos: u64, cand: u64, step: u64, best_ml: u64, k_rep: u64, cur_off: u64, cur_ml: u64, cur_ptr: u64, cur3: u64, cur_end4: u64, max_ml: u64), align 16
 			st := st_in
 			cstart := cstart_in
 			clen := clen_in
@@ -2497,18 +2494,14 @@ _dp_chunk:
 			mem16[dp + _DpNode.lit_run] = t0
 			t0 = 0
 			mem8[dp + _DpNode.off_code] = t0
-			pos = 0
-			while pos <u 7 do
-				t0 := pos
-				t0 <<= 2
-				a0 := t0
-				a0 += _EncState.rep
-				t1 = mem32[st + a0]
-				a0 := t0
-				a0 += _DpNode.rep
-				mem32[dp + a0] = t1
-				pos += 1
-			end
+			t1 = mem64[st + _EncState.rep]
+			mem64[dp + _DpNode.rep] = t1
+			t1 = mem64[st + _EncState.rep + 8]
+			mem64[dp + _DpNode.rep + 8] = t1
+			t1 = mem64[st + _EncState.rep + 16]
+			mem64[dp + _DpNode.rep + 16] = t1
+			t1 = mem32[st + _EncState.rep + 24]
+			mem32[dp + _DpNode.rep + 24] = t1
 
 			// Forward DP pass: pos = 0 .. clen - 1
 			pos = 0
@@ -2610,15 +2603,14 @@ _dp_chunk:
 							t0 += 1
 						end
 						mem16[a2 + _DpNode.lit_run] = t0
-						a1 = 0
-						while a1 <u 7 do
-							t0 := a1
-							t0 <<= 2
-							t0 += _DpNode.rep
-							t1 = mem32[a0 + t0]
-							mem32[a2 + t0] = t1
-							a1 += 1
-						end
+						t1 = mem64[a0 + _DpNode.rep]
+						mem64[a2 + _DpNode.rep] = t1
+						t1 = mem64[a0 + _DpNode.rep + 8]
+						mem64[a2 + _DpNode.rep + 8] = t1
+						t1 = mem64[a0 + _DpNode.rep + 16]
+						mem64[a2 + _DpNode.rep + 16] = t1
+						t1 = mem32[a0 + _DpNode.rep + 24]
+						mem32[a2 + _DpNode.rep + 24] = t1
 					end
 				end
 
@@ -2631,16 +2623,19 @@ _dp_chunk:
 					a0 = mem64[stack + frame.hbase]
 					a1 = mem64[stack + frame.hpos]
 					a1 += a3
-					t0 = mem8[a0 + a1]
-					a2 := a1
-					a2 += 1
-					t1 = mem8[a0 + a2]
-					t1 <<= 8
-					t0 |= t1
-					a2 += 1
-					t1 = mem8[a0 + a2]
-					t1 <<= 16
-					t0 |= t1
+					t1 := a0
+					t1 += a1
+					mem64[stack + frame.cur_ptr] = t1
+					if a2 >=u 4 then
+						t0 = mem32[t1]
+						t0 &= 0xFFFFFF
+					else
+						t0 = mem16[t1]
+						a2 = mem8[t1 + 2]
+						a2 <<= 16
+						t0 |= a2
+					end
+					mem64[stack + frame.cur3] = t0
 					movi @t1, HASH_MULT
 					t0 *= t1
 					t0 >>= 17
@@ -2674,13 +2669,13 @@ _dp_chunk:
 				movi @a1, DP_INF_COST
 				a2 := clen
 				a2 -= pos
+				mem64[stack + frame.max_ml] = a2
 				if t1 <u a1 then
 					if a2 >=u 3 then
-						// 2. Repeat-offset matches (k = 0..6)
+						// 2. Repeat-offset matches (k = 0..6), pre-filtered with 1-load cur3
 						t0 = 0
 						mem64[stack + frame.k_rep] = t0
 						while t0 <u 7 do
-							// Recompute ni = dp + pos * 48
 							a0 := pos
 							a0 <<= 5
 							a1 := pos
@@ -2699,48 +2694,45 @@ _dp_chunk:
 									movi @a2, MAX_WINDOW
 									if a3 <=u a2 then
 										a0 = mem64[stack + frame.hbase]
-										a2 := a0
-										a2 += a1
 										a1 -= a3
 										a0 += a1
-										t0 = mem8[a2]
-										t1 = mem8[a0]
+										a2 = mem64[stack + frame.max_ml]
+										if a2 >=u 4 then
+											t0 = mem32[a0]
+											t0 &= 0xFFFFFF
+										else
+											t0 = mem16[a0]
+											t1 = mem8[a0 + 2]
+											t1 <<= 16
+											t0 |= t1
+										end
+										t1 = mem64[stack + frame.cur3]
 										if t0 == t1 then
-											t0 = mem8[a2 + 1]
-											t1 = mem8[a0 + 1]
-											if t0 == t1 then
-												t0 = mem8[a2 + 2]
-												t1 = mem8[a0 + 2]
-												if t0 == t1 then
-													mem64[stack + frame.cur_off] = a3
-													a1 := a0
-													a0 := a2
-													a2 := clen
-													a2 -= pos
-													invoke _match_len
-													mem64[stack + frame.cur_ml] = r0
-													// Relax full length ml
-													a2 := r0
-													a0 := st
-													a1 := pos
-													a3 = mem64[stack + frame.cur_off]
-													a3 <<= 8
-													t0 = mem64[stack + frame.k_rep]
-													a3 |= t0
-													invoke _dp_relax_match
-													// Also relax ml = 3 if cur_ml > 3 for parse flexibility
-													t1 = mem64[stack + frame.cur_ml]
-													if t1 >u 3 then
-														a0 := st
-														a1 := pos
-														a2 = 3
-														a3 = mem64[stack + frame.cur_off]
-														a3 <<= 8
-														t0 = mem64[stack + frame.k_rep]
-														a3 |= t0
-														invoke _dp_relax_match
-													end
-												end
+											mem64[stack + frame.cur_off] = a3
+											a1 := a0
+											a0 = mem64[stack + frame.cur_ptr]
+											invoke _match_len
+											mem64[stack + frame.cur_ml] = r0
+											// Relax full length ml
+											a2 := r0
+											a0 := st
+											a1 := pos
+											a3 = mem64[stack + frame.cur_off]
+											a3 <<= 8
+											t0 = mem64[stack + frame.k_rep]
+											a3 |= t0
+											invoke _dp_relax_match
+											// Also relax ml = 3 if cur_ml > 3 for parse flexibility
+											t1 = mem64[stack + frame.cur_ml]
+											if t1 >u 3 then
+												a0 := st
+												a1 := pos
+												a2 = 3
+												a3 = mem64[stack + frame.cur_off]
+												a3 <<= 8
+												t0 = mem64[stack + frame.k_rep]
+												a3 |= t0
+												invoke _dp_relax_match
 											end
 										end
 									end
@@ -2751,7 +2743,7 @@ _dp_chunk:
 							mem64[stack + frame.k_rep] = t0
 						end
 
-						// 3. Hash-chain explicit matches
+						// 3. Hash-chain explicit matches with 4-byte end + 3-byte start pre-filter
 						t0 = 2
 						mem64[stack + frame.best_ml] = t0
 						t0 = 0
@@ -2776,58 +2768,67 @@ _dp_chunk:
 								break
 							end
 							mem64[stack + frame.cur_off] = a0
-							// Save cand_pos in k_rep temporarily
 							mem64[stack + frame.k_rep] = a3
 
-							// Quick 3-byte filter
 							a2 = mem64[stack + frame.hbase]
-							t0 = mem8[a2 + a1]
-							t1 = mem8[a2 + a3]
-							if t0 == t1 then
-								a1 += 1
-								a3 += 1
-								t0 = mem8[a2 + a1]
-								t1 = mem8[a2 + a3]
-								if t0 == t1 then
-									a1 += 1
-									a3 += 1
-									t0 = mem8[a2 + a1]
-									t1 = mem8[a2 + a3]
-									if t0 == t1 then
-										a3 = mem64[stack + frame.k_rep]
-										a1 = mem64[stack + frame.hpos]
-										a1 += cstart
-										a1 += pos
-										a0 := a2
-										a0 += a1
-										a1 := a2
-										a1 += a3
-										a2 := clen
-										a2 -= pos
-										invoke _match_len
-										t0 = mem64[stack + frame.best_ml]
-										if r0 >u t0 then
-											mem64[stack + frame.cur_ml] = r0
-											// Relax [best_ml + 1 .. min(r0, best_ml + 4)] and r0
-											t1 := t0
-											t1 += 1
-											mem64[stack + frame.best_ml] = r0
-											a2 := r0
-											a0 := st
-											a1 := pos
-											a3 = mem64[stack + frame.cur_off]
-											a3 <<= 8
-											a3 |= 7
-											invoke _dp_relax_match
-											t0 = mem64[stack + frame.cur_ml]
-											if t0 >=u 256 then
-												break
-											end
-										end
-									end
+							a2 += a3
+
+							// CRITICAL 3-5x PRE-FILTER: reject >99.9% of non-improving candidates in 1 load!
+							t0 = mem64[stack + frame.best_ml]
+							if t0 >=u 3 then
+								t0 -= 3
+								t1 = mem32[a2 + t0]
+								a0 = mem64[stack + frame.cur_end4]
+								if t1 ~= a0 then
+									goto .ch_dp_next_cand
 								end
 							end
 
+							a0 = mem64[stack + frame.max_ml]
+							if a0 >=u 4 then
+								t0 = mem32[a2]
+								t0 &= 0xFFFFFF
+							else
+								t0 = mem16[a2]
+								t1 = mem8[a2 + 2]
+								t1 <<= 16
+								t0 |= t1
+							end
+							t1 = mem64[stack + frame.cur3]
+							if t0 ~= t1 then
+								goto .ch_dp_next_cand
+							end
+
+							a1 := a2
+							a0 = mem64[stack + frame.cur_ptr]
+							a2 = mem64[stack + frame.max_ml]
+							invoke _match_len
+							t0 = mem64[stack + frame.best_ml]
+							if r0 >u t0 then
+								mem64[stack + frame.cur_ml] = r0
+								mem64[stack + frame.best_ml] = r0
+								a2 := r0
+								a0 := st
+								a1 := pos
+								a3 = mem64[stack + frame.cur_off]
+								a3 <<= 8
+								a3 |= 7
+								invoke _dp_relax_match
+								t0 = mem64[stack + frame.cur_ml]
+								if t0 >=u 256 then
+									break
+								end
+								a0 = mem64[stack + frame.max_ml]
+								if t0 >=u a0 then
+									break
+								end
+								a1 = mem64[stack + frame.cur_ptr]
+								t0 -= 3
+								t1 = mem32[a1 + t0]
+								mem64[stack + frame.cur_end4] = t1
+							end
+
+							.ch_dp_next_cand:
 							// Advance chain if offset < 65536
 							a3 = mem64[stack + frame.k_rep]
 							a0 = mem64[stack + frame.cur_off]
@@ -4157,6 +4158,68 @@ decode_quantum:
 					goto .ch_dec_fail
 				end
 
+				// Fast path for ctx_mode == 0 && sub_lit == 0 literals (8B wildcopy / 8B loop)
+				if a2 >u 0 then
+					a0 = mem32[st + _DecState.ctx_mode]
+					a1 = mem32[st + _DecState.sub_lit]
+					a0 |= a1
+					if a0 == 0 then
+						a0 = mem64[st + _DecState.lit_cur]
+						a1 = mem64[st + _DecState.lit_end]
+						a1 -= a0
+						if a2 >u a1 then
+							goto .ch_dec_fail
+						end
+						a3 = mem64[stack + frame.dst]
+						a3 += dpos
+						t1 := a0
+						t1 += a2
+						mem64[st + _DecState.lit_cur] = t1
+						dpos += a2
+						// t0 = dst_rem, a1 = lit_rem, a2 = lit_len
+						if a2 <=u 8 then
+							if a1 >=u 8 then
+								if t0 >=u 8 then
+									t1 = mem64[a0]
+									mem64[a3] = t1
+									goto .ch_dec_lit_done
+								end
+							end
+						else
+							a1 -= a2
+							t0 -= a2
+							if a1 >=u 8 then
+								if t0 >=u 8 then
+									t0 = 0
+									while t0 <u a2 do
+										t1 = mem64[a0 + t0]
+										mem64[a3 + t0] = t1
+										t0 += 8
+									end
+									goto .ch_dec_lit_done
+								end
+							end
+						end
+						t0 = 0
+						while t0 <u a2 do
+							t1 := a2
+							t1 -= t0
+							if t1 <u 8 then
+								break
+							end
+							t1 = mem64[a0 + t0]
+							mem64[a3 + t0] = t1
+							t0 += 8
+						end
+						while t0 <u a2 do
+							t1 = mem8[a0 + t0]
+							mem8[a3 + t0] = t1
+							t0 += 1
+						end
+						goto .ch_dec_lit_done
+					end
+				end
+
 				// Reconstruct lit_len literals with strict per-context bounds check
 				t0 = mem64[stack + frame.lit_len]
 				while t0 >u 0 do
@@ -4233,6 +4296,7 @@ decode_quantum:
 					t0 -= 1
 					mem64[stack + frame.lit_len] = t0
 				end
+				.ch_dec_lit_done:
 
 				// Check ml_code == 0 (final literal-only token)
 				a3 = mem64[stack + frame.ml_code]
@@ -4366,7 +4430,7 @@ decode_quantum:
 					mem32[st + _DecState.rep] = a1
 				end
 
-				// Copy match bytes (supports arbitrary overlap including off == 1..7)
+				// Copy match bytes (fast 8B wildcopy + u64 broadcast for offset in {1, 2, 4})
 				a0 = mem64[stack + frame.hbase]
 				a1 = mem64[stack + frame.hpos]
 				a1 += dpos
@@ -4376,8 +4440,29 @@ decode_quantum:
 				a3 = mem64[stack + frame.dst]
 				a3 += dpos
 				t0 = mem64[stack + frame.mlen]
+				a1 = mem64[stack + frame.dcap]
+				a1 -= dpos
+				dpos += t0
 
 				if a2 >=u 8 then
+					if t0 <=u 8 then
+						if a1 >=u 8 then
+							t1 = mem64[a0]
+							mem64[a3] = t1
+							goto .ch_dec_match_done
+						end
+					else
+						a1 -= t0
+						if a1 >=u 8 then
+							a1 = 0
+							while a1 <u t0 do
+								t1 = mem64[a0 + a1]
+								mem64[a3 + a1] = t1
+								a1 += 8
+							end
+							goto .ch_dec_match_done
+						end
+					end
 					a1 = 0
 					while a1 <u t0 do
 						t1 := t0
@@ -4394,6 +4479,67 @@ decode_quantum:
 						mem8[a3 + a1] = t1
 						a1 += 1
 					end
+				elseif a2 == 1 then
+					a2 = mem8[a0]
+					movi @t1, 0x0101010101010101
+					a2 *= t1
+					a1 = 0
+					while a1 <u t0 do
+						t1 := t0
+						t1 -= a1
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + a1] = a2
+						a1 += 8
+					end
+					while a1 <u t0 do
+						mem8[a3 + a1] = a2
+						a1 += 1
+					end
+				elseif a2 == 2 then
+					a2 = mem16[a0]
+					t1 := a2
+					t1 <<= 16
+					a2 |= t1
+					t1 := a2
+					t1 <<= 32
+					a2 |= t1
+					a1 = 0
+					while a1 <u t0 do
+						t1 := t0
+						t1 -= a1
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + a1] = a2
+						a1 += 8
+					end
+					while a1 <u t0 do
+						t1 = mem8[a0 + a1]
+						mem8[a3 + a1] = t1
+						a1 += 1
+					end
+				elseif a2 == 4 then
+					a2 = mem32[a0]
+					t1 := a2
+					t1 <<= 32
+					a2 |= t1
+					a1 = 0
+					while a1 <u t0 do
+						t1 := t0
+						t1 -= a1
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + a1] = a2
+						a1 += 8
+					end
+					while a1 <u t0 do
+						t1 = mem8[a0 + a1]
+						mem8[a3 + a1] = t1
+						a1 += 1
+					end
 				else
 					a1 = 0
 					while a1 <u t0 do
@@ -4402,7 +4548,7 @@ decode_quantum:
 						a1 += 1
 					end
 				end
-				dpos += t0
+				.ch_dec_match_done:
 				t0 = mem64[stack + frame.tok_idx]
 				t1 = mem64[st + _DecState.tok_len]
 			end

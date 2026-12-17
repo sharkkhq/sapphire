@@ -189,7 +189,7 @@ contract compress
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 2592
+	stack_max 2624
 	stack_net 0
 end
 
@@ -198,7 +198,7 @@ contract decompress
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1792
+	stack_max 2128
 	stack_net 0
 end
 
@@ -207,7 +207,7 @@ contract decompress_quantum
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1792
+	stack_max 2080
 	stack_net 0
 end
 
@@ -234,7 +234,7 @@ contract _decode_one_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1408
+	stack_max 1776
 	stack_net 0
 end
 

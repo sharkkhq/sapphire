@@ -89,7 +89,7 @@ contract encode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 2080
+	stack_max 2112
 	stack_net 0
 end
 

@@ -57,6 +57,14 @@ assert RansDecTable.sym == 0
 assert RansDecTable.freq == 4096
 assert RansDecTable.start == 4608
 
+struct RansDecTableFast, layout=c
+	lut: u32[4096]
+end
+
+assert RansDecTableFast.SIZE == 16384
+assert RansDecTableFast.ALIGN == 4
+assert RansDecTableFast.lut == 0
+
 struct RansParams, layout=c
 	src: ptr
 	src_len: usize
@@ -120,6 +128,15 @@ contract build_dec_table
 	stack_net 0
 end
 
+// hydro: function build_dec_table_fast(norm: *const RansNorm, out_dec: *RansDecTableFast): bool
+contract build_dec_table_fast
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
 // hydro: function encode_1way(p: *const RansParams): (usize, bool)
 contract encode_1way
 	inputs    abi.arg0
@@ -167,6 +184,24 @@ end
 
 // hydro: function decode_8way(p: *const RansDecParams): bool
 contract decode_8way
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+// hydro: function decode_4way_fast(p: *const RansDecParams): bool
+contract decode_4way_fast
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+// hydro: function decode_8way_fast(p: *const RansDecParams): bool
+contract decode_8way_fast
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
@@ -523,6 +558,75 @@ build_dec_table:
 		ret
 	end
 
+// Builds 16 KiB single-load u32[4096] decode LUT:
+//   entry = ((freq - 1) << 20) | ((slot - start[sym]) << 8) | sym
+// Exact for all freq in 1..4096 (including single-symbol freq == 4096).
+build_dec_table_fast:
+	do
+		let norm_in @ abi.arg0, dec_in @ abi.arg1
+		let norm @ abi.s0, dec @ abi.s1, cum @ abi.s2, idx @ abi.s3
+		let freq @ abi.t0, entry @ abi.t1, ptr_w @ abi.arg2, end_pos @ abi.arg3
+		let res @ abi.ret0
+
+		if norm_in == 0 then
+			res = 0
+			ret
+		end
+		if dec_in == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			norm := norm_in
+			dec := dec_in
+
+			// Validate sum(freqs) == 4096
+			cum = 0
+			idx = 0
+			while idx <u MAX_SYMS do
+				ptr_w := idx
+				ptr_w <<= 1
+				freq = mem16[norm + ptr_w]
+				cum += freq
+				idx += 1
+			end
+
+			freq = SCALE
+			if cum ~= freq then
+				res = 0
+			else
+				cum = 0
+				idx = 0
+				while idx <u MAX_SYMS do
+					ptr_w := idx
+					ptr_w <<= 1
+					freq = mem16[norm + ptr_w]
+					if freq >u 0 then
+						// entry = ((freq - 1) << 20) | sym; bias increments by +256 per slot
+						entry := freq
+						entry -= 1
+						entry <<= 20
+						entry |= idx
+						end_pos := cum
+						end_pos += freq
+						ptr_w := cum
+						ptr_w <<= 2
+						while cum <u end_pos do
+							mem32[dec + ptr_w] = entry
+							entry += 256
+							ptr_w += 4
+							cum += 1
+						end
+					end
+					idx += 1
+				end
+				res = 1
+			end
+		end
+		ret
+	end
+
 encode_1way:
 	do
 		let p_in @ abi.arg0, n_arg @ abi.arg1
@@ -563,22 +667,1366 @@ decode_1way:
 		ret
 	end
 
+// Unrolled 4-way rANS decoder (standard RansDecTable).
+// Keeps all 4 lane states in registers (s0..s3), packs 4 decoded bytes into one mem32 store.
 decode_4way:
 	do
-		let p_in @ abi.arg0, n_arg @ abi.arg1
-		frame save abi.lr, align 16
-			n_arg = 4
-			invoke _decode_nway
+		let p_in @ abi.arg0
+		let ln0 @ abi.s0, ln1 @ abi.s1, ln2 @ abi.s2, ln3 @ abi.s3, in_cur @ abi.s4
+		let t2 @ abi.arg0, tbl @ abi.arg1, dst_cur @ abi.arg2, pack @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+
+		if p_in == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[4], in_end: u64, in_safe: u64, dst_end4: u64, dst_end: u64, ok: u64), align 16
+			tbl = mem64[p_in + RansDecParams.table]
+			t0 = mem64[p_in + RansDecParams.src_len]
+			in_cur = mem64[p_in + RansDecParams.src]
+			dst_cur = mem64[p_in + RansDecParams.dst]
+			t1 = mem64[p_in + RansDecParams.out_len]
+
+			if tbl == 0 then
+				res = 0
+			elseif t1 == 0 then
+				if t0 == 0 then
+					res = 1
+				else
+					res = 0
+				end
+			elseif in_cur == 0 then
+				res = 0
+			elseif dst_cur == 0 then
+				res = 0
+			elseif t0 <u 16 then
+				res = 0
+			else
+				// Compute in_end, in_safe (in_end - 8 when rem >= 8), dst_end, dst_end4
+				t2 := in_cur
+				t2 += t0
+				mem64[stack + frame.in_end] = t2
+				if t0 >=u 24 then
+					t2 -= 8
+					mem64[stack + frame.in_safe] = t2
+				else
+					t2 = 0
+					mem64[stack + frame.in_safe] = t2
+				end
+				t2 := dst_cur
+				t2 += t1
+				mem64[stack + frame.dst_end] = t2
+				t0 := t1
+				t0 &= 3
+				t2 -= t0
+				mem64[stack + frame.dst_end4] = t2
+
+				// Load initial 4 states and verify all >= BYTE_L
+				ln0 = mem32[in_cur]
+				ln1 = mem32[in_cur + 4]
+				ln2 = mem32[in_cur + 8]
+				ln3 = mem32[in_cur + 12]
+				in_cur += 16
+				movi @t0, BYTE_L
+				if ln0 <u t0 then
+					res = 0
+				elseif ln1 <u t0 then
+					res = 0
+				elseif ln2 <u t0 then
+					res = 0
+				elseif ln3 <u t0 then
+					res = 0
+				else
+					// Fast interior 4-way unrolled loop: 0 bounds checks, 0 state spills
+					t0 = mem64[stack + frame.dst_end4]
+					t1 = mem64[stack + frame.in_safe]
+					while dst_cur <u t0 do
+						if in_cur >u t1 then
+							break
+						end
+
+						// Lane 0
+						t0 := ln0
+						t0 &= SCALE_MASK
+						t1 = mem8[tbl + t0]
+						pack := t1
+						ln0 >>= PROB_BITS
+						t1 <<= 1
+						t1 += tbl
+						t2 = mem16[t1 + RansDecTable.freq]
+						if_arch x86_64
+							imul @ln0, @t2
+						elseif_arch aarch64
+							mul @ln0, @ln0, @t2
+						end
+						ln0 += t0
+						t2 = mem16[t1 + RansDecTable.start]
+						ln0 -= t2
+						movi @t0, BYTE_L
+						while ln0 <u t0 do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln0 <<= 8
+							ln0 |= t1
+						end
+
+						// Lane 1
+						t0 := ln1
+						t0 &= SCALE_MASK
+						t1 = mem8[tbl + t0]
+						t2 := t1
+						t2 <<= 8
+						pack |= t2
+						ln1 >>= PROB_BITS
+						t1 <<= 1
+						t1 += tbl
+						t2 = mem16[t1 + RansDecTable.freq]
+						if_arch x86_64
+							imul @ln1, @t2
+						elseif_arch aarch64
+							mul @ln1, @ln1, @t2
+						end
+						ln1 += t0
+						t2 = mem16[t1 + RansDecTable.start]
+						ln1 -= t2
+						movi @t0, BYTE_L
+						while ln1 <u t0 do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln1 <<= 8
+							ln1 |= t1
+						end
+
+						// Lane 2
+						t0 := ln2
+						t0 &= SCALE_MASK
+						t1 = mem8[tbl + t0]
+						t2 := t1
+						t2 <<= 16
+						pack |= t2
+						ln2 >>= PROB_BITS
+						t1 <<= 1
+						t1 += tbl
+						t2 = mem16[t1 + RansDecTable.freq]
+						if_arch x86_64
+							imul @ln2, @t2
+						elseif_arch aarch64
+							mul @ln2, @ln2, @t2
+						end
+						ln2 += t0
+						t2 = mem16[t1 + RansDecTable.start]
+						ln2 -= t2
+						movi @t0, BYTE_L
+						while ln2 <u t0 do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln2 <<= 8
+							ln2 |= t1
+						end
+
+						// Lane 3
+						t0 := ln3
+						t0 &= SCALE_MASK
+						t1 = mem8[tbl + t0]
+						t2 := t1
+						t2 <<= 24
+						pack |= t2
+						ln3 >>= PROB_BITS
+						t1 <<= 1
+						t1 += tbl
+						t2 = mem16[t1 + RansDecTable.freq]
+						if_arch x86_64
+							imul @ln3, @t2
+						elseif_arch aarch64
+							mul @ln3, @ln3, @t2
+						end
+						ln3 += t0
+						t2 = mem16[t1 + RansDecTable.start]
+						ln3 -= t2
+						movi @t0, BYTE_L
+						while ln3 <u t0 do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln3 <<= 8
+							ln3 |= t1
+						end
+
+						mem32[dst_cur] = pack
+						dst_cur += 4
+						t0 = mem64[stack + frame.dst_end4]
+						t1 = mem64[stack + frame.in_safe]
+					end
+
+					// Spill states for checked scalar tail (final <8 input bytes & out_len & 3)
+					addr_stack @t0, frame.states
+					mem32[t0] = ln0
+					mem32[t0 + 4] = ln1
+					mem32[t0 + 8] = ln2
+					mem32[t0 + 12] = ln3
+
+					// Reuse ln0=st_base, ln1=dst_end, ln2=in_end, ln3=lane_idx
+					ln0 := t0
+					ln1 = mem64[stack + frame.dst_end]
+					ln2 = mem64[stack + frame.in_end]
+					ln3 = 0
+					t0 = 1
+					mem64[stack + frame.ok] = t0
+					while dst_cur <u ln1 do
+						pack := ln3
+						pack &= 3
+						pack <<= 2
+						t0 = mem32[ln0 + pack]
+
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						mem8[dst_cur] = t2
+						dst_cur += 1
+
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						pack = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @pack
+						elseif_arch aarch64
+							mul @t0, @t0, @pack
+						end
+						t0 += t1
+						pack = mem16[t2 + RansDecTable.start]
+						t0 -= pack
+
+						movi @t1, BYTE_L
+						while t0 <u t1 do
+							if in_cur >=u ln2 then
+								t2 = 0
+								mem64[stack + frame.ok] = t2
+								break
+							end
+							t2 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t2
+						end
+						t2 = mem64[stack + frame.ok]
+						if t2 == 0 then
+							break
+						end
+						pack := ln3
+						pack &= 3
+						pack <<= 2
+						mem32[ln0 + pack] = t0
+						ln3 += 1
+					end
+
+					res = mem64[stack + frame.ok]
+					if res ~= 0 then
+						if in_cur ~= ln2 then
+							res = 0
+						else
+							movi @t1, BYTE_L
+							t0 = mem32[ln0]
+							if t0 ~= t1 then
+								res = 0
+							else
+								t0 = mem32[ln0 + 4]
+								if t0 ~= t1 then
+									res = 0
+								else
+									t0 = mem32[ln0 + 8]
+									if t0 ~= t1 then
+										res = 0
+									else
+										t0 = mem32[ln0 + 12]
+										if t0 ~= t1 then
+											res = 0
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 		end
 		ret
 	end
 
+// Unrolled 8-way rANS decoder (standard RansDecTable).
+// Decodes 8 symbols per iteration into one mem64 store.
 decode_8way:
 	do
-		let p_in @ abi.arg0, n_arg @ abi.arg1
-		frame save abi.lr, align 16
-			n_arg = 8
-			invoke _decode_nway
+		let p_in @ abi.arg0
+		let in_cur @ abi.s0, st_base @ abi.s1, tbl @ abi.s2, dst_cur @ abi.s3, pack @ abi.s4
+		let t3 @ abi.arg0, byte_l @ abi.arg1, t2 @ abi.arg2, in_safe @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+
+		if p_in == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[8], in_end: u64, dst_end8: u64, dst_end: u64, ok: u64), align 16
+			tbl = mem64[p_in + RansDecParams.table]
+			t0 = mem64[p_in + RansDecParams.src_len]
+			in_cur = mem64[p_in + RansDecParams.src]
+			dst_cur = mem64[p_in + RansDecParams.dst]
+			t1 = mem64[p_in + RansDecParams.out_len]
+
+			if tbl == 0 then
+				res = 0
+			elseif t1 == 0 then
+				if t0 == 0 then
+					res = 1
+				else
+					res = 0
+				end
+			elseif in_cur == 0 then
+				res = 0
+			elseif dst_cur == 0 then
+				res = 0
+			elseif t0 <u 32 then
+				res = 0
+			else
+				in_safe := in_cur
+				in_safe += t0
+				mem64[stack + frame.in_end] = in_safe
+				if t0 >=u 48 then
+					in_safe -= 16
+				else
+					in_safe = 0
+				end
+				t2 := dst_cur
+				t2 += t1
+				mem64[stack + frame.dst_end] = t2
+				t0 := t1
+				t0 &= 7
+				t2 -= t0
+				mem64[stack + frame.dst_end8] = t2
+
+				// Load initial 8 states and verify all >= BYTE_L
+				addr_stack @st_base, frame.states
+				movi @byte_l, BYTE_L
+				t0 = 0
+				t1 = 1
+				while t0 <u 32 do
+					t2 = mem32[in_cur + t0]
+					if t2 <u byte_l then
+						t1 = 0
+						break
+					end
+					mem32[st_base + t0] = t2
+					t0 += 4
+				end
+				in_cur += 32
+
+				if t1 == 0 then
+					res = 0
+				else
+					// Fast interior 8-way unrolled loop: 0 bounds checks, 1 mem64 store per 8 bytes
+					t0 = mem64[stack + frame.dst_end8]
+					while dst_cur <u t0 do
+						if in_cur >u in_safe then
+							break
+						end
+
+						// Lane 0..7 unrolled
+						t0 = mem32[st_base]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						pack := t2
+						pack <<= 56
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base] = t0
+
+						t0 = mem32[st_base + 4]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 4] = t0
+
+						t0 = mem32[st_base + 8]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 8] = t0
+
+						t0 = mem32[st_base + 12]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 12] = t0
+
+						t0 = mem32[st_base + 16]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 16] = t0
+
+						t0 = mem32[st_base + 20]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 20] = t0
+
+						t0 = mem32[st_base + 24]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 24] = t0
+
+						t0 = mem32[st_base + 28]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t2 = mem8[tbl + t1]
+						t3 := t2
+						t3 <<= 56
+						pack >>= 8
+						pack |= t3
+						t0 >>= PROB_BITS
+						t2 <<= 1
+						t2 += tbl
+						t3 = mem16[t2 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t3
+						elseif_arch aarch64
+							mul @t0, @t0, @t3
+						end
+						t0 += t1
+						t3 = mem16[t2 + RansDecTable.start]
+						t0 -= t3
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 28] = t0
+
+						mem64[dst_cur] = pack
+						dst_cur += 8
+						t0 = mem64[stack + frame.dst_end8]
+					end
+
+					// Checked scalar tail (reuse in_safe=in_end, pack=lane_idx)
+					in_safe = mem64[stack + frame.in_end]
+					pack = 0
+					t0 = 1
+					mem64[stack + frame.ok] = t0
+					t0 = mem64[stack + frame.dst_end]
+					while dst_cur <u t0 do
+						t2 := pack
+						t2 &= 7
+						t2 <<= 2
+						t0 = mem32[st_base + t2]
+
+						t1 := t0
+						t1 &= SCALE_MASK
+						t3 = mem8[tbl + t1]
+						mem8[dst_cur] = t3
+						dst_cur += 1
+
+						t0 >>= PROB_BITS
+						t3 <<= 1
+						t3 += tbl
+						t2 = mem16[t3 + RansDecTable.freq]
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t0 += t1
+						t2 = mem16[t3 + RansDecTable.start]
+						t0 -= t2
+
+						while t0 <u byte_l do
+							if in_cur >=u in_safe then
+								t2 = 0
+								mem64[stack + frame.ok] = t2
+								break
+							end
+							t2 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t2
+						end
+						t2 = mem64[stack + frame.ok]
+						if t2 == 0 then
+							break
+						end
+						t2 := pack
+						t2 &= 7
+						t2 <<= 2
+						mem32[st_base + t2] = t0
+						pack += 1
+						t0 = mem64[stack + frame.dst_end]
+					end
+
+					t0 = mem64[stack + frame.ok]
+					if t0 == 0 then
+						res = 0
+					elseif in_cur ~= in_safe then
+						res = 0
+					else
+						t2 = 1
+						t0 = 0
+						while t0 <u 32 do
+							t1 = mem32[st_base + t0]
+							if t1 ~= byte_l then
+								t2 = 0
+								break
+							end
+							t0 += 4
+						end
+						res := t2
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// Unrolled 4-way rANS decoder using 16 KiB single-load RansDecTableFast.
+// Keeps all 4 lane states in registers (s0..s3), BYTE_L in arg0, 1 mem32 load per symbol, 1 mem32 store per 4 bytes.
+decode_4way_fast:
+	do
+		let p_in @ abi.arg0
+		let ln0 @ abi.s0, ln1 @ abi.s1, ln2 @ abi.s2, ln3 @ abi.s3, in_cur @ abi.s4
+		let byte_l @ abi.arg0, tbl @ abi.arg1, dst_cur @ abi.arg2, pack @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+
+		if p_in == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[4], in_end: u64, in_safe: u64, dst_end4: u64, dst_end: u64, ok: u64), align 16
+			tbl = mem64[p_in + RansDecParams.table]
+			t0 = mem64[p_in + RansDecParams.src_len]
+			in_cur = mem64[p_in + RansDecParams.src]
+			dst_cur = mem64[p_in + RansDecParams.dst]
+			t1 = mem64[p_in + RansDecParams.out_len]
+
+			if tbl == 0 then
+				res = 0
+			elseif t1 == 0 then
+				if t0 == 0 then
+					res = 1
+				else
+					res = 0
+				end
+			elseif in_cur == 0 then
+				res = 0
+			elseif dst_cur == 0 then
+				res = 0
+			elseif t0 <u 16 then
+				res = 0
+			else
+				byte_l := in_cur
+				byte_l += t0
+				mem64[stack + frame.in_end] = byte_l
+				if t0 >=u 24 then
+					byte_l -= 8
+					mem64[stack + frame.in_safe] = byte_l
+				else
+					byte_l = 0
+					mem64[stack + frame.in_safe] = byte_l
+				end
+				byte_l := dst_cur
+				byte_l += t1
+				mem64[stack + frame.dst_end] = byte_l
+				t0 := t1
+				t0 &= 3
+				byte_l -= t0
+				mem64[stack + frame.dst_end4] = byte_l
+
+				ln0 = mem32[in_cur]
+				ln1 = mem32[in_cur + 4]
+				ln2 = mem32[in_cur + 8]
+				ln3 = mem32[in_cur + 12]
+				in_cur += 16
+				movi @byte_l, BYTE_L
+				if ln0 <u byte_l then
+					res = 0
+				elseif ln1 <u byte_l then
+					res = 0
+				elseif ln2 <u byte_l then
+					res = 0
+				elseif ln3 <u byte_l then
+					res = 0
+				else
+					// Fast interior 4-way single-load LUT loop
+					t0 = mem64[stack + frame.dst_end4]
+					t1 = mem64[stack + frame.in_safe]
+					while dst_cur <u t0 do
+						if in_cur >u t1 then
+							break
+						end
+
+						// Lane 0
+						t0 := ln0
+						t0 &= SCALE_MASK
+						t0 <<= 2
+						t0 = mem32[tbl + t0]
+						pack := t0
+						pack &= 255
+						ln0 >>= PROB_BITS
+						t1 := t0
+						t1 >>= 20
+						t1 += 1
+						if_arch x86_64
+							imul @ln0, @t1
+						elseif_arch aarch64
+							mul @ln0, @ln0, @t1
+						end
+						t0 >>= 8
+						t0 &= SCALE_MASK
+						ln0 += t0
+						while ln0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln0 <<= 8
+							ln0 |= t1
+						end
+
+						// Lane 1
+						t0 := ln1
+						t0 &= SCALE_MASK
+						t0 <<= 2
+						t0 = mem32[tbl + t0]
+						t1 := t0
+						t1 &= 255
+						t1 <<= 8
+						pack |= t1
+						ln1 >>= PROB_BITS
+						t1 := t0
+						t1 >>= 20
+						t1 += 1
+						if_arch x86_64
+							imul @ln1, @t1
+						elseif_arch aarch64
+							mul @ln1, @ln1, @t1
+						end
+						t0 >>= 8
+						t0 &= SCALE_MASK
+						ln1 += t0
+						while ln1 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln1 <<= 8
+							ln1 |= t1
+						end
+
+						// Lane 2
+						t0 := ln2
+						t0 &= SCALE_MASK
+						t0 <<= 2
+						t0 = mem32[tbl + t0]
+						t1 := t0
+						t1 &= 255
+						t1 <<= 16
+						pack |= t1
+						ln2 >>= PROB_BITS
+						t1 := t0
+						t1 >>= 20
+						t1 += 1
+						if_arch x86_64
+							imul @ln2, @t1
+						elseif_arch aarch64
+							mul @ln2, @ln2, @t1
+						end
+						t0 >>= 8
+						t0 &= SCALE_MASK
+						ln2 += t0
+						while ln2 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln2 <<= 8
+							ln2 |= t1
+						end
+
+						// Lane 3
+						t0 := ln3
+						t0 &= SCALE_MASK
+						t0 <<= 2
+						t0 = mem32[tbl + t0]
+						t1 := t0
+						t1 &= 255
+						t1 <<= 24
+						pack |= t1
+						ln3 >>= PROB_BITS
+						t1 := t0
+						t1 >>= 20
+						t1 += 1
+						if_arch x86_64
+							imul @ln3, @t1
+						elseif_arch aarch64
+							mul @ln3, @ln3, @t1
+						end
+						t0 >>= 8
+						t0 &= SCALE_MASK
+						ln3 += t0
+						while ln3 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							ln3 <<= 8
+							ln3 |= t1
+						end
+
+						mem32[dst_cur] = pack
+						dst_cur += 4
+						t0 = mem64[stack + frame.dst_end4]
+						t1 = mem64[stack + frame.in_safe]
+					end
+
+					// Spill states for checked scalar tail
+					addr_stack @t0, frame.states
+					mem32[t0] = ln0
+					mem32[t0 + 4] = ln1
+					mem32[t0 + 8] = ln2
+					mem32[t0 + 12] = ln3
+
+					ln0 := t0
+					ln1 = mem64[stack + frame.dst_end]
+					ln2 = mem64[stack + frame.in_end]
+					ln3 = 0
+					t0 = 1
+					mem64[stack + frame.ok] = t0
+					while dst_cur <u ln1 do
+						pack := ln3
+						pack &= 3
+						pack <<= 2
+						t0 = mem32[ln0 + pack]
+
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						mem8[dst_cur] = t1
+						dst_cur += 1
+
+						t0 >>= PROB_BITS
+						pack := t1
+						pack >>= 20
+						pack += 1
+						if_arch x86_64
+							imul @t0, @pack
+						elseif_arch aarch64
+							mul @t0, @t0, @pack
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+
+						while t0 <u byte_l do
+							if in_cur >=u ln2 then
+								t1 = 0
+								mem64[stack + frame.ok] = t1
+								break
+							end
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						t1 = mem64[stack + frame.ok]
+						if t1 == 0 then
+							break
+						end
+						pack := ln3
+						pack &= 3
+						pack <<= 2
+						mem32[ln0 + pack] = t0
+						ln3 += 1
+					end
+
+					t0 = mem64[stack + frame.ok]
+					if t0 == 0 then
+						res = 0
+					elseif in_cur ~= ln2 then
+						res = 0
+					else
+						t1 = 1
+						t0 = mem32[ln0]
+						if t0 ~= byte_l then
+							t1 = 0
+						else
+							t0 = mem32[ln0 + 4]
+							if t0 ~= byte_l then
+								t1 = 0
+							else
+								t0 = mem32[ln0 + 8]
+								if t0 ~= byte_l then
+									t1 = 0
+								else
+									t0 = mem32[ln0 + 12]
+									if t0 ~= byte_l then
+										t1 = 0
+									end
+								end
+							end
+						end
+						res := t1
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// Unrolled 8-way rANS decoder using 16 KiB single-load RansDecTableFast.
+// 1 mem32 load per symbol, 1 mem64 store per 8 decoded bytes.
+decode_8way_fast:
+	do
+		let p_in @ abi.arg0
+		let in_cur @ abi.s0, in_safe @ abi.s1, tbl @ abi.s2, dst_cur @ abi.s3, pack @ abi.s4
+		let st_base @ abi.arg0, byte_l @ abi.arg1, t2 @ abi.arg2, dst_end8 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+
+		if p_in == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[8], in_end: u64, dst_end: u64, ok: u64), align 16
+			tbl = mem64[p_in + RansDecParams.table]
+			t0 = mem64[p_in + RansDecParams.src_len]
+			in_cur = mem64[p_in + RansDecParams.src]
+			dst_cur = mem64[p_in + RansDecParams.dst]
+			t1 = mem64[p_in + RansDecParams.out_len]
+
+			if tbl == 0 then
+				res = 0
+			elseif t1 == 0 then
+				if t0 == 0 then
+					res = 1
+				else
+					res = 0
+				end
+			elseif in_cur == 0 then
+				res = 0
+			elseif dst_cur == 0 then
+				res = 0
+			elseif t0 <u 32 then
+				res = 0
+			else
+				in_safe := in_cur
+				in_safe += t0
+				mem64[stack + frame.in_end] = in_safe
+				if t0 >=u 48 then
+					in_safe -= 16
+				else
+					in_safe = 0
+				end
+				dst_end8 := dst_cur
+				dst_end8 += t1
+				mem64[stack + frame.dst_end] = dst_end8
+				t0 := t1
+				t0 &= 7
+				dst_end8 -= t0
+
+				addr_stack @st_base, frame.states
+				movi @byte_l, BYTE_L
+				t0 = 0
+				t1 = 1
+				while t0 <u 32 do
+					t2 = mem32[in_cur + t0]
+					if t2 <u byte_l then
+						t1 = 0
+						break
+					end
+					mem32[st_base + t0] = t2
+					t0 += 4
+				end
+				in_cur += 32
+
+				if t1 == 0 then
+					res = 0
+				else
+					while dst_cur <u dst_end8 do
+						if in_cur >u in_safe then
+							break
+						end
+
+						// Lane 0
+						t0 = mem32[st_base]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						pack := t1
+						pack &= 255
+						pack <<= 56
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base] = t0
+
+						// Lane 1
+						t0 = mem32[st_base + 4]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 4] = t0
+
+						// Lane 2
+						t0 = mem32[st_base + 8]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 8] = t0
+
+						// Lane 3
+						t0 = mem32[st_base + 12]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 12] = t0
+
+						// Lane 4
+						t0 = mem32[st_base + 16]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 16] = t0
+
+						// Lane 5
+						t0 = mem32[st_base + 20]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 20] = t0
+
+						// Lane 6
+						t0 = mem32[st_base + 24]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 24] = t0
+
+						// Lane 7
+						t0 = mem32[st_base + 28]
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						t2 := t1
+						t2 &= 255
+						t2 <<= 56
+						pack >>= 8
+						pack |= t2
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+						while t0 <u byte_l do
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						mem32[st_base + 28] = t0
+
+						mem64[dst_cur] = pack
+						dst_cur += 8
+					end
+
+					// Checked scalar tail
+					in_safe = mem64[stack + frame.in_end]
+					dst_end8 = mem64[stack + frame.dst_end]
+					pack = 0
+					t0 = 1
+					mem64[stack + frame.ok] = t0
+					while dst_cur <u dst_end8 do
+						t2 := pack
+						t2 &= 7
+						t2 <<= 2
+						t0 = mem32[st_base + t2]
+
+						t1 := t0
+						t1 &= SCALE_MASK
+						t1 <<= 2
+						t1 = mem32[tbl + t1]
+						mem8[dst_cur] = t1
+						dst_cur += 1
+
+						t0 >>= PROB_BITS
+						t2 := t1
+						t2 >>= 20
+						t2 += 1
+						if_arch x86_64
+							imul @t0, @t2
+						elseif_arch aarch64
+							mul @t0, @t0, @t2
+						end
+						t1 >>= 8
+						t1 &= SCALE_MASK
+						t0 += t1
+
+						while t0 <u byte_l do
+							if in_cur >=u in_safe then
+								t1 = 0
+								mem64[stack + frame.ok] = t1
+								break
+							end
+							t1 = mem8[in_cur]
+							in_cur += 1
+							t0 <<= 8
+							t0 |= t1
+						end
+						t1 = mem64[stack + frame.ok]
+						if t1 == 0 then
+							break
+						end
+						t2 := pack
+						t2 &= 7
+						t2 <<= 2
+						mem32[st_base + t2] = t0
+						pack += 1
+					end
+
+					t0 = mem64[stack + frame.ok]
+					if t0 == 0 then
+						res = 0
+					elseif in_cur ~= in_safe then
+						res = 0
+					else
+						t2 = 1
+						t0 = 0
+						while t0 <u 32 do
+							t1 = mem32[st_base + t0]
+							if t1 ~= byte_l then
+								t2 = 0
+								break
+							end
+							t0 += 4
+						end
+						res := t2
+					end
+				end
+			end
 		end
 		ret
 	end
@@ -588,8 +2036,8 @@ decode_8way:
 _encode_nway:
 	do
 		let p_in @ abi.arg0, nlanes_in @ abi.arg1
-		let sym @ abi.s0, tbl @ abi.s1, pos @ abi.s2, idx @ abi.s3, st_base @ abi.s4
-		let state @ abi.t0, tmp @ abi.t1, freq @ abi.arg1
+		let src_p @ abi.s0, tbl @ abi.s1, out_cur @ abi.s2, idx @ abi.s3, st_base @ abi.s4
+		let state @ abi.t0, tmp @ abi.t1, sym @ abi.arg1
 		let lane @ abi.arg2, qval @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
@@ -599,17 +2047,18 @@ _encode_nway:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[8], nlanes: u64, dst_ptr: u64, src_ptr: u64, dcap: u64, ok: u64), align 16
-			sym := p_in
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(states: u32[8], nlanes: u64, lane_mask: u64, dst_ptr: u64, dst_end: u64, ok: u64), align 16
+			src_p := p_in
 			mem64[stack + frame.nlanes] = nlanes_in
-			tbl = mem64[sym + RansParams.table]
-			idx = mem64[sym + RansParams.src_len]
-			tmp = mem64[sym + RansParams.src]
-			mem64[stack + frame.src_ptr] = tmp
-			tmp = mem64[sym + RansParams.dst]
+			tmp := nlanes_in
+			tmp -= 1
+			mem64[stack + frame.lane_mask] = tmp
+			tbl = mem64[src_p + RansParams.table]
+			idx = mem64[src_p + RansParams.src_len]
+			tmp = mem64[src_p + RansParams.dst]
 			mem64[stack + frame.dst_ptr] = tmp
-			pos = mem64[sym + RansParams.dst_cap]
-			mem64[stack + frame.dcap] = pos
+			out_cur = mem64[src_p + RansParams.dst_cap]
+			src_p = mem64[src_p + RansParams.src]
 
 			if tbl == 0 then
 				r0 = 0
@@ -618,20 +2067,22 @@ _encode_nway:
 				r0 = 0
 				r1 = 1
 			else
-				state = mem64[stack + frame.src_ptr]
-				tmp = mem64[stack + frame.dst_ptr]
 				lane = mem64[stack + frame.nlanes]
 				lane <<= 2
-				if state == 0 then
+				if src_p == 0 then
 					r0 = 0
 					r1 = 0
 				elseif tmp == 0 then
 					r0 = 0
 					r1 = 0
-				elseif pos <u lane then
+				elseif out_cur <u lane then
 					r0 = 0
 					r1 = 0
 				else
+					// out_cur = dst + dst_cap; dst_end = dst + dst_cap
+					out_cur += tmp
+					mem64[stack + frame.dst_end] = out_cur
+
 					addr_stack @st_base, frame.states
 					// Initialize all N lanes to BYTE_L
 					lane = mem64[stack + frame.nlanes]
@@ -649,44 +2100,43 @@ _encode_nway:
 					mem64[stack + frame.ok] = tmp
 					while idx >u 0 do
 						idx -= 1
-						tmp = mem64[stack + frame.src_ptr]
-						sym = mem8[tmp + idx]
+						sym = mem8[src_p + idx]
 
-						// Check freq[sym] > 0
+						// Load freq[sym] and check > 0
 						tmp := sym
 						tmp <<= 1
 						tmp += tbl
-						freq = mem16[tmp + RansEncTable.freq]
-						if freq == 0 then
+						qval = mem16[tmp + RansEncTable.freq]
+						if qval == 0 then
 							tmp = 0
 							mem64[stack + frame.ok] = tmp
 							break
 						end
 
 						// Load lane state
-						lane = mem64[stack + frame.nlanes]
-						lane -= 1
+						lane = mem64[stack + frame.lane_mask]
 						lane &= idx
 						lane <<= 2
 						state = mem32[st_base + lane]
 
 						// Renormalize: x_max = freq << 19
-						tmp := freq
+						tmp := qval
 						tmp <<= 19
-						while state >=u tmp do
-							if pos == 0 then
-								qval = 0
-								mem64[stack + frame.ok] = qval
+						if state >=u tmp then
+							qval = mem64[stack + frame.dst_ptr]
+							while state >=u tmp do
+								if out_cur == qval then
+									break
+								end
+								out_cur -= 1
+								mem8[out_cur] = state
+								state >>= 8
+							end
+							if state >=u tmp then
+								tmp = 0
+								mem64[stack + frame.ok] = tmp
 								break
 							end
-							pos -= 1
-							qval = mem64[stack + frame.dst_ptr]
-							mem8[qval + pos] = state
-							state >>= 8
-						end
-						tmp = mem64[stack + frame.ok]
-						if tmp == 0 then
-							break
 						end
 
 						// Division-free step:
@@ -703,6 +2153,10 @@ _encode_nway:
 						end
 						qval >>= 32
 
+						// Add bias[sym] while tmp already points to tbl + (sym << 2)
+						tmp = mem32[tmp + RansEncTable.bias]
+						state += tmp
+
 						tmp := tbl
 						tmp += sym
 						tmp = mem8[tmp + RansEncTable.rcp_shift]
@@ -715,7 +2169,7 @@ _encode_nway:
 							lsr @r0, @r0, @tmp
 						end
 
-						// Multiply q * cmpl_freq[sym]
+						// Multiply q * cmpl_freq[sym] and add to state
 						tmp := sym
 						tmp <<= 1
 						tmp += tbl
@@ -725,13 +2179,6 @@ _encode_nway:
 						elseif_arch aarch64
 							mul @r0, @r0, @tmp
 						end
-
-						// Add bias[sym]
-						tmp := sym
-						tmp <<= 2
-						tmp += tbl
-						tmp = mem32[tmp + RansEncTable.bias]
-						state += tmp
 						state += r0
 
 						mem32[st_base + lane] = state
@@ -746,29 +2193,39 @@ _encode_nway:
 						lane = mem64[stack + frame.nlanes]
 						tmp := lane
 						tmp <<= 2
-						if pos <u tmp then
+						qval = mem64[stack + frame.dst_ptr]
+						sym := out_cur
+						sym -= qval
+						if sym <u tmp then
 							r0 = 0
 							r1 = 0
 						else
-							qval = mem64[stack + frame.dst_ptr]
 							while lane >u 0 do
 								lane -= 1
 								tmp := lane
 								tmp <<= 2
 								state = mem32[st_base + tmp]
-								pos -= 4
-								mem32[qval + pos] = state
+								out_cur -= 4
+								mem32[out_cur] = state
 							end
 
-							// Shift dst[pos .. dcap-1] down to dst[0 .. out_len-1]
-							tmp = mem64[stack + frame.dcap]
-							tmp -= pos
-							if pos >u 0 then
+							// Shift [out_cur .. dst_end) down to [dst_ptr .. dst_ptr + out_len)
+							// Forward u64 copy is 100% overlap-safe for any gap >= 1!
+							tmp = mem64[stack + frame.dst_end]
+							tmp -= out_cur
+							if out_cur >u qval then
 								idx = 0
+								sym := tmp
+								sym &= 7
+								lane := tmp
+								lane -= sym
+								while idx <u lane do
+									state = mem64[out_cur + idx]
+									mem64[qval + idx] = state
+									idx += 8
+								end
 								while idx <u tmp do
-									lane := pos
-									lane += idx
-									state = mem8[qval + lane]
+									state = mem8[out_cur + idx]
 									mem8[qval + idx] = state
 									idx += 1
 								end

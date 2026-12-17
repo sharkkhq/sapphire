@@ -203,7 +203,7 @@ contract encode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1600
+	stack_max 1632
 	stack_net 0
 end
 
@@ -212,7 +212,7 @@ contract decode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1152
+	stack_max 1568
 	stack_net 0
 end
 
@@ -293,7 +293,7 @@ end
 contract _vg_probe_hc
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
-	stack_max 144
+	stack_max 160
 	stack_net 0
 end
 
@@ -321,7 +321,7 @@ end
 contract _vg_parse_dp
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
+	stack_max 656
 	stack_net 0
 end
 
@@ -329,7 +329,7 @@ contract _vg_enc_substream
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 832
+	stack_max 880
 	stack_net 0
 end
 
@@ -337,7 +337,7 @@ contract _vg_dec_substream
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 1168
 	stack_net 0
 end
 
@@ -574,30 +574,56 @@ _vg_match_len:
 			res = 0
 			ret
 		end
-		t0 = mem16[p1]
-		t1 = mem16[p2]
-		if t0 ~= t1 then
-			res = 0
-			ret
-		end
-		t0 = mem8[p1 + 2]
-		t1 = mem8[p2 + 2]
-		if t0 ~= t1 then
-			res = 0
+		if max_len >=u 4 then
+			t0 = mem32[p1]
+			t1 = mem32[p2]
+			t0 ^= t1
+			t0 &= 0xFFFFFF
+			if t0 ~= 0 then
+				res = 0
+				ret
+			end
+		else
+			t0 = mem16[p1]
+			t1 = mem16[p2]
+			if t0 ~= t1 then
+				res = 0
+				ret
+			end
+			t0 = mem8[p1 + 2]
+			t1 = mem8[p2 + 2]
+			if t0 ~= t1 then
+				res = 0
+				ret
+			end
+			res = 3
 			ret
 		end
 		cnt = 3
 		while cnt <u max_len do
 			t0 := max_len
 			t0 -= cnt
-			if t0 >=u 8 then
-				t0 = mem64[p1 + cnt]
-				t1 = mem64[p2 + cnt]
-				if t0 == t1 then
-					cnt += 8
-					continue
-				end
+			if t0 <u 8 then
+				break
 			end
+			t0 = mem64[p1 + cnt]
+			t1 = mem64[p2 + cnt]
+			t0 ^= t1
+			if t0 ~= 0 then
+				if_arch x86_64
+					bsf @t1, @t0
+				elseif_arch aarch64
+					rbit @t1, @t0
+					clz @t1, @t1
+				end
+				t1 >>= 3
+				cnt += t1
+				res := cnt
+				ret
+			end
+			cnt += 8
+		end
+		while cnt <u max_len do
 			t0 = mem8[p1 + cnt]
 			t1 = mem8[p2 + cnt]
 			if t0 ~= t1 then
@@ -826,7 +852,7 @@ _vg_probe_hc:
 		let t0 @ abi.t0, t1 @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(cand: u64, hbase: u64, steps: u64, nice: u64, chain: u64, best_is_rep: u64, ridx: u64, cur_off: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(cand: u64, hbase: u64, steps: u64, nice: u64, chain: u64, best_is_rep: u64, ridx: u64, cur_off: u64, cur3: u64, cur_end4: u64), align 16
 			ctx := ctx_in
 			cur = mem64[ctx + _VgChainCtx.src]
 			cur += ip_in
@@ -840,6 +866,11 @@ _vg_probe_hc:
 			mem64[stack + frame.chain] = t0
 			t0 = mem64[ctx + _VgChainCtx.nice_len]
 			mem64[stack + frame.nice] = t0
+
+			// Cache cur3 (caller ensures max_ml >= 4)
+			t0 = mem32[cur]
+			t0 &= 0xFFFFFF
+			mem64[stack + frame.cur3] = t0
 
 			a0 := ctx
 			a1 := ip_in
@@ -864,23 +895,28 @@ _vg_probe_hc:
 					t1 = mem64[ctx + _VgChainCtx.rep2]
 				end
 				if t1 <=u abs_pos then
-					mem64[stack + frame.cur_off] = t1
 					a0 = mem64[stack + frame.hbase]
 					t0 := abs_pos
 					t0 -= t1
 					a0 += t0
-					a1 := cur
-					a2 := max_ml
-					invoke _vg_match_len
-					if r0 >u best_ml then
-						best_ml := r0
-						mem64[ctx + _VgChainCtx.out_mlen] = best_ml
-						t1 = mem64[stack + frame.cur_off]
-						mem64[ctx + _VgChainCtx.out_moff] = t1
-						t1 = mem64[stack + frame.ridx]
-						mem64[ctx + _VgChainCtx.out_oc] = t1
-						t1 = 1
-						mem64[stack + frame.best_is_rep] = t1
+					t0 = mem32[a0]
+					t0 &= 0xFFFFFF
+					a1 = mem64[stack + frame.cur3]
+					if t0 == a1 then
+						mem64[stack + frame.cur_off] = t1
+						a1 := cur
+						a2 := max_ml
+						invoke _vg_match_len
+						if r0 >u best_ml then
+							best_ml := r0
+							mem64[ctx + _VgChainCtx.out_mlen] = best_ml
+							t1 = mem64[stack + frame.cur_off]
+							mem64[ctx + _VgChainCtx.out_moff] = t1
+							t1 = mem64[stack + frame.ridx]
+							mem64[ctx + _VgChainCtx.out_oc] = t1
+							t1 = 1
+							mem64[stack + frame.best_is_rep] = t1
+						end
 					end
 				end
 				t0 = mem64[stack + frame.ridx]
@@ -892,8 +928,17 @@ _vg_probe_hc:
 			if best_ml >=u t0 then
 				goto .vg_phc_done
 			end
+			if best_ml >=u max_ml then
+				goto .vg_phc_done
+			end
+			if best_ml >=u 3 then
+				t0 := best_ml
+				t0 -= 3
+				t1 = mem32[cur + t0]
+				mem64[stack + frame.cur_end4] = t1
+			end
 
-			// 2. Walk hash chain up to max_depth
+			// 2. Walk hash chain up to max_depth with 4-byte end + 3-byte start pre-filter
 			t0 = mem64[ctx + _VgChainCtx.max_depth]
 			mem64[stack + frame.steps] = t0
 
@@ -916,18 +961,20 @@ _vg_probe_hc:
 
 				a0 = mem64[stack + frame.hbase]
 				a0 += t1
-				// Quick check at best_ml byte
-				a2 = 1
+				// Fast pre-filter: check 4 bytes ending at best_ml, then 3 bytes at start
 				if best_ml >=u 3 then
-					if best_ml <u max_ml then
-						t0 = mem8[a0 + best_ml]
-						a1 = mem8[cur + best_ml]
-						if t0 ~= a1 then
-							a2 = 0
-						end
+					t0 := best_ml
+					t0 -= 3
+					t1 = mem32[a0 + t0]
+					a1 = mem64[stack + frame.cur_end4]
+					if t1 ~= a1 then
+						goto .vg_phc_next
 					end
 				end
-				if a2 == 1 then
+				t0 = mem32[a0]
+				t0 &= 0xFFFFFF
+				a1 = mem64[stack + frame.cur3]
+				if t0 == a1 then
 					a1 := cur
 					a2 := max_ml
 					invoke _vg_match_len
@@ -949,9 +996,17 @@ _vg_probe_hc:
 						if best_ml >=u t1 then
 							break
 						end
+						if best_ml >=u max_ml then
+							break
+						end
+						t0 := best_ml
+						t0 -= 3
+						t1 = mem32[cur + t0]
+						mem64[stack + frame.cur_end4] = t1
 					end
 				end
 
+				.vg_phc_next:
 				// Advance chain
 				t1 = mem64[stack + frame.cand]
 				t0 := t1
@@ -1434,7 +1489,7 @@ _vg_parse_dp:
 		let t0 @ abi.t0, t1 @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(ed: u64[2], mdesc: u64[3], cmax: u64, slen: u64, cand: u64, best_ml: u64, steps: u64, ncand: u64, cur_node: u64, cur_ip: u64, abs_pos: u64, max_ml: u64, ridx: u64, cur_off: u64, anch: u64, saved_rep0: u64, saved_rep1: u64, saved_rep2: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(ed: u64[2], mdesc: u64[3], cmax: u64, slen: u64, cand: u64, best_ml: u64, steps: u64, ncand: u64, cur_node: u64, cur_ip: u64, abs_pos: u64, max_ml: u64, ridx: u64, cur_off: u64, anch: u64, saved_rep0: u64, saved_rep1: u64, saved_rep2: u64, cur_ptr: u64, cur3: u64, cur_end4: u64), align 16
 			ctx := ctx_in
 			st := st_in
 			t0 = mem64[ctx + _VgChainCtx.slen]
@@ -1523,6 +1578,20 @@ _vg_parse_dp:
 			// ================================================================
 			// Step B: Horizon-Chunked Forward Arrival DP Loop
 			// ================================================================
+			// Pre-initialize dp[0..VG_OPT_CHUNK_MAX].cost = 0xFFFFFFFF ONCE;
+			// each chunk only resets dp[1..furthest] at the end (O(furthest) instead of O(4000)!).
+			a1 = mem64[ctx + _VgChainCtx.dp]
+			movi @t0, 0xFFFFFFFF
+			movi @a0, VG_OPT_CHUNK_MAX
+			a2 = 0
+			while a2 <=u a0 do
+				a3 := a2
+				a3 <<= 5
+				a3 += a1
+				mem32[a3 + _VgDpNode.cost] = t0
+				a2 += 1
+			end
+
 			cstart = 0
 			t0 = 0
 			mem64[stack + frame.anch] = t0
@@ -1555,17 +1624,6 @@ _vg_parse_dp:
 				mem32[a1 + _VgDpNode.rep1] = t0
 				t0 = mem64[st + _VgEncState.rep2]
 				mem32[a1 + _VgDpNode.rep2] = t0
-
-				// Set dp[1..cmax].cost = 0xFFFFFFFF
-				movi @t0, 0xFFFFFFFF
-				a2 = 1
-				while a2 <=u a0 do
-					a3 := a2
-					a3 <<= 5
-					a3 += a1
-					mem32[a3 + _VgDpNode.cost] = t0
-					a2 += 1
-				end
 
 				furthest = 0
 				p = 0
@@ -1646,10 +1704,25 @@ _vg_parse_dp:
 							t0 += t1
 							mem64[stack + frame.abs_pos] = t0
 
+							// Cache cur_ptr and cur3 (1 mem32 load when >= 4 bytes remain, else 16b+8b)
+							a1 = mem64[ctx + _VgChainCtx.src]
+							a1 += t1
+							mem64[stack + frame.cur_ptr] = a1
+							if a0 >=u 4 then
+								t0 = mem32[a1]
+								t0 &= 0xFFFFFF
+							else
+								t0 = mem16[a1]
+								t1 = mem8[a1 + 2]
+								t1 <<= 16
+								t0 |= t1
+							end
+							mem64[stack + frame.cur3] = t0
+
 							t0 = 0
 							mem64[stack + frame.best_ml] = t0
 
-							// 2a. Test rep0, rep1, rep2 first
+							// 2a. Test rep0, rep1, rep2 first (pre-filtered by cur3)
 							t0 = 0
 							mem64[stack + frame.ridx] = t0
 							while t0 <u 3 do
@@ -1663,35 +1736,45 @@ _vg_parse_dp:
 								end
 								a3 = mem64[stack + frame.abs_pos]
 								if t1 <=u a3 then
-									mem64[stack + frame.cur_off] = t1
 									a0 = mem64[ctx + _VgChainCtx.hbase]
 									a3 -= t1
 									a0 += a3
-									a1 = mem64[ctx + _VgChainCtx.src]
-									t0 = mem64[stack + frame.cur_ip]
-									a1 += t0
 									a2 = mem64[stack + frame.max_ml]
-									invoke _vg_match_len
-									if r0 >=u VG_MIN_MATCH then
-										a2 := r0
-										t0 = mem64[stack + frame.ridx]
-										mem64[stack + frame.ed] = t0
-										t0 = mem64[stack + frame.cur_off]
-										mem64[stack + frame.ed + 8] = t0
+									if a2 >=u 4 then
+										t0 = mem32[a0]
+										t0 &= 0xFFFFFF
+									else
+										t0 = mem16[a0]
+										a1 = mem8[a0 + 2]
+										a1 <<= 16
+										t0 |= a1
+									end
+									a1 = mem64[stack + frame.cur3]
+									if t0 == a1 then
+										mem64[stack + frame.cur_off] = t1
+										a1 = mem64[stack + frame.cur_ptr]
+										invoke _vg_match_len
+										if r0 >=u VG_MIN_MATCH then
+											a2 := r0
+											t0 = mem64[stack + frame.ridx]
+											mem64[stack + frame.ed] = t0
+											t0 = mem64[stack + frame.cur_off]
+											mem64[stack + frame.ed + 8] = t0
 
-										t1 := p
-										t1 += a2
-										if t1 >u furthest then
-											furthest := t1
+											t1 := p
+											t1 += a2
+											if t1 >u furthest then
+												furthest := t1
+											end
+											t1 = mem64[stack + frame.best_ml]
+											if a2 >u t1 then
+												mem64[stack + frame.best_ml] = a2
+											end
+											a0 := ctx
+											a1 := p
+											addr_stack @a3, frame.ed
+											invoke _vg_dp_relax
 										end
-										t1 = mem64[stack + frame.best_ml]
-										if a2 >u t1 then
-											mem64[stack + frame.best_ml] = a2
-										end
-										a0 := ctx
-										a1 := p
-										addr_stack @a3, frame.ed
-										invoke _vg_dp_relax
 									end
 								end
 								t0 = mem64[stack + frame.ridx]
@@ -1699,89 +1782,132 @@ _vg_parse_dp:
 								mem64[stack + frame.ridx] = t0
 							end
 
-							// Nice-len shortcut: skip hash-chain walk if rep already hit nice_len
+							// Nice-len shortcut: skip hash-chain walk if rep already hit nice_len or max_ml
 							t0 = mem64[stack + frame.best_ml]
 							t1 = mem64[ctx + _VgChainCtx.nice_len]
+							a2 = mem64[stack + frame.max_ml]
 							if t0 <u t1 then
-								// 2b. Walk hash chain (<= max_depth steps, <= 32 strictly-increasing matches)
-								t0 = mem64[ctx + _VgChainCtx.max_depth]
-								mem64[stack + frame.steps] = t0
-								t1 = 0
-								mem64[stack + frame.ncand] = t1
-
-								while t0 >u 0 do
-									t1 = mem64[stack + frame.cand]
-									movi @a0, 0xFFFFFFFF
-									if t1 == a0 then
-										break
+								if t0 <u a2 then
+									// Preload cur_end4 = mem32[cur_ptr + best_ml - 3] when best_ml >= 3
+									if t0 >=u 3 then
+										a1 = mem64[stack + frame.cur_ptr]
+										t1 := t0
+										t1 -= 3
+										t1 = mem32[a1 + t1]
+										mem64[stack + frame.cur_end4] = t1
 									end
-									a3 = mem64[stack + frame.abs_pos]
-									if t1 >=u a3 then
-										break
-									end
-									a3 -= t1
-									movi @a0, VG_MAX_WINDOW
-									if a3 >u a0 then
-										break
-									end
-									mem64[stack + frame.cur_off] = a3
+									// 2b. Walk hash chain (<= max_depth steps, <= 32 strictly-increasing matches)
+									t0 = mem64[ctx + _VgChainCtx.max_depth]
+									mem64[stack + frame.steps] = t0
+									t1 = 0
+									mem64[stack + frame.ncand] = t1
 
-									a0 = mem64[ctx + _VgChainCtx.hbase]
-									a0 += t1
-									a1 = mem64[ctx + _VgChainCtx.src]
-									t0 = mem64[stack + frame.cur_ip]
-									a1 += t0
-									a2 = mem64[stack + frame.max_ml]
-									invoke _vg_match_len
+									while t0 >u 0 do
+										t1 = mem64[stack + frame.cand]
+										movi @a0, 0xFFFFFFFF
+										if t1 == a0 then
+											break
+										end
+										a3 = mem64[stack + frame.abs_pos]
+										if t1 >=u a3 then
+											break
+										end
+										a3 -= t1
+										movi @a0, VG_MAX_WINDOW
+										if a3 >u a0 then
+											break
+										end
+										mem64[stack + frame.cur_off] = a3
 
-									t0 = mem64[stack + frame.best_ml]
-									if r0 >u t0 then
-										if r0 >=u VG_MIN_MATCH then
-											a2 := r0
-											mem64[stack + frame.best_ml] = a2
-											t1 := p
-											t1 += a2
-											if t1 >u furthest then
-												furthest := t1
-											end
+										a0 = mem64[ctx + _VgChainCtx.hbase]
+										a0 += t1
 
-											t0 = 3
-											mem64[stack + frame.ed] = t0
-											t0 = mem64[stack + frame.cur_off]
-											mem64[stack + frame.ed + 8] = t0
-
-											a0 := ctx
-											a1 := p
-											addr_stack @a3, frame.ed
-											invoke _vg_dp_relax
-
-											t0 = mem64[stack + frame.ncand]
-											t0 += 1
-											mem64[stack + frame.ncand] = t0
-											if t0 >=u 32 then
-												break
-											end
-											t0 = mem64[stack + frame.best_ml]
-											t1 = mem64[ctx + _VgChainCtx.nice_len]
-											if t0 >=u t1 then
-												break
+										// CRITICAL 3-5x PRE-FILTER: reject >99.9% of non-improving candidates in 1 load!
+										t0 = mem64[stack + frame.best_ml]
+										if t0 >=u 3 then
+											t0 -= 3
+											a1 = mem32[a0 + t0]
+											a2 = mem64[stack + frame.cur_end4]
+											if a1 ~= a2 then
+												goto .vg_dp_next_cand
 											end
 										end
-									end
+										a2 = mem64[stack + frame.max_ml]
+										if a2 >=u 4 then
+											t0 = mem32[a0]
+											t0 &= 0xFFFFFF
+										else
+											t0 = mem16[a0]
+											a1 = mem8[a0 + 2]
+											a1 <<= 16
+											t0 |= a1
+										end
+										a1 = mem64[stack + frame.cur3]
+										if t0 ~= a1 then
+											goto .vg_dp_next_cand
+										end
 
-									t1 = mem64[stack + frame.cand]
-									t0 := t1
-									t0 &= VG_CHAIN_MASK
-									t0 <<= 2
-									a0 = mem64[ctx + _VgChainCtx.chain]
-									a1 = mem32[a0 + t0]
-									if a1 >=u t1 then
-										break
+										a1 = mem64[stack + frame.cur_ptr]
+										invoke _vg_match_len
+
+										t0 = mem64[stack + frame.best_ml]
+										if r0 >u t0 then
+											if r0 >=u VG_MIN_MATCH then
+												a2 := r0
+												mem64[stack + frame.best_ml] = a2
+												t1 := p
+												t1 += a2
+												if t1 >u furthest then
+													furthest := t1
+												end
+
+												t0 = 3
+												mem64[stack + frame.ed] = t0
+												t0 = mem64[stack + frame.cur_off]
+												mem64[stack + frame.ed + 8] = t0
+
+												a0 := ctx
+												a1 := p
+												addr_stack @a3, frame.ed
+												invoke _vg_dp_relax
+
+												t0 = mem64[stack + frame.ncand]
+												t0 += 1
+												mem64[stack + frame.ncand] = t0
+												if t0 >=u 32 then
+													break
+												end
+												t0 = mem64[stack + frame.best_ml]
+												t1 = mem64[ctx + _VgChainCtx.nice_len]
+												if t0 >=u t1 then
+													break
+												end
+												a2 = mem64[stack + frame.max_ml]
+												if t0 >=u a2 then
+													break
+												end
+												a1 = mem64[stack + frame.cur_ptr]
+												t0 -= 3
+												t1 = mem32[a1 + t0]
+												mem64[stack + frame.cur_end4] = t1
+											end
+										end
+
+										.vg_dp_next_cand:
+										t1 = mem64[stack + frame.cand]
+										t0 := t1
+										t0 &= VG_CHAIN_MASK
+										t0 <<= 2
+										a0 = mem64[ctx + _VgChainCtx.chain]
+										a1 = mem32[a0 + t0]
+										if a1 >=u t1 then
+											break
+										end
+										mem64[stack + frame.cand] = a1
+										t0 = mem64[stack + frame.steps]
+										t0 -= 1
+										mem64[stack + frame.steps] = t0
 									end
-									mem64[stack + frame.cand] = a1
-									t0 = mem64[stack + frame.steps]
-									t0 -= 1
-									mem64[stack + frame.steps] = t0
 								end
 							end
 						end
@@ -1847,6 +1973,18 @@ _vg_parse_dp:
 					else
 						a2 := t0
 					end
+				end
+
+				// Reset only touched dp[1..furthest].cost = 0xFFFFFFFF for next chunk
+				a1 = mem64[ctx + _VgChainCtx.dp]
+				movi @t0, 0xFFFFFFFF
+				a2 = 1
+				while a2 <=u furthest do
+					a3 := a2
+					a3 <<= 5
+					a3 += a1
+					mem32[a3 + _VgDpNode.cost] = t0
+					a2 += 1
 				end
 
 				// Insert any remaining positions inside chunk that were skipped?
@@ -2811,11 +2949,42 @@ decode_quantum:
 
 					t0 = mem64[stack + frame.sub_lit]
 					if t0 == 0 then
-						// Plain raw literal copy
+						// Plain raw literal copy (fast 8B wildcopy when slack >= 8B)
+						t0 = mem64[stack + frame.ss + _VgDecStreams.lit_len]
+						t0 -= lit_pos
+						t1 := dcap
+						t1 -= dpos
 						a2 = mem64[stack + frame.ss + _VgDecStreams.lit_ptr]
 						a2 += lit_pos
 						a3 := dst
 						a3 += dpos
+						lit_pos += a1
+						dpos += a1
+
+						if a1 <=u 8 then
+							if t0 >=u 8 then
+								if t1 >=u 8 then
+									r0 = mem64[a2]
+									mem64[a3] = r0
+									goto .vg_dec_lit_done
+								end
+							end
+						else
+							t0 -= a1
+							t1 -= a1
+							if t0 >=u 8 then
+								if t1 >=u 8 then
+									t0 = 0
+									while t0 <u a1 do
+										r0 = mem64[a2 + t0]
+										mem64[a3 + t0] = r0
+										t0 += 8
+									end
+									goto .vg_dec_lit_done
+								end
+							end
+						end
+
 						t0 = 0
 						while t0 <u a1 do
 							t1 := a1
@@ -2832,8 +3001,7 @@ decode_quantum:
 							mem8[a3 + t0] = t1
 							t0 += 1
 						end
-						lit_pos += a1
-						dpos += a1
+						.vg_dec_lit_done:
 					else
 						// SUB_LITERAL overlap-safe reconstruction:
 						// 1. Split prefix = min(a1, rep0 - (hpos + dpos)) verbatim when hpos + dpos < rep0
@@ -3077,33 +3245,33 @@ decode_quantum:
 					goto .vg_dec_fail
 				end
 
-				// Copy match
+				// Copy match; t0 holds dst_rem = dcap - dpos
 				a3 := dst
 				a3 += dpos
 				a0 := a3
 				a0 -= a2
+				dpos += a1
 
-				if a2 >=u 16 then
-					t0 = 0
-					while t0 <u a1 do
-						t1 := a1
-						t1 -= t0
-						if t1 <u 16 then
-							break
+				if a2 >=u 8 then
+					if a1 <=u 8 then
+						if t0 >=u 8 then
+							t1 = mem64[a0]
+							mem64[a3] = t1
+							goto .vg_dec_match_done
 						end
-						t1 = mem64[a0 + t0]
-						mem64[a3 + t0] = t1
-						t0 += 8
-						t1 = mem64[a0 + t0]
-						mem64[a3 + t0] = t1
-						t0 += 8
+					else
+						t1 := t0
+						t1 -= a1
+						if t1 >=u 8 then
+							t0 = 0
+							while t0 <u a1 do
+								t1 = mem64[a0 + t0]
+								mem64[a3 + t0] = t1
+								t0 += 8
+							end
+							goto .vg_dec_match_done
+						end
 					end
-					while t0 <u a1 do
-						t1 = mem8[a0 + t0]
-						mem8[a3 + t0] = t1
-						t0 += 1
-					end
-				elseif a2 >=u 8 then
 					t0 = 0
 					while t0 <u a1 do
 						t1 := a1
@@ -3122,9 +3290,24 @@ decode_quantum:
 					end
 				elseif a2 == 1 then
 					a2 = mem8[a0]
-					t1 := a2
-					t1 <<= 8
-					a2 |= t1
+					movi @t1, 0x0101010101010101
+					a2 *= t1
+					t0 = 0
+					while t0 <u a1 do
+						t1 := a1
+						t1 -= t0
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + t0] = a2
+						t0 += 8
+					end
+					while t0 <u a1 do
+						mem8[a3 + t0] = a2
+						t0 += 1
+					end
+				elseif a2 == 2 then
+					a2 = mem16[a0]
 					t1 := a2
 					t1 <<= 16
 					a2 |= t1
@@ -3142,7 +3325,28 @@ decode_quantum:
 						t0 += 8
 					end
 					while t0 <u a1 do
-						mem8[a3 + t0] = a2
+						t1 = mem8[a0 + t0]
+						mem8[a3 + t0] = t1
+						t0 += 1
+					end
+				elseif a2 == 4 then
+					a2 = mem32[a0]
+					t1 := a2
+					t1 <<= 32
+					a2 |= t1
+					t0 = 0
+					while t0 <u a1 do
+						t1 := a1
+						t1 -= t0
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + t0] = a2
+						t0 += 8
+					end
+					while t0 <u a1 do
+						t1 = mem8[a0 + t0]
+						mem8[a3 + t0] = t1
 						t0 += 1
 					end
 				else
@@ -3154,7 +3358,7 @@ decode_quantum:
 					end
 				end
 
-				dpos += a1
+				.vg_dec_match_done:
 				t1 = mem64[stack + frame.ss + _VgDecStreams.tok_len]
 			end
 

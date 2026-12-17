@@ -250,20 +250,20 @@ encode_quantum:
 				a1 += ip
 				a3 = mem64[stack + frame.hbase]
 
-				// Step A: Priority check rep0, rep1, rep2 for >= 3-byte match
-				a2 = mem64[stack + frame.rep0]
-				if a2 <=u a1 then
-					t0 := a1
-					t0 -= a2
-					t0 += a3
-					t1 = mem8[src + ip]
-					a0 = mem8[t0]
-					if t1 == a0 then
-						t1 := ip
-						t1 += 1
-						t1 = mem16[src + t1]
-						a0 = mem16[t0 + 1]
-						if t1 == a0 then
+				if a0 >=u 4 then
+					// Load cur4 ONCE for rep0..rep2 (low 24 bits) AND 4-byte hash probe
+					a0 = mem32[src + ip]
+
+					// Step A: Priority check rep0, rep1, rep2 for >= 3-byte match
+					a2 = mem64[stack + frame.rep0]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem32[t0]
+						t1 ^= a0
+						t1 &= 0xFFFFFF
+						if t1 == 0 then
 							a0 = 0
 							mem64[stack + frame.off_code] = a0
 							mem64[stack + frame.moff] = a2
@@ -271,21 +271,16 @@ encode_quantum:
 							goto .aj_enc_extend
 						end
 					end
-				end
 
-				a2 = mem64[stack + frame.rep1]
-				if a2 <=u a1 then
-					t0 := a1
-					t0 -= a2
-					t0 += a3
-					t1 = mem8[src + ip]
-					a0 = mem8[t0]
-					if t1 == a0 then
-						t1 := ip
-						t1 += 1
-						t1 = mem16[src + t1]
-						a0 = mem16[t0 + 1]
-						if t1 == a0 then
+					a2 = mem64[stack + frame.rep1]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem32[t0]
+						t1 ^= a0
+						t1 &= 0xFFFFFF
+						if t1 == 0 then
 							a0 = 1
 							mem64[stack + frame.off_code] = a0
 							mem64[stack + frame.moff] = a2
@@ -293,21 +288,16 @@ encode_quantum:
 							goto .aj_enc_extend
 						end
 					end
-				end
 
-				a2 = mem64[stack + frame.rep2]
-				if a2 <=u a1 then
-					t0 := a1
-					t0 -= a2
-					t0 += a3
-					t1 = mem8[src + ip]
-					a0 = mem8[t0]
-					if t1 == a0 then
-						t1 := ip
-						t1 += 1
-						t1 = mem16[src + t1]
-						a0 = mem16[t0 + 1]
-						if t1 == a0 then
+					a2 = mem64[stack + frame.rep2]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem32[t0]
+						t1 ^= a0
+						t1 &= 0xFFFFFF
+						if t1 == 0 then
 							a0 = 2
 							mem64[stack + frame.off_code] = a0
 							mem64[stack + frame.moff] = a2
@@ -315,13 +305,8 @@ encode_quantum:
 							goto .aj_enc_extend
 						end
 					end
-				end
 
-				// Step B: 4-byte hash probe (when ip + 4 <= slen)
-				a0 := slen
-				a0 -= ip
-				if a0 >=u 4 then
-					a0 = mem32[src + ip]
+					// Step B: 4-byte hash probe reusing cur4 in a0
 					t0 := a0
 					movi @t1, HASH_MULT
 					t0 *= t1
@@ -351,6 +336,73 @@ encode_quantum:
 							end
 						end
 					end
+				else
+					// Exactly 3 bytes remaining: check rep0..rep2 with 16b+8b loads (no OOB read)
+					a2 = mem64[stack + frame.rep0]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem16[src + ip]
+						a0 = mem16[t0]
+						if t1 == a0 then
+							t1 := ip
+							t1 += 2
+							t1 = mem8[src + t1]
+							a0 = mem8[t0 + 2]
+							if t1 == a0 then
+								a0 = 0
+								mem64[stack + frame.off_code] = a0
+								mem64[stack + frame.moff] = a2
+								a1 = 3
+								goto .aj_enc_extend
+							end
+						end
+					end
+
+					a2 = mem64[stack + frame.rep1]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem16[src + ip]
+						a0 = mem16[t0]
+						if t1 == a0 then
+							t1 := ip
+							t1 += 2
+							t1 = mem8[src + t1]
+							a0 = mem8[t0 + 2]
+							if t1 == a0 then
+								a0 = 1
+								mem64[stack + frame.off_code] = a0
+								mem64[stack + frame.moff] = a2
+								a1 = 3
+								goto .aj_enc_extend
+							end
+						end
+					end
+
+					a2 = mem64[stack + frame.rep2]
+					if a2 <=u a1 then
+						t0 := a1
+						t0 -= a2
+						t0 += a3
+						t1 = mem16[src + ip]
+						a0 = mem16[t0]
+						if t1 == a0 then
+							t1 := ip
+							t1 += 2
+							t1 = mem8[src + t1]
+							a0 = mem8[t0 + 2]
+							if t1 == a0 then
+								a0 = 2
+								mem64[stack + frame.off_code] = a0
+								mem64[stack + frame.moff] = a2
+								a1 = 3
+								goto .aj_enc_extend
+							end
+						end
+					end
 				end
 
 				// No match at ip: advance with gentle acceleration on long literal runs
@@ -363,7 +415,7 @@ encode_quantum:
 
 				.aj_enc_extend:
 				// t0 = match source pointer, a1 = initial match length (3 or 4)
-				// Extend match length up to slen - ip using 8-byte comparisons + byte tail
+				// Extend match length up to slen - ip using 8-byte XOR + CTZ + byte tail
 				a2 := slen
 				a2 -= ip
 				a3 := src
@@ -376,8 +428,17 @@ encode_quantum:
 					end
 					a0 = mem64[a3 + a1]
 					t1 = mem64[t0 + a1]
-					if a0 ~= t1 then
-						break
+					a0 ^= t1
+					if a0 ~= 0 then
+						if_arch x86_64
+							bsf @t1, @a0
+						elseif_arch aarch64
+							rbit @t1, @a0
+							clz @t1, @t1
+						end
+						t1 >>= 3
+						a1 += t1
+						goto .aj_enc_ext_done
 					end
 					a1 += 8
 				end
@@ -389,6 +450,7 @@ encode_quantum:
 					end
 					a1 += 1
 				end
+				.aj_enc_ext_done:
 				mem64[stack + frame.mlen] = a1
 
 				// Emit token: lit_code (bits 7..5), off_code (bits 4..3), ml_code (bits 2..0)
@@ -661,7 +723,7 @@ decode_quantum:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let src @ abi.s0, slen @ abi.s1, spos @ abi.s2, dst @ abi.s3, dpos @ abi.s4
+		let src_cur @ abi.s0, src_end @ abi.s1, dst_cur @ abi.s2, dst_end @ abi.s3, rep0 @ abi.s4
 
 		if a0 == 0 then
 			r0 = 0
@@ -669,58 +731,61 @@ decode_quantum:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dcap: u64, hpos: u64, rptr: u64, rep0: u64, rep1: u64, rep2: u64, off_code: u64, ml_code: u64), align 16
-			slen = mem64[a0 + AquaJetParams.src_len]
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dcap: u64, hbase: u64, rptr: u64, rep1: u64, rep2: u64, tok: u64), align 16
+			a1 = mem64[a0 + AquaJetParams.src_len]
 			t0 = mem64[a0 + AquaJetParams.dst_cap]
 			if t0 == 0 then
-				if slen == 0 then
+				if a1 == 0 then
 					r0 = 0
 					r1 = 1
 					goto .aj_dec_done
 				end
 				goto .aj_dec_fail
 			end
-			if slen == 0 then
+			if a1 == 0 then
 				goto .aj_dec_fail
 			end
 
-			src = mem64[a0 + AquaJetParams.src]
-			dst = mem64[a0 + AquaJetParams.dst]
-			if src == 0 then
+			src_cur = mem64[a0 + AquaJetParams.src]
+			dst_cur = mem64[a0 + AquaJetParams.dst]
+			if src_cur == 0 then
 				goto .aj_dec_fail
 			end
-			if dst == 0 then
+			if dst_cur == 0 then
 				goto .aj_dec_fail
 			end
 			mem64[stack + frame.dcap] = t0
+			src_end := src_cur
+			src_end += a1
+			dst_end := dst_cur
+			dst_end += t0
 
-			// Resolve history base and offset
+			// Resolve history base (hist_base + hist_pos == dst_cur when hist_base != 0)
 			t0 = mem64[a0 + AquaJetParams.hist_base]
 			t1 = mem64[a0 + AquaJetParams.hist_pos]
 			if t0 == 0 then
-				t1 = 0
+				t0 := dst_cur
 			else
 				a1 := t0
 				a1 += t1
-				if a1 ~= dst then
+				if a1 ~= dst_cur then
 					goto .aj_dec_fail
 				end
 			end
-			mem64[stack + frame.hpos] = t1
+			mem64[stack + frame.hbase] = t0
 
-			// Load or initialize repeat offsets
+			// Load or initialize repeat offsets (rep0 pinned in abi.s4)
 			t0 = mem64[a0 + AquaJetParams.rep_ptr]
 			mem64[stack + frame.rptr] = t0
 			if t0 ~= 0 then
 				movi @a2, MAX_WINDOW
-				t1 = mem32[t0]
-				if t1 == 0 then
+				rep0 = mem32[t0]
+				if rep0 == 0 then
 					goto .aj_dec_fail
 				end
-				if t1 >u a2 then
+				if rep0 >u a2 then
 					goto .aj_dec_fail
 				end
-				mem64[stack + frame.rep0] = t1
 
 				t1 = mem32[t0 + 4]
 				if t1 == 0 then
@@ -740,345 +805,555 @@ decode_quantum:
 				end
 				mem64[stack + frame.rep2] = t1
 			else
-				t1 = 1
-				mem64[stack + frame.rep0] = t1
+				rep0 = 1
 				t1 = 4
 				mem64[stack + frame.rep1] = t1
 				t1 = 8
 				mem64[stack + frame.rep2] = t1
 			end
 
-			spos = 0
-			dpos = 0
+			// ================================================================
+			// Ultra-Fast Inner Loop (while dst_rem >= 32 && src_rem >= 32)
+			// ================================================================
+			.aj_fast_loop:
+			a3 := dst_end
+			a3 -= dst_cur
+			if a3 <u 32 then
+				goto .aj_tail_loop
+			end
+			a2 := src_end
+			a2 -= src_cur
+			if a2 <u 32 then
+				goto .aj_tail_loop
+			end
 
-			// Main decode loop
-			while spos <u slen do
-				t0 = mem8[src + spos]
-				spos += 1
+			// Read token byte
+			a0 = mem8[src_cur]
+			src_cur += 1
+			a1 := a0
+			a1 >>= 5
 
-				// Unpack token: lit_len = tok >> 5, off_code = (tok >> 3) & 3, ml_code = tok & 7
-				a0 := t0
-				a0 >>= 5
-				t1 := t0
-				t1 >>= 3
-				t1 &= 3
-				mem64[stack + frame.off_code] = t1
-				t0 &= 7
-				mem64[stack + frame.ml_code] = t0
+			// Fast-path literal copy: lit_code < 7 (0..6 bytes) => single 8B load+store!
+			if a1 <u 7 then
+				t1 = mem64[src_cur]
+				mem64[dst_cur] = t1
+				src_cur += a1
+				dst_cur += a1
+			else
+				// Long literal run (lit_code == 7): decode extra bytes
+				mem64[stack + frame.tok] = a0
+				t1 = 255
+				while t1 == 255 do
+					if src_cur >=u src_end then
+						goto .aj_dec_fail
+					end
+					t1 = mem8[src_cur]
+					src_cur += 1
+					a1 += t1
+					if a1 >u a3 then
+						goto .aj_dec_fail
+					end
+				end
+				a2 := src_end
+				a2 -= src_cur
+				if a1 >u a2 then
+					goto .aj_dec_fail
+				end
+				// Wildcopy 8B when both dst_rem and src_rem have >= 8B slack past lit_len
+				t0 := a3
+				t0 -= a1
+				t1 := a2
+				t1 -= a1
+				if t0 >=u 8 then
+					if t1 >=u 8 then
+						a0 := dst_cur
+						dst_cur += a1
+						a2 := src_cur
+						src_cur += a1
+						while a0 <u dst_cur do
+							t1 = mem64[a2]
+							mem64[a0] = t1
+							a2 += 8
+							a0 += 8
+						end
+						goto .aj_fast_lit_done
+					end
+				end
+				// Safe 8B + 1B literal copy near end of buffer
+				t0 = 0
+				while t0 <u a1 do
+					t1 := a1
+					t1 -= t0
+					if t1 <u 8 then
+						break
+					end
+					a0 = mem64[src_cur + t0]
+					mem64[dst_cur + t0] = a0
+					t0 += 8
+				end
+				while t0 <u a1 do
+					a0 = mem8[src_cur + t0]
+					mem8[dst_cur + t0] = a0
+					t0 += 1
+				end
+				src_cur += a1
+				dst_cur += a1
 
-				// dst_rem = dcap - dpos
-				a3 = mem64[stack + frame.dcap]
-				a3 -= dpos
+				.aj_fast_lit_done:
+				a0 = mem64[stack + frame.tok]
+				// Re-check slack for match fast path; fall through to safe match handler if near end
+				a3 := dst_end
+				a3 -= dst_cur
+				if a3 <u 32 then
+					goto .aj_tail_match
+				end
+				a2 := src_end
+				a2 -= src_cur
+				if a2 <u 32 then
+					goto .aj_tail_match
+				end
+			end
 
-				// Literal length extension
-				if a0 == 7 then
+			// Check final literal-only token (ml_code == 0)
+			t0 := a0
+			t0 &= 7
+			if t0 == 0 then
+				goto .aj_check_final
+			end
+
+			// Resolve offset into rep0 (abi.s4); src_rem >= 25 guaranteed here
+			a2 := a0
+			a2 >>= 3
+			a2 &= 3
+			if a2 == 0 then
+				// rep0 already in register!
+			elseif a2 == 1 then
+				a1 = mem64[stack + frame.rep1]
+				mem64[stack + frame.rep1] = rep0
+				rep0 := a1
+			elseif a2 == 2 then
+				a1 = mem64[stack + frame.rep2]
+				a2 = mem64[stack + frame.rep1]
+				mem64[stack + frame.rep1] = rep0
+				mem64[stack + frame.rep2] = a2
+				rep0 := a1
+			else
+				a1 = mem16[src_cur]
+				src_cur += 2
+				if a1 == 0 then
+					a1 = mem32[src_cur]
+					src_cur += 4
+					movi @a2, 65536
+					if a1 <u a2 then
+						goto .aj_dec_fail
+					end
+					movi @a2, MAX_WINDOW
+					if a1 >u a2 then
+						goto .aj_dec_fail
+					end
+				end
+				a2 = mem64[stack + frame.rep1]
+				mem64[stack + frame.rep1] = rep0
+				mem64[stack + frame.rep2] = a2
+				rep0 := a1
+			end
+
+			// Validate rep0 <= dst_cur - hbase (wrap-around-safe)
+			a2 := dst_cur
+			a3 = mem64[stack + frame.hbase]
+			a2 -= a3
+			if rep0 >u a2 then
+				goto .aj_dec_fail
+			end
+
+			// m_src = dst_cur - rep0
+			a1 := dst_cur
+			a1 -= rep0
+
+			// Fast-path match copy: ml_code in 1..6 => ml = 3..8, dst_rem >= 25 guaranteed!
+			if t0 <u 7 then
+				t0 += 2
+				if rep0 >=u 8 then
+					t1 = mem64[a1]
+					mem64[dst_cur] = t1
+					dst_cur += t0
+					goto .aj_fast_loop
+				elseif rep0 == 1 then
+					t1 = mem8[a1]
+					movi @a2, 0x0101010101010101
+					t1 *= a2
+					mem64[dst_cur] = t1
+					dst_cur += t0
+					goto .aj_fast_loop
+				elseif rep0 == 2 then
+					t1 = mem16[a1]
+					a2 := t1
+					a2 <<= 16
+					t1 |= a2
+					a2 := t1
+					a2 <<= 32
+					t1 |= a2
+					mem64[dst_cur] = t1
+					dst_cur += t0
+					goto .aj_fast_loop
+				elseif rep0 == 4 then
+					t1 = mem32[a1]
+					a2 := t1
+					a2 <<= 32
+					t1 |= a2
+					mem64[dst_cur] = t1
+					dst_cur += t0
+					goto .aj_fast_loop
+				else
+					a2 := dst_cur
+					dst_cur += t0
+					while a2 <u dst_cur do
+						t1 = mem8[a1]
+						mem8[a2] = t1
+						a1 += 1
+						a2 += 1
+					end
+					goto .aj_fast_loop
+				end
+			end
+
+			// Long match (ml_code == 7): decode extra length
+			a3 := dst_end
+			a3 -= dst_cur
+			t0 = 9
+			t1 = 255
+			while t1 == 255 do
+				if src_cur >=u src_end then
+					goto .aj_dec_fail
+				end
+				t1 = mem8[src_cur]
+				src_cur += 1
+				t0 += t1
+				if t0 >u a3 then
+					goto .aj_dec_fail
+				end
+			end
+			if t0 >u a3 then
+				goto .aj_dec_fail
+			end
+
+			// Long match copy: t0 = ml, a1 = m_src, a3 = dst_rem
+			a2 := dst_cur
+			dst_cur += t0
+			if rep0 >=u 8 then
+				a3 -= t0
+				if a3 >=u 8 then
+					// 8-byte wildcopy loop (safe since dst_end - dst_cur >= 8)
+					while a2 <u dst_cur do
+						t1 = mem64[a1]
+						mem64[a2] = t1
+						a1 += 8
+						a2 += 8
+					end
+					goto .aj_fast_loop
+				end
+				// Exact copy near end of buffer
+				while t0 >=u 8 do
+					t1 = mem64[a1]
+					mem64[a2] = t1
+					a1 += 8
+					a2 += 8
+					t0 -= 8
+				end
+				while t0 >u 0 do
+					t1 = mem8[a1]
+					mem8[a2] = t1
+					a1 += 1
+					a2 += 1
+					t0 -= 1
+				end
+				goto .aj_fast_loop
+			elseif rep0 == 1 then
+				t1 = mem8[a1]
+				movi @a3, 0x0101010101010101
+				t1 *= a3
+				while t0 >=u 8 do
+					mem64[a2] = t1
+					a2 += 8
+					t0 -= 8
+				end
+				while t0 >u 0 do
+					mem8[a2] = t1
+					a2 += 1
+					t0 -= 1
+				end
+				goto .aj_fast_loop
+			elseif rep0 == 2 then
+				t1 = mem16[a1]
+				a3 := t1
+				a3 <<= 16
+				t1 |= a3
+				a3 := t1
+				a3 <<= 32
+				t1 |= a3
+				while t0 >=u 8 do
+					mem64[a2] = t1
+					a2 += 8
+					a1 += 8
+					t0 -= 8
+				end
+				while t0 >u 0 do
+					t1 = mem8[a1]
+					mem8[a2] = t1
+					a1 += 1
+					a2 += 1
+					t0 -= 1
+				end
+				goto .aj_fast_loop
+			elseif rep0 == 4 then
+				t1 = mem32[a1]
+				a3 := t1
+				a3 <<= 32
+				t1 |= a3
+				while t0 >=u 8 do
+					mem64[a2] = t1
+					a2 += 8
+					a1 += 8
+					t0 -= 8
+				end
+				while t0 >u 0 do
+					t1 = mem8[a1]
+					mem8[a2] = t1
+					a1 += 1
+					a2 += 1
+					t0 -= 1
+				end
+				goto .aj_fast_loop
+			else
+				while t0 >u 0 do
+					t1 = mem8[a1]
+					mem8[a2] = t1
+					a1 += 1
+					a2 += 1
+					t0 -= 1
+				end
+				goto .aj_fast_loop
+			end
+
+			// ================================================================
+			// Safe Byte-Checked Tail Loop (near dst_end - 32 or src_end - 32)
+			// ================================================================
+			.aj_tail_loop:
+			while src_cur <u src_end do
+				a0 = mem8[src_cur]
+				src_cur += 1
+				a1 := a0
+				a1 >>= 5
+
+				a3 := dst_end
+				a3 -= dst_cur
+				if a1 == 7 then
+					mem64[stack + frame.tok] = a0
 					t1 = 255
 					while t1 == 255 do
-						if spos >=u slen then
+						if src_cur >=u src_end then
 							goto .aj_dec_fail
 						end
-						t1 = mem8[src + spos]
-						spos += 1
-						a0 += t1
-						if a0 >u a3 then
+						t1 = mem8[src_cur]
+						src_cur += 1
+						a1 += t1
+						if a1 >u a3 then
 							goto .aj_dec_fail
 						end
 					end
+					a0 = mem64[stack + frame.tok]
 				end
 
-				// Bounds-check and copy literals
-				if a0 >u a3 then
+				if a1 >u a3 then
 					goto .aj_dec_fail
 				end
-				t0 := slen
-				t0 -= spos
-				if a0 >u t0 then
+				a2 := src_end
+				a2 -= src_cur
+				if a1 >u a2 then
 					goto .aj_dec_fail
 				end
 
-				if a0 >u 0 then
-					a1 := src
-					a1 += spos
-					a2 := dst
-					a2 += dpos
+				if a1 >u 0 then
 					t0 = 0
-					while t0 <u a0 do
-						t1 := a0
+					while t0 <u a1 do
+						t1 := a1
 						t1 -= t0
 						if t1 <u 8 then
 							break
 						end
-						a3 = mem64[a1 + t0]
-						mem64[a2 + t0] = a3
+						a3 = mem64[src_cur + t0]
+						mem64[dst_cur + t0] = a3
 						t0 += 8
 					end
-					while t0 <u a0 do
-						a3 = mem8[a1 + t0]
-						mem8[a2 + t0] = a3
+					while t0 <u a1 do
+						a3 = mem8[src_cur + t0]
+						mem8[dst_cur + t0] = a3
 						t0 += 1
 					end
-					spos += a0
-					dpos += a0
+					src_cur += a1
+					dst_cur += a1
 				end
 
-				// Check final literal-only token rule (ml_code == 0)
-				t0 = mem64[stack + frame.ml_code]
+				.aj_tail_match:
+				t0 := a0
+				t0 &= 7
 				if t0 == 0 then
-					// Empty final token (lit_len == 0) is non-canonical trailing garbage
-					if a0 == 0 then
-						goto .aj_dec_fail
-					end
-					t1 = mem64[stack + frame.off_code]
-					if t1 ~= 0 then
-						goto .aj_dec_fail
-					end
-					a3 = mem64[stack + frame.dcap]
-					if dpos ~= a3 then
-						goto .aj_dec_fail
-					end
-					if spos ~= slen then
-						goto .aj_dec_fail
-					end
-					break
+					goto .aj_check_final
 				end
 
-				// Resolve match offset and update 3-rep LRU
-				t1 = mem64[stack + frame.off_code]
-				if t1 == 0 then
-					a1 = mem64[stack + frame.rep0]
-				elseif t1 == 1 then
+				// Resolve offset in tail
+				a2 := a0
+				a2 >>= 3
+				a2 &= 3
+				if a2 == 0 then
+					// rep0 already in register
+				elseif a2 == 1 then
 					a1 = mem64[stack + frame.rep1]
-					a0 = mem64[stack + frame.rep0]
-					mem64[stack + frame.rep0] = a1
-					mem64[stack + frame.rep1] = a0
-				elseif t1 == 2 then
+					mem64[stack + frame.rep1] = rep0
+					rep0 := a1
+				elseif a2 == 2 then
 					a1 = mem64[stack + frame.rep2]
-					a0 = mem64[stack + frame.rep0]
 					a2 = mem64[stack + frame.rep1]
-					mem64[stack + frame.rep0] = a1
-					mem64[stack + frame.rep1] = a0
+					mem64[stack + frame.rep1] = rep0
 					mem64[stack + frame.rep2] = a2
+					rep0 := a1
 				else
-					// Explicit offset: u16_le; if 0 -> u32_le (reject < 65536 non-canonical!)
-					a0 := slen
-					a0 -= spos
-					if a0 <u 2 then
+					a3 := src_end
+					a3 -= src_cur
+					if a3 <u 2 then
 						goto .aj_dec_fail
 					end
-					a1 = mem16[src + spos]
-					spos += 2
+					a1 = mem16[src_cur]
+					src_cur += 2
 					if a1 == 0 then
-						a0 := slen
-						a0 -= spos
-						if a0 <u 4 then
+						a3 := src_end
+						a3 -= src_cur
+						if a3 <u 4 then
 							goto .aj_dec_fail
 						end
-						a1 = mem32[src + spos]
-						spos += 4
+						a1 = mem32[src_cur]
+						src_cur += 4
 						movi @a2, 65536
 						if a1 <u a2 then
 							goto .aj_dec_fail
 						end
+						movi @a2, MAX_WINDOW
+						if a1 >u a2 then
+							goto .aj_dec_fail
+						end
 					end
-					a0 = mem64[stack + frame.rep0]
 					a2 = mem64[stack + frame.rep1]
-					mem64[stack + frame.rep0] = a1
-					mem64[stack + frame.rep1] = a0
+					mem64[stack + frame.rep1] = rep0
 					mem64[stack + frame.rep2] = a2
+					rep0 := a1
 				end
 
-				// Strict offset validation: 1 <= off <= min(hist_pos + dpos, MAX_WINDOW)
-				if a1 == 0 then
-					goto .aj_dec_fail
-				end
-				movi @a2, MAX_WINDOW
-				if a1 >u a2 then
-					goto .aj_dec_fail
-				end
-				a2 = mem64[stack + frame.hpos]
-				a2 += dpos
-				if a1 >u a2 then
+				a2 := dst_cur
+				a3 = mem64[stack + frame.hbase]
+				a2 -= a3
+				if rep0 >u a2 then
 					goto .aj_dec_fail
 				end
 
-				// Resolve match length
-				a3 = mem64[stack + frame.dcap]
-				a3 -= dpos
-				// t0 holds ml_code (1..7)
+				a3 := dst_end
+				a3 -= dst_cur
 				if t0 <u 7 then
-					a0 := t0
-					a0 += 2
+					t0 += 2
 				else
-					a0 = 9
+					t0 = 9
 					t1 = 255
 					while t1 == 255 do
-						if spos >=u slen then
+						if src_cur >=u src_end then
 							goto .aj_dec_fail
 						end
-						t1 = mem8[src + spos]
-						spos += 1
-						a0 += t1
-						if a0 >u a3 then
+						t1 = mem8[src_cur]
+						src_cur += 1
+						t0 += t1
+						if t0 >u a3 then
 							goto .aj_dec_fail
 						end
 					end
 				end
-
-				if a0 >u a3 then
+				if t0 >u a3 then
 					goto .aj_dec_fail
 				end
 
-				// Match copy: a0 = match_len (countdown), a1 = offset, a3 = dst_rem
-				// m_dst = dst + dpos, m_src = m_dst - offset; advance dpos now.
-				a2 := dst
-				a2 += dpos
-				t0 := a2
-				t0 -= a1
-				dpos += a0
-
-				if a1 >=u 8 then
-					// Fast 16B/8B wildcopy when dst_rem >= 32 && src_rem >= 32
-					a1 := slen
-					a1 -= spos
-					if a3 >=u 32 then
-						if a1 >=u 32 then
-							while a0 >=u 16 do
-								t1 = mem64[t0]
-								mem64[a2] = t1
-								t1 = mem64[t0 + 8]
-								mem64[a2 + 8] = t1
-								t0 += 16
-								a2 += 16
-								a0 -= 16
-							end
-							while a0 >=u 8 do
-								t1 = mem64[t0]
-								mem64[a2] = t1
-								t0 += 8
-								a2 += 8
-								a0 -= 8
-							end
-							while a0 >u 0 do
-								t1 = mem8[t0]
-								mem8[a2] = t1
-								t0 += 1
-								a2 += 1
-								a0 -= 1
-							end
-							continue
-						end
-					end
-					// Safe 8-byte copy near end of buffer
-					while a0 >=u 8 do
-						t1 = mem64[t0]
+				a1 := dst_cur
+				a1 -= rep0
+				a2 := dst_cur
+				dst_cur += t0
+				if rep0 >=u 8 then
+					while t0 >=u 8 do
+						t1 = mem64[a1]
 						mem64[a2] = t1
-						t0 += 8
+						a1 += 8
 						a2 += 8
-						a0 -= 8
+						t0 -= 8
 					end
-					while a0 >u 0 do
-						t1 = mem8[t0]
+					while t0 >u 0 do
+						t1 = mem8[a1]
 						mem8[a2] = t1
-						t0 += 1
+						a1 += 1
 						a2 += 1
-						a0 -= 1
+						t0 -= 1
 					end
-				elseif a1 == 1 then
-					// 8-byte RLE broadcast for offset == 1
-					t1 = mem8[t0]
-					a3 := t1
-					a3 <<= 8
-					t1 |= a3
-					a3 := t1
-					a3 <<= 16
-					t1 |= a3
-					a3 := t1
-					a3 <<= 32
-					t1 |= a3
-					while a0 >=u 8 do
+				elseif rep0 == 1 then
+					t1 = mem8[a1]
+					movi @a3, 0x0101010101010101
+					t1 *= a3
+					while t0 >=u 8 do
 						mem64[a2] = t1
 						a2 += 8
-						a0 -= 8
+						t0 -= 8
 					end
-					while a0 >u 0 do
+					while t0 >u 0 do
 						mem8[a2] = t1
 						a2 += 1
-						a0 -= 1
-					end
-				elseif a1 == 2 then
-					// 8-byte broadcast for offset == 2
-					t1 = mem16[t0]
-					a3 := t1
-					a3 <<= 16
-					t1 |= a3
-					a3 := t1
-					a3 <<= 32
-					t1 |= a3
-					while a0 >=u 8 do
-						mem64[a2] = t1
-						a2 += 8
-						t0 += 8
-						a0 -= 8
-					end
-					while a0 >u 0 do
-						t1 = mem8[t0]
-						mem8[a2] = t1
-						t0 += 1
-						a2 += 1
-						a0 -= 1
-					end
-				elseif a1 == 4 then
-					// 8-byte broadcast for offset == 4
-					t1 = mem32[t0]
-					a3 := t1
-					a3 <<= 32
-					t1 |= a3
-					while a0 >=u 8 do
-						mem64[a2] = t1
-						a2 += 8
-						t0 += 8
-						a0 -= 8
-					end
-					while a0 >u 0 do
-						t1 = mem8[t0]
-						mem8[a2] = t1
-						t0 += 1
-						a2 += 1
-						a0 -= 1
+						t0 -= 1
 					end
 				else
-					// Exact overlap copy for offset in {3, 5, 6, 7}
-					while a0 >u 0 do
-						t1 = mem8[t0]
+					while t0 >u 0 do
+						t1 = mem8[a1]
 						mem8[a2] = t1
-						t0 += 1
+						a1 += 1
 						a2 += 1
-						a0 -= 1
+						t0 -= 1
 					end
 				end
 			end
+			goto .aj_dec_verify
 
-			// Require exact consumption of both input and output
-			a3 = mem64[stack + frame.dcap]
-			if dpos ~= a3 then
+			.aj_check_final:
+			// a1 = lit_len, a0 = tok; non-empty final literal-only token must have off_code == 0 and exhaust both buffers
+			if a1 == 0 then
 				goto .aj_dec_fail
 			end
-			if spos ~= slen then
+			a0 >>= 3
+			a0 &= 3
+			if a0 ~= 0 then
+				goto .aj_dec_fail
+			end
+
+			.aj_dec_verify:
+			// Require exact consumption of both input and output
+			if dst_cur ~= dst_end then
+				goto .aj_dec_fail
+			end
+			if src_cur ~= src_end then
 				goto .aj_dec_fail
 			end
 
 			// Persist repeat offsets if caller supplied rep_ptr
 			t0 = mem64[stack + frame.rptr]
 			if t0 ~= 0 then
-				t1 = mem64[stack + frame.rep0]
-				mem32[t0] = t1
+				mem32[t0] = rep0
 				t1 = mem64[stack + frame.rep1]
 				mem32[t0 + 4] = t1
 				t1 = mem64[stack + frame.rep2]
 				mem32[t0 + 8] = t1
 			end
 
-			r0 := dpos
+			r0 = mem64[stack + frame.dcap]
 			r1 = 1
 			goto .aj_dec_done
 

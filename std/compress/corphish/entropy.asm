@@ -174,7 +174,7 @@ contract encode_best
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 704
+	stack_max 768
 	stack_net 0
 end
 
@@ -183,7 +183,7 @@ contract decode
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
+	stack_max 1024
 	stack_net 0
 end
 
@@ -257,7 +257,7 @@ contract _decode_huff4
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_max 448
 	stack_net 0
 end
 
@@ -289,7 +289,22 @@ contract _decode_rans
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 832
+	stack_net 0
+end
+
+contract _histogram_4x
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract _copy_fast
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -316,6 +331,174 @@ dec_scratch_size:
 	do
 		let res @ abi.ret0
 		res = DEC_SCRATCH_BYTES
+		ret
+	end
+
+// Fast 8-byte u64 copy + byte tail for non-overlapping buffers.
+_copy_fast:
+	do
+		let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2
+		let idx @ abi.t0, lim @ abi.t1, val @ abi.arg3
+		idx = 0
+		lim := len
+		lim &= 7
+		val := len
+		val -= lim
+		while idx <u val do
+			lim = mem64[src + idx]
+			mem64[dst + idx] = lim
+			idx += 8
+		end
+		while idx <u len do
+			lim = mem8[src + idx]
+			mem8[dst + idx] = lim
+			idx += 1
+		end
+		ret
+	end
+
+// 4x interleaved byte histogram using counts0..counts3 at scr[0..4096).
+// Writes merged counts[256] into scr[0..1024). Returns (max_count, num_active).
+_histogram_4x:
+	do
+		let src_in @ abi.arg0, slen_in @ abi.arg1, scr_in @ abi.arg2
+		let src @ abi.s0, slen @ abi.s1, scr @ abi.s2, pos @ abi.s3, slen4 @ abi.s4
+		let tmp @ abi.t0, val @ abi.t1, w @ abi.arg0, c1 @ abi.arg1, c2 @ abi.arg2, c3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			src := src_in
+			slen := slen_in
+			scr := scr_in
+
+			if slen <u 64 then
+				// Small buffer: 1 table (1024B) avoids 3 KiB zero+merge overhead
+				pos = 0
+				val = 0
+				while pos <u 1024 do
+					mem64[scr + pos] = val
+					pos += 8
+				end
+				pos = 0
+				while pos <u slen do
+					tmp = mem8[src + pos]
+					tmp <<= 2
+					val = mem32[scr + tmp]
+					val += 1
+					mem32[scr + tmp] = val
+					pos += 1
+				end
+				c1 = 0
+				c2 = 0
+				pos = 0
+				while pos <u 1024 do
+					val = mem32[scr + pos]
+					if val >u 0 then
+						c2 += 1
+						if val >u c1 then
+							c1 := val
+						end
+					end
+					pos += 4
+				end
+				tmp := c1
+				val := c2
+				r0 := tmp
+				r1 := val
+			else
+				// Zero counts0..counts3 (4096 bytes)
+				pos = 0
+				val = 0
+				c1 = 4096
+				while pos <u c1 do
+					mem64[scr + pos] = val
+					pos += 8
+				end
+
+				// 4x interleaved main loop: 4 bytes per mem32 load, 4 disjoint 1 KiB tables
+				c1 := scr
+				c1 += 1024
+				c2 := scr
+				c2 += 2048
+				c3 := scr
+				c3 += 3072
+				tmp := slen
+				tmp &= 3
+				slen4 := slen
+				slen4 -= tmp
+				pos = 0
+				while pos <u slen4 do
+					w = mem32[src + pos]
+
+					tmp := w
+					tmp &= 255
+					tmp <<= 2
+					val = mem32[scr + tmp]
+					val += 1
+					mem32[scr + tmp] = val
+
+					tmp := w
+					tmp >>= 8
+					tmp &= 255
+					tmp <<= 2
+					val = mem32[c1 + tmp]
+					val += 1
+					mem32[c1 + tmp] = val
+
+					tmp := w
+					tmp >>= 16
+					tmp &= 255
+					tmp <<= 2
+					val = mem32[c2 + tmp]
+					val += 1
+					mem32[c2 + tmp] = val
+
+					tmp := w
+					tmp >>= 24
+					tmp <<= 2
+					val = mem32[c3 + tmp]
+					val += 1
+					mem32[c3 + tmp] = val
+
+					pos += 4
+				end
+
+				// Scalar tail (0..3 bytes)
+				while pos <u slen do
+					tmp = mem8[src + pos]
+					tmp <<= 2
+					val = mem32[scr + tmp]
+					val += 1
+					mem32[scr + tmp] = val
+					pos += 1
+				end
+
+				// Merge counts0..counts3 into counts0 and compute (max_count, num_active)
+				slen4 = 0
+				w = 0
+				pos = 0
+				while pos <u 1024 do
+					val = mem32[scr + pos]
+					tmp = mem32[c1 + pos]
+					val += tmp
+					tmp = mem32[c2 + pos]
+					val += tmp
+					tmp = mem32[c3 + pos]
+					val += tmp
+					mem32[scr + pos] = val
+					if val >u 0 then
+						w += 1
+						if val >u slen4 then
+							slen4 := val
+						end
+					end
+					pos += 4
+				end
+				tmp := w
+				r0 := slen4
+				r1 := tmp
+			end
+		end
 		ret
 	end
 
@@ -1110,24 +1293,11 @@ _encode_huff4:
 				r0 = 0
 				r1 = 0
 			else
-				// Zero counts[256] (1024 bytes)
-				pos = 0
-				val = 0
-				while pos <u 1024 do
-					mem64[scr + pos] = val
-					pos += 8
-				end
-
-				// Histogram src[0..slen-1]
-				pos = 0
-				while pos <u slen do
-					tmp = mem8[src + pos]
-					tmp <<= 2
-					val = mem32[scr + tmp]
-					val += 1
-					mem32[scr + tmp] = val
-					pos += 1
-				end
+				// 4x interleaved byte histogram into scr[0..1024)
+				a0 := src
+				a1 := slen
+				a2 := scr
+				invoke _histogram_4x
 
 				// Build length-limited canonical Huffman lengths (<= 11 bits, Kraft == 2048)
 				a0 := scr
@@ -1339,34 +1509,32 @@ _encode_huff4:
 												pos := r0
 
 												// Copy 4 lanes sequentially from staging area to dst + pos
-												a0 = 0
-												while a0 <u 4 do
+												a3 = 0
+												while a3 <u 4 do
 													addr_stack @tmp, frame.lane_lens
-													val := a0
+													val := a3
 													val <<= 3
-													a1 = mem64[tmp + val]
+													a2 = mem64[tmp + val]
 
-													// lane_src = scr + ENC_FIXED_SCRATCH + a0 * lane_cap
+													// lane_src = scr + ENC_FIXED_SCRATCH + a3 * lane_cap
 													tmp = mem64[stack + frame.lane_cap]
-													val = 0
-													a2 := a0
-													while a2 >u 0 do
-														val += tmp
-														a2 -= 1
+													a1 = 0
+													a0 := a3
+													while a0 >u 0 do
+														a1 += tmp
+														a0 -= 1
 													end
-													val += scr
+													a1 += scr
 													tmp = ENC_FIXED_SCRATCH
-													val += tmp
+													a1 += tmp
 
-													a3 = mem64[stack + frame.dst_p]
-													a2 = 0
-													while a2 <u a1 do
-														tmp = mem8[val + a2]
-														mem8[a3 + pos] = tmp
-														pos += 1
-														a2 += 1
-													end
-													a0 += 1
+													a0 = mem64[stack + frame.dst_p]
+													a0 += pos
+													mem64[stack + frame.ok] = a3
+													pos += a2
+													invoke _copy_fast
+													a3 = mem64[stack + frame.ok]
+													a3 += 1
 												end
 
 												r0 := pos
@@ -1392,7 +1560,7 @@ _decode_huff4:
 		let tmp @ abi.t0, val @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(raw_len: u64, dst_p: u64, num_syms: u64, lane_ptrs: u64[4], lane_ends: u64[4], lane_idx: u64, ok: u64, nz_cnt: u64, kraft: u64, hdr_end: u64, cur_end: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(raw_len: u64, dst_p: u64, num_syms: u64, lane_ptrs: u64[4], lane_ends: u64[4], lane_safe: u64[4], lane_bb: u64[4], lane_bc: u64[4], ok: u64, nz_cnt: u64, kraft: u64, hdr_end: u64), align 16
 			p = mem64[ctx_in + _DecSubCtx.p]
 			pay = mem64[ctx_in + _DecSubCtx.pay_ptr]
 			pay_len = mem64[ctx_in + _DecSubCtx.pay_len]
@@ -1615,98 +1783,537 @@ _decode_huff4:
 											a3 += DEC_OFF_HUFF_BL
 											invoke _build_huff_dec_lut
 
-											// Decode 4 independent round-robin lanes (lane 0..3)
-											// Reuse s0 = dst_p, s1 = lut_p, s2 = raw_len, s3 = bitbuf, s4 = bitcnt
+											// Lockstep 4-lane ENT_HUFF4 decode with branchless 64-bit bitbuffer refill!
+											// Compute lane_safe[k] = (end - ptr >= 8) ? (end - 8) : 0, zero bb/bc[0..3]
+											a1 = 0
+											while a1 <u 32 do
+												addr_stack @a0, frame.lane_ptrs
+												tmp = mem64[a0 + a1]
+												addr_stack @a0, frame.lane_ends
+												val = mem64[a0 + a1]
+												a2 := val
+												a2 -= tmp
+												if a2 >=u 8 then
+													val -= 8
+												else
+													val = 0
+												end
+												addr_stack @a0, frame.lane_safe
+												mem64[a0 + a1] = val
+												val = 0
+												addr_stack @a0, frame.lane_bb
+												mem64[a0 + a1] = val
+												addr_stack @a0, frame.lane_bc
+												mem64[a0 + a1] = val
+												a1 += 8
+											end
+
+											// Reuse s0=dst_p, s1=lut_p, s2=idx, s3=raw_len16, s4=dst_cur
 											p = mem64[stack + frame.dst_p]
 											pay := scr
 											pay += DEC_OFF_HUFF_LUT
-											pay_len = mem64[stack + frame.raw_len]
+											pay_len = 0
+											scr = mem64[stack + frame.raw_len]
+											tmp := scr
+											tmp &= 15
+											scr -= tmp
 
-											tmp = 0
-											mem64[stack + frame.lane_idx] = tmp
+											// Fast interior lockstep 4-lane x 4-symbol (16B/iter) loop:
+											//   - 1 branchless 64-bit refill per lane supplies 4 symbols (4*11=44 <= 56 bits!)
+											//   - ZERO inner byte-refill loops, 4x less stack traffic!
+											while pay_len <u scr do
+												addr_stack @a0, frame.lane_ptrs
+												addr_stack @a3, frame.lane_safe
+												tmp = mem64[a0]
+												val = mem64[a3]
+												if tmp >u val then
+													break
+												end
+												tmp = mem64[a0 + 8]
+												val = mem64[a3 + 8]
+												if tmp >u val then
+													break
+												end
+												tmp = mem64[a0 + 16]
+												val = mem64[a3 + 16]
+												if tmp >u val then
+													break
+												end
+												tmp = mem64[a0 + 24]
+												val = mem64[a3 + 24]
+												if tmp >u val then
+													break
+												end
+
+												pos := p
+												pos += pay_len
+
+												// Lane 0 (4 symbols -> +0, +4, +8, +12)
+												val = mem64[a0]
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0]
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0]
+												tmp = mem64[val]
+												if_arch x86_64
+													mov rcx, @a2
+													shl @tmp, cl
+												elseif_arch aarch64
+													lsl @tmp, @tmp, @a2
+												end
+												a1 |= tmp
+												tmp = 63
+												tmp -= a2
+												tmp >>= 3
+												val += tmp
+												a2 |= 56
+												addr_stack @a0, frame.lane_ptrs
+												mem64[a0] = val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 4] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 8] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 12] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												addr_stack @a0, frame.lane_bb
+												mem64[a0] = a1
+												addr_stack @a0, frame.lane_bc
+												mem64[a0] = a2
+
+												// Lane 1 (4 symbols -> +1, +5, +9, +13)
+												addr_stack @a0, frame.lane_ptrs
+												val = mem64[a0 + 8]
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0 + 8]
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0 + 8]
+												tmp = mem64[val]
+												if_arch x86_64
+													mov rcx, @a2
+													shl @tmp, cl
+												elseif_arch aarch64
+													lsl @tmp, @tmp, @a2
+												end
+												a1 |= tmp
+												tmp = 63
+												tmp -= a2
+												tmp >>= 3
+												val += tmp
+												a2 |= 56
+												addr_stack @a0, frame.lane_ptrs
+												mem64[a0 + 8] = val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 1] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 5] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 9] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 13] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												addr_stack @a0, frame.lane_bb
+												mem64[a0 + 8] = a1
+												addr_stack @a0, frame.lane_bc
+												mem64[a0 + 8] = a2
+
+												// Lane 2 (4 symbols -> +2, +6, +10, +14)
+												addr_stack @a0, frame.lane_ptrs
+												val = mem64[a0 + 16]
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0 + 16]
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0 + 16]
+												tmp = mem64[val]
+												if_arch x86_64
+													mov rcx, @a2
+													shl @tmp, cl
+												elseif_arch aarch64
+													lsl @tmp, @tmp, @a2
+												end
+												a1 |= tmp
+												tmp = 63
+												tmp -= a2
+												tmp >>= 3
+												val += tmp
+												a2 |= 56
+												addr_stack @a0, frame.lane_ptrs
+												mem64[a0 + 16] = val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 2] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 6] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 10] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 14] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												addr_stack @a0, frame.lane_bb
+												mem64[a0 + 16] = a1
+												addr_stack @a0, frame.lane_bc
+												mem64[a0 + 16] = a2
+
+												// Lane 3 (4 symbols -> +3, +7, +11, +15)
+												addr_stack @a0, frame.lane_ptrs
+												val = mem64[a0 + 24]
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0 + 24]
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0 + 24]
+												tmp = mem64[val]
+												if_arch x86_64
+													mov rcx, @a2
+													shl @tmp, cl
+												elseif_arch aarch64
+													lsl @tmp, @tmp, @a2
+												end
+												a1 |= tmp
+												tmp = 63
+												tmp -= a2
+												tmp >>= 3
+												val += tmp
+												a2 |= 56
+												addr_stack @a0, frame.lane_ptrs
+												mem64[a0 + 24] = val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 3] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 7] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 11] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												tmp = mem16[pay + tmp]
+												val := tmp
+												val >>= 8
+												mem8[pos + 15] = tmp
+												if_arch x86_64
+													mov rcx, @val
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @val
+												end
+												a2 -= val
+
+												addr_stack @a0, frame.lane_bb
+												mem64[a0 + 24] = a1
+												addr_stack @a0, frame.lane_bc
+												mem64[a0 + 24] = a2
+
+												pay_len += 16
+											end
+
+											// Sanitize upper bits [bitcnt..63] of lane_bb[0..3] before byte-checked tail
+											pos = 0
+											while pos <u 32 do
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0 + pos]
+												tmp = 1
+												if_arch x86_64
+													mov rcx, @a2
+													shl @tmp, cl
+												elseif_arch aarch64
+													lsl @tmp, @tmp, @a2
+												end
+												tmp -= 1
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0 + pos]
+												a1 &= tmp
+												mem64[a0 + pos] = a1
+												pos += 8
+											end
+
+											// Byte-checked tail loop for remaining symbols near lane_ends
+											scr = mem64[stack + frame.raw_len]
 											val = 1
 											mem64[stack + frame.ok] = val
-											while tmp <u 4 do
-												val := tmp
-												val <<= 3
-												addr_stack @a1, frame.lane_ptrs
-												a1 = mem64[a1 + val]
-												addr_stack @a2, frame.lane_ends
-												a2 = mem64[a2 + val]
-												mem64[stack + frame.cur_end] = a2
-												a2 := tmp
-												scr = 0
-												pos = 0
+											while pay_len <u scr do
+												pos := pay_len
+												pos &= 3
+												pos <<= 3
+												addr_stack @a0, frame.lane_bb
+												a1 = mem64[a0 + pos]
+												addr_stack @a0, frame.lane_bc
+												a2 = mem64[a0 + pos]
 
-												while a2 <u pay_len do
-													// Refill bitbuf (scr) while bitcnt (pos) < 11 and ptr (a1) < cur_end
-													while pos <u HUFF_MAX_BITS do
-														val = mem64[stack + frame.cur_end]
-														if a1 >=u val then
-															break
-														end
-														tmp = mem8[a1]
-														a1 += 1
-														if_arch x86_64
-															mov rcx, @pos
-															shl @tmp, cl
-														elseif_arch aarch64
-															lsl @tmp, @tmp, @pos
-														end
-														scr |= tmp
-														pos += 8
+												while a2 <u HUFF_MAX_BITS do
+													addr_stack @a0, frame.lane_ptrs
+													tmp = mem64[a0 + pos]
+													addr_stack @a0, frame.lane_ends
+													val = mem64[a0 + pos]
+													if tmp >=u val then
+														break
 													end
+													val = mem8[tmp]
+													tmp += 1
+													addr_stack @a0, frame.lane_ptrs
+													mem64[a0 + pos] = tmp
+													if_arch x86_64
+														mov rcx, @a2
+														shl @val, cl
+													elseif_arch aarch64
+														lsl @val, @val, @a2
+													end
+													a1 |= val
+													a2 += 8
+												end
 
-													// O(1) LUT lookup: entry = lut[bitbuf & 2047]
-													tmp := scr
-													tmp &= HUFF_LUT_MASK
-													tmp <<= 1
-													val = mem16[pay + tmp]
-													tmp := val
-													tmp >>= 8
-													if pos <u tmp then
+												tmp := a1
+												tmp &= HUFF_LUT_MASK
+												tmp <<= 1
+												val = mem16[pay + tmp]
+												tmp := val
+												tmp >>= 8
+												if a2 <u tmp then
+													tmp = 0
+													mem64[stack + frame.ok] = tmp
+													break
+												end
+												val &= 255
+												mem8[p + pay_len] = val
+												if_arch x86_64
+													mov rcx, @tmp
+													shr @a1, cl
+												elseif_arch aarch64
+													lsr @a1, @a1, @tmp
+												end
+												a2 -= tmp
+												addr_stack @a0, frame.lane_bb
+												mem64[a0 + pos] = a1
+												addr_stack @a0, frame.lane_bc
+												mem64[a0 + pos] = a2
+												pay_len += 1
+											end
+
+											// Verify exact stream consumption & zero-padded tail on all 4 lanes
+											tmp = mem64[stack + frame.ok]
+											if tmp ~= 0 then
+												pos = 0
+												while pos <u 32 do
+													addr_stack @a0, frame.lane_ptrs
+													a1 = mem64[a0 + pos]
+													addr_stack @a0, frame.lane_ends
+													a2 = mem64[a0 + pos]
+													if a1 ~= a2 then
 														tmp = 0
 														mem64[stack + frame.ok] = tmp
 														break
 													end
-													val &= 255
-													mem8[p + a2] = val
-													// Consume `tmp` bits from bitbuf (scr)
-													if_arch x86_64
-														mov rcx, @tmp
-														shr @scr, cl
-													elseif_arch aarch64
-														lsr @scr, @scr, @tmp
+													addr_stack @a0, frame.lane_bc
+													a1 = mem64[a0 + pos]
+													if a1 >=u 8 then
+														tmp = 0
+														mem64[stack + frame.ok] = tmp
+														break
 													end
-													pos -= tmp
-													a2 += 4
+													addr_stack @a0, frame.lane_bb
+													a1 = mem64[a0 + pos]
+													if a1 ~= 0 then
+														tmp = 0
+														mem64[stack + frame.ok] = tmp
+														break
+													end
+													pos += 8
 												end
-
-												tmp = mem64[stack + frame.ok]
-												if tmp == 0 then
-													break
-												end
-												// Verify exact stream consumption & zero-padded tail
-												val = mem64[stack + frame.cur_end]
-												if a1 ~= val then
-													tmp = 0
-													mem64[stack + frame.ok] = tmp
-													break
-												end
-												if pos >=u 8 then
-													tmp = 0
-													mem64[stack + frame.ok] = tmp
-													break
-												end
-												if scr ~= 0 then
-													tmp = 0
-													mem64[stack + frame.ok] = tmp
-													break
-												end
-
-												tmp = mem64[stack + frame.lane_idx]
-												tmp += 1
-												mem64[stack + frame.lane_idx] = tmp
 											end
 											r0 = mem64[stack + frame.ok]
 										end
@@ -2007,24 +2614,11 @@ _encode_rans:
 				r0 = 0
 				r1 = 0
 			else
-				// Zero counts[256] (1024 bytes)
-				a0 = 0
-				val = 0
-				while a0 <u 1024 do
-					mem64[scr + a0] = val
-					a0 += 8
-				end
-
-				// Build byte histogram
-				a0 = 0
-				while a0 <u slen do
-					tmp = mem8[src + a0]
-					tmp <<= 2
-					val = mem32[scr + tmp]
-					val += 1
-					mem32[scr + tmp] = val
-					a0 += 1
-				end
+				// 4x interleaved byte histogram into scr[0..1024)
+				a0 := src
+				a1 := slen
+				a2 := scr
+				invoke _histogram_4x
 
 				// Normalize frequencies via rans.normalize_freqs
 				a0 := scr
@@ -2128,33 +2722,31 @@ _encode_rans:
 													r0 = 0
 													r1 = 0
 												else
+													// Copy freq_hdr and rans_coded via fast 8-byte copy
+													mem64[stack + frame.pay_len] = a1
 													a0 = mem64[p + EntropyEncParams.dst]
-													// Copy freq_hdr
+													a0 += a1
+													a1 := scr
+													a1 += ENC_OFF_FREQ_HDR
 													a2 = mem64[stack + frame.hdr_len]
-													a3 := scr
-													a3 += ENC_OFF_FREQ_HDR
-													val = 0
-													while val <u a2 do
-														tmp = mem8[a3 + val]
-														mem8[a0 + a1] = tmp
-														a1 += 1
-														val += 1
-													end
+													invoke _copy_fast
 
-													// Copy rans_coded
-													a2 = mem64[stack + frame.coded_len]
-													a3 := scr
+													val = mem64[stack + frame.pay_len]
+													tmp = mem64[stack + frame.hdr_len]
+													val += tmp
+													mem64[stack + frame.pay_len] = val
+
+													a0 = mem64[p + EntropyEncParams.dst]
+													a0 += val
+													a1 := scr
 													tmp = ENC_FIXED_SCRATCH
-													a3 += tmp
-													val = 0
-													while val <u a2 do
-														tmp = mem8[a3 + val]
-														mem8[a0 + a1] = tmp
-														a1 += 1
-														val += 1
-													end
+													a1 += tmp
+													a2 = mem64[stack + frame.coded_len]
+													invoke _copy_fast
 
-													r0 := a1
+													r0 = mem64[stack + frame.pay_len]
+													tmp = mem64[stack + frame.coded_len]
+													r0 += tmp
 													r1 = 1
 												end
 											end
@@ -2170,7 +2762,8 @@ _encode_rans:
 		ret
 	end
 
-// Decodes ENT_RANS4 / ENT_RANS8 payload into p.dst using std/enc/rans.asm.
+// Decodes ENT_RANS4 / ENT_RANS8 payload into p.dst using std/enc/rans.asm fast 16 KiB single-load LUT.
+// Parses RansNorm (512B) into stack locals and fills RansDecTableFast (16384B) directly into scratch[0..16384).
 // Returns ok (0/1).
 _decode_rans:
 	do
@@ -2179,7 +2772,7 @@ _decode_rans:
 		let tmp @ abi.t0, val @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(dp: u64[5], raw_len: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(norm: u16[256], dp: u64[5], raw_len: u64), align 16
 			p = mem64[ctx_in + _DecSubCtx.p]
 			pay = mem64[ctx_in + _DecSubCtx.pay_ptr]
 			pay_len = mem64[ctx_in + _DecSubCtx.pay_len]
@@ -2203,11 +2796,10 @@ _decode_rans:
 			elseif a0 <u a1 then
 				r0 = 0
 			else
-				// Decode compact freq header into DEC_OFF_NORM
+				// Decode compact freq header into stack-local RansNorm (512B)
 				a0 := pay
 				a1 := pay_len
-				a2 := scr
-				a2 += DEC_OFF_NORM
+				addr_stack @a2, frame.norm
 				invoke _read_freq_hdr
 				if r1 == 0 then
 					r0 = 0
@@ -2216,16 +2808,14 @@ _decode_rans:
 					pay += r0
 					pay_len -= r0
 
-					// Build rANS decode table via rans.build_dec_table
-					a0 := scr
-					a0 += DEC_OFF_NORM
+					// Build 16 KiB single-load RansDecTableFast directly into scratch[0..16384)
+					addr_stack @a0, frame.norm
 					a1 := scr
-					a1 += DEC_OFF_RANS_TBL
-					invoke rans.build_dec_table
+					invoke rans.build_dec_table_fast
 					if r0 == 0 then
 						r0 = 0
 					else
-						// Decode via rans.decode_4way or rans.decode_8way
+						// Decode via rans.decode_4way_fast or rans.decode_8way_fast
 						addr_stack @a0, frame.dp
 						mem64[a0 + rans.RansDecParams.src] = pay
 						mem64[a0 + rans.RansDecParams.src_len] = pay_len
@@ -2233,14 +2823,12 @@ _decode_rans:
 						mem64[a0 + rans.RansDecParams.dst] = tmp
 						tmp = mem64[stack + frame.raw_len]
 						mem64[a0 + rans.RansDecParams.out_len] = tmp
-						tmp := scr
-						tmp += DEC_OFF_RANS_TBL
-						mem64[a0 + rans.RansDecParams.table] = tmp
+						mem64[a0 + rans.RansDecParams.table] = scr
 
 						if mode == ENT_RANS4 then
-							invoke rans.decode_4way
+							invoke rans.decode_4way_fast
 						else
-							invoke rans.decode_8way
+							invoke rans.decode_8way_fast
 						end
 					end
 				end
@@ -2307,15 +2895,14 @@ encode_mode:
 									r0 = 0
 									r1 = 0
 								else
-									a0 := r0
-									a1 = 0
-									while a1 <u slen do
-										tmp = mem8[src + a1]
-										mem8[dst + a0] = tmp
-										a0 += 1
-										a1 += 1
-									end
-									r0 := a0
+									dcap := r0
+									a0 := dst
+									a0 += dcap
+									a1 := src
+									a2 := slen
+									invoke _copy_fast
+									r0 := dcap
+									r0 += slen
 									r1 = 1
 								end
 							end
@@ -2398,7 +2985,8 @@ encode_mode:
 		ret
 	end
 
-// Evaluates allowed modes in p.allowed_modes and emits the strictly smallest valid encoding.
+// Evaluates allowed modes in p.allowed_modes and emits the smallest valid encoding
+// with smart histogram-driven mode pruning (RLE / near-uniform RAW / RANS4 vs RANS8).
 // Returns (bytes_written, ok).
 encode_best:
 	do
@@ -2413,7 +3001,7 @@ encode_best:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(trial_p: u64[7], trial_buf: u64, have_best: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(trial_p: u64[7], trial_buf: u64, have_best: u64, max_cnt: u64, num_act: u64, fast_done: u64, fast_r0: u64, fast_r1: u64), align 16
 			p := p_in
 			src = mem64[p + EntropyEncParams.src]
 			slen = mem64[p + EntropyEncParams.src_len]
@@ -2443,153 +3031,223 @@ encode_best:
 				r0 = 0
 				r1 = 0
 			else
-				// Check constant stream -> ENT_RLE if allowed
-				tmp := allowed
-				tmp &= 2
+				// Check whether entropy modes (HUFF4/RANS4/RANS8) are eligible with valid scratch
+				best_len = 0
+				best_len -= 1
+				tmp = 0
+				mem64[stack + frame.have_best] = tmp
+				mem64[stack + frame.fast_done] = tmp
+
 				a2 = 0
+				tmp := allowed
+				tmp &= 28
 				if tmp ~= 0 then
-					val = mem8[src]
-					a0 = 1
-					a2 = 1
-					while a0 <u slen do
-						tmp = mem8[src + a0]
-						if tmp ~= val then
-							a2 = 0
-							break
+					if slen >=u 4 then
+						a0 := slen
+						invoke enc_scratch_size
+						a2 = 0
+						val = mem64[p + EntropyEncParams.scratch]
+						tmp = mem64[p + EntropyEncParams.scratch_len]
+						if val ~= 0 then
+							if tmp >=u r0 then
+								a2 = 1
+							end
 						end
-						a0 += 1
 					end
 				end
 
-				if a2 == 1 then
-					a0 := p
-					a1 = ENT_RLE
-					invoke encode_mode
-				else
-					// General case: try allowed HUFF4 / RANS4 / RANS8 into trial_buf, compare with RAW
-					best_len = 0
-					best_len -= 1
-					tmp = 0
-					mem64[stack + frame.have_best] = tmp
-
+				if a2 == 0 then
+					// No entropy modes eligible: check constant stream -> ENT_RLE if allowed
 					tmp := allowed
-					tmp &= 28
+					tmp &= 2
 					if tmp ~= 0 then
-						if slen >=u 4 then
-							// Verify scratch >= enc_scratch_size(slen)
-							a0 := slen
-							invoke enc_scratch_size
-							val = mem64[p + EntropyEncParams.scratch]
-							tmp = mem64[p + EntropyEncParams.scratch_len]
-							if val ~= 0 then
-								if tmp >=u r0 then
-									// trial_buf = scratch + ENC_FIXED_SCRATCH + 2*slen + 128
-									a0 := slen
-									a0 <<= 1
-									tmp = ENC_FIXED_SCRATCH
-									a0 += tmp
-									a0 += 128
-									a1 := val
-									a1 += a0
-									mem64[stack + frame.trial_buf] = a1
+						val = mem8[src]
+						a0 = 1
+						a1 = 1
+						while a0 <u slen do
+							tmp = mem8[src + a0]
+							if tmp ~= val then
+								a1 = 0
+								break
+							end
+							a0 += 1
+						end
+						if a1 == 1 then
+							a0 := p
+							a1 = ENT_RLE
+							invoke encode_mode
+							mem64[stack + frame.fast_r0] = r0
+							mem64[stack + frame.fast_r1] = r1
+							tmp = 1
+							mem64[stack + frame.fast_done] = tmp
+						end
+					end
+				else
+					// Compute 4x interleaved byte histogram once -> (max_count, num_active)
+					a0 := src
+					a1 := slen
+					a2 = mem64[p + EntropyEncParams.scratch]
+					invoke _histogram_4x
+					mem64[stack + frame.max_cnt] = r0
+					mem64[stack + frame.num_act] = r1
 
-									// trial_cap = min(dst_cap, slen + 128)
-									a2 := slen
-									a2 += 128
-									tmp = mem64[p + EntropyEncParams.dst_cap]
-									if tmp <u a2 then
-										a2 := tmp
+					// Fast path 1: constant stream (max_count == slen) -> emit ENT_RLE immediately
+					tmp := allowed
+					tmp &= 2
+					if r0 == slen then
+						if tmp ~= 0 then
+							a0 := p
+							a1 = ENT_RLE
+							invoke encode_mode
+							mem64[stack + frame.fast_r0] = r0
+							mem64[stack + frame.fast_r1] = r1
+							tmp = 1
+							mem64[stack + frame.fast_done] = tmp
+						end
+					end
+
+					// Fast path 2: near-uniform / incompressible (num_active >= 250) -> emit ENT_RAW immediately
+					// Exact Renyi-2 lower bound: if S2 = sum(c_i^2) < (slen * (slen + 600)) >> 8,
+					// entropy + header >= slen so no entropy coder can beat ENT_RAW.
+					tmp = mem64[stack + frame.fast_done]
+					if tmp == 0 then
+						val = mem64[stack + frame.num_act]
+						tmp := allowed
+						tmp &= 1
+						if val >=u 250 then
+							if tmp ~= 0 then
+								a0 = mem64[p + EntropyEncParams.scratch]
+								a1 = 0
+								a2 = 0
+								while a1 <u 1024 do
+									tmp = mem32[a0 + a1]
+									if_arch x86_64
+										imul @tmp, @tmp
+									elseif_arch aarch64
+										mul @tmp, @tmp, @tmp
 									end
-
-									addr_stack @tmp, frame.trial_p
-									mem64[tmp + EntropyEncParams.src] = src
-									mem64[tmp + EntropyEncParams.src_len] = slen
-									mem64[tmp + EntropyEncParams.dst] = a1
-									mem64[tmp + EntropyEncParams.dst_cap] = a2
-									mem64[tmp + EntropyEncParams.scratch] = val
-									mem64[tmp + EntropyEncParams.scratch_len] = a0
-									a0 = 0
-									mem64[tmp + EntropyEncParams.allowed_modes] = a0
-
-									// Try ENT_HUFF4 (bit 2)
-									val := allowed
-									val &= 4
-									if val ~= 0 then
-										addr_stack @a0, frame.trial_p
-										a1 = ENT_HUFF4
-										invoke encode_mode
-										if r1 == 1 then
-											if r0 <u best_len then
-												best_len := r0
-												val = 1
-												mem64[stack + frame.have_best] = val
-												a0 = mem64[p + EntropyEncParams.dst]
-												a1 = mem64[stack + frame.trial_buf]
-												a2 = 0
-												while a2 <u best_len do
-													tmp = mem8[a1 + a2]
-													mem8[a0 + a2] = tmp
-													a2 += 1
-												end
-											end
-										end
-									end
-
-									// Try ENT_RANS4 (bit 3)
-									val := allowed
-									val &= 8
-									if val ~= 0 then
-										addr_stack @a0, frame.trial_p
-										a1 = ENT_RANS4
-										invoke encode_mode
-										if r1 == 1 then
-											if r0 <u best_len then
-												best_len := r0
-												val = 1
-												mem64[stack + frame.have_best] = val
-												a0 = mem64[p + EntropyEncParams.dst]
-												a1 = mem64[stack + frame.trial_buf]
-												a2 = 0
-												while a2 <u best_len do
-													tmp = mem8[a1 + a2]
-													mem8[a0 + a2] = tmp
-													a2 += 1
-												end
-											end
-										end
-									end
-
-									// Try ENT_RANS8 (bit 4, requires slen >= 8)
-									val := allowed
-									val &= 16
-									if val ~= 0 then
-										if slen >=u 8 then
-											addr_stack @a0, frame.trial_p
-											a1 = ENT_RANS8
-											invoke encode_mode
-											if r1 == 1 then
-												if r0 <u best_len then
-													best_len := r0
-													val = 1
-													mem64[stack + frame.have_best] = val
-													a0 = mem64[p + EntropyEncParams.dst]
-													a1 = mem64[stack + frame.trial_buf]
-													a2 = 0
-													while a2 <u best_len do
-														tmp = mem8[a1 + a2]
-														mem8[a0 + a2] = tmp
-														a2 += 1
-													end
-												end
-											end
-										end
-									end
+									a2 += tmp
+									a1 += 4
+								end
+								tmp := slen
+								tmp += 600
+								val := slen
+								if_arch x86_64
+									imul @val, @tmp
+								elseif_arch aarch64
+									mul @val, @val, @tmp
+								end
+								val >>= 8
+								if a2 <u val then
+									a0 := p
+									a1 = ENT_RAW
+									invoke encode_mode
+									mem64[stack + frame.fast_r0] = r0
+									mem64[stack + frame.fast_r1] = r1
+									tmp = 1
+									mem64[stack + frame.fast_done] = tmp
 								end
 							end
 						end
 					end
 
-					// Compare with ENT_RAW if allowed (bit 0)
+					tmp = mem64[stack + frame.fast_done]
+					if tmp == 0 then
+						// Setup trial_p in scratch staging area
+						val = mem64[p + EntropyEncParams.scratch]
+						a0 := slen
+						a0 <<= 1
+						tmp = ENC_FIXED_SCRATCH
+						a0 += tmp
+						a0 += 128
+						a1 := val
+						a1 += a0
+						mem64[stack + frame.trial_buf] = a1
+
+						// trial_cap = min(dst_cap, slen + 128)
+						a2 := slen
+						a2 += 128
+						tmp = mem64[p + EntropyEncParams.dst_cap]
+						if tmp <u a2 then
+							a2 := tmp
+						end
+
+						addr_stack @tmp, frame.trial_p
+						mem64[tmp + EntropyEncParams.src] = src
+						mem64[tmp + EntropyEncParams.src_len] = slen
+						mem64[tmp + EntropyEncParams.dst] = a1
+						mem64[tmp + EntropyEncParams.dst_cap] = a2
+						mem64[tmp + EntropyEncParams.scratch] = val
+						mem64[tmp + EntropyEncParams.scratch_len] = a0
+						a0 = 0
+						mem64[tmp + EntropyEncParams.allowed_modes] = a0
+
+						// Try ENT_HUFF4 (bit 2, requires num_active >= 2)
+						val := allowed
+						val &= 4
+						tmp = mem64[stack + frame.num_act]
+						if val ~= 0 then
+							if tmp >=u 2 then
+								addr_stack @a0, frame.trial_p
+								a1 = ENT_HUFF4
+								invoke encode_mode
+								if r1 == 1 then
+									if r0 <u best_len then
+										best_len := r0
+										val = 1
+										mem64[stack + frame.have_best] = val
+										a0 = mem64[p + EntropyEncParams.dst]
+										a1 = mem64[stack + frame.trial_buf]
+										a2 := best_len
+										invoke _copy_fast
+									end
+								end
+							end
+						end
+
+						// Smart RANS4 vs RANS8 selection:
+						// When BOTH are allowed: RANS4 for slen < 2048, RANS8 for slen >= 2048.
+						// When only one is allowed: honor allowed_modes strictly.
+						val := allowed
+						val &= 24
+						a2 = 0
+						if val == 24 then
+							tmp = 2048
+							if slen <u tmp then
+								a2 = ENT_RANS4
+							else
+								a2 = ENT_RANS8
+							end
+						elseif val == 8 then
+							a2 = ENT_RANS4
+						elseif val == 16 then
+							if slen >=u 8 then
+								a2 = ENT_RANS8
+							end
+						end
+
+						if a2 ~= 0 then
+							addr_stack @a0, frame.trial_p
+							a1 := a2
+							invoke encode_mode
+							if r1 == 1 then
+								if r0 <u best_len then
+									best_len := r0
+									val = 1
+									mem64[stack + frame.have_best] = val
+									a0 = mem64[p + EntropyEncParams.dst]
+									a1 = mem64[stack + frame.trial_buf]
+									a2 := best_len
+									invoke _copy_fast
+								end
+							end
+						end
+					end
+				end
+
+				// Finalize if not already emitted via fast path
+				tmp = mem64[stack + frame.fast_done]
+				if tmp == 0 then
 					val := allowed
 					val &= 1
 					if val ~= 0 then
@@ -2621,6 +3279,9 @@ encode_best:
 							r1 = 0
 						end
 					end
+				else
+					r0 = mem64[stack + frame.fast_r0]
+					r1 = mem64[stack + frame.fast_r1]
 				end
 			end
 		end

@@ -155,7 +155,7 @@ contract encode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1344
+	stack_max 1376
 	stack_net 0
 end
 
@@ -164,7 +164,7 @@ contract decode_quantum
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 1152
+	stack_max 1568
 	stack_net 0
 end
 
@@ -222,7 +222,7 @@ contract _wg_enc_substream
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 832
+	stack_max 880
 	stack_net 0
 end
 
@@ -230,7 +230,7 @@ contract _wg_dec_substream
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 1168
 	stack_net 0
 end
 
@@ -462,7 +462,7 @@ _wg_probe_match:
 		let ctx @ abi.s0, cur @ abi.s1, max_ml @ abi.s2, abs_pos @ abi.s3, best_ml @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cand: u64, hbase: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cand: u64, hbase: u64, cur3: u64), align 16
 			ctx := ctx_in
 			cur = mem64[ctx + _WgProbeCtx.src]
 			cur += ip_in
@@ -473,9 +473,10 @@ _wg_probe_match:
 			t0 = mem64[ctx + _WgProbeCtx.hbase]
 			mem64[stack + frame.hbase] = t0
 
-			// Hash 3 bytes at cur, read old candidate, store abs_pos
+			// Hash 3 bytes at cur (caller ensures max_ml >= 4), read old candidate, store abs_pos
 			t0 = mem32[cur]
 			t0 &= 0xFFFFFF
+			mem64[stack + frame.cur3] = t0
 			movi @t1, WG_HASH_MULT
 			t0 *= t1
 			t0 <<= 32
@@ -506,27 +507,47 @@ _wg_probe_match:
 					t0 := abs_pos
 					t0 -= a1
 					a0 += t0
-					t0 = mem16[a0]
-					t1 = mem16[cur]
+					t0 = mem32[a0]
+					t0 &= 0xFFFFFF
+					t1 = mem64[stack + frame.cur3]
 					if t0 == t1 then
-						t0 = mem8[a0 + 2]
-						t1 = mem8[cur + 2]
-						if t0 == t1 then
-							a3 = 3
-							while a3 <u max_ml do
-								t0 = mem8[a0 + a3]
-								t1 = mem8[cur + a3]
-								if t0 ~= t1 then
-									break
+						a3 = 3
+						while a3 <u max_ml do
+							t0 := max_ml
+							t0 -= a3
+							if t0 <u 8 then
+								break
+							end
+							t0 = mem64[a0 + a3]
+							t1 = mem64[cur + a3]
+							t0 ^= t1
+							if t0 ~= 0 then
+								if_arch x86_64
+									bsf @t1, @t0
+								elseif_arch aarch64
+									rbit @t1, @t0
+									clz @t1, @t1
 								end
-								a3 += 1
+								t1 >>= 3
+								a3 += t1
+								goto .wg_rep_ext_done
 							end
-							if a3 >u best_ml then
-								best_ml := a3
-								mem64[ctx + _WgProbeCtx.out_mlen] = best_ml
-								mem64[ctx + _WgProbeCtx.out_moff] = a1
-								mem64[ctx + _WgProbeCtx.out_oc] = a2
+							a3 += 8
+						end
+						while a3 <u max_ml do
+							t0 = mem8[a0 + a3]
+							t1 = mem8[cur + a3]
+							if t0 ~= t1 then
+								break
 							end
+							a3 += 1
+						end
+						.wg_rep_ext_done:
+						if a3 >u best_ml then
+							best_ml := a3
+							mem64[ctx + _WgProbeCtx.out_mlen] = best_ml
+							mem64[ctx + _WgProbeCtx.out_moff] = a1
+							mem64[ctx + _WgProbeCtx.out_oc] = a2
 						end
 					end
 				end
@@ -544,38 +565,72 @@ _wg_probe_match:
 					if a2 <=u t0 then
 						a0 = mem64[stack + frame.hbase]
 						a0 += a1
-						t0 = mem16[a0]
-						t1 = mem16[cur]
+						// Quick rejection at best_ml + 1 when rep already matched
+						if best_ml >u 0 then
+							t0 := best_ml
+							t0 += 1
+							if t0 >=u max_ml then
+								goto .wg_pm_done
+							end
+							t1 = mem8[a0 + t0]
+							a3 = mem8[cur + t0]
+							if t1 ~= a3 then
+								goto .wg_pm_done
+							end
+						end
+						t0 = mem32[a0]
+						t0 &= 0xFFFFFF
+						t1 = mem64[stack + frame.cur3]
 						if t0 == t1 then
-							t0 = mem8[a0 + 2]
-							t1 = mem8[cur + 2]
-							if t0 == t1 then
-								a3 = 3
-								while a3 <u max_ml do
-									t0 = mem8[a0 + a3]
-									t1 = mem8[cur + a3]
-									if t0 ~= t1 then
-										break
+							a3 = 3
+							while a3 <u max_ml do
+								t0 := max_ml
+								t0 -= a3
+								if t0 <u 8 then
+									break
+								end
+								t0 = mem64[a0 + a3]
+								t1 = mem64[cur + a3]
+								t0 ^= t1
+								if t0 ~= 0 then
+									if_arch x86_64
+										bsf @t1, @t0
+									elseif_arch aarch64
+										rbit @t1, @t0
+										clz @t1, @t1
 									end
-									a3 += 1
+									t1 >>= 3
+									a3 += t1
+									goto .wg_hash_ext_done
 								end
-								// Beat rep only if no rep (best_ml == 0) or strictly longer by >= 2
-								t0 := best_ml
-								if t0 >u 0 then
-									t0 += 1
+								a3 += 8
+							end
+							while a3 <u max_ml do
+								t0 = mem8[a0 + a3]
+								t1 = mem8[cur + a3]
+								if t0 ~= t1 then
+									break
 								end
-								if a3 >u t0 then
-									best_ml := a3
-									mem64[ctx + _WgProbeCtx.out_mlen] = best_ml
-									mem64[ctx + _WgProbeCtx.out_moff] = a2
-									a1 = 3
-									mem64[ctx + _WgProbeCtx.out_oc] = a1
-								end
+								a3 += 1
+							end
+							.wg_hash_ext_done:
+							// Beat rep only if no rep (best_ml == 0) or strictly longer by >= 2
+							t0 := best_ml
+							if t0 >u 0 then
+								t0 += 1
+							end
+							if a3 >u t0 then
+								best_ml := a3
+								mem64[ctx + _WgProbeCtx.out_mlen] = best_ml
+								mem64[ctx + _WgProbeCtx.out_moff] = a2
+								a1 = 3
+								mem64[ctx + _WgProbeCtx.out_oc] = a1
 							end
 						end
 					end
 				end
 			end
+			.wg_pm_done:
 		end
 		ret
 	end
@@ -1679,9 +1734,9 @@ decode_quantum:
 					if a1 >u t0 then
 						goto .wg_dec_fail
 					end
-					t0 := dcap
-					t0 -= dpos
-					if a1 >u t0 then
+					t1 := dcap
+					t1 -= dpos
+					if a1 >u t1 then
 						goto .wg_dec_fail
 					end
 
@@ -1689,6 +1744,35 @@ decode_quantum:
 					a2 += lit_pos
 					a3 := dst
 					a3 += dpos
+					lit_pos += a1
+					dpos += a1
+
+					// Fast 8B wildcopy when both lit_rem >= 8 && dst_rem >= 8
+					if a1 <=u 8 then
+						if t0 >=u 8 then
+							if t1 >=u 8 then
+								r0 = mem64[a2]
+								mem64[a3] = r0
+								goto .wg_dec_lit_done
+							end
+						end
+					else
+						t0 -= a1
+						t1 -= a1
+						if t0 >=u 8 then
+							if t1 >=u 8 then
+								t0 = 0
+								while t0 <u a1 do
+									r0 = mem64[a2 + t0]
+									mem64[a3 + t0] = r0
+									t0 += 8
+								end
+								goto .wg_dec_lit_done
+							end
+						end
+					end
+
+					// Exact 8B + 1B literal copy near end of buffer
 					t0 = 0
 					while t0 <u a1 do
 						t1 := a1
@@ -1705,8 +1789,7 @@ decode_quantum:
 						mem8[a3 + t0] = r0
 						t0 += 1
 					end
-					lit_pos += a1
-					dpos += a1
+					.wg_dec_lit_done:
 				end
 
 				// Check ml_code == 0 (final literal-only token)
@@ -1833,33 +1916,35 @@ decode_quantum:
 					goto .wg_dec_fail
 				end
 
-				// Copy match (a1 bytes from dst + dpos - a2 to dst + dpos)
+				// Copy match (a1 bytes from dst + dpos - a2 to dst + dpos); t0 holds dst_rem = dcap - dpos
 				a3 := dst
 				a3 += dpos
 				a0 := a3
 				a0 -= a2
+				dpos += a1
 
-				if a2 >=u 16 then
-					t0 = 0
-					while t0 <u a1 do
-						t1 := a1
-						t1 -= t0
-						if t1 <u 16 then
-							break
+				if a2 >=u 8 then
+					if a1 <=u 8 then
+						if t0 >=u 8 then
+							t1 = mem64[a0]
+							mem64[a3] = t1
+							goto .wg_dec_match_done
 						end
-						t1 = mem64[a0 + t0]
-						mem64[a3 + t0] = t1
-						t0 += 8
-						t1 = mem64[a0 + t0]
-						mem64[a3 + t0] = t1
-						t0 += 8
+					else
+						t1 := t0
+						t1 -= a1
+						if t1 >=u 8 then
+							// 8-byte wildcopy loop (safe since dst_rem - ml >= 8)
+							t0 = 0
+							while t0 <u a1 do
+								t1 = mem64[a0 + t0]
+								mem64[a3 + t0] = t1
+								t0 += 8
+							end
+							goto .wg_dec_match_done
+						end
 					end
-					while t0 <u a1 do
-						t1 = mem8[a0 + t0]
-						mem8[a3 + t0] = t1
-						t0 += 1
-					end
-				elseif a2 >=u 8 then
+					// Safe 8B + 1B match copy near end of buffer
 					t0 = 0
 					while t0 <u a1 do
 						t1 := a1
@@ -1878,9 +1963,24 @@ decode_quantum:
 					end
 				elseif a2 == 1 then
 					a2 = mem8[a0]
-					t1 := a2
-					t1 <<= 8
-					a2 |= t1
+					movi @t1, 0x0101010101010101
+					a2 *= t1
+					t0 = 0
+					while t0 <u a1 do
+						t1 := a1
+						t1 -= t0
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + t0] = a2
+						t0 += 8
+					end
+					while t0 <u a1 do
+						mem8[a3 + t0] = a2
+						t0 += 1
+					end
+				elseif a2 == 2 then
+					a2 = mem16[a0]
 					t1 := a2
 					t1 <<= 16
 					a2 |= t1
@@ -1898,7 +1998,28 @@ decode_quantum:
 						t0 += 8
 					end
 					while t0 <u a1 do
-						mem8[a3 + t0] = a2
+						t1 = mem8[a0 + t0]
+						mem8[a3 + t0] = t1
+						t0 += 1
+					end
+				elseif a2 == 4 then
+					a2 = mem32[a0]
+					t1 := a2
+					t1 <<= 32
+					a2 |= t1
+					t0 = 0
+					while t0 <u a1 do
+						t1 := a1
+						t1 -= t0
+						if t1 <u 8 then
+							break
+						end
+						mem64[a3 + t0] = a2
+						t0 += 8
+					end
+					while t0 <u a1 do
+						t1 = mem8[a0 + t0]
+						mem8[a3 + t0] = t1
 						t0 += 1
 					end
 				else
@@ -1910,7 +2031,7 @@ decode_quantum:
 					end
 				end
 
-				dpos += a1
+				.wg_dec_match_done:
 				t1 = mem64[stack + frame.ss + _WgDecStreams.tok_len]
 			end
 
