@@ -163,6 +163,17 @@ struct State, layout=c
     allow_ret2:      u64
     cur_fn_n_fprom:  u64
     src_base_ptr:    u64
+    sym_ht_cap:      u64
+    sym_ht_cnt:      u64
+    type_ht_ptr:     u64
+    type_ht_cap:     u64
+    type_ht_cnt:     u64
+    mod_ht_ptr:      u64
+    mod_ht_cap:      u64
+    imp_cache_ptr:   u64
+    imp_cache_cap:   u64
+    imp_cache_cnt:   u64
+    shadow_probe:    u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

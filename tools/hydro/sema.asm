@@ -119,11 +119,41 @@ contract types_compatible
 end
 
 contract hash_ident
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract sym_ht_mask
+	inputs    state
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+contract grow_sym_ht
+	inputs    state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract type_ht_hash
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract type_ht_insert
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 512
+	stack_net 0
 end
 
 contract open_scope
@@ -785,14 +815,17 @@ init_types:
                 t0 = 1
                 mem64[state + defs.State.sym_cnt] = t0
             end
-            t0 = 0
-            mem64[state + defs.State.cur_scope] = t0
-            mem64[state + defs.State.cur_fn_node] = t0
-            mem64[state + defs.State.loop_depth] = t0
-            mem64[state + defs.State.flow_init_ptr] = t0
-            mem64[state + defs.State.flow_init_cap] = t0
-            mem64[state + defs.State.flow_term] = t0
-            mem64[state + defs.State.allow_ret2] = t0
+			t0 = 0
+			mem64[state + defs.State.cur_scope] = t0
+			mem64[state + defs.State.cur_fn_node] = t0
+			mem64[state + defs.State.loop_depth] = t0
+			mem64[state + defs.State.flow_init_ptr] = t0
+			mem64[state + defs.State.flow_init_cap] = t0
+			mem64[state + defs.State.flow_term] = t0
+			mem64[state + defs.State.allow_ret2] = t0
+			mem64[state + defs.State.type_ht_ptr] = t0
+			mem64[state + defs.State.type_ht_cap] = t0
+			mem64[state + defs.State.type_ht_cnt] = t0
             // Pre-intern *const u8 for string literals
             a0 = defs.TY_ID_U8
             a1 = 1
@@ -1362,32 +1395,127 @@ types_compatible:
         ret
     end
 
-// hash_ident(ptr: arg0, len: arg1) -> bucket: ret0 (0..SYM_HT_MASK)
+// hash_ident(ptr: arg0, len: arg1) -> hash: ret0 (unmasked)
 hash_ident:
-    do
-        let ptr @ abi.arg0, len @ abi.arg1, byt @ abi.arg2, r0 @ abi.ret0
-        let h @ abi.t0, prime @ abi.t1
-        h = 0x811c
-        h <<= 16
-        byt = 0x9dc5
-        h += byt
-        prime = 0x0100
-        prime <<= 16
-        prime += 0x0193
-        while len ~= 0 do
-            byt = mem8[ptr]
-            h ~= byt
-            h *= prime
-            ptr += 1
-            len -= 1
-        end
-        byt := h
-        byt >>= 16
-        h ~= byt
-        h &= defs.SYM_HT_MASK
-        r0 := h
-        ret
-    end
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, byt @ abi.arg2, r0 @ abi.ret0
+		let h @ abi.t0, prime @ abi.t1
+		h = 0x811c
+		h <<= 16
+		byt = 0x9dc5
+		h += byt
+		prime = 0x0100
+		prime <<= 16
+		prime += 0x0193
+		while len ~= 0 do
+			byt = mem8[ptr]
+			h ~= byt
+			h *= prime
+			ptr += 1
+			len -= 1
+		end
+		byt := h
+		byt >>= 16
+		h ~= byt
+		r0 := h
+		ret
+	end
+
+// sym_ht_mask() -> mask: ret0 (initializes State.sym_ht_cap to SYM_HT_BUCKETS if 0)
+sym_ht_mask:
+	do
+		let r0 @ abi.ret0
+		r0 = mem64[state + defs.State.sym_ht_cap]
+		if r0 == 0 then
+			movi @r0, defs.SYM_HT_BUCKETS
+			mem64[state + defs.State.sym_ht_cap] = r0
+		end
+		r0 -= 1
+		ret
+	end
+
+// grow_sym_ht() — doubles State.sym_ht capacity and rehashes while preserving bucket chain order
+grow_sym_ht:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_old_ht @ abi.s0, s_new_ht @ abi.s1, s_bidx @ abi.s2, s_cur @ abi.s3, s_sp @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_cap: u64, new_cap: u64, new_mask: u64, prev: u64, nxt: u64), align 16
+			t0 = mem64[state + defs.State.sym_ht_cap]
+			if t0 == 0 then
+				movi @t0, defs.SYM_HT_BUCKETS
+			end
+			mem64[stack + frame.old_cap] = t0
+			t1 := t0
+			t1 <<= 1
+			mem64[stack + frame.new_cap] = t1
+			a0 := t1
+			a0 <<= 3
+			invoke sys.alloc
+			if r0 == 0 then
+				goto .ret
+			end
+			s_new_ht := r0
+			s_old_ht = mem64[state + defs.State.sym_ht]
+			t0 = mem64[stack + frame.new_cap]
+			t0 -= 1
+			mem64[stack + frame.new_mask] = t0
+			s_bidx = 0
+		.b_lp:
+			t0 = mem64[stack + frame.old_cap]
+			if s_bidx >=u t0 then
+				goto .b_done
+			end
+			t0 := s_bidx
+			t0 <<= 3
+			s_cur = mem64[s_old_ht + t0]
+			if s_cur ~= 0 then
+				// Reverse bucket chain in-place so head-insertion preserves inner-before-outer shadowing order
+				t0 = 0
+				mem64[stack + frame.prev] = t0
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke sym_ptr
+					s_sp := r0
+					t0:32 = mem32[s_sp + defs.Sym.next_field]
+					mem64[stack + frame.nxt] = t0
+					t1 = mem64[stack + frame.prev]
+					mem32[s_sp + defs.Sym.next_field] = t1:32
+					mem64[stack + frame.prev] = s_cur
+					s_cur = mem64[stack + frame.nxt]
+				end
+				// Walk reversed chain and head-insert each node into new_ht
+				s_cur = mem64[stack + frame.prev]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke sym_ptr
+					s_sp := r0
+					t0:32 = mem32[s_sp + defs.Sym.next_field]
+					mem64[stack + frame.nxt] = t0
+					a0 = mem64[s_sp + defs.Sym.name_ptr]
+					a1 = mem64[s_sp + defs.Sym.name_len]
+					invoke hash_ident
+					t0 := r0
+					t1 = mem64[stack + frame.new_mask]
+					t0 &= t1
+					t0 <<= 3
+					t0 += s_new_ht
+					t1 = mem64[t0]
+					mem32[s_sp + defs.Sym.next_field] = t1:32
+					mem64[t0] = s_cur
+					s_cur = mem64[stack + frame.nxt]
+				end
+			end
+			s_bidx += 1
+			goto .b_lp
+		.b_done:
+			mem64[state + defs.State.sym_ht] = s_new_ht
+			t0 = mem64[stack + frame.new_cap]
+			mem64[state + defs.State.sym_ht_cap] = t0
+		.ret:
+		end
+		ret
+	end
 
 // open_scope() — grows scope_starts dynamically when nesting exceeds scope_cap
 open_scope:
@@ -1482,35 +1610,44 @@ close_scope:
             end
             movi @t0, SCOPE_CLOSED
             mem32[s_sp + defs.Sym.scope] = t0:32
-            // Unlink s_i from sym_ht[hash(name)]
-            a0 = mem64[s_sp + defs.Sym.name_ptr]
-            a1 = mem64[s_sp + defs.Sym.name_len]
-            invoke hash_ident
-            t0 := r0
-            t0 <<= 3
-            t1 = mem64[state + defs.State.sym_ht]
-            t0 += t1
-            s_cur = mem64[t0]
-            if s_cur == s_i then
-                t1:32 = mem32[s_sp + defs.Sym.next_field]
-                mem64[t0] = t1
-            else
-            .unlink_lp:
-                if s_cur == 0 then
-                    goto .unlinked
-                end
-                a0 := s_cur
-                invoke sym_ptr
-                a1:32 = mem32[r0 + defs.Sym.next_field]
-                if a1 == s_i then
-                    t1:32 = mem32[s_sp + defs.Sym.next_field]
-                    mem32[r0 + defs.Sym.next_field] = t1:32
-                    goto .unlinked
-                end
-                s_cur := a1
-                goto .unlink_lp
-            end
-        .unlinked:
+			// Unlink s_i from sym_ht[hash(name) & mask]
+			a0 = mem64[s_sp + defs.Sym.name_ptr]
+			a1 = mem64[s_sp + defs.Sym.name_len]
+			invoke hash_ident
+			t0 := r0
+			invoke sym_ht_mask
+			t0 &= r0
+			t0 <<= 3
+			t1 = mem64[state + defs.State.sym_ht]
+			t0 += t1
+			s_cur = mem64[t0]
+			if s_cur == s_i then
+				t1:32 = mem32[s_sp + defs.Sym.next_field]
+				mem64[t0] = t1
+				goto .did_unlink
+			else
+			.unlink_lp:
+				if s_cur == 0 then
+					goto .unlinked
+				end
+				a0 := s_cur
+				invoke sym_ptr
+				a1:32 = mem32[r0 + defs.Sym.next_field]
+				if a1 == s_i then
+					t1:32 = mem32[s_sp + defs.Sym.next_field]
+					mem32[r0 + defs.Sym.next_field] = t1:32
+					goto .did_unlink
+				end
+				s_cur := a1
+				goto .unlink_lp
+			end
+		.did_unlink:
+			t0 = mem64[state + defs.State.sym_ht_cnt]
+			if t0 ~= 0 then
+				t0 -= 1
+				mem64[state + defs.State.sym_ht_cnt] = t0
+			end
+		.unlinked:
             t0 = 0
             mem32[s_sp + defs.Sym.next_field] = t0:32
             goto .loop
@@ -1638,12 +1775,152 @@ alloc_type:
         ret
     end
 
+// type_ht_hash(kind: arg0, elem: arg1, count: arg2, params_ptr: arg3) -> hash: ret0
+type_ht_hash:
+	do
+		let kind @ abi.arg0, elem @ abi.arg1, cnt @ abi.arg2, pptr @ abi.arg3, r0 @ abi.ret0
+		let h @ abi.t0, prime @ abi.t1, i @ abi.arg4
+		movi @h, 0x811c9dc5
+		movi @prime, 0x01000193
+		h ~= kind
+		h *= prime
+		h ~= elem
+		h *= prime
+		h ~= cnt
+		h *= prime
+		if kind == defs.TY_FN then
+			if pptr ~= 0 then
+				i = 0
+				while i <u cnt do
+					r0:32 = mem32[pptr + i * 4]
+					h ~= r0
+					h *= prime
+					i += 1
+				end
+			end
+		end
+		r0 := h
+		r0 >>= 16
+		h ~= r0
+		r0 := h
+		ret
+	end
+
+// type_ht_insert(tid: arg0) — inserts interned TypeDesc tid into open-addressed State.type_ht_ptr
+type_ht_insert:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a5 @ abi.arg5, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_tid @ abi.s0, s_old @ abi.s1, s_new @ abi.s2, s_i @ abi.s3, s_mask @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_cap: u64, new_cap: u64), align 16
+			s_tid := a0
+			if s_tid == 0 then
+				goto .ret
+			end
+			t0 = mem64[state + defs.State.type_ht_ptr]
+			if t0 == 0 then
+				a0 = 1024
+				invoke sys.alloc
+				if r0 == 0 then
+					goto .ret
+				end
+				mem64[state + defs.State.type_ht_ptr] = r0
+				t0 = 256
+				mem64[state + defs.State.type_ht_cap] = t0
+				t0 = 0
+				mem64[state + defs.State.type_ht_cnt] = t0
+			else
+				t0 = mem64[state + defs.State.type_ht_cnt]
+				t0 <<= 1
+				t1 = mem64[state + defs.State.type_ht_cap]
+				if t0 >=u t1 then
+					mem64[stack + frame.old_cap] = t1
+					t1 <<= 1
+					mem64[stack + frame.new_cap] = t1
+					a0 := t1
+					a0 <<= 2
+					invoke sys.alloc
+					if r0 == 0 then
+						goto .ret
+					end
+					s_new := r0
+					s_old = mem64[state + defs.State.type_ht_ptr]
+					s_mask = mem64[stack + frame.new_cap]
+					s_mask -= 1
+					s_i = 0
+				.rehash_lp:
+					t0 = mem64[stack + frame.old_cap]
+					if s_i >=u t0 then
+						goto .rehash_done
+					end
+					a5:32 = mem32[s_old + s_i * 4]
+					if a5 ~= 0 then
+						a0 := a5
+						invoke type_ptr
+						t1 := r0
+						a0:32 = mem32[t1 + defs.TypeDesc.kind]
+						a1:32 = mem32[t1 + defs.TypeDesc.elem]
+						a2:32 = mem32[t1 + defs.TypeDesc.count]
+						a3 = mem64[t1 + defs.TypeDesc.name_ptr]
+						invoke type_ht_hash
+						t0 := r0
+						t0 &= s_mask
+					.rprobe_lp:
+						t1:32 = mem32[s_new + t0 * 4]
+						if t1 == 0 then
+							mem32[s_new + t0 * 4] = a5:32
+							goto .rprobe_done
+						end
+						t0 += 1
+						t0 &= s_mask
+						goto .rprobe_lp
+					.rprobe_done:
+					end
+					s_i += 1
+					goto .rehash_lp
+				.rehash_done:
+					mem64[state + defs.State.type_ht_ptr] = s_new
+					t0 = mem64[stack + frame.new_cap]
+					mem64[state + defs.State.type_ht_cap] = t0
+				end
+			end
+			a0 := s_tid
+			invoke type_ptr
+			t1 := r0
+			a0:32 = mem32[t1 + defs.TypeDesc.kind]
+			a1:32 = mem32[t1 + defs.TypeDesc.elem]
+			a2:32 = mem32[t1 + defs.TypeDesc.count]
+			a3 = mem64[t1 + defs.TypeDesc.name_ptr]
+			invoke type_ht_hash
+			s_new = mem64[state + defs.State.type_ht_ptr]
+			s_mask = mem64[state + defs.State.type_ht_cap]
+			s_mask -= 1
+			t0 := r0
+			t0 &= s_mask
+		.ins_lp:
+			t1:32 = mem32[s_new + t0 * 4]
+			if t1 == 0 then
+				mem32[s_new + t0 * 4] = s_tid:32
+				goto .ins_done
+			end
+			t0 += 1
+			t0 &= s_mask
+			goto .ins_lp
+		.ins_done:
+			t0 = mem64[state + defs.State.type_ht_cnt]
+			t0 += 1
+			mem64[state + defs.State.type_ht_cnt] = t0
+		.ret:
+		end
+		ret
+	end
+
 // intern_ptr_type(elem_tid: arg0, is_const: arg1, line: arg2) -> tid: ret0
 intern_ptr_type:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_cnt @ abi.s4
+		let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_ht @ abi.s3, s_mask @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_elem := a0
 			if a1 ~= 0 then
@@ -1658,51 +1935,51 @@ intern_ptr_type:
 				s_kind = defs.TY_PTR
 			end
 			s_line := a2
-			s_cnt = mem64[state + defs.State.type_cnt]
-			s_i = defs.TY_FIRST_USER
-			a3 = mem64[state + defs.State.types]
-			while s_i <u s_cnt do
-				a1 := s_i
-				a1 >>= defs.TYPE_PAGE_SHIFT
-				a1 <<= 3
-				a0 = mem64[a3 + a1]
-				a2 := s_i
-				a2 &= defs.TYPE_PAGE_MASK
-				a4 = defs.TYPE_PAGE_CNT
-				a4 -= a2
-				a5 := s_cnt
-				a5 -= s_i
-				if a5 <u a4 then
-					a4 := a5
+			s_ht = mem64[state + defs.State.type_ht_ptr]
+			if s_ht ~= 0 then
+				a0 := s_kind
+				a1 := s_elem
+				a2 = 0
+				a3 = 0
+				invoke type_ht_hash
+				s_mask = mem64[state + defs.State.type_ht_cap]
+				s_mask -= 1
+				a3 := r0
+				a3 &= s_mask
+			.probe_lp:
+				a4:32 = mem32[s_ht + a3 * 4]
+				if a4 == 0 then
+					goto .probe_miss
 				end
-				a2 <<= 5
-				a0 += a2
-				while a4 ~= 0 do
-					t0:32 = mem32[a0 + defs.TypeDesc.kind]
-					if t0 == s_kind then
-						t1:32 = mem32[a0 + defs.TypeDesc.elem]
-						if t1 == s_elem then
-							r0 := s_i
-							goto .ret
-						end
+				a0 := a4
+				invoke type_ptr
+				t0:32 = mem32[r0 + defs.TypeDesc.kind]
+				if t0 == s_kind then
+					t1:32 = mem32[r0 + defs.TypeDesc.elem]
+					if t1 == s_elem then
+						r0 := a4
+						goto .ret
 					end
-					a0 += defs.TypeDesc.SIZE
-					s_i += 1
-					a4 -= 1
 				end
+				a3 += 1
+				a3 &= s_mask
+				goto .probe_lp
+			.probe_miss:
 			end
 			a0 := s_kind
 			a1 = 8
 			a2 = 8
 			a3 := s_line
 			invoke alloc_type
-			s_i := r0
-			if s_i ~= 0 then
-				a0 := s_i
+			s_ht := r0
+			if s_ht ~= 0 then
+				a0 := s_ht
 				invoke type_ptr
 				mem32[r0 + defs.TypeDesc.elem] = s_elem:32
+				a0 := s_ht
+				invoke type_ht_insert
 			end
-			r0 := s_i
+			r0 := s_ht
 		.ret:
 		end
 		ret
@@ -1711,9 +1988,9 @@ intern_ptr_type:
 // intern_array_type(elem_tid: arg0, count: arg1, line: arg2) -> tid: ret0
 intern_array_type:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let s_elem @ abi.s0, s_cnt @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_tcnt @ abi.s4
+		let s_elem @ abi.s0, s_cnt @ abi.s1, s_line @ abi.s2, s_ht @ abi.s3, s_mask @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_elem := a0
 			s_cnt := a1
@@ -1737,41 +2014,39 @@ intern_array_type:
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
-			s_tcnt = mem64[state + defs.State.type_cnt]
-			s_i = defs.TY_FIRST_USER
-			a3 = mem64[state + defs.State.types]
-			while s_i <u s_tcnt do
-				a1 := s_i
-				a1 >>= defs.TYPE_PAGE_SHIFT
-				a1 <<= 3
-				a0 = mem64[a3 + a1]
-				a2 := s_i
-				a2 &= defs.TYPE_PAGE_MASK
-				a4 = defs.TYPE_PAGE_CNT
-				a4 -= a2
-				a5 := s_tcnt
-				a5 -= s_i
-				if a5 <u a4 then
-					a4 := a5
+			s_ht = mem64[state + defs.State.type_ht_ptr]
+			if s_ht ~= 0 then
+				a0 = defs.TY_ARRAY
+				a1 := s_elem
+				a2 := s_cnt
+				a3 = 0
+				invoke type_ht_hash
+				s_mask = mem64[state + defs.State.type_ht_cap]
+				s_mask -= 1
+				a3 := r0
+				a3 &= s_mask
+			.probe_lp:
+				a4:32 = mem32[s_ht + a3 * 4]
+				if a4 == 0 then
+					goto .probe_miss
 				end
-				a2 <<= 5
-				a0 += a2
-				while a4 ~= 0 do
-					t0:32 = mem32[a0 + defs.TypeDesc.kind]
-					if t0 == defs.TY_ARRAY then
-						t1:32 = mem32[a0 + defs.TypeDesc.elem]
-						if t1 == s_elem then
-							t1:32 = mem32[a0 + defs.TypeDesc.count]
-							if t1 == s_cnt then
-								r0 := s_i
-								goto .ret
-							end
+				a0 := a4
+				invoke type_ptr
+				t0:32 = mem32[r0 + defs.TypeDesc.kind]
+				if t0 == defs.TY_ARRAY then
+					t1:32 = mem32[r0 + defs.TypeDesc.elem]
+					if t1 == s_elem then
+						t1:32 = mem32[r0 + defs.TypeDesc.count]
+						if t1 == s_cnt then
+							r0 := a4
+							goto .ret
 						end
 					end
-					a0 += defs.TypeDesc.SIZE
-					s_i += 1
-					a4 -= 1
 				end
+				a3 += 1
+				a3 &= s_mask
+				goto .probe_lp
+			.probe_miss:
 			end
 			a0 := s_elem
 			invoke type_ptr
@@ -1794,14 +2069,16 @@ intern_array_type:
 			a2 := t1
 			a3 := s_line
 			invoke alloc_type
-			s_i := r0
-			if s_i ~= 0 then
-				a0 := s_i
+			s_ht := r0
+			if s_ht ~= 0 then
+				a0 := s_ht
 				invoke type_ptr
 				mem32[r0 + defs.TypeDesc.elem] = s_elem:32
 				mem32[r0 + defs.TypeDesc.count] = s_cnt:32
+				a0 := s_ht
+				invoke type_ht_insert
 			end
-			r0 := s_i
+			r0 := s_ht
 		.ret:
 		end
 		ret
@@ -1812,16 +2089,29 @@ intern_fn_type:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let s_pptr @ abi.s0, s_pcnt @ abi.s1, s_ret @ abi.s2, s_i @ abi.s3, s_tcnt @ abi.s4
+		let s_pptr @ abi.s0, s_pcnt @ abi.s1, s_ret @ abi.s2, s_ht @ abi.s3, s_mask @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, copy: u64), align 16
 			s_pptr := a0
 			s_pcnt := a1
 			s_ret := a2
 			mem64[stack + frame.line] = a3
-			s_tcnt = mem64[state + defs.State.type_cnt]
-			s_i = defs.TY_FIRST_USER
-			while s_i <u s_tcnt do
-				a0 := s_i
+			s_ht = mem64[state + defs.State.type_ht_ptr]
+			if s_ht ~= 0 then
+				a0 = defs.TY_FN
+				a1 := s_ret
+				a2 := s_pcnt
+				a3 := s_pptr
+				invoke type_ht_hash
+				s_mask = mem64[state + defs.State.type_ht_cap]
+				s_mask -= 1
+				a5 := r0
+				a5 &= s_mask
+			.probe_lp:
+				a4:32 = mem32[s_ht + a5 * 4]
+				if a4 == 0 then
+					goto .probe_miss
+				end
+				a0 := a4
 				invoke type_ptr
 				t0:32 = mem32[r0 + defs.TypeDesc.kind]
 				if t0 == defs.TY_FN then
@@ -1842,13 +2132,16 @@ intern_fn_type:
 								a2 += 1
 							end
 							if a3 ~= 0 then
-								r0 := s_i
+								r0 := a4
 								goto .ret
 							end
 						end
 					end
 				end
-				s_i += 1
+				a5 += 1
+				a5 &= s_mask
+				goto .probe_lp
+			.probe_miss:
 			end
 			a0 = 24
 			invoke sys.alloc
@@ -1866,17 +2159,19 @@ intern_fn_type:
 			a2 = 8
 			a3 = mem64[stack + frame.line]
 			invoke alloc_type
-			s_i := r0
-			if s_i ~= 0 then
-				a0 := s_i
+			s_ht := r0
+			if s_ht ~= 0 then
+				a0 := s_ht
 				invoke type_ptr
 				mem32[r0 + defs.TypeDesc.elem] = s_ret:32
 				mem32[r0 + defs.TypeDesc.count] = s_pcnt:32
-				mem32[r0 + defs.TypeDesc.sym_id] = s_i:32
+				mem32[r0 + defs.TypeDesc.sym_id] = s_ht:32
 				t0 = mem64[stack + frame.copy]
 				mem64[r0 + defs.TypeDesc.name_ptr] = t0
+				a0 := s_ht
+				invoke type_ht_insert
 			end
-			r0 := s_i
+			r0 := s_ht
 		.ret:
 		end
 		ret
@@ -2040,30 +2335,44 @@ alloc_sym:
             mem32[t0 + defs.Sym.scope] = s_scope:32
             mem64[t0 + defs.Sym.name_ptr] = s_ptr
             mem64[t0 + defs.Sym.name_len] = s_len
-            // Insert lexical symbols at head of sym_ht[hash(name)] (skip closed/module-member scopes!)
-            movi @t1, SCOPE_CLOSED
-            if s_scope ~= t1 then
-                if s_kind ~= defs.SYMK_FIELD then
-                    if s_kind ~= defs.SYMK_IMPORT_FUNC then
-                        if s_kind ~= defs.SYMK_ENUM_VAR then
-                            if s_kind ~= defs.SYMK_METHOD then
-                                s_scope := t0
-                                a0 := s_ptr
-                                a1 := s_len
-                                invoke hash_ident
-                                t0 := r0
-                                t0 <<= 3
-                                t1 = mem64[state + defs.State.sym_ht]
-                                t0 += t1
-                                t1 = mem64[t0]
-                                mem32[s_scope + defs.Sym.next_field] = t1:32
-                                t1 = mem64[stack + frame.sid]
-                                mem64[t0] = t1
-                            end
-                        end
-                    end
-                end
-            end
+			// Insert lexical symbols at head of sym_ht[hash(name) & mask] (skip closed/module-member scopes!)
+			movi @t1, SCOPE_CLOSED
+			if s_scope ~= t1 then
+				if s_kind ~= defs.SYMK_FIELD then
+					if s_kind ~= defs.SYMK_IMPORT_FUNC then
+						if s_kind ~= defs.SYMK_ENUM_VAR then
+							if s_kind ~= defs.SYMK_METHOD then
+								s_scope := t0
+								t1 = mem64[state + defs.State.sym_ht_cap]
+								if t1 == 0 then
+									movi @t1, defs.SYM_HT_BUCKETS
+									mem64[state + defs.State.sym_ht_cap] = t1
+								end
+								t0 = mem64[state + defs.State.sym_ht_cnt]
+								t0 += 1
+								mem64[state + defs.State.sym_ht_cnt] = t0
+								t0 <<= 1
+								if t0 >=u t1 then
+									invoke grow_sym_ht
+								end
+								a0 := s_ptr
+								a1 := s_len
+								invoke hash_ident
+								t0 := r0
+								invoke sym_ht_mask
+								t0 &= r0
+								t0 <<= 3
+								t1 = mem64[state + defs.State.sym_ht]
+								t0 += t1
+								t1 = mem64[t0]
+								mem32[s_scope + defs.Sym.next_field] = t1:32
+								t1 = mem64[stack + frame.sid]
+								mem64[t0] = t1
+							end
+						end
+					end
+				end
+			end
             r0 = mem64[stack + frame.sid]
         .ret:
         end
@@ -2077,14 +2386,16 @@ lookup_sym:
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            s_ptr := a0
-            s_len := a1
-            invoke hash_ident
-            t0 := r0
-            t0 <<= 3
-            t1 = mem64[state + defs.State.sym_ht]
-            t0 += t1
-            s_cur = mem64[t0]
+			s_ptr := a0
+			s_len := a1
+			invoke hash_ident
+			t0 := r0
+			invoke sym_ht_mask
+			t0 &= r0
+			t0 <<= 3
+			t1 = mem64[state + defs.State.sym_ht]
+			t0 += t1
+			s_cur = mem64[t0]
         .loop:
             if s_cur == 0 then
                 // Check enclosing namespace siblings before returning 0
@@ -2143,15 +2454,17 @@ lookup_sym_in_scope:
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_scope @ abi.s2, s_cur @ abi.s3, s_sp @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-            s_ptr := a0
-            s_len := a1
-            s_scope := a2
-            invoke hash_ident
-            t0 := r0
-            t0 <<= 3
-            t1 = mem64[state + defs.State.sym_ht]
-            t0 += t1
-            s_cur = mem64[t0]
+			s_ptr := a0
+			s_len := a1
+			s_scope := a2
+			invoke hash_ident
+			t0 := r0
+			invoke sym_ht_mask
+			t0 &= r0
+			t0 <<= 3
+			t1 = mem64[state + defs.State.sym_ht]
+			t0 += t1
+			s_cur = mem64[t0]
         .loop:
             if s_cur == 0 then
                 r0 = 0
@@ -10043,354 +10356,366 @@ check_type_exported:
 
 // lookup_intrinsic(ptr: arg0, len: arg1) -> INTR_* (0 if not an intrinsic)
 lookup_intrinsic:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-        let s_ptr @ abi.s0, s_len @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            s_ptr := a0
-            s_len := a1
-
-            // Fast-path length filter (shortest is "dot"/"min"/"max" = 3, longest is "atomic_fetch_add_u64" = 20)
-            if s_len <u 3 then
-                r0 = 0
-                goto .ret
-            end
-            if s_len >u 20 then
-                r0 = 0
-                goto .ret
-            end
-
-            addr.near @a2, i_dot
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_VEC_DOT
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_min
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_VEC_MIN
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_max
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_VEC_MAX
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_clamp
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_VEC_CLAMP
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_bswap16
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_BSWAP16
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_bswap32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_BSWAP32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_bswap64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_BSWAP64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_clz32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_CLZ32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_clz64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_CLZ64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_ctz32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_CTZ32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_ctz64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_CTZ64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_popcnt32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_POPCNT32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_popcnt64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_POPCNT64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_rol32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ROL32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_rol64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ROL64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_ror32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ROR32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_ror64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ROR64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mul_wide_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MUL_WIDE_U64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mul_wide_i64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MUL_WIDE_I64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_divmod_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_DIVMOD_U64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_divmod_i64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_DIVMOD_I64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_read8
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_READ8
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_read16
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_READ16
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_read32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_READ32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_read64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_READ64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_write8
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_WRITE8
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_write16
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_WRITE16
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_write32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_WRITE32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_mmio_write64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_MMIO_WRITE64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_fence_r
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_FENCE_R
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_fence_w
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_FENCE_W
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_fence_rw
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_FENCE_RW
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_fence_io
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_FENCE_IO
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_load_acq_u32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_LOAD_ACQ_U32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_load_acq_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_LOAD_ACQ_U64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_store_rel_u32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_STORE_REL_U32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_store_rel_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_STORE_REL_U64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_cas_u32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_CAS_U32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_cas_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_CAS_U64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_fetch_add_u32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_FETCH_ADD_U32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, i_atomic_fetch_add_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.INTR_ATOMIC_FETCH_ADD_U64
-                goto .ret
-            end
-            r0 = 0
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		let s_ptr @ abi.s0, s_len @ abi.s1
+		// Fast-path length filter (shortest is "dot"/"min"/"max" = 3, longest is "atomic_fetch_add_u64" = 20)
+		if a1 <u 3 then
+			r0 = 0
+			ret
+		end
+		if a1 >u 20 then
+			r0 = 0
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_ptr := a0
+			s_len := a1
+			t0 = mem8[s_ptr]
+			match t0
+			when 'a' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_load_acq_u32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_LOAD_ACQ_U32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_load_acq_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_LOAD_ACQ_U64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_store_rel_u32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_STORE_REL_U32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_store_rel_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_STORE_REL_U64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_cas_u32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_CAS_U32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_cas_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_CAS_U64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_fetch_add_u32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_FETCH_ADD_U32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_atomic_fetch_add_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ATOMIC_FETCH_ADD_U64
+					goto .ret
+				end
+			when 'b' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_bswap16
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_BSWAP16
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_bswap32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_BSWAP32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_bswap64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_BSWAP64
+					goto .ret
+				end
+			when 'c' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_clamp
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_VEC_CLAMP
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_clz32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CLZ32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_clz64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CLZ64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_ctz32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CTZ32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_ctz64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CTZ64
+					goto .ret
+				end
+			when 'd' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_dot
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_VEC_DOT
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_divmod_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_DIVMOD_U64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_divmod_i64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_DIVMOD_I64
+					goto .ret
+				end
+			when 'f' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_fence_r
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_FENCE_R
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_fence_w
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_FENCE_W
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_fence_rw
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_FENCE_RW
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_fence_io
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_FENCE_IO
+					goto .ret
+				end
+			when 'm' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_min
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_VEC_MIN
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_max
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_VEC_MAX
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mul_wide_u64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MUL_WIDE_U64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mul_wide_i64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MUL_WIDE_I64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_read8
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_READ8
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_read16
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_READ16
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_read32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_READ32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_read64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_READ64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_write8
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_WRITE8
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_write16
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_WRITE16
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_write32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_WRITE32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_mmio_write64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MMIO_WRITE64
+					goto .ret
+				end
+			when 'p' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_popcnt32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_POPCNT32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_popcnt64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_POPCNT64
+					goto .ret
+				end
+			when 'r' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_rol32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ROL32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_rol64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ROL64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_ror32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ROR32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_ror64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_ROR64
+					goto .ret
+				end
+			end
+			r0 = 0
+		.ret:
+		end
+		ret
+	end
 
 // check_intrinsic_call(call_np: arg0, intr_id: arg1, line: arg2) -> ret_type_id: ret0
 check_intrinsic_call:
