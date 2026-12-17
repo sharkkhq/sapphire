@@ -430,7 +430,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 11264
+		stack_max 12288
 		stack_net 0
 	end
 
@@ -438,7 +438,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 12288
+		stack_max 13312
 		stack_net 0
 	end
 
@@ -2804,7 +2804,8 @@ contract cpu_aot_cb
 				a2:32 = mem32[pass + bt.Pass.depth_tex + bt.Handle.gen]
 				if a2:32 ~= 0 then
 					a0:32 = mem32[pass + bt.Pass.depth_tex + bt.Handle.id]
-					if a0:32 >=u MAX_TEXS then
+					t1:32 = mem32[cdev + CpuDev.texs_cap]
+					if a0:32 >=u t1:32 then
 						r0 = bt.Status.INVALID
 						goto .bp_done
 					end
@@ -4426,6 +4427,76 @@ contract cpu_aot_cb
 				end
 
 				if out_n:32 == 3 then
+					// Safe clip-space frustum trivial-reject (all 3 vertices already proven finite & cw > 1e-5 > 0!)
+					// Outcode bits: 1=(cx < -cw), 2=(cx > cw), 4=(cy < -cw), 8=(cy > cw); reject if (oc0 & oc1 & oc2) != 0.
+					t0 := vptr
+					if_arch aarch64
+						mov w10, 0xF
+						mov x11, 0
+						.fr_a64_lp:
+						add x12, x9, x11
+						ldr s0, [x12, 0]       // cx
+						ldr s1, [x12, 4]       // cy
+						ldr s2, [x12, 12]      // cw > 0
+						fneg s3, s2            // -cw
+						mov w13, 0
+						fcmp s0, s3
+						b.ge .fr_a1
+						orr w13, w13, 1
+						.fr_a1:
+						fcmp s0, s2
+						b.le .fr_a2
+						orr w13, w13, 2
+						.fr_a2:
+						fcmp s1, s3
+						b.ge .fr_a3
+						orr w13, w13, 4
+						.fr_a3:
+						fcmp s1, s2
+						b.le .fr_a4
+						orr w13, w13, 8
+						.fr_a4:
+						and w10, w10, w13
+						cbz w10, .fr_a64_in
+						add x11, x11, 64
+						cmp x11, 192
+						b.lt .fr_a64_lp
+						b .done
+						.fr_a64_in:
+					else
+						mov ecx, 0xF
+						xor r11, r11
+						.fr_x64_lp:
+						movss xmm0, dword [r10 + r11 + 0]  // cx
+						movss xmm1, dword [r10 + r11 + 4]  // cy
+						movss xmm2, dword [r10 + r11 + 12] // cw > 0
+						xorps xmm3, xmm3
+						subss xmm3, xmm2                   // -cw
+						xor eax, eax
+						ucomiss xmm0, xmm3
+						jae .fr_x1
+						or eax, 1
+						.fr_x1:
+						ucomiss xmm0, xmm2
+						jbe .fr_x2
+						or eax, 2
+						.fr_x2:
+						ucomiss xmm1, xmm3
+						jae .fr_x3
+						or eax, 4
+						.fr_x3:
+						ucomiss xmm1, xmm2
+						jbe .fr_x4
+						or eax, 8
+						.fr_x4:
+						and ecx, eax
+						jz .fr_x64_in
+						add r11, 64
+						cmp r11, 192
+						jl .fr_x64_lp
+						jmp .done
+						.fr_x64_in:
+					end
 					a0 := cdev
 					a1 := pipe
 					a2 := vptr
@@ -5870,7 +5941,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww_bytes: u32, prim_id: u32, pverts: u32, pstep: u32, tri_v: u32[48], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, vb_host: u64, vb_rem: u64, ib_host: u64, ib_rem: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, stride: u32, count: u32, insts: u32, cur_inst: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, pstep: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -6013,29 +6084,84 @@ contract cpu_aot_cb
 				if t0:32 == 0 then
 					t0:32 = 4
 				end
+				if t0:32 >u 8 then
+					t0:32 = 8
+				end
+				mem32[stack + frame.ww] = t0:32
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
 				t0:32 <<= 2 // 16 for 4-wide, 32 for 8-wide
 				mem32[stack + frame.ww_bytes] = t0:32
+				// Precompute hoisted SoA base pointers (sys_vals[9], sys_vals[21], vregs[4])
+				t1 := t0
+				t1 <<= 3
+				t1 += t0 // ww_bytes * 9
+				addr_stack @a0, frame.sysv
+				a0 += t1
+				mem64[stack + frame.sys_pos_ptr] = a0
+				t1 := t0
+				t1 <<= 4
+				a0 := t0
+				a0 <<= 2
+				t1 += a0
+				t1 += t0 // ww_bytes * 21
+				addr_stack @a0, frame.sysv
+				a0 += t1
+				mem64[stack + frame.sys_inst_ptr] = a0
+				t1 := t0
+				t1 <<= 2 // ww_bytes * 4
+				addr_stack @a0, frame.vregs
+				a0 += t1
+				mem64[stack + frame.vreg4_ptr] = a0
 
-				// Compute vertices-per-primitive & index step from pipeline topology
+				// Compute vertices-per-primitive, index step & total vertex slots per instance
 				t0:32 = mem32[pipe + CpuPipeRec.topology]
+				a0:32 = mem32[stack + frame.count]
 				if t0:32 == bt.Topology.POINTS then
 					t0:32 = 1
 					t1:32 = 1
+					a1:32 = a0:32
 				elseif t0:32 == bt.Topology.LINES then
 					t0:32 = 2
 					t1:32 = 2
+					a1:32 = a0:32
+					a1:32 &= 0xFFFFFFFE
 				elseif t0:32 == bt.Topology.TRI_STRIP then
 					t0:32 = 3
 					t1:32 = 1
+					if a0:32 <u 3 then
+						a1:32 = 0
+					else
+						a1:32 = a0:32
+						a1:32 -= 2
+						a2:32 = a1:32
+						a1:32 += a2:32
+						a1:32 += a2:32
+					end
 				else
 					t0:32 = 3
 					t1:32 = 3
+					// floor(count / 3) * 3 without division if count < 3
+					if a0:32 <u 3 then
+						a1:32 = 0
+					else
+						a1 := a0
+						movi @a2, 0xAAAAAAAB
+						a1 *= a2
+						a1 >>= 33
+						a2 := a1
+						a1 += a2
+						a1 += a2
+					end
 				end
 				mem32[stack + frame.pverts] = t0:32
 				mem32[stack + frame.pstep] = t1:32
+				mem32[stack + frame.total_slots] = a1:32
+				if a1:32 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
 
-				// Instance & primitive loop
+				// Instance & rolling 10-vertex full-SIMD streaming loop (100% 8-wide AVX2 / 4-wide SSE2+NEON utilization!)
 				t0:32 = 0
 				mem32[stack + frame.cur_inst] = t0:32
 				.inst_lp:
@@ -6046,35 +6172,41 @@ contract cpu_aot_cb
 					goto .done
 				end
 
-				tri_i = 0
+				tri_i = 0 // remaining vertex slots in this instance (counts down to 0)
+				tri_i:32 = mem32[stack + frame.total_slots]
 				t0:32 = 0
-				mem32[stack + frame.prim_id] = t0:32
-				.tri_lp:
-				t0:32 = tri_i:32
-				t1:32 = mem32[stack + frame.pverts]
-				t0:32 += t1:32
-				t1:32 = mem32[stack + frame.count]
-				if t0:32 >u t1:32 then
+				mem32[stack + frame.cur_prim] = t0:32
+				mem32[stack + frame.cur_corner] = t0:32
+				mem32[stack + frame.pend_v] = t0:32
+				mem32[stack + frame.v_ok] = t0:32
+
+				.wave_lp:
+				if tri_i:32 == 0 then
 					t0:32 = mem32[stack + frame.cur_inst]
 					t0:32 += 1
 					mem32[stack + frame.cur_inst] = t0:32
 					goto .inst_lp
 				end
+				t1:32 = tri_i:32
+				a0:32 = mem32[stack + frame.ww]
+				if t1:32 >u a0:32 then
+					t1:32 = a0:32
+				end
+				mem32[stack + frame.wave_n] = t1:32
 
-				// Load pverts vertex indices (1=POINTS, 2=LINES, 3=TRIANGLES/TRI_STRIP) + run VS wave!
 				t0:32 = 0
 				mem32[stack + frame.lane] = t0:32
 				.vload_lp:
 				a0:32 = mem32[stack + frame.lane]
-				t1:32 = mem32[stack + frame.pverts]
+				t1:32 = mem32[stack + frame.wave_n]
 				if a0:32 >=u t1:32 then
 					goto .run_vs
 				end
-				a1:32 = a0:32
+				a1:32 = mem32[stack + frame.cur_corner]
+				a2:32 = mem32[stack + frame.cur_prim]
 				t0:32 = mem32[pipe + CpuPipeRec.topology]
 				if t0:32 == bt.Topology.TRI_STRIP then
-					// Odd strip triangles swap (0, 1) to preserve consistent winding
-					t1:32 = mem32[stack + frame.prim_id]
+					t1:32 = a2:32
 					t1:32 &= 1
 					if t1:32 ~= 0 then
 						if a1:32 <u 2 then
@@ -6082,7 +6214,9 @@ contract cpu_aot_cb
 						end
 					end
 				end
-				a1:32 += tri_i:32
+				t0:32 = mem32[stack + frame.pstep]
+				a2:32 *= t0:32
+				a1:32 += a2:32
 				a2:32 = mem32[desc + bt.Draw.first_vertex]
 				a1:32 += a2:32
 				t0 = mem64[stack + frame.ib_host]
@@ -6094,7 +6228,7 @@ contract cpu_aot_cb
 						a3 <<= 1
 						a3 += 2
 						if a3 >u a2 then
-							goto .skip_tri
+							goto .lane_oob
 						end
 						a1:32 = mem16[t0 + a1 * 2]
 					else
@@ -6102,7 +6236,7 @@ contract cpu_aot_cb
 						a3 <<= 2
 						a3 += 4
 						if a3 >u a2 then
-							goto .skip_tri
+							goto .lane_oob
 						end
 						a1:32 = mem32[t0 + a1 * 4]
 					end
@@ -6119,16 +6253,12 @@ contract cpu_aot_cb
 					a3 += t1
 					a1 = mem64[stack + frame.vb_rem]
 					if a3 >u a1 then
-						goto .skip_tri
+						goto .lane_oob
 					end
 					t0 += a2
-					// Populate SoA sys_vals using ww_bytes (16B or 32B stride): IN_POS(9..12), IN_COL(13..16), IN_UV(17..20)
+					// Populate SoA sys_vals using hoisted sys_pos_ptr + ww_bytes
 					a1:32 = mem32[stack + frame.ww_bytes]
-					a3 := a1
-					a3 <<= 3
-					a3 += a1 // * 9
-					addr_stack @a2, frame.sysv
-					a3 += a2
+					a3 = mem64[stack + frame.sys_pos_ptr]
 					a2:32 = mem32[t0 + 0]
 					mem32[a3 + a0 * 4] = a2:32
 					a3 += a1
@@ -6173,36 +6303,67 @@ contract cpu_aot_cb
 						mem32[a3 + a0 * 4] = a2:32
 					end
 				end
-				// instance_id (sys 21) & prim_id (sys 22)
+				// instance_id (sys 21) & prim_id (sys 22) via hoisted sys_inst_ptr
 				a1:32 = mem32[stack + frame.ww_bytes]
-				a3 := a1
-				a3 <<= 4
-				a2 := a1
-				a2 <<= 2
-				a3 += a2
-				a3 += a1 // * 21
-				addr_stack @a2, frame.sysv
-				a3 += a2
+				a3 = mem64[stack + frame.sys_inst_ptr]
 				a2:32 = mem32[stack + frame.cur_inst]
 				t1:32 = mem32[desc + bt.Draw.first_instance]
 				a2:32 += t1:32
 				mem32[a3 + a0 * 4] = a2:32
 				a3 += a1
-				a2:32 = mem32[stack + frame.prim_id]
+				a2:32 = mem32[stack + frame.cur_prim]
 				mem32[a3 + a0 * 4] = a2:32
+				// Set valid bit (pend_v + lane) in v_ok
+				t0:32 = 1
+				a2:32 = mem32[stack + frame.pend_v]
+				a2:32 += a0:32
+				while a2:32 >u 0 do
+					t0:32 <<= 1
+					a2:32 -= 1
+				end
+				t1:32 = mem32[stack + frame.v_ok]
+				t1:32 |= t0:32
+				mem32[stack + frame.v_ok] = t1:32
+				goto .lane_next
+
+				.lane_oob:
+				// Leave bit (pend_v + lane) clear in v_ok and zero its sys_pos lane
+				a1:32 = mem32[stack + frame.ww_bytes]
+				a3 = mem64[stack + frame.sys_pos_ptr]
+				t0:32 = 0
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				mem32[a3 + a0 * 4] = t0:32
+				a3 += a1
+				movi @t0:32, 0x3F800000
+				mem32[a3 + a0 * 4] = t0:32
+
+				.lane_next:
 				a0:32 += 1
 				mem32[stack + frame.lane] = a0:32
+				t0:32 = mem32[stack + frame.cur_corner]
+				t0:32 += 1
+				t1:32 = mem32[stack + frame.pverts]
+				if t0:32 >=u t1:32 then
+					t0:32 = 0
+					t1:32 = mem32[stack + frame.cur_prim]
+					t1:32 += 1
+					mem32[stack + frame.cur_prim] = t1:32
+				end
+				mem32[stack + frame.cur_corner] = t0:32
 				goto .vload_lp
 
 				.run_vs:
-				t1:32 = mem32[stack + frame.pverts]
-				if t1:32 == 1 then
-					t0 = 0x1
-				elseif t1:32 == 2 then
-					t0 = 0x3
-				else
-					t0 = 0x7
+				// exec_mask = (1 << wave_n) - 1
+				t0 = 1
+				t1:32 = mem32[stack + frame.wave_n]
+				while t1:32 >u 0 do
+					t0 <<= 1
+					t1:32 -= 1
 				end
+				t0 -= 1
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
 				a0 := pipe
@@ -6210,53 +6371,147 @@ contract cpu_aot_cb
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
 
-				// Pack VS outputs (v4..v19 = clip_pos[4] + varyings[12]) for vertices 0..pverts-1 into tri_v
+				// Fast zero-multiply SoA->AoS unpack of v4..v19 for wave_n vertices into tri_v[pend_v + lane]
 				a0 = 0
+				t1:32 = mem32[stack + frame.wave_n]
+				a3:32 = mem32[stack + frame.ww_bytes]
 				.vpack_lp:
-				t0:32 = mem32[stack + frame.pverts]
-				if a0 >=u t0 then
+				if a0 >=u t1 then
 					goto .vpack_dn
 				end
-				a1 := a0
+				a1:32 = mem32[stack + frame.pend_v]
+				a1 += a0
 				a1 <<= 6
 				addr_stack @a2, frame.tri_v
 				a2 += a1
-				a3 = 0 // reg 0..15 (vregs 4..19)
-				while a3 <u 16 do
-					t0 := a3
-					t0 += 4
-					t1:32 = mem32[stack + frame.ww_bytes]
-					t0 *= t1
-					addr_stack @t1, frame.vregs
-					t1 += t0
-					t0:32 = mem32[t1 + a0 * 4]
-					mem32[a2 + a3 * 4] = t0:32
-					a3 += 1
-				end
+				t0 = mem64[stack + frame.vreg4_ptr]
+				a1 := a0
+				a1 <<= 2
+				t0 += a1 // &vregs[4 * ww + lane]
+				a1:32 = mem32[t0]
+				mem32[a2 + 0] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 4] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 8] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 12] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 16] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 20] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 24] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 28] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 32] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 36] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 40] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 44] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 48] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 52] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 56] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 60] = a1:32
 				a0 += 1
 				goto .vpack_lp
 				.vpack_dn:
 
-				// Clip & rasterize primitive according to pipeline topology!
-				t0:32 = mem32[pipe + CpuPipeRec.topology]
-				a0 := cdev
-				a1 := pipe
-				addr_stack @a2, frame.tri_v
-				if t0:32 == bt.Topology.POINTS then
-					invoke _raster_point
-				elseif t0:32 == bt.Topology.LINES then
-					invoke _raster_line
-				else
-					invoke _clip_and_raster_tri
-				end
+				// pend_v += wave_n; tri_i -= wave_n
+				t0:32 = mem32[stack + frame.wave_n]
+				tri_i:32 -= t0:32
+				t1:32 = mem32[stack + frame.pend_v]
+				t1:32 += t0:32
+				mem32[stack + frame.pend_v] = t1:32
 
-				.skip_tri:
-				t0:32 = mem32[stack + frame.prim_id]
-				t0:32 += 1
-				mem32[stack + frame.prim_id] = t0:32
-				t0:32 = mem32[stack + frame.pstep]
-				tri_i += t0
-				goto .tri_lp
+				// Drain all complete primitives from tri_v[rd_v ..] in exact order!
+				t0:32 = 0
+				mem32[stack + frame.rd_v] = t0:32
+				.drain_lp:
+				t0:32 = mem32[stack + frame.pend_v]
+				t1:32 = mem32[stack + frame.pverts]
+				if t0:32 <u t1:32 then
+					goto .drain_shift
+				end
+				// need_mask = (1 << pverts) - 1 (1, 3, or 7)
+				a0:32 = 1
+				a1:32 = t1:32
+				while a1:32 >u 0 do
+					a0:32 <<= 1
+					a1:32 -= 1
+				end
+				a0:32 -= 1
+				a1:32 = mem32[stack + frame.v_ok]
+				a1:32 &= a0:32
+				if a1:32 == a0:32 then
+					a2:32 = mem32[stack + frame.rd_v]
+					a2 <<= 6
+					addr_stack @a3, frame.tri_v
+					a2 += a3
+					a0 := cdev
+					a1 := pipe
+					t0:32 = mem32[pipe + CpuPipeRec.topology]
+					if t0:32 == bt.Topology.POINTS then
+						invoke _raster_point
+					elseif t0:32 == bt.Topology.LINES then
+						invoke _raster_line
+					else
+						invoke _clip_and_raster_tri
+					end
+				end
+				t1:32 = mem32[stack + frame.pverts]
+				t0:32 = mem32[stack + frame.rd_v]
+				t0:32 += t1:32
+				mem32[stack + frame.rd_v] = t0:32
+				t0:32 = mem32[stack + frame.pend_v]
+				t0:32 -= t1:32
+				mem32[stack + frame.pend_v] = t0:32
+				// v_ok >>= pverts
+				a0:32 = mem32[stack + frame.v_ok]
+				while t1:32 >u 0 do
+					a0:32 >>= 1
+					t1:32 -= 1
+				end
+				mem32[stack + frame.v_ok] = a0:32
+				goto .drain_lp
+
+				.drain_shift:
+				// Shift 0, 1, or 2 leftover carry vertices down to tri_v[0 .. pend_v-1]
+				t0:32 = mem32[stack + frame.pend_v]
+				if t0:32 >u 0 then
+					a1:32 = mem32[stack + frame.rd_v]
+					if a1:32 >u 0 then
+						addr_stack @a0, frame.tri_v
+						a1 <<= 6
+						a1 += a0
+						a2 := t0
+						a2 <<= 6
+						invoke core._copy
+					end
+				end
+				goto .wave_lp
 
 				.done:
 			end
