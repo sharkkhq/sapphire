@@ -20,7 +20,9 @@ MTL_MAX_PIPES     = 64
 MTL_CONST_BYTES   = 4096
 MTL_SCRATCH_BYTES = 16384
 MTL_GFX_TAG       = 0x4d544c47
-MTL_PF_R8_UNORM   = 10
+MTL_PF_R8_UNORM     = 10
+MTL_PF_R32_FLOAT    = 55
+MTL_PF_RGBA32_FLOAT = 125
 
 // Recorded command stream opcodes (stored inside caller's Cmd IB)
 enum MetalPkt
@@ -474,12 +476,16 @@ if_abi darwin
 					r0 = mgfx.MTL_PF_BGRA8_UNORM
 				when bt.Format.RGBA16F then
 					r0 = mgfx.MTL_PF_RGBA16_FLOAT
+				when bt.Format.RGBA32F then
+					r0 = MTL_PF_RGBA32_FLOAT
 				when bt.Format.R32U then
 					r0 = mgfx.MTL_PF_R32_UINT
 				when bt.Format.D32F then
 					r0 = mgfx.MTL_PF_DEPTH32_FLOAT
 				when bt.Format.R8 then
 					r0 = MTL_PF_R8_UNORM
+				when bt.Format.R32F then
+					r0 = MTL_PF_R32_FLOAT
 			end
 			ret
 		end
@@ -2208,8 +2214,8 @@ if_abi darwin
 	_exec_draw:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-			let st @ abi.s0, dr @ abi.s1, pipe @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, mvb: mtl.MetalBuf), align 16
+			let st @ abi.s0, dr @ abi.s1, pipe @ abi.s2, tsl @ abi.s3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, msamp0: mgfx.MetalTex, mvb: mtl.MetalBuf), align 16
 				st := a0
 				dr := a2
 				a2 = bt.ResKind.PIPELINE
@@ -2252,6 +2258,53 @@ if_abi darwin
 				if r0 ~= 0 then
 					addr_stack @t0, frame.mvb
 					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vb] = t0
+				end
+
+				// Optional sampled texture 0 via portable 48B descriptor (+16 = bt.Texture.handle)
+				t0 = mem64[dr + bt.Draw.tex_table_va]
+				if t0 ~= 0 then
+					a1 = mem64[t0 + 16]
+					if a1 ~= 0 then
+						a0 := st
+						a2 = bt.ResKind.TEXTURE
+						invoke core.table_get
+						if r0 ~= 0 then
+							tsl := r0
+							a0 := tsl
+							addr_stack @a1, frame.msamp0
+							invoke _slot_to_mtex
+							if r0 ~= 0 then
+								// Lazily upload CPU data if not an active pass RT and dirty ((slot.flags & 4) == 0)
+								t0 = mem64[st + MetalDev.pass_color0]
+								t1 = mem64[st + MetalDev.pass_color1]
+								if tsl ~= t0 then
+									if tsl ~= t1 then
+										t0 = mem64[st + MetalDev.pass_depth]
+										if tsl ~= t0 then
+											t0:32 = mem32[tsl + bt.ResSlot.flags]
+											t0:32 &= 4
+											if t0:32 == 0 then
+												a2 = mem64[tsl + bt.ResSlot.cpu_va]
+												if a2 ~= 0 then
+													a0 = st
+													a0 += MetalDev.mctx
+													addr_stack @a1, frame.msamp0
+													a3 = mem64[tsl + bt.ResSlot.aux1]
+													a3 >>= 32
+													invoke mgfx.tex_upload
+													t0:32 = mem32[tsl + bt.ResSlot.flags]
+													t0:32 |= 4
+													mem32[tsl + bt.ResSlot.flags] = t0:32
+												end
+											end
+										end
+									end
+								end
+								addr_stack @t0, frame.msamp0
+								mem64[stack + frame.mdd + mgfx.MetalDrawDesc.tex0] = t0
+							end
+						end
+					end
 				end
 
 				// Push constants / uniforms -> st.const_buf
@@ -2610,6 +2663,8 @@ if_abi darwin
 							mem64[stack + frame.tmp_dr + bt.Draw.vb_va] = t1
 							t1 = mem64[cur + 16 + bt.IndirectDraw.ib_va]
 							mem64[stack + frame.tmp_dr + bt.Draw.ib_va] = t1
+							t1 = mem64[cur + 16 + bt.IndirectDraw.tex_table_va]
+							mem64[stack + frame.tmp_dr + bt.Draw.tex_table_va] = t1
 							t1:32 = mem32[cur + 16 + bt.IndirectDraw.vb_stride]
 							mem32[stack + frame.tmp_dr + bt.Draw.vb_stride] = t1:32
 							a0 := st

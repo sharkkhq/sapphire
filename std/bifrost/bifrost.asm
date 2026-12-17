@@ -1,4 +1,5 @@
-// std/bifrost/bifrost.asm — Layer 1/2: Bifrost Portable Bare-Metal Graphics & Compute Umbrella API
+// std/bifrost/bifrost.asm — Layer 1/2: Bifrost Core — Portable Bare-Metal Graphics & Compute API
+// For high-level Three.js-style scene graphs, PBR, post-processing, animation & UI2D, see Bifrost Ergo (`std/bifrost/ergo.asm`).
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Zero hidden globals, zero heap allocations, zero artificial caps, 0 bytes emitted on import.
 // Caller explicitly places only the regions needed:

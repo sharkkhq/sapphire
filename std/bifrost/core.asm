@@ -1038,6 +1038,9 @@ contract cb_ops_1
 							if fmt:32 == bt.Format.R32U then
 								r0:32 = t0:32
 								goto .done
+							elseif fmt:32 == bt.Format.R32F then
+								r0:32 = t0:32
+								goto .done
 							end
 							t1:32 = mem32[att + bt.Attach.clear_g]
 							a0:32 = mem32[att + bt.Attach.clear_b]
@@ -1323,6 +1326,8 @@ contract cb_ops_1
 									elseif t0:32 == bt.Format.R32U then
 										t1:32 = 5
 									elseif t0:32 == bt.Format.R32F then
+										t1:32 = 6
+									elseif t0:32 == bt.Format.D32F then
 										t1:32 = 6
 									elseif t0:32 == bt.Format.RGBA8_SRGB then
 										t1:32 = 7

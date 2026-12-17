@@ -1,4 +1,4 @@
-// std/bifrost/types.asm — Layer 0: Bifrost Prefix-Free Portable GPU ABI Types & Enums
+// std/bifrost/types.asm — Layer 0: Bifrost Core Prefix-Free Portable GPU ABI Types & Enums
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Dependencies: none (strictly freestanding, 0 bytes emitted on import).
 // All structs use explicit C layout, explicit padding, and compile-time size/offset assertions.
@@ -367,8 +367,9 @@ enum CmdState
 end
 
 // Command buffer packet class bitmask (Cmd.flags) for ring-safety validation
-CMD_FLAG_HAS_GFX     = 1
-CMD_FLAG_HAS_COMPUTE = 2
+CMD_FLAG_HAS_GFX         = 1
+CMD_FLAG_HAS_COMPUTE     = 2
+CMD_FLAG_HAS_CS_INDIRECT = 4
 
 enum SwapSlotState
 	FREE = 0

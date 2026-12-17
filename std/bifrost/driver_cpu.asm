@@ -2593,6 +2593,13 @@ contract cpu_aot_cb
 						mem32[stack + frame.dr + 8] = t0:32
 						t0:32 = mem32[dst + 12]
 						mem32[stack + frame.dr + 12] = t0:32
+					elseif fmt:32 == bt.Format.R32F then
+						t0:32 = mem32[dst + 0]
+						mem32[stack + frame.dr + 0] = t0:32
+						t0:32 = 0
+						mem32[stack + frame.dr + 4] = t0:32
+						mem32[stack + frame.dr + 8] = t0:32
+						mem32[stack + frame.dr + 12] = t0:32
 					else
 						// Unpack dst RGBA8 / BGRA8 -> f32[4]
 						if fmt:32 == bt.Format.BGRA8 then
@@ -2691,6 +2698,9 @@ contract cpu_aot_cb
 					mem32[dst + 8] = t0:32
 					t0:32 = mem32[stack + frame.sr + 12]
 					mem32[dst + 12] = t0:32
+				elseif fmt:32 == bt.Format.R32F then
+					t0:32 = mem32[stack + frame.sr + 0]
+					mem32[dst + 0] = t0:32
 				elseif fmt:32 == bt.Format.RGBA16F then
 					a0:32 = mem32[stack + frame.sr + 0]
 					invoke cabi.f32_to_f16_bits
@@ -6662,6 +6672,8 @@ contract cpu_aot_cb
 						elseif t0:32 == bt.Format.R32U then
 							t1:32 = cabi.CPU_TEX_FMT_R32U
 						elseif t0:32 == bt.Format.R32F then
+							t1:32 = cabi.CPU_TEX_FMT_R32F
+						elseif t0:32 == bt.Format.D32F then
 							t1:32 = cabi.CPU_TEX_FMT_R32F
 						elseif t0:32 == bt.Format.RGBA8_SRGB then
 							t1:32 = cabi.CPU_TEX_FMT_RGBA8_SRGB

@@ -103,6 +103,7 @@ if_arch aarch64
 	FMT6_8_UNORM           = 0x03
 	FMT6_32_UINT           = 0x5c
 	FMT6_32_FLOAT          = 0x5e
+	FMT6_16_16_16_16_FLOAT = 0x62
 	RB_MRT_CONTROL_1       = 0x8828 // advise:ignore enum-opportunity
 	RB_MRT_BLEND_CONTROL_1 = 0x8829
 	RB_MRT_BUF_INFO_1      = 0x882a
@@ -243,10 +244,16 @@ if_arch aarch64
 			cmp w13, 16384
 			b.hi .fail
 			ldr w14, [x10, GfxTexDesc.pitch]
-			ldr w6,  [x10, GfxTexDesc.pad0]     // optional bt.Format: 0/1=RGBA8, 2=BGRA8, 5=R32U, 7=R8, 8=R32F
+			ldr w6,  [x10, GfxTexDesc.pad0]     // optional bt.Format: 0/1=RGBA8, 2=BGRA8, 3=RGBA16F, 4=RGBA32F, 5=R32U, 6=D32F, 7=R8, 8=R32F
 			lsl w15, w12, 2
 			cmp w6, 7                           // R8: 1 byte per texel
 			csel w15, w12, w15, eq
+			lsl w7, w12, 3
+			cmp w6, 3                           // RGBA16F: 8 bytes per texel
+			csel w15, w7, w15, eq
+			lsl w7, w12, 4
+			cmp w6, 4                           // RGBA32F: 16 bytes per texel
+			csel w15, w7, w15, eq
 			cmp w14, w15
 			b.lo .fail
 			movi w15, 0x3fffc0          // max 64B-aligned stride fitting A6XX_TEX_CONST_2_PITCH[28:7]
@@ -264,8 +271,18 @@ if_arch aarch64
 			// Pack A6XX_TEX_MEMOBJ (16 dwords); select format + swap from pad0 (w6)
 			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22)
 			cmp w6, 2
-			b.ne .tf_r8
+			b.ne .tf_rgba16f
 			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22) | (1 << 30)
+			b .tf_ok
+		.tf_rgba16f:
+			cmp w6, 3
+			b.ne .tf_rgba32f
+			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (FMT6_16_16_16_16_FLOAT << 22)
+			b .tf_ok
+		.tf_rgba32f:
+			cmp w6, 4
+			b.ne .tf_r8
+			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_32_32_32_32_FLOAT << 22)
 			b .tf_ok
 		.tf_r8:
 			cmp w6, 7
@@ -279,7 +296,10 @@ if_arch aarch64
 			b .tf_ok
 		.tf_r32f:
 			cmp w6, 8
+			b.eq .tf_r32f_emit
+			cmp w6, 6
 			b.ne .tf_ok
+		.tf_r32f_emit:
 			movi w7, (0 << 4) | (4 << 7) | (4 << 10) | (5 << 13) | (FMT6_32_FLOAT << 22)
 		.tf_ok:
 			add x6, x23, x9, lsl 6      // &memobj[i*16]
