@@ -419,6 +419,8 @@ if_arch x86_64
 
 	// Zero-byte canonical aliases for unified 3D & DMA-BUF graphics API (0 bytes emitted, 0 jump veneers)
 	alias slab_export_dmabuf   = amdgpu.bo_export_dmabuf
+	alias ctx_query_state2     = amdgpu.ctx_query_state2
+	alias recreate_ctx         = amdgpu.recreate_ctx
 	alias tex_write_desc       = agcmd.tex_write_desc
 	alias cmd_begin_pass       = agcmd.begin_pass
 	alias cmd_set_viewport     = agcmd.set_viewport
@@ -544,10 +546,6 @@ if_arch x86_64
 		mov rcx, [rsi + gt.GpuFence.value]
 		mov esi, [rsi + gt.GpuFence.sync_obj]
 		mov r8, rdx
-		test r8, r8
-		jz .go
-		mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-	.go:
 		xor edx, edx
 		jmp amdgpu.wait_cs
 	.bad:

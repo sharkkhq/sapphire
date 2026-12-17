@@ -278,11 +278,19 @@ AMDGPU_VM_MTYPE_WC        = 2 << 5
 AMDGPU_VM_MTYPE_CC        = 3 << 5
 AMDGPU_VM_MTYPE_UC        = 4 << 5
 
-AMDGPU_CTX_OP_ALLOC_CTX   = 1
-AMDGPU_CTX_OP_FREE_CTX    = 2
-AMDGPU_CTX_PRIORITY_LOW   = -512
+AMDGPU_CTX_OP_ALLOC_CTX    = 1
+AMDGPU_CTX_OP_FREE_CTX     = 2
+AMDGPU_CTX_PRIORITY_LOW    = -512
 AMDGPU_CTX_PRIORITY_NORMAL = 0
-AMDGPU_CTX_OP_QUERY_STATE = 3
+AMDGPU_CTX_OP_QUERY_STATE  = 3
+AMDGPU_CTX_OP_QUERY_STATE2 = 4
+
+AMDGPU_CTX_QUERY2_FLAGS_RESET             = 1 << 0
+AMDGPU_CTX_QUERY2_FLAGS_VRAMLOST          = 1 << 1
+AMDGPU_CTX_QUERY2_FLAGS_GUILTY            = 1 << 2
+AMDGPU_CTX_QUERY2_FLAGS_RAS_CE            = 1 << 3
+AMDGPU_CTX_QUERY2_FLAGS_RAS_UE            = 1 << 4
+AMDGPU_CTX_QUERY2_FLAGS_RESET_IN_PROGRESS = 1 << 5
 
 AMDGPU_BO_LIST_OP_CREATE  = 0
 AMDGPU_BO_LIST_OP_DESTROY = 1
@@ -355,6 +363,13 @@ struct DrmAmdgpuCtxAllocOut
 	_pad:   u32
 end
 assert DrmAmdgpuCtxAllocOut.SIZE == 8
+
+struct DrmAmdgpuCtxStateOut, layout=c
+	flags:        u64
+	hangs:        u32
+	reset_status: u32
+end
+assert DrmAmdgpuCtxStateOut.SIZE == 16
 
 struct DrmAmdgpuBoListIn
 	operation:    u32

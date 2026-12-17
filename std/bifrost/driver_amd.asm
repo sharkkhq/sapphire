@@ -10,7 +10,29 @@ import "types.asm" as bt
 import "core.asm" as core
 import "transport.asm" as xport
 
+// Safe VAPOR fault-injection & recovery state (48 bytes; embedded in AmdState.faults)
+// Never submits corrupt PM4 or invalid GPU VAs to hardware — zero desktop/kernel TDR risk!
+FAULT_ALLOC    = 1 << 0
+FAULT_TEXTURE  = 1 << 1
+FAULT_GFX      = 1 << 2
+FAULT_DRAW     = 1 << 3
+FAULT_SUBMIT   = 1 << 4
+
+struct AmdFaults, layout=c
+	inject_mask:     u32 // +0  FAULT_* bitmask
+	inject_err:      i32 // +4  Status error to return (0 -> default)
+	crash_at_submit: u32 // +8  if nonzero: next submit latches Device.lost=1 in software (0 HW TDR!)
+	faults_hit:      u32 // +12 total injected faults observed
+	recover_count:   u32 // +16 total successful recover() calls
+	submits_seen:    u32 // +20 total submit/submit_batch calls observed
+	last_ctx_flags:  u64 // +24 last AMDGPU_CTX_OP_QUERY_STATE2 flags
+	_pad0:           u64 // +32
+	_pad1:           u64 // +40
+end
+assert AmdFaults.SIZE == 48
+
 if_abi sysv_x64
+	import "../abi/drm.asm" as drm
 	import "../gpu/types.asm" as gt
 	import "../gpu/mem.asm" as gmem
 	import "../gpu/amd/pm4.asm" as apm4
@@ -67,16 +89,18 @@ if_abi sysv_x64
 		bound_vb_stride: u32        // +560      pass-scoped cached VB stride
 		bound_idx_type: u32         // +564      pass-scoped cached index type (0/1/2)
 		has_custom_vp: u32          // +568      1 if bf.viewport() set a custom viewport in pass
-		_pad_vp: u32                // +572
+		pass_export_bo: u32         // +572      GEM BO handle of exportable color[0] for implicit sync
 		cur_vp: gt.GpuViewport      // +576..591 (16B) active pass viewport
 		mmu: pm4v.Pm4MmuTable       // +592..607 (16B) virtual GPU MMU shadow table
+		faults: AmdFaults           // +608..655 (48B) VAPOR fault-injection & recovery telemetry
 	end
-	assert AmdState.SIZE == 608
+	assert AmdState.SIZE == 656
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
 	assert AmdState.pipes_ptr == 472
 	assert AmdState.mmu == 592
+	assert AmdState.faults == 608
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
@@ -119,6 +143,33 @@ end
 // hydro: function export_dmabuf(dev: *bt.Device, slab: *const bt.Slab, out_fd: *i32): i32
 contract export_dmabuf
 	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+// hydro: function faults_ptr(dev: *bt.Device): *AmdFaults
+contract faults_ptr
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function hw_exec_state(dev: *bt.Device): i32
+contract hw_exec_state
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function recover(dev: *bt.Device): i32
+contract recover
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 256
@@ -655,6 +706,12 @@ if_abi sysv_x64
 						r0 = bt.Status.NO_DEVICE
 						goto .done
 					end
+					t0 = mem64[st + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.vram_bytes]
+					movi @t1, 1073741824
+					if t0 >u t1 then
+						t0 = bt.CapFlags.DISCRETE
+						mem32[st + AmdState.is_discrete] = t0:32
+					end
 					goto .opened
 				end
 
@@ -730,13 +787,17 @@ if_abi sysv_x64
 				a1 = st
 				a1 += AmdState.shader_slab
 				invoke gmem.arena_init
-				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
-				if t0:32 >u 0 then
-					a0 = st
-					a0 += AmdState.mmu
-					a1 = mem64[st + AmdState.shader_slab + gt.GpuSlab.gpu_va]
-					a2 = mem64[st + AmdState.shader_slab + gt.GpuSlab.size]
-					invoke pm4v.mmu_map
+				t0:32 = mem32[desc + bt.DeviceDesc.flags]
+				t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+					if t0:32 >u 0 then
+						a0 = st
+						a0 += AmdState.mmu
+						a1 = mem64[st + AmdState.shader_slab + gt.GpuSlab.gpu_va]
+						a2 = mem64[st + AmdState.shader_slab + gt.GpuSlab.size]
+						invoke pm4v.mmu_map
+					end
 				end
 
 				// Populate Device header
@@ -894,6 +955,132 @@ if_abi sysv_x64
 			ret
 		end
 
+	// faults_ptr(dev: *bt.Device) -> *AmdFaults (0 if invalid or not AMD)
+	faults_ptr:
+		do
+			let dev @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = 0
+				ret
+			end
+			t0:32 = mem32[dev + bt.Device.kind]
+			if t0:32 ~= bt.BackendKind.AMD then
+				r0 = 0
+				ret
+			end
+			r0 = mem64[dev + bt.Device.state]
+			if r0 == 0 then
+				ret
+			end
+			r0 += AmdState.faults
+			ret
+		end
+
+	// hw_exec_state(dev: *bt.Device) -> 1 if healthy (qflags == 0), 0 if faulted/reset/VRAMLOST, <0 on ioctl error
+	hw_exec_state:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let dev @ abi.s0, st @ abi.s1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(qflags: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = 0
+				mem64[stack + frame.qflags] = t0
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.qflags
+				invoke amd.ctx_query_state2
+				if r0 ~= 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				t0 = mem64[stack + frame.qflags]
+				mem64[st + AmdState.faults + AmdFaults.last_ctx_flags] = t0
+				if t0 == 0 then
+					r0 = 1
+					goto .done
+				end
+				movi @t1, drm.AMDGPU_CTX_QUERY2_FLAGS_RESET | drm.AMDGPU_CTX_QUERY2_FLAGS_VRAMLOST | drm.AMDGPU_CTX_QUERY2_FLAGS_GUILTY | drm.AMDGPU_CTX_QUERY2_FLAGS_RAS_UE
+				t1 &= t0
+				if t1 ~= 0 then
+					t0 = 1
+					mem32[dev + bt.Device.lost] = t0:32
+				end
+				r0 = 0
+				.done:
+			end
+			ret
+		end
+
+	// recover(dev: *bt.Device) -> Status.OK (clears injected faults, verifies no VRAMLOST, recreates AMDGPU ctx, clears Device.lost)
+	recover:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let dev @ abi.s0, st @ abi.s1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(qflags: u64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = 0
+				mem32[st + AmdState.faults + AmdFaults.inject_mask] = t0:32
+				mem32[st + AmdState.faults + AmdFaults.inject_err] = t0:32
+				mem32[st + AmdState.faults + AmdFaults.crash_at_submit] = t0:32
+				mem64[stack + frame.qflags] = t0
+				a0 = st
+				a0 += AmdState.amd_dev
+				addr_stack @a1, frame.qflags
+				invoke amd.ctx_query_state2
+				if r0 ~= 0 then
+					r0 = bt.Status.IO
+					goto .done
+				end
+				t0 = mem64[stack + frame.qflags]
+				mem64[st + AmdState.faults + AmdFaults.last_ctx_flags] = t0
+				t1 = t0
+				t1 &= drm.AMDGPU_CTX_QUERY2_FLAGS_VRAMLOST
+				if t1 ~= 0 then
+					t0 = 1
+					mem32[dev + bt.Device.lost] = t0:32
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				a0 = st
+				a0 += AmdState.amd_dev
+				invoke amd.recreate_ctx
+				if r0 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0 = 0
+				mem32[st + AmdState.pass_started] = t0:32
+				mem32[st + AmdState.pass_export_bo] = t0:32
+				mem64[st + AmdState.bound_ap] = t0
+				mem32[st + AmdState.has_custom_vp] = t0:32
+				mem32[dev + bt.Device.lost] = t0:32
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.recover_count]
+				t0:32 += 1
+				mem32[st + AmdState.faults + AmdFaults.recover_count] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
 	alloc_slab:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -919,6 +1106,23 @@ if_abi sysv_x64
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_ALLOC
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+					end
 					goto .done
 				end
 
@@ -986,17 +1190,17 @@ if_abi sysv_x64
 					goto .done
 				end
 
-				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
-				if t0:32 >u 0 then
-					a0 = st
-					a0 += AmdState.mmu
-					a1 = mem64[stack + frame.gs + gt.GpuSlab.gpu_va]
-					a2 = mem64[stack + frame.gs + gt.GpuSlab.size]
-					invoke pm4v.mmu_map
-					if r0 ~= pm4v.PM4_OK then
-						t0:32 = mem32[dev + bt.Device.flags]
-						t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
-						if t0:32 ~= 0 then
+				t0:32 = mem32[dev + bt.Device.flags]
+				t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+					if t0:32 >u 0 then
+						a0 = st
+						a0 += AmdState.mmu
+						a1 = mem64[stack + frame.gs + gt.GpuSlab.gpu_va]
+						a2 = mem64[stack + frame.gs + gt.GpuSlab.size]
+						invoke pm4v.mmu_map
+						if r0 ~= pm4v.PM4_OK then
 							a0 = st
 							a0 += AmdState.amd_dev
 							addr_stack @a1, frame.gs
@@ -1030,8 +1234,8 @@ if_abi sysv_x64
 	free_slab:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1
-			let st @ abi.s0, slab @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, locals(gs: gt.GpuSlab), align 16
+			let st @ abi.s0, slab @ abi.s1, dev @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(gs: gt.GpuSlab), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1040,7 +1244,8 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				st = mem64[a0 + bt.Device.state]
+				dev := a0
+				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1065,12 +1270,16 @@ if_abi sysv_x64
 				a0 += AmdState.amd_dev
 				addr_stack @a1, frame.gs
 				invoke amd.slab_free
-				t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
-				if t0:32 >u 0 then
-					a0 = st
-					a0 += AmdState.mmu
-					a1 = mem64[slab + bt.Slab.gpu_va]
-					invoke pm4v.mmu_unmap
+				t0:32 = mem32[dev + bt.Device.flags]
+				t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.cap]
+					if t0:32 >u 0 then
+						a0 = st
+						a0 += AmdState.mmu
+						a1 = mem64[slab + bt.Slab.gpu_va]
+						invoke pm4v.mmu_unmap
+					end
 				end
 				t0 = 0
 				mem64[slab + bt.Slab.gpu_va] = t0
@@ -1132,6 +1341,11 @@ if_abi sysv_x64
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
 					goto .done
 				end
 				t0 = mem64[desc + bt.BufferDesc.size]
@@ -1318,6 +1532,23 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_TEXTURE
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+					end
+					goto .done
+				end
 				t0:32 = mem32[desc + bt.TextureDesc.width]
 				t1:32 = mem32[desc + bt.TextureDesc.height]
 				if t0:32 == 0 then
@@ -1437,11 +1668,23 @@ if_abi sysv_x64
 					t0 <<= 32
 					t0 |= pitch
 					mem64[r0 + bt.ResSlot.aux1] = t0
-					t0 = mem64[desc + bt.TextureDesc.slab]
-					if t0 == 0 then
-						t0:32 = mem32[stack + frame.tmp_slab + bt.Slab.handle]
-						mem64[r0 + bt.ResSlot.aux0] = t0
+					// Pack owned GEM handle (lo32) | exportable BO handle (hi32) into aux0
+					t0 = 0
+					t1 = mem64[stack + frame.slab_p]
+					a2:32 = mem32[t1 + bt.Slab.mem]
+					a3:32 = mem32[desc + bt.TextureDesc.mem]
+					a2:32 |= a3:32
+					a2:32 &= bt.Mem.EXPORT
+					if a2:32 ~= 0 then
+						t0:32 = mem32[t1 + bt.Slab.handle]
+						t0 <<= 32
 					end
+					t1 = mem64[desc + bt.TextureDesc.slab]
+					if t1 == 0 then
+						t1:32 = mem32[stack + frame.tmp_slab + bt.Slab.handle]
+						t0 |= t1
+					end
+					mem64[r0 + bt.ResSlot.aux0] = t0
 				end
 				t0:32 = mem32[st + AmdState.res_tbl + bt.ResTable.alive]
 				mem32[dev + bt.Device.res_alive] = t0:32
@@ -1480,8 +1723,8 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0 = mem64[r0 + bt.ResSlot.aux0]
-				if t0 ~= 0 then
+				t0:32 = mem32[r0 + bt.ResSlot.aux0]
+				if t0:32 ~= 0 then
 					mem32[stack + frame.sl + bt.Slab.handle] = t0:32
 					t0 = mem64[r0 + bt.ResSlot.va]
 					mem64[stack + frame.sl + bt.Slab.gpu_va] = t0
@@ -1531,6 +1774,11 @@ if_abi sysv_x64
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
 					goto .done
 				end
 				t0:32 = mem32[st + AmdState.pipe_next]
@@ -1632,6 +1880,23 @@ if_abi sysv_x64
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_GFX
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+					end
 					goto .done
 				end
 				t0:32 = mem32[st + AmdState.pipe_next]
@@ -1839,6 +2104,11 @@ if_abi sysv_x64
 				mem32[cmd + bt.Cmd.err] = t0:32
 				t0 = bt.CmdState.RECORDING
 				mem32[cmd + bt.Cmd.state] = t0:32
+				t0 = mem64[dev + bt.Device.state]
+				if t0 ~= 0 then
+					r0 = 0
+					mem32[t0 + AmdState.pass_export_bo] = r0:32
+				end
 				r0 = bt.Status.OK
 				.done:
 			end
@@ -1949,8 +2219,31 @@ if_abi sysv_x64
 				end
 				cmd := a0
 				pass := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.RECORDING then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >u 4 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t0:32 == 0 then
+					t1 = mem64[pass + bt.Pass.depth_tex]
+					if t1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = 0
+				mem32[st + AmdState.pass_export_bo] = t0:32
 				rp = st
 				rp += AmdState.cur_pass
 				a0 := rp
@@ -1968,6 +2261,9 @@ if_abi sysv_x64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0 = mem64[r0 + bt.ResSlot.aux0]
+					t0 >>= 32
+					mem32[st + AmdState.pass_export_bo] = t0:32
 					t0 = mem64[r0 + bt.ResSlot.va]
 					mem64[rp + gt.GpuRenderPass.color_gpu_va] = t0
 					t0:32 = mem32[r0 + bt.ResSlot.w]
@@ -2122,8 +2418,39 @@ if_abi sysv_x64
 				end
 				cmd := a0
 				desc := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[desc + bt.Draw.vb_va]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.Draw.count]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_DRAW
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.TIMEOUT
+					end
+					goto .done
+				end
 				rp = st
 				rp += AmdState.cur_pass
 
@@ -2560,6 +2887,11 @@ if_abi sysv_x64
 					goto .done
 				end
 				cmd := a0
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_load
@@ -2828,6 +3160,38 @@ if_abi sysv_x64
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.submits_seen]
+				t0:32 += 1
+				mem32[st + AmdState.faults + AmdFaults.submits_seen] = t0:32
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.crash_at_submit]
+				if t0:32 ~= 0 then
+					t0 = 0
+					mem32[st + AmdState.faults + AmdFaults.crash_at_submit] = t0:32
+					t0 = 1
+					mem32[dev + bt.Device.lost] = t0:32
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_SUBMIT
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.TIMEOUT
+					end
+					goto .done
+				end
 				t0:32 = mem32[cmd + bt.Cmd.state]
 				if t0:32 ~= bt.CmdState.FINISHED then
 					r0 = bt.Status.INVALID
@@ -2899,6 +3263,11 @@ if_abi sysv_x64
 				addr_stack @a1, frame.cb
 				a2:32 = q:32
 				a3 = 0
+				if q:32 == bt.Queue.GFX then
+					a3:32 = mem32[st + AmdState.pass_export_bo]
+					t0 = 0
+					mem32[st + AmdState.pass_export_bo] = t0:32
+				end
 				addr_stack @a4, frame.gf
 				invoke amd.submit_queue
 				if r0 ~= 0 then
@@ -2946,6 +3315,38 @@ if_abi sysv_x64
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[dev + bt.Device.lost]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.submits_seen]
+				t0:32 += 1
+				mem32[st + AmdState.faults + AmdFaults.submits_seen] = t0:32
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.crash_at_submit]
+				if t0:32 ~= 0 then
+					t0 = 0
+					mem32[st + AmdState.faults + AmdFaults.crash_at_submit] = t0:32
+					t0 = 1
+					mem32[dev + bt.Device.lost] = t0:32
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
+				t0:32 &= FAULT_SUBMIT
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.faults + AmdFaults.faults_hit]
+					t0:32 += 1
+					mem32[st + AmdState.faults + AmdFaults.faults_hit] = t0:32
+					r0 = smem32[st + AmdState.faults + AmdFaults.inject_err]
+					if r0 == 0 then
+						r0 = bt.Status.TIMEOUT
+					end
 					goto .done
 				end
 
@@ -3211,6 +3612,27 @@ else
 		end
 
 	export_dmabuf:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	faults_ptr:
+		do
+			let r0 @ abi.ret0
+			r0 = 0
+			ret
+		end
+
+	hw_exec_state:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	recover:
 		do
 			let r0 @ abi.ret0
 			r0 = bt.Status.UNSUPPORTED

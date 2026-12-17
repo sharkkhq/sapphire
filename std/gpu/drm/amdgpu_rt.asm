@@ -138,6 +138,22 @@ if_arch x86_64
 		stack_net 0
 	end
 
+	contract ctx_query_state2
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract recreate_ctx
+		inputs    rdi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
 	// ============================================================================
 	// Implementation
 	// ============================================================================
@@ -1020,6 +1036,134 @@ if_arch x86_64
 	poll_cs:
 		xor r8d, r8d                    // timeout = 0 (non-blocking)
 		jmp wait_cs
+
+		// ctx_query_state2(rdi=AmdgpuDevice*, rsi=u64* out_flags) -> rax=GPU_OK / -err
+		// Queries AMDGPU context reset/VRAM-loss/RAS state via AMDGPU_CTX_OP_QUERY_STATE2,
+		// falling back to AMDGPU_CTX_OP_QUERY_STATE (op=3) on -EINVAL.
+	ctx_query_state2:
+		frame save rbx, r12, locals(ctx_req: drm.DrmAmdgpuCtxIn), align 16
+			test rdi, rdi
+			jz .err_inv
+			test rsi, rsi
+			jz .err_inv
+			cmp qword [rdi + AmdgpuDevice.fd], 0
+			jl .err_inv
+			mov eax, [rdi + AmdgpuDevice.ctx_id]
+			test eax, eax
+			jz .err_inv
+			mov rbx, rdi
+			mov r12, rsi
+
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_QUERY_STATE2
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.flags], 0
+			mov [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.ctx_id], eax
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], 0
+			mov rdi, [rbx + AmdgpuDevice.fd]
+			mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+			lea rdx, [rsp + frame.ctx_req]
+			call linux.ioctl
+			test rax, rax
+			jns .ok_q2
+			cmp rax, -sys.EINVAL
+			jne .err_io
+
+			// Fallback to legacy AMDGPU_CTX_OP_QUERY_STATE (op=3)
+			mov eax, [rbx + AmdgpuDevice.ctx_id]
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_QUERY_STATE
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.flags], 0
+			mov [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.ctx_id], eax
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], 0
+			mov rdi, [rbx + AmdgpuDevice.fd]
+			mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+			lea rdx, [rsp + frame.ctx_req]
+			call linux.ioctl
+			test rax, rax
+			js .err_io
+			xor ecx, ecx
+			mov eax, [rsp + frame.ctx_req + drm.DrmAmdgpuCtxStateOut.reset_status]
+			test eax, eax
+			jz .store_q1
+			mov ecx, drm.AMDGPU_CTX_QUERY2_FLAGS_RESET
+		.store_q1:
+			mov [r12], rcx
+			xor eax, eax
+			jmp .done
+
+		.ok_q2:
+			mov rax, [rsp + frame.ctx_req + drm.DrmAmdgpuCtxStateOut.flags]
+			mov [r12], rax
+			xor eax, eax
+			jmp .done
+		.err_io:
+			mov rax, gt.GPU_ERR_IO
+			jmp .done
+		.err_inv:
+			mov rax, gt.GPU_ERR_INVALID
+		.done:
+		end
+		ret
+
+		// recreate_ctx(rdi=AmdgpuDevice*) -> rax=GPU_OK / -err
+		// Frees old AMDGPU context (ignoring errors), allocates a fresh context on existing fd, resets last_seq=0.
+	recreate_ctx:
+		frame save rbx, locals(ctx_req: drm.DrmAmdgpuCtxIn), align 16
+			test rdi, rdi
+			jz .err_inv
+			cmp qword [rdi + AmdgpuDevice.fd], 0
+			jl .err_inv
+			mov rbx, rdi
+
+			// Free old ctx_id if present (ignore errors from faulted/reset context)
+			mov eax, [rbx + AmdgpuDevice.ctx_id]
+			test eax, eax
+			jz .alloc_new
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_FREE_CTX
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.flags], 0
+			mov [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.ctx_id], eax
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], 0
+			mov rdi, [rbx + AmdgpuDevice.fd]
+			mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+			lea rdx, [rsp + frame.ctx_req]
+			call linux.ioctl
+			mov dword [rbx + AmdgpuDevice.ctx_id], 0
+
+		.alloc_new:
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_ALLOC_CTX
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.flags], 0
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.ctx_id], 0
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], drm.AMDGPU_CTX_PRIORITY_LOW
+			mov rdi, [rbx + AmdgpuDevice.fd]
+			mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+			lea rdx, [rsp + frame.ctx_req]
+			call linux.ioctl
+			test rax, rax
+			jns .ctx_ok
+
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_ALLOC_CTX
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.flags], 0
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.ctx_id], 0
+			mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], drm.AMDGPU_CTX_PRIORITY_NORMAL
+			mov rdi, [rbx + AmdgpuDevice.fd]
+			mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+			lea rdx, [rsp + frame.ctx_req]
+			call linux.ioctl
+			test rax, rax
+			js .err_io
+
+		.ctx_ok:
+			mov eax, [rsp + frame.ctx_req + drm.DrmAmdgpuCtxAllocOut.ctx_id]
+			mov [rbx + AmdgpuDevice.ctx_id], eax
+			mov qword [rbx + AmdgpuDevice.last_seq], 0
+			xor eax, eax
+			jmp .done
+		.err_io:
+			mov rax, gt.GPU_ERR_IO
+			jmp .done
+		.err_inv:
+			mov rax, gt.GPU_ERR_INVALID
+		.done:
+		end
+		ret
 
 	end
 end
