@@ -1081,6 +1081,7 @@ align 16
 k_tex_fs: emit sh.standard_tex_fs as cpu
 end
 
+emit smem.text
 emit lnx.text
 emit osproc.text
 emit fmt.text
@@ -1361,6 +1362,7 @@ k_tex_vs: emit sh.standard_tex_vs as amd_rdna2
 align 256
 k_tex_fs: emit sh.standard_tex_fs as amd_rdna2
 
+emit smem.text
 emit lnx.text
 emit osproc.text
 emit fmt.text

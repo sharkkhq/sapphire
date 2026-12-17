@@ -10,13 +10,12 @@
 //   emit ergo.debug  (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
 //   emit ergo.assets (6-ABI sans-IO GLB 2.0 & Wavefront OBJ loaders, procedural geometry & mipmaps)
 //   emit ergo.pack      (ergo_pack.text — SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL loader)
-//   emit ergo.pack_deps (Transitive Layer-1 format & codec deps for ergo.pack: mem/crc32c/blake3/lz4/zstd/spk/sidx/tex/mex)
+//   emit ergo.pack_deps (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/spk/sidx/tex/mex; emit std/mem.asm once in host)
 // Note: Built-in GPU/CPU shaders live in `std/bifrost/shaders.asm` and `std/bifrost/ui2d_shaders.asm`
 //       and lower via `emit sh.<name> as <target>` / `emit uish.<name> as <target>`.
 
 module_version 1, 0, 0
 
-import "../mem.asm" as smem
 import "../hash/crc32c.asm" as crc32c
 import "../crypto/blake3.asm" as blake3
 import "../compress/lz4.asm" as lz4
@@ -218,7 +217,6 @@ region assets, align=16
 end
 
 region pack_deps, align=16
-	emit smem.text
 	emit crc32c.rodata
 	emit crc32c.text
 	emit blake3.text
