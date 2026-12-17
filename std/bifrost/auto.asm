@@ -49,12 +49,14 @@ region text, align=16
 
 // _try_open_kind(dev: arg0, desc: arg1, kind: arg2) -> Status.OK / -err
 // Carves persistent 256B DriverOps at desc.mem[0..256) and opens the matching driver.
+// Enforces DeviceFlags.REQUIRE_GFX and DeviceFlags.REQUIRE_MRT post-open so compute-only
+// or single-MRT adapters fall through cleanly to the next eligible backend.
 _try_open_kind:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let dev @ abi.s0, desc @ abi.s1, kind @ abi.s2, ops_p @ abi.s3
-		let t0 @ abi.t0, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dcopy: bt.DeviceDesc), align 16
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dcopy: bt.DeviceDesc, ctmp: bt.Caps), align 16
 			dev := a0
 			desc := a1
 			kind:32 = a2:32
@@ -64,22 +66,22 @@ _try_open_kind:
 				a0 := dev
 				a1 := desc
 				invoke intel_drv.open_device
-				goto .done
+				goto .check_req
 			elseif kind:32 == bt.BackendKind.NVIDIA then
 				a0 := dev
 				a1 := desc
 				invoke nv_drv.open_device
-				goto .done
+				goto .check_req
 			elseif kind:32 == bt.BackendKind.ADRENO then
 				a0 := dev
 				a1 := desc
 				invoke adreno_drv.open_device
-				goto .done
+				goto .check_req
 			elseif kind:32 == bt.BackendKind.METAL then
 				a0 := dev
 				a1 := desc
 				invoke metal_drv.open_device
-				goto .done
+				goto .check_req
 			end
 
 			t0 = mem64[desc + bt.DeviceDesc.mem]
@@ -127,6 +129,68 @@ _try_open_kind:
 			a0 := dev
 			a2 := ops_p
 			invoke core.open_ops
+
+			.check_req:
+			if r0 ~= bt.Status.OK then
+				goto .done
+			end
+			t0:32 = mem32[desc + bt.DeviceDesc.flags]
+			t1:32 = t0:32
+			t1:32 &= bt.DeviceFlags.REQUIRE_GFX | bt.DeviceFlags.REQUIRE_MRT
+			if t1:32 == 0 then
+				r0 = bt.Status.OK
+				goto .done
+			end
+			ops_p = mem64[dev + bt.Device.ops]
+			if ops_p == 0 then
+				goto .reject
+			end
+			t1:32 = t0:32
+			t1:32 &= bt.DeviceFlags.REQUIRE_GFX
+			if t1:32 ~= 0 then
+				t1 = mem64[ops_p + bt.DriverOps.new_gfx]
+				if t1 == 0 then
+					goto .reject
+				end
+				t1 = mem64[ops_p + bt.DriverOps.draw]
+				if t1 == 0 then
+					goto .reject
+				end
+			end
+			addr_stack @a0, frame.ctmp
+			a1 = bt.Caps.SIZE
+			invoke core._zero
+			a0 := dev
+			addr_stack @a1, frame.ctmp
+			invoke core.caps
+			if r0 ~= bt.Status.OK then
+				goto .reject
+			end
+			t0:32 = mem32[desc + bt.DeviceDesc.flags]
+			t1:32 = t0:32
+			t1:32 &= bt.DeviceFlags.REQUIRE_GFX
+			if t1:32 ~= 0 then
+				t1:32 = mem32[stack + frame.ctmp + bt.Caps.flags]
+				t1:32 &= bt.CapFlags.GFX
+				if t1:32 == 0 then
+					goto .reject
+				end
+			end
+			t1:32 = t0:32
+			t1:32 &= bt.DeviceFlags.REQUIRE_MRT
+			if t1:32 ~= 0 then
+				t1:32 = mem32[stack + frame.ctmp + bt.Caps.max_mrts]
+				if t1:32 <u 2 then
+					goto .reject
+				end
+			end
+			r0 = bt.Status.OK
+			goto .done
+
+			.reject:
+			a0 := dev
+			invoke core.close
+			r0 = bt.Status.UNSUPPORTED
 			.done:
 		end
 		ret
@@ -224,4 +288,20 @@ region core, align=16
 	emit metal_drv.core
 	emit cpu_drv.core
 	emit text
+end
+
+// Composable Win64 PE64 import regions (0 bytes on non-Win64)
+region pe_iat, align=8
+	emit cpu_drv.pe_iat
+	emit adreno_drv.pe_iat
+end
+
+region pe_idt, align=4
+	emit cpu_drv.pe_idt
+	emit adreno_drv.pe_idt
+end
+
+region pe_rdata, align=8
+	emit cpu_drv.pe_rdata
+	emit adreno_drv.pe_rdata
 end

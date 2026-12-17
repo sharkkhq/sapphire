@@ -10,7 +10,6 @@ import "core.asm" as core
 import "driver_gpu_ops.asm" as br
 
 if_abi linux
-	import "../gpu/mem.asm" as gmem
 	import "../gpu/intel/mi_regs.asm" as mi
 	import "../gpu/intel/cmd.asm" as icmd
 	import "../gpu/intel/compute.asm" as ics
@@ -95,6 +94,14 @@ if_abi linux
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 512
+		stack_net 0
+	end
+
+	contract _intel_arena_bump
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg2, abi.t0, abi.t1, flags
+		stack_max 0
 		stack_net 0
 	end
 
@@ -485,6 +492,39 @@ if_abi linux
 			ret
 		end
 
+	_intel_arena_bump:
+		do
+			let ar @ abi.arg0, sz @ abi.arg1, aln @ abi.arg2, out @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			t0 = mem64[ar + gt.GpuArena.cursor]
+			t1 := aln
+			t1 -= 1
+			t0 += t1
+			t1 = ~t1
+			t0 &= t1
+			t1 := t0
+			t1 += sz
+			aln = mem64[ar + gt.GpuArena.size]
+			if t1 >u aln then
+				r0 = -1
+				ret
+			end
+			mem64[ar + gt.GpuArena.cursor] = t1
+			aln = mem64[ar + gt.GpuArena.high_water]
+			if t1 >u aln then
+				mem64[ar + gt.GpuArena.high_water] = t1
+			end
+			t1 = mem64[ar + gt.GpuArena.slab_gpu_va]
+			t1 += t0
+			mem64[out + gt.GpuBuffer.gpu_va] = t1
+			t1 = mem64[ar + gt.GpuArena.slab_cpu_va]
+			t1 += t0
+			mem64[out + gt.GpuBuffer.cpu_va] = t1
+			mem64[out + gt.GpuBuffer.size] = sz
+			r0 = 0
+			ret
+		end
+
 	_intel_new_gfx:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -550,9 +590,8 @@ if_abi linux
 				a0 += br.BridgeState.shader_arena
 				a1 := t1
 				a2 = 64
-				a3 = gt.GPU_MEM_SHADER_CODE
-				addr_stack @a4, frame.vbuf
-				invoke gmem.arena_alloc
+				addr_stack @a3, frame.vbuf
+				invoke _intel_arena_bump
 				if r0 ~= 0 then
 					r0 = bt.Status.OOM
 					goto .done
@@ -582,9 +621,8 @@ if_abi linux
 							a0 += br.BridgeState.shader_arena
 							a1 := t1
 							a2 = 64
-							a3 = gt.GPU_MEM_SHADER_CODE
-							addr_stack @a4, frame.fbuf
-							invoke gmem.arena_alloc
+							addr_stack @a3, frame.fbuf
+							invoke _intel_arena_bump
 							if r0 ~= 0 then
 								r0 = bt.Status.OOM
 								goto .done
@@ -1247,7 +1285,6 @@ end
 
 region core, align=16
 if_abi linux
-	emit gmem.text
 	emit icmd.text
 	emit ics.text
 	emit igfx.text
