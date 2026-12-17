@@ -105,8 +105,8 @@ export function check_darwin(): u64
 end
 EOF
 "$HYDRO_HOST" compile -t darwin_a64 -I "$TMP" "$TMP/darwin_pred.hydro" -o "$TMP/darwin_pred_out.asm"
-grep -qE 't0 = 64|t0 <<= 6' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
-grep -q 't0 = 1' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_abi darwin/darwin_a64"; exit 1; }
+grep -qE 'r0 = 6411|t0 = 6411|t0 = 64|t0 <<= 6' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
+grep -qE 'r0 = 6411|t0 = 6411|t0 = 1' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_abi darwin/darwin_a64"; exit 1; }
 echo "  PASS: -t darwin_a64 evaluates if_arch aarch64=1, x86=0 and if_abi darwin/darwin_a64=1, linux=0"
 
 # Append trailing byte to a copy of hydro_x64 (simulating codesign / host binary diff)
@@ -168,15 +168,27 @@ export struct BigRec
 end
 
 export function helper3(x: u64, y: u64, z: u64): u64
-	return x + y * 3 + z
+	local acc: u64 = x + y * 3
+	if acc == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return acc + z
 end
 
 export function foo4(a: u64, b: u64, c: u64, d: u64): u64
-	return a + b + c + d
+	local s: u64 = a + b + c
+	if s == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return s + d
 end
 
 export function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
-	return a + b + c + d + e
+	local s: u64 = a + b + c + d
+	if s == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return s + e
 end
 
 // Regression: div/mod in arg3 must not clobber a2 (rdx on sysv_x64);

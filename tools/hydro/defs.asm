@@ -161,6 +161,8 @@ struct State, layout=c
     flow_init_cap:   u64
     flow_term:       u64
     allow_ret2:      u64
+    cur_fn_n_fprom:  u64
+    src_base_ptr:    u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
