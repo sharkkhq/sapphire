@@ -9,11 +9,25 @@
 //   emit ergo.anim   (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS)
 //   emit ergo.debug  (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
 //   emit ergo.assets (6-ABI sans-IO GLB 2.0 & Wavefront OBJ loaders, procedural geometry & mipmaps)
+//   emit ergo.pack      (ergo_pack.text — SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL loader)
+//   emit ergo.pack_deps (Transitive Layer-1 format & codec deps for ergo.pack: mem/crc32c/blake3/lz4/zstd/spk/sidx/tex/mex)
 // Note: Built-in GPU/CPU shaders live in `std/bifrost/shaders.asm` and `std/bifrost/ui2d_shaders.asm`
 //       and lower via `emit sh.<name> as <target>` / `emit uish.<name> as <target>`.
 
 module_version 1, 0, 0
 
+import "../mem.asm" as smem
+import "../hash/crc32c.asm" as crc32c
+import "../crypto/blake3.asm" as blake3
+import "../compress/lz4.asm" as lz4
+import "../compress/zstd.asm" as zstd
+import "../storage/spk.asm" as spk
+import "../storage/sidx.asm" as sidx
+import "../gfx/tex.asm" as tex
+import "../gfx/tex_codec.asm" as tcodec
+import "../gfx/mex.asm" as mex
+import "../gfx/mex_mat.asm" as mmat
+import "../gfx/mex_filter.asm" as mflt
 import "../parse.asm" as prs
 import "../json.asm" as json
 import "scene.asm" as sc
@@ -22,6 +36,7 @@ import "ergo_post.asm" as post
 import "ergo_anim.asm" as anim
 import "ergo_debug.asm" as dbg
 import "ergo_assets.asm" as ast
+import "ergo_pack.asm" as pack
 
 // ---- Zero-Byte Re-Exports: Core Scene, Camera, Renderer & PsoCache ----
 alias sqrt_f32                 = sc.sqrt_f32
@@ -159,6 +174,18 @@ alias glb_load_scene           = ast.glb_load_scene
 alias tex_gen_checkerboard     = ast.tex_gen_checkerboard
 alias tex_gen_mip_rgba8        = ast.tex_gen_mip_rgba8
 
+// ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL Loader ----
+alias pack_open_single         = pack.pack_open_single
+alias pack_open_single_ex      = pack.pack_open_single_ex
+alias pack_open_sidx           = pack.pack_open_sidx
+alias pack_find_path           = pack.pack_find_path
+alias pack_find_blake3         = pack.pack_find_blake3
+alias pack_slice_or_read       = pack.pack_slice_or_read
+alias tex_load_memory          = pack.tex_load_memory
+alias pack_load_tex            = pack.pack_load_tex
+alias mex_load_geometry        = pack.mex_load_geometry
+alias mex_load_scene           = pack.mex_load_scene
+
 // ---- Pay-Only-For-What-You-Emit Composable Regions ----
 
 region core, align=16
@@ -188,4 +215,24 @@ region assets, align=16
 	emit json.text_fp
 	emit ast.rodata
 	emit ast.text
+end
+
+region pack_deps, align=16
+	emit smem.text
+	emit crc32c.rodata
+	emit crc32c.text
+	emit blake3.text
+	emit lz4.text
+	emit zstd.text
+	emit spk.text
+	emit sidx.text
+	emit tex.text
+	emit tcodec.text
+	emit mex.text
+	emit mmat.text
+	emit mflt.text
+end
+
+region pack, align=16
+	emit pack.text
 end
