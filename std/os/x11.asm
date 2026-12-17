@@ -60,7 +60,9 @@ struct X11Window
 	scale_q8:                u32            // +180 HiDPI scale Q24.8 (256=1.0x)
 	last_mx:                 i32            // +184 last client mouse X
 	last_my:                 i32            // +188 last client mouse Y
-	_pad_hdr:                u8[64]         // +192..255 reserved header padding
+	cursor_font:             u32            // +192 opened "cursor" Font XID (0 if none)
+	active_cursor:           u32            // +196 active GlyphCursor XID (0 if none)
+	_pad_hdr:                u8[56]         // +200..255 reserved header padding
 	ev_fifo:                 u8[1536]       // +256..1791 64-entry wl.InputEvent FIFO (64 * 24B)
 	strip_buf:               u8[X11_STRIP_BUF_BYTES] // +1792..16479
 end
@@ -569,35 +571,35 @@ _x11_dispatch_ev:
 					a5 = mem32[ev + 4]          // time
 					a5 <<= 32
 					a5 |= t0
-					// Wheel buttons 4/5/6/7 -> WIN_EV_SCROLL on press ONLY
+					// Wheel buttons 4/5/6/7 -> WIN_EV_SCROLL (120-unit detents, aux=1) on press ONLY
 					match a3
 						when 4 then
 							a0 = win
 							a1 = wl.WIN_EV_SCROLL
 							a2 = 0
-							a3 = -256
-							a4 = 0
+							a3 = -120
+							a4 = 1
 							invoke _x11_push_ev
 						when 5 then
 							a0 = win
 							a1 = wl.WIN_EV_SCROLL
 							a2 = 0
-							a3 = 256
-							a4 = 0
+							a3 = 120
+							a4 = 1
 							invoke _x11_push_ev
 						when 6 then
 							a0 = win
 							a1 = wl.WIN_EV_SCROLL
 							a2 = wl.WL_POINTER_AXIS_HORIZONTAL
-							a3 = -256
-							a4 = 0
+							a3 = -120
+							a4 = 1
 							invoke _x11_push_ev
 						when 7 then
 							a0 = win
 							a1 = wl.WIN_EV_SCROLL
 							a2 = wl.WL_POINTER_AXIS_HORIZONTAL
-							a3 = 256
-							a4 = 0
+							a3 = 120
+							a4 = 1
 							invoke _x11_push_ev
 						else
 							// Save root_x, root_y, button for _NET_WM_MOVERESIZE
@@ -2601,8 +2603,158 @@ op:
 						a1:32 += 1
 					end
 					goto .send_tx
+				when wl.WIN_OP_SET_CURSOR then
+					a2 = 0
+					if op_arg0:32 == 0 then
+						goto .x11_cur_reset
+					end
+					if op_arg0:32 == wl.WP_CURSOR_SHAPE_DEFAULT then
+						.x11_cur_reset:
+						t0 = x11p.X11_REQ_CHANGE_WINDOW_ATTRIBUTES
+						mem8[tx + 0] = t0:32
+						t0 = 0
+						mem8[tx + 1] = t0:32
+						t0 = 4
+						mem16[tx + 2] = t0:32
+						t0 = mem32[win + X11Window.wid]
+						mem32[tx + 4] = t0:32
+						movi @t0, x11p.X11_CW_CURSOR
+						mem32[tx + 8] = t0:32
+						t0 = 0
+						mem32[tx + 12] = t0:32
+						a2 = 16
+						t0 = mem32[win + X11Window.active_cursor]
+						if t0:32 ~= 0 then
+							t1 = 95                             // FreeCursor
+							mem8[tx + 16] = t1:32
+							t1 = 0
+							mem8[tx + 17] = t1:32
+							t1 = 2
+							mem16[tx + 18] = t1:32
+							mem32[tx + 20] = t0:32
+							t1 = 0
+							mem32[win + X11Window.active_cursor] = t1:32
+							a2 = 24
+						end
+						goto .send_tx
+					end
+					// Map WP_CURSOR_SHAPE_* to standard X11 cursorfont.h glyph index
+					a3 = 68                                     // XC_left_ptr
+					op_arg0:32 = op_arg0:32
+					match op_arg0
+						when wl.WP_CURSOR_SHAPE_HELP then
+							a3 = 92                             // XC_question_arrow
+						when wl.WP_CURSOR_SHAPE_POINTER, wl.WP_CURSOR_SHAPE_ALIAS then
+							a3 = 60                             // XC_hand2
+						when wl.WP_CURSOR_SHAPE_PROGRESS, wl.WP_CURSOR_SHAPE_WAIT then
+							a3 = 150                            // XC_watch
+						when wl.WP_CURSOR_SHAPE_CELL, wl.WP_CURSOR_SHAPE_COPY, wl.WP_CURSOR_SHAPE_ZOOM_IN then
+							a3 = 90                             // XC_plus
+						when wl.WP_CURSOR_SHAPE_CROSSHAIR, wl.WP_CURSOR_SHAPE_ZOOM_OUT then
+							a3 = 34                             // XC_crosshair
+						when wl.WP_CURSOR_SHAPE_TEXT, wl.WP_CURSOR_SHAPE_VERTICAL_TEXT then
+							a3 = 152                            // XC_xterm
+						when wl.WP_CURSOR_SHAPE_MOVE, wl.WP_CURSOR_SHAPE_GRABBING, wl.WP_CURSOR_SHAPE_ALL_SCROLL then
+							a3 = 52                             // XC_fleur
+						when wl.WP_CURSOR_SHAPE_NO_DROP, wl.WP_CURSOR_SHAPE_NOT_ALLOWED then
+							a3 = 0                              // XC_X_cursor
+						when wl.WP_CURSOR_SHAPE_GRAB then
+							a3 = 58                             // XC_hand1
+						when wl.WP_CURSOR_SHAPE_EW_RESIZE, wl.WP_CURSOR_SHAPE_COL_RESIZE then
+							a3 = 108                            // XC_sb_h_double_arrow
+						when wl.WP_CURSOR_SHAPE_NS_RESIZE, wl.WP_CURSOR_SHAPE_ROW_RESIZE then
+							a3 = 116                            // XC_sb_v_double_arrow
+						when wl.WP_CURSOR_SHAPE_NESW_RESIZE then
+							a3 = 136                            // XC_top_right_corner
+						when wl.WP_CURSOR_SHAPE_NWSE_RESIZE then
+							a3 = 134                            // XC_top_left_corner
+					end
+					// Lazy OpenFont("cursor") once per connection
+					t0 = mem32[win + X11Window.cursor_font]
+					if t0:32 == 0 then
+						t0 = mem32[win + X11Window.wid]
+						t0:32 += 3
+						mem32[win + X11Window.cursor_font] = t0:32
+						a0 = tx
+						a0 += a2
+						t1 = 45                                 // OpenFont
+						mem8[a0 + 0] = t1:32
+						t1 = 0
+						mem8[a0 + 1] = t1:32
+						t1 = 5
+						mem16[a0 + 2] = t1:32
+						mem32[a0 + 4] = t0:32                   // fid
+						t1 = 6
+						mem16[a0 + 8] = t1:32                   // name_len = 6 ("cursor")
+						t1 = 0
+						mem16[a0 + 10] = t1:32
+						movi @t1, 0x73727563                    // "curs"
+						mem32[a0 + 12] = t1:32
+						movi @t1, 0x0000726f                    // "or\0\0"
+						mem32[a0 + 16] = t1:32
+						a2 += 20
+					end
+					// Free previous custom glyph cursor if active
+					t0 = mem32[win + X11Window.active_cursor]
+					if t0:32 ~= 0 then
+						a0 = tx
+						a0 += a2
+						t1 = 95                                 // FreeCursor
+						mem8[a0 + 0] = t1:32
+						t1 = 0
+						mem8[a0 + 1] = t1:32
+						t1 = 2
+						mem16[a0 + 2] = t1:32
+						mem32[a0 + 4] = t0:32
+						a2 += 8
+					end
+					// CreateGlyphCursor (opcode 94, 8 dwords = 32B)
+					a1 = mem32[win + X11Window.wid]
+					a1:32 += 4
+					mem32[win + X11Window.active_cursor] = a1:32
+					a0 = tx
+					a0 += a2
+					t1 = 94                                     // CreateGlyphCursor
+					mem8[a0 + 0] = t1:32
+					t1 = 0
+					mem8[a0 + 1] = t1:32
+					t1 = 8
+					mem16[a0 + 2] = t1:32
+					mem32[a0 + 4] = a1:32                       // cid
+					t0 = mem32[win + X11Window.cursor_font]
+					mem32[a0 + 8] = t0:32                       // source_font
+					mem32[a0 + 12] = t0:32                      // mask_font
+					mem16[a0 + 16] = a3:32                      // source_char
+					t1:32 = a3:32
+					t1:32 += 1
+					mem16[a0 + 18] = t1:32                      // mask_char
+					t1 = 0
+					mem16[a0 + 20] = t1:32                      // fore_red
+					mem16[a0 + 22] = t1:32                      // fore_green
+					mem16[a0 + 24] = t1:32                      // fore_blue
+					movi @t1, 0xFFFF
+					mem16[a0 + 26] = t1:32                      // back_red
+					mem16[a0 + 28] = t1:32                      // back_green
+					mem16[a0 + 30] = t1:32                      // back_blue
+					a2 += 32
+					// ChangeWindowAttributes(wid, CWCursor, cid) (16B)
+					a0 = tx
+					a0 += a2
+					t1 = x11p.X11_REQ_CHANGE_WINDOW_ATTRIBUTES
+					mem8[a0 + 0] = t1:32
+					t1 = 0
+					mem8[a0 + 1] = t1:32
+					t1 = 4
+					mem16[a0 + 2] = t1:32
+					t1 = mem32[win + X11Window.wid]
+					mem32[a0 + 4] = t1:32
+					movi @t1, x11p.X11_CW_CURSOR
+					mem32[a0 + 8] = t1:32
+					mem32[a0 + 12] = a1:32
+					a2 += 16
+					goto .send_tx
 				else
-					// SET_CURSOR, SET_MIN_SIZE, ACK_CONFIGURE -> 0
+					// SET_MIN_SIZE, ACK_CONFIGURE -> 0
 					rv = 0
 					goto .done
 			end

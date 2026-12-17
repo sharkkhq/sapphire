@@ -118,6 +118,7 @@ WL_F_HAS_BLUR   = 1 << 11
 WL_F_HAS_FRAC   = 1 << 12
 WL_F_HAS_PCONST = 1 << 13
 WL_F_HAS_RELPTR = 1 << 14
+WL_F_AXIS120    = 1 << 15
 
 WL_STATE_TL_MASK = wl.WIN_STATE_ACTIVATED | wl.WIN_STATE_MAXIMIZED | wl.WIN_STATE_FULLSCREEN | wl.WIN_STATE_RESIZING | wl.WIN_STATE_TILED_L | wl.WIN_STATE_TILED_R | wl.WIN_STATE_TILED_T | wl.WIN_STATE_TILED_B
 
@@ -730,8 +731,8 @@ dispatch_one:
 											invoke mem.eq
 											if rv ~= 0 then
 												mem32[win + WlWindow.seat_name] = u2:32
-												if u3:32 >u 5 then
-													u3 = 5
+												if u3:32 >u 8 then
+													u3 = 8
 												end
 												mem32[win + WlWindow.seat_ver] = u3:32
 												t0 = mem32[win + WlWindow.flags]
@@ -1491,22 +1492,54 @@ dispatch_one:
 
 								when wl.WL_POINTER_EV_AXIS then
 									if a2:32 >=u 20 then
+										t0 = mem32[win + WlWindow.flags]
+										t0:32 &= WL_F_AXIS120
+										if t0:32 == 0 then
+											a0 = wl.WIN_EV_SCROLL
+											mem32[stack + frame.tx + wl.InputEvent.type] = a0:32
+											t0 = mem32[msg + 12]    // axis
+											mem32[stack + frame.tx + wl.InputEvent.code] = t0:32
+											t0 = mem32[msg + 16]    // value (24.8 fixed)
+											mem32[stack + frame.tx + wl.InputEvent.val] = t0:32
+											a0 = 0                  // aux=0 -> legacy 24.8 fixed
+											mem32[stack + frame.tx + wl.InputEvent.aux] = a0:32
+											a0 = mem32[win + WlWindow.kbd_mods]
+											mem32[stack + frame.tx + wl.InputEvent.mods] = a0:32
+											a0 = mem32[msg + 8]     // time
+											mem32[stack + frame.tx + wl.InputEvent.time] = a0:32
+											a0 = win
+											addr_stack @a1, frame.tx
+											invoke push_ev
+										end
+									end
+
+								when wl.WL_POINTER_EV_AXIS_VALUE120 then
+									if a2:32 >=u 16 then
+										t0 = mem32[win + WlWindow.flags]
+										t0:32 |= WL_F_AXIS120
+										mem32[win + WlWindow.flags] = t0:32
 										a0 = wl.WIN_EV_SCROLL
 										mem32[stack + frame.tx + wl.InputEvent.type] = a0:32
-										t0 = mem32[msg + 12]        // axis
+										t0 = mem32[msg + 8]         // axis
 										mem32[stack + frame.tx + wl.InputEvent.code] = t0:32
-										t0 = mem32[msg + 16]        // value (24.8 fixed)
+										t0 = mem32[msg + 12]        // value120 (signed, 120 = 1 detent)
 										mem32[stack + frame.tx + wl.InputEvent.val] = t0:32
-										a0 = 0
+										a0 = 1                      // aux=1 -> already in 120-units
 										mem32[stack + frame.tx + wl.InputEvent.aux] = a0:32
 										a0 = mem32[win + WlWindow.kbd_mods]
 										mem32[stack + frame.tx + wl.InputEvent.mods] = a0:32
-										a0 = mem32[msg + 8]         // time
+										a0 = 0
 										mem32[stack + frame.tx + wl.InputEvent.time] = a0:32
 										a0 = win
 										addr_stack @a1, frame.tx
 										invoke push_ev
 									end
+
+								when wl.WL_POINTER_EV_FRAME then
+									t0 = mem32[win + WlWindow.flags]
+									movi @t1, 0xffffffff ^ WL_F_AXIS120
+									t0:32 &= t1:32
+									mem32[win + WlWindow.flags] = t0:32
 							end
 							rv = 0
 							goto .done

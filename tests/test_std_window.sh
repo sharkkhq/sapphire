@@ -143,7 +143,7 @@ _start:
         let t0 @ abi.t0, t1 @ abi.t1
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
 
-        frame locals(ev_in: wabi.InputEvent, ev_out: wabi.InputEvent, surf: wabi.Surface, cfg: wabi.WinConfig, w: wabi.Window), align 16
+        frame locals(ev_in: wabi.InputEvent, ev_out: wabi.InputEvent, surf: wabi.Surface, cfg: wabi.WinConfig, w: wabi.Window, app: wabi.WinAppearance), align 16
             // ---- Test 1: WinEventQueue 64-slot FIFO fill, overflow, drain, wrap near UINT32_MAX ----
             addr.near @sv0, rw_evq
             a0 = sv0
@@ -519,7 +519,7 @@ _start:
             end
             addr.near @sv1, rw_backend
             t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.cfg_flags]
-            if t0:32 ~= wl_abi.WIN_CFG_NO_ESC_QUIT then
+            if t0:32 ~= wl_abi.WIN_CFG_NO_ESC_QUIT | wl_abi.WIN_CFG_CSD then
                 a0 = 52
                 invoke fail_at
             end
@@ -532,7 +532,7 @@ _start:
                 invoke fail_at
             end
 
-            // 6b: set_config null guard + live toggle of WIN_CFG_NO_ESC_QUIT
+            // 6b: set_config null guard + live toggle of WIN_CFG_NO_ESC_QUIT & WIN_CFG_SSD
             a0 = 0
             a1 = 0
             invoke win.set_config
@@ -542,14 +542,14 @@ _start:
                 invoke fail_at
             end
             addr_stack @a0, frame.w
-            a1 = wabi.WIN_CFG_ALLOW_LEGACY
+            a1 = wabi.WIN_CFG_ALLOW_LEGACY | wabi.WIN_CFG_SSD
             invoke win.set_config
             if r0 ~= 0 then
                 a0 = 56
                 invoke fail_at
             end
             t0:32 = mem32[stack + frame.w + wabi.Window.cfg_flags]
-            if t0:32 ~= wabi.WIN_CFG_ALLOW_LEGACY then
+            if t0:32 ~= wabi.WIN_CFG_ALLOW_LEGACY | wabi.WIN_CFG_SSD then
                 a0 = 57
                 invoke fail_at
             end
@@ -559,7 +559,7 @@ _start:
                 invoke fail_at
             end
             addr_stack @a0, frame.w
-            a1 = wabi.WIN_CFG_NO_ESC_QUIT
+            a1 = wabi.WIN_CFG_NO_ESC_QUIT | wabi.WIN_CFG_SSD
             invoke win.set_config
             if r0 ~= 0 then
                 a0 = 59
@@ -751,6 +751,203 @@ _start:
             invoke win.next_event
             if r0 ~= 0 then
                 a0 = 79
+                invoke fail_at
+            end
+
+            // ---- Test 7: Issue #197 (wait_events, system_appearance, EV_POINTER_LEAVE, EV_APPEARANCE, 120-unit scroll, 24 cursors, SET_CAPTURE) ----
+            // 7a: wait_events null/closed guards & immediate return on queued event
+            a0 = 0
+            a1 = 0
+            invoke win.wait_events
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 80
+                invoke fail_at
+            end
+            // Push 1 event into rw_evq -> wait_events(open_win, 0) must return WIN_OK (0) immediately without blocking!
+            t0:32 = wabi.EV_APPEARANCE
+            mem32[stack + frame.ev_in + wabi.InputEvent.kind] = t0:32
+            addr.near @a0, rw_evq
+            addr_stack @a1, frame.ev_in
+            invoke win.evq_push
+            addr_stack @a0, frame.w
+            a1 = 0
+            invoke win.wait_events
+            if r0 ~= 0 then
+                a0 = 81
+                invoke fail_at
+            end
+            // Drain the queued EV_APPEARANCE event and verify kind == 12
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 1 then
+                a0 = 82
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.kind]
+            if t0:32 ~= wabi.EV_APPEARANCE then
+                a0 = 83
+                invoke fail_at
+            end
+
+            // 7b: system_appearance null guards + valid WinAppearance probe on open window
+            a0 = 0
+            addr_stack @a1, frame.app
+            invoke win.system_appearance
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 84
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = 0
+            invoke win.system_appearance
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 85
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.app
+            invoke win.system_appearance
+            if r0 ~= 0 then
+                a0 = 86
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.app + wabi.WinAppearance.scheme]
+            if t0:32 >u wabi.WIN_SCHEME_LIGHT then
+                a0 = 87
+                invoke fail_at
+            end
+
+            // 7c: EV_POINTER_LEAVE & 120-unit EV_POINTER_AXIS translation through win.pump
+            // Seed X11Window backend FIFO with 3 events: WIN_EV_LEAVE, 120-unit vertical scroll, legacy 24.8 horizontal scroll
+            movi @t1, win.LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+            t1 += sv1
+            t0 = 0
+            mem32[t1 + x11_os.X11Window.ev_head] = t0:32
+            t0 = 3
+            mem32[t1 + x11_os.X11Window.ev_tail] = t0:32
+            mem32[t1 + x11_os.X11Window.ev_count] = t0:32
+            // Slot 0: WIN_EV_LEAVE
+            t0 = wl_abi.WIN_EV_LEAVE
+            mem32[t1 + x11_os.X11Window.ev_fifo + 0 + wl_abi.InputEvent.type] = t0:32
+            // Slot 1: WIN_EV_SCROLL (axis=0 vert, val=120, aux=1 already 120-unit)
+            t0 = wl_abi.WIN_EV_SCROLL
+            mem32[t1 + x11_os.X11Window.ev_fifo + 24 + wl_abi.InputEvent.type] = t0:32
+            t0 = 0
+            mem32[t1 + x11_os.X11Window.ev_fifo + 24 + wl_abi.InputEvent.code] = t0:32
+            t0 = 120
+            mem32[t1 + x11_os.X11Window.ev_fifo + 24 + wl_abi.InputEvent.val] = t0:32
+            t0 = 1
+            mem32[t1 + x11_os.X11Window.ev_fifo + 24 + wl_abi.InputEvent.aux] = t0:32
+            // Slot 2: WIN_EV_SCROLL (axis=1 horiz, val=-2560 legacy 24.8 -> -120, aux=0)
+            t0 = wl_abi.WIN_EV_SCROLL
+            mem32[t1 + x11_os.X11Window.ev_fifo + 48 + wl_abi.InputEvent.type] = t0:32
+            t0 = 1
+            mem32[t1 + x11_os.X11Window.ev_fifo + 48 + wl_abi.InputEvent.code] = t0:32
+            movi @t0, -2560
+            mem32[t1 + x11_os.X11Window.ev_fifo + 48 + wl_abi.InputEvent.val] = t0:32
+            t0 = 0
+            mem32[t1 + x11_os.X11Window.ev_fifo + 48 + wl_abi.InputEvent.aux] = t0:32
+
+            addr_stack @a0, frame.w
+            invoke win.pump
+            if r0 ~= 0 then
+                a0 = 88
+                invoke fail_at
+            end
+            // Pop 1: EV_POINTER_LEAVE
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 1 then
+                a0 = 89
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.kind]
+            if t0:32 ~= wabi.EV_POINTER_LEAVE then
+                a0 = 90
+                invoke fail_at
+            end
+            // Pop 2: EV_POINTER_AXIS (a == 120, b == 0)
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 1 then
+                a0 = 91
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.kind]
+            if t0:32 ~= wabi.EV_POINTER_AXIS then
+                a0 = 92
+                invoke fail_at
+            end
+            t0 = smem32[stack + frame.ev_out + wabi.InputEvent.a]
+            if t0 ~= 120 then
+                a0 = 93
+                invoke fail_at
+            end
+            // Pop 3: EV_POINTER_AXIS (a == 0, b == -120)
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 1 then
+                a0 = 94
+                invoke fail_at
+            end
+            t0 = smem32[stack + frame.ev_out + wabi.InputEvent.b]
+            movi @t1, -120
+            if t0 ~= t1 then
+                a0 = 95
+                invoke fail_at
+            end
+
+            // 7d: 24 CSS CURSOR_SHAPE_* bounds check + WIN_OP_SET_CAPTURE
+            addr_stack @a0, frame.w
+            a1 = wabi.WIN_OP_SET_CURSOR
+            a2 = wabi.CURSOR_SHAPE_COUNT
+            invoke win.op
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 96
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = wabi.WIN_OP_SET_CAPTURE
+            a2 = 1
+            invoke win.op
+            if r0 ~= 0 then
+                a0 = 97
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = wabi.WIN_OP_SET_CAPTURE
+            a2 = 0
+            invoke win.op
+            if r0 ~= 0 then
+                a0 = 98
+                invoke fail_at
+            end
+
+            // 7e: Closed-window guards for wait_events & system_appearance
+            t0 = wabi.WIN_BACKEND_NONE
+            mem32[stack + frame.w + wabi.Window.backend_id] = t0:32
+            addr_stack @a0, frame.w
+            a1 = 0
+            invoke win.wait_events
+            movi @t0, wabi.WIN_ECLOSED
+            if r0 ~= t0 then
+                a0 = 99
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.app
+            invoke win.system_appearance
+            movi @t0, wabi.WIN_ECLOSED
+            if r0 ~= t0 then
+                a0 = 100
                 invoke fail_at
             end
 

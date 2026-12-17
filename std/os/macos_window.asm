@@ -45,7 +45,7 @@ struct MacWindowState, layout=c
 	cursor_mode:      u32       // +108 CURSOR_MODE_* (0=NORMAL, 1=HIDDEN, 2=LOCKED)
 	last_mx:          i32       // +112 last pointer X (top-left client coords)
 	last_my:          i32       // +116 last pointer Y (top-left client coords)
-	_pad_ext:         u64       // +120
+	custom_cursor:    u64       // +120 retained custom NSCursor* (0 if none)
 end
 assert MacWindowState.SIZE == 128
 assert MacWindowState.procs == 0
@@ -176,6 +176,22 @@ if_abi darwin
 									inputs    abi.arg0, abi.arg1, abi.arg2
 									outputs   abi.ret0
 									clobbers  abi.volatile, abi.lr, flags
+									stack_max 256
+									stack_net 0
+								end
+
+								contract wait_events
+									inputs    abi.arg0, abi.arg1
+									outputs   abi.ret0
+									clobbers  abi.volatile, abi.lr, flags
+									stack_max 160
+									stack_net 0
+								end
+
+								contract system_appearance
+									inputs    abi.arg0, abi.arg1
+									outputs   abi.ret0
+									clobbers  abi.volatile, abi.lr, flags
 									stack_max 160
 									stack_net 0
 								end
@@ -270,6 +286,7 @@ if_abi darwin
 											mov dword [rbx + MacWindowState.cursor_mode], 0
 											mov dword [rbx + MacWindowState.last_mx], 0
 											mov dword [rbx + MacWindowState.last_my], 0
+											mov qword [rbx + MacWindowState.custom_cursor], 0
 
 											// Optional autorelease pool push
 											mov qword [rsp + frame.pool], 0
@@ -582,6 +599,57 @@ if_abi darwin
 											call rax                                        // advise:contract cb_dar_3
 
 										.mo_show_x64:
+											// Attach NSTrackingArea (options=0x221) on content_view for EV_POINTER_LEAVE
+											lea rdi, [rel mac_cls_nstrack]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											test rax, rax
+											jz .mo_ta_done_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_alloc]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .mo_ta_done_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_init_ta]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											xor ecx, ecx
+											mov [rsp + 0], rcx
+											mov [rsp + 8], rcx
+											mov [rsp + 16], rcx
+											mov [rsp + 24], rcx
+											mov rdi, r12
+											mov rsi, rax
+											mov edx, dar.NS_TRACKING_AREA_DEFAULT
+											mov rcx, [rbx + MacWindowState.content_view]
+											xor r8d, r8d
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_5
+											test rax, rax
+											jz .mo_ta_done_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_add_ta]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, [rbx + MacWindowState.content_view]
+											mov rsi, rax
+											mov rdx, r12
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+											lea rdi, [rel mac_sel_release]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mo_ta_done_x64:
 											test dword [rbx + MacWindowState.cfg_flags], wabi.WIN_CFG_HIDDEN
 											jnz .mo_ok_x64
 											lea rdi, [rel mac_sel_make_key]
@@ -670,6 +738,7 @@ if_abi darwin
 											str wzr, [x19, MacWindowState.cursor_mode]
 											str wzr, [x19, MacWindowState.last_mx]
 											str wzr, [x19, MacWindowState.last_my]
+											str xzr, [x19, MacWindowState.custom_cursor]
 
 											str xzr, [sp, frame.pool]
 											ldr x9, [x21, dar.DarwinProcs.autorelease_pool_push]
@@ -955,6 +1024,53 @@ if_abi darwin
 											blr x9                                          // advise:contract cb_dar_3
 
 										.mo_show_a64:
+											// Attach NSTrackingArea (options=0x221) on content_view for EV_POINTER_LEAVE
+											adr x0, mac_cls_nstrack
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											cbz x0, .mo_ta_done_a64
+											mov x20, x0
+											adr x0, mac_sel_alloc
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .mo_ta_done_a64
+											mov x20, x0
+											adr x0, mac_sel_init_ta
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											fmov d0, xzr
+											fmov d1, xzr
+											fmov d2, xzr
+											fmov d3, xzr
+											mov x2, dar.NS_TRACKING_AREA_DEFAULT
+											ldr x3, [x19, MacWindowState.content_view]
+											mov x4, 0
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_5
+											cbz x0, .mo_ta_done_a64
+											mov x20, x0
+											adr x0, mac_sel_add_ta
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.content_view]
+											mov x2, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+											adr x0, mac_sel_release
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mo_ta_done_a64:
 											ldr w9, [x19, MacWindowState.cfg_flags]
 											tst w9, wabi.WIN_CFG_HIDDEN
 											b.ne .mo_ok_a64
@@ -1155,6 +1271,8 @@ if_abi darwin
 											je .mp_mot_x64
 											cmp rax, dar.NS_EVENT_OTHER_MOUSE_DRAGGED
 											je .mp_mot_x64
+											cmp rax, dar.NS_EVENT_MOUSE_EXITED
+											je .mp_leave_x64
 											cmp rax, dar.NS_EVENT_SCROLL_WHEEL
 											je .mp_scroll_x64
 											cmp rax, dar.NS_EVENT_KEY_DOWN
@@ -1314,9 +1432,36 @@ if_abi darwin
 											call evq_push
 											jmp .mp_send_x64
 
+										.mp_leave_x64:
+											test r12, r12
+											jz .mp_send_x64
+											mov dword [rsp + frame.ev + wabi.InputEvent.kind], wabi.EV_POINTER_LEAVE
+											mov dword [rsp + frame.ev + wabi.InputEvent.flags], 0
+											mov qword [rsp + frame.ev + wabi.InputEvent.a], 0
+											mov qword [rsp + frame.ev + wabi.InputEvent.c], 0
+											mov qword [rsp + frame.ev + wabi.InputEvent.time_ms], 0
+											mov rdi, r12
+											lea rsi, [rsp + frame.ev]
+											call evq_push
+											jmp .mp_send_x64
+
 										.mp_scroll_x64:
 											test r12, r12
 											jz .mp_send_x64
+											// Query [ev hasPreciseScrollingDeltas] -> scale 12.0 (trackpad) vs 120.0 (wheel)
+											lea rdi, [rel mac_sel_has_precise]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r14
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											mov ecx, 120
+											test al, al
+											jz .mp_sc_sc_x64
+											mov ecx, 12
+										.mp_sc_sc_x64:
+											mov [rsp + frame.ev_type], ecx                  // reuse ev_type spill for scale (12 or 120)
 											lea rdi, [rel mac_sel_scroll_dy]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
@@ -1324,6 +1469,9 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+											mov eax, [rsp + frame.ev_type]
+											cvtsi2sd xmm1, rax
+											mulsd xmm0, xmm1
 											cvttsd2si eax, xmm0
 											neg eax                                         // Cocoa +up -> canonical +down
 											mov [rsp + frame.ev + wabi.InputEvent.a], eax
@@ -1334,7 +1482,11 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+											mov eax, [rsp + frame.ev_type]
+											cvtsi2sd xmm1, rax
+											mulsd xmm0, xmm1
 											cvttsd2si eax, xmm0
+											neg eax                                         // Cocoa +left -> canonical +right
 											mov [rsp + frame.ev + wabi.InputEvent.b], eax
 											mov dword [rsp + frame.ev + wabi.InputEvent.kind], wabi.EV_POINTER_AXIS
 											mov dword [rsp + frame.ev + wabi.InputEvent.flags], 0
@@ -1710,6 +1862,8 @@ if_abi darwin
 											b.eq .mp_mot_a64
 											cmp x0, dar.NS_EVENT_OTHER_MOUSE_DRAGGED
 											b.eq .mp_mot_a64
+											cmp x0, dar.NS_EVENT_MOUSE_EXITED
+											b.eq .mp_leave_a64
 											cmp x0, dar.NS_EVENT_SCROLL_WHEEL
 											b.eq .mp_scroll_a64
 											cmp x0, dar.NS_EVENT_KEY_DOWN
@@ -1869,8 +2023,35 @@ if_abi darwin
 											bl evq_push
 											b .mp_send_a64
 
+										.mp_leave_a64:
+											cbz x20, .mp_send_a64
+											mov w9, wabi.EV_POINTER_LEAVE
+											str w9, [sp, frame.ev + wabi.InputEvent.kind]
+											str wzr, [sp, frame.ev + wabi.InputEvent.flags]
+											str xzr, [sp, frame.ev + wabi.InputEvent.a]
+											str xzr, [sp, frame.ev + wabi.InputEvent.c]
+											str xzr, [sp, frame.ev + wabi.InputEvent.time_ms]
+											mov x0, x20
+											add x1, sp, frame.ev
+											bl evq_push
+											b .mp_send_a64
+
 										.mp_scroll_a64:
 											cbz x20, .mp_send_a64
+											// Query [ev hasPreciseScrollingDeltas] -> scale 12.0 (trackpad) vs 120.0 (wheel)
+											adr x0, mac_sel_has_precise
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											mov w9, 120
+											tst w0, 0xff
+											b.eq .mp_sc_sc_a64
+											mov w9, 12
+										.mp_sc_sc_a64:
+											str w9, [sp, frame.ev_type]
 											adr x0, mac_sel_scroll_dy
 											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
 											blr x9                                          // advise:contract cb_dar_1
@@ -1878,6 +2059,9 @@ if_abi darwin
 											mov x0, x22
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+											ldr w9, [sp, frame.ev_type]
+											ucvtf d1, w9
+											fmul d0, d0, d1
 											fcvtzs w9, d0
 											neg w9, w9
 											str w9, [sp, frame.ev + wabi.InputEvent.a]
@@ -1888,7 +2072,11 @@ if_abi darwin
 											mov x0, x22
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+											ldr w9, [sp, frame.ev_type]
+											ucvtf d1, w9
+											fmul d0, d0, d1
 											fcvtzs w9, d0
+											neg w9, w9
 											str w9, [sp, frame.ev + wabi.InputEvent.b]
 											mov w9, wabi.EV_POINTER_AXIS
 											str w9, [sp, frame.ev + wabi.InputEvent.kind]
@@ -2552,10 +2740,10 @@ if_abi darwin
 									// op(arg0=MacWindowState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / err
 								op:
 									if_arch x86_64
-										frame save rbx, r12, r13, r14, align 16
+										frame save rbx, r12, r13, r14, locals(cs: u64, prov: u64, img: u64, nsimg: u64), outargs 48, align 16
 											mov rbx, rdi
 											mov r12d, esi                                   // op
-											mov r14, rdx                                    // arg (64-bit for WARP_POINTER)
+											mov r14, rdx                                    // arg (64-bit for WARP_POINTER / CURSOR_IMAGE)
 											mov rax, wabi.WIN_EINVAL
 											test rbx, rbx
 											jz .mop_done_x64
@@ -2582,8 +2770,12 @@ if_abi darwin
 											je .mop_cmode_x64
 											cmp r12d, wabi.WIN_OP_WARP_POINTER
 											je .mop_warp_x64
+											cmp r12d, wabi.WIN_OP_SET_CURSOR_IMAGE
+											je .mop_curimg_x64
 											cmp r12d, wabi.WIN_OP_SET_SIZE
 											je .mop_setsize_x64
+											cmp r12d, wabi.WIN_OP_SET_CAPTURE
+											je .mop_ok_x64
 											mov rax, wabi.WIN_EINVAL
 											jmp .mop_done_x64
 
@@ -2646,8 +2838,63 @@ if_abi darwin
 											jmp .mc_go_x64
 										.mc3_x64:
 											cmp r14d, wabi.CURSOR_SHAPE_NS
-											jne .mc_go_x64
+											jne .mc4_x64
 											lea r12, [rel mac_sel_cur_ns]
+											jmp .mc_go_x64
+										.mc4_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_CONTEXT_MENU
+											jne .mc5_x64
+											lea r12, [rel mac_sel_cur_ctx]
+											jmp .mc_go_x64
+										.mc5_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_CELL
+											je .mc_cross_x64
+											cmp r14d, wabi.CURSOR_SHAPE_CROSSHAIR
+											je .mc_cross_x64
+											cmp r14d, wabi.CURSOR_SHAPE_NWSE
+											je .mc_cross_x64
+											cmp r14d, wabi.CURSOR_SHAPE_NESW
+											jne .mc6_x64
+										.mc_cross_x64:
+											lea r12, [rel mac_sel_cur_cross]
+											jmp .mc_go_x64
+										.mc6_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_VERTICAL_TEXT
+											jne .mc7_x64
+											lea r12, [rel mac_sel_cur_vibeam]
+											jmp .mc_go_x64
+										.mc7_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_ALIAS
+											jne .mc8_x64
+											lea r12, [rel mac_sel_cur_link]
+											jmp .mc_go_x64
+										.mc8_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_COPY
+											jne .mc9_x64
+											lea r12, [rel mac_sel_cur_copy]
+											jmp .mc_go_x64
+										.mc9_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_NO_DROP
+											je .mc_no_x64
+											cmp r14d, wabi.CURSOR_SHAPE_NOT_ALLOWED
+											jne .mc10_x64
+										.mc_no_x64:
+											lea r12, [rel mac_sel_cur_notallow]
+											jmp .mc_go_x64
+										.mc10_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_GRAB
+											je .mc_grab_x64
+											cmp r14d, wabi.CURSOR_SHAPE_MOVE
+											je .mc_grab_x64
+											cmp r14d, wabi.CURSOR_SHAPE_ALL_SCROLL
+											jne .mc11_x64
+										.mc_grab_x64:
+											lea r12, [rel mac_sel_cur_openhand]
+											jmp .mc_go_x64
+										.mc11_x64:
+											cmp r14d, wabi.CURSOR_SHAPE_GRABBING
+											jne .mc_go_x64
+											lea r12, [rel mac_sel_cur_closedhand]
 										.mc_go_x64:
 											lea rdi, [rel mac_cls_nscursor]
 											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
@@ -2660,6 +2907,8 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .mop_ok_x64
 											mov r14, rax
 											lea rdi, [rel mac_sel_set]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
@@ -2668,7 +2917,221 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+										.mop_ok_x64:
 											xor eax, eax
+											jmp .mop_done_x64
+
+										.mop_curimg_x64:
+											test r14, r14
+											jnz .mop_ci_set_x64
+											// arg == 0: release cached custom NSCursor* and revert to arrowCursor
+											mov r12, [rbx + MacWindowState.custom_cursor]
+											mov qword [rbx + MacWindowState.custom_cursor], 0
+											test r12, r12
+											jz .mop_ci_rev_x64
+											lea rdi, [rel mac_sel_release]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mop_ci_rev_x64:
+											lea r12, [rel mac_sel_cur_arrow]
+											jmp .mc_go_x64
+										.mop_ci_set_x64:
+											cmp qword [r14 + wabi.WinCursorImage.pixels], 0
+											je .mop_inval_x64
+											mov eax, [r14 + wabi.WinCursorImage.width]
+											test eax, eax
+											jz .mop_inval_x64
+											cmp eax, 128
+											ja .mop_inval_x64
+											mov ecx, [r14 + wabi.WinCursorImage.height]
+											test ecx, ecx
+											jz .mop_inval_x64
+											cmp ecx, 128
+											ja .mop_inval_x64
+											mov edx, [r14 + wabi.WinCursorImage.hot_x]
+											test edx, edx
+											js .mop_inval_x64
+											cmp edx, eax
+											jae .mop_inval_x64
+											mov edx, [r14 + wabi.WinCursorImage.hot_y]
+											test edx, edx
+											js .mop_inval_x64
+											cmp edx, ecx
+											jae .mop_inval_x64
+											cmp qword [r13 + dar.DarwinProcs.cg_color_space_device_rgb], 0
+											je .mop_unsup_x64
+											cmp qword [r13 + dar.DarwinProcs.cg_data_provider_with_data], 0
+											je .mop_unsup_x64
+											cmp qword [r13 + dar.DarwinProcs.cg_image_create], 0
+											je .mop_unsup_x64
+											mov qword [rsp + frame.cs], 0
+											mov qword [rsp + frame.prov], 0
+											mov qword [rsp + frame.img], 0
+											mov qword [rsp + frame.nsimg], 0
+											mov rax, [r13 + dar.DarwinProcs.cg_color_space_device_rgb]
+											call rax                                        // advise:contract cb_dar_0
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov [rsp + frame.cs], rax
+											mov eax, [r14 + wabi.WinCursorImage.width]
+											mov ecx, [r14 + wabi.WinCursorImage.height]
+											imul rax, rcx
+											shl rax, 2
+											xor edi, edi
+											mov rsi, [r14 + wabi.WinCursorImage.pixels]
+											mov rdx, rax
+											xor ecx, ecx
+											mov rax, [r13 + dar.DarwinProcs.cg_data_provider_with_data]
+											call rax                                        // advise:contract cb_dar_4
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov [rsp + frame.prov], rax
+											mov edi, [r14 + wabi.WinCursorImage.width]
+											mov esi, [r14 + wabi.WinCursorImage.height]
+											mov edx, 8
+											mov ecx, 32
+											mov r8d, edi
+											shl r8d, 2
+											mov r9, [rsp + frame.cs]
+											mov qword [rsp + 0], dar.CG_BITMAP_ARGB8888_PREMUL
+											mov [rsp + 8], rax
+											mov qword [rsp + 16], 0
+											mov qword [rsp + 24], 0
+											mov qword [rsp + 32], dar.CG_COLOR_RENDERING_INTENT_DEFAULT
+											mov rax, [r13 + dar.DarwinProcs.cg_image_create]
+											call rax                                        // advise:contract cb_dar_6
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov [rsp + frame.img], rax
+											// nsimg = [[NSImage alloc] initWithCGImage:img size:CGSize(w, h)]
+											lea rdi, [rel mac_cls_nsimage]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_alloc]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_init_cgimg]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov ecx, [r14 + wabi.WinCursorImage.width]
+											cvtsi2sd xmm0, rcx
+											mov ecx, [r14 + wabi.WinCursorImage.height]
+											cvtsi2sd xmm1, rcx
+											mov rdi, r12
+											mov rsi, rax
+											mov rdx, [rsp + frame.img]
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov [rsp + frame.nsimg], rax
+											// cur = [[NSCursor alloc] initWithImage:nsimg hotSpot:CGPoint(hx, hy)]
+											lea rdi, [rel mac_cls_nscursor]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_alloc]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov r12, rax
+											lea rdi, [rel mac_sel_init_curimg]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											movsxd rcx, dword [r14 + wabi.WinCursorImage.hot_x]
+											cvtsi2sd xmm0, rcx
+											movsxd rcx, dword [r14 + wabi.WinCursorImage.hot_y]
+											cvtsi2sd xmm1, rcx
+											mov rdi, r12
+											mov rsi, rax
+											mov rdx, [rsp + frame.nsimg]
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+											test rax, rax
+											jz .mop_ci_io_x64
+											mov r12, rax                                    // new NSCursor*
+											// Release previous custom_cursor and cache new one
+											mov r14, [rbx + MacWindowState.custom_cursor]
+											mov [rbx + MacWindowState.custom_cursor], r12
+											test r14, r14
+											jz .mop_ci_apply_x64
+											lea rdi, [rel mac_sel_release]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r14
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mop_ci_apply_x64:
+											lea rdi, [rel mac_sel_set]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r12
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											xor r14d, r14d
+											jmp .mop_ci_cln_x64
+										.mop_ci_io_x64:
+											mov r14, wabi.WIN_EIO
+										.mop_ci_cln_x64:
+											mov rdi, [rsp + frame.nsimg]
+											test rdi, rdi
+											jz .mop_ci_ri_x64
+											lea rdi, [rel mac_sel_release]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, [rsp + frame.nsimg]
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mop_ci_ri_x64:
+											mov rdi, [rsp + frame.img]
+											test rdi, rdi
+											jz .mop_ci_rp_x64
+											mov rax, [r13 + dar.DarwinProcs.cg_image_release]
+											test rax, rax
+											jz .mop_ci_rp_x64
+											call rax                                        // advise:contract cb_dar_1
+										.mop_ci_rp_x64:
+											mov rdi, [rsp + frame.prov]
+											test rdi, rdi
+											jz .mop_ci_rc_x64
+											mov rax, [r13 + dar.DarwinProcs.cg_data_provider_release]
+											test rax, rax
+											jz .mop_ci_rc_x64
+											call rax                                        // advise:contract cb_dar_1
+										.mop_ci_rc_x64:
+											mov rdi, [rsp + frame.cs]
+											test rdi, rdi
+											jz .mop_ci_ret_x64
+											mov rax, [r13 + dar.DarwinProcs.cg_color_space_release]
+											test rax, rax
+											jz .mop_ci_ret_x64
+											call rax                                        // advise:contract cb_dar_1
+										.mop_ci_ret_x64:
+											mov rax, r14
 											jmp .mop_done_x64
 
 										.mop_fs_x64:
@@ -2797,10 +3260,10 @@ if_abi darwin
 										end
 										ret
 									elseif_arch aarch64
-										frame save x30, x19, x20, x21, x22, align 16
+										frame save x30, x19, x20, x21, x22, locals(cs: u64, prov: u64, img: u64, nsimg: u64), outargs 16, align 16
 											mov x19, x0
 											mov w20, w1
-											mov x22, x2                                     // arg (64-bit for WARP_POINTER)
+											mov x22, x2                                     // arg (64-bit for WARP_POINTER / CURSOR_IMAGE)
 											mov x0, wabi.WIN_EINVAL
 											cbz x19, .mop_done_a64
 											ldr x21, [x19, MacWindowState.procs]
@@ -2825,8 +3288,12 @@ if_abi darwin
 											b.eq .mop_cmode_a64
 											cmp w20, wabi.WIN_OP_WARP_POINTER
 											b.eq .mop_warp_a64
+											cmp w20, wabi.WIN_OP_SET_CURSOR_IMAGE
+											b.eq .mop_curimg_a64
 											cmp w20, wabi.WIN_OP_SET_SIZE
 											b.eq .mop_setsize_a64
+											cmp w20, wabi.WIN_OP_SET_CAPTURE
+											b.eq .mop_ok_a64
 											mov x0, wabi.WIN_EINVAL
 											b .mop_done_a64
 
@@ -2888,8 +3355,63 @@ if_abi darwin
 											b .mc_go_a64
 										.mc3_a64:
 											cmp w22, wabi.CURSOR_SHAPE_NS
-											b.ne .mc_go_a64
+											b.ne .mc4_a64
 											adr x20, mac_sel_cur_ns
+											b .mc_go_a64
+										.mc4_a64:
+											cmp w22, wabi.CURSOR_SHAPE_CONTEXT_MENU
+											b.ne .mc5_a64
+											adr x20, mac_sel_cur_ctx
+											b .mc_go_a64
+										.mc5_a64:
+											cmp w22, wabi.CURSOR_SHAPE_CELL
+											b.eq .mc_cross_a64
+											cmp w22, wabi.CURSOR_SHAPE_CROSSHAIR
+											b.eq .mc_cross_a64
+											cmp w22, wabi.CURSOR_SHAPE_NWSE
+											b.eq .mc_cross_a64
+											cmp w22, wabi.CURSOR_SHAPE_NESW
+											b.ne .mc6_a64
+										.mc_cross_a64:
+											adr x20, mac_sel_cur_cross
+											b .mc_go_a64
+										.mc6_a64:
+											cmp w22, wabi.CURSOR_SHAPE_VERTICAL_TEXT
+											b.ne .mc7_a64
+											adr x20, mac_sel_cur_vibeam
+											b .mc_go_a64
+										.mc7_a64:
+											cmp w22, wabi.CURSOR_SHAPE_ALIAS
+											b.ne .mc8_a64
+											adr x20, mac_sel_cur_link
+											b .mc_go_a64
+										.mc8_a64:
+											cmp w22, wabi.CURSOR_SHAPE_COPY
+											b.ne .mc9_a64
+											adr x20, mac_sel_cur_copy
+											b .mc_go_a64
+										.mc9_a64:
+											cmp w22, wabi.CURSOR_SHAPE_NO_DROP
+											b.eq .mc_no_a64
+											cmp w22, wabi.CURSOR_SHAPE_NOT_ALLOWED
+											b.ne .mc10_a64
+										.mc_no_a64:
+											adr x20, mac_sel_cur_notallow
+											b .mc_go_a64
+										.mc10_a64:
+											cmp w22, wabi.CURSOR_SHAPE_GRAB
+											b.eq .mc_grab_a64
+											cmp w22, wabi.CURSOR_SHAPE_MOVE
+											b.eq .mc_grab_a64
+											cmp w22, wabi.CURSOR_SHAPE_ALL_SCROLL
+											b.ne .mc11_a64
+										.mc_grab_a64:
+											adr x20, mac_sel_cur_openhand
+											b .mc_go_a64
+										.mc11_a64:
+											cmp w22, wabi.CURSOR_SHAPE_GRABBING
+											b.ne .mc_go_a64
+											adr x20, mac_sel_cur_closedhand
 										.mc_go_a64:
 											adr x0, mac_cls_nscursor
 											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
@@ -2902,6 +3424,7 @@ if_abi darwin
 											mov x0, x22
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .mop_ok_a64
 											mov x22, x0
 											adr x0, mac_sel_set
 											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
@@ -2910,7 +3433,194 @@ if_abi darwin
 											mov x0, x22
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+										.mop_ok_a64:
 											mov x0, 0
+											b .mop_done_a64
+
+										.mop_curimg_a64:
+											cbnz x22, .mop_ci_set_a64
+											ldr x20, [x19, MacWindowState.custom_cursor]
+											str xzr, [x19, MacWindowState.custom_cursor]
+											cbz x20, .mop_ci_rev_a64
+											adr x0, mac_sel_release
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mop_ci_rev_a64:
+											adr x20, mac_sel_cur_arrow
+											b .mc_go_a64
+										.mop_ci_set_a64:
+											ldr x9, [x22, wabi.WinCursorImage.pixels]
+											cbz x9, .mop_inval_a64
+											ldr w9, [x22, wabi.WinCursorImage.width]
+											cbz w9, .mop_inval_a64
+											cmp w9, 128
+											b.hi .mop_inval_a64
+											ldr w10, [x22, wabi.WinCursorImage.height]
+											cbz w10, .mop_inval_a64
+											cmp w10, 128
+											b.hi .mop_inval_a64
+											ldr w11, [x22, wabi.WinCursorImage.hot_x]
+											tbnz w11, 31, .mop_inval_a64
+											cmp w11, w9
+											b.hs .mop_inval_a64
+											ldr w11, [x22, wabi.WinCursorImage.hot_y]
+											tbnz w11, 31, .mop_inval_a64
+											cmp w11, w10
+											b.hs .mop_inval_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_color_space_device_rgb]
+											cbz x9, .mop_unsup_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_with_data]
+											cbz x9, .mop_unsup_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_image_create]
+											cbz x9, .mop_unsup_a64
+											str xzr, [sp, frame.cs]
+											str xzr, [sp, frame.prov]
+											str xzr, [sp, frame.img]
+											str xzr, [sp, frame.nsimg]
+											ldr x9, [x21, dar.DarwinProcs.cg_color_space_device_rgb]
+											blr x9                                          // advise:contract cb_dar_0
+											cbz x0, .mop_ci_io_a64
+											str x0, [sp, frame.cs]
+											ldr w9, [x22, wabi.WinCursorImage.width]
+											ldr w10, [x22, wabi.WinCursorImage.height]
+											mul x2, x9, x10
+											lsl x2, x2, 2
+											mov x0, 0
+											ldr x1, [x22, wabi.WinCursorImage.pixels]
+											mov x3, 0
+											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_with_data]
+											blr x9                                          // advise:contract cb_dar_4
+											cbz x0, .mop_ci_io_a64
+											str x0, [sp, frame.prov]
+											mov x7, x0                                      // arg7 = prov
+											ldr w0, [x22, wabi.WinCursorImage.width]
+											ldr w1, [x22, wabi.WinCursorImage.height]
+											mov x2, 8
+											mov x3, 32
+											lsl w4, w0, 2                                   // bytesPerRow = w * 4
+											ldr x5, [sp, frame.cs]
+											mov w6, dar.CG_BITMAP_ARGB8888_PREMUL
+											str xzr, [sp, 0]                                // decode
+											strb wzr, [sp, 8]                               // shouldInterpolate
+											str wzr, [sp, 12]                               // intent
+											ldr x9, [x21, dar.DarwinProcs.cg_image_create]
+											blr x9                                          // advise:contract cb_dar_6
+											cbz x0, .mop_ci_io_a64
+											str x0, [sp, frame.img]
+											// nsimg = [[NSImage alloc] initWithCGImage:img size:CGSize(w, h)]
+											adr x0, mac_cls_nsimage
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											cbz x0, .mop_ci_io_a64
+											mov x20, x0
+											adr x0, mac_sel_alloc
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .mop_ci_io_a64
+											mov x20, x0
+											adr x0, mac_sel_init_cgimg
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x2, [sp, frame.img]
+											ldr w9, [x22, wabi.WinCursorImage.width]
+											ucvtf d0, w9
+											ldr w9, [x22, wabi.WinCursorImage.height]
+											ucvtf d1, w9
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+											cbz x0, .mop_ci_io_a64
+											str x0, [sp, frame.nsimg]
+											// cur = [[NSCursor alloc] initWithImage:nsimg hotSpot:CGPoint(hx, hy)]
+											adr x0, mac_cls_nscursor
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											cbz x0, .mop_ci_io_a64
+											mov x20, x0
+											adr x0, mac_sel_alloc
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .mop_ci_io_a64
+											mov x20, x0
+											adr x0, mac_sel_init_curimg
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x2, [sp, frame.nsimg]
+											ldrsw x9, [x22, wabi.WinCursorImage.hot_x]
+											scvtf d0, x9
+											ldrsw x9, [x22, wabi.WinCursorImage.hot_y]
+											scvtf d1, x9
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+											cbz x0, .mop_ci_io_a64
+											mov x20, x0                                     // new NSCursor*
+											ldr x22, [x19, MacWindowState.custom_cursor]
+											str x20, [x19, MacWindowState.custom_cursor]
+											cbz x22, .mop_ci_apply_a64
+											adr x0, mac_sel_release
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mop_ci_apply_a64:
+											adr x0, mac_sel_set
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											mov x22, 0
+											b .mop_ci_cln_a64
+										.mop_ci_io_a64:
+											mov x22, wabi.WIN_EIO
+										.mop_ci_cln_a64:
+											ldr x0, [sp, frame.nsimg]
+											cbz x0, .mop_ci_ri_a64
+											adr x0, mac_sel_release
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [sp, frame.nsimg]
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mop_ci_ri_a64:
+											ldr x0, [sp, frame.img]
+											cbz x0, .mop_ci_rp_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_image_release]
+											cbz x9, .mop_ci_rp_a64
+											blr x9                                          // advise:contract cb_dar_1
+										.mop_ci_rp_a64:
+											ldr x0, [sp, frame.prov]
+											cbz x0, .mop_ci_rc_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_release]
+											cbz x9, .mop_ci_rc_a64
+											blr x9                                          // advise:contract cb_dar_1
+										.mop_ci_rc_a64:
+											ldr x0, [sp, frame.cs]
+											cbz x0, .mop_ci_ret_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_color_space_release]
+											cbz x9, .mop_ci_ret_a64
+											blr x9                                          // advise:contract cb_dar_1
+										.mop_ci_ret_a64:
+											mov x0, x22
 											b .mop_done_a64
 
 										.mop_fs_a64:
@@ -3467,6 +4177,18 @@ if_abi darwin
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
 										.mcl_win_x64:
+											mov r14, [rbx + MacWindowState.custom_cursor]
+											mov qword [rbx + MacWindowState.custom_cursor], 0
+											test r14, r14
+											jz .mcl_win2_x64
+											lea rdi, [rel mac_sel_release]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r14
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mcl_win2_x64:
 											lea rdi, [rel mac_sel_close]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
@@ -3507,6 +4229,17 @@ if_abi darwin
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
 										.mcl_win_a64:
+											ldr x22, [x19, MacWindowState.custom_cursor]
+											str xzr, [x19, MacWindowState.custom_cursor]
+											cbz x22, .mcl_win2_a64
+											adr x0, mac_sel_release
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mcl_win2_a64:
 											adr x0, mac_sel_close
 											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
 											blr x9                                          // advise:contract cb_dar_1
@@ -3523,6 +4256,523 @@ if_abi darwin
 											blr x9                                          // advise:contract cb_dar_2
 										.mcl_ok_a64:
 											mov x0, 0
+										end
+										ret
+									end
+
+								// wait_events(arg0=MacWindowState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
+								wait_events:
+									if_arch x86_64
+										frame save rbx, rbp, r12, r13, r14, locals(pool: u64, mode: u64), align 16
+											mov rbx, rdi
+											mov r14, rsi                                    // timeout_ns
+											mov rax, wabi.WIN_EINVAL
+											test rbx, rbx
+											jz .mwe_done_x64
+											mov r13, [rbx + MacWindowState.procs]
+											test r13, r13
+											jz .mwe_done_x64
+											mov rax, wabi.WIN_ECLOSED
+											cmp qword [rbx + MacWindowState.ns_win], 0
+											je .mwe_done_x64
+											cmp qword [rbx + MacWindowState.ns_app], 0
+											je .mwe_done_x64
+
+											mov qword [rsp + frame.pool], 0
+											mov rax, [r13 + dar.DarwinProcs.autorelease_pool_push]
+											test rax, rax
+											jz .mwe_mode_x64
+											call rax                                        // advise:contract cb_dar_0
+											mov [rsp + frame.pool], rax
+										.mwe_mode_x64:
+											mov rax, [r13 + dar.DarwinProcs.default_run_loop_mode]
+											test rax, rax
+											jnz .mwe_mode_ok_x64
+											lea rdi, [rel mac_cls_nsstr]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											mov rbp, rax
+											lea rdi, [rel mac_sel_str_utf8]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											lea rdx, [rel mac_str_rl_default]
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+										.mwe_mode_ok_x64:
+											mov [rsp + frame.mode], rax
+
+											// Build NSDate*: distantFuture if timeout_ns == 0, else dateWithTimeIntervalSinceNow:(timeout_ns/1e9)
+											lea rdi, [rel mac_cls_nsdate]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											mov rbp, rax
+											test r14, r14
+											jnz .mwe_timed_x64
+											lea rdi, [rel mac_sel_dist_future]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											jmp .mwe_wait_x64
+										.mwe_timed_x64:
+											lea rdi, [rel mac_sel_date_since_now]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov r12, rax
+											mov rax, 0x7FFFFFFFFFFFFFFF
+											cmp r14, rax
+											jbe .mwe_cvt_x64
+											mov r14, rax
+										.mwe_cvt_x64:
+											cvtsi2sd xmm0, r14
+											divsd xmm0, [rel mac_f64_1e9]
+											mov rdi, rbp
+											mov rsi, r12
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+										.mwe_wait_x64:
+											mov rcx, rax                                    // untilDate
+											mov rdi, [rbx + MacWindowState.ns_app]
+											mov rsi, [rbx + MacWindowState.sel_next_event]
+											mov rdx, dar.NS_EVENT_MASK_ANY
+											mov r8, [rsp + frame.mode]
+											xor r9d, r9d                                    // dequeue: NO
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_6
+											mov r12, wabi.WIN_EAGAIN
+											test rax, rax
+											jz .mwe_pop_x64
+											xor r12d, r12d                                  // WIN_OK
+										.mwe_pop_x64:
+											mov rdi, [rsp + frame.pool]
+											test rdi, rdi
+											jz .mwe_ret_x64
+											mov rax, [r13 + dar.DarwinProcs.autorelease_pool_pop]
+											test rax, rax
+											jz .mwe_ret_x64
+											call rax                                        // advise:contract cb_dar_1
+										.mwe_ret_x64:
+											mov rax, r12
+										.mwe_done_x64:
+										end
+										ret
+									elseif_arch aarch64
+										frame save x30, x19, x20, x21, x22, x23, locals(pool: u64, mode: u64), align 16
+											mov x19, x0
+											mov x22, x1                                     // timeout_ns
+											mov x0, wabi.WIN_EINVAL
+											cbz x19, .mwe_done_a64
+											ldr x21, [x19, MacWindowState.procs]
+											cbz x21, .mwe_done_a64
+											mov x0, wabi.WIN_ECLOSED
+											ldr x9, [x19, MacWindowState.ns_win]
+											cbz x9, .mwe_done_a64
+											ldr x9, [x19, MacWindowState.ns_app]
+											cbz x9, .mwe_done_a64
+
+											str xzr, [sp, frame.pool]
+											ldr x9, [x21, dar.DarwinProcs.autorelease_pool_push]
+											cbz x9, .mwe_mode_a64
+											blr x9                                          // advise:contract cb_dar_0
+											str x0, [sp, frame.pool]
+										.mwe_mode_a64:
+											ldr x0, [x21, dar.DarwinProcs.default_run_loop_mode]
+											cbnz x0, .mwe_mode_ok_a64
+											adr x0, mac_cls_nsstr
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x20, x0
+											adr x0, mac_sel_str_utf8
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											adr x2, mac_str_rl_default
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+										.mwe_mode_ok_a64:
+											str x0, [sp, frame.mode]
+
+											adr x0, mac_cls_nsdate
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x20, x0
+											cbnz x22, .mwe_timed_a64
+											adr x0, mac_sel_dist_future
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											b .mwe_wait_a64
+										.mwe_timed_a64:
+											adr x0, mac_sel_date_since_now
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x20
+											ucvtf d0, x22
+											adr x9, mac_f64_1e9
+											ldr d1, [x9]
+											fdiv d0, d0, d1
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+										.mwe_wait_a64:
+											mov x3, x0                                      // untilDate
+											ldr x0, [x19, MacWindowState.ns_app]
+											ldr x1, [x19, MacWindowState.sel_next_event]
+											mov x2, dar.NS_EVENT_MASK_ANY
+											ldr x4, [sp, frame.mode]
+											mov x5, 0                                       // dequeue: NO
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_6
+											mov x23, wabi.WIN_EAGAIN
+											cbz x0, .mwe_pop_a64
+											mov x23, 0
+										.mwe_pop_a64:
+											ldr x0, [sp, frame.pool]
+											cbz x0, .mwe_ret_a64
+											ldr x9, [x21, dar.DarwinProcs.autorelease_pool_pop]
+											cbz x9, .mwe_ret_a64
+											blr x9                                          // advise:contract cb_dar_1
+										.mwe_ret_a64:
+											mov x0, x23
+										.mwe_done_a64:
+										end
+										ret
+									end
+
+								// system_appearance(arg0=const MacWindowState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
+								system_appearance:
+									if_arch x86_64
+										frame save rbx, rbp, r12, r13, r14, align 16
+											mov rbx, rdi
+											mov r12, rsi                                    // out
+											mov rax, wabi.WIN_EINVAL
+											test rbx, rbx
+											jz .msa_done_x64
+											test r12, r12
+											jz .msa_done_x64
+											mov r13, [rbx + MacWindowState.procs]
+											test r13, r13
+											jz .msa_done_x64
+											mov rax, wabi.WIN_ECLOSED
+											cmp qword [rbx + MacWindowState.ns_app], 0
+											je .msa_done_x64
+											mov qword [r12 + 0], 0
+											mov qword [r12 + 8], 0
+
+											// Query [ns_app effectiveAppearance] -> [app name] -> UTF8String
+											lea rdi, [rel mac_sel_eff_app]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, [rbx + MacWindowState.ns_app]
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .msa_acc_x64
+											mov rbp, rax
+											lea rdi, [rel mac_sel_name]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .msa_acc_x64
+											mov rbp, rax
+											lea rdi, [rel mac_sel_utf8_str]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .msa_acc_x64
+											// Scan cstr for "Dark"
+											mov dword [r12 + wabi.WinAppearance.scheme], wabi.WIN_SCHEME_LIGHT
+										.msa_scan_x64:
+											mov cl, [rax]
+											test cl, cl
+											jz .msa_acc_x64
+											cmp cl, 68                                      // 'D'
+											jne .msa_snx_x64
+											cmp byte [rax + 1], 97                          // 'a'
+											jne .msa_snx_x64
+											cmp byte [rax + 2], 114                         // 'r'
+											jne .msa_snx_x64
+											cmp byte [rax + 3], 107                         // 'k'
+											jne .msa_snx_x64
+											mov dword [r12 + wabi.WinAppearance.scheme], wabi.WIN_SCHEME_DARK
+											jmp .msa_acc_x64
+										.msa_snx_x64:
+											inc rax
+											jmp .msa_scan_x64
+
+										.msa_acc_x64:
+											// Optional accent color via [NSColor controlAccentColor] (guarded by respondsToSelector:)
+											lea rdi, [rel mac_cls_nscolor]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											test rax, rax
+											jz .msa_ok_x64
+											mov rbp, rax                                    // NSColor class
+											lea rdi, [rel mac_sel_ctrl_accent]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov r14, rax                                    // sel controlAccentColor
+											lea rdi, [rel mac_sel_resp_sel]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rdx, r14
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+											test al, al
+											jz .msa_ok_x64
+											mov rdi, rbp
+											mov rsi, r14
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .msa_ok_x64
+											mov rbp, rax                                    // NSColor*
+											lea rdi, [rel mac_cls_nscspace]
+											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+											call rax                                        // advise:contract cb_dar_1
+											test rax, rax
+											jz .msa_ok_x64
+											mov r14, rax
+											lea rdi, [rel mac_sel_srgb_cs]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, r14
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											test rax, rax
+											jz .msa_ok_x64
+											mov r14, rax                                    // sRGB NSColorSpace*
+											lea rdi, [rel mac_sel_col_using_cs]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rdx, r14
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_3
+											test rax, rax
+											jz .msa_ok_x64
+											mov rbp, rax                                    // sRGB NSColor*
+											mov r14d, 0xFF000000
+											lea rdi, [rel mac_sel_red_comp]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											mulsd xmm0, [rel mac_f64_255]
+											cvttsd2si eax, xmm0
+											and eax, 0xFF
+											shl eax, 16
+											or r14d, eax
+											lea rdi, [rel mac_sel_green_comp]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											mulsd xmm0, [rel mac_f64_255]
+											cvttsd2si eax, xmm0
+											and eax, 0xFF
+											shl eax, 8
+											or r14d, eax
+											lea rdi, [rel mac_sel_blue_comp]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, rbp
+											mov rsi, rax
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+											mulsd xmm0, [rel mac_f64_255]
+											cvttsd2si eax, xmm0
+											and eax, 0xFF
+											or r14d, eax
+											mov [r12 + wabi.WinAppearance.accent_argb], r14d
+										.msa_ok_x64:
+											xor eax, eax
+										.msa_done_x64:
+										end
+										ret
+									elseif_arch aarch64
+										frame save x30, x19, x20, x21, x22, x23, align 16
+											mov x19, x0
+											mov x20, x1                                     // out
+											mov x0, wabi.WIN_EINVAL
+											cbz x19, .msa_done_a64
+											cbz x20, .msa_done_a64
+											ldr x21, [x19, MacWindowState.procs]
+											cbz x21, .msa_done_a64
+											mov x0, wabi.WIN_ECLOSED
+											ldr x9, [x19, MacWindowState.ns_app]
+											cbz x9, .msa_done_a64
+											str xzr, [x20, 0]
+											str xzr, [x20, 8]
+
+											adr x0, mac_sel_eff_app
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.ns_app]
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .msa_acc_a64
+											mov x22, x0
+											adr x0, mac_sel_name
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .msa_acc_a64
+											mov x22, x0
+											adr x0, mac_sel_utf8_str
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .msa_acc_a64
+											mov w9, wabi.WIN_SCHEME_LIGHT
+											str w9, [x20, wabi.WinAppearance.scheme]
+										.msa_scan_a64:
+											ldrb w9, [x0]
+											cbz w9, .msa_acc_a64
+											cmp w9, 68                                      // 'D'
+											b.ne .msa_snx_a64
+											ldrb w9, [x0, 1]
+											cmp w9, 97                                      // 'a'
+											b.ne .msa_snx_a64
+											ldrb w9, [x0, 2]
+											cmp w9, 114                                     // 'r'
+											b.ne .msa_snx_a64
+											ldrb w9, [x0, 3]
+											cmp w9, 107                                     // 'k'
+											b.ne .msa_snx_a64
+											mov w9, wabi.WIN_SCHEME_DARK
+											str w9, [x20, wabi.WinAppearance.scheme]
+											b .msa_acc_a64
+										.msa_snx_a64:
+											add x0, x0, 1
+											b .msa_scan_a64
+
+										.msa_acc_a64:
+											adr x0, mac_cls_nscolor
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											cbz x0, .msa_ok_a64
+											mov x22, x0
+											adr x0, mac_sel_ctrl_accent
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x23, x0
+											adr x0, mac_sel_resp_sel
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											mov x2, x23
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+											tst w0, 0xff
+											b.eq .msa_ok_a64
+											mov x0, x22
+											mov x1, x23
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .msa_ok_a64
+											mov x22, x0
+											adr x0, mac_cls_nscspace
+											ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+											blr x9                                          // advise:contract cb_dar_1
+											cbz x0, .msa_ok_a64
+											mov x23, x0
+											adr x0, mac_sel_srgb_cs
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x23
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											cbz x0, .msa_ok_a64
+											mov x23, x0
+											adr x0, mac_sel_col_using_cs
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											mov x2, x23
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_3
+											cbz x0, .msa_ok_a64
+											mov x22, x0
+											mov w23, 0xFF000000
+											adr x0, mac_sel_red_comp
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											adr x9, mac_f64_255
+											ldr d1, [x9]
+											fmul d0, d0, d1
+											fcvtzu w9, d0
+											and w9, w9, 0xFF
+											orr w23, w23, w9, lsl 16
+											adr x0, mac_sel_green_comp
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											adr x9, mac_f64_255
+											ldr d1, [x9]
+											fmul d0, d0, d1
+											fcvtzu w9, d0
+											and w9, w9, 0xFF
+											orr w23, w23, w9, lsl 8
+											adr x0, mac_sel_blue_comp
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											mov x0, x22
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+											adr x9, mac_f64_255
+											ldr d1, [x9]
+											fmul d0, d0, d1
+											fcvtzu w9, d0
+											and w9, w9, 0xFF
+											orr w23, w23, w9
+											str w23, [x20, wabi.WinAppearance.accent_argb]
+										.msa_ok_a64:
+											mov x0, 0
+										.msa_done_a64:
 										end
 										ret
 									end
@@ -3599,6 +4849,38 @@ if_abi darwin
 								mac_sel_str_for_type:  byte "stringForType:", 0
 								mac_str_pb_utf8:       byte "public.utf8-plain-text", 0
 								mac_str_cs_srgb:       byte "kCGColorSpaceSRGB", 0
+								mac_cls_nsdate:        byte "NSDate", 0
+								mac_cls_nsimage:       byte "NSImage", 0
+								mac_cls_nstrack:       byte "NSTrackingArea", 0
+								mac_cls_nscolor:       byte "NSColor", 0
+								mac_cls_nscspace:      byte "NSColorSpace", 0
+								mac_sel_dist_future:   byte "distantFuture", 0
+								mac_sel_date_since_now: byte "dateWithTimeIntervalSinceNow:", 0
+								mac_sel_init_ta:       byte "initWithRect:options:owner:userInfo:", 0
+								mac_sel_add_ta:        byte "addTrackingArea:", 0
+								mac_sel_has_precise:   byte "hasPreciseScrollingDeltas", 0
+								mac_sel_init_cgimg:    byte "initWithCGImage:size:", 0
+								mac_sel_init_curimg:   byte "initWithImage:hotSpot:", 0
+								mac_sel_cur_ctx:       byte "contextualMenuCursor", 0
+								mac_sel_cur_cross:     byte "crosshairCursor", 0
+								mac_sel_cur_vibeam:    byte "IBeamCursorForVerticalLayout", 0
+								mac_sel_cur_link:      byte "dragLinkCursor", 0
+								mac_sel_cur_copy:      byte "dragCopyCursor", 0
+								mac_sel_cur_notallow:  byte "operationNotAllowedCursor", 0
+								mac_sel_cur_openhand:  byte "openHandCursor", 0
+								mac_sel_cur_closedhand: byte "closedHandCursor", 0
+								mac_sel_eff_app:       byte "effectiveAppearance", 0
+								mac_sel_name:          byte "name", 0
+								mac_sel_ctrl_accent:   byte "controlAccentColor", 0
+								mac_sel_resp_sel:      byte "respondsToSelector:", 0
+								mac_sel_srgb_cs:       byte "sRGBColorSpace", 0
+								mac_sel_col_using_cs:  byte "colorUsingColorSpace:", 0
+								mac_sel_red_comp:      byte "redComponent", 0
+								mac_sel_green_comp:    byte "greenComponent", 0
+								mac_sel_blue_comp:     byte "blueComponent", 0
+								align 8
+								mac_f64_1e9:           qword 0x41CDCD6500000000
+								mac_f64_255:           qword 0x406FE00000000000
 
 								// 128-byte macOS kVK_* -> Linux evdev keycode lookup table (0 = unmapped)
 								align 8

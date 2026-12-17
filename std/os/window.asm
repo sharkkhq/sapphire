@@ -31,6 +31,7 @@ module_version 1, 0, 0
 import "../abi/window.asm" as wabi
 
 if_abi linux
+	import "../abi/linux.asm" as lsys
 	import "../abi/wayland.asm" as wl_abi
 	import "linux_window.asm" as lwin
 	import "wayland.asm" as wl_os
@@ -215,6 +216,8 @@ else
 		_WIN_OPEN_STK   = 17328
 		_WIN_CFG_STK    = 64
 		_WIN_PUMP_STK   = 768
+		_WIN_WAIT_STK   = 768
+		_WIN_APPEAR_STK = 2816
 		_WIN_CHKRES_STK = 512
 		_WIN_PRES_STK   = 448
 		_WIN_TITLE_STK  = 640
@@ -225,6 +228,8 @@ else
 		_WIN_OPEN_STK   = 3024
 		_WIN_CFG_STK    = 64
 		_WIN_PUMP_STK   = 992
+		_WIN_WAIT_STK   = 992
+		_WIN_APPEAR_STK = 2816
 		_WIN_CHKRES_STK = 672
 		_WIN_PRES_STK   = 512
 		_WIN_TITLE_STK  = 640
@@ -234,11 +239,13 @@ else
 	else
 		_WIN_OPEN_STK   = 480
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 400
+		_WIN_PUMP_STK   = 448
+		_WIN_WAIT_STK   = 256
+		_WIN_APPEAR_STK = 256
 		_WIN_CHKRES_STK = 64
 		_WIN_PRES_STK   = 352
 		_WIN_TITLE_STK  = 208
-		_WIN_OP_STK     = 288
+		_WIN_OP_STK     = 384
 		_WIN_CLIP_STK   = 288
 		_WIN_CLOSE_STK  = 208
 	end
@@ -267,6 +274,24 @@ else
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max _WIN_PUMP_STK
+		stack_net 0
+	end
+
+	// hydro: function wait_events(win: *wabi.Window, timeout_ns: u64): i64
+	contract wait_events
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_WAIT_STK
+		stack_net 0
+	end
+
+	// hydro: function system_appearance(win: *const wabi.Window, out_info: *wabi.WinAppearance): i64
+	contract system_appearance
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_APPEAR_STK
 		stack_net 0
 	end
 
@@ -1302,36 +1327,41 @@ else
 								invoke evq_push
 							end
 
+						when wl_abi.WIN_EV_LEAVE then
+							t1 = wabi.EV_POINTER_LEAVE
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							t1 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+							mem64[stack + frame.ev + wabi.InputEvent.a] = t1
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
 						when wl_abi.WIN_EV_SCROLL then
-							// Scale 24.8 fixed-point delta into signed integer wheel steps (+down/+right)
+							// 120-unit signed scroll (+down/+right; 120 = 1 detent)
+							// aux != 0: already in 120-units (WL axis_value120 or X11 +/-120)
+							// aux == 0: legacy WL 24.8 fixed-point -> (val * 120) / 2560 = (val * 3) / 64, preserving +/-1
 							a2 = smem32[stack + frame.wev + wl_abi.InputEvent.val]
 							if a2 ~= 0 then
-								t1:32 = mem32[win + wabi.Window.backend_id]
-								if t1:32 == wabi.WIN_BACKEND_WAYLAND then
-									// Wayland wheel detent ~2560..3840 (10..15 px in 24.8 fixed) -> +/-1 step
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+								if t1:32 == 0 then
 									if a2 >s 0 then
-										a2 >>= 11
+										t0 = a2
+										a2 <<= 1
+										a2 += t0
+										a2 >>= 6
 										if a2 == 0 then
 											a2 = 1
 										end
 									else
 										a2 = -a2
-										a2 >>= 11
-										if a2 == 0 then
-											a2 = 1
-										end
-										a2 = -a2
-									end
-								else
-									// X11 emits +/-256 per detent -> +/-1 step
-									if a2 >s 0 then
-										a2 >>= 8
-										if a2 == 0 then
-											a2 = 1
-										end
-									else
-										a2 = -a2
-										a2 >>= 8
+										t0 = a2
+										a2 <<= 1
+										a2 += t0
+										a2 >>= 6
 										if a2 == 0 then
 											a2 = 1
 										end
@@ -1522,6 +1552,426 @@ else
 					end
 					r0 = 0
 					.wp_done:
+				end
+				ret
+			end
+
+		// wait_events(arg0=Window*, arg1=timeout_ns:u64) -> WIN_OK / WIN_EAGAIN / err
+		wait_events:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				let win @ abi.s0, adp @ abi.s1
+				frame save abi.lr, abi.s0, abi.s1, align 16
+					win := a0
+					if win == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wwe_done
+					end
+					t0:32 = mem32[win + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_NONE then
+						r0 = wabi.WIN_ECLOSED
+						goto .wwe_done
+					end
+					// Immediate non-blocking return if WinEventQueue already has events
+					t0 = mem64[win + wabi.Window.queue_ptr]
+					if t0 ~= 0 then
+						t1:32 = mem32[t0 + wabi.WinEventQueue.head]
+						a2:32 = mem32[t0 + wabi.WinEventQueue.tail]
+						if t1:32 ~= a2:32 then
+							r0 = 0
+							goto .wwe_done
+						end
+					end
+					adp = mem64[win + wabi.Window.backend_storage]
+					if adp == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wwe_done
+					end
+					// Also check if backend FIFO / LinuxInput already has pending events
+					t0:32 = mem32[win + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
+						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_head]
+						a2:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_tail]
+						if t1:32 ~= a2:32 then
+							r0 = 0
+							goto .wwe_done
+						end
+					elseif t0:32 == wabi.WIN_BACKEND_X11 then
+						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.ev_count]
+						if t1:32 ~= 0 then
+							r0 = 0
+							goto .wwe_done
+						end
+					end
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.resized
+					t0 += adp
+					t1:32 = mem32[t0]
+					if t1:32 ~= 0 then
+						r0 = 0
+						goto .wwe_done
+					end
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
+					t0 += adp
+					t1:32 = mem32[t0]
+					if t1:32 ~= 0 then
+						r0 = 0
+						goto .wwe_done
+					end
+
+					// Convert timeout_ns: 0 -> -1 (infinite), >0 -> clamp((timeout_ns + 999999)/1000000, 1, 0x7FFFFFFF)
+					if a1 == 0 then
+						movi @a1, -1
+					else
+						movi @t0, 0x0001DCD64FF0BDBF            // (0x7FFFFFFF * 1000000) - 999999
+						if a1 >=u t0 then
+							movi @a1, 0x7FFFFFFF
+						else
+							movi @t0, 999999
+							a1 += t0
+							if_arch x86_64
+								mov rax, rsi
+								xor edx, edx
+								mov rcx, 1000000
+								div rcx
+								mov rsi, rax
+							elseif_arch aarch64
+								movz x9, 0x4240
+								movk x9, 0x000F, lsl 16
+								udiv x1, x1, x9
+							end
+							if a1:32 == 0 then
+								a1 = 1
+							end
+						end
+					end
+
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.poll
+					t0 = -32                                    // -EPIPE
+					if r0 == t0 then
+						r0 = wabi.WIN_ECLOSED
+						goto .wwe_done
+					end
+					t0 = -11                                    // -EAGAIN
+					if r0 == t0 then
+						r0 = wabi.WIN_EAGAIN
+						goto .wwe_done
+					end
+					if r0 <s 0 then
+						r0 = wabi.WIN_EIO
+						goto .wwe_done
+					end
+
+					// Check whether events arrived during poll(2)
+					t0:32 = mem32[win + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
+						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_head]
+						a2:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_tail]
+						if t1:32 ~= a2:32 then
+							r0 = 0
+							goto .wwe_done
+						end
+					elseif t0:32 == wabi.WIN_BACKEND_X11 then
+						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.ev_count]
+						if t1:32 ~= 0 then
+							r0 = 0
+							goto .wwe_done
+						end
+					end
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.resized
+					t0 += adp
+					t1:32 = mem32[t0]
+					if t1:32 ~= 0 then
+						r0 = 0
+						goto .wwe_done
+					end
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
+					t0 += adp
+					t1:32 = mem32[t0]
+					if t1:32 ~= 0 then
+						r0 = 0
+						goto .wwe_done
+					end
+					r0 = wabi.WIN_EAGAIN
+					.wwe_done:
+				end
+				ret
+			end
+
+		// system_appearance(arg0=const Window*, arg1=WinAppearance* out) -> WIN_OK / err
+		// Fast, 100% non-blocking, headless-CI-safe probe (never spawns subprocesses or blocks on DBus).
+		system_appearance:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				let out @ abi.s0, hlen @ abi.s1, nread @ abi.s2, idx @ abi.s3, fd @ abi.s4
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[2048], path: u8[512]), align 16
+					if a0 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wsa_done
+					end
+					if a1 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wsa_done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_NONE then
+						r0 = wabi.WIN_ECLOSED
+						goto .wsa_done
+					end
+					out := a1
+					t0 = 0
+					mem64[out + 0] = t0
+					mem64[out + 8] = t0
+
+					// Read /proc/self/environ to locate HOME=
+					movi @a0, lsys.AT_FDCWD
+					addr.near @a1, _win_proc_environ
+					a2 = lsys.O_RDONLY
+					a3 = 0
+					sys_trap lsys.SYS_OPENAT
+					if r0 <s 0 then
+						r0 = 0
+						goto .wsa_done
+					end
+					fd := r0
+					a0 := fd
+					addr_stack @a1, frame.buf
+					movi @a2, 2048
+					sys_trap lsys.SYS_READ
+					nread := r0
+					a0 := fd
+					sys_trap lsys.SYS_CLOSE
+					if nread <=s 0 then
+						r0 = 0
+						goto .wsa_done
+					end
+
+					// Scan buf[0..nread) for "HOME=" at offset 0 or after NUL
+					hlen = 0
+					idx = 0
+					while idx <u nread do
+						t0 = idx
+						t0 += 5
+						if t0 >=u nread then
+							break
+						end
+						addr_stack @a0, frame.buf
+						a0 += idx
+						t0 = mem8[a0 + 0]
+						if t0:32 == 72 then                     // 'H'
+							t0 = mem8[a0 + 1]
+							if t0:32 == 79 then                 // 'O'
+								t0 = mem8[a0 + 2]
+								if t0:32 == 77 then             // 'M'
+									t0 = mem8[a0 + 3]
+									if t0:32 == 69 then         // 'E'
+										t0 = mem8[a0 + 4]
+										if t0:32 == 61 then     // '='
+											idx += 5
+											addr_stack @a1, frame.path
+											while idx <u nread do
+												if hlen >=u 256 then
+													break
+												end
+												addr_stack @a0, frame.buf
+												t0 = mem8[a0 + idx]
+												if t0:32 == 0 then
+													break
+												end
+												mem8[a1 + hlen] = t0:32
+												hlen += 1
+												idx += 1
+											end
+											break
+										end
+									end
+								end
+							end
+						end
+						// Advance past current NUL-terminated env entry
+						addr_stack @a0, frame.buf
+						while idx <u nread do
+							t0 = mem8[a0 + idx]
+							idx += 1
+							if t0:32 == 0 then
+								break
+							end
+						end
+					end
+
+					if hlen == 0 then
+						r0 = 0
+						goto .wsa_done
+					end
+
+					// 1. Check <HOME>/.config/omarchy/current/theme/light.mode
+					addr_stack @a0, frame.path
+					a0 += hlen
+					addr.near @a1, _win_omarchy_light
+					idx = 0
+					while idx <u 64 do
+						t0 = mem8[a1 + idx]
+						mem8[a0 + idx] = t0:32
+						idx += 1
+						if t0:32 == 0 then
+							break
+						end
+					end
+					movi @a0, lsys.AT_FDCWD
+					addr_stack @a1, frame.path
+					a2 = lsys.O_RDONLY
+					a3 = 0
+					sys_trap lsys.SYS_OPENAT
+					if r0 >=s 0 then
+						a0 := r0
+						sys_trap lsys.SYS_CLOSE
+						t0 = wabi.WIN_SCHEME_LIGHT
+						mem32[out + wabi.WinAppearance.scheme] = t0:32
+						r0 = 0
+						goto .wsa_done
+					end
+
+					// 2. Check <HOME>/.config/gtk-3.0/settings.ini for "prefer-dark-theme"
+					addr_stack @a0, frame.path
+					a0 += hlen
+					addr.near @a1, _win_gtk3_settings
+					idx = 0
+					while idx <u 64 do
+						t0 = mem8[a1 + idx]
+						mem8[a0 + idx] = t0:32
+						idx += 1
+						if t0:32 == 0 then
+							break
+						end
+					end
+					movi @a0, lsys.AT_FDCWD
+					addr_stack @a1, frame.path
+					a2 = lsys.O_RDONLY
+					a3 = 0
+					sys_trap lsys.SYS_OPENAT
+					if r0 >=s 0 then
+						fd := r0
+						a0 := fd
+						addr_stack @a1, frame.buf
+						movi @a2, 1024
+						sys_trap lsys.SYS_READ
+						nread := r0
+						a0 := fd
+						sys_trap lsys.SYS_CLOSE
+						if nread >s 18 then
+							idx = 0
+							while idx <u nread do
+								t0 = idx
+								t0 += 17
+								if t0 >=u nread then
+									break
+								end
+								addr_stack @a0, frame.buf
+								a0 += idx
+								addr.near @a1, _win_gtk_dark_key
+								a2 = 0
+								while a2 <u 17 do
+									t0 = mem8[a0 + a2]
+									t1 = mem8[a1 + a2]
+									if t0:32 ~= t1:32 then
+										break
+									end
+									a2 += 1
+								end
+								if a2 == 17 then
+									idx += 17
+									addr_stack @a0, frame.buf
+									// Advance to '='
+									while idx <u nread do
+										t0 = mem8[a0 + idx]
+										idx += 1
+										if t0:32 == 61 then     // '='
+											break
+										end
+										if t0:32 == 10 then     // '\n'
+											break
+										end
+									end
+									// Skip spaces/tabs
+									while idx <u nread do
+										t0 = mem8[a0 + idx]
+										if t0:32 ~= 32 then
+											if t0:32 ~= 9 then
+												break
+											end
+										end
+										idx += 1
+									end
+									if idx <u nread then
+										t0 = mem8[a0 + idx]
+										if t0:32 == 49 then     // '1'
+											t1 = wabi.WIN_SCHEME_DARK
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										elseif t0:32 == 116 then // 't'
+											t1 = wabi.WIN_SCHEME_DARK
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										elseif t0:32 == 84 then // 'T'
+											t1 = wabi.WIN_SCHEME_DARK
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										elseif t0:32 == 48 then // '0'
+											t1 = wabi.WIN_SCHEME_LIGHT
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										elseif t0:32 == 102 then // 'f'
+											t1 = wabi.WIN_SCHEME_LIGHT
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										elseif t0:32 == 70 then // 'F'
+											t1 = wabi.WIN_SCHEME_LIGHT
+											mem32[out + wabi.WinAppearance.scheme] = t1:32
+											r0 = 0
+											goto .wsa_done
+										end
+									end
+									break
+								end
+								idx += 1
+							end
+						end
+					end
+
+					// 3. If Omarchy theme directory exists without light.mode -> WIN_SCHEME_DARK
+					addr_stack @a0, frame.path
+					a0 += hlen
+					addr.near @a1, _win_omarchy_colors
+					idx = 0
+					while idx <u 64 do
+						t0 = mem8[a1 + idx]
+						mem8[a0 + idx] = t0:32
+						idx += 1
+						if t0:32 == 0 then
+							break
+						end
+					end
+					movi @a0, lsys.AT_FDCWD
+					addr_stack @a1, frame.path
+					a2 = lsys.O_RDONLY
+					a3 = 0
+					sys_trap lsys.SYS_OPENAT
+					if r0 >=s 0 then
+						a0 := r0
+						sys_trap lsys.SYS_CLOSE
+						t0 = wabi.WIN_SCHEME_DARK
+						mem32[out + wabi.WinAppearance.scheme] = t0:32
+					end
+					r0 = 0
+					.wsa_done:
 				end
 				ret
 			end
@@ -1808,22 +2258,13 @@ else
 							if arg:32 == t0:32 then
 								a2 = 0
 							else
-								a2 = wl_abi.WP_CURSOR_SHAPE_DEFAULT
-								arg:32 = arg:32
-								match arg
-									when wabi.CURSOR_SHAPE_TEXT then
-										a2 = wl_abi.WP_CURSOR_SHAPE_TEXT
-									when wabi.CURSOR_SHAPE_POINTER then
-										a2 = wl_abi.WP_CURSOR_SHAPE_POINTER
-									when wabi.CURSOR_SHAPE_EW then
-										a2 = wl_abi.WP_CURSOR_SHAPE_EW_RESIZE
-									when wabi.CURSOR_SHAPE_NS then
-										a2 = wl_abi.WP_CURSOR_SHAPE_NS_RESIZE
-									when wabi.CURSOR_SHAPE_NWSE then
-										a2 = wl_abi.WP_CURSOR_SHAPE_NWSE_RESIZE
-									when wabi.CURSOR_SHAPE_NESW then
-										a2 = wl_abi.WP_CURSOR_SHAPE_NESW_RESIZE
+								if arg:32 >=u wabi.CURSOR_SHAPE_COUNT then
+									r0 = wabi.WIN_EINVAL
+									goto .wop_done
 								end
+								addr.near @t1, _win_wl_cursor_lut
+								arg:32 = arg:32
+								a2 = mem8[t1 + arg]
 							end
 							invoke lwin.op
 						when wabi.WIN_OP_TOGGLE_FULLSCREEN then
@@ -1942,6 +2383,9 @@ else
 								r0 = wabi.WIN_EUNSUPPORTED
 								goto .wop_done
 							end
+						when wabi.WIN_OP_SET_CAPTURE then
+							r0 = 0
+							goto .wop_done
 						else
 							r0 = wabi.WIN_EUNSUPPORTED
 							goto .wop_done
@@ -2147,9 +2591,23 @@ else
 			end
 
 		align 4
-		_win_def_title: byte "Sapphire", 0
-		align 8
-		// Compact US-ANSI evdev (0..63) -> printable ASCII tables for EV_KEY.c & EV_TEXT
+		_win_def_title:      byte "Sapphire", 0
+		_win_proc_environ:   byte "/proc/self/environ", 0
+		_win_omarchy_light:  byte "/.config/omarchy/current/theme/light.mode", 0
+		_win_omarchy_colors: byte "/.config/omarchy/current/theme/colors.toml", 0
+		_win_gtk3_settings:  byte "/.config/gtk-3.0/settings.ini", 0
+		_win_gtk_dark_key:   byte "prefer-dark-theme", 0
+		align 4
+		// 24-entry CURSOR_SHAPE_* (0..23) -> wp_cursor_shape_v1 enum LUT
+		_win_wl_cursor_lut:
+			byte wl_abi.WP_CURSOR_SHAPE_DEFAULT, wl_abi.WP_CURSOR_SHAPE_TEXT, wl_abi.WP_CURSOR_SHAPE_POINTER, wl_abi.WP_CURSOR_SHAPE_EW_RESIZE
+			byte wl_abi.WP_CURSOR_SHAPE_NS_RESIZE, wl_abi.WP_CURSOR_SHAPE_NWSE_RESIZE, wl_abi.WP_CURSOR_SHAPE_NESW_RESIZE, wl_abi.WP_CURSOR_SHAPE_CONTEXT_MENU
+			byte wl_abi.WP_CURSOR_SHAPE_HELP, wl_abi.WP_CURSOR_SHAPE_PROGRESS, wl_abi.WP_CURSOR_SHAPE_WAIT, wl_abi.WP_CURSOR_SHAPE_CELL
+			byte wl_abi.WP_CURSOR_SHAPE_CROSSHAIR, wl_abi.WP_CURSOR_SHAPE_VERTICAL_TEXT, wl_abi.WP_CURSOR_SHAPE_ALIAS, wl_abi.WP_CURSOR_SHAPE_COPY
+			byte wl_abi.WP_CURSOR_SHAPE_MOVE, wl_abi.WP_CURSOR_SHAPE_NO_DROP, wl_abi.WP_CURSOR_SHAPE_NOT_ALLOWED, wl_abi.WP_CURSOR_SHAPE_GRAB
+			byte wl_abi.WP_CURSOR_SHAPE_GRABBING, wl_abi.WP_CURSOR_SHAPE_ALL_SCROLL, wl_abi.WP_CURSOR_SHAPE_ZOOM_IN, wl_abi.WP_CURSOR_SHAPE_ZOOM_OUT
+			align 8
+			// Compact US-ANSI evdev (0..63) -> printable ASCII tables for EV_KEY.c & EV_TEXT
 		_win_evdev_ascii:
 			//  0..15:  0, Esc, '1'..'0', '-', '=', BS, Tab
 			byte 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57, 48, 45, 61, 0, 0
@@ -2529,6 +2987,85 @@ else
 					ldr w10, [x9, wcsd.Win32CsdState.state]
 					str w10, [x19, wabi.Window.state]
 				.wa64p_done:
+				end
+				ret
+			end
+
+		wait_events:
+			if_arch x86_64
+				frame outargs 32, align 16
+					mov rax, wabi.WIN_EINVAL
+					test rcx, rcx
+					jz .w64we_done
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .w64we_done
+					mov r10, [rcx + wabi.Window.queue_ptr]
+					test r10, r10
+					jz .w64we_go
+					mov r11d, [r10 + wabi.WinEventQueue.head]
+					cmp r11d, [r10 + wabi.WinEventQueue.tail]
+					je .w64we_go
+					xor eax, eax
+					jmp .w64we_done
+				.w64we_go:
+					mov rcx, [rcx + wabi.Window.backend_storage]
+					call wcsd.wait_events
+				.w64we_done:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .wa64we_done
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .wa64we_done
+					ldr x10, [x9, wabi.Window.queue_ptr]
+					cbz x10, .wa64we_go
+					ldr w11, [x10, wabi.WinEventQueue.head]
+					ldr w12, [x10, wabi.WinEventQueue.tail]
+					cmp w11, w12
+					b.eq .wa64we_go
+					mov x0, 0
+					b .wa64we_done
+				.wa64we_go:
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl wcsd.wait_events
+				.wa64we_done:
+				end
+				ret
+			end
+
+		system_appearance:
+			if_arch x86_64
+				frame outargs 32, align 16
+					mov rax, wabi.WIN_EINVAL
+					test rcx, rcx
+					jz .w64sa_done
+					test rdx, rdx
+					jz .w64sa_done
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .w64sa_done
+					mov rcx, [rcx + wabi.Window.backend_storage]
+					call wcsd.system_appearance
+				.w64sa_done:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .wa64sa_done
+					cbz x1, .wa64sa_done
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .wa64sa_done
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl wcsd.system_appearance
+				.wa64sa_done:
 				end
 				ret
 			end
@@ -3060,6 +3597,85 @@ else
 					ldr w10, [x9, mac.MacWindowState.state]
 					str w10, [x19, wabi.Window.state]
 				.dp_done_a64:
+				end
+				ret
+			end
+
+		wait_events:
+			if_arch x86_64
+				frame align 16
+					mov rax, wabi.WIN_EINVAL
+					test rdi, rdi
+					jz .dwe_done_x64
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .dwe_done_x64
+					mov r10, [rdi + wabi.Window.queue_ptr]
+					test r10, r10
+					jz .dwe_go_x64
+					mov r11d, [r10 + wabi.WinEventQueue.head]
+					cmp r11d, [r10 + wabi.WinEventQueue.tail]
+					je .dwe_go_x64
+					xor eax, eax
+					jmp .dwe_done_x64
+				.dwe_go_x64:
+					mov rdi, [rdi + wabi.Window.backend_storage]
+					call mac.wait_events
+				.dwe_done_x64:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .dwe_done_a64
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .dwe_done_a64
+					ldr x10, [x9, wabi.Window.queue_ptr]
+					cbz x10, .dwe_go_a64
+					ldr w11, [x10, wabi.WinEventQueue.head]
+					ldr w12, [x10, wabi.WinEventQueue.tail]
+					cmp w11, w12
+					b.eq .dwe_go_a64
+					mov x0, 0
+					b .dwe_done_a64
+				.dwe_go_a64:
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl mac.wait_events
+				.dwe_done_a64:
+				end
+				ret
+			end
+
+		system_appearance:
+			if_arch x86_64
+				frame align 16
+					mov rax, wabi.WIN_EINVAL
+					test rdi, rdi
+					jz .dsa_done_x64
+					test rsi, rsi
+					jz .dsa_done_x64
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .dsa_done_x64
+					mov rdi, [rdi + wabi.Window.backend_storage]
+					call mac.system_appearance
+				.dsa_done_x64:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .dsa_done_a64
+					cbz x1, .dsa_done_a64
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .dsa_done_a64
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl mac.system_appearance
+				.dsa_done_a64:
 				end
 				ret
 			end

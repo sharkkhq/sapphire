@@ -517,6 +517,7 @@ SW_MINIMIZE    = 6
 SW_RESTORE     = 9
 
 WM_ACTIVATE      = 0x0006
+WM_SETTINGCHANGE = 0x001A
 WM_SETCURSOR     = 0x0020
 WM_NCCALCSIZE    = 0x0083
 WM_NCHITTEST     = 0x0084
@@ -525,6 +526,13 @@ WM_SYSCOMMAND    = 0x0112
 WM_MBUTTONDOWN   = 0x0207
 WM_MBUTTONUP     = 0x0208
 WM_MOUSEHWHEEL   = 0x020E
+WM_MOUSELEAVE    = 0x02A3
+
+QS_ALLINPUT      = 0x04FF
+TME_LEAVE        = 0x00000002
+
+HKEY_CURRENT_USER = 0x80000001
+RRF_RT_REG_DWORD  = 0x00000010
 
 // Hit-test return codes (WM_NCHITTEST)
 HTCLIENT      = 1
@@ -556,12 +564,18 @@ WMSZ_BOTTOMLEFT  = 7
 WMSZ_BOTTOMRIGHT = 8
 
 // Standard Win32 cursor resource IDs (MAKEINTRESOURCEA)
-IDC_IBEAM     = 32513
-IDC_SIZENWSE  = 32642
-IDC_SIZENESW  = 32643
-IDC_SIZEWE    = 32644
-IDC_SIZENS    = 32645
-IDC_HAND      = 32649
+IDC_IBEAM       = 32513
+IDC_WAIT        = 32514
+IDC_CROSS       = 32515
+IDC_SIZENWSE    = 32642
+IDC_SIZENESW    = 32643
+IDC_SIZEWE      = 32644
+IDC_SIZENS      = 32645
+IDC_SIZEALL     = 32646
+IDC_NO          = 32648
+IDC_HAND        = 32649
+IDC_APPSTARTING = 32650
+IDC_HELP        = 32651
 
 // System metrics for maximized CSD frame insets
 SM_CXFRAME        = 32
@@ -595,6 +609,28 @@ struct Margins, layout=c
 	cy_bottom_height: i32
 end
 assert Margins.SIZE == 16
+
+struct TrackMouseEvent, layout=c
+	cb_size:       u32          // +0  24
+	dw_flags:      u32          // +4  TME_LEAVE
+	hwnd_track:    u64          // +8  HWND
+	dw_hover_time: u32          // +16 0
+	_pad0:         u32          // +20
+end
+assert TrackMouseEvent.SIZE == 24
+assert TrackMouseEvent.hwnd_track == 8
+
+struct IconInfo, layout=c
+	f_icon:    u32              // +0  0 for cursor, 1 for icon
+	x_hotspot: u32              // +4
+	y_hotspot: u32              // +8
+	_pad0:     u32              // +12
+	hbm_mask:  u64              // +16 HBITMAP
+	hbm_color: u64              // +24 HBITMAP
+end
+assert IconInfo.SIZE == 32
+assert IconInfo.hbm_mask == 16
+assert IconInfo.hbm_color == 24
 
 struct BitmapInfoHeader, layout=c
 	bi_size:          u32       // +0  40

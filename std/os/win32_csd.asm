@@ -49,7 +49,27 @@ struct Win32CsdExtProcs, layout=c
 end
 assert Win32CsdExtProcs.SIZE == 168
 
-// Caller-owned Win32 CSD backend state (128 bytes, embedded inside Window.backend_storage)
+// Optional Win32 toolkit function table (96 bytes; all slots nullable).
+// Passed via win32_csd.set_toolkit_procs() to enable 0%-idle wait_events, TrackMouseEvent,
+// SetCapture, custom ARGB cursor creation, and Windows appearance/accent queries without
+// changing Win32CsdProcs (128B) or Win32CsdExtProcs (168B).
+struct Win32CsdToolkitProcs, layout=c
+	msg_wait_for_multiple_objects: u64 // +0   DWORD (*)(DWORD, const HANDLE*, BOOL, DWORD, DWORD)
+	wait_message:                  u64 // +8   BOOL (*)(void)
+	track_mouse_event:             u64 // +16  BOOL (*)(TRACKMOUSEEVENT*)
+	set_capture:                   u64 // +24  HWND (*)(HWND)
+	create_dib_section:            u64 // +32  HBITMAP (*)(HDC, const BITMAPINFO*, UINT, void**, HANDLE, DWORD)
+	create_bitmap:                 u64 // +40  HBITMAP (*)(int, int, UINT, UINT, const void*)
+	create_icon_indirect:          u64 // +48  HICON (*)(ICONINFO*)
+	delete_object:                 u64 // +56  BOOL (*)(HGDIOBJ)
+	destroy_icon:                  u64 // +64  BOOL (*)(HICON)
+	reg_get_value_w:               u64 // +72  LSTATUS (*)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, PVOID, LPDWORD)
+	dwm_get_colorization_color:    u64 // +80  HRESULT (*)(DWORD*, BOOL*)
+	_reserved:                     u64 // +88
+end
+assert Win32CsdToolkitProcs.SIZE == 96
+
+// Caller-owned Win32 CSD backend state (144 bytes, embedded inside Window.backend_storage)
 struct Win32CsdState, layout=c
 	hwnd:             u64       // +0   Win32 HWND (0 if closed)
 	procs:            u64       // +8   const Win32CsdProcs*
@@ -72,9 +92,12 @@ struct Win32CsdState, layout=c
 	saved_rect:       i32[4]    // +96  saved window RECT {l,t,r,b} before fullscreen
 	last_mx:          i32       // +112 last client mouse X
 	last_my:          i32       // +116 last client mouse Y
-	_pad1:            u64       // +120
+	toolkit_procs:    u64       // +120 optional const Win32CsdToolkitProcs*
+	custom_hcursor:   u64       // +128 owned HCURSOR from CreateIconIndirect (0 if system)
+	tracking_leave:   u32       // +136 1 if TrackMouseEvent(TME_LEAVE) armed
+	_pad2:            u32       // +140
 end
-assert Win32CsdState.SIZE == 128
+assert Win32CsdState.SIZE == 144
 assert Win32CsdState.hwnd == 0
 assert Win32CsdState.procs == 8
 assert Win32CsdState.hcursor == 16
@@ -143,12 +166,20 @@ if_abi win64
 							inputs    abi.arg0, abi.arg1, abi.arg2
 							outputs   none
 							clobbers  abi.volatile, abi.lr, flags
-							stack_max 128
+							stack_max 192
 							stack_net 0
 						end
 
 						// ---- Public Win32 CSD Backend Contracts (all <= 4 GP args!) ----
 						contract set_ext_procs
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile, flags
+							stack_max 0
+							stack_net 0
+						end
+
+						contract set_toolkit_procs
 							inputs    abi.arg0, abi.arg1
 							outputs   abi.ret0
 							clobbers  abi.volatile, flags
@@ -182,6 +213,22 @@ if_abi win64
 
 						contract op
 							inputs    abi.arg0, abi.arg1, abi.arg2
+							outputs   abi.ret0
+							clobbers  abi.volatile, abi.lr, flags
+							stack_max 320
+							stack_net 0
+						end
+
+						contract wait_events
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile, abi.lr, flags
+							stack_max 192
+							stack_net 0
+						end
+
+						contract system_appearance
+							inputs    abi.arg0, abi.arg1
 							outputs   abi.ret0
 							clobbers  abi.volatile, abi.lr, flags
 							stack_max 192
@@ -224,7 +271,7 @@ if_abi win64
 							inputs    abi.arg0, abi.arg1
 							outputs   abi.ret0
 							clobbers  abi.volatile, abi.lr, flags
-							stack_max 320
+							stack_max 384
 							stack_net 0
 						end
 
@@ -256,6 +303,19 @@ if_abi win64
 								ret
 							.wsep_bad_a64:
 								mov x0, wabi.WIN_EINVAL
+								ret
+							end
+
+						// set_toolkit_procs(arg0=Win32CsdState*, arg1=const Win32CsdToolkitProcs*) -> ret0=WIN_OK / WIN_EINVAL
+						set_toolkit_procs:
+							do
+								let csd @ abi.arg0, tp @ abi.arg1, rv @ abi.ret0
+								if csd == 0 then
+									rv = wabi.WIN_EINVAL
+									ret
+								end
+								mem64[csd + Win32CsdState.toolkit_procs] = tp
+								rv = 0
 								ret
 							end
 
@@ -330,7 +390,7 @@ if_abi win64
 								let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 								let t0 @ abi.t0, t1 @ abi.t1
 								let csd @ abi.s0, evq @ abi.s1, msgp @ abi.s2, wp @ abi.s3, lp @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev: wabi.InputEvent), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev: wabi.InputEvent, tme: w32.TrackMouseEvent), outargs 32, align 16
 									csd = a0
 									evq = a1
 									msgp = a2
@@ -419,6 +479,29 @@ if_abi win64
 											end
 
 										when w32.WM_MOUSEMOVE then
+											// Arm TrackMouseEvent(TME_LEAVE) once per hover entry if toolkit_procs bound
+											a0:32 = mem32[csd + Win32CsdState.tracking_leave]
+											if a0:32 == 0 then
+												a1 = mem64[csd + Win32CsdState.toolkit_procs]
+												if a1 ~= 0 then
+													t0 = mem64[a1 + Win32CsdToolkitProcs.track_mouse_event]
+													if t0 ~= 0 then
+														a2 = 1
+														mem32[csd + Win32CsdState.tracking_leave] = a2:32
+														a2 = w32.TrackMouseEvent.SIZE
+														mem32[stack + frame.tme + w32.TrackMouseEvent.cb_size] = a2:32
+														a2 = w32.TME_LEAVE
+														mem32[stack + frame.tme + w32.TrackMouseEvent.dw_flags] = a2:32
+														a2 = mem64[csd + Win32CsdState.hwnd]
+														mem64[stack + frame.tme + w32.TrackMouseEvent.hwnd_track] = a2
+														a2 = 0
+														mem32[stack + frame.tme + w32.TrackMouseEvent.dw_hover_time] = a2:32
+														mem32[stack + frame.tme + w32.TrackMouseEvent._pad0] = a2:32
+														addr_stack @a0, frame.tme
+														invoke_ind @t0 // advise:contract cb_w32_1
+													end
+												end
+											end
 											t0 = lp
 											t0:32 <<= 16
 											t0:32 >>>= 16
@@ -445,6 +528,35 @@ if_abi win64
 											end
 											mem32[csd + Win32CsdState.last_mx] = t0:32
 											mem32[csd + Win32CsdState.last_my] = t1:32
+											goto .tm_push
+
+										when w32.WM_MOUSELEAVE then
+											a0 = 0
+											mem32[csd + Win32CsdState.tracking_leave] = a0:32
+											a0 = wabi.EV_POINTER_LEAVE
+											mem32[stack + frame.ev + wabi.InputEvent.kind] = a0:32
+											goto .tm_push
+
+										when w32.WM_SETCURSOR then
+											// Preserve active cached HCURSOR when pointer is over HTCLIENT
+											a0 = lp
+											a0 &= 0xFFFF
+											if a0 == w32.HTCLIENT then
+												a0 = mem64[csd + Win32CsdState.hcursor]
+												if a0 ~= 0 then
+													a1 = mem64[csd + Win32CsdState.procs]
+													if a1 ~= 0 then
+														t0 = mem64[a1 + w32.Win32CsdProcs.set_cursor]
+														if t0 ~= 0 then
+															invoke_ind @t0 // advise:contract cb_w32_1
+														end
+													end
+												end
+											end
+
+										when w32.WM_SETTINGCHANGE then
+											a0 = wabi.EV_APPEARANCE
+											mem32[stack + frame.ev + wabi.InputEvent.kind] = a0:32
 											goto .tm_push
 
 										when w32.WM_LBUTTONDOWN, w32.WM_LBUTTONUP, w32.WM_MBUTTONDOWN, w32.WM_MBUTTONUP, w32.WM_RBUTTONDOWN, w32.WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP then
@@ -500,26 +612,13 @@ if_abi win64
 											goto .tm_push
 
 										when w32.WM_MOUSEWHEEL, w32.WM_MOUSEHWHEEL then
+											// Pass signed 16-bit GET_WHEEL_DELTA_WPARAM directly (120 = 1 detent, +down/+right)
 											t1 = wp
 											t1 >>= 16
 											t1:32 <<= 16
 											t1:32 >>>= 16
 											if t1 ~= 0 then
-												// Convert wheel delta (120 per detent) to signed steps (negate Y for +down)
 												if t0:32 == w32.WM_MOUSEWHEEL then
-													t1 = -t1
-												end
-												if t1 >s 0 then
-													t1 >>= 7
-													if t1 == 0 then
-														t1 = 1
-													end
-												else
-													t1 = -t1
-													t1 >>= 7
-													if t1 == 0 then
-														t1 = 1
-													end
 													t1 = -t1
 												end
 												a0 = wabi.EV_POINTER_AXIS
@@ -683,6 +782,8 @@ if_abi win64
 									call rax                        // advise:contract cb_w32_1
 
 								.wo_chk_hwnd_x64:
+									mov qword [rbx + Win32CsdState.custom_hcursor], 0
+									mov dword [rbx + Win32CsdState.tracking_leave], 0
 									cmp qword [rbx + Win32CsdState.hwnd], 0
 									jne .wo_dpi_x64
 									// Auto-create HWND if procs.create_window_ex_a != 0
@@ -800,6 +901,8 @@ if_abi win64
 									blr x9                          // advise:contract cb_w32_1
 
 								.wo_chk_hwnd_a64:
+									str xzr, [x19, Win32CsdState.custom_hcursor]
+									str wzr, [x19, Win32CsdState.tracking_leave]
 									ldr x9, [x19, Win32CsdState.hwnd]
 									cbnz x9, .wo_dpi_a64
 									ldr x9, [x21, w32.Win32CsdProcs.create_window_ex_a]
@@ -1077,10 +1180,10 @@ if_abi win64
 							// op(arg0=Win32CsdState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / negative error
 						op:
 							if_arch x86_64
-								frame save rbx, rsi, rdi, r12, locals(pt: u32[4]), outargs 64, align 16
+								frame save rbx, rsi, rdi, r12, r13, locals(pt: u32[4], bmi: w32.BitmapInfoHeader, ii: w32.IconInfo, bits: u64, hcol: u64, hmsk: u64), outargs 64, align 16
 									mov rbx, rcx                            // csd
 									mov esi, edx                            // op
-									mov r12, r8                             // arg (64-bit for WARP_POINTER)
+									mov r12, r8                             // arg (64-bit for WARP_POINTER / CURSOR_IMAGE)
 									mov rax, wabi.WIN_EINVAL
 									test rbx, rbx
 									jz .op_done_x64
@@ -1107,8 +1210,12 @@ if_abi win64
 									je .op_cmode_x64
 									cmp esi, wabi.WIN_OP_WARP_POINTER
 									je .op_warp_x64
+									cmp esi, wabi.WIN_OP_SET_CURSOR_IMAGE
+									je .op_curimg_x64
 									cmp esi, wabi.WIN_OP_SET_SIZE
 									je .op_setsize_x64
+									cmp esi, wabi.WIN_OP_SET_CAPTURE
+									je .op_cap_x64
 									mov rax, wabi.WIN_EINVAL
 									jmp .op_done_x64
 
@@ -1223,36 +1330,8 @@ if_abi win64
 								.op_cur_x64:
 									cmp r12d, wabi.CURSOR_SHAPE_COUNT
 									jae .op_inval_x64
-									mov edx, w32.IDC_ARROW
-									cmp r12d, wabi.CURSOR_SHAPE_TEXT
-									jne .c1_x64
-									mov edx, w32.IDC_IBEAM
-									jmp .c_load_x64
-								.c1_x64:
-									cmp r12d, wabi.CURSOR_SHAPE_POINTER
-									jne .c2_x64
-									mov edx, w32.IDC_HAND
-									jmp .c_load_x64
-								.c2_x64:
-									cmp r12d, wabi.CURSOR_SHAPE_EW
-									jne .c3_x64
-									mov edx, w32.IDC_SIZEWE
-									jmp .c_load_x64
-								.c3_x64:
-									cmp r12d, wabi.CURSOR_SHAPE_NS
-									jne .c4_x64
-									mov edx, w32.IDC_SIZENS
-									jmp .c_load_x64
-								.c4_x64:
-									cmp r12d, wabi.CURSOR_SHAPE_NWSE
-									jne .c5_x64
-									mov edx, w32.IDC_SIZENWSE
-									jmp .c_load_x64
-								.c5_x64:
-									cmp r12d, wabi.CURSOR_SHAPE_NESW
-									jne .c_load_x64
-									mov edx, w32.IDC_SIZENESW
-								.c_load_x64:
+									lea r13, [rel wcsd_cursor_idc_lut]
+									movzx edx, word [r13 + r12 * 2]
 									mov rax, [rdi + w32.Win32CsdProcs.load_cursor_a]
 									test rax, rax
 									jz .op_unsup_x64
@@ -1262,10 +1341,183 @@ if_abi win64
 									mov rcx, rax
 									mov rax, [rdi + w32.Win32CsdProcs.set_cursor]
 									test rax, rax
+									jz .op_cur_cln_x64
+									call rax                                // advise:contract cb_w32_1
+								.op_cur_cln_x64:
+									mov rcx, [rbx + Win32CsdState.custom_hcursor]
+									mov qword [rbx + Win32CsdState.custom_hcursor], 0
+									test rcx, rcx
+									jz .op_ok_x64
+									mov r13, [rbx + Win32CsdState.toolkit_procs]
+									test r13, r13
+									jz .op_ok_x64
+									mov rax, [r13 + Win32CsdToolkitProcs.destroy_icon]
+									test rax, rax
 									jz .op_ok_x64
 									call rax                                // advise:contract cb_w32_1
 								.op_ok_x64:
 									xor eax, eax
+									jmp .op_done_x64
+
+								.op_cap_x64:
+									test r12, r12
+									jz .op_cap_rel_x64
+									mov r13, [rbx + Win32CsdState.toolkit_procs]
+									test r13, r13
+									jz .op_unsup_x64
+									mov rax, [r13 + Win32CsdToolkitProcs.set_capture]
+									test rax, rax
+									jz .op_unsup_x64
+									mov rcx, [rbx + Win32CsdState.hwnd]
+									call rax                                // advise:contract cb_w32_1
+									xor eax, eax
+									jmp .op_done_x64
+								.op_cap_rel_x64:
+									mov rax, [rdi + w32.Win32CsdProcs.release_capture]
+									test rax, rax
+									jz .op_ok_x64
+									call rax                                // advise:contract cb_w32_0
+									xor eax, eax
+									jmp .op_done_x64
+
+								.op_curimg_x64:
+									test r12, r12
+									jnz .op_ci_set_x64
+									// arg == 0: revert to IDC_ARROW and destroy owned custom_hcursor
+									xor r12d, r12d
+									jmp .op_cur_x64
+								.op_ci_set_x64:
+									cmp qword [r12 + wabi.WinCursorImage.pixels], 0
+									je .op_inval_x64
+									mov eax, [r12 + wabi.WinCursorImage.width]
+									test eax, eax
+									jz .op_inval_x64
+									cmp eax, 128
+									ja .op_inval_x64
+									mov ecx, [r12 + wabi.WinCursorImage.height]
+									test ecx, ecx
+									jz .op_inval_x64
+									cmp ecx, 128
+									ja .op_inval_x64
+									mov edx, [r12 + wabi.WinCursorImage.hot_x]
+									test edx, edx
+									js .op_inval_x64
+									cmp edx, eax
+									jae .op_inval_x64
+									mov edx, [r12 + wabi.WinCursorImage.hot_y]
+									test edx, edx
+									js .op_inval_x64
+									cmp edx, ecx
+									jae .op_inval_x64
+									mov r13, [rbx + Win32CsdState.toolkit_procs]
+									test r13, r13
+									jz .op_unsup_x64
+									cmp qword [r13 + Win32CsdToolkitProcs.create_dib_section], 0
+									je .op_unsup_x64
+									cmp qword [r13 + Win32CsdToolkitProcs.create_bitmap], 0
+									je .op_unsup_x64
+									cmp qword [r13 + Win32CsdToolkitProcs.create_icon_indirect], 0
+									je .op_unsup_x64
+									cmp qword [r13 + Win32CsdToolkitProcs.delete_object], 0
+									je .op_unsup_x64
+									// Fill BitmapInfoHeader (top-down 32bpp BGRA)
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_size], w32.BitmapInfoHeader.SIZE
+									mov [rsp + frame.bmi + w32.BitmapInfoHeader.bi_width], eax
+									neg ecx
+									mov [rsp + frame.bmi + w32.BitmapInfoHeader.bi_height], ecx
+									mov word [rsp + frame.bmi + w32.BitmapInfoHeader.bi_planes], 1
+									mov word [rsp + frame.bmi + w32.BitmapInfoHeader.bi_bit_count], 32
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_compression], w32.BI_RGB
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_size_image], 0
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_x_pels], 0
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_y_pels], 0
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_clr_used], 0
+									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_clr_important], 0
+									mov qword [rsp + frame.bits], 0
+									xor ecx, ecx
+									lea rdx, [rsp + frame.bmi]
+									xor r8d, r8d
+									lea r9, [rsp + frame.bits]
+									mov qword [rsp + 32], 0
+									mov qword [rsp + 40], 0
+									mov rax, [r13 + Win32CsdToolkitProcs.create_dib_section]
+									call rax                                // advise:contract cb_w32_4
+									test rax, rax
+									jz .op_io_x64
+									mov [rsp + frame.hcol], rax
+									mov r9, [rsp + frame.bits]
+									test r9, r9
+									jz .op_ci_fail_col_x64
+									// Copy width * height * 4 bytes into DIB bits
+									mov eax, [r12 + wabi.WinCursorImage.width]
+									mov ecx, [r12 + wabi.WinCursorImage.height]
+									imul rax, rcx
+									mov r8, [r12 + wabi.WinCursorImage.pixels]
+									xor edx, edx
+								.op_ci_cp_x64:
+									cmp rdx, rax
+									jae .op_ci_msk_x64
+									mov ecx, [r8 + rdx * 4]
+									mov [r9 + rdx * 4], ecx
+									inc rdx
+									jmp .op_ci_cp_x64
+								.op_ci_msk_x64:
+									mov ecx, [r12 + wabi.WinCursorImage.width]
+									mov edx, [r12 + wabi.WinCursorImage.height]
+									mov r8d, 1
+									mov r9d, 1
+									mov qword [rsp + 32], 0
+									mov rax, [r13 + Win32CsdToolkitProcs.create_bitmap]
+									call rax                                // advise:contract cb_w32_4
+									test rax, rax
+									jz .op_ci_fail_col_x64
+									mov [rsp + frame.hmsk], rax
+									mov dword [rsp + frame.ii + w32.IconInfo.f_icon], 0
+									mov eax, [r12 + wabi.WinCursorImage.hot_x]
+									mov [rsp + frame.ii + w32.IconInfo.x_hotspot], eax
+									mov eax, [r12 + wabi.WinCursorImage.hot_y]
+									mov [rsp + frame.ii + w32.IconInfo.y_hotspot], eax
+									mov dword [rsp + frame.ii + w32.IconInfo._pad0], 0
+									mov rax, [rsp + frame.hmsk]
+									mov [rsp + frame.ii + w32.IconInfo.hbm_mask], rax
+									mov rax, [rsp + frame.hcol]
+									mov [rsp + frame.ii + w32.IconInfo.hbm_color], rax
+									lea rcx, [rsp + frame.ii]
+									mov rax, [r13 + Win32CsdToolkitProcs.create_icon_indirect]
+									call rax                                // advise:contract cb_w32_1
+									mov r12, rax                            // new HCURSOR
+									mov rcx, [rsp + frame.hmsk]
+									mov rax, [r13 + Win32CsdToolkitProcs.delete_object]
+									call rax                                // advise:contract cb_w32_1
+									mov rcx, [rsp + frame.hcol]
+									mov rax, [r13 + Win32CsdToolkitProcs.delete_object]
+									call rax                                // advise:contract cb_w32_1
+									test r12, r12
+									jz .op_io_x64
+									// Destroy previous owned custom cursor, cache & apply new HCURSOR
+									mov rcx, [rbx + Win32CsdState.custom_hcursor]
+									mov [rbx + Win32CsdState.custom_hcursor], r12
+									mov [rbx + Win32CsdState.hcursor], r12
+									test rcx, rcx
+									jz .op_ci_setc_x64
+									mov rax, [r13 + Win32CsdToolkitProcs.destroy_icon]
+									test rax, rax
+									jz .op_ci_setc_x64
+									call rax                                // advise:contract cb_w32_1
+								.op_ci_setc_x64:
+									mov rcx, r12
+									mov rax, [rdi + w32.Win32CsdProcs.set_cursor]
+									test rax, rax
+									jz .op_ok_x64
+									call rax                                // advise:contract cb_w32_1
+									xor eax, eax
+									jmp .op_done_x64
+								.op_ci_fail_col_x64:
+									mov rcx, [rsp + frame.hcol]
+									mov rax, [r13 + Win32CsdToolkitProcs.delete_object]
+									call rax                                // advise:contract cb_w32_1
+								.op_io_x64:
+									mov rax, wabi.WIN_EIO
 									jmp .op_done_x64
 
 								.op_fs_x64:
@@ -1401,10 +1653,10 @@ if_abi win64
 								end
 								ret
 							elseif_arch aarch64
-								frame save x30, x19, x20, x21, x22, locals(pt: u32[4]), align 16
+								frame save x30, x19, x20, x21, x22, x23, locals(pt: u32[4], bmi: w32.BitmapInfoHeader, ii: w32.IconInfo, bits: u64, hcol: u64, hmsk: u64), align 16
 									mov x19, x0                             // csd
 									mov w21, w1                             // op
-									mov x22, x2                             // arg (64-bit for WARP_POINTER)
+									mov x22, x2                             // arg (64-bit for WARP_POINTER / CURSOR_IMAGE)
 									mov x0, wabi.WIN_EINVAL
 									cbz x19, .op_done_a64
 									ldr x20, [x19, Win32CsdState.procs]
@@ -1429,8 +1681,12 @@ if_abi win64
 									b.eq .op_cmode_a64
 									cmp w21, wabi.WIN_OP_WARP_POINTER
 									b.eq .op_warp_a64
+									cmp w21, wabi.WIN_OP_SET_CURSOR_IMAGE
+									b.eq .op_curimg_a64
 									cmp w21, wabi.WIN_OP_SET_SIZE
 									b.eq .op_setsize_a64
+									cmp w21, wabi.WIN_OP_SET_CAPTURE
+									b.eq .op_cap_a64
 									mov x0, wabi.WIN_EINVAL
 									b .op_done_a64
 
@@ -1536,46 +1792,170 @@ if_abi win64
 								.op_cur_a64:
 									cmp w22, wabi.CURSOR_SHAPE_COUNT
 									b.hs .op_inval_a64
-									mov w1, w32.IDC_ARROW
-									cmp w22, wabi.CURSOR_SHAPE_TEXT
-									b.ne .c1_a64
-									mov w1, w32.IDC_IBEAM
-									b .c_load_a64
-								.c1_a64:
-									cmp w22, wabi.CURSOR_SHAPE_POINTER
-									b.ne .c2_a64
-									mov w1, w32.IDC_HAND
-									b .c_load_a64
-								.c2_a64:
-									cmp w22, wabi.CURSOR_SHAPE_EW
-									b.ne .c3_a64
-									mov w1, w32.IDC_SIZEWE
-									b .c_load_a64
-								.c3_a64:
-									cmp w22, wabi.CURSOR_SHAPE_NS
-									b.ne .c4_a64
-									mov w1, w32.IDC_SIZENS
-									b .c_load_a64
-								.c4_a64:
-									cmp w22, wabi.CURSOR_SHAPE_NWSE
-									b.ne .c5_a64
-									mov w1, w32.IDC_SIZENWSE
-									b .c_load_a64
-								.c5_a64:
-									cmp w22, wabi.CURSOR_SHAPE_NESW
-									b.ne .c_load_a64
-									mov w1, w32.IDC_SIZENESW
-								.c_load_a64:
+									adr x9, wcsd_cursor_idc_lut
+									ldrh w1, [x9, x22, lsl 1]
 									ldr x9, [x20, w32.Win32CsdProcs.load_cursor_a]
 									cbz x9, .op_unsup_a64
 									mov x0, 0
 									blr x9                                  // advise:contract cb_w32_2
 									str x0, [x19, Win32CsdState.hcursor]
 									ldr x9, [x20, w32.Win32CsdProcs.set_cursor]
+									cbz x9, .op_cur_cln_a64
+									blr x9                                  // advise:contract cb_w32_1
+								.op_cur_cln_a64:
+									ldr x0, [x19, Win32CsdState.custom_hcursor]
+									str xzr, [x19, Win32CsdState.custom_hcursor]
+									cbz x0, .op_ok_a64
+									ldr x23, [x19, Win32CsdState.toolkit_procs]
+									cbz x23, .op_ok_a64
+									ldr x9, [x23, Win32CsdToolkitProcs.destroy_icon]
 									cbz x9, .op_ok_a64
 									blr x9                                  // advise:contract cb_w32_1
 								.op_ok_a64:
 									mov x0, 0
+									b .op_done_a64
+
+								.op_cap_a64:
+									cbz x22, .op_cap_rel_a64
+									ldr x23, [x19, Win32CsdState.toolkit_procs]
+									cbz x23, .op_unsup_a64
+									ldr x9, [x23, Win32CsdToolkitProcs.set_capture]
+									cbz x9, .op_unsup_a64
+									ldr x0, [x19, Win32CsdState.hwnd]
+									blr x9                                  // advise:contract cb_w32_1
+									mov x0, 0
+									b .op_done_a64
+								.op_cap_rel_a64:
+									ldr x9, [x20, w32.Win32CsdProcs.release_capture]
+									cbz x9, .op_ok_a64
+									blr x9                                  // advise:contract cb_w32_0
+									mov x0, 0
+									b .op_done_a64
+
+								.op_curimg_a64:
+									cbnz x22, .op_ci_set_a64
+									mov w22, 0
+									b .op_cur_a64
+								.op_ci_set_a64:
+									ldr x9, [x22, wabi.WinCursorImage.pixels]
+									cbz x9, .op_inval_a64
+									ldr w9, [x22, wabi.WinCursorImage.width]
+									cbz w9, .op_inval_a64
+									cmp w9, 128
+									b.hi .op_inval_a64
+									ldr w10, [x22, wabi.WinCursorImage.height]
+									cbz w10, .op_inval_a64
+									cmp w10, 128
+									b.hi .op_inval_a64
+									ldr w11, [x22, wabi.WinCursorImage.hot_x]
+									tbnz w11, 31, .op_inval_a64
+									cmp w11, w9
+									b.hs .op_inval_a64
+									ldr w11, [x22, wabi.WinCursorImage.hot_y]
+									tbnz w11, 31, .op_inval_a64
+									cmp w11, w10
+									b.hs .op_inval_a64
+									ldr x23, [x19, Win32CsdState.toolkit_procs]
+									cbz x23, .op_unsup_a64
+									ldr x11, [x23, Win32CsdToolkitProcs.create_dib_section]
+									cbz x11, .op_unsup_a64
+									ldr x11, [x23, Win32CsdToolkitProcs.create_bitmap]
+									cbz x11, .op_unsup_a64
+									ldr x11, [x23, Win32CsdToolkitProcs.create_icon_indirect]
+									cbz x11, .op_unsup_a64
+									ldr x11, [x23, Win32CsdToolkitProcs.delete_object]
+									cbz x11, .op_unsup_a64
+									mov w11, w32.BitmapInfoHeader.SIZE
+									str w11, [sp, frame.bmi + w32.BitmapInfoHeader.bi_size]
+									str w9, [sp, frame.bmi + w32.BitmapInfoHeader.bi_width]
+									neg w11, w10
+									str w11, [sp, frame.bmi + w32.BitmapInfoHeader.bi_height]
+									mov w11, 1
+									strh w11, [sp, frame.bmi + w32.BitmapInfoHeader.bi_planes]
+									mov w11, 32
+									strh w11, [sp, frame.bmi + w32.BitmapInfoHeader.bi_bit_count]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_compression]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_size_image]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_x_pels]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_y_pels]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_clr_used]
+									str wzr, [sp, frame.bmi + w32.BitmapInfoHeader.bi_clr_important]
+									str xzr, [sp, frame.bits]
+									mov x0, 0
+									add x1, sp, frame.bmi
+									mov w2, 0
+									add x3, sp, frame.bits
+									mov x4, 0
+									mov w5, 0
+									ldr x9, [x23, Win32CsdToolkitProcs.create_dib_section]
+									blr x9                                  // advise:contract cb_w32_4
+									cbz x0, .op_io_a64
+									str x0, [sp, frame.hcol]
+									ldr x10, [sp, frame.bits]
+									cbz x10, .op_ci_fail_col_a64
+									ldr w9, [x22, wabi.WinCursorImage.width]
+									ldr w11, [x22, wabi.WinCursorImage.height]
+									mul x9, x9, x11
+									ldr x11, [x22, wabi.WinCursorImage.pixels]
+									mov x12, 0
+								.op_ci_cp_a64:
+									cmp x12, x9
+									b.hs .op_ci_msk_a64
+									ldr w13, [x11, x12, lsl 2]
+									str w13, [x10, x12, lsl 2]
+									add x12, x12, 1
+									b .op_ci_cp_a64
+								.op_ci_msk_a64:
+									ldr w0, [x22, wabi.WinCursorImage.width]
+									ldr w1, [x22, wabi.WinCursorImage.height]
+									mov w2, 1
+									mov w3, 1
+									mov x4, 0
+									ldr x9, [x23, Win32CsdToolkitProcs.create_bitmap]
+									blr x9                                  // advise:contract cb_w32_4
+									cbz x0, .op_ci_fail_col_a64
+									str x0, [sp, frame.hmsk]
+									str wzr, [sp, frame.ii + w32.IconInfo.f_icon]
+									ldr w9, [x22, wabi.WinCursorImage.hot_x]
+									str w9, [sp, frame.ii + w32.IconInfo.x_hotspot]
+									ldr w9, [x22, wabi.WinCursorImage.hot_y]
+									str w9, [sp, frame.ii + w32.IconInfo.y_hotspot]
+									str wzr, [sp, frame.ii + w32.IconInfo._pad0]
+									ldr x9, [sp, frame.hmsk]
+									str x9, [sp, frame.ii + w32.IconInfo.hbm_mask]
+									ldr x9, [sp, frame.hcol]
+									str x9, [sp, frame.ii + w32.IconInfo.hbm_color]
+									add x0, sp, frame.ii
+									ldr x9, [x23, Win32CsdToolkitProcs.create_icon_indirect]
+									blr x9                                  // advise:contract cb_w32_1
+									mov x22, x0                             // new HCURSOR
+									ldr x0, [sp, frame.hmsk]
+									ldr x9, [x23, Win32CsdToolkitProcs.delete_object]
+									blr x9                                  // advise:contract cb_w32_1
+									ldr x0, [sp, frame.hcol]
+									ldr x9, [x23, Win32CsdToolkitProcs.delete_object]
+									blr x9                                  // advise:contract cb_w32_1
+									cbz x22, .op_io_a64
+									ldr x0, [x19, Win32CsdState.custom_hcursor]
+									str x22, [x19, Win32CsdState.custom_hcursor]
+									str x22, [x19, Win32CsdState.hcursor]
+									cbz x0, .op_ci_setc_a64
+									ldr x9, [x23, Win32CsdToolkitProcs.destroy_icon]
+									cbz x9, .op_ci_setc_a64
+									blr x9                                  // advise:contract cb_w32_1
+								.op_ci_setc_a64:
+									mov x0, x22
+									ldr x9, [x20, w32.Win32CsdProcs.set_cursor]
+									cbz x9, .op_ok_a64
+									blr x9                                  // advise:contract cb_w32_1
+									mov x0, 0
+									b .op_done_a64
+								.op_ci_fail_col_a64:
+									ldr x0, [sp, frame.hcol]
+									ldr x9, [x23, Win32CsdToolkitProcs.delete_object]
+									blr x9                                  // advise:contract cb_w32_1
+								.op_io_a64:
+									mov x0, wabi.WIN_EIO
 									b .op_done_a64
 
 								.op_fs_a64:
@@ -2353,38 +2733,64 @@ if_abi win64
 						// close(arg0=Win32CsdState*) -> ret0=WIN_OK (idempotent)
 						close:
 							if_arch x86_64
-								frame save rbx, outargs 32, align 16
+								frame save rbx, rsi, outargs 32, align 16
 									mov rbx, rcx
 									test rbx, rbx
 									jz .cl_ok_x64
-									mov rcx, [rbx + Win32CsdState.hwnd]
-									test rcx, rcx
+									mov rsi, [rbx + Win32CsdState.hwnd]
+									test rsi, rsi
 									jz .cl_ok_x64
 									mov qword [rbx + Win32CsdState.hwnd], 0
 									mov dword [rbx + Win32CsdState.blur_active], 0
+									mov dword [rbx + Win32CsdState.tracking_leave], 0
+									// Destroy owned custom HCURSOR if any
+									mov rcx, [rbx + Win32CsdState.custom_hcursor]
+									mov qword [rbx + Win32CsdState.custom_hcursor], 0
+									test rcx, rcx
+									jz .cl_dw_x64
+									mov rax, [rbx + Win32CsdState.toolkit_procs]
+									test rax, rax
+									jz .cl_dw_x64
+									mov rax, [rax + Win32CsdToolkitProcs.destroy_icon]
+									test rax, rax
+									jz .cl_dw_x64
+									call rax                                // advise:contract cb_w32_1
+								.cl_dw_x64:
 									mov rax, [rbx + Win32CsdState.procs]
 									test rax, rax
 									jz .cl_ok_x64
 									mov rax, [rax + w32.Win32CsdProcs.destroy_window]
 									test rax, rax
 									jz .cl_ok_x64
+									mov rcx, rsi
 									call rax                                // advise:contract cb_w32_1
 								.cl_ok_x64:
 									xor eax, eax
 								end
 								ret
 							elseif_arch aarch64
-								frame save x30, x19, align 16
+								frame save x30, x19, x20, align 16
 									mov x19, x0
 									cbz x19, .cl_ok_a64
-									ldr x0, [x19, Win32CsdState.hwnd]
-									cbz x0, .cl_ok_a64
+									ldr x20, [x19, Win32CsdState.hwnd]
+									cbz x20, .cl_ok_a64
 									str xzr, [x19, Win32CsdState.hwnd]
 									str wzr, [x19, Win32CsdState.blur_active]
+									str wzr, [x19, Win32CsdState.tracking_leave]
+									ldr x0, [x19, Win32CsdState.custom_hcursor]
+									str xzr, [x19, Win32CsdState.custom_hcursor]
+									cbz x0, .cl_dw_a64
+									ldr x9, [x19, Win32CsdState.toolkit_procs]
+									cbz x9, .cl_dw_a64
+									ldr x9, [x9, Win32CsdToolkitProcs.destroy_icon]
+									cbz x9, .cl_dw_a64
+									blr x9                                  // advise:contract cb_w32_1
+								.cl_dw_a64:
 									ldr x9, [x19, Win32CsdState.procs]
 									cbz x9, .cl_ok_a64
 									ldr x9, [x9, w32.Win32CsdProcs.destroy_window]
 									cbz x9, .cl_ok_a64
+									mov x0, x20
 									blr x9                                  // advise:contract cb_w32_1
 								.cl_ok_a64:
 									mov x0, 0
@@ -2392,9 +2798,308 @@ if_abi win64
 								ret
 							end
 
+						// wait_events(arg0=Win32CsdState*, arg1=timeout_ns:u64) -> ret0=WIN_OK / WIN_EAGAIN / err
+						wait_events:
+							if_arch x86_64
+								frame save rbx, rsi, rdi, locals(msg: w32.Msg), outargs 48, align 16
+									mov rbx, rcx
+									mov rsi, rdx                            // timeout_ns
+									mov rax, wabi.WIN_EINVAL
+									test rbx, rbx
+									jz .wwe_done_x64
+									mov rdi, [rbx + Win32CsdState.procs]
+									test rdi, rdi
+									jz .wwe_unsup_x64
+									cmp qword [rbx + Win32CsdState.hwnd], 0
+									je .wwe_closed_x64
+									// Non-blocking PeekMessageA(..., PM_NOREMOVE) first
+									mov rax, [rdi + w32.Win32CsdProcs.peek_message_a]
+									test rax, rax
+									jz .wwe_chk_tp_x64
+									lea rcx, [rsp + frame.msg]
+									xor edx, edx
+									xor r8d, r8d
+									xor r9d, r9d
+									mov qword [rsp + 32], w32.PM_NOREMOVE
+									call rax                                // advise:contract cb_w32_4
+									test eax, eax
+									jnz .wwe_ok_x64
+								.wwe_chk_tp_x64:
+									mov rdi, [rbx + Win32CsdState.toolkit_procs]
+									test rdi, rdi
+									jz .wwe_unsup_x64
+									mov r10, [rdi + Win32CsdToolkitProcs.msg_wait_for_multiple_objects]
+									test r10, r10
+									jz .wwe_wm_x64
+									// timeout_ms: 0 -> INFINITE, else clamp((timeout_ns + 999999)/1000000, 1, 0xFFFFFFFE)
+									mov r9d, w32.INFINITE
+									test rsi, rsi
+									jz .wwe_mwo_x64
+									mov rax, 0x00038D7EA4C67FFF             // (0xFFFFFFFE * 1000000) - 999999
+									cmp rsi, rax
+									jae .wwe_cap_x64
+									lea rax, [rsi + 999999]
+									xor edx, edx
+									mov ecx, 1000000
+									div rcx
+									mov r9d, eax
+									test r9d, r9d
+									jnz .wwe_mwo_x64
+									mov r9d, 1
+									jmp .wwe_mwo_x64
+								.wwe_cap_x64:
+									mov r9d, 0xFFFFFFFE
+								.wwe_mwo_x64:
+									xor ecx, ecx
+									xor edx, edx
+									xor r8d, r8d
+									mov qword [rsp + 32], w32.QS_ALLINPUT
+									call r10                                // advise:contract cb_w32_4
+									cmp eax, w32.WAIT_TIMEOUT
+									je .wwe_again_x64
+									cmp eax, w32.WAIT_FAILED
+									je .wwe_io_x64
+								.wwe_ok_x64:
+									xor eax, eax
+									jmp .wwe_done_x64
+								.wwe_wm_x64:
+									test rsi, rsi
+									jnz .wwe_unsup_x64
+									mov rax, [rdi + Win32CsdToolkitProcs.wait_message]
+									test rax, rax
+									jz .wwe_unsup_x64
+									call rax                                // advise:contract cb_w32_0
+									test eax, eax
+									jnz .wwe_ok_x64
+								.wwe_io_x64:
+									mov rax, wabi.WIN_EIO
+									jmp .wwe_done_x64
+								.wwe_again_x64:
+									mov rax, wabi.WIN_EAGAIN
+									jmp .wwe_done_x64
+								.wwe_closed_x64:
+									mov rax, wabi.WIN_ECLOSED
+									jmp .wwe_done_x64
+								.wwe_unsup_x64:
+									mov rax, wabi.WIN_EUNSUPPORTED
+								.wwe_done_x64:
+								end
+								ret
+							elseif_arch aarch64
+								frame save x30, x19, x20, x21, locals(msg: w32.Msg), align 16
+									mov x19, x0
+									mov x21, x1                             // timeout_ns
+									mov x0, wabi.WIN_EINVAL
+									cbz x19, .wwe_done_a64
+									ldr x20, [x19, Win32CsdState.procs]
+									cbz x20, .wwe_unsup_a64
+									ldr x9, [x19, Win32CsdState.hwnd]
+									cbz x9, .wwe_closed_a64
+									ldr x9, [x20, w32.Win32CsdProcs.peek_message_a]
+									cbz x9, .wwe_chk_tp_a64
+									add x0, sp, frame.msg
+									mov x1, 0
+									mov w2, 0
+									mov w3, 0
+									mov w4, w32.PM_NOREMOVE
+									blr x9                                  // advise:contract cb_w32_4
+									cbnz w0, .wwe_ok_a64
+								.wwe_chk_tp_a64:
+									ldr x20, [x19, Win32CsdState.toolkit_procs]
+									cbz x20, .wwe_unsup_a64
+									ldr x10, [x20, Win32CsdToolkitProcs.msg_wait_for_multiple_objects]
+									cbz x10, .wwe_wm_a64
+									mov w3, w32.INFINITE
+									cbz x21, .wwe_mwo_a64
+									movz x9, 0x423F
+									movk x9, 0x000F, lsl 16
+									adds x9, x21, x9
+									b.cs .wwe_cap_a64
+									movz x11, 0x4240
+									movk x11, 0x000F, lsl 16
+									udiv x9, x9, x11
+									mov x11, 0xFFFFFFFE
+									cmp x9, x11
+									b.hi .wwe_cap_a64
+									mov w3, w9
+									cbnz w3, .wwe_mwo_a64
+									mov w3, 1
+									b .wwe_mwo_a64
+								.wwe_cap_a64:
+									mov w3, 0xFFFFFFFE
+								.wwe_mwo_a64:
+									mov w0, 0
+									mov x1, 0
+									mov w2, 0
+									mov w4, w32.QS_ALLINPUT
+									blr x10                                 // advise:contract cb_w32_4
+									cmp w0, w32.WAIT_TIMEOUT
+									b.eq .wwe_again_a64
+									cmn w0, 1
+									b.eq .wwe_io_a64
+								.wwe_ok_a64:
+									mov x0, 0
+									b .wwe_done_a64
+								.wwe_wm_a64:
+									cbnz x21, .wwe_unsup_a64
+									ldr x9, [x20, Win32CsdToolkitProcs.wait_message]
+									cbz x9, .wwe_unsup_a64
+									blr x9                                  // advise:contract cb_w32_0
+									cbnz w0, .wwe_ok_a64
+								.wwe_io_a64:
+									mov x0, wabi.WIN_EIO
+									b .wwe_done_a64
+								.wwe_again_a64:
+									mov x0, wabi.WIN_EAGAIN
+									b .wwe_done_a64
+								.wwe_closed_a64:
+									mov x0, wabi.WIN_ECLOSED
+									b .wwe_done_a64
+								.wwe_unsup_a64:
+									mov x0, wabi.WIN_EUNSUPPORTED
+								.wwe_done_a64:
+								end
+								ret
+							end
+
+						// system_appearance(arg0=const Win32CsdState*, arg1=WinAppearance* out) -> ret0=WIN_OK / err
+						system_appearance:
+							if_arch x86_64
+								frame save rbx, rsi, rdi, locals(val: u32, cb: u32, col: u32, opq: u32), outargs 64, align 16
+									mov rbx, rcx
+									mov rsi, rdx                            // out
+									mov rax, wabi.WIN_EINVAL
+									test rbx, rbx
+									jz .wsa_done_x64
+									test rsi, rsi
+									jz .wsa_done_x64
+									mov rax, wabi.WIN_ECLOSED
+									cmp qword [rbx + Win32CsdState.hwnd], 0
+									je .wsa_done_x64
+									mov qword [rsi + 0], 0
+									mov qword [rsi + 8], 0
+									mov rdi, [rbx + Win32CsdState.toolkit_procs]
+									test rdi, rdi
+									jz .wsa_ok_x64
+									// Query HKCU\...\Personalize\AppsUseLightTheme via RegGetValueW
+									mov rax, [rdi + Win32CsdToolkitProcs.reg_get_value_w]
+									test rax, rax
+									jz .wsa_acc_x64
+									mov dword [rsp + frame.val], 0
+									mov dword [rsp + frame.cb], 4
+									mov ecx, w32.HKEY_CURRENT_USER
+									lea rdx, [rel wcsd_reg_personalize_w]
+									lea r8, [rel wcsd_reg_light_theme_w]
+									mov r9d, w32.RRF_RT_REG_DWORD
+									mov qword [rsp + 32], 0
+									lea r10, [rsp + frame.val]
+									mov [rsp + 40], r10
+									lea r10, [rsp + frame.cb]
+									mov [rsp + 48], r10
+									call rax                                // advise:contract cb_w32_4
+									test eax, eax
+									jnz .wsa_acc_x64
+									mov eax, wabi.WIN_SCHEME_DARK
+									cmp dword [rsp + frame.val], 0
+									je .wsa_set_sc_x64
+									mov eax, wabi.WIN_SCHEME_LIGHT
+								.wsa_set_sc_x64:
+									mov [rsi + wabi.WinAppearance.scheme], eax
+								.wsa_acc_x64:
+									mov rax, [rdi + Win32CsdToolkitProcs.dwm_get_colorization_color]
+									test rax, rax
+									jz .wsa_ok_x64
+									mov dword [rsp + frame.col], 0
+									mov dword [rsp + frame.opq], 0
+									lea rcx, [rsp + frame.col]
+									lea rdx, [rsp + frame.opq]
+									call rax                                // advise:contract cb_w32_2
+									test eax, eax
+									js .wsa_ok_x64
+									mov eax, [rsp + frame.col]
+									mov [rsi + wabi.WinAppearance.accent_argb], eax
+								.wsa_ok_x64:
+									xor eax, eax
+								.wsa_done_x64:
+								end
+								ret
+							elseif_arch aarch64
+								frame save x30, x19, x20, x21, locals(val: u32, cb: u32, col: u32, opq: u32), align 16
+									mov x19, x0
+									mov x20, x1                             // out
+									mov x0, wabi.WIN_EINVAL
+									cbz x19, .wsa_done_a64
+									cbz x20, .wsa_done_a64
+									mov x0, wabi.WIN_ECLOSED
+									ldr x9, [x19, Win32CsdState.hwnd]
+									cbz x9, .wsa_done_a64
+									str xzr, [x20, 0]
+									str xzr, [x20, 8]
+									ldr x21, [x19, Win32CsdState.toolkit_procs]
+									cbz x21, .wsa_ok_a64
+									ldr x9, [x21, Win32CsdToolkitProcs.reg_get_value_w]
+									cbz x9, .wsa_acc_a64
+									str wzr, [sp, frame.val]
+									mov w10, 4
+									str w10, [sp, frame.cb]
+									movz x0, 0x0001
+									movk x0, 0x8000, lsl 16
+									adr x1, wcsd_reg_personalize_w
+									adr x2, wcsd_reg_light_theme_w
+									mov w3, w32.RRF_RT_REG_DWORD
+									mov x4, 0
+									add x5, sp, frame.val
+									add x6, sp, frame.cb
+									blr x9                                  // advise:contract cb_w32_4
+									cbnz w0, .wsa_acc_a64
+									ldr w10, [sp, frame.val]
+									mov w11, wabi.WIN_SCHEME_DARK
+									cbz w10, .wsa_set_sc_a64
+									mov w11, wabi.WIN_SCHEME_LIGHT
+								.wsa_set_sc_a64:
+									str w11, [x20, wabi.WinAppearance.scheme]
+								.wsa_acc_a64:
+									ldr x9, [x21, Win32CsdToolkitProcs.dwm_get_colorization_color]
+									cbz x9, .wsa_ok_a64
+									str wzr, [sp, frame.col]
+									str wzr, [sp, frame.opq]
+									add x0, sp, frame.col
+									add x1, sp, frame.opq
+									blr x9                                  // advise:contract cb_w32_2
+									tbnz w0, 31, .wsa_ok_a64
+									ldr w10, [sp, frame.col]
+									str w10, [x20, wabi.WinAppearance.accent_argb]
+								.wsa_ok_a64:
+									mov x0, 0
+								.wsa_done_a64:
+								end
+								ret
+							end
+
 							align 4
 						wcsd_cls_name:  byte "SapphireCsdWnd", 0
 						wcsd_def_title: byte "Sapphire", 0
+						align 4
+						// 24-entry CURSOR_SHAPE_* (0..23) -> Win32 IDC_* resource ID LUT
+						wcsd_cursor_idc_lut:
+							word w32.IDC_ARROW, w32.IDC_IBEAM, w32.IDC_HAND, w32.IDC_SIZEWE
+							word w32.IDC_SIZENS, w32.IDC_SIZENWSE, w32.IDC_SIZENESW, w32.IDC_ARROW
+							word w32.IDC_HELP, w32.IDC_APPSTARTING, w32.IDC_WAIT, w32.IDC_CROSS
+							word w32.IDC_CROSS, w32.IDC_IBEAM, w32.IDC_HAND, w32.IDC_ARROW
+							word w32.IDC_SIZEALL, w32.IDC_NO, w32.IDC_NO, w32.IDC_HAND
+							word w32.IDC_HAND, w32.IDC_SIZEALL, w32.IDC_CROSS, w32.IDC_CROSS
+						align 4
+						// UTF-16LE: "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+						wcsd_reg_personalize_w:
+							word 83,111,102,116,119,97,114,101,92
+							word 77,105,99,114,111,115,111,102,116,92
+							word 87,105,110,100,111,119,115,92
+							word 67,117,114,114,101,110,116,86,101,114,115,105,111,110,92
+							word 84,104,101,109,101,115,92
+							word 80,101,114,115,111,110,97,108,105,122,101,0
+						// UTF-16LE: "AppsUseLightTheme"
+						wcsd_reg_light_theme_w:
+							word 65,112,112,115,85,115,101,76,105,103,104,116,84,104,101,109,101,0
 
 						// 256-byte Win32 VK_* -> Linux evdev keycode LUT (0 = unmapped)
 						align 8

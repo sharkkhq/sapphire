@@ -89,6 +89,11 @@ NS_EVENT_OTHER_MOUSE_UP                = 26
 NS_EVENT_OTHER_MOUSE_DRAGGED           = 27
 NS_EVENT_MASK_ANY                      = -1
 
+NS_TRACKING_MOUSE_ENTERED_EXITED       = 0x01
+NS_TRACKING_ACTIVE_IN_KEY_WINDOW       = 0x20
+NS_TRACKING_IN_VISIBLE_RECT            = 0x200
+NS_TRACKING_AREA_DEFAULT               = 0x221
+
 NS_MOD_CAPS_LOCK                       = 1 << 16
 NS_MOD_SHIFT                           = 1 << 17
 NS_MOD_CONTROL                         = 1 << 18

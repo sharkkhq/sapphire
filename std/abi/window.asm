@@ -28,13 +28,15 @@ EV_NONE           = 0           // advise:ignore enum-opportunity
 EV_KEY            = 1           // a=evdev_key, b=mods, c=unicode_scalar_or_0, d=0; flags=EVF_*
 EV_POINTER_MOTION = 2           // a=x_px, b=y_px, c=0(or signed dx if EVF_RELATIVE), d=mods(or signed dy if EVF_RELATIVE)
 EV_POINTER_BUTTON = 3           // a=x_px, b=y_px, c=button(1=L,2=M,3=R,4=Back,5=Forward), d=mods; flags=EVF_PRESS|RELEASE
-EV_POINTER_AXIS   = 4           // a=dy_steps, b=dx_steps, c=0, d=mods (signed, +down/+right)
+EV_POINTER_AXIS   = 4           // a=dy_120, b=dx_120, c=0, d=mods (signed, +down/+right, 120 = 1 detent)
 EV_RESIZE         = 5           // a=width_px, b=height_px, c=backing_scale_q8(256=1.0x, 0=unknown), d=0
 EV_FOCUS          = 6           // flags=1 focused / 0 unfocused
 EV_CLOSE          = 7           // user requested close (does NOT auto-destroy)
 EV_EXPOSE         = 8           // redraw requested
 EV_STATE          = 9           // flags=complete new WIN_STATE_* mask
 EV_TEXT           = 10          // a=unicode_scalar, b=mods (committed text / IME)
+EV_POINTER_LEAVE  = 11          // pointer exited client surface
+EV_APPEARANCE     = 12          // system light/dark theme or accent color changed
 
 // ---- InputEvent.flags ----
 EVF_PRESS         = 1 << 0
@@ -79,6 +81,7 @@ WIN_OP_SET_CURSOR_MODE   = 7    // advise:ignore prefix-stutter
 WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
 WIN_OP_SET_CURSOR_IMAGE  = 9    // advise:ignore prefix-stutter (arg = *const WinCursorImage or 0 to revert)
 WIN_OP_SET_SIZE          = 10   // advise:ignore prefix-stutter (arg = (h << 32) | w; client size in px)
+WIN_OP_SET_CAPTURE       = 11   // advise:ignore prefix-stutter (arg = 1 capture, 0 release)
 
 // ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
 CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity
@@ -103,15 +106,51 @@ WIN_HIT_NONE      = 0           // advise:ignore prefix-stutter
 WIN_HIT_CLIENT    = 16          // advise:ignore prefix-stutter
 WIN_HIT_CAPTION   = 17          // advise:ignore prefix-stutter
 
-// ---- Portable Cursor Shapes (WIN_OP_SET_CURSOR arg) ----
-CURSOR_SHAPE_DEFAULT = 0        // advise:ignore enum-opportunity
-CURSOR_SHAPE_TEXT    = 1
-CURSOR_SHAPE_POINTER = 2
-CURSOR_SHAPE_EW      = 3
-CURSOR_SHAPE_NS      = 4
-CURSOR_SHAPE_NWSE    = 5
-CURSOR_SHAPE_NESW    = 6
-CURSOR_SHAPE_COUNT   = 7
+// ---- Portable Cursor Shapes (WIN_OP_SET_CURSOR arg; all 24 standard CSS cursor keywords) ----
+CURSOR_SHAPE_DEFAULT       = 0        // advise:ignore enum-opportunity
+CURSOR_SHAPE_TEXT          = 1
+CURSOR_SHAPE_POINTER       = 2
+CURSOR_SHAPE_EW            = 3
+CURSOR_SHAPE_NS            = 4
+CURSOR_SHAPE_NWSE          = 5
+CURSOR_SHAPE_NESW          = 6
+CURSOR_SHAPE_CONTEXT_MENU  = 7
+CURSOR_SHAPE_HELP          = 8
+CURSOR_SHAPE_PROGRESS      = 9
+CURSOR_SHAPE_WAIT          = 10
+CURSOR_SHAPE_CELL          = 11
+CURSOR_SHAPE_CROSSHAIR     = 12
+CURSOR_SHAPE_VERTICAL_TEXT = 13
+CURSOR_SHAPE_ALIAS         = 14
+CURSOR_SHAPE_COPY          = 15
+CURSOR_SHAPE_MOVE          = 16
+CURSOR_SHAPE_NO_DROP       = 17
+CURSOR_SHAPE_NOT_ALLOWED   = 18
+CURSOR_SHAPE_GRAB          = 19
+CURSOR_SHAPE_GRABBING      = 20
+CURSOR_SHAPE_ALL_SCROLL    = 21
+CURSOR_SHAPE_ZOOM_IN       = 22
+CURSOR_SHAPE_ZOOM_OUT      = 23
+CURSOR_SHAPE_COUNT         = 24
+CURSOR_SHAPE_COL_RESIZE    = CURSOR_SHAPE_EW
+CURSOR_SHAPE_ROW_RESIZE    = CURSOR_SHAPE_NS
+
+// ---- System Appearance / Theme Preference (system_appearance + EV_APPEARANCE) ----
+WIN_SCHEME_UNKNOWN = 0          // advise:ignore prefix-stutter enum-opportunity
+WIN_SCHEME_DARK    = 1          // advise:ignore prefix-stutter
+WIN_SCHEME_LIGHT   = 2          // advise:ignore prefix-stutter
+
+struct WinAppearance, layout=c
+	scheme:         u32         // +0  WIN_SCHEME_*
+	accent_argb:    u32         // +4  0xAARRGGBB or 0 if unknown
+	high_contrast:  u32         // +8  0 | 1
+	reduced_motion: u32         // +12 0 | 1
+end
+assert WinAppearance.SIZE == 16
+assert WinAppearance.scheme == 0
+assert WinAppearance.accent_argb == 4
+assert WinAppearance.high_contrast == 8
+assert WinAppearance.reduced_motion == 12
 
 // ---- Custom Hardware Cursor Image Descriptor (WIN_OP_SET_CURSOR_IMAGE arg) ----
 // Pixels are premultiplied ARGB8888 (0xAARRGGBB = BGRA bytes on LE), matching Wayland & XRender natively.
