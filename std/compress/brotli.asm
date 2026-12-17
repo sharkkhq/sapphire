@@ -6564,12 +6564,18 @@ decompress:
 					end
 					t0 = mem64[s_st + _DecState.br_ptr]
 					t1 = mem64[s_st + _DecState.br_end]
-					t0 += s_b
-					if t0 >u t1 then
+					if t1 <u t0 then
 						r0 = 0
 						r1 = 0
 						goto .dec_done
 					end
+					t1 -= t0
+					if s_b >u t1 then
+						r0 = 0
+						r1 = 0
+						goto .dec_done
+					end
+					t0 += s_b
 					mem64[s_st + _DecState.br_ptr] = t0
 					t0 = mem64[s_st + _DecState.is_last]
 					continue
@@ -6624,10 +6630,14 @@ decompress:
 							goto .dec_done
 						end
 						a0 = mem64[s_st + _DecState.br_ptr]
-						t0 = a0
-						t0 += s_b
 						t1 = mem64[s_st + _DecState.br_end]
-						if t0 >u t1 then
+						if t1 <u a0 then
+							r0 = 0
+							r1 = 0
+							goto .dec_done
+						end
+						t1 -= a0
+						if s_b >u t1 then
 							r0 = 0
 							r1 = 0
 							goto .dec_done
