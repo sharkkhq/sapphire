@@ -3191,6 +3191,22 @@ parse_decl:
 				goto .bi_arg0_imm
 			end
 			sv4 = r0                                 // arg0 = vreg
+			t0 = mem64[stack + frame.tmp1]
+			if t0 == SH_OP_PACK_UNORM4X8_F32 then
+				if sv4 >=u SH_VREG_MAX - 3 then
+					a0 = toks
+					a1 = ntoks
+					a2 = pos_p
+					invoke skip_line
+					t0 = 1
+					mem64[stack + frame.had_err] = t0
+					a0 = mem64[stack + frame.file]
+					a1 = mem64[stack + frame.lline]
+					addr.near @a2, sh_m_pk_u4x8_oob
+					invoke sys.diag_err
+					goto .pd_body
+				end
+			end
 			t0 = 0
 			mem64[stack + frame.tmp3] = t0          // arg1 = 0
 			mem64[stack + frame.imm_v] = t0         // arg2/imm = 0
@@ -5725,6 +5741,7 @@ sh_m_sh_stmt:    byte "invalid statement inside 'shader' block", 0
 sh_m_sh_eof:     byte "unterminated 'shader' block (missing 'end')", 0
 sh_m_sh_dup:     byte "duplicate shader declaration in module", 0
 sh_m_sh_lim:     byte "exceeded maximum shader declarations", 0
+sh_m_pk_u4x8_oob: byte "pack_unorm4x8 source vreg must be <= v124 (reads 4 consecutive lanes)", 0
 sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address or nobits region", 0
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0

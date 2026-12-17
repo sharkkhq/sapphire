@@ -185,7 +185,7 @@ contract _dep0_add_input
 end
 
 contract _dep0_scan_hydro_prov
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -1497,21 +1497,24 @@ _dep0_add_input:
 	end
 
 align 4
-// _dep0_scan_hydro_prov(a0=bstate, a1=src_cstr, a2=survived_flag)
+// _dep0_scan_hydro_prov(a0=bstate, a1=src_cstr, a2=survived_flag, a3=mod_path)
 // Scans `// @hydro-provenance v1` ... `// @hydro-provenance-end` blocks in raw source text.
 _dep0_scan_hydro_prov:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_bs @ abi.s0, s_cur @ abi.s1, s_lend @ abi.s2, s_inblk @ abi.s3, s_tok @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(surv: u64, tmp_in: u8[Dep0BuildInput.SIZE], tok_end: u64, is_asm: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(surv: u64, tmp_in: u8[Dep0BuildInput.SIZE], tok_end: u64, is_asm: u64, mod_path: u64, line_no: u64, saw_b3: u64), align 16
 			s_bs = a0
 			s_cur = a1
 			mem64[stack + frame.surv] = a2
+			mem64[stack + frame.mod_path] = a3
 			if s_cur == 0 then
 				goto .shp_ret
 			end
 			s_inblk = 0
+			t0 = 1
+			mem64[stack + frame.line_no] = t0
 
 			.shp_line:
 			t0 = mem8[s_cur]
@@ -1621,6 +1624,8 @@ _dep0_scan_hydro_prov:
 				if t1 == 15 then
 					t0 = 1
 					mem64[s_bs + Dep0BuildState.has_hydro] = t0
+					t0 = 0
+					mem64[stack + frame.saw_b3] = t0
 					s_tok = s_cur
 					s_tok += 15
 					.shp_tool_tok:
@@ -1634,6 +1639,13 @@ _dep0_scan_hydro_prov:
 						s_tok += 1
 					end
 					if s_tok >=u a2 then
+						t0 = mem64[stack + frame.saw_b3]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.mod_path]
+							a1 = mem64[stack + frame.line_no]
+							addr.near @a2, .s_hp_err_tool_b3
+							invoke sys.diag_err
+						end
 						goto .shp_next
 					end
 					a0 = s_tok
@@ -1721,6 +1733,8 @@ _dep0_scan_hydro_prov:
 							t1 += 1
 						end
 						if t1 == 7 then
+							t0 = 0
+							mem64[stack + frame.saw_b3] = t0
 							a0 = s_tok
 							a0 += 7
 							a1 = mem64[stack + frame.tok_end]
@@ -1728,6 +1742,21 @@ _dep0_scan_hydro_prov:
 							a2 = s_bs
 							a2 += Dep0BuildState.hydro_blake3
 							invoke _dep0_parse_hex32
+							if r0 ~= 0 then
+								a0 = s_bs
+								a0 += Dep0BuildState.hydro_blake3
+								t0 = mem64[a0]
+								t1 = mem64[a0 + 8]
+								t0 |= t1
+								t1 = mem64[a0 + 16]
+								t0 |= t1
+								t1 = mem64[a0 + 24]
+								t0 |= t1
+								if t0 ~= 0 then
+									t1 = 1
+									mem64[stack + frame.saw_b3] = t1
+								end
+							end
 							goto .shp_tool_nx
 						end
 					end
@@ -1774,6 +1803,7 @@ _dep0_scan_hydro_prov:
 					mem64[a0 + Dep0BuildInput.flags] = t0
 					t0 = 0
 					mem64[stack + frame.is_asm] = t0
+					mem64[stack + frame.saw_b3] = t0
 
 					s_tok = s_cur
 					s_tok += 16
@@ -1799,6 +1829,14 @@ _dep0_scan_hydro_prov:
 						addr_stack @a1, frame.tmp_in
 						a0 = mem64[a1 + Dep0BuildInput.path]
 						if a0 ~= 0 then
+							t0 = mem64[stack + frame.saw_b3]
+							if t0 == 0 then
+								a0 = mem64[stack + frame.mod_path]
+								a1 = mem64[stack + frame.line_no]
+								addr.near @a2, .s_hp_err_in_b3
+								invoke sys.diag_err
+								goto .shp_next
+							end
 							t0 = mem64[stack + frame.is_asm]
 							if t0 ~= 0 then
 								// kind=asm: DEP0_KIND_STD if std/..., DEP0_KIND_PKG if pkg:..., else DEP0_KIND_LOCAL
@@ -1946,6 +1984,8 @@ _dep0_scan_hydro_prov:
 							t1 += 1
 						end
 						if t1 == 7 then
+							t0 = 0
+							mem64[stack + frame.saw_b3] = t0
 							a0 = s_tok
 							a0 += 7
 							a1 = mem64[stack + frame.tok_end]
@@ -1953,6 +1993,21 @@ _dep0_scan_hydro_prov:
 							addr_stack @a2, frame.tmp_in
 							a2 += Dep0BuildInput.blake3
 							invoke _dep0_parse_hex32
+							if r0 ~= 0 then
+								addr_stack @a0, frame.tmp_in
+								a0 += Dep0BuildInput.blake3
+								t0 = mem64[a0]
+								t1 = mem64[a0 + 8]
+								t0 |= t1
+								t1 = mem64[a0 + 16]
+								t0 |= t1
+								t1 = mem64[a0 + 24]
+								t0 |= t1
+								if t0 ~= 0 then
+									t1 = 1
+									mem64[stack + frame.saw_b3] = t1
+								end
+							end
 						end
 					end
 					.shp_in_nx:
@@ -1967,6 +2022,9 @@ _dep0_scan_hydro_prov:
 			if t0 == 10 then
 				s_cur += 1
 			end
+			t0 = mem64[stack + frame.line_no]
+			t0 += 1
+			mem64[stack + frame.line_no] = t0
 			goto .shp_line
 			.shp_ret:
 		end
@@ -1979,6 +2037,8 @@ _dep0_scan_hydro_prov:
 .s_hp_input:    byte "// @hydro-input "
 .s_hp_k_commit: byte "commit="
 .s_hp_k_b3:     byte "blake3="
+.s_hp_err_tool_b3: byte "@hydro-tool has missing, malformed, or all-zero blake3 digest", 0
+.s_hp_err_in_b3:   byte "@hydro-input has missing, malformed, or all-zero blake3 digest", 0
 
 align 4
 // _dep0_read_stdlib_merkle(a0=out32)
@@ -2341,6 +2401,7 @@ build_dep0_payload:
 			while s_i <u s_cnt do
 				a0 = s_i
 				invoke core.mod_ptr
+				a3 = mem64[r0 + sapphire.MOD_PATH]
 				a1 = mem64[r0 + sapphire.MOD_SRC]
 				a0 = mem64[stack + frame.surv_mods]
 				t0 = mem8[a0 + s_i]

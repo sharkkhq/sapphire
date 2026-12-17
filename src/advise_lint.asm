@@ -214,6 +214,14 @@ contract check_hydro_drift
 	stack_net 0
 end
 
+contract check_hydro_zero_hash
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
 contract check_tail_jump_alias
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   none
@@ -279,6 +287,14 @@ contract check_manual_iat
 end
 
 contract check_win64_shadow_rsp
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
+contract check_dead_frame_slots
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
@@ -4627,6 +4643,12 @@ run_lint:
 								invoke check_hydro_drift
 
 								a0 = ctx
+								a1 = file
+								a2 = mem64[stack + frame.lines]
+								a3 = mem64[stack + frame.nlines]
+								invoke check_hydro_zero_hash
+
+								a0 = ctx
 								a1 = midx
 								a2 = mem64[stack + frame.src]
 								a3 = mem64[stack + frame.slen]
@@ -4675,6 +4697,16 @@ run_lint:
 								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								invoke check_win64_shadow_rsp
+
+								t0 = flg
+								t0 &= sapphire.ADVF_INTENT
+								if t0 ~= 0 then
+									a0 = ctx
+									a1 = file
+									a2 = mem64[stack + frame.tlines]
+									a3 = mem64[stack + frame.nlines]
+									invoke check_dead_frame_slots
+								end
 							end
 						end
 					end
@@ -5219,6 +5251,849 @@ check_win64_shadow_rsp:
 	end
 
 // ============================================================================
+// Hydro Provenance Zero/Malformed BLAKE3 Digest Check
+// ============================================================================
+
+align 4
+// check_hydro_zero_hash(arg0=ctx, arg1=file, arg2=lines, arg3=nlines)
+check_hydro_zero_hash:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_blk: u64, lptr: u64, llen: u64, saw_b3: u64), align 16
+			ctx = a0
+			file = a1
+			lines = a2
+			nlines = a3
+			t0 = 0
+			mem64[stack + frame.in_blk] = t0
+
+			i = 0
+			while i <s nlines do
+				t0 = i
+				t0 <<= 4
+				t0 += lines
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				// Strip trailing CR
+				if a1 >u 0 then
+					t0 = a1
+					t0 -= 1
+					t0 = mem8[a0 + t0]
+					if t0 == 13 then
+						a1 -= 1
+					end
+				end
+				// Skip leading ws
+				while a1 >u 0 do
+					t0 = mem8[a0]
+					if t0 == ' ' then
+						a0 += 1
+						a1 -= 1
+					elseif t0 == 9 then
+						a0 += 1
+						a1 -= 1
+					else
+						break
+					end
+				end
+				// Must start with "// @hydro-" (10 bytes)
+				if a1 <u 10 then
+					i += 1
+					continue
+				end
+				mem64[stack + frame.lptr] = a0
+				mem64[stack + frame.llen] = a1
+				addr.near @a2, s_hp_pfx
+				a3 = 0
+				while a3 <u 10 do
+					t0 = mem8[a0 + a3]
+					t1 = mem8[a2 + a3]
+					if t0 ~= t1 then
+						break
+					end
+					a3 += 1
+				end
+				if a3 ~= 10 then
+					i += 1
+					continue
+				end
+
+				t0 = mem64[stack + frame.in_blk]
+				if t0 == 0 then
+					if a1 >=u 23 then
+						addr.near @a2, s_hp_start
+						a3 = 0
+						while a3 <u 23 do
+							t0 = mem8[a0 + a3]
+							t1 = mem8[a2 + a3]
+							if t0 ~= t1 then
+								break
+							end
+							a3 += 1
+						end
+						if a3 == 23 then
+							t0 = 1
+							mem64[stack + frame.in_blk] = t0
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// Inside block: check "// @hydro-provenance-end" (24 bytes)
+				if a1 >=u 24 then
+					addr.near @a2, s_hp_end
+					a3 = 0
+					while a3 <u 24 do
+						t0 = mem8[a0 + a3]
+						t1 = mem8[a2 + a3]
+						if t0 ~= t1 then
+							break
+						end
+						a3 += 1
+					end
+					if a3 == 24 then
+						t0 = 0
+						mem64[stack + frame.in_blk] = t0
+						i += 1
+						continue
+					end
+				end
+
+				// Check "// @hydro-tool " (15 bytes) or "// @hydro-input " (16 bytes)
+				a4 = 0
+				if a1 >=u 15 then
+					addr.near @a2, s_hp_tool
+					a3 = 0
+					while a3 <u 15 do
+						t0 = mem8[a0 + a3]
+						t1 = mem8[a2 + a3]
+						if t0 ~= t1 then
+							break
+						end
+						a3 += 1
+					end
+					if a3 == 15 then
+						a4 = 15
+					end
+				end
+				if a4 == 0 then
+					if a1 >=u 16 then
+						addr.near @a2, s_hp_input
+						a3 = 0
+						while a3 <u 16 do
+							t0 = mem8[a0 + a3]
+							t1 = mem8[a2 + a3]
+							if t0 ~= t1 then
+								break
+							end
+							a3 += 1
+						end
+						if a3 == 16 then
+							a4 = 16
+						end
+					end
+				end
+				if a4 == 0 then
+					i += 1
+					continue
+				end
+
+				// Scan whitespace-delimited tokens from offset a4 to a1 for valid non-zero blake3=<64 hex>
+				t0 = 0
+				mem64[stack + frame.saw_b3] = t0
+				while a4 <u a1 do
+					// Skip ws
+					while a4 <u a1 do
+						t0 = mem8[a0 + a4]
+						if t0 ~= ' ' then
+							if t0 ~= 9 then
+								break
+							end
+						end
+						a4 += 1
+					end
+					if a4 >=u a1 then
+						break
+					end
+					// Find token end in a5
+					a5 = a4
+					while a5 <u a1 do
+						t0 = mem8[a0 + a5]
+						if t0 == ' ' then
+							break
+						end
+						if t0 == 9 then
+							break
+						end
+						a5 += 1
+					end
+					// Check if token starts with "blake3=" (7 bytes)
+					t0 = a5
+					t0 -= a4
+					if t0 >=u 7 then
+						addr.near @a2, s_hp_b3
+						a3 = 0
+						while a3 <u 7 do
+							t1 = a4
+							t1 += a3
+							t0 = mem8[a0 + t1]
+							t1 = mem8[a2 + a3]
+							if t0 ~= t1 then
+								break
+							end
+							a3 += 1
+						end
+						if a3 == 7 then
+							t0 = 0
+							mem64[stack + frame.saw_b3] = t0
+							t0 = a5
+							t0 -= a4
+							t0 -= 7
+							if t0 == 64 then
+								a2 = a4
+								a2 += 7
+								a3 = 0
+								while a3 <u 64 do
+									t1 = a2
+									t1 += a3
+									t0 = mem8[a0 + t1]
+									if t0 >=u '0' then
+										if t0 <=u '9' then
+											if t0 ~= '0' then
+												t1 = 1
+												mem64[stack + frame.saw_b3] = t1
+											end
+											a3 += 1
+											continue
+										end
+									end
+									if t0 >=u 'a' then
+										if t0 <=u 'f' then
+											t1 = 1
+											mem64[stack + frame.saw_b3] = t1
+											a3 += 1
+											continue
+										end
+									end
+									if t0 >=u 'A' then
+										if t0 <=u 'F' then
+											t1 = 1
+											mem64[stack + frame.saw_b3] = t1
+											a3 += 1
+											continue
+										end
+									end
+									break
+								end
+								if a3 ~= 64 then
+									t0 = 0
+									mem64[stack + frame.saw_b3] = t0
+								end
+							end
+						end
+					end
+					a4 = a5
+				end
+
+				t0 = mem64[stack + frame.saw_b3]
+				if t0 == 0 then
+					addr.near @a0, r_hydro_zero_hash
+					a1 = file
+					a2 = i
+					a2 += 1
+					invoke rule_active
+					if r0 ~= 0 then
+						a0 = ctx
+						addr.near @a1, r_hydro_zero_hash
+						a2 = file
+						a3 = i
+						a3 += 1
+						addr.near @a4, msg_hydro_zero_hash
+						a5 = 0
+						invoke emit_finding
+					end
+				end
+				i += 1
+			end
+		end
+		ret
+	end
+
+// ============================================================================
+// Dead Frame Local Slot Detection (--intent gated)
+// ============================================================================
+
+align 4
+// check_dead_frame_slots(arg0=ctx, arg1=file, arg2=tlines, arg3=nlines)
+check_dead_frame_slots:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, loc_s: u64, loc_e: u64, body_e: u64, j: u64, depth: u64, has_addr: u64, lptr: u64, llen: u64, pos: u64, tok_p: u64, tok_n: u64, p: u64, name_s: u64, name_n: u64, k: u64, used: u64, sbp: u64), align 16
+			ctx = a0
+			file = a1
+			lines = a2
+			nlines = a3
+
+			i = 0
+			while i <s nlines do
+				t0 = i
+				t0 <<= 4
+				t0 += lines
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				if a1 <u 14 then
+					i += 1
+					continue
+				end
+				mem64[stack + frame.cptr] = a0
+				mem64[stack + frame.clen] = a1
+
+				// Line must start with "frame " or "frame\t"
+				t0 = mem8[a0]
+				if t0 ~= 'f' then
+					i += 1
+					continue
+				end
+				t0 = mem8[a0 + 1]
+				if t0 ~= 'r' then
+					i += 1
+					continue
+				end
+				t0 = mem8[a0 + 2]
+				if t0 ~= 'a' then
+					i += 1
+					continue
+				end
+				t0 = mem8[a0 + 3]
+				if t0 ~= 'm' then
+					i += 1
+					continue
+				end
+				t0 = mem8[a0 + 4]
+				if t0 ~= 'e' then
+					i += 1
+					continue
+				end
+				t0 = mem8[a0 + 5]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						i += 1
+						continue
+					end
+				end
+
+				// Search for "locals(" inside cptr[6..clen)
+				a2 = 6
+				t0 = 0
+				mem64[stack + frame.loc_s] = t0
+				while a2 <u a1 do
+					t0 = a2
+					t0 += 7
+					if t0 >u a1 then
+						break
+					end
+					t0 = mem8[a0 + a2]
+					if t0 == 'l' then
+						t1 = a0
+						t1 += a2
+						t0 = mem8[t1 + 1]
+						if t0 == 'o' then
+							t0 = mem8[t1 + 2]
+							if t0 == 'c' then
+								t0 = mem8[t1 + 3]
+								if t0 == 'a' then
+									t0 = mem8[t1 + 4]
+									if t0 == 'l' then
+										t0 = mem8[t1 + 5]
+										if t0 == 's' then
+											t0 = mem8[t1 + 6]
+											if t0 == '(' then
+												// Ensure preceded by non-word-cont char
+												a3 = a2
+												a3 -= 1
+												mem64[stack + frame.p] = a2
+												a0 = mem8[a0 + a3]
+												invoke is_word_cont
+												t1 := r0
+												a0 = mem64[stack + frame.cptr]
+												a1 = mem64[stack + frame.clen]
+												a2 = mem64[stack + frame.p]
+												if t1 == 0 then
+													t0 = a2
+													t0 += 7
+													mem64[stack + frame.loc_s] = t0
+													break
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					a2 += 1
+				end
+
+				a2 = mem64[stack + frame.loc_s]
+				if a2 == 0 then
+					i += 1
+					continue
+				end
+
+				// Find matching ')' for locals(...)
+				a3 = 1
+				a4 = 0
+				while a2 <u a1 do
+					t0 = mem8[a0 + a2]
+					if t0 == '(' then
+						a3 += 1
+					elseif t0 == ')' then
+						a3 -= 1
+						if a3 == 0 then
+							a4 = a2
+							break
+						end
+					end
+					a2 += 1
+				end
+				if a4 == 0 then
+					i += 1
+					continue
+				end
+				mem64[stack + frame.loc_e] = a4
+
+				// Scan frame body from i+1 until matching `end` (depth == 0), checking address-taken idioms
+				t0 = 1
+				mem64[stack + frame.depth] = t0
+				t0 = 0
+				mem64[stack + frame.has_addr] = t0
+				t0 = i
+				t0 += 1
+				mem64[stack + frame.j] = t0
+				while t0 <s nlines do
+					t1 = t0
+					t1 <<= 4
+					t1 += lines
+					a0 = mem64[t1 + advise_fix.LS_PTR]
+					a1 = mem64[t1 + advise_fix.LS_LEN]
+					mem64[stack + frame.lptr] = a0
+					mem64[stack + frame.llen] = a1
+					if a1 == 0 then
+						t0 = mem64[stack + frame.j]
+						t0 += 1
+						mem64[stack + frame.j] = t0
+						continue
+					end
+
+					a2 = 0
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					mem64[stack + frame.tok_p] = r0
+					mem64[stack + frame.tok_n] = r1
+
+					// Check `end` / `until`
+					a0 := r0
+					a1 := r1
+					addr.near @a2, kw_end
+					invoke advise_fmt.tok_eq
+					if r0 == 0 then
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_until
+						invoke advise_fmt.tok_eq
+					end
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.depth]
+						t0 -= 1
+						mem64[stack + frame.depth] = t0
+						if t0 == 0 then
+							t1 = mem64[stack + frame.j]
+							mem64[stack + frame.body_e] = t1
+							break
+						end
+						t0 = mem64[stack + frame.j]
+						t0 += 1
+						mem64[stack + frame.j] = t0
+						continue
+					end
+
+					// Check block openers (do/if/if_arch/if_abi/if_os/if_gpu/if_const/while/repeat/match/frame)
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, tbl_dfs_open
+					invoke advise_fmt.tok_in_tbl
+					if r0 == 0 then
+						// Also recognize `label: do`
+						t0 = mem64[stack + frame.tok_p]
+						t1 = mem64[stack + frame.tok_n]
+						if t1 >s 1 then
+							t1 -= 1
+							t0 = mem8[t0 + t1]
+							if t0 == ':' then
+								a0 = mem64[stack + frame.lptr]
+								a1 = mem64[stack + frame.llen]
+								a2 = mem64[stack + frame.pos]
+								invoke next_tok_span
+								a0 := r0
+								a1 := r1
+								addr.near @a2, kw_do
+								invoke advise_fmt.tok_eq
+							end
+						end
+					end
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.depth]
+						t0 += 1
+						mem64[stack + frame.depth] = t0
+					end
+
+					// Address-taken idiom check:
+					// 1) `addr_stack` anywhere as a token on this line
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_addr_stack
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.has_addr] = t0
+						break
+					end
+
+					// 2) `lea` + `[rsp` (case-insensitive)
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_lea
+					invoke tok_ieq
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.lptr]
+						a1 = mem64[stack + frame.llen]
+						a2 = 0
+						while a2 <u a1 do
+							t0 = a2
+							t0 += 4
+							if t0 >u a1 then
+								break
+							end
+							t0 = mem8[a0 + a2]
+							if t0 == '[' then
+								t1 = a0
+								t1 += a2
+								t0 = mem8[t1 + 1]
+								t0 |= 32
+								if t0 == 'r' then
+									t0 = mem8[t1 + 2]
+									t0 |= 32
+									if t0 == 's' then
+										t0 = mem8[t1 + 3]
+										t0 |= 32
+										if t0 == 'p' then
+											t0 = 1
+											mem64[stack + frame.has_addr] = t0
+											break
+										end
+									end
+								end
+							end
+							a2 += 1
+						end
+						t0 = mem64[stack + frame.has_addr]
+						if t0 ~= 0 then
+							break
+						end
+					end
+
+					// 3) `add` / `sub` + `sp` token (case-insensitive)
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_add
+					invoke tok_ieq
+					if r0 == 0 then
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_sub
+						invoke tok_ieq
+					end
+					if r0 ~= 0 then
+						.dfs_sp_lp:
+						a0 = mem64[stack + frame.lptr]
+						a1 = mem64[stack + frame.llen]
+						a2 = mem64[stack + frame.pos]
+						invoke next_tok_span
+						if r1 == 0 then
+							goto .dfs_sp_done
+						end
+						mem64[stack + frame.pos] = a3
+						a0 := r0
+						a1 := r1
+						addr.near @a2, kw_sp
+						invoke tok_ieq
+						if r0 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.has_addr] = t0
+							goto .dfs_sp_done
+						end
+						goto .dfs_sp_lp
+						.dfs_sp_done:
+						t0 = mem64[stack + frame.has_addr]
+						if t0 ~= 0 then
+							break
+						end
+					end
+
+					t0 = mem64[stack + frame.j]
+					t0 += 1
+					mem64[stack + frame.j] = t0
+				end
+
+				// Skip this frame if address-taken or unclosed
+				t0 = mem64[stack + frame.has_addr]
+				if t0 ~= 0 then
+					i += 1
+					continue
+				end
+				t0 = mem64[stack + frame.depth]
+				if t0 ~= 0 then
+					i += 1
+					continue
+				end
+
+				// Parse each `<name>: <type>` inside locals(...) and check for `frame.<name>` in [i+1 .. body_e)
+				t0 = mem64[stack + frame.loc_s]
+				mem64[stack + frame.p] = t0
+				.dfs_loc_lp:
+				a0 = mem64[stack + frame.cptr]
+				a1 = mem64[stack + frame.loc_e]
+				a2 = mem64[stack + frame.p]
+				// Skip ws and commas
+				while a2 <u a1 do
+					t0 = mem8[a0 + a2]
+					if t0 == ' ' then
+						a2 += 1
+					elseif t0 == 9 then
+						a2 += 1
+					elseif t0 == ',' then
+						a2 += 1
+					else
+						break
+					end
+				end
+				if a2 >=u a1 then
+					goto .dfs_next_frame
+				end
+				mem64[stack + frame.name_s] = a2
+				// Scan identifier characters for <name>
+				while a2 <u a1 do
+					mem64[stack + frame.p] = a2
+					a0 = mem8[a0 + a2]
+					invoke is_word_cont
+					t1 := r0
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.loc_e]
+					a2 = mem64[stack + frame.p]
+					if t1 == 0 then
+						break
+					end
+					a2 += 1
+				end
+				t0 = a2
+				t1 = mem64[stack + frame.name_s]
+				t0 -= t1
+				mem64[stack + frame.name_n] = t0
+
+				// Advance p past `: <type>` up to the next top-level ',' or loc_e
+				a3 = 0
+				while a2 <u a1 do
+					t0 = mem8[a0 + a2]
+					if t0 == '[' then
+						a3 += 1
+					elseif t0 == '(' then
+						a3 += 1
+					elseif t0 == ']' then
+						if a3 >u 0 then
+							a3 -= 1
+						end
+					elseif t0 == ')' then
+						if a3 >u 0 then
+							a3 -= 1
+						end
+					elseif t0 == ',' then
+						if a3 == 0 then
+							a2 += 1
+							break
+						end
+					end
+					a2 += 1
+				end
+				mem64[stack + frame.p] = a2
+
+				// Skip empty names or names starting with '_'
+				t0 = mem64[stack + frame.name_n]
+				if t0 == 0 then
+					goto .dfs_loc_lp
+				end
+				t1 = mem64[stack + frame.name_s]
+				t0 = mem8[a0 + t1]
+				if t0 == '_' then
+					goto .dfs_loc_lp
+				end
+
+				// Search [i+1 .. body_e) for identifier token `frame.<name>`
+				t0 = 0
+				mem64[stack + frame.used] = t0
+				t0 = i
+				t0 += 1
+				mem64[stack + frame.k] = t0
+				.dfs_scan_k:
+				t0 = mem64[stack + frame.k]
+				t1 = mem64[stack + frame.body_e]
+				if t0 >=s t1 then
+					goto .dfs_scan_done
+				end
+				t0 <<= 4
+				t0 += lines
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				mem64[stack + frame.lptr] = a0
+				mem64[stack + frame.llen] = a1
+				a2 = 0
+				.dfs_scan_q:
+				// Need at least 6 + name_n bytes remaining
+				t0 = mem64[stack + frame.name_n]
+				t0 += 6
+				t0 += a2
+				if t0 >u a1 then
+					goto .dfs_next_k
+				end
+				// Check "frame."
+				t0 = mem8[a0 + a2]
+				if t0 == 'f' then
+					t1 = a0
+					t1 += a2
+					t0 = mem8[t1 + 1]
+					if t0 == 'r' then
+						t0 = mem8[t1 + 2]
+						if t0 == 'a' then
+							t0 = mem8[t1 + 3]
+							if t0 == 'm' then
+								t0 = mem8[t1 + 4]
+								if t0 == 'e' then
+									t0 = mem8[t1 + 5]
+									if t0 == '.' then
+										// Check left boundary (a2 == 0 or !is_word_cont(lptr[a2-1]))
+										mem64[stack + frame.pos] = a2
+										a5 = 0
+										if a2 >u 0 then
+											t1 = a2
+											t1 -= 1
+											a0 = mem8[a0 + t1]
+											invoke is_word_cont
+											a5 := r0
+											a0 = mem64[stack + frame.lptr]
+											a1 = mem64[stack + frame.llen]
+											a2 = mem64[stack + frame.pos]
+										end
+										if a5 == 0 then
+											// Compare name bytes
+											a3 = mem64[stack + frame.cptr]
+											t0 = mem64[stack + frame.name_s]
+											a3 += t0
+											a4 = mem64[stack + frame.name_n]
+											a5 = 0
+											while a5 <u a4 do
+												t0 = a2
+												t0 += 6
+												t0 += a5
+												t0 = mem8[a0 + t0]
+												t1 = mem8[a3 + a5]
+												if t0 ~= t1 then
+													break
+												end
+												a5 += 1
+											end
+											if a5 == a4 then
+												// Check right boundary (end of line or !is_word_cont)
+												t0 = a2
+												t0 += 6
+												t0 += a4
+												a5 = 0
+												if t0 <u a1 then
+													a0 = mem8[a0 + t0]
+													invoke is_word_cont
+													a5 := r0
+													a0 = mem64[stack + frame.lptr]
+													a1 = mem64[stack + frame.llen]
+													a2 = mem64[stack + frame.pos]
+												end
+												if a5 == 0 then
+													t0 = 1
+													mem64[stack + frame.used] = t0
+													goto .dfs_scan_done
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				a2 += 1
+				goto .dfs_scan_q
+
+				.dfs_next_k:
+				t0 = mem64[stack + frame.k]
+				t0 += 1
+				mem64[stack + frame.k] = t0
+				goto .dfs_scan_k
+
+				.dfs_scan_done:
+				t0 = mem64[stack + frame.used]
+				if t0 == 0 then
+					addr.near @a0, r_dead_frame_slot
+					a1 = file
+					a2 = i
+					a2 += 1
+					invoke rule_active
+					if r0 ~= 0 then
+						invoke advise.sb_begin
+						mem64[stack + frame.sbp] = r0
+						addr.near @a0, msg_dead_slot_1
+						invoke advise.sb_cstr
+						a0 = mem64[stack + frame.cptr]
+						t0 = mem64[stack + frame.name_s]
+						a0 += t0
+						a1 = mem64[stack + frame.name_n]
+						invoke sb_bytes
+						addr.near @a0, msg_dead_slot_2
+						invoke advise.sb_cstr
+						a0 = mem64[stack + frame.sbp]
+						invoke advise.sb_end
+
+						a4 := r0
+						a0 = ctx
+						addr.near @a1, r_dead_frame_slot
+						a2 = file
+						a3 = i
+						a3 += 1
+						a5 = 0
+						invoke emit_finding
+					end
+				end
+				goto .dfs_loc_lp
+
+				.dfs_next_frame:
+				i += 1
+			end
+		end
+		ret
+	end
+
+// ============================================================================
 // Rule IDs, Keywords, Tables & Friendly Plain-English Messages
 // ============================================================================
 
@@ -5238,6 +6113,8 @@ r_enum_opp:    byte "enum-opportunity", 0
 r_man_pro:     byte "manual-prologue", 0
 r_man_iat:     byte "manual-iat-table", 0
 r_w64_rsp:     byte "win64-shadow-space-raw-rsp", 0
+r_hydro_zero_hash: byte "hydro-zero-hash", 0
+r_dead_frame_slot: byte "dead-frame-slot", 0
 
 msg_red_bits64:  byte "Root files already default to 64-bit mode; you can remove this if_arch x86 / bits 64 guard.", 0
 msg_red_systrap: byte "sys_trap works directly inside portable do blocks; remove the if_arch wrapper.", 0
@@ -5270,6 +6147,9 @@ msg_enum_3:      byte "' constants into an 'enum'.", 0
 msg_man_pro:     byte "Use 'frame save ... align 16' instead of a manual stack prologue.", 0
 msg_man_iat:     byte "Use 'dll_import' instead of hand-written PE32+ IAT/IDT tables.", 0
 msg_w64_rsp:     byte "Avoid raw [rsp]/[stack] offsets inside 'frame locals(...)' on win64_x64 (overlaps 32-byte Win64 shadow space); use '[stack + frame.<name>]'.", 0
+msg_hydro_zero_hash: byte "Hydro provenance entry has a missing, malformed, or all-zero blake3 digest.", 0
+msg_dead_slot_1: byte "Unused frame local 'frame.", 0
+msg_dead_slot_2: byte "'; remove it or prefix with '_' if intentional padding.", 0
 
 ex_lint_evs:     byte "style and idiom lint check", 0
 ex_lint_cs:      byte "clarity and maintainability", 0
@@ -5344,6 +6224,16 @@ kw_win64:        byte "win64", 0
 kw_win64_x64:    byte "win64_x64", 0
 kw_if_gpu:       byte "if_gpu", 0
 kw_if_const:     byte "if_const", 0
+kw_if_os:        byte "if_os", 0
+kw_addr_stack:   byte "addr_stack", 0
+kw_lea:          byte "lea", 0
+kw_add:          byte "add", 0
+s_hp_pfx:        byte "// @hydro-"
+s_hp_start:      byte "// @hydro-provenance v1"
+s_hp_end:        byte "// @hydro-provenance-end"
+s_hp_tool:       byte "// @hydro-tool "
+s_hp_input:      byte "// @hydro-input "
+s_hp_b3:         byte "blake3="
 
 v_arg0:          byte "abi.arg0", 0
 v_arg1:          byte "abi.arg1", 0
@@ -5423,6 +6313,8 @@ tbl_pin_regs:
 	qword pr_abis5 - tbl_pin_regs, pr_r15 - tbl_pin_regs, pr_r15d - tbl_pin_regs, pr_r15w - tbl_pin_regs, pr_r15b - tbl_pin_regs, pr_x28 - tbl_pin_regs, pr_w28 - tbl_pin_regs, 0
 tbl_block_open:
 	qword kw_if - tbl_block_open, kw_while - tbl_block_open, kw_repeat - tbl_block_open, kw_match - tbl_block_open, kw_frame - tbl_block_open, kw_if_arch - tbl_block_open, kw_if_abi - tbl_block_open, kw_if_gpu - tbl_block_open, kw_if_const - tbl_block_open, kw_do - tbl_block_open, 0
+tbl_dfs_open:
+	qword kw_if - tbl_dfs_open, kw_while - tbl_dfs_open, kw_repeat - tbl_dfs_open, kw_match - tbl_dfs_open, kw_frame - tbl_dfs_open, kw_if_arch - tbl_dfs_open, kw_if_abi - tbl_dfs_open, kw_if_os - tbl_dfs_open, kw_if_gpu - tbl_dfs_open, kw_if_const - tbl_dfs_open, kw_do - tbl_dfs_open, 0
 tbl_w64_open:
 	qword kw_if - tbl_w64_open, kw_while - tbl_w64_open, kw_repeat - tbl_w64_open, kw_match - tbl_w64_open, kw_frame - tbl_w64_open, kw_if_arch - tbl_w64_open, kw_if_abi - tbl_w64_open, kw_if_gpu - tbl_w64_open, kw_if_const - tbl_w64_open, kw_do - tbl_w64_open
 	qword kw_region - tbl_w64_open, kw_contract - tbl_w64_open, kw_struct - tbl_w64_open, kw_enum - tbl_w64_open, kw_callback - tbl_w64_open, kw_dll_import - tbl_w64_open, kw_shader - tbl_w64_open, 0

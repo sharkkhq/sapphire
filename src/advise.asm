@@ -6146,6 +6146,8 @@ run_advise:
 				a0 = ctx
 				invoke advise_rules.check_flag_source
 				a0 = ctx
+				invoke advise_rules.check_store_reload_pair
+				a0 = ctx
 				invoke advise_intent.check_paired_memory
 				a0 = ctx
 				invoke advise_intent.check_indexed_memory

@@ -271,6 +271,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-vapor-fix", "bash tests/test_vapor_fix.sh", 3.0),
         Suite("test-vapor-hydro-diff", "bash tests/test_vapor_hydro_diff.sh", 15.0),
         Suite("test-vapor-hydro-shader", "bash tests/test_vapor_hydro_shader.sh", 5.0),
+        Suite("test-self-hardening-sapphire", "bash tests/test_self_hardening_sapphire.sh", 3.0),
         Suite("test-serve-project", "bash tests/test_serve_project.sh", 3.0),
         Suite("test-serve-mcp", "bash tests/test_serve_mcp.sh", 4.0),
         Suite("test-defogger-wb", "bash tests/defogger/test_workbench.sh && bash tests/defogger/test_wb_perf_doctor.sh", 5.0),
