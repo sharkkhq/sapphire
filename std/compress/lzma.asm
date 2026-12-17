@@ -2369,6 +2369,15 @@ lzma_decode_raw: // advise:ignore prefix-stutter
 			r1 = 0
 			ret
 		end
+		t1 = mem64[p_in + LzmaParams.dst_cap]
+		if t1 >u 0 then
+			t0 = mem64[p_in + LzmaParams.dst]
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			p := p_in
@@ -2478,6 +2487,15 @@ lzma_decode: // advise:ignore prefix-stutter
 			r0 = 0
 			r1 = 0
 			ret
+		end
+		t1 = mem64[p_in + LzmaParams.dst_cap]
+		if t1 >u 0 then
+			t0 = mem64[p_in + LzmaParams.dst]
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
 		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -3096,6 +3114,15 @@ lzma2_decode:
 			r1 = 0
 			ret
 		end
+		t1 = mem64[p_in + LzmaParams.dst_cap]
+		if t1 >u 0 then
+			t0 = mem64[p_in + LzmaParams.dst]
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			p := p_in
@@ -3570,6 +3597,13 @@ xz_decompress:
 				t0 = 0
 			elseif t1 <u 256 then
 				t0 = 0
+			end
+			t1 = mem64[p + LzmaParams.dst_cap]
+			if t1 >u 0 then
+				t1 = mem64[p + LzmaParams.dst]
+				if t1 == 0 then
+					t0 = 0
+				end
 			end
 			mem64[stack + frame.ok] = t0
 

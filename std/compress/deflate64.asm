@@ -652,6 +652,16 @@ decompress:
 						t0 = 0
 					end
 				end
+				t1 := a0
+				t1 += a1
+				if t1 <u a0 then
+					t0 = 0
+				end
+				t1 := a2
+				t1 += a3
+				if t1 <u a2 then
+					t0 = 0
+				end
 				mem64[stack + frame.ok] = t0
 
 				if t0 ~= 0 then
