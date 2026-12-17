@@ -8387,7 +8387,8 @@ collect_hydro_exports:
 			if t1 == 0 then
 				if t0 == defs.NK_FUNC_DECL then
 					t1:32 = mem32[s_np + defs.AstNode.flags]
-					t1 &= defs.NFLG_METHOD
+					movi @a0, defs.NFLG_METHOD | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
+					t1 &= a0
 					if t1 == 0 then
 						a0:32 = mem32[s_np + defs.AstNode.d]
 						if a0 ~= 0 then
@@ -8891,6 +8892,18 @@ load_hydro_import:
 						a2:32 = mem32[t1 + defs.Token.kind]
 						if a2 == defs.TK_FLOAT then
 							goto .sub_has_fp
+						elseif a2 == defs.TK_KW then
+							a2:32 = mem32[t1 + defs.Token.sub]
+							if a2 == defs.KW_FUNCTION then
+								a2 := t0
+								a2 += 1
+								if a2 <u a1 then
+									a3:32 = mem32[t1 + 64 + defs.Token.kind]
+									if a3 == defs.TK_LPAREN then
+										goto .sub_has_fp
+									end
+								end
+							end
 						elseif a2 == defs.TK_IDENT then
 							a2:32 = mem32[t1 + defs.Token.len]
 							if a2 == 3 then

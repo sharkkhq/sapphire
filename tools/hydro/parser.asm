@@ -3108,7 +3108,7 @@ func_decl:
                     s_nid = mem64[stack + frame.saved_nc]
                     t1 := s_ptail
                     t1 -= s_nid
-                    if t1 >u 40 then
+                    if t1 >u 56 then
                         goto .imp_reclaim
                     end
                     t1 = mem64[stack + frame.body]

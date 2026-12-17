@@ -488,7 +488,7 @@ pack_input_less:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc sidx.hydro:189
@@ -537,15 +537,61 @@ pack_input_less:
 			end
 			// @loc sidx.hydro:201
 			t0 = mem64[r_s0 + 8]
-			a0 := t0
+			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 16]
-			a1 := t0
+			mem64[stack + frame.e1] = t0
 			t0 = mem64[r_s1 + 8]
-			a2 := t0
+			mem64[stack + frame.e2] = t0
 			t0 = mem32[r_s1 + 16]
-			a3 := t0
-			invoke cmp_bytes
-			t0 := r0
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e3]
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e4]
+			t1 := t0
+			t0 = mem64[stack + frame.e6]
+			if t0 <u t1 then
+				t0 = mem64[stack + frame.e3]
+				mem64[stack + frame.e4] = t0
+			end
+			t0 = mem64[stack + frame.e4]
+			if t0 >u 0 then
+				t0 = mem64[stack + frame.e0]
+				a0 := t0
+				t0 = mem64[stack + frame.e2]
+				a1 := t0
+				t0 = mem64[stack + frame.e4]
+				a2 := t0
+				invoke smem.cmp
+				t0 := r0
+				mem64[stack + frame.e5] = t0
+				t0 = mem64[stack + frame.e5]
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.e5]
+					goto .L6
+				end
+			end
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e3]
+			t1 := t0
+			t0 = mem64[stack + frame.e6]
+			if t0 <u t1 then
+				movi @t0, 18446744073709551615
+				goto .L6
+			end
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e3]
+			t1 := t0
+			t0 = mem64[stack + frame.e6]
+			if t0 >u t1 then
+				t0 = 1
+				goto .L6
+			end
+			t0 = 0
+			.L6:
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -574,7 +620,7 @@ sidx_entry_less:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s1 := a2
@@ -587,7 +633,7 @@ sidx_entry_less:
 			if t0 <u t1 then
 				// @loc sidx.hydro:206
 				r0 = 1
-				goto .L6
+				goto .L7
 			end
 			// @loc sidx.hydro:208
 			t0 = mem64[r_s0]
@@ -598,7 +644,7 @@ sidx_entry_less:
 			if t0 >u t1 then
 				// @loc sidx.hydro:209
 				r0 = 0
-				goto .L6
+				goto .L7
 			end
 			// @loc sidx.hydro:211
 			t0 := r_s2
@@ -617,14 +663,58 @@ sidx_entry_less:
 			t0 += t1
 			r_s4 := t0
 			// @loc sidx.hydro:213
-			a0 := r_s3
 			t0 = mem16[r_s0 + 20]
-			a1 := t0
-			a2 := r_s4
+			mem64[stack + frame.e0] = t0
 			t0 = mem16[r_s1 + 20]
-			a3 := t0
-			invoke cmp_bytes
-			t0 := r0
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 <u t1 then
+				t0 = mem64[stack + frame.e1]
+				mem64[stack + frame.e2] = t0
+			end
+			t0 = mem64[stack + frame.e2]
+			if t0 >u 0 then
+				t0 := r_s3
+				a0 := t0
+				t0 := r_s4
+				a1 := t0
+				t0 = mem64[stack + frame.e2]
+				a2 := t0
+				invoke smem.cmp
+				t0 := r0
+				mem64[stack + frame.e3] = t0
+				t0 = mem64[stack + frame.e3]
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.e3]
+					goto .L8
+				end
+			end
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 <u t1 then
+				movi @t0, 18446744073709551615
+				goto .L8
+			end
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 >u t1 then
+				t0 = 1
+				goto .L8
+			end
+			t0 = 0
+			.L8:
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -635,7 +725,7 @@ sidx_entry_less:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L6:
+			.L7:
 		end
 		ret
 	end
@@ -676,7 +766,7 @@ sift_down_packs:
 			// @loc sidx.hydro:217
 			r_s2 = mem64[stack + frame.l2]
 			// @loc sidx.hydro:218
-			.L8:
+			.L10:
 			// @loc sidx.hydro:219
 			t0 := r_s2
 			t0 <<= 1
@@ -688,7 +778,7 @@ sift_down_packs:
 			t0 = mem64[stack + frame.l3]
 			if r_s3 >=u t0 then
 				// @loc sidx.hydro:221
-				goto .L9
+				goto .L11
 			end
 			// @loc sidx.hydro:223
 			r_s0 := r_s2
@@ -792,7 +882,7 @@ sift_down_packs:
 			// @loc sidx.hydro:243
 			if r_s0 == r_s2 then
 				// @loc sidx.hydro:244
-				goto .L9
+				goto .L11
 			end
 			// @loc sidx.hydro:246
 			t0 = mem32[r_s1 + r_s2 * 4]
@@ -805,9 +895,9 @@ sift_down_packs:
 			mem32[r_s1 + r_s0 * 4] = t0
 			// @loc sidx.hydro:249
 			r_s2 := r_s0
-			goto .L8
+			goto .L10
+			.L11:
 			.L9:
-			.L7:
 		end
 		ret
 	end
@@ -839,7 +929,7 @@ sift_down_entries:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l7: u8[24], l8: u8[24], l9: u64, l10: u64, l12: u64, l13: u8[24], l14: u64, l15: u64, l16: u64, l17: u8[24], l18: u8[24], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l7: u8[24], l8: u8[24], l9: u64, l10: u64, l12: u64, l13: u8[24], l14: u64, l15: u64, l16: u64, l17: u8[24], l18: u8[24], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
 			t0 := a2
@@ -851,7 +941,7 @@ sift_down_entries:
 			// @loc sidx.hydro:254
 			r_s3 = mem64[stack + frame.l2]
 			// @loc sidx.hydro:255
-			.L11:
+			.L13:
 			// @loc sidx.hydro:256
 			t0 := r_s3
 			t0 <<= 1
@@ -863,7 +953,7 @@ sift_down_entries:
 			t0 = mem64[stack + frame.l3]
 			if r_s4 >=u t0 then
 				// @loc sidx.hydro:258
-				goto .L12
+				goto .L14
 			end
 			// @loc sidx.hydro:260
 			r_s1 := r_s3
@@ -906,13 +996,70 @@ sift_down_entries:
 			t0 := r0
 			r_s0 := t0
 			// @loc sidx.hydro:267
-			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l7
-			a1 := t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t0 = mem64[t0]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = mem64[t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 <u t1 then
+				t0 = 1
+				goto .L15
+			end
+			t0 = mem64[stack + frame.e0]
+			t0 = mem64[t0]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = mem64[t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L15
+			end
+			t0 = mem64[stack + frame.l1]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e0]
+			t0 = mem32[t0 + 16]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l1]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = mem32[t0 + 16]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			t0 += t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			a0 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = mem16[t0 + 20]
+			a1 := t0
+			t0 = mem64[stack + frame.e3]
 			a2 := t0
-			invoke sidx_entry_less
+			t0 = mem64[stack + frame.e1]
+			t0 = mem16[t0 + 20]
+			a3 := t0
+			invoke cmp_bytes
 			t0 := r0
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lt
+			elseif_arch x86
+				cmp @t0, @t1
+				setl r10b
+				movzx @t0:32, r10b
+			end
+			.L15:
 			if t0 ~= 0 then
 				// @loc sidx.hydro:268
 				r_s1 := r_s4
@@ -955,13 +1102,70 @@ sift_down_entries:
 				t0 := r0
 				r_s0 := t0
 				// @loc sidx.hydro:276
-				a0 = mem64[stack + frame.l1]
 				addr_stack @t0, frame.l7
-				a1 := t0
+				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l13
+				mem64[stack + frame.e1] = t0
+				t0 = mem64[stack + frame.e0]
+				t0 = mem64[t0]
+				mem64[stack + frame.e4] = t0
+				t0 = mem64[stack + frame.e1]
+				t0 = mem64[t0]
+				t1 := t0
+				t0 = mem64[stack + frame.e4]
+				if t0 <u t1 then
+					t0 = 1
+					goto .L16
+				end
+				t0 = mem64[stack + frame.e0]
+				t0 = mem64[t0]
+				mem64[stack + frame.e4] = t0
+				t0 = mem64[stack + frame.e1]
+				t0 = mem64[t0]
+				t1 := t0
+				t0 = mem64[stack + frame.e4]
+				if t0 >u t1 then
+					t0 = 0
+					goto .L16
+				end
+				t0 = mem64[stack + frame.l1]
+				mem64[stack + frame.e4] = t0
+				t0 = mem64[stack + frame.e0]
+				t0 = mem32[t0 + 16]
+				t1 := t0
+				t0 = mem64[stack + frame.e4]
+				t0 += t1
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.l1]
+				mem64[stack + frame.e4] = t0
+				t0 = mem64[stack + frame.e1]
+				t0 = mem32[t0 + 16]
+				t1 := t0
+				t0 = mem64[stack + frame.e4]
+				t0 += t1
+				mem64[stack + frame.e3] = t0
+				t0 = mem64[stack + frame.e2]
+				a0 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 = mem16[t0 + 20]
+				a1 := t0
+				t0 = mem64[stack + frame.e3]
 				a2 := t0
-				invoke sidx_entry_less
+				t0 = mem64[stack + frame.e1]
+				t0 = mem16[t0 + 20]
+				a3 := t0
+				invoke cmp_bytes
 				t0 := r0
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, lt
+				elseif_arch x86
+					cmp @t0, @t1
+					setl r10b
+					movzx @t0:32, r10b
+				end
+				.L16:
 				if t0 ~= 0 then
 					// @loc sidx.hydro:277
 					r_s1 = mem64[stack + frame.l12]
@@ -970,7 +1174,7 @@ sift_down_entries:
 			// @loc sidx.hydro:280
 			if r_s1 == r_s3 then
 				// @loc sidx.hydro:281
-				goto .L12
+				goto .L14
 			end
 			// @loc sidx.hydro:283
 			t0 := r_s2
@@ -1030,9 +1234,9 @@ sift_down_entries:
 			r_s0 := t0
 			// @loc sidx.hydro:291
 			r_s3 := r_s1
-			goto .L11
+			goto .L13
+			.L14:
 			.L12:
-			.L10:
 		end
 		ret
 	end
@@ -1127,50 +1331,50 @@ sidx_merge:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u8[32], l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l28: u8[32], l29: u64, l30: u64, l31: u64, l32: u64, l33: u8[64], l34: u64, l35: u64, l36: u64, l38: u8[24], l39: u64, l40: u64, l42: u64, l43: u64, l45: u8[32], l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u8[32], l53: u64, l54: u64, l55: u64, l56: u8[32], l57: u64, l58: u64, l59: u8[24], l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u8[24], l66: u8[24], l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u8[128], l81: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u8[32], l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l28: u8[32], l29: u64, l30: u64, l31: u64, l32: u64, l33: u8[64], l34: u64, l35: u64, l36: u64, l38: u8[24], l39: u64, l40: u64, l42: u64, l43: u64, l45: u8[32], l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u8[32], l53: u64, l54: u64, l55: u64, l56: u8[32], l57: u64, l58: u64, l59: u8[24], l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u8[24], l66: u8[24], l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u8[128], l81: u64, e0: u64, e1: u64, e2: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			// @loc sidx.hydro:298
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L15
+				goto .L19
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L15
+				goto .L19
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			if t0 == 0 then
-				goto .L15
+				goto .L19
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 48]
 			if t0 ~= 0 then
-				goto .L14
+				goto .L18
 			end
-			.L15:
+			.L19:
 			// @loc sidx.hydro:299
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L13
-			.L14:
+			goto .L17
+			.L18:
 			// @loc sidx.hydro:301
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			if t0 <=u 0 then
-				goto .L16
+				goto .L20
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			if t0 ~= 0 then
-				goto .L16
+				goto .L20
 			end
 			// @loc sidx.hydro:302
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L13
-			.L16:
+			goto .L17
+			.L20:
 			// @loc sidx.hydro:304
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
@@ -1180,25 +1384,25 @@ sidx_merge:
 				// @loc sidx.hydro:305
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:307
 			t0 = mem64[stack + frame.l0]
 			t0 = mem8[t0 + 24]
 			if t0 <u 12 then
-				goto .L18
+				goto .L22
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem8[t0 + 24]
 			if t0 <=u 16 then
-				goto .L17
+				goto .L21
 			end
-			.L18:
+			.L22:
 			// @loc sidx.hydro:308
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L13
-			.L17:
+			goto .L17
+			.L21:
 			// @loc sidx.hydro:312
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 48]
@@ -1224,16 +1428,28 @@ sidx_merge:
 				// @loc sidx.hydro:316
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:319
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			t0 <<= 2
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L23:
 			mem64[stack + frame.l5] = t0
 			// @loc sidx.hydro:320
 			t0 = mem64[stack + frame.l5]
@@ -1246,7 +1462,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:321
 			t0 = mem64[stack + frame.l2]
@@ -1269,10 +1485,22 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L24:
 			mem64[stack + frame.l7] = t0
 			// @loc sidx.hydro:325
 			t0 = mem64[stack + frame.l7]
@@ -1285,7 +1513,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:326
 			t0 = mem64[stack + frame.l2]
@@ -1308,10 +1536,22 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L25:
 			mem64[stack + frame.l9] = t0
 			// @loc sidx.hydro:330
 			t0 = mem64[stack + frame.l9]
@@ -1324,7 +1564,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:331
 			t0 = mem64[stack + frame.l2]
@@ -1347,10 +1587,22 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L26:
 			mem64[stack + frame.l11] = t0
 			// @loc sidx.hydro:335
 			t0 = mem64[stack + frame.l11]
@@ -1363,7 +1615,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:336
 			t0 = mem64[stack + frame.l2]
@@ -1381,10 +1633,22 @@ sidx_merge:
 			// @loc sidx.hydro:339
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 20]
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L27:
 			mem64[stack + frame.l13] = t0
 			// @loc sidx.hydro:340
 			t0 = mem64[stack + frame.l13]
@@ -1397,7 +1661,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:341
 			t0 = mem64[stack + frame.l2]
@@ -1414,10 +1678,22 @@ sidx_merge:
 			mem64[stack + frame.l4] = t0
 			// @loc sidx.hydro:344
 			t0 = 1872
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L28:
 			mem64[stack + frame.l15] = t0
 			// @loc sidx.hydro:345
 			t0 = mem64[stack + frame.l15]
@@ -1430,7 +1706,7 @@ sidx_merge:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:346
 			t0 = mem64[stack + frame.l2]
@@ -1449,7 +1725,7 @@ sidx_merge:
 			t0 = 0
 			mem64[stack + frame.l17] = t0
 			// @loc sidx.hydro:351
-			.L19:
+			.L29:
 			t0 = mem64[stack + frame.l17]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l0]
@@ -1457,7 +1733,7 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				goto .L20
+				goto .L30
 			end
 			// @loc sidx.hydro:352
 			// @loc sidx.hydro:353
@@ -1482,24 +1758,24 @@ sidx_merge:
 			addr_stack @t0, frame.l18
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L22
+				goto .L32
 			end
 			addr_stack @t0, frame.l18
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
-				goto .L22
+				goto .L32
 			end
 			addr_stack @t0, frame.l18
 			t0 = mem32[t0 + 16]
 			if t0 ~= 0 then
-				goto .L21
+				goto .L31
 			end
-			.L22:
+			.L32:
 			// @loc sidx.hydro:356
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L13
-			.L21:
+			goto .L17
+			.L31:
 			// @loc sidx.hydro:358
 			addr_stack @t0, frame.l18
 			t0 = mem32[t0 + 24]
@@ -1509,7 +1785,7 @@ sidx_merge:
 				// @loc sidx.hydro:359
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:361
 			t0 = mem64[stack + frame.l6]
@@ -1527,8 +1803,8 @@ sidx_merge:
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l17] = t0
-			goto .L19
-			.L20:
+			goto .L29
+			.L30:
 			// @loc sidx.hydro:366
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
@@ -1539,10 +1815,10 @@ sidx_merge:
 				t0 >>= 1
 				mem64[stack + frame.l21] = t0
 				// @loc sidx.hydro:368
-				.L23:
+				.L33:
 				t0 = mem64[stack + frame.l21]
 				if t0 <=u 0 then
-					goto .L24
+					goto .L34
 				end
 				// @loc sidx.hydro:369
 				t0 = mem64[stack + frame.l21]
@@ -1559,8 +1835,8 @@ sidx_merge:
 				t0 = mem32[t0 + 8]
 				a3 := t0
 				invoke sift_down_packs
-				goto .L23
-				.L24:
+				goto .L33
+				.L34:
 				// @loc sidx.hydro:372
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 8]
@@ -1568,10 +1844,10 @@ sidx_merge:
 				t0:32 := t0:32
 				mem64[stack + frame.l22] = t0
 				// @loc sidx.hydro:373
-				.L25:
+				.L35:
 				t0 = mem64[stack + frame.l22]
 				if t0 <=u 0 then
-					goto .L26
+					goto .L36
 				end
 				// @loc sidx.hydro:374
 				t0 = mem64[stack + frame.l6]
@@ -1615,8 +1891,8 @@ sidx_merge:
 				t0 -= 1
 				t0:32 := t0:32
 				mem64[stack + frame.l22] = t0
-				goto .L25
-				.L26:
+				goto .L35
+				.L36:
 			end
 			// @loc sidx.hydro:383
 			t0 = 0
@@ -1627,7 +1903,7 @@ sidx_merge:
 			t0 = 0
 			mem64[stack + frame.l26] = t0
 			// @loc sidx.hydro:386
-			.L27:
+			.L37:
 			t0 = mem64[stack + frame.l26]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l0]
@@ -1635,7 +1911,7 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				goto .L28
+				goto .L38
 			end
 			// @loc sidx.hydro:387
 			t0 = mem64[stack + frame.l26]
@@ -1679,7 +1955,7 @@ sidx_merge:
 				// @loc sidx.hydro:394
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:396
 			t0 = mem64[stack + frame.l24]
@@ -1831,10 +2107,10 @@ sidx_merge:
 			// @loc sidx.hydro:419
 			r_s3 = 0
 			// @loc sidx.hydro:420
-			.L29:
+			.L39:
 			t0 = mem64[stack + frame.l35]
 			if r_s3 >=u t0 then
-				goto .L30
+				goto .L40
 			end
 			// @loc sidx.hydro:421
 			// @loc sidx.hydro:422
@@ -1854,7 +2130,7 @@ sidx_merge:
 				// @loc sidx.hydro:424
 				t0 = mem64[stack + frame.l39]
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:426
 			t0 = mem64[stack + frame.l36]
@@ -1888,9 +2164,9 @@ sidx_merge:
 			// @loc sidx.hydro:435
 			r_s0 = 0
 			// @loc sidx.hydro:436
-			.L31:
+			.L41:
 			if r_s0 >=u r_s4 then
-				goto .L32
+				goto .L42
 			end
 			// @loc sidx.hydro:437
 			// @loc sidx.hydro:438
@@ -1920,12 +2196,12 @@ sidx_merge:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L33
+				goto .L43
 			end
 			addr_stack @t0, frame.l45
 			t0 = mem16[t0 + 20]
 			if t0 ~= r_s1 then
-				goto .L33
+				goto .L43
 			end
 			// @loc sidx.hydro:441
 			t0 = mem64[stack + frame.l14]
@@ -1976,20 +2252,20 @@ sidx_merge:
 				t0 = 1
 				mem64[stack + frame.l43] = t0
 				// @loc sidx.hydro:449
-				goto .L32
+				goto .L42
 			end
-			.L33:
+			.L43:
 			// @loc sidx.hydro:452
 			t0 := r_s0
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L31
-			.L32:
+			goto .L41
+			.L42:
 			// @loc sidx.hydro:455
 			t0 = mem64[stack + frame.l43]
 			if t0 ~= 0 then
-				goto .L34
+				goto .L44
 			end
 			// @loc sidx.hydro:456
 			t0 = mem64[stack + frame.l0]
@@ -1998,7 +2274,7 @@ sidx_merge:
 				// @loc sidx.hydro:457
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:459
 			t0 = mem64[stack + frame.l24]
@@ -2016,7 +2292,7 @@ sidx_merge:
 				// @loc sidx.hydro:460
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:462
 			t0 = mem64[stack + frame.l24]
@@ -2119,21 +2395,21 @@ sidx_merge:
 			t0 += 1
 			t0:32 := t0:32
 			r_s4 := t0
-			.L34:
+			.L44:
 			// @loc sidx.hydro:480
 			t0 := r_s3
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L29
-			.L30:
+			goto .L39
+			.L40:
 			// @loc sidx.hydro:483
 			t0 = mem64[stack + frame.l26]
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l26] = t0
-			goto .L27
-			.L28:
+			goto .L37
+			.L38:
 			// @loc sidx.hydro:487
 			t0 = 0
 			mem64[stack + frame.l54] = t0
@@ -2141,10 +2417,10 @@ sidx_merge:
 			t0 = 0
 			mem64[stack + frame.l55] = t0
 			// @loc sidx.hydro:489
-			.L35:
+			.L45:
 			t0 = mem64[stack + frame.l55]
 			if t0 >=u r_s4 then
-				goto .L36
+				goto .L46
 			end
 			// @loc sidx.hydro:490
 			// @loc sidx.hydro:491
@@ -2244,8 +2520,8 @@ sidx_merge:
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l55] = t0
-			goto .L35
-			.L36:
+			goto .L45
+			.L46:
 			// @loc sidx.hydro:509
 			t0 = mem64[stack + frame.l54]
 			if t0 >=u 2 then
@@ -2254,10 +2530,10 @@ sidx_merge:
 				t0 >>= 1
 				mem64[stack + frame.l61] = t0
 				// @loc sidx.hydro:511
-				.L37:
+				.L47:
 				t0 = mem64[stack + frame.l61]
 				if t0 <=u 0 then
-					goto .L38
+					goto .L48
 				end
 				// @loc sidx.hydro:512
 				t0 = mem64[stack + frame.l61]
@@ -2271,18 +2547,18 @@ sidx_merge:
 				a2 = mem64[stack + frame.l61]
 				a3 = mem64[stack + frame.l54]
 				invoke sift_down_entries
-				goto .L37
-				.L38:
+				goto .L47
+				.L48:
 				// @loc sidx.hydro:515
 				t0 = mem64[stack + frame.l54]
 				t0 -= 1
 				t0:32 := t0:32
 				mem64[stack + frame.l62] = t0
 				// @loc sidx.hydro:516
-				.L39:
+				.L49:
 				t0 = mem64[stack + frame.l62]
 				if t0 <=u 0 then
-					goto .L40
+					goto .L50
 				end
 				// @loc sidx.hydro:517
 				t0 = mem64[stack + frame.l12]
@@ -2345,8 +2621,8 @@ sidx_merge:
 				t0 -= 1
 				t0:32 := t0:32
 				mem64[stack + frame.l62] = t0
-				goto .L39
-				.L40:
+				goto .L49
+				.L50:
 			end
 			// @loc sidx.hydro:531
 			t0 = 1
@@ -2381,10 +2657,22 @@ sidx_merge:
 			mem64[stack + frame.l70] = t0
 			// @loc sidx.hydro:534
 			t0 = mem64[stack + frame.l24]
-			a0 := t0
-			a1 = 8
-			invoke align_up
-			t0 := r0
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 &= t1
+			.L51:
 			mem64[stack + frame.l71] = t0
 			// @loc sidx.hydro:536
 			t0 = mem64[stack + frame.l68]
@@ -2415,7 +2703,7 @@ sidx_merge:
 				// @loc sidx.hydro:541
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L13
+				goto .L17
 			end
 			// @loc sidx.hydro:545
 			t0 = mem64[stack + frame.l0]
@@ -2657,7 +2945,7 @@ sidx_merge:
 			mem64[t1] = t0
 			// @loc sidx.hydro:590
 			r0 = 0
-			.L13:
+			.L17:
 		end
 		ret
 	end
@@ -2708,7 +2996,7 @@ sidx_validate:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u8[128], l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u8[32], l13: u64, l14: u64, l15: u64, l17: u8[64], l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l26: u8[24], l27: u64, l28: u64, l30: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u8[128], l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u8[32], l13: u64, l14: u64, l15: u64, l17: u8[64], l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l26: u8[24], l27: u64, l28: u64, l30: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -2717,37 +3005,37 @@ sidx_validate:
 			// @loc sidx.hydro:596
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L43
+				goto .L54
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L43
+				goto .L54
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 >=u 128 then
-				goto .L42
+				goto .L53
 			end
-			.L43:
+			.L54:
 			// @loc sidx.hydro:597
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L42:
+			goto .L52
+			.L53:
 			// @loc sidx.hydro:599
 			t0 = mem64[stack + frame.l3]
 			if t0 == 0 then
-				goto .L45
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 >=u 1872 then
-				goto .L44
+				goto .L55
 			end
-			.L45:
+			.L56:
 			// @loc sidx.hydro:600
 			movi @t0, 18446744073709551612
 			r0 := t0
-			goto .L41
-			.L44:
+			goto .L52
+			.L55:
 			// @loc sidx.hydro:604
 			// @loc sidx.hydro:605
 			addr_stack @t0, frame.l5
@@ -2765,7 +3053,7 @@ sidx_validate:
 				// @loc sidx.hydro:608
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:610
 			addr_stack @t0, frame.l5
@@ -2774,48 +3062,48 @@ sidx_validate:
 				// @loc sidx.hydro:611
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:613
 			addr_stack @t0, frame.l5
 			t0 = mem8[t0 + 6]
 			if t0 <u 12 then
-				goto .L47
+				goto .L58
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem8[t0 + 6]
 			if t0 <=u 16 then
-				goto .L46
+				goto .L57
 			end
-			.L47:
+			.L58:
 			// @loc sidx.hydro:614
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L46:
+			goto .L52
+			.L57:
 			// @loc sidx.hydro:616
 			addr_stack @t0, frame.l5
 			t0 = mem8[t0 + 7]
 			if t0 ~= 0 then
-				goto .L49
+				goto .L60
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 124]
 			if t0 == 0 then
-				goto .L48
+				goto .L59
 			end
-			.L49:
+			.L60:
 			// @loc sidx.hydro:617
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L48:
+			goto .L52
+			.L59:
 			// @loc sidx.hydro:619
 			r_s1 = 0
 			// @loc sidx.hydro:620
-			.L50:
+			.L61:
 			if r_s1 >=u 24 then
-				goto .L51
+				goto .L62
 			end
 			// @loc sidx.hydro:621
 			addr_stack @t0, frame.l5
@@ -2829,14 +3117,14 @@ sidx_validate:
 				// @loc sidx.hydro:622
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:624
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L50
-			.L51:
+			goto .L61
+			.L62:
 			// @loc sidx.hydro:626
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 8]
@@ -2846,7 +3134,7 @@ sidx_validate:
 				// @loc sidx.hydro:627
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:629
 			addr_stack @t0, frame.l5
@@ -2859,7 +3147,7 @@ sidx_validate:
 				// @loc sidx.hydro:630
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:633
 			t0 = 1
@@ -2883,7 +3171,7 @@ sidx_validate:
 				// @loc sidx.hydro:635
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:639
 			addr_stack @t0, frame.l5
@@ -2904,7 +3192,7 @@ sidx_validate:
 				// @loc sidx.hydro:641
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:645
 			addr_stack @t0, frame.l5
@@ -2943,7 +3231,7 @@ sidx_validate:
 				// @loc sidx.hydro:647
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:649
 			addr_stack @t0, frame.l5
@@ -2959,157 +3247,304 @@ sidx_validate:
 			t0 = mem64[t0 + 24]
 			t1 = mem64[stack + frame.l8]
 			if t0 <u t1 then
-				goto .L53
+				goto .L64
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 24]
 			t0 &= 7
 			if t0 ~= 0 then
-				goto .L53
+				goto .L64
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 24]
-			a0 := t0
-			a1 = mem64[stack + frame.l10]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 56]
-			a2 := t0
-			invoke range_ok
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L52
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L65
 			end
-			.L53:
+			t0 = mem64[stack + frame.l10]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L65
+			end
+			t0 = 1
+			.L65:
+			if t0 ~= 0 then
+				goto .L63
+			end
+			.L64:
 			// @loc sidx.hydro:652
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L52:
+			goto .L52
+			.L63:
 			// @loc sidx.hydro:654
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
 			t1 = mem64[stack + frame.l8]
 			if t0 <u t1 then
-				goto .L55
+				goto .L67
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
 			t0 &= 7
 			if t0 ~= 0 then
-				goto .L55
+				goto .L67
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
-			a0 := t0
-			a1 = mem64[stack + frame.l11]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 56]
-			a2 := t0
-			invoke range_ok
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L54
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L68
 			end
-			.L55:
+			t0 = mem64[stack + frame.l11]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L68
+			end
+			t0 = 1
+			.L68:
+			if t0 ~= 0 then
+				goto .L66
+			end
+			.L67:
 			// @loc sidx.hydro:655
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L54:
+			goto .L52
+			.L66:
 			// @loc sidx.hydro:657
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
 			t1 = mem64[stack + frame.l8]
 			if t0 <u t1 then
-				goto .L57
+				goto .L70
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
 			t0 &= 7
 			if t0 ~= 0 then
-				goto .L57
+				goto .L70
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
-			a0 := t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 48]
-			a1 := t0
+			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 56]
-			a2 := t0
-			invoke range_ok
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L56
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L71
 			end
-			.L57:
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L71
+			end
+			t0 = 1
+			.L71:
+			if t0 ~= 0 then
+				goto .L69
+			end
+			.L70:
 			// @loc sidx.hydro:658
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L56:
+			goto .L52
+			.L69:
 			// @loc sidx.hydro:660
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 24]
-			a0 := t0
-			a1 = mem64[stack + frame.l10]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
-			a2 := t0
-			a3 = mem64[stack + frame.l11]
-			invoke ranges_disjoint
-			t0 := r0
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.l10]
+			t0 += t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.l11]
+			t0 += t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L73
+			end
+			t0 = mem64[stack + frame.e3]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L73
+			end
+			t0 = 0
+			.L73:
 			if t0 ~= 0 then
-				goto .L58
+				goto .L72
 			end
 			// @loc sidx.hydro:661
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L58:
+			goto .L52
+			.L72:
 			// @loc sidx.hydro:663
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 24]
-			a0 := t0
-			a1 = mem64[stack + frame.l10]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
-			a2 := t0
+			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 48]
-			a3 := t0
-			invoke ranges_disjoint
-			t0 := r0
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.l10]
+			t0 += t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			t0 += t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e3]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L75
+			end
+			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L75
+			end
+			t0 = 0
+			.L75:
 			if t0 ~= 0 then
-				goto .L59
+				goto .L74
 			end
 			// @loc sidx.hydro:664
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L59:
+			goto .L52
+			.L74:
 			// @loc sidx.hydro:666
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 32]
-			a0 := t0
-			a1 = mem64[stack + frame.l11]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 40]
-			a2 := t0
+			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 48]
-			a3 := t0
-			invoke ranges_disjoint
-			t0 := r0
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.l11]
+			t0 += t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			t0 += t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e3]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L77
+			end
+			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e5]
+			if t0 <=u t1 then
+				t0 = 1
+				goto .L77
+			end
+			t0 = 0
+			.L77:
 			if t0 ~= 0 then
-				goto .L60
+				goto .L76
 			end
 			// @loc sidx.hydro:667
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L60:
+			goto .L52
+			.L76:
 			// @loc sidx.hydro:671
 			// @loc sidx.hydro:672
 			t0 = mem64[stack + frame.l3]
@@ -3173,13 +3608,13 @@ sidx_validate:
 			invoke smem.eq
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L61
+				goto .L78
 			end
 			// @loc sidx.hydro:679
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L41
-			.L61:
+			goto .L52
+			.L78:
 			// @loc sidx.hydro:683
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
@@ -3192,11 +3627,11 @@ sidx_validate:
 			// @loc sidx.hydro:684
 			r_s2 = 0
 			// @loc sidx.hydro:685
-			.L62:
+			.L79:
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 12]
 			if r_s2 >=u t0 then
-				goto .L63
+				goto .L80
 			end
 			// @loc sidx.hydro:686
 			// @loc sidx.hydro:687
@@ -3222,52 +3657,75 @@ sidx_validate:
 			movi @t1, 4294967294
 			t0 &= t1
 			if t0 ~= 0 then
-				goto .L65
+				goto .L82
 			end
 			addr_stack @t0, frame.l17
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
-				goto .L64
+				goto .L81
 			end
-			.L65:
+			.L82:
 			// @loc sidx.hydro:690
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L64:
+			goto .L52
+			.L81:
 			// @loc sidx.hydro:692
 			addr_stack @t0, frame.l17
 			t0 = mem32[t0 + 44]
 			if t0 == 0 then
-				goto .L67
+				goto .L84
 			end
 			addr_stack @t0, frame.l17
 			t0 = mem32[t0 + 40]
-			a0 := t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l17
 			t0 = mem32[t0 + 44]
-			a1 := t0
+			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 48]
-			a2 := t0
-			invoke range_ok
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L66
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L85
 			end
-			.L67:
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L85
+			end
+			t0 = 1
+			.L85:
+			if t0 ~= 0 then
+				goto .L83
+			end
+			.L84:
 			// @loc sidx.hydro:693
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L66:
+			goto .L52
+			.L83:
 			// @loc sidx.hydro:695
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L62
-			.L63:
+			goto .L79
+			.L80:
 			// @loc sidx.hydro:699
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
@@ -3297,11 +3755,11 @@ sidx_validate:
 			// @loc sidx.hydro:704
 			r_s0 = 0
 			// @loc sidx.hydro:705
-			.L68:
+			.L86:
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 16]
 			if r_s0 >=u t0 then
-				goto .L69
+				goto .L87
 			end
 			// @loc sidx.hydro:706
 			// @loc sidx.hydro:707
@@ -3329,7 +3787,7 @@ sidx_validate:
 				// @loc sidx.hydro:710
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:712
 			addr_stack @t0, frame.l26
@@ -3343,34 +3801,57 @@ sidx_validate:
 				// @loc sidx.hydro:713
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:715
 			addr_stack @t0, frame.l26
 			t0 = mem16[t0 + 20]
 			if t0 == 0 then
-				goto .L71
+				goto .L89
 			end
 			addr_stack @t0, frame.l26
 			t0 = mem32[t0 + 16]
-			a0 := t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l26
 			t0 = mem16[t0 + 20]
-			a1 := t0
+			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 48]
-			a2 := t0
-			invoke range_ok
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L70
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L90
 			end
-			.L71:
+			t0 = mem64[stack + frame.e1]
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e2]
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e4]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L90
+			end
+			t0 = 1
+			.L90:
+			if t0 ~= 0 then
+				goto .L88
+			end
+			.L89:
 			// @loc sidx.hydro:716
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L70:
+			goto .L52
+			.L88:
 			// @loc sidx.hydro:718
 			t0 = mem64[stack + frame.l21]
 			mem64[stack + frame.e0] = t0
@@ -3388,13 +3869,13 @@ sidx_validate:
 			invoke spk.spk_path_is_normalized
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L72
+				goto .L91
 			end
 			// @loc sidx.hydro:720
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L41
-			.L72:
+			goto .L52
+			.L91:
 			// @loc sidx.hydro:722
 			a0 := r_s3
 			addr_stack @t0, frame.l26
@@ -3412,7 +3893,7 @@ sidx_validate:
 				// @loc sidx.hydro:723
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L41
+				goto .L52
 			end
 			// @loc sidx.hydro:725
 			if r_s0 >u 0 then
@@ -3423,7 +3904,7 @@ sidx_validate:
 					// @loc sidx.hydro:727
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L41
+					goto .L52
 				end
 				// @loc sidx.hydro:729
 				addr_stack @t0, frame.l26
@@ -3438,20 +3919,63 @@ sidx_validate:
 					t0 += t1
 					mem64[stack + frame.l30] = t0
 					// @loc sidx.hydro:731
-					a0 = mem64[stack + frame.l30]
 					t0 = mem64[stack + frame.l24]
-					a1 := t0
-					a2 := r_s3
+					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l26
 					t0 = mem16[t0 + 20]
-					a3 := t0
-					invoke cmp_bytes
-					t0 := r0
+					mem64[stack + frame.e1] = t0
+					t0 = mem64[stack + frame.e0]
+					mem64[stack + frame.e2] = t0
+					t0 = mem64[stack + frame.e1]
+					mem64[stack + frame.e4] = t0
+					t0 = mem64[stack + frame.e2]
+					t1 := t0
+					t0 = mem64[stack + frame.e4]
+					if t0 <u t1 then
+						t0 = mem64[stack + frame.e1]
+						mem64[stack + frame.e2] = t0
+					end
+					t0 = mem64[stack + frame.e2]
+					if t0 >u 0 then
+						a0 = mem64[stack + frame.l30]
+						t0 := r_s3
+						a1 := t0
+						t0 = mem64[stack + frame.e2]
+						a2 := t0
+						invoke smem.cmp
+						t0 := r0
+						mem64[stack + frame.e3] = t0
+						t0 = mem64[stack + frame.e3]
+						if t0 ~= 0 then
+							t0 = mem64[stack + frame.e3]
+							goto .L92
+						end
+					end
+					t0 = mem64[stack + frame.e0]
+					mem64[stack + frame.e4] = t0
+					t0 = mem64[stack + frame.e1]
+					t1 := t0
+					t0 = mem64[stack + frame.e4]
+					if t0 <u t1 then
+						movi @t0, 18446744073709551615
+						goto .L92
+					end
+					t0 = mem64[stack + frame.e0]
+					mem64[stack + frame.e4] = t0
+					t0 = mem64[stack + frame.e1]
+					t1 := t0
+					t0 = mem64[stack + frame.e4]
+					if t0 >u t1 then
+						t0 = 1
+						goto .L92
+					end
+					t0 = 0
+					.L92:
 					if t0 >=s 0 then
 						// @loc sidx.hydro:732
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L41
+						goto .L52
 					end
 				end
 			end
@@ -3471,8 +3995,8 @@ sidx_validate:
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L68
-			.L69:
+			goto .L86
+			.L87:
 			// @loc sidx.hydro:742
 			t0 = mem64[stack + frame.l2]
 			a0 := t0
@@ -3498,7 +4022,7 @@ sidx_validate:
 			mem64[t1] = t0
 			// @loc sidx.hydro:745
 			r0 = 0
-			.L41:
+			.L52:
 		end
 		ret
 	end
@@ -3538,18 +4062,18 @@ sidx_find:
 			// @loc sidx.hydro:749
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L75
+				goto .L95
 			end
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L74
+				goto .L94
 			end
-			.L75:
+			.L95:
 			// @loc sidx.hydro:750
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L73
-			.L74:
+			goto .L93
+			.L94:
 			// @loc sidx.hydro:752
 			a0 = mem64[stack + frame.l1]
 			a1 := r_s4
@@ -3564,7 +4088,7 @@ sidx_find:
 				// @loc sidx.hydro:754
 				t0 = mem64[stack + frame.l5]
 				r0 := t0
-				goto .L73
+				goto .L93
 			end
 			// @loc sidx.hydro:757
 			t0 = mem64[stack + frame.l0]
@@ -3576,7 +4100,7 @@ sidx_find:
 				// @loc sidx.hydro:759
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L73
+				goto .L93
 			end
 			// @loc sidx.hydro:762
 			t0 = mem64[stack + frame.l0]
@@ -3603,9 +4127,9 @@ sidx_find:
 			// @loc sidx.hydro:766
 			r_s3 = mem64[stack + frame.l6]
 			// @loc sidx.hydro:767
-			.L76:
+			.L96:
 			if r_s0 >=u r_s3 then
-				goto .L77
+				goto .L97
 			end
 			// @loc sidx.hydro:768
 			t0 := r_s0
@@ -3644,15 +4168,15 @@ sidx_find:
 				// @loc sidx.hydro:774
 				r_s3 := r_s2
 			end
-			goto .L76
-			.L77:
+			goto .L96
+			.L97:
 			// @loc sidx.hydro:778
 			r_s1 := r_s0
 			// @loc sidx.hydro:779
-			.L78:
+			.L98:
 			t0 = mem64[stack + frame.l6]
 			if r_s1 >=u t0 then
-				goto .L79
+				goto .L99
 			end
 			// @loc sidx.hydro:780
 			// @loc sidx.hydro:781
@@ -3679,7 +4203,7 @@ sidx_find:
 			t1 = mem64[stack + frame.l4]
 			if t0 ~= t1 then
 				// @loc sidx.hydro:784
-				goto .L79
+				goto .L99
 			end
 			// @loc sidx.hydro:786
 			addr_stack @t0, frame.l15
@@ -3712,19 +4236,19 @@ sidx_find:
 					mem64[stack + frame.l17] = t0
 					// @loc sidx.hydro:790
 					r0 = 0
-					goto .L73
+					goto .L93
 				end
 			end
 			// @loc sidx.hydro:793
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L78
-			.L79:
+			goto .L98
+			.L99:
 			// @loc sidx.hydro:796
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L73:
+			.L93:
 		end
 		ret
 	end
@@ -3739,5 +4263,5 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=b57dfb04e9c8e9bf61a288cbae84f63d1ef717f515b832c67af1079a045d6457
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=e3b86bb340f08076d91519ec0ebe88d750f7179ee8d4140d9dea9ba5f68930be
 // @hydro-provenance-end

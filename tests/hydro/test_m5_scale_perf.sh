@@ -21,7 +21,7 @@ for i in range(1, 601):
 print("end")
 print("const SHADOW: u64 = 10")
 print("region text")
-print("export function test_shadow_and_scale(x: u64): u64")
+print("export \"c\" function test_shadow_and_scale(x: u64): u64")
 print("\tlocal acc: u64 = K_0 + K_4199 + SHADOW")
 print("\t// Trigger lexical shadowing across rehashed sym_ht")
 print("\tlocal SHADOW: u64 = 20")

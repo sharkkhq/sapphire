@@ -167,7 +167,7 @@ export struct BigRec
 	far_i32: i32
 end
 
-export function helper3(x: u64, y: u64, z: u64): u64
+export "c" function helper3(x: u64, y: u64, z: u64): u64
 	local acc: u64 = x + y * 3
 	if acc == 0xdeadbeefcafebabe then
 		return 0
@@ -175,7 +175,7 @@ export function helper3(x: u64, y: u64, z: u64): u64
 	return acc + z
 end
 
-export function foo4(a: u64, b: u64, c: u64, d: u64): u64
+export "c" function foo4(a: u64, b: u64, c: u64, d: u64): u64
 	local s: u64 = a + b + c
 	if s == 0xdeadbeefcafebabe then
 		return 0
@@ -183,7 +183,7 @@ export function foo4(a: u64, b: u64, c: u64, d: u64): u64
 	return s + d
 end
 
-export function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
+export "c" function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
 	local s: u64 = a + b + c + d
 	if s == 0xdeadbeefcafebabe then
 		return 0

@@ -78,6 +78,26 @@ struct ProvEntry, layout=c
 end
 assert ProvEntry.SIZE == 32
 
+MAX_INL_DEPTH = 2
+MAX_INL_VARS  = 16
+INL_NONE      = 0
+INL_EXPR      = 1
+INL_STMTS     = 2
+
+// ---- Active Inline Call Frame (256 bytes, power-of-two: idx << 8) ----
+struct InlFrame, layout=c
+	fn_id:    u64       // +0   inlined NK_FUNC_DECL node ID
+	ret_lbl:  u64       // +8   inline exit label ID (.L<ret_lbl>) for INL_STMTS
+	mod_sym:  u64       // +16  caller's root SYMK_MODULE alias for cross-module cold calls (0 if intra-module)
+	orig_mod: u64       // +24  original module SYMK_MODULE tag on callee's AstNode.d (for same-module check)
+	var_cnt:  u64       // +32  active params + locals count (0..16)
+	is_void:  u64       // +40  1 if callee returns void, else 0
+	sym:      u32[16]   // +48  64 bytes: callee param/local Sym IDs
+	kind:     u8[16]    // +112 16 bytes: 1=imm, 2=r_sK, 3=frame.e<val>, 4=frame.l<val>
+	val:      u64[16]   // +128 128 bytes: imm / reg_idx / e_slot / l_slot
+end
+assert InlFrame.SIZE == 256
+
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
     arena_cur:       u64
@@ -136,11 +156,8 @@ struct State, layout=c
     import_depth:    u64
     cur_ns_sym:      u64
     reproducible:    u64
-    inl_active:      u64
-    inl_argc:        u64
-    inl_sym:         u32[6]
-    inl_kind:        u8[8]
-    inl_val:         u64[6]
+    inl_depth:       u64
+    inl_frames:      u8[512]
     cur_vdepth:      u64
     last_loc_line:   u64
     defer_depth:     u64

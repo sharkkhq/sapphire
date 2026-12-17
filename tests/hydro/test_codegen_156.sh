@@ -40,8 +40,8 @@ function sum3(a: u64, b: u64, c: u64): u64
 	return a + b + c
 end
 
-// Side-effecting counter helper (exported so never inlined, tests exact-once arg eval)
-export function bump(ctr: *i64): i64
+// Side-effecting counter helper (export "c" so never inlined, tests exact-once arg eval)
+export "c" function bump(ctr: *i64): i64
 	local v: i64 = ctr[0] + 1
 	ctr[0] = v
 	return v
