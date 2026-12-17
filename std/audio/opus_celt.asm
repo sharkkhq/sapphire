@@ -24,8 +24,8 @@ _NUM_BANDS     = 21
 _OVERLAP_LEN   = 120
 _PF_BUF_LEN    = 1024
 _MAX_FRAME     = 960
-_MAX_PVQ_K     = 64
-_CWRS_CAP      = 0x80000000
+_MAX_PVQ_K     = 128
+_CWRS_CAP      = 0x100000000
 
 // Persistent state in caller scratch
 _OFF_OLD_BAND_E = 0
@@ -54,6 +54,12 @@ _OFF_FFT_Z_IM   = 60224
 _OFF_FFT_Y_RE   = 64064
 _OFF_FFT_Y_IM   = 67904
 _OFF_FRAME_CTX  = 71744
+_OFF_CWRS_U_BIG = 72000
+_OFF_COLLAPSE   = 73088
+_OFF_BITS1      = 73152
+_OFF_BITS2      = 73248
+_OFF_THRESH     = 73344
+_OFF_TRIM_OFF   = 73440
 
 // Frame context field offsets inside _OFF_FRAME_CTX (256 bytes)
 _CTX_LM           = 0
@@ -76,13 +82,22 @@ _CTX_PF_PERIOD    = 64
 _CTX_PF_TAPSET    = 68
 _CTX_PF_GAIN      = 72
 _CTX_BALANCE      = 80
+_CTX_CODED_BANDS  = 84
+_CTX_REM_BITS_Q3  = 88
+_CTX_ANTI_COLL_ON = 96
+_CTX_PREV_PF_PER  = 100
+_CTX_PREV_PF_TAP  = 104
+_CTX_PREV_PF_GAIN = 112
 
 // IEEE-754 f64 bit-pattern constants
 _F64_ZERO         = 0x0000000000000000
 _F64_ONE          = 0x3FF0000000000000
+_F64_TWO          = 0x4000000000000000
 _F64_HALF         = 0x3FE0000000000000
 _F64_NEG_HALF     = 0xBFE0000000000000
 _F64_QUARTER      = 0x3FD0000000000000
+_F64_INV_SQRT2    = 0x3FE6A09E667F3BCD
+_F64_EPS          = 0x3CD203AF9EE75616
 _F64_NEG_9        = 0xC022000000000000
 _F64_NEG_28       = 0xC03C000000000000
 _F64_POS_32       = 0x4040000000000000
@@ -158,6 +173,69 @@ assert CeltFrameDesc.is_plc == 36
 assert CeltFrameDesc._pad == 40
 assert CeltFrameDesc._pad2 == 44
 
+struct _ThetaDesc, layout=c
+	ec:        ptr
+	n_bins:    u32
+	b_q3:      i32
+	b_blocks:  u32
+	b0_blocks: u32
+	lm:        i32
+	band_i:    u32
+	stereo:    u32
+	intens:    u32
+	rem_bits:  i64
+	itheta:    i32
+	imid:      i32
+	iside:     i32
+	delta:     i32
+	qalloc:    i32
+	inv:       u32
+	fill:      u32
+	_pad:      u32
+end
+
+assert _ThetaDesc.SIZE == 80
+
+struct _BandCall, layout=c
+	dst_p:         ptr
+	n_bins:        u32
+	b_q3:          i32
+	b_blocks:      u32
+	lm:            i32
+	band_i:        u32
+	tf_chg:        i32
+	gain:          u64
+	cm:            u32
+	fill:          u32
+	lowband_p:     ptr
+	lowband_out_p: ptr
+end
+
+assert _BandCall.SIZE == 64
+
+struct _PartFrame, layout=c
+	dst_p:      ptr
+	gain:       u64
+	tell_pre:   i64
+	lowband_p:  ptr
+	n_bins:     u32
+	b_q3:       i32
+	b_blocks:   u32
+	b0_blocks:  u32
+	lm:         i32
+	state:      u32
+	mbits:      i32
+	sbits:      i32
+	cm_left:    u32
+	imid:       u32
+	iside:      u32
+	itheta:     u32
+	swapped:    u32
+	fill:       u32
+end
+
+assert _PartFrame.SIZE == 88
+
 // ============================================================================
 // Public Contracts (All <= 4 GP args, Hydro FFI annotated, 6-ABI pin-safe)
 // ============================================================================
@@ -194,7 +272,7 @@ contract decode_frame
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1280
+	stack_max 2560
 	stack_net 0
 end
 
@@ -207,6 +285,110 @@ contract _udiv64
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _sdiv64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _isqrt32
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _bitexact_cos
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _bitexact_log2tan
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _get_pulses
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _cwrs_log2_frac_m1
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _cwrs_build_row
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract _exp_rotation
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 320
+	stack_net 0
+end
+
+contract _haar1
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _hadamard_deinterleave
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _stereo_merge
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _compute_theta
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 384
+	stack_net 0
+end
+
+contract _anti_collapse
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -262,7 +444,7 @@ contract _decode_tf_and_alloc
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 480
+	stack_max 640
 	stack_net 0
 end
 
@@ -294,7 +476,7 @@ contract _decode_pvq_leaf
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 416
+	stack_max 960
 	stack_net 0
 end
 
@@ -302,7 +484,7 @@ contract _decode_pvq_band
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 576
+	stack_max 1920
 	stack_net 0
 end
 
@@ -310,7 +492,7 @@ contract _quant_all_bands
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 832
+	stack_max 2432
 	stack_net 0
 end
 
@@ -334,7 +516,7 @@ contract _synthesize_and_output
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 704
+	stack_max 832
 	stack_net 0
 end
 
@@ -342,7 +524,7 @@ contract _decode_plc
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 896
+	stack_max 1024
 	stack_net 0
 end
 
@@ -392,31 +574,72 @@ _e_prob_model:
 	byte 112, 56, 129, 51, 132, 40, 150, 33, 140, 29, 98, 35, 77, 42
 	// LM = 3 (960) inter
 	byte 42, 121, 96, 66, 108, 43, 111, 40, 117, 44, 123, 32, 120, 36
-	byte 119, 33, 127, 33, 134, 34, 139, 21, 147, 27, 152, 20, 158, 25
+	byte 119, 33, 127, 33, 134, 34, 139, 21, 147, 23, 152, 20, 158, 25
 	byte 154, 26, 166, 21, 173, 16, 184, 13, 184, 10, 150, 13, 139, 15
 	// LM = 3 (960) intra
 	byte 22, 178, 63, 114, 74, 82, 84, 83, 92, 82, 103, 62, 96, 72
 	byte 96, 67, 101, 73, 107, 72, 113, 55, 118, 52, 125, 52, 118, 52
 	byte 117, 55, 135, 49, 137, 39, 157, 32, 145, 29, 97, 33, 77, 40
 
-	// RFC 6716 cache_caps50[4][2][21]: max bits per band (scaled by N*C*2 in compute_allocation)
+	// RFC 6716 cache_caps50[4][2][21]: cap[i] = (cache_caps50[21*(2*LM+C-1)+i] + 64) * C * N >> 2
 _cache_caps50:
 	// LM = 0, C = 1
-	byte 16, 16, 16, 16, 16, 16, 16, 16, 24, 24, 24, 24, 32, 32, 32, 48, 48, 64, 96, 144, 176
+	byte 224, 224, 224, 224, 224, 224, 224, 224, 160, 160, 160, 160, 185, 185, 185, 178, 178, 168, 134, 61, 37
 	// LM = 0, C = 2
-	byte 32, 32, 32, 32, 32, 32, 32, 32, 48, 48, 48, 48, 64, 64, 64, 96, 96, 128, 192, 255, 255
+	byte 224, 224, 224, 224, 224, 224, 224, 224, 240, 240, 240, 240, 207, 207, 207, 198, 198, 183, 144, 66, 40
 	// LM = 1, C = 1
-	byte 24, 24, 24, 24, 24, 24, 24, 24, 40, 40, 40, 40, 64, 64, 64, 96, 96, 128, 192, 255, 255
+	byte 160, 160, 160, 160, 160, 160, 160, 160, 185, 185, 185, 185, 193, 193, 193, 183, 183, 172, 138, 64, 38
 	// LM = 1, C = 2
-	byte 48, 48, 48, 48, 48, 48, 48, 48, 80, 80, 80, 80, 128, 128, 128, 192, 192, 255, 255, 255, 255
+	byte 240, 240, 240, 240, 240, 240, 240, 240, 207, 207, 207, 207, 204, 204, 204, 193, 193, 180, 143, 66, 40
 	// LM = 2, C = 1
-	byte 40, 40, 40, 40, 40, 40, 40, 40, 72, 72, 72, 72, 128, 128, 128, 192, 192, 255, 255, 255, 255
+	byte 185, 185, 185, 185, 185, 185, 185, 185, 193, 193, 193, 193, 193, 193, 193, 183, 183, 172, 138, 65, 39
 	// LM = 2, C = 2
-	byte 80, 80, 80, 80, 80, 80, 80, 80, 144, 144, 144, 144, 255, 255, 255, 255, 255, 255, 255, 255, 255
+	byte 207, 207, 207, 207, 207, 207, 207, 207, 204, 204, 204, 204, 201, 201, 201, 188, 188, 176, 141, 66, 40
 	// LM = 3, C = 1
-	byte 72, 72, 72, 72, 72, 72, 72, 72, 136, 136, 136, 136, 255, 255, 255, 255, 255, 255, 255, 255, 255
+	byte 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 194, 194, 194, 184, 184, 173, 139, 65, 39
 	// LM = 3, C = 2
-	byte 144, 144, 144, 144, 144, 144, 144, 144, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255
+	byte 204, 204, 204, 204, 204, 204, 204, 204, 201, 201, 201, 201, 198, 198, 198, 187, 187, 175, 140, 66, 40
+
+	// RFC 6716 Table 58: band_allocation[11][21]
+_band_allocation:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 90, 80, 75, 69, 63, 56, 49, 40, 34, 29, 20, 18, 10, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 110, 100, 90, 84, 78, 71, 65, 58, 51, 45, 39, 32, 26, 20, 12, 0, 0, 0, 0, 0, 0
+	byte 118, 110, 103, 93, 86, 80, 75, 70, 65, 59, 53, 47, 40, 31, 23, 15, 4, 0, 0, 0, 0
+	byte 126, 119, 112, 104, 95, 89, 83, 78, 72, 66, 60, 54, 47, 39, 32, 25, 17, 12, 1, 0, 0
+	byte 134, 127, 120, 114, 103, 97, 91, 85, 78, 72, 66, 60, 54, 47, 41, 35, 29, 23, 16, 10, 1
+	byte 144, 137, 130, 124, 113, 107, 101, 95, 88, 82, 76, 70, 64, 57, 51, 45, 39, 33, 26, 15, 1
+	byte 152, 145, 138, 132, 123, 117, 111, 105, 98, 92, 86, 80, 74, 67, 61, 55, 49, 43, 36, 20, 1
+	byte 162, 155, 148, 142, 133, 127, 121, 115, 108, 102, 96, 90, 84, 77, 71, 65, 59, 53, 46, 30, 1
+	byte 172, 165, 158, 152, 143, 137, 131, 125, 118, 112, 106, 100, 94, 87, 81, 75, 69, 63, 56, 45, 20
+	byte 200, 200, 200, 200, 200, 200, 200, 200, 198, 193, 188, 183, 178, 173, 168, 163, 158, 153, 148, 129, 104
+
+	// RFC 6716 LOG2_FRAC_TABLE[24] (Q3 log2(k+1))
+_log2_frac_table:
+	byte 0, 8, 13, 16, 19, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 32, 33, 34, 34, 35, 36, 36, 37, 37
+
+	// RFC 6716 Hadamard ordery table (offset by stride - 2; N=2, 4, 8, 16)
+_ordery_table:
+	byte 1, 0
+	byte 3, 0, 2, 1
+	byte 7, 0, 4, 3, 6, 1, 5, 2
+	byte 15, 0, 8, 7, 12, 3, 11, 4, 14, 1, 9, 6, 13, 2, 10, 5
+
+	// RFC 6716 quant_band recombine collapse-mask deinterleave & interleave tables
+_bit_deinterleave_table:
+	byte 0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F
+	byte 0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF
+_bit_interleave_table:
+	byte 0, 1, 1, 1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 3, 3, 3
+
+	// RFC 6716 exp_rotation spread factors: NONE=0, LIGHT=15, NORMAL=10, AGGRESSIVE=5
+_spread_factors:
+	byte 0, 15, 10, 5
+
+	align 2
+	// RFC 6716 compute_qn exp2_table8[8]
+_exp2_table8:
+	word 16384, 17866, 19483, 21247, 23170, 25267, 27554, 30048
 
 	// RFC 6716 Table 56: tf_select_table[4][8] (signed i8)
 _tf_select_table:
@@ -493,6 +716,365 @@ _udiv64:
 			mov @res, @num
 			xor rdx, rdx
 			div @t0
+		end
+		ret
+	end
+
+_sdiv64:
+	do
+		let num @ abi.arg0, den @ abi.arg1
+		let res @ abi.ret0
+		let t0 @ abi.t0
+
+		if den == 0 then
+			res = 0
+			ret
+		end
+		if_arch aarch64
+			sdiv @t0, @num, @den
+			mov @res, @t0
+		elseif_arch x86_64
+			mov @t0, @den
+			mov @res, @num
+			cqo
+			idiv @t0
+		end
+		ret
+	end
+
+// _isqrt32(val: u64) -> u64 (exact floor(sqrt(val)) for val < 2^32)
+_isqrt32:
+	do
+		let val @ abi.arg0
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let a1 @ abi.arg1, a2 @ abi.arg2
+
+		a1 = val
+		a2 = 0
+		movi @t0, 0x40000000
+		while t0 >u a1 do
+			t0 >>= 2
+		end
+		while t0 ~= 0 do
+			t1 = a2
+			t1 += t0
+			if a1 >=u t1 then
+				a1 -= t1
+				a2 >>= 1
+				a2 += t0
+			else
+				a2 >>= 1
+			end
+			t0 >>= 2
+		end
+		res = a2
+		ret
+	end
+
+// _bitexact_cos(x: u64) -> u64 (RFC 6716 exact Q15 cosine for x in 0..16384)
+_bitexact_cos:
+	do
+		let x @ abi.arg0
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let a1 @ abi.arg1
+
+		// x2 = (4096 + x * x) >> 13
+		t0 = x
+		t0 *= t0
+		movi @t1, 4096
+		t0 += t1
+		t0 >>= 13
+		// t0 = x2 (0..32768)
+		// t = ((16384 + -626 * x2) >>s 15)
+		movi @t1, -626
+		t1 *= t0
+		movi @a1, 16384
+		t1 += a1
+		if_arch aarch64
+			asr @t1, @t1, #15
+		elseif_arch x86_64
+			sar @t1, 15
+		end
+		// t = ((16384 + (8277 + t) * x2) >>s 15)
+		movi @a1, 8277
+		t1 += a1
+		t1 *= t0
+		movi @a1, 16384
+		t1 += a1
+		if_arch aarch64
+			asr @t1, @t1, #15
+		elseif_arch x86_64
+			sar @t1, 15
+		end
+		// t = ((16384 + (-7651 + t) * x2) >>s 15)
+		movi @a1, -7651
+		t1 += a1
+		t1 *= t0
+		movi @a1, 16384
+		t1 += a1
+		if_arch aarch64
+			asr @t1, @t1, #15
+		elseif_arch x86_64
+			sar @t1, 15
+		end
+		// return 1 + (32767 - x2) + t
+		movi @a1, 32768
+		a1 -= t0
+		a1 += t1
+		res = a1
+		ret
+	end
+
+// _bitexact_log2tan(isin: u64, icos: u64) -> i64 (RFC 6716 exact Q11 log2(isin/icos))
+_bitexact_log2tan:
+	do
+		let isin @ abi.arg0, icos @ abi.arg1
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let a2 @ abi.arg2, a3 @ abi.arg3
+
+		// lc = bit_length(icos)
+		t0 = icos
+		a2 = 0
+		while t0 ~= 0 do
+			t0 >>= 1
+			a2 += 1
+		end
+		// ls = bit_length(isin)
+		t0 = isin
+		a3 = 0
+		while t0 ~= 0 do
+			t0 >>= 1
+			a3 += 1
+		end
+
+		// icos <<= (15 - lc)
+		t0 = icos
+		t1 = 15
+		if t1 >=u a2 then
+			t1 -= a2
+			while t1 >u 0 do
+				t0 <<= 1
+				t1 -= 1
+			end
+		else
+			t1 = a2
+			t1 -= 15
+			while t1 >u 0 do
+				t0 >>= 1
+				t1 -= 1
+			end
+		end
+		icos = t0
+
+		// isin <<= (15 - ls)
+		t0 = isin
+		t1 = 15
+		if t1 >=u a3 then
+			t1 -= a3
+			while t1 >u 0 do
+				t0 <<= 1
+				t1 -= 1
+			end
+		else
+			t1 = a3
+			t1 -= 15
+			while t1 >u 0 do
+				t0 >>= 1
+				t1 -= 1
+			end
+		end
+		isin = t0
+
+		// res = (ls - lc) << 11
+		a3 -= a2
+		a3 <<= 11
+
+		// t_s = FRAC_MUL16(isin, FRAC_MUL16(isin, -2597) + 7932)
+		movi @t0, -2597
+		t0 *= isin
+		movi @t1, 16384
+		t0 += t1
+		if_arch aarch64
+			asr @t0, @t0, #15
+		elseif_arch x86_64
+			sar @t0, 15
+		end
+		movi @t1, 7932
+		t0 += t1
+		t0 *= isin
+		movi @t1, 16384
+		t0 += t1
+		if_arch aarch64
+			asr @t0, @t0, #15
+		elseif_arch x86_64
+			sar @t0, 15
+		end
+		a3 += t0
+
+		// t_c = FRAC_MUL16(icos, FRAC_MUL16(icos, -2597) + 7932)
+		movi @t0, -2597
+		t0 *= icos
+		movi @t1, 16384
+		t0 += t1
+		if_arch aarch64
+			asr @t0, @t0, #15
+		elseif_arch x86_64
+			sar @t0, 15
+		end
+		movi @t1, 7932
+		t0 += t1
+		t0 *= icos
+		movi @t1, 16384
+		t0 += t1
+		if_arch aarch64
+			asr @t0, @t0, #15
+		elseif_arch x86_64
+			sar @t0, 15
+		end
+		a3 -= t0
+
+		res = a3
+		ret
+	end
+
+// _get_pulses(q: u64) -> u64 (RFC 6716 pseudo-pulse to K mapping)
+_get_pulses:
+	do
+		let q @ abi.arg0
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if q <u 8 then
+			res := q
+			ret
+		end
+		t0 = q
+		t0 &= 7
+		t0 += 8
+		t1 = q
+		t1 >>= 3
+		t1 -= 1
+		while t1 >u 0 do
+			t0 <<= 1
+			t1 -= 1
+		end
+		res = t0
+		ret
+	end
+
+// _cwrs_log2_frac_m1(v: u64) -> u64
+// Computes exact RFC 6716 cache[q] = log2_frac_ceil(v, 3) - 1 for 1 <= v < 2^32.
+_cwrs_log2_frac_m1:
+	do
+		let v @ abi.arg0
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let a1 @ abi.arg1, a2 @ abi.arg2
+
+		// l = bit_length(v) - 1
+		t0 = v
+		a1 = 0
+		while t0 >u 1 do
+			t0 >>= 1
+			a1 += 1
+		end
+		// Check if power of 2: (v & (v - 1)) == 0
+		t0 = v
+		t0 -= 1
+		t0 &= v
+		if t0 == 0 then
+			a1 <<= 3
+			if a1 >u 0 then
+				a1 -= 1
+			end
+			res = a1
+			ret
+		end
+		// Normalize v so bit 15 is MSB
+		t0 = v
+		if a1 >u 15 then
+			t1 = a1
+			t1 -= 15
+			while t1 >u 0 do
+				t0 >>= 1
+				t1 -= 1
+			end
+		else
+			t1 = 15
+			t1 -= a1
+			while t1 >u 0 do
+				t0 <<= 1
+				t1 -= 1
+			end
+		end
+		// 3 squaring iterations for Q3 fractional bits
+		a2 = 3
+		while a2 >u 0 do
+			t0 *= t0
+			t0 >>= 15
+			t1 = t0
+			t1 >>= 16
+			a1 <<= 1
+			a1 |= t1
+			if t1 ~= 0 then
+				t0 >>= 1
+			end
+			a2 -= 1
+		end
+		res = a1
+		ret
+	end
+
+// _cwrs_build_row(u_buf: *u64, n_bins: u64, max_k: u64) -> u64
+// Builds CWRS U_N[0..max_k+1] in u_buf (capped at _CWRS_CAP = 2^32). Returns max_k.
+_cwrs_build_row:
+	do
+		let u_buf @ abi.arg0, n_bins @ abi.arg1, max_k @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_n @ abi.s0, s_k @ abi.s1, s_lim @ abi.s2, s_cap @ abi.s3
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_lim = max_k
+			s_lim += 1
+			s_cap = 1
+			s_cap <<= 32
+
+			t0 = 0
+			mem64[u_buf] = t0
+			t0 = 1
+			s_k = 1
+			while s_k <=u s_lim do
+				mem64[u_buf + s_k * 8] = t0
+				s_k += 1
+			end
+
+			s_n = 2
+			while s_n <=u n_bins do
+				// t1 = prev_diag
+				t1 = 0
+				s_k = 1
+				while s_k <=u s_lim do
+					t0 = mem64[u_buf + s_k * 8]
+					a3 = s_k
+					a3 -= 1
+					a3 = mem64[u_buf + a3 * 8]
+					a3 += t0
+					a3 += t1
+					if a3 >u s_cap then
+						a3 = s_cap
+					end
+					mem64[u_buf + s_k * 8] = a3
+					t1 = t0
+					s_k += 1
+				end
+				s_n += 1
+			end
+
+			res = max_k
 		end
 		ret
 	end
@@ -969,12 +1551,12 @@ _unquant_coarse_energy:
 // _decode_tf_and_alloc(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *u8)
 _decode_tf_and_alloc:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_scr @ abi.s0, s_ec @ abi.s1, s_ctx @ abi.s2, s_i @ abi.s3, s_tmp @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start_b: u64, end_b: u64, lm: u64, nch: u64, tot_bits: u64, tot_q3: u64, is_tr: u64, tf_rsv: u64, tf_chg: u64, curr_tf: u64, logp: u64, dlogp: u64, quanta: u64, boost: u64, rem_q3: u64, lo_v: u64, hi_v: u64, mid_v: u64, sum_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start_b: u64, end_b: u64, lm: u64, nch: u64, tot_bits: u64, tot_q3: u64, is_tr: u64, tf_rsv: u64, tf_chg: u64, curr_tf: u64, logp: u64, dlogp: u64, quanta: u64, boost: u64, total_v: u64, lo_v: u64, hi_v: u64, mid_v: u64, sum_v: u64, skip_rsv: u64, int_rsv: u64, dual_rsv: u64, skip_st: u64, done_v: u64, cb_v: u64, left_v: u64, perc_v: u64, bal_v: u64, step_v: u64, den_v: u64, nclogn_v: u64, off_v: u64, exc_v: u64), align 16
 			s_scr = mem64[a0 + CeltDecoder.scratch]
 			s_ec = mem64[a1 + CeltFrameDesc.ec]
 			s_ctx = a2
@@ -1123,7 +1705,7 @@ _decode_tf_and_alloc:
 			end
 			mem32[s_ctx + _CTX_SPREAD] = res:32
 
-			// ---- 2c. Populate caps[i] from _cache_caps50 (in Q3 bits) ----
+			// ---- 2c. init_caps: cap[i] = (cache_caps50[21*(2*LM+C-1)+i] + 64) * C * N >> 2 ----
 			t0 = mem64[stack + frame.lm]
 			t0 <<= 1
 			t1 = mem64[stack + frame.nch]
@@ -1135,8 +1717,22 @@ _decode_tf_and_alloc:
 			s_tmp += t0
 			s_i = 0
 			while s_i <u _NUM_BANDS do
+				addr.near @t0, _ebands
+				a0 = s_i
+				a0 += 1
+				t1 = mem8[t0 + a0]
+				a0 = mem8[t0 + s_i]
+				t1 -= a0
+				a0 = t1
+				a1 = mem64[stack + frame.lm]
+				invoke _shl64
+				// res = N = (eBands[i+1] - eBands[i]) << LM
 				t0 = mem8[s_tmp + s_i]
-				t0 <<= 3
+				t0 += 64
+				t1 = mem64[stack + frame.nch]
+				t0 *= t1
+				t0 *= res
+				t0 >>= 2
 				movi @t1, _OFF_CAPS
 				t1 += s_scr
 				mem32[t1 + s_i * 4] = t0:32
@@ -1156,7 +1752,6 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .dyn_done
 			end
-			// width = C * (eBands[i+1] - eBands[i]) << LM
 			addr.near @t0, _ebands
 			a0 = s_i
 			a0 += 1
@@ -1255,76 +1850,34 @@ _decode_tf_and_alloc:
 			end
 			mem32[s_ctx + _CTX_ALLOC_TRIM] = res:32
 
-			// ---- 2f. Anti-collapse reservation & Stereo flags ----
+			// ---- 2f. Anti-collapse reservation & total Q3 budget ----
+			// bits = (total_bits << 3) - ec_tell_frac(ec) - 1
 			a0 = s_ec
 			invoke ec.tell_frac
-			t0 = mem64[stack + frame.tot_q3]
+			t0 = mem64[stack + frame.tot_bits]
+			t0 <<= 3
+			t0 -= res
+			t0 -= 1
+			// anti_collapse_rsv = (is_tr && lm >= 2 && bits >= ((lm + 2) << 3)) ? 8 : 0
 			t1 = 0
-			a2 = res
 			a1 = mem64[stack + frame.is_tr]
 			if a1 ~= 0 then
 				a1 = mem64[stack + frame.lm]
 				if a1 >=u 2 then
-					a2 += 8
-					if t0 >=u a2 then
+					a2 = a1
+					a2 += 2
+					a2 <<= 3
+					if t0 >=s a2 then
 						t1 = 8
 					end
 				end
 			end
 			mem32[s_ctx + _CTX_ANTI_COLL] = t1:32
-
-			t0 = mem64[stack + frame.end_b]
-			mem32[s_ctx + _CTX_INTENSITY] = t0:32
-			t0 = 0
-			mem32[s_ctx + _CTX_DUAL_STEREO] = t0:32
-
-			t0 = mem64[stack + frame.nch]
-			if t0 == 2 then
-				a0 = s_ec
-				invoke ec.tell_frac
-				t0 = mem64[stack + frame.tot_q3]
-				t1 = mem32[s_ctx + _CTX_ANTI_COLL]
-				if t0 >u t1 then
-					t0 -= t1
-				else
-					t0 = 0
-				end
-				// Need at least 5 bits (40 Q3) for intensity + dual_stereo
-				res += 40
-				if res <=u t0 then
-					a0 = s_ec
-					a1 = mem64[stack + frame.end_b]
-					t1 = mem64[stack + frame.start_b]
-					a1 -= t1
-					a1 += 1
-					invoke ec.dec_uint
-					t1 = mem64[stack + frame.start_b]
-					res += t1
-					mem32[s_ctx + _CTX_INTENSITY] = res:32
-
-					if res >u t1 then
-						a0 = s_ec
-						a1 = 1
-						invoke ec.dec_bit_logp
-						mem32[s_ctx + _CTX_DUAL_STEREO] = res:32
-					end
-				end
-			end
-
-			// ---- 2g. Compute Bit Allocation (Binary search over Q3 bits) ----
-			// Remaining Q3 bits = max(0, total_bits*8 - tell_frac - anti_collapse_rsv)
-			a0 = s_ec
-			invoke ec.tell_frac
-			t0 = mem64[stack + frame.tot_bits]
-			t0 <<= 3
-			t1 = mem32[s_ctx + _CTX_ANTI_COLL]
-			res += t1
-			if t0 >u res then
-				t0 -= res
-			else
+			t0 -= t1
+			if t0 <s 0 then
 				t0 = 0
 			end
-			mem64[stack + frame.rem_q3] = t0
+			mem64[stack + frame.total_v] = t0
 
 			// Zero pulses, fine_quant, fine_priority, band_bits
 			s_i = 0
@@ -1345,153 +1898,1004 @@ _decode_tf_and_alloc:
 				s_i += 1
 			end
 
-			// Binary search scale factor mid in [0..256] such that
-			// sum_i clamp((caps[i] * mid) >> 8 + offsets[i] + trim_tilt, 0, caps[i]) <= rem_q3
+			// ---- 2g. Exact RFC 6716 §4.3.3 clt_compute_allocation ----
+			// skip_rsv = total >= 8 ? 8 : 0
+			t0 = mem64[stack + frame.total_v]
+			if t0 >=s 8 then
+				t1 = 8
+				t0 -= 8
+			else
+				t1 = 0
+			end
+			mem64[stack + frame.skip_rsv] = t1
+			mem64[stack + frame.total_v] = t0
+
+			// intensity_rsv & dual_stereo_rsv (stereo only)
+			t1 = 0
+			mem64[stack + frame.int_rsv] = t1
+			mem64[stack + frame.dual_rsv] = t1
+			a0 = mem64[stack + frame.nch]
+			if a0 == 2 then
+				a1 = mem64[stack + frame.end_b]
+				a2 = mem64[stack + frame.start_b]
+				a1 -= a2
+				addr.near @a2, _log2_frac_table
+				t1 = mem8[a2 + a1]
+				if t1 <=s t0 then
+					mem64[stack + frame.int_rsv] = t1
+					t0 -= t1
+					if t0 >=s 8 then
+						t1 = 8
+						t0 -= 8
+					else
+						t1 = 0
+					end
+					mem64[stack + frame.dual_rsv] = t1
+					mem64[stack + frame.total_v] = t0
+				end
+			end
+
+			// Compute thresh[j] and trim_offset[j] for j = start .. end - 1
+			s_i = mem64[stack + frame.start_b]
+			.alloc_pre_loop:
+			t0 = mem64[stack + frame.end_b]
+			if s_i >=u t0 then
+				goto .alloc_pre_done
+			end
+			addr.near @t0, _ebands
+			a0 = s_i
+			a0 += 1
+			t1 = mem8[t0 + a0]
+			a0 = mem8[t0 + s_i]
+			t1 -= a0
+			// t1 = N0 = eBands[j+1] - eBands[j]
+			s_tmp = t1
+			a0 = t1
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			// res = N = N0 << LM
+			// thresh[j] = max(C << 3, (3 * N) >> 1)
+			t0 = res
+			t0 += res
+			t0 += res
+			t0 >>= 1
+			t1 = mem64[stack + frame.nch]
+			t1 <<= 3
+			if t0 <s t1 then
+				t0 = t1
+			end
+			movi @a0, _OFF_THRESH
+			a0 += s_scr
+			mem32[a0 + s_i * 4] = t0:32
+
+			// trim_offset[j] = (C * N0 * (alloc_trim - 5 - lm) * (end - j - 1) * (1 << (lm + 3))) >>s 6
+			t0 = mem32[s_ctx + _CTX_ALLOC_TRIM]
+			t0 -= 5
+			t1 = mem64[stack + frame.lm]
+			t0 -= t1
+			t1 = mem64[stack + frame.nch]
+			t0 *= t1
+			t0 *= s_tmp
+			t1 = mem64[stack + frame.end_b]
+			t1 -= s_i
+			t1 -= 1
+			t0 *= t1
+			a0 = 1
+			a1 = mem64[stack + frame.lm]
+			a1 += 3
+			mem64[stack + frame.sum_v] = t0
+			invoke _shl64
+			t0 = mem64[stack + frame.sum_v]
+			t0 *= res
+			if_arch aarch64
+				asr @t0, @t0, #6
+			elseif_arch x86_64
+				sar @t0, 6
+			end
+			// if N == 1 (N0 == 1 && lm == 0): trim_offset[j] -= C << 3
+			if s_tmp == 1 then
+				t1 = mem64[stack + frame.lm]
+				if t1 == 0 then
+					t1 = mem64[stack + frame.nch]
+					t1 <<= 3
+					t0 -= t1
+				end
+			end
+			movi @a0, _OFF_TRIM_OFF
+			a0 += s_scr
+			mem32[a0 + s_i * 4] = t0:32
+
+			s_i += 1
+			goto .alloc_pre_loop
+			.alloc_pre_done:
+
+			// Coarse binary search over _band_allocation rows: lo = 0, hi = 11
 			t0 = 0
 			mem64[stack + frame.lo_v] = t0
-			t0 = 256
+			t0 = 11
 			mem64[stack + frame.hi_v] = t0
 
-			.alloc_bsearch:
-			t0 = mem64[stack + frame.lo_v]
-			t1 = mem64[stack + frame.hi_v]
-			t0 += 1
-			if t0 >=u t1 then
-				goto .alloc_bsearch_done
+			.alloc_coarse_loop:
+			t0 = mem64[stack + frame.hi_v]
+			t1 = mem64[stack + frame.lo_v]
+			t0 -= t1
+			if t0 <=u 1 then
+				goto .alloc_coarse_done
 			end
 			t0 = mem64[stack + frame.lo_v]
+			t1 = mem64[stack + frame.hi_v]
 			t0 += t1
 			t0 >>= 1
 			mem64[stack + frame.mid_v] = t0
 
-			// Evaluate total bits at mid_v
-			a0 = 0
-			mem64[stack + frame.sum_v] = a0
-			s_i = mem64[stack + frame.start_b]
-			.alloc_eval_loop:
-			t0 = mem64[stack + frame.end_b]
-			if s_i >=u t0 then
-				goto .alloc_eval_done
+			t0 = 0
+			mem64[stack + frame.done_v] = t0
+			mem64[stack + frame.sum_v] = t0
+			s_i = mem64[stack + frame.end_b]
+			.alloc_coarse_eval:
+			t0 = mem64[stack + frame.start_b]
+			if s_i <=u t0 then
+				goto .alloc_coarse_eval_done
 			end
-			movi @t0, _OFF_CAPS
-			t0 += s_scr
-			t0 = mem32[t0 + s_i * 4]
-			// b = (caps[i] * mid_v) >> 8 + offsets[i]
-			t1 = mem64[stack + frame.mid_v]
-			a0 = t0
-			a0 *= t1
-			a0 >>= 8
-			movi @t1, _OFF_OFFSETS
-			t1 += s_scr
-			t1 = mem32[t1 + s_i * 4]
-			a0 += t1
-			if a0 >u t0 then
-				a0 = t0
-			end
-			t1 = mem64[stack + frame.sum_v]
-			t1 += a0
-			mem64[stack + frame.sum_v] = t1
-			s_i += 1
-			goto .alloc_eval_loop
-
-			.alloc_eval_done:
-			t0 = mem64[stack + frame.sum_v]
-			t1 = mem64[stack + frame.rem_q3]
+			s_i -= 1
+			// bitsj = (C * N0 * band_allocation[mid * 21 + j]) << lm >> 2
+			addr.near @t0, _ebands
+			a0 = s_i
+			a0 += 1
+			t1 = mem8[t0 + a0]
+			a0 = mem8[t0 + s_i]
+			t1 -= a0
+			a0 = mem64[stack + frame.nch]
+			t1 *= a0
 			a0 = mem64[stack + frame.mid_v]
-			if t0 <=u t1 then
-				mem64[stack + frame.lo_v] = a0
-			else
-				mem64[stack + frame.hi_v] = a0
+			a1 = _NUM_BANDS
+			a0 *= a1
+			a0 += s_i
+			addr.near @a2, _band_allocation
+			a0 = mem8[a2 + a0]
+			t1 *= a0
+			a0 = t1
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			res >>= 2
+			// if bitsj > 0: bitsj = max(0, bitsj + trim_off[j])
+			if res >s 0 then
+				movi @t0, _OFF_TRIM_OFF
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				t0 = sext32(t0)
+				res += t0
+				if res <s 0 then
+					res = 0
+				end
 			end
-			goto .alloc_bsearch
-
-			.alloc_bsearch_done:
-			// Populate band_bits[i], fine_quant[i], fine_priority[i], pulses[i] using lo_v
-			s_tmp = 0
-			s_i = mem64[stack + frame.start_b]
-			.alloc_fill_loop:
-			t0 = mem64[stack + frame.end_b]
-			if s_i >=u t0 then
-				goto .alloc_fill_done
-			end
-			movi @t0, _OFF_CAPS
+			// bitsj += offsets[j]
+			movi @t0, _OFF_OFFSETS
 			t0 += s_scr
 			t0 = mem32[t0 + s_i * 4]
-			t1 = mem64[stack + frame.lo_v]
-			a0 = t0
-			a0 *= t1
-			a0 >>= 8
+			res += t0
+			// if bitsj >= thresh[j] || done
+			movi @t0, _OFF_THRESH
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			t1 = mem64[stack + frame.done_v]
+			if res >=s t0 then
+				t1 = res
+				a0 = 1
+				mem64[stack + frame.done_v] = a0
+				movi @a1, _OFF_CAPS
+				a1 += s_scr
+				a1 = mem32[a1 + s_i * 4]
+				if t1 >s a1 then
+					t1 = a1
+				end
+				t0 = mem64[stack + frame.sum_v]
+				t0 += t1
+				mem64[stack + frame.sum_v] = t0
+			elseif t1 ~= 0 then
+				movi @a1, _OFF_CAPS
+				a1 += s_scr
+				a1 = mem32[a1 + s_i * 4]
+				if res >s a1 then
+					res = a1
+				end
+				t0 = mem64[stack + frame.sum_v]
+				t0 += res
+				mem64[stack + frame.sum_v] = t0
+			else
+				a1 = mem64[stack + frame.nch]
+				a1 <<= 3
+				if res >=s a1 then
+					t0 = mem64[stack + frame.sum_v]
+					t0 += a1
+					mem64[stack + frame.sum_v] = t0
+				end
+			end
+			goto .alloc_coarse_eval
+
+			.alloc_coarse_eval_done:
+			t0 = mem64[stack + frame.sum_v]
+			t1 = mem64[stack + frame.total_v]
+			a0 = mem64[stack + frame.mid_v]
+			if t0 >s t1 then
+				mem64[stack + frame.hi_v] = a0
+			else
+				mem64[stack + frame.lo_v] = a0
+			end
+			goto .alloc_coarse_loop
+
+			.alloc_coarse_done:
+			// Populate bits1[j], bits2[j], skip_start
+			t0 = mem64[stack + frame.start_b]
+			mem64[stack + frame.skip_st] = t0
+			s_i = t0
+			.alloc_b12_loop:
+			t0 = mem64[stack + frame.end_b]
+			if s_i >=u t0 then
+				goto .alloc_b12_done
+			end
+			addr.near @t0, _ebands
+			a0 = s_i
+			a0 += 1
+			t1 = mem8[t0 + a0]
+			a0 = mem8[t0 + s_i]
+			t1 -= a0
+			a0 = mem64[stack + frame.nch]
+			t1 *= a0
+			s_tmp = t1
+			// bits1j = (C * N0 * band_allocation[lo * 21 + j]) << lm >> 2
+			a0 = mem64[stack + frame.lo_v]
+			a1 = _NUM_BANDS
+			a0 *= a1
+			a0 += s_i
+			addr.near @a2, _band_allocation
+			a0 = mem8[a2 + a0]
+			a0 *= s_tmp
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			res >>= 2
+			if res >s 0 then
+				movi @t0, _OFF_TRIM_OFF
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				t0 = sext32(t0)
+				res += t0
+				if res <s 0 then
+					res = 0
+				end
+			end
+			t0 = mem64[stack + frame.lo_v]
+			if t0 >u 0 then
+				movi @t1, _OFF_OFFSETS
+				t1 += s_scr
+				t1 = mem32[t1 + s_i * 4]
+				res += t1
+			end
+			mem64[stack + frame.sum_v] = res
+			// bits2j = hi >= 11 ? cap[j] : (C * N0 * band_allocation[hi * 21 + j]) << lm >> 2
+			t0 = mem64[stack + frame.hi_v]
+			if t0 >=u 11 then
+				movi @t1, _OFF_CAPS
+				t1 += s_scr
+				res = mem32[t1 + s_i * 4]
+			else
+				a0 = t0
+				a1 = _NUM_BANDS
+				a0 *= a1
+				a0 += s_i
+				addr.near @a2, _band_allocation
+				a0 = mem8[a2 + a0]
+				a0 *= s_tmp
+				a1 = mem64[stack + frame.lm]
+				invoke _shl64
+				res >>= 2
+				if res >s 0 then
+					movi @t0, _OFF_TRIM_OFF
+					t0 += s_scr
+					t0 = mem32[t0 + s_i * 4]
+					t0 = sext32(t0)
+					res += t0
+					if res <s 0 then
+						res = 0
+					end
+				end
+			end
 			movi @t1, _OFF_OFFSETS
 			t1 += s_scr
 			t1 = mem32[t1 + s_i * 4]
-			a0 += t1
-			if a0 >u t0 then
-				a0 = t0
+			res += t1
+			if t1 >u 0 then
+				mem64[stack + frame.skip_st] = s_i
+			end
+			t0 = mem64[stack + frame.sum_v]
+			res -= t0
+			if res <s 0 then
+				res = 0
+			end
+			movi @t1, _OFF_BITS1
+			t1 += s_scr
+			mem32[t1 + s_i * 4] = t0:32
+			movi @t1, _OFF_BITS2
+			t1 += s_scr
+			mem32[t1 + s_i * 4] = res:32
+
+			s_i += 1
+			goto .alloc_b12_loop
+			.alloc_b12_done:
+
+			// ---- interp_bits2pulses: 6-step fine binary search (lo=0, hi=64) ----
+			t0 = 0
+			mem64[stack + frame.lo_v] = t0
+			mem64[stack + frame.step_v] = t0
+			t0 = 64
+			mem64[stack + frame.hi_v] = t0
+
+			.alloc_fine_loop:
+			t0 = mem64[stack + frame.step_v]
+			if t0 >=u 6 then
+				goto .alloc_fine_done
+			end
+			t0 = mem64[stack + frame.lo_v]
+			t1 = mem64[stack + frame.hi_v]
+			t0 += t1
+			t0 >>= 1
+			mem64[stack + frame.mid_v] = t0
+
+			t0 = 0
+			mem64[stack + frame.done_v] = t0
+			mem64[stack + frame.sum_v] = t0
+			s_i = mem64[stack + frame.end_b]
+			.alloc_fine_eval:
+			t0 = mem64[stack + frame.start_b]
+			if s_i <=u t0 then
+				goto .alloc_fine_eval_done
+			end
+			s_i -= 1
+			movi @t0, _OFF_BITS2
+			t0 += s_scr
+			a0 = mem32[t0 + s_i * 4]
+			a1 = mem64[stack + frame.mid_v]
+			a0 *= a1
+			a0 >>= 6
+			movi @t0, _OFF_BITS1
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			a0 += t0
+			// a0 = tmp
+			movi @t0, _OFF_THRESH
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			t1 = mem64[stack + frame.done_v]
+			if a0 >=s t0 then
+				a1 = 1
+				mem64[stack + frame.done_v] = a1
+				movi @a2, _OFF_CAPS
+				a2 += s_scr
+				a2 = mem32[a2 + s_i * 4]
+				if a0 >s a2 then
+					a0 = a2
+				end
+				t0 = mem64[stack + frame.sum_v]
+				t0 += a0
+				mem64[stack + frame.sum_v] = t0
+			elseif t1 ~= 0 then
+				movi @a2, _OFF_CAPS
+				a2 += s_scr
+				a2 = mem32[a2 + s_i * 4]
+				if a0 >s a2 then
+					a0 = a2
+				end
+				t0 = mem64[stack + frame.sum_v]
+				t0 += a0
+				mem64[stack + frame.sum_v] = t0
+			else
+				a2 = mem64[stack + frame.nch]
+				a2 <<= 3
+				if a0 >=s a2 then
+					t0 = mem64[stack + frame.sum_v]
+					t0 += a2
+					mem64[stack + frame.sum_v] = t0
+				end
+			end
+			goto .alloc_fine_eval
+
+			.alloc_fine_eval_done:
+			t0 = mem64[stack + frame.sum_v]
+			t1 = mem64[stack + frame.total_v]
+			a0 = mem64[stack + frame.mid_v]
+			if t0 >s t1 then
+				mem64[stack + frame.hi_v] = a0
+			else
+				mem64[stack + frame.lo_v] = a0
+			end
+			t0 = mem64[stack + frame.step_v]
+			t0 += 1
+			mem64[stack + frame.step_v] = t0
+			goto .alloc_fine_loop
+
+			.alloc_fine_done:
+			// Populate initial band_bits[j] and psum using lo_v
+			t0 = 0
+			mem64[stack + frame.done_v] = t0
+			mem64[stack + frame.sum_v] = t0
+			s_i = mem64[stack + frame.end_b]
+			.alloc_init_bb:
+			t0 = mem64[stack + frame.start_b]
+			if s_i <=u t0 then
+				goto .alloc_init_bb_done
+			end
+			s_i -= 1
+			movi @t0, _OFF_BITS2
+			t0 += s_scr
+			a0 = mem32[t0 + s_i * 4]
+			a1 = mem64[stack + frame.lo_v]
+			a0 *= a1
+			a0 >>= 6
+			movi @t0, _OFF_BITS1
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			a0 += t0
+			movi @t0, _OFF_THRESH
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			t1 = mem64[stack + frame.done_v]
+			if a0 <s t0 then
+				if t1 == 0 then
+					a2 = mem64[stack + frame.nch]
+					a2 <<= 3
+					if a0 >=s a2 then
+						a0 = a2
+					else
+						a0 = 0
+					end
+				end
+			else
+				a1 = 1
+				mem64[stack + frame.done_v] = a1
+			end
+			movi @a2, _OFF_CAPS
+			a2 += s_scr
+			a2 = mem32[a2 + s_i * 4]
+			if a0 >s a2 then
+				a0 = a2
 			end
 			movi @t1, _OFF_BAND_BITS
 			t1 += s_scr
 			mem32[t1 + s_i * 4] = a0:32
-			s_tmp += a0
+			t0 = mem64[stack + frame.sum_v]
+			t0 += a0
+			mem64[stack + frame.sum_v] = t0
+			goto .alloc_init_bb
 
-			// Split band_bits[i] into fine_quant[i], fine_priority[i], pulses[i]
-			// ebits = clamp((bits_i - 8) / (C * 16), 0, 8) if bits_i >= C*8 else 0
-			mem64[stack + frame.sum_v] = a0
-			t0 = mem64[stack + frame.nch]
-			t0 <<= 3
-			if a0 <u t0 then
-				t1 = 0
-			else
-				t1 = a0
-				t1 -= 8
-				a1 = mem64[stack + frame.nch]
-				a1 <<= 4
-				a0 = t1
-				// _udiv64(t1, C*16)
-				invoke _udiv64
-				t1 = res
-				if t1 >u 8 then
-					t1 = 8
-				end
-				a0 = mem64[stack + frame.sum_v]
+			.alloc_init_bb_done:
+			// codedBands loop (band skipping)
+			t0 = mem64[stack + frame.end_b]
+			mem64[stack + frame.cb_v] = t0
+			.alloc_skip_loop:
+			s_i = mem64[stack + frame.cb_v]
+			s_i -= 1
+			t0 = mem64[stack + frame.skip_st]
+			if s_i <=s t0 then
+				// Return unused skip_rsv
+				t0 = mem64[stack + frame.total_v]
+				t1 = mem64[stack + frame.skip_rsv]
+				t0 += t1
+				mem64[stack + frame.total_v] = t0
+				goto .alloc_skip_done
 			end
-			movi @a1, _OFF_FINE_Q
-			a1 += s_scr
-			mem32[a1 + s_i * 4] = t1:32
-
-			// fine_bits_q3 = fine_quant[i] * C * 8
-			a2 = mem64[stack + frame.nch]
-			t1 *= a2
+			// left = total - psum
+			t0 = mem64[stack + frame.total_v]
+			t1 = mem64[stack + frame.sum_v]
+			t0 -= t1
+			if t0 <s 0 then
+				t0 = 0
+			end
+			mem64[stack + frame.left_v] = t0
+			// percoeff = left / (eBands[cb] - eBands[start])
+			addr.near @a2, _ebands
+			a1 = mem64[stack + frame.cb_v]
+			a1 = mem8[a2 + a1]
+			a0 = mem64[stack + frame.start_b]
+			a0 = mem8[a2 + a0]
+			a1 -= a0
+			s_tmp = a1
+			a0 = t0
+			invoke _udiv64
+			mem64[stack + frame.perc_v] = res
+			// left -= span * percoeff
+			t0 = mem64[stack + frame.left_v]
+			t1 = s_tmp
+			t1 *= res
+			t0 -= t1
+			// rem = max(left - (eBands[j] - eBands[start]), 0)
+			addr.near @a2, _ebands
+			a0 = mem8[a2 + s_i]
+			a1 = mem64[stack + frame.start_b]
+			a1 = mem8[a2 + a1]
+			a0 -= a1
+			t0 -= a0
+			if t0 <s 0 then
+				t0 = 0
+			end
+			// band_bits = bits[j] + percoeff * (eBands[cb] - eBands[j]) + rem
+			a0 = mem64[stack + frame.cb_v]
+			a0 = mem8[a2 + a0]
+			a1 = mem8[a2 + s_i]
+			a0 -= a1
+			a1 = mem64[stack + frame.perc_v]
+			a0 *= a1
+			a0 += t0
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			t1 = mem32[t1 + s_i * 4]
+			a0 += t1
+			s_tmp = a0
+			// Check if band_bits >= max(thresh[j], alloc_floor + 8)
+			movi @t0, _OFF_THRESH
+			t0 += s_scr
+			t0 = mem32[t0 + s_i * 4]
+			t1 = mem64[stack + frame.nch]
 			t1 <<= 3
-			// pulses[i] = bits_i - fine_bits_q3
-			a2 = a0
-			if a2 >=u t1 then
-				a2 -= t1
-			else
-				a2 = 0
+			t1 += 8
+			if t0 <s t1 then
+				t0 = t1
 			end
-			movi @a1, _OFF_PULSES
-			a1 += s_scr
-			mem32[a1 + s_i * 4] = a2:32
+			if s_tmp >=s t0 then
+				t1 = mem64[stack + frame.skip_rsv]
+				if t1 ~= 0 then
+					a0 = s_ec
+					a1 = 1
+					invoke ec.dec_bit_logp
+					if res ~= 0 then
+						goto .alloc_skip_done
+					end
+					t0 = mem64[stack + frame.sum_v]
+					t0 += 8
+					mem64[stack + frame.sum_v] = t0
+					s_tmp -= 8
+				else
+					goto .alloc_skip_done
+				end
+			end
+			// Dynamically mark band s_i as skipped
+			t0 = mem64[stack + frame.sum_v]
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			a0 = mem32[t1 + s_i * 4]
+			t0 -= a0
+			a1 = mem64[stack + frame.int_rsv]
+			t0 -= a1
+			if a1 >u 0 then
+				a2 = s_i
+				a0 = mem64[stack + frame.start_b]
+				a2 -= a0
+				addr.near @a0, _log2_frac_table
+				a1 = mem8[a0 + a2]
+				mem64[stack + frame.int_rsv] = a1
+			end
+			t0 += a1
+			a2 = mem64[stack + frame.nch]
+			a2 <<= 3
+			if s_tmp >=s a2 then
+				t0 += a2
+				mem32[t1 + s_i * 4] = a2:32
+			else
+				a0 = 0
+				mem32[t1 + s_i * 4] = a0:32
+			end
+			mem64[stack + frame.sum_v] = t0
+			mem64[stack + frame.cb_v] = s_i
+			goto .alloc_skip_loop
 
-			// fine_priority[i] = (fine_bits_q3 * 2 < bits_i) ? 1 : 0
-			t1 <<= 1
-			if t1 <u a0 then
-				a2 = 1
+			.alloc_skip_done:
+			t0 = mem64[stack + frame.cb_v]
+			mem32[s_ctx + _CTX_CODED_BANDS] = t0:32
+
+			// Decode intensity & dual_stereo if int_rsv > 0
+			t0 = mem64[stack + frame.int_rsv]
+			if t0 >u 0 then
+				a0 = s_ec
+				a1 = mem64[stack + frame.cb_v]
+				t1 = mem64[stack + frame.start_b]
+				a1 -= t1
+				a1 += 1
+				invoke ec.dec_uint
+				t1 = mem64[stack + frame.start_b]
+				res += t1
+				mem32[s_ctx + _CTX_INTENSITY] = res:32
+				if res <=u t1 then
+					t0 = mem64[stack + frame.total_v]
+					a0 = mem64[stack + frame.dual_rsv]
+					t0 += a0
+					mem64[stack + frame.total_v] = t0
+					a0 = 0
+					mem64[stack + frame.dual_rsv] = a0
+				end
+				t0 = mem64[stack + frame.dual_rsv]
+				if t0 >u 0 then
+					a0 = s_ec
+					a1 = 1
+					invoke ec.dec_bit_logp
+					mem32[s_ctx + _CTX_DUAL_STEREO] = res:32
+				else
+					t0 = 0
+					mem32[s_ctx + _CTX_DUAL_STEREO] = t0:32
+				end
 			else
-				a2 = 0
+				t0 = 0
+				mem32[s_ctx + _CTX_INTENSITY] = t0:32
+				mem32[s_ctx + _CTX_DUAL_STEREO] = t0:32
 			end
-			movi @a1, _OFF_FINE_P
-			a1 += s_scr
-			mem32[a1 + s_i * 4] = a2:32
+
+			// Distribute leftover bits across start .. cb_v - 1
+			t0 = mem64[stack + frame.total_v]
+			t1 = mem64[stack + frame.sum_v]
+			t0 -= t1
+			mem64[stack + frame.left_v] = t0
+			addr.near @a2, _ebands
+			a1 = mem64[stack + frame.cb_v]
+			a1 = mem8[a2 + a1]
+			a0 = mem64[stack + frame.start_b]
+			a0 = mem8[a2 + a0]
+			a1 -= a0
+			s_tmp = a1
+			a0 = t0
+			invoke _sdiv64
+			mem64[stack + frame.perc_v] = res
+			t0 = mem64[stack + frame.left_v]
+			t1 = s_tmp
+			t1 *= res
+			t0 -= t1
+			mem64[stack + frame.left_v] = t0
+
+			s_i = mem64[stack + frame.start_b]
+			.alloc_dist1:
+			t0 = mem64[stack + frame.cb_v]
+			if s_i >=u t0 then
+				goto .alloc_dist1_done
+			end
+			addr.near @a2, _ebands
+			a0 = s_i
+			a0 += 1
+			a0 = mem8[a2 + a0]
+			a1 = mem8[a2 + s_i]
+			a0 -= a1
+			a1 = mem64[stack + frame.perc_v]
+			a0 *= a1
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			t0 = mem32[t1 + s_i * 4]
+			t0 = sext32(t0)
+			t0 += a0
+			mem32[t1 + s_i * 4] = t0:32
+			s_i += 1
+			goto .alloc_dist1
+			.alloc_dist1_done:
+
+			s_i = mem64[stack + frame.start_b]
+			.alloc_dist2:
+			t0 = mem64[stack + frame.cb_v]
+			if s_i >=u t0 then
+				goto .alloc_dist2_done
+			end
+			t0 = mem64[stack + frame.left_v]
+			if t0 <=s 0 then
+				goto .alloc_dist2_done
+			end
+			addr.near @a2, _ebands
+			a0 = s_i
+			a0 += 1
+			a0 = mem8[a2 + a0]
+			a1 = mem8[a2 + s_i]
+			a0 -= a1
+			if t0 <s a0 then
+				a0 = t0
+			end
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			a1 = mem32[t1 + s_i * 4]
+			a1 = sext32(a1)
+			a1 += a0
+			mem32[t1 + s_i * 4] = a1:32
+			t0 -= a0
+			mem64[stack + frame.left_v] = t0
+			s_i += 1
+			goto .alloc_dist2
+			.alloc_dist2_done:
+
+			// ---- Derive fine_quant (ebits), fine_priority, pulses, balance ----
+			t0 = 0
+			mem64[stack + frame.bal_v] = t0
+			s_i = mem64[stack + frame.start_b]
+			.alloc_ebits_loop:
+			t0 = mem64[stack + frame.cb_v]
+			if s_i >=u t0 then
+				goto .alloc_ebits_skipped
+			end
+			addr.near @a2, _ebands
+			a0 = s_i
+			a0 += 1
+			a0 = mem8[a2 + a0]
+			a1 = mem8[a2 + s_i]
+			a0 -= a1
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			// res = N
+			s_tmp = res
+
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			t0 = mem32[t1 + s_i * 4]
+			t0 = sext32(t0)
+			a0 = mem64[stack + frame.bal_v]
+			t0 += a0
+			// t0 = bit = bits[j] + balance
+			if s_tmp >u 1 then
+				movi @a1, _OFF_CAPS
+				a1 += s_scr
+				a1 = mem32[a1 + s_i * 4]
+				a2 = t0
+				a2 -= a1
+				if a2 <s 0 then
+					a2 = 0
+				end
+				mem64[stack + frame.exc_v] = a2
+				t0 -= a2
+				// t0 = bits[j] = bit - excess
+				mem64[stack + frame.sum_v] = t0
+
+				// den = C * N + ((C == 2 && N > 2 && !dual_stereo && j < intensity) ? 1 : 0)
+				a0 = mem64[stack + frame.nch]
+				a0 *= s_tmp
+				a1 = mem64[stack + frame.nch]
+				if a1 == 2 then
+					if s_tmp >u 2 then
+						a1 = mem32[s_ctx + _CTX_DUAL_STEREO]
+						if a1 == 0 then
+							a1 = mem32[s_ctx + _CTX_INTENSITY]
+							if s_i <u a1 then
+								a0 += 1
+							end
+						end
+					end
+				end
+				mem64[stack + frame.den_v] = a0
+
+				// NClogN = den * (logN[j] + (lm << 3))
+				addr.near @a2, _log_n
+				a1 = mem8[a2 + s_i]
+				a2 = mem64[stack + frame.lm]
+				a2 <<= 3
+				a1 += a2
+				a0 *= a1
+				mem64[stack + frame.nclogn_v] = a0
+
+				// offset = (NClogN >> 1) - den * 21
+				a1 = a0
+				if_arch aarch64
+					asr @a1, @a1, #1
+				elseif_arch x86_64
+					sar @a1, 1
+				end
+				a2 = mem64[stack + frame.den_v]
+				t1 = 21
+				a2 *= t1
+				a1 -= a2
+				if s_tmp == 2 then
+					a2 = mem64[stack + frame.den_v]
+					a2 <<= 1
+					a1 += a2
+				end
+				// if bits[j] + offset < den * 16: offset += NClogN >> 2
+				// elseif bits[j] + offset < den * 24: offset += NClogN >> 3
+				t1 = t0
+				t1 += a1
+				a2 = mem64[stack + frame.den_v]
+				a2 <<= 4
+				if t1 <s a2 then
+					a2 = a0
+					if_arch aarch64
+						asr @a2, @a2, #2
+					elseif_arch x86_64
+						sar @a2, 2
+					end
+					a1 += a2
+				else
+					a2 = mem64[stack + frame.den_v]
+					t0 = a2
+					a2 <<= 4
+					t0 <<= 3
+					a2 += t0
+					if t1 <s a2 then
+						a2 = a0
+						if_arch aarch64
+							asr @a2, @a2, #3
+						elseif_arch x86_64
+							sar @a2, 3
+						end
+						a1 += a2
+					end
+				end
+				mem64[stack + frame.off_v] = a1
+
+				// ebits = max(0, bits[j] + offset + (den << 2)) / (den << 3)
+				t0 = mem64[stack + frame.sum_v]
+				t0 += a1
+				a2 = mem64[stack + frame.den_v]
+				a2 <<= 2
+				t0 += a2
+				if t0 <s 0 then
+					t0 = 0
+				end
+				a0 = t0
+				a1 = mem64[stack + frame.den_v]
+				a1 <<= 3
+				invoke _udiv64
+				// res = ebits
+				// if C * ebits > (bits[j] >> 3): ebits = bits[j] >> (C - 1) >> 3
+				t0 = mem64[stack + frame.sum_v]
+				t1 = t0
+				if_arch aarch64
+					asr @t1, @t1, #3
+				elseif_arch x86_64
+					sar @t1, 3
+				end
+				a3 = res
+				a0 = mem64[stack + frame.nch]
+				a0 *= a3
+				if a0 >s t1 then
+					a1 = mem64[stack + frame.nch]
+					a1 -= 1
+					if a1 ~= 0 then
+						if_arch aarch64
+							asr @t1, @t1, #1
+						elseif_arch x86_64
+							sar @t1, 1
+						end
+					end
+					if t1 <s 0 then
+						t1 = 0
+					end
+					a3 = t1
+				end
+				if a3 >u 8 then
+					a3 = 8
+				end
+				// fine_priority = (ebits * (den << 3) >= bits[j] + offset) ? 1 : 0
+				t0 = mem64[stack + frame.den_v]
+				t0 <<= 3
+				t0 *= a3
+				t1 = mem64[stack + frame.sum_v]
+				a0 = mem64[stack + frame.off_v]
+				t1 += a0
+				if t0 >=s t1 then
+					a1 = 1
+				else
+					a1 = 0
+				end
+				movi @a2, _OFF_FINE_P
+				a2 += s_scr
+				mem32[a2 + s_i * 4] = a1:32
+
+				// pulses[j] = bits[j] - (C * ebits << 3)
+				t0 = mem64[stack + frame.sum_v]
+				a0 = mem64[stack + frame.nch]
+				a0 *= a3
+				a0 <<= 3
+				t0 -= a0
+				if t0 <s 0 then
+					t0 = 0
+				end
+				movi @a2, _OFF_PULSES
+				a2 += s_scr
+				mem32[a2 + s_i * 4] = t0:32
+				movi @a2, _OFF_FINE_Q
+				a2 += s_scr
+				mem32[a2 + s_i * 4] = a3:32
+			else
+				// N == 1: all bits go to fine energy except C << 3
+				a1 = mem64[stack + frame.nch]
+				a1 <<= 3
+				a2 = t0
+				a2 -= a1
+				if a2 <s 0 then
+					a2 = 0
+				end
+				mem64[stack + frame.exc_v] = a2
+				t0 -= a2
+				if t0 <s 0 then
+					t0 = 0
+				end
+				movi @a0, _OFF_PULSES
+				a0 += s_scr
+				mem32[a0 + s_i * 4] = t0:32
+				a1 = 0
+				movi @a0, _OFF_FINE_Q
+				a0 += s_scr
+				mem32[a0 + s_i * 4] = a1:32
+				a1 = 1
+				movi @a0, _OFF_FINE_P
+				a0 += s_scr
+				mem32[a0 + s_i * 4] = a1:32
+				a3 = 0
+			end
+
+			// If excess > 0: allocate extra fine bits
+			t0 = mem64[stack + frame.exc_v]
+			if t0 >s 0 then
+				a0 = t0
+				a0 >>= 3
+				a1 = mem64[stack + frame.nch]
+				if a1 == 2 then
+					a0 >>= 1
+				end
+				a2 = 8
+				a2 -= a3
+				if a0 >u a2 then
+					a0 = a2
+				end
+				a3 += a0
+				movi @t1, _OFF_FINE_Q
+				t1 += s_scr
+				mem32[t1 + s_i * 4] = a3:32
+				// extra_bits = extra_fine * C << 3
+				a0 *= a1
+				a0 <<= 3
+				// fine_priority[j] = extra_bits >= excess - balance
+				a2 = t0
+				t1 = mem64[stack + frame.bal_v]
+				a2 -= t1
+				if a0 >=s a2 then
+					a1 = 1
+				else
+					a1 = 0
+				end
+				movi @t1, _OFF_FINE_P
+				t1 += s_scr
+				mem32[t1 + s_i * 4] = a1:32
+				t0 -= a0
+			end
+			mem64[stack + frame.bal_v] = t0
 
 			s_i += 1
-			goto .alloc_fill_loop
+			goto .alloc_ebits_loop
 
-			.alloc_fill_done:
-			// balance = rem_q3 - s_tmp
-			t0 = mem64[stack + frame.rem_q3]
-			t0 -= s_tmp
+			.alloc_ebits_skipped:
+			t0 = mem64[stack + frame.bal_v]
 			mem32[s_ctx + _CTX_BALANCE] = t0:32
+			// Skipped bands [cb_v .. end_b - 1] use all their bits for fine energy
+			.alloc_skip_ebits:
+			t0 = mem64[stack + frame.end_b]
+			if s_i >=u t0 then
+				goto .alloc_done
+			end
+			movi @t1, _OFF_BAND_BITS
+			t1 += s_scr
+			a0 = mem32[t1 + s_i * 4]
+			a0 >>= 3
+			a1 = mem64[stack + frame.nch]
+			if a1 == 2 then
+				a0 >>= 1
+			end
+			movi @t1, _OFF_FINE_Q
+			t1 += s_scr
+			mem32[t1 + s_i * 4] = a0:32
+			a1 = 0
+			movi @t1, _OFF_PULSES
+			t1 += s_scr
+			mem32[t1 + s_i * 4] = a1:32
+			if a0 <u 1 then
+				a1 = 1
+			else
+				a1 = 0
+			end
+			movi @t1, _OFF_FINE_P
+			t1 += s_scr
+			mem32[t1 + s_i * 4] = a1:32
+			s_i += 1
+			goto .alloc_skip_ebits
+
+			.alloc_done:
 		end
 		ret
 	end
@@ -1793,9 +3197,931 @@ _noise_fill_unit:
 		ret
 	end
 
-// _decode_pvq_leaf(dec: *CeltDecoder, ec_ptr: *EcDec, dst_f64: *u64, packed_nb: u64)
-// packed_nb = (n_bins << 32) | b_q3
-// Decodes a single PVQ vector via exact combinatorial V(N, K) & cwrsi, L2-normalizes to unit norm.
+// _exp_rotation(x_ptr: *f64, len: u64, stride: u64, packed_ks: u64)
+// RFC 6716 §4.3.4.4 decoder spreading (dir = -1): packed_ks = (K << 32) | spread
+_exp_rotation:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_x @ abi.s0, s_len @ abi.s1, s_str @ abi.s2, s_i @ abi.s3, s_j @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(k_val: u64, spread: u64, str2: u64, sub_len: u64, c_val: u64, s_val: u64, pass_str: u64, pass_c: u64, pass_s: u64, cur_x: u64, x1: u64, x2: u64, p1: u64, p2: u64), align 16
+			s_x = a0
+			s_len = a1
+			s_str = a2
+			t0 = a3
+			t0 >>= 32
+			mem64[stack + frame.k_val] = t0
+			t1:32 = a3:32
+			mem64[stack + frame.spread] = t1
+
+			// if spread == 0 || 2*K >= len || stride == 0: return
+			if t1 == 0 then
+				goto .er_done
+			end
+			if t1 >u 3 then
+				goto .er_done
+			end
+			if s_str == 0 then
+				goto .er_done
+			end
+			t0 <<= 1
+			if t0 >=u s_len then
+				goto .er_done
+			end
+
+			// factor = _spread_factors[spread]
+			addr.near @a0, _spread_factors
+			a1 = mem8[a0 + t1]
+			// gain = len / (len + factor * K)
+			a0 = mem64[stack + frame.k_val]
+			a1 *= a0
+			a1 += s_len
+			a0 = a1
+			invoke fb.from_i64
+			mem64[stack + frame.p1] = res
+			a0 = s_len
+			invoke fb.from_i64
+			a0 := res
+			a1 = mem64[stack + frame.p1]
+			invoke fb.div
+			// theta = 0.5 * gain * gain
+			a0 := res
+			a1 = res
+			invoke fb.mul
+			a0 := res
+			movi @a1, _F64_HALF
+			invoke fb.mul
+			// ang = (pi / 2) * theta
+			a0 := res
+			movi @a1, _F64_HALF_PI
+			invoke fb.mul
+			mem64[stack + frame.p1] = res
+			a0 := res
+			invoke fb.cos
+			mem64[stack + frame.c_val] = res
+			a0 = mem64[stack + frame.p1]
+			invoke fb.sin
+			mem64[stack + frame.s_val] = res
+
+			// stride2 = 0; if len >= 8 * stride: find stride2
+			t0 = 0
+			mem64[stack + frame.str2] = t0
+			t1 = s_str
+			t1 <<= 3
+			if s_len >=u t1 then
+				s_i = 1
+				.er_s2_loop:
+				// (s_i * s_i + s_i) * stride + (stride >> 2) < len
+				t0 = s_i
+				t0 *= s_i
+				t0 += s_i
+				t0 *= s_str
+				t1 = s_str
+				t1 >>= 2
+				t0 += t1
+				if t0 <u s_len then
+					s_i += 1
+					goto .er_s2_loop
+				end
+				mem64[stack + frame.str2] = s_i
+			end
+
+			// sub_len = len / stride
+			a0 = s_len
+			a1 = s_str
+			invoke _udiv64
+			mem64[stack + frame.sub_len] = res
+			if res <=u 1 then
+				goto .er_done
+			end
+
+			s_i = 0
+			.er_blk_loop:
+			if s_i >=u s_str then
+				goto .er_done
+			end
+			t0 = mem64[stack + frame.sub_len]
+			t0 *= s_i
+			t0 <<= 3
+			t0 += s_x
+			mem64[stack + frame.cur_x] = t0
+
+			// Pass 1 (if stride2 > 0): exp_rotation1(cur_x, sub_len, stride2, s_val, c_val)
+			t0 = mem64[stack + frame.str2]
+			if t0 >u 0 then
+				mem64[stack + frame.pass_str] = t0
+				t1 = mem64[stack + frame.s_val]
+				mem64[stack + frame.pass_c] = t1
+				t1 = mem64[stack + frame.c_val]
+				mem64[stack + frame.pass_s] = t1
+				// Forward loop: j = 0 .. sub_len - pass_str - 1
+				s_j = 0
+				.er_p1_fwd:
+				t0 = mem64[stack + frame.sub_len]
+				t1 = mem64[stack + frame.pass_str]
+				if t0 <=u t1 then
+					goto .er_p1_bwd_start
+				end
+				t0 -= t1
+				if s_j >=u t0 then
+					goto .er_p1_bwd_start
+				end
+				t0 = mem64[stack + frame.cur_x]
+				a0 = mem64[t0 + s_j * 8]
+				mem64[stack + frame.x1] = a0
+				t1 = s_j
+				a1 = mem64[stack + frame.pass_str]
+				t1 += a1
+				a0 = mem64[t0 + t1 * 8]
+				mem64[stack + frame.x2] = a0
+				// new_x2 = c*x2 + s*x1
+				a1 = mem64[stack + frame.pass_c]
+				invoke fb.mul
+				mem64[stack + frame.p1] = res
+				a0 = mem64[stack + frame.x1]
+				a1 = mem64[stack + frame.pass_s]
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.p1]
+				invoke fb.add
+				t0 = mem64[stack + frame.cur_x]
+				t1 = s_j
+				a1 = mem64[stack + frame.pass_str]
+				t1 += a1
+				mem64[t0 + t1 * 8] = res
+				// new_x1 = c*x1 - s*x2
+				a0 = mem64[stack + frame.x1]
+				a1 = mem64[stack + frame.pass_c]
+				invoke fb.mul
+				mem64[stack + frame.p1] = res
+				a0 = mem64[stack + frame.x2]
+				a1 = mem64[stack + frame.pass_s]
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.p1]
+				invoke fb.sub
+				t0 = mem64[stack + frame.cur_x]
+				mem64[t0 + s_j * 8] = res
+				s_j += 1
+				goto .er_p1_fwd
+
+				.er_p1_bwd_start:
+				t0 = mem64[stack + frame.sub_len]
+				t1 = mem64[stack + frame.pass_str]
+				t1 <<= 1
+				if t0 <=u t1 then
+					goto .er_p2_start
+				end
+				s_j = t0
+				s_j -= t1
+				.er_p1_bwd:
+				if s_j == 0 then
+					goto .er_p2_start
+				end
+				s_j -= 1
+				t0 = mem64[stack + frame.cur_x]
+				a0 = mem64[t0 + s_j * 8]
+				mem64[stack + frame.x1] = a0
+				t1 = s_j
+				a1 = mem64[stack + frame.pass_str]
+				t1 += a1
+				a0 = mem64[t0 + t1 * 8]
+				mem64[stack + frame.x2] = a0
+				a1 = mem64[stack + frame.pass_c]
+				invoke fb.mul
+				mem64[stack + frame.p1] = res
+				a0 = mem64[stack + frame.x1]
+				a1 = mem64[stack + frame.pass_s]
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.p1]
+				invoke fb.add
+				t0 = mem64[stack + frame.cur_x]
+				t1 = s_j
+				a1 = mem64[stack + frame.pass_str]
+				t1 += a1
+				mem64[t0 + t1 * 8] = res
+				a0 = mem64[stack + frame.x1]
+				a1 = mem64[stack + frame.pass_c]
+				invoke fb.mul
+				mem64[stack + frame.p1] = res
+				a0 = mem64[stack + frame.x2]
+				a1 = mem64[stack + frame.pass_s]
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.p1]
+				invoke fb.sub
+				t0 = mem64[stack + frame.cur_x]
+				mem64[t0 + s_j * 8] = res
+				goto .er_p1_bwd
+			end
+
+			.er_p2_start:
+			// Pass 2: exp_rotation1(cur_x, sub_len, 1, c_val, s_val)
+			t0 = 1
+			mem64[stack + frame.pass_str] = t0
+			t1 = mem64[stack + frame.c_val]
+			mem64[stack + frame.pass_c] = t1
+			t1 = mem64[stack + frame.s_val]
+			mem64[stack + frame.pass_s] = t1
+
+			s_j = 0
+			.er_p2_fwd:
+			t0 = mem64[stack + frame.sub_len]
+			t0 -= 1
+			if s_j >=u t0 then
+				goto .er_p2_bwd_start
+			end
+			t0 = mem64[stack + frame.cur_x]
+			a0 = mem64[t0 + s_j * 8]
+			mem64[stack + frame.x1] = a0
+			t1 = s_j
+			t1 += 1
+			a0 = mem64[t0 + t1 * 8]
+			mem64[stack + frame.x2] = a0
+			a1 = mem64[stack + frame.pass_c]
+			invoke fb.mul
+			mem64[stack + frame.p1] = res
+			a0 = mem64[stack + frame.x1]
+			a1 = mem64[stack + frame.pass_s]
+			invoke fb.mul
+			a1 := res
+			a0 = mem64[stack + frame.p1]
+			invoke fb.add
+			t0 = mem64[stack + frame.cur_x]
+			t1 = s_j
+			t1 += 1
+			mem64[t0 + t1 * 8] = res
+			a0 = mem64[stack + frame.x1]
+			a1 = mem64[stack + frame.pass_c]
+			invoke fb.mul
+			mem64[stack + frame.p1] = res
+			a0 = mem64[stack + frame.x2]
+			a1 = mem64[stack + frame.pass_s]
+			invoke fb.mul
+			a1 := res
+			a0 = mem64[stack + frame.p1]
+			invoke fb.sub
+			t0 = mem64[stack + frame.cur_x]
+			mem64[t0 + s_j * 8] = res
+			s_j += 1
+			goto .er_p2_fwd
+
+			.er_p2_bwd_start:
+			t0 = mem64[stack + frame.sub_len]
+			if t0 <=u 2 then
+				goto .er_next_blk
+			end
+			s_j = t0
+			s_j -= 2
+			.er_p2_bwd:
+			if s_j == 0 then
+				goto .er_next_blk
+			end
+			s_j -= 1
+			t0 = mem64[stack + frame.cur_x]
+			a0 = mem64[t0 + s_j * 8]
+			mem64[stack + frame.x1] = a0
+			t1 = s_j
+			t1 += 1
+			a0 = mem64[t0 + t1 * 8]
+			mem64[stack + frame.x2] = a0
+			a1 = mem64[stack + frame.pass_c]
+			invoke fb.mul
+			mem64[stack + frame.p1] = res
+			a0 = mem64[stack + frame.x1]
+			a1 = mem64[stack + frame.pass_s]
+			invoke fb.mul
+			a1 := res
+			a0 = mem64[stack + frame.p1]
+			invoke fb.add
+			t0 = mem64[stack + frame.cur_x]
+			t1 = s_j
+			t1 += 1
+			mem64[t0 + t1 * 8] = res
+			a0 = mem64[stack + frame.x1]
+			a1 = mem64[stack + frame.pass_c]
+			invoke fb.mul
+			mem64[stack + frame.p1] = res
+			a0 = mem64[stack + frame.x2]
+			a1 = mem64[stack + frame.pass_s]
+			invoke fb.mul
+			a1 := res
+			a0 = mem64[stack + frame.p1]
+			invoke fb.sub
+			t0 = mem64[stack + frame.cur_x]
+			mem64[t0 + s_j * 8] = res
+			goto .er_p2_bwd
+
+			.er_next_blk:
+			s_i += 1
+			goto .er_blk_loop
+
+			.er_done:
+		end
+		ret
+	end
+
+// _haar1(x_ptr: *f64, n0: u64, stride: u64)
+// RFC 6716 §4.3.4.5 1-stage Haar butterfly with 1/sqrt(2) scaling.
+_haar1:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_x @ abi.s0, s_n0 @ abi.s1, s_str @ abi.s2, s_i @ abi.s3, s_j @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx0: u64, idx1: u64, v0: u64, v1: u64), align 16
+			s_x = a0
+			s_n0 = a1
+			s_n0 >>= 1
+			s_str = a2
+			if s_n0 == 0 then
+				goto .h1_done
+			end
+
+			s_i = 0
+			.h1_i_loop:
+			if s_i >=u s_str then
+				goto .h1_done
+			end
+			s_j = 0
+			.h1_j_loop:
+			if s_j >=u s_n0 then
+				s_i += 1
+				goto .h1_i_loop
+			end
+			// idx0 = stride * (2 * j) + i, idx1 = idx0 + stride
+			t0 = s_j
+			t0 <<= 1
+			t0 *= s_str
+			t0 += s_i
+			mem64[stack + frame.idx0] = t0
+			t1 = t0
+			t1 += s_str
+			mem64[stack + frame.idx1] = t1
+
+			a0 = mem64[s_x + t0 * 8]
+			movi @a1, _F64_INV_SQRT2
+			invoke fb.mul
+			mem64[stack + frame.v0] = res
+
+			t1 = mem64[stack + frame.idx1]
+			a0 = mem64[s_x + t1 * 8]
+			movi @a1, _F64_INV_SQRT2
+			invoke fb.mul
+			mem64[stack + frame.v1] = res
+
+			a0 = mem64[stack + frame.v0]
+			a1 = mem64[stack + frame.v1]
+			invoke fb.add
+			t0 = mem64[stack + frame.idx0]
+			mem64[s_x + t0 * 8] = res
+
+			a0 = mem64[stack + frame.v0]
+			a1 = mem64[stack + frame.v1]
+			invoke fb.sub
+			t1 = mem64[stack + frame.idx1]
+			mem64[s_x + t1 * 8] = res
+
+			s_j += 1
+			goto .h1_j_loop
+			.h1_done:
+		end
+		ret
+	end
+
+// _hadamard_deinterleave(scr: *u8, x_ptr: *f64, n0: u64, packed_sh: u64)
+// packed_sh = (stride << 32) | hadamard. Uses _OFF_FFT_Z_RE as temp buffer.
+_hadamard_deinterleave:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_tmp @ abi.s0, s_x @ abi.s1, s_n0 @ abi.s2, s_i @ abi.s3, s_j @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_v: u64, had_v: u64, ord_p: u64, tot_n: u64), align 16
+			movi @s_tmp, _OFF_FFT_Z_RE
+			s_tmp += a0
+			s_x = a1
+			s_n0 = a2
+			t0 = a3
+			t0 >>= 32
+			mem64[stack + frame.str_v] = t0
+			t1:32 = a3:32
+			mem64[stack + frame.had_v] = t1
+			if t0 <=u 1 then
+				goto .hd_done
+			end
+			t1 = t0
+			t1 *= s_n0
+			mem64[stack + frame.tot_n] = t1
+
+			addr.near @a0, _ordery_table
+			a1 = t0
+			a1 -= 2
+			a0 += a1
+			mem64[stack + frame.ord_p] = a0
+
+			s_i = 0
+			.hd_i_loop:
+			t0 = mem64[stack + frame.str_v]
+			if s_i >=u t0 then
+				goto .hd_copy
+			end
+			// a0 = src_row = ordery[i] (or i); bit 1 of had_v selects deinterleave (1) vs interleave (0)
+			a0 = mem64[stack + frame.had_v]
+			a1 = a0
+			a0 &= 1
+			if a0 ~= 0 then
+				a2 = mem64[stack + frame.ord_p]
+				a0 = mem8[a2 + s_i]
+			else
+				a0 = s_i
+			end
+			a0 *= s_n0
+			a1 &= 2
+			s_j = 0
+			if a1 == 0 then
+				// interleave_hadamard: tmp[j * stride + i] = X[src_row * N0 + j]
+				while s_j <u s_n0 do
+					t1 = a0
+					t1 += s_j
+					a2 = mem64[s_x + t1 * 8]
+					t1 = s_j
+					t1 *= t0
+					t1 += s_i
+					mem64[s_tmp + t1 * 8] = a2
+					s_j += 1
+				end
+			else
+				// deinterleave_hadamard: tmp[src_row * N0 + j] = X[j * stride + i]
+				while s_j <u s_n0 do
+					t1 = s_j
+					t1 *= t0
+					t1 += s_i
+					a2 = mem64[s_x + t1 * 8]
+					t1 = a0
+					t1 += s_j
+					mem64[s_tmp + t1 * 8] = a2
+					s_j += 1
+				end
+			end
+			s_i += 1
+			goto .hd_i_loop
+
+			.hd_copy:
+			t0 = mem64[stack + frame.tot_n]
+			s_i = 0
+			while s_i <u t0 do
+				a0 = mem64[s_tmp + s_i * 8]
+				mem64[s_x + s_i * 8] = a0
+				s_i += 1
+			end
+			.hd_done:
+		end
+		ret
+	end
+
+// _stereo_merge(x_ptr: *f64, y_ptr: *f64, n_bins: u64)
+// RFC 6716 §4.3.4.3: L = (X + Y) / ||X + Y||, R = (X - Y) / ||X - Y||
+_stereo_merge:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0
+		let t0 @ abi.t0
+		let s_x @ abi.s0, s_y @ abi.s1, s_n @ abi.s2, s_i @ abi.s3, s_el @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(er: u64, lg: u64, rg: u64, xv: u64, yv: u64), align 16
+			s_x = a0
+			s_y = a1
+			s_n = a2
+			s_el = 0
+			t0 = 0
+			mem64[stack + frame.er] = t0
+
+			// Pass 1: compute L = X - Y, R = X + Y in-place and accumulate El, Er (RFC 6716 §4.3.4.3)
+			s_i = 0
+			while s_i <u s_n do
+				a0 = mem64[s_x + s_i * 8]
+				a1 = mem64[s_y + s_i * 8]
+				mem64[stack + frame.xv] = a0
+				mem64[stack + frame.yv] = a1
+				invoke fb.sub
+				mem64[s_x + s_i * 8] = res
+				a0 := res
+				a1 = res
+				invoke fb.mul
+				a1 := res
+				a0 = s_el
+				invoke fb.add
+				s_el = res
+
+				a0 = mem64[stack + frame.xv]
+				a1 = mem64[stack + frame.yv]
+				invoke fb.add
+				mem64[s_y + s_i * 8] = res
+				a0 := res
+				a1 = res
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.er]
+				invoke fb.add
+				mem64[stack + frame.er] = res
+				s_i += 1
+			end
+
+			// lg = El > eps ? 1/sqrt(El) : 0
+			a0 = s_el
+			movi @a1, _F64_EPS
+			invoke fb.cmp_gt
+			if res ~= 0 then
+				a0 = s_el
+				invoke fb.sqrt
+				a1 := res
+				movi @a0, _F64_ONE
+				invoke fb.div
+				mem64[stack + frame.lg] = res
+			else
+				t0 = 0
+				mem64[stack + frame.lg] = t0
+			end
+
+			// rg = Er > eps ? 1/sqrt(Er) : 0
+			a0 = mem64[stack + frame.er]
+			movi @a1, _F64_EPS
+			invoke fb.cmp_gt
+			if res ~= 0 then
+				a0 = mem64[stack + frame.er]
+				invoke fb.sqrt
+				a1 := res
+				movi @a0, _F64_ONE
+				invoke fb.div
+				mem64[stack + frame.rg] = res
+			else
+				t0 = 0
+				mem64[stack + frame.rg] = t0
+			end
+
+			// Pass 2: normalize X *= lg, Y *= rg
+			s_i = 0
+			while s_i <u s_n do
+				a0 = mem64[s_x + s_i * 8]
+				a1 = mem64[stack + frame.lg]
+				invoke fb.mul
+				mem64[s_x + s_i * 8] = res
+
+				a0 = mem64[s_y + s_i * 8]
+				a1 = mem64[stack + frame.rg]
+				invoke fb.mul
+				mem64[s_y + s_i * 8] = res
+				s_i += 1
+			end
+		end
+		ret
+	end
+
+// _compute_theta(td: *_ThetaDesc)
+// RFC 6716 §4.3.4.1 exact compute_qn + itheta decoding + bitexact_cos/log2tan + delta.
+_compute_theta:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_td @ abi.s0, s_ec @ abi.s1, s_qn @ abi.s2, s_it @ abi.s3, s_tell @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_v: u64, b_v: u64, st_v: u64, ft_v: u64, fm_v: u64, fl_v: u64, fs_v: u64, x0_v: u64), align 16
+			s_td = a0
+			s_ec = mem64[s_td + _ThetaDesc.ec]
+			t0 = mem32[s_td + _ThetaDesc.n_bins]
+			mem64[stack + frame.n_v] = t0
+			t0 = mem32[s_td + _ThetaDesc.b_q3]
+			t0 = sext32(t0)
+			mem64[stack + frame.b_v] = t0
+			t0 = mem32[s_td + _ThetaDesc.stereo]
+			mem64[stack + frame.st_v] = t0
+
+			t0 = 0
+			mem32[s_td + _ThetaDesc.inv] = t0:32
+			mem32[s_td + _ThetaDesc.delta] = t0:32
+
+			// pulse_cap = logN[band_i] + (lm << 3)
+			t0 = mem32[s_td + _ThetaDesc.band_i]
+			addr.near @a0, _log_n
+			a0 = mem8[a0 + t0]
+			t1 = mem32[s_td + _ThetaDesc.lm]
+			t1 = sext32(t1)
+			t1 <<= 3
+			a0 += t1
+			// a0 = pulse_cap
+			// offset = (pulse_cap >> 1) - ((stereo && N == 2) ? 16 : 4)
+			a1 = a0
+			if_arch aarch64
+				asr @a1, @a1, #1
+			elseif_arch x86_64
+				sar @a1, 1
+			end
+			t0 = mem64[stack + frame.st_v]
+			t1 = mem64[stack + frame.n_v]
+			if t0 ~= 0 then
+				if t1 == 2 then
+					a1 -= 16
+				else
+					a1 -= 4
+				end
+			else
+				a1 -= 4
+			end
+			// n2 = 2*N - 1 - (stereo && N == 2 ? 1 : 0)
+			a2 = t1
+			a2 <<= 1
+			a2 -= 1
+			if t0 ~= 0 then
+				if t1 == 2 then
+					a2 -= 1
+				end
+			end
+			// qb = celt_sudiv(b + n2 * offset, n2)
+			a1 *= a2
+			t1 = mem64[stack + frame.b_v]
+			a1 += t1
+			if a1 <=s 0 then
+				a3 = 0
+				mem64[stack + frame.ft_v] = a0
+			else
+				mem64[stack + frame.ft_v] = a0
+				a0 = a1
+				a1 = a2
+				invoke _udiv64
+				a3 = res
+			end
+			// qb = min(qb, b - pulse_cap - 32), min(qb, 64)
+			t1 = mem64[stack + frame.b_v]
+			t0 = mem64[stack + frame.ft_v]
+			t1 -= t0
+			t1 -= 32
+			if a3 >s t1 then
+				a3 = t1
+			end
+			if a3 >s 64 then
+				a3 = 64
+			end
+			if a3 <s 4 then
+				s_qn = 1
+			else
+				// qn = ((exp2_table8[qb & 7] >> (14 - (qb >> 3))) + 1) >> 1 << 1
+				t0 = a3
+				t0 &= 7
+				addr.near @a0, _exp2_table8
+				a0 = mem16[a0 + t0 * 2]
+				t1 = a3
+				t1 >>= 3
+				a1 = 14
+				a1 -= t1
+				invoke _shr64
+				res += 1
+				res >>= 1
+				res <<= 1
+				s_qn = res
+			end
+
+			// If stereo && band_i >= intens: force qn = 1
+			t0 = mem64[stack + frame.st_v]
+			if t0 ~= 0 then
+				t0 = mem32[s_td + _ThetaDesc.band_i]
+				t1 = mem32[s_td + _ThetaDesc.intens]
+				if t0 >=u t1 then
+					s_qn = 1
+				end
+			end
+
+			a0 = s_ec
+			invoke ec.tell_frac
+			s_tell = res
+
+			s_it = 0
+			if s_qn ~= 1 then
+				t0 = mem64[stack + frame.st_v]
+				t1 = mem64[stack + frame.n_v]
+				if t0 ~= 0 then
+					if t1 >u 2 then
+						// Asymmetric stereo PDF: p0 = 3, x0 = qn >> 1, ft = 3*(x0+1) + x0
+						t0 = s_qn
+						t0 >>= 1
+						mem64[stack + frame.x0_v] = t0
+						t1 = t0
+						t1 += 1
+						a1 = t1
+						a1 += t1
+						a1 += t1
+						// a1 = 3 * (x0 + 1)
+						mem64[stack + frame.fl_v] = a1
+						a1 += t0
+						mem64[stack + frame.ft_v] = a1
+						a0 = s_ec
+						invoke ec.dec_decode
+						mem64[stack + frame.fm_v] = res
+						t0 = mem64[stack + frame.fl_v]
+						if res <u t0 then
+							a0 := res
+							a1 = 3
+							invoke _udiv64
+							s_it = res
+							a1 = res
+							a1 += res
+							a1 += res
+							a2 = a1
+							a2 += 3
+							a0 = s_ec
+							a3 = mem64[stack + frame.ft_v]
+							invoke ec.dec_update
+						else
+							a1 = res
+							a1 -= t0
+							s_it = mem64[stack + frame.x0_v]
+							s_it += 1
+							s_it += a1
+							a1 = res
+							a2 = res
+							a2 += 1
+							a0 = s_ec
+							a3 = mem64[stack + frame.ft_v]
+							invoke ec.dec_update
+						end
+						goto .ct_scale_itheta
+					end
+				end
+
+				// Check uniform (B0 > 1 || stereo) vs triangular PDF (RFC 6716 §4.3.4.1)
+				t0 = mem32[s_td + _ThetaDesc.b0_blocks]
+				t1 = mem64[stack + frame.st_v]
+				if t0 >u 1 then
+					a0 = s_ec
+					a1 = s_qn
+					a1 += 1
+					invoke ec.dec_uint
+					s_it = res
+					goto .ct_scale_itheta
+				end
+				if t1 ~= 0 then
+					a0 = s_ec
+					a1 = s_qn
+					a1 += 1
+					invoke ec.dec_uint
+					s_it = res
+					goto .ct_scale_itheta
+				end
+
+				// Triangular PDF: half = qn >> 1, ft = (half + 1)^2
+				t0 = s_qn
+				t0 >>= 1
+				mem64[stack + frame.x0_v] = t0
+				t1 = t0
+				t1 += 1
+				a1 = t1
+				a1 *= t1
+				mem64[stack + frame.ft_v] = a1
+				a0 = s_ec
+				invoke ec.dec_decode
+				mem64[stack + frame.fm_v] = res
+				// mid_cut = half * (half + 1) >> 1
+				t0 = mem64[stack + frame.x0_v]
+				t1 = t0
+				t1 += 1
+				t0 *= t1
+				t0 >>= 1
+				if res <u t0 then
+					a0 := res
+					a0 <<= 3
+					a0 += 1
+					invoke _isqrt32
+					res -= 1
+					res >>= 1
+					s_it = res
+					a1 = res
+					a2 = res
+					a2 += 1
+					a1 *= a2
+					a1 >>= 1
+					// fl = a1, fh = a1 + (s_it + 1)
+					a2 = a1
+					a2 += s_it
+					a2 += 1
+					a0 = s_ec
+					a3 = mem64[stack + frame.ft_v]
+					invoke ec.dec_update
+				else
+					t0 = res
+					a0 = mem64[stack + frame.ft_v]
+					a0 -= 1
+					a0 -= t0
+					a0 <<= 3
+					a0 += 1
+					invoke _isqrt32
+					a1 = s_qn
+					a1 += 1
+					a1 <<= 1
+					a1 -= res
+					a1 >>= 1
+					s_it = a1
+					// fs = qn + 1 - s_it, fl = ft - (fs * (fs + 1) >> 1)
+					t0 = s_qn
+					t0 += 1
+					t0 -= s_it
+					t1 = t0
+					t1 += 1
+					t1 *= t0
+					t1 >>= 1
+					a1 = mem64[stack + frame.ft_v]
+					a1 -= t1
+					a2 = a1
+					a2 += t0
+					a0 = s_ec
+					a3 = mem64[stack + frame.ft_v]
+					invoke ec.dec_update
+				end
+
+				.ct_scale_itheta:
+				// itheta = (s_it * 16384) / s_qn
+				a0 = s_it
+				a0 <<= 14
+				a1 = s_qn
+				invoke _udiv64
+				s_it = res
+			else
+				// qn == 1
+				t0 = mem64[stack + frame.st_v]
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.b_v]
+					t1 = mem64[s_td + _ThetaDesc.rem_bits]
+					if t0 >s 16 then
+						if t1 >s 16 then
+							a0 = s_ec
+							a1 = 2
+							invoke ec.dec_bit_logp
+							mem32[s_td + _ThetaDesc.inv] = res:32
+						end
+					end
+				end
+				s_it = 0
+			end
+
+			// qalloc = ec.tell_frac(ec) - s_tell
+			a0 = s_ec
+			invoke ec.tell_frac
+			res -= s_tell
+			mem32[s_td + _ThetaDesc.qalloc] = res:32
+			t0 = mem64[s_td + _ThetaDesc.rem_bits]
+			t0 -= res
+			mem64[s_td + _ThetaDesc.rem_bits] = t0
+
+			mem32[s_td + _ThetaDesc.itheta] = s_it:32
+
+			// imid = bitexact_cos(itheta), iside = bitexact_cos(16384 - itheta)
+			a0 = s_it
+			invoke _bitexact_cos
+			mem32[s_td + _ThetaDesc.imid] = res:32
+			mem64[stack + frame.fl_v] = res
+
+			movi @a0, 16384
+			a0 -= s_it
+			invoke _bitexact_cos
+			mem32[s_td + _ThetaDesc.iside] = res:32
+			mem64[stack + frame.fs_v] = res
+
+			// delta = ((N - 1) * bitexact_log2tan(iside, imid)) >>s 8  (for 0 < itheta < 16384)
+			if s_it == 0 then
+				movi @t0, -16384
+				mem32[s_td + _ThetaDesc.delta] = t0:32
+			else
+				movi @t1, 16384
+				if s_it == t1 then
+					movi @t0, 16384
+					mem32[s_td + _ThetaDesc.delta] = t0:32
+				else
+					a0 = mem64[stack + frame.fs_v]
+					a1 = mem64[stack + frame.fl_v]
+					invoke _bitexact_log2tan
+					t0 = mem64[stack + frame.n_v]
+					t0 -= 1
+					res *= t0
+					res += 128
+					if_arch aarch64
+						asr @res, @res, #8
+					elseif_arch x86_64
+						sar @res, 8
+					end
+					mem32[s_td + _ThetaDesc.delta] = res:32
+				end
+			end
+		end
+		ret
+	end
+
+// _decode_pvq_leaf(dec: *CeltDecoder, ec_ptr: *EcDec, ctx: *u8, call_desc: *_BandCall)
+// RFC 6716 §4.3.4.2 exact PVQ leaf: dynamic CWRS U_N (no K=64 cap), exact Q3 bits2pulses,
+// remaining_bits clamp, cwrsi unpack, gain-scaled L2 normalization, collapse mask, and exp_rotation.
 _decode_pvq_leaf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1803,144 +4129,223 @@ _decode_pvq_leaf:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_dec @ abi.s0, s_u @ abi.s1, s_y @ abi.s2, s_i @ abi.s3, s_k @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ec_p: u64, dst_p: u64, n_bins: u64, b_q3: u64, max_v: u64, best_k: u64, v_tot: u64, idx_v: u64, sum_sq: u64, inv_n: u64, m_val: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ec_p: u64, ctx_p: u64, call_p: u64, dst_p: u64, n_bins: u64, b_q3: u64, b_blk: u64, gain_v: u64, k_bnd: u64, best_q: u64, max_q: u64, lo_q: u64, lo_b: u64, hi_b: u64, best_k: u64, v_tot: u64, idx_v: u64, sum_sq: u64, inv_n: u64, m_val: u64, cm_v: u64, q_bits: u64[41]), align 16
 			s_dec = a0
 			mem64[stack + frame.ec_p] = a1
-			mem64[stack + frame.dst_p] = a2
+			mem64[stack + frame.ctx_p] = a2
+			mem64[stack + frame.call_p] = a3
 
-			t0 = a3
-			t0 >>= 32
+			t0 = mem64[a3 + _BandCall.dst_p]
+			mem64[stack + frame.dst_p] = t0
+			t0 = mem32[a3 + _BandCall.n_bins]
 			mem64[stack + frame.n_bins] = t0
-			t1:32 = a3:32
+			t1 = mem32[a3 + _BandCall.b_q3]
+			t1 = sext32(t1)
 			mem64[stack + frame.b_q3] = t1
+			t0 = mem32[a3 + _BandCall.b_blocks]
+			mem64[stack + frame.b_blk] = t0
+			t0 = mem64[a3 + _BandCall.gain]
+			mem64[stack + frame.gain_v] = t0
+			t0 = 0
+			mem32[a3 + _BandCall.cm] = t0:32
 
+			t0 = mem64[stack + frame.n_bins]
 			if t0 == 0 then
 				goto .pvq_leaf_done
 			end
 
-			// If b_q3 < 8 (< 1 bit), anti-collapse noise fill
-			if t1 <u 8 then
-				a0 = s_dec
-				a1 = mem64[stack + frame.dst_p]
-				a2 = mem64[stack + frame.n_bins]
-				invoke _noise_fill_unit
-				goto .pvq_leaf_done
-			end
-
-			// Special case N == 1: just 1 sign bit -> +1.0 or -1.0
+			// Special case N == 1: 1 sign bit if b_q3 >= 8 && rem_bits >= 8
 			if t0 == 1 then
-				a0 = mem64[stack + frame.ec_p]
-				a1 = 2
-				invoke ec.dec_uint
-				movi @t0, _F64_ONE
-				if res ~= 0 then
-					a0 = t0
-					invoke fb.neg
-					t0 = res
+				t1 = mem64[stack + frame.b_q3]
+				a0 = mem64[stack + frame.ctx_p]
+				a1 = mem64[a0 + _CTX_REM_BITS_Q3]
+				if t1 >=s 8 then
+					if a1 >=s 8 then
+						a1 -= 8
+						mem64[a0 + _CTX_REM_BITS_Q3] = a1
+						a0 = mem64[stack + frame.ec_p]
+						a1 = 2
+						invoke ec.dec_uint
+						t0 = mem64[stack + frame.gain_v]
+						if res ~= 0 then
+							a0 = t0
+							invoke fb.neg
+							t0 = res
+						end
+						t1 = mem64[stack + frame.dst_p]
+						mem64[t1] = t0
+						a0 = mem64[stack + frame.call_p]
+						t1 = 1
+						mem32[a0 + _BandCall.cm] = t1:32
+						goto .pvq_leaf_done
+					end
 				end
+				// Collapsed N==1: zero
+				t0 = 0
 				t1 = mem64[stack + frame.dst_p]
 				mem64[t1] = t0
 				goto .pvq_leaf_done
 			end
 
-			// Set up scratch pointers: s_u = _OFF_CWRS_U, s_y = _OFF_TMP_Y
+			// If b_q3 <= 0: collapsed band -> noise fill scaled by gain
+			t1 = mem64[stack + frame.b_q3]
+			if t1 <=s 0 then
+				goto .pvq_leaf_collapse
+			end
+
+			// Set up scratch pointers: s_u = _OFF_CWRS_U_BIG, s_y = _OFF_TMP_Y
 			t0 = mem64[s_dec + CeltDecoder.scratch]
-			movi @t1, _OFF_CWRS_U
+			movi @t1, _OFF_CWRS_U_BIG
 			s_u = t0
 			s_u += t1
 			movi @t1, _OFF_TMP_Y
 			s_y = t0
 			s_y += t1
 
-			// max_v = 1 << min(b_q3 >> 3, 30)
-			t0 = mem64[stack + frame.b_q3]
-			t0 >>= 3
-			if t0 >u 30 then
-				t0 = 30
-			end
-			a0 = 1
-			a1 = t0
-			invoke _shl64
-			mem64[stack + frame.max_v] = res
-
-			// Build U_N[0.._MAX_PVQ_K+1] for dimension N (capped at _CWRS_CAP)
-			t0 = 0
-			mem64[s_u] = t0
-			t0 = 1
-			s_i = 1
-			while s_i <=u _MAX_PVQ_K + 1 do
-				mem64[s_u + s_i * 8] = t0
-				s_i += 1
-			end
-
-			// Recurrence for n = 2..N
-			s_k = 2
-			.cwrs_build_n:
+			// Pick tight k_bound for N so CWRS row build is fast and supports K up to 128
 			t0 = mem64[stack + frame.n_bins]
-			if s_k >u t0 then
-				goto .cwrs_build_done
+			if t0 <=u 5 then
+				t1 = 128
+			elseif t0 <=u 7 then
+				t1 = 88
+			elseif t0 <=u 8 then
+				t1 = 40
+			elseif t0 <=u 16 then
+				t1 = 28
+			elseif t0 <=u 32 then
+				t1 = 14
+			else
+				t1 = 8
 			end
-			a0 = 0
-			// a0 = prev_diag
-			s_i = 1
-			while s_i <=u _MAX_PVQ_K + 1 do
-				t0 = mem64[s_u + s_i * 8]
-				a3 = s_i
-				a3 -= 1
-				t1 = mem64[s_u + a3 * 8]
-				a1 = t0
-				a1 += t1
-				a1 += a0
-				movi @a2, _CWRS_CAP
-				if a1 >u a2 then
-					a1 = a2
-				end
-				mem64[s_u + s_i * 8] = a1
-				a0 = t0
-				s_i += 1
-			end
-			s_k += 1
-			goto .cwrs_build_n
+			mem64[stack + frame.k_bnd] = t1
 
-			.cwrs_build_done:
-			// Find largest best_k in 1.._MAX_PVQ_K with U[k] + U[k+1] <= max_v
+			a0 = s_u
+			a1 = t0
+			a2 = t1
+			invoke _cwrs_build_row
+
+			// Populate q_bits[1..max_q] = cache[q] = _cwrs_log2_frac_m1(U[K] + U[K+1])
 			t0 = 0
-			mem64[stack + frame.best_k] = t0
-			mem64[stack + frame.v_tot] = t0
+			mem64[stack + frame.q_bits] = t0
+			mem64[stack + frame.max_q] = t0
 			s_i = 1
-			while s_i <=u _MAX_PVQ_K do
-				t0 = mem64[s_u + s_i * 8]
-				a3 = s_i
-				a3 += 1
-				t1 = mem64[s_u + a3 * 8]
-				t0 += t1
-				a0 = mem64[stack + frame.max_v]
-				if t0 <=u a0 then
-					mem64[stack + frame.best_k] = s_i
-					mem64[stack + frame.v_tot] = t0
-				else
-					goto .cwrs_k_found
-				end
-				s_i += 1
+			.pvq_qb_loop:
+			if s_i >u 40 then
+				goto .pvq_qb_done
+			end
+			a0 = s_i
+			invoke _get_pulses
+			t0 = mem64[stack + frame.k_bnd]
+			if res >u t0 then
+				goto .pvq_qb_done
+			end
+			t0 = mem64[s_u + res * 8]
+			a1 = res
+			a1 += 1
+			t1 = mem64[s_u + a1 * 8]
+			t0 += t1
+			a2 = 1
+			a2 <<= 32
+			if t0 >=u a2 then
+				goto .pvq_qb_done
+			end
+			a0 = t0
+			invoke _cwrs_log2_frac_m1
+			addr_stack @t0, frame.q_bits
+			mem64[t0 + s_i * 8] = res
+			mem64[stack + frame.max_q] = s_i
+			s_i += 1
+			goto .pvq_qb_loop
+			.pvq_qb_done:
+
+			t0 = mem64[stack + frame.max_q]
+			if t0 == 0 then
+				goto .pvq_leaf_collapse
 			end
 
-			.cwrs_k_found:
-			t0 = mem64[stack + frame.best_k]
-			if t0 == 0 then
-				a0 = s_dec
-				a1 = mem64[stack + frame.dst_p]
-				a2 = mem64[stack + frame.n_bins]
-				invoke _noise_fill_unit
-				goto .pvq_leaf_done
+			// Exact RFC 6716 bits2pulses(N, b_q3):
+			// bits_m1 = b_q3 - 1; find lo, hi with cache[lo] < bits_m1 <= cache[hi]
+			t1 = mem64[stack + frame.b_q3]
+			t1 -= 1
+			// s_k = lo = 0, s_i = hi = max_q
+			s_k = 0
+			s_i = t0
+			addr_stack @a2, frame.q_bits
+			a0 = 0
+			while a0 <u 6 do
+				a1 = s_k
+				a1 += s_i
+				a1 += 1
+				a1 >>= 1
+				a3 = mem64[a2 + a1 * 8]
+				if a3 >=s t1 then
+					s_i = a1
+				else
+					s_k = a1
+				end
+				a0 += 1
 			end
+			// Tie-break: if bits_m1 - (lo == 0 ? -1 : cache[lo]) <= cache[hi] - bits_m1: best_q = lo else hi
+			if s_k == 0 then
+				a0 = -1
+			else
+				a0 = mem64[a2 + s_k * 8]
+			end
+			a1 = t1
+			a1 -= a0
+			a3 = mem64[a2 + s_i * 8]
+			a3 -= t1
+			if a1 >s a3 then
+				s_k = s_i
+			end
+			// s_k = q in 0..max_q
+
+			// Exact remaining_bits clamp: while remaining_bits < 0 && q > 0: q--
+			a0 = mem64[stack + frame.ctx_p]
+			t0 = mem64[a0 + _CTX_REM_BITS_Q3]
+			.pvq_rem_loop:
+			if s_k == 0 then
+				t1 = 0
+				goto .pvq_rem_done
+			end
+			addr_stack @a2, frame.q_bits
+			t1 = mem64[a2 + s_k * 8]
+			t1 += 1
+			// t1 = curr_bits = pulses2bits(N, s_k)
+			a1 = t0
+			a1 -= t1
+			if a1 <s 0 then
+				s_k -= 1
+				goto .pvq_rem_loop
+			end
+			t0 = a1
+			.pvq_rem_done:
+			a0 = mem64[stack + frame.ctx_p]
+			mem64[a0 + _CTX_REM_BITS_Q3] = t0
+
+			if s_k == 0 then
+				goto .pvq_leaf_collapse
+			end
+
+			// K = _get_pulses(s_k)
+			a0 = s_k
+			invoke _get_pulses
+			mem64[stack + frame.best_k] = res
+			t0 = mem64[s_u + res * 8]
+			a1 = res
+			a1 += 1
+			t1 = mem64[s_u + a1 * 8]
+			t0 += t1
+			mem64[stack + frame.v_tot] = t0
 
 			// Decode PVQ index idx = ec.dec_uint(ec, v_tot)
 			a0 = mem64[stack + frame.ec_p]
-			a1 = mem64[stack + frame.v_tot]
+			a1 = t0
 			invoke ec.dec_uint
 			mem64[stack + frame.idx_v] = res
 
-			// Unpack cwrsi(N, best_k, idx_v, s_y)
+			// Unpack exact RFC 6716 cwrsi(N, best_k, idx_v, s_y)
+			// Using U(m, *) directly: 0..U(m,k)-1 => y>0, U(m,k)..U(m,k+1)-1 => y==0, U(m,k+1)..V(m,k)-1 => y<0
 			s_k = mem64[stack + frame.best_k]
 			s_i = 0
 			.cwrsi_loop:
@@ -1957,75 +4362,55 @@ _decode_pvq_leaf:
 				goto .cwrsi_loop
 			end
 
-			// Step U down from n to n-1 in-place for k = 1..s_k+1
-			a0 = 0
-			// prev_n
-			a1 = 0
-			// prev_nm1
-			a2 = 1
+			// p = U(m, s_k + 1) BEFORE stepping U down to row m - 1
 			a3 = s_k
 			a3 += 1
-			while a2 <=u a3 do
-				t0 = mem64[s_u + a2 * 8]
-				t1 = t0
-				t1 -= a0
-				t1 -= a1
-				mem64[s_u + a2 * 8] = t1
-				a0 = t0
-				a1 = t1
-				a2 += 1
-			end
-
-			// v0 = U[s_k] + U[s_k + 1]
-			t0 = mem64[s_u + s_k * 8]
-			a3 = s_k
-			a3 += 1
-			t1 = mem64[s_u + a3 * 8]
-			t0 += t1
+			t0 = mem64[s_u + a3 * 8]
 			a0 = mem64[stack + frame.idx_v]
-			if a0 <u t0 then
-				t1 = 0
-				mem32[s_y + s_i * 4] = t1:32
-			else
+			// a1 = sign (0 => +, 1 => -)
+			a1 = 0
+			if a0 >=u t0 then
 				a0 -= t0
-				mem64[stack + frame.idx_v] = a0
-				t0 = 1
-				mem64[stack + frame.m_val] = t0
-				.cwrsi_m_loop:
-				t0 = mem64[stack + frame.m_val]
-				if t0 >u s_k then
-					t1 = 0
-					mem32[s_y + s_i * 4] = t1:32
-					goto .cwrsi_m_done
+				a1 = 1
+			end
+			// Find largest k_rem <= s_k with U(m, k_rem) <= a0
+			t1 = s_k
+			.cwrsi_find_k:
+			a2 = mem64[s_u + t1 * 8]
+			if a2 >u a0 then
+				t1 -= 1
+				goto .cwrsi_find_k
+			end
+			a0 -= a2
+			mem64[stack + frame.idx_v] = a0
+			// val = s_k - t1; if sign != 0: val = -val
+			a2 = s_k
+			a2 -= t1
+			if a1 ~= 0 then
+				a0 = 0
+				a0 -= a2
+				a2 = a0
+			end
+			mem32[s_y + s_i * 4] = a2:32
+			s_k = t1
+
+			// Step U down from row m to row m - 1 in-place for r = 1..s_k+1
+			if s_k >u 0 then
+				a0 = 0
+				a1 = 0
+				a2 = 1
+				a3 = s_k
+				a3 += 1
+				while a2 <=u a3 do
+					t0 = mem64[s_u + a2 * 8]
+					t1 = t0
+					t1 -= a0
+					t1 -= a1
+					mem64[s_u + a2 * 8] = t1
+					a0 = t0
+					a1 = t1
+					a2 += 1
 				end
-				// v = U[s_k - m] + U[s_k - m + 1]
-				t1 = s_k
-				t1 -= t0
-				a1 = mem64[s_u + t1 * 8]
-				t1 += 1
-				a2 = mem64[s_u + t1 * 8]
-				a1 += a2
-				a0 = mem64[stack + frame.idx_v]
-				if a0 <u a1 then
-					mem32[s_y + s_i * 4] = t0:32
-					s_k -= t0
-					goto .cwrsi_m_done
-				end
-				a0 -= a1
-				if a0 <u a1 then
-					mem64[stack + frame.idx_v] = a0
-					a2 = 0
-					a2 -= t0
-					mem32[s_y + s_i * 4] = a2:32
-					s_k -= t0
-					goto .cwrsi_m_done
-				end
-				a0 -= a1
-				mem64[stack + frame.idx_v] = a0
-				t0 += 1
-				mem64[stack + frame.m_val] = t0
-				goto .cwrsi_m_loop
-				.cwrsi_m_done:
 			end
 
 			s_i += 1
@@ -2048,9 +4433,10 @@ _decode_pvq_leaf:
 				end
 			end
 
-			// Convert y[0..N-1] to f64 and L2-normalize to unit norm
+			// Convert y[0..N-1] to f64, compute sum_sq and collapse mask cm
 			t0 = 0
 			mem64[stack + frame.sum_sq] = t0
+			mem64[stack + frame.cm_v] = t0
 			s_i = 0
 			.pvq_norm1:
 			t0 = mem64[stack + frame.n_bins]
@@ -2059,6 +4445,33 @@ _decode_pvq_leaf:
 			end
 			a0 = mem32[s_y + s_i * 4]
 			a0 = sext32(a0)
+			if a0 ~= 0 then
+				// Mark collapse bit for block (s_i * b_blk / n_bins)
+				a1 = mem64[stack + frame.b_blk]
+				if a1 <=u 1 then
+					t1 = 1
+				else
+					// blk = s_i / (n_bins / b_blk)
+					mem64[stack + frame.m_val] = a0
+					a0 = mem64[stack + frame.n_bins]
+					invoke _udiv64
+					if res >u 0 then
+						a1 := res
+						a0 = s_i
+						invoke _udiv64
+						a1 := res
+						a0 = 1
+						invoke _shl64
+						t1 = res
+					else
+						t1 = 1
+					end
+					a0 = mem64[stack + frame.m_val]
+				end
+				t0 = mem64[stack + frame.cm_v]
+				t0 |= t1
+				mem64[stack + frame.cm_v] = t0
+			end
 			invoke fb.from_i64
 			t0 = mem64[stack + frame.dst_p]
 			mem64[t0 + s_i * 8] = res
@@ -2077,14 +4490,14 @@ _decode_pvq_leaf:
 			invoke fb.sqrt
 			if res ~= 0 then
 				a1 := res
-				movi @a0, _F64_ONE
+				a0 = mem64[stack + frame.gain_v]
 				invoke fb.div
 				mem64[stack + frame.inv_n] = res
 				s_i = 0
 				.pvq_norm2:
 				t0 = mem64[stack + frame.n_bins]
 				if s_i >=u t0 then
-					goto .pvq_leaf_done
+					goto .pvq_after_norm
 				end
 				t0 = mem64[stack + frame.dst_p]
 				a0 = mem64[t0 + s_i * 8]
@@ -2096,136 +4509,1098 @@ _decode_pvq_leaf:
 				goto .pvq_norm2
 			end
 
+			.pvq_after_norm:
+			// Apply RFC 6716 §4.3.4.4 exp_rotation (spreading)
+			a0 = mem64[stack + frame.dst_p]
+			a1 = mem64[stack + frame.n_bins]
+			a2 = mem64[stack + frame.b_blk]
+			a3 = mem64[stack + frame.best_k]
+			a3 <<= 32
+			t0 = mem64[stack + frame.ctx_p]
+			t0 = mem32[t0 + _CTX_SPREAD]
+			a3 |= t0
+			invoke _exp_rotation
+
+			t0 = mem64[stack + frame.cm_v]
+			a0 = mem64[stack + frame.call_p]
+			mem32[a0 + _BandCall.cm] = t0:32
+			goto .pvq_leaf_done
+
+			.pvq_leaf_collapse:
+			// Exact RFC 6716 §4.3.4.2 zero-pulse fill:
+			// cm_mask = (1 << B) - 1; fill &= cm_mask;
+			a0 = 1
+			a1 = mem64[stack + frame.b_blk]
+			invoke _shl64
+			res -= 1
+			t1 = res
+			mem64[stack + frame.cm_v] = t1
+			a0 = mem64[stack + frame.call_p]
+			t0 = mem32[a0 + _BandCall.fill]
+			t0 &= t1
+			if t0 == 0 then
+				// fill == 0: clear X[0..N-1], cm = 0
+				mem32[a0 + _BandCall.cm] = t0:32
+				t1 = mem64[stack + frame.dst_p]
+				a1 = mem64[stack + frame.n_bins]
+				s_i = 0
+				while s_i <u a1 do
+					mem64[t1 + s_i * 8] = t0
+					s_i += 1
+				end
+				goto .pvq_leaf_done
+			end
+
+			t1 = mem64[a0 + _BandCall.lowband_p]
+			if t1 == 0 then
+				// Noise fill (lowband == NULL): cm = cm_mask
+				t0 = mem64[stack + frame.cm_v]
+				mem32[a0 + _BandCall.cm] = t0:32
+				a0 = s_dec
+				a1 = mem64[stack + frame.dst_p]
+				a2 = mem64[stack + frame.n_bins]
+				invoke _noise_fill_unit
+				s_i = 0
+				.pvq_col_scale:
+				t0 = mem64[stack + frame.n_bins]
+				if s_i >=u t0 then
+					goto .pvq_leaf_done
+				end
+				t0 = mem64[stack + frame.dst_p]
+				a0 = mem64[t0 + s_i * 8]
+				a1 = mem64[stack + frame.gain_v]
+				invoke fb.mul
+				t0 = mem64[stack + frame.dst_p]
+				mem64[t0 + s_i * 8] = res
+				s_i += 1
+				goto .pvq_col_scale
+			end
+
+			// Folded spectrum (lowband != NULL): X[j] = lowband[j] ± (1/256), cm = fill, renormalize to gain
+			mem32[a0 + _BandCall.cm] = t0:32
+			t0 = 0
+			mem64[stack + frame.sum_sq] = t0
+			s_i = 0
+			.pvq_fold_loop:
+			t0 = mem64[stack + frame.n_bins]
+			if s_i >=u t0 then
+				goto .pvq_fold_norm
+			end
+			a0 = s_dec
+			invoke _rng_next
+			movi @a1, 0x3F70000000000000
+			t0 = res
+			t0 &= 0x8000
+			if t0 == 0 then
+				movi @a1, 0xBF70000000000000
+			end
+			t0 = mem64[stack + frame.call_p]
+			t0 = mem64[t0 + _BandCall.lowband_p]
+			a0 = mem64[t0 + s_i * 8]
+			invoke fb.add
+			t0 = mem64[stack + frame.dst_p]
+			mem64[t0 + s_i * 8] = res
+			a0 := res
+			a1 = res
+			invoke fb.mul
+			a1 := res
+			a0 = mem64[stack + frame.sum_sq]
+			invoke fb.add
+			mem64[stack + frame.sum_sq] = res
+			s_i += 1
+			goto .pvq_fold_loop
+
+			.pvq_fold_norm:
+			a0 = mem64[stack + frame.sum_sq]
+			invoke fb.sqrt
+			if res ~= 0 then
+				a1 := res
+				a0 = mem64[stack + frame.gain_v]
+				invoke fb.div
+				mem64[stack + frame.inv_n] = res
+				s_i = 0
+				.pvq_fold_n2:
+				t0 = mem64[stack + frame.n_bins]
+				if s_i >=u t0 then
+					goto .pvq_leaf_done
+				end
+				t0 = mem64[stack + frame.dst_p]
+				a0 = mem64[t0 + s_i * 8]
+				a1 = mem64[stack + frame.inv_n]
+				invoke fb.mul
+				t0 = mem64[stack + frame.dst_p]
+				mem64[t0 + s_i * 8] = res
+				s_i += 1
+				goto .pvq_fold_n2
+			end
+
 			.pvq_leaf_done:
 		end
 		ret
 	end
 
-// _decode_pvq_band(dec: *CeltDecoder, ec_ptr: *EcDec, dst_f64: *u64, packed_nb: u64)
-// Supports 1-level band splitting for large N (>= 8) and large b_q3 (> 200),
-// decoding split angle itheta via dec_uint and combining halves with cos/sin.
+// _decode_pvq_band(dec: *CeltDecoder, ec_ptr: *EcDec, ctx: *u8, call_desc: *_BandCall)
+// RFC 6716 §4.3.4.1 exact iterative quant_partition + TF resolution (haar1 / hadamard_deinterleave).
 _decode_pvq_band:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let s_dec @ abi.s0, s_ec @ abi.s1, s_dst @ abi.s2, s_i @ abi.s3, s_half @ abi.s4
+		let s_dec @ abi.s0, s_ec @ abi.s1, s_ctx @ abi.s2, s_sp @ abi.s3, s_fp @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_bins: u64, b_q3: u64, g_l: u64, g_r: u64, b_l: u64, b_r: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(call_p: u64, orig_dst: u64, orig_n: u64, orig_b0: u64, cur_b: u64, n_b: u64, band_i: u64, recomb: u64, tdiv: u64, long_b: u64, max_bm1: u64, ret_cm: u64, k_bnd: u64, u_ptr: u64, qi: u64, v_last: u64, lb_p: u64, lbo_p: u64, fill_v: u64, td: _ThetaDesc, lcall: _BandCall, pstack: _PartFrame[6]), align 16
 			s_dec = a0
 			s_ec = a1
-			s_dst = a2
-			t0 = a3
-			t0 >>= 32
-			mem64[stack + frame.n_bins] = t0
-			t1:32 = a3:32
-			mem64[stack + frame.b_q3] = t1
+			s_ctx = a2
+			mem64[stack + frame.call_p] = a3
 
-			// Split when N >= 8, N even, and b_q3 > 200
-			a0 = t0
-			a0 &= 1
-			if t0 >=u 8 then
-				if a0 == 0 then
-					if t1 >u 200 then
-						// Decode split angle itheta in [0..16] via dec_uint(17)
-						a0 = s_ec
-						a1 = 17
-						invoke ec.dec_uint
-						// theta = (pi/2) * (itheta / 16.0)
-						a0 := res
-						invoke fb.from_i64
-						a0 := res
-						movi @a1, _F64_INV_16
-						invoke fb.mul
-						a0 := res
-						movi @a1, _F64_HALF_PI
-						invoke fb.mul
-						s_half = res
-						a0 = s_half
-						invoke fb.cos
-						mem64[stack + frame.g_l] = res
-						a0 = s_half
-						invoke fb.sin
-						mem64[stack + frame.g_r] = res
+			t0 = mem64[a3 + _BandCall.dst_p]
+			mem64[stack + frame.orig_dst] = t0
+			t0 = mem32[a3 + _BandCall.n_bins]
+			mem64[stack + frame.orig_n] = t0
+			t0 = mem64[a3 + _BandCall.lowband_p]
+			mem64[stack + frame.lb_p] = t0
+			t0 = mem64[a3 + _BandCall.lowband_out_p]
+			mem64[stack + frame.lbo_p] = t0
+			t0 = mem32[a3 + _BandCall.fill]
+			mem64[stack + frame.fill_v] = t0
+			t0 = mem32[a3 + _BandCall.b_blocks]
+			if t0 == 0 then
+				t0 = 1
+			end
+			mem64[stack + frame.orig_b0] = t0
+			mem64[stack + frame.cur_b] = t0
+			if t0 == 1 then
+				t1 = 1
+			else
+				t1 = 0
+			end
+			mem64[stack + frame.long_b] = t1
+			t0 = mem32[a3 + _BandCall.band_i]
+			mem64[stack + frame.band_i] = t0
 
-						// Split remaining bits (subtract ~32 Q3 for itheta)
-						t0 = mem64[stack + frame.b_q3]
-						if t0 >u 32 then
-							t0 -= 32
-						else
-							t0 = 0
-						end
-						t1 = t0
-						t1 >>= 1
-						mem64[stack + frame.b_l] = t1
-						t0 -= t1
-						mem64[stack + frame.b_r] = t0
+			// N_B = orig_n / orig_b0
+			a0 = mem64[stack + frame.orig_n]
+			a1 = mem64[stack + frame.orig_b0]
+			invoke _udiv64
+			mem64[stack + frame.n_b] = res
 
-						s_half = mem64[stack + frame.n_bins]
-						s_half >>= 1
+			// TF resolution adjustment before quant_partition (and transform lowband in lowband_scratch)
+			t0 = 0
+			mem64[stack + frame.recomb] = t0
+			mem64[stack + frame.tdiv] = t0
+			a3 = mem64[stack + frame.call_p]
+			t0 = mem32[a3 + _BandCall.tf_chg]
+			t0 = sext32(t0)
 
-						// Left half
-						a0 = s_dec
-						a1 = s_ec
-						a2 = s_dst
-						a3 = s_half
-						a3 <<= 32
-						t0 = mem64[stack + frame.b_l]
-						a3 |= t0
-						invoke _decode_pvq_leaf
-
-						// Right half
-						a0 = s_dec
-						a1 = s_ec
-						a2 = s_half
-						a2 <<= 3
-						a2 += s_dst
-						a3 = s_half
-						a3 <<= 32
-						t0 = mem64[stack + frame.b_r]
-						a3 |= t0
-						invoke _decode_pvq_leaf
-
-						// Scale left by cos(theta), right by sin(theta)
-						s_i = 0
-						while s_i <u s_half do
-							a0 = mem64[s_dst + s_i * 8]
-							a1 = mem64[stack + frame.g_l]
-							invoke fb.mul
-							mem64[s_dst + s_i * 8] = res
-
-							t0 = s_i
-							t0 += s_half
-							a0 = mem64[s_dst + t0 * 8]
-							a1 = mem64[stack + frame.g_r]
-							invoke fb.mul
-							t0 = s_i
-							t0 += s_half
-							mem64[s_dst + t0 * 8] = res
-							s_i += 1
-						end
-						goto .pvq_band_done
+			// Copy lowband to lowband_scratch (_OFF_TIME + 10240) if lowband != 0 and (tf_chg != 0 || orig_b0 > 1)
+			t1 = mem64[stack + frame.lb_p]
+			if t1 ~= 0 then
+				a0 = mem64[stack + frame.orig_b0]
+				a1 = 0
+				if t0 ~= 0 then
+					a1 = 1
+				end
+				if a0 >u 1 then
+					a1 = 1
+				end
+				if a1 ~= 0 then
+					a0 = mem64[s_dec + CeltDecoder.scratch]
+					movi @a1, _OFF_TIME + 10240
+					a0 += a1
+					a2 = mem64[stack + frame.orig_n]
+					s_sp = 0
+					while s_sp <u a2 do
+						a1 = mem64[t1 + s_sp * 8]
+						mem64[a0 + s_sp * 8] = a1
+						s_sp += 1
 					end
+					mem64[stack + frame.lb_p] = a0
 				end
 			end
 
-			// Non-split leaf decode
+			if t0 >s 0 then
+				// recombine: haar1(lowband, N >> k, 1 << k), interleave fill, halve B, double N_B
+				mem64[stack + frame.qi] = t0
+				.pb_recomb_loop:
+				t0 = mem64[stack + frame.qi]
+				if t0 <=s 0 then
+					goto .pb_tf_ready
+				end
+				t1 = mem64[stack + frame.cur_b]
+				if t1 <=u 1 then
+					goto .pb_tf_ready
+				end
+				// if lb_p != 0: haar1(lb_p, orig_n >> recomb, 1 << recomb)
+				a0 = mem64[stack + frame.lb_p]
+				if a0 ~= 0 then
+					a0 = mem64[stack + frame.orig_n]
+					a1 = mem64[stack + frame.recomb]
+					invoke _shr64
+					mem64[stack + frame.v_last] = res
+					a0 = 1
+					a1 = mem64[stack + frame.recomb]
+					invoke _shl64
+					a2 := res
+					a1 = mem64[stack + frame.v_last]
+					a0 = mem64[stack + frame.lb_p]
+					invoke _haar1
+				end
+				// fill = bit_interleave_table[fill & 0xF] | (bit_interleave_table[fill >> 4] << 2)
+				t0 = mem64[stack + frame.fill_v]
+				t1 = t0
+				t1 &= 15
+				addr.near @a0, _bit_interleave_table
+				a1 = mem8[a0 + t1]
+				t0 >>= 4
+				t0 &= 15
+				a2 = mem8[a0 + t0]
+				a2 <<= 2
+				a1 |= a2
+				mem64[stack + frame.fill_v] = a1
+
+				t1 = mem64[stack + frame.cur_b]
+				t1 >>= 1
+				mem64[stack + frame.cur_b] = t1
+				a0 = mem64[stack + frame.n_b]
+				a0 <<= 1
+				mem64[stack + frame.n_b] = a0
+				a1 = mem64[stack + frame.recomb]
+				a1 += 1
+				mem64[stack + frame.recomb] = a1
+				t0 = mem64[stack + frame.qi]
+				t0 -= 1
+				mem64[stack + frame.qi] = t0
+				goto .pb_recomb_loop
+			elseif t0 <s 0 then
+				// time_divide: haar1(lowband, N_B, B), fill |= fill << B, double B, halve N_B
+				t1 = 0
+				t1 -= t0
+				mem64[stack + frame.qi] = t1
+				.pb_tdiv_loop:
+				t0 = mem64[stack + frame.qi]
+				if t0 <=s 0 then
+					goto .pb_tf_ready
+				end
+				a0 = mem64[stack + frame.n_b]
+				a1 = a0
+				a1 &= 1
+				if a1 ~= 0 then
+					goto .pb_tf_ready
+				end
+				a0 = mem64[stack + frame.lb_p]
+				if a0 ~= 0 then
+					a1 = mem64[stack + frame.n_b]
+					a2 = mem64[stack + frame.cur_b]
+					invoke _haar1
+				end
+				a0 = mem64[stack + frame.fill_v]
+				a1 = mem64[stack + frame.cur_b]
+				invoke _shl64
+				t1 = mem64[stack + frame.fill_v]
+				t1 |= res
+				mem64[stack + frame.fill_v] = t1
+
+				t1 = mem64[stack + frame.cur_b]
+				t1 <<= 1
+				mem64[stack + frame.cur_b] = t1
+				a0 = mem64[stack + frame.n_b]
+				a0 >>= 1
+				mem64[stack + frame.n_b] = a0
+				a1 = mem64[stack + frame.tdiv]
+				a1 += 1
+				mem64[stack + frame.tdiv] = a1
+				t0 = mem64[stack + frame.qi]
+				t0 -= 1
+				mem64[stack + frame.qi] = t0
+				goto .pb_tdiv_loop
+			end
+
+			.pb_tf_ready:
+			// If cur_b > 1 && lb_p != 0: deinterleave_hadamard(lb_p, n_b >> recomb, cur_b << recomb, long_b | 2)
+			t0 = mem64[stack + frame.cur_b]
+			if t0 >u 1 then
+				t1 = mem64[stack + frame.lb_p]
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.n_b]
+					a1 = mem64[stack + frame.recomb]
+					invoke _shr64
+					mem64[stack + frame.qi] = res
+					a0 = mem64[stack + frame.cur_b]
+					a1 = mem64[stack + frame.recomb]
+					invoke _shl64
+					a3 := res
+					a3 <<= 32
+					t1 = mem64[stack + frame.long_b]
+					t1 |= 2
+					a3 |= t1
+					a2 = mem64[stack + frame.qi]
+					a1 = mem64[stack + frame.lb_p]
+					a0 = mem64[s_dec + CeltDecoder.scratch]
+					invoke _hadamard_deinterleave
+				end
+			end
+
+			// Push root frame onto pstack[0]
+			s_sp = 0
+			addr_stack @s_fp, frame.pstack
+			a3 = mem64[stack + frame.call_p]
+			t0 = mem64[a3 + _BandCall.dst_p]
+			mem64[s_fp + _PartFrame.dst_p] = t0
+			t0 = mem64[a3 + _BandCall.gain]
+			mem64[s_fp + _PartFrame.gain] = t0
+			t0 = mem64[stack + frame.lb_p]
+			mem64[s_fp + _PartFrame.lowband_p] = t0
+			t0 = mem64[stack + frame.fill_v]
+			mem32[s_fp + _PartFrame.fill] = t0:32
+			t0 = mem32[a3 + _BandCall.n_bins]
+			mem32[s_fp + _PartFrame.n_bins] = t0:32
+			t0 = mem32[a3 + _BandCall.b_q3]
+			mem32[s_fp + _PartFrame.b_q3] = t0:32
+			t0 = mem64[stack + frame.cur_b]
+			mem32[s_fp + _PartFrame.b_blocks] = t0:32
+			mem32[s_fp + _PartFrame.b0_blocks] = t0:32
+			t0 = mem32[a3 + _BandCall.lm]
+			mem32[s_fp + _PartFrame.lm] = t0:32
+			t0 = 0
+			mem32[s_fp + _PartFrame.state] = t0:32
+			mem32[s_fp + _PartFrame.cm_left] = t0:32
+			mem64[stack + frame.ret_cm] = t0
+
+			// Iterative quant_partition loop
+			.pb_loop:
+			// Compute s_fp = &pstack[s_sp]
+			t0 = s_sp
+			t1 = _PartFrame.SIZE
+			t0 *= t1
+			addr_stack @s_fp, frame.pstack
+			s_fp += t0
+
+			t0 = mem32[s_fp + _PartFrame.state]
+			if t0 == 1 then
+				goto .pb_after_left
+			end
+			if t0 == 2 then
+				goto .pb_after_right
+			end
+
+			// state == 0: check split condition: LM != -1 && N > 2 && (N & 1) == 0 && b > max_bits_m1(N) + 12
+			t0 = mem32[s_fp + _PartFrame.lm]
+			t0 = sext32(t0)
+			if t0 <s 0 then
+				goto .pb_leaf
+			end
+			t0 = mem32[s_fp + _PartFrame.n_bins]
+			if t0 <=u 2 then
+				goto .pb_leaf
+			end
+			t1 = t0
+			t1 &= 1
+			if t1 ~= 0 then
+				goto .pb_leaf
+			end
+			t1 = mem32[s_fp + _PartFrame.b_q3]
+			t1 = sext32(t1)
+			if t1 <=s 180 then
+				goto .pb_leaf
+			end
+
+			// Compute exact max_bits_m1(N) via CWRS
+			a0 = mem64[s_dec + CeltDecoder.scratch]
+			movi @a1, _OFF_CWRS_U_BIG
+			a0 += a1
+			mem64[stack + frame.u_ptr] = a0
+			if t0 <=u 5 then
+				a2 = 128
+			elseif t0 <=u 7 then
+				a2 = 88
+			elseif t0 <=u 8 then
+				a2 = 40
+			elseif t0 <=u 16 then
+				a2 = 28
+			elseif t0 <=u 32 then
+				a2 = 14
+			else
+				a2 = 8
+			end
+			mem64[stack + frame.k_bnd] = a2
+			a1 = t0
+			invoke _cwrs_build_row
+
+			// Find v_last for largest valid q in 1..40
+			t0 = 1
+			mem64[stack + frame.v_last] = t0
+			mem64[stack + frame.qi] = t0
+			.pb_mb_loop:
+			t0 = mem64[stack + frame.qi]
+			if t0 >u 40 then
+				goto .pb_mb_done
+			end
+			a0 = t0
+			invoke _get_pulses
+			t1 = mem64[stack + frame.k_bnd]
+			if res >u t1 then
+				goto .pb_mb_done
+			end
+			a1 = res
+			a0 = mem64[stack + frame.u_ptr]
+			t0 = mem64[a0 + a1 * 8]
+			a1 += 1
+			t1 = mem64[a0 + a1 * 8]
+			t0 += t1
+			a2 = 1
+			a2 <<= 32
+			if t0 >=u a2 then
+				goto .pb_mb_done
+			end
+			mem64[stack + frame.v_last] = t0
+			t0 = mem64[stack + frame.qi]
+			t0 += 1
+			mem64[stack + frame.qi] = t0
+			goto .pb_mb_loop
+			.pb_mb_done:
+			a0 = mem64[stack + frame.v_last]
+			invoke _cwrs_log2_frac_m1
+			res += 12
+			t1 = mem32[s_fp + _PartFrame.b_q3]
+			t1 = sext32(t1)
+			if t1 <=s res then
+				goto .pb_leaf
+			end
+			if s_sp >=u 5 then
+				goto .pb_leaf
+			end
+
+			// ---- Split this partition! ----
+			// If B == 1: fill = (fill & 1) | (fill << 1)
+			t0 = mem32[s_fp + _PartFrame.b_blocks]
+			if t0 == 1 then
+				t1 = mem32[s_fp + _PartFrame.fill]
+				a0 = t1
+				a0 &= 1
+				t1 <<= 1
+				t1 |= a0
+				mem32[s_fp + _PartFrame.fill] = t1:32
+			end
+			addr_stack @a0, frame.td
+			mem64[a0 + _ThetaDesc.ec] = s_ec
+			t0 = mem32[s_fp + _PartFrame.n_bins]
+			t0 >>= 1
+			mem32[a0 + _ThetaDesc.n_bins] = t0:32
+			t0 = mem32[s_fp + _PartFrame.b_q3]
+			mem32[a0 + _ThetaDesc.b_q3] = t0:32
+			t0 = mem32[s_fp + _PartFrame.b_blocks]
+			mem32[a0 + _ThetaDesc.b_blocks] = t0:32
+			t0 = mem32[s_fp + _PartFrame.b0_blocks]
+			mem32[a0 + _ThetaDesc.b0_blocks] = t0:32
+			t0 = mem32[s_fp + _PartFrame.lm]
+			t0 = sext32(t0)
+			t0 -= 1
+			mem32[a0 + _ThetaDesc.lm] = t0:32
+			t0 = mem64[stack + frame.band_i]
+			mem32[a0 + _ThetaDesc.band_i] = t0:32
+			t0 = 0
+			mem32[a0 + _ThetaDesc.stereo] = t0:32
+			mem32[a0 + _ThetaDesc.intens] = t0:32
+			mem32[a0 + _ThetaDesc.fill] = t0:32
+			t0 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+			mem64[a0 + _ThetaDesc.rem_bits] = t0
+			invoke _compute_theta
+
+			// Update remaining_bits and b_q3 -= qalloc
+			addr_stack @a0, frame.td
+			t0 = mem64[a0 + _ThetaDesc.rem_bits]
+			mem64[s_ctx + _CTX_REM_BITS_Q3] = t0
+			t1 = mem32[a0 + _ThetaDesc.qalloc]
+			t1 = sext32(t1)
+			a1 = mem32[s_fp + _PartFrame.b_q3]
+			a1 = sext32(a1)
+			a1 -= t1
+			if a1 <s 0 then
+				a1 = 0
+			end
+			mem32[s_fp + _PartFrame.b_q3] = a1:32
+
+			t0 = mem32[a0 + _ThetaDesc.itheta]
+			mem32[s_fp + _PartFrame.itheta] = t0:32
+			t1 = mem32[a0 + _ThetaDesc.imid]
+			mem32[s_fp + _PartFrame.imid] = t1:32
+			t1 = mem32[a0 + _ThetaDesc.iside]
+			mem32[s_fp + _PartFrame.iside] = t1:32
+
+			// mbits = clamp((b - delta) >>s 1, 0, b), sbits = b - mbits
+			// RFC 6716 §4.3.4.1: forward/pre-echo masking delta bias when B0 > 1 && 0 < itheta < 16384
+			t1 = mem32[a0 + _ThetaDesc.delta]
+			t1 = sext32(t1)
+			a2 = mem32[s_fp + _PartFrame.b0_blocks]
+			if a2 >u 1 then
+				a3 = t0
+				a3 &= 0x3FFF
+				if a3 ~= 0 then
+					a3 = mem32[s_fp + _PartFrame.lm]
+					a3 = sext32(a3)
+					a3 -= 1
+					movi @a2, 8192
+					if t0 >u a2 then
+						mem64[stack + frame.qi] = t1
+						mem64[stack + frame.v_last] = a1
+						a0 = t1
+						a1 = 4
+						a1 -= a3
+						invoke _shr64
+						t1 = mem64[stack + frame.qi]
+						t1 -= res
+						a1 = mem64[stack + frame.v_last]
+					else
+						mem64[stack + frame.qi] = t1
+						mem64[stack + frame.v_last] = a1
+						a0 = mem32[s_fp + _PartFrame.n_bins]
+						a0 >>= 1
+						a0 <<= 3
+						a1 = 5
+						a1 -= a3
+						invoke _shr64
+						t1 = mem64[stack + frame.qi]
+						t1 += res
+						if t1 >s 0 then
+							t1 = 0
+						end
+						a1 = mem64[stack + frame.v_last]
+					end
+					t0 = mem32[s_fp + _PartFrame.itheta]
+				end
+			end
+			a2 = a1
+			a2 -= t1
+			if_arch aarch64
+				asr @a2, @a2, #1
+			elseif_arch x86_64
+				sar @a2, 1
+			end
+			if a2 <s 0 then
+				a2 = 0
+			end
+			if a2 >s a1 then
+				a2 = a1
+			end
+			mem32[s_fp + _PartFrame.mbits] = a2:32
+			a1 -= a2
+			mem32[s_fp + _PartFrame.sbits] = a1:32
+
+			// If itheta == 0: zero right half, decode only left half (state = 2 so we pop after)
+			if t0 == 0 then
+				a0 = mem32[s_fp + _PartFrame.n_bins]
+				a0 >>= 1
+				a1 = mem64[s_fp + _PartFrame.dst_p]
+				a2 = a0
+				a2 <<= 3
+				a1 += a2
+				a2 = 0
+				t1 = 0
+				while a2 <u a0 do
+					mem64[a1 + a2 * 8] = t1
+					a2 += 1
+				end
+				t1 = 2
+				mem32[s_fp + _PartFrame.state] = t1:32
+				t1 = 1
+				mem32[s_fp + _PartFrame.swapped] = t1:32
+				t1 = 0
+				mem32[s_fp + _PartFrame.cm_left] = t1:32
+				// Push child for left half with full b_q3 and gain
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				t0 = mem64[s_fp + _PartFrame.dst_p]
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem64[s_fp + _PartFrame.gain]
+				mem64[a3 + _PartFrame.gain] = t0
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.fill]
+				mem32[a3 + _PartFrame.fill] = t0:32
+				t0 = mem32[s_fp + _PartFrame.n_bins]
+				t0 >>= 1
+				mem32[a3 + _PartFrame.n_bins] = t0:32
+				t0 = mem32[s_fp + _PartFrame.b_q3]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				t0 = mem32[s_fp + _PartFrame.b_blocks]
+				if t0 >u 1 then
+					t0 >>= 1
+				end
+				mem32[a3 + _PartFrame.b_blocks] = t0:32
+				mem32[a3 + _PartFrame.b0_blocks] = t0:32
+				t0 = mem32[s_fp + _PartFrame.lm]
+				t0 = sext32(t0)
+				t0 -= 1
+				mem32[a3 + _PartFrame.lm] = t0:32
+				t0 = 0
+				mem32[a3 + _PartFrame.state] = t0:32
+				goto .pb_loop
+			end
+
+			// If itheta == 16384: zero left half, decode only right half
+			movi @t1, 16384
+			if t0 == t1 then
+				a0 = mem32[s_fp + _PartFrame.n_bins]
+				a0 >>= 1
+				a1 = mem64[s_fp + _PartFrame.dst_p]
+				a2 = 0
+				t1 = 0
+				while a2 <u a0 do
+					mem64[a1 + a2 * 8] = t1
+					a2 += 1
+				end
+				t1 = 2
+				mem32[s_fp + _PartFrame.state] = t1:32
+				t1 = 0
+				mem32[s_fp + _PartFrame.swapped] = t1:32
+				mem32[s_fp + _PartFrame.cm_left] = t1:32
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				t0 = a0
+				t0 <<= 3
+				t0 += a1
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem64[s_fp + _PartFrame.gain]
+				mem64[a3 + _PartFrame.gain] = t0
+				mem32[a3 + _PartFrame.n_bins] = a0:32
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				if t0 ~= 0 then
+					t1 = a0
+					t1 <<= 3
+					t0 += t1
+				end
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.b_blocks]
+				if t0 >u 1 then
+					t0 >>= 1
+				end
+				mem32[a3 + _PartFrame.b_blocks] = t0:32
+				mem32[a3 + _PartFrame.b0_blocks] = t0:32
+				a0 = mem32[s_fp + _PartFrame.fill]
+				a1 = t0
+				invoke _shr64
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem32[a3 + _PartFrame.fill] = res:32
+				t0 = mem32[s_fp + _PartFrame.b_q3]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				t0 = mem32[s_fp + _PartFrame.lm]
+				t0 = sext32(t0)
+				t0 -= 1
+				mem32[a3 + _PartFrame.lm] = t0:32
+				t0 = 0
+				mem32[a3 + _PartFrame.state] = t0:32
+				goto .pb_loop
+			end
+
+			// General split (0 < itheta < 16384): record rem_bits before first child
+			// RFC 6716 §4.3.4.1: decode X first if mbits >= sbits, else decode Y first!
+			t0 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+			mem64[s_fp + _PartFrame.tell_pre] = t0
+			t0 = 1
+			mem32[s_fp + _PartFrame.state] = t0:32
+
+			t0 = mem32[s_fp + _PartFrame.mbits]
+			t0 = sext32(t0)
+			t1 = mem32[s_fp + _PartFrame.sbits]
+			t1 = sext32(t1)
+			if t0 >=s t1 then
+				// Normal order: X first (mbits, imid), Y second (sbits, iside)
+				a0 = 0
+				mem32[s_fp + _PartFrame.swapped] = a0:32
+				a0 = mem32[s_fp + _PartFrame.imid]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				a0 := res
+				a1 = mem64[s_fp + _PartFrame.gain]
+				invoke fb.mul
+
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem64[a3 + _PartFrame.gain] = res
+				t0 = mem64[s_fp + _PartFrame.dst_p]
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem32[s_fp + _PartFrame.n_bins]
+				t0 >>= 1
+				mem32[a3 + _PartFrame.n_bins] = t0:32
+				t0 = mem32[s_fp + _PartFrame.mbits]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.fill]
+				mem32[a3 + _PartFrame.fill] = t0:32
+			else
+				// Swapped order: Y first (sbits, iside), X second (mbits, imid)
+				a0 = 1
+				mem32[s_fp + _PartFrame.swapped] = a0:32
+				a0 = mem32[s_fp + _PartFrame.iside]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				a0 := res
+				a1 = mem64[s_fp + _PartFrame.gain]
+				invoke fb.mul
+
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem64[a3 + _PartFrame.gain] = res
+				t0 = mem32[s_fp + _PartFrame.n_bins]
+				t0 >>= 1
+				mem32[a3 + _PartFrame.n_bins] = t0:32
+				t1 = t0
+				t1 <<= 3
+				t0 = mem64[s_fp + _PartFrame.dst_p]
+				t0 += t1
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				if t0 ~= 0 then
+					t0 += t1
+				end
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.sbits]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				a0 = mem32[s_fp + _PartFrame.fill]
+				a1 = mem32[s_fp + _PartFrame.b_blocks]
+				if a1 >u 1 then
+					a1 >>= 1
+				end
+				invoke _shr64
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem32[a3 + _PartFrame.fill] = res:32
+			end
+			t0 = mem32[s_fp + _PartFrame.b_blocks]
+			if t0 >u 1 then
+				t0 >>= 1
+			end
+			mem32[a3 + _PartFrame.b_blocks] = t0:32
+			mem32[a3 + _PartFrame.b0_blocks] = t0:32
+			t0 = mem32[s_fp + _PartFrame.lm]
+			t0 = sext32(t0)
+			t0 -= 1
+			mem32[a3 + _PartFrame.lm] = t0:32
+			t0 = 0
+			mem32[a3 + _PartFrame.state] = t0:32
+			goto .pb_loop
+
+			.pb_after_left:
+			// Save first child's cm, rebalance second child's bits using ctx.rem_bits, push second child
+			t0 = mem64[stack + frame.ret_cm]
+			mem32[s_fp + _PartFrame.cm_left] = t0:32
+			t0 = mem64[s_fp + _PartFrame.tell_pre]
+			t1 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+			// consumed = tell_pre - rem_bits_after
+			t0 -= t1
+
+			a1 = mem32[s_fp + _PartFrame.swapped]
+			if a1 == 0 then
+				// First was X (mbits); rebalance sbits and push Y
+				t1 = mem32[s_fp + _PartFrame.mbits]
+				t1 = sext32(t1)
+				t1 -= t0
+				a0 = mem32[s_fp + _PartFrame.sbits]
+				a0 = sext32(a0)
+				if t1 >s 24 then
+					t1 -= 24
+					a0 += t1
+				end
+				if a0 <s 0 then
+					a0 = 0
+				end
+				mem32[s_fp + _PartFrame.sbits] = a0:32
+				t0 = 2
+				mem32[s_fp + _PartFrame.state] = t0:32
+
+				a0 = mem32[s_fp + _PartFrame.iside]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				a0 := res
+				a1 = mem64[s_fp + _PartFrame.gain]
+				invoke fb.mul
+
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem64[a3 + _PartFrame.gain] = res
+				t0 = mem32[s_fp + _PartFrame.n_bins]
+				t0 >>= 1
+				mem32[a3 + _PartFrame.n_bins] = t0:32
+				t1 = t0
+				t1 <<= 3
+				t0 = mem64[s_fp + _PartFrame.dst_p]
+				t0 += t1
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				if t0 ~= 0 then
+					t0 += t1
+				end
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.sbits]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				a0 = mem32[s_fp + _PartFrame.fill]
+				a1 = mem32[s_fp + _PartFrame.b_blocks]
+				if a1 >u 1 then
+					a1 >>= 1
+				end
+				invoke _shr64
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem32[a3 + _PartFrame.fill] = res:32
+			else
+				// First was Y (sbits); rebalance mbits and push X
+				t1 = mem32[s_fp + _PartFrame.sbits]
+				t1 = sext32(t1)
+				t1 -= t0
+				a0 = mem32[s_fp + _PartFrame.mbits]
+				a0 = sext32(a0)
+				if t1 >s 24 then
+					t1 -= 24
+					a0 += t1
+				end
+				if a0 <s 0 then
+					a0 = 0
+				end
+				mem32[s_fp + _PartFrame.mbits] = a0:32
+				t0 = 2
+				mem32[s_fp + _PartFrame.state] = t0:32
+
+				a0 = mem32[s_fp + _PartFrame.imid]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				a0 := res
+				a1 = mem64[s_fp + _PartFrame.gain]
+				invoke fb.mul
+
+				s_sp += 1
+				a3 = s_fp
+				a3 += _PartFrame.SIZE
+				mem64[a3 + _PartFrame.gain] = res
+				t0 = mem64[s_fp + _PartFrame.dst_p]
+				mem64[a3 + _PartFrame.dst_p] = t0
+				t0 = mem32[s_fp + _PartFrame.n_bins]
+				t0 >>= 1
+				mem32[a3 + _PartFrame.n_bins] = t0:32
+				t0 = mem32[s_fp + _PartFrame.mbits]
+				mem32[a3 + _PartFrame.b_q3] = t0:32
+				t0 = mem64[s_fp + _PartFrame.lowband_p]
+				mem64[a3 + _PartFrame.lowband_p] = t0
+				t0 = mem32[s_fp + _PartFrame.fill]
+				mem32[a3 + _PartFrame.fill] = t0:32
+			end
+			t0 = mem32[s_fp + _PartFrame.b_blocks]
+			if t0 >u 1 then
+				t0 >>= 1
+			end
+			mem32[a3 + _PartFrame.b_blocks] = t0:32
+			mem32[a3 + _PartFrame.b0_blocks] = t0:32
+			t0 = mem32[s_fp + _PartFrame.lm]
+			t0 = sext32(t0)
+			t0 -= 1
+			mem32[a3 + _PartFrame.lm] = t0:32
+			t0 = 0
+			mem32[a3 + _PartFrame.state] = t0:32
+			goto .pb_loop
+
+			.pb_after_right:
+			// Combine cm_X | (cm_Y << (B0 >> 1)) respecting swapped order
+			t0 = mem32[s_fp + _PartFrame.swapped]
+			if t0 == 0 then
+				// cm_left = cm_X, ret_cm = cm_Y
+				t1 = mem64[stack + frame.ret_cm]
+				a0 = mem32[s_fp + _PartFrame.b0_blocks]
+				if a0 >u 1 then
+					a1 = a0
+					a1 >>= 1
+					a0 = t1
+					invoke _shl64
+					t1 = res
+				end
+				t0 = mem32[s_fp + _PartFrame.cm_left]
+				t0 |= t1
+			else
+				// cm_left = cm_Y, ret_cm = cm_X
+				t1 = mem32[s_fp + _PartFrame.cm_left]
+				a0 = mem32[s_fp + _PartFrame.b0_blocks]
+				if a0 >u 1 then
+					a1 = a0
+					a1 >>= 1
+					a0 = t1
+					invoke _shl64
+					t1 = res
+				end
+				t0 = mem64[stack + frame.ret_cm]
+				t0 |= t1
+			end
+			mem64[stack + frame.ret_cm] = t0
+			if s_sp == 0 then
+				goto .pb_post_tf
+			end
+			s_sp -= 1
+			goto .pb_loop
+
+			.pb_leaf:
+			addr_stack @a3, frame.lcall
+			t0 = mem64[s_fp + _PartFrame.dst_p]
+			mem64[a3 + _BandCall.dst_p] = t0
+			t0 = mem32[s_fp + _PartFrame.n_bins]
+			mem32[a3 + _BandCall.n_bins] = t0:32
+			t0 = mem32[s_fp + _PartFrame.b_q3]
+			mem32[a3 + _BandCall.b_q3] = t0:32
+			t0 = mem32[s_fp + _PartFrame.b_blocks]
+			mem32[a3 + _BandCall.b_blocks] = t0:32
+			t0 = mem64[s_fp + _PartFrame.gain]
+			mem64[a3 + _BandCall.gain] = t0
+			t0 = mem64[s_fp + _PartFrame.lowband_p]
+			mem64[a3 + _BandCall.lowband_p] = t0
+			t0 = mem32[s_fp + _PartFrame.fill]
+			mem32[a3 + _BandCall.fill] = t0:32
 			a0 = s_dec
 			a1 = s_ec
-			a2 = s_dst
-			a3 = mem64[stack + frame.n_bins]
-			a3 <<= 32
-			t0 = mem64[stack + frame.b_q3]
-			a3 |= t0
+			a2 = s_ctx
 			invoke _decode_pvq_leaf
+			addr_stack @a3, frame.lcall
+			t0 = mem32[a3 + _BandCall.cm]
+			mem64[stack + frame.ret_cm] = t0
+			if s_sp == 0 then
+				goto .pb_post_tf
+			end
+			s_sp -= 1
+			goto .pb_loop
 
-			.pvq_band_done:
+			.pb_post_tf:
+			// Exact RFC 6716 quant_band resynth order:
+			// 1) if (B0 > 1) interleave_hadamard(X, N_B >> recombine, B0 << recombine, longBlocks)
+			t0 = mem64[stack + frame.cur_b]
+			if t0 >u 1 then
+				a0 = mem64[stack + frame.n_b]
+				a1 = mem64[stack + frame.recomb]
+				invoke _shr64
+				mem64[stack + frame.qi] = res
+				a0 = mem64[stack + frame.cur_b]
+				a1 = mem64[stack + frame.recomb]
+				invoke _shl64
+				a3 := res
+				a3 <<= 32
+				t1 = mem64[stack + frame.long_b]
+				a3 |= t1
+				a2 = mem64[stack + frame.qi]
+				a1 = mem64[stack + frame.orig_dst]
+				a0 = mem64[s_dec + CeltDecoder.scratch]
+				invoke _hadamard_deinterleave
+			end
+
+			// 2) Undo time_divide: for k = 0 .. tdiv-1: B >>= 1; N_B <<= 1; cm |= cm >> B; haar1(X, N_B, B)
+			t0 = mem64[stack + frame.tdiv]
+			if t0 >u 0 then
+				s_sp = 0
+				.pb_td_haar:
+				t0 = mem64[stack + frame.tdiv]
+				if s_sp >=u t0 then
+					goto .pb_after_td_haar
+				end
+				t0 = mem64[stack + frame.cur_b]
+				t0 >>= 1
+				mem64[stack + frame.cur_b] = t0
+				t1 = mem64[stack + frame.n_b]
+				t1 <<= 1
+				mem64[stack + frame.n_b] = t1
+				a0 = mem64[stack + frame.ret_cm]
+				a1 = t0
+				invoke _shr64
+				t0 = mem64[stack + frame.ret_cm]
+				t0 |= res
+				mem64[stack + frame.ret_cm] = t0
+				a0 = mem64[stack + frame.orig_dst]
+				a1 = mem64[stack + frame.n_b]
+				a2 = mem64[stack + frame.cur_b]
+				invoke _haar1
+				s_sp += 1
+				goto .pb_td_haar
+			end
+
+			.pb_after_td_haar:
+			// 3) Undo recombine: for k = 0 .. recomb-1: cm = bit_deinterleave_table[cm & 0xF]; haar1(X, N0 >> k, 1 << k)
+			t0 = mem64[stack + frame.recomb]
+			if t0 >u 0 then
+				s_sp = 0
+				.pb_rc_haar:
+				t0 = mem64[stack + frame.recomb]
+				if s_sp >=u t0 then
+					goto .pb_finish
+				end
+				t0 = mem64[stack + frame.ret_cm]
+				t0 &= 15
+				addr.near @a0, _bit_deinterleave_table
+				t0 = mem8[a0 + t0]
+				mem64[stack + frame.ret_cm] = t0
+				a0 = mem64[stack + frame.orig_n]
+				a1 = s_sp
+				invoke _shr64
+				mem64[stack + frame.qi] = res
+				a0 = 1
+				a1 = s_sp
+				invoke _shl64
+				a2 := res
+				a1 = mem64[stack + frame.qi]
+				a0 = mem64[stack + frame.orig_dst]
+				invoke _haar1
+				s_sp += 1
+				goto .pb_rc_haar
+			end
+
+			.pb_finish:
+			// Scale output by sqrt(orig_n) into lowband_out if non-NULL
+			t0 = mem64[stack + frame.lbo_p]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.orig_n]
+				invoke fb.from_i64
+				a0 := res
+				invoke fb.sqrt
+				mem64[stack + frame.v_last] = res
+				s_sp = 0
+				.pb_lbo_loop:
+				t0 = mem64[stack + frame.orig_n]
+				if s_sp >=u t0 then
+					goto .pb_lbo_done
+				end
+				t0 = mem64[stack + frame.orig_dst]
+				a0 = mem64[t0 + s_sp * 8]
+				a1 = mem64[stack + frame.v_last]
+				invoke fb.mul
+				t1 = mem64[stack + frame.lbo_p]
+				mem64[t1 + s_sp * 8] = res
+				s_sp += 1
+				goto .pb_lbo_loop
+				.pb_lbo_done:
+			end
+			// cm &= (1 << orig_b0) - 1
+			a0 = 1
+			a1 = mem64[stack + frame.orig_b0]
+			invoke _shl64
+			res -= 1
+			t0 = mem64[stack + frame.ret_cm]
+			t0 &= res
+			a3 = mem64[stack + frame.call_p]
+			mem32[a3 + _BandCall.cm] = t0:32
 		end
 		ret
 	end
 
 // _quant_all_bands(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *u8)
-// Decodes all bands (mono, intensity stereo, dual stereo, mid-side stereo) into unit-norm X.
+// RFC 6716 §4.3.4 exact band loop: balance redistribution, coded_bands, mono, dual stereo,
+// mid-side & intensity stereo via _compute_theta + _stereo_merge, and collapse_masks.
 _quant_all_bands:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -2233,21 +5608,30 @@ _quant_all_bands:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_dec @ abi.s0, s_scr @ abi.s1, s_ctx @ abi.s2, s_i @ abi.s3, s_j @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ec_p: u64, end_b: u64, lm: u64, nch: u64, tot_bits: u64, intens: u64, dual_st: u64, bin_s: u64, bin_n: u64, b_q3: u64, spec0: u64, spec1: u64, g_mid: u64, g_side: u64, inv_flag: u64, gain0: u64, gain1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ec_p: u64, start_b: u64, end_b: u64, coded_b: u64, lm: u64, nch: u64, tot_q3: u64, short_b: u64, intens: u64, dual_st: u64, bal_v: u64, bin_s: u64, bin_n: u64, b_q3: u64, b_orig: u64, spec0: u64, spec1: u64, norm_p: u64, norm2_p: u64, norm_off: u64, lb_off: u64, upd_lb: u64, x_cm: u64, y_cm: u64, lb_cur: u64, lb2_cur: u64, lbo_cur: u64, lbo2_cur: u64, tell_m: u64, mbits: u64, sbits: u64, cm_m: u64, sign2: u64, g_mid: u64, g_side: u64, td: _ThetaDesc, bcall: _BandCall), align 16
 			s_dec = a0
 			s_scr = mem64[s_dec + CeltDecoder.scratch]
 			t0 = mem64[a1 + CeltFrameDesc.ec]
 			mem64[stack + frame.ec_p] = t0
 			s_ctx = a2
 
+			t0 = mem32[s_ctx + _CTX_START]
+			mem64[stack + frame.start_b] = t0
 			t0 = mem32[s_ctx + _CTX_END]
 			mem64[stack + frame.end_b] = t0
+			t0 = mem32[s_ctx + _CTX_CODED_BANDS]
+			mem64[stack + frame.coded_b] = t0
 			t0 = mem32[s_ctx + _CTX_LM]
 			mem64[stack + frame.lm] = t0
 			t0 = mem32[s_ctx + _CTX_CHANS]
 			mem64[stack + frame.nch] = t0
 			t0 = mem32[s_ctx + _CTX_TOTAL_BITS]
-			mem64[stack + frame.tot_bits] = t0
+			t0 <<= 3
+			t1 = mem32[s_ctx + _CTX_ANTI_COLL]
+			t0 -= t1
+			mem64[stack + frame.tot_q3] = t0
+			t0 = mem32[s_ctx + _CTX_SHORT_BLOCKS]
+			mem64[stack + frame.short_b] = t0
 			t0 = mem32[s_ctx + _CTX_INTENSITY]
 			mem64[stack + frame.intens] = t0
 			t0 = mem32[s_ctx + _CTX_DUAL_STEREO]
@@ -2260,7 +5644,7 @@ _quant_all_bands:
 			t0 += t1
 			mem64[stack + frame.spec1] = t0
 
-			// Zero full spectrum X[0..1][0..959]
+			// Zero full spectrum X[0..1][0..959] and collapse_masks[0..41]
 			t0 = mem64[stack + frame.spec0]
 			s_i = 0
 			t1 = 0
@@ -2268,13 +5652,101 @@ _quant_all_bands:
 				mem64[t0 + s_i * 8] = t1
 				s_i += 1
 			end
+			movi @t0, _OFF_COLLAPSE
+			t0 += s_scr
+			s_i = 0
+			while s_i <u 42 do
+				mem8[t0 + s_i] = t1
+				s_i += 1
+			end
 
-			s_i = mem32[s_ctx + _CTX_START]
+			t0 = 0
+			mem64[stack + frame.bal_v] = t0
+			mem64[stack + frame.lb_off] = t0
+			t0 = 1
+			mem64[stack + frame.upd_lb] = t0
+
+			// norm_p = _OFF_TIME, norm2_p = _OFF_TIME + 5120 (unused during quant_all_bands)
+			movi @t0, _OFF_TIME
+			t0 += s_scr
+			mem64[stack + frame.norm_p] = t0
+			movi @t1, 5120
+			t0 += t1
+			mem64[stack + frame.norm2_p] = t0
+
+			// norm_off = eBands[start_b] << lm
+			t1 = mem64[stack + frame.start_b]
+			addr.near @t0, _ebands
+			a0 = mem8[t0 + t1]
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			mem64[stack + frame.norm_off] = res
+
+			s_i = mem64[stack + frame.start_b]
 			.qb_band_loop:
 			t0 = mem64[stack + frame.end_b]
 			if s_i >=u t0 then
 				goto .qb_done
 			end
+
+			// Track tell_frac, balance, remaining_bits (RFC 6716 §4.3.4)
+			a0 = mem64[stack + frame.ec_p]
+			invoke ec.tell_frac
+			t0 = mem64[stack + frame.start_b]
+			if s_i ~= t0 then
+				t1 = mem64[stack + frame.bal_v]
+				t1 -= res
+				mem64[stack + frame.bal_v] = t1
+			end
+			// remaining_bits = tot_q3 - tell - 1
+			t0 = mem64[stack + frame.tot_q3]
+			t0 -= res
+			t0 -= 1
+			mem64[s_ctx + _CTX_REM_BITS_Q3] = t0
+
+			mem64[stack + frame.tell_m] = res
+			t1 = mem64[stack + frame.coded_b]
+			if s_i <u t1 then
+				// denom = min(3, coded_b - i)
+				a1 = t1
+				a1 -= s_i
+				if a1 >u 3 then
+					a1 = 3
+				end
+				a0 = mem64[stack + frame.bal_v]
+				invoke _sdiv64
+				// res = curr_balance
+				t1 = res
+				movi @a0, _OFF_PULSES
+				a0 += s_scr
+				a0 = mem32[a0 + s_i * 4]
+				a0 += t1
+				t0 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+				t0 += 1
+				if a0 >s t0 then
+					a0 = t0
+				end
+				movi @t1, 16383
+				if a0 >s t1 then
+					a0 = t1
+				end
+				if a0 <s 0 then
+					a0 = 0
+				end
+				mem64[stack + frame.b_q3] = a0
+			else
+				a0 = 0
+				mem64[stack + frame.b_q3] = a0
+			end
+			// balance += pulses[i] + tell
+			movi @a2, _OFF_PULSES
+			a2 += s_scr
+			a2 = mem32[a2 + s_i * 4]
+			t0 = mem64[stack + frame.bal_v]
+			t0 += a2
+			t1 = mem64[stack + frame.tell_m]
+			t0 += t1
+			mem64[stack + frame.bal_v] = t0
 
 			// bin_s = eBands[i] << LM, bin_n = (eBands[i+1] - eBands[i]) << LM
 			addr.near @t0, _ebands
@@ -2293,59 +5765,413 @@ _quant_all_bands:
 			invoke _shl64
 			mem64[stack + frame.bin_n] = res
 
-			movi @t0, _OFF_PULSES
-			t0 += s_scr
-			t0 = mem32[t0 + s_i * 4]
-			mem64[stack + frame.b_q3] = t0
+			t0 = mem64[stack + frame.b_q3]
+			mem64[stack + frame.b_orig] = t0
 
+			// Update lowband_offset (RFC 6716 / bands.c line 1512)
+			t0 = mem64[stack + frame.upd_lb]
+			t1 = mem64[stack + frame.lb_off]
+			a0 = 0
+			if t0 ~= 0 then
+				a0 = 1
+			end
+			if t1 == 0 then
+				a0 = 1
+			end
+			if a0 ~= 0 then
+				t0 = mem64[stack + frame.norm_off]
+				t1 = mem64[stack + frame.bin_n]
+				t0 += t1
+				a1 = mem64[stack + frame.bin_s]
+				a2 = mem64[stack + frame.start_b]
+				a2 += 1
+				if a1 >=u t0 then
+					mem64[stack + frame.lb_off] = s_i
+				elseif s_i == a2 then
+					mem64[stack + frame.lb_off] = s_i
+				end
+			end
+
+			// Compute effective_lowband, x_cm, y_cm (bands.c lines 1535-1560)
+			t0 = 0
+			mem64[stack + frame.lb_cur] = t0
+			mem64[stack + frame.lb2_cur] = t0
+			a0 = 1
+			a1 = mem64[stack + frame.short_b]
+			invoke _shl64
+			res -= 1
+			mem64[stack + frame.x_cm] = res
+			mem64[stack + frame.y_cm] = res
+
+			t0 = mem64[stack + frame.lb_off]
+			if t0 ~= 0 then
+				a0 = mem32[s_ctx + _CTX_SPREAD]
+				a1 = mem64[stack + frame.short_b]
+				movi @a2, _OFF_TF_RES
+				a2 += s_scr
+				a2 = mem32[a2 + s_i * 4]
+				a2 = sext32(a2)
+				t1 = 0
+				if a0 ~= 3 then
+					t1 = 1
+				end
+				if a1 >u 1 then
+					t1 = 1
+				end
+				if a2 <s 0 then
+					t1 = 1
+				end
+				if t1 ~= 0 then
+					// eff_lb = max(0, (eBands[lb_off] << lm) - norm_off - bin_n)
+					addr.near @a0, _ebands
+					a0 = mem8[a0 + t0]
+					a1 = mem64[stack + frame.lm]
+					invoke _shl64
+					t1 = mem64[stack + frame.norm_off]
+					res -= t1
+					t1 = mem64[stack + frame.bin_n]
+					res -= t1
+					if res <s 0 then
+						res = 0
+					end
+					// lb_cur = norm_p + eff_lb*8, lb2_cur = norm2_p + eff_lb*8
+					t0 = res
+					t0 <<= 3
+					t1 = mem64[stack + frame.norm_p]
+					t1 += t0
+					mem64[stack + frame.lb_cur] = t1
+					t1 = mem64[stack + frame.norm2_p]
+					t1 += t0
+					mem64[stack + frame.lb2_cur] = t1
+
+					// target_start = eff_lb + norm_off, target_end = target_start + bin_n
+					t0 = res
+					t1 = mem64[stack + frame.norm_off]
+					t0 += t1
+					mem64[stack + frame.mbits] = t0
+					t1 = mem64[stack + frame.bin_n]
+					t0 += t1
+					mem64[stack + frame.sbits] = t0
+
+					// fold_start = lb_off; while (eBands[--fold_start] << lm) > target_start {}
+					s_j = mem64[stack + frame.lb_off]
+					.qb_fs_loop:
+					if s_j == 0 then
+						goto .qb_fs_done
+					end
+					s_j -= 1
+					addr.near @a0, _ebands
+					a0 = mem8[a0 + s_j]
+					a1 = mem64[stack + frame.lm]
+					invoke _shl64
+					t0 = mem64[stack + frame.mbits]
+					if res >u t0 then
+						goto .qb_fs_loop
+					end
+					.qb_fs_done:
+					// s_j = fold_start; now OR collapse_masks for fold_i = fold_start .. fold_end-1
+					t0 = 0
+					mem64[stack + frame.x_cm] = t0
+					mem64[stack + frame.y_cm] = t0
+					.qb_fe_loop:
+					if s_j >=u s_i then
+						goto .qb_fe_done
+					end
+					movi @a0, _OFF_COLLAPSE
+					a0 += s_scr
+					a1 = mem64[stack + frame.nch]
+					a2 = s_j
+					a2 *= a1
+					t0 = mem8[a0 + a2]
+					t1 = mem64[stack + frame.x_cm]
+					t1 |= t0
+					mem64[stack + frame.x_cm] = t1
+					a2 += a1
+					a2 -= 1
+					t0 = mem8[a0 + a2]
+					t1 = mem64[stack + frame.y_cm]
+					t1 |= t0
+					mem64[stack + frame.y_cm] = t1
+
+					s_j += 1
+					if s_j >=u s_i then
+						goto .qb_fe_done
+					end
+					t0 = mem64[stack + frame.lb_off]
+					if s_j <u t0 then
+						goto .qb_fe_loop
+					end
+					addr.near @a0, _ebands
+					a0 = mem8[a0 + s_j]
+					a1 = mem64[stack + frame.lm]
+					invoke _shl64
+					t0 = mem64[stack + frame.sbits]
+					if res <u t0 then
+						goto .qb_fe_loop
+					end
+					.qb_fe_done:
+				end
+			end
+
+			// Compute lowband_out pointers (NULL on last band)
+			t0 = s_i
+			t0 += 1
+			t1 = mem64[stack + frame.end_b]
+			if t0 <u t1 then
+				t0 = mem64[stack + frame.bin_s]
+				t1 = mem64[stack + frame.norm_off]
+				t0 -= t1
+				t0 <<= 3
+				t1 = mem64[stack + frame.norm_p]
+				t1 += t0
+				mem64[stack + frame.lbo_cur] = t1
+				t1 = mem64[stack + frame.norm2_p]
+				t1 += t0
+				mem64[stack + frame.lbo2_cur] = t1
+			else
+				t0 = 0
+				mem64[stack + frame.lbo_cur] = t0
+				mem64[stack + frame.lbo2_cur] = t0
+			end
+
+			// Switch off dual_stereo at intensity band and average norm + norm2 (bands.c line 1561)
+			t0 = mem64[stack + frame.dual_st]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.intens]
+				if s_i == t1 then
+					t0 = 0
+					mem64[stack + frame.dual_st] = t0
+					t0 = mem64[stack + frame.bin_s]
+					t1 = mem64[stack + frame.norm_off]
+					t0 -= t1
+					mem64[stack + frame.cm_m] = t0
+					s_j = 0
+					.qb_avg_norm:
+					t0 = mem64[stack + frame.cm_m]
+					if s_j >=u t0 then
+						goto .qb_avg_done
+					end
+					t0 = mem64[stack + frame.norm_p]
+					a0 = mem64[t0 + s_j * 8]
+					t1 = mem64[stack + frame.norm2_p]
+					a1 = mem64[t1 + s_j * 8]
+					invoke fb.add
+					a0 := res
+					movi @a1, _F64_HALF
+					invoke fb.mul
+					t0 = mem64[stack + frame.norm_p]
+					mem64[t0 + s_j * 8] = res
+					s_j += 1
+					goto .qb_avg_norm
+					.qb_avg_done:
+				end
+			end
+
+			// ---- Mono band ----
 			t1 = mem64[stack + frame.nch]
 			if t1 == 1 then
-				// Mono band decode
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec0]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.bin_n]
+				mem32[a3 + _BandCall.n_bins] = t0:32
+				t0 = mem64[stack + frame.b_q3]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				movi @t0, _OFF_TF_RES
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = mem64[stack + frame.lb_cur]
+				mem64[a3 + _BandCall.lowband_p] = t0
+				t0 = mem64[stack + frame.lbo_cur]
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				t0 = mem64[stack + frame.x_cm]
+				mem32[a3 + _BandCall.fill] = t0:32
 				a0 = s_dec
 				a1 = mem64[stack + frame.ec_p]
-				a2 = mem64[stack + frame.bin_s]
-				a2 <<= 3
-				t0 = mem64[stack + frame.spec0]
-				a2 += t0
-				a3 = mem64[stack + frame.bin_n]
-				a3 <<= 32
-				t0 = mem64[stack + frame.b_q3]
-				a3 |= t0
+				a2 = s_ctx
 				invoke _decode_pvq_band
+				addr_stack @a3, frame.bcall
+				t0 = mem32[a3 + _BandCall.cm]
+				movi @t1, _OFF_COLLAPSE
+				t1 += s_scr
+				mem8[t1 + s_i] = t0
 				goto .qb_next_band
 			end
 
-			// Stereo band decode (C == 2)
+			// ---- Stereo band (C == 2) ----
+			t0 = mem64[stack + frame.dual_st]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.intens]
+				if s_i <u t1 then
+					// Dual stereo: independent ch0 and ch1 with b/2 each
+					addr_stack @a3, frame.bcall
+					t0 = mem64[stack + frame.bin_s]
+					t0 <<= 3
+					t1 = mem64[stack + frame.spec0]
+					t0 += t1
+					mem64[a3 + _BandCall.dst_p] = t0
+					t0 = mem64[stack + frame.bin_n]
+					mem32[a3 + _BandCall.n_bins] = t0:32
+					t0 = mem64[stack + frame.b_q3]
+					t0 >>= 1
+					mem32[a3 + _BandCall.b_q3] = t0:32
+					t0 = mem64[stack + frame.short_b]
+					mem32[a3 + _BandCall.b_blocks] = t0:32
+					t0 = mem64[stack + frame.lm]
+					mem32[a3 + _BandCall.lm] = t0:32
+					mem32[a3 + _BandCall.band_i] = s_i:32
+					movi @t0, _OFF_TF_RES
+					t0 += s_scr
+					t0 = mem32[t0 + s_i * 4]
+					mem32[a3 + _BandCall.tf_chg] = t0:32
+					movi @t0, _F64_ONE
+					mem64[a3 + _BandCall.gain] = t0
+					t0 = mem64[stack + frame.lb_cur]
+					mem64[a3 + _BandCall.lowband_p] = t0
+					t0 = mem64[stack + frame.lbo_cur]
+					mem64[a3 + _BandCall.lowband_out_p] = t0
+					t0 = mem64[stack + frame.x_cm]
+					mem32[a3 + _BandCall.fill] = t0:32
+					a0 = s_dec
+					a1 = mem64[stack + frame.ec_p]
+					a2 = s_ctx
+					invoke _decode_pvq_band
+					addr_stack @a3, frame.bcall
+					t0 = mem32[a3 + _BandCall.cm]
+					movi @t1, _OFF_COLLAPSE
+					t1 += s_scr
+					a0 = s_i
+					a0 <<= 1
+					mem8[t1 + a0] = t0
+
+					addr_stack @a3, frame.bcall
+					t0 = mem64[stack + frame.bin_s]
+					t0 <<= 3
+					t1 = mem64[stack + frame.spec1]
+					t0 += t1
+					mem64[a3 + _BandCall.dst_p] = t0
+					t0 = mem64[stack + frame.b_q3]
+					t0 >>= 1
+					mem32[a3 + _BandCall.b_q3] = t0:32
+					t0 = mem64[stack + frame.lb2_cur]
+					mem64[a3 + _BandCall.lowband_p] = t0
+					t0 = mem64[stack + frame.lbo2_cur]
+					mem64[a3 + _BandCall.lowband_out_p] = t0
+					t0 = mem64[stack + frame.y_cm]
+					mem32[a3 + _BandCall.fill] = t0:32
+					a0 = s_dec
+					a1 = mem64[stack + frame.ec_p]
+					a2 = s_ctx
+					invoke _decode_pvq_band
+					addr_stack @a3, frame.bcall
+					t0 = mem32[a3 + _BandCall.cm]
+					movi @t1, _OFF_COLLAPSE
+					t1 += s_scr
+					a0 = s_i
+					a0 <<= 1
+					a0 += 1
+					mem8[t1 + a0] = t0
+					goto .qb_next_band
+				end
+			end
+
+			// Mid-Side / Intensity Stereo via _compute_theta (handles both i < intens and i >= intens!)
+			addr_stack @a0, frame.td
+			t0 = mem64[stack + frame.ec_p]
+			mem64[a0 + _ThetaDesc.ec] = t0
+			t0 = mem64[stack + frame.bin_n]
+			mem32[a0 + _ThetaDesc.n_bins] = t0:32
+			t0 = mem64[stack + frame.b_q3]
+			mem32[a0 + _ThetaDesc.b_q3] = t0:32
+			t0 = mem64[stack + frame.short_b]
+			mem32[a0 + _ThetaDesc.b_blocks] = t0:32
+			mem32[a0 + _ThetaDesc.b0_blocks] = t0:32
+			t0 = mem64[stack + frame.lm]
+			mem32[a0 + _ThetaDesc.lm] = t0:32
+			mem32[a0 + _ThetaDesc.band_i] = s_i:32
+			t0 = 1
+			mem32[a0 + _ThetaDesc.stereo] = t0:32
 			t0 = mem64[stack + frame.intens]
-			if s_i >=u t0 then
-				// Intensity stereo: decode mid, copy to ch1 with sign bit
+			mem32[a0 + _ThetaDesc.intens] = t0:32
+			t0 = 0
+			mem32[a0 + _ThetaDesc.fill] = t0:32
+			t0 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+			mem64[a0 + _ThetaDesc.rem_bits] = t0
+			invoke _compute_theta
+
+			addr_stack @a0, frame.td
+			t0 = mem64[a0 + _ThetaDesc.rem_bits]
+			mem64[s_ctx + _CTX_REM_BITS_Q3] = t0
+			t1 = mem32[a0 + _ThetaDesc.qalloc]
+			t1 = sext32(t1)
+			t0 = mem64[stack + frame.b_q3]
+			t0 -= t1
+			if t0 <s 0 then
+				t0 = 0
+			end
+			mem64[stack + frame.b_q3] = t0
+
+			// Check itheta == 0 (Mid-only / Intensity Stereo)
+			t0 = mem32[a0 + _ThetaDesc.itheta]
+			if t0 == 0 then
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec0]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.bin_n]
+				mem32[a3 + _BandCall.n_bins] = t0:32
+				t0 = mem64[stack + frame.b_q3]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				movi @t0, _OFF_TF_RES
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = mem64[stack + frame.lb_cur]
+				mem64[a3 + _BandCall.lowband_p] = t0
+				t0 = mem64[stack + frame.lbo_cur]
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				t0 = mem64[stack + frame.x_cm]
+				t1 = mem64[stack + frame.y_cm]
+				t0 |= t1
+				mem32[a3 + _BandCall.fill] = t0:32
 				a0 = s_dec
 				a1 = mem64[stack + frame.ec_p]
-				a2 = mem64[stack + frame.bin_s]
-				a2 <<= 3
-				t0 = mem64[stack + frame.spec0]
-				a2 += t0
-				a3 = mem64[stack + frame.bin_n]
-				a3 <<= 32
-				t0 = mem64[stack + frame.b_q3]
-				a3 |= t0
+				a2 = s_ctx
 				invoke _decode_pvq_band
 
-				a0 = mem64[stack + frame.ec_p]
-				invoke ec.tell
-				t0 = mem64[stack + frame.tot_bits]
-				if res <s t0 then
-					a0 = mem64[stack + frame.ec_p]
-					a1 = 1
-					invoke ec.dec_bit_logp
-					mem64[stack + frame.inv_flag] = res
-				else
-					t0 = 0
-					mem64[stack + frame.inv_flag] = t0
-				end
+				addr_stack @a3, frame.bcall
+				t0 = mem32[a3 + _BandCall.cm]
+				movi @t1, _OFF_COLLAPSE
+				t1 += s_scr
+				a0 = s_i
+				a0 <<= 1
+				mem8[t1 + a0] = t0
+				a0 += 1
+				mem8[t1 + a0] = t0
 
+				// Copy spec0 -> spec1 (negating if td.inv != 0)
 				s_j = 0
-				.qb_int_loop:
+				.qb_int_copy:
 				t0 = mem64[stack + frame.bin_n]
 				if s_j >=u t0 then
 					goto .qb_next_band
@@ -2354,8 +6180,9 @@ _quant_all_bands:
 				t0 += s_j
 				t1 = mem64[stack + frame.spec0]
 				a0 = mem64[t1 + t0 * 8]
-				t1 = mem64[stack + frame.inv_flag]
-				if t1 ~= 0 then
+				addr_stack @a1, frame.td
+				a1 = mem32[a1 + _ThetaDesc.inv]
+				if a1 ~= 0 then
 					invoke fb.neg
 					a0 := res
 				end
@@ -2364,120 +6191,412 @@ _quant_all_bands:
 				t1 = mem64[stack + frame.spec1]
 				mem64[t1 + t0 * 8] = a0
 				s_j += 1
-				goto .qb_int_loop
+				goto .qb_int_copy
 			end
 
-			t0 = mem64[stack + frame.dual_st]
-			if t0 ~= 0 then
-				// Dual stereo: independent ch0 and ch1
+			// Check itheta == 16384 (Side-only: L = Y, R = -Y)
+			movi @t1, 16384
+			if t0 == t1 then
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec1]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.bin_n]
+				mem32[a3 + _BandCall.n_bins] = t0:32
 				t0 = mem64[stack + frame.b_q3]
-				t1 = t0
-				t1 >>= 1
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				movi @t0, _OFF_TF_RES
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = 0
+				mem64[a3 + _BandCall.lowband_p] = t0
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				mem32[a3 + _BandCall.fill] = t0:32
 				a0 = s_dec
 				a1 = mem64[stack + frame.ec_p]
-				a2 = mem64[stack + frame.bin_s]
-				a2 <<= 3
-				a3 = mem64[stack + frame.spec0]
-				a2 += a3
-				a3 = mem64[stack + frame.bin_n]
-				a3 <<= 32
-				a3 |= t1
+				a2 = s_ctx
 				invoke _decode_pvq_band
 
+				addr_stack @a3, frame.bcall
+				t0 = mem32[a3 + _BandCall.cm]
+				movi @t1, _OFF_COLLAPSE
+				t1 += s_scr
+				a0 = s_i
+				a0 <<= 1
+				mem8[t1 + a0] = t0
+				a0 += 1
+				mem8[t1 + a0] = t0
+
+				s_j = 0
+				.qb_side_copy:
+				t0 = mem64[stack + frame.bin_n]
+				if s_j >=u t0 then
+					goto .qb_next_band
+				end
+				t0 = mem64[stack + frame.bin_s]
+				t0 += s_j
+				t1 = mem64[stack + frame.spec1]
+				a0 = mem64[t1 + t0 * 8]
+				invoke fb.neg
+				t0 = mem64[stack + frame.bin_s]
+				t0 += s_j
+				t1 = mem64[stack + frame.spec0]
+				mem64[t1 + t0 * 8] = res
+				s_j += 1
+				goto .qb_side_copy
+			end
+
+			// Special case N == 2 with 0 < itheta < 16384: 1 sign bit + orthogonal 2D side
+			t0 = mem64[stack + frame.bin_n]
+			if t0 == 2 then
+				a0 = mem64[stack + frame.ec_p]
+				a1 = 1
+				invoke ec.dec_bit_logp
+				mem64[stack + frame.sign2] = res
 				t0 = mem64[stack + frame.b_q3]
-				t1 = t0
-				t1 >>= 1
-				t0 -= t1
+				t0 -= 8
+				if t0 <s 0 then
+					t0 = 0
+				end
+				mem64[stack + frame.b_q3] = t0
+				t1 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+				t1 -= 8
+				mem64[s_ctx + _CTX_REM_BITS_Q3] = t1
+
+				addr_stack @a0, frame.td
+				a0 = mem32[a0 + _ThetaDesc.imid]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				mem64[stack + frame.g_mid] = res
+
+				addr_stack @a0, frame.td
+				a0 = mem32[a0 + _ThetaDesc.iside]
+				invoke fb.from_i64
+				a0 := res
+				movi @a1, _F64_INV_32768
+				invoke fb.mul
+				mem64[stack + frame.g_side] = res
+
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec0]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = 2
+				mem32[a3 + _BandCall.n_bins] = t0:32
+				t0 = mem64[stack + frame.b_q3]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				t0 = 0
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = mem64[stack + frame.lb_cur]
+				mem64[a3 + _BandCall.lowband_p] = t0
+				t0 = mem64[stack + frame.lbo_cur]
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				t0 = mem64[stack + frame.x_cm]
+				t1 = mem64[stack + frame.y_cm]
+				t0 |= t1
+				mem32[a3 + _BandCall.fill] = t0:32
 				a0 = s_dec
 				a1 = mem64[stack + frame.ec_p]
-				a2 = mem64[stack + frame.bin_s]
-				a2 <<= 3
-				a3 = mem64[stack + frame.spec1]
-				a2 += a3
-				a3 = mem64[stack + frame.bin_n]
-				a3 <<= 32
-				a3 |= t0
+				a2 = s_ctx
 				invoke _decode_pvq_band
+
+				// Y[0] = -sign * X[1] * side, Y[1] = sign * X[0] * side; X *= mid
+				t0 = mem64[stack + frame.bin_s]
+				t1 = mem64[stack + frame.spec0]
+				a0 = mem64[t1 + t0 * 8]
+				a1 = mem64[stack + frame.g_side]
+				invoke fb.mul
+				a0 := res
+				t0 = mem64[stack + frame.sign2]
+				if t0 ~= 0 then
+					invoke fb.neg
+					a0 := res
+				end
+				t0 = mem64[stack + frame.bin_s]
+				t0 += 1
+				t1 = mem64[stack + frame.spec1]
+				mem64[t1 + t0 * 8] = a0
+
+				t0 = mem64[stack + frame.bin_s]
+				t0 += 1
+				t1 = mem64[stack + frame.spec0]
+				a0 = mem64[t1 + t0 * 8]
+				a1 = mem64[stack + frame.g_side]
+				invoke fb.mul
+				a0 := res
+				t0 = mem64[stack + frame.sign2]
+				if t0 == 0 then
+					invoke fb.neg
+					a0 := res
+				end
+				t0 = mem64[stack + frame.bin_s]
+				t1 = mem64[stack + frame.spec1]
+				mem64[t1 + t0 * 8] = a0
+
+				// Scale X[0], X[1] by g_mid
+				t0 = mem64[stack + frame.bin_s]
+				t1 = mem64[stack + frame.spec0]
+				a0 = mem64[t1 + t0 * 8]
+				a1 = mem64[stack + frame.g_mid]
+				invoke fb.mul
+				t0 = mem64[stack + frame.bin_s]
+				t1 = mem64[stack + frame.spec0]
+				mem64[t1 + t0 * 8] = res
+
+				t0 = mem64[stack + frame.bin_s]
+				t0 += 1
+				t1 = mem64[stack + frame.spec0]
+				a0 = mem64[t1 + t0 * 8]
+				a1 = mem64[stack + frame.g_mid]
+				invoke fb.mul
+				t0 = mem64[stack + frame.bin_s]
+				t0 += 1
+				t1 = mem64[stack + frame.spec0]
+				mem64[t1 + t0 * 8] = res
+
+				a0 = mem64[stack + frame.bin_s]
+				a0 <<= 3
+				a1 = a0
+				t0 = mem64[stack + frame.spec0]
+				a0 += t0
+				t1 = mem64[stack + frame.spec1]
+				a1 += t1
+				a2 = 2
+				invoke _stereo_merge
 				goto .qb_next_band
 			end
 
-			// Mid-Side stereo: decode itheta via dec_uint(17)
-			a0 = mem64[stack + frame.ec_p]
-			invoke ec.tell
-			t0 = mem64[stack + frame.tot_bits]
-			res += 4
-			if res <=s t0 then
-				a0 = mem64[stack + frame.ec_p]
-				a1 = 17
-				invoke ec.dec_uint
-			else
-				res = 0
+			// General Mid-Side Stereo (N > 2, 0 < itheta < 16384)
+			// RFC 6716 §4.3.4.3: decode X (Mid) first if mbits >= sbits, else decode Y (Side) first!
+			addr_stack @a0, frame.td
+			t1 = mem32[a0 + _ThetaDesc.delta]
+			t1 = sext32(t1)
+			t0 = mem64[stack + frame.b_q3]
+			a1 = t0
+			a1 -= t1
+			if_arch aarch64
+				asr @a1, @a1, #1
+			elseif_arch x86_64
+				sar @a1, 1
 			end
-			// theta = (pi/2) * (itheta / 16.0)
-			a0 := res
+			if a1 <s 0 then
+				a1 = 0
+			end
+			if a1 >s t0 then
+				a1 = t0
+			end
+			mem64[stack + frame.mbits] = a1
+			t0 -= a1
+			mem64[stack + frame.sbits] = t0
+
+			// g_mid = imid / 32768.0, g_side = iside / 32768.0
+			a0 = mem32[a0 + _ThetaDesc.imid]
 			invoke fb.from_i64
 			a0 := res
-			movi @a1, _F64_INV_16
+			movi @a1, _F64_INV_32768
 			invoke fb.mul
-			a0 := res
-			movi @a1, _F64_HALF_PI
-			invoke fb.mul
-			s_j = res
-			a0 = s_j
-			invoke fb.cos
 			mem64[stack + frame.g_mid] = res
-			a0 = s_j
-			invoke fb.sin
+
+			addr_stack @a0, frame.td
+			a0 = mem32[a0 + _ThetaDesc.iside]
+			invoke fb.from_i64
+			a0 := res
+			movi @a1, _F64_INV_32768
+			invoke fb.mul
 			mem64[stack + frame.g_side] = res
 
-			// Split remaining bits between mid and side
-			t0 = mem64[stack + frame.b_q3]
-			if t0 >u 32 then
-				t0 -= 32
-			else
-				t0 = 0
-			end
-			t1 = t0
-			t1 >>= 1
-			// Decode M into spec0
-			a0 = s_dec
-			a1 = mem64[stack + frame.ec_p]
-			a2 = mem64[stack + frame.bin_s]
-			a2 <<= 3
-			a3 = mem64[stack + frame.spec0]
-			a2 += a3
-			a3 = mem64[stack + frame.bin_n]
-			a3 <<= 32
-			a3 |= t1
-			invoke _decode_pvq_band
+			// Record rem_bits before first channel
+			t0 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+			mem64[stack + frame.tell_m] = t0
 
-			// Decode S into spec1
-			t0 = mem64[stack + frame.b_q3]
-			if t0 >u 32 then
-				t0 -= 32
-			else
-				t0 = 0
-			end
-			t1 = t0
-			t1 >>= 1
-			t0 -= t1
-			a0 = s_dec
-			a1 = mem64[stack + frame.ec_p]
-			a2 = mem64[stack + frame.bin_s]
-			a2 <<= 3
-			a3 = mem64[stack + frame.spec1]
-			a2 += a3
-			a3 = mem64[stack + frame.bin_n]
-			a3 <<= 32
-			a3 |= t0
-			invoke _decode_pvq_band
+			t0 = mem64[stack + frame.mbits]
+			t1 = mem64[stack + frame.sbits]
+			if t0 >=s t1 then
+				// Decode Mid (spec0) first, rebalance sbits, decode Side (spec1) second
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec0]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.bin_n]
+				mem32[a3 + _BandCall.n_bins] = t0:32
+				t0 = mem64[stack + frame.mbits]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				movi @t0, _OFF_TF_RES
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = mem64[stack + frame.lb_cur]
+				mem64[a3 + _BandCall.lowband_p] = t0
+				t0 = mem64[stack + frame.lbo_cur]
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				t0 = mem64[stack + frame.x_cm]
+				t1 = mem64[stack + frame.y_cm]
+				t0 |= t1
+				mem32[a3 + _BandCall.fill] = t0:32
+				a0 = s_dec
+				a1 = mem64[stack + frame.ec_p]
+				a2 = s_ctx
+				invoke _decode_pvq_band
+				addr_stack @a3, frame.bcall
+				t0 = mem32[a3 + _BandCall.cm]
+				mem64[stack + frame.cm_m] = t0
 
-			// Rotate M/S -> L = mid*M + side*S, R = mid*M - side*S
+				// Rebalance sbits using ctx.rem_bits
+				t0 = mem64[stack + frame.tell_m]
+				t1 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+				t0 -= t1
+				t1 = mem64[stack + frame.mbits]
+				t1 -= t0
+				a0 = mem64[stack + frame.sbits]
+				if t1 >s 24 then
+					t1 -= 24
+					a0 += t1
+				end
+				if a0 <s 0 then
+					a0 = 0
+				end
+				mem64[stack + frame.sbits] = a0
+
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec1]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.sbits]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.g_side]
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = 0
+				mem64[a3 + _BandCall.lowband_p] = t0
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				mem32[a3 + _BandCall.fill] = t0:32
+				a0 = s_dec
+				a1 = mem64[stack + frame.ec_p]
+				a2 = s_ctx
+				invoke _decode_pvq_band
+			else
+				// Decode Side (spec1) first, rebalance mbits, decode Mid (spec0) second
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec1]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.bin_n]
+				mem32[a3 + _BandCall.n_bins] = t0:32
+				t0 = mem64[stack + frame.sbits]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				t0 = mem64[stack + frame.short_b]
+				mem32[a3 + _BandCall.b_blocks] = t0:32
+				t0 = mem64[stack + frame.lm]
+				mem32[a3 + _BandCall.lm] = t0:32
+				mem32[a3 + _BandCall.band_i] = s_i:32
+				movi @t0, _OFF_TF_RES
+				t0 += s_scr
+				t0 = mem32[t0 + s_i * 4]
+				mem32[a3 + _BandCall.tf_chg] = t0:32
+				t0 = mem64[stack + frame.g_side]
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = 0
+				mem64[a3 + _BandCall.lowband_p] = t0
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				mem32[a3 + _BandCall.fill] = t0:32
+				a0 = s_dec
+				a1 = mem64[stack + frame.ec_p]
+				a2 = s_ctx
+				invoke _decode_pvq_band
+				addr_stack @a3, frame.bcall
+				t0 = mem32[a3 + _BandCall.cm]
+				mem64[stack + frame.cm_m] = t0
+
+				// Rebalance mbits using ctx.rem_bits
+				t0 = mem64[stack + frame.tell_m]
+				t1 = mem64[s_ctx + _CTX_REM_BITS_Q3]
+				t0 -= t1
+				t1 = mem64[stack + frame.sbits]
+				t1 -= t0
+				a0 = mem64[stack + frame.mbits]
+				if t1 >s 24 then
+					t1 -= 24
+					a0 += t1
+				end
+				if a0 <s 0 then
+					a0 = 0
+				end
+				mem64[stack + frame.mbits] = a0
+
+				addr_stack @a3, frame.bcall
+				t0 = mem64[stack + frame.bin_s]
+				t0 <<= 3
+				t1 = mem64[stack + frame.spec0]
+				t0 += t1
+				mem64[a3 + _BandCall.dst_p] = t0
+				t0 = mem64[stack + frame.mbits]
+				mem32[a3 + _BandCall.b_q3] = t0:32
+				movi @t0, _F64_ONE
+				mem64[a3 + _BandCall.gain] = t0
+				t0 = mem64[stack + frame.lb_cur]
+				mem64[a3 + _BandCall.lowband_p] = t0
+				t0 = mem64[stack + frame.lbo_cur]
+				mem64[a3 + _BandCall.lowband_out_p] = t0
+				t0 = mem64[stack + frame.x_cm]
+				t1 = mem64[stack + frame.y_cm]
+				t0 |= t1
+				mem32[a3 + _BandCall.fill] = t0:32
+				a0 = s_dec
+				a1 = mem64[stack + frame.ec_p]
+				a2 = s_ctx
+				invoke _decode_pvq_band
+			end
+			addr_stack @a3, frame.bcall
+			t0 = mem32[a3 + _BandCall.cm]
+			t1 = mem64[stack + frame.cm_m]
+			t0 |= t1
+			movi @t1, _OFF_COLLAPSE
+			t1 += s_scr
+			a0 = s_i
+			a0 <<= 1
+			mem8[t1 + a0] = t0
+			a0 += 1
+			mem8[t1 + a0] = t0
+
+			// Apply g_mid scaling to Mid (spec0) before stereo_merge (since Mid was decoded at unit norm for folding)
 			s_j = 0
-			.qb_ms_loop:
+			.qb_mid_scale:
 			t0 = mem64[stack + frame.bin_n]
 			if s_j >=u t0 then
-				goto .qb_next_band
+				goto .qb_do_merge
 			end
 			t0 = mem64[stack + frame.bin_s]
 			t0 += s_j
@@ -2485,40 +6604,309 @@ _quant_all_bands:
 			a0 = mem64[t1 + t0 * 8]
 			a1 = mem64[stack + frame.g_mid]
 			invoke fb.mul
-			mem64[stack + frame.gain0] = res
-
-			t0 = mem64[stack + frame.bin_s]
-			t0 += s_j
-			t1 = mem64[stack + frame.spec1]
-			a0 = mem64[t1 + t0 * 8]
-			a1 = mem64[stack + frame.g_side]
-			invoke fb.mul
-			mem64[stack + frame.gain1] = res
-
-			a0 = mem64[stack + frame.gain0]
-			a1 = mem64[stack + frame.gain1]
-			invoke fb.add
 			t0 = mem64[stack + frame.bin_s]
 			t0 += s_j
 			t1 = mem64[stack + frame.spec0]
 			mem64[t1 + t0 * 8] = res
-
-			a0 = mem64[stack + frame.gain0]
-			a1 = mem64[stack + frame.gain1]
-			invoke fb.sub
-			t0 = mem64[stack + frame.bin_s]
-			t0 += s_j
-			t1 = mem64[stack + frame.spec1]
-			mem64[t1 + t0 * 8] = res
-
 			s_j += 1
-			goto .qb_ms_loop
+			goto .qb_mid_scale
+
+			.qb_do_merge:
+			// Exact RFC 6716 stereo_merge(X, Y, N)
+			a0 = mem64[stack + frame.bin_s]
+			a0 <<= 3
+			a1 = a0
+			t0 = mem64[stack + frame.spec0]
+			a0 += t0
+			t1 = mem64[stack + frame.spec1]
+			a1 += t1
+			a2 = mem64[stack + frame.bin_n]
+			invoke _stereo_merge
 
 			.qb_next_band:
+			// update_lowband = (b_orig > (bin_n << 3))
+			t0 = mem64[stack + frame.bin_n]
+			t0 <<= 3
+			t1 = mem64[stack + frame.b_orig]
+			if t1 >s t0 then
+				t0 = 1
+			else
+				t0 = 0
+			end
+			mem64[stack + frame.upd_lb] = t0
 			s_i += 1
 			goto .qb_band_loop
 
 			.qb_done:
+		end
+		ret
+	end
+
+// _anti_collapse(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *u8)
+// RFC 6716 §4.3.5: inject low-level noise into collapsed short blocks on transient frames and renormalize.
+_anti_collapse:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_dec @ abi.s0, s_scr @ abi.s1, s_ctx @ abi.s2, s_i @ abi.s3, s_c @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(end_b: u64, lm: u64, nch: u64, short_b: u64, bin_s: u64, bin_n: u64, k_blk: u64, j_idx: u64, spec_c: u64, r_val: u64, sum_sq: u64, inv_n: u64, did_col: u64), align 16
+			s_dec = a0
+			s_scr = mem64[s_dec + CeltDecoder.scratch]
+			s_ctx = a2
+
+			t0 = mem32[s_ctx + _CTX_END]
+			mem64[stack + frame.end_b] = t0
+			t0 = mem32[s_ctx + _CTX_LM]
+			mem64[stack + frame.lm] = t0
+			t0 = mem32[s_ctx + _CTX_CHANS]
+			mem64[stack + frame.nch] = t0
+			t0 = mem32[s_ctx + _CTX_SHORT_BLOCKS]
+			mem64[stack + frame.short_b] = t0
+			if t0 <=u 1 then
+				goto .ac_done
+			end
+
+			s_i = mem32[s_ctx + _CTX_START]
+			.ac_band_loop:
+			t0 = mem64[stack + frame.end_b]
+			if s_i >=u t0 then
+				goto .ac_done
+			end
+			addr.near @t0, _ebands
+			a0 = mem8[t0 + s_i]
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			mem64[stack + frame.bin_s] = res
+
+			addr.near @t0, _ebands
+			a1 = s_i
+			a1 += 1
+			a0 = mem8[t0 + a1]
+			t1 = mem8[t0 + s_i]
+			a0 -= t1
+			a1 = mem64[stack + frame.lm]
+			invoke _shl64
+			mem64[stack + frame.bin_n] = res
+
+			s_c = 0
+			.ac_ch_loop:
+			t0 = mem64[stack + frame.nch]
+			if s_c >=u t0 then
+				s_i += 1
+				goto .ac_band_loop
+			end
+
+			movi @t0, _OFF_SPEC
+			t0 += s_scr
+			if s_c ~= 0 then
+				movi @t1, 7680
+				t0 += t1
+			end
+			t1 = mem64[stack + frame.bin_s]
+			t1 <<= 3
+			t0 += t1
+			mem64[stack + frame.spec_c] = t0
+
+			// thresh = 0.5 * exp2(-0.125 * depth), depth = ((1 + pulses[i]) / N0) >> LM
+			// sqrt_1 = 1.0 / sqrt(bin_n)
+			addr.near @t0, _ebands
+			a1 = s_i
+			a1 += 1
+			a0 = mem8[t0 + a1]
+			t1 = mem8[t0 + s_i]
+			a0 -= t1
+			a1 := a0
+			movi @t0, _OFF_BAND_BITS
+			t0 += s_scr
+			a0 = mem32[t0 + s_i * 4]
+			a0 = sext32(a0)
+			if a0 <s 0 then
+				a0 = 0
+			end
+			a0 += 1
+			invoke _udiv64
+			a0 := res
+			a1 = mem64[stack + frame.lm]
+			invoke _shr64
+			a0 := res
+			invoke fb.from_i64
+			a0 := res
+			movi @a1, 0xBFC0000000000000
+			invoke fb.mul
+			a0 := res
+			invoke fb.exp2
+			a0 := res
+			movi @a1, _F64_HALF
+			invoke fb.mul
+			mem64[stack + frame.inv_n] = res
+
+			// Ediff = max(0, cur_e[c][i] - min(old_log_e[c][i], old_log_e2[c][i]))
+			t0 = s_c
+			t1 = _NUM_BANDS
+			t0 *= t1
+			t0 += s_i
+			a0 = s_scr
+			a0 += _OFF_OLD_LOG_E
+			a0 = mem64[a0 + t0 * 8]
+			a1 = s_scr
+			a1 += _OFF_OLD_LOG_E2
+			a1 = mem64[a1 + t0 * 8]
+			invoke fb.min
+			a1 := res
+			movi @t1, _OFF_CUR_E
+			t1 += s_scr
+			t0 = s_c
+			a0 = _NUM_BANDS
+			t0 *= a0
+			t0 += s_i
+			a0 = mem64[t1 + t0 * 8]
+			invoke fb.sub
+			a0 := res
+			a1 = 0
+			invoke fb.max
+			// r = 2.0 * exp2(-Ediff); if LM == 3: r *= sqrt(2); r = min(thresh, r) / sqrt(bin_n)
+			a0 := res
+			invoke fb.neg
+			a0 := res
+			invoke fb.exp2
+			a0 := res
+			movi @a1, _F64_TWO
+			invoke fb.mul
+			t0 = mem64[stack + frame.lm]
+			if t0 == 3 then
+				a0 := res
+				movi @a1, 0x3FF6A09E667F3BCD
+				invoke fb.mul
+			end
+			a0 := res
+			a1 = mem64[stack + frame.inv_n]
+			invoke fb.min
+			mem64[stack + frame.r_val] = res
+			a0 = mem64[stack + frame.bin_n]
+			invoke fb.from_i64
+			a0 := res
+			invoke fb.sqrt
+			a1 := res
+			a0 = mem64[stack + frame.r_val]
+			invoke fb.div
+			mem64[stack + frame.r_val] = res
+
+			t0 = 0
+			mem64[stack + frame.did_col] = t0
+			mem64[stack + frame.k_blk] = t0
+			.ac_blk_loop:
+			t0 = mem64[stack + frame.k_blk]
+			t1 = mem64[stack + frame.short_b]
+			if t0 >=u t1 then
+				goto .ac_renorm
+			end
+			// Check collapse_masks[i * nch + c] & (1 << k_blk)
+			a0 = 1
+			a1 = t0
+			invoke _shl64
+			t1 = res
+			a0 = s_i
+			a1 = mem64[stack + frame.nch]
+			a0 *= a1
+			a0 += s_c
+			movi @a1, _OFF_COLLAPSE
+			a1 += s_scr
+			a2 = mem8[a1 + a0]
+			a2 &= t1
+			if a2 == 0 then
+				a0 = 1
+				mem64[stack + frame.did_col] = a0
+				t0 = mem64[stack + frame.k_blk]
+				mem64[stack + frame.j_idx] = t0
+				.ac_inj_loop:
+				t0 = mem64[stack + frame.j_idx]
+				t1 = mem64[stack + frame.bin_n]
+				if t0 >=u t1 then
+					goto .ac_next_blk
+				end
+				a0 = s_dec
+				invoke _rng_next
+				t1 = res
+				a0 = mem64[stack + frame.r_val]
+				t1 &= 0x8000
+				if t1 == 0 then
+					invoke fb.neg
+					a0 := res
+				end
+				t0 = mem64[stack + frame.j_idx]
+				t1 = mem64[stack + frame.spec_c]
+				mem64[t1 + t0 * 8] = a0
+				t1 = mem64[stack + frame.short_b]
+				t0 += t1
+				mem64[stack + frame.j_idx] = t0
+				goto .ac_inj_loop
+			end
+			.ac_next_blk:
+			t0 = mem64[stack + frame.k_blk]
+			t0 += 1
+			mem64[stack + frame.k_blk] = t0
+			goto .ac_blk_loop
+
+			.ac_renorm:
+			t0 = mem64[stack + frame.did_col]
+			if t0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.sum_sq] = t0
+				mem64[stack + frame.j_idx] = t0
+				.ac_n1:
+				t0 = mem64[stack + frame.j_idx]
+				t1 = mem64[stack + frame.bin_n]
+				if t0 >=u t1 then
+					goto .ac_n1_done
+				end
+				t1 = mem64[stack + frame.spec_c]
+				a0 = mem64[t1 + t0 * 8]
+				a1 = a0
+				invoke fb.mul
+				a1 := res
+				a0 = mem64[stack + frame.sum_sq]
+				invoke fb.add
+				mem64[stack + frame.sum_sq] = res
+				t0 = mem64[stack + frame.j_idx]
+				t0 += 1
+				mem64[stack + frame.j_idx] = t0
+				goto .ac_n1
+				.ac_n1_done:
+				a0 = mem64[stack + frame.sum_sq]
+				invoke fb.sqrt
+				if res ~= 0 then
+					a1 := res
+					movi @a0, _F64_ONE
+					invoke fb.div
+					mem64[stack + frame.inv_n] = res
+					t0 = 0
+					mem64[stack + frame.j_idx] = t0
+					.ac_n2:
+					t0 = mem64[stack + frame.j_idx]
+					t1 = mem64[stack + frame.bin_n]
+					if t0 >=u t1 then
+						goto .ac_ch_next
+					end
+					t1 = mem64[stack + frame.spec_c]
+					a0 = mem64[t1 + t0 * 8]
+					a1 = mem64[stack + frame.inv_n]
+					invoke fb.mul
+					t0 = mem64[stack + frame.j_idx]
+					t1 = mem64[stack + frame.spec_c]
+					mem64[t1 + t0 * 8] = res
+					t0 += 1
+					mem64[stack + frame.j_idx] = t0
+					goto .ac_n2
+				end
+			end
+
+			.ac_ch_next:
+			s_c += 1
+			goto .ac_ch_loop
+
+			.ac_done:
 		end
 		ret
 	end
@@ -3381,7 +7769,7 @@ _synthesize_and_output:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_dec @ abi.s0, s_scr @ abi.s1, s_ctx @ abi.s2, s_chan @ abi.s3, s_i @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_p: u64, fsize: u64, nch: u64, out_ch: u64, short_b: u64, win_p: u64, spec_c: u64, time_c: u64, ovl_c: u64, pf_c: u64, blk: u64, tmp_spec: u64, tmp_out: u64, pf_per: u64, pf_gain: u64, tap_p: u64, g0: u64, g1: u64, g2: u64, acc: u64, pre_m: u64, k_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_p: u64, fsize: u64, nch: u64, out_ch: u64, short_b: u64, win_p: u64, spec_c: u64, time_c: u64, ovl_c: u64, pf_c: u64, blk: u64, tmp_spec: u64, tmp_out: u64, pf_per: u64, pf_gain: u64, tap_p: u64, g0: u64, g1: u64, g2: u64, opf_per: u64, opf_gain: u64, og0: u64, og1: u64, og2: u64, acc: u64, acc_old: u64, fade_f: u64, pre_m: u64, k_idx: u64), align 16
 			s_dec = a0
 			s_scr = mem64[s_dec + CeltDecoder.scratch]
 			t0 = mem64[a1 + CeltFrameDesc.dst_f32]
@@ -3401,7 +7789,7 @@ _synthesize_and_output:
 			t0 += s_scr
 			mem64[stack + frame.win_p] = t0
 
-			// Postfilter params
+			// Postfilter params (current and previous for crossfade)
 			t0 = mem32[s_ctx + _CTX_PF_PERIOD]
 			mem64[stack + frame.pf_per] = t0
 			t0 = mem64[s_ctx + _CTX_PF_GAIN]
@@ -3421,6 +7809,25 @@ _synthesize_and_output:
 			mem64[stack + frame.g1] = t0
 			t0 = mem64[a0 + 16]
 			mem64[stack + frame.g2] = t0
+
+			t0 = mem32[s_ctx + _CTX_PREV_PF_PER]
+			mem64[stack + frame.opf_per] = t0
+			t0 = mem64[s_ctx + _CTX_PREV_PF_GAIN]
+			mem64[stack + frame.opf_gain] = t0
+			t0 = mem32[s_ctx + _CTX_PREV_PF_TAP]
+			if t0 >u 2 then
+				t0 = 0
+			end
+			t1 = 24
+			t0 *= t1
+			addr.near @a0, _pf_taps
+			a0 += t0
+			t0 = mem64[a0]
+			mem64[stack + frame.og0] = t0
+			t0 = mem64[a0 + 8]
+			mem64[stack + frame.og1] = t0
+			t0 = mem64[a0 + 16]
+			mem64[stack + frame.og2] = t0
 
 			// ---- Per-channel IMDCT + Overlap-Add + Comb Postfilter + De-Emphasis ----
 			s_chan = 0
@@ -3587,23 +7994,33 @@ _synthesize_and_output:
 			end
 
 			.syn_after_imdct:
-			// ---- 3-Tap Comb Postfilter (RFC 6716 §4.3.7) ----
+			// ---- 3-Tap Comb Postfilter (RFC 6716 §4.3.7: forward IIR + w[i]^2 crossfade) ----
+			t0 = mem64[stack + frame.pf_gain]
+			t1 = mem64[stack + frame.opf_gain]
+			t0 |= t1
+			if t0 == 0 then
+				goto .pf_update_hist
+			end
+
+			s_i = 0
+			.pf_loop:
+			t0 = mem64[stack + frame.fsize]
+			if s_i >=u t0 then
+				goto .pf_update_hist
+			end
+
+			t0 = 0
+			mem64[stack + frame.acc] = t0
+			mem64[stack + frame.acc_old] = t0
+
+			// Current postfilter comb tap sum if pf_gain != 0 and 15 <= pf_per <= 1020
 			t0 = mem64[stack + frame.pf_gain]
 			t1 = mem64[stack + frame.pf_per]
 			if t0 ~= 0 then
 				if t1 >=u 15 then
 					if t1 <=u 1020 then
-						// Iterate backwards (fsize-1 .. 0) so time_c[i-T] reads unmodified pre-postfilter FIR input!
-						s_i = mem64[stack + frame.fsize]
-						.pf_loop:
-						if s_i == 0 then
-							goto .pf_update_hist
-						end
-						s_i -= 1
-
-						// tap0 = g0 * x[i - T]
+						// tap0 = g0 * y[i - T]
 						t0 = s_i
-						t1 = mem64[stack + frame.pf_per]
 						if t0 >=u t1 then
 							t0 -= t1
 							a0 = mem64[stack + frame.time_c]
@@ -3618,7 +8035,7 @@ _synthesize_and_output:
 						invoke fb.mul
 						mem64[stack + frame.acc] = res
 
-						// tap1 = g1 * (x[i - T - 1] + x[i - T + 1])
+						// tap1 = g1 * (y[i - T - 1] + y[i - T + 1])
 						t0 = s_i
 						t1 = mem64[stack + frame.pf_per]
 						t1 += 1
@@ -3657,7 +8074,7 @@ _synthesize_and_output:
 						invoke fb.add
 						mem64[stack + frame.acc] = res
 
-						// tap2 = g2 * (x[i - T - 2] + x[i - T + 2]) if g2 != 0
+						// tap2 = g2 * (y[i - T - 2] + y[i - T + 2]) if g2 != 0
 						t0 = mem64[stack + frame.g2]
 						if t0 ~= 0 then
 							t0 = s_i
@@ -3699,20 +8116,164 @@ _synthesize_and_output:
 							mem64[stack + frame.acc] = res
 						end
 
-						// time_c[i] += pf_gain * acc
 						a0 = mem64[stack + frame.acc]
 						a1 = mem64[stack + frame.pf_gain]
 						invoke fb.mul
-						a1 := res
-						t0 = mem64[stack + frame.time_c]
-						a0 = mem64[t0 + s_i * 8]
-						invoke fb.add
-						t0 = mem64[stack + frame.time_c]
-						mem64[t0 + s_i * 8] = res
-						goto .pf_loop
+						mem64[stack + frame.acc] = res
 					end
 				end
 			end
+
+			// RFC 6716 §4.3.7 / celt_decoder.c: 120-sample postfilter delay!
+			// [0..119]: old filter only; [120..239]: crossfade old->new with w[s_i - 120]^2; [240..N-1]: new filter only.
+			if s_i <u 240 then
+				t0 = mem64[stack + frame.opf_gain]
+				t1 = mem64[stack + frame.opf_per]
+				if t0 ~= 0 then
+					if t1 >=u 15 then
+						if t1 <=u 1020 then
+							t0 = s_i
+							if t0 >=u t1 then
+								t0 -= t1
+								a0 = mem64[stack + frame.time_c]
+								a0 = mem64[a0 + t0 * 8]
+							else
+								t0 += _PF_BUF_LEN
+								t0 -= t1
+								a0 = mem64[stack + frame.pf_c]
+								a0 = mem64[a0 + t0 * 8]
+							end
+							a1 = mem64[stack + frame.og0]
+							invoke fb.mul
+							mem64[stack + frame.acc_old] = res
+
+							t0 = s_i
+							t1 = mem64[stack + frame.opf_per]
+							t1 += 1
+							if t0 >=u t1 then
+								t0 -= t1
+								a0 = mem64[stack + frame.time_c]
+								a0 = mem64[a0 + t0 * 8]
+							else
+								t0 += _PF_BUF_LEN
+								t0 -= t1
+								a0 = mem64[stack + frame.pf_c]
+								a0 = mem64[a0 + t0 * 8]
+							end
+							mem64[stack + frame.k_idx] = a0
+
+							t0 = s_i
+							t0 += 1
+							t1 = mem64[stack + frame.opf_per]
+							if t0 >=u t1 then
+								t0 -= t1
+								a0 = mem64[stack + frame.time_c]
+								a0 = mem64[a0 + t0 * 8]
+							else
+								t0 += _PF_BUF_LEN
+								t0 -= t1
+								a0 = mem64[stack + frame.pf_c]
+								a0 = mem64[a0 + t0 * 8]
+							end
+							a1 = mem64[stack + frame.k_idx]
+							invoke fb.add
+							a0 := res
+							a1 = mem64[stack + frame.og1]
+							invoke fb.mul
+							a1 := res
+							a0 = mem64[stack + frame.acc_old]
+							invoke fb.add
+							mem64[stack + frame.acc_old] = res
+
+							t0 = mem64[stack + frame.og2]
+							if t0 ~= 0 then
+								t0 = s_i
+								t1 = mem64[stack + frame.opf_per]
+								t1 += 2
+								if t0 >=u t1 then
+									t0 -= t1
+									a0 = mem64[stack + frame.time_c]
+									a0 = mem64[a0 + t0 * 8]
+								else
+									t0 += _PF_BUF_LEN
+									t0 -= t1
+									a0 = mem64[stack + frame.pf_c]
+									a0 = mem64[a0 + t0 * 8]
+								end
+								mem64[stack + frame.k_idx] = a0
+
+								t0 = s_i
+								t0 += 2
+								t1 = mem64[stack + frame.opf_per]
+								if t0 >=u t1 then
+									t0 -= t1
+									a0 = mem64[stack + frame.time_c]
+									a0 = mem64[a0 + t0 * 8]
+								else
+									t0 += _PF_BUF_LEN
+									t0 -= t1
+									a0 = mem64[stack + frame.pf_c]
+									a0 = mem64[a0 + t0 * 8]
+								end
+								a1 = mem64[stack + frame.k_idx]
+								invoke fb.add
+								a0 := res
+								a1 = mem64[stack + frame.og2]
+								invoke fb.mul
+								a1 := res
+								a0 = mem64[stack + frame.acc_old]
+								invoke fb.add
+								mem64[stack + frame.acc_old] = res
+							end
+
+							a0 = mem64[stack + frame.acc_old]
+							a1 = mem64[stack + frame.opf_gain]
+							invoke fb.mul
+							mem64[stack + frame.acc_old] = res
+						end
+					end
+				end
+
+				if s_i <u _OVERLAP_LEN then
+					t0 = mem64[stack + frame.acc_old]
+					mem64[stack + frame.acc] = t0
+				else
+					// fade_f = w[s_i - 120]^2
+					t1 = s_i
+					t1 -= _OVERLAP_LEN
+					t0 = mem64[stack + frame.win_p]
+					a0 = mem64[t0 + t1 * 8]
+					a1 = a0
+					invoke fb.mul
+					mem64[stack + frame.fade_f] = res
+					// acc = fade_f * acc + (1.0 - fade_f) * acc_old
+					a0 := res
+					a1 = mem64[stack + frame.acc]
+					invoke fb.mul
+					mem64[stack + frame.acc] = res
+					movi @a0, _F64_ONE
+					a1 = mem64[stack + frame.fade_f]
+					invoke fb.sub
+					a0 := res
+					a1 = mem64[stack + frame.acc_old]
+					invoke fb.mul
+					a1 := res
+					a0 = mem64[stack + frame.acc]
+					invoke fb.add
+					mem64[stack + frame.acc] = res
+				end
+			end
+
+			// time_c[s_i] += acc
+			t0 = mem64[stack + frame.time_c]
+			a0 = mem64[t0 + s_i * 8]
+			a1 = mem64[stack + frame.acc]
+			invoke fb.add
+			t0 = mem64[stack + frame.time_c]
+			mem64[t0 + s_i * 8] = res
+
+			s_i += 1
+			goto .pf_loop
 
 			.pf_update_hist:
 			// Update 1024-sample postfilter history buffer
@@ -4234,6 +8795,17 @@ decode_frame:
 				goto .df_ret
 			end
 
+			// ---- Save previous postfilter state for crossfade ----
+			t0 = mem32[s_dec + CeltDecoder.postfilter_period]
+			mem32[s_ctx + _CTX_PREV_PF_PER] = t0:32
+			t0 = mem32[s_dec + CeltDecoder.postfilter_tapset]
+			mem32[s_ctx + _CTX_PREV_PF_TAP] = t0:32
+			a0 = mem32[s_dec + CeltDecoder.postfilter_gain]
+			invoke fb.from_f32
+			mem64[s_ctx + _CTX_PREV_PF_GAIN] = res
+			t0 = 0
+			mem32[s_ctx + _CTX_ANTI_COLL_ON] = t0:32
+
 			// ---- Header 2: Postfilter (start_band == 0 && tell + 16 <= total_bits) ----
 			t0 = mem32[s_ctx + _CTX_START]
 			if t0 == 0 then
@@ -4359,10 +8931,27 @@ decode_frame:
 			a2 = s_ctx
 			invoke _quant_all_bands
 
+			// Decode anti_collapse_on bit if reserved (RFC 6716 §4.3.5: raw bit via ec_dec_bits(1))
+			t0 = mem32[s_ctx + _CTX_ANTI_COLL]
+			if t0 >u 0 then
+				a0 = s_ec
+				a1 = 1
+				invoke ec.dec_bits
+				mem32[s_ctx + _CTX_ANTI_COLL_ON] = res:32
+			end
+
 			a0 = s_dec
 			a1 = s_desc
 			a2 = s_ctx
 			invoke _unquant_energy_finalise
+
+			t0 = mem32[s_ctx + _CTX_ANTI_COLL_ON]
+			if t0 ~= 0 then
+				a0 = s_dec
+				a1 = s_desc
+				a2 = s_ctx
+				invoke _anti_collapse
+			end
 
 			a0 = s_dec
 			a1 = s_desc

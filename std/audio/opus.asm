@@ -240,7 +240,7 @@ contract raw_decode_f32
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
-	stack_max 1664
+	stack_max 2944
 	stack_net 0
 end
 
@@ -249,7 +249,7 @@ contract raw_decode_i16
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
-	stack_max 1792
+	stack_max 3072
 	stack_net 0
 end
 
@@ -384,7 +384,7 @@ contract _decode_plc_raw
 	inputs abi.arg0, abi.arg1
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
-	stack_max 1536
+	stack_max 2816
 	stack_net 0
 end
 
@@ -1403,6 +1403,25 @@ raw_decode_f32:
 
 			t1 = mem8[t0 + _TOC_ENT_MODE]
 			mem64[stack + frame.mode] = t1
+
+			// Reset inactive sub-decoder on mode transitions before updating last_mode
+			a1 = mem32[s_dec + OpusRawDecoder.last_mode]
+			if a1 ~= t1 then
+				if a1 == Mode.SILK then
+					mem64[stack + frame.cur_dst] = t0
+					a0 = s_dec
+					a0 += OpusRawDecoder.celt_dec
+					invoke celt.reset
+					t0 = mem64[stack + frame.cur_dst]
+				elseif a1 == Mode.CELT then
+					mem64[stack + frame.cur_dst] = t0
+					a0 = s_dec
+					a0 += OpusRawDecoder.silk_dec
+					invoke silk.reset
+					t0 = mem64[stack + frame.cur_dst]
+				end
+				t1 = mem64[stack + frame.mode]
+			end
 			mem32[s_dec + OpusRawDecoder.last_mode] = t1:32
 
 			t1 = mem8[t0 + _TOC_ENT_BW]
@@ -1541,6 +1560,33 @@ raw_decode_f32:
 			invoke silk.decode_frame
 			if r0 <s 0 then
 				goto .rdf_done
+			end
+
+			// RFC 6716 §4.2.5: Hybrid redundancy flag (+ celt_to_silk + redundancy_bytes) before CELT suffix
+			addr_stack @a0, frame.ec_st
+			invoke ec.tell
+			r0 += 17
+			t1 = mem64[stack + frame.flen]
+			t1 <<= 3
+			if r0 <=s t1 then
+				addr_stack @a0, frame.ec_st
+				a1 = 12
+				invoke ec.dec_bit_logp
+				if r0 ~= 0 then
+					addr_stack @a0, frame.ec_st
+					a1 = 1
+					invoke ec.dec_bit_logp
+					addr_stack @a0, frame.ec_st
+					a1 = 256
+					invoke ec.dec_uint
+					r0 += 2
+					t0 = mem32[stack + frame.ec_st + ec.EcDec.storage]
+					if r0 <=u t0 then
+						t0 -= r0
+						mem32[stack + frame.ec_st + ec.EcDec.storage] = t0:32
+						mem64[stack + frame.flen] = t0
+					end
+				end
 			end
 
 			// Check if range coder still has bits for CELT high-band suffix
@@ -1913,6 +1959,10 @@ open:
 						r0 = at.Status.CORRUPT
 						goto .op_done
 					end
+					if a0 >u 1 then
+						r0 = at.Status.UNSUPPORTED
+						goto .op_done
+					end
 					if a1 >u a0 then
 						r0 = at.Status.CORRUPT
 						goto .op_done
@@ -2121,6 +2171,59 @@ _stream_refill:
 				goto .sr_loop
 			end
 			s_nf = r0
+
+			// Apply OggOpus chan_map for mapping_family == 1 (swap/duplicate/silence channels)
+			t0 = mem8[s_dec + OpusDecoder.mapping_family]
+			if t0 == 1 then
+				t1 = mem32[s_dec + OpusDecoder.raw + OpusRawDecoder.channels]
+				a0 = mem8[s_dec + OpusDecoder.chan_map + 0]
+				if t1 == 1 then
+					if a0 == 255 then
+						a0 = s_pcm
+						a1 = s_nf
+						a1 <<= 2
+						invoke _zero_bytes
+					end
+				else
+					a1 = mem8[s_dec + OpusDecoder.chan_map + 1]
+					t0 = 0
+					if a0 ~= 0 then
+						t0 = 1
+					end
+					if a1 ~= 1 then
+						t0 = 1
+					end
+					if t0 ~= 0 then
+						a2 = 0
+						while a2 <u s_nf do
+							a3 = a2
+							a3 <<= 3
+							a3 += s_pcm
+							t0:32 = mem32[a3]
+							t1:32 = mem32[a3 + 4]
+							a0 = mem8[s_dec + OpusDecoder.chan_map + 0]
+							if a0 == 0 then
+								mem32[a3] = t0:32
+							elseif a0 == 1 then
+								mem32[a3] = t1:32
+							else
+								r0 = 0
+								mem32[a3] = r0:32
+							end
+							a1 = mem8[s_dec + OpusDecoder.chan_map + 1]
+							if a1 == 0 then
+								mem32[a3 + 4] = t0:32
+							elseif a1 == 1 then
+								mem32[a3 + 4] = t1:32
+							else
+								r0 = 0
+								mem32[a3 + 4] = r0:32
+							end
+							a2 += 1
+						end
+					end
+				end
+			end
 
 			// Advance decoded granule counter
 			t0 = mem64[s_dec + OpusDecoder.decoded_granule]
