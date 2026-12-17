@@ -1760,9 +1760,18 @@ if_abi win64
 							// Presents top-down 0xAARRGGBB pixels via top-down 32bpp BITMAPINFOHEADER + SetDIBitsToDevice.
 						present_dib:
 							if_arch x86_64
-								frame save rbx, rsi, rdi, r12, r13, locals(bmi: w32.BitmapInfoHeader), outargs 96, align 16
+								frame save rbx, rsi, rdi, r12, r13, locals(bmi: w32.BitmapInfoHeader, ydest: u32, stride_px: u32), outargs 96, align 16
 									mov rbx, rcx                            // csd
 									mov rsi, rdx                            // surface
+									xor eax, eax
+									test r8, r8
+									jz .pr_yd_x64
+									mov eax, [r8 + wabi.DamageRect.y]
+									test eax, eax
+									jns .pr_yd_x64
+									xor eax, eax
+								.pr_yd_x64:
+									mov [rsp + frame.ydest], eax
 									mov rax, wabi.WIN_EINVAL
 									test rbx, rbx
 									jz .pr_done_x64
@@ -1778,7 +1787,7 @@ if_abi win64
 									cmp qword [rdi + w32.Win32CsdProcs.set_di_bits_to_device], 0
 									je .pr_unsup_x64
 
-									// Validate tight 32bpp surface (SetDIBitsToDevice expects stride == w * 4)
+									// Validate 32bpp surface (supports arbitrary 4B-aligned stride_bytes >= w * 4)
 									mov r12d, [rsi + wabi.Surface.width]
 									mov r13d, [rsi + wabi.Surface.height]
 									test r12d, r12d
@@ -1787,8 +1796,13 @@ if_abi win64
 									jz .pr_inval_x64
 									mov eax, r12d
 									shl eax, 2
-									cmp eax, [rsi + wabi.Surface.stride_bytes]
-									jne .pr_inval_x64
+									mov ecx, [rsi + wabi.Surface.stride_bytes]
+									cmp ecx, eax
+									jb .pr_inval_x64
+									test ecx, 3
+									jnz .pr_inval_x64
+									shr ecx, 2
+									mov [rsp + frame.stride_px], ecx
 									cmp qword [rsi + wabi.Surface.pixels], 0
 									je .pr_inval_x64
 
@@ -1799,7 +1813,8 @@ if_abi win64
 									test rax, rax
 									jz .pr_io_x64
 									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_size], w32.BitmapInfoHeader.SIZE
-									mov [rsp + frame.bmi + w32.BitmapInfoHeader.bi_width], r12d
+									mov ecx, [rsp + frame.stride_px]
+									mov [rsp + frame.bmi + w32.BitmapInfoHeader.bi_width], ecx
 									mov ecx, r13d
 									neg ecx
 									mov [rsp + frame.bmi + w32.BitmapInfoHeader.bi_height], ecx
@@ -1812,13 +1827,12 @@ if_abi win64
 									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_clr_used], 0
 									mov dword [rsp + frame.bmi + w32.BitmapInfoHeader.bi_clr_important], 0
 
-									// SetDIBitsToDevice(hdc, 0, 0, w, h, 0, 0, 0, h, pixels, &bmi, DIB_RGB_COLORS)
-									// Save hdc in r12 (width already in bmi!), preserve csd in rbx!
+									// SetDIBitsToDevice(hdc, 0, yDest, w, h, 0, 0, 0, h, pixels, &bmi, DIB_RGB_COLORS)
 									mov rcx, rax                            // arg0 = hdc
 									mov eax, r12d                           // w
 									mov r12, rcx                            // save hdc in r12
 									xor edx, edx                            // arg1 = xDest = 0
-									xor r8d, r8d                            // arg2 = yDest = 0
+									mov r8d, [rsp + frame.ydest]            // arg2 = yDest
 									mov r9d, eax                            // arg3 = w
 									mov [rsp + 32], r13                     // arg4 = h
 									mov qword [rsp + 40], 0                 // arg5 = xSrc
@@ -1857,9 +1871,16 @@ if_abi win64
 								end
 								ret
 							elseif_arch aarch64
-								frame save x30, x19, x20, x21, x22, x23, locals(bmi: w32.BitmapInfoHeader), outargs 32, align 16
+								frame save x30, x19, x20, x21, x22, x23, locals(bmi: w32.BitmapInfoHeader, ydest: u32, stride_px: u32), outargs 32, align 16
 									mov x19, x0                             // csd
 									mov x20, x1                             // surface
+									mov w9, 0
+									cbz x2, .pr_yd_a64
+									ldr w9, [x2, wabi.DamageRect.y]
+									tbz w9, 31, .pr_yd_a64
+									mov w9, 0
+								.pr_yd_a64:
+									str w9, [sp, frame.ydest]
 									mov x0, wabi.WIN_EINVAL
 									cbz x19, .pr_done_a64
 									cbz x20, .pr_done_a64
@@ -1878,8 +1899,12 @@ if_abi win64
 									cbz w23, .pr_inval_a64
 									lsl w9, w22, 2
 									ldr w10, [x20, wabi.Surface.stride_bytes]
-									cmp w9, w10
+									cmp w10, w9
+									b.lo .pr_inval_a64
+									tst w10, 3
 									b.ne .pr_inval_a64
+									lsr w10, w10, 2
+									str w10, [sp, frame.stride_px]
 									ldr x9, [x20, wabi.Surface.pixels]
 									cbz x9, .pr_inval_a64
 
@@ -1891,7 +1916,8 @@ if_abi win64
 
 									mov w10, w32.BitmapInfoHeader.SIZE
 									str w10, [sp, frame.bmi + w32.BitmapInfoHeader.bi_size]
-									str w22, [sp, frame.bmi + w32.BitmapInfoHeader.bi_width]
+									ldr w10, [sp, frame.stride_px]
+									str w10, [sp, frame.bmi + w32.BitmapInfoHeader.bi_width]
 									neg w10, w23
 									str w10, [sp, frame.bmi + w32.BitmapInfoHeader.bi_height]
 									mov w10, 1
@@ -1910,7 +1936,7 @@ if_abi win64
 									mov w3, w22                             // arg3 = w
 									mov x22, x9                             // save hdc in x22
 									mov w1, 0                               // arg1 = xDest
-									mov w2, 0                               // arg2 = yDest
+									ldr w2, [sp, frame.ydest]               // arg2 = yDest
 									mov w4, w23                             // arg4 = h
 									mov w5, 0                               // arg5 = xSrc
 									mov w6, 0                               // arg6 = ySrc

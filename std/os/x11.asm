@@ -256,6 +256,15 @@ contract present_xrgb32
 	stack_net 0
 end
 
+// present_xrgb32_rect(win: arg0, pixels: arg1, stride_bytes: arg2, y_off_and_h: arg3 = y_off | (h << 16)) -> 0 / -err
+contract present_xrgb32_rect
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+
 contract present_argb32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -2800,7 +2809,122 @@ present_xrgb32:
 		ret
 	end
 
-// present_argb32(arg0=X11Window*, arg1=u32* argb_pixels) -> ret0=0 ok / -err
+// present_xrgb32_rect(arg0=X11Window*, arg1=u32* pixels, arg2=stride_bytes, arg3=y_off | (h << 16)) -> 0 / -err
+// Stride- and y-offset-aware X11 ZPixmap presenter (zero extra staging buffer).
+align 16
+present_xrgb32_rect:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let win @ abi.s0, row_p @ abi.s1, w @ abi.s2, cur_y @ abi.s3, end_y @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stride: u64, sbytes: u32, cur_x: u32, tile_w: u32, hdr: u8[24]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .done
+			end
+			if a1 == 0 then
+				rv = -sys.EINVAL
+				goto .done
+			end
+			win := a0
+			row_p := a1
+			t0:32 = a2:32
+			mem64[stack + frame.stride] = t0
+			w:32 = mem32[win + X11Window.width]
+			t1:32 = w:32
+			t1:32 <<= 2
+			if w:32 == 0 then
+				rv = -sys.EINVAL
+				goto .done
+			end
+			if t0:32 <u t1:32 then
+				rv = -sys.EINVAL
+				goto .done
+			end
+			cur_y:32 = a3:32
+			cur_y:32 &= 0xffff
+			end_y:32 = a3:32
+			end_y:32 >>= 16
+			if end_y:32 == 0 then
+				rv = 0
+				goto .done
+			end
+			end_y:32 += cur_y:32
+			t0:32 = mem32[win + X11Window.height]
+			if end_y:32 >u t0:32 then
+				rv = -sys.EINVAL
+				goto .done
+			end
+
+			while cur_y:32 <u end_y:32 do
+				t0 = 0
+				mem32[stack + frame.cur_x] = t0:32
+				while t0:32 <u w:32 do
+					t1:32 = w:32
+					t1:32 -= t0:32
+					if t1:32 >u X11_STRIP_BUF_PIXELS then
+						t1 = X11_STRIP_BUF_PIXELS
+					end
+					mem32[stack + frame.tile_w] = t1:32
+					a2:32 = t1:32
+					a2:32 <<= 2
+					mem32[stack + frame.sbytes] = a2:32
+					a2:32 += 24
+					a2:32 >>= 2
+
+					a0 = x11p.X11_REQ_PUT_IMAGE
+					mem8[stack + frame.hdr + 0] = a0:32
+					a0 = x11p.X11_IMAGE_ZPIXMAP
+					mem8[stack + frame.hdr + 1] = a0:32
+					mem16[stack + frame.hdr + 2] = a2:32
+					a0 = mem32[win + X11Window.wid]
+					mem32[stack + frame.hdr + 4] = a0:32
+					a0 = mem32[win + X11Window.gc]
+					mem32[stack + frame.hdr + 8] = a0:32
+					mem16[stack + frame.hdr + 12] = t1:32
+					a0 = 1
+					mem16[stack + frame.hdr + 14] = a0:32
+					mem16[stack + frame.hdr + 16] = t0:32
+					mem16[stack + frame.hdr + 18] = cur_y:32
+					a0 = 0
+					mem8[stack + frame.hdr + 20] = a0:32
+					a1 = mem8[win + X11Window.depth]
+					mem8[stack + frame.hdr + 21] = a1:32
+					mem16[stack + frame.hdr + 22] = a0:32
+
+					a0 = mem32[win + X11Window.fd]
+					addr_stack @a1, frame.hdr
+					a2 = 24
+					invoke linux.write_all
+					if rv <s 0 then
+						goto .done
+					end
+
+					a0 = mem32[win + X11Window.fd]
+					t0 = mem32[stack + frame.cur_x]
+					t0 <<= 2
+					a1 := row_p
+					a1 += t0
+					a2 = mem32[stack + frame.sbytes]
+					invoke linux.write_all
+					if rv <s 0 then
+						goto .done
+					end
+
+					t0 = mem32[stack + frame.cur_x]
+					t1 = mem32[stack + frame.tile_w]
+					t0:32 += t1:32
+					mem32[stack + frame.cur_x] = t0:32
+				end
+				t0 = mem64[stack + frame.stride]
+				row_p += t0
+				cur_y:32 += 1
+			end
+			rv = 0
+			.done:
+		end
+		ret
+	end
 // Sends premultiplied 0xAARRGGBB using win.depth (32 if ALPHA, else root_depth).
 align 16
 present_argb32:

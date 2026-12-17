@@ -58,6 +58,17 @@ end
 
 WIN_BACKEND_ALIGN = 16 // advise:ignore prefix-stutter
 
+// Zero-copy Linux Wayland DMA-BUF buffer descriptor (24 bytes; <= 4 GP args across all 6 ABIs)
+struct DmabufDesc, layout=c
+	fd:     i32 // +0  exportable DMA-BUF fd
+	width:  u32 // +4  width in pixels
+	height: u32 // +8  height in pixels
+	stride: u32 // +12 row stride in bytes
+	fourcc: u32 // +16 DRM fourcc (e.g. 0x34325258 = XRGB8888, 0x34325241 = ARGB8888)
+	_pad0:  u32 // +20
+end
+assert DmabufDesc.SIZE == 24
+
 if_abi none
 else
 
@@ -164,12 +175,48 @@ else
 		stack_net 0
 	end
 
+	// hydro: function has_dmabuf(win: *const wabi.Window): u32
+	contract has_dmabuf
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	// hydro: function create_dmabuf_buffer(win: *wabi.Window, desc: *const DmabufDesc): u32
+	contract create_dmabuf_buffer
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	// hydro: function destroy_dmabuf_buffer(win: *wabi.Window, wl_buf_id: u32): i64
+	contract destroy_dmabuf_buffer
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	// hydro: function present_dmabuf_buffer(win: *wabi.Window, wl_buf_id: u32): i64
+	contract present_dmabuf_buffer
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+
 	if_abi sysv_x64
 		_WIN_OPEN_STK   = 17328
 		_WIN_CFG_STK    = 64
 		_WIN_PUMP_STK   = 768
 		_WIN_CHKRES_STK = 512
-		_WIN_PRES_STK   = 416
+		_WIN_PRES_STK   = 448
 		_WIN_TITLE_STK  = 640
 		_WIN_OP_STK     = 640
 		_WIN_CLIP_STK   = 128
@@ -179,7 +226,7 @@ else
 		_WIN_CFG_STK    = 64
 		_WIN_PUMP_STK   = 992
 		_WIN_CHKRES_STK = 672
-		_WIN_PRES_STK   = 480
+		_WIN_PRES_STK   = 512
 		_WIN_TITLE_STK  = 640
 		_WIN_OP_STK     = 640
 		_WIN_CLIP_STK   = 128
@@ -1533,56 +1580,148 @@ else
 			end
 
 		// present(arg0=Window*, arg1=const Surface*, arg2=const DamageRect*_or_0, arg3=flags) -> WIN_OK / err
+		// Supports arbitrary 4B-aligned stride_bytes >= width * 4 and vertical CSD offset via damage->y.
 		present:
 			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-				let win @ abi.s0, surf @ abi.s1
-				frame save abi.lr, abi.s0, abi.s1, align 16
-					win = a0
-					surf = a1
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				let win @ abi.s0, surf @ abi.s1, yoff @ abi.s2, row @ abi.s3, dst @ abi.s4
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, row_b: u64, stride: u64, sh: u32, cw_b: u64), align 16
+					win := a0
+					surf := a1
+					yoff = 0
+					if a2 ~= 0 then
+						t0:32 = mem32[a2 + wabi.DamageRect.y]
+						if t0:32 >s 0 then
+							yoff:32 = t0:32
+						end
+					end
 					if win == 0 then
 						r0 = wabi.WIN_EINVAL
 						goto .wpr_done
 					end
-					a0 = surf
+					a0 := surf
 					invoke surface_validate
 					if r0 <s 0 then
 						goto .wpr_done
 					end
 					t0:32 = mem32[win + wabi.Window.backend_id]
-					if t0 == wabi.WIN_BACKEND_NONE then
+					if t0:32 == wabi.WIN_BACKEND_NONE then
 						r0 = wabi.WIN_ECLOSED
 						goto .wpr_done
 					end
-					// Legacy Linux presenter requires exact dimensions & tight stride
 					t0:32 = mem32[surf + wabi.Surface.width]
 					t1:32 = mem32[win + wabi.Window.client_w]
-					if t0 ~= t1 then
+					if t0:32 ~= t1:32 then
 						r0 = wabi.WIN_EINVAL
 						goto .wpr_done
 					end
 					t0:32 = mem32[surf + wabi.Surface.height]
-					t1:32 = mem32[win + wabi.Window.client_h]
-					if t0 ~= t1 then
+					t1:32 = t0:32
+					t1:32 += yoff:32
+					a0:32 = mem32[win + wabi.Window.client_h]
+					if t1:32 >u a0:32 then
 						r0 = wabi.WIN_EINVAL
 						goto .wpr_done
 					end
-					t0:32 = mem32[surf + wabi.Surface.width]
-					t0 <<= 2
-					t1:32 = mem32[surf + wabi.Surface.stride_bytes]
-					if t0 ~= t1 then
-						r0 = wabi.WIN_EINVAL
+					// Fast path: full client area with tight stride (zero extra work)
+					t1:32 = mem32[surf + wabi.Surface.width]
+					t1:32 <<= 2
+					a1:32 = mem32[surf + wabi.Surface.stride_bytes]
+					if yoff:32 == 0 then
+						if t0:32 == a0:32 then
+							if t1:32 == a1:32 then
+								a0 = mem64[win + wabi.Window.backend_storage]
+								a0 += LinuxWinAdapter.lw
+								a1 = mem64[surf + wabi.Surface.pixels]
+								invoke lwin.present_xrgb32
+								if r0 <s 0 then
+									r0 = wabi.WIN_EIO
+								else
+									r0 = 0
+								end
+								goto .wpr_done
+							end
+						end
+					end
+
+					// Strided and/or y-offset (chrome_h) presentation
+					t0:32 = mem32[win + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
+						a0 = mem64[win + wabi.Window.backend_storage]
+						a0 += LinuxWinAdapter.lw
+						invoke lwin.backbuf_ptr
+						if r0 == 0 then
+							r0 = wabi.WIN_EIO
+							goto .wpr_done
+						end
+						dst := r0
+						t0:32 = mem32[surf + wabi.Surface.width]
+						t0 <<= 2
+						mem64[stack + frame.row_b] = t0
+						mem64[stack + frame.cw_b] = t0
+						t1:32 = mem32[surf + wabi.Surface.stride_bytes]
+						mem64[stack + frame.stride] = t1
+						t1:32 = mem32[surf + wabi.Surface.height]
+						mem32[stack + frame.sh] = t1:32
+						t1 := yoff
+						t1 *= t0
+						dst += t1
+						t0 = mem64[surf + wabi.Surface.pixels]
+						mem64[stack + frame.src] = t0
+						row = 0
+						.wl_row_lp:
+						t0:32 = mem32[stack + frame.sh]
+						if row:32 <u t0:32 then
+							t0 = mem64[stack + frame.src]
+							a1 = mem64[stack + frame.row_b]
+							a2 := a1
+							a2 &= -8
+							a0 = 0
+							while a0 <u a2 do
+								t1 = mem64[t0 + a0]
+								mem64[dst + a0] = t1
+								a0 += 8
+							end
+							if a0 <u a1 then
+								t1:32 = mem32[t0 + a0]
+								mem32[dst + a0] = t1:32
+							end
+							t1 = mem64[stack + frame.stride]
+							t0 += t1
+							mem64[stack + frame.src] = t0
+							t1 = mem64[stack + frame.cw_b]
+							dst += t1
+							row:32 += 1
+							goto .wl_row_lp
+						end
+						a0 = mem64[win + wabi.Window.backend_storage]
+						a0 += LinuxWinAdapter.lw
+						invoke lwin.commit_backbuf
+						if r0 <s 0 then
+							r0 = wabi.WIN_EIO
+						else
+							r0 = 0
+						end
 						goto .wpr_done
 					end
+
+					// X11 strided / y-offset PutImage path
 					a0 = mem64[win + wabi.Window.backend_storage]
-					a0 += LinuxWinAdapter.lw
+					a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
 					a1 = mem64[surf + wabi.Surface.pixels]
-					invoke lwin.present_xrgb32
+					a2:32 = mem32[surf + wabi.Surface.stride_bytes]
+					a3:32 = mem32[surf + wabi.Surface.height]
+					a3:32 <<= 16
+					t0:32 = yoff:32
+					t0:32 &= 0xffff
+					a3:32 |= t0:32
+					invoke x11_os.present_xrgb32_rect
 					if r0 <s 0 then
 						r0 = wabi.WIN_EIO
-						goto .wpr_done
+					else
+						r0 = 0
 					end
-					r0 = 0
 					.wpr_done:
 				end
 				ret
@@ -2030,9 +2169,109 @@ else
 			// 48..63:  B, N, M, '<', '>', '?', RShift, '*', LAlt, ' ', ...
 			byte 66, 78, 77, 60, 62, 63, 0, 42, 0, 32, 0, 0, 0, 0, 0, 0
 
-		elseif_abi win64
+		has_dmabuf:
+			do
+				let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 ~= wabi.WIN_BACKEND_WAYLAND then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.has_dmabuf
+					.done:
+				end
+				ret
+			end
 
-			// ---- Windows (win64_x64 & win64_a64) Unified Dispatch -> std/os/win32_csd.asm ----
+		create_dmabuf_buffer:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+				let r0 @ abi.ret0, t0 @ abi.t0, d @ abi.s0
+				frame save abi.lr, abi.s0, align 16
+					if a0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					if a1 == 0 then
+						r0 = 0
+						goto .done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 ~= wabi.WIN_BACKEND_WAYLAND then
+						r0 = 0
+						goto .done
+					end
+					d := a1
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					a0 += LinuxWinAdapter.lw
+					a1:32 = mem32[d + DmabufDesc.fd]
+					a2:32 = mem32[d + DmabufDesc.width]
+					a3:32 = mem32[d + DmabufDesc.height]
+					a4:32 = mem32[d + DmabufDesc.stride]
+					a5:32 = mem32[d + DmabufDesc.fourcc]
+					invoke lwin.create_dmabuf_buffer
+					.done:
+				end
+				ret
+			end
+
+		destroy_dmabuf_buffer:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 ~= wabi.WIN_BACKEND_WAYLAND then
+						r0 = wabi.WIN_EUNSUPPORTED
+						goto .done
+					end
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.destroy_buffer
+					.done:
+				end
+				ret
+			end
+
+		present_dmabuf_buffer:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 ~= wabi.WIN_BACKEND_WAYLAND then
+						r0 = wabi.WIN_EUNSUPPORTED
+						goto .done
+					end
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.present_buffer
+					if r0 <s 0 then
+						r0 = wabi.WIN_EIO
+					else
+						r0 = 0
+					end
+					.done:
+				end
+				ret
+			end
+
+	elseif_abi win64
+
+		// ---- Windows (win64_x64 & win64_a64) Unified Dispatch -> std/os/win32_csd.asm ----
 
 		poll_fd:
 			if_arch x86_64
@@ -2560,9 +2799,37 @@ else
 				ret
 			end
 
-		elseif_abi darwin
+		has_dmabuf:
+			do
+				let r0 @ abi.ret0
+				r0 = 0
+				ret
+			end
 
-			// ---- macOS (darwin_x64 & darwin_a64) Unified Dispatch -> std/os/macos_window.asm ----
+		create_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = 0
+				ret
+			end
+
+		destroy_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = wabi.WIN_EUNSUPPORTED
+				ret
+			end
+
+		present_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = wabi.WIN_EUNSUPPORTED
+				ret
+			end
+
+	elseif_abi darwin
+
+		// ---- macOS (darwin_x64 & darwin_a64) Unified Dispatch -> std/os/macos_window.asm ----
 
 		poll_fd:
 			if_arch x86_64
@@ -3061,6 +3328,34 @@ else
 				.dcl_ok_a64:
 					mov x0, 0
 				end
+				ret
+			end
+
+		has_dmabuf:
+			do
+				let r0 @ abi.ret0
+				r0 = 0
+				ret
+			end
+
+		create_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = 0
+				ret
+			end
+
+		destroy_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = wabi.WIN_EUNSUPPORTED
+				ret
+			end
+
+		present_dmabuf_buffer:
+			do
+				let r0 @ abi.ret0
+				r0 = wabi.WIN_EUNSUPPORTED
 				ret
 			end
 
