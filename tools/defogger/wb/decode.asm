@@ -8136,7 +8136,60 @@ lift_insn_to_ir:
             t0 += 1
             mem64[r_s3] = t0
             .L141:
-        // @loc decode.hydro:1449
+        // @loc decode.hydro:1448
+            addr_stack @t0, frame.l5
+            t0 = mem16[t0 + 16]
+            if t0 == 38 then
+        // @loc decode.hydro:1450
+            addr_stack @t0, frame.l5
+            t0 += 18
+            mem64[stack + frame.e0] = t0
+            t0 = 64
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+        // @loc decode.hydro:1451
+            addr_stack @t0, frame.l5
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t0 = -t0
+            t0 = sext32(t0)
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc decode.hydro:1452
+            addr_stack @t0, frame.l5
+            t0 += 28
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc decode.hydro:1453
+            addr_stack @t0, frame.l5
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t0 = -t0
+            t0 = sext32(t0)
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc decode.hydro:1454
+            addr_stack @t0, frame.l5
+            t0 += 36
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t0 = -t0
+            t0 = sext32(t0)
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc decode.hydro:1455
+            addr_stack @t0, frame.l5
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            end
+        // @loc decode.hydro:1457
             t0 = mem8[r_s0 + 42]
             if t0 == 1 then
                 goto .L143
@@ -8150,7 +8203,7 @@ lift_insn_to_ir:
                 goto .L142
             end
             .L143:
-        // @loc decode.hydro:1450
+        // @loc decode.hydro:1458
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -8158,14 +8211,14 @@ lift_insn_to_ir:
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             .L142:
-        // @loc decode.hydro:1452
+        // @loc decode.hydro:1460
             a0 = mem64[stack + frame.l3]
             addr_stack @t0, frame.l5
             a1 := t0
             a2 = 48
             invoke wb.db_push_bytes
             t0 := r0
-        // @loc decode.hydro:1453
+        // @loc decode.hydro:1461
             t0 = mem64[r_s3]
             t0 += 1
             mem64[r_s3] = t0
@@ -8309,8 +8362,8 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=62899fc65ebbc8ef2619e1aef6f6f3ef85835639535d54cf02d975ab13ff8d59
-// @hydro-input kind=hydro path=decode.hydro ver=1.0.0 blake3=f9797a3feeb4f7e32213b15b2b202b2dbbd239e471d5edd85ace69f9b2e248d1
+// @hydro-input kind=hydro path=decode.hydro ver=1.0.0 blake3=dd310d9152ae43e9cb27a6ba724f25c3422f5d5cb38ecc7140c48546707f5cd7
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=130132037f3261b2e6d5262fcfbc3889c9f6a7a48b5c1727e78d2a2b0b136f74
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=1f34753379c327a0534a28f4e7ca05b3b35c34f9ce03c2649278d0343112fbad
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=f6967ec092a9c5a0cbf88b01eb8e787a9a02512961d98841f26edd6982938379
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 // @hydro-provenance-end

@@ -4,7 +4,7 @@
 
 ## Architecture & Imports
 - Always `import "defogger/..." as <alias>` (package registered in `sapphire.toml`); never use `../` or `tools/defogger/...`.
-- Entrypoints: `tools/defogger/main.asm` (`sysv_x64` full CLI + `--mcp` stdio server) and `tools/defogger/main_remote.asm` (portable `sysv_x64`/`aapcs64`/`darwin_a64` remote CLI).
+- Entrypoints: `tools/defogger/main.asm` (`sysv_x64` full CLI + `--mcp` stdio server), `tools/defogger/main_remote.asm` (portable `sysv_x64`/`aapcs64`/`darwin_a64` remote CLI), and `tools/defogger/wb/main.asm` (`defogger-wb`: portable `aapcs64`/`sysv_x64`/`darwin_a64` binary inspector, 5-ISA disassembler, CFG/xref/decompiler, Shared Semantic IR `std/ir/semir.asm` cross-arch equivalence, evidence-backed `doctor`, and resident `serve --mcp` server).
 - CLI handlers live in acyclic `tools/defogger/commands/{state,common,native,bp,mem,core,replay,gpu}.asm`; pure-assembly MCP JSON-RPC 2.0 server lives in `tools/defogger/mcp/server.asm` (uses `std/json.asm`, `F_DUPFD_CLOEXEC` + `memfd_create` stdout isolation, unbounded `mremap` buffers, blocks `tui` and live GPU `gbreak`/`gpu attach|capture|suspend|resume|mode` unless `--allow-live-gpu` is passed).
 - Reuse `std/` (TTF, XKB, TUI, Unicode, blit, fmt, JSON, LZ4, CRC32C, SHA-256, Linux OS); never vendor duplicate copies.
 
@@ -13,9 +13,9 @@
 - Schema edits in `tools/defogger/desc/schema.asm` require matching updates in `tools/gpu-specgen/khd.go`, regenerating `tools/defogger/descriptions/*_regs_gen.asm`, and passing `go -C tools/gpu-specgen test ./...`.
 
 ## Build & Verification
-- Build host CLI: `make defogger` (builds `main.asm` on `sysv_x64`, `main_remote.asm` on `aapcs64`/`darwin_a64`).
+- Build host CLI: `make defogger` (builds `main.asm` on `sysv_x64`, `main_remote.asm` on `aapcs64`/`darwin_a64`); build portable binary analysis workbench: `make defogger-wb` (`aapcs64`/`sysv_x64`/`darwin_a64`).
 - Build portable remote CLI: `make defogger-remote` (optional `DEFOGGER_REMOTE_ABI=sysv_x64|aapcs64|darwin_a64`).
 - Full contract/lint gate across all Defogger entrypoints (must pass with 0 findings):
   `SAPPHIRE=./sapphire bash tests/defogger/test_advise_gate.sh`
-- Quick CLI contract checks: `make advise-defogger` and `make advise-defogger-remote`.
+- Quick CLI contract checks: `make advise-defogger`, `make advise-defogger-remote`, and `make advise-defogger-wb`.
 - Test suites: `make test-defogger` or targeted `bash tests/defogger/test_<name>.sh` (including `tests/defogger/test_mcp.sh` for `--mcp`). See `tools/defogger/build.mk` for build overrides.

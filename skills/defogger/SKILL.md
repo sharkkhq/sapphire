@@ -16,6 +16,10 @@ defogger -e help                                      # full command list
 
 # Stateful MCP stdio server (blocks tui & live GPU commands by default)
 defogger --mcp [-g <bin.defogger>] [-d <src_dir>]
+
+# Portable binary analysis workbench (aapcs64/sysv_x64/darwin_a64: ELF64/ET_CORE/PE64/Mach-O/EXE1/SPIR-V/ir3/RDNA)
+defogger-wb <inspect|disas|funcs|xrefs|cfg|decompile|doctor|equiv> <file> [args...]
+defogger-wb serve [--mcp]                             # persistent resident analysis server (0.18ms/RPC; 8 JSON tools)
 ```
 
 ### MCP Tools (`defogger --mcp`, JSON-RPC 2.0 newline-delimited stdio)

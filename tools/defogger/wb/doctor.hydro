@@ -21,6 +21,7 @@ export const RULE_CORE_PROT_FAULT:   u32 = 7 // OBSERVED: ET_CORE crash PC viola
 export const RULE_RWX_SEGMENT:       u32 = 8 // SUSPECTED: W^X writable+executable segment
 export const RULE_INDIRECT_CF:       u32 = 9 // SUSPECTED: unresolved indirect call/jump
 export const RULE_UNKNOWN_INSNS:     u32 = 10 // SUSPECTED: undecoded/unknown instruction encodings in function
+export const SLICE_NONE:             u64 = 0xffffffffffffffff
 
 export struct DoctorFinding
 	tier:       u32 // semir.ConfTier: 1=PROVEN, 2=OBSERVED, 3=SUSPECTED
@@ -62,7 +63,7 @@ export function doc_finding_at(rep: *const DoctorReport, idx: u64): *DoctorFindi
 end
 
 function _add_finding(rep: *DoctorReport, f: *const DoctorFinding)
-	wb.db_push_bytes(&rep.findings_buf, f as *const u8, 64)
+	wb.db_push_bytes(&rep.findings_buf, f as *const u8, 56)
 	rep.finding_cnt = rep.finding_cnt + 1
 	if f.tier == 1 then rep.proven_cnt = rep.proven_cnt + 1
 	elseif f.tier == 2 then rep.observed_cnt = rep.observed_cnt + 1
@@ -98,8 +99,8 @@ function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.Analysis
 	local prod_ss_va: [64]u64
 	local k: u64 = 0
 	while k < 64 do
-		prod_sy_va[k] = 0
-		prod_ss_va[k] = 0
+		prod_sy_va[k] = SLICE_NONE
+		prod_ss_va[k] = SLICE_NONE
 		k = k + 1
 	end
 
@@ -175,7 +176,7 @@ function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.Analysis
 					while reg_i < 64 do
 						if (hit & ((1 as u64) << reg_i)) ~= 0 then
 							local pva: u64 = prod_sy_va[reg_i]
-							if pva == 0 then pva = prod_ss_va[reg_i] end
+							if pva == SLICE_NONE then pva = prod_ss_va[reg_i] end
 							local fn: DoctorFinding
 							fn.tier = 1 // PROVEN
 							fn.rule_id = RULE_GPU_MISSING_WAIT
@@ -277,7 +278,7 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 					fn.func_va = f.va
 					fn.va = d.va
 					fn.slice_va0 = d.va
-					fn.slice_va1 = 0
+					fn.slice_va1 = SLICE_NONE
 					fn.state_u64 = d.reads_mask
 					fn.state_aux = d.cf as u64
 					_add_finding(rep, &fn)
@@ -301,7 +302,7 @@ function _check_core_crash(img: *const ldr.BinaryImage, rep: *DoctorReport)
 		fn.func_va = pc
 		fn.va = pc
 		fn.slice_va0 = pc
-		fn.slice_va1 = 0
+		fn.slice_va1 = SLICE_NONE
 		fn.state_u64 = pc
 		fn.state_aux = img.core_st.signal as u64
 		_add_finding(rep, &fn)
@@ -326,7 +327,7 @@ function _check_core_crash(img: *const ldr.BinaryImage, rep: *DoctorReport)
 		fn.func_va = pc
 		fn.va = pc
 		fn.slice_va0 = pc
-		fn.slice_va1 = 0
+		fn.slice_va1 = SLICE_NONE
 		fn.state_u64 = ea
 		fn.state_aux = img.core_st.signal as u64
 		_add_finding(rep, &fn)
@@ -344,8 +345,8 @@ function _check_segments(img: *const ldr.BinaryImage, rep: *DoctorReport)
 			fn.rule_id = RULE_RWX_SEGMENT
 			fn.func_va = 0
 			fn.va = sec.va
-			fn.slice_va0 = 0
-			fn.slice_va1 = 0
+			fn.slice_va0 = SLICE_NONE
+			fn.slice_va1 = SLICE_NONE
 			fn.state_u64 = sec.mem_sz
 			fn.state_aux = sec.perms as u64
 			_add_finding(rep, &fn)
@@ -390,7 +391,7 @@ export function emit_doctor_json(img: *const ldr.BinaryImage, a: *const anal.Ana
 		wb.db_push_cstr(out, "},\"slice\":[" as *const u8)
 
 		local emitted: u64 = 0
-		if f.slice_va0 ~= 0 then
+		if f.slice_va0 ~= SLICE_NONE then
 			local ok0: bool, idx0: u64 = anal.anal_find_insn_va(a, f.slice_va0)
 			if ok0 then
 				wb.db_reset(&tmp)
@@ -403,7 +404,7 @@ export function emit_doctor_json(img: *const ldr.BinaryImage, a: *const anal.Ana
 				emitted = 1
 			end
 		end
-		if f.slice_va1 ~= 0 and f.slice_va1 ~= f.slice_va0 then
+		if f.slice_va1 ~= SLICE_NONE and f.slice_va1 ~= f.slice_va0 then
 			local ok1: bool, idx1: u64 = anal.anal_find_insn_va(a, f.slice_va1)
 			if ok1 then
 				if emitted > 0 then wb.db_push_u8(out, 44 as u8) end

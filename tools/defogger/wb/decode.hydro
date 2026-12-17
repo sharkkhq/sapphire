@@ -1445,7 +1445,15 @@ export function lift_insn_to_ir(d: *const semir.DecInsn, abi: u32, block_id: u16
 		wb.db_push_bytes(ir_buf, &mv as *const u8, 48)
 		ir_cnt[0] = ir_cnt[0] + 1
 	end
-	// On x86-64, normalize `MOV rax, rdi; ADD rax, rsi` / `ADD rdi, rsi; MOV rax, rdi` equivalently via dst/src roles
+	if insn.op == 38 then
+		// Canonicalize RET across all ISAs (x86 ret vs A64 ret x30): returns canonical RET0, width=64
+		insn.width = 64
+		insn.dst = -1
+		insn.src0 = 7 // RegRole.RET0
+		insn.src1 = -1
+		insn.src2 = -1
+		insn.imm = 0
+	end
 	if d.cf == 1 or d.cf == 2 or d.cf == 3 then
 		insn.imm = d.target
 	end

@@ -294,7 +294,7 @@ contract normalize_ir
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 96
+	stack_max 384
 	stack_net 0
 end
 
@@ -497,13 +497,13 @@ op_is_commutative:
 	end
 
 // normalize_ir(insns: *IrInsn, count: u64) -> live_count
-// Performs algebraic normalization, identity folding, NOP dead-marking, and backward dead-code elimination.
+// Performs algebraic normalization, basic-block copy propagation, return-copy coalescing, and backward DCE.
 normalize_ir:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let base @ abi.s0, cnt @ abi.s1, idx @ abi.s2, cur @ abi.s3, used_mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alias: u32[64]), align 16
 			base = a0
 			cnt = a1
 			if base == 0 then
@@ -597,6 +597,174 @@ normalize_ir:
 							if a2:32 >s a3:32 then
 								mem32[cur + IrInsn.src0] = a3:32
 								mem32[cur + IrInsn.src1] = a2:32
+							end
+						end
+					end
+				end
+				idx += 1
+			end
+
+			// Pass 1b: Basic-block-local forward copy propagation + commutative re-sort
+			addr_stack @a0, frame.alias
+			a1 = 0
+			while a1 <u 64 do
+				mem32[a0 + a1 * 4] = a1:32
+				a1 += 1
+			end
+			idx = 0
+			while idx <u cnt do
+				cur = idx
+				cur <<= 4
+				t0 = cur
+				t0 <<= 1
+				cur += t0
+				cur += base
+				t0:32 = mem16[cur + IrInsn.flags]
+				t0 &= IRF_DEAD
+				if t0 ~= 0 then
+					idx += 1
+					continue
+				end
+				t0:32 = mem16[cur + IrInsn.op]
+				// Reset aliases across control flow / calls / syscalls
+				if t0 >=u IrOp.CALL then
+					if t0 <=u IrOp.PHI then
+						addr_stack @a0, frame.alias
+						a1 = 0
+						while a1 <u 64 do
+							mem32[a0 + a1 * 4] = a1:32
+							a1 += 1
+						end
+						idx += 1
+						continue
+					end
+				end
+				// Substitute src0, src1, src2 through alias[]
+				addr_stack @a0, frame.alias
+				a2:32 = mem32[cur + IrInsn.src0]
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						a3:32 = mem32[a0 + a2 * 4]
+						mem32[cur + IrInsn.src0] = a3:32
+					end
+				end
+				a2:32 = mem32[cur + IrInsn.src1]
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						a3:32 = mem32[a0 + a2 * 4]
+						mem32[cur + IrInsn.src1] = a3:32
+					end
+				end
+				a2:32 = mem32[cur + IrInsn.src2]
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						a3:32 = mem32[a0 + a2 * 4]
+						mem32[cur + IrInsn.src2] = a3:32
+					end
+				end
+				// Re-canonicalize commutative ops after substitution
+				a0 = t0
+				invoke op_is_commutative
+				if r0 ~= 0 then
+					a2:32 = mem32[cur + IrInsn.src0]
+					a3:32 = mem32[cur + IrInsn.src1]
+					if a2:32 >=s 0 then
+						if a3:32 >=s 0 then
+							if a2:32 >s a3:32 then
+								mem32[cur + IrInsn.src0] = a3:32
+								mem32[cur + IrInsn.src1] = a2:32
+							end
+						end
+					end
+				end
+				// Update alias[] for dst
+				a2:32 = mem32[cur + IrInsn.dst]
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						addr_stack @a0, frame.alias
+						// Invalidate any k where alias[k] == dst
+						a1 = 1
+						while a1 <u 64 do
+							a3:32 = mem32[a0 + a1 * 4]
+							if a3:32 == a2:32 then
+								mem32[a0 + a1 * 4] = a1:32
+							end
+							a1 += 1
+						end
+						t0:32 = mem16[cur + IrInsn.op]
+						if t0 == IrOp.MOV then
+							a3:32 = mem32[cur + IrInsn.src0]
+							if a3:32 >s 0 then
+								if a3:32 <s 64 then
+									mem32[a0 + a2 * 4] = a3:32
+								else
+									mem32[a0 + a2 * 4] = a2:32
+								end
+							else
+								mem32[a0 + a2 * 4] = a2:32
+							end
+						else
+							mem32[a0 + a2 * 4] = a2:32
+						end
+					end
+				end
+				idx += 1
+			end
+
+			// Pass 1c: Coalesce `op R, ...; MOV RET0, R; RET` -> `op RET0, ...; RET` (unifies aapcs64 & sysv_x64!)
+			idx = 1
+			while idx <u cnt do
+				cur = idx
+				cur <<= 4
+				t0 = cur
+				t0 <<= 1
+				cur += t0
+				cur += base
+				t0:32 = mem16[cur + IrInsn.flags]
+				t0 &= IRF_DEAD
+				if t0 == 0 then
+					t0:32 = mem16[cur + IrInsn.op]
+					if t0 == IrOp.MOV then
+						a2:32 = mem32[cur + IrInsn.dst]
+						if a2:32 == RegRole.RET0 then
+							a3:32 = mem32[cur + IrInsn.src0]
+							if a3:32 >s 0 then
+								if a3:32 ~= RegRole.RET0 then
+									// Check if next insn is RET and prev insn wrote dst == a3
+									a0 = idx
+									a0 += 1
+									if a0 <u cnt then
+										a1 = a0
+										a1 <<= 4
+										t0 = a1
+										t0 <<= 1
+										a1 += t0
+										a1 += base
+										t1:32 = mem16[a1 + IrInsn.op]
+										if t1 == IrOp.RET then
+											a0 = idx
+											a0 -= 1
+											a1 = a0
+											a1 <<= 4
+											t0 = a1
+											t0 <<= 1
+											a1 += t0
+											a1 += base
+											t1:32 = mem16[a1 + IrInsn.flags]
+											t1 &= IRF_DEAD
+											if t1 == 0 then
+												t1:32 = mem32[a1 + IrInsn.dst]
+												if t1:32 == a3:32 then
+													t0 = RegRole.RET0
+													mem32[a1 + IrInsn.dst] = t0:32
+													t0:32 = mem16[cur + IrInsn.flags]
+													t0 |= IRF_DEAD
+													mem16[cur + IrInsn.flags] = t0:32
+												end
+											end
+										end
+									end
+								end
 							end
 						end
 					end
@@ -877,8 +1045,8 @@ compare_ir_detail:
 			ia = 0
 			ib = 0
 			.cid_lp:
-			t0 = mem64[stack + frame.cnt_a]
-			while ia <u t0 do
+			a3 = mem64[stack + frame.cnt_a]
+			while ia <u a3 do
 				a0 = ia
 				a0 <<= 4
 				t0 = a0
@@ -907,6 +1075,7 @@ compare_ir_detail:
 				end
 				ib += 1
 			end
+			t0 = mem64[stack + frame.cnt_a]
 			if ia >=u t0 then
 				if ib >=u t1 then
 					// Both streams exhausted with 100% live-op match!

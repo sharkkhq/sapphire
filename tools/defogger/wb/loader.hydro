@@ -654,15 +654,15 @@ function _parse_exe1(img: *BinaryImage): bool
 	return true
 end
 
-// Parse Sapphire .defogger (DFGR v1) sidecar and overlay symbols & contracts onto BinaryImage!
+// Parse Sapphire .defogger (DFGR v1) sidecar (matches docs/defogger/defogger-format.md byte-for-byte!)
 export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64): bool
 	if slen < 80 then return false end
 	if wb.rd_u32(sraw, 0) ~= 0x52474644 then return false end // "DFGR"
-	local ntbl: u64 = wb.rd_u32(sraw, 56) as u64
-	local tbl_dir: u64 = wb.rd_u64(sraw, 64)
-	if tbl_dir + ntbl * 24 > slen then return false end
+	local ntbl: u64 = wb.rd_u32(sraw, 12) as u64 // HDR_TBL_CNT = 0x0C
+	local tbl_dir: u64 = 80                      // DFG_HDR_SIZE = 80, DFG_DIR_SIZE = 32
+	if tbl_dir + ntbl * 32 > slen then return false end
 
-	// Locate STRINGS (1), SYMBOLS (7), CONTRACTS (8)
+	// Locate STRINGS (1), SYMBOLS (7, 56B), CONTRACTS (8, 96B)
 	local str_off: u64 = 0
 	local str_sz: u64 = 0
 	local sym_off: u64 = 0
@@ -671,33 +671,36 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 	local ct_cnt: u64 = 0
 	local ti: u64 = 0
 	while ti < ntbl do
-		local eo: u64 = tbl_dir + ti * 24
+		local eo: u64 = tbl_dir + ti * 32
 		local kind: u32 = wb.rd_u32(sraw, eo + 0)
 		local toff: u64 = wb.rd_u64(sraw, eo + 8)
 		local tsz: u64 = wb.rd_u64(sraw, eo + 16)
+		local tcnt: u64 = wb.rd_u32(sraw, eo + 24) as u64
 		if toff + tsz <= slen then
 			if kind == 1 then
 				str_off = toff
 				str_sz = tsz
 			elseif kind == 7 then
 				sym_off = toff
-				sym_cnt = tsz / 32
+				sym_cnt = tcnt
+				if sym_cnt * 56 > tsz then sym_cnt = tsz / 56 end
 			elseif kind == 8 then
 				ct_off = toff
-				ct_cnt = tsz / 48
+				ct_cnt = tcnt
+				if ct_cnt * 96 > tsz then ct_cnt = tsz / 96 end
 			end
 		end
 		ti = ti + 1
 	end
 
-	// Overlay sidecar symbols
+	// Overlay sidecar symbols (DFG_SYM_SZ=56: addr=+0, size=+8, name_str=+16, qual_str=+20)
 	if sym_off > 0 and str_off > 0 then
 		local i: u64 = 0
 		while i < sym_cnt do
-			local so: u64 = sym_off + i * 32
-			local name_id: u64 = wb.rd_u32(sraw, so + 0) as u64
-			local sym_va: u64 = wb.rd_u64(sraw, so + 8)
-			local sym_sz: u64 = wb.rd_u64(sraw, so + 16)
+			local so: u64 = sym_off + i * 56
+			local sym_va: u64 = wb.rd_u64(sraw, so + 0)
+			local sym_sz: u64 = wb.rd_u64(sraw, so + 8)
+			local name_id: u64 = wb.rd_u32(sraw, so + 16) as u64
 			if sym_va ~= 0 and name_id < str_sz then
 				local noff: u32 = img_pool_add_cstr(img, &sraw[str_off + name_id])
 				img_add_symbol(img, sym_va, sym_sz, noff, SYM_FUNC)
@@ -705,16 +708,16 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 			i = i + 1
 		end
 	end
-	// Overlay contracts (attach clobbers + stack_max to matching symbol)
+	// Overlay contracts (DFG_CONTRACT_SZ=96: sym_id=+0, clob_gp=+0x38, stack_max=+0x48)
 	if ct_off > 0 and sym_off > 0 then
 		local ci: u64 = 0
 		while ci < ct_cnt do
-			local co: u64 = ct_off + ci * 48
+			local co: u64 = ct_off + ci * 96
 			local sid: u64 = wb.rd_u32(sraw, co + 0) as u64
-			local clob: u64 = wb.rd_u64(sraw, co + 24)
-			local smax: u32 = wb.rd_u32(sraw, co + 32)
+			local clob: u64 = wb.rd_u64(sraw, co + 56)
+			local smax: u32 = wb.rd_u64(sraw, co + 72) as u32
 			if sid < sym_cnt then
-				local sym_va: u64 = wb.rd_u64(sraw, sym_off + sid * 32 + 8)
+				local sym_va: u64 = wb.rd_u64(sraw, sym_off + sid * 56 + 0)
 				local ok: bool, idx: u64 = img_find_sym_at_va(img, sym_va)
 				if ok then
 					local sym: *ImgSymbol = img_sym_at(img, idx)
