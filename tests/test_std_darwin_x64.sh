@@ -413,13 +413,14 @@ for path, exp_cpu, exp_sub, exp_page in [
     assert b"_CGColorSpaceCreateDeviceRGB\x00" in data
     assert b"_CGColorSpaceCreateWithName\x00" in data
     assert b"_kCGColorSpaceSRGB\x00" in data
-    # Verify GOT chain covers slots 12 & 13 (+160 and +168 in __DATA)
+    assert b"_CGWarpMouseCursorPosition\x00" in data
+    # Verify GOT chain covers all 6 MacExtProcs slots 12..17 (+160..+200 in __DATA)
     data_off = segs["__DATA"]["fileoff"]
-    slot11, z0, z1, slot12, slot13 = struct.unpack_from("<QQQQQ", data, data_off + 136)
+    slot11, z0, z1, s12, s13, s14, s15, s16, s17 = struct.unpack_from("<QQQQQQQQQ", data, data_off + 136)
     assert z0 == 0 and z1 == 0
     assert ((slot11 >> 51) & 0xfff) == 6, f"{path}: slot11 next stride != 6"
-    assert (slot12 & 0xffffff) == 12 and ((slot12 >> 51) & 0xfff) == 2
-    assert (slot13 & 0xffffff) == 13 and ((slot13 >> 51) & 0xfff) == 0
+    for idx, (sv, exp_next) in enumerate([(s12, 2), (s13, 2), (s14, 2), (s15, 2), (s16, 2), (s17, 0)], start=12):
+        assert (sv & 0xffffff) == idx and ((sv >> 51) & 0xfff) == exp_next, f"{path}: slot {idx} mismatch"
 PY
 
 if command -v file >/dev/null 2>&1; then

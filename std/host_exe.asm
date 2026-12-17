@@ -23,19 +23,97 @@
 
 module_version 1, 0, 0
 
+// ---- Portable Executable Subsystem Constants (All 6 ABIs) ----
+SUBSYSTEM_GUI     = 2
+SUBSYSTEM_CUI     = 3
+SUBSYSTEM_CONSOLE = 3
+
 if_abi linux
+	import "abi/elf64.asm" as elf
 	import "elf64_exe.asm" as elf_exe
 
 	IMAGE_BASE = 0x400000
 	ORG_BASE   = 0x400000
 	PAGE_SIZE  = 0x1000
 
-	region header_wx(entry, text_end, mem_end)
+	region header_wx(entry, text_end, mem_end, subsystem=SUBSYSTEM_CUI)
 		emit elf_exe.wx(entry=entry, text_end=text_end, mem_end=mem_end, base=IMAGE_BASE)
 	end
 
-	region header(entry, text_end, data_start, data_end, mem_end)
+	region header(entry, text_end, data_start, data_end, mem_end, subsystem=SUBSYSTEM_CUI)
 		emit elf_exe.wx_data(entry=entry, text_end=text_end, data_end=data_end, mem_end=mem_end, base=IMAGE_BASE)
+	end
+
+	region header_gui(entry, text_end, data_start, data_end, mem_end)
+		byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+		byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+		fill 8, 0
+		word elf.ET_EXEC
+		word elf.ELF_HOST_MACHINE
+		dword elf.EV_CURRENT
+		qword entry
+		qword elf.Elf64Ehdr.SIZE
+		qword 0
+		dword 0
+		word elf.Elf64Ehdr.SIZE
+		word elf.Elf64Phdr.SIZE
+		word 3
+		word 0, 0, 0
+		dword elf.PT_LOAD
+		dword elf.PF_R | elf.PF_X
+		qword 0
+		qword IMAGE_BASE
+		qword IMAGE_BASE
+		qword text_end - IMAGE_BASE
+		qword text_end - IMAGE_BASE
+		qword PAGE_SIZE
+		dword elf.PT_LOAD
+		dword elf.PF_R | elf.PF_W
+		qword (text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)
+		qword IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))
+		qword IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))
+		qword data_end - (IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)))
+		qword mem_end - (IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)))
+		qword PAGE_SIZE
+		dword elf.PT_GNU_STACK
+		dword elf.PF_R | elf.PF_W
+		qword 0, 0, 0, 0, 0, 16
+	end
+
+	region header_gui_metal(entry, text_end, data_start, data_end, mem_end)
+		byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+		byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+		fill 8, 0
+		word elf.ET_EXEC
+		word elf.ELF_HOST_MACHINE
+		dword elf.EV_CURRENT
+		qword entry
+		qword elf.Elf64Ehdr.SIZE
+		qword 0
+		dword 0
+		word elf.Elf64Ehdr.SIZE
+		word elf.Elf64Phdr.SIZE
+		word 3
+		word 0, 0, 0
+		dword elf.PT_LOAD
+		dword elf.PF_R | elf.PF_X
+		qword 0
+		qword IMAGE_BASE
+		qword IMAGE_BASE
+		qword text_end - IMAGE_BASE
+		qword text_end - IMAGE_BASE
+		qword PAGE_SIZE
+		dword elf.PT_LOAD
+		dword elf.PF_R | elf.PF_W
+		qword (text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)
+		qword IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))
+		qword IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1))
+		qword data_end - (IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)))
+		qword mem_end - (IMAGE_BASE + ((text_end - IMAGE_BASE + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)))
+		qword PAGE_SIZE
+		dword elf.PT_GNU_STACK
+		dword elf.PF_R | elf.PF_W
+		qword 0, 0, 0, 0, 0, 16
 	end
 
 	region start_main(entry_fn)
@@ -44,6 +122,21 @@ if_abi linux
 	end
 
 	region footer
+	end
+
+	region rdata_gui
+	end
+
+	region got_gui
+	end
+
+	region got_gui_metal
+	end
+
+	region linkedit_gui
+	end
+
+	region linkedit_gui_metal
 	end
 elseif_abi darwin
 	import "abi/macho64.asm" as mo
@@ -62,7 +155,7 @@ elseif_abi darwin
 		PAGE_SIZE            = mo.X86_64_PAGE_SIZE
 	end
 
-	region header_wx(entry, text_end, mem_end)
+	region header_wx(entry, text_end, mem_end, subsystem=SUBSYSTEM_CUI)
 		emit mo_exe.hdr_minimal_bss(entry=entry, file_end=text_end, bss_size=(((mem_end - text_end) + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)) + (((((mem_end - text_end) | -(mem_end - text_end)) >> 63) & 1) ^ 1) * PAGE_SIZE, base=IMAGE_BASE, text_end=text_end)
 	end
 
@@ -70,7 +163,7 @@ elseif_abi darwin
 	//   __TEXT (VM_PROT_RX): IMAGE_BASE .. data_start
 	//   __DATA (VM_PROT_RW): file-backed __data (data_start .. data_end) + S_ZEROFILL __bss (data_end .. mem_end)
 	//   __LINKEDIT (VM_PROT_READ): non-overlapping VM after __DATA, fileoff = data_end - IMAGE_BASE
-	region header(entry, text_end, data_start, data_end, mem_end)
+	region header(entry, text_end, data_start, data_end, mem_end, subsystem=SUBSYSTEM_CUI)
 	_host_mo_hdr:
 		dword mo.MH_MAGIC_64, _HOST_MO_CPU_TYPE, _HOST_MO_CPU_SUBTYPE, mo.MH_EXECUTE
 		dword 9, .cmds_end - .cmds_start
@@ -137,12 +230,106 @@ elseif_abi darwin
 		fill 64, 0
 	end
 
+	// Turnkey Desktop GUI Mach-O 64 headers (Chained Fixups + __DATA,__data + __DATA,__bss + 64B headerpad)
+	region header_gui(entry, text_end, data_start, data_end, mem_end)
+		emit mo_exe.hdr_cocoa_bss(entry=entry, base=IMAGE_BASE, text_end=text_end, data_seg=data_start, linkedit_seg=_host_gui_le_start, linkedit_end=_host_gui_le_end, bss_size=mem_end - data_end, data_end=data_end)
+	end
+
+	region header_gui_metal(entry, text_end, data_start, data_end, mem_end)
+		emit mo_exe.hdr_metal_cocoa_bss(entry=entry, base=IMAGE_BASE, text_end=text_end, data_seg=data_start, linkedit_seg=_host_gui_metal_le_start, linkedit_end=_host_gui_metal_le_end, bss_size=mem_end - data_end, data_end=data_end)
+	end
+
 	region start_main(entry_fn)
 	_start:
 		emit mo_exe.start_main(entry_fn=entry_fn)
 	end
 
 	region footer
+	end
+
+	region rdata_gui
+	end
+
+	// Unpadded GOT blocks emitted at `data_start:` so user `.data` globals can follow on the same page
+	region got_gui
+	_host_gui_got_start:
+		// DarwinProcs (+0..+104)
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1
+		if_arch x86_64
+			qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2
+			qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 17
+		else
+			qword mo.DYLD_CHAINED_BIND64 | (4 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2
+			qword 0
+		end
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 7
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 8
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 9
+		qword mo.DYLD_CHAINED_BIND64 | (6 << mo.DYLD_CHAINED_NEXT_SHIFT) | 10
+		qword 0
+		qword 0
+		// MacExtProcs (+112..+152)
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 11
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 12
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 13
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 14
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 15
+		qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 16
+	end
+
+	region got_gui_metal
+	_host_gui_metal_got_start:
+		// MetalProcs (+0..+40)
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5
+		// DarwinProcs (+48..+152)
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2
+		if_arch x86_64
+			qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3
+			qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 18
+		else
+			qword mo.DYLD_CHAINED_BIND64 | (4 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3
+			qword 0
+		end
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 7
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 8
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 9
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 10
+		qword mo.DYLD_CHAINED_BIND64 | (6 << mo.DYLD_CHAINED_NEXT_SHIFT) | 11
+		qword 0
+		qword 0
+		// MacExtProcs (+160..+200)
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 12
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 13
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 14
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 15
+		qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 16
+		qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 17
+	end
+
+	region linkedit_gui
+	_host_gui_le_start:
+		emit mo_exe.fixups_cocoa(base=IMAGE_BASE, data_seg=_host_gui_got_start, linkedit_seg=_host_gui_le_start)
+	_host_gui_le_end:
+	end
+
+	region linkedit_gui_metal
+	_host_gui_metal_le_start:
+		emit mo_exe.fixups_metal_cocoa(base=IMAGE_BASE, data_seg=_host_gui_metal_got_start, linkedit_seg=_host_gui_metal_le_start)
+	_host_gui_metal_le_end:
 	end
 elseif_abi win64
 	import "abi/pe64.asm" as pe
@@ -152,15 +339,127 @@ elseif_abi win64
 	ORG_BASE   = 0
 	PAGE_SIZE  = 0x1000
 
-	dll_import _host_k32, "KERNEL32.dll"
+	dll_import k32, "KERNEL32.dll"
 		ExitProcess
 	end
 
-	region header(entry, text_end, data_start, data_end, mem_end)
-		emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=entry, text_start=0x1000, text_end=text_end, rdata_start=_host_rdata_start, rdata_end=_host_rdata_end, data_start=data_start, data_vsize=(((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, import_rva=_host_idt_start, import_size=_host_idt_end - _host_idt_start, iat_rva=_host_iat_start, iat_size=_host_iat_end - _host_iat_start, image_base=IMAGE_BASE, subsystem=pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, data_raw_size=data_end - data_start)
+	dll_import _host_gui_u32, "USER32.dll"
+		RegisterClassExA
+		CreateWindowExA
+		DefWindowProcA
+		ShowWindow
+		PeekMessageA
+		TranslateMessage
+		DispatchMessageA
+		PostQuitMessage
+		DestroyWindow
+		GetDC
+		ReleaseDC
 	end
 
-	region header_wx(entry, text_end, mem_end)
+	dll_import _host_gui_g32, "GDI32.dll"
+		StretchDIBits
+	end
+
+	region header(entry, text_end, data_start, data_end, mem_end, subsystem=SUBSYSTEM_CUI, rdata_start=_host_rdata_start, rdata_end=_host_rdata_end, import_rva=_host_idt_start, import_size=_host_idt_end - _host_idt_start, iat_rva=_host_iat_start, iat_size=_host_iat_end - _host_iat_start)
+		emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=entry, text_start=0x1000, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=(((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, import_rva=import_rva, import_size=import_size, iat_rva=iat_rva, iat_size=iat_size, image_base=IMAGE_BASE, subsystem=subsystem, data_raw_size=data_end - data_start)
+	end
+
+	region header_gui(entry, text_end, data_start, data_end, mem_end)
+	_host_gui_dos:
+		word pe.IMAGE_DOS_SIGNATURE
+		fill 58, 0
+		dword _host_gui_pe
+	_host_gui_pe:
+		dword pe.IMAGE_NT_SIGNATURE
+		word pe.PE_HOST_MACHINE, 3
+		dword 0, 0, 0
+		word pe.IMAGE_OPT_HDR64_SIZE
+		word pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE
+	_host_gui_opt:
+		word pe.IMAGE_NT_OPTIONAL_PE32P
+		byte 14, 0
+		dword text_end - 0x1000, _host_gui_rdata_end - _host_gui_rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
+		dword entry, 0x1000
+		qword IMAGE_BASE
+		dword 0x1000, pe.PE_FILE_ALIGN
+		word 6, 0, 0, 0, 6, 0
+		dword 0, data_start + ((((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000), 0x1000, 0
+		word pe.IMAGE_SUBSYSTEM_WINDOWS_GUI, pe.PE_DLLCHAR_DEFAULT
+		qword 0x200000, 0x40000, 0x100000, 0x1000
+		dword 0, 16
+		dword 0, 0
+		dword _host_gui_idt_start, _host_gui_idt_end - _host_gui_idt_start
+		dword 0, 0
+		dword 0, 0
+		dword 0, 0
+		dword 0, 0
+		fill 6 * 8, 0
+		dword _host_gui_iat_start, _host_gui_iat_end - _host_gui_iat_start
+		fill 3 * 8, 0
+		byte ".text", 0, 0, 0
+		dword text_end - 0x1000, 0x1000, text_end - 0x1000, 0x1000, 0, 0
+		word 0, 0
+		dword pe.SCN_TEXT
+		byte ".rdata", 0, 0
+		dword _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, 0, 0
+		word 0, 0
+		dword pe.SCN_RDATA
+		byte ".data", 0, 0, 0
+		dword (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, data_start, data_end - data_start, data_start, 0, 0
+		word 0, 0
+		dword pe.SCN_DATA
+		padto 0x1000
+	end
+
+	region header_gui_metal(entry, text_end, data_start, data_end, mem_end)
+	_host_gm_dos:
+		word pe.IMAGE_DOS_SIGNATURE
+		fill 58, 0
+		dword _host_gm_pe
+	_host_gm_pe:
+		dword pe.IMAGE_NT_SIGNATURE
+		word pe.PE_HOST_MACHINE, 3
+		dword 0, 0, 0
+		word pe.IMAGE_OPT_HDR64_SIZE
+		word pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE
+	_host_gm_opt:
+		word pe.IMAGE_NT_OPTIONAL_PE32P
+		byte 14, 0
+		dword text_end - 0x1000, _host_gui_rdata_end - _host_gui_rdata_start, (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000
+		dword entry, 0x1000
+		qword IMAGE_BASE
+		dword 0x1000, pe.PE_FILE_ALIGN
+		word 6, 0, 0, 0, 6, 0
+		dword 0, data_start + ((((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000), 0x1000, 0
+		word pe.IMAGE_SUBSYSTEM_WINDOWS_GUI, pe.PE_DLLCHAR_DEFAULT
+		qword 0x200000, 0x40000, 0x100000, 0x1000
+		dword 0, 16
+		dword 0, 0
+		dword _host_gui_idt_start, _host_gui_idt_end - _host_gui_idt_start
+		dword 0, 0
+		dword 0, 0
+		dword 0, 0
+		dword 0, 0
+		fill 6 * 8, 0
+		dword _host_gui_iat_start, _host_gui_iat_end - _host_gui_iat_start
+		fill 3 * 8, 0
+		byte ".text", 0, 0, 0
+		dword text_end - 0x1000, 0x1000, text_end - 0x1000, 0x1000, 0, 0
+		word 0, 0
+		dword pe.SCN_TEXT
+		byte ".rdata", 0, 0
+		dword _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, _host_gui_rdata_end - _host_gui_rdata_start, _host_gui_rdata_start, 0, 0
+		word 0, 0
+		dword pe.SCN_RDATA
+		byte ".data", 0, 0, 0
+		dword (((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, data_start, data_end - data_start, data_start, 0, 0
+		word 0, 0
+		dword pe.SCN_DATA
+		padto 0x1000
+	end
+
+	region header_wx(entry, text_end, mem_end, subsystem=SUBSYSTEM_CUI, rdata_start=_host_rdata_start, rdata_end=_host_rdata_end, import_rva=_host_idt_start, import_size=_host_idt_end - _host_idt_start, iat_rva=_host_iat_start, iat_size=_host_iat_end - _host_iat_start)
 	_host_wx_dos:
 		word pe.IMAGE_DOS_SIGNATURE
 		fill 58, 0
@@ -174,34 +473,34 @@ elseif_abi win64
 	_host_wx_opt:
 		word pe.IMAGE_NT_OPTIONAL_PE32P
 		byte 14, 0
-		dword text_end - 0x1000, _host_rdata_end - _host_rdata_start, (((mem_end - _host_rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - _host_rdata_end) | -(mem_end - _host_rdata_end)) >> 63) & 1) ^ 1) * 0x1000
+		dword text_end - 0x1000, rdata_end - rdata_start, (((mem_end - rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - rdata_end) | -(mem_end - rdata_end)) >> 63) & 1) ^ 1) * 0x1000
 		dword entry, 0x1000
 		qword IMAGE_BASE
 		dword 0x1000, pe.PE_FILE_ALIGN
 		word 6, 0, 0, 0, 6, 0
-		dword 0, _host_rdata_end + ((((mem_end - _host_rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - _host_rdata_end) | -(mem_end - _host_rdata_end)) >> 63) & 1) ^ 1) * 0x1000), 0x1000, 0
-		word pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, pe.PE_DLLCHAR_DEFAULT
+		dword 0, rdata_end + ((((mem_end - rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - rdata_end) | -(mem_end - rdata_end)) >> 63) & 1) ^ 1) * 0x1000), 0x1000, 0
+		word subsystem, pe.PE_DLLCHAR_DEFAULT
 		qword 0x200000, 0x4000, 0x100000, 0x1000
 		dword 0, 16
 		dword 0, 0
-		dword _host_idt_start, _host_idt_end - _host_idt_start
+		dword import_rva, import_size
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		dword 0, 0
 		fill 6 * 8, 0
-		dword _host_iat_start, _host_iat_end - _host_iat_start
+		dword iat_rva, iat_size
 		fill 3 * 8, 0
 		byte ".text", 0, 0, 0
 		dword text_end - 0x1000, 0x1000, text_end - 0x1000, 0x1000, 0, 0
 		word 0, 0
 		dword pe.SCN_TEXT
 		byte ".rdata", 0, 0
-		dword _host_rdata_end - _host_rdata_start, _host_rdata_start, _host_rdata_end - _host_rdata_start, _host_rdata_start, 0, 0
+		dword rdata_end - rdata_start, rdata_start, rdata_end - rdata_start, rdata_start, 0, 0
 		word 0, 0
 		dword pe.SCN_RDATA
 		byte ".data", 0, 0, 0
-		dword (((mem_end - _host_rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - _host_rdata_end) | -(mem_end - _host_rdata_end)) >> 63) & 1) ^ 1) * 0x1000, _host_rdata_end, 0, 0, 0, 0
+		dword (((mem_end - rdata_end) + 0xFFF) & ~0xFFF) + (((((mem_end - rdata_end) | -(mem_end - rdata_end)) >> 63) & 1) ^ 1) * 0x1000, rdata_end, 0, 0, 0, 0
 		word 0, 0
 		dword pe.SCN_BSS
 		padto 0x1000
@@ -210,23 +509,22 @@ elseif_abi win64
 	region start_main(entry_fn)
 	_start:
 		if_arch aarch64
+			stp x29, x30, [sp, -16]!
+			mov x29, sp
 			mov x0, 0
 			mov x1, 0
 			mov x2, 0
-			mov x9, sp
-			and x9, x9, -16
-			mov sp, x9
 			bl entry_fn
-			tail [iat_ExitProcess] using x8
+			ldp x29, x30, [sp], 16
+			ret
 		elseif_arch x86_64
+			sub rsp, 40
 			xor ecx, ecx
 			xor edx, edx
 			xor r8d, r8d
-			and rsp, -16
-			sub rsp, 32
 			call entry_fn
-			mov ecx, eax
-			call [iat_ExitProcess]
+			add rsp, 40
+			ret
 		else
 			assert 0
 		end
@@ -235,14 +533,68 @@ elseif_abi win64
 	region footer
 	_host_rdata_start:
 	_host_iat_start:
-		emit _host_k32_iat
+	_host_ft_k32_iat:
+		qword _host_ft_k32_hn
+		qword 0
 	_host_iat_end:
 	_host_idt_start:
-		emit _host_k32_idt
+		dword _host_ft_k32_ilt, 0, 0, _host_ft_k32_name, _host_ft_k32_iat
 		fill 20, 0
 	_host_idt_end:
-		emit _host_k32_rdata
+		align 8
+	_host_ft_k32_ilt:
+		qword _host_ft_k32_hn
+		qword 0
+	_host_ft_k32_hn:
+		word 0
+		byte "ExitProcess", 0
+		align 2
+	_host_ft_k32_name:
+		byte "KERNEL32.dll", 0
 		align 0x1000
 	_host_rdata_end:
+	end
+
+	region rdata_gui
+	_host_gui_rdata_start:
+	_host_gui_iat_start:
+	_host_gui_k32_iat:
+		qword _host_gui_k32_hn
+		qword 0
+		emit _host_gui_u32_iat
+		emit _host_gui_g32_iat
+	_host_gui_iat_end:
+	_host_gui_idt_start:
+		dword _host_gui_k32_ilt, 0, 0, _host_gui_k32_name, _host_gui_k32_iat
+		emit _host_gui_u32_idt
+		emit _host_gui_g32_idt
+		fill 20, 0
+	_host_gui_idt_end:
+		align 8
+	_host_gui_k32_ilt:
+		qword _host_gui_k32_hn
+		qword 0
+	_host_gui_k32_hn:
+		word 0
+		byte "ExitProcess", 0
+		align 2
+	_host_gui_k32_name:
+		byte "KERNEL32.dll", 0
+		emit _host_gui_u32_rdata
+		emit _host_gui_g32_rdata
+		align 0x1000
+	_host_gui_rdata_end:
+	end
+
+	region got_gui
+	end
+
+	region got_gui_metal
+	end
+
+	region linkedit_gui
+	end
+
+	region linkedit_gui_metal
 	end
 end
