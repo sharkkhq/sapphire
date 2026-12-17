@@ -3760,6 +3760,13 @@ decode_quantum:
 					t1 := a0
 					t1 <<= 2
 					a1 = mem32[t0 + t1]
+					if a1 == 0 then
+						goto .ch_dec_fail
+					end
+					movi @a2, fmt.MAX_WINDOW
+					if a1 >u a2 then
+						goto .ch_dec_fail
+					end
 					t1 += _DecState.rep
 					mem32[st + t1] = a1
 					a0 += 1
