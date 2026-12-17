@@ -3,14 +3,23 @@
 
 // Per-slot Tier-1 analysis record (32 bytes: slot << 5)
 struct SlotInfo, layout=c
-    size:      u32      // byte size of slot type
-    flags:     u32      // bit 0 = non-scalar, bit 1 = addr-taken, bit 2 = float
-    sym_id:    u32      // owning Sym ID (0 if unused)
-    frame_off: u32      // stack byte offset from SP (when reg >= 12)
-    score:     u64      // loop-weighted use count
-    reg:       u64      // 0..4 = abi.s0..abi.s4, 8..11 = fp reg 2..5, -1 = stack-homed
+	size:      u32      // byte size of slot type
+	flags:     u32      // bit 0 = non-scalar, bit 1 = addr-taken, bit 2 = float
+	sym_id:    u32      // owning Sym ID (0 if unused)
+	frame_off: u32      // stack byte offset from SP (when reg >= 12)
+	score:     u32      // saturating u32 loop-weighted use count
+	reg:       u32      // 0..4 = abi.s0..abi.s4, 8..11 = fp reg 2..5, 0xffffffff = stack-homed
+	first_pos: u32      // first live tick; 0xffffffff = unset
+	last_pos:  u32      // last live tick; 0xffffffff = live to function exit
 end
 assert SlotInfo.SIZE == 32
+
+// Stack-allocated analysis context passed as arg4 to analyze_slots
+struct SlotCtx, layout=c
+	tick:     u64
+	in_defer: u64
+end
+assert SlotCtx.SIZE == 16
 SLOT_FLG_NONSCALAR = 1
 SLOT_FLG_ADDR      = 2
 SLOT_FLG_FLOAT     = 4
@@ -73,7 +82,7 @@ get_slot_reg:
         end
         slot <<= 5
         tbl += slot
-        res = mem64[tbl + SlotInfo.reg]
+        res = mem32[tbl + SlotInfo.reg]
         ret
     end
 
@@ -173,7 +182,7 @@ get_slot_info:
         end
         slot <<= 5
         tbl += slot
-        res = mem64[tbl + SlotInfo.reg]
+        res = mem32[tbl + SlotInfo.reg]
         sz = mem32[tbl + SlotInfo.size]
         ret
     end
@@ -6199,7 +6208,7 @@ emit_hydro_locals:
 
                 // Location kind / reg_or_slot / frame_off from SlotInfo.reg
                 tmp2 = mem64[stack + frame.ent]
-                a0 = mem64[tmp2 + SlotInfo.reg]
+                a0 = mem32[tmp2 + SlotInfo.reg]
                 if a0 <u 5 then
                     // Promoted to abi.sK
                     tmp |= 4
@@ -6475,87 +6484,93 @@ var_shift_t0_t1:
 
 // ---- Tier-1 Per-Function Slot Analysis Pass (O(AST), deterministic) ----
 
-// record_slot_decl(sym_id: arg0, tbl: arg1, cap: arg2, init_weight: arg3)
+// record_slot_decl(sym_id: arg0, tbl: arg1, cap: arg2, init_weight: arg3) -> ret0 = SlotInfo* or 0
 contract record_slot_decl
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
 end
 align 4
 record_slot_decl:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let s_sym @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_w @ abi.s3, s_ent @ abi.s4
-        let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_id: u64), align 16
-            if a0 == 0 then
-                goto .done
-            end
-            mem64[stack + frame.sym_id] = a0
-            s_tbl := a1
-            s_cap := a2
-            s_w := a3
-            invoke sema.sym_ptr
-            s_sym := r0
-            tmp = mem32[s_sym + defs.Sym.slot]
-            if tmp >=u s_cap then
-                goto .done
-            end
-            tmp <<= 5
-            tmp += s_tbl
-            s_ent := tmp
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let s_sym @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_w @ abi.s3, s_ent @ abi.s4
+		let tmp @ abi.t0, tmp2 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_id: u64), align 16
+			s_ent = 0
+			if a0 == 0 then
+				goto .done
+			end
+			mem64[stack + frame.sym_id] = a0
+			s_tbl := a1
+			s_cap := a2
+			s_w := a3
+			invoke sema.sym_ptr
+			s_sym := r0
+			tmp = mem32[s_sym + defs.Sym.slot]
+			if tmp >=u s_cap then
+				goto .done
+			end
+			tmp <<= 5
+			tmp += s_tbl
+			s_ent := tmp
 
-            tmp = mem64[stack + frame.sym_id]
-            mem32[s_ent + SlotInfo.sym_id] = tmp
+			tmp = mem64[stack + frame.sym_id]
+			mem32[s_ent + SlotInfo.sym_id] = tmp
 
-            a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke sema.type_ptr
-            tmp = mem32[r0 + defs.TypeDesc.size]
-            mem32[s_ent + SlotInfo.size] = tmp
+			a0 = mem32[s_sym + defs.Sym.type_id]
+			invoke sema.type_ptr
+			tmp = mem32[r0 + defs.TypeDesc.size]
+			mem32[s_ent + SlotInfo.size] = tmp
 
-            tmp2 = mem32[r0 + defs.TypeDesc.kind]
-            if tmp2 == defs.TY_STRUCT then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_NONSCALAR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            elseif tmp2 == defs.TY_ARRAY then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_NONSCALAR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            elseif tmp2 == defs.TY_VEC then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_NONSCALAR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            elseif tmp >u 8 then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_NONSCALAR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            elseif tmp == 0 then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_NONSCALAR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            elseif tmp2 == defs.TY_FLOAT then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_FLOAT
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            end
+			tmp2 = mem32[r0 + defs.TypeDesc.kind]
+			if tmp2 == defs.TY_STRUCT then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_NONSCALAR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp2 == defs.TY_ARRAY then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_NONSCALAR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp2 == defs.TY_VEC then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_NONSCALAR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp >u 8 then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_NONSCALAR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp == 0 then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_NONSCALAR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp2 == defs.TY_FLOAT then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_FLOAT
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			end
 
-            tmp = mem32[s_sym + defs.Sym.flags]
-            tmp &= defs.SFLG_ADDR_TAKEN
-            if tmp ~= 0 then
-                tmp2 = mem32[s_ent + SlotInfo.flags]
-                tmp2 |= SLOT_FLG_ADDR
-                mem32[s_ent + SlotInfo.flags] = tmp2
-            end
+			tmp = mem32[s_sym + defs.Sym.flags]
+			tmp &= defs.SFLG_ADDR_TAKEN
+			if tmp ~= 0 then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_ADDR
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			end
 
-            tmp = mem64[s_ent + SlotInfo.score]
-            tmp += s_w
-            mem64[s_ent + SlotInfo.score] = tmp
-        .done:
-        end
-        ret
-    end
+			tmp = mem32[s_ent + SlotInfo.score]
+			tmp += s_w
+			movi @tmp2, 0x7fffffff
+			if tmp >u tmp2 then
+				tmp := tmp2
+			end
+			mem32[s_ent + SlotInfo.score] = tmp
+		.done:
+			r0 := s_ent
+		end
+		ret
+	end
 
 // mark_addr_taken(expr_id: arg0, tbl: arg1, cap: arg2)
 contract mark_addr_taken
@@ -6644,463 +6659,598 @@ mark_addr_taken:
         ret
     end
 
-// analyze_slots(node_id: arg0, tbl: arg1, cap: arg2, weight: arg3)
+// analyze_slots(node_id: arg0, tbl: arg1, cap: arg2, weight: arg3, ctx: arg4)
 contract analyze_slots
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 align 4
 analyze_slots:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let s_np @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_w @ abi.s3, s_cur @ abi.s4
-        let kind @ abi.t0, tmp @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lw: u64), align 16
-            if a0 == 0 then
-                goto .done
-            end
-            s_tbl := a1
-            s_cap := a2
-            s_w := a3
-            invoke parser.node_ptr
-            s_np := r0
-            kind = mem32[s_np + defs.AstNode.kind]
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+		let s_np @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_w @ abi.s3, s_cur @ abi.s4
+		let kind @ abi.t0, tmp @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lw: u64, ctx: u64, enter_tick: u64, for_ent: u64), align 16
+			if a0 == 0 then
+				goto .done
+			end
+			s_tbl := a1
+			s_cap := a2
+			s_w := a3
+			mem64[stack + frame.ctx] = a4
+			invoke parser.node_ptr
+			s_np := r0
+			kind = mem32[s_np + defs.AstNode.kind]
 
-            if kind == defs.NK_BLOCK then
-                s_cur = mem32[s_np + defs.AstNode.a]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                end
-                goto .done
-            end
+			if kind == defs.NK_BLOCK then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_LOCAL then
-                a0 = mem32[s_np + defs.AstNode.d]
-                tmp = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                if tmp ~= 0 then
-                    a3 := s_w
-                else
-                    a3 = 0
-                end
-                invoke record_slot_decl
-                a0 = mem32[s_np + defs.AstNode.b]
-                if a0 ~= 0 then
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                goto .done
-            end
+			// Rule B: NK_LOCAL — visit initializer FIRST, then declare local at ++ctx.tick
+			if kind == defs.NK_LOCAL then
+				a0 = mem32[s_np + defs.AstNode.b]
+				if a0 ~= 0 then
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				a0 = mem32[s_np + defs.AstNode.d]
+				tmp = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				if tmp ~= 0 then
+					a3 := s_w
+				else
+					a3 = 0
+				end
+				invoke record_slot_decl
+				if r0 ~= 0 then
+					a1 = mem64[stack + frame.ctx]
+					tmp = mem64[a1 + SlotCtx.tick]
+					tmp += 1
+					mem64[a1 + SlotCtx.tick] = tmp
+					mem32[r0 + SlotInfo.first_pos] = tmp
+					mem32[r0 + SlotInfo.last_pos] = tmp
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_LOCAL2 then
-                a0 = mem32[s_np + defs.AstNode.b]
-                if a0 ~= 0 then
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                a0 = mem32[s_np + defs.AstNode.d]
-                if a0 ~= 0 then
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke record_slot_decl
-                end
-                a0 = mem32[s_np + defs.AstNode.c]
-                if a0 ~= 0 then
-                    invoke parser.node_ptr
-                    a0 = mem32[r0 + defs.AstNode.d]
-                    if a0 ~= 0 then
-                        a1 := s_tbl
-                        a2 := s_cap
-                        a3 := s_w
-                        invoke record_slot_decl
-                    end
-                end
-                goto .done
-            end
+			// Rule C: NK_LOCAL2 — visit RHS first, then ++ctx.tick ONCE for BOTH target slots
+			if kind == defs.NK_LOCAL2 then
+				a0 = mem32[s_np + defs.AstNode.b]
+				if a0 ~= 0 then
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				a1 = mem64[stack + frame.ctx]
+				s_cur = mem64[a1 + SlotCtx.tick]
+				s_cur += 1
+				mem64[a1 + SlotCtx.tick] = s_cur
+				a0 = mem32[s_np + defs.AstNode.d]
+				if a0 ~= 0 then
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					invoke record_slot_decl
+					if r0 ~= 0 then
+						mem32[r0 + SlotInfo.first_pos] = s_cur
+						mem32[r0 + SlotInfo.last_pos] = s_cur
+					end
+				end
+				a0 = mem32[s_np + defs.AstNode.c]
+				if a0 ~= 0 then
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.d]
+					if a0 ~= 0 then
+						a1 := s_tbl
+						a2 := s_cap
+						a3 := s_w
+						invoke record_slot_decl
+						if r0 ~= 0 then
+							mem32[r0 + SlotInfo.first_pos] = s_cur
+							mem32[r0 + SlotInfo.last_pos] = s_cur
+						end
+					end
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_ASSIGN then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                // Compound assignment both reads and writes LHS
-                tmp = mem32[s_np + defs.AstNode.op]
-                if tmp ~= defs.TK_EQ then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    invoke parser.node_ptr
-                    kind = mem32[r0 + defs.AstNode.kind]
-                    if kind == defs.NK_IDENT then
-                        a0 = mem32[s_np + defs.AstNode.a]
-                        a1 := s_tbl
-                        a2 := s_cap
-                        a3 := s_w
-                        invoke analyze_slots
-                    end
-                end
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_ASSIGN then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				// Compound assignment both reads and writes LHS
+				tmp = mem32[s_np + defs.AstNode.op]
+				if tmp ~= defs.TK_EQ then
+					a0 = mem32[s_np + defs.AstNode.a]
+					invoke parser.node_ptr
+					kind = mem32[r0 + defs.AstNode.kind]
+					if kind == defs.NK_IDENT then
+						a0 = mem32[s_np + defs.AstNode.a]
+						a1 := s_tbl
+						a2 := s_cap
+						a3 := s_w
+						a4 = mem64[stack + frame.ctx]
+						invoke analyze_slots
+					end
+				end
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_IF then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.c]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_IF then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.c]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_WHILE then
-                tmp := s_w
-                tmp <<= 2
-                if tmp >u 64 then
-                    tmp = 64
-                end
-                mem64[stack + frame.lw] = tmp
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 = mem64[stack + frame.lw]
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 = mem64[stack + frame.lw]
-                invoke analyze_slots
-                goto .done
-            end
+			// Rule E: NK_WHILE — enter_tick, visit cond & body, exit_tick, post-order loop extension
+			if kind == defs.NK_WHILE then
+				tmp := s_w
+				tmp <<= 2
+				if tmp >u 64 then
+					tmp = 64
+				end
+				mem64[stack + frame.lw] = tmp
+				a1 = mem64[stack + frame.ctx]
+				tmp = mem64[a1 + SlotCtx.tick]
+				tmp += 1
+				mem64[a1 + SlotCtx.tick] = tmp
+				mem64[stack + frame.enter_tick] = tmp
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 = mem64[stack + frame.lw]
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 = mem64[stack + frame.lw]
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a1 = mem64[stack + frame.ctx]
+				s_cur = mem64[a1 + SlotCtx.tick]
+				s_cur += 1
+				mem64[a1 + SlotCtx.tick] = s_cur
+				goto .loop_extend
+			end
 
-            if kind == defs.NK_FOR_RANGE then
-                tmp := s_w
-                tmp <<= 2
-                if tmp >u 64 then
-                    tmp = 64
-                end
-                mem64[stack + frame.lw] = tmp
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.d]
-                if a0 ~= 0 then
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 = mem64[stack + frame.lw]
-                    a3 <<= 1
-                    invoke record_slot_decl
-                end
-                a0 = mem32[s_np + defs.AstNode.c]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 = mem64[stack + frame.lw]
-                invoke analyze_slots
-                goto .done
-            end
+			// Rule D: NK_FOR_RANGE — enter_tick, visit lo, declare i BEFORE hi, visit hi & body, exit_tick, force i.last_pos, loop extension
+			if kind == defs.NK_FOR_RANGE then
+				tmp := s_w
+				tmp <<= 2
+				if tmp >u 64 then
+					tmp = 64
+				end
+				mem64[stack + frame.lw] = tmp
+				a1 = mem64[stack + frame.ctx]
+				tmp = mem64[a1 + SlotCtx.tick]
+				tmp += 1
+				mem64[a1 + SlotCtx.tick] = tmp
+				mem64[stack + frame.enter_tick] = tmp
+				tmp = 0
+				mem64[stack + frame.for_ent] = tmp
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.d]
+				if a0 ~= 0 then
+					a1 := s_tbl
+					a2 := s_cap
+					a3 = mem64[stack + frame.lw]
+					a3 <<= 1
+					invoke record_slot_decl
+					mem64[stack + frame.for_ent] = r0
+					if r0 ~= 0 then
+						a1 = mem64[stack + frame.ctx]
+						tmp = mem64[a1 + SlotCtx.tick]
+						tmp += 1
+						mem64[a1 + SlotCtx.tick] = tmp
+						mem32[r0 + SlotInfo.first_pos] = tmp
+						mem32[r0 + SlotInfo.last_pos] = tmp
+					end
+				end
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.c]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 = mem64[stack + frame.lw]
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a1 = mem64[stack + frame.ctx]
+				s_cur = mem64[a1 + SlotCtx.tick]
+				s_cur += 1
+				mem64[a1 + SlotCtx.tick] = s_cur
+				a0 = mem64[stack + frame.for_ent]
+				if a0 ~= 0 then
+					tmp = mem32[a0 + SlotInfo.last_pos]
+					if tmp <u s_cur then
+						mem32[a0 + SlotInfo.last_pos] = s_cur
+					end
+				end
+			.loop_extend:
+				a0 = 0
+				a1 = mem64[stack + frame.enter_tick]
+				while a0 <u s_cap do
+					tmp := a0
+					tmp <<= 5
+					tmp += s_tbl
+					kind = mem32[tmp + SlotInfo.first_pos]
+					if kind <u a1 then
+						kind = mem32[tmp + SlotInfo.last_pos]
+						if kind >=u a1 then
+							if kind <u s_cur then
+								mem32[tmp + SlotInfo.last_pos] = s_cur
+							end
+						end
+					end
+					a0 += 1
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_RETURN then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_RETURN then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_MATCH then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                s_cur = mem32[s_np + defs.AstNode.b]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    a0 = mem32[r0 + defs.AstNode.b]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                end
-                a0 = mem32[s_np + defs.AstNode.c]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_MATCH then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.b]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				a0 = mem32[s_np + defs.AstNode.c]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_CONST_IF then
-                tmp = mem64[s_np + defs.AstNode.val]
-                if tmp == 1 then
-                    a0 = mem32[s_np + defs.AstNode.b]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                elseif tmp == 2 then
-                    a0 = mem32[s_np + defs.AstNode.c]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                goto .done
-            end
+			if kind == defs.NK_CONST_IF then
+				tmp = mem64[s_np + defs.AstNode.val]
+				if tmp == 1 then
+					a0 = mem32[s_np + defs.AstNode.b]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				elseif tmp == 2 then
+					a0 = mem32[s_np + defs.AstNode.c]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_CONST_FOR then
-                s_cur = mem32[s_np + defs.AstNode.d]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                end
-                goto .done
-            end
+			if kind == defs.NK_CONST_FOR then
+				s_cur = mem32[s_np + defs.AstNode.d]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_DEFER then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			// Rule F: NK_DEFER — increment ctx.in_defer around body
+			if kind == defs.NK_DEFER then
+				a4 = mem64[stack + frame.ctx]
+				tmp = mem64[a4 + SlotCtx.in_defer]
+				tmp += 1
+				mem64[a4 + SlotCtx.in_defer] = tmp
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				invoke analyze_slots
+				a4 = mem64[stack + frame.ctx]
+				tmp = mem64[a4 + SlotCtx.in_defer]
+				tmp -= 1
+				mem64[a4 + SlotCtx.in_defer] = tmp
+				goto .done
+			end
 
-            if kind == defs.NK_EXPR_STMT then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_EXPR_STMT then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            // Expressions
-            if kind == defs.NK_IDENT then
-                a0 = mem32[s_np + defs.AstNode.d]
-                if a0 ~= 0 then
-                    invoke sema.sym_ptr
-                    kind = mem32[r0 + defs.Sym.kind]
-                    if kind == defs.SYMK_LOCAL then
-                        tmp = mem32[r0 + defs.Sym.slot]
-                        if tmp <u s_cap then
-                            tmp <<= 5
-                            tmp += s_tbl
-                            kind = mem64[tmp + SlotInfo.score]
-                            kind += s_w
-                            mem64[tmp + SlotInfo.score] = kind
-                            kind = mem32[r0 + defs.Sym.flags]
-                            kind &= defs.SFLG_ADDR_TAKEN
-                            if kind ~= 0 then
-                                kind = mem32[tmp + SlotInfo.flags]
-                                kind |= SLOT_FLG_ADDR
-                                mem32[tmp + SlotInfo.flags] = kind
-                            end
-                        end
-                    elseif kind == defs.SYMK_PARAM then
-                        tmp = mem32[r0 + defs.Sym.slot]
-                        if tmp <u s_cap then
-                            tmp <<= 5
-                            tmp += s_tbl
-                            kind = mem64[tmp + SlotInfo.score]
-                            kind += s_w
-                            mem64[tmp + SlotInfo.score] = kind
-                            kind = mem32[r0 + defs.Sym.flags]
-                            kind &= defs.SFLG_ADDR_TAKEN
-                            if kind ~= 0 then
-                                kind = mem32[tmp + SlotInfo.flags]
-                                kind |= SLOT_FLG_ADDR
-                                mem32[tmp + SlotInfo.flags] = kind
-                            end
-                        end
-                    end
-                end
-                goto .done
-            end
+			// Rule G: NK_IDENT — saturating score + tick + first_pos/last_pos (in_defer => 0xffffffff)
+			if kind == defs.NK_IDENT then
+				a0 = mem32[s_np + defs.AstNode.d]
+				if a0 ~= 0 then
+					invoke sema.sym_ptr
+					kind = mem32[r0 + defs.Sym.kind]
+					if kind == defs.SYMK_LOCAL then
+						goto .ident_slot
+					elseif kind == defs.SYMK_PARAM then
+					.ident_slot:
+						tmp = mem32[r0 + defs.Sym.slot]
+						if tmp <u s_cap then
+							tmp <<= 5
+							tmp += s_tbl
+							// Read Sym.flags BEFORE clobbering a0 (shares x0 with r0 on aapcs64!)
+							kind = mem32[r0 + defs.Sym.flags]
+							kind &= defs.SFLG_ADDR_TAKEN
+							if kind ~= 0 then
+								kind = mem32[tmp + SlotInfo.flags]
+								kind |= SLOT_FLG_ADDR
+								mem32[tmp + SlotInfo.flags] = kind
+							end
+							// Saturating u32 score update
+							kind = mem32[tmp + SlotInfo.score]
+							kind += s_w
+							movi @a0, 0x7fffffff
+							if kind >u a0 then
+								kind := a0
+							end
+							mem32[tmp + SlotInfo.score] = kind
+							// Advance tick and update [first_pos, last_pos]
+							a1 = mem64[stack + frame.ctx]
+							a0 = mem64[a1 + SlotCtx.tick]
+							a0 += 1
+							mem64[a1 + SlotCtx.tick] = a0
+							movi @a2, 0xffffffff
+							kind = mem32[tmp + SlotInfo.first_pos]
+							if kind == a2 then
+								mem32[tmp + SlotInfo.first_pos] = a0
+							end
+							a3 = mem64[a1 + SlotCtx.in_defer]
+							if a3 ~= 0 then
+								mem32[tmp + SlotInfo.last_pos] = a2
+							else
+								kind = mem32[tmp + SlotInfo.last_pos]
+								if kind <u a0 then
+									mem32[tmp + SlotInfo.last_pos] = a0
+								end
+							end
+						end
+					end
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_ASM_PORTABLE then
-                s_cur = mem32[s_np + defs.AstNode.a]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                    a0 = mem32[r0 + defs.AstNode.a]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                s_cur = mem32[s_np + defs.AstNode.b]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                    a0 = mem32[r0 + defs.AstNode.a]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                goto .done
-            end
+			if kind == defs.NK_ASM_PORTABLE then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+					a0 = mem32[r0 + defs.AstNode.a]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+					a0 = mem32[r0 + defs.AstNode.a]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_UNARY then
-                tmp = mem32[s_np + defs.AstNode.op]
-                if tmp == defs.OP_ADDR then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    invoke mark_addr_taken
-                end
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_UNARY then
+				tmp = mem32[s_np + defs.AstNode.op]
+				if tmp == defs.OP_ADDR then
+					a0 = mem32[s_np + defs.AstNode.a]
+					a1 := s_tbl
+					a2 := s_cap
+					invoke mark_addr_taken
+				end
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_BINARY then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_BINARY then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_CAST then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_CAST then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_FIELD then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_FIELD then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_INDEX then
-                a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                a0 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tbl
-                a2 := s_cap
-                a3 := s_w
-                invoke analyze_slots
-                goto .done
-            end
+			if kind == defs.NK_INDEX then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .done
+			end
 
-            if kind == defs.NK_CALL then
-                kind = mem32[s_np + defs.AstNode.flags]
-                movi @s_cur, defs.NFLG_INDIRECT_CALL
-                kind &= s_cur
-                if kind ~= 0 then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                end
-                s_cur = mem32[s_np + defs.AstNode.b]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                end
-                goto .done
-            end
+			if kind == defs.NK_CALL then
+				kind = mem32[s_np + defs.AstNode.flags]
+				movi @s_cur, defs.NFLG_INDIRECT_CALL
+				kind &= s_cur
+				if kind ~= 0 then
+					a0 = mem32[s_np + defs.AstNode.a]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+				end
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				goto .done
+			end
 
-            if kind == defs.NK_RECORD_LIT then
-                s_cur = mem32[s_np + defs.AstNode.a]
-                while s_cur ~= 0 do
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    a0 = mem32[r0 + defs.AstNode.a]
-                    a1 := s_tbl
-                    a2 := s_cap
-                    a3 := s_w
-                    invoke analyze_slots
-                    a0 := s_cur
-                    invoke parser.node_ptr
-                    s_cur = mem32[r0 + defs.AstNode.next]
-                end
-                goto .done
-            end
-        .done:
-        end
-        ret
-    end
+			if kind == defs.NK_RECORD_LIT then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.a]
+					a1 := s_tbl
+					a2 := s_cap
+					a3 := s_w
+					a4 = mem64[stack + frame.ctx]
+					invoke analyze_slots
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				goto .done
+			end
+		.done:
+		end
+		ret
+	end
 
 // ---- Compile-Time Integer Constant Folding ----
 // try_eval_int_const(node_id: arg0, state) -> (ret0 = 1 if folded else 0, ret1 = 64-bit normalized value)
@@ -7842,7 +7992,7 @@ end
 align 4
 calc_spill_addr:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_max @ abi.s2, s_aux @ abi.s3
         let kind @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -7887,21 +8037,47 @@ calc_spill_addr:
             end
 
             if kind == defs.NK_INDEX then
-                s_max := s_depth
-                s_max += 1
                 s_aux = mem32[s_np + defs.AstNode.a]
                 a0 := s_aux
                 invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
                 invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
-                a0 := s_aux
-                a1 := s_depth
                 if kind == defs.TY_PTR then
-                    invoke calc_spill_expr
+                    goto .csa_chk_simple_ptr
                 elseif kind == defs.TY_CONST_PTR then
+                .csa_chk_simple_ptr:
+                    a0 := s_aux
+                    invoke classify_simple_rhs
+                    if r0 ~= 0 then
+                        s_max := r0
+                        if s_max == 2 then
+                            a0 := r1
+                            invoke slot_is_addr_taken
+                            if r0 ~= 0 then
+                                a0 = mem32[s_np + defs.AstNode.b]
+                                invoke expr_has_call
+                                if r0 ~= 0 then
+                                    goto .csa_idx_spill
+                                end
+                            end
+                        end
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        invoke calc_spill_expr
+                        goto .done
+                    end
+                .csa_idx_spill:
+                    s_max := s_depth
+                    s_max += 1
+                    a0 := s_aux
+                    a1 := s_depth
                     invoke calc_spill_expr
                 else
+                    s_max := s_depth
+                    s_max += 1
+                    a0 := s_aux
+                    a1 := s_depth
                     invoke calc_spill_addr
                 end
                 if r0 >u s_max then
@@ -11545,7 +11721,7 @@ addr_expr:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3
         let kind @ abi.t0, op @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(bk: u64, bv: u64), align 16
             s_depth := a1
             invoke parser.node_ptr
             s_np := r0
@@ -11650,17 +11826,42 @@ addr_expr:
                 invoke sema.type_ptr
                 s_aux2 = mem32[r0 + defs.TypeDesc.size]
 
-                // Base address into t0
+                // Fast path: pointer base in register/stack/inline slot (zero frame.e spill!)
+                kind = 0
+                mem64[stack + frame.bk] = kind
                 a0 := s_aux
                 invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
                 invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind == defs.TY_PTR then
-                    a0 := s_aux
-                    a1 := s_depth
-                    invoke expr
+                    goto .ae_chk_simple_ptr
                 elseif kind == defs.TY_CONST_PTR then
+                .ae_chk_simple_ptr:
+                    a0 := s_aux
+                    invoke classify_simple_rhs
+                    if r0 ~= 0 then
+                        mem64[stack + frame.bk] = r0
+                        mem64[stack + frame.bv] = r1
+                        if r0 == 2 then
+                            a0 := r1
+                            invoke slot_is_addr_taken
+                            if r0 ~= 0 then
+                                a0 = mem32[s_np + defs.AstNode.b]
+                                invoke expr_has_call
+                                if r0 ~= 0 then
+                                    kind = 0
+                                    mem64[stack + frame.bk] = kind
+                                    goto .ae_idx_spill
+                                end
+                            end
+                        end
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        invoke expr
+                        goto .ae_idx_scale
+                    end
+                .ae_idx_spill:
                     a0 := s_aux
                     a1 := s_depth
                     invoke expr
@@ -11684,6 +11885,7 @@ addr_expr:
                 a1 += 1
                 invoke expr
 
+            .ae_idx_scale:
                 // Scale t0 by elem_size (s_aux2)
                 if s_aux2 == 1 then
                     // no scaling
@@ -11703,13 +11905,19 @@ addr_expr:
                     invoke sys.out_cstr
                 end
 
-                // Reload base into t1 and add
-                addr.near @a0, s_reload_t1_e
-                invoke sys.out_cstr
-                a0 := s_depth
-                invoke sys.out_u64
-                addr.near @a0, s_rbrack_nl
-                invoke sys.out_cstr
+                // Load base into t1 (direct on simple fast path, or reload from frame.e<depth>) and add
+                a0 = mem64[stack + frame.bk]
+                if a0 ~= 0 then
+                    a1 = mem64[stack + frame.bv]
+                    invoke load_rhs_t1
+                else
+                    addr.near @a0, s_reload_t1_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                end
                 addr.near @a0, s_t0_add_t1
                 invoke sys.out_cstr
             end
@@ -18854,6 +19062,636 @@ compute_pin_s_mask:
         ret
     end
 
+// ---- Opt 5: Basic-Block Store-Reload Forwarding + Unread frame.e<N> Store Deletion ----
+
+// match_frame_store(ptr: arg0, len: arg1) -> ret0 = 0 (no) | 1 (frame.l) | 2 (frame.e), ret1 = N
+contract match_frame_store
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+match_frame_store:
+	do
+		let p @ abi.arg0, n @ abi.arg1, i @ abi.arg2, acc @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		if n <u 28 then
+			goto .no
+		end
+		addr.near @acc, s_peep_pfx
+		i = 0
+		while i <u 20 do
+			t0 = mem8[p + i]
+			t1 = mem8[acc + i]
+			if t0 ~= t1 then
+				goto .no
+			end
+			i += 1
+		end
+		t0 = mem8[p + 20]
+		if t0 == 108 then // 'l'
+			t1 = 1
+		elseif t0 == 101 then // 'e'
+			t1 = 2
+		else
+			goto .no
+		end
+		i = 21
+		acc = 0
+		while i <u n do
+			t0 = mem8[p + i]
+			if t0 <u 48 then
+				break
+			end
+			if t0 >u 57 then
+				break
+			end
+			t0 -= 48
+			acc <<= 1
+			t0 += acc
+			acc <<= 2
+			acc += t0
+			i += 1
+		end
+		if i == 21 then
+			goto .no
+		end
+		t0 := n
+		t0 -= i
+		if t0 ~= 6 then
+			goto .no
+		end
+		p += i
+		t0 = mem8[p]
+		if t0 ~= 93 then // ']'
+			goto .no
+		end
+		t0 = mem8[p + 1]
+		if t0 ~= 32 then // ' '
+			goto .no
+		end
+		t0 = mem8[p + 2]
+		if t0 ~= 61 then // '='
+			goto .no
+		end
+		t0 = mem8[p + 3]
+		if t0 ~= 32 then // ' '
+			goto .no
+		end
+		t0 = mem8[p + 4]
+		if t0 ~= 116 then // 't'
+			goto .no
+		end
+		t0 = mem8[p + 5]
+		if t0 ~= 48 then // '0'
+			goto .no
+		end
+		r0 := t1
+		r1 := acc
+		ret
+	.no:
+		r0 = 0
+		r1 = 0
+		ret
+	end
+
+// match_frame_load(ptr: arg0, len: arg1) -> ret0 = 0 (no) | 1 (frame.l) | 2 (frame.e), ret1 = N
+// Matches `<dst> = mem64[stack + frame.<l|e><N>]` where <dst> in {t0, t1, r0, r1, a0, a1, a2, a3}
+contract match_frame_load
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+match_frame_load:
+	do
+		let p @ abi.arg0, n @ abi.arg1, i @ abi.arg2, acc @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		if n <u 28 then
+			goto .no
+		end
+		t0 = mem8[p]
+		t1 = mem8[p + 1]
+		if t0 == 116 then // 't'
+			if t1 ~= 48 then
+				if t1 ~= 49 then
+					goto .no
+				end
+			end
+		elseif t0 == 114 then // 'r'
+			if t1 ~= 48 then
+				if t1 ~= 49 then
+					goto .no
+				end
+			end
+		elseif t0 == 97 then // 'a'
+			if t1 <u 48 then
+				goto .no
+			end
+			if t1 >u 51 then
+				goto .no
+			end
+		else
+			goto .no
+		end
+		t0 = mem8[p + 2]
+		if t0 ~= 32 then // ' '
+			goto .no
+		end
+		t0 = mem8[p + 3]
+		if t0 ~= 61 then // '='
+			goto .no
+		end
+		t0 = mem8[p + 4]
+		if t0 ~= 32 then // ' '
+			goto .no
+		end
+		p += 5
+		n -= 5
+		addr.near @acc, s_peep_pfx
+		i = 0
+		while i <u 20 do
+			t0 = mem8[p + i]
+			t1 = mem8[acc + i]
+			if t0 ~= t1 then
+				goto .no
+			end
+			i += 1
+		end
+		t0 = mem8[p + 20]
+		if t0 == 108 then // 'l'
+			t1 = 1
+		elseif t0 == 101 then // 'e'
+			t1 = 2
+		else
+			goto .no
+		end
+		i = 21
+		acc = 0
+		while i <u n do
+			t0 = mem8[p + i]
+			if t0 <u 48 then
+				break
+			end
+			if t0 >u 57 then
+				break
+			end
+			t0 -= 48
+			acc <<= 1
+			t0 += acc
+			acc <<= 2
+			acc += t0
+			i += 1
+		end
+		if i == 21 then
+			goto .no
+		end
+		t0 := n
+		t0 -= i
+		if t0 ~= 1 then
+			goto .no
+		end
+		t0 = mem8[p + i]
+		if t0 ~= 93 then // ']'
+			goto .no
+		end
+		r0 := t1
+		r1 := acc
+		ret
+	.no:
+		r0 = 0
+		r1 = 0
+		ret
+	end
+
+// peephole_fn_body(body_start: arg0, state)
+// Pass 1: In-place basic-block store-reload forwarding for frame.e<N>/frame.l<N>
+// Pass 2: Global unread frame.e<N> store deletion (N < 64)
+contract peephole_fn_body
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+peephole_fn_body:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+		let s_buf @ abi.s0, s_end @ abi.s1, s_rp @ abi.s2, s_wp @ abi.s3, s_ls @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body_start: u64, ts: u64, te: u64, last_kind: u64, last_num: u64, last_was_load: u64, read_e_mask: u64), align 16
+			s_buf = mem64[state + defs.State.out_buf]
+			s_end = mem64[state + defs.State.out_len]
+			if a0 >=u s_end then
+				goto .done
+			end
+			mem64[stack + frame.body_start] = a0
+
+			// ---- Pass 1: Basic-Block Store-Reload Forwarding ----
+			s_rp := a0
+			s_wp := a0
+			t0 = 0
+			mem64[stack + frame.last_kind] = t0
+			mem64[stack + frame.last_num] = t0
+			mem64[stack + frame.last_was_load] = t0
+			while s_rp <u s_end do
+				s_ls := s_rp
+				while s_rp <u s_end do
+					t0 = mem8[s_buf + s_rp]
+					s_rp += 1
+					if t0 == 10 then
+						break
+					end
+				end
+
+				// Trim leading spaces/tabs -> ts
+				a0 := s_ls
+				while a0 <u s_rp do
+					t0 = mem8[s_buf + a0]
+					if t0 == 32 then
+						a0 += 1
+					elseif t0 == 9 then
+						a0 += 1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.ts] = a0
+
+				// Trim trailing whitespace -> te
+				a1 := s_rp
+				while a1 >u a0 do
+					t1 := a1
+					t1 -= 1
+					t0 = mem8[s_buf + t1]
+					if t0 == 10 then
+						a1 := t1
+					elseif t0 == 13 then
+						a1 := t1
+					elseif t0 == 32 then
+						a1 := t1
+					elseif t0 == 9 then
+						a1 := t1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.te] = a1
+
+				// Blank line: copy verbatim, preserve last_*
+				if a0 == a1 then
+					goto .p1_copy
+				end
+
+				// Comment line (`// ...`): copy verbatim, preserve last_*
+				a1 -= a0 // trimmed length
+				if a1 >=u 2 then
+					t1 := s_buf
+					t1 += a0
+					t0 = mem8[t1]
+					if t0 == 47 then
+						t0 = mem8[t1 + 1]
+						if t0 == 47 then
+							goto .p1_copy
+						end
+					end
+				end
+
+				// Check exact store: mem64[stack + frame.<l|e><N>] = t0
+				a0 += s_buf
+				invoke match_frame_store
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.last_kind]
+					if t0 == r0 then
+						t1 = mem64[stack + frame.last_num]
+						if t1 == r1 then
+							t0 = mem64[stack + frame.last_was_load]
+							if t0 == 1 then
+								// Redundant self-store immediately after load -> DELETE line
+								continue
+							end
+						end
+					end
+					mem64[stack + frame.last_kind] = r0
+					mem64[stack + frame.last_num] = r1
+					t0 = 0
+					mem64[stack + frame.last_was_load] = t0
+					goto .p1_copy
+				end
+
+				// Check exact load: <dst> = mem64[stack + frame.<l|e><N>]
+				a0 = mem64[stack + frame.ts]
+				a1 = mem64[stack + frame.te]
+				a1 -= a0
+				a0 += s_buf
+				invoke match_frame_load
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.last_kind]
+					if t0 == r0 then
+						t1 = mem64[stack + frame.last_num]
+						if t1 == r1 then
+							// Forwarding hit! Check if <dst> is t0
+							a2 = mem64[stack + frame.ts]
+							a0 := s_buf
+							a0 += a2
+							t0 = mem8[a0]
+							t1 = mem8[a0 + 1]
+							if t0 == 116 then
+								if t1 == 48 then
+									// t0 already holds frame.<X> -> DELETE line
+									continue
+								end
+							end
+							// Rewrite to `<original_indent><dst> := t0\n` (keep last_* valid)
+							a3 := t0
+							a1 := t1
+							if s_wp == s_ls then
+								s_wp := a2
+							else
+								a0 := s_ls
+								while a0 <u a2 do
+									t0 = mem8[s_buf + a0]
+									mem8[s_buf + s_wp] = t0
+									a0 += 1
+									s_wp += 1
+								end
+							end
+							t0 := s_buf
+							t0 += s_wp
+							mem8[t0] = a3
+							mem8[t0 + 1] = a1
+							t1 = 32 // ' '
+							mem8[t0 + 2] = t1
+							t1 = 58 // ':'
+							mem8[t0 + 3] = t1
+							t1 = 61 // '='
+							mem8[t0 + 4] = t1
+							t1 = 32 // ' '
+							mem8[t0 + 5] = t1
+							t1 = 116 // 't'
+							mem8[t0 + 6] = t1
+							t1 = 48 // '0'
+							mem8[t0 + 7] = t1
+							t1 = 10 // '\n'
+							mem8[t0 + 8] = t1
+							s_wp += 9
+							continue
+						end
+					end
+					// Load miss (preserve r0/r1 across sysv_x64 and aapcs64!)
+					a3 = mem64[stack + frame.ts]
+					a3 += s_buf
+					t0 = mem8[a3]
+					t1 = mem8[a3 + 1]
+					if t0 == 116 then
+						if t1 == 48 then
+							mem64[stack + frame.last_kind] = r0
+							mem64[stack + frame.last_num] = r1
+							t0 = 1
+							mem64[stack + frame.last_was_load] = t0
+							goto .p1_copy
+						end
+					end
+					t0 = 0
+					mem64[stack + frame.last_kind] = t0
+					goto .p1_copy
+				end
+
+				// Any other line invalidates last_*
+				t0 = 0
+				mem64[stack + frame.last_kind] = t0
+
+			.p1_copy:
+				if s_wp == s_ls then
+					s_wp := s_rp
+				else
+					a0 := s_ls
+					while a0 <u s_rp do
+						t0 = mem8[s_buf + a0]
+						mem8[s_buf + s_wp] = t0
+						a0 += 1
+						s_wp += 1
+					end
+				end
+			end
+			mem64[state + defs.State.out_len] = s_wp
+			s_end := s_wp
+
+			// ---- Pass 2a: Build global read_e_mask over all non-store lines ----
+			t0 = 0
+			mem64[stack + frame.read_e_mask] = t0
+			s_rp = mem64[stack + frame.body_start]
+			while s_rp <u s_end do
+				s_ls := s_rp
+				while s_rp <u s_end do
+					t0 = mem8[s_buf + s_rp]
+					s_rp += 1
+					if t0 == 10 then
+						break
+					end
+				end
+				a0 := s_ls
+				while a0 <u s_rp do
+					t0 = mem8[s_buf + a0]
+					if t0 == 32 then
+						a0 += 1
+					elseif t0 == 9 then
+						a0 += 1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.ts] = a0
+				a1 := s_rp
+				while a1 >u a0 do
+					t1 := a1
+					t1 -= 1
+					t0 = mem8[s_buf + t1]
+					if t0 == 10 then
+						a1 := t1
+					elseif t0 == 13 then
+						a1 := t1
+					elseif t0 == 32 then
+						a1 := t1
+					elseif t0 == 9 then
+						a1 := t1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.te] = a1
+				if a0 == a1 then
+					continue
+				end
+				a1 -= a0
+				if a1 >=u 2 then
+					t1 := s_buf
+					t1 += a0
+					t0 = mem8[t1]
+					if t0 == 47 then
+						t0 = mem8[t1 + 1]
+						if t0 == 47 then
+							continue
+						end
+					end
+				end
+				// Skip exact `mem64[stack + frame.e<N>] = t0` stores
+				a0 += s_buf
+				invoke match_frame_store
+				if r0 == 2 then
+					continue
+				end
+				// Scan line for every occurrence of `"frame.e"` + digits
+				a0 = mem64[stack + frame.ts]
+				a2 = mem64[stack + frame.te]
+				while a0 <u a2 do
+					t0 := a0
+					t0 += 8
+					if t0 >u a2 then
+						break
+					end
+					t1 := s_buf
+					t1 += a0
+					t0 = mem8[t1]
+					if t0 == 102 then // 'f'
+						t0 = mem8[t1 + 1]
+						if t0 == 114 then // 'r'
+							t0 = mem8[t1 + 2]
+							if t0 == 97 then // 'a'
+								t0 = mem8[t1 + 3]
+								if t0 == 109 then // 'm'
+									t0 = mem8[t1 + 4]
+									if t0 == 101 then // 'e'
+										t0 = mem8[t1 + 5]
+										if t0 == 46 then // '.'
+											t0 = mem8[t1 + 6]
+											if t0 == 101 then // 'e'
+												t0 = mem8[t1 + 7]
+												if t0 >=u 48 then
+													if t0 <=u 57 then
+														a0 += 7
+														a1 = 0
+														while a0 <u a2 do
+															t0 = mem8[s_buf + a0]
+															if t0 <u 48 then
+																break
+															end
+															if t0 >u 57 then
+																break
+															end
+															t0 -= 48
+															a1 <<= 1
+															t0 += a1
+															a1 <<= 2
+															a1 += t0
+															a0 += 1
+														end
+														if a1 <u 64 then
+															t0 = 1
+															while a1 >u 0 do
+																t0 <<= 1
+																a1 -= 1
+															end
+															t1 = mem64[stack + frame.read_e_mask]
+															t1 |= t0
+															mem64[stack + frame.read_e_mask] = t1
+														end
+														continue
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					a0 += 1
+				end
+			end
+
+			// ---- Pass 2b: Delete unread `mem64[stack + frame.e<N>] = t0` stores (N < 64) ----
+			s_rp = mem64[stack + frame.body_start]
+			s_wp := s_rp
+			while s_rp <u s_end do
+				s_ls := s_rp
+				while s_rp <u s_end do
+					t0 = mem8[s_buf + s_rp]
+					s_rp += 1
+					if t0 == 10 then
+						break
+					end
+				end
+				a0 := s_ls
+				while a0 <u s_rp do
+					t0 = mem8[s_buf + a0]
+					if t0 == 32 then
+						a0 += 1
+					elseif t0 == 9 then
+						a0 += 1
+					else
+						break
+					end
+				end
+				a1 := s_rp
+				while a1 >u a0 do
+					t1 := a1
+					t1 -= 1
+					t0 = mem8[s_buf + t1]
+					if t0 == 10 then
+						a1 := t1
+					elseif t0 == 13 then
+						a1 := t1
+					elseif t0 == 32 then
+						a1 := t1
+					elseif t0 == 9 then
+						a1 := t1
+					else
+						break
+					end
+				end
+				if a0 <u a1 then
+					a1 -= a0
+					a0 += s_buf
+					invoke match_frame_store
+					if r0 == 2 then
+						if r1 <u 64 then
+							t0 = 1
+							a1 := r1
+							while a1 >u 0 do
+								t0 <<= 1
+								a1 -= 1
+							end
+							t1 = mem64[stack + frame.read_e_mask]
+							t1 &= t0
+							if t1 == 0 then
+								continue
+							end
+						end
+					end
+				end
+				if s_wp == s_ls then
+					s_wp := s_rp
+				else
+					a0 := s_ls
+					while a0 <u s_rp do
+						t0 = mem8[s_buf + a0]
+						mem8[s_buf + s_wp] = t0
+						a0 += 1
+						s_wp += 1
+					end
+				end
+			end
+			mem64[state + defs.State.out_len] = s_wp
+		.done:
+		end
+		ret
+	end
+
 contract func_body
     inputs    abi.arg0, state
     outputs   none
@@ -18863,10 +19701,10 @@ end
 align 4
 func_body:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, fn_out_start: u64, f_bytes: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16]), align 16
             s_id := a0
             invoke parser.node_ptr
             s_np := r0
@@ -18956,8 +19794,9 @@ func_body:
                 r0 = mem64[state + defs.State.slot_scratch]
                 mem64[stack + frame.slot_tbl] = r0
 
-                // Initialize SlotInfo[0..n_slots-1]: size=0, flags=0, sym_id=0, frame_off=0, score=0, reg=-1
+                // Initialize SlotInfo[0..n_slots-1]: size=0, flags=0, sym_id=0, frame_off=0, score=0, reg=0xffffffff, first_pos=0xffffffff, last_pos=0
                 s_i = 0
+                movi @a0, 0xffffffff
                 while s_i <u s_n do
                     tmp := s_i
                     tmp <<= 5
@@ -18968,13 +19807,14 @@ func_body:
                     mem32[tmp + SlotInfo.flags] = tmp2
                     mem32[tmp + SlotInfo.sym_id] = tmp2
                     mem32[tmp + SlotInfo.frame_off] = tmp2
-                    mem64[tmp + SlotInfo.score] = tmp2
-                    tmp2 -= 1
-                    mem64[tmp + SlotInfo.reg] = tmp2
+                    mem32[tmp + SlotInfo.score] = tmp2
+                    mem32[tmp + SlotInfo.reg] = a0
+                    mem32[tmp + SlotInfo.first_pos] = a0
+                    mem32[tmp + SlotInfo.last_pos] = tmp2
                     s_i += 1
                 end
 
-                // Record parameter declarations (init_weight = 1)
+                // Rule A: Record parameter declarations (init_weight = 1, first_pos = 0, last_pos = 0)
                 s_i = mem32[s_np + defs.AstNode.a]
                 while s_i ~= 0 do
                     a0 := s_i
@@ -18984,51 +19824,51 @@ func_body:
                     a2 = mem64[stack + frame.n_slots]
                     a3 = 1
                     invoke record_slot_decl
+                    if r0 ~= 0 then
+                        tmp = 0
+                        mem32[r0 + SlotInfo.first_pos] = tmp
+                        mem32[r0 + SlotInfo.last_pos] = tmp
+                    end
                     a0 := s_i
                     invoke parser.node_ptr
                     s_i = mem32[r0 + defs.AstNode.next]
                 end
 
-                // Analyze function body AST (loop-weighted scores, sizes, addr-taken)
+                // Analyze function body AST (loop-weighted scores, live intervals, sizes, addr-taken)
+                addr_stack @a4, frame.slot_ctx
+                tmp = 0
+                mem64[a4 + SlotCtx.tick] = tmp
+                mem64[a4 + SlotCtx.in_defer] = tmp
                 a0 = mem32[s_np + defs.AstNode.c]
                 a1 = mem64[stack + frame.slot_tbl]
                 a2 = mem64[stack + frame.n_slots]
                 a3 = 1
                 invoke analyze_slots
 
-                // Deterministically promote up to 5 highest-scoring eligible slots into abi.s0..abi.s4
-                s_i = 0
+                // Opt 3: Greedy disjoint-interval coloring of eligible GP slots onto abi.s0..abi.s4
+            .color_loop:
+                tmp = 0
+                tmp -= 1
+                mem64[stack + frame.best_slot] = tmp
                 tmp = 1
-                mem64[stack + frame.need_comma] = tmp // bit = 1 << s_i
-                while s_i <u 5 do
-                    tmp = mem64[stack + frame.need_comma]
-                    tmp2 = mem64[stack + frame.pin_sm]
-                    tmp2 &= tmp
-                    if tmp2 ~= 0 then
-                        tmp <<= 1
-                        mem64[stack + frame.need_comma] = tmp
-                        s_i += 1
-                        continue
-                    end
-                    tmp = 0
-                    tmp -= 1
-                    mem64[stack + frame.best_slot] = tmp
-                    tmp = 1
-                    mem64[stack + frame.best_score] = tmp
+                mem64[stack + frame.best_score] = tmp
 
-                    s_n = 0
-                .prom_scan:
-                    tmp = mem64[stack + frame.n_slots]
-                    if s_n <u tmp then
-                        tmp := s_n
-                        tmp <<= 5
-                        tmp2 = mem64[stack + frame.slot_tbl]
-                        tmp += tmp2
-                        tmp2 = mem64[tmp + SlotInfo.reg]
-                        if tmp2 >=u 5 then
-                            tmp2 = mem32[tmp + SlotInfo.flags]
-                            if tmp2 == 0 then
-                                tmp2 = mem64[tmp + SlotInfo.score]
+                s_n = 0
+                movi @a0, 0xffffffff
+            .prom_scan:
+                tmp = mem64[stack + frame.n_slots]
+                if s_n <u tmp then
+                    tmp := s_n
+                    tmp <<= 5
+                    tmp2 = mem64[stack + frame.slot_tbl]
+                    tmp += tmp2
+                    tmp2 = mem32[tmp + SlotInfo.reg]
+                    if tmp2 == a0 then
+                        tmp2 = mem32[tmp + SlotInfo.flags]
+                        if tmp2 == 0 then
+                            tmp2 = mem32[tmp + SlotInfo.first_pos]
+                            if tmp2 ~= a0 then
+                                tmp2 = mem32[tmp + SlotInfo.score]
                                 tmp = mem64[stack + frame.best_score]
                                 if tmp2 >u tmp then
                                     mem64[stack + frame.best_score] = tmp2
@@ -19036,29 +19876,90 @@ func_body:
                                 end
                             end
                         end
-                        s_n += 1
-                        goto .prom_scan
                     end
+                    s_n += 1
+                    goto .prom_scan
+                end
 
+                tmp = mem64[stack + frame.best_slot]
+                tmp2 = mem64[stack + frame.n_slots]
+                if tmp >=u tmp2 then
+                    goto .prom_done
+                end
+                tmp <<= 5
+                tmp2 = mem64[stack + frame.slot_tbl]
+                tmp += tmp2
+                a2 = mem32[tmp + SlotInfo.first_pos]
+                a3 = mem32[tmp + SlotInfo.last_pos]
+
+                s_i = 0
+                a1 = 1
+            .try_reg:
+                if s_i >=u 5 then
                     tmp = mem64[stack + frame.best_slot]
-                    tmp2 = mem64[stack + frame.n_slots]
-                    if tmp >=u tmp2 then
-                        goto .prom_done
-                    end
                     tmp <<= 5
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
-                    mem64[tmp + SlotInfo.reg] = s_i
-                    tmp = mem64[stack + frame.need_comma]
-                    tmp2 = mem64[stack + frame.used_sm]
-                    tmp2 |= tmp
-                    mem64[stack + frame.used_sm] = tmp2
-                    tmp <<= 1
-                    mem64[stack + frame.need_comma] = tmp
+                    movi @a0, 0xfffffffe
+                    mem32[tmp + SlotInfo.reg] = a0
+                    goto .color_loop
+                end
+                tmp2 = mem64[stack + frame.pin_sm]
+                tmp2 &= a1
+                if tmp2 ~= 0 then
+                    a1 <<= 1
+                    s_i += 1
+                    goto .try_reg
+                end
+                s_n = 0
+                a0 = mem64[stack + frame.n_slots]
+            .chk_j:
+                if s_n <u a0 then
+                    tmp := s_n
+                    tmp <<= 5
+                    tmp2 = mem64[stack + frame.slot_tbl]
+                    tmp += tmp2
+                    tmp2 = mem32[tmp + SlotInfo.reg]
+                    if tmp2 == s_i then
+                        tmp2 = mem32[tmp + SlotInfo.last_pos]
+                        if tmp2 >=u a2 then
+                            tmp2 = mem32[tmp + SlotInfo.first_pos]
+                            if a3 >=u tmp2 then
+                                a1 <<= 1
+                                s_i += 1
+                                goto .try_reg
+                            end
+                        end
+                    end
+                    s_n += 1
+                    goto .chk_j
+                end
+                tmp = mem64[stack + frame.best_slot]
+                tmp <<= 5
+                tmp2 = mem64[stack + frame.slot_tbl]
+                tmp += tmp2
+                mem32[tmp + SlotInfo.reg] = s_i
+                tmp2 = mem64[stack + frame.used_sm]
+                tmp2 |= a1
+                mem64[stack + frame.used_sm] = tmp2
+                goto .color_loop
+            .prom_done:
+                // Reset any 0xfffffffe markers back to 0xffffffff
+                s_i = 0
+                s_n = mem64[stack + frame.n_slots]
+                movi @a0, 0xfffffffe
+                movi @a1, 0xffffffff
+                while s_i <u s_n do
+                    tmp := s_i
+                    tmp <<= 5
+                    tmp2 = mem64[stack + frame.slot_tbl]
+                    tmp += tmp2
+                    tmp2 = mem32[tmp + SlotInfo.reg]
+                    if tmp2 == a0 then
+                        mem32[tmp + SlotInfo.reg] = a1
+                    end
                     s_i += 1
                 end
-            .prom_done:
-                mem64[stack + frame.n_prom] = s_i
 
                 // #158: Promote hot TY_FLOAT locals into universal volatile FP regs (xmm2..xmm5 / s2..s5 / d2..d5)
                 // in pure leaf functions (no calls, no inline asm, no SIMD vector ops); in non-leaf functions, share remaining abi.s0..s4.
@@ -19086,11 +19987,11 @@ func_body:
                             tmp <<= 5
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
-                            tmp2 = mem64[tmp + SlotInfo.reg]
+                            tmp2 = mem32[tmp + SlotInfo.reg]
                             if tmp2 >=u 12 then
                                 tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
-                                    tmp2 = mem64[tmp + SlotInfo.score]
+                                    tmp2 = mem32[tmp + SlotInfo.score]
                                     tmp = mem64[stack + frame.best_score]
                                     if tmp2 >u tmp then
                                         mem64[stack + frame.best_score] = tmp2
@@ -19111,7 +20012,7 @@ func_body:
                         tmp += tmp2
                         tmp2 := s_i
                         tmp2 += 8 // 8..11 -> fp reg 2..5
-                        mem64[tmp + SlotInfo.reg] = tmp2
+                        mem32[tmp + SlotInfo.reg] = tmp2
                         s_i += 1
                     end
                 .fprom_done:
@@ -19125,12 +20026,15 @@ func_body:
                         tmp2 = 0
                     end
                     mem64[state + defs.State.cur_fn_n_fprom] = tmp2
-                    // Non-leaf / inline-asm: allow hot float locals to use remaining abi.s0..abi.s4 slots (skipping pinned regs!)
-                    s_i = mem64[stack + frame.n_prom]
-                    // Note: frame.need_comma already holds 1 << s_i from the previous promotion loop
+                    // Non-leaf / inline-asm: allow hot float locals to use remaining unused abi.s0..abi.s4 slots (skipping pinned & GP-colored regs!)
+                    s_i = 0
+                    tmp = 1
+                    mem64[stack + frame.need_comma] = tmp
                     while s_i <u 5 do
                         tmp = mem64[stack + frame.need_comma]
                         tmp2 = mem64[stack + frame.pin_sm]
+                        a0 = mem64[stack + frame.used_sm]
+                        tmp2 |= a0
                         tmp2 &= tmp
                         if tmp2 ~= 0 then
                             tmp <<= 1
@@ -19151,11 +20055,11 @@ func_body:
                             tmp <<= 5
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
-                            tmp2 = mem64[tmp + SlotInfo.reg]
+                            tmp2 = mem32[tmp + SlotInfo.reg]
                             if tmp2 >=u 12 then
                                 tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
-                                    tmp2 = mem64[tmp + SlotInfo.score]
+                                    tmp2 = mem32[tmp + SlotInfo.score]
                                     tmp = mem64[stack + frame.best_score]
                                     if tmp2 >u tmp then
                                         mem64[stack + frame.best_score] = tmp2
@@ -19174,7 +20078,7 @@ func_body:
                         tmp <<= 5
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
-                        mem64[tmp + SlotInfo.reg] = s_i
+                        mem32[tmp + SlotInfo.reg] = s_i
                         tmp = mem64[stack + frame.need_comma]
                         tmp2 = mem64[stack + frame.used_sm]
                         tmp2 |= tmp
@@ -19184,10 +20088,9 @@ func_body:
                         s_i += 1
                     end
                 .fprom_gp_done:
-                    mem64[stack + frame.n_prom] = s_i
                 end
 
-                // Count remaining stack-homed local slots (reg == -1, i.e., >= 12) and compute frame_off
+                // Count remaining stack-homed local slots (reg == 0xffffffff, i.e., >= 12) and compute frame_off
                 s_n = 0
                 s_i = 0
                 tmp = 0
@@ -19199,7 +20102,7 @@ func_body:
                     tmp <<= 5
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
-                    tmp2 = mem64[tmp + SlotInfo.reg]
+                    tmp2 = mem32[tmp + SlotInfo.reg]
                     if tmp2 >=u 12 then
                         tmp2 = mem64[stack + frame.tmp_val]
                         mem32[tmp + SlotInfo.frame_off] = tmp2
@@ -19353,7 +20256,7 @@ func_body:
                     tmp <<= 5
                     a0 = mem64[stack + frame.slot_tbl]
                     tmp += a0
-                    a1 = mem64[tmp + SlotInfo.reg]
+                    a1 = mem32[tmp + SlotInfo.reg]
                     if a1 >=u 12 then
                         a0 = mem32[tmp + SlotInfo.size]
                         if a0 >u 8 then
@@ -19502,7 +20405,7 @@ func_body:
                         tmp <<= 5
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
-                        tmp2 = mem64[tmp + SlotInfo.reg]
+                        tmp2 = mem32[tmp + SlotInfo.reg]
                         if tmp2 >=u 12 then
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
@@ -19823,10 +20726,16 @@ func_body:
             tmp = 0
             mem64[state + defs.State.defer_cnt] = tmp
             mem64[state + defs.State.defer_loop_base] = tmp
+            tmp = mem64[state + defs.State.out_len]
+            mem64[stack + frame.body_start] = tmp
             a0 = mem32[s_np + defs.AstNode.c]
             a1 = 0
             a2 = 1
             invoke stmt
+
+            // Opt 5: Basic-block store-reload forwarding + unread frame.e<N> store deletion
+            a0 = mem64[stack + frame.body_start]
+            invoke peephole_fn_body
 
             // Clear active slot table (reusable slot_scratch stays owned by State)
             tmp = 0
@@ -22324,6 +23233,7 @@ s_ld_arg_pfx:     byte "            a", 0
 s_ld_arg_mid:     byte " = mem64[stack + frame.e", 0
 s_mov_arg_t0:     byte " := t0", 10, 0
 s_invoke:         byte "            invoke ", 0
+s_peep_pfx:       byte "mem64[stack + frame.", 0
 
 s_t0_mov_r0:      byte "            t0 := r0", 10, 0
 s_t1_mov_t0:      byte "            t1 := t0", 10, 0
