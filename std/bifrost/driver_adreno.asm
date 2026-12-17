@@ -873,7 +873,7 @@ if_arch aarch64
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, h: bt.Handle, bytes: u64, owned: u32, fmt: u32), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, h: bt.Handle, bytes: u64, owned: u32, fmt: u32, mips: u32), align 16
 					if a0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -933,6 +933,12 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					a0:32 = mem32[desc + bt.TextureDesc.width]
+					a1:32 = mem32[desc + bt.TextureDesc.height]
+					a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+					invoke core.resolve_mip_levels
+					mem32[stack + frame.mips] = r0:32
+
 					a0:32 = mem32[desc + bt.TextureDesc.format]
 					mem32[stack + frame.fmt] = a0:32
 					invoke core.format_bpp
@@ -943,6 +949,11 @@ if_arch aarch64
 					pitch := r0
 					t1:32 = mem32[stack + frame.fmt]
 					if t1:32 == bt.Format.D32F then
+						t0:32 = mem32[stack + frame.mips]
+						if t0:32 >u 1 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
 						// TILE6_3 macrotiled Z32_FLOAT: pitch = align_up(w, 64) * 4, height = align_up(h, 16)
 						t0:32 = mem32[desc + bt.TextureDesc.width]
 						pitch:32 = t0:32
@@ -952,6 +963,9 @@ if_arch aarch64
 						t1:32 = mem32[desc + bt.TextureDesc.height]
 						t1:32 += 15
 						t1:32 &= 0xfffffff0
+						t0 = pitch
+						t0 *= t1
+						mem64[stack + frame.bytes] = t0
 					else
 						a0:32 = t1:32
 						invoke core.format_is_block4x4
@@ -973,10 +987,26 @@ if_arch aarch64
 							pitch &= -64
 							t1:32 = mem32[desc + bt.TextureDesc.height]
 						end
+						t0:32 = mem32[stack + frame.mips]
+						if t0:32 >u 1 then
+							a0:32 = mem32[stack + frame.fmt]
+							a1:32 = mem32[desc + bt.TextureDesc.width]
+							a2:32 = mem32[desc + bt.TextureDesc.height]
+							a3 := t0
+							a3 <<= 32
+							a3 |= 64
+							invoke core.linear_mip_total_bytes
+							if r0 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							mem64[stack + frame.bytes] = r0
+						else
+							t0 = pitch
+							t0 *= t1
+							mem64[stack + frame.bytes] = t0
+						end
 					end
-					t0 = pitch
-					t0 *= t1
-					mem64[stack + frame.bytes] = t0
 
 					// Use caller-supplied slab if provided (e.g. swapchain), else allocate GPU slab!
 					t0 = mem64[desc + bt.TextureDesc.slab]
@@ -1068,6 +1098,8 @@ if_arch aarch64
 					mem32[out + bt.Texture.pitch] = pitch:32
 					t0:32 = mem32[stack + frame.fmt]
 					mem32[out + bt.Texture.format] = t0:32
+					t0:32 = mem32[stack + frame.mips]
+					mem32[out + bt.Texture.mip_levels] = t0:32
 					r0 = bt.Status.OK
 					.done:
 				end
