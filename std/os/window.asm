@@ -2613,6 +2613,13 @@ else
 					test rax, rax
 					js .do_done_x64
 
+					mov rsi, [r12 + wabi.WinConfig.title_utf8_z]
+					test rsi, rsi
+					jz .do_no_title_x64
+					mov rdi, r14
+					call mac.set_title
+				.do_no_title_x64:
+
 					mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_MACOS
 					mov eax, [r14 + mac.MacWindowState.width]
 					mov [rbx + wabi.Window.client_w], eax
@@ -2661,6 +2668,12 @@ else
 					mov x2, x21
 					bl mac.open
 					tbnz x0, 63, .do_done_a64
+
+					ldr x1, [x20, wabi.WinConfig.title_utf8_z]
+					cbz x1, .do_no_title_a64
+					mov x0, x22
+					bl mac.set_title
+				.do_no_title_a64:
 
 					mov w9, wabi.WIN_BACKEND_MACOS
 					str w9, [x19, wabi.Window.backend_id]
