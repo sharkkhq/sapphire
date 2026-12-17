@@ -1356,13 +1356,55 @@ _lower_impl:
 					invoke _st_vreg
 					goto .next_op
 
-				when shir.SH_OP_S32_TO_F32, shir.SH_OP_U32_TO_F32 then
+				when shir.SH_OP_S32_TO_F32 then
 					a0 := ctx
 					a1 = 0
 					a2:32 = mem32[stack + frame.s0_v]
 					invoke _ld_vreg
 					a0 := ctx
 					movi @a1:32, 0xC05BFCC5 // vcvtdq2ps ymm0, ymm0
+					invoke _ed
+					a0 := ctx
+					a1 = 0
+					a2:32 = mem32[stack + frame.dst_v]
+					invoke _st_vreg
+					goto .next_op
+
+				when shir.SH_OP_U32_TO_F32 then
+					// Exact IEEE-754 u32->f32 across 0..0xFFFFFFFF:
+					// hi16 = u >> 16, lo16 = u & 0xFFFF -> f32(hi16) * 65536.0 + f32(lo16)
+					a0 := ctx
+					a1 = 0
+					a2:32 = mem32[stack + frame.s0_v]
+					invoke _ld_vreg
+					a0 := ctx
+					a1 = 1
+					movi @a2:32, 0x0000FFFF
+					invoke _dup_imm
+					a0 := ctx
+					movi @a1:32, 0xC9DBFDC5 // vpand ymm1, ymm0, ymm1
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0xD072FDC5 // vpsrld ymm0, ymm0, 16
+					invoke _ed
+					a0 := ctx
+					a1 = 16
+					invoke _eb
+					a0 := ctx
+					movi @a1:32, 0xC05BFCC5 // vcvtdq2ps ymm0, ymm0
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0xC95BFCC5 // vcvtdq2ps ymm1, ymm1
+					invoke _ed
+					a0 := ctx
+					a1 = 2
+					movi @a2:32, 0x47800000 // 65536.0f
+					invoke _dup_imm
+					a0 := ctx
+					movi @a1:32, 0xC259FCC5 // vmulps ymm0, ymm0, ymm2
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0xC158FCC5 // vaddps ymm0, ymm0, ymm1
 					invoke _ed
 					a0 := ctx
 					a1 = 0

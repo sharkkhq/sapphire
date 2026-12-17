@@ -1584,7 +1584,7 @@ _lower_impl:
 					invoke _st_vreg
 					goto .next_op
 
-				when shir.SH_OP_S32_TO_F32, shir.SH_OP_U32_TO_F32 then
+				when shir.SH_OP_S32_TO_F32 then
 					a0 := ctx
 					a1 = 0
 					a2:32 = mem32[stack + frame.s0_v]
@@ -1593,6 +1593,56 @@ _lower_impl:
 					a1 = 0x0F
 					a2 = 0x5B
 					a3 = 0xC0 // cvtdq2ps xmm0, xmm0
+					invoke _eb3
+					a0 := ctx
+					a1 = 0
+					a2:32 = mem32[stack + frame.dst_v]
+					invoke _st_vreg
+					goto .next_op
+
+				when shir.SH_OP_U32_TO_F32 then
+					// Exact IEEE-754 u32->f32 across 0..0xFFFFFFFF:
+					// hi16 = u >> 16, lo16 = u & 0xFFFF -> f32(hi16) * 65536.0 + f32(lo16)
+					a0 := ctx
+					a1 = 0
+					a2:32 = mem32[stack + frame.s0_v]
+					invoke _ld_vreg
+					a0 := ctx
+					a1 = 1
+					movi @a2:32, 0x0000FFFF
+					invoke _dup_imm
+					a0 := ctx
+					movi @a1:32, 0xC8DB0F66 // pand xmm1, xmm0
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0xD0720F66 // psrld xmm0, 16
+					invoke _ed
+					a0 := ctx
+					a1 = 16
+					invoke _eb
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x5B
+					a3 = 0xC0 // cvtdq2ps xmm0, xmm0
+					invoke _eb3
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x5B
+					a3 = 0xC9 // cvtdq2ps xmm1, xmm1
+					invoke _eb3
+					a0 := ctx
+					a1 = 2
+					movi @a2:32, 0x47800000 // 65536.0f
+					invoke _dup_imm
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x59
+					a3 = 0xC2 // mulps xmm0, xmm2
+					invoke _eb3
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x58
+					a3 = 0xC1 // addps xmm0, xmm1
 					invoke _eb3
 					a0 := ctx
 					a1 = 0

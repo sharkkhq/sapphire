@@ -1339,6 +1339,13 @@ if [ -n "$X64_QEMU" ]; then
 		echo "FAIL: framebuffer hash mismatch between NEON and 8-wide AVX2+FMA3!"
 		exit 1
 	fi
+elif [ "$HOST_ARCH" = "x86_64" ] && grep -qE '\bavx2\b' /proc/cpuinfo 2>/dev/null; then
+	H_AVX2="$("$TMP/rt_avx2")"
+	echo "  sysv_x64 AVX2 native (+SHADER_IR): $H_AVX2"
+	if [ "$H_NEON" != "$H_AVX2" ]; then
+		echo "FAIL: framebuffer hash mismatch between NEON and native 8-wide AVX2+FMA3!"
+		exit 1
+	fi
 fi
 
 echo "PASS: Bit-identical 64x64 3D framebuffer & compute outputs across NEON, SSE2, AVX2, and SHADER_IR!"

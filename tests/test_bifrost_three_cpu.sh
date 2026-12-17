@@ -400,6 +400,19 @@ if [ -n "$X64_QEMU" ]; then
 		echo "FAIL: PBR 3D framebuffer hash mismatch between NEON ($H_NEON) and AVX2 ($H_AVX2)!"
 		exit 1
 	fi
+elif [ "$HOST_ARCH" = "x86_64" ] && grep -qE '\bavx2\b' /proc/cpuinfo 2>/dev/null; then
+	"$SAP" build --target sysv_x64 --gpu cpu_x64_avx2 "$TMP/bench_neon.asm" -o "$TMP/three_avx2_bench"
+	chmod +x "$TMP/three_avx2_bench"
+	OUT_AVX2="$("$TMP/three_avx2_bench")"
+	echo "  sysv_x64 AVX2 native (160x120 parity + 1280x720 10-frame bench):"
+	echo "$OUT_AVX2" | sed 's/^/    /'
+	H_AVX2="$(echo "$OUT_AVX2" | grep '^PBR_AOT_H=' | cut -d= -f2)"
+	NS_AVX2="$(echo "$OUT_AVX2" | grep '^BENCH10_NS=' | cut -d= -f2)"
+	python3 -c "ns=$NS_AVX2; ms=ns/1e7; fps=10.0/(ns/1e9); print(f'    => 1280x720 Pure-CPU AOT AVX2 native: {ms:.2f} ms/frame ({fps:.1f} FPS)')"
+	if [ "$H_NEON" != "$H_AVX2" ]; then
+		echo "FAIL: PBR 3D framebuffer hash mismatch between NEON ($H_NEON) and native AVX2 ($H_AVX2)!"
+		exit 1
+	fi
 fi
 
 echo "PASS: Full Lit 3D PBR Scene (Torus + Cube + Sphere + Floor) BIT-IDENTICAL across NEON, SSE2, AVX2, and SHADER_IR!"

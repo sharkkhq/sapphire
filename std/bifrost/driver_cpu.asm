@@ -2514,6 +2514,8 @@ contract cpu_aot_cb
 						if r0 == 0 then
 							r0 = 4
 						end
+						// Persist bpp in dead frame.fmt slot so a0/r0 aliasing on aapcs64 (x0) never corrupts bpp!
+						mem32[stack + frame.fmt] = r0:32
 						// Copy pixel 0 across all (w, h)
 						a1 = mem64[stack + frame.row_p]
 						a2:32 = mem32[a1 + 0]
@@ -2529,6 +2531,7 @@ contract cpu_aot_cb
 						a1 += t0
 						t1 = 0
 						a3:32 = mem32[stack + frame.w]
+						r0:32 = mem32[stack + frame.fmt]
 						if r0 == 4 then
 							// Fast 16-byte (4-pixel) unrolled row clear (2x u64 stores per iter!)
 							a0:32 = a2:32
