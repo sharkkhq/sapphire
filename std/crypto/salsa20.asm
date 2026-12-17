@@ -523,6 +523,34 @@ secretbox_seal:
 			rv = 0
 			ret
 		end
+		t0 = mem64[p_in + SecretboxParams.key]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.nonce]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.tag]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + SecretboxParams.src]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+			t0 = mem64[p_in + SecretboxParams.dst]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(subkey: u8[32], blk0: u32[16], ks0: u8[64], sp: SalsaStreamParams), align 16
 			p := p_in
 			len_s = mem64[p + SecretboxParams.len]
@@ -649,6 +677,34 @@ secretbox_open:
 		if p_in == 0 then
 			rv = 0
 			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.key]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.nonce]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.tag]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + SecretboxParams.len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + SecretboxParams.src]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+			t0 = mem64[p_in + SecretboxParams.dst]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
 		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(subkey: u8[32], blk0: u32[16], ks0: u8[64], calc_tag: u8[16], sp: SalsaStreamParams), align 16
 			p := p_in

@@ -432,6 +432,42 @@ seal:
 			rv = 0
 			ret
 		end
+		t0 = mem64[p_in + XChaChaParams.key]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.nonce]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.tag]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.aad_len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + XChaChaParams.aad]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+		end
+		t0 = mem64[p_in + XChaChaParams.len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + XChaChaParams.src]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+			t0 = mem64[p_in + XChaChaParams.dst]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+		end
 		frame save abi.lr, abi.s0, abi.s1, locals(subkey: u8[32], nonce12: u8[12], ap: cc.AeadParams), align 16
 			p := p_in
 
@@ -489,6 +525,42 @@ open:
 		if p_in == 0 then
 			rv = 0
 			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.key]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.nonce]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.tag]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[p_in + XChaChaParams.aad_len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + XChaChaParams.aad]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+		end
+		t0 = mem64[p_in + XChaChaParams.len]
+		if t0 ~= 0 then
+			t0 = mem64[p_in + XChaChaParams.src]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
+			t0 = mem64[p_in + XChaChaParams.dst]
+			if t0 == 0 then
+				rv = 0
+				ret
+			end
 		end
 		frame save abi.lr, abi.s0, abi.s1, locals(subkey: u8[32], nonce12: u8[12], otk: u8[64], pst: cc.Poly1305State, lens: u8[16], calc_tag: u8[16], sxp: cc.StreamXorParams), align 16
 			p := p_in
