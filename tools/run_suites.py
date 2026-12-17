@@ -240,6 +240,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-bifrost", "bash tests/test_std_bifrost.sh", 5.0),
         Suite("test-std-bifrost-live", "bash tests/test_std_bifrost_live.sh", 5.0),
         Suite("test-std-bifrost-safemode-live", "bash tests/test_std_bifrost_safemode_live.sh", 5.0),
+        Suite("test-vapor-bifrost-amd", "bash tests/test_vapor_bifrost_amd.sh", 8.0),
         Suite("test-std-bifrost-scene", "bash tests/test_std_bifrost_scene.sh", 5.0),
         Suite("test-bifrost-cpu", "bash tests/test_bifrost_cpu.sh", 8.0),
         Suite("test-bifrost-three-cpu", "bash tests/test_bifrost_three_cpu.sh", 8.0),
