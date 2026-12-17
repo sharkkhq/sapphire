@@ -1,24 +1,20 @@
 // std/enc/codec.asm — Layer 1: Freestanding Hex, Base64 (RFC 4648), and UTF-8 (RFC 3629)
 // Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
-// Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned buffers.
+// Portable across all 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Regions: rodata, text
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
-// Contracts (Unified Portable ABI)
+// Contracts (Unified Portable 6-ABI)
 // ============================================================================
 
 // hydro: function hex_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
 contract hex_encode
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -26,8 +22,8 @@ end
 contract hex_decode
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -35,8 +31,8 @@ end
 contract base64_encode
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 80
 	stack_net 0
 end
 
@@ -44,7 +40,7 @@ end
 contract base64_decode
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 80
 	stack_net 0
 end
@@ -53,7 +49,7 @@ end
 contract utf8_decode_next
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -62,7 +58,7 @@ end
 contract utf8_validate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, flags
 	stack_max 64
 	stack_net 0
 end
@@ -114,8 +110,7 @@ region text, align=16
 hex_encode:
 	do
 		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
-		let src @ abi.s0, dst @ abi.s1
-		let len @ abi.arg4, tbl @ abi.arg5
+		let src @ abi.s0, dst @ abi.s1, len @ abi.s2, tbl @ abi.s3
 		let idx @ abi.t0, out @ abi.t1
 		let b @ abi.arg0, hi @ abi.arg1, lo @ abi.arg2, ch_v @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -129,7 +124,7 @@ hex_encode:
 			ret
 		end
 
-		frame save abi.s0, abi.s1
+		frame save abi.s0, abi.s1, abi.s2, abi.s3
 			src = src_in
 			dst = dst_in
 			len = len_in
@@ -160,8 +155,7 @@ hex_encode:
 hex_decode:
 	do
 		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
-		let src @ abi.s0, dst @ abi.s1
-		let len @ abi.arg4, tbl @ abi.arg5
+		let src @ abi.s0, dst @ abi.s1, len @ abi.s2, tbl @ abi.s3
 		let idx @ abi.t0, out @ abi.t1
 		let c0 @ abi.arg0, c1 @ abi.arg1, hi @ abi.arg2, lo @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -184,7 +178,7 @@ hex_decode:
 			ret
 		end
 
-		frame save abi.s0, abi.s1
+		frame save abi.s0, abi.s1, abi.s2, abi.s3
 			src = src_in
 			dst = dst_in
 			len = len_in
@@ -224,11 +218,9 @@ hex_decode:
 base64_encode:
 	do
 		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
-		let src @ abi.s0, dst @ abi.s1, rem @ abi.s2, rem_cap @ abi.s3, out @ abi.s4
-		let tbl @ abi.arg5
+		let src @ abi.s0, dst @ abi.s1, rem @ abi.s2, rem_cap @ abi.s3, tbl @ abi.s4
 		let in0 @ abi.arg0, in1 @ abi.arg1, in2 @ abi.arg2, acc @ abi.arg3
 		let idx @ abi.t0, ch_v @ abi.t1
-		let ok @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
 		if len_in == 0 then
@@ -237,19 +229,18 @@ base64_encode:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_v: u64)
 			src = src_in
 			dst = dst_in
 			rem = len_in
 			rem_cap = cap_in
-			out = 0
-			ok = 1
+			idx = 0
+			mem64[stack + frame.out_v] = idx
 			addr.near @tbl, b64_enc_tbl
 
 			while rem >=u 3 do
 				if rem_cap <u 4 then
-					ok = 0
-					break
+					goto .b64e_fail
 				end
 				in0 = mem8[src]
 				in1 = mem8[src + 1]
@@ -285,76 +276,77 @@ base64_encode:
 
 				src += 3
 				dst += 4
-				out += 4
+				idx = mem64[stack + frame.out_v]
+				idx += 4
+				mem64[stack + frame.out_v] = idx
 				rem -= 3
 				rem_cap -= 4
 			end
 
-			if ok ~= 0 then
-				if rem == 1 then
-					if rem_cap <u 4 then
-						ok = 0
-					else
-						in0 = mem8[src]
-						idx = in0
-						idx >>= 2
-						ch_v = mem8[tbl + idx]
-						mem8[dst] = ch_v
-
-						idx = in0
-						idx &= 3
-						idx <<= 4
-						ch_v = mem8[tbl + idx]
-						mem8[dst + 1] = ch_v
-
-						ch_v = '='
-						mem8[dst + 2] = ch_v
-						mem8[dst + 3] = ch_v
-						out += 4
-					end
-				else
-					if rem == 2 then
-						if rem_cap <u 4 then
-							ok = 0
-						else
-							in0 = mem8[src]
-							in1 = mem8[src + 1]
-
-							idx = in0
-							idx >>= 2
-							ch_v = mem8[tbl + idx]
-							mem8[dst] = ch_v
-
-							idx = in0
-							idx &= 3
-							idx <<= 4
-							acc = in1
-							acc >>= 4
-							idx |= acc
-							ch_v = mem8[tbl + idx]
-							mem8[dst + 1] = ch_v
-
-							idx = in1
-							idx &= 15
-							idx <<= 2
-							ch_v = mem8[tbl + idx]
-							mem8[dst + 2] = ch_v
-
-							ch_v = '='
-							mem8[dst + 3] = ch_v
-							out += 4
-						end
-					end
+			if rem == 1 then
+				if rem_cap <u 4 then
+					goto .b64e_fail
 				end
+				in0 = mem8[src]
+				idx = in0
+				idx >>= 2
+				ch_v = mem8[tbl + idx]
+				mem8[dst] = ch_v
+
+				idx = in0
+				idx &= 3
+				idx <<= 4
+				ch_v = mem8[tbl + idx]
+				mem8[dst + 1] = ch_v
+
+				ch_v = '='
+				mem8[dst + 2] = ch_v
+				mem8[dst + 3] = ch_v
+				idx = mem64[stack + frame.out_v]
+				idx += 4
+				mem64[stack + frame.out_v] = idx
+			elseif rem == 2 then
+				if rem_cap <u 4 then
+					goto .b64e_fail
+				end
+				in0 = mem8[src]
+				in1 = mem8[src + 1]
+
+				idx = in0
+				idx >>= 2
+				ch_v = mem8[tbl + idx]
+				mem8[dst] = ch_v
+
+				idx = in0
+				idx &= 3
+				idx <<= 4
+				acc = in1
+				acc >>= 4
+				idx |= acc
+				ch_v = mem8[tbl + idx]
+				mem8[dst + 1] = ch_v
+
+				idx = in1
+				idx &= 15
+				idx <<= 2
+				ch_v = mem8[tbl + idx]
+				mem8[dst + 2] = ch_v
+
+				ch_v = '='
+				mem8[dst + 3] = ch_v
+				idx = mem64[stack + frame.out_v]
+				idx += 4
+				mem64[stack + frame.out_v] = idx
 			end
 
-			if ok == 0 then
-				r0 = 0
-				r1 = 0
-			else
-				r0 = out
-				r1 = 1
-			end
+			r0 = mem64[stack + frame.out_v]
+			r1 = 1
+			goto .b64e_done
+
+			.b64e_fail:
+			r0 = 0
+			r1 = 0
+			.b64e_done:
 		end
 		ret
 	end
@@ -364,8 +356,7 @@ base64_decode:
 	do
 		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
 		let src @ abi.s0, dst @ abi.s1, rem @ abi.s2, rem_cap @ abi.s3, tbl @ abi.s4
-		let c0 @ abi.arg0, c1 @ abi.arg1, c2 @ abi.arg2, c3 @ abi.arg3
-		let dv0 @ abi.arg4, dv1 @ abi.arg5
+		let dv0 @ abi.arg0, dv1 @ abi.arg1, c2 @ abi.arg2, c3 @ abi.arg3
 		let dv2 @ abi.t0, dv3 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
@@ -394,13 +385,13 @@ base64_decode:
 			addr.near @tbl, b64_dec_tbl
 
 			while rem ~= 0 do
-				c0 = mem8[src]
-				c1 = mem8[src + 1]
+				dv0 = mem8[src]
+				dv1 = mem8[src + 1]
 				c2 = mem8[src + 2]
 				c3 = mem8[src + 3]
 
-				dv0 = mem8[tbl + c0]
-				dv1 = mem8[tbl + c1]
+				dv0 = mem8[tbl + dv0]
+				dv1 = mem8[tbl + dv1]
 				if dv0 >=u 64 then
 					break
 				end
@@ -479,24 +470,24 @@ base64_decode:
 							break
 						end
 						dv0 <<= 2
-						c0 = dv1
-						c0 >>= 4
-						dv0 |= c0
+						c2 = dv1
+						c2 >>= 4
+						dv0 |= c2
 						mem8[dst] = dv0
 
-						c0 = dv1
-						c0 &= 15
-						c0 <<= 4
-						c1 = dv2
-						c1 >>= 2
-						c0 |= c1
-						mem8[dst + 1] = c0
+						c2 = dv1
+						c2 &= 15
+						c2 <<= 4
+						c3 = dv2
+						c3 >>= 2
+						c2 |= c3
+						mem8[dst + 1] = c2
 
-						c0 = dv2
-						c0 &= 3
-						c0 <<= 6
-						c0 |= dv3
-						mem8[dst + 2] = c0
+						c2 = dv2
+						c2 &= 3
+						c2 <<= 6
+						c2 |= dv3
+						mem8[dst + 2] = c2
 
 						src += 4
 						dst += 3
@@ -524,7 +515,7 @@ base64_decode:
 utf8_decode_next:
 	do
 		let src @ abi.arg0, len @ abi.arg1
-		let ub0 @ abi.arg2, ub1 @ abi.arg3, ub2 @ abi.arg4, ub3 @ abi.arg5
+		let ub0 @ abi.arg2, ub1 @ abi.arg3
 		let cp @ abi.t0, tmp @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
@@ -582,7 +573,6 @@ utf8_decode_next:
 					ret
 				end
 				ub1 = mem8[src + 1]
-				ub2 = mem8[src + 2]
 				if ub0 == 0xE0 then
 					// Reject overlong (< U+0800): ub1 must be 0xA0..0xBF
 					if ub1 <u 0xA0 then
@@ -595,38 +585,37 @@ utf8_decode_next:
 						r1 = 0
 						ret
 					end
+				elseif ub0 == 0xED then
+					// Reject UTF-16 surrogates (U+D800..U+DFFF): ub1 must be 0x80..0x9F
+					if ub1 <u 0x80 then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
+					if ub1 >u 0x9F then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
 				else
-					if ub0 == 0xED then
-						// Reject UTF-16 surrogates (U+D800..U+DFFF): ub1 must be 0x80..0x9F
-						if ub1 <u 0x80 then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-						if ub1 >u 0x9F then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-					else
-						if ub1 <u 0x80 then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-						if ub1 >u 0xBF then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
+					if ub1 <u 0x80 then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
+					if ub1 >u 0xBF then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
 					end
 				end
-				if ub2 <u 0x80 then
+				tmp = mem8[src + 2]
+				if tmp <u 0x80 then
 					r0 = 0xFFFD
 					r1 = 0
 					ret
 				end
-				if ub2 >u 0xBF then
+				if tmp >u 0xBF then
 					r0 = 0xFFFD
 					r1 = 0
 					ret
@@ -634,11 +623,9 @@ utf8_decode_next:
 				cp = ub0
 				cp &= 0x0F
 				cp <<= 12
-				tmp = ub1
-				tmp &= 0x3F
-				tmp <<= 6
-				cp |= tmp
-				tmp = ub2
+				ub1 &= 0x3F
+				ub1 <<= 6
+				cp |= ub1
 				tmp &= 0x3F
 				cp |= tmp
 				r0 = cp
@@ -656,8 +643,6 @@ utf8_decode_next:
 					ret
 				end
 				ub1 = mem8[src + 1]
-				ub2 = mem8[src + 2]
-				ub3 = mem8[src + 3]
 				if ub0 == 0xF0 then
 					// Reject overlong (< U+10000): ub1 must be 0x90..0xBF
 					if ub1 <u 0x90 then
@@ -670,64 +655,61 @@ utf8_decode_next:
 						r1 = 0
 						ret
 					end
-				else
-					if ub0 == 0xF4 then
-						// Reject > U+10FFFF: ub1 must be 0x80..0x8F
-						if ub1 <u 0x80 then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-						if ub1 >u 0x8F then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-					else
-						if ub1 <u 0x80 then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
-						if ub1 >u 0xBF then
-							r0 = 0xFFFD
-							r1 = 0
-							ret
-						end
+				elseif ub0 == 0xF4 then
+					// Reject > U+10FFFF: ub1 must be 0x80..0x8F
+					if ub1 <u 0x80 then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
 					end
-				end
-				if ub2 <u 0x80 then
-					r0 = 0xFFFD
-					r1 = 0
-					ret
-				end
-				if ub2 >u 0xBF then
-					r0 = 0xFFFD
-					r1 = 0
-					ret
-				end
-				if ub3 <u 0x80 then
-					r0 = 0xFFFD
-					r1 = 0
-					ret
-				end
-				if ub3 >u 0xBF then
-					r0 = 0xFFFD
-					r1 = 0
-					ret
+					if ub1 >u 0x8F then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
+				else
+					if ub1 <u 0x80 then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
+					if ub1 >u 0xBF then
+						r0 = 0xFFFD
+						r1 = 0
+						ret
+					end
 				end
 				cp = ub0
 				cp &= 0x07
 				cp <<= 18
-				tmp = ub1
-				tmp &= 0x3F
-				tmp <<= 12
-				cp |= tmp
-				tmp = ub2
+				ub1 &= 0x3F
+				ub1 <<= 12
+				cp |= ub1
+				tmp = mem8[src + 2]
+				if tmp <u 0x80 then
+					r0 = 0xFFFD
+					r1 = 0
+					ret
+				end
+				if tmp >u 0xBF then
+					r0 = 0xFFFD
+					r1 = 0
+					ret
+				end
 				tmp &= 0x3F
 				tmp <<= 6
 				cp |= tmp
-				tmp = ub3
+				tmp = mem8[src + 3]
+				if tmp <u 0x80 then
+					r0 = 0xFFFD
+					r1 = 0
+					ret
+				end
+				if tmp >u 0xBF then
+					r0 = 0xFFFD
+					r1 = 0
+					ret
+				end
 				tmp &= 0x3F
 				cp |= tmp
 				r0 = cp

@@ -13,6 +13,8 @@ echo "=== 1. Direct Multi-ABI --contracts --lint --fmt --pin-safe Checks ==="
 	--no-simd --contracts --lint --fmt --pin-safe std/enc/bitstream.asm
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
 	--contracts --lint --fmt --pin-safe std/parse.asm
+"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
+	--check-unemitted --contracts --lint --fmt --pin-safe std/enc/codec.asm
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_a64 \
 	--contracts --lint --fmt --pin-safe std/compress/gzip.asm
 "$SAPPHIRE" check --target win64_x64 -H alias-clobber \
@@ -30,6 +32,7 @@ echo "PASS: Direct multi-ABI lint/fmt/pin-safe checks passed."
 echo "=== 2. Emitted Pin-Safe Contract Proofs Across All 6 ABIs ==="
 cat > "$TMP/check_6abi.asm" <<'EOF'
 import "std/enc/bitstream.asm" as bs
+import "std/enc/codec.asm" as codec
 import "std/enc/huffman.asm" as huff
 import "std/compress/zstd.asm" as zstd
 import "std/compress/deflate.asm" as deflate
@@ -40,6 +43,8 @@ import "std/json.asm" as json
 pin rt @ sysv_x64:r15, darwin_x64:r15, win64_x64:r15, aapcs64:x28, darwin_a64:x28, win64_a64:x28
 org 0x400000
 emit bs.text
+emit codec.rodata
+emit codec.text
 emit huff.text
 emit zstd.text
 emit deflate.rodata
@@ -76,6 +81,7 @@ echo "PASS: bitstream + huffman + zstd + deflate + gzip + parse + json PROVEN (0
 echo "=== 3. Native sysv_x64 -> win64_x64 Machine-Code Trampoline Execution ==="
 cat > "$TMP/win64_blob.asm" <<'EOF'
 import "std/enc/bitstream.asm" as bs
+import "std/enc/codec.asm" as codec
 import "std/enc/huffman.asm" as huff
 import "std/compress/zstd.asm" as zstd
 import "std/compress/deflate.asm" as deflate
@@ -124,9 +130,19 @@ qword gzip.compress          // 33
 qword gzip.decompress        // 34
 qword gzip.compress_scratch  // 35
 qword gzip.decompress_scratch // 36
+qword codec.hex_encode       // 37
+qword codec.hex_decode       // 38
+qword codec.base64_encode    // 39
+qword codec.base64_decode    // 40
+qword codec.utf8_decode_next // 41
+qword codec.utf8_validate    // 42
 
 align 16
 emit bs.text
+align 16
+emit codec.rodata
+align 16
+emit codec.text
 align 16
 emit huff.text
 align 16
@@ -526,6 +542,35 @@ int main(int argc, char **argv) {
         free(win32k);
         printf("PASS [win64_x64]: gzip compress/decompress (8KiB & 32KiB stack-probed, 1024B -> %lldB) + compress_scratch/decompress_scratch + callee-saved preservation\n",
                (long long)cr.rax);
+    }
+
+    // ---- 7. std/enc/codec.asm (hex, base64, utf8 — win64_x64 4-arg ABI + callee-saved preservation) ----
+    {
+        const uint8_t raw[] = {0xde, 0xad, 0xbe, 0xef, 0x01};
+        char hex[32], b64[32];
+        uint8_t dec[32];
+        Win64Result r = call_w64(37, "codec.hex_encode", (uint64_t)raw, sizeof(raw), (uint64_t)hex, sizeof(hex), 0);
+        CHECK(r.rdx == 1 && r.rax == 10 && memcmp(hex, "deadbeef01", 10) == 0, "codec.hex_encode");
+        r = call_w64(38, "codec.hex_decode", (uint64_t)hex, 10, (uint64_t)dec, sizeof(dec), 0);
+        CHECK(r.rdx == 1 && r.rax == sizeof(raw) && memcmp(dec, raw, sizeof(raw)) == 0, "codec.hex_decode");
+
+        const char *msg = "Sapphire!";
+        r = call_w64(39, "codec.base64_encode", (uint64_t)msg, 9, (uint64_t)b64, sizeof(b64), 0);
+        CHECK(r.rdx == 1 && r.rax == 12 && memcmp(b64, "U2FwcGhpcmUh", 12) == 0, "codec.base64_encode");
+        memset(dec, 0, sizeof(dec));
+        r = call_w64(40, "codec.base64_decode", (uint64_t)b64, 12, (uint64_t)dec, sizeof(dec), 0);
+        CHECK(r.rdx == 1 && r.rax == 9 && memcmp(dec, msg, 9) == 0, "codec.base64_decode");
+
+        // 1-, 2-, 3-, 4-byte UTF-8 sequence: "A" + U+00E9 + U+20AC + U+1F600
+        const uint8_t u8_ok[] = {0x41, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80};
+        r = call_w64(42, "codec.utf8_validate", (uint64_t)u8_ok, sizeof(u8_ok), 0, 0, 0);
+        CHECK(r.rax == 1, "codec.utf8_validate ok");
+        r = call_w64(41, "codec.utf8_decode_next", (uint64_t)(u8_ok + 6), 4, 0, 0, 0);
+        CHECK(r.rax == 0x1F600 && r.rdx == 4, "codec.utf8_decode_next 4-byte");
+        const uint8_t u8_bad[] = {0xED, 0xA0, 0x80}; // surrogate rejected
+        r = call_w64(42, "codec.utf8_validate", (uint64_t)u8_bad, sizeof(u8_bad), 0, 0, 0);
+        CHECK(r.rax == 0, "codec.utf8_validate rejects surrogate");
+        printf("PASS [win64_x64]: codec hex/base64/utf8 round-trip + surrogate rejection + callee-saved preservation\n");
     }
 
     printf("ALL WIN64_X64 MACHINE-CODE TRAMPOLINE TESTS PASSED!\n");
