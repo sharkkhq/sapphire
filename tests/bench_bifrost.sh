@@ -16,6 +16,7 @@ import "std/os/time.asm" as ostime
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/driver_amd.asm" as drv
 import "std/bifrost/shader_lower.asm" as shl
 import "std/bifrost/scene.asm" as three
 
@@ -77,9 +78,19 @@ export struct BenchResults
 	low_adreno_bytes: u64
 	low_iters:        u64
 	// 6. Radeon 610M iGPU 1080p Compute (50 iters, own clock_hz)
-	igpu_wall_ns:     u64
-	igpu_gpu_ticks:   u64
-	igpu_iters:       u64
+	igpu_wall_ns:          u64
+	igpu_gpu_ticks:        u64
+	igpu_iters:            u64
+	// 6B. Radeon 610M iGPU 3D Lit PBR (720p 1-deep, 720p 3-in-flight Mailbox, 1080p 3-in-flight)
+	igpu_gfx720_sync_ns:   u64
+	igpu_gfx720_frames:    u64
+	igpu_gfx720_mb_ns:     u64
+	igpu_gfx720_mb_frames: u64
+	igpu_gfx1080_ns:       u64
+	igpu_gfx1080_frames:   u64
+	// Hardware execution health (drv.hw_exec_state == 1)
+	dgpu_hw_exec:          u64
+	igpu_hw_exec:          u64
 	// Sample buffers for p50/p95/MAD (stored in arena)
 	gfx_samples_ptr:  u64
 	gfx_samples_cnt:  u64
@@ -482,7 +493,7 @@ function bench_shader_lower(sh: *const BenchShaders, scratch: u64, out: *BenchRe
 		scratch_code = scratch,
 		scratch_cap  = 8192,
 		target_kind  = bt.BACKEND_AMD,
-		_pad0        = 0
+		..0
 	}
 	// Warmup I-cache / D-cache
 	for _ in 0 ..< 10 do
@@ -519,17 +530,208 @@ function bench_shader_lower(sh: *const BenchShaders, scratch: u64, out: *BenchRe
 end
 
 // ============================================================================
-// Bench 6: Secondary GPU (Radeon 610M Power.LOW) 1080p Compute (Own clock_hz!)
+// Bench 6B: Secondary GPU (Radeon 610M Power.LOW) 720p & 1080p 1,000-Draw PBR
 // ============================================================================
-function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults)
-	local adps: [8]bt.Adapter
-	local nadp: u32 = 0
-	bfa.adapters(&adps[0], 8, bt.POWER_LOW, &nadp)
-	if nadp < 3 or adps[0].kind ~= bt.BACKEND_AMD then return end
+function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, out: *BenchResults): i32
+	local std_pipe: bt.Handle
+	local gdesc: bt.GfxDesc = {
+		vs          = sh.std_vs,
+		fs          = sh.std_fs,
+		color_count = 1,
+		depth_fmt   = bt.FMT_D32F,
+		cull        = bt.CULL_BACK,
+		vb_stride   = three.VERTEX_STRIDE,
+		..0
+	}
+	gdesc.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(dev, &gdesc, &std_pipe) ~= bt.OK then return 50 end
+
+	local rt_col: bt.Texture
+	local rt_dep: bt.Texture
+	local rt_ver: bt.Texture
+	local td_col: bt.TextureDesc = { width = 1280, height = 720, format = bt.FMT_BGRA8, mem = bt.MEM_GPU, ..0 }
+	local td_dep: bt.TextureDesc = { width = 1280, height = 720, format = bt.FMT_D32F,  mem = bt.MEM_GPU, ..0 }
+	local td_ver: bt.TextureDesc = { width = 1280, height = 720, format = bt.FMT_BGRA8, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
+	if bf.new_texture(dev, &td_col, &rt_col) ~= bt.OK then return 51 end
+	if bf.new_texture(dev, &td_dep, &rt_dep) ~= bt.OK then return 52 end
+	if bf.new_texture(dev, &td_ver, &rt_ver) ~= bt.OK then return 53 end
+
+	local slots: [3]bt.SwapSlot
+	local sc: bt.Swapchain
+	local scd: bt.SwapchainDesc = {
+		slots_ptr  = (&slots[0]) as u64,
+		slot_count = 3,
+		width      = 1280,
+		height     = 720,
+		format     = bt.FMT_BGRA8,
+		..0
+	}
+	if bf.new_swapchain(dev, &sc, &scd) ~= bt.OK then return 54 end
+
+	local renderer: three.Renderer
+	local rcfg: three.RendererConfig = {
+		standard_pipe  = std_pipe,
+		basic_pipe     = std_pipe,
+		depth_tex      = rt_dep.handle,
+		ib_bytes       = 131072,
+		ubo_bytes      = 524288,
+		geo_slab_bytes = 131072,
+		clear_bgra     = 0xFF0E121B,
+		flags          = 0
+	}
+	if renderer:init(dev, &sc, &rcfg) ~= bt.OK then return 55 end
+
+	local geo_box: three.Geometry
+	three.box_geometry(&renderer, 0.35, 0.35, 0.35, &geo_box)
+	local mat_pbr: three.Material
+	three.material_standard(0x3399FF, 0.25, 0.80, &mat_pbr)
+
+	local nodes_p  = (&arena[131072]) as *three.SceneNode
+	local lights_p = (&arena[2097152]) as *three.Light
+	local scene: three.Scene
+	scene:init(nodes_p, 2048, lights_p, 8)
+	scene:add_directional_light(-0.6, -1.0, -0.7, 0xFFF5E8, 2.5)
+	scene:add_point_light(0.0, 4.0, 2.0, 0xFF8844, 5.0)
+
+	local root_h = scene:add_group()
+	for r in 0 ..< 25 do
+		for c in 0 ..< 40 do
+			local mh = scene:add_mesh(&geo_box, &mat_pbr)
+			scene:set_parent(mh, root_h)
+			local px = ((c as f32) - 19.5) * 0.55
+			local py = ((r as f32) - 12.0) * 0.55
+			scene:set_position(mh, px, py, -4.0)
+		end
+	end
+	for k in 0 ..< 1000 do
+		local ch = scene:add_mesh(&geo_box, &mat_pbr)
+		scene:set_position(ch, (k as f32) * 0.1, 0.0, 80.0)
+	end
+	scene:update_world_matrices()
+
+	local cam: three.Camera
+	cam:perspective(55.0, 1.7777778, 0.1, 100.0)
+	cam:set_position(0.0, 0.0, 14.0)
+	cam:look_at(0.0, 0.0, -4.0)
+
+	// 6B-1: 720p 1,000-Draw PBR (1-deep sync: 5 warmup + 20 timed)
+	local ctex_h = (rt_col.handle.id as u64) | ((rt_col.handle.gen as u64) << 32)
+	for _ in 0 ..< 5 do
+		local wf: bt.Fence
+		if renderer:render_to_target(&scene, &cam, ctex_h, &wf) ~= bt.OK then return 56 end
+		bf.wait(dev, &wf, 0xFFFFFFFFFFFFFFFF)
+	end
+	local g0 = ostime.clock_monotonic_ns()
+	for _ in 0 ..< 20 do
+		local f: bt.Fence
+		if renderer:render_to_target(&scene, &cam, ctex_h, &f) ~= bt.OK then return 57 end
+		bf.wait(dev, &f, 0xFFFFFFFFFFFFFFFF)
+	end
+	out.igpu_gfx720_sync_ns = ostime.clock_monotonic_ns() - g0
+	out.igpu_gfx720_frames  = 20
+
+	// Verify real rendered pixels on iGPU readback target
+	local vtex_h = (rt_ver.handle.id as u64) | ((rt_ver.handle.gen as u64) << 32)
+	local vf: bt.Fence
+	if renderer:render_to_target(&scene, &cam, vtex_h, &vf) ~= bt.OK then return 58 end
+	bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF)
+	local vp = rt_ver.cpu_va as *const u32
+	local lit_px: u32 = 0
+	local row360 = (360 as usize) * ((rt_ver.pitch >> 2) as usize)
+	for px in 0 ..< 1280 do
+		if vp[row360 + (px as usize)] ~= 0xFF0E121B then
+			lit_px = lit_px + 1
+		end
+	end
+	if lit_px == 0 then return 59 end
+
+	// 6B-2: 720p 1,000-Draw PBR (3-in-flight Mailbox Swapchain: 6 warmup + 30 timed)
+	for _ in 0 ..< 6 do
+		if renderer:render(&scene, &cam) ~= bt.OK then return 60 end
+	end
+	bf.drain(&sc)
+	local mb0 = ostime.clock_monotonic_ns()
+	for _ in 0 ..< 30 do
+		if renderer:render(&scene, &cam) ~= bt.OK then return 61 end
+	end
+	bf.drain(&sc)
+	out.igpu_gfx720_mb_ns     = ostime.clock_monotonic_ns() - mb0
+	out.igpu_gfx720_mb_frames = 30
+
+	// 6B-3: 1080p 1,000-Draw PBR (3-in-flight pipelined: 6 warmup + 30 timed)
+	local rt1080_c: bt.Texture
+	local rt1080_d: bt.Texture
+	local td1080_c: bt.TextureDesc = { width = 1920, height = 1080, format = bt.FMT_BGRA8, mem = bt.MEM_GPU, ..0 }
+	local td1080_d: bt.TextureDesc = { width = 1920, height = 1080, format = bt.FMT_D32F,  mem = bt.MEM_GPU, ..0 }
+	if bf.new_texture(dev, &td1080_c, &rt1080_c) ~= bt.OK then return 62 end
+	if bf.new_texture(dev, &td1080_d, &rt1080_d) ~= bt.OK then return 63 end
+	renderer:set_depth_texture((rt1080_d.handle.id as u64) | ((rt1080_d.handle.gen as u64) << 32))
+	local c1080_h = (rt1080_c.handle.id as u64) | ((rt1080_c.handle.gen as u64) << 32)
+	local pfences: [3]bt.Fence
+	for i in 0 ..< 6 do
+		local sl = (i % 3) as usize
+		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 64 end
+	end
+	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+
+	local f1080_0 = ostime.clock_monotonic_ns()
+	for i in 0 ..< 30 do
+		local sl = (i % 3) as usize
+		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 65 end
+	end
+	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+	out.igpu_gfx1080_ns     = ostime.clock_monotonic_ns() - f1080_0
+	out.igpu_gfx1080_frames = 30
+
+	renderer:destroy()
+	bf.free_swapchain(&sc)
+	bf.free_texture(dev, &rt1080_c)
+	bf.free_texture(dev, &rt1080_d)
+	bf.free_texture(dev, &rt_col)
+	bf.free_texture(dev, &rt_dep)
+	bf.free_texture(dev, &rt_ver)
+	bf.free_pipeline(dev, (std_pipe.id as u64) | ((std_pipe.gen as u64) << 32))
+	return 0
+end
+
+// ============================================================================
+// Bench 6: Secondary GPU (Radeon 610M Power.LOW) 1080p Compute + 3D Lit PBR
+// ============================================================================
+function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i32
+	local adps_lo: [8]bt.Adapter
+	local nlo: u32 = 0
+	bfa.adapters(&adps_lo[0], 8, bt.POWER_LOW, &nlo)
+	if nlo == 0 or adps_lo[0].kind ~= bt.BACKEND_AMD then return 0 end
+
+	local amd_cnt: u32 = 0
+	for i in 0 ..< (nlo as usize) do
+		if adps_lo[i].kind == bt.BACKEND_AMD then
+			amd_cnt = amd_cnt + 1
+		end
+	end
+	local adps_hi: [8]bt.Adapter
+	local nhi: u32 = 0
+	bfa.adapters(&adps_hi[0], 8, bt.POWER_HIGH, &nhi)
+	if amd_cnt < 2 then return 0 end
+	if nhi > 0 and adps_hi[0].kind == bt.BACKEND_AMD and adps_lo[0].node_index == adps_hi[0].node_index then
+		return 0
+	end
 
 	local dev2: bt.Device
-	local dd2: bt.DeviceDesc = { kind = bt.BACKEND_AUTO, power = bt.POWER_LOW, mem = arena as u64, mem_bytes = 65536, ..0 }
-	if bfa.open(&dev2, &dd2) ~= bt.OK then return end
+	local dd2: bt.DeviceDesc = {
+		kind          = bt.BACKEND_AUTO,
+		power         = bt.POWER_LOW,
+		mem           = arena as u64,
+		mem_bytes     = 65536,
+		max_buffers   = 32,
+		max_textures  = 32,
+		max_pipelines = 16,
+		max_slabs     = 32,
+		..0
+	}
+	if bfa.open(&dev2, &dd2) ~= bt.OK then return 42 end
 	local cap2: bt.Caps
 	bf.caps(&dev2, &cap2)
 	out.igpu_clock_hz = cap2.clock_hz
@@ -537,49 +739,63 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults)
 
 	local p2: bt.Handle
 	local cdesc: bt.ComputeDesc = { prog = sh.xor_cs, ..0 }
-	if bf.new_compute(&dev2, &cdesc, &p2) == bt.OK then
-		local s2: bt.Slab
-		if bf.alloc_slab(&dev2, 9437184, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_CMD, &s2) == bt.OK then
-			local ib2: bt.Buffer
-			local fb2: bt.Buffer
-			local ts2: bt.Buffer
-			bf.slice_buffer(&s2, 0, 65536, &ib2)
-			bf.slice_buffer(&s2, 65536, 8294400, &fb2)
-			bf.slice_buffer(&s2, 8360000, 4096, &ts2)
-			local u2: [4]u32
-			u2[0] = 1920
-			local d2: bt.Dispatch = { pipeline = p2, gx = 240, gy = 135, gz = 1, push_ptr = (&u2[0]) as u64, push_bytes = 4, ..0 }
-			d2.buf_va[0] = fb2.gpu_va
-			local c2: bt.Cmd
-			local f2: bt.Fence
-			// Warmup 5
-			for _ in 0 ..< 5 do
-				bf.begin(&dev2, &c2, &ib2)
-				bf.dispatch(&c2, &d2)
-				bf.finish(&c2)
-				bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-				bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
-			end
-			local tp2 = ts2.cpu_va as *const u64
-			local ticks: u64 = 0
-			local ig0 = ostime.clock_monotonic_ns()
-			for _ in 0 ..< 50 do
-				bf.begin(&dev2, &c2, &ib2)
-				bf.timestamp(&c2, ts2.gpu_va, 0)
-				bf.dispatch(&c2, &d2)
-				bf.timestamp(&c2, ts2.gpu_va + 8, 0)
-				bf.finish(&c2)
-				bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-				bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
-				ticks = ticks + (tp2[1] - tp2[0])
-			end
-			out.igpu_wall_ns   = ostime.clock_monotonic_ns() - ig0
-			out.igpu_gpu_ticks = ticks
-			out.igpu_iters     = 50
-			bf.free_slab(&dev2, &s2)
-		end
+	if bf.new_compute(&dev2, &cdesc, &p2) ~= bt.OK then bf.close(&dev2); return 43 end
+	local s2: bt.Slab
+	if bf.alloc_slab(&dev2, 9437184, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_CMD, &s2) ~= bt.OK then
+		bf.free_pipeline(&dev2, (p2.id as u64) | ((p2.gen as u64) << 32))
+		bf.close(&dev2)
+		return 44
 	end
+	local ib2: bt.Buffer
+	local fb2: bt.Buffer
+	local ts2: bt.Buffer
+	bf.slice_buffer(&s2, 0, 65536, &ib2)
+	bf.slice_buffer(&s2, 65536, 8294400, &fb2)
+	bf.slice_buffer(&s2, 8360000, 4096, &ts2)
+	local u2: [4]u32
+	u2[0] = 1920
+	local d2: bt.Dispatch = { pipeline = p2, gx = 240, gy = 135, gz = 1, push_ptr = (&u2[0]) as u64, push_bytes = 4, ..0 }
+	d2.buf_va[0] = fb2.gpu_va
+	local c2: bt.Cmd
+	local f2: bt.Fence
+	// Warmup 5
+	for _ in 0 ..< 5 do
+		bf.begin(&dev2, &c2, &ib2)
+		bf.dispatch(&c2, &d2)
+		bf.finish(&c2)
+		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
+		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+	end
+	local tp2 = ts2.cpu_va as *const u64
+	local ticks: u64 = 0
+	local ig0 = ostime.clock_monotonic_ns()
+	for _ in 0 ..< 50 do
+		bf.begin(&dev2, &c2, &ib2)
+		bf.timestamp(&c2, ts2.gpu_va, 0)
+		bf.dispatch(&c2, &d2)
+		bf.timestamp(&c2, ts2.gpu_va + 8, 0)
+		bf.finish(&c2)
+		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
+		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		ticks = ticks + (tp2[1] - tp2[0])
+	end
+	out.igpu_wall_ns   = ostime.clock_monotonic_ns() - ig0
+	out.igpu_gpu_ticks = ticks
+	out.igpu_iters     = 50
+	bf.free_slab(&dev2, &s2)
+	bf.free_pipeline(&dev2, (p2.id as u64) | ((p2.gen as u64) << 32))
+
+	local rc = bench_igpu_gfx(&dev2, sh, arena, out)
+	if rc ~= 0 then bf.close(&dev2); return rc end
+
+	if dev2.kind == bt.BACKEND_AMD then
+		local st2 = drv.hw_exec_state(&dev2)
+		out.igpu_hw_exec = st2 as u64
+		if st2 ~= 1 then bf.close(&dev2); return 41 end
+	end
+
 	bf.close(&dev2)
+	return 0
 end
 
 export function run_e2e_bench(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i32
@@ -612,10 +828,17 @@ export function run_e2e_bench(sh: *const BenchShaders, arena: *u8, out: *BenchRe
 	rc = bench_scene_and_gfx(&dev, sh, arena, out, gfx_samples)
 	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
 
+	if dev.kind == bt.BACKEND_AMD then
+		local st = drv.hw_exec_state(&dev)
+		out.dgpu_hw_exec = st as u64
+		if st ~= 1 then out.err_code = 40; bf.close(&dev); return 40 end
+	end
+
 	bf.close(&dev)
 
 	bench_shader_lower(sh, (&arena[3200000]) as u64, out)
-	bench_igpu(sh, arena, out)
+	rc = bench_igpu(sh, arena, out)
+	if rc ~= 0 then out.err_code = rc; return rc end
 	return 0
 end
 
@@ -924,6 +1147,38 @@ _start:
 			a1 = 15
 			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gpu_ticks]
 			invoke print_kv
+			addr.near @a0, k_ig720
+			a1 = 20
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx720_sync_ns]
+			invoke print_kv
+			addr.near @a0, k_ig720f
+			a1 = 19
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx720_frames]
+			invoke print_kv
+			addr.near @a0, k_igmb
+			a1 = 18
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx720_mb_ns]
+			invoke print_kv
+			addr.near @a0, k_igmbf
+			a1 = 22
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx720_mb_frames]
+			invoke print_kv
+			addr.near @a0, k_ig108
+			a1 = 16
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx1080_ns]
+			invoke print_kv
+			addr.near @a0, k_ig108f
+			a1 = 20
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_gfx1080_frames]
+			invoke print_kv
+			addr.near @a0, k_dhwe
+			a1 = 13
+			a2 = mem64[stack + frame.res + bc.BenchResults.dgpu_hw_exec]
+			invoke print_kv
+			addr.near @a0, k_ihwe
+			a1 = 13
+			a2 = mem64[stack + frame.res + bc.BenchResults.igpu_hw_exec]
+			invoke print_kv
 
 			addr.near @a0, k_csmp
 			a1 = 11
@@ -991,9 +1246,17 @@ k_bamd: byte "low_amd_bytes="
 k_bint: byte "low_intel_bytes="
 k_bnv:  byte "low_nv_bytes="
 k_badr: byte "low_adreno_bytes="
-k_igw:  byte "igpu_wall_ns="
-k_igt:  byte "igpu_gpu_ticks="
-k_csmp: byte "cs_samples="
+k_igw:    byte "igpu_wall_ns="
+k_igt:    byte "igpu_gpu_ticks="
+k_ig720:  byte "igpu_gfx720_sync_ns="
+k_ig720f: byte "igpu_gfx720_frames="
+k_igmb:   byte "igpu_gfx720_mb_ns="
+k_igmbf:  byte "igpu_gfx720_mb_frames="
+k_ig108:  byte "igpu_gfx1080_ns="
+k_ig108f: byte "igpu_gfx1080_frames="
+k_dhwe:   byte "dgpu_hw_exec="
+k_ihwe:   byte "igpu_hw_exec="
+k_csmp:   byte "cs_samples="
 k_gsmp: byte "gfx_samples="
 s_comma: byte ","
 s_nl:    byte 10
@@ -1006,8 +1269,16 @@ EOF
 
 "$KY" build --target sysv_x64 "$TMP/bench_host.asm" -o "$TMP/bf_bench"
 chmod +x "$TMP/bf_bench"
+
+T_BEFORE="$(date '+%Y-%m-%d %H:%M:%S')"
 "$TMP/bf_bench" > "$TMP/raw.txt"
-JSON_OUT="$JSON_OUT" GIT_SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)" python3 - "$TMP/raw.txt" <<'PY'
+
+KM=""
+if command -v journalctl >/dev/null 2>&1; then
+	KM="$(journalctl -k --since "$T_BEFORE" --no-pager 2>/dev/null | grep -iE "amdgpu.*(error|fault|timeout|reset|illegal)" || true)"
+fi
+
+JSON_OUT="$JSON_OUT" GIT_SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)" KERNEL_CLEAN="$( [ -z "$KM" ] && echo 1 || echo 0 )" python3 - "$TMP/raw.txt" <<'PY'
 import json, os, statistics, sys
 
 kv = {}
@@ -1067,11 +1338,29 @@ g108_fps = 1000.0 / g108_ms if g108_ms > 0 else 0.0
 cs_st  = stats_us(samples.get("cs_samples", []))
 gfx_st = stats_us(samples.get("gfx_samples", []))
 
+has_igpu = kv.get("igpu_wall_ns", 0) > 0
+ig_w = ig_g = ig_gpx = 0.0
+ig720_ms = ig720_fps = igmb_ms = igmb_fps = ig108_ms = ig108_fps = 0.0
+if has_igpu:
+    ig_w = kv["igpu_wall_ns"] / 50.0 / 1000.0
+    ig_g = (kv["igpu_gpu_ticks"] / 50.0) / iclk * 1e6
+    ig_gpx = (1920 * 1080) / (ig_g * 1e-6) / 1e9 if ig_g > 0 else 0.0
+    if kv.get("igpu_gfx720_sync_ns", 0) > 0:
+        ig720_ms  = kv["igpu_gfx720_sync_ns"] / max(kv.get("igpu_gfx720_frames", 20), 1) / 1e6
+        ig720_fps = 1000.0 / ig720_ms if ig720_ms > 0 else 0.0
+    if kv.get("igpu_gfx720_mb_ns", 0) > 0:
+        igmb_ms   = kv["igpu_gfx720_mb_ns"] / max(kv.get("igpu_gfx720_mb_frames", 30), 1) / 1e6
+        igmb_fps  = 1000.0 / igmb_ms if igmb_ms > 0 else 0.0
+    if kv.get("igpu_gfx1080_ns", 0) > 0:
+        ig108_ms  = kv["igpu_gfx1080_ns"] / max(kv.get("igpu_gfx1080_frames", 30), 1) / 1e6
+        ig108_fps = 1000.0 / ig108_ms if ig108_ms > 0 else 0.0
+
 report = {
     "meta": {
         "git_sha": os.environ.get("GIT_SHA", "unknown"),
-        "dgpu": {"vram_mb": kv.get("dgpu_vram_mb", 0), "clock_hz": dclk},
-        "igpu": {"vram_mb": kv.get("igpu_vram_mb", 0), "clock_hz": iclk},
+        "kernel_clean": os.environ.get("KERNEL_CLEAN", "1") == "1",
+        "dgpu": {"vram_mb": kv.get("dgpu_vram_mb", 0), "clock_hz": dclk, "hw_exec_state": kv.get("dgpu_hw_exec", 0)},
+        "igpu": {"vram_mb": kv.get("igpu_vram_mb", 0), "clock_hz": iclk, "hw_exec_state": kv.get("igpu_hw_exec", 0)},
     },
     "benchmarks": {
         "compute_1wg_sync_rt_us": round(rt_us, 2),
@@ -1090,10 +1379,14 @@ report = {
         },
     },
 }
-if kv.get("igpu_wall_ns", 0) > 0:
-    ig_w = kv["igpu_wall_ns"] / 50.0 / 1000.0
-    ig_g = (kv["igpu_gpu_ticks"] / 50.0) / iclk * 1e6
-    report["benchmarks"]["igpu_1080p_compute"] = {"wall_us": round(ig_w, 2), "gpu_us": round(ig_g, 2), "fps": round(1e6 / ig_w, 1)}
+if has_igpu:
+    report["benchmarks"]["igpu_1080p_compute"] = {"wall_us": round(ig_w, 2), "gpu_us": round(ig_g, 2), "gpu_gpx_s": round(ig_gpx, 2), "fps": round(1e6 / ig_w, 1)}
+    if ig720_ms > 0:
+        report["benchmarks"]["igpu_pbr_720p_1000draws_vram_1deep"] = {"mean_ms": round(ig720_ms, 3), "fps": round(ig720_fps, 1), "frames": kv.get("igpu_gfx720_frames", 20)}
+    if igmb_ms > 0:
+        report["benchmarks"]["igpu_pbr_720p_1000draws_mailbox_3inflight"] = {"mean_ms": round(igmb_ms, 3), "fps": round(igmb_fps, 1), "frames": kv.get("igpu_gfx720_mb_frames", 30)}
+    if ig108_ms > 0:
+        report["benchmarks"]["igpu_pbr_1080p_1000draws_vram_3inflight"] = {"mean_ms": round(ig108_ms, 3), "fps": round(ig108_fps, 1), "frames": kv.get("igpu_gfx1080_frames", 30)}
 
 out_path = os.environ.get("JSON_OUT", "")
 if out_path:
@@ -1101,7 +1394,7 @@ if out_path:
         json.dump(report, f, indent=2)
 
 print("\n==================== BIFROST E2E SILICON PERFORMANCE REPORT ====================")
-print(f"dGPU: {kv['dgpu_vram_mb']} MiB VRAM @ {dclk/1e6:.0f} MHz TS | iGPU: {kv['igpu_vram_mb']} MiB @ {iclk/1e6:.0f} MHz TS | commit {report['meta']['git_sha']}")
+print(f"dGPU: {kv['dgpu_vram_mb']} MiB VRAM @ {dclk/1e6:.0f} MHz TS (hw_exec={kv.get('dgpu_hw_exec', 0)}) | iGPU: {kv['igpu_vram_mb']} MiB @ {iclk/1e6:.0f} MHz TS (hw_exec={kv.get('igpu_hw_exec', 0)}) | commit {report['meta']['git_sha']}")
 print("--------------------------------------------------------------------------------")
 print(f"1A. Kernel Sync Round-Trip (1-WG compute, 200x):        {rt_us:7.1f} us/submit")
 print(f"1B. 1080p Compute (2.07M thr, 1-deep sync, 100x):       p50={cs_st['p50']:6.1f} us (p95={cs_st['p95']:6.1f}, MAD={cs_st['mad']:4.1f}) | HW GPU={cs1_g:5.1f} us ({cs1_gpx:5.2f} GPx/s)")
@@ -1115,9 +1408,28 @@ print(f"4B. 720p Lit PBR 3D (3-in-flight Mailbox Swapchain):    {gmb_ms:6.3f} ms
 print(f"4C. 1080p Lit PBR 3D (VRAM, 3-in-flight pipelined):     {g108_ms:6.3f} ms/frame ({g108_fps:7.1f} FPS)")
 print(f"5.  On-Device ShaderIr Lowering (100x per ISA):")
 print(f"    AMD RDNA: {kv['low_amd_ns']/1e5:5.2f} us ({kv['low_amd_bytes']}B) | Intel Xe: {kv['low_intel_ns']/1e5:5.2f} us ({kv['low_intel_bytes']}B) | NV SASS: {kv['low_nv_ns']/1e5:5.2f} us ({kv['low_nv_bytes']}B) | Adreno: {kv['low_adreno_ns']/1e5:5.2f} us ({kv['low_adreno_bytes']}B)")
-if kv.get("igpu_wall_ns", 0) > 0:
-    print(f"6.  Radeon 610M iGPU 1080p Compute (50x):               {ig_w:7.1f} us/disp ({1e6/ig_w:6.0f} FPS) | HW GPU={ig_g:5.1f} us")
+if has_igpu:
+    print("--------------------------------------------------------------------------------")
+    print("6.  DUAL-GPU COMPARISON: RX 6700 XT dGPU (POWER_HIGH) vs Radeon 610M iGPU (POWER_LOW)")
+    print(f"    {'Workload':<38} | {'RX 6700 XT dGPU':<22} | {'Radeon 610M iGPU':<22}")
+    print(f"    {'-'*38}-+-{'-'*22}-+-{'-'*22}")
+    print(f"    {'1080p Compute (1-deep wall / HW GPU)':<38} | {cs1_w:6.1f} us / {cs1_g:5.1f} us  | {ig_w:6.1f} us / {ig_g:5.1f} us")
+    if ig720_ms > 0:
+        print(f"    {'720p 1,000-Draw Lit PBR (1-deep)':<38} | {g720_ms:6.3f} ms ({g720_fps:6.1f} FPS) | {ig720_ms:6.3f} ms ({ig720_fps:6.1f} FPS)")
+    if igmb_ms > 0:
+        print(f"    {'720p 1,000-Draw Lit PBR (3x Mailbox)':<38} | {gmb_ms:6.3f} ms ({gmb_fps:6.1f} FPS) | {igmb_ms:6.3f} ms ({igmb_fps:6.1f} FPS)")
+    if ig108_ms > 0:
+        print(f"    {'1080p 1,000-Draw Lit PBR (3x VRAM)':<38} | {g108_ms:6.3f} ms ({g108_fps:6.1f} FPS) | {ig108_ms:6.3f} ms ({ig108_fps:6.1f} FPS)")
 if out_path:
     print(f"JSON report written to: {out_path}")
 print("================================================================================")
 PY
+
+if [ -n "$KM" ]; then
+	echo "FAIL: kernel amdgpu error detected during Bifrost benchmark!" >&2
+	echo "$KM" >&2
+	exit 1
+fi
+if command -v journalctl >/dev/null 2>&1; then
+	echo "PASS: 0 kernel amdgpu faults/timeouts/resets during dual-GPU benchmark!"
+fi
