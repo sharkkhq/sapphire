@@ -55,6 +55,15 @@ contract cb_ops_1
 					stack_net 0
 				end
 
+				// hydro: function format_is_block4x4(fmt: u32): u32
+				contract format_is_block4x4
+					inputs    abi.arg0
+					outputs   abi.ret0
+					clobbers  abi.t0, flags
+					stack_max 0
+					stack_net 0
+				end
+
 				contract _zero
 					inputs    abi.arg0, abi.arg1
 					outputs   none
@@ -523,6 +532,30 @@ contract cb_ops_1
 								r0 = 4
 							when bt.Format.RGBA8_SRGB then
 								r0 = 4
+							when bt.Format.RGBA8_SNORM then
+								r0 = 4
+							when bt.Format.BC1 then
+								r0 = 8
+							when bt.Format.BC1_SRGB then
+								r0 = 8
+							when bt.Format.BC3 then
+								r0 = 16
+							when bt.Format.BC3_SRGB then
+								r0 = 16
+							when bt.Format.BC4 then
+								r0 = 8
+							when bt.Format.BC5 then
+								r0 = 16
+							when bt.Format.BC6H_UF16 then
+								r0 = 16
+							when bt.Format.BC7 then
+								r0 = 16
+							when bt.Format.BC7_SRGB then
+								r0 = 16
+							when bt.Format.ASTC_4X4 then
+								r0 = 16
+							when bt.Format.ASTC_4X4_SRGB then
+								r0 = 16
 							when bt.Format.R32U then
 								r0 = 4
 							when bt.Format.D32F then
@@ -535,6 +568,19 @@ contract cb_ops_1
 								r0 = 8
 							when bt.Format.RGBA32F then
 								r0 = 16
+						end
+						ret
+					end
+
+				format_is_block4x4:
+					do
+						let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
+						t0:32 = fmt:32
+						r0 = 0
+						if t0:32 >=u bt.Format.BC1 then
+							if t0:32 <=u bt.Format.ASTC_4X4_SRGB then
+								r0 = 1
+							end
 						end
 						ret
 					end
@@ -1230,12 +1276,45 @@ contract cb_ops_1
 									elseif t0:32 == bt.Format.RGBA8_SRGB then
 										a3:32 = 130
 										t0:32 = 4
+									elseif t0:32 == bt.Format.RGBA8_SNORM then
+										a3:32 = 57
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC1 then
+										a3:32 = 169
+										t0:32 = 2
+									elseif t0:32 == bt.Format.BC1_SRGB then
+										a3:32 = 170
+										t0:32 = 2
+									elseif t0:32 == bt.Format.BC3 then
+										a3:32 = 173
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC3_SRGB then
+										a3:32 = 174
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC4 then
+										a3:32 = 175
+										movi @t1:32, 0x90000204
+										t0:32 = 2
+									elseif t0:32 == bt.Format.BC5 then
+										a3:32 = 177
+										movi @t1:32, 0x9000022c
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC6H_UF16 then
+										a3:32 = 179
+										movi @t1:32, 0x900003ac
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC7 then
+										a3:32 = 181
+										t0:32 = 4
+									elseif t0:32 == bt.Format.BC7_SRGB then
+										a3:32 = 182
+										t0:32 = 4
 									else
 										t0:32 = 4
 									end
 									// rsrc[3]
 									mem32[a1 + 12] = t1:32
-									// rsrc[4] = pitch_texels - 1 (pitch / bpp - 1; fallback to width - 1)
+									// rsrc[4] = pitch_texels - 1 (pitch / bpp - 1; for BCn 8B/4x4 -> pitch>>1, 16B/4x4 -> pitch>>2)
 									t1:32 = mem32[a0 + bt.Texture.pitch]
 									if t1:32 ~= 0 then
 										if t0:32 == 16 then
@@ -1244,6 +1323,8 @@ contract cb_ops_1
 											t1:32 >>= 3
 										elseif t0:32 == 4 then
 											t1:32 >>= 2
+										elseif t0:32 == 2 then
+											t1:32 >>= 1
 										end
 									else
 										t1:32 = mem32[a0 + bt.Texture.width]

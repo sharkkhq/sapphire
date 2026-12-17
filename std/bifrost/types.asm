@@ -72,19 +72,43 @@ enum Format
 	R32F = 8
 	RG16F = 9
 	RGBA8_SRGB = 10
+	RGBA8_SNORM = 11
+	BC1 = 12
+	BC1_SRGB = 13
+	BC3 = 14
+	BC3_SRGB = 15
+	BC4 = 16
+	BC5 = 17
+	BC6H_UF16 = 18
+	BC7 = 19
+	BC7_SRGB = 20
+	ASTC_4X4 = 21
+	ASTC_4X4_SRGB = 22
 end
 
-FMT_NONE       = 0 // advise:ignore enum-opportunity
-FMT_RGBA8      = 1
-FMT_BGRA8      = 2
-FMT_RGBA16F    = 3
-FMT_RGBA32F    = 4
-FMT_R32U       = 5
-FMT_D32F       = 6
-FMT_R8         = 7
-FMT_R32F       = 8
-FMT_RG16F      = 9
-FMT_RGBA8_SRGB = 10
+FMT_NONE          = 0 // advise:ignore enum-opportunity
+FMT_RGBA8         = 1
+FMT_BGRA8         = 2
+FMT_RGBA16F       = 3
+FMT_RGBA32F       = 4
+FMT_R32U          = 5
+FMT_D32F          = 6
+FMT_R8            = 7
+FMT_R32F          = 8
+FMT_RG16F         = 9
+FMT_RGBA8_SRGB    = 10
+FMT_RGBA8_SNORM   = 11
+FMT_BC1           = 12
+FMT_BC1_SRGB      = 13
+FMT_BC3           = 14
+FMT_BC3_SRGB      = 15
+FMT_BC4           = 16
+FMT_BC5           = 17
+FMT_BC6H_UF16     = 18
+FMT_BC7           = 19
+FMT_BC7_SRGB      = 20
+FMT_ASTC_4X4      = 21
+FMT_ASTC_4X4_SRGB = 22
 
 // ============================================================================
 // Fixed-Function Rasterizer, Blend, Depth & Sampler States
@@ -297,9 +321,13 @@ enum CapFlags
 	DISCRETE = 128
 	SW_EXEC = 256
 	GFX = 512
+	BCN = 1024
+	ASTC = 2048
 end
 
-CAP_GFX = 512
+CAP_GFX  = 512
+CAP_BCN  = 1024
+CAP_ASTC = 2048
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

@@ -17,6 +17,7 @@ import "swapchain.asm" as sw
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_bpp        = core.format_bpp
+alias format_is_block4x4 = core.format_is_block4x4
 alias slice_buffer      = core.slice_buffer
 alias table_init        = core.table_init
 alias table_alloc       = core.table_alloc
