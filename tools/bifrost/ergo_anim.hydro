@@ -1,0 +1,851 @@
+// tools/bifrost/ergo_anim.hydro — Authoritative Hydro Source for Bifrost Ergo Animation & Skinning
+// Compiles deterministically to `std/bifrost/ergo_anim.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals).
+// Opt-in Quaternions (`Quat`), shortest-path SLERP, Euler round-trip matching `scene.hydro` `mat4_trs` (Ry * Rx * Rz),
+// caller-sized zero-cap O(log K) keyframe `AnimClip` / `AnimMixer` with generational handle safety,
+// and skeletal `Skin` matrix palette builder + `RGBA32F` texture packer + CPU linear blend skinning.
+
+module_version 1, 0, 0
+
+import "std/bifrost/scene.asm" as three
+
+const OK:          i32 = 0
+const ERR_INVALID: i32 = -1
+const ERR_OOM:     i32 = -2
+
+export const ANIM_PATH_POS:      u32 = 1
+export const ANIM_PATH_ROT:      u32 = 2
+export const ANIM_PATH_SCALE:    u32 = 3
+
+export const ANIM_INTERP_STEP:   u32 = 0
+export const ANIM_INTERP_LINEAR: u32 = 1
+
+// ============================================================================
+// POD Types (Zero Hidden State, Zero Artificial Caps)
+// ============================================================================
+
+export struct Quat
+	x: f32
+	y: f32
+	z: f32
+	w: f32
+end
+const assert(sizeof(Quat) == 16)
+
+export struct AnimSampler
+	times:     *const f32
+	values:    *const f32 // 3 floats/key for POS/SCALE, 4 floats/key for ROT (Quat xyzw)
+	key_count: u32
+	interp:    u32
+end
+const assert(sizeof(AnimSampler) == 24)
+
+export struct AnimChannel
+	node_h:      u64
+	path:        u32
+	sampler_idx: u32
+end
+const assert(sizeof(AnimChannel) == 16)
+
+export struct AnimClip
+	samplers:      *const AnimSampler
+	sampler_count: u32
+	channels:      *const AnimChannel
+	channel_count: u32
+	duration:      f32
+	looping:       u32
+end
+const assert(sizeof(AnimClip) == 40)
+
+export struct AnimTrack
+	clip:    *const AnimClip
+	time:    f32
+	speed:   f32
+	weight:  f32
+	playing: u32
+	looping: u32
+	_pad0:   u32
+end
+const assert(sizeof(AnimTrack) == 32)
+
+export struct AnimMixer
+	tracks:      *AnimTrack
+	track_cap:   u32
+	track_count: u32
+end
+const assert(sizeof(AnimMixer) == 16)
+
+export struct Skin
+	joint_nodes:   *const u64
+	inv_bind_mats: *const three.Mat4
+	joint_count:   u32
+	_pad0:         u32
+end
+const assert(sizeof(Skin) == 24)
+
+export struct SkinVertWeight
+	joints:  [4]u16
+	weights: [4]f32
+end
+const assert(sizeof(SkinVertWeight) == 24)
+
+export struct SkinDeformDesc
+	src_verts:    *const three.Vertex
+	skin_weights: *const SkinVertWeight
+	joint_mats:   *const three.Mat4
+	dst_verts:    *three.Vertex
+	vert_count:   u32
+	joint_count:  u32
+end
+const assert(sizeof(SkinDeformDesc) == 40)
+
+region text
+
+// ============================================================================
+// Private Freestanding Math & Generational Scene Helpers
+// ============================================================================
+
+function _f32_abs(x: f32): f32
+	if x < 0.0 then
+		return -x
+	end
+	return x
+end
+
+// Range-reduced atan(z) for z >= 0, accurate to < 5e-8 rad across all f32 inputs
+function _atan_pos(z: f32): f32
+	local half_pi: f32 = 1.57079633
+	local sixth_pi: f32 = 0.52359878
+	local sqrt3: f32 = 1.73205081
+	local tan_pi_12: f32 = 0.26794919
+
+	local invert: u32 = 0
+	local shift: u32 = 0
+	local u = z
+	if u > 1.0 then
+		u = 1.0 / u
+		invert = 1
+	end
+	if u > tan_pi_12 then
+		u = (u * sqrt3 - 1.0) / (sqrt3 + u)
+		shift = 1
+	end
+	local u2 = u * u
+	local poly = u * (1.0 + u2 * (-0.33333334 + u2 * (0.20000000 + u2 * (-0.14285714 + u2 * 0.11111111))))
+	if shift ~= 0 then
+		poly = sixth_pi + poly
+	end
+	if invert ~= 0 then
+		poly = half_pi - poly
+	end
+	return poly
+end
+
+function _atan2_f32(y: f32, x: f32): f32
+	local pi: f32 = 3.14159265
+	local half_pi: f32 = 1.57079633
+	if x == 0.0 then
+		if y > 0.0 then return half_pi end
+		if y < 0.0 then return -half_pi end
+		return 0.0
+	end
+	local ay = _f32_abs(y)
+	local ax = _f32_abs(x)
+	local ang = _atan_pos(ay / ax)
+	if x < 0.0 then
+		ang = pi - ang
+	end
+	if y < 0.0 then
+		ang = -ang
+	end
+	return ang
+end
+
+function _acos_f32(x: f32): f32
+	local c = x
+	if c >= 1.0 then return 0.0 end
+	if c <= -1.0 then return 3.14159265 end
+	local rem = 1.0 - c * c
+	if rem < 0.0 then rem = 0.0 end
+	return _atan2_f32(three.sqrt_f32(rem), c)
+end
+
+function _asin_f32(x: f32): f32
+	local c = x
+	if c >= 1.0 then return 1.57079633 end
+	if c <= -1.0 then return -1.57079633 end
+	local rem = 1.0 - c * c
+	if rem < 0.0 then rem = 0.0 end
+	return _atan2_f32(c, three.sqrt_f32(rem))
+end
+
+function _get_node(scene: *three.Scene, h: u64): *three.SceneNode
+	if scene == nil or scene.nodes == nil or h == 0 then return nil end
+	local id = (h & 0xFFFFFFFF) as u32
+	local gen = (h >> 32) as u32
+	if gen == 0 or id >= scene.node_bump then return nil end
+	local nd = &scene.nodes[id as usize]
+	if nd.alive == 0 or nd.gen ~= gen then return nil end
+	return nd
+end
+
+function _get_node_const(scene: *const three.Scene, h: u64): *const three.SceneNode
+	if scene == nil or scene.nodes == nil or h == 0 then return nil end
+	local id = (h & 0xFFFFFFFF) as u32
+	local gen = (h >> 32) as u32
+	if gen == 0 or id >= scene.node_bump then return nil end
+	local nd = &scene.nodes[id as usize]
+	if nd.alive == 0 or nd.gen ~= gen then return nil end
+	return nd
+end
+
+function _wrap_time(time: f32, dur: f32): f32
+	if dur <= 0.000001 then return 0.0 end
+	local k = (time / dur) as i32
+	local t = time - (k as f32) * dur
+	if t < 0.0 then
+		t = t + dur
+	elseif t >= dur then
+		t = t - dur
+	end
+	return t
+end
+
+// O(log K) binary search for interval [lo, lo + 1] with times[lo] <= time < times[lo + 1]
+function _find_key_lo(times: *const f32, key_count: u32, time: f32): u32
+	local lo: u32 = 0
+	local hi: u32 = key_count - 1
+	while lo + 1 < hi do
+		local mid = lo + ((hi - lo) >> 1)
+		if times[mid as usize] <= time then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return lo
+end
+
+// ============================================================================
+// 1. Quaternion Math (Zero Gimbal Lock, Exact Shortest-Path SLERP)
+// ============================================================================
+
+export function quat_identity(out: *Quat)
+	if out == nil then return end
+	out.x = 0.0
+	out.y = 0.0
+	out.z = 0.0
+	out.w = 1.0
+end
+
+export function quat_normalize(out: *Quat, q: *const Quat)
+	if out == nil or q == nil then return end
+	local qx = q.x
+	local qy = q.y
+	local qz = q.z
+	local qw = q.w
+	local len2 = qx * qx + qy * qy + qz * qz + qw * qw
+	if len2 <= 0.000000000001 then
+		out.x = 0.0
+		out.y = 0.0
+		out.z = 0.0
+		out.w = 1.0
+		return
+	end
+	local inv = 1.0 / three.sqrt_f32(len2)
+	out.x = qx * inv
+	out.y = qy * inv
+	out.z = qz * inv
+	out.w = qw * inv
+end
+
+export function quat_mul(out: *Quat, a: *const Quat, b: *const Quat)
+	if out == nil or a == nil or b == nil then return end
+	local ax = a.x
+	local ay = a.y
+	local az = a.z
+	local aw = a.w
+	local bx = b.x
+	local by = b.y
+	local bz = b.z
+	local bw = b.w
+	out.x = aw * bx + ax * bw + ay * bz - az * by
+	out.y = aw * by - ax * bz + ay * bw + az * bx
+	out.z = aw * bz + ax * by - ay * bx + az * bw
+	out.w = aw * bw - ax * bx - ay * by - az * bz
+end
+
+export function quat_from_axis_angle(out: *Quat, axis: *const three.Vec3, angle_rad: f32)
+	if out == nil or axis == nil then return end
+	local ax = axis.x
+	local ay = axis.y
+	local az = axis.z
+	local len = three.sqrt_f32(ax * ax + ay * ay + az * az)
+	if len <= 0.000001 then
+		out.x = 0.0
+		out.y = 0.0
+		out.z = 0.0
+		out.w = 1.0
+		return
+	end
+	local inv = 1.0 / len
+	local s, c = three.sincos_f32(angle_rad * 0.5)
+	out.x = ax * inv * s
+	out.y = ay * inv * s
+	out.z = az * inv * s
+	out.w = c
+end
+
+// Matches `scene.hydro` `mat4_trs` rotation order: R = Ry * Rx * Rz (q = qy * qx * qz)
+export function quat_from_euler(out: *Quat, rx: f32, ry: f32, rz: f32)
+	if out == nil then return end
+	local sx, cx = three.sincos_f32(rx * 0.5)
+	local sy, cy = three.sincos_f32(ry * 0.5)
+	local sz, cz = three.sincos_f32(rz * 0.5)
+	out.x = cy * sx * cz + sy * cx * sz
+	out.y = sy * cx * cz - cy * sx * sz
+	out.z = cy * cx * sz - sy * sx * cz
+	out.w = cy * cx * cz + sy * sx * sz
+end
+
+// Inverse of `quat_from_euler`: extracts (rx, ry, rz) for R = Ry * Rx * Rz
+export function quat_to_euler(out_xyz: *three.Vec3, q: *const Quat)
+	if out_xyz == nil or q == nil then return end
+	local nq: Quat
+	quat_normalize(&nq, q)
+	local x = nq.x
+	local y = nq.y
+	local z = nq.z
+	local w = nq.w
+
+	local sin_x = 2.0 * (w * x - y * z)
+	if sin_x > 1.0 then sin_x = 1.0 end
+	if sin_x < -1.0 then sin_x = -1.0 end
+	out_xyz.x = _asin_f32(sin_x)
+
+	if _f32_abs(sin_x) < 0.99999 then
+		local r02 = 2.0 * (x * z + y * w)
+		local r22 = 1.0 - 2.0 * (x * x + y * y)
+		local r10 = 2.0 * (x * y + z * w)
+		local r11 = 1.0 - 2.0 * (x * x + z * z)
+		out_xyz.y = _atan2_f32(r02, r22)
+		out_xyz.z = _atan2_f32(r10, r11)
+	else
+		local r00 = 1.0 - 2.0 * (y * y + z * z)
+		local r20 = 2.0 * (x * z - y * w)
+		out_xyz.y = _atan2_f32(-r20, r00)
+		out_xyz.z = 0.0
+	end
+end
+
+// Exact shortest-path SLERP with near-parallel NLERP fallback (dot > 0.9995)
+export function quat_slerp(out: *Quat, a: *const Quat, b: *const Quat, t: f32)
+	if out == nil or a == nil or b == nil then return end
+	local ax = a.x
+	local ay = a.y
+	local az = a.z
+	local aw = a.w
+	local bx = b.x
+	local by = b.y
+	local bz = b.z
+	local bw = b.w
+
+	local dp = ax * bx + ay * by + az * bz + aw * bw
+	if dp < 0.0 then
+		dp = -dp
+		bx = -bx
+		by = -by
+		bz = -bz
+		bw = -bw
+	end
+
+	if dp > 0.9995 then
+		local rx = ax + t * (bx - ax)
+		local ry = ay + t * (by - ay)
+		local rz = az + t * (bz - az)
+		local rw = aw + t * (bw - aw)
+		local tmp: Quat = { x = rx, y = ry, z = rz, w = rw }
+		quat_normalize(out, &tmp)
+		return
+	end
+
+	if dp > 1.0 then dp = 1.0 end
+	local theta = _acos_f32(dp)
+	local sin_theta = three.sqrt_f32(1.0 - dp * dp)
+	local inv_sin = 1.0 / sin_theta
+	local k0 = three.sin_f32((1.0 - t) * theta) * inv_sin
+	local k1 = three.sin_f32(t * theta) * inv_sin
+	out.x = ax * k0 + bx * k1
+	out.y = ay * k0 + by * k1
+	out.z = az * k0 + bz * k1
+	out.w = aw * k0 + bw * k1
+end
+
+export function mat4_trs_quat(dst: *three.Mat4, pos: *const three.Vec3, rot: *const Quat, scl: *const three.Vec3)
+	if dst == nil or pos == nil or rot == nil or scl == nil then return end
+	local nq: Quat
+	quat_normalize(&nq, rot)
+	local x = nq.x
+	local y = nq.y
+	local z = nq.z
+	local w = nq.w
+
+	local x2 = x + x
+	local y2 = y + y
+	local z2 = z + z
+	local xx = x * x2
+	local xy = x * y2
+	local xz = x * z2
+	local yy = y * y2
+	local yz = y * z2
+	local zz = z * z2
+	local wx = w * x2
+	local wy = w * y2
+	local wz = w * z2
+
+	dst.m[0]  = (1.0 - (yy + zz)) * scl.x
+	dst.m[1]  = (xy - wz) * scl.y
+	dst.m[2]  = (xz + wy) * scl.z
+	dst.m[3]  = pos.x
+
+	dst.m[4]  = (xy + wz) * scl.x
+	dst.m[5]  = (1.0 - (xx + zz)) * scl.y
+	dst.m[6]  = (yz - wx) * scl.z
+	dst.m[7]  = pos.y
+
+	dst.m[8]  = (xz - wy) * scl.x
+	dst.m[9]  = (yz + wx) * scl.y
+	dst.m[10] = (1.0 - (xx + yy)) * scl.z
+	dst.m[11] = pos.z
+
+	dst.m[12] = 0.0
+	dst.m[13] = 0.0
+	dst.m[14] = 0.0
+	dst.m[15] = 1.0
+end
+
+export function node_set_quat(scene: *three.Scene, node_h: u64, q: *const Quat): i32
+	if q == nil then return ERR_INVALID end
+	local nd = _get_node(scene, node_h)
+	if nd == nil then return ERR_INVALID end
+	quat_to_euler(&nd.rot, q)
+	nd.dirty = 1
+	return OK
+end
+
+export function node_set_local_matrix(scene: *three.Scene, node_h: u64, mat: *const three.Mat4): i32
+	if mat == nil then return ERR_INVALID end
+	local nd = _get_node(scene, node_h)
+	if nd == nil then return ERR_INVALID end
+	nd.local_mat = mat.*
+	nd.dirty = 0
+	nd.world_stamp = 0
+	return OK
+end
+
+// ============================================================================
+// 2. Caller-Sized Zero-Cap Keyframe Animation (O(log K) Binary Search)
+// ============================================================================
+
+export function anim_sample_vec3(sampler: *const AnimSampler, time: f32, out: *three.Vec3)
+	if sampler == nil or out == nil or sampler.times == nil or sampler.values == nil or sampler.key_count == 0 then
+		return
+	end
+	local kc = sampler.key_count
+	if kc == 1 or time <= sampler.times[0] then
+		out.x = sampler.values[0]
+		out.y = sampler.values[1]
+		out.z = sampler.values[2]
+		return
+	end
+	local last = kc - 1
+	if time >= sampler.times[last as usize] then
+		local base = (last as usize) * 3
+		out.x = sampler.values[base + 0]
+		out.y = sampler.values[base + 1]
+		out.z = sampler.values[base + 2]
+		return
+	end
+
+	local lo = _find_key_lo(sampler.times, kc, time)
+	local b0 = (lo as usize) * 3
+	if sampler.interp == ANIM_INTERP_STEP then
+		out.x = sampler.values[b0 + 0]
+		out.y = sampler.values[b0 + 1]
+		out.z = sampler.values[b0 + 2]
+		return
+	end
+
+	local hi = lo + 1
+	local t0 = sampler.times[lo as usize]
+	local t1 = sampler.times[hi as usize]
+	local dt = t1 - t0
+	local alpha: f32 = 0.0
+	if dt > 0.0000001 then
+		alpha = (time - t0) / dt
+		if alpha < 0.0 then alpha = 0.0 end
+		if alpha > 1.0 then alpha = 1.0 end
+	end
+	local b1 = (hi as usize) * 3
+	out.x = sampler.values[b0 + 0] + (sampler.values[b1 + 0] - sampler.values[b0 + 0]) * alpha
+	out.y = sampler.values[b0 + 1] + (sampler.values[b1 + 1] - sampler.values[b0 + 1]) * alpha
+	out.z = sampler.values[b0 + 2] + (sampler.values[b1 + 2] - sampler.values[b0 + 2]) * alpha
+end
+
+export function anim_sample_quat(sampler: *const AnimSampler, time: f32, out: *Quat)
+	if out == nil then return end
+	if sampler == nil or sampler.times == nil or sampler.values == nil or sampler.key_count == 0 then
+		quat_identity(out)
+		return
+	end
+	local kc = sampler.key_count
+	if kc == 1 or time <= sampler.times[0] then
+		local q0: Quat = {
+			x = sampler.values[0],
+			y = sampler.values[1],
+			z = sampler.values[2],
+			w = sampler.values[3]
+		}
+		quat_normalize(out, &q0)
+		return
+	end
+	local last = kc - 1
+	if time >= sampler.times[last as usize] then
+		local base = (last as usize) * 4
+		local ql: Quat = {
+			x = sampler.values[base + 0],
+			y = sampler.values[base + 1],
+			z = sampler.values[base + 2],
+			w = sampler.values[base + 3]
+		}
+		quat_normalize(out, &ql)
+		return
+	end
+
+	local lo = _find_key_lo(sampler.times, kc, time)
+	local b0 = (lo as usize) * 4
+	local qa: Quat = {
+		x = sampler.values[b0 + 0],
+		y = sampler.values[b0 + 1],
+		z = sampler.values[b0 + 2],
+		w = sampler.values[b0 + 3]
+	}
+	if sampler.interp == ANIM_INTERP_STEP then
+		quat_normalize(out, &qa)
+		return
+	end
+
+	local hi = lo + 1
+	local t0 = sampler.times[lo as usize]
+	local t1 = sampler.times[hi as usize]
+	local dt = t1 - t0
+	local alpha: f32 = 0.0
+	if dt > 0.0000001 then
+		alpha = (time - t0) / dt
+		if alpha < 0.0 then alpha = 0.0 end
+		if alpha > 1.0 then alpha = 1.0 end
+	end
+	local b1 = (hi as usize) * 4
+	local qb: Quat = {
+		x = sampler.values[b1 + 0],
+		y = sampler.values[b1 + 1],
+		z = sampler.values[b1 + 2],
+		w = sampler.values[b1 + 3]
+	}
+	quat_slerp(out, &qa, &qb, alpha)
+end
+
+function _apply_clip_at(clip: *const AnimClip, scene: *three.Scene, t: f32)
+	for i in 0 ..< clip.channel_count do
+		local ch = &clip.channels[i as usize]
+		if ch.sampler_idx < clip.sampler_count then
+			local nd = _get_node(scene, ch.node_h)
+			if nd ~= nil then
+				local samp = &clip.samplers[ch.sampler_idx as usize]
+				if ch.path == ANIM_PATH_POS then
+					anim_sample_vec3(samp, t, &nd.pos)
+					nd.dirty = 1
+				elseif ch.path == ANIM_PATH_SCALE then
+					anim_sample_vec3(samp, t, &nd.scale)
+					nd.dirty = 1
+				elseif ch.path == ANIM_PATH_ROT then
+					local q: Quat
+					anim_sample_quat(samp, t, &q)
+					quat_to_euler(&nd.rot, &q)
+					nd.dirty = 1
+				end
+			end
+		end
+	end
+end
+
+export function anim_clip_apply(clip: *const AnimClip, scene: *three.Scene, time: f32)
+	if clip == nil or scene == nil or clip.samplers == nil or clip.channels == nil then return end
+	local t = time
+	if clip.duration > 0.000001 then
+		if clip.looping ~= 0 then
+			t = _wrap_time(t, clip.duration)
+		else
+			if t < 0.0 then t = 0.0 end
+			if t > clip.duration then t = clip.duration end
+		end
+	else
+		t = 0.0
+	end
+	_apply_clip_at(clip, scene, t)
+end
+
+export function anim_mixer_init(m: *AnimMixer, tracks: *AnimTrack, cap: u32): i32
+	if m == nil or tracks == nil or cap == 0 then
+		return ERR_INVALID
+	end
+	for i in 0 ..< cap do
+		tracks[i as usize] = { ..0 }
+	end
+	m.tracks      = tracks
+	m.track_cap   = cap
+	m.track_count = 0
+	return OK
+end
+
+export function anim_mixer_play(m: *AnimMixer, clip: *const AnimClip, speed: f32, looping: u32): i32
+	if m == nil or m.tracks == nil or clip == nil then
+		return ERR_INVALID
+	end
+	local slot: u32 = m.track_cap
+	for i in 0 ..< m.track_count do
+		if m.tracks[i as usize].playing == 0 then
+			slot = i
+			break
+		end
+	end
+	if slot == m.track_cap then
+		if m.track_count >= m.track_cap then
+			return ERR_OOM
+		end
+		slot = m.track_count
+		m.track_count = m.track_count + 1
+	end
+	local do_loop: u32 = 0
+	if looping ~= 0 then
+		do_loop = 1
+	end
+	m.tracks[slot as usize] = {
+		clip    = clip,
+		time    = 0.0,
+		speed   = speed,
+		weight  = 1.0,
+		playing = 1,
+		looping = do_loop,
+		_pad0   = 0
+	}
+	return slot as i32
+end
+
+export function anim_mixer_update(m: *AnimMixer, scene: *three.Scene, dt: f32)
+	if m == nil or m.tracks == nil or scene == nil then return end
+	for i in 0 ..< m.track_count do
+		local tr = &m.tracks[i as usize]
+		if tr.playing ~= 0 and tr.clip ~= nil and tr.clip.samplers ~= nil and tr.clip.channels ~= nil then
+			local t = tr.time + dt * tr.speed
+			local dur = tr.clip.duration
+			if dur > 0.000001 then
+				if tr.looping ~= 0 then
+					t = _wrap_time(t, dur)
+				else
+					if t >= dur then
+						t = dur
+						tr.playing = 0
+					elseif t < 0.0 then
+						t = 0.0
+						tr.playing = 0
+					end
+				end
+			else
+				t = 0.0
+			end
+			tr.time = t
+			_apply_clip_at(tr.clip, scene, t)
+		end
+	end
+end
+
+// ============================================================================
+// 3. Skeletal Skinning & RGBA32F Palette Packing (CPU & GPU)
+// ============================================================================
+
+export function skin_compute_matrices(skin: *const Skin, scene: *const three.Scene, out_mats: *three.Mat4): i32
+	if skin == nil or scene == nil or out_mats == nil then
+		return ERR_INVALID
+	end
+	if skin.joint_count == 0 then
+		return OK
+	end
+	if skin.joint_nodes == nil or skin.inv_bind_mats == nil then
+		return ERR_INVALID
+	end
+	for j in 0 ..< skin.joint_count do
+		local nd = _get_node_const(scene, skin.joint_nodes[j as usize])
+		if nd == nil then
+			three.mat4_identity(&out_mats[j as usize])
+		else
+			three.mat4_mul(&out_mats[j as usize], &nd.world_mat, &skin.inv_bind_mats[j as usize])
+		end
+	end
+	return OK
+end
+
+// Packs 3x4 affine rows + (1,1,1,1) tint into the 4-row RGBA32F texture layout shared with `standard_inst_vs`
+export function skin_pack_rgba32f_tex(mats: *const three.Mat4, count: u32, dst_rgba32f: *f32): u32
+	if mats == nil or dst_rgba32f == nil or count == 0 then
+		return 0
+	end
+	local row_stride: usize = (count as usize) * 4
+	local r1_base: usize = row_stride
+	local r2_base: usize = row_stride * 2
+	local r3_base: usize = row_stride * 3
+
+	for j in 0 ..< count do
+		local m = &mats[j as usize]
+		local off: usize = (j as usize) * 4
+		dst_rgba32f[off + 0] = m.m[0]
+		dst_rgba32f[off + 1] = m.m[1]
+		dst_rgba32f[off + 2] = m.m[2]
+		dst_rgba32f[off + 3] = m.m[3]
+
+		dst_rgba32f[r1_base + off + 0] = m.m[4]
+		dst_rgba32f[r1_base + off + 1] = m.m[5]
+		dst_rgba32f[r1_base + off + 2] = m.m[6]
+		dst_rgba32f[r1_base + off + 3] = m.m[7]
+
+		dst_rgba32f[r2_base + off + 0] = m.m[8]
+		dst_rgba32f[r2_base + off + 1] = m.m[9]
+		dst_rgba32f[r2_base + off + 2] = m.m[10]
+		dst_rgba32f[r2_base + off + 3] = m.m[11]
+
+		dst_rgba32f[r3_base + off + 0] = 1.0
+		dst_rgba32f[r3_base + off + 1] = 1.0
+		dst_rgba32f[r3_base + off + 2] = 1.0
+		dst_rgba32f[r3_base + off + 3] = 1.0
+	end
+	return count
+end
+
+// Linear blend skinning transforming positions + normals (cofactor-safe for non-uniform bone scales)
+export function skin_deform_vertices_cpu(desc: *const SkinDeformDesc): i32
+	if desc == nil or desc.src_verts == nil or desc.skin_weights == nil or desc.joint_mats == nil or desc.dst_verts == nil then
+		return ERR_INVALID
+	end
+	if desc.vert_count == 0 then
+		return OK
+	end
+	if desc.joint_count == 0 then
+		return ERR_INVALID
+	end
+
+	local src_vs = desc.src_verts
+	local dst_vs = desc.dst_verts
+	local sws = desc.skin_weights
+	local jmats = desc.joint_mats
+	local jcnt = desc.joint_count
+
+	for i in 0 ..< desc.vert_count do
+		local sv = &src_vs[i as usize]
+		local dv = &dst_vs[i as usize]
+		local sw = &sws[i as usize]
+
+		// Read source vertex into locals (alias-safe if dst_verts == src_verts)
+		local px = sv.px
+		local py = sv.py
+		local pz = sv.pz
+		local pw = sv.pw
+		local nx = sv.nx
+		local ny = sv.ny
+		local nz = sv.nz
+		local nw = sv.nw
+		local u  = sv.u
+		local v  = sv.v
+		local cr = sv.cr
+		local cg = sv.cg
+
+		local m00: f32 = 0.0
+		local m01: f32 = 0.0
+		local m02: f32 = 0.0
+		local m03: f32 = 0.0
+		local m10: f32 = 0.0
+		local m11: f32 = 0.0
+		local m12: f32 = 0.0
+		local m13: f32 = 0.0
+		local m20: f32 = 0.0
+		local m21: f32 = 0.0
+		local m22: f32 = 0.0
+		local m23: f32 = 0.0
+		local wsum: f32 = 0.0
+
+		for k in 0 ..< 4 do
+			local wt = sw.weights[k as usize]
+			local ji = sw.joints[k as usize] as u32
+			if wt ~= 0.0 and ji < jcnt then
+				local jm = &jmats[ji as usize]
+				m00 = m00 + wt * jm.m[0]
+				m01 = m01 + wt * jm.m[1]
+				m02 = m02 + wt * jm.m[2]
+				m03 = m03 + wt * jm.m[3]
+				m10 = m10 + wt * jm.m[4]
+				m11 = m11 + wt * jm.m[5]
+				m12 = m12 + wt * jm.m[6]
+				m13 = m13 + wt * jm.m[7]
+				m20 = m20 + wt * jm.m[8]
+				m21 = m21 + wt * jm.m[9]
+				m22 = m22 + wt * jm.m[10]
+				m23 = m23 + wt * jm.m[11]
+				wsum = wsum + wt
+			end
+		end
+
+		if _f32_abs(wsum) > 0.000001 then
+			local opx = m00 * px + m01 * py + m02 * pz + m03
+			local opy = m10 * px + m11 * py + m12 * pz + m13
+			local opz = m20 * px + m21 * py + m22 * pz + m23
+
+			local c00 = m11 * m22 - m12 * m21
+			local c01 = m12 * m20 - m10 * m22
+			local c02 = m10 * m21 - m11 * m20
+			local c10 = m02 * m21 - m01 * m22
+			local c11 = m00 * m22 - m02 * m20
+			local c12 = m01 * m20 - m00 * m21
+			local c20 = m01 * m12 - m02 * m11
+			local c21 = m02 * m10 - m00 * m12
+			local c22 = m00 * m11 - m01 * m10
+
+			local onx = c00 * nx + c01 * ny + c02 * nz
+			local ony = c10 * nx + c11 * ny + c12 * nz
+			local onz = c20 * nx + c21 * ny + c22 * nz
+			local nlen = three.sqrt_f32(onx * onx + ony * ony + onz * onz)
+			if nlen > 0.00001 then
+				local inv = 1.0 / nlen
+				nx = onx * inv
+				ny = ony * inv
+				nz = onz * inv
+			end
+			px = opx
+			py = opy
+			pz = opz
+		end
+
+		dv.px = px
+		dv.py = py
+		dv.pz = pz
+		dv.pw = pw
+		dv.nx = nx
+		dv.ny = ny
+		dv.nz = nz
+		dv.nw = nw
+		dv.u  = u
+		dv.v  = v
+		dv.cr = cr
+		dv.cg = cg
+	end
+	return OK
+end
+
+end
