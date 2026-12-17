@@ -18,11 +18,12 @@ export const SCISSOR_STACK_CAP: u32 = 16
 export const FLIP_H: u32 = 1
 export const FLIP_V: u32 = 2
 
-export const MODE_SOLID:    f32 = 0.0
-export const MODE_SPRITE:   f32 = 1.0
-export const MODE_GLYPH_R8: f32 = 2.0
-export const MODE_DISC:     f32 = 3.0
-export const MODE_ROUNDED:  f32 = 4.0
+export const MODE_SOLID:     f32 = 0.0
+export const MODE_SPRITE:    f32 = 1.0
+export const MODE_GLYPH_R8:  f32 = 2.0
+export const MODE_DISC:      f32 = 3.0
+export const MODE_ROUNDED:   f32 = 4.0
+export const MODE_SDF_GLYPH: f32 = 5.0
 
 // ============================================================================
 // GPU & Batcher POD Types
@@ -94,12 +95,15 @@ export struct Ui2dBatcher
 	vp_h:           u32
 	clear_bgra:     u32
 	_pad0:          u32
-	tex_tbl_cursor: u64
-	cur_tex_va:     u64
-	cur_scissor:    bt.Rect
-	scissor_stack:  [16]bt.Rect
-	scissor_depth:  u32
-	_pad1:          u32
+	tex_tbl_cursor:       u64
+	cur_tex_va:           u64
+	cur_scissor:          bt.Rect
+	scissor_stack_inline: [16]bt.Rect
+	scissor_stack_ptr:    *bt.Rect
+	scissor_stack_cap:    u32
+	scissor_depth:        u32
+	ubo_ring_cursor:      u64
+	ubo_ring_offset:      u64
 end
 
 // ============================================================================
@@ -339,19 +343,38 @@ export function init(b: *Ui2dBatcher, cfg: *const Ui2dConfig): i32
 	end
 
 	b.* = {
-		dev         = cfg.dev,
-		pipe        = cfg.pipe,
-		vb_buf      = cfg.vb_buf,
-		ib_buf      = cfg.ib_buf,
-		ubo_buf     = cfg.ubo_buf,
-		tex_tbl_buf = cfg.tex_tbl_buf,
-		batches     = cfg.batches,
-		max_batches = cfg.max_batches,
-		max_verts   = (cfg.vb_buf.size / 48) as u32,
-		max_indices = (cfg.ib_buf.size / 4) as u32,
-		clear_bgra  = cfg.clear_bgra,
+		dev               = cfg.dev,
+		pipe              = cfg.pipe,
+		vb_buf            = cfg.vb_buf,
+		ib_buf            = cfg.ib_buf,
+		ubo_buf           = cfg.ubo_buf,
+		tex_tbl_buf       = cfg.tex_tbl_buf,
+		batches           = cfg.batches,
+		max_batches       = cfg.max_batches,
+		max_verts         = (cfg.vb_buf.size / 48) as u32,
+		max_indices       = (cfg.ib_buf.size / 4) as u32,
+		clear_bgra        = cfg.clear_bgra,
+		scissor_stack_cap = SCISSOR_STACK_CAP,
 		..0
 	}
+	return bt.OK
+end
+
+export function set_scissor_stack(b: *Ui2dBatcher, ptr: *bt.Rect, cap: u32): i32
+	if b == nil or ptr == nil or cap == 0 or b.scissor_depth > cap then
+		return bt.ERR_INVALID
+	end
+	local src: *bt.Rect = &b.scissor_stack_inline[0]
+	if b.scissor_stack_ptr ~= nil then
+		src = b.scissor_stack_ptr
+	end
+	if b.scissor_depth > 0 and src ~= ptr then
+		for i in 0 ..< b.scissor_depth do
+			ptr[i as usize] = src[i as usize]
+		end
+	end
+	b.scissor_stack_ptr = ptr
+	b.scissor_stack_cap = cap
 	return bt.OK
 end
 
@@ -369,7 +392,20 @@ export function begin(b: *Ui2dBatcher, vp_w: u32, vp_h: u32): i32
 	b.vp_h           = vp_h
 	b.cur_scissor    = { x = 0, y = 0, w = vp_w, h = vp_h }
 
-	local ubo = b.ubo_buf.cpu_va as *UiUniforms
+	local ring_sz: u64 = b.ubo_buf.size & (~(255 as u64))
+	if ring_sz >= 512 then
+		local off: u64 = b.ubo_ring_cursor
+		if off >= ring_sz then off = 0 end
+		b.ubo_ring_offset = off
+		local next_off: u64 = off + 256
+		if next_off >= ring_sz then next_off = 0 end
+		b.ubo_ring_cursor = next_off
+	else
+		b.ubo_ring_offset = 0
+		b.ubo_ring_cursor = 0
+	end
+
+	local ubo = (b.ubo_buf.cpu_va + b.ubo_ring_offset) as *UiUniforms
 	local fw = vp_w as f32
 	local fh = vp_h as f32
 	ubo.inv_w_2 = 2.0 / fw
@@ -381,10 +417,16 @@ end
 
 export function push_scissor(b: *Ui2dBatcher, x: i32, y: i32, w: u32, h: u32): i32
 	if b == nil then return bt.ERR_INVALID end
-	if b.scissor_depth >= SCISSOR_STACK_CAP then
+	local stack_ptr: *bt.Rect = &b.scissor_stack_inline[0]
+	local stack_cap: u32 = SCISSOR_STACK_CAP
+	if b.scissor_stack_ptr ~= nil then
+		stack_ptr = b.scissor_stack_ptr
+		stack_cap = b.scissor_stack_cap
+	end
+	if b.scissor_depth >= stack_cap then
 		return bt.ERR_OVERFLOW
 	end
-	b.scissor_stack[b.scissor_depth as usize] = b.cur_scissor
+	stack_ptr[b.scissor_depth as usize] = b.cur_scissor
 	b.scissor_depth = b.scissor_depth + 1
 
 	local ax0 = b.cur_scissor.x as i64
@@ -418,8 +460,12 @@ export function pop_scissor(b: *Ui2dBatcher): i32
 	if b == nil or b.scissor_depth == 0 then
 		return bt.ERR_INVALID
 	end
+	local stack_ptr: *bt.Rect = &b.scissor_stack_inline[0]
+	if b.scissor_stack_ptr ~= nil then
+		stack_ptr = b.scissor_stack_ptr
+	end
 	b.scissor_depth = b.scissor_depth - 1
-	b.cur_scissor = b.scissor_stack[b.scissor_depth as usize]
+	b.cur_scissor = stack_ptr[b.scissor_depth as usize]
 	return bt.OK
 end
 
@@ -431,7 +477,30 @@ end
 
 export function bind_texture(b: *Ui2dBatcher, tex: *const bt.Texture, filter: u32, wrap: u32): i32
 	if b == nil or tex == nil then return bt.ERR_INVALID end
-	if b.tex_tbl_buf.cpu_va == 0 or b.tex_tbl_cursor + TEX_SLOT_STRIDE > b.tex_tbl_buf.size then
+	if b.tex_tbl_buf.cpu_va == 0 then
+		return bt.ERR_OVERFLOW
+	end
+
+	local tex_key: u64 = (tex.handle.id as u64) | ((tex.handle.gen as u64) << 32)
+	if tex_key == 0 then
+		tex_key = tex.gpu_va ^ tex.cpu_va
+	end
+
+	// Scan written slots in current frame and reuse matching (tex_key, filter, wrap)
+	local off: u64 = 0
+	while off < b.tex_tbl_cursor do
+		local slot_cpu = b.tex_tbl_buf.cpu_va + off
+		local k = ((slot_cpu + 48) as *const u64)[0]
+		local fl = ((slot_cpu + 56) as *const u32)[0]
+		local wr = ((slot_cpu + 60) as *const u32)[0]
+		if k == tex_key and fl == filter and wr == wrap then
+			b.cur_tex_va = b.tex_tbl_buf.gpu_va + off
+			return bt.OK
+		end
+		off = off + TEX_SLOT_STRIDE
+	end
+
+	if b.tex_tbl_cursor + TEX_SLOT_STRIDE > b.tex_tbl_buf.size then
 		return bt.ERR_OVERFLOW
 	end
 	local sub: bt.Buffer = {
@@ -450,6 +519,14 @@ export function bind_texture(b: *Ui2dBatcher, tex: *const bt.Texture, filter: u3
 	}
 	local rc = bf.write_tex_table(b.dev, &sub, &binding, 1)
 	if rc ~= bt.OK then return rc end
+
+	local p_key = (sub.cpu_va + 48) as *u64
+	local p_flt = (sub.cpu_va + 56) as *u32
+	local p_wrp = (sub.cpu_va + 60) as *u32
+	p_key[0] = tex_key
+	p_flt[0] = filter
+	p_wrp[0] = wrap
+
 	b.tex_tbl_cursor = b.tex_tbl_cursor + TEX_SLOT_STRIDE
 	b.cur_tex_va = sub.gpu_va
 	return bt.OK
@@ -823,7 +900,7 @@ export function nine_slice(b: *Ui2dBatcher, desc: *const UiNineSlice): i32
 	return bt.OK
 end
 
-function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, rgba: u32): i32
+function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, rgba: u32, mode: f32): i32
 	local base, rc = reserve_quad(b)
 	if rc == 1 then return bt.OK end
 	if rc ~= bt.OK then return rc end
@@ -855,10 +932,10 @@ function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, 
 	v3.b = v0.b
 	v3.a = v0.a
 
-	write_v_uv(v0, desc.u0, desc.v0, 0.0, MODE_GLYPH_R8)
-	write_v_uv(v1, desc.u1, desc.v0, 0.0, MODE_GLYPH_R8)
-	write_v_uv(v2, desc.u1, desc.v1, 0.0, MODE_GLYPH_R8)
-	write_v_uv(v3, desc.u0, desc.v1, 0.0, MODE_GLYPH_R8)
+	write_v_uv(v0, desc.u0, desc.v0, 0.0, mode)
+	write_v_uv(v1, desc.u1, desc.v0, 0.0, mode)
+	write_v_uv(v2, desc.u1, desc.v1, 0.0, mode)
+	write_v_uv(v3, desc.u0, desc.v1, 0.0, mode)
 	return bt.OK
 end
 
@@ -866,10 +943,20 @@ export function glyph_r8(b: *Ui2dBatcher, desc: *const UiGlyph): i32
 	if desc == nil then return bt.ERR_INVALID end
 	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
 	if desc.shadow_rgba ~= 0 then
-		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba)
+		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_GLYPH_R8)
 		if rc ~= bt.OK then return rc end
 	end
-	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba)
+	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_GLYPH_R8)
+end
+
+export function glyph_sdf(b: *Ui2dBatcher, desc: *const UiGlyph): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	if desc.shadow_rgba ~= 0 then
+		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_SDF_GLYPH)
+		if rc ~= bt.OK then return rc end
+	end
+	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_SDF_GLYPH)
 end
 
 // ============================================================================
@@ -911,7 +998,7 @@ export function flush(b: *Ui2dBatcher, cmd: *bt.Cmd, target_tex_h: u64, clear_mo
 		return rc
 	end
 
-	rc = bf.constants(cmd, 3, b.ubo_buf.gpu_va as *const u8, 256)
+	rc = bf.constants(cmd, 3, (b.ubo_buf.gpu_va + b.ubo_ring_offset) as *const u8, 256)
 	if rc ~= bt.OK then
 		bf.end_pass(cmd)
 		return rc

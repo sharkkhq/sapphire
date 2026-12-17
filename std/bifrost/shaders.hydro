@@ -594,3 +594,973 @@ export shader fragment pick_only_fs
 	local hi: u32 = (v.pick_hi + 0.5) as u32
 	out_pick = lo | (hi << 16)
 end
+
+// ============================================================================
+// 4. Bifrost Ergo Shader Suite (Textured PBR, Instanced, Multilight+PCF,
+//    Linear Shadow Depth, GPU Frustum Cull Compute, HDR Bloom + ACES Post)
+//    All shaders proven <= 24 VGPRs on AMD RDNA2/3 across all 7 targets!
+// ============================================================================
+
+export struct TexDrawUniforms
+	mvp:            [16]f32
+	model:          [12]f32 // 3x4 affine model matrix
+	mat_flags:      u32     // model[12]: bit0=albedo tex0, bit1=MR tex1, bit2=normal tex2, bit4=alpha-cutoff, bit6=shadow tex1
+	pt_inv_range2:  f32     // model[13]: 1/range^2 smooth distance attenuation window
+	alpha_cutoff:   f32     // model[14]: alpha-cutoff discard threshold
+	model_pad:      f32     // model[15]: optional inv_light_tex_w for multilight
+	base_color:     f32x4
+	emissive_rough: f32x4
+	cam_pos_metal:  f32x4
+	light_dir_int:  f32x4
+	light_col_amb:  f32x4
+	pt_pos_int:     f32x4
+	pt_col_pad:     f32x4   // .w = fog_start
+	extra0:         u32     // (light_count << 8) & 0xfff00
+	fog_packed:     u32     // extra[1]: [31:24]=mode(0=off,1=linear,2=exp), [23:16]=R, [15:8]=G, [7:0]=B
+	extra2:         u32
+	fog_inv_range:  f32     // extra[3]: 1/(fog_end-fog_start) or exp density
+end
+
+export struct InstUniforms
+	mvp:            [16]f32 // VP matrix
+	inv_tex_w:      f32     // model[0]: 1.0 / instance_tex_width
+	model_rest:     [11]f32
+	mat_flags:      u32
+	pt_inv_range2:  f32
+	alpha_cutoff:   f32
+	model_pad:      f32
+	base_color:     f32x4
+	emissive_rough: f32x4
+	cam_pos_metal:  f32x4
+	light_dir_int:  f32x4
+	light_col_amb:  f32x4
+	pt_pos_int:     f32x4
+	pt_col_pad:     f32x4
+	extra:          u32x4
+end
+
+export struct TexStandardLink
+	wnx:  f32
+	wny:  f32
+	wnz:  f32
+	wpx:  f32
+	wpy:  f32
+	wpz:  f32
+	uv_x: f32
+	uv_y: f32
+end
+
+export struct InstStandardLink
+	wnx:    f32
+	wny:    f32
+	wnz:    f32
+	wpx:    f32
+	wpy:    f32
+	wpz:    f32
+	tint_r: f32
+	tint_g: f32
+	tint_b: f32
+	tint_a: f32
+end
+
+export struct ShadowLink
+	depth: f32
+end
+
+export struct CullUniforms
+	total_items: u32
+	_pad0:       u32
+	_pad1:       u32
+	_pad2:       u32
+end
+
+export struct CullItem
+	cx:             f32
+	cy:             f32
+	cz:             f32
+	radius:         f32
+	index_count:    u32
+	instance_count: u32
+	first_index:    u32
+	vertex_offset:  u32
+	first_instance: u32
+	_pad0:          u32
+end
+
+export struct IndirectCmd
+	index_count:    u32
+	instance_count: u32
+	first_index:    u32
+	vertex_offset:  u32
+	first_instance: u32
+end
+
+export struct PostUniforms
+	texel_x:   f32
+	texel_y:   f32
+	threshold: f32
+	knee:      f32
+	exposure:  f32
+	gamma_inv: f32
+	_pad0:     f32
+	_pad1:     f32
+end
+
+export struct PostLink
+	uv: f32x2
+end
+
+// 4a. Textured PBR Vertex Shader (Exact 3x3 Cofactor Normal Transform + UV)
+export shader vertex standard_tex_vs
+	uniform u: TexDrawUniforms @ 0
+	input pos: f32x4 @ in_pos
+	input nrm: f32x3 @ in_col
+	input uv:  f32x4 @ in_uv
+	output clip: f32x4 @ clip_pos
+	output link: TexStandardLink @ varyings
+
+	// Forward UV and read normal before writing clip (Adreno alias-safe)
+	link.uv_x = uv.x
+	link.uv_y = uv.y
+
+	local p: f32x4
+	p.x = nrm.x
+	p.y = nrm.y
+	p.z = nrm.z
+
+	// Exact 3x3 cofactor of u.model upper-left 3x3 (sequential for minimal VGPRs)
+	clip.w = u.model[6] * u.model[9]
+	clip.x = fma(u.model[5], u.model[10], -clip.w)
+	clip.w = u.model[4] * u.model[10]
+	clip.y = fma(u.model[6], u.model[8], -clip.w)
+	clip.w = u.model[5] * u.model[8]
+	clip.z = fma(u.model[4], u.model[9], -clip.w)
+	clip.w = clip.x * p.x
+	clip.w = fma(clip.y, p.y, clip.w)
+	link.wnx = fma(clip.z, p.z, clip.w)
+
+	clip.w = u.model[1] * u.model[10]
+	clip.x = fma(u.model[2], u.model[9], -clip.w)
+	clip.w = u.model[2] * u.model[8]
+	clip.y = fma(u.model[0], u.model[10], -clip.w)
+	clip.w = u.model[0] * u.model[9]
+	clip.z = fma(u.model[1], u.model[8], -clip.w)
+	clip.w = clip.x * p.x
+	clip.w = fma(clip.y, p.y, clip.w)
+	link.wny = fma(clip.z, p.z, clip.w)
+
+	clip.w = u.model[2] * u.model[5]
+	clip.x = fma(u.model[1], u.model[6], -clip.w)
+	clip.w = u.model[0] * u.model[6]
+	clip.y = fma(u.model[2], u.model[4], -clip.w)
+	clip.w = u.model[1] * u.model[4]
+	clip.z = fma(u.model[0], u.model[5], -clip.w)
+	clip.w = clip.x * p.x
+	clip.w = fma(clip.y, p.y, clip.w)
+	link.wnz = fma(clip.z, p.z, clip.w)
+
+	p.x = pos.x
+	p.y = pos.y
+	p.z = pos.z
+	p.w = pos.w
+
+	// World-space position
+	clip.x = u.model[0] * p.x
+	clip.x = fma(u.model[1], p.y, clip.x)
+	clip.x = fma(u.model[2], p.z, clip.x)
+	clip.x = fma(u.model[3], p.w, clip.x)
+
+	clip.y = u.model[4] * p.x
+	clip.y = fma(u.model[5], p.y, clip.y)
+	clip.y = fma(u.model[6], p.z, clip.y)
+	clip.y = fma(u.model[7], p.w, clip.y)
+
+	clip.z = u.model[8] * p.x
+	clip.z = fma(u.model[9], p.y, clip.z)
+	clip.z = fma(u.model[10], p.z, clip.z)
+	clip.z = fma(u.model[11], p.w, clip.z)
+	link.wpx = clip.x
+	link.wpy = clip.y
+	link.wpz = clip.z
+
+	// Clip-space position = MVP * pos
+	clip.x = u.mvp[0] * p.x
+	clip.x = fma(u.mvp[1], p.y, clip.x)
+	clip.x = fma(u.mvp[2], p.z, clip.x)
+	clip.x = fma(u.mvp[3], p.w, clip.x)
+
+	clip.y = u.mvp[4] * p.x
+	clip.y = fma(u.mvp[5], p.y, clip.y)
+	clip.y = fma(u.mvp[6], p.z, clip.y)
+	clip.y = fma(u.mvp[7], p.w, clip.y)
+
+	clip.z = u.mvp[8] * p.x
+	clip.z = fma(u.mvp[9], p.y, clip.z)
+	clip.z = fma(u.mvp[10], p.z, clip.z)
+	clip.z = fma(u.mvp[11], p.w, clip.z)
+
+	clip.w = u.mvp[12] * p.x
+	clip.w = fma(u.mvp[13], p.y, clip.w)
+	clip.w = fma(u.mvp[14], p.z, clip.w)
+	clip.w = fma(u.mvp[15], p.w, clip.w)
+end
+
+// 4b. Textured PBR Fragment Shader (Albedo + MR + Cotangent Normal Map + Alpha Cutoff + Smooth Point Window + Fog)
+export shader fragment standard_tex_fs
+	uniform u: TexDrawUniforms @ 0
+	texture tex0: texture2d @ 0
+	texture tex1: texture2d @ 1
+	texture tex2: texture2d @ 2
+	mrt 0, rgba
+	input v: TexStandardLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// 1. Optional early alpha-cutoff discard (bit 4) before lighting
+	if (u.mat_flags & 16) ~= 0 then
+		out_col.w = u.base_color.w
+		if (u.mat_flags & 1) ~= 0 then
+			local sa0: f32x4 = sample2d(tex0, v.uv_x, v.uv_y)
+			out_col.w = out_col.w * sa0.w
+		end
+		if out_col.w < u.alpha_cutoff then
+			discard()
+		end
+	end
+
+	// 2. Normalized world normal + optional screen-space cotangent normal map (bit 2)
+	local nx: f32 = v.wnx
+	local ny: f32 = v.wny
+	local nz: f32 = v.wnz
+	out_col.a = nx * nx
+	out_col.a = fma(ny, ny, out_col.a)
+	out_col.a = fma(nz, nz, out_col.a)
+	out_col.a = max(out_col.a, 0.00001)
+	out_col.a = rsqrt(out_col.a)
+	nx = nx * out_col.a
+	ny = ny * out_col.a
+	nz = nz * out_col.a
+
+	if (u.mat_flags & 4) ~= 0 then
+		local sn: f32x4 = sample2d(tex2, v.uv_x, v.uv_y)
+		sn.x = fma(sn.x, 2.0, -1.0)
+		sn.y = fma(sn.y, 2.0, -1.0)
+		sn.z = fma(sn.z, 2.0, -1.0)
+		nx = nx * sn.z
+		ny = ny * sn.z
+		nz = nz * sn.z
+
+		out_col.x = ddx(v.uv_x)
+		out_col.y = ddx(v.uv_y)
+		out_col.z = ddy(v.uv_x)
+		out_col.w = ddy(v.uv_y)
+
+		// Tangent T = normalize(ddx(P)*du2y - ddy(P)*du1y)
+		sn.z = ddx(v.wpx) * out_col.w
+		sn.w = ddy(v.wpx) * out_col.y
+		local tx: f32 = sn.z - sn.w
+		sn.z = ddx(v.wpy) * out_col.w
+		sn.w = ddy(v.wpy) * out_col.y
+		local ty: f32 = sn.z - sn.w
+		sn.z = ddx(v.wpz) * out_col.w
+		sn.w = ddy(v.wpz) * out_col.y
+		local tz: f32 = sn.z - sn.w
+		sn.z = tx * tx
+		sn.z = fma(ty, ty, sn.z)
+		sn.z = fma(tz, tz, sn.z)
+		sn.z = max(sn.z, 0.00001)
+		sn.z = rsqrt(sn.z)
+		sn.z = sn.z * sn.x
+		nx = fma(tx, sn.z, nx)
+		ny = fma(ty, sn.z, ny)
+		nz = fma(tz, sn.z, nz)
+
+		// Bitangent B = normalize(ddy(P)*du1x - ddx(P)*du2x)
+		sn.z = ddy(v.wpx) * out_col.x
+		sn.w = ddx(v.wpx) * out_col.z
+		tx = sn.z - sn.w
+		sn.z = ddy(v.wpy) * out_col.x
+		sn.w = ddx(v.wpy) * out_col.z
+		ty = sn.z - sn.w
+		sn.z = ddy(v.wpz) * out_col.x
+		sn.w = ddx(v.wpz) * out_col.z
+		tz = sn.z - sn.w
+		sn.z = tx * tx
+		sn.z = fma(ty, ty, sn.z)
+		sn.z = fma(tz, tz, sn.z)
+		sn.z = max(sn.z, 0.00001)
+		sn.z = rsqrt(sn.z)
+		sn.z = sn.z * sn.y
+		nx = fma(tx, sn.z, nx)
+		ny = fma(ty, sn.z, ny)
+		nz = fma(tz, sn.z, nz)
+
+		sn.z = nx * nx
+		sn.z = fma(ny, ny, sn.z)
+		sn.z = fma(nz, nz, sn.z)
+		sn.z = max(sn.z, 0.00001)
+		sn.z = rsqrt(sn.z)
+		nx = nx * sn.z
+		ny = ny * sn.z
+		nz = nz * sn.z
+	end
+
+	// 3. Metallic-Roughness (bit 1: G=roughness, B=metallic)
+	local rough: f32 = u.emissive_rough.w
+	local metal: f32 = u.cam_pos_metal.w
+	if (u.mat_flags & 2) ~= 0 then
+		local smr: f32x4 = sample2d(tex1, v.uv_x, v.uv_y)
+		rough = rough * smr.y
+		metal = metal * smr.z
+	end
+	rough = max(rough, 0.08)
+	metal = saturate(metal)
+
+	// 4. View vector V = normalize(cam_pos - P) in out_col.xyz
+	out_col.x = u.cam_pos_metal.x - v.wpx
+	out_col.y = u.cam_pos_metal.y - v.wpy
+	out_col.z = u.cam_pos_metal.z - v.wpz
+	out_col.a = out_col.x * out_col.x
+	out_col.a = fma(out_col.y, out_col.y, out_col.a)
+	out_col.a = fma(out_col.z, out_col.z, out_col.a)
+	out_col.a = max(out_col.a, 0.00001)
+	out_col.a = rsqrt(out_col.a)
+	out_col.x = out_col.x * out_col.a
+	out_col.y = out_col.y * out_col.a
+	out_col.z = out_col.z * out_col.a
+
+	// Fresnel rim
+	local rim: f32 = nx * out_col.x
+	rim = fma(ny, out_col.y, rim)
+	rim = fma(nz, out_col.z, rim)
+	rim = max(rim, 0.0)
+	rim = 1.0 - rim
+	rim = rim * rim
+	rim = rim * 0.18
+
+	// Directional key light diffuse
+	local diff_k: f32 = nx * u.light_dir_int.x
+	diff_k = fma(ny, u.light_dir_int.y, diff_k)
+	diff_k = fma(nz, u.light_dir_int.z, diff_k)
+	diff_k = max(diff_k, 0.0)
+	diff_k = diff_k * u.light_dir_int.w
+
+	// Half-vector H = normalize(L + V)
+	out_col.x = out_col.x + u.light_dir_int.x
+	out_col.y = out_col.y + u.light_dir_int.y
+	out_col.z = out_col.z + u.light_dir_int.z
+	out_col.a = out_col.x * out_col.x
+	out_col.a = fma(out_col.y, out_col.y, out_col.a)
+	out_col.a = fma(out_col.z, out_col.z, out_col.a)
+	out_col.a = max(out_col.a, 0.00001)
+	out_col.a = rsqrt(out_col.a)
+
+	local spec: f32 = nx * out_col.x
+	spec = fma(ny, out_col.y, spec)
+	spec = fma(nz, out_col.z, spec)
+	spec = spec * out_col.a
+	spec = max(spec, 0.0)
+	spec = spec * spec
+	spec = spec * spec
+	spec = spec * spec
+	out_col.a = spec * spec
+	out_col.a = out_col.a * out_col.a
+	out_col.y = 1.0 - rough
+	spec = spec * rough
+	spec = fma(out_col.y, out_col.a, spec)
+	out_col.y = 1.35 - rough
+	spec = spec * out_col.y
+	spec = spec * diff_k
+
+	// Scale diffuse by (1 - 0.72 * metallic)
+	out_col.x = fma(metal, -0.72, 1.0)
+	diff_k = diff_k * out_col.x
+
+	// 5. Point light with smooth distance attenuation window (pt_inv_range2)
+	if u.pt_pos_int.w > 0.0 then
+		out_col.x = u.pt_pos_int.x - v.wpx
+		out_col.y = u.pt_pos_int.y - v.wpy
+		out_col.z = u.pt_pos_int.z - v.wpz
+		out_col.a = out_col.x * out_col.x
+		out_col.a = fma(out_col.y, out_col.y, out_col.a)
+		out_col.a = fma(out_col.z, out_col.z, out_col.a)
+		out_col.x = nx * out_col.x
+		out_col.x = fma(ny, out_col.y, out_col.x)
+		out_col.x = fma(nz, out_col.z, out_col.x)
+		out_col.y = max(out_col.a, 0.00001)
+		out_col.y = rsqrt(out_col.y)
+		out_col.x = out_col.x * out_col.y
+		out_col.x = max(out_col.x, 0.0)
+		out_col.y = fma(out_col.a, 0.12, 1.0)
+		out_col.y = rcp(out_col.y)
+		out_col.y = out_col.y * u.pt_pos_int.w
+		if u.pt_inv_range2 > 0.0 then
+			out_col.z = fma(-out_col.a, u.pt_inv_range2, 1.0)
+			out_col.z = saturate(out_col.z)
+			out_col.y = out_col.y * out_col.z
+			out_col.y = out_col.y * out_col.z
+		end
+		out_col.a = out_col.x * out_col.y
+		out_col.y = fma(metal, -0.72, 1.0)
+		out_col.a = out_col.a * out_col.y
+		out_col.x = u.pt_col_pad.x * out_col.a
+		out_col.y = u.pt_col_pad.y * out_col.a
+		out_col.z = u.pt_col_pad.z * out_col.a
+	else
+		out_col.x = 0.0
+		out_col.y = 0.0
+		out_col.z = 0.0
+	end
+
+	// 6. Hemisphere sky lift + ambient (nx/ny/nz dead after this, reused for albedo RGB!)
+	nx = max(ny, 0.0)
+	nx = fma(nx, 0.14, u.light_col_amb.w)
+	out_col.x = out_col.x + nx
+	out_col.y = out_col.y + nx
+	out_col.z = out_col.z + nx
+
+	// 7. Sample albedo (bit 0) into dead nx/ny/nz/rough (0 extra f32x4 regs!)
+	nx = u.base_color.x
+	ny = u.base_color.y
+	nz = u.base_color.z
+	rough = u.base_color.w
+	if (u.mat_flags & 1) ~= 0 then
+		local sa1: f32x4 = sample2d(tex0, v.uv_x, v.uv_y)
+		nx = nx * sa1.x
+		ny = ny * sa1.y
+		nz = nz * sa1.z
+		rough = rough * sa1.w
+	end
+
+	// Red channel (f0_base = fma(metal, -0.08, 0.08) computed inline in out_col.a)
+	out_col.a = fma(metal, -0.08, 0.08)
+	out_col.a = fma(nx, metal, out_col.a)
+	out_col.x = fma(u.light_col_amb.x, diff_k, out_col.x)
+	out_col.x = out_col.x * nx
+	out_col.x = fma(out_col.a, rim, out_col.x)
+	out_col.a = out_col.a * spec
+	out_col.x = fma(out_col.a, u.light_col_amb.x, out_col.x)
+	out_col.x = out_col.x + u.emissive_rough.x
+
+	// Green channel
+	out_col.a = fma(metal, -0.08, 0.08)
+	out_col.a = fma(ny, metal, out_col.a)
+	out_col.y = fma(u.light_col_amb.y, diff_k, out_col.y)
+	out_col.y = out_col.y * ny
+	out_col.y = fma(out_col.a, rim, out_col.y)
+	out_col.a = out_col.a * spec
+	out_col.y = fma(out_col.a, u.light_col_amb.y, out_col.y)
+	out_col.y = out_col.y + u.emissive_rough.y
+
+	// Blue channel
+	out_col.a = fma(metal, -0.08, 0.08)
+	out_col.a = fma(nz, metal, out_col.a)
+	out_col.z = fma(u.light_col_amb.z, diff_k, out_col.z)
+	out_col.z = out_col.z * nz
+	out_col.z = fma(out_col.a, rim, out_col.z)
+	out_col.a = out_col.a * spec
+	out_col.z = fma(out_col.a, u.light_col_amb.z, out_col.z)
+	out_col.z = out_col.z + u.emissive_rough.z
+
+	// Interleaved Reinhard tonemap
+	nx = out_col.x + 1.0
+	ny = out_col.y + 1.0
+	nz = out_col.z + 1.0
+	nx = rcp(nx)
+	ny = rcp(ny)
+	nz = rcp(nz)
+	out_col.x = out_col.x * nx
+	out_col.y = out_col.y * ny
+	out_col.z = out_col.z * nz
+
+	// 8. Optional linear/exp distance fog
+	local fm: u32 = u.fog_packed >> 24
+	if fm ~= 0 then
+		nx = v.wpx - u.cam_pos_metal.x
+		ny = v.wpy - u.cam_pos_metal.y
+		nz = v.wpz - u.cam_pos_metal.z
+		out_col.a = nx * nx
+		out_col.a = fma(ny, ny, out_col.a)
+		out_col.a = fma(nz, nz, out_col.a)
+		out_col.a = sqrt(out_col.a)
+		out_col.a = out_col.a - u.pt_col_pad.w
+		out_col.a = max(out_col.a, 0.0)
+		out_col.a = out_col.a * u.fog_inv_range
+		if fm == 1 then
+			out_col.a = saturate(out_col.a)
+		else
+			out_col.a = out_col.a * -1.442695
+			out_col.a = exp2(out_col.a)
+			out_col.a = 1.0 - out_col.a
+			out_col.a = saturate(out_col.a)
+		end
+		fm = (u.fog_packed >> 16) & 255
+		nx = (fm as f32) * 0.0039215686
+		out_col.x = mix(out_col.x, nx, out_col.a)
+		fm = (u.fog_packed >> 8) & 255
+		nx = (fm as f32) * 0.0039215686
+		out_col.y = mix(out_col.y, nx, out_col.a)
+		fm = u.fog_packed & 255
+		nx = (fm as f32) * 0.0039215686
+		out_col.z = mix(out_col.z, nx, out_col.a)
+	end
+
+	out_col.a = rough
+end
+
+// 4c. Hardware-Instanced Vertex Shader (instance_id -> RGBA32F tex0 3x4 affine + RGBA tint)
+export shader vertex standard_inst_vs
+	uniform u: InstUniforms @ 0
+	texture tex0: texture2d @ 0
+	input pos: f32x4 @ in_pos
+	input nrm: f32x3 @ in_col
+	input iid: u32 @ instance_id
+	output clip: f32x4 @ clip_pos
+	output link: InstStandardLink @ varyings
+
+	// Compute tex0 U coordinate from instance_id
+	local tu: f32 = iid as f32
+	tu = tu + 0.5
+	tu = tu * u.inv_tex_w
+
+	// Row 3 (v = 0.875): per-instance RGBA tint (fresh local per sample2d -> 0 temp copies!)
+	local rt: f32x4 = sample2d(tex0, tu, 0.875)
+	link.tint_r = rt.x
+	link.tint_g = rt.y
+	link.tint_b = rt.z
+	link.tint_a = rt.w
+
+	// Row 0 (v = 0.125) -> wpx; Row 1 (v = 0.375) -> wpy & cof_row2 -> link.wnz
+	local r0: f32x4 = sample2d(tex0, tu, 0.125)
+	clip.w = r0.x * pos.x
+	clip.w = fma(r0.y, pos.y, clip.w)
+	clip.w = fma(r0.z, pos.z, clip.w)
+	link.wpx = fma(r0.w, pos.w, clip.w)
+
+	local r1: f32x4 = sample2d(tex0, tu, 0.375)
+	clip.w = r1.x * pos.x
+	clip.w = fma(r1.y, pos.y, clip.w)
+	clip.w = fma(r1.z, pos.z, clip.w)
+	link.wpy = fma(r1.w, pos.w, clip.w)
+
+	clip.w = r0.z * r1.y
+	clip.x = fma(r0.y, r1.z, -clip.w)
+	clip.w = r0.x * r1.z
+	clip.y = fma(r0.z, r1.x, -clip.w)
+	clip.w = r0.y * r1.x
+	clip.z = fma(r0.x, r1.y, -clip.w)
+	clip.w = clip.x * nrm.x
+	clip.w = fma(clip.y, nrm.y, clip.w)
+	link.wnz = fma(clip.z, nrm.z, clip.w)
+
+	// Row 2 (v = 0.625) -> wpz & cof_row0 = cross(r1, r2) -> link.wnx (r0 now dead!)
+	local r2: f32x4 = sample2d(tex0, tu, 0.625)
+	clip.w = r2.x * pos.x
+	clip.w = fma(r2.y, pos.y, clip.w)
+	clip.w = fma(r2.z, pos.z, clip.w)
+	link.wpz = fma(r2.w, pos.w, clip.w)
+
+	clip.w = r1.z * r2.y
+	clip.x = fma(r1.y, r2.z, -clip.w)
+	clip.w = r1.x * r2.z
+	clip.y = fma(r1.z, r2.x, -clip.w)
+	clip.w = r1.y * r2.x
+	clip.z = fma(r1.x, r2.y, -clip.w)
+	clip.w = clip.x * nrm.x
+	clip.w = fma(clip.y, nrm.y, clip.w)
+	link.wnx = fma(clip.z, nrm.z, clip.w)
+
+	// Re-sample row 0 (r1 now dead!) -> cof_row1 = cross(r2, r0b) -> link.wny (max 2 rows live!)
+	local r0b: f32x4 = sample2d(tex0, tu, 0.125)
+	clip.w = r2.z * r0b.y
+	clip.x = fma(r2.y, r0b.z, -clip.w)
+	clip.w = r2.x * r0b.z
+	clip.y = fma(r2.z, r0b.x, -clip.w)
+	clip.w = r2.y * r0b.x
+	clip.z = fma(r2.x, r0b.y, -clip.w)
+	clip.w = clip.x * nrm.x
+	clip.w = fma(clip.y, nrm.y, clip.w)
+	link.wny = fma(clip.z, nrm.z, clip.w)
+
+	// Clip-space position = VP * (wpx, wpy, wpz, 1.0)
+	clip.x = u.mvp[0] * link.wpx
+	clip.x = fma(u.mvp[1], link.wpy, clip.x)
+	clip.x = fma(u.mvp[2], link.wpz, clip.x)
+	clip.x = clip.x + u.mvp[3]
+
+	clip.y = u.mvp[4] * link.wpx
+	clip.y = fma(u.mvp[5], link.wpy, clip.y)
+	clip.y = fma(u.mvp[6], link.wpz, clip.y)
+	clip.y = clip.y + u.mvp[7]
+
+	clip.z = u.mvp[8] * link.wpx
+	clip.z = fma(u.mvp[9], link.wpy, clip.z)
+	clip.z = fma(u.mvp[10], link.wpz, clip.z)
+	clip.z = clip.z + u.mvp[11]
+
+	clip.w = u.mvp[12] * link.wpx
+	clip.w = fma(u.mvp[13], link.wpy, clip.w)
+	clip.w = fma(u.mvp[14], link.wpz, clip.w)
+	clip.w = clip.w + u.mvp[15]
+end
+
+// 4d. Uncapped N-Light Forward PBR + Optional 4-Tap PCF Shadow Lookup
+export shader fragment standard_multilight_fs
+	uniform u: TexDrawUniforms @ 0
+	texture tex0: texture2d @ 0
+	texture tex1: texture2d @ 1
+	mrt 0, rgba
+	input v: StandardLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// Unit normal inverse length & shadow factor
+	local n_inv: f32 = v.wnx * v.wnx
+	n_inv = fma(v.wny, v.wny, n_inv)
+	n_inv = fma(v.wnz, v.wnz, n_inv)
+	n_inv = max(n_inv, 0.00001)
+	n_inv = rsqrt(n_inv)
+	local sh: f32 = 1.0
+
+	// Optional 4-tap PCF shadow lookup from tex1 (R32F linear shadow map) when (mat_flags & 64) != 0
+	if (u.mat_flags & 64) ~= 0 then
+		out_col.x = v.wpx - u.pt_pos_int.x
+		out_col.x = fma(out_col.x, u.pt_pos_int.w, 0.5)
+		out_col.y = v.wpz - u.pt_pos_int.z
+		out_col.y = fma(out_col.y, u.pt_pos_int.w, 0.5)
+		out_col.z = u.pt_pos_int.y - v.wpy
+		out_col.z = fma(out_col.z, u.pt_pos_int.w, 0.5)
+		out_col.z = out_col.z - u.pt_col_pad.x
+		out_col.w = u.pt_col_pad.y
+		if out_col.w <= 0.0 then out_col.w = 0.0009765625 end
+		sh = 0.0
+		local s0: f32x4 = sample2d(tex1, out_col.x - out_col.w, out_col.y - out_col.w)
+		if s0.x >= out_col.z then sh = sh + 0.25 end
+		local s1: f32x4 = sample2d(tex1, out_col.x + out_col.w, out_col.y - out_col.w)
+		if s1.x >= out_col.z then sh = sh + 0.25 end
+		local s2: f32x4 = sample2d(tex1, out_col.x - out_col.w, out_col.y + out_col.w)
+		if s2.x >= out_col.z then sh = sh + 0.25 end
+		local s3: f32x4 = sample2d(tex1, out_col.x + out_col.w, out_col.y + out_col.w)
+		if s3.x >= out_col.z then sh = sh + 0.25 end
+	end
+
+	// Accumulate irradiance directly in out_col.rgb
+	out_col.x = 0.0
+	out_col.y = 0.0
+	out_col.z = 0.0
+	out_col.w = 1.0
+
+	local lcnt: u32 = (u.extra0 >> 8) & 4095
+	if lcnt > 0 then
+		local inv_w: f32 = u.model_pad
+		if inv_w <= 0.0 then
+			inv_w = lcnt as f32
+			inv_w = rcp(inv_w)
+		end
+		local i: u32 = 0
+		while i < lcnt do
+			local lu: f32 = i as f32
+			lu = lu + 0.5
+			lu = lu * inv_w
+			local r0: f32x4 = sample2d(tex0, lu, 0.25)
+			out_col.w = 0.0
+			if r0.w <= 0.0 then
+				// Directional light
+				r0.w = r0.x * r0.x
+				r0.w = fma(r0.y, r0.y, r0.w)
+				r0.w = fma(r0.z, r0.z, r0.w)
+				r0.w = max(r0.w, 0.00001)
+				r0.w = rsqrt(r0.w)
+				out_col.w = v.wnx * r0.x
+				out_col.w = fma(v.wny, r0.y, out_col.w)
+				out_col.w = fma(v.wnz, r0.z, out_col.w)
+				out_col.w = out_col.w * n_inv
+				out_col.w = out_col.w * r0.w
+				out_col.w = max(out_col.w, 0.0)
+				out_col.w = out_col.w * sh
+			else
+				// Point / spot light with smooth range window
+				r0.x = r0.x - v.wpx
+				r0.y = r0.y - v.wpy
+				r0.z = r0.z - v.wpz
+				out_col.w = r0.x * r0.x
+				out_col.w = fma(r0.y, r0.y, out_col.w)
+				out_col.w = fma(r0.z, r0.z, out_col.w)
+				r0.x = v.wnx * r0.x
+				r0.x = fma(v.wny, r0.y, r0.x)
+				r0.x = fma(v.wnz, r0.z, r0.x)
+				r0.x = r0.x * n_inv
+				r0.y = max(out_col.w, 0.00001)
+				r0.y = rsqrt(r0.y)
+				r0.x = r0.x * r0.y
+				r0.x = max(r0.x, 0.0)
+				r0.z = fma(-out_col.w, r0.w, 1.0)
+				r0.z = saturate(r0.z)
+				r0.z = r0.z * r0.z
+				out_col.w = fma(out_col.w, 0.12, 1.0)
+				out_col.w = rcp(out_col.w)
+				out_col.w = out_col.w * r0.z
+				out_col.w = out_col.w * r0.x
+			end
+			if out_col.w > 0.0 then
+				local r1: f32x4 = sample2d(tex0, lu, 0.75)
+				out_col.x = fma(r1.x, out_col.w, out_col.x)
+				out_col.y = fma(r1.y, out_col.w, out_col.y)
+				out_col.z = fma(r1.z, out_col.w, out_col.z)
+			end
+			i = i + 1
+		end
+	end
+
+	// Hemisphere sky lift + ambient + albedo + emissive + Reinhard tonemap
+	sh = v.wny * n_inv
+	sh = max(sh, 0.0)
+	sh = fma(sh, 0.14, u.light_col_amb.w)
+	out_col.x = out_col.x + sh
+	out_col.y = out_col.y + sh
+	out_col.z = out_col.z + sh
+	out_col.x = fma(out_col.x, u.base_color.x, u.emissive_rough.x)
+	out_col.y = fma(out_col.y, u.base_color.y, u.emissive_rough.y)
+	out_col.z = fma(out_col.z, u.base_color.z, u.emissive_rough.z)
+
+	sh = out_col.x + 1.0
+	sh = rcp(sh)
+	out_col.x = out_col.x * sh
+	sh = out_col.y + 1.0
+	sh = rcp(sh)
+	out_col.y = out_col.y * sh
+	sh = out_col.z + 1.0
+	sh = rcp(sh)
+	out_col.z = out_col.z * sh
+	out_col.a = u.base_color.a
+end
+
+// 4e. Linear Shadow-Map Depth Shaders (Universal R32F/RGBA32F MRT0, <= 24 VGPRs)
+export shader vertex shadow_depth_vs
+	uniform u: DrawUniforms @ 0
+	input pos: f32x4 @ in_pos
+	output clip: f32x4 @ clip_pos
+	output link: ShadowLink @ varyings
+
+	local p: f32x4 = pos
+	clip.x = u.mvp[0] * p.x
+	clip.x = fma(u.mvp[1], p.y, clip.x)
+	clip.x = fma(u.mvp[2], p.z, clip.x)
+	clip.x = fma(u.mvp[3], p.w, clip.x)
+
+	clip.y = u.mvp[4] * p.x
+	clip.y = fma(u.mvp[5], p.y, clip.y)
+	clip.y = fma(u.mvp[6], p.z, clip.y)
+	clip.y = fma(u.mvp[7], p.w, clip.y)
+
+	clip.z = u.mvp[8] * p.x
+	clip.z = fma(u.mvp[9], p.y, clip.z)
+	clip.z = fma(u.mvp[10], p.z, clip.z)
+	clip.z = fma(u.mvp[11], p.w, clip.z)
+
+	clip.w = u.mvp[12] * p.x
+	clip.w = fma(u.mvp[13], p.y, clip.w)
+	clip.w = fma(u.mvp[14], p.z, clip.w)
+	clip.w = fma(u.mvp[15], p.w, clip.w)
+
+	p.x = abs(clip.w)
+	p.x = max(p.x, 0.00001)
+	p.x = rcp(p.x)
+	link.depth = clip.z * p.x
+end
+
+export shader fragment shadow_depth_fs
+	mrt 0, rgba32f
+	input v: ShadowLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	out_col.x = v.depth
+	out_col.y = 0.0
+	out_col.z = 0.0
+	out_col.w = 1.0
+end
+
+// 4f. GPU Frustum Cull + Indirect Draw Compaction Compute Shader (<= 24 VGPRs)
+export shader compute cull_cs, local=(64, 1, 1)
+	uniform u: CullUniforms @ 0
+	buffer readonly items: [CullItem] @ 0
+	buffer writeonly out_cmds: [u32] @ 1
+	buffer count_buf: [u32] @ 2
+	buffer readonly planes: [f32] @ 3
+
+	local gid: u32 = global_id.x
+	if gid < u.total_items then
+		local cx: f32 = items[gid].cx
+		local cy: f32 = items[gid].cy
+		local cz: f32 = items[gid].cz
+		local rad: f32 = items[gid].radius
+
+		local min_d: f32 = 1.0
+		local pi: u32 = 0
+		while pi < 6 do
+			local po: u32 = pi << 2
+			local d: f32 = planes[po + 0] * cx
+			d = fma(planes[po + 1], cy, d)
+			d = fma(planes[po + 2], cz, d)
+			d = d + planes[po + 3]
+			d = d + rad
+			min_d = min(min_d, d)
+			pi = pi + 1
+		end
+
+		if min_d >= 0.0 then
+			local dst: u32 = atomic_add32(count_buf, 0, 1)
+			local base: u32 = dst * 5
+			out_cmds[base + 0] = items[gid].index_count
+			out_cmds[base + 1] = items[gid].instance_count
+			out_cmds[base + 2] = items[gid].first_index
+			out_cmds[base + 3] = items[gid].vertex_offset
+			out_cmds[base + 4] = items[gid].first_instance
+		end
+	end
+end
+
+// 4g. Fullscreen Post-Processing Suite (ALL <= 24 VGPRs on RDNA2/3!)
+export shader vertex post_vs
+	input pos: f32x4 @ in_pos
+	output clip: f32x4 @ clip_pos
+	output link: PostLink @ varyings
+
+	local px: f32 = pos.x
+	local py: f32 = pos.y
+	link.uv = f32x2(fma(px, 0.5, 0.5), fma(py, -0.5, 0.5))
+	clip.x = px
+	clip.y = py
+	clip.z = 0.0
+	clip.w = 1.0
+end
+
+export shader fragment post_bright_fs
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local c: f32x4 = sample2d(tex0, v.uv)
+	out_col.x = max(c.y, c.z)
+	out_col.x = max(c.x, out_col.x)
+	out_col.y = max(u.knee, 0.0001)
+	out_col.z = out_col.x - u.threshold
+	out_col.w = out_col.z + out_col.y
+	c.w = out_col.y + out_col.y
+	out_col.w = clamp(out_col.w, 0.0, c.w)
+	out_col.w = out_col.w * out_col.w
+	c.w = out_col.y * 4.0
+	c.w = rcp(c.w)
+	out_col.w = out_col.w * c.w
+	out_col.z = max(out_col.w, out_col.z)
+	out_col.x = max(out_col.x, 0.00001)
+	out_col.x = rcp(out_col.x)
+	out_col.w = out_col.z * out_col.x
+	out_col.x = c.x * out_col.w
+	out_col.y = c.y * out_col.w
+	out_col.z = c.z * out_col.w
+	out_col.w = 1.0
+end
+
+export shader fragment post_blur_fs
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local dx: f32 = max(u.threshold, 1.0)
+	local dy: f32 = u.texel_y * dx
+	dx = u.texel_x * dx
+
+	local t0: f32x4 = sample2d(tex0, v.uv.x, v.uv.y)
+	out_col.x = t0.x * 4.0
+	out_col.y = t0.y * 4.0
+	out_col.z = t0.z * 4.0
+
+	local t1: f32x4 = sample2d(tex0, v.uv.x - dx, v.uv.y - dy)
+	out_col.x = out_col.x + t1.x
+	out_col.y = out_col.y + t1.y
+	out_col.z = out_col.z + t1.z
+
+	local t2: f32x4 = sample2d(tex0, v.uv.x + dx, v.uv.y - dy)
+	out_col.x = out_col.x + t2.x
+	out_col.y = out_col.y + t2.y
+	out_col.z = out_col.z + t2.z
+
+	local t3: f32x4 = sample2d(tex0, v.uv.x - dx, v.uv.y + dy)
+	out_col.x = out_col.x + t3.x
+	out_col.y = out_col.y + t3.y
+	out_col.z = out_col.z + t3.z
+
+	local t4: f32x4 = sample2d(tex0, v.uv.x + dx, v.uv.y + dy)
+	out_col.x = out_col.x + t4.x
+	out_col.y = out_col.y + t4.y
+	out_col.z = out_col.z + t4.z
+
+	out_col.x = out_col.x * 0.125
+	out_col.y = out_col.y * 0.125
+	out_col.z = out_col.z * 0.125
+	out_col.w = 1.0
+end
+
+export shader fragment post_aces_fs
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	texture tex1: texture2d @ 1
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local t: f32x4 = sample2d(tex0, v.uv)
+	out_col.x = t.x
+	out_col.y = t.y
+	out_col.z = t.z
+
+	t = sample2d(tex1, v.uv)
+	out_col.x = fma(t.x, u.knee, out_col.x)
+	out_col.y = fma(t.y, u.knee, out_col.y)
+	out_col.z = fma(t.z, u.knee, out_col.z)
+
+	t.w = u.exposure
+	if t.w <= 0.0 then t.w = 1.0 end
+	out_col.x = out_col.x * t.w
+	out_col.y = out_col.y * t.w
+	out_col.z = out_col.z * t.w
+
+	t.w = u.gamma_inv
+	if t.w <= 0.0 then t.w = 0.45454545 end
+
+	// Narkowicz ACES Filmic tonemap + sRGB gamma encode per channel
+	t.x = fma(out_col.x, 2.51, 0.03)
+	t.x = out_col.x * t.x
+	t.y = fma(out_col.x, 2.43, 0.59)
+	t.y = fma(out_col.x, t.y, 0.14)
+	t.y = rcp(t.y)
+	out_col.x = saturate(t.x * t.y)
+	out_col.x = max(out_col.x, 0.00001)
+	out_col.x = log2(out_col.x)
+	out_col.x = exp2(out_col.x * t.w)
+
+	t.x = fma(out_col.y, 2.51, 0.03)
+	t.x = out_col.y * t.x
+	t.y = fma(out_col.y, 2.43, 0.59)
+	t.y = fma(out_col.y, t.y, 0.14)
+	t.y = rcp(t.y)
+	out_col.y = saturate(t.x * t.y)
+	out_col.y = max(out_col.y, 0.00001)
+	out_col.y = log2(out_col.y)
+	out_col.y = exp2(out_col.y * t.w)
+
+	t.x = fma(out_col.z, 2.51, 0.03)
+	t.x = out_col.z * t.x
+	t.y = fma(out_col.z, 2.43, 0.59)
+	t.y = fma(out_col.z, t.y, 0.14)
+	t.y = rcp(t.y)
+	out_col.z = saturate(t.x * t.y)
+	out_col.z = max(out_col.z, 0.00001)
+	out_col.z = log2(out_col.z)
+	out_col.z = exp2(out_col.z * t.w)
+
+	out_col.w = 1.0
+end
