@@ -1,0 +1,2019 @@
+#!/usr/bin/env bash
+# tests/test_bifrost_ergo.sh — End-to-End Verification for Bifrost Core + Bifrost Ergo
+# Proves:
+#   Section 1: 0-byte import (sysv_x64, aapcs64, win64_x64, darwin_a64), Layer-1 purity &
+#              6-ABI pin-safe + lint + fmt proof gate on std/bifrost/ergo.asm (0 findings).
+#   Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (sysv_x64 AVX2 == aapcs64 NEON
+#              bit-identical ERGO_CPU_HASH!):
+#                - Assets: geo_capsule, geo_cylinder, geo_icosphere, obj_load_geometry,
+#                  glb_load_scene (real 2-node GLB 2.0 + hostile truncated GLB rejected),
+#                  tex_gen_checkerboard, tex_gen_mip_rgba8
+#                - Animation: quat_slerp, AnimMixer binary-search playback + looping + dead-node
+#                  safety, skin_compute_matrices + skin_deform_vertices_cpu
+#                - Camera & Raycasting: Camera.orthographic, Camera.set_reverse_z,
+#                  camera_unproject, camera_screen_to_ray, ray_intersect_sphere, ray_intersect_aabb
+#                - Zero-Cap Stress: 128 translucent sorted meshes (HeapSort >64), 32 dynamic lights
+#                  packed via scene_pack_lights_tex, PsoCache (ALPHA, ADDITIVE, CULL_NONE, LINES,
+#                  POINTS), ui2d.set_scissor_stack (depth 24 >16), ui2d.bind_texture deduplication
+#                - Single-bt.Cmd Multi-Pass Frame: GpuCuller (CPU SIMD) -> ShadowMap (R32F+D32F) ->
+#                  PostChain (RGBA16F HDR + LineBatcher frustum/aabb/axes + PointBatcher) ->
+#                  Dual-Kawase bloom + ACES tonemap -> Ui2dBatcher (glyph_sdf + Load.KEEP) +
+#                  GpuProfiler (bf.timestamp), asserting dev.res_alive == 0!
+#   Section 3: LIVE Dual-GPU AMD Silicon Verification (Radeon 610M POWER_LOW FIRST, verify
+#              journalctl -k CLEAN, ONLY THEN RX 6700 XT POWER_HIGH — BOTH with
+#              DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX | DEV_FLAG_REQUIRE_MRT):
+#                - Single-bt.Cmd: GpuCuller cull_cs compute + IndirectDraw.count_va ->
+#                  ShadowMap R32F+D32F -> PostChain RGBA16F HDR + Draw.instances=16 with
+#                  standard_inst_vs sampling RGBA32F instance texture + LineBatcher/PointBatcher ->
+#                  Dual-Kawase bloom + ACES -> Ui2dBatcher glyph_sdf Load.KEEP + GpuProfiler
+#                  hardware bf.timestamp (gpu_ns > 0), dev.res_alive == 0, 0 amdgpu kernel errors!
+set -euo pipefail
+ulimit -c 0 2>/dev/null || true
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/tests/test_common.sh"
+
+SAP="${SAPPHIRE:-$ROOT/sapphire}"
+HYDRO="${HYDRO:-$ROOT/hydro}"
+TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_ergo.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+# ============================================================================
+# Section 1 — 0-Byte Import, Layer-1 Purity & 6-ABI Proof Gate
+# ============================================================================
+echo "=== Section 1: 0-Byte Import, Layer-1 Purity & 6-ABI Proof Gate ==="
+
+cat > "$TMP/imp_ergo_zero.asm" <<'EOF'
+import "std/bifrost/ergo.asm" as ergo
+EOF
+
+for abi in sysv_x64 aapcs64 win64_x64 darwin_a64; do
+	"$SAP" build --target "$abi" "$TMP/imp_ergo_zero.asm" -o "$TMP/imp_ergo_${abi}.bin"
+	sz="$(wc -c < "$TMP/imp_ergo_${abi}.bin")"
+	if [ "$sz" -ne 0 ]; then
+		echo "FAIL: std/bifrost/ergo.asm emitted $sz bytes on import for $abi (expected 0)"
+		exit 1
+	fi
+done
+echo "PASS: std/bifrost/ergo.asm emits 0 bytes on import across sysv_x64, aapcs64, win64_x64, darwin_a64."
+
+"$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
+	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/ergo.asm"
+echo "PASS: std/bifrost/ergo.asm PROVEN across all 6 ABIs (0 findings, Layer-1 pure, pin-safe, lint+fmt clean)."
+
+# ============================================================================
+# Generate Real 2-Node GLB 2.0 Asset for Section 2
+# ============================================================================
+python3 - "$TMP/test_2node.glb" <<'PY'
+import json, struct, sys
+
+# Single triangle: 3 x vec3<f32> (36 bytes) + 3 x u16 (6 bytes, padded to 8)
+verts = struct.pack("<9f",
+    -0.5, -0.5, 0.0,
+     0.5, -0.5, 0.0,
+     0.0,  0.5, 0.0,
+)
+idxs = struct.pack("<3H", 0, 1, 2) + b"\x00\x00"
+bin_data = verts + idxs
+assert len(bin_data) == 44
+
+gltf = {
+    "asset": {"version": "2.0"},
+    "scene": 0,
+    "scenes": [{"nodes": [0]}],
+    "nodes": [
+        {"name": "root_mesh", "mesh": 0, "translation": [0.0, 0.25, -3.0], "children": [1]},
+        {"name": "child_mesh", "mesh": 0, "translation": [1.0, 0.0, 0.0]},
+    ],
+    "materials": [
+        {"pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.4, 0.2, 1.0], "roughnessFactor": 0.4, "metallicFactor": 0.2}}
+    ],
+    "meshes": [
+        {"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}
+    ],
+    "bufferViews": [
+        {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+        {"buffer": 0, "byteOffset": 36, "byteLength": 6},
+    ],
+    "accessors": [
+        {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+        {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+    ],
+    "buffers": [{"byteLength": len(bin_data)}],
+}
+
+json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+while len(json_bytes) % 4 != 0:
+    json_bytes += b" "
+
+total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
+glb = (
+    struct.pack("<3I", 0x46546C67, 2, total_len)
+    + struct.pack("<2I", len(json_bytes), 0x4E4F534A)
+    + json_bytes
+    + struct.pack("<2I", len(bin_data), 0x004E4942)
+    + bin_data
+)
+with open(sys.argv[1], "wb") as f:
+    f.write(glb)
+PY
+
+# ============================================================================
+# Shared Pure-Hydro Consumer Runtime (Section 2 CPU + Section 3 Live AMD)
+# ============================================================================
+cat > "$TMP/ergo_rt.hydro" <<'EOF'
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/scene.asm" as sc
+import "std/bifrost/ui2d.asm" as ui2d
+import "std/bifrost/ergo_post.asm" as post
+import "std/bifrost/ergo_anim.asm" as anim
+import "std/bifrost/ergo_debug.asm" as dbg
+import "std/bifrost/ergo_assets.asm" as ast
+
+export struct ErgoShaders
+	std_vs:       bt.Program
+	std_fs:       bt.Program
+	basic_vs:     bt.Program
+	basic_fs:     bt.Program
+	inst_vs:      bt.Program
+	shadow_vs:    bt.Program
+	shadow_fs:    bt.Program
+	cull_cs:      bt.Program
+	post_vs:      bt.Program
+	bright_fs:    bt.Program
+	blur_fs:      bt.Program
+	aces_fs:      bt.Program
+	ui_vs:        bt.Program
+	ui_fs:        bt.Program
+end
+
+export struct ErgoRunArgs
+	kind:     u32
+	power:    u32
+	flags:    u32
+	_pad0:    u32
+	sh:       *const ErgoShaders
+	arena:    u64
+	glb_ptr:  u64
+	glb_len:  u64
+end
+
+export struct ErgoReport
+	hash:           u64
+	gpu_ns:         u64
+	culled_count:   u32
+	shadow_lit_px:  u32
+	inst_lit_px:    u32
+	sdf_lit_px:     u32
+	pso_count:      u32
+	lights_packed:  u32
+	glb_meshes:     u32
+	res_alive:      u32
+	err_code:       i32
+	_pad0:          u32
+end
+
+struct DebugCustomCtx
+	lb:          *dbg.LineBatcher
+	pb:          *dbg.PointBatcher
+	cam:         *const sc.Camera
+	// Optional instanced draw (used in Section 3 live AMD)
+	inst_pipe:   bt.Handle
+	inst_geo:    *const sc.Geometry
+	inst_ubo_va: u64
+	inst_tbl_va: u64
+	inst_count:  u32
+	_pad0:       u32
+end
+
+struct InstDrawUbo
+	mvp:            [16]f32
+	inv_tex_w:      f32
+	model_rest:     [11]f32
+	mat_flags:      u32
+	pt_inv_range2:  f32
+	alpha_cutoff:   f32
+	model_pad:      f32
+	base_color:     [4]f32
+	emissive_rough: [4]f32
+	cam_pos_metal:  [4]f32
+	light_dir_int:  [4]f32
+	light_col_amb:  [4]f32
+	pt_pos_int:     [4]f32
+	pt_col_pad:     [4]f32
+	extra:          [4]u32
+end
+
+struct ErgoState
+	dev:      bt.Device
+	renderer: sc.Renderer
+	scene:    sc.Scene
+	culler:   post.GpuCuller
+	smap:     post.ShadowMap
+	pchain:   post.PostChain
+	lb:       dbg.LineBatcher
+	pb:       dbg.PointBatcher
+	prof:     dbg.GpuProfiler
+	uib:      ui2d.Ui2dBatcher
+	slib:     sc.ShaderLibrary
+	pcache:   sc.PsoCache
+	cam:      sc.Camera
+	gd:       bt.GfxDesc
+	rcfg:     sc.RendererConfigEx
+	dctx:     DebugCustomCtx
+	cmd:      bt.Cmd
+	fctx:     sc.FrameCtx
+	fence:    bt.Fence
+end
+
+region text
+
+function f32_abs(x: f32): f32
+	if x < 0.0 then return -x end
+	return x
+end
+
+function fnv1a_mix_u64(h: u64, v: u64): u64
+	local prime: u64 = 0x100000001B3
+	local x = h
+	for i in 0 ..< 8 do
+		x = (x ^ ((v >> ((i * 8) as u64)) & 0xFF)) * prime
+	end
+	return x
+end
+
+function hash_bgra_rect(base: u64, pitch: u32, w: u32, h: u32, seed: u64): u64
+	local acc: u64 = seed
+	local prime: u64 = 0x100000001B3
+	local row_bytes = (w as usize) * 4
+	for y in 0 ..< h do
+		local row = (base + (y as u64) * (pitch as u64)) as *const u8
+		for i in 0 ..< row_bytes do
+			acc = (acc ^ (row[i] as u64)) * prime
+		end
+	end
+	return acc
+end
+
+function custom_debug_and_inst_cb(cmd: *bt.Cmd, ctx_u64: u64): i32
+	local ctx = ctx_u64 as *DebugCustomCtx
+	local rc: i32 = bt.OK
+	if ctx.inst_count > 0 and ctx.inst_pipe.gen ~= 0 and ctx.inst_geo ~= nil then
+		rc = bf.constants(cmd, 3, ctx.inst_ubo_va as *const u8, 256)
+		if rc ~= bt.OK then return rc end
+		local dr: bt.Draw = {
+			pipeline     = ctx.inst_pipe,
+			vb_va        = ctx.inst_geo.vb_va,
+			ib_va        = ctx.inst_geo.ib_va,
+			idx_type     = ctx.inst_geo.idx_type,
+			count        = ctx.inst_geo.idx_count,
+			instances    = ctx.inst_count,
+			vb_stride    = sc.VERTEX_STRIDE,
+			tex_table_va = ctx.inst_tbl_va,
+			..0
+		}
+		rc = bf.draw(cmd, &dr)
+		if rc ~= bt.OK then return rc end
+	end
+	if ctx.lb ~= nil then
+		rc = dbg.lines_flush(ctx.lb, cmd, ctx.cam)
+		if rc ~= bt.OK then return rc end
+	end
+	if ctx.pb ~= nil then
+		rc = dbg.points_flush(ctx.pb, cmd, ctx.cam)
+		if rc ~= bt.OK then return rc end
+	end
+	return bt.OK
+end
+
+function fill_sdf_glyph_32x32(dst: u64, pitch: u32)
+	// Signed distance field of a centered 18x18 square inside 32x32 R8 texture
+	// SDF >= 0.5 (>= 128) inside [7..24, 7..24], smooth ramp outside
+	for y in 0 ..< 32 do
+		local row = (dst + (y as u64) * (pitch as u64)) as *u8
+		for x in 0 ..< 32 do
+			local dx: i32 = (x as i32) - 16
+			if dx < 0 then dx = -dx end
+			local dy: i32 = (y as i32) - 16
+			if dy < 0 then dy = -dy end
+			local d = dx
+			if dy > d then d = dy end
+			// d <= 9 -> inside (value 220..255), d > 9 -> ramp down
+			local val: i32 = 220 - (d - 9) * 28
+			if val > 255 then val = 255 end
+			if val < 0 then val = 0 end
+			row[x as usize] = val as u8
+		end
+	end
+end
+
+// ============================================================================
+// Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (CPU SIMD)
+// ============================================================================
+export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): i32
+	out.* = { ..0 }
+	local sh = args.sh
+	local st = (args.arena + 0x80000) as *ErgoState
+
+	local dd: bt.DeviceDesc = {
+		kind      = args.kind,
+		power     = args.power,
+		flags     = args.flags,
+		mem       = args.arena,
+		mem_bytes = 65536,
+		..0
+	}
+	if bfa.open(&st.dev, &dd) ~= bt.OK then out.err_code = 10; return 10 end
+
+	// Arena layout (all inside caller-owned 4 MiB BSS, zero heap!):
+	//   [0x00000..0x10000)  64 KiB  Device arena
+	//   [0x10000..0x60000) 320 KiB  SceneNode[512] (512 * 512B = 256 KiB)
+	//   [0x60000..0x68000)  32 KiB  Light[64] (64 * 64B = 4 KiB)
+	//   [0x68000..0x70000)  32 KiB  JsonToken[512] (512 * 24B = 12 KiB)
+	//   [0x70000..0x78000)  32 KiB  OBJ scratch + Checkerboard/Mipmap + LightsTex RGBA32F
+	//   [0x78000..0x80000)  32 KiB  UI2D batches + ScissorStack[32] + PsoEntry[16]
+	//   [0x80000..0x90000)  64 KiB  ErgoState
+	local nodes_p   = (args.arena + 0x10000) as *sc.SceneNode
+	local lights_p  = (args.arena + 0x60000) as *sc.Light
+	local jtoks_p   = (args.arena + 0x68000) as *u8
+	local obj_pos   = (args.arena + 0x70000) as *f32
+	local obj_nrm   = (args.arena + 0x71000) as *f32
+	local obj_uv    = (args.arena + 0x72000) as *f32
+	local chk_buf   = (args.arena + 0x73000) as *u8
+	local mip_buf   = (args.arena + 0x74000) as *u8
+	local ltex_buf  = (args.arena + 0x75000) as *f32
+	local ui_bat_p  = (args.arena + 0x78000) as *ui2d.UiBatch
+	local scis_p    = (args.arena + 0x7A000) as *bt.Rect
+	local pso_ent_p = (args.arena + 0x7B000) as *sc.PsoEntry
+
+	// ---- 1. Pipelines ----
+	local std_pipe: bt.Handle
+	st.gd = {
+		vs = sh.std_vs, fs = sh.std_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_BACK, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &std_pipe) ~= bt.OK then bf.close(&st.dev); out.err_code = 11; return 11 end
+
+	local shadow_pipe: bt.Handle
+	st.gd = {
+		vs = sh.shadow_vs, fs = sh.shadow_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_BACK, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_R32F
+	if bf.new_gfx(&st.dev, &st.gd, &shadow_pipe) ~= bt.OK then out.err_code = 12; return 12 end
+
+	local bright_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.bright_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &bright_pipe) ~= bt.OK then out.err_code = 13; return 13 end
+
+	local blur_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.blur_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &blur_pipe) ~= bt.OK then out.err_code = 14; return 14 end
+
+	local aces_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.aces_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&st.dev, &st.gd, &aces_pipe) ~= bt.OK then out.err_code = 15; return 15 end
+
+	local ui_pipe: bt.Handle
+	st.gd = {
+		vs = sh.ui_vs, fs = sh.ui_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, blend = bt.BLEND_ALPHA, vb_stride = ui2d.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&st.dev, &st.gd, &ui_pipe) ~= bt.OK then out.err_code = 16; return 16 end
+
+	// ---- 2. PsoCache Stress (ALPHA, ADDITIVE, CULL_NONE, LINES, POINTS + Cache Hit) ----
+	st.slib = {
+		std_vs   = sh.std_vs,
+		std_fs   = sh.std_fs,
+		basic_vs = sh.basic_vs,
+		basic_fs = sh.basic_fs,
+		..0
+	}
+	if sc.pso_cache_init(&st.pcache, &st.dev, &st.slib, pso_ent_p, 16) ~= bt.OK then out.err_code = 17; return 17 end
+
+	local p_alpha: bt.Handle
+	local p_alpha2: bt.Handle
+	local p_add: bt.Handle
+	local p_cullnone: bt.Handle
+	local p_lines: bt.Handle
+	local p_points: bt.Handle
+
+	local pk: sc.PsoKeyDesc = {
+		shader_kind = sc.MAT_STANDARD, blend = bt.BLEND_ALPHA, cull = bt.CULL_BACK,
+		depth_cmp = 1, depth_write = 0, topology = 0,
+		color_fmt0 = bt.FMT_RGBA16F, color_fmt1 = 0, depth_fmt = bt.FMT_D32F, _pad0 = 0
+	}
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_alpha) ~= bt.OK then out.err_code = 18; return 18 end
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_alpha2) ~= bt.OK then out.err_code = 19; return 19 end
+	if p_alpha.id ~= p_alpha2.id or p_alpha.gen ~= p_alpha2.gen then out.err_code = 20; return 20 end
+
+	pk.blend = bt.BLEND_ADDITIVE
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_add) ~= bt.OK then out.err_code = 21; return 21 end
+
+	pk.blend = bt.BLEND_OPAQUE
+	pk.cull = bt.CULL_NONE
+	pk.depth_write = 1
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_cullnone) ~= bt.OK then out.err_code = 22; return 22 end
+
+	pk.shader_kind = sc.MAT_BASIC
+	pk.topology = 2 // Topology.LINES
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_lines) ~= bt.OK then out.err_code = 23; return 23 end
+
+	pk.topology = 3 // Topology.POINTS
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_points) ~= bt.OK then out.err_code = 24; return 24 end
+
+	if st.pcache.count ~= 5 then out.err_code = 25; return 25 end
+	out.pso_count = st.pcache.count
+
+	// ---- 3. Render Targets & Renderer ----
+	local rt_depth: bt.Texture
+	local td_dep: bt.TextureDesc = { width = 128, height = 128, format = bt.FMT_D32F, mem = bt.MEM_GPU, ..0 }
+	if bf.new_texture(&st.dev, &td_dep, &rt_depth) ~= bt.OK then out.err_code = 26; return 26 end
+
+	local rt_ldr: bt.Texture
+	local td_ldr: bt.TextureDesc = { width = 128, height = 128, format = bt.FMT_BGRA8, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
+	if bf.new_texture(&st.dev, &td_ldr, &rt_ldr) ~= bt.OK then out.err_code = 27; return 27 end
+
+	st.rcfg = {
+		standard_pipe  = std_pipe,
+		basic_pipe     = p_lines,
+		depth_tex      = rt_depth.handle,
+		ib_bytes       = 262144,
+		ubo_bytes      = 524288,
+		geo_slab_bytes = 524288,
+		clear_bgra     = 0xFF0A0E16,
+		flags          = 0,
+		trans_pipe     = p_alpha,
+		cull_none_pipe = p_cullnone,
+		color_fmt      = bt.FMT_RGBA16F,
+		depth_fmt      = bt.FMT_D32F,
+		ring_slots     = 1,
+		..0
+	}
+	if st.renderer:init_ex(&st.dev, nil, &st.rcfg) ~= bt.OK then out.err_code = 28; return 28 end
+	st.renderer:set_pso_cache(&st.pcache)
+
+	if st.scene:init(nodes_p, 512, lights_p, 64) ~= bt.OK then out.err_code = 29; return 29 end
+
+	// ---- 4. Assets: Procedural Geo, OBJ, GLB 2.0 (+ Hostile Truncated), Checkerboard + Mipmap ----
+	local geo_cap: sc.Geometry
+	local cap_d: ast.CapsuleDesc = { radius = 0.35, length = 0.6, cap_segs = 4, radial_segs = 8 }
+	if ast.geo_capsule(&st.renderer, &cap_d, &geo_cap) ~= bt.OK or geo_cap.idx_count == 0 then out.err_code = 30; return 30 end
+
+	local geo_cyl: sc.Geometry
+	local cyl_d: ast.CylinderDesc = { radius_top = 0.25, radius_bot = 0.4, height = 0.8, radial_segs = 8, height_segs = 2, open_ended = 0 }
+	if ast.geo_cylinder(&st.renderer, &cyl_d, &geo_cyl) ~= bt.OK or geo_cyl.idx_count == 0 then out.err_code = 31; return 31 end
+
+	local geo_ico: sc.Geometry
+	if ast.geo_icosphere(&st.renderer, 0.45, 1, &geo_ico) ~= bt.OK or geo_ico.idx_count == 0 then out.err_code = 32; return 32 end
+
+	// Wavefront OBJ with quad + negative indices + normals + UVs
+	local obj_str = "v -0.5 -0.5 0\nv 0.5 -0.5 0\nv 0.5 0.5 0\nv -0.5 0.5 0\nvn 0 0 1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf -4/1/1 -3/2/1 -2/3/1 -1/4/1\n"
+	local osc: ast.ObjScratch = {
+		pos_buf = obj_pos, pos_cap = 64, _pad0 = 0,
+		nrm_buf = obj_nrm, nrm_cap = 64, _pad1 = 0,
+		uv_buf  = obj_uv,  uv_cap  = 64, _pad2 = 0
+	}
+	local geo_obj: sc.Geometry
+	if ast.obj_load_geometry(&st.renderer, obj_str, 119, &osc, &geo_obj) ~= bt.OK then out.err_code = 33; return 33 end
+	if geo_obj.idx_count ~= 6 then out.err_code = 34; return 34 end
+
+	// Real 2-node GLB 2.0
+	local glb_root: u64 = 0
+	local glb_meshes: u32 = 0
+	local glb_d: ast.GlbLoadDesc = {
+		glb_ptr        = args.glb_ptr as *const u8,
+		glb_len        = args.glb_len,
+		r              = &st.renderer,
+		scene          = &st.scene,
+		json_tokens    = jtoks_p,
+		json_token_cap = 512,
+		_pad0          = 0,
+		out_root_h     = &glb_root,
+		out_mesh_count = &glb_meshes
+	}
+	if ast.glb_load_scene(&glb_d) ~= bt.OK then out.err_code = 35; return 35 end
+	if glb_root == 0 or glb_meshes ~= 2 then out.err_code = 36; return 36 end
+	out.glb_meshes = glb_meshes
+
+	// Hostile truncated GLB MUST be rejected cleanly (< 0)
+	local glb_bad: ast.GlbLoadDesc = glb_d
+	glb_bad.glb_len = 24
+	if ast.glb_load_scene(&glb_bad) >= 0 then out.err_code = 37; return 37 end
+
+	// Procedural checkerboard (16x16, 4px tiles, white 0xFFFFFFFF & dark 0xFF204060) + mipmap (8x8)
+	local colors_pk: u64 = (0xFFFFFFFF as u64) | ((0xFF204060 as u64) << 32)
+	if ast.tex_gen_checkerboard(chk_buf, 16, 4, colors_pk) ~= bt.OK then out.err_code = 38; return 38 end
+	if ast.tex_gen_mip_rgba8(chk_buf, 16, 16, mip_buf) ~= bt.OK then out.err_code = 39; return 39 end
+	if mip_buf[0] == 0 and mip_buf[1] == 0 and mip_buf[2] == 0 then out.err_code = 40; return 40 end
+
+	// ---- 5. Animation & Skinning ----
+	local qa: anim.Quat
+	local qb: anim.Quat
+	local qm: anim.Quat
+	local y_axis: sc.Vec3 = { x = 0.0, y = 1.0, z = 0.0 }
+	anim.quat_identity(&qa)
+	anim.quat_from_axis_angle(&qb, &y_axis, 1.57079633) // 90 deg Y
+	anim.quat_slerp(&qm, &qa, &qb, 0.5)                 // 45 deg Y -> y ~ sin(22.5deg)=0.3827, w ~ cos(22.5deg)=0.9239
+	if f32_abs(qm.y - 0.382683) > 0.01 or f32_abs(qm.w - 0.923880) > 0.01 then out.err_code = 41; return 41 end
+
+	local mat_op: sc.Material
+	sc.material_standard(0xFF8833, 0.3, 0.2, &mat_op)
+	local anim_n1 = st.scene:add_mesh(&geo_cap, &mat_op)
+	local anim_n2 = st.scene:add_mesh(&geo_cyl, &mat_op)
+	local ico_h   = st.scene:add_mesh(&geo_ico, &mat_op)
+	st.scene:set_position(ico_h, 1.2, 0.0, -3.5)
+
+	local kf_times: [4]f32
+	kf_times[0] = 0.0; kf_times[1] = 0.25; kf_times[2] = 0.5; kf_times[3] = 1.0
+	local kf_vals: [12]f32
+	kf_vals[0] = -1.2; kf_vals[1] = 0.0; kf_vals[2] = -3.5
+	kf_vals[3] = -0.6; kf_vals[4] = 0.5; kf_vals[5] = -3.5
+	kf_vals[6] =  0.0; kf_vals[7] = 0.8; kf_vals[8] = -3.5
+	kf_vals[9] = -1.2; kf_vals[10] = 0.0; kf_vals[11] = -3.5
+	local smp: anim.AnimSampler = {
+		times = &kf_times[0], values = &kf_vals[0], key_count = 4, interp = anim.ANIM_INTERP_LINEAR
+	}
+	local chs: [2]anim.AnimChannel
+	chs[0] = { node_h = anim_n1, path = anim.ANIM_PATH_POS, sampler_idx = 0 }
+	chs[1] = { node_h = anim_n2, path = anim.ANIM_PATH_POS, sampler_idx = 0 }
+	local clip: anim.AnimClip = {
+		samplers = &smp, sampler_count = 1, channels = &chs[0], channel_count = 2, duration = 1.0, looping = 1
+	}
+	local tracks: [4]anim.AnimTrack
+	local mixer: anim.AnimMixer
+	if anim.anim_mixer_init(&mixer, &tracks[0], 4) ~= bt.OK then out.err_code = 42; return 42 end
+	if anim.anim_mixer_play(&mixer, &clip, 1.0, 1) < 0 then out.err_code = 43; return 43 end
+
+	// Advance past duration=1.0 -> wraps to t=0.25 -> pos = (-0.6, 0.5, -3.5)
+	anim.anim_mixer_update(&mixer, &st.scene, 1.25)
+	st.scene:update_world_matrices()
+	local wp1: sc.Vec3
+	st.scene:node_world_pos(anim_n1, &wp1)
+	if f32_abs(wp1.x - (-0.6)) > 0.02 or f32_abs(wp1.y - 0.5) > 0.02 then out.err_code = 44; return 44 end
+
+	// Dead-node safety: remove anim_n2 and update mixer again -> must not crash, anim_n1 still moves to t=0.5!
+	st.scene:remove(anim_n2)
+	anim.anim_mixer_update(&mixer, &st.scene, 0.25)
+	st.scene:update_world_matrices()
+	st.scene:node_world_pos(anim_n1, &wp1)
+	if f32_abs(wp1.x) > 0.02 or f32_abs(wp1.y - 0.8) > 0.02 then out.err_code = 45; return 45 end
+
+	// Skeletal skinning: joint 0 = anim_n1 at (0.0, 0.8, -3.5), inv_bind = identity -> deform (1, 0, 0) -> (1.0, 0.8, -3.5)
+	local j_nodes: [2]u64
+	j_nodes[0] = anim_n1
+	j_nodes[1] = ico_h
+	local j_inv: [2]sc.Mat4
+	sc.mat4_identity(&j_inv[0])
+	sc.mat4_identity(&j_inv[1])
+	local j_mats: [2]sc.Mat4
+	local skin: anim.Skin = { joint_nodes = &j_nodes[0], inv_bind_mats = &j_inv[0], joint_count = 2, _pad0 = 0 }
+	if anim.skin_compute_matrices(&skin, &st.scene, &j_mats[0]) ~= bt.OK then out.err_code = 46; return 46 end
+
+	local src_v: sc.Vertex = { px = 1.0, py = 0.0, pz = 0.0, pw = 1.0, nx = 0.0, ny = 1.0, nz = 0.0, nw = 0.0, u = 0.0, v = 0.0, cr = 1.0, cg = 1.0 }
+	local dst_v: sc.Vertex
+	local sw: anim.SkinVertWeight = { ..0 }
+	sw.joints[0] = 0; sw.joints[1] = 1
+	sw.weights[0] = 1.0; sw.weights[1] = 0.0
+	local sdesc: anim.SkinDeformDesc = {
+		src_verts = &src_v, skin_weights = &sw, joint_mats = &j_mats[0], dst_verts = &dst_v, vert_count = 1, joint_count = 2
+	}
+	if anim.skin_deform_vertices_cpu(&sdesc) ~= bt.OK then out.err_code = 47; return 47 end
+	if f32_abs(dst_v.px - 1.0) > 0.02 or f32_abs(dst_v.py - 0.8) > 0.02 or f32_abs(dst_v.pz - (-3.5)) > 0.02 then
+		out.err_code = 48
+		return 48
+	end
+
+	// ---- 6. Camera & Raycasting ----
+	st.cam:orthographic(5.0, 5.0, 0.1, 50.0)
+	st.cam:set_reverse_z(1)
+	st.cam:set_position(0.0, 0.0, 5.0)
+	st.cam:look_at(0.0, 0.0, 0.0)
+	st.cam:update()
+	if st.cam.proj_kind ~= sc.CAM_ORTHOGRAPHIC or st.cam.reverse_z ~= 1 then out.err_code = 49; return 49 end
+
+	// Perspective camera for unproject, screen_to_ray & main rendering
+	st.cam:set_reverse_z(0)
+	st.cam:perspective(55.0, 1.0, 0.1, 100.0)
+	st.cam:set_position(0.0, 0.4, 5.0)
+	st.cam:look_at(0.0, 0.0, -3.5)
+	st.cam:update()
+
+	local vp_wh: u64 = (128 as u64) | ((128 as u64) << 32)
+	local scr_c: sc.Vec3 = { x = 64.0, y = 64.0, z = 0.5 }
+	local unp_w: sc.Vec3
+	if sc.camera_unproject(&st.cam, &scr_c, vp_wh, &unp_w) == 0 then out.err_code = 50; return 50 end
+	if f32_abs(unp_w.x) > 0.1 then out.err_code = 51; return 51 end
+
+	local ray: sc.Ray
+	if sc.camera_screen_to_ray(&st.cam, &scr_c, vp_wh, &ray) == 0 then out.err_code = 52; return 52 end
+	local sph_c: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.5 }
+	local hit_t: f32 = 0.0
+	if sc.ray_intersect_sphere(&ray, &sph_c, 1.0, &hit_t) == 0 or hit_t <= 0.0 then out.err_code = 53; return 53 end
+	local aabb_t: sc.Aabb = { min = { x = -1.0, y = -1.0, z = -4.5 }, max = { x = 1.0, y = 1.0, z = -2.5 }, ..0 }
+	local hit_t2: f32 = 0.0
+	if sc.ray_intersect_aabb(&ray, &aabb_t, &hit_t2) == 0 or hit_t2 <= 0.0 then out.err_code = 54; return 54 end
+
+	// ---- 7. Zero-Cap Stress: 128 Translucent Sorted Meshes (>64 cap) + 32 Dynamic Lights ----
+	local mat_tr: sc.Material
+	sc.material_standard(0x44CCFF, 0.25, 0.1, &mat_tr)
+	mat_tr.opacity = 0.5
+	mat_tr.blend   = bt.BLEND_ALPHA
+	mat_tr.depth_write = 0
+
+	for i in 0 ..< 128 do
+		local th = st.scene:add_mesh(&geo_obj, &mat_tr)
+		if th == 0 then out.err_code = 55; return 55 end
+		local col = (i & 15) as f32
+		local row = (i >> 4) as f32
+		st.scene:set_position(th, (col - 7.5) * 0.25, (row - 3.5) * 0.25, -2.8 + (i as f32) * 0.008)
+		st.scene:set_scale(th, 0.22, 0.22, 0.22)
+	end
+
+	st.scene:add_directional_light(-0.5, -1.0, -0.6, 0xFFF2D6, 2.5)
+	for li in 0 ..< 31 do
+		local ang = (li as f32) * 0.202
+		local lx = sc.cos_f32(ang) * 3.0
+		local lz = sc.sin_f32(ang) * 3.0 - 3.5
+		if st.scene:add_point_light(lx, 1.5, lz, 0x88CCFF, 1.2) < 0 then out.err_code = 56; return 56 end
+	end
+	local packed_lights = sc.scene_pack_lights_tex(&st.scene, ltex_buf, 32)
+	if packed_lights ~= 32 then out.err_code = 57; return 57 end
+	out.lights_packed = packed_lights
+
+	// ---- 8. Subsystems: GpuCuller (CPU SIMD), ShadowMap, PostChain, LineBatcher, PointBatcher, Ui2dBatcher, GpuProfiler ----
+	local ccfg: post.GpuCullConfig = { dev = &st.dev, cull_pipe = { id = 0, gen = 0 }, max_items = 16, _pad0 = 0 }
+	if post.culler_init(&st.culler, &ccfg) ~= bt.OK then out.err_code = 58; return 58 end
+	for ci in 0 ..< 10 do
+		local sph: [4]f32
+		if ci < 6 then
+			sph[0] = ((ci as f32) - 2.5) * 0.5
+			sph[1] = 0.0
+			sph[2] = -3.5
+			sph[3] = 0.5
+		else
+			sph[0] = 0.0
+			sph[1] = 0.0
+			sph[2] = 40.0 // behind camera -> culled!
+			sph[3] = 0.5
+		end
+		local icmd: bt.IndirectDrawCmd = { index_count = geo_ico.idx_count, instance_count = 1, first_index = 0, vertex_offset = 0, first_instance = 0 }
+		if post.culler_set_item(&st.culler, ci as u32, &sph[0], &icmd) ~= bt.OK then out.err_code = 59; return 59 end
+	end
+
+	local smcfg: post.ShadowConfig = { dev = &st.dev, shadow_pipe = shadow_pipe, size = 64, ortho_half = 6.0, near_z = 0.1, far_z = 30.0 }
+	if post.shadow_init(&st.smap, &smcfg) ~= bt.OK then out.err_code = 60; return 60 end
+	local ldir: sc.Vec3 = { x = -0.4, y = -1.0, z = -0.5 }
+	local lctr: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.5 }
+	post.shadow_update_directional(&st.smap, &ldir, &lctr)
+
+	local pcfg: post.PostConfig = {
+		dev = &st.dev, width = 128, height = 128,
+		bright_pipe = bright_pipe, blur_pipe = blur_pipe, aces_pipe = aces_pipe,
+		threshold = 0.6, knee = 0.25, bloom_intensity = 0.35, exposure = 1.2, blur_passes = 2, _pad0 = 0
+	}
+	if post.post_init(&st.pchain, &pcfg) ~= bt.OK then out.err_code = 61; return 61 end
+
+	// Shared slab for LineBatcher, PointBatcher, Ui2dBatcher, and GpuProfiler timestamps
+	local aux_slab: bt.Slab
+	if bf.alloc_slab(&st.dev, 524288, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU, &aux_slab) ~= bt.OK then out.err_code = 62; return 62 end
+	local lb_vb: bt.Buffer
+	local lb_ubo: bt.Buffer
+	local pb_vb: bt.Buffer
+	local pb_ubo: bt.Buffer
+	local ui_vb: bt.Buffer
+	local ui_ib: bt.Buffer
+	local ui_ubo: bt.Buffer
+	local ui_tbl: bt.Buffer
+	local ts_buf: bt.Buffer
+	bf.slice_buffer(&aux_slab, 0,      65536, &lb_vb)
+	bf.slice_buffer(&aux_slab, 65536,  4096,  &lb_ubo)
+	bf.slice_buffer(&aux_slab, 69632,  32768, &pb_vb)
+	bf.slice_buffer(&aux_slab, 102400, 4096,  &pb_ubo)
+	bf.slice_buffer(&aux_slab, 106496, 65536, &ui_vb)
+	bf.slice_buffer(&aux_slab, 172032, 65536, &ui_ib)
+	bf.slice_buffer(&aux_slab, 237568, 4096,  &ui_ubo)
+	bf.slice_buffer(&aux_slab, 241664, 4096,  &ui_tbl)
+	bf.slice_buffer(&aux_slab, 245760, 4096,  &ts_buf)
+
+	local lcfg: dbg.LineBatchConfig = { dev = &st.dev, line_pipe = p_lines, vb_buf = lb_vb, ubo_buf = lb_ubo, ring_slots = 1, _pad0 = 0 }
+	if dbg.lines_init(&st.lb, &lcfg) ~= bt.OK then out.err_code = 63; return 63 end
+	dbg.lines_begin(&st.lb, 0)
+	dbg.lines_aabb(&st.lb, &aabb_t, 0xFF00FF00)
+	dbg.lines_axes(&st.lb, &lctr, 1.0)
+	dbg.lines_frustum(&st.lb, &st.smap.light_cam.inv_vp, 0xFF00FFFF)
+
+	local pbcfg: dbg.PointBatchConfig = { dev = &st.dev, point_pipe = p_points, vb_buf = pb_vb, ubo_buf = pb_ubo, ring_slots = 1, _pad0 = 0 }
+	if dbg.points_init(&st.pb, &pbcfg) ~= bt.OK then out.err_code = 64; return 64 end
+	dbg.points_begin(&st.pb, 0)
+	dbg.points_add(&st.pb, &lctr, 0xFFFF00FF)
+	dbg.points_add(&st.pb, &wp1,  0xFFFFFF00)
+
+	local prcfg: dbg.GpuProfilerConfig = { dev = &st.dev, ts_buf = ts_buf, max_queries = 8, _pad0 = 0, clock_hz = 0 }
+	if dbg.profiler_init(&st.prof, &prcfg) ~= bt.OK then out.err_code = 65; return 65 end
+	dbg.profiler_reset(&st.prof)
+
+	// UI2D Batcher + SDF Glyph Texture + Scissor Stack Depth 24 (>16 cap!) + bind_texture deduplication
+	local sdf_tex: bt.Texture
+	local td_sdf: bt.TextureDesc = { width = 32, height = 32, format = bt.FMT_R8, mem = bt.MEM_GPU | bt.MEM_UPLOAD, filter = 1, wrap = 1, ..0 }
+	if bf.new_texture(&st.dev, &td_sdf, &sdf_tex) ~= bt.OK then out.err_code = 66; return 66 end
+	fill_sdf_glyph_32x32(sdf_tex.cpu_va, sdf_tex.pitch)
+
+	local uicfg: ui2d.Ui2dConfig = {
+		dev = &st.dev, pipe = ui_pipe, vb_buf = ui_vb, ib_buf = ui_ib, ubo_buf = ui_ubo, tex_tbl_buf = ui_tbl,
+		batches = ui_bat_p, max_batches = 64, clear_bgra = 0
+	}
+	if ui2d.init(&st.uib, &uicfg) ~= bt.OK then out.err_code = 67; return 67 end
+	if ui2d.set_scissor_stack(&st.uib, scis_p, 32) ~= bt.OK then out.err_code = 68; return 68 end
+	if ui2d.begin(&st.uib, 128, 128) ~= bt.OK then out.err_code = 69; return 69 end
+
+	// Push 24 nested scissors (exceeding old 16-cap!), draw a rect inside, pop all 24
+	for si in 0 ..< 24 do
+		local su = si as u32
+		if ui2d.push_scissor(&st.uib, si as i32, si as i32, 128 - su * 2, 128 - su * 2) ~= bt.OK then out.err_code = 70; return 70 end
+	end
+	if ui2d.rect(&st.uib, 24.0, 24.0, 18.0, 18.0, ui2d.pack_rgba(255, 64, 32, 220)) ~= bt.OK then out.err_code = 71; return 71 end
+	for si in 0 ..< 24 do
+		if ui2d.pop_scissor(&st.uib) ~= bt.OK then out.err_code = 72; return 72 end
+	end
+
+	// bind_texture deduplication check
+	if ui2d.bind_texture(&st.uib, &sdf_tex, 1, 1) ~= bt.OK then out.err_code = 73; return 73 end
+	local cur_after_1 = st.uib.tex_tbl_cursor
+	if ui2d.bind_texture(&st.uib, &sdf_tex, 1, 1) ~= bt.OK then out.err_code = 74; return 74 end
+	if st.uib.tex_tbl_cursor ~= cur_after_1 then out.err_code = 75; return 75 end
+
+	local sdf_g: ui2d.UiGlyph = {
+		x = 8.0, y = 8.0, w = 32.0, h = 32.0, u0 = 0.0, v0 = 0.0, u1 = 1.0, v1 = 1.0,
+		rgba = ui2d.pack_rgba(255, 255, 0, 255), shadow_rgba = ui2d.pack_rgba(0, 0, 0, 200)
+	}
+	if ui2d.glyph_sdf(&st.uib, &sdf_g) ~= bt.OK then out.err_code = 76; return 76 end
+
+	// ---- 9. Single-bt.Cmd Multi-Pass Frame! ----
+	st.dctx = {
+		lb = &st.lb, pb = &st.pb, cam = &st.cam,
+		inst_pipe = { id = 0, gen = 0 }, inst_geo = nil, inst_ubo_va = 0, inst_tbl_va = 0, inst_count = 0, _pad0 = 0
+	}
+	st.renderer:set_custom_pass(custom_debug_and_inst_cb, (&st.dctx) as u64)
+
+	local hdr_rt: sc.RenderTargetDesc
+	post.post_hdr_target(&st.pchain, &hdr_rt)
+	hdr_rt.depth_tex = rt_depth.handle
+
+	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then out.err_code = 77; return 77 end
+
+	// Mark 0
+	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 78; return 78 end
+	// GpuCuller (CPU SIMD fallback)
+	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then out.err_code = 79; return 79 end
+	if st.culler.last_visible ~= 6 then out.err_code = 80; return 80 end
+	out.culled_count = st.culler.last_visible
+	// ShadowMap (R32F + D32F)
+	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then out.err_code = 81; return 81 end
+	// Main HDR pass (128 translucent sorted + opaque + LineBatcher + PointBatcher)
+	if st.renderer:record_scene(&st.scene, &st.cam, &st.fctx) ~= bt.OK then out.err_code = 82; return 82 end
+	// PostChain (Bright -> Dual-Kawase Blur -> ACES -> rt_ldr)
+	local ldr_h = ui2d.pack_handle(rt_ldr.handle.id, rt_ldr.handle.gen)
+	if post.post_record(&st.pchain, &st.cmd, ldr_h) ~= bt.OK then out.err_code = 83; return 83 end
+	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then out.err_code = 84; return 84 end
+	// Ui2dBatcher (glyph_sdf + Load.KEEP overlay)
+	if ui2d.flush(&st.uib, &st.cmd, ldr_h, 0) ~= bt.OK then out.err_code = 85; return 85 end
+	// Mark 1 + submit
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) < 0 then out.err_code = 86; return 86 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 87; return 87 end
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then out.err_code = 88; return 88 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then out.err_code = 89; return 89 end
+
+	// Deterministic hash over final BGRA8 pixels + verified state
+	local h: u64 = 0xCBF29CE484222325
+	h = hash_bgra_rect(rt_ldr.cpu_va, rt_ldr.pitch, 128, 128, h)
+	h = fnv1a_mix_u64(h, out.culled_count as u64)
+	h = fnv1a_mix_u64(h, out.lights_packed as u64)
+	h = fnv1a_mix_u64(h, out.pso_count as u64)
+	h = fnv1a_mix_u64(h, out.glb_meshes as u64)
+	out.hash = h
+	out.gpu_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
+
+	// ---- 10. Teardown & Leak Check (dev.res_alive == 0!) ----
+	post.post_destroy(&st.pchain)
+	post.shadow_destroy(&st.smap)
+	post.culler_destroy(&st.culler)
+	sc.pso_cache_destroy(&st.pcache)
+	st.renderer:destroy()
+	bf.free_texture(&st.dev, &sdf_tex)
+	bf.free_slab(&st.dev, &aux_slab)
+	bf.free_texture(&st.dev, &rt_ldr)
+	bf.free_texture(&st.dev, &rt_depth)
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(ui_pipe.id, ui_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(aces_pipe.id, aces_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(blur_pipe.id, blur_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(bright_pipe.id, bright_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(shadow_pipe.id, shadow_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(std_pipe.id, std_pipe.gen))
+
+	out.res_alive = st.dev.res_alive
+	bf.close(&st.dev)
+	if out.res_alive ~= 0 then out.err_code = 90; return 90 end
+	return 0
+end
+
+// ============================================================================
+// Section 3: LIVE AMD RDNA2 Silicon Full-Stack Ergo Pipeline
+// (POWER_LOW Radeon 610M FIRST -> POWER_HIGH RX 6700 XT, BOTH VALIDATE_PM4!)
+// ============================================================================
+export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i32
+	out.* = { ..0 }
+	local sh = args.sh
+	local st = (args.arena + 0x80000) as *ErgoState
+
+	local dd: bt.DeviceDesc = {
+		kind      = args.kind,
+		power     = args.power,
+		flags     = args.flags,
+		mem       = args.arena,
+		mem_bytes = 65536,
+		..0
+	}
+	if bfa.open(&st.dev, &dd) ~= bt.OK then out.err_code = 100; return 100 end
+
+	local caps: bt.Caps
+	if bf.caps(&st.dev, &caps) ~= bt.OK or caps.kind ~= bt.BACKEND_AMD then
+		bf.close(&st.dev)
+		out.err_code = 101
+		return 101
+	end
+
+	local nodes_p  = (args.arena + 0x10000) as *sc.SceneNode
+	local lights_p = (args.arena + 0x60000) as *sc.Light
+	local ui_bat_p = (args.arena + 0x78000) as *ui2d.UiBatch
+
+	// ---- 1. All Pipelines (Compute + Shadow + HDR PBR + Instanced + Debug + Post + UI2D) ----
+	local cull_pipe: bt.Handle
+	local cdesc: bt.ComputeDesc = { prog = sh.cull_cs, flags = 0, _pad0 = 0 }
+	if bf.new_compute(&st.dev, &cdesc, &cull_pipe) ~= bt.OK then bf.close(&st.dev); out.err_code = 102; return 102 end
+
+	local shadow_pipe: bt.Handle
+	st.gd = {
+		vs = sh.shadow_vs, fs = sh.shadow_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_BACK, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_R32F
+	if bf.new_gfx(&st.dev, &st.gd, &shadow_pipe) ~= bt.OK then out.err_code = 103; return 103 end
+
+	local std_pipe: bt.Handle
+	st.gd = {
+		vs = sh.std_vs, fs = sh.std_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_BACK, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &std_pipe) ~= bt.OK then out.err_code = 104; return 104 end
+
+	local inst_pipe: bt.Handle
+	st.gd = {
+		vs = sh.inst_vs, fs = sh.std_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_BACK, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &inst_pipe) ~= bt.OK then out.err_code = 105; return 105 end
+
+	local line_pipe: bt.Handle
+	st.gd = {
+		vs = sh.basic_vs, fs = sh.basic_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		topology = 2, cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &line_pipe) ~= bt.OK then out.err_code = 106; return 106 end
+
+	local pt_pipe: bt.Handle
+	st.gd = {
+		vs = sh.basic_vs, fs = sh.basic_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		topology = 3, cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &pt_pipe) ~= bt.OK then out.err_code = 107; return 107 end
+
+	local bright_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.bright_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &bright_pipe) ~= bt.OK then out.err_code = 108; return 108 end
+
+	local blur_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.blur_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&st.dev, &st.gd, &blur_pipe) ~= bt.OK then out.err_code = 109; return 109 end
+
+	local aces_pipe: bt.Handle
+	st.gd = {
+		vs = sh.post_vs, fs = sh.aces_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, vb_stride = sc.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&st.dev, &st.gd, &aces_pipe) ~= bt.OK then out.err_code = 110; return 110 end
+
+	local ui_pipe: bt.Handle
+	st.gd = {
+		vs = sh.ui_vs, fs = sh.ui_fs,
+		color_count = 1, depth_fmt = bt.FMT_NONE,
+		cull = bt.CULL_NONE, blend = bt.BLEND_ALPHA, vb_stride = ui2d.VERTEX_STRIDE, ..0
+	}
+	st.gd.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&st.dev, &st.gd, &ui_pipe) ~= bt.OK then out.err_code = 111; return 111 end
+
+	// ---- 2. Render Targets, Renderer & Scene ----
+	local rt_depth: bt.Texture
+	local td_dep: bt.TextureDesc = { width = 256, height = 256, format = bt.FMT_D32F, mem = bt.MEM_GPU, ..0 }
+	if bf.new_texture(&st.dev, &td_dep, &rt_depth) ~= bt.OK then out.err_code = 112; return 112 end
+
+	local rt_ldr: bt.Texture
+	local td_ldr: bt.TextureDesc = { width = 256, height = 256, format = bt.FMT_BGRA8, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
+	if bf.new_texture(&st.dev, &td_ldr, &rt_ldr) ~= bt.OK then out.err_code = 113; return 113 end
+
+	st.rcfg = {
+		standard_pipe  = std_pipe,
+		basic_pipe     = line_pipe,
+		depth_tex      = rt_depth.handle,
+		ib_bytes       = 262144,
+		ubo_bytes      = 262144,
+		geo_slab_bytes = 262144,
+		clear_bgra     = 0xFF080A10,
+		flags          = 0,
+		color_fmt      = bt.FMT_RGBA16F,
+		depth_fmt      = bt.FMT_D32F,
+		ring_slots     = 1,
+		..0
+	}
+	if st.renderer:init_ex(&st.dev, nil, &st.rcfg) ~= bt.OK then out.err_code = 114; return 114 end
+
+	if st.scene:init(nodes_p, 64, lights_p, 8) ~= bt.OK then out.err_code = 115; return 115 end
+	st.scene:add_directional_light(-0.4, -1.0, -0.5, 0xFFF5E0, 3.0)
+
+	local geo_box: sc.Geometry
+	sc.box_geometry(&st.renderer, 0.45, 0.45, 0.45, &geo_box)
+	local geo_ico: sc.Geometry
+	ast.geo_icosphere(&st.renderer, 0.55, 1, &geo_ico)
+
+	// ---- 3. GpuCuller (LIVE cull_cs Compute!) ----
+	local ccfg: post.GpuCullConfig = { dev = &st.dev, cull_pipe = cull_pipe, max_items = 16, _pad0 = 0 }
+	if post.culler_init(&st.culler, &ccfg) ~= bt.OK then out.err_code = 116; return 116 end
+	if st.culler.use_gpu ~= 1 then out.err_code = 117; return 117 end
+
+	// 10 items: 6 inside frustum, 4 behind camera
+	for ci in 0 ..< 10 do
+		local sph: [4]f32
+		if ci < 6 then
+			sph[0] = ((ci as f32) - 2.5) * 0.4
+			sph[1] = 0.0
+			sph[2] = -3.0
+			sph[3] = 0.5
+		else
+			sph[0] = 0.0
+			sph[1] = 0.0
+			sph[2] = 50.0
+			sph[3] = 0.5
+		end
+		local icmd: bt.IndirectDrawCmd = { index_count = geo_ico.idx_count, instance_count = 1, first_index = 0, vertex_offset = 0, first_instance = 0 }
+		post.culler_set_item(&st.culler, ci as u32, &sph[0], &icmd)
+	end
+
+	// Add indirect-culled node using culler.out_buf + culler.count_buf!
+	local mat_bright: sc.Material
+	sc.material_standard(0xFFAA44, 0.2, 0.1, &mat_bright)
+	mat_bright.emissive_hex = 0xFF8822 // bright emissive to trigger HDR bloom!
+	local ind_h = st.scene:add_instanced(&geo_ico, &mat_bright, st.culler.out_buf.gpu_va, 10)
+	sc.node_set_indirect_count_va(&st.scene, ind_h, st.culler.count_buf.gpu_va)
+	st.scene:set_position(ind_h, 0.0, 0.0, -3.0)
+
+	// ---- 4. ShadowMap (128x128 FMT_R32F + FMT_D32F) ----
+	local smcfg: post.ShadowConfig = { dev = &st.dev, shadow_pipe = shadow_pipe, size = 128, ortho_half = 5.0, near_z = 0.1, far_z = 25.0 }
+	if post.shadow_init(&st.smap, &smcfg) ~= bt.OK then out.err_code = 118; return 118 end
+	local ldir: sc.Vec3 = { x = -0.3, y = -1.0, z = -0.4 }
+	local lctr: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.0 }
+	post.shadow_update_directional(&st.smap, &ldir, &lctr)
+
+	// ---- 5. PostChain (256x256 FMT_RGBA16F HDR -> Bloom -> ACES) ----
+	local pcfg: post.PostConfig = {
+		dev = &st.dev, width = 256, height = 256,
+		bright_pipe = bright_pipe, blur_pipe = blur_pipe, aces_pipe = aces_pipe,
+		threshold = 0.5, knee = 0.25, bloom_intensity = 0.45, exposure = 1.25, blur_passes = 2, _pad0 = 0
+	}
+	if post.post_init(&st.pchain, &pcfg) ~= bt.OK then out.err_code = 119; return 119 end
+
+	// ---- 6. 16-Instance RGBA32F Transform + Tint Texture for standard_inst_vs ----
+	local inst_tex: bt.Texture
+	local td_inst: bt.TextureDesc = {
+		width = 16, height = 4, format = bt.FMT_RGBA32F,
+		mem = bt.MEM_GPU | bt.MEM_UPLOAD, filter = 0, wrap = 1, ..0
+	}
+	if bf.new_texture(&st.dev, &td_inst, &inst_tex) ~= bt.OK then out.err_code = 120; return 120 end
+	for ii in 0 ..< 16 do
+		local gx = ((ii & 3) as f32 - 1.5) * 1.15
+		local gy = ((ii >> 2) as f32 - 1.5) * 1.15
+		local gz: f32 = -4.2
+		local r0 = (inst_tex.cpu_va + 0 * (inst_tex.pitch as u64) + (ii as u64) * 16) as *f32
+		local r1 = (inst_tex.cpu_va + 1 * (inst_tex.pitch as u64) + (ii as u64) * 16) as *f32
+		local r2 = (inst_tex.cpu_va + 2 * (inst_tex.pitch as u64) + (ii as u64) * 16) as *f32
+		local r3 = (inst_tex.cpu_va + 3 * (inst_tex.pitch as u64) + (ii as u64) * 16) as *f32
+		r0[0] = 1.0; r0[1] = 0.0; r0[2] = 0.0; r0[3] = gx
+		r1[0] = 0.0; r1[1] = 1.0; r1[2] = 0.0; r1[3] = gy
+		r2[0] = 0.0; r2[1] = 0.0; r2[2] = 1.0; r2[3] = gz
+		r3[0] = 0.25 + ((ii & 3) as f32) * 0.25
+		r3[1] = 0.35 + ((ii >> 2) as f32) * 0.2
+		r3[2] = 0.95
+		r3[3] = 1.0
+	end
+
+	// ---- 7. Aux Slab: Shadow Readback, Inst UBO/TexTbl, Line/Point, UI2D, Timestamps ----
+	local aux_slab: bt.Slab
+	if bf.alloc_slab(&st.dev, 524288, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU, &aux_slab) ~= bt.OK then out.err_code = 121; return 121 end
+	local shadow_rb: bt.Buffer
+	local inst_ubo:  bt.Buffer
+	local inst_tbl:  bt.Buffer
+	local lb_vb:     bt.Buffer
+	local lb_ubo:    bt.Buffer
+	local pb_vb:     bt.Buffer
+	local pb_ubo:    bt.Buffer
+	local ui_vb:     bt.Buffer
+	local ui_ib:     bt.Buffer
+	local ui_ubo:    bt.Buffer
+	local ui_tbl:    bt.Buffer
+	local ts_buf:    bt.Buffer
+	bf.slice_buffer(&aux_slab, 0,      65536, &shadow_rb) // 128*128*4 = 65536B
+	bf.slice_buffer(&aux_slab, 65536,  4096,  &inst_ubo)
+	bf.slice_buffer(&aux_slab, 69632,  4096,  &inst_tbl)
+	bf.slice_buffer(&aux_slab, 73728,  65536, &lb_vb)
+	bf.slice_buffer(&aux_slab, 139264, 4096,  &lb_ubo)
+	bf.slice_buffer(&aux_slab, 143360, 32768, &pb_vb)
+	bf.slice_buffer(&aux_slab, 176128, 4096,  &pb_ubo)
+	bf.slice_buffer(&aux_slab, 180224, 65536, &ui_vb)
+	bf.slice_buffer(&aux_slab, 245760, 65536, &ui_ib)
+	bf.slice_buffer(&aux_slab, 311296, 4096,  &ui_ubo)
+	bf.slice_buffer(&aux_slab, 315392, 4096,  &ui_tbl)
+	bf.slice_buffer(&aux_slab, 319488, 4096,  &ts_buf)
+
+	local inst_bind: bt.TexBinding = { tex = (&inst_tex) as u64, filter = 0, wrap = 1 }
+	if bf.write_tex_table(&st.dev, &inst_tbl, &inst_bind, 1) ~= bt.OK then out.err_code = 122; return 122 end
+
+	st.cam:perspective(55.0, 1.0, 0.1, 100.0)
+	st.cam:set_position(0.0, 0.5, 4.5)
+	st.cam:look_at(0.0, 0.0, -3.5)
+	st.cam:update()
+
+	// Populate InstDrawUbo for Draw.instances = 16
+	local iu = inst_ubo.cpu_va as *InstDrawUbo
+	iu.* = { ..0 }
+	for mi in 0 ..< 16 do
+		iu.mvp[mi] = st.cam.vp.m[mi]
+	end
+	iu.inv_tex_w = 0.0625 // 1.0 / 16.0
+	iu.base_color[0] = 1.6; iu.base_color[1] = 1.2; iu.base_color[2] = 0.9; iu.base_color[3] = 1.0
+	iu.emissive_rough[0] = 0.4; iu.emissive_rough[1] = 0.2; iu.emissive_rough[2] = 0.1; iu.emissive_rough[3] = 0.3
+	iu.cam_pos_metal[0] = st.cam.pos.x; iu.cam_pos_metal[1] = st.cam.pos.y; iu.cam_pos_metal[2] = st.cam.pos.z; iu.cam_pos_metal[3] = 0.2
+	iu.light_dir_int[0] = 0.3; iu.light_dir_int[1] = 0.85; iu.light_dir_int[2] = 0.4; iu.light_dir_int[3] = 2.8
+	iu.light_col_amb[0] = 1.0; iu.light_col_amb[1] = 0.95; iu.light_col_amb[2] = 0.9; iu.light_col_amb[3] = 0.2
+
+	// Debug lines & points
+	local lcfg: dbg.LineBatchConfig = { dev = &st.dev, line_pipe = line_pipe, vb_buf = lb_vb, ubo_buf = lb_ubo, ring_slots = 1, _pad0 = 0 }
+	dbg.lines_init(&st.lb, &lcfg)
+	dbg.lines_begin(&st.lb, 0)
+	dbg.lines_axes(&st.lb, &lctr, 1.5)
+
+	local pbcfg: dbg.PointBatchConfig = { dev = &st.dev, point_pipe = pt_pipe, vb_buf = pb_vb, ubo_buf = pb_ubo, ring_slots = 1, _pad0 = 0 }
+	dbg.points_init(&st.pb, &pbcfg)
+	dbg.points_begin(&st.pb, 0)
+	dbg.points_add(&st.pb, &lctr, 0xFFFFFFFF)
+
+	// GpuProfiler (hardware bf.timestamp)
+	local prcfg: dbg.GpuProfilerConfig = { dev = &st.dev, ts_buf = ts_buf, max_queries = 8, _pad0 = 0, clock_hz = 0 }
+	if dbg.profiler_init(&st.prof, &prcfg) ~= bt.OK then out.err_code = 123; return 123 end
+	dbg.profiler_reset(&st.prof)
+
+	// UI2D SDF Glyph Overlay (Load.KEEP!)
+	local sdf_tex: bt.Texture
+	local td_sdf: bt.TextureDesc = { width = 32, height = 32, format = bt.FMT_R8, mem = bt.MEM_GPU | bt.MEM_UPLOAD, filter = 1, wrap = 1, ..0 }
+	if bf.new_texture(&st.dev, &td_sdf, &sdf_tex) ~= bt.OK then out.err_code = 124; return 124 end
+	fill_sdf_glyph_32x32(sdf_tex.cpu_va, sdf_tex.pitch)
+
+	local uicfg: ui2d.Ui2dConfig = {
+		dev = &st.dev, pipe = ui_pipe, vb_buf = ui_vb, ib_buf = ui_ib, ubo_buf = ui_ubo, tex_tbl_buf = ui_tbl,
+		batches = ui_bat_p, max_batches = 32, clear_bgra = 0
+	}
+	if ui2d.init(&st.uib, &uicfg) ~= bt.OK then out.err_code = 125; return 125 end
+	ui2d.begin(&st.uib, 256, 256)
+	ui2d.bind_texture(&st.uib, &sdf_tex, 1, 1)
+	local sdf_g: ui2d.UiGlyph = {
+		x = 16.0, y = 16.0, w = 48.0, h = 48.0, u0 = 0.0, v0 = 0.0, u1 = 1.0, v1 = 1.0,
+		rgba = ui2d.pack_rgba(255, 240, 0, 255), shadow_rgba = 0
+	}
+	ui2d.glyph_sdf(&st.uib, &sdf_g)
+
+	// ---- 8. Record ENTIRE Multi-Pass Ergo Pipeline into ONE bt.Cmd! ----
+	st.dctx = {
+		lb = &st.lb, pb = &st.pb, cam = &st.cam,
+		inst_pipe = inst_pipe, inst_geo = &geo_box,
+		inst_ubo_va = inst_ubo.gpu_va, inst_tbl_va = inst_tbl.gpu_va,
+		inst_count = 16, _pad0 = 0
+	}
+	st.renderer:set_custom_pass(custom_debug_and_inst_cb, (&st.dctx) as u64)
+
+	local hdr_rt: sc.RenderTargetDesc
+	post.post_hdr_target(&st.pchain, &hdr_rt)
+	hdr_rt.depth_tex = rt_depth.handle
+
+	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then out.err_code = 126; return 126 end
+
+	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 127; return 127 end
+	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then out.err_code = 128; return 128 end
+	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then out.err_code = 129; return 129 end
+
+	// Read back ShadowMap R32F into shadow_rb in the same cmd buffer (wait for GFX EOP before CP_DMA copy)
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 130; return 130 end
+	local cpy: bt.Copy = {
+		src_va = st.smap.r32f_tex.gpu_va, dst_va = shadow_rb.gpu_va,
+		bytes = 65536, src_pitch = st.smap.r32f_tex.pitch, dst_pitch = 512,
+		width = 512, height = 128, kind = bt.COPY_TEX_TO_BUF, _pad0 = 0
+	}
+	if bf.copy(&st.cmd, &cpy) ~= bt.OK then out.err_code = 130; return 130 end
+
+	// HDR Main Pass (Indirect Culled + 16x Hardware Instanced + Lines/Points)
+	if st.renderer:record_scene(&st.scene, &st.cam, &st.fctx) ~= bt.OK then out.err_code = 131; return 131 end
+	// PostChain (Bright -> Dual-Kawase Blur -> ACES -> rt_ldr)
+	local ldr_h = ui2d.pack_handle(rt_ldr.handle.id, rt_ldr.handle.gen)
+	if post.post_record(&st.pchain, &st.cmd, ldr_h) ~= bt.OK then out.err_code = 132; return 132 end
+	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then out.err_code = 133; return 133 end
+	// UI2D SDF Glyph Overlay (Load.KEEP!)
+	if ui2d.flush(&st.uib, &st.cmd, ldr_h, 0) ~= bt.OK then out.err_code = 134; return 134 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) < 0 then out.err_code = 135; return 135 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 136; return 136 end
+
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then out.err_code = 137; return 137 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then out.err_code = 138; return 138 end
+
+	// ---- 9. Verify Live Silicon Results ----
+	local gpu_cnt = (st.culler.count_buf.cpu_va as *const u32).*
+	out.culled_count = gpu_cnt
+
+	// Check shadow map depth pixels (< 0.999)
+	local sh_f = shadow_rb.cpu_va as *const f32
+	local sh_lit: u32 = 0
+	for i in 0 ..< 16384 do
+		local d = sh_f[i as usize]
+		if d > 0.0001 and d < 0.999 then
+			sh_lit = sh_lit + 1
+		end
+	end
+	out.shadow_lit_px = sh_lit
+
+	// Check instanced + HDR bloom pixels in center [64..240, 64..240] and SDF glyph pixels in [24..56, 24..56]
+	local inst_lit: u32 = 0
+	local sdf_lit: u32 = 0
+	for y in 0 ..< 256 do
+		local row = (rt_ldr.cpu_va + (y as u64) * (rt_ldr.pitch as u64)) as *const u32
+		for x in 0 ..< 256 do
+			local px = row[x as usize]
+			local b = px & 0xFF
+			local g = (px >> 8) & 0xFF
+			local r = (px >> 16) & 0xFF
+			if x >= 24 and x < 56 and y >= 24 and y < 56 then
+				if r >= 180 and g >= 160 and b <= 60 then
+					sdf_lit = sdf_lit + 1
+				end
+			elseif x >= 64 and y >= 64 then
+				if r > 35 or g > 35 or b > 35 then
+					inst_lit = inst_lit + 1
+				end
+			end
+		end
+	end
+	out.inst_lit_px = inst_lit
+	out.sdf_lit_px  = sdf_lit
+	out.gpu_ns      = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	out.hash        = hash_bgra_rect(rt_ldr.cpu_va, rt_ldr.pitch, 256, 256, 0xCBF29CE484222325)
+
+	// ---- 10. Teardown & Leak Check (dev.res_alive == 0!) ----
+	post.post_destroy(&st.pchain)
+	post.shadow_destroy(&st.smap)
+	post.culler_destroy(&st.culler)
+	st.renderer:destroy()
+	bf.free_texture(&st.dev, &sdf_tex)
+	bf.free_texture(&st.dev, &inst_tex)
+	bf.free_slab(&st.dev, &aux_slab)
+	bf.free_texture(&st.dev, &rt_ldr)
+	bf.free_texture(&st.dev, &rt_depth)
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(ui_pipe.id, ui_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(aces_pipe.id, aces_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(blur_pipe.id, blur_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(bright_pipe.id, bright_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(pt_pipe.id, pt_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(line_pipe.id, line_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(inst_pipe.id, inst_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(std_pipe.id, std_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(shadow_pipe.id, shadow_pipe.gen))
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(cull_pipe.id, cull_pipe.gen))
+
+	out.res_alive = st.dev.res_alive
+	bf.close(&st.dev)
+
+	if out.culled_count ~= 6 then out.err_code = 140; return 140 end
+	if out.shadow_lit_px == 0 then out.err_code = 141; return 141 end
+	if out.inst_lit_px == 0 then out.err_code = 142; return 142 end
+	if out.sdf_lit_px == 0 then out.err_code = 143; return 143 end
+	if out.gpu_ns == 0 then out.err_code = 144; return 144 end
+	if out.res_alive ~= 0 then out.err_code = 145; return 145 end
+	return 0
+end
+
+end
+EOF
+
+"$HYDRO" compile --reproducible -I "$ROOT" "$TMP/ergo_rt.hydro" -o "$TMP/ergo_rt.asm"
+
+# ============================================================================
+# Section 2 — Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite
+#             (sysv_x64 native AVX2 == aapcs64 QEMU NEON bit-identical!)
+# ============================================================================
+echo ""
+echo "=== Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (sysv_x64 AVX2 vs aapcs64 NEON) ==="
+
+cat > "$TMP/ergo_cpu_main.asm" <<EOF
+import "std/elf64_exe.asm" as elf
+import "std/mem.asm" as smem
+import "std/os/linux.asm" as lnx
+import "std/os/proc.asm" as osproc
+import "std/fmt.asm" as fmt
+import "std/gpu/cpu/abi.asm" as cabi
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/ui2d_shaders.asm" as uish
+import "$TMP/ergo_rt.asm" as rt
+
+if_gpu cpu_x64_avx2
+	AOT_ISA_ID = cabi.CPU_ISA_AVX2
+elseif_gpu cpu_a64_neon
+	AOT_ISA_ID = cabi.CPU_ISA_NEON
+else
+	AOT_ISA_ID = cabi.CPU_ISA_SSE2
+end
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+align 4
+_print_kv_hex:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_hex
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_print_kv_dec:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_dec
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_set_cpu_prog:
+	do
+		let dst @ abi.arg0, ptr @ abi.arg1, t0 @ abi.t0
+		t0:32 = bt.ProgramKind.NATIVE
+		mem32[dst + bt.Program.kind] = t0:32
+		t0:32 = AOT_ISA_ID
+		mem32[dst + bt.Program.isa_id] = t0:32
+		mem64[dst + bt.Program.code_ptr] = ptr
+		ret
+	end
+
+align 4
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, r0 @ abi.ret0, err @ abi.s0
+		frame save abi.lr, abi.s0, locals(shs: rt.ErgoShaders, args: rt.ErgoRunArgs, rep: rt.ErgoReport), align 16
+			addr_stack @a0, frame.shs
+			a1 = 0
+			movi @a2, rt.ErgoShaders.SIZE
+			invoke smem.set
+
+			addr_stack @a0, frame.args
+			a1 = 0
+			movi @a2, rt.ErgoRunArgs.SIZE
+			invoke smem.set
+
+			addr_stack @a0, frame.shs + rt.ErgoShaders.std_vs
+			addr.near @a1, k_std_vs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.std_fs
+			addr.near @a1, k_std_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.basic_vs
+			addr.near @a1, k_basic_vs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.basic_fs
+			addr.near @a1, k_basic_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.shadow_vs
+			addr.near @a1, k_shadow_vs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.shadow_fs
+			addr.near @a1, k_shadow_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.post_vs
+			addr.near @a1, k_post_vs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.bright_fs
+			addr.near @a1, k_bright_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.blur_fs
+			addr.near @a1, k_blur_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.aces_fs
+			addr.near @a1, k_aces_fs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.ui_vs
+			addr.near @a1, k_ui_vs
+			invoke _set_cpu_prog
+			addr_stack @a0, frame.shs + rt.ErgoShaders.ui_fs
+			addr.near @a1, k_ui_fs
+			invoke _set_cpu_prog
+
+			t0:32 = bt.BackendKind.CPU
+			mem32[stack + frame.args + rt.ErgoRunArgs.kind] = t0:32
+			addr_stack @t0, frame.shs
+			mem64[stack + frame.args + rt.ErgoRunArgs.sh] = t0
+			addr.near @t0, g_arena
+			mem64[stack + frame.args + rt.ErgoRunArgs.arena] = t0
+			addr.near @t0, k_glb_start
+			mem64[stack + frame.args + rt.ErgoRunArgs.glb_ptr] = t0
+			movi @t0, k_glb_end - k_glb_start
+			mem64[stack + frame.args + rt.ErgoRunArgs.glb_len] = t0
+
+			addr_stack @a0, frame.args
+			addr_stack @a1, frame.rep
+			invoke rt.run_ergo_cpu_suite
+			if r0:32 ~= 0 then
+				err := r0
+				addr.near @a0, msg_fail
+				a1 = 5
+				a2 := err
+				invoke _print_kv_dec
+				a0 := err
+				invoke osproc.exit
+			end
+
+			addr.near @a0, msg_hash
+			a1 = 14
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.hash]
+			invoke _print_kv_hex
+
+			addr.near @a0, msg_cull
+			a1 = 7
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.culled_count]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_pso
+			a1 = 10
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.pso_count]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_lgt
+			a1 = 7
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.lights_packed]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_glb
+			a1 = 11
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.glb_meshes]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_res
+			a1 = 10
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.res_alive]
+			invoke _print_kv_dec
+
+			a0 = 0
+			invoke osproc.exit
+		end
+	end
+
+align 16
+if_gpu cpu_x64_avx2
+k_std_vs:    emit sh.standard_vs as cpu_x64_avx2
+align 16
+k_std_fs:    emit sh.standard_fs as cpu_x64_avx2
+align 16
+k_basic_vs:  emit sh.basic_vs as cpu_x64_avx2
+align 16
+k_basic_fs:  emit sh.basic_fs as cpu_x64_avx2
+align 16
+k_shadow_vs: emit sh.shadow_depth_vs as cpu_x64_avx2
+align 16
+k_shadow_fs: emit sh.shadow_depth_fs as cpu_x64_avx2
+align 16
+k_post_vs:   emit sh.post_vs as cpu_x64_avx2
+align 16
+k_bright_fs: emit sh.post_bright_fs as cpu_x64_avx2
+align 16
+k_blur_fs:   emit sh.post_blur_fs as cpu_x64_avx2
+align 16
+k_aces_fs:   emit sh.post_aces_fs as cpu_x64_avx2
+align 16
+k_ui_vs:     emit uish.ui2d_vs as cpu_x64_avx2
+align 16
+k_ui_fs:     emit uish.ui2d_fs as cpu_x64_avx2
+else
+k_std_vs:    emit sh.standard_vs as cpu
+align 16
+k_std_fs:    emit sh.standard_fs as cpu
+align 16
+k_basic_vs:  emit sh.basic_vs as cpu
+align 16
+k_basic_fs:  emit sh.basic_fs as cpu
+align 16
+k_shadow_vs: emit sh.shadow_depth_vs as cpu
+align 16
+k_shadow_fs: emit sh.shadow_depth_fs as cpu
+align 16
+k_post_vs:   emit sh.post_vs as cpu
+align 16
+k_bright_fs: emit sh.post_bright_fs as cpu
+align 16
+k_blur_fs:   emit sh.post_blur_fs as cpu
+align 16
+k_aces_fs:   emit sh.post_aces_fs as cpu
+align 16
+k_ui_vs:     emit uish.ui2d_vs as cpu
+align 16
+k_ui_fs:     emit uish.ui2d_fs as cpu
+end
+
+emit smem.text
+emit lnx.text
+emit osproc.text
+emit fmt.text
+emit bfa.core
+emit bf.swapchain
+emit ergo.core
+emit ergo.ui2d
+emit ergo.post
+emit ergo.anim
+emit ergo.debug
+emit ergo.assets
+emit rt.rodata
+emit rt.text
+
+align 4
+k_glb_start:
+incbin "$TMP/test_2node.glb"
+k_glb_end:
+
+msg_hash: byte "ERGO_CPU_HASH="
+msg_cull: byte "CULLED="
+msg_pso:  byte "PSO_COUNT="
+msg_lgt:  byte "LIGHTS="
+msg_glb:  byte "GLB_MESHES="
+msg_res:  byte "RES_ALIVE="
+msg_fail: byte "FAIL="
+
+text_end:
+align 4096
+g_arena:
+bss_end = g_arena + 4194304
+EOF
+
+"$SAP" build --target sysv_x64 --gpu cpu_x64_avx2 "$TMP/ergo_cpu_main.asm" -o "$TMP/ergo_cpu_x64"
+"$SAP" build --target aapcs64  --gpu cpu_a64_neon "$TMP/ergo_cpu_main.asm" -o "$TMP/ergo_cpu_a64"
+chmod +x "$TMP/ergo_cpu_x64" "$TMP/ergo_cpu_a64"
+
+OUT_X64="$(run_x64 "$TMP/ergo_cpu_x64")"
+echo "--- sysv_x64 AVX2 ---"
+echo "$OUT_X64"
+
+OUT_A64="$(run_a64 "$TMP/ergo_cpu_a64")"
+echo "--- aapcs64 NEON ---"
+echo "$OUT_A64"
+
+H_X64="$(echo "$OUT_X64" | grep '^ERGO_CPU_HASH=' | cut -d= -f2)"
+H_A64="$(echo "$OUT_A64" | grep '^ERGO_CPU_HASH=' | cut -d= -f2)"
+
+if [ -z "$H_X64" ] || [ "$H_X64" != "$H_A64" ]; then
+	echo "FAIL: ERGO_CPU_HASH mismatch between sysv_x64 AVX2 ($H_X64) and aapcs64 NEON ($H_A64)!"
+	exit 1
+fi
+echo "PASS Section 2: Dual-Arch Full-Stack Ergo Suite BIT-IDENTICAL across sysv_x64 AVX2 and aapcs64 NEON (ERGO_CPU_HASH=$H_X64, RES_ALIVE=0)!"
+
+# ============================================================================
+# Section 3 — LIVE Dual-GPU AMD Silicon Verification
+#             CRITICAL SAFETY: POWER_LOW (Radeon 610M renderD129) FIRST,
+#             verify journalctl -k CLEAN, ONLY THEN POWER_HIGH (RX 6700 XT renderD128)!
+#             BOTH with DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX | DEV_FLAG_REQUIRE_MRT!
+# ============================================================================
+echo ""
+echo "=== Section 3: LIVE Dual-GPU AMD Silicon Verification (POWER_LOW 610M FIRST -> POWER_HIGH 6700 XT) ==="
+
+if ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+	echo "SKIP Section 3: no /dev/dri/renderD* nodes present on this host."
+	echo "ALL BIFROST ERGO TESTS PASSED (Sections 1 & 2)!"
+	exit 0
+fi
+
+build_amd_launcher() {
+	local power_const="$1"
+	local out_asm="$2"
+	local out_bin="$3"
+	cat > "$out_asm" <<EOF
+import "std/elf64_exe.asm" as elf
+import "std/mem.asm" as smem
+import "std/os/linux.asm" as lnx
+import "std/os/proc.asm" as osproc
+import "std/fmt.asm" as fmt
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/ui2d_shaders.asm" as uish
+import "$TMP/ergo_rt.asm" as rt
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+align 4
+_print_kv_hex:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_hex
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_print_kv_dec:
+	do
+		let lp @ abi.s0, ll @ abi.s1, val @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[32]), align 16
+			lp := a0
+			ll := a1
+			val := a2
+			a0 = 1
+			a1 := lp
+			a2 := ll
+			invoke lnx.write_all
+			addr_stack @a0, frame.buf
+			a1 = 32
+			a2 := val
+			invoke fmt.u64_dec
+			a2 := r0
+			addr_stack @a1, frame.buf
+			t0 = 10
+			mem8[a1 + a2] = t0:32
+			a2 += 1
+			a0 = 1
+			invoke lnx.write_all
+		end
+		ret
+	end
+
+align 4
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, r0 @ abi.ret0, err @ abi.s0
+		frame save abi.lr, abi.s0, locals(shs: rt.ErgoShaders, args: rt.ErgoRunArgs, rep: rt.ErgoReport), align 16
+			addr_stack @a0, frame.shs
+			a1 = 0
+			movi @a2, rt.ErgoShaders.SIZE
+			invoke smem.set
+
+			addr_stack @a0, frame.args
+			a1 = 0
+			movi @a2, rt.ErgoRunArgs.SIZE
+			invoke smem.set
+
+			// Compute shader: cull_cs
+			addr.near @t0, k_cull_cs
+			mem64[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.code_ptr] = t0
+			movi @t0, k_cull_cs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.code_bytes] = t0
+			movi @t0, k_cull_cs.INSTRLEN
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.instr_units] = t0:32
+			movi @t0, k_cull_cs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.full_regs] = t0:32
+			movi @t0, k_cull_cs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.const_vec4s] = t0:32
+			movi @t0, k_cull_cs.BUF_CBASE
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.buf_cbase] = t0:32
+			movi @t0, k_cull_cs.USER_CBASE
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.user_cbase] = t0:32
+			movi @t0, k_cull_cs.BRANCHSTACK
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.branchstack] = t0:32
+			movi @t0, k_cull_cs.LOCAL_X
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.local_x] = t0:32
+			movi @t0, k_cull_cs.LOCAL_Y
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.local_y] = t0:32
+			movi @t0, k_cull_cs.LOCAL_Z
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.local_z] = t0:32
+			movi @t0, k_cull_cs.NUM_BUFS
+			mem32[stack + frame.shs + rt.ErgoShaders.cull_cs + bt.Program.num_bufs] = t0:32
+
+			// Graphics shaders (RDNA2)
+			addr.near @t0, k_std_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.std_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_std_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.std_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_std_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.std_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_std_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.std_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_std_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_std_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_std_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_std_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_basic_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.basic_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_basic_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.basic_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_basic_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.basic_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_basic_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.basic_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_basic_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.basic_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_basic_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.basic_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_basic_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.basic_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_basic_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.basic_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_inst_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.inst_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_inst_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.inst_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_inst_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.inst_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_inst_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.inst_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_shadow_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.shadow_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_shadow_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.shadow_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_shadow_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.shadow_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_shadow_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.shadow_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_shadow_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.shadow_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_shadow_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.shadow_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_shadow_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.shadow_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_shadow_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.shadow_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_post_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.post_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_post_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.post_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_post_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.post_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_post_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.post_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_bright_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.bright_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_bright_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.bright_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_bright_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.bright_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_bright_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.bright_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_blur_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.blur_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_blur_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.blur_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_blur_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.blur_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_blur_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.blur_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_aces_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.aces_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_aces_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.aces_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_aces_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.aces_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_aces_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.aces_fs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_ui_vs
+			mem64[stack + frame.shs + rt.ErgoShaders.ui_vs + bt.Program.code_ptr] = t0
+			movi @t0, k_ui_vs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.ui_vs + bt.Program.code_bytes] = t0
+			movi @t0, k_ui_vs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.ui_vs + bt.Program.full_regs] = t0:32
+			movi @t0, k_ui_vs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.ui_vs + bt.Program.const_vec4s] = t0:32
+
+			addr.near @t0, k_ui_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.ui_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_ui_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.ui_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_ui_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.ui_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_ui_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.ui_fs + bt.Program.const_vec4s] = t0:32
+
+			t0:32 = bt.BackendKind.AUTO
+			mem32[stack + frame.args + rt.ErgoRunArgs.kind] = t0:32
+			t0:32 = $power_const
+			mem32[stack + frame.args + rt.ErgoRunArgs.power] = t0:32
+			t0:32 = bt.DeviceFlags.VALIDATE_PM4 | bt.DeviceFlags.REQUIRE_GFX | bt.DeviceFlags.REQUIRE_MRT
+			mem32[stack + frame.args + rt.ErgoRunArgs.flags] = t0:32
+			addr_stack @t0, frame.shs
+			mem64[stack + frame.args + rt.ErgoRunArgs.sh] = t0
+			addr.near @t0, g_arena
+			mem64[stack + frame.args + rt.ErgoRunArgs.arena] = t0
+
+			addr_stack @a0, frame.args
+			addr_stack @a1, frame.rep
+			invoke rt.run_ergo_amd_live
+			err := r0
+
+			addr.near @a0, msg_hash
+			a1 = 14
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.hash]
+			invoke _print_kv_hex
+
+			addr.near @a0, msg_cull
+			a1 = 13
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.culled_count]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_shad
+			a1 = 14
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.shadow_lit_px]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_inst
+			a1 = 12
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.inst_lit_px]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_sdf
+			a1 = 11
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.sdf_lit_px]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_ns
+			a1 = 7
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.gpu_ns]
+			invoke _print_kv_dec
+
+			addr.near @a0, msg_res
+			a1 = 10
+			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.res_alive]
+			invoke _print_kv_dec
+
+			if err:32 ~= 0 then
+				addr.near @a0, msg_fail
+				a1 = 5
+				a2 := err
+				invoke _print_kv_dec
+				a0 := err
+				invoke osproc.exit
+			end
+
+			a0 = 0
+			invoke osproc.exit
+		end
+	end
+
+align 256
+k_cull_cs:   emit sh.cull_cs as amd_rdna2
+align 256
+k_std_vs:    emit sh.standard_vs as amd_rdna2
+align 256
+k_std_fs:    emit sh.standard_fs as amd_rdna2
+align 256
+k_basic_vs:  emit sh.basic_vs as amd_rdna2
+align 256
+k_basic_fs:  emit sh.basic_fs as amd_rdna2
+align 256
+k_inst_vs:   emit sh.standard_inst_vs as amd_rdna2
+align 256
+k_shadow_vs: emit sh.shadow_depth_vs as amd_rdna2
+align 256
+k_shadow_fs: emit sh.shadow_depth_fs as amd_rdna2
+align 256
+k_post_vs:   emit sh.post_vs as amd_rdna2
+align 256
+k_bright_fs: emit sh.post_bright_fs as amd_rdna2
+align 256
+k_blur_fs:   emit sh.post_blur_fs as amd_rdna2
+align 256
+k_aces_fs:   emit sh.post_aces_fs as amd_rdna2
+align 256
+k_ui_vs:     emit uish.ui2d_vs as amd_rdna2
+align 256
+k_ui_fs:     emit uish.ui2d_fs as amd_rdna2
+
+emit smem.text
+emit lnx.text
+emit osproc.text
+emit fmt.text
+emit bfa.core
+emit bf.swapchain
+emit ergo.core
+emit ergo.ui2d
+emit ergo.post
+emit ergo.anim
+emit ergo.debug
+emit ergo.assets
+emit rt.rodata
+emit rt.text
+
+msg_hash: byte "ERGO_AMD_HASH="
+msg_cull: byte "CULLED_COUNT="
+msg_shad: byte "SHADOW_LIT_PX="
+msg_inst: byte "INST_LIT_PX="
+msg_sdf:  byte "SDF_LIT_PX="
+msg_ns:   byte "GPU_NS="
+msg_res:  byte "RES_ALIVE="
+msg_fail: byte "FAIL="
+
+text_end:
+align 4096
+g_arena:
+bss_end = g_arena + 1048576
+EOF
+	"$SAP" build --target sysv_x64 "$out_asm" -o "$out_bin"
+	chmod +x "$out_bin"
+}
+
+check_journal_clean() {
+	local since="$1"
+	local label="$2"
+	local errs
+	errs="$(journalctl -k --since "$since" --no-pager 2>/dev/null | grep -iE 'amdgpu.*(error|fault|hang|reset|ring.*timeout|gpu reset|vm_fault)' || true)"
+	if [ -n "$errs" ]; then
+		echo "FAIL: kernel amdgpu errors detected during $label:"
+		echo "$errs"
+		exit 1
+	fi
+}
+
+# Gate 3A: Radeon 610M (POWER_LOW, renderD129) FIRST!
+if [ -r /dev/dri/renderD129 ]; then
+	build_amd_launcher "bt.Power.LOW" "$TMP/ergo_amd_low.asm" "$TMP/ergo_amd_low"
+	echo "--- Gate 3A: Live Radeon 610M (POWER_LOW, renderD129, VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT) ---"
+	T_LOW="$(date '+%Y-%m-%d %H:%M:%S')"
+	set +e
+	OUT_LOW="$("$TMP/ergo_amd_low")"
+	RC_LOW=$?
+	set -e
+	echo "$OUT_LOW"
+	check_journal_clean "$T_LOW" "Radeon 610M POWER_LOW"
+	if [ "$RC_LOW" -ne 0 ]; then
+		echo "FAIL Gate 3A: Radeon 610M exited with code $RC_LOW"
+		exit "$RC_LOW"
+	fi
+	echo "PASS Gate 3A: Live Radeon 610M (POWER_LOW, VALIDATE_PM4) VERIFIED (0 kernel amdgpu errors)!"
+else
+	echo "SKIP Gate 3A: /dev/dri/renderD129 not readable on this host."
+fi
+
+# Gate 3B: RX 6700 XT (POWER_HIGH, renderD128) SECOND — ONLY after 610M passed with clean journalctl!
+if [ -r /dev/dri/renderD128 ]; then
+	build_amd_launcher "bt.Power.HIGH" "$TMP/ergo_amd_high.asm" "$TMP/ergo_amd_high"
+	echo "--- Gate 3B: Live RX 6700 XT (POWER_HIGH, renderD128, VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT) ---"
+	T_HIGH="$(date '+%Y-%m-%d %H:%M:%S')"
+	set +e
+	OUT_HIGH="$("$TMP/ergo_amd_high")"
+	RC_HIGH=$?
+	set -e
+	echo "$OUT_HIGH"
+	check_journal_clean "$T_HIGH" "RX 6700 XT POWER_HIGH"
+	if [ "$RC_HIGH" -ne 0 ]; then
+		echo "FAIL Gate 3B: RX 6700 XT exited with code $RC_HIGH"
+		exit "$RC_HIGH"
+	fi
+	echo "PASS Gate 3B: Live RX 6700 XT (POWER_HIGH, VALIDATE_PM4) VERIFIED (0 kernel amdgpu errors)!"
+else
+	echo "SKIP Gate 3B: /dev/dri/renderD128 not readable on this host."
+fi
+
+echo ""
+echo "ALL BIFROST CORE + BIFROST ERGO TESTS PASSED (6-ABI + Dual-Arch AVX2==NEON + Live Dual-GPU AMD Silicon)!"

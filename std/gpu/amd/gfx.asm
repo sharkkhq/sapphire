@@ -1162,7 +1162,8 @@ if_arch x86_64
 
 			// PS color export format:
 			//   RGBA8/BGRA8/RGBA16F: SPI_SHADER_FP16_ABGR (4)
-			//   R32_UINT (3) / R32F (4): SPI_SHADER_32_R (1)
+			//   R32_UINT (3):        SPI_SHADER_32_R (1)
+			//   R32F (4):            SPI_SHADER_32_ABGR (9, matches mrt rgba32f en=0xf with CB_TARGET_MASK=0x1)
 			//   COLOR_NONE (depth):  0 (disabled)
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_COL_FORMAT
@@ -1171,9 +1172,13 @@ if_arch x86_64
 			cmp eax, 3
 			je .col_fmt_32r
 			cmp eax, AMD_GFX_COLOR_R32F
-			jne .chk_col_fmt_none
+			je .col_fmt_32abgr
+			jmp .chk_col_fmt_none
 		.col_fmt_32r:
 			mov edx, ag3d.SPI_SHADER_32_R
+			jmp .set_col_fmt
+		.col_fmt_32abgr:
+			mov edx, ag3d.SPI_SHADER_32_ABGR
 			jmp .set_col_fmt
 		.chk_col_fmt_none:
 			cmp eax, 0xffffffff

@@ -6197,21 +6197,21 @@ contract _hydro_cb_163
 		// @hydro-local culler_record ubo *CullUniforms ergo_post.hydro 984 0 0 40 8 2
 		// @hydro-local culler_record gx u32 ergo_post.hydro 992 0 0 48 4 2
 		// @hydro-local culler_record disp bt.Dispatch ergo_post.hydro 993 0 0 56 80 2
-		// @hydro-local culler_record rc i32 ergo_post.hydro 1006 0 0 136 4 2
-		// @hydro-local culler_record pp const*f32x4 ergo_post.hydro 1012 0 0 144 8 2
-		// @hydro-local culler_record pl0 f32x4 ergo_post.hydro 1013 0 0 152 16 2
-		// @hydro-local culler_record pl1 f32x4 ergo_post.hydro 1014 0 0 168 16 2
-		// @hydro-local culler_record pl2 f32x4 ergo_post.hydro 1015 0 0 184 16 2
-		// @hydro-local culler_record pl3 f32x4 ergo_post.hydro 1016 0 0 200 16 2
-		// @hydro-local culler_record pl4 f32x4 ergo_post.hydro 1017 0 0 216 16 2
-		// @hydro-local culler_record pl5 f32x4 ergo_post.hydro 1018 0 0 232 16 2
-		// @hydro-local culler_record items const*CullItem ergo_post.hydro 1020 0 0 248 8 2
-		// @hydro-local culler_record out_cmds *bt.IndirectDrawCmd ergo_post.hydro 1021 0 0 256 8 2
-		// @hydro-local culler_record vis u32 ergo_post.hydro 1022 1 2 0 4 6
-		// @hydro-local culler_record i u32 ergo_post.hydro 1024 1 3 0 4 4
-		// @hydro-local culler_record it const*CullItem ergo_post.hydro 1025 1 0 0 8 6
-		// @hydro-local culler_record center f32x4 ergo_post.hydro 1026 0 0 264 16 2
-		// @hydro-local culler_record neg_r f32 ergo_post.hydro 1027 0 0 280 4 2
+		// @hydro-local culler_record rc i32 ergo_post.hydro 1008 0 0 136 4 2
+		// @hydro-local culler_record pp const*f32x4 ergo_post.hydro 1014 0 0 144 8 2
+		// @hydro-local culler_record pl0 f32x4 ergo_post.hydro 1015 0 0 152 16 2
+		// @hydro-local culler_record pl1 f32x4 ergo_post.hydro 1016 0 0 168 16 2
+		// @hydro-local culler_record pl2 f32x4 ergo_post.hydro 1017 0 0 184 16 2
+		// @hydro-local culler_record pl3 f32x4 ergo_post.hydro 1018 0 0 200 16 2
+		// @hydro-local culler_record pl4 f32x4 ergo_post.hydro 1019 0 0 216 16 2
+		// @hydro-local culler_record pl5 f32x4 ergo_post.hydro 1020 0 0 232 16 2
+		// @hydro-local culler_record items const*CullItem ergo_post.hydro 1022 0 0 248 8 2
+		// @hydro-local culler_record out_cmds *bt.IndirectDrawCmd ergo_post.hydro 1023 0 0 256 8 2
+		// @hydro-local culler_record vis u32 ergo_post.hydro 1024 1 2 0 4 6
+		// @hydro-local culler_record i u32 ergo_post.hydro 1026 1 3 0 4 4
+		// @hydro-local culler_record it const*CullItem ergo_post.hydro 1027 1 0 0 8 6
+		// @hydro-local culler_record center f32x4 ergo_post.hydro 1028 0 0 264 16 2
+		// @hydro-local culler_record neg_r f32 ergo_post.hydro 1029 0 0 280 4 2
 		// @loc ergo_post.hydro:961
 		align 4
 		culler_record:
@@ -6522,11 +6522,21 @@ contract _hydro_cb_163
 					mem32[t1] = t0
 					t0 := r_s1
 					t0 += 208
+					t0 = mem64[t0 + 8]
+					t1 = mem64[stack + frame.e0]
+					t1 += 56
+					mem64[t1] = t0
+					t0 = 16
+					t1 = mem64[stack + frame.e0]
+					t1 += 64
+					mem32[t1] = t0
+					t0 := r_s1
+					t0 += 208
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					t1 += 72
 					mem64[t1] = t0
-					// @loc ergo_post.hydro:1001
+					// @loc ergo_post.hydro:1003
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -6540,7 +6550,7 @@ contract _hydro_cb_163
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc ergo_post.hydro:1002
+					// @loc ergo_post.hydro:1004
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -6554,7 +6564,7 @@ contract _hydro_cb_163
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc ergo_post.hydro:1003
+					// @loc ergo_post.hydro:1005
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -6568,7 +6578,7 @@ contract _hydro_cb_163
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc ergo_post.hydro:1004
+					// @loc ergo_post.hydro:1006
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -6582,7 +6592,7 @@ contract _hydro_cb_163
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc ergo_post.hydro:1006
+					// @loc ergo_post.hydro:1008
 					a0 = mem64[stack + frame.l1]
 					addr_stack @t0, frame.l9
 					a1 := t0
@@ -6590,14 +6600,14 @@ contract _hydro_cb_163
 					t0 := r0
 					t0 = sext32(t0)
 					mem64[stack + frame.l10] = t0
-					// @loc ergo_post.hydro:1007
+					// @loc ergo_post.hydro:1009
 					t0 = mem64[stack + frame.l10]
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l10]
 						r0 := t0
 						goto .L91
 					end
-					// @loc ergo_post.hydro:1008
+					// @loc ergo_post.hydro:1010
 					a0 = mem64[stack + frame.l1]
 					t0 = 1
 					t1 = 4
@@ -6606,7 +6616,7 @@ contract _hydro_cb_163
 					invoke bf.barrier
 					goto .L91
 					.L94:
-					// @loc ergo_post.hydro:1012
+					// @loc ergo_post.hydro:1014
 					t0 = mem64[stack + frame.l2]
 					t0 += 216
 					mem64[stack + frame.e0] = t0
@@ -6616,7 +6626,7 @@ contract _hydro_cb_163
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.l11] = t0
-					// @loc ergo_post.hydro:1013
+					// @loc ergo_post.hydro:1015
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -6635,7 +6645,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1014
+					// @loc ergo_post.hydro:1016
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 1
@@ -6654,7 +6664,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1015
+					// @loc ergo_post.hydro:1017
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 2
@@ -6673,7 +6683,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1016
+					// @loc ergo_post.hydro:1018
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 3
@@ -6692,7 +6702,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1017
+					// @loc ergo_post.hydro:1019
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 4
@@ -6711,7 +6721,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1018
+					// @loc ergo_post.hydro:1020
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.e0] = t0
 					t0 = 5
@@ -6730,19 +6740,19 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1020
+					// @loc ergo_post.hydro:1022
 					t0 := r_s1
 					t0 += 16
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.l18] = t0
-					// @loc ergo_post.hydro:1021
+					// @loc ergo_post.hydro:1023
 					t0 := r_s1
 					t0 += 64
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.l19] = t0
-					// @loc ergo_post.hydro:1022
-					r_s2 = 0
 					// @loc ergo_post.hydro:1024
+					r_s2 = 0
+					// @loc ergo_post.hydro:1026
 					t0 = 0
 					r_s3 := t0
 					t0 = mem64[stack + frame.l3]
@@ -6752,7 +6762,7 @@ contract _hydro_cb_163
 					if r_s3 >=u t1 then
 						goto .L98
 					end
-					// @loc ergo_post.hydro:1025
+					// @loc ergo_post.hydro:1027
 					t0 = mem64[stack + frame.l18]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s3
@@ -6761,7 +6771,7 @@ contract _hydro_cb_163
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_post.hydro:1026
+					// @loc ergo_post.hydro:1028
 					t0 = mem32[r_s0]
 					addr_stack @t1, frame.v0
 					mem32[t1] = t0
@@ -6786,7 +6796,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1027
+					// @loc ergo_post.hydro:1029
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -6806,7 +6816,7 @@ contract _hydro_cb_163
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_post.hydro:1028
+					// @loc ergo_post.hydro:1030
 					addr_stack @t0, frame.l12
 					if_arch aarch64
 						ldr q0, [@t0]
@@ -7227,7 +7237,7 @@ contract _hydro_cb_163
 						ucomiss xmm0, xmm1
 						jb .L99
 					end
-					// @loc ergo_post.hydro:1029
+					// @loc ergo_post.hydro:1031
 					t0 = mem64[stack + frame.l19]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s2
@@ -7256,7 +7266,7 @@ contract _hydro_cb_163
 					t1 = mem64[stack + frame.e1]
 					t1 += 16
 					mem32[t1] = t0
-					// @loc ergo_post.hydro:1036
+					// @loc ergo_post.hydro:1038
 					t0 := r_s2
 					t0 += 1
 					t0:32 := t0:32
@@ -7267,16 +7277,16 @@ contract _hydro_cb_163
 					r_s3:32 := r_s3:32
 					goto .L96
 					.L98:
-					// @loc ergo_post.hydro:1040
+					// @loc ergo_post.hydro:1042
 					t0 = mem64[stack + frame.l4]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_post.hydro:1041
+					// @loc ergo_post.hydro:1043
 					t0 := r_s2
 					mem32[r_s1 + 264] = t0
-					// @loc ergo_post.hydro:1042
+					// @loc ergo_post.hydro:1044
 					t0 = 0
 					r0 := t0
 					.L91:
@@ -7284,8 +7294,8 @@ contract _hydro_cb_163
 				ret
 			end
 
-		// @hydro-local culler_destroy c *GpuCuller ergo_post.hydro 1045 1 0 0 8 7
-		// @loc ergo_post.hydro:1045
+		// @hydro-local culler_destroy c *GpuCuller ergo_post.hydro 1047 1 0 0 8 7
+		// @loc ergo_post.hydro:1047
 		align 4
 		culler_destroy:
 			do
@@ -7295,7 +7305,7 @@ contract _hydro_cb_163
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc ergo_post.hydro:1046
+					// @loc ergo_post.hydro:1048
 					if r_s0 == 0 then
 						goto .L102
 					end
@@ -7304,12 +7314,12 @@ contract _hydro_cb_163
 						goto .L101
 					end
 					.L102:
-					// @loc ergo_post.hydro:1047
+					// @loc ergo_post.hydro:1049
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L100
 					.L101:
-					// @loc ergo_post.hydro:1049
+					// @loc ergo_post.hydro:1051
 					t0 := r_s0
 					t0 += 208
 					t0 += 32
@@ -7324,7 +7334,7 @@ contract _hydro_cb_163
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc ergo_post.hydro:1050
+					// @loc ergo_post.hydro:1052
 					t0 := r_s0
 					t0 += 160
 					t0 += 32
@@ -7339,7 +7349,7 @@ contract _hydro_cb_163
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc ergo_post.hydro:1051
+					// @loc ergo_post.hydro:1053
 					t0 := r_s0
 					t0 += 112
 					t0 += 32
@@ -7354,7 +7364,7 @@ contract _hydro_cb_163
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc ergo_post.hydro:1052
+					// @loc ergo_post.hydro:1054
 					t0 := r_s0
 					t0 += 64
 					t0 += 32
@@ -7369,7 +7379,7 @@ contract _hydro_cb_163
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc ergo_post.hydro:1053
+					// @loc ergo_post.hydro:1055
 					t0 := r_s0
 					t0 += 16
 					t0 += 32
@@ -7384,7 +7394,7 @@ contract _hydro_cb_163
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc ergo_post.hydro:1054
+					// @loc ergo_post.hydro:1056
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -7397,7 +7407,7 @@ contract _hydro_cb_163
 					if t1 >=u 8 then
 						goto .L103
 					end
-					// @loc ergo_post.hydro:1055
+					// @loc ergo_post.hydro:1057
 					t0 = 0
 					r0 := t0
 					.L100:
@@ -7409,7 +7419,7 @@ contract _hydro_cb_163
 
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-		// @hydro-input kind=hydro path=ergo_post.hydro ver=1.0.0 blake3=7b08f3f8b420fe37d6eddc30930bd3e284e874aa5f64a53bd35f058fe0ef8b85
+		// @hydro-input kind=hydro path=ergo_post.hydro ver=1.0.0 blake3=534863105db43bbef5e67d9d24bcc9a3a50b5545a24dc2ccd8f8ec8cabbe6c6d
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=b5bdb658870abd4f6cdcefa0f4baea86d7acb3be2e49fa18e33212faca777ca1
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=07d797c3913b743df273b48a7a062f16d76830bcfd4ee3eca121e16f0abf8e79
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=2ffe50479a73d86aa0ea9033b139ee34ca4940e08c8303d89b077ed90a29b337

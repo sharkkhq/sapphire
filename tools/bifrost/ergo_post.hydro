@@ -991,11 +991,13 @@ export function culler_record(c: *GpuCuller, cmd: *bt.Cmd, cam: *const three.Cam
 
 		local gx: u32 = (item_count + 63) / 64
 		local disp: bt.Dispatch = {
-			pipeline = c.cull_pipe,
-			gx       = gx,
-			gy       = 1,
-			gz       = 1,
-			unif_va  = c.ubo_buf.gpu_va,
+			pipeline   = c.cull_pipe,
+			gx         = gx,
+			gy         = 1,
+			gz         = 1,
+			push_ptr   = c.ubo_buf.cpu_va,
+			push_bytes = 16,
+			unif_va    = c.ubo_buf.gpu_va,
 			..0
 		}
 		disp.buf_va[0] = c.in_buf.gpu_va

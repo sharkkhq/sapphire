@@ -993,7 +993,7 @@ if_abi sysv_x64
 							a0 = ag3d.SPI_SHADER_32_R
 							a1 = 0x1
 						elseif t1:32 == bt.Format.R32F then
-							a0 = ag3d.SPI_SHADER_32_R
+							a0 = ag3d.SPI_SHADER_32_ABGR
 							a1 = 0x1
 						else
 							a0 = ag3d.SPI_SHADER_FP16_ABGR
