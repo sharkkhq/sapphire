@@ -1,0 +1,1798 @@
+// tools/bifrost/ergo_assets.hydro — Authoritative Hydro Source for Bifrost Ergo Opt-In Asset & Procedural Library
+// Compiles deterministically to `std/bifrost/ergo_assets.asm` (Layer-1 Freestanding, All 6 ABIs, 0 syscalls, 0-byte import).
+// Zero GC, zero hidden heap, zero artificial caps:
+//   - Procedural Geometry Builders: Cylinder/Cone/Frustum (`geo_cylinder`), Capsule (`geo_capsule`), Icosphere (`geo_icosphere`)
+//   - 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation, negative indices & auto-normals
+//   - 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`) via `std/json.asm` with strict OOB/truncation/cycle validation
+//   - Procedural Texture & Mipmap Generators (`tex_gen_checkerboard`, `tex_gen_mip_rgba8`)
+
+module_version 1, 0, 0
+
+import "std/bifrost/scene.asm" as three
+import "std/json.asm" as json
+import "std/parse.asm" as prs
+
+// Bifrost status & index constants (identical to std/bifrost/types.asm)
+const STATUS_OK:   i32 = 0
+const ERR_INVALID: i32 = -1
+const ERR_OOM:     i32 = -2
+const IDX_U32:     u32 = 2
+
+export const GLB_MAGIC:      u32 = 0x46546C67 // "glTF"
+export const GLB_VERSION:    u32 = 2
+export const GLB_CHUNK_JSON: u32 = 0x4E4F534A // "JSON"
+export const GLB_CHUNK_BIN:  u32 = 0x004E4942 // "BIN\0"
+
+export const GLTF_COMP_U8:   u32 = 5121
+export const GLTF_COMP_U16:  u32 = 5123
+export const GLTF_COMP_U32:  u32 = 5125
+export const GLTF_COMP_F32:  u32 = 5126
+
+// ============================================================================
+// Public Descriptor & Scratch Structs (Zero Artificial Caps, <= 4 GP Args)
+// ============================================================================
+
+export struct CylinderDesc
+	radius_top:  f32
+	radius_bot:  f32
+	height:      f32
+	radial_segs: u32
+	height_segs: u32 // 0 defaults to 1
+	open_ended:  u32 // 0 = capped top & bottom, 1 = open ends
+end
+const assert(sizeof(CylinderDesc) == 24)
+
+export struct CapsuleDesc
+	radius:      f32
+	length:      f32 // cylindrical body length between hemisphere centers (>= 0.0)
+	cap_segs:    u32 // latitude rings per hemisphere (>= 1)
+	radial_segs: u32 // longitude segments (>= 3)
+end
+const assert(sizeof(CapsuleDesc) == 16)
+
+export struct ObjScratch
+	pos_buf: *f32 // caller-owned array of pos_cap * 3 floats
+	pos_cap: u32
+	_pad0:   u32
+	nrm_buf: *f32 // optional caller-owned array of nrm_cap * 3 floats
+	nrm_cap: u32
+	_pad1:   u32
+	uv_buf:  *f32 // optional caller-owned array of uv_cap * 2 floats
+	uv_cap:  u32
+	_pad2:   u32
+end
+const assert(sizeof(ObjScratch) == 48)
+
+export struct GlbLoadDesc
+	glb_ptr:        *const u8
+	glb_len:        u64
+	r:              *three.Renderer
+	scene:          *three.Scene
+	json_tokens:    *u8        // caller-owned json.JsonToken array (24B each)
+	json_token_cap: u32
+	_pad0:          u32
+	out_root_h:     *u64
+	out_mesh_count: *u32
+end
+const assert(sizeof(GlbLoadDesc) == 64)
+
+// Internal helper structs (unexported)
+struct GlbAccessorView
+	data_ptr:  *const u8
+	count:     u32
+	stride:    u32
+	comp_type: u32
+	num_comps: u32
+end
+
+struct GlbCtx
+	doc:      *const json.JsonDoc
+	bin_ptr:  *const u8
+	bin_len:  u64
+	r:        *three.Renderer
+	scene:    *three.Scene
+	bv_arr:   i64
+	acc_arr:  i64
+	mat_arr:  i64
+	mesh_arr: i64
+	node_arr: i64
+	root_h:   u64
+	meshes:   u32
+	node_cnt: u32
+end
+
+struct GlbDfsFrame
+	node_idx: u32
+	_pad0:    u32
+	parent_h: u64
+end
+
+union FloatBits
+	f: f32
+	u: u32
+end
+
+region text
+
+// ============================================================================
+// Internal Math, Bit-Cast & Slab Helpers
+// ============================================================================
+
+function bits_to_f32(bits: u32): f32
+	local ub: FloatBits = { u = bits }
+	return ub.f
+end
+
+function read_u16_le(base: *const u8, off: usize): u32
+	local b0 = base[off + 0] as u32
+	local b1 = base[off + 1] as u32
+	return b0 | (b1 << 8)
+end
+
+function read_u32_le(base: *const u8, off: usize): u32
+	local b0 = base[off + 0] as u32
+	local b1 = base[off + 1] as u32
+	local b2 = base[off + 2] as u32
+	local b3 = base[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function read_f32_le(base: *const u8, off: usize): f32
+	return bits_to_f32(read_u32_le(base, off))
+end
+
+function clamp_01(x: f32): f32
+	if x < 0.0 then return 0.0 end
+	if x > 1.0 then return 1.0 end
+	return x
+end
+
+function f32_abs(x: f32): f32
+	if x < 0.0 then return -x end
+	return x
+end
+
+// Fast portable atan2(y, x) accurate to ~0.005 rad for equirectangular UV mapping
+function atan2_approx(y: f32, x: f32): f32
+	local pi: f32 = 3.14159265
+	local half_pi: f32 = 1.57079633
+	local ax = f32_abs(x)
+	local ay = f32_abs(y)
+	if ax <= 0.0000001 and ay <= 0.0000001 then
+		return 0.0
+	end
+	local a: f32 = 0.0
+	if ax >= ay then
+		local z = ay / ax
+		a = z * (0.97239411 - 0.19194795 * z * z)
+	else
+		local z = ax / ay
+		a = half_pi - z * (0.97239411 - 0.19194795 * z * z)
+	end
+	if x < 0.0 then
+		a = pi - a
+	end
+	if y < 0.0 then
+		a = -a
+	end
+	return a
+end
+
+function geo_alloc(r: *three.Renderer, bytes: u64): (u64, u64)
+	if bytes == 0 then
+		return 0, 0
+	end
+	local aligned = (bytes + 63) & 0xFFFFFFFFFFFFFFC0
+	if aligned < bytes or r.geo_cursor > r.geo_slab.size then
+		return 0, 0
+	end
+	if aligned > r.geo_slab.size - r.geo_cursor then
+		return 0, 0
+	end
+	local off = r.geo_cursor
+	r.geo_cursor = r.geo_cursor + aligned
+	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
+end
+
+function write_vert_pos(v: *three.Vertex, px: f32, py: f32, pz: f32)
+	v.px = px
+	v.py = py
+	v.pz = pz
+	v.pw = 1.0
+	v.cr = 1.0
+	v.cg = 1.0
+end
+
+function write_vert_nrm_uv(v: *three.Vertex, nx: f32, ny: f32, nz: f32, u: f32, vv: f32)
+	v.nx = nx
+	v.ny = ny
+	v.nz = nz
+	v.nw = 1.0
+	v.u  = u
+	v.v  = vv
+end
+
+// ============================================================================
+// 1. Procedural Geometry Builders (Cylinder, Capsule, Icosphere)
+// ============================================================================
+
+export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_geo: *three.Geometry): i32
+	if r == nil or desc == nil or out_geo == nil then
+		return ERR_INVALID
+	end
+	if desc.radial_segs < 3 or desc.height <= 0.0 or desc.radius_top < 0.0 or desc.radius_bot < 0.0 then
+		return ERR_INVALID
+	end
+	if desc.radius_top == 0.0 and desc.radius_bot == 0.0 then
+		return ERR_INVALID
+	end
+
+	local rsegs = desc.radial_segs
+	local hsegs = desc.height_segs
+	if hsegs == 0 then
+		hsegs = 1
+	end
+
+	local has_top: u32 = 0
+	local has_bot: u32 = 0
+	if desc.open_ended == 0 then
+		if desc.radius_top > 0.0 then has_top = 1 end
+		if desc.radius_bot > 0.0 then has_bot = 1 end
+	end
+
+	local vcnt: u64 = ((rsegs + 1) as u64) * ((hsegs + 1) as u64)
+	local icnt: u64 = (rsegs as u64) * (hsegs as u64) * 6
+	if has_top ~= 0 then
+		vcnt = vcnt + (rsegs as u64) + 2
+		icnt = icnt + (rsegs as u64) * 3
+	end
+	if has_bot ~= 0 then
+		vcnt = vcnt + (rsegs as u64) + 2
+		icnt = icnt + (rsegs as u64) * 3
+	end
+
+	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
+	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return ERR_OOM
+	end
+
+	local vs = vb_cpu as *three.Vertex
+	local idx = ib_cpu as *u32
+	local two_pi: f32 = 6.28318530
+	local half_h = desc.height * 0.5
+	local inv_r = 1.0 / (rsegs as f32)
+	local inv_h = 1.0 / (hsegs as f32)
+
+	local slope = (desc.radius_bot - desc.radius_top) / desc.height
+	local n_inv = 1.0 / three.sqrt_f32(1.0 + slope * slope)
+
+	// Side surface vertices
+	local vi: usize = 0
+	for iy in 0 ..< (hsegs + 1) do
+		local vf = (iy as f32) * inv_h
+		local py = half_h - vf * desc.height
+		local rad = desc.radius_top + vf * (desc.radius_bot - desc.radius_top)
+		for ix in 0 ..< (rsegs + 1) do
+			local uf = (ix as f32) * inv_r
+			local theta = uf * two_pi
+			local st, ct = three.sincos_f32(theta)
+			write_vert_pos(&vs[vi], rad * ct, py, rad * st)
+			write_vert_nrm_uv(&vs[vi], ct * n_inv, slope * n_inv, st * n_inv, uf, vf)
+			vi = vi + 1
+		end
+	end
+
+	// Side surface indices (outward CCW)
+	local ii: usize = 0
+	local stride = rsegs + 1
+	for iy in 0 ..< hsegs do
+		for ix in 0 ..< rsegs do
+			local a = iy * stride + ix
+			local b = a + stride
+			idx[ii + 0] = a
+			idx[ii + 1] = a + 1
+			idx[ii + 2] = b
+			idx[ii + 3] = a + 1
+			idx[ii + 4] = b + 1
+			idx[ii + 5] = b
+			ii = ii + 6
+		end
+	end
+
+	// Optional top cap (+Y)
+	if has_top ~= 0 then
+		local center_v = vi as u32
+		write_vert_pos(&vs[vi], 0.0, half_h, 0.0)
+		write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5, 0.5)
+		vi = vi + 1
+		local ring_start = vi as u32
+		for ix in 0 ..< (rsegs + 1) do
+			local uf = (ix as f32) * inv_r
+			local theta = uf * two_pi
+			local st, ct = three.sincos_f32(theta)
+			write_vert_pos(&vs[vi], desc.radius_top * ct, half_h, desc.radius_top * st)
+			write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5 + 0.5 * ct, 0.5 + 0.5 * st)
+			vi = vi + 1
+		end
+		for ix in 0 ..< rsegs do
+			idx[ii + 0] = center_v
+			idx[ii + 1] = ring_start + ix + 1
+			idx[ii + 2] = ring_start + ix
+			ii = ii + 3
+		end
+	end
+
+	// Optional bottom cap (-Y)
+	if has_bot ~= 0 then
+		local center_v = vi as u32
+		write_vert_pos(&vs[vi], 0.0, -half_h, 0.0)
+		write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5, 0.5)
+		vi = vi + 1
+		local ring_start = vi as u32
+		for ix in 0 ..< (rsegs + 1) do
+			local uf = (ix as f32) * inv_r
+			local theta = uf * two_pi
+			local st, ct = three.sincos_f32(theta)
+			write_vert_pos(&vs[vi], desc.radius_bot * ct, -half_h, desc.radius_bot * st)
+			write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5 + 0.5 * ct, 0.5 - 0.5 * st)
+			vi = vi + 1
+		end
+		for ix in 0 ..< rsegs do
+			idx[ii + 0] = center_v
+			idx[ii + 1] = ring_start + ix
+			idx[ii + 2] = ring_start + ix + 1
+			ii = ii + 3
+		end
+	end
+
+	local max_r = desc.radius_top
+	if desc.radius_bot > max_r then
+		max_r = desc.radius_bot
+	end
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = vcnt as u32,
+		idx_count    = icnt as u32,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = IDX_U32,
+		bound_radius = three.sqrt_f32(max_r * max_r + half_h * half_h),
+		_pad0        = 0
+	}
+	return STATUS_OK
+end
+
+export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_geo: *three.Geometry): i32
+	if r == nil or desc == nil or out_geo == nil then
+		return ERR_INVALID
+	end
+	if desc.radius <= 0.0 or desc.length < 0.0 or desc.cap_segs < 1 or desc.radial_segs < 3 then
+		return ERR_INVALID
+	end
+
+	local csegs = desc.cap_segs
+	local rsegs = desc.radial_segs
+	local rows = csegs * 2 + 2
+	local row_strips = rows - 1
+	local vcnt: u64 = (rows as u64) * ((rsegs + 1) as u64)
+	local icnt: u64 = (row_strips as u64) * (rsegs as u64) * 6
+
+	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
+	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return ERR_OOM
+	end
+
+	local vs = vb_cpu as *three.Vertex
+	local idx = ib_cpu as *u32
+	local half_pi: f32 = 1.57079633
+	local two_pi: f32 = 6.28318530
+	local half_len = desc.length * 0.5
+	local inv_cap = 1.0 / (csegs as f32)
+	local inv_rad = 1.0 / (rsegs as f32)
+	local inv_rows = 1.0 / (row_strips as f32)
+
+	local vi: usize = 0
+	// Top hemisphere: phi in [0, pi/2], center at +half_len
+	for ic in 0 ..< (csegs + 1) do
+		local phi = (ic as f32) * inv_cap * half_pi
+		local sp, cp = three.sincos_f32(phi)
+		local vf = (ic as f32) * inv_rows
+		for ir in 0 ..< (rsegs + 1) do
+			local uf = (ir as f32) * inv_rad
+			local theta = uf * two_pi
+			local st, ct = three.sincos_f32(theta)
+			local nx = sp * ct
+			local ny = cp
+			local nz = sp * st
+			write_vert_pos(&vs[vi], nx * desc.radius, half_len + ny * desc.radius, nz * desc.radius)
+			write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
+			vi = vi + 1
+		end
+	end
+
+	// Bottom hemisphere: phi in [pi/2, pi], center at -half_len
+	for ic in 0 ..< (csegs + 1) do
+		local phi = half_pi + (ic as f32) * inv_cap * half_pi
+		local sp, cp = three.sincos_f32(phi)
+		local vf = ((csegs + 1 + ic) as f32) * inv_rows
+		for ir in 0 ..< (rsegs + 1) do
+			local uf = (ir as f32) * inv_rad
+			local theta = uf * two_pi
+			local st, ct = three.sincos_f32(theta)
+			local nx = sp * ct
+			local ny = cp
+			local nz = sp * st
+			write_vert_pos(&vs[vi], nx * desc.radius, -half_len + ny * desc.radius, nz * desc.radius)
+			write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
+			vi = vi + 1
+		end
+	end
+
+	local ii: usize = 0
+	local stride = rsegs + 1
+	for iy in 0 ..< row_strips do
+		for ix in 0 ..< rsegs do
+			local a = iy * stride + ix
+			local b = a + stride
+			idx[ii + 0] = a
+			idx[ii + 1] = a + 1
+			idx[ii + 2] = b
+			idx[ii + 3] = a + 1
+			idx[ii + 4] = b + 1
+			idx[ii + 5] = b
+			ii = ii + 6
+		end
+	end
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = vcnt as u32,
+		idx_count    = icnt as u32,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = IDX_U32,
+		bound_radius = half_len + desc.radius,
+		_pad0        = 0
+	}
+	return STATUS_OK
+end
+
+export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32, out_geo: *three.Geometry): i32
+	if r == nil or out_geo == nil or radius <= 0.0 or subdivisions > 4 then
+		return ERR_INVALID
+	end
+
+	local n: u32 = 1 << subdivisions
+	local vpf: u64 = ((n + 1) as u64) * ((n + 2) as u64) / 2
+	local ipf: u64 = (n as u64) * (n as u64) * 3
+	local vcnt: u64 = 20 * vpf
+	local icnt: u64 = 20 * ipf
+
+	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
+	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return ERR_OOM
+	end
+
+	// 12 normalized icosahedron vertices
+	local a: f32 = 0.52573111
+	local b: f32 = 0.85065081
+	local ico_x: [12]f32
+	local ico_y: [12]f32
+	local ico_z: [12]f32
+	ico_x[0]  = -a
+	ico_y[0]  =  b
+	ico_z[0]  = 0.0
+	ico_x[1]  =  a
+	ico_y[1]  =  b
+	ico_z[1]  = 0.0
+	ico_x[2]  = -a
+	ico_y[2]  = -b
+	ico_z[2]  = 0.0
+	ico_x[3]  =  a
+	ico_y[3]  = -b
+	ico_z[3]  = 0.0
+	ico_x[4]  = 0.0
+	ico_y[4]  = -a
+	ico_z[4]  =  b
+	ico_x[5]  = 0.0
+	ico_y[5]  =  a
+	ico_z[5]  =  b
+	ico_x[6]  = 0.0
+	ico_y[6]  = -a
+	ico_z[6]  = -b
+	ico_x[7]  = 0.0
+	ico_y[7]  =  a
+	ico_z[7]  = -b
+	ico_x[8]  =  b
+	ico_y[8]  = 0.0
+	ico_z[8]  = -a
+	ico_x[9]  =  b
+	ico_y[9]  = 0.0
+	ico_z[9]  =  a
+	ico_x[10] = -b
+	ico_y[10] = 0.0
+	ico_z[10] = -a
+	ico_x[11] = -b
+	ico_y[11] = 0.0
+	ico_z[11] =  a
+
+	// 20 outward CCW faces packed as i0 | (i1 << 4) | (i2 << 8)
+	local faces: [20]u32
+	faces[0]  = 0 | (11 << 4) | (5 << 8)
+	faces[1]  = 0 | (5 << 4)  | (1 << 8)
+	faces[2]  = 0 | (1 << 4)  | (7 << 8)
+	faces[3]  = 0 | (7 << 4)  | (10 << 8)
+	faces[4]  = 0 | (10 << 4) | (11 << 8)
+	faces[5]  = 1 | (5 << 4)  | (9 << 8)
+	faces[6]  = 5 | (11 << 4) | (4 << 8)
+	faces[7]  = 11 | (10 << 4) | (2 << 8)
+	faces[8]  = 10 | (7 << 4)  | (6 << 8)
+	faces[9]  = 7 | (1 << 4)  | (8 << 8)
+	faces[10] = 3 | (9 << 4)  | (4 << 8)
+	faces[11] = 3 | (4 << 4)  | (2 << 8)
+	faces[12] = 3 | (2 << 4)  | (6 << 8)
+	faces[13] = 3 | (6 << 4)  | (8 << 8)
+	faces[14] = 3 | (8 << 4)  | (9 << 8)
+	faces[15] = 4 | (9 << 4)  | (5 << 8)
+	faces[16] = 2 | (4 << 4)  | (11 << 8)
+	faces[17] = 6 | (2 << 4)  | (10 << 8)
+	faces[18] = 8 | (6 << 4)  | (7 << 8)
+	faces[19] = 9 | (8 << 4)  | (1 << 8)
+
+	local vs = vb_cpu as *three.Vertex
+	local idx = ib_cpu as *u32
+	local inv_n = 1.0 / (n as f32)
+	local inv_two_pi: f32 = 0.15915494
+
+	local vi: usize = 0
+	local ii: usize = 0
+	for fi in 0 ..< 20 do
+		local fp = faces[fi as usize]
+		local i0 = (fp & 15) as usize
+		local i1 = ((fp >> 4) & 15) as usize
+		local i2 = ((fp >> 8) & 15) as usize
+		local ax = ico_x[i0]
+		local ay = ico_y[i0]
+		local az = ico_z[i0]
+		local bx = ico_x[i1]
+		local by = ico_y[i1]
+		local bz = ico_z[i1]
+		local cx = ico_x[i2]
+		local cy = ico_y[i2]
+		local cz = ico_z[i2]
+
+		local base_v = vi as u32
+		for row in 0 ..< (n + 1) do
+			for col in 0 ..< (row + 1) do
+				local wa = ((n - row) as f32) * inv_n
+				local wb = ((row - col) as f32) * inv_n
+				local wc = (col as f32) * inv_n
+				local px = wa * ax + wb * bx + wc * cx
+				local py = wa * ay + wb * by + wc * cy
+				local pz = wa * az + wb * bz + wc * cz
+				local len = three.sqrt_f32(px * px + py * py + pz * pz)
+				local inv_l: f32 = 1.0
+				if len > 0.000001 then
+					inv_l = 1.0 / len
+				end
+				local nx = px * inv_l
+				local ny = py * inv_l
+				local nz = pz * inv_l
+				local u = 0.5 + atan2_approx(nz, nx) * inv_two_pi
+				local vv = 0.5 - ny * 0.5
+				write_vert_pos(&vs[vi], nx * radius, ny * radius, nz * radius)
+				write_vert_nrm_uv(&vs[vi], nx, ny, nz, u, vv)
+				vi = vi + 1
+			end
+		end
+
+		for row in 0 ..< n do
+			local r0 = base_v + (row * (row + 1)) / 2
+			local r1 = base_v + ((row + 1) * (row + 2)) / 2
+			for col in 0 ..< (row + 1) do
+				idx[ii + 0] = r0 + col
+				idx[ii + 1] = r1 + col
+				idx[ii + 2] = r1 + col + 1
+				ii = ii + 3
+				if col < row then
+					idx[ii + 0] = r0 + col
+					idx[ii + 1] = r1 + col + 1
+					idx[ii + 2] = r0 + col + 1
+					ii = ii + 3
+				end
+			end
+		end
+	end
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = vcnt as u32,
+		idx_count    = icnt as u32,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = IDX_U32,
+		bound_radius = radius,
+		_pad0        = 0
+	}
+	return STATUS_OK
+end
+
+// ============================================================================
+// 2. 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`)
+// ============================================================================
+
+function obj_skip_hws(cur: *const u8, line_end: *const u8): *const u8
+	local p = cur
+	while (p as usize) < (line_end as usize) do
+		local c = p[0]
+		if c == 32 or c == 9 then
+			p = (p as usize + 1) as *const u8
+		else
+			break
+		end
+	end
+	return p
+end
+
+function obj_find_line_end(cur: *const u8, end_p: *const u8): (*const u8, *const u8)
+	local p = cur
+	while (p as usize) < (end_p as usize) do
+		local c = p[0]
+		if c == 10 then
+			return p, (p as usize + 1) as *const u8
+		elseif c == 13 then
+			local nxt = (p as usize + 1) as *const u8
+			if (nxt as usize) < (end_p as usize) and nxt[0] == 10 then
+				nxt = (nxt as usize + 1) as *const u8
+			end
+			return p, nxt
+		end
+		p = (p as usize + 1) as *const u8
+	end
+	return end_p, end_p
+end
+
+function obj_parse_f32(cur: *const u8, line_end: *const u8): (*const u8, f32)
+	local p = obj_skip_hws(cur, line_end)
+	if (p as usize) >= (line_end as usize) then
+		return nil, 0.0
+	end
+	local nxt, bits = prs.scan_f32_bits(p, line_end)
+	if nxt == nil then
+		return nil, 0.0
+	end
+	return nxt, bits_to_f32(bits)
+end
+
+// Parse one `.obj` face vertex token: `p`, `p/t`, `p/t/n`, or `p//n`.
+// Returns (next_ptr_or_nil, ok); writes raw signed indices (0 = omitted for t/n) into out_ptn[0..2].
+function obj_parse_face_vert(cur: *const u8, line_end: *const u8, out_ptn: *i64): (*const u8, bool)
+	local p = obj_skip_hws(cur, line_end)
+	if (p as usize) >= (line_end as usize) or p[0] == 35 then // '#'
+		return p, false
+	end
+	out_ptn[0] = 0
+	out_ptn[1] = 0
+	out_ptn[2] = 0
+
+	local nxt, pi = prs.scan_i64(p, line_end)
+	if nxt == nil or pi == 0 then
+		return nil, false
+	end
+	out_ptn[0] = pi
+	p = nxt
+
+	if (p as usize) < (line_end as usize) and p[0] == 47 then // '/'
+		p = (p as usize + 1) as *const u8
+		if (p as usize) < (line_end as usize) and p[0] ~= 47 and p[0] ~= 32 and p[0] ~= 9 then
+			local nt, ti = prs.scan_i64(p, line_end)
+			if nt == nil then
+				return nil, false
+			end
+			out_ptn[1] = ti
+			p = nt
+		end
+		if (p as usize) < (line_end as usize) and p[0] == 47 then // second '/'
+			p = (p as usize + 1) as *const u8
+			if (p as usize) < (line_end as usize) and p[0] ~= 32 and p[0] ~= 9 then
+				local nn, ni = prs.scan_i64(p, line_end)
+				if nn == nil then
+					return nil, false
+				end
+				out_ptn[2] = ni
+				p = nn
+			end
+		end
+	end
+	return p, true
+end
+
+function obj_resolve_idx(raw: i64, cur_cnt: u32): i64
+	if raw > 0 then
+		local r = raw - 1
+		if r < (cur_cnt as i64) then
+			return r
+		end
+		return -1
+	elseif raw < 0 then
+		local r = (cur_cnt as i64) + raw
+		if r >= 0 and r < (cur_cnt as i64) then
+			return r
+		end
+		return -1
+	end
+	return -1
+end
+
+function obj_fill_vert(dst: *three.Vertex, scratch: *const ObjScratch, pi: i64, ti: i64, ni: i64): bool
+	local pbase = (pi as usize) * 3
+	local px = scratch.pos_buf[pbase + 0]
+	local py = scratch.pos_buf[pbase + 1]
+	local pz = scratch.pos_buf[pbase + 2]
+	write_vert_pos(dst, px, py, pz)
+
+	local u: f32 = 0.0
+	local vv: f32 = 0.0
+	if ti >= 0 and scratch.uv_buf ~= nil then
+		local tbase = (ti as usize) * 2
+		u  = scratch.uv_buf[tbase + 0]
+		vv = scratch.uv_buf[tbase + 1]
+	end
+
+	if ni >= 0 and scratch.nrm_buf ~= nil then
+		local nbase = (ni as usize) * 3
+		write_vert_nrm_uv(dst, scratch.nrm_buf[nbase + 0], scratch.nrm_buf[nbase + 1], scratch.nrm_buf[nbase + 2], u, vv)
+		return true
+	end
+	write_vert_nrm_uv(dst, 0.0, 1.0, 0.0, u, vv)
+	return false
+end
+
+export function obj_load_geometry(r: *three.Renderer, obj_bytes: *const u8, obj_len: u64, scratch: *ObjScratch, out_geo: *three.Geometry): i32
+	if r == nil or obj_bytes == nil or obj_len == 0 or scratch == nil or out_geo == nil then
+		return ERR_INVALID
+	end
+	if scratch.pos_buf == nil or scratch.pos_cap == 0 then
+		return ERR_INVALID
+	end
+
+	local end_p = (obj_bytes as usize + (obj_len as usize)) as *const u8
+	local pos_cnt: u32 = 0
+	local nrm_cnt: u32 = 0
+	local uv_cnt: u32 = 0
+	local tri_cnt: u64 = 0
+
+	// Pass 1: parse v / vn / vt into caller scratch and count exact triangles across all f lines
+	local cur = obj_bytes
+	local tmp_ptn: [3]i64
+	while (cur as usize) < (end_p as usize) do
+		local line_end, next_line = obj_find_line_end(cur, end_p)
+		local p = obj_skip_hws(cur, line_end)
+		local rem = (line_end as usize) - (p as usize)
+		if rem >= 2 then
+			local c0 = p[0]
+			local c1 = p[1]
+			if c0 == 118 and (c1 == 32 or c1 == 9) then // "v "
+				if pos_cnt >= scratch.pos_cap then
+					return ERR_OOM
+				end
+				local p1, x = obj_parse_f32((p as usize + 2) as *const u8, line_end)
+				if p1 == nil then return ERR_INVALID end
+				local p2, y = obj_parse_f32(p1, line_end)
+				if p2 == nil then return ERR_INVALID end
+				local p3, z = obj_parse_f32(p2, line_end)
+				if p3 == nil then return ERR_INVALID end
+				local base = (pos_cnt as usize) * 3
+				scratch.pos_buf[base + 0] = x
+				scratch.pos_buf[base + 1] = y
+				scratch.pos_buf[base + 2] = z
+				pos_cnt = pos_cnt + 1
+			elseif rem >= 3 and c0 == 118 and c1 == 110 and (p[2] == 32 or p[2] == 9) then // "vn "
+				if scratch.nrm_buf ~= nil then
+					if nrm_cnt >= scratch.nrm_cap then
+						return ERR_OOM
+					end
+					local p1, nx = obj_parse_f32((p as usize + 3) as *const u8, line_end)
+					if p1 == nil then return ERR_INVALID end
+					local p2, ny = obj_parse_f32(p1, line_end)
+					if p2 == nil then return ERR_INVALID end
+					local p3, nz = obj_parse_f32(p2, line_end)
+					if p3 == nil then return ERR_INVALID end
+					local base = (nrm_cnt as usize) * 3
+					scratch.nrm_buf[base + 0] = nx
+					scratch.nrm_buf[base + 1] = ny
+					scratch.nrm_buf[base + 2] = nz
+				end
+				nrm_cnt = nrm_cnt + 1
+			elseif rem >= 3 and c0 == 118 and c1 == 116 and (p[2] == 32 or p[2] == 9) then // "vt "
+				if scratch.uv_buf ~= nil then
+					if uv_cnt >= scratch.uv_cap then
+						return ERR_OOM
+					end
+					local p1, u = obj_parse_f32((p as usize + 3) as *const u8, line_end)
+					if p1 == nil then return ERR_INVALID end
+					local p2, vv = obj_parse_f32(p1, line_end)
+					if p2 == nil then return ERR_INVALID end
+					local base = (uv_cnt as usize) * 2
+					scratch.uv_buf[base + 0] = u
+					scratch.uv_buf[base + 1] = vv
+				end
+				uv_cnt = uv_cnt + 1
+			elseif c0 == 102 and (c1 == 32 or c1 == 9) then // "f "
+				local fp = (p as usize + 2) as *const u8
+				local fv: u32 = 0
+				while (fp as usize) < (line_end as usize) do
+					local np, ok = obj_parse_face_vert(fp, line_end, &tmp_ptn[0])
+					if np == nil then return ERR_INVALID end
+					if not ok then break end
+					fv = fv + 1
+					fp = np
+				end
+				if fv >= 3 then
+					tri_cnt = tri_cnt + ((fv - 2) as u64)
+				end
+			end
+		end
+		cur = next_line
+	end
+
+	if tri_cnt == 0 then
+		return ERR_INVALID
+	end
+
+	local vcnt: u64 = tri_cnt * 3
+	local icnt: u64 = tri_cnt * 3
+	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
+	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return ERR_OOM
+	end
+
+	local vs = vb_cpu as *three.Vertex
+	local idx = ib_cpu as *u32
+	local out_v: usize = 0
+	local max_r2: f32 = 0.0
+
+	// Pass 2: emit fan-triangulated vertices with exact relative negative indices & auto flat normals
+	local run_pos: u32 = 0
+	local run_nrm: u32 = 0
+	local run_uv: u32 = 0
+	cur = obj_bytes
+	local v0_ptn: [3]i64
+	local vp_ptn: [3]i64
+	local vc_ptn: [3]i64
+	while (cur as usize) < (end_p as usize) do
+		local line_end, next_line = obj_find_line_end(cur, end_p)
+		local p = obj_skip_hws(cur, line_end)
+		local rem = (line_end as usize) - (p as usize)
+		if rem >= 2 then
+			local c0 = p[0]
+			local c1 = p[1]
+			if c0 == 118 and (c1 == 32 or c1 == 9) then
+				run_pos = run_pos + 1
+			elseif rem >= 3 and c0 == 118 and c1 == 110 and (p[2] == 32 or p[2] == 9) then
+				run_nrm = run_nrm + 1
+			elseif rem >= 3 and c0 == 118 and c1 == 116 and (p[2] == 32 or p[2] == 9) then
+				run_uv = run_uv + 1
+			elseif c0 == 102 and (c1 == 32 or c1 == 9) then
+				local fp = (p as usize + 2) as *const u8
+				local np0, ok0 = obj_parse_face_vert(fp, line_end, &v0_ptn[0])
+				if np0 == nil then return ERR_INVALID end
+				if ok0 then
+					local p0_i = obj_resolve_idx(v0_ptn[0], run_pos)
+					if p0_i < 0 then return ERR_INVALID end
+					local t0_i: i64 = -1
+					if v0_ptn[1] ~= 0 then
+						t0_i = obj_resolve_idx(v0_ptn[1], run_uv)
+						if t0_i < 0 then return ERR_INVALID end
+					end
+					local n0_i: i64 = -1
+					if v0_ptn[2] ~= 0 then
+						n0_i = obj_resolve_idx(v0_ptn[2], run_nrm)
+						if n0_i < 0 then return ERR_INVALID end
+					end
+
+					local np1, ok1 = obj_parse_face_vert(np0, line_end, &vp_ptn[0])
+					if np1 == nil then return ERR_INVALID end
+					if ok1 then
+						local pp_i = obj_resolve_idx(vp_ptn[0], run_pos)
+						if pp_i < 0 then return ERR_INVALID end
+						local tp_i: i64 = -1
+						if vp_ptn[1] ~= 0 then
+							tp_i = obj_resolve_idx(vp_ptn[1], run_uv)
+							if tp_i < 0 then return ERR_INVALID end
+						end
+						local np_i: i64 = -1
+						if vp_ptn[2] ~= 0 then
+							np_i = obj_resolve_idx(vp_ptn[2], run_nrm)
+							if np_i < 0 then return ERR_INVALID end
+						end
+
+						fp = np1
+						while (fp as usize) < (line_end as usize) do
+							local npc, okc = obj_parse_face_vert(fp, line_end, &vc_ptn[0])
+							if npc == nil then return ERR_INVALID end
+							if not okc then break end
+
+							local pc_i = obj_resolve_idx(vc_ptn[0], run_pos)
+							if pc_i < 0 then return ERR_INVALID end
+							local tc_i: i64 = -1
+							if vc_ptn[1] ~= 0 then
+								tc_i = obj_resolve_idx(vc_ptn[1], run_uv)
+								if tc_i < 0 then return ERR_INVALID end
+							end
+							local nc_i: i64 = -1
+							if vc_ptn[2] ~= 0 then
+								nc_i = obj_resolve_idx(vc_ptn[2], run_nrm)
+								if nc_i < 0 then return ERR_INVALID end
+							end
+
+							local va = &vs[out_v + 0]
+							local vb = &vs[out_v + 1]
+							local vc = &vs[out_v + 2]
+							local h0 = obj_fill_vert(va, scratch, p0_i, t0_i, n0_i)
+							local h1 = obj_fill_vert(vb, scratch, pp_i, tp_i, np_i)
+							local h2 = obj_fill_vert(vc, scratch, pc_i, tc_i, nc_i)
+
+							if not h0 or not h1 or not h2 then
+								local e1x = vb.px - va.px
+								local e1y = vb.py - va.py
+								local e1z = vb.pz - va.pz
+								local e2x = vc.px - va.px
+								local e2y = vc.py - va.py
+								local e2z = vc.pz - va.pz
+								local fnx = e1y * e2z - e1z * e2y
+								local fny = e1z * e2x - e1x * e2z
+								local fnz = e1x * e2y - e1y * e2x
+								local flen = three.sqrt_f32(fnx * fnx + fny * fny + fnz * fnz)
+								if flen > 0.000001 then
+									local inv = 1.0 / flen
+									fnx = fnx * inv
+									fny = fny * inv
+									fnz = fnz * inv
+								else
+									fnx = 0.0
+									fny = 1.0
+									fnz = 0.0
+								end
+								if not h0 then
+									va.nx = fnx
+									va.ny = fny
+									va.nz = fnz
+								end
+								if not h1 then
+									vb.nx = fnx
+									vb.ny = fny
+									vb.nz = fnz
+								end
+								if not h2 then
+									vc.nx = fnx
+									vc.ny = fny
+									vc.nz = fnz
+								end
+							end
+
+							local r2a = va.px * va.px + va.py * va.py + va.pz * va.pz
+							if r2a > max_r2 then max_r2 = r2a end
+							local r2b = vb.px * vb.px + vb.py * vb.py + vb.pz * vb.pz
+							if r2b > max_r2 then max_r2 = r2b end
+							local r2c = vc.px * vc.px + vc.py * vc.py + vc.pz * vc.pz
+							if r2c > max_r2 then max_r2 = r2c end
+
+							idx[out_v + 0] = (out_v + 0) as u32
+							idx[out_v + 1] = (out_v + 1) as u32
+							idx[out_v + 2] = (out_v + 2) as u32
+							out_v = out_v + 3
+
+							pp_i = pc_i
+							tp_i = tc_i
+							np_i = nc_i
+							fp = npc
+						end
+					end
+				end
+			end
+		end
+		cur = next_line
+	end
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = vcnt as u32,
+		idx_count    = icnt as u32,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = IDX_U32,
+		bound_radius = three.sqrt_f32(max_r2),
+		_pad0        = 0
+	}
+	return STATUS_OK
+end
+
+// ============================================================================
+// 3. 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`)
+// ============================================================================
+
+function glb_tok_kind(doc: *const json.JsonDoc, tok_idx: i64): u8
+	if tok_idx < 0 or (tok_idx as u32) >= doc.count then
+		return 255
+	end
+	local toks = doc.tokens as *const json.JsonToken
+	return toks[tok_idx as usize].kind
+end
+
+function glb_tok_size(doc: *const json.JsonDoc, tok_idx: i64): u32
+	if tok_idx < 0 or (tok_idx as u32) >= doc.count then
+		return 0
+	end
+	local toks = doc.tokens as *const json.JsonToken
+	return toks[tok_idx as usize].size
+end
+
+function glb_resolve_accessor(ctx: *const GlbCtx, acc_idx: u32, out_view: *GlbAccessorView): i32
+	if ctx.acc_arr < 0 or ctx.bv_arr < 0 or ctx.bin_ptr == nil then
+		return ERR_INVALID
+	end
+	local acc_tok = json.array_get(ctx.doc, ctx.acc_arr as u32, acc_idx)
+	if acc_tok < 0 or glb_tok_kind(ctx.doc, acc_tok) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+
+	local bv_tok_k = json.object_get(ctx.doc, acc_tok as u32, "bufferView")
+	local ct_tok   = json.object_get(ctx.doc, acc_tok as u32, "componentType")
+	local cnt_tok  = json.object_get(ctx.doc, acc_tok as u32, "count")
+	local typ_tok  = json.object_get(ctx.doc, acc_tok as u32, "type")
+	if bv_tok_k < 0 or ct_tok < 0 or cnt_tok < 0 or typ_tok < 0 then
+		return ERR_INVALID
+	end
+
+	local bv_ok, bv_idx = json.as_u32(ctx.doc, bv_tok_k as u32)
+	local ct_ok, comp_type = json.as_u32(ctx.doc, ct_tok as u32)
+	local cnt_ok, count = json.as_u32(ctx.doc, cnt_tok as u32)
+	if not bv_ok or not ct_ok or not cnt_ok then
+		return ERR_INVALID
+	end
+
+	local acc_off: u32 = 0
+	local ao_tok = json.object_get(ctx.doc, acc_tok as u32, "byteOffset")
+	if ao_tok >= 0 then
+		local ao_ok, ao_val = json.as_u32(ctx.doc, ao_tok as u32)
+		if not ao_ok then return ERR_INVALID end
+		acc_off = ao_val
+	end
+
+	local comp_bytes: u32 = 0
+	if comp_type == GLTF_COMP_U8 then
+		comp_bytes = 1
+	elseif comp_type == GLTF_COMP_U16 then
+		comp_bytes = 2
+	elseif comp_type == GLTF_COMP_U32 or comp_type == GLTF_COMP_F32 then
+		comp_bytes = 4
+	else
+		return ERR_INVALID
+	end
+
+	local num_comps: u32 = 0
+	if json.token_equals(ctx.doc, typ_tok as u32, "SCALAR") then
+		num_comps = 1
+	elseif json.token_equals(ctx.doc, typ_tok as u32, "VEC2") then
+		num_comps = 2
+	elseif json.token_equals(ctx.doc, typ_tok as u32, "VEC3") then
+		num_comps = 3
+	elseif json.token_equals(ctx.doc, typ_tok as u32, "VEC4") then
+		num_comps = 4
+	else
+		return ERR_INVALID
+	end
+
+	local bv_tok = json.array_get(ctx.doc, ctx.bv_arr as u32, bv_idx)
+	if bv_tok < 0 or glb_tok_kind(ctx.doc, bv_tok) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+
+	local bl_tok = json.object_get(ctx.doc, bv_tok as u32, "byteLength")
+	if bl_tok < 0 then return ERR_INVALID end
+	local bl_ok, bv_len = json.as_u32(ctx.doc, bl_tok as u32)
+	if not bl_ok then return ERR_INVALID end
+
+	local bv_off: u32 = 0
+	local bo_tok = json.object_get(ctx.doc, bv_tok as u32, "byteOffset")
+	if bo_tok >= 0 then
+		local bo_ok, bo_val = json.as_u32(ctx.doc, bo_tok as u32)
+		if not bo_ok then return ERR_INVALID end
+		bv_off = bo_val
+	end
+
+	local bv_stride: u32 = 0
+	local bs_tok = json.object_get(ctx.doc, bv_tok as u32, "byteStride")
+	if bs_tok >= 0 then
+		local bs_ok, bs_val = json.as_u32(ctx.doc, bs_tok as u32)
+		if not bs_ok then return ERR_INVALID end
+		bv_stride = bs_val
+	end
+
+	// Strict u64 bounds validation against BIN chunk
+	if (bv_off as u64) > ctx.bin_len or (bv_len as u64) > ctx.bin_len - (bv_off as u64) then
+		return ERR_INVALID
+	end
+
+	local elem_size = comp_bytes * num_comps
+	local stride = bv_stride
+	if stride == 0 then
+		stride = elem_size
+	end
+	if stride < elem_size then
+		return ERR_INVALID
+	end
+
+	if count > 0 then
+		local last_end: u64 = (acc_off as u64) + ((count - 1) as u64) * (stride as u64) + (elem_size as u64)
+		if last_end > (bv_len as u64) then
+			return ERR_INVALID
+		end
+	elseif (acc_off as u64) > (bv_len as u64) then
+		return ERR_INVALID
+	end
+
+	local total_off: usize = (bv_off as usize) + (acc_off as usize)
+	out_view.* = {
+		data_ptr  = (ctx.bin_ptr as usize + total_off) as *const u8,
+		count     = count,
+		stride    = stride,
+		comp_type = comp_type,
+		num_comps = num_comps
+	}
+	return STATUS_OK
+end
+
+function glb_load_material(ctx: *const GlbCtx, mat_idx: i64, out_mat: *three.Material)
+	three.material_standard(0xCCCCCC, 0.5, 0.0, out_mat)
+	if ctx.mat_arr < 0 or mat_idx < 0 then
+		return
+	end
+	local mtok = json.array_get(ctx.doc, ctx.mat_arr as u32, mat_idx as u32)
+	if mtok < 0 or glb_tok_kind(ctx.doc, mtok) ~= json.JSON_OBJECT then
+		return
+	end
+	local pbr = json.object_get(ctx.doc, mtok as u32, "pbrMetallicRoughness")
+	if pbr < 0 or glb_tok_kind(ctx.doc, pbr) ~= json.JSON_OBJECT then
+		return
+	end
+
+	local bcf = json.object_get(ctx.doc, pbr as u32, "baseColorFactor")
+	if bcf >= 0 and glb_tok_kind(ctx.doc, bcf) == json.JSON_ARRAY then
+		local sz = glb_tok_size(ctx.doc, bcf)
+		if sz >= 3 then
+			local t0 = json.array_get(ctx.doc, bcf as u32, 0)
+			local t1 = json.array_get(ctx.doc, bcf as u32, 1)
+			local t2 = json.array_get(ctx.doc, bcf as u32, 2)
+			if t0 >= 0 and t1 >= 0 and t2 >= 0 then
+				local b0, ok0 = json.as_f32_bits(ctx.doc, t0 as u32)
+				local b1, ok1 = json.as_f32_bits(ctx.doc, t1 as u32)
+				local b2, ok2 = json.as_f32_bits(ctx.doc, t2 as u32)
+				if ok0 and ok1 and ok2 then
+					local r8 = (clamp_01(bits_to_f32(b0)) * 255.0 + 0.5) as u32
+					local g8 = (clamp_01(bits_to_f32(b1)) * 255.0 + 0.5) as u32
+					local bl8 = (clamp_01(bits_to_f32(b2)) * 255.0 + 0.5) as u32
+					if r8 > 255 then r8 = 255 end
+					if g8 > 255 then g8 = 255 end
+					if bl8 > 255 then bl8 = 255 end
+					out_mat.color_hex = (r8 << 16) | (g8 << 8) | bl8
+				end
+			end
+			if sz >= 4 then
+				local t3 = json.array_get(ctx.doc, bcf as u32, 3)
+				if t3 >= 0 then
+					local b3, ok3 = json.as_f32_bits(ctx.doc, t3 as u32)
+					if ok3 then
+						out_mat.opacity = clamp_01(bits_to_f32(b3))
+					end
+				end
+			end
+		end
+	end
+
+	local mf = json.object_get(ctx.doc, pbr as u32, "metallicFactor")
+	if mf >= 0 then
+		local mb, mok = json.as_f32_bits(ctx.doc, mf as u32)
+		if mok then
+			out_mat.metallic = clamp_01(bits_to_f32(mb))
+		end
+	end
+
+	local rf = json.object_get(ctx.doc, pbr as u32, "roughnessFactor")
+	if rf >= 0 then
+		local rb, rok = json.as_f32_bits(ctx.doc, rf as u32)
+		if rok then
+			out_mat.roughness = clamp_01(bits_to_f32(rb))
+		end
+	end
+end
+
+function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.Geometry, out_mat: *three.Material): i32
+	if glb_tok_kind(ctx.doc, prim_tok as i64) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+	local attrs = json.object_get(ctx.doc, prim_tok, "attributes")
+	if attrs < 0 or glb_tok_kind(ctx.doc, attrs) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+
+	// POSITION (required: VEC3 f32)
+	local pos_k = json.object_get(ctx.doc, attrs as u32, "POSITION")
+	if pos_k < 0 then return ERR_INVALID end
+	local pos_ok, pos_acc = json.as_u32(ctx.doc, pos_k as u32)
+	if not pos_ok then return ERR_INVALID end
+	local pos_v: GlbAccessorView
+	local rc = glb_resolve_accessor(ctx, pos_acc, &pos_v)
+	if rc ~= STATUS_OK then return rc end
+	if pos_v.count == 0 or pos_v.comp_type ~= GLTF_COMP_F32 or pos_v.num_comps ~= 3 then
+		return ERR_INVALID
+	end
+
+	// NORMAL (optional: VEC3 f32)
+	local has_nrm: u32 = 0
+	local nrm_v: GlbAccessorView = { ..0 }
+	local nrm_k = json.object_get(ctx.doc, attrs as u32, "NORMAL")
+	if nrm_k >= 0 then
+		local nok, nacc = json.as_u32(ctx.doc, nrm_k as u32)
+		if not nok then return ERR_INVALID end
+		rc = glb_resolve_accessor(ctx, nacc, &nrm_v)
+		if rc ~= STATUS_OK then return rc end
+		if nrm_v.comp_type ~= GLTF_COMP_F32 or nrm_v.num_comps ~= 3 or nrm_v.count < pos_v.count then
+			return ERR_INVALID
+		end
+		has_nrm = 1
+	end
+
+	// TEXCOORD_0 (optional: VEC2 f32)
+	local has_uv: u32 = 0
+	local uv_v: GlbAccessorView = { ..0 }
+	local uv_k = json.object_get(ctx.doc, attrs as u32, "TEXCOORD_0")
+	if uv_k >= 0 then
+		local uok, uacc = json.as_u32(ctx.doc, uv_k as u32)
+		if not uok then return ERR_INVALID end
+		rc = glb_resolve_accessor(ctx, uacc, &uv_v)
+		if rc ~= STATUS_OK then return rc end
+		if uv_v.comp_type ~= GLTF_COMP_F32 or uv_v.num_comps ~= 2 or uv_v.count < pos_v.count then
+			return ERR_INVALID
+		end
+		has_uv = 1
+	end
+
+	// indices (optional: SCALAR u8/u16/u32)
+	local has_idx: u32 = 0
+	local idx_v: GlbAccessorView = { ..0 }
+	local icnt: u32 = pos_v.count
+	local idx_k = json.object_get(ctx.doc, prim_tok, "indices")
+	if idx_k >= 0 then
+		local iok, iacc = json.as_u32(ctx.doc, idx_k as u32)
+		if not iok then return ERR_INVALID end
+		rc = glb_resolve_accessor(ctx, iacc, &idx_v)
+		if rc ~= STATUS_OK then return rc end
+		if idx_v.count == 0 or idx_v.num_comps ~= 1 then
+			return ERR_INVALID
+		end
+		if idx_v.comp_type ~= GLTF_COMP_U8 and idx_v.comp_type ~= GLTF_COMP_U16 and idx_v.comp_type ~= GLTF_COMP_U32 then
+			return ERR_INVALID
+		end
+		has_idx = 1
+		icnt = idx_v.count
+	end
+
+	local vb_va, vb_cpu = geo_alloc(ctx.r, (pos_v.count as u64) * 48)
+	local ib_va, ib_cpu = geo_alloc(ctx.r, (icnt as u64) * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return ERR_OOM
+	end
+
+	local vs = vb_cpu as *three.Vertex
+	local idx = ib_cpu as *u32
+	local max_r2: f32 = 0.0
+
+	for i in 0 ..< pos_v.count do
+		local po = (i as usize) * (pos_v.stride as usize)
+		local px = read_f32_le(pos_v.data_ptr, po + 0)
+		local py = read_f32_le(pos_v.data_ptr, po + 4)
+		local pz = read_f32_le(pos_v.data_ptr, po + 8)
+		write_vert_pos(&vs[i as usize], px, py, pz)
+
+		local nx: f32 = 0.0
+		local ny: f32 = 1.0
+		local nz: f32 = 0.0
+		if has_nrm ~= 0 then
+			local no = (i as usize) * (nrm_v.stride as usize)
+			nx = read_f32_le(nrm_v.data_ptr, no + 0)
+			ny = read_f32_le(nrm_v.data_ptr, no + 4)
+			nz = read_f32_le(nrm_v.data_ptr, no + 8)
+		end
+
+		local u: f32 = 0.0
+		local vv: f32 = 0.0
+		if has_uv ~= 0 then
+			local uo = (i as usize) * (uv_v.stride as usize)
+			u  = read_f32_le(uv_v.data_ptr, uo + 0)
+			vv = read_f32_le(uv_v.data_ptr, uo + 4)
+		end
+		write_vert_nrm_uv(&vs[i as usize], nx, ny, nz, u, vv)
+
+		local r2 = px * px + py * py + pz * pz
+		if r2 > max_r2 then
+			max_r2 = r2
+		end
+	end
+
+	if has_idx ~= 0 then
+		for j in 0 ..< icnt do
+			local io = (j as usize) * (idx_v.stride as usize)
+			local iv: u32 = 0
+			if idx_v.comp_type == GLTF_COMP_U16 then
+				iv = read_u16_le(idx_v.data_ptr, io)
+			elseif idx_v.comp_type == GLTF_COMP_U32 then
+				iv = read_u32_le(idx_v.data_ptr, io)
+			else
+				iv = idx_v.data_ptr[io] as u32
+			end
+			if iv >= pos_v.count then
+				return ERR_INVALID
+			end
+			idx[j as usize] = iv
+		end
+	else
+		for j in 0 ..< icnt do
+			idx[j as usize] = j
+		end
+	end
+
+	// Auto-generate flat triangle normals if NORMAL attribute was omitted
+	if has_nrm == 0 and icnt >= 3 then
+		local t: u32 = 0
+		while t + 2 < icnt do
+			local i0 = idx[(t + 0) as usize] as usize
+			local i1 = idx[(t + 1) as usize] as usize
+			local i2 = idx[(t + 2) as usize] as usize
+			local e1x = vs[i1].px - vs[i0].px
+			local e1y = vs[i1].py - vs[i0].py
+			local e1z = vs[i1].pz - vs[i0].pz
+			local e2x = vs[i2].px - vs[i0].px
+			local e2y = vs[i2].py - vs[i0].py
+			local e2z = vs[i2].pz - vs[i0].pz
+			local fnx = e1y * e2z - e1z * e2y
+			local fny = e1z * e2x - e1x * e2z
+			local fnz = e1x * e2y - e1y * e2x
+			local flen = three.sqrt_f32(fnx * fnx + fny * fny + fnz * fnz)
+			if flen > 0.000001 then
+				local inv = 1.0 / flen
+				fnx = fnx * inv
+				fny = fny * inv
+				fnz = fnz * inv
+				vs[i0].nx = fnx
+				vs[i0].ny = fny
+				vs[i0].nz = fnz
+				vs[i1].nx = fnx
+				vs[i1].ny = fny
+				vs[i1].nz = fnz
+				vs[i2].nx = fnx
+				vs[i2].ny = fny
+				vs[i2].nz = fnz
+			end
+			t = t + 3
+		end
+	end
+
+	local mat_idx: i64 = -1
+	local mat_k = json.object_get(ctx.doc, prim_tok, "material")
+	if mat_k >= 0 then
+		local mok, mv = json.as_u32(ctx.doc, mat_k as u32)
+		if mok then
+			mat_idx = mv as i64
+		end
+	end
+	glb_load_material(ctx, mat_idx, out_mat)
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = pos_v.count,
+		idx_count    = icnt,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = IDX_U32,
+		bound_radius = three.sqrt_f32(max_r2),
+		_pad0        = 0
+	}
+	return STATUS_OK
+end
+
+function glb_read_vec3(doc: *const json.JsonDoc, arr_tok: u32, out_xyz: *f32): bool
+	if glb_tok_kind(doc, arr_tok as i64) ~= json.JSON_ARRAY or glb_tok_size(doc, arr_tok as i64) < 3 then
+		return false
+	end
+	local t0 = json.array_get(doc, arr_tok, 0)
+	local t1 = json.array_get(doc, arr_tok, 1)
+	local t2 = json.array_get(doc, arr_tok, 2)
+	if t0 < 0 or t1 < 0 or t2 < 0 then return false end
+	local b0, ok0 = json.as_f32_bits(doc, t0 as u32)
+	local b1, ok1 = json.as_f32_bits(doc, t1 as u32)
+	local b2, ok2 = json.as_f32_bits(doc, t2 as u32)
+	if not ok0 or not ok1 or not ok2 then return false end
+	out_xyz[0] = bits_to_f32(b0)
+	out_xyz[1] = bits_to_f32(b1)
+	out_xyz[2] = bits_to_f32(b2)
+	return true
+end
+
+function glb_node_is_child(ctx: *const GlbCtx, target_idx: u32): bool
+	for i in 0 ..< ctx.node_cnt do
+		local ntok = json.array_get(ctx.doc, ctx.node_arr as u32, i)
+		if ntok >= 0 and glb_tok_kind(ctx.doc, ntok) == json.JSON_OBJECT then
+			local ch_arr = json.object_get(ctx.doc, ntok as u32, "children")
+			if ch_arr >= 0 and glb_tok_kind(ctx.doc, ch_arr) == json.JSON_ARRAY then
+				local ccnt = glb_tok_size(ctx.doc, ch_arr)
+				for j in 0 ..< ccnt do
+					local ct = json.array_get(ctx.doc, ch_arr as u32, j)
+					if ct >= 0 then
+						local cok, cval = json.as_u32(ctx.doc, ct as u32)
+						if cok and cval == target_idx then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+function glb_spawn_mesh(ctx: *GlbCtx, mesh_idx: u32, parent_h: u64, out_node_h: *u64): i32
+	if ctx.mesh_arr < 0 then
+		return ERR_INVALID
+	end
+	local mtok = json.array_get(ctx.doc, ctx.mesh_arr as u32, mesh_idx)
+	if mtok < 0 or glb_tok_kind(ctx.doc, mtok) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+	local prims = json.object_get(ctx.doc, mtok as u32, "primitives")
+	if prims < 0 or glb_tok_kind(ctx.doc, prims) ~= json.JSON_ARRAY then
+		return ERR_INVALID
+	end
+	local pcnt = glb_tok_size(ctx.doc, prims)
+	if pcnt == 0 then
+		local gh = ctx.scene:add_group()
+		if gh == 0 then return ERR_OOM end
+		ctx.scene:set_parent(gh, parent_h)
+		out_node_h.* = gh
+		return STATUS_OK
+	end
+
+	local geo: three.Geometry
+	local mat: three.Material
+	if pcnt == 1 then
+		local ptok = json.array_get(ctx.doc, prims as u32, 0)
+		if ptok < 0 then return ERR_INVALID end
+		local rc = glb_load_primitive(ctx, ptok as u32, &geo, &mat)
+		if rc ~= STATUS_OK then return rc end
+		local mh = ctx.scene:add_mesh(&geo, &mat)
+		if mh == 0 then return ERR_OOM end
+		ctx.scene:set_parent(mh, parent_h)
+		ctx.meshes = ctx.meshes + 1
+		out_node_h.* = mh
+		return STATUS_OK
+	end
+
+	local gh = ctx.scene:add_group()
+	if gh == 0 then return ERR_OOM end
+	ctx.scene:set_parent(gh, parent_h)
+	for pi in 0 ..< pcnt do
+		local ptok = json.array_get(ctx.doc, prims as u32, pi)
+		if ptok < 0 then return ERR_INVALID end
+		local rc = glb_load_primitive(ctx, ptok as u32, &geo, &mat)
+		if rc ~= STATUS_OK then return rc end
+		local mh = ctx.scene:add_mesh(&geo, &mat)
+		if mh == 0 then return ERR_OOM end
+		ctx.scene:set_parent(mh, gh)
+		ctx.meshes = ctx.meshes + 1
+	end
+	out_node_h.* = gh
+	return STATUS_OK
+end
+
+function glb_load_subtree(ctx: *GlbCtx, root_node_idx: u32, parent_h: u64): i32
+	local dfs: [64]GlbDfsFrame
+	local sp_top: u32 = 1
+	dfs[0] = { node_idx = root_node_idx, _pad0 = 0, parent_h = parent_h }
+
+	local visit_budget: u32 = ctx.node_cnt + 1
+	local visited: u32 = 0
+	local v3: [3]f32
+
+	while sp_top > 0 do
+		sp_top = sp_top - 1
+		local fr = dfs[sp_top as usize]
+		if fr.node_idx >= ctx.node_cnt then
+			return ERR_INVALID
+		end
+		visited = visited + 1
+		if visited > visit_budget then
+			// Cycle detected in glTF node hierarchy
+			return ERR_INVALID
+		end
+
+		local ntok = json.array_get(ctx.doc, ctx.node_arr as u32, fr.node_idx)
+		if ntok < 0 or glb_tok_kind(ctx.doc, ntok) ~= json.JSON_OBJECT then
+			return ERR_INVALID
+		end
+
+		local cur_h: u64 = 0
+		local mesh_k = json.object_get(ctx.doc, ntok as u32, "mesh")
+		if mesh_k >= 0 then
+			local mok, midx = json.as_u32(ctx.doc, mesh_k as u32)
+			if not mok then return ERR_INVALID end
+			local rc = glb_spawn_mesh(ctx, midx, fr.parent_h, &cur_h)
+			if rc ~= STATUS_OK then return rc end
+		else
+			cur_h = ctx.scene:add_group()
+			if cur_h == 0 then return ERR_OOM end
+			ctx.scene:set_parent(cur_h, fr.parent_h)
+		end
+
+		local tr_k = json.object_get(ctx.doc, ntok as u32, "translation")
+		if tr_k >= 0 then
+			if glb_read_vec3(ctx.doc, tr_k as u32, &v3[0]) then
+				ctx.scene:set_position(cur_h, v3[0], v3[1], v3[2])
+			end
+		end
+
+		local sc_k = json.object_get(ctx.doc, ntok as u32, "scale")
+		if sc_k >= 0 then
+			if glb_read_vec3(ctx.doc, sc_k as u32, &v3[0]) then
+				ctx.scene:set_scale(cur_h, v3[0], v3[1], v3[2])
+			end
+		end
+
+		local ch_arr = json.object_get(ctx.doc, ntok as u32, "children")
+		if ch_arr >= 0 and glb_tok_kind(ctx.doc, ch_arr) == json.JSON_ARRAY then
+			local ccnt = glb_tok_size(ctx.doc, ch_arr)
+			local ci = ccnt
+			while ci > 0 do
+				ci = ci - 1
+				local ct = json.array_get(ctx.doc, ch_arr as u32, ci)
+				if ct < 0 then return ERR_INVALID end
+				local cok, cval = json.as_u32(ctx.doc, ct as u32)
+				if not cok or cval >= ctx.node_cnt or cval == fr.node_idx then
+					return ERR_INVALID
+				end
+				if sp_top >= 64 then
+					return ERR_INVALID
+				end
+				dfs[sp_top as usize] = { node_idx = cval, _pad0 = 0, parent_h = cur_h }
+				sp_top = sp_top + 1
+			end
+		end
+	end
+	return STATUS_OK
+end
+
+export function glb_load_scene(desc: *const GlbLoadDesc): i32
+	if desc == nil or desc.glb_ptr == nil or desc.r == nil or desc.scene == nil then
+		return ERR_INVALID
+	end
+	if desc.json_tokens == nil or desc.json_token_cap == 0 or desc.glb_len < 12 then
+		return ERR_INVALID
+	end
+
+	// 1. Validate 12-byte GLB 2.0 header
+	local glb = desc.glb_ptr
+	local magic = read_u32_le(glb, 0)
+	local version = read_u32_le(glb, 4)
+	local total_len = read_u32_le(glb, 8)
+	if magic ~= GLB_MAGIC or version ~= GLB_VERSION or total_len < 12 or (total_len as u64) > desc.glb_len then
+		return ERR_INVALID
+	end
+
+	// 2. Extract JSON chunk (required chunk 0) and optional BIN chunk (chunk 1)
+	local off: u64 = 12
+	if off + 8 > (total_len as u64) then
+		return ERR_INVALID
+	end
+	local json_len = read_u32_le(glb, off as usize)
+	local json_type = read_u32_le(glb, (off + 4) as usize)
+	off = off + 8
+	if json_type ~= GLB_CHUNK_JSON or (json_len as u64) > (total_len as u64) - off then
+		return ERR_INVALID
+	end
+	local json_ptr = (glb as usize + (off as usize)) as *const u8
+	off = off + (json_len as u64)
+
+	local bin_ptr: *const u8 = nil
+	local bin_len: u64 = 0
+	if off < (total_len as u64) then
+		if off + 8 > (total_len as u64) then
+			return ERR_INVALID
+		end
+		local c_len = read_u32_le(glb, off as usize)
+		local c_type = read_u32_le(glb, (off + 4) as usize)
+		off = off + 8
+		if (c_len as u64) > (total_len as u64) - off then
+			return ERR_INVALID
+		end
+		if c_type == GLB_CHUNK_BIN then
+			bin_ptr = (glb as usize + (off as usize)) as *const u8
+			bin_len = c_len as u64
+		end
+	end
+
+	// 3. Parse JSON chunk with std/json.asm
+	local doc: json.JsonDoc
+	local parsed = json.parse(json_ptr, json_len as usize, desc.json_tokens as *json.JsonToken, desc.json_token_cap, &doc)
+	if not parsed or doc.count == 0 or glb_tok_kind(&doc, 0) ~= json.JSON_OBJECT then
+		return ERR_INVALID
+	end
+
+	local root_h = desc.scene:add_group()
+	if root_h == 0 then
+		return ERR_OOM
+	end
+
+	local node_arr = json.object_get(&doc, 0, "nodes")
+	local node_cnt: u32 = 0
+	if node_arr >= 0 and glb_tok_kind(&doc, node_arr) == json.JSON_ARRAY then
+		node_cnt = glb_tok_size(&doc, node_arr)
+	else
+		node_arr = -1
+	end
+
+	local ctx: GlbCtx = {
+		doc      = &doc,
+		bin_ptr  = bin_ptr,
+		bin_len  = bin_len,
+		r        = desc.r,
+		scene    = desc.scene,
+		bv_arr   = json.object_get(&doc, 0, "bufferViews"),
+		acc_arr  = json.object_get(&doc, 0, "accessors"),
+		mat_arr  = json.object_get(&doc, 0, "materials"),
+		mesh_arr = json.object_get(&doc, 0, "meshes"),
+		node_arr = node_arr,
+		root_h   = root_h,
+		meshes   = 0,
+		node_cnt = node_cnt
+	}
+
+	if ctx.node_arr >= 0 and ctx.node_cnt > 0 then
+		// Prefer scenes[0].nodes if present; otherwise spawn all non-child root nodes
+		local used_scenes: u32 = 0
+		local scenes_arr = json.object_get(&doc, 0, "scenes")
+		if scenes_arr >= 0 and glb_tok_kind(&doc, scenes_arr) == json.JSON_ARRAY and glb_tok_size(&doc, scenes_arr) > 0 then
+			local sc0 = json.array_get(&doc, scenes_arr as u32, 0)
+			if sc0 >= 0 and glb_tok_kind(&doc, sc0) == json.JSON_OBJECT then
+				local snodes = json.object_get(&doc, sc0 as u32, "nodes")
+				if snodes >= 0 and glb_tok_kind(&doc, snodes) == json.JSON_ARRAY then
+					used_scenes = 1
+					local scnt = glb_tok_size(&doc, snodes)
+					for i in 0 ..< scnt do
+						local nt = json.array_get(&doc, snodes as u32, i)
+						if nt < 0 then return ERR_INVALID end
+						local nok, nidx = json.as_u32(&doc, nt as u32)
+						if not nok or nidx >= ctx.node_cnt then return ERR_INVALID end
+						local rc = glb_load_subtree(&ctx, nidx, root_h)
+						if rc ~= STATUS_OK then return rc end
+					end
+				end
+			end
+		end
+
+		if used_scenes == 0 then
+			local roots_found: u32 = 0
+			for i in 0 ..< ctx.node_cnt do
+				if not glb_node_is_child(&ctx, i) then
+					roots_found = roots_found + 1
+					local rc = glb_load_subtree(&ctx, i, root_h)
+					if rc ~= STATUS_OK then return rc end
+				end
+			end
+			if roots_found == 0 then
+				// Every node was referenced as a child -> pure cycle
+				return ERR_INVALID
+			end
+		end
+	elseif ctx.mesh_arr >= 0 and glb_tok_kind(&doc, ctx.mesh_arr) == json.JSON_ARRAY then
+		local mcnt = glb_tok_size(&doc, ctx.mesh_arr)
+		local mh: u64 = 0
+		for mi in 0 ..< mcnt do
+			local rc = glb_spawn_mesh(&ctx, mi, root_h, &mh)
+			if rc ~= STATUS_OK then return rc end
+		end
+	end
+
+	if desc.out_root_h ~= nil then
+		desc.out_root_h.* = root_h
+	end
+	if desc.out_mesh_count ~= nil then
+		desc.out_mesh_count.* = ctx.meshes
+	end
+	return STATUS_OK
+end
+
+// ============================================================================
+// 4. Procedural Texture & Mipmap Helpers (Layer-1 Pure Memory)
+// ============================================================================
+
+export function tex_gen_checkerboard(dst_rgba8: *u8, size: u32, tile_px: u32, colors_packed: u64): i32
+	if dst_rgba8 == nil or size == 0 or tile_px == 0 then
+		return ERR_INVALID
+	end
+	local col0 = (colors_packed & 0xFFFFFFFF) as u32
+	local col1 = (colors_packed >> 32) as u32
+
+	for y in 0 ..< size do
+		local ty = y / tile_px
+		local row_off = (y as usize) * (size as usize) * 4
+		for x in 0 ..< size do
+			local tx = x / tile_px
+			local c = col0
+			if ((tx ^ ty) & 1) ~= 0 then
+				c = col1
+			end
+			local off = row_off + (x as usize) * 4
+			dst_rgba8[off + 0] = (c & 0xFF) as u8
+			dst_rgba8[off + 1] = ((c >> 8) & 0xFF) as u8
+			dst_rgba8[off + 2] = ((c >> 16) & 0xFF) as u8
+			dst_rgba8[off + 3] = ((c >> 24) & 0xFF) as u8
+		end
+	end
+	return STATUS_OK
+end
+
+export function tex_gen_mip_rgba8(src: *const u8, src_w: u32, src_h: u32, dst: *u8): i32
+	if src == nil or dst == nil or src_w == 0 or src_h == 0 then
+		return ERR_INVALID
+	end
+	local dst_w = src_w >> 1
+	if dst_w == 0 then dst_w = 1 end
+	local dst_h = src_h >> 1
+	if dst_h == 0 then dst_h = 1 end
+	local src_stride = (src_w as usize) * 4
+	local dst_stride = (dst_w as usize) * 4
+
+	for dy in 0 ..< dst_h do
+		local sy0 = dy * 2
+		local sy1 = sy0 + 1
+		if sy1 >= src_h then sy1 = src_h - 1 end
+		local row0 = (sy0 as usize) * src_stride
+		local row1 = (sy1 as usize) * src_stride
+		local drow = (dy as usize) * dst_stride
+
+		for dx in 0 ..< dst_w do
+			local sx0 = dx * 2
+			local sx1 = sx0 + 1
+			if sx1 >= src_w then sx1 = src_w - 1 end
+			local p00 = row0 + (sx0 as usize) * 4
+			local p10 = row0 + (sx1 as usize) * 4
+			local p01 = row1 + (sx0 as usize) * 4
+			local p11 = row1 + (sx1 as usize) * 4
+			local dp = drow + (dx as usize) * 4
+
+			for ch in 0 ..< 4 do
+				local c = ch as usize
+				local sum = (src[p00 + c] as u32) + (src[p10 + c] as u32) + (src[p01 + c] as u32) + (src[p11 + c] as u32)
+				dst[dp + c] = ((sum + 2) >> 2) as u8
+			end
+		end
+	end
+	return STATUS_OK
+end
+
+end
