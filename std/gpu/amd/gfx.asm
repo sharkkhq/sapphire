@@ -63,6 +63,7 @@ AMD_GFX_DRAW_DEPTH_NO_WRITE = 128 // DB_DEPTH_CONTROL omits Z_WRITE_ENABLE (tran
 AMD_GFX_DRAW_PS_MULTI_BUF   = 256 // Fragment shader uses >1 storage buffer (PS USER_SGPR=12)
 AMD_GFX_DRAW_REVZ           = 512 // Reversed-Z depth compare (FRAG_GREATER instead of FRAG_LESS)
 AMD_GFX_DRAW_KILL_ENABLE    = 1024 // Enable PS lane kill / discard (DB_SHADER_CONTROL.KILL_ENABLE)
+AMD_GFX_DRAW_BLEND_ALPHA    = 2048 // CB_BLEND0_CONTROL = SRC_ALPHA / ONE_MINUS_SRC_ALPHA (0x65010504)
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -1271,6 +1272,11 @@ if_arch x86_64
 			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
 			je .set_blend0
 			mov eax, [r12 + AmdGfxDrawDesc.draw_flags]
+			test eax, AMD_GFX_DRAW_BLEND_ALPHA
+			jz .chk_premul_blend
+			mov edx, 0x65010504         // ENABLE | SEP_ALPHA | SRC=SRC_ALPHA(4) | DST=1-SA(5) | ADD (A: ONE/1-SA)
+			jmp .set_blend0
+		.chk_premul_blend:
 			test eax, AMD_GFX_DRAW_BLEND_PREMUL
 			jz .chk_add_blend
 			mov edx, 0x65010501         // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=1-SA(5) | ADD
@@ -1313,13 +1319,13 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 			mov rdi, rbx
-			mov esi, 0x28760            // SX_MRT0_BLEND_OPT
+			mov esi, ag3d.SX_MRT0_BLEND_OPT
 			mov edx, 0x06000600         // OPT_COMB_BLEND_DISABLED (color & alpha)
 			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
 			je .set_mrt_opt
-			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
+			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_BLEND_ALPHA | AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
 			jz .set_mrt_opt
-			mov edx, 0x01770177         // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD (safe for PREMUL & ADDITIVE)
+			mov edx, 0x01770177         // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD (safe for ALPHA, PREMUL & ADDITIVE)
 		.set_mrt_opt:
 			call apm4.emit_set_context_reg1
 			test rax, rax
