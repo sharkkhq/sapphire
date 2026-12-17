@@ -14631,7 +14631,7 @@ try_emit_dense_match:
                 s_i += 1
             end
 
-            // Record JtDesc for rodata emission at module end
+            // Record JtDesc for inline text emission right after the owning function
             t0 = mem64[state + defs.State.jt_cnt]
             t0 += 1
             mem64[state + defs.State.jt_cnt] = t0
@@ -15747,6 +15747,8 @@ func_body:
             mem64[state + defs.State.cur_ret_lbl] = r0
             tmp = 0
             mem64[state + defs.State.cur_fn_has_jt] = tmp
+            mem64[state + defs.State.jt_head] = tmp
+            mem64[state + defs.State.jt_tail] = tmp
 
             // #164: Precompute vector spill count and whether function uses SIMD vector ops (body OR params)
             tmp = 0
@@ -16578,7 +16580,8 @@ func_body:
 
             // If function emitted any dense jump table, promote all local `.L<digits>` labels
             // in this function to non-dot `_L<digits>` labels so `cc_try_jumptable` proves 100%
-            // without non-dot arm labels resetting dot-label scope.
+            // without non-dot arm labels resetting dot-label scope, then flush this function's
+            // jump tables inline inside the owning region (text) right after the function epilogue.
             tmp = mem64[state + defs.State.cur_fn_has_jt]
             if tmp ~= 0 then
                 s_i = mem64[stack + frame.fn_out_start]
@@ -16613,6 +16616,7 @@ func_body:
                         s_i += 1
                     end
                 end
+                invoke emit_jump_tables
             end
         end
         ret
@@ -17478,7 +17482,7 @@ STR_CHUNK_MAX = 256
 
 // Emit recorded dense-match jump tables in read-only data
 contract emit_jump_tables
-    inputs    abi.arg0, state
+    inputs    state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -17487,20 +17491,14 @@ align 4
 emit_jump_tables:
     do
         let a0 @ abi.arg0, t0 @ abi.t0
-        let s_wrap @ abi.s0, s_cur @ abi.s1, s_i @ abi.s2, s_span @ abi.s3, s_ent @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-            s_wrap := a0
+        let s_cur @ abi.s0, s_i @ abi.s1, s_span @ abi.s2, s_ent @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_cur = mem64[state + defs.State.jt_head]
             if s_cur == 0 then
                 goto .done
             end
-            if s_wrap ~= 0 then
-                addr.near @a0, s_region_rodata_a4
-                invoke sys.out_cstr
-            else
-                addr.near @a0, s_align4
-                invoke sys.out_cstr
-            end
+            addr.near @a0, s_align4
+            invoke sys.out_cstr
             while s_cur ~= 0 do
                 a0 = mem64[s_cur + JtDesc.fn_sym_id]
                 invoke sym_name
@@ -17532,10 +17530,10 @@ emit_jump_tables:
                 end
                 s_cur = mem64[s_cur + JtDesc.next]
             end
-            if s_wrap ~= 0 then
-                addr.near @a0, s_end_top
-                invoke sys.out_cstr
-            end
+            invoke sys.out_nl
+            t0 = 0
+            mem64[state + defs.State.jt_head] = t0
+            mem64[state + defs.State.jt_tail] = t0
         .done:
         end
         ret
@@ -18780,10 +18778,7 @@ module:
 
             a0 := s_head
             invoke has_region_decl
-            s_head := r0
-            a0 := s_head
-            invoke emit_jump_tables
-            a0 := s_head
+            a0 := r0
             invoke strings
 
             kind = mem64[state + defs.State.err_cnt]
@@ -18913,7 +18908,6 @@ s_comma_align16:  byte ", align 16", 10, 0
 s_fn_ftr_lbl_pfx: byte "        .L", 0
 s_fn_ftr_framed:  byte ":", 10, "        end", 10, "        ret", 10, "    end", 10, 10, 0
 s_fn_ftr_frameless_tail: byte ":", 10, "        ret", 10, "    end", 10, 10, 0
-s_region_rodata_a4: byte "region rodata, align=4", 10, 0
 s_jt_mid:         byte "__jt_", 0
 s_jt_addr:        byte "            addr @t1, ", 0
 s_jt_load_add:    byte "            t0 = smem32[t1 + t0 * 4]", 10, "            t1 += t0", 10, 0
