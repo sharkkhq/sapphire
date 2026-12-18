@@ -1,0 +1,373 @@
+// tools/formats/pkm.hydro — Freestanding Layer 1 Ericsson PKM 10/20 Texture Container Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative spec: Ericsson PKM 10 (ETC1) / PKM 20 (ETC2 & EAC) 16-byte big-endian container.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/image/etc.asm" as etc
+
+const _PKM_HEADER_SIZE: u64 = 16
+const _PKM_MAGIC_HI: u32 = 0x504B4D20 // "PKM "
+const _PKM_VER_10: u16 = 0x3130 // "10"
+const _PKM_VER_20: u16 = 0x3230 // "20"
+const _PKM_MAX_DIM: u32 = 65532
+
+const _PKM_TYPE_ETC1: u16 = 0
+const _PKM_TYPE_ETC2_RGB: u16 = 1
+const _PKM_TYPE_ETC2_RGBA8: u16 = 3
+const _PKM_TYPE_ETC2_RGBA1: u16 = 4
+const _PKM_TYPE_EAC_R11: u16 = 5
+const _PKM_TYPE_EAC_RG11: u16 = 6
+
+struct _PkmHeader
+	width: u32
+	height: u32
+	ext_w: u32
+	ext_h: u32
+	pixel_format: u32
+	block_bytes: u64
+	payload_bytes: u64
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _rd_u16_be(p: *const u8, off: u64): u16
+		local hi: u16 = _rd_u8(p, off) as u16
+		local lo: u16 = _rd_u8(p, off + 1) as u16
+		return (hi << 8) | lo
+	end
+
+	function _rd_u32_be(p: *const u8, off: u64): u32
+		local hi: u32 = _rd_u16_be(p, off) as u32
+		local lo: u32 = _rd_u16_be(p, off + 2) as u32
+		return (hi << 16) | lo
+	end
+
+	function _wr_u16_be(p: *u8, off: u64, val: u16)
+		_wr_u8(p, off, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 1, (val & 0xFF) as u8)
+	end
+
+	function _wr_u32_be(p: *u8, off: u64, val: u32)
+		_wr_u16_be(p, off, ((val >> 16) & 0xFFFF) as u16)
+		_wr_u16_be(p, off + 2, (val & 0xFFFF) as u16)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, _rd_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	function _zero_bytes(dst: *u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _max_u64(a: u64, b: u64): u64
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _type_to_fmt(ver: u16, dtype: u16): (u32, u64)
+		if dtype == _PKM_TYPE_ETC1 then
+			return it.FMT_ETC1, 8
+		end
+		if ver == _PKM_VER_10 then
+			return it.FMT_UNKNOWN, 0
+		end
+		if dtype == _PKM_TYPE_ETC2_RGB then
+			return it.FMT_ETC2_RGB, 8
+		elseif dtype == _PKM_TYPE_ETC2_RGBA8 then
+			return it.FMT_ETC2_RGBA8, 16
+		elseif dtype == _PKM_TYPE_ETC2_RGBA1 then
+			return it.FMT_ETC2_RGBA1, 8
+		elseif dtype == _PKM_TYPE_EAC_R11 then
+			return it.FMT_EAC_R11, 8
+		elseif dtype == _PKM_TYPE_EAC_RG11 then
+			return it.FMT_EAC_RG11, 16
+		end
+		return it.FMT_UNKNOWN, 0
+	end
+
+	function _fmt_to_pkm(fmt: u32): (u16, u16)
+		if fmt == it.FMT_ETC1 then
+			return _PKM_VER_10, _PKM_TYPE_ETC1
+		elseif fmt == it.FMT_ETC2_RGB then
+			return _PKM_VER_20, _PKM_TYPE_ETC2_RGB
+		elseif fmt == it.FMT_ETC2_RGBA8 then
+			return _PKM_VER_20, _PKM_TYPE_ETC2_RGBA8
+		elseif fmt == it.FMT_ETC2_RGBA1 then
+			return _PKM_VER_20, _PKM_TYPE_ETC2_RGBA1
+		elseif fmt == it.FMT_EAC_R11 then
+			return _PKM_VER_20, _PKM_TYPE_EAC_R11
+		elseif fmt == it.FMT_EAC_RG11 then
+			return _PKM_VER_20, _PKM_TYPE_EAC_RG11
+		end
+		return 0, 0
+	end
+
+	function _fmt_block_bytes(fmt: u32): u64
+		if fmt == it.FMT_ETC2_RGBA8 or fmt == it.FMT_EAC_RG11 then
+			return 16
+		end
+		return 8
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_PkmHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _PKM_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		if _rd_u32_be(src, 0) ~= _PKM_MAGIC_HI then
+			return it.ERR_CORRUPT
+		end
+		local ver: u16 = _rd_u16_be(src, 4)
+		if ver ~= _PKM_VER_10 and ver ~= _PKM_VER_20 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local dtype: u16 = _rd_u16_be(src, 6)
+		local fmt, bsize = _type_to_fmt(ver, dtype)
+		if fmt == it.FMT_UNKNOWN then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local ext_w: u32 = _rd_u16_be(src, 8) as u32
+		local ext_h: u32 = _rd_u16_be(src, 10) as u32
+		local orig_w: u32 = _rd_u16_be(src, 12) as u32
+		local orig_h: u32 = _rd_u16_be(src, 14) as u32
+
+		if orig_w == 0 or orig_h == 0 then
+			return it.ERR_CORRUPT
+		end
+		local exp_ext_w: u32 = ((orig_w + 3) / 4) * 4
+		local exp_ext_h: u32 = ((orig_h + 3) / 4) * 4
+		if ext_w ~= exp_ext_w or ext_h ~= exp_ext_h then
+			return it.ERR_CORRUPT
+		end
+
+		local nbx: u64 = (ext_w as u64) / 4
+		local nby: u64 = (ext_h as u64) / 4
+		local payload: u64 = nbx * nby * bsize
+		if src_len < _PKM_HEADER_SIZE + payload then
+			return it.ERR_EOF
+		end
+
+		hdr.width = orig_w
+		hdr.height = orig_h
+		hdr.ext_w = ext_w
+		hdr.ext_h = ext_h
+		hdr.pixel_format = fmt
+		hdr.block_bytes = bsize
+		hdr.payload_bytes = payload
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _PkmHeader, info: *it.ImageInfo): i32
+		local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+		local rgba8_bytes: u64 = pixels * 4
+		local dec_bytes: u64 = _max_u64(hdr.payload_bytes, rgba8_bytes)
+
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_PKM
+		info.pixel_format = hdr.pixel_format
+
+		if hdr.pixel_format == it.FMT_EAC_R11 then
+			info.color_space = it.CS_LINEAR as u16
+			info.transfer = it.TRANSFER_LINEAR as u16
+			info.channels = 1
+			info.bit_depth = 11
+			info.flags = 0
+		elseif hdr.pixel_format == it.FMT_EAC_RG11 then
+			info.color_space = it.CS_LINEAR as u16
+			info.transfer = it.TRANSFER_LINEAR as u16
+			info.channels = 2
+			info.bit_depth = 11
+			info.flags = 0
+		elseif hdr.pixel_format == it.FMT_ETC2_RGBA8 or hdr.pixel_format == it.FMT_ETC2_RGBA1 then
+			info.color_space = it.CS_SRGB as u16
+			info.transfer = it.TRANSFER_SRGB as u16
+			info.channels = 4
+			info.bit_depth = 8
+			info.flags = it.IMG_FLAG_HAS_ALPHA as u8
+		else
+			info.color_space = it.CS_SRGB as u16
+			info.transfer = it.TRANSFER_SRGB as u16
+			info.channels = 3
+			info.bit_depth = 8
+			info.flags = 0
+		end
+
+		info.orientation = it.ORIENT_NORMAL as u8
+		info.scratch_needed = 0
+		info.decoded_bytes = dec_bytes
+		return it.OK
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _PKM_HEADER_SIZE then
+			return false
+		end
+		if _rd_u32_be(src, 0) ~= _PKM_MAGIC_HI then
+			return false
+		end
+		local ver: u16 = _rd_u16_be(src, 4)
+		return ver == _PKM_VER_10 or ver == _PKM_VER_20
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PkmHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, out_info)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PkmHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if desc.frame_index ~= 0 or desc.mip_level ~= 0 then
+			return it.ERR_NOT_FOUND
+		end
+
+		if desc.info_out ~= nil then
+			rc = _fill_image_info(&hdr, desc.info_out)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		local src_blocks: *const u8 = _ptr_const_add(desc.src, _PKM_HEADER_SIZE)
+		local dst_cap: u64 = desc.dst_capacity as u64
+		local keep_blocks: bool = ((desc.flags & it.DEC_FLAG_KEEP_BLOCKS) ~= 0) or (desc.desired_format == hdr.pixel_format)
+		if keep_blocks then
+			if dst_cap < hdr.payload_bytes then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, src_blocks, hdr.payload_bytes)
+			return it.OK
+		end
+
+		local want_fmt: u32 = desc.desired_format
+		if want_fmt == 0 then
+			want_fmt = it.FMT_RGBA8
+		end
+		if want_fmt ~= it.FMT_RGBA8 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local req: etc.EtcDecodeReq
+		req.blocks = src_blocks
+		req.blocks_len = hdr.payload_bytes as usize
+		req.dst_rgba = desc.dst
+		req.dst_capacity = desc.dst_capacity
+		req.width = hdr.width
+		req.height = hdr.height
+		req.format = hdr.pixel_format
+		req._pad = 0
+		return etc.decode_blocks(&req)
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _f: u32 = flags
+		if width == 0 or height == 0 or width > _PKM_MAX_DIM or height > _PKM_MAX_DIM then
+			return 0
+		end
+		local nbx: u64 = ((width as u64) + 3) / 4
+		local nby: u64 = ((height as u64) + 3) / 4
+		return (_PKM_HEADER_SIZE + (nbx * nby * 16)) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 or desc.width > _PKM_MAX_DIM or desc.height > _PKM_MAX_DIM then
+			return it.ERR_INVALID
+		end
+
+		local ver, dtype = _fmt_to_pkm(desc.src_format)
+		if ver == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local bsize: u64 = _fmt_block_bytes(desc.src_format)
+		local nbx: u64 = ((desc.width as u64) + 3) / 4
+		local nby: u64 = ((desc.height as u64) + 3) / 4
+		local row_bytes: u64 = nbx * bsize
+		local payload: u64 = row_bytes * nby
+		local total: u64 = _PKM_HEADER_SIZE + payload
+		if (desc.dst_capacity as u64) < total then
+			return it.ERR_BUFFER
+		end
+
+		local src_stride: u64 = desc.stride_bytes as u64
+		if src_stride == 0 then
+			src_stride = row_bytes
+		elseif src_stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		local ext_w: u16 = (nbx * 4) as u16
+		local ext_h: u16 = (nby * 4) as u16
+		_wr_u32_be(desc.dst, 0, _PKM_MAGIC_HI)
+		_wr_u16_be(desc.dst, 4, ver)
+		_wr_u16_be(desc.dst, 6, dtype)
+		_wr_u16_be(desc.dst, 8, ext_w)
+		_wr_u16_be(desc.dst, 10, ext_h)
+		_wr_u16_be(desc.dst, 12, desc.width as u16)
+		_wr_u16_be(desc.dst, 14, desc.height as u16)
+
+		local dst_blocks: *u8 = _ptr_mut_add(desc.dst, _PKM_HEADER_SIZE)
+		local y: u64 = 0
+		while y < nby do
+			_copy_bytes(_ptr_mut_add(dst_blocks, y * row_bytes), _ptr_const_add(desc.src, y * src_stride), row_bytes)
+			y = y + 1
+		end
+		desc.out_bytes.* = total as usize
+		return it.OK
+	end
+
+end

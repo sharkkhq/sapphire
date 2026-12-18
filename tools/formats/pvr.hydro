@@ -1,0 +1,940 @@
+// tools/formats/pvr.hydro — Freestanding Layer 1 Imagination PowerVR PVR v3 Texture Container Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative spec: PowerVR PVR File Format Specification v3 (52-byte little-endian header).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/image/etc.asm" as etc
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_codec.asm" as tex_codec
+
+const _PVR_MAGIC_LE: u32 = 0x03525650 // 'P', 'V', 'R', 0x03
+const _PVR_MAGIC_BE: u32 = 0x50565203 // reversed endian
+const _PVR_HEADER_SIZE: u64 = 52
+const _PVR_FLAG_PREMUL: u32 = 0x02
+
+// PVR v3 compressed pixel_format enum values (high 32 bits == 0)
+const _PVR_PF_ETC1: u32 = 6
+const _PVR_PF_BC1: u32 = 7
+const _PVR_PF_BC2: u32 = 9
+const _PVR_PF_BC3: u32 = 11
+const _PVR_PF_BC4: u32 = 12
+const _PVR_PF_BC5: u32 = 13
+const _PVR_PF_BC6H: u32 = 14
+const _PVR_PF_BC7: u32 = 15
+const _PVR_PF_ETC2_RGB: u32 = 22
+const _PVR_PF_ETC2_RGBA8: u32 = 23
+const _PVR_PF_ETC2_RGBA1: u32 = 24
+const _PVR_PF_EAC_R11: u32 = 25
+const _PVR_PF_EAC_RG11: u32 = 26
+const _PVR_PF_ASTC_4X4: u32 = 27
+const _PVR_PF_ASTC_5X4: u32 = 28
+const _PVR_PF_ASTC_5X5: u32 = 29
+const _PVR_PF_ASTC_6X5: u32 = 30
+const _PVR_PF_ASTC_6X6: u32 = 31
+const _PVR_PF_ASTC_8X5: u32 = 32
+const _PVR_PF_ASTC_8X6: u32 = 33
+const _PVR_PF_ASTC_8X8: u32 = 34
+const _PVR_PF_ASTC_10X5: u32 = 35
+const _PVR_PF_ASTC_10X6: u32 = 36
+const _PVR_PF_ASTC_10X8: u32 = 37
+const _PVR_PF_ASTC_10X10: u32 = 38
+const _PVR_PF_ASTC_12X10: u32 = 39
+const _PVR_PF_ASTC_12X12: u32 = 40
+
+// PVR v3 uncompressed 64-bit channel-order + bit-rate descriptors
+// Low 32 bits: 4 ASCII chars (little-endian), High 32 bits: 4 bit-counts (little-endian)
+const _PVR_UNCOMP_RGBA8: u64 = 0x0808080861626772 // "rgba" + 8,8,8,8
+const _PVR_UNCOMP_RGB8: u64 = 0x0008080800626772 // "rgb\0" + 8,8,8,0
+const _PVR_UNCOMP_BGRA8: u64 = 0x0808080861726762 // "bgra" + 8,8,8,8
+const _PVR_UNCOMP_BGR8: u64 = 0x0008080800726762 // "bgr\0" + 8,8,8,0
+const _PVR_UNCOMP_R8: u64 = 0x0000000800000072 // "r\0\0\0" + 8,0,0,0
+const _PVR_UNCOMP_L8: u64 = 0x000000080000006C // "l\0\0\0" + 8,0,0,0
+const _PVR_UNCOMP_LA8: u64 = 0x000008080000616C // "la\0\0" + 8,8,0,0
+const _PVR_UNCOMP_RA8: u64 = 0x0000080800006172 // "ra\0\0" + 8,8,0,0
+
+struct _PvrHeader
+	width: u32
+	height: u32
+	depth: u32
+	num_surfaces: u32
+	num_faces: u32
+	mip_count: u32
+	metadata_size: u32
+	flags: u32
+	color_space: u32
+	channel_type: u32
+	pixel_format: u32
+	block_x: u32
+	block_y: u32
+	block_bytes: u32
+	bytes_per_px: u32
+	is_block: u8
+	has_alpha: u8
+	channels: u8
+	bit_depth: u8
+	data_offset: u64
+	mip0_slice_bytes: u64
+end
+
+struct _SliceLoc
+	off: u64
+	len: u64
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _rd_u16_le(p: *const u8, off: u64): u16
+		local lo: u16 = _rd_u8(p, off) as u16
+		local hi: u16 = _rd_u8(p, off + 1) as u16
+		return lo | (hi << 8)
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local lo: u32 = _rd_u16_le(p, off) as u32
+		local hi: u32 = _rd_u16_le(p, off + 2) as u32
+		return lo | (hi << 16)
+	end
+
+	function _rd_u64_le(p: *const u8, off: u64): u64
+		local lo: u64 = _rd_u32_le(p, off) as u64
+		local hi: u64 = _rd_u32_le(p, off + 4) as u64
+		return lo | (hi << 32)
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+		_wr_u8(p, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _wr_u64_le(p: *u8, off: u64, val: u64)
+		_wr_u32_le(p, off, (val & 0xFFFFFFFF) as u32)
+		_wr_u32_le(p, off + 4, ((val >> 32) & 0xFFFFFFFF) as u32)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, _rd_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	function _zero_bytes(dst: *u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _max_u64(a: u64, b: u64): u64
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _mul_u64_checked(a: u64, b: u64): (u64, i32)
+		if b ~= 0 and a > 0xFFFFFFFFFFFFFFFF / b then
+			return 0, it.ERR_OVERFLOW
+		end
+		return a * b, it.OK
+	end
+
+	function _mip_dim(base: u32, mip: u32): u32
+		if mip >= 32 then
+			return 1
+		end
+		local v: u32 = base >> mip
+		if v == 0 then
+			return 1
+		end
+		return v
+	end
+
+	function _set_fmt_meta(hdr: *_PvrHeader, fmt: u32): i32
+		hdr.pixel_format = fmt
+		hdr.block_x = 1
+		hdr.block_y = 1
+		hdr.block_bytes = 0
+		hdr.bytes_per_px = 0
+		hdr.is_block = 0
+		hdr.has_alpha = 0
+		hdr.channels = 4
+		hdr.bit_depth = 8
+
+		if fmt == it.FMT_RGBA8 or fmt == it.FMT_BGRA8 then
+			hdr.bytes_per_px = 4
+			hdr.has_alpha = 1
+			hdr.channels = 4
+			return it.OK
+		elseif fmt == it.FMT_RGB8 or fmt == it.FMT_BGR8 then
+			hdr.bytes_per_px = 3
+			hdr.channels = 3
+			return it.OK
+		elseif fmt == it.FMT_GRAY8 then
+			hdr.bytes_per_px = 1
+			hdr.channels = 1
+			return it.OK
+		elseif fmt == it.FMT_GRAYA8 then
+			hdr.bytes_per_px = 2
+			hdr.has_alpha = 1
+			hdr.channels = 2
+			return it.OK
+		end
+
+		hdr.is_block = 1
+		hdr.block_x = 4
+		hdr.block_y = 4
+		if fmt == it.FMT_ETC1 or fmt == it.FMT_ETC2_RGB then
+			hdr.block_bytes = 8
+			hdr.channels = 3
+			return it.OK
+		elseif fmt == it.FMT_ETC2_RGBA1 or fmt == it.FMT_BC1 then
+			hdr.block_bytes = 8
+			hdr.has_alpha = 1
+			hdr.channels = 4
+			return it.OK
+		elseif fmt == it.FMT_ETC2_RGBA8 or fmt == it.FMT_BC2 or fmt == it.FMT_BC3 or fmt == it.FMT_BC7 then
+			hdr.block_bytes = 16
+			hdr.has_alpha = 1
+			hdr.channels = 4
+			return it.OK
+		elseif fmt == it.FMT_BC6H_UF16 then
+			hdr.block_bytes = 16
+			hdr.channels = 3
+			hdr.bit_depth = 16
+			return it.OK
+		elseif fmt == it.FMT_BC4 then
+			hdr.block_bytes = 8
+			hdr.channels = 1
+			return it.OK
+		elseif fmt == it.FMT_BC5 then
+			hdr.block_bytes = 16
+			hdr.channels = 2
+			return it.OK
+		elseif fmt == it.FMT_EAC_R11 then
+			hdr.block_bytes = 8
+			hdr.channels = 1
+			hdr.bit_depth = 11
+			return it.OK
+		elseif fmt == it.FMT_EAC_RG11 then
+			hdr.block_bytes = 16
+			hdr.channels = 2
+			hdr.bit_depth = 11
+			return it.OK
+		end
+
+		hdr.block_bytes = 16
+		hdr.has_alpha = 1
+		hdr.channels = 4
+		if fmt == it.FMT_ASTC_4X4 then
+			hdr.block_x = 4
+			hdr.block_y = 4
+		elseif fmt == it.FMT_ASTC_5X4 then
+			hdr.block_x = 5
+			hdr.block_y = 4
+		elseif fmt == it.FMT_ASTC_5X5 then
+			hdr.block_x = 5
+			hdr.block_y = 5
+		elseif fmt == it.FMT_ASTC_6X5 then
+			hdr.block_x = 6
+			hdr.block_y = 5
+		elseif fmt == it.FMT_ASTC_6X6 then
+			hdr.block_x = 6
+			hdr.block_y = 6
+		elseif fmt == it.FMT_ASTC_8X5 then
+			hdr.block_x = 8
+			hdr.block_y = 5
+		elseif fmt == it.FMT_ASTC_8X6 then
+			hdr.block_x = 8
+			hdr.block_y = 6
+		elseif fmt == it.FMT_ASTC_8X8 then
+			hdr.block_x = 8
+			hdr.block_y = 8
+		elseif fmt == it.FMT_ASTC_10X5 then
+			hdr.block_x = 10
+			hdr.block_y = 5
+		elseif fmt == it.FMT_ASTC_10X6 then
+			hdr.block_x = 10
+			hdr.block_y = 6
+		elseif fmt == it.FMT_ASTC_10X8 then
+			hdr.block_x = 10
+			hdr.block_y = 8
+		elseif fmt == it.FMT_ASTC_10X10 then
+			hdr.block_x = 10
+			hdr.block_y = 10
+		elseif fmt == it.FMT_ASTC_12X10 then
+			hdr.block_x = 12
+			hdr.block_y = 10
+		elseif fmt == it.FMT_ASTC_12X12 then
+			hdr.block_x = 12
+			hdr.block_y = 12
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		return it.OK
+	end
+
+	function _pvr_pf_to_fmt(pf: u64): u32
+		if (pf >> 32) == 0 then
+			local id: u32 = (pf & 0xFFFFFFFF) as u32
+			if id == _PVR_PF_ETC1 then return it.FMT_ETC1
+			elseif id == _PVR_PF_BC1 then return it.FMT_BC1
+			elseif id == _PVR_PF_BC2 then return it.FMT_BC2
+			elseif id == _PVR_PF_BC3 then return it.FMT_BC3
+			elseif id == _PVR_PF_BC4 then return it.FMT_BC4
+			elseif id == _PVR_PF_BC5 then return it.FMT_BC5
+			elseif id == _PVR_PF_BC6H then return it.FMT_BC6H_UF16
+			elseif id == _PVR_PF_BC7 then return it.FMT_BC7
+			elseif id == _PVR_PF_ETC2_RGB then return it.FMT_ETC2_RGB
+			elseif id == _PVR_PF_ETC2_RGBA8 then return it.FMT_ETC2_RGBA8
+			elseif id == _PVR_PF_ETC2_RGBA1 then return it.FMT_ETC2_RGBA1
+			elseif id == _PVR_PF_EAC_R11 then return it.FMT_EAC_R11
+			elseif id == _PVR_PF_EAC_RG11 then return it.FMT_EAC_RG11
+			elseif id == _PVR_PF_ASTC_4X4 then return it.FMT_ASTC_4X4
+			elseif id == _PVR_PF_ASTC_5X4 then return it.FMT_ASTC_5X4
+			elseif id == _PVR_PF_ASTC_5X5 then return it.FMT_ASTC_5X5
+			elseif id == _PVR_PF_ASTC_6X5 then return it.FMT_ASTC_6X5
+			elseif id == _PVR_PF_ASTC_6X6 then return it.FMT_ASTC_6X6
+			elseif id == _PVR_PF_ASTC_8X5 then return it.FMT_ASTC_8X5
+			elseif id == _PVR_PF_ASTC_8X6 then return it.FMT_ASTC_8X6
+			elseif id == _PVR_PF_ASTC_8X8 then return it.FMT_ASTC_8X8
+			elseif id == _PVR_PF_ASTC_10X5 then return it.FMT_ASTC_10X5
+			elseif id == _PVR_PF_ASTC_10X6 then return it.FMT_ASTC_10X6
+			elseif id == _PVR_PF_ASTC_10X8 then return it.FMT_ASTC_10X8
+			elseif id == _PVR_PF_ASTC_10X10 then return it.FMT_ASTC_10X10
+			elseif id == _PVR_PF_ASTC_12X10 then return it.FMT_ASTC_12X10
+			elseif id == _PVR_PF_ASTC_12X12 then return it.FMT_ASTC_12X12
+			end
+			return it.FMT_UNKNOWN
+		end
+
+		if pf == _PVR_UNCOMP_RGBA8 then
+			return it.FMT_RGBA8
+		elseif pf == _PVR_UNCOMP_RGB8 then
+			return it.FMT_RGB8
+		elseif pf == _PVR_UNCOMP_BGRA8 then
+			return it.FMT_BGRA8
+		elseif pf == _PVR_UNCOMP_BGR8 then
+			return it.FMT_BGR8
+		elseif pf == _PVR_UNCOMP_R8 or pf == _PVR_UNCOMP_L8 then
+			return it.FMT_GRAY8
+		elseif pf == _PVR_UNCOMP_LA8 or pf == _PVR_UNCOMP_RA8 then
+			return it.FMT_GRAYA8
+		end
+		return it.FMT_UNKNOWN
+	end
+
+	function _fmt_to_pvr_pf(fmt: u32): (u64, bool)
+		if fmt == it.FMT_RGBA8 then return _PVR_UNCOMP_RGBA8, true
+		elseif fmt == it.FMT_RGB8 then return _PVR_UNCOMP_RGB8, true
+		elseif fmt == it.FMT_BGRA8 then return _PVR_UNCOMP_BGRA8, true
+		elseif fmt == it.FMT_BGR8 then return _PVR_UNCOMP_BGR8, true
+		elseif fmt == it.FMT_GRAY8 then return _PVR_UNCOMP_R8, true
+		elseif fmt == it.FMT_GRAYA8 then return _PVR_UNCOMP_LA8, true
+		elseif fmt == it.FMT_ETC1 then return _PVR_PF_ETC1 as u64, true
+		elseif fmt == it.FMT_BC1 then return _PVR_PF_BC1 as u64, true
+		elseif fmt == it.FMT_BC2 then return _PVR_PF_BC2 as u64, true
+		elseif fmt == it.FMT_BC3 then return _PVR_PF_BC3 as u64, true
+		elseif fmt == it.FMT_BC4 then return _PVR_PF_BC4 as u64, true
+		elseif fmt == it.FMT_BC5 then return _PVR_PF_BC5 as u64, true
+		elseif fmt == it.FMT_BC6H_UF16 then return _PVR_PF_BC6H as u64, true
+		elseif fmt == it.FMT_BC7 then return _PVR_PF_BC7 as u64, true
+		elseif fmt == it.FMT_ETC2_RGB then return _PVR_PF_ETC2_RGB as u64, true
+		elseif fmt == it.FMT_ETC2_RGBA8 then return _PVR_PF_ETC2_RGBA8 as u64, true
+		elseif fmt == it.FMT_ETC2_RGBA1 then return _PVR_PF_ETC2_RGBA1 as u64, true
+		elseif fmt == it.FMT_EAC_R11 then return _PVR_PF_EAC_R11 as u64, true
+		elseif fmt == it.FMT_EAC_RG11 then return _PVR_PF_EAC_RG11 as u64, true
+		elseif fmt == it.FMT_ASTC_4X4 then return _PVR_PF_ASTC_4X4 as u64, true
+		elseif fmt == it.FMT_ASTC_5X4 then return _PVR_PF_ASTC_5X4 as u64, true
+		elseif fmt == it.FMT_ASTC_5X5 then return _PVR_PF_ASTC_5X5 as u64, true
+		elseif fmt == it.FMT_ASTC_6X5 then return _PVR_PF_ASTC_6X5 as u64, true
+		elseif fmt == it.FMT_ASTC_6X6 then return _PVR_PF_ASTC_6X6 as u64, true
+		elseif fmt == it.FMT_ASTC_8X5 then return _PVR_PF_ASTC_8X5 as u64, true
+		elseif fmt == it.FMT_ASTC_8X6 then return _PVR_PF_ASTC_8X6 as u64, true
+		elseif fmt == it.FMT_ASTC_8X8 then return _PVR_PF_ASTC_8X8 as u64, true
+		elseif fmt == it.FMT_ASTC_10X5 then return _PVR_PF_ASTC_10X5 as u64, true
+		elseif fmt == it.FMT_ASTC_10X6 then return _PVR_PF_ASTC_10X6 as u64, true
+		elseif fmt == it.FMT_ASTC_10X8 then return _PVR_PF_ASTC_10X8 as u64, true
+		elseif fmt == it.FMT_ASTC_10X10 then return _PVR_PF_ASTC_10X10 as u64, true
+		elseif fmt == it.FMT_ASTC_12X10 then return _PVR_PF_ASTC_12X10 as u64, true
+		elseif fmt == it.FMT_ASTC_12X12 then return _PVR_PF_ASTC_12X12 as u64, true
+		end
+		return 0, false
+	end
+
+	function _slice_bytes(hdr: *const _PvrHeader, w: u32, h: u32): (u64, i32)
+		if hdr.is_block ~= 0 then
+			local bx: u64 = hdr.block_x as u64
+			local by: u64 = hdr.block_y as u64
+			local nbx: u64 = ((w as u64) + bx - 1) / bx
+			local nby: u64 = ((h as u64) + by - 1) / by
+			if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+				return 0, it.ERR_OVERFLOW
+			end
+			local blocks: u64 = nbx * nby
+			local bsize: u64 = hdr.block_bytes as u64
+			if blocks > 0xFFFFFFFFFFFFFFFF / bsize then
+				return 0, it.ERR_OVERFLOW
+			end
+			return blocks * bsize, it.OK
+		end
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		if w64 > 0xFFFFFFFFFFFFFFFF / h64 then
+			return 0, it.ERR_OVERFLOW
+		end
+		local px: u64 = w64 * h64
+		local bpp: u64 = hdr.bytes_per_px as u64
+		if px > 0xFFFFFFFFFFFFFFFF / bpp then
+			return 0, it.ERR_OVERFLOW
+		end
+		return px * bpp, it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_PvrHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _PVR_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		local ver: u32 = _rd_u32_le(src, 0)
+		if ver == _PVR_MAGIC_BE then
+			return it.ERR_UNSUPPORTED
+		end
+		if ver ~= _PVR_MAGIC_LE then
+			return it.ERR_CORRUPT
+		end
+
+		local flags: u32 = _rd_u32_le(src, 4)
+		local pf: u64 = _rd_u64_le(src, 8)
+		local cs: u32 = _rd_u32_le(src, 16)
+		local ctype: u32 = _rd_u32_le(src, 20)
+		local height: u32 = _rd_u32_le(src, 24)
+		local width: u32 = _rd_u32_le(src, 28)
+		local depth: u32 = _rd_u32_le(src, 32)
+		local num_surfaces: u32 = _rd_u32_le(src, 36)
+		local num_faces: u32 = _rd_u32_le(src, 40)
+		local mip_count: u32 = _rd_u32_le(src, 44)
+		local meta_size: u32 = _rd_u32_le(src, 48)
+
+		if width == 0 or height == 0 or depth == 0 or num_surfaces == 0 or num_faces == 0 or mip_count == 0 then
+			return it.ERR_CORRUPT
+		end
+		if num_faces ~= 1 and num_faces ~= 6 then
+			return it.ERR_CORRUPT
+		end
+		if cs > 1 then
+			return it.ERR_UNSUPPORTED
+		end
+		if mip_count > 32 then
+			return it.ERR_CORRUPT
+		end
+
+		local fmt: u32 = _pvr_pf_to_fmt(pf)
+		if fmt == it.FMT_UNKNOWN then
+			return it.ERR_UNSUPPORTED
+		end
+		local mrc: i32 = _set_fmt_meta(hdr, fmt)
+		if mrc ~= it.OK then
+			return mrc
+		end
+		if hdr.is_block == 0 and ctype ~= 0 and ctype ~= 2 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local data_off: u64 = _PVR_HEADER_SIZE + (meta_size as u64)
+		if src_len < data_off then
+			return it.ERR_EOF
+		end
+
+		hdr.width = width
+		hdr.height = height
+		hdr.depth = depth
+		hdr.num_surfaces = num_surfaces
+		hdr.num_faces = num_faces
+		hdr.mip_count = mip_count
+		hdr.metadata_size = meta_size
+		hdr.flags = flags
+		hdr.color_space = cs
+		hdr.channel_type = ctype
+		hdr.data_offset = data_off
+
+		local s0, s0_rc = _slice_bytes(hdr, width, height)
+		if s0_rc ~= it.OK then
+			return s0_rc
+		end
+		if s0 > src_len - data_off then
+			return it.ERR_EOF
+		end
+		hdr.mip0_slice_bytes = s0
+		return it.OK
+	end
+
+	function _locate_slice(hdr: *const _PvrHeader, mip_level: u32, frame_index: u32, src_len: u64, out_loc: *_SliceLoc): i32
+		if mip_level >= hdr.mip_count then
+			return it.ERR_NOT_FOUND
+		end
+		local off: u64 = hdr.data_offset
+		local sf_total, sf_rc = _mul_u64_checked(hdr.num_surfaces as u64, hdr.num_faces as u64)
+		if sf_rc ~= it.OK then
+			return sf_rc
+		end
+		local m: u32 = 0
+		while m < hdr.mip_count do
+			local mw: u32 = _mip_dim(hdr.width, m)
+			local mh: u32 = _mip_dim(hdr.height, m)
+			local md: u32 = _mip_dim(hdr.depth, m)
+			local sb, sb_rc = _slice_bytes(hdr, mw, mh)
+			if sb_rc ~= it.OK then
+				return sb_rc
+			end
+			local slices_in_mip, sim_rc = _mul_u64_checked(sf_total, md as u64)
+			if sim_rc ~= it.OK then
+				return sim_rc
+			end
+			if slices_in_mip == 0 then
+				return it.ERR_CORRUPT
+			end
+			local mip_bytes, mb_rc = _mul_u64_checked(slices_in_mip, sb)
+			if mb_rc ~= it.OK then
+				return mb_rc
+			end
+			if off > src_len or mip_bytes > src_len - off then
+				return it.ERR_EOF
+			end
+			if m == mip_level then
+				local fi: u64 = frame_index as u64
+				if fi >= slices_in_mip then
+					return it.ERR_NOT_FOUND
+				end
+				out_loc.off = off + (fi * sb)
+				out_loc.len = sb
+				return it.OK
+			end
+			off = off + mip_bytes
+			m = m + 1
+		end
+		return it.ERR_NOT_FOUND
+	end
+
+	function _fill_image_info(hdr: *const _PvrHeader, info: *it.ImageInfo): i32
+		local w64: u64 = hdr.width as u64
+		local h64: u64 = hdr.height as u64
+		if w64 > 0xFFFFFFFFFFFFFFFF / h64 then
+			return it.ERR_OVERFLOW
+		end
+		local px: u64 = w64 * h64
+		if px > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		local rgba8_bytes: u64 = px * 4
+		local dec_bytes: u64 = _max_u64(hdr.mip0_slice_bytes, rgba8_bytes)
+
+		local ds, ds_rc = _mul_u64_checked(hdr.depth as u64, hdr.num_surfaces as u64)
+		if ds_rc ~= it.OK then
+			return ds_rc
+		end
+		local layers, layers_rc = _mul_u64_checked(ds, hdr.num_faces as u64)
+		if layers_rc ~= it.OK or layers > 0xFFFFFFFF then
+			return it.ERR_OVERFLOW
+		end
+
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = layers as u32
+		info.mip_count = hdr.mip_count
+		info.frame_count = layers as u32
+		info.loop_count = 0
+		info.codec = it.CODEC_PVR
+		info.pixel_format = hdr.pixel_format
+		if hdr.color_space == 1 then
+			info.color_space = it.CS_SRGB as u16
+			info.transfer = it.TRANSFER_SRGB as u16
+		else
+			info.color_space = it.CS_LINEAR as u16
+			info.transfer = it.TRANSFER_LINEAR as u16
+		end
+		info.bit_depth = hdr.bit_depth
+		info.channels = hdr.channels
+		info.orientation = it.ORIENT_NORMAL as u8
+
+		local iflags: u32 = 0
+		if hdr.has_alpha ~= 0 then
+			iflags = iflags | it.IMG_FLAG_HAS_ALPHA
+		end
+		if (hdr.flags & _PVR_FLAG_PREMUL) ~= 0 then
+			iflags = iflags | it.IMG_FLAG_PREMUL_ALPHA
+		end
+		if hdr.num_faces == 6 then
+			iflags = iflags | it.IMG_FLAG_CUBEMAP
+		end
+		if hdr.depth > 1 then
+			iflags = iflags | it.IMG_FLAG_VOLUME_3D
+		end
+		if hdr.pixel_format == it.FMT_BC6H_UF16 then
+			iflags = iflags | it.IMG_FLAG_HDR
+		end
+		info.flags = iflags as u8
+		info.scratch_needed = 0
+		info.decoded_bytes = dec_bytes
+		return it.OK
+	end
+
+	function _is_etc_fmt(fmt: u32): bool
+		return fmt == it.FMT_ETC1 or fmt == it.FMT_ETC2_RGB or fmt == it.FMT_ETC2_RGBA1 or fmt == it.FMT_ETC2_RGBA8 or fmt == it.FMT_EAC_R11 or fmt == it.FMT_EAC_RG11
+	end
+
+	function _fmt_to_tex_codec(fmt: u32): u16
+		if fmt == it.FMT_BC1 then return tex.TEX_FMT_BC1 as u16
+		elseif fmt == it.FMT_BC3 then return tex.TEX_FMT_BC3 as u16
+		elseif fmt == it.FMT_BC4 then return tex.TEX_FMT_BC4 as u16
+		elseif fmt == it.FMT_BC5 then return tex.TEX_FMT_BC5 as u16
+		elseif fmt == it.FMT_BC7 then return tex.TEX_FMT_BC7 as u16
+		elseif fmt == it.FMT_ASTC_4X4 then return tex.TEX_FMT_ASTC_4X4 as u16
+		end
+		return 0
+	end
+
+	function _unpack_to_rgba8(dst: *u8, src: *const u8, fmt: u32, pixels: u64)
+		local i: u64 = 0
+		if fmt == it.FMT_RGBA8 then
+			_copy_bytes(dst, src, pixels * 4)
+			return
+		elseif fmt == it.FMT_RGB8 then
+			while i < pixels do
+				local s: u64 = i * 3
+				local d: u64 = i * 4
+				_wr_u8(dst, d, _rd_u8(src, s))
+				_wr_u8(dst, d + 1, _rd_u8(src, s + 1))
+				_wr_u8(dst, d + 2, _rd_u8(src, s + 2))
+				_wr_u8(dst, d + 3, 255)
+				i = i + 1
+			end
+			return
+		elseif fmt == it.FMT_BGRA8 then
+			while i < pixels do
+				local o: u64 = i * 4
+				_wr_u8(dst, o, _rd_u8(src, o + 2))
+				_wr_u8(dst, o + 1, _rd_u8(src, o + 1))
+				_wr_u8(dst, o + 2, _rd_u8(src, o))
+				_wr_u8(dst, o + 3, _rd_u8(src, o + 3))
+				i = i + 1
+			end
+			return
+		elseif fmt == it.FMT_BGR8 then
+			while i < pixels do
+				local s: u64 = i * 3
+				local d: u64 = i * 4
+				_wr_u8(dst, d, _rd_u8(src, s + 2))
+				_wr_u8(dst, d + 1, _rd_u8(src, s + 1))
+				_wr_u8(dst, d + 2, _rd_u8(src, s))
+				_wr_u8(dst, d + 3, 255)
+				i = i + 1
+			end
+			return
+		elseif fmt == it.FMT_GRAY8 then
+			while i < pixels do
+				local v: u8 = _rd_u8(src, i)
+				local d: u64 = i * 4
+				_wr_u8(dst, d, v)
+				_wr_u8(dst, d + 1, v)
+				_wr_u8(dst, d + 2, v)
+				_wr_u8(dst, d + 3, 255)
+				i = i + 1
+			end
+			return
+		end
+		while i < pixels do
+			local s: u64 = i * 2
+			local d: u64 = i * 4
+			local v: u8 = _rd_u8(src, s)
+			_wr_u8(dst, d, v)
+			_wr_u8(dst, d + 1, v)
+			_wr_u8(dst, d + 2, v)
+			_wr_u8(dst, d + 3, _rd_u8(src, s + 1))
+			i = i + 1
+		end
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _PVR_HEADER_SIZE then
+			return false
+		end
+		return _rd_u32_le(src, 0) == _PVR_MAGIC_LE
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PvrHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, out_info)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PvrHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if desc.mip_level >= hdr.mip_count then
+			return it.ERR_NOT_FOUND
+		end
+
+		local mw: u32 = _mip_dim(hdr.width, desc.mip_level)
+		local mh: u32 = _mip_dim(hdr.height, desc.mip_level)
+		local md: u32 = _mip_dim(hdr.depth, desc.mip_level)
+		local sf_d, sf_d_rc = _mul_u64_checked(hdr.num_surfaces as u64, hdr.num_faces as u64)
+		if sf_d_rc ~= it.OK then
+			return sf_d_rc
+		end
+		local max_frames, mf_rc = _mul_u64_checked(sf_d, md as u64)
+		if mf_rc ~= it.OK then
+			return mf_rc
+		end
+		if (desc.frame_index as u64) >= max_frames then
+			return it.ERR_NOT_FOUND
+		end
+
+		local sloc: _SliceLoc
+		rc = _locate_slice(&hdr, desc.mip_level, desc.frame_index, desc.src_len as u64, &sloc)
+		if rc ~= it.OK then
+			return rc
+		end
+		local slice_off: u64 = sloc.off
+		local slice_len: u64 = sloc.len
+
+		if desc.info_out ~= nil then
+			rc = _fill_image_info(&hdr, desc.info_out)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		local slice_ptr: *const u8 = _ptr_const_add(desc.src, slice_off)
+		local dst_cap: u64 = desc.dst_capacity as u64
+		local keep_blocks: bool = ((desc.flags & it.DEC_FLAG_KEEP_BLOCKS) ~= 0) or (desc.desired_format == hdr.pixel_format)
+		if keep_blocks then
+			if dst_cap < slice_len then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, slice_ptr, slice_len)
+			return it.OK
+		end
+
+		local want_fmt: u32 = desc.desired_format
+		if want_fmt == 0 then
+			want_fmt = it.FMT_RGBA8
+		end
+		if want_fmt ~= it.FMT_RGBA8 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local mw64: u64 = mw as u64
+		local mh64: u64 = mh as u64
+		if mw64 > 0xFFFFFFFFFFFFFFFF / mh64 then
+			return it.ERR_OVERFLOW
+		end
+		local pixels: u64 = mw64 * mh64
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		if dst_cap < pixels * 4 then
+			return it.ERR_BUFFER
+		end
+
+		if hdr.is_block == 0 then
+			_unpack_to_rgba8(desc.dst, slice_ptr, hdr.pixel_format, pixels)
+			return it.OK
+		end
+
+		if _is_etc_fmt(hdr.pixel_format) then
+			local req: etc.EtcDecodeReq
+			req.blocks = slice_ptr
+			req.blocks_len = slice_len as usize
+			req.dst_rgba = desc.dst
+			req.dst_capacity = desc.dst_capacity
+			req.width = mw
+			req.height = mh
+			req.format = hdr.pixel_format
+			req._pad = 0
+			return etc.decode_blocks(&req)
+		end
+
+		local tfmt: u16 = _fmt_to_tex_codec(hdr.pixel_format)
+		if tfmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local treq: tex_codec.TexBlockDecodeReq
+		treq.blocks = slice_ptr
+		treq.blocks_len = slice_len as usize
+		treq.dst_rgba = desc.dst
+		treq.dst_cap = desc.dst_capacity
+		treq.width = mw
+		treq.height = mh
+		treq.fmt = tfmt
+		treq._pad0 = 0
+		treq._pad1 = 0
+		local drc: i64 = tex_codec.decode_blocks(&treq)
+		if drc < 0 then
+			if drc == tex.ERR_NOSPC then
+				return it.ERR_BUFFER
+			end
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _f: u32 = flags
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local nbx: u64 = (w64 + 3) / 4
+		local nby: u64 = (h64 + 3) / 4
+		if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+			return 0
+		end
+		local blocks: u64 = nbx * nby
+		if blocks > (0xFFFFFFFFFFFFFFFF - _PVR_HEADER_SIZE) / 16 then
+			return 0
+		end
+		local blk_payload: u64 = blocks * 16
+		if w64 > 0xFFFFFFFFFFFFFFFF / h64 then
+			return 0
+		end
+		local px: u64 = w64 * h64
+		if px > (0xFFFFFFFFFFFFFFFF - _PVR_HEADER_SIZE) / 4 then
+			return 0
+		end
+		local raw_payload: u64 = px * 4
+		return (_PVR_HEADER_SIZE + _max_u64(blk_payload, raw_payload)) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local pf, ok = _fmt_to_pvr_pf(fmt)
+		if not ok then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local hdr: _PvrHeader
+		local mrc: i32 = _set_fmt_meta(&hdr, fmt)
+		if mrc ~= it.OK then
+			return mrc
+		end
+
+		local row_bytes: u64 = 0
+		local num_rows: u64 = 0
+		if hdr.is_block ~= 0 then
+			local bx: u64 = hdr.block_x as u64
+			local by: u64 = hdr.block_y as u64
+			local nbx: u64 = ((desc.width as u64) + bx - 1) / bx
+			local nby: u64 = ((desc.height as u64) + by - 1) / by
+			local bsize: u64 = hdr.block_bytes as u64
+			if nbx > 0xFFFFFFFFFFFFFFFF / bsize then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = nbx * bsize
+			num_rows = nby
+		else
+			local bpp: u64 = hdr.bytes_per_px as u64
+			if (desc.width as u64) > 0xFFFFFFFFFFFFFFFF / bpp then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = (desc.width as u64) * bpp
+			num_rows = desc.height as u64
+		end
+
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / num_rows then
+			return it.ERR_OVERFLOW
+		end
+		local payload: u64 = row_bytes * num_rows
+		if payload > 0xFFFFFFFFFFFFFFFF - _PVR_HEADER_SIZE then
+			return it.ERR_OVERFLOW
+		end
+		local total: u64 = _PVR_HEADER_SIZE + payload
+		if (desc.dst_capacity as u64) < total then
+			return it.ERR_BUFFER
+		end
+
+		local src_stride: u64 = desc.stride_bytes as u64
+		if src_stride == 0 then
+			src_stride = row_bytes
+		elseif src_stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		local cs: u32 = 0
+		if desc.color_space == (it.CS_SRGB as u16) then
+			cs = 1
+		end
+
+		_wr_u32_le(desc.dst, 0, _PVR_MAGIC_LE)
+		_wr_u32_le(desc.dst, 4, 0)
+		_wr_u64_le(desc.dst, 8, pf)
+		_wr_u32_le(desc.dst, 16, cs)
+		_wr_u32_le(desc.dst, 20, 0)
+		_wr_u32_le(desc.dst, 24, desc.height)
+		_wr_u32_le(desc.dst, 28, desc.width)
+		_wr_u32_le(desc.dst, 32, 1)
+		_wr_u32_le(desc.dst, 36, 1)
+		_wr_u32_le(desc.dst, 40, 1)
+		_wr_u32_le(desc.dst, 44, 1)
+		_wr_u32_le(desc.dst, 48, 0)
+
+		local dst_data: *u8 = _ptr_mut_add(desc.dst, _PVR_HEADER_SIZE)
+		local y: u64 = 0
+		while y < num_rows do
+			_copy_bytes(_ptr_mut_add(dst_data, y * row_bytes), _ptr_const_add(desc.src, y * src_stride), row_bytes)
+			y = y + 1
+		end
+		desc.out_bytes.* = total as usize
+		return it.OK
+	end
+
+end

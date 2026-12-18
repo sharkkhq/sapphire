@@ -1,0 +1,637 @@
+// tools/formats/etc_codec.hydro — Freestanding Layer 1 ETC1 / ETC2 / EAC Block Decoder
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative spec: Khronos Data Format Specification 1.4 (ETC1, ETC2 RGB/RGBA1/RGBA8, EAC R11/RG11).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+export struct EtcDecodeReq
+	blocks: *const u8
+	blocks_len: usize
+	dst_rgba: *u8
+	dst_capacity: usize
+	width: u32
+	height: u32
+	format: u32
+	_pad: u32
+end
+const assert(sizeof(EtcDecodeReq) == 48)
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _rd_u64_be(p: *const u8, off: u64): u64
+		local b0: u64 = _rd_u8(p, off) as u64
+		local b1: u64 = _rd_u8(p, off + 1) as u64
+		local b2: u64 = _rd_u8(p, off + 2) as u64
+		local b3: u64 = _rd_u8(p, off + 3) as u64
+		local b4: u64 = _rd_u8(p, off + 4) as u64
+		local b5: u64 = _rd_u8(p, off + 5) as u64
+		local b6: u64 = _rd_u8(p, off + 6) as u64
+		local b7: u64 = _rd_u8(p, off + 7) as u64
+		return (b0 << 56) | (b1 << 48) | (b2 << 40) | (b3 << 32) | (b4 << 24) | (b5 << 16) | (b6 << 8) | b7
+	end
+
+	function _clamp_u8(v: i32): u8
+		if v <= 0 then
+			return 0
+		end
+		if v >= 255 then
+			return 255
+		end
+		return v as u8
+	end
+
+	function _clamp_u11(v: i32): i32
+		if v <= 0 then
+			return 0
+		end
+		if v >= 2047 then
+			return 2047
+		end
+		return v
+	end
+
+	function _sext3(v: u64): i32
+		local x: i32 = (v & 7) as i32
+		if x >= 4 then
+			return x - 8
+		end
+		return x
+	end
+
+	function _ext4_to_8(c: u64): i32
+		local v: i32 = (c & 15) as i32
+		return (v << 4) | v
+	end
+
+	function _ext5_to_8(c: u64): i32
+		local v: i32 = (c & 31) as i32
+		return (v << 3) | (v >> 2)
+	end
+
+	function _ext6_to_8(c: u64): i32
+		local v: i32 = (c & 63) as i32
+		return (v << 2) | (v >> 4)
+	end
+
+	function _ext7_to_8(c: u64): i32
+		local v: i32 = (c & 127) as i32
+		return (v << 1) | (v >> 6)
+	end
+
+	// Khronos Data Format Spec 1.4 Table 162: ETC1/ETC2 modifier pairs (small, big)
+	function _etc_mod_pair(tbl: u32): (i32, i32)
+		if tbl == 0 then
+			return 2, 8
+		elseif tbl == 1 then
+			return 5, 17
+		elseif tbl == 2 then
+			return 9, 29
+		elseif tbl == 3 then
+			return 13, 42
+		elseif tbl == 4 then
+			return 18, 60
+		elseif tbl == 5 then
+			return 24, 80
+		elseif tbl == 6 then
+			return 33, 106
+		end
+		return 47, 183
+	end
+
+	function _etc_mod_val(tbl: u32, sel: u32, punch_transparent: bool): i32
+		local small, big = _etc_mod_pair(tbl)
+		if punch_transparent then
+			if sel == 0 then
+				return 0
+			elseif sel == 1 then
+				return big
+			elseif sel == 3 then
+				return 0 - big
+			end
+			return 0
+		end
+		if sel == 0 then
+			return small
+		elseif sel == 1 then
+			return big
+		elseif sel == 2 then
+			return 0 - small
+		end
+		return 0 - big
+	end
+
+	// Khronos Data Format Spec 1.4: ETC2 T/H mode distance table
+	function _etc2_dist(idx: u32): i32
+		if idx == 0 then
+			return 3
+		elseif idx == 1 then
+			return 6
+		elseif idx == 2 then
+			return 11
+		elseif idx == 3 then
+			return 16
+		elseif idx == 4 then
+			return 23
+		elseif idx == 5 then
+			return 32
+		elseif idx == 6 then
+			return 41
+		end
+		return 64
+	end
+
+	// Khronos Data Format Spec 1.4 Table 164: EAC modifier tables (positive half idx 4..7).
+	// For idx 0..3, modifier = -(pos[idx] + 1).
+	function _eac_pos_mod(tbl: u32, sub: u32): i32
+		if tbl == 0 then
+			if sub == 0 then return 2 elseif sub == 1 then return 5 elseif sub == 2 then return 8 end
+			return 14
+		elseif tbl == 1 then
+			if sub == 0 then return 2 elseif sub == 1 then return 6 elseif sub == 2 then return 9 end
+			return 12
+		elseif tbl == 2 then
+			if sub == 0 then return 1 elseif sub == 1 then return 4 elseif sub == 2 then return 7 end
+			return 12
+		elseif tbl == 3 then
+			if sub == 0 then return 1 elseif sub == 1 then return 3 elseif sub == 2 then return 5 end
+			return 12
+		elseif tbl == 4 then
+			if sub == 0 then return 2 elseif sub == 1 then return 5 elseif sub == 2 then return 7 end
+			return 11
+		elseif tbl == 5 then
+			if sub == 0 then return 2 elseif sub == 1 then return 6 elseif sub == 2 then return 8 end
+			return 10
+		elseif tbl == 6 then
+			if sub == 0 then return 3 elseif sub == 1 then return 6 elseif sub == 2 then return 7 end
+			return 10
+		elseif tbl == 7 then
+			if sub == 0 then return 2 elseif sub == 1 then return 4 elseif sub == 2 then return 7 end
+			return 10
+		elseif tbl == 8 then
+			if sub == 0 then return 1 elseif sub == 1 then return 5 elseif sub == 2 then return 7 end
+			return 9
+		elseif tbl == 9 then
+			if sub == 0 then return 1 elseif sub == 1 then return 4 elseif sub == 2 then return 7 end
+			return 9
+		elseif tbl == 10 then
+			if sub == 0 then return 1 elseif sub == 1 then return 3 elseif sub == 2 then return 7 end
+			return 9
+		elseif tbl == 11 then
+			if sub == 0 then return 1 elseif sub == 1 then return 4 elseif sub == 2 then return 6 end
+			return 9
+		elseif tbl == 12 then
+			if sub == 0 then return 2 elseif sub == 1 then return 3 elseif sub == 2 then return 6 end
+			return 9
+		elseif tbl == 13 then
+			if sub == 0 then return 0 elseif sub == 1 then return 1 elseif sub == 2 then return 2 end
+			return 9
+		elseif tbl == 14 then
+			if sub == 0 then return 3 elseif sub == 1 then return 5 elseif sub == 2 then return 7 end
+			return 8
+		end
+		if sub == 0 then return 2 elseif sub == 1 then return 4 elseif sub == 2 then return 6 end
+		return 8
+	end
+
+	function _eac_mod(tbl: u32, idx: u32): i32
+		if idx >= 4 then
+			return _eac_pos_mod(tbl, idx - 4)
+		end
+		return 0 - (_eac_pos_mod(tbl, idx) + 1)
+	end
+
+	function _pack_rgba(r: u8, g: u8, b: u8, a: u8): u32
+		return (r as u32) | ((g as u32) << 8) | ((b as u32) << 16) | ((a as u32) << 24)
+	end
+
+	function _put_px(out64: *u8, x: u32, y: u32, rgba: u32)
+		local off: u64 = (((y * 4) + x) as u64) * 4
+		_wr_u8(out64, off, (rgba & 255) as u8)
+		_wr_u8(out64, off + 1, ((rgba >> 8) & 255) as u8)
+		_wr_u8(out64, off + 2, ((rgba >> 16) & 255) as u8)
+		_wr_u8(out64, off + 3, ((rgba >> 24) & 255) as u8)
+	end
+
+	function _decode_t_mode(w: u64, out64: *u8, punch_transparent: bool)
+		local r1a: u64 = (w >> 59) & 3
+		local r1b: u64 = (w >> 56) & 3
+		local r1: i32 = _ext4_to_8((r1a << 2) | r1b)
+		local g1: i32 = _ext4_to_8((w >> 52) & 15)
+		local b1: i32 = _ext4_to_8((w >> 48) & 15)
+		local r2: i32 = _ext4_to_8((w >> 44) & 15)
+		local g2: i32 = _ext4_to_8((w >> 40) & 15)
+		local b2: i32 = _ext4_to_8((w >> 36) & 15)
+		local da: u32 = ((w >> 34) & 3) as u32
+		local db: u32 = ((w >> 32) & 1) as u32
+		local d: i32 = _etc2_dist((da << 1) | db)
+
+		local c0: u32 = _pack_rgba(r1 as u8, g1 as u8, b1 as u8, 255)
+		local c1: u32 = _pack_rgba(_clamp_u8(r2 + d), _clamp_u8(g2 + d), _clamp_u8(b2 + d), 255)
+		local c2: u32 = _pack_rgba(r2 as u8, g2 as u8, b2 as u8, 255)
+		if punch_transparent then
+			c2 = 0
+		end
+		local c3: u32 = _pack_rgba(_clamp_u8(r2 - d), _clamp_u8(g2 - d), _clamp_u8(b2 - d), 255)
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local pidx: u64 = ((x * 4) + y) as u64
+				local lsb: u32 = ((w >> pidx) & 1) as u32
+				local msb: u32 = ((w >> (pidx + 16)) & 1) as u32
+				local sel: u32 = (msb << 1) | lsb
+				if sel == 0 then
+					_put_px(out64, x, y, c0)
+				elseif sel == 1 then
+					_put_px(out64, x, y, c1)
+				elseif sel == 2 then
+					_put_px(out64, x, y, c2)
+				else
+					_put_px(out64, x, y, c3)
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _decode_h_mode(w: u64, out64: *u8, punch_transparent: bool)
+		local r1_4: u64 = (w >> 59) & 15
+		local g1_4: u64 = (((w >> 56) & 7) << 1) | ((w >> 52) & 1)
+		local b1_4: u64 = (((w >> 51) & 1) << 3) | ((w >> 47) & 7)
+		local r2_4: u64 = (w >> 43) & 15
+		local g2_4: u64 = (w >> 39) & 15
+		local b2_4: u64 = (w >> 35) & 15
+
+		local r1: i32 = _ext4_to_8(r1_4)
+		local g1: i32 = _ext4_to_8(g1_4)
+		local b1: i32 = _ext4_to_8(b1_4)
+		local r2: i32 = _ext4_to_8(r2_4)
+		local g2: i32 = _ext4_to_8(g2_4)
+		local b2: i32 = _ext4_to_8(b2_4)
+
+		local da: u32 = ((w >> 34) & 1) as u32
+		local db: u32 = ((w >> 32) & 1) as u32
+		local c1_ord: u64 = (r1_4 << 8) | (g1_4 << 4) | b1_4
+		local c2_ord: u64 = (r2_4 << 8) | (g2_4 << 4) | b2_4
+		local dc: u32 = 0
+		if c1_ord >= c2_ord then
+			dc = 1
+		end
+		local d: i32 = _etc2_dist((da << 2) | (db << 1) | dc)
+
+		local c0: u32 = _pack_rgba(_clamp_u8(r1 + d), _clamp_u8(g1 + d), _clamp_u8(b1 + d), 255)
+		local c1: u32 = _pack_rgba(_clamp_u8(r1 - d), _clamp_u8(g1 - d), _clamp_u8(b1 - d), 255)
+		local c2: u32 = _pack_rgba(_clamp_u8(r2 + d), _clamp_u8(g2 + d), _clamp_u8(b2 + d), 255)
+		if punch_transparent then
+			c2 = 0
+		end
+		local c3: u32 = _pack_rgba(_clamp_u8(r2 - d), _clamp_u8(g2 - d), _clamp_u8(b2 - d), 255)
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local pidx: u64 = ((x * 4) + y) as u64
+				local lsb: u32 = ((w >> pidx) & 1) as u32
+				local msb: u32 = ((w >> (pidx + 16)) & 1) as u32
+				local sel: u32 = (msb << 1) | lsb
+				if sel == 0 then
+					_put_px(out64, x, y, c0)
+				elseif sel == 1 then
+					_put_px(out64, x, y, c1)
+				elseif sel == 2 then
+					_put_px(out64, x, y, c2)
+				else
+					_put_px(out64, x, y, c3)
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _planar_chan(co: i32, ch: i32, cv: i32, x: i32, y: i32): u8
+		local num: i32 = x * (ch - co) + y * (cv - co) + 4 * co + 2
+		if num <= 0 then
+			return 0
+		end
+		return _clamp_u8(num >> 2)
+	end
+
+	function _decode_planar_mode(w: u64, out64: *u8)
+		local ro: i32 = _ext6_to_8((w >> 57) & 63)
+		local go: i32 = _ext7_to_8((((w >> 56) & 1) << 6) | ((w >> 49) & 63))
+		local bo: i32 = _ext6_to_8((((w >> 48) & 1) << 5) | (((w >> 43) & 3) << 3) | ((w >> 39) & 7))
+		local rh: i32 = _ext6_to_8((((w >> 34) & 31) << 1) | ((w >> 32) & 1))
+		local gh: i32 = _ext7_to_8((w >> 25) & 127)
+		local bh: i32 = _ext6_to_8((w >> 19) & 63)
+		local rv: i32 = _ext6_to_8((w >> 13) & 63)
+		local gv: i32 = _ext7_to_8((w >> 6) & 127)
+		local bv: i32 = _ext6_to_8(w & 63)
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local r: u8 = _planar_chan(ro, rh, rv, x as i32, y as i32)
+				local g: u8 = _planar_chan(go, gh, gv, x as i32, y as i32)
+				local b: u8 = _planar_chan(bo, bh, bv, x as i32, y as i32)
+				_put_px(out64, x, y, _pack_rgba(r, g, b, 255))
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _decode_etc_rgb_block(w: u64, out64: *u8, allow_etc2: bool, is_rgba1: bool)
+		local bit33: u32 = ((w >> 33) & 1) as u32
+		local flip: u32 = ((w >> 32) & 1) as u32
+		local tbl1: u32 = ((w >> 37) & 7) as u32
+		local tbl2: u32 = ((w >> 34) & 7) as u32
+		local punch_transparent: bool = is_rgba1 and (bit33 == 0)
+
+		local r1: i32 = 0
+		local g1: i32 = 0
+		local b1: i32 = 0
+		local r2: i32 = 0
+		local g2: i32 = 0
+		local b2: i32 = 0
+
+		if is_rgba1 or (bit33 ~= 0) then
+			local r1_5: i32 = ((w >> 59) & 31) as i32
+			local dr: i32 = _sext3((w >> 56) & 7)
+			local g1_5: i32 = ((w >> 51) & 31) as i32
+			local dg: i32 = _sext3((w >> 48) & 7)
+			local b1_5: i32 = ((w >> 43) & 31) as i32
+			local db: i32 = _sext3((w >> 40) & 7)
+
+			local r2_sum: i32 = r1_5 + dr
+			local g2_sum: i32 = g1_5 + dg
+			local b2_sum: i32 = b1_5 + db
+
+			if allow_etc2 then
+				if r2_sum < 0 or r2_sum > 31 then
+					_decode_t_mode(w, out64, punch_transparent)
+					return
+				end
+				if g2_sum < 0 or g2_sum > 31 then
+					_decode_h_mode(w, out64, punch_transparent)
+					return
+				end
+				if b2_sum < 0 or b2_sum > 31 then
+					_decode_planar_mode(w, out64)
+					return
+				end
+			end
+
+			r1 = _ext5_to_8(r1_5 as u64)
+			g1 = _ext5_to_8(g1_5 as u64)
+			b1 = _ext5_to_8(b1_5 as u64)
+			r2 = _ext5_to_8((r2_sum & 31) as u64)
+			g2 = _ext5_to_8((g2_sum & 31) as u64)
+			b2 = _ext5_to_8((b2_sum & 31) as u64)
+		else
+			r1 = _ext4_to_8((w >> 60) & 15)
+			r2 = _ext4_to_8((w >> 56) & 15)
+			g1 = _ext4_to_8((w >> 52) & 15)
+			g2 = _ext4_to_8((w >> 48) & 15)
+			b1 = _ext4_to_8((w >> 44) & 15)
+			b2 = _ext4_to_8((w >> 40) & 15)
+		end
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local pidx: u64 = ((x * 4) + y) as u64
+				local lsb: u32 = ((w >> pidx) & 1) as u32
+				local msb: u32 = ((w >> (pidx + 16)) & 1) as u32
+				local sel: u32 = (msb << 1) | lsb
+
+				if punch_transparent and sel == 2 then
+					_put_px(out64, x, y, 0)
+				else
+					local second: bool = false
+					if flip == 0 then
+						second = x >= 2
+					else
+						second = y >= 2
+					end
+					if second then
+						local m: i32 = _etc_mod_val(tbl2, sel, punch_transparent)
+						_put_px(out64, x, y, _pack_rgba(_clamp_u8(r2 + m), _clamp_u8(g2 + m), _clamp_u8(b2 + m), 255))
+					else
+						local m: i32 = _etc_mod_val(tbl1, sel, punch_transparent)
+						_put_px(out64, x, y, _pack_rgba(_clamp_u8(r1 + m), _clamp_u8(g1 + m), _clamp_u8(b1 + m), 255))
+					end
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _decode_eac_alpha8(w: u64, out64: *u8)
+		local base: i32 = ((w >> 56) & 255) as i32
+		local mult: i32 = ((w >> 52) & 15) as i32
+		local tbl: u32 = ((w >> 48) & 15) as u32
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local pidx: u64 = ((x * 4) + y) as u64
+				local shift: u64 = 45 - (pidx * 3)
+				local idx: u32 = ((w >> shift) & 7) as u32
+				local m: i32 = _eac_mod(tbl, idx)
+				local a: u8 = _clamp_u8(base + (m * mult))
+				local off: u64 = (((y * 4) + x) as u64) * 4
+				_wr_u8(out64, off + 3, a)
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _decode_eac_u11_chan(w: u64, out16: *u8)
+		local base: i32 = ((w >> 56) & 255) as i32
+		local mult: i32 = ((w >> 52) & 15) as i32
+		local tbl: u32 = ((w >> 48) & 15) as u32
+
+		local y: u32 = 0
+		while y < 4 do
+			local x: u32 = 0
+			while x < 4 do
+				local pidx: u64 = ((x * 4) + y) as u64
+				local shift: u64 = 45 - (pidx * 3)
+				local idx: u32 = ((w >> shift) & 7) as u32
+				local m: i32 = _eac_mod(tbl, idx)
+				local val11: i32 = 0
+				if mult == 0 then
+					val11 = _clamp_u11((base * 8) + 4 + m)
+				else
+					val11 = _clamp_u11((base * 8) + 4 + (m * mult * 8))
+				end
+				local val8: u8 = (((val11 * 255) + 1023) / 2047) as u8
+				_wr_u8(out16, ((y * 4) + x) as u64, val8)
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _block_bytes(fmt: u32): u64
+		if fmt == it.FMT_ETC1 or fmt == it.FMT_ETC2_RGB or fmt == it.FMT_ETC2_RGBA1 or fmt == it.FMT_EAC_R11 then
+			return 8
+		end
+		if fmt == it.FMT_ETC2_RGBA8 or fmt == it.FMT_EAC_RG11 then
+			return 16
+		end
+		return 0
+	end
+
+	export function decode_blocks(req: *const EtcDecodeReq): i32
+		if req == nil or req.blocks == nil or req.dst_rgba == nil then
+			return it.ERR_INVALID
+		end
+		if req.width == 0 or req.height == 0 then
+			return it.ERR_INVALID
+		end
+
+		local bsize: u64 = _block_bytes(req.format)
+		if bsize == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local w64: u64 = req.width as u64
+		local h64: u64 = req.height as u64
+		local nbx: u64 = (w64 + 3) / 4
+		local nby: u64 = (h64 + 3) / 4
+		if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+			return it.ERR_OVERFLOW
+		end
+		local total_blocks: u64 = nbx * nby
+		if total_blocks > 0xFFFFFFFFFFFFFFFF / bsize then
+			return it.ERR_OVERFLOW
+		end
+		local need_src: u64 = total_blocks * bsize
+		if (req.blocks_len as u64) < need_src then
+			return it.ERR_EOF
+		end
+
+		if w64 > 0xFFFFFFFFFFFFFFFF / h64 then
+			return it.ERR_OVERFLOW
+		end
+		local pixels: u64 = w64 * h64
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		local need_dst: u64 = pixels * 4
+		if (req.dst_capacity as u64) < need_dst then
+			return it.ERR_BUFFER
+		end
+
+		local blk_rgba: [64]u8
+		local ch0: [16]u8
+		local ch1: [16]u8
+
+		local by: u64 = 0
+		while by < nby do
+			local bx: u64 = 0
+			while bx < nbx do
+				local src_off: u64 = ((by * nbx) + bx) * bsize
+				if req.format == it.FMT_ETC1 then
+					local w: u64 = _rd_u64_be(req.blocks, src_off)
+					_decode_etc_rgb_block(w, &blk_rgba[0], false, false)
+				elseif req.format == it.FMT_ETC2_RGB then
+					local w: u64 = _rd_u64_be(req.blocks, src_off)
+					_decode_etc_rgb_block(w, &blk_rgba[0], true, false)
+				elseif req.format == it.FMT_ETC2_RGBA1 then
+					local w: u64 = _rd_u64_be(req.blocks, src_off)
+					_decode_etc_rgb_block(w, &blk_rgba[0], true, true)
+				elseif req.format == it.FMT_ETC2_RGBA8 then
+					local wa: u64 = _rd_u64_be(req.blocks, src_off)
+					local wc: u64 = _rd_u64_be(req.blocks, src_off + 8)
+					_decode_etc_rgb_block(wc, &blk_rgba[0], true, false)
+					_decode_eac_alpha8(wa, &blk_rgba[0])
+				elseif req.format == it.FMT_EAC_R11 then
+					local wr: u64 = _rd_u64_be(req.blocks, src_off)
+					_decode_eac_u11_chan(wr, &ch0[0])
+					local py: u32 = 0
+					while py < 4 do
+						local px: u32 = 0
+						while px < 4 do
+							local v: u8 = ch0[(py * 4) + px]
+							_put_px(&blk_rgba[0], px, py, _pack_rgba(v, v, v, 255))
+							px = px + 1
+						end
+						py = py + 1
+					end
+				else
+					local wr: u64 = _rd_u64_be(req.blocks, src_off)
+					local wg: u64 = _rd_u64_be(req.blocks, src_off + 8)
+					_decode_eac_u11_chan(wr, &ch0[0])
+					_decode_eac_u11_chan(wg, &ch1[0])
+					local py: u32 = 0
+					while py < 4 do
+						local px: u32 = 0
+						while px < 4 do
+							local idx: u32 = (py * 4) + px
+							_put_px(&blk_rgba[0], px, py, _pack_rgba(ch0[idx], ch1[idx], 0, 255))
+							px = px + 1
+						end
+						py = py + 1
+					end
+				end
+
+				// Store with edge clipping for NPOT dimensions
+				local py: u64 = 0
+				while py < 4 do
+					local dy: u64 = (by * 4) + py
+					if dy < h64 then
+						local px: u64 = 0
+						while px < 4 do
+							local dx: u64 = (bx * 4) + px
+							if dx < w64 then
+								local soff: u64 = ((py * 4) + px) * 4
+								local doff: u64 = ((dy * w64) + dx) * 4
+								_wr_u8(req.dst_rgba, doff, blk_rgba[soff])
+								_wr_u8(req.dst_rgba, doff + 1, blk_rgba[soff + 1])
+								_wr_u8(req.dst_rgba, doff + 2, blk_rgba[soff + 2])
+								_wr_u8(req.dst_rgba, doff + 3, blk_rgba[soff + 3])
+							end
+							px = px + 1
+						end
+					end
+					py = py + 1
+				end
+
+				bx = bx + 1
+			end
+			by = by + 1
+		end
+
+		return it.OK
+	end
+
+end
