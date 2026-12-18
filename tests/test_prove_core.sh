@@ -62,7 +62,7 @@ contract swap_pair
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
-	requires  abi.arg1 >=u 16
+	requires  abi.arg1 >=u 16 && no_uadd_ovf(abi.arg0, abi.arg1)
 	writes    abi.arg0, abi.arg1
 	ensures   mem64[old(abi.arg0)] == old(mem64[abi.arg0 + 8])
 	ensures   mem64[old(abi.arg0) + 8] == old(mem64[abi.arg0])

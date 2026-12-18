@@ -682,6 +682,12 @@ sb_reserve:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(newcap: u64, olddata: u64, olen: u64, newp: u64, idx: u64), align 16
 			sv_sb = a0
 			sv_need = mem64[sv_sb + StrBuf.len]
+			t0 = -1
+			t0 -= sv_need
+			if a1 >=u t0 then
+				a0 = 1
+				invoke sys.exit
+			end
 			sv_need += a1
 			sv_need += 1
 			sv_cap = mem64[sv_sb + StrBuf.cap]
@@ -1583,6 +1589,20 @@ _vx_parse_number:
 			t1 = sv_base
 			if t0 >=u t1 then
 				goto .num_done
+			end
+			// Exact 64-bit unsigned overflow check: sv_val <=u (UINT64_MAX - digit) / sv_base
+			a0 = -1
+			a0 -= t0
+			if_arch aarch64
+				udiv @a1, @a0, @sv_base
+			elseif_arch x86
+				mov rax, @a0
+				xor edx, edx
+				div @sv_base
+				mov @a1, rax
+			end
+			if sv_val >u a1 then
+				goto .num_err
 			end
 			sv_val *= sv_base
 			sv_val += t0

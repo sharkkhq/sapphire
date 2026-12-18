@@ -1074,6 +1074,7 @@ parse_contract_decl:
 .m_pc_clause:  byte "unknown clause in 'contract' block", 0
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0
 m_pc_empty:    byte "formal verification clause in 'contract' cannot be empty", 0
+m_pc_intovf:   byte "integer literal in formal verification clause exceeds 64 bits", 0
 pc_none:       byte "none", 0
 pc_flags:      byte "flags", 0
 pc_abi_ns:     byte "abi", 0
@@ -1161,6 +1162,15 @@ _capture_prove_clause:
 				goto .cpc_append
 			end
 			if t1 == sapphire.TOK_INT then
+				// Reject 128-bit integer literals (TK_HI != 0) that would silently wrap mod 2^64!
+				t0 = mem64[r0 + sapphire.TK_HI]
+				if t0 ~= 0 then
+					a0 = mem64[args + CDA_FILE]
+					a1 = mem64[stack + frame.pline]
+					addr.near @a2, m_pc_intovf
+					invoke sys.diag_err
+					goto .cpc_ret
+				end
 				// Format TK_LO as 0x<16 hex digits> in stack hbuf
 				a1 = mem64[r0 + sapphire.TK_LO]
 				addr_stack @a0, frame.hbuf

@@ -185,6 +185,12 @@ contract _x64_eval_imm
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract _expr_has_sym
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract _x64_mem_addr
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -2225,6 +2231,44 @@ _x64_eval_imm:
 	end
 
 align 4
+// _expr_has_sym(arg0=Expr*) -> ret0=1 if expr references any symbol/label/$, else 0
+_expr_has_sym:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		let ex @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			ex = a0
+			if ex == 0 then
+				r0 = 0
+				goto .ehs_ret
+			end
+			t0 = mem64[ex + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_INT then
+				r0 = 0
+				goto .ehs_ret
+			end
+			if t0 == sapphire.EXPR_UNARY then
+				a0 = mem64[ex + sapphire.EX_A]
+				invoke _expr_has_sym
+				goto .ehs_ret
+			end
+			if t0 == sapphire.EXPR_BINARY then
+				a0 = mem64[ex + sapphire.EX_A]
+				invoke _expr_has_sym
+				if r0 ~= 0 then
+					goto .ehs_ret
+				end
+				a0 = mem64[ex + sapphire.EX_B]
+				invoke _expr_has_sym
+				goto .ehs_ret
+			end
+			r0 = 1
+			.ehs_ret:
+		end
+		ret
+	end
+
+align 4
 // _x64_mem_addr(arg0=IsaState*, arg1=X86Op*) -> ret0=addr_tmp_id(0=err), ret1=is_stack_rel(0/1)
 _x64_mem_addr:
 	do
@@ -2242,7 +2286,11 @@ _x64_mem_addr:
 			if t0 == x86_enc.XR_GP64 then
 				a1 = mem64[op + x86_enc.XO_BASE_NUM]
 				if a1 == 4 then
-					is_stk = 1
+					// Only mark stack-relative when unindexed (no dynamic [rsp + idx])!
+					t1 = mem64[op + x86_enc.XO_IDX_CLS]
+					if t1 == x86_enc.XR_NONE then
+						is_stk = 1
+					end
 				end
 				a0 = is
 				invoke _def_tmp_reg
@@ -2257,7 +2305,7 @@ _x64_mem_addr:
 				invoke _def_tmp_un
 				acc = r0
 			elseif t0 == x86_enc.XR_RIP then
-				// RIP-relative address: label expr evaluates to absolute addr; numeric disp adds RIP_next!
+				// RIP-relative address: symbolic expr already resolves to absolute addr; pure numeric disp adds RIP_next!
 				a1 = mem64[op + x86_enc.XO_DISP]
 				a0 = is
 				invoke _x64_eval_imm
@@ -2267,22 +2315,19 @@ _x64_mem_addr:
 					goto .xma_ret
 				end
 				mem64[stack + frame.idx_id] = r0
-				a0 = mem64[is + IsaState.cur_st]
-				a1 = mem64[op + x86_enc.XO_DISP]
-				if a1 ~= 0 then
-					invoke advise.resolve_expr_to_label_sym
-					if r0 <s 0 then
-						// Numeric displacement from next RIP = ST_ORG + SN_OFFSET + SN_SIZE_B
-						a0 = mem64[is + IsaState.cur_st]
-						t0 = mem64[state + sapphire.ST_ORG]
-						t1 = mem64[a0 + sapphire.SN_OFFSET]
-						t0 += t1
-						t1 = mem64[a0 + sapphire.SN_SIZE_B]
-						t0 += t1
-						t1 = mem64[stack + frame.idx_id]
-						t1 += t0
-						mem64[stack + frame.idx_id] = t1
-					end
+				a0 = mem64[op + x86_enc.XO_DISP]
+				invoke _expr_has_sym
+				if r0 == 0 then
+					// Numeric displacement from next RIP = ST_ORG + SN_OFFSET + SN_SIZE_B
+					a0 = mem64[is + IsaState.cur_st]
+					t0 = mem64[state + sapphire.ST_ORG]
+					t1 = mem64[a0 + sapphire.SN_OFFSET]
+					t0 += t1
+					t1 = mem64[a0 + sapphire.SN_SIZE_B]
+					t0 += t1
+					t1 = mem64[stack + frame.idx_id]
+					t1 += t0
+					mem64[stack + frame.idx_id] = t1
 				end
 				a1 = mem64[stack + frame.idx_id]
 				a0 = is
@@ -2340,6 +2385,10 @@ _x64_mem_addr:
 					goto .xma_ret
 				end
 				if r0 ~= 0 then
+					if r0 <s 0 then
+						// Negative [rsp - k] offset is NOT trusted as an in-frame stack slot!
+						is_stk = 0
+					end
 					a1 = r0
 					a0 = is
 					invoke _def_tmp_const
@@ -4268,7 +4317,9 @@ _a64_mem_addr:
 			bnum = mem64[op + a64_enc.AO_B]
 			t0 = 0
 			if bnum == 31 then
-				t0 = 1
+				if mode ~= a64_enc.AMEM_REG then
+					t0 = 1
+				end
 			end
 			mem64[stack + frame.is_stk] = t0
 			a0 = is
@@ -4709,11 +4760,10 @@ step_a64:
 					goto .sa_unsup
 				end
 				mem64[stack + frame.lhs] = r0
-				a1 = mem64[stack + frame.op1]
-				a1 = mem64[a1 + a64_enc.AO_E]
-				a0 = mem64[is + IsaState.cur_st]
-				invoke advise.resolve_expr_to_label_sym
-				if r0 <s 0 then
+				a0 = mem64[stack + frame.op1]
+				a0 = mem64[a0 + a64_enc.AO_E]
+				invoke _expr_has_sym
+				if r0 == 0 then
 					a0 = mem64[is + IsaState.cur_st]
 					t0 = mem64[state + sapphire.ST_ORG]
 					t1 = mem64[a0 + sapphire.SN_OFFSET]

@@ -202,6 +202,17 @@ contract _pc_handle_call
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract _pc_bind_annots
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract _pc_ct_reaches
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract _pc_push_exit
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
@@ -266,7 +277,7 @@ contract _pc_run_z3
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 896
 	stack_net 0
 end
 contract _pc_extract_cex
@@ -2073,7 +2084,7 @@ _pc_emit_in_range_w:
 	end
 .irw_1: byte "(let ((_b ", 0
 .irw_2: byte ") (_l ", 0
-.irw_3: byte ")) (and (bvuge (bvadd ", 0
+.irw_3: byte ")) (and (bvuge (bvadd _b _l) _b) (bvuge (bvadd ", 0
 .irw_4: byte ") ", 0
 .irw_5: byte ") (bvuge ", 0
 .irw_6: byte " _b) (bvule (bvadd ", 0
@@ -3000,7 +3011,7 @@ _pc_prep_loops:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, hi @ abi.s1, hnd @ abi.s2, ai @ abi.s3, an @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h_file: u64, h_line: u64, err_p: u64, all_inv: u64, vis: u64, q: u64, qh: u64, qt: u64, inv_l_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h_file: u64, h_line: u64, err_p: u64, all_inv: u64, vis: u64, q: u64, qh: u64, qt: u64, inv_l_len: u64, used_an: u64, chk_i: u64, blocked: u64), align 16
 			pctx = a0
 			t0 = mem64[pctx + ProveCtx.has_loop]
 			if t0 == 0 then
@@ -3010,6 +3021,10 @@ _pc_prep_loops:
 
 			t0 = 1
 			mem64[stack + frame.all_inv] = t0
+			a0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			a0 += 1
+			invoke sys.alloc
+			mem64[stack + frame.used_an] = r0
 
 			// For every loop header node `hi`, bind // prove: invariant & decreases and compute natural loop body mod_set!
 			hi = 0
@@ -3037,13 +3052,19 @@ _pc_prep_loops:
 			t0 = 0
 			mem64[stack + frame.inv_l_len] = t0
 
-			// Scan ST_PROVE_ANNOTS for PA_INVARIANT / PA_DECREASES attached to this loop header
-			// Matches same file with (annot.line <= h_line + 1) && (h_line <= annot.line + 16)
+			// Scan ST_PROVE_ANNOTS for PA_INVARIANT / PA_DECREASES immediately preceding this loop header
+			// (unconsumed, same file, annot.line <= h_line + 1, and ZERO intervening CFG statements!)
 			ai = 0
 			.pl_alp:
 			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
 			if ai >=u t0 then
 				goto .pl_adone
+			end
+			a0 = mem64[stack + frame.used_an]
+			t0:32 = mem8[a0 + ai]
+			if t0:32 ~= 0 then
+				ai += 1
+				goto .pl_alp
 			end
 			an = sapphire.PAN_SIZE
 			an *= ai
@@ -3064,12 +3085,6 @@ _pc_prep_loops:
 				ai += 1
 				goto .pl_alp
 			end
-			a2 = t0
-			a2 += 16
-			if t1 >u a2 then
-				ai += 1
-				goto .pl_alp
-			end
 			a0 = mem64[an + sapphire.PAN_FILE]
 			a1 = mem64[stack + frame.h_file]
 			invoke sys.streq
@@ -3077,6 +3092,51 @@ _pc_prep_loops:
 				ai += 1
 				goto .pl_alp
 			end
+			// Reject if ANY CFG statement (instruction or label) lies strictly between annot.line and h_line!
+			t0 = 0
+			mem64[stack + frame.blocked] = t0
+			mem64[stack + frame.chk_i] = t0
+			.pl_blk_lp:
+			t0 = mem64[stack + frame.chk_i]
+			t1 = mem64[pctx + ProveCtx.node_len]
+			if t0 >=u t1 then
+				goto .pl_blk_dn
+			end
+			a0 = CfgNode.SIZE
+			a0 *= t0
+			a1 = mem64[pctx + ProveCtx.nodes]
+			a0 += a1
+			a0 = mem64[a0 + CfgNode.stmt_idx]
+			invoke core.stmt_ptr
+			t0 = mem64[r0 + sapphire.SN_LINE]
+			a1 = mem64[an + sapphire.PAN_LINE]
+			a2 = mem64[stack + frame.h_line]
+			if t0 >=u a1 then
+				if t0 <u a2 then
+					a0 = mem64[r0 + sapphire.SN_FILE]
+					a1 = mem64[stack + frame.h_file]
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.blocked] = t0
+						goto .pl_blk_dn
+					end
+				end
+			end
+			t0 = mem64[stack + frame.chk_i]
+			t0 += 1
+			mem64[stack + frame.chk_i] = t0
+			goto .pl_blk_lp
+			.pl_blk_dn:
+			t0 = mem64[stack + frame.blocked]
+			if t0 ~= 0 then
+				ai += 1
+				goto .pl_alp
+			end
+			// Mark annotation consumed so no second loop can steal it!
+			a0 = mem64[stack + frame.used_an]
+			t0 = 1
+			mem8[a0 + ai] = t0
 
 			// Parse predicate expression!
 			a0 = mem64[an + sapphire.PAN_TEXT]
@@ -3418,6 +3478,342 @@ _pc_emit_backedge_vcs:
 .ebv_bvult: byte "(bvult ", 0
 
 align 4
+// _pc_bind_annots(arg0=ProveCtx*)
+// Attaches every PA_ASSERT / PA_ASSUME within the routine's (file, [min_line, max_line]) span
+// to the earliest CfgNode with st.line >= pan.line (supporting both standalone & trailing lines!).
+_pc_bind_annots:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let pctx @ abi.s0, ai @ abi.s1, an @ abi.s2, best_nd @ abi.s3, best_ln @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r_file: u64, min_ln: u64, max_ln: u64, ni: u64, nd: u64, st_ln: u64), align 16
+			pctx = a0
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			if t0 == 0 then
+				goto .ba_ret
+			end
+			t0 = mem64[pctx + ProveCtx.node_len]
+			if t0 == 0 then
+				goto .ba_ret
+			end
+
+			// Compute routine file & [min_line, max_line] from all reachable CfgNodes
+			a0 = mem64[pctx + ProveCtx.nodes]
+			a0 = mem64[a0 + CfgNode.stmt_idx]
+			invoke core.stmt_ptr
+			t0 = mem64[r0 + sapphire.SN_FILE]
+			mem64[stack + frame.r_file] = t0
+			t0 = mem64[r0 + sapphire.SN_LINE]
+			mem64[stack + frame.min_ln] = t0
+			mem64[stack + frame.max_ln] = t0
+
+			t0 = 1
+			mem64[stack + frame.ni] = t0
+			.ba_span_lp:
+			t0 = mem64[stack + frame.ni]
+			t1 = mem64[pctx + ProveCtx.node_len]
+			if t0 >=u t1 then
+				goto .ba_span_dn
+			end
+			a0 = CfgNode.SIZE
+			a0 *= t0
+			a1 = mem64[pctx + ProveCtx.nodes]
+			a0 += a1
+			a0 = mem64[a0 + CfgNode.stmt_idx]
+			invoke core.stmt_ptr
+			t1 = mem64[r0 + sapphire.SN_LINE]
+			mem64[stack + frame.st_ln] = t1
+			a0 = mem64[r0 + sapphire.SN_FILE]
+			a1 = mem64[stack + frame.r_file]
+			invoke sys.streq
+			if r0 ~= 0 then
+				t1 = mem64[stack + frame.st_ln]
+				t0 = mem64[stack + frame.min_ln]
+				if t1 <u t0 then
+					mem64[stack + frame.min_ln] = t1
+				end
+				t0 = mem64[stack + frame.max_ln]
+				if t1 >u t0 then
+					mem64[stack + frame.max_ln] = t1
+				end
+			end
+			t0 = mem64[stack + frame.ni]
+			t0 += 1
+			mem64[stack + frame.ni] = t0
+			goto .ba_span_lp
+			.ba_span_dn:
+
+			// Bind each PA_ASSERT / PA_ASSUME in [min_ln, max_ln] to earliest CfgNode with st.line >= pan.line
+			ai = 0
+			.ba_an_lp:
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			if ai >=u t0 then
+				goto .ba_ret
+			end
+			an = sapphire.PAN_SIZE
+			an *= ai
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOTS]
+			an += t0
+			t0 = mem64[an + sapphire.PAN_KIND]
+			if t0 ~= sapphire.PA_ASSERT then
+				if t0 ~= sapphire.PA_ASSUME then
+					ai += 1
+					goto .ba_an_lp
+				end
+			end
+			t0 = mem64[an + sapphire.PAN_LINE]
+			t1 = mem64[stack + frame.min_ln]
+			if t0 <u t1 then
+				ai += 1
+				goto .ba_an_lp
+			end
+			t1 = mem64[stack + frame.max_ln]
+			if t0 >u t1 then
+				ai += 1
+				goto .ba_an_lp
+			end
+			a0 = mem64[an + sapphire.PAN_FILE]
+			a1 = mem64[stack + frame.r_file]
+			invoke sys.streq
+			if r0 == 0 then
+				ai += 1
+				goto .ba_an_lp
+			end
+
+			// Find CfgNode in same file with smallest st.line >= pan.line (preferring STMT_INSN on ties)
+			best_nd = 0
+			best_ln = -1
+			t0 = 0
+			mem64[stack + frame.ni] = t0
+			.ba_find_lp:
+			t0 = mem64[stack + frame.ni]
+			t1 = mem64[pctx + ProveCtx.node_len]
+			if t0 >=u t1 then
+				goto .ba_find_dn
+			end
+			a0 = CfgNode.SIZE
+			a0 *= t0
+			a1 = mem64[pctx + ProveCtx.nodes]
+			a0 += a1
+			mem64[stack + frame.nd] = a0
+			a0 = mem64[a0 + CfgNode.stmt_idx]
+			invoke core.stmt_ptr
+			t1 = mem64[r0 + sapphire.SN_LINE]
+			mem64[stack + frame.st_ln] = t1
+			a2 = mem64[an + sapphire.PAN_LINE]
+			if t1 >=u a2 then
+				if t1 <u best_ln then
+					a0 = mem64[r0 + sapphire.SN_FILE]
+					a1 = mem64[stack + frame.r_file]
+					invoke sys.streq
+					if r0 ~= 0 then
+						best_ln = mem64[stack + frame.st_ln]
+						best_nd = mem64[stack + frame.nd]
+					end
+				end
+			end
+			t0 = mem64[stack + frame.ni]
+			t0 += 1
+			mem64[stack + frame.ni] = t0
+			goto .ba_find_lp
+
+			.ba_find_dn:
+			if best_nd ~= 0 then
+				// Store ProveAnnot* pointer in best_nd->annots (reusing _pc_push_u64!)
+				a0 = best_nd
+				a0 += CfgNode.annots
+				a1 = best_nd
+				a1 += CfgNode.annot_len
+				a2 = best_nd
+				a2 += CfgNode.annot_cap
+				a3 = an
+				invoke _pc_push_u64
+			end
+			ai += 1
+			goto .ba_an_lp
+
+			.ba_ret:
+		end
+		ret
+	end
+
+align 4
+// _pc_ct_reaches(arg0=ProveCtx*, arg1=start_ci, arg2=target_ci) -> ret0=1 if start_ci can transitively call target_ci
+// Sound call-graph cycle detector rejecting direct and mutual recursion (uncapped BFS).
+_pc_ct_reaches:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let pctx @ abi.s0, tgt @ abi.s1, vis @ abi.s2, q @ abi.s3, cur_ci @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nct: u64, qh: u64, qt: u64, sidx: u64, end_st: u64, st: u64, c_ci: u64), align 16
+			pctx = a0
+			cur_ci = a1
+			tgt = a2
+			if cur_ci == tgt then
+				r0 = 1
+				goto .cr_ret
+			end
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			mem64[stack + frame.nct] = t0
+			if t0 == 0 then
+				r0 = 0
+				goto .cr_ret
+			end
+			a0 = t0
+			invoke sys.alloc
+			vis = r0
+			a0 = mem64[stack + frame.nct]
+			a0 <<= 3
+			invoke sys.alloc
+			q = r0
+			t0 = 1
+			mem8[vis + cur_ci] = t0
+			mem64[q] = cur_ci
+			t0 = 0
+			mem64[stack + frame.qh] = t0
+			t0 = 1
+			mem64[stack + frame.qt] = t0
+
+			.cr_bfs:
+			t0 = mem64[stack + frame.qh]
+			t1 = mem64[stack + frame.qt]
+			if t0 >=u t1 then
+				r0 = 0
+				goto .cr_ret
+			end
+			cur_ci = mem64[q + t0 * 8]
+			t0 += 1
+			mem64[stack + frame.qh] = t0
+
+			// Locate entry statement of cur_ci and scan forward until next non-local label or ret/end
+			a0 = sapphire.CT_SIZE
+			a0 *= cur_ci
+			t0 = mem64[state + sapphire.ST_CONTRACTS]
+			a0 += t0
+			a1 = mem64[a0 + sapphire.CT_NAME]
+			a0 = mem64[a0 + sapphire.CT_MOD]
+			invoke core.find_ordinary_sym
+			if r0 <s 0 then
+				goto .cr_bfs
+			end
+			a0 := r0
+			invoke core.resolve_alias_sym
+			if r0 <s 0 then
+				goto .cr_bfs
+			end
+			t0 = mem64[pctx + ProveCtx.sym2stmt]
+			t0 = mem64[t0 + r0 * 8]
+			if t0 <s 0 then
+				goto .cr_bfs
+			end
+			t0 += 1
+			mem64[stack + frame.sidx] = t0
+			t1 = mem64[state + sapphire.ST_STMT_LEN]
+			mem64[stack + frame.end_st] = t1
+
+			.cr_scan:
+			t0 = mem64[stack + frame.sidx]
+			t1 = mem64[stack + frame.end_st]
+			if t0 >=u t1 then
+				goto .cr_bfs
+			end
+			a0 = t0
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_LABEL then
+				// Stop at next top-level routine label (SYM_LABEL, not local/private)
+				a0 = mem64[r0 + sapphire.SN_ARG1]
+				invoke core.sym_ptr
+				t1 = mem64[r0 + sapphire.SM_KIND]
+				if t1 == sapphire.SYM_LABEL then
+					goto .cr_bfs
+				end
+			elseif t0 == sapphire.STMT_INSN then
+				a0 = pctx
+				a1 = mem64[stack + frame.sidx]
+				invoke _pc_classify_stmt
+				if r0 == verify_isa.STEP_CALL then
+					a2 = mem64[stack + frame.st]
+					a0 = mem64[a2 + sapphire.SN_ARG1]
+					if a0 ~= 0 then
+						t0 = mem64[pctx + ProveCtx.arch]
+						if t0 == sapphire.ARCH_AARCH64 then
+							t1 = mem64[a0 + a64_enc.AI_NOPS]
+							if t1 == 1 then
+								a0 += a64_enc.AI_OPS
+								t1 = mem64[a0 + a64_enc.AO_KIND]
+								if t1 == a64_enc.AOP_IMM then
+									a1 = mem64[a0 + a64_enc.AO_E]
+									a0 = a2
+									invoke advise.resolve_expr_to_label_sym
+									goto .cr_got_sym
+								end
+							end
+						else
+							t1 = mem64[a0 + x86_enc.XI_NOPS]
+							if t1 == 1 then
+								a0 += x86_enc.XI_OPS
+								t1 = mem64[a0 + x86_enc.XO_KIND]
+								if t1 == x86_enc.XOP_IMM then
+									a1 = mem64[a0 + x86_enc.XO_BASE_CLS]
+									a0 = a2
+									invoke advise.resolve_expr_to_label_sym
+									goto .cr_got_sym
+								end
+							end
+						end
+					end
+					goto .cr_snext
+					.cr_got_sym:
+					if r0 >=s 0 then
+						a0 := r0
+						invoke core.sym_ptr
+						a1 = mem64[r0 + sapphire.SM_NAME]
+						a0 = mem64[r0 + sapphire.SM_MOD]
+						invoke advise_contracts.find_contract_for_sym
+						if r0 ~= 0 then
+							t0 = r0
+							t1 = mem64[state + sapphire.ST_CONTRACTS]
+							t0 -= t1
+							t1 = sapphire.CT_SIZE
+							if_arch aarch64
+								udiv @a2, @t0, @t1
+							elseif_arch x86
+								mov rax, @t0
+								xor edx, edx
+								div @t1
+								mov @a2, rax
+							end
+							if a2 == tgt then
+								r0 = 1
+								goto .cr_ret
+							end
+							t0:32 = mem8[vis + a2]
+							if t0:32 == 0 then
+								t0 = 1
+								mem8[vis + a2] = t0
+								t1 = mem64[stack + frame.qt]
+								mem64[q + t1 * 8] = a2
+								t1 += 1
+								mem64[stack + frame.qt] = t1
+							end
+						end
+					end
+				end
+			end
+			.cr_snext:
+			t0 = mem64[stack + frame.sidx]
+			t0 += 1
+			mem64[stack + frame.sidx] = t0
+			goto .cr_scan
+
+			.cr_ret:
+		end
+		ret
+	end
+
+align 4
 // _pc_handle_call(arg0=ProveCtx*, arg1=IsaState*, arg2=Stmt*) -> ret0: 1=ok, 2=noreturn, 0=unproven, -1=spec_err
 // Modular Hoare call rule: prove callee requires/disjoint, havoc outputs|clobbers|mem, assume callee ensures!
 _pc_handle_call:
@@ -3425,7 +3821,7 @@ _pc_handle_call:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, is @ abi.s1, st @ abi.s2, c_ct @ abi.s3, c_ci @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pre_regs: u64[32], pre_mem: u64, env: u8[verify_expr.EmitEnv.SIZE], sb: u64, err_p: u64, ci: u64, cl_p: u64, vcid: u64, ri: u64, quad: u64[4], mod_m: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pre_regs: u64[32], pre_mem: u64, env: u8[verify_expr.EmitEnv.SIZE], caller_env: u8[verify_expr.EmitEnv.SIZE], old_zeros: u64[32], sb: u64, err_p: u64, ci: u64, cl_p: u64, vcid: u64, ri: u64, quad: u64[4], mod_m: u64, is_wr_cl: u64, ncand: u64), align 16
 			pctx = a0
 			is = a1
 			st = a2
@@ -3487,6 +3883,20 @@ _pc_handle_call:
 				xor edx, edx
 				div @t1
 				mov @c_ci, rax
+			end
+
+			// Reject direct and mutual recursion (prevents circular self-proofs!)
+			a0 = pctx
+			a1 = c_ci
+			a2 = mem64[pctx + ProveCtx.ct_idx]
+			invoke _pc_ct_reaches
+			if r0 ~= 0 then
+				addr.near @t0, .m_hc_recur
+				mem64[pctx + ProveCtx.detail] = t0
+				t0 = mem64[st + sapphire.SN_LINE]
+				mem64[pctx + ProveCtx.fail_line] = t0
+				r0 = 0
+				goto .hc_ret
 			end
 
 			// Snapshot pre-call registers & memory
@@ -3653,7 +4063,224 @@ _pc_handle_call:
 				a3 = VCK_CALL_REQ
 				a4 = mem64[st + sapphire.SN_FILE]
 				invoke _pc_push_vc
+			elseif t1 == sapphire.PC_WRITES then
+				// Under --check-mem: prove callee writes[cb, cl] is contained in caller writes!
+				t0 = mem64[is + verify_isa.IsaState.check_mem]
+				if t0 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.is_wr_cl] = t0
+					goto .hc_chk_reg
+				end
+			elseif t1 == sapphire.PC_READS then
+				// Under --check-mem: prove callee reads[cb, cl] is contained in caller reads|writes!
+				t0 = mem64[is + verify_isa.IsaState.check_mem]
+				if t0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.is_wr_cl] = t0
+					goto .hc_chk_reg
+				end
 			end
+			goto .hc_req_next
+
+			.hc_chk_reg:
+			a2 = mem64[stack + frame.cl_p]
+			a0 = mem64[a2 + sapphire.PCL_TEXT]
+			a1 = mem64[a2 + sapphire.PCL_MOD]
+			addr_stack @a2, frame.quad
+			addr_stack @a3, frame.err_p
+			invoke verify_expr.parse_region_pair
+			if r0 == 0 then
+				t0 = mem64[stack + frame.err_p]
+				mem64[pctx + ProveCtx.detail] = t0
+				t0 = mem64[st + sapphire.SN_LINE]
+				mem64[pctx + ProveCtx.fail_line] = t0
+				r0 = -1
+				goto .hc_ret
+			end
+			// Zero old_zeros[32] and build caller_env for caller's reads/writes specs!
+			addr_stack @a0, frame.old_zeros
+			t0 = 0
+			t1 = 0
+			while t0 <u 256 do
+				mem64[a0 + t0] = t1
+				t0 += 8
+			end
+			addr_stack @a1, frame.caller_env
+			mem64[a1 + verify_expr.EmitEnv.cur_regs] = a0
+			mem64[a1 + verify_expr.EmitEnv.old_regs] = a0
+			mem64[a1 + verify_expr.EmitEnv.cur_mem] = t1
+			mem64[a1 + verify_expr.EmitEnv.old_mem] = t1
+
+			a0 = mem64[pctx + ProveCtx.wr_len]
+			t0 = mem64[stack + frame.is_wr_cl]
+			if t0 == 0 then
+				t1 = mem64[pctx + ProveCtx.rd_len]
+				a0 += t1
+			end
+			mem64[stack + frame.ncand] = a0
+
+			a0 = is
+			addr.near @a1, .hc_vc
+			invoke verify_isa._def_bool_open
+			mem64[stack + frame.vcid] = r0
+			t0 = mem64[is + verify_isa.IsaState.path_cond]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.sb]
+				addr.near @a1, .hc_imp
+				invoke verify_expr.sb_puts
+				a0 = mem64[stack + frame.sb]
+				a1 = mem64[is + verify_isa.IsaState.path_cond]
+				invoke verify_expr.sb_put_u64
+				a0 = mem64[stack + frame.sb]
+				a1 = ' '
+				invoke verify_expr.sb_putc
+			end
+			// (let ((_cb <callee_base>) (_cl <callee_len>)) (or (= _cl #x0) (and (bvuge (bvadd _cb _cl) _cb) <in caller regions>)))
+			a0 = mem64[stack + frame.sb]
+			addr.near @a1, .hc_rg1
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.sb]
+			a1 = mem64[stack + frame.quad]
+			addr_stack @a2, frame.env
+			invoke verify_expr.emit_smt_bv64
+			a0 = mem64[stack + frame.sb]
+			addr.near @a1, .hc_rg2
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.sb]
+			a1 = mem64[stack + frame.quad + 8]
+			addr_stack @a2, frame.env
+			invoke verify_expr.emit_smt_bv64
+			a0 = mem64[stack + frame.sb]
+			addr.near @a1, .hc_rg3
+			invoke verify_expr.sb_puts
+			t0 = mem64[stack + frame.ncand]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.sb]
+				addr.near @a1, .hc_rg_f
+				invoke verify_expr.sb_puts
+			else
+				if t0 >u 1 then
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .hc_rg_or
+					invoke verify_expr.sb_puts
+				end
+				// Emit containment in each caller writes region
+				t0 = 0
+				mem64[stack + frame.ri] = t0
+				.hc_cw_lp:
+				t0 = mem64[stack + frame.ri]
+				t1 = mem64[pctx + ProveCtx.wr_len]
+				if t0 >=u t1 then
+					goto .hc_cr_chk
+				end
+				a0 = mem64[stack + frame.sb]
+				addr.near @a1, .hc_rg_c1
+				invoke verify_expr.sb_puts
+				t0 = mem64[stack + frame.ri]
+				a2 = RegionSpec.SIZE
+				a2 *= t0
+				t1 = mem64[pctx + ProveCtx.wr_arr]
+				a2 += t1
+				a1 = mem64[a2 + RegionSpec.base]
+				a0 = mem64[stack + frame.sb]
+				addr_stack @a2, frame.caller_env
+				invoke verify_expr.emit_smt_bv64
+				a0 = mem64[stack + frame.sb]
+				addr.near @a1, .hc_rg_c2
+				invoke verify_expr.sb_puts
+				t0 = mem64[stack + frame.ri]
+				a2 = RegionSpec.SIZE
+				a2 *= t0
+				t1 = mem64[pctx + ProveCtx.wr_arr]
+				a2 += t1
+				a1 = mem64[a2 + RegionSpec.len]
+				a0 = mem64[stack + frame.sb]
+				addr_stack @a2, frame.caller_env
+				invoke verify_expr.emit_smt_bv64
+				a0 = mem64[stack + frame.sb]
+				addr.near @a1, .hc_rg_c3
+				invoke verify_expr.sb_puts
+				t0 = mem64[stack + frame.ri]
+				t0 += 1
+				mem64[stack + frame.ri] = t0
+				goto .hc_cw_lp
+
+				.hc_cr_chk:
+				t0 = mem64[stack + frame.is_wr_cl]
+				if t0 == 0 then
+					t0 = 0
+					mem64[stack + frame.ri] = t0
+					.hc_cr_lp:
+					t0 = mem64[stack + frame.ri]
+					t1 = mem64[pctx + ProveCtx.rd_len]
+					if t0 >=u t1 then
+						goto .hc_rg_cor
+					end
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .hc_rg_c1
+					invoke verify_expr.sb_puts
+					t0 = mem64[stack + frame.ri]
+					a2 = RegionSpec.SIZE
+					a2 *= t0
+					t1 = mem64[pctx + ProveCtx.rd_arr]
+					a2 += t1
+					a1 = mem64[a2 + RegionSpec.base]
+					a0 = mem64[stack + frame.sb]
+					addr_stack @a2, frame.caller_env
+					invoke verify_expr.emit_smt_bv64
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .hc_rg_c2
+					invoke verify_expr.sb_puts
+					t0 = mem64[stack + frame.ri]
+					a2 = RegionSpec.SIZE
+					a2 *= t0
+					t1 = mem64[pctx + ProveCtx.rd_arr]
+					a2 += t1
+					a1 = mem64[a2 + RegionSpec.len]
+					a0 = mem64[stack + frame.sb]
+					addr_stack @a2, frame.caller_env
+					invoke verify_expr.emit_smt_bv64
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .hc_rg_c3
+					invoke verify_expr.sb_puts
+					t0 = mem64[stack + frame.ri]
+					t0 += 1
+					mem64[stack + frame.ri] = t0
+					goto .hc_cr_lp
+				end
+
+				.hc_rg_cor:
+				t0 = mem64[stack + frame.ncand]
+				if t0 >u 1 then
+					a0 = mem64[stack + frame.sb]
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				end
+			end
+			a0 = mem64[stack + frame.sb]
+			addr.near @a1, .hc_rg_end
+			invoke verify_expr.sb_puts
+			t0 = mem64[is + verify_isa.IsaState.path_cond]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.sb]
+				a1 = ')'
+				invoke verify_expr.sb_putc
+			end
+			a0 = is
+			invoke verify_isa._def_close
+			a0 = pctx
+			a1 = mem64[stack + frame.vcid]
+			a2 = mem64[st + sapphire.SN_LINE]
+			t0 = mem64[stack + frame.is_wr_cl]
+			if t0 ~= 0 then
+				a3 = VCK_MEM_WR
+			else
+				a3 = VCK_MEM_RD
+			end
+			a4 = mem64[st + sapphire.SN_FILE]
+			invoke _pc_push_vc
+
+			.hc_req_next:
 			t0 = mem64[stack + frame.ci]
 			t0 += 1
 			mem64[stack + frame.ci] = t0
@@ -3834,6 +4461,16 @@ _pc_handle_call:
 .hc_dj4:     byte ") (_l2 ", 0
 .hc_dj5:     byte ")) (let ((_e1 (bvadd _b1 _l1)) (_e2 (bvadd _b2 _l2))) (and (bvuge _e1 _b1) (bvuge _e2 _b2) (or (= _l1 #x0000000000000000) (= _l2 #x0000000000000000) (bvule _e1 _b2) (bvule _e2 _b1)))))", 0
 .m_hc_uncon: byte "call to uncontracted or indirect callee", 0
+.m_hc_recur: byte "recursive call requires well-founded termination proof", 0
+.hc_rg1:     byte "(let ((_cb ", 0
+.hc_rg2:     byte ") (_cl ", 0
+.hc_rg3:     byte ")) (or (= _cl #x0000000000000000) (and (bvuge (bvadd _cb _cl) _cb) ", 0
+.hc_rg_f:    byte "false", 0
+.hc_rg_or:   byte "(or", 0
+.hc_rg_c1:   byte " (let ((_pb ", 0
+.hc_rg_c2:   byte ") (_pl ", 0
+.hc_rg_c3:   byte ")) (and (bvuge (bvadd _pb _pl) _pb) (bvuge _cb _pb) (bvule (bvadd _cb _cl) (bvadd _pb _pl))))", 0
+.hc_rg_end:  byte ")))", 0
 
 // ============================================================================
 // Core Per-Routine Prover
@@ -3908,6 +4545,10 @@ _pc_prove_one:
 				r0 = PST_UNPROVEN
 				goto .po_ret
 			end
+
+			// Bind standalone & inline // prove: assert and // prove: assume annotations to CfgNodes!
+			a0 = pctx
+			invoke _pc_bind_annots
 
 			// Prepare loops: 0=acyclic, 1=inductive, 2=bmc, -1=unannotated(fail-closed), -2=parse_err
 			a0 = pctx
@@ -4105,74 +4746,6 @@ _pc_prove_one:
 				ti += 1
 			goto .po_dj_lp
 			.po_dj_dn:
-
-			// Assert non-wraparound of declared reads/writes regions: (bvuge (bvadd base len) base)
-			ti = 0
-			.po_rdnw_lp:
-			t0 = mem64[pctx + ProveCtx.rd_len]
-			if ti >=u t0 then
-				goto .po_rdnw_dn
-			end
-				a2 = RegionSpec.SIZE
-				a2 *= ti
-				t0 = mem64[pctx + ProveCtx.rd_arr]
-				a2 += t0
-				mem64[stack + frame.nd] = a2
-				a0 = sb
-				addr.near @a1, .po_nw1
-				invoke verify_expr.sb_puts
-				a2 = mem64[stack + frame.nd]
-				a0 = sb
-				a1 = mem64[a2 + RegionSpec.base]
-				addr_stack @a2, frame.env
-				invoke verify_expr.emit_smt_bv64
-				a0 = sb
-				addr.near @a1, .po_nw2
-				invoke verify_expr.sb_puts
-				a2 = mem64[stack + frame.nd]
-				a0 = sb
-				a1 = mem64[a2 + RegionSpec.len]
-				addr_stack @a2, frame.env
-				invoke verify_expr.emit_smt_bv64
-				a0 = sb
-				addr.near @a1, .po_nw3
-				invoke verify_expr.sb_puts
-				ti += 1
-			goto .po_rdnw_lp
-			.po_rdnw_dn:
-			ti = 0
-			.po_wrnw_lp:
-			t0 = mem64[pctx + ProveCtx.wr_len]
-			if ti >=u t0 then
-				goto .po_wrnw_dn
-			end
-				a2 = RegionSpec.SIZE
-				a2 *= ti
-				t0 = mem64[pctx + ProveCtx.wr_arr]
-				a2 += t0
-				mem64[stack + frame.nd] = a2
-				a0 = sb
-				addr.near @a1, .po_nw1
-				invoke verify_expr.sb_puts
-				a2 = mem64[stack + frame.nd]
-				a0 = sb
-				a1 = mem64[a2 + RegionSpec.base]
-				addr_stack @a2, frame.env
-				invoke verify_expr.emit_smt_bv64
-				a0 = sb
-				addr.near @a1, .po_nw2
-				invoke verify_expr.sb_puts
-				a2 = mem64[stack + frame.nd]
-				a0 = sb
-				a1 = mem64[a2 + RegionSpec.len]
-				addr_stack @a2, frame.env
-				invoke verify_expr.emit_smt_bv64
-				a0 = sb
-				addr.near @a1, .po_nw3
-				invoke verify_expr.sb_puts
-				ti += 1
-			goto .po_wrnw_lp
-			.po_wrnw_dn:
 
 			// Seed entry node (node 0) with initial IsaState & pc_id=0 (true)
 			a0 = mem64[pctx + ProveCtx.nodes]
@@ -4416,138 +4989,132 @@ _pc_prove_one:
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
 
-			// Apply any inline `// prove: assert` / `// prove: assume` matching (st.file, st.line)
+			// Apply all `// prove: assert` / `// prove: assume` annotations bound to this CfgNode
 			t0 = 0
 			mem64[stack + frame.ai] = t0
 			.po_an_lp:
+			a1 = mem64[stack + frame.nd]
 			t0 = mem64[stack + frame.ai]
-			t1 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			t1 = mem64[a1 + CfgNode.annot_len]
 			if t0 >=u t1 then
 				goto .po_an_done
 			end
-			a2 = sapphire.PAN_SIZE
-			a2 *= t0
-			a3 = mem64[state + sapphire.ST_PROVE_ANNOTS]
-			a2 += a3
-			a0 = mem64[stack + frame.st]
-			t0 = mem64[a2 + sapphire.PAN_LINE]
-			t1 = mem64[a0 + sapphire.SN_LINE]
-			if t0 == t1 then
-				// Match file pointer or string
-				a0 = mem64[a0 + sapphire.SN_FILE]
-				a1 = mem64[a2 + sapphire.PAN_FILE]
-				mem64[stack + frame.err_p] = a2
-				invoke sys.streq
-				if r0 ~= 0 then
-					a2 = mem64[stack + frame.err_p]
-					t0 = mem64[a2 + sapphire.PAN_KIND]
-					if t0 == sapphire.PA_ASSERT then
-						a0 = mem64[a2 + sapphire.PAN_TEXT]
-						a1 = mem64[cd + sapphire.CT_MOD]
-						addr_stack @a2, frame.err_p
-						invoke verify_expr.parse_pred
-						if r0 == 0 then
-							t0 = mem64[stack + frame.err_p]
-							mem64[pctx + ProveCtx.detail] = t0
-							a0 = mem64[stack + frame.st]
-							t0 = mem64[a0 + sapphire.SN_LINE]
-							mem64[pctx + ProveCtx.fail_line] = t0
-							r0 = PST_VIOLATED
-							goto .po_ret
-						end
-						mem64[stack + frame.err_p] = r0
-						// Update env to current `is` state
-						addr_stack @a0, frame.env
-						mem64[a0 + verify_expr.EmitEnv.cur_regs] = is
-						t0 = mem64[is + verify_isa.IsaState.mem_ver]
-						mem64[a0 + verify_expr.EmitEnv.cur_mem] = t0
-						a0 = is
-						addr.near @a1, .po_vc_pfx
-						invoke verify_isa._def_bool_open
-						mem64[stack + frame.vcid] = r0
-						t0 = mem64[is + verify_isa.IsaState.path_cond]
-						if t0 ~= 0 then
-							a0 = sb
-							addr.near @a1, .po_imp_pc
-							invoke verify_expr.sb_puts
-							a0 = sb
-							a1 = mem64[is + verify_isa.IsaState.path_cond]
-							invoke verify_expr.sb_put_u64
-							a0 = sb
-							a1 = ' '
-							invoke verify_expr.sb_putc
-						end
-						a0 = sb
-						a1 = mem64[stack + frame.err_p]
-						addr_stack @a2, frame.env
-						invoke verify_expr.emit_smt_bool
-						t0 = mem64[is + verify_isa.IsaState.path_cond]
-						if t0 ~= 0 then
-							a0 = sb
-							a1 = ')'
-							invoke verify_expr.sb_putc
-						end
-						a0 = is
-						invoke verify_isa._def_close
-						a0 = pctx
-						a1 = mem64[stack + frame.vcid]
-						a3 = mem64[stack + frame.st]
-						a2 = mem64[a3 + sapphire.SN_LINE]
-						a4 = mem64[a3 + sapphire.SN_FILE]
-						a3 = VCK_ASSERT
-						invoke _pc_push_vc
-					elseif t0 == sapphire.PA_ASSUME then
-						a0 = mem64[a2 + sapphire.PAN_TEXT]
-						a1 = mem64[cd + sapphire.CT_MOD]
-						addr_stack @a2, frame.err_p
-						invoke verify_expr.parse_pred
-						if r0 == 0 then
-							t0 = mem64[stack + frame.err_p]
-							mem64[pctx + ProveCtx.detail] = t0
-							a0 = mem64[stack + frame.st]
-							t0 = mem64[a0 + sapphire.SN_LINE]
-							mem64[pctx + ProveCtx.fail_line] = t0
-							r0 = PST_VIOLATED
-							goto .po_ret
-						end
-						mem64[stack + frame.err_p] = r0
-						t0 = mem64[pctx + ProveCtx.assumes]
-						t0 += 1
-						mem64[pctx + ProveCtx.assumes] = t0
-						addr_stack @a0, frame.env
-						mem64[a0 + verify_expr.EmitEnv.cur_regs] = is
-						t0 = mem64[is + verify_isa.IsaState.mem_ver]
-						mem64[a0 + verify_expr.EmitEnv.cur_mem] = t0
-						a0 = sb
-						addr.near @a1, .po_asrt_o
-						invoke verify_expr.sb_puts
-						t0 = mem64[is + verify_isa.IsaState.path_cond]
-						if t0 ~= 0 then
-							a0 = sb
-							addr.near @a1, .po_imp_pc
-							invoke verify_expr.sb_puts
-							a0 = sb
-							a1 = mem64[is + verify_isa.IsaState.path_cond]
-							invoke verify_expr.sb_put_u64
-							a0 = sb
-							a1 = ' '
-							invoke verify_expr.sb_putc
-						end
-						a0 = sb
-						a1 = mem64[stack + frame.err_p]
-						addr_stack @a2, frame.env
-						invoke verify_expr.emit_smt_bool
-						t0 = mem64[is + verify_isa.IsaState.path_cond]
-						if t0 ~= 0 then
-							a0 = sb
-							a1 = ')'
-							invoke verify_expr.sb_putc
-						end
-						a0 = sb
-						addr.near @a1, .po_asrt_c
-						invoke verify_expr.sb_puts
-					end
+			a2 = mem64[a1 + CfgNode.annots]
+			a2 = mem64[a2 + t0 * 8]
+			t0 = mem64[a2 + sapphire.PAN_KIND]
+			if t0 == sapphire.PA_ASSERT then
+				a0 = mem64[a2 + sapphire.PAN_TEXT]
+				a1 = mem64[cd + sapphire.CT_MOD]
+				addr_stack @a2, frame.err_p
+				invoke verify_expr.parse_pred
+				if r0 == 0 then
+					t0 = mem64[stack + frame.err_p]
+					mem64[pctx + ProveCtx.detail] = t0
+					a0 = mem64[stack + frame.st]
+					t0 = mem64[a0 + sapphire.SN_LINE]
+					mem64[pctx + ProveCtx.fail_line] = t0
+					r0 = PST_VIOLATED
+					goto .po_ret
 				end
+				mem64[stack + frame.err_p] = r0
+				// Update env to current `is` state
+				addr_stack @a0, frame.env
+				mem64[a0 + verify_expr.EmitEnv.cur_regs] = is
+				addr_stack @t0, frame.old_regs
+				mem64[a0 + verify_expr.EmitEnv.old_regs] = t0
+				t0 = mem64[is + verify_isa.IsaState.mem_ver]
+				mem64[a0 + verify_expr.EmitEnv.cur_mem] = t0
+				t0 = 0
+				mem64[a0 + verify_expr.EmitEnv.old_mem] = t0
+				a0 = is
+				addr.near @a1, .po_vc_pfx
+				invoke verify_isa._def_bool_open
+				mem64[stack + frame.vcid] = r0
+				t0 = mem64[is + verify_isa.IsaState.path_cond]
+				if t0 ~= 0 then
+					a0 = sb
+					addr.near @a1, .po_imp_pc
+					invoke verify_expr.sb_puts
+					a0 = sb
+					a1 = mem64[is + verify_isa.IsaState.path_cond]
+					invoke verify_expr.sb_put_u64
+					a0 = sb
+					a1 = ' '
+					invoke verify_expr.sb_putc
+				end
+				a0 = sb
+				a1 = mem64[stack + frame.err_p]
+				addr_stack @a2, frame.env
+				invoke verify_expr.emit_smt_bool
+				t0 = mem64[is + verify_isa.IsaState.path_cond]
+				if t0 ~= 0 then
+					a0 = sb
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				end
+				a0 = is
+				invoke verify_isa._def_close
+				a0 = pctx
+				a1 = mem64[stack + frame.vcid]
+				a3 = mem64[stack + frame.st]
+				a2 = mem64[a3 + sapphire.SN_LINE]
+				a4 = mem64[a3 + sapphire.SN_FILE]
+				a3 = VCK_ASSERT
+				invoke _pc_push_vc
+			elseif t0 == sapphire.PA_ASSUME then
+				a0 = mem64[a2 + sapphire.PAN_TEXT]
+				a1 = mem64[cd + sapphire.CT_MOD]
+				addr_stack @a2, frame.err_p
+				invoke verify_expr.parse_pred
+				if r0 == 0 then
+					t0 = mem64[stack + frame.err_p]
+					mem64[pctx + ProveCtx.detail] = t0
+					a0 = mem64[stack + frame.st]
+					t0 = mem64[a0 + sapphire.SN_LINE]
+					mem64[pctx + ProveCtx.fail_line] = t0
+					r0 = PST_VIOLATED
+					goto .po_ret
+				end
+				mem64[stack + frame.err_p] = r0
+				t0 = mem64[pctx + ProveCtx.assumes]
+				t0 += 1
+				mem64[pctx + ProveCtx.assumes] = t0
+				addr_stack @a0, frame.env
+				mem64[a0 + verify_expr.EmitEnv.cur_regs] = is
+				addr_stack @t0, frame.old_regs
+				mem64[a0 + verify_expr.EmitEnv.old_regs] = t0
+				t0 = mem64[is + verify_isa.IsaState.mem_ver]
+				mem64[a0 + verify_expr.EmitEnv.cur_mem] = t0
+				t0 = 0
+				mem64[a0 + verify_expr.EmitEnv.old_mem] = t0
+				a0 = sb
+				addr.near @a1, .po_asrt_o
+				invoke verify_expr.sb_puts
+				t0 = mem64[is + verify_isa.IsaState.path_cond]
+				if t0 ~= 0 then
+					a0 = sb
+					addr.near @a1, .po_imp_pc
+					invoke verify_expr.sb_puts
+					a0 = sb
+					a1 = mem64[is + verify_isa.IsaState.path_cond]
+					invoke verify_expr.sb_put_u64
+					a0 = sb
+					a1 = ' '
+					invoke verify_expr.sb_putc
+				end
+				a0 = sb
+				a1 = mem64[stack + frame.err_p]
+				addr_stack @a2, frame.env
+				invoke verify_expr.emit_smt_bool
+				t0 = mem64[is + verify_isa.IsaState.path_cond]
+				if t0 ~= 0 then
+					a0 = sb
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				end
+				a0 = sb
+				addr.near @a1, .po_asrt_c
+				invoke verify_expr.sb_puts
 			end
 			t0 = mem64[stack + frame.ai]
 			t0 += 1
@@ -5195,9 +5762,15 @@ _pc_prove_target:
 			cfg = a0
 			mem64[stack + frame.in_p] = a1
 
-			// Assemble input file
+			// Assemble input file with full bodies (disable lexer --only skipping so mutual-recursion detection sees all callees!)
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			mem64[stack + frame.j] = t0
+			t1 = 0
+			mem64[state + sapphire.ST_ONLY_LEN] = t1
 			a0 = a1
 			invoke core_emit.assemble_file
+			t0 = mem64[stack + frame.j]
+			mem64[state + sapphire.ST_ONLY_LEN] = t0
 			if r0 == 0 then
 				r0 = 1
 				goto .pt_ret
@@ -5388,72 +5961,55 @@ _pc_prove_target:
 			// Print result (JSON or text)
 			t0 = mem64[pctx + ProveCtx.is_json]
 			if t0 ~= 0 then
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
 				t1 = mem64[pctx + ProveCtx.json_first]
 				if t1 == 0 then
-					a0 = 1
-					addr.near @a1, .pt_comma
-					invoke sys.write_cstr
+					addr.near @a0, .pt_comma
+					invoke sys.out_cstr
 				end
 				t1 = 0
 				mem64[pctx + ProveCtx.json_first] = t1
-				a0 = 1
-				addr.near @a1, .pt_j_sym
-				invoke sys.write_cstr
-				a0 = 1
-				a1 = mem64[cd + sapphire.CT_NAME]
-				invoke sys.write_cstr
-				a0 = 1
-				addr.near @a1, .pt_j_st
-				invoke sys.write_cstr
-				a0 = 1
+				addr.near @a0, .pt_j_sym
+				invoke sys.out_cstr
+				a0 = mem64[cd + sapphire.CT_NAME]
+				invoke sys.out_json_cstr
+				addr.near @a0, .pt_j_st
+				invoke sys.out_cstr
 				if pst == PST_PROVEN then
-					addr.near @a1, .pt_st_pr
+					addr.near @a0, .pt_st_pr
 				elseif pst == PST_VIOLATED then
-					addr.near @a1, .pt_st_vi
+					addr.near @a0, .pt_st_vi
 				elseif pst == PST_BOUNDED_OK then
-					addr.near @a1, .pt_st_bd
+					addr.near @a0, .pt_st_bd
 				else
-					addr.near @a1, .pt_st_un
+					addr.near @a0, .pt_st_un
 				end
-				invoke sys.write_cstr
-				a0 = 1
-				addr.near @a1, .pt_j_ass
-				invoke sys.write_cstr
-				t0 = 0
-				mem64[state + sapphire.ST_OUT_LEN] = t0
+				invoke sys.out_cstr
+				addr.near @a0, .pt_j_ass
+				invoke sys.out_cstr
 				a0 = mem64[pctx + ProveCtx.assumes]
 				invoke sys.out_dec
+				t1 = mem64[pctx + ProveCtx.detail]
+				if t1 ~= 0 then
+					addr.near @a0, .pt_j_det
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.detail]
+					invoke sys.out_json_cstr
+				end
+				t1 = mem64[pctx + ProveCtx.cex]
+				if t1 ~= 0 then
+					addr.near @a0, .pt_j_cex
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.cex]
+					invoke sys.out_json_cstr
+				end
+				addr.near @a0, .pt_rb
+				invoke sys.out_cstr
 				a0 = 1
 				a1 = mem64[state + sapphire.ST_OUT_BUF]
 				a2 = mem64[state + sapphire.ST_OUT_LEN]
 				invoke sys.write_fd
-				t1 = mem64[pctx + ProveCtx.detail]
-				if t1 ~= 0 then
-					a0 = 1
-					addr.near @a1, .pt_j_det
-					invoke sys.write_cstr
-					a0 = 1
-					a1 = mem64[pctx + ProveCtx.detail]
-					invoke sys.write_cstr
-					a0 = 1
-					addr.near @a1, .pt_q
-					invoke sys.write_cstr
-				end
-				t1 = mem64[pctx + ProveCtx.cex]
-				if t1 ~= 0 then
-					a0 = 1
-					addr.near @a1, .pt_j_cex
-					invoke sys.write_cstr
-					a0 = 1
-					a1 = mem64[pctx + ProveCtx.cex]
-					invoke sys.write_cstr
-					a0 = 1
-					addr.near @a1, .pt_q
-					invoke sys.write_cstr
-				end
-				a0 = 1
-				addr.near @a1, .pt_rb
-				invoke sys.write_cstr
 			else
 				a0 = 1
 				if pst == PST_PROVEN then
@@ -5637,15 +6193,15 @@ _pc_prove_target:
 .pt_unk_abi: byte "unknown", 0
 .pt_j_arr:   byte "\",\"routines\":[", 0
 .pt_comma:   byte ",", 0
-.pt_j_sym:   byte "{\"symbol\":\"", 0
-.pt_j_st:    byte "\",\"status\":\"", 0
+.pt_j_sym:   byte "{\"symbol\":", 0
+.pt_j_st:    byte ",\"status\":\"", 0
 .pt_st_pr:   byte "proven", 0
 .pt_st_vi:   byte "violated", 0
 .pt_st_un:   byte "unproven", 0
 .pt_st_bd:   byte "bounded_ok", 0
 .pt_j_ass:   byte "\",\"assumes\":", 0
-.pt_j_det:   byte ",\"detail\":\"", 0
-.pt_j_cex:   byte ",\"counterexample\":\"", 0
+.pt_j_det:   byte ",\"detail\":", 0
+.pt_j_cex:   byte ",\"counterexample\":", 0
 .pt_q:       byte "\"", 0
 .pt_rb:      byte "}", 0
 .pt_j_sum1:  byte "],\"summary\":{\"proven\":", 0

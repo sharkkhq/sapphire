@@ -487,7 +487,7 @@ contract spawn_pipe
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 640
 	stack_net 0
 end
 contract find_solver
@@ -4343,7 +4343,7 @@ read_stdin_chunk:
 	end
 
 align 4
-// _mono_ms() -> ret0=monotonic milliseconds (or 0 on Darwin fallback)
+// _mono_ms() -> ret0=monotonic milliseconds (Linux clock_gettime, Darwin gettimeofday)
 _mono_ms:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4353,7 +4353,15 @@ _mono_ms:
 			mem64[stack + frame.ts_nsec] = t0
 			addr_stack @a1, frame.ts_sec
 			if_abi darwin_a64
-				mov x0, 0
+				mov x0, @a1
+				mov x1, 0
+				mov x2, 0
+				mov x16, 116             // SYS_GETTIMEOFDAY (returns x0=sec, x1=usec on arm64)
+				svc 0x80
+				str x0, [sp, frame.ts_sec]
+				mov x2, 1000
+				mul x1, x1, x2
+				str x1, [sp, frame.ts_nsec]
 			elseif_arch aarch64
 				mov x0, lsys.CLOCK_MONOTONIC
 				mov x8, lsys.SYS_CLOCK_GETTIME
@@ -4388,7 +4396,7 @@ spawn_pipe:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let args @ abi.s0, in_wr @ abi.s1, out_rd @ abi.s2, obuf @ abi.s3, olen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], wstat: i32, empty_env: u64, pid: u64, in_off: u64, ocap: u64, deadline: u64, timed_out: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], wstat: i32, empty_env: u64, pid: u64, in_off: u64, ocap: u64, deadline: u64, timed_out: u64, sigact: u64[4], rem_ms: u64), align 16
 			args = a0
 			t0 = 0
 			mem64[stack + frame.empty_env] = t0
@@ -4396,6 +4404,32 @@ spawn_pipe:
 			mem64[stack + frame.in_off] = t0
 			mem64[stack + frame.timed_out] = t0
 			mem64[stack + frame.deadline] = t0
+			mem64[stack + frame.rem_ms] = t0
+			// Ignore SIGPIPE (13) so early solver exit yields -EPIPE instead of killing parent
+			t1 = 1
+			mem64[stack + frame.sigact] = t1
+			mem64[stack + frame.sigact + 8] = t0
+			mem64[stack + frame.sigact + 16] = t0
+			mem64[stack + frame.sigact + 24] = t0
+			addr_stack @a1, frame.sigact
+			if_abi darwin_a64
+				mov x0, 13
+				mov x2, 0
+				mov x16, 46              // SYS_SIGACTION
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, 13
+				mov x2, 0
+				mov x3, 8
+				mov x8, 134              // SYS_RT_SIGACTION
+				svc 0
+			elseif_arch x86
+				mov edi, 13
+				xor edx, edx
+				mov r10d, 8
+				mov eax, 13              // SYS_RT_SIGACTION
+				syscall
+			end
 			in_wr = -1
 			out_rd = -1
 
@@ -4502,7 +4536,25 @@ spawn_pipe:
 			if r0 == 0 then
 				// Child: redirect stdin <- p_in[0], stdout <- p_out[1], close pipe fds, execve
 				a0:32 = mem32[stack + frame.p_in]
-				if a0:32 ~= 0 then
+				if a0:32 == 0 then
+					// Clear FD_CLOEXEC if pipe fd landed directly on stdin (0)
+					if_abi darwin_a64
+						mov x1, 2
+						mov x2, 0
+						mov x16, dsys.SYS_FCNTL
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 2
+						mov x2, 0
+						mov x8, lsys.SYS_FCNTL
+						svc 0
+					elseif_arch x86
+						mov esi, 2
+						xor edx, edx
+						mov eax, lsys.SYS_FCNTL
+						syscall
+					end
+				else
 					if_abi darwin_a64
 						mov x1, 0
 						mov x16, dsys.SYS_DUP2
@@ -4520,7 +4572,25 @@ spawn_pipe:
 					end
 				end
 				a0:32 = mem32[stack + frame.p_out + 4]
-				if a0:32 ~= 1 then
+				if a0:32 == 1 then
+					// Clear FD_CLOEXEC if pipe fd landed directly on stdout (1)
+					if_abi darwin_a64
+						mov x1, 2
+						mov x2, 0
+						mov x16, dsys.SYS_FCNTL
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 2
+						mov x2, 0
+						mov x8, lsys.SYS_FCNTL
+						svc 0
+					elseif_arch x86
+						mov esi, 2
+						xor edx, edx
+						mov eax, lsys.SYS_FCNTL
+						syscall
+					end
+				else
 					if_abi darwin_a64
 						mov x1, 1
 						mov x16, dsys.SYS_DUP2
@@ -4665,6 +4735,7 @@ spawn_pipe:
 					goto .sp_timeout
 				end
 				t0 -= r0
+				mem64[stack + frame.rem_ms] = t0
 				t1 = 1000
 				if_arch aarch64
 					udiv @a0, @t0, @t1
@@ -4682,11 +4753,13 @@ spawn_pipe:
 				mem64[stack + frame.ts + 8] = a1
 				addr_stack @a2, frame.ts
 			else
+				t0 = 0
+				mem64[stack + frame.rem_ms] = t0
 				a2 = 0
 			end
 
 			addr_stack @a0, frame.pfd
-			t1 = mem64[args + SPA_TIMEOUT]
+			t1 = mem64[stack + frame.rem_ms]
 			if_abi darwin_a64
 				mov x2, -1
 				cbz @t1, .sp_pl_go
@@ -4726,12 +4799,19 @@ spawn_pipe:
 				goto .sp_io_loop
 			end
 
-			// Stdin write
+			// Stdin write (close immediately on POLLERR/POLLHUP before writing!)
 			if in_wr >=s 0 then
 				t0:32 = mem32[stack + frame.pfd + 12]
 				t0:32 >>= 16
-				t0:32 &= 0x1c
-				if t0:32 ~= 0 then
+				t1:32 = t0:32
+				t1:32 &= 0x18
+				if t1:32 ~= 0 then
+					a0 = in_wr
+					invoke close_fd
+					in_wr = -1
+				else
+					t0:32 &= 4
+					if t0:32 ~= 0 then
 					a0 = in_wr
 					a1 = mem64[args + SPA_IN_BUF]
 					t1 = mem64[stack + frame.in_off]
@@ -4774,6 +4854,7 @@ spawn_pipe:
 								end
 							end
 						end
+					end
 					end
 				end
 			end

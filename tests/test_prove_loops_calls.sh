@@ -39,6 +39,7 @@ contract zero_bytes
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
 	writes    abi.arg0, abi.arg1
 	ensures   abi.ret0 == old(abi.arg1)
 end
