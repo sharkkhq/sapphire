@@ -551,6 +551,8 @@ _main:
 			mem64[stack + frame.pass + bt.Pass.depth_tex] = t0
 			t0 = bt.LOAD_CLEAR
 			mem32[stack + frame.pass + bt.Pass.depth_load] = t0:32
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.clear_depth] = t0:32
 			a0 := cmd
 			addr_stack @a1, frame.pass
 			invoke bf.begin_pass

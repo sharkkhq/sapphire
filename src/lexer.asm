@@ -28,6 +28,12 @@ contract _intern_ident
 	stack_max 224
 	stack_net 0
 end
+contract _record_prove_annot
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
 contract _lex_core
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0, abi.ret1, abi.arg3
@@ -908,11 +914,15 @@ _lex_core:
 			if t1 >=s pos then
 				goto .loop
 			end
-			// Capture any comment starting with "advise:<tag>" followed by space/tab/CR/EOL
+			// Capture any comment starting with "advise:<tag>" or "prove:<tag>"
+			mem64[stack + frame.sp_t0] = t1
 			a4 = pos
 			a4 -= t1
-			if a4 <s 8 then
+			if a4 <s 7 then
 				goto .loop
+			end
+			if a4 <s 8 then
+				goto .try_prove_cmt
 			end
 			addr.near @a3, .s_adv_pfx
 			a5 = 0
@@ -920,7 +930,7 @@ _lex_core:
 				a1 = mem8[src + t1]
 				a2 = mem8[a3 + a5]
 				if a1:32 ~= a2:32 then
-					goto .loop
+					goto .try_prove_cmt
 				end
 				t1 += 1
 				a5 += 1
@@ -972,6 +982,28 @@ _lex_core:
 			mem64[a4 + sapphire.AI_IGN_TEXT] = t0
 			a2 += 1
 			mem64[state + sapphire.ST_ADV_IGNORE_LEN] = a2
+			goto .loop
+
+			.try_prove_cmt:
+			t1 = mem64[stack + frame.sp_t0]
+			addr.near @a3, .s_prv_pfx
+			a5 = 0
+			while a5 <s 6 do
+				a1 = mem8[src + t1]
+				a2 = mem8[a3 + a5]
+				if a1:32 ~= a2:32 then
+					goto .loop
+				end
+				t1 += 1
+				a5 += 1
+			end
+			a0 = src
+			a0 += t1
+			a1 = pos
+			a1 -= t1
+			a2 = mem64[stack + frame.sp_file]
+			a3 = mem64[stack + frame.sp_line]
+			invoke _record_prove_annot
 			goto .loop
 
 			// ---- Block Comment ----
@@ -2522,6 +2554,7 @@ _lex_core:
 		ret
 	end
 .s_adv_pfx:    byte "advise:", 0
+.s_prv_pfx:    byte "prove:", 0
 .m_unterm_bc:  byte "unterminated block comment", 0
 .m_semi:       byte "unexpected ';' (use '//' or '/* ... */' for comments)", 0
 .m_badch:      byte "unexpected character", 0
@@ -2530,6 +2563,232 @@ _lex_core:
 .m_empty_ch:   byte "empty character literal", 0
 .m_bad_ch:     byte "character literal must denote exactly one byte", 0
 .m_badnum:     byte "invalid numeric literal", 0
+
+align 4
+// _record_prove_annot(arg0=ptr, arg1=len, arg2=file, arg3=line)
+// Parses `<ws><invariant|assert|assume|decreases><ws><expr>` and appends to ST_PROVE_ANNOTS.
+_record_prove_annot:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ptr @ abi.s0, len @ abi.s1, file @ abi.s2, line @ abi.s3, kind @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(txt: u64), align 16
+			ptr = a0
+			len = a1
+			file = a2
+			line = a3
+
+			// Tail-State guard for compact difftest stubs
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .rpa_ret
+			end
+
+			// Skip leading horizontal whitespace
+			while len >s 0 do
+				t0:32 = mem8[ptr]
+				if t0:32 ~= ' ' then
+					if t0:32 ~= 9 then
+						break
+					end
+				end
+				ptr += 1
+				len -= 1
+			end
+			// Trim trailing whitespace/CR
+			while len >s 0 do
+				t1 = len
+				t1 -= 1
+				t0:32 = mem8[ptr + t1]
+				if t0:32 ~= ' ' then
+					if t0:32 ~= 9 then
+						if t0:32 ~= 13 then
+							break
+						end
+					end
+				end
+				len -= 1
+			end
+			if len == 0 then
+				goto .rpa_ret
+			end
+
+			// Match keyword prefix followed by whitespace
+			kind = 0
+			a2 = 0
+			if len >=s 10 then
+				a0 = ptr
+				addr.near @a1, .rpa_inv
+				a2 = 9
+				t1 = 0
+				while t1 <u a2 do
+					t0:32 = mem8[a0 + t1]
+					a3:32 = mem8[a1 + t1]
+					if t0:32 ~= a3:32 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == a2 then
+					t0:32 = mem8[ptr + 9]
+					if t0:32 == ' ' then
+						kind = sapphire.PA_INVARIANT
+					elseif t0:32 == 9 then
+						kind = sapphire.PA_INVARIANT
+					end
+				end
+			end
+			if kind == 0 then
+				if len >=s 10 then
+					a0 = ptr
+					addr.near @a1, .rpa_dec
+					a2 = 9
+					t1 = 0
+					while t1 <u a2 do
+						t0:32 = mem8[a0 + t1]
+						a3:32 = mem8[a1 + t1]
+						if t0:32 ~= a3:32 then
+							break
+						end
+						t1 += 1
+					end
+					if t1 == a2 then
+						t0:32 = mem8[ptr + 9]
+						if t0:32 == ' ' then
+							kind = sapphire.PA_DECREASES
+						elseif t0:32 == 9 then
+							kind = sapphire.PA_DECREASES
+						end
+					end
+				end
+			end
+			if kind == 0 then
+				if len >=s 7 then
+					a0 = ptr
+					addr.near @a1, .rpa_ast
+					a2 = 6
+					t1 = 0
+					while t1 <u a2 do
+						t0:32 = mem8[a0 + t1]
+						a3:32 = mem8[a1 + t1]
+						if t0:32 ~= a3:32 then
+							break
+						end
+						t1 += 1
+					end
+					if t1 == a2 then
+						t0:32 = mem8[ptr + 6]
+						if t0:32 == ' ' then
+							kind = sapphire.PA_ASSERT
+						elseif t0:32 == 9 then
+							kind = sapphire.PA_ASSERT
+						end
+					end
+				end
+			end
+			if kind == 0 then
+				if len >=s 7 then
+					a0 = ptr
+					addr.near @a1, .rpa_asm
+					a2 = 6
+					t1 = 0
+					while t1 <u a2 do
+						t0:32 = mem8[a0 + t1]
+						a3:32 = mem8[a1 + t1]
+						if t0:32 ~= a3:32 then
+							break
+						end
+						t1 += 1
+					end
+					if t1 == a2 then
+						t0:32 = mem8[ptr + 6]
+						if t0:32 == ' ' then
+							kind = sapphire.PA_ASSUME
+						elseif t0:32 == 9 then
+							kind = sapphire.PA_ASSUME
+						end
+					end
+				end
+			end
+			if kind == 0 then
+				goto .rpa_ret
+			end
+
+			ptr += a2
+			len -= a2
+			while len >s 0 do
+				t0:32 = mem8[ptr]
+				if t0:32 ~= ' ' then
+					if t0:32 ~= 9 then
+						break
+					end
+				end
+				ptr += 1
+				len -= 1
+			end
+			if len == 0 then
+				goto .rpa_ret
+			end
+
+			a0 = ptr
+			a1 = len
+			invoke sys.strndup
+			mem64[stack + frame.txt] = r0
+
+			// Grow ST_PROVE_ANNOTS dynamically (no cap)
+			a1 = mem64[state + sapphire.ST_PROVE_ANNOTS]
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			a2 = mem64[state + sapphire.ST_PROVE_ANNOT_CAP]
+			if a1 == 0 then
+				a2 = 64
+				mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = a2
+				a0 = sapphire.PAN_SIZE
+				a0 *= a2
+				invoke sys.alloc
+				a1 = r0
+				mem64[state + sapphire.ST_PROVE_ANNOTS] = a1
+				t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			elseif t0 >=u a2 then
+				a2 <<= 1
+				mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = a2
+				a0 = sapphire.PAN_SIZE
+				a0 *= a2
+				invoke sys.alloc
+				a1 = mem64[state + sapphire.ST_PROVE_ANNOTS]
+				a2 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+				a3 = sapphire.PAN_SIZE
+				a2 *= a3
+				a3 = r0
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a3] = t0
+					a1 += 8
+					a3 += 8
+					a2 -= 8
+				end
+				a1 = r0
+				mem64[state + sapphire.ST_PROVE_ANNOTS] = a1
+				t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			end
+			a0 = sapphire.PAN_SIZE
+			a0 *= t0
+			a0 += a1
+			mem64[a0 + sapphire.PAN_FILE] = file
+			mem64[a0 + sapphire.PAN_LINE] = line
+			mem64[a0 + sapphire.PAN_KIND] = kind
+			t1 = mem64[stack + frame.txt]
+			mem64[a0 + sapphire.PAN_TEXT] = t1
+			t0 += 1
+			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
+
+			.rpa_ret:
+		end
+		ret
+	end
+.rpa_inv: byte "invariant", 0
+.rpa_dec: byte "decreases", 0
+.rpa_ast: byte "assert", 0
+.rpa_asm: byte "assume", 0
 
 align 16
 // Character-class LUT (256 bytes):

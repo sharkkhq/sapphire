@@ -182,6 +182,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-image-wave0", "bash tests/test_std_image_wave0.sh", 3.0),
         Suite("test-std-image-wave1a", "bash tests/test_std_image_wave1a.sh", 3.5),
         Suite("test-std-image-wave2", "bash tests/test_std_image_wave2.sh", 5.0),
+        Suite("test-std-image-wave3", "bash tests/test_std_image_wave3.sh", 6.0),
+        Suite("test-std-image-wave4", "bash tests/test_std_image_wave4.sh", 6.0),
         Suite("test-std-gfx-blur-surface", "bash tests/test_std_gfx_blur_surface.sh", 2.5),
         Suite("test-std-aes-gcm", "bash tests/test_std_aes_gcm.sh", 2.0),
         Suite("test-std-p256", "bash tests/test_std_p256.sh", 2.5),
@@ -300,6 +302,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-bifrost-218", "bash tests/test_bifrost_218.sh", 6.0),
         Suite("test-bifrost-220-cad", "bash tests/test_bifrost_220_cad.sh", 6.0),
         Suite("test-bifrost-230-231-232", "bash tests/test_bifrost_230_231_232.sh", 6.0),
+        Suite("test-bifrost-241", "bash tests/test_bifrost_241.sh", 4.0),
         Suite("test-bifrost-three-cpu", "bash tests/test_bifrost_three_cpu.sh", 8.0),
         Suite("test-vapor-bifrost-cpu", "bash tests/test_vapor_bifrost_cpu.sh", 8.0),
         Suite("test-bifrost-adreno-live", "bash tests/test_bifrost_adreno_live.sh", 6.0),
@@ -336,6 +339,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-audit-m2", "bash tests/test_audit_m2.sh", 1.0),
         Suite("test-audit-m3", "bash tests/test_audit_m3.sh", 1.0),
         Suite("test-audit-m5", "bash tests/test_audit_m5.sh", 1.0),
+        Suite("test-prove", "bash tests/test_prove_frontend.sh && bash tests/test_prove_core.sh && bash tests/test_prove_loops_calls.sh && bash tests/test_prove_adversarial.sh && bash tests/test_prove_equiv.sh", 25.0),
     ]
 
 

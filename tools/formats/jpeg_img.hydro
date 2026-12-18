@@ -1,0 +1,1869 @@
+// tools/formats/jpeg_img.hydro — Freestanding Layer 1 Uniform JPEG Codec
+// Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+// Decodes via std/gfx/jpeg.asm (Baseline SOF0/SOF1 + Progressive SOF2), scans JPEG APP1 EXIF
+// orientation via std/parse/tiff_ifd.asm, applies rotation via std/image/pixel.asm, and includes
+// a complete freestanding ITU-T T.81 Baseline JPEG (SOF0, 4:4:4 YCbCr / 1-comp grayscale) encoder
+// with deterministic fixed-point integer 8x8 FDCT, Annex K quantization scaling and Huffman tables.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/gfx/jpeg.asm" as gjpeg
+import "std/parse/tiff_ifd.asm" as tif
+import "std/image/pixel.asm" as px
+
+const _JPEG_BOUND_HEADER: u64 = 1024
+const _JPEG_BOUND_BLOCK: u64 = 512
+const _DCT_SCALE_DENOM: i64 = 4194304 // 4 * 1024^2
+
+struct _Encoder
+	dst: *u8
+	cap: u64
+	pos: u64
+	bit_buf: u64
+	bit_cnt: u32
+	failed: u32
+	color: u32
+	qt_y: [64]u8
+	qt_c: [64]u8
+	zig: [64]u8
+	mat: [64]i16
+	dcy_bits: [16]u8
+	dcy_vals: [12]u8
+	acy_bits: [16]u8
+	acy_vals: [162]u8
+	dcc_bits: [16]u8
+	dcc_vals: [12]u8
+	acc_bits: [16]u8
+	acc_vals: [162]u8
+	dc_y: i32
+	dc_cb: i32
+	dc_cr: i32
+end
+
+struct _EncCtx
+	src: *const u8
+	w: u32
+	h: u32
+	stride: u64
+	src_fmt: u32
+	color: u32
+end
+
+struct _ConvertDesc
+	src: *const u8
+	dst: *u8
+	w: u32
+	h: u32
+	out_fmt: u32
+	orientation: u32
+end
+
+region text
+
+	function _ptr_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _zero_info(info: *it.ImageInfo)
+		local raw: *u8 = info as *u8
+		local i: u64 = 0
+		while i < 64 do
+			raw[i] = 0
+			i += 1
+		end
+	end
+
+	// ========================================================================
+	// Public Probe & Header (EXIF APP1 Orientation + gjpeg.probe)
+	// ========================================================================
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or src_len < 3 then
+			return false
+		end
+		return src[0] == 0xFF and src[1] == 0xD8 and src[2] == 0xFF
+	end
+
+	function _scan_exif_orientation(src: *const u8, src_len: u64): u32
+		if src == nil or src_len < 4 then
+			return 1
+		end
+		if src[0] ~= 0xFF or src[1] ~= 0xD8 then
+			return 1
+		end
+		local pos: u64 = 2
+		while pos < src_len and src_len - pos >= 2 do
+			if src[pos] ~= 0xFF then
+				return 1
+			end
+			while pos < src_len and src[pos] == 0xFF do
+				pos += 1
+			end
+			if pos >= src_len then
+				return 1
+			end
+			local marker: u32 = src[pos] as u32
+			pos += 1
+			if marker == 0x00 then
+				return 1
+			end
+			if marker == 0xDA or marker == 0xD9 then
+				return 1
+			end
+			if marker == 0x01 or marker == 0xD8 or (marker >= 0xD0 and marker <= 0xD7) then
+				continue
+			end
+			if src_len - pos < 2 then
+				return 1
+			end
+			local hi: u32 = src[pos] as u32
+			local lo: u32 = src[pos + 1] as u32
+			local seg_len: u64 = ((hi << 8) | lo) as u64
+			if seg_len < 2 or seg_len > src_len - pos then
+				return 1
+			end
+			if marker == 0xE1 and seg_len > 2 then
+				local payload: *const u8 = _ptr_const_add(src, pos + 2)
+				local ori: u32 = tif.parse_exif_orientation(payload, (seg_len - 2) as usize)
+				if ori > 1 and ori <= 8 then
+					return ori
+				end
+			end
+			pos += seg_len
+		end
+		return 1
+	end
+
+	function _fill_header_info(jinfo: *const gjpeg.JpegInfo, orientation: u32, info: *it.ImageInfo)
+		_zero_info(info)
+		local pixels: u64 = (jinfo.width as u64) * (jinfo.height as u64)
+		info.width = jinfo.width
+		info.height = jinfo.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_JPEG
+		info.bit_depth = 8
+		info.transfer = it.TRANSFER_SRGB as u16
+		if jinfo.components == 1 then
+			info.pixel_format = it.FMT_GRAY8
+			info.color_space = it.CS_GRAY as u16
+			info.channels = 1
+		else
+			info.pixel_format = it.FMT_RGB8
+			info.color_space = it.CS_SRGB as u16
+			info.channels = 3
+		end
+		if orientation >= 1 and orientation <= 8 then
+			info.orientation = orientation as u8
+		else
+			info.orientation = it.ORIENT_NORMAL as u8
+		end
+		if jinfo.is_progressive ~= 0 then
+			info.flags = it.IMG_FLAG_INTERLACED as u8
+		else
+			info.flags = 0
+		end
+		info.scratch_needed = jinfo.scratch_needed + (pixels * 4)
+		info.decoded_bytes = pixels * 4
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local slen: u64 = src_len as u64
+		if slen < 4 then
+			return it.ERR_EOF
+		end
+		if src[0] ~= 0xFF or src[1] ~= 0xD8 then
+			return it.ERR_CORRUPT
+		end
+		local jinfo: gjpeg.JpegInfo
+		if gjpeg.probe(src, slen, &jinfo) == 0 then
+			return it.ERR_CORRUPT
+		end
+		if jinfo.width > 4096 or jinfo.height > 4096 then
+			return it.ERR_UNSUPPORTED
+		end
+		local ori: u32 = _scan_exif_orientation(src, slen)
+		_fill_header_info(&jinfo, ori, out_info)
+		return it.OK
+	end
+
+	// ========================================================================
+	// RGBA8 Temp Conversion with Optional EXIF Orientation Mapping
+	// ========================================================================
+
+	function _convert_from_rgba(desc: *const _ConvertDesc): i32
+		local w: u64 = desc.w as u64
+		local h: u64 = desc.h as u64
+		local ori: u32 = desc.orientation
+		if ori < 1 or ori > 8 then
+			ori = 1
+		end
+		local ow: u64 = w
+		if ori >= 5 then
+			ow = h
+		end
+		local bpp: u64 = 1
+		if desc.out_fmt == it.FMT_RGB8 then
+			bpp = 3
+		elseif desc.out_fmt ~= it.FMT_GRAY8 then
+			return it.ERR_UNSUPPORTED
+		end
+		local src_addr: u64 = desc.src as u64
+		local dst_addr: u64 = desc.dst as u64
+		local src_len: u64 = w * h * 4
+		local dst_len: u64 = w * h * bpp
+		if src_addr < dst_addr + dst_len and dst_addr < src_addr + src_len then
+			return it.ERR_INVALID
+		end
+		local sy: u64 = 0
+		while sy < h do
+			local sx: u64 = 0
+			while sx < w do
+				local dx: u64 = sx
+				local dy: u64 = sy
+				if ori == 2 then
+					dx = w - 1 - sx
+				elseif ori == 3 then
+					dx = w - 1 - sx
+					dy = h - 1 - sy
+				elseif ori == 4 then
+					dy = h - 1 - sy
+				elseif ori == 5 then
+					dx = sy
+					dy = sx
+				elseif ori == 6 then
+					dx = h - 1 - sy
+					dy = sx
+				elseif ori == 7 then
+					dx = h - 1 - sy
+					dy = w - 1 - sx
+				elseif ori == 8 then
+					dx = sy
+					dy = w - 1 - sx
+				end
+				local so: u64 = (sy * w + sx) * 4
+				local r: u32 = desc.src[so] as u32
+				local g: u32 = desc.src[so + 1] as u32
+				local b: u32 = desc.src[so + 2] as u32
+				local doff: u64 = (dy * ow + dx) * bpp
+				if desc.out_fmt == it.FMT_RGB8 then
+					desc.dst[doff] = r as u8
+					desc.dst[doff + 1] = g as u8
+					desc.dst[doff + 2] = b as u8
+				else
+					local luma: u32 = (r * 77 + g * 150 + b * 29 + 128) >> 8
+					desc.dst[doff] = luma as u8
+				end
+				sx += 1
+			end
+			sy += 1
+		end
+		return it.OK
+	end
+
+	// ========================================================================
+	// Decoder (gjpeg.decode_rgba8 + scratch temp + orientation + format)
+	// ========================================================================
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local slen: u64 = desc.src_len as u64
+		local jinfo: gjpeg.JpegInfo
+		if gjpeg.probe(desc.src, slen, &jinfo) == 0 then
+			return it.ERR_CORRUPT
+		end
+		local w: u32 = jinfo.width
+		local h: u32 = jinfo.height
+		if w > 4096 or h > 4096 then
+			return it.ERR_UNSUPPORTED
+		end
+		local pixels: u64 = (w as u64) * (h as u64)
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == 0 then
+			out_fmt = it.FMT_RGBA8
+		end
+		local out_bpp: u64 = 0
+		if out_fmt == it.FMT_RGBA8 then
+			out_bpp = 4
+		elseif out_fmt == it.FMT_RGB8 then
+			out_bpp = 3
+		elseif out_fmt == it.FMT_GRAY8 then
+			out_bpp = 1
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		if pixels > (0xFFFFFFFFFFFFFFFF as u64) / out_bpp then
+			return it.ERR_OVERFLOW
+		end
+		local out_bytes: u64 = pixels * out_bpp
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+		if desc.scratch_ptr == nil then
+			return it.ERR_INVALID
+		end
+		local scratch_len: u64 = desc.scratch_len as u64
+		local jscratch: u64 = jinfo.scratch_needed
+		if scratch_len < jscratch then
+			return it.ERR_BUFFER
+		end
+		local ori: u32 = _scan_exif_orientation(desc.src, slen)
+		local apply_orient: bool = (desc.flags & it.DEC_FLAG_APPLY_ORIENT) ~= 0
+		local rotate: bool = apply_orient and ori >= 2 and ori <= 8
+		local need_temp: bool = (out_fmt ~= it.FMT_RGBA8) or rotate
+		local temp_bytes: u64 = pixels * 4
+		if need_temp then
+			if jscratch > (0xFFFFFFFFFFFFFFFF as u64) - temp_bytes then
+				return it.ERR_OVERFLOW
+			end
+			if scratch_len < jscratch + temp_bytes then
+				return it.ERR_BUFFER
+			end
+		end
+
+		local js: gjpeg.JpegScratch
+		js.buf = desc.scratch_ptr
+		js.cap = jscratch
+		local dec_info: gjpeg.JpegInfo
+		local out_w: u32 = w
+		local out_h: u32 = h
+		local rc: i32 = it.OK
+
+		if need_temp then
+			local temp: *u8 = _ptr_add(desc.scratch_ptr, jscratch)
+			if gjpeg.decode_rgba8(desc.src, slen, temp, temp_bytes, &dec_info, &js) == 0 then
+				return it.ERR_CORRUPT
+			end
+			if dec_info.scale_shift ~= 0 or dec_info.width ~= w or dec_info.height ~= h then
+				return it.ERR_UNSUPPORTED
+			end
+			if out_fmt == it.FMT_RGBA8 then
+				local od: px.OrientDesc
+				local ow: u32 = 0
+				local oh: u32 = 0
+				od.src = temp
+				od.src_len = temp_bytes as usize
+				od.dst = desc.dst
+				od.dst_capacity = out_bytes as usize
+				od.out_width = &ow
+				od.out_height = &oh
+				od.width = w
+				od.height = h
+				od.bpp = 4
+				od.orientation = ori
+				local prc: i32 = px.apply_orientation(&od)
+				if prc ~= it.OK then
+					return prc
+				end
+				out_w = ow
+				out_h = oh
+			else
+				local cd: _ConvertDesc
+				cd.src = temp
+				cd.dst = desc.dst
+				cd.w = w
+				cd.h = h
+				cd.out_fmt = out_fmt
+				cd.orientation = 1
+				if rotate then
+					cd.orientation = ori
+				end
+				rc = _convert_from_rgba(&cd)
+				if rc ~= it.OK then
+					return rc
+				end
+				if rotate and ori >= 5 then
+					out_w = h
+					out_h = w
+				end
+			end
+		else
+			if gjpeg.decode_rgba8(desc.src, slen, desc.dst, out_bytes, &dec_info, &js) == 0 then
+				return it.ERR_CORRUPT
+			end
+			if dec_info.scale_shift ~= 0 or dec_info.width ~= w or dec_info.height ~= h then
+				return it.ERR_UNSUPPORTED
+			end
+		end
+
+		if desc.info_out ~= nil then
+			_fill_header_info(&jinfo, ori, desc.info_out)
+			desc.info_out.width = out_w
+			desc.info_out.height = out_h
+			desc.info_out.pixel_format = out_fmt
+			if out_fmt == it.FMT_RGBA8 then
+				desc.info_out.channels = 4
+			elseif out_fmt == it.FMT_RGB8 then
+				desc.info_out.channels = 3
+			else
+				desc.info_out.channels = 1
+			end
+			if out_fmt == it.FMT_GRAY8 then
+				desc.info_out.color_space = it.CS_GRAY as u16
+			else
+				desc.info_out.color_space = it.CS_SRGB as u16
+			end
+			if rotate then
+				desc.info_out.orientation = it.ORIENT_NORMAL as u8
+			end
+			desc.info_out.decoded_bytes = out_bytes
+		end
+		return it.OK
+	end
+
+	// ========================================================================
+	// Encoder: Bound, Header Markers, Quantization & Huffman Tables
+	// ========================================================================
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _unused: u32 = flags
+		if width == 0 or height == 0 then
+			return 0
+		end
+		if width > 65535 or height > 65535 then
+			return 0
+		end
+		local bx: u64 = ((width as u64) + 7) >> 3
+		local by: u64 = ((height as u64) + 7) >> 3
+		local blocks: u64 = bx * by * 3
+		return (_JPEG_BOUND_HEADER + blocks * _JPEG_BOUND_BLOCK) as usize
+	end
+
+	function _scale_q(base: u32, q: u32): u8
+		local scale: u32 = 200 - 2 * q
+		if q < 50 then
+			scale = 5000 / q
+		end
+		local v: i64 = (((base as i64) * (scale as i64)) + 50) / 100
+		if v < 1 then
+			v = 1
+		end
+		if v > 255 then
+			v = 255
+		end
+		return v as u8
+	end
+
+	function _base_luma(i: u32): u32
+		if i == 0 then
+			return 16
+		elseif i == 1 then
+			return 11
+		elseif i == 2 then
+			return 10
+		elseif i == 3 then
+			return 16
+		elseif i == 4 then
+			return 24
+		elseif i == 5 then
+			return 40
+		elseif i == 6 then
+			return 51
+		elseif i == 7 then
+			return 61
+		elseif i == 8 then
+			return 12
+		elseif i == 9 then
+			return 12
+		elseif i == 10 then
+			return 14
+		elseif i == 11 then
+			return 19
+		elseif i == 12 then
+			return 26
+		elseif i == 13 then
+			return 58
+		elseif i == 14 then
+			return 60
+		elseif i == 15 then
+			return 55
+		elseif i == 16 then
+			return 14
+		elseif i == 17 then
+			return 13
+		elseif i == 18 then
+			return 16
+		elseif i == 19 then
+			return 24
+		elseif i == 20 then
+			return 40
+		elseif i == 21 then
+			return 57
+		elseif i == 22 then
+			return 69
+		elseif i == 23 then
+			return 56
+		elseif i == 24 then
+			return 14
+		elseif i == 25 then
+			return 17
+		elseif i == 26 then
+			return 22
+		elseif i == 27 then
+			return 29
+		elseif i == 28 then
+			return 51
+		elseif i == 29 then
+			return 87
+		elseif i == 30 then
+			return 80
+		elseif i == 31 then
+			return 62
+		elseif i == 32 then
+			return 18
+		elseif i == 33 then
+			return 22
+		elseif i == 34 then
+			return 37
+		elseif i == 35 then
+			return 56
+		elseif i == 36 then
+			return 68
+		elseif i == 37 then
+			return 109
+		elseif i == 38 then
+			return 103
+		elseif i == 39 then
+			return 77
+		elseif i == 40 then
+			return 24
+		elseif i == 41 then
+			return 35
+		elseif i == 42 then
+			return 55
+		elseif i == 43 then
+			return 64
+		elseif i == 44 then
+			return 81
+		elseif i == 45 then
+			return 104
+		elseif i == 46 then
+			return 113
+		elseif i == 47 then
+			return 92
+		elseif i == 48 then
+			return 49
+		elseif i == 49 then
+			return 64
+		elseif i == 50 then
+			return 78
+		elseif i == 51 then
+			return 87
+		elseif i == 52 then
+			return 103
+		elseif i == 53 then
+			return 121
+		elseif i == 54 then
+			return 120
+		elseif i == 55 then
+			return 101
+		elseif i == 56 then
+			return 72
+		elseif i == 57 then
+			return 92
+		elseif i == 58 then
+			return 95
+		elseif i == 59 then
+			return 98
+		elseif i == 60 then
+			return 112
+		elseif i == 61 then
+			return 100
+		elseif i == 62 then
+			return 103
+		elseif i == 63 then
+			return 99
+		end
+		return 1
+	end
+	function _base_chroma(i: u32): u32
+		if i == 0 then
+			return 17
+		elseif i == 1 then
+			return 18
+		elseif i == 2 then
+			return 24
+		elseif i == 3 then
+			return 47
+		elseif i == 4 then
+			return 99
+		elseif i == 5 then
+			return 99
+		elseif i == 6 then
+			return 99
+		elseif i == 7 then
+			return 99
+		elseif i == 8 then
+			return 18
+		elseif i == 9 then
+			return 21
+		elseif i == 10 then
+			return 26
+		elseif i == 11 then
+			return 66
+		elseif i == 12 then
+			return 99
+		elseif i == 13 then
+			return 99
+		elseif i == 14 then
+			return 99
+		elseif i == 15 then
+			return 99
+		elseif i == 16 then
+			return 24
+		elseif i == 17 then
+			return 26
+		elseif i == 18 then
+			return 56
+		elseif i == 19 then
+			return 99
+		elseif i == 20 then
+			return 99
+		elseif i == 21 then
+			return 99
+		elseif i == 22 then
+			return 99
+		elseif i == 23 then
+			return 99
+		elseif i == 24 then
+			return 47
+		elseif i == 25 then
+			return 66
+		elseif i == 26 then
+			return 99
+		elseif i == 27 then
+			return 99
+		elseif i == 28 then
+			return 99
+		elseif i == 29 then
+			return 99
+		elseif i == 30 then
+			return 99
+		elseif i == 31 then
+			return 99
+		elseif i == 32 then
+			return 99
+		elseif i == 33 then
+			return 99
+		elseif i == 34 then
+			return 99
+		elseif i == 35 then
+			return 99
+		elseif i == 36 then
+			return 99
+		elseif i == 37 then
+			return 99
+		elseif i == 38 then
+			return 99
+		elseif i == 39 then
+			return 99
+		elseif i == 40 then
+			return 99
+		elseif i == 41 then
+			return 99
+		elseif i == 42 then
+			return 99
+		elseif i == 43 then
+			return 99
+		elseif i == 44 then
+			return 99
+		elseif i == 45 then
+			return 99
+		elseif i == 46 then
+			return 99
+		elseif i == 47 then
+			return 99
+		elseif i == 48 then
+			return 99
+		elseif i == 49 then
+			return 99
+		elseif i == 50 then
+			return 99
+		elseif i == 51 then
+			return 99
+		elseif i == 52 then
+			return 99
+		elseif i == 53 then
+			return 99
+		elseif i == 54 then
+			return 99
+		elseif i == 55 then
+			return 99
+		elseif i == 56 then
+			return 99
+		elseif i == 57 then
+			return 99
+		elseif i == 58 then
+			return 99
+		elseif i == 59 then
+			return 99
+		elseif i == 60 then
+			return 99
+		elseif i == 61 then
+			return 99
+		elseif i == 62 then
+			return 99
+		elseif i == 63 then
+			return 99
+		end
+		return 1
+	end
+	function _init_tables(enc: *_Encoder, quality: u32)
+		local q: u32 = quality
+		if q == 0 then
+			q = 85
+		end
+		if q > 100 then
+			q = 100
+		end
+		if q < 1 then
+			q = 1
+		end
+		local i: u64 = 0
+		while i < 64 do
+			local by: u32 = _base_luma(i as u32)
+			local bc: u32 = _base_chroma(i as u32)
+			enc.qt_y[i] = _scale_q(by, q)
+			enc.qt_c[i] = _scale_q(bc, q)
+			i += 1
+		end
+		enc.zig[0] = 0
+		enc.zig[1] = 1
+		enc.zig[2] = 8
+		enc.zig[3] = 16
+		enc.zig[4] = 9
+		enc.zig[5] = 2
+		enc.zig[6] = 3
+		enc.zig[7] = 10
+		enc.zig[8] = 17
+		enc.zig[9] = 24
+		enc.zig[10] = 32
+		enc.zig[11] = 25
+		enc.zig[12] = 18
+		enc.zig[13] = 11
+		enc.zig[14] = 4
+		enc.zig[15] = 5
+		enc.zig[16] = 12
+		enc.zig[17] = 19
+		enc.zig[18] = 26
+		enc.zig[19] = 33
+		enc.zig[20] = 40
+		enc.zig[21] = 48
+		enc.zig[22] = 41
+		enc.zig[23] = 34
+		enc.zig[24] = 27
+		enc.zig[25] = 20
+		enc.zig[26] = 13
+		enc.zig[27] = 6
+		enc.zig[28] = 7
+		enc.zig[29] = 14
+		enc.zig[30] = 21
+		enc.zig[31] = 28
+		enc.zig[32] = 35
+		enc.zig[33] = 42
+		enc.zig[34] = 49
+		enc.zig[35] = 56
+		enc.zig[36] = 57
+		enc.zig[37] = 50
+		enc.zig[38] = 43
+		enc.zig[39] = 36
+		enc.zig[40] = 29
+		enc.zig[41] = 22
+		enc.zig[42] = 15
+		enc.zig[43] = 23
+		enc.zig[44] = 30
+		enc.zig[45] = 37
+		enc.zig[46] = 44
+		enc.zig[47] = 51
+		enc.zig[48] = 58
+		enc.zig[49] = 59
+		enc.zig[50] = 52
+		enc.zig[51] = 45
+		enc.zig[52] = 38
+		enc.zig[53] = 31
+		enc.zig[54] = 39
+		enc.zig[55] = 46
+		enc.zig[56] = 53
+		enc.zig[57] = 60
+		enc.zig[58] = 61
+		enc.zig[59] = 54
+		enc.zig[60] = 47
+		enc.zig[61] = 55
+		enc.zig[62] = 62
+		enc.zig[63] = 63
+		enc.mat[0] = 724
+		enc.mat[1] = 724
+		enc.mat[2] = 724
+		enc.mat[3] = 724
+		enc.mat[4] = 724
+		enc.mat[5] = 724
+		enc.mat[6] = 724
+		enc.mat[7] = 724
+		enc.mat[8] = 1004
+		enc.mat[9] = 851
+		enc.mat[10] = 569
+		enc.mat[11] = 200
+		enc.mat[12] = -200
+		enc.mat[13] = -569
+		enc.mat[14] = -851
+		enc.mat[15] = -1004
+		enc.mat[16] = 946
+		enc.mat[17] = 392
+		enc.mat[18] = -392
+		enc.mat[19] = -946
+		enc.mat[20] = -946
+		enc.mat[21] = -392
+		enc.mat[22] = 392
+		enc.mat[23] = 946
+		enc.mat[24] = 851
+		enc.mat[25] = -200
+		enc.mat[26] = -1004
+		enc.mat[27] = -569
+		enc.mat[28] = 569
+		enc.mat[29] = 1004
+		enc.mat[30] = 200
+		enc.mat[31] = -851
+		enc.mat[32] = 724
+		enc.mat[33] = -724
+		enc.mat[34] = -724
+		enc.mat[35] = 724
+		enc.mat[36] = 724
+		enc.mat[37] = -724
+		enc.mat[38] = -724
+		enc.mat[39] = 724
+		enc.mat[40] = 569
+		enc.mat[41] = -1004
+		enc.mat[42] = 200
+		enc.mat[43] = 851
+		enc.mat[44] = -851
+		enc.mat[45] = -200
+		enc.mat[46] = 1004
+		enc.mat[47] = -569
+		enc.mat[48] = 392
+		enc.mat[49] = -946
+		enc.mat[50] = 946
+		enc.mat[51] = -392
+		enc.mat[52] = -392
+		enc.mat[53] = 946
+		enc.mat[54] = -946
+		enc.mat[55] = 392
+		enc.mat[56] = 200
+		enc.mat[57] = -569
+		enc.mat[58] = 851
+		enc.mat[59] = -1004
+		enc.mat[60] = 1004
+		enc.mat[61] = -851
+		enc.mat[62] = 569
+		enc.mat[63] = -200
+		enc.dcy_bits[0] = 0
+		enc.dcy_bits[1] = 1
+		enc.dcy_bits[2] = 5
+		enc.dcy_bits[3] = 1
+		enc.dcy_bits[4] = 1
+		enc.dcy_bits[5] = 1
+		enc.dcy_bits[6] = 1
+		enc.dcy_bits[7] = 1
+		enc.dcy_bits[8] = 1
+		enc.dcy_bits[9] = 0
+		enc.dcy_bits[10] = 0
+		enc.dcy_bits[11] = 0
+		enc.dcy_bits[12] = 0
+		enc.dcy_bits[13] = 0
+		enc.dcy_bits[14] = 0
+		enc.dcy_bits[15] = 0
+		enc.dcy_vals[0] = 0
+		enc.dcy_vals[1] = 1
+		enc.dcy_vals[2] = 2
+		enc.dcy_vals[3] = 3
+		enc.dcy_vals[4] = 4
+		enc.dcy_vals[5] = 5
+		enc.dcy_vals[6] = 6
+		enc.dcy_vals[7] = 7
+		enc.dcy_vals[8] = 8
+		enc.dcy_vals[9] = 9
+		enc.dcy_vals[10] = 10
+		enc.dcy_vals[11] = 11
+		enc.acy_bits[0] = 0
+		enc.acy_bits[1] = 2
+		enc.acy_bits[2] = 1
+		enc.acy_bits[3] = 3
+		enc.acy_bits[4] = 3
+		enc.acy_bits[5] = 2
+		enc.acy_bits[6] = 4
+		enc.acy_bits[7] = 3
+		enc.acy_bits[8] = 5
+		enc.acy_bits[9] = 5
+		enc.acy_bits[10] = 4
+		enc.acy_bits[11] = 4
+		enc.acy_bits[12] = 0
+		enc.acy_bits[13] = 0
+		enc.acy_bits[14] = 1
+		enc.acy_bits[15] = 125
+		enc.acy_vals[0] = 1
+		enc.acy_vals[1] = 2
+		enc.acy_vals[2] = 3
+		enc.acy_vals[3] = 0
+		enc.acy_vals[4] = 4
+		enc.acy_vals[5] = 17
+		enc.acy_vals[6] = 5
+		enc.acy_vals[7] = 18
+		enc.acy_vals[8] = 33
+		enc.acy_vals[9] = 49
+		enc.acy_vals[10] = 65
+		enc.acy_vals[11] = 6
+		enc.acy_vals[12] = 19
+		enc.acy_vals[13] = 81
+		enc.acy_vals[14] = 97
+		enc.acy_vals[15] = 7
+		enc.acy_vals[16] = 34
+		enc.acy_vals[17] = 113
+		enc.acy_vals[18] = 20
+		enc.acy_vals[19] = 50
+		enc.acy_vals[20] = 129
+		enc.acy_vals[21] = 145
+		enc.acy_vals[22] = 161
+		enc.acy_vals[23] = 8
+		enc.acy_vals[24] = 35
+		enc.acy_vals[25] = 66
+		enc.acy_vals[26] = 177
+		enc.acy_vals[27] = 193
+		enc.acy_vals[28] = 21
+		enc.acy_vals[29] = 82
+		enc.acy_vals[30] = 209
+		enc.acy_vals[31] = 240
+		enc.acy_vals[32] = 36
+		enc.acy_vals[33] = 51
+		enc.acy_vals[34] = 98
+		enc.acy_vals[35] = 114
+		enc.acy_vals[36] = 130
+		enc.acy_vals[37] = 9
+		enc.acy_vals[38] = 10
+		enc.acy_vals[39] = 22
+		enc.acy_vals[40] = 23
+		enc.acy_vals[41] = 24
+		enc.acy_vals[42] = 25
+		enc.acy_vals[43] = 26
+		enc.acy_vals[44] = 37
+		enc.acy_vals[45] = 38
+		enc.acy_vals[46] = 39
+		enc.acy_vals[47] = 40
+		enc.acy_vals[48] = 41
+		enc.acy_vals[49] = 42
+		enc.acy_vals[50] = 52
+		enc.acy_vals[51] = 53
+		enc.acy_vals[52] = 54
+		enc.acy_vals[53] = 55
+		enc.acy_vals[54] = 56
+		enc.acy_vals[55] = 57
+		enc.acy_vals[56] = 58
+		enc.acy_vals[57] = 67
+		enc.acy_vals[58] = 68
+		enc.acy_vals[59] = 69
+		enc.acy_vals[60] = 70
+		enc.acy_vals[61] = 71
+		enc.acy_vals[62] = 72
+		enc.acy_vals[63] = 73
+		enc.acy_vals[64] = 74
+		enc.acy_vals[65] = 83
+		enc.acy_vals[66] = 84
+		enc.acy_vals[67] = 85
+		enc.acy_vals[68] = 86
+		enc.acy_vals[69] = 87
+		enc.acy_vals[70] = 88
+		enc.acy_vals[71] = 89
+		enc.acy_vals[72] = 90
+		enc.acy_vals[73] = 99
+		enc.acy_vals[74] = 100
+		enc.acy_vals[75] = 101
+		enc.acy_vals[76] = 102
+		enc.acy_vals[77] = 103
+		enc.acy_vals[78] = 104
+		enc.acy_vals[79] = 105
+		enc.acy_vals[80] = 106
+		enc.acy_vals[81] = 115
+		enc.acy_vals[82] = 116
+		enc.acy_vals[83] = 117
+		enc.acy_vals[84] = 118
+		enc.acy_vals[85] = 119
+		enc.acy_vals[86] = 120
+		enc.acy_vals[87] = 121
+		enc.acy_vals[88] = 122
+		enc.acy_vals[89] = 131
+		enc.acy_vals[90] = 132
+		enc.acy_vals[91] = 133
+		enc.acy_vals[92] = 134
+		enc.acy_vals[93] = 135
+		enc.acy_vals[94] = 136
+		enc.acy_vals[95] = 137
+		enc.acy_vals[96] = 138
+		enc.acy_vals[97] = 146
+		enc.acy_vals[98] = 147
+		enc.acy_vals[99] = 148
+		enc.acy_vals[100] = 149
+		enc.acy_vals[101] = 150
+		enc.acy_vals[102] = 151
+		enc.acy_vals[103] = 152
+		enc.acy_vals[104] = 153
+		enc.acy_vals[105] = 154
+		enc.acy_vals[106] = 162
+		enc.acy_vals[107] = 163
+		enc.acy_vals[108] = 164
+		enc.acy_vals[109] = 165
+		enc.acy_vals[110] = 166
+		enc.acy_vals[111] = 167
+		enc.acy_vals[112] = 168
+		enc.acy_vals[113] = 169
+		enc.acy_vals[114] = 170
+		enc.acy_vals[115] = 178
+		enc.acy_vals[116] = 179
+		enc.acy_vals[117] = 180
+		enc.acy_vals[118] = 181
+		enc.acy_vals[119] = 182
+		enc.acy_vals[120] = 183
+		enc.acy_vals[121] = 184
+		enc.acy_vals[122] = 185
+		enc.acy_vals[123] = 186
+		enc.acy_vals[124] = 194
+		enc.acy_vals[125] = 195
+		enc.acy_vals[126] = 196
+		enc.acy_vals[127] = 197
+		enc.acy_vals[128] = 198
+		enc.acy_vals[129] = 199
+		enc.acy_vals[130] = 200
+		enc.acy_vals[131] = 201
+		enc.acy_vals[132] = 202
+		enc.acy_vals[133] = 210
+		enc.acy_vals[134] = 211
+		enc.acy_vals[135] = 212
+		enc.acy_vals[136] = 213
+		enc.acy_vals[137] = 214
+		enc.acy_vals[138] = 215
+		enc.acy_vals[139] = 216
+		enc.acy_vals[140] = 217
+		enc.acy_vals[141] = 218
+		enc.acy_vals[142] = 225
+		enc.acy_vals[143] = 226
+		enc.acy_vals[144] = 227
+		enc.acy_vals[145] = 228
+		enc.acy_vals[146] = 229
+		enc.acy_vals[147] = 230
+		enc.acy_vals[148] = 231
+		enc.acy_vals[149] = 232
+		enc.acy_vals[150] = 233
+		enc.acy_vals[151] = 234
+		enc.acy_vals[152] = 241
+		enc.acy_vals[153] = 242
+		enc.acy_vals[154] = 243
+		enc.acy_vals[155] = 244
+		enc.acy_vals[156] = 245
+		enc.acy_vals[157] = 246
+		enc.acy_vals[158] = 247
+		enc.acy_vals[159] = 248
+		enc.acy_vals[160] = 249
+		enc.acy_vals[161] = 250
+		enc.dcc_bits[0] = 0
+		enc.dcc_bits[1] = 3
+		enc.dcc_bits[2] = 1
+		enc.dcc_bits[3] = 1
+		enc.dcc_bits[4] = 1
+		enc.dcc_bits[5] = 1
+		enc.dcc_bits[6] = 1
+		enc.dcc_bits[7] = 1
+		enc.dcc_bits[8] = 1
+		enc.dcc_bits[9] = 1
+		enc.dcc_bits[10] = 1
+		enc.dcc_bits[11] = 0
+		enc.dcc_bits[12] = 0
+		enc.dcc_bits[13] = 0
+		enc.dcc_bits[14] = 0
+		enc.dcc_bits[15] = 0
+		enc.dcc_vals[0] = 0
+		enc.dcc_vals[1] = 1
+		enc.dcc_vals[2] = 2
+		enc.dcc_vals[3] = 3
+		enc.dcc_vals[4] = 4
+		enc.dcc_vals[5] = 5
+		enc.dcc_vals[6] = 6
+		enc.dcc_vals[7] = 7
+		enc.dcc_vals[8] = 8
+		enc.dcc_vals[9] = 9
+		enc.dcc_vals[10] = 10
+		enc.dcc_vals[11] = 11
+		enc.acc_bits[0] = 0
+		enc.acc_bits[1] = 2
+		enc.acc_bits[2] = 1
+		enc.acc_bits[3] = 2
+		enc.acc_bits[4] = 4
+		enc.acc_bits[5] = 4
+		enc.acc_bits[6] = 3
+		enc.acc_bits[7] = 4
+		enc.acc_bits[8] = 7
+		enc.acc_bits[9] = 5
+		enc.acc_bits[10] = 4
+		enc.acc_bits[11] = 4
+		enc.acc_bits[12] = 0
+		enc.acc_bits[13] = 1
+		enc.acc_bits[14] = 2
+		enc.acc_bits[15] = 119
+		enc.acc_vals[0] = 0
+		enc.acc_vals[1] = 1
+		enc.acc_vals[2] = 2
+		enc.acc_vals[3] = 3
+		enc.acc_vals[4] = 17
+		enc.acc_vals[5] = 4
+		enc.acc_vals[6] = 5
+		enc.acc_vals[7] = 33
+		enc.acc_vals[8] = 49
+		enc.acc_vals[9] = 6
+		enc.acc_vals[10] = 18
+		enc.acc_vals[11] = 65
+		enc.acc_vals[12] = 81
+		enc.acc_vals[13] = 7
+		enc.acc_vals[14] = 97
+		enc.acc_vals[15] = 113
+		enc.acc_vals[16] = 19
+		enc.acc_vals[17] = 34
+		enc.acc_vals[18] = 50
+		enc.acc_vals[19] = 129
+		enc.acc_vals[20] = 8
+		enc.acc_vals[21] = 20
+		enc.acc_vals[22] = 66
+		enc.acc_vals[23] = 145
+		enc.acc_vals[24] = 161
+		enc.acc_vals[25] = 177
+		enc.acc_vals[26] = 193
+		enc.acc_vals[27] = 9
+		enc.acc_vals[28] = 35
+		enc.acc_vals[29] = 51
+		enc.acc_vals[30] = 82
+		enc.acc_vals[31] = 240
+		enc.acc_vals[32] = 21
+		enc.acc_vals[33] = 98
+		enc.acc_vals[34] = 114
+		enc.acc_vals[35] = 209
+		enc.acc_vals[36] = 10
+		enc.acc_vals[37] = 22
+		enc.acc_vals[38] = 36
+		enc.acc_vals[39] = 52
+		enc.acc_vals[40] = 225
+		enc.acc_vals[41] = 37
+		enc.acc_vals[42] = 241
+		enc.acc_vals[43] = 23
+		enc.acc_vals[44] = 24
+		enc.acc_vals[45] = 25
+		enc.acc_vals[46] = 26
+		enc.acc_vals[47] = 38
+		enc.acc_vals[48] = 39
+		enc.acc_vals[49] = 40
+		enc.acc_vals[50] = 41
+		enc.acc_vals[51] = 42
+		enc.acc_vals[52] = 53
+		enc.acc_vals[53] = 54
+		enc.acc_vals[54] = 55
+		enc.acc_vals[55] = 56
+		enc.acc_vals[56] = 57
+		enc.acc_vals[57] = 58
+		enc.acc_vals[58] = 67
+		enc.acc_vals[59] = 68
+		enc.acc_vals[60] = 69
+		enc.acc_vals[61] = 70
+		enc.acc_vals[62] = 71
+		enc.acc_vals[63] = 72
+		enc.acc_vals[64] = 73
+		enc.acc_vals[65] = 74
+		enc.acc_vals[66] = 83
+		enc.acc_vals[67] = 84
+		enc.acc_vals[68] = 85
+		enc.acc_vals[69] = 86
+		enc.acc_vals[70] = 87
+		enc.acc_vals[71] = 88
+		enc.acc_vals[72] = 89
+		enc.acc_vals[73] = 90
+		enc.acc_vals[74] = 99
+		enc.acc_vals[75] = 100
+		enc.acc_vals[76] = 101
+		enc.acc_vals[77] = 102
+		enc.acc_vals[78] = 103
+		enc.acc_vals[79] = 104
+		enc.acc_vals[80] = 105
+		enc.acc_vals[81] = 106
+		enc.acc_vals[82] = 115
+		enc.acc_vals[83] = 116
+		enc.acc_vals[84] = 117
+		enc.acc_vals[85] = 118
+		enc.acc_vals[86] = 119
+		enc.acc_vals[87] = 120
+		enc.acc_vals[88] = 121
+		enc.acc_vals[89] = 122
+		enc.acc_vals[90] = 130
+		enc.acc_vals[91] = 131
+		enc.acc_vals[92] = 132
+		enc.acc_vals[93] = 133
+		enc.acc_vals[94] = 134
+		enc.acc_vals[95] = 135
+		enc.acc_vals[96] = 136
+		enc.acc_vals[97] = 137
+		enc.acc_vals[98] = 138
+		enc.acc_vals[99] = 146
+		enc.acc_vals[100] = 147
+		enc.acc_vals[101] = 148
+		enc.acc_vals[102] = 149
+		enc.acc_vals[103] = 150
+		enc.acc_vals[104] = 151
+		enc.acc_vals[105] = 152
+		enc.acc_vals[106] = 153
+		enc.acc_vals[107] = 154
+		enc.acc_vals[108] = 162
+		enc.acc_vals[109] = 163
+		enc.acc_vals[110] = 164
+		enc.acc_vals[111] = 165
+		enc.acc_vals[112] = 166
+		enc.acc_vals[113] = 167
+		enc.acc_vals[114] = 168
+		enc.acc_vals[115] = 169
+		enc.acc_vals[116] = 170
+		enc.acc_vals[117] = 178
+		enc.acc_vals[118] = 179
+		enc.acc_vals[119] = 180
+		enc.acc_vals[120] = 181
+		enc.acc_vals[121] = 182
+		enc.acc_vals[122] = 183
+		enc.acc_vals[123] = 184
+		enc.acc_vals[124] = 185
+		enc.acc_vals[125] = 186
+		enc.acc_vals[126] = 194
+		enc.acc_vals[127] = 195
+		enc.acc_vals[128] = 196
+		enc.acc_vals[129] = 197
+		enc.acc_vals[130] = 198
+		enc.acc_vals[131] = 199
+		enc.acc_vals[132] = 200
+		enc.acc_vals[133] = 201
+		enc.acc_vals[134] = 202
+		enc.acc_vals[135] = 210
+		enc.acc_vals[136] = 211
+		enc.acc_vals[137] = 212
+		enc.acc_vals[138] = 213
+		enc.acc_vals[139] = 214
+		enc.acc_vals[140] = 215
+		enc.acc_vals[141] = 216
+		enc.acc_vals[142] = 217
+		enc.acc_vals[143] = 218
+		enc.acc_vals[144] = 226
+		enc.acc_vals[145] = 227
+		enc.acc_vals[146] = 228
+		enc.acc_vals[147] = 229
+		enc.acc_vals[148] = 230
+		enc.acc_vals[149] = 231
+		enc.acc_vals[150] = 232
+		enc.acc_vals[151] = 233
+		enc.acc_vals[152] = 234
+		enc.acc_vals[153] = 242
+		enc.acc_vals[154] = 243
+		enc.acc_vals[155] = 244
+		enc.acc_vals[156] = 245
+		enc.acc_vals[157] = 246
+		enc.acc_vals[158] = 247
+		enc.acc_vals[159] = 248
+		enc.acc_vals[160] = 249
+		enc.acc_vals[161] = 250
+	end
+
+	function _put_raw(enc: *_Encoder, b: u32)
+		if enc.failed ~= 0 then
+			return
+		end
+		if enc.pos >= enc.cap then
+			enc.failed = 1
+			return
+		end
+		enc.dst[enc.pos] = b as u8
+		enc.pos += 1
+	end
+
+	function _put_stuffed(enc: *_Encoder, b: u32)
+		if enc.failed ~= 0 then
+			return
+		end
+		if b == 0xFF then
+			if enc.cap - enc.pos < 2 then
+				enc.failed = 1
+				return
+			end
+			enc.dst[enc.pos] = 0xFF
+			enc.dst[enc.pos + 1] = 0
+			enc.pos += 2
+		else
+			if enc.cap - enc.pos < 1 then
+				enc.failed = 1
+				return
+			end
+			enc.dst[enc.pos] = b as u8
+			enc.pos += 1
+		end
+	end
+
+	function _put_u16_be(enc: *_Encoder, v: u32)
+		_put_raw(enc, (v >> 8) & 0xFF)
+		_put_raw(enc, v & 0xFF)
+	end
+
+	function _put_bits(enc: *_Encoder, value: u32, n: u32)
+		if n == 0 then
+			return
+		end
+		local mask: u64 = ((1 as u64) << (n as u64)) - 1
+		enc.bit_buf = (enc.bit_buf << (n as u64)) | ((value as u64) & mask)
+		enc.bit_cnt += n
+		while enc.bit_cnt >= 8 do
+			enc.bit_cnt -= 8
+			local sh: u64 = enc.bit_cnt as u64
+			local b: u32 = ((enc.bit_buf >> sh) & 0xFF) as u32
+			_put_stuffed(enc, b)
+			if enc.bit_cnt == 0 then
+				enc.bit_buf = 0
+			else
+				enc.bit_buf = enc.bit_buf & (((1 as u64) << (enc.bit_cnt as u64)) - 1)
+			end
+		end
+	end
+
+	function _write_dqt(enc: *_Encoder, color: u32)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xDB)
+		if color == 0 then
+			_put_u16_be(enc, 67)
+			_put_raw(enc, 0)
+			local k: u64 = 0
+			while k < 64 do
+				_put_raw(enc, enc.qt_y[enc.zig[k] as u64] as u32)
+				k += 1
+			end
+		else
+			_put_u16_be(enc, 132)
+			_put_raw(enc, 0)
+			local k0: u64 = 0
+			while k0 < 64 do
+				_put_raw(enc, enc.qt_y[enc.zig[k0] as u64] as u32)
+				k0 += 1
+			end
+			_put_raw(enc, 1)
+			local k1: u64 = 0
+			while k1 < 64 do
+				_put_raw(enc, enc.qt_c[enc.zig[k1] as u64] as u32)
+				k1 += 1
+			end
+		end
+	end
+
+	function _write_sof(enc: *_Encoder, w: u32, h: u32, color: u32)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xC0)
+		if color == 0 then
+			_put_u16_be(enc, 11)
+			_put_raw(enc, 8)
+			_put_u16_be(enc, h)
+			_put_u16_be(enc, w)
+			_put_raw(enc, 1)
+			_put_raw(enc, 1)
+			_put_raw(enc, 0x11)
+			_put_raw(enc, 0)
+		else
+			_put_u16_be(enc, 17)
+			_put_raw(enc, 8)
+			_put_u16_be(enc, h)
+			_put_u16_be(enc, w)
+			_put_raw(enc, 3)
+			_put_raw(enc, 1)
+			_put_raw(enc, 0x11)
+			_put_raw(enc, 0)
+			_put_raw(enc, 2)
+			_put_raw(enc, 0x11)
+			_put_raw(enc, 1)
+			_put_raw(enc, 3)
+			_put_raw(enc, 0x11)
+			_put_raw(enc, 1)
+		end
+	end
+
+	function _write_dht_dc(enc: *_Encoder, tc_th: u32, bits: *const u8, vals: *const u8)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xC4)
+		_put_u16_be(enc, 31)
+		_put_raw(enc, tc_th)
+		local i: u64 = 0
+		while i < 16 do
+			_put_raw(enc, bits[i] as u32)
+			i += 1
+		end
+		local j: u64 = 0
+		while j < 12 do
+			_put_raw(enc, vals[j] as u32)
+			j += 1
+		end
+	end
+
+	function _write_dht_ac(enc: *_Encoder, tc_th: u32, bits: *const u8, vals: *const u8)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xC4)
+		_put_u16_be(enc, 181)
+		_put_raw(enc, tc_th)
+		local i: u64 = 0
+		while i < 16 do
+			_put_raw(enc, bits[i] as u32)
+			i += 1
+		end
+		local j: u64 = 0
+		while j < 162 do
+			_put_raw(enc, vals[j] as u32)
+			j += 1
+		end
+	end
+
+	function _write_sos(enc: *_Encoder, color: u32)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xDA)
+		if color == 0 then
+			_put_u16_be(enc, 8)
+			_put_raw(enc, 1)
+			_put_raw(enc, 1)
+			_put_raw(enc, 0)
+		else
+			_put_u16_be(enc, 12)
+			_put_raw(enc, 3)
+			_put_raw(enc, 1)
+			_put_raw(enc, 0)
+			_put_raw(enc, 2)
+			_put_raw(enc, 0x11)
+			_put_raw(enc, 3)
+			_put_raw(enc, 0x11)
+		end
+		_put_raw(enc, 0)
+		_put_raw(enc, 63)
+		_put_raw(enc, 0)
+	end
+
+	function _write_headers(enc: *_Encoder, w: u32, h: u32, color: u32)
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xD8)
+		// APP0 JFIF 1.02
+		_put_raw(enc, 0xFF)
+		_put_raw(enc, 0xE0)
+		_put_u16_be(enc, 16)
+		_put_raw(enc, 0x4A)
+		_put_raw(enc, 0x46)
+		_put_raw(enc, 0x49)
+		_put_raw(enc, 0x46)
+		_put_raw(enc, 0x00)
+		_put_raw(enc, 0x01)
+		_put_raw(enc, 0x02)
+		_put_raw(enc, 0x00)
+		_put_raw(enc, 0x00)
+		_put_raw(enc, 0x01)
+		_put_raw(enc, 0x00)
+		_put_raw(enc, 0x01)
+		_put_raw(enc, 0x00)
+		_put_raw(enc, 0x00)
+		_write_dqt(enc, color)
+		_write_sof(enc, w, h, color)
+		_write_dht_dc(enc, 0, &enc.dcy_bits[0], &enc.dcy_vals[0])
+		_write_dht_ac(enc, 0x10, &enc.acy_bits[0], &enc.acy_vals[0])
+		if color ~= 0 then
+			_write_dht_dc(enc, 1, &enc.dcc_bits[0], &enc.dcc_vals[0])
+			_write_dht_ac(enc, 0x11, &enc.acc_bits[0], &enc.acc_vals[0])
+		end
+		_write_sos(enc, color)
+	end
+
+	// ========================================================================
+	// Encoder: Sampling, Integer FDCT, Quantization & Entropy Coding
+	// ========================================================================
+
+	function _fill_block(ctx: *const _EncCtx, mx: u64, my: u64, comp: u32, out_blk: *u8)
+		local w64: u64 = ctx.w as u64
+		local h64: u64 = ctx.h as u64
+		local bpp: u64 = 4
+		if ctx.src_fmt == it.FMT_RGB8 then
+			bpp = 3
+		elseif ctx.src_fmt == it.FMT_GRAY8 then
+			bpp = 1
+		end
+		local base_x: u64 = mx << 3
+		local base_y: u64 = my << 3
+		local dy: u64 = 0
+		while dy < 8 do
+			local sy: u64 = base_y + dy
+			if sy >= h64 then
+				sy = h64 - 1
+			end
+			local dx: u64 = 0
+			while dx < 8 do
+				local sx: u64 = base_x + dx
+				if sx >= w64 then
+					sx = w64 - 1
+				end
+				local off: u64 = sy * ctx.stride + sx * bpp
+				local val: u32 = 0
+				if ctx.color == 0 then
+					val = ctx.src[off] as u32
+				else
+					local r: u32 = 0
+					local g: u32 = 0
+					local b: u32 = 0
+					if ctx.src_fmt == it.FMT_BGRA8 then
+						b = ctx.src[off] as u32
+						g = ctx.src[off + 1] as u32
+						r = ctx.src[off + 2] as u32
+					else
+						r = ctx.src[off] as u32
+						g = ctx.src[off + 1] as u32
+						b = ctx.src[off + 2] as u32
+					end
+					local rr: i64 = r as i64
+					local gg: i64 = g as i64
+					local bb: i64 = b as i64
+					if comp == 0 then
+						local yv: i64 = (19595 * rr + 38470 * gg + 7471 * bb + 32768) >> 16
+						if yv < 0 then yv = 0 end
+						if yv > 255 then yv = 255 end
+						val = yv as u32
+					elseif comp == 1 then
+						local cbv: i64 = ((-11059 * rr - 21709 * gg + 32768 * bb + 32768) >> 16) + 128
+						if cbv < 0 then cbv = 0 end
+						if cbv > 255 then cbv = 255 end
+						val = cbv as u32
+					else
+						local crv: i64 = ((32768 * rr - 27439 * gg - 5329 * bb + 32768) >> 16) + 128
+						if crv < 0 then crv = 0 end
+						if crv > 255 then crv = 255 end
+						val = crv as u32
+					end
+				end
+				out_blk[dy * 8 + dx] = val as u8
+				dx += 1
+			end
+			dy += 1
+		end
+	end
+
+	function _fdct_quant(enc: *_Encoder, qt: *const u8, blk: *const u8, out: *i32)
+		local tmp: [64]i64
+		local y: u64 = 0
+		while y < 8 do
+			local v: u64 = 0
+			while v < 8 do
+				local sum: i64 = 0
+				local x: u64 = 0
+				while x < 8 do
+					local pix: i64 = (blk[y * 8 + x] as i64) - 128
+					local mv: i64 = enc.mat[v * 8 + x] as i64
+					sum += pix * mv
+					x += 1
+				end
+				tmp[y * 8 + v] = sum
+				v += 1
+			end
+			y += 1
+		end
+		local col: u64 = 0
+		while col < 8 do
+			local u: u64 = 0
+			while u < 8 do
+				local sum2: i64 = 0
+				local r: u64 = 0
+				while r < 8 do
+					local mv2: i64 = enc.mat[u * 8 + r] as i64
+					sum2 += tmp[r * 8 + col] * mv2
+					r += 1
+				end
+				local qv: i64 = qt[u * 8 + col] as i64
+				local denom: i64 = _DCT_SCALE_DENOM * qv
+				local qc: i64 = 0
+				if sum2 >= 0 then
+					qc = (sum2 + (denom >> 1)) / denom
+				else
+					qc = -(((-sum2) + (denom >> 1)) / denom)
+				end
+				if qc > 1023 then
+					qc = 1023
+				end
+				if qc < -1023 then
+					qc = -1023
+				end
+				out[u * 8 + col] = qc as i32
+				u += 1
+			end
+			col += 1
+		end
+	end
+
+	function _huff_lookup(bits: *const u8, vals: *const u8, nvals: u32, sym: u32): (u32, u32)
+		local idx: u32 = 0
+		local found: u32 = 0
+		while idx < nvals do
+			if (vals[idx as u64] as u32) == sym then
+				found = 1
+				break
+			end
+			idx += 1
+		end
+		if found == 0 then
+			return 0, 0
+		end
+		local code: u32 = 0
+		local pos: u32 = 0
+		local l: u32 = 1
+		while l <= 16 do
+			local cnt: u32 = bits[(l - 1) as u64] as u32
+			local k: u32 = 0
+			while k < cnt do
+				if pos == idx then
+					return code, l
+				end
+				code += 1
+				pos += 1
+				k += 1
+			end
+			code <<= 1
+			l += 1
+		end
+		return 0, 0
+	end
+
+	function _cat(v: i32): u32
+		local a: i64 = v as i64
+		if a < 0 then
+			a = -a
+		end
+		local c: u32 = 0
+		while a ~= 0 do
+			a >>= 1
+			c += 1
+		end
+		return c
+	end
+
+	function _amp_bits(v: i32, s: u32): u32
+		if v >= 0 then
+			return v as u32
+		end
+		local p: i64 = (1 as i64) << (s as i64)
+		return ((v as i64) + p - 1) as u32
+	end
+
+	function _emit_dc_symbol(enc: *_Encoder, is_chroma: u32, sym: u32)
+		local code: u32 = 0
+		local nb: u32 = 0
+		if is_chroma == 0 then
+			local c0, l0 = _huff_lookup(&enc.dcy_bits[0], &enc.dcy_vals[0], 12, sym)
+			code = c0
+			nb = l0
+		else
+			local c1, l1 = _huff_lookup(&enc.dcc_bits[0], &enc.dcc_vals[0], 12, sym)
+			code = c1
+			nb = l1
+		end
+		_put_bits(enc, code, nb)
+	end
+
+	function _emit_ac_symbol(enc: *_Encoder, is_chroma: u32, sym: u32)
+		local code: u32 = 0
+		local nb: u32 = 0
+		if is_chroma == 0 then
+			local c0, l0 = _huff_lookup(&enc.acy_bits[0], &enc.acy_vals[0], 162, sym)
+			code = c0
+			nb = l0
+		else
+			local c1, l1 = _huff_lookup(&enc.acc_bits[0], &enc.acc_vals[0], 162, sym)
+			code = c1
+			nb = l1
+		end
+		_put_bits(enc, code, nb)
+	end
+
+	function _encode_block_coeffs(enc: *_Encoder, comp: u32, qnat: *const i32)
+		local is_chroma: u32 = 0
+		if enc.color ~= 0 and comp ~= 0 then
+			is_chroma = 1
+		end
+		local dc: i32 = qnat[0]
+		local pred: i32 = enc.dc_y
+		if comp == 1 then
+			pred = enc.dc_cb
+		elseif comp == 2 then
+			pred = enc.dc_cr
+		end
+		local diff: i32 = dc - pred
+		if comp == 0 then
+			enc.dc_y = dc
+		elseif comp == 1 then
+			enc.dc_cb = dc
+		else
+			enc.dc_cr = dc
+		end
+		local cat: u32 = _cat(diff)
+		if cat > 11 then
+			cat = 11
+		end
+		_emit_dc_symbol(enc, is_chroma, cat)
+		if cat > 0 then
+			_put_bits(enc, _amp_bits(diff, cat), cat)
+		end
+
+		local run: u32 = 0
+		local k: u64 = 1
+		while k < 64 do
+			local coeff: i32 = qnat[enc.zig[k] as u64]
+			if coeff == 0 then
+				run += 1
+			else
+				while run >= 16 do
+					_emit_ac_symbol(enc, is_chroma, 0xF0)
+					run -= 16
+				end
+				local s: u32 = _cat(coeff)
+				if s > 10 then
+					s = 10
+				end
+				local sym: u32 = (run << 4) | s
+				_emit_ac_symbol(enc, is_chroma, sym)
+				_put_bits(enc, _amp_bits(coeff, s), s)
+				run = 0
+			end
+			k += 1
+		end
+		if run > 0 then
+			_emit_ac_symbol(enc, is_chroma, 0)
+		end
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return it.ERR_INVALID
+		end
+		if w > 65535 or h > 65535 then
+			return it.ERR_OVERFLOW
+		end
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local bpp: u64 = 0
+		local color: u32 = 1
+		if fmt == it.FMT_RGBA8 or fmt == it.FMT_BGRA8 then
+			bpp = 4
+		elseif fmt == it.FMT_RGB8 then
+			bpp = 3
+		elseif fmt == it.FMT_GRAY8 then
+			bpp = 1
+			color = 0
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local w64: u64 = w as u64
+		local row_bytes: u64 = w64 * bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = row_bytes
+		elseif stride < row_bytes then
+			return it.ERR_INVALID
+		end
+		local q: u32 = desc.quality
+		if q == 0 then
+			q = 85
+		end
+		if q > 100 then
+			q = 100
+		end
+		if q < 1 then
+			q = 1
+		end
+
+		local enc: _Encoder
+		enc.dst = desc.dst
+		enc.cap = desc.dst_capacity as u64
+		enc.pos = 0
+		enc.bit_buf = 0
+		enc.bit_cnt = 0
+		enc.failed = 0
+		enc.color = color
+		enc.dc_y = 0
+		enc.dc_cb = 0
+		enc.dc_cr = 0
+		_init_tables(&enc, q)
+
+		_write_headers(&enc, w, h, color)
+		if enc.failed ~= 0 then
+			return it.ERR_BUFFER
+		end
+
+		local ctx: _EncCtx
+		ctx.src = desc.src
+		ctx.w = w
+		ctx.h = h
+		ctx.stride = stride
+		ctx.src_fmt = fmt
+		ctx.color = color
+		local bx_cnt: u64 = (w64 + 7) >> 3
+		local by_cnt: u64 = ((h as u64) + 7) >> 3
+		local blk: [64]u8
+		local qnat: [64]i32
+		local my: u64 = 0
+		while my < by_cnt do
+			local mx: u64 = 0
+			while mx < bx_cnt do
+				_fill_block(&ctx, mx, my, 0, &blk[0])
+				_fdct_quant(&enc, &enc.qt_y[0], &blk[0], &qnat[0])
+				_encode_block_coeffs(&enc, 0, &qnat[0])
+				if color ~= 0 then
+					_fill_block(&ctx, mx, my, 1, &blk[0])
+					_fdct_quant(&enc, &enc.qt_c[0], &blk[0], &qnat[0])
+					_encode_block_coeffs(&enc, 1, &qnat[0])
+					_fill_block(&ctx, mx, my, 2, &blk[0])
+					_fdct_quant(&enc, &enc.qt_c[0], &blk[0], &qnat[0])
+					_encode_block_coeffs(&enc, 2, &qnat[0])
+				end
+				if enc.failed ~= 0 then
+					return it.ERR_BUFFER
+				end
+				mx += 1
+			end
+			my += 1
+		end
+
+		if enc.bit_cnt > 0 then
+			local pad: u32 = 8 - enc.bit_cnt
+			local last: u32 = (((enc.bit_buf << (pad as u64)) | (((1 as u64) << (pad as u64)) - 1)) & 0xFF) as u32
+			_put_stuffed(&enc, last)
+			enc.bit_cnt = 0
+			enc.bit_buf = 0
+		end
+		_put_raw(&enc, 0xFF)
+		_put_raw(&enc, 0xD9)
+		if enc.failed ~= 0 then
+			return it.ERR_BUFFER
+		end
+		if desc.out_bytes ~= nil then
+			desc.out_bytes.* = enc.pos as usize
+		end
+		return it.OK
+	end
+
+end

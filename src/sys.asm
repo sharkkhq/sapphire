@@ -476,6 +476,46 @@ contract spawn_wait
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract _mono_ms
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+contract spawn_pipe
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+contract find_solver
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+struct SpawnPipeArgs
+	exe_path:    u64
+	argv_ptr:    u64
+	in_buf:      u64
+	in_len:      u64
+	out_buf_ptr: u64
+	out_len_ptr: u64
+	timeout_ms:  u64
+end
+assert SpawnPipeArgs.SIZE == 56
+SPA_EXE      = SpawnPipeArgs.exe_path
+SPA_ARGV     = SpawnPipeArgs.argv_ptr
+SPA_IN_BUF   = SpawnPipeArgs.in_buf
+SPA_IN_LEN   = SpawnPipeArgs.in_len
+SPA_OUT_BUF  = SpawnPipeArgs.out_buf_ptr
+SPA_OUT_LEN  = SpawnPipeArgs.out_len_ptr
+SPA_TIMEOUT  = SpawnPipeArgs.timeout_ms
+SPA_SIZE     = SpawnPipeArgs.SIZE
 
 align 4
 // exit(arg0=code)
@@ -4301,3 +4341,731 @@ read_stdin_chunk:
 		end
 		ret
 	end
+
+align 4
+// _mono_ms() -> ret0=monotonic milliseconds (Linux clock_gettime, Darwin gettimeofday)
+_mono_ms:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(ts_sec: u64, ts_nsec: u64), align 16
+			t0 = 0
+			mem64[stack + frame.ts_sec] = t0
+			mem64[stack + frame.ts_nsec] = t0
+			addr_stack @a1, frame.ts_sec
+			if_abi darwin_a64
+				mov x0, @a1
+				mov x1, 0
+				mov x2, 0
+				mov x16, 116             // SYS_GETTIMEOFDAY (returns x0=sec, x1=usec on arm64)
+				svc 0x80
+				str x0, [sp, frame.ts_sec]
+				mov x2, 1000
+				mul x1, x1, x2
+				str x1, [sp, frame.ts_nsec]
+			elseif_arch aarch64
+				mov x0, lsys.CLOCK_MONOTONIC
+				mov x8, lsys.SYS_CLOCK_GETTIME
+				svc 0
+			elseif_arch x86
+				mov edi, lsys.CLOCK_MONOTONIC
+				mov eax, lsys.SYS_CLOCK_GETTIME
+				syscall
+			end
+			t0 = mem64[stack + frame.ts_sec]
+			t1 = 1000
+			t0 *= t1
+			a0 = mem64[stack + frame.ts_nsec]
+			movi @t1, 1000000
+			if_arch aarch64
+				udiv @r0, @a0, @t1
+			elseif_arch x86
+				mov rax, @a0
+				xor edx, edx
+				div @t1
+			end
+			r0 += t0
+		end
+		ret
+	end
+
+align 4
+// spawn_pipe(arg0=SpawnPipeArgs*) -> ret0=child_exit_code (or -1 on error, -2 on timeout)
+// Deadlock-free bidirectional pipe runner with non-blocking ppoll/poll & wall-clock timeout.
+spawn_pipe:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let args @ abi.s0, in_wr @ abi.s1, out_rd @ abi.s2, obuf @ abi.s3, olen @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], wstat: i32, empty_env: u64, pid: u64, in_off: u64, ocap: u64, deadline: u64, timed_out: u64, sigact: u64[4], rem_ms: u64), align 16
+			args = a0
+			t0 = 0
+			mem64[stack + frame.empty_env] = t0
+			mem32[stack + frame.wstat] = t0:32
+			mem64[stack + frame.in_off] = t0
+			mem64[stack + frame.timed_out] = t0
+			mem64[stack + frame.deadline] = t0
+			mem64[stack + frame.rem_ms] = t0
+			// Ignore SIGPIPE (13) so early solver exit yields -EPIPE instead of killing parent
+			t1 = 1
+			mem64[stack + frame.sigact] = t1
+			mem64[stack + frame.sigact + 8] = t0
+			mem64[stack + frame.sigact + 16] = t0
+			mem64[stack + frame.sigact + 24] = t0
+			addr_stack @a1, frame.sigact
+			if_abi darwin_a64
+				mov x0, 13
+				mov x2, 0
+				mov x16, 46              // SYS_SIGACTION
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, 13
+				mov x2, 0
+				mov x3, 8
+				mov x8, 134              // SYS_RT_SIGACTION
+				svc 0
+			elseif_arch x86
+				mov edi, 13
+				xor edx, edx
+				mov r10d, 8
+				mov eax, 13              // SYS_RT_SIGACTION
+				syscall
+			end
+			in_wr = -1
+			out_rd = -1
+
+			// Create stdin pipe (p_in)
+			addr_stack @a0, frame.p_in
+			if_abi darwin_a64
+				mov x16, dsys.SYS_PIPE
+				svc 0x80
+				b.cc .sp_pi_ok
+				mov x0, -1
+				b .sp_pi_done
+				.sp_pi_ok:
+				str w0, [sp, frame.p_in]
+				str w1, [sp, frame.p_in + 4]
+				mov x0, 0
+				.sp_pi_done:
+			elseif_arch aarch64
+				mov w1, lsys.O_CLOEXEC
+				mov x8, lsys.SYS_PIPE2
+				svc 0
+			elseif_arch x86
+				mov esi, lsys.O_CLOEXEC
+				mov eax, lsys.SYS_PIPE2
+				syscall
+			end
+			if r0 <s 0 then
+				r0 = -1
+				goto .sp_ret
+			end
+
+			// Create stdout pipe (p_out)
+			addr_stack @a0, frame.p_out
+			if_abi darwin_a64
+				mov x16, dsys.SYS_PIPE
+				svc 0x80
+				b.cc .sp_po_ok
+				mov x0, -1
+				b .sp_po_done
+				.sp_po_ok:
+				str w0, [sp, frame.p_out]
+				str w1, [sp, frame.p_out + 4]
+				mov x0, 0
+				.sp_po_done:
+			elseif_arch aarch64
+				mov w1, lsys.O_CLOEXEC
+				mov x8, lsys.SYS_PIPE2
+				svc 0
+			elseif_arch x86
+				mov esi, lsys.O_CLOEXEC
+				mov eax, lsys.SYS_PIPE2
+				syscall
+			end
+			if r0 <s 0 then
+				a0:32 = mem32[stack + frame.p_in]
+				invoke close_fd
+				a0:32 = mem32[stack + frame.p_in + 4]
+				invoke close_fd
+				r0 = -1
+				goto .sp_ret
+			end
+
+			// Fork child
+			if_abi darwin_a64
+				mov x16, dsys.SYS_FORK
+				svc 0x80
+				b.cc .sp_fk_ok
+				mov x0, -1
+				b .sp_fk_done
+				.sp_fk_ok:
+				cbz x1, .sp_fk_done
+				mov x0, 0
+				.sp_fk_done:
+			elseif_arch aarch64
+				mov x0, lsys.SIGCHLD
+				mov x1, 0
+				mov x2, 0
+				mov x3, 0
+				mov x4, 0
+				mov x8, lsys.SYS_CLONE
+				svc 0
+			elseif_arch x86
+				mov edi, lsys.SIGCHLD
+				xor esi, esi
+				xor edx, edx
+				xor r10d, r10d
+				xor r8d, r8d
+				mov eax, lsys.SYS_CLONE
+				syscall
+			end
+
+			if r0 <s 0 then
+				a0:32 = mem32[stack + frame.p_in]
+				invoke close_fd
+				a0:32 = mem32[stack + frame.p_in + 4]
+				invoke close_fd
+				a0:32 = mem32[stack + frame.p_out]
+				invoke close_fd
+				a0:32 = mem32[stack + frame.p_out + 4]
+				invoke close_fd
+				r0 = -1
+				goto .sp_ret
+			end
+
+			if r0 == 0 then
+				// Child: redirect stdin <- p_in[0], stdout <- p_out[1], close pipe fds, execve
+				a0:32 = mem32[stack + frame.p_in]
+				if a0:32 == 0 then
+					// Clear FD_CLOEXEC if pipe fd landed directly on stdin (0)
+					if_abi darwin_a64
+						mov x1, 2
+						mov x2, 0
+						mov x16, dsys.SYS_FCNTL
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 2
+						mov x2, 0
+						mov x8, lsys.SYS_FCNTL
+						svc 0
+					elseif_arch x86
+						mov esi, 2
+						xor edx, edx
+						mov eax, lsys.SYS_FCNTL
+						syscall
+					end
+				else
+					if_abi darwin_a64
+						mov x1, 0
+						mov x16, dsys.SYS_DUP2
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 0
+						mov x2, 0
+						mov x8, lsys.SYS_DUP3
+						svc 0
+					elseif_arch x86
+						xor esi, esi
+						xor edx, edx
+						mov eax, lsys.SYS_DUP3
+						syscall
+					end
+				end
+				a0:32 = mem32[stack + frame.p_out + 4]
+				if a0:32 == 1 then
+					// Clear FD_CLOEXEC if pipe fd landed directly on stdout (1)
+					if_abi darwin_a64
+						mov x1, 2
+						mov x2, 0
+						mov x16, dsys.SYS_FCNTL
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 2
+						mov x2, 0
+						mov x8, lsys.SYS_FCNTL
+						svc 0
+					elseif_arch x86
+						mov esi, 2
+						xor edx, edx
+						mov eax, lsys.SYS_FCNTL
+						syscall
+					end
+				else
+					if_abi darwin_a64
+						mov x1, 1
+						mov x16, dsys.SYS_DUP2
+						svc 0x80
+					elseif_arch aarch64
+						mov x1, 1
+						mov x2, 0
+						mov x8, lsys.SYS_DUP3
+						svc 0
+					elseif_arch x86
+						mov esi, 1
+						xor edx, edx
+						mov eax, lsys.SYS_DUP3
+						syscall
+					end
+				end
+				a0:32 = mem32[stack + frame.p_in]
+				if a0:32 >s 2 then
+					invoke close_fd
+				end
+				a0:32 = mem32[stack + frame.p_in + 4]
+				if a0:32 >s 2 then
+					invoke close_fd
+				end
+				a0:32 = mem32[stack + frame.p_out]
+				if a0:32 >s 2 then
+					invoke close_fd
+				end
+				a0:32 = mem32[stack + frame.p_out + 4]
+				if a0:32 >s 2 then
+					invoke close_fd
+				end
+				a0 = mem64[args + SPA_EXE]
+				a1 = mem64[args + SPA_ARGV]
+				addr_stack @a2, frame.empty_env
+				if_abi darwin_a64
+					mov x16, dsys.SYS_EXECVE
+					svc 0x80
+				elseif_arch aarch64
+					mov x8, lsys.SYS_EXECVE
+					svc 0
+				elseif_arch x86
+					mov eax, lsys.SYS_EXECVE
+					syscall
+				end
+				a0 = 127
+				invoke exit
+			end
+
+			// Parent process
+			mem64[stack + frame.pid] = r0
+			a0:32 = mem32[stack + frame.p_in]
+			invoke close_fd
+			a0:32 = mem32[stack + frame.p_out + 4]
+			invoke close_fd
+
+			in_wr:32 = mem32[stack + frame.p_in + 4]
+			in_wr = sext32(in_wr)
+			out_rd:32 = mem32[stack + frame.p_out]
+			out_rd = sext32(out_rd)
+
+			t0 = mem64[args + SPA_IN_LEN]
+			if t0 == 0 then
+				a0 = in_wr
+				invoke close_fd
+				in_wr = -1
+			else
+				a0 = in_wr
+				if_abi darwin_a64
+					mov x1, 4
+					mov x2, dsys.O_NONBLOCK
+					mov x16, dsys.SYS_FCNTL
+					svc 0x80
+				elseif_arch aarch64
+					mov x1, 4
+					mov x2, lsys.O_NONBLOCK
+					mov x8, lsys.SYS_FCNTL
+					svc 0
+				elseif_arch x86
+					mov esi, 4
+					mov edx, lsys.O_NONBLOCK
+					mov eax, lsys.SYS_FCNTL
+					syscall
+				end
+			end
+			a0 = out_rd
+			if_abi darwin_a64
+				mov x1, 4
+				mov x2, dsys.O_NONBLOCK
+				mov x16, dsys.SYS_FCNTL
+				svc 0x80
+			elseif_arch aarch64
+				mov x1, 4
+				mov x2, lsys.O_NONBLOCK
+				mov x8, lsys.SYS_FCNTL
+				svc 0
+			elseif_arch x86
+				mov esi, 4
+				mov edx, lsys.O_NONBLOCK
+				mov eax, lsys.SYS_FCNTL
+				syscall
+			end
+
+			// Allocate growable output buffer (4096 initial, zero cap)
+			movi @t0, 4096
+			mem64[stack + frame.ocap] = t0
+			a0 = t0
+			invoke alloc
+			obuf = r0
+			olen = 0
+
+			// Compute deadline if timeout_ms > 0
+			t0 = mem64[args + SPA_TIMEOUT]
+			if t0 ~= 0 then
+				invoke _mono_ms
+				t1 = mem64[args + SPA_TIMEOUT]
+				r0 += t1
+				mem64[stack + frame.deadline] = r0
+			end
+
+			// Non-blocking poll loop
+			.sp_io_loop:
+			if out_rd <s 0 then
+				if in_wr <s 0 then
+					goto .sp_io_done
+				end
+			end
+
+			// pollfd[0] = (out_rd, POLLIN), pollfd[1] = (in_wr, POLLOUT)
+			mem32[stack + frame.pfd] = out_rd:32
+			movi @t0, 1
+			mem32[stack + frame.pfd + 4] = t0:32
+			mem32[stack + frame.pfd + 8] = in_wr:32
+			movi @t0, 4
+			mem32[stack + frame.pfd + 12] = t0:32
+
+			t1 = mem64[args + SPA_TIMEOUT]
+			if t1 ~= 0 then
+				invoke _mono_ms
+				t0 = mem64[stack + frame.deadline]
+				if r0 >=u t0 then
+					goto .sp_timeout
+				end
+				t0 -= r0
+				mem64[stack + frame.rem_ms] = t0
+				t1 = 1000
+				if_arch aarch64
+					udiv @a0, @t0, @t1
+					msub @a1, @a0, @t1, @t0
+				elseif_arch x86
+					mov rax, @t0
+					xor edx, edx
+					div @t1
+					mov @a0, rax
+					mov @a1, rdx
+				end
+				mem64[stack + frame.ts] = a0
+				movi @t1, 1000000
+				a1 *= t1
+				mem64[stack + frame.ts + 8] = a1
+				addr_stack @a2, frame.ts
+			else
+				t0 = 0
+				mem64[stack + frame.rem_ms] = t0
+				a2 = 0
+			end
+
+			addr_stack @a0, frame.pfd
+			t1 = mem64[stack + frame.rem_ms]
+			if_abi darwin_a64
+				mov x2, -1
+				cbz @t1, .sp_pl_go
+				mov x2, @t1
+				.sp_pl_go:
+				mov x1, 2
+				mov x16, 230
+				svc 0x80
+				b.cc .sp_pl_ok
+				neg x0, x0
+				.sp_pl_ok:
+			elseif_arch aarch64
+				mov x1, 2
+				mov x3, 0
+				mov x4, 8
+				mov x8, lsys.SYS_PPOLL
+				svc 0
+			elseif_arch x86
+				mov esi, 2
+				xor r10d, r10d
+				mov r8d, 8
+				mov eax, lsys.SYS_PPOLL
+				syscall
+			end
+			if r0 <s 0 then
+				t0 = -4
+				if r0 == t0 then
+					goto .sp_io_loop
+				end
+				goto .sp_io_done
+			end
+			if r0 == 0 then
+				t1 = mem64[args + SPA_TIMEOUT]
+				if t1 ~= 0 then
+					goto .sp_timeout
+				end
+				goto .sp_io_loop
+			end
+
+			// Stdin write (close immediately on POLLERR/POLLHUP before writing!)
+			if in_wr >=s 0 then
+				t0:32 = mem32[stack + frame.pfd + 12]
+				t0:32 >>= 16
+				t1:32 = t0:32
+				t1:32 &= 0x18
+				if t1:32 ~= 0 then
+					a0 = in_wr
+					invoke close_fd
+					in_wr = -1
+				else
+					t0:32 &= 4
+					if t0:32 ~= 0 then
+					a0 = in_wr
+					a1 = mem64[args + SPA_IN_BUF]
+					t1 = mem64[stack + frame.in_off]
+					a1 += t1
+					a2 = mem64[args + SPA_IN_LEN]
+					a2 -= t1
+					if_abi darwin_a64
+						mov x16, sapphire.SYS_WRITE
+						svc 0x80
+						b.cc .sp_wr_ok
+						neg x0, x0
+						.sp_wr_ok:
+					elseif_arch aarch64
+						mov x8, sapphire.SYS_WRITE
+						svc 0
+					elseif_arch x86
+						mov eax, sapphire.SYS_WRITE
+						syscall
+					end
+					if r0 >s 0 then
+						t1 = mem64[stack + frame.in_off]
+						t1 += r0
+						mem64[stack + frame.in_off] = t1
+						t0 = mem64[args + SPA_IN_LEN]
+						if t1 >=u t0 then
+							a0 = in_wr
+							invoke close_fd
+							in_wr = -1
+						end
+					else
+						t0 = -11
+						if r0 ~= t0 then
+							t0 = -4
+							if r0 ~= t0 then
+								t0 = -35
+								if r0 ~= t0 then
+									a0 = in_wr
+									invoke close_fd
+									in_wr = -1
+								end
+							end
+						end
+					end
+					end
+				end
+			end
+
+			// Stdout read
+			if out_rd >=s 0 then
+				t0:32 = mem32[stack + frame.pfd + 4]
+				t0:32 >>= 16
+				movi @t1, 0x19
+				t0:32 &= t1:32
+				if t0:32 ~= 0 then
+					movi @a1, 4097
+					t0 = olen
+					t0 += a1
+					t1 = mem64[stack + frame.ocap]
+					if t0 >u t1 then
+						while t1 <u t0 do
+							t1 <<= 1
+						end
+						mem64[stack + frame.ocap] = t1
+						a0 = t1
+						invoke alloc
+						a1 = r0
+						t0 = 0
+						while t0 <u olen do
+							a2:32 = mem8[obuf + t0]
+							mem8[a1 + t0] = a2
+							t0 += 1
+						end
+						obuf = a1
+					end
+					a0 = out_rd
+					a1 = obuf
+					a1 += olen
+					a2 = mem64[stack + frame.ocap]
+					a2 -= olen
+					a2 -= 1
+					if_abi darwin_a64
+						mov x16, sapphire.SYS_READ
+						svc 0x80
+						b.cc .sp_rd_ok
+						neg x0, x0
+						.sp_rd_ok:
+					elseif_arch aarch64
+						mov x8, sapphire.SYS_READ
+						svc 0
+					elseif_arch x86
+						mov eax, sapphire.SYS_READ
+						syscall
+					end
+					if r0 >s 0 then
+						olen += r0
+					elseif r0 == 0 then
+						a0 = out_rd
+						invoke close_fd
+						out_rd = -1
+					else
+						t0 = -11
+						if r0 ~= t0 then
+							t0 = -4
+							if r0 ~= t0 then
+								t0 = -35
+								if r0 ~= t0 then
+									a0 = out_rd
+									invoke close_fd
+									out_rd = -1
+								end
+							end
+						end
+					end
+				end
+			end
+			goto .sp_io_loop
+
+			.sp_timeout:
+			t0 = 1
+			mem64[stack + frame.timed_out] = t0
+			a0 = mem64[stack + frame.pid]
+			if_abi darwin_a64
+				mov x1, 9
+				mov x16, dsys.SYS_KILL
+				svc 0x80
+			elseif_arch aarch64
+				mov x1, lsys.SIGKILL
+				mov x8, lsys.SYS_KILL
+				svc 0
+			elseif_arch x86
+				mov esi, lsys.SIGKILL
+				mov eax, lsys.SYS_KILL
+				syscall
+			end
+
+			.sp_io_done:
+			if in_wr >=s 0 then
+				a0 = in_wr
+				invoke close_fd
+			end
+			if out_rd >=s 0 then
+				a0 = out_rd
+				invoke close_fd
+			end
+			t0 = 0
+			mem8[obuf + olen] = t0
+			a0 = mem64[args + SPA_OUT_BUF]
+			if a0 ~= 0 then
+				mem64[a0] = obuf
+			end
+			a0 = mem64[args + SPA_OUT_LEN]
+			if a0 ~= 0 then
+				mem64[a0] = olen
+			end
+
+			.sp_wait:
+			a0 = mem64[stack + frame.pid]
+			addr_stack @a1, frame.wstat
+			if_abi darwin_a64
+				mov x2, 0
+				mov x3, 0
+				mov x16, dsys.SYS_WAIT4
+				svc 0x80
+				b.cc .sp_w_ok
+				neg x0, x0
+				.sp_w_ok:
+			elseif_arch aarch64
+				mov x2, 0
+				mov x3, 0
+				mov x8, lsys.SYS_WAIT4
+				svc 0
+			elseif_arch x86
+				xor edx, edx
+				xor r10d, r10d
+				mov eax, lsys.SYS_WAIT4
+				syscall
+			end
+			if r0 <s 0 then
+				t0 = -4
+				if r0 == t0 then
+					goto .sp_wait
+				end
+				r0 = -1
+				goto .sp_ret
+			end
+			t0 = mem64[stack + frame.timed_out]
+			if t0 ~= 0 then
+				r0 = -2
+				goto .sp_ret
+			end
+			t0:32 = mem32[stack + frame.wstat]
+			t1:32 = t0:32
+			t1:32 &= 0x7f
+			if t1:32 == 0 then
+				r0:32 = t0:32
+				r0:32 >>= 8
+				r0:32 &= 0xff
+			else
+				r0:32 = t1:32
+				r0:32 += 128
+			end
+			.sp_ret:
+		end
+		ret
+	end
+
+align 4
+// find_solver(arg0=override_cstr_or_0) -> ret0=path_cstr_or_0
+find_solver:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			if a0 ~= 0 then
+				r0 := a0
+				goto .fs_ret
+			end
+			addr.near @a0, .fs_p1
+			invoke file_exists
+			if r0 ~= 0 then
+				addr.near @r0, .fs_p1
+				goto .fs_ret
+			end
+			addr.near @a0, .fs_p2
+			invoke file_exists
+			if r0 ~= 0 then
+				addr.near @r0, .fs_p2
+				goto .fs_ret
+			end
+			addr.near @a0, .fs_p3
+			invoke file_exists
+			if r0 ~= 0 then
+				addr.near @r0, .fs_p3
+				goto .fs_ret
+			end
+			addr.near @a0, .fs_p4
+			invoke file_exists
+			if r0 ~= 0 then
+				addr.near @r0, .fs_p4
+				goto .fs_ret
+			end
+			addr.near @a0, .fs_p5
+			invoke file_exists
+			if r0 ~= 0 then
+				addr.near @r0, .fs_p5
+				goto .fs_ret
+			end
+			r0 = 0
+			.fs_ret:
+		end
+		ret
+	end
+.fs_p1: byte "/usr/bin/z3", 0
+.fs_p2: byte "/usr/local/bin/z3", 0
+.fs_p3: byte "/home/linuxbrew/.linuxbrew/bin/z3", 0
+.fs_p4: byte "/opt/homebrew/bin/z3", 0
+.fs_p5: byte "/bin/z3", 0
+align 4

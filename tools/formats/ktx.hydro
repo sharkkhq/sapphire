@@ -1,0 +1,1852 @@
+// tools/formats/ktx.hydro — Freestanding Layer 1 Khronos KTX 1.1 & KTX 2.0.4 Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative specs: Khronos KTX 1.1 & KTX 2.0.4 + Khronos Data Format Specification 1.3.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_codec.asm" as tex_codec
+import "std/compress/zstd.asm" as zstd
+import "std/compress/deflate.asm" as deflate
+
+// KTX 1.1 & 2.0 magic (12 bytes as 3 little-endian u32s)
+// KTX 1.1: AB 4B 54 58 20 31 31 BB 0D 0A 1A 0A
+// KTX 2.0: AB 4B 54 58 20 32 30 BB 0D 0A 1A 0A
+const _KTX_MAGIC0: u32 = 0x58544BAB
+const _KTX1_MAGIC1: u32 = 0xBB313120
+const _KTX2_MAGIC1: u32 = 0xBB303220
+const _KTX_MAGIC2: u32 = 0x0A1A0A0D
+
+const _KTX1_HEADER_SIZE: u64 = 64
+const _KTX2_HEADER_SIZE: u64 = 80
+const _KTX2_LEVEL_ENTRY_SIZE: u64 = 24
+const _KTX1_ENDIAN_LE: u32 = 0x04030201
+const _KTX1_ENDIAN_BE: u32 = 0x01020304
+
+// KTX 2.0 supercompression schemes
+const _KTX2_SUPER_NONE: u32 = 0
+const _KTX2_SUPER_ZSTD: u32 = 2
+const _KTX2_SUPER_ZLIB: u32 = 3
+
+// OpenGL internal formats (KTX 1.1)
+const _GL_UNSIGNED_BYTE: u32 = 0x1401
+const _GL_RED: u32 = 0x1903
+const _GL_RGB: u32 = 0x1907
+const _GL_RGBA: u32 = 0x1908
+const _GL_BGRA: u32 = 0x80E1
+const _GL_RGB8: u32 = 0x8051
+const _GL_RGBA8: u32 = 0x8058
+const _GL_RGBA16: u32 = 0x805B
+const _GL_R8: u32 = 0x8229
+const _GL_RGBA32F: u32 = 0x8814
+const _GL_RGBA16F: u32 = 0x881A
+const _GL_SRGB8: u32 = 0x8C41
+const _GL_SRGB8_ALPHA8: u32 = 0x8C43
+const _GL_COMPRESSED_RGB_S3TC_DXT1: u32 = 0x83F0
+const _GL_COMPRESSED_RGBA_S3TC_DXT1: u32 = 0x83F1
+const _GL_COMPRESSED_RGBA_S3TC_DXT3: u32 = 0x83F2
+const _GL_COMPRESSED_RGBA_S3TC_DXT5: u32 = 0x83F3
+const _GL_COMPRESSED_SRGB_S3TC_DXT1: u32 = 0x8C4C
+const _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1: u32 = 0x8C4D
+const _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3: u32 = 0x8C4E
+const _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5: u32 = 0x8C4F
+const _GL_COMPRESSED_RED_RGTC1: u32 = 0x8DBB
+const _GL_COMPRESSED_RG_RGTC2: u32 = 0x8DBD
+const _GL_COMPRESSED_RGBA_BPTC_UNORM: u32 = 0x8E8C
+const _GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM: u32 = 0x8E8D
+const _GL_COMPRESSED_RGBA_ASTC_4X4: u32 = 0x93B0
+const _GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4X4: u32 = 0x93D0
+
+// Vulkan VkFormat constants (KTX 2.0)
+const _VK_R8_UNORM: u32 = 9
+const _VK_R8G8B8_UNORM: u32 = 23
+const _VK_R8G8B8_SRGB: u32 = 29
+const _VK_R8G8B8A8_UNORM: u32 = 37
+const _VK_R8G8B8A8_SRGB: u32 = 43
+const _VK_B8G8R8A8_UNORM: u32 = 44
+const _VK_B8G8R8A8_SRGB: u32 = 50
+const _VK_R16G16B16A16_UNORM: u32 = 91
+const _VK_R16G16B16A16_SFLOAT: u32 = 97
+const _VK_R32G32B32A32_SFLOAT: u32 = 109
+const _VK_BC1_RGB_UNORM: u32 = 131
+const _VK_BC1_RGB_SRGB: u32 = 132
+const _VK_BC1_RGBA_UNORM: u32 = 133
+const _VK_BC1_RGBA_SRGB: u32 = 134
+const _VK_BC2_UNORM: u32 = 135
+const _VK_BC2_SRGB: u32 = 136
+const _VK_BC3_UNORM: u32 = 137
+const _VK_BC3_SRGB: u32 = 138
+const _VK_BC4_UNORM: u32 = 139
+const _VK_BC5_UNORM: u32 = 141
+const _VK_BC6H_UFLOAT: u32 = 143
+const _VK_BC6H_SFLOAT: u32 = 144
+const _VK_BC7_UNORM: u32 = 145
+const _VK_BC7_SRGB: u32 = 146
+const _VK_ETC2_R8G8B8_UNORM: u32 = 147
+const _VK_ETC2_R8G8B8_SRGB: u32 = 148
+const _VK_ETC2_R8G8B8A1_UNORM: u32 = 149
+const _VK_ETC2_R8G8B8A1_SRGB: u32 = 150
+const _VK_ETC2_R8G8B8A8_UNORM: u32 = 151
+const _VK_ETC2_R8G8B8A8_SRGB: u32 = 152
+const _VK_EAC_R11_UNORM: u32 = 153
+const _VK_EAC_R11_SNORM: u32 = 154
+const _VK_EAC_R11G11_UNORM: u32 = 155
+const _VK_EAC_R11G11_SNORM: u32 = 156
+const _VK_ASTC_4X4_UNORM: u32 = 157
+const _VK_ASTC_4X4_SRGB: u32 = 158
+const _VK_ASTC_12X12_SRGB: u32 = 184
+
+// Khronos DFD v1.3 constants
+const _DFD_MODEL_RGBSDA: u8 = 1
+const _DFD_MODEL_BC1A: u8 = 128
+const _DFD_MODEL_BC3: u8 = 130
+const _DFD_MODEL_BC4: u8 = 131
+const _DFD_MODEL_BC5: u8 = 132
+const _DFD_MODEL_BC7: u8 = 134
+const _DFD_MODEL_ASTC: u8 = 162
+const _DFD_PRIMARIES_BT709: u8 = 1
+const _DFD_TRANSFER_LINEAR: u8 = 1
+const _DFD_TRANSFER_SRGB: u8 = 2
+
+const _KTX2_ENC_OVERHEAD: u64 = 256
+
+export struct KtxLevelDesc
+	byte_offset: u64
+	byte_length: u64
+	uncompressed_length: u64
+	width: u32
+	height: u32
+	depth: u32
+	supercompression: u32
+	pixel_format: u32
+end
+const assert(sizeof(KtxLevelDesc) == 48)
+
+struct _KtxHeader
+	version: u32
+	width: u32
+	height: u32
+	depth: u32
+	layers: u32
+	faces: u32
+	slices: u32
+	mip_count: u32
+	supercompression: u32
+	pixel_format: u32
+	block_w: u32
+	block_h: u32
+	unit_bytes: u32
+	ktx1_data_off: u64
+	color_space: u16
+	transfer: u16
+	bit_depth: u8
+	channels: u8
+	img_flags: u8
+	is_block: u8
+	is_non_array_cube: u8
+	_pad0: u8
+	_pad1: u16
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _rd_u16_le(p: *const u8, off: u64): u16
+		local lo: u16 = _rd_u8(p, off) as u16
+		local hi: u16 = _rd_u8(p, off + 1) as u16
+		return lo | (hi << 8)
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local lo: u32 = _rd_u16_le(p, off) as u32
+		local hi: u32 = _rd_u16_le(p, off + 2) as u32
+		return lo | (hi << 16)
+	end
+
+	function _rd_u64_le(p: *const u8, off: u64): u64
+		local lo: u64 = _rd_u32_le(p, off) as u64
+		local hi: u64 = _rd_u32_le(p, off + 4) as u64
+		return lo | (hi << 32)
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _wr_u16_le(p: *u8, off: u64, val: u16)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+		_wr_u8(p, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _wr_u64_le(p: *u8, off: u64, val: u64)
+		_wr_u32_le(p, off, (val & 0xFFFFFFFF) as u32)
+		_wr_u32_le(p, off + 4, ((val >> 32) & 0xFFFFFFFF) as u32)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, _rd_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	function _zero_bytes(dst: *u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _max_u32(a: u32, b: u32): u32
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _max_u64(a: u64, b: u64): u64
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _detect_version(src: *const u8, src_len: u64): u32
+		if src == nil or src_len < 12 then
+			return 0
+		end
+		if _rd_u32_le(src, 0) ~= _KTX_MAGIC0 or _rd_u32_le(src, 8) ~= _KTX_MAGIC2 then
+			return 0
+		end
+		local m1: u32 = _rd_u32_le(src, 4)
+		if m1 == _KTX1_MAGIC1 then
+			return 1
+		elseif m1 == _KTX2_MAGIC1 then
+			return 2
+		end
+		return 0
+	end
+
+	function _set_astc_hdr(hdr: *_KtxHeader, fmt: u32, bw: u32, bh: u32, is_srgb: bool)
+		hdr.pixel_format = fmt
+		hdr.is_block = 1
+		hdr.block_w = bw
+		hdr.block_h = bh
+		hdr.unit_bytes = 16
+		hdr.bit_depth = 8
+		hdr.channels = 4
+		hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+		if is_srgb then
+			hdr.color_space = it.CS_SRGB as u16
+			hdr.transfer = it.TRANSFER_SRGB as u16
+		end
+	end
+
+	function _fill_gl_format(gl_int: u32, gl_fmt: u32, gl_type: u32, hdr: *_KtxHeader): i32
+		hdr.color_space = it.CS_LINEAR as u16
+		hdr.transfer = it.TRANSFER_LINEAR as u16
+		hdr.block_w = 1
+		hdr.block_h = 1
+		if (gl_fmt == _GL_BGRA and gl_type == _GL_UNSIGNED_BYTE and (gl_int == _GL_RGBA8 or gl_int == _GL_SRGB8_ALPHA8)) or (gl_int == _GL_BGRA and gl_type == _GL_UNSIGNED_BYTE) then
+			hdr.pixel_format = it.FMT_BGRA8
+			hdr.is_block = 0
+			hdr.unit_bytes = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if gl_int == _GL_SRGB8_ALPHA8 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_RGBA8 or gl_int == _GL_SRGB8_ALPHA8 or (gl_int == _GL_RGBA and gl_type == _GL_UNSIGNED_BYTE) then
+			hdr.pixel_format = it.FMT_RGBA8
+			hdr.is_block = 0
+			hdr.unit_bytes = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if gl_int == _GL_SRGB8_ALPHA8 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_RGB8 or gl_int == _GL_SRGB8 or (gl_int == _GL_RGB and gl_type == _GL_UNSIGNED_BYTE) then
+			hdr.pixel_format = it.FMT_RGB8
+			hdr.is_block = 0
+			hdr.unit_bytes = 3
+			hdr.bit_depth = 8
+			hdr.channels = 3
+			hdr.img_flags = 0
+			if gl_int == _GL_SRGB8 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_R8 or (gl_int == _GL_RED and gl_type == _GL_UNSIGNED_BYTE) then
+			hdr.pixel_format = it.FMT_GRAY8
+			hdr.is_block = 0
+			hdr.unit_bytes = 1
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif gl_int == _GL_RGBA16 then
+			hdr.pixel_format = it.FMT_RGBA16
+			hdr.is_block = 0
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			return it.OK
+		elseif gl_int == _GL_RGBA16F then
+			hdr.pixel_format = it.FMT_RGBA16F
+			hdr.is_block = 0
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif gl_int == _GL_RGBA32F then
+			hdr.pixel_format = it.FMT_RGBA32F
+			hdr.is_block = 0
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 32
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RGB_S3TC_DXT1 or gl_int == _GL_COMPRESSED_RGBA_S3TC_DXT1 or gl_int == _GL_COMPRESSED_SRGB_S3TC_DXT1 or gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1 then
+			hdr.pixel_format = it.FMT_BC1
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 8
+			if gl_int == _GL_COMPRESSED_RGB_S3TC_DXT1 or gl_int == _GL_COMPRESSED_SRGB_S3TC_DXT1 then
+				hdr.channels = 3
+				hdr.img_flags = 0
+			else
+				hdr.channels = 4
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			end
+			if gl_int == _GL_COMPRESSED_SRGB_S3TC_DXT1 or gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RGBA_S3TC_DXT3 or gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3 then
+			hdr.pixel_format = it.FMT_BC2
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RGBA_S3TC_DXT5 or gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5 then
+			hdr.pixel_format = it.FMT_BC3
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if gl_int == _GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5 then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RED_RGTC1 then
+			hdr.pixel_format = it.FMT_BC4
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RG_RGTC2 then
+			hdr.pixel_format = it.FMT_BC5
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 2
+			hdr.img_flags = 0
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RGBA_BPTC_UNORM or gl_int == _GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM then
+			hdr.pixel_format = it.FMT_BC7
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if gl_int == _GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif gl_int == _GL_COMPRESSED_RGBA_ASTC_4X4 or gl_int == _GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4X4 then
+			_set_astc_hdr(hdr, it.FMT_ASTC_4X4, 4, 4, gl_int == _GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4X4)
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _fill_vk_format(vk: u32, hdr: *_KtxHeader): i32
+		hdr.color_space = it.CS_LINEAR as u16
+		hdr.transfer = it.TRANSFER_LINEAR as u16
+		hdr.block_w = 1
+		hdr.block_h = 1
+
+		if vk == _VK_R8_UNORM then
+			hdr.pixel_format = it.FMT_GRAY8
+			hdr.is_block = 0
+			hdr.unit_bytes = 1
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif vk == _VK_R8G8B8_UNORM or vk == _VK_R8G8B8_SRGB then
+			hdr.pixel_format = it.FMT_RGB8
+			hdr.is_block = 0
+			hdr.unit_bytes = 3
+			hdr.bit_depth = 8
+			hdr.channels = 3
+			hdr.img_flags = 0
+			if vk == _VK_R8G8B8_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_R8G8B8A8_UNORM or vk == _VK_R8G8B8A8_SRGB then
+			hdr.pixel_format = it.FMT_RGBA8
+			hdr.is_block = 0
+			hdr.unit_bytes = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if vk == _VK_R8G8B8A8_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_B8G8R8A8_UNORM or vk == _VK_B8G8R8A8_SRGB then
+			hdr.pixel_format = it.FMT_BGRA8
+			hdr.is_block = 0
+			hdr.unit_bytes = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if vk == _VK_B8G8R8A8_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_R16G16B16A16_UNORM then
+			hdr.pixel_format = it.FMT_RGBA16
+			hdr.is_block = 0
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			return it.OK
+		elseif vk == _VK_R16G16B16A16_SFLOAT then
+			hdr.pixel_format = it.FMT_RGBA16F
+			hdr.is_block = 0
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif vk == _VK_R32G32B32A32_SFLOAT then
+			hdr.pixel_format = it.FMT_RGBA32F
+			hdr.is_block = 0
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 32
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif vk >= _VK_BC1_RGB_UNORM and vk <= _VK_BC1_RGBA_SRGB then
+			hdr.pixel_format = it.FMT_BC1
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 8
+			if vk == _VK_BC1_RGB_UNORM or vk == _VK_BC1_RGB_SRGB then
+				hdr.channels = 3
+				hdr.img_flags = 0
+			else
+				hdr.channels = 4
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			end
+			if vk == _VK_BC1_RGB_SRGB or vk == _VK_BC1_RGBA_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_BC2_UNORM or vk == _VK_BC2_SRGB then
+			hdr.pixel_format = it.FMT_BC2
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if vk == _VK_BC2_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_BC3_UNORM or vk == _VK_BC3_SRGB then
+			hdr.pixel_format = it.FMT_BC3
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if vk == _VK_BC3_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk == _VK_BC4_UNORM then
+			hdr.pixel_format = it.FMT_BC4
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 8
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif vk == _VK_BC5_UNORM then
+			hdr.pixel_format = it.FMT_BC5
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 2
+			hdr.img_flags = 0
+			return it.OK
+		elseif vk == _VK_BC6H_UFLOAT or vk == _VK_BC6H_SFLOAT then
+			if vk == _VK_BC6H_UFLOAT then
+				hdr.pixel_format = it.FMT_BC6H_UF16
+			else
+				hdr.pixel_format = it.FMT_BC6H_SF16
+			end
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 16
+			hdr.channels = 3
+			hdr.img_flags = it.IMG_FLAG_HDR as u8
+			return it.OK
+		elseif vk == _VK_BC7_UNORM or vk == _VK_BC7_SRGB then
+			hdr.pixel_format = it.FMT_BC7
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.unit_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if vk == _VK_BC7_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif vk >= _VK_ETC2_R8G8B8_UNORM and vk <= _VK_EAC_R11G11_SNORM then
+			hdr.is_block = 1
+			hdr.block_w = 4
+			hdr.block_h = 4
+			hdr.bit_depth = 8
+			if vk == _VK_ETC2_R8G8B8_UNORM or vk == _VK_ETC2_R8G8B8_SRGB then
+				hdr.pixel_format = it.FMT_ETC2_RGB
+				hdr.unit_bytes = 8
+				hdr.channels = 3
+				hdr.img_flags = 0
+				if vk == _VK_ETC2_R8G8B8_SRGB then
+					hdr.color_space = it.CS_SRGB as u16
+					hdr.transfer = it.TRANSFER_SRGB as u16
+				end
+			elseif vk == _VK_ETC2_R8G8B8A1_UNORM or vk == _VK_ETC2_R8G8B8A1_SRGB then
+				hdr.pixel_format = it.FMT_ETC2_RGBA1
+				hdr.unit_bytes = 8
+				hdr.channels = 4
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+				if vk == _VK_ETC2_R8G8B8A1_SRGB then
+					hdr.color_space = it.CS_SRGB as u16
+					hdr.transfer = it.TRANSFER_SRGB as u16
+				end
+			elseif vk == _VK_ETC2_R8G8B8A8_UNORM or vk == _VK_ETC2_R8G8B8A8_SRGB then
+				hdr.pixel_format = it.FMT_ETC2_RGBA8
+				hdr.unit_bytes = 16
+				hdr.channels = 4
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+				if vk == _VK_ETC2_R8G8B8A8_SRGB then
+					hdr.color_space = it.CS_SRGB as u16
+					hdr.transfer = it.TRANSFER_SRGB as u16
+				end
+			elseif vk == _VK_EAC_R11_UNORM or vk == _VK_EAC_R11_SNORM then
+				hdr.pixel_format = it.FMT_EAC_R11
+				hdr.unit_bytes = 8
+				hdr.channels = 1
+				hdr.color_space = it.CS_GRAY as u16
+				hdr.img_flags = 0
+			else
+				hdr.pixel_format = it.FMT_EAC_RG11
+				hdr.unit_bytes = 16
+				hdr.channels = 2
+				hdr.img_flags = 0
+			end
+			return it.OK
+		elseif vk >= _VK_ASTC_4X4_UNORM and vk <= _VK_ASTC_12X12_SRGB then
+			local idx: u32 = (vk - _VK_ASTC_4X4_UNORM) >> 1
+			local is_srgb: bool = ((vk - _VK_ASTC_4X4_UNORM) & 1) ~= 0
+			local fmt: u32 = it.FMT_ASTC_4X4 + idx
+			if idx == 0 then
+				_set_astc_hdr(hdr, fmt, 4, 4, is_srgb)
+			elseif idx == 1 then
+				_set_astc_hdr(hdr, fmt, 5, 4, is_srgb)
+			elseif idx == 2 then
+				_set_astc_hdr(hdr, fmt, 5, 5, is_srgb)
+			elseif idx == 3 then
+				_set_astc_hdr(hdr, fmt, 6, 5, is_srgb)
+			elseif idx == 4 then
+				_set_astc_hdr(hdr, fmt, 6, 6, is_srgb)
+			elseif idx == 5 then
+				_set_astc_hdr(hdr, fmt, 8, 5, is_srgb)
+			elseif idx == 6 then
+				_set_astc_hdr(hdr, fmt, 8, 6, is_srgb)
+			elseif idx == 7 then
+				_set_astc_hdr(hdr, fmt, 8, 8, is_srgb)
+			elseif idx == 8 then
+				_set_astc_hdr(hdr, fmt, 10, 5, is_srgb)
+			elseif idx == 9 then
+				_set_astc_hdr(hdr, fmt, 10, 6, is_srgb)
+			elseif idx == 10 then
+				_set_astc_hdr(hdr, fmt, 10, 8, is_srgb)
+			elseif idx == 11 then
+				_set_astc_hdr(hdr, fmt, 10, 10, is_srgb)
+			elseif idx == 12 then
+				_set_astc_hdr(hdr, fmt, 12, 10, is_srgb)
+			else
+				_set_astc_hdr(hdr, fmt, 12, 12, is_srgb)
+			end
+			return it.OK
+		end
+
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _calc_mip_slice_bytes(hdr: *const _KtxHeader, mip: u32, out_w: *u32, out_h: *u32, out_d: *u32, out_bytes: *u64): i32
+		local mw: u32 = _max_u32(1, hdr.width >> mip)
+		local mh: u32 = _max_u32(1, hdr.height >> mip)
+		local md: u32 = 1
+		if hdr.depth > 1 then
+			md = _max_u32(1, hdr.depth >> mip)
+		end
+
+		local row_bytes: u64 = 0
+		local rows: u64 = 0
+		local ub: u64 = hdr.unit_bytes as u64
+		if hdr.is_block ~= 0 then
+			local bw: u64 = hdr.block_w as u64
+			local bh: u64 = hdr.block_h as u64
+			local nbx: u64 = ((mw as u64) + bw - 1) / bw
+			local nby: u64 = ((mh as u64) + bh - 1) / bh
+			if nbx > 0xFFFFFFFFFFFFFFFF / ub then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = nbx * ub
+			rows = nby
+		else
+			if (mw as u64) > 0xFFFFFFFFFFFFFFFF / ub then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = (mw as u64) * ub
+			if hdr.version == 1 then
+				if row_bytes > 0xFFFFFFFFFFFFFFFF - 3 then
+					return it.ERR_OVERFLOW
+				end
+				row_bytes = (row_bytes + 3) & (0xFFFFFFFFFFFFFFFC as u64)
+			end
+			rows = mh as u64
+		end
+
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / rows then
+			return it.ERR_OVERFLOW
+		end
+		local plane_bytes: u64 = row_bytes * rows
+		if plane_bytes > 0xFFFFFFFFFFFFFFFF / (md as u64) then
+			return it.ERR_OVERFLOW
+		end
+		out_w.* = mw
+		out_h.* = mh
+		out_d.* = md
+		out_bytes.* = plane_bytes * (md as u64)
+		return it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_KtxHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		local ver: u32 = _detect_version(src, src_len)
+		if ver == 0 then
+			if src_len < 12 then
+				return it.ERR_EOF
+			end
+			return it.ERR_CORRUPT
+		end
+		_zero_bytes(hdr as *u8, sizeof(_KtxHeader) as u64)
+		hdr.version = ver
+
+		if ver == 1 then
+			if src_len < _KTX1_HEADER_SIZE then
+				return it.ERR_EOF
+			end
+			local endian: u32 = _rd_u32_le(src, 12)
+			if endian == _KTX1_ENDIAN_BE then
+				return it.ERR_UNSUPPORTED
+			elseif endian ~= _KTX1_ENDIAN_LE then
+				return it.ERR_CORRUPT
+			end
+			local gl_type: u32 = _rd_u32_le(src, 16)
+			local gl_fmt: u32 = _rd_u32_le(src, 24)
+			local gl_int: u32 = _rd_u32_le(src, 28)
+			local pw: u32 = _rd_u32_le(src, 36)
+			local ph: u32 = _rd_u32_le(src, 40)
+			local pd: u32 = _rd_u32_le(src, 44)
+			local raw_arr: u32 = _rd_u32_le(src, 48)
+			local faces: u32 = _rd_u32_le(src, 52)
+			local mips: u32 = _rd_u32_le(src, 56)
+			local kvd_bytes: u32 = _rd_u32_le(src, 60)
+
+			if pw == 0 then
+				return it.ERR_CORRUPT
+			end
+			if faces ~= 1 and faces ~= 6 then
+				return it.ERR_CORRUPT
+			end
+			if faces == 6 and (ph ~= pw or pd ~= 0) then
+				return it.ERR_CORRUPT
+			end
+			if ph == 0 then
+				ph = 1
+			end
+			if pd == 0 then
+				pd = 1
+			end
+			if mips == 0 then
+				mips = 1
+			end
+			if mips > 32 then
+				return it.ERR_CORRUPT
+			end
+			local layers: u32 = raw_arr
+			if layers == 0 then
+				layers = 1
+			end
+			if layers > 0xFFFFFFFF / faces then
+				return it.ERR_OVERFLOW
+			end
+			local data_off: u64 = _KTX1_HEADER_SIZE + (kvd_bytes as u64)
+			if data_off > src_len then
+				return it.ERR_EOF
+			end
+
+			local rc: i32 = _fill_gl_format(gl_int, gl_fmt, gl_type, hdr)
+			if rc ~= it.OK then
+				return rc
+			end
+
+			hdr.width = pw
+			hdr.height = ph
+			hdr.depth = pd
+			hdr.layers = layers
+			hdr.faces = faces
+			hdr.slices = layers * faces
+			hdr.mip_count = mips
+			hdr.supercompression = _KTX2_SUPER_NONE
+			hdr.ktx1_data_off = data_off
+			if raw_arr == 0 and faces == 6 then
+				hdr.is_non_array_cube = 1
+			end
+			if faces == 6 then
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_CUBEMAP as u8)
+			end
+			if pd > 1 then
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_VOLUME_3D as u8)
+			end
+			return it.OK
+		end
+
+		// KTX 2.0.4
+		if src_len < _KTX2_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		local vk_fmt: u32 = _rd_u32_le(src, 12)
+		local type_sz: u32 = _rd_u32_le(src, 16)
+		local pw: u32 = _rd_u32_le(src, 20)
+		local ph: u32 = _rd_u32_le(src, 24)
+		local pd: u32 = _rd_u32_le(src, 28)
+		local raw_layers: u32 = _rd_u32_le(src, 32)
+		local faces: u32 = _rd_u32_le(src, 36)
+		local mips: u32 = _rd_u32_le(src, 40)
+		local super: u32 = _rd_u32_le(src, 44)
+		local dfd_off: u64 = _rd_u32_le(src, 48) as u64
+		local dfd_len: u64 = _rd_u32_le(src, 52) as u64
+		local kvd_off: u64 = _rd_u32_le(src, 56) as u64
+		local kvd_len: u64 = _rd_u32_le(src, 60) as u64
+		local sgd_off: u64 = _rd_u64_le(src, 64)
+		local sgd_len: u64 = _rd_u64_le(src, 72)
+
+		if type_sz == 0 or pw == 0 then
+			return it.ERR_CORRUPT
+		end
+		if faces ~= 1 and faces ~= 6 then
+			return it.ERR_CORRUPT
+		end
+		if faces == 6 and (ph ~= pw or pd ~= 0) then
+			return it.ERR_CORRUPT
+		end
+		if ph == 0 then
+			ph = 1
+		end
+		if pd == 0 then
+			pd = 1
+		end
+		if mips == 0 then
+			mips = 1
+		end
+		if mips > 32 then
+			return it.ERR_CORRUPT
+		end
+		if super ~= _KTX2_SUPER_NONE and super ~= _KTX2_SUPER_ZSTD and super ~= _KTX2_SUPER_ZLIB then
+			return it.ERR_UNSUPPORTED
+		end
+		local layers: u32 = raw_layers
+		if layers == 0 then
+			layers = 1
+		end
+		if layers > 0xFFFFFFFF / faces then
+			return it.ERR_OVERFLOW
+		end
+
+		local lvl_idx_end: u64 = _KTX2_HEADER_SIZE + (mips as u64) * _KTX2_LEVEL_ENTRY_SIZE
+		if lvl_idx_end > src_len then
+			return it.ERR_EOF
+		end
+
+		// DFD bounds check (KTX 2.0 requires a non-empty DFD)
+		if dfd_len < 4 or dfd_off < lvl_idx_end then
+			return it.ERR_CORRUPT
+		end
+		if dfd_off > src_len or dfd_len > src_len - dfd_off then
+			return it.ERR_EOF
+		end
+		if (_rd_u32_le(src, dfd_off) as u64) ~= dfd_len then
+			return it.ERR_CORRUPT
+		end
+
+		// KVD & SGD bounds checks
+		if kvd_len ~= 0 then
+			if kvd_off < lvl_idx_end then
+				return it.ERR_CORRUPT
+			end
+			if kvd_off > src_len or kvd_len > src_len - kvd_off then
+				return it.ERR_EOF
+			end
+		elseif kvd_off ~= 0 then
+			return it.ERR_CORRUPT
+		end
+		// None, Zstd, and Zlib supercompression schemes must not have SGD
+		if sgd_len ~= 0 or sgd_off ~= 0 then
+			return it.ERR_CORRUPT
+		end
+
+		local rc: i32 = _fill_vk_format(vk_fmt, hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		hdr.width = pw
+		hdr.height = ph
+		hdr.depth = pd
+		hdr.layers = layers
+		hdr.faces = faces
+		hdr.slices = layers * faces
+		hdr.mip_count = mips
+		hdr.supercompression = super
+		if faces == 6 then
+			hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_CUBEMAP as u8)
+		end
+		if pd > 1 then
+			hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_VOLUME_3D as u8)
+		end
+		return it.OK
+	end
+
+	function _locate_level(
+		src: *const u8,
+		src_len: u64,
+		hdr: *const _KtxHeader,
+		want_mip: u32,
+		out_lvl: *KtxLevelDesc
+	): i32
+		if want_mip >= hdr.mip_count then
+			return it.ERR_NOT_FOUND
+		end
+
+		if hdr.version == 1 then
+			local off: u64 = hdr.ktx1_data_off
+			local m: u32 = 0
+			while m < hdr.mip_count do
+				if off > src_len or src_len - off < 4 then
+					return it.ERR_EOF
+				end
+				local img_sz: u64 = _rd_u32_le(src, off) as u64
+				off = off + 4
+
+				local mw: u32 = 0
+				local mh: u32 = 0
+				local md: u32 = 0
+				local slice_bytes: u64 = 0
+				local rc: i32 = _calc_mip_slice_bytes(hdr, m, &mw, &mh, &md, &slice_bytes)
+				if rc ~= it.OK then
+					return rc
+				end
+
+				local level_total: u64 = 0
+				if hdr.is_non_array_cube ~= 0 then
+					if img_sz < slice_bytes then
+						return it.ERR_CORRUPT
+					end
+					local face_pad: u64 = (4 - (img_sz & 3)) & 3
+					if img_sz > 0xFFFFFFFFFFFFFFFF - face_pad then
+						return it.ERR_OVERFLOW
+					end
+					local face_stride: u64 = img_sz + face_pad
+					if face_stride > 0xFFFFFFFFFFFFFFFF / 6 then
+						return it.ERR_OVERFLOW
+					end
+					level_total = face_stride * 6
+				else
+					local expected_all: u64 = slice_bytes
+					if hdr.slices > 1 then
+						if slice_bytes > 0xFFFFFFFFFFFFFFFF / (hdr.slices as u64) then
+							return it.ERR_OVERFLOW
+						end
+						expected_all = slice_bytes * (hdr.slices as u64)
+					end
+					if img_sz < expected_all then
+						return it.ERR_CORRUPT
+					end
+					local mip_pad: u64 = (4 - (img_sz & 3)) & 3
+					if img_sz > 0xFFFFFFFFFFFFFFFF - mip_pad then
+						return it.ERR_OVERFLOW
+					end
+					level_total = img_sz + mip_pad
+				end
+
+				if off > src_len or level_total > src_len - off then
+					return it.ERR_EOF
+				end
+
+				if m == want_mip and out_lvl ~= nil then
+					out_lvl.byte_offset = off
+					out_lvl.byte_length = img_sz
+					out_lvl.uncompressed_length = img_sz
+					out_lvl.width = mw
+					out_lvl.height = mh
+					out_lvl.depth = md
+					out_lvl.supercompression = _KTX2_SUPER_NONE
+					out_lvl.pixel_format = hdr.pixel_format
+				end
+
+				off = off + level_total
+				m = m + 1
+			end
+			return it.OK
+		end
+
+		// KTX 2.0.4: validate all level index entries and populate want_mip
+		local lvl_idx_end: u64 = _KTX2_HEADER_SIZE + (hdr.mip_count as u64) * _KTX2_LEVEL_ENTRY_SIZE
+		local m: u32 = 0
+		while m < hdr.mip_count do
+			local eoff: u64 = _KTX2_HEADER_SIZE + (m as u64) * _KTX2_LEVEL_ENTRY_SIZE
+			local boff: u64 = _rd_u64_le(src, eoff)
+			local blen: u64 = _rd_u64_le(src, eoff + 8)
+			local ulen: u64 = _rd_u64_le(src, eoff + 16)
+
+			local mw: u32 = 0
+			local mh: u32 = 0
+			local md: u32 = 0
+			local slice_bytes: u64 = 0
+			local rc: i32 = _calc_mip_slice_bytes(hdr, m, &mw, &mh, &md, &slice_bytes)
+			if rc ~= it.OK then
+				return rc
+			end
+			if slice_bytes > 0xFFFFFFFFFFFFFFFF / (hdr.slices as u64) then
+				return it.ERR_OVERFLOW
+			end
+			local expected_all: u64 = slice_bytes * (hdr.slices as u64)
+
+			if blen == 0 or ulen == 0 or boff < lvl_idx_end then
+				return it.ERR_CORRUPT
+			end
+			if boff > src_len or blen > src_len - boff then
+				return it.ERR_EOF
+			end
+			if hdr.supercompression == _KTX2_SUPER_NONE and blen ~= ulen then
+				return it.ERR_CORRUPT
+			end
+			if ulen ~= expected_all then
+				return it.ERR_CORRUPT
+			end
+
+			if m == want_mip and out_lvl ~= nil then
+				out_lvl.byte_offset = boff
+				out_lvl.byte_length = blen
+				out_lvl.uncompressed_length = ulen
+				out_lvl.width = mw
+				out_lvl.height = mh
+				out_lvl.depth = md
+				out_lvl.supercompression = hdr.supercompression
+				out_lvl.pixel_format = hdr.pixel_format
+			end
+
+			m = m + 1
+		end
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _KtxHeader, mip0: *const KtxLevelDesc, info: *it.ImageInfo): i32
+		local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		local rgba8_bytes: u64 = pixels * 4
+
+		local native_bpp: u64 = 4
+		if hdr.pixel_format == it.FMT_RGBA16 or hdr.pixel_format == it.FMT_RGBA16F then
+			native_bpp = 8
+		elseif hdr.pixel_format == it.FMT_RGBA32F then
+			native_bpp = 16
+		end
+		if pixels > 0xFFFFFFFFFFFFFFFF / native_bpp then
+			return it.ERR_OVERFLOW
+		end
+		local native_bytes: u64 = pixels * native_bpp
+		local dec_bytes: u64 = _max_u64(mip0.uncompressed_length, _max_u64(rgba8_bytes, native_bytes))
+
+		local scratch_need: u64 = 0
+		if hdr.supercompression == _KTX2_SUPER_ZSTD then
+			local base_sz: u64 = zstd.ZSTD_DECOMPRESS_SCRATCH_SZ as u64
+			if mip0.uncompressed_length > 0xFFFFFFFFFFFFFFFF - base_sz then
+				return it.ERR_OVERFLOW
+			end
+			scratch_need = base_sz + mip0.uncompressed_length
+		elseif hdr.supercompression == _KTX2_SUPER_ZLIB then
+			local base_sz: u64 = deflate.DEFLATE_SCRATCH_BYTES as u64
+			if mip0.uncompressed_length > 0xFFFFFFFFFFFFFFFF - base_sz then
+				return it.ERR_OVERFLOW
+			end
+			scratch_need = base_sz + mip0.uncompressed_length
+		end
+
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		if (hdr.img_flags & (it.IMG_FLAG_VOLUME_3D as u8)) ~= 0 then
+			info.depth_or_layers = hdr.depth
+		else
+			info.depth_or_layers = hdr.slices
+		end
+		info.mip_count = hdr.mip_count
+		info.frame_count = hdr.slices
+		info.loop_count = 0
+		if hdr.version == 1 then
+			info.codec = it.CODEC_KTX
+		else
+			info.codec = it.CODEC_KTX2
+		end
+		info.pixel_format = hdr.pixel_format
+		info.color_space = hdr.color_space
+		info.transfer = hdr.transfer
+		info.bit_depth = hdr.bit_depth
+		info.channels = hdr.channels
+		info.orientation = it.ORIENT_NORMAL as u8
+		info.flags = hdr.img_flags
+		info.scratch_needed = scratch_need
+		info.decoded_bytes = dec_bytes
+		return it.OK
+	end
+
+	function _to_tex_fmt(pixel_fmt: u32): u16
+		if pixel_fmt == it.FMT_BC1 then
+			return tex.TEX_FMT_BC1 as u16
+		elseif pixel_fmt == it.FMT_BC3 then
+			return tex.TEX_FMT_BC3 as u16
+		elseif pixel_fmt == it.FMT_BC4 then
+			return tex.TEX_FMT_BC4 as u16
+		elseif pixel_fmt == it.FMT_BC5 then
+			return tex.TEX_FMT_BC5 as u16
+		elseif pixel_fmt == it.FMT_BC7 then
+			return tex.TEX_FMT_BC7 as u16
+		elseif pixel_fmt == it.FMT_ASTC_4X4 then
+			return tex.TEX_FMT_ASTC_4X4 as u16
+		end
+		return 0
+	end
+
+	function _decode_uncomp_to_rgba8(
+		pixel_fmt: u32,
+		src: *const u8,
+		width: u32,
+		height: u32,
+		src_row_stride: u64,
+		dst: *u8
+	): i32
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local dst_row_stride: u64 = w64 * 4
+		if pixel_fmt == it.FMT_BGRA8 then
+			local y: u64 = 0
+			while y < h64 do
+				local srow: *const u8 = _ptr_const_add(src, y * src_row_stride)
+				local drow: *u8 = _ptr_mut_add(dst, y * dst_row_stride)
+				local x: u64 = 0
+				while x < w64 do
+					local off: u64 = x * 4
+					_wr_u8(drow, off, _rd_u8(srow, off + 2))
+					_wr_u8(drow, off + 1, _rd_u8(srow, off + 1))
+					_wr_u8(drow, off + 2, _rd_u8(srow, off))
+					_wr_u8(drow, off + 3, _rd_u8(srow, off + 3))
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK
+		elseif pixel_fmt == it.FMT_RGB8 then
+			local y: u64 = 0
+			while y < h64 do
+				local srow: *const u8 = _ptr_const_add(src, y * src_row_stride)
+				local drow: *u8 = _ptr_mut_add(dst, y * dst_row_stride)
+				local x: u64 = 0
+				while x < w64 do
+					local soff: u64 = x * 3
+					local doff: u64 = x * 4
+					_wr_u8(drow, doff, _rd_u8(srow, soff))
+					_wr_u8(drow, doff + 1, _rd_u8(srow, soff + 1))
+					_wr_u8(drow, doff + 2, _rd_u8(srow, soff + 2))
+					_wr_u8(drow, doff + 3, 255)
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK
+		elseif pixel_fmt == it.FMT_GRAY8 then
+			local y: u64 = 0
+			while y < h64 do
+				local srow: *const u8 = _ptr_const_add(src, y * src_row_stride)
+				local drow: *u8 = _ptr_mut_add(dst, y * dst_row_stride)
+				local x: u64 = 0
+				while x < w64 do
+					local g: u8 = _rd_u8(srow, x)
+					local off: u64 = x * 4
+					_wr_u8(drow, off, g)
+					_wr_u8(drow, off + 1, g)
+					_wr_u8(drow, off + 2, g)
+					_wr_u8(drow, off + 3, 255)
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK
+		elseif pixel_fmt == it.FMT_RGBA16 then
+			local y: u64 = 0
+			while y < h64 do
+				local srow: *const u8 = _ptr_const_add(src, y * src_row_stride)
+				local drow: *u8 = _ptr_mut_add(dst, y * dst_row_stride)
+				local x: u64 = 0
+				while x < w64 do
+					local soff: u64 = x * 8
+					local doff: u64 = x * 4
+					_wr_u8(drow, doff, _rd_u8(srow, soff + 1))
+					_wr_u8(drow, doff + 1, _rd_u8(srow, soff + 3))
+					_wr_u8(drow, doff + 2, _rd_u8(srow, soff + 5))
+					_wr_u8(drow, doff + 3, _rd_u8(srow, soff + 7))
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _encode_fmt_info(
+		fmt: u32,
+		color_space: u16,
+		out_vk: *u32,
+		out_type_sz: *u32,
+		out_is_block: *u32,
+		out_unit_bytes: *u32
+	): i32
+		local is_srgb: bool = (color_space as u32) == it.CS_SRGB
+		if fmt == it.FMT_RGBA8 then
+			if is_srgb then
+				out_vk.* = _VK_R8G8B8A8_SRGB
+			else
+				out_vk.* = _VK_R8G8B8A8_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 0
+			out_unit_bytes.* = 4
+			return it.OK
+		elseif fmt == it.FMT_BGRA8 then
+			if is_srgb then
+				out_vk.* = _VK_B8G8R8A8_SRGB
+			else
+				out_vk.* = _VK_B8G8R8A8_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 0
+			out_unit_bytes.* = 4
+			return it.OK
+		elseif fmt == it.FMT_RGB8 then
+			if is_srgb then
+				out_vk.* = _VK_R8G8B8_SRGB
+			else
+				out_vk.* = _VK_R8G8B8_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 0
+			out_unit_bytes.* = 3
+			return it.OK
+		elseif fmt == it.FMT_GRAY8 then
+			out_vk.* = _VK_R8_UNORM
+			out_type_sz.* = 1
+			out_is_block.* = 0
+			out_unit_bytes.* = 1
+			return it.OK
+		elseif fmt == it.FMT_RGBA16 then
+			out_vk.* = _VK_R16G16B16A16_UNORM
+			out_type_sz.* = 2
+			out_is_block.* = 0
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_RGBA16F then
+			out_vk.* = _VK_R16G16B16A16_SFLOAT
+			out_type_sz.* = 2
+			out_is_block.* = 0
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_RGBA32F then
+			out_vk.* = _VK_R32G32B32A32_SFLOAT
+			out_type_sz.* = 4
+			out_is_block.* = 0
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC1 then
+			if is_srgb then
+				out_vk.* = _VK_BC1_RGBA_SRGB
+			else
+				out_vk.* = _VK_BC1_RGBA_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_BC3 then
+			if is_srgb then
+				out_vk.* = _VK_BC3_SRGB
+			else
+				out_vk.* = _VK_BC3_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC4 then
+			out_vk.* = _VK_BC4_UNORM
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_BC5 then
+			out_vk.* = _VK_BC5_UNORM
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC7 then
+			if is_srgb then
+				out_vk.* = _VK_BC7_SRGB
+			else
+				out_vk.* = _VK_BC7_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_ASTC_4X4 then
+			if is_srgb then
+				out_vk.* = _VK_ASTC_4X4_SRGB
+			else
+				out_vk.* = _VK_ASTC_4X4_UNORM
+			end
+			out_type_sz.* = 1
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _wr_dfd_sample(
+		dst: *u8,
+		off: u64,
+		word0: u32,
+		lower: u32,
+		upper: u32
+	)
+		_wr_u32_le(dst, off, word0)
+		_wr_u32_le(dst, off + 4, 0)
+		_wr_u32_le(dst, off + 8, lower)
+		_wr_u32_le(dst, off + 12, upper)
+	end
+
+	function _write_dfd(dst: *u8, fmt: u32, color_space: u16, unit_bytes: u32, is_block: u32): u64
+		local num_samples: u64 = 1
+		local model: u8 = _DFD_MODEL_RGBSDA
+		if is_block ~= 0 then
+			num_samples = 1
+			if fmt == it.FMT_BC1 then
+				model = _DFD_MODEL_BC1A
+			elseif fmt == it.FMT_BC3 then
+				model = _DFD_MODEL_BC3
+			elseif fmt == it.FMT_BC4 then
+				model = _DFD_MODEL_BC4
+			elseif fmt == it.FMT_BC5 then
+				model = _DFD_MODEL_BC5
+			elseif fmt == it.FMT_BC7 then
+				model = _DFD_MODEL_BC7
+			else
+				model = _DFD_MODEL_ASTC
+			end
+		elseif fmt == it.FMT_GRAY8 then
+			num_samples = 1
+		elseif fmt == it.FMT_RGB8 then
+			num_samples = 3
+		else
+			num_samples = 4
+		end
+
+		local block_sz: u64 = 24 + num_samples * 16
+		local total_sz: u64 = 4 + block_sz
+		_zero_bytes(dst, total_sz)
+
+		_wr_u32_le(dst, 0, total_sz as u32)
+		_wr_u32_le(dst, 4, 0)
+		_wr_u16_le(dst, 8, 2)
+		_wr_u16_le(dst, 10, block_sz as u16)
+		_wr_u8(dst, 12, model)
+		_wr_u8(dst, 13, _DFD_PRIMARIES_BT709)
+		if (color_space as u32) == it.CS_SRGB and fmt ~= it.FMT_GRAY8 and fmt ~= it.FMT_RGBA16 and fmt ~= it.FMT_RGBA16F and fmt ~= it.FMT_RGBA32F and fmt ~= it.FMT_BC4 and fmt ~= it.FMT_BC5 then
+			_wr_u8(dst, 14, _DFD_TRANSFER_SRGB)
+		else
+			_wr_u8(dst, 14, _DFD_TRANSFER_LINEAR)
+		end
+		_wr_u8(dst, 15, 0)
+		if is_block ~= 0 then
+			_wr_u8(dst, 16, 3)
+			_wr_u8(dst, 17, 3)
+		else
+			_wr_u8(dst, 16, 0)
+			_wr_u8(dst, 17, 0)
+		end
+		_wr_u8(dst, 18, 0)
+		_wr_u8(dst, 19, 0)
+		_wr_u8(dst, 20, unit_bytes as u8)
+
+		local sbase: u64 = 28
+		if is_block ~= 0 then
+			local blen: u32 = (unit_bytes * 8) - 1
+			_wr_dfd_sample(dst, sbase, blen << 16, 0, 0xFFFFFFFF)
+		elseif fmt == it.FMT_GRAY8 then
+			_wr_dfd_sample(dst, sbase, 0x00070000, 0, 0xFF)
+		elseif fmt == it.FMT_RGB8 then
+			_wr_dfd_sample(dst, sbase, 0x00070000, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 16, 0x01070008, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 32, 0x02070010, 0, 0xFF)
+		elseif fmt == it.FMT_RGBA8 then
+			_wr_dfd_sample(dst, sbase, 0x00070000, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 16, 0x01070008, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 32, 0x02070010, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 48, 0x0F070018, 0, 0xFF)
+		elseif fmt == it.FMT_BGRA8 then
+			_wr_dfd_sample(dst, sbase, 0x02070000, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 16, 0x01070008, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 32, 0x00070010, 0, 0xFF)
+			_wr_dfd_sample(dst, sbase + 48, 0x0F070018, 0, 0xFF)
+		elseif fmt == it.FMT_RGBA16 then
+			_wr_dfd_sample(dst, sbase, 0x000F0000, 0, 0xFFFF)
+			_wr_dfd_sample(dst, sbase + 16, 0x010F0010, 0, 0xFFFF)
+			_wr_dfd_sample(dst, sbase + 32, 0x020F0020, 0, 0xFFFF)
+			_wr_dfd_sample(dst, sbase + 48, 0x0F0F0030, 0, 0xFFFF)
+		elseif fmt == it.FMT_RGBA16F then
+			// FLOAT (0x80) | SIGNED (0x40) | channel
+			_wr_dfd_sample(dst, sbase, 0xC00F0000, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 16, 0xC10F0010, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 32, 0xC20F0020, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 48, 0xCF0F0030, 0xBF800000, 0x3F800000)
+		else
+			// FMT_RGBA32F
+			_wr_dfd_sample(dst, sbase, 0xC01F0000, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 16, 0xC11F0020, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 32, 0xC21F0040, 0xBF800000, 0x3F800000)
+			_wr_dfd_sample(dst, sbase + 48, 0xCF1F0060, 0xBF800000, 0x3F800000)
+		end
+
+		return total_sz
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		local ver: u32 = _detect_version(src, src_len as u64)
+		if ver == 1 then
+			return (src_len as u64) >= _KTX1_HEADER_SIZE
+		elseif ver == 2 then
+			return (src_len as u64) >= _KTX2_HEADER_SIZE
+		end
+		return false
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _KtxHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local mip0: KtxLevelDesc
+		rc = _locate_level(src, src_len as u64, &hdr, 0, &mip0)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, &mip0, out_info)
+	end
+
+	export function get_level(src: *const u8, src_len: usize, mip_level: u32, out_lvl: *KtxLevelDesc): i32
+		if src == nil or out_lvl == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _KtxHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _locate_level(src, src_len as u64, &hdr, mip_level, out_lvl)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _KtxHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if desc.frame_index >= hdr.slices or desc.mip_level >= hdr.mip_count then
+			return it.ERR_NOT_FOUND
+		end
+
+		local lvl: KtxLevelDesc
+		rc = _locate_level(desc.src, desc.src_len as u64, &hdr, desc.mip_level, &lvl)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		if desc.info_out ~= nil then
+			local mip0: KtxLevelDesc
+			if desc.mip_level == 0 then
+				mip0 = lvl
+			else
+				rc = _locate_level(desc.src, desc.src_len as u64, &hdr, 0, &mip0)
+				if rc ~= it.OK then
+					return rc
+				end
+			end
+			rc = _fill_image_info(&hdr, &mip0, desc.info_out)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		local raw_ptr: *const u8 = _ptr_const_add(desc.src, lvl.byte_offset)
+		local raw_len: u64 = lvl.uncompressed_length
+
+		if lvl.supercompression == _KTX2_SUPER_ZSTD then
+			local zscratch: u64 = zstd.ZSTD_DECOMPRESS_SCRATCH_SZ as u64
+			if lvl.uncompressed_length > 0xFFFFFFFFFFFFFFFF - zscratch then
+				return it.ERR_OVERFLOW
+			end
+			local need_scratch: u64 = zscratch + lvl.uncompressed_length
+			if desc.scratch_ptr == nil or (desc.scratch_len as u64) < need_scratch then
+				return it.ERR_BUFFER
+			end
+			local decomp_buf: *u8 = _ptr_mut_add(desc.scratch_ptr, zscratch)
+			local out_len, zrc = zstd.decompress(
+				raw_ptr,
+				lvl.byte_length as usize,
+				decomp_buf,
+				lvl.uncompressed_length as usize,
+				desc.scratch_ptr
+			)
+			if zrc ~= zstd.ZSTD_OK or (out_len as u64) ~= lvl.uncompressed_length then
+				return it.ERR_CORRUPT
+			end
+			raw_ptr = decomp_buf as *const u8
+		elseif lvl.supercompression == _KTX2_SUPER_ZLIB then
+			local dscratch: u64 = deflate.DEFLATE_SCRATCH_BYTES as u64
+			if lvl.uncompressed_length > 0xFFFFFFFFFFFFFFFF - dscratch then
+				return it.ERR_OVERFLOW
+			end
+			local need_scratch: u64 = dscratch + lvl.uncompressed_length
+			if desc.scratch_ptr == nil or (desc.scratch_len as u64) < need_scratch then
+				return it.ERR_BUFFER
+			end
+			local decomp_buf: *u8 = _ptr_mut_add(desc.scratch_ptr, dscratch)
+			local out_len, ok = deflate.zlib_decompress(
+				raw_ptr,
+				lvl.byte_length as usize,
+				decomp_buf,
+				lvl.uncompressed_length as usize,
+				desc.scratch_ptr
+			)
+			if (not ok) or (out_len as u64) ~= lvl.uncompressed_length then
+				return it.ERR_CORRUPT
+			end
+			raw_ptr = decomp_buf as *const u8
+		end
+
+		local mw: u32 = 0
+		local mh: u32 = 0
+		local md: u32 = 0
+		local slice_bytes: u64 = 0
+		rc = _calc_mip_slice_bytes(&hdr, desc.mip_level, &mw, &mh, &md, &slice_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local slice_ptr: *const u8 = raw_ptr
+		if hdr.version == 1 and hdr.is_non_array_cube ~= 0 then
+			local face_pad: u64 = (4 - (lvl.byte_length & 3)) & 3
+			local face_stride: u64 = lvl.byte_length + face_pad
+			slice_ptr = _ptr_const_add(raw_ptr, (desc.frame_index as u64) * face_stride)
+		elseif desc.frame_index ~= 0 then
+			local soff: u64 = (desc.frame_index as u64) * slice_bytes
+			if soff > raw_len or slice_bytes > raw_len - soff then
+				return it.ERR_CORRUPT
+			end
+			slice_ptr = _ptr_const_add(raw_ptr, soff)
+		end
+
+		local dst_cap: u64 = desc.dst_capacity as u64
+		local keep_blocks: bool = ((desc.flags & it.DEC_FLAG_KEEP_BLOCKS) ~= 0) or ((hdr.is_block ~= 0) and (desc.desired_format == hdr.pixel_format))
+		local tfmt: u16 = _to_tex_fmt(hdr.pixel_format)
+		if (not keep_blocks) and (hdr.is_block ~= 0) and (desc.desired_format == 0) and (tfmt == 0) then
+			keep_blocks = true
+		end
+
+		if keep_blocks then
+			if dst_cap < slice_bytes then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, slice_ptr, slice_bytes)
+			return it.OK
+		end
+
+		if hdr.is_block ~= 0 then
+			local want_fmt: u32 = desc.desired_format
+			if want_fmt == 0 then
+				want_fmt = it.FMT_RGBA8
+			end
+			if want_fmt ~= it.FMT_RGBA8 or tfmt == 0 then
+				return it.ERR_UNSUPPORTED
+			end
+			local px_cnt: u64 = (mw as u64) * (mh as u64)
+			if px_cnt > 0xFFFFFFFFFFFFFFFF / 4 then
+				return it.ERR_OVERFLOW
+			end
+			if dst_cap < px_cnt * 4 then
+				return it.ERR_BUFFER
+			end
+			local req: tex_codec.TexBlockDecodeReq
+			req.blocks = slice_ptr
+			req.blocks_len = slice_bytes as usize
+			req.dst_rgba = desc.dst
+			req.dst_cap = desc.dst_capacity
+			req.width = mw
+			req.height = mh
+			req.fmt = tfmt
+			req._pad0 = 0
+			req._pad1 = 0
+			local drc: i64 = tex_codec.decode_blocks(&req)
+			if drc < 0 then
+				if drc == tex.ERR_NOSPC then
+					return it.ERR_BUFFER
+				end
+				return it.ERR_CORRUPT
+			end
+			return it.OK
+		end
+
+		// Uncompressed surface path
+		local want_uncomp: u32 = desc.desired_format
+		if want_uncomp == 0 then
+			if hdr.pixel_format == it.FMT_RGBA16 or hdr.pixel_format == it.FMT_RGBA16F or hdr.pixel_format == it.FMT_RGBA32F then
+				want_uncomp = hdr.pixel_format
+			else
+				want_uncomp = it.FMT_RGBA8
+			end
+		end
+
+		local tight_row: u64 = (mw as u64) * (hdr.unit_bytes as u64)
+		local src_row_stride: u64 = tight_row
+		if hdr.version == 1 then
+			src_row_stride = (tight_row + 3) & (0xFFFFFFFFFFFFFFFC as u64)
+		end
+
+		if want_uncomp == hdr.pixel_format then
+			local total_rows: u64 = (mh as u64) * (md as u64)
+			local tight_slice: u64 = tight_row * total_rows
+			if dst_cap < tight_slice then
+				return it.ERR_BUFFER
+			end
+			if src_row_stride == tight_row then
+				_copy_bytes(desc.dst, slice_ptr, tight_slice)
+			else
+				local y: u64 = 0
+				while y < total_rows do
+					_copy_bytes(_ptr_mut_add(desc.dst, y * tight_row), _ptr_const_add(slice_ptr, y * src_row_stride), tight_row)
+					y = y + 1
+				end
+			end
+			return it.OK
+		end
+
+		if want_uncomp == it.FMT_RGBA8 then
+			local px_cnt: u64 = (mw as u64) * (mh as u64)
+			if px_cnt > 0xFFFFFFFFFFFFFFFF / 4 then
+				return it.ERR_OVERFLOW
+			end
+			if dst_cap < px_cnt * 4 then
+				return it.ERR_BUFFER
+			end
+			return _decode_uncomp_to_rgba8(hdr.pixel_format, slice_ptr, mw, mh, src_row_stride, desc.dst)
+		end
+
+		return it.ERR_UNSUPPORTED
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local prod: u64 = (width as u64) * (height as u64)
+		if prod > (0xFFFFFFFFFFFFFFFF - _KTX2_ENC_OVERHEAD) / 16 then
+			return 0
+		end
+		local raw_max: u64 = prod * 16
+		if (flags & it.ENC_FLAG_RLE) ~= 0 then
+			local zbound: u64 = zstd.compress_bound(raw_max as usize) as u64
+			if zbound == 0 or zbound > 0xFFFFFFFFFFFFFFFF - _KTX2_ENC_OVERHEAD then
+				return 0
+			end
+			return (_KTX2_ENC_OVERHEAD + zbound) as usize
+		end
+		return (_KTX2_ENC_OVERHEAD + raw_max) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+
+		local vk_fmt: u32 = 0
+		local type_sz: u32 = 0
+		local is_block: u32 = 0
+		local unit_bytes: u32 = 0
+		local rc: i32 = _encode_fmt_info(fmt, desc.color_space, &vk_fmt, &type_sz, &is_block, &unit_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local row_bytes: u64 = 0
+		local row_count: u64 = 0
+		if is_block ~= 0 then
+			local bx: u64 = ((desc.width as u64) + 3) / 4
+			local by: u64 = ((desc.height as u64) + 3) / 4
+			if bx > 0xFFFFFFFFFFFFFFFF / (unit_bytes as u64) then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = bx * (unit_bytes as u64)
+			row_count = by
+		else
+			if (desc.width as u64) > 0xFFFFFFFFFFFFFFFF / (unit_bytes as u64) then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = (desc.width as u64) * (unit_bytes as u64)
+			row_count = desc.height as u64
+		end
+
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / row_count then
+			return it.ERR_OVERFLOW
+		end
+		local data_bytes: u64 = row_bytes * row_count
+
+		local src_stride: u64 = desc.stride_bytes as u64
+		if src_stride == 0 then
+			src_stride = row_bytes
+		elseif src_stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		// Compute header + level index + DFD + alignment padding
+		local dfd_off: u64 = _KTX2_HEADER_SIZE + _KTX2_LEVEL_ENTRY_SIZE
+		local dfd_len: u64 = 92
+		if is_block ~= 0 or fmt == it.FMT_GRAY8 then
+			dfd_len = 44
+		elseif fmt == it.FMT_RGB8 then
+			dfd_len = 76
+		end
+		local payload_off: u64 = (dfd_off + dfd_len + 15) & (0xFFFFFFFFFFFFFFF0 as u64)
+
+		local dst_cap: u64 = desc.dst_capacity as u64
+		if dst_cap < payload_off then
+			return it.ERR_BUFFER
+		end
+
+		local use_zstd: bool = ((desc.flags & it.ENC_FLAG_RLE) ~= 0) and (desc.scratch_ptr ~= nil) and ((desc.scratch_len as u64) >= (zstd.ZSTD_COMPRESS_SCRATCH_SZ as u64)) and (src_stride == row_bytes)
+
+		local super: u32 = _KTX2_SUPER_NONE
+		local payload_len: u64 = data_bytes
+		local dst_payload: *u8 = _ptr_mut_add(desc.dst, payload_off)
+
+		if use_zstd then
+			local rem_cap: u64 = dst_cap - payload_off
+			local comp_len, zrc = zstd.compress(
+				desc.src,
+				data_bytes as usize,
+				dst_payload,
+				rem_cap as usize,
+				desc.scratch_ptr
+			)
+			if zrc ~= zstd.ZSTD_OK then
+				if zrc == zstd.ZSTD_ERR_DST_TOO_SMALL then
+					return it.ERR_BUFFER
+				end
+				return it.ERR_CORRUPT
+			end
+			super = _KTX2_SUPER_ZSTD
+			payload_len = comp_len as u64
+		else
+			if data_bytes > dst_cap - payload_off then
+				return it.ERR_BUFFER
+			end
+			local y: u64 = 0
+			while y < row_count do
+				_copy_bytes(_ptr_mut_add(dst_payload, y * row_bytes), _ptr_const_add(desc.src, y * src_stride), row_bytes)
+				y = y + 1
+			end
+		end
+
+		// Zero prefix and write 80B KTX 2.0.4 header
+		_zero_bytes(desc.dst, payload_off)
+		_wr_u32_le(desc.dst, 0, _KTX_MAGIC0)
+		_wr_u32_le(desc.dst, 4, _KTX2_MAGIC1)
+		_wr_u32_le(desc.dst, 8, _KTX_MAGIC2)
+		_wr_u32_le(desc.dst, 12, vk_fmt)
+		_wr_u32_le(desc.dst, 16, type_sz)
+		_wr_u32_le(desc.dst, 20, desc.width)
+		_wr_u32_le(desc.dst, 24, desc.height)
+		_wr_u32_le(desc.dst, 28, 0)
+		_wr_u32_le(desc.dst, 32, 0)
+		_wr_u32_le(desc.dst, 36, 1)
+		_wr_u32_le(desc.dst, 40, 1)
+		_wr_u32_le(desc.dst, 44, super)
+		_wr_u32_le(desc.dst, 48, dfd_off as u32)
+		_wr_u32_le(desc.dst, 52, dfd_len as u32)
+
+		// Write 24B level index entry for mip 0
+		_wr_u64_le(desc.dst, _KTX2_HEADER_SIZE, payload_off)
+		_wr_u64_le(desc.dst, _KTX2_HEADER_SIZE + 8, payload_len)
+		_wr_u64_le(desc.dst, _KTX2_HEADER_SIZE + 16, data_bytes)
+
+		// Write minimal valid Khronos DFD v1.3
+		local written_dfd: u64 = _write_dfd(_ptr_mut_add(desc.dst, dfd_off), fmt, desc.color_space, unit_bytes, is_block)
+		if written_dfd ~= dfd_len then
+			return it.ERR_CORRUPT
+		end
+
+		desc.out_bytes.* = (payload_off + payload_len) as usize
+		return it.OK
+	end
+
+end

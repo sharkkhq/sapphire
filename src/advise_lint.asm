@@ -1871,6 +1871,44 @@ alias_used_in_src:
 					if t1 <u slen then
 						t1 = mem8[src + t1]
 						if t1 == '/' then
+							// Treat `// hydro:` FFI signature & struct-field type annotations as live uses (issue #241)
+							a0 := pos
+							a0 += 2
+							while a0 <u slen do
+								t0 = mem8[src + a0]
+								if t0 ~= 32 then
+									if t0 ~= 9 then
+										break
+									end
+								end
+								a0 += 1
+							end
+							t0 := a0
+							t0 += 6
+							if t0 <=u slen then
+								a2 := src
+								a2 += a0
+								a1 = mem8[a2]
+								if a1 == 'h' then
+									a1 = mem8[a2 + 1]
+									if a1 == 'y' then
+										a1 = mem8[a2 + 2]
+										if a1 == 'd' then
+											a1 = mem8[a2 + 3]
+											if a1 == 'r' then
+												a1 = mem8[a2 + 4]
+												if a1 == 'o' then
+													a1 = mem8[a2 + 5]
+													if a1 == ':' then
+														pos := t0
+														continue
+													end
+												end
+											end
+										end
+									end
+								end
+							end
 							while pos <u slen do
 								t0 = mem8[src + pos]
 								if t0 == 10 then

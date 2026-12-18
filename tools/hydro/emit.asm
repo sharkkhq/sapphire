@@ -25749,6 +25749,44 @@ _di_scan_alias:
                     if t1 <u s_len then
                         t1 = mem8[s_buf + t1]
                         if t1 == 47 then
+                            // Preserve `// hydro:` FFI signature & struct-field type annotations (issue #241)
+                            a0 := s_pos
+                            a0 += 2
+                            while a0 <u s_len do
+                                t0 = mem8[s_buf + a0]
+                                if t0 ~= 32 then
+                                    if t0 ~= 9 then
+                                        break
+                                    end
+                                end
+                                a0 += 1
+                            end
+                            t0 := a0
+                            t0 += 6
+                            if t0 <=u s_len then
+                                a2 := s_buf
+                                a2 += a0
+                                a1 = mem8[a2]
+                                if a1 == 104 then
+                                    a1 = mem8[a2 + 1]
+                                    if a1 == 121 then
+                                        a1 = mem8[a2 + 2]
+                                        if a1 == 100 then
+                                            a1 = mem8[a2 + 3]
+                                            if a1 == 114 then
+                                                a1 = mem8[a2 + 4]
+                                                if a1 == 111 then
+                                                    a1 = mem8[a2 + 5]
+                                                    if a1 == 58 then
+                                                        s_pos := t0
+                                                        continue
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
                             while s_pos <u s_len do
                                 t0 = mem8[s_buf + s_pos]
                                 if t0 == 10 then

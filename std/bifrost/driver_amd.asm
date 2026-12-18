@@ -32,6 +32,7 @@ end
 assert AmdFaults.SIZE == 48
 
 if_abi linux
+	import "../abi/linux.asm" as lsys
 	import "../abi/drm.asm" as drm
 	import "../gpu/types.asm" as gt
 	import "../gpu/mem.asm" as gmem
@@ -3533,9 +3534,6 @@ if_abi linux
 						t1:32 |= gt.GPU_PASS_CLEAR_DEPTH
 						mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
 						t1:32 = mem32[pass + bt.Pass.clear_depth]
-						if t1:32 == 0 then
-							movi @t1, 0x3f800000 // 1.0f default
-						end
 						mem32[rp + gt.GpuRenderPass.clear_depth] = t1:32
 					end
 				end
@@ -5628,8 +5626,8 @@ if_abi linux
 	wait:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-			let st @ abi.s0, tout @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, locals(gf: gt.GpuFence), align 16
+			let st @ abi.s0, tout @ abi.s1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(gf: gt.GpuFence, ts: lsys.Timespec), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -5648,6 +5646,31 @@ if_abi linux
 				mem64[stack + frame.gf + gt.GpuFence.value] = t0
 				t0:32 = mem32[a1 + bt.Fence.sync_obj]
 				mem32[stack + frame.gf + gt.GpuFence.sync_obj] = t0:32
+				// Convert relative timeout_ns to absolute CLOCK_MONOTONIC deadline for AMDGPU_WAIT_CS
+				// (preserve 0 = non-blocking poll and 0xFFFFFFFFFFFFFFFF = infinite wait)
+				if tout ~= 0 then
+					t0 = -1
+					if tout ~= t0 then
+						a0 = lsys.CLOCK_MONOTONIC
+						addr_stack @a1, frame.ts
+						sys_trap lsys.SYS_CLOCK_GETTIME
+						if r0 == 0 then
+							t0 = mem64[stack + frame.ts + lsys.Timespec.tv_sec]
+							t1 = mem64[stack + frame.ts + lsys.Timespec.tv_nsec]
+							movi @a0, 1000000000
+							t0 *= a0
+							t0 += t1
+							t1 := t0
+							t1 += tout
+							if t1 <u t0 then
+								t1 = -1
+							end
+							tout := t1
+						else
+							tout = -1
+						end
+					end
+				end
 				a0 = st
 				a0 += AmdState.amd_dev
 				addr_stack @a1, frame.gf
