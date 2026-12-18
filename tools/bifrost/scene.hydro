@@ -18,9 +18,10 @@ export const NODE_GROUP:     u32 = 1
 export const NODE_MESH:      u32 = 2
 export const NODE_INSTANCED: u32 = 3
 
-export const MAT_BASIC:      u32 = 0
-export const MAT_STANDARD:   u32 = 1
-export const MAT_SHADER:     u32 = 2
+export const MAT_BASIC:          u32 = 0
+export const MAT_STANDARD:       u32 = 1
+export const MAT_SHADER:         u32 = 2
+export const MAT_FLG_ALPHA_KILL: u32 = 16
 
 export const LIGHT_DIR:      u32 = 1
 export const LIGHT_POINT:    u32 = 2
@@ -190,7 +191,7 @@ export struct PsoKeyDesc
 	color_fmt0:  u32
 	color_fmt1:  u32
 	depth_fmt:   u32
-	_pad0:       u32
+	alpha_kill:  u32
 end
 const assert(sizeof(PsoKeyDesc) == 40)
 
@@ -235,27 +236,28 @@ export struct Geometry
 	vb_stride:    u32
 	idx_type:     u32
 	bound_radius: f32
-	_pad0:        u32
+	first_index:  u32
 end
 
 export struct Material
-	kind:           u32
-	color_hex:      u32
-	emissive_hex:   u32
-	roughness:      f32
-	metallic:       f32
-	opacity:        f32
-	blend:          u32
-	cull:           u32
-	depth_write:    u32
-	flags:          u32
-	pipeline:       bt.Handle
-	custom_unif_va: u64
-	tex_table_va:   u64
-	topology:       u32
-	alpha_cutoff:   f32
+	kind:              u32
+	color_hex:         u32
+	emissive_hex:      u32
+	roughness:         f32
+	metallic:          f32
+	opacity:           f32
+	blend:             u32
+	cull:              u32
+	depth_write:       u32
+	flags:             u32
+	pipeline:          bt.Handle
+	custom_unif_va:    u64
+	tex_table_va:      u64
+	topology:          u32
+	alpha_cutoff:      f32
+	custom_fs_unif_va: u64
 end
-const assert(sizeof(Material) == 72)
+const assert(sizeof(Material) == 80)
 
 // Three.js-analog Texture2D filter/wrap constants & sampler descriptor (32 bytes)
 export const NEAREST_FILTER:                u32 = bt.FILTER_NEAREST
@@ -343,10 +345,12 @@ export struct Scene
 	fog_color_hex:   u32
 	fog_start:       f32
 	fog_inv_range:   f32
-	sky_enabled:     u32
-	sky_zenith_hex:  u32
-	sky_horizon_hex: u32
-	_pad_s0:         u32
+	sky_enabled:        u32
+	sky_zenith_hex:     u32
+	sky_horizon_hex:    u32
+	_pad_s0:            u32
+	sky_custom_unif_va: u64
+	sky_custom_tex_va:  u64
 end
 
 export struct FogDesc
@@ -1359,7 +1363,7 @@ export function material_basic(hex_rgb: u32, out: *Material)
 		cull         = bt.CULL_BACK,
 		depth_write  = 1,
 		topology     = 0,
-		alpha_cutoff = 0.5,
+		alpha_cutoff = 0.0,
 		..0
 	}
 end
@@ -1376,7 +1380,7 @@ export function material_standard(hex_rgb: u32, roughness: f32, metallic: f32, o
 		cull         = bt.CULL_BACK,
 		depth_write  = 1,
 		topology     = 0,
-		alpha_cutoff = 0.5,
+		alpha_cutoff = 0.0,
 		..0
 	}
 end
@@ -1389,11 +1393,24 @@ export function material_shader(pipe_h: u64, unif_va: u64, out: *Material)
 		depth_write    = 1,
 		custom_unif_va = unif_va,
 		topology       = 0,
-		alpha_cutoff   = 0.5,
+		alpha_cutoff   = 0.0,
 		..0
 	}
 	out.pipeline.id  = (pipe_h & 0xFFFFFFFF) as u32
 	out.pipeline.gen = (pipe_h >> 32) as u32
+end
+
+export function mat_set_custom_fs_unif(mat: *Material, fs_unif_va: u64)
+	if mat ~= nil then
+		mat.custom_fs_unif_va = fs_unif_va
+	end
+end
+
+export function geo_set_submesh(geo: *Geometry, first_index: u32, idx_count: u32)
+	if geo ~= nil then
+		geo.first_index = first_index
+		geo.idx_count   = idx_count
+	end
 end
 
 // ============================================================================
@@ -1477,7 +1494,7 @@ export function plane_geometry(r: *Renderer, w: f32, h: f32, out: *Geometry): i3
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = sqrt_f32(hw * hw + hh * hh),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1579,7 +1596,7 @@ export function box_geometry(r: *Renderer, w: f32, h: f32, d: f32, out: *Geometr
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = sqrt_f32(hw * hw + hh * hh + hd * hd),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1643,7 +1660,7 @@ export function sphere_geometry(r: *Renderer, radius: f32, segs_u: u32, segs_v: 
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = f32_abs(radius),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1710,7 +1727,7 @@ export function torus_geometry(r: *Renderer, radius: f32, tube: f32, radial_segs
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = f32_abs(radius) + f32_abs(tube),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1878,7 +1895,7 @@ export function static_batch_finish(sb: *const StaticBatch, out_geo: *Geometry):
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = sb.bound_radius,
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1954,7 +1971,7 @@ export function dyn_stream_alloc(ds: *DynamicMeshStream, vert_count: u32, idx_co
 		vb_stride    = VERTEX_STRIDE,
 		idx_type     = itype,
 		bound_radius = 1000000.0,
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1997,10 +2014,12 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	self.fog_color_hex   = 0
 	self.fog_start       = 0.0
 	self.fog_inv_range   = 0.0
-	self.sky_enabled     = 0
-	self.sky_zenith_hex  = 0x1A2E5C
-	self.sky_horizon_hex = 0x8CAED4
-	self._pad_s0         = 0
+	self.sky_enabled        = 0
+	self.sky_zenith_hex     = 0x1A2E5C
+	self.sky_horizon_hex    = 0x8CAED4
+	self._pad_s0            = 0
+	self.sky_custom_unif_va = 0
+	self.sky_custom_tex_va  = 0
 	return bt.OK
 end
 
@@ -2038,6 +2057,12 @@ export function scene_set_sky(scene: *Scene, enabled: u32, zenith_hex: u32, hori
 	end
 	scene.sky_zenith_hex  = zenith_hex & 0x00FFFFFF
 	scene.sky_horizon_hex = horizon_hex & 0x00FFFFFF
+end
+
+export function scene_set_sky_custom(scene: *Scene, unif_va: u64, tex_table_va: u64)
+	if scene == nil then return end
+	scene.sky_custom_unif_va = unif_va
+	scene.sky_custom_tex_va  = tex_table_va
 end
 
 function scene_alloc_node(self: *Scene, kind: u32): u64
@@ -2524,6 +2549,7 @@ function pso_pack_key(d: *const PsoKeyDesc): u64
 	k = k | (((d.color_fmt0 & 0x3F) as u64) << 20)
 	k = k | (((d.color_fmt1 & 0x3F) as u64) << 26)
 	k = k | (((d.depth_fmt & 0x3F) as u64) << 32)
+	k = k | (((d.alpha_kill & 0x1) as u64) << 38)
 	return k | ((1 as u64) << 63)
 end
 
@@ -2569,6 +2595,10 @@ export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, 
 			if desc.color_fmt1 ~= 0 then
 				ccnt = 2
 			end
+			local gflags: u32 = 0
+			if desc.alpha_kill ~= 0 then
+				gflags = bt.GFX_FLAG_ALPHA_KILL
+			end
 			local gd: bt.GfxDesc = {
 				vs          = vs_p,
 				fs          = fs_p,
@@ -2580,6 +2610,7 @@ export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, 
 				depth_cmp   = desc.depth_cmp,
 				depth_write = desc.depth_write,
 				vb_stride   = VERTEX_STRIDE,
+				flags       = gflags,
 				..0
 			}
 			gd.color_fmt[0] = desc.color_fmt0
@@ -3100,7 +3131,12 @@ function node_layer_matches(nd: *const SceneNode, cam_mask: u32): bool
 end
 
 function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pipe: *const bt.Handle, ubo_va: u64): i32
-	bf.constants(cmd, 3, ubo_va as *const u8, 256)
+	if nd.mat.custom_fs_unif_va ~= 0 then
+		bf.constants(cmd, bt.STAGE_VERTEX, ubo_va as *const u8, 256)
+		bf.constants(cmd, bt.STAGE_FRAGMENT, nd.mat.custom_fs_unif_va as *const u8, 256)
+	else
+		bf.constants(cmd, 3, ubo_va as *const u8, 256)
+	end
 	local stride = nd.geo.vb_stride
 	if stride == 0 then
 		stride = VERTEX_STRIDE
@@ -3133,6 +3169,7 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 		count        = nd.geo.idx_count,
 		instances    = insts,
 		vb_stride    = stride,
+		first_index  = nd.geo.first_index,
 		tex_table_va = nd.mat.tex_table_va,
 		..0
 	}
@@ -3169,22 +3206,26 @@ function record_sky_pass(self: *Renderer, scene: *const Scene, cmd: *bt.Cmd, ubo
 		write_vert_nrm_uv(&vs[2], 0.0, 0.0, 1.0, 0.0, 2.0)
 		self.sky_vb_va = vb_va
 	end
-	if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
-		return bt.ERR_OOM
+	local ubo_va: u64 = scene.sky_custom_unif_va
+	if ubo_va == 0 then
+		if self.ubo_cursor + UBO_STRIDE > self.ubo_slot_bytes then
+			return bt.ERR_OOM
+		end
+		local off = ubo_base + self.ubo_cursor
+		self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
+		local u = (self.ubo_slab.cpu_va + off) as *DrawUniforms
+		color_from_hex(scene.sky_zenith_hex, &u.base_color[0])
+		color_from_hex(scene.sky_horizon_hex, &u.emissive_rough[0])
+		ubo_va = self.ubo_slab.gpu_va + off
 	end
-	local off = ubo_base + self.ubo_cursor
-	self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
-	local u = (self.ubo_slab.cpu_va + off) as *DrawUniforms
-	color_from_hex(scene.sky_zenith_hex, &u.base_color[0])
-	color_from_hex(scene.sky_horizon_hex, &u.emissive_rough[0])
-	local ubo_va = self.ubo_slab.gpu_va + off
 	bf.constants(cmd, 3, ubo_va as *const u8, 256)
 	local dr: bt.Draw = {
-		pipeline  = self.sky_pipe,
-		vb_va     = self.sky_vb_va,
-		count     = 3,
-		instances = 1,
-		vb_stride = VERTEX_STRIDE,
+		pipeline     = self.sky_pipe,
+		vb_va        = self.sky_vb_va,
+		count        = 3,
+		instances    = 1,
+		vb_stride    = VERTEX_STRIDE,
+		tex_table_va = scene.sky_custom_tex_va,
 		..0
 	}
 	return bf.draw(cmd, &dr)
@@ -3210,6 +3251,10 @@ function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Ca
 		if use_mrt_pick ~= 0 then
 			cf1 = bt.FMT_R32U
 		end
+		local ak: u32 = 0
+		if nd.mat.alpha_cutoff > 0.0 or (nd.mat.flags & MAT_FLG_ALPHA_KILL) ~= 0 then
+			ak = 1
+		end
 		local pkd: PsoKeyDesc = {
 			shader_kind = nd.mat.kind,
 			blend       = nd.mat.blend,
@@ -3220,7 +3265,7 @@ function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Ca
 			color_fmt0  = cf0,
 			color_fmt1  = cf1,
 			depth_fmt   = ctx.depth_fmt,
-			_pad0       = 0
+			alpha_kill  = ak
 		}
 		return pso_cache_get_or_create(self.pso_cache, &pkd, out_pipe)
 	end

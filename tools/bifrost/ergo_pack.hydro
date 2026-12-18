@@ -1331,7 +1331,7 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = bt.IDX_U32,
 		bound_radius = hdr.static_conservative_radius,
-		_pad0        = 0
+		first_index  = 0
 	}
 	return bt.OK
 end
@@ -1652,7 +1652,7 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 					vb_stride    = three.VERTEX_STRIDE,
 					idx_type     = bt.IDX_U32,
 					bound_radius = hdr.static_conservative_radius,
-					_pad0        = 0
+					first_index  = 0
 				}
 
 				local mh = three.Scene.add_mesh(desc.scene, &slot_geo, &slot_mat)
@@ -1676,7 +1676,7 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 				vb_stride    = three.VERTEX_STRIDE,
 				idx_type     = bt.IDX_U32,
 				bound_radius = hdr.static_conservative_radius,
-				_pad0        = 0
+				first_index  = 0
 			}
 		end
 	end

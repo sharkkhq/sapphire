@@ -164,9 +164,11 @@ DEPTH_WRITE_OFF  = 2
 
 enum GfxFlags
 	DEPTH_NO_WRITE = 1
+	ALPHA_KILL = 2
 end
 
 GFX_FLAG_DEPTH_NO_WRITE = 1
+GFX_FLAG_ALPHA_KILL     = 2
 
 enum Topology
 	TRIANGLES = 0
@@ -271,7 +273,15 @@ enum Stage
 	COMPUTE = 4
 	ALL_GFX = 3
 	ALL = 7
+	VS_BUF = 16
 end
+
+STAGE_VERTEX   = 1
+STAGE_FRAGMENT = 2
+STAGE_COMPUTE  = 4
+STAGE_ALL_GFX  = 3
+STAGE_ALL      = 7
+STAGE_VS_BUF   = 16
 
 enum Barrier
 	COMPUTE = 1
@@ -721,13 +731,14 @@ struct Draw, layout=c
 	flags: u32
 	push_ptr: u64
 	push_bytes: u32
-	_pad0: u32
+	first_index: u32
 	tex_table_va: u64
 end
 assert Draw.SIZE == 80
 assert Draw.vb_va == 8
 assert Draw.count == 28
 assert Draw.push_ptr == 56
+assert Draw.first_index == 68
 assert Draw.tex_table_va == 72
 
 // Exact 20-byte hardware indirect indexed draw command (AMD/Intel/NVIDIA/Vulkan/D3D12 native)

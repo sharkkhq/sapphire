@@ -1475,6 +1475,10 @@ if_arch aarch64
 					r0 = bt.Status.INVALID
 					ret
 				end
+				if stages:32 == bt.Stage.VS_BUF then
+					r0 = bt.Status.OK
+					ret
+				end
 				t0 = mem64[cmd + bt.Cmd.ops]
 				if t0 == 0 then
 					r0 = bt.Status.INVALID
@@ -2009,6 +2013,20 @@ if_arch aarch64
 					end
 					mem32[stack + frame.gd + agfx.GfxDrawDesc.vb_size] = t0:32
 					t0 = mem64[dr + bt.Draw.ib_va]
+					if t0 ~= 0 then
+						t1:32 = mem32[dr + bt.Draw.idx_type]
+						if t1:32 ~= 0 then
+							a0:32 = mem32[dr + bt.Draw.first_index]
+							if a0:32 ~= 0 then
+								if t1:32 == bt.IndexType.U32 then
+									a0 <<= 2
+								else
+									a0 <<= 1
+								end
+								t0 += a0
+							end
+						end
+					end
 					mem64[stack + frame.gd + agfx.GfxDrawDesc.ib_gpu_va] = t0
 
 					// Compose cull_mode + pass flags (NO_FLUSH always, IDX16 if u16)

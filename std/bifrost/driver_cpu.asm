@@ -122,23 +122,25 @@ struct TriSetup, layout=c
 end
 assert TriSetup.SIZE == 256
 
-// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (752 bytes)
+// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (816 bytes)
 struct PassDrawState, layout=c
-	pipe:      u64                // +0:   *CpuPipeRec
-	vs_unifs:  u32[64]            // +8:   256B snapshot of CpuCmdState.vs_unifs
-	fs_unifs:  u32[64]            // +264: 256B snapshot of CpuCmdState.fs_unifs
-	tex_descs: cabi.CpuTexDesc[4] // +520: 192B snapshot of CpuCmdState.tex_descs
-	vp_x:      u32                // +712
-	vp_y:      u32                // +716
-	vp_w:      u32                // +720
-	vp_h:      u32                // +724
-	sc_x:      i32                // +728
-	sc_y:      i32                // +732
-	sc_w:      u32                // +736
-	sc_h:      u32                // +740
-	_pad0:     u64                // +744
+	pipe:         u64                // +0:   *CpuPipeRec
+	vs_unifs:     u32[64]            // +8:   256B snapshot of CpuCmdState.vs_unifs
+	fs_unifs:     u32[64]            // +264: 256B snapshot of CpuCmdState.fs_unifs
+	tex_descs:    cabi.CpuTexDesc[4] // +520: 192B snapshot of CpuCmdState.tex_descs
+	vs_buf_ptrs:  u64[4]             // +712: 32B snapshot of CpuCmdState.vs_buf_ptrs
+	vs_buf_sizes: u64[4]             // +744: 32B snapshot of CpuCmdState.vs_buf_sizes
+	vp_x:         u32                // +776
+	vp_y:         u32                // +780
+	vp_w:         u32                // +784
+	vp_h:         u32                // +788
+	sc_x:         i32                // +792
+	sc_y:         i32                // +796
+	sc_w:         u32                // +800
+	sc_h:         u32                // +804
+	_pad0:        u64                // +808
 end
-assert PassDrawState.SIZE == 752
+assert PassDrawState.SIZE == 816
 
 // Per-draw/instance deferred triangle draw descriptor (64 bytes)
 struct PassDrawRec, layout=c
@@ -219,6 +221,8 @@ struct CpuCmdState, layout=c
 	vs_unifs:        u32[64]
 	fs_unifs:        u32[64]
 	tex_descs:       cabi.CpuTexDesc[4]
+	vs_buf_ptrs:     u64[4]
+	vs_buf_sizes:    u64[4]
 end
 
 MAX_TEX_DIM    = 16384
@@ -2855,6 +2859,32 @@ contract cpu_aot_cb
 				cdev = mem64[t0 + bt.Device.state]
 				stg:32 = a1:32
 				bytes:32 = a3:32
+				// Stage.VS_BUF binds a VS storage buffer (buf0) directly without 256B clamp!
+				if stg:32 == bt.Stage.VS_BUF then
+					if a2 == 0 then
+						t0 = 0
+						mem64[cdev + CpuDev.cmd + CpuCmdState.vs_buf_ptrs + 0] = t0
+						mem64[cdev + CpuDev.cmd + CpuCmdState.vs_buf_sizes + 0] = t0
+						r0 = bt.Status.OK
+						goto .done
+					end
+					a0 := cdev
+					a1 := a2
+					invoke _va_to_host
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[cdev + CpuDev.cmd + CpuCmdState.vs_buf_ptrs + 0] = r0
+					if bytes ~= 0 then
+						if bytes <u r1 then
+							r1 := bytes
+						end
+					end
+					mem64[cdev + CpuDev.cmd + CpuCmdState.vs_buf_sizes + 0] = r1
+					r0 = bt.Status.OK
+					goto .done
+				end
 				if bytes:32 >u 256 then
 					bytes:32 = 256
 				end
@@ -8566,6 +8596,12 @@ contract cpu_aot_cb
 				t0 := st
 				t0 += PassDrawState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
+				t0 := st
+				t0 += PassDrawState.vs_buf_ptrs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_ptrs] = t0
+				t0 := st
+				t0 += PassDrawState.vs_buf_sizes
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_sizes] = t0
 				t0:32 = shir.SH_STAGE_VERTEX
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
 				t0:32 = mem32[pipe + CpuPipeRec.vs + CpuExecProg.wave_width]
@@ -9050,6 +9086,27 @@ contract cpu_aot_cb
 				a0 := cdev
 				a1 = mem64[desc + bt.Draw.ib_va]
 				invoke _va_to_host
+				if r0 ~= 0 then
+					t0:32 = mem32[desc + bt.Draw.idx_type]
+					if t0:32 ~= 0 then
+						t1:32 = mem32[desc + bt.Draw.first_index]
+						if t1:32 ~= 0 then
+							if t0:32 == bt.IndexType.U32 then
+								t1 <<= 2
+							else
+								t1 <<= 1
+							end
+							if t1 >=u r1 then
+								// Out-of-bounds first_index: draw 0 primitives (never fall back to unindexed vb_host!)
+								r0 = bt.Status.OK
+								goto .done
+							else
+								r0 += t1
+								r1 -= t1
+							end
+						end
+					end
+				end
 				mem64[stack + frame.drec + PassDrawRec.ib_host] = r0
 				mem64[stack + frame.drec + PassDrawRec.ib_rem] = r1
 
@@ -9133,12 +9190,12 @@ contract cpu_aot_cb
 				t1 *= t0
 				r0 += t1
 				mem64[r0 + PassDrawState.pipe] = pipe
-				// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(192) = 704 contiguous bytes from CpuCmdState!
+				// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(192) + vs_buf_ptrs(32) + vs_buf_sizes(32) = 768 contiguous bytes!
 				a0 := r0
 				a0 += PassDrawState.vs_unifs
 				a1 := cdev
 				a1 += CpuDev.cmd + CpuCmdState.vs_unifs
-				a2 = 704
+				a2 = 768
 				invoke core._copy
 				// Copy snapshotted vp_x/y/w/h + sc_x/y/w/h (32 contiguous bytes from CpuCmdState.vp_x!)
 				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
@@ -9289,6 +9346,12 @@ contract cpu_aot_cb
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.vs_buf_ptrs
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_ptrs] = t0
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.vs_buf_sizes
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_sizes] = t0
 				t0:32 = shir.SH_STAGE_VERTEX
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
 				t0:32 = mem32[pipe + CpuPipeRec.vs + CpuExecProg.wave_width]

@@ -16,7 +16,6 @@ contract _hydro_cb_167
 		end
 
 		module_version 1, 0, 0
-		import "std/bifrost/types.asm" as bt
 		import "std/bifrost/bifrost.asm" as bf
 		import "std/bifrost/scene.asm" as three
 		import "std/json.asm" as json
@@ -200,17 +199,35 @@ contract _hydro_cb_167
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
-		contract read_u16_le
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract read_u16_le
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract read_u16_le
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
-		contract read_u32_le
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract read_u32_le
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract read_u32_le
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract read_f32_le
 			inputs    abi.arg0, abi.arg1
@@ -236,11 +253,20 @@ contract _hydro_cb_167
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
-		contract geo_alloc
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0, abi.ret1
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract geo_alloc
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0, abi.ret1
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract geo_alloc
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0, abi.ret1
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract write_vert_pos
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -284,17 +310,35 @@ contract _hydro_cb_167
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
-		contract obj_skip_hws
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract obj_skip_hws
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract obj_skip_hws
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
-		contract obj_find_line_end
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0, abi.ret1
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract obj_find_line_end
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0, abi.ret1
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract obj_find_line_end
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0, abi.ret1
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract obj_parse_f32
 			inputs    abi.arg0, abi.arg1
@@ -305,14 +349,23 @@ contract _hydro_cb_167
 		contract obj_parse_face_vert
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0, abi.ret1
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
-		contract obj_resolve_idx
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract obj_resolve_idx
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract obj_resolve_idx
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		if_abi win64_x64
 			contract obj_fill_vert
@@ -345,22 +398,40 @@ contract _hydro_cb_167
 				stack_net 0
 			end
 		end
-		contract glb_tok_kind
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract glb_tok_kind
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract glb_tok_kind
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
-		contract glb_tok_size
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract glb_tok_size
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract glb_tok_size
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract glb_resolve_accessor
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 		contract glb_load_material
@@ -384,7 +455,7 @@ contract _hydro_cb_167
 		contract glb_node_is_child
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 		contract glb_spawn_mesh
@@ -407,18 +478,36 @@ contract _hydro_cb_167
 			stack_net 0
 		end
 		// hydro: function tex_gen_checkerboard(dst_rgba8: *u8, size: u32, tile_px: u32, colors_packed: u64): i32
-		contract tex_gen_checkerboard
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract tex_gen_checkerboard
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract tex_gen_checkerboard
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		// hydro: function tex_gen_mip_rgba8(src: *const u8, src_w: u32, src_h: u32, dst: *u8): i32
-		contract tex_gen_mip_rgba8
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_net 0
+		if_arch x86
+			contract tex_gen_mip_rgba8
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract tex_gen_mip_rgba8
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		// hydro: function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 		contract tex_create_mipmapped
@@ -428,7 +517,7 @@ contract _hydro_cb_167
 			stack_net 0
 		end
 		region text
-		// @hydro-local bits_to_f32 bits u32 ergo_assets.hydro 139 1 0 0 4 7
+		// @hydro-local bits_to_f32 bits u32 ergo_assets.hydro 139 2 3 0 4 7
 		// @hydro-local bits_to_f32 ub FloatBits ergo_assets.hydro 140 0 0 0 4 2
 		// @loc ergo_assets.hydro:139
 		align 4
@@ -437,17 +526,17 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0
-				frame save abi.s0, locals(l1: u64, e0: u64), align 16
-					r_s0 := a0
-					r_s0:32 := r_s0:32
+				let r_s8 @ abi.arg3
+				frame locals(l1: u64, e0: u64), align 16
+					r_s8 := a0
+					r_s8:32 := r_s8:32
 					// @loc ergo_assets.hydro:140
 					addr_stack @t0, frame.l1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc ergo_assets.hydro:141
@@ -459,10 +548,10 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local read_u16_le base const*u8 ergo_assets.hydro 144 1 0 0 8 7
-		// @hydro-local read_u16_le off usize ergo_assets.hydro 144 1 1 0 8 7
-		// @hydro-local read_u16_le b0 u32 ergo_assets.hydro 145 1 2 0 4 6
-		// @hydro-local read_u16_le b1 u32 ergo_assets.hydro 146 1 0 0 4 6
+		// @hydro-local read_u16_le base const*u8 ergo_assets.hydro 144 2 0 0 8 7
+		// @hydro-local read_u16_le off usize ergo_assets.hydro 144 2 1 0 8 7
+		// @hydro-local read_u16_le b0 u32 ergo_assets.hydro 145 2 3 0 4 6
+		// @hydro-local read_u16_le b1 u32 ergo_assets.hydro 146 2 2 0 4 6
 		// @loc ergo_assets.hydro:144
 		align 4
 		read_u16_le:
@@ -470,42 +559,34 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s1 := a1
-					// @loc ergo_assets.hydro:145
-					t0 := r_s1
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
-					r_s2 := t0
-					// @loc ergo_assets.hydro:146
-					t0 := r_s1
-					t0 += 1
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
-					r_s0 := t0
-					// @loc ergo_assets.hydro:147
-					t0 := r_s2
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					t0 <<= 8
-					t0:32 := t0:32
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 |= t1
-					r0 := t0
-					.L1:
-				end
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				// @loc ergo_assets.hydro:145
+				t0 := r_s6
+				t0 = mem8[r_s5 + t0]
+				r_s8 := t0
+				// @loc ergo_assets.hydro:146
+				t0 := r_s6
+				t0 += 1
+				t0 = mem8[r_s5 + t0]
+				r_s7 := t0
+				// @loc ergo_assets.hydro:147
+				t0 := r_s7
+				t0 <<= 8
+				t0:32 := t0:32
+				t1 := t0
+				t0 := r_s8
+				t0 |= t1
+				r0 := t0
+				.L1:
 				ret
 			end
 
-		// @hydro-local read_u32_le base const*u8 ergo_assets.hydro 150 1 0 0 8 7
-		// @hydro-local read_u32_le off usize ergo_assets.hydro 150 1 1 0 8 7
-		// @hydro-local read_u32_le b0 u32 ergo_assets.hydro 151 1 2 0 4 6
-		// @hydro-local read_u32_le b1 u32 ergo_assets.hydro 152 1 3 0 4 6
-		// @hydro-local read_u32_le b2 u32 ergo_assets.hydro 153 1 4 0 4 6
-		// @hydro-local read_u32_le b3 u32 ergo_assets.hydro 154 1 0 0 4 6
+		// @hydro-local read_u32_le base const*u8 ergo_assets.hydro 150 2 0 0 8 7
+		// @hydro-local read_u32_le off usize ergo_assets.hydro 150 2 1 0 8 7
+		// @hydro-local read_u32_le b0 u32 ergo_assets.hydro 151 2 3 0 4 6
+		// @hydro-local read_u32_le b1 u32 ergo_assets.hydro 152 2 2 0 4 6
+		// @hydro-local read_u32_le b2 u32 ergo_assets.hydro 153 1 0 0 4 6
+		// @hydro-local read_u32_le b3 u32 ergo_assets.hydro 154 2 1 0 4 6
 		// @loc ergo_assets.hydro:150
 		align 4
 		read_u32_le:
@@ -513,51 +594,43 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s1 := a1
+				let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				frame save abi.s0, locals(e0: u64), align 16
 					// @loc ergo_assets.hydro:151
-					t0 := r_s1
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
-					r_s2 := t0
+					t0 := r_s6
+					t0 = mem8[r_s5 + t0]
+					r_s8 := t0
 					// @loc ergo_assets.hydro:152
-					t0 := r_s1
+					t0 := r_s6
 					t0 += 1
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
-					r_s3 := t0
+					t0 = mem8[r_s5 + t0]
+					r_s7 := t0
 					// @loc ergo_assets.hydro:153
-					t0 := r_s1
+					t0 := r_s6
 					t0 += 2
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
-					r_s4 := t0
-					// @loc ergo_assets.hydro:154
-					t0 := r_s1
-					t0 += 3
-					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
+					t0 = mem8[r_s5 + t0]
 					r_s0 := t0
+					// @loc ergo_assets.hydro:154
+					t0 := r_s6
+					t0 += 3
+					t0 = mem8[r_s5 + t0]
+					r_s6 := t0
 					// @loc ergo_assets.hydro:155
-					t0 := r_s2
-					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s7
 					t0 <<= 8
 					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 := r_s8
 					t0 |= t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s4
+					t0 := r_s0
 					t0 <<= 16
 					t0:32 := t0:32
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s6
 					t0 <<= 24
 					t0:32 := t0:32
 					t1 := t0
@@ -585,22 +658,18 @@ contract _hydro_cb_167
 					// @loc ergo_assets.hydro:159
 					t0 := r_s1
 					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
 					t0 += 1
 					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
 					mem64[stack + frame.e1] = t0
 					t0 := r_s1
 					t0 += 2
 					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
 					mem64[stack + frame.e2] = t0
 					t0 := r_s1
 					t0 += 3
 					t0 = mem8[r_s0 + t0]
-					t0:32 := t0:32
 					mem64[stack + frame.e3] = t0
 					t0 = mem64[stack + frame.e0]
 					mem64[stack + frame.e4] = t0
@@ -1166,10 +1235,10 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local geo_alloc r *three.Renderer ergo_assets.hydro 199 1 0 0 8 7
-		// @hydro-local geo_alloc bytes u64 ergo_assets.hydro 199 1 1 0 8 7
-		// @hydro-local geo_alloc aligned u64 ergo_assets.hydro 203 1 2 0 8 6
-		// @hydro-local geo_alloc off u64 ergo_assets.hydro 210 1 1 0 8 6
+		// @hydro-local geo_alloc r *three.Renderer ergo_assets.hydro 199 2 0 0 8 7
+		// @hydro-local geo_alloc bytes u64 ergo_assets.hydro 199 2 1 0 8 7
+		// @hydro-local geo_alloc aligned u64 ergo_assets.hydro 203 2 3 0 8 6
+		// @hydro-local geo_alloc off u64 ergo_assets.hydro 210 2 2 0 8 6
 		// @loc ergo_assets.hydro:199
 		align 4
 		geo_alloc:
@@ -1177,12 +1246,10 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s1 := a1
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				frame locals(e0: u64), align 16
 					// @loc ergo_assets.hydro:200
-					if r_s1 == 0 then
+					if r_s6 == 0 then
 						// @loc ergo_assets.hydro:201
 						t0 = 0
 						mem64[stack + frame.e0] = t0
@@ -1192,18 +1259,18 @@ contract _hydro_cb_167
 						goto .L20
 					end
 					// @loc ergo_assets.hydro:203
-					t0 := r_s1
+					t0 := r_s6
 					t0 += 63
 					movi @t1, 18446744073709551552
 					t0 &= t1
-					r_s2 := t0
+					r_s8 := t0
 					// @loc ergo_assets.hydro:204
-					if r_s2 <u r_s1 then
+					if r_s8 <u r_s6 then
 						goto .L22
 					end
-					t0 = mem64[r_s0 + 240]
+					t0 = mem64[r_s5 + 240]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s5
 					t0 += 136
 					t0 = mem64[t0 + 16]
 					t1 := t0
@@ -1221,12 +1288,12 @@ contract _hydro_cb_167
 					goto .L20
 					.L21:
 					// @loc ergo_assets.hydro:207
-					t0 := r_s0
+					t0 := r_s5
 					t0 += 136
 					t0 = mem64[t0 + 16]
-					t1 = mem64[r_s0 + 240]
+					t1 = mem64[r_s5 + 240]
 					t0 -= t1
-					if r_s2 >u t0 then
+					if r_s8 >u t0 then
 						// @loc ergo_assets.hydro:208
 						t0 = 0
 						mem64[stack + frame.e0] = t0
@@ -1236,22 +1303,22 @@ contract _hydro_cb_167
 						goto .L20
 					end
 					// @loc ergo_assets.hydro:210
-					t0 = mem64[r_s0 + 240]
-					r_s1 := t0
+					t0 = mem64[r_s5 + 240]
+					r_s7 := t0
 					// @loc ergo_assets.hydro:211
-					t0 = mem64[r_s0 + 240]
-					t0 += r_s2
-					mem64[r_s0 + 240] = t0
+					t0 = mem64[r_s5 + 240]
+					t0 += r_s8
+					mem64[r_s5 + 240] = t0
 					// @loc ergo_assets.hydro:212
-					t0 := r_s0
+					t0 := r_s5
 					t0 += 136
 					t0 = mem64[t0]
-					t0 += r_s1
+					t0 += r_s7
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s5
 					t0 += 136
 					t0 = mem64[t0 + 8]
-					t0 += r_s1
+					t0 += r_s7
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					.L20:
@@ -1259,7 +1326,7 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local write_vert_pos v *three.Vertex ergo_assets.hydro 215 1 0 0 8 7
+		// @hydro-local write_vert_pos v *three.Vertex ergo_assets.hydro 215 2 0 0 8 7
 		// @hydro-local write_vert_pos px f32 ergo_assets.hydro 215 3 2 0 4 7
 		// @hydro-local write_vert_pos py f32 ergo_assets.hydro 215 3 3 0 4 7
 		// @hydro-local write_vert_pos pz f32 ergo_assets.hydro 215 3 4 0 4 7
@@ -1270,60 +1337,57 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0
-				frame save abi.s0, align 16
-					r_s0 := a0
-					if_arch aarch64
-						fmov s2, @a1:32
-					elseif_arch x86
-						movd xmm2, @a1:32
-					end
-					if_arch aarch64
-						fmov s3, @a2:32
-					elseif_arch x86
-						movd xmm3, @a2:32
-					end
-					if_arch aarch64
-						fmov s4, @a3:32
-					elseif_arch x86
-						movd xmm4, @a3:32
-					end
-					// @loc ergo_assets.hydro:216
-					if_arch aarch64
-						fmov @t0:32, s2
-					elseif_arch x86
-						movd @t0:32, xmm2
-					end
-					mem32[r_s0] = t0
-					// @loc ergo_assets.hydro:217
-					if_arch aarch64
-						fmov @t0:32, s3
-					elseif_arch x86
-						movd @t0:32, xmm3
-					end
-					mem32[r_s0 + 4] = t0
-					// @loc ergo_assets.hydro:218
-					if_arch aarch64
-						fmov @t0:32, s4
-					elseif_arch x86
-						movd @t0:32, xmm4
-					end
-					mem32[r_s0 + 8] = t0
-					// @loc ergo_assets.hydro:219
-					movi @t0, 1065353216
-					mem32[r_s0 + 12] = t0
-					// @loc ergo_assets.hydro:220
-					movi @t0, 1065353216
-					mem32[r_s0 + 40] = t0
-					// @loc ergo_assets.hydro:221
-					movi @t0, 1065353216
-					mem32[r_s0 + 44] = t0
-					.L23:
+				let r_s5 @ abi.arg0
+				if_arch aarch64
+					fmov s2, @a1:32
+				elseif_arch x86
+					movd xmm2, @a1:32
 				end
+				if_arch aarch64
+					fmov s3, @a2:32
+				elseif_arch x86
+					movd xmm3, @a2:32
+				end
+				if_arch aarch64
+					fmov s4, @a3:32
+				elseif_arch x86
+					movd xmm4, @a3:32
+				end
+				// @loc ergo_assets.hydro:216
+				if_arch aarch64
+					fmov @t0:32, s2
+				elseif_arch x86
+					movd @t0:32, xmm2
+				end
+				mem32[r_s5] = t0
+				// @loc ergo_assets.hydro:217
+				if_arch aarch64
+					fmov @t0:32, s3
+				elseif_arch x86
+					movd @t0:32, xmm3
+				end
+				mem32[r_s5 + 4] = t0
+				// @loc ergo_assets.hydro:218
+				if_arch aarch64
+					fmov @t0:32, s4
+				elseif_arch x86
+					movd @t0:32, xmm4
+				end
+				mem32[r_s5 + 8] = t0
+				// @loc ergo_assets.hydro:219
+				movi @t0, 1065353216
+				mem32[r_s5 + 12] = t0
+				// @loc ergo_assets.hydro:220
+				movi @t0, 1065353216
+				mem32[r_s5 + 40] = t0
+				// @loc ergo_assets.hydro:221
+				movi @t0, 1065353216
+				mem32[r_s5 + 44] = t0
+				.L23:
 				ret
 			end
 
-		// @hydro-local write_vert_nrm_uv v *three.Vertex ergo_assets.hydro 224 1 0 0 8 7
+		// @hydro-local write_vert_nrm_uv v *three.Vertex ergo_assets.hydro 224 2 0 0 8 7
 		// @hydro-local write_vert_nrm_uv nx f32 ergo_assets.hydro 224 3 2 0 4 7
 		// @hydro-local write_vert_nrm_uv ny f32 ergo_assets.hydro 224 3 3 0 4 7
 		// @hydro-local write_vert_nrm_uv nz f32 ergo_assets.hydro 224 3 4 0 4 7
@@ -1336,7 +1400,7 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0
+				let r_s5 @ abi.arg0
 				if_abi win64_x64
 					mov @t0, [rsp + 40]
 					mov @t1, [rsp + 48]
@@ -1347,7 +1411,7 @@ contract _hydro_cb_167
 					mov @t0, x4
 					mov @t1, x5
 				end
-				frame save abi.s0, locals(l5: u64), align 16
+				frame locals(l5: u64), align 16
 					if_arch aarch64
 						fmov s5, @t0:32
 					elseif_arch x86
@@ -1355,7 +1419,6 @@ contract _hydro_cb_167
 					end
 					t0 := t1
 					mem64[stack + frame.l5] = t0
-					r_s0 := a0
 					if_arch aarch64
 						fmov s2, @a1:32
 					elseif_arch x86
@@ -1377,34 +1440,34 @@ contract _hydro_cb_167
 					elseif_arch x86
 						movd @t0:32, xmm2
 					end
-					mem32[r_s0 + 16] = t0
+					mem32[r_s5 + 16] = t0
 					// @loc ergo_assets.hydro:226
 					if_arch aarch64
 						fmov @t0:32, s3
 					elseif_arch x86
 						movd @t0:32, xmm3
 					end
-					mem32[r_s0 + 20] = t0
+					mem32[r_s5 + 20] = t0
 					// @loc ergo_assets.hydro:227
 					if_arch aarch64
 						fmov @t0:32, s4
 					elseif_arch x86
 						movd @t0:32, xmm4
 					end
-					mem32[r_s0 + 24] = t0
+					mem32[r_s5 + 24] = t0
 					// @loc ergo_assets.hydro:228
 					movi @t0, 1065353216
-					mem32[r_s0 + 28] = t0
+					mem32[r_s5 + 28] = t0
 					// @loc ergo_assets.hydro:229
 					if_arch aarch64
 						fmov @t0:32, s5
 					elseif_arch x86
 						movd @t0:32, xmm5
 					end
-					mem32[r_s0 + 32] = t0
+					mem32[r_s5 + 32] = t0
 					// @loc ergo_assets.hydro:230
 					t0 = mem64[stack + frame.l5]
-					mem32[r_s0 + 36] = t0
+					mem32[r_s5 + 36] = t0
 					.L24:
 				end
 				ret
@@ -1706,22 +1769,18 @@ contract _hydro_cb_167
 					t0 = mem64[stack + frame.l5]
 					if t0 ~= 0 then
 						// @loc ergo_assets.hydro:264
-						t0 = mem64[stack + frame.l7]
-						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						t1 := t0
-						t0 = mem64[stack + frame.e0]
+						t0 = mem64[stack + frame.l7]
 						t0 += t1
 						t0 += 2
 						mem64[stack + frame.l7] = t0
 						// @loc ergo_assets.hydro:265
-						t0 = mem64[stack + frame.l8]
-						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						t1 = 3
 						t0 *= t1
 						t1 := t0
-						t0 = mem64[stack + frame.e0]
+						t0 = mem64[stack + frame.l8]
 						t0 += t1
 						mem64[stack + frame.l8] = t0
 					end
@@ -1729,22 +1788,18 @@ contract _hydro_cb_167
 					t0 = mem64[stack + frame.l6]
 					if t0 ~= 0 then
 						// @loc ergo_assets.hydro:268
-						t0 = mem64[stack + frame.l7]
-						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						t1 := t0
-						t0 = mem64[stack + frame.e0]
+						t0 = mem64[stack + frame.l7]
 						t0 += t1
 						t0 += 2
 						mem64[stack + frame.l7] = t0
 						// @loc ergo_assets.hydro:269
-						t0 = mem64[stack + frame.l8]
-						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						t1 = 3
 						t0 *= t1
 						t1 := t0
-						t0 = mem64[stack + frame.e0]
+						t0 = mem64[stack + frame.l8]
 						t0 += t1
 						mem64[stack + frame.l8] = t0
 					end
@@ -4953,7 +5008,6 @@ contract _hydro_cb_167
 					elseif_arch aarch64
 						lslv @t0:32, @t0:32, @t1:32
 					end
-					t0:32 := t0:32
 					mem64[stack + frame.l4] = t0
 					// @loc ergo_assets.hydro:491
 					t0 += 1
@@ -6695,40 +6749,34 @@ contract _hydro_cb_167
 						goto .L114
 					end
 					// @loc ergo_assets.hydro:616
-					t0 = mem64[stack + frame.l39]
-					mem64[stack + frame.e1] = t0
-					t0 = mem64[stack + frame.l55]
-					mem64[stack + frame.e2] = t0
 					t0 = mem64[stack + frame.l55]
 					t0 += 1
 					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l55]
 					t0 *= t1
 					t0:32 := t0:32
 					t0 >>= 1
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 = mem64[stack + frame.l39]
 					t0 += t1
 					t0:32 := t0:32
 					r_s4 := t0
 					// @loc ergo_assets.hydro:617
-					t0 = mem64[stack + frame.l39]
-					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.l55]
 					t0 += 1
 					t0:32 := t0:32
-					mem64[stack + frame.e2] = t0
+					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.l55]
 					t0 += 2
 					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.e1]
 					t0 *= t1
 					t0:32 := t0:32
 					t0 >>= 1
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 = mem64[stack + frame.l39]
 					t0 += t1
 					t0:32 := t0:32
 					mem64[stack + frame.l57] = t0
@@ -6901,10 +6949,10 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local obj_skip_hws cur const*u8 ergo_assets.hydro 652 1 0 0 8 7
-		// @hydro-local obj_skip_hws line_end const*u8 ergo_assets.hydro 652 1 2 0 8 7
-		// @hydro-local obj_skip_hws p const*u8 ergo_assets.hydro 653 1 0 0 8 6
-		// @hydro-local obj_skip_hws c u8 ergo_assets.hydro 655 1 1 0 1 6
+		// @hydro-local obj_skip_hws cur const*u8 ergo_assets.hydro 652 2 0 0 8 7
+		// @hydro-local obj_skip_hws line_end const*u8 ergo_assets.hydro 652 2 1 0 8 7
+		// @hydro-local obj_skip_hws p const*u8 ergo_assets.hydro 653 2 3 0 8 6
+		// @hydro-local obj_skip_hws c u8 ergo_assets.hydro 655 2 2 0 1 6
 		// @loc ergo_assets.hydro:652
 		align 4
 		obj_skip_hws:
@@ -6912,36 +6960,35 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s2 := a1
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				frame locals(e0: u64), align 16
 					// @loc ergo_assets.hydro:653
+					r_s8 := r_s5
 					// @loc ergo_assets.hydro:654
 					.L119:
-					t0 := r_s0
+					t0 := r_s8
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s6
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
 						goto .L120
 					end
 					// @loc ergo_assets.hydro:655
-					t0 = mem8[r_s0]
-					r_s1 := t0
+					t0 = mem8[r_s8]
+					r_s7 := t0
 					// @loc ergo_assets.hydro:656
-					if r_s1 == 32 then
+					if r_s7 == 32 then
 						goto .L122
 					end
-					if r_s1 ~= 9 then
+					if r_s7 ~= 9 then
 						goto .L121
 					end
 					.L122:
 					// @loc ergo_assets.hydro:657
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					r_s0 := t0
+					r_s8 := t0
 					goto .L123
 					.L121:
 					// @loc ergo_assets.hydro:659
@@ -6950,17 +6997,17 @@ contract _hydro_cb_167
 					goto .L119
 					.L120:
 					// @loc ergo_assets.hydro:662
-					r0 := r_s0
+					r0 := r_s8
 					.L118:
 				end
 				ret
 			end
 
-		// @hydro-local obj_find_line_end cur const*u8 ergo_assets.hydro 665 1 0 0 8 7
-		// @hydro-local obj_find_line_end end_p const*u8 ergo_assets.hydro 665 1 2 0 8 7
-		// @hydro-local obj_find_line_end p const*u8 ergo_assets.hydro 666 1 0 0 8 6
-		// @hydro-local obj_find_line_end c u8 ergo_assets.hydro 668 1 1 0 1 6
-		// @hydro-local obj_find_line_end nxt const*u8 ergo_assets.hydro 672 1 1 0 8 6
+		// @hydro-local obj_find_line_end cur const*u8 ergo_assets.hydro 665 2 0 0 8 7
+		// @hydro-local obj_find_line_end end_p const*u8 ergo_assets.hydro 665 2 1 0 8 7
+		// @hydro-local obj_find_line_end p const*u8 ergo_assets.hydro 666 2 3 0 8 6
+		// @hydro-local obj_find_line_end c u8 ergo_assets.hydro 668 2 2 0 1 6
+		// @hydro-local obj_find_line_end nxt const*u8 ergo_assets.hydro 672 2 2 0 8 6
 		// @loc ergo_assets.hydro:665
 		align 4
 		obj_find_line_end:
@@ -6968,78 +7015,77 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s2 := a1
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				frame locals(e0: u64), align 16
 					// @loc ergo_assets.hydro:666
+					r_s8 := r_s5
 					// @loc ergo_assets.hydro:667
 					.L125:
-					t0 := r_s0
+					t0 := r_s8
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s6
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
 						goto .L126
 					end
 					// @loc ergo_assets.hydro:668
-					t0 = mem8[r_s0]
-					r_s1 := t0
+					t0 = mem8[r_s8]
+					r_s7 := t0
 					// @loc ergo_assets.hydro:669
-					if r_s1 == 10 then
+					if r_s7 == 10 then
 						// @loc ergo_assets.hydro:670
-						t0 := r_s0
+						t0 := r_s8
 						mem64[stack + frame.e0] = t0
-						t0 := r_s0
+						t0 := r_s8
 						t0 += 1
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
 						goto .L124
 					else
 						// @loc ergo_assets.hydro:671
-						if r_s1 == 13 then
+						if r_s7 == 13 then
 							// @loc ergo_assets.hydro:672
-							t0 := r_s0
+							t0 := r_s8
 							t0 += 1
-							r_s1 := t0
+							r_s7 := t0
 							// @loc ergo_assets.hydro:673
-							t0 := r_s1
+							t0 := r_s7
 							mem64[stack + frame.e0] = t0
-							t0 := r_s2
+							t0 := r_s6
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							if t0 >=u t1 then
 								goto .L127
 							end
-							t0 = mem8[r_s1]
+							t0 = mem8[r_s7]
 							if t0 ~= 10 then
 								goto .L127
 							end
 							// @loc ergo_assets.hydro:674
-							t0 := r_s1
+							t0 := r_s7
 							t0 += 1
-							r_s1 := t0
+							r_s7 := t0
 							.L127:
 							// @loc ergo_assets.hydro:676
-							t0 := r_s0
+							t0 := r_s8
 							mem64[stack + frame.e0] = t0
-							t0 := r_s1
+							t0 := r_s7
 							r1 := t0
 							r0 = mem64[stack + frame.e0]
 							goto .L124
 						end
 					end
 					// @loc ergo_assets.hydro:678
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					r_s0 := t0
+					r_s8 := t0
 					goto .L125
 					.L126:
 					// @loc ergo_assets.hydro:680
-					t0 := r_s2
+					t0 := r_s6
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s6
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					.L124:
@@ -7330,10 +7376,10 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local obj_resolve_idx raw i64 ergo_assets.hydro 738 1 0 0 8 7
-		// @hydro-local obj_resolve_idx cur_cnt u32 ergo_assets.hydro 738 1 1 0 4 7
-		// @hydro-local obj_resolve_idx r i64 ergo_assets.hydro 740 1 2 0 8 6
-		// @hydro-local obj_resolve_idx r i64 ergo_assets.hydro 746 1 0 0 8 6
+		// @hydro-local obj_resolve_idx raw i64 ergo_assets.hydro 738 2 0 0 8 7
+		// @hydro-local obj_resolve_idx cur_cnt u32 ergo_assets.hydro 738 2 1 0 4 7
+		// @hydro-local obj_resolve_idx r i64 ergo_assets.hydro 740 2 3 0 8 6
+		// @hydro-local obj_resolve_idx r i64 ergo_assets.hydro 746 2 3 0 8 6
 		// @loc ergo_assets.hydro:738
 		align 4
 		obj_resolve_idx:
@@ -7341,58 +7387,54 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-					r_s0 := a0
-					r_s1 := a1
-					r_s1:32 := r_s1:32
-					// @loc ergo_assets.hydro:739
-					if r_s0 >s 0 then
-						// @loc ergo_assets.hydro:740
-						t0 := r_s0
-						t0 -= 1
-						r_s2 := t0
-						// @loc ergo_assets.hydro:741
-						t0 := r_s1
-						if r_s2 <s t0 then
-							// @loc ergo_assets.hydro:742
-							r0 := r_s2
-							goto .L138
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+				r_s6:32 := r_s6:32
+				// @loc ergo_assets.hydro:739
+				if r_s5 >s 0 then
+					// @loc ergo_assets.hydro:740
+					t0 := r_s5
+					t0 -= 1
+					r_s8 := t0
+					// @loc ergo_assets.hydro:741
+					t0 := r_s6
+					if r_s8 <s t0 then
+						// @loc ergo_assets.hydro:742
+						r0 := r_s8
+						goto .L138
+					end
+					// @loc ergo_assets.hydro:744
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L138
+				else
+					// @loc ergo_assets.hydro:745
+					if r_s5 <s 0 then
+						// @loc ergo_assets.hydro:746
+						t0 := r_s6
+						t0 += r_s5
+						r_s8 := t0
+						// @loc ergo_assets.hydro:747
+						if r_s8 <s 0 then
+							goto .L139
 						end
-						// @loc ergo_assets.hydro:744
+						t0 := r_s6
+						if r_s8 >=s t0 then
+							goto .L139
+						end
+						// @loc ergo_assets.hydro:748
+						r0 := r_s8
+						goto .L138
+						.L139:
+						// @loc ergo_assets.hydro:750
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L138
-					else
-						// @loc ergo_assets.hydro:745
-						if r_s0 <s 0 then
-							// @loc ergo_assets.hydro:746
-							t0 := r_s1
-							t0 += r_s0
-							r_s0 := t0
-							// @loc ergo_assets.hydro:747
-							if r_s0 <s 0 then
-								goto .L139
-							end
-							t0 := r_s1
-							if r_s0 >=s t0 then
-								goto .L139
-							end
-							// @loc ergo_assets.hydro:748
-							r0 := r_s0
-							goto .L138
-							.L139:
-							// @loc ergo_assets.hydro:750
-							movi @t0, 18446744073709551615
-							r0 := t0
-							goto .L138
-						end
 					end
-					// @loc ergo_assets.hydro:752
-					movi @t0, 18446744073709551615
-					r0 := t0
-					.L138:
 				end
+				// @loc ergo_assets.hydro:752
+				movi @t0, 18446744073709551615
+				r0 := t0
+				.L138:
 				ret
 			end
 
@@ -8265,13 +8307,11 @@ contract _hydro_cb_167
 						// @loc ergo_assets.hydro:859
 						if r_s3 >=u 3 then
 							// @loc ergo_assets.hydro:860
-							t0 = mem64[stack + frame.l9]
-							mem64[stack + frame.e0] = t0
 							t0 := r_s3
 							t0 -= 2
 							t0:32 := t0:32
 							t1 := t0
-							t0 = mem64[stack + frame.e0]
+							t0 = mem64[stack + frame.l9]
 							t0 += t1
 							mem64[stack + frame.l9] = t0
 						end
@@ -9905,9 +9945,9 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local glb_tok_kind doc const*json.JsonDoc ergo_assets.hydro 1046 1 1 0 8 7
-		// @hydro-local glb_tok_kind tok_idx i64 ergo_assets.hydro 1046 1 0 0 8 7
-		// @hydro-local glb_tok_kind toks const*json.JsonToken ergo_assets.hydro 1050 1 1 0 8 6
+		// @hydro-local glb_tok_kind doc const*json.JsonDoc ergo_assets.hydro 1046 2 0 0 8 7
+		// @hydro-local glb_tok_kind tok_idx i64 ergo_assets.hydro 1046 2 1 0 8 7
+		// @hydro-local glb_tok_kind toks const*json.JsonToken ergo_assets.hydro 1050 2 3 0 8 6
 		// @loc ergo_assets.hydro:1046
 		align 4
 		glb_tok_kind:
@@ -9915,44 +9955,40 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1
-				frame save abi.s0, abi.s1, align 16
-					r_s1 := a0
-					r_s0 := a1
-					// @loc ergo_assets.hydro:1047
-					if r_s0 <s 0 then
-						goto .L197
-					end
-					t0 := r_s0
-					t0:32 := t0:32
-					t1 = mem32[r_s1 + 24]
-					if t0 <u t1 then
-						goto .L196
-					end
-					.L197:
-					// @loc ergo_assets.hydro:1048
-					r0 = 255
-					goto .L195
-					.L196:
-					// @loc ergo_assets.hydro:1050
-					t0 = mem64[r_s1 + 16]
-					r_s1 := t0
-					// @loc ergo_assets.hydro:1051
-					t0 := r_s0
-					t1 = 24
-					t0 *= t1
-					t1 := r_s1
-					t0 += t1
-					t0 = mem8[t0]
-					r0 := t0
-					.L195:
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+				// @loc ergo_assets.hydro:1047
+				if r_s6 <s 0 then
+					goto .L197
 				end
+				t0 := r_s6
+				t0:32 := t0:32
+				t1 = mem32[r_s5 + 24]
+				if t0 <u t1 then
+					goto .L196
+				end
+				.L197:
+				// @loc ergo_assets.hydro:1048
+				r0 = 255
+				goto .L195
+				.L196:
+				// @loc ergo_assets.hydro:1050
+				t0 = mem64[r_s5 + 16]
+				r_s8 := t0
+				// @loc ergo_assets.hydro:1051
+				t0 := r_s6
+				t1 = 24
+				t0 *= t1
+				t1 := r_s8
+				t0 += t1
+				t0 = mem8[t0]
+				r0 := t0
+				.L195:
 				ret
 			end
 
-		// @hydro-local glb_tok_size doc const*json.JsonDoc ergo_assets.hydro 1054 1 1 0 8 7
-		// @hydro-local glb_tok_size tok_idx i64 ergo_assets.hydro 1054 1 0 0 8 7
-		// @hydro-local glb_tok_size toks const*json.JsonToken ergo_assets.hydro 1058 1 1 0 8 6
+		// @hydro-local glb_tok_size doc const*json.JsonDoc ergo_assets.hydro 1054 2 0 0 8 7
+		// @hydro-local glb_tok_size tok_idx i64 ergo_assets.hydro 1054 2 1 0 8 7
+		// @hydro-local glb_tok_size toks const*json.JsonToken ergo_assets.hydro 1058 2 3 0 8 6
 		// @loc ergo_assets.hydro:1054
 		align 4
 		glb_tok_size:
@@ -9960,38 +9996,34 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1
-				frame save abi.s0, abi.s1, align 16
-					r_s1 := a0
-					r_s0 := a1
-					// @loc ergo_assets.hydro:1055
-					if r_s0 <s 0 then
-						goto .L200
-					end
-					t0 := r_s0
-					t0:32 := t0:32
-					t1 = mem32[r_s1 + 24]
-					if t0 <u t1 then
-						goto .L199
-					end
-					.L200:
-					// @loc ergo_assets.hydro:1056
-					r0 = 0
-					goto .L198
-					.L199:
-					// @loc ergo_assets.hydro:1058
-					t0 = mem64[r_s1 + 16]
-					r_s1 := t0
-					// @loc ergo_assets.hydro:1059
-					t0 := r_s0
-					t1 = 24
-					t0 *= t1
-					t1 := r_s1
-					t0 += t1
-					t0 = mem32[t0 + 16]
-					r0 := t0
-					.L198:
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+				// @loc ergo_assets.hydro:1055
+				if r_s6 <s 0 then
+					goto .L200
 				end
+				t0 := r_s6
+				t0:32 := t0:32
+				t1 = mem32[r_s5 + 24]
+				if t0 <u t1 then
+					goto .L199
+				end
+				.L200:
+				// @loc ergo_assets.hydro:1056
+				r0 = 0
+				goto .L198
+				.L199:
+				// @loc ergo_assets.hydro:1058
+				t0 = mem64[r_s5 + 16]
+				r_s8 := t0
+				// @loc ergo_assets.hydro:1059
+				t0 := r_s6
+				t1 = 24
+				t0 *= t1
+				t1 := r_s8
+				t0 += t1
+				t0 = mem32[t0 + 16]
+				r0 := t0
+				.L198:
 				ret
 			end
 
@@ -10609,10 +10641,9 @@ contract _hydro_cb_167
 						t0 += t1
 						mem64[stack + frame.l34] = t0
 						// @loc ergo_assets.hydro:1160
-						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l23]
 						t1 := t0
-						t0 = mem64[stack + frame.e0]
+						t0 = mem64[stack + frame.l34]
 						if t0 >u t1 then
 							// @loc ergo_assets.hydro:1161
 							movi @t0, 18446744073709551615
@@ -12528,7 +12559,6 @@ contract _hydro_cb_167
 								addr_stack @t0, frame.l21
 								t0 = mem64[t0]
 								t0 = mem8[t0 + r_s3]
-								t0:32 := t0:32
 								r_s1 := t0
 							end
 						end
@@ -13912,7 +13942,7 @@ contract _hydro_cb_167
 		// @hydro-local glb_spawn_mesh pcnt u32 ergo_assets.hydro 1490 0 0 8 4 2
 		// @hydro-local glb_spawn_mesh gh u64 ergo_assets.hydro 1492 1 2 0 8 6
 		// @hydro-local glb_spawn_mesh geo three.Geometry ergo_assets.hydro 1499 0 0 16 56 2
-		// @hydro-local glb_spawn_mesh mat three.Material ergo_assets.hydro 1500 0 0 72 72 2
+		// @hydro-local glb_spawn_mesh mat three.Material ergo_assets.hydro 1500 0 0 72 80 2
 		// @hydro-local glb_spawn_mesh ptok i64 ergo_assets.hydro 1502 1 2 0 8 6
 		// @hydro-local glb_spawn_mesh rc i32 ergo_assets.hydro 1504 1 2 0 4 6
 		// @hydro-local glb_spawn_mesh mh u64 ergo_assets.hydro 1506 1 2 0 8 6
@@ -13929,7 +13959,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64, l8: u8[56], l9: u8[72], e0: u64, e1: u64, e2: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64, l8: u8[56], l9: u8[80], e0: u64, e1: u64, e2: u64), align 16
 					r_s0 := a0
 					r_s2 := a1
 					r_s2:32 := r_s2:32
@@ -15026,11 +15056,9 @@ contract _hydro_cb_167
 					t0 += t1
 					mem64[stack + frame.l8] = t0
 					// @loc ergo_assets.hydro:1636
-					t0 := r_s1
-					mem64[stack + frame.e0] = t0
 					t0 := r_s4
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 := r_s1
 					t0 += t1
 					r_s1 := t0
 					// @loc ergo_assets.hydro:1638
@@ -15141,13 +15169,10 @@ contract _hydro_cb_167
 					if t0 <s 0 then
 						goto .L380
 					end
-					t0 = 0
-					t0:32 := t0:32
-					mem64[stack + frame.e2] = t0
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 24]
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = 0
 					if t0 <u t1 then
 						goto .L379
 					end
@@ -15744,19 +15769,19 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local tex_gen_checkerboard dst_rgba8 *u8 ergo_assets.hydro 1751 1 2 0 8 7
+		// @hydro-local tex_gen_checkerboard dst_rgba8 *u8 ergo_assets.hydro 1751 1 1 0 8 7
 		// @hydro-local tex_gen_checkerboard size u32 ergo_assets.hydro 1751 0 0 0 4 3
-		// @hydro-local tex_gen_checkerboard tile_px u32 ergo_assets.hydro 1751 1 4 0 4 7
-		// @hydro-local tex_gen_checkerboard colors_packed u64 ergo_assets.hydro 1751 1 0 0 8 7
+		// @hydro-local tex_gen_checkerboard tile_px u32 ergo_assets.hydro 1751 1 3 0 4 7
+		// @hydro-local tex_gen_checkerboard colors_packed u64 ergo_assets.hydro 1751 2 3 0 8 7
 		// @hydro-local tex_gen_checkerboard col0 u32 ergo_assets.hydro 1755 0 0 8 4 2
 		// @hydro-local tex_gen_checkerboard col1 u32 ergo_assets.hydro 1756 0 0 16 4 2
 		// @hydro-local tex_gen_checkerboard y u32 ergo_assets.hydro 1758 0 0 24 4 0
-		// @hydro-local tex_gen_checkerboard ty u32 ergo_assets.hydro 1759 0 0 32 4 2
-		// @hydro-local tex_gen_checkerboard row_off usize ergo_assets.hydro 1760 0 0 40 8 2
-		// @hydro-local tex_gen_checkerboard x u32 ergo_assets.hydro 1761 1 3 0 4 4
-		// @hydro-local tex_gen_checkerboard tx u32 ergo_assets.hydro 1762 1 1 0 4 6
-		// @hydro-local tex_gen_checkerboard c u32 ergo_assets.hydro 1763 1 0 0 4 6
-		// @hydro-local tex_gen_checkerboard off usize ergo_assets.hydro 1767 1 1 0 8 6
+		// @hydro-local tex_gen_checkerboard ty u32 ergo_assets.hydro 1759 1 4 0 4 6
+		// @hydro-local tex_gen_checkerboard row_off usize ergo_assets.hydro 1760 0 0 32 8 2
+		// @hydro-local tex_gen_checkerboard x u32 ergo_assets.hydro 1761 1 2 0 4 4
+		// @hydro-local tex_gen_checkerboard tx u32 ergo_assets.hydro 1762 1 0 0 4 6
+		// @hydro-local tex_gen_checkerboard c u32 ergo_assets.hydro 1763 2 3 0 4 6
+		// @hydro-local tex_gen_checkerboard off usize ergo_assets.hydro 1767 1 0 0 8 6
 		// @loc ergo_assets.hydro:1751
 		align 4
 		tex_gen_checkerboard:
@@ -15764,24 +15789,23 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, e0: u64, e1: u64, e2: u64), align 16
-					r_s2 := a0
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
+				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l5: u64, l6: u64, l8: u64, e0: u64, e1: u64, e2: u64), align 16
+					r_s1 := a0
 					t0 := a1
 					t0:32 := t0:32
 					mem64[stack + frame.l1] = t0
-					r_s4 := a2
-					r_s4:32 := r_s4:32
-					r_s0 := a3
+					r_s3 := a2
+					r_s3:32 := r_s3:32
 					// @loc ergo_assets.hydro:1752
-					if r_s2 == 0 then
+					if r_s1 == 0 then
 						goto .L418
 					end
 					t0 = mem64[stack + frame.l1]
 					if t0 == 0 then
 						goto .L418
 					end
-					if r_s4 ~= 0 then
+					if r_s3 ~= 0 then
 						goto .L417
 					end
 					.L418:
@@ -15791,13 +15815,13 @@ contract _hydro_cb_167
 					goto .L416
 					.L417:
 					// @loc ergo_assets.hydro:1755
-					t0 := r_s0
+					t0 := r_s8
 					movi @t1, 4294967295
 					t0 &= t1
 					t0:32 := t0:32
 					mem64[stack + frame.l4] = t0
 					// @loc ergo_assets.hydro:1756
-					t0 := r_s0
+					t0 := r_s8
 					t0 >>= 32
 					t0:32 := t0:32
 					mem64[stack + frame.l5] = t0
@@ -15814,7 +15838,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_assets.hydro:1759
 					t0 = mem64[stack + frame.l6]
-					t1 := r_s4
+					t1 := r_s3
 					if t1 == 0 then
 						t0 = 0
 					else
@@ -15828,7 +15852,7 @@ contract _hydro_cb_167
 						end
 					end
 					t0:32 := t0:32
-					mem64[stack + frame.l7] = t0
+					r_s4 := t0
 					// @loc ergo_assets.hydro:1760
 					t0 = mem64[stack + frame.l6]
 					mem64[stack + frame.e1] = t0
@@ -15840,17 +15864,17 @@ contract _hydro_cb_167
 					mem64[stack + frame.l8] = t0
 					// @loc ergo_assets.hydro:1761
 					t0 = 0
-					r_s3 := t0
+					r_s2 := t0
 					t0 = mem64[stack + frame.l1]
 					mem64[stack + frame.e1] = t0
 					.L422:
 					t1 = mem64[stack + frame.e1]
-					if r_s3 >=u t1 then
+					if r_s2 >=u t1 then
 						goto .L424
 					end
 					// @loc ergo_assets.hydro:1762
-					t0 := r_s3
-					t1 := r_s4
+					t0 := r_s2
+					t1 := r_s3
 					if t1 == 0 then
 						t0 = 0
 					else
@@ -15864,46 +15888,43 @@ contract _hydro_cb_167
 						end
 					end
 					t0:32 := t0:32
-					r_s1 := t0
+					r_s0 := t0
 					// @loc ergo_assets.hydro:1763
-					r_s0 = mem64[stack + frame.l4]
+					r_s8 = mem64[stack + frame.l4]
 					// @loc ergo_assets.hydro:1764
-					t0 := r_s1
-					t1 = mem64[stack + frame.l7]
-					t0 ~= t1
+					t0 := r_s0
+					t0 ~= r_s4
 					t0 &= 1
 					t0:32 := t0:32
 					if t0 ~= 0 then
 						// @loc ergo_assets.hydro:1765
-						r_s0 = mem64[stack + frame.l5]
+						r_s8 = mem64[stack + frame.l5]
 					end
 					// @loc ergo_assets.hydro:1767
-					t0 = mem64[stack + frame.l8]
-					mem64[stack + frame.e2] = t0
-					t0 := r_s3
+					t0 := r_s2
 					t0 <<= 2
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l8]
 					t0 += t1
-					r_s1 := t0
+					r_s0 := t0
 					// @loc ergo_assets.hydro:1768
-					t0 := r_s1
-					t1 := r_s2
+					t0 := r_s0
+					t1 := r_s1
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t0 &= 255
 					t0:32 := t0:32
 					t0 = zext8(t0)
 					t1 = mem64[stack + frame.e2]
 					mem8[t1] = t0
 					// @loc ergo_assets.hydro:1769
-					t0 := r_s1
+					t0 := r_s0
 					t0 += 1
-					t1 := r_s2
+					t1 := r_s1
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t0 >>= 8
 					t0 &= 255
 					t0:32 := t0:32
@@ -15911,12 +15932,12 @@ contract _hydro_cb_167
 					t1 = mem64[stack + frame.e2]
 					mem8[t1] = t0
 					// @loc ergo_assets.hydro:1770
-					t0 := r_s1
+					t0 := r_s0
 					t0 += 2
-					t1 := r_s2
+					t1 := r_s1
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t0 >>= 16
 					t0 &= 255
 					t0:32 := t0:32
@@ -15924,12 +15945,12 @@ contract _hydro_cb_167
 					t1 = mem64[stack + frame.e2]
 					mem8[t1] = t0
 					// @loc ergo_assets.hydro:1771
-					t0 := r_s1
+					t0 := r_s0
 					t0 += 3
-					t1 := r_s2
+					t1 := r_s1
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t0 >>= 24
 					t0 &= 255
 					t0:32 := t0:32
@@ -15937,8 +15958,8 @@ contract _hydro_cb_167
 					t1 = mem64[stack + frame.e2]
 					mem8[t1] = t0
 					.L423:
-					r_s3 += 1
-					r_s3:32 := r_s3:32
+					r_s2 += 1
+					r_s2:32 := r_s2:32
 					goto .L422
 					.L424:
 					.L420:
@@ -15955,7 +15976,7 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local tex_gen_mip_rgba8 src const*u8 ergo_assets.hydro 1777 1 1 0 8 7
+		// @hydro-local tex_gen_mip_rgba8 src const*u8 ergo_assets.hydro 1777 2 0 0 8 7
 		// @hydro-local tex_gen_mip_rgba8 src_w u32 ergo_assets.hydro 1777 0 0 0 4 3
 		// @hydro-local tex_gen_mip_rgba8 src_h u32 ergo_assets.hydro 1777 0 0 8 4 3
 		// @hydro-local tex_gen_mip_rgba8 dst *u8 ergo_assets.hydro 1777 0 0 16 8 3
@@ -15964,22 +15985,22 @@ contract _hydro_cb_167
 		// @hydro-local tex_gen_mip_rgba8 src_stride usize ergo_assets.hydro 1785 0 0 40 8 2
 		// @hydro-local tex_gen_mip_rgba8 dst_stride usize ergo_assets.hydro 1786 0 0 48 8 2
 		// @hydro-local tex_gen_mip_rgba8 dy u32 ergo_assets.hydro 1788 0 0 56 4 0
-		// @hydro-local tex_gen_mip_rgba8 sy0 u32 ergo_assets.hydro 1789 1 2 0 4 6
-		// @hydro-local tex_gen_mip_rgba8 sy1 u32 ergo_assets.hydro 1790 1 0 0 4 6
+		// @hydro-local tex_gen_mip_rgba8 sy0 u32 ergo_assets.hydro 1789 2 2 0 4 6
+		// @hydro-local tex_gen_mip_rgba8 sy1 u32 ergo_assets.hydro 1790 2 3 0 4 6
 		// @hydro-local tex_gen_mip_rgba8 row0 usize ergo_assets.hydro 1792 0 0 64 8 2
 		// @hydro-local tex_gen_mip_rgba8 row1 usize ergo_assets.hydro 1793 0 0 72 8 2
 		// @hydro-local tex_gen_mip_rgba8 drow usize ergo_assets.hydro 1794 0 0 80 8 2
 		// @hydro-local tex_gen_mip_rgba8 dx u32 ergo_assets.hydro 1796 0 0 88 4 0
-		// @hydro-local tex_gen_mip_rgba8 sx0 u32 ergo_assets.hydro 1797 1 2 0 4 6
-		// @hydro-local tex_gen_mip_rgba8 sx1 u32 ergo_assets.hydro 1798 1 0 0 4 6
-		// @hydro-local tex_gen_mip_rgba8 p00 usize ergo_assets.hydro 1800 1 4 0 8 6
-		// @hydro-local tex_gen_mip_rgba8 p10 usize ergo_assets.hydro 1801 0 0 96 8 2
-		// @hydro-local tex_gen_mip_rgba8 p01 usize ergo_assets.hydro 1802 0 0 104 8 2
-		// @hydro-local tex_gen_mip_rgba8 p11 usize ergo_assets.hydro 1803 0 0 112 8 2
-		// @hydro-local tex_gen_mip_rgba8 dp usize ergo_assets.hydro 1804 0 0 120 8 2
-		// @hydro-local tex_gen_mip_rgba8 ch u64 ergo_assets.hydro 1806 1 2 0 8 4
-		// @hydro-local tex_gen_mip_rgba8 c usize ergo_assets.hydro 1807 1 0 0 8 6
-		// @hydro-local tex_gen_mip_rgba8 sum u32 ergo_assets.hydro 1808 1 3 0 4 6
+		// @hydro-local tex_gen_mip_rgba8 sx0 u32 ergo_assets.hydro 1797 2 2 0 4 6
+		// @hydro-local tex_gen_mip_rgba8 sx1 u32 ergo_assets.hydro 1798 2 3 0 4 6
+		// @hydro-local tex_gen_mip_rgba8 p00 usize ergo_assets.hydro 1800 1 0 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 p10 usize ergo_assets.hydro 1801 1 1 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 p01 usize ergo_assets.hydro 1802 1 2 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 p11 usize ergo_assets.hydro 1803 1 3 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 dp usize ergo_assets.hydro 1804 1 4 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 ch u64 ergo_assets.hydro 1806 2 2 0 8 4
+		// @hydro-local tex_gen_mip_rgba8 c usize ergo_assets.hydro 1807 2 3 0 8 6
+		// @hydro-local tex_gen_mip_rgba8 sum u32 ergo_assets.hydro 1808 2 1 0 4 6
 		// @loc ergo_assets.hydro:1777
 		align 4
 		tex_gen_mip_rgba8:
@@ -15987,9 +16008,8 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64, l20: u64, l21: u64, e0: u64, e1: u64, e2: u64), align 16
-					r_s1 := a0
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, e0: u64, e1: u64, e2: u64), align 16
 					t0 := a1
 					t0:32 := t0:32
 					mem64[stack + frame.l1] = t0
@@ -15998,7 +16018,7 @@ contract _hydro_cb_167
 					mem64[stack + frame.l2] = t0
 					mem64[stack + frame.l3] = a3
 					// @loc ergo_assets.hydro:1778
-					if r_s1 == 0 then
+					if r_s5 == 0 then
 						goto .L427
 					end
 					t0 = mem64[stack + frame.l3]
@@ -16060,27 +16080,27 @@ contract _hydro_cb_167
 					t0 = mem64[stack + frame.l8]
 					t0 <<= 1
 					t0:32 := t0:32
-					r_s2 := t0
+					r_s7 := t0
 					// @loc ergo_assets.hydro:1790
-					t0 := r_s2
+					t0 := r_s7
 					t0 += 1
 					t0:32 := t0:32
-					r_s0 := t0
+					r_s8 := t0
 					// @loc ergo_assets.hydro:1791
 					t0 = mem64[stack + frame.l2]
-					if r_s0 >=u t0 then
+					if r_s8 >=u t0 then
 						t0 = mem64[stack + frame.l2]
 						t0 -= 1
 						t0:32 := t0:32
-						r_s0 := t0
+						r_s8 := t0
 					end
 					// @loc ergo_assets.hydro:1792
-					t0 := r_s2
+					t0 := r_s7
 					t1 = mem64[stack + frame.l6]
 					t0 *= t1
 					mem64[stack + frame.l11] = t0
 					// @loc ergo_assets.hydro:1793
-					t0 := r_s0
+					t0 := r_s8
 					t1 = mem64[stack + frame.l6]
 					t0 *= t1
 					mem64[stack + frame.l12] = t0
@@ -16104,115 +16124,101 @@ contract _hydro_cb_167
 					t0 = mem64[stack + frame.l14]
 					t0 <<= 1
 					t0:32 := t0:32
-					r_s2 := t0
+					r_s7 := t0
 					// @loc ergo_assets.hydro:1798
-					t0 := r_s2
+					t0 := r_s7
 					t0 += 1
 					t0:32 := t0:32
-					r_s0 := t0
+					r_s8 := t0
 					// @loc ergo_assets.hydro:1799
 					t0 = mem64[stack + frame.l1]
-					if r_s0 >=u t0 then
+					if r_s8 >=u t0 then
 						t0 = mem64[stack + frame.l1]
 						t0 -= 1
 						t0:32 := t0:32
-						r_s0 := t0
+						r_s8 := t0
 					end
 					// @loc ergo_assets.hydro:1800
-					t0 = mem64[stack + frame.l11]
-					mem64[stack + frame.e2] = t0
-					t0 := r_s2
+					t0 := r_s7
 					t0 <<= 2
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l11]
 					t0 += t1
-					r_s4 := t0
+					r_s0 := t0
 					// @loc ergo_assets.hydro:1801
+					t0 := r_s8
+					t0 <<= 2
+					t1 := t0
 					t0 = mem64[stack + frame.l11]
-					mem64[stack + frame.e2] = t0
-					t0 := r_s0
-					t0 <<= 2
-					t1 := t0
-					t0 = mem64[stack + frame.e2]
 					t0 += t1
-					mem64[stack + frame.l18] = t0
+					r_s1 := t0
 					// @loc ergo_assets.hydro:1802
-					t0 = mem64[stack + frame.l12]
-					mem64[stack + frame.e2] = t0
-					t0 := r_s2
+					t0 := r_s7
 					t0 <<= 2
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l12]
 					t0 += t1
-					mem64[stack + frame.l19] = t0
+					r_s2 := t0
 					// @loc ergo_assets.hydro:1803
-					t0 = mem64[stack + frame.l12]
-					mem64[stack + frame.e2] = t0
-					t0 := r_s0
+					t0 := r_s8
 					t0 <<= 2
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l12]
 					t0 += t1
-					mem64[stack + frame.l20] = t0
+					r_s3 := t0
 					// @loc ergo_assets.hydro:1804
-					t0 = mem64[stack + frame.l13]
-					mem64[stack + frame.e2] = t0
 					t0 = mem64[stack + frame.l14]
 					t0 <<= 2
 					t1 := t0
-					t0 = mem64[stack + frame.e2]
+					t0 = mem64[stack + frame.l13]
 					t0 += t1
-					mem64[stack + frame.l21] = t0
+					r_s4 := t0
 					// @loc ergo_assets.hydro:1806
 					t0 = 0
-					r_s2 := t0
+					r_s7 := t0
 					.L434:
-					if r_s2 >=u 4 then
+					if r_s7 >=u 4 then
 						goto .L436
 					end
 					// @loc ergo_assets.hydro:1807
-					t0 := r_s2
-					r_s0 := t0
+					t0 := r_s7
+					r_s8 := t0
 					// @loc ergo_assets.hydro:1808
-					t0 := r_s4
-					t0 += r_s0
-					t0 = mem8[r_s1 + t0]
-					t0:32 := t0:32
+					t0 := r_s0
+					t0 += r_s8
+					t0 = mem8[r_s5 + t0]
 					mem64[stack + frame.e2] = t0
-					t0 = mem64[stack + frame.l18]
-					t0 += r_s0
-					t0 = mem8[r_s1 + t0]
-					t0:32 := t0:32
+					t0 := r_s1
+					t0 += r_s8
+					t0 = mem8[r_s5 + t0]
 					t1 := t0
 					t0 = mem64[stack + frame.e2]
 					t0 += t1
 					t0:32 := t0:32
 					mem64[stack + frame.e2] = t0
-					t0 = mem64[stack + frame.l19]
-					t0 += r_s0
-					t0 = mem8[r_s1 + t0]
-					t0:32 := t0:32
+					t0 := r_s2
+					t0 += r_s8
+					t0 = mem8[r_s5 + t0]
 					t1 := t0
 					t0 = mem64[stack + frame.e2]
 					t0 += t1
 					t0:32 := t0:32
 					mem64[stack + frame.e2] = t0
-					t0 = mem64[stack + frame.l20]
-					t0 += r_s0
-					t0 = mem8[r_s1 + t0]
-					t0:32 := t0:32
+					t0 := r_s3
+					t0 += r_s8
+					t0 = mem8[r_s5 + t0]
 					t1 := t0
 					t0 = mem64[stack + frame.e2]
 					t0 += t1
 					t0:32 := t0:32
-					r_s3 := t0
+					r_s6 := t0
 					// @loc ergo_assets.hydro:1809
-					t0 = mem64[stack + frame.l21]
-					t0 += r_s0
+					t0 := r_s4
+					t0 += r_s8
 					t1 = mem64[stack + frame.l3]
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s3
+					t0 := r_s6
 					t0 += 2
 					t0:32 := t0:32
 					t0 >>= 2
@@ -16220,7 +16226,7 @@ contract _hydro_cb_167
 					t1 = mem64[stack + frame.e2]
 					mem8[t1] = t0
 					.L435:
-					r_s2 += 1
+					r_s7 += 1
 					goto .L434
 					.L436:
 					.L432:
@@ -16731,15 +16737,15 @@ contract _hydro_cb_167
 		end
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-		// @hydro-input kind=hydro path=ergo_assets.hydro ver=1.0.0 blake3=a2ca0d2da9f30e890d5e7816ab32bb37e120173549172c451e9c27ad077fcba2
+		// @hydro-input kind=hydro path=ergo_assets.hydro ver=1.0.0 blake3=1fd103375ccada2d8d3aae880d8b13102aacf5ad53acb952ef9133398edc86a8
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=baebd81ee0196e8350b3300d2022c19da5ba7366c50387376a816032d3fd2912
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=61db7a46dc8ccc0f6a23c9aab1bb26037aabd75bf9724fd65955985d2b50abb8
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=67c0d49d03b022ede8e9e1b525b0d40873fdc0e9bb2ba1db4410abd7542862de
-		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=2fa394ed2d5b742426a8fb791a8f6dd1a424abdb21f50b7c8c422313984d8c43
-		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=00db1dceb8c7c5be20c428cd708843c5b093f4dd0ac2d556b29e035477fa9078
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=df01a6fbab31ad72634c3b680ce60190c89cea52d6408dff3d5d59915a5a0af8
+		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
+		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=7ace4043052f969733c60b6815c1703c1b5f79144c3fbb8fae4d31fa6aa600c3
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=36cc28a9042243f4292129a1d21504cf468a97901525d5f41ecc967527bf40e1
 		// @hydro-input kind=asm path=std/simd/scan.asm ver=1.0.0 blake3=f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e

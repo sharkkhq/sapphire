@@ -5143,7 +5143,7 @@ contract _hydro_cb_173
 					t0 = mem64[t0]
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.l7]
-					t1 = 368
+					t1 = 376
 					t0 *= t1
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
@@ -5268,15 +5268,15 @@ contract _hydro_cb_173
 							t1 = mem64[stack + frame.e1]
 							a0 = mem64[t0]
 							mem64[t1] = a0
-							t0 = mem64[r_s0 + 336]
+							t0 = mem64[r_s0 + 344]
 							t1 = mem64[stack + frame.e1]
 							t1 += 8
 							mem64[t1] = t0
-							t0 = mem64[r_s0 + 344]
+							t0 = mem64[r_s0 + 352]
 							t1 = mem64[stack + frame.e1]
 							t1 += 16
 							mem64[t1] = t0
-							t0 = mem32[r_s0 + 352]
+							t0 = mem32[r_s0 + 360]
 							t1 = mem64[stack + frame.e1]
 							t1 += 24
 							mem32[t1] = t0
@@ -5320,7 +5320,7 @@ contract _hydro_cb_173
 							r_s4 := t0
 						else
 							// @loc ergo_post.hydro:853
-							t0 = mem32[r_s0 + 356]
+							t0 = mem32[r_s0 + 364]
 							mem64[stack + frame.l14] = t0
 							// @loc ergo_post.hydro:854
 							if t0 == 0 then
@@ -13356,8 +13356,8 @@ contract _hydro_cb_173
 		// @hydro-input kind=hydro path=ergo_post.hydro ver=1.0.0 blake3=afedcf4805c1a2fcf7549a286283ea1236b8df7c905dd2a77e7410699b521a1b
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=baebd81ee0196e8350b3300d2022c19da5ba7366c50387376a816032d3fd2912
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=61db7a46dc8ccc0f6a23c9aab1bb26037aabd75bf9724fd65955985d2b50abb8
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=57c1a4ef921d294be6506a76b2bf91ba04e1e783d5465430851d14a4397f3ee0
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=df01a6fbab31ad72634c3b680ce60190c89cea52d6408dff3d5d59915a5a0af8
 		// @hydro-provenance-end

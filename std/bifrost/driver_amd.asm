@@ -137,8 +137,10 @@ if_abi linux
 		_pad_inst: u32              // +788
 		cs_buf_va: u64[4]           // +792..823 (32B) last compute s[0:7] buffer VAs for dispatch_indirect
 		cs_push: u32[32]            // +824..951 (128B) compute push constants (s[8:15] inline + extended ring)
+		vs_buf_va: u64              // +952      VS storage buffer 0 GPU VA (Stage.VS_BUF -> SPI_SHADER_USER_DATA_VS_8..9)
+		bound_vs_buf_va: u64        // +960      pass-scoped cached VS storage buffer 0 GPU VA
 	end
-	assert AmdState.SIZE == 952
+	assert AmdState.SIZE == 968
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
@@ -150,6 +152,8 @@ if_abi linux
 	assert AmdState.bound_instances == 784
 	assert AmdState.cs_buf_va == 792
 	assert AmdState.cs_push == 824
+	assert AmdState.vs_buf_va == 952
+	assert AmdState.bound_vs_buf_va == 960
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
@@ -3008,6 +3012,11 @@ if_abi linux
 						end
 					end
 				end
+				t1:32 = mem32[desc + bt.GfxDesc.flags]
+				t1:32 &= bt.GfxFlags.ALPHA_KILL
+				if t1:32 ~= 0 then
+					t0 |= gt.GPU_PASS_KILL_ENABLE
+				end
 				mem32[ap + AmdPipe.pass_flags] = t0:32
 
 				// Map GfxDesc.depth_cmp -> GFX10 DB_DEPTH_CONTROL.ZFUNC (FRAG_*)
@@ -3268,6 +3277,11 @@ if_abi linux
 					if t0:32 ~= 0 then
 						mem64[st + AmdState.fs_unif_va] = r0
 					end
+				end
+				t0:32 = stage:32
+				t0:32 &= bt.Stage.VS_BUF
+				if t0:32 ~= 0 then
+					mem64[st + AmdState.vs_buf_va] = ptr
 				end
 				t0:32 = stage:32
 				t0:32 &= bt.Stage.COMPUTE
@@ -3533,6 +3547,7 @@ if_abi linux
 				mem64[st + AmdState.bound_tex_va] = t0
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				mem64[st + AmdState.bound_fs_unif_va] = t0
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				mem32[st + AmdState.bound_idx_type] = t0:32
 				mem32[st + AmdState.bound_instances] = t0:32
@@ -3867,6 +3882,26 @@ if_abi linux
 					mem64[st + AmdState.bound_tex_va] = t0
 				end
 
+				// Incremental VS storage buffer 0 rebind (SPI_SHADER_USER_DATA_VS_8..9) when vs_buf_va changed
+				t0 = mem64[st + AmdState.vs_buf_va]
+				t1 = mem64[st + AmdState.bound_vs_buf_va]
+				if t0 ~= t1 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					if t0 ~= 0 then
+						a2 := t0
+					else
+						a2 = mem64[stack + frame.eff_vs_u]
+					end
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+					mem64[st + AmdState.bound_vs_buf_va] = t0
+				end
+
 				// Compute VS/FS uniform deltas (pass 0 to draw_fast when unchanged!)
 				t0 = mem64[stack + frame.eff_vs_u]
 				t1 = mem64[st + AmdState.bound_vs_unif_va]
@@ -3976,7 +4011,43 @@ if_abi linux
 				t0:32 = mem32[stack + frame.vb_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				t0 = mem64[desc + bt.Draw.tex_table_va]
+				if t0 ~= 0 then
+					// Explicitly bind SPI_SHADER_USER_DATA_VS_6..7 for VS sample2d on first draw & pipeline switches
+					a0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
+					a1 = a0
+					a1 += 16
+					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
+					if a1 >u a3 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
+					a2 += a0
+					movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+					mem32[a2 + 0] = a3:32
+					movi @a3, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 24) - apm4r.SI_SH_REG_OFFSET) >> 2
+					mem32[a2 + 4] = a3:32
+					mem32[a2 + 8] = t0:32
+					t1 := t0
+					t1 >>= 32
+					mem32[a2 + 12] = t1:32
+					mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes] = a1
+				end
 				mem64[st + AmdState.bound_tex_va] = t0
+				// Override SPI_SHADER_USER_DATA_VS_8..9 with VS storage buffer 0 when Stage.VS_BUF is bound
+				t0 = mem64[st + AmdState.vs_buf_va]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					a2 := t0
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+				end
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				t0 = mem64[stack + frame.eff_vs_u]
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				t0 = mem64[stack + frame.eff_fs_u]
@@ -4024,6 +4095,15 @@ if_abi linux
 				t0:32 = mem32[desc + bt.Draw.idx_type]
 				if t0:32 ~= 0 then
 					a4 = mem64[desc + bt.Draw.ib_va]
+					t1:32 = mem32[desc + bt.Draw.first_index]
+					if t1:32 ~= 0 then
+						if t0:32 == bt.IndexType.U32 then
+							t1 <<= 2
+						else
+							t1 <<= 1
+						end
+						a4 += t1
+					end
 				end
 				invoke amd.cmd_draw_fast
 				if r0 ~= 0 then
@@ -4230,6 +4310,21 @@ if_abi linux
 				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.eff_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
+				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				mem64[st + AmdState.bound_tex_va] = t0
+				t0 = mem64[st + AmdState.vs_buf_va]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					a2 := t0
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+				end
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				t0 = mem64[st + AmdState.vs_unif_va]
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				t0 = mem64[st + AmdState.fs_unif_va]
@@ -4328,14 +4423,26 @@ if_abi linux
 						t1 := t0
 						t1 >>= 32
 						mem32[a2 + 12] = t1:32
+						a2 += 16
+						a0 += 16
+					end
+					a3 = mem64[st + AmdState.vs_buf_va]
+					if a3 ~= 0 then
+						t0 := a3
+					end
+					if t0 ~= 0 then
 						movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
-						mem32[a2 + 16] = a3:32
+						mem32[a2 + 0] = a3:32
 						movi @a3, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 32) - apm4r.SI_SH_REG_OFFSET) >> 2
-						mem32[a2 + 20] = a3:32
-						mem32[a2 + 24] = t0:32
-						mem32[a2 + 28] = t1:32
-						a2 += 32
-						a0 += 32
+						mem32[a2 + 4] = a3:32
+						mem32[a2 + 8] = t0:32
+						t1 := t0
+						t1 >>= 32
+						mem32[a2 + 12] = t1:32
+						a2 += 16
+						a0 += 16
+						a3 = mem64[st + AmdState.vs_buf_va]
+						mem64[st + AmdState.bound_vs_buf_va] = a3
 					end
 					// 4-dw PKT3_SET_BASE(1, args_va)
 					movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)

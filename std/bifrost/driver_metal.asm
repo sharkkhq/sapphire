@@ -2282,10 +2282,16 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cmd @ abi.s0, stg @ abi.s1, src @ abi.s2, nbytes @ abi.s3
-			let r0 @ abi.ret0
+			let t0 @ abi.t0, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = a1:32
+				t0:32 &= bt.Stage.VS_BUF
+				if t0:32 ~= 0 then
+					r0 = bt.Status.OK
 					goto .done
 				end
 				if a3:32 == 0 then

@@ -379,7 +379,7 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = IDX_U32,
 		bound_radius = three.sqrt_f32(max_r * max_r + half_h * half_h),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return STATUS_OK
 end
@@ -477,7 +477,7 @@ export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_ge
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = IDX_U32,
 		bound_radius = half_len + desc.radius,
-		_pad0        = 0
+		first_index  = 0
 	}
 	return STATUS_OK
 end
@@ -640,7 +640,7 @@ export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = IDX_U32,
 		bound_radius = radius,
-		_pad0        = 0
+		first_index  = 0
 	}
 	return STATUS_OK
 end
@@ -1034,7 +1034,7 @@ export function obj_load_geometry(r: *three.Renderer, obj_bytes: *const u8, obj_
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = IDX_U32,
 		bound_radius = three.sqrt_f32(max_r2),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return STATUS_OK
 end
@@ -1430,7 +1430,7 @@ function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.G
 		vb_stride    = three.VERTEX_STRIDE,
 		idx_type     = IDX_U32,
 		bound_radius = three.sqrt_f32(max_r2),
-		_pad0        = 0
+		first_index  = 0
 	}
 	return STATUS_OK
 end

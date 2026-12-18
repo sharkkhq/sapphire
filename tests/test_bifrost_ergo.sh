@@ -425,7 +425,7 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	local pk: sc.PsoKeyDesc = {
 		shader_kind = sc.MAT_STANDARD, blend = bt.BLEND_ALPHA, cull = bt.CULL_BACK,
 		depth_cmp = 1, depth_write = 0, topology = 0,
-		color_fmt0 = bt.FMT_RGBA16F, color_fmt1 = 0, depth_fmt = bt.FMT_D32F, _pad0 = 0
+		color_fmt0 = bt.FMT_RGBA16F, color_fmt1 = 0, depth_fmt = bt.FMT_D32F, alpha_kill = 0
 	}
 	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_alpha) ~= bt.OK then out.err_code = 18; return 18 end
 	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_alpha2) ~= bt.OK then out.err_code = 19; return 19 end
