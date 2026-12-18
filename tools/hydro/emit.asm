@@ -20168,14 +20168,9 @@ func_contract:
             end
 
             // Determine clobber kind: 0 = tight GP, 1 = wide GP (abi.volatile_gp), 2 = FP (abi.volatile)
-            a0 = mem64[state + defs.State.root_node]
-            invoke parser.node_ptr
-            s_n = mem32[r0 + defs.AstNode.flags]
-            s_n &= defs.NFLG_USES_FP
-            if s_n == 0 then
-                s_n = mem32[s_sym + defs.Sym.flags]
-                s_n &= defs.SFLG_FP_CLOBBERS
-            end
+            // (Per-function SFLG_FP_CLOBBERS is transitive and set by sema/interop; never module-wide.)
+            s_n = mem32[s_sym + defs.Sym.flags]
+            s_n &= defs.SFLG_FP_CLOBBERS
             if s_n ~= 0 then
                 s_n = 2
             else
@@ -20188,21 +20183,58 @@ func_contract:
                 end
             end
 
-            // Check whether win64_x64 differs from non-win64_x64 (argc >= 5 or tight GP clobbers)
             tmp = mem64[state + defs.State.target_abi]
             if tmp == defs.ABI_WIN64_X64 then
-                // Concrete win64_x64 target: emit single win64_x64 contract
+                // Concrete win64_x64 target: tight GP equals abi.volatile_gp on x86-64
+                if s_n == 0 then
+                    s_n = 3
+                end
                 a0 := s_i
                 a1 := s_n
                 a2 = 1
                 invoke emit_contract_blk
                 goto .fc_done
             elseif tmp == defs.ABI_PORTABLE then
+                if s_n == 0 then
+                    // Portable tight GP: abi.volatile_gp on x86-64 (identical set),
+                    // explicit physical x0..x5,x9,x10 on AArch64 (keeps tightness while lint-clean).
+                    addr.near @a0, s_if_arch_x86
+                    invoke sys.out_cstr
+                    tmp = mem64[s_sym + defs.Sym.val]
+                    if tmp >=u 5 then
+                        addr.near @a0, s_if_abi_win64
+                        invoke sys.out_cstr
+                        a0 := s_i
+                        a1 = 3
+                        a2 = 3
+                        invoke emit_contract_blk
+                        addr.near @a0, s_else_nl_col0
+                        invoke sys.out_cstr
+                        a0 := s_i
+                        a1 = 3
+                        a2 = 0
+                        invoke emit_contract_blk
+                        addr.near @a0, s_end_nl_col0
+                        invoke sys.out_cstr
+                    else
+                        a0 := s_i
+                        a1 = 3
+                        a2 = 2
+                        invoke emit_contract_blk
+                    end
+                    addr.near @a0, s_else_nl_col0
+                    invoke sys.out_cstr
+                    a0 := s_i
+                    a1 = 4
+                    a2 = 0
+                    invoke emit_contract_blk
+                    addr.near @a0, s_end_nl_col0
+                    invoke sys.out_cstr
+                    goto .fc_done
+                end
                 tmp = mem64[s_sym + defs.Sym.val]
                 if tmp >=u 5 then
-                    goto .fc_port_split
-                elseif s_n == 0 then
-                .fc_port_split:
+                    // Portable wide/FP with >=5 args: win64_x64 has only 4 GP arg regs
                     addr.near @a0, s_if_abi_win64
                     invoke sys.out_cstr
                     a0 := s_i
@@ -20219,6 +20251,17 @@ func_contract:
                     invoke sys.out_cstr
                     goto .fc_done
                 end
+            else
+                // Concrete target: resolve tight GP spelling for its architecture
+                if s_n == 0 then
+                    if tmp == defs.ABI_SYSV_X64 then
+                        s_n = 3
+                    elseif tmp == defs.ABI_DARWIN_X64 then
+                        s_n = 3
+                    else
+                        s_n = 4
+                    end
+                end
             end
             a0 := s_i
             a1 := s_n
@@ -20230,7 +20273,7 @@ func_contract:
     end
 
 // emit_contract_blk(sym_id: arg0, clob_kind: arg1, mode: arg2)
-// mode bit0 = win64_x64 (cap inputs<=4, omit arg4/arg5 from tight clobbers), bit1 = indent 4 spaces
+// mode bit0 = win64_x64 (cap inputs<=4), bit1 = indent contract block by one level
 contract emit_contract_blk
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
@@ -20431,16 +20474,10 @@ emit_contract_blk:
             end
             if s_clob == 2 then
                 addr.near @a0, s_clobbers_fp_pfx
-            elseif s_clob == 1 then
-                addr.near @a0, s_clobbers_wide_pfx
+            elseif s_clob == 4 then
+                addr.near @a0, s_clobbers_a64_pfx
             else
-                tmp := s_mode
-                tmp &= 1
-                if tmp ~= 0 then
-                    addr.near @a0, s_clobbers_wide_pfx
-                else
-                    addr.near @a0, s_clobbers_tight_pfx
-                end
+                addr.near @a0, s_clobbers_wide_pfx
             end
             invoke sys.out_cstr
             tmp2 = mem32[s_sym + defs.Sym.flags]
@@ -25004,18 +25041,409 @@ emit_provenance:
 		ret
 	end
 
+// ---- Dead-Import Pruning (issue #214) ----
+// Emits only `import "..." as <alias>` lines whose alias appears as `<alias>.` in the emitted `.asm`
+// (outside comments/strings). Type-only/const-only imports that folded away at Hydro compile time
+// remain in provenance (`// @hydro-input`) but do not produce a dead `import` line.
+
+contract _di_word_start
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_net 0
+end
+align 4
+_di_word_start:
+    do
+        let chr @ abi.arg0, res @ abi.ret0
+        if chr >=u 97 then
+            if chr <=u 122 then
+                res = 1
+                ret
+            end
+        end
+        if chr >=u 65 then
+            if chr <=u 90 then
+                res = 1
+                ret
+            end
+        end
+        if chr == 95 then
+            res = 1
+        else
+            res = 0
+        end
+        ret
+    end
+
+contract _di_word_cont
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_net 0
+end
+align 4
+_di_word_cont:
+    do
+        let chr @ abi.arg0, res @ abi.ret0
+        if chr >=u 48 then
+            if chr <=u 57 then
+                res = 1
+                ret
+            end
+        end
+        if chr >=u 97 then
+            if chr <=u 122 then
+                res = 1
+                ret
+            end
+        end
+        if chr >=u 65 then
+            if chr <=u 90 then
+                res = 1
+                ret
+            end
+        end
+        if chr == 95 then
+            res = 1
+        else
+            res = 0
+        end
+        ret
+    end
+
+// _di_scan_alias(buf, len, alias_ptr, alias_len, skip_s, skip_e) -> ret0=1 if `<alias>.` appears outside skipped line/comments/strings
+contract _di_scan_alias
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+align 4
+_di_scan_alias:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let s_buf @ abi.s0, s_len @ abi.s1, s_ap @ abi.s2, s_an @ abi.s3, s_pos @ abi.s4
+        let t0 @ abi.t0, t1 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(skip_s: u64, skip_e: u64, in_bc: u64, wstart: u64, wlen: u64), align 16
+            s_buf := a0
+            s_len := a1
+            s_ap := a2
+            s_an := a3
+            mem64[stack + frame.skip_s] = a4
+            mem64[stack + frame.skip_e] = a5
+            s_pos = 0
+            t0 = 0
+            mem64[stack + frame.in_bc] = t0
+            while s_pos <u s_len do
+                t0 = mem64[stack + frame.skip_s]
+                if s_pos == t0 then
+                    t0 = mem64[stack + frame.skip_e]
+                    s_pos := t0
+                    continue
+                end
+                t0 = mem8[s_buf + s_pos]
+                if t0 == 10 then
+                    s_pos += 1
+                    continue
+                end
+                t1 = mem64[stack + frame.in_bc]
+                if t1 ~= 0 then
+                    if t0 == 42 then
+                        t1 := s_pos
+                        t1 += 1
+                        if t1 <u s_len then
+                            t1 = mem8[s_buf + t1]
+                            if t1 == 47 then
+                                t0 = 0
+                                mem64[stack + frame.in_bc] = t0
+                                s_pos += 2
+                                continue
+                            end
+                        end
+                    end
+                    s_pos += 1
+                    continue
+                end
+                if t0 == 47 then
+                    t1 := s_pos
+                    t1 += 1
+                    if t1 <u s_len then
+                        t1 = mem8[s_buf + t1]
+                        if t1 == 47 then
+                            while s_pos <u s_len do
+                                t0 = mem8[s_buf + s_pos]
+                                if t0 == 10 then
+                                    break
+                                end
+                                s_pos += 1
+                            end
+                            continue
+                        elseif t1 == 42 then
+                            t0 = 1
+                            mem64[stack + frame.in_bc] = t0
+                            s_pos += 2
+                            continue
+                        end
+                    end
+                end
+                if t0 == 34 then
+                    s_pos += 1
+                    while s_pos <u s_len do
+                        t0 = mem8[s_buf + s_pos]
+                        if t0 == 92 then
+                            s_pos += 2
+                            continue
+                        end
+                        s_pos += 1
+                        if t0 == 34 then
+                            break
+                        end
+                    end
+                    continue
+                end
+                if t0 == 39 then
+                    s_pos += 1
+                    while s_pos <u s_len do
+                        t0 = mem8[s_buf + s_pos]
+                        if t0 == 92 then
+                            s_pos += 2
+                            continue
+                        end
+                        s_pos += 1
+                        if t0 == 39 then
+                            break
+                        end
+                    end
+                    continue
+                end
+                a0 = t0
+                invoke _di_word_start
+                if r0 ~= 0 then
+                    mem64[stack + frame.wstart] = s_pos
+                    s_pos += 1
+                    while s_pos <u s_len do
+                        t0 = mem8[s_buf + s_pos]
+                        a0 = t0
+                        invoke _di_word_cont
+                        if r0 == 0 then
+                            break
+                        end
+                        s_pos += 1
+                    end
+                    t0 = s_pos
+                    t1 = mem64[stack + frame.wstart]
+                    t0 -= t1
+                    mem64[stack + frame.wlen] = t0
+                    if t0 == s_an then
+                        if s_pos <u s_len then
+                            t0 = mem8[s_buf + s_pos]
+                            if t0 == 46 then
+                                // Reject middle segments of dotted paths like `foo.S.SIZE`
+                                t1 = mem64[stack + frame.wstart]
+                                if t1 >u 0 then
+                                    t1 -= 1
+                                    t0 = mem8[s_buf + t1]
+                                    if t0 == 46 then
+                                        continue
+                                    end
+                                end
+                                t1 = 0
+                                while t1 <u s_an do
+                                    t0 = mem64[stack + frame.wstart]
+                                    t0 += t1
+                                    t0 = mem8[s_buf + t0]
+                                    a0 := s_ap
+                                    a0 += t1
+                                    a0 = mem8[a0]
+                                    if t0 ~= a0 then
+                                        break
+                                    end
+                                    t1 += 1
+                                end
+                                if t1 == s_an then
+                                    r0 = 1
+                                    goto .dsa_done
+                                end
+                            end
+                        end
+                    end
+                    continue
+                end
+                s_pos += 1
+            end
+            r0 = 0
+        .dsa_done:
+        end
+        ret
+    end
+
+contract prune_dead_imports
+    inputs    state
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+align 4
+prune_dead_imports:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let s_buf @ abi.s0, s_len @ abi.s1, s_ls @ abi.s2, s_wp @ abi.s3, s_rp @ abi.s4
+        let t0 @ abi.t0, t1 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line_next: u64, line_len: u64, is_imp: u64, alias_s: u64, alias_n: u64, pos: u64), align 16
+            s_buf = mem64[state + defs.State.out_buf]
+            s_len = mem64[state + defs.State.out_len]
+            s_ls = 0
+            s_wp = 0
+            while s_ls <u s_len do
+                s_rp := s_ls
+                while s_rp <u s_len do
+                    t0 = mem8[s_buf + s_rp]
+                    if t0 == 10 then
+                        s_rp += 1
+                        break
+                    end
+                    s_rp += 1
+                end
+                mem64[stack + frame.line_next] = s_rp
+                t0 = s_rp
+                t0 -= s_ls
+                mem64[stack + frame.line_len] = t0
+                t1 = 0
+                mem64[stack + frame.is_imp] = t1
+                mem64[stack + frame.alias_n] = t1
+                if t0 >=u 10 then
+                    a0 := s_buf
+                    a0 += s_ls
+                    t0 = mem8[a0]
+                    if t0 == 105 then // 'i'
+                        t0 = mem8[a0 + 1]
+                        if t0 == 109 then // 'm'
+                            t0 = mem8[a0 + 2]
+                            if t0 == 112 then // 'p'
+                                t0 = mem8[a0 + 3]
+                                if t0 == 111 then // 'o'
+                                    t0 = mem8[a0 + 4]
+                                    if t0 == 114 then // 'r'
+                                        t0 = mem8[a0 + 5]
+                                        if t0 == 116 then // 't'
+                                            t0 = mem8[a0 + 6]
+                                            if t0 == 32 then // ' '
+                                                t0 = mem8[a0 + 7]
+                                                if t0 == 34 then // '"'
+                                                    // scan path to closing quote (absolute index in t0)
+                                                    t0 = s_ls
+                                                    t0 += 8
+                                                    while t0 <u s_rp do
+                                                        a1 := s_buf
+                                                        a1 += t0
+                                                        a1 = mem8[a1]
+                                                        if a1 == 34 then
+                                                            break
+                                                        end
+                                                        t0 += 1
+                                                    end
+                                                    mem64[stack + frame.pos] = t0
+                                                    // closing quote at t0; require `" as <alias>`
+                                                    a2 = t0
+                                                    a2 += 5
+                                                    if a2 <u s_rp then
+                                                        a1 := s_buf
+                                                        a1 += t0
+                                                        t1 = mem8[a1]
+                                                        if t1 == 34 then
+                                                            t1 = mem8[a1 + 1]
+                                                            if t1 == 32 then
+                                                                t1 = mem8[a1 + 2]
+                                                                if t1 == 97 then // 'a'
+                                                                    t1 = mem8[a1 + 3]
+                                                                    if t1 == 115 then // 's'
+                                                                        t1 = mem8[a1 + 4]
+                                                                        if t1 == 32 then
+                                                                            t1 = mem64[stack + frame.pos]
+                                                                            t1 += 5
+                                                                            mem64[stack + frame.alias_s] = t1
+                                                                            t0 = t1
+                                                                            a2 = 0
+                                                                            while t0 <u s_rp do
+                                                                                a3 := s_buf
+                                                                                a3 += t0
+                                                                                a3 = mem8[a3]
+                                                                                if a3 == 32 then
+                                                                                    break
+                                                                                elseif a3 == 9 then
+                                                                                    break
+                                                                                elseif a3 == 10 then
+                                                                                    break
+                                                                                end
+                                                                                a2 += 1
+                                                                                t0 += 1
+                                                                            end
+                                                                            mem64[stack + frame.alias_n] = a2
+                                                                            if a2 ~= 0 then
+                                                                                t0 = 1
+                                                                                mem64[stack + frame.is_imp] = t0
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                t0 = mem64[stack + frame.is_imp]
+                if t0 ~= 0 then
+                    a0 = s_buf
+                    a1 = s_len
+                    a2 = mem64[stack + frame.alias_s]
+                    a2 += s_buf
+                    a3 = mem64[stack + frame.alias_n]
+                    a4 = s_wp
+                    a5 = mem64[stack + frame.line_next]
+                    invoke _di_scan_alias
+                    if r0 == 0 then
+                        s_ls = mem64[stack + frame.line_next]
+                        continue
+                    end
+                end
+                if s_wp ~= s_ls then
+                    t0 = s_ls
+                    while t0 <u s_rp do
+                        t1 = mem8[s_buf + t0]
+                        mem8[s_buf + s_wp] = t1
+                        t0 += 1
+                        s_wp += 1
+                    end
+                else
+                    s_wp = s_rp
+                end
+                s_ls = mem64[stack + frame.line_next]
+            end
+            mem64[state + defs.State.out_len] = s_wp
+        end
+        ret
+    end
+
 if_abi sysv_x64
     contract module
         inputs    abi.arg0, state
         outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
+        clobbers  abi.volatile_gp, ymm0..ymm15, flags
         stack_net 0
     end
 else
     contract module
         inputs    abi.arg0, state
         outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        clobbers  abi.volatile_gp, flags
         stack_net 0
     end
 end
@@ -25295,6 +25723,8 @@ module:
             if kind == 0 then
                 a0 := s_root
                 invoke emit_provenance
+                invoke prune_dead_imports
+                invoke fmt.apply
                 r0 = 1
             else
                 r0 = 0
@@ -25310,26 +25740,26 @@ s_pin_pfx:        byte "pin ", 0
 s_pin_at:         byte " @ ", 0
 s_pin_def6:       byte "sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28", 10, 0
 s_cb_pfx:         byte "_hydro_cb_", 0
-s_cb_kw:          byte "    callback", 10, 0
-s_invoke_ind_cb:  byte "            invoke_ind @t0 // advise:contract _hydro_cb_", 0
-s_addr_near_t0:   byte "            addr.near @t0, ", 0
-s_t0_eq_sp:       byte "            t0 := ", 0
+s_cb_kw:          byte "\tcallback", 10, 0
+s_invoke_ind_cb:  byte "\t\t\tinvoke_ind @t0 // advise:contract _hydro_cb_", 0
+s_addr_near_t0:   byte "\t\t\taddr.near @t0, ", 0
+s_t0_eq_sp:       byte "\t\t\tt0 := ", 0
 s_sp_eq_t0:       byte " := t0", 10, 0
-s_union_a64:      byte "    _a: u64", 10, 0
-s_union_a32:      byte "    _a: u32", 10, 0
-s_union_a16:      byte "    _a: u16", 10, 0
-s_union_r_pfx:    byte "    _r: u8[", 0
+s_union_a64:      byte "\t_a: u64", 10, 0
+s_union_a32:      byte "\t_a: u32", 10, 0
+s_union_a16:      byte "\t_a: u16", 10, 0
+s_union_r_pfx:    byte "\t_r: u8[", 0
 s_rbrack_nl0:     byte "]", 10, 0
 s_hty_fn_pfx:     byte "function(", 0
 s_defer_ret0_decl: byte "dr0: u64", 0
 s_defer_ret1_decl: byte "dr1: u64", 0
-s_save_dr0:       byte "            mem64[stack + frame.dr0] = r0", 10, 0
-s_save_dr1:       byte "            mem64[stack + frame.dr1] = r1", 10, 0
-s_load_dr0:       byte "            r0 = mem64[stack + frame.dr0]", 10, 0
-s_load_dr1:       byte "            r1 = mem64[stack + frame.dr1]", 10, 0
-s_clobbers_wide_pfx:  byte "    clobbers  abi.volatile_gp, flags", 0
-s_clobbers_tight_pfx: byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 0
-s_clobbers_fp_pfx:    byte "    clobbers  abi.volatile, flags", 0
+s_save_dr0:       byte "\t\t\tmem64[stack + frame.dr0] = r0", 10, 0
+s_save_dr1:       byte "\t\t\tmem64[stack + frame.dr1] = r1", 10, 0
+s_load_dr0:       byte "\t\t\tr0 = mem64[stack + frame.dr0]", 10, 0
+s_load_dr1:       byte "\t\t\tr1 = mem64[stack + frame.dr1]", 10, 0
+s_clobbers_wide_pfx:  byte "\tclobbers  abi.volatile_gp, flags", 0
+s_clobbers_fp_pfx:    byte "\tclobbers  abi.volatile, flags", 0
+s_clobbers_a64_pfx:   byte "\tclobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags", 0
 s_hydro_fn_pfx:   byte "// hydro: function ", 0
 s_hydro_cmt:      byte " // hydro: ", 0
 s_hydro_enum_pfx: byte "// hydro: enum ", 0
@@ -25341,7 +25771,7 @@ s_hty_bool:       byte "bool", 0
 s_hty_cptr:       byte "*const ", 0
 s_hty_cptr_ns:    byte "const*", 0
 s_at_loc:         byte "// @loc ", 0
-s_at_loc_ind:     byte "        // @loc ", 0
+s_at_loc_ind:     byte "\t\t// @loc ", 0
 s_at_hlocal:      byte "// @hydro-local ", 0
 s_hty_i8:         byte "i8", 0
 s_hty_i16:        byte "i16", 0
@@ -25362,7 +25792,7 @@ s_emit_pfx:       byte "emit ", 0
 s_region_pfx:     byte "region ", 0
 s_region_rodata:  byte "region rodata", 10, 0
 s_layout_c:       byte ", layout=c", 10, 0
-s_ind4:           byte "    ", 0
+s_ind4:           byte "\t", 0
 s_colon_sp:       byte ": ", 0
 s_colon_nl:       byte ":", 10, 0
 s_comma_sp:       byte ", ", 0
@@ -25378,266 +25808,266 @@ s_ty_u64:         byte "u64", 0
 s_u8_lbrack:      byte "u8[", 0
 
 s_contract_pfx:   byte "contract ", 0
-s_inputs_pfx:     byte "    inputs    ", 0
-s_outputs_pfx:    byte "    outputs   ", 0
+s_inputs_pfx:     byte "\tinputs    ", 0
+s_outputs_pfx:    byte "\toutputs   ", 0
 s_abi_arg:        byte "abi.arg", 0
 s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
 s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
 s_ret0_pfx:       byte "abi.ret0", 0
 s_ret01_pfx:      byte "abi.ret0, abi.ret1", 0
-s_clobbers_wide_line:   byte "    clobbers  abi.volatile_gp, flags", 10, 0
-s_clobbers_tight_line:  byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, 0
-s_clobbers_fp_line:     byte "    clobbers  abi.volatile, flags", 10, 0
-s_stack_net_0:          byte "    stack_net 0", 10, 0
+s_clobbers_wide_line:   byte "\tclobbers  abi.volatile_gp, flags", 10, 0
+s_clobbers_fp_line:     byte "\tclobbers  abi.volatile, flags", 10, 0
+s_stack_net_0:          byte "\tstack_net 0", 10, 0
+s_if_arch_x86:         byte "if_arch x86", 10, 0
 s_if_abi_win64:         byte "if_abi win64_x64", 10, 0
 s_else_nl_col0:         byte "else", 10, 0
 s_end_nl_col0:          byte "end", 10, 0
-s_c_ind4:               byte "    ", 0
+s_c_ind4:               byte "\t", 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0
-s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
-s_fn_hdr_a45:     byte "        let a4 @ abi.arg4, a5 @ abi.arg5", 10, 0
-s_get_arg4:       byte "        if_abi win64_x64", 10, "            mov @t0, [rsp + 40]", 10, "        elseif_arch x86_64", 10, "            mov @t0, r8", 10, "        elseif_arch aarch64", 10, "            mov @t0, x4", 10, "        end", 10, 0
-s_get_arg45:      byte "        if_abi win64_x64", 10, "            mov @t0, [rsp + 40]", 10, "            mov @t1, [rsp + 48]", 10, "        elseif_arch x86_64", 10, "            mov @t0, r8", 10, "            mov @t1, r9", 10, "        elseif_arch aarch64", 10, "            mov @t0, x4", 10, "            mov @t1, x5", 10, "        end", 10, 0
-s_put_arg4:       byte "            if_abi win64_x64", 10, "                mov [rsp + 32], @t0", 10, "            elseif_arch x86_64", 10, "                mov r8, @t0", 10, "            elseif_arch aarch64", 10, "                mov x4, @t0", 10, "            end", 10, 0
-s_put_arg5:       byte "            if_abi win64_x64", 10, "                mov [rsp + 40], @t0", 10, "            elseif_arch x86_64", 10, "                mov r9, @t0", 10, "            elseif_arch aarch64", 10, "                mov x5, @t0", 10, "            end", 10, 0
-s_t0_mov_t1:      byte "            t0 := t1", 10, 0
+s_fn_hdr_pfx:     byte "\tdo", 10, "\t\tlet a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3", 10, "\t\tlet r0 @ abi.ret0, r1 @ abi.ret1", 10, "\t\tlet t0 @ abi.t0, t1 @ abi.t1", 10, 0
+s_fn_hdr_a45:     byte "\t\tlet a4 @ abi.arg4, a5 @ abi.arg5", 10, 0
+s_get_arg4:       byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, [rsp + 40]", 10, "\t\telseif_arch x86_64", 10, "\t\t\tmov @t0, r8", 10, "\t\telseif_arch aarch64", 10, "\t\t\tmov @t0, x4", 10, "\t\tend", 10, 0
+s_get_arg45:      byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, [rsp + 40]", 10, "\t\t\tmov @t1, [rsp + 48]", 10, "\t\telseif_arch x86_64", 10, "\t\t\tmov @t0, r8", 10, "\t\t\tmov @t1, r9", 10, "\t\telseif_arch aarch64", 10, "\t\t\tmov @t0, x4", 10, "\t\t\tmov @t1, x5", 10, "\t\tend", 10, 0
+s_put_arg4:       byte "\t\t\tif_abi win64_x64", 10, "\t\t\t\tmov [rsp + 32], @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmov r8, @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmov x4, @t0", 10, "\t\t\tend", 10, 0
+s_put_arg5:       byte "\t\t\tif_abi win64_x64", 10, "\t\t\t\tmov [rsp + 40], @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmov r9, @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmov x5, @t0", 10, "\t\t\tend", 10, 0
+s_t0_mov_t1:      byte "\t\t\tt0 := t1", 10, 0
 s_rparen:         byte ")", 0
 s_comma_outargs48: byte ", outargs 48", 0
-s_let_rs_pfx:     byte "        let ", 0
+s_let_rs_pfx:     byte "\t\tlet ", 0
 s_rs_pfx:         byte "r_s", 0
 s_at_abi_s:       byte " @ abi.s", 0
 s_at_abi_arg:     byte " @ abi.arg", 0
 s_abi_s:          byte "abi.s", 0
 s_save_pfx:       byte "save ", 0
 s_abi_lr:         byte "abi.lr", 0
-s_frame_pfx:      byte "        frame ", 0
+s_frame_pfx:      byte "\t\tframe ", 0
 s_locals_pfx:     byte "locals(", 0
 s_colon_u64:      byte ": u64", 0
 s_comma_align16:  byte ", align 16", 10, 0
-s_fn_ftr_lbl_pfx: byte "        .L", 0
-s_fn_ftr_framed:  byte ":", 10, "        end", 10, "        ret", 10, "    end", 10, 10, 0
-s_fn_ftr_frameless_tail: byte ":", 10, "        ret", 10, "    end", 10, 10, 0
+s_fn_ftr_lbl_pfx: byte "\t\t.L", 0
+s_fn_ftr_framed:  byte ":", 10, "\t\tend", 10, "\t\tret", 10, "\tend", 10, 10, 0
+s_fn_ftr_frameless_tail: byte ":", 10, "\t\tret", 10, "\tend", 10, 10, 0
 s_jt_mid:         byte "__jt_", 0
-s_jt_addr:        byte "            addr @t1, ", 0
-s_jt_load_add:    byte "            t0 = smem32[t1 + t0 * 4]", 10, "            t1 += t0", 10, 0
-s_jt_disp_1:      byte "            if_arch x86", 10, "                jmp @t1 // advise:jumptable ", 0
-s_jt_disp_2:      byte 10, "            elseif_arch aarch64", 10, "                br @t1 // advise:jumptable ", 0
-s_jt_disp_3:      byte 10, "            end", 10, 0
-s_jt_dword:       byte "    dword _L", 0
+s_jt_addr:        byte "\t\t\taddr @t1, ", 0
+s_jt_load_add:    byte "\t\t\tt0 = smem32[t1 + t0 * 4]", 10, "\t\t\tt1 += t0", 10, 0
+s_jt_disp_1:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tjmp @t1 // advise:jumptable ", 0
+s_jt_disp_2:      byte 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tbr @t1 // advise:jumptable ", 0
+s_jt_disp_3:      byte 10, "\t\t\tend", 10, 0
+s_jt_dword:       byte "\tdword _L", 0
 s_jt_minus:       byte " - ", 0
-s_if_geu_imm:     byte "            if t0 >=u ", 0
+s_if_geu_imm:     byte "\t\t\tif t0 >=u ", 0
 
-s_t0_mov_rs:      byte "            t0 := r_s", 0
-s_t1_mov_rs:      byte "            t1 := r_s", 0
-s_rs_ind:         byte "            r_s", 0
+s_t0_mov_rs:      byte "\t\t\tt0 := r_s", 0
+s_t1_mov_rs:      byte "\t\t\tt1 := r_s", 0
+s_rs_ind:         byte "\t\t\tr_s", 0
 s_mov_t0_nl:      byte " := t0", 10, 0
 s_mov_r0_nl:      byte " := r0", 10, 0
 s_mov_r1_nl:      byte " := r1", 10, 0
 s_mov_a_pfx:      byte " := a", 0
 
-s_t0_eq:          byte "            t0 = ", 0
-s_movi_t0:        byte "            movi @t0, ", 0
-s_reg_align_sp:   byte "    align ", 0
-s_t1_eq:          byte "            t1 = ", 0
-s_movi_t1:        byte "            movi @t1, ", 0
-s_t0_zero:        byte "            t0 = 0", 10, 0
-s_addr_str:       byte "            addr.near @t0, _hstr_", 0
-s_addr_l:         byte "            addr_stack @t0, frame.l", 0
-s_addr_e:         byte "            addr_stack @t0, frame.e", 0
-s_ld_l:           byte "            t0 = mem64[stack + frame.l", 0
-s_ld_t1_l:        byte "            t1 = mem64[stack + frame.l", 0
-s_st_l:           byte "            mem64[stack + frame.l", 0
+s_t0_eq:          byte "\t\t\tt0 = ", 0
+s_movi_t0:        byte "\t\t\tmovi @t0, ", 0
+s_reg_align_sp:   byte "\talign ", 0
+s_t1_eq:          byte "\t\t\tt1 = ", 0
+s_movi_t1:        byte "\t\t\tmovi @t1, ", 0
+s_t0_zero:        byte "\t\t\tt0 = 0", 10, 0
+s_addr_str:       byte "\t\t\taddr.near @t0, _hstr_", 0
+s_addr_l:         byte "\t\t\taddr_stack @t0, frame.l", 0
+s_addr_e:         byte "\t\t\taddr_stack @t0, frame.e", 0
+s_ld_l:           byte "\t\t\tt0 = mem64[stack + frame.l", 0
+s_ld_t1_l:        byte "\t\t\tt1 = mem64[stack + frame.l", 0
+s_st_l:           byte "\t\t\tmem64[stack + frame.l", 0
 s_eq_a:           byte "] = a", 0
 s_eq_r0_nl:       byte "] = r0", 10, 0
 s_eq_r1_nl:       byte "] = r1", 10, 0
-s_spill_e:        byte "            mem64[stack + frame.e", 0
+s_spill_e:        byte "\t\t\tmem64[stack + frame.e", 0
 s_spill_e_end:    byte "] = t0", 10, 0
-s_reload_t0_e:    byte "            t0 = mem64[stack + frame.e", 0
-s_reload_t1_e:    byte "            t1 = mem64[stack + frame.e", 0
-s_reload_r0_e:    byte "            r0 = mem64[stack + frame.e", 0
+s_reload_t0_e:    byte "\t\t\tt0 = mem64[stack + frame.e", 0
+s_reload_t1_e:    byte "\t\t\tt1 = mem64[stack + frame.e", 0
+s_reload_r0_e:    byte "\t\t\tr0 = mem64[stack + frame.e", 0
 s_rbrack_nl:      byte "]", 10, 0
-s_ld_arg_pfx:     byte "            a", 0
+s_ld_arg_pfx:     byte "\t\t\ta", 0
 s_ld_arg_mid:     byte " = mem64[stack + frame.e", 0
 s_mov_arg_t0:     byte " := t0", 10, 0
-s_invoke:         byte "            invoke ", 0
+s_invoke:         byte "\t\t\tinvoke ", 0
 s_peep_pfx:       byte "mem64[stack + frame.", 0
 
-s_t0_mov_r0:      byte "            t0 := r0", 10, 0
-s_t1_mov_t0:      byte "            t1 := t0", 10, 0
-s_r0_mov_t0:      byte "            r0 := t0", 10, 0
-s_r1_mov_t0:      byte "            r1 := t0", 10, 0
-s_t0_neg:         byte "            t0 = -t0", 10, 0
-s_t0_not:         byte "            t0 = ~t0", 10, 0
-s_bool_not:       byte "            if_arch aarch64", 10, "                cmp @t0, 0", 10, "                cset @t0:32, eq", 10, "            elseif_arch x86", 10, "                test @t0, @t0", 10, "                sete r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
+s_t0_mov_r0:      byte "\t\t\tt0 := r0", 10, 0
+s_t1_mov_t0:      byte "\t\t\tt1 := t0", 10, 0
+s_r0_mov_t0:      byte "\t\t\tr0 := t0", 10, 0
+s_r1_mov_t0:      byte "\t\t\tr1 := t0", 10, 0
+s_t0_neg:         byte "\t\t\tt0 = -t0", 10, 0
+s_t0_not:         byte "\t\t\tt0 = ~t0", 10, 0
+s_bool_not:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, 0", 10, "\t\t\t\tcset @t0:32, eq", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\ttest @t0, @t0", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
 
-s_zext8_t0:       byte "            t0 = zext8(t0)", 10, 0
-s_zext16_t0:      byte "            t0 = zext16(t0)", 10, 0
-s_zext32_t0:      byte "            t0:32 := t0:32", 10, 0
-s_sext8_t0:       byte "            t0 = sext8(t0)", 10, 0
-s_sext16_t0:      byte "            t0 = sext16(t0)", 10, 0
-s_sext32_t0:      byte "            t0 = sext32(t0)", 10, 0
+s_zext8_t0:       byte "\t\t\tt0 = zext8(t0)", 10, 0
+s_zext16_t0:      byte "\t\t\tt0 = zext16(t0)", 10, 0
+s_zext32_t0:      byte "\t\t\tt0:32 := t0:32", 10, 0
+s_sext8_t0:       byte "\t\t\tt0 = sext8(t0)", 10, 0
+s_sext16_t0:      byte "\t\t\tt0 = sext16(t0)", 10, 0
+s_sext32_t0:      byte "\t\t\tt0 = sext32(t0)", 10, 0
 
-s_ld_u8:          byte "            t0 = mem8[t0]", 10, 0
-s_ld_u16:         byte "            t0 = mem16[t0]", 10, 0
-s_ld_u32:         byte "            t0 = mem32[t0]", 10, 0
-s_ld_64:          byte "            t0 = mem64[t0]", 10, 0
-s_ld_s8:          byte "            t0 = smem8[t0]", 10, 0
-s_ld_s16:         byte "            t0 = smem16[t0]", 10, 0
-s_ld_s32:         byte "            t0 = smem32[t0]", 10, 0
+s_ld_u8:          byte "\t\t\tt0 = mem8[t0]", 10, 0
+s_ld_u16:         byte "\t\t\tt0 = mem16[t0]", 10, 0
+s_ld_u32:         byte "\t\t\tt0 = mem32[t0]", 10, 0
+s_ld_64:          byte "\t\t\tt0 = mem64[t0]", 10, 0
+s_ld_s8:          byte "\t\t\tt0 = smem8[t0]", 10, 0
+s_ld_s16:         byte "\t\t\tt0 = smem16[t0]", 10, 0
+s_ld_s32:         byte "\t\t\tt0 = smem32[t0]", 10, 0
 
-s_st_8:           byte "            mem8[t1] = t0", 10, 0
-s_st_16:          byte "            mem16[t1] = t0", 10, 0
-s_st_32:          byte "            mem32[t1] = t0", 10, 0
-s_st_64:          byte "            mem64[t1] = t0", 10, 0
+s_st_8:           byte "\t\t\tmem8[t1] = t0", 10, 0
+s_st_16:          byte "\t\t\tmem16[t1] = t0", 10, 0
+s_st_32:          byte "\t\t\tmem32[t1] = t0", 10, 0
+s_st_64:          byte "\t\t\tmem64[t1] = t0", 10, 0
 
-s_t0_add_imm:     byte "            t0 += ", 0
-s_t0_sub_imm:     byte "            t0 -= ", 0
-s_t0_inc:         byte "            t0 += 1", 10, 0
-s_t0_add_t1:      byte "            t0 += t1", 10, 0
-s_t0_sub_t1:      byte "            t0 -= t1", 10, 0
-s_t0_mul_t1:      byte "            t0 *= t1", 10, 0
-s_t0_and_t1:      byte "            t0 &= t1", 10, 0
-s_t0_or_t1:       byte "            t0 |= t1", 10, 0
-s_t0_xor_t1:      byte "            t0 ~= t1", 10, 0
-s_t0_shl1:        byte "            t0 <<= 1", 10, 0
-s_t0_shl2:        byte "            t0 <<= 2", 10, 0
-s_t0_shl3:        byte "            t0 <<= 3", 10, 0
-s_t0_shl:         byte "            t0 <<= ", 0
-s_t0_shr:         byte "            t0 >>= ", 0
-s_t0_sar:         byte "            t0 >>>= ", 0
-s_t1_and_7:       byte "            t1 &= 7", 10, 0
-s_t1_and_15:      byte "            t1 &= 15", 10, 0
-s_t1_and_31:      byte "            t1 &= 31", 10, 0
+s_t0_add_imm:     byte "\t\t\tt0 += ", 0
+s_t0_sub_imm:     byte "\t\t\tt0 -= ", 0
+s_t0_inc:         byte "\t\t\tt0 += 1", 10, 0
+s_t0_add_t1:      byte "\t\t\tt0 += t1", 10, 0
+s_t0_sub_t1:      byte "\t\t\tt0 -= t1", 10, 0
+s_t0_mul_t1:      byte "\t\t\tt0 *= t1", 10, 0
+s_t0_and_t1:      byte "\t\t\tt0 &= t1", 10, 0
+s_t0_or_t1:       byte "\t\t\tt0 |= t1", 10, 0
+s_t0_xor_t1:      byte "\t\t\tt0 ~= t1", 10, 0
+s_t0_shl1:        byte "\t\t\tt0 <<= 1", 10, 0
+s_t0_shl2:        byte "\t\t\tt0 <<= 2", 10, 0
+s_t0_shl3:        byte "\t\t\tt0 <<= 3", 10, 0
+s_t0_shl:         byte "\t\t\tt0 <<= ", 0
+s_t0_shr:         byte "\t\t\tt0 >>= ", 0
+s_t0_sar:         byte "\t\t\tt0 >>>= ", 0
+s_t1_and_7:       byte "\t\t\tt1 &= 7", 10, 0
+s_t1_and_15:      byte "\t\t\tt1 &= 15", 10, 0
+s_t1_and_31:      byte "\t\t\tt1 &= 31", 10, 0
 s_then_nl:        byte " then", 10, 0
-s_vsh_shl64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                shl @t0, cl", 10, "            elseif_arch aarch64", 10, "                lslv @t0, @t0, @t1", 10, "            end", 10, 0
-s_vsh_shr64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                shr @t0, cl", 10, "            elseif_arch aarch64", 10, "                lsrv @t0, @t0, @t1", 10, "            end", 10, 0
-s_vsh_sar64:      byte "            if_arch x86", 10, "                mov rcx, @t1", 10, "                sar @t0, cl", 10, "            elseif_arch aarch64", 10, "                asrv @t0, @t0, @t1", 10, "            end", 10, 0
-s_vsh_shl32:      byte "            if_arch x86", 10, "                mov ecx, @t1:32", 10, "                shl @t0:32, cl", 10, "            elseif_arch aarch64", 10, "                lslv @t0:32, @t0:32, @t1:32", 10, "            end", 10, 0
-s_vsh_shr32:      byte "            if_arch x86", 10, "                mov ecx, @t1:32", 10, "                shr @t0:32, cl", 10, "            elseif_arch aarch64", 10, "                lsrv @t0:32, @t0:32, @t1:32", 10, "            end", 10, 0
+s_vsh_shl64:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rcx, @t1", 10, "\t\t\t\tshl @t0, cl", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tlslv @t0, @t0, @t1", 10, "\t\t\tend", 10, 0
+s_vsh_shr64:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rcx, @t1", 10, "\t\t\t\tshr @t0, cl", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tlsrv @t0, @t0, @t1", 10, "\t\t\tend", 10, 0
+s_vsh_sar64:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rcx, @t1", 10, "\t\t\t\tsar @t0, cl", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tasrv @t0, @t0, @t1", 10, "\t\t\tend", 10, 0
+s_vsh_shl32:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov ecx, @t1:32", 10, "\t\t\t\tshl @t0:32, cl", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tlslv @t0:32, @t0:32, @t1:32", 10, "\t\t\tend", 10, 0
+s_vsh_shr32:      byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov ecx, @t1:32", 10, "\t\t\t\tshr @t0:32, cl", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tlsrv @t0:32, @t0:32, @t1:32", 10, "\t\t\tend", 10, 0
 
-s_cmp_eq:         byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, eq", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                sete r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_neq:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, ne", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setne r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_ltu:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, lo", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setb r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_leu:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, ls", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setbe r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_gtu:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, hi", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                seta r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_geu:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, hs", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setae r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_lts:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, lt", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setl r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_les:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, le", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setle r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_gts:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, gt", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setg r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_cmp_ges:        byte "            if_arch aarch64", 10, "                cmp @t0, @t1", 10, "                cset @t0:32, ge", 10, "            elseif_arch x86", 10, "                cmp @t0, @t1", 10, "                setge r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
+s_cmp_eq:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, eq", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_neq:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, ne", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetne r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_ltu:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, lo", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetb r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_leu:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, ls", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetbe r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_gtu:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, hi", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tseta r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_geu:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, hs", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetae r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_lts:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, lt", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetl r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_les:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, le", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetle r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_gts:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, gt", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetg r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_cmp_ges:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tcset @t0:32, ge", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcmp @t0, @t1", 10, "\t\t\t\tsetge r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
 
-s_if_t0_nz:       byte "            if t0 ~= 0 then", 10, 0
-s_if_eq_then:     byte "            if t0 == t1 then", 10, 0
-s_if_neq_then:    byte "            if t0 ~= t1 then", 10, 0
-s_if_ltu_then:    byte "            if t0 <u t1 then", 10, 0
-s_if_leu_then:    byte "            if t0 <=u t1 then", 10, 0
-s_if_gtu_then:    byte "            if t0 >u t1 then", 10, 0
-s_if_geu_then:    byte "            if t0 >=u t1 then", 10, 0
-s_if_lts_then:    byte "            if t0 <s t1 then", 10, 0
-s_if_les_then:    byte "            if t0 <=s t1 then", 10, 0
-s_if_gts_then:    byte "            if t0 >s t1 then", 10, 0
-s_if_ges_then:    byte "            if t0 >=s t1 then", 10, 0
-s_else_nl:        byte "            else", 10, 0
-s_end_nl:         byte "            end", 10, 0
-s_if_t0_z_goto:   byte "            if t0 == 0 then", 10, "                goto .L", 0
-s_if_t0_nz_goto:  byte "            if t0 ~= 0 then", 10, "                goto .L", 0
-s_if_eq_goto:     byte "            if t0 == t1 then", 10, "                goto .L", 0
-s_if_neq_goto:    byte "            if t0 ~= t1 then", 10, "                goto .L", 0
-s_if_ltu_goto:    byte "            if t0 <u t1 then", 10, "                goto .L", 0
-s_if_leu_goto:    byte "            if t0 <=u t1 then", 10, "                goto .L", 0
-s_if_gtu_goto:    byte "            if t0 >u t1 then", 10, "                goto .L", 0
-s_if_geu_goto:    byte "            if t0 >=u t1 then", 10, "                goto .L", 0
-s_if_lts_goto:    byte "            if t0 <s t1 then", 10, "                goto .L", 0
-s_if_les_goto:    byte "            if t0 <=s t1 then", 10, "                goto .L", 0
-s_if_gts_goto:    byte "            if t0 >s t1 then", 10, "                goto .L", 0
-s_if_ges_goto:    byte "            if t0 >=s t1 then", 10, "                goto .L", 0
-s_goto_l:         byte "            goto .L", 0
-s_match_t0:       byte "            match t0", 10, 0
-s_when_pfx:       byte "            when ", 0
+s_if_t0_nz:       byte "\t\t\tif t0 ~= 0 then", 10, 0
+s_if_eq_then:     byte "\t\t\tif t0 == t1 then", 10, 0
+s_if_neq_then:    byte "\t\t\tif t0 ~= t1 then", 10, 0
+s_if_ltu_then:    byte "\t\t\tif t0 <u t1 then", 10, 0
+s_if_leu_then:    byte "\t\t\tif t0 <=u t1 then", 10, 0
+s_if_gtu_then:    byte "\t\t\tif t0 >u t1 then", 10, 0
+s_if_geu_then:    byte "\t\t\tif t0 >=u t1 then", 10, 0
+s_if_lts_then:    byte "\t\t\tif t0 <s t1 then", 10, 0
+s_if_les_then:    byte "\t\t\tif t0 <=s t1 then", 10, 0
+s_if_gts_then:    byte "\t\t\tif t0 >s t1 then", 10, 0
+s_if_ges_then:    byte "\t\t\tif t0 >=s t1 then", 10, 0
+s_else_nl:        byte "\t\t\telse", 10, 0
+s_end_nl:         byte "\t\t\tend", 10, 0
+s_if_t0_z_goto:   byte "\t\t\tif t0 == 0 then", 10, "\t\t\t\tgoto .L", 0
+s_if_t0_nz_goto:  byte "\t\t\tif t0 ~= 0 then", 10, "\t\t\t\tgoto .L", 0
+s_if_eq_goto:     byte "\t\t\tif t0 == t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_neq_goto:    byte "\t\t\tif t0 ~= t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_ltu_goto:    byte "\t\t\tif t0 <u t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_leu_goto:    byte "\t\t\tif t0 <=u t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_gtu_goto:    byte "\t\t\tif t0 >u t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_geu_goto:    byte "\t\t\tif t0 >=u t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_lts_goto:    byte "\t\t\tif t0 <s t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_les_goto:    byte "\t\t\tif t0 <=s t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_gts_goto:    byte "\t\t\tif t0 >s t1 then", 10, "\t\t\t\tgoto .L", 0
+s_if_ges_goto:    byte "\t\t\tif t0 >=s t1 then", 10, "\t\t\t\tgoto .L", 0
+s_goto_l:         byte "\t\t\tgoto .L", 0
+s_match_t0:       byte "\t\t\tmatch t0", 10, 0
+s_when_pfx:       byte "\t\t\twhen ", 0
 s_when_goto_l:    byte " goto .L", 0
-s_else_goto_l:    byte "            else goto .L", 0
-s_lbl_def:        byte "            .L", 0
+s_else_goto_l:    byte "\t\t\telse goto .L", 0
+s_lbl_def:        byte "\t\t\t.L", 0
 s_hstr_lbl:       byte "_hstr_", 0
-s_hstr_byte:      byte ":", 10, "    byte ", 0
+s_hstr_byte:      byte ":", 10, "\tbyte ", 0
 s_quote_comma:    byte 34, ", ", 0
 s_zero_nl:        byte "0", 10, 0
 s_dunder:         byte "__", 0
-s_st64_off:       byte "            mem64[t1 + ", 0
-s_st32_off:       byte "            mem32[t1 + ", 0
-s_st16_off:       byte "            mem16[t1 + ", 0
-s_st8_off:        byte "            mem8[t1 + ", 0
-s_a0_zero:        byte "            a0 = 0", 10, 0
-s_zloop_body:     byte "            mem64[t0] = a0", 10, "            t0 += 8", 10, "            t1 -= 8", 10, "            if t1 >=u 8 then", 10, "                goto .L", 0
-s_zloop_tail4:    byte "            mem32[t0] = a0", 10, "            t0 += 4", 10, 0
-s_zloop_tail2:    byte "            mem16[t0] = a0", 10, "            t0 += 2", 10, 0
-s_zloop_tail1:    byte "            mem8[t0] = a0", 10, 0
-s_t1_add_imm:     byte "            t1 += ", 0
-s_movi_a0:        byte "            movi @a0, ", 0
-s_t1_add_a0:      byte "            t1 += a0", 10, 0
-s_cp_ld64:        byte "            a0 = mem64[t0", 0
-s_cp_ld32:        byte "            a0 = mem32[t0", 0
-s_cp_ld16:        byte "            a0 = mem16[t0", 0
-s_cp_ld8:         byte "            a0 = mem8[t0", 0
-s_cp_st64:        byte "            mem64[t1", 0
-s_cp_st32:        byte "            mem32[t1", 0
-s_cp_st16:        byte "            mem16[t1", 0
-s_cp_st8:         byte "            mem8[t1", 0
+s_st64_off:       byte "\t\t\tmem64[t1 + ", 0
+s_st32_off:       byte "\t\t\tmem32[t1 + ", 0
+s_st16_off:       byte "\t\t\tmem16[t1 + ", 0
+s_st8_off:        byte "\t\t\tmem8[t1 + ", 0
+s_a0_zero:        byte "\t\t\ta0 = 0", 10, 0
+s_zloop_body:     byte "\t\t\tmem64[t0] = a0", 10, "\t\t\tt0 += 8", 10, "\t\t\tt1 -= 8", 10, "\t\t\tif t1 >=u 8 then", 10, "\t\t\t\tgoto .L", 0
+s_zloop_tail4:    byte "\t\t\tmem32[t0] = a0", 10, "\t\t\tt0 += 4", 10, 0
+s_zloop_tail2:    byte "\t\t\tmem16[t0] = a0", 10, "\t\t\tt0 += 2", 10, 0
+s_zloop_tail1:    byte "\t\t\tmem8[t0] = a0", 10, 0
+s_t1_add_imm:     byte "\t\t\tt1 += ", 0
+s_movi_a0:        byte "\t\t\tmovi @a0, ", 0
+s_t1_add_a0:      byte "\t\t\tt1 += a0", 10, 0
+s_cp_ld64:        byte "\t\t\ta0 = mem64[t0", 0
+s_cp_ld32:        byte "\t\t\ta0 = mem32[t0", 0
+s_cp_ld16:        byte "\t\t\ta0 = mem16[t0", 0
+s_cp_ld8:         byte "\t\t\ta0 = mem8[t0", 0
+s_cp_st64:        byte "\t\t\tmem64[t1", 0
+s_cp_st32:        byte "\t\t\tmem32[t1", 0
+s_cp_st16:        byte "\t\t\tmem16[t1", 0
+s_cp_st8:         byte "\t\t\tmem8[t1", 0
 s_cp_eq_a0:       byte "] = a0", 10, 0
-s_a1_eq:          byte "            a1 = ", 0
-s_movi_a1:        byte "            movi @a1, ", 0
-s_cloop_body:     byte "            a0 = mem64[t0]", 10, "            mem64[t1] = a0", 10, "            t0 += 8", 10, "            t1 += 8", 10, "            a1 -= 8", 10, "            if a1 >=u 8 then", 10, "                goto .L", 0
+s_a1_eq:          byte "\t\t\ta1 = ", 0
+s_movi_a1:        byte "\t\t\tmovi @a1, ", 0
+s_cloop_body:     byte "\t\t\ta0 = mem64[t0]", 10, "\t\t\tmem64[t1] = a0", 10, "\t\t\tt0 += 8", 10, "\t\t\tt1 += 8", 10, "\t\t\ta1 -= 8", 10, "\t\t\tif a1 >=u 8 then", 10, "\t\t\t\tgoto .L", 0
 
-s_f32_neg:        byte "            t1 = 1", 10, "            t1 <<= 31", 10, "            t0 ~= t1", 10, "            t0:32 := t0:32", 10, 0
-s_f64_neg:        byte "            t1 = 1", 10, "            t1 <<= 63", 10, "            t0 ~= t1", 10, 0
+s_f32_neg:        byte "\t\t\tt1 = 1", 10, "\t\t\tt1 <<= 31", 10, "\t\t\tt0 ~= t1", 10, "\t\t\tt0:32 := t0:32", 10, 0
+s_f64_neg:        byte "\t\t\tt1 = 1", 10, "\t\t\tt1 <<= 63", 10, "\t\t\tt0 ~= t1", 10, 0
 
-s_f32_add:        byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fadd s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_f32_sub:        byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fsub s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                subss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_f32_mul:        byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fmul s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                mulss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_f32_div:        byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fdiv s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                divss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
+s_f32_add:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfadd s0, s0, s1", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_f32_sub:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfsub s0, s0, s1", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tsubss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_f32_mul:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfmul s0, s0, s1", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tmulss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_f32_div:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfdiv s0, s0, s1", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tdivss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
 
-s_f64_add:        byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fadd d0, d0, d1", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                addsd xmm0, xmm1", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_f64_sub:        byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fsub d0, d0, d1", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                subsd xmm0, xmm1", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_f64_mul:        byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fmul d0, d0, d1", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                mulsd xmm0, xmm1", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_f64_div:        byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fdiv d0, d0, d1", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                divsd xmm0, xmm1", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
+s_f64_add:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfadd d0, d0, d1", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\taddsd xmm0, xmm1", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_f64_sub:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfsub d0, d0, d1", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tsubsd xmm0, xmm1", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_f64_mul:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfmul d0, d0, d1", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tmulsd xmm0, xmm1", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_f64_div:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfdiv d0, d0, d1", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tdivsd xmm0, xmm1", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
 
-s_f32_eq:         byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, eq", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, "                sete r10b", 10, "                setnp r11b", 10, "                and r10b, r11b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f32_neq:        byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, ne", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, "                setne r10b", 10, "                setp r11b", 10, "                or r10b, r11b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f32_lt:         byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, mi", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm1, xmm0", 10, "                seta r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f32_le:         byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, ls", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm1, xmm0", 10, "                setae r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f32_gt:         byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, gt", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, "                seta r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f32_ge:         byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, "                cset @t0:32, ge", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, "                setae r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
+s_f32_eq:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, eq", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tsetnp r11b", 10, "\t\t\t\tand r10b, r11b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f32_neq:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, ne", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, "\t\t\t\tsetne r10b", 10, "\t\t\t\tsetp r11b", 10, "\t\t\t\tor r10b, r11b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f32_lt:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, mi", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm1, xmm0", 10, "\t\t\t\tseta r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f32_le:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, ls", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm1, xmm0", 10, "\t\t\t\tsetae r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f32_gt:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, gt", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, "\t\t\t\tseta r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f32_ge:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, "\t\t\t\tcset @t0:32, ge", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, "\t\t\t\tsetae r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
 
-s_f64_eq:         byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, eq", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                sete r10b", 10, "                setnp r11b", 10, "                and r10b, r11b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f64_neq:        byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, ne", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                setne r10b", 10, "                setp r11b", 10, "                or r10b, r11b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f64_lt:         byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, mi", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm1, xmm0", 10, "                seta r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f64_le:         byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, ls", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm1, xmm0", 10, "                setae r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f64_gt:         byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, gt", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                seta r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
-s_f64_ge:         byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, "                cset @t0:32, ge", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                setae r10b", 10, "                movzx @t0:32, r10b", 10, "            end", 10, 0
+s_f64_eq:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, eq", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tsetnp r11b", 10, "\t\t\t\tand r10b, r11b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f64_neq:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, ne", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, "\t\t\t\tsetne r10b", 10, "\t\t\t\tsetp r11b", 10, "\t\t\t\tor r10b, r11b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f64_lt:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, mi", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm1, xmm0", 10, "\t\t\t\tseta r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f64_le:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, ls", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm1, xmm0", 10, "\t\t\t\tsetae r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f64_gt:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, gt", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, "\t\t\t\tseta r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
+s_f64_ge:         byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, "\t\t\t\tcset @t0:32, ge", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, "\t\t\t\tsetae r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\tend", 10, 0
 
-s_cast_f32_f64:   byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fcvt d0, s0", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                cvtss2sd xmm0, xmm0", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_cast_f64_f32:   byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fcvt s0, d0", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                cvtsd2ss xmm0, xmm0", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_cast_i64_f32:   byte "            if_arch aarch64", 10, "                scvtf s0, @t0", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                cvtsi2ss xmm0, @t0", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_cast_i64_f64:   byte "            if_arch aarch64", 10, "                scvtf d0, @t0", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                cvtsi2sd xmm0, @t0", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_cast_f32_i64:   byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fcvtzs @t0, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                cvttss2si @t0, xmm0", 10, "            end", 10, 0
-s_cast_f64_i64:   byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fcvtzs @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                cvttsd2si @t0, xmm0", 10, "            end", 10, 0
-s_lbl_def_x86:    byte 10, "            .L", 0
-s_end_x86_lbl:    byte ":", 10, "            end", 10, 0
-s_cu64_f32_1:     byte "            if_arch aarch64", 10, "                ucvtf s0, @t0", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                test @t0, @t0", 10, "                js .L", 0
-s_cu64_f32_2:     byte 10, "                cvtsi2ss xmm0, @t0", 10, "                jmp .L", 0
-s_cu64_f32_3:     byte ":", 10, "                mov @t1, @t0", 10, "                shr @t0, 1", 10, "                and @t1, 1", 10, "                or @t0, @t1", 10, "                cvtsi2ss xmm0, @t0", 10, "                addss xmm0, xmm0", 10, "            .L", 0
-s_cu64_f32_4:     byte ":", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_cu64_f64_1:     byte "            if_arch aarch64", 10, "                ucvtf d0, @t0", 10, "                fmov @t0, d0", 10, "            elseif_arch x86", 10, "                test @t0, @t0", 10, "                js .L", 0
-s_cu64_f64_2:     byte 10, "                cvtsi2sd xmm0, @t0", 10, "                jmp .L", 0
-s_cu64_f64_3:     byte ":", 10, "                mov @t1, @t0", 10, "                shr @t0, 1", 10, "                and @t1, 1", 10, "                or @t0, @t1", 10, "                cvtsi2sd xmm0, @t0", 10, "                addsd xmm0, xmm0", 10, "            .L", 0
-s_cu64_f64_4:     byte ":", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_cf32_u64_1:     byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fcvtzu @t0, s0", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                mov @t1:32, 1593835520", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, "                jae .L", 0
-s_cf32_u64_2:     byte 10, "                cvttss2si @t0, xmm0", 10, "                jmp .L", 0
-s_cf32_u64_3:     byte ":", 10, "                subss xmm0, xmm1", 10, "                cvttss2si @t0, xmm0", 10, "                mov @t1, 1", 10, "                shl @t1, 63", 10, "                or @t0, @t1", 10, "            .L", 0
-s_cf64_u64_1:     byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fcvtzu @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                mov @t1, 4890909195324358656", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                jae .L", 0
-s_cf64_u64_2:     byte 10, "                cvttsd2si @t0, xmm0", 10, "                jmp .L", 0
-s_cf64_u64_3:     byte ":", 10, "                subsd xmm0, xmm1", 10, "                cvttsd2si @t0, xmm0", 10, "                mov @t1, 1", 10, "                shl @t1, 63", 10, "                or @t0, @t1", 10, "            .L", 0
+s_cast_f32_f64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfcvt d0, s0", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tcvtss2sd xmm0, xmm0", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_cast_f64_f32:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfcvt s0, d0", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tcvtsd2ss xmm0, xmm0", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_cast_i64_f32:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tscvtf s0, @t0", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcvtsi2ss xmm0, @t0", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_cast_i64_f64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tscvtf d0, @t0", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcvtsi2sd xmm0, @t0", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_cast_f32_i64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfcvtzs @t0, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tcvttss2si @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_cast_f64_i64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfcvtzs @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tcvttsd2si @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_lbl_def_x86:    byte 10, "\t\t\t.L", 0
+s_end_x86_lbl:    byte ":", 10, "\t\t\tend", 10, 0
+s_cu64_f32_1:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tucvtf s0, @t0", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\ttest @t0, @t0", 10, "\t\t\t\tjs .L", 0
+s_cu64_f32_2:     byte 10, "\t\t\t\tcvtsi2ss xmm0, @t0", 10, "\t\t\t\tjmp .L", 0
+s_cu64_f32_3:     byte ":", 10, "\t\t\t\tmov @t1, @t0", 10, "\t\t\t\tshr @t0, 1", 10, "\t\t\t\tand @t1, 1", 10, "\t\t\t\tor @t0, @t1", 10, "\t\t\t\tcvtsi2ss xmm0, @t0", 10, "\t\t\t\taddss xmm0, xmm0", 10, "\t\t\t.L", 0
+s_cu64_f32_4:     byte ":", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_cu64_f64_1:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tucvtf d0, @t0", 10, "\t\t\t\tfmov @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\ttest @t0, @t0", 10, "\t\t\t\tjs .L", 0
+s_cu64_f64_2:     byte 10, "\t\t\t\tcvtsi2sd xmm0, @t0", 10, "\t\t\t\tjmp .L", 0
+s_cu64_f64_3:     byte ":", 10, "\t\t\t\tmov @t1, @t0", 10, "\t\t\t\tshr @t0, 1", 10, "\t\t\t\tand @t1, 1", 10, "\t\t\t\tor @t0, @t1", 10, "\t\t\t\tcvtsi2sd xmm0, @t0", 10, "\t\t\t\taddsd xmm0, xmm0", 10, "\t\t\t.L", 0
+s_cu64_f64_4:     byte ":", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_cf32_u64_1:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfcvtzu @t0, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmov @t1:32, 1593835520", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, "\t\t\t\tjae .L", 0
+s_cf32_u64_2:     byte 10, "\t\t\t\tcvttss2si @t0, xmm0", 10, "\t\t\t\tjmp .L", 0
+s_cf32_u64_3:     byte ":", 10, "\t\t\t\tsubss xmm0, xmm1", 10, "\t\t\t\tcvttss2si @t0, xmm0", 10, "\t\t\t\tmov @t1, 1", 10, "\t\t\t\tshl @t1, 63", 10, "\t\t\t\tor @t0, @t1", 10, "\t\t\t.L", 0
+s_cf64_u64_1:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfcvtzu @t0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmov @t1, 4890909195324358656", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, "\t\t\t\tjae .L", 0
+s_cf64_u64_2:     byte 10, "\t\t\t\tcvttsd2si @t0, xmm0", 10, "\t\t\t\tjmp .L", 0
+s_cf64_u64_3:     byte ":", 10, "\t\t\t\tsubsd xmm0, xmm1", 10, "\t\t\t\tcvttsd2si @t0, xmm0", 10, "\t\t\t\tmov @t1, 1", 10, "\t\t\t\tshl @t1, 63", 10, "\t\t\t\tor @t0, @t1", 10, "\t\t\t.L", 0
 
 s_prov_hex:       byte "0123456789abcdef"
 s_prov_std_pfx:   byte "std/", 0
@@ -25653,79 +26083,79 @@ s_prov_win64_x64:  byte "win64_x64", 0
 s_prov_win64_a64:  byte "win64_a64", 0
 s_prov_darwin_x64: byte "darwin_x64", 0
 s_prov_canon_id:  byte "hydro-tool:0.1.0:dev", 0
-s_ld_pfx_u8:      byte "            t0 = mem8[", 0
-s_ld_pfx_u16:     byte "            t0 = mem16[", 0
-s_ld_pfx_u32:     byte "            t0 = mem32[", 0
-s_ld_pfx_64:      byte "            t0 = mem64[", 0
-s_ld_pfx_s8:      byte "            t0 = smem8[", 0
-s_ld_pfx_s16:     byte "            t0 = smem16[", 0
-s_ld_pfx_s32:     byte "            t0 = smem32[", 0
-s_ld_t1_pfx_u8:   byte "            t1 = mem8[", 0
-s_ld_t1_pfx_u16:  byte "            t1 = mem16[", 0
-s_ld_t1_pfx_u32:  byte "            t1 = mem32[", 0
-s_ld_t1_pfx_64:   byte "            t1 = mem64[", 0
-s_ld_t1_pfx_s8:   byte "            t1 = smem8[", 0
-s_ld_t1_pfx_s16:  byte "            t1 = smem16[", 0
-s_ld_t1_pfx_s32:  byte "            t1 = smem32[", 0
+s_ld_pfx_u8:      byte "\t\t\tt0 = mem8[", 0
+s_ld_pfx_u16:     byte "\t\t\tt0 = mem16[", 0
+s_ld_pfx_u32:     byte "\t\t\tt0 = mem32[", 0
+s_ld_pfx_64:      byte "\t\t\tt0 = mem64[", 0
+s_ld_pfx_s8:      byte "\t\t\tt0 = smem8[", 0
+s_ld_pfx_s16:     byte "\t\t\tt0 = smem16[", 0
+s_ld_pfx_s32:     byte "\t\t\tt0 = smem32[", 0
+s_ld_t1_pfx_u8:   byte "\t\t\tt1 = mem8[", 0
+s_ld_t1_pfx_u16:  byte "\t\t\tt1 = mem16[", 0
+s_ld_t1_pfx_u32:  byte "\t\t\tt1 = mem32[", 0
+s_ld_t1_pfx_64:   byte "\t\t\tt1 = mem64[", 0
+s_ld_t1_pfx_s8:   byte "\t\t\tt1 = smem8[", 0
+s_ld_t1_pfx_s16:  byte "\t\t\tt1 = smem16[", 0
+s_ld_t1_pfx_s32:  byte "\t\t\tt1 = smem32[", 0
 s_t0_name:        byte "t0", 0
 s_t1_name:        byte "t1", 0
 s_plus_sp:        byte " + ", 0
 s_mul_sp:         byte " * ", 0
-s_st_mem_8:       byte "            mem8[", 0
-s_st_mem_16:      byte "            mem16[", 0
-s_st_mem_32:      byte "            mem32[", 0
-s_st_mem_64:      byte "            mem64[", 0
-s_addr_t1_l:      byte "            addr_stack @t1, frame.l", 0
-s_t0_mov_a_pfx:   byte "            t0 := a", 0
-s_t0_mov_r1:      byte "            t0 := r1", 10, 0
-s_fcmp_a64_32:    byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, 0
-s_fcmp_a64_64:    byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, 0
-s_fcmp_x64_32:    byte "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, 0
-s_fcmp_x64_64:    byte "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, 0
-s_fcmp_x64_32_sw: byte "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm1, xmm0", 10, 0
-s_fcmp_x64_64_sw: byte "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm1, xmm0", 10, 0
-s_br_a64_eq:      byte "                b.eq .L", 0
-s_br_a64_ne:      byte "                b.ne .L", 0
-s_br_a64_mi:      byte "                b.mi .L", 0
-s_br_a64_pl:      byte "                b.pl .L", 0
-s_br_a64_ls:      byte "                b.ls .L", 0
-s_br_a64_hi:      byte "                b.hi .L", 0
-s_br_a64_gt:      byte "                b.gt .L", 0
-s_br_a64_le:      byte "                b.le .L", 0
-s_br_a64_ge:      byte "                b.ge .L", 0
-s_br_a64_lt:      byte "                b.lt .L", 0
-s_br_x64_ja:      byte "                ja .L", 0
-s_br_x64_jbe:     byte "                jbe .L", 0
-s_br_x64_jae:     byte "                jae .L", 0
-s_br_x64_jb:      byte "                jb .L", 0
-s_br_x64_je:      byte "                je .L", 0
-s_br_x64_jne:     byte "                jne .L", 0
-s_br_x64_jp:      byte "                jp .L", 0
-s_lbl_in_arch:    byte "                .L", 0
-s_if_a64_fmov:    byte "            if_arch aarch64", 10, "                fmov ", 0
-s_if_a64_fadd:    byte "            if_arch aarch64", 10, "                fadd ", 0
-s_if_a64_fsub:    byte "            if_arch aarch64", 10, "                fsub ", 0
-s_if_a64_fmul:    byte "            if_arch aarch64", 10, "                fmul ", 0
-s_if_a64_fdiv:    byte "            if_arch aarch64", 10, "                fdiv ", 0
-s_if_a64_fcmp:    byte "            if_arch aarch64", 10, "                fcmp ", 0
-s_if_a64_ldr:     byte "            if_arch aarch64", 10, "                ldr ", 0
-s_if_a64_str:     byte "            if_arch aarch64", 10, "                str ", 0
-s_elif_x86_movd:  byte "            elseif_arch x86", 10, "                movd ", 0
-s_elif_x86_movq:  byte "            elseif_arch x86", 10, "                movq ", 0
-s_elif_x86_movss: byte "            elseif_arch x86", 10, "                movss ", 0
-s_elif_x86_movsd: byte "            elseif_arch x86", 10, "                movsd ", 0
-s_elif_x86_addss: byte "            elseif_arch x86", 10, "                addss ", 0
-s_elif_x86_subss: byte "            elseif_arch x86", 10, "                subss ", 0
-s_elif_x86_mulss: byte "            elseif_arch x86", 10, "                mulss ", 0
-s_elif_x86_divss: byte "            elseif_arch x86", 10, "                divss ", 0
-s_elif_x86_addsd: byte "            elseif_arch x86", 10, "                addsd ", 0
-s_elif_x86_subsd: byte "            elseif_arch x86", 10, "                subsd ", 0
-s_elif_x86_mulsd: byte "            elseif_arch x86", 10, "                mulsd ", 0
-s_elif_x86_divsd: byte "            elseif_arch x86", 10, "                divsd ", 0
-s_elif_x86_ucomiss: byte "            elseif_arch x86", 10, "                ucomiss ", 0
-s_elif_x86_ucomisd: byte "            elseif_arch x86", 10, "                ucomisd ", 0
-s_elif_x86_xorps: byte "            elseif_arch x86", 10, "                xorps ", 0
-s_elif_x86_xorpd: byte "            elseif_arch x86", 10, "                xorpd ", 0
+s_st_mem_8:       byte "\t\t\tmem8[", 0
+s_st_mem_16:      byte "\t\t\tmem16[", 0
+s_st_mem_32:      byte "\t\t\tmem32[", 0
+s_st_mem_64:      byte "\t\t\tmem64[", 0
+s_addr_t1_l:      byte "\t\t\taddr_stack @t1, frame.l", 0
+s_t0_mov_a_pfx:   byte "\t\t\tt0 := a", 0
+s_t0_mov_r1:      byte "\t\t\tt0 := r1", 10, 0
+s_fcmp_a64_32:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s0, @t0:32", 10, "\t\t\t\tfmov s1, @t1:32", 10, "\t\t\t\tfcmp s0, s1", 10, 0
+s_fcmp_a64_64:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov d0, @t0", 10, "\t\t\t\tfmov d1, @t1", 10, "\t\t\t\tfcmp d0, d1", 10, 0
+s_fcmp_x64_32:    byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm0, xmm1", 10, 0
+s_fcmp_x64_64:    byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm0, xmm1", 10, 0
+s_fcmp_x64_32_sw: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tmovd xmm1, @t1:32", 10, "\t\t\t\tucomiss xmm1, xmm0", 10, 0
+s_fcmp_x64_64_sw: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tmovq xmm1, @t1", 10, "\t\t\t\tucomisd xmm1, xmm0", 10, 0
+s_br_a64_eq:      byte "\t\t\t\tb.eq .L", 0
+s_br_a64_ne:      byte "\t\t\t\tb.ne .L", 0
+s_br_a64_mi:      byte "\t\t\t\tb.mi .L", 0
+s_br_a64_pl:      byte "\t\t\t\tb.pl .L", 0
+s_br_a64_ls:      byte "\t\t\t\tb.ls .L", 0
+s_br_a64_hi:      byte "\t\t\t\tb.hi .L", 0
+s_br_a64_gt:      byte "\t\t\t\tb.gt .L", 0
+s_br_a64_le:      byte "\t\t\t\tb.le .L", 0
+s_br_a64_ge:      byte "\t\t\t\tb.ge .L", 0
+s_br_a64_lt:      byte "\t\t\t\tb.lt .L", 0
+s_br_x64_ja:      byte "\t\t\t\tja .L", 0
+s_br_x64_jbe:     byte "\t\t\t\tjbe .L", 0
+s_br_x64_jae:     byte "\t\t\t\tjae .L", 0
+s_br_x64_jb:      byte "\t\t\t\tjb .L", 0
+s_br_x64_je:      byte "\t\t\t\tje .L", 0
+s_br_x64_jne:     byte "\t\t\t\tjne .L", 0
+s_br_x64_jp:      byte "\t\t\t\tjp .L", 0
+s_lbl_in_arch:    byte "\t\t\t\t.L", 0
+s_if_a64_fmov:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov ", 0
+s_if_a64_fadd:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfadd ", 0
+s_if_a64_fsub:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub ", 0
+s_if_a64_fmul:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmul ", 0
+s_if_a64_fdiv:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfdiv ", 0
+s_if_a64_fcmp:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfcmp ", 0
+s_if_a64_ldr:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr ", 0
+s_if_a64_str:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr ", 0
+s_elif_x86_movd:  byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd ", 0
+s_elif_x86_movq:  byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq ", 0
+s_elif_x86_movss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovss ", 0
+s_elif_x86_movsd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmovsd ", 0
+s_elif_x86_addss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\taddss ", 0
+s_elif_x86_subss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tsubss ", 0
+s_elif_x86_mulss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmulss ", 0
+s_elif_x86_divss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tdivss ", 0
+s_elif_x86_addsd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\taddsd ", 0
+s_elif_x86_subsd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tsubsd ", 0
+s_elif_x86_mulsd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tmulsd ", 0
+s_elif_x86_divsd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tdivsd ", 0
+s_elif_x86_ucomiss: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tucomiss ", 0
+s_elif_x86_ucomisd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\tucomisd ", 0
+s_elif_x86_xorps: byte "\t\t\telseif_arch x86", 10, "\t\t\t\txorps ", 0
+s_elif_x86_xorpd: byte "\t\t\telseif_arch x86", 10, "\t\t\t\txorpd ", 0
 s_xmm_pfx:        byte "xmm", 0
 s_colon32:        byte ":32", 0
 s_at_t0:          byte "@t0", 0
@@ -25748,19 +26178,19 @@ s_mul4_rbr:       byte " * 4]", 0
 s_mul8_rbr:       byte " * 8]", 0
 s_comma_wzr_nl:   byte ", wzr", 10, 0
 s_comma_xzr_nl:   byte ", xzr", 10, 0
-s_addr_t1_e:      byte "            addr_stack @t1, frame.e", 0
-s_fp_fneg_32:     byte "            if_arch aarch64", 10, "                fneg s0, s0", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm1, xmm1", 10, "                pslld xmm1, 31", 10, "                xorps xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fsub_rev_32: byte "            if_arch aarch64", 10, "                fsub s0, s1, s0", 10, "            elseif_arch x86", 10, "                subss xmm1, xmm0", 10, "                movss xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fsub_rev_64: byte "            if_arch aarch64", 10, "                fsub d0, d1, d0", 10, "            elseif_arch x86", 10, "                subsd xmm1, xmm0", 10, "                movsd xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fdiv_rev_32: byte "            if_arch aarch64", 10, "                fdiv s0, s1, s0", 10, "            elseif_arch x86", 10, "                divss xmm1, xmm0", 10, "                movss xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fdiv_rev_64: byte "            if_arch aarch64", 10, "                fdiv d0, d1, d0", 10, "            elseif_arch x86", 10, "                divsd xmm1, xmm0", 10, "                movsd xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fneg_64:     byte "            if_arch aarch64", 10, "                fneg d0, d0", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm1, xmm1", 10, "                psllq xmm1, 63", 10, "                xorpd xmm0, xmm1", 10, "            end", 10, 0
-s_fp_fcvt_s2d:    byte "            if_arch aarch64", 10, "                fcvt d0, s0", 10, "            elseif_arch x86", 10, "                cvtss2sd xmm0, xmm0", 10, "            end", 10, 0
-s_fp_fcvt_d2s:    byte "            if_arch aarch64", 10, "                fcvt s0, d0", 10, "            elseif_arch x86", 10, "                cvtsd2ss xmm0, xmm0", 10, "            end", 10, 0
-s_st_pfx_8:       byte "            mem8[r_s", 0
-s_st_pfx_16:      byte "            mem16[r_s", 0
-s_st_pfx_32:      byte "            mem32[r_s", 0
-s_st_pfx_64:      byte "            mem64[r_s", 0
+s_addr_t1_e:      byte "\t\t\taddr_stack @t1, frame.e", 0
+s_fp_fneg_32:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfneg s0, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm1, xmm1", 10, "\t\t\t\tpslld xmm1, 31", 10, "\t\t\t\txorps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fsub_rev_32: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub s0, s1, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tsubss xmm1, xmm0", 10, "\t\t\t\tmovss xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fsub_rev_64: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub d0, d1, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tsubsd xmm1, xmm0", 10, "\t\t\t\tmovsd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fdiv_rev_32: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfdiv s0, s1, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tdivss xmm1, xmm0", 10, "\t\t\t\tmovss xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fdiv_rev_64: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfdiv d0, d1, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tdivsd xmm1, xmm0", 10, "\t\t\t\tmovsd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fneg_64:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfneg d0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm1, xmm1", 10, "\t\t\t\tpsllq xmm1, 63", 10, "\t\t\t\txorpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_fp_fcvt_s2d:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfcvt d0, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcvtss2sd xmm0, xmm0", 10, "\t\t\tend", 10, 0
+s_fp_fcvt_d2s:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfcvt s0, d0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tcvtsd2ss xmm0, xmm0", 10, "\t\t\tend", 10, 0
+s_st_pfx_8:       byte "\t\t\tmem8[r_s", 0
+s_st_pfx_16:      byte "\t\t\tmem16[r_s", 0
+s_st_pfx_32:      byte "\t\t\tmem32[r_s", 0
+s_st_pfx_64:      byte "\t\t\tmem64[r_s", 0
 s_op_eq:          byte " == ", 0
 s_op_neq:         byte " ~= ", 0
 s_op_ltu:         byte " <u ", 0
@@ -25771,19 +26201,19 @@ s_op_lts:         byte " <s ", 0
 s_op_les:         byte " <=s ", 0
 s_op_gts:         byte " >s ", 0
 s_op_ges:         byte " >=s ", 0
-s_if_t0_pfx:      byte "            if t0", 0
+s_if_t0_pfx:      byte "\t\t\tif t0", 0
 s_t1_then_nl:     byte "t1 then", 10, 0
-s_then_goto_l:    byte " then", 10, "                goto .L", 0
-s_t1_then_goto_l: byte "t1 then", 10, "                goto .L", 0
+s_then_goto_l:    byte " then", 10, "\t\t\t\tgoto .L", 0
+s_t1_then_goto_l: byte "t1 then", 10, "\t\t\t\tgoto .L", 0
 s_eq_sp:          byte " = ", 0
-s_movi_a_pfx:     byte "            movi @a", 0
+s_movi_a_pfx:     byte "\t\t\tmovi @a", 0
 s_mov_rs_pfx:     byte " := r_s", 0
 s_ld_arg_l:       byte " = mem64[stack + frame.l", 0
-s_t0_and_imm:     byte "            t0 &= ", 0
-s_t0_or_imm:      byte "            t0 |= ", 0
-s_t0_xor_imm:     byte "            t0 ^= ", 0
-s_r0_eq_imm:      byte "            r0 = ", 0
-s_r0_mov_rs:      byte "            r0 := r_s", 0
+s_t0_and_imm:     byte "\t\t\tt0 &= ", 0
+s_t0_or_imm:      byte "\t\t\tt0 |= ", 0
+s_t0_xor_imm:     byte "\t\t\tt0 ^= ", 0
+s_r0_eq_imm:      byte "\t\t\tr0 = ", 0
+s_r0_mov_rs:      byte "\t\t\tr0 := r_s", 0
 s_prov_input:     byte "// @hydro-input kind=", 0
 s_prov_hydro:     byte "hydro", 0
 s_prov_asm:       byte "asm", 0
@@ -25793,90 +26223,90 @@ s_prov_blake3:    byte " blake3=", 0
 s_prov_end:       byte "// @hydro-provenance-end", 10, 0
 
 // ---- Issue #104: Integer div/mod, systems intrinsics, and asm portable strings ----
-s_udiv_all:       byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t0", 10, "                    xor edx, edx", 10, "                    div @t1", 10, "                    mov @t0, rax", 10, "                elseif_arch aarch64", 10, "                    udiv @t0, @t0, @t1", 10, "                end", 10, "            end", 10, 0
-s_umod_all:       byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t0", 10, "                    xor edx, edx", 10, "                    div @t1", 10, "                    mov @t0, rdx", 10, "                elseif_arch aarch64", 10, "                    udiv @r0, @t0, @t1", 10, "                    msub @t0, @r0, @t1, @t0", 10, "                end", 10, "            end", 10, 0
+s_udiv_all:       byte "\t\t\tif t1 == 0 then", 10, "\t\t\t\tt0 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tmov rax, @t0", 10, "\t\t\t\t\txor edx, edx", 10, "\t\t\t\t\tdiv @t1", 10, "\t\t\t\t\tmov @t0, rax", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tudiv @t0, @t0, @t1", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, 0
+s_umod_all:       byte "\t\t\tif t1 == 0 then", 10, "\t\t\t\tt0 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tmov rax, @t0", 10, "\t\t\t\t\txor edx, edx", 10, "\t\t\t\t\tdiv @t1", 10, "\t\t\t\t\tmov @t0, rdx", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tudiv @r0, @t0, @t1", 10, "\t\t\t\t\tmsub @t0, @r0, @t1, @t0", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, 0
 
-s_sdiv_1:         byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t1, -1", 10, "                    je .L", 0
-s_sdiv_2:         byte 10, "                    mov rax, @t0", 10, "                    cqo", 10, "                    idiv @t1", 10, "                    mov @t0, rax", 10, "                    jmp .L", 0
-s_sdiv_3:         byte 10, "                .L", 0
-s_sdiv_4:         byte ":", 10, "                    neg @t0", 10, "                .L", 0
-s_sdiv_5:         byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @t0, @t0, @t1", 10, "                end", 10, "            end", 10, 0
+s_sdiv_1:         byte "\t\t\tif t1 == 0 then", 10, "\t\t\t\tt0 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tcmp @t1, -1", 10, "\t\t\t\t\tje .L", 0
+s_sdiv_2:         byte 10, "\t\t\t\t\tmov rax, @t0", 10, "\t\t\t\t\tcqo", 10, "\t\t\t\t\tidiv @t1", 10, "\t\t\t\t\tmov @t0, rax", 10, "\t\t\t\t\tjmp .L", 0
+s_sdiv_3:         byte 10, "\t\t\t\t.L", 0
+s_sdiv_4:         byte ":", 10, "\t\t\t\t\tneg @t0", 10, "\t\t\t\t.L", 0
+s_sdiv_5:         byte ":", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tsdiv @t0, @t0, @t1", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, 0
 
-s_smod_1:         byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t1, -1", 10, "                    je .L", 0
-s_smod_2:         byte 10, "                    mov rax, @t0", 10, "                    cqo", 10, "                    idiv @t1", 10, "                    mov @t0, rdx", 10, "                    jmp .L", 0
-s_smod_3:         byte 10, "                .L", 0
-s_smod_4:         byte ":", 10, "                    xor @t0:32, @t0:32", 10, "                .L", 0
-s_smod_5:         byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @r0, @t0, @t1", 10, "                    msub @t0, @r0, @t1, @t0", 10, "                end", 10, "            end", 10, 0
+s_smod_1:         byte "\t\t\tif t1 == 0 then", 10, "\t\t\t\tt0 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tcmp @t1, -1", 10, "\t\t\t\t\tje .L", 0
+s_smod_2:         byte 10, "\t\t\t\t\tmov rax, @t0", 10, "\t\t\t\t\tcqo", 10, "\t\t\t\t\tidiv @t1", 10, "\t\t\t\t\tmov @t0, rdx", 10, "\t\t\t\t\tjmp .L", 0
+s_smod_3:         byte 10, "\t\t\t\t.L", 0
+s_smod_4:         byte ":", 10, "\t\t\t\t\txor @t0:32, @t0:32", 10, "\t\t\t\t.L", 0
+s_smod_5:         byte ":", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tsdiv @r0, @t0, @t1", 10, "\t\t\t\t\tmsub @t0, @r0, @t1, @t0", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, 0
 
-s_bswap16:        byte "            t0 = bswap16(t0)", 10, 0
-s_bswap32:        byte "            t0 = bswap32(t0)", 10, 0
-s_bswap64:        byte "            t0 = bswap64(t0)", 10, 0
-s_clz32:          byte "            t0 = clz32(t0)", 10, 0
-s_clz64:          byte "            t0 = clz64(t0)", 10, 0
-s_ctz32:          byte "            t0 = ctz32(t0)", 10, 0
-s_ctz64:          byte "            t0 = ctz64(t0)", 10, 0
-s_popcnt32:       byte "            t0 = popcnt32(t0)", 10, 0
-s_popcnt64:       byte "            t0 = popcnt64(t0)", 10, 0
-s_rol32_pfx:      byte "            t0 = rol32(t0, ", 0
-s_rol64_pfx:      byte "            t0 = rol64(t0, ", 0
-s_ror32_pfx:      byte "            t0 = ror32(t0, ", 0
-s_ror64_pfx:      byte "            t0 = ror64(t0, ", 0
-s_mul_wu64:       byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                mul @t0", 10, "            elseif_arch aarch64", 10, "                mul @r0, @t1, @t0", 10, "                umulh @r1, @t1, @t0", 10, "            end", 10, "            t0 := r0", 10, 0
-s_mul_wi64:       byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                imul @t0", 10, "            elseif_arch aarch64", 10, "                mul @r0, @t1, @t0", 10, "                smulh @r1, @t1, @t0", 10, "            end", 10, "            t0 := r0", 10, 0
-s_dm_u64:         byte "            if t0 == 0 then", 10, "                r0 = 0", 10, "                r1 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t1", 10, "                    xor edx, edx", 10, "                    div @t0", 10, "                elseif_arch aarch64", 10, "                    udiv @r0, @t1, @t0", 10, "                    msub @r1, @r0, @t0, @t1", 10, "                end", 10, "            end", 10, "            t0 := r0", 10, 0
-s_dm_i64_1:       byte "            if t0 == 0 then", 10, "                r0 = 0", 10, "                r1 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t0, -1", 10, "                    je .L", 0
-s_dm_i64_2:       byte 10, "                    mov rax, @t1", 10, "                    cqo", 10, "                    idiv @t0", 10, "                    jmp .L", 0
-s_dm_i64_3:       byte 10, "                .L", 0
-s_dm_i64_4:       byte ":", 10, "                    mov rax, @t1", 10, "                    neg rax", 10, "                    xor edx, edx", 10, "                .L", 0
-s_dm_i64_5:       byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @r0, @t1, @t0", 10, "                    msub @r1, @r0, @t0, @t1", 10, "                end", 10, "            end", 10, "            t0 := r0", 10, 0
+s_bswap16:        byte "\t\t\tt0 = bswap16(t0)", 10, 0
+s_bswap32:        byte "\t\t\tt0 = bswap32(t0)", 10, 0
+s_bswap64:        byte "\t\t\tt0 = bswap64(t0)", 10, 0
+s_clz32:          byte "\t\t\tt0 = clz32(t0)", 10, 0
+s_clz64:          byte "\t\t\tt0 = clz64(t0)", 10, 0
+s_ctz32:          byte "\t\t\tt0 = ctz32(t0)", 10, 0
+s_ctz64:          byte "\t\t\tt0 = ctz64(t0)", 10, 0
+s_popcnt32:       byte "\t\t\tt0 = popcnt32(t0)", 10, 0
+s_popcnt64:       byte "\t\t\tt0 = popcnt64(t0)", 10, 0
+s_rol32_pfx:      byte "\t\t\tt0 = rol32(t0, ", 0
+s_rol64_pfx:      byte "\t\t\tt0 = rol64(t0, ", 0
+s_ror32_pfx:      byte "\t\t\tt0 = ror32(t0, ", 0
+s_ror64_pfx:      byte "\t\t\tt0 = ror64(t0, ", 0
+s_mul_wu64:       byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @t1", 10, "\t\t\t\tmul @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmul @r0, @t1, @t0", 10, "\t\t\t\tumulh @r1, @t1, @t0", 10, "\t\t\tend", 10, "\t\t\tt0 := r0", 10, 0
+s_mul_wi64:       byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @t1", 10, "\t\t\t\timul @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmul @r0, @t1, @t0", 10, "\t\t\t\tsmulh @r1, @t1, @t0", 10, "\t\t\tend", 10, "\t\t\tt0 := r0", 10, 0
+s_dm_u64:         byte "\t\t\tif t0 == 0 then", 10, "\t\t\t\tr0 = 0", 10, "\t\t\t\tr1 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tmov rax, @t1", 10, "\t\t\t\t\txor edx, edx", 10, "\t\t\t\t\tdiv @t0", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tudiv @r0, @t1, @t0", 10, "\t\t\t\t\tmsub @r1, @r0, @t0, @t1", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, "\t\t\tt0 := r0", 10, 0
+s_dm_i64_1:       byte "\t\t\tif t0 == 0 then", 10, "\t\t\t\tr0 = 0", 10, "\t\t\t\tr1 = 0", 10, "\t\t\telse", 10, "\t\t\t\tif_arch x86", 10, "\t\t\t\t\tcmp @t0, -1", 10, "\t\t\t\t\tje .L", 0
+s_dm_i64_2:       byte 10, "\t\t\t\t\tmov rax, @t1", 10, "\t\t\t\t\tcqo", 10, "\t\t\t\t\tidiv @t0", 10, "\t\t\t\t\tjmp .L", 0
+s_dm_i64_3:       byte 10, "\t\t\t\t.L", 0
+s_dm_i64_4:       byte ":", 10, "\t\t\t\t\tmov rax, @t1", 10, "\t\t\t\t\tneg rax", 10, "\t\t\t\t\txor edx, edx", 10, "\t\t\t\t.L", 0
+s_dm_i64_5:       byte ":", 10, "\t\t\t\telseif_arch aarch64", 10, "\t\t\t\t\tsdiv @r0, @t1, @t0", 10, "\t\t\t\t\tmsub @r1, @r0, @t0, @t1", 10, "\t\t\t\tend", 10, "\t\t\tend", 10, "\t\t\tt0 := r0", 10, 0
 
-s_mmio_r8:        byte "            t0 = mmio8[t0]", 10, 0
-s_mmio_r16:       byte "            t0 = mmio16[t0]", 10, 0
-s_mmio_r32:       byte "            t0 = mmio32[t0]", 10, 0
-s_mmio_r64:       byte "            t0 = mmio64[t0]", 10, 0
-s_mmio_w8:        byte "            mmio8[t1] = t0", 10, 0
-s_mmio_w16:       byte "            mmio16[t1] = t0", 10, 0
-s_mmio_w32:       byte "            mmio32[t1] = t0", 10, 0
-s_mmio_w64:       byte "            mmio64[t1] = t0", 10, 0
+s_mmio_r8:        byte "\t\t\tt0 = mmio8[t0]", 10, 0
+s_mmio_r16:       byte "\t\t\tt0 = mmio16[t0]", 10, 0
+s_mmio_r32:       byte "\t\t\tt0 = mmio32[t0]", 10, 0
+s_mmio_r64:       byte "\t\t\tt0 = mmio64[t0]", 10, 0
+s_mmio_w8:        byte "\t\t\tmmio8[t1] = t0", 10, 0
+s_mmio_w16:       byte "\t\t\tmmio16[t1] = t0", 10, 0
+s_mmio_w32:       byte "\t\t\tmmio32[t1] = t0", 10, 0
+s_mmio_w64:       byte "\t\t\tmmio64[t1] = t0", 10, 0
 
-s_bar_r:          byte "            barrier.r", 10, 0
-s_bar_w:          byte "            barrier.w", 10, 0
-s_bar_rw:         byte "            barrier.rw", 10, 0
-s_bar_io:         byte "            barrier.io", 10, 0
+s_bar_r:          byte "\t\t\tbarrier.r", 10, 0
+s_bar_w:          byte "\t\t\tbarrier.w", 10, 0
+s_bar_rw:         byte "\t\t\tbarrier.rw", 10, 0
+s_bar_io:         byte "\t\t\tbarrier.io", 10, 0
 
-s_ald_u32:        byte "            if_arch x86", 10, "                mov @t0:32, [@t0]", 10, "            elseif_arch aarch64", 10, "                ldar @t0:32, [@t0]", 10, "            end", 10, 0
-s_ald_u64:        byte "            if_arch x86", 10, "                mov @t0, [@t0]", 10, "            elseif_arch aarch64", 10, "                ldar @t0, [@t0]", 10, "            end", 10, 0
-s_ast_u32:        byte "            if_arch x86", 10, "                mov [@t1], @t0:32", 10, "            elseif_arch aarch64", 10, "                stlr @t0:32, [@t1]", 10, "            end", 10, 0
-s_ast_u64:        byte "            if_arch x86", 10, "                mov [@t1], @t0", 10, "            elseif_arch aarch64", 10, "                stlr @t0, [@t1]", 10, "            end", 10, 0
+s_ald_u32:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov @t0:32, [@t0]", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tldar @t0:32, [@t0]", 10, "\t\t\tend", 10, 0
+s_ald_u64:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov @t0, [@t0]", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tldar @t0, [@t0]", 10, "\t\t\tend", 10, 0
+s_ast_u32:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov [@t1], @t0:32", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tstlr @t0:32, [@t1]", 10, "\t\t\tend", 10, 0
+s_ast_u64:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov [@t1], @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tstlr @t0, [@t1]", 10, "\t\t\tend", 10, 0
 
-s_cas32_1:        byte "            if_arch x86", 10, "                mov eax, @t1:32", 10, "                lock cmpxchg [@a0], @t0:32", 10, "                mov @t0:32, eax", 10, "            elseif_arch aarch64", 10, "            .L", 0
-s_cas32_2:        byte ":", 10, "                ldaxr w1, [@a0]", 10, "                cmp w1, @t1:32", 10, "                b.ne .L", 0
-s_cas32_3:        byte 10, "                stlxr w2, @t0:32, [@a0]", 10, "                cbnz w2, .L", 0
-s_cas32_4:        byte 10, "                b .L", 0
-s_cas32_5:        byte 10, "            .L", 0
-s_cas32_6:        byte ":", 10, "                clrex", 10, "            .L", 0
-s_cas32_7:        byte ":", 10, "                mov @t0:32, w1", 10, "            end", 10, 0
+s_cas32_1:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov eax, @t1:32", 10, "\t\t\t\tlock cmpxchg [@a0], @t0:32", 10, "\t\t\t\tmov @t0:32, eax", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t.L", 0
+s_cas32_2:        byte ":", 10, "\t\t\t\tldaxr w1, [@a0]", 10, "\t\t\t\tcmp w1, @t1:32", 10, "\t\t\t\tb.ne .L", 0
+s_cas32_3:        byte 10, "\t\t\t\tstlxr w2, @t0:32, [@a0]", 10, "\t\t\t\tcbnz w2, .L", 0
+s_cas32_4:        byte 10, "\t\t\t\tb .L", 0
+s_cas32_5:        byte 10, "\t\t\t.L", 0
+s_cas32_6:        byte ":", 10, "\t\t\t\tclrex", 10, "\t\t\t.L", 0
+s_cas32_7:        byte ":", 10, "\t\t\t\tmov @t0:32, w1", 10, "\t\t\tend", 10, 0
 
-s_cas64_1:        byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                lock cmpxchg [@a0], @t0", 10, "                mov @t0, rax", 10, "            elseif_arch aarch64", 10, "            .L", 0
-s_cas64_2:        byte ":", 10, "                ldaxr x1, [@a0]", 10, "                cmp x1, @t1", 10, "                b.ne .L", 0
-s_cas64_3:        byte 10, "                stlxr w2, @t0, [@a0]", 10, "                cbnz w2, .L", 0
-s_cas64_4:        byte 10, "                b .L", 0
-s_cas64_5:        byte 10, "            .L", 0
-s_cas64_6:        byte ":", 10, "                clrex", 10, "            .L", 0
-s_cas64_7:        byte ":", 10, "                mov @t0, x1", 10, "            end", 10, 0
+s_cas64_1:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @t1", 10, "\t\t\t\tlock cmpxchg [@a0], @t0", 10, "\t\t\t\tmov @t0, rax", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t.L", 0
+s_cas64_2:        byte ":", 10, "\t\t\t\tldaxr x1, [@a0]", 10, "\t\t\t\tcmp x1, @t1", 10, "\t\t\t\tb.ne .L", 0
+s_cas64_3:        byte 10, "\t\t\t\tstlxr w2, @t0, [@a0]", 10, "\t\t\t\tcbnz w2, .L", 0
+s_cas64_4:        byte 10, "\t\t\t\tb .L", 0
+s_cas64_5:        byte 10, "\t\t\t.L", 0
+s_cas64_6:        byte ":", 10, "\t\t\t\tclrex", 10, "\t\t\t.L", 0
+s_cas64_7:        byte ":", 10, "\t\t\t\tmov @t0, x1", 10, "\t\t\tend", 10, 0
 
-s_afa32_1:        byte "            if_arch x86", 10, "                mov eax, @t0:32", 10, "                lock xadd [@t1], eax", 10, "                mov @t0:32, eax", 10, "            elseif_arch aarch64", 10, "            .L", 0
-s_afa32_2:        byte ":", 10, "                ldaxr w1, [@t1]", 10, "                add w2, w1, @t0:32", 10, "                stlxr w0, w2, [@t1]", 10, "                cbnz w0, .L", 0
-s_afa32_3:        byte 10, "                mov @t0:32, w1", 10, "            end", 10, 0
+s_afa32_1:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov eax, @t0:32", 10, "\t\t\t\tlock xadd [@t1], eax", 10, "\t\t\t\tmov @t0:32, eax", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t.L", 0
+s_afa32_2:        byte ":", 10, "\t\t\t\tldaxr w1, [@t1]", 10, "\t\t\t\tadd w2, w1, @t0:32", 10, "\t\t\t\tstlxr w0, w2, [@t1]", 10, "\t\t\t\tcbnz w0, .L", 0
+s_afa32_3:        byte 10, "\t\t\t\tmov @t0:32, w1", 10, "\t\t\tend", 10, 0
 
-s_afa64_1:        byte "            if_arch x86", 10, "                mov rax, @t0", 10, "                lock xadd [@t1], rax", 10, "                mov @t0, rax", 10, "            elseif_arch aarch64", 10, "            .L", 0
-s_afa64_2:        byte ":", 10, "                ldaxr x1, [@t1]", 10, "                add x2, x1, @t0", 10, "                stlxr w0, x2, [@t1]", 10, "                cbnz w0, .L", 0
-s_afa64_3:        byte 10, "                mov @t0, x1", 10, "            end", 10, 0
+s_afa64_1:        byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @t0", 10, "\t\t\t\tlock xadd [@t1], rax", 10, "\t\t\t\tmov @t0, rax", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t.L", 0
+s_afa64_2:        byte ":", 10, "\t\t\t\tldaxr x1, [@t1]", 10, "\t\t\t\tadd x2, x1, @t0", 10, "\t\t\t\tstlxr w0, x2, [@t1]", 10, "\t\t\t\tcbnz w0, .L", 0
+s_afa64_3:        byte 10, "\t\t\t\tmov @t0, x1", 10, "\t\t\tend", 10, 0
 
-s_ind12:          byte "            ", 0
-s_let_ind12:      byte "            let ", 0
+s_ind12:          byte "\t\t\t", 0
+s_let_ind12:      byte "\t\t\tlet ", 0
 s_sp_at_sp:       byte " @ ", 0
-s_t0_mov_pfx:     byte "            t0 := ", 0
+s_t0_mov_pfx:     byte "\t\t\tt0 := ", 0
 s_reg_a0:         byte "a0", 0
 s_reg_a1:         byte "a1", 0
 s_reg_a2:         byte "a2", 0
@@ -25899,7 +26329,7 @@ s_role_t0:        byte "abi.t0", 0
 s_role_t1:        byte "abi.t1", 0
 
 // ---- Direct promoted-register codegen strings ----
-s_movi_rs_pfx:    byte "            movi @r_s", 0
+s_movi_rs_pfx:    byte "\t\t\tmovi @r_s", 0
 s_zext8_rs_1:     byte " = zext8(r_s", 0
 s_zext16_rs_1:    byte " = zext16(r_s", 0
 s_zext32_rs_1:    byte ":32 := r_s", 0
@@ -25918,16 +26348,16 @@ s_shl_eq_sp:      byte " <<= ", 0
 s_shr_eq_sp:      byte " >>= ", 0
 s_sar_eq_sp:      byte " >>>= ", 0
 s_t0_nl:          byte "t0", 10, 0
-s_if_rs_pfx:      byte "            if r_s", 0
-s_if_rs_z_goto:   byte " == 0 then", 10, "                goto .L", 0
-s_if_rs_nz_goto:  byte " ~= 0 then", 10, "                goto .L", 0
+s_if_rs_pfx:      byte "\t\t\tif r_s", 0
+s_if_rs_z_goto:   byte " == 0 then", 10, "\t\t\t\tgoto .L", 0
+s_if_rs_nz_goto:  byte " ~= 0 then", 10, "\t\t\t\tgoto .L", 0
 s_if_rs_nz_then:  byte " ~= 0 then", 10, 0
-s_t0_add_rs:      byte "            t0 += r_s", 0
-s_t0_sub_rs:      byte "            t0 -= r_s", 0
-s_t0_mul_rs:      byte "            t0 *= r_s", 0
-s_t0_and_rs:      byte "            t0 &= r_s", 0
-s_t0_or_rs:       byte "            t0 |= r_s", 0
-s_t0_xor_rs:      byte "            t0 ~= r_s", 0
+s_t0_add_rs:      byte "\t\t\tt0 += r_s", 0
+s_t0_sub_rs:      byte "\t\t\tt0 -= r_s", 0
+s_t0_mul_rs:      byte "\t\t\tt0 *= r_s", 0
+s_t0_and_rs:      byte "\t\t\tt0 &= r_s", 0
+s_t0_or_rs:       byte "\t\t\tt0 |= r_s", 0
+s_t0_xor_rs:      byte "\t\t\tt0 ~= r_s", 0
 s_one_nl:         byte "1", 10, 0
 
 // ---- Issue #164: Fixed SIMD vector (f32x2..4, i32x2..4, u32x2..4) codegen strings ----
@@ -25943,121 +26373,121 @@ s_hty_u32x4:      byte "u32x4", 0
 s_u32_lbrack:     byte "u32[", 0
 s_vspill_decl:    byte ": u8[16]", 0
 s_fpad_pfx:       byte "_fpad: u8[", 0
-s_w64_probe_1:    byte "        if_abi win64_x64", 10, "            mov @t0, rsp", 10, "            movi @t1, ", 0
-s_w64_probe_2:    byte 10, "            .L", 0
-s_w64_probe_3:    byte ":", 10, "            sub @t0, 4096", 10, "            mov byte [@t0], 0", 10, "            sub @t1, 1", 10, "            jnz .L", 0
-s_w64_probe_4:    byte 10, "        elseif_abi win64_a64", 10, "            mov @t0, sp", 10, "            movi @t1, ", 0
-s_w64_probe_5:    byte 10, "            .L", 0
-s_w64_probe_6:    byte ":", 10, "            sub @t0, @t0, #4096", 10, "            str xzr, [@t0]", 10, "            subs @t1, @t1, #1", 10, "            b.ne .L", 0
-s_w64_probe_7:    byte 10, "        else", 10, "        end", 10, 0
-s_addr_t0_v:      byte "            addr_stack @t0, frame.v", 0
-s_addr_t1_v:      byte "            addr_stack @t1, frame.v", 0
-s_r1_mov_t1:      byte "            r1 := t1", 10, 0
-s_t0_ld32_t1:     byte "            t0 = mem32[t1]", 10, 0
-s_t0_ld32_t1_p:   byte "            t0 = mem32[t1 + ", 0
-s_t1_ld32_t1:     byte "            t1 = mem32[t1]", 10, 0
-s_t1_ld32_t1_p:   byte "            t1 = mem32[t1 + ", 0
-s_t1_sext32:      byte "            t1 = sext32(t1)", 10, 0
+s_w64_probe_1:    byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, rsp", 10, "\t\t\tmovi @t1, ", 0
+s_w64_probe_2:    byte 10, "\t\t\t.L", 0
+s_w64_probe_3:    byte ":", 10, "\t\t\tsub @t0, 4096", 10, "\t\t\tmov byte [@t0], 0", 10, "\t\t\tsub @t1, 1", 10, "\t\t\tjnz .L", 0
+s_w64_probe_4:    byte 10, "\t\telseif_abi win64_a64", 10, "\t\t\tmov @t0, sp", 10, "\t\t\tmovi @t1, ", 0
+s_w64_probe_5:    byte 10, "\t\t\t.L", 0
+s_w64_probe_6:    byte ":", 10, "\t\t\tsub @t0, @t0, #4096", 10, "\t\t\tstr xzr, [@t0]", 10, "\t\t\tsubs @t1, @t1, #1", 10, "\t\t\tb.ne .L", 0
+s_w64_probe_7:    byte 10, "\t\telse", 10, "\t\tend", 10, 0
+s_addr_t0_v:      byte "\t\t\taddr_stack @t0, frame.v", 0
+s_addr_t1_v:      byte "\t\t\taddr_stack @t1, frame.v", 0
+s_r1_mov_t1:      byte "\t\t\tr1 := t1", 10, 0
+s_t0_ld32_t1:     byte "\t\t\tt0 = mem32[t1]", 10, 0
+s_t0_ld32_t1_p:   byte "\t\t\tt0 = mem32[t1 + ", 0
+s_t1_ld32_t1:     byte "\t\t\tt1 = mem32[t1]", 10, 0
+s_t1_ld32_t1_p:   byte "\t\t\tt1 = mem32[t1 + ", 0
+s_t1_sext32:      byte "\t\t\tt1 = sext32(t1)", 10, 0
 
 // ---- M3A: Constant-divisor strength reduction + t0:32 dedup strings ----
-s_t1_mul_t0:       byte "            t1 *= t0", 10, 0
-s_t1_shr:          byte "            t1 >>= ", 0
-s_r1_mul_t0:       byte "            r1 *= t0", 10, 0
-s_r1_shr:          byte "            r1 >>= ", 0
-s_r0_sub_t1:       byte "            r0 -= t1", 10, 0
-s_r0_sub_r1:       byte "            r0 -= r1", 10, 0
-s_r0_shr1:         byte "            r0 >>= 1", 10, 0
-s_r0_add_t1:       byte "            r0 += t1", 10, 0
-s_r0_add_r1:       byte "            r0 += r1", 10, 0
-s_r0_shr:          byte "            r0 >>= ", 0
-s_r0_mul_t1:       byte "            r0 *= t1", 10, 0
-s_r0_mul_r1:       byte "            r0 *= r1", 10, 0
-s_t0_sub_r0:       byte "            t0 -= r0", 10, 0
-s_cd_mulhi64_t1:   byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                mul @t0", 10, "                mov @t1, rdx", 10, "            elseif_arch aarch64", 10, "                umulh @t1, @t1, @t0", 10, "            end", 10, 0
-s_cd_mulhi64_r1:   byte "            if_arch x86", 10, "                mov rax, @r1", 10, "                mul @t0", 10, "            elseif_arch aarch64", 10, "                umulh @r1, @r1, @t0", 10, "            end", 10, 0
-s_cd_abs:          byte "            t1 = 0", 10, "            if t0 <s 0 then", 10, "                t1 = 1", 10, "                t0 = -t0", 10, "            end", 10, 0
-s_cd_t1_xor1:      byte "            t1 ~= 1", 10, 0
-s_cd_if_t1_nz_then: byte "            if t1 ~= 0 then", 10, 0
-s_cd_neg_t0_i16:   byte "                t0 = -t0", 10, 0
-s_end_i12:         byte "            end", 10, 0
-s_cd_intmin_div:   byte "            if t0 == t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0
-s_cd_intmin_mod:   byte "            if t0 == t1 then", 10, "                t0 = 0", 10, "            end", 10, 0
-s_r1_eq:           byte "            r1 = ", 0
-s_movi_r1:         byte "            movi @r1, ", 0
+s_t1_mul_t0:       byte "\t\t\tt1 *= t0", 10, 0
+s_t1_shr:          byte "\t\t\tt1 >>= ", 0
+s_r1_mul_t0:       byte "\t\t\tr1 *= t0", 10, 0
+s_r1_shr:          byte "\t\t\tr1 >>= ", 0
+s_r0_sub_t1:       byte "\t\t\tr0 -= t1", 10, 0
+s_r0_sub_r1:       byte "\t\t\tr0 -= r1", 10, 0
+s_r0_shr1:         byte "\t\t\tr0 >>= 1", 10, 0
+s_r0_add_t1:       byte "\t\t\tr0 += t1", 10, 0
+s_r0_add_r1:       byte "\t\t\tr0 += r1", 10, 0
+s_r0_shr:          byte "\t\t\tr0 >>= ", 0
+s_r0_mul_t1:       byte "\t\t\tr0 *= t1", 10, 0
+s_r0_mul_r1:       byte "\t\t\tr0 *= r1", 10, 0
+s_t0_sub_r0:       byte "\t\t\tt0 -= r0", 10, 0
+s_cd_mulhi64_t1:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @t1", 10, "\t\t\t\tmul @t0", 10, "\t\t\t\tmov @t1, rdx", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tumulh @t1, @t1, @t0", 10, "\t\t\tend", 10, 0
+s_cd_mulhi64_r1:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov rax, @r1", 10, "\t\t\t\tmul @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tumulh @r1, @r1, @t0", 10, "\t\t\tend", 10, 0
+s_cd_abs:          byte "\t\t\tt1 = 0", 10, "\t\t\tif t0 <s 0 then", 10, "\t\t\t\tt1 = 1", 10, "\t\t\t\tt0 = -t0", 10, "\t\t\tend", 10, 0
+s_cd_t1_xor1:      byte "\t\t\tt1 ~= 1", 10, 0
+s_cd_if_t1_nz_then: byte "\t\t\tif t1 ~= 0 then", 10, 0
+s_cd_neg_t0_i16:   byte "\t\t\t\tt0 = -t0", 10, 0
+s_end_i12:         byte "\t\t\tend", 10, 0
+s_cd_intmin_div:   byte "\t\t\tif t0 == t1 then", 10, "\t\t\t\tt0 = 1", 10, "\t\t\telse", 10, "\t\t\t\tt0 = 0", 10, "\t\t\tend", 10, 0
+s_cd_intmin_mod:   byte "\t\t\tif t0 == t1 then", 10, "\t\t\t\tt0 = 0", 10, "\t\t\tend", 10, 0
+s_r1_eq:           byte "\t\t\tr1 = ", 0
+s_movi_r1:         byte "\t\t\tmovi @r1, ", 0
 s_dedup_self:      byte "t0:32 := t0:32", 0
 s_dedup_zext8:     byte "t0 = zext8(t0)", 0
 s_dedup_zext16:    byte "t0 = zext16(t0)", 0
 s_dedup_mem8:      byte "t0 = mem8[", 0
 s_dedup_mem16:     byte "t0 = mem16[", 0
 s_dedup_mem32:     byte "t0 = mem32[", 0
-s_vec_ld8_t0:     byte "            if_arch aarch64", 10, "                ldr d", 0
-s_vec_ld8_a64_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movq xmm", 0
-s_vec_ld8_x86_t0: byte ", [@t0]", 10, "            end", 10, 0
-s_vec_ld8_a64_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movq xmm", 0
-s_vec_ld8_x86_t1: byte ", [@t1]", 10, "            end", 10, 0
-s_vec_ld12_t0_0:  byte "            if_arch aarch64", 10, "                ldr d0, [@t0]", 10, "                ldr s3, [@t0, 8]", 10, "                ins v0.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm0, [@t0]", 10, "                movd xmm3, [@t0 + 8]", 10, "                punpcklqdq xmm0, xmm3", 10, "            end", 10, 0
-s_vec_ld12_t0_1:  byte "            if_arch aarch64", 10, "                ldr d1, [@t0]", 10, "                ldr s3, [@t0, 8]", 10, "                ins v1.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm1, [@t0]", 10, "                movd xmm3, [@t0 + 8]", 10, "                punpcklqdq xmm1, xmm3", 10, "            end", 10, 0
-s_vec_ld12_t1_0:  byte "            if_arch aarch64", 10, "                ldr d0, [@t1]", 10, "                ldr s3, [@t1, 8]", 10, "                ins v0.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm0, [@t1]", 10, "                movd xmm3, [@t1 + 8]", 10, "                punpcklqdq xmm0, xmm3", 10, "            end", 10, 0
-s_vec_ld12_t1_1:  byte "            if_arch aarch64", 10, "                ldr d1, [@t1]", 10, "                ldr s3, [@t1, 8]", 10, "                ins v1.s[2], v3.s[0]", 10, "            elseif_arch x86", 10, "                movq xmm1, [@t1]", 10, "                movd xmm3, [@t1 + 8]", 10, "                punpcklqdq xmm1, xmm3", 10, "            end", 10, 0
-s_vec_ld16_a64:   byte "            if_arch aarch64", 10, "                ldr q", 0
-s_vec_ld16_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movups xmm", 0
-s_vec_ld16_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movups xmm", 0
-s_vec_st8_a64:    byte "            if_arch aarch64", 10, "                str d", 0
-s_vec_st8_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm", 0
-s_vec_st8_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm", 0
-s_vec_st12_t0_0:  byte "            if_arch aarch64", 10, "                str d0, [@t0]", 10, "                dup s3, v0.s[2]", 10, "                str s3, [@t0, 8]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movd [@t0 + 8], xmm3", 10, "            end", 10, 0
-s_vec_st12_t0_1:  byte "            if_arch aarch64", 10, "                str d1, [@t0]", 10, "                dup s3, v1.s[2]", 10, "                str s3, [@t0, 8]", 10, "            elseif_arch x86", 10, "                movq [@t0], xmm1", 10, "                movdqa xmm3, xmm1", 10, "                psrldq xmm3, 8", 10, "                movd [@t0 + 8], xmm3", 10, "            end", 10, 0
-s_vec_st12_t1_0:  byte "            if_arch aarch64", 10, "                str d0, [@t1]", 10, "                dup s3, v0.s[2]", 10, "                str s3, [@t1, 8]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movd [@t1 + 8], xmm3", 10, "            end", 10, 0
-s_vec_st12_t1_1:  byte "            if_arch aarch64", 10, "                str d1, [@t1]", 10, "                dup s3, v1.s[2]", 10, "                str s3, [@t1, 8]", 10, "            elseif_arch x86", 10, "                movq [@t1], xmm1", 10, "                movdqa xmm3, xmm1", 10, "                psrldq xmm3, 8", 10, "                movd [@t1 + 8], xmm3", 10, "            end", 10, 0
-s_vec_st16_a64:   byte "            if_arch aarch64", 10, "                str q", 0
-s_vec_st16_x86_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movups [@t0], xmm", 0
-s_vec_st16_x86_t1: byte ", [@t1]", 10, "            elseif_arch x86", 10, "                movups [@t1], xmm", 0
-s_vec_splat_0:    byte "            if_arch aarch64", 10, "                dup v0.4s, @t0:32", 10, "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                pshufd xmm0, xmm0, 0", 10, "            end", 10, 0
-s_vec_splat_1:    byte "            if_arch aarch64", 10, "                dup v1.4s, @t0:32", 10, "            elseif_arch x86", 10, "                movd xmm1, @t0:32", 10, "                pshufd xmm1, xmm1, 0", 10, "            end", 10, 0
-s_vec_mov_10:     byte "            if_arch aarch64", 10, "                orr v1.16b, v0.16b, v0.16b", 10, "            elseif_arch x86", 10, "                movdqa xmm1, xmm0", 10, "            end", 10, 0
-s_vec_ext0_t0:    byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_extk_a64:   byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[", 0
-s_vec_extk_x86:   byte "]", 10, "            elseif_arch x86", 10, "                pshufd xmm3, xmm0, ", 0
-s_vec_extk_end:   byte 10, "                movd @t0:32, xmm3", 10, "            end", 10, 0
-s_vec_to_t0_lo:   byte "            if_arch aarch64", 10, "                umov @t0, v0.d[0]", 10, "            elseif_arch x86", 10, "                movq @t0, xmm0", 10, "            end", 10, 0
-s_vec_to_r0_lo:   byte "            if_arch aarch64", 10, "                umov @r0, v0.d[0]", 10, "            elseif_arch x86", 10, "                movq @r0, xmm0", 10, "            end", 10, 0
-s_vec_to_r01:     byte "            if_arch aarch64", 10, "                umov @r0, v0.d[0]", 10, "                umov @r1, v0.d[1]", 10, "            elseif_arch x86", 10, "                movq @r0, xmm0", 10, "                movdqa xmm3, xmm0", 10, "                psrldq xmm3, 8", 10, "                movq @r1, xmm3", 10, "            end", 10, 0
-s_vec_from_r0:    byte "            if_arch aarch64", 10, "                ins v0.d[0], @r0", 10, "            elseif_arch x86", 10, "                movq xmm0, @r0", 10, "            end", 10, 0
-s_vec_from_r01:   byte "            if_arch aarch64", 10, "                ins v0.d[0], @r0", 10, "                ins v0.d[1], @r1", 10, "            elseif_arch x86", 10, "                movq xmm0, @r0", 10, "                movq xmm1, @r1", 10, "                punpcklqdq xmm0, xmm1", 10, "            end", 10, 0
-s_vec_fneg:       byte "            if_arch aarch64", 10, "                fneg v0.4s, v0.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                xorps xmm0, xmm3", 10, "            end", 10, 0
-s_vec_ineg:       byte "            if_arch aarch64", 10, "                neg v0.4s, v0.4s", 10, "            elseif_arch x86", 10, "                pxor xmm3, xmm3", 10, "                psubd xmm3, xmm0", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
-s_vec_not:        byte "            if_arch aarch64", 10, "                not v0.16b, v0.16b", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pxor xmm0, xmm3", 10, "            end", 10, 0
-s_vec_fadd:       byte "            if_arch aarch64", 10, "                fadd v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                addps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_fsub:       byte "            if_arch aarch64", 10, "                fsub v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                subps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_fmul:       byte "            if_arch aarch64", 10, "                fmul v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                mulps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_fdiv:       byte "            if_arch aarch64", 10, "                fdiv v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                divps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_iadd:       byte "            if_arch aarch64", 10, "                add v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                paddd xmm0, xmm1", 10, "            end", 10, 0
-s_vec_isub:       byte "            if_arch aarch64", 10, "                sub v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                psubd xmm0, xmm1", 10, "            end", 10, 0
-s_vec_imul:       byte "            if_arch aarch64", 10, "                mul v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pmuludq xmm0, xmm1", 10, "                pshufd xmm2, xmm2, 245", 10, "                pshufd xmm3, xmm1, 245", 10, "                pmuludq xmm2, xmm3", 10, "                pshufd xmm0, xmm0, 216", 10, "                pshufd xmm2, xmm2, 216", 10, "                punpckldq xmm0, xmm2", 10, "            end", 10, 0
-s_vec_fmin:       byte "            if_arch aarch64", 10, "                fmin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                minps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_fmax:       byte "            if_arch aarch64", 10, "                fmax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                maxps xmm0, xmm1", 10, "            end", 10, 0
-s_vec_smin:       byte "            if_arch aarch64", 10, "                smin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pcmpgtd xmm2, xmm1", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm1", 10, "                pandn xmm2, xmm0", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
-s_vec_smax:       byte "            if_arch aarch64", 10, "                smax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                movdqa xmm2, xmm0", 10, "                pcmpgtd xmm2, xmm1", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm0", 10, "                pandn xmm2, xmm1", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
-s_vec_umin:       byte "            if_arch aarch64", 10, "                umin v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                movdqa xmm2, xmm0", 10, "                pxor xmm2, xmm3", 10, "                pxor xmm3, xmm1", 10, "                pcmpgtd xmm2, xmm3", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm1", 10, "                pandn xmm2, xmm0", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
-s_vec_umax:       byte "            if_arch aarch64", 10, "                umax v0.4s, v0.4s, v1.4s", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm3, xmm3", 10, "                pslld xmm3, 31", 10, "                movdqa xmm2, xmm0", 10, "                pxor xmm2, xmm3", 10, "                pxor xmm3, xmm1", 10, "                pcmpgtd xmm2, xmm3", 10, "                movdqa xmm3, xmm2", 10, "                pand xmm3, xmm0", 10, "                pandn xmm2, xmm1", 10, "                por xmm3, xmm2", 10, "                movdqa xmm0, xmm3", 10, "            end", 10, 0
-s_vec_swz_a64_p:  byte "            if_arch aarch64", 10, 0
-s_vec_swz_ins1:   byte "                ins v2.s[", 0
+s_vec_ld8_t0:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d", 0
+s_vec_ld8_a64_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm", 0
+s_vec_ld8_x86_t0: byte ", [@t0]", 10, "\t\t\tend", 10, 0
+s_vec_ld8_a64_t1: byte ", [@t1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm", 0
+s_vec_ld8_x86_t1: byte ", [@t1]", 10, "\t\t\tend", 10, 0
+s_vec_ld12_t0_0:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d0, [@t0]", 10, "\t\t\t\tldr s3, [@t0, 8]", 10, "\t\t\t\tins v0.s[2], v3.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, [@t0]", 10, "\t\t\t\tmovd xmm3, [@t0 + 8]", 10, "\t\t\t\tpunpcklqdq xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_ld12_t0_1:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d1, [@t0]", 10, "\t\t\t\tldr s3, [@t0, 8]", 10, "\t\t\t\tins v1.s[2], v3.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm1, [@t0]", 10, "\t\t\t\tmovd xmm3, [@t0 + 8]", 10, "\t\t\t\tpunpcklqdq xmm1, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_ld12_t1_0:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d0, [@t1]", 10, "\t\t\t\tldr s3, [@t1, 8]", 10, "\t\t\t\tins v0.s[2], v3.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, [@t1]", 10, "\t\t\t\tmovd xmm3, [@t1 + 8]", 10, "\t\t\t\tpunpcklqdq xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_ld12_t1_1:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d1, [@t1]", 10, "\t\t\t\tldr s3, [@t1, 8]", 10, "\t\t\t\tins v1.s[2], v3.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm1, [@t1]", 10, "\t\t\t\tmovd xmm3, [@t1 + 8]", 10, "\t\t\t\tpunpcklqdq xmm1, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_ld16_a64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr q", 0
+s_vec_ld16_x86_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups xmm", 0
+s_vec_ld16_x86_t1: byte ", [@t1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups xmm", 0
+s_vec_st8_a64:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d", 0
+s_vec_st8_x86_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t0], xmm", 0
+s_vec_st8_x86_t1: byte ", [@t1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t1], xmm", 0
+s_vec_st12_t0_0:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d0, [@t0]", 10, "\t\t\t\tdup s3, v0.s[2]", 10, "\t\t\t\tstr s3, [@t0, 8]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t0], xmm0", 10, "\t\t\t\tmovdqa xmm3, xmm0", 10, "\t\t\t\tpsrldq xmm3, 8", 10, "\t\t\t\tmovd [@t0 + 8], xmm3", 10, "\t\t\tend", 10, 0
+s_vec_st12_t0_1:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d1, [@t0]", 10, "\t\t\t\tdup s3, v1.s[2]", 10, "\t\t\t\tstr s3, [@t0, 8]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t0], xmm1", 10, "\t\t\t\tmovdqa xmm3, xmm1", 10, "\t\t\t\tpsrldq xmm3, 8", 10, "\t\t\t\tmovd [@t0 + 8], xmm3", 10, "\t\t\tend", 10, 0
+s_vec_st12_t1_0:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d0, [@t1]", 10, "\t\t\t\tdup s3, v0.s[2]", 10, "\t\t\t\tstr s3, [@t1, 8]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t1], xmm0", 10, "\t\t\t\tmovdqa xmm3, xmm0", 10, "\t\t\t\tpsrldq xmm3, 8", 10, "\t\t\t\tmovd [@t1 + 8], xmm3", 10, "\t\t\tend", 10, 0
+s_vec_st12_t1_1:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d1, [@t1]", 10, "\t\t\t\tdup s3, v1.s[2]", 10, "\t\t\t\tstr s3, [@t1, 8]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq [@t1], xmm1", 10, "\t\t\t\tmovdqa xmm3, xmm1", 10, "\t\t\t\tpsrldq xmm3, 8", 10, "\t\t\t\tmovd [@t1 + 8], xmm3", 10, "\t\t\tend", 10, 0
+s_vec_st16_a64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr q", 0
+s_vec_st16_x86_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups [@t0], xmm", 0
+s_vec_st16_x86_t1: byte ", [@t1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups [@t1], xmm", 0
+s_vec_splat_0:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.4s, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tpshufd xmm0, xmm0, 0", 10, "\t\t\tend", 10, 0
+s_vec_splat_1:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v1.4s, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm1, @t0:32", 10, "\t\t\t\tpshufd xmm1, xmm1, 0", 10, "\t\t\tend", 10, 0
+s_vec_mov_10:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\torr v1.16b, v0.16b, v0.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm1, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_ext0_t0:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_extk_a64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[", 0
+s_vec_extk_x86:   byte "]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufd xmm3, xmm0, ", 0
+s_vec_extk_end:   byte 10, "\t\t\t\tmovd @t0:32, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_to_t0_lo:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0, v0.d[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq @t0, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_to_r0_lo:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @r0, v0.d[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq @r0, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_to_r01:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @r0, v0.d[0]", 10, "\t\t\t\tumov @r1, v0.d[1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq @r0, xmm0", 10, "\t\t\t\tmovdqa xmm3, xmm0", 10, "\t\t\t\tpsrldq xmm3, 8", 10, "\t\t\t\tmovq @r1, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_from_r0:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tins v0.d[0], @r0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @r0", 10, "\t\t\tend", 10, 0
+s_vec_from_r01:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tins v0.d[0], @r0", 10, "\t\t\t\tins v0.d[1], @r1", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm0, @r0", 10, "\t\t\t\tmovq xmm1, @r1", 10, "\t\t\t\tpunpcklqdq xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_fneg:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfneg v0.4s, v0.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpslld xmm3, 31", 10, "\t\t\t\txorps xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_ineg:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tneg v0.4s, v0.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpxor xmm3, xmm3", 10, "\t\t\t\tpsubd xmm3, xmm0", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_not:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tnot v0.16b, v0.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpxor xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_fadd:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfadd v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\taddps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_fsub:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tsubps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_fmul:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmul v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmulps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_fdiv:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfdiv v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tdivps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_iadd:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tadd v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpaddd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_isub:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsub v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpsubd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_imul:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tmul v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm2, xmm0", 10, "\t\t\t\tpmuludq xmm0, xmm1", 10, "\t\t\t\tpshufd xmm2, xmm2, 245", 10, "\t\t\t\tpshufd xmm3, xmm1, 245", 10, "\t\t\t\tpmuludq xmm2, xmm3", 10, "\t\t\t\tpshufd xmm0, xmm0, 216", 10, "\t\t\t\tpshufd xmm2, xmm2, 216", 10, "\t\t\t\tpunpckldq xmm0, xmm2", 10, "\t\t\tend", 10, 0
+s_vec_fmin:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmin v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tminps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_fmax:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmax v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmaxps xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_smin:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsmin v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm2, xmm0", 10, "\t\t\t\tpcmpgtd xmm2, xmm1", 10, "\t\t\t\tmovdqa xmm3, xmm2", 10, "\t\t\t\tpand xmm3, xmm1", 10, "\t\t\t\tpandn xmm2, xmm0", 10, "\t\t\t\tpor xmm3, xmm2", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_smax:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsmax v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm2, xmm0", 10, "\t\t\t\tpcmpgtd xmm2, xmm1", 10, "\t\t\t\tmovdqa xmm3, xmm2", 10, "\t\t\t\tpand xmm3, xmm0", 10, "\t\t\t\tpandn xmm2, xmm1", 10, "\t\t\t\tpor xmm3, xmm2", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_umin:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumin v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpslld xmm3, 31", 10, "\t\t\t\tmovdqa xmm2, xmm0", 10, "\t\t\t\tpxor xmm2, xmm3", 10, "\t\t\t\tpxor xmm3, xmm1", 10, "\t\t\t\tpcmpgtd xmm2, xmm3", 10, "\t\t\t\tmovdqa xmm3, xmm2", 10, "\t\t\t\tpand xmm3, xmm1", 10, "\t\t\t\tpandn xmm2, xmm0", 10, "\t\t\t\tpor xmm3, xmm2", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_umax:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumax v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpslld xmm3, 31", 10, "\t\t\t\tmovdqa xmm2, xmm0", 10, "\t\t\t\tpxor xmm2, xmm3", 10, "\t\t\t\tpxor xmm3, xmm1", 10, "\t\t\t\tpcmpgtd xmm2, xmm3", 10, "\t\t\t\tmovdqa xmm3, xmm2", 10, "\t\t\t\tpand xmm3, xmm0", 10, "\t\t\t\tpandn xmm2, xmm1", 10, "\t\t\t\tpor xmm3, xmm2", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_swz_a64_p:  byte "\t\t\tif_arch aarch64", 10, 0
+s_vec_swz_ins1:   byte "\t\t\t\tins v2.s[", 0
 s_vec_swz_ins2:   byte "], v0.s[", 0
 s_vec_swz_ins3:   byte "]", 10, 0
-s_vec_swz_x86:    byte "                orr v0.16b, v2.16b, v2.16b", 10, "            elseif_arch x86", 10, "                pshufd xmm0, xmm0, ", 0
-s_vec_feq_a64:    byte "            if_arch aarch64", 10, "                fcmeq v0.4s, v0.4s, v1.4s", 10, 0
-s_vec_ieq_a64:    byte "            if_arch aarch64", 10, "                cmeq v0.4s, v0.4s, v1.4s", 10, 0
-s_vec_eq_a64_2:   byte "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                and @t0:32, @t0:32, 1", 10, 0
-s_vec_eq_a64_3:   byte "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                and @t0:32, @t0:32, @t1:32", 10, "                and @t0:32, @t0:32, 1", 10, 0
-s_vec_eq_a64_4:   byte "                uminv s0, v0.4s", 10, "                umov @t0:32, v0.s[0]", 10, "                and @t0:32, @t0:32, 1", 10, 0
-s_vec_feq_x86:    byte "            elseif_arch x86", 10, "                cmpps xmm0, xmm1, 0", 10, "                movmskps @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_ieq_x86:    byte "            elseif_arch x86", 10, "                pcmpeqd xmm0, xmm1", 10, "                movmskps @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_eq_fin_2:   byte "            if_arch x86", 10, "                and @t0:32, 3", 10, "                cmp @t0:32, 3", 10, "                sete r10b", 10, "                movzx @t0:32, r10b", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
-s_vec_eq_fin_3:   byte "            if_arch x86", 10, "                and @t0:32, 7", 10, "                cmp @t0:32, 7", 10, "                sete r10b", 10, "                movzx @t0:32, r10b", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
-s_vec_eq_fin_4:   byte "            if_arch x86", 10, "                and @t0:32, 15", 10, "                cmp @t0:32, 15", 10, "                sete r10b", 10, "                movzx @t0:32, r10b", 10, "            elseif_arch aarch64", 10, "            end", 10, 0
-s_vec_fdot_2:     byte "            if_arch aarch64", 10, "                dup s1, v0.s[1]", 10, "                fadd s0, s0, s1", 10, "                fmov @t0:32, s0", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_fdot_3:     byte "            if_arch aarch64", 10, "                fmov s2, s0", 10, "                dup s1, v0.s[1]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[2]", 10, "                fadd s2, s2, s1", 10, "                fmov @t0:32, s2", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 2", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_fdot_4:     byte "            if_arch aarch64", 10, "                fmov s2, s0", 10, "                dup s1, v0.s[1]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[2]", 10, "                fadd s2, s2, s1", 10, "                dup s1, v0.s[3]", 10, "                fadd s2, s2, s1", 10, "                fmov @t0:32, s2", 10, "            elseif_arch x86", 10, "                pshufd xmm1, xmm0, 1", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 2", 10, "                addss xmm0, xmm1", 10, "                pshufd xmm1, xmm0, 3", 10, "                addss xmm0, xmm1", 10, "                movd @t0:32, xmm0", 10, "            end", 10, 0
-s_vec_idot_2:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0
-s_vec_idot_3:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 2", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0
-s_vec_idot_4:     byte "            if_arch aarch64", 10, "                umov @t0:32, v0.s[0]", 10, "                umov @t1:32, v0.s[1]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[2]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "                umov @t1:32, v0.s[3]", 10, "                add @t0:32, @t0:32, @t1:32", 10, "            elseif_arch x86", 10, "                movd @t0:32, xmm0", 10, "                pshufd xmm1, xmm0, 1", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 2", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "                pshufd xmm1, xmm0, 3", 10, "                movd @t1:32, xmm1", 10, "                add @t0:32, @t1:32", 10, "            end", 10, 0
+s_vec_swz_x86:    byte "\t\t\t\torr v0.16b, v2.16b, v2.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufd xmm0, xmm0, ", 0
+s_vec_feq_a64:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfcmeq v0.4s, v0.4s, v1.4s", 10, 0
+s_vec_ieq_a64:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmeq v0.4s, v0.4s, v1.4s", 10, 0
+s_vec_eq_a64_2:   byte "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tumov @t1:32, v0.s[1]", 10, "\t\t\t\tand @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tand @t0:32, @t0:32, 1", 10, 0
+s_vec_eq_a64_3:   byte "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tumov @t1:32, v0.s[1]", 10, "\t\t\t\tand @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tumov @t1:32, v0.s[2]", 10, "\t\t\t\tand @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tand @t0:32, @t0:32, 1", 10, 0
+s_vec_eq_a64_4:   byte "\t\t\t\tuminv s0, v0.4s", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tand @t0:32, @t0:32, 1", 10, 0
+s_vec_feq_x86:    byte "\t\t\telseif_arch x86", 10, "\t\t\t\tcmpps xmm0, xmm1, 0", 10, "\t\t\t\tmovmskps @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_ieq_x86:    byte "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm0, xmm1", 10, "\t\t\t\tmovmskps @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_eq_fin_2:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tand @t0:32, 3", 10, "\t\t\t\tcmp @t0:32, 3", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\tend", 10, 0
+s_vec_eq_fin_3:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tand @t0:32, 7", 10, "\t\t\t\tcmp @t0:32, 7", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\tend", 10, 0
+s_vec_eq_fin_4:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tand @t0:32, 15", 10, "\t\t\t\tcmp @t0:32, 15", 10, "\t\t\t\tsete r10b", 10, "\t\t\t\tmovzx @t0:32, r10b", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\tend", 10, 0
+s_vec_fdot_2:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup s1, v0.s[1]", 10, "\t\t\t\tfadd s0, s0, s1", 10, "\t\t\t\tfmov @t0:32, s0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_fdot_3:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s2, s0", 10, "\t\t\t\tdup s1, v0.s[1]", 10, "\t\t\t\tfadd s2, s2, s1", 10, "\t\t\t\tdup s1, v0.s[2]", 10, "\t\t\t\tfadd s2, s2, s1", 10, "\t\t\t\tfmov @t0:32, s2", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tpshufd xmm1, xmm0, 2", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_fdot_4:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmov s2, s0", 10, "\t\t\t\tdup s1, v0.s[1]", 10, "\t\t\t\tfadd s2, s2, s1", 10, "\t\t\t\tdup s1, v0.s[2]", 10, "\t\t\t\tfadd s2, s2, s1", 10, "\t\t\t\tdup s1, v0.s[3]", 10, "\t\t\t\tfadd s2, s2, s1", 10, "\t\t\t\tfmov @t0:32, s2", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tpshufd xmm1, xmm0, 2", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tpshufd xmm1, xmm0, 3", 10, "\t\t\t\taddss xmm0, xmm1", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_idot_2:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tumov @t1:32, v0.s[1]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\tend", 10, 0
+s_vec_idot_3:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tumov @t1:32, v0.s[1]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tumov @t1:32, v0.s[2]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\t\tpshufd xmm1, xmm0, 2", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\tend", 10, 0
+s_vec_idot_4:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\t\tumov @t1:32, v0.s[1]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tumov @t1:32, v0.s[2]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\t\tumov @t1:32, v0.s[3]", 10, "\t\t\t\tadd @t0:32, @t0:32, @t1:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\t\tpshufd xmm1, xmm0, 1", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\t\tpshufd xmm1, xmm0, 2", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\t\tpshufd xmm1, xmm0, 3", 10, "\t\t\t\tmovd @t1:32, xmm1", 10, "\t\t\t\tadd @t0:32, @t1:32", 10, "\t\t\tend", 10, 0

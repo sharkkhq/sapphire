@@ -61,6 +61,8 @@ include once "interop.asm"
 align 4
 include once "shader.asm" as sh
 align 4
+include once "fmt.asm"
+align 4
 include once "emit.asm" as codegen
 align 4
 include once "main.asm"

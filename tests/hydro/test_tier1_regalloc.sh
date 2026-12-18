@@ -79,7 +79,7 @@ echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-ident
 
 echo "=== 2. Verify Tier-1 Register Promotion & Zero Stack-Local Traffic in Hot Loops ==="
 # Extract hot_loop_sum body (M3B: 4 local/param slots -> volatile abi.arg0..arg3, 100% frameless!)
-awk '/^hot_loop_sum:/,/^    end$/' "$TMP/tier1_a64.asm" > "$TMP/hot_loop_sum.asm"
+awk '/^hot_loop_sum:/,/^\tend$/' "$TMP/tier1_a64.asm" > "$TMP/hot_loop_sum.asm"
 if grep -q 'frame ' "$TMP/hot_loop_sum.asm"; then
     echo "  FAIL: hot_loop_sum unexpectedly emitted a frame!"
     cat "$TMP/hot_loop_sum.asm"
@@ -97,7 +97,7 @@ fi
 echo "  PASS: hot_loop_sum promoted all 4 locals to volatile abi.arg0..arg3, frameless with 0 frame.l loads/stores"
 
 # Extract nested_loop_sum body (M3B: 5 local/param slots -> volatile abi.arg* + 1 callee-saved abi.s0)
-awk '/^nested_loop_sum:/,/^    end$/' "$TMP/tier1_a64.asm" > "$TMP/nested_loop_sum.asm"
+awk '/^nested_loop_sum:/,/^\tend$/' "$TMP/tier1_a64.asm" > "$TMP/nested_loop_sum.asm"
 grep -q 'frame save abi\.s0, align 16' "$TMP/nested_loop_sum.asm"
 if grep -q 'mem64\[stack + frame\.l' "$TMP/nested_loop_sum.asm"; then
     echo "  FAIL: nested_loop_sum still contains mem64[stack + frame.l stack traffic!"
@@ -108,7 +108,7 @@ grep -q 'abi\.arg' "$TMP/nested_loop_sum.asm"
 echo "  PASS: nested_loop_sum promoted 5 locals using volatile abi.arg* + only 1 callee-saved abi.s0 with 0 frame.l loads/stores"
 
 # Extract frameless_magic body
-awk '/^frameless_magic:/,/^    end$/' "$TMP/tier1_a64.asm" > "$TMP/frameless_magic.asm"
+awk '/^frameless_magic:/,/^\tend$/' "$TMP/tier1_a64.asm" > "$TMP/frameless_magic.asm"
 if grep -q 'frame ' "$TMP/frameless_magic.asm"; then
     echo "  FAIL: frameless_magic unexpectedly emitted a frame!"
     cat "$TMP/frameless_magic.asm"

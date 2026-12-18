@@ -406,6 +406,13 @@ contract format_ver_err
 	stack_net 0
 end
 
+contract is_x86_cond_pred
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 // ---- String Constants ----
 
 s_hydro_pfx:      byte "hydro:", 0
@@ -477,6 +484,7 @@ s_pred_arm64:     byte "arm64", 0
 s_pred_a64:       byte "a64", 0
 s_clobbers_kw:    byte "clobbers", 0
 s_abi_vol_tok:    byte "abi.volatile", 0
+s_abi_volgp_tok:  byte "abi.volatile_gp", 0
 s_abi_tok:        byte "abi", 0
 s_volatile_tok:   byte "volatile", 0
 s_popcnt32_tok:   byte "popcnt32", 0
@@ -2851,6 +2859,32 @@ lookup_mod_method_mangled:
 
 // ---- Imported .asm Contract Clobber Tightness Scanner (Issue #48) ----
 
+// is_volgp_clobber_tok(ptr: arg0, len: arg1) -> ret0 = 1 iff token is exact `abi.volatile_gp`
+contract is_volgp_clobber_tok
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+is_volgp_clobber_tok:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_ptr @ abi.s0, s_len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ptr := a0
+            s_len := a1
+            r0 = 0
+            if s_len == 15 then
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, s_abi_volgp_tok
+                invoke sys.streq_cstr
+            end
+        end
+        ret
+    end
+
 // is_tight_clobber_tok(ptr: arg0, len: arg1) -> bool: ret0
 // Returns 1 iff token is within the tight portable GP clobber set:
 //   none, flags, abi.arg0..5, abi.ret0..1, abi.t0..1,
@@ -3796,11 +3830,29 @@ apply_contract_spans:
 			if a1 >u 0 then
 				invoke is_tight_clobber_tok
 				if r0 == 0 then
-					a0 = mem64[stack + frame.cur_sym]
-					invoke sema.sym_ptr
-					t0 = mem64[r0 + defs.Sym.aux]
-					t0 |= 2
-					mem64[r0 + defs.Sym.aux] = t0
+					// abi.volatile_gp is tight ONLY inside provably x86-only contract spans (flags & 4);
+					// on AArch64 / portable spans it includes x6..x17 and must remain wide (bit 1 = 2).
+					a0 = mem64[stack + frame.tstart]
+					a1 := s_p
+					a1 -= a0
+					invoke is_volgp_clobber_tok
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.flags]
+						t0 &= 4
+						if t0 == 0 then
+							a0 = mem64[stack + frame.cur_sym]
+							invoke sema.sym_ptr
+							t0 = mem64[r0 + defs.Sym.aux]
+							t0 |= 2
+							mem64[r0 + defs.Sym.aux] = t0
+						end
+					else
+						a0 = mem64[stack + frame.cur_sym]
+						invoke sema.sym_ptr
+						t0 = mem64[r0 + defs.Sym.aux]
+						t0 |= 2
+						mem64[r0 + defs.Sym.aux] = t0
+					end
 				end
 				a0 = mem64[stack + frame.tstart]
 				a1 := s_p
@@ -3837,10 +3889,18 @@ apply_contract_spans:
 				t0:32 = mem32[r0 + defs.Sym.kind]
 				if t0 == defs.SYMK_IMPORT_FUNC then
 					t0 = mem64[r0 + defs.Sym.aux]
-					if t0 == 1 then
-						t1:32 = mem32[r0 + defs.Sym.flags]
-						t1 &= ~defs.SFLG_WIDE_CLOBBERS
-						mem32[r0 + defs.Sym.flags] = t1:32
+					if t0 ~= 0 then
+						t1 = t0
+						t1 &= 1
+						if t1 ~= 0 then
+							t1 = t0
+							t1 &= 2
+							if t1 == 0 then
+								t1:32 = mem32[r0 + defs.Sym.flags]
+								t1 &= ~defs.SFLG_WIDE_CLOBBERS
+								mem32[r0 + defs.Sym.flags] = t1:32
+							end
+						end
 					end
 					t1 := t0
 					t1 &= 4
@@ -3860,10 +3920,18 @@ apply_contract_spans:
 						a0 := s_lend
 						invoke sema.sym_ptr
 						t0 = mem64[r0 + defs.Sym.aux]
-						if t0 == 1 then
-							t1:32 = mem32[r0 + defs.Sym.flags]
-							t1 &= ~defs.SFLG_WIDE_CLOBBERS
-							mem32[r0 + defs.Sym.flags] = t1:32
+						if t0 ~= 0 then
+							t1 = t0
+							t1 &= 1
+							if t1 ~= 0 then
+								t1 = t0
+								t1 &= 2
+								if t1 == 0 then
+									t1:32 = mem32[r0 + defs.Sym.flags]
+									t1 &= ~defs.SFLG_WIDE_CLOBBERS
+									mem32[r0 + defs.Sym.flags] = t1:32
+								end
+							end
 						end
 						t1 := t0
 						t1 &= 4
@@ -6337,8 +6405,152 @@ parse_abi_pred:
 		ret
 	end
 
+// is_x86_cond_pred(kind: arg0 [0=abi, 1=arch, 2=gpu], rest_p: arg1, lend: arg2) -> ret0 = 1 iff strictly x86-only predicate
+align 4
+is_x86_cond_pred:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		let s_kind @ abi.s0, s_p @ abi.s1, s_len @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s_kind := a0
+			if s_kind >=u 2 then
+				r0 = 0
+				goto .ret
+			end
+			a0 := a1
+			a1 := a2
+			invoke skip_ws
+			s_p := r0
+			s_len = 0
+			while s_p <u a2 do
+				t0 = mem8[s_p]
+				if t0 == ' ' then
+					break
+				end
+				if t0 == 9 then
+					break
+				end
+				if t0 == '/' then
+					break
+				end
+				s_p += 1
+				s_len += 1
+			end
+			s_p -= s_len
+			if s_len == 0 then
+				r0 = 0
+				goto .ret
+			end
+			if s_kind == 1 then
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x86
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x86_64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_amd64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				r0 = 0
+				goto .ret
+			end
+			// s_kind == 0 (if_abi / elseif_abi): ONLY strictly x86-64 ABIs (never linux/darwin/win64/lp64!)
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_sysv_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_sysv
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_linux_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_sysv_amd64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_win64_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_win_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_darwin_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_len
+			addr.near @a2, s_pred_macos_x64
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ret
+			end
+			r0 = 0
+		.ret:
+		end
+		ret
+	end
+
 // step_asm_cond(wstart: arg0, wlen: arg1, rest_p: arg2, lend: arg3, cond_stk: arg4, cond_sp_ptr: arg5) -> handled: ret0 (1/0)
-// Updates conditional stack entries: bit0=active, bit1=any_taken, bit2=parent_active, bits3..5=branch_abi (for if_abi/elseif_abi).
+// Updates conditional stack entries: bit0=active, bit1=any_taken, bit2=parent_active, bits3..5=branch_abi, bit6=in_x86_only.
 align 4
 step_asm_cond:
 	do
@@ -6462,6 +6674,21 @@ step_asm_cond:
 						s_val |= r0
 					end
 				end
+				// Track bit 6 (64) = strictly x86-only branch (inherited from parent OR this predicate)
+				if s_sp ~= 0 then
+					t0 := s_sp
+					t0 -= 1
+					t1 = mem8[s_stk + t0]
+					t1 &= 64
+					s_val |= t1
+				end
+				a0 := s_kind
+				a1 = mem64[stack + frame.rest_p]
+				a2 = mem64[stack + frame.lend]
+				invoke is_x86_cond_pred
+				if r0 ~= 0 then
+					s_val |= 64
+				end
 				mem8[s_stk + s_sp] = s_val
 				s_sp += 1
 				mem64[s_spp] = s_sp
@@ -6501,6 +6728,21 @@ step_asm_cond:
 						s_val |= r0
 					end
 				end
+				// Recompute bit 6 (64) from parent OR this elseif predicate
+				if s_sp ~= 0 then
+					t0 := s_sp
+					t0 -= 1
+					t1 = mem8[s_stk + t0]
+					t1 &= 64
+					s_val |= t1
+				end
+				a0 := s_kind
+				a1 = mem64[stack + frame.rest_p]
+				a2 = mem64[stack + frame.lend]
+				invoke is_x86_cond_pred
+				if r0 ~= 0 then
+					s_val |= 64
+				end
 				mem8[s_stk + s_sp] = s_val
 			end
 			r0 = 1
@@ -6518,6 +6760,14 @@ step_asm_cond:
 					s_val &= 6
 				else
 					s_val = 7
+				end
+				// Else branch inherits bit 6 (64) ONLY from parent (not from the preceding if/elseif predicate)
+				if s_sp ~= 0 then
+					t0 := s_sp
+					t0 -= 1
+					t1 = mem8[s_stk + t0]
+					t1 &= 64
+					s_val |= t1
 				end
 				mem8[s_stk + s_sp] = s_val
 			end
@@ -7297,11 +7547,23 @@ scan_asm_structs:
                                         t0 -= 1
                                         addr_stack @t1, frame.cond_stk
                                         t0 = mem8[t1 + t0]
+                                        t1 := t0
+                                        t1 &= 64
+                                        if t1 ~= 0 then
+                                            a3 |= 4
+                                        end
                                         t0 &= 1
                                     else
                                         t0 = 1
                                     end
                                     t1 = mem64[state + defs.State.target_abi]
+                                    if t1 == defs.ABI_SYSV_X64 then
+                                        a3 |= 4
+                                    elseif t1 == defs.ABI_WIN64_X64 then
+                                        a3 |= 4
+                                    elseif t1 == defs.ABI_DARWIN_X64 then
+                                        a3 |= 4
+                                    end
                                     if t0 ~= 0 then
                                         goto .rec_cspan
                                     elseif t1 == defs.ABI_PORTABLE then

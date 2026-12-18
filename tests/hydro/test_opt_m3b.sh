@@ -303,7 +303,7 @@ echo "  PASS: hydro_x64 ($X64_MODE) and hydro_a64 ($A64_MODE) emitted byte-ident
 ASM="$TMP/m3b_a64.asm"
 extract_fn() {
     local fn="$1" out="$2"
-    awk -v f="$fn" '$0 == f ":" {p=1} p {print} p && $0 == "    end" {exit}' "$ASM" > "$out"
+    awk -v f="$fn" '$0 == f ":" {p=1} p {print} p && $0 == "\tend" {exit}' "$ASM" > "$out"
 }
 check_frameless() {
     local fn="$1"
@@ -564,7 +564,7 @@ run_a64 "$HYDRO_A64" compile --target aapcs64 "$TMP/m3b.hydro" -o "$TMP/m3b_t_a6
 
 extract_target_fn() {
     local asmfile="$1" fn="$2" out="$3"
-    awk -v f="$fn" '$0 == f ":" {p=1} p {print} p && $0 == "    end" {exit}' "$asmfile" > "$out"
+    awk -v f="$fn" '$0 == f ":" {p=1} p {print} p && $0 == "\tend" {exit}' "$asmfile" > "$out"
 }
 extract_target_fn "$TMP/m3b_t_sysv.asm" six_params "$TMP/six_sysv.asm"
 extract_target_fn "$TMP/m3b_t_a64.asm"  six_params "$TMP/six_a64.asm"
