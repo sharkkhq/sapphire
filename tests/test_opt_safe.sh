@@ -746,5 +746,98 @@ EOF
 	fi
 fi
 
+# ---------------------------------------------------------------------------
+# 5. Issue #233: forward label-difference immediates must NEVER fold to 0
+#    under --opt safe / --opt max (on x86-64 or AArch64), while literal 0 still
+#    optimizes cleanly.
+# ---------------------------------------------------------------------------
+cat > "$TMP/label_diff_233.asm" <<'EOF'
+import "std/host_exe.asm" as hex
+import "std/abi/linux.asm" as lsys
+
+BLOB_A_SZ = blob_a_end - blob_a
+BLOB_B_SZ = blob_b_end - blob_b
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+align 4
+_start:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		invoke main
+		a0 := r0
+		sys_trap lsys.SYS_EXIT
+	end
+
+align 4
+main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, locals(out: u64[4]), align 16
+			// Direct forward label-difference immediates (exact #233 reproducer)
+			movi @t0, blob_a_end - blob_a
+			movi @t1, blob_b_end - blob_b
+			mem64[stack + frame.out + 0] = t0
+			mem64[stack + frame.out + 8] = t1
+
+			// Named consts holding forward label-differences + immediate store path
+			movi @t0, BLOB_A_SZ
+			mem64[stack + frame.out + 16] = t0
+			movi @t1, BLOB_B_SZ
+			mem64[stack + frame.out + 24] = t1
+
+			a0 = 1
+			addr_stack @a1, frame.out
+			a2 = 32
+			sys_trap lsys.SYS_WRITE
+			r0 = 0
+		end
+		ret
+	end
+
+align 4
+blob_a:
+	fill 0x168, 0xAA
+blob_a_end:
+
+align 4
+blob_b:
+	fill 0xE2E, 0x55
+blob_b_end:
+
+align hex.PAGE_SIZE
+text_end:
+emit hex.footer
+mem_end:
+EOF
+
+for opt in none safe max; do
+	"$SAP" build --target sysv_x64 --prune --opt "$opt" "$TMP/label_diff_233.asm" -o "$TMP/ld233_x64_$opt"
+	"$SAP" build --target aapcs64  --prune --opt "$opt" "$TMP/label_diff_233.asm" -o "$TMP/ld233_a64_$opt"
+	chmod +x "$TMP/ld233_x64_$opt" "$TMP/ld233_a64_$opt"
+	"$TMP/ld233_x64_$opt" > "$TMP/ld233_x64_${opt}.out"
+done
+python3 - "$TMP/ld233_x64_none.out" "$TMP/ld233_x64_safe.out" "$TMP/ld233_x64_max.out" <<'PY' && ok "issue #233: x86-64 forward label-diff immediates exact under --opt none/safe/max (0x168, 0xe2e)" || bad "issue #233: x86-64 label-diff miscompiled!"
+import struct, sys
+want = (0x168, 0xe2e, 0x168, 0xe2e)
+for p in sys.argv[1:]:
+    got = struct.unpack("<4Q", open(p, "rb").read())
+    assert got == want, f"{p}: got {got}, want {want}"
+PY
+if command -v "$QEMU_A64" >/dev/null 2>&1; then
+	for opt in none safe max; do
+		"$QEMU_A64" "$TMP/ld233_a64_$opt" > "$TMP/ld233_a64_${opt}.out"
+	done
+	python3 - "$TMP/ld233_a64_none.out" "$TMP/ld233_a64_safe.out" "$TMP/ld233_a64_max.out" <<'PY' && ok "issue #233: AArch64 forward label-diff immediates exact under --opt none/safe/max (0x168, 0xe2e)" || bad "issue #233: AArch64 label-diff miscompiled!"
+import struct, sys
+want = (0x168, 0xe2e, 0x168, 0xe2e)
+for p in sys.argv[1:]:
+    got = struct.unpack("<4Q", open(p, "rb").read())
+    assert got == want, f"{p}: got {got}, want {want}"
+PY
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]

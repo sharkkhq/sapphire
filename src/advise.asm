@@ -1339,11 +1339,11 @@ align 4
 eval_pure_i64:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
+		let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2, ev_ok @ abi.arg3
 		let res_val @ abi.ret0, res_ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2, sv_allow @ abi.s3, sv_had @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st = a0
 			ex = a1
 			if ex == 0 then
@@ -1360,22 +1360,30 @@ eval_pure_i64:
 				mem64[state + sapphire.ST_CUR_DOLLAR] = t0
 				t0 = mem64[st + sapphire.SN_FRAME_ID]
 				mem64[state + sapphire.ST_EVAL_FRAME] = t0
-				t0 = 0
+				sv_allow = mem64[state + sapphire.ST_ALLOW_UNRES]
+				sv_had = mem64[state + sapphire.ST_HAD_UNRES]
+				t0 = 1
 				mem64[state + sapphire.ST_ALLOW_UNRES] = t0
+				t0 = 0
 				mem64[state + sapphire.ST_HAD_UNRES] = t0
 				saved_err = mem64[state + sapphire.ST_ERR_COUNT]
 				a0 = ex
 				invoke expr.eval
-				// Restore err_count (advisor queries must not poison global err_count)
+				// Restore global evaluator flags (advisor/opt probes must not pollute global state)
 				mem64[state + sapphire.ST_ERR_COUNT] = saved_err
-				t0 = ev_fl
-				t0 &= sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
-				if t0 ~= 0 then
+				t1 = mem64[state + sapphire.ST_HAD_UNRES]
+				mem64[state + sapphire.ST_ALLOW_UNRES] = sv_allow
+				mem64[state + sapphire.ST_HAD_UNRES] = sv_had
+				if ev_ok == 0 then
 					res_val = 0
 					res_ok = 0
 				else
-					t0 = mem64[state + sapphire.ST_HAD_UNRES]
+					t0 = ev_fl
+					t0 &= sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
 					if t0 ~= 0 then
+						res_val = 0
+						res_ok = 0
+					elseif t1 ~= 0 then
 						res_val = 0
 						res_ok = 0
 					else
@@ -1398,11 +1406,11 @@ eval_pure_i64:
 eval_pure_u32:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
+		let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2, ev_ok @ abi.arg3
 		let res_val @ abi.ret0, res_ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2, sv_allow @ abi.s3, sv_had @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st = a0
 			ex = a1
 			if ex == 0 then
@@ -1419,21 +1427,29 @@ eval_pure_u32:
 				mem64[state + sapphire.ST_CUR_DOLLAR] = t0
 				t0 = mem64[st + sapphire.SN_FRAME_ID]
 				mem64[state + sapphire.ST_EVAL_FRAME] = t0
-				t0 = 0
+				sv_allow = mem64[state + sapphire.ST_ALLOW_UNRES]
+				sv_had = mem64[state + sapphire.ST_HAD_UNRES]
+				t0 = 1
 				mem64[state + sapphire.ST_ALLOW_UNRES] = t0
+				t0 = 0
 				mem64[state + sapphire.ST_HAD_UNRES] = t0
 				saved_err = mem64[state + sapphire.ST_ERR_COUNT]
 				a0 = ex
 				invoke expr.eval
 				mem64[state + sapphire.ST_ERR_COUNT] = saved_err
-				t0 = ev_fl
-				t0 &= sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
-				if t0 ~= 0 then
+				t1 = mem64[state + sapphire.ST_HAD_UNRES]
+				mem64[state + sapphire.ST_ALLOW_UNRES] = sv_allow
+				mem64[state + sapphire.ST_HAD_UNRES] = sv_had
+				if ev_ok == 0 then
 					res_val = 0
 					res_ok = 0
 				else
-					t0 = mem64[state + sapphire.ST_HAD_UNRES]
+					t0 = ev_fl
+					t0 &= sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
 					if t0 ~= 0 then
+						res_val = 0
+						res_ok = 0
+					elseif t1 ~= 0 then
 						res_val = 0
 						res_ok = 0
 					else
