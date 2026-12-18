@@ -1,0 +1,167 @@
+// tools/formats/packbits.hydro — Layer 1 Freestanding PackBits Codec (TIFF 6.0 / Adobe PSD)
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state.
+
+module_version 1, 0, 0
+
+export const OK: i32 = 0
+export const ERR_INVALID: i32 = -1
+export const ERR_CORRUPT: i32 = -2
+export const ERR_BUFFER: i32 = -3
+
+export struct PackBitsDesc
+    src:            *const u8
+    src_len:        usize
+    dst:            *u8
+    dst_capacity:   usize
+end
+const assert(sizeof(PackBitsDesc) == 32)
+const assert(offsetof(PackBitsDesc, src) == 0)
+const assert(offsetof(PackBitsDesc, src_len) == 8)
+const assert(offsetof(PackBitsDesc, dst) == 16)
+const assert(offsetof(PackBitsDesc, dst_capacity) == 24)
+
+region text
+
+    export function compress_bound(src_len: usize): usize
+        local packets: usize = src_len / 128
+        if (src_len % 128) ~= 0 then
+            packets = packets + 1
+        end
+        if packets > 0 and src_len >= (0 - packets) then
+            return 0
+        end
+        return src_len + packets
+    end
+
+    export function decompress(desc: *const PackBitsDesc): (usize, i32)
+        if desc == nil then
+            return 0, ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local src_len: usize = desc.src_len
+        local dst: *u8 = desc.dst
+        local dst_cap: usize = desc.dst_capacity
+
+        if src_len > 0 and src == nil then
+            return 0, ERR_INVALID
+        end
+        if dst_cap > 0 and dst == nil then
+            return 0, ERR_INVALID
+        end
+
+        local si: usize = 0
+        local out: usize = 0
+        while si < src_len do
+            local b: u32 = src[si] as u32
+            si = si + 1
+            if b == 128 then
+                continue
+            elseif b < 128 then
+                local n: usize = (b + 1) as usize
+                if n > (src_len - si) then
+                    return 0, ERR_CORRUPT
+                end
+                if n > (dst_cap - out) then
+                    return 0, ERR_BUFFER
+                end
+                local j: usize = 0
+                while j < n do
+                    dst[out] = src[si + j]
+                    out = out + 1
+                    j = j + 1
+                end
+                si = si + n
+            else
+                local n: usize = (257 - b) as usize
+                if si >= src_len then
+                    return 0, ERR_CORRUPT
+                end
+                local v: u8 = src[si]
+                si = si + 1
+                if n > (dst_cap - out) then
+                    return 0, ERR_BUFFER
+                end
+                local j: usize = 0
+                while j < n do
+                    dst[out] = v
+                    out = out + 1
+                    j = j + 1
+                end
+            end
+        end
+        return out, OK
+    end
+
+    export function compress(desc: *const PackBitsDesc): (usize, i32)
+        if desc == nil then
+            return 0, ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local n: usize = desc.src_len
+        local dst: *u8 = desc.dst
+        local cap: usize = desc.dst_capacity
+
+        if n > 0 and src == nil then
+            return 0, ERR_INVALID
+        end
+        if cap > 0 and dst == nil then
+            return 0, ERR_INVALID
+        end
+        if n == 0 then
+            return 0, OK
+        end
+
+        local out: usize = 0
+        local i: usize = 0
+        while i < n do
+            local run: usize = 1
+            while run < 128 and (i + run) < n do
+                if src[i + run] ~= src[i] then
+                    break
+                end
+                run = run + 1
+            end
+
+            if run >= 3 then
+                if (cap - out) < 2 then
+                    return 0, ERR_BUFFER
+                end
+                dst[out] = (257 - run) as u8
+                out = out + 1
+                dst[out] = src[i]
+                out = out + 1
+                i = i + run
+            else
+                local start: usize = i
+                local lit: usize = 0
+                while i < n and lit < 128 do
+                    local r3: usize = 1
+                    while r3 < 3 and (i + r3) < n do
+                        if src[i + r3] ~= src[i] then
+                            break
+                        end
+                        r3 = r3 + 1
+                    end
+                    if r3 >= 3 then
+                        break
+                    end
+                    i = i + 1
+                    lit = lit + 1
+                end
+                if (cap - out) < (lit + 1) then
+                    return 0, ERR_BUFFER
+                end
+                dst[out] = (lit - 1) as u8
+                out = out + 1
+                local j: usize = 0
+                while j < lit do
+                    dst[out] = src[start + j]
+                    out = out + 1
+                    j = j + 1
+                end
+            end
+        end
+        return out, OK
+    end
+
+end

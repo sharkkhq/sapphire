@@ -1,0 +1,543 @@
+// tools/formats/lzw.hydro — Layer 1 Freestanding LZW Codec (GIF LSB & TIFF MSB/Early-Change)
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state, caller-owned scratch.
+
+module_version 1, 0, 0
+
+export const OK: i32 = 0
+export const ERR_INVALID: i32 = -1
+export const ERR_CORRUPT: i32 = -2
+export const ERR_BUFFER: i32 = -3
+export const ERR_EOF: i32 = -4
+
+export const FLAG_MSB: u32 = 1
+export const FLAG_EARLY_CHANGE: u32 = 2
+export const MAX_BITS: u32 = 12
+export const TABLE_SIZE: u32 = 4096
+
+// Decoder scratch layout: prefix u16[4096] + suffix u8[4096] + decode stack u8[4096]
+const _DEC_PREFIX_OFF: usize = 0
+const _DEC_SUFFIX_OFF: usize = 8192
+const _DEC_STACK_OFF: usize = 12288
+export const DECOMPRESS_SCRATCH_BYTES: usize = 16384
+
+// Encoder scratch: open-addressed hash table, 8192 entries * 8 bytes (key u32 + value u16)
+const _HASH_SIZE: u32 = 8192
+const _HASH_STRIDE: usize = 8
+export const COMPRESS_SCRATCH_BYTES: usize = 65536
+
+const _FLAG_MASK: u32 = FLAG_MSB | FLAG_EARLY_CHANGE
+
+export struct LzwDesc
+    src:            *const u8
+    src_len:        usize
+    dst:            *u8
+    dst_capacity:   usize
+    scratch:        *u8
+    scratch_len:    usize
+    min_code_size:  u32
+    flags:          u32
+end
+const assert(sizeof(LzwDesc) == 56)
+const assert(offsetof(LzwDesc, src) == 0)
+const assert(offsetof(LzwDesc, src_len) == 8)
+const assert(offsetof(LzwDesc, dst) == 16)
+const assert(offsetof(LzwDesc, dst_capacity) == 24)
+const assert(offsetof(LzwDesc, scratch) == 32)
+const assert(offsetof(LzwDesc, scratch_len) == 40)
+const assert(offsetof(LzwDesc, min_code_size) == 48)
+const assert(offsetof(LzwDesc, flags) == 52)
+
+struct _LzwBitWriter
+    dst:  *u8
+    cap:  usize
+    pos:  usize
+    acc:  u32
+    fill: u32
+    err:  i32
+end
+
+region text
+
+    function _rd_u16_le(p: *const u8, off: usize): u16
+        local lo: u16 = p[off] as u16
+        local hi: u16 = p[off + 1] as u16
+        return lo | (hi << 8)
+    end
+
+    function _wr_u16_le(p: *u8, off: usize, v: u16)
+        p[off] = (v & 0xFF) as u8
+        p[off + 1] = (v >> 8) as u8
+    end
+
+    function _rd_u32_le(p: *const u8, off: usize): u32
+        local b0: u32 = p[off] as u32
+        local b1: u32 = p[off + 1] as u32
+        local b2: u32 = p[off + 2] as u32
+        local b3: u32 = p[off + 3] as u32
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+    end
+
+    function _wr_u32_le(p: *u8, off: usize, v: u32)
+        p[off] = (v & 0xFF) as u8
+        p[off + 1] = ((v >> 8) & 0xFF) as u8
+        p[off + 2] = ((v >> 16) & 0xFF) as u8
+        p[off + 3] = ((v >> 24) & 0xFF) as u8
+    end
+
+    function _bw_put(bw: *_LzwBitWriter, val: u32, nbits: u32, msb: bool)
+        if bw.err ~= OK then
+            return
+        end
+        local i: u32 = 0
+        while i < nbits do
+            local bit: u32 = 0
+            if msb then
+                bit = (val >> ((nbits - 1) - i)) & 1
+            else
+                bit = (val >> i) & 1
+            end
+            if msb then
+                bw.acc = bw.acc | (bit << (7 - bw.fill))
+            else
+                bw.acc = bw.acc | (bit << bw.fill)
+            end
+            bw.fill = bw.fill + 1
+            if bw.fill == 8 then
+                if bw.pos >= bw.cap then
+                    bw.err = ERR_BUFFER
+                    return
+                end
+                bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+                bw.pos = bw.pos + 1
+                bw.acc = 0
+                bw.fill = 0
+            end
+            i = i + 1
+        end
+    end
+
+    function _bw_flush(bw: *_LzwBitWriter)
+        if bw.err ~= OK then
+            return
+        end
+        if bw.fill > 0 then
+            if bw.pos >= bw.cap then
+                bw.err = ERR_BUFFER
+                return
+            end
+            bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+            bw.pos = bw.pos + 1
+            bw.acc = 0
+            bw.fill = 0
+        end
+    end
+
+    function _hash_slot(key: u32): usize
+        local mixed: u64 = ((key as u64) * 2654435761) >> 32
+        local h: u64 = (mixed ^ (key as u64)) & ((_HASH_SIZE - 1) as u64)
+        return h as usize
+    end
+
+    function _hash_find(scratch: *const u8, key: u32): u32
+        local stored_k: u32 = key + 1
+        local slot: usize = _hash_slot(key)
+        local probes: u32 = 0
+        while probes < _HASH_SIZE do
+            local base: usize = slot * _HASH_STRIDE
+            local k: u32 = _rd_u32_le(scratch, base)
+            if k == 0 then
+                return 0
+            end
+            if k == stored_k then
+                return _rd_u16_le(scratch, base + 4) as u32
+            end
+            slot = (slot + 1) & ((_HASH_SIZE - 1) as usize)
+            probes = probes + 1
+        end
+        return 0
+    end
+
+    function _hash_put(scratch: *u8, key: u32, val: u32)
+        local stored_k: u32 = key + 1
+        local slot: usize = _hash_slot(key)
+        local probes: u32 = 0
+        while probes < _HASH_SIZE do
+            local base: usize = slot * _HASH_STRIDE
+            local k: u32 = _rd_u32_le(scratch, base)
+            if k == 0 or k == stored_k then
+                _wr_u32_le(scratch, base, stored_k)
+                _wr_u16_le(scratch, base + 4, val as u16)
+                return
+            end
+            slot = (slot + 1) & ((_HASH_SIZE - 1) as usize)
+            probes = probes + 1
+        end
+    end
+
+    function _hash_clear(scratch: *u8)
+        local off: usize = 0
+        while off < COMPRESS_SCRATCH_BYTES do
+            _wr_u32_le(scratch, off, 0)
+            off = off + 8
+        end
+    end
+
+    // nbits_flags packs code width in bits 0..7 and MSB-first flag in bit 8 (<= 4 GP args).
+    function _lzw_read_code(
+        src: *const u8,
+        total_bits: u64,
+        bit_pos: u64,
+        nbits_flags: u32
+    ): (u32, bool)
+        local nbits: u32 = nbits_flags & 0xFF
+        local msb: bool = (nbits_flags & 0x100) ~= 0
+        local need: u64 = nbits as u64
+        if bit_pos > total_bits then
+            return 0, false
+        end
+        if need > total_bits - bit_pos then
+            return 0, false
+        end
+        local v: u32 = 0
+        local i: u32 = 0
+        while i < nbits do
+            local bp: u64 = bit_pos + (i as u64)
+            local byte_val: u32 = src[(bp >> 3) as usize] as u32
+            local bit: u32 = 0
+            if msb then
+                bit = (byte_val >> (7 - ((bp & 7) as u32))) & 1
+                v = (v << 1) | bit
+            else
+                bit = (byte_val >> ((bp & 7) as u32)) & 1
+                v = v | (bit << i)
+            end
+            i = i + 1
+        end
+        return v, true
+    end
+
+    // Decode string(code) into scratch stack in forward order; returns (length, ok).
+    // Output bytes are at scratch[_DEC_STACK_OFF + (4096 - length) .. _DEC_STACK_OFF + 4096).
+    function _lzw_decode_chain(scratch: *u8, code: u32, clear: u32): (u32, bool)
+        local c: u32 = code
+        local depth: u32 = 0
+        while c >= clear do
+            if c >= TABLE_SIZE then
+                return 0, false
+            end
+            if depth >= TABLE_SIZE - 1 then
+                return 0, false
+            end
+            depth = depth + 1
+            local s: u8 = scratch[_DEC_SUFFIX_OFF + (c as usize)]
+            scratch[_DEC_STACK_OFF + ((TABLE_SIZE - depth) as usize)] = s
+            c = _rd_u16_le(scratch, _DEC_PREFIX_OFF + (c as usize) * 2) as u32
+        end
+        depth = depth + 1
+        scratch[_DEC_STACK_OFF + ((TABLE_SIZE - depth) as usize)] = c as u8
+        return depth, true
+    end
+
+    export function compress_bound(src_len: usize): usize
+        local max_u: usize = ~(0 as usize)
+        if src_len > ((max_u - 16) / 2) then
+            return 0
+        end
+        return src_len * 2 + 16
+    end
+
+    export function decompress(desc: *const LzwDesc): (usize, i32)
+        if desc == nil then
+            return 0, ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local src_len: usize = desc.src_len
+        local dst: *u8 = desc.dst
+        local dst_cap: usize = desc.dst_capacity
+        local scratch: *u8 = desc.scratch
+        local scratch_len: usize = desc.scratch_len
+        local min_code_size: u32 = desc.min_code_size
+        local flags: u32 = desc.flags
+
+        if min_code_size < 2 or min_code_size > 8 then
+            return 0, ERR_INVALID
+        end
+        if (flags & (~_FLAG_MASK)) ~= 0 then
+            return 0, ERR_INVALID
+        end
+        if scratch == nil or scratch_len < DECOMPRESS_SCRATCH_BYTES then
+            return 0, ERR_INVALID
+        end
+        if src_len > 0 and src == nil then
+            return 0, ERR_INVALID
+        end
+        if dst_cap > 0 and dst == nil then
+            return 0, ERR_INVALID
+        end
+        if (src_len as u64) > 0x1FFFFFFFFFFFFFFF then
+            return 0, ERR_INVALID
+        end
+        if src_len == 0 then
+            return 0, ERR_EOF
+        end
+
+        local clear: u32 = (1 as u32) << min_code_size
+        local eoi: u32 = clear + 1
+        local msb: bool = (flags & FLAG_MSB) ~= 0
+        local early: bool = (flags & FLAG_EARLY_CHANGE) ~= 0
+        local total_bits: u64 = (src_len as u64) * 8
+
+        local next_code: u32 = clear + 2
+        local cur_bits: u32 = min_code_size + 1
+        local bit_pos: u64 = 0
+        local out_pos: usize = 0
+        local prev_code: u32 = 0
+        local prev_first: u8 = 0
+        local has_prev: bool = false
+
+        while true do
+            local nbits_flags: u32 = cur_bits
+            if msb then
+                nbits_flags = nbits_flags | 0x100
+            end
+            local code, ok = _lzw_read_code(src, total_bits, bit_pos, nbits_flags)
+            if not ok then
+                return 0, ERR_EOF
+            end
+            bit_pos = bit_pos + (cur_bits as u64)
+
+            if code == clear then
+                next_code = clear + 2
+                cur_bits = min_code_size + 1
+                has_prev = false
+                continue
+            end
+            if code == eoi then
+                return out_pos, OK
+            end
+
+            if not has_prev then
+                if code >= clear then
+                    return 0, ERR_CORRUPT
+                end
+                if out_pos >= dst_cap then
+                    return 0, ERR_BUFFER
+                end
+                dst[out_pos] = code as u8
+                out_pos = out_pos + 1
+                prev_code = code
+                prev_first = code as u8
+                has_prev = true
+                continue
+            end
+
+            if code > next_code then
+                return 0, ERR_CORRUPT
+            end
+
+            local added: bool = false
+            local cur_code: u32 = code
+            local first_char: u8 = 0
+
+            if code == next_code then
+                if next_code >= TABLE_SIZE then
+                    return 0, ERR_CORRUPT
+                end
+                local depth, ok2 = _lzw_decode_chain(scratch, prev_code, clear)
+                if not ok2 then
+                    return 0, ERR_CORRUPT
+                end
+                local dlen: usize = depth as usize
+                if (dlen + 1) > (dst_cap - out_pos) then
+                    return 0, ERR_BUFFER
+                end
+                local k: u32 = 0
+                while k < depth do
+                    dst[out_pos] = scratch[_DEC_STACK_OFF + ((TABLE_SIZE - depth + k) as usize)]
+                    out_pos = out_pos + 1
+                    k = k + 1
+                end
+                dst[out_pos] = prev_first
+                out_pos = out_pos + 1
+                first_char = prev_first
+                _wr_u16_le(scratch, _DEC_PREFIX_OFF + (next_code as usize) * 2, prev_code as u16)
+                scratch[_DEC_SUFFIX_OFF + (next_code as usize)] = prev_first
+                cur_code = next_code
+                added = true
+            else
+                if code < clear then
+                    if out_pos >= dst_cap then
+                        return 0, ERR_BUFFER
+                    end
+                    dst[out_pos] = code as u8
+                    out_pos = out_pos + 1
+                    first_char = code as u8
+                    cur_code = code
+                else
+                    if code < clear + 2 then
+                        return 0, ERR_CORRUPT
+                    end
+                    local depth2, ok3 = _lzw_decode_chain(scratch, code, clear)
+                    if not ok3 then
+                        return 0, ERR_CORRUPT
+                    end
+                    local dlen2: usize = depth2 as usize
+                    if dlen2 > (dst_cap - out_pos) then
+                        return 0, ERR_BUFFER
+                    end
+                    local k2: u32 = 0
+                    while k2 < depth2 do
+                        dst[out_pos] = scratch[_DEC_STACK_OFF + ((TABLE_SIZE - depth2 + k2) as usize)]
+                        out_pos = out_pos + 1
+                        k2 = k2 + 1
+                    end
+                    first_char = scratch[_DEC_STACK_OFF + ((TABLE_SIZE - depth2) as usize)]
+                    cur_code = code
+                end
+                if next_code < TABLE_SIZE then
+                    _wr_u16_le(scratch, _DEC_PREFIX_OFF + (next_code as usize) * 2, prev_code as u16)
+                    scratch[_DEC_SUFFIX_OFF + (next_code as usize)] = first_char
+                    added = true
+                end
+            end
+
+            if added then
+                next_code = next_code + 1
+                if cur_bits < MAX_BITS then
+                    local threshold: u32 = (1 as u32) << cur_bits
+                    if early then
+                        threshold = threshold - 1
+                    end
+                    if next_code == threshold then
+                        cur_bits = cur_bits + 1
+                    end
+                end
+            end
+            prev_code = cur_code
+            prev_first = first_char
+        end
+        return 0, ERR_CORRUPT
+    end
+
+    export function compress(desc: *const LzwDesc): (usize, i32)
+        if desc == nil then
+            return 0, ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local src_len: usize = desc.src_len
+        local dst: *u8 = desc.dst
+        local dst_cap: usize = desc.dst_capacity
+        local scratch: *u8 = desc.scratch
+        local scratch_len: usize = desc.scratch_len
+        local min_code_size: u32 = desc.min_code_size
+        local flags: u32 = desc.flags
+
+        if min_code_size < 2 or min_code_size > 8 then
+            return 0, ERR_INVALID
+        end
+        if (flags & (~_FLAG_MASK)) ~= 0 then
+            return 0, ERR_INVALID
+        end
+        if scratch == nil or scratch_len < COMPRESS_SCRATCH_BYTES then
+            return 0, ERR_INVALID
+        end
+        if src_len > 0 and src == nil then
+            return 0, ERR_INVALID
+        end
+        if dst_cap > 0 and dst == nil then
+            return 0, ERR_INVALID
+        end
+
+        local clear: u32 = (1 as u32) << min_code_size
+        local eoi: u32 = clear + 1
+        local msb: bool = (flags & FLAG_MSB) ~= 0
+        local early: bool = (flags & FLAG_EARLY_CHANGE) ~= 0
+
+        local bw: _LzwBitWriter
+        bw.dst = dst
+        bw.cap = dst_cap
+        bw.pos = 0
+        bw.acc = 0
+        bw.fill = 0
+        bw.err = OK
+
+        _hash_clear(scratch)
+
+        local next_code: u32 = clear + 2
+        local cur_bits: u32 = min_code_size + 1
+        _bw_put(&bw, clear, cur_bits, msb)
+        if bw.err ~= OK then
+            return 0, bw.err
+        end
+
+        if src_len == 0 then
+            _bw_put(&bw, eoi, cur_bits, msb)
+            _bw_flush(&bw)
+            if bw.err ~= OK then
+                return 0, bw.err
+            end
+            return bw.pos, OK
+        end
+
+        local w: u32 = src[0] as u32
+        if w >= clear then
+            return 0, ERR_INVALID
+        end
+        local i: usize = 1
+        while i < src_len do
+            local k: u32 = src[i] as u32
+            if k >= clear then
+                return 0, ERR_INVALID
+            end
+            local key: u32 = (w << 8) | k
+            local found: u32 = _hash_find(scratch, key)
+            if found ~= 0 then
+                w = found
+            else
+                _bw_put(&bw, w, cur_bits, msb)
+                if bw.err ~= OK then
+                    return 0, bw.err
+                end
+                _hash_put(scratch, key, next_code)
+                next_code = next_code + 1
+                if cur_bits < MAX_BITS then
+                    local thresh: u32 = (1 as u32) << cur_bits
+                    if not early then
+                        thresh = thresh + 1
+                    end
+                    if next_code == thresh then
+                        cur_bits = cur_bits + 1
+                    end
+                else
+                    local full_thresh: u32 = TABLE_SIZE
+                    if early then
+                        full_thresh = TABLE_SIZE - 1
+                    end
+                    if next_code >= full_thresh then
+                        _bw_put(&bw, clear, cur_bits, msb)
+                        if bw.err ~= OK then
+                            return 0, bw.err
+                        end
+                        _hash_clear(scratch)
+                        next_code = clear + 2
+                        cur_bits = min_code_size + 1
+                    end
+                end
+                w = k
+            end
+            i = i + 1
+        end
+
+        _bw_put(&bw, w, cur_bits, msb)
+        if bw.err ~= OK then
+            return 0, bw.err
+        end
+        _bw_put(&bw, eoi, cur_bits, msb)
+        _bw_flush(&bw)
+        if bw.err ~= OK then
+            return 0, bw.err
+        end
+        return bw.pos, OK
+    end
+
+end

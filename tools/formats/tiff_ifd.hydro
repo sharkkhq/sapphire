@@ -1,0 +1,539 @@
+// tools/formats/tiff_ifd.hydro — Classic TIFF (v42) & BigTIFF (v43) IFD + EXIF Parser
+// Layer 1 freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
+
+module_version 1, 0, 0
+
+// ---- Status Codes ----
+
+export const OK: i32 = 0
+export const ERR_INVALID: i32 = -1
+export const ERR_CORRUPT: i32 = -2
+export const ERR_BUFFER: i32 = -3
+export const ERR_EOF: i32 = -4
+export const ERR_NOT_FOUND: i32 = -5
+
+// ---- TIFF Field Types (grouped by element width) ----
+
+export const TYPE_BYTE: u16 = 1
+export const TYPE_SBYTE: u16 = 6
+export const TYPE_ASCII: u16 = 2
+export const TYPE_UNDEFINED: u16 = 7
+export const TYPE_SHORT: u16 = 3
+export const TYPE_SSHORT: u16 = 8
+export const TYPE_LONG: u16 = 4
+export const TYPE_SLONG: u16 = 9
+export const TYPE_FLOAT: u16 = 11
+export const TYPE_IFD: u16 = 13
+export const TYPE_RATIONAL: u16 = 5
+export const TYPE_SRATIONAL: u16 = 10
+export const TYPE_DOUBLE: u16 = 12
+export const TYPE_LONG8: u16 = 16
+export const TYPE_SLONG8: u16 = 17
+export const TYPE_IFD8: u16 = 18
+
+// ---- Key EXIF / TIFF Tag Constants ----
+
+export const TAG_IMAGE_WIDTH: u16 = 256
+export const TAG_IMAGE_LENGTH: u16 = 257
+export const TAG_PHOTOMETRIC: u16 = 262
+export const TAG_BITS_PER_SAMPLE: u16 = 258
+export const TAG_COMPRESSION: u16 = 259
+export const TAG_STRIP_OFFSETS: u16 = 273
+export const TAG_ORIENTATION: u16 = 274
+export const TAG_SAMPLES_PER_PIXEL: u16 = 277
+export const TAG_ROWS_PER_STRIP: u16 = 278
+export const TAG_STRIP_BYTE_COUNTS: u16 = 279
+export const TAG_X_RESOLUTION: u16 = 282
+export const TAG_Y_RESOLUTION: u16 = 283
+export const TAG_PLANAR_CONFIG: u16 = 284
+export const TAG_RESOLUTION_UNIT: u16 = 296
+export const TAG_PREDICTOR: u16 = 317
+export const TAG_COLOR_MAP: u16 = 320
+export const TAG_TILE_OFFSETS: u16 = 324
+export const TAG_TILE_BYTE_COUNTS: u16 = 325
+export const TAG_TILE_WIDTH: u16 = 322
+export const TAG_TILE_LENGTH: u16 = 323
+export const TAG_EXTRA_SAMPLES: u16 = 338
+export const TAG_SAMPLE_FORMAT: u16 = 339
+export const TAG_JPEG_TABLES: u16 = 347
+export const TAG_EXIF_IFD: u16 = 34665
+export const TAG_ICC_PROFILE: u16 = 34675
+
+// ---- Public Structs (layout=c) ----
+
+export struct TiffDoc
+	src: *const u8
+	src_len: usize
+	first_ifd_off: u64
+	big_endian: u32
+	is_bigtiff: u32
+end
+const assert(sizeof(TiffDoc) == 32)
+const assert(offsetof(TiffDoc, src_len) == 8)
+const assert(offsetof(TiffDoc, first_ifd_off) == 16)
+const assert(offsetof(TiffDoc, big_endian) == 24)
+const assert(offsetof(TiffDoc, is_bigtiff) == 28)
+
+export struct TiffIfdIter
+	doc: *const TiffDoc
+	entry_base: u64
+	next_ifd_off: u64
+	entry_count: u64
+	index: u64
+end
+const assert(sizeof(TiffIfdIter) == 40)
+const assert(offsetof(TiffIfdIter, entry_base) == 8)
+const assert(offsetof(TiffIfdIter, next_ifd_off) == 16)
+const assert(offsetof(TiffIfdIter, entry_count) == 24)
+const assert(offsetof(TiffIfdIter, index) == 32)
+
+export struct TiffEntry
+	tag: u16
+	field_type: u16
+	_pad: u32
+	count: u64
+	value_off: u64
+	byte_len: u64
+end
+const assert(sizeof(TiffEntry) == 32)
+const assert(offsetof(TiffEntry, field_type) == 2)
+const assert(offsetof(TiffEntry, count) == 8)
+const assert(offsetof(TiffEntry, value_off) == 16)
+const assert(offsetof(TiffEntry, byte_len) == 24)
+
+region text
+
+	function _read_u8(src: *const u8, off: u64): u8
+		local p: *const u8 = ((src as u64) + off) as *const u8
+		return p.*
+	end
+
+	function _read_u16(src: *const u8, off: u64, big_endian: u32): u16
+		local c0: u16 = _read_u8(src, off) as u16
+		local c1: u16 = _read_u8(src, off + 1) as u16
+		if big_endian ~= 0 then
+			return (c0 << 8) | c1
+		end
+		return c0 | (c1 << 8)
+	end
+
+	function _read_u32(src: *const u8, off: u64, big_endian: u32): u32
+		local c0: u32 = _read_u8(src, off) as u32
+		local c1: u32 = _read_u8(src, off + 1) as u32
+		local c2: u32 = _read_u8(src, off + 2) as u32
+		local c3: u32 = _read_u8(src, off + 3) as u32
+		if big_endian ~= 0 then
+			return (c0 << 24) | (c1 << 16) | (c2 << 8) | c3
+		end
+		return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+	end
+
+	function _read_u64(src: *const u8, off: u64, big_endian: u32): u64
+		local u0: u64 = _read_u32(src, off, big_endian) as u64
+		local u1: u64 = _read_u32(src, off + 4, big_endian) as u64
+		if big_endian ~= 0 then
+			return (u0 << 32) | u1
+		end
+		return u0 | (u1 << 32)
+	end
+
+	function _type_size(field_type: u16, is_bigtiff: u32): u64
+		if field_type == TYPE_BYTE or field_type == TYPE_ASCII or field_type == TYPE_SBYTE or field_type == TYPE_UNDEFINED then
+			return 1
+		end
+		if field_type == TYPE_SHORT or field_type == TYPE_SSHORT then
+			return 2
+		end
+		if field_type == TYPE_LONG or field_type == TYPE_SLONG or field_type == TYPE_FLOAT or field_type == TYPE_IFD then
+			return 4
+		end
+		if field_type == TYPE_RATIONAL or field_type == TYPE_SRATIONAL or field_type == TYPE_DOUBLE then
+			return 8
+		end
+		if is_bigtiff ~= 0 then
+			if field_type == TYPE_LONG8 or field_type == TYPE_SLONG8 or field_type == TYPE_IFD8 then
+				return 8
+			end
+		end
+		return 0
+	end
+
+	export function open(doc: *TiffDoc, src: *const u8, src_len: usize): i32
+		if doc == nil or src == nil then
+			return ERR_INVALID
+		end
+		local len64: u64 = src_len as u64
+		if len64 < 8 then
+			return ERR_CORRUPT
+		end
+
+		local c0: u8 = _read_u8(src, 0)
+		local c1: u8 = _read_u8(src, 1)
+		local big_endian: u32 = 0
+		if c0 == 0x49 and c1 == 0x49 then
+			big_endian = 0
+		elseif c0 == 0x4D and c1 == 0x4D then
+			big_endian = 1
+		else
+			return ERR_INVALID
+		end
+
+		local version: u16 = _read_u16(src, 2, big_endian)
+		local first_ifd: u64 = 0
+		local is_bigtiff: u32 = 0
+
+		if version == 42 then
+			first_ifd = _read_u32(src, 4, big_endian) as u64
+			if first_ifd ~= 0 and (first_ifd < 8 or first_ifd >= len64) then
+				return ERR_CORRUPT
+			end
+			is_bigtiff = 0
+		elseif version == 43 then
+			if len64 < 16 then
+				return ERR_CORRUPT
+			end
+			local offset_size: u16 = _read_u16(src, 4, big_endian)
+			local reserved: u16 = _read_u16(src, 6, big_endian)
+			if offset_size ~= 8 or reserved ~= 0 then
+				return ERR_INVALID
+			end
+			first_ifd = _read_u64(src, 8, big_endian)
+			if first_ifd ~= 0 and (first_ifd < 16 or first_ifd >= len64) then
+				return ERR_CORRUPT
+			end
+			is_bigtiff = 1
+		else
+			return ERR_INVALID
+		end
+
+		doc.src = src
+		doc.src_len = src_len
+		doc.first_ifd_off = first_ifd
+		doc.big_endian = big_endian
+		doc.is_bigtiff = is_bigtiff
+		return OK
+	end
+
+	export function ifd_open(iter: *TiffIfdIter, doc: *const TiffDoc, ifd_off: u64): i32
+		if iter == nil or doc == nil or doc.src == nil then
+			return ERR_INVALID
+		end
+
+		local len64: u64 = doc.src_len as u64
+		local hdr_size: u64 = 8
+		if doc.is_bigtiff ~= 0 then
+			hdr_size = 16
+		end
+
+		if ifd_off < hdr_size or ifd_off >= len64 then
+			return ERR_CORRUPT
+		end
+
+		local entry_count: u64 = 0
+		local entry_base: u64 = 0
+		local next_ifd_off: u64 = 0
+
+		if doc.is_bigtiff == 0 then
+			if (len64 - ifd_off) < 2 then
+				return ERR_CORRUPT
+			end
+			entry_count = _read_u16(doc.src, ifd_off, doc.big_endian) as u64
+			entry_base = ifd_off + 2
+			local entries_bytes: u64 = entry_count * 12
+			local rem: u64 = len64 - entry_base
+			if rem < 4 or entries_bytes > (rem - 4) then
+				return ERR_CORRUPT
+			end
+			next_ifd_off = _read_u32(doc.src, entry_base + entries_bytes, doc.big_endian) as u64
+		else
+			if (len64 - ifd_off) < 8 then
+				return ERR_CORRUPT
+			end
+			entry_count = _read_u64(doc.src, ifd_off, doc.big_endian)
+			entry_base = ifd_off + 8
+			local rem: u64 = len64 - entry_base
+			if rem < 8 then
+				return ERR_CORRUPT
+			end
+			local max_entries: u64 = (rem - 8) / 20
+			if entry_count > max_entries then
+				return ERR_CORRUPT
+			end
+			local entries_bytes: u64 = entry_count * 20
+			next_ifd_off = _read_u64(doc.src, entry_base + entries_bytes, doc.big_endian)
+		end
+
+		if next_ifd_off ~= 0 then
+			if next_ifd_off == ifd_off or next_ifd_off < hdr_size or next_ifd_off >= len64 then
+				return ERR_CORRUPT
+			end
+		end
+
+		iter.doc = doc
+		iter.entry_base = entry_base
+		iter.next_ifd_off = next_ifd_off
+		iter.entry_count = entry_count
+		iter.index = 0
+		return OK
+	end
+
+	export function ifd_next(iter: *TiffIfdIter, out_entry: *TiffEntry): i32
+		if iter == nil or out_entry == nil or iter.doc == nil or iter.doc.src == nil then
+			return ERR_INVALID
+		end
+		if iter.index >= iter.entry_count then
+			return ERR_EOF
+		end
+
+		local doc: *const TiffDoc = iter.doc
+		local len64: u64 = doc.src_len as u64
+		local stride: u64 = 12
+		local inline_max: u64 = 4
+		local val_field_rel: u64 = 8
+		if doc.is_bigtiff ~= 0 then
+			stride = 20
+			inline_max = 8
+			val_field_rel = 12
+		end
+
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		if iter.index > (max_u64 / stride) then
+			return ERR_CORRUPT
+		end
+		local rel_off: u64 = iter.index * stride
+		if iter.entry_base > (max_u64 - rel_off) then
+			return ERR_CORRUPT
+		end
+		local e_off: u64 = iter.entry_base + rel_off
+		if e_off > len64 or stride > (len64 - e_off) then
+			return ERR_CORRUPT
+		end
+
+		local tag: u16 = _read_u16(doc.src, e_off, doc.big_endian)
+		local field_type: u16 = _read_u16(doc.src, e_off + 2, doc.big_endian)
+		local count: u64 = 0
+		if doc.is_bigtiff == 0 then
+			count = _read_u32(doc.src, e_off + 4, doc.big_endian) as u64
+		else
+			count = _read_u64(doc.src, e_off + 4, doc.big_endian)
+		end
+
+		local elem_size: u64 = _type_size(field_type, doc.is_bigtiff)
+		if elem_size == 0 then
+			out_entry.tag = tag
+			out_entry.field_type = field_type
+			out_entry._pad = 0
+			out_entry.count = count
+			out_entry.value_off = 0
+			out_entry.byte_len = 0
+			iter.index = iter.index + 1
+			return OK
+		end
+
+		if count > (len64 / elem_size) then
+			return ERR_CORRUPT
+		end
+		local byte_len: u64 = count * elem_size
+
+		local value_off: u64 = 0
+		if byte_len <= inline_max then
+			value_off = e_off + val_field_rel
+		else
+			if doc.is_bigtiff == 0 then
+				value_off = _read_u32(doc.src, e_off + 8, doc.big_endian) as u64
+			else
+				value_off = _read_u64(doc.src, e_off + 12, doc.big_endian)
+			end
+			if value_off > len64 or byte_len > (len64 - value_off) then
+				return ERR_CORRUPT
+			end
+		end
+
+		out_entry.tag = tag
+		out_entry.field_type = field_type
+		out_entry._pad = 0
+		out_entry.count = count
+		out_entry.value_off = value_off
+		out_entry.byte_len = byte_len
+		iter.index = iter.index + 1
+		return OK
+	end
+
+	export function ifd_find(doc: *const TiffDoc, ifd_off: u64, tag: u16, out_entry: *TiffEntry): i32
+		if doc == nil or out_entry == nil then
+			return ERR_INVALID
+		end
+
+		local iter: TiffIfdIter
+		local rc: i32 = ifd_open(&iter, doc, ifd_off)
+		if rc ~= OK then
+			return rc
+		end
+
+		local entry: TiffEntry
+		while true do
+			rc = ifd_next(&iter, &entry)
+			if rc == OK then
+				if entry.tag == tag then
+					out_entry.tag = entry.tag
+					out_entry.field_type = entry.field_type
+					out_entry._pad = 0
+					out_entry.count = entry.count
+					out_entry.value_off = entry.value_off
+					out_entry.byte_len = entry.byte_len
+					return OK
+				end
+			elseif rc == ERR_EOF then
+				return ERR_NOT_FOUND
+			else
+				return rc
+			end
+		end
+		return ERR_NOT_FOUND
+	end
+
+	function _elem_offset(doc: *const TiffDoc, entry: *const TiffEntry, elem_index: u64, elem_size: u64): (u64, i32)
+		if elem_index >= entry.count then
+			return 0, ERR_INVALID
+		end
+		if elem_index > (entry.byte_len / elem_size) then
+			return 0, ERR_CORRUPT
+		end
+		local rel: u64 = elem_index * elem_size
+		if elem_size > (entry.byte_len - rel) then
+			return 0, ERR_CORRUPT
+		end
+		local len64: u64 = doc.src_len as u64
+		if entry.value_off > len64 or rel > (len64 - entry.value_off) then
+			return 0, ERR_CORRUPT
+		end
+		local off: u64 = entry.value_off + rel
+		if elem_size > (len64 - off) then
+			return 0, ERR_CORRUPT
+		end
+		return off, OK
+	end
+
+	export function read_u64(doc: *const TiffDoc, entry: *const TiffEntry, elem_index: u64): (u64, i32)
+		if doc == nil or doc.src == nil or entry == nil then
+			return 0, ERR_INVALID
+		end
+
+		local ft: u16 = entry.field_type
+		local size: u64 = 0
+		if ft == TYPE_BYTE then
+			size = 1
+		elseif ft == TYPE_SHORT then
+			size = 2
+		elseif ft == TYPE_LONG or ft == TYPE_IFD then
+			size = 4
+		elseif ft == TYPE_LONG8 or ft == TYPE_IFD8 then
+			size = 8
+		else
+			return 0, ERR_INVALID
+		end
+
+		local off, rc = _elem_offset(doc, entry, elem_index, size)
+		if rc ~= OK then
+			return 0, rc
+		end
+
+		if size == 1 then
+			return _read_u8(doc.src, off) as u64, OK
+		elseif size == 2 then
+			return _read_u16(doc.src, off, doc.big_endian) as u64, OK
+		elseif size == 4 then
+			return _read_u32(doc.src, off, doc.big_endian) as u64, OK
+		end
+		return _read_u64(doc.src, off, doc.big_endian), OK
+	end
+
+	export function read_i64(doc: *const TiffDoc, entry: *const TiffEntry, elem_index: u64): (i64, i32)
+		if doc == nil or doc.src == nil or entry == nil then
+			return 0, ERR_INVALID
+		end
+
+		local ft: u16 = entry.field_type
+		local size: u64 = 0
+		if ft == TYPE_SBYTE then
+			size = 1
+		elseif ft == TYPE_SSHORT then
+			size = 2
+		elseif ft == TYPE_SLONG then
+			size = 4
+		elseif ft == TYPE_SLONG8 then
+			size = 8
+		else
+			return 0, ERR_INVALID
+		end
+
+		local off, rc = _elem_offset(doc, entry, elem_index, size)
+		if rc ~= OK then
+			return 0, rc
+		end
+
+		if size == 1 then
+			return (_read_u8(doc.src, off) as i8) as i64, OK
+		elseif size == 2 then
+			return (_read_u16(doc.src, off, doc.big_endian) as i16) as i64, OK
+		elseif size == 4 then
+			return (_read_u32(doc.src, off, doc.big_endian) as i32) as i64, OK
+		end
+		return _read_u64(doc.src, off, doc.big_endian) as i64, OK
+	end
+
+	export function read_rational(doc: *const TiffDoc, entry: *const TiffEntry, elem_index: u64): (u64, i32)
+		if doc == nil or doc.src == nil or entry == nil then
+			return 0, ERR_INVALID
+		end
+
+		local ft: u16 = entry.field_type
+		if ft ~= TYPE_RATIONAL and ft ~= TYPE_SRATIONAL then
+			return 0, ERR_INVALID
+		end
+
+		local off, rc = _elem_offset(doc, entry, elem_index, 8)
+		if rc ~= OK then
+			return 0, rc
+		end
+
+		local num: u64 = _read_u32(doc.src, off, doc.big_endian) as u64
+		local den: u64 = _read_u32(doc.src, off + 4, doc.big_endian) as u64
+		return (num << 32) | den, OK
+	end
+
+	export function parse_exif_orientation(src: *const u8, src_len: usize): u32
+		if src == nil or src_len < 8 then
+			return 1
+		end
+
+		local base: *const u8 = src
+		local rem: usize = src_len
+		if rem >= 14 then
+			if _read_u8(base, 0) == 0x45 and _read_u8(base, 1) == 0x78 and _read_u8(base, 2) == 0x69 and _read_u8(base, 3) == 0x66 and _read_u8(base, 4) == 0 and _read_u8(base, 5) == 0 then
+				base = ((base as u64) + 6) as *const u8
+				rem = rem - 6
+			end
+		end
+
+		local doc: TiffDoc
+		if open(&doc, base, rem) ~= OK then
+			return 1
+		end
+		if doc.first_ifd_off == 0 then
+			return 1
+		end
+
+		local entry: TiffEntry
+		if ifd_find(&doc, doc.first_ifd_off, TAG_ORIENTATION, &entry) ~= OK then
+			return 1
+		end
+
+		local val, rc = read_u64(&doc, &entry, 0)
+		if rc ~= OK or val < 1 or val > 8 then
+			return 1
+		end
+		return val as u32
+	end
+
+end

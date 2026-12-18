@@ -1,0 +1,538 @@
+// tools/formats/img_core.hydro — Layer 1: Unified Image Probing, Codec Registry & Layout Helpers
+// Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes emitted on import.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _byte_at(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local c0: u32 = _byte_at(p, off) as u32
+		local c1: u32 = _byte_at(p, off + 1) as u32
+		local c2: u32 = _byte_at(p, off + 2) as u32
+		local c3: u32 = _byte_at(p, off + 3) as u32
+		return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+	end
+
+	function _is_pnm_ws(ch_byte: u8): bool
+		return ch_byte == 0x20 or ch_byte == 0x09 or ch_byte == 0x0A or ch_byte == 0x0D
+	end
+
+	function _slot_ptr(slots: *u64, idx: u32): *u64
+		return ((slots as u64) + ((idx as u64) * 8)) as *u64
+	end
+
+	function _registry_valid(reg: *const it.CodecRegistry): bool
+		if reg == nil then
+			return false
+		end
+		if reg.count > reg.capacity then
+			return false
+		end
+		if reg.capacity > 0 and reg.slots == nil then
+			return false
+		end
+		return true
+	end
+
+	// ---- 1. Magic-Byte Probing ----
+
+	export function probe_bytes(head: *const u8, len: usize): u32
+		if head == nil or len < 2 then
+			return it.CODEC_UNKNOWN as u32
+		end
+
+		local c0: u8 = _byte_at(head, 0)
+		local c1: u8 = _byte_at(head, 1)
+
+		if len >= 4 then
+			local u0: u32 = _rd_u32_le(head, 0)
+
+			// PNG: 89 50 4E 47 0D 0A 1A 0A
+			if len >= 8 and u0 == 0x474E5089 and _rd_u32_le(head, 4) == 0x0A1A0A0D then
+				return it.CODEC_PNG as u32
+			end
+
+			// QOI: "qoif"
+			if u0 == 0x66696F71 then
+				return it.CODEC_QOI as u32
+			end
+
+			// WebP: "RIFF" .... "WEBP"
+			if len >= 12 and u0 == 0x46464952 and _rd_u32_le(head, 8) == 0x50424557 then
+				return it.CODEC_WEBP as u32
+			end
+
+			// DDS: "DDS "
+			if u0 == 0x20534444 then
+				return it.CODEC_DDS as u32
+			end
+
+			// KTX1 / KTX2: AB 4B 54 58 20 {31 31 | 32 30} BB 0D 0A 1A 0A
+			if len >= 12 and u0 == 0x58544BAB and _rd_u32_le(head, 8) == 0x0A1A0A0D then
+				local u1: u32 = _rd_u32_le(head, 4)
+				if u1 == 0xBB313120 then
+					return it.CODEC_KTX as u32
+				end
+				if u1 == 0xBB303220 then
+					return it.CODEC_KTX2 as u32
+				end
+			end
+
+			// EXR: 76 2F 31 01
+			if u0 == 0x01312F76 then
+				return it.CODEC_EXR as u32
+			end
+
+			// Farbfeld: "farbfeld"
+			if len >= 8 and u0 == 0x62726166 and _rd_u32_le(head, 4) == 0x646C6566 then
+				return it.CODEC_FARBFELD as u32
+			end
+
+			// TIFF / BigTIFF: II*\0, MM\0*, II+\0, MM\0+
+			if u0 == 0x002A4949 or u0 == 0x2A004D4D or u0 == 0x002B4949 or u0 == 0x2B004D4D then
+				return it.CODEC_TIFF as u32
+			end
+
+			// ICO / CUR: 00 00 01 00 / 00 00 02 00
+			if u0 == 0x00010000 then
+				return it.CODEC_ICO as u32
+			end
+			if u0 == 0x00020000 then
+				return it.CODEC_CUR as u32
+			end
+
+			// ASTC: 13 AB A1 5C
+			if u0 == 0x5CA1AB13 then
+				return it.CODEC_ASTC as u32
+			end
+
+			// PVR: 50 56 52 03 or 03 52 56 50
+			if u0 == 0x03525650 or u0 == 0x50565203 then
+				return it.CODEC_PVR as u32
+			end
+
+			// PSD: "8BPS"
+			if u0 == 0x53504238 then
+				return it.CODEC_PSD as u32
+			end
+
+			// TEX1: "TEX1"
+			if u0 == 0x31584554 then
+				return it.CODEC_TEX1 as u32
+			end
+
+			// JP2: 00 00 00 0C 6A 50 20 20 0D 0A 87 0A or FF 4F FF 51
+			if u0 == 0x51FF4FFF then
+				return it.CODEC_JP2 as u32
+			end
+			if len >= 12 and u0 == 0x0C000000 and _rd_u32_le(head, 8) == 0x0A870A0D then
+				local u1: u32 = _rd_u32_le(head, 4)
+				if u1 == 0x2020506A then
+					return it.CODEC_JP2 as u32
+				end
+				// JXL container: 00 00 00 0C 4A 58 4C 20 0D 0A 87 0A
+				if u1 == 0x204C584A then
+					return it.CODEC_JXL as u32
+				end
+			end
+
+			// AVIF: [be_size >= 12] "ftyp" ("avif" | "avis")
+			if len >= 12 and _rd_u32_le(head, 4) == 0x70797466 then
+				local ftyp_size: u32 = ((u0 & 0xFF) << 24) | ((u0 & 0xFF00) << 8) | ((u0 >> 8) & 0xFF00) | ((u0 >> 24) & 0xFF)
+				if ftyp_size >= 12 then
+					local brand: u32 = _rd_u32_le(head, 8)
+					if brand == 0x66697661 or brand == 0x73697661 then
+						return it.CODEC_AVIF as u32
+					end
+				end
+			end
+
+			// GIF: "GIF87a" or "GIF89a"
+			if len >= 6 and u0 == 0x38464947 then
+				local c4: u8 = _byte_at(head, 4)
+				local c5: u8 = _byte_at(head, 5)
+				if (c4 == 0x37 or c4 == 0x39) and c5 == 0x61 then
+					return it.CODEC_GIF as u32
+				end
+			end
+
+			// PKM: "PKM 10" or "PKM 20"
+			if len >= 6 and u0 == 0x204D4B50 then
+				local c4: u8 = _byte_at(head, 4)
+				local c5: u8 = _byte_at(head, 5)
+				if (c4 == 0x31 or c4 == 0x32) and c5 == 0x30 then
+					return it.CODEC_PKM as u32
+				end
+			end
+
+			// HDR: "#?RADIANCE" or "#?RGBE"
+			if len >= 6 and c0 == 0x23 and c1 == 0x3F then
+				if u0 == 0x47523F23 and _byte_at(head, 4) == 0x42 and _byte_at(head, 5) == 0x45 then
+					return it.CODEC_HDR as u32
+				end
+				if len >= 10 and u0 == 0x41523F23 and _rd_u32_le(head, 4) == 0x4E414944 and _byte_at(head, 8) == 0x43 and _byte_at(head, 9) == 0x45 then
+					return it.CODEC_HDR as u32
+				end
+			end
+
+			// FITS: "SIMPLE  ="
+			if len >= 9 and u0 == 0x504D4953 and _rd_u32_le(head, 4) == 0x2020454C and _byte_at(head, 8) == 0x3D then
+				return it.CODEC_FITS as u32
+			end
+		end
+
+		if len >= 3 then
+			local c2: u8 = _byte_at(head, 2)
+
+			// JPEG: FF D8 FF
+			if c0 == 0xFF and c1 == 0xD8 and c2 == 0xFF then
+				return it.CODEC_JPEG as u32
+			end
+
+			// PNM / PAM / PFM: 'P' + type + whitespace
+			if c0 == 0x50 and _is_pnm_ws(c2) then
+				if c1 >= 0x31 and c1 <= 0x36 then
+					return it.CODEC_PNM as u32
+				end
+				if c1 == 0x37 then
+					return it.CODEC_PAM as u32
+				end
+				if c1 == 0x46 or c1 == 0x66 then
+					return it.CODEC_PFM as u32
+				end
+			end
+
+			// PCX: 0A + version in {0, 2, 3, 4, 5} + 01
+			if c0 == 0x0A and c2 == 0x01 then
+				if c1 == 0 or (c1 >= 2 and c1 <= 5) then
+					return it.CODEC_PCX as u32
+				end
+			end
+		end
+
+		// 2-byte magics
+		// BMP: "BM"
+		if c0 == 0x42 and c1 == 0x4D then
+			return it.CODEC_BMP as u32
+		end
+
+		// SGI: 01 DA
+		if c0 == 0x01 and c1 == 0xDA then
+			return it.CODEC_SGI as u32
+		end
+
+		// JXL naked codestream: FF 0A
+		if c0 == 0xFF and c1 == 0x0A then
+			return it.CODEC_JXL as u32
+		end
+
+		return it.CODEC_UNKNOWN as u32
+	end
+
+	// ---- 2. Pluggable Zero-Bloat CodecRegistry ----
+
+	export function registry_init_decoders(reg: *it.CodecRegistry, slots: *u64, capacity: u32): i32
+		if reg == nil then
+			return it.ERR_INVALID as i32
+		end
+		if capacity ~= 0 and slots == nil then
+			return it.ERR_INVALID as i32
+		end
+		reg.slots = slots
+		reg.count = 0
+		reg.capacity = capacity
+		return it.OK as i32
+	end
+
+	export function registry_init_encoders(reg: *it.CodecRegistry, slots: *u64, capacity: u32): i32
+		if reg == nil then
+			return it.ERR_INVALID as i32
+		end
+		if capacity ~= 0 and slots == nil then
+			return it.ERR_INVALID as i32
+		end
+		reg.slots = slots
+		reg.count = 0
+		reg.capacity = capacity
+		return it.OK as i32
+	end
+
+	export function register_decoder(reg: *it.CodecRegistry, ops: *const it.DecoderOps): i32
+		if not _registry_valid(reg) or ops == nil or ops.codec_id == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local i: u32 = 0
+		while i < reg.count do
+			local slot_p: *u64 = _slot_ptr(reg.slots, i)
+			local cur: *const it.DecoderOps = slot_p.* as *const it.DecoderOps
+			if cur == ops then
+				return it.OK as i32
+			end
+			if cur ~= nil and cur.codec_id == ops.codec_id then
+				slot_p.* = ops as u64
+				return it.OK as i32
+			end
+			i = i + 1
+		end
+		if reg.count >= reg.capacity then
+			return it.ERR_OVERFLOW as i32
+		end
+		local dst: *u64 = _slot_ptr(reg.slots, reg.count)
+		dst.* = ops as u64
+		reg.count = reg.count + 1
+		return it.OK as i32
+	end
+
+	export function register_encoder(reg: *it.CodecRegistry, ops: *const it.EncoderOps): i32
+		if not _registry_valid(reg) or ops == nil or ops.codec_id == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local i: u32 = 0
+		while i < reg.count do
+			local slot_p: *u64 = _slot_ptr(reg.slots, i)
+			local cur: *const it.EncoderOps = slot_p.* as *const it.EncoderOps
+			if cur == ops then
+				return it.OK as i32
+			end
+			if cur ~= nil and cur.codec_id == ops.codec_id then
+				slot_p.* = ops as u64
+				return it.OK as i32
+			end
+			i = i + 1
+		end
+		if reg.count >= reg.capacity then
+			return it.ERR_OVERFLOW as i32
+		end
+		local dst: *u64 = _slot_ptr(reg.slots, reg.count)
+		dst.* = ops as u64
+		reg.count = reg.count + 1
+		return it.OK as i32
+	end
+
+	export function find_decoder(reg: *const it.CodecRegistry, codec_id: u32): *const it.DecoderOps
+		if not _registry_valid(reg) or codec_id == 0 or reg.count == 0 then
+			return nil
+		end
+		local i: u32 = 0
+		while i < reg.count do
+			local slot_p: *u64 = _slot_ptr(reg.slots, i)
+			local cur: *const it.DecoderOps = slot_p.* as *const it.DecoderOps
+			if cur ~= nil and cur.codec_id == codec_id then
+				return cur
+			end
+			i = i + 1
+		end
+		return nil
+	end
+
+	export function find_encoder(reg: *const it.CodecRegistry, codec_id: u32): *const it.EncoderOps
+		if not _registry_valid(reg) or codec_id == 0 or reg.count == 0 then
+			return nil
+		end
+		local i: u32 = 0
+		while i < reg.count do
+			local slot_p: *u64 = _slot_ptr(reg.slots, i)
+			local cur: *const it.EncoderOps = slot_p.* as *const it.EncoderOps
+			if cur ~= nil and cur.codec_id == codec_id then
+				return cur
+			end
+			i = i + 1
+		end
+		return nil
+	end
+
+	export function probe_registry(reg: *const it.CodecRegistry, head: *const u8, len: usize): *const it.DecoderOps
+		if not _registry_valid(reg) or head == nil or len == 0 or reg.count == 0 then
+			return nil
+		end
+		local i: u32 = 0
+		while i < reg.count do
+			local slot_p: *u64 = _slot_ptr(reg.slots, i)
+			local ops: *const it.DecoderOps = slot_p.* as *const it.DecoderOps
+			if ops ~= nil and ops.probe ~= nil then
+				local fn_probe: function(*const u8, usize): bool = ops.probe
+				if fn_probe(head, len) then
+					return ops
+				end
+			end
+			i = i + 1
+		end
+		local cid: u32 = probe_bytes(head, len)
+		if cid ~= (it.CODEC_UNKNOWN as u32) then
+			local fallback: *const it.DecoderOps = find_decoder(reg, cid)
+			if fallback ~= nil and fallback.probe == nil then
+				return fallback
+			end
+		end
+		return nil
+	end
+
+	export function decode_header(reg: *const it.CodecRegistry, src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if reg == nil or src == nil or src_len == 0 or out_info == nil then
+			return it.ERR_INVALID as i32
+		end
+		local ops: *const it.DecoderOps = probe_registry(reg, src, src_len)
+		if ops == nil or ops.decode_header == nil then
+			return it.ERR_UNSUPPORTED as i32
+		end
+		local fn_hdr: function(*const u8, usize, *it.ImageInfo): i32 = ops.decode_header
+		return fn_hdr(src, src_len, out_info)
+	end
+
+	export function decode(reg: *const it.CodecRegistry, desc: *const it.DecodeDesc): i32
+		if reg == nil or desc == nil or desc.src == nil or desc.src_len == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local ops: *const it.DecoderOps = probe_registry(reg, desc.src, desc.src_len)
+		if ops == nil or ops.decode == nil then
+			return it.ERR_UNSUPPORTED as i32
+		end
+		local fn_dec: function(*const it.DecodeDesc): i32 = ops.decode
+		return fn_dec(desc)
+	end
+
+	export function encode(reg: *const it.CodecRegistry, codec_id: u32, desc: *const it.EncodeDesc): i32
+		if reg == nil or desc == nil or codec_id == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local ops: *const it.EncoderOps = find_encoder(reg, codec_id)
+		if ops == nil or ops.encode == nil then
+			return it.ERR_UNSUPPORTED as i32
+		end
+		local fn_enc: function(*const it.EncodeDesc): i32 = ops.encode
+		return fn_enc(desc)
+	end
+
+	// ---- 3. Pixel & Block Layout Helpers ----
+
+	export function format_bytes_per_pixel(fmt: u32): u32
+		if fmt == (it.FMT_GRAY8 as u32) then
+			return 1
+		end
+		if fmt == (it.FMT_GRAYA8 as u32) or fmt == (it.FMT_GRAY16 as u32) then
+			return 2
+		end
+		if fmt == (it.FMT_RGB8 as u32) or fmt == (it.FMT_BGR8 as u32) then
+			return 3
+		end
+		if fmt == (it.FMT_RGBA8 as u32) or fmt == (it.FMT_BGRA8 as u32) or fmt == (it.FMT_GRAYA16 as u32) or fmt == (it.FMT_GRAY32F as u32) then
+			return 4
+		end
+		if fmt == (it.FMT_RGB16 as u32) or fmt == (it.FMT_RGB16F as u32) then
+			return 6
+		end
+		if fmt == (it.FMT_RGBA16 as u32) or fmt == (it.FMT_RGBA16F as u32) then
+			return 8
+		end
+		if fmt == (it.FMT_RGB32F as u32) then
+			return 12
+		end
+		if fmt == (it.FMT_RGBA32F as u32) then
+			return 16
+		end
+		return 0
+	end
+
+	export function format_is_block(fmt: u32): bool
+		return fmt >= (it.FMT_BC1 as u32) and fmt <= (it.FMT_ASTC_12X12 as u32)
+	end
+
+	function _block_dims(fmt: u32): (u32, u32)
+		if fmt >= (it.FMT_BC1 as u32) and fmt <= (it.FMT_ASTC_4X4 as u32) then
+			return 4, 4
+		end
+		if fmt == (it.FMT_ASTC_5X4 as u32) then
+			return 5, 4
+		end
+		if fmt == (it.FMT_ASTC_5X5 as u32) then
+			return 5, 5
+		end
+		if fmt == (it.FMT_ASTC_6X5 as u32) then
+			return 6, 5
+		end
+		if fmt == (it.FMT_ASTC_6X6 as u32) then
+			return 6, 6
+		end
+		if fmt == (it.FMT_ASTC_8X5 as u32) then
+			return 8, 5
+		end
+		if fmt == (it.FMT_ASTC_8X6 as u32) then
+			return 8, 6
+		end
+		if fmt == (it.FMT_ASTC_8X8 as u32) then
+			return 8, 8
+		end
+		if fmt == (it.FMT_ASTC_10X5 as u32) then
+			return 10, 5
+		end
+		if fmt == (it.FMT_ASTC_10X6 as u32) then
+			return 10, 6
+		end
+		if fmt == (it.FMT_ASTC_10X8 as u32) then
+			return 10, 8
+		end
+		if fmt == (it.FMT_ASTC_10X10 as u32) then
+			return 10, 10
+		end
+		if fmt == (it.FMT_ASTC_12X10 as u32) then
+			return 12, 10
+		end
+		if fmt == (it.FMT_ASTC_12X12 as u32) then
+			return 12, 12
+		end
+		return 0, 0
+	end
+
+	function _block_bytes(fmt: u32): u64
+		if fmt == (it.FMT_BC1 as u32) or fmt == (it.FMT_BC4 as u32) or fmt == (it.FMT_ETC1 as u32) or fmt == (it.FMT_ETC2_RGB as u32) or fmt == (it.FMT_ETC2_RGBA1 as u32) or fmt == (it.FMT_EAC_R11 as u32) then
+			return 8
+		end
+		if format_is_block(fmt) then
+			return 16
+		end
+		return 0
+	end
+
+	export function byte_size(fmt: u32, width: u32, height: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local bpp: u32 = format_bytes_per_pixel(fmt)
+		if bpp ~= 0 then
+			local pixels: u64 = (width as u64) * (height as u64)
+			local bpp64: u64 = bpp as u64
+			if pixels > (max_u64 / bpp64) then
+				return 0
+			end
+			return pixels * bpp64
+		end
+		local bw, bh = _block_dims(fmt)
+		if bw == 0 or bh == 0 then
+			return 0
+		end
+		local bb: u64 = _block_bytes(fmt)
+		if bb == 0 then
+			return 0
+		end
+		local bx: u64 = ((width as u64) + (bw as u64) - 1) / (bw as u64)
+		local by: u64 = ((height as u64) + (bh as u64) - 1) / (bh as u64)
+		local blocks: u64 = bx * by
+		if blocks > (max_u64 / bb) then
+			return 0
+		end
+		return blocks * bb
+	end
+
+end
