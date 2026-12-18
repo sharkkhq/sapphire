@@ -141,6 +141,12 @@ contract remap_marms
 	stack_max 32
 	stack_net 0
 end
+contract write_align_stmt
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg3, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
 
 align 4
 // run_gc() — partition emitted streams, trace reachability from roots, compact dead chunks
@@ -1589,6 +1595,33 @@ scan_chunk_asserts:
 // In-Place Stream Compaction & Metadata Remapping
 // ============================================================================
 
+// write_align_stmt(dst_st*, tmpl_st*, align_val) — clone metadata from tmpl_st* as STMT_ALIGN(align_val)
+write_align_stmt:
+	do
+		let dst @ abi.arg0, tmpl @ abi.arg1, al_val @ abi.arg2
+		let off @ abi.arg3, v @ abi.t0
+		off = 0
+		while off <s sapphire.SN_SIZE do
+			v = mem64[tmpl + off]
+			mem64[dst + off] = v
+			off += 8
+		end
+		v = sapphire.STMT_ALIGN
+		mem64[dst + sapphire.SN_KIND] = v
+		v = -1
+		mem64[dst + sapphire.SN_SCOPE] = v
+		mem64[dst + sapphire.SN_FRAME_ID] = v
+		mem64[dst + sapphire.SN_ARG1] = al_val
+		v = 0
+		mem64[dst + sapphire.SN_OFFSET] = v
+		mem64[dst + sapphire.SN_SIZE_B] = v
+		mem64[dst + sapphire.SN_ARG2] = v
+		mem64[dst + sapphire.SN_ARG3] = v
+		mem64[dst + sapphire.SN_SUGAR] = v
+		mem64[dst + sapphire.SN_MECH_CALL] = v
+		ret
+	end
+
 // compact_stream(ctx*, reg_idx; -1 for raw ST_STMTS, >=0 for elf64-obj RegRec)
 compact_stream:
 	do
@@ -1597,7 +1630,7 @@ compact_stream:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, stmts @ abi.s1, dst @ abi.s2, cur_i @ abi.s3, end_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64, chunk_align: u64, reg_align: u64, reg_len: u64), align 16
 			ctx = ctx_in
 			mem64[stack + frame.reg_idx] = ridx_in
 			if ridx_in >=s 0 then
@@ -1627,12 +1660,110 @@ compact_stream:
 					t0 += 1
 				end
 
+				// Pre-pass: preserve region alignment when earlier chunk(s) of a region are pruned
+				t0 = mem64[ctx + GC_N_CHUNKS]
+				mem64[stack + frame.n_chunks] = t0
+				a0 = t0
+				a0 += 1
+				a0 <<= 3
+				invoke sys.alloc
+				mem64[stack + frame.chunk_align] = r0
+
+				t0 = mem64[state + sapphire.ST_REG_LEN]
+				mem64[stack + frame.reg_len] = t0
+				a0 = t0
+				a0 += 1
+				a0 <<= 3
+				invoke sys.alloc
+				mem64[stack + frame.reg_align] = r0
+
+				t0 = 0
+				mem64[stack + frame.c_idx] = t0
+				t1 = mem64[stack + frame.n_chunks]
+				while t0 <s t1 do
+					a0 = mem64[ctx + GC_CHUNKS]
+					a1 = t0
+					a1 <<= 6
+					a0 += a1            // Chunk*
+					a1 = mem64[a0 + CK_REG_IDX]
+					a2 = mem64[stack + frame.reg_idx]
+					if a1 == a2 then
+						cur_i = mem64[a0 + CK_START]
+						end_i = mem64[a0 + CK_END]
+						if cur_i <s end_i then
+							dst = mem64[a0 + CK_SRC_REG]
+							if dst >=s 0 then
+								a1 = mem64[stack + frame.reg_len]
+								if dst <s a1 then
+									a3 = mem64[a0 + CK_FLAGS]
+									a3 &= CKF_ALIVE
+									if a3 == 0 then
+										a4 = mem64[stack + frame.reg_align]
+										a5 = mem64[a4 + dst * 8]
+										if a5 ~= 1 then
+											a0 = dst
+											invoke core.reg_ptr
+											t0 = mem64[r0 + sapphire.RG_ALIGN]
+											if t0 <=u 1 then
+												t0 = 0
+											end
+											a1 = sapphire.SN_SIZE
+											a2 = cur_i
+											a2 *= a1
+											a2 += stmts
+											a3 = mem64[a2 + sapphire.SN_KIND]
+											if a3 == sapphire.STMT_ALIGN then
+												a3 = mem64[a2 + sapphire.SN_ARG1]
+												if a3 >u t0 then
+													t0 = a3
+												end
+											end
+											a4 = mem64[stack + frame.reg_align]
+											a5 = mem64[a4 + dst * 8]
+											if t0 >u a5 then
+												mem64[a4 + dst * 8] = t0
+											end
+										end
+									else
+										a4 = mem64[stack + frame.reg_align]
+										a5 = mem64[a4 + dst * 8]
+										t1 = 1
+										mem64[a4 + dst * 8] = t1
+										if a5 >u 1 then
+											a1 = sapphire.SN_SIZE
+											a2 = cur_i
+											a2 *= a1
+											a2 += stmts
+											a3 = mem64[a2 + sapphire.SN_KIND]
+											t0 = 0
+											if a3 == sapphire.STMT_ALIGN then
+												a3 = mem64[a2 + sapphire.SN_ARG1]
+												if a3 >=u a5 then
+													t0 = 1
+												end
+											end
+											if t0 == 0 then
+												a4 = mem64[stack + frame.chunk_align]
+												t1 = mem64[stack + frame.c_idx]
+												mem64[a4 + t1 * 8] = a5
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					t0 = mem64[stack + frame.c_idx]
+					t0 += 1
+					mem64[stack + frame.c_idx] = t0
+					t1 = mem64[stack + frame.n_chunks]
+				end
+
 				// Pass 1: build old_to_new[0..old_len) before mutating stmts[] in place
 				dst = 0
 				t0 = 0
 				mem64[stack + frame.c_idx] = t0
-				t1 = mem64[ctx + GC_N_CHUNKS]
-				mem64[stack + frame.n_chunks] = t1
+				t1 = mem64[stack + frame.n_chunks]
 				while t0 <s t1 do
 					a0 = mem64[ctx + GC_CHUNKS]
 					a1 = t0
@@ -1644,6 +1775,12 @@ compact_stream:
 						a3 = mem64[a0 + CK_FLAGS]
 						a3 &= CKF_ALIVE
 						if a3 ~= 0 then
+							a4 = mem64[stack + frame.chunk_align]
+							a5 = mem64[stack + frame.c_idx]
+							a5 = mem64[a4 + a5 * 8]
+							if a5 >u 1 then
+								dst += 1
+							end
 							cur_i = mem64[a0 + CK_START]
 							end_i = mem64[a0 + CK_END]
 							a4 = mem64[stack + frame.old_to_new]
@@ -1660,7 +1797,7 @@ compact_stream:
 					t1 = mem64[stack + frame.n_chunks]
 				end
 
-				// Build monotonic prefix_live[0..old_len] = count of live stmts strictly before k
+				// Build monotonic prefix_live[0..old_len] = compacted index after live stmts strictly before k
 				a0 = mem64[stack + frame.old_len]
 				a0 += 1
 				a0 <<= 3
@@ -1668,13 +1805,14 @@ compact_stream:
 				mem64[stack + frame.prefix_live] = r0
 				t0 = 0
 				mem64[r0] = t0
-				cur_i = 0               // running live count
+				cur_i = 0               // running compacted index
 				end_i = 0               // index 0..old_len-1
 				a1 = mem64[stack + frame.old_len]
 				a2 = mem64[stack + frame.old_to_new]
 				while end_i <s a1 do
 					t0 = mem64[a2 + end_i * 8]
 					if t0 >=s 0 then
+						cur_i = t0
 						cur_i += 1
 					end
 					end_i += 1
@@ -1721,6 +1859,23 @@ compact_stream:
 						end_i = mem64[a0 + CK_END]
 						a3 &= CKF_ALIVE
 						if a3 ~= 0 then
+							// Re-attach region STMT_ALIGN if earlier chunk(s) of this region were pruned
+							a4 = mem64[stack + frame.chunk_align]
+							a5 = mem64[stack + frame.c_idx]
+							a2 = mem64[a4 + a5 * 8]
+							if a2 >u 1 then
+								if cur_i <s end_i then
+									a3 = sapphire.SN_SIZE
+									a0 = dst
+									a0 *= a3
+									a0 += stmts
+									a1 = cur_i
+									a1 *= a3
+									a1 += stmts
+									invoke write_align_stmt
+									dst += 1
+								end
+							end
 							// Live chunk: compact statements [start .. end) -> dst
 							while cur_i <s end_i do
 								a1 = sapphire.SN_SIZE
