@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ulimit -c 0 2>/dev/null || true
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KY="${SAPPHIRE_BIN:-$ROOT/sapphire}"
+TMP="$(mktemp -d /tmp/opencode/test_prove_core.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Positive Proofs on BOTH sysv_x64 AND aapcs64 ==="
+cat > "$TMP/pos.asm" <<'EOF'
+org 0x400000
+
+// 1. Overflow-guarded addition
+contract add_safe
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	ensures   abi.ret0 == old(abi.arg0) + old(abi.arg1)
+	ensures   abi.ret0 >=u old(abi.arg0) && abi.ret0 >=u old(abi.arg1)
+end
+add_safe:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		r := a
+		r += b
+		ret
+	end
+
+// 2. Branching clamp(x, lo, hi) with diamond CFG path-merging!
+contract clamp_u64
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	requires  abi.arg1 <=u abi.arg2
+	ensures   abi.ret0 >=u old(abi.arg1) && abi.ret0 <=u old(abi.arg2)
+	ensures   (old(abi.arg0) <u old(abi.arg1)) ==> (abi.ret0 == old(abi.arg1))
+	ensures   (old(abi.arg0) >u old(abi.arg2)) ==> (abi.ret0 == old(abi.arg2))
+	ensures   (old(abi.arg0) >=u old(abi.arg1) && old(abi.arg0) <=u old(abi.arg2)) ==> (abi.ret0 == old(abi.arg0))
+end
+clamp_u64:
+	do
+		let x @ abi.arg0, lo @ abi.arg1, hi @ abi.arg2, r @ abi.ret0
+		r := x
+		if r <u lo then
+			r = lo
+		elseif r >u hi then
+			r = hi
+		end
+		ret
+	end
+
+// 3. Memory-safe bounded read/write (swap two u64 elements within declared writes slice)
+contract swap_pair
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+	requires  abi.arg1 >=u 16
+	writes    abi.arg0, abi.arg1
+	ensures   mem64[old(abi.arg0)] == old(mem64[abi.arg0 + 8])
+	ensures   mem64[old(abi.arg0) + 8] == old(mem64[abi.arg0])
+	ensures   abi.ret0 == 1
+end
+swap_pair:
+	do
+		let p @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, r @ abi.ret0
+		t0 = mem64[p]
+		t1 = mem64[p + 8]
+		mem64[p] = t1
+		mem64[p + 8] = t0
+		r = 1
+		ret
+	end
+
+// 4. Disjoint memcpy of 8 bytes proving src is untouched!
+contract copy8_disjoint
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+	writes    abi.arg0, 8
+	reads     abi.arg1, 8
+	disjoint  abi.arg0, 8, abi.arg1, 8
+	ensures   mem64[old(abi.arg0)] == old(mem64[abi.arg1])
+	ensures   mem64[old(abi.arg1)] == old(mem64[abi.arg1])
+	ensures   abi.ret0 == 8
+end
+copy8_disjoint:
+	do
+		let dst @ abi.arg0, src @ abi.arg1, t0 @ abi.t0, r @ abi.ret0
+		t0 = mem64[src]
+		mem64[dst] = t0
+		r = 8
+		ret
+	end
+
+// 5. Branching abs_diff_u64 (portable across sysv_x64 & aapcs64!)
+contract abs_diff_u64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) >=u old(abi.arg1), old(abi.arg0) - old(abi.arg1), old(abi.arg1) - old(abi.arg0))
+end
+abs_diff_u64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, t0 @ abi.t0, r @ abi.ret0
+		if a >=u b then
+			r := a
+			r -= b
+		else
+			t0 = b
+			t0 -= a
+			r = t0
+		end
+		ret
+	end
+EOF
+
+"$KY" prove --target sysv_x64,aapcs64 --check-mem "$TMP/pos.asm" > "$TMP/pos.out"
+cat "$TMP/pos.out"
+test "$(grep -c '# prove summary: 5 proven, 0 violated, 0 unproven, 0 bounded' "$TMP/pos.out")" -eq 2
+echo "  PASS: 5/5 positive proofs on BOTH sysv_x64 AND aapcs64!"
+
+echo "=== 2. Negative Proofs & Concrete Counterexamples (Overflow, OOB Write, Div-by-Zero) ==="
+cat > "$TMP/neg_ovf.asm" <<'EOF'
+org 0x400000
+contract buggy_add
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	// Missing no_uadd_ovf precondition -> wraparound counterexample!
+	ensures   abi.ret0 >=u old(abi.arg0)
+end
+buggy_add:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		r := a
+		r += b
+		ret
+	end
+EOF
+if "$KY" prove --target sysv_x64 "$TMP/neg_ovf.asm" > "$TMP/neg_ovf.out" 2>&1; then
+	echo "FAIL: buggy_add without overflow precondition should be VIOLATED"
+	cat "$TMP/neg_ovf.out"
+	exit 1
+fi
+cat "$TMP/neg_ovf.out"
+grep -q '\[VIOLATED\] buggy_add' "$TMP/neg_ovf.out"
+grep -q 'counterexample:' "$TMP/neg_ovf.out"
+echo "  PASS: integer wraparound caught with concrete counterexample!"
+
+cat > "$TMP/neg_oob.asm" <<'EOF'
+org 0x400000
+contract oob_write
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+	requires  abi.arg1 >=u 8
+	writes    abi.arg0, abi.arg1
+	ensures   abi.ret0 == 1
+end
+oob_write:
+	do
+		let p @ abi.arg0, t0 @ abi.t0, r @ abi.ret0
+		t0 = 42
+		// Writes 8 bytes at p+4 -> spans [p+4, p+12), overflows when len == 8!
+		mem64[p + 4] = t0
+		r = 1
+		ret
+	end
+EOF
+for tgt in sysv_x64 aapcs64; do
+	if "$KY" prove --target "$tgt" --check-mem "$TMP/neg_oob.asm" > "$TMP/neg_oob.$tgt.out" 2>&1; then
+		echo "FAIL: oob_write ($tgt) should be VIOLATED"
+		exit 1
+	fi
+	cat "$TMP/neg_oob.$tgt.out"
+	grep -q '\[VIOLATED\] oob_write' "$TMP/neg_oob.$tgt.out"
+	grep -q 'memory write out of declared writes bounds' "$TMP/neg_oob.$tgt.out"
+done
+echo "  PASS: multi-byte partial OOB write caught on BOTH sysv_x64 AND aapcs64!"
+
+cat > "$TMP/neg_div0.asm" <<'EOF'
+org 0x400000
+contract unsafe_div
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 <=u old(abi.arg0)
+end
+unsafe_div:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		if_arch x86
+			mov rax, @a
+			xor edx, edx
+			div @b
+		elseif_arch aarch64
+			udiv @r, @a, @b
+		end
+		ret
+	end
+EOF
+if "$KY" prove --target sysv_x64 --check-arith "$TMP/neg_div0.asm" > "$TMP/neg_div0.out" 2>&1; then
+	echo "FAIL: x86 unsafe_div without b != 0 should be VIOLATED under --check-arith"
+	exit 1
+fi
+cat "$TMP/neg_div0.out"
+grep -q 'division by zero possible' "$TMP/neg_div0.out"
+echo "  PASS: x86 div-by-zero caught under --check-arith!"
+
+echo "=== 3. JSON output & --emit-smt & fail-closed unannotated loop ==="
+"$KY" prove --target sysv_x64 --json "$TMP/pos.asm" > "$TMP/pos.json"
+python3 - "$TMP/pos.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["target"] == "sysv_x64" and d["ok"] is True, d
+assert d["summary"] == {"proven": 5, "violated": 0, "unproven": 0, "bounded": 0}, d
+assert len(d["routines"]) == 5 and all(r["status"] == "proven" for r in d["routines"]), d
+PY
+echo "  PASS: --json schema verified!"
+
+"$KY" prove --target sysv_x64 --only add_safe --emit-smt - "$TMP/pos.asm" > "$TMP/add.smt2"
+grep -q "(set-logic QF_ABV)" "$TMP/add.smt2"
+grep -q "(check-sat)" "$TMP/add.smt2"
+echo "  PASS: --emit-smt - emits valid SMT-LIB2!"
+
+cat > "$TMP/loop_unannot.asm" <<'EOF'
+org 0x400000
+contract spin_n
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 == 0
+end
+spin_n:
+	do
+		let n @ abi.arg0, r @ abi.ret0
+		r := n
+		while r ~= 0 do
+			r -= 1
+		end
+		ret
+	end
+EOF
+if "$KY" prove --target sysv_x64 "$TMP/loop_unannot.asm" > "$TMP/loop.out" 2>&1; then
+	echo "FAIL: unannotated loop must fail closed as UNPROVEN"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] spin_n' "$TMP/loop.out"
+echo "  PASS: unannotated loop fails closed as UNPROVEN!"
+
+echo "ALL PROVE CORE TESTS PASSED"

@@ -1444,6 +1444,14 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_PROVE >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke verify.run_prove_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -4092,6 +4100,8 @@ align 4
 include once "verify_expr.asm"
 align 4
 include once "verify_isa.asm"
+align 4
+include once "verify.asm"
 
 align 8
 if_abi darwin_a64

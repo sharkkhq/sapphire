@@ -1309,6 +1309,14 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_PROVE >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				invoke verify.run_prove_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 			t1 = cli.VERB_PROJECT >> 16
 			t1 <<= 16
 			if verb == t1 then

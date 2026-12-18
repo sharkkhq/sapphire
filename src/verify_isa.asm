@@ -167,6 +167,18 @@ contract _emit_flags_logic
 	stack_max 384
 	stack_net 0
 end
+contract _havoc_flags
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+contract _emit_flags_shift_x86
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
 contract _x64_eval_imm
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -227,7 +239,7 @@ contract _a64_write_reg
 	stack_net 0
 end
 contract _a64_apply_mod
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -1474,6 +1486,296 @@ _emit_flags_logic:
 .fll_b1_cl:  byte ") #b1)", 0
 .fll_false:  byte "false", 0
 
+align 4
+// _havoc_flags(arg0=IsaState*) — replaces Z/N/C/V with fresh unconstrained Bool constants (sound over-approx for undefined flags)
+_havoc_flags:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let is @ abi.s0, sb @ abi.s1, id @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			is = a0
+			sb = mem64[is + IsaState.sb_defs]
+
+			a0 = is
+			invoke _fresh_id
+			id = r0
+			mem64[is + IsaState.flg_z] = id
+			a0 = sb
+			addr.near @a1, .hf_fz
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .hf_bool
+			invoke verify_expr.sb_puts
+
+			a0 = is
+			invoke _fresh_id
+			id = r0
+			mem64[is + IsaState.flg_n] = id
+			a0 = sb
+			addr.near @a1, .hf_fn
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .hf_bool
+			invoke verify_expr.sb_puts
+
+			a0 = is
+			invoke _fresh_id
+			id = r0
+			mem64[is + IsaState.flg_c] = id
+			a0 = sb
+			addr.near @a1, .hf_fc
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .hf_bool
+			invoke verify_expr.sb_puts
+
+			a0 = is
+			invoke _fresh_id
+			id = r0
+			mem64[is + IsaState.flg_v] = id
+			a0 = sb
+			addr.near @a1, .hf_fv
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .hf_bool
+			invoke verify_expr.sb_puts
+		end
+		ret
+	end
+.hf_fz:   byte "(declare-const fz_", 0
+.hf_fn:   byte "(declare-const fn_", 0
+.hf_fc:   byte "(declare-const fc_", 0
+.hf_fv:   byte "(declare-const fv_", 0
+.hf_bool: byte " Bool)\n", 0
+
+align 4
+// _emit_flags_shift_x86(arg0=is*, arg1=cnt_id, arg2=res_id, arg3=bw)
+// Sound x86 shift flags: preserves ALL flags when cnt == 0; sets exact Z/N and fresh unconstrained C/V when cnt != 0.
+_emit_flags_shift_x86:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let is @ abi.s0, cid @ abi.s1, rid @ abi.s2, bw @ abi.s3, sb @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_z: u64, old_n: u64, old_c: u64, old_v: u64, msb: u64, u_c: u64, u_v: u64), align 16
+			is = a0
+			cid = a1
+			rid = a2
+			bw = a3
+			sb = mem64[is + IsaState.sb_defs]
+			t0 = bw
+			t0 -= 1
+			mem64[stack + frame.msb] = t0
+			t0 = mem64[is + IsaState.flg_z]
+			mem64[stack + frame.old_z] = t0
+			t0 = mem64[is + IsaState.flg_n]
+			mem64[stack + frame.old_n] = t0
+			t0 = mem64[is + IsaState.flg_c]
+			mem64[stack + frame.old_c] = t0
+			t0 = mem64[is + IsaState.flg_v]
+			mem64[stack + frame.old_v] = t0
+
+			// Declare fresh unconstrained u_c, u_v for cnt != 0
+			a0 = is
+			invoke _fresh_id
+			mem64[stack + frame.u_c] = r0
+			a0 = sb
+			addr.near @a1, .fsx_dc
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.u_c]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_db
+			invoke verify_expr.sb_puts
+
+			a0 = is
+			invoke _fresh_id
+			mem64[stack + frame.u_v] = r0
+			a0 = sb
+			addr.near @a1, .fsx_dv
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.u_v]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_db
+			invoke verify_expr.sb_puts
+
+			// fz: (ite (= cnt #x0) fz_old (= ((_ extract msb 0) res) (_ bv0 bw)))
+			a0 = is
+			addr.near @a1, .fsx_fz
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_z] = r0
+			a0 = sb
+			addr.near @a1, .fsx_ite0
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = cid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_z_old
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.old_z]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_eqext
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.msb]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_0cl
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = rid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_bv0
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = bw
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_3cl
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+
+			// fn: (ite (= cnt #x0) fn_old (= ((_ extract msb msb) res) #b1))
+			a0 = is
+			addr.near @a1, .fsx_fn
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_n] = r0
+			a0 = sb
+			addr.near @a1, .fsx_ite0
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = cid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_n_old
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.old_n]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_eqext
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.msb]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			a1 = ' '
+			invoke verify_expr.sb_putc
+			a0 = sb
+			a1 = mem64[stack + frame.msb]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_clsp
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = rid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_b1_2cl
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+
+			// fc: (ite (= cnt #x0) fc_old ufc_<u_c>)
+			a0 = is
+			addr.near @a1, .fsx_fc
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_c] = r0
+			a0 = sb
+			addr.near @a1, .fsx_ite0
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = cid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_c_old
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.old_c]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_sp_uc
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.u_c]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			a1 = ')'
+			invoke verify_expr.sb_putc
+			a0 = is
+			invoke _def_close
+
+			// fv: (ite (= cnt #x0) fv_old ufv_<u_v>)
+			a0 = is
+			addr.near @a1, .fsx_fv
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_v] = r0
+			a0 = sb
+			addr.near @a1, .fsx_ite0
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = cid
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, .fsx_v_old
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.old_v]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			addr.near @a1, .fsx_sp_uv
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[stack + frame.u_v]
+			invoke verify_expr.sb_put_u64
+			a0 = sb
+			a1 = ')'
+			invoke verify_expr.sb_putc
+			a0 = is
+			invoke _def_close
+		end
+		ret
+	end
+.fsx_dc:     byte "(declare-const ufc_", 0
+.fsx_dv:     byte "(declare-const ufv_", 0
+.fsx_db:     byte " Bool)\n", 0
+.fsx_fz:     byte "fz_", 0
+.fsx_fn:     byte "fn_", 0
+.fsx_fc:     byte "fc_", 0
+.fsx_fv:     byte "fv_", 0
+.fsx_ite0:   byte "(ite (= ", 0
+.fsx_z_old:  byte " #x0000000000000000) fz_", 0
+.fsx_n_old:  byte " #x0000000000000000) fn_", 0
+.fsx_c_old:  byte " #x0000000000000000) fc_", 0
+.fsx_v_old:  byte " #x0000000000000000) fv_", 0
+.fsx_eqext:  byte " (= ((_ extract ", 0
+.fsx_0cl:    byte " 0) ", 0
+.fsx_bv0:    byte ") (_ bv0 ", 0
+.fsx_3cl:    byte ")))", 0
+.fsx_clsp:   byte ") ", 0
+.fsx_b1_2cl: byte ") #b1))", 0
+.fsx_sp_uc:  byte " ufc_", 0
+.fsx_sp_uv:  byte " ufv_", 0
+
 // ============================================================================
 // Condition Evaluators (x86-64 & AArch64)
 // ============================================================================
@@ -1927,7 +2229,7 @@ align 4
 _x64_mem_addr:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let is @ abi.s0, op @ abi.s1, acc @ abi.s2, is_stk @ abi.s3, sc @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_id: u64), align 16
 			is = a0
@@ -1955,16 +2257,34 @@ _x64_mem_addr:
 				invoke _def_tmp_un
 				acc = r0
 			elseif t0 == x86_enc.XR_RIP then
-				// RIP-relative address: SN_OFFSET + SN_SIZE_B + disp (or evaluated disp)
-				a0 = is
+				// RIP-relative address: label expr evaluates to absolute addr; numeric disp adds RIP_next!
 				a1 = mem64[op + x86_enc.XO_DISP]
+				a0 = is
 				invoke _x64_eval_imm
 				if r1 == 0 then
 					r0 = 0
 					r1 = 0
 					goto .xma_ret
 				end
-				a1 = r0
+				mem64[stack + frame.idx_id] = r0
+				a0 = mem64[is + IsaState.cur_st]
+				a1 = mem64[op + x86_enc.XO_DISP]
+				if a1 ~= 0 then
+					invoke advise.resolve_expr_to_label_sym
+					if r0 <s 0 then
+						// Numeric displacement from next RIP = ST_ORG + SN_OFFSET + SN_SIZE_B
+						a0 = mem64[is + IsaState.cur_st]
+						t0 = mem64[state + sapphire.ST_ORG]
+						t1 = mem64[a0 + sapphire.SN_OFFSET]
+						t0 += t1
+						t1 = mem64[a0 + sapphire.SN_SIZE_B]
+						t0 += t1
+						t1 = mem64[stack + frame.idx_id]
+						t1 += t0
+						mem64[stack + frame.idx_id] = t1
+					end
+				end
+				a1 = mem64[stack + frame.idx_id]
 				a0 = is
 				invoke _def_tmp_const
 				r1 = 0
@@ -2384,6 +2704,9 @@ step_x86:
 			addr.near @a1, .xm_ret
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				if nops ~= 0 then
+					goto .sx_unsup
+				end
 				// Pop 8-byte return address slot: rsp += 8
 				a0 = is
 				a1 = 4
@@ -2557,11 +2880,15 @@ step_x86:
 				goto .sx_ret
 			end
 
-			// push
+			// push (64-bit only; fail-closed on 16-bit push)
 			a0 = mnem
 			addr.near @a1, .xm_push
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				t0 = mem64[stack + frame.dbytes]
+				if t0 ~= 8 then
+					goto .sx_unsup
+				end
 				a0 = is
 				a1 = mem64[stack + frame.op0]
 				a2 = 8
@@ -2597,11 +2924,15 @@ step_x86:
 				goto .sx_ret
 			end
 
-			// pop
+			// pop (64-bit only; fail-closed on 16-bit pop)
 			a0 = mnem
 			addr.near @a1, .xm_pop
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				t0 = mem64[stack + frame.dbytes]
+				if t0 ~= 8 then
+					goto .sx_unsup
+				end
 				a0 = is
 				a1 = 4
 				invoke _def_tmp_reg
@@ -2883,10 +3214,22 @@ step_x86:
 			addr.near @a1, .xop_and
 			invoke _def_tmp_bin
 			mem64[stack + frame.rhs] = r0
-			// For 32-bit sar, sign-extend lhs to 64 bits before bvashr so bit 31 propagates!
+			// For 8/16/32-bit sar, sign-extend lhs to 64 bits before bvashr so sign bit propagates!
 			t0 = mem64[stack + frame.cc]
 			if t0 == 3 then
-				if bw == 32 then
+				if bw == 8 then
+					a0 = is
+					addr.near @a1, .xsx_8
+					a2 = mem64[stack + frame.lhs]
+					invoke _def_tmp_un
+					mem64[stack + frame.lhs] = r0
+				elseif bw == 16 then
+					a0 = is
+					addr.near @a1, .xsx_16
+					a2 = mem64[stack + frame.lhs]
+					invoke _def_tmp_un
+					mem64[stack + frame.lhs] = r0
+				elseif bw == 32 then
 					a0 = is
 					addr.near @a1, .xsx_32
 					a2 = mem64[stack + frame.lhs]
@@ -2904,10 +3247,11 @@ step_x86:
 			a3 = mem64[stack + frame.rhs]
 			invoke _def_tmp_bin
 			mem64[stack + frame.res] = r0
-			a1 = r0
+			a2 = r0
 			a0 = is
-			a2 = bw
-			invoke _emit_flags_logic
+			a1 = mem64[stack + frame.rhs]
+			a3 = bw
+			invoke _emit_flags_shift_x86
 			a0 = is
 			a1 = mem64[stack + frame.op0]
 			a2 = mem64[stack + frame.res]
@@ -3090,6 +3434,8 @@ step_x86:
 					if r0 == 0 then
 						goto .sx_unsup
 					end
+					a0 = is
+					invoke _havoc_flags
 					r0 = STEP_NEXT
 					goto .sx_ret
 				elseif nops == 3 then
@@ -3121,6 +3467,8 @@ step_x86:
 					if r0 == 0 then
 						goto .sx_unsup
 					end
+					a0 = is
+					invoke _havoc_flags
 					r0 = STEP_NEXT
 					goto .sx_ret
 				end
@@ -3309,7 +3657,7 @@ step_x86:
 				invoke verify_expr.sb_puts
 				a0 = is
 				invoke _def_close
-				// Write rax=quot, rdx=rem
+				// Write rax=quot, rdx=rem, havoc undefined flags
 				a0 = is
 				a1 = 0
 				a2 = mem64[stack + frame.res]
@@ -3318,6 +3666,8 @@ step_x86:
 				a1 = 2
 				a2 = mem64[stack + frame.rem_id]
 				invoke _def_reg_from_tmp
+				a0 = is
+				invoke _havoc_flags
 				r0 = STEP_NEXT
 				goto .sx_ret
 			end
@@ -3727,16 +4077,17 @@ _a64_write_reg:
 .awr_z32: byte "((_ zero_extend 32) ((_ extract 31 0) ", 0
 
 align 4
-// _a64_apply_mod(arg0=IsaState*, arg1=val_id, arg2=mod_kind, arg3=amt_expr_or_0) -> ret0=mod_tmp_id(0=err)
+// _a64_apply_mod(arg0=IsaState*, arg1=val_id, arg2=mod_kind, arg3=amt_expr_or_0, arg4=bw(32/64)) -> ret0=mod_tmp_id(0=err)
 _a64_apply_mod:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let is @ abi.s0, vid @ abi.s1, mk @ abi.s2, amt @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let is @ abi.s0, vid @ abi.s1, mk @ abi.s2, amt @ abi.s3, bw @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(id: u64, sb: u64), align 16
 			is = a0
 			vid = a1
 			mk = a2
+			bw = a4
 			amt = 0
 			if a3 ~= 0 then
 				a0 = is
@@ -3750,6 +4101,10 @@ _a64_apply_mod:
 			end
 			if mk == a64_enc.AMOD_NONE then
 				r0 = vid
+				goto .aam_ret
+			end
+			if mk == a64_enc.AMOD_MSL then
+				r0 = 0
 				goto .aam_ret
 			end
 			// First apply extension if UXTB..SXTX
@@ -3794,6 +4149,63 @@ _a64_apply_mod:
 				r0 = vid
 				goto .aam_ret
 			end
+			// Explicit ROR handling (64-bit or 32-bit zero-extended)
+			if mk == a64_enc.AMOD_ROR then
+				a0 = mem64[is + IsaState.sb_defs]
+				mem64[stack + frame.sb] = a0
+				a0 = is
+				invoke _def_tmp_open
+				mem64[stack + frame.id] = r0
+				if bw == 32 then
+					amt &= 31
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .am_ror32_1
+					invoke verify_expr.sb_puts
+					a0 = mem64[stack + frame.sb]
+					a1 = amt
+					invoke verify_expr.sb_put_u64
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .am_ror32_2
+					invoke verify_expr.sb_puts
+					a0 = mem64[stack + frame.sb]
+					a1 = vid
+					invoke _put_tmp
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .am_ror32_3
+					invoke verify_expr.sb_puts
+				else
+					amt &= 63
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .am_ror64_1
+					invoke verify_expr.sb_puts
+					a0 = mem64[stack + frame.sb]
+					a1 = amt
+					invoke verify_expr.sb_put_u64
+					a0 = mem64[stack + frame.sb]
+					addr.near @a1, .am_ror64_2
+					invoke verify_expr.sb_puts
+					a0 = mem64[stack + frame.sb]
+					a1 = vid
+					invoke _put_tmp
+					a0 = mem64[stack + frame.sb]
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				end
+				a0 = is
+				invoke _def_close
+				r0 = mem64[stack + frame.id]
+				goto .aam_ret
+			end
+			// For 32-bit ASR, sign-extend bit 31 before bvashr!
+			if mk == a64_enc.AMOD_ASR then
+				if bw == 32 then
+					a0 = is
+					addr.near @a1, .am_s32
+					a2 = vid
+					invoke _def_tmp_un
+					vid = r0
+				end
+			end
 			a0 = is
 			a1 = amt
 			invoke _def_tmp_const
@@ -3812,15 +4224,20 @@ _a64_apply_mod:
 		end
 		ret
 	end
-.am_z8:   byte "((_ zero_extend 56) ((_ extract 7 0) ", 0
-.am_z16:  byte "((_ zero_extend 48) ((_ extract 15 0) ", 0
-.am_z32:  byte "((_ zero_extend 32) ((_ extract 31 0) ", 0
-.am_s8:   byte "((_ sign_extend 56) ((_ extract 7 0) ", 0
-.am_s16:  byte "((_ sign_extend 48) ((_ extract 15 0) ", 0
-.am_s32:  byte "((_ sign_extend 32) ((_ extract 31 0) ", 0
-.am_shl:  byte "bvshl", 0
-.am_lshr: byte "bvlshr", 0
-.am_ashr: byte "bvashr", 0
+.am_z8:      byte "((_ zero_extend 56) ((_ extract 7 0) ", 0
+.am_z16:     byte "((_ zero_extend 48) ((_ extract 15 0) ", 0
+.am_z32:     byte "((_ zero_extend 32) ((_ extract 31 0) ", 0
+.am_s8:      byte "((_ sign_extend 56) ((_ extract 7 0) ", 0
+.am_s16:     byte "((_ sign_extend 48) ((_ extract 15 0) ", 0
+.am_s32:     byte "((_ sign_extend 32) ((_ extract 31 0) ", 0
+.am_shl:     byte "bvshl", 0
+.am_lshr:    byte "bvlshr", 0
+.am_ashr:    byte "bvashr", 0
+.am_ror64_1: byte "((_ rotate_right ", 0
+.am_ror64_2: byte ") ", 0
+.am_ror32_1: byte "((_ zero_extend 32) ((_ rotate_right ", 0
+.am_ror32_2: byte ") ((_ extract 31 0) ", 0
+.am_ror32_3: byte ")))", 0
 
 align 4
 // _a64_mem_addr(arg0=IsaState*, arg1=A64Op*) -> ret0=eff_addr_id(0=err), ret1=is_stack_rel(0/1)
@@ -3829,13 +4246,25 @@ align 4
 // because eff_addr_id is already a frozen SSA `t_<id>` capturing base_before! (100% sound in SSA!)
 _a64_mem_addr:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let is @ abi.s0, op @ abi.s1, base_id @ abi.s2, bnum @ abi.s3, mode @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_stk: u64, off_id: u64), align 16
 			is = a0
 			op = a1
+			t0 = mem64[op + a64_enc.AO_KIND]
+			if t0 ~= a64_enc.AOP_MEM then
+				r0 = 0
+				r1 = 0
+				goto .ama_ret
+			end
 			mode = mem64[op + a64_enc.AO_A]
+			if mode >u a64_enc.AMEM_REG then
+				// Fail closed on AMEM_POST_REG or unknown addressing modes
+				r0 = 0
+				r1 = 0
+				goto .ama_ret
+			end
 			bnum = mem64[op + a64_enc.AO_B]
 			t0 = 0
 			if bnum == 31 then
@@ -3861,6 +4290,7 @@ _a64_mem_addr:
 				a1 = r0
 				a2 = mem64[op + a64_enc.AO_F]
 				a3 = mem64[op + a64_enc.AO_G]
+				a4 = 64
 				a0 = is
 				invoke _a64_apply_mod
 				if r0 == 0 then
@@ -4266,7 +4696,7 @@ step_a64:
 			goto .sa_ret
 
 			.sa_after_movw:
-			// adr (loads label address constant)
+			// adr (loads label address constant, or PC + numeric offset)
 			a0 = mnem
 			addr.near @a1, .am_adr
 			invoke sys.strcaseeq
@@ -4278,7 +4708,21 @@ step_a64:
 				if r1 == 0 then
 					goto .sa_unsup
 				end
-				a1 = r0
+				mem64[stack + frame.lhs] = r0
+				a1 = mem64[stack + frame.op1]
+				a1 = mem64[a1 + a64_enc.AO_E]
+				a0 = mem64[is + IsaState.cur_st]
+				invoke advise.resolve_expr_to_label_sym
+				if r0 <s 0 then
+					a0 = mem64[is + IsaState.cur_st]
+					t0 = mem64[state + sapphire.ST_ORG]
+					t1 = mem64[a0 + sapphire.SN_OFFSET]
+					t0 += t1
+					t1 = mem64[stack + frame.lhs]
+					t1 += t0
+					mem64[stack + frame.lhs] = t1
+				end
+				a1 = mem64[stack + frame.lhs]
 				a0 = is
 				invoke _def_tmp_const
 				a2 = r0
@@ -4458,6 +4902,7 @@ step_a64:
 				a0 = mem64[stack + frame.op2]
 				a2 = mem64[a0 + a64_enc.AO_A]
 				a3 = mem64[a0 + a64_enc.AO_B]
+				a4 = bw
 				a0 = is
 				invoke _a64_apply_mod
 				if r0 == 0 then
@@ -4541,6 +4986,7 @@ step_a64:
 				a0 = mem64[stack + frame.op3]
 				a2 = mem64[a0 + a64_enc.AO_A]
 				a3 = mem64[a0 + a64_enc.AO_B]
+				a4 = bw
 				a0 = is
 				invoke _a64_apply_mod
 				if r0 == 0 then
@@ -4797,8 +5243,20 @@ step_a64:
 				if r0 == 0 then
 					goto .sa_unsup
 				end
-				mem64[stack + frame.rhs] = r0
 				bw = r1
+				if nops >=u 3 then
+					a1 = r0
+					a0 = mem64[stack + frame.op2]
+					a2 = mem64[a0 + a64_enc.AO_A]
+					a3 = mem64[a0 + a64_enc.AO_B]
+					a4 = bw
+					a0 = is
+					invoke _a64_apply_mod
+					if r0 == 0 then
+						goto .sa_unsup
+					end
+				end
+				mem64[stack + frame.rhs] = r0
 				a0 = is
 				a1 = 0
 				invoke _def_tmp_const
@@ -4838,6 +5296,19 @@ step_a64:
 				invoke _a64_read_reg
 				if r0 == 0 then
 					goto .sa_unsup
+				end
+				bw = r1
+				if nops >=u 3 then
+					a1 = r0
+					a0 = mem64[stack + frame.op2]
+					a2 = mem64[a0 + a64_enc.AO_A]
+					a3 = mem64[a0 + a64_enc.AO_B]
+					a4 = bw
+					a0 = is
+					invoke _a64_apply_mod
+					if r0 == 0 then
+						goto .sa_unsup
+					end
 				end
 				a2 = r0
 				a0 = is
@@ -5349,10 +5820,11 @@ step_a64:
 				goto .sa_ret
 			end
 
-			// rev / rev32 (byte swap)
+			// rev / rev32 (byte swap; 64-bit rev32 reverses each 32-bit half independently!)
 			a0 = mnem
 			addr.near @a1, .am_rev
 			invoke sys.strcaseeq
+			mem64[stack + frame.tag] = r0
 			if r0 == 0 then
 				a0 = mnem
 				addr.near @a1, .am_rev32
@@ -5378,7 +5850,12 @@ step_a64:
 				invoke _put_tmp
 				a0 = mem64[is + IsaState.sb_defs]
 				if bw == 64 then
-					addr.near @a1, .absw_64
+					t0 = mem64[stack + frame.tag]
+					if t0 ~= 0 then
+						addr.near @a1, .absw_64
+					else
+						addr.near @a1, .absw_r32_64
+					end
 				else
 					addr.near @a1, .absw_32
 				end
@@ -5504,8 +5981,9 @@ step_a64:
 .am_cset10: byte " #x0000000000000001 #x0000000000000000)", 0
 .am_csetm10: byte " #xffffffffffffffff #x0000000000000000)", 0
 .absw_0:    byte "(let ((_b ", 0
-.absw_64:   byte ")) (concat ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b) ((_ extract 39 32) _b) ((_ extract 47 40) _b) ((_ extract 55 48) _b) ((_ extract 63 56) _b)))", 0
-.absw_32:   byte ")) (concat #x00000000 ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b)))", 0
+.absw_64:     byte ")) (concat ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b) ((_ extract 39 32) _b) ((_ extract 47 40) _b) ((_ extract 55 48) _b) ((_ extract 63 56) _b)))", 0
+.absw_r32_64: byte ")) (concat ((_ extract 39 32) _b) ((_ extract 47 40) _b) ((_ extract 55 48) _b) ((_ extract 63 56) _b) ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b)))", 0
+.absw_32:     byte ")) (concat #x00000000 ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b)))", 0
 .m_a64_unsup: byte "unmodeled AArch64 instruction", 0
 
 align 4

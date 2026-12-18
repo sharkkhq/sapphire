@@ -857,7 +857,7 @@ apply_asm_val_opt:
 			match oid
 				when OPT_TARGET then
 					t0 = mem64[cfg + CFG_VERB]
-					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
+					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 					t0 &= a1
 					if t0 ~= 0 then
 						a0 = val
@@ -1259,7 +1259,7 @@ parse_verb_args:
 			mem64[cfg + CFG_BMC_K] = t0
 			mem64[cfg + CFG_EMIT_SMT] = t0
 			mem64[cfg + CFG_SOLVER] = t0
-			movi @t1, 10000
+			movi @t1, 30000
 			mem64[cfg + CFG_TIMEOUT] = t1
 			mem64[cfg + CFG_VERB] = vbit
 			mem64[stack + frame.after_dd] = t0
