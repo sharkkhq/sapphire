@@ -1209,7 +1209,7 @@ contract cpu_aot_cb
 		end
 
 	// _exec_prog_wave(exec: arg0 = *CpuExecProg, wctx: arg1 = *cabi.CpuWaveCtx)
-	align 16, nop
+	align 64, nop
 	_exec_prog_wave:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
@@ -4174,7 +4174,7 @@ contract cpu_aot_cb
 	// _raster_tile_task(tile_idx: arg0, worker_id: arg1, job_ptr: arg2)
 	// Rasterizes ALL binned triangles overlapping disjoint 64x64 screen tile `tile_idx` in exact submission order!
 	// Zero inter-tile data races, zero cache-line false sharing (64px * 4B = 256B = 4 cache lines), L1-cache resident!
-	align 16, nop
+	align 64, nop
 	_raster_tile_task:
 		do
 			let job @ abi.s0, cdev @ abi.s1, tri @ abi.s2, qy @ abi.s3, qx @ abi.s4
@@ -6098,7 +6098,7 @@ contract cpu_aot_cb
 
 	// _setup_tri_to(cdev: arg0, st: arg1 (*PassDrawState), verts3_ptr: arg2, out_tri: arg3) -> ret0 (1=kept, 0=culled)
 	// Pure & thread-safe! Reads snapshotted viewport/scissor/pipe from `st`, writes TriSetup into *out_tri.
-	align 16, nop
+	align 64, nop
 	_setup_tri_to:
 		do
 			let cdev @ abi.s0, st @ abi.s1, vptr @ abi.s2, tri @ abi.s3, i @ abi.s4
@@ -6602,7 +6602,7 @@ contract cpu_aot_cb
 
 	// _clip_and_setup_tri(cdev: arg0, st: arg1, verts3_ptr: arg2, out_buf: arg3) -> ret0 (0..3 TriSetups written)
 	// Pure & thread-safe! Canonical 2-stage Sutherland-Hodgman near (cz >= 0) + far (cz <= cw) clipper.
-	align 16, nop
+	align 64, nop
 	_clip_and_setup_tri:
 		do
 			let cdev @ abi.s0, st @ abi.s1, vptr @ abi.s2, out_n @ abi.s3, e @ abi.s4
@@ -8517,7 +8517,7 @@ contract cpu_aot_cb
 	// Looks up ChunkMeta[chunk_idx] -> PassDrawRec -> PassDrawState, shades `prim_count` triangles in full
 	// 8-wide AVX2 / 4-wide SSE2+NEON waves, clips & writes TriSetups directly into bin.tris_ptr[out_slot ..],
 	// stamps state_id on each, and writes surviving count to bin.chunk_cnts[chunk_idx]. ZERO compaction copy!
-	align 16, nop
+	align 64, nop
 	_geom_chunk_task:
 		do
 			let cdev @ abi.s0, drec @ abi.s1, st @ abi.s2, pipe @ abi.s3, rem_v @ abi.s4

@@ -12061,26 +12061,25 @@ parse_while:
 				a1 = top_lbl
 				a2 = line
 				invoke emit_jump_priv
-				// Align rotated loop body to fetch window (32B on x86-64 op-cache, 16B on AArch64;
-				// sits after unconditional jmp/b so 0 NOPs are executed in the loop body — #236/#245)
-				invoke core.mark_org_blocked
-				a0 = sapphire.STMT_ALIGN
-				a1 = mem64[ctx + EC_FILE]
-				a2 = line
-				a3 = mem64[ctx + EC_MOD]
-				a4 = mem64[ctx + EC_SCOPE_PTR]
-				a4 = mem64[a4]
-				a5 = mem64[ctx + EC_BITS]
-				invoke core.add_stmt
+				// Align rotated loop body to 32B op-cache window on x86-64 only (sits after unconditional jmp
+				// so 0 NOPs execute in the loop body — #236). On AArch64 (no DSB op-cache, 64B L1I lines),
+				// per-while NOP padding bloats .text & shifts hot loops off 64B boundaries (#247).
 				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 == sapphire.ARCH_AARCH64 then
-					t0 = 16
-				else
+				if t0 ~= sapphire.ARCH_AARCH64 then
+					invoke core.mark_org_blocked
+					a0 = sapphire.STMT_ALIGN
+					a1 = mem64[ctx + EC_FILE]
+					a2 = line
+					a3 = mem64[ctx + EC_MOD]
+					a4 = mem64[ctx + EC_SCOPE_PTR]
+					a4 = mem64[a4]
+					a5 = mem64[ctx + EC_BITS]
+					invoke core.add_stmt
 					t0 = 32
+					mem64[r0 + sapphire.SN_ARG1] = t0
+					t0 = sapphire.ALIGN_FILL_NOP
+					mem64[r0 + sapphire.SN_ARG2] = t0
 				end
-				mem64[r0 + sapphire.SN_ARG1] = t0
-				t0 = sapphire.ALIGN_FILL_NOP
-				mem64[r0 + sapphire.SN_ARG2] = t0
 				a0 = ctx
 				a1 = mem64[stack + frame.body_lbl]
 				a2 = line

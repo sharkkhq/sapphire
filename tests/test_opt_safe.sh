@@ -920,6 +920,7 @@ wide_compact_ops:
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(slot: u64, out_v: u64), align 16
 			mem64[stack + frame.slot] = a0
+			mem64[stack + frame.out_v] = a1 // separate store so S9 tests non-adjacent load-test fold (not S-SLF)
 			// S9: mov t0, [mem]; test t0, t0 -> cmp [mem], 0
 			t0 = mem64[stack + frame.slot]
 			if t0 == 0 then
@@ -1450,11 +1451,123 @@ else
 	bad "issue #245: emitted misaligned stp/ldp [sp, 8]!"
 fi
 if command -v llvm-objdump >/dev/null 2>&1; then
-	if llvm-objdump -d "$TMP/loop_236_a64.o" | grep -qE '^\s*[0-9a-f]*0:\s+[0-9a-f]{8}\s+add\s+x0, x0, x9\b'; then
-		ok "issue #245: AArch64 --opt max rotated while loop body starts on 16B fetch boundary"
+	if ! llvm-objdump -d "$TMP/loop_236_a64.o" | grep -qE '\bnop\b'; then
+		ok "issue #247: AArch64 --opt max rotates while loops without per-while NOP bloat"
 	else
-		bad "issue #245: AArch64 --opt max rotated while loop body not 16B-aligned!"
+		bad "issue #247: AArch64 --opt max emitted unexpected NOP padding in rotated while loop!"
 	fi
+fi
+
+# ---- Issue #246: Same-block stack store-to-load forwarding (Rule A-SLF & Rule S-SLF) ----
+cat > "$TMP/slf_246.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf
+import "std/os/proc.asm" as proc
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=text_end)
+
+region text
+	align 4
+	slf_check:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			frame locals(s0: u64, s1: u64, w0: u32, pad: u32), align 16
+				// 1. 64-bit same-reg roundtrip -> drop redundant load
+				t0 := a0
+				mem64[stack + frame.s0] = t0
+				t0 = mem64[stack + frame.s0]
+				// 2. 64-bit diff-reg roundtrip -> forward via mov (preserve stack slot)
+				mem64[stack + frame.s1] = t0
+				t1 = mem64[stack + frame.s1]
+				// 3. 32-bit same-reg roundtrip with dirty upper 32 bits -> MUST zero-extend upper 32 bits!
+				// a1 = 0x12345678_AABBCCDD -> after store32 + load32, a1 MUST be 0x00000000_AABBCCDD!
+				mem32[stack + frame.w0] = a1:32
+				a1:32 = mem32[stack + frame.w0]
+				// Combine: t0 + t1 + a1 + later reload of s0 (proving store stayed live!) + s1
+				r0 := t0
+				r0 += t1
+				r0 += a1
+				t0 = mem64[stack + frame.s0]
+				r0 += t0
+				t1 = mem64[stack + frame.s1]
+				r0 += t1
+			end
+			ret
+		end
+
+	align 4
+	slf_label_barrier:
+		do
+			let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+			frame locals(s0: u64, s1: u64), align 16
+				// Label-separated store/load MUST NOT fold across label!
+				mem64[stack + frame.s0] = a0
+				.mid:
+				t0 = mem64[stack + frame.s0]
+				r0 := t0
+			end
+			ret
+		end
+
+	align 4
+	_start:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+			movi @a0, 0x100
+			movi @a1, 0x12345678AABBCCDD
+			invoke slf_check
+			// Expected: 4 * 0x100 + 0x00000000AABBCCDD = 0x00000000AABBDD0D -> wait: 0x400 + 0xAABBCCDD = 0xAABB D0DD
+			movi @t0, 0x00000000AABBD0DD
+			if r0 ~= t0 then
+				a0 = 1
+				invoke proc.exit
+			end
+			movi @a0, 42
+			invoke slf_label_barrier
+			if r0 ~= 42 then
+				a0 = 2
+				invoke proc.exit
+			end
+			a0 = 0
+			invoke proc.exit
+		end
+end
+emit text
+emit proc.text
+align 4096
+text_end:
+EOF
+"$SAP" build --target sysv_x64 --opt safe --list "$TMP/slf_246_x64.lst" "$TMP/slf_246.asm" -o "$TMP/slf_246_x64.bin"
+"$SAP" build --target aapcs64  --opt safe --list "$TMP/slf_246_a64.lst" "$TMP/slf_246.asm" -o "$TMP/slf_246_a64.bin"
+chmod +x "$TMP/slf_246_x64.bin" "$TMP/slf_246_a64.bin"
+if "$TMP/slf_246_x64.bin"; then
+	ok "issue #246: x86-64 --opt safe Rule S-SLF runtime semantics (incl. 32-bit zero-ext & live stack)"
+else
+	bad "issue #246: x86-64 --opt safe Rule S-SLF runtime check failed!"
+fi
+if [ -n "$QEMU_A64" ]; then
+	if "$QEMU_A64" "$TMP/slf_246_a64.bin"; then
+		ok "issue #246: AArch64 --opt safe Rule A-SLF runtime semantics (incl. 32-bit zero-ext & live stack)"
+	else
+		bad "issue #246: AArch64 --opt safe Rule A-SLF runtime check failed!"
+	fi
+fi
+# Verify adjacent store+reload of [sp+0] / [rsp+0] inside slf_check was eliminated (leaving only the later reload!)
+if [ "$(awk '/slf_check:/,/slf_label_barrier:/' "$TMP/slf_246_a64.lst" | grep -cE 'ldr\s+x[0-9]+,\s*\[sp\]')" -eq 1 ]; then
+	ok "issue #246: AArch64 Rule A-SLF dropped adjacent str x, [sp]; ldr x, [sp] roundtrip"
+else
+	bad "issue #246: AArch64 Rule A-SLF did not drop adjacent str/ldr [sp] roundtrip!"
+fi
+if [ "$(awk '/slf_check:/,/slf_label_barrier:/' "$TMP/slf_246_x64.lst" | grep -cE 'mov\s+r[0-9a-z]+,\s*qword \[rsp\]')" -eq 1 ] \
+   || [ "$(awk '/slf_check:/,/slf_label_barrier:/' "$TMP/slf_246_x64.lst" | grep -cE 'mov\s+r[0-9a-z]+,\s*qword \[rsp\]')" -eq 0 ]; then
+	ok "issue #246: x86-64 Rule S-SLF dropped adjacent mov [rsp], r; mov r, [rsp] roundtrip"
+else
+	bad "issue #246: x86-64 Rule S-SLF did not drop adjacent mov [rsp]/mov r,[rsp] roundtrip!"
+fi
+# Verify label-separated load in slf_label_barrier was preserved
+if awk '/slf_label_barrier:/,/_start:/' "$TMP/slf_246_a64.lst" | grep -qE 'ldr\s+x[0-9]+,\s*\[sp\]'; then
+	ok "issue #246: AArch64 Rule A-SLF preserves label-separated str/ldr across .mid:"
+else
+	bad "issue #246: AArch64 Rule A-SLF illegally folded across label .mid:!"
 fi
 
 echo "=== Summary: $pass passed, $fail failed ==="
