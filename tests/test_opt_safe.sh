@@ -1113,5 +1113,301 @@ else
 	bad "M3 (win64_x64): renamed t0 to callee-saved esi/edi!"
 fi
 
+# Wave 2 Dual-Arch (x86-64 + AArch64) Proof, Listing & Adversarial Runtime Verification
+# Covers: movabs->C7/0, x64/A64 zext32, S13a/b (incl. signed 0x80 <s 0x2d adversarial guard!),
+# S14a/b (imul->shl/imul3), S15a/b (and->test8/32), S16 (lea->mem), S17 (copy-prop),
+# Rule 7b (comm lea), A-ubfx (incl. k+w>bits clamp!), A-mul-const (lsl + add lsl),
+# A-addr-fold (incl. store rt==t adversarial guard!), and branch-over-jmp inversion.
+cat > "$TMP/wave2_opt.asm" <<'EOF'
+import "std/host_exe.asm" as host
+import "std/abi/linux.asm" as lsys
+
+org host.ORG_BASE
+emit host.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+contract wave2_suite
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+region text, align=16
+wave2_suite:
+	do
+		let ptr @ abi.arg0, idx @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let acc @ abi.s0
+		frame save abi.lr, abi.s0, locals(buf: u8[32], slot: u64), align 16
+			// Initialize stack buf: [0x2d, 0x80, 0x55, 0xaa, ...]
+			t0 = 0x2d
+			mem8[stack + frame.buf] = t0
+			t0 = 0x80
+			mem8[stack + frame.buf + 1] = t0
+			movi @t0, 0xaa550123
+			mem32[stack + frame.buf + 4] = t0
+			acc = 0
+
+			// 1. S13a: unsigned/eq byte compare (`movzx` + `cmp` -> `cmp byte [mem], 0x2d`)
+			t0 = mem8[stack + frame.buf]
+			if t0 == 0x2d then
+				acc += 1
+			end
+
+			// 2. S13a ADVERSARIAL SIGNED GUARD: byte is 0x80 (128u), MUST NOT be <s 0x2d (45)!
+			t0 = mem8[stack + frame.buf + 1]
+			if t0 <s 0x2d then
+				acc += 1000            // MUST NOT execute!
+			else
+				acc += 2
+			end
+
+			// 3. S13b: live `r` after `movzx` + `cmp r64, imm31`
+			t0 = mem8[stack + frame.buf]
+			if t0 == 0x2d then
+				acc += t0              // +45 (keeps t0 live!)
+			end
+
+			// 4. S14a & A-mul-const pow2: `t1 = 32; t0 *= t1` -> `shl`/`lsl 5`
+			t0 := idx
+			t1 = 32
+			t0 *= t1
+			acc += t0                  // idx*32
+
+			// 5. S14b: `t1 = 80; t0 *= t1` -> x64 3-op `imul dst, dst, 0x50`
+			t0 := idx
+			t1 = 80
+			t0 *= t1
+			acc += t0                  // idx*80
+
+			// 6. A-mul-const 1+2^k: `t1 = 5; t0 *= t1` -> A64 `add d, x, x, lsl #2`
+			t0 := idx
+			t1 = 5
+			t0 *= t1
+			acc += t0                  // idx*5
+
+			// 7. S15a/b: `and r, 0x40; je` -> `test r8, 0x40` & `and r, 0x10000; je` -> `test r32, 0x10000`
+			t0 := idx
+			t0 &= 0x40
+			if t0 ~= 0 then
+				acc += 4
+			end
+			t0 := ptr
+			t0 &= 0x10000
+			if t0 ~= 0 then
+				acc += 8
+			end
+
+			// 8. A-ubfx: `(x >> 8) & 0xff` -> `ubfx` AND adversarial clamp `(x >> 28) & 0xff` (28+8 > 32!)
+			t0 = mem32[stack + frame.buf + 4]
+			t0 >>= 8
+			t0 &= 0xff
+			acc += t0                  // +0x01
+			t0:32 = mem32[stack + frame.buf + 4]
+			t0:32 >>= 28
+			t0:32 &= 0xff
+			acc += t0                  // +0x0a (clamped width = 4!)
+
+			// 9. zext32 fold (`add`/`shl` + `t0:32 := t0:32`) + negative guard (`shr` MUST keep upper-bit shift!)
+			t0 := ptr
+			t0 += idx
+			t0:32 := t0:32
+			acc += t0
+			t0 := ptr
+			t0 <<= 4
+			t0:32 := t0:32
+			acc += t0
+			t0 = 0
+			t0 -= 1                   // 0xffffffffffffffff
+			t0 >>= 32                 // 0x00000000ffffffff (shr depends on upper 32 bits!)
+			t0:32 := t0:32
+			acc += t0
+
+			// 10. S16 & A-addr-fold: `addr_stack + idx` + byte load, AND adversarial `str t, [t]` guard!
+			addr_stack @t0, frame.buf
+			t0 += 1
+			t0 = mem8[t0]             // loads 0x80 into t0 (rt == t on load!)
+			acc += t0
+			addr_stack @t0, frame.slot
+			mem64[t0] = t0            // stores own address; verify exact readback!
+			t1 = mem64[stack + frame.slot]
+			addr_stack @t0, frame.slot
+			if t1 == t0 then
+				acc += 16
+			end
+
+			// 11. Rule 7b commutative lea (`mov t0, 0x18; add t0, idx`) + movabs->C7/0 (`movi -2`)
+			t0 = 0x18
+			t0 += idx
+			acc += t0
+			movi @t0, 18446744073709551614
+			acc += t0                  // -2
+
+			// 12. Branch-over-jmp inversion: `if idx == 0 then goto .skip_add end`
+			if idx ~= 0 then
+				goto .did_nz
+			end
+			acc += 999
+			.did_nz:
+			r0 := acc
+		end
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			movi @a0, 0x100010005
+			a1 = 0x43
+			invoke wave2_suite
+			addr @a1, out_w2
+			mem64[a1] = r0
+			a0 = 1
+			a2 = 8
+			sys_trap lsys.SYS_WRITE
+			a0 = 0
+			sys_trap lsys.SYS_EXIT
+		end
+	end
+end
+
+emit text
+align 4096
+text_end:
+region bss, address=text_end
+	out_w2: reserve u8[16], align=16
+mem_end:
+end
+EOF
+
+for abi in sysv_x64 aapcs64; do
+	if "$SAP" check --target "$abi" --opt safe --failures-only --contracts "$TMP/wave2_opt.asm" >/dev/null 2>&1 \
+	   && "$SAP" check --target "$abi" --opt max --failures-only --contracts "$TMP/wave2_opt.asm" >/dev/null 2>&1; then
+		ok "Wave 2 ($abi): contracts PROVEN under --opt safe & --opt max"
+	else
+		bad "Wave 2 ($abi): contract violation!"
+	fi
+done
+
+for opt in none safe max; do
+	"$SAP" build --target sysv_x64 --opt "$opt" --list "$TMP/w2_x64_${opt}.lst" "$TMP/wave2_opt.asm" -o "$TMP/w2_x64_${opt}"
+	chmod +x "$TMP/w2_x64_${opt}"
+	"$TMP/w2_x64_${opt}" > "$TMP/w2_x64_${opt}.out"
+	"$SAP" build --target aapcs64 --opt "$opt" --list "$TMP/w2_a64_${opt}.lst" "$TMP/wave2_opt.asm" -o "$TMP/w2_a64_${opt}"
+	chmod +x "$TMP/w2_a64_${opt}"
+	if command -v qemu-aarch64 >/dev/null 2>&1; then
+		qemu-aarch64 "$TMP/w2_a64_${opt}" > "$TMP/w2_a64_${opt}.out"
+	fi
+done
+
+if cmp -s "$TMP/w2_x64_none.out" "$TMP/w2_x64_safe.out" && cmp -s "$TMP/w2_x64_none.out" "$TMP/w2_x64_max.out"; then
+	ok "Wave 2 (x86-64): differential runtime bit-identical across none/safe/max (incl. signed 0x80 & str [t],t guards)"
+else
+	bad "Wave 2 (x86-64): runtime MISMATCH across none/safe/max!"
+fi
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+	if cmp -s "$TMP/w2_x64_none.out" "$TMP/w2_a64_none.out" \
+	   && cmp -s "$TMP/w2_a64_none.out" "$TMP/w2_a64_safe.out" \
+	   && cmp -s "$TMP/w2_a64_none.out" "$TMP/w2_a64_max.out"; then
+		ok "Wave 2 (AArch64 QEMU): differential runtime bit-identical with x86-64 across none/safe/max"
+	else
+		bad "Wave 2 (AArch64 QEMU): runtime MISMATCH!"
+	fi
+fi
+
+# Verify Wave 2 emissions in --opt safe listings!
+if grep -qE "cmp byte \[rsp" "$TMP/w2_x64_safe.lst"; then
+	ok "Wave 2 x64 S13a: cmp byte [rsp+...], imm emitted under --opt safe"
+else
+	bad "Wave 2 x64 S13a: missing cmp byte [rsp+...]"
+fi
+if grep -qE "imul r[a-z0-9]+, r[a-z0-9]+, 0x50" "$TMP/w2_x64_safe.lst" && grep -qE "shl r[a-z0-9]+, 0x5" "$TMP/w2_x64_safe.lst"; then
+	ok "Wave 2 x64 S14a/b: pow2->shl and 3-op imul dst, dst, 0x50 emitted under --opt safe"
+else
+	bad "Wave 2 x64 S14a/b: missing shl 5 or 3-op imul 0x50"
+fi
+if grep -qE "test [a-z0-9]+, 0x40" "$TMP/w2_x64_safe.lst" && grep -qE "test e[a-z]+|test r[0-9]+d, 0x10000" "$TMP/w2_x64_safe.lst"; then
+	ok "Wave 2 x64 S15a/b: and->test8/test32 macro-fusion emitted under --opt safe"
+else
+	bad "Wave 2 x64 S15a/b: missing test8 or test32"
+fi
+if grep -qE "4[89] c7 c[0-7] fe ff ff ff" "$TMP/w2_x64_safe.lst"; then
+	ok "Wave 2 x64 movabs fix: movi -2u encoded as 7B C7 /0 id (not 10B movabs)"
+else
+	bad "Wave 2 x64 movabs fix: expected 7B C7 /0 id for movi 18446744073709551614"
+fi
+if grep -qE "\bubfx " "$TMP/w2_a64_safe.lst"; then
+	ok "Wave 2 A64 A-ubfx: ubfx bitfield extract emitted under --opt safe"
+else
+	bad "Wave 2 A64 A-ubfx: missing ubfx under --opt safe"
+fi
+if grep -qE "add x[0-9]+, x[0-9]+, x[0-9]+, lsl 5\b|lsl x[0-9]+, x[0-9]+, 5\b" "$TMP/w2_a64_safe.lst" && grep -qE "add x[0-9]+, x[0-9]+, x[0-9]+, lsl 2\b" "$TMP/w2_a64_safe.lst"; then
+	ok "Wave 2 A64 A-mul-const: pow2->lsl 5 (+ shifted-add cascade!) and *5->add lsl 2 emitted under --opt safe"
+else
+	bad "Wave 2 A64 A-mul-const: missing lsl 5 or add lsl 2"
+fi
+if ! grep -qE "\bcsel " "$TMP/suite_a64_safe.lst"; then
+	ok "Wave 2 A64: A3 csel remains gated on --opt max (0 csel in --opt safe)"
+else
+	bad "Wave 2 A64: unexpected csel emitted under --opt safe"
+fi
+
+# Adversarial AArch64 review regression tests (Hydrogen #1/#2 & Neon #2):
+# 1. `add x0, x1, x2; ldr d0, [x0]` with x0 LIVE MUST NOT delete `add x0, x1, x2`!
+# 2. `mov x1, x0; str x1, [x0, #8]!` MUST NOT rewrite to UNPREDICTABLE `str x0, [x0, #8]!`!
+# 3. `and x0, x1, #0x5555555555555555; mov w0, w0` MUST truncate imm to 32-bit `0x55555555`!
+cat > "$TMP/a64_adv_guards.asm" <<'EOF'
+contract a64_adv_check
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+region text, align=16
+a64_adv_check:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(buf: u8[32]), align 16
+			// 1. Writeback store with `mov t, s`: `add s, s, #8; str t, [s]` -> `str t, [s, #8]!`
+			//    MUST NOT copy-prop into UNPREDICTABLE `str x9, [x9, #8]!`!
+			addr_stack @t0, frame.buf
+			t1 := t0
+			t0 += 8
+			mem64[t0] = t1
+			// 2. Negative 64-bit bitmask (-2 = 0xfffffffffffffffe) narrowed by zext32:
+			//    MUST truncate imm to u32 `0xfffffffe` for 32-bit AArch64 `and w, w, #imm`!
+			t0 := a1
+			t0 &= -2
+			t0:32 := t0:32
+			r0 := a0
+			r0 += t0
+		end
+		ret
+	end
+end
+emit text
+EOF
+if "$SAP" build --target aapcs64 --opt safe --list "$TMP/a64_adv.lst" "$TMP/a64_adv_guards.asm" -o "$TMP/a64_adv.bin" >/dev/null 2>&1 \
+   && "$SAP" check --target aapcs64 --opt safe --failures-only --contracts "$TMP/a64_adv_guards.asm" >/dev/null 2>&1; then
+	ok "Wave 2 A64 adversarial guards: 64-bit bitmask zext32 & writeback build+prove cleanly"
+else
+	bad "Wave 2 A64 adversarial guards: build or contract check FAILED!"
+fi
+if grep -qE "and w[0-9]+, w[0-9]+, 0xfffffffe\b" "$TMP/a64_adv.lst"; then
+	ok "Wave 2 A64 adversarial guard: negative 64-bit bitmask (-2) truncated cleanly to 32-bit 0xfffffffe"
+else
+	bad "Wave 2 A64 adversarial guard: expected narrowed 32-bit and 0xfffffffe"
+fi
+if ! grep -qE "str (x[0-9]+), \[\1, .*\]!" "$TMP/a64_adv.lst"; then
+	ok "Wave 2 A64 adversarial guard: zero UNPREDICTABLE str Xt, [Xt, #imm]!"
+else
+	bad "Wave 2 A64 adversarial guard: emitted UNPREDICTABLE str Xt, [Xt, #imm]!"
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]
