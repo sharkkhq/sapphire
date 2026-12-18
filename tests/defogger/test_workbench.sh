@@ -110,6 +110,71 @@ pair_x64, sc_x64 = os.path.join(TMP, "pair_x64"), os.path.join(TMP, "pair_x64.de
 subprocess.run([SAP, "build", "--target", "aapcs64", "-g", sc_a64, pair_asm, "-o", pair_a64], check=True)
 subprocess.run([SAP, "build", "--target", "sysv_x64", "-g", sc_x64, pair_asm, "-o", pair_x64], check=True)
 
+# ---- B2. Regression #216: sidecar local sub-labels (.L*, .ret) are not function boundaries ----
+labels_asm = os.path.join(TMP, "labels.asm")
+open(labels_asm, "w").write("""import "std/host_exe.asm" as exe
+org exe.ORG_BASE
+emit exe.header(entry=exe._start, text_end=_text_end, data_start=_data_start, data_end=_data_end, mem_end=_mem_end)
+emit exe.start_main(entry_fn=good_ret)
+good_ret:
+\tdo
+\t\tlet a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, sv @ abi.s0
+\t\tframe save abi.lr, abi.s0, align 16
+\t\t\tif a0 == 0 then
+\t\t\t\tr0 = a1
+\t\t\t\tgoto .ret
+\t\t\tend
+\t\t\tsv = a0
+\t\t\tsv += a1
+\t\t\tr0 = sv
+\t\t.ret:
+\t\tend
+\t\tret
+\tend
+good_L:
+\tdo
+\t\tlet a0 @ abi.arg0, r0 @ abi.ret0, sv @ abi.s1
+\t\tframe save abi.lr, abi.s1, align 16
+\t\t\tsv = a0
+\t\t\tsv += 7
+\t\t\tr0 = sv
+\t\t.Lepilogue:
+\t\tend
+\t\tret
+\tend
+_text_end:
+align exe.PAGE_SIZE
+_data_start:
+\tqword 0
+_data_end:
+_mem_end:
+emit exe.footer
+""")
+for abi, tag in (("sysv_x64", "x64"), ("aapcs64", "a64")):
+    l_bin = os.path.join(TMP, f"labels_{tag}")
+    l_sc = l_bin + ".defogger"
+    subprocess.run([SAP, "build", "--target", abi, "-g", l_sc, labels_asm, "-o", l_bin], check=True)
+    syms = json.loads(subprocess.check_output([WB, "inspect", l_bin, "symbols", "-g", l_sc], text=True))
+    by_name = {}
+    for s in syms["symbols"]:
+        by_name.setdefault(s["name"], s)
+    assert by_name["good_ret"]["kind"] == 1 and by_name["good_L"]["kind"] == 1, by_name
+    for local in (".ret", ".Lepilogue", ".L84", ".entry_ptr"):
+        if local in by_name:
+            assert by_name[local]["kind"] != 1, (tag, local, by_name[local])
+    # Local sub-labels remain intact for disassembly/VA resolution
+    ret_va = by_name[".ret"]["va"]
+    dis = json.loads(subprocess.check_output([WB, "disas", l_bin, ".ret", "-g", l_sc], text=True))
+    assert dis["va"] == ret_va and len(dis["instructions"]) >= 1, dis
+    fns = json.loads(subprocess.check_output([WB, "funcs", l_bin, "-g", l_sc], text=True))
+    fnames = {f["name"] for f in fns["functions"]}
+    assert fnames == {"_start", "good_ret", "good_L"}, (tag, fnames)
+    # Doctor must not seed sub-labels as functions => 0 false-positive ABI clobber findings
+    doc_l = json.loads(subprocess.check_output([WB, "doctor", l_bin, "-g", l_sc], text=True))
+    clob = [f for f in doc_l["findings"] if f["rule"] == "abi-callee-saved-clobber"]
+    assert clob == [], (tag, doc_l)
+print("  PASS: sidecar local sub-labels (.L*, .ret) preserved for disas/VA lookup but not seeded as SYM_FUNC (0 false ABI clobber findings on x64+a64)")
+
 # Raw AArch64 ABI callee-saved clobber fixture: bad_clob writes x19 without saving it, then ret!
 bad_abi = os.path.join(TMP, "bad_abi_a64.bin")
 # add x19, x0, x1 (0x8b010013); mov x0, x19 (0xaa1303e0); ret (0xd65f03c0)

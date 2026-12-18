@@ -28,6 +28,7 @@ export const SYM_OBJECT:  u32 = 2
 export const SYM_EXPORT:  u32 = 3
 export const SYM_IMPORT:  u32 = 4
 export const SYM_CONTRACT: u32 = 5
+export const SYM_LABEL:   u32 = 6 // code/data sub-label (non-function boundary)
 
 export struct ImgSection
 	va:       u64
@@ -702,8 +703,35 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 			local sym_sz: u64 = wb.rd_u64(sraw, so + 8)
 			local name_id: u64 = wb.rd_u32(sraw, so + 16) as u64
 			if sym_va ~= 0 and name_id < str_sz then
+				local raw_kind: u8 = sraw[so + 44]              // 0x2C: Sapphire SymKind
+				local raw_flags: u8 = sraw[so + 45]             // 0x2D: obj_meta & 0x3F (bits 4..5 = sym_type)
+				local parent_id: u64 = wb.rd_u32(sraw, so + 48) as u64
+				local is_local_name: bool = sraw[str_off + name_id] == 46 as u8
+				local sym_type: u32 = ((raw_flags as u32) >> 4) & 3
+				local skind: u32 = SYM_LABEL
+				if raw_kind == 4 then                                      // EXTERN
+					skind = SYM_IMPORT
+				elseif raw_kind == 2 or sym_type == 1 then                 // CONST / explicit OBJECT
+					skind = SYM_OBJECT
+				elseif raw_kind == 1 or raw_kind == 3 or is_local_name or parent_id ~= 0xffffffff then
+					skind = SYM_LABEL                                      // LOCAL_LABEL / PRIVATE_LABEL / .L* sub-label
+				elseif sym_type == 2 then                                  // explicit FUNC export
+					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
+						skind = SYM_FUNC
+					else
+						skind = SYM_OBJECT
+					end
+				elseif raw_kind == 0 then                                  // plain global LABEL
+					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
+						skind = SYM_FUNC
+					else
+						skind = SYM_OBJECT                                 // data/rodata/bss label
+					end
+				else
+					skind = SYM_LABEL                                      // ALIAS/unknown: preserve, never a boundary
+				end
 				local noff: u32 = img_pool_add_cstr(img, &sraw[str_off + name_id])
-				img_add_symbol(img, sym_va, sym_sz, noff, SYM_FUNC)
+				img_add_symbol(img, sym_va, sym_sz, noff, skind)
 			end
 			i = i + 1
 		end
