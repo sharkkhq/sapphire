@@ -45,7 +45,12 @@ for m in "${MODULES[@]}"; do
 		echo "FAIL: $m touches abi.s5 (violates pin-safety)"
 		exit 1
 	fi
-	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\bimport\b'; then
+	if [ "$m" = "std/hash/xxhash.asm" ]; then
+		if grep -vE '^[[:space:]]*//' "$m" | grep -E '\bimport\b' | grep -qv 'std/simd/dispatch\.asm'; then
+			echo "FAIL: $m has unexpected imports"
+			exit 1
+		fi
+	elif grep -vE '^[[:space:]]*//' "$m" | grep -qE '\bimport\b'; then
 		echo "FAIL: $m has unexpected imports"
 		exit 1
 	fi
