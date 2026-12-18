@@ -173,6 +173,10 @@ align 4
 include once "fix.asm"
 align 4
 include once "serve.asm"
+align 4
+include once "verify_expr.asm"
+align 4
+include once "verify_isa.asm"
 end
 
 region bss, write, nobits, align=16

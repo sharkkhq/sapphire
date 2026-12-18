@@ -4088,6 +4088,10 @@ align 4
 include once "advise_fmt.asm"
 align 4
 include once "advise_lint.asm"
+align 4
+include once "verify_expr.asm"
+align 4
+include once "verify_isa.asm"
 
 align 8
 if_abi darwin_a64
