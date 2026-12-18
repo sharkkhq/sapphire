@@ -465,6 +465,20 @@ if_arch x86_64
 		stack_max 0
 		stack_net 0
 	end
+	contract find_string_first
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 700
+		stack_net 0
+	end
+	contract find_imm_first
+		inputs    rdi
+		outputs   rax
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 region text
@@ -1187,7 +1201,7 @@ if_arch x86_64
 		end
 		ret
 
-	// _scan_func_end(mod=rdi, start=rsi, max_end=rdx) -> rax=end after first ret or max_end
+		// _scan_func_end(mod=rdi, start=rsi, max_end=rdx) -> rax=end after first ret or max_end
 	_scan_func_end:
 		frame save rbx, r12, r13, r14, r15, locals(scratch: u8[256]), align 16
 			mov rbx, rdi
@@ -3323,6 +3337,130 @@ if_arch x86_64
 		ret
 	.none:
 		xor eax, eax
+		ret
+
+		// find_string_first(text_ptr=rdi, len=rsi) -> rax=first matching string VA or 0
+	find_string_first:
+		frame save rbx, r12, r13, r14, align 16
+			mov r12, rdi
+			mov r13, rsi
+			call str_count
+			mov rbx, rax            // old count
+			xor edi, edi            // all modules
+			mov esi, 4
+			mov rdx, r12
+			mov rcx, r13
+			call scan_strings
+			call str_count
+			cmp rax, rbx
+			jbe .none
+			mov rdi, rbx
+			call str_ptr
+			test rax, rax
+			jz .none
+			mov rax, qword [rax + StrRec.va]
+			jmp .out
+		.none:
+			xor eax, eax
+		.out:
+		end
+		ret
+
+		// find_imm_first(val=rdi) -> rax=first matching raw immediate/data VA or 0
+	find_imm_first:
+		frame save rbx, r12, r13, r14, r15, locals(sec: u8[160]), align 16
+			// [rsp+64]=mod_idx, [rsp+72]=mod_count, [rsp+80]=sec_idx, [rsp+88]=sec_count, [rsp+96]=raw_len, [rsp+104]=scan_idx
+			mov r12, rdi            // value
+			mov r13d, 4
+			mov rax, r12
+			shr rax, 32
+			test rax, rax
+			jz .sz_ok
+			mov r13d, 8
+		.sz_ok:
+			mov qword [rsp + 64], 0
+			call offl.module_num
+			mov qword [rsp + 72], rax
+		.mod_lp:
+			mov rax, qword [rsp + 64]
+			cmp rax, qword [rsp + 72]
+			jae .none
+			mov rdi, rax
+			call offl.module_at
+			test rax, rax
+			jz .none
+			mov r14, rax            // mod
+			mov rdi, r14
+			call offl.section_count
+			mov qword [rsp + 88], rax
+			mov qword [rsp + 80], 0
+		.sec_lp:
+			mov rax, qword [rsp + 80]
+			cmp rax, qword [rsp + 88]
+			jae .mod_nx
+			mov rdi, r14
+			mov rsi, rax
+			lea rdx, [rsp + 0]
+			call offl.section_at
+			test eax, eax
+			jz .sec_nx
+			mov rax, qword [rsp + 0 + offl.OfflineSec.flags]
+			test rax, offl.OFLAG_READ
+			jz .sec_nx
+			mov rax, qword [rsp + 0 + offl.OfflineSec.raw_len]
+			mov rcx, qword [r14 + pe.ModuleEntry.image_size]
+			mov rdx, qword [rsp + 0 + offl.OfflineSec.raw_off]
+			cmp rdx, rcx
+			jae .sec_nx
+			sub rcx, rdx
+			cmp rax, rcx
+			jbe .len_ok
+			mov rax, rcx
+		.len_ok:
+			mov qword [rsp + 96], rax
+			cmp rax, r13
+			jb .sec_nx
+			mov r15, qword [r14 + pe.ModuleEntry.image_file]
+			add r15, rdx            // raw base ptr
+			mov rax, qword [rsp + 0 + offl.OfflineSec.va]
+			mov qword [rsp + 112], rax
+			mov qword [rsp + 104], 0
+		.scan_lp:
+			mov rax, qword [rsp + 104]
+			lea rcx, [rax + r13]
+			cmp rcx, qword [rsp + 96]
+			ja .sec_nx
+			// compare value little-endian
+			mov r8, qword [rsp + 104]
+			lea r9, [r15 + r8]
+			cmp r13d, 4
+			jne .cmp8
+			mov eax, dword [r9]
+			mov ecx, r12d
+			cmp eax, ecx
+			je .found
+			jmp .scan_nx
+		.cmp8:
+			mov rax, qword [r9]
+			cmp rax, r12
+			je .found
+		.scan_nx:
+			inc qword [rsp + 104]
+			jmp .scan_lp
+		.found:
+			mov rax, qword [rsp + 112]
+			add rax, qword [rsp + 104]
+			jmp .out
+		.sec_nx:
+			inc qword [rsp + 80]
+			jmp .sec_lp
+		.mod_nx:
+			inc qword [rsp + 64]
+			jmp .mod_lp
+		.none:
+			xor eax, eax
+		.out:
+		end
 		ret
 end
 end

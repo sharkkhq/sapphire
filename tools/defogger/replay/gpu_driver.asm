@@ -132,6 +132,7 @@ align 4096
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit crc.bss
 crc_bss_end:
 region bss, address=crc_bss_end

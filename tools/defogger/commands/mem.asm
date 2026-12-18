@@ -152,6 +152,26 @@ s_dump_warn:   byte "warning: partial dump: ", 0
 s_dump_slash:  byte "/", 0
 s_dump_rem:    byte " bytes (unmapped/inaccessible at ", 0
 s_dump_open:   byte "error: failed to open dump file\n", 0
+s_dis_cmt:     byte "  ; ", 0
+s_j_disas:      byte "{\"va\":\"", 0
+s_j_disas2:     byte "\",\"instructions\":[", 0
+s_j_i_va:       byte "{\"va\":\"", 0
+s_j_i_len:      byte "\",\"len\":", 0
+s_j_i_bytes:    byte ",\"bytes\":\"", 0
+s_j_i_text:     byte "\",\"text\":", 0
+s_j_i_target:   byte ",\"target\":\"", 0
+s_j_i_cmt:      byte ",\"comment\":", 0
+s_h_disas_tsv:  byte "va\tbytes\tinsn\ttarget\n", 0
+s_tab:          byte 9, 0
+s_comma1:       byte 44, 0
+s_quote:        byte 34, 0
+s_rbrace:       byte 125, 0
+s_j_end_arr:    byte "]}\n", 0
+s_j_x:          byte "{\"addr\":\"", 0
+s_j_x2:         byte "\",\"elem_size\":", 0
+s_j_x_bytes:    byte ",\"bytes_read\":", 0
+s_j_x_values:   byte ",\"values\":[", 0
+s_h_x_tsv:      byte "addr\telem_size\tvalues\n", 0
 end
 
 region text, align=16
@@ -426,7 +446,10 @@ cmd_x:
 	.x_rd_ok:
 		mov qword [rsp + 24], rax       // bytes read
 		mov qword [rsp + 32], rdx       // fault
-
+		cmp dword [st.g_out_fmt], 1
+		je .x_fmt_json
+		cmp dword [st.g_out_fmt], 2
+		je .x_fmt_tsv
 		mov rdi, qword [rsp + 16]
 		call io.write_hex64
 		lea rdi, [cmn.s_colon]
@@ -470,6 +493,116 @@ cmd_x:
 		jmp .x_lp
 	.x_end:
 		call io.write_nl
+		jmp .x_partial_chk
+	.x_fmt_json:
+		lea rdi, [s_j_x]
+		call io.write_cstr
+		mov rdi, qword [rsp + 16]
+		call io.write_hex64
+		lea rdi, [s_j_x2]
+		call io.write_cstr
+		mov rdi, qword [rsp + 8]
+		call io.write_dec64
+		lea rdi, [s_j_x_bytes]
+		call io.write_cstr
+		mov rdi, qword [rsp + 24]
+		call io.write_dec64
+		lea rdi, [s_j_x_values]
+		call io.write_cstr
+		mov r12, qword [rsp + 8]
+		xor r14d, r14d
+		mov r15, qword [rsp + 24]
+		xor ebx, ebx
+	.xj_lp:
+		lea rax, [r14 + r12]
+		cmp rax, r15
+		ja .xj_done
+		test rbx, rbx
+		jz .xj_nc
+		lea rdi, [s_comma1]
+		call io.write_cstr
+	.xj_nc:
+		inc rbx
+		lea rcx, [st.g_mem_buf]
+		add rcx, r14
+		cmp r12, 8
+		je .xj_8
+		cmp r12, 4
+		je .xj_4
+		cmp r12, 2
+		je .xj_2
+		movzx rdi, byte [rcx]
+		jmp .xj_val
+	.xj_2:
+		movzx rdi, word [rcx]
+		jmp .xj_val
+	.xj_4:
+		mov edi, dword [rcx]
+		jmp .xj_val
+	.xj_8:
+		mov rdi, qword [rcx]
+	.xj_val:
+		call cmn.json_hex_val
+		add r14, r12
+		jmp .xj_lp
+	.xj_done:
+		lea rdi, [s_j_end_arr]
+		call io.write_cstr
+		jmp .ok
+	.x_fmt_tsv:
+		lea rdi, [s_h_x_tsv]
+		call io.write_cstr
+		mov rdi, qword [rsp + 16]
+		call io.write_hex64
+		lea rdi, [s_tab]
+		call io.write_cstr
+		mov rdi, qword [rsp + 8]
+		call io.write_dec64
+		lea rdi, [s_tab]
+		call io.write_cstr
+		mov r12, qword [rsp + 8]
+		xor r14d, r14d
+		mov r15, qword [rsp + 24]
+		xor ebx, ebx
+	.xt_lp:
+		lea rax, [r14 + r12]
+		cmp rax, r15
+		ja .xt_done
+		test rbx, rbx
+		jz .xt_nc
+		lea rdi, [s_comma1]
+		call io.write_cstr
+	.xt_nc:
+		inc rbx
+		lea rcx, [st.g_mem_buf]
+		add rcx, r14
+		cmp r12, 8
+		je .xt_8
+		cmp r12, 4
+		je .xt_4
+		cmp r12, 2
+		je .xt_2
+		movzx edi, byte [rcx]
+		call io.write_hex8
+		jmp .xt_nx
+	.xt_2:
+		movzx edi, word [rcx]
+		call io.write_hex32
+		jmp .xt_nx
+	.xt_4:
+		mov edi, dword [rcx]
+		call io.write_hex32
+		jmp .xt_nx
+	.xt_8:
+		mov rdi, qword [rcx]
+		call io.write_hex64
+	.xt_nx:
+		add r14, r12
+		jmp .xt_lp
+	.xt_done:
+		call io.write_nl
+		jmp .ok
+	.x_partial_chk:
 		mov rax, qword [rsp + 0]
 		imul rax, qword [rsp + 8]
 		cmp qword [rsp + 24], rax
@@ -638,18 +771,36 @@ cmd_disas:
 	.have_addr:
 		mov r14, qword [rsp + 80]       // cur_addr
 		mov r15, qword [rsp + 88]       // remaining count
+		mov qword [rsp + 128], 0        // JSON instruction counter
+		cmp dword [st.g_out_fmt], 1
+		jne .d_chk_tsv_open
+		lea rdi, [s_j_disas]
+		call io.write_cstr
+		mov rdi, qword [rsp + 80]
+		call io.write_hex64
+		lea rdi, [s_j_disas2]
+		call io.write_cstr
+		jmp .d_lp
+	.d_chk_tsv_open:
+		cmp dword [st.g_out_fmt], 2
+		jne .d_lp
+		lea rdi, [s_h_disas_tsv]
+		call io.write_cstr
 
 	.d_lp:
 		test r15, r15
-		jz .ok
+		jz .d_finish
+		cmp dword [st.g_out_fmt], 0
+		jne .d_no_symhdr
 		mov rdi, r14
 		call cmn.print_sym_if_exact
+	.d_no_symhdr:
 		mov rdi, r14
 		lea rsi, [rsp + 64]
 		mov edx, 16
 		call cmn.read_va
 		test rax, rax
-		jle .ok
+		jle .d_finish
 	.d_read_ok:
 		mov qword [rsp + 104], rax
 		mov ebx, dword [rsp + ct.TargetDesc.arch]
@@ -681,8 +832,11 @@ cmd_disas:
 		call dec.decode_insn_isa
 		mov rbx, rdx                    // insn_len
 		mov qword [rsp + 96], rcx       // branch_target
-		push rax                        // formatted_len
-
+		mov qword [rsp + 136], rax      // formatted_len
+		cmp dword [st.g_out_fmt], 1
+		je .d_json_row
+		cmp dword [st.g_out_fmt], 2
+		je .d_tsv_row
 		// Print "  0x<addr>: <mnemonic>"
 		lea rdi, [cmn.s_sp2]
 		call io.write_cstr
@@ -690,7 +844,7 @@ cmd_disas:
 		call io.write_hex64
 		lea rdi, [cmn.s_colon_sp]
 		call io.write_cstr
-		pop rsi
+		mov rsi, qword [rsp + 136]
 		lea rdi, [st.g_dec_buf]
 		call io.write_str
 
@@ -724,7 +878,107 @@ cmd_disas:
 		mov rdi, r14
 		call cmn.print_dfg_loc_inline
 	.no_pr:
+		// Persistent user comment annotation
+		mov rdi, r14
+		call cmn.annot_get_comment
+		test rax, rax
+		jz .no_cmt
+		mov qword [rsp + 144], rax
+		mov qword [rsp + 152], rdx
+		lea rdi, [s_dis_cmt]
+		call io.write_cstr
+		mov rdi, qword [rsp + 144]
+		mov rsi, qword [rsp + 152]
+		call io.write_str
+	.no_cmt:
 		call io.write_nl
+		jmp .d_next
+	.d_json_row:
+		mov rax, qword [rsp + 128]
+		test rax, rax
+		jz .d_j_nc
+		lea rdi, [s_comma1]
+		call io.write_cstr
+	.d_j_nc:
+		inc qword [rsp + 128]
+		lea rdi, [s_j_i_va]
+		call io.write_cstr
+		mov rdi, r14
+		call io.write_hex64
+		lea rdi, [s_j_i_len]
+		call io.write_cstr
+		mov rdi, rbx
+		call io.write_dec64
+		lea rdi, [s_j_i_bytes]
+		call io.write_cstr
+		// hex bytes string
+		xor r12d, r12d
+	.d_jb_lp:
+		cmp r12, rbx
+		jae .d_jb_done
+		movzx edi, byte [rsp + 64 + r12]
+		call io.write_hex8
+		inc r12
+		jmp .d_jb_lp
+	.d_jb_done:
+		lea rdi, [s_j_i_text]
+		call io.write_cstr
+		lea rdi, [st.g_dec_buf]
+		mov rsi, qword [rsp + 136]
+		call cmn.json_str
+		mov rax, qword [rsp + 96]
+		test rax, rax
+		jz .d_j_nobt
+		lea rdi, [s_j_i_target]
+		call io.write_cstr
+		mov rdi, qword [rsp + 96]
+		call io.write_hex64
+		lea rdi, [s_quote]
+		call io.write_cstr
+	.d_j_nobt:
+		mov rdi, r14
+		call cmn.annot_get_comment
+		test rax, rax
+		jz .d_j_close
+		mov qword [rsp + 144], rax
+		mov qword [rsp + 152], rdx
+		lea rdi, [s_j_i_cmt]
+		call io.write_cstr
+		mov rdi, qword [rsp + 144]
+		mov rsi, qword [rsp + 152]
+		call cmn.json_str
+	.d_j_close:
+		lea rdi, [s_rbrace]
+		call io.write_cstr
+		jmp .d_next
+	.d_tsv_row:
+		mov rdi, r14
+		call io.write_hex64
+		lea rdi, [s_tab]
+		call io.write_cstr
+		xor r12d, r12d
+	.d_tb_lp:
+		cmp r12, rbx
+		jae .d_tb_done
+		movzx edi, byte [rsp + 64 + r12]
+		call io.write_hex8
+		inc r12
+		jmp .d_tb_lp
+	.d_tb_done:
+		lea rdi, [s_tab]
+		call io.write_cstr
+		lea rdi, [st.g_dec_buf]
+		mov rsi, qword [rsp + 136]
+		call cmn.tsv_str
+		lea rdi, [s_tab]
+		call io.write_cstr
+		mov rdi, qword [rsp + 96]
+		test rdi, rdi
+		jz .d_t_nl
+		call io.write_hex64
+	.d_t_nl:
+		call io.write_nl
+	.d_next:
 
 		test rbx, rbx
 		jnz .adv
@@ -736,7 +990,12 @@ cmd_disas:
 		add r14, rbx
 		dec r15
 		jmp .d_lp
-
+	.d_finish:
+		cmp dword [st.g_out_fmt], 1
+		jne .ok
+		lea rdi, [s_j_end_arr]
+		call io.write_cstr
+		jmp .ok
 	.bad_sym:
 		lea rdi, [cmn.s_err_sym]
 		call io.write_cstr

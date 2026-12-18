@@ -318,7 +318,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 168
+        stack_max 192
         stack_net 0
     end
     contract rva_to_off
@@ -402,7 +402,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2456
+        stack_max 2480
         stack_net 0
     end
 end

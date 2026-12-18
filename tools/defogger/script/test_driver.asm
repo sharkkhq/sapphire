@@ -263,6 +263,7 @@ init_mock_target:
     mov [g_bindings + ks.KsBindings.cmd_cb], rax
     lea rax, [mock_query_cb]
     mov [g_bindings + ks.KsBindings.query_cb], rax
+    mov qword [g_bindings + ks.KsBindings.host_call], 0
     ret
 
 reset_mock_io:
@@ -2016,7 +2017,7 @@ g_last_cmd:      fill 4, 0
 g_query_cnt:     fill 4, 0
 g_mock_regs:     fill 144, 0
 g_mock_mem:      fill 256, 0
-g_bindings:      fill 80, 0
+g_bindings:      fill 88, 0
 g_budget:        fill 32, 0
 g_result:        fill 64, 0
 g_err:           fill 24, 0

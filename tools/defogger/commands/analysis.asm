@@ -1,15 +1,18 @@
 // tools/defogger/commands/analysis.asm — Offline image open + static analysis CLI commands
 // Regions: rodata, text
 
+import "std/str.asm" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/core/pe.asm" as pe
 import "defogger/core/offline.asm" as offl
 import "defogger/core/analysis.asm" as anal
 import "defogger/core/types_reg.asm" as treg
+import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
 import "defogger/commands/types.asm" as ctypes
 import "defogger/commands/replay.asm" as cmd_rep
+import "defogger/commands/annot.asm" as annotcmd
 
 
 region rodata, align=8
@@ -90,6 +93,7 @@ if_arch x86_64
 	s_cfg_hdr:  byte "cfg ", 0
 	s_lp:       byte " [", 0
 	s_rp:       byte ")", 0
+	s_sp_lp:    byte " (", 0
 	s_block:    byte "block ", 0
 	s_insns_eq: byte " insns=", 0
 	s_term_eq:  byte " term=", 0
@@ -116,6 +120,67 @@ if_arch x86_64
 	s_sidecar_suf: byte ".types", 0
 	s_two_sp:   byte "  ", 0
 	s_colon_sp: byte ": ", 0
+	s_j_strings: byte "{\"strings\":[", 0
+	s_h_strs_tsv: byte "va\tfile_off\tsection\tenc\ttext\n", 0
+	s_tab: byte 9, 0
+	s_lbrace: byte "{", 0
+	s_rbrace: byte "}", 0
+	s_comma1: byte ",", 0
+	s_quote: byte 34, 0
+	s_j_va_pre: byte "{\"va\":\"", 0
+	s_j_off_pre: byte ",\"file_off\":\"", 0
+	s_j_sec_pre: byte ",\"section\":", 0
+	s_j_qmark:   byte 34, 63, 34, 0
+	s_j_enc_pre: byte ",\"enc\":", 0
+	s_j_text_pre: byte ",\"text\":", 0
+	s_j_funcs: byte "{\"functions\":[", 0
+	s_h_funcs_tsv: byte "va\tend\tname\tflags\n", 0
+	s_j_func_va_pre: byte "{\"va\":\"", 0
+	s_j_end_pre: byte ",\"end\":\"", 0
+	s_j_name_pre: byte ",\"name\":", 0
+	s_j_flags_pre: byte ",\"flags\":", 0
+	s_j_cmt_pre: byte ",\"comment\":", 0
+	s_j_end_arr: byte "]}\n", 0
+	s_j_xrefs: byte "{\"target\":\"", 0
+	s_j_xrefs2: byte "\",\"xrefs\":[", 0
+	s_h_xrefs_tsv: byte "from\tto\tkind\tsection\tfile_off\tsym\n", 0
+	s_j_from_pre: byte "{\"from\":\"", 0
+	s_j_to_pre: byte ",\"to\":\"", 0
+	s_j_kind_pre: byte ",\"kind\":", 0
+	s_j_fo_pre: byte ",\"file_off\":\"", 0
+	s_j_sym_pre: byte ",\"sym\":", 0
+	s_j_callers: byte "{\"target\":\"", 0
+	s_j_callers2: byte "\",\"callers\":[", 0
+	s_h_callers_tsv: byte "from\tto\tkind\n", 0
+	s_j_caller_pre: byte "{\"from\":\"", 0
+	s_j_calls_pre: byte ",\"to\":\"", 0
+	s_j_callees: byte "{\"va\":\"", 0
+	s_j_callees2: byte "\",\"name\":", 0
+	s_j_callees3: byte ",\"callees\":[", 0
+	s_h_callees_tsv: byte "va\tname\n", 0
+	s_j_callee_pre: byte "{\"va\":\"", 0
+	s_j_calname_pre: byte ",\"name\":", 0
+	s_j_cfg: byte "{\"va\":\"", 0
+	s_j_cfg2: byte "\",\"name\":", 0
+	s_j_cfg3: byte ",\"blocks\":[", 0
+	s_h_cfg_tsv: byte "start\tend\tinsns\tterm\tsuccs\ttable\ttargets\n", 0
+	s_j_blk_start: byte "{\"start\":\"", 0
+	s_j_blk_end: byte ",\"end\":\"", 0
+	s_j_blk_insns: byte ",\"insns\":", 0
+	s_j_blk_term: byte ",\"term\":", 0
+	s_j_blk_succ: byte ",\"succs\":[", 0
+	s_j_blk_table: byte "],\"table\":\"", 0
+	s_j_blk_targets: byte ",\"targets\":[", 0
+	s_j_empty_arr: byte "[]", 0
+	s_j_true: byte "true", 0
+	s_j_open: byte "{\"loaded\":true,\"base\":\"", 0
+	s_j_open_vend: byte "\",\"vend\":\"", 0
+	s_j_open_size: byte "\",\"size\":\"", 0
+	s_j_open_kind: byte "\",\"kind\":", 0
+	s_j_open_path: byte ",\"path\":", 0
+	s_h_open_tsv: byte "base\tvend\tsize\tkind\tpath\n", 0
+	s_j_false: byte "false", 0
+	s_an_cmt:   byte "  ; ", 0
 end
 end
 
@@ -218,6 +283,20 @@ if_arch x86_64
 		stack_max 760
 		stack_net 0
 	end
+	contract _print_str_json
+		inputs    rdi, rsi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 256
+		stack_net 0
+	end
+	contract _print_str_tsv
+		inputs    rdi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 256
+		stack_net 0
+	end
 	contract _hex_token_bytes
 		inputs    rdi, rsi
 		outputs   rax
@@ -267,11 +346,81 @@ if_arch x86_64
 		stack_max 1248
 		stack_net 0
 	end
-	contract _print_xref_line
+	contract _xref_sym_name
+		inputs    rdi
+		outputs   rax, rdx
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 320
+		stack_net 0
+	end
+	contract _sec_name_get
+		inputs    rdi, rsi, rdx
+		outputs   rax, rdx
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 96
+		stack_net 0
+	end
+	contract _print_func_json
+		inputs    rdi, rsi, rdx, rcx
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 384
+		stack_net 0
+	end
+	contract _print_func_tsv
+		inputs    rdi, rsi, rdx
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 160
+		stack_net 0
+	end
+	contract _print_xref_json
+		inputs    rdi, rsi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 432
+		stack_net 0
+	end
+	contract _print_xref_tsv
+		inputs    rdi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 432
+		stack_net 0
+	end
+	contract _print_callee_json
+		inputs    rdi, rsi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 304
+		stack_net 0
+	end
+	contract _print_callee_tsv
 		inputs    rdi
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 304
+		stack_net 0
+	end
+	contract _print_block_json
+		inputs    rdi, rsi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 320
+		stack_net 0
+	end
+	contract _print_block_tsv
+		inputs    rdi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 256
+		stack_net 0
+	end
+	contract _print_xref_line
+		inputs    rdi
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 400
 		stack_net 0
 	end
 	contract cmd_xref
@@ -352,8 +501,12 @@ if_arch x86_64
 		ret
 
 	_print_mod_loaded:
-		frame save rbx, align 16
+		frame save rbx, r12, align 16
 			mov rbx, rdi
+			cmp dword [st.g_out_fmt], 1
+			je .pml_json
+			cmp dword [st.g_out_fmt], 2
+			je .pml_tsv
 			lea rdi, [s_loaded]
 			call io.write_cstr
 			mov rdi, qword [rbx + pe.ModuleEntry.base]
@@ -378,6 +531,65 @@ if_arch x86_64
 			mov esi, dword [rbx + pe.ModuleEntry.path_len]
 			call io.write_str
 			call io.write_nl
+			jmp .pml_done
+		.pml_json:
+			lea rdi, [s_j_open]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.base]
+			call io.write_hex64
+			lea rdi, [s_j_open_vend]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.vend]
+			call io.write_hex64
+			lea rdi, [s_j_open_size]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.size]
+			call io.write_hex64
+			lea rdi, [s_j_open_kind]
+			call io.write_cstr
+			mov edi, dword [rbx + pe.ModuleEntry.kind]
+			call _kind_name
+			mov r12, rax
+			mov rdi, rax
+			call str.len
+			mov rdi, r12
+			mov rsi, rax
+			call cmn.json_str
+			lea rdi, [s_j_open_path]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.path]
+			mov esi, dword [rbx + pe.ModuleEntry.path_len]
+			call cmn.json_str
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+			call io.write_nl
+			jmp .pml_done
+		.pml_tsv:
+			lea rdi, [s_h_open_tsv]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.base]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.vend]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.size]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov edi, dword [rbx + pe.ModuleEntry.kind]
+			call _kind_name
+			mov rdi, rax
+			call io.write_cstr
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + pe.ModuleEntry.path]
+			mov esi, dword [rbx + pe.ModuleEntry.path_len]
+			call cmn.tsv_str
+			call io.write_nl
+		.pml_done:
 		end
 		ret
 
@@ -590,6 +802,10 @@ if_arch x86_64
 			call _open_do_load
 			test rax, rax
 			jz .ok
+			// auto-load persistent annotations (<path>.defogger.notes / .notes)
+			mov rdi, r14
+			mov rsi, r15
+			call annotcmd.auto_load_for_open
 			// auto-import <path>.types sidecar if present
 			cmp r15, 200
 			jae .ok
@@ -767,6 +983,10 @@ if_arch x86_64
 			mov rcx, qword [rsp + 8]
 			call anal.scan_strings
 			mov r12, rax                 // count
+			cmp dword [st.g_out_fmt], 1
+			je .print_json
+			cmp dword [st.g_out_fmt], 2
+			je .print_tsv
 			test r12, r12
 			jnz .print
 			lea rdi, [s_no_strs]
@@ -783,8 +1003,155 @@ if_arch x86_64
 			call _print_str_rec
 			inc r13
 			jmp .print_lp
+		.print_json:
+			lea rdi, [s_j_strings]
+			call io.write_cstr
+			xor r13d, r13d
+		.pj_lp:
+			cmp r13, r12
+			jae .pj_done
+			mov rdi, r13
+			call anal.str_ptr
+			mov rdi, rax
+			mov rsi, r13
+			call _print_str_json
+			inc r13
+			jmp .pj_lp
+		.pj_done:
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
+		.print_tsv:
+			lea rdi, [s_h_strs_tsv]
+			call io.write_cstr
+			xor r13d, r13d
+		.pt_lp:
+			cmp r13, r12
+			jae .ok
+			mov rdi, r13
+			call anal.str_ptr
+			mov rdi, rax
+			call _print_str_tsv
+			inc r13
+			jmp .pt_lp
 		.ok:
 			xor eax, eax
+		end
+		ret
+
+		// _print_str_json(rec=rdi, first=rsi)
+	_print_str_json:
+		frame save rbx, r12, r13, locals(sec: u8[64]), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			test r12, r12
+			jz .nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.nc:
+			lea rdi, [s_j_va_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.StrRec.va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_off_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.StrRec.file_off]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			// section
+			lea rdi, [s_j_sec_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.StrRec.mod]
+			mov rsi, qword [rbx + anal.StrRec.sec_idx]
+			lea rdx, [rsp + 0]
+			call offl.section_at
+			test eax, eax
+			jz .no_sec
+			mov rdi, qword [rsp + 0 + offl.OfflineSec.name_ptr]
+			mov rsi, qword [rsp + 0 + offl.OfflineSec.name_len]
+			call cmn.json_str
+			jmp .sec_done
+		.no_sec:
+			lea rdi, [s_j_qmark]
+			call io.write_cstr
+		.sec_done:
+			lea rdi, [s_j_enc_pre]
+			call io.write_cstr
+			cmp qword [rbx + anal.StrRec.enc], 0
+			jne .u16
+			lea rsi, [s_enc_ascii]
+			mov rdi, rsi
+			call str.len
+			mov rsi, rax
+			lea rdi, [s_enc_ascii]
+			call cmn.json_str
+			jmp .enc_done
+		.u16:
+			lea rdi, [s_enc_utf16]
+			call str.len
+			mov rsi, rax
+			lea rdi, [s_enc_utf16]
+			call cmn.json_str
+		.enc_done:
+			lea rdi, [s_j_text_pre]
+			call io.write_cstr
+			call anal.arena_base
+			add rax, qword [rbx + anal.StrRec.text_off]
+			mov rdi, rax
+			mov rsi, qword [rbx + anal.StrRec.text_len]
+			call cmn.json_str
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+		end
+		ret
+
+	_print_str_tsv:
+		frame save rbx, locals(sec: u8[64]), align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + anal.StrRec.va]
+			call cmn.tsv_hex
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.StrRec.file_off]
+			call cmn.tsv_hex
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.StrRec.mod]
+			mov rsi, qword [rbx + anal.StrRec.sec_idx]
+			lea rdx, [rsp + 0]
+			call offl.section_at
+			test eax, eax
+			jz .no_sec
+			mov rdi, qword [rsp + 0 + offl.OfflineSec.name_ptr]
+			mov rsi, qword [rsp + 0 + offl.OfflineSec.name_len]
+			call cmn.tsv_str
+			jmp .sec_done
+		.no_sec:
+			lea rdi, [s_qmark]
+			call io.write_cstr
+		.sec_done:
+			lea rdi, [s_tab]
+			call io.write_cstr
+			cmp qword [rbx + anal.StrRec.enc], 0
+			jne .u16
+			lea rdi, [s_enc_ascii]
+			call io.write_cstr
+			jmp .enc_done
+		.u16:
+			lea rdi, [s_enc_utf16]
+			call io.write_cstr
+		.enc_done:
+			lea rdi, [s_tab]
+			call io.write_cstr
+			call anal.arena_base
+			add rax, qword [rbx + anal.StrRec.text_off]
+			mov rdi, rax
+			mov rsi, qword [rbx + anal.StrRec.text_len]
+			call cmn.tsv_str
+			call io.write_nl
 		end
 		ret
 
@@ -1314,11 +1681,22 @@ if_arch x86_64
 			call anal.discover_funcs
 			call anal.func_count
 			mov r12, rax
+			cmp dword [st.g_out_fmt], 1
+			je .func_json_open
+			cmp dword [st.g_out_fmt], 2
+			je .func_tsv_open
 			test r12, r12
 			jnz .have
 			lea rdi, [s_no_funcs]
 			call io.write_cstr
 			jmp .ok
+		.func_json_open:
+			lea rdi, [s_j_funcs]
+			call io.write_cstr
+			jmp .have
+		.func_tsv_open:
+			lea rdi, [s_h_funcs_tsv]
+			call io.write_cstr
 		.have:
 			xor r13d, r13d
 			xor r14d, r14d // printed
@@ -1335,21 +1713,38 @@ if_arch x86_64
 			cmp qword [rbx + anal.FuncRec.mod], rax
 			jne .nx
 		.mod_ok:
+			// resolve display name (annotation rename overrides symbol table name)
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .func_orig_name
+			mov qword [rsp + 24], rax
+			mov qword [rsp + 32], rdx
+			jmp .func_have_name
+		.func_orig_name:
+			mov rdx, qword [rbx + anal.FuncRec.name_off]
+			call anal.arena_base
+			add rax, rdx
+			mov qword [rsp + 24], rax
+			mov rax, qword [rbx + anal.FuncRec.name_len]
+			mov qword [rsp + 32], rax
+		.func_have_name:
 			// rename/name filter
 			mov rcx, qword [rsp + 8]
 			test rcx, rcx
 			jz .print
-			mov rdx, qword [rbx + anal.FuncRec.name_off]
-			call anal.arena_base
-			add rax, rdx
-			mov rdi, rax
-			mov rsi, qword [rbx + anal.FuncRec.name_len]
+			mov rdi, qword [rsp + 24]
+			mov rsi, qword [rsp + 32]
 			mov rdx, qword [rsp + 0]
 			mov rcx, qword [rsp + 8]
 			call _contains_ci
 			test eax, eax
 			jz .nx
 		.print:
+			cmp dword [st.g_out_fmt], 1
+			je .func_json_row
+			cmp dword [st.g_out_fmt], 2
+			je .func_tsv_row
 			inc r14
 			lea rdi, [s_func_pfx]
 			call io.write_cstr
@@ -1361,11 +1756,8 @@ if_arch x86_64
 			call io.write_hex64
 			lea rdi, [s_str_sp]
 			call io.write_cstr
-			mov rdx, qword [rbx + anal.FuncRec.name_off]
-			call anal.arena_base
-			add rax, rdx
-			mov rdi, rax
-			mov rsi, qword [rbx + anal.FuncRec.name_len]
+			mov rdi, qword [rsp + 24]
+			mov rsi, qword [rsp + 32]
 			call io.write_str
 			lea rdi, [s_lb]
 			call io.write_cstr
@@ -1411,17 +1803,580 @@ if_arch x86_64
 		.f5:
 			lea rdi, [s_rb]
 			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_comment
+			test rax, rax
+			jz .f_nl
+			mov qword [rsp + 40], rax
+			mov qword [rsp + 48], rdx
+			lea rdi, [s_an_cmt]
+			call io.write_cstr
+			mov rdi, qword [rsp + 40]
+			mov rsi, qword [rsp + 48]
+			call io.write_str
+		.f_nl:
 			call io.write_nl
+			jmp .nx
+		.func_json_row:
+			mov rdi, rbx
+			mov rsi, qword [rsp + 24]
+			mov rdx, qword [rsp + 32]
+			mov rcx, r14
+			call _print_func_json
+			inc r14
+			jmp .nx
+		.func_tsv_row:
+			mov rdi, rbx
+			mov rsi, qword [rsp + 24]
+			mov rdx, qword [rsp + 32]
+			call _print_func_tsv
+			inc r14
 		.nx:
 			inc r13
 			jmp .lp
 		.done_print:
+			cmp dword [st.g_out_fmt], 1
+			jne .func_chk_t
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
+		.func_chk_t:
+			cmp dword [st.g_out_fmt], 2
+			je .ok
 			test r14, r14
 			jnz .ok
 			lea rdi, [s_no_funcs]
 			call io.write_cstr
 		.ok:
 			xor eax, eax
+		end
+		ret
+
+		// _print_func_json(rec=rdi, name_ptr=rsi, name_len=rdx, first=rcx)
+	_print_func_json:
+		frame save rbx, r12, r13, r14, locals(buf: u8[64]), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov r14, rcx
+			test r14, r14
+			jz .nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.nc:
+			lea rdi, [s_j_func_va_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_end_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.end_va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_name_pre]
+			call io.write_cstr
+			mov rdi, r12
+			mov rsi, r13
+			call cmn.json_str
+			lea rdi, [s_j_flags_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.flags]
+			call io.write_dec64
+			// comment field if any
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_comment
+			test rax, rax
+			jz .done
+			mov r12, rax
+			mov r13, rdx
+			lea rdi, [s_j_cmt_pre]
+			call io.write_cstr
+			mov rdi, r12
+			mov rsi, r13
+			call cmn.json_str
+		.done:
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+		end
+		ret
+
+	_print_func_tsv:
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.end_va]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, r12
+			mov rsi, r13
+			call cmn.tsv_str
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.flags]
+			call io.write_dec64
+			call io.write_nl
+		end
+		ret
+
+		// resolve symbol name for xref record -> (rax=ptr, rdx=len) or (0,0)
+	_xref_sym_name:
+		frame save rbx, r12, align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + anal.XrefRec.from_va]
+			call anal.find_func_va
+			test rax, rax
+			jz .none
+			mov r12, rax
+			mov rdi, qword [r12 + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jnz .out
+			mov rdx, qword [r12 + anal.FuncRec.name_off]
+			call anal.arena_base
+			add rax, rdx
+			mov rdx, qword [r12 + anal.FuncRec.name_len]
+			jmp .out
+		.none:
+			xor eax, eax
+			xor edx, edx
+		.out:
+		end
+		ret
+
+		// _sec_json_or_empty(mod=rdi, idx=rsi)
+	_sec_name_get:
+		// inputs mod=rdi, idx=rsi, out=rdx (OfflineSec*); returns rax=name_ptr, rdx=name_len or 0
+		frame save rbx, r12, align 16
+			mov rbx, rdi
+			mov r12, rdx
+			call offl.section_at
+			test eax, eax
+			jz .none
+			mov rax, qword [r12 + offl.OfflineSec.name_ptr]
+			mov rdx, qword [r12 + offl.OfflineSec.name_len]
+			jmp .out
+		.none:
+			xor eax, eax
+			xor edx, edx
+		.out:
+		end
+		ret
+
+	_print_xref_json:
+		frame save rbx, r12, r13, r14, r15, locals(sec: u8[64]), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			test r12, r12
+			jz .nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.nc:
+			lea rdi, [s_j_from_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.from_va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_to_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.to_va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_kind_pre]
+			call io.write_cstr
+			mov edi, dword [rbx + anal.XrefRec.kind]
+			call _xref_kind_name
+			mov r13, rax
+			mov rdi, rax
+			call str.len
+			mov rdi, r13
+			mov rsi, rax
+			call cmn.json_str
+			lea rdi, [s_j_sec_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.mod]
+			test rdi, rdi
+			jz .qsec
+			mov rsi, qword [rbx + anal.XrefRec.sec_idx]
+			lea rdx, [rsp + 0]
+			call _sec_name_get
+			test rax, rax
+			jz .qsec
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.json_str
+			jmp .sec_done
+		.qsec:
+			lea rdi, [s_qmark]
+			call str.len
+			mov rsi, rax
+			lea rdi, [s_qmark]
+			call cmn.json_str
+		.sec_done:
+			lea rdi, [s_j_fo_pre]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.file_off]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			mov rdi, rbx
+			call _xref_sym_name
+			test rax, rax
+			jz .nosym
+			mov r13, rax
+			mov r14, rdx
+			lea rdi, [s_j_sym_pre]
+			call io.write_cstr
+			mov rdi, r13
+			mov rsi, r14
+			call cmn.json_str
+		.nosym:
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+		end
+		ret
+
+	_print_xref_tsv:
+		frame save rbx, r12, r13, r14, locals(sec: u8[64]), align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + anal.XrefRec.from_va]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.to_va]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov edi, dword [rbx + anal.XrefRec.kind]
+			call _xref_kind_name
+			mov rdi, rax
+			call io.write_cstr
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.mod]
+			test rdi, rdi
+			jz .qsec
+			mov rsi, qword [rbx + anal.XrefRec.sec_idx]
+			lea rdx, [rsp + 0]
+			call _sec_name_get
+			test rax, rax
+			jz .qsec
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.tsv_str
+			jmp .sec_done
+		.qsec:
+			lea rdi, [s_qmark]
+			call io.write_cstr
+		.sec_done:
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.XrefRec.file_off]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, rbx
+			call _xref_sym_name
+			test rax, rax
+			jz .nl
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.tsv_str
+		.nl:
+			call io.write_nl
+		end
+		ret
+
+	_print_callee_json:
+		// va=rdi, first=rsi
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			test r12, r12
+			jz .nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.nc:
+			lea rdi, [s_j_callee_pre]
+			call io.write_cstr
+			mov rdi, rbx
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_calname_pre]
+			call io.write_cstr
+			mov rdi, rbx
+			call cmn.annot_get_name
+			test rax, rax
+			jnz .have_name
+			mov rdi, rbx
+			call anal.find_func_va
+			test rax, rax
+			jz .noname
+			mov r13, rax
+			mov rdx, qword [r13 + anal.FuncRec.name_off]
+			call anal.arena_base
+			add rax, rdx
+			mov rdx, qword [r13 + anal.FuncRec.name_len]
+			jmp .have_name
+		.noname:
+			lea rdi, [s_qmark]
+			mov esi, 1
+			call cmn.json_str
+			jmp .close
+		.have_name:
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.json_str
+		.close:
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+		end
+		ret
+
+	_print_callee_tsv:
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi
+			mov rdi, rbx
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, rbx
+			call cmn.annot_get_name
+			test rax, rax
+			jnz .have
+			mov rdi, rbx
+			call anal.find_func_va
+			test rax, rax
+			jz .none
+			mov r12, rax
+			mov rdx, qword [r12 + anal.FuncRec.name_off]
+			call anal.arena_base
+			add rax, rdx
+			mov rdx, qword [r12 + anal.FuncRec.name_len]
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.tsv_str
+			jmp .nl
+		.have:
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.tsv_str
+			jmp .nl
+		.none:
+			lea rdi, [s_qmark]
+			call io.write_cstr
+		.nl:
+			call io.write_nl
+		end
+		ret
+
+	_print_block_json:
+		// block=rdi, first=rsi
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			test r12, r12
+			jz .nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.nc:
+			lea rdi, [s_j_blk_start]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.start]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_blk_end]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.end_va]
+			call io.write_hex64
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_blk_insns]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.insn_count]
+			call io.write_dec64
+			lea rdi, [s_j_kind_pre]
+			call io.write_cstr
+			mov edi, dword [rbx + anal.BlockRec.term]
+			call _term_name
+			mov r13, rax
+			mov rdi, rax
+			call str.len
+			mov rdi, r13
+			mov rsi, rax
+			call cmn.json_str
+			lea rdi, [s_j_blk_succ]
+			call io.write_cstr
+			mov r14, qword [rbx + anal.BlockRec.nsucc]
+			test r14, r14
+			jz .no_succ
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			je .sw_succ
+			mov rdi, qword [rbx + anal.BlockRec.succ1]
+			call cmn.json_hex_val
+			cmp r14, 2
+			jb .succ_done
+			lea rdi, [s_comma1]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.succ2]
+			call cmn.json_hex_val
+			jmp .succ_done
+		.sw_succ:
+			xor r13d, r13d
+		.sw_lp:
+			cmp r13, r14
+			jae .succ_done
+			test r13, r13
+			jz .sw_nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.sw_nc:
+			mov rdi, rbx
+			mov rsi, r13
+			call anal.block_table_target
+			mov rdi, rax
+			call cmn.json_hex_val
+			inc r13
+			jmp .sw_lp
+		.no_succ:
+		.succ_done:
+			lea rdi, [s_j_blk_table]
+			call io.write_cstr
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			jne .no_tbl
+			mov rdi, qword [rbx + anal.BlockRec.table_va]
+			call io.write_hex64
+		.no_tbl:
+			// empty table string
+		.tbl_done:
+			lea rdi, [s_quote]
+			call io.write_cstr
+			lea rdi, [s_j_blk_targets]
+			call io.write_cstr
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			jne .tgt_close_empty
+			mov r14, qword [rbx + anal.BlockRec.table_n]
+			xor r13d, r13d
+		.tgt_lp:
+			cmp r13, r14
+			jae .tgt_done
+			test r13, r13
+			jz .tgt_nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.tgt_nc:
+			mov rdi, rbx
+			mov rsi, r13
+			call anal.block_table_target
+			mov rdi, rax
+			call cmn.json_hex_val
+			inc r13
+			jmp .tgt_lp
+		.tgt_done:
+		.tgt_close_empty:
+			lea rdi, [s_rb]
+			call io.write_cstr
+			lea rdi, [s_rbrace]
+			call io.write_cstr
+		end
+		ret
+
+	_print_block_tsv:
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + anal.BlockRec.start]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.end_va]
+			call io.write_hex64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.insn_count]
+			call io.write_dec64
+			lea rdi, [s_tab]
+			call io.write_cstr
+			mov edi, dword [rbx + anal.BlockRec.term]
+			call _term_name
+			mov rdi, rax
+			call io.write_cstr
+			lea rdi, [s_tab]
+			call io.write_cstr
+			// succs
+			mov r14, qword [rbx + anal.BlockRec.nsucc]
+			test r14, r14
+			jz .succ_done
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			je .sw_succ
+			mov rdi, qword [rbx + anal.BlockRec.succ1]
+			call io.write_hex64
+			cmp r14, 2
+			jb .succ_done
+			lea rdi, [s_comma]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.BlockRec.succ2]
+			call io.write_hex64
+			jmp .succ_done
+		.sw_succ:
+			xor r13d, r13d
+		.sw_lp:
+			cmp r13, r14
+			jae .succ_done
+			test r13, r13
+			jz .sw_nc
+			lea rdi, [s_comma]
+			call io.write_cstr
+		.sw_nc:
+			mov rdi, rbx
+			mov rsi, r13
+			call anal.block_table_target
+			mov rdi, rax
+			call io.write_hex64
+			inc r13
+			jmp .sw_lp
+		.succ_done:
+			lea rdi, [s_tab]
+			call io.write_cstr
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			jne .no_tbl
+			mov rdi, qword [rbx + anal.BlockRec.table_va]
+			call io.write_hex64
+		.no_tbl:
+			lea rdi, [s_tab]
+			call io.write_cstr
+			cmp qword [rbx + anal.BlockRec.term], anal.BT_SWITCH
+			jne .nl
+			mov r14, qword [rbx + anal.BlockRec.table_n]
+			xor r13d, r13d
+		.tgt_lp:
+			cmp r13, r14
+			jae .nl
+			test r13, r13
+			jz .tgt_nc
+			lea rdi, [s_comma]
+			call io.write_cstr
+		.tgt_nc:
+			mov rdi, rbx
+			mov rsi, r13
+			call anal.block_table_target
+			mov rdi, rax
+			call io.write_hex64
+			inc r13
+			jmp .tgt_lp
+		.nl:
+			call io.write_nl
 		end
 		ret
 
@@ -1467,6 +2422,16 @@ if_arch x86_64
 			mov qword [rsp + 0], rax
 			lea rdi, [s_sym_eq]
 			call io.write_cstr
+			mov rcx, qword [rsp + 0]
+			mov rdi, qword [rcx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .xref_orig_name
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+			jmp .no_fn
+		.xref_orig_name:
 			mov rcx, qword [rsp + 0]
 			mov rdx, qword [rcx + anal.FuncRec.name_off]
 			call anal.arena_base
@@ -1582,12 +2547,39 @@ if_arch x86_64
 			mov rdi, qword [rsp + 8]
 			mov rsi, qword [rsp + 0]
 			call anal.scan_xrefs
+			cmp dword [st.g_out_fmt], 1
+			je .xref_json
+			cmp dword [st.g_out_fmt], 2
+			je .xref_tsv
 			lea rdi, [s_xref_hdr]
 			call io.write_cstr
 			mov rdi, qword [rsp + 8]
 			call io.write_hex64
 			lea rdi, [s_colon_sp]
 			call io.write_cstr
+			// optional annotation name/comment at target
+			mov rdi, qword [rsp + 8]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .xref_hdr_cmt
+			mov qword [rsp + 40], rax
+			mov qword [rsp + 48], rdx
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+		.xref_hdr_cmt:
+			mov rdi, qword [rsp + 8]
+			call cmn.annot_get_comment
+			test rax, rax
+			jz .xref_hdr_nl
+			mov qword [rsp + 40], rax
+			mov qword [rsp + 48], rdx
+			lea rdi, [s_an_cmt]
+			call io.write_cstr
+			mov rdi, qword [rsp + 40]
+			mov rsi, qword [rsp + 48]
+			call io.write_str
+		.xref_hdr_nl:
 			call io.write_nl
 			call anal.xref_count
 			mov r12, rax
@@ -1607,6 +2599,45 @@ if_arch x86_64
 			call _print_xref_line
 			inc r13
 			jmp .px_lp
+		.xref_json:
+			lea rdi, [s_j_xrefs]
+			call io.write_cstr
+			mov rdi, qword [rsp + 8]
+			call io.write_hex64
+			lea rdi, [s_j_xrefs2]
+			call io.write_cstr
+			call anal.xref_count
+			mov r12, rax
+			xor r13d, r13d
+		.xj_lp:
+			cmp r13, r12
+			jae .xj_done
+			mov rdi, r13
+			call anal.xref_ptr
+			mov rdi, rax
+			mov rsi, r13
+			call _print_xref_json
+			inc r13
+			jmp .xj_lp
+		.xj_done:
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
+		.xref_tsv:
+			lea rdi, [s_h_xrefs_tsv]
+			call io.write_cstr
+			call anal.xref_count
+			mov r12, rax
+			xor r13d, r13d
+		.xt_lp:
+			cmp r13, r12
+			jae .ok
+			mov rdi, r13
+			call anal.xref_ptr
+			mov rdi, rax
+			call _print_xref_tsv
+			inc r13
+			jmp .xt_lp
 
 		.by_string:
 			mov rdi, qword [rsp + 24]
@@ -1614,11 +2645,51 @@ if_arch x86_64
 			mov rdx, qword [rsp + 0]
 			call anal.find_string_targets
 			mov r12, rax
+			cmp dword [st.g_out_fmt], 1
+			je .str_json
+			cmp dword [st.g_out_fmt], 2
+			je .str_tsv
 			test r12, r12
 			jnz .str_have
 			lea rdi, [s_no_stargets]
 			call io.write_cstr
 			jmp .ok
+		.str_json:
+			lea rdi, [s_j_strings]
+			call io.write_cstr
+			xor r13d, r13d
+		.sj_lp:
+			cmp r13, r12
+			jae .sj_done
+			test r13, r13
+			jz .sj_nc
+			lea rdi, [s_comma1]
+			call io.write_cstr
+		.sj_nc:
+			mov rdi, r13
+			call anal.match_at
+			mov rdi, rax
+			call cmn.json_hex_val
+			inc r13
+			jmp .sj_lp
+		.sj_done:
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
+		.str_tsv:
+			lea rdi, [s_h_strs_tsv]
+			call io.write_cstr
+			xor r13d, r13d
+		.st_lp:
+			cmp r13, r12
+			jae .ok
+			mov rdi, r13
+			call anal.match_at
+			mov rdi, rax
+			call io.write_hex64
+			call io.write_nl
+			inc r13
+			jmp .st_lp
 		.str_have:
 			xor r13d, r13d
 		.str_lp:
@@ -1697,6 +2768,22 @@ if_arch x86_64
 			mov r12, rax
 			xor r13d, r13d
 			xor r15d, r15d
+			cmp dword [st.g_out_fmt], 1
+			je .callers_json_open
+			cmp dword [st.g_out_fmt], 2
+			je .callers_tsv_open
+			jmp .lp
+		.callers_json_open:
+			lea rdi, [s_j_callers]
+			call io.write_cstr
+			mov rdi, r14
+			call io.write_hex64
+			lea rdi, [s_j_callers2]
+			call io.write_cstr
+			jmp .lp
+		.callers_tsv_open:
+			lea rdi, [s_h_callers_tsv]
+			call io.write_cstr
 		.lp:
 			cmp r13, r12
 			jae .done
@@ -1708,6 +2795,10 @@ if_arch x86_64
 			je .is_call
 			cmp rax, anal.XF_DATA
 			jne .nx
+			cmp dword [st.g_out_fmt], 1
+			je .caller_jrow
+			cmp dword [st.g_out_fmt], 2
+			je .caller_trow
 			// data/vtable hint
 			inc r15
 			lea rdi, [s_hint_pfx]
@@ -1723,20 +2814,92 @@ if_arch x86_64
 			call io.write_nl
 			jmp .nx
 		.is_call:
+			cmp dword [st.g_out_fmt], 1
+			je .caller_jrow
+			cmp dword [st.g_out_fmt], 2
+			je .caller_trow
 			inc r15
 			lea rdi, [s_caller_pfx]
 			call io.write_cstr
 			mov rdi, qword [rbx + anal.XrefRec.from_va]
 			call io.write_hex64
+			// optional annotation name at caller function
+			mov rdi, qword [rbx + anal.XrefRec.from_va]
+			call cmn.annot_get_name
+			test rax, rax
+			jnz .caller_from_an
+			mov rdi, qword [rbx + anal.XrefRec.from_va]
+			call anal.find_func_va
+			test rax, rax
+			jz .caller_from_done
+			mov rdi, qword [rax + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .caller_from_done
+		.caller_from_an:
+			mov qword [rsp + 8], rax
+			mov qword [rsp + 16], rdx
+			lea rdi, [s_sp_lp]
+			call io.write_cstr
+			mov rdi, qword [rsp + 8]
+			mov rsi, qword [rsp + 16]
+			call io.write_str
+			lea rdi, [s_rp]
+			call io.write_cstr
+		.caller_from_done:
 			lea rdi, [s_caller_to]
 			call io.write_cstr
 			mov rdi, qword [rbx + anal.XrefRec.to_va]
 			call io.write_hex64
+			mov rdi, qword [rbx + anal.XrefRec.to_va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .caller_to_done
+			mov qword [rsp + 8], rax
+			mov qword [rsp + 16], rdx
+			lea rdi, [s_an_cmt]
+			call io.write_cstr
+			mov rdi, qword [rsp + 8]
+			mov rsi, qword [rsp + 16]
+			call io.write_str
+		.caller_to_done:
+			// optional comment at callee
+			mov rdi, qword [rbx + anal.XrefRec.to_va]
+			call cmn.annot_get_comment
+			test rax, rax
+			jz .caller_nl
+			mov qword [rsp + 8], rax
+			mov qword [rsp + 16], rdx
+			lea rdi, [s_an_cmt]
+			call io.write_cstr
+			mov rdi, qword [rsp + 8]
+			mov rsi, qword [rsp + 16]
+			call io.write_str
+		.caller_nl:
 			call io.write_nl
+			jmp .nx
+		.caller_jrow:
+			mov rdi, rbx
+			mov rsi, r15
+			call _print_xref_json
+			inc r15
+			jmp .nx
+		.caller_trow:
+			mov rdi, rbx
+			call _print_xref_tsv
+			inc r15
 		.nx:
 			inc r13
 			jmp .lp
 		.done:
+			cmp dword [st.g_out_fmt], 1
+			jne .callers_chk_t
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
+		.callers_chk_t:
+			cmp dword [st.g_out_fmt], 2
+			je .ok
 			test r15, r15
 			jnz .ok
 			lea rdi, [s_no_callers]
@@ -1777,6 +2940,10 @@ if_arch x86_64
 			test rax, rax
 			jz .nofunc
 			mov rbx, rax            // FuncRec*
+			cmp dword [st.g_out_fmt], 1
+			je .callees_json_open
+			cmp dword [st.g_out_fmt], 2
+			je .callees_tsv_open
 			// header
 			lea rdi, [s_callees_hdr]
 			call io.write_cstr
@@ -1784,24 +2951,74 @@ if_arch x86_64
 			call io.write_hex64
 			lea rdi, [s_str_sp]
 			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .callees_orig_hdr
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+			jmp .callees_hdr_after
+		.callees_orig_hdr:
 			mov rdx, qword [rbx + anal.FuncRec.name_off]
 			call anal.arena_base
 			add rax, rdx
 			mov rdi, rax
 			mov rsi, qword [rbx + anal.FuncRec.name_len]
 			call io.write_str
+		.callees_hdr_after:
 			lea rdi, [s_colon_sp]
 			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_comment
+			test rax, rax
+			jz .callees_hdr_nl
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+		.callees_hdr_nl:
 			call io.write_nl
+			jmp .callees_scan
+		.callees_json_open:
+			lea rdi, [s_j_callees]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call io.write_hex64
+			lea rdi, [s_j_callees2]
+			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .callees_json_oname
+			mov rdi, rax
+			mov rsi, rdx
+			call cmn.json_str
+			jmp .callees_json_name_done
+		.callees_json_oname:
+			mov rdx, qword [rbx + anal.FuncRec.name_off]
+			call anal.arena_base
+			add rax, rdx
+			mov rdi, rax
+			mov rsi, qword [rbx + anal.FuncRec.name_len]
+			call cmn.json_str
+		.callees_json_name_done:
+			lea rdi, [s_j_callees3]
+			call io.write_cstr
+			jmp .callees_scan
+		.callees_tsv_open:
+			lea rdi, [s_h_callees_tsv]
+			call io.write_cstr
+		.callees_scan:
 			// scan all calls in module
 			mov rdi, qword [rbx + anal.FuncRec.mod]
 			call anal.scan_all_calls
 			call anal.xref_count
 			mov r12, rax
 			xor r13d, r13d
+			xor r14d, r14d
 		.lp:
 			cmp r13, r12
-			jae .ok
+			jae .callees_finish
 			mov rdi, r13
 			call anal.xref_ptr
 			mov r15, rax
@@ -1819,6 +3036,10 @@ if_arch x86_64
 			mov rax, qword [r15 + anal.XrefRec.kind]
 			cmp rax, anal.XF_IND
 			je .ind
+			cmp dword [st.g_out_fmt], 1
+			je .callee_jrow
+			cmp dword [st.g_out_fmt], 2
+			je .callee_trow
 			lea rdi, [s_callee_pfx]
 			call io.write_cstr
 			mov rdi, qword [r15 + anal.XrefRec.to_va]
@@ -1831,6 +3052,16 @@ if_arch x86_64
 			lea rdi, [s_str_sp]
 			call io.write_cstr
 			mov rcx, qword [rsp + 0]
+			mov rdi, qword [rcx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .callee_orig_name
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+			jmp .c_nofn
+		.callee_orig_name:
+			mov rcx, qword [rsp + 0]
 			mov rdx, qword [rcx + anal.FuncRec.name_off]
 			call anal.arena_base
 			add rax, rdx
@@ -1841,7 +3072,22 @@ if_arch x86_64
 		.c_nofn:
 			call io.write_nl
 			jmp .nx
+		.callee_jrow:
+			mov rdi, qword [r15 + anal.XrefRec.to_va]
+			mov rsi, r14
+			call _print_callee_json
+			inc r14
+			jmp .nx
+		.callee_trow:
+			mov rdi, qword [r15 + anal.XrefRec.to_va]
+			call _print_callee_tsv
+			inc r14
+			jmp .nx
 		.ind:
+			cmp dword [st.g_out_fmt], 1
+			je .callee_jrow
+			cmp dword [st.g_out_fmt], 2
+			je .callee_trow
 			lea rdi, [s_indirect_pfx]
 			call io.write_cstr
 			mov rdi, qword [r15 + anal.XrefRec.from_va]
@@ -1854,6 +3100,12 @@ if_arch x86_64
 		.nx:
 			inc r13
 			jmp .lp
+		.callees_finish:
+			cmp dword [st.g_out_fmt], 1
+			jne .ok
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
 		.nofunc:
 			lea rdi, [s_no_func]
 			call io.write_cstr
@@ -2045,10 +3297,15 @@ if_arch x86_64
 			test rax, rax
 			jz .no_func
 			mov rbx, rax            // FuncRec
+			mov qword [rsp + 128], rax
 			mov rdi, qword [rbx + anal.FuncRec.va]
 			mov rsi, qword [rbx + anal.FuncRec.end_va]
 			mov rdx, qword [rbx + anal.FuncRec.mod]
 			call anal.cfg_build
+			cmp dword [st.g_out_fmt], 1
+			je .cfg_fmt_open
+			cmp dword [st.g_out_fmt], 2
+			je .cfg_fmt_open
 			// header
 			lea rdi, [s_cfg_hdr]
 			call io.write_cstr
@@ -2056,12 +3313,22 @@ if_arch x86_64
 			call io.write_hex64
 			lea rdi, [s_str_sp]
 			call io.write_cstr
+			mov rdi, qword [rbx + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jz .cfg_orig_name
+			mov rdi, rax
+			mov rsi, rdx
+			call io.write_str
+			jmp .cfg_name_done
+		.cfg_orig_name:
 			mov rdx, qword [rbx + anal.FuncRec.name_off]
 			call anal.arena_base
 			add rax, rdx
 			mov rdi, rax
 			mov rsi, qword [rbx + anal.FuncRec.name_len]
 			call io.write_str
+		.cfg_name_done:
 			lea rdi, [s_lp]
 			call io.write_cstr
 			mov rdi, qword [rbx + anal.FuncRec.va]
@@ -2078,10 +3345,15 @@ if_arch x86_64
 			jmp .print_blocks
 		.no_func:
 			// build from target itself
+			mov qword [rsp + 128], 0
 			mov rdi, r14
 			xor esi, esi
 			xor edx, edx
 			call anal.cfg_build
+			cmp dword [st.g_out_fmt], 1
+			je .cfg_fmt_open
+			cmp dword [st.g_out_fmt], 2
+			je .cfg_fmt_open
 			lea rdi, [s_cfg_hdr]
 			call io.write_cstr
 			mov rdi, r14
@@ -2089,16 +3361,67 @@ if_arch x86_64
 			lea rdi, [s_colon_sp]
 			call io.write_cstr
 			call io.write_nl
+		.cfg_fmt_open:
+			cmp dword [st.g_out_fmt], 2
+			je .cfg_tsv_open
+			lea rdi, [s_j_cfg]
+			call io.write_cstr
+			cmp qword [rsp + 128], 0
+			je .cfg_va_nf
+			mov rax, qword [rsp + 128]
+			mov rdi, qword [rax + anal.FuncRec.va]
+			jmp .cfg_va_go
+		.cfg_va_nf:
+			mov rdi, r14
+		.cfg_va_go:
+			call io.write_hex64
+			lea rdi, [s_j_cfg2]
+			call io.write_cstr
+			cmp qword [rsp + 128], 0
+			je .cfg_name_nf
+			mov rax, qword [rsp + 128]
+			mov rdi, qword [rax + anal.FuncRec.va]
+			call cmn.annot_get_name
+			test rax, rax
+			jnz .cfg_name_have
+			mov rax, qword [rsp + 128]
+			mov rdx, qword [rax + anal.FuncRec.name_off]
+			push rax
+			call anal.arena_base
+			pop rcx
+			add rax, rdx
+			mov rdi, rax
+			mov rsi, qword [rcx + anal.FuncRec.name_len]
+			jmp .cfg_name_write
+		.cfg_name_nf:
+			lea rdi, [s_qmark]
+			mov esi, 1
+			jmp .cfg_name_write
+		.cfg_name_have:
+			mov rdi, rax
+			mov rsi, rdx
+		.cfg_name_write:
+			call cmn.json_str
+			lea rdi, [s_j_cfg3]
+			call io.write_cstr
+			jmp .print_blocks
+		.cfg_tsv_open:
+			lea rdi, [s_h_cfg_tsv]
+			call io.write_cstr
 		.print_blocks:
 			call anal.cfg_count
 			mov r12, rax
 			xor r13d, r13d
 		.blp:
 			cmp r13, r12
-			jae .ok
+			jae .cfg_done
 			mov rdi, r13
 			call anal.cfg_ptr
 			mov rbx, rax
+			cmp dword [st.g_out_fmt], 1
+			je .cfg_jrow
+			cmp dword [st.g_out_fmt], 2
+			je .cfg_trow
 			lea rdi, [s_block]
 			call io.write_cstr
 			mov rdi, qword [rbx + anal.BlockRec.start]
@@ -2185,6 +3508,23 @@ if_arch x86_64
 			call io.write_nl
 			inc r13
 			jmp .blp
+		.cfg_jrow:
+			mov rdi, rbx
+			mov rsi, r13
+			call _print_block_json
+			inc r13
+			jmp .blp
+		.cfg_trow:
+			mov rdi, rbx
+			call _print_block_tsv
+			inc r13
+			jmp .blp
+		.cfg_done:
+			cmp dword [st.g_out_fmt], 1
+			jne .ok
+			lea rdi, [s_j_end_arr]
+			call io.write_cstr
+			jmp .ok
 		.bad_sym:
 			lea rdi, [cmn.s_err_sym]
 			call io.write_cstr

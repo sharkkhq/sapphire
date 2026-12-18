@@ -67,6 +67,10 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_gpubreak", "nice -n 10 bash tests/defogger/test_gpubreak.sh", 0.4, env_both),
         Suite("defogger/test_mcp", "nice -n 10 bash tests/defogger/test_mcp.sh", 0.5, env_both),
         Suite("defogger/test_cli", "nice -n 10 bash tests/defogger/test_cli.sh", 0.2, env_both),
+        Suite("defogger/test_pe_compat32", "nice -n 10 bash tests/defogger/test_pe_compat32.sh", 2.0, env_both),
+        Suite("defogger/test_tracepoints_bp_mode", "nice -n 10 bash tests/defogger/test_tracepoints_bp_mode.sh", 2.5, env_both),
+        Suite("defogger/test_analysis_types", "nice -n 10 bash tests/defogger/test_analysis_types.sh", 2.5, env_both),
+        Suite("defogger/test_kscript_annot_pe32wb", "nice -n 10 bash tests/defogger/test_kscript_annot_pe32wb.sh", 3.0, env_both),
     ]
 
 

@@ -504,6 +504,7 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit kcrc.bss
 emit tact.bss
 crc_bss_end:

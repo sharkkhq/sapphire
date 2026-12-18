@@ -244,7 +244,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 120
+        stack_max 144
         stack_net 0
     end
     print_kfd_err:
@@ -329,7 +329,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 152
+        stack_max 176
         stack_net 0
     end
     print_gpu_src:

@@ -13,35 +13,35 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 8
+        stack_max 32
         stack_net 0
     end
     contract out_cstr
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 24
+        stack_max 40
         stack_net 0
     end
     contract out_nl
         inputs    none
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 24
+        stack_max 48
         stack_net 0
     end
     contract out_dec64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 104
+        stack_max 128
         stack_net 0
     end
     contract out_hex64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        stack_max 64
         stack_net 0
     end
     contract out_read_file

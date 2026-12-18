@@ -1884,6 +1884,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit io.bss
 
 region bss, nobits, align=16
     g_wl_win:      reserve gwl.GuiWlWindow, align=16

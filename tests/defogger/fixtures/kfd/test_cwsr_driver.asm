@@ -364,6 +364,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit io.bss
 region bss, nobits
     g_hdr:   reserve kabi.KfdCwsrHeader, align=8
     g_ctl:   reserve u32[32], align=8

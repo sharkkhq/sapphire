@@ -97,7 +97,7 @@ contract print_root_cause
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 120
+    stack_max 144
     stack_net 0
 end
 
@@ -858,6 +858,7 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit kcrc.bss
 emit tact.bss
 crc_bss_end:

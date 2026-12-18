@@ -1222,6 +1222,7 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit pio.bss
     emit crc.bss
 emit tact.bss
 crc_bss_end:

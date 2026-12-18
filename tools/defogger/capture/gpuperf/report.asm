@@ -30,28 +30,28 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 120
+        stack_max 144
         stack_net 0
     end
     contract gpuperf_format_metrics
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 144
+        stack_max 168
         stack_net 0
     end
     contract gpuperf_format_sqtt
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 152
+        stack_max 176
         stack_net 0
     end
     contract gpuperf_format_spm
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 144
         stack_net 0
     end
     contract gpuperf_report_ktr

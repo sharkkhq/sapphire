@@ -178,7 +178,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 136
+        stack_max 160
         stack_net 0
     end
     _wi_print_reg_prov:
@@ -222,7 +222,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 136
+        stack_max 160
         stack_net 0
     end
     _wi_print_shader_loc:

@@ -88,7 +88,7 @@ contract drv_print_stat
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 152
+    stack_max 176
     stack_net 0
 end
 
@@ -96,7 +96,7 @@ contract drv_print_uncore
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 136
+    stack_max 160
     stack_net 0
 end
 
@@ -1836,6 +1836,7 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit crc.bss
 crc_bss_end:
 

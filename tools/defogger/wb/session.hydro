@@ -109,6 +109,7 @@ function _fmt_name(fmt: u32): *const u8
 	if fmt == 4 then return "Mach-O64" as *const u8 end
 	if fmt == 5 then return "EXE1" as *const u8 end
 	if fmt == 6 then return "SPIR-V" as *const u8 end
+	if fmt == 7 then return "PE32" as *const u8 end
 	return "RAW" as *const u8
 end
 
@@ -122,8 +123,38 @@ function _arch_name(arch: u32): *const u8
 	return "unknown" as *const u8
 end
 
+function _img_arch_name(img: *const ldr.BinaryImage): *const u8
+	if img.fmt == ldr.FMT_PE32 then return "x86_32" as *const u8 end
+	return _arch_name(img.arch)
+end
+
+function _load_notes_file(img: *ldr.BinaryImage, path: *const u8): bool
+	if (path as u64) == 0 or path[0] == 0 then return false end
+	local n_addr: i64, n_len: u64 = osfs.mmap_file_ro(path, 0 as usize)
+	if n_addr <= 0 or n_len == 0 then return false end
+	local ok: bool = ldr.img_load_notes(img, n_addr as *const u8, n_len)
+	osfs.unmap_file_ro(n_addr as u64, n_len as usize)
+	return ok
+end
+
+function _auto_load_notes(img: *ldr.BinaryImage, path: *const u8)
+	local np: wb.DynBuf
+	if not wb.db_init(&np) then return end
+	wb.db_push_cstr(&np, path)
+	local base_len: u64 = np.len
+	wb.db_push_cstr(&np, ".defogger.notes" as *const u8)
+	wb.db_push_u8(&np, 0 as u8)
+	if not _load_notes_file(img, np.ptr as *const u8) then
+		np.len = base_len
+		wb.db_push_cstr(&np, ".notes" as *const u8)
+		wb.db_push_u8(&np, 0 as u8)
+		_load_notes_file(img, np.ptr as *const u8)
+	end
+	wb.db_free(&np)
+end
+
 // Open & analyze a binary into a persistent resident slot (returns slot id or 0 on error)
-export function sess_open_file(sm: *SessionMgr, path: *const u8, sidecar: *const u8, force_arch: u32, force_org: u64): u64
+export function sess_open_file(sm: *SessionMgr, path: *const u8, sidecar: *const u8, force_arch: u32, force_org: u64, notes: *const u8): u64
 	if (path as u64) == 0 or path[0] == 0 then return 0 end
 	// Reject "-" to prevent stdin-steal in server mode
 	if path[0] == 45 and path[1] == 0 then return 0 end
@@ -171,6 +202,10 @@ export function sess_open_file(sm: *SessionMgr, path: *const u8, sidecar: *const
 			ldr.img_load_sidecar(&sl.img, s_addr as *const u8, s_len)
 		end
 	end
+	_auto_load_notes(&sl.img, path)
+	if (notes as u64) ~= 0 and notes[0] ~= 0 then
+		_load_notes_file(&sl.img, notes)
+	end
 	anal.analyze_image(&sl.img, &sl.anal)
 	local t1: u64 = ostime.clock_monotonic_ns()
 	sl.anal.anal_ns = t1 - t0
@@ -188,6 +223,32 @@ function _resolve_target(sl: *const SlotRec, target: *const u8, tlen: u64): (boo
 			return true, f0.va
 		end
 		return true, sl.img.entry_va
+	end
+	// Module-relative target: @mod+0xRVA, @mod!export, @mod
+	if tlen >= 1 and target[0] == 64 then
+		local i: u64 = 0
+		local delim: u64 = tlen
+		while i < tlen do
+			if target[i] == 43 or target[i] == 33 then
+				delim = i
+				break
+			end
+			i = i + 1
+		end
+		if delim < tlen then
+			if target[delim] == 43 and (delim + 1) < tlen then
+				local rok: bool, rva: u64 = wb.parse_u64_hex_or_dec(&target[delim + 1], tlen - delim - 1)
+				if rok then return true, sl.img.image_base + rva end
+			elseif target[delim] == 33 and (delim + 1) < tlen then
+				local sok2: bool, sidx2: u64 = ldr.img_find_sym_by_name(&sl.img, &target[delim + 1], tlen - delim - 1)
+				if sok2 then
+					local sym2: *ldr.ImgSymbol = ldr.img_sym_at(&sl.img, sidx2)
+					return true, sym2.va
+				end
+			end
+		else
+			return true, sl.img.image_base
+		end
 	end
 	// Try symbol exact match first
 	local sok: bool, sidx: u64 = ldr.img_find_sym_by_name(&sl.img, target, tlen)
@@ -228,7 +289,9 @@ export function emit_slot_summary_json(sl: *const SlotRec, out: *wb.DynBuf)
 	wb.db_push_cstr(out, ",\"format\":" as *const u8)
 	wb.db_push_json_cstr(out, _fmt_name(sl.img.fmt))
 	wb.db_push_cstr(out, ",\"arch\":" as *const u8)
-	wb.db_push_json_cstr(out, _arch_name(sl.img.arch))
+	wb.db_push_json_cstr(out, _img_arch_name(&sl.img))
+	wb.db_push_cstr(out, ",\"bits\":" as *const u8)
+	if sl.img._pad0 ~= 0 then wb.db_push_u64(out, 32) else wb.db_push_u64(out, 64) end
 	wb.db_push_cstr(out, ",\"entry\":\"" as *const u8)
 	wb.db_push_hex0x(out, sl.img.entry_va)
 	wb.db_push_cstr(out, "\",\"bytes\":" as *const u8)
@@ -247,6 +310,8 @@ export function emit_slot_summary_json(sl: *const SlotRec, out: *wb.DynBuf)
 	wb.db_push_u64(out, sl.img.str_cnt)
 	wb.db_push_cstr(out, ",\"has_sidecar\":" as *const u8)
 	if sl.img.has_sidecar ~= 0 then wb.db_push_cstr(out, "true" as *const u8) else wb.db_push_cstr(out, "false" as *const u8) end
+	wb.db_push_cstr(out, ",\"annotations\":" as *const u8)
+	wb.db_push_u64(out, sl.img.annot_cnt)
 	wb.db_push_cstr(out, ",\"analysis_us\":" as *const u8)
 	wb.db_push_u64(out, sl.anal.anal_ns / 1000)
 	wb.db_push_u8(out, 125 as u8)
@@ -350,6 +415,11 @@ export function emit_inspect_json(sl: *const SlotRec, kind: *const u8, flt: *con
 					wb.db_push_u64(out, f.insn_cnt as u64)
 					wb.db_push_cstr(out, ",\"leaf\":" as *const u8)
 					if (f.flags & 2) ~= 0 then wb.db_push_cstr(out, "true" as *const u8) else wb.db_push_cstr(out, "false" as *const u8) end
+					local cmt: *const u8 = ldr.img_annot_text(&sl.img, ldr.ANNOT_CMT, f.va)
+					if (cmt as u64) ~= 0 then
+						wb.db_push_cstr(out, ",\"comment\":" as *const u8)
+						wb.db_push_json_cstr(out, cmt)
+					end
 					wb.db_push_u8(out, 125 as u8)
 					em = em + 1
 				end
@@ -391,6 +461,75 @@ export function emit_inspect_json(sl: *const SlotRec, kind: *const u8, flt: *con
 		wb.db_push_cstr(out, "]}" as *const u8)
 		return
 	end
+	if wb.span_eq_cstr(kind, klen, "exports" as *const u8) or wb.span_eq_cstr(kind, klen, "imports" as *const u8) then
+		local want_kind: u32 = ldr.SYM_EXPORT
+		local label: *const u8 = "exports" as *const u8
+		if wb.span_eq_cstr(kind, klen, "imports" as *const u8) then
+			want_kind = ldr.SYM_IMPORT
+			label = "imports" as *const u8
+		end
+		wb.db_push_cstr(out, "{\"total\":" as *const u8)
+		local tot: u64 = 0
+		local ti: u64 = 0
+		while ti < sl.img.sym_cnt do
+			local ts: *ldr.ImgSymbol = ldr.img_sym_at(&sl.img, ti)
+			if ts.kind == want_kind then tot = tot + 1 end
+			ti = ti + 1
+		end
+		wb.db_push_u64(out, tot)
+		wb.db_push_cstr(out, ",\"" as *const u8)
+		wb.db_push_cstr(out, label)
+		wb.db_push_cstr(out, "\":[" as *const u8)
+		local i: u64 = 0
+		local seen: u64 = 0
+		local em: u64 = 0
+		while i < sl.img.sym_cnt and em < lim do
+			local sym: *ldr.ImgSymbol = ldr.img_sym_at(&sl.img, i)
+			if sym.kind == want_kind then
+				local nm: *const u8 = ldr.img_pool_cstr(&sl.img, sym.name_off)
+				if wb.span_has_substr_ci(nm, wb.cstr_len(nm), flt, flen) then
+					if seen >= off then
+						if em > 0 then wb.db_push_u8(out, 44 as u8) end
+						wb.db_push_cstr(out, "{\"name\":" as *const u8)
+						wb.db_push_json_cstr(out, nm)
+						wb.db_push_cstr(out, ",\"va\":\"" as *const u8)
+						wb.db_push_hex0x(out, sym.va)
+						wb.db_push_u8(out, 34 as u8)
+						wb.db_push_u8(out, 125 as u8)
+						em = em + 1
+					end
+					seen = seen + 1
+				end
+			end
+			i = i + 1
+		end
+		wb.db_push_cstr(out, "]}" as *const u8)
+		return
+	end
+	if wb.span_eq_cstr(kind, klen, "annotations" as *const u8) then
+		wb.db_push_cstr(out, "{\"total\":" as *const u8)
+		wb.db_push_u64(out, sl.img.annot_cnt)
+		wb.db_push_cstr(out, ",\"annotations\":[" as *const u8)
+		local i: u64 = 0
+		while i < sl.img.annot_cnt do
+			local a: *ldr.ImgAnnotation = ldr.img_annot_at(&sl.img, i)
+			if i > 0 then wb.db_push_u8(out, 44 as u8) end
+			wb.db_push_cstr(out, "{\"kind\":" as *const u8)
+			if a.kind == ldr.ANNOT_SYM then wb.db_push_json_cstr(out, "sym" as *const u8)
+			elseif a.kind == ldr.ANNOT_CMT then wb.db_push_json_cstr(out, "cmt" as *const u8)
+			elseif a.kind == ldr.ANNOT_BMK then wb.db_push_json_cstr(out, "bmk" as *const u8)
+			else wb.db_push_json_cstr(out, "type" as *const u8)
+			end
+			wb.db_push_cstr(out, ",\"va\":\"" as *const u8)
+			wb.db_push_hex0x(out, a.va)
+			wb.db_push_cstr(out, "\",\"text\":" as *const u8)
+			wb.db_push_json_cstr(out, ldr.img_pool_cstr(&sl.img, a.text_off))
+			wb.db_push_u8(out, 125 as u8)
+			i = i + 1
+		end
+		wb.db_push_cstr(out, "]}" as *const u8)
+		return
+	end
 	if wb.span_eq_cstr(kind, klen, "core" as *const u8) then
 		wb.db_push_cstr(out, "{\"valid\":" as *const u8)
 		if sl.img.core_st.valid ~= 0 then wb.db_push_cstr(out, "true" as *const u8) else wb.db_push_cstr(out, "false" as *const u8) end
@@ -415,7 +554,7 @@ export function emit_disas_json(sl: *const SlotRec, va: u64, count: u64, out: *w
 	wb.db_push_cstr(out, "{\"va\":\"" as *const u8)
 	wb.db_push_hex0x(out, va)
 	wb.db_push_cstr(out, "\",\"arch\":" as *const u8)
-	wb.db_push_json_cstr(out, _arch_name(sl.img.arch))
+	wb.db_push_json_cstr(out, _img_arch_name(&sl.img))
 	wb.db_push_cstr(out, ",\"instructions\":[" as *const u8)
 	local tmp: wb.DynBuf
 	wb.db_init(&tmp)
@@ -439,6 +578,11 @@ export function emit_disas_json(sl: *const SlotRec, va: u64, count: u64, out: *w
 				wb.db_push_cstr(out, ",\"target\":\"" as *const u8)
 				wb.db_push_hex0x(out, d.target)
 				wb.db_push_u8(out, 34 as u8)
+			end
+			local dcmt: *const u8 = ldr.img_annot_text(&sl.img, ldr.ANNOT_CMT, d.va)
+			if (dcmt as u64) ~= 0 then
+				wb.db_push_cstr(out, ",\"comment\":" as *const u8)
+				wb.db_push_json_cstr(out, dcmt)
 			end
 			wb.db_push_u8(out, 125 as u8)
 			em = em + 1
@@ -702,7 +846,12 @@ function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u6
 			end
 			local ors: u64, ore: u64 = _js_find_key(line, as_s, as_e, "org" as *const u8)
 			local forg: u64 = _js_parse_u64(line, ors, ore, 0)
-			local nid: u64 = sess_open_file(sm, s0.ptr as *const u8, sc_ptr, farch, forg)
+			local ns: u64, ne: u64 = _js_find_key(line, as_s, as_e, "notes" as *const u8)
+			local np_ptr: *const u8 = 0 as *const u8
+			if _js_decode_str_into(line, ns, ne, &s2) and s2.len > 0 then
+				np_ptr = s2.ptr as *const u8
+			end
+			local nid: u64 = sess_open_file(sm, s0.ptr as *const u8, sc_ptr, farch, forg, np_ptr)
 			if nid == 0 then
 				wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"cannot open or mmap file\"}" as *const u8)
 				rc = -32001
@@ -1109,7 +1258,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	local out: wb.DynBuf
 	if not wb.db_init(&out) then return 1 end
 	if argc < 2 then
-		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|xrefs|cfg|decompile|doctor|equiv|serve> [args...]\n" as *const u8)
+		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|doctor|equiv|serve> [args...]\n" as *const u8)
 		write_fd_all(1, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
 		return 0
@@ -1134,6 +1283,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	local farch: u32 = 0
 	local forg: u64 = 0
 	local sidecar: *const u8 = 0 as *const u8
+	local notes: *const u8 = 0 as *const u8
 	local flt: *const u8 = "" as *const u8
 	local flen: u64 = 0
 	local style: u32 = 0
@@ -1155,6 +1305,9 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		elseif wb.span_eq_cstr(arg, alen, "-g" as *const u8) and (ai + 1) < argc then
 			ai = ai + 1
 			sidecar = argv[ai]
+		elseif (wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8)) and (ai + 1) < argc then
+			ai = ai + 1
+			notes = argv[ai]
 		elseif wb.span_eq_cstr(arg, alen, "--filter" as *const u8) and (ai + 1) < argc then
 			ai = ai + 1
 			flt = argv[ai]
@@ -1182,7 +1335,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		wb.db_free(&out)
 		return 1
 	end
-	local id1: u64 = sess_open_file(&sm, pos[0], sidecar, farch, forg)
+	local id1: u64 = sess_open_file(&sm, pos[0], sidecar, farch, forg, notes)
 	if id1 == 0 then
 		wb.db_push_cstr(&out, "error: cannot open input file\n" as *const u8)
 		write_fd_all(2, out.ptr as *const u8, out.len)
@@ -1200,6 +1353,24 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		wb.db_push_u8(&out, 10 as u8)
 	elseif wb.span_eq_cstr(cmd, clen, "funcs" as *const u8) then
 		emit_inspect_json(sl, "functions" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "strings" as *const u8) then
+		emit_inspect_json(sl, "strings" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "exports" as *const u8) then
+		emit_inspect_json(sl, "exports" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "imports" as *const u8) then
+		emit_inspect_json(sl, "imports" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "annotations" as *const u8) then
+		emit_inspect_json(sl, "annotations" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "sections" as *const u8) then
+		emit_inspect_json(sl, "sections" as *const u8, flt, (500 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "symbols" as *const u8) then
+		emit_inspect_json(sl, "symbols" as *const u8, flt, (500 as u64) << 32, &out)
 		wb.db_push_u8(&out, 10 as u8)
 	elseif wb.span_eq_cstr(cmd, clen, "disas" as *const u8) then
 		local tptr: *const u8 = "" as *const u8
@@ -1262,7 +1433,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		doc.emit_doctor_json(&sl.img, &sl.anal, &sl.doc, &out)
 		wb.db_push_u8(&out, 10 as u8)
 	elseif wb.span_eq_cstr(cmd, clen, "equiv" as *const u8) and npos >= 4 then
-		local id2: u64 = sess_open_file(&sm, pos[2], 0 as *const u8, 0, 0)
+		local id2: u64 = sess_open_file(&sm, pos[2], 0 as *const u8, 0, 0, 0 as *const u8)
 		if id2 == 0 then
 			rc = 1
 		else

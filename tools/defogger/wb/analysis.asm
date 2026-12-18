@@ -91,7 +91,7 @@ contract anal_free
 	stack_net 0
 end
 // hydro: function anal_insn_at(a: *const AnalysisCtx, idx: u64): *semir.DecInsn
-if_abi win64_x64
+if_arch x86
 	contract anal_insn_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -102,12 +102,12 @@ else
 	contract anal_insn_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function anal_func_at(a: *const AnalysisCtx, idx: u64): *FuncRec
-if_abi win64_x64
+if_arch x86
 	contract anal_func_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -118,12 +118,12 @@ else
 	contract anal_func_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function anal_xref_at(a: *const AnalysisCtx, idx: u64): *XrefRec
-if_abi win64_x64
+if_arch x86
 	contract anal_xref_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -134,7 +134,7 @@ else
 	contract anal_xref_at
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -151,7 +151,7 @@ contract _push_func_raw
 	stack_net 0
 end
 // hydro: function anal_find_insn_va(a: *const AnalysisCtx, va: u64): (bool, u64)
-if_abi win64_x64
+if_arch x86
 	contract anal_find_insn_va
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
@@ -162,12 +162,12 @@ else
 	contract anal_find_insn_va
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function anal_find_func_va(a: *const AnalysisCtx, va: u64): (bool, u64)
-if_abi win64_x64
+if_arch x86
 	contract anal_find_func_va
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
@@ -178,11 +178,11 @@ else
 	contract anal_find_func_va
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
+if_arch x86
 	contract _sift_down_func
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
@@ -193,11 +193,11 @@ else
 	contract _sift_down_func
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
+if_arch x86
 	contract _sort_and_dedup_funcs
 		inputs    abi.arg0
 		outputs   none
@@ -208,15 +208,24 @@ else
 	contract _sort_and_dedup_funcs
 		inputs    abi.arg0
 		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract _va_is_string
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _va_is_string
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _va_is_string
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 contract analyze_image
@@ -366,9 +375,9 @@ anal_free:
 		ret
 	end
 
-// @hydro-local anal_insn_at a const*AnalysisCtx analysis.hydro 77 1 0 0 8 7
-// @hydro-local anal_insn_at idx u64 analysis.hydro 77 1 1 0 8 7
-// @hydro-local anal_insn_at base *semir.DecInsn analysis.hydro 78 1 0 0 8 6
+// @hydro-local anal_insn_at a const*AnalysisCtx analysis.hydro 77 2 0 0 8 7
+// @hydro-local anal_insn_at idx u64 analysis.hydro 77 2 1 0 8 7
+// @hydro-local anal_insn_at base *semir.DecInsn analysis.hydro 78 2 3 0 8 6
 // @loc analysis.hydro:77
 align 4
 anal_insn_at:
@@ -376,29 +385,25 @@ anal_insn_at:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc analysis.hydro:78
-			t0 := r_s0
-			t0 = mem64[t0]
-			r_s0 := t0
-			// @loc analysis.hydro:79
-			t0 := r_s1
-			t1 = 64
-			t0 *= t1
-			t1 := r_s0
-			t0 += t1
-			r0 := t0
-			.L5:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc analysis.hydro:78
+		t0 := r_s5
+		t0 = mem64[t0]
+		r_s8 := t0
+		// @loc analysis.hydro:79
+		t0 := r_s6
+		t1 = 64
+		t0 *= t1
+		t1 := r_s8
+		t0 += t1
+		r0 := t0
+		.L5:
 		ret
 	end
 
-// @hydro-local anal_func_at a const*AnalysisCtx analysis.hydro 82 1 0 0 8 7
-// @hydro-local anal_func_at idx u64 analysis.hydro 82 1 1 0 8 7
-// @hydro-local anal_func_at base *FuncRec analysis.hydro 83 1 0 0 8 6
+// @hydro-local anal_func_at a const*AnalysisCtx analysis.hydro 82 2 0 0 8 7
+// @hydro-local anal_func_at idx u64 analysis.hydro 82 2 1 0 8 7
+// @hydro-local anal_func_at base *FuncRec analysis.hydro 83 2 3 0 8 6
 // @loc analysis.hydro:82
 align 4
 anal_func_at:
@@ -406,30 +411,26 @@ anal_func_at:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc analysis.hydro:83
-			t0 := r_s0
-			t0 += 32
-			t0 = mem64[t0]
-			r_s0 := t0
-			// @loc analysis.hydro:84
-			t0 := r_s1
-			t1 = 32
-			t0 *= t1
-			t1 := r_s0
-			t0 += t1
-			r0 := t0
-			.L6:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc analysis.hydro:83
+		t0 := r_s5
+		t0 += 32
+		t0 = mem64[t0]
+		r_s8 := t0
+		// @loc analysis.hydro:84
+		t0 := r_s6
+		t1 = 32
+		t0 *= t1
+		t1 := r_s8
+		t0 += t1
+		r0 := t0
+		.L6:
 		ret
 	end
 
-// @hydro-local anal_xref_at a const*AnalysisCtx analysis.hydro 87 1 0 0 8 7
-// @hydro-local anal_xref_at idx u64 analysis.hydro 87 1 1 0 8 7
-// @hydro-local anal_xref_at base *XrefRec analysis.hydro 88 1 0 0 8 6
+// @hydro-local anal_xref_at a const*AnalysisCtx analysis.hydro 87 2 0 0 8 7
+// @hydro-local anal_xref_at idx u64 analysis.hydro 87 2 1 0 8 7
+// @hydro-local anal_xref_at base *XrefRec analysis.hydro 88 2 3 0 8 6
 // @loc analysis.hydro:87
 align 4
 anal_xref_at:
@@ -437,24 +438,20 @@ anal_xref_at:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc analysis.hydro:88
-			t0 := r_s0
-			t0 += 64
-			t0 = mem64[t0]
-			r_s0 := t0
-			// @loc analysis.hydro:89
-			t0 := r_s1
-			t1 = 24
-			t0 *= t1
-			t1 := r_s0
-			t0 += t1
-			r0 := t0
-			.L7:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc analysis.hydro:88
+		t0 := r_s5
+		t0 += 64
+		t0 = mem64[t0]
+		r_s8 := t0
+		// @loc analysis.hydro:89
+		t0 := r_s6
+		t1 = 24
+		t0 *= t1
+		t1 := r_s8
+		t0 += t1
+		r0 := t0
+		.L7:
 		ret
 	end
 
@@ -619,13 +616,11 @@ anal_find_insn_va:
 				goto .L12
 			end
 			// @loc analysis.hydro:119
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 -= r_s1
 			t0 >>= 1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 += t1
 			r_s0 := t0
 			// @loc analysis.hydro:120
@@ -699,13 +694,11 @@ anal_find_func_va:
 				goto .L15
 			end
 			// @loc analysis.hydro:137
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t0 -= r_s1
 			t0 >>= 1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 += t1
 			r_s0 := t0
 			// @loc analysis.hydro:138
@@ -757,12 +750,12 @@ anal_find_func_va:
 		ret
 	end
 
-// @hydro-local _sift_down_func arr *FuncRec analysis.hydro 151 1 1 0 8 7
-// @hydro-local _sift_down_func start u64 analysis.hydro 151 1 0 0 8 7
-// @hydro-local _sift_down_func count u64 analysis.hydro 151 1 4 0 8 7
-// @hydro-local _sift_down_func root u64 analysis.hydro 152 1 2 0 8 6
-// @hydro-local _sift_down_func child u64 analysis.hydro 154 1 3 0 8 6
-// @hydro-local _sift_down_func sw u64 analysis.hydro 155 1 0 0 8 6
+// @hydro-local _sift_down_func arr *FuncRec analysis.hydro 151 1 0 0 8 7
+// @hydro-local _sift_down_func start u64 analysis.hydro 151 2 3 0 8 7
+// @hydro-local _sift_down_func count u64 analysis.hydro 151 1 2 0 8 7
+// @hydro-local _sift_down_func root u64 analysis.hydro 152 2 2 0 8 6
+// @hydro-local _sift_down_func child u64 analysis.hydro 154 1 1 0 8 6
+// @hydro-local _sift_down_func sw u64 analysis.hydro 155 2 3 0 8 6
 // @hydro-local _sift_down_func tmp FuncRec analysis.hydro 159 0 0 0 32 2
 // @loc analysis.hydro:151
 align 4
@@ -771,65 +764,65 @@ _sift_down_func:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u8[32], e0: u64), align 16
-			r_s1 := a0
-			r_s0 := a1
-			r_s4 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, locals(l6: u8[32], e0: u64), align 16
+			r_s0 := a0
+			r_s8 := a1
+			r_s2 := a2
 			// @loc analysis.hydro:152
-			r_s2 := r_s0
+			r_s7 := r_s8
 			// @loc analysis.hydro:153
 			.L19:
-			t0 := r_s2
+			t0 := r_s7
 			t0 <<= 1
 			t0 += 1
-			if t0 >=u r_s4 then
+			if t0 >=u r_s2 then
 				goto .L20
 			end
 			// @loc analysis.hydro:154
-			t0 := r_s2
+			t0 := r_s7
 			t0 <<= 1
 			t0 += 1
-			r_s3 := t0
+			r_s1 := t0
 			// @loc analysis.hydro:155
-			r_s0 := r_s2
+			r_s8 := r_s7
 			// @loc analysis.hydro:156
-			t0 := r_s0
+			t0 := r_s8
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s1
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				r_s0 := r_s3
+				r_s8 := r_s1
 			end
 			// @loc analysis.hydro:157
-			t0 := r_s3
+			t0 := r_s1
 			t0 += 1
-			if t0 >=u r_s4 then
+			if t0 >=u r_s2 then
 				goto .L21
 			end
-			t0 := r_s0
+			t0 := r_s8
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s1
 			t0 += 1
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			t1 := t0
@@ -837,19 +830,19 @@ _sift_down_func:
 			if t0 >=u t1 then
 				goto .L21
 			end
-			t0 := r_s3
+			t0 := r_s1
 			t0 += 1
-			r_s0 := t0
+			r_s8 := t0
 			.L21:
 			// @loc analysis.hydro:158
-			if r_s0 == r_s2 then
+			if r_s8 == r_s7 then
 				goto .L18
 			end
 			// @loc analysis.hydro:159
-			t0 := r_s2
+			t0 := r_s7
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			addr_stack @t1, frame.l6
 			a0 = mem64[t0]
@@ -861,16 +854,16 @@ _sift_down_func:
 			a0 = mem64[t0 + 24]
 			mem64[t1 + 24] = a0
 			// @loc analysis.hydro:160
-			t0 := r_s2
+			t0 := r_s7
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
+			t0 := r_s8
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			a0 = mem64[t0]
@@ -882,10 +875,10 @@ _sift_down_func:
 			a0 = mem64[t0 + 24]
 			mem64[t1 + 24] = a0
 			// @loc analysis.hydro:161
-			t0 := r_s0
+			t0 := r_s8
 			t1 = 32
 			t0 *= t1
-			t1 := r_s1
+			t1 := r_s0
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -899,7 +892,7 @@ _sift_down_func:
 			a0 = mem64[t0 + 24]
 			mem64[t1 + 24] = a0
 			// @loc analysis.hydro:162
-			r_s2 := r_s0
+			r_s7 := r_s8
 			goto .L19
 			.L20:
 			.L18:
@@ -1159,7 +1152,7 @@ _va_is_string:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64), align 16
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
 			// @loc analysis.hydro:205
@@ -1174,13 +1167,11 @@ _va_is_string:
 				goto .L34
 			end
 			// @loc analysis.hydro:208
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 -= r_s0
 			t0 >>= 1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s0
 			t0 += t1
 			r_s1 := t0
 			// @loc analysis.hydro:209
@@ -1686,12 +1677,10 @@ analyze_image:
 			t0 += 1
 			mem64[r_s0 + 24] = t0
 			// @loc analysis.hydro:287
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
 			t0 = mem8[t0 + 40]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			t0 += t1
 			r_s3 := t0
 			goto .L41
@@ -4034,11 +4023,11 @@ _hstr_3821:
 	byte "}", 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.1.0 commit=dev blake3=71f7e9b6249212881a1db6c05634a04d1666ee3d67e1d8a1ec5d7c9263681b46 target=portable
 // @hydro-input kind=hydro path=analysis.hydro ver=1.0.0 blake3=7587cda8815a55932d57fb2ac8f3868c8ca19db63db8abff24eeeee50560a0bb
 // @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=24d7602455e495e3113223bcc03b76f2964c180b1f641829b2a808467456ef82
 // @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=b3b3254d0121ae79fb4d4a6f37cf7a8064e86e27860f84a1fe6a8a4d89ef6876
-// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=266d6c911e9b7377f4debff1e560c6d83e9da62d7ed5dedab5404c1b1ede34b3
+// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=3efe7b2a6b3765efccbb12b62189f4d396bb3f8632209bcda2a8b4d7924cf24d
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=f6967ec092a9c5a0cbf88b01eb8e787a9a02512961d98841f26edd6982938379
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58

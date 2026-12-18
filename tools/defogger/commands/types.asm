@@ -8,6 +8,7 @@ import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/core/pe.asm" as pe
 import "defogger/core/types_reg.asm" as treg
+import "defogger/core/annot.asm" as annot
 import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
 
@@ -148,6 +149,13 @@ if_arch x86_64
 		stack_max 2432
 		stack_net 0
 	end
+	contract apply_type_command
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 1712
+		stack_net 0
+	end
 	contract cmd_type
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
@@ -159,14 +167,14 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 64
+		stack_max 88
 		stack_net 0
 	end
 	contract _print_indent
 		inputs    rdi
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 56
+		stack_max 80
 		stack_net 0
 	end
 	contract _print_quoted_ascii
@@ -229,7 +237,7 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 96
+		stack_max 112
 		stack_net 0
 	end
 	contract print_quoted_ascii
@@ -250,7 +258,7 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   none
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 72
+		stack_max 96
 		stack_net 0
 	end
 	contract _decq_reserve
@@ -555,6 +563,73 @@ if_arch x86_64
 		end
 		ret
 
+		// apply_type_command(text_ptr=rdi, len=rsi) -> rax=TypeDef* or 0
+		// Accepts "define Name { ... }" (also "struct Name { ... }").
+	apply_type_command:
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi
+			lea r12, [rdi + rsi]
+			// skip optional "define " or "struct "
+			cmp rsi, 7
+			jb .try_struct
+			cmp byte [rbx], 'd'
+			jne .try_struct
+			cmp byte [rbx + 6], ' '
+			jne .try_struct
+			add rbx, 7
+			jmp .skip_sp
+		.try_struct:
+			cmp rsi, 7
+			jb .skip_sp
+			cmp byte [rbx], 's'
+			jne .skip_sp
+			cmp byte [rbx + 6], ' '
+			jne .skip_sp
+			add rbx, 7
+		.skip_sp:
+			cmp rbx, r12
+			jae .fail
+			cmp byte [rbx], ' '
+			jne .name_start
+			inc rbx
+			jmp .skip_sp
+		.name_start:
+			mov r13, rbx
+		.name_lp:
+			cmp rbx, r12
+			jae .have_name
+			cmp byte [rbx], ' '
+			je .have_name
+			cmp byte [rbx], 9
+			je .have_name
+			inc rbx
+			jmp .name_lp
+		.have_name:
+			mov r14, rbx
+			sub r14, r13
+			test r14, r14
+			jz .fail
+			// skip spaces before body
+		.sp2:
+			cmp rbx, r12
+			jae .fail
+			cmp byte [rbx], ' '
+			jne .call_def
+			inc rbx
+			jmp .sp2
+		.call_def:
+			mov rdi, r13
+			mov rsi, r14
+			mov rdx, rbx
+			mov rcx, r12
+			call _do_define
+			jmp .out
+		.fail:
+			xor eax, eax
+		.out:
+		end
+		ret
+
 	load_sidecar_types:
 		frame save rbx, r12, r13, r14, r15, locals(scratch: u8[640]), align 16
 			// [rsp+0..255]=path cstr (max 255)
@@ -741,6 +816,7 @@ if_arch x86_64
 			jz .usage
 			mov qword [rsp + 0], rax
 			mov qword [rsp + 8], rdx
+			mov qword [rsp + 16], rcx
 			mov rdi, rax
 			mov rsi, rdx
 			mov rdx, rcx
@@ -749,6 +825,25 @@ if_arch x86_64
 			test rax, rax
 			jz .usage
 			mov r14, rax
+			// record TYPE annotation (definition text) for persistence
+			mov rdx, qword [rsp + 16]       // body rest ptr
+			mov rcx, r13
+			sub rcx, rdx                    // body len
+			jbe .no_rec_type
+			// trim leading spaces
+		.rt_ws:
+			test rcx, rcx
+			jz .no_rec_type
+			cmp byte [rdx], ' '
+			jne .rt_go
+			inc rdx
+			dec rcx
+			jmp .rt_ws
+		.rt_go:
+			mov rdi, qword [rsp + 0]
+			mov rsi, qword [rsp + 8]
+			call annot.add_type
+		.no_rec_type:
 			lea rdi, [s_defined]
 			call io.write_cstr
 			mov rdi, qword [rsp + 0]

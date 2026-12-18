@@ -21,28 +21,28 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 72
         stack_net 0
     end
     contract _print_reg_line
         inputs    rdi, rsi, rdx, rcx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 152
+        stack_max 176
         stack_net 0
     end
     contract _print_this_line
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 96
+        stack_max 104
         stack_net 0
     end
     contract _print_stack_line
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 184
+        stack_max 208
         stack_net 0
     end
     contract cmd_abi
