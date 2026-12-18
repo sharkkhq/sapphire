@@ -1,9 +1,15 @@
 // std/crypto/chacha20_poly1305.asm — Layer 1: Dual-Arch RFC 8439 ChaCha20-Poly1305 AEAD
-// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
-// Emits 0 bytes on import. 100% pure portable `do ... end` (zero native arms).
-// Supports both AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
+// Dependencies: none for `region text` (freestanding, zero OS, zero heap, zero hidden mutable globals);
+//               `region text_dispatch` uses `std/simd/dispatch.asm` (0-byte import unless emitted).
+// Regions:
+//   text          — 100% GP scalar portable `do ... end` (zero SIMD instructions)
+//   text_avx2     — opt-in x86-64 AVX2 8-block parallel ChaCha20 (`stream_xor_avx2`, requires=avx2)
+//   text_asimd    — opt-in AArch64 ASIMD 4-block parallel ChaCha20 (`stream_xor_asimd`, requires=asimd)
+//   text_dispatch — opt-in runtime SIMD auto-dispatch (`stream_xor_auto` via std/simd/dispatch.asm)
 
 module_version 1, 0, 0
+
+import "std/simd/dispatch.asm" as disp
 
 // ---- Constants ----
 CHACHA20_KEY_SIZE   = 32
@@ -1183,3 +1189,1096 @@ open:
 	end
 
 end
+
+// ============================================================================
+// Opt-in SIMD 4-Block Parallel ChaCha20 (256 bytes/iter, 100% constant-time)
+// ============================================================================
+
+if_arch x86_64
+	if_abi win64_x64
+		// hydro: function stream_xor_avx2(params: *const StreamXorParams)
+		contract stream_xor_avx2
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			stack_max 768
+			stack_net 0
+		end
+	else
+		// hydro: function stream_xor_avx2(params: *const StreamXorParams)
+		contract stream_xor_avx2
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile_gp, ymm0..ymm15, flags
+			stack_max 576
+			stack_net 0
+		end
+	end
+
+	region text_avx2, align=32, requires=avx2, allow_simd
+
+	align 32
+	_cc_avx2_rot16:
+		byte 2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13
+		byte 2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13
+	_cc_avx2_rot8:
+		byte 3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14
+		byte 3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14
+	_cc_avx2_inc07:
+		dword 0, 1, 2, 3, 4, 5, 6, 7
+	_cc_avx2_c0:
+		dword 0x61707865
+	_cc_avx2_c1:
+		dword 0x3320646e
+	_cc_avx2_c2:
+		dword 0x79622d32
+	_cc_avx2_c3:
+		dword 0x6b206574
+
+		// stream_xor_avx2(params: *const StreamXorParams)
+		// Processes 8 ChaCha20 blocks (512 bytes) per 20-round iteration in transposed
+		// 8x32-bit AVX2 lanes (ymm0..ymm13 = s0..s13, stack = s14..s15, ymm14..ymm15 = scratch).
+		// Preserves xmm6..xmm15 on win64_x64. Tails < 512 bytes delegate to scalar `stream_xor`.
+		// Scrubs all ymm registers and stack state before returning.
+		align 16
+	stream_xor_avx2:
+		if_abi win64_x64
+			mov rax, qword [rcx + StreamXorParams.len]
+		else
+			mov rax, qword [rdi + StreamXorParams.len]
+		end
+		cmp rax, 512
+		jb stream_xor
+
+		if_abi win64_x64
+			sub rsp, 312
+			vmovdqu xmmword [rsp + 144], xmm6
+			vmovdqu xmmword [rsp + 160], xmm7
+			vmovdqu xmmword [rsp + 176], xmm8
+			vmovdqu xmmword [rsp + 192], xmm9
+			vmovdqu xmmword [rsp + 208], xmm10
+			vmovdqu xmmword [rsp + 224], xmm11
+			vmovdqu xmmword [rsp + 240], xmm12
+			vmovdqu xmmword [rsp + 256], xmm13
+			vmovdqu xmmword [rsp + 272], xmm14
+			vmovdqu xmmword [rsp + 288], xmm15
+			mov r8, qword [rcx + StreamXorParams.key]
+			mov r9, qword [rcx + StreamXorParams.nonce]
+			mov r10, qword [rcx + StreamXorParams.src]
+			mov r11, qword [rcx + StreamXorParams.dst]
+			mov edx, dword [rcx + StreamXorParams.counter]
+			mov rcx, rax
+		else
+			sub rsp, 120
+			mov r8, qword [rdi + StreamXorParams.key]
+			mov r9, qword [rdi + StreamXorParams.nonce]
+			mov r10, qword [rdi + StreamXorParams.src]
+			mov r11, qword [rdi + StreamXorParams.dst]
+			mov edx, dword [rdi + StreamXorParams.counter]
+			mov rcx, rax
+		end
+
+	.avx2_blk8_lp:
+		// Broadcast 16 initial state words across 8x32-bit lanes
+		vpbroadcastd ymm0, dword [rel _cc_avx2_c0]
+		vpbroadcastd ymm1, dword [rel _cc_avx2_c1]
+		vpbroadcastd ymm2, dword [rel _cc_avx2_c2]
+		vpbroadcastd ymm3, dword [rel _cc_avx2_c3]
+		vpbroadcastd ymm4, dword [r8]
+		vpbroadcastd ymm5, dword [r8 + 4]
+		vpbroadcastd ymm6, dword [r8 + 8]
+		vpbroadcastd ymm7, dword [r8 + 12]
+		vpbroadcastd ymm8, dword [r8 + 16]
+		vpbroadcastd ymm9, dword [r8 + 20]
+		vpbroadcastd ymm10, dword [r8 + 24]
+		vpbroadcastd ymm11, dword [r8 + 28]
+		vmovd xmm12, edx
+		vpbroadcastd ymm12, xmm12
+		vpaddd ymm12, ymm12, ymmword [rel _cc_avx2_inc07]
+		vpbroadcastd ymm13, dword [r9]
+		vpbroadcastd ymm14, dword [r9 + 4]
+		vpbroadcastd ymm15, dword [r9 + 8]
+		if_abi win64_x64
+			vmovdqu ymmword [rsp + 80], ymm14
+			vmovdqu ymmword [rsp + 112], ymm15
+		else
+			vmovdqu ymmword [rsp + 48], ymm14
+			vmovdqu ymmword [rsp + 80], ymm15
+		end
+
+		mov eax, 10
+	.avx2_rnd_lp:
+		// ---- Column Rounds 0 & 1 interleaved: QR(0,4,8,12) & QR(1,5,9,13) ----
+		vpaddd ymm0, ymm0, ymm4
+		vpaddd ymm1, ymm1, ymm5
+		vpxor ymm12, ymm12, ymm0
+		vpxor ymm13, ymm13, ymm1
+		vpshufb ymm12, ymm12, ymmword [rel _cc_avx2_rot16]
+		vpshufb ymm13, ymm13, ymmword [rel _cc_avx2_rot16]
+
+		vpaddd ymm8, ymm8, ymm12
+		vpaddd ymm9, ymm9, ymm13
+		vpxor ymm4, ymm4, ymm8
+		vpxor ymm5, ymm5, ymm9
+		vpslld ymm14, ymm4, 12
+		vpsrld ymm4, ymm4, 20
+		vpslld ymm15, ymm5, 12
+		vpsrld ymm5, ymm5, 20
+		vpxor ymm4, ymm4, ymm14
+		vpxor ymm5, ymm5, ymm15
+
+		vpaddd ymm0, ymm0, ymm4
+		vpaddd ymm1, ymm1, ymm5
+		vpxor ymm12, ymm12, ymm0
+		vpxor ymm13, ymm13, ymm1
+		vpshufb ymm12, ymm12, ymmword [rel _cc_avx2_rot8]
+		vpshufb ymm13, ymm13, ymmword [rel _cc_avx2_rot8]
+
+		vpaddd ymm8, ymm8, ymm12
+		vpaddd ymm9, ymm9, ymm13
+		vpxor ymm4, ymm4, ymm8
+		vpxor ymm5, ymm5, ymm9
+		vpslld ymm14, ymm4, 7
+		vpsrld ymm4, ymm4, 25
+		vpslld ymm15, ymm5, 7
+		vpsrld ymm5, ymm5, 25
+		vpxor ymm4, ymm4, ymm14
+		vpxor ymm5, ymm5, ymm15
+
+		// ---- Column Round 2: QR(2,6,10,s14) ----
+		if_abi win64_x64
+			vmovdqu ymm14, ymmword [rsp + 80]
+		else
+			vmovdqu ymm14, ymmword [rsp + 48]
+		end
+		vpaddd ymm2, ymm2, ymm6
+		vpxor ymm14, ymm14, ymm2
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot16]
+		vpaddd ymm10, ymm10, ymm14
+		vpxor ymm6, ymm6, ymm10
+		vpslld ymm15, ymm6, 12
+		vpsrld ymm6, ymm6, 20
+		vpxor ymm6, ymm6, ymm15
+		vpaddd ymm2, ymm2, ymm6
+		vpxor ymm14, ymm14, ymm2
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot8]
+		vpaddd ymm10, ymm10, ymm14
+		vpxor ymm6, ymm6, ymm10
+		vpslld ymm15, ymm6, 7
+		vpsrld ymm6, ymm6, 25
+		vpxor ymm6, ymm6, ymm15
+		if_abi win64_x64
+			vmovdqu ymmword [rsp + 80], ymm14
+		else
+			vmovdqu ymmword [rsp + 48], ymm14
+		end
+
+		// ---- Column Round 3: QR(3,7,11,s15) — keep s15 in ymm14 for Diagonal Round 0 ----
+		if_abi win64_x64
+			vmovdqu ymm14, ymmword [rsp + 112]
+		else
+			vmovdqu ymm14, ymmword [rsp + 80]
+		end
+		vpaddd ymm3, ymm3, ymm7
+		vpxor ymm14, ymm14, ymm3
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot16]
+		vpaddd ymm11, ymm11, ymm14
+		vpxor ymm7, ymm7, ymm11
+		vpslld ymm15, ymm7, 12
+		vpsrld ymm7, ymm7, 20
+		vpxor ymm7, ymm7, ymm15
+		vpaddd ymm3, ymm3, ymm7
+		vpxor ymm14, ymm14, ymm3
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot8]
+		vpaddd ymm11, ymm11, ymm14
+		vpxor ymm7, ymm7, ymm11
+		vpslld ymm15, ymm7, 7
+		vpsrld ymm7, ymm7, 25
+		vpxor ymm7, ymm7, ymm15
+
+		// ---- Diagonal Round 0: QR(0,5,10,s15 in ymm14) ----
+		vpaddd ymm0, ymm0, ymm5
+		vpxor ymm14, ymm14, ymm0
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot16]
+		vpaddd ymm10, ymm10, ymm14
+		vpxor ymm5, ymm5, ymm10
+		vpslld ymm15, ymm5, 12
+		vpsrld ymm5, ymm5, 20
+		vpxor ymm5, ymm5, ymm15
+		vpaddd ymm0, ymm0, ymm5
+		vpxor ymm14, ymm14, ymm0
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot8]
+		vpaddd ymm10, ymm10, ymm14
+		vpxor ymm5, ymm5, ymm10
+		vpslld ymm15, ymm5, 7
+		vpsrld ymm5, ymm5, 25
+		vpxor ymm5, ymm5, ymm15
+		if_abi win64_x64
+			vmovdqu ymmword [rsp + 112], ymm14
+		else
+			vmovdqu ymmword [rsp + 80], ymm14
+		end
+
+		// ---- Diagonal Rounds 1 & 2 interleaved: QR(1,6,11,12) & QR(2,7,8,13) ----
+		vpaddd ymm1, ymm1, ymm6
+		vpaddd ymm2, ymm2, ymm7
+		vpxor ymm12, ymm12, ymm1
+		vpxor ymm13, ymm13, ymm2
+		vpshufb ymm12, ymm12, ymmword [rel _cc_avx2_rot16]
+		vpshufb ymm13, ymm13, ymmword [rel _cc_avx2_rot16]
+
+		vpaddd ymm11, ymm11, ymm12
+		vpaddd ymm8, ymm8, ymm13
+		vpxor ymm6, ymm6, ymm11
+		vpxor ymm7, ymm7, ymm8
+		vpslld ymm14, ymm6, 12
+		vpsrld ymm6, ymm6, 20
+		vpslld ymm15, ymm7, 12
+		vpsrld ymm7, ymm7, 20
+		vpxor ymm6, ymm6, ymm14
+		vpxor ymm7, ymm7, ymm15
+
+		vpaddd ymm1, ymm1, ymm6
+		vpaddd ymm2, ymm2, ymm7
+		vpxor ymm12, ymm12, ymm1
+		vpxor ymm13, ymm13, ymm2
+		vpshufb ymm12, ymm12, ymmword [rel _cc_avx2_rot8]
+		vpshufb ymm13, ymm13, ymmword [rel _cc_avx2_rot8]
+
+		vpaddd ymm11, ymm11, ymm12
+		vpaddd ymm8, ymm8, ymm13
+		vpxor ymm6, ymm6, ymm11
+		vpxor ymm7, ymm7, ymm8
+		vpslld ymm14, ymm6, 7
+		vpsrld ymm6, ymm6, 25
+		vpslld ymm15, ymm7, 7
+		vpsrld ymm7, ymm7, 25
+		vpxor ymm6, ymm6, ymm14
+		vpxor ymm7, ymm7, ymm15
+
+		// ---- Diagonal Round 3: QR(3,4,9,s14) ----
+		if_abi win64_x64
+			vmovdqu ymm14, ymmword [rsp + 80]
+		else
+			vmovdqu ymm14, ymmword [rsp + 48]
+		end
+		vpaddd ymm3, ymm3, ymm4
+		vpxor ymm14, ymm14, ymm3
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot16]
+		vpaddd ymm9, ymm9, ymm14
+		vpxor ymm4, ymm4, ymm9
+		vpslld ymm15, ymm4, 12
+		vpsrld ymm4, ymm4, 20
+		vpxor ymm4, ymm4, ymm15
+		vpaddd ymm3, ymm3, ymm4
+		vpxor ymm14, ymm14, ymm3
+		vpshufb ymm14, ymm14, ymmword [rel _cc_avx2_rot8]
+		vpaddd ymm9, ymm9, ymm14
+		vpxor ymm4, ymm4, ymm9
+		vpslld ymm15, ymm4, 7
+		vpsrld ymm4, ymm4, 25
+		vpxor ymm4, ymm4, ymm15
+		if_abi win64_x64
+			vmovdqu ymmword [rsp + 80], ymm14
+		else
+			vmovdqu ymmword [rsp + 48], ymm14
+		end
+
+		dec eax
+		jnz .avx2_rnd_lp
+
+		// ---- Finalize: add initial state, 4x4 transpose per row group, XOR with src -> dst ----
+		// Row 0: ymm0..ymm3 (+ const) -> offsets 0,64,128,192 (lo128) & 256,320,384,448 (hi128)
+		vpbroadcastd ymm14, dword [rel _cc_avx2_c0]
+		vpbroadcastd ymm15, dword [rel _cc_avx2_c1]
+		vpaddd ymm0, ymm0, ymm14
+		vpaddd ymm1, ymm1, ymm15
+		vpbroadcastd ymm14, dword [rel _cc_avx2_c2]
+		vpbroadcastd ymm15, dword [rel _cc_avx2_c3]
+		vpaddd ymm2, ymm2, ymm14
+		vpaddd ymm3, ymm3, ymm15
+
+		vpunpckldq ymm14, ymm0, ymm1
+		vpunpckhdq ymm15, ymm0, ymm1
+		vpunpckldq ymm0, ymm2, ymm3
+		vpunpckhdq ymm1, ymm2, ymm3
+		vpunpcklqdq ymm2, ymm14, ymm0
+		vpunpckhqdq ymm3, ymm14, ymm0
+		vpunpcklqdq ymm14, ymm15, ymm1
+		vpunpckhqdq ymm15, ymm15, ymm1
+
+		vpxor xmm0, xmm2, xmmword [r10]
+		vmovdqu xmmword [r11], xmm0
+		vextracti128 xmm1, ymm2, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 256]
+		vmovdqu xmmword [r11 + 256], xmm1
+
+		vpxor xmm0, xmm3, xmmword [r10 + 64]
+		vmovdqu xmmword [r11 + 64], xmm0
+		vextracti128 xmm1, ymm3, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 320]
+		vmovdqu xmmword [r11 + 320], xmm1
+
+		vpxor xmm0, xmm14, xmmword [r10 + 128]
+		vmovdqu xmmword [r11 + 128], xmm0
+		vextracti128 xmm1, ymm14, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 384]
+		vmovdqu xmmword [r11 + 384], xmm1
+
+		vpxor xmm0, xmm15, xmmword [r10 + 192]
+		vmovdqu xmmword [r11 + 192], xmm0
+		vextracti128 xmm1, ymm15, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 448]
+		vmovdqu xmmword [r11 + 448], xmm1
+
+		// Row 1: ymm4..ymm7 (+ key[0..15]) -> offsets +16
+		vpbroadcastd ymm0, dword [r8]
+		vpbroadcastd ymm1, dword [r8 + 4]
+		vpbroadcastd ymm2, dword [r8 + 8]
+		vpbroadcastd ymm3, dword [r8 + 12]
+		vpaddd ymm4, ymm4, ymm0
+		vpaddd ymm5, ymm5, ymm1
+		vpaddd ymm6, ymm6, ymm2
+		vpaddd ymm7, ymm7, ymm3
+
+		vpunpckldq ymm14, ymm4, ymm5
+		vpunpckhdq ymm15, ymm4, ymm5
+		vpunpckldq ymm0, ymm6, ymm7
+		vpunpckhdq ymm1, ymm6, ymm7
+		vpunpcklqdq ymm2, ymm14, ymm0
+		vpunpckhqdq ymm3, ymm14, ymm0
+		vpunpcklqdq ymm14, ymm15, ymm1
+		vpunpckhqdq ymm15, ymm15, ymm1
+
+		vpxor xmm0, xmm2, xmmword [r10 + 16]
+		vmovdqu xmmword [r11 + 16], xmm0
+		vextracti128 xmm1, ymm2, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 272]
+		vmovdqu xmmword [r11 + 272], xmm1
+
+		vpxor xmm0, xmm3, xmmword [r10 + 80]
+		vmovdqu xmmword [r11 + 80], xmm0
+		vextracti128 xmm1, ymm3, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 336]
+		vmovdqu xmmword [r11 + 336], xmm1
+
+		vpxor xmm0, xmm14, xmmword [r10 + 144]
+		vmovdqu xmmword [r11 + 144], xmm0
+		vextracti128 xmm1, ymm14, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 400]
+		vmovdqu xmmword [r11 + 400], xmm1
+
+		vpxor xmm0, xmm15, xmmword [r10 + 208]
+		vmovdqu xmmword [r11 + 208], xmm0
+		vextracti128 xmm1, ymm15, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 464]
+		vmovdqu xmmword [r11 + 464], xmm1
+
+		// Row 2: ymm8..ymm11 (+ key[16..31]) -> offsets +32
+		vpbroadcastd ymm0, dword [r8 + 16]
+		vpbroadcastd ymm1, dword [r8 + 20]
+		vpbroadcastd ymm2, dword [r8 + 24]
+		vpbroadcastd ymm3, dword [r8 + 28]
+		vpaddd ymm8, ymm8, ymm0
+		vpaddd ymm9, ymm9, ymm1
+		vpaddd ymm10, ymm10, ymm2
+		vpaddd ymm11, ymm11, ymm3
+
+		vpunpckldq ymm14, ymm8, ymm9
+		vpunpckhdq ymm15, ymm8, ymm9
+		vpunpckldq ymm0, ymm10, ymm11
+		vpunpckhdq ymm1, ymm10, ymm11
+		vpunpcklqdq ymm2, ymm14, ymm0
+		vpunpckhqdq ymm3, ymm14, ymm0
+		vpunpcklqdq ymm14, ymm15, ymm1
+		vpunpckhqdq ymm15, ymm15, ymm1
+
+		vpxor xmm0, xmm2, xmmword [r10 + 32]
+		vmovdqu xmmword [r11 + 32], xmm0
+		vextracti128 xmm1, ymm2, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 288]
+		vmovdqu xmmword [r11 + 288], xmm1
+
+		vpxor xmm0, xmm3, xmmword [r10 + 96]
+		vmovdqu xmmword [r11 + 96], xmm0
+		vextracti128 xmm1, ymm3, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 352]
+		vmovdqu xmmword [r11 + 352], xmm1
+
+		vpxor xmm0, xmm14, xmmword [r10 + 160]
+		vmovdqu xmmword [r11 + 160], xmm0
+		vextracti128 xmm1, ymm14, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 416]
+		vmovdqu xmmword [r11 + 416], xmm1
+
+		vpxor xmm0, xmm15, xmmword [r10 + 224]
+		vmovdqu xmmword [r11 + 224], xmm0
+		vextracti128 xmm1, ymm15, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 480]
+		vmovdqu xmmword [r11 + 480], xmm1
+
+		// Row 3: ymm12, ymm13, s14, s15 (+ ctr+[0..7], nonce[0..11]) -> offsets +48
+		vmovd xmm0, edx
+		vpbroadcastd ymm0, xmm0
+		vpaddd ymm0, ymm0, ymmword [rel _cc_avx2_inc07]
+		vpbroadcastd ymm1, dword [r9]
+		vpbroadcastd ymm2, dword [r9 + 4]
+		vpbroadcastd ymm3, dword [r9 + 8]
+		if_abi win64_x64
+			vmovdqu ymm4, ymmword [rsp + 80]
+			vmovdqu ymm5, ymmword [rsp + 112]
+		else
+			vmovdqu ymm4, ymmword [rsp + 48]
+			vmovdqu ymm5, ymmword [rsp + 80]
+		end
+		vpaddd ymm12, ymm12, ymm0
+		vpaddd ymm13, ymm13, ymm1
+		vpaddd ymm4, ymm4, ymm2
+		vpaddd ymm5, ymm5, ymm3
+
+		vpunpckldq ymm14, ymm12, ymm13
+		vpunpckhdq ymm15, ymm12, ymm13
+		vpunpckldq ymm0, ymm4, ymm5
+		vpunpckhdq ymm1, ymm4, ymm5
+		vpunpcklqdq ymm2, ymm14, ymm0
+		vpunpckhqdq ymm3, ymm14, ymm0
+		vpunpcklqdq ymm14, ymm15, ymm1
+		vpunpckhqdq ymm15, ymm15, ymm1
+
+		vpxor xmm0, xmm2, xmmword [r10 + 48]
+		vmovdqu xmmword [r11 + 48], xmm0
+		vextracti128 xmm1, ymm2, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 304]
+		vmovdqu xmmword [r11 + 304], xmm1
+
+		vpxor xmm0, xmm3, xmmword [r10 + 112]
+		vmovdqu xmmword [r11 + 112], xmm0
+		vextracti128 xmm1, ymm3, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 368]
+		vmovdqu xmmword [r11 + 368], xmm1
+
+		vpxor xmm0, xmm14, xmmword [r10 + 176]
+		vmovdqu xmmword [r11 + 176], xmm0
+		vextracti128 xmm1, ymm14, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 432]
+		vmovdqu xmmword [r11 + 432], xmm1
+
+		vpxor xmm0, xmm15, xmmword [r10 + 240]
+		vmovdqu xmmword [r11 + 240], xmm0
+		vextracti128 xmm1, ymm15, 1
+		vpxor xmm1, xmm1, xmmword [r10 + 496]
+		vmovdqu xmmword [r11 + 496], xmm1
+
+		add r10, 512
+		add r11, 512
+		add edx, 8
+		sub rcx, 512
+		cmp rcx, 512
+		jae .avx2_blk8_lp
+
+		// Scrub all YMM registers and s14/s15 spill slots before restoring Win64 xmm6..xmm15
+		vpxor ymm0, ymm0, ymm0
+		if_abi win64_x64
+			vmovdqu ymmword [rsp + 80], ymm0
+			vmovdqu ymmword [rsp + 112], ymm0
+		else
+			vmovdqu ymmword [rsp + 48], ymm0
+			vmovdqu ymmword [rsp + 80], ymm0
+		end
+		vpxor ymm1, ymm1, ymm1
+		vpxor ymm2, ymm2, ymm2
+		vpxor ymm3, ymm3, ymm3
+		vpxor ymm4, ymm4, ymm4
+		vpxor ymm5, ymm5, ymm5
+		vpxor ymm6, ymm6, ymm6
+		vpxor ymm7, ymm7, ymm7
+		vpxor ymm8, ymm8, ymm8
+		vpxor ymm9, ymm9, ymm9
+		vpxor ymm10, ymm10, ymm10
+		vpxor ymm11, ymm11, ymm11
+		vpxor ymm12, ymm12, ymm12
+		vpxor ymm13, ymm13, ymm13
+		vpxor ymm14, ymm14, ymm14
+		vpxor ymm15, ymm15, ymm15
+		if_abi win64_x64
+			vmovdqu xmm6, xmmword [rsp + 144]
+			vmovdqu xmm7, xmmword [rsp + 160]
+			vmovdqu xmm8, xmmword [rsp + 176]
+			vmovdqu xmm9, xmmword [rsp + 192]
+			vmovdqu xmm10, xmmword [rsp + 208]
+			vmovdqu xmm11, xmmword [rsp + 224]
+			vmovdqu xmm12, xmmword [rsp + 240]
+			vmovdqu xmm13, xmmword [rsp + 256]
+			vmovdqu xmm14, xmmword [rsp + 272]
+			vmovdqu xmm15, xmmword [rsp + 288]
+		end
+		vzeroupper
+
+		// Handle remaining 1..511 bytes via scalar stream_xor
+		test rcx, rcx
+		jz .avx2_scrub_ret
+		if_abi win64_x64
+			mov qword [rsp + 32 + StreamXorParams.key], r8
+			mov qword [rsp + 32 + StreamXorParams.nonce], r9
+			mov qword [rsp + 32 + StreamXorParams.src], r10
+			mov qword [rsp + 32 + StreamXorParams.dst], r11
+			mov qword [rsp + 32 + StreamXorParams.len], rcx
+			mov dword [rsp + 32 + StreamXorParams.counter], edx
+			mov dword [rsp + 32 + StreamXorParams.pad0], 0
+			lea rcx, [rsp + 32]
+		else
+			mov qword [rsp + StreamXorParams.key], r8
+			mov qword [rsp + StreamXorParams.nonce], r9
+			mov qword [rsp + StreamXorParams.src], r10
+			mov qword [rsp + StreamXorParams.dst], r11
+			mov qword [rsp + StreamXorParams.len], rcx
+			mov dword [rsp + StreamXorParams.counter], edx
+			mov dword [rsp + StreamXorParams.pad0], 0
+			mov rdi, rsp
+		end
+		call stream_xor
+
+	.avx2_scrub_ret:
+		xor eax, eax
+		if_abi win64_x64
+			mov qword [rsp + 32], rax
+			mov qword [rsp + 40], rax
+			mov qword [rsp + 48], rax
+			mov qword [rsp + 56], rax
+			mov qword [rsp + 64], rax
+			mov qword [rsp + 72], rax
+			add rsp, 312
+		else
+			mov qword [rsp], rax
+			mov qword [rsp + 8], rax
+			mov qword [rsp + 16], rax
+			mov qword [rsp + 24], rax
+			mov qword [rsp + 32], rax
+			mov qword [rsp + 40], rax
+			add rsp, 120
+		end
+		ret
+
+	end
+
+elseif_arch aarch64
+	// hydro: function stream_xor_asimd(params: *const StreamXorParams)
+	contract stream_xor_asimd
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile_gp, v0..v7, v16..v27, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	region text_asimd, align=16, requires=asimd, allow_simd
+
+	align 16
+	_cc_asimd_const:
+		dword 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574
+	_cc_asimd_inc0123:
+		dword 0, 1, 2, 3
+
+		// stream_xor_asimd(params: *const StreamXorParams)
+		// Processes 4 ChaCha20 blocks (256 bytes) per 20-round iteration in transposed
+		// 4x32-bit NEON lanes across caller-saved v0..v7 and v16..v23 (never touches d8..d15).
+		// Uses rev32.8h for ROTL16, shl/ushr/orr for ROTL12/8/7, and trn1/trn2/zip1/zip2
+		// for 4x4 transpose. Tails < 256 bytes delegate to scalar `stream_xor`.
+		align 4
+	stream_xor_asimd:
+		ldr x5, [x0, #StreamXorParams.len]
+		cmp x5, #256
+		b.lo stream_xor
+
+		sub sp, sp, #64
+		str x30, [sp, #48]
+
+		ldp x1, x2, [x0, #StreamXorParams.key]
+		ldp x3, x4, [x0, #StreamXorParams.src]
+		ldr w6, [x0, #StreamXorParams.counter]
+
+	.asimd_blk4_lp:
+		// Load & broadcast 16 initial state words into v0..v7, v16..v23
+		adr x9, _cc_asimd_const
+		ldp w10, w11, [x9]
+		ldp w12, w13, [x9, #8]
+		dup v0.4s, w10
+		dup v1.4s, w11
+		dup v2.4s, w12
+		dup v3.4s, w13
+
+		ldp w10, w11, [x1]
+		ldp w12, w13, [x1, #8]
+		dup v4.4s, w10
+		dup v5.4s, w11
+		dup v6.4s, w12
+		dup v7.4s, w13
+
+		ldp w10, w11, [x1, #16]
+		ldp w12, w13, [x1, #24]
+		dup v16.4s, w10
+		dup v17.4s, w11
+		dup v18.4s, w12
+		dup v19.4s, w13
+
+		dup v20.4s, w6
+		ldr q24, [x9, #16]
+		add v20.4s, v20.4s, v24.4s
+
+		ldp w10, w11, [x2]
+		ldr w12, [x2, #8]
+		dup v21.4s, w10
+		dup v22.4s, w11
+		dup v23.4s, w12
+
+		mov w7, #10
+	.asimd_rnd_lp:
+		// ---- Column Round 0: QR(v0, v4, v16, v20) ----
+		add v0.4s, v0.4s, v4.4s
+		eor v20.16b, v20.16b, v0.16b
+		rev32 v20.8h, v20.8h
+		add v16.4s, v16.4s, v20.4s
+		eor v4.16b, v4.16b, v16.16b
+		shl v24.4s, v4.4s, #12
+		ushr v25.4s, v4.4s, #20
+		orr v4.16b, v24.16b, v25.16b
+		add v0.4s, v0.4s, v4.4s
+		eor v20.16b, v20.16b, v0.16b
+		shl v24.4s, v20.4s, #8
+		ushr v25.4s, v20.4s, #24
+		orr v20.16b, v24.16b, v25.16b
+		add v16.4s, v16.4s, v20.4s
+		eor v4.16b, v4.16b, v16.16b
+		shl v24.4s, v4.4s, #7
+		ushr v25.4s, v4.4s, #25
+		orr v4.16b, v24.16b, v25.16b
+
+		// ---- Column Round 1: QR(v1, v5, v17, v21) ----
+		add v1.4s, v1.4s, v5.4s
+		eor v21.16b, v21.16b, v1.16b
+		rev32 v21.8h, v21.8h
+		add v17.4s, v17.4s, v21.4s
+		eor v5.16b, v5.16b, v17.16b
+		shl v24.4s, v5.4s, #12
+		ushr v25.4s, v5.4s, #20
+		orr v5.16b, v24.16b, v25.16b
+		add v1.4s, v1.4s, v5.4s
+		eor v21.16b, v21.16b, v1.16b
+		shl v24.4s, v21.4s, #8
+		ushr v25.4s, v21.4s, #24
+		orr v21.16b, v24.16b, v25.16b
+		add v17.4s, v17.4s, v21.4s
+		eor v5.16b, v5.16b, v17.16b
+		shl v24.4s, v5.4s, #7
+		ushr v25.4s, v5.4s, #25
+		orr v5.16b, v24.16b, v25.16b
+
+		// ---- Column Round 2: QR(v2, v6, v18, v22) ----
+		add v2.4s, v2.4s, v6.4s
+		eor v22.16b, v22.16b, v2.16b
+		rev32 v22.8h, v22.8h
+		add v18.4s, v18.4s, v22.4s
+		eor v6.16b, v6.16b, v18.16b
+		shl v24.4s, v6.4s, #12
+		ushr v25.4s, v6.4s, #20
+		orr v6.16b, v24.16b, v25.16b
+		add v2.4s, v2.4s, v6.4s
+		eor v22.16b, v22.16b, v2.16b
+		shl v24.4s, v22.4s, #8
+		ushr v25.4s, v22.4s, #24
+		orr v22.16b, v24.16b, v25.16b
+		add v18.4s, v18.4s, v22.4s
+		eor v6.16b, v6.16b, v18.16b
+		shl v24.4s, v6.4s, #7
+		ushr v25.4s, v6.4s, #25
+		orr v6.16b, v24.16b, v25.16b
+
+		// ---- Column Round 3: QR(v3, v7, v19, v23) ----
+		add v3.4s, v3.4s, v7.4s
+		eor v23.16b, v23.16b, v3.16b
+		rev32 v23.8h, v23.8h
+		add v19.4s, v19.4s, v23.4s
+		eor v7.16b, v7.16b, v19.16b
+		shl v24.4s, v7.4s, #12
+		ushr v25.4s, v7.4s, #20
+		orr v7.16b, v24.16b, v25.16b
+		add v3.4s, v3.4s, v7.4s
+		eor v23.16b, v23.16b, v3.16b
+		shl v24.4s, v23.4s, #8
+		ushr v25.4s, v23.4s, #24
+		orr v23.16b, v24.16b, v25.16b
+		add v19.4s, v19.4s, v23.4s
+		eor v7.16b, v7.16b, v19.16b
+		shl v24.4s, v7.4s, #7
+		ushr v25.4s, v7.4s, #25
+		orr v7.16b, v24.16b, v25.16b
+
+		// ---- Diagonal Round 0: QR(v0, v5, v18, v23) ----
+		add v0.4s, v0.4s, v5.4s
+		eor v23.16b, v23.16b, v0.16b
+		rev32 v23.8h, v23.8h
+		add v18.4s, v18.4s, v23.4s
+		eor v5.16b, v5.16b, v18.16b
+		shl v24.4s, v5.4s, #12
+		ushr v25.4s, v5.4s, #20
+		orr v5.16b, v24.16b, v25.16b
+		add v0.4s, v0.4s, v5.4s
+		eor v23.16b, v23.16b, v0.16b
+		shl v24.4s, v23.4s, #8
+		ushr v25.4s, v23.4s, #24
+		orr v23.16b, v24.16b, v25.16b
+		add v18.4s, v18.4s, v23.4s
+		eor v5.16b, v5.16b, v18.16b
+		shl v24.4s, v5.4s, #7
+		ushr v25.4s, v5.4s, #25
+		orr v5.16b, v24.16b, v25.16b
+
+		// ---- Diagonal Round 1: QR(v1, v6, v19, v20) ----
+		add v1.4s, v1.4s, v6.4s
+		eor v20.16b, v20.16b, v1.16b
+		rev32 v20.8h, v20.8h
+		add v19.4s, v19.4s, v20.4s
+		eor v6.16b, v6.16b, v19.16b
+		shl v24.4s, v6.4s, #12
+		ushr v25.4s, v6.4s, #20
+		orr v6.16b, v24.16b, v25.16b
+		add v1.4s, v1.4s, v6.4s
+		eor v20.16b, v20.16b, v1.16b
+		shl v24.4s, v20.4s, #8
+		ushr v25.4s, v20.4s, #24
+		orr v20.16b, v24.16b, v25.16b
+		add v19.4s, v19.4s, v20.4s
+		eor v6.16b, v6.16b, v19.16b
+		shl v24.4s, v6.4s, #7
+		ushr v25.4s, v6.4s, #25
+		orr v6.16b, v24.16b, v25.16b
+
+		// ---- Diagonal Round 2: QR(v2, v7, v16, v21) ----
+		add v2.4s, v2.4s, v7.4s
+		eor v21.16b, v21.16b, v2.16b
+		rev32 v21.8h, v21.8h
+		add v16.4s, v16.4s, v21.4s
+		eor v7.16b, v7.16b, v16.16b
+		shl v24.4s, v7.4s, #12
+		ushr v25.4s, v7.4s, #20
+		orr v7.16b, v24.16b, v25.16b
+		add v2.4s, v2.4s, v7.4s
+		eor v21.16b, v21.16b, v2.16b
+		shl v24.4s, v21.4s, #8
+		ushr v25.4s, v21.4s, #24
+		orr v21.16b, v24.16b, v25.16b
+		add v16.4s, v16.4s, v21.4s
+		eor v7.16b, v7.16b, v16.16b
+		shl v24.4s, v7.4s, #7
+		ushr v25.4s, v7.4s, #25
+		orr v7.16b, v24.16b, v25.16b
+
+		// ---- Diagonal Round 3: QR(v3, v4, v17, v22) ----
+		add v3.4s, v3.4s, v4.4s
+		eor v22.16b, v22.16b, v3.16b
+		rev32 v22.8h, v22.8h
+		add v17.4s, v17.4s, v22.4s
+		eor v4.16b, v4.16b, v17.16b
+		shl v24.4s, v4.4s, #12
+		ushr v25.4s, v4.4s, #20
+		orr v4.16b, v24.16b, v25.16b
+		add v3.4s, v3.4s, v4.4s
+		eor v22.16b, v22.16b, v3.16b
+		shl v24.4s, v22.4s, #8
+		ushr v25.4s, v22.4s, #24
+		orr v22.16b, v24.16b, v25.16b
+		add v17.4s, v17.4s, v22.4s
+		eor v4.16b, v4.16b, v17.16b
+		shl v24.4s, v4.4s, #7
+		ushr v25.4s, v4.4s, #25
+		orr v4.16b, v24.16b, v25.16b
+
+		subs w7, w7, #1
+		b.ne .asimd_rnd_lp
+
+		// ---- Add initial state, 4x4 transpose each row group, XOR with src -> dst ----
+		// Row 0: v0..v3 (+ const) -> offsets 0, 64, 128, 192
+		adr x9, _cc_asimd_const
+		ldp w10, w11, [x9]
+		ldp w12, w13, [x9, #8]
+		dup v24.4s, w10
+		dup v25.4s, w11
+		dup v26.4s, w12
+		dup v27.4s, w13
+		add v0.4s, v0.4s, v24.4s
+		add v1.4s, v1.4s, v25.4s
+		add v2.4s, v2.4s, v26.4s
+		add v3.4s, v3.4s, v27.4s
+
+		trn1 v24.4s, v0.4s, v1.4s
+		trn2 v25.4s, v0.4s, v1.4s
+		trn1 v26.4s, v2.4s, v3.4s
+		trn2 v27.4s, v2.4s, v3.4s
+		zip1 v0.2d, v24.2d, v26.2d
+		zip1 v1.2d, v25.2d, v27.2d
+		zip2 v2.2d, v24.2d, v26.2d
+		zip2 v3.2d, v25.2d, v27.2d
+
+		ldr q24, [x3]
+		ldr q25, [x3, #64]
+		ldr q26, [x3, #128]
+		ldr q27, [x3, #192]
+		eor v0.16b, v0.16b, v24.16b
+		eor v1.16b, v1.16b, v25.16b
+		eor v2.16b, v2.16b, v26.16b
+		eor v3.16b, v3.16b, v27.16b
+		str q0, [x4]
+		str q1, [x4, #64]
+		str q2, [x4, #128]
+		str q3, [x4, #192]
+
+		// Row 1: v4..v7 (+ key[0..15]) -> offsets 16, 80, 144, 208
+		ldp w10, w11, [x1]
+		ldp w12, w13, [x1, #8]
+		dup v24.4s, w10
+		dup v25.4s, w11
+		dup v26.4s, w12
+		dup v27.4s, w13
+		add v4.4s, v4.4s, v24.4s
+		add v5.4s, v5.4s, v25.4s
+		add v6.4s, v6.4s, v26.4s
+		add v7.4s, v7.4s, v27.4s
+
+		trn1 v24.4s, v4.4s, v5.4s
+		trn2 v25.4s, v4.4s, v5.4s
+		trn1 v26.4s, v6.4s, v7.4s
+		trn2 v27.4s, v6.4s, v7.4s
+		zip1 v4.2d, v24.2d, v26.2d
+		zip1 v5.2d, v25.2d, v27.2d
+		zip2 v6.2d, v24.2d, v26.2d
+		zip2 v7.2d, v25.2d, v27.2d
+
+		ldr q24, [x3, #16]
+		ldr q25, [x3, #80]
+		ldr q26, [x3, #144]
+		ldr q27, [x3, #208]
+		eor v4.16b, v4.16b, v24.16b
+		eor v5.16b, v5.16b, v25.16b
+		eor v6.16b, v6.16b, v26.16b
+		eor v7.16b, v7.16b, v27.16b
+		str q4, [x4, #16]
+		str q5, [x4, #80]
+		str q6, [x4, #144]
+		str q7, [x4, #208]
+
+		// Row 2: v16..v19 (+ key[16..31]) -> offsets 32, 96, 160, 224
+		ldp w10, w11, [x1, #16]
+		ldp w12, w13, [x1, #24]
+		dup v24.4s, w10
+		dup v25.4s, w11
+		dup v26.4s, w12
+		dup v27.4s, w13
+		add v16.4s, v16.4s, v24.4s
+		add v17.4s, v17.4s, v25.4s
+		add v18.4s, v18.4s, v26.4s
+		add v19.4s, v19.4s, v27.4s
+
+		trn1 v24.4s, v16.4s, v17.4s
+		trn2 v25.4s, v16.4s, v17.4s
+		trn1 v26.4s, v18.4s, v19.4s
+		trn2 v27.4s, v18.4s, v19.4s
+		zip1 v16.2d, v24.2d, v26.2d
+		zip1 v17.2d, v25.2d, v27.2d
+		zip2 v18.2d, v24.2d, v26.2d
+		zip2 v19.2d, v25.2d, v27.2d
+
+		ldr q24, [x3, #32]
+		ldr q25, [x3, #96]
+		ldr q26, [x3, #160]
+		ldr q27, [x3, #224]
+		eor v16.16b, v16.16b, v24.16b
+		eor v17.16b, v17.16b, v25.16b
+		eor v18.16b, v18.16b, v26.16b
+		eor v19.16b, v19.16b, v27.16b
+		str q16, [x4, #32]
+		str q17, [x4, #96]
+		str q18, [x4, #160]
+		str q19, [x4, #224]
+
+		// Row 3: v20..v23 (+ ctr+[0..3], nonce[0..11]) -> offsets 48, 112, 176, 240
+		dup v24.4s, w6
+		ldr q25, [x9, #16]
+		add v24.4s, v24.4s, v25.4s
+		ldp w10, w11, [x2]
+		ldr w12, [x2, #8]
+		dup v25.4s, w10
+		dup v26.4s, w11
+		dup v27.4s, w12
+		add v20.4s, v20.4s, v24.4s
+		add v21.4s, v21.4s, v25.4s
+		add v22.4s, v22.4s, v26.4s
+		add v23.4s, v23.4s, v27.4s
+
+		trn1 v24.4s, v20.4s, v21.4s
+		trn2 v25.4s, v20.4s, v21.4s
+		trn1 v26.4s, v22.4s, v23.4s
+		trn2 v27.4s, v22.4s, v23.4s
+		zip1 v20.2d, v24.2d, v26.2d
+		zip1 v21.2d, v25.2d, v27.2d
+		zip2 v22.2d, v24.2d, v26.2d
+		zip2 v23.2d, v25.2d, v27.2d
+
+		ldr q24, [x3, #48]
+		ldr q25, [x3, #112]
+		ldr q26, [x3, #176]
+		ldr q27, [x3, #240]
+		eor v20.16b, v20.16b, v24.16b
+		eor v21.16b, v21.16b, v25.16b
+		eor v22.16b, v22.16b, v26.16b
+		eor v23.16b, v23.16b, v27.16b
+		str q20, [x4, #48]
+		str q21, [x4, #112]
+		str q22, [x4, #176]
+		str q23, [x4, #240]
+
+		add x3, x3, #256
+		add x4, x4, #256
+		add w6, w6, #4
+		sub x5, x5, #256
+		cmp x5, #256
+		b.hs .asimd_blk4_lp
+
+		// Scrub all touched NEON registers
+		eor v0.16b, v0.16b, v0.16b
+		eor v1.16b, v1.16b, v1.16b
+		eor v2.16b, v2.16b, v2.16b
+		eor v3.16b, v3.16b, v3.16b
+		eor v4.16b, v4.16b, v4.16b
+		eor v5.16b, v5.16b, v5.16b
+		eor v6.16b, v6.16b, v6.16b
+		eor v7.16b, v7.16b, v7.16b
+		eor v16.16b, v16.16b, v16.16b
+		eor v17.16b, v17.16b, v17.16b
+		eor v18.16b, v18.16b, v18.16b
+		eor v19.16b, v19.16b, v19.16b
+		eor v20.16b, v20.16b, v20.16b
+		eor v21.16b, v21.16b, v21.16b
+		eor v22.16b, v22.16b, v22.16b
+		eor v23.16b, v23.16b, v23.16b
+		eor v24.16b, v24.16b, v24.16b
+		eor v25.16b, v25.16b, v25.16b
+		eor v26.16b, v26.16b, v26.16b
+		eor v27.16b, v27.16b, v27.16b
+
+		// Handle remaining 1..255 bytes via scalar stream_xor
+		cbz x5, .asimd_done
+		stp x1, x2, [sp, #StreamXorParams.key]
+		stp x3, x4, [sp, #StreamXorParams.src]
+		str x5, [sp, #StreamXorParams.len]
+		str w6, [sp, #StreamXorParams.counter]
+		str wzr, [sp, #StreamXorParams.pad0]
+		mov x0, sp
+		bl stream_xor
+
+		// Scrub StreamXorParams on stack
+		stp xzr, xzr, [sp]
+		stp xzr, xzr, [sp, #16]
+		stp xzr, xzr, [sp, #32]
+
+	.asimd_done:
+		ldr x30, [sp, #48]
+		add sp, sp, #64
+		ret
+
+	end
+end
+
+// ============================================================================
+// Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
+// ============================================================================
+
+if_abi win64_x64
+	contract _cb_stream_xor
+		callback
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			stack_max 768
+			stack_net 0
+		end
+
+		// hydro: function stream_xor_auto(params: *const StreamXorParams)
+		contract stream_xor_auto
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			stack_max 832
+			stack_net 0
+		end
+	elseif_arch x86_64
+		contract _cb_stream_xor
+			callback
+				inputs    abi.arg0
+				outputs   none
+				clobbers  abi.volatile_gp, ymm0..ymm15, flags
+				stack_max 768
+				stack_net 0
+			end
+
+			// hydro: function stream_xor_auto(params: *const StreamXorParams)
+			contract stream_xor_auto
+				inputs    abi.arg0
+				outputs   none
+				clobbers  abi.volatile_gp, ymm0..ymm15, flags
+				stack_max 832
+				stack_net 0
+			end
+		elseif_arch aarch64
+			contract _cb_stream_xor
+				callback
+					inputs    abi.arg0
+					outputs   none
+					clobbers  abi.volatile_gp, v0..v7, v16..v27, flags
+					stack_max 768
+					stack_net 0
+				end
+
+				// hydro: function stream_xor_auto(params: *const StreamXorParams)
+				contract stream_xor_auto
+					inputs    abi.arg0
+					outputs   none
+					clobbers  abi.volatile_gp, v0..v7, v16..v27, flags
+					stack_max 832
+					stack_net 0
+				end
+			end
+
+			region text_dispatch, align=16
+
+			align 8
+			_stream_xor_dispatch_tbl:
+				if_arch aarch64
+					qword stream_xor_asimd
+				else
+					qword stream_xor
+				end
+				if_arch x86_64
+					qword stream_xor_avx2
+				else
+					qword 0
+				end
+				qword 0
+				qword 0
+
+				align 4
+			stream_xor_auto:
+				do
+					let a0 @ abi.arg0, r0 @ abi.ret0
+					let params @ abi.s0, fn_ptr @ abi.t0
+					frame save abi.lr, abi.s0, align 16
+						params := a0
+						addr @a0, _stream_xor_dispatch_tbl
+						invoke disp.select_host
+						fn_ptr := r0
+						a0 := params
+						invoke_ind @fn_ptr // advise:contract _cb_stream_xor
+					end
+					ret
+				end
+
+			end
