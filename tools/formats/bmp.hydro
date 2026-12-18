@@ -1,0 +1,1057 @@
+// tools/formats/bmp.hydro — Freestanding Layer 1 Microsoft BMP / DIB Codec
+// Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+// Supports BITMAPCOREHEADER (12), BITMAPINFOHEADER (40), V2 (52), V3 (56), V4 (108), V5 (124),
+// bottom-up & top-down, BI_RGB, BI_RLE8, BI_RLE4, BI_BITFIELDS, BI_ALPHABITFIELDS,
+// 1/4/8-bit palettes, 16-bit RGB555/bitfields, 24-bit BGR8, 32-bit BGRX/BGRA8.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+struct _BmpHeader
+    width: u32
+    height: u32
+    top_down: u32
+    bpp: u32
+    compression: u32
+    dib_size: u32
+    is_core: u32
+    pal_off: u64
+    pal_entry_size: u32
+    pal_count: u32
+    pixel_offset: u64
+    stride: u64
+    src_len: u64
+    r_mask: u32
+    g_mask: u32
+    b_mask: u32
+    a_mask: u32
+    r_shift: u32
+    r_bits: u32
+    g_shift: u32
+    g_bits: u32
+    b_shift: u32
+    b_bits: u32
+    a_shift: u32
+    a_bits: u32
+    use_masks: u32
+    alpha_mode: u32
+end
+
+struct _PxColor
+    r: u32
+    g: u32
+    b: u32
+    a: u32
+end
+
+region text
+
+function _rd_u16(p: *const u8, off: u64): u32
+    return (p[off] as u32) | ((p[off + 1] as u32) << 8)
+end
+
+function _rd_u32(p: *const u8, off: u64): u32
+    local b0: u32 = p[off] as u32
+    local b1: u32 = p[off + 1] as u32
+    local b2: u32 = p[off + 2] as u32
+    local b3: u32 = p[off + 3] as u32
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u16(p: *u8, off: u64, v: u32)
+    p[off] = (v & 0xFF) as u8
+    p[off + 1] = ((v >> 8) & 0xFF) as u8
+end
+
+function _wr_u32(p: *u8, off: u64, v: u32)
+    p[off] = (v & 0xFF) as u8
+    p[off + 1] = ((v >> 8) & 0xFF) as u8
+    p[off + 2] = ((v >> 16) & 0xFF) as u8
+    p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _scale_bits(raw: u32, bits: u32): u32
+    if bits == 0 then
+        return 0
+    end
+    local maxv: u64 = ((1 as u64) << (bits as u64)) - 1
+    local r64: u64 = raw as u64
+    return ((r64 * 255 + (maxv >> 1)) / maxv) as u32
+end
+
+function _mask_contiguous(m: u32): bool
+    if m == 0 then
+        return true
+    end
+    local mm: u64 = m as u64
+    local lowbit: u64 = mm & ((~mm) + 1)
+    return ((mm + lowbit) & mm) == 0
+end
+
+function _mask_shift(m: u32): u32
+    local i: u32 = 0
+    while i < 32 do
+        if ((m >> i) & 1) ~= 0 then
+            return i
+        end
+        i = i + 1
+    end
+    return 0
+end
+
+function _mask_bits(m: u32): u32
+    local c: u32 = 0
+    local i: u32 = 0
+    while i < 32 do
+        if ((m >> i) & 1) ~= 0 then
+            c = c + 1
+        end
+        i = i + 1
+    end
+    return c
+end
+
+function _extract_chan(v: u32, shift: u32, bits: u32): u32
+    if bits == 0 then
+        return 0
+    end
+    local raw: u64 = ((v as u64) >> (shift as u64)) & (((1 as u64) << (bits as u64)) - 1)
+    return _scale_bits(raw as u32, bits)
+end
+
+function _pal_lookup(p: *const _BmpHeader, src: *const u8, idx: u32, out_rgb: *u32): i32
+    if idx >= p.pal_count then
+        return it.ERR_CORRUPT
+    end
+    local off: u64 = p.pal_off + (idx as u64) * (p.pal_entry_size as u64)
+    local b: u32 = src[off] as u32
+    local g: u32 = src[off + 1] as u32
+    local r: u32 = src[off + 2] as u32
+    out_rgb.* = r * 65536 + g * 256 + b
+    return it.OK
+end
+
+function _put_px(dst: *u8, off: u64, c: *const _PxColor, fmt: u32)
+    if fmt == it.FMT_RGB8 then
+        dst[off] = c.r as u8
+        dst[off + 1] = c.g as u8
+        dst[off + 2] = c.b as u8
+    elseif fmt == it.FMT_BGRA8 then
+        dst[off] = c.b as u8
+        dst[off + 1] = c.g as u8
+        dst[off + 2] = c.r as u8
+        dst[off + 3] = c.a as u8
+    else
+        dst[off] = c.r as u8
+        dst[off + 1] = c.g as u8
+        dst[off + 2] = c.b as u8
+        dst[off + 3] = c.a as u8
+    end
+end
+
+function _fill_info(hdr: *const _BmpHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+    info.width = hdr.width
+    info.height = hdr.height
+    info.depth_or_layers = 1
+    info.mip_count = 1
+    info.frame_count = 1
+    info.loop_count = 0
+    info.codec = it.CODEC_BMP
+    info.pixel_format = fmt
+    info.color_space = it.CS_SRGB
+    info.transfer = it.TRANSFER_SRGB
+    info.bit_depth = 8
+    local channels: u8 = 4
+    local flags: u8 = 0
+    if fmt == it.FMT_RGB8 then
+        channels = 3
+    elseif hdr.alpha_mode ~= 0 then
+        flags = it.IMG_FLAG_HAS_ALPHA
+    end
+    info.channels = channels
+    info.orientation = it.ORIENT_NORMAL
+    info.flags = flags
+    info.cicp[0] = 0
+    info.cicp[1] = 0
+    info.cicp[2] = 0
+    info.cicp[3] = 0
+    info.hotspot_x = 0
+    info.hotspot_y = 0
+    info.scratch_needed = 0
+    info.decoded_bytes = out_bytes
+end
+
+function _bmp_parse(src: *const u8, src_len: u64, out: *_BmpHeader, check_data: u32): i32
+    if src == nil or out == nil then
+        return it.ERR_INVALID
+    end
+    if src_len < 14 then
+        return it.ERR_CORRUPT
+    end
+    if (src[0] as u32) ~= 0x42 then
+        return it.ERR_CORRUPT
+    end
+    if (src[1] as u32) ~= 0x4D then
+        return it.ERR_CORRUPT
+    end
+    local bf_off: u64 = _rd_u32(src, 10) as u64
+    if src_len < 18 then
+        return it.ERR_CORRUPT
+    end
+    local dib: u32 = _rd_u32(src, 14)
+
+    local width: u32 = 0
+    local height: u32 = 0
+    local top: u32 = 0
+    local bpp: u32 = 0
+    local comp: u32 = 0
+    local is_core: u32 = 0
+    local pal_entry: u32 = 4
+    local pal_off: u64 = 0
+    local pal_count: u32 = 0
+    local r_mask: u32 = 0
+    local g_mask: u32 = 0
+    local b_mask: u32 = 0
+    local a_mask: u32 = 0
+    local use_masks: u32 = 0
+    local alpha_mode: u32 = 0
+
+    if dib == 12 then
+        if src_len < 26 then
+            return it.ERR_CORRUPT
+        end
+        is_core = 1
+        pal_entry = 3
+        width = _rd_u16(src, 18)
+        height = _rd_u16(src, 20)
+        local planes: u32 = _rd_u16(src, 22)
+        bpp = _rd_u16(src, 24)
+        if width == 0 or height == 0 then
+            return it.ERR_CORRUPT
+        end
+        if planes ~= 1 then
+            return it.ERR_CORRUPT
+        end
+        if bpp ~= 1 and bpp ~= 4 and bpp ~= 8 and bpp ~= 16 and bpp ~= 24 and bpp ~= 32 then
+            return it.ERR_UNSUPPORTED
+        end
+        comp = 0
+        pal_off = 26
+        if bpp <= 8 then
+            pal_count = (1 as u32) << bpp
+        else
+            pal_count = 0
+        end
+        if bpp == 32 then
+            alpha_mode = 2
+        end
+    elseif dib == 40 or dib == 52 or dib == 56 or dib == 108 or dib == 124 then
+        local hdr_end: u64 = 14 + (dib as u64)
+        if src_len < hdr_end then
+            return it.ERR_CORRUPT
+        end
+        local w_raw: u32 = _rd_u32(src, 18)
+        local h_raw: u32 = _rd_u32(src, 22)
+        if w_raw == 0 then
+            return it.ERR_CORRUPT
+        end
+        if ((w_raw & 0x80000000) ~= 0) then
+            return it.ERR_CORRUPT
+        end
+        width = w_raw
+        if h_raw == 0 then
+            return it.ERR_CORRUPT
+        end
+        if ((h_raw & 0x80000000) ~= 0) then
+            if h_raw == 0x80000000 then
+                return it.ERR_OVERFLOW
+            end
+            top = 1
+            local zero_w: u32 = 0
+            height = zero_w - h_raw
+        else
+            top = 0
+            height = h_raw
+        end
+        local planes2: u32 = _rd_u16(src, 26)
+        if planes2 ~= 1 then
+            return it.ERR_CORRUPT
+        end
+        bpp = _rd_u16(src, 28)
+        if bpp ~= 1 and bpp ~= 4 and bpp ~= 8 and bpp ~= 16 and bpp ~= 24 and bpp ~= 32 then
+            return it.ERR_UNSUPPORTED
+        end
+        comp = _rd_u32(src, 30)
+        if comp ~= 0 and comp ~= 1 and comp ~= 2 and comp ~= 3 and comp ~= 6 then
+            return it.ERR_UNSUPPORTED
+        end
+        local clr_used: u32 = _rd_u32(src, 46)
+        if ((comp == 1) and (bpp ~= 8)) or ((comp == 2) and (bpp ~= 4)) then
+            return it.ERR_CORRUPT
+        end
+        if ((comp == 1) or (comp == 2)) and (top ~= 0) then
+            return it.ERR_CORRUPT
+        end
+        if ((comp == 3) or (comp == 6)) and (bpp ~= 16 and bpp ~= 32) then
+            return it.ERR_CORRUPT
+        end
+        if bpp <= 8 then
+            local max_colors: u32 = (1 as u32) << bpp
+            if clr_used == 0 then
+                clr_used = max_colors
+            end
+            if clr_used > max_colors then
+                return it.ERR_CORRUPT
+            end
+            pal_count = clr_used
+        else
+            pal_count = 0
+        end
+        if dib == 40 then
+            if comp == 3 then
+                if src_len < 66 then
+                    return it.ERR_CORRUPT
+                end
+                r_mask = _rd_u32(src, 54)
+                g_mask = _rd_u32(src, 58)
+                b_mask = _rd_u32(src, 62)
+                pal_off = 66
+            elseif comp == 6 then
+                if src_len < 70 then
+                    return it.ERR_CORRUPT
+                end
+                r_mask = _rd_u32(src, 54)
+                g_mask = _rd_u32(src, 58)
+                b_mask = _rd_u32(src, 62)
+                a_mask = _rd_u32(src, 66)
+                pal_off = 70
+            else
+                pal_off = 54
+            end
+        else
+            pal_off = hdr_end
+            if comp == 3 or comp == 6 then
+                r_mask = _rd_u32(src, 54)
+                g_mask = _rd_u32(src, 58)
+                b_mask = _rd_u32(src, 62)
+                if dib >= 56 then
+                    a_mask = _rd_u32(src, 66)
+                elseif comp == 6 then
+                    return it.ERR_CORRUPT
+                end
+            end
+        end
+        if comp == 3 or comp == 6 then
+            if ((r_mask | g_mask | b_mask) == 0) then
+                return it.ERR_CORRUPT
+            end
+            if bpp == 16 then
+                if (((r_mask | g_mask | b_mask | a_mask) & 0xFFFF0000) ~= 0) then
+                    return it.ERR_CORRUPT
+                end
+            end
+            if (((r_mask & g_mask) | (r_mask & b_mask) | (g_mask & b_mask) | (r_mask & a_mask) | (g_mask & a_mask) | (b_mask & a_mask)) ~= 0) then
+                return it.ERR_CORRUPT
+            end
+            if (not _mask_contiguous(r_mask)) or (not _mask_contiguous(g_mask)) or (not _mask_contiguous(b_mask)) or (not _mask_contiguous(a_mask)) then
+                return it.ERR_CORRUPT
+            end
+            use_masks = 1
+            if a_mask ~= 0 then
+                alpha_mode = 3
+            else
+                alpha_mode = 0
+            end
+        else
+            use_masks = 0
+            if comp == 0 and bpp == 32 then
+                if dib >= 108 then
+                    alpha_mode = 1
+                else
+                    alpha_mode = 2
+                end
+            else
+                alpha_mode = 0
+            end
+        end
+    else
+        return it.ERR_UNSUPPORTED
+    end
+
+    local pal_bytes: u64 = (pal_count as u64) * (pal_entry as u64)
+    if pal_off > src_len then
+        return it.ERR_CORRUPT
+    end
+    if pal_bytes > src_len - pal_off then
+        return it.ERR_CORRUPT
+    end
+    local pal_end: u64 = pal_off + pal_bytes
+    if bf_off < pal_end then
+        return it.ERR_CORRUPT
+    end
+    if bf_off > src_len then
+        return it.ERR_CORRUPT
+    end
+
+    local stride: u64 = 0
+    if comp == 0 or comp == 3 or comp == 6 then
+        local row_bits: u64 = (width as u64) * (bpp as u64)
+        local row_bytes: u64 = (row_bits + 7) >> 3
+        stride = (row_bytes + 3) & 0xFFFFFFFFFFFFFFFC
+        if check_data ~= 0 then
+            local h64: u64 = height as u64
+            if h64 ~= 0 then
+                if stride > (src_len - bf_off) / h64 then
+                    return it.ERR_CORRUPT
+                end
+            end
+        end
+    else
+        stride = 0
+    end
+
+    local r_shift: u32 = 0
+    local r_bits: u32 = 0
+    local g_shift: u32 = 0
+    local g_bits: u32 = 0
+    local b_shift: u32 = 0
+    local b_bits: u32 = 0
+    local a_shift: u32 = 0
+    local a_bits: u32 = 0
+    if use_masks ~= 0 then
+        r_shift = _mask_shift(r_mask)
+        r_bits = _mask_bits(r_mask)
+        g_shift = _mask_shift(g_mask)
+        g_bits = _mask_bits(g_mask)
+        b_shift = _mask_shift(b_mask)
+        b_bits = _mask_bits(b_mask)
+        a_shift = _mask_shift(a_mask)
+        a_bits = _mask_bits(a_mask)
+    end
+
+    out.width = width
+    out.height = height
+    out.top_down = top
+    out.bpp = bpp
+    out.compression = comp
+    out.dib_size = dib
+    out.is_core = is_core
+    out.pal_off = pal_off
+    out.pal_entry_size = pal_entry
+    out.pal_count = pal_count
+    out.pixel_offset = bf_off
+    out.stride = stride
+    out.src_len = src_len
+    out.r_mask = r_mask
+    out.g_mask = g_mask
+    out.b_mask = b_mask
+    out.a_mask = a_mask
+    out.r_shift = r_shift
+    out.r_bits = r_bits
+    out.g_shift = g_shift
+    out.g_bits = g_bits
+    out.b_shift = b_shift
+    out.b_bits = b_bits
+    out.a_shift = a_shift
+    out.a_bits = a_bits
+    out.use_masks = use_masks
+    out.alpha_mode = alpha_mode
+    return it.OK
+end
+
+function _decode_uncompressed(p: *const _BmpHeader, src: *const u8, dst: *u8, fmt: u32): i32
+    local w: u64 = p.width as u64
+    local h: u64 = p.height as u64
+    local bpp: u32 = p.bpp
+    local top: u32 = p.top_down
+    local out_bpp: u64 = 4
+    if fmt == it.FMT_RGB8 then
+        out_bpp = 3
+    end
+    local alpha_mode: u32 = p.alpha_mode
+    local use_masks: u32 = p.use_masks
+    local r_shift: u32 = p.r_shift
+    local r_bits: u32 = p.r_bits
+    local g_shift: u32 = p.g_shift
+    local g_bits: u32 = p.g_bits
+    local b_shift: u32 = p.b_shift
+    local b_bits: u32 = p.b_bits
+    local a_shift: u32 = p.a_shift
+    local a_bits: u32 = p.a_bits
+
+    local alpha_scan: u32 = 0
+    if alpha_mode == 2 and bpp == 32 then
+        local ry: u64 = 0
+        while ry < h do
+            local rx: u64 = 0
+            while rx < w do
+                local off: u64 = p.pixel_offset + ry * p.stride + rx * 4 + 3
+                if (src[off] as u32) ~= 0 then
+                    alpha_scan = 1
+                end
+                rx = rx + 1
+            end
+            ry = ry + 1
+        end
+    end
+
+    local col: _PxColor
+    local rgb: u32 = 0
+    local y: u64 = 0
+    while y < h do
+        local sy: u64 = y
+        if top == 0 then
+            sy = h - 1 - y
+        end
+        local row_base: u64 = p.pixel_offset + sy * p.stride
+        local x: u64 = 0
+        while x < w do
+            col.r = 0
+            col.g = 0
+            col.b = 0
+            col.a = 255
+            if bpp == 1 then
+                local packed: u32 = src[row_base + (x >> 3)] as u32
+                local bitpos: u32 = 7 - ((x as u32) & 7)
+                local idx: u32 = (packed >> bitpos) & 1
+                local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                if rc ~= it.OK then
+                    return rc
+                end
+                col.r = (rgb >> 16) & 255
+                col.g = (rgb >> 8) & 255
+                col.b = rgb & 255
+            elseif bpp == 4 then
+                local packed: u32 = src[row_base + (x >> 1)] as u32
+                local idx: u32 = packed & 15
+                if ((x as u32) & 1) == 0 then
+                    idx = (packed >> 4) & 15
+                end
+                local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                if rc ~= it.OK then
+                    return rc
+                end
+                col.r = (rgb >> 16) & 255
+                col.g = (rgb >> 8) & 255
+                col.b = rgb & 255
+            elseif bpp == 8 then
+                local idx: u32 = src[row_base + x] as u32
+                local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                if rc ~= it.OK then
+                    return rc
+                end
+                col.r = (rgb >> 16) & 255
+                col.g = (rgb >> 8) & 255
+                col.b = rgb & 255
+            elseif bpp == 16 then
+                local v: u32 = _rd_u16(src, row_base + x * 2)
+                if use_masks ~= 0 then
+                    col.r = _extract_chan(v, r_shift, r_bits)
+                    col.g = _extract_chan(v, g_shift, g_bits)
+                    col.b = _extract_chan(v, b_shift, b_bits)
+                    if alpha_mode == 3 then
+                        col.a = _extract_chan(v, a_shift, a_bits)
+                    else
+                        col.a = 255
+                    end
+                else
+                    col.r = _scale_bits((v >> 10) & 31, 5)
+                    col.g = _scale_bits((v >> 5) & 31, 5)
+                    col.b = _scale_bits(v & 31, 5)
+                    col.a = 255
+                end
+            elseif bpp == 24 then
+                local off: u64 = row_base + x * 3
+                col.b = src[off] as u32
+                col.g = src[off + 1] as u32
+                col.r = src[off + 2] as u32
+                col.a = 255
+            elseif bpp == 32 then
+                local off2: u64 = row_base + x * 4
+                if use_masks ~= 0 then
+                    local v2: u32 = _rd_u32(src, off2)
+                    col.r = _extract_chan(v2, r_shift, r_bits)
+                    col.g = _extract_chan(v2, g_shift, g_bits)
+                    col.b = _extract_chan(v2, b_shift, b_bits)
+                    if alpha_mode == 3 then
+                        col.a = _extract_chan(v2, a_shift, a_bits)
+                    else
+                        col.a = 255
+                    end
+                else
+                    col.b = src[off2] as u32
+                    col.g = src[off2 + 1] as u32
+                    col.r = src[off2 + 2] as u32
+                    if alpha_mode == 1 then
+                        col.a = src[off2 + 3] as u32
+                    elseif alpha_mode == 2 then
+                        if alpha_scan ~= 0 then
+                            col.a = src[off2 + 3] as u32
+                        else
+                            col.a = 255
+                        end
+                    else
+                        col.a = 255
+                    end
+                end
+            end
+            local dst_off: u64 = (y * w + x) * out_bpp
+            _put_px(dst, dst_off, &col, fmt)
+            x = x + 1
+        end
+        y = y + 1
+    end
+    return it.OK
+end
+
+function _decode_rle(p: *const _BmpHeader, src: *const u8, dst: *u8, fmt: u32): i32
+    local w: u64 = p.width as u64
+    local h: u64 = p.height as u64
+    local out_bpp: u64 = 4
+    if fmt == it.FMT_RGB8 then
+        out_bpp = 3
+    end
+    local total: u64 = w * h * out_bpp
+    local zi: u64 = 0
+    while zi < total do
+        dst[zi] = 0
+        zi = zi + 1
+    end
+
+    local pos: u64 = p.pixel_offset
+    local limit: u64 = p.src_len
+    local x: u64 = 0
+    local row: u64 = 0
+    local rle4: u32 = 0
+    if p.bpp == 4 then
+        rle4 = 1
+    end
+    local col: _PxColor
+    local rgb: u32 = 0
+
+    while pos < limit do
+        local b: u32 = src[pos] as u32
+        pos = pos + 1
+        if b ~= 0 then
+            if pos >= limit then
+                return it.ERR_CORRUPT
+            end
+            local v: u32 = src[pos] as u32
+            pos = pos + 1
+            local run: u64 = b as u64
+            if row >= h then
+                return it.ERR_CORRUPT
+            end
+            if x + run > w then
+                return it.ERR_CORRUPT
+            end
+            local y: u64 = h - 1 - row
+            if p.top_down ~= 0 then
+                y = row
+            end
+            if rle4 == 0 then
+                local rc: i32 = _pal_lookup(p, src, v, &rgb)
+                if rc ~= it.OK then
+                    return rc
+                end
+                col.r = (rgb >> 16) & 255
+                col.g = (rgb >> 8) & 255
+                col.b = rgb & 255
+                col.a = 255
+                local k: u64 = 0
+                while k < run do
+                    local d_off: u64 = (y * w + x + k) * out_bpp
+                    _put_px(dst, d_off, &col, fmt)
+                    k = k + 1
+                end
+            else
+                local k: u64 = 0
+                while k < run do
+                    local idx: u32 = v >> 4
+                    if (k & 1) ~= 0 then
+                        idx = v & 15
+                    end
+                    local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                    if rc ~= it.OK then
+                        return rc
+                    end
+                    col.r = (rgb >> 16) & 255
+                    col.g = (rgb >> 8) & 255
+                    col.b = rgb & 255
+                    col.a = 255
+                    local d_off: u64 = (y * w + x + k) * out_bpp
+                    _put_px(dst, d_off, &col, fmt)
+                    k = k + 1
+                end
+            end
+            x = x + run
+        else
+            if pos >= limit then
+                return it.ERR_CORRUPT
+            end
+            local e: u32 = src[pos] as u32
+            pos = pos + 1
+            if e == 0 then
+                if row >= h then
+                    return it.ERR_CORRUPT
+                end
+                row = row + 1
+                x = 0
+            elseif e == 1 then
+                return it.OK
+            elseif e == 2 then
+                if limit - pos < 2 then
+                    return it.ERR_CORRUPT
+                end
+                local dx: u64 = src[pos] as u64
+                local dy: u64 = src[pos + 1] as u64
+                pos = pos + 2
+                if x + dx > w then
+                    return it.ERR_CORRUPT
+                end
+                if row + dy > h then
+                    return it.ERR_CORRUPT
+                end
+                x = x + dx
+                row = row + dy
+            else
+                local count: u64 = e as u64
+                if row >= h then
+                    return it.ERR_CORRUPT
+                end
+                if x + count > w then
+                    return it.ERR_CORRUPT
+                end
+                local y: u64 = h - 1 - row
+                if p.top_down ~= 0 then
+                    y = row
+                end
+                if rle4 == 0 then
+                    local padded: u64 = (count + 1) & 0xFFFFFFFFFFFFFFFE
+                    if limit - pos < padded then
+                        return it.ERR_CORRUPT
+                    end
+                    local k: u64 = 0
+                    while k < count do
+                        local idx: u32 = src[pos + k] as u32
+                        local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                        if rc ~= it.OK then
+                            return rc
+                        end
+                        col.r = (rgb >> 16) & 255
+                        col.g = (rgb >> 8) & 255
+                        col.b = rgb & 255
+                        col.a = 255
+                        local d_off: u64 = (y * w + x + k) * out_bpp
+                        _put_px(dst, d_off, &col, fmt)
+                        k = k + 1
+                    end
+                    pos = pos + padded
+                else
+                    local data_bytes: u64 = (count + 1) >> 1
+                    local padded: u64 = (data_bytes + 1) & 0xFFFFFFFFFFFFFFFE
+                    if limit - pos < padded then
+                        return it.ERR_CORRUPT
+                    end
+                    local k: u64 = 0
+                    while k < count do
+                        local byte: u32 = src[pos + (k >> 1)] as u32
+                        local idx: u32 = byte >> 4
+                        if (k & 1) ~= 0 then
+                            idx = byte & 15
+                        end
+                        local rc: i32 = _pal_lookup(p, src, idx, &rgb)
+                        if rc ~= it.OK then
+                            return rc
+                        end
+                        col.r = (rgb >> 16) & 255
+                        col.g = (rgb >> 8) & 255
+                        col.b = rgb & 255
+                        col.a = 255
+                        local d_off: u64 = (y * w + x + k) * out_bpp
+                        _put_px(dst, d_off, &col, fmt)
+                        k = k + 1
+                    end
+                    pos = pos + padded
+                end
+                x = x + count
+            end
+        end
+    end
+    return it.ERR_CORRUPT
+end
+
+    export function probe(src: *const u8, src_len: usize): bool
+        if src == nil or src_len < 2 then
+            return false
+        end
+        return (src[0] as u32) == 0x42 and (src[1] as u32) == 0x4D
+    end
+
+    export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+        if src == nil or out_info == nil then
+            return it.ERR_INVALID
+        end
+        local hdr: _BmpHeader
+        local rc: i32 = _bmp_parse(src, src_len as u64, &hdr, 0)
+        if rc ~= it.OK then
+            return rc
+        end
+        local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+        if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+            return it.ERR_OVERFLOW
+        end
+        _fill_info(&hdr, it.FMT_RGBA8, pixels * 4, out_info)
+        return it.OK
+    end
+
+    export function decode(desc: *const it.DecodeDesc): i32
+        if desc == nil then
+            return it.ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local src_len: u64 = desc.src_len as u64
+        local dst: *u8 = desc.dst
+        local cap: u64 = desc.dst_capacity as u64
+        if src == nil or dst == nil then
+            return it.ERR_INVALID
+        end
+        local fmt: u32 = desc.desired_format
+        if fmt == 0 then
+            fmt = it.FMT_RGBA8
+        end
+        if fmt ~= it.FMT_RGBA8 and fmt ~= it.FMT_RGB8 and fmt ~= it.FMT_BGRA8 then
+            return it.ERR_UNSUPPORTED
+        end
+        local hdr: _BmpHeader
+        local rc: i32 = _bmp_parse(src, src_len, &hdr, 1)
+        if rc ~= it.OK then
+            return rc
+        end
+        local out_bpp: u64 = 4
+        if fmt == it.FMT_RGB8 then
+            out_bpp = 3
+        end
+        local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+        if pixels > 0xFFFFFFFFFFFFFFFF / out_bpp then
+            return it.ERR_OVERFLOW
+        end
+        local out_bytes: u64 = pixels * out_bpp
+        if cap < out_bytes then
+            return it.ERR_BUFFER
+        end
+        if hdr.compression == 1 or hdr.compression == 2 then
+            rc = _decode_rle(&hdr, src, dst, fmt)
+        else
+            rc = _decode_uncompressed(&hdr, src, dst, fmt)
+        end
+        if rc ~= it.OK then
+            return rc
+        end
+        local info: *it.ImageInfo = desc.info_out
+        if info ~= nil then
+            _fill_info(&hdr, fmt, out_bytes, info)
+        end
+        return it.OK
+    end
+
+    export function encode_bound(width: u32, height: u32, flags: u32): usize
+        if width == 0 or height == 0 then
+            return 0
+        end
+        if width > 0x7FFFFFFF or height > 0x7FFFFFFF then
+            return 0
+        end
+        local prod: u64 = (width as u64) * (height as u64)
+        local total: u64 = 122 + prod * 4
+        if total > 0xFFFFFFFF then
+            return 0
+        end
+        return total as usize
+    end
+
+    export function encode(desc: *const it.EncodeDesc): i32
+        if desc == nil then
+            return it.ERR_INVALID
+        end
+        local w: u32 = desc.width
+        local h: u32 = desc.height
+        if w == 0 or h == 0 then
+            return it.ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local dst: *u8 = desc.dst
+        if src == nil or dst == nil then
+            return it.ERR_INVALID
+        end
+        if w > 0x7FFFFFFF or h > 0x7FFFFFFF then
+            return it.ERR_OVERFLOW
+        end
+        local fmt: u32 = desc.src_format
+        if fmt == 0 then
+            fmt = it.FMT_RGBA8
+        end
+        if fmt ~= it.FMT_RGBA8 and fmt ~= it.FMT_RGB8 and fmt ~= it.FMT_BGRA8 then
+            return it.ERR_UNSUPPORTED
+        end
+        local w64: u64 = w as u64
+        local h64: u64 = h as u64
+        local src_bpp: u64 = 4
+        if fmt == it.FMT_RGB8 then
+            src_bpp = 3
+        end
+        local row_bytes: u64 = w64 * src_bpp
+        local stride: u64 = desc.stride_bytes as u64
+        if stride == 0 then
+            stride = row_bytes
+        elseif stride < row_bytes then
+            return it.ERR_INVALID
+        end
+        local top: u32 = 0
+        if ((desc.flags & it.ENC_FLAG_TOP_DOWN) ~= 0) then
+            top = 1
+        end
+        local cap: u64 = desc.dst_capacity as u64
+        local hfield: u32 = h
+        if top ~= 0 then
+            local zero_w: u32 = 0
+            hfield = zero_w - h
+        end
+
+        if fmt == it.FMT_RGB8 then
+            local out_stride: u64 = (row_bytes + 3) & 0xFFFFFFFFFFFFFFFC
+            if out_stride > 0xFFFFFFFFFFFFFFFF / h64 then
+                return it.ERR_OVERFLOW
+            end
+            local data_bytes: u64 = out_stride * h64
+            if data_bytes > 0xFFFFFFFF then
+                return it.ERR_OVERFLOW
+            end
+            local total: u64 = 54 + data_bytes
+            if total > 0xFFFFFFFF then
+                return it.ERR_OVERFLOW
+            end
+            if cap < total then
+                return it.ERR_BUFFER
+            end
+            dst[0] = 0x42
+            dst[1] = 0x4D
+            _wr_u32(dst, 2, total as u32)
+            _wr_u32(dst, 6, 0)
+            _wr_u32(dst, 10, 54)
+            _wr_u32(dst, 14, 40)
+            _wr_u32(dst, 18, w)
+            _wr_u32(dst, 22, hfield)
+            _wr_u16(dst, 26, 1)
+            _wr_u16(dst, 28, 24)
+            _wr_u32(dst, 30, 0)
+            _wr_u32(dst, 34, data_bytes as u32)
+            _wr_u32(dst, 38, 0)
+            _wr_u32(dst, 42, 0)
+            _wr_u32(dst, 46, 0)
+            _wr_u32(dst, 50, 0)
+            local y: u64 = 0
+            while y < h64 do
+                local sy: u64 = y
+                if top == 0 then
+                    sy = h64 - 1 - y
+                end
+                local sbase: u64 = sy * stride
+                local dbase: u64 = 54 + y * out_stride
+                local x: u64 = 0
+                while x < w64 do
+                    local so: u64 = sbase + x * 3
+                    local doff: u64 = dbase + x * 3
+                    dst[doff] = src[so + 2]
+                    dst[doff + 1] = src[so + 1]
+                    dst[doff + 2] = src[so]
+                    x = x + 1
+                end
+                local pad: u64 = row_bytes
+                local row_end: u64 = dbase + out_stride
+                while dbase + pad < row_end do
+                    dst[dbase + pad] = 0
+                    pad = pad + 1
+                end
+                y = y + 1
+            end
+            local ob: *usize = desc.out_bytes
+            if ob ~= nil then
+                ob.* = total as usize
+            end
+            return it.OK
+        end
+
+        local out_stride2: u64 = w64 * 4
+        local data_bytes2: u64 = out_stride2 * h64
+        if data_bytes2 > 0xFFFFFFFF then
+            return it.ERR_OVERFLOW
+        end
+        local total2: u64 = 122 + data_bytes2
+        if total2 > 0xFFFFFFFF then
+            return it.ERR_OVERFLOW
+        end
+        if cap < total2 then
+            return it.ERR_BUFFER
+        end
+        dst[0] = 0x42
+        dst[1] = 0x4D
+        _wr_u32(dst, 2, total2 as u32)
+        _wr_u32(dst, 6, 0)
+        _wr_u32(dst, 10, 122)
+        _wr_u32(dst, 14, 108)
+        _wr_u32(dst, 18, w)
+        _wr_u32(dst, 22, hfield)
+        _wr_u16(dst, 26, 1)
+        _wr_u16(dst, 28, 32)
+        _wr_u32(dst, 30, 3)
+        _wr_u32(dst, 34, data_bytes2 as u32)
+        _wr_u32(dst, 38, 0)
+        _wr_u32(dst, 42, 0)
+        _wr_u32(dst, 46, 0)
+        _wr_u32(dst, 50, 0)
+        _wr_u32(dst, 54, 0x00FF0000)
+        _wr_u32(dst, 58, 0x0000FF00)
+        _wr_u32(dst, 62, 0x000000FF)
+        _wr_u32(dst, 66, 0xFF000000)
+        _wr_u32(dst, 70, 0x73524742)
+        local zi: u64 = 74
+        while zi < 122 do
+            dst[zi] = 0
+            zi = zi + 1
+        end
+        local y2: u64 = 0
+        while y2 < h64 do
+            local sy2: u64 = y2
+            if top == 0 then
+                sy2 = h64 - 1 - y2
+            end
+            local sbase2: u64 = sy2 * stride
+            local dbase2: u64 = 122 + y2 * out_stride2
+            local x2: u64 = 0
+            while x2 < w64 do
+                local so2: u64 = sbase2 + x2 * src_bpp
+                local doff2: u64 = dbase2 + x2 * 4
+                if fmt == it.FMT_BGRA8 then
+                    dst[doff2] = src[so2]
+                    dst[doff2 + 1] = src[so2 + 1]
+                    dst[doff2 + 2] = src[so2 + 2]
+                    dst[doff2 + 3] = src[so2 + 3]
+                else
+                    dst[doff2] = src[so2 + 2]
+                    dst[doff2 + 1] = src[so2 + 1]
+                    dst[doff2 + 2] = src[so2]
+                    dst[doff2 + 3] = src[so2 + 3]
+                end
+                x2 = x2 + 1
+            end
+            y2 = y2 + 1
+        end
+        local ob2: *usize = desc.out_bytes
+        if ob2 ~= nil then
+            ob2.* = total2 as usize
+        end
+        return it.OK
+    end
+end

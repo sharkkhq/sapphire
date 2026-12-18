@@ -1,0 +1,342 @@
+// tools/formats/farbfeld.hydro — Freestanding Layer 1 suckless Farbfeld Codec
+// Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+// Exact spec: 8-byte "farbfeld" magic, BE u32 width, BE u32 height, width*height 16-bit BE RGBA.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+struct _FarbHeader
+    width: u32
+    height: u32
+end
+
+region text
+
+function _rd_u32_be(p: *const u8, off: u64): u32
+    local b0: u32 = p[off] as u32
+    local b1: u32 = p[off + 1] as u32
+    local b2: u32 = p[off + 2] as u32
+    local b3: u32 = p[off + 3] as u32
+    return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+end
+
+function _wr_u32_be(p: *u8, off: u64, v: u32)
+    p[off] = ((v >> 24) & 0xFF) as u8
+    p[off + 1] = ((v >> 16) & 0xFF) as u8
+    p[off + 2] = ((v >> 8) & 0xFF) as u8
+    p[off + 3] = (v & 0xFF) as u8
+end
+
+function _ff_parse(src: *const u8, src_len: u64, out: *_FarbHeader): i32
+    if src == nil or out == nil then
+        return it.ERR_INVALID
+    end
+    if src_len < 16 then
+        return it.ERR_CORRUPT
+    end
+    if (src[0] as u32) ~= 0x66 then
+        return it.ERR_CORRUPT
+    end
+    if (src[1] as u32) ~= 0x61 then
+        return it.ERR_CORRUPT
+    end
+    if (src[2] as u32) ~= 0x72 then
+        return it.ERR_CORRUPT
+    end
+    if (src[3] as u32) ~= 0x62 then
+        return it.ERR_CORRUPT
+    end
+    if (src[4] as u32) ~= 0x66 then
+        return it.ERR_CORRUPT
+    end
+    if (src[5] as u32) ~= 0x65 then
+        return it.ERR_CORRUPT
+    end
+    if (src[6] as u32) ~= 0x6C then
+        return it.ERR_CORRUPT
+    end
+    if (src[7] as u32) ~= 0x64 then
+        return it.ERR_CORRUPT
+    end
+    local w: u32 = _rd_u32_be(src, 8)
+    local h: u32 = _rd_u32_be(src, 12)
+    if w == 0 or h == 0 then
+        return it.ERR_CORRUPT
+    end
+    out.width = w
+    out.height = h
+    return it.OK
+end
+
+function _ff_data_bytes(w: u32, h: u32, out_bytes: *u64): i32
+    local prod: u64 = (w as u64) * (h as u64)
+    if prod > 0xFFFFFFFFFFFFFFFF / 8 then
+        return it.ERR_OVERFLOW
+    end
+    out_bytes.* = prod * 8
+    return it.OK
+end
+
+function _ff_fill_info(hdr: *const _FarbHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+    info.width = hdr.width
+    info.height = hdr.height
+    info.depth_or_layers = 1
+    info.mip_count = 1
+    info.frame_count = 1
+    info.loop_count = 0
+    info.codec = it.CODEC_FARBFELD
+    info.pixel_format = fmt
+    info.color_space = it.CS_SRGB
+    info.transfer = it.TRANSFER_SRGB
+    local depth: u8 = 16
+    if fmt == it.FMT_RGBA8 then
+        depth = 8
+    end
+    info.bit_depth = depth
+    info.channels = 4
+    info.orientation = it.ORIENT_NORMAL
+    info.flags = it.IMG_FLAG_HAS_ALPHA
+    info.cicp[0] = 0
+    info.cicp[1] = 0
+    info.cicp[2] = 0
+    info.cicp[3] = 0
+    info.hotspot_x = 0
+    info.hotspot_y = 0
+    info.scratch_needed = 0
+    info.decoded_bytes = out_bytes
+end
+
+    export function probe(src: *const u8, src_len: usize): bool
+        if src == nil or src_len < 8 then
+            return false
+        end
+        if (src[0] as u32) ~= 0x66 then
+            return false
+        end
+        if (src[1] as u32) ~= 0x61 then
+            return false
+        end
+        if (src[2] as u32) ~= 0x72 then
+            return false
+        end
+        if (src[3] as u32) ~= 0x62 then
+            return false
+        end
+        if (src[4] as u32) ~= 0x66 then
+            return false
+        end
+        if (src[5] as u32) ~= 0x65 then
+            return false
+        end
+        if (src[6] as u32) ~= 0x6C then
+            return false
+        end
+        return (src[7] as u32) == 0x64
+    end
+
+    export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+        if src == nil or out_info == nil then
+            return it.ERR_INVALID
+        end
+        local hdr: _FarbHeader
+        local rc: i32 = _ff_parse(src, src_len as u64, &hdr)
+        if rc ~= it.OK then
+            return rc
+        end
+        local data_bytes: u64 = 0
+        rc = _ff_data_bytes(hdr.width, hdr.height, &data_bytes)
+        if rc ~= it.OK then
+            return rc
+        end
+        if data_bytes > 0xFFFFFFFFFFFFFFFF - 16 then
+            return it.ERR_OVERFLOW
+        end
+        _ff_fill_info(&hdr, it.FMT_RGBA16, data_bytes, out_info)
+        return it.OK
+    end
+
+    export function decode(desc: *const it.DecodeDesc): i32
+        if desc == nil then
+            return it.ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local src_len: u64 = desc.src_len as u64
+        local dst: *u8 = desc.dst
+        local cap: u64 = desc.dst_capacity as u64
+        if src == nil or dst == nil then
+            return it.ERR_INVALID
+        end
+        local fmt: u32 = desc.desired_format
+        if fmt == 0 then
+            fmt = it.FMT_RGBA16
+        end
+        if fmt ~= it.FMT_RGBA16 and fmt ~= it.FMT_RGBA8 then
+            return it.ERR_UNSUPPORTED
+        end
+        local hdr: _FarbHeader
+        local rc: i32 = _ff_parse(src, src_len, &hdr)
+        if rc ~= it.OK then
+            return rc
+        end
+        local data_bytes: u64 = 0
+        rc = _ff_data_bytes(hdr.width, hdr.height, &data_bytes)
+        if rc ~= it.OK then
+            return rc
+        end
+        if data_bytes > 0xFFFFFFFFFFFFFFFF - 16 then
+            return it.ERR_OVERFLOW
+        end
+        local total_src: u64 = 16 + data_bytes
+        if src_len < total_src then
+            return it.ERR_CORRUPT
+        end
+        local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+        local out_bytes: u64 = data_bytes
+        if fmt == it.FMT_RGBA8 then
+            if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+                return it.ERR_OVERFLOW
+            end
+            out_bytes = pixels * 4
+        end
+        if cap < out_bytes then
+            return it.ERR_BUFFER
+        end
+
+        local i: u64 = 0
+        if fmt == it.FMT_RGBA16 then
+            while i < pixels do
+                local s: u64 = 16 + i * 8
+                local d: u64 = i * 8
+                local ch: u64 = 0
+                while ch < 4 do
+                    local hi: u8 = src[s + ch * 2]
+                    local lo: u8 = src[s + ch * 2 + 1]
+                    dst[d + ch * 2] = lo
+                    dst[d + ch * 2 + 1] = hi
+                    ch = ch + 1
+                end
+                i = i + 1
+            end
+        else
+            while i < pixels do
+                local s2: u64 = 16 + i * 8
+                local d2: u64 = i * 4
+                local ch2: u64 = 0
+                while ch2 < 4 do
+                    local hi2: u32 = src[s2 + ch2 * 2] as u32
+                    local lo2: u32 = src[s2 + ch2 * 2 + 1] as u32
+                    local v: u32 = (hi2 << 8) | lo2
+                    local c8: u32 = (v * 255 + 32768) / 65535
+                    dst[d2 + ch2] = c8 as u8
+                    ch2 = ch2 + 1
+                end
+                i = i + 1
+            end
+        end
+        local info: *it.ImageInfo = desc.info_out
+        if info ~= nil then
+            _ff_fill_info(&hdr, fmt, out_bytes, info)
+        end
+        return it.OK
+    end
+
+    export function encode_bound(width: u32, height: u32, flags: u32): usize
+        if width == 0 or height == 0 then
+            return 0
+        end
+        local prod: u64 = (width as u64) * (height as u64)
+        if prod > (0xFFFFFFFFFFFFFFFF - 16) / 8 then
+            return 0
+        end
+        return (16 + prod * 8) as usize
+    end
+
+    export function encode(desc: *const it.EncodeDesc): i32
+        if desc == nil then
+            return it.ERR_INVALID
+        end
+        local w: u32 = desc.width
+        local h: u32 = desc.height
+        if w == 0 or h == 0 then
+            return it.ERR_INVALID
+        end
+        local src: *const u8 = desc.src
+        local dst: *u8 = desc.dst
+        if src == nil or dst == nil then
+            return it.ERR_INVALID
+        end
+        local fmt: u32 = desc.src_format
+        if fmt == 0 then
+            fmt = it.FMT_RGBA16
+        end
+        if fmt ~= it.FMT_RGBA16 and fmt ~= it.FMT_RGBA8 then
+            return it.ERR_UNSUPPORTED
+        end
+        local w64: u64 = w as u64
+        local h64: u64 = h as u64
+        local src_bpp: u64 = 8
+        if fmt == it.FMT_RGBA8 then
+            src_bpp = 4
+        end
+        local row_bytes: u64 = w64 * src_bpp
+        local stride: u64 = desc.stride_bytes as u64
+        if stride == 0 then
+            stride = row_bytes
+        elseif stride < row_bytes then
+            return it.ERR_INVALID
+        end
+        local prod: u64 = w64 * h64
+        if prod > (0xFFFFFFFFFFFFFFFF - 16) / 8 then
+            return it.ERR_OVERFLOW
+        end
+        local total: u64 = 16 + prod * 8
+        if (desc.dst_capacity as u64) < total then
+            return it.ERR_BUFFER
+        end
+        dst[0] = 0x66
+        dst[1] = 0x61
+        dst[2] = 0x72
+        dst[3] = 0x62
+        dst[4] = 0x66
+        dst[5] = 0x65
+        dst[6] = 0x6C
+        dst[7] = 0x64
+        _wr_u32_be(dst, 8, w)
+        _wr_u32_be(dst, 12, h)
+        local y: u64 = 0
+        while y < h64 do
+            local x: u64 = 0
+            while x < w64 do
+                local so: u64 = y * stride + x * src_bpp
+                local doff: u64 = 16 + (y * w64 + x) * 8
+                if fmt == it.FMT_RGBA16 then
+                    local ch: u64 = 0
+                    while ch < 4 do
+                        local lo: u8 = src[so + ch * 2]
+                        local hi: u8 = src[so + ch * 2 + 1]
+                        dst[doff + ch * 2] = hi
+                        dst[doff + ch * 2 + 1] = lo
+                        ch = ch + 1
+                    end
+                else
+                    dst[doff] = src[so]
+                    dst[doff + 1] = src[so]
+                    dst[doff + 2] = src[so + 1]
+                    dst[doff + 3] = src[so + 1]
+                    dst[doff + 4] = src[so + 2]
+                    dst[doff + 5] = src[so + 2]
+                    dst[doff + 6] = src[so + 3]
+                    dst[doff + 7] = src[so + 3]
+                end
+                x = x + 1
+            end
+            y = y + 1
+        end
+        local ob: *usize = desc.out_bytes
+        if ob ~= nil then
+            ob.* = total as usize
+        end
+        return it.OK
+    end
+end
