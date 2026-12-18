@@ -304,6 +304,7 @@ elseif_gpu adreno_a7xx
 elseif_gpu cpu
 	// Pure-CPU multi-core tiled SIMD backend (NEON / SSE2 / AVX2 + 92-opcode ShaderIr)
 	import "driver_cpu.asm" as impl
+	import "../os/vm.asm" as vm
 
 	alias open              = impl.open
 	alias close             = impl.close
@@ -340,6 +341,7 @@ elseif_gpu cpu
 
 	region core, align=16
 		emit core.text
+		emit vm.text
 		emit impl.core
 	end
 else

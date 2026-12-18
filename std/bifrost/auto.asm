@@ -18,6 +18,7 @@ import "driver_nvidia.asm" as nv_drv
 import "driver_adreno.asm" as adreno_drv
 import "driver_metal.asm" as metal_drv
 import "driver_cpu.asm" as cpu_drv
+import "../os/vm.asm" as vm
 
 alias adapters        = xport.adapters
 alias drm_render_path = xport.drm_render_path
@@ -279,6 +280,7 @@ end
 // Composable Layer 2 regions
 region core, align=16
 	emit bf.core
+	emit vm.text
 	emit xport.text
 	emit gpu_br.text
 	emit amd_drv.core

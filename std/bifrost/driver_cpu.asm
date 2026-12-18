@@ -18,10 +18,9 @@ import "../os/vm.asm" as vm
 import "../os/pool.asm" as pool
 
 CPU_VA_BASE      = 0x200000000
-MAX_SLABS        = 64
-MAX_BUFS         = 256
-MAX_TEXS            = 128
-MAX_PIPES           = 128
+INITIAL_SLABS    = 64
+INITIAL_TEXS     = 128
+INITIAL_PIPES    = 128
 TILE_SZ             = 64
 TILE_SHIFT          = 6
 GEOM_CHUNK_TRIS     = 64
@@ -255,14 +254,19 @@ struct CpuDev, layout=c
 	pipes_ptr:   u64
 	next_va:     u64
 	fence_seq:   u64
+	thr_procs:   u64 // optional DarwinThreadProcs forwarded from DarwinCtx
 	slabs_cap:   u32
 	texs_cap:    u32
 	pipes_cap:   u32
-	_pad_caps:   u32
+	max_workers: u32 // 0 = auto, 1 = inline single-thread, >1 = worker limit
+	pool_init_done: u32
+	deterministic: u32 // non-zero when DeviceFlags.DETERMINISTIC is set
 	host_isa:    u32
 	wave_width:  u32
 	num_threads: u32
 	gen_seq:     u32
+	_pad_caps:   u32
+	_pad_caps2:  u32
 	faults:      CpuFaults
 	bin:         CpuPassBin
 	cmd:         CpuCmdState
@@ -370,7 +374,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 256
+		stack_max 384
 		stack_net 0
 	end
 
@@ -394,7 +398,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 512
 		stack_net 0
 	end
 
@@ -410,7 +414,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 448
+		stack_max 576
 		stack_net 0
 	end
 
@@ -426,7 +430,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -434,7 +438,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 8192
 		stack_net 0
 	end
 
@@ -570,7 +574,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 128
+		stack_max 640
 		stack_net 0
 	end
 
@@ -578,7 +582,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 128
+		stack_max 640
 		stack_net 0
 	end
 
@@ -628,6 +632,22 @@ contract cpu_aot_cb
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 256
+		stack_net 0
+	end
+
+	contract _table_grow
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _cpu_ensure_pool
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
 		stack_net 0
 	end
 
@@ -986,10 +1006,17 @@ contract cpu_aot_cb
 					mem64[out + CpuExecProg.ptr] = t1
 					goto .copy_meta
 				elseif t0:32 == bt.ProgramKind.BUNDLE then
-					// Resolve bundle in priority order: host_isa -> SSE2 (on x86) -> SHADER_IR
+					// Resolve bundle: deterministic prefers SHADER_IR (non-FMA, cross-arch identical) ->
+					// non-FMA SSE2/NEON fallback; normal mode prioritizes host_isa -> fallback -> SHADER_IR.
 					a0 := prog
-					a1:32 = mem32[cdev + CpuDev.host_isa]
-					a2 = FALLBACK_CPU_ISA
+					t0:32 = mem32[cdev + CpuDev.deterministic]
+					if t0:32 ~= 0 then
+						a1 = bt.IsaId.SHADER_IR
+						a2 = HOST_CPU_ISA
+					else
+						a1:32 = mem32[cdev + CpuDev.host_isa]
+						a2 = FALLBACK_CPU_ISA
+					end
 					invoke core.resolve_program
 					if r0 == 0 then
 						r0 = bt.Status.UNSUPPORTED
@@ -1096,15 +1123,150 @@ contract cpu_aot_cb
 			ret
 		end
 
-		// ---- DriverOps Lifecycle & Memory ----
-
+		// _table_grow(ptr_field: arg0, cap_field: arg1, elem_size: arg2, want_slots: arg3) -> new_cap (0 = OOM)
+		// Dynamically doubles a vm.alloc_rw-backed table with no artificial upper cap; index handles stay valid.
 		align 4
+	_table_grow:
+		do
+			let pslot @ abi.s0, cslot @ abi.s1, elem @ abi.s2, want @ abi.s3, oldptr @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_bytes: u64, new_bytes: u64, new_ptr: u64, new_cap: u32, _p: u32), align 16
+				pslot := a0
+				cslot := a1
+				elem := a2
+				want := a3
+				oldptr = mem64[pslot]
+				t0:32 = mem32[cslot]
+				movi @t1:32, 0x80000000
+				if t0:32 >=u t1:32 then
+					r0 = 0
+					goto .done
+				end
+				t1:32 = t0:32
+				t1:32 <<= 1
+				if t1:32 <u want:32 then
+					t1:32 = want:32
+				end
+				if t1:32 == 0 then
+					t1:32 = 1
+				end
+				mem32[stack + frame.new_cap] = t1:32
+				t0 *= elem
+				mem64[stack + frame.old_bytes] = t0
+				t1 *= elem
+				mem64[stack + frame.new_bytes] = t1
+				a0 := t1
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				mem64[stack + frame.new_ptr] = r0
+				if oldptr ~= 0 then
+					t0 = mem64[stack + frame.old_bytes]
+					if t0 ~= 0 then
+						a0 = mem64[stack + frame.new_ptr]
+						a1 := oldptr
+						a2 := t0
+						invoke core._copy
+					end
+					a0 := oldptr
+					a1 = mem64[stack + frame.old_bytes]
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.new_ptr]
+				mem64[pslot] = t0
+				t1:32 = mem32[stack + frame.new_cap]
+				mem32[cslot] = t1:32
+				r0:32 = t1:32
+				.done:
+			end
+			ret
+		end
+
+	// _cpu_ensure_pool(cdev: arg0) — lazily creates worker pool/scratch on first parallel use.
+	// Honors deterministic (inline), max_workers==1 (inline, zero worker threads), or max_workers>0/auto.
+	align 4
+	_cpu_ensure_pool:
+		do
+			let cdev @ abi.s0, a0 @ abi.arg0, a1 @ abi.arg1
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, locals(pdesc: pool.PoolDesc), align 16
+				cdev := a0
+				if cdev == 0 then
+					goto .done
+				end
+				t0:32 = mem32[cdev + CpuDev.pool_init_done]
+				if t0:32 ~= 0 then
+					goto .done
+				end
+				// Deterministic mode or max_workers == 1: inline caller thread, zero worker threads.
+				t0:32 = mem32[cdev + CpuDev.deterministic]
+				if t0:32 ~= 0 then
+					goto .inline
+				end
+				t0:32 = mem32[cdev + CpuDev.max_workers]
+				if t0:32 == 1 then
+					goto .inline
+				end
+				movi @a0, MAX_POOL_BYTES
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					goto .inline
+				end
+				mem64[cdev + CpuDev.pool_mem] = r0
+				movi @t0, MAX_POOL_BYTES
+				mem64[cdev + CpuDev.pool_bytes] = t0
+				t1 = 0
+				t0:32 = mem32[cdev + CpuDev.max_workers]
+				mem32[stack + frame.pdesc + pool.PoolDesc.max_threads] = t0:32
+				mem32[stack + frame.pdesc + pool.PoolDesc._pad0] = t1:32
+				t0 = mem64[cdev + CpuDev.pool_mem]
+				mem64[stack + frame.pdesc + pool.PoolDesc.mem] = t0
+				t0 = mem64[cdev + CpuDev.pool_bytes]
+				mem64[stack + frame.pdesc + pool.PoolDesc.mem_bytes] = t0
+				t0 = mem64[cdev + CpuDev.thr_procs]
+				mem64[stack + frame.pdesc + pool.PoolDesc.darwin_thr_procs] = t0
+				a0 := cdev
+				a0 += CpuDev.wpool
+				addr_stack @a1, frame.pdesc
+				invoke pool.init_desc
+				mem32[cdev + CpuDev.num_threads] = r0:32
+				goto .alloc_scratch
+				.inline:
+				t0:32 = 1
+				mem32[cdev + CpuDev.num_threads] = t0:32
+				.alloc_scratch:
+				a0:32 = mem32[cdev + CpuDev.num_threads]
+				if a0:32 == 0 then
+					a0:32 = 1
+				end
+				movi @t0, WORKER_SCRATCH_BYTES
+				a0 *= t0
+				mem64[cdev + CpuDev.lds_bytes] = a0
+				invoke vm.alloc_rw
+				mem64[cdev + CpuDev.lds_mem] = r0
+				if r0 == 0 then
+					t0 = 0
+					mem64[cdev + CpuDev.lds_bytes] = t0
+				end
+				t0:32 = 1
+				mem32[cdev + CpuDev.pool_init_done] = t0:32
+				.done:
+			end
+			ret
+		end
+
+	// ---- DriverOps Lifecycle & Memory ----
+
+	align 4
 	open:
 		do
 			let dev @ abi.s0, desc @ abi.s1, cdev @ abi.s2, mem_p @ abi.s3, need @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pdesc: pool.PoolDesc, sc: u32, tc: u32, pc: u32, sb: u64, tb: u64, pb: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc: u32, tc: u32, pc: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1121,41 +1283,7 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-
-				// Caller-sized resource table capacities (uncapped; defaults when 0)
-				t0:32 = mem32[desc + bt.DeviceDesc.max_slabs]
-				if t0:32 == 0 then
-					t0:32 = MAX_SLABS
-				end
-				mem32[stack + frame.sc] = t0:32
-				t0 <<= 5 // * CpuSlabRec.SIZE (32)
-				mem64[stack + frame.sb] = t0
-
-				t0:32 = mem32[desc + bt.DeviceDesc.max_textures]
-				if t0:32 == 0 then
-					t0:32 = MAX_TEXS
-				end
-				mem32[stack + frame.tc] = t0:32
-				movi @t1, CpuTexRec.SIZE
-				t0 *= t1
-				mem64[stack + frame.tb] = t0
-
-				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
-				if t0:32 == 0 then
-					t0:32 = MAX_PIPES
-				end
-				mem32[stack + frame.pc] = t0:32
-				movi @t1, CpuPipeRec.SIZE
-				t0 *= t1
-				mem64[stack + frame.pb] = t0
-
 				movi @t0, CpuDev.SIZE + 64
-				t1 = mem64[stack + frame.sb]
-				t0 += t1
-				t1 = mem64[stack + frame.tb]
-				t0 += t1
-				t1 = mem64[stack + frame.pb]
-				t0 += t1
 				if need <u t0 then
 					r0 = bt.Status.OOM
 					goto .done
@@ -1170,38 +1298,91 @@ contract cpu_aot_cb
 				movi @a1, CpuDev.SIZE
 				invoke core._zero
 
-				// Store runtime capacities
-				t0:32 = mem32[stack + frame.sc]
-				mem32[cdev + CpuDev.slabs_cap] = t0:32
-				t0:32 = mem32[stack + frame.tc]
-				mem32[cdev + CpuDev.texs_cap] = t0:32
-				t0:32 = mem32[stack + frame.pc]
-				mem32[cdev + CpuDev.pipes_cap] = t0:32
+				// Record worker-pool / deterministic preferences (pool creation is lazy)
+				t0:32 = mem32[desc + bt.DeviceDesc.max_workers]
+				mem32[cdev + CpuDev.max_workers] = t0:32
+				t0:32 = mem32[desc + bt.DeviceDesc.flags]
+				t0:32 &= bt.DeviceFlags.DETERMINISTIC
+				mem32[cdev + CpuDev.deterministic] = t0:32
+				t0 = 0
+				mem64[cdev + CpuDev.thr_procs] = t0
+				t0 = mem64[desc + bt.DeviceDesc.user_ctx]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + bt.DarwinCtx.magic]
+					movi @a1, bt.DARWIN_CTX_MAGIC
+					if a0 == a1 then
+						t1 = mem64[t0 + bt.DarwinCtx.thread_procs]
+						mem64[cdev + CpuDev.thr_procs] = t1
+					end
+				end
 
-				// Carve slabs, textures, pipelines tables right after CpuDev
-				t1 := cdev
-				movi @t0, CpuDev.SIZE
-				t1 += t0
-				t1 += 15
-				t1 &= -16
-				mem64[cdev + CpuDev.slabs_ptr] = t1
-				a0 := t1
-				a1 = mem64[stack + frame.sb]
-				invoke core._zero
-				t1 = mem64[cdev + CpuDev.slabs_ptr]
-				t0 = mem64[stack + frame.sb]
-				t1 += t0
-				mem64[cdev + CpuDev.texs_ptr] = t1
-				a0 := t1
-				a1 = mem64[stack + frame.tb]
-				invoke core._zero
-				t1 = mem64[cdev + CpuDev.texs_ptr]
-				t0 = mem64[stack + frame.tb]
-				t1 += t0
-				mem64[cdev + CpuDev.pipes_ptr] = t1
-				a0 := t1
-				a1 = mem64[stack + frame.pb]
-				invoke core._zero
+				// Initial dynamic table capacities honor DeviceDesc.max_* when > 0, else modest defaults
+				t0:32 = mem32[desc + bt.DeviceDesc.max_slabs]
+				if t0:32 == 0 then
+					t0:32 = INITIAL_SLABS
+				end
+				mem32[stack + frame.sc] = t0:32
+				t0:32 = mem32[desc + bt.DeviceDesc.max_textures]
+				if t0:32 == 0 then
+					t0:32 = INITIAL_TEXS
+				end
+				mem32[stack + frame.tc] = t0:32
+				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
+				if t0:32 == 0 then
+					t0:32 = INITIAL_PIPES
+				end
+				mem32[stack + frame.pc] = t0:32
+
+				// Allocate vm.alloc_rw-backed growable slabs / textures / pipelines tables
+				a0 := cdev
+				a0 += CpuDev.slabs_ptr
+				a1 := cdev
+				a1 += CpuDev.slabs_cap
+				movi @a2, CpuSlabRec.SIZE
+				a3:32 = mem32[stack + frame.sc]
+				invoke _table_grow
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 := cdev
+				a0 += CpuDev.texs_ptr
+				a1 := cdev
+				a1 += CpuDev.texs_cap
+				movi @a2, CpuTexRec.SIZE
+				a3:32 = mem32[stack + frame.tc]
+				invoke _table_grow
+				if r0 == 0 then
+					goto .fail_texs
+				end
+				a0 := cdev
+				a0 += CpuDev.pipes_ptr
+				a1 := cdev
+				a1 += CpuDev.pipes_cap
+				movi @a2, CpuPipeRec.SIZE
+				a3:32 = mem32[stack + frame.pc]
+				invoke _table_grow
+				if r0 == 0 then
+					goto .fail_pipes
+				end
+				goto .tables_ok
+				.fail_pipes:
+				t0:32 = mem32[cdev + CpuDev.texs_cap]
+				movi @t1, CpuTexRec.SIZE
+				t0 *= t1
+				a0 = mem64[cdev + CpuDev.texs_ptr]
+				a1 := t0
+				invoke vm.free
+				.fail_texs:
+				t0:32 = mem32[cdev + CpuDev.slabs_cap]
+				movi @t1, CpuSlabRec.SIZE
+				t0 *= t1
+				a0 = mem64[cdev + CpuDev.slabs_ptr]
+				a1 := t0
+				invoke vm.free
+				r0 = bt.Status.OOM
+				goto .done
+				.tables_ok:
 
 				movi @t0, CPU_VA_BASE
 				mem64[cdev + CpuDev.next_va] = t0
@@ -1209,62 +1390,19 @@ contract cpu_aot_cb
 				mem64[cdev + CpuDev.fence_seq] = t0
 				mem32[cdev + CpuDev.gen_seq] = t0:32
 
-				// Runtime CPU SIMD ISA detection (x86-64: AVX2+FMA3 -> 8-wide else SSE2/4; AArch64: NEON/4)
+				// Runtime CPU SIMD ISA detection; deterministic mode disables AVX2+FMA3 selection.
 				invoke _detect_cpu_isa
+				t0:32 = mem32[cdev + CpuDev.deterministic]
+				if t0:32 ~= 0 then
+					movi @r0:32, HOST_CPU_ISA
+					movi @r1:32, 4
+				end
 				mem32[cdev + CpuDev.host_isa] = r0:32
 				mem32[cdev + CpuDev.wave_width] = r1:32
 
 				// Initialize shader helpers vtable
 				a0 := cdev
 				invoke cabi.init_helpers
-
-				// Allocate worker pool stack arena via vm.alloc_rw & start multi-core pool
-				movi @a0, MAX_POOL_BYTES
-				invoke vm.alloc_rw
-				if r0 ~= 0 then
-					mem64[cdev + CpuDev.pool_mem] = r0
-					movi @t0, MAX_POOL_BYTES
-					mem64[cdev + CpuDev.pool_bytes] = t0
-					t1 = 0
-					mem32[stack + frame.pdesc + pool.PoolDesc.max_threads] = t1:32
-					mem32[stack + frame.pdesc + pool.PoolDesc._pad0] = t1:32
-					mem64[stack + frame.pdesc + pool.PoolDesc.mem] = r0
-					mem64[stack + frame.pdesc + pool.PoolDesc.mem_bytes] = t0
-					mem64[stack + frame.pdesc + pool.PoolDesc.darwin_thr_procs] = t1
-					// Forward DarwinCtx.thread_procs if caller provided DarwinCtx in desc.user_ctx
-					t0 = mem64[desc + bt.DeviceDesc.user_ctx]
-					if t0 ~= 0 then
-						a0 = mem64[t0 + bt.DarwinCtx.magic]
-						movi @a1, bt.DARWIN_CTX_MAGIC
-						if a0 == a1 then
-							t1 = mem64[t0 + bt.DarwinCtx.thread_procs]
-							mem64[stack + frame.pdesc + pool.PoolDesc.darwin_thr_procs] = t1
-						end
-					end
-					a0 := cdev
-					a0 += CpuDev.wpool
-					addr_stack @a1, frame.pdesc
-					invoke pool.init_desc
-					mem32[cdev + CpuDev.num_threads] = r0:32
-				else
-					t0:32 = 1
-					mem32[cdev + CpuDev.num_threads] = t0:32
-				end
-
-				// Allocate per-worker 36 KiB scratch arena (32 KiB compute LDS + 4 KiB 32B-aligned 128x8 vregs file)
-				a0:32 = mem32[cdev + CpuDev.num_threads]
-				if a0:32 == 0 then
-					a0:32 = 1
-				end
-				movi @t0, WORKER_SCRATCH_BYTES
-				a0 *= t0
-				mem64[cdev + CpuDev.lds_bytes] = a0
-				invoke vm.alloc_rw
-				mem64[cdev + CpuDev.lds_mem] = r0
-				if r0 == 0 then
-					t0 = 0
-					mem64[cdev + CpuDev.lds_bytes] = t0
-				end
 
 				// Populate bt.Device
 				t0:32 = bt.BackendKind.CPU
@@ -1342,7 +1480,7 @@ contract cpu_aot_cb
 	close:
 		do
 			let dev @ abi.s0, cdev @ abi.s1, slabs @ abi.s2, i @ abi.s3
-			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 				if a0 == 0 then
 					r0 = bt.Status.OK
@@ -1354,16 +1492,19 @@ contract cpu_aot_cb
 					r0 = bt.Status.OK
 					goto .done
 				end
-				// Destroy worker pool & free worker stacks
-				a0 := cdev
-				a0 += CpuDev.wpool
-				invoke pool.destroy
-				a0 = mem64[cdev + CpuDev.pool_mem]
-				if a0 ~= 0 then
-					a1 = mem64[cdev + CpuDev.pool_bytes]
-					invoke vm.free
-					t0 = 0
-					mem64[cdev + CpuDev.pool_mem] = t0
+				// Destroy worker pool & free worker stacks ONLY if lazily initialized
+				t0:32 = mem32[cdev + CpuDev.pool_init_done]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					a0 += CpuDev.wpool
+					invoke pool.destroy
+					a0 = mem64[cdev + CpuDev.pool_mem]
+					if a0 ~= 0 then
+						a1 = mem64[cdev + CpuDev.pool_bytes]
+						invoke vm.free
+						t0 = 0
+						mem64[cdev + CpuDev.pool_mem] = t0
+					end
 				end
 				// Free per-worker compute LDS arena & dynamic pass-binning buffers
 				a0 := cdev
@@ -1402,6 +1543,31 @@ contract cpu_aot_cb
 				i += 1
 				goto .cl_sl_lp
 				.cl_sl_dn:
+				// Free dynamically grown resource tables
+				a0 = mem64[cdev + CpuDev.slabs_ptr]
+				if a0 ~= 0 then
+					t0:32 = mem32[cdev + CpuDev.slabs_cap]
+					movi @t1, CpuSlabRec.SIZE
+					t0 *= t1
+					a1 := t0
+					invoke vm.free
+				end
+				a0 = mem64[cdev + CpuDev.texs_ptr]
+				if a0 ~= 0 then
+					t0:32 = mem32[cdev + CpuDev.texs_cap]
+					movi @t1, CpuTexRec.SIZE
+					t0 *= t1
+					a1 := t0
+					invoke vm.free
+				end
+				a0 = mem64[cdev + CpuDev.pipes_ptr]
+				if a0 ~= 0 then
+					t0:32 = mem32[cdev + CpuDev.pipes_cap]
+					movi @t1, CpuPipeRec.SIZE
+					t0 *= t1
+					a1 := t0
+					invoke vm.free
+				end
 				t0 = 0
 				mem64[dev + bt.Device.state] = t0
 				r0 = bt.Status.OK
@@ -1503,23 +1669,34 @@ contract cpu_aot_cb
 				// Page-align size to 4096
 				sz += 4095
 				sz &= -4096
-				// Find free slab slot
-				t1 = mem64[cdev + CpuDev.slabs_ptr]
+				// Find free slab slot (grow dynamically on exhaustion, zero cap)
 				i = 0
 				.as_lp:
+				t1 = mem64[cdev + CpuDev.slabs_ptr]
 				a0:32 = mem32[cdev + CpuDev.slabs_cap]
-				if i >=u a0 then
+				if i <u a0 then
+					t0 := i
+					t0 <<= 5
+					t0 += t1
+					a0:32 = mem32[t0 + CpuSlabRec.active]
+					if a0:32 == 0 then
+						goto .found
+					end
+					i += 1
+					goto .as_lp
+				end
+				a0 := cdev
+				a0 += CpuDev.slabs_ptr
+				a1 := cdev
+				a1 += CpuDev.slabs_cap
+				movi @a2, CpuSlabRec.SIZE
+				a3:32 = mem32[cdev + CpuDev.slabs_cap]
+				a3:32 += 1
+				invoke _table_grow
+				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				t0 := i
-				t0 <<= 5
-				t0 += t1
-				a0:32 = mem32[t0 + CpuSlabRec.active]
-				if a0:32 == 0 then
-					goto .found
-				end
-				i += 1
 				goto .as_lp
 
 				.found:
@@ -1911,23 +2088,34 @@ contract cpu_aot_cb
 					mem64[stack + frame.bytes] = t0
 				end
 
-				// Find free texture slot
-				t1 = mem64[cdev + CpuDev.texs_ptr]
+				// Find free texture slot (grow dynamically on exhaustion, zero cap)
 				i = 0
 				.nt_lp:
+				t1 = mem64[cdev + CpuDev.texs_ptr]
 				a0:32 = mem32[cdev + CpuDev.texs_cap]
-				if i >=u a0 then
+				if i <u a0 then
+					movi @t0, CpuTexRec.SIZE
+					t0 *= i
+					t0 += t1
+					a0:32 = mem32[t0 + CpuTexRec.gen]
+					if a0:32 == 0 then
+						goto .t_found
+					end
+					i += 1
+					goto .nt_lp
+				end
+				a0 := cdev
+				a0 += CpuDev.texs_ptr
+				a1 := cdev
+				a1 += CpuDev.texs_cap
+				movi @a2, CpuTexRec.SIZE
+				a3:32 = mem32[cdev + CpuDev.texs_cap]
+				a3:32 += 1
+				invoke _table_grow
+				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				movi @t0, CpuTexRec.SIZE
-				t0 *= i
-				t0 += t1
-				a0:32 = mem32[t0 + CpuTexRec.gen]
-				if a0:32 == 0 then
-					goto .t_found
-				end
-				i += 1
 				goto .nt_lp
 
 				.t_found:
@@ -2075,7 +2263,7 @@ contract cpu_aot_cb
 	new_compute:
 		do
 			let cdev @ abi.s0, desc @ abi.s1, out @ abi.s2, i @ abi.s3, pr @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 				if a0 == 0 then
@@ -2114,23 +2302,41 @@ contract cpu_aot_cb
 					end
 					goto .done
 				end
-				t1 = mem64[cdev + CpuDev.pipes_ptr]
+				// Flush any queued pass draws before growing/relocating the pipes table
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
+				// Find free pipeline slot (grow dynamically on exhaustion, zero cap)
 				i = 0
 				.p_scan:
+				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				a0:32 = mem32[cdev + CpuDev.pipes_cap]
-				if i >=u a0 then
+				if i <u a0 then
+					movi @t0, CpuPipeRec.SIZE
+					t0 *= i
+					t0 += t1
+					a0:32 = mem32[t0 + CpuPipeRec.gen]
+					if a0:32 == 0 then
+						pr := t0
+						goto .p_found
+					end
+					i += 1
+					goto .p_scan
+				end
+				a0 := cdev
+				a0 += CpuDev.pipes_ptr
+				a1 := cdev
+				a1 += CpuDev.pipes_cap
+				movi @a2, CpuPipeRec.SIZE
+				a3:32 = mem32[cdev + CpuDev.pipes_cap]
+				a3:32 += 1
+				invoke _table_grow
+				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				movi @t0, CpuPipeRec.SIZE
-				t0 *= i
-				t0 += t1
-				a0:32 = mem32[t0 + CpuPipeRec.gen]
-				if a0:32 == 0 then
-					pr := t0
-					goto .p_found
-				end
-				i += 1
 				goto .p_scan
 
 				.p_found:
@@ -2168,7 +2374,7 @@ contract cpu_aot_cb
 	new_gfx:
 		do
 			let cdev @ abi.s0, desc @ abi.s1, out @ abi.s2, i @ abi.s3, pr @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 				if a0 == 0 then
@@ -2207,23 +2413,41 @@ contract cpu_aot_cb
 					end
 					goto .done
 				end
-				t1 = mem64[cdev + CpuDev.pipes_ptr]
+				// Flush any queued pass draws before growing/relocating the pipes table
+				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
+				if t0:32 ~= 0 then
+					a0 := cdev
+					invoke _flush_pass_bins
+				end
+				// Find free pipeline slot (grow dynamically on exhaustion, zero cap)
 				i = 0
 				.p_scan:
+				t1 = mem64[cdev + CpuDev.pipes_ptr]
 				a0:32 = mem32[cdev + CpuDev.pipes_cap]
-				if i >=u a0 then
+				if i <u a0 then
+					movi @t0, CpuPipeRec.SIZE
+					t0 *= i
+					t0 += t1
+					a0:32 = mem32[t0 + CpuPipeRec.gen]
+					if a0:32 == 0 then
+						pr := t0
+						goto .p_found
+					end
+					i += 1
+					goto .p_scan
+				end
+				a0 := cdev
+				a0 += CpuDev.pipes_ptr
+				a1 := cdev
+				a1 += CpuDev.pipes_cap
+				movi @a2, CpuPipeRec.SIZE
+				a3:32 = mem32[cdev + CpuDev.pipes_cap]
+				a3:32 += 1
+				invoke _table_grow
+				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				movi @t0, CpuPipeRec.SIZE
-				t0 *= i
-				t0 += t1
-				a0:32 = mem32[t0 + CpuPipeRec.gen]
-				if a0:32 == 0 then
-					pr := t0
-					goto .p_found
-				end
-				i += 1
 				goto .p_scan
 
 				.p_found:
@@ -2693,7 +2917,8 @@ contract cpu_aot_cb
 						fmul v0.4s, v0.4s, v2.4s
 						ins v0.s[3], v2.s[0]     // Porter-Duff ALPHA: a_out = sa + da * (1 - sa)
 						.ab_pm:
-						fmla v0.4s, v1.4s, v3.4s
+						fmul v1.4s, v1.4s, v3.4s // unfused src + dst*(1-sa) matching x86 SSE2
+						fadd v0.4s, v0.4s, v1.4s
 						.ab_st:
 						str q0, [x10]
 					else
@@ -2763,7 +2988,8 @@ contract cpu_aot_cb
 						dup v1.4s, w10
 						movi w10, 0x3F000000
 						dup v2.4s, w10
-						fmla v2.4s, v0.4s, v1.4s
+						fmul v0.4s, v0.4s, v1.4s // unfused v*255 then +0.5 matching x86 SSE2
+						fadd v2.4s, v2.4s, v0.4s
 						fcvtzu v2.4s, v2.4s
 						str q2, [x9]
 					else
@@ -3348,6 +3574,8 @@ contract cpu_aot_cb
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tjob: TileJob, tcur_ptr: u64, total_refs: u64, ntiles: u32, non_empty: u32, cur_tid: u32, end_tid: u32, tx0: u32, tx1: u32, ty: u32, ty1: u32), align 16
 				cdev := a0
+				// Lazily initialize worker pool on first parallel workload
+				invoke _cpu_ensure_pool
 				bin := cdev
 				bin += CpuDev.bin
 				nchk:32 = mem32[bin + CpuPassBin.chunks_len]
@@ -5034,18 +5262,18 @@ contract cpu_aot_cb
 					dup v4.4s, w11                  // 255.0f
 					movi w11, 0x3F000000
 					dup v5.4s, w11                  // 0.5f
-					mov v6.16b, v5.16b
-					fmla v6.4s, v0.4s, v4.4s
-					fcvtzu v0.4s, v6.4s             // R u32x4
-					mov v6.16b, v5.16b
-					fmla v6.4s, v1.4s, v4.4s
-					fcvtzu v1.4s, v6.4s             // G u32x4
-					mov v6.16b, v5.16b
-					fmla v6.4s, v2.4s, v4.4s
-					fcvtzu v2.4s, v6.4s             // B u32x4
-					mov v6.16b, v5.16b
-					fmla v6.4s, v3.4s, v4.4s
-					fcvtzu v3.4s, v6.4s             // A u32x4
+					fmul v0.4s, v0.4s, v4.4s        // unfused v*255+0.5 matching x86 SSE2
+					fadd v0.4s, v0.4s, v5.4s
+					fcvtzu v0.4s, v0.4s             // R u32x4
+					fmul v1.4s, v1.4s, v4.4s
+					fadd v1.4s, v1.4s, v5.4s
+					fcvtzu v1.4s, v1.4s             // G u32x4
+					fmul v2.4s, v2.4s, v4.4s
+					fadd v2.4s, v2.4s, v5.4s
+					fcvtzu v2.4s, v2.4s             // B u32x4
+					fmul v3.4s, v3.4s, v4.4s
+					fadd v3.4s, v3.4s, v5.4s
+					fcvtzu v3.4s, v3.4s             // A u32x4
 					shl v1.4s, v1.4s, #8            // G << 8
 					shl v3.4s, v3.4s, #24           // A << 24
 					orr v1.16b, v1.16b, v3.16b
@@ -6940,7 +7168,8 @@ contract cpu_aot_cb
 						ldr s1, [x9, x11]
 						ldr s2, [x10, x11]
 						fsub s2, s2, s1
-						fmadd s1, s0, s2, s1
+						fmul s2, s0, s2 // unfused V_in + t*(V_out-V_in)
+						fadd s1, s1, s2
 						str s1, [x2, x11]
 						add x11, x11, 4
 						cmp x11, 64
@@ -7001,18 +7230,22 @@ contract cpu_aot_cb
 						fmul s2, s2, s3
 						movi w11, 0x3F000000
 						fmov s4, w11
-						fmadd s0, s0, s4, s4
-						fmsub s1, s1, s4, s4
+						fmul s0, s0, s4 // unfused ndc*0.5 + 0.5 matching x86 SSE2
+						fadd s0, s0, s4
+						fmul s1, s1, s4
+						fsub s1, s4, s1
 						ldr w11, [sp, frame.vpf + 8]
 						ucvtf s5, w11
 						ldr w11, [sp, frame.vpf + 0]
 						ucvtf s6, w11
-						fmadd s0, s0, s5, s6
+						fmul s0, s0, s5
+						fadd s0, s0, s6
 						ldr w11, [sp, frame.vpf + 12]
 						ucvtf s5, w11
 						ldr w11, [sp, frame.vpf + 4]
 						ucvtf s6, w11
-						fmadd s1, s1, s5, s6
+						fmul s1, s1, s5
+						fadd s1, s1, s6
 						str s0, [x10, 0]
 						str s1, [x10, 4]
 						str s2, [x10, 8]
@@ -7109,7 +7342,8 @@ contract cpu_aot_cb
 					ldr s1, [sp, frame.sc0 + 0]
 					ldr s2, [sp, frame.sc1 + 0]
 					fsub s2, s2, s1
-					fmadd s1, s0, s2, s1
+					fmul s2, s0, s2
+					fadd s1, s1, s2
 					frintm s1, s1
 					fcvtzs w9, s1
 					str w9, [sp, frame.ppz + 0]
@@ -7117,7 +7351,8 @@ contract cpu_aot_cb
 					ldr s1, [sp, frame.sc0 + 4]
 					ldr s2, [sp, frame.sc1 + 4]
 					fsub s2, s2, s1
-					fmadd s1, s0, s2, s1
+					fmul s2, s0, s2
+					fadd s1, s1, s2
 					frintm s1, s1
 					fcvtzs w9, s1
 					str w9, [sp, frame.ppz + 4]
@@ -7125,7 +7360,8 @@ contract cpu_aot_cb
 					ldr s1, [sp, frame.sc0 + 8]
 					ldr s2, [sp, frame.sc1 + 8]
 					fsub s2, s2, s1
-					fmadd s1, s0, s2, s1
+					fmul s2, s0, s2
+					fadd s1, s1, s2
 					str s1, [sp, frame.ppz + 8]
 				else
 					test r11d, r11d
@@ -7183,7 +7419,8 @@ contract cpu_aot_cb
 					ldr s1, [x9, x11]
 					ldr s2, [x10, x11]
 					fsub s2, s2, s1
-					fmadd s1, s0, s2, s1
+					fmul s2, s0, s2
+					fadd s1, s1, s2
 					str s1, [x2, x11]
 					add x11, x11, 4
 					cmp x11, 48
@@ -7621,6 +7858,8 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				a0 := cdev
+				invoke _cpu_ensure_pool
 				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
@@ -9308,31 +9547,35 @@ contract cpu_aot_cb
 	align 4
 	submit:
 		do
-			let dev @ abi.arg0, q @ abi.arg1, cmd @ abi.arg2, out_f @ abi.arg3
+			let dev @ abi.s0, q @ abi.s1, out_f @ abi.s2, cdev @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, align 16
-				if dev == 0 then
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				dev := a0
+				q := a1
+				out_f := a3
 				t0:32 = mem32[dev + bt.Device.lost]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST
 					goto .done
 				end
-				t0 = mem64[dev + bt.Device.state]
-				if t0 == 0 then
+				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
 				// Check VAPOR injected submit fault & crash_at_submit countdown!
-				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.inject_mask]
+				t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t1:32 &= FAULT_SUBMIT
 				if t1:32 ~= 0 then
-					t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
 					t1:32 += 1
-					mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
-					t1 = smem32[t0 + CpuDev.faults + CpuFaults.inject_err]
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					t1 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
 					if t1 == 0 then
 						t1 = bt.Status.LOST
 					end
@@ -9344,23 +9587,26 @@ contract cpu_aot_cb
 					r0 := t1
 					goto .done
 				end
-				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit]
+				t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit]
 				if t1:32 ~= 0 then
 					t1:32 -= 1
-					mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
+					mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
 					if t1:32 == 0 then
 						t1:32 = 1
 						mem32[dev + bt.Device.lost] = t1:32
-						t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+						t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
 						t1:32 += 1
-						mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+						mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
 						r0 = bt.Status.LOST
 						goto .done
 					end
 				end
-				t1 = mem64[t0 + CpuDev.fence_seq]
+				// Lazily initialize worker pool on first submit (no-op when already initialized/inline)
+				a0 := cdev
+				invoke _cpu_ensure_pool
+				t1 = mem64[cdev + CpuDev.fence_seq]
 				t1 += 1
-				mem64[t0 + CpuDev.fence_seq] = t1
+				mem64[cdev + CpuDev.fence_seq] = t1
 				if out_f ~= 0 then
 					mem64[out_f + bt.Fence.value] = t1
 					mem32[out_f + bt.Fence.queue] = q:32
@@ -9376,30 +9622,34 @@ contract cpu_aot_cb
 	align 4
 	submit_batch:
 		do
-			let dev @ abi.arg0, desc @ abi.arg1, out_f @ abi.arg2
+			let dev @ abi.s0, desc @ abi.s1, out_f @ abi.s2, cdev @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, align 16
-				if dev == 0 then
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				dev := a0
+				desc := a1
+				out_f := a2
 				t0:32 = mem32[dev + bt.Device.lost]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST
 					goto .done
 				end
-				t0 = mem64[dev + bt.Device.state]
-				if t0 == 0 then
+				cdev = mem64[dev + bt.Device.state]
+				if cdev == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.inject_mask]
+				t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t1:32 &= FAULT_SUBMIT
 				if t1:32 ~= 0 then
-					t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+					t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
 					t1:32 += 1
-					mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
-					t1 = smem32[t0 + CpuDev.faults + CpuFaults.inject_err]
+					mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+					t1 = smem32[cdev + CpuDev.faults + CpuFaults.inject_err]
 					if t1 == 0 then
 						t1 = bt.Status.LOST
 					end
@@ -9411,23 +9661,26 @@ contract cpu_aot_cb
 					r0 := t1
 					goto .done
 				end
-				t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit]
+				t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit]
 				if t1:32 ~= 0 then
 					t1:32 -= 1
-					mem32[t0 + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
+					mem32[cdev + CpuDev.faults + CpuFaults.crash_at_submit] = t1:32
 					if t1:32 == 0 then
 						t1:32 = 1
 						mem32[dev + bt.Device.lost] = t1:32
-						t1:32 = mem32[t0 + CpuDev.faults + CpuFaults.faults_hit]
+						t1:32 = mem32[cdev + CpuDev.faults + CpuFaults.faults_hit]
 						t1:32 += 1
-						mem32[t0 + CpuDev.faults + CpuFaults.faults_hit] = t1:32
+						mem32[cdev + CpuDev.faults + CpuFaults.faults_hit] = t1:32
 						r0 = bt.Status.LOST
 						goto .done
 					end
 				end
-				t1 = mem64[t0 + CpuDev.fence_seq]
+				// Lazily initialize worker pool on first submit
+				a0 := cdev
+				invoke _cpu_ensure_pool
+				t1 = mem64[cdev + CpuDev.fence_seq]
 				t1 += 1
-				mem64[t0 + CpuDev.fence_seq] = t1
+				mem64[cdev + CpuDev.fence_seq] = t1
 				if out_f ~= 0 then
 					mem64[out_f + bt.Fence.value] = t1
 					if desc ~= 0 then
@@ -9461,9 +9714,8 @@ contract cpu_aot_cb
 
 	end
 
-	// Composable region emitting all CPU driver dependencies
+	// Composable region emitting CPU driver dependencies (umbrella/consumer emits shared vm.text once)
 	region core, align=16
-		emit vm.text
 		emit pool.all_text
 		emit cabi.helpers
 		emit interp.text

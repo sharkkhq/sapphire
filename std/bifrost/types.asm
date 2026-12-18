@@ -376,11 +376,13 @@ enum DeviceFlags
 	VALIDATE_PM4 = 1
 	REQUIRE_GFX = 2
 	REQUIRE_MRT = 4
+	DETERMINISTIC = 8
 end
 
 DEV_FLAG_VALIDATE_PM4 = 1
 DEV_FLAG_REQUIRE_GFX  = 2
 DEV_FLAG_REQUIRE_MRT  = 4
+DEV_FLAG_DETERMINISTIC = 8
 
 enum IsaId
 	NONE = 0
@@ -916,7 +918,8 @@ assert Swapchain.slots == 24
 assert Swapchain.slot_count == 32
 assert Swapchain.max_fb_bytes == 72
 
-// Device creation descriptor (72 bytes; minimal literal needs only mem & mem_bytes)
+// Device creation descriptor (80 bytes; minimal literal needs only mem & mem_bytes)
+// max_workers: 0 = default auto-detect, 1 = single-threaded inline execution (zero worker threads).
 struct DeviceDesc, layout=c
 	kind: u32
 	power: u32
@@ -931,11 +934,14 @@ struct DeviceDesc, layout=c
 	max_slabs: u32
 	driver_ops: u64
 	user_ctx: u64
+	max_workers: u32
+	_pad_w: u32
 end
-assert DeviceDesc.SIZE == 72
+assert DeviceDesc.SIZE == 80
 assert DeviceDesc.mem == 24
 assert DeviceDesc.mem_bytes == 32
 assert DeviceDesc.driver_ops == 56
+assert DeviceDesc.max_workers == 72
 
 // Open-ended pluggable GPU driver vtable (256 bytes, 32 slots, all <= 4 GP args)
 struct DriverOps, layout=c
