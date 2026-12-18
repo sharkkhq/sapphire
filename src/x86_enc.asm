@@ -5323,17 +5323,15 @@ enc_mov:
 			if r0 == 0 then
 				goto .unsup
 			end
-			// Candidate 1 (7B): 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id (always shorter than 10B B8+rd iq)
+			// Candidate 1 (7B): 64-bit reg with non-label-dep 64-bit value equal to sign-extended 32-bit imm -> C7 /0 id (shorter than 10B B8+rd iq)
 			t0 = mem64[stack + frame.v0]
 			if t0 == 8 then
 				t0 = mem64[stack + frame.v3]
 				t0 &= sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
 				if t0 == 0 then
 					a0 = mem64[stack + frame.v1]
-					a1 = mem64[stack + frame.v2]
-					a2 = 32
-					invoke sys.i128_fits_signed
-					if r0 ~= 0 then
+					t1 = sext32(a0)
+					if t1 == a0 then
 						a0 = p0
 						a0 += XEC_ES
 						a1 = p1
