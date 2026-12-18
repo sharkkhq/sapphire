@@ -1,0 +1,460 @@
+// tools/formats/astc_file.hydro — Freestanding Layer 1 ARM .astc Texture Container Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative spec: ARM ASTC File Format (16-byte header + raw 128-bit ASTC blocks).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_codec.asm" as tex_codec
+
+const _ASTC_MAGIC: u32 = 0x5CA1AB13
+const _ASTC_HEADER_SIZE: u64 = 16
+const _ASTC_MAX_DIM: u32 = 0xFFFFFF
+
+struct _AstcHeader
+	width: u32
+	height: u32
+	block_x: u32
+	block_y: u32
+	pixel_format: u32
+	payload_bytes: u64
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _rd_u24_le(p: *const u8, off: u64): u32
+		local b0: u32 = _rd_u8(p, off) as u32
+		local b1: u32 = _rd_u8(p, off + 1) as u32
+		local b2: u32 = _rd_u8(p, off + 2) as u32
+		return b0 | (b1 << 8) | (b2 << 16)
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local b0: u32 = _rd_u8(p, off) as u32
+		local b1: u32 = _rd_u8(p, off + 1) as u32
+		local b2: u32 = _rd_u8(p, off + 2) as u32
+		local b3: u32 = _rd_u8(p, off + 3) as u32
+		return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _wr_u24_le(p: *u8, off: u64, val: u32)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+		_wr_u8(p, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, _rd_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	function _zero_bytes(dst: *u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _max_u64(a: u64, b: u64): u64
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _footprint_to_fmt(bx: u32, by: u32): u32
+		if bx == 4 and by == 4 then
+			return it.FMT_ASTC_4X4
+		elseif bx == 5 and by == 4 then
+			return it.FMT_ASTC_5X4
+		elseif bx == 5 and by == 5 then
+			return it.FMT_ASTC_5X5
+		elseif bx == 6 and by == 5 then
+			return it.FMT_ASTC_6X5
+		elseif bx == 6 and by == 6 then
+			return it.FMT_ASTC_6X6
+		elseif bx == 8 and by == 5 then
+			return it.FMT_ASTC_8X5
+		elseif bx == 8 and by == 6 then
+			return it.FMT_ASTC_8X6
+		elseif bx == 8 and by == 8 then
+			return it.FMT_ASTC_8X8
+		elseif bx == 10 and by == 5 then
+			return it.FMT_ASTC_10X5
+		elseif bx == 10 and by == 6 then
+			return it.FMT_ASTC_10X6
+		elseif bx == 10 and by == 8 then
+			return it.FMT_ASTC_10X8
+		elseif bx == 10 and by == 10 then
+			return it.FMT_ASTC_10X10
+		elseif bx == 12 and by == 10 then
+			return it.FMT_ASTC_12X10
+		elseif bx == 12 and by == 12 then
+			return it.FMT_ASTC_12X12
+		end
+		return it.FMT_UNKNOWN
+	end
+
+	function _fmt_to_footprint(fmt: u32): (u32, u32)
+		if fmt == it.FMT_ASTC_4X4 then
+			return 4, 4
+		elseif fmt == it.FMT_ASTC_5X4 then
+			return 5, 4
+		elseif fmt == it.FMT_ASTC_5X5 then
+			return 5, 5
+		elseif fmt == it.FMT_ASTC_6X5 then
+			return 6, 5
+		elseif fmt == it.FMT_ASTC_6X6 then
+			return 6, 6
+		elseif fmt == it.FMT_ASTC_8X5 then
+			return 8, 5
+		elseif fmt == it.FMT_ASTC_8X6 then
+			return 8, 6
+		elseif fmt == it.FMT_ASTC_8X8 then
+			return 8, 8
+		elseif fmt == it.FMT_ASTC_10X5 then
+			return 10, 5
+		elseif fmt == it.FMT_ASTC_10X6 then
+			return 10, 6
+		elseif fmt == it.FMT_ASTC_10X8 then
+			return 10, 8
+		elseif fmt == it.FMT_ASTC_10X10 then
+			return 10, 10
+		elseif fmt == it.FMT_ASTC_12X10 then
+			return 12, 10
+		elseif fmt == it.FMT_ASTC_12X12 then
+			return 12, 12
+		end
+		return 0, 0
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_AstcHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _ASTC_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		if _rd_u32_le(src, 0) ~= _ASTC_MAGIC then
+			return it.ERR_CORRUPT
+		end
+
+		local bx: u32 = _rd_u8(src, 4) as u32
+		local by: u32 = _rd_u8(src, 5) as u32
+		local bz: u32 = _rd_u8(src, 6) as u32
+		local dim_x: u32 = _rd_u24_le(src, 7)
+		local dim_y: u32 = _rd_u24_le(src, 10)
+		local dim_z: u32 = _rd_u24_le(src, 13)
+
+		if bx == 0 or by == 0 or bz == 0 then
+			return it.ERR_CORRUPT
+		end
+		if dim_x == 0 or dim_y == 0 or dim_z == 0 then
+			return it.ERR_CORRUPT
+		end
+		if bz ~= 1 or dim_z ~= 1 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local fmt: u32 = _footprint_to_fmt(bx, by)
+		if fmt == it.FMT_UNKNOWN then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local nbx: u64 = ((dim_x as u64) + (bx as u64) - 1) / (bx as u64)
+		local nby: u64 = ((dim_y as u64) + (by as u64) - 1) / (by as u64)
+		if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+			return it.ERR_OVERFLOW
+		end
+		local blocks: u64 = nbx * nby
+		if blocks > (0xFFFFFFFFFFFFFFFF - _ASTC_HEADER_SIZE) / 16 then
+			return it.ERR_OVERFLOW
+		end
+		local payload: u64 = blocks * 16
+		local total: u64 = _ASTC_HEADER_SIZE + payload
+		if src_len < total then
+			return it.ERR_EOF
+		end
+		if src_len ~= total then
+			return it.ERR_CORRUPT
+		end
+
+		hdr.width = dim_x
+		hdr.height = dim_y
+		hdr.block_x = bx
+		hdr.block_y = by
+		hdr.pixel_format = fmt
+		hdr.payload_bytes = payload
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _AstcHeader, info: *it.ImageInfo): i32
+		local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		local rgba8_bytes: u64 = pixels * 4
+		local dec_bytes: u64 = _max_u64(hdr.payload_bytes, rgba8_bytes)
+
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_ASTC
+		info.pixel_format = hdr.pixel_format
+		info.color_space = it.CS_LINEAR as u16
+		info.transfer = it.TRANSFER_LINEAR as u16
+		info.bit_depth = 8
+		info.channels = 4
+		info.orientation = it.ORIENT_NORMAL as u8
+		info.flags = it.IMG_FLAG_HAS_ALPHA as u8
+		info.scratch_needed = 0
+		info.decoded_bytes = dec_bytes
+		return it.OK
+	end
+
+	function _write_header(dst: *u8, width: u32, height: u32, bx: u32, by: u32)
+		_wr_u32_le(dst, 0, _ASTC_MAGIC)
+		_wr_u8(dst, 4, bx as u8)
+		_wr_u8(dst, 5, by as u8)
+		_wr_u8(dst, 6, 1)
+		_wr_u24_le(dst, 7, width)
+		_wr_u24_le(dst, 10, height)
+		_wr_u24_le(dst, 13, 1)
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _ASTC_HEADER_SIZE then
+			return false
+		end
+		return _rd_u32_le(src, 0) == _ASTC_MAGIC
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _AstcHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, out_info)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _AstcHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if desc.frame_index ~= 0 or desc.mip_level ~= 0 then
+			return it.ERR_NOT_FOUND
+		end
+
+		if desc.info_out ~= nil then
+			rc = _fill_image_info(&hdr, desc.info_out)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		local src_blocks: *const u8 = _ptr_const_add(desc.src, _ASTC_HEADER_SIZE)
+		local dst_cap: u64 = desc.dst_capacity as u64
+		local keep_blocks: bool = ((desc.flags & it.DEC_FLAG_KEEP_BLOCKS) ~= 0) or (desc.desired_format == hdr.pixel_format)
+		if (not keep_blocks) and (desc.desired_format == 0) and (hdr.pixel_format ~= it.FMT_ASTC_4X4) then
+			keep_blocks = true
+		end
+
+		if keep_blocks then
+			if dst_cap < hdr.payload_bytes then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, src_blocks, hdr.payload_bytes)
+			return it.OK
+		end
+
+		local want_fmt: u32 = desc.desired_format
+		if want_fmt == 0 then
+			want_fmt = it.FMT_RGBA8
+		end
+		if want_fmt ~= it.FMT_RGBA8 or hdr.pixel_format ~= it.FMT_ASTC_4X4 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		if dst_cap < pixels * 4 then
+			return it.ERR_BUFFER
+		end
+
+		local req: tex_codec.TexBlockDecodeReq
+		req.blocks = src_blocks
+		req.blocks_len = hdr.payload_bytes as usize
+		req.dst_rgba = desc.dst
+		req.dst_cap = desc.dst_capacity
+		req.width = hdr.width
+		req.height = hdr.height
+		req.fmt = tex.TEX_FMT_ASTC_4X4 as u16
+		req._pad0 = 0
+		req._pad1 = 0
+		local drc: i64 = tex_codec.decode_blocks(&req)
+		if drc < 0 then
+			if drc == tex.ERR_NOSPC then
+				return it.ERR_BUFFER
+			end
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 or width > _ASTC_MAX_DIM or height > _ASTC_MAX_DIM then
+			return 0
+		end
+		local nbx: u64 = ((width as u64) + 3) / 4
+		local nby: u64 = ((height as u64) + 3) / 4
+		if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+			return 0
+		end
+		local blocks: u64 = nbx * nby
+		if blocks > (0xFFFFFFFFFFFFFFFF - _ASTC_HEADER_SIZE) / 16 then
+			return 0
+		end
+		local payload: u64 = blocks * 16
+		if flags == 0 and payload > 0xFFFFFFFF then
+			return 0
+		end
+		return (_ASTC_HEADER_SIZE + payload) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 or desc.width > _ASTC_MAX_DIM or desc.height > _ASTC_MAX_DIM then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+
+		if fmt == it.FMT_RGBA8 then
+			if desc.stride_bytes ~= 0 and (desc.stride_bytes as u64) ~= (desc.width as u64) * 4 then
+				return it.ERR_UNSUPPORTED
+			end
+			local nbx: u64 = ((desc.width as u64) + 3) / 4
+			local nby: u64 = ((desc.height as u64) + 3) / 4
+			if nbx > 0xFFFFFFFFFFFFFFFF / nby then
+				return it.ERR_OVERFLOW
+			end
+			local blocks: u64 = nbx * nby
+			if blocks > (0xFFFFFFFFFFFFFFFF - _ASTC_HEADER_SIZE) / 16 then
+				return it.ERR_OVERFLOW
+			end
+			local payload: u64 = blocks * 16
+			if payload > 0xFFFFFFFF then
+				return it.ERR_OVERFLOW
+			end
+			local total: u64 = _ASTC_HEADER_SIZE + payload
+			if (desc.dst_capacity as u64) < total then
+				return it.ERR_BUFFER
+			end
+
+			_write_header(desc.dst, desc.width, desc.height, 4, 4)
+			local dst_blocks: *u8 = _ptr_mut_add(desc.dst, _ASTC_HEADER_SIZE)
+			local rem_cap: usize = ((desc.dst_capacity as u64) - _ASTC_HEADER_SIZE) as usize
+			local written, erc = tex_codec.encode_astc_4x4(desc.src, desc.width, desc.height, dst_blocks, rem_cap)
+			if erc ~= 0 then
+				if erc == tex.ERR_NOSPC then
+					return it.ERR_BUFFER
+				end
+				return it.ERR_INVALID
+			end
+			if (written as u64) ~= payload then
+				return it.ERR_CORRUPT
+			end
+			desc.out_bytes.* = (_ASTC_HEADER_SIZE + payload) as usize
+			return it.OK
+		end
+
+		local bx, by = _fmt_to_footprint(fmt)
+		if bx == 0 or by == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local nbx: u64 = ((desc.width as u64) + (bx as u64) - 1) / (bx as u64)
+		local nby: u64 = ((desc.height as u64) + (by as u64) - 1) / (by as u64)
+		if nbx > 0xFFFFFFFFFFFFFFFF / 16 then
+			return it.ERR_OVERFLOW
+		end
+		local row_bytes: u64 = nbx * 16
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / nby then
+			return it.ERR_OVERFLOW
+		end
+		local payload: u64 = row_bytes * nby
+		if payload > 0xFFFFFFFFFFFFFFFF - _ASTC_HEADER_SIZE then
+			return it.ERR_OVERFLOW
+		end
+		local total: u64 = _ASTC_HEADER_SIZE + payload
+		if (desc.dst_capacity as u64) < total then
+			return it.ERR_BUFFER
+		end
+
+		local src_stride: u64 = desc.stride_bytes as u64
+		if src_stride == 0 then
+			src_stride = row_bytes
+		elseif src_stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		_write_header(desc.dst, desc.width, desc.height, bx, by)
+		local dst_blocks: *u8 = _ptr_mut_add(desc.dst, _ASTC_HEADER_SIZE)
+		local y: u64 = 0
+		while y < nby do
+			_copy_bytes(_ptr_mut_add(dst_blocks, y * row_bytes), _ptr_const_add(desc.src, y * src_stride), row_bytes)
+			y = y + 1
+		end
+		desc.out_bytes.* = total as usize
+		return it.OK
+	end
+
+end
