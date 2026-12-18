@@ -2329,6 +2329,17 @@ if_arch aarch64
 							r0 = bt.Status.OK
 							goto .done
 						end
+						t0 = mem64[desc + bt.Copy.dst_va]
+						if t0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0 |= t1
+						t0 &= 3
+						if t0 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
 						if dst_c ~= 0 then
 							t0 = mem64[cmd + bt.Cmd.cursor]
 							if t0 == 0 then
@@ -2345,7 +2356,7 @@ if_arch aarch64
 								goto .done
 							end
 						end
-						// GPU FILL_U32 via PM4 CP_MEM_WRITE + WMW
+						// GPU FILL_U32 via O(log N) CP_MEM_WRITE seed + CP_MEMCPY doubling + WMW
 						t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
 						mem64[stack + frame.stream + pm4.Pm4Stream.base] = t0
 						t0 = mem64[cmd + bt.Cmd.cursor]
@@ -2354,30 +2365,52 @@ if_arch aarch64
 						t0 = mem64[cmd + bt.Cmd.ib_cap]
 						t0 >>= 2
 						mem64[stack + frame.stream + pm4.Pm4Stream.cap] = t0
-						t1 = mem64[desc + bt.Copy.bytes]
-						t1 >>= 2
-						y = 0
-						while y <u t1 do
-							addr_stack @a0, frame.stream
-							a1 = mem64[desc + bt.Copy.dst_va]
-							t0 := y
-							t0 <<= 2
-							a1 += t0
-							a2:32 = mem32[desc + bt.Copy.src_va]
-							invoke pm4.emit_mem_write32
-							if r0 == 0 then
-								r0 = bt.Status.OVERFLOW
-								goto .done
-							end
-							y += 1
-							t1 = mem64[desc + bt.Copy.bytes]
-							t1 >>= 2
+						src_c = mem64[desc + bt.Copy.bytes]
+						src_c >>= 2
+						dst_c = mem64[desc + bt.Copy.dst_va]
+						addr_stack @a0, frame.stream
+						a1 := dst_c
+						a2:32 = mem32[desc + bt.Copy.src_va]
+						invoke pm4.emit_mem_write32
+						if r0 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
 						end
 						addr_stack @a0, frame.stream
 						invoke pm4.emit_wait_mem_writes
 						if r0 == 0 then
 							r0 = bt.Status.OVERFLOW
 							goto .done
+						end
+						y = 1
+						while y <u src_c do
+							a3 := src_c
+							a3 -= y
+							if a3 >u y then
+								a3 := y
+							end
+							movi @t0, 0xffffffff
+							if a3 >u t0 then
+								a3 := t0
+							end
+							addr_stack @a0, frame.stream
+							t0 := y
+							t0 <<= 2
+							a1 := dst_c
+							a1 += t0
+							a2 := dst_c
+							y += a3
+							invoke agfx.emit_memcpy
+							if r0 == 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
+							addr_stack @a0, frame.stream
+							invoke pm4.emit_wait_mem_writes
+							if r0 == 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
 						end
 						t0 = mem64[stack + frame.stream + pm4.Pm4Stream.dwords]
 						t0 <<= 2

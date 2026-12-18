@@ -1018,6 +1018,90 @@ _main:
 				invoke osproc.exit
 			end
 
+			// 10. LIVE COPY_FILL_U32 after prior draw (cmd.cursor != 0) on > 256 KiB (320x240 = 307,200 B) (#249)
+			a0 = mem64[stack + frame.fb_buf + bt.Buffer.cpu_va]
+			a1 = 0x11
+			movi @a2, 307200
+			invoke smem.set
+
+			a0 := dev
+			a1 := cmd
+			addr_stack @a2, frame.ibs
+			invoke bf.begin
+			a0 := cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			a0 := cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			a0 := cmd
+			invoke bf.end_pass
+
+			t_start = mem64[cmd + bt.Cmd.cursor]
+			addr_stack @a0, frame.cp
+			a1 = bt.Copy.SIZE
+			invoke smem.zero
+			t0 = bt.CopyKind.FILL_U32
+			mem32[stack + frame.cp + bt.Copy.kind] = t0:32
+			t0 = mem64[stack + frame.fb_buf + bt.Buffer.gpu_va]
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			movi @t0:32, 0xfeedface
+			mem32[stack + frame.cp + bt.Copy.src_va] = t0:32
+			movi @t0, 307200
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			a0 := cmd
+			addr_stack @a1, frame.cp
+			invoke bf.copy
+			if r0 ~= bt.OK then
+				a0 = 51
+				invoke osproc.exit
+			end
+			t0 = mem64[cmd + bt.Cmd.cursor]
+			t0 -= t_start
+			movi @t1, 2048
+			if t0 >=u t1 then
+				a0 = 52
+				invoke osproc.exit
+			end
+
+			a0 := cmd
+			invoke bf.finish
+			a0 := dev
+			a1 = bt.QUEUE_GFX
+			a2 := cmd
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			if r0 ~= bt.OK then
+				a0 = 53
+				invoke osproc.exit
+			end
+			a0 := dev
+			addr_stack @a1, frame.fence
+			movi @a2, -1
+			invoke bf.wait
+			if r0 ~= bt.OK then
+				a0 = 54
+				invoke osproc.exit
+			end
+			a0 := dev
+			a1 := sl
+			movi @a2, 262144
+			movi @a3, 307200
+			invoke bf.sync_host
+
+			t0 = mem64[stack + frame.fb_buf + bt.Buffer.cpu_va]
+			movi @t1:32, 0xfeedface
+			it = 0
+			movi @a1, 307200
+			while it <u a1 do
+				a0:32 = mem32[t0 + it]
+				if a0:32 ~= t1:32 then
+					a0 = 55
+					invoke osproc.exit
+				end
+				it += 4
+			end
+
 			// Clean teardown (0 leaks!)
 			a0 := dev
 			a1 = mem64[stack + frame.r32u_pipe]

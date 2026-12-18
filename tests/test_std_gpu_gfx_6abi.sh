@@ -960,4 +960,459 @@ chmod +x "$TMP/rt_adreno_a64"
 run_a64 "$TMP/rt_adreno_a64"
 echo "PASS: rt_adreno_a64 exited 0 (Adreno A7xx R32_UINT & depth-only D32F PM4 verified)"
 
+echo "=== 7. AArch64 runtime test: Adreno A7xx COPY_FILL_U32 O(log N) CP_MEMCPY doubling PM4 oracle (#249) ==="
+cat > "$TMP/rt_adreno_fill.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/elf64_exe.asm" as elf_exe
+import "std/mem.asm" as smem
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/adreno/pm4_regs.asm" as pm4r
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as bcore
+import "std/bifrost/driver_gpu_ops.asm" as br
+import "std/bifrost/driver_adreno.asm" as adrv
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+emit linux.text
+emit smem.text
+emit bcore.text
+emit gmem.text
+emit br.text
+emit adrv.core
+
+// verify_fill_pm4(ib_buf, start_dw, end_dw, dst_va, fill_val, total_dw) -> 1 ok / 0 fail
+// Args passed in struct VerifyArgs at a0:
+//   +0  ib_buf:   u64
+//   +8  start_dw: u64
+//   +16 end_dw:   u64
+//   +24 dst_va:   u64
+//   +32 total_dw: u64
+//   +40 fill_val: u32
+verify_fill_pm4:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let argp @ abi.s0, pos @ abi.s1, end_dw @ abi.s2, covered @ abi.s3, dst_va @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_mw: u32, hdr_wmw: u32, hdr_mc: u32, _p0: u32), align 16
+			argp := a0
+			pos = mem64[argp + 8]
+			end_dw = mem64[argp + 16]
+			dst_va = mem64[argp + 24]
+
+			// Must emit < 2 KiB (< 512 dwords) and at least 5 dwords (seed + WMW)
+			t0 := end_dw
+			t0 -= pos
+			if t0 <u 5 then
+				r0 = 0
+				goto .done
+			end
+			if t0 >=u 512 then
+				r0 = 0
+				goto .done
+			end
+
+			// Compute expected PM4 Type-7 headers
+			a0 = pm4r.CP_MEM_WRITE
+			a1 = 3
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_mw] = r0:32
+			a0 = pm4r.CP_WAIT_MEM_WRITES
+			a1 = 0
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_wmw] = r0:32
+			a0 = pm4r.CP_MEMCPY
+			a1 = 5
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_mc] = r0:32
+
+			// 1. Verify seed CP_MEM_WRITE(dst_va, fill_val) + CP_WAIT_MEM_WRITES
+			a0 = mem64[argp + 0]
+			t0 := pos
+			t0 <<= 2
+			a0 += t0
+			t0:32 = mem32[a0 + 0]
+			t1:32 = mem32[stack + frame.hdr_mw]
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[a0 + 4]
+			t1 := dst_va
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[a0 + 8]
+			t1 := dst_va
+			t1 >>= 32
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[a0 + 12]
+			t1:32 = mem32[argp + 40]
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[a0 + 16]
+			t1:32 = mem32[stack + frame.hdr_wmw]
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
+
+			pos += 5
+			covered = 1
+
+			// 2. Verify each doubling CP_MEMCPY + CP_WAIT_MEM_WRITES step
+			while pos <u end_dw do
+				t0 := end_dw
+				t0 -= pos
+				if t0 <u 7 then
+					r0 = 0
+					goto .done
+				end
+				a0 = mem64[argp + 0]
+				t0 := pos
+				t0 <<= 2
+				a0 += t0
+
+				// Header == CP_MEMCPY(cnt=5)
+				t0:32 = mem32[a0 + 0]
+				t1:32 = mem32[stack + frame.hdr_mc]
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+
+				// Expected chunk = min(covered, total_dw - covered)
+				a1 = mem64[argp + 32]
+				a1 -= covered
+				if a1 >u covered then
+					a1 := covered
+				end
+				t0:32 = mem32[a0 + 4]
+				if t0:32 ~= a1:32 then
+					r0 = 0
+					goto .done
+				end
+
+				// src_va == dst_va
+				t0:32 = mem32[a0 + 8]
+				t1 := dst_va
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+				t0:32 = mem32[a0 + 12]
+				t1 := dst_va
+				t1 >>= 32
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+
+				// copy_dst_va == dst_va + (covered << 2)
+				t1 := covered
+				t1 <<= 2
+				t1 += dst_va
+				t0:32 = mem32[a0 + 16]
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+				t0:32 = mem32[a0 + 20]
+				t1 >>= 32
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+
+				// Barrier == CP_WAIT_MEM_WRITES
+				t0:32 = mem32[a0 + 24]
+				t1:32 = mem32[stack + frame.hdr_wmw]
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
+
+				covered += a1
+				pos += 7
+			end
+
+			// 3. Exact final coverage == total_dw
+			t0 = mem64[argp + 32]
+			if covered ~= t0 then
+				r0 = 0
+				goto .done
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, locals(dev: bt.Device, cmd: bt.Cmd, cp: bt.Copy, va: u64[6]), align 16
+			// Zero dev, cmd, ops_buf
+			addr_stack @a0, frame.dev
+			a1 = bt.Device.SIZE
+			invoke smem.zero
+			addr_stack @a0, frame.cmd
+			a1 = bt.Cmd.SIZE
+			invoke smem.zero
+			addr.near @a0, ops_buf
+			movi @a1, adrv.ADRENO_HDR_BYTES
+			invoke smem.zero
+
+			addr_stack @t0, frame.dev
+			mem64[stack + frame.cmd + bt.Cmd.dev] = t0
+			addr.near @t0, ops_buf
+			mem64[stack + frame.cmd + bt.Cmd.ops] = t0
+			addr.near @t0, ib_buf
+			mem64[stack + frame.cmd + bt.Cmd.ib_cpu_va] = t0
+			movi @t0, 4096
+			mem64[stack + frame.cmd + bt.Cmd.ib_cap] = t0
+
+			// Case 1: bytes == 0 -> OK, cursor unchanged
+			t0 = 16
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			addr_stack @a0, frame.cp
+			a1 = bt.Copy.SIZE
+			invoke smem.zero
+			t0 = bt.CopyKind.FILL_U32
+			mem32[stack + frame.cp + bt.Copy.kind] = t0:32
+			movi @t0, 0x100000
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			if r0 ~= bt.Status.OK then
+				a0 = 1
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 16 then
+				a0 = 2
+				goto .fail
+			end
+
+			// Case 2: misaligned bytes (5) -> INVALID, cursor unchanged
+			t0 = 5
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			movi @t1, bt.Status.INVALID
+			if r0 ~= t1 then
+				a0 = 3
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 16 then
+				a0 = 4
+				goto .fail
+			end
+
+			// Case 3: misaligned dst_va -> INVALID, cursor unchanged
+			movi @t0, 0x100002
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			t0 = 16
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			movi @t1, bt.Status.INVALID
+			if r0 ~= t1 then
+				a0 = 5
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 16 then
+				a0 = 6
+				goto .fail
+			end
+
+			// Case 4: dst_va == 0 -> INVALID, cursor unchanged
+			t0 = 0
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			movi @t1, bt.Status.INVALID
+			if r0 ~= t1 then
+				a0 = 7
+				goto .fail
+			end
+
+			// Case 5: 1 dword (4 B) with cursor != 0 -> exact 20 B (seed + WMW, 0 memcpy)
+			t0 = 16
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			movi @t0, 0x100000000
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			movi @t0:32, 0x12345678
+			mem32[stack + frame.cp + bt.Copy.src_va] = t0:32
+			t0 = 4
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			if r0 ~= bt.Status.OK then
+				a0 = 8
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 36 then
+				a0 = 9
+				goto .fail
+			end
+			addr.near @t1, ib_buf
+			mem64[stack + frame.va + 0] = t1
+			t1 = 4
+			mem64[stack + frame.va + 8] = t1
+			t0 >>= 2
+			mem64[stack + frame.va + 16] = t0
+			movi @t1, 0x100000000
+			mem64[stack + frame.va + 24] = t1
+			t1 = 1
+			mem64[stack + frame.va + 32] = t1
+			movi @t1:32, 0x12345678
+			mem32[stack + frame.va + 40] = t1:32
+			addr_stack @a0, frame.va
+			invoke verify_fill_pm4
+			if r0 ~= 1 then
+				a0 = 10
+				goto .fail
+			end
+
+			// Case 6: 320x240 R32U (307,200 B = 76,800 dw) with cursor=16 -> 496 B PM4 (< 2 KiB!)
+			t0 = 16
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			movi @t0, 0x123400000
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			movi @t0:32, 0xdeadbeef
+			mem32[stack + frame.cp + bt.Copy.src_va] = t0:32
+			movi @t0, 307200
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			if r0 ~= bt.Status.OK then
+				a0 = 11
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 512 then
+				a0 = 12
+				goto .fail
+			end
+			addr.near @t1, ib_buf
+			mem64[stack + frame.va + 0] = t1
+			t1 = 4
+			mem64[stack + frame.va + 8] = t1
+			t0 >>= 2
+			mem64[stack + frame.va + 16] = t0
+			movi @t1, 0x123400000
+			mem64[stack + frame.va + 24] = t1
+			movi @t1, 76800
+			mem64[stack + frame.va + 32] = t1
+			movi @t1:32, 0xdeadbeef
+			mem32[stack + frame.va + 40] = t1:32
+			addr_stack @a0, frame.va
+			invoke verify_fill_pm4
+			if r0 ~= 1 then
+				a0 = 13
+				goto .fail
+			end
+
+			// Case 7: 3440x1440 R32U (19,814,400 B = 4,953,600 dw) with cursor=16 -> 664 B PM4 (< 2 KiB!)
+			t0 = 16
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			movi @t0, 0x280000000
+			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
+			movi @t0:32, 0xcafebabe
+			mem32[stack + frame.cp + bt.Copy.src_va] = t0:32
+			movi @t0, 19814400
+			mem64[stack + frame.cp + bt.Copy.bytes] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			if r0 ~= bt.Status.OK then
+				a0 = 14
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 680 then
+				a0 = 15
+				goto .fail
+			end
+			addr.near @t1, ib_buf
+			mem64[stack + frame.va + 0] = t1
+			t1 = 4
+			mem64[stack + frame.va + 8] = t1
+			t0 >>= 2
+			mem64[stack + frame.va + 16] = t0
+			movi @t1, 0x280000000
+			mem64[stack + frame.va + 24] = t1
+			movi @t1, 4953600
+			mem64[stack + frame.va + 32] = t1
+			movi @t1:32, 0xcafebabe
+			mem32[stack + frame.va + 40] = t1:32
+			addr_stack @a0, frame.va
+			invoke verify_fill_pm4
+			if r0 ~= 1 then
+				a0 = 16
+				goto .fail
+			end
+
+			// Case 8: IB overflow returns OVERFLOW without advancing cmd.cursor
+			t0 = 16
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			t0 = 64
+			mem64[stack + frame.cmd + bt.Cmd.ib_cap] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.cp
+			invoke adrv._adreno_copy
+			movi @t1, bt.Status.OVERFLOW
+			if r0 ~= t1 then
+				a0 = 17
+				goto .fail
+			end
+			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			if t0 ~= 16 then
+				a0 = 18
+				goto .fail
+			end
+
+			a0 = 0
+			sys_trap sys.SYS_EXIT
+			.fail:
+			sys_trap sys.SYS_EXIT
+		end
+	end
+
+_text_end:
+align 4096
+region bss, nobits
+ops_buf: reserve u8[2112]
+align 16
+ib_buf: reserve u32[1024]
+end
+emit bss
+_mem_end:
+EOF
+
+"$SAPPHIRE" build --target aapcs64 "$TMP/rt_adreno_fill.asm" -o "$TMP/rt_adreno_fill_a64"
+chmod +x "$TMP/rt_adreno_fill_a64"
+run_a64 "$TMP/rt_adreno_fill_a64"
+echo "PASS: rt_adreno_fill_a64 exited 0 (320x240=496B & 3440x1440=664B PM4 doubling oracle verified)"
+
 echo "ALL STD GPU/GFX 6-ABI & MRT/D32F TESTS PASSED!"
