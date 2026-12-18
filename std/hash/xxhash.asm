@@ -3225,108 +3225,144 @@ end
 // Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
 // ============================================================================
 
-contract _cb_xxh3_64
-	callback
-		inputs    abi.arg0, abi.arg1
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_max 640
-		stack_net 0
-	end
-
-	contract _cb_xxh3_128
+if_arch x86_64
+	contract _cb_xxh3_64
 		callback
-			inputs    abi.arg0, abi.arg1, abi.arg2
-			clobbers  abi.volatile_gp, flags
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm5, flags
 			stack_max 640
 			stack_net 0
 		end
 
-		// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
-		contract xxh3_64_auto
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile_gp, flags
-			stack_max 704
-			stack_net 0
-		end
-
-		// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
-		contract xxh3_128_auto
-			inputs    abi.arg0, abi.arg1, abi.arg2
-			clobbers  abi.volatile_gp, flags
-			stack_max 704
-			stack_net 0
-		end
-
-		region text_dispatch, align=16
-		align 8
-		_xxh3_64_dispatch_tbl:
-			if_arch aarch64
-				qword xxh3_64_asimd
-			else
-				qword xxh3_64
+		contract _cb_xxh3_128
+			callback
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 640
+				stack_net 0
 			end
-			if_arch x86_64
-				qword xxh3_64_avx2
-			else
-				qword 0
-			end
-			qword 0
-			qword 0
 
-			align 8
-		_xxh3_128_dispatch_tbl:
-			if_arch aarch64
-				qword xxh3_128_asimd
-			else
-				qword xxh3_128
+			// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
+			contract xxh3_64_auto
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 704
+				stack_net 0
 			end
-			if_arch x86_64
-				qword xxh3_128_avx2
-			else
-				qword 0
-			end
-			qword 0
-			qword 0
 
-			align 4
-			// xxh3_64_auto(arg0=src, arg1=len) -> ret0=u64
-		xxh3_64_auto:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-				let src @ abi.s0, len @ abi.s1, fn_ptr @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, align 16
-					src := a0
-					len := a1
-					addr @a0, _xxh3_64_dispatch_tbl
-					invoke disp.select_host
-					fn_ptr := r0
-					a0 := src
-					a1 := len
-					invoke_ind @fn_ptr // advise:contract _cb_xxh3_64
+			// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
+			contract xxh3_128_auto
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 704
+				stack_net 0
+			end
+		elseif_arch aarch64
+			contract _cb_xxh3_64
+				callback
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+					stack_max 640
+					stack_net 0
 				end
-				ret
-			end
 
-		align 4
-		// xxh3_128_auto(arg0=src, arg1=len, arg2=out16)
-		xxh3_128_auto:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-				let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, fn_ptr @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-					src := a0
-					len := a1
-					out_p := a2
-					addr @a0, _xxh3_128_dispatch_tbl
-					invoke disp.select_host
-					fn_ptr := r0
-					a0 := src
-					a1 := len
-					a2 := out_p
-					invoke_ind @fn_ptr // advise:contract _cb_xxh3_128
+				contract _cb_xxh3_128
+					callback
+						inputs    abi.arg0, abi.arg1, abi.arg2
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 640
+						stack_net 0
+					end
+
+					// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
+					contract xxh3_64_auto
+						inputs    abi.arg0, abi.arg1
+						outputs   abi.ret0
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 704
+						stack_net 0
+					end
+
+					// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
+					contract xxh3_128_auto
+						inputs    abi.arg0, abi.arg1, abi.arg2
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 704
+						stack_net 0
+					end
 				end
-				ret
-			end
-		end
+
+				region text_dispatch, align=16
+				align 8
+				_xxh3_64_dispatch_tbl:
+					if_arch aarch64
+						qword xxh3_64_asimd
+					else
+						qword xxh3_64
+					end
+					if_arch x86_64
+						qword xxh3_64_avx2
+					else
+						qword 0
+					end
+					qword 0
+					qword 0
+
+					align 8
+				_xxh3_128_dispatch_tbl:
+					if_arch aarch64
+						qword xxh3_128_asimd
+					else
+						qword xxh3_128
+					end
+					if_arch x86_64
+						qword xxh3_128_avx2
+					else
+						qword 0
+					end
+					qword 0
+					qword 0
+
+					align 4
+					// xxh3_64_auto(arg0=src, arg1=len) -> ret0=u64
+				xxh3_64_auto:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+						let src @ abi.s0, len @ abi.s1, fn_ptr @ abi.t0
+						frame save abi.lr, abi.s0, abi.s1, align 16
+							src := a0
+							len := a1
+							addr @a0, _xxh3_64_dispatch_tbl
+							invoke disp.select_host
+							fn_ptr := r0
+							a0 := src
+							a1 := len
+							invoke_ind @fn_ptr // advise:contract _cb_xxh3_64
+						end
+						ret
+					end
+
+				align 4
+				// xxh3_128_auto(arg0=src, arg1=len, arg2=out16)
+				xxh3_128_auto:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+						let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, fn_ptr @ abi.t0
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+							src := a0
+							len := a1
+							out_p := a2
+							addr @a0, _xxh3_128_dispatch_tbl
+							invoke disp.select_host
+							fn_ptr := r0
+							a0 := src
+							a1 := len
+							a2 := out_p
+							invoke_ind @fn_ptr // advise:contract _cb_xxh3_128
+						end
+						ret
+					end
+				end

@@ -1865,95 +1865,124 @@ end
 // Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
 // ============================================================================
 
-contract _cb_facade
-	callback
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_max 352
-		stack_net 0
-	end
-
-	// hydro: function encode_auto(p: *const FacadeParams): bool
-	contract encode_auto
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_max 416
-		stack_net 0
-	end
-
-	// hydro: function decode_auto(p: *const FacadeParams): bool
-	contract decode_auto
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_max 416
-		stack_net 0
-	end
-
-	region text_dispatch, align=16
-
-	align 8
-	_encode_dispatch_tbl:
-		if_arch aarch64
-			qword encode_asimd
-		else
-			qword encode
+if_arch x86_64
+	contract _cb_facade
+		callback
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm4, flags
+			stack_max 352
+			stack_net 0
 		end
-		if_arch x86_64
-			qword encode_avx2
-		else
-			qword 0
+
+		// hydro: function encode_auto(p: *const FacadeParams): bool
+		contract encode_auto
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm4, flags
+			stack_max 416
+			stack_net 0
 		end
-		qword 0
-		qword 0
+
+		// hydro: function decode_auto(p: *const FacadeParams): bool
+		contract decode_auto
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm4, flags
+			stack_max 416
+			stack_net 0
+		end
+	elseif_arch aarch64
+		contract _cb_facade
+			callback
+				inputs    abi.arg0
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, v0..v3, flags
+				stack_max 352
+				stack_net 0
+			end
+
+			// hydro: function encode_auto(p: *const FacadeParams): bool
+			contract encode_auto
+				inputs    abi.arg0
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, v0..v3, flags
+				stack_max 416
+				stack_net 0
+			end
+
+			// hydro: function decode_auto(p: *const FacadeParams): bool
+			contract decode_auto
+				inputs    abi.arg0
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, v0..v3, flags
+				stack_max 416
+				stack_net 0
+			end
+		end
+
+		region text_dispatch, align=16
 
 		align 8
-	_decode_dispatch_tbl:
-		if_arch aarch64
-			qword decode_asimd
-		else
-			qword decode
-		end
-		if_arch x86_64
-			qword decode_avx2
-		else
+		_encode_dispatch_tbl:
+			if_arch aarch64
+				qword encode_asimd
+			else
+				qword encode
+			end
+			if_arch x86_64
+				qword encode_avx2
+			else
+				qword 0
+			end
 			qword 0
-		end
-		qword 0
-		qword 0
+			qword 0
+
+			align 8
+		_decode_dispatch_tbl:
+			if_arch aarch64
+				qword decode_asimd
+			else
+				qword decode
+			end
+			if_arch x86_64
+				qword decode_avx2
+			else
+				qword 0
+			end
+			qword 0
+			qword 0
+
+			align 4
+		encode_auto:
+			do
+				let a0 @ abi.arg0, r0 @ abi.ret0
+				let params @ abi.s0, fn_ptr @ abi.t0
+				frame save abi.lr, abi.s0, align 16
+					params := a0
+					addr @a0, _encode_dispatch_tbl
+					invoke disp.select_host
+					fn_ptr := r0
+					a0 := params
+					invoke_ind @fn_ptr // advise:contract _cb_facade
+				end
+				ret
+			end
 
 		align 4
-	encode_auto:
-		do
-			let a0 @ abi.arg0, r0 @ abi.ret0
-			let params @ abi.s0, fn_ptr @ abi.t0
-			frame save abi.lr, abi.s0, align 16
-				params := a0
-				addr @a0, _encode_dispatch_tbl
-				invoke disp.select_host
-				fn_ptr := r0
-				a0 := params
-				invoke_ind @fn_ptr // advise:contract _cb_facade
+		decode_auto:
+			do
+				let a0 @ abi.arg0, r0 @ abi.ret0
+				let params @ abi.s0, fn_ptr @ abi.t0
+				frame save abi.lr, abi.s0, align 16
+					params := a0
+					addr @a0, _decode_dispatch_tbl
+					invoke disp.select_host
+					fn_ptr := r0
+					a0 := params
+					invoke_ind @fn_ptr // advise:contract _cb_facade
+				end
+				ret
 			end
-			ret
-		end
 
-	align 4
-	decode_auto:
-		do
-			let a0 @ abi.arg0, r0 @ abi.ret0
-			let params @ abi.s0, fn_ptr @ abi.t0
-			frame save abi.lr, abi.s0, align 16
-				params := a0
-				addr @a0, _decode_dispatch_tbl
-				invoke disp.select_host
-				fn_ptr := r0
-				a0 := params
-				invoke_ind @fn_ptr // advise:contract _cb_facade
-			end
-			ret
 		end
-
-	end
