@@ -22,16 +22,17 @@ VERB_SCAFFOLD     = 65536
 VERB_FIX          = 131072
 VERB_SERVE        = 262144
 VERB_PROJECT      = 524288
+VERB_PROVE        = 1048576
 
-VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
-VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
-VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
+VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
+VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
+VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
-VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
+VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
-VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT
+VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_FILTER   = VERB_TEST | VERB_API
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD | VERB_SERVE | VERB_PROJECT
@@ -75,47 +76,55 @@ OPT_JSON             = 29
 OPT_STD_PIN          = 30
 OPT_FIX_CONTRACTS    = 31
 OPT_MCP              = 32
-OPT_FIRST_VAL        = 33
-OPT_TARGET           = 33
-OPT_GPU              = 34
-OPT_EMIT             = 35
-OPT_STD              = 36
-OPT_INCLUDE          = 37
-OPT_DEFINE           = 38
-OPT_OUTPUT           = 39
-OPT_DEFOGGER         = 40
-OPT_MAP              = 41
-OPT_LIST             = 42
-OPT_DEPS             = 43
-OPT_REMAP            = 44
-OPT_HIDE             = 45
-OPT_FORMAT           = 46
-OPT_BITS             = 47
-OPT_ORG              = 48
-OPT_KEY              = 49
-OPT_TRUST            = 50
-OPT_PUBKEY           = 51
-OPT_REQ_TRUST        = 52
-OPT_SOURCE_ROOT      = 53
-OPT_OUT_DIR          = 54
-OPT_CONTRACT_STEPS   = 55
-OPT_FILTER           = 56
-OPT_QEMU             = 57
-OPT_ONLY             = 58
-OPT_PIN              = 59
-OPT_BASE_DIR         = 60
-OPT_SEARCH           = 61
-OPT_PREFIX           = 62
-OPT_IN               = 63
-OPT_OUT              = 64
-OPT_SAVE             = 65
-OPT_LOCALS           = 66
-OPT_HYDRO            = 67
-OPT_FIELDS           = 68
-OPT_LAYOUT           = 69
-OPT_LAYER            = 70
-OPT_REGIONS          = 71
-OPT_OPT              = 72
+OPT_EQUIV            = 33
+OPT_CHECK_MEM        = 34
+OPT_CHECK_ARITH      = 35
+OPT_FIRST_VAL        = 36
+OPT_TARGET           = 36
+OPT_GPU              = 37
+OPT_EMIT             = 38
+OPT_STD              = 39
+OPT_INCLUDE          = 40
+OPT_DEFINE           = 41
+OPT_OUTPUT           = 42
+OPT_DEFOGGER         = 43
+OPT_MAP              = 44
+OPT_LIST             = 45
+OPT_DEPS             = 46
+OPT_REMAP            = 47
+OPT_HIDE             = 48
+OPT_FORMAT           = 49
+OPT_BITS             = 50
+OPT_ORG              = 51
+OPT_KEY              = 52
+OPT_TRUST            = 53
+OPT_PUBKEY           = 54
+OPT_REQ_TRUST        = 55
+OPT_SOURCE_ROOT      = 56
+OPT_OUT_DIR          = 57
+OPT_CONTRACT_STEPS   = 58
+OPT_FILTER           = 59
+OPT_QEMU             = 60
+OPT_ONLY             = 61
+OPT_PIN              = 62
+OPT_BASE_DIR         = 63
+OPT_SEARCH           = 64
+OPT_PREFIX           = 65
+OPT_IN               = 66
+OPT_OUT              = 67
+OPT_SAVE             = 68
+OPT_LOCALS           = 69
+OPT_HYDRO            = 70
+OPT_FIELDS           = 71
+OPT_LAYOUT           = 72
+OPT_LAYER            = 73
+OPT_REGIONS          = 74
+OPT_OPT              = 75
+OPT_OPT_EQUIV        = 76
+OPT_BMC              = 77
+OPT_EMIT_SMT         = 78
+OPT_SOLVER           = 79
+OPT_TIMEOUT          = 80
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -159,8 +168,14 @@ struct CliCfg
 	opt_layout:    u64
 	opt_layer:     u64
 	opt_regions:   u64
+	prove_flags:   u64
+	opt_equiv:     u64
+	bmc_k:         u64
+	emit_smt:      u64
+	solver_path:   u64
+	timeout_ms:    u64
 end
-assert CliCfg.SIZE == 240
+assert CliCfg.SIZE == 288
 
 CFG_IN          = CliCfg.in_path
 CFG_OUT         = CliCfg.out_path
@@ -185,6 +200,12 @@ CFG_OPT_FIELDS  = CliCfg.opt_fields
 CFG_OPT_LAYOUT  = CliCfg.opt_layout
 CFG_OPT_LAYER   = CliCfg.opt_layer
 CFG_OPT_REGIONS = CliCfg.opt_regions
+CFG_PROVE_FLAGS = CliCfg.prove_flags
+CFG_OPT_EQUIV   = CliCfg.opt_equiv
+CFG_BMC_K       = CliCfg.bmc_k
+CFG_EMIT_SMT    = CliCfg.emit_smt
+CFG_SOLVER      = CliCfg.solver_path
+CFG_TIMEOUT     = CliCfg.timeout_ms
 CFG_SIZE        = CliCfg.SIZE
 
 // ============================================================================
@@ -1146,6 +1167,64 @@ apply_extra_val_opt:
 							end
 						end
 					end
+				when OPT_OPT_EQUIV then
+					a0 = val
+					addr.near @a1, str_opt_safe
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = sapphire.OPT_LVL_SAFE
+						mem64[cfg + CFG_OPT_EQUIV] = t0
+						r0 = PARSE_OK
+					else
+						a0 = val
+						addr.near @a1, str_opt_max
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = sapphire.OPT_LVL_MAX
+							mem64[cfg + CFG_OPT_EQUIV] = t0
+							r0 = PARSE_OK
+						else
+							a0 = 2
+							addr.near @a1, msg_bad_opt_lvl
+							invoke sys.write_cstr
+							r0 = PARSE_ERR
+						end
+					end
+				when OPT_BMC then
+					a0 = val
+					invoke sys.parse_u64
+					if r1 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					elseif r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						mem64[cfg + CFG_BMC_K] = r0
+						r0 = PARSE_OK
+					end
+				when OPT_EMIT_SMT then
+					mem64[cfg + CFG_EMIT_SMT] = val
+					r0 = PARSE_OK
+				when OPT_SOLVER then
+					mem64[cfg + CFG_SOLVER] = val
+					r0 = PARSE_OK
+				when OPT_TIMEOUT then
+					a0 = val
+					invoke sys.parse_u64
+					if r1 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						mem64[cfg + CFG_TIMEOUT] = r0
+						r0 = PARSE_OK
+					end
 				else
 					r0 = PARSE_ERR
 			end
@@ -1175,6 +1254,13 @@ parse_verb_args:
 			mem64[cfg + CFG_TRUST] = t0
 			mem64[cfg + CFG_SOURCE_ROOT] = t0
 			mem64[cfg + CFG_OUT_DIR] = t0
+			mem64[cfg + CFG_PROVE_FLAGS] = t0
+			mem64[cfg + CFG_OPT_EQUIV] = t0
+			mem64[cfg + CFG_BMC_K] = t0
+			mem64[cfg + CFG_EMIT_SMT] = t0
+			mem64[cfg + CFG_SOLVER] = t0
+			movi @t1, 10000
+			mem64[cfg + CFG_TIMEOUT] = t1
 			mem64[cfg + CFG_VERB] = vbit
 			mem64[stack + frame.after_dd] = t0
 
@@ -1203,6 +1289,13 @@ parse_verb_args:
 			if t0 ~= 0 then
 				t0 = 1
 				mem64[state + sapphire.ST_COLLECT_ADV] = t0
+			end
+			movi @t1, VERB_PROVE
+			if vbit == t1 then
+				t0 = 1
+				mem64[state + sapphire.ST_COLLECT_ADV] = t0
+				t0 = sapphire.ADVF_STRICT | sapphire.ADVF_CONTRACTS
+				mem64[state + sapphire.ST_ADV_FLAGS] = t0
 			end
 
 			idx = 2
@@ -1371,6 +1464,18 @@ parse_verb_args:
 								movi @t1, sapphire.ADVF_FIX_CONTRACTS
 								t0 |= t1
 								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_EQUIV then
+								t0 = mem64[cfg + CFG_PROVE_FLAGS]
+								t0 |= sapphire.PROVEF_EQUIV
+								mem64[cfg + CFG_PROVE_FLAGS] = t0
+							when OPT_CHECK_MEM then
+								t0 = mem64[cfg + CFG_PROVE_FLAGS]
+								t0 |= sapphire.PROVEF_CHECK_MEM
+								mem64[cfg + CFG_PROVE_FLAGS] = t0
+							when OPT_CHECK_ARITH then
+								t0 = mem64[cfg + CFG_PROVE_FLAGS]
+								t0 |= sapphire.PROVEF_CHECK_ARITH
+								mem64[cfg + CFG_PROVE_FLAGS] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1540,6 +1645,7 @@ str_v_scaffold: byte "scaffold", 0
 str_v_fix:      byte "fix", 0
 str_v_serve:    byte "serve", 0
 str_v_project:  byte "project", 0
+str_v_prove:    byte "prove", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1602,6 +1708,14 @@ str_o_only:         byte "--only", 0
 str_o_std_pin:      byte "--std-pin", 0
 str_o_pin:          byte "--pin", 0
 str_o_base_dir:     byte "--base-dir", 0
+str_o_equiv:        byte "--equiv", 0
+str_o_opt_equiv:    byte "--opt-equiv", 0
+str_o_check_mem:    byte "--check-mem", 0
+str_o_check_arith:  byte "--check-arith", 0
+str_o_bmc:          byte "--bmc", 0
+str_o_emit_smt:     byte "--emit-smt", 0
+str_o_solver:       byte "--solver", 0
+str_o_timeout:      byte "--timeout", 0
 str_o_fix_ct:       byte "--fix-contracts", 0
 str_o_search:       byte "--search", 0
 str_o_prefix:       byte "--prefix", 0
@@ -1675,6 +1789,7 @@ msg_usage:
 	byte "  sapphire query <abi|ident|symbol|state|scope> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire scaffold <contract|routine|struct|module> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire fix [options] <input.asm>\n"
+	byte "  sapphire prove [options] <input.asm>\n"
 	byte "  sapphire project <open|apply> <file.asm> <sym> [options]\n"
 	byte "  sapphire serve [--mcp]\n"
 	byte "\nCommon options:\n"
@@ -1766,6 +1881,7 @@ verb_tbl:
 	qword str_v_fix - verb_tbl,      VERB_FIX
 	qword str_v_serve - verb_tbl,    VERB_SERVE
 	qword str_v_project - verb_tbl,  VERB_PROJECT
+	qword str_v_prove - verb_tbl,    VERB_PROVE
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1877,6 +1993,14 @@ opt_tbl:
 	qword OPT_KEEP_TMP,         0,   str_o_keep_tmp - opt_tbl,   0,               VERB_TEST
 	qword OPT_FILTER,           0,   str_o_filter - opt_tbl,     OF_VAL,          VB_FILTER
 	qword OPT_QEMU,             0,   str_o_qemu - opt_tbl,       OF_VAL,          VERB_TEST
+	qword OPT_EQUIV,            0,   str_o_equiv - opt_tbl,      0,               VERB_PROVE
+	qword OPT_OPT_EQUIV,        0,   str_o_opt_equiv - opt_tbl,  OF_VAL,          VERB_PROVE
+	qword OPT_CHECK_MEM,        0,   str_o_check_mem - opt_tbl,  0,               VERB_PROVE
+	qword OPT_CHECK_ARITH,      0,   str_o_check_arith - opt_tbl, 0,              VERB_PROVE
+	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE
+	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE
+	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE
+	qword OPT_TIMEOUT,          0,   str_o_timeout - opt_tbl,    OF_VAL,          VERB_PROVE
 	qword 0, 0, 0, 0, 0
 
 align 4

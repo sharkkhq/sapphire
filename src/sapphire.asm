@@ -417,8 +417,14 @@ struct State
 	loc_ht_cnt:      u64
 	opt_level:       u64
 	opt_applied:     u64
+	prove_clauses:   u64
+	prove_clause_len: u64
+	prove_clause_cap: u64
+	prove_annots:    u64
+	prove_annot_len: u64
+	prove_annot_cap: u64
 end
-assert State.SIZE == 1616
+assert State.SIZE == 1664
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -632,6 +638,12 @@ ST_SYM_HT_CNT      = State.sym_ht_cnt
 ST_LOC_HT_CNT      = State.loc_ht_cnt
 ST_OPT_LEVEL       = State.opt_level
 ST_OPT_APPLIED     = State.opt_applied
+ST_PROVE_CLAUSES   = State.prove_clauses
+ST_PROVE_CLAUSE_LEN = State.prove_clause_len
+ST_PROVE_CLAUSE_CAP = State.prove_clause_cap
+ST_PROVE_ANNOTS    = State.prove_annots
+ST_PROVE_ANNOT_LEN = State.prove_annot_len
+ST_PROVE_ANNOT_CAP = State.prove_annot_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -675,6 +687,55 @@ CT_FLAGS     = ContractDecl.flags
 CT_STACK_MAX = ContractDecl.stack_max
 CT_STACK_NET = ContractDecl.stack_net
 CT_SIZE      = ContractDecl.SIZE
+
+// Formal verification clauses attached to contracts (side-table ST_PROVE_CLAUSES)
+PC_REQUIRES = 1
+PC_ENSURES  = 2
+PC_READS    = 3
+PC_WRITES   = 4
+PC_DISJOINT = 5
+
+struct ProveClause
+	contract_idx: u64
+	kind:         u64
+	file:         u64
+	line:         u64
+	text:         u64
+	mod_idx:      u64
+end
+assert ProveClause.SIZE == 48
+PCL_CT_IDX = ProveClause.contract_idx
+PCL_KIND   = ProveClause.kind
+PCL_FILE   = ProveClause.file
+PCL_LINE   = ProveClause.line
+PCL_TEXT   = ProveClause.text
+PCL_MOD    = ProveClause.mod_idx
+PCL_SIZE   = ProveClause.SIZE
+
+// Inline formal verification annotations from // prove: ... (ST_PROVE_ANNOTS)
+PA_INVARIANT = 1
+PA_ASSERT    = 2
+PA_ASSUME    = 3
+PA_DECREASES = 4
+
+struct ProveAnnot
+	file:     u64
+	line:     u64
+	kind:     u64
+	text:     u64
+	reserved: u64
+end
+assert ProveAnnot.SIZE == 40
+PAN_FILE = ProveAnnot.file
+PAN_LINE = ProveAnnot.line
+PAN_KIND = ProveAnnot.kind
+PAN_TEXT = ProveAnnot.text
+PAN_SIZE = ProveAnnot.SIZE
+
+// Prove mode flags (CliCfg.prove_flags)
+PROVEF_EQUIV       = 1
+PROVEF_CHECK_MEM   = 2
+PROVEF_CHECK_ARITH = 4
 
 struct AdvIgnore
 	file: u64

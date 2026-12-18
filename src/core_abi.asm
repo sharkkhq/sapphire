@@ -189,6 +189,13 @@ contract parse_contract_decl
 	stack_net 0
 end
 
+contract _capture_prove_clause
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
 contract parse_dll_import
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
@@ -951,6 +958,62 @@ parse_contract_decl:
 				goto .pcd_eol
 			end
 
+			// Formal verification clauses: requires, ensures, reads, writes, disjoint
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_requires
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = args
+				a1 = sapphire.PC_REQUIRES
+				a2 = mem64[cur_tok + sapphire.TK_LINE]
+				invoke _capture_prove_clause
+				goto .pcd_eol
+			end
+
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_ensures
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = args
+				a1 = sapphire.PC_ENSURES
+				a2 = mem64[cur_tok + sapphire.TK_LINE]
+				invoke _capture_prove_clause
+				goto .pcd_eol
+			end
+
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_reads
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = args
+				a1 = sapphire.PC_READS
+				a2 = mem64[cur_tok + sapphire.TK_LINE]
+				invoke _capture_prove_clause
+				goto .pcd_eol
+			end
+
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_writes
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = args
+				a1 = sapphire.PC_WRITES
+				a2 = mem64[cur_tok + sapphire.TK_LINE]
+				invoke _capture_prove_clause
+				goto .pcd_eol
+			end
+
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_disjoint
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = args
+				a1 = sapphire.PC_DISJOINT
+				a2 = mem64[cur_tok + sapphire.TK_LINE]
+				invoke _capture_prove_clause
+				goto .pcd_eol
+			end
+
 			.pcd_bad_clause:
 			a0 = mem64[args + CDA_FILE]
 			a1 = mem64[cur_tok + sapphire.TK_LINE]
@@ -1002,13 +1065,337 @@ parse_contract_decl:
 .pc_callback:  byte "callback", 0
 .pc_naked:     byte "naked", 0
 .pc_raw_entry: byte "raw_entry", 0
+.pc_requires:  byte "requires", 0
+.pc_ensures:   byte "ensures", 0
+.pc_reads:     byte "reads", 0
+.pc_writes:    byte "writes", 0
+.pc_disjoint:  byte "disjoint", 0
 .m_pc_name:    byte "expected routine label name after 'contract'", 0
 .m_pc_clause:  byte "unknown clause in 'contract' block", 0
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0
+m_pc_empty:    byte "formal verification clause in 'contract' cannot be empty", 0
 pc_none:       byte "none", 0
 pc_flags:      byte "flags", 0
 pc_abi_ns:     byte "abi", 0
 m_pc_reg:      byte "invalid register or register range in contract clause", 0
+
+align 4
+// _capture_prove_clause(arg0=ContractDeclArgs*, arg1=pc_kind, arg2=line)
+// Serializes tokens until EOL into an arena C string and records a ProveClause.
+_capture_prove_clause:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let args @ abi.s0, bptr @ abi.s1, blen @ abi.s2, bcap @ abi.s3, prev_k @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkind: u64, pline: u64, tokp: u64, sptr: u64, slen: u64, hbuf: u8[24]), align 16
+			args = a0
+			mem64[stack + frame.pkind] = a1
+			mem64[stack + frame.pline] = a2
+
+			bcap = 128
+			a0 = bcap
+			invoke sys.alloc
+			bptr = r0
+			blen = 0
+			prev_k = 0
+
+			.cpc_loop:
+			a2 = mem64[args + CDA_POS_PTR]
+			t0 = mem64[a2]
+			t1 = mem64[args + CDA_NTOKS]
+			if t0 >=s t1 then
+				goto .cpc_done
+			end
+			a0 = mem64[args + CDA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.tokp] = r0
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_EOF then
+				goto .cpc_done
+			end
+			if t1 == sapphire.TOK_NEWLINE then
+				goto .cpc_done
+			end
+			// Advance pos
+			a2 = mem64[args + CDA_POS_PTR]
+			t0 = mem64[a2]
+			t0 += 1
+			mem64[a2] = t0
+
+			// Determine piece string (sptr, slen) and whether a leading space is needed
+			if t1 == sapphire.TOK_IDENT then
+				a0 = mem64[r0 + sapphire.TK_TEXT]
+				mem64[stack + frame.sptr] = a0
+				invoke sys.strlen
+				mem64[stack + frame.slen] = r0
+				// Leading space if prev was IDENT/INT, or if prev was cmp/shift and ident != "u"/"s"
+				a3 = 0
+				if prev_k == 1 then
+					a3 = 1
+				elseif prev_k == 2 then
+					a1 = mem64[stack + frame.sptr]
+					t0:32 = mem8[a1]
+					a2 = mem64[stack + frame.slen]
+					if a2 ~= 1 then
+						a3 = 1
+					elseif t0:32 ~= 'u' then
+						if t0:32 ~= 's' then
+							a3 = 1
+						end
+					end
+				end
+				prev_k = 1
+				goto .cpc_append
+			end
+			if t1 == sapphire.TOK_DOT_IDENT then
+				a0 = mem64[r0 + sapphire.TK_TEXT]
+				mem64[stack + frame.sptr] = a0
+				invoke sys.strlen
+				mem64[stack + frame.slen] = r0
+				a3 = 0
+				if prev_k == 1 then
+					a3 = 1
+				end
+				prev_k = 1
+				goto .cpc_append
+			end
+			if t1 == sapphire.TOK_INT then
+				// Format TK_LO as 0x<16 hex digits> in stack hbuf
+				a1 = mem64[r0 + sapphire.TK_LO]
+				addr_stack @a0, frame.hbuf
+				mem64[stack + frame.sptr] = a0
+				t0 = '0'
+				mem8[a0] = t0
+				t0 = 'x'
+				mem8[a0 + 1] = t0
+				t0 = 0
+				mem8[a0 + 18] = t0
+				a0 += 2
+				addr.near @a2, .cpc_hex
+				t1 = 16
+				while t1 ~= 0 do
+					t1 -= 1
+					a3 = a1
+					a3 &= 15
+					a1 >>= 4
+					t0:32 = mem8[a2 + a3]
+					mem8[a0 + t1] = t0
+				end
+				t0 = 18
+				mem64[stack + frame.slen] = t0
+				a3 = 0
+				if prev_k == 1 then
+					a3 = 1
+				end
+				prev_k = 1
+				goto .cpc_append
+			end
+
+			// Punctuation / operator token
+			a3 = 0
+			prev_k = 0
+			match t1
+				when sapphire.TOK_PLUS then
+					addr.near @a0, .ct_plus
+				when sapphire.TOK_MINUS then
+					addr.near @a0, .ct_minus
+				when sapphire.TOK_STAR then
+					addr.near @a0, .ct_star
+				when sapphire.TOK_TILDE then
+					addr.near @a0, .ct_tilde
+				when sapphire.TOK_AMP then
+					addr.near @a0, .ct_amp
+				when sapphire.TOK_CARET then
+					addr.near @a0, .ct_caret
+				when sapphire.TOK_PIPE then
+					addr.near @a0, .ct_pipe
+				when sapphire.TOK_SHL then
+					addr.near @a0, .ct_shl
+				when sapphire.TOK_SHR then
+					addr.near @a0, .ct_shr
+					prev_k = 2
+				when sapphire.TOK_EQ then
+					addr.near @a0, .ct_eq
+				when sapphire.TOK_DOT then
+					addr.near @a0, .ct_dot
+				when sapphire.TOK_COLON then
+					addr.near @a0, .ct_colon
+				when sapphire.TOK_COMMA then
+					addr.near @a0, .ct_comma
+				when sapphire.TOK_LPAREN then
+					addr.near @a0, .ct_lparen
+				when sapphire.TOK_RPAREN then
+					addr.near @a0, .ct_rparen
+				when sapphire.TOK_LBRACKET then
+					addr.near @a0, .ct_lbrack
+				when sapphire.TOK_RBRACKET then
+					addr.near @a0, .ct_rbrack
+				when sapphire.TOK_BANG then
+					addr.near @a0, .ct_bang
+				when sapphire.TOK_EQEQ then
+					addr.near @a0, .ct_eqeq
+				when sapphire.TOK_NEQ then
+					addr.near @a0, .ct_neq
+				when sapphire.TOK_LT then
+					addr.near @a0, .ct_lt
+					prev_k = 2
+				when sapphire.TOK_LE then
+					addr.near @a0, .ct_le
+					prev_k = 2
+				when sapphire.TOK_GT then
+					addr.near @a0, .ct_gt
+					prev_k = 2
+				when sapphire.TOK_GE then
+					addr.near @a0, .ct_ge
+					prev_k = 2
+				else
+					addr.near @a0, .ct_space
+			end
+			mem64[stack + frame.sptr] = a0
+			invoke sys.strlen
+			mem64[stack + frame.slen] = r0
+
+			.cpc_append:
+			// Need blen + a3 + slen + 1 <= bcap
+			t0 = blen
+			t0 += a3
+			t1 = mem64[stack + frame.slen]
+			t0 += t1
+			t0 += 1
+			if t0 >u bcap then
+				while bcap <u t0 do
+					bcap <<= 1
+				end
+				a0 = bcap
+				mem64[stack + frame.tokp] = a3
+				invoke sys.alloc
+				a1 = r0
+				t1 = 0
+				while t1 <u blen do
+					t0:32 = mem8[bptr + t1]
+					mem8[a1 + t1] = t0
+					t1 += 1
+				end
+				bptr = a1
+				a3 = mem64[stack + frame.tokp]
+			end
+			if a3 ~= 0 then
+				t0 = ' '
+				mem8[bptr + blen] = t0
+				blen += 1
+			end
+			a0 = mem64[stack + frame.sptr]
+			a1 = mem64[stack + frame.slen]
+			t1 = 0
+			while t1 <u a1 do
+				t0:32 = mem8[a0 + t1]
+				mem8[bptr + blen] = t0
+				blen += 1
+				t1 += 1
+			end
+			goto .cpc_loop
+
+			.cpc_done:
+			t0 = 0
+			mem8[bptr + blen] = t0
+			if blen == 0 then
+				a0 = mem64[args + CDA_FILE]
+				a1 = mem64[stack + frame.pline]
+				addr.near @a2, m_pc_empty
+				invoke sys.diag_err
+				goto .cpc_ret
+			end
+
+			// Tail-State guard for compact difftest stubs
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .cpc_ret
+			end
+
+			// Grow ST_PROVE_CLAUSES dynamically (no fixed cap)
+			a1 = mem64[state + sapphire.ST_PROVE_CLAUSES]
+			t0 = mem64[state + sapphire.ST_PROVE_CLAUSE_LEN]
+			a2 = mem64[state + sapphire.ST_PROVE_CLAUSE_CAP]
+			if a1 == 0 then
+				a2 = 64
+				mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = a2
+				a0 = sapphire.PCL_SIZE
+				a0 *= a2
+				invoke sys.alloc
+				a1 = r0
+				mem64[state + sapphire.ST_PROVE_CLAUSES] = a1
+				t0 = mem64[state + sapphire.ST_PROVE_CLAUSE_LEN]
+			elseif t0 >=u a2 then
+				a2 <<= 1
+				mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = a2
+				a0 = sapphire.PCL_SIZE
+				a0 *= a2
+				invoke sys.alloc
+				a1 = mem64[state + sapphire.ST_PROVE_CLAUSES]
+				a2 = mem64[state + sapphire.ST_PROVE_CLAUSE_LEN]
+				a3 = sapphire.PCL_SIZE
+				a2 *= a3
+				a3 = r0
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a3] = t0
+					a1 += 8
+					a3 += 8
+					a2 -= 8
+				end
+				a1 = r0
+				mem64[state + sapphire.ST_PROVE_CLAUSES] = a1
+				t0 = mem64[state + sapphire.ST_PROVE_CLAUSE_LEN]
+			end
+			a0 = sapphire.PCL_SIZE
+			a0 *= t0
+			a0 += a1
+			t1 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			mem64[a0 + sapphire.PCL_CT_IDX] = t1
+			t1 = mem64[stack + frame.pkind]
+			mem64[a0 + sapphire.PCL_KIND] = t1
+			t1 = mem64[args + CDA_FILE]
+			mem64[a0 + sapphire.PCL_FILE] = t1
+			t1 = mem64[stack + frame.pline]
+			mem64[a0 + sapphire.PCL_LINE] = t1
+			mem64[a0 + sapphire.PCL_TEXT] = bptr
+			t1 = mem64[args + CDA_MOD]
+			mem64[a0 + sapphire.PCL_MOD] = t1
+			t0 += 1
+			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
+
+			.cpc_ret:
+		end
+		ret
+	end
+
+.cpc_hex:  byte "0123456789abcdef", 0
+.ct_plus:  byte "+", 0
+.ct_minus: byte "-", 0
+.ct_star:  byte "*", 0
+.ct_tilde: byte "~", 0
+.ct_amp:   byte "&", 0
+.ct_caret: byte "^", 0
+.ct_pipe:  byte "|", 0
+.ct_shl:   byte "<<", 0
+.ct_shr:   byte ">>", 0
+.ct_eq:    byte "=", 0
+.ct_dot:   byte ".", 0
+.ct_colon: byte ":", 0
+.ct_comma: byte ",", 0
+.ct_lparen: byte "(", 0
+.ct_rparen: byte ")", 0
+.ct_lbrack: byte "[", 0
+.ct_rbrack: byte "]", 0
+.ct_bang:  byte "!", 0
+.ct_eqeq:  byte "==", 0
+.ct_neq:   byte "~=", 0
+.ct_lt:    byte "<", 0
+.ct_le:    byte "<=", 0
+.ct_gt:    byte ">", 0
+.ct_ge:    byte ">=", 0
+.ct_space: byte " ", 0
 
 align 4
 // abi_lookup_const(arg0=member_name) -> (ret0=val, ret1=found(1/0))
