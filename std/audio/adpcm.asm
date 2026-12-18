@@ -352,7 +352,7 @@ ulaw_to_i16:
 
 		idx = in_u
 		idx &= 0xFF
-		addr.near @tbl, _ulaw_table
+		addr @tbl, _ulaw_table
 		out = mem16[tbl + idx * 2]
 		out = sext16(out)
 		ret
@@ -403,7 +403,7 @@ alaw_to_i16:
 
 		idx = in_a
 		idx &= 0xFF
-		addr.near @tbl, _alaw_table
+		addr @tbl, _alaw_table
 		out = mem16[tbl + idx * 2]
 		out = sext16(out)
 		ret
@@ -461,7 +461,7 @@ ulaw_decode:
 		if cnt ~= 0 then
 			if src ~= 0 then
 				if dst ~= 0 then
-					addr.near @tbl, _ulaw_table
+					addr @tbl, _ulaw_table
 					repeat
 						idx = mem8[src]
 						val = mem16[tbl + idx * 2]
@@ -515,7 +515,7 @@ alaw_decode:
 		if cnt ~= 0 then
 			if src ~= 0 then
 				if dst ~= 0 then
-					addr.near @tbl, _alaw_table
+					addr @tbl, _alaw_table
 					repeat
 						idx = mem8[src]
 						val = mem16[tbl + idx * 2]
@@ -616,11 +616,11 @@ ima_decode_nibble:
 		end
 
 		// step = _ima_step_table[step_index]
-		addr.near @step, _ima_step_table
+		addr @step, _ima_step_table
 		step = mem16[step + diff * 2]
 
 		// Update step_index = clamp(step_index + _ima_index_table[nib], 0, 88)
-		addr.near @out, _ima_index_table
+		addr @out, _ima_index_table
 		out = mem8[out + nib]
 		out = sext8(out)
 		diff += out
@@ -727,7 +727,7 @@ ima_encode_sample:
 		end
 
 		// step = _ima_step_table[step_index]
-		addr.near @step, _ima_step_table
+		addr @step, _ima_step_table
 		step = mem16[step + out * 2]
 
 		// Quantize diff against step, step>>1, step>>2; accumulate vpdiff in out
@@ -776,7 +776,7 @@ ima_encode_sample:
 		// Update step_index
 		diff = mem32[st + ImaState.step_index]
 		diff = sext32(diff)
-		addr.near @step, _ima_index_table
+		addr @step, _ima_index_table
 		step = mem8[step + nib]
 		step = sext8(step)
 		diff += step
@@ -1273,7 +1273,7 @@ _ms_decode_nibble:
 		mem32[st + _MsChanState.samp1] = out
 
 		// Update delta = clamp((delta * AdaptationTable[nib]) >> 8, 16, _MS_DELTA_MAX)
-		addr.near @t0, _ms_adapt_table
+		addr @t0, _ms_adapt_table
 		t0 = mem16[t0 + nib * 2]
 		t0 *= t1
 		t0 >>>= 8
@@ -1339,11 +1339,11 @@ ms_decode_block:
 					r0 = at.Status.CORRUPT
 					goto .mdb_done
 				end
-				addr.near @t1, _ms_coeff1_table
+				addr @t1, _ms_coeff1_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch0 + _MsChanState.coeff1] = t1
-				addr.near @t1, _ms_coeff2_table
+				addr @t1, _ms_coeff2_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch0 + _MsChanState.coeff2] = t1
@@ -1413,11 +1413,11 @@ ms_decode_block:
 					r0 = at.Status.CORRUPT
 					goto .mdb_done
 				end
-				addr.near @t1, _ms_coeff1_table
+				addr @t1, _ms_coeff1_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch0 + _MsChanState.coeff1] = t1
-				addr.near @t1, _ms_coeff2_table
+				addr @t1, _ms_coeff2_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch0 + _MsChanState.coeff2] = t1
@@ -1428,11 +1428,11 @@ ms_decode_block:
 					r0 = at.Status.CORRUPT
 					goto .mdb_done
 				end
-				addr.near @t1, _ms_coeff1_table
+				addr @t1, _ms_coeff1_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch1 + _MsChanState.coeff1] = t1
-				addr.near @t1, _ms_coeff2_table
+				addr @t1, _ms_coeff2_table
 				t1 = mem16[t1 + t0 * 2]
 				t1 = sext16(t1)
 				mem32[stack + frame.ch1 + _MsChanState.coeff2] = t1

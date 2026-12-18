@@ -672,7 +672,7 @@ _parse_packet_frames:
 			t1 >>= 3
 			t1 &= 31
 			t1 <<= 3
-			addr.near @a0, _toc_table
+			addr @a0, _toc_table
 			t1 += a0
 			t1 = mem16[t1 + _TOC_ENT_FSIZE]
 			mem64[stack + frame.fsize] = t1
@@ -986,7 +986,7 @@ parse_toc:
 
 			// Look up mode, bandwidth, frame_size from _toc_table
 			t1 <<= 3
-			addr.near @a0, _toc_table
+			addr @a0, _toc_table
 			t1 += a0
 			a0 = mem8[t1 + _TOC_ENT_MODE]
 			mem32[s_out + OpusTocInfo.mode] = a0:32
@@ -1399,7 +1399,7 @@ raw_decode_f32:
 			t0 >>= 3
 			t0 &= 31
 			t0 <<= 3
-			addr.near @a0, _toc_table
+			addr @a0, _toc_table
 			t0 += a0
 
 			t1 = mem16[t0 + _TOC_ENT_FSIZE]

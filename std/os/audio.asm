@@ -2331,7 +2331,7 @@ else
 																	end
 
 																	a0 = sys.AT_FDCWD
-																	addr.near @a1, _proc_environ_path
+																	addr @a1, _proc_environ_path
 																	a2 = sys.O_RDONLY
 																	a3 = 0
 																	if_arch x86
@@ -2439,7 +2439,7 @@ else
 																	s_ck = a0
 
 																	// Try $PULSE_COOKIE
-																	addr.near @a0, _env_pulse_cookie
+																	addr @a0, _env_pulse_cookie
 																	a1 = 13
 																	addr_stack @a2, frame.path
 																	movi @a3, 256
@@ -2470,7 +2470,7 @@ else
 																	end
 
 																	// Try $HOME/.config/pulse/cookie and $HOME/.pulse-cookie
-																	addr.near @a0, _env_home
+																	addr @a0, _env_home
 																	a1 = 5
 																	addr_stack @a2, frame.path
 																	movi @a3, 224
@@ -2479,7 +2479,7 @@ else
 																		s_hlen = r0
 																		addr_stack @a0, frame.path
 																		a0 += s_hlen
-																		addr.near @a1, _pa_cookie_sub1
+																		addr @a1, _pa_cookie_sub1
 																		a2 = 22
 																		invoke _copy_bytes
 																		a0 = sys.AT_FDCWD
@@ -2507,7 +2507,7 @@ else
 
 																		addr_stack @a0, frame.path
 																		a0 += s_hlen
-																		addr.near @a1, _pa_cookie_sub2
+																		addr @a1, _pa_cookie_sub2
 																		a2 = 15
 																		invoke _copy_bytes
 																		a0 = sys.AT_FDCWD
@@ -2703,7 +2703,7 @@ else
 																	mem8[s_p + 31] = t0:32
 																	a0 = s_p
 																	a0 += 32
-																	addr.near @a1, _pa_app_key
+																	addr @a1, _pa_app_key
 																	a2 = 17
 																	invoke _copy_bytes
 																	t0 = 76
@@ -2720,7 +2720,7 @@ else
 																	invoke _pa_put_be32
 																	a0 = s_p
 																	a0 += 59
-																	addr.near @a1, _pa_app_val
+																	addr @a1, _pa_app_val
 																	a2 = 9
 																	invoke _copy_bytes
 																	t0 = 78 // 'N'
@@ -2905,7 +2905,7 @@ else
 																	s_off += 1
 																	a0 = s_p
 																	a0 += s_off
-																	addr.near @a1, _pa_media_key
+																	addr @a1, _pa_media_key
 																	a2 = 11
 																	invoke _copy_bytes
 																	s_off += 11
@@ -2927,7 +2927,7 @@ else
 																	s_off += 4
 																	a0 = s_p
 																	a0 += s_off
-																	addr.near @a1, _pa_media_val
+																	addr @a1, _pa_media_val
 																	a2 = 9
 																	invoke _copy_bytes
 																	s_off += 9
@@ -3051,7 +3051,7 @@ else
 
 																frame save abi.lr, abi.s0, abi.s1, locals(path: u8[128]), align 16
 																	s_st = a0
-																	addr.near @a0, _env_pulse_server
+																	addr @a0, _env_pulse_server
 																	a1 = 13
 																	addr_stack @a2, frame.path
 																	a3 = 128
@@ -3063,7 +3063,7 @@ else
 																	addr_stack @s_p, frame.path
 																	// Strip optional "unix:" prefix
 																	if r0 >=u 6 then
-																		addr.near @a0, _pa_unix_prefix
+																		addr @a0, _pa_unix_prefix
 																		t0 = 0
 																		a1 = 1
 																		while t0 <u 5 do
@@ -3104,14 +3104,14 @@ else
 
 																	// 1. WSLg PulseServer
 																	a0 = s_st
-																	addr.near @a1, _pa_wslg_path
+																	addr @a1, _pa_wslg_path
 																	invoke _pa_try_connect
 																	if r0 == OK then
 																		goto .ptfs_done
 																	end
 
 																	// 2. $XDG_RUNTIME_DIR/pulse/native
-																	addr.near @a0, _env_xdg_runtime
+																	addr @a0, _env_xdg_runtime
 																	a1 = 16
 																	addr_stack @a2, frame.path
 																	a3 = 110
@@ -3120,7 +3120,7 @@ else
 																		t0 := r0
 																		addr_stack @a0, frame.path
 																		a0 += t0
-																		addr.near @a1, _pa_suffix_native
+																		addr @a1, _pa_suffix_native
 																		a2 = 14
 																		invoke _copy_bytes
 																		a0 = s_st
@@ -3135,7 +3135,7 @@ else
 																	sys_trap sys.SYS_GETUID
 																	s_uid = r0
 																	addr_stack @a0, frame.path
-																	addr.near @a1, _pa_run_user_prefix
+																	addr @a1, _pa_run_user_prefix
 																	a2 = 10
 																	invoke _copy_bytes
 																	// Format s_uid decimal digits reversed into frame.digs
@@ -3173,7 +3173,7 @@ else
 																		mem8[a0] = t1:32
 																		a0 += 1
 																	end
-																	addr.near @a1, _pa_suffix_native
+																	addr @a1, _pa_suffix_native
 																	a2 = 14
 																	invoke _copy_bytes
 																	a0 = s_st
@@ -3186,7 +3186,7 @@ else
 																	// 4. /run/user/1000/pulse/native (when uid != 1000)
 																	if s_uid ~= 1000 then
 																		a0 = s_st
-																		addr.near @a1, _pa_run_user_1000
+																		addr @a1, _pa_run_user_1000
 																		invoke _pa_try_connect
 																		if r0 == OK then
 																			goto .ptfs_done
@@ -3243,7 +3243,7 @@ else
 
 																	// 2. Try raw ALSA /dev/snd/pcmC0D0p
 																	a0 = sys.AT_FDCWD
-																	addr.near @a1, _alsa_dev_path
+																	addr @a1, _alsa_dev_path
 																	a2 = sys.O_RDWR | sys.O_NONBLOCK
 																	if_arch x86
 																		xor r10d, r10d

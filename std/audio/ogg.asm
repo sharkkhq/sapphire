@@ -394,7 +394,7 @@ _crc32_update:
 
 		crc:32 := in_crc:32
 		if len ~= 0 then
-			addr.near @tbl, _ogg_crc_table
+			addr @tbl, _ogg_crc_table
 			repeat
 				idx:32 = crc:32
 				idx:32 >>= 24
@@ -423,7 +423,7 @@ crc32:
 		crc = 0
 		if len ~= 0 then
 			if src ~= 0 then
-				addr.near @tbl, _ogg_crc_table
+				addr @tbl, _ogg_crc_table
 				repeat
 					idx:32 = crc:32
 					idx:32 >>= 24
@@ -508,7 +508,7 @@ parse_page:
 			invoke _crc32_update
 
 			a0 := r0
-			addr.near @a1, _ogg_zero4
+			addr @a1, _ogg_zero4
 			a2 = 4
 			invoke _crc32_update
 

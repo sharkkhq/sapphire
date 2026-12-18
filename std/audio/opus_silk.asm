@@ -1777,7 +1777,7 @@ _nlsf2a:
 			a1 >>= 8
 			a2 = a0
 			a2 &= 255
-			addr.near @a3, _tbl_cos_tab_q12
+			addr @a3, _tbl_cos_tab_q12
 			t0 = mem16[a3 + a1 * 2]
 			t0 = sext16(t0)
 			a1 += 1
@@ -1794,9 +1794,9 @@ _nlsf2a:
 
 			t0 = mem64[stack + frame.ord]
 			if t0 == 16 then
-				addr.near @a3, _tbl_ordering16
+				addr @a3, _tbl_ordering16
 			else
-				addr.near @a3, _tbl_ordering10
+				addr @a3, _tbl_ordering10
 			end
 			t1 = mem8[a3 + p_k]
 			mem64[p_poly + t1 * 8] = res
@@ -2099,7 +2099,7 @@ _stereo_decode_pred:
 			s_vad = a2
 
 			a0 = p_ec
-			addr.near @a1, _tbl_stereo_pred_joint_icdf
+			addr @a1, _tbl_stereo_pred_joint_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 			q_arr0 = res
@@ -2130,7 +2130,7 @@ _stereo_decode_pred:
 			end
 
 			a0 = p_ec
-			addr.near @a1, _tbl_uniform3_icdf
+			addr @a1, _tbl_uniform3_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 			t0 = mem64[stack + frame.coarse]
@@ -2141,7 +2141,7 @@ _stereo_decode_pred:
 			mem64[stack + frame.idx] = res
 
 			a0 = p_ec
-			addr.near @a1, _tbl_uniform5_icdf
+			addr @a1, _tbl_uniform5_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 
@@ -2151,7 +2151,7 @@ _stereo_decode_pred:
 			t1 <<= 1
 			t1 += 1
 			mem64[stack + frame.coarse] = t1
-			addr.near @t0, _tbl_stereo_pred_quant_q13
+			addr @t0, _tbl_stereo_pred_quant_q13
 			a0 = mem64[stack + frame.idx]
 			a1 = mem16[t0 + a0 * 2]
 			a1 = sext16(a1)
@@ -2196,7 +2196,7 @@ _stereo_decode_pred:
 
 			if s_vad == 0 then
 				a0 = p_ec
-				addr.near @a1, _tbl_stereo_only_mid_icdf
+				addr @a1, _tbl_stereo_only_mid_icdf
 				a2 = 8
 				invoke ec.dec_icdf
 				movi @t0, _SCR_FRAME_CTX
@@ -2242,7 +2242,7 @@ _decode_gains:
 				if p_k == 0 then
 					if p_cond ~= _CODE_COND then
 						a0 = p_ec
-						addr.near @a1, _tbl_gain_icdf
+						addr @a1, _tbl_gain_icdf
 						t0 = mem64[stack + frame.sig]
 						t0 <<= 3
 						a1 += t0
@@ -2251,7 +2251,7 @@ _decode_gains:
 						mem64[stack + frame.msb] = res
 
 						a0 = p_ec
-						addr.near @a1, _tbl_uniform8_icdf
+						addr @a1, _tbl_uniform8_icdf
 						a2 = 8
 						invoke ec.dec_icdf
 						t0 = mem64[stack + frame.msb]
@@ -2269,7 +2269,7 @@ _decode_gains:
 				end
 
 				a0 = p_ec
-				addr.near @a1, _tbl_delta_gain_icdf
+				addr @a1, _tbl_delta_gain_icdf
 				a2 = 8
 				invoke ec.dec_icdf
 				t0 = res
@@ -2364,9 +2364,9 @@ _decode_nlsf:
 			t1 <<= 5
 			a0 = p_ec
 			if p_ord == 16 then
-				addr.near @a1, _tbl_nlsf_cb1_icdf_wb
+				addr @a1, _tbl_nlsf_cb1_icdf_wb
 			else
-				addr.near @a1, _tbl_nlsf_cb1_icdf_nb
+				addr @a1, _tbl_nlsf_cb1_icdf_nb
 			end
 			a1 += t1
 			a2 = 8
@@ -2375,11 +2375,11 @@ _decode_nlsf:
 
 			// 2. silk_NLSF_unpack: unpack ec_ix[0..ord-1] and pred_q8[0..ord-1]
 			if p_ord == 16 then
-				addr.near @p_cb1, _tbl_nlsf_cb2_sel_wb
-				addr.near @a3, _tbl_nlsf_pred_wb_q8
+				addr @p_cb1, _tbl_nlsf_cb2_sel_wb
+				addr @a3, _tbl_nlsf_pred_wb_q8
 			else
-				addr.near @p_cb1, _tbl_nlsf_cb2_sel_nb
-				addr.near @a3, _tbl_nlsf_pred_nb_q8
+				addr @p_cb1, _tbl_nlsf_cb2_sel_nb
+				addr @a3, _tbl_nlsf_pred_nb_q8
 			end
 			t0 = p_ord
 			t0 >>= 1
@@ -2445,9 +2445,9 @@ _decode_nlsf:
 			while p_i <u p_ord do
 				a0 = p_ec
 				if p_ord == 16 then
-					addr.near @a1, _tbl_nlsf_cb2_icdf_wb
+					addr @a1, _tbl_nlsf_cb2_icdf_wb
 				else
-					addr.near @a1, _tbl_nlsf_cb2_icdf_nb
+					addr @a1, _tbl_nlsf_cb2_icdf_nb
 				end
 				addr_stack @t0, frame.ec_ix
 				t1 = mem32[t0 + p_i * 4]
@@ -2458,13 +2458,13 @@ _decode_nlsf:
 
 				if p_cb1 == 0 then
 					a0 = p_ec
-					addr.near @a1, _tbl_nlsf_ext_icdf
+					addr @a1, _tbl_nlsf_ext_icdf
 					a2 = 8
 					invoke ec.dec_icdf
 					p_cb1 -= res
 				elseif p_cb1 == 8 then
 					a0 = p_ec
-					addr.near @a1, _tbl_nlsf_ext_icdf
+					addr @a1, _tbl_nlsf_ext_icdf
 					a2 = 8
 					invoke ec.dec_icdf
 					p_cb1 += res
@@ -2481,7 +2481,7 @@ _decode_nlsf:
 			t1 = mem32[t0 + _CTX_NB_SUBFR]
 			if t1 == 4 then
 				a0 = p_ec
-				addr.near @a1, _tbl_nlsf_interp_icdf
+				addr @a1, _tbl_nlsf_interp_icdf
 				a2 = 8
 				invoke ec.dec_icdf
 				movi @t0, _SCR_FRAME_CTX
@@ -2542,11 +2542,11 @@ _decode_nlsf:
 				t0 *= p_ord
 				t0 += p_i
 				if p_ord == 16 then
-					addr.near @a2, _tbl_nlsf_cb1_wb
-					addr.near @a3, _tbl_nlsf_wght_wb_q9
+					addr @a2, _tbl_nlsf_cb1_wb
+					addr @a3, _tbl_nlsf_wght_wb_q9
 				else
-					addr.near @a2, _tbl_nlsf_cb1_nb
-					addr.near @a3, _tbl_nlsf_wght_nb_q9
+					addr @a2, _tbl_nlsf_cb1_nb
+					addr @a3, _tbl_nlsf_wght_nb_q9
 				end
 				p_cb1 = mem8[a2 + t0]
 				p_cb1 <<= 7
@@ -2575,9 +2575,9 @@ _decode_nlsf:
 			movi @a0, _SCR_NLSF_Q15
 			a0 += p_scr
 			if p_ord == 16 then
-				addr.near @a1, _tbl_nlsf_delta_min_wb_q15
+				addr @a1, _tbl_nlsf_delta_min_wb_q15
 			else
-				addr.near @a1, _tbl_nlsf_delta_min_nb_q15
+				addr @a1, _tbl_nlsf_delta_min_nb_q15
 			end
 			a2 = p_ord
 			invoke _nlsf_stabilize
@@ -2698,7 +2698,7 @@ _decode_pitch_ltp:
 				t1 = mem32[t0 + _CTX_PREV_SIG_TMP]
 				if t1 == _SIG_VOICED then
 					a0 = p_ec
-					addr.near @a1, _tbl_pitch_delta_icdf
+					addr @a1, _tbl_pitch_delta_icdf
 					a2 = 8
 					invoke ec.dec_icdf
 					if res >u 0 then
@@ -2714,7 +2714,7 @@ _decode_pitch_ltp:
 			end
 
 			a0 = p_ec
-			addr.near @a1, _tbl_pitch_lag_icdf
+			addr @a1, _tbl_pitch_lag_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 			mem64[stack + frame.high_idx] = res
@@ -2722,11 +2722,11 @@ _decode_pitch_ltp:
 			a0 = p_ec
 			t0 = mem64[stack + frame.fs]
 			if t0 == 8 then
-				addr.near @a1, _tbl_uniform4_icdf
+				addr @a1, _tbl_uniform4_icdf
 			elseif t0 == 12 then
-				addr.near @a1, _tbl_uniform6_icdf
+				addr @a1, _tbl_uniform6_icdf
 			else
-				addr.near @a1, _tbl_uniform8_icdf
+				addr @a1, _tbl_uniform8_icdf
 			end
 			a2 = 8
 			invoke ec.dec_icdf
@@ -2748,15 +2748,15 @@ _decode_pitch_ltp:
 			t1 = mem64[stack + frame.nb_subfr]
 			if t0 == 8 then
 				if t1 == 4 then
-					addr.near @a1, _tbl_pitch_contour_nb20_icdf
+					addr @a1, _tbl_pitch_contour_nb20_icdf
 				else
-					addr.near @a1, _tbl_pitch_contour_nb10_icdf
+					addr @a1, _tbl_pitch_contour_nb10_icdf
 				end
 			else
 				if t1 == 4 then
-					addr.near @a1, _tbl_pitch_contour_wb20_icdf
+					addr @a1, _tbl_pitch_contour_wb20_icdf
 				else
-					addr.near @a1, _tbl_pitch_contour_wb10_icdf
+					addr @a1, _tbl_pitch_contour_wb10_icdf
 				end
 			end
 			a2 = 8
@@ -2768,18 +2768,18 @@ _decode_pitch_ltp:
 			t1 = mem64[stack + frame.nb_subfr]
 			if t0 == 8 then
 				if t1 == 4 then
-					addr.near @p_per, _tbl_pitch_cb_nb20
+					addr @p_per, _tbl_pitch_cb_nb20
 					a0 = 11
 				else
-					addr.near @p_per, _tbl_pitch_cb_nb10
+					addr @p_per, _tbl_pitch_cb_nb10
 					a0 = 3
 				end
 			else
 				if t1 == 4 then
-					addr.near @p_per, _tbl_pitch_cb_wb20
+					addr @p_per, _tbl_pitch_cb_wb20
 					a0 = 34
 				else
-					addr.near @p_per, _tbl_pitch_cb_wb10
+					addr @p_per, _tbl_pitch_cb_wb10
 					a0 = 12
 				end
 			end
@@ -2817,7 +2817,7 @@ _decode_pitch_ltp:
 
 			// 4. Decode PERIndex & LTP gain indices -> LTP_COEF_Q14 (= vq_Q7 << 7)
 			a0 = p_ec
-			addr.near @a1, _tbl_ltp_per_icdf
+			addr @a1, _tbl_ltp_per_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 			p_per = res
@@ -2830,21 +2830,21 @@ _decode_pitch_ltp:
 			end
 			a0 = p_ec
 			if p_per == 0 then
-				addr.near @a1, _tbl_ltp_gain0_icdf
+				addr @a1, _tbl_ltp_gain0_icdf
 			elseif p_per == 1 then
-				addr.near @a1, _tbl_ltp_gain1_icdf
+				addr @a1, _tbl_ltp_gain1_icdf
 			else
-				addr.near @a1, _tbl_ltp_gain2_icdf
+				addr @a1, _tbl_ltp_gain2_icdf
 			end
 			a2 = 8
 			invoke ec.dec_icdf
 
 			if p_per == 0 then
-				addr.near @t0, _tbl_ltp_vq0_q7
+				addr @t0, _tbl_ltp_vq0_q7
 			elseif p_per == 1 then
-				addr.near @t0, _tbl_ltp_vq1_q7
+				addr @t0, _tbl_ltp_vq1_q7
 			else
-				addr.near @t0, _tbl_ltp_vq2_q7
+				addr @t0, _tbl_ltp_vq2_q7
 			end
 			t1 = 5
 			res *= t1
@@ -2873,10 +2873,10 @@ _decode_pitch_ltp:
 			a0 = mem64[stack + frame.cond]
 			if a0 == _CODE_INDEP then
 				a0 = p_ec
-				addr.near @a1, _tbl_ltp_scale_icdf
+				addr @a1, _tbl_ltp_scale_icdf
 				a2 = 8
 				invoke ec.dec_icdf
-				addr.near @t1, _tbl_ltp_scale_q14
+				addr @t1, _tbl_ltp_scale_q14
 				res = mem16[t1 + res * 2]
 			else
 				movi @res, 15565
@@ -2906,7 +2906,7 @@ _decode_split:
 		if a1 >u 16 then
 			a1 = 16
 		end
-		addr.near @t0, _tbl_shell_offsets
+		addr @t0, _tbl_shell_offsets
 		t0 = mem8[t0 + a1]
 		a1 = a2
 		a1 += t0
@@ -2934,7 +2934,7 @@ _shell_decode:
 			// Level 3: p3[0], p3[1] = split(p_sum, tab3)
 			a0 = p_ec
 			a1 = p_sum
-			addr.near @a2, _tbl_shell_tab3
+			addr @a2, _tbl_shell_tab3
 			invoke _decode_split
 			addr_stack @t0, frame.p3
 			mem32[t0] = res:32
@@ -2950,7 +2950,7 @@ _shell_decode:
 				a1 = mem32[t0 + h_idx * 4]
 				p_sum = a1
 				a0 = p_ec
-				addr.near @a2, _tbl_shell_tab2
+				addr @a2, _tbl_shell_tab2
 				invoke _decode_split
 				t1 = p_sum
 				t1 -= res
@@ -2972,7 +2972,7 @@ _shell_decode:
 					a1 = mem32[t0 + a0 * 4]
 					p_sum = a1
 					a0 = p_ec
-					addr.near @a2, _tbl_shell_tab1
+					addr @a2, _tbl_shell_tab1
 					invoke _decode_split
 					t1 = p_sum
 					t1 -= res
@@ -2997,7 +2997,7 @@ _shell_decode:
 					a1 = mem32[t0 + a0 * 4]
 					p_sum = a1
 					a0 = p_ec
-					addr.near @a2, _tbl_shell_tab0
+					addr @a2, _tbl_shell_tab0
 					invoke _decode_split
 					t1 = p_sum
 					t1 -= res
@@ -3022,7 +3022,7 @@ _shell_decode:
 					a1 = mem32[t0 + a0 * 4]
 					p_sum = a1
 					a0 = p_ec
-					addr.near @a2, _tbl_shell_tab0
+					addr @a2, _tbl_shell_tab0
 					invoke _decode_split
 					t1 = p_sum
 					t1 -= res
@@ -3066,14 +3066,14 @@ _decode_pulses:
 
 			// 1. Seed (end of silk_decode_indices)
 			a0 = p_ec
-			addr.near @a1, _tbl_uniform4_icdf
+			addr @a1, _tbl_uniform4_icdf
 			a2 = 8
 			invoke ec.dec_icdf
 			mem64[stack + frame.seed] = res
 
 			// 2. RateLevelIndex
 			a0 = p_ec
-			addr.near @a1, _tbl_rate_levels_icdf
+			addr @a1, _tbl_rate_levels_icdf
 			t0 = mem64[stack + frame.sig]
 			if t0 == _SIG_VOICED then
 				a1 += 9
@@ -3086,7 +3086,7 @@ _decode_pulses:
 			p_b = 0
 			while p_b <u p_nblk do
 				a0 = p_ec
-				addr.near @a1, _tbl_pulses_icdf
+				addr @a1, _tbl_pulses_icdf
 				t0 = mem64[stack + frame.rlvl]
 				t1 = 18
 				t0 *= t1
@@ -3098,7 +3098,7 @@ _decode_pulses:
 				while res == 17 do
 					p_j += 1
 					a0 = p_ec
-					addr.near @a1, _tbl_pulses_icdf
+					addr @a1, _tbl_pulses_icdf
 					a1 += 162
 					if p_j == 10 then
 						a1 += 1
@@ -3168,7 +3168,7 @@ _decode_pulses:
 						end
 						mem64[stack + frame.tmp_v] = a3
 						a0 = p_ec
-						addr.near @a1, _tbl_lsb_icdf
+						addr @a1, _tbl_lsb_icdf
 						a2 = 8
 						invoke ec.dec_icdf
 						a3 = mem64[stack + frame.tmp_v]
@@ -3222,7 +3222,7 @@ _decode_pulses:
 					end
 					t0 = mem64[stack + frame.rlvl]
 					t0 += t1
-					addr.near @a1, _tbl_sign_icdf
+					addr @a1, _tbl_sign_icdf
 					t0 = mem8[a1 + t0]
 					addr_stack @a2, frame.sign_icdf
 					mem8[a2] = t0
@@ -3863,7 +3863,7 @@ _decode_channel_frame:
 			t1 = mem32[t0 + _CTX_VAD_CUR]
 			if t1 == 0 then
 				a0 = p_ec
-				addr.near @a1, _tbl_type_no_vad_icdf
+				addr @a1, _tbl_type_no_vad_icdf
 				a2 = 8
 				invoke ec.dec_icdf
 				movi @t0, _SCR_FRAME_CTX
@@ -3873,7 +3873,7 @@ _decode_channel_frame:
 				mem32[t0 + _CTX_QUANT_OFF] = res:32
 			else
 				a0 = p_ec
-				addr.near @a1, _tbl_type_vad_icdf
+				addr @a1, _tbl_type_vad_icdf
 				a2 = 8
 				invoke ec.dec_icdf
 				movi @t0, _SCR_FRAME_CTX
@@ -4546,13 +4546,13 @@ _upsample_48k:
 			t0 = mem32[a1 + SilkFrameDesc.fs_khz]
 			if t0 == 8 then
 				t1 = 6
-				addr.near @a0, _tbl_poly_8k
+				addr @a0, _tbl_poly_8k
 			elseif t0 == 12 then
 				t1 = 4
-				addr.near @a0, _tbl_poly_12k
+				addr @a0, _tbl_poly_12k
 			else
 				t1 = 3
-				addr.near @a0, _tbl_poly_16k
+				addr @a0, _tbl_poly_16k
 			end
 			mem64[stack + frame.ratio] = t1
 			mem64[stack + frame.poly_tbl] = a0
@@ -4991,13 +4991,13 @@ decode_frame:
 					res = 1
 				elseif t0 == 2 then
 					a0 = mem64[stack + frame.p_ec]
-					addr.near @a1, _tbl_lbrr_2_icdf
+					addr @a1, _tbl_lbrr_2_icdf
 					a2 = 8
 					invoke ec.dec_icdf
 					res += 1
 				else
 					a0 = mem64[stack + frame.p_ec]
-					addr.near @a1, _tbl_lbrr_3_icdf
+					addr @a1, _tbl_lbrr_3_icdf
 					a2 = 8
 					invoke ec.dec_icdf
 					res += 1

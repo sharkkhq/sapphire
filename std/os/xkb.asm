@@ -1100,7 +1100,7 @@ parse_keysym:
 		end
 
 		// Binary search sorted xkb_sym_table
-		addr.near @idx, xkb_sym_table
+		addr @idx, xkb_sym_table
 		lo = 0
 		hi = XKB_SYM_TABLE_LEN
 		while lo <u hi do
@@ -1248,7 +1248,7 @@ sym_to_evdev:
 			if ks <=u 0x7E then
 				tmp = ks
 				tmp -= 0x20
-				addr.near @tbl, xkb_ascii_evdev_tbl
+				addr @tbl, xkb_ascii_evdev_tbl
 				tmp = mem8[tbl + tmp]
 				res = tmp
 				ret

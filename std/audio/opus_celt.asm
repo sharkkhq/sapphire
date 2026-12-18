@@ -1401,10 +1401,10 @@ _unquant_coarse_energy:
 				movi @a0, _F64_BETA_INTRA
 				mem64[stack + frame.beta] = a0
 			else
-				addr.near @a0, _pred_coef
+				addr @a0, _pred_coef
 				a0 = mem64[a0 + t1 * 8]
 				mem64[stack + frame.alpha] = a0
-				addr.near @a0, _beta_coef
+				addr @a0, _beta_coef
 				a0 = mem64[a0 + t1 * 8]
 				mem64[stack + frame.beta] = a0
 			end
@@ -1414,7 +1414,7 @@ _unquant_coarse_energy:
 			t1 += t0
 			t0 = 42
 			t1 *= t0
-			addr.near @a0, _e_prob_model
+			addr @a0, _e_prob_model
 			a0 += t1
 			mem64[stack + frame.prob_p] = a0
 
@@ -1461,7 +1461,7 @@ _unquant_coarse_energy:
 				end
 			elseif t0 <s 15 then
 				a0 = s_ec
-				addr.near @a1, _small_energy_icdf
+				addr @a1, _small_energy_icdf
 				a2 = 2
 				invoke ec.dec_icdf
 				// 0 -> 0, 1 -> -1, 2 -> -2
@@ -1663,7 +1663,7 @@ _decode_tf_and_alloc:
 				a0 += a1
 				a1 = mem64[stack + frame.tf_chg]
 				a0 += a1
-				addr.near @t1, _tf_select_table
+				addr @t1, _tf_select_table
 				t0 = mem8[t1 + a0]
 				a0 += 2
 				t1 = mem8[t1 + a0]
@@ -1693,7 +1693,7 @@ _decode_tf_and_alloc:
 			a1 = s_tmp
 			a1 <<= 1
 			a0 += a1
-			addr.near @t1, _tf_select_table
+			addr @t1, _tf_select_table
 			a0 = mem8[t1 + a0]
 			a0 = sext8(a0)
 			mem32[t0 + s_i * 4] = a0:32
@@ -1708,7 +1708,7 @@ _decode_tf_and_alloc:
 			t0 = mem64[stack + frame.tot_bits]
 			if res <=s t0 then
 				a0 = s_ec
-				addr.near @a1, _spread_icdf
+				addr @a1, _spread_icdf
 				a2 = 5
 				invoke ec.dec_icdf
 			else
@@ -1724,11 +1724,11 @@ _decode_tf_and_alloc:
 			t0 += t1
 			t1 = _NUM_BANDS
 			t0 *= t1
-			addr.near @s_tmp, _cache_caps50
+			addr @s_tmp, _cache_caps50
 			s_tmp += t0
 			s_i = 0
 			while s_i <u _NUM_BANDS do
-				addr.near @t0, _ebands
+				addr @t0, _ebands
 				a0 = s_i
 				a0 += 1
 				t1 = mem8[t0 + a0]
@@ -1763,7 +1763,7 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .dyn_done
 			end
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = s_i
 			a0 += 1
 			t1 = mem8[t0 + a0]
@@ -1853,7 +1853,7 @@ _decode_tf_and_alloc:
 			t0 = mem64[stack + frame.tot_q3]
 			if res <=u t0 then
 				a0 = s_ec
-				addr.near @a1, _trim_icdf
+				addr @a1, _trim_icdf
 				a2 = 7
 				invoke ec.dec_icdf
 			else
@@ -1930,7 +1930,7 @@ _decode_tf_and_alloc:
 				a1 = mem64[stack + frame.end_b]
 				a2 = mem64[stack + frame.start_b]
 				a1 -= a2
-				addr.near @a2, _log2_frac_table
+				addr @a2, _log2_frac_table
 				t1 = mem8[a2 + a1]
 				if t1 <=s t0 then
 					mem64[stack + frame.int_rsv] = t1
@@ -1953,7 +1953,7 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .alloc_pre_done
 			end
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = s_i
 			a0 += 1
 			t1 = mem8[t0 + a0]
@@ -2050,7 +2050,7 @@ _decode_tf_and_alloc:
 			end
 			s_i -= 1
 			// bitsj = (C * N0 * band_allocation[mid * 21 + j]) << lm >> 2
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = s_i
 			a0 += 1
 			t1 = mem8[t0 + a0]
@@ -2062,7 +2062,7 @@ _decode_tf_and_alloc:
 			a1 = _NUM_BANDS
 			a0 *= a1
 			a0 += s_i
-			addr.near @a2, _band_allocation
+			addr @a2, _band_allocation
 			a0 = mem8[a2 + a0]
 			t1 *= a0
 			a0 = t1
@@ -2145,7 +2145,7 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .alloc_b12_done
 			end
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = s_i
 			a0 += 1
 			t1 = mem8[t0 + a0]
@@ -2159,7 +2159,7 @@ _decode_tf_and_alloc:
 			a1 = _NUM_BANDS
 			a0 *= a1
 			a0 += s_i
-			addr.near @a2, _band_allocation
+			addr @a2, _band_allocation
 			a0 = mem8[a2 + a0]
 			a0 *= s_tmp
 			a1 = mem64[stack + frame.lm]
@@ -2194,7 +2194,7 @@ _decode_tf_and_alloc:
 				a1 = _NUM_BANDS
 				a0 *= a1
 				a0 += s_i
-				addr.near @a2, _band_allocation
+				addr @a2, _band_allocation
 				a0 = mem8[a2 + a0]
 				a0 *= s_tmp
 				a1 = mem64[stack + frame.lm]
@@ -2403,7 +2403,7 @@ _decode_tf_and_alloc:
 			end
 			mem64[stack + frame.left_v] = t0
 			// percoeff = left / (eBands[cb] - eBands[start])
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a1 = mem64[stack + frame.cb_v]
 			a1 = mem8[a2 + a1]
 			a0 = mem64[stack + frame.start_b]
@@ -2419,7 +2419,7 @@ _decode_tf_and_alloc:
 			t1 *= res
 			t0 -= t1
 			// rem = max(left - (eBands[j] - eBands[start]), 0)
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a0 = mem8[a2 + s_i]
 			a1 = mem64[stack + frame.start_b]
 			a1 = mem8[a2 + a1]
@@ -2480,7 +2480,7 @@ _decode_tf_and_alloc:
 				a2 = s_i
 				a0 = mem64[stack + frame.start_b]
 				a2 -= a0
-				addr.near @a0, _log2_frac_table
+				addr @a0, _log2_frac_table
 				a1 = mem8[a0 + a2]
 				mem64[stack + frame.int_rsv] = a1
 			end
@@ -2543,7 +2543,7 @@ _decode_tf_and_alloc:
 			t1 = mem64[stack + frame.sum_v]
 			t0 -= t1
 			mem64[stack + frame.left_v] = t0
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a1 = mem64[stack + frame.cb_v]
 			a1 = mem8[a2 + a1]
 			a0 = mem64[stack + frame.start_b]
@@ -2565,7 +2565,7 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .alloc_dist1_done
 			end
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a0 = s_i
 			a0 += 1
 			a0 = mem8[a2 + a0]
@@ -2593,7 +2593,7 @@ _decode_tf_and_alloc:
 			if t0 <=s 0 then
 				goto .alloc_dist2_done
 			end
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a0 = s_i
 			a0 += 1
 			a0 = mem8[a2 + a0]
@@ -2623,7 +2623,7 @@ _decode_tf_and_alloc:
 			if s_i >=u t0 then
 				goto .alloc_ebits_skipped
 			end
-			addr.near @a2, _ebands
+			addr @a2, _ebands
 			a0 = s_i
 			a0 += 1
 			a0 = mem8[a2 + a0]
@@ -2673,7 +2673,7 @@ _decode_tf_and_alloc:
 				mem64[stack + frame.den_v] = a0
 
 				// NClogN = den * (logN[j] + (lm << 3))
-				addr.near @a2, _log_n
+				addr @a2, _log_n
 				a1 = mem8[a2 + s_i]
 				a2 = mem64[stack + frame.lm]
 				a2 <<= 3
@@ -3245,7 +3245,7 @@ _exp_rotation:
 			end
 
 			// factor = _spread_factors[spread]
-			addr.near @a0, _spread_factors
+			addr @a0, _spread_factors
 			a1 = mem8[a0 + t1]
 			// gain = len / (len + factor * K)
 			a0 = mem64[stack + frame.k_val]
@@ -3631,7 +3631,7 @@ _hadamard_deinterleave:
 			t1 *= s_n0
 			mem64[stack + frame.tot_n] = t1
 
-			addr.near @a0, _ordery_table
+			addr @a0, _ordery_table
 			a1 = t0
 			a1 -= 2
 			a0 += a1
@@ -3821,7 +3821,7 @@ _compute_theta:
 
 			// pulse_cap = logN[band_i] + (lm << 3)
 			t0 = mem32[s_td + _ThetaDesc.band_i]
-			addr.near @a0, _log_n
+			addr @a0, _log_n
 			a0 = mem8[a0 + t0]
 			t1 = mem32[s_td + _ThetaDesc.lm]
 			t1 = sext32(t1)
@@ -3886,7 +3886,7 @@ _compute_theta:
 				// qn = ((exp2_table8[qb & 7] >> (14 - (qb >> 3))) + 1) >> 1 << 1
 				t0 = a3
 				t0 &= 7
-				addr.near @a0, _exp2_table8
+				addr @a0, _exp2_table8
 				a0 = mem16[a0 + t0 * 2]
 				t1 = a3
 				t1 >>= 3
@@ -4784,7 +4784,7 @@ _decode_pvq_band:
 				t0 = mem64[stack + frame.fill_v]
 				t1 = t0
 				t1 &= 15
-				addr.near @a0, _bit_interleave_table
+				addr @a0, _bit_interleave_table
 				a1 = mem8[a0 + t1]
 				t0 >>= 4
 				t0 &= 15
@@ -5576,7 +5576,7 @@ _decode_pvq_band:
 				end
 				t0 = mem64[stack + frame.ret_cm]
 				t0 &= 15
-				addr.near @a0, _bit_deinterleave_table
+				addr @a0, _bit_deinterleave_table
 				t0 = mem8[a0 + t0]
 				mem64[stack + frame.ret_cm] = t0
 				a0 = mem64[stack + frame.orig_n]
@@ -5718,7 +5718,7 @@ _quant_all_bands:
 
 			// norm_off = eBands[start_b] << lm
 			t1 = mem64[stack + frame.start_b]
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = mem8[t0 + t1]
 			a1 = mem64[stack + frame.lm]
 			invoke _shl64
@@ -5791,13 +5791,13 @@ _quant_all_bands:
 			mem64[stack + frame.bal_v] = t0
 
 			// bin_s = eBands[i] << LM, bin_n = (eBands[i+1] - eBands[i]) << LM
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = mem8[t0 + s_i]
 			a1 = mem64[stack + frame.lm]
 			invoke _shl64
 			mem64[stack + frame.bin_s] = res
 
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a1 = s_i
 			a1 += 1
 			a0 = mem8[t0 + a1]
@@ -5865,7 +5865,7 @@ _quant_all_bands:
 				end
 				if t1 ~= 0 then
 					// eff_lb = max(0, (eBands[lb_off] << lm) - norm_off - bin_n)
-					addr.near @a0, _ebands
+					addr @a0, _ebands
 					a0 = mem8[a0 + t0]
 					a1 = mem64[stack + frame.lm]
 					invoke _shl64
@@ -5902,7 +5902,7 @@ _quant_all_bands:
 						goto .qb_fs_done
 					end
 					s_j -= 1
-					addr.near @a0, _ebands
+					addr @a0, _ebands
 					a0 = mem8[a0 + s_j]
 					a1 = mem64[stack + frame.lm]
 					invoke _shl64
@@ -5943,7 +5943,7 @@ _quant_all_bands:
 					if s_j <u t0 then
 						goto .qb_fe_loop
 					end
-					addr.near @a0, _ebands
+					addr @a0, _ebands
 					a0 = mem8[a0 + s_j]
 					a1 = mem64[stack + frame.lm]
 					invoke _shl64
@@ -6743,13 +6743,13 @@ _anti_collapse:
 			if s_i >=u t0 then
 				goto .ac_done
 			end
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = mem8[t0 + s_i]
 			a1 = mem64[stack + frame.lm]
 			invoke _shl64
 			mem64[stack + frame.bin_s] = res
 
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a1 = s_i
 			a1 += 1
 			a0 = mem8[t0 + a1]
@@ -6780,7 +6780,7 @@ _anti_collapse:
 
 			// thresh = 0.5 * exp2(-0.125 * depth), depth = ((1 + pulses[i]) / N0) >> LM
 			// sqrt_1 = 1.0 / sqrt(bin_n)
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a1 = s_i
 			a1 += 1
 			a0 = mem8[t0 + a1]
@@ -7015,13 +7015,13 @@ _denormalise_bands:
 			end
 
 			// bin_s, bin_n
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = mem8[t0 + s_i]
 			a1 = mem64[stack + frame.lm]
 			invoke _shl64
 			mem64[stack + frame.bin_s] = res
 
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a1 = s_i
 			a1 += 1
 			a0 = mem8[t0 + a1]
@@ -7032,7 +7032,7 @@ _denormalise_bands:
 			mem64[stack + frame.bin_n] = res
 
 			// eMean = _emeans_q4[i] / 16.0
-			addr.near @t0, _emeans_q4
+			addr @t0, _emeans_q4
 			a0 = mem8[t0 + s_i]
 			invoke fb.from_i64
 			a0 := res
@@ -7307,10 +7307,10 @@ _imdct_block:
 			invoke _umod64
 			s_j = res
 
-			addr.near @t0, _dft15_cos
+			addr @t0, _dft15_cos
 			a0 = mem64[t0 + s_j * 8]
 			mem64[stack + frame.cs] = a0
-			addr.near @t0, _dft15_sin
+			addr @t0, _dft15_sin
 			a0 = mem64[t0 + s_j * 8]
 			mem64[stack + frame.sn] = a0
 
@@ -7869,7 +7869,7 @@ _synthesize_and_output:
 			end
 			t1 = 24
 			t0 *= t1
-			addr.near @a0, _pf_taps
+			addr @a0, _pf_taps
 			a0 += t0
 			mem64[stack + frame.tap_p] = a0
 			t0 = mem64[a0]
@@ -7889,7 +7889,7 @@ _synthesize_and_output:
 			end
 			t1 = 24
 			t0 *= t1
-			addr.near @a0, _pf_taps
+			addr @a0, _pf_taps
 			a0 += t0
 			t0 = mem64[a0]
 			mem64[stack + frame.og0] = t0
@@ -8616,7 +8616,7 @@ _decode_plc:
 
 			// gain = exp2(min(15.5, oldBandE + eMeans[i]/16))
 			mem64[stack + frame.gain] = res
-			addr.near @t0, _emeans_q4
+			addr @t0, _emeans_q4
 			a0 = mem8[t0 + s_i]
 			invoke fb.from_i64
 			a0 := res
@@ -8633,13 +8633,13 @@ _decode_plc:
 			mem64[stack + frame.gain] = res
 
 			// bin_s, bin_n
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a0 = mem8[t0 + s_i]
 			a1 = mem64[stack + frame.lm]
 			invoke _shl64
 			mem64[stack + frame.bin_s] = res
 
-			addr.near @t0, _ebands
+			addr @t0, _ebands
 			a1 = s_i
 			a1 += 1
 			a0 = mem8[t0 + a1]
@@ -8954,7 +8954,7 @@ decode_frame:
 						t1 = mem64[stack + frame.tot_bits]
 						if res <=s t1 then
 							a0 = s_ec
-							addr.near @a1, _tapset_icdf
+							addr @a1, _tapset_icdf
 							a2 = 2
 							invoke ec.dec_icdf
 						else

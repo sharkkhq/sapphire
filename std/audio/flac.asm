@@ -796,7 +796,7 @@ crc8:
 		crc = 0
 		if len ~= 0 then
 			if src ~= 0 then
-				addr.near @tbl, _flac_crc8_table
+				addr @tbl, _flac_crc8_table
 				repeat
 					by = mem8[src]
 					idx = crc
@@ -823,7 +823,7 @@ crc16:
 		crc = 0
 		if len ~= 0 then
 			if src ~= 0 then
-				addr.near @tbl, _flac_crc16_table
+				addr @tbl, _flac_crc16_table
 				repeat
 					by = mem8[src]
 					idx = crc
@@ -1679,7 +1679,7 @@ _parse_frame_header:
 			if t0 == 0 then
 				t1 = mem32[sv_dec + FlacDecoder.sample_rate]
 			elseif t0 <=u 11 then
-				addr.near @a0, _flac_srate_table
+				addr @a0, _flac_srate_table
 				t1 = mem32[a0 + t0 * 4]
 			elseif t0 == 12 then
 				if sv_pos >=u sv_len then
@@ -5181,7 +5181,7 @@ _enc_flush_block:
 			t1 = mem32[sv_enc + FlacEncoder.sample_rate]
 			a0 = 0
 			a1 = 1
-			addr.near @a2, _flac_srate_table
+			addr @a2, _flac_srate_table
 			while a1 <=u 11 do
 				a3 = mem32[a2 + a1 * 4]
 				if a3:32 == t1:32 then

@@ -384,7 +384,7 @@ key_schedule_init:
 
 			// early_secret = HKDF-Extract(0^32, 0^32)
 			addr_stack @a0, frame.ext_p
-			addr.near @t0, tls13_zeros32
+			addr @t0, tls13_zeros32
 			mem64[a0 + sha.HkdfExtractParams.salt] = t0
 			t1 = 32
 			mem64[a0 + sha.HkdfExtractParams.salt_len] = t1
@@ -413,8 +413,8 @@ derive_handshake:
 
 			// 1. derived = Derive-Secret(early_secret, "derived", SHA256(""))
 			a0 = ks_s
-			addr.near @a1, tls13_lbl_derived
-			addr.near @a2, tls13_empty_sha256
+			addr @a1, tls13_lbl_derived
+			addr @a2, tls13_empty_sha256
 			addr_stack @a3, frame.derived
 			invoke derive_secret
 
@@ -435,7 +435,7 @@ derive_handshake:
 				// 3. c_hs_secret = Derive-Secret(hs_secret, "c hs traffic", sh_hash)
 				a0 = ks_s
 				a0 += Tls13KeySched.hs_secret
-				addr.near @a1, tls13_lbl_c_hs
+				addr @a1, tls13_lbl_c_hs
 				a2 = sh_s
 				a3 = ks_s
 				a3 += Tls13KeySched.c_hs_secret
@@ -445,7 +445,7 @@ derive_handshake:
 					// 4. s_hs_secret = Derive-Secret(hs_secret, "s hs traffic", sh_hash)
 					a0 = ks_s
 					a0 += Tls13KeySched.hs_secret
-					addr.near @a1, tls13_lbl_s_hs
+					addr @a1, tls13_lbl_s_hs
 					a2 = sh_s
 					a3 = ks_s
 					a3 += Tls13KeySched.s_hs_secret
@@ -482,8 +482,8 @@ derive_master:
 			// 1. derived = Derive-Secret(hs_secret, "derived", SHA256(""))
 			a0 = ks_s
 			a0 += Tls13KeySched.hs_secret
-			addr.near @a1, tls13_lbl_derived
-			addr.near @a2, tls13_empty_sha256
+			addr @a1, tls13_lbl_derived
+			addr @a2, tls13_empty_sha256
 			addr_stack @a3, frame.derived
 			invoke derive_secret
 
@@ -494,7 +494,7 @@ derive_master:
 				mem64[a0 + sha.HkdfExtractParams.salt] = t0
 				t0 = 32
 				mem64[a0 + sha.HkdfExtractParams.salt_len] = t0
-				addr.near @t0, tls13_zeros32
+				addr @t0, tls13_zeros32
 				mem64[a0 + sha.HkdfExtractParams.ikm] = t0
 				t0 = 32
 				mem64[a0 + sha.HkdfExtractParams.ikm_len] = t0
@@ -506,7 +506,7 @@ derive_master:
 				// 3. c_ap_secret = Derive-Secret(master_secret, "c ap traffic", sf_hash)
 				a0 = ks_s
 				a0 += Tls13KeySched.master_secret
-				addr.near @a1, tls13_lbl_c_ap
+				addr @a1, tls13_lbl_c_ap
 				a2 = sf_s
 				a3 = ks_s
 				a3 += Tls13KeySched.c_ap_secret
@@ -516,7 +516,7 @@ derive_master:
 					// 4. s_ap_secret = Derive-Secret(master_secret, "s ap traffic", sf_hash)
 					a0 = ks_s
 					a0 += Tls13KeySched.master_secret
-					addr.near @a1, tls13_lbl_s_ap
+					addr @a1, tls13_lbl_s_ap
 					a2 = sf_s
 					a3 = ks_s
 					a3 += Tls13KeySched.s_ap_secret
@@ -552,7 +552,7 @@ finished_verify_data:
 
 			// finished_key = HKDF-Expand-Label(base_secret, "finished", "", 32)
 			// a0 already holds base_secret32
-			addr.near @a1, tls13_lbl_finished
+			addr @a1, tls13_lbl_finished
 			a2 = 0
 			a3 = 0
 			addr_stack @a4, frame.fin_key
@@ -631,7 +631,7 @@ traffic_init:
 				// Derive key = HKDF-Expand-Label(secret, "key", "", klen)
 				a0 = tr_s
 				a0 += Tls13Traffic.secret
-				addr.near @a1, tls13_lbl_key
+				addr @a1, tls13_lbl_key
 				a2 = 0
 				a3 = 0
 				a4 = tr_s
@@ -643,7 +643,7 @@ traffic_init:
 					// Derive iv = HKDF-Expand-Label(secret, "iv", "", 12)
 					a0 = tr_s
 					a0 += Tls13Traffic.secret
-					addr.near @a1, tls13_lbl_iv
+					addr @a1, tls13_lbl_iv
 					a2 = 0
 					a3 = 0
 					a4 = tr_s
@@ -683,7 +683,7 @@ traffic_update_key:
 				// next_sec = HKDF-Expand-Label(tr.secret, "traffic upd", "", 32)
 				a0 = tr_s
 				a0 += Tls13Traffic.secret
-				addr.near @a1, tls13_lbl_upd
+				addr @a1, tls13_lbl_upd
 				a2 = 0
 				a3 = 0
 				addr_stack @a4, frame.next_sec

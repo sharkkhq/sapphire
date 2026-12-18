@@ -540,7 +540,7 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					addr.near @st, be.exec_state
+					addr @st, be.exec_state
 					invoke_ind @st // advise:contract br.cb_gpu_1
 					.done:
 				end

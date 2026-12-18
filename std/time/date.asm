@@ -253,7 +253,7 @@ _parse_month3:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		addr.near @tbl, _mon_names
+		addr @tbl, _mon_names
 		idx = 0
 		while idx <u 12 do
 			// Compare 3 bytes case-insensitively (| 0x20)
@@ -1872,7 +1872,7 @@ format_rfc2822:
 			t0 = r0
 			t0 <<= 1
 			t0 += r0
-			addr.near @t1, _wday_names
+			addr @t1, _wday_names
 			t1 += t0
 			t0 = mem8[t1]
 			mem8[dst] = t0
@@ -1899,7 +1899,7 @@ format_rfc2822:
 			t1 = t0
 			t0 <<= 1
 			t0 += t1
-			addr.near @t1, _mon_names
+			addr @t1, _mon_names
 			t1 += t0
 			t0 = mem8[t1]
 			mem8[dst + 8] = t0

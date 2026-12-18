@@ -561,7 +561,7 @@ if_abi win64
 								a3 <<= 3
 								a3 += D3d12BackendCtx.resources
 								a3 += ctx_s
-								addr.near @t0, d12rt.create_depth_texture
+								addr @t0, d12rt.create_depth_texture
 								invoke_ind @t0 // advise:contract cb_d12_4
 								if r0:32 <s 0 then
 									r0 = gd.GFX_ERR_OOM
@@ -751,7 +751,7 @@ if_abi win64
 									if a1 ~= 0 then
 										a2 = d3d.D3D12_RESOURCE_STATE_RENDER_TARGET
 										a3 = d3d.D3D12_RESOURCE_STATE_COPY_SOURCE
-										addr.near @t0, d12rt.transition_resource
+										addr @t0, d12rt.transition_resource
 										invoke_ind @t0 // advise:contract cb_d12_4
 									end
 								end

@@ -424,31 +424,31 @@ if_abi linux
 				res = gt.GPU_ERR_INVALID
 				ret
 			end
-			addr.near @t0, dev_open
+			addr @t0, dev_open
 			mem64[ops + gt.GpuBackendOps.fn_dev_open] = t0
-			addr.near @t0, dev_close
+			addr @t0, dev_close
 			mem64[ops + gt.GpuBackendOps.fn_dev_close] = t0
-			addr.near @t0, slab_alloc
+			addr @t0, slab_alloc
 			mem64[ops + gt.GpuBackendOps.fn_slab_alloc] = t0
-			addr.near @t0, slab_free
+			addr @t0, slab_free
 			mem64[ops + gt.GpuBackendOps.fn_slab_free] = t0
-			addr.near @t0, slab_sync_host
+			addr @t0, slab_sync_host
 			mem64[ops + gt.GpuBackendOps.fn_slab_sync_host] = t0
-			addr.near @t0, pipeline_create
+			addr @t0, pipeline_create
 			mem64[ops + gt.GpuBackendOps.fn_pipeline_create] = t0
-			addr.near @t0, cmd_begin
+			addr @t0, cmd_begin
 			mem64[ops + gt.GpuBackendOps.fn_cmd_begin] = t0
-			addr.near @t0, cmd_dispatch
+			addr @t0, cmd_dispatch
 			mem64[ops + gt.GpuBackendOps.fn_cmd_dispatch] = t0
-			addr.near @t0, cmd_barrier
+			addr @t0, cmd_barrier
 			mem64[ops + gt.GpuBackendOps.fn_cmd_barrier] = t0
-			addr.near @t0, cmd_write32
+			addr @t0, cmd_write32
 			mem64[ops + gt.GpuBackendOps.fn_cmd_write32] = t0
-			addr.near @t0, cmd_write64
+			addr @t0, cmd_write64
 			mem64[ops + gt.GpuBackendOps.fn_cmd_write64] = t0
-			addr.near @t0, cmd_timestamp
+			addr @t0, cmd_timestamp
 			mem64[ops + gt.GpuBackendOps.fn_cmd_timestamp] = t0
-			addr.near @t0, cmd_end
+			addr @t0, cmd_end
 			mem64[ops + gt.GpuBackendOps.fn_cmd_end] = t0
 			addr.near @t0, submit
 			mem64[ops + gt.GpuBackendOps.fn_submit] = t0

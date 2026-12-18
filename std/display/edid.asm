@@ -644,7 +644,7 @@ parse:
 				idx += 8
 			end
 			// Verify 8-byte EDID magic header
-			addr.near @cur, _edid_magic
+			addr @cur, _edid_magic
 			a = mem64[buf_s + 0]
 			b = mem64[cur + 0]
 			if a ~= b then
@@ -813,7 +813,7 @@ parse:
 			end
 
 			// ---- 2. Established Timings (bytes 35..37) ----
-			addr.near @cur, _est_timings
+			addr @cur, _est_timings
 			a = mem16[cur + 0]
 			while a ~= 0 do
 				b = mem8[cur + 5]
@@ -982,7 +982,7 @@ parse:
 											end
 										end
 										mem64[stack + frame.sv_nat] = c
-										addr.near @p4, _cea_vic_table
+										addr @p4, _cea_vic_table
 										p0 = mem8[p4 + 4]
 										while p0 ~= 0 do
 											if p0 == p3 then
@@ -1224,7 +1224,7 @@ parse:
 									while b <u p0 do
 										mem64[stack + frame.sv_p] = b
 										p3 = mem8[cur + b]
-										addr.near @p4, _dmt_table
+										addr @p4, _dmt_table
 										p0 = mem8[p4 + 4]
 										while p0 ~= 0 do
 											if p0 == p3 then

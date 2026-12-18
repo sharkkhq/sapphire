@@ -2962,19 +2962,19 @@ fill_ops:
 			rv = gt.GPU_ERR_INVALID
 			ret
 		end
-		addr.near @ta, device_open
+		addr @ta, device_open
 		mem64[ops + gt.GpuBackendOps.fn_dev_open] = ta
-		addr.near @ta, device_close
+		addr @ta, device_close
 		mem64[ops + gt.GpuBackendOps.fn_dev_close] = ta
-		addr.near @ta, bo_alloc
+		addr @ta, bo_alloc
 		mem64[ops + gt.GpuBackendOps.fn_slab_alloc] = ta
-		addr.near @ta, bo_free
+		addr @ta, bo_free
 		mem64[ops + gt.GpuBackendOps.fn_slab_free] = ta
-		addr.near @ta, slab_sync_host
+		addr @ta, slab_sync_host
 		mem64[ops + gt.GpuBackendOps.fn_slab_sync_host] = ta
 		addr.near @ta, pipeline_create
 		mem64[ops + gt.GpuBackendOps.fn_pipeline_create] = ta
-		addr.near @ta, cmd_begin
+		addr @ta, cmd_begin
 		mem64[ops + gt.GpuBackendOps.fn_cmd_begin] = ta
 		addr.near @ta, cmd_dispatch
 		mem64[ops + gt.GpuBackendOps.fn_cmd_dispatch] = ta
@@ -2986,7 +2986,7 @@ fill_ops:
 		mem64[ops + gt.GpuBackendOps.fn_cmd_write64] = ta
 		addr.near @ta, cmd_timestamp
 		mem64[ops + gt.GpuBackendOps.fn_cmd_timestamp] = ta
-		addr.near @ta, cmd_end
+		addr @ta, cmd_end
 		mem64[ops + gt.GpuBackendOps.fn_cmd_end] = ta
 		addr.near @ta, submit
 		mem64[ops + gt.GpuBackendOps.fn_submit] = ta

@@ -2203,7 +2203,7 @@ _decode_floor1:
 			// range = _vorbis_fl1_ranges[mult - 1]
 			t0 = mem8[s_fl + _FL_MULT]
 			t0 -= 1
-			addr.near @t1, _vorbis_fl1_ranges
+			addr @t1, _vorbis_fl1_ranges
 			a0 = mem16[t1 + t0 * 2]
 			a0 -= 1
 			invoke _ilog
@@ -2375,7 +2375,7 @@ _synth_floor1:
 			t1 = mem8[s_fl + _FL_MULT]
 			mem64[stack + frame.mult] = t1
 			t1 -= 1
-			addr.near @a0, _vorbis_fl1_ranges
+			addr @a0, _vorbis_fl1_ranges
 			t1 = mem16[a0 + t1 * 2]
 			mem64[stack + frame.rng] = t1
 
@@ -2709,7 +2709,7 @@ _synth_floor1:
 			t1 <<= 15 // 4096 * 8 bytes per channel
 			s_y += t1
 
-			addr.near @s_st2, _vorbis_floor1_db
+			addr @s_st2, _vorbis_floor1_db
 			movi @s_fl, _OFF_FLOOR_CURVE
 			s_fl += s_base
 			s_i = 0

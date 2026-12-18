@@ -1266,7 +1266,7 @@ elseif_abi win64
 													mov [rsp + 48], @s_ov
 													mov qword [rsp + 56], 0
 												end
-												addr.near @t1, iat_ReadDirectoryChangesW
+												addr @t1, iat_ReadDirectoryChangesW
 												t1 = mem64[t1]
 												invoke_ind @t1 // advise:contract iat_ReadDirectoryChangesW
 
@@ -1276,7 +1276,7 @@ elseif_abi win64
 													mem64[s_w + Watcher.aux2] = t1
 													res = 0
 												else
-													addr.near @t1, iat_GetLastError
+													addr @t1, iat_GetLastError
 													t1 = mem64[t1]
 													invoke_ind @t1 // advise:contract iat_GetLastError
 													t0:32 = res:32
@@ -1468,7 +1468,7 @@ elseif_abi win64
 												a1 = 1
 												a2 = 0
 												a3 = 0
-												addr.near @t0, iat_CreateEventA
+												addr @t0, iat_CreateEventA
 												t0 = mem64[t0]
 												invoke_ind @t0 // advise:contract iat_CreateEventA
 
@@ -1565,7 +1565,7 @@ elseif_abi win64
 													mov [rsp + 40], @t0:32
 													mov qword [rsp + 48], 0
 												end
-												addr.near @t1, iat_CreateFileA
+												addr @t1, iat_CreateFileA
 												t1 = mem64[t1]
 												invoke_ind @t1 // advise:contract iat_CreateFileA
 
@@ -1587,7 +1587,7 @@ elseif_abi win64
 												invoke _win_arm
 												if res <s 0 then
 													a0 = s_dir
-													addr.near @t1, iat_CloseHandle
+													addr @t1, iat_CloseHandle
 													t1 = mem64[t1]
 													invoke_ind @t1 // advise:contract iat_CloseHandle
 													t0 = -1
@@ -1633,7 +1633,7 @@ elseif_abi win64
 												if t0 ~= 0 then
 													a0 = s_dir
 													a1 = mem64[s_w + Watcher.scratch]
-													addr.near @t1, iat_CancelIoEx
+													addr @t1, iat_CancelIoEx
 													t1 = mem64[t1]
 													invoke_ind @t1 // advise:contract iat_CancelIoEx
 													t0 = 0
@@ -1641,7 +1641,7 @@ elseif_abi win64
 												end
 
 												a0 = s_dir
-												addr.near @t1, iat_CloseHandle
+												addr @t1, iat_CloseHandle
 												t1 = mem64[t1]
 												invoke_ind @t1 // advise:contract iat_CloseHandle
 
@@ -1801,7 +1801,7 @@ elseif_abi win64
 												else
 													a1:32 = s_to:32
 												end
-												addr.near @t1, iat_WaitForSingleObject
+												addr @t1, iat_WaitForSingleObject
 												t1 = mem64[t1]
 												invoke_ind @t1 // advise:contract iat_WaitForSingleObject
 
@@ -1823,7 +1823,7 @@ elseif_abi win64
 												a1 = mem64[s_w + Watcher.scratch]
 												addr_stack @a2, frame.xfer
 												a3 = 0
-												addr.near @t1, iat_GetOverlappedResult
+												addr @t1, iat_GetOverlappedResult
 												t1 = mem64[t1]
 												invoke_ind @t1 // advise:contract iat_GetOverlappedResult
 
@@ -1895,19 +1895,19 @@ elseif_abi win64
 													if t0 ~= 0 then
 														a0 = s_dir
 														a1 = mem64[s_w + Watcher.scratch]
-														addr.near @t1, iat_CancelIoEx
+														addr @t1, iat_CancelIoEx
 														t1 = mem64[t1]
 														invoke_ind @t1 // advise:contract iat_CancelIoEx
 													end
 													a0 = s_dir
-													addr.near @t1, iat_CloseHandle
+													addr @t1, iat_CloseHandle
 													t1 = mem64[t1]
 													invoke_ind @t1 // advise:contract iat_CloseHandle
 												end
 
 												if s_ev ~= 0 then
 													a0 = s_ev
-													addr.near @t1, iat_CloseHandle
+													addr @t1, iat_CloseHandle
 													t1 = mem64[t1]
 													invoke_ind @t1 // advise:contract iat_CloseHandle
 												end

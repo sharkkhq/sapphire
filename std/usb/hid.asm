@@ -189,7 +189,7 @@ usage_to_evdev:
 			res = 0
 			ret
 		end
-		addr.near @tbl, _evdev_table
+		addr @tbl, _evdev_table
 		val = mem16[tbl + code * 2]
 		res := val
 		ret

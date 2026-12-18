@@ -632,7 +632,7 @@ format_ipv6:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grps: u8[16], scratch: u8[48]), align 16
 			addr_stack @grp_p, frame.grps
 			addr_stack @scratch_p, frame.scratch
-			addr.near @hex_p, _hex_digits
+			addr @hex_p, _hex_digits
 
 			// Load 8 big-endian u16 groups into host-order u16 array grps[0..7]
 			i = 0
@@ -1162,7 +1162,7 @@ format_mac:
 			ret
 		end
 
-		addr.near @hex_p, _hex_digits
+		addr @hex_p, _hex_digits
 		idx = 0
 		while idx <u 6 do
 			b = mem8[mac6 + idx]

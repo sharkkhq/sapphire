@@ -510,7 +510,7 @@ _decode_frame_body:
 			t0 += t1
 			mem64[stack + frame.raw_base] = t0
 
-			addr.near @t0, _qoa_dequant_tab
+			addr @t0, _qoa_dequant_tab
 			mem64[stack + frame.deq_base] = t0
 
 			t0 = sv_nch
@@ -1598,11 +1598,11 @@ _enc_slice:
 			t0 = mem8[t1]
 			mem64[stack + frame.prev_sf] = t0
 
-			addr.near @t0, _qoa_dequant_tab
+			addr @t0, _qoa_dequant_tab
 			mem64[stack + frame.deq_base] = t0
-			addr.near @t0, _qoa_quant_tab
+			addr @t0, _qoa_quant_tab
 			mem64[stack + frame.quant_base] = t0
-			addr.near @t0, _qoa_reciprocal_tab
+			addr @t0, _qoa_reciprocal_tab
 			mem64[stack + frame.recip_base] = t0
 
 			t0 = -1

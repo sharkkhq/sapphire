@@ -1738,15 +1738,15 @@ fill_ops:
 			rv = gt.GPU_ERR_INVALID
 			ret
 		end
-		addr.near @ta, dev_open
+		addr @ta, dev_open
 		mem64[ops + gt.GpuBackendOps.fn_dev_open] = ta
-		addr.near @ta, dev_close
+		addr @ta, dev_close
 		mem64[ops + gt.GpuBackendOps.fn_dev_close] = ta
-		addr.near @ta, slab_alloc
+		addr @ta, slab_alloc
 		mem64[ops + gt.GpuBackendOps.fn_slab_alloc] = ta
-		addr.near @ta, slab_free
+		addr @ta, slab_free
 		mem64[ops + gt.GpuBackendOps.fn_slab_free] = ta
-		addr.near @ta, slab_sync_host
+		addr @ta, slab_sync_host
 		mem64[ops + gt.GpuBackendOps.fn_slab_sync_host] = ta
 		addr.near @ta, pipeline_create
 		mem64[ops + gt.GpuBackendOps.fn_pipeline_create] = ta

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_compress_compose.sh
 # Large-binary composition gate:
-#   1. >1.5 MiB AArch64 text<->rodata gap proof (#213) across all crypto/hash/enc/compress modules,
+#   1. >1.5 MiB AArch64 text<->rodata gap proof (#213/#251) across all crypto/hash/enc/compress
+#      modules plus png/unicode/tls13 (every cross-region addr.near converted to addr),
 #      built for sysv_x64 + aapcs64 at --opt none/safe/max and executed with real vectors.
 #   2. Idempotent multi-facade composition (#237) across sysv_x64, aapcs64, darwin_a64, win64_x64.
 #   3. Multi-format --emit obj (#194/#239): ELF64 x86-64, ELF64 AArch64, Mach-O 64 ARM64, COFF x64.
@@ -384,6 +385,19 @@ import "std/crypto/ct.asm" as ct
 import "std/crypto/sha256.asm" as sha256
 import "std/enc/rans.asm" as rans
 import "std/enc/transforms.asm" as transforms
+import "std/gfx/png.asm" as png
+import "std/unicode.asm" as uni
+import "std/net/tls13.asm" as tls13
+import "std/net/tls13_record.asm" as tls13_rec
+import "std/crypto/sha512.asm" as sha512
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/fe25519.asm" as fe
+import "std/crypto/x25519.asm" as x25519
+import "std/crypto/ed25519.asm" as ed25519
+import "std/crypto/rsa_verify.asm" as rsa_verify
+import "std/crypto/x509.asm" as x509
+import "std/crypto/csprng.asm" as csprng
+import "std/parse/asn1.asm" as asn1
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=file_end, mem_end=bss_end)
@@ -415,6 +429,15 @@ emit codec.rodata
 emit enigma.rodata
 emit des.rodata
 emit tiger.rodata
+emit png.rodata
+emit uni.rodata
+emit uni.rodata_props
+emit sha512.rodata
+emit tls13_rec.rodata
+emit tls13.rodata
+emit ed25519.rodata
+emit rsa_verify.rodata
+emit x509.rodata
 
 align 16
 rodata_end:
@@ -1250,6 +1273,20 @@ emit codec.text
 emit enigma.text
 emit des.text
 emit tiger.text
+emit asn1.text
+emit sha512.text
+emit fe.text
+emit x25519.text
+emit ed25519.text
+emit rsa_verify.text
+emit x509.text
+emit csprng.text
+emit cc.text
+emit tls13_rec.text
+emit tls13.text
+emit png.text
+emit uni.text
+emit uni.text_props
 EOF
 cat "$TMP/vectors.inc" >> "$TMP/big_compose.asm"
 cat >> "$TMP/big_compose.asm" <<'EOF'

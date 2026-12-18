@@ -505,7 +505,7 @@ tls13_build_cv_input:
 		end
 
 		// 34-byte context string
-		addr.near @ctx, tls13_cv_server_ctx
+		addr @ctx, tls13_cv_server_ctx
 		i = 0
 		while i <u 34 do
 			t0 = mem8[ctx + i]
@@ -1172,7 +1172,7 @@ client_start:
 				// 2..4. Static extensions: supported_groups, signature_algorithms, supported_versions (33B)
 				a0 = out_s
 				a0 += pos_s
-				addr.near @a1, tls13_ch_static_exts
+				addr @a1, tls13_ch_static_exts
 				a2 = 33
 				invoke tls13_memcpy
 				pos_s += 33
@@ -1296,7 +1296,7 @@ tls13_client_handle_sh:
 						// Reject HelloRetryRequest sentinel random
 						a0 = msg_s
 						a0 += 6
-						addr.near @a1, tls13_hrr_random
+						addr @a1, tls13_hrr_random
 						a2 = 32
 						invoke tls13_ct_eq
 						if rv == 0 then
@@ -1911,7 +1911,7 @@ tls13_client_handle_sfin:
 									// Emit dummy CCS (6B)
 									a0 = mem64[io_s + Tls13Io.tx_buf]
 									a0 += t0
-									addr.near @a1, tls13_dummy_ccs
+									addr @a1, tls13_dummy_ccs
 									a2 = 6
 									invoke tls13_memcpy
 
@@ -2392,7 +2392,7 @@ tls13_server_handle_ch:
 										t0 = mem64[t1 + Tls13Io.tx_len]
 										a0 = mem64[t1 + Tls13Io.tx_buf]
 										a0 += t0
-										addr.near @a1, tls13_dummy_ccs
+										addr @a1, tls13_dummy_ccs
 										a2 = 6
 										invoke tls13_memcpy
 										t1 = mem64[stack + frame.io_p]

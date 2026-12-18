@@ -385,16 +385,16 @@ reg_to_role:
 		if arch == ArchId.X86_64 then
 			if reg <u 16 then
 				if abid == AbiId.WIN64_X64 then
-					addr.near @t0, _x64_win64_roles
+					addr @t0, _x64_win64_roles
 				else
-					addr.near @t0, _x64_sysv_roles
+					addr @t0, _x64_sysv_roles
 				end
 				r0:32 = mem8[t0 + reg]
 				ret
 			end
 		elseif arch == ArchId.AARCH64 then
 			if reg <u 32 then
-				addr.near @t0, _a64_roles
+				addr @t0, _a64_roles
 				r0:32 = mem8[t0 + reg]
 				ret
 			end
@@ -422,7 +422,7 @@ is_callee_saved:
 				// SysV/Darwin x64 callee-saved: rbx(3), rbp(5), r12(12), r13(13), r14(14), r15(15)
 				movi @t0, 0xf028
 			end
-			addr.near @t1, _bit64_tbl
+			addr @t1, _bit64_tbl
 			t1 = mem64[t1 + reg * 8]
 			t0 &= t1
 			if t0 ~= 0 then
@@ -801,7 +801,7 @@ normalize_ir:
 					a3:32 = mem32[cur + IrInsn.dst]
 					if a3:32 >s 0 then
 						if a3:32 <s 64 then
-							addr.near @t0, _bit64_tbl
+							addr @t0, _bit64_tbl
 							t0 = mem64[t0 + a3 * 8]
 							t1 = used_mask
 							t1 &= t0
@@ -835,7 +835,7 @@ normalize_ir:
 				a3:32 = mem32[cur + IrInsn.src0]
 				if a3:32 >s 0 then
 					if a3:32 <s 64 then
-						addr.near @t0, _bit64_tbl
+						addr @t0, _bit64_tbl
 						t0 = mem64[t0 + a3 * 8]
 						used_mask |= t0
 					end
@@ -843,7 +843,7 @@ normalize_ir:
 				a3:32 = mem32[cur + IrInsn.src1]
 				if a3:32 >s 0 then
 					if a3:32 <s 64 then
-						addr.near @t0, _bit64_tbl
+						addr @t0, _bit64_tbl
 						t0 = mem64[t0 + a3 * 8]
 						used_mask |= t0
 					end
@@ -851,7 +851,7 @@ normalize_ir:
 				a3:32 = mem32[cur + IrInsn.src2]
 				if a3:32 >s 0 then
 					if a3:32 <s 64 then
-						addr.near @t0, _bit64_tbl
+						addr @t0, _bit64_tbl
 						t0 = mem64[t0 + a3 * 8]
 						used_mask |= t0
 					end

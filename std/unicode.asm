@@ -788,7 +788,7 @@ display_width:
 			ret
 		end
 
-		addr.near @tbl, _wc_zero_tbl
+		addr @tbl, _wc_zero_tbl
 		lo = 0
 		hi = _WC_ZERO_LEN
 		ret_val = 0
@@ -818,7 +818,7 @@ display_width:
 			if ret_val == 2 then
 				break
 			end
-			addr.near @tbl, _wc_wide_tbl
+			addr @tbl, _wc_wide_tbl
 			lo = 0
 			hi = _WC_WIDE_LEN
 			ret_val = 2
@@ -2105,7 +2105,7 @@ unicode_general_category: // advise:ignore prefix-stutter
 		cp >>= 32
 
 		if cp <u 0x80 then
-			addr.near @tbl, _gc_ascii_tbl
+			addr @tbl, _gc_ascii_tbl
 			tbl += cp
 			r0 = mem8[tbl]
 			ret
@@ -2118,7 +2118,7 @@ unicode_general_category: // advise:ignore prefix-stutter
 			ret
 		end
 
-		addr.near @tbl, _gc_tbl
+		addr @tbl, _gc_tbl
 		lo = 0
 		movi @hi, _GC_TBL_LEN
 		while lo <u hi do
@@ -2419,7 +2419,7 @@ unicode_is_emoji: // advise:ignore prefix-stutter
 		cp <<= 32
 		cp >>= 32
 
-		addr.near @tbl, _emoji_tbl
+		addr @tbl, _emoji_tbl
 		lo = 0
 		movi @hi, _EMOJI_TBL_LEN
 		while lo <u hi do

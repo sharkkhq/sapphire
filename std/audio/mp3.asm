@@ -976,9 +976,9 @@ _parse_header:
 
 			// Lookup bitrate_kbps
 			if sv_ver == 3 then
-				addr.near @tmp0, _tbl_bitrate_m1
+				addr @tmp0, _tbl_bitrate_m1
 			else
-				addr.near @tmp0, _tbl_bitrate_m2
+				addr @tmp0, _tbl_bitrate_m2
 			end
 			tmp1 = sv_br
 			tmp1 <<= 1
@@ -987,7 +987,7 @@ _parse_header:
 			sv_br *= tmp0 // bitrate_bps
 
 			// Lookup sample_rate
-			addr.near @tmp0, _tbl_sample_rate
+			addr @tmp0, _tbl_sample_rate
 			tmp1 = sv_sr
 			tmp1 <<= 2
 			a1 = mem32[tmp0 + tmp1] // sample_rate
@@ -1013,7 +1013,7 @@ _parse_header:
 				mem32[sv_si + _SI_HDR_FRAME_SIZE] = res:32
 				mem32[sv_si + _SI_HDR_BITRATE] = sv_br:32
 
-				addr.near @tmp0, _tbl_sample_rate
+				addr @tmp0, _tbl_sample_rate
 				tmp1 = sv_sr
 				tmp1 <<= 2
 				tmp0 = mem32[tmp0 + tmp1]
@@ -1744,10 +1744,10 @@ _decode_scalefactors:
 			if tmp0 == 3 then
 				// ---- MPEG-1 Scalefactors ----
 				tmp1 = mem16[sv_gr_p + _GR_SCF_COMPRESS]
-				addr.near @a0, _tbl_slen1
+				addr @a0, _tbl_slen1
 				a1 = mem8[a0 + tmp1]
 				mem8[stack + frame.slen] = a1
-				addr.near @a0, _tbl_slen2
+				addr @a0, _tbl_slen2
 				a1 = mem8[a0 + tmp1]
 				mem8[stack + frame.slen + 1] = a1
 
@@ -2087,7 +2087,7 @@ _decode_scalefactors:
 				tmp1 = a0
 				tmp1 <<= 2
 				tmp0 += tmp1
-				addr.near @a1, _tbl_nr_sfb
+				addr @a1, _tbl_nr_sfb
 				a1 += tmp0
 				tmp0 = mem32[a1]
 				mem32[stack + frame.part_cnt] = tmp0:32
@@ -2294,7 +2294,7 @@ _decode_huffman:
 				end
 				tmp0 += tmp1
 				tmp0 <<= 1
-				addr.near @a0, _tbl_sfb_long
+				addr @a0, _tbl_sfb_long
 				a1 = mem16[a0 + tmp0]
 				mem64[stack + frame.reg1] = a1
 				a1 = 576
@@ -2314,7 +2314,7 @@ _decode_huffman:
 				end
 				tmp1 += tmp0
 				tmp1 <<= 1
-				addr.near @a1, _tbl_sfb_long
+				addr @a1, _tbl_sfb_long
 				a2 = mem16[a1 + tmp1]
 				mem64[stack + frame.reg1] = a2
 
@@ -2374,15 +2374,15 @@ _decode_huffman:
 					mem64[stack + frame.val_y] = tmp0
 				else
 					// Lookup linbits and codebook pointer
-					addr.near @a0, _tbl_huff_linbits
+					addr @a0, _tbl_huff_linbits
 					a1 = mem8[a0 + tmp1]
 					mem64[stack + frame.linb] = a1
 
-					addr.near @a0, _tbl_huff_index
+					addr @a0, _tbl_huff_index
 					tmp1 <<= 1
 					a1 = mem16[a0 + tmp1]
 					a1 <<= 1
-					addr.near @a0, _tbl_huff_tabs
+					addr @a0, _tbl_huff_tabs
 					a0 += a1
 					mem64[stack + frame.cb_ptr] = a0
 
@@ -2510,9 +2510,9 @@ _decode_huffman:
 
 				tmp1 = mem8[sv_gr_p + _GR_COUNT1_TAB]
 				if tmp1 == 0 then
-					addr.near @a0, _tbl_huff_tab32
+					addr @a0, _tbl_huff_tab32
 				else
-					addr.near @a0, _tbl_huff_tab33
+					addr @a0, _tbl_huff_tab33
 				end
 				mem64[stack + frame.cb_ptr] = a0
 
@@ -2727,7 +2727,7 @@ _requantize:
 						a1 *= tmp0
 						a1 += tmp1
 						a1 <<= 1
-						addr.near @a2, _tbl_sfb_long
+						addr @a2, _tbl_sfb_long
 						a2 += a1
 						tmp0 = mem16[a2 + 2]
 						a1 = mem16[a2]
@@ -2743,7 +2743,7 @@ _requantize:
 						tmp0 = mem8[sv_scr + a1]
 						a2 = mem64[stack + frame.preflag]
 						if a2 ~= 0 then
-							addr.near @a1, _tbl_pretab
+							addr @a1, _tbl_pretab
 							a2 = mem8[a1 + tmp1]
 							tmp0 += a2
 						end
@@ -2791,7 +2791,7 @@ _requantize:
 						a2 *= tmp0
 						a2 += tmp1
 						a2 <<= 1
-						addr.near @tmp0, _tbl_sfb_short
+						addr @tmp0, _tbl_sfb_short
 						tmp0 += a2
 						a0 = mem16[tmp0 + 2]
 						a2 = mem16[tmp0]
@@ -2891,7 +2891,7 @@ _requantize:
 						tmp1 <<= 23 // f32 bits of 2^(Q>>>2)
 						tmp0 &= 3
 						tmp0 <<= 2
-						addr.near @a0, _tbl_pow2_frac
+						addr @a0, _tbl_pow2_frac
 						a1 = mem32[a0 + tmp0] // f32 bits of 2^((Q&3)/4)
 
 						if_arch aarch64
@@ -3091,7 +3091,7 @@ _apply_stereo:
 						a1 *= tmp0
 						a1 += tmp1
 						a1 <<= 1
-						addr.near @a2, _tbl_sfb_long
+						addr @a2, _tbl_sfb_long
 						a2 += a1
 						tmp0 = mem16[a2 + 2]
 						a1 = mem16[a2]
@@ -3142,7 +3142,7 @@ _apply_stereo:
 						a2 *= tmp0
 						a2 += tmp1
 						a2 <<= 1
-						addr.near @tmp0, _tbl_sfb_short
+						addr @tmp0, _tbl_sfb_short
 						tmp0 += a2
 						a0 = mem16[tmp0 + 2]
 						a2 = mem16[tmp0]
@@ -3175,10 +3175,10 @@ _apply_stereo:
 									a0 = 6
 								end
 								a0 <<= 2
-								addr.near @tmp0, _tbl_is_m1_l
+								addr @tmp0, _tbl_is_m1_l
 								tmp1 = mem32[tmp0 + a0]
 								mem64[stack + frame.kl_bits] = tmp1
-								addr.near @tmp0, _tbl_is_m1_r
+								addr @tmp0, _tbl_is_m1_r
 								tmp1 = mem32[tmp0 + a0]
 								mem64[stack + frame.kr_bits] = tmp1
 							else
@@ -3204,7 +3204,7 @@ _apply_stereo:
 									a1 <<= 23
 									tmp0 &= 3
 									tmp0 <<= 2
-									addr.near @a2, _tbl_pow2_frac
+									addr @a2, _tbl_pow2_frac
 									a2 = mem32[a2 + tmp0]
 									if_arch aarch64
 										fmov s0, @a1:32
@@ -3386,7 +3386,7 @@ _reorder_short:
 				tmp0 *= tmp1
 				tmp0 += sv_sfb
 				tmp0 <<= 1
-				addr.near @a0, _tbl_sfb_short
+				addr @a0, _tbl_sfb_short
 				a0 += tmp0
 				tmp1 = mem16[a0]
 				a1 = mem16[a0 + 2]
@@ -3467,8 +3467,8 @@ _antialias:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			sv_xr = a0
 			sv_sb = a1
-			addr.near @sv_cs, _tbl_aa_cs
-			addr.near @sv_ca, _tbl_aa_ca
+			addr @sv_cs, _tbl_aa_cs
+			addr @sv_ca, _tbl_aa_ca
 
 			while sv_sb >u 0 do
 				// Boundary between sv_xr[0..17] and sv_xr[18..35]
@@ -3825,7 +3825,7 @@ _synth_granule:
 
 			movi @sv_u, _SCR_SYNTH_U
 			sv_u += sv_scr
-			addr.near @sv_d, _tbl_synth_d
+			addr @sv_d, _tbl_synth_d
 			movi @tmp0, _SCR_COS_SYNTH
 			tmp0 += sv_scr
 			mem64[stack + frame.cos_p] = tmp0

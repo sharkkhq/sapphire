@@ -625,7 +625,7 @@ elseif_abi win64_a64
 							a0 = 0
 							addr_stack @a1, frame.dxg_adps
 							a2 = 8
-							addr.near @fn_p, dxgw.enum_adapters3
+							addr @fn_p, dxgw.enum_adapters3
 							invoke_ind @fn_p // advise:contract _cb_dxg_enum3
 							if r1 <s 0 then
 								r0 = 0
@@ -649,7 +649,7 @@ elseif_abi win64_a64
 								a0:32 = mem32[t1 + dxg.D3dkmtAdapterInfo.adapter_handle]
 								if a0:32 ~= 0 then
 									if found:32 == 0 then
-										addr.near @fn_p, dxgw.query_adapter_type
+										addr @fn_p, dxgw.query_adapter_type
 										invoke_ind @fn_p // advise:contract _cb_dxg_qtype
 										if r1 >=s 0 then
 											t0:32 = r0:32
@@ -669,7 +669,7 @@ elseif_abi win64_a64
 									addr_stack @t1, frame.dxg_adps
 									t1 += t0
 									a0:32 = mem32[t1 + dxg.D3dkmtAdapterInfo.adapter_handle]
-									addr.near @fn_p, dxgw.close_adapter
+									addr @fn_p, dxgw.close_adapter
 									invoke_ind @fn_p // advise:contract _cb_dxg_close
 								end
 								idx:32 += 1

@@ -2078,7 +2078,7 @@ reverb_query_bytes:
 			total = 0
 
 			// 16 comb delay lines
-			addr.near @tbl, _rv_comb_lens
+			addr @tbl, _rv_comb_lens
 			idx = 0
 			while idx <u 16 do
 				a0 = mem32[tbl]
@@ -2090,7 +2090,7 @@ reverb_query_bytes:
 			end
 
 			// 8 allpass delay lines
-			addr.near @tbl, _rv_ap_lens
+			addr @tbl, _rv_ap_lens
 			idx = 0
 			while idx <u 8 do
 				a0 = mem32[tbl]
@@ -2155,7 +2155,7 @@ reverb_init:
 
 			// Partition 16 comb buffers
 			cur_off = 0
-			addr.near @a0, _rv_comb_lens
+			addr @a0, _rv_comb_lens
 			mem64[stack + frame.tbl_p] = a0
 			mem64[stack + frame.meta_p] = mem_p
 			idx = 0
@@ -2177,7 +2177,7 @@ reverb_init:
 			end
 
 			// Partition 8 allpass buffers
-			addr.near @a0, _rv_ap_lens
+			addr @a0, _rv_ap_lens
 			mem64[stack + frame.tbl_p] = a0
 			a1 = mem_p
 			a1 += _RV_AP_OFFSET

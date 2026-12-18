@@ -809,7 +809,7 @@ open:
 					mem32[s_dec + WavDecoder.info + at.StreamInfo.format + at.AudioFormat.channel_mask] = t0
 
 					// Compare 16-byte SubFormat GUID at hdr + 24
-					addr.near @a3, _guid_pcm
+					addr @a3, _guid_pcm
 					t0 = mem64[stack + frame.hdr + 24]
 					t1 = mem64[a3]
 					if t0 == t1 then
@@ -820,7 +820,7 @@ open:
 							goto .fmt_tag_resolved
 						end
 					end
-					addr.near @a3, _guid_ieee_float
+					addr @a3, _guid_ieee_float
 					t0 = mem64[stack + frame.hdr + 24]
 					t1 = mem64[a3]
 					if t0 == t1 then
@@ -2222,9 +2222,9 @@ enc_open:
 
 				t0 = mem64[stack + frame.fmt_tag]
 				if t0 == _FMT_IEEE_FLOAT then
-					addr.near @a1, _guid_ieee_float
+					addr @a1, _guid_ieee_float
 				else
-					addr.near @a1, _guid_pcm
+					addr @a1, _guid_pcm
 				end
 				t0 = mem64[a1]
 				t1 = mem64[a1 + 8]

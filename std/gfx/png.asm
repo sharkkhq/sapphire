@@ -557,7 +557,7 @@ decode:
 
 			// 1. Verify 8-byte PNG signature
 			if s_slen >=u 8 then
-				addr.near @a0, _png_sig
+				addr @a0, _png_sig
 				a1 = 0
 				a2 = 1
 				while a1 <u 8 do
@@ -1058,7 +1058,7 @@ encode:
 
 									// 2. Write 8-byte PNG signature
 									a0 = s_dst
-									addr.near @a1, _png_sig
+									addr @a1, _png_sig
 									a2 = 8
 									invoke _memcpy // advise:ignore alias-clobber
 
@@ -1156,7 +1156,7 @@ encode:
 											a0 += 45
 											t0 = mem64[stack + frame.zlen]
 											a0 += t0
-											addr.near @a1, _png_iend
+											addr @a1, _png_iend
 											a2 = 12
 											invoke _memcpy // advise:ignore alias-clobber
 

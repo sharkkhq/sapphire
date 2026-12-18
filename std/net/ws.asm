@@ -261,7 +261,7 @@ _ws_sha1_compress:
 			d = mem32[tmp + 12]
 			e = mem32[tmp + 16]
 
-			addr.near @ktbl, ws_sha1_k
+			addr @ktbl, ws_sha1_k
 			i = 0
 			while i <u 80 do
 				if i <u 20 then
@@ -361,7 +361,7 @@ ws_sha1_hash:
 			addr_stack @st_p, frame.st
 
 			// Initialize SHA-1 IV from rodata
-			addr.near @t0, ws_sha1_iv
+			addr @t0, ws_sha1_iv
 			t1 = mem32[t0 + 0]
 			mem32[st_p + 0] = t1:32
 			t1 = mem32[t0 + 4]
@@ -511,7 +511,7 @@ accept_key:
 			end
 
 			// Append 36-byte RFC 6455 GUID
-			addr.near @a2, ws_guid
+			addr @a2, ws_guid
 			t0 = 0
 			while t0 <u 36 do
 				t1 = mem8[a2 + t0]
