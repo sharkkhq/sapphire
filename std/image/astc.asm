@@ -469,18 +469,16 @@ contract _hydro_cb_40
 								r_s0 := t0
 								// @loc astc_file.hydro:42
 								t0 := r_s3
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 := r_s2
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								r0 := t0
 								.L3:
 							end
@@ -538,25 +536,22 @@ contract _hydro_cb_40
 								r_s0 := t0
 								// @loc astc_file.hydro:50
 								t0 := r_s3
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 := r_s2
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s4
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								r0 := t0
 								.L4:
 							end
@@ -604,12 +599,10 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								r_s2 := a2
-								r_s2:32 := r_s2:32
+								r_s2:32 := a2:32
 								// @loc astc_file.hydro:58
 								t0 := r_s2
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -624,8 +617,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -641,8 +633,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -671,12 +662,10 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								r_s2 := a2
-								r_s2:32 := r_s2:32
+								r_s2:32 := a2:32
 								// @loc astc_file.hydro:64
 								t0 := r_s2
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -691,8 +680,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -708,8 +696,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -725,8 +712,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -857,8 +843,8 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							r_s5:32 := r_s5:32
-							r_s6:32 := r_s6:32
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
 							// @loc astc_file.hydro:94
 							if r_s5 ~= 4 then
 								goto .L25
@@ -1055,7 +1041,7 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0
 							frame locals(e0: u64), align 16
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc astc_file.hydro:127
 								if r_s5 == 46 then
 									// @loc astc_file.hydro:128
@@ -1271,8 +1257,7 @@ contract _hydro_cb_40
 								a0 := r_s0
 								a1 = 0
 								invoke _rd_u32_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								movi @t1, 1554098963
 								if t0 ~= t1 then
 									// @loc astc_file.hydro:167
@@ -1299,22 +1284,19 @@ contract _hydro_cb_40
 								a0 := r_s0
 								a1 = 7
 								invoke _rd_u24_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								mem64[stack + frame.l6] = t0
 								// @loc astc_file.hydro:174
 								a0 := r_s0
 								a1 = 10
 								invoke _rd_u24_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								mem64[stack + frame.l7] = t0
 								// @loc astc_file.hydro:175
 								a0 := r_s0
 								a1 = 13
 								invoke _rd_u24_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s0 := t0
 								// @loc astc_file.hydro:177
 								if r_s2 == 0 then
@@ -1369,8 +1351,7 @@ contract _hydro_cb_40
 								a0 := r_s2
 								a1 := r_s3
 								invoke _footprint_to_fmt
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s0 := t0
 								// @loc astc_file.hydro:188
 								if r_s0 == 0 then
@@ -1647,12 +1628,9 @@ contract _hydro_cb_40
 								t0:32 := t0:32
 								r_s4 := t0
 								r_s0 := a0
-								r_s1 := a1
-								r_s1:32 := r_s1:32
-								r_s2 := a2
-								r_s2:32 := r_s2:32
-								r_s3 := a3
-								r_s3:32 := r_s3:32
+								r_s1:32 := a1:32
+								r_s2:32 := a2:32
+								r_s3:32 := a3:32
 								// @loc astc_file.hydro:248
 								a0 := r_s0
 								a1 = 0
@@ -1735,8 +1713,7 @@ contract _hydro_cb_40
 								a0 := r_s0
 								a1 = 0
 								invoke _rd_u32_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								movi @t1, 1554098963
 								if_arch aarch64
 									cmp @t0, @t1
@@ -1910,7 +1887,7 @@ contract _hydro_cb_40
 								// @loc astc_file.hydro:298
 								t0 = mem32[r_s0 + 76]
 								t1 = 2
-								t0 &= t1
+								t0:32 &= t1:32
 								t1 = 0
 								if_arch aarch64
 									cmp @t0, @t1
@@ -2134,12 +2111,9 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
 							frame save abi.s0, abi.s1, align 16
-								r_s8 := a0
-								r_s8:32 := r_s8:32
-								r_s0 := a1
-								r_s0:32 := r_s0:32
-								r_s1 := a2
-								r_s1:32 := r_s1:32
+								r_s8:32 := a0:32
+								r_s0:32 := a1:32
+								r_s1:32 := a2:32
 								// @loc astc_file.hydro:348
 								if r_s8 == 0 then
 									goto .L85
@@ -2482,11 +2456,9 @@ contract _hydro_cb_40
 								// @loc astc_file.hydro:419
 								a0 := r_s1
 								invoke _fmt_to_footprint
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s1 := t0
-								t0 := r1
-								t0:32 := t0:32
+								t0:32 := r1:32
 								mem64[stack + frame.l12] = t0
 								// @loc astc_file.hydro:420
 								if r_s1 == 0 then
@@ -2704,8 +2676,8 @@ contract _hydro_cb_40
 					// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 					// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 					// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-					// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=15aa5c0ea065c5df3d41894580785143e1d5b9c4d1c127675c0fd4a5cb6bd5cb
-					// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=4abd0c548b0592d7645eddd66e02195744c65dc73a05f2919cf04e940fbf0d8f
+					// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=f9765c0a69612db3fac494a7e138f7e6e1821b44a54fcd486adbe4e9bb42a064
+					// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=1b898f1f33b2b7523eec76ba30d25be57485fac799812ed614f14398b7c59b1f
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
