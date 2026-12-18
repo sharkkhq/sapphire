@@ -99,19 +99,20 @@ if_arch aarch64
 	end
 	assert GfxDrawState.SIZE == 64
 
-	// Additional A7xx formats & MRT1 register offsets (Mesa a6xx_enums.xml / a6xx.xml)
+	// Additional A7xx formats & MRT1 register offsets (Mesa 25.3 a6xx_enums.xml / a6xx.xml)
 	FMT6_8_UNORM           = 0x03 // advise:ignore enum-opportunity
-	FMT6_8_8_8_8_SNORM     = 0x31
-	FMT6_32_UINT           = 0x5c
-	FMT6_32_FLOAT          = 0x5e
+	FMT6_8_8_8_8_SNORM     = 0x32
+	FMT6_32_FLOAT          = 0x4a
+	FMT6_32_UINT           = 0x4b
 	FMT6_16_16_16_16_FLOAT = 0x62
-	FMT6_DXT1              = 0xac
-	FMT6_DXT5              = 0xae
-	FMT6_RGTC1             = 0xaf
-	FMT6_RGTC2             = 0xb1
-	FMT6_BPTC_UFLOAT       = 0xb3
-	FMT6_BPTC              = 0xb5
-	FMT6_ASTC_4x4          = 0xbe
+	FMT6_DXT1              = 0xb3
+	FMT6_DXT5              = 0xb5
+	FMT6_RGTC1             = 0xb6
+	FMT6_RGTC2             = 0xba
+	FMT6_BPTC_UFLOAT       = 0xbe
+	FMT6_BPTC              = 0xc0
+	FMT6_ASTC_4x4          = 0xc1
+	SP_FS_MRT_COLOR_UINT   = 1 << 9
 	A6XX_TEX_CONST_0_SRGB  = 1 << 21
 	RB_MRT_CONTROL_1       = 0x8828 // advise:ignore enum-opportunity
 	RB_MRT_BLEND_CONTROL_1 = 0x8829
@@ -2007,7 +2008,7 @@ if_arch aarch64
 			ldr w9, [sp, frame.cswap]
 			mov w2, r3d.FMT6_8_8_8_8_UNORM
 			cmp w9, 3
-			mov w10, FMT6_32_UINT                   // FMT6_32_UINT (Mesa a6xx_enums.xml)
+			mov w10, FMT6_32_UINT | SP_FS_MRT_COLOR_UINT // FMT6_32_UINT | COLOR_UINT (0x24b)
 			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.SP_FS_MRT_0
@@ -2023,15 +2024,15 @@ if_arch aarch64
 			cbz x12, .blend_ok
 			ldr w26, [x12, GfxDrawState.blend]
 		.blend_ok:
-			mov w2, 0
+			mov w2, 1 << 8                          // SP_BLEND_CNTL.UNK8 (independent MRT blend)
 			cmp w26, 0
-			mov w10, 1                              // ENABLE_BLEND bit 0 for MRT0
+			mov w10, (1 << 8) | 1                   // UNK8 | ENABLE_BLEND bit 0 for MRT0
 			csel w2, w10, w2, ne
 			mov x0, x19
 			movi w1, r3d.SP_BLEND_CNTL_OFFSET
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			movi w2, 0xffff << 16                   // sample_mask = 0xffff
+			movi w2, (0xffff << 16) | (1 << 8)      // sample_mask = 0xffff | INDEPENDENT_BLEND
 			cmp w26, 0
 			orr w10, w2, 1                          // ENABLE_BLEND bit 0 for MRT0
 			csel w2, w10, w2, ne
@@ -2115,7 +2116,7 @@ if_arch aarch64
 			and x25, x25, x0
 			mov w2, r3d.FMT6_8_8_8_8_UNORM
 			cmp w24, 5
-			mov w10, FMT6_32_UINT
+			mov w10, FMT6_32_UINT | SP_FS_MRT_COLOR_UINT
 			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, SP_FS_MRT_1

@@ -2330,19 +2330,22 @@ if_arch aarch64
 							goto .done
 						end
 						if dst_c ~= 0 then
-							t0:32 = mem32[desc + bt.Copy.src_va]
-							t1 >>= 2
-							y = 0
-							while y <u t1 do
-								a0 := y
-								a0 <<= 2
-								mem32[dst_c + a0] = t0:32
-								y += 1
+							t0 = mem64[cmd + bt.Cmd.cursor]
+							if t0 == 0 then
+								t0:32 = mem32[desc + bt.Copy.src_va]
+								t1 >>= 2
+								y = 0
+								while y <u t1 do
+									a0 := y
+									a0 <<= 2
+									mem32[dst_c + a0] = t0:32
+									y += 1
+								end
+								r0 = bt.Status.OK
+								goto .done
 							end
-							r0 = bt.Status.OK
-							goto .done
 						end
-						// GPU-only FILL_U32 via PM4 CP_MEM_WRITE
+						// GPU FILL_U32 via PM4 CP_MEM_WRITE + WMW
 						t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
 						mem64[stack + frame.stream + pm4.Pm4Stream.base] = t0
 						t0 = mem64[cmd + bt.Cmd.cursor]
@@ -2370,6 +2373,12 @@ if_arch aarch64
 							t1 = mem64[desc + bt.Copy.bytes]
 							t1 >>= 2
 						end
+						addr_stack @a0, frame.stream
+						invoke pm4.emit_wait_mem_writes
+						if r0 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
 						t0 = mem64[stack + frame.stream + pm4.Pm4Stream.dwords]
 						t0 <<= 2
 						mem64[cmd + bt.Cmd.cursor] = t0
@@ -2391,14 +2400,17 @@ if_arch aarch64
 						end
 						if src_c ~= 0 then
 							if dst_c ~= 0 then
-								a0 := dst_c
-								a1 := src_c
-								invoke core._copy
-								r0 = bt.Status.OK
-								goto .done
+								t0 = mem64[cmd + bt.Cmd.cursor]
+								if t0 == 0 then
+									a0 := dst_c
+									a1 := src_c
+									invoke core._copy
+									r0 = bt.Status.OK
+									goto .done
+								end
 							end
 						end
-						// GPU-only BUF_TO_BUF via PM4 CP_MEMCPY
+						// GPU BUF_TO_BUF via PM4 CP_MEMCPY + WMW
 						t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
 						mem64[stack + frame.stream + pm4.Pm4Stream.base] = t0
 						t0 = mem64[cmd + bt.Cmd.cursor]
@@ -2407,12 +2419,30 @@ if_arch aarch64
 						t0 = mem64[cmd + bt.Cmd.ib_cap]
 						t0 >>= 2
 						mem64[stack + frame.stream + pm4.Pm4Stream.cap] = t0
-						addr_stack @a0, frame.stream
 						a1 = mem64[desc + bt.Copy.dst_va]
 						a2 = mem64[desc + bt.Copy.src_va]
 						a3 = mem64[desc + bt.Copy.bytes]
+						t0 = a1
+						t0 |= a2
+						t0 |= a3
+						t0 &= 3
+						if t0 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						if a3 == 0 then
+							r0 = bt.Status.OK
+							goto .done
+						end
+						addr_stack @a0, frame.stream
 						a3 >>= 2
 						invoke agfx.emit_memcpy
+						if r0 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
+						addr_stack @a0, frame.stream
+						invoke pm4.emit_wait_mem_writes
 						if r0 == 0 then
 							r0 = bt.Status.OVERFLOW
 							goto .done
@@ -2437,26 +2467,48 @@ if_arch aarch64
 					mem64[stack + frame.row_b] = t1
 					if src_c ~= 0 then
 						if dst_c ~= 0 then
-							y = 0
-							while y:32 <u t0:32 do
-								t1:32 = mem32[desc + bt.Copy.dst_pitch]
-								t1 *= y
-								a0 := dst_c
-								a0 += t1
-								t1:32 = mem32[desc + bt.Copy.src_pitch]
-								t1 *= y
-								a1 := src_c
-								a1 += t1
-								a2 = mem64[stack + frame.row_b]
-								invoke core._copy
-								y:32 += 1
-								t0:32 = mem32[stack + frame.h]
+							t1 = mem64[cmd + bt.Cmd.cursor]
+							if t1 == 0 then
+								y = 0
+								while y:32 <u t0:32 do
+									t1:32 = mem32[desc + bt.Copy.dst_pitch]
+									t1 *= y
+									a0 := dst_c
+									a0 += t1
+									t1:32 = mem32[desc + bt.Copy.src_pitch]
+									t1 *= y
+									a1 := src_c
+									a1 += t1
+									a2 = mem64[stack + frame.row_b]
+									invoke core._copy
+									y:32 += 1
+									t0:32 = mem32[stack + frame.h]
+								end
+								r0 = bt.Status.OK
+								goto .done
 							end
-							r0 = bt.Status.OK
-							goto .done
 						end
 					end
-					// GPU-only 2D copy via per-row PM4 CP_MEMCPY
+					// GPU 2D copy via per-row PM4 CP_MEMCPY + WMW (requires 4-byte aligned addresses, pitches & row_b)
+					a1 = mem64[desc + bt.Copy.dst_va]
+					a2 = mem64[desc + bt.Copy.src_va]
+					a3 = mem64[stack + frame.row_b]
+					if a3 == 0 then
+						r0 = bt.Status.OK
+						goto .done
+					end
+					t0 = a1
+					t0 |= a2
+					t0 |= a3
+					t1:32 = mem32[desc + bt.Copy.dst_pitch]
+					t0 |= t1
+					t1:32 = mem32[desc + bt.Copy.src_pitch]
+					t0 |= t1
+					t0 &= 3
+					if t0 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
 					mem64[stack + frame.stream + pm4.Pm4Stream.base] = t0
 					t0 = mem64[cmd + bt.Cmd.cursor]
@@ -2486,6 +2538,12 @@ if_arch aarch64
 						end
 						y:32 += 1
 						t0:32 = mem32[stack + frame.h]
+					end
+					addr_stack @a0, frame.stream
+					invoke pm4.emit_wait_mem_writes
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
 					end
 					t0 = mem64[stack + frame.stream + pm4.Pm4Stream.dwords]
 					t0 <<= 2

@@ -723,20 +723,20 @@ emit pm4.text
 emit gfx.text
 
 _start:
-	sub sp, sp, 256
-	// Pm4Stream at [sp+0], GfxDrawDesc at [sp+48], GfxDrawExt at [sp+176]
+	sub sp, sp, 320
+	// Pm4Stream at [sp+0], GfxDrawDesc at [sp+48], GfxDrawExt at [sp+176], GfxDrawState at [sp+224]
 	add x0, sp, 0
 	addr x1, pm4_buf
 	mov x2, 1024
 	bl pm4.init
 
-	// Zero GfxDrawDesc (128B) + GfxDrawExt (40B)
+	// Zero GfxDrawDesc (128B) + GfxDrawExt (40B) + padding + GfxDrawState (64B)
 	add x19, sp, 48
 	mov x9, 0
 .zlp:
 	str xzr, [x19, x9]
 	add x9, x9, 8
-	cmp x9, 168
+	cmp x9, 240
 	b.lo .zlp
 
 	movi x9, 0x100000
@@ -767,7 +767,7 @@ _start:
 	mov w9, 3
 	str w9, [x19, gfx.GfxDrawDesc.vertex_count]
 
-	// 1. GPU_COLOR_R32_UINT (3)
+	// 1. GPU_COLOR_R32_UINT (3): verify FMT6_32_UINT (0x4b), SP_FS_MRT_0 (0x24b), RB/SP_BLEND_CNTL (1<<8)
 	add x20, sp, 176
 	mov w9, gt.GPU_COLOR_R32_UINT
 	str w9, [x20, gfx.GfxDrawExt.color_swap]
@@ -778,23 +778,33 @@ _start:
 	cmp x0, 1
 	b.ne .fail1
 
-	// Scan PM4 stream for FMT6_32_UINT (0x5c)
-	addr x9, pm4_buf
-	ldr x10, [sp, pm4.Pm4Stream.dwords]
-	mov x11, 0
-	mov w12, 0
-.sc1:
-	cmp x11, x10
-	b.hs .sc1_end
-	ldr w13, [x9, x11, lsl 2]
-	cmp w13, 0x5c
-	b.ne .sc1_nx
-	mov w12, 1
-.sc1_nx:
-	add x11, x11, 1
-	b .sc1
-.sc1_end:
-	cbz w12, .fail2
+	// RB_MRT_BUF_INFO_0 == FMT6_32_UINT (0x4b)
+	movi w0, r3d.RB_MRT_BUF_INFO_0
+	mov w1, 0x4b
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail2
+
+	// SP_FS_MRT_0 == FMT6_32_UINT | SP_FS_MRT_COLOR_UINT (0x24b)
+	movi w0, r3d.SP_FS_MRT_0
+	mov w1, 0x24b
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail6
+
+	// RB_BLEND_CNTL sets INDEPENDENT_BLEND (1 << 8)
+	movi w0, r3d.RB_BLEND_CNTL_OFFSET
+	movi w1, (0xffff << 16) | (1 << 8)
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail7
+
+	// SP_BLEND_CNTL sets UNK8 (1 << 8)
+	movi w0, r3d.SP_BLEND_CNTL_OFFSET
+	mov w1, 1 << 8
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail8
 
 	// 2. Negative test: GPU_COLOR_NONE without depth_gpu_va must fail & rollback
 	add x0, sp, 0
@@ -826,6 +836,50 @@ _start:
 	cmp x0, 1
 	b.ne .fail5
 
+	// 4. 2-MRT (BGRA8 + R32U): verify SP_FS_MRT_1 == 0x24b, RB_MRT_BUF_INFO_1 == 0x4b, RB_BLEND_CNTL INDEPENDENT_BLEND
+	add x0, sp, 0
+	addr x1, pm4_buf
+	mov x2, 1024
+	bl pm4.init
+	movi x9, 0x100000
+	str x9, [x19, gfx.GfxDrawDesc.color_gpu_va]
+	mov w9, 256 * 4
+	str w9, [x19, gfx.GfxDrawDesc.color_pitch]
+	mov w9, 1
+	str w9, [x20, gfx.GfxDrawExt.color_swap]
+	add x21, sp, 224
+	mov w9, 5
+	str w9, [x21, gfx.GfxDrawState.mrt1_fmt]
+	movi x9, 0x600000
+	str x9, [x21, gfx.GfxDrawState.mrt1_gpu_va]
+	mov w9, 256 * 4
+	str w9, [x21, gfx.GfxDrawState.mrt1_pitch]
+	add x0, sp, 0
+	mov x1, x19
+	mov x2, x20
+	mov x3, x21
+	bl gfx.emit_draw_ex2
+	cmp x0, 1
+	b.ne .fail9
+
+	movi w0, gfx.SP_FS_MRT_1
+	mov w1, 0x24b
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail10
+
+	movi w0, gfx.RB_MRT_BUF_INFO_1
+	mov w1, 0x4b
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail11
+
+	movi w0, r3d.RB_BLEND_CNTL_OFFSET
+	movi w1, (0xffff << 16) | (1 << 8)
+	ldr x2, [sp, pm4.Pm4Stream.dwords]
+	bl find_pkt4_pair
+	cbz w0, .fail12
+
 	mov x0, 0
 	mov x8, sys.SYS_EXIT
 	svc 0
@@ -839,9 +893,58 @@ _start:
 .fail4: mov x0, 4
 	b .die
 .fail5: mov x0, 5
+	b .die
+.fail6: mov x0, 6
+	b .die
+.fail7: mov x0, 7
+	b .die
+.fail8: mov x0, 8
+	b .die
+.fail9: mov x0, 9
+	b .die
+.fail10: mov x0, 10
+	b .die
+.fail11: mov x0, 11
+	b .die
+.fail12: mov x0, 12
 .die:
 	mov x8, sys.SYS_EXIT
 	svc 0
+
+find_pkt4_pair:
+	stp x29, x30, [sp, -32]!
+	str w1, [sp, 16]
+	str x2, [sp, 24]
+	mov w1, 1
+	bl pm4.pkt4_hdr
+	mov w14, w0
+	ldr w15, [sp, 16]
+	ldr x10, [sp, 24]
+	cbz x10, .fp_no
+	addr x9, pm4_buf
+	mov x11, 0
+	sub x10, x10, 1
+.fp_lp:
+	cmp x11, x10
+	b.hs .fp_no
+	ldr w12, [x9, x11, lsl 2]
+	cmp w12, w14
+	b.ne .fp_nx
+	add x13, x11, 1
+	ldr w12, [x9, x13, lsl 2]
+	cmp w12, w15
+	b.eq .fp_yes
+.fp_nx:
+	add x11, x11, 1
+	b .fp_lp
+.fp_yes:
+	mov w0, 1
+	ldp x29, x30, [sp], 32
+	ret
+.fp_no:
+	mov w0, 0
+	ldp x29, x30, [sp], 32
+	ret
 
 _text_end:
 align 4096
