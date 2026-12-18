@@ -9267,7 +9267,7 @@ mex_validate_mexb:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u8[128], l8: u8[32], l9: u8[512], l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u8[32], l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u8[32], l37: u64, l38: u8[64], l39: u8[32], l40: u8[32], l44: u8[32], l45: u64, l46: u64, l47: u64, l48: u64, l50: u8[64], l51: u64, l53: u64, l55: u64, l57: u8[32], l58: u8[48], l60: u8[32], l62: u8[32], l64: u8[32], l65: u8[40], e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u8[128], l8: u8[32], l9: u8[512], l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u8[32], l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u8[32], l37: u64, l38: u8[64], l39: u8[32], l40: u8[32], l44: u8[32], l45: u64, l46: u64, l47: u64, l48: u64, l50: u8[64], l51: u64, l53: u64, l55: u64, l57: u8[32], l58: u8[48], l60: u8[32], l62: u8[32], l64: u8[32], l65: u8[40], e0: u64, e1: u64), outargs 48, align 16
 			r_s4 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -9372,46 +9372,12 @@ mex_validate_mexb:
 			// @loc mex.hydro:1697
 			addr_stack @t0, frame.l4
 			t0 = smem8[t0 + 14]
-			mem64[stack + frame.e0] = t0
+			a0 := t0
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 16]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = sext32(t0)
-			mem64[stack + frame.e2] = t0
-			movi @t1, 18446744073709551553
-			if t0 <s t1 then
-				goto .L262
-			end
-			t0 = mem64[stack + frame.e2]
-			if t0 <=s 40 then
-				goto .L261
-			end
-			.L262:
-			t0 = 0
-			goto .L260
-			.L261:
-			t0 = mem64[stack + frame.e2]
-			t0 += 127
-			t0 = sext32(t0)
-			t0:32 := t0:32
-			t0 <<= 23
-			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			a0 = mem64[stack + frame.e1]
-			invoke mex_f32_to_bits
+			a1 := t0
+			invoke mex_verify_grid_scale
 			t0 := r0
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e3]
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
-			.L260:
 			if t0 ~= 0 then
 				goto .L259
 			end
@@ -9440,9 +9406,9 @@ mex_validate_mexb:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L265:
+			.L262:
 			if t0 == 0 then
-				goto .L264
+				goto .L261
 			end
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 20]
@@ -9458,17 +9424,17 @@ mex_validate_mexb:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L263
+				b.pl .L260
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L263
+				jbe .L260
 			end
-			.L264:
+			.L261:
 			// @loc mex.hydro:1701
 			movi @t0, 18446744073709551613
 			r0 := t0
 			goto .L255
-			.L263:
+			.L260:
 			// @loc mex.hydro:1703
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 24]
@@ -9489,9 +9455,9 @@ mex_validate_mexb:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L268:
+			.L265:
 			if t0 == 0 then
-				goto .L267
+				goto .L264
 			end
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 24]
@@ -9507,17 +9473,17 @@ mex_validate_mexb:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L266
+				b.pl .L263
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L266
+				jbe .L263
 			end
-			.L267:
+			.L264:
 			// @loc mex.hydro:1704
 			movi @t0, 18446744073709551613
 			r0 := t0
 			goto .L255
-			.L266:
+			.L263:
 			// @loc mex.hydro:1708
 			addr_stack @t0, frame.l4
 			a0 := t0
@@ -9594,7 +9560,7 @@ mex_validate_mexb:
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 48]
 			if t0 ~= r_s1 then
-				goto .L270
+				goto .L267
 			end
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 48]
@@ -9604,14 +9570,14 @@ mex_validate_mexb:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L269
+				goto .L266
 			end
-			.L270:
+			.L267:
 			// @loc mex.hydro:1722
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L269:
+			.L266:
 			// @loc mex.hydro:1724
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 56]
@@ -9667,13 +9633,13 @@ mex_validate_mexb:
 			invoke smem.ct_eq
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L271
+				goto .L268
 			end
 			// @loc mex.hydro:1732
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L255
-			.L271:
+			.L268:
 			// @loc mex.hydro:1736
 			a0 := r_s4
 			a1 := r_s0
@@ -9683,13 +9649,13 @@ mex_validate_mexb:
 			invoke check_zero_range
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L272
+				goto .L269
 			end
 			// @loc mex.hydro:1737
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L272:
+			.L269:
 			// @loc mex.hydro:1741
 			// @loc mex.hydro:1742
 			addr_stack @t0, frame.l4
@@ -9777,10 +9743,10 @@ mex_validate_mexb:
 			// @loc mex.hydro:1765
 			r_s0 = 0
 			// @loc mex.hydro:1766
-			.L273:
+			.L270:
 			t0 = mem64[stack + frame.l10]
 			if r_s0 >=u t0 then
-				goto .L274
+				goto .L271
 			end
 			// @loc mex.hydro:1767
 			// @loc mex.hydro:1768
@@ -9808,25 +9774,25 @@ mex_validate_mexb:
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
 			if t0 == 0 then
-				goto .L276
+				goto .L273
 			end
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
 			if t0 >u 18 then
-				goto .L276
+				goto .L273
 			end
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
 			t1 = mem64[stack + frame.l24]
 			if t0 >u t1 then
-				goto .L275
+				goto .L272
 			end
-			.L276:
+			.L273:
 			// @loc mex.hydro:1770
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L275:
+			.L272:
 			// @loc mex.hydro:1772
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0 + 4]
@@ -9842,20 +9808,20 @@ mex_validate_mexb:
 			addr_stack @t0, frame.l27
 			t0 = mem64[t0 + 8]
 			if t0 <u r_s1 then
-				goto .L278
+				goto .L275
 			end
 			addr_stack @t0, frame.l27
 			t0 = mem64[t0 + 8]
 			t0 &= 15
 			if t0 == 0 then
-				goto .L277
+				goto .L274
 			end
-			.L278:
+			.L275:
 			// @loc mex.hydro:1776
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L277:
+			.L274:
 			// @loc mex.hydro:1778
 			addr_stack @t0, frame.l27
 			t0 = mem64[t0 + 16]
@@ -9865,7 +9831,7 @@ mex_validate_mexb:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				goto .L280
+				goto .L277
 			end
 			addr_stack @t0, frame.l27
 			t0 = mem64[t0 + 8]
@@ -9881,14 +9847,14 @@ mex_validate_mexb:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L279
+				goto .L276
 			end
-			.L280:
+			.L277:
 			// @loc mex.hydro:1779
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L279:
+			.L276:
 			// @loc mex.hydro:1782
 			a0 := r_s4
 			a1 := r_s1
@@ -9898,13 +9864,13 @@ mex_validate_mexb:
 			invoke check_zero_range
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L281
+				goto .L278
 			end
 			// @loc mex.hydro:1783
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L281:
+			.L278:
 			// @loc mex.hydro:1786
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
@@ -9939,28 +9905,28 @@ mex_validate_mexb:
 			invoke validate_section_stride
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L282
+				goto .L279
 			end
 			// @loc mex.hydro:1787
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L282:
+			.L279:
 			// @loc mex.hydro:1790
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
 			if t0 ~= 10 then
-				goto .L283
+				goto .L280
 			end
 			t0 = mem64[stack + frame.l11]
 			if t0 == 0 then
-				goto .L283
+				goto .L280
 			end
 			// @loc mex.hydro:1791
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L283:
+			.L280:
 			// @loc mex.hydro:1794
 			addr_stack @t0, frame.l27
 			t0 = mem32[t0]
@@ -10072,8 +10038,8 @@ mex_validate_mexb:
 			// @loc mex.hydro:1810
 			r_s0 += 1
 			r_s0:32 := r_s0:32
-			goto .L273
-			.L274:
+			goto .L270
+			.L271:
 			// @loc mex.hydro:1814
 			a0 := r_s4
 			a1 := r_s1
@@ -10083,13 +10049,13 @@ mex_validate_mexb:
 			invoke check_zero_range
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L284
+				goto .L281
 			end
 			// @loc mex.hydro:1815
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L284:
+			.L281:
 			// @loc mex.hydro:1819
 			t0 = 0
 			mem64[stack + frame.l28] = t0
@@ -10243,41 +10209,41 @@ mex_validate_mexb:
 			// @loc mex.hydro:1841
 			t0 = mem64[stack + frame.l13]
 			if t0 ~= 255 then
-				goto .L286
+				goto .L283
 			end
 			t0 = mem64[stack + frame.l14]
 			if t0 ~= 255 then
-				goto .L286
+				goto .L283
 			end
 			t0 = mem64[stack + frame.l15]
 			if t0 ~= 255 then
-				goto .L286
+				goto .L283
 			end
 			t0 = mem64[stack + frame.l16]
 			if t0 == 255 then
-				goto .L285
+				goto .L282
 			end
-			.L286:
+			.L283:
 			// @loc mex.hydro:1842
 			t0 = mem64[stack + frame.l12]
 			if t0 == 255 then
-				goto .L288
+				goto .L285
 			end
 			t0 = mem64[stack + frame.l13]
 			if t0 ~= 255 then
-				goto .L287
+				goto .L284
 			end
-			.L288:
+			.L285:
 			// @loc mex.hydro:1843
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L287:
-			.L285:
+			.L284:
+			.L282:
 			// @loc mex.hydro:1846
 			t0 = mem64[stack + frame.l14]
 			if t0 == 255 then
-				goto .L289
+				goto .L286
 			end
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
@@ -10289,17 +10255,17 @@ mex_validate_mexb:
 			t0 = mem32[t0 + 24]
 			t1 = mem64[stack + frame.l29]
 			if t0 == t1 then
-				goto .L289
+				goto .L286
 			end
 			// @loc mex.hydro:1847
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L289:
+			.L286:
 			// @loc mex.hydro:1849
 			t0 = mem64[stack + frame.l15]
 			if t0 == 255 then
-				goto .L290
+				goto .L287
 			end
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
@@ -10311,13 +10277,13 @@ mex_validate_mexb:
 			t0 = mem32[t0 + 24]
 			t1 = mem64[stack + frame.l29]
 			if t0 == t1 then
-				goto .L290
+				goto .L287
 			end
 			// @loc mex.hydro:1850
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L255
-			.L290:
+			.L287:
 			// @loc mex.hydro:1854
 			t0 = mem64[stack + frame.l18]
 			if t0 ~= 255 then
@@ -10436,11 +10402,11 @@ mex_validate_mexb:
 				// @loc mex.hydro:1877
 				r_s0 = 0
 				// @loc mex.hydro:1878
-				.L291:
+				.L288:
 				addr_stack @t0, frame.l39
 				t0 = mem32[t0 + 24]
 				if r_s0 >=u t0 then
-					goto .L292
+					goto .L289
 				end
 				// @loc mex.hydro:1879
 				// @loc mex.hydro:1880
@@ -10484,9 +10450,9 @@ mex_validate_mexb:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				.L295:
+				.L292:
 				if t0 == 0 then
-					goto .L294
+					goto .L291
 				end
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 4]
@@ -10507,9 +10473,9 @@ mex_validate_mexb:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				.L296:
+				.L293:
 				if t0 == 0 then
-					goto .L294
+					goto .L291
 				end
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 8]
@@ -10530,16 +10496,16 @@ mex_validate_mexb:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				.L297:
-				if t0 ~= 0 then
-					goto .L293
-				end
 				.L294:
+				if t0 ~= 0 then
+					goto .L290
+				end
+				.L291:
 				// @loc mex.hydro:1882
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L293:
+				.L290:
 				// @loc mex.hydro:1884
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 12]
@@ -10560,9 +10526,9 @@ mex_validate_mexb:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				.L300:
+				.L297:
 				if t0 == 0 then
-					goto .L299
+					goto .L296
 				end
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 12]
@@ -10578,17 +10544,17 @@ mex_validate_mexb:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.pl .L298
+					b.pl .L295
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jbe .L298
+					jbe .L295
 				end
-				.L299:
+				.L296:
 				// @loc mex.hydro:1885
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L298:
+				.L295:
 				// @loc mex.hydro:1887
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 28]
@@ -10604,23 +10570,23 @@ mex_validate_mexb:
 				r_s2 := t0
 				// @loc mex.hydro:1889
 				if r_s1 == 0 then
-					goto .L302
+					goto .L299
 				end
 				if r_s1 >u 64 then
-					goto .L302
+					goto .L299
 				end
 				if r_s2 == 0 then
-					goto .L302
+					goto .L299
 				end
 				if r_s2 <=u 124 then
-					goto .L301
+					goto .L298
 				end
-				.L302:
+				.L299:
 				// @loc mex.hydro:1890
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L301:
+				.L298:
 				// @loc mex.hydro:1892
 				addr_stack @t0, frame.l40
 				t0 = mem32[t0 + 28]
@@ -10641,24 +10607,24 @@ mex_validate_mexb:
 				// @loc mex.hydro:1896
 				t0 = mem64[stack + frame.l11]
 				if t0 == 0 then
-					goto .L303
+					goto .L300
 				end
 				t0 := r_s1
 				t1 = 2
 				t0 &= t1
 				if t0 == 0 then
-					goto .L303
+					goto .L300
 				end
 				// @loc mex.hydro:1897
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L303:
+				.L300:
 				// @loc mex.hydro:1899
 				r_s0 += 1
 				r_s0:32 := r_s0:32
-				goto .L291
-				.L292:
+				goto .L288
+				.L289:
 			end
 			// @loc mex.hydro:1905
 			t0 = mem64[stack + frame.l21]
@@ -10723,11 +10689,11 @@ mex_validate_mexb:
 				// @loc mex.hydro:1914
 				r_s0 = 0
 				// @loc mex.hydro:1915
-				.L304:
+				.L301:
 				addr_stack @t0, frame.l44
 				t0 = mem32[t0 + 24]
 				if r_s0 >=u t0 then
-					goto .L305
+					goto .L302
 				end
 				// @loc mex.hydro:1916
 				// @loc mex.hydro:1917
@@ -10750,7 +10716,7 @@ mex_validate_mexb:
 				t0 = smem32[t0 + 4]
 				movi @t1, 18446744073709551615
 				if t0 <s t1 then
-					goto .L307
+					goto .L304
 				end
 				addr_stack @t0, frame.l50
 				t0 = smem32[t0 + 4]
@@ -10760,14 +10726,14 @@ mex_validate_mexb:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 <s t1 then
-					goto .L306
+					goto .L303
 				end
-				.L307:
+				.L304:
 				// @loc mex.hydro:1919
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L306:
+				.L303:
 				// @loc mex.hydro:1921
 				t0 = mem64[stack + frame.l45]
 				if t0 ~= 0 then
@@ -10785,9 +10751,9 @@ mex_validate_mexb:
 					// @loc mex.hydro:1923
 					r_s2 = 0
 					// @loc mex.hydro:1924
-					.L308:
+					.L305:
 					if r_s2 >=u 16 then
-						goto .L309
+						goto .L306
 					end
 					// @loc mex.hydro:1925
 					if_arch aarch64
@@ -10837,37 +10803,37 @@ mex_validate_mexb:
 						setne r10b
 						movzx @t0:32, r10b
 					end
-					.L311:
+					.L308:
 					if t0 ~= 0 then
-						goto .L310
+						goto .L307
 					end
 					// @loc mex.hydro:1928
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L255
-					.L310:
+					.L307:
 					// @loc mex.hydro:1930
 					r_s2 += 1
 					r_s2:32 := r_s2:32
-					goto .L308
-					.L309:
+					goto .L305
+					.L306:
 					// @loc mex.hydro:1933
 					r_s2 := r_s1
 					// @loc mex.hydro:1934
-					.L312:
+					.L309:
 					t0 = mem64[stack + frame.l48]
 					if r_s1 >=u t0 then
-						goto .L313
+						goto .L310
 					end
 					t1 = mem64[stack + frame.l47]
 					t0 = mem8[t1 + r_s1]
 					if t0 == 0 then
-						goto .L313
+						goto .L310
 					end
 					// @loc mex.hydro:1935
 					r_s1 += 1
-					goto .L312
-					.L313:
+					goto .L309
+					.L310:
 					// @loc mex.hydro:1937
 					t0 = mem64[stack + frame.l48]
 					if r_s1 >=u t0 then
@@ -10890,13 +10856,13 @@ mex_validate_mexb:
 					invoke is_valid_utf8
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L314
+						goto .L311
 					end
 					// @loc mex.hydro:1943
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L255
-					.L314:
+					.L311:
 					// @loc mex.hydro:1945
 					a0 := r_s2
 					a1 = mem64[stack + frame.l55]
@@ -10920,22 +10886,22 @@ mex_validate_mexb:
 				// @loc mex.hydro:1950
 				r_s0 += 1
 				r_s0:32 := r_s0:32
-				goto .L304
-				.L305:
+				goto .L301
+				.L302:
 				// @loc mex.hydro:1953
 				t0 = mem64[stack + frame.l45]
 				if t0 == 0 then
-					goto .L315
+					goto .L312
 				end
 				t0 = mem64[stack + frame.l48]
 				if r_s1 == t0 then
-					goto .L315
+					goto .L312
 				end
 				// @loc mex.hydro:1954
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L315:
+				.L312:
 			end
 			// @loc mex.hydro:1959
 			t0 = mem64[stack + frame.l23]
@@ -10965,11 +10931,11 @@ mex_validate_mexb:
 				// @loc mex.hydro:1962
 				r_s0 = 0
 				// @loc mex.hydro:1963
-				.L316:
+				.L313:
 				addr_stack @t0, frame.l57
 				t0 = mem32[t0 + 24]
 				if r_s0 >=u t0 then
-					goto .L317
+					goto .L314
 				end
 				// @loc mex.hydro:1964
 				// @loc mex.hydro:1965
@@ -11011,12 +10977,12 @@ mex_validate_mexb:
 				t1 = 2
 				t0 &= t1
 				if t0 == 0 then
-					goto .L318
+					goto .L315
 				end
 				addr_stack @t0, frame.l58
 				t0 = mem32[t0 + 44]
 				if t0 <=u 0 then
-					goto .L318
+					goto .L315
 				end
 				// @loc mex.hydro:1970
 				addr_stack @t0, frame.l58
@@ -11027,7 +10993,7 @@ mex_validate_mexb:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 >u t1 then
-					goto .L320
+					goto .L317
 				end
 				addr_stack @t0, frame.l58
 				t0 = mem32[t0 + 40]
@@ -11043,14 +11009,14 @@ mex_validate_mexb:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u t1 then
-					goto .L319
+					goto .L316
 				end
-				.L320:
+				.L317:
 				// @loc mex.hydro:1971
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L319:
+				.L316:
 				// @loc mex.hydro:1973
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
@@ -11074,19 +11040,19 @@ mex_validate_mexb:
 				invoke mex_validate_confined_hint
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L321
+					goto .L318
 				end
 				// @loc mex.hydro:1975
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L255
-				.L321:
 				.L318:
+				.L315:
 				// @loc mex.hydro:1978
 				r_s0 += 1
 				r_s0:32 := r_s0:32
-				goto .L316
-				.L317:
+				goto .L313
+				.L314:
 			end
 			// @loc mex.hydro:1983
 			t0 = mem64[stack + frame.l15]
@@ -11175,11 +11141,11 @@ mex_validate_mexb:
 			// @loc mex.hydro:1997
 			t0 = mem64[stack + frame.l12]
 			if t0 == 255 then
-				goto .L322
+				goto .L319
 			end
 			t0 = mem64[stack + frame.l13]
 			if t0 == 255 then
-				goto .L322
+				goto .L319
 			end
 			// @loc mex.hydro:1998
 			// @loc mex.hydro:1999
@@ -11310,7 +11276,7 @@ mex_validate_mexb:
 				r0 := r_s0
 				goto .L255
 			end
-			.L322:
+			.L319:
 			// @loc mex.hydro:2020
 			r0 = 0
 			.L255:
@@ -11324,7 +11290,7 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=mex.hydro ver=1.0.0 blake3=aa61d780009cb82f888e6818e6a107174a96a4e223fa3a1d0568bb5463a19a28
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=a9e708595c5646ee6b5583d368fd0b5b9c3bc70139faf142bdfad0390f6493f8
+// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=404871c73096e844beffbeb39d1cc18796593abe88c808bdc154ed14e2d7b9f3
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

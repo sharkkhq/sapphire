@@ -1394,7 +1394,7 @@ mex_validate_mats:
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc mex_mat.hydro:383
-			t0 = mem64[stack + frame.l1]
+			t0 := a1
 			if t0 <u 64 then
 				// @loc mex_mat.hydro:384
 				movi @t0, 18446744073709551615

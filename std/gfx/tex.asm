@@ -3563,7 +3563,7 @@ encode:
 					mem64[stack + frame.l26] = r0
 					mem64[stack + frame.l27] = r1
 					// @loc tex.hydro:876
-					t0 = mem64[stack + frame.l27]
+					t0 := r1
 					if t0 == 0 then
 						goto .L118
 					end
@@ -3625,7 +3625,7 @@ encode:
 					mem64[stack + frame.l28] = r0
 					mem64[stack + frame.l29] = r1
 					// @loc tex.hydro:885
-					t0 = mem64[stack + frame.l29]
+					t0 := r1
 					movi @t1, 18446744073709551613
 					if t0 == t1 then
 						// @loc tex.hydro:886

@@ -1824,28 +1824,8 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:365
 						if r_s0 ~= 0 then
 							// @loc ergo_pack.hydro:366
-							if r_s0 == 0 then
-								t0 = 0
-								goto .L47
-							end
-							movi @t0, 18446744073709551612
-							if r_s0 == t0 then
-								movi @t0, 18446744073709551614
-								goto .L47
-							end
-							movi @t0, 18446744073709551611
-							if r_s0 == t0 then
-								movi @t0, 18446744073709551607
-								goto .L47
-							end
-							movi @t0, 18446744073709551613
-							if r_s0 == t0 then
-								movi @t0, 18446744073709551612
-								goto .L47
-							end
-							movi @t0, 18446744073709551615
-							.L47:
-							r0 := t0
+							a0 := r_s0
+							invoke _map_spk_err
 							goto .L44
 						end
 						// @loc ergo_pack.hydro:368
@@ -1874,9 +1854,9 @@ contract _hydro_cb_319
 						t0 = mem32[r_s1 + 8]
 						r_s0 := t0
 						// @loc ergo_pack.hydro:376
-						.L48:
+						.L47:
 						if r_s0 <=u 0 then
-							goto .L49
+							goto .L48
 						end
 						// @loc ergo_pack.hydro:377
 						t0 := r_s0
@@ -1915,10 +1895,10 @@ contract _hydro_cb_319
 							t0 = 1
 							mem64[stack + frame.l6] = t0
 							// @loc ergo_pack.hydro:384
-							goto .L49
+							goto .L48
 						end
-						goto .L48
-						.L49:
+						goto .L47
+						.L48:
 					end
 					// @loc ergo_pack.hydro:389
 					t0 = mem64[stack + frame.l6]
@@ -1951,28 +1931,8 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:396
 					if r_s0 ~= 0 then
 						// @loc ergo_pack.hydro:397
-						if r_s0 == 0 then
-							t0 = 0
-							goto .L50
-						end
-						movi @t0, 18446744073709551612
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551614
-							goto .L50
-						end
-						movi @t0, 18446744073709551611
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551607
-							goto .L50
-						end
-						movi @t0, 18446744073709551613
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551612
-							goto .L50
-						end
-						movi @t0, 18446744073709551615
-						.L50:
-						r0 := t0
+						a0 := r_s0
+						invoke _map_spk_err
 						goto .L44
 					end
 					// @loc ergo_pack.hydro:399
@@ -1981,20 +1941,20 @@ contract _hydro_cb_319
 					t0 &= 1
 					t0:32 := t0:32
 					if t0 ~= 0 then
-						goto .L52
+						goto .L50
 					end
 					addr_stack @t0, frame.l13
 					t0 = mem32[t0 + 16]
 					movi @t1, 4294967295
 					if t0 ~= t1 then
-						goto .L51
+						goto .L49
 					end
-					.L52:
+					.L50:
 					// @loc ergo_pack.hydro:400
 					movi @t0, 18446744073709551612
 					r0 := t0
 					goto .L44
-					.L51:
+					.L49:
 					// @loc ergo_pack.hydro:403
 					// @loc ergo_pack.hydro:404
 					a0 := r_s1
@@ -2010,28 +1970,8 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:405
 					if r_s0 ~= 0 then
 						// @loc ergo_pack.hydro:406
-						if r_s0 == 0 then
-							t0 = 0
-							goto .L53
-						end
-						movi @t0, 18446744073709551612
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551614
-							goto .L53
-						end
-						movi @t0, 18446744073709551611
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551607
-							goto .L53
-						end
-						movi @t0, 18446744073709551613
-						if r_s0 == t0 then
-							movi @t0, 18446744073709551612
-							goto .L53
-						end
-						movi @t0, 18446744073709551615
-						.L53:
-						r0 := t0
+						a0 := r_s0
+						invoke _map_spk_err
 						goto .L44
 					end
 					// @loc ergo_pack.hydro:409
@@ -2092,37 +2032,37 @@ contract _hydro_cb_319
 					mem64[stack + frame.l2] = a2
 					// @loc ergo_pack.hydro:420
 					if r_s4 == 0 then
-						goto .L56
+						goto .L53
 					end
 					t0 = mem64[r_s4]
 					if t0 == 0 then
-						goto .L56
+						goto .L53
 					end
 					t0 = mem32[r_s4 + 8]
 					if t0 == 0 then
-						goto .L56
+						goto .L53
 					end
 					t0 = mem64[stack + frame.l1]
 					if t0 == 0 then
-						goto .L56
+						goto .L53
 					end
 					t0 = mem64[stack + frame.l2]
 					if t0 ~= 0 then
-						goto .L55
+						goto .L52
 					end
-					.L56:
+					.L53:
 					// @loc ergo_pack.hydro:421
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L54
-					.L55:
+					goto .L51
+					.L52:
 					// @loc ergo_pack.hydro:424
 					t0 = mem32[r_s4 + 8]
 					r_s3 := t0
 					// @loc ergo_pack.hydro:425
-					.L57:
+					.L54:
 					if r_s3 <=u 0 then
-						goto .L58
+						goto .L55
 					end
 					// @loc ergo_pack.hydro:426
 					t0 := r_s3
@@ -2168,27 +2108,27 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:434
 							if r_s0 == 0 then
 								t0 = 0
-								goto .L59
+								goto .L56
 							end
 							movi @t0, 18446744073709551612
 							if r_s0 == t0 then
 								movi @t0, 18446744073709551614
-								goto .L59
+								goto .L56
 							end
 							movi @t0, 18446744073709551611
 							if r_s0 == t0 then
 								movi @t0, 18446744073709551607
-								goto .L59
+								goto .L56
 							end
 							movi @t0, 18446744073709551613
 							if r_s0 == t0 then
 								movi @t0, 18446744073709551612
-								goto .L59
+								goto .L56
 							end
 							movi @t0, 18446744073709551615
-							.L59:
+							.L56:
 							r0 := t0
-							goto .L54
+							goto .L51
 						end
 						// @loc ergo_pack.hydro:438
 						movi @r_s2, 4294967295
@@ -2198,10 +2138,10 @@ contract _hydro_cb_319
 						t0 := r_s1
 						t0 = mem32[t0 + 56]
 						mem64[stack + frame.e0] = t0
-						.L60:
+						.L57:
 						t1 = mem64[stack + frame.e0]
 						if r_s0 >=u t1 then
-							goto .L62
+							goto .L59
 						end
 						// @loc ergo_pack.hydro:440
 						// @loc ergo_pack.hydro:441
@@ -2219,25 +2159,25 @@ contract _hydro_cb_319
 							t0 &= 1
 							t0:32 := t0:32
 							if t0 ~= 0 then
-								goto .L63
+								goto .L60
 							end
 							addr_stack @t0, frame.l10
 							t0 = mem32[t0 + 16]
 							t1 = mem64[stack + frame.l5]
 							if t0 ~= t1 then
-								goto .L63
+								goto .L60
 							end
 							// @loc ergo_pack.hydro:443
 							r_s2 := r_s0
 							// @loc ergo_pack.hydro:444
-							goto .L62
-							.L63:
+							goto .L59
+							.L60:
 						end
-						.L61:
+						.L58:
 						r_s0 += 1
 						r_s0:32 := r_s0:32
-						goto .L60
-						.L62:
+						goto .L57
+						.L59:
 						// @loc ergo_pack.hydro:449
 						t0 = mem64[stack + frame.l2]
 						mem64[stack + frame.e0] = t0
@@ -2265,14 +2205,14 @@ contract _hydro_cb_319
 						mem64[t1] = t0
 						// @loc ergo_pack.hydro:456
 						r0 = 0
-						goto .L54
+						goto .L51
 					end
-					goto .L57
-					.L58:
+					goto .L54
+					.L55:
 					// @loc ergo_pack.hydro:460
 					movi @t0, 18446744073709551612
 					r0 := t0
-					.L54:
+					.L51:
 				end
 				ret
 			end
@@ -2305,24 +2245,24 @@ contract _hydro_cb_319
 					r_s0 := a2
 					// @loc ergo_pack.hydro:464
 					if r_s3 == 0 then
-						goto .L66
+						goto .L63
 					end
 					t0 = mem64[r_s3]
 					if t0 == 0 then
-						goto .L66
+						goto .L63
 					end
 					if r_s1 == 0 then
-						goto .L66
+						goto .L63
 					end
 					if r_s0 ~= 0 then
-						goto .L65
+						goto .L62
 					end
-					.L66:
+					.L63:
 					// @loc ergo_pack.hydro:465
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L64
-					.L65:
+					goto .L61
+					.L62:
 					// @loc ergo_pack.hydro:467
 					t0 = mem32[r_s1]
 					t1 = mem32[r_s3 + 8]
@@ -2330,7 +2270,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:468
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L64
+						goto .L61
 					end
 					// @loc ergo_pack.hydro:470
 					t0 = mem64[r_s0]
@@ -2339,7 +2279,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:471
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L64
+						goto .L61
 					end
 					// @loc ergo_pack.hydro:474
 					t0 = mem64[r_s0 + 8]
@@ -2360,7 +2300,7 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:478
 							movi @t0, 18446744073709551615
 							r0 := t0
-							goto .L64
+							goto .L61
 						end
 					end
 					// @loc ergo_pack.hydro:481
@@ -2403,27 +2343,27 @@ contract _hydro_cb_319
 								// @loc ergo_pack.hydro:490
 								if r_s4 == 0 then
 									t0 = 0
-									goto .L67
+									goto .L64
 								end
 								movi @t0, 18446744073709551612
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551614
-									goto .L67
+									goto .L64
 								end
 								movi @t0, 18446744073709551611
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551607
-									goto .L67
+									goto .L64
 								end
 								movi @t0, 18446744073709551613
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551612
-									goto .L67
+									goto .L64
 								end
 								movi @t0, 18446744073709551615
-								.L67:
+								.L64:
 								r0 := t0
-								goto .L64
+								goto .L61
 							end
 						else
 							// @loc ergo_pack.hydro:493
@@ -2442,27 +2382,27 @@ contract _hydro_cb_319
 								// @loc ergo_pack.hydro:496
 								if r_s4 == 0 then
 									t0 = 0
-									goto .L68
+									goto .L65
 								end
 								movi @t0, 18446744073709551612
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551614
-									goto .L68
+									goto .L65
 								end
 								movi @t0, 18446744073709551611
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551607
-									goto .L68
+									goto .L65
 								end
 								movi @t0, 18446744073709551613
 								if r_s4 == t0 then
 									movi @t0, 18446744073709551612
-									goto .L68
+									goto .L65
 								end
 								movi @t0, 18446744073709551615
-								.L68:
+								.L65:
 								r0 := t0
-								goto .L64
+								goto .L61
 							end
 							// @loc ergo_pack.hydro:498
 							t0 = mem64[r_s3 + 128]
@@ -2485,20 +2425,20 @@ contract _hydro_cb_319
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						if t0 >u t1 then
-							goto .L70
+							goto .L67
 						end
 						t0 = mem64[stack + frame.l6]
 						t1 = mem64[r_s0]
 						t0 -= t1
 						if r_s2 <=u t0 then
-							goto .L69
+							goto .L66
 						end
-						.L70:
+						.L67:
 						// @loc ergo_pack.hydro:503
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L64
-						.L69:
+						goto .L61
+						.L66:
 						// @loc ergo_pack.hydro:506
 						t0 = mem64[stack + frame.l5]
 						mem64[stack + frame.e0] = t0
@@ -2525,7 +2465,7 @@ contract _hydro_cb_319
 									// @loc ergo_pack.hydro:511
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L64
+									goto .L61
 								end
 								// @loc ergo_pack.hydro:513
 								if r_s2 >u 0 then
@@ -2552,28 +2492,28 @@ contract _hydro_cb_319
 						end
 						// @loc ergo_pack.hydro:520
 						r0 = 0
-						goto .L64
+						goto .L61
 					end
 					// @loc ergo_pack.hydro:524
 					t0 = mem64[r_s0 + 16]
 					if t0 == 0 then
-						goto .L72
+						goto .L69
 					end
 					t0 = mem64[r_s0 + 24]
 					if t0 <u r_s2 then
-						goto .L72
+						goto .L69
 					end
 					t0 = mem32[r_s1 + 4]
 					movi @t1, 4294967295
 					if t0 ~= t1 then
-						goto .L71
+						goto .L68
 					end
-					.L72:
+					.L69:
 					// @loc ergo_pack.hydro:525
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L64
-					.L71:
+					goto .L61
+					.L68:
 					// @loc ergo_pack.hydro:528
 					addr_stack @t0, frame.l12
 					mem64[stack + frame.e0] = t0
@@ -2617,27 +2557,27 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:539
 						if r_s1 == 0 then
 							t0 = 0
-							goto .L73
+							goto .L70
 						end
 						movi @t0, 18446744073709551612
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L73
+							goto .L70
 						end
 						movi @t0, 18446744073709551611
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551607
-							goto .L73
+							goto .L70
 						end
 						movi @t0, 18446744073709551613
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551612
-							goto .L73
+							goto .L70
 						end
 						movi @t0, 18446744073709551615
-						.L73:
+						.L70:
 						r0 := t0
-						goto .L64
+						goto .L61
 					end
 					// @loc ergo_pack.hydro:542
 					t0 = mem64[r_s0 + 48]
@@ -2660,7 +2600,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:548
 					r0 = 0
-					.L64:
+					.L61:
 				end
 				ret
 			end
@@ -2975,7 +2915,7 @@ contract _hydro_cb_319
 							end
 						end
 					end
-					.L74:
+					.L71:
 				end
 				ret
 			end
@@ -3076,30 +3016,30 @@ contract _hydro_cb_319
 					r_s0 := a0
 					// @loc ergo_pack.hydro:643
 					if r_s0 == 0 then
-						goto .L77
+						goto .L74
 					end
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L77
+						goto .L74
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L77
+						goto .L74
 					end
 					t0 = mem64[r_s0 + 16]
 					if t0 == 0 then
-						goto .L77
+						goto .L74
 					end
 					t0 = mem64[r_s0 + 48]
 					if t0 ~= 0 then
-						goto .L76
+						goto .L73
 					end
-					.L77:
+					.L74:
 					// @loc ergo_pack.hydro:644
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L75
-					.L76:
+					goto .L72
+					.L73:
 					// @loc ergo_pack.hydro:647
 					// @loc ergo_pack.hydro:648
 					t0 = mem64[r_s0 + 8]
@@ -3116,22 +3056,22 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:650
 						if r_s1 == 0 then
 							t0 = 0
-							goto .L78
+							goto .L75
 						end
 						movi @t0, 18446744073709551613
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L78
+							goto .L75
 						end
 						movi @t0, 18446744073709551612
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551612
-							goto .L78
+							goto .L75
 						end
 						movi @t0, 18446744073709551615
-						.L78:
+						.L75:
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:652
 					t0 = mem64[r_s0 + 56]
@@ -3142,14 +3082,14 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l1
 						t1 = mem64[stack + frame.e0]
 						a1 = 128
-						.L79:
+						.L76:
 						a0 = mem64[t0]
 						mem64[t1] = a0
 						t0 += 8
 						t1 += 8
 						a1 -= 8
 						if a1 >=u 8 then
-							goto .L79
+							goto .L76
 						end
 					end
 					// @loc ergo_pack.hydro:655
@@ -3159,7 +3099,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:656
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:659
 					t0 = mem32[r_s0 + 24]
@@ -3173,7 +3113,7 @@ contract _hydro_cb_319
 						movzx @t0:32, r10b
 					end
 					if t0 == 0 then
-						goto .L80
+						goto .L77
 					end
 					addr_stack @t0, frame.l1
 					t0 = mem8[t0 + 26]
@@ -3186,7 +3126,7 @@ contract _hydro_cb_319
 						seta r10b
 						movzx @t0:32, r10b
 					end
-					.L80:
+					.L77:
 					r_s3 := t0
 					// @loc ergo_pack.hydro:660
 					r_s2 = 0
@@ -3220,7 +3160,7 @@ contract _hydro_cb_319
 								// @loc ergo_pack.hydro:667
 								movi @t0, 18446744073709551615
 								r0 := t0
-								goto .L75
+								goto .L72
 							end
 							// @loc ergo_pack.hydro:669
 							t0 = mem32[r_s0 + 24]
@@ -3253,22 +3193,22 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:675
 						if r_s1 == 0 then
 							t0 = 0
-							goto .L81
+							goto .L78
 						end
 						movi @t0, 18446744073709551613
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L81
+							goto .L78
 						end
 						movi @t0, 18446744073709551612
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551612
-							goto .L81
+							goto .L78
 						end
 						movi @t0, 18446744073709551615
-						.L81:
+						.L78:
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:678
 					// @loc ergo_pack.hydro:679
@@ -3285,22 +3225,22 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:681
 						if r_s1 == 0 then
 							t0 = 0
-							goto .L82
+							goto .L79
 						end
 						movi @t0, 18446744073709551613
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L82
+							goto .L79
 						end
 						movi @t0, 18446744073709551612
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551612
-							goto .L82
+							goto .L79
 						end
 						movi @t0, 18446744073709551615
-						.L82:
+						.L79:
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:684
 					addr_stack @t0, frame.l7
@@ -3385,7 +3325,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:695
 						movi @t0, 18446744073709551607
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:698
 					t0 = mem32[r_s0 + 28]
@@ -3484,7 +3424,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:728
 						t0 = mem64[stack + frame.l16]
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:730
 					t0 = mem64[r_s0 + 48]
@@ -3501,7 +3441,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:732
 						movi @t0, 18446744073709551607
 						r0 := t0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:737
 					if r_s3 ~= 0 then
@@ -3515,10 +3455,10 @@ contract _hydro_cb_319
 						t0 = mem8[t0 + 26]
 						t0:32 := t0:32
 						mem64[stack + frame.e0] = t0
-						.L83:
+						.L80:
 						t1 = mem64[stack + frame.e0]
 						if r_s2 >=u t1 then
-							goto .L85
+							goto .L82
 						end
 						// @loc ergo_pack.hydro:740
 						// @loc ergo_pack.hydro:741
@@ -3551,11 +3491,11 @@ contract _hydro_cb_319
 								mem64[stack + frame.l17] = t0
 							end
 						end
-						.L84:
+						.L81:
 						r_s2 += 1
 						r_s2:32 := r_s2:32
-						goto .L83
-						.L85:
+						goto .L80
+						.L82:
 						// @loc ergo_pack.hydro:747
 						addr_stack @t0, frame.l6
 						t0 = mem32[t0 + 20]
@@ -3603,7 +3543,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:756
 						t0 = mem64[r_s0 + 32]
 						if t0 == 0 then
-							goto .L87
+							goto .L84
 						end
 						t0 = mem64[r_s0 + 40]
 						mem64[stack + frame.e0] = t0
@@ -3614,9 +3554,9 @@ contract _hydro_cb_319
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						if t0 >=u t1 then
-							goto .L86
+							goto .L83
 						end
-						.L87:
+						.L84:
 						// @loc ergo_pack.hydro:757
 						t0 = mem64[r_s0]
 						a0 := t0
@@ -3628,8 +3568,8 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:758
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L75
-						.L86:
+						goto .L72
+						.L83:
 						// @loc ergo_pack.hydro:760
 						t0 = mem64[r_s0 + 32]
 						r_s3 := t0
@@ -3665,11 +3605,11 @@ contract _hydro_cb_319
 						t0 = mem8[t0 + 26]
 						t0:32 := t0:32
 						mem64[stack + frame.e0] = t0
-						.L88:
+						.L85:
 						t1 = mem64[stack + frame.e0]
 						t0 = mem64[stack + frame.l26]
 						if t0 >=u t1 then
-							goto .L90
+							goto .L87
 						end
 						// @loc ergo_pack.hydro:768
 						// @loc ergo_pack.hydro:769
@@ -3706,22 +3646,22 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:772
 							if r_s1 == 0 then
 								t0 = 0
-								goto .L91
+								goto .L88
 							end
 							movi @t0, 18446744073709551613
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551614
-								goto .L91
+								goto .L88
 							end
 							movi @t0, 18446744073709551612
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551612
-								goto .L91
+								goto .L88
 							end
 							movi @t0, 18446744073709551615
-							.L91:
+							.L88:
 							r0 := t0
-							goto .L75
+							goto .L72
 						end
 						// @loc ergo_pack.hydro:774
 						// @loc ergo_pack.hydro:775
@@ -3748,22 +3688,22 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:778
 							if r_s1 == 0 then
 								t0 = 0
-								goto .L92
+								goto .L89
 							end
 							movi @t0, 18446744073709551613
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551614
-								goto .L92
+								goto .L89
 							end
 							movi @t0, 18446744073709551612
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551612
-								goto .L92
+								goto .L89
 							end
 							movi @t0, 18446744073709551615
-							.L92:
+							.L89:
 							r0 := t0
-							goto .L75
+							goto .L72
 						end
 						// @loc ergo_pack.hydro:780
 						r_s2 = 0
@@ -3814,22 +3754,22 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:785
 							if r_s1 == 0 then
 								t0 = 0
-								goto .L93
+								goto .L90
 							end
 							movi @t0, 18446744073709551613
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551614
-								goto .L93
+								goto .L90
 							end
 							movi @t0, 18446744073709551612
 							if r_s1 == t0 then
 								movi @t0, 18446744073709551612
-								goto .L93
+								goto .L90
 							end
 							movi @t0, 18446744073709551615
-							.L93:
+							.L90:
 							r0 := t0
-							goto .L75
+							goto .L72
 						end
 						// @loc ergo_pack.hydro:788
 						addr_stack @t0, frame.l10
@@ -3878,7 +3818,7 @@ contract _hydro_cb_319
 								// @loc ergo_pack.hydro:798
 								t0 = mem64[stack + frame.l16]
 								r0 := t0
-								goto .L75
+								goto .L72
 							end
 						else
 							// @loc ergo_pack.hydro:801
@@ -3916,10 +3856,10 @@ contract _hydro_cb_319
 								r_s2 := t0
 								t0 = mem64[stack + frame.l32]
 								mem64[stack + frame.e1] = t0
-								.L94:
+								.L91:
 								t1 = mem64[stack + frame.e1]
 								if r_s2 >=u t1 then
-									goto .L96
+									goto .L93
 								end
 								// @loc ergo_pack.hydro:807
 								t0 := r_s3
@@ -3949,10 +3889,10 @@ contract _hydro_cb_319
 								invoke smem.copy
 								t0 := r0
 								mem64[stack + frame.l38] = t0
-								.L95:
+								.L92:
 								r_s2 += 1
-								goto .L94
-								.L96:
+								goto .L91
+								.L93:
 							end
 							// @loc ergo_pack.hydro:812
 							addr_stack @t0, frame.l28
@@ -4025,24 +3965,9 @@ contract _hydro_cb_319
 								t0 := r0
 								t0 = sext32(t0)
 								// @loc ergo_pack.hydro:827
-								if r_s1 == 0 then
-									t0 = 0
-									goto .L97
-								end
-								movi @t0, 18446744073709551613
-								if r_s1 == t0 then
-									movi @t0, 18446744073709551614
-									goto .L97
-								end
-								movi @t0, 18446744073709551612
-								if r_s1 == t0 then
-									movi @t0, 18446744073709551612
-									goto .L97
-								end
-								movi @t0, 18446744073709551615
-								.L97:
-								r0 := t0
-								goto .L75
+								a0 := r_s1
+								invoke _map_tex_err
+								goto .L72
 							end
 							// @loc ergo_pack.hydro:829
 							addr_stack @t0, frame.l10
@@ -4063,20 +3988,20 @@ contract _hydro_cb_319
 								r_s2 := t0
 								t0 = mem64[stack + frame.l41]
 								mem64[stack + frame.e1] = t0
-								.L98:
+								.L94:
 								t1 = mem64[stack + frame.e1]
 								if r_s2 >=u t1 then
-									goto .L100
+									goto .L96
 								end
 								// @loc ergo_pack.hydro:832
 								t0 := r_s2
 								t0 <<= 2
 								t0 = mem8[r_s4 + t0]
 								mem8[r_s4 + r_s2] = t0
-								.L99:
+								.L95:
 								r_s2 += 1
-								goto .L98
-								.L100:
+								goto .L94
+								.L96:
 								// @loc ergo_pack.hydro:834
 								addr_stack @t0, frame.l43
 								mem64[stack + frame.e1] = t0
@@ -4155,19 +4080,19 @@ contract _hydro_cb_319
 								// @loc ergo_pack.hydro:852
 								t0 = mem64[stack + frame.l16]
 								r0 := t0
-								goto .L75
+								goto .L72
 							end
 						end
-						.L89:
+						.L86:
 						t0 = mem64[stack + frame.l26]
 						t0 += 1
 						t0:32 := t0:32
 						mem64[stack + frame.l26] = t0
-						goto .L88
-						.L90:
+						goto .L85
+						.L87:
 						// @loc ergo_pack.hydro:856
 						r0 = 0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:860
 					addr_stack @t0, frame.l6
@@ -4220,10 +4145,10 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l10
 					t0 = mem32[t0 + 4]
 					if t0 ~= 0 then
-						goto .L101
+						goto .L97
 					end
 					if r_s4 ~= 0 then
-						goto .L101
+						goto .L97
 					end
 					t0 = mem64[r_s0 + 48]
 					t0 = mem32[t0 + 32]
@@ -4233,17 +4158,17 @@ contract _hydro_cb_319
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L101
+						goto .L97
 					end
 					t0 = mem64[r_s0 + 32]
 					if t0 == 0 then
-						goto .L102
+						goto .L98
 					end
 					t0 = mem64[r_s0 + 40]
 					if t0 >=u r_s3 then
-						goto .L101
+						goto .L97
 					end
-					.L102:
+					.L98:
 					// @loc ergo_pack.hydro:873
 					t0 = mem64[r_s0 + 48]
 					t0 = mem64[t0 + 8]
@@ -4287,29 +4212,14 @@ contract _hydro_cb_319
 						t0 := r0
 						t0 = sext32(t0)
 						// @loc ergo_pack.hydro:877
-						if r_s1 == 0 then
-							t0 = 0
-							goto .L103
-						end
-						movi @t0, 18446744073709551613
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551614
-							goto .L103
-						end
-						movi @t0, 18446744073709551612
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551612
-							goto .L103
-						end
-						movi @t0, 18446744073709551615
-						.L103:
-						r0 := t0
-						goto .L75
+						a0 := r_s1
+						invoke _map_tex_err
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:879
 					r0 = 0
-					goto .L75
-					.L101:
+					goto .L72
+					.L97:
 					// @loc ergo_pack.hydro:882
 					t0 := r_s3
 					t1 = mem64[stack + frame.l48]
@@ -4319,13 +4229,13 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:883
 					t0 = mem64[r_s0 + 32]
 					if t0 == 0 then
-						goto .L105
+						goto .L100
 					end
 					t0 = mem64[r_s0 + 40]
 					if t0 >=u r_s2 then
-						goto .L104
+						goto .L99
 					end
-					.L105:
+					.L100:
 					// @loc ergo_pack.hydro:884
 					t0 = mem64[r_s0]
 					a0 := t0
@@ -4337,8 +4247,8 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:885
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L75
-					.L104:
+					goto .L72
+					.L99:
 					// @loc ergo_pack.hydro:888
 					t0 = mem64[r_s0 + 32]
 					r_s2 := t0
@@ -4405,24 +4315,9 @@ contract _hydro_cb_319
 						t0 := r0
 						t0 = sext32(t0)
 						// @loc ergo_pack.hydro:899
-						if r_s1 == 0 then
-							t0 = 0
-							goto .L106
-						end
-						movi @t0, 18446744073709551613
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551614
-							goto .L106
-						end
-						movi @t0, 18446744073709551612
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551612
-							goto .L106
-						end
-						movi @t0, 18446744073709551615
-						.L106:
-						r0 := t0
-						goto .L75
+						a0 := r_s1
+						invoke _map_tex_err
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:902
 					t0 = mem64[r_s0 + 48]
@@ -4513,10 +4408,10 @@ contract _hydro_cb_319
 							r_s4 := t0
 							t0 = mem64[stack + frame.l57]
 							mem64[stack + frame.e0] = t0
-							.L107:
+							.L101:
 							t1 = mem64[stack + frame.e0]
 							if r_s4 >=u t1 then
-								goto .L109
+								goto .L103
 							end
 							// @loc ergo_pack.hydro:921
 							t0 = mem64[stack + frame.l54]
@@ -4545,14 +4440,14 @@ contract _hydro_cb_319
 							invoke smem.copy
 							t0 := r0
 							mem64[stack + frame.l63] = t0
-							.L108:
+							.L102:
 							r_s4 += 1
-							goto .L107
-							.L109:
+							goto .L101
+							.L103:
 						end
 						// @loc ergo_pack.hydro:926
 						r0 = 0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:930
 					addr_stack @t0, frame.l6
@@ -4586,10 +4481,10 @@ contract _hydro_cb_319
 						r_s4 := t0
 						t0 = mem64[stack + frame.l65]
 						mem64[stack + frame.e0] = t0
-						.L110:
+						.L104:
 						t1 = mem64[stack + frame.e0]
 						if r_s4 >=u t1 then
-							goto .L112
+							goto .L106
 						end
 						// @loc ergo_pack.hydro:936
 						t0 := r_s2
@@ -4619,10 +4514,10 @@ contract _hydro_cb_319
 						invoke smem.copy
 						t0 := r0
 						mem64[stack + frame.l70] = t0
-						.L111:
+						.L105:
 						r_s4 += 1
-						goto .L110
-						.L112:
+						goto .L104
+						.L106:
 					end
 					// @loc ergo_pack.hydro:942
 					addr_stack @t0, frame.l71
@@ -4684,24 +4579,9 @@ contract _hydro_cb_319
 						t0 := r0
 						t0 = sext32(t0)
 						// @loc ergo_pack.hydro:956
-						if r_s1 == 0 then
-							t0 = 0
-							goto .L113
-						end
-						movi @t0, 18446744073709551613
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551614
-							goto .L113
-						end
-						movi @t0, 18446744073709551612
-						if r_s1 == t0 then
-							movi @t0, 18446744073709551612
-							goto .L113
-						end
-						movi @t0, 18446744073709551615
-						.L113:
-						r0 := t0
-						goto .L75
+						a0 := r_s1
+						invoke _map_tex_err
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:959
 					addr_stack @t0, frame.l10
@@ -4717,10 +4597,10 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l6
 						t0 = mem32[t0 + 4]
 						mem64[stack + frame.e0] = t0
-						.L114:
+						.L107:
 						t1 = mem64[stack + frame.e0]
 						if r_s4 >=u t1 then
-							goto .L116
+							goto .L109
 						end
 						// @loc ergo_pack.hydro:963
 						t0 = mem64[stack + frame.l54]
@@ -4747,10 +4627,10 @@ contract _hydro_cb_319
 						r_s0 := t0
 						t0 = mem64[stack + frame.l72]
 						mem64[stack + frame.e1] = t0
-						.L117:
+						.L110:
 						t1 = mem64[stack + frame.e1]
 						if r_s0 >=u t1 then
-							goto .L119
+							goto .L112
 						end
 						// @loc ergo_pack.hydro:966
 						t0 := r_s0
@@ -4762,17 +4642,17 @@ contract _hydro_cb_319
 						t0 = mem8[r_s2 + t0]
 						t1 = mem64[stack + frame.e2]
 						mem8[t1] = t0
-						.L118:
+						.L111:
 						r_s0 += 1
-						goto .L117
-						.L119:
-						.L115:
+						goto .L110
+						.L112:
+						.L108:
 						r_s4 += 1
-						goto .L114
-						.L116:
+						goto .L107
+						.L109:
 						// @loc ergo_pack.hydro:969
 						r0 = 0
-						goto .L75
+						goto .L72
 					end
 					// @loc ergo_pack.hydro:972
 					addr_stack @t0, frame.l6
@@ -4806,10 +4686,10 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l6
 						t0 = mem32[t0 + 4]
 						mem64[stack + frame.e0] = t0
-						.L120:
+						.L113:
 						t1 = mem64[stack + frame.e0]
 						if r_s0 >=u t1 then
-							goto .L122
+							goto .L115
 						end
 						// @loc ergo_pack.hydro:979
 						t0 = mem64[stack + frame.l54]
@@ -4837,14 +4717,14 @@ contract _hydro_cb_319
 						invoke smem.copy
 						t0 := r0
 						r_s1 := t0
-						.L121:
+						.L114:
 						r_s0 += 1
-						goto .L120
-						.L122:
+						goto .L113
+						.L115:
 					end
 					// @loc ergo_pack.hydro:984
 					r0 = 0
-					.L75:
+					.L72:
 				end
 				ret
 			end
@@ -4875,29 +4755,29 @@ contract _hydro_cb_319
 					r_s0 := a1
 					// @loc ergo_pack.hydro:988
 					if r_s2 == 0 then
-						goto .L125
+						goto .L118
 					end
 					if r_s0 == 0 then
-						goto .L125
+						goto .L118
 					end
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L125
+						goto .L118
 					end
 					t0 = mem64[r_s0 + 16]
 					if t0 == 0 then
-						goto .L125
+						goto .L118
 					end
 					t0 = mem64[r_s0 + 48]
 					if t0 ~= 0 then
-						goto .L124
+						goto .L117
 					end
-					.L125:
+					.L118:
 					// @loc ergo_pack.hydro:989
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L123
-					.L124:
+					goto .L116
+					.L117:
 					// @loc ergo_pack.hydro:992
 					// @loc ergo_pack.hydro:993
 					movi @r_s1, 18446744073709551615
@@ -4934,14 +4814,14 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:999
 							movi @t0, 18446744073709551615
 							r0 := t0
-							goto .L123
+							goto .L116
 						end
 					end
 					// @loc ergo_pack.hydro:1001
 					if r_s1 ~= 0 then
 						// @loc ergo_pack.hydro:1002
 						r0 := r_s1
-						goto .L123
+						goto .L116
 					end
 					// @loc ergo_pack.hydro:1005
 					t0 = 0
@@ -5006,7 +4886,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1023
 						if r_s1 ~= 0 then
 							r0 := r_s1
-							goto .L123
+							goto .L116
 						end
 					else
 						// @loc ergo_pack.hydro:1026
@@ -5020,18 +4900,18 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1027
 						t0 = mem64[r_s0 + 32]
 						if t0 == 0 then
-							goto .L127
+							goto .L120
 						end
 						t0 = mem64[r_s0 + 40]
 						if t0 >=u r_s3 then
-							goto .L126
+							goto .L119
 						end
-						.L127:
+						.L120:
 						// @loc ergo_pack.hydro:1028
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L123
-						.L126:
+						goto .L116
+						.L119:
 						// @loc ergo_pack.hydro:1030
 						t0 = mem64[r_s0 + 32]
 						mem64[stack + frame.l10] = t0
@@ -5095,7 +4975,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1044
 						if r_s1 ~= 0 then
 							r0 := r_s1
-							goto .L123
+							goto .L116
 						end
 					end
 					// @loc ergo_pack.hydro:1047
@@ -5140,7 +5020,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l12
 					a0 := t0
 					invoke tex_load_memory
-					.L123:
+					.L116:
 				end
 				ret
 			end
@@ -5163,21 +5043,21 @@ contract _hydro_cb_319
 					r_s0 := a2
 					// @loc ergo_pack.hydro:1066
 					if r_s1 == 0 then
-						goto .L130
+						goto .L123
 					end
 					if r_s0 == 0 then
-						goto .L130
+						goto .L123
 					end
 					t0 = 128
 					if r_s2 >=u t0 then
-						goto .L129
+						goto .L122
 					end
-					.L130:
+					.L123:
 					// @loc ergo_pack.hydro:1067
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L128
-					.L129:
+					goto .L121
+					.L122:
 					// @loc ergo_pack.hydro:1069
 					t0 := r_s0
 					a0 := t0
@@ -5190,25 +5070,25 @@ contract _hydro_cb_319
 					t0 = mem32[r_s0]
 					movi @t1, 827868493
 					if t0 ~= t1 then
-						goto .L132
+						goto .L125
 					end
 					t0 = mem16[r_s0 + 4]
 					if t0 == 1 then
-						goto .L131
+						goto .L124
 					end
-					.L132:
+					.L125:
 					// @loc ergo_pack.hydro:1071
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L128
-					.L131:
+					goto .L121
+					.L124:
 					// @loc ergo_pack.hydro:1073
 					t0 = mem64[r_s0 + 32]
 					if t0 ~= r_s2 then
 						// @loc ergo_pack.hydro:1074
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L128
+						goto .L121
 					end
 					// @loc ergo_pack.hydro:1076
 					a0 := r_s0
@@ -5220,11 +5100,11 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1077
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L128
+						goto .L121
 					end
 					// @loc ergo_pack.hydro:1079
 					r0 = 0
-					.L128:
+					.L121:
 				end
 				ret
 			end
@@ -5301,7 +5181,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1085
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L133
+						goto .L126
 					end
 					// @loc ergo_pack.hydro:1087
 					a0 := r_s1
@@ -5318,7 +5198,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1088
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L133
+						goto .L126
 					end
 					// @loc ergo_pack.hydro:1090
 					a0 := r_s1
@@ -5335,7 +5215,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1091
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L133
+						goto .L126
 					end
 					// @loc ergo_pack.hydro:1093
 					a0 := r_s1
@@ -5352,7 +5232,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1094
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L133
+						goto .L126
 					end
 					// @loc ergo_pack.hydro:1096
 					a0 := r_s1
@@ -5369,7 +5249,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1097
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L133
+						goto .L126
 					end
 					// @loc ergo_pack.hydro:1099
 					a0 := r_s1
@@ -5459,18 +5339,18 @@ contract _hydro_cb_319
 						r_s3 := t0
 						// @loc ergo_pack.hydro:1119
 						if r_s2 == 0 then
-							goto .L135
+							goto .L128
 						end
 						t0 := r_s1
 						t0 += r_s3
 						if t0 <=u r_s4 then
-							goto .L134
+							goto .L127
 						end
-						.L135:
+						.L128:
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L133
-						.L134:
+						goto .L126
+						.L127:
 						// @loc ergo_pack.hydro:1120
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
@@ -5506,18 +5386,18 @@ contract _hydro_cb_319
 							t0 = mem64[stack + frame.l12]
 							if t0 == 0 then
 								t0 = 0
-								goto .L136
+								goto .L129
 							end
 							t0 = mem64[stack + frame.l12]
 							movi @t1, 18446744073709551610
 							if t0 == t1 then
 								movi @t0, 18446744073709551614
-								goto .L136
+								goto .L129
 							end
 							movi @t0, 18446744073709551615
-							.L136:
+							.L129:
 							r0 := t0
-							goto .L133
+							goto .L126
 						end
 						// @loc ergo_pack.hydro:1123
 						t0 = mem64[stack + frame.l10]
@@ -5544,7 +5424,7 @@ contract _hydro_cb_319
 							if t0 >u r_s4 then
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L133
+								goto .L126
 							end
 							// @loc ergo_pack.hydro:1130
 							t0 := r_s2
@@ -5581,18 +5461,18 @@ contract _hydro_cb_319
 								t0 = mem64[stack + frame.l16]
 								if t0 == 0 then
 									t0 = 0
-									goto .L137
+									goto .L130
 								end
 								t0 = mem64[stack + frame.l16]
 								movi @t1, 18446744073709551610
 								if t0 == t1 then
 									movi @t0, 18446744073709551614
-									goto .L137
+									goto .L130
 								end
 								movi @t0, 18446744073709551615
-								.L137:
+								.L130:
 								r0 := t0
-								goto .L133
+								goto .L126
 							end
 							// @loc ergo_pack.hydro:1133
 							t0 = mem64[stack + frame.l14]
@@ -5617,7 +5497,7 @@ contract _hydro_cb_319
 						if t0 >u r_s4 then
 							movi @t0, 18446744073709551614
 							r0 := t0
-							goto .L133
+							goto .L126
 						end
 						// @loc ergo_pack.hydro:1140
 						t0 := r_s2
@@ -5654,18 +5534,18 @@ contract _hydro_cb_319
 							t0 = mem64[stack + frame.l20]
 							if t0 == 0 then
 								t0 = 0
-								goto .L138
+								goto .L131
 							end
 							t0 = mem64[stack + frame.l20]
 							movi @t1, 18446744073709551610
 							if t0 == t1 then
 								movi @t0, 18446744073709551614
-								goto .L138
+								goto .L131
 							end
 							movi @t0, 18446744073709551615
-							.L138:
+							.L131:
 							r0 := t0
-							goto .L133
+							goto .L126
 						end
 						// @loc ergo_pack.hydro:1143
 						t0 = mem64[stack + frame.l18]
@@ -5689,7 +5569,7 @@ contract _hydro_cb_319
 						if t0 >u r_s4 then
 							movi @t0, 18446744073709551614
 							r0 := t0
-							goto .L133
+							goto .L126
 						end
 						// @loc ergo_pack.hydro:1149
 						t0 := r_s2
@@ -5726,18 +5606,18 @@ contract _hydro_cb_319
 							t0 = mem64[stack + frame.l24]
 							if t0 == 0 then
 								t0 = 0
-								goto .L139
+								goto .L132
 							end
 							t0 = mem64[stack + frame.l24]
 							movi @t1, 18446744073709551610
 							if t0 == t1 then
 								movi @t0, 18446744073709551614
-								goto .L139
+								goto .L132
 							end
 							movi @t0, 18446744073709551615
-							.L139:
+							.L132:
 							r0 := t0
-							goto .L133
+							goto .L126
 						end
 						// @loc ergo_pack.hydro:1152
 						t0 = mem64[stack + frame.l22]
@@ -5761,7 +5641,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:1159
 					r0 = 0
-					.L133:
+					.L126:
 				end
 				ret
 			end
@@ -5828,11 +5708,11 @@ contract _hydro_cb_319
 					t0 := r_s3
 					t0 = mem32[t0 + 24]
 					mem64[stack + frame.e0] = t0
-					.L141:
+					.L134:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l8]
 					if t0 >=u t1 then
-						goto .L143
+						goto .L136
 					end
 					// @loc ergo_pack.hydro:1169
 					// @loc ergo_pack.hydro:1170
@@ -5855,7 +5735,7 @@ contract _hydro_cb_319
 					t0 = mem32[t0 + 12]
 					t1 = mem64[stack + frame.l7]
 					if t0 >u t1 then
-						goto .L145
+						goto .L138
 					end
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 16]
@@ -5871,24 +5751,24 @@ contract _hydro_cb_319
 					t1 := t0
 					t0 = mem64[stack + frame.e1]
 					if t0 <=u t1 then
-						goto .L144
+						goto .L137
 					end
-					.L145:
+					.L138:
 					// @loc ergo_pack.hydro:1172
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L140
-					.L144:
+					goto .L133
+					.L137:
 					// @loc ergo_pack.hydro:1174
 					t0 = 0
 					r_s1 := t0
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 16]
 					mem64[stack + frame.e1] = t0
-					.L146:
+					.L139:
 					t1 = mem64[stack + frame.e1]
 					if r_s1 >=u t1 then
-						goto .L148
+						goto .L141
 					end
 					// @loc ergo_pack.hydro:1175
 					addr_stack @t0, frame.l9
@@ -5931,17 +5811,17 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1181
 						if r_s2 == 0 then
 							t0 = 0
-							goto .L149
+							goto .L142
 						end
 						movi @t0, 18446744073709551610
 						if r_s2 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L149
+							goto .L142
 						end
 						movi @t0, 18446744073709551615
-						.L149:
+						.L142:
 						r0 := t0
-						goto .L140
+						goto .L133
 					end
 					// @loc ergo_pack.hydro:1184
 					if_arch aarch64
@@ -6380,21 +6260,21 @@ contract _hydro_cb_319
 					t1 = mem64[stack + frame.e2]
 					t1 += 44
 					mem32[t1] = t0
-					.L147:
+					.L140:
 					r_s1 += 1
 					r_s1:32 := r_s1:32
-					goto .L146
-					.L148:
-					.L142:
+					goto .L139
+					.L141:
+					.L135:
 					t0 = mem64[stack + frame.l8]
 					t0 += 1
 					t0:32 := t0:32
 					mem64[stack + frame.l8] = t0
-					goto .L141
-					.L143:
+					goto .L134
+					.L136:
 					// @loc ergo_pack.hydro:1218
 					r0 = 0
-					.L140:
+					.L133:
 				end
 				ret
 			end
@@ -6489,7 +6369,7 @@ contract _hydro_cb_319
 					mem64[stack + frame.l11] = t0
 					// @loc ergo_pack.hydro:1229
 					if r_s4 ~= 0 then
-						goto .L151
+						goto .L144
 					end
 					// @loc ergo_pack.hydro:1230
 					t0 := r_s1
@@ -6501,7 +6381,7 @@ contract _hydro_cb_319
 						movi @t0, 18446744073709551615
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L150
+						goto .L143
 					end
 					// @loc ergo_pack.hydro:1233
 					t0 := r_s3
@@ -6532,7 +6412,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l13
 					t0 = mem32[t0 + 12]
 					mem64[stack + frame.l11] = t0
-					.L151:
+					.L144:
 					// @loc ergo_pack.hydro:1239
 					t0 = mem64[stack + frame.l7]
 					t1 = 3
@@ -6559,7 +6439,7 @@ contract _hydro_cb_319
 						movi @t0, 18446744073709551615
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L150
+						goto .L143
 					end
 					// @loc ergo_pack.hydro:1243
 					r_s2 = 2
@@ -6588,7 +6468,7 @@ contract _hydro_cb_319
 						movi @t0, 18446744073709551615
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L150
+						goto .L143
 					end
 					// @loc ergo_pack.hydro:1249
 					t0 = mem64[r_s1 + 224]
@@ -6611,10 +6491,10 @@ contract _hydro_cb_319
 					r_s1 := t0
 					t0 = mem64[stack + frame.l15]
 					mem64[stack + frame.e0] = t0
-					.L152:
+					.L145:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L154
+						goto .L147
 					end
 					// @loc ergo_pack.hydro:1253
 					t0 := r_s1
@@ -6631,7 +6511,7 @@ contract _hydro_cb_319
 						movi @t0, 18446744073709551615
 						r1 := t0
 						r0 = mem64[stack + frame.e1]
-						goto .L150
+						goto .L143
 					end
 					// @loc ergo_pack.hydro:1257
 					r_s0 = 0
@@ -6716,7 +6596,7 @@ contract _hydro_cb_319
 						movi @t0, 18446744073709551615
 						r1 := t0
 						r0 = mem64[stack + frame.e1]
-						goto .L150
+						goto .L143
 					end
 					// @loc ergo_pack.hydro:1266
 					t0 = mem64[stack + frame.l5]
@@ -6728,18 +6608,18 @@ contract _hydro_cb_319
 					t1 := t0
 					t0 := r_s0
 					mem32[t1] = t0
-					.L153:
+					.L146:
 					r_s1 += 1
 					r_s1:32 := r_s1:32
-					goto .L152
-					.L154:
+					goto .L145
+					.L147:
 					// @loc ergo_pack.hydro:1269
 					t0 = mem64[stack + frame.l15]
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L150:
+					.L143:
 				end
 				ret
 			end
@@ -6784,24 +6664,24 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1273
 					t0 = mem64[stack + frame.l0]
 					if t0 == 0 then
-						goto .L157
+						goto .L150
 					end
 					if r_s3 == 0 then
-						goto .L157
+						goto .L150
 					end
 					if r_s0 == 0 then
-						goto .L157
+						goto .L150
 					end
 					t0 = mem64[stack + frame.l3]
 					if t0 ~= 0 then
-						goto .L156
+						goto .L149
 					end
-					.L157:
+					.L150:
 					// @loc ergo_pack.hydro:1274
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L155
-					.L156:
+					goto .L148
+					.L149:
 					// @loc ergo_pack.hydro:1277
 					// @loc ergo_pack.hydro:1278
 					a0 := r_s3
@@ -6815,7 +6695,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1279
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1280
 					addr_stack @t0, frame.l4
@@ -6826,25 +6706,25 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1282
 						movi @t0, 18446744073709551607
 						r0 := t0
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1284
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 96]
 					if t0 == 0 then
-						goto .L159
+						goto .L152
 					end
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 100]
 					if t0 ~= 0 then
-						goto .L158
+						goto .L151
 					end
-					.L159:
+					.L152:
 					// @loc ergo_pack.hydro:1285
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L155
-					.L158:
+					goto .L148
+					.L151:
 					// @loc ergo_pack.hydro:1288
 					// @loc ergo_pack.hydro:1289
 					a0 := r_s3
@@ -6875,7 +6755,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1290
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1293
 					t0 := r_s3
@@ -6896,10 +6776,10 @@ contract _hydro_cb_319
 					t0 += 160
 					t0 = mem32[t0 + 24]
 					mem64[stack + frame.e0] = t0
-					.L160:
+					.L153:
 					t1 = mem64[stack + frame.e0]
 					if r_s0 >=u t1 then
-						goto .L162
+						goto .L155
 					end
 					// @loc ergo_pack.hydro:1296
 					// @loc ergo_pack.hydro:1297
@@ -6934,17 +6814,17 @@ contract _hydro_cb_319
 					t0 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s1 := t0
-					.L161:
+					.L154:
 					r_s0 += 1
 					r_s0:32 := r_s0:32
-					goto .L160
-					.L162:
+					goto .L153
+					.L155:
 					// @loc ergo_pack.hydro:1301
 					if r_s1 == 0 then
 						// @loc ergo_pack.hydro:1302
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1305
 					a0 = mem64[stack + frame.l0]
@@ -6970,18 +6850,18 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1307
 					t0 = mem64[stack + frame.l13]
 					if t0 == 0 then
-						goto .L164
+						goto .L157
 					end
 					t0 = mem64[stack + frame.l15]
 					if t0 ~= 0 then
-						goto .L163
+						goto .L156
 					end
-					.L164:
+					.L157:
 					// @loc ergo_pack.hydro:1308
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L155
-					.L163:
+					goto .L148
+					.L156:
 					// @loc ergo_pack.hydro:1311
 					a0 := r_s3
 					addr_stack @t0, frame.l4
@@ -6997,7 +6877,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1312
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1314
 					t0 = mem64[stack + frame.l16]
@@ -7011,10 +6891,10 @@ contract _hydro_cb_319
 					t0 += 160
 					t0 = mem32[t0 + 24]
 					mem64[stack + frame.e0] = t0
-					.L165:
+					.L158:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L167
+						goto .L160
 					end
 					// @loc ergo_pack.hydro:1317
 					// @loc ergo_pack.hydro:1318
@@ -7066,7 +6946,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1320
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L155
+						goto .L148
 					end
 					// @loc ergo_pack.hydro:1321
 					t0 := r_s0
@@ -7074,11 +6954,11 @@ contract _hydro_cb_319
 					t0 += t1
 					t0:32 := t0:32
 					r_s0 := t0
-					.L166:
+					.L159:
 					r_s1 += 1
 					r_s1:32 := r_s1:32
-					goto .L165
-					.L167:
+					goto .L158
+					.L160:
 					// @loc ergo_pack.hydro:1324
 					t0 = mem64[stack + frame.l3]
 					mem64[stack + frame.e0] = t0
@@ -7125,7 +7005,7 @@ contract _hydro_cb_319
 					mem32[t1] = t0
 					// @loc ergo_pack.hydro:1336
 					r0 = 0
-					.L155:
+					.L148:
 				end
 				ret
 			end
@@ -7224,7 +7104,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1348
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L168
+						goto .L161
 					end
 					// @loc ergo_pack.hydro:1351
 					// @loc ergo_pack.hydro:1352
@@ -7295,7 +7175,7 @@ contract _hydro_cb_319
 						movzx @t0:32, r10b
 					end
 					if t0 ~= 0 then
-						goto .L169
+						goto .L162
 					end
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 80]
@@ -7308,7 +7188,7 @@ contract _hydro_cb_319
 						sete r10b
 						movzx @t0:32, r10b
 					end
-					.L169:
+					.L162:
 					mem64[stack + frame.l15] = t0
 					// @loc ergo_pack.hydro:1358
 					if t0 ~= 0 then
@@ -7349,14 +7229,14 @@ contract _hydro_cb_319
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L170
+						b.pl .L163
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L170
+						jbe .L163
 					end
 					t0 = 0
 					mem32[r_s1 + 20] = t0
-					.L170:
+					.L163:
 					// @loc ergo_pack.hydro:1366
 					t0 = mem32[r_s1 + 20]
 					if_arch aarch64
@@ -7372,14 +7252,14 @@ contract _hydro_cb_319
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L171
+						b.le .L164
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L171
+						jbe .L164
 					end
 					movi @t0, 1065353216
 					mem32[r_s1 + 20] = t0
-					.L171:
+					.L164:
 					// @loc ergo_pack.hydro:1367
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 48]
@@ -7390,19 +7270,19 @@ contract _hydro_cb_319
 					t0 &= 1
 					t0:32 := t0:32
 					if t0 ~= 0 then
-						goto .L173
+						goto .L166
 					end
 					addr_stack @t0, frame.l9
 					t0 = mem8[t0 + 21]
 					if t0 ~= 0 then
-						goto .L172
+						goto .L165
 					end
-					.L173:
+					.L166:
 					// @loc ergo_pack.hydro:1371
 					t0 = 0
 					mem32[r_s1 + 28] = t0
-					goto .L174
-					.L172:
+					goto .L167
+					.L165:
 					// @loc ergo_pack.hydro:1372
 					addr_stack @t0, frame.l9
 					t0 = mem8[t0 + 21]
@@ -7415,7 +7295,7 @@ contract _hydro_cb_319
 						t0 = 1
 						mem32[r_s1 + 28] = t0
 					end
-					.L174:
+					.L167:
 					// @loc ergo_pack.hydro:1379
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 84]
@@ -7452,16 +7332,16 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1392
 					t0 = mem64[r_s0 + 32]
 					if t0 == 0 then
-						goto .L175
+						goto .L168
 					end
 					t0 = mem64[r_s0 + 40]
 					if t0 == 0 then
-						goto .L175
+						goto .L168
 					end
 					addr_stack @t0, frame.l9
 					t0 = mem16[t0 + 16]
 					if t0 <=u 0 then
-						goto .L175
+						goto .L168
 					end
 					// @loc ergo_pack.hydro:1393
 					// @loc ergo_pack.hydro:1394
@@ -7490,11 +7370,11 @@ contract _hydro_cb_319
 					t0 = mem16[t0 + 16]
 					t0:32 := t0:32
 					mem64[stack + frame.e0] = t0
-					.L176:
+					.L169:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l21]
 					if t0 >=u t1 then
-						goto .L178
+						goto .L171
 					end
 					// @loc ergo_pack.hydro:1399
 					addr_stack @t0, frame.l9
@@ -7507,12 +7387,12 @@ contract _hydro_cb_319
 					t0 = mem64[stack + frame.l5]
 					t0 = mem32[t0 + 12]
 					if r_s2 >=u t0 then
-						goto .L179
+						goto .L172
 					end
 					t0 = mem32[r_s4]
 					t1 = mem32[r_s0 + 48]
 					if t0 >=u t1 then
-						goto .L179
+						goto .L172
 					end
 					// @loc ergo_pack.hydro:1401
 					// @loc ergo_pack.hydro:1402
@@ -7658,22 +7538,22 @@ contract _hydro_cb_319
 							mem64[stack + frame.l20] = t0
 						end
 					end
-					.L179:
-					.L177:
+					.L172:
+					.L170:
 					t0 = mem64[stack + frame.l21]
 					t0 += 1
 					t0:32 := t0:32
 					mem64[stack + frame.l21] = t0
-					goto .L176
-					.L178:
+					goto .L169
+					.L171:
 					// @loc ergo_pack.hydro:1434
 					t0 = mem64[stack + frame.l20]
 					if t0 == 0 then
-						goto .L180
+						goto .L173
 					end
 					t0 = mem64[r_s0 + 64]
 					if t0 == 0 then
-						goto .L180
+						goto .L173
 					end
 					// @loc ergo_pack.hydro:1435
 					t0 = mem64[stack + frame.l2]
@@ -7752,11 +7632,11 @@ contract _hydro_cb_319
 							mem64[r_s1 + 56] = t0
 						end
 					end
-					.L180:
-					.L175:
+					.L173:
+					.L168:
 					// @loc ergo_pack.hydro:1453
 					r0 = 0
-					.L168:
+					.L161:
 				end
 				ret
 			end
@@ -7806,7 +7686,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						// @loc ergo_pack.hydro:1459
 						r0 = 0
-						goto .L181
+						goto .L174
 					end
 					// @loc ergo_pack.hydro:1461
 					addr_stack @t0, frame.l4
@@ -7816,7 +7696,7 @@ contract _hydro_cb_319
 					if t0 == 0 then
 						// @loc ergo_pack.hydro:1463
 						r0 = 0
-						goto .L181
+						goto .L174
 					end
 					// @loc ergo_pack.hydro:1466
 					// @loc ergo_pack.hydro:1467
@@ -7836,17 +7716,17 @@ contract _hydro_cb_319
 					if t0 >u 64 then
 						// @loc ergo_pack.hydro:1470
 						if r_s0 == 0 then
-							goto .L183
+							goto .L176
 						end
 						if r_s2 >=u r_s3 then
-							goto .L182
+							goto .L175
 						end
-						.L183:
+						.L176:
 						// @loc ergo_pack.hydro:1471
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L181
-						.L182:
+						goto .L174
+						.L175:
 						// @loc ergo_pack.hydro:1473
 						t0 := r_s0
 						r_s4 := t0
@@ -7865,10 +7745,10 @@ contract _hydro_cb_319
 					r_s2 := t0
 					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.e0] = t0
-					.L184:
+					.L177:
 					t1 = mem64[stack + frame.e0]
 					if r_s2 >=u t1 then
-						goto .L186
+						goto .L179
 					end
 					// @loc ergo_pack.hydro:1478
 					// @loc ergo_pack.hydro:1479
@@ -7897,7 +7777,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1482
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L181
+						goto .L174
 					end
 					// @loc ergo_pack.hydro:1484
 					t0 := r_s2
@@ -7908,13 +7788,13 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l11
 					t0 = smem32[t0 + 4]
 					if t0 <s 0 then
-						goto .L187
+						goto .L180
 					end
 					addr_stack @t0, frame.l11
 					t0 = smem32[t0 + 4]
 					t0:32 := t0:32
 					if t0 >=u r_s2 then
-						goto .L187
+						goto .L180
 					end
 					// @loc ergo_pack.hydro:1487
 					t0 = mem64[r_s1 + 8]
@@ -7931,10 +7811,10 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1488
 					if r_s3 ~= 0 then
 						r0 := r_s3
-						goto .L181
+						goto .L174
 					end
-					goto .L188
-					.L187:
+					goto .L181
+					.L180:
 					// @loc ergo_pack.hydro:1490
 					t0 = mem64[r_s1 + 8]
 					a0 := t0
@@ -7947,9 +7827,9 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1491
 					if r_s3 ~= 0 then
 						r0 := r_s3
-						goto .L181
+						goto .L174
 					end
-					.L188:
+					.L181:
 					// @loc ergo_pack.hydro:1494
 					t0 = mem64[r_s1 + 8]
 					a0 := t0
@@ -8035,14 +7915,14 @@ contract _hydro_cb_319
 					invoke three.Scene__set_scale
 					t0 := r0
 					t0 = sext32(t0)
-					.L185:
+					.L178:
 					r_s2 += 1
 					r_s2:32 := r_s2:32
-					goto .L184
-					.L186:
+					goto .L177
+					.L179:
 					// @loc ergo_pack.hydro:1505
 					r0 = 0
-					.L181:
+					.L174:
 				end
 				ret
 			end
@@ -8104,30 +7984,30 @@ contract _hydro_cb_319
 					r_s0 := a0
 					// @loc ergo_pack.hydro:1509
 					if r_s0 == 0 then
-						goto .L191
+						goto .L184
 					end
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L191
+						goto .L184
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L191
+						goto .L184
 					end
 					t0 = mem64[r_s0 + 16]
 					if t0 == 0 then
-						goto .L191
+						goto .L184
 					end
 					t0 = mem64[r_s0 + 24]
 					if t0 ~= 0 then
-						goto .L190
+						goto .L183
 					end
-					.L191:
+					.L184:
 					// @loc ergo_pack.hydro:1510
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L189
-					.L190:
+					goto .L182
+					.L183:
 					// @loc ergo_pack.hydro:1513
 					// @loc ergo_pack.hydro:1514
 					t0 = mem64[r_s0 + 16]
@@ -8144,7 +8024,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l2]
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1518
 					addr_stack @t0, frame.l1
@@ -8152,16 +8032,16 @@ contract _hydro_cb_319
 					t1 = 16
 					t0 &= t1
 					if t0 ~= 0 then
-						goto .L192
+						goto .L185
 					end
 					t0 = mem64[r_s0 + 80]
 					if t0 == 0 then
-						goto .L192
+						goto .L185
 					end
 					t0 = mem64[r_s0 + 88]
 					t1 = 4096
 					if t0 <u t1 then
-						goto .L192
+						goto .L185
 					end
 					// @loc ergo_pack.hydro:1519
 					t0 = mem64[r_s0 + 16]
@@ -8181,19 +8061,19 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1521
 						if r_s1 == 0 then
 							t0 = 0
-							goto .L193
+							goto .L186
 						end
 						movi @t0, 18446744073709551610
 						if r_s1 == t0 then
 							movi @t0, 18446744073709551614
-							goto .L193
+							goto .L186
 						end
 						movi @t0, 18446744073709551615
-						.L193:
+						.L186:
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
-					.L192:
+					.L185:
 					// @loc ergo_pack.hydro:1525
 					t0 = mem64[r_s0 + 8]
 					a0 := t0
@@ -8205,7 +8085,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1527
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1529
 					t0 = mem64[r_s0 + 96]
@@ -8250,12 +8130,12 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l1
 					t0 = mem32[t0 + 96]
 					if t0 <=u 0 then
-						goto .L194
+						goto .L187
 					end
 					addr_stack @t0, frame.l1
 					t0 = mem32[t0 + 100]
 					if t0 <=u 0 then
-						goto .L194
+						goto .L187
 					end
 					// @loc ergo_pack.hydro:1546
 					// @loc ergo_pack.hydro:1547
@@ -8291,7 +8171,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l2]
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1549
 					addr_stack @t0, frame.l9
@@ -8320,10 +8200,10 @@ contract _hydro_cb_319
 					t0 += 160
 					t0 = mem32[t0 + 24]
 					mem64[stack + frame.e0] = t0
-					.L195:
+					.L188:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L197
+						goto .L190
 					end
 					// @loc ergo_pack.hydro:1555
 					// @loc ergo_pack.hydro:1556
@@ -8358,17 +8238,17 @@ contract _hydro_cb_319
 					t0 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s2 := t0
-					.L196:
+					.L189:
 					r_s1 += 1
 					r_s1:32 := r_s1:32
-					goto .L195
-					.L197:
+					goto .L188
+					.L190:
 					// @loc ergo_pack.hydro:1560
 					if r_s2 == 0 then
 						// @loc ergo_pack.hydro:1561
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1564
 					t0 = mem64[r_s0]
@@ -8396,18 +8276,18 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1566
 					t0 = mem64[stack + frame.l16]
 					if t0 == 0 then
-						goto .L199
+						goto .L192
 					end
 					t0 = mem64[stack + frame.l18]
 					if t0 ~= 0 then
-						goto .L198
+						goto .L191
 					end
-					.L199:
+					.L192:
 					// @loc ergo_pack.hydro:1567
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L189
-					.L198:
+					goto .L182
+					.L191:
 					// @loc ergo_pack.hydro:1570
 					t0 = mem64[r_s0 + 16]
 					a0 := t0
@@ -8425,7 +8305,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l2]
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1574
 					// @loc ergo_pack.hydro:1575
@@ -8468,7 +8348,7 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:1581
 							movi @t0, 18446744073709551615
 							r0 := t0
-							goto .L189
+							goto .L182
 						end
 						// @loc ergo_pack.hydro:1583
 						addr_stack @t0, frame.l22
@@ -8511,11 +8391,11 @@ contract _hydro_cb_319
 					mem64[stack + frame.l29] = t0
 					t0 = mem64[stack + frame.l28]
 					mem64[stack + frame.e0] = t0
-					.L200:
+					.L193:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l29]
 					if t0 >=u t1 then
-						goto .L202
+						goto .L195
 					end
 					// @loc ergo_pack.hydro:1598
 					t0 := r_s1
@@ -8527,10 +8407,10 @@ contract _hydro_cb_319
 					t0 += 160
 					t0 = mem32[t0 + 24]
 					mem64[stack + frame.e1] = t0
-					.L203:
+					.L196:
 					t1 = mem64[stack + frame.e1]
 					if r_s3 >=u t1 then
-						goto .L205
+						goto .L198
 					end
 					// @loc ergo_pack.hydro:1600
 					// @loc ergo_pack.hydro:1601
@@ -8558,21 +8438,21 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1603
 					t0 = mem64[stack + frame.l21]
 					if t0 == 0 then
-						goto .L207
+						goto .L200
 					end
 					t0 = mem64[stack + frame.l29]
 					if r_s4 == t0 then
-						goto .L207
+						goto .L200
 					end
 					t0 = mem64[stack + frame.l29]
 					if t0 ~= 0 then
-						goto .L206
+						goto .L199
 					end
 					t0 = mem64[stack + frame.l28]
 					if r_s4 <u t0 then
-						goto .L206
+						goto .L199
 					end
-					.L207:
+					.L200:
 					// @loc ergo_pack.hydro:1604
 					t0 := r_s1
 					mem64[stack + frame.l35] = t0
@@ -8612,7 +8492,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l37]
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1607
 					t0 := r_s1
@@ -8622,12 +8502,12 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1609
 					t0 = mem64[r_s0 + 72]
 					if t0 == 0 then
-						goto .L208
+						goto .L201
 					end
 					t0 = mem64[r_s0 + 72]
 					t0 = mem32[t0 + 256]
 					if r_s2 >=u t0 then
-						goto .L208
+						goto .L201
 					end
 					// @loc ergo_pack.hydro:1610
 					// @loc ergo_pack.hydro:1611
@@ -8721,13 +8601,13 @@ contract _hydro_cb_319
 					t0 += 1
 					t0:32 := t0:32
 					r_s2 := t0
-					.L208:
-					.L206:
-					.L204:
+					.L201:
+					.L199:
+					.L197:
 					r_s3 += 1
 					r_s3:32 := r_s3:32
-					goto .L203
-					.L205:
+					goto .L196
+					.L198:
 					// @loc ergo_pack.hydro:1628
 					t0 := r_s1
 					t1 = mem64[stack + frame.l30]
@@ -8777,7 +8657,7 @@ contract _hydro_cb_319
 							if t0 ~= 0 then
 								t0 = mem64[stack + frame.l2]
 								r0 := t0
-								goto .L189
+								goto .L182
 							end
 						else
 							// @loc ergo_pack.hydro:1642
@@ -8859,7 +8739,7 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:1660
 							movi @t0, 18446744073709551614
 							r0 := t0
-							goto .L189
+							goto .L182
 						end
 						// @loc ergo_pack.hydro:1662
 						t0 = mem64[r_s0 + 8]
@@ -8874,7 +8754,7 @@ contract _hydro_cb_319
 						if t0 ~= 0 then
 							t0 = mem64[stack + frame.l2]
 							r0 := t0
-							goto .L189
+							goto .L182
 						end
 						// @loc ergo_pack.hydro:1664
 						t0 = mem64[stack + frame.l6]
@@ -8882,13 +8762,13 @@ contract _hydro_cb_319
 						t0:32 := t0:32
 						mem64[stack + frame.l6] = t0
 					end
-					.L201:
+					.L194:
 					t0 = mem64[stack + frame.l29]
 					t0 += 1
 					t0:32 := t0:32
 					mem64[stack + frame.l29] = t0
-					goto .L200
-					.L202:
+					goto .L193
+					.L195:
 					// @loc ergo_pack.hydro:1668
 					t0 = mem64[r_s0 + 112]
 					if t0 ~= 0 then
@@ -8937,7 +8817,7 @@ contract _hydro_cb_319
 						t1 += 52
 						mem32[t1] = t0
 					end
-					.L194:
+					.L187:
 					// @loc ergo_pack.hydro:1685
 					a0 := r_s0
 					a1 = mem64[stack + frame.l4]
@@ -8951,7 +8831,7 @@ contract _hydro_cb_319
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l2]
 						r0 := t0
-						goto .L189
+						goto .L182
 					end
 					// @loc ergo_pack.hydro:1688
 					t0 = mem64[r_s0 + 56]
@@ -8973,7 +8853,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:1694
 					r0 = 0
-					.L189:
+					.L182:
 				end
 				ret
 			end
@@ -8985,22 +8865,22 @@ contract _hydro_cb_319
 		// @hydro-input kind=hydro path=ergo_pack.hydro ver=1.0.0 blake3=bb46387b0d4aa9073477e74f93d16aa3427100464b619b7099cff5ee1a6c5e29
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=16ff34bfc615e749aa56319fcae1060e9e16037e983b842e130d72f41f1f1480
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=55f147c3b07308695a850decd155b411e2ba4ae798c7269dc1982ae98b9d3ff9
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=cb56b781f528da9e039ccbd9435df01743d74e1b3f53d583ad842a0f95a7b3f2
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=ee60a38e70e942fd96ed38bf73b8dd1a1cad62c8581e5c1bd1a637183bc2271d
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=cfa00c93027690b15a14e2a3278dc974ec97ac048dbe21292883f431e458f9e0
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=baebd81ee0196e8350b3300d2022c19da5ba7366c50387376a816032d3fd2912
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=d16615c766ff7498c4214d14cd5d09f3d1188107a69252ffe71948b89ed1f313
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=67c0d49d03b022ede8e9e1b525b0d40873fdc0e9bb2ba1db4410abd7542862de
 		// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 		// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 		// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-		// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=d5a98bef5eae4bbb05d2086bc57218ba390205ecbf534f7073d4ea14833f32f3
-		// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=cd082cc1f8b0cd3a95100ae2a1ce9d8daaeb10c3a95777b4c01fed6d81c40c3a
-		// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=a9e708595c5646ee6b5583d368fd0b5b9c3bc70139faf142bdfad0390f6493f8
-		// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=ac29d439b5130b5e38a181eb187d845d2cbea5a199c13407e2bf60c30fbdbd39
-		// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=19d16be2b98f427536021094926ea9552b8b53ddcdae79197ddeb1274b9bd2e5
+		// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=59c1fabca92d65430d86c570ab73dbe3fa6414620d53043a794a03a0823edb4d
+		// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=19e96ca13300f36ab22c971af25ece522e8f5a2c6c897b021c833b9f423b6600
+		// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=404871c73096e844beffbeb39d1cc18796593abe88c808bdc154ed14e2d7b9f3
+		// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=bb8d35530da9520d794163835cd3a4a4c90526a995cacf4d0ecb7aa2b63f06f6
+		// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=0e9884fa081c7494174f66aa0b98d96ccde749a2ecff4a4c8b1ef7def96e209b
 		// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=3d531c1c0190190f438890cd74bc9541e1ae35781aa28e5386ff0bfaf6e76e81
-		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=4b996debdf210ebc177f4954736f7f93f0adb219afbb44d7470c5f8005012e75
+		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=e70d1d75accbabb46ea61fadf1f63215f9b76556a08f7cf73e9a8accdbc08dd4
+		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7d538e1b0b9837b1b1a753ef9b3316a1f64ff6fcc91560cdcd392946cd54efc8
 		// @hydro-provenance-end

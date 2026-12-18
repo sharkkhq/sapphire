@@ -5859,61 +5859,10 @@ downsample_mip:
 				elseif_arch x86
 					movq @t0, xmm0
 				end
-				mem64[stack + frame.e0] = t0
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
-				end
-				if_arch aarch64
-					fmov d1, xzr
-				elseif_arch x86
-					xorpd xmm1, xmm1
-				end
-				if_arch aarch64
-					fcmp d0, d1
-					b.hi .L123
-				elseif_arch x86
-					ucomisd xmm1, xmm0
-					jb .L123
-				end
-				t0 = 0
-				goto .L122
-				.L123:
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
-				end
-				movi @t0, 4643176031446892544
-				if_arch aarch64
-					fmov d1, @t0
-				elseif_arch x86
-					movq xmm1, @t0
-				end
-				if_arch aarch64
-					fcmp d0, d1
-					b.lt .L124
-				elseif_arch x86
-					ucomisd xmm0, xmm1
-					jb .L124
-				end
-				t0 = 255
-				goto .L122
-				.L124:
-				t0 = mem64[stack + frame.e0]
-				if_arch aarch64
-					fmov d0, @t0
-					fcvtzs @t0, d0
-				elseif_arch x86
-					movq xmm0, @t0
-					cvttsd2si @t0, xmm0
-				end
-				t0:32 := t0:32
+				a0 := t0
+				invoke _clamp_u8_f64
+				t0 := r0
 				t0 = zext8(t0)
-				.L122:
 				mem64[stack + frame.l19] = t0
 			end
 			.L90:
@@ -5984,11 +5933,11 @@ downsample_mip:
 			// @loc tex_mip.hydro:481
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 3 then
-				goto .L125
+				goto .L122
 			end
 			t0 = mem64[stack + frame.l5]
 			if t0 <=u 0 then
-				goto .L125
+				goto .L122
 			end
 			// @loc tex_mip.hydro:482
 			a0 := r_s0
@@ -6029,7 +5978,7 @@ downsample_mip:
 			end
 			invoke preserve_alpha_coverage
 			goto .L70
-			.L125:
+			.L122:
 			// @loc tex_mip.hydro:487
 			r0 = 0
 			.L70:
@@ -6044,7 +5993,7 @@ end
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=2b2728be6197c43811dcac78f0ae73d33fbb3ed51bd79377f26ba6d195c2c1fa
+// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=215a561362eb4056c132cca1d2d196e775eca7fbd1e7fb77ffeda0b78bf8fe0a
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=tex_mip.hydro ver=1.0.0 blake3=62c54140339c83eaedb93797b7786056c59b98144c35c8f642ecbc3c3f78f32a
