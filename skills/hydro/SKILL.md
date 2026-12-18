@@ -28,8 +28,8 @@ sapphire build --target sysv_x64 app.asm -o app
 
 ## Critical Footguns
 1. **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts need explicit `as`, bitwise ops mixed with comparisons must be parenthesized (`(x & 1) ~= 0`).
-2. **No array decay or slices:** Pass `&arr[0]` + explicit `(ptr, len)` pairs.
-3. **Calls & returns:** Max **6 GP args** (max 4 direct on `win64_x64`); pass structs/arrays by `*T`/`*const T`. Functions return 0–2 scalars/pointers/enums (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` / `extern "c"` allow 0–1 return.
-4. **Visibility & regions:** Unexported items are private; exported signatures cannot mention private types. Put code in `region text ... end` and keep `module_version M, m, p` top-level outside regions.
+2. **No array decay, slices, or `(`-leading LHS:** Pass `&arr[0]` + explicit `(ptr, len)` pairs. Bind cast pointers before LHS indexing (`local arr = p as *u32; arr[i] = v`, not `(p as *u32)[i] = v`).
+3. **Calls & returns:** Max **6 GP args** (max 4 direct on `win64_x64`); pass structs/arrays by `*T`/`*const T`. Functions return 0–2 scalars/pointers/enums (`local v, _ = f(...)` — cannot silently drop a 2nd return, and 2-return forwarding requires `local a, b = f(...); return a, b`); `export "c"` / `extern "c"` allow 0–1 return.
+4. **Visibility & regions:** Unexported items are private; exported signatures cannot mention private types. Put code in `region text ... end` and keep `module_version M, m, p` top-level outside regions. When linking compiled `.hydro` `.asm` modules, compile dependencies first and `emit` both `mod.text` and (if string literals exist) `mod.rodata`.
 5. **Division semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit.
 6. **Outdated docs warning:** Ignore older "unimplemented" banners in `docs/hydro-*.md` — all features listed above are implemented in `./hydro`.
