@@ -582,12 +582,10 @@ compress:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, slen: u64, dst: u64, dcap: u64, scr: u64, scr_len: u64, tier: u64, effort: u64, flg: u64, qlog: u64, fmode: u64, lam: u64, nq: u64, hdr_off: u64, pay_off: u64, pay_cap: u64, q_src: u64, q_hb: u64, q_hp: u64, enc_src: u64, enc_hb: u64, enc_hp: u64, tier_scr: u64, tier_scr_len: u64, base_qf: u64, fh: u8[16], qh: u8[8], rep3: u32[3], rep7: u32[7], saved_rep3: u32[3], saved_rep7: u32[7], qf_tmp: u32, _pad0: u32, sub_p: u8[112]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(qlog: u64, nq: u64, pay_off: u64, pay_cap: u64, q_src: u64, q_hb: u64, q_hp: u64, enc_src: u64, enc_hb: u64, enc_hp: u64, tier_scr: u64, tier_scr_len: u64, base_qf: u64, fh: u8[16], qh: u8[8], rep3: u32[3], rep7: u32[7], saved_rep3: u32[3], saved_rep7: u32[7], qf_tmp: u32, _pad0: u32, sub_p: u8[112]), align 16
 			p := a0
 			t0 = mem64[p + CorphishEncParams.src]
-			mem64[stack + frame.src] = t0
 			t1 = mem64[p + CorphishEncParams.src_len]
-			mem64[stack + frame.slen] = t1
 			if t1 ~= 0 then
 				if t0 == 0 then
 					goto .c_fail
@@ -597,22 +595,11 @@ compress:
 			if t0 == 0 then
 				goto .c_fail
 			end
-			mem64[stack + frame.dst] = t0
-			t0 = mem64[p + CorphishEncParams.dst_cap]
-			mem64[stack + frame.dcap] = t0
-			t0 = mem64[p + CorphishEncParams.scratch]
-			mem64[stack + frame.scr] = t0
-			t0 = mem64[p + CorphishEncParams.scratch_len]
-			mem64[stack + frame.scr_len] = t0
 
 			t0 = mem32[p + CorphishEncParams.tier]
 			if t0 >u TIER_ENDEAVOR then
 				goto .c_fail
 			end
-			mem64[stack + frame.tier] = t0
-
-			t0 = mem32[p + CorphishEncParams.effort]
-			mem64[stack + frame.effort] = t0
 
 			t0 = mem32[p + CorphishEncParams.flags]
 			t1 := t0
@@ -623,7 +610,6 @@ compress:
 			if t0 >u 15 then
 				goto .c_fail
 			end
-			mem64[stack + frame.flg] = t0
 
 			t0 = mem32[p + CorphishEncParams.quantum_log]
 			if t0 == 0 then
@@ -639,7 +625,7 @@ compress:
 
 			// Validate facade_mode
 			t0 = mem32[p + CorphishEncParams.facade_mode]
-			t1 = mem64[stack + frame.tier]
+			t1 = mem32[p + CorphishEncParams.tier]
 			if t1 == TIER_ENDEAVOR then
 				if t0 >u FACADE_BCN_16B then
 					if t0 ~= FACADE_AUTO then
@@ -655,10 +641,6 @@ compress:
 					goto .c_fail
 				end
 			end
-			mem64[stack + frame.fmode] = t0
-
-			t0 = mem32[p + CorphishEncParams.lambda]
-			mem64[stack + frame.lam] = t0
 
 			// Compute qsize & validate scratch
 			a0 = mem64[stack + frame.qlog]
@@ -668,38 +650,38 @@ compress:
 				goto .c_fail
 			end
 
-			a0 = mem64[stack + frame.tier]
+			a0 = mem32[p + CorphishEncParams.tier]
 			a1 = mem64[stack + frame.qlog]
 			invoke enc_scratch_size
 			if r0 ~= 0 then
-				t0 = mem64[stack + frame.scr]
+				t0 = mem64[p + CorphishEncParams.scratch]
 				if t0 == 0 then
 					goto .c_fail
 				end
-				t1 = mem64[stack + frame.scr_len]
+				t1 = mem64[p + CorphishEncParams.scratch_len]
 				if t1 <u r0 then
 					goto .c_fail
 				end
 			end
 
 			// Compute num_quanta
-			a0 = mem64[stack + frame.slen]
+			a0 = mem64[p + CorphishEncParams.src_len]
 			a1 = mem64[stack + frame.qlog]
 			invoke fmt.num_quanta
 			mem64[stack + frame.nq] = r0
 
 			// Write 16-byte CRPH frame header
 			addr_stack @a2, frame.fh
-			t0 = mem64[stack + frame.slen]
+			t0 = mem64[p + CorphishEncParams.src_len]
 			mem64[a2 + FrameHeader.uncompressed_size] = t0
-			t0 = mem64[stack + frame.flg]
+			t0 = mem32[p + CorphishEncParams.flags]
 			mem8[a2 + FrameHeader.flags] = t0
 			t0 = mem64[stack + frame.qlog]
 			mem8[a2 + FrameHeader.quantum_log] = t0
 			t0 = VERSION
 			mem8[a2 + FrameHeader.version] = t0
-			a0 = mem64[stack + frame.dst]
-			a1 = mem64[stack + frame.dcap]
+			a0 = mem64[p + CorphishEncParams.dst]
+			a1 = mem64[p + CorphishEncParams.dst_cap]
 			invoke fmt.write_frame_header
 			if r0 == 0 then
 				goto .c_fail
@@ -727,10 +709,10 @@ compress:
 			t0 = 32
 			mem32[stack + frame.rep7 + 24] = t0
 
-			// Loop over all quanta
+			// Loop over all quanta (out_pos holds current quantum header offset until end of iteration)
 			t0 = 1
 			while t0 ~= 0 do
-				t1 = mem64[stack + frame.slen]
+				t1 = mem64[p + CorphishEncParams.src_len]
 				if in_pos >=u t1 then
 					break
 				end
@@ -740,19 +722,18 @@ compress:
 					q_raw_len := qsize
 				end
 
-				t0 = mem64[stack + frame.src]
+				t0 = mem64[p + CorphishEncParams.src]
 				t0 += in_pos
 				mem64[stack + frame.q_src] = t0
 
-				mem64[stack + frame.hdr_off] = out_pos
 				t0 := out_pos
 				t0 += QUANTUM_HEADER_SIZE
-				t1 = mem64[stack + frame.flg]
+				t1 = mem32[p + CorphishEncParams.flags]
 				t1 &= FLAG_QUANTUM_CRC
 				if t1 ~= 0 then
 					t0 += QUANTUM_CRC_SIZE
 				end
-				t1 = mem64[stack + frame.dcap]
+				t1 = mem64[p + CorphishEncParams.dst_cap]
 				if t0 >u t1 then
 					goto .c_fail
 				end
@@ -761,37 +742,32 @@ compress:
 				mem64[stack + frame.pay_cap] = t1
 
 				// Reset history if FLAG_INDEPENDENT
-				t0 = mem64[stack + frame.flg]
+				t0 = mem32[p + CorphishEncParams.flags]
 				t0 &= FLAG_INDEPENDENT
 				if t0 ~= 0 then
-					t1 = 1
-					mem32[stack + frame.rep3] = t1
-					mem32[stack + frame.rep7] = t1
-					t1 = 4
-					mem32[stack + frame.rep3 + 4] = t1
-					mem32[stack + frame.rep7 + 4] = t1
-					t1 = 8
-					mem32[stack + frame.rep3 + 8] = t1
-					mem32[stack + frame.rep7 + 8] = t1
-					t1 = 12
-					mem32[stack + frame.rep7 + 12] = t1
-					t1 = 16
-					mem32[stack + frame.rep7 + 16] = t1
-					t1 = 24
-					mem32[stack + frame.rep7 + 20] = t1
+					addr_stack @a0, frame.rep3
+					addr_stack @a1, frame.rep7
+					movi @t1, 0x0000000400000001
+					mem64[a0] = t1
+					mem64[a1] = t1
+					movi @t1, 0x0000000C00000008
+					mem32[a0 + 8] = t1
+					mem64[a1 + 8] = t1
+					movi @t1, 0x0000001800000010
+					mem64[a1 + 16] = t1
 					t1 = 32
-					mem32[stack + frame.rep7 + 24] = t1
+					mem32[a1 + 24] = t1
 					t1 = mem64[stack + frame.q_src]
 					mem64[stack + frame.q_hb] = t1
 					t1 = 0
 					mem64[stack + frame.q_hp] = t1
 				else
-					t1 = mem64[stack + frame.src]
+					t1 = mem64[p + CorphishEncParams.src]
 					mem64[stack + frame.q_hb] = t1
 					mem64[stack + frame.q_hp] = in_pos
 				end
 
-				t0 = mem64[stack + frame.tier]
+				t0 = mem32[p + CorphishEncParams.tier]
 				if t0 == TIER_RAW then
 					goto .c_emit_raw
 				elseif t0 == TIER_RLE then
@@ -807,15 +783,15 @@ compress:
 					t1 = mem64[stack + frame.q_src]
 					mem64[a0 + endv.EndeavorParams.src] = t1
 					mem64[a0 + endv.EndeavorParams.src_len] = q_raw_len
-					t1 = mem64[stack + frame.dst]
+					t1 = mem64[p + CorphishEncParams.dst]
 					a1 = mem64[stack + frame.pay_off]
 					t1 += a1
 					mem64[a0 + endv.EndeavorParams.dst] = t1
 					t1 = mem64[stack + frame.pay_cap]
 					mem64[a0 + endv.EndeavorParams.dst_cap] = t1
-					t1 = mem64[stack + frame.scr]
+					t1 = mem64[p + CorphishEncParams.scratch]
 					mem64[a0 + endv.EndeavorParams.scratch] = t1
-					t1 = mem64[stack + frame.scr_len]
+					t1 = mem64[p + CorphishEncParams.scratch_len]
 					mem64[a0 + endv.EndeavorParams.scratch_len] = t1
 					t1 = mem64[stack + frame.q_hb]
 					mem64[a0 + endv.EndeavorParams.hist_base] = t1
@@ -826,11 +802,11 @@ compress:
 					addr_stack @t1, frame.rep7
 					mem64[a0 + endv.EndeavorParams.rep7_ptr] = t1
 					mem32[a0 + endv.EndeavorParams.start_ip] = in_pos
-					t1 = mem64[stack + frame.effort]
+					t1 = mem32[p + CorphishEncParams.effort]
 					mem32[a0 + endv.EndeavorParams.effort] = t1
-					t1 = mem64[stack + frame.lam]
+					t1 = mem32[p + CorphishEncParams.lambda]
 					mem32[a0 + endv.EndeavorParams.lambda] = t1
-					t1 = mem64[stack + frame.fmode]
+					t1 = mem32[p + CorphishEncParams.facade_mode]
 					mem32[a0 + endv.EndeavorParams.facade_hint] = t1
 					addr_stack @t1, frame.qh
 					mem64[a0 + endv.EndeavorParams.out_qh] = t1
@@ -841,23 +817,18 @@ compress:
 					// If Endeavor chose a non-NONE facade (which sets RESET_HISTORY), reset rep caches
 					t0 = mem8[stack + frame.qh + QuantumHeader.facade_id]
 					if t0 ~= FACADE_NONE then
-						t1 = 1
-						mem32[stack + frame.rep3] = t1
-						mem32[stack + frame.rep7] = t1
-						t1 = 4
-						mem32[stack + frame.rep3 + 4] = t1
-						mem32[stack + frame.rep7 + 4] = t1
-						t1 = 8
-						mem32[stack + frame.rep3 + 8] = t1
-						mem32[stack + frame.rep7 + 8] = t1
-						t1 = 12
-						mem32[stack + frame.rep7 + 12] = t1
-						t1 = 16
-						mem32[stack + frame.rep7 + 16] = t1
-						t1 = 24
-						mem32[stack + frame.rep7 + 20] = t1
+						addr_stack @a0, frame.rep3
+						addr_stack @a1, frame.rep7
+						movi @t1, 0x0000000400000001
+						mem64[a0] = t1
+						mem64[a1] = t1
+						movi @t1, 0x0000000C00000008
+						mem32[a0 + 8] = t1
+						mem64[a1 + 8] = t1
+						movi @t1, 0x0000001800000010
+						mem64[a1 + 16] = t1
 						t1 = 32
-						mem32[stack + frame.rep7 + 24] = t1
+						mem32[a1 + 24] = t1
 					end
 					goto .c_write_qhdr
 				end
@@ -879,25 +850,25 @@ compress:
 				mem32[stack + frame.saved_rep3 + 4] = t0
 				t0 = mem32[stack + frame.rep3 + 8]
 				mem32[stack + frame.saved_rep3 + 8] = t0
+				addr_stack @t0, frame.rep7
+				addr_stack @a2, frame.saved_rep7
 				a0 = 0
 				while a0 <u 7 do
 					a1 := a0
 					a1 <<= 2
-					addr_stack @t0, frame.rep7
 					t1 = mem32[t0 + a1]
-					addr_stack @t0, frame.saved_rep7
-					mem32[t0 + a1] = t1
+					mem32[a2 + a1] = t1
 					a0 += 1
 				end
 
 				// Apply Facade if facade_mode != 0 (forces RESET_HISTORY per spec §1)
-				t0 = mem64[stack + frame.fmode]
+				t0 = mem32[p + CorphishEncParams.facade_mode]
 				if t0 ~= FACADE_NONE then
 					addr_stack @a0, frame.sub_p
 					t1 = mem64[stack + frame.q_src]
 					mem64[a0 + fac.FacadeParams.src] = t1
 					mem64[a0 + fac.FacadeParams.len] = q_raw_len
-					t1 = mem64[stack + frame.scr]
+					t1 = mem64[p + CorphishEncParams.scratch]
 					mem64[a0 + fac.FacadeParams.dst] = t1
 					mem32[a0 + fac.FacadeParams.facade_id] = t0
 					mem32[a0 + fac.FacadeParams.start_ip] = in_pos
@@ -905,14 +876,14 @@ compress:
 					if r0 == 0 then
 						goto .c_fail
 					end
-					t0 = mem64[stack + frame.scr]
+					t0 = mem64[p + CorphishEncParams.scratch]
 					mem64[stack + frame.enc_src] = t0
 					mem64[stack + frame.enc_hb] = t0
 					t1 = 0
 					mem64[stack + frame.enc_hp] = t1
 					t0 += qsize
 					mem64[stack + frame.tier_scr] = t0
-					t1 = mem64[stack + frame.scr_len]
+					t1 = mem64[p + CorphishEncParams.scratch_len]
 					t1 -= qsize
 					mem64[stack + frame.tier_scr_len] = t1
 					t0 = QFLAG_RESET_HISTORY
@@ -924,9 +895,9 @@ compress:
 					mem64[stack + frame.enc_hb] = t0
 					t0 = mem64[stack + frame.q_hp]
 					mem64[stack + frame.enc_hp] = t0
-					t0 = mem64[stack + frame.scr]
+					t0 = mem64[p + CorphishEncParams.scratch]
 					mem64[stack + frame.tier_scr] = t0
-					t0 = mem64[stack + frame.scr_len]
+					t0 = mem64[p + CorphishEncParams.scratch_len]
 					mem64[stack + frame.tier_scr_len] = t0
 					t0 = 0
 					mem64[stack + frame.base_qf] = t0
@@ -935,27 +906,29 @@ compress:
 				t0 = 0
 				mem32[stack + frame.qf_tmp] = t0
 
-				t0 = mem64[stack + frame.tier]
+				// Populate common fields of sub_p (identical layout across AquaJet/WaterGun/ViceGrip/CrabHammer)
+				addr_stack @a0, frame.sub_p
+				t1 = mem64[stack + frame.enc_src]
+				mem64[a0 + aj.AquaJetParams.src] = t1
+				mem64[a0 + aj.AquaJetParams.src_len] = q_raw_len
+				t1 = mem64[p + CorphishEncParams.dst]
+				a1 = mem64[stack + frame.pay_off]
+				t1 += a1
+				mem64[a0 + aj.AquaJetParams.dst] = t1
+				t1 = mem64[stack + frame.pay_cap]
+				mem64[a0 + aj.AquaJetParams.dst_cap] = t1
+				t1 = mem64[stack + frame.tier_scr]
+				mem64[a0 + aj.AquaJetParams.scratch] = t1
+				t1 = mem64[stack + frame.tier_scr_len]
+				mem64[a0 + aj.AquaJetParams.scratch_len] = t1
+				t1 = mem64[stack + frame.enc_hb]
+				mem64[a0 + aj.AquaJetParams.hist_base] = t1
+				t1 = mem64[stack + frame.enc_hp]
+				mem64[a0 + aj.AquaJetParams.hist_pos] = t1
+
+				t0 = mem32[p + CorphishEncParams.tier]
 				if t0 == TIER_AQUA_JET then
-					addr_stack @a0, frame.sub_p
-					t1 = mem64[stack + frame.enc_src]
-					mem64[a0 + aj.AquaJetParams.src] = t1
-					mem64[a0 + aj.AquaJetParams.src_len] = q_raw_len
-					t1 = mem64[stack + frame.dst]
-					a1 = mem64[stack + frame.pay_off]
-					t1 += a1
-					mem64[a0 + aj.AquaJetParams.dst] = t1
-					t1 = mem64[stack + frame.pay_cap]
-					mem64[a0 + aj.AquaJetParams.dst_cap] = t1
-					t1 = mem64[stack + frame.tier_scr]
-					mem64[a0 + aj.AquaJetParams.scratch] = t1
-					t1 = mem64[stack + frame.tier_scr_len]
-					mem64[a0 + aj.AquaJetParams.scratch_len] = t1
-					t1 = mem64[stack + frame.enc_hb]
-					mem64[a0 + aj.AquaJetParams.hist_base] = t1
-					t1 = mem64[stack + frame.enc_hp]
-					mem64[a0 + aj.AquaJetParams.hist_pos] = t1
-					t1 = mem64[stack + frame.fmode]
+					t1 = mem32[p + CorphishEncParams.facade_mode]
 					if t1 == FACADE_NONE then
 						addr_stack @t1, frame.rep3
 					else
@@ -963,115 +936,45 @@ compress:
 					end
 					mem64[a0 + aj.AquaJetParams.rep_ptr] = t1
 					invoke aj.encode_quantum
-				elseif t0 == TIER_WATER_GUN then
-					addr_stack @a0, frame.sub_p
-					t1 = mem64[stack + frame.enc_src]
-					mem64[a0 + wg.WaterGunParams.src] = t1
-					mem64[a0 + wg.WaterGunParams.src_len] = q_raw_len
-					t1 = mem64[stack + frame.dst]
-					a1 = mem64[stack + frame.pay_off]
-					t1 += a1
-					mem64[a0 + wg.WaterGunParams.dst] = t1
-					t1 = mem64[stack + frame.pay_cap]
-					mem64[a0 + wg.WaterGunParams.dst_cap] = t1
-					t1 = mem64[stack + frame.tier_scr]
-					mem64[a0 + wg.WaterGunParams.scratch] = t1
-					t1 = mem64[stack + frame.tier_scr_len]
-					mem64[a0 + wg.WaterGunParams.scratch_len] = t1
-					t1 = mem64[stack + frame.enc_hb]
-					mem64[a0 + wg.WaterGunParams.hist_base] = t1
-					t1 = mem64[stack + frame.enc_hp]
-					mem64[a0 + wg.WaterGunParams.hist_pos] = t1
-					t1 = mem64[stack + frame.fmode]
-					if t1 == FACADE_NONE then
-						addr_stack @t1, frame.rep3
-					else
-						t1 = 0
-					end
-					mem64[a0 + wg.WaterGunParams.rep_ptr] = t1
-					t1 = mem64[stack + frame.effort]
+				else
+					t1 = mem32[p + CorphishEncParams.effort]
 					mem32[a0 + wg.WaterGunParams.effort] = t1
 					t1 = 0
 					mem32[a0 + wg.WaterGunParams._pad] = t1
 					addr_stack @t1, frame.qf_tmp
 					mem64[a0 + wg.WaterGunParams.qflags_out] = t1
-					invoke wg.encode_quantum
-				elseif t0 == TIER_VICE_GRIP then
-					addr_stack @a0, frame.sub_p
-					t1 = mem64[stack + frame.enc_src]
-					mem64[a0 + vg.ViceGripParams.src] = t1
-					mem64[a0 + vg.ViceGripParams.src_len] = q_raw_len
-					t1 = mem64[stack + frame.dst]
-					a1 = mem64[stack + frame.pay_off]
-					t1 += a1
-					mem64[a0 + vg.ViceGripParams.dst] = t1
-					t1 = mem64[stack + frame.pay_cap]
-					mem64[a0 + vg.ViceGripParams.dst_cap] = t1
-					t1 = mem64[stack + frame.tier_scr]
-					mem64[a0 + vg.ViceGripParams.scratch] = t1
-					t1 = mem64[stack + frame.tier_scr_len]
-					mem64[a0 + vg.ViceGripParams.scratch_len] = t1
-					t1 = mem64[stack + frame.enc_hb]
-					mem64[a0 + vg.ViceGripParams.hist_base] = t1
-					t1 = mem64[stack + frame.enc_hp]
-					mem64[a0 + vg.ViceGripParams.hist_pos] = t1
-					t1 = mem64[stack + frame.fmode]
-					if t1 == FACADE_NONE then
-						addr_stack @t1, frame.rep3
+					if t0 == TIER_CRAB_HAMMER then
+						t1 = mem32[p + CorphishEncParams.facade_mode]
+						if t1 == FACADE_NONE then
+							addr_stack @t1, frame.rep7
+						else
+							t1 = 0
+						end
+						mem64[a0 + chm.CrabHammerParams.rep_ptr] = t1
+						invoke chm.encode_quantum
 					else
-						t1 = 0
+						t1 = mem32[p + CorphishEncParams.facade_mode]
+						if t1 == FACADE_NONE then
+							addr_stack @t1, frame.rep3
+						else
+							t1 = 0
+						end
+						mem64[a0 + wg.WaterGunParams.rep_ptr] = t1
+						if t0 == TIER_WATER_GUN then
+							invoke wg.encode_quantum
+						else
+							invoke vg.encode_quantum
+						end
 					end
-					mem64[a0 + vg.ViceGripParams.rep_ptr] = t1
-					t1 = mem64[stack + frame.effort]
-					mem32[a0 + vg.ViceGripParams.effort] = t1
-					t1 = 0
-					mem32[a0 + vg.ViceGripParams.qflags] = t1
-					addr_stack @t1, frame.qf_tmp
-					mem64[a0 + vg.ViceGripParams.qflags_out] = t1
-					invoke vg.encode_quantum
-				else
-					// TIER_CRAB_HAMMER
-					addr_stack @a0, frame.sub_p
-					t1 = mem64[stack + frame.enc_src]
-					mem64[a0 + chm.CrabHammerParams.src] = t1
-					mem64[a0 + chm.CrabHammerParams.src_len] = q_raw_len
-					t1 = mem64[stack + frame.dst]
-					a1 = mem64[stack + frame.pay_off]
-					t1 += a1
-					mem64[a0 + chm.CrabHammerParams.dst] = t1
-					t1 = mem64[stack + frame.pay_cap]
-					mem64[a0 + chm.CrabHammerParams.dst_cap] = t1
-					t1 = mem64[stack + frame.tier_scr]
-					mem64[a0 + chm.CrabHammerParams.scratch] = t1
-					t1 = mem64[stack + frame.tier_scr_len]
-					mem64[a0 + chm.CrabHammerParams.scratch_len] = t1
-					t1 = mem64[stack + frame.enc_hb]
-					mem64[a0 + chm.CrabHammerParams.hist_base] = t1
-					t1 = mem64[stack + frame.enc_hp]
-					mem64[a0 + chm.CrabHammerParams.hist_pos] = t1
-					t1 = mem64[stack + frame.fmode]
-					if t1 == FACADE_NONE then
-						addr_stack @t1, frame.rep7
-					else
-						t1 = 0
-					end
-					mem64[a0 + chm.CrabHammerParams.rep_ptr] = t1
-					t1 = mem64[stack + frame.effort]
-					mem32[a0 + chm.CrabHammerParams.effort] = t1
-					t1 = 0
-					mem32[a0 + chm.CrabHammerParams.qflags] = t1
-					addr_stack @t1, frame.qf_tmp
-					mem64[a0 + chm.CrabHammerParams.qflags_out] = t1
-					invoke chm.encode_quantum
 				end
 
 				// Check if compressed payload strictly beats raw
 				if r1 ~= 0 then
 					if r0 <u q_raw_len then
 						mem32[stack + frame.qh + QuantumHeader.comp_len] = r0
-						t0 = mem64[stack + frame.tier]
+						t0 = mem32[p + CorphishEncParams.tier]
 						mem8[stack + frame.qh + QuantumHeader.tier_id] = t0
-						t1 = mem64[stack + frame.fmode]
+						t1 = mem32[p + CorphishEncParams.facade_mode]
 						mem8[stack + frame.qh + QuantumHeader.facade_id] = t1
 						t1 = mem32[stack + frame.qf_tmp]
 						t1 &= 15
@@ -1081,25 +984,20 @@ compress:
 						t1 = 0
 						mem8[stack + frame.qh + QuantumHeader._pad] = t1
 						// If facade != NONE, reset rep caches to stay in lockstep with decoder
-						t1 = mem64[stack + frame.fmode]
+						t1 = mem32[p + CorphishEncParams.facade_mode]
 						if t1 ~= FACADE_NONE then
-							t0 = 1
-							mem32[stack + frame.rep3] = t0
-							mem32[stack + frame.rep7] = t0
-							t0 = 4
-							mem32[stack + frame.rep3 + 4] = t0
-							mem32[stack + frame.rep7 + 4] = t0
-							t0 = 8
-							mem32[stack + frame.rep3 + 8] = t0
-							mem32[stack + frame.rep7 + 8] = t0
-							t0 = 12
-							mem32[stack + frame.rep7 + 12] = t0
-							t0 = 16
-							mem32[stack + frame.rep7 + 16] = t0
-							t0 = 24
-							mem32[stack + frame.rep7 + 20] = t0
+							addr_stack @a0, frame.rep3
+							addr_stack @a1, frame.rep7
+							movi @t0, 0x0000000400000001
+							mem64[a0] = t0
+							mem64[a1] = t0
+							movi @t0, 0x0000000C00000008
+							mem32[a0 + 8] = t0
+							mem64[a1 + 8] = t0
+							movi @t0, 0x0000001800000010
+							mem64[a1 + 16] = t0
 							t0 = 32
-							mem32[stack + frame.rep7 + 24] = t0
+							mem32[a1 + 24] = t0
 						end
 						goto .c_write_qhdr
 					end
@@ -1112,14 +1010,14 @@ compress:
 				mem32[stack + frame.rep3 + 4] = t0
 				t0 = mem32[stack + frame.saved_rep3 + 8]
 				mem32[stack + frame.rep3 + 8] = t0
+				addr_stack @t0, frame.saved_rep7
+				addr_stack @a2, frame.rep7
 				a0 = 0
 				while a0 <u 7 do
 					a1 := a0
 					a1 <<= 2
-					addr_stack @t0, frame.saved_rep7
 					t1 = mem32[t0 + a1]
-					addr_stack @t0, frame.rep7
-					mem32[t0 + a1] = t1
+					mem32[a2 + a1] = t1
 					a0 += 1
 				end
 
@@ -1128,7 +1026,7 @@ compress:
 				if q_raw_len >u t0 then
 					goto .c_fail
 				end
-				a0 = mem64[stack + frame.dst]
+				a0 = mem64[p + CorphishEncParams.dst]
 				t0 = mem64[stack + frame.pay_off]
 				a0 += t0
 				a1 = mem64[stack + frame.q_src]
@@ -1150,7 +1048,7 @@ compress:
 				end
 				t0 = mem64[stack + frame.q_src]
 				t1 = mem8[t0]
-				t0 = mem64[stack + frame.dst]
+				t0 = mem64[p + CorphishEncParams.dst]
 				a0 = mem64[stack + frame.pay_off]
 				mem8[t0 + a0] = t1
 				t0 = TIER_RLE
@@ -1163,9 +1061,8 @@ compress:
 				mem32[stack + frame.qh + QuantumHeader.comp_len] = t0
 
 				.c_write_qhdr:
-				a0 = mem64[stack + frame.dst]
-				t0 = mem64[stack + frame.hdr_off]
-				a0 += t0
+				a0 = mem64[p + CorphishEncParams.dst]
+				a0 += out_pos
 				a1 = QUANTUM_HEADER_SIZE
 				addr_stack @a2, frame.qh
 				invoke fmt.write_quantum_header
@@ -1174,23 +1071,22 @@ compress:
 				end
 
 				// Optional per-quantum CRC32C over qheader[0..6] || payload[0..comp_len]
-				t0 = mem64[stack + frame.flg]
+				t0 = mem32[p + CorphishEncParams.flags]
 				t0 &= FLAG_QUANTUM_CRC
 				if t0 ~= 0 then
 					a0 = 0
-					a1 = mem64[stack + frame.dst]
-					t1 = mem64[stack + frame.hdr_off]
-					a1 += t1
+					a1 = mem64[p + CorphishEncParams.dst]
+					a1 += out_pos
 					a2 = QUANTUM_HEADER_SIZE
 					invoke crc32c.update
 					a0 := r0
-					a1 = mem64[stack + frame.dst]
+					a1 = mem64[p + CorphishEncParams.dst]
 					t1 = mem64[stack + frame.pay_off]
 					a1 += t1
 					a2 = mem32[stack + frame.qh + QuantumHeader.comp_len]
 					invoke crc32c.update
-					t0 = mem64[stack + frame.dst]
-					t1 = mem64[stack + frame.hdr_off]
+					t0 = mem64[p + CorphishEncParams.dst]
+					t1 := out_pos
 					t1 += QUANTUM_HEADER_SIZE
 					mem32[t0 + t1] = r0
 				end
@@ -1203,25 +1099,25 @@ compress:
 			end
 
 			// Optional 4-byte XXH3-64 low-32 frame checksum
-			t0 = mem64[stack + frame.flg]
+			t0 = mem32[p + CorphishEncParams.flags]
 			t0 &= FLAG_FRAME_CHECKSUM
 			if t0 ~= 0 then
 				t1 := out_pos
 				t1 += FRAME_CHECKSUM_SIZE
-				a0 = mem64[stack + frame.dcap]
+				a0 = mem64[p + CorphishEncParams.dst_cap]
 				if t1 >u a0 then
 					goto .c_fail
 				end
-				a0 = mem64[stack + frame.src]
-				a1 = mem64[stack + frame.slen]
+				a0 = mem64[p + CorphishEncParams.src]
+				a1 = mem64[p + CorphishEncParams.src_len]
 				invoke xxh.xxh3_64
-				t0 = mem64[stack + frame.dst]
+				t0 = mem64[p + CorphishEncParams.dst]
 				mem32[t0 + out_pos] = r0
 				out_pos += FRAME_CHECKSUM_SIZE
 			end
 
 			// Optional SEEK table footer (walk quanta headers directly in dst — zero extra scratch!)
-			t0 = mem64[stack + frame.flg]
+			t0 = mem32[p + CorphishEncParams.flags]
 			t0 &= FLAG_SEEK_TABLE
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.nq]
@@ -1229,14 +1125,14 @@ compress:
 				t1 <<= 2
 				t1 += SEEK_TRAILER_SIZE
 				t1 += out_pos
-				a0 = mem64[stack + frame.dcap]
+				a0 = mem64[p + CorphishEncParams.dst_cap]
 				if t1 >u a0 then
 					goto .c_fail
 				end
 
 				// Fixed per-quantum header+crc size
 				q_raw_len = QUANTUM_HEADER_SIZE
-				t0 = mem64[stack + frame.flg]
+				t0 = mem32[p + CorphishEncParams.flags]
 				t0 &= FLAG_QUANTUM_CRC
 				if t0 ~= 0 then
 					q_raw_len += QUANTUM_CRC_SIZE
@@ -1246,7 +1142,7 @@ compress:
 				in_pos = FRAME_HEADER_SIZE
 				a0 = 0
 				a1 = mem64[stack + frame.nq]
-				a2 = mem64[stack + frame.dst]
+				a2 = mem64[p + CorphishEncParams.dst]
 				while a0 <u a1 do
 					t0 := in_pos
 					t0 += 2

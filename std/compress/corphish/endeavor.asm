@@ -120,14 +120,6 @@ contract _probe_facade
 	stack_net 0
 end
 
-contract _rd_score
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 0
-	stack_net 0
-end
-
 // ============================================================================
 // Code Region
 // ============================================================================
@@ -473,22 +465,6 @@ _probe_facade:
 		ret
 	end
 
-// Computes Lagrangian R-D score: comp_bytes + ((lambda * weight * src_len) >> 10).
-_rd_score:
-	do
-		let comp_len @ abi.arg0, src_len @ abi.arg1, lam @ abi.arg2, wt @ abi.arg3
-		let res @ abi.ret0
-		let t0 @ abi.t0
-
-		t0 := lam
-		t0 *= wt
-		t0 *= src_len
-		t0 >>= 10
-		res := comp_len
-		res += t0
-		ret
-	end
-
 // Adaptive per-quantum encoder. Returns (comp_len, true) or (0, false).
 encode_quantum:
 	do
@@ -503,18 +479,13 @@ encode_quantum:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, dst: u64, dcap: u64, fac_buf: u64, cand_buf: u64, tier_scr: u64, tier_scr_len: u64, best_tier: u64, best_fac: u64, best_qf: u64, best_len: u64, num_facs: u64, cand_facs: u32[4], effort: u64, lam: u64, cand_src: u64, cand_hb: u64, cand_hp: u64, cand_base_qf: u64, fac_wt: u64, init_rep3: u32[3], init_rep7: u32[7], trial_rep3: u32[3], trial_rep7: u32[7], win_rep3: u32[3], win_rep7: u32[7], qf_tmp: u32, _pad0: u32, sub_params: u8[104]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fac_buf: u64, cand_buf: u64, best_tier: u64, best_fac: u64, best_qf: u64, best_len: u64, num_facs: u64, cand_facs: u32[4], effort: u64, init_rep3: u32[4], trial_rep3: u32[4], win_rep3: u32[4], init_rep7: u32[7], trial_rep7: u32[7], win_rep7: u32[7], qf_tmp: u32, _pad0: u32, fac_params: u8[32], sub_params: u8[104]), align 16
 			p := a0
 			slen = mem64[p + EndeavorParams.src_len]
 			t0 = mem64[p + EndeavorParams.out_qh]
 			if t0 == 0 then
 				goto .eq_fail
 			end
-
-			t0 = mem64[p + EndeavorParams.dst]
-			mem64[stack + frame.dst] = t0
-			t1 = mem64[p + EndeavorParams.dst_cap]
-			mem64[stack + frame.dcap] = t1
 
 			// Empty quantum -> RAW 0 bytes
 			if slen == 0 then
@@ -535,8 +506,7 @@ encode_quantum:
 			if t0 == 0 then
 				goto .eq_fail
 			end
-			mem64[stack + frame.src] = t0
-			t1 = mem64[stack + frame.dst]
+			t1 = mem64[p + EndeavorParams.dst]
 			if t1 == 0 then
 				goto .eq_fail
 			end
@@ -562,17 +532,17 @@ encode_quantum:
 			end
 
 			// Step 1: O(n) constant-byte check -> TIER_RLE (1 byte)
-			a0 = mem64[stack + frame.src]
+			a0 = mem64[p + EndeavorParams.src]
 			a1 := slen
 			invoke _is_constant
 			if r0 ~= 0 then
-				t0 = mem64[stack + frame.dcap]
+				t0 = mem64[p + EndeavorParams.dst_cap]
 				if t0 <u 1 then
 					goto .eq_fail
 				end
-				t0 = mem64[stack + frame.src]
+				t0 = mem64[p + EndeavorParams.src]
 				t1 = mem8[t0]
-				t0 = mem64[stack + frame.dst]
+				t0 = mem64[p + EndeavorParams.dst]
 				mem8[t0] = t1
 				t1 = mem64[p + EndeavorParams.out_qh]
 				t0 = fmt.TIER_RLE
@@ -588,26 +558,7 @@ encode_quantum:
 				goto .eq_done
 			end
 
-			// Partition scratch: fac_buf | cand_buf | tier_scr
-			t0 = mem64[p + EndeavorParams.scratch]
-			mem64[stack + frame.fac_buf] = t0
-			t1 := slen
-			t1 += 15
-			t1 &= -16
-			t0 += t1
-			mem64[stack + frame.cand_buf] = t0
-			t1 := slen
-			t1 += 128
-			t1 &= -16
-			t0 += t1
-			mem64[stack + frame.tier_scr] = t0
-			t1 = mem64[p + EndeavorParams.scratch]
-			a0 = mem64[p + EndeavorParams.scratch_len]
-			t1 += a0
-			t1 -= t0
-			mem64[stack + frame.tier_scr_len] = t1
-
-			// Effort (default 5 if 0, clamp 1..9) & lambda
+			// Effort (default 5 if 0, clamp 1..9)
 			t0 = mem32[p + EndeavorParams.effort]
 			if t0 == 0 then
 				t0 = 5
@@ -615,8 +566,37 @@ encode_quantum:
 				t0 = 9
 			end
 			mem64[stack + frame.effort] = t0
-			t0 = mem32[p + EndeavorParams.lambda]
-			mem64[stack + frame.lam] = t0
+
+			// Partition scratch: fac_buf | cand_buf | tier_scr and pre-fill invariant sub_params fields once
+			addr_stack @a0, frame.sub_params
+			mem64[a0 + aj.AquaJetParams.src_len] = slen
+			t1 := slen
+			t1 += 64
+			mem64[a0 + aj.AquaJetParams.dst_cap] = t1
+			mem32[a0 + wg.WaterGunParams.effort] = t0
+			t1 = 0
+			mem32[a0 + wg.WaterGunParams._pad] = t1
+			addr_stack @t1, frame.qf_tmp
+			mem64[a0 + wg.WaterGunParams.qflags_out] = t1
+
+			t0 = mem64[p + EndeavorParams.scratch]
+			mem64[stack + frame.fac_buf] = t0
+			t1 := slen
+			t1 += 15
+			t1 &= -16
+			t0 += t1
+			mem64[stack + frame.cand_buf] = t0
+			mem64[a0 + aj.AquaJetParams.dst] = t0
+			t1 := slen
+			t1 += 128
+			t1 &= -16
+			t0 += t1
+			mem64[a0 + aj.AquaJetParams.scratch] = t0
+			t1 = mem64[p + EndeavorParams.scratch]
+			a1 = mem64[p + EndeavorParams.scratch_len]
+			t1 += a1
+			t1 -= t0
+			mem64[a0 + aj.AquaJetParams.scratch_len] = t1
 
 			// Load initial rep3 and rep7
 			t0 = mem64[p + EndeavorParams.rep3_ptr]
@@ -638,12 +618,12 @@ encode_quantum:
 
 			t0 = mem64[p + EndeavorParams.rep7_ptr]
 			if t0 ~= 0 then
+				addr_stack @a2, frame.init_rep7
 				a0 = 0
 				while a0 <u 7 do
 					a1 := a0
 					a1 <<= 2
 					t1 = mem32[t0 + a1]
-					addr_stack @a2, frame.init_rep7
 					mem32[a2 + a1] = t1
 					a0 += 1
 				end
@@ -675,7 +655,7 @@ encode_quantum:
 				mem32[stack + frame.cand_facs] = t0
 				t1 = 1
 				mem64[stack + frame.num_facs] = t1
-				a0 = mem64[stack + frame.src]
+				a0 = mem64[p + EndeavorParams.src]
 				a1 := slen
 				invoke _probe_facade
 				if r0 ~= 0 then
@@ -711,19 +691,17 @@ encode_quantum:
 				cur_fac = mem32[t1 + t0]
 
 				if cur_fac == fmt.FACADE_NONE then
-					t0 = mem64[stack + frame.src]
-					mem64[stack + frame.cand_src] = t0
+					addr_stack @a0, frame.sub_params
+					t0 = mem64[p + EndeavorParams.src]
+					mem64[a0 + aj.AquaJetParams.src] = t0
 					t0 = mem64[p + EndeavorParams.hist_base]
-					mem64[stack + frame.cand_hb] = t0
+					mem64[a0 + aj.AquaJetParams.hist_base] = t0
 					t0 = mem64[p + EndeavorParams.hist_pos]
-					mem64[stack + frame.cand_hp] = t0
-					t0 = 0
-					mem64[stack + frame.cand_base_qf] = t0
-					mem64[stack + frame.fac_wt] = t0
+					mem64[a0 + aj.AquaJetParams.hist_pos] = t0
 				else
 					// Transform src -> fac_buf; force RESET_HISTORY per spec §1
-					addr_stack @a0, frame.sub_params
-					t0 = mem64[stack + frame.src]
+					addr_stack @a0, frame.fac_params
+					t0 = mem64[p + EndeavorParams.src]
 					mem64[a0 + fac.FacadeParams.src] = t0
 					mem64[a0 + fac.FacadeParams.len] = slen
 					t0 = mem64[stack + frame.fac_buf]
@@ -736,42 +714,21 @@ encode_quantum:
 						fac_idx += 1
 						continue
 					end
+					addr_stack @a0, frame.sub_params
 					t0 = mem64[stack + frame.fac_buf]
-					mem64[stack + frame.cand_src] = t0
-					mem64[stack + frame.cand_hb] = t0
+					mem64[a0 + aj.AquaJetParams.src] = t0
+					mem64[a0 + aj.AquaJetParams.hist_base] = t0
 					t0 = 0
-					mem64[stack + frame.cand_hp] = t0
-					t0 = fmt.QFLAG_RESET_HISTORY
-					mem64[stack + frame.cand_base_qf] = t0
-					t0 = 1
-					mem64[stack + frame.fac_wt] = t0
+					mem64[a0 + aj.AquaJetParams.hist_pos] = t0
 				end
 
 				// --- Candidate A: AquaJet (Tier 2) ---
-				t0 = mem32[stack + frame.init_rep3]
-				mem32[stack + frame.trial_rep3] = t0
-				t0 = mem32[stack + frame.init_rep3 + 4]
-				mem32[stack + frame.trial_rep3 + 4] = t0
+				t0 = mem64[stack + frame.init_rep3]
+				mem64[stack + frame.trial_rep3] = t0
 				t0 = mem32[stack + frame.init_rep3 + 8]
 				mem32[stack + frame.trial_rep3 + 8] = t0
 
 				addr_stack @a0, frame.sub_params
-				t0 = mem64[stack + frame.cand_src]
-				mem64[a0 + aj.AquaJetParams.src] = t0
-				mem64[a0 + aj.AquaJetParams.src_len] = slen
-				t0 = mem64[stack + frame.cand_buf]
-				mem64[a0 + aj.AquaJetParams.dst] = t0
-				t0 := slen
-				t0 += 64
-				mem64[a0 + aj.AquaJetParams.dst_cap] = t0
-				t0 = mem64[stack + frame.tier_scr]
-				mem64[a0 + aj.AquaJetParams.scratch] = t0
-				t0 = mem64[stack + frame.tier_scr_len]
-				mem64[a0 + aj.AquaJetParams.scratch_len] = t0
-				t0 = mem64[stack + frame.cand_hb]
-				mem64[a0 + aj.AquaJetParams.hist_base] = t0
-				t0 = mem64[stack + frame.cand_hp]
-				mem64[a0 + aj.AquaJetParams.hist_pos] = t0
 				if cur_fac == fmt.FACADE_NONE then
 					addr_stack @t0, frame.trial_rep3
 				else
@@ -781,32 +738,36 @@ encode_quantum:
 				invoke aj.encode_quantum
 				if r1 ~= 0 then
 					if r0 <u slen then
-						t0 = mem64[stack + frame.dcap]
+						t0 = mem64[p + EndeavorParams.dst_cap]
 						if r0 <=u t0 then
-							mem64[stack + frame.sub_params] = r0
+							// Inline R-D score: comp_len + ((lambda * weight * slen) >> 10)
 							a0 := r0
-							a1 := slen
-							a2 = mem64[stack + frame.lam]
-							a3 = mem64[stack + frame.fac_wt]
-							a3 += WEIGHT_AQUA_JET
-							invoke _rd_score
-							if r0 <u best_score then
-								best_score := r0
-								t0 = mem64[stack + frame.sub_params]
-								mem64[stack + frame.best_len] = t0
+							t0 = WEIGHT_AQUA_JET
+							if cur_fac ~= fmt.FACADE_NONE then
+								t0 += 1
+							end
+							t1 = mem32[p + EndeavorParams.lambda]
+							t0 *= t1
+							t0 *= slen
+							t0 >>= 10
+							t0 += a0
+							if t0 <u best_score then
+								best_score := t0
+								mem64[stack + frame.best_len] = a0
 								t1 = fmt.TIER_AQUA_JET
 								mem64[stack + frame.best_tier] = t1
 								mem64[stack + frame.best_fac] = cur_fac
-								t1 = mem64[stack + frame.cand_base_qf]
+								t1 = 0
+								if cur_fac ~= fmt.FACADE_NONE then
+									t1 = fmt.QFLAG_RESET_HISTORY
+								end
 								mem64[stack + frame.best_qf] = t1
-								a0 = mem64[stack + frame.dst]
+								a2 := a0
+								a0 = mem64[p + EndeavorParams.dst]
 								a1 = mem64[stack + frame.cand_buf]
-								a2 := t0
 								invoke _copy_bytes
-								t0 = mem32[stack + frame.trial_rep3]
-								mem32[stack + frame.win_rep3] = t0
-								t0 = mem32[stack + frame.trial_rep3 + 4]
-								mem32[stack + frame.win_rep3 + 4] = t0
+								t0 = mem64[stack + frame.trial_rep3]
+								mem64[stack + frame.win_rep3] = t0
 								t0 = mem32[stack + frame.trial_rep3 + 8]
 								mem32[stack + frame.win_rep3 + 8] = t0
 							end
@@ -815,73 +776,47 @@ encode_quantum:
 				end
 
 				// --- Candidate B: WaterGun (Tier 3) ---
-				t0 = mem32[stack + frame.init_rep3]
-				mem32[stack + frame.trial_rep3] = t0
-				t0 = mem32[stack + frame.init_rep3 + 4]
-				mem32[stack + frame.trial_rep3 + 4] = t0
+				t0 = mem64[stack + frame.init_rep3]
+				mem64[stack + frame.trial_rep3] = t0
 				t0 = mem32[stack + frame.init_rep3 + 8]
 				mem32[stack + frame.trial_rep3 + 8] = t0
 				t0 = 0
 				mem32[stack + frame.qf_tmp] = t0
 
 				addr_stack @a0, frame.sub_params
-				t0 = mem64[stack + frame.cand_src]
-				mem64[a0 + wg.WaterGunParams.src] = t0
-				mem64[a0 + wg.WaterGunParams.src_len] = slen
-				t0 = mem64[stack + frame.cand_buf]
-				mem64[a0 + wg.WaterGunParams.dst] = t0
-				t0 := slen
-				t0 += 64
-				mem64[a0 + wg.WaterGunParams.dst_cap] = t0
-				t0 = mem64[stack + frame.tier_scr]
-				mem64[a0 + wg.WaterGunParams.scratch] = t0
-				t0 = mem64[stack + frame.tier_scr_len]
-				mem64[a0 + wg.WaterGunParams.scratch_len] = t0
-				t0 = mem64[stack + frame.cand_hb]
-				mem64[a0 + wg.WaterGunParams.hist_base] = t0
-				t0 = mem64[stack + frame.cand_hp]
-				mem64[a0 + wg.WaterGunParams.hist_pos] = t0
-				if cur_fac == fmt.FACADE_NONE then
-					addr_stack @t0, frame.trial_rep3
-				else
-					t0 = 0
-				end
-				mem64[a0 + wg.WaterGunParams.rep_ptr] = t0
-				t0 = mem64[stack + frame.effort]
-				mem32[a0 + wg.WaterGunParams.effort] = t0
-				t0 = 0
-				mem32[a0 + wg.WaterGunParams._pad] = t0
-				addr_stack @t0, frame.qf_tmp
-				mem64[a0 + wg.WaterGunParams.qflags_out] = t0
 				invoke wg.encode_quantum
 				if r1 ~= 0 then
 					if r0 <u slen then
-						t0 = mem64[stack + frame.dcap]
+						t0 = mem64[p + EndeavorParams.dst_cap]
 						if r0 <=u t0 then
-							mem64[stack + frame.sub_params] = r0
+							// Inline R-D score: comp_len + ((lambda * weight * slen) >> 10)
 							a0 := r0
-							a1 := slen
-							a2 = mem64[stack + frame.lam]
-							a3 = mem64[stack + frame.fac_wt]
-							a3 += WEIGHT_WATER_GUN
-							invoke _rd_score
-							if r0 <u best_score then
-								best_score := r0
-								t0 = mem64[stack + frame.sub_params]
-								mem64[stack + frame.best_len] = t0
+							t0 = WEIGHT_WATER_GUN
+							if cur_fac ~= fmt.FACADE_NONE then
+								t0 += 1
+							end
+							t1 = mem32[p + EndeavorParams.lambda]
+							t0 *= t1
+							t0 *= slen
+							t0 >>= 10
+							t0 += a0
+							if t0 <u best_score then
+								best_score := t0
+								mem64[stack + frame.best_len] = a0
 								t1 = fmt.TIER_WATER_GUN
 								mem64[stack + frame.best_tier] = t1
 								mem64[stack + frame.best_fac] = cur_fac
-								t1 = mem64[stack + frame.cand_base_qf]
+								t1 = 0
+								if cur_fac ~= fmt.FACADE_NONE then
+									t1 = fmt.QFLAG_RESET_HISTORY
+								end
 								mem64[stack + frame.best_qf] = t1
-								a0 = mem64[stack + frame.dst]
+								a2 := a0
+								a0 = mem64[p + EndeavorParams.dst]
 								a1 = mem64[stack + frame.cand_buf]
-								a2 := t0
 								invoke _copy_bytes
-								t0 = mem32[stack + frame.trial_rep3]
-								mem32[stack + frame.win_rep3] = t0
-								t0 = mem32[stack + frame.trial_rep3 + 4]
-								mem32[stack + frame.win_rep3 + 4] = t0
+								t0 = mem64[stack + frame.trial_rep3]
+								mem64[stack + frame.win_rep3] = t0
 								t0 = mem32[stack + frame.trial_rep3 + 8]
 								mem32[stack + frame.win_rep3 + 8] = t0
 							end
@@ -890,76 +825,48 @@ encode_quantum:
 				end
 
 				// --- Candidate C: ViceGrip (Tier 4) ---
-				t0 = mem32[stack + frame.init_rep3]
-				mem32[stack + frame.trial_rep3] = t0
-				t0 = mem32[stack + frame.init_rep3 + 4]
-				mem32[stack + frame.trial_rep3 + 4] = t0
+				t0 = mem64[stack + frame.init_rep3]
+				mem64[stack + frame.trial_rep3] = t0
 				t0 = mem32[stack + frame.init_rep3 + 8]
 				mem32[stack + frame.trial_rep3 + 8] = t0
 				t0 = 0
 				mem32[stack + frame.qf_tmp] = t0
 
 				addr_stack @a0, frame.sub_params
-				t0 = mem64[stack + frame.cand_src]
-				mem64[a0 + vg.ViceGripParams.src] = t0
-				mem64[a0 + vg.ViceGripParams.src_len] = slen
-				t0 = mem64[stack + frame.cand_buf]
-				mem64[a0 + vg.ViceGripParams.dst] = t0
-				t0 := slen
-				t0 += 64
-				mem64[a0 + vg.ViceGripParams.dst_cap] = t0
-				t0 = mem64[stack + frame.tier_scr]
-				mem64[a0 + vg.ViceGripParams.scratch] = t0
-				t0 = mem64[stack + frame.tier_scr_len]
-				mem64[a0 + vg.ViceGripParams.scratch_len] = t0
-				t0 = mem64[stack + frame.cand_hb]
-				mem64[a0 + vg.ViceGripParams.hist_base] = t0
-				t0 = mem64[stack + frame.cand_hp]
-				mem64[a0 + vg.ViceGripParams.hist_pos] = t0
-				if cur_fac == fmt.FACADE_NONE then
-					addr_stack @t0, frame.trial_rep3
-				else
-					t0 = 0
-				end
-				mem64[a0 + vg.ViceGripParams.rep_ptr] = t0
-				t0 = mem64[stack + frame.effort]
-				mem32[a0 + vg.ViceGripParams.effort] = t0
-				t0 = 0
-				mem32[a0 + vg.ViceGripParams.qflags] = t0
-				addr_stack @t0, frame.qf_tmp
-				mem64[a0 + vg.ViceGripParams.qflags_out] = t0
 				invoke vg.encode_quantum
 				if r1 ~= 0 then
 					if r0 <u slen then
-						t0 = mem64[stack + frame.dcap]
+						t0 = mem64[p + EndeavorParams.dst_cap]
 						if r0 <=u t0 then
-							mem64[stack + frame.sub_params] = r0
+							// Inline R-D score: comp_len + ((lambda * weight * slen) >> 10)
 							a0 := r0
-							a1 := slen
-							a2 = mem64[stack + frame.lam]
-							a3 = mem64[stack + frame.fac_wt]
-							a3 += WEIGHT_VICE_GRIP
-							invoke _rd_score
-							if r0 <u best_score then
-								best_score := r0
-								t0 = mem64[stack + frame.sub_params]
-								mem64[stack + frame.best_len] = t0
+							t0 = WEIGHT_VICE_GRIP
+							if cur_fac ~= fmt.FACADE_NONE then
+								t0 += 1
+							end
+							t1 = mem32[p + EndeavorParams.lambda]
+							t0 *= t1
+							t0 *= slen
+							t0 >>= 10
+							t0 += a0
+							if t0 <u best_score then
+								best_score := t0
+								mem64[stack + frame.best_len] = a0
 								t1 = fmt.TIER_VICE_GRIP
 								mem64[stack + frame.best_tier] = t1
 								mem64[stack + frame.best_fac] = cur_fac
 								t1 = mem32[stack + frame.qf_tmp]
 								t1 &= 1
-								a0 = mem64[stack + frame.cand_base_qf]
-								t1 |= a0
+								if cur_fac ~= fmt.FACADE_NONE then
+									t1 |= fmt.QFLAG_RESET_HISTORY
+								end
 								mem64[stack + frame.best_qf] = t1
-								a0 = mem64[stack + frame.dst]
+								a2 := a0
+								a0 = mem64[p + EndeavorParams.dst]
 								a1 = mem64[stack + frame.cand_buf]
-								a2 := t0
 								invoke _copy_bytes
-								t0 = mem32[stack + frame.trial_rep3]
-								mem32[stack + frame.win_rep3] = t0
-								t0 = mem32[stack + frame.trial_rep3 + 4]
-								mem32[stack + frame.win_rep3 + 4] = t0
+								t0 = mem64[stack + frame.trial_rep3]
+								mem64[stack + frame.win_rep3] = t0
 								t0 = mem32[stack + frame.trial_rep3 + 8]
 								mem32[stack + frame.win_rep3 + 8] = t0
 							end
@@ -970,13 +877,13 @@ encode_quantum:
 				// --- Candidate D: CrabHammer (Tier 5, when effort >= 5) ---
 				t0 = mem64[stack + frame.effort]
 				if t0 >=u 5 then
+					addr_stack @a2, frame.init_rep7
+					addr_stack @a3, frame.trial_rep7
 					a0 = 0
 					while a0 <u 7 do
 						a1 := a0
 						a1 <<= 2
-						addr_stack @a2, frame.init_rep7
 						t1 = mem32[a2 + a1]
-						addr_stack @a3, frame.trial_rep7
 						mem32[a3 + a1] = t1
 						a0 += 1
 					end
@@ -984,69 +891,51 @@ encode_quantum:
 					mem32[stack + frame.qf_tmp] = t0
 
 					addr_stack @a0, frame.sub_params
-					t0 = mem64[stack + frame.cand_src]
-					mem64[a0 + chm.CrabHammerParams.src] = t0
-					mem64[a0 + chm.CrabHammerParams.src_len] = slen
-					t0 = mem64[stack + frame.cand_buf]
-					mem64[a0 + chm.CrabHammerParams.dst] = t0
-					t0 := slen
-					t0 += 64
-					mem64[a0 + chm.CrabHammerParams.dst_cap] = t0
-					t0 = mem64[stack + frame.tier_scr]
-					mem64[a0 + chm.CrabHammerParams.scratch] = t0
-					t0 = mem64[stack + frame.tier_scr_len]
-					mem64[a0 + chm.CrabHammerParams.scratch_len] = t0
-					t0 = mem64[stack + frame.cand_hb]
-					mem64[a0 + chm.CrabHammerParams.hist_base] = t0
-					t0 = mem64[stack + frame.cand_hp]
-					mem64[a0 + chm.CrabHammerParams.hist_pos] = t0
 					if cur_fac == fmt.FACADE_NONE then
 						addr_stack @t0, frame.trial_rep7
 					else
 						t0 = 0
 					end
 					mem64[a0 + chm.CrabHammerParams.rep_ptr] = t0
-					t0 = mem64[stack + frame.effort]
-					mem32[a0 + chm.CrabHammerParams.effort] = t0
-					t0 = 0
-					mem32[a0 + chm.CrabHammerParams.qflags] = t0
-					addr_stack @t0, frame.qf_tmp
-					mem64[a0 + chm.CrabHammerParams.qflags_out] = t0
 					invoke chm.encode_quantum
 					if r1 ~= 0 then
 						if r0 <u slen then
-							t0 = mem64[stack + frame.dcap]
+							t0 = mem64[p + EndeavorParams.dst_cap]
 							if r0 <=u t0 then
-								mem64[stack + frame.sub_params] = r0
+								// Inline R-D score: comp_len + ((lambda * weight * slen) >> 10)
 								a0 := r0
-								a1 := slen
-								a2 = mem64[stack + frame.lam]
-								a3 = mem64[stack + frame.fac_wt]
-								a3 += WEIGHT_CRAB_HAMMER
-								invoke _rd_score
-								if r0 <u best_score then
-									best_score := r0
-									t0 = mem64[stack + frame.sub_params]
-									mem64[stack + frame.best_len] = t0
+								t0 = WEIGHT_CRAB_HAMMER
+								if cur_fac ~= fmt.FACADE_NONE then
+									t0 += 1
+								end
+								t1 = mem32[p + EndeavorParams.lambda]
+								t0 *= t1
+								t0 *= slen
+								t0 >>= 10
+								t0 += a0
+								if t0 <u best_score then
+									best_score := t0
+									mem64[stack + frame.best_len] = a0
 									t1 = fmt.TIER_CRAB_HAMMER
 									mem64[stack + frame.best_tier] = t1
 									mem64[stack + frame.best_fac] = cur_fac
 									t1 = mem32[stack + frame.qf_tmp]
 									t1 &= 15
-									a0 = mem64[stack + frame.cand_base_qf]
-									t1 |= a0
+									if cur_fac ~= fmt.FACADE_NONE then
+										t1 |= fmt.QFLAG_RESET_HISTORY
+									end
 									mem64[stack + frame.best_qf] = t1
-									a0 = mem64[stack + frame.dst]
+									a2 := a0
+									a0 = mem64[p + EndeavorParams.dst]
 									a1 = mem64[stack + frame.cand_buf]
-									a2 := t0
 									invoke _copy_bytes
+									addr_stack @a2, frame.trial_rep7
+									addr_stack @a3, frame.win_rep7
 									a0 = 0
 									while a0 <u 7 do
 										a1 := a0
 										a1 <<= 2
-										addr_stack @a2, frame.trial_rep7
 										t1 = mem32[a2 + a1]
-										addr_stack @a3, frame.win_rep7
 										mem32[a3 + a1] = t1
 										a0 += 1
 									end
@@ -1062,12 +951,12 @@ encode_quantum:
 			// Finalize winning tier
 			t0 = mem64[stack + frame.best_tier]
 			if t0 == fmt.TIER_RAW then
-				t1 = mem64[stack + frame.dcap]
+				t1 = mem64[p + EndeavorParams.dst_cap]
 				if slen >u t1 then
 					goto .eq_fail
 				end
-				a0 = mem64[stack + frame.dst]
-				a1 = mem64[stack + frame.src]
+				a0 = mem64[p + EndeavorParams.dst]
+				a1 = mem64[p + EndeavorParams.src]
 				a2 := slen
 				invoke _copy_bytes
 			else
@@ -1077,11 +966,11 @@ encode_quantum:
 					if t0 == fmt.TIER_CRAB_HAMMER then
 						t1 = mem64[p + EndeavorParams.rep7_ptr]
 						if t1 ~= 0 then
+							addr_stack @a2, frame.win_rep7
 							a0 = 0
 							while a0 <u 7 do
 								a1 := a0
 								a1 <<= 2
-								addr_stack @a2, frame.win_rep7
 								a3 = mem32[a2 + a1]
 								mem32[t1 + a1] = a3
 								a0 += 1

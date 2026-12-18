@@ -4,14 +4,16 @@
 // Portable 6-ABI (`sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`, `darwin_x64`, `win64_a64`).
 // Aliasing rule: dst may alias src for NONE/DELTA*/BCJ*; src != dst is required for SHUFFLE*/BCN*.
 // Regions:
-//   text       — GP scalar (--no-simd)
-//   text_avx2  — opt-in x86-64 AVX2 (requires=avx2; encode_avx2, decode_avx2)
-//   text_asimd — opt-in AArch64 ASIMD/NEON (requires=asimd; encode_asimd, decode_asimd)
+//   text          — GP scalar (--no-simd)
+//   text_avx2     — opt-in x86-64 AVX2 (requires=avx2; encode_avx2, decode_avx2)
+//   text_asimd    — opt-in AArch64 ASIMD/NEON (requires=asimd; encode_asimd, decode_asimd)
+//   text_dispatch — opt-in runtime SIMD auto-dispatch (encode_auto, decode_auto via std/simd/dispatch.asm)
 
 module_version 1, 0, 0
 
 import "std/compress/corphish/format.asm" as fmt
 import "std/enc/transforms.asm" as xform
+import "std/simd/dispatch.asm" as disp
 
 // ============================================================================
 // Structs (layout=c)
@@ -1858,3 +1860,100 @@ elseif_arch aarch64
 	end
 
 end
+
+// ============================================================================
+// Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
+// ============================================================================
+
+contract _cb_facade
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 352
+		stack_net 0
+	end
+
+	// hydro: function encode_auto(p: *const FacadeParams): bool
+	contract encode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	// hydro: function decode_auto(p: *const FacadeParams): bool
+	contract decode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	region text_dispatch, align=16
+
+	align 8
+	_encode_dispatch_tbl:
+		if_arch aarch64
+			qword encode_asimd
+		else
+			qword encode
+		end
+		if_arch x86_64
+			qword encode_avx2
+		else
+			qword 0
+		end
+		qword 0
+		qword 0
+
+		align 8
+	_decode_dispatch_tbl:
+		if_arch aarch64
+			qword decode_asimd
+		else
+			qword decode
+		end
+		if_arch x86_64
+			qword decode_avx2
+		else
+			qword 0
+		end
+		qword 0
+		qword 0
+
+		align 4
+	encode_auto:
+		do
+			let a0 @ abi.arg0, r0 @ abi.ret0
+			let params @ abi.s0, fn_ptr @ abi.t0
+			frame save abi.lr, abi.s0, align 16
+				params := a0
+				addr @a0, _encode_dispatch_tbl
+				invoke disp.select_host
+				fn_ptr := r0
+				a0 := params
+				invoke_ind @fn_ptr // advise:contract _cb_facade
+			end
+			ret
+		end
+
+	align 4
+	decode_auto:
+		do
+			let a0 @ abi.arg0, r0 @ abi.ret0
+			let params @ abi.s0, fn_ptr @ abi.t0
+			frame save abi.lr, abi.s0, align 16
+				params := a0
+				addr @a0, _decode_dispatch_tbl
+				invoke disp.select_host
+				fn_ptr := r0
+				a0 := params
+				invoke_ind @fn_ptr // advise:contract _cb_facade
+			end
+			ret
+		end
+
+	end

@@ -916,7 +916,7 @@ encode_quantum:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u64[15], pctx: u64[11], mdesc: u64[3], enc_desc: u64[4], dst: u64, dlim: u64, rptr: u64, ml0: u64, off0: u64, oc0: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u64[15], pctx: u64[11], mdesc: u64[3], enc_desc: u64[4], dst: u64, dlim: u64, rptr: u64), align 16
 			slen = mem64[a0 + WaterGunParams.src_len]
 			t0 = mem64[a0 + WaterGunParams.qflags_out]
 			if t0 ~= 0 then
@@ -1115,9 +1115,12 @@ encode_quantum:
 
 			// ================================================================
 			// LZ Parse: Hash Table + 3-Rep LRU + 1-Step Lazy Match
+			// Reuse abi.s4 (op) as pctx pointer during LZ parse (op starts at 0 after loop).
+			// Store (oc, moff, mlen) directly into frame.mdesc (+0, +8, +16) to avoid redundant spills.
 			// ================================================================
 			ip = 0
 			anchor = 0
+			addr_stack @op, frame.pctx
 
 			while ip <u slen do
 				a0 := slen
@@ -1126,33 +1129,33 @@ encode_quantum:
 					break
 				end
 
-				addr_stack @a0, frame.pctx
+				a0 := op
 				a1 := ip
 				invoke _wg_probe_match
 
-				t0 = mem64[stack + frame.pctx + _WgProbeCtx.out_mlen]
+				t0 = mem64[op + _WgProbeCtx.out_mlen]
 				if t0 <u WG_MIN_MATCH then
 					ip += 1
 				else
-					mem64[stack + frame.ml0] = t0
-					t1 = mem64[stack + frame.pctx + _WgProbeCtx.out_moff]
-					mem64[stack + frame.off0] = t1
-					t1 = mem64[stack + frame.pctx + _WgProbeCtx.out_oc]
-					mem64[stack + frame.oc0] = t1
+					mem64[stack + frame.mdesc + 16] = t0
+					t1 = mem64[op + _WgProbeCtx.out_moff]
+					mem64[stack + frame.mdesc + 8] = t1
+					t1 = mem64[op + _WgProbeCtx.out_oc]
+					mem64[stack + frame.mdesc] = t1
 
 					// 1-step lazy match check at ip + 1 when ml0 < 32
 					if t0 <u 32 then
 						a0 := slen
 						a0 -= ip
 						if a0 >=u 5 then
-							addr_stack @a0, frame.pctx
+							a0 := op
 							a1 := ip
 							a1 += 1
 							invoke _wg_probe_match
-							t0 = mem64[stack + frame.pctx + _WgProbeCtx.out_mlen]
-							t1 = mem64[stack + frame.ml0]
-							a2 = mem64[stack + frame.pctx + _WgProbeCtx.out_oc]
-							a3 = mem64[stack + frame.oc0]
+							t0 = mem64[op + _WgProbeCtx.out_mlen]
+							t1 = mem64[stack + frame.mdesc + 16]
+							a2 = mem64[op + _WgProbeCtx.out_oc]
+							a3 = mem64[stack + frame.mdesc]
 							a0 = 0
 							a1 := t1
 							a1 += 1
@@ -1167,22 +1170,15 @@ encode_quantum:
 							end
 							if a0 == 1 then
 								ip += 1
-								mem64[stack + frame.ml0] = t0
-								t1 = mem64[stack + frame.pctx + _WgProbeCtx.out_moff]
-								mem64[stack + frame.off0] = t1
-								mem64[stack + frame.oc0] = a2
+								mem64[stack + frame.mdesc + 16] = t0
+								t1 = mem64[op + _WgProbeCtx.out_moff]
+								mem64[stack + frame.mdesc + 8] = t1
+								mem64[stack + frame.mdesc] = a2
 							end
 						end
 					end
 
-					// Emit token for (anchor..ip, oc0, off0, ml0)
-					t0 = mem64[stack + frame.oc0]
-					mem64[stack + frame.mdesc] = t0
-					t0 = mem64[stack + frame.off0]
-					mem64[stack + frame.mdesc + 8] = t0
-					t0 = mem64[stack + frame.ml0]
-					mem64[stack + frame.mdesc + 16] = t0
-
+					// Emit token for (anchor..ip, mdesc={oc, off, ml})
 					addr_stack @a0, frame.st
 					a1 := src
 					a1 += anchor
@@ -1192,36 +1188,36 @@ encode_quantum:
 					invoke _wg_emit_token
 
 					// Rotate repeat offsets
-					t0 = mem64[stack + frame.oc0]
+					t0 = mem64[stack + frame.mdesc]
 					if t0 == 1 then
-						a0 = mem64[stack + frame.pctx + _WgProbeCtx.rep0]
-						a1 = mem64[stack + frame.pctx + _WgProbeCtx.rep1]
-						mem64[stack + frame.pctx + _WgProbeCtx.rep0] = a1
-						mem64[stack + frame.pctx + _WgProbeCtx.rep1] = a0
+						a0 = mem64[op + _WgProbeCtx.rep0]
+						a1 = mem64[op + _WgProbeCtx.rep1]
+						mem64[op + _WgProbeCtx.rep0] = a1
+						mem64[op + _WgProbeCtx.rep1] = a0
 					elseif t0 == 2 then
-						a0 = mem64[stack + frame.pctx + _WgProbeCtx.rep0]
-						a1 = mem64[stack + frame.pctx + _WgProbeCtx.rep1]
-						a2 = mem64[stack + frame.pctx + _WgProbeCtx.rep2]
-						mem64[stack + frame.pctx + _WgProbeCtx.rep0] = a2
-						mem64[stack + frame.pctx + _WgProbeCtx.rep1] = a0
-						mem64[stack + frame.pctx + _WgProbeCtx.rep2] = a1
+						a0 = mem64[op + _WgProbeCtx.rep0]
+						a1 = mem64[op + _WgProbeCtx.rep1]
+						a2 = mem64[op + _WgProbeCtx.rep2]
+						mem64[op + _WgProbeCtx.rep0] = a2
+						mem64[op + _WgProbeCtx.rep1] = a0
+						mem64[op + _WgProbeCtx.rep2] = a1
 					elseif t0 == 3 then
-						a0 = mem64[stack + frame.pctx + _WgProbeCtx.rep0]
-						a1 = mem64[stack + frame.pctx + _WgProbeCtx.rep1]
-						a2 = mem64[stack + frame.off0]
-						mem64[stack + frame.pctx + _WgProbeCtx.rep0] = a2
-						mem64[stack + frame.pctx + _WgProbeCtx.rep1] = a0
-						mem64[stack + frame.pctx + _WgProbeCtx.rep2] = a1
+						a0 = mem64[op + _WgProbeCtx.rep0]
+						a1 = mem64[op + _WgProbeCtx.rep1]
+						a2 = mem64[stack + frame.mdesc + 8]
+						mem64[op + _WgProbeCtx.rep0] = a2
+						mem64[op + _WgProbeCtx.rep1] = a0
+						mem64[op + _WgProbeCtx.rep2] = a1
 					end
 
 					// Advance ip by ml0 and insert skipped interior positions (ip+1, ip+2)
-					t0 = mem64[stack + frame.ml0]
+					t0 = mem64[stack + frame.mdesc + 16]
 					a3 := ip
 					ip += t0
 					anchor := ip
 
-					a2 = mem64[stack + frame.pctx + _WgProbeCtx.ht]
-					a1 = mem64[stack + frame.pctx + _WgProbeCtx.hpos]
+					a2 = mem64[op + _WgProbeCtx.ht]
+					a1 = mem64[op + _WgProbeCtx.hpos]
 					a3 += 1
 					if a3 <u ip then
 						a0 := slen
