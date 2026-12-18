@@ -908,11 +908,13 @@ function _parse_exe1(img: *BinaryImage): bool
 	return true
 end
 
-// Lookup DFGR RANGES (kind 5, 56B: +0=va u64, +16=size u32, +52=stmt_kind u8) at `va`.
+// Lookup DFGR RANGES (kind 5, 56B: +0=va u64, +16=size u32, +20=section_id u32, +52=stmt_kind u8) at `(va, sec_filter)`.
+// Pass `sec_filter == 0xffffffffffffffff` to match any section (flat binaries); otherwise requires exact `section_id`.
 // Returns stmt_kind (1=INSN, 2=DATA, 3=FILL, 4=ALIGN_PAD, 5=PADTO_PAD, 6=ELF_META) or 0 if uncovered.
-function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted: bool, va: u64): u8
+function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted: bool, va: u64, sec_filter: u64): u8
 	if rng_cnt == 0 then return 0 end
-	if sorted then
+	local check_sec: bool = sec_filter ~= 0xffffffffffffffff
+	if sorted and not check_sec then
 		local lo: u64 = 0
 		local hi: u64 = rng_cnt
 		while lo < hi do
@@ -933,10 +935,12 @@ function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted:
 	local ri: u64 = 0
 	while ri < rng_cnt do
 		local ro: u64 = rng_off + ri * 56
-		local rva: u64 = wb.rd_u64(sraw, ro)
-		local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
-		if va >= rva and (va - rva) < rsz then
-			return sraw[ro + 52]
+		if not check_sec or (wb.rd_u32(sraw, ro + 20) as u64) == sec_filter then
+			local rva: u64 = wb.rd_u64(sraw, ro)
+			local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+			if va >= rva and (va - rva) < rsz then
+				return sraw[ro + 52]
+			end
 		end
 		ri = ri + 1
 	end
@@ -1025,9 +1029,20 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 		ti = ti + 1
 	end
 
+	// Validate DFGR STRINGS NUL-termination invariant (prevents unbounded cstr scan on malformed sidecars)
+	if str_off > 0 then
+		if str_sz == 0 or sraw[str_off] ~= 0 or sraw[str_off + str_sz - 1] ~= 0 then
+			return false
+		end
+	end
+
+	// out_fmt (+0x13): 0 = flat/raw binary, non-zero = relocatable object (section-relative RANGES/SYMBOLS)
+	local out_fmt: u8 = sraw[19]
+	local check_sec: bool = out_fmt ~= 0
+
 	// Check once whether RANGES are non-overlapping & strictly ascending in VA for O(log N) lookup
-	local rng_sorted: bool = true
-	if rng_cnt > 1 then
+	local rng_sorted: bool = not check_sec
+	if rng_sorted and rng_cnt > 1 then
 		local prev_va: u64 = wb.rd_u64(sraw, rng_off)
 		local prev_sz: u64 = wb.rd_u32(sraw, rng_off + 16) as u64
 		if prev_sz == 0 or prev_sz > 0xffffffffffffffff - prev_va then
@@ -1059,6 +1074,7 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 			local name_id: u64 = wb.rd_u32(sraw, so + 16) as u64
 			if sym_va ~= 0 and name_id < str_sz then
 				local reg_id: u64 = wb.rd_u32(sraw, so + 28) as u64
+				local sec_id: u64 = wb.rd_u32(sraw, so + 32) as u64
 				local raw_kind: u8 = sraw[so + 44]              // 0x2C: Sapphire SymKind
 				local raw_flags: u8 = sraw[so + 45]             // 0x2D: obj_meta & 0x3F (bits 4..5 = sym_type)
 				local parent_id: u64 = wb.rd_u32(sraw, so + 48) as u64
@@ -1091,7 +1107,9 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 						if reg_non_exec then
 							skind = SYM_OBJECT
 						else
-							local rk: u8 = _dfg_range_kind_at(sraw, rng_off, rng_cnt, rng_sorted, sym_va)
+							local sec_flt: u64 = 0xffffffffffffffff
+							if check_sec then sec_flt = sec_id end
+							local rk: u8 = _dfg_range_kind_at(sraw, rng_off, rng_cnt, rng_sorted, sym_va, sec_flt)
 							if rk == 2 or rk == 3 or rk == 6 then
 								skind = SYM_OBJECT                         // RK_DATA / RK_FILL / RK_ELF_META (#242)
 							elseif rk == 4 or rk == 5 then
@@ -1137,9 +1155,6 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 					sym.clobbers = clob
 					sym.stack_max = smax
 					sym.has_contract = 1
-					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 and (img.arch ~= 2 or (sym_va & 3) == 0) then
-						sym.kind = SYM_FUNC
-					end
 				end
 			end
 			ci = ci + 1

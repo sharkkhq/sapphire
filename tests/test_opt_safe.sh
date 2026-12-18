@@ -1449,10 +1449,12 @@ if ! grep -qE "(stp|ldp) .*\[sp, (8|0x8)\]" "$TMP/a64_245.lst"; then
 else
 	bad "issue #245: emitted misaligned stp/ldp [sp, 8]!"
 fi
-if llvm-objdump -d "$TMP/loop_236_a64.o" | grep -qE '^\s*[0-9a-f]*0:\s+[0-9a-f]{8}\s+add\s+x0, x0, x9\b'; then
-	ok "issue #245: AArch64 --opt max rotated while loop body starts on 16B fetch boundary"
-else
-	bad "issue #245: AArch64 --opt max rotated while loop body not 16B-aligned!"
+if command -v llvm-objdump >/dev/null 2>&1; then
+	if llvm-objdump -d "$TMP/loop_236_a64.o" | grep -qE '^\s*[0-9a-f]*0:\s+[0-9a-f]{8}\s+add\s+x0, x0, x9\b'; then
+		ok "issue #245: AArch64 --opt max rotated while loop body starts on 16B fetch boundary"
+	else
+		bad "issue #245: AArch64 --opt max rotated while loop body not 16B-aligned!"
+	fi
 fi
 
 echo "=== Summary: $pass passed, $fail failed ==="
