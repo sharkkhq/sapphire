@@ -434,5 +434,93 @@ for target in sysv_x64 aapcs64; do
     fi
 done
 
+# ----------------------------------------------------------------------------
+# Case 5 (Issue #252): std/host_exe.asm host.header_wx(entry=host._start) +
+# host.start_main(entry_fn=...) under --prune across sysv_x64, aapcs64,
+# darwin_a64, win64_x64, verifying host._start/elf_exe.start_main stay live
+# while unused imported library routines are still pruned.
+# ----------------------------------------------------------------------------
+cat > "$TMP/case5_host_exe.asm" <<EOF
+import "std/host_exe.asm" as host
+import "$TMP/lib_aligned.asm" as aligned_mod
+
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=app_main)
+
+app_main:
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke aligned_mod.live_fn
+			if r0 ~= 42 then
+				r0 = 1
+				goto .done
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+emit aligned_mod.text
+align host.PAGE_SIZE
+text_end:
+emit host.footer
+mem_end:
+EOF
+
+build_and_run "case5_host_exe" "sysv_x64" "$TMP/case5_host_exe.asm"
+build_and_run "case5_host_exe" "aapcs64"  "$TMP/case5_host_exe.asm"
+# Verify dead_fn was still pruned while elf_exe.start_main body survived
+if "$SAPPHIRE" build --target sysv_x64 --prune --list "$TMP/case5.lst" "$TMP/case5_host_exe.asm" -o "$TMP/case5_chk" \
+   && grep -q "elf_exe.start_main" "$TMP/case5.lst" \
+   && ! grep -q "dead_fn:" "$TMP/case5.lst"; then
+    pass "case5_host_exe (#252): host._start -> elf_exe.start_main preserved & dead_fn pruned"
+else
+    fail "case5_host_exe (#252): listing check failed"
+fi
+for target in darwin_a64 win64_x64; do
+    if "$SAPPHIRE" build --target "$target" --prune --list "$TMP/case5_${target}.lst" "$TMP/case5_host_exe.asm" -o "$TMP/case5_${target}" \
+       && grep -q "_start:" "$TMP/case5_${target}.lst" \
+       && ! grep -q "dead_fn:" "$TMP/case5_${target}.lst"; then
+        pass "case5_host_exe ($target, #252): --prune keeps host._start body & prunes dead_fn"
+    else
+        fail "case5_host_exe ($target, #252): build or listing check failed"
+    fi
+done
+
+# Case 5b (#252): parameterless nested emit inside an imported facade region (`outer_lbl: emit inner`)
+cat > "$TMP/lib_nested.asm" <<'EOF'
+region inner
+inner_lbl:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+end
+
+region outer
+outer_lbl:
+	emit inner
+end
+EOF
+
+cat > "$TMP/case5b_nested.asm" <<EOF
+import "std/host_exe.asm" as host
+import "$TMP/lib_nested.asm" as nest
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=nest.outer_lbl)
+emit nest.outer
+align host.PAGE_SIZE
+text_end:
+emit host.footer
+mem_end:
+EOF
+build_and_run "case5b_nested" "sysv_x64" "$TMP/case5b_nested.asm"
+build_and_run "case5b_nested" "aapcs64"  "$TMP/case5b_nested.asm"
+
 echo "=== Results: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

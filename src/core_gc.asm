@@ -65,6 +65,13 @@ contract chunk_falls_through
 	stack_max 96
 	stack_net 0
 end
+contract chunk_owner_reg
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
 contract partition_stream
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
@@ -842,6 +849,21 @@ partition_stream:
 					t1 = mem64[stmt_p + CK_FLAGS]
 					t1 |= CKF_ROOT
 					mem64[stmt_p + CK_FLAGS] = t1
+				else
+					// Explicitly instantiated parameterized template regions (e.g. host.header_wx(...),
+					// macho64_exe.hdr_minimal_bss(...), host.start_main(...)) are live roots (#252).
+					a0 = stmt_p
+					invoke chunk_owner_reg
+					if r0 >=s 0 then
+						a0 := r0
+						invoke core.reg_ptr
+						t0 = mem64[r0 + sapphire.RG_PARAM_LEN]
+						if t0 ~= 0 then
+							t1 = mem64[stmt_p + CK_FLAGS]
+							t1 |= CKF_ROOT
+							mem64[stmt_p + CK_FLAGS] = t1
+						end
+					end
 				end
 				t0 = idx
 				t0 += 1
@@ -863,8 +885,34 @@ partition_stream:
 									t1 |= CKF_FALLTHRU
 									mem64[stmt_p + CK_FLAGS] = t1
 								end
+								goto .ft_done
 							end
 						end
+						// Cross-region/cross-module nested emit inside an imported facade region
+						// (e.g. std/host_exe.asm: `_start: emit elf_exe.start_main(...)`, #252):
+						// spliced inner labels inherit outer SM_REG_IDX via core_decl.emit_region_into_current.
+						a0 = stmt_p
+						invoke chunk_falls_through
+						if r0 ~= 0 then
+							a0 = stmt_p
+							invoke chunk_owner_reg
+							if r0 >=s 0 then
+								mem64[stack + frame.s_reg] = r0
+								t3 = idx
+								t3 += 1
+								t3 <<= 6
+								t3 += cur_mod
+								a0 = t3
+								invoke chunk_owner_reg
+								t0 = mem64[stack + frame.s_reg]
+								if r0 == t0 then
+									t1 = mem64[stmt_p + CK_FLAGS]
+									t1 |= CKF_FALLTHRU
+									mem64[stmt_p + CK_FLAGS] = t1
+								end
+							end
+						end
+						.ft_done:
 					end
 				end
 				idx += 1
@@ -923,6 +971,42 @@ chunk_falls_through:
 				end
 			end
 			r0 = res_v
+		end
+		ret
+	end
+
+// chunk_owner_reg(Chunk*) -> owning enclosing region id (SM_REG_IDX of first label, else CK_SRC_REG)
+chunk_owner_reg:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ck @ abi.s0, stmts @ abi.s1, cur_i @ abi.s2, end_i @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ck = a0
+			stmts = mem64[ck + CK_STMTS]
+			cur_i = mem64[ck + CK_START]
+			end_i = mem64[ck + CK_END]
+			while cur_i <s end_i do
+				t0 = sapphire.SN_SIZE
+				t1 = cur_i
+				t1 *= t0
+				t1 += stmts
+				t0 = mem64[t1 + sapphire.SN_KIND]
+				if t0 == 0 then
+					a0 = mem64[t1 + sapphire.SN_ARG1]
+					if a0 >=s 0 then
+						invoke core.sym_ptr
+						t0 = mem64[r0 + sapphire.SM_REG_IDX]
+						if t0 >=s 0 then
+							r0 = t0
+							goto .ret
+						end
+					end
+				end
+				cur_i += 1
+			end
+			r0 = mem64[ck + CK_SRC_REG]
+			.ret:
 		end
 		ret
 	end
