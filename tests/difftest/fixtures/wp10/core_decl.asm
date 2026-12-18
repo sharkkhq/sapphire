@@ -19,6 +19,12 @@ contract emit_region_into_current
     stack_max 64
     stack_net 0
 end
+contract expand_region_emits
+    inputs    state, abi.arg0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
 align 4
 validate_asserts:
     do
@@ -26,6 +32,7 @@ validate_asserts:
     end
 align 4
 emit_region_into_current:
+expand_region_emits:
     do
         ret
     end

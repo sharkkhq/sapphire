@@ -180,6 +180,8 @@ assemble_file:
 			movi @a0, core.SYM_MAX * sapphire.SM_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYMS] = r0
+			movi @t0, core.SYM_MAX
+			mem64[state + sapphire.ST_SYM_CAP] = t0
 			movi @a0, core.STMT_MAX * sapphire.SN_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_STMTS] = r0
@@ -1248,7 +1250,7 @@ layout_and_emit_obj:
 			p1 = mem64[state + sapphire.ST_REG_LEN]
 			.lo_mrk:
 			if p0 >=s p1 then
-				goto .lo_chk_syms
+				goto .lo_exp_emits
 			end
 			a0 = p0
 			invoke core.reg_ptr
@@ -1259,6 +1261,21 @@ layout_and_emit_obj:
 			end
 			p0 += 1
 			goto .lo_mrk
+
+			// Expand any deferred STMT_EMIT_REG inside auto-emitted root sections before GC/opt/layout
+			.lo_exp_emits:
+			p0 = 0
+			p1 = mem64[state + sapphire.ST_REG_LEN]
+			while p0 <s p1 do
+				a0 = p0
+				invoke core.reg_ptr
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
+				if t0 ~= 0 then
+					a0 = p0
+					invoke core_decl.expand_region_emits
+				end
+				p0 += 1
+			end
 
 			.lo_chk_syms:
 			t0 = mem64[state + sapphire.ST_GC_ENABLED]

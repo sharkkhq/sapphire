@@ -86,9 +86,10 @@ SM_ADDR_DEF = 40
 SM_REG_IDX  = 48
 SM_SIZE     = 64
 
-SYM_CONST   = 1
-STMT_ALIGN  = 1
-STMT_ANCHOR = 2
+SYM_CONST     = 1
+STMT_ALIGN    = 1
+STMT_ANCHOR   = 2
+STMT_EMIT_REG = 8
 
 contract lookup_abi_tag
     inputs    abi.arg0

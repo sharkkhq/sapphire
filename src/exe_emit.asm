@@ -508,6 +508,7 @@ prepare_stmts:
 			a0 <<= 3
 			invoke sys.alloc
 			mem64[stack + frame.reg_kinds] = r0
+			// Pass 1: mark non-imported parameterless regions as emitted
 			ri = 0
 			while ri <s rlen do
 				a0 = ri
@@ -521,6 +522,26 @@ prepare_stmts:
 						mem64[reg + sapphire.RG_EMITTED] = t0
 					end
 				end
+				ri += 1
+			end
+			// Pass 2: expand any deferred STMT_EMIT_REG inside emitted root regions before classify/GC
+			ri = 0
+			while ri <s rlen do
+				a0 = ri
+				invoke core.reg_ptr
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
+				if t0 ~= 0 then
+					a0 = ri
+					invoke core_decl.expand_region_emits
+				end
+				ri += 1
+			end
+			// Pass 3: classify emitted regions
+			ri = 0
+			while ri <s rlen do
+				a0 = ri
+				invoke core.reg_ptr
+				reg = r0
 				t1 = 0
 				t0 = mem64[reg + sapphire.RG_EMITTED]
 				if t0 ~= 0 then

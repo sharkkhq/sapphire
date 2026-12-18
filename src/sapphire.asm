@@ -1132,17 +1132,19 @@ enum StmtKind
 	PADTO
 	RESERVE
 	INSN
+	EMIT_REG
 end
-assert StmtKind.COUNT == 8
+assert StmtKind.COUNT == 9
 
-STMT_LABEL  = StmtKind.LABEL
-STMT_ANCHOR = StmtKind.ANCHOR
-STMT_DATA   = StmtKind.DATA
-STMT_FILL   = StmtKind.FILL
-STMT_ALIGN  = StmtKind.ALIGN
-STMT_PADTO  = StmtKind.PADTO
-STMT_RESERVE = StmtKind.RESERVE
-STMT_INSN   = StmtKind.INSN
+STMT_LABEL    = StmtKind.LABEL
+STMT_ANCHOR   = StmtKind.ANCHOR
+STMT_DATA     = StmtKind.DATA
+STMT_FILL     = StmtKind.FILL
+STMT_ALIGN    = StmtKind.ALIGN
+STMT_PADTO    = StmtKind.PADTO
+STMT_RESERVE  = StmtKind.RESERVE
+STMT_INSN     = StmtKind.INSN
+STMT_EMIT_REG = StmtKind.EMIT_REG
 
 struct Stmt
 	kind:     u64

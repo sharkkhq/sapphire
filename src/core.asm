@@ -363,6 +363,12 @@ contract fatal_limit
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.lr, abi.syscall_clobbers, flags
 	noreturn
 end
+contract grow_sym_table
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
 contract add_sym
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0
@@ -513,7 +519,7 @@ contract dir_region
 	stack_net 0
 end
 contract dir_emit
-	inputs    abi.arg0, state
+	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -559,7 +565,6 @@ fatal_limit:
 	end
 
 s_lim_mod_max:  byte "fatal: module table capacity exceeded\n", 0
-s_lim_sym_max:  byte "fatal: symbol table capacity exceeded\n", 0
 s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
 
 align 4
@@ -2167,6 +2172,41 @@ align 4
 // Symbol & Statement Insertion Helpers
 // ============================================================================
 
+// grow_sym_table() — geometrically double ST_SYMS backing store (zero artificial cap)
+grow_sym_table:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_ncap @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			t1 = mem64[state + sapphire.ST_SYM_CAP]
+			if t1 == 0 then
+				movi @t1, SYM_MAX
+			end
+			a0 = t1
+			a0 <<= 1
+			s_ncap = a0
+			t1 = sapphire.SM_SIZE
+			a0 *= t1
+			invoke sys.alloc
+			a1 = mem64[state + sapphire.ST_SYMS]
+			a2 = mem64[state + sapphire.ST_SYM_LEN]
+			t1 = sapphire.SM_SIZE
+			a2 *= t1
+			a3 = r0
+			while a2 ~= 0 do
+				t0 = mem64[a1]
+				mem64[a3] = t0
+				a1 += 8
+				a3 += 8
+				a2 -= 8
+			end
+			mem64[state + sapphire.ST_SYMS] = r0
+			mem64[state + sapphire.ST_SYM_CAP] = s_ncap
+		end
+		ret
+	end
+
 // add_sym(kind, name, mod, parent, file, line) -> sym_idx
 add_sym:
 	do
@@ -2174,13 +2214,28 @@ add_sym:
 		let parent @ abi.arg3, file @ abi.arg4, line @ abi.arg5
 		let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_sid @ abi.s0
-		t0 = mem64[state + sapphire.ST_SYM_LEN]
-		movi @t1, SYM_MAX
-		if t0 >=s t1 then
-			addr.near @kind, s_lim_sym_max
-			tail_invoke fatal_limit
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sk: u64, sn: u64, sm: u64, sp: u64, sf: u64, sl: u64), align 16
+			t0 = mem64[state + sapphire.ST_SYM_LEN]
+			t1 = mem64[state + sapphire.ST_SYM_CAP]
+			if t1 == 0 then
+				movi @t1, SYM_MAX
+			end
+			if t0 >=s t1 then
+				mem64[stack + frame.sk] = kind
+				mem64[stack + frame.sn] = name
+				mem64[stack + frame.sm] = mod
+				mem64[stack + frame.sp] = parent
+				mem64[stack + frame.sf] = file
+				mem64[stack + frame.sl] = line
+				invoke grow_sym_table
+				kind = mem64[stack + frame.sk]
+				name = mem64[stack + frame.sn]
+				mod = mem64[stack + frame.sm]
+				parent = mem64[stack + frame.sp]
+				file = mem64[stack + frame.sf]
+				line = mem64[stack + frame.sl]
+				t0 = mem64[state + sapphire.ST_SYM_LEN]
+			end
 			s_sid = t0
 			t1 = s_sid
 			t1 += 1
@@ -5963,15 +6018,16 @@ dir_region:
 		ret
 	end
 
-// dir_emit(ctx)
+// dir_emit(ctx, allow_dup)
 dir_emit:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_name @ abi.s1, s_tmod @ abi.s2, s_rid @ abi.s3, s_sv @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(eaa: u8[96], brpa: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(eaa: u8[96], brpa: u8[56], allow_dup: u64), align 16
 			s_ctx = a0
+			mem64[stack + frame.allow_dup] = a1
 			t0 = mem64[s_ctx + PC_IS_IMP]
 			t1 = mem64[state + sapphire.ST_OUT_FMT]
 			t0 |= t1
@@ -6092,6 +6148,16 @@ dir_emit:
 				goto .pem_diag
 			end
 			s_rid = r0
+			a0 = s_rid
+			invoke reg_ptr
+			t0 = mem64[r0 + sapphire.RG_EMITTED]
+			t1 = mem64[r0 + sapphire.RG_PARAM_LEN]
+			if t0 ~= 0 then
+				if t1 ~= 0 then
+					addr.near @a2, _m_emit_dup
+					goto .pem_err_skip
+				end
+			end
 			t0 = mem64[s_ctx + PC_TOKS]
 			mem64[stack + frame.brpa + core_decl.BRPA_TOKS] = t0
 			t0 = mem64[s_ctx + PC_NTOKS]
@@ -6125,20 +6191,53 @@ dir_emit:
 			end
 			a0 = s_rid
 			invoke reg_ptr
-			t0 = mem64[r0 + sapphire.RG_EMITTED]
-			if t0 ~= 0 then
-				addr.near @a2, _m_emit_dup
-				goto .pem_diag
-			end
 			t0 = mem64[r0 + sapphire.RG_ATTRS]
 			t0 &= sapphire.REG_ATTR_ADDRESS
 			if t0 ~= 0 then
 				addr.near @a2, _m_emit_addr
 				goto .pem_diag
 			end
-			t0 = mem64[r0 + sapphire.RG_PARAM_LEN]
-			a3 = mem64[r0 + sapphire.RG_NAME]
+			t0 = mem64[r0 + sapphire.RG_EMITTED]
+			t1 = mem64[r0 + sapphire.RG_PARAM_LEN]
 			if t0 ~= 0 then
+				if t1 ~= 0 then
+					addr.near @a2, _m_emit_dup
+					goto .pem_diag
+				end
+				// Allow idempotent emit inside library regions (composed facades) or via explicit emit_once;
+				// keep bare top-level duplicate `emit` strict for C17 parity.
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 <s 0 then
+					t0 = mem64[stack + frame.allow_dup]
+					if t0 == 0 then
+						addr.near @a2, _m_emit_dup
+						goto .pem_diag
+					end
+				end
+				goto .pem_ret
+			end
+			// Defer parameterless region emits inside any region definition until the
+			// enclosing region itself is emitted (either via emit_region_into_current or
+			// core_decl.expand_region_emits for auto-emitted obj/exe root sections), so
+			// shared std/ dependencies are never stolen by imported-but-unemitted facades.
+			if t1 == 0 then
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					invoke mark_org_blocked
+					a0 = sapphire.STMT_EMIT_REG
+					a1 = mem64[s_ctx + PC_FILE]
+					t0 = mem64[s_ctx + PC_KW_TOK]
+					a2 = mem64[t0 + sapphire.TK_LINE]
+					a3 = mem64[s_ctx + PC_MID]
+					a4 = mem64[s_ctx + PC_SCOPE]
+					a5 = mem64[s_ctx + PC_BITS]
+					invoke add_stmt
+					mem64[r0 + sapphire.SN_ARG1] = s_rid
+					goto .pem_ret
+				end
+			end
+			a3 = mem64[r0 + sapphire.RG_NAME]
+			if t1 ~= 0 then
 				a0 = debug_info.EXP_REGION_PARAM
 			else
 				a0 = debug_info.EXP_REGION_EMIT
@@ -7596,6 +7695,16 @@ parse_file_tokens:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a0 = s_ctx
+				a1 = 0
+				invoke dir_emit
+				goto .pft_loop
+			end
+			a0 = s_txt
+			addr.near @a1, _kw_emit_once
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 1
 				invoke dir_emit
 				goto .pft_loop
 			end
@@ -8635,6 +8744,7 @@ _kw_ro_rel:     byte "ro_rel", 0
 _kw_require:    byte "require", 0
 _kw_region:     byte "region", 0
 _kw_emit:       byte "emit", 0
+_kw_emit_once:  byte "emit_once", 0
 _kw_once:       byte "once", 0
 _kw_as:         byte "as", 0
 _kw_struct:     byte "struct", 0
