@@ -3391,6 +3391,14 @@ can_inline_leaf:
 			end
 			invoke parser.node_ptr
 			s_call := r0
+			if s_depth == 0 then
+				t0 = mem32[s_call + defs.AstNode.flags]
+				movi @t1, defs.NFLG_NO_INLINE
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .no
+				end
+			end
 			t0 = mem32[s_call + defs.AstNode.kind]
 			if t0 ~= defs.NK_CALL then
 				goto .no
@@ -3737,6 +3745,345 @@ scan_inl_vars:
 				end
 			end
 		.done:
+		end
+		ret
+	end
+
+// gate_check_call(call_id: arg0, gctx: arg1, state)
+// gctx layout (u64[2]): +0 caller_spilled_gp, +8 rem_budget
+contract gate_check_call
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+gate_check_call:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_call_id @ abi.s0, s_gctx @ abi.s1, s_fn_id @ abi.s2, s_body @ abi.s3, s_extra @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scan: u64[10], ictx: u64[7]), align 16
+			s_call_id := a0
+			s_gctx := a1
+			invoke can_inline_leaf
+			if r0 ~= defs.INL_STMTS then
+				goto .done
+			end
+			s_fn_id := r1
+			a0 := s_fn_id
+			invoke parser.node_ptr
+			s_body = mem32[r0 + defs.AstNode.c]
+
+			// Count callee locals + mutated params
+			addr_stack @a1, frame.scan
+			t0 = 0
+			mem64[a1] = t0
+			mem64[a1 + 8] = t0
+			a0 := s_body
+			invoke scan_inl_vars
+			addr_stack @a1, frame.scan
+			t0 = mem64[a1]
+			s_extra = mem64[a1 + 8]
+			while t0 ~= 0 do
+				t1 := t0
+				t1 &= 1
+				s_extra += t1
+				t0 >>= 1
+			end
+
+			// Measure callee AST node cost (48 - remaining budget)
+			addr_stack @a1, frame.ictx
+			t0 = 48
+			mem64[a1] = t0
+			mem64[a1 + 8] = t0
+			t0 = 0
+			mem64[a1 + 16] = t0
+			mem64[a1 + 24] = t0
+			mem64[a1 + 32] = t0
+			mem64[a1 + 40] = s_fn_id
+			mem64[a1 + 48] = t0
+			a0 := s_body
+			invoke inline_stmt_ok
+			addr_stack @a1, frame.ictx
+			t1 = mem64[a1]
+			t0 = 48
+			t0 -= t1
+
+			// Register-pressure gate: if caller is heavily GP-spilled (>= 4 spilled locals), gate heavy multi-local callees
+			t1 = mem64[s_gctx]
+			if t1 >=u 4 then
+				if s_extra >=u 2 then
+					goto .reject
+				end
+				if t0 >u 28 then
+					goto .reject
+				end
+			end
+
+			// Per-caller expansion budget gate
+			t1 = mem64[s_gctx + 8]
+			if t0 >u t1 then
+				goto .reject
+			end
+			t1 -= t0
+			mem64[s_gctx + 8] = t1
+			goto .done
+		.reject:
+			a0 := s_call_id
+			invoke parser.node_ptr
+			t0 = mem32[r0 + defs.AstNode.flags]
+			movi @t1, defs.NFLG_NO_INLINE
+			t0 |= t1
+			mem32[r0 + defs.AstNode.flags] = t0:32
+		.done:
+		end
+		ret
+	end
+
+// gate_caller_inlines_walk(nid: arg0, gctx: arg1, state)
+contract gate_caller_inlines_walk
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+gate_caller_inlines_walk:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_nid @ abi.s0, s_gctx @ abi.s1, s_np @ abi.s2, s_cur @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			if a0 == 0 then
+				goto .done
+			end
+			s_nid := a0
+			s_gctx := a1
+			invoke parser.node_ptr
+			s_np := r0
+			t0 = mem32[s_np + defs.AstNode.kind]
+			match t0
+			when defs.NK_BLOCK then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+			when defs.NK_IF then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.c]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_WHILE then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_FOR_RANGE then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.c]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_MATCH then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				a0 = mem32[s_np + defs.AstNode.c]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_WHEN_ARM then
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_LOCAL then
+				a0 = mem32[s_np + defs.AstNode.b]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_LOCAL2 then
+				a0 = mem32[s_np + defs.AstNode.b]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_ASSIGN then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_RETURN then
+				a0 = mem32[s_np + defs.AstNode.a]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+				a0 = mem32[s_np + defs.AstNode.b]
+				if a0 ~= 0 then
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_EXPR_STMT then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_DEFER then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_CONST_IF then
+				t1 = mem64[s_np + defs.AstNode.val]
+				if t1 == 1 then
+					a0 = mem32[s_np + defs.AstNode.b]
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				elseif t1 == 2 then
+					a0 = mem32[s_np + defs.AstNode.c]
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+				end
+			when defs.NK_CONST_FOR then
+				s_cur = mem32[s_np + defs.AstNode.d]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+			when defs.NK_BINARY then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_UNARY then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_CAST then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_FIELD then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_INDEX then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+			when defs.NK_CALL then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+				a0 := s_nid
+				a1 := s_gctx
+				invoke gate_check_call
+			when defs.NK_METHOD_CALL then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_gctx
+				invoke gate_caller_inlines_walk
+				s_cur = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+			when defs.NK_RECORD_LIT then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.a]
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+			when defs.NK_ASM_PORTABLE then
+				s_cur = mem32[s_np + defs.AstNode.a]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.a]
+					a1 := s_gctx
+					invoke gate_caller_inlines_walk
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur = mem32[r0 + defs.AstNode.next]
+				end
+			end
+		.done:
+		end
+		ret
+	end
+
+// gate_caller_inlines(body_nid: arg0, caller_spilled_gp: arg1, state)
+contract gate_caller_inlines
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+gate_caller_inlines:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		frame save abi.lr, locals(gctx: u64[2]), align 16
+			mem64[stack + frame.gctx] = a1
+			t0 = 160
+			addr_stack @a1, frame.gctx
+			mem64[a1 + 8] = t0
+			invoke gate_caller_inlines_walk
 		end
 		ret
 	end
@@ -19064,7 +19411,8 @@ compute_pin_s_mask:
 
 // ---- Opt 5: Basic-Block Store-Reload Forwarding + Unread frame.e<N> Store Deletion ----
 
-// match_frame_store(ptr: arg0, len: arg1) -> ret0 = 0 (no) | 1 (frame.l) | 2 (frame.e), ret1 = N
+// match_frame_store(ptr: arg0, len: arg1) -> ret0 = 0 (no) | ((src_reg << 2) | kind), ret1 = N
+// kind: 1=frame.l, 2=frame.e; src_reg: 0=t0, 1=a0, 2=a1, 3=a2, 4=a3, 5=r0, 6=r1
 contract match_frame_store
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
@@ -19141,14 +19489,34 @@ match_frame_store:
 			goto .no
 		end
 		t0 = mem8[p + 4]
-		if t0 ~= 116 then // 't'
+		i = mem8[p + 5]
+		if t0 == 116 then // 't'
+			if i ~= 48 then // '0'
+				goto .no
+			end
+			r0 = 0
+		elseif t0 == 97 then // 'a'
+			if i <u 48 then
+				goto .no
+			end
+			if i >u 51 then
+				goto .no
+			end
+			r0 := i
+			r0 -= 47
+		elseif t0 == 114 then // 'r'
+			if i == 48 then // '0'
+				r0 = 5
+			elseif i == 49 then // '1'
+				r0 = 6
+			else
+				goto .no
+			end
+		else
 			goto .no
 		end
-		t0 = mem8[p + 5]
-		if t0 ~= 48 then // '0'
-			goto .no
-		end
-		r0 := t1
+		r0 <<= 2
+		r0 |= t1
 		r1 := acc
 		ret
 	.no:
@@ -19283,7 +19651,7 @@ peephole_fn_body:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
 		let s_buf @ abi.s0, s_end @ abi.s1, s_rp @ abi.s2, s_wp @ abi.s3, s_ls @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body_start: u64, ts: u64, te: u64, last_kind: u64, last_num: u64, last_was_load: u64, read_e_mask: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body_start: u64, ts: u64, te: u64, last_kind: u64, last_num: u64, last_was_load: u64, last_src_reg: u64, read_e_mask: u64), align 16
 			s_buf = mem64[state + defs.State.out_buf]
 			s_end = mem64[state + defs.State.out_len]
 			if a0 >=u s_end then
@@ -19298,6 +19666,7 @@ peephole_fn_body:
 			mem64[stack + frame.last_kind] = t0
 			mem64[stack + frame.last_num] = t0
 			mem64[stack + frame.last_was_load] = t0
+			mem64[stack + frame.last_src_reg] = t0
 			while s_rp <u s_end do
 				s_ls := s_rp
 				while s_rp <u s_end do
@@ -19361,23 +19730,30 @@ peephole_fn_body:
 					end
 				end
 
-				// Check exact store: mem64[stack + frame.<l|e><N>] = t0
+				// Check exact store: mem64[stack + frame.<l|e><N>] = <t0|a0..a3|r0|r1>
 				a0 += s_buf
 				invoke match_frame_store
 				if r0 ~= 0 then
+					a3 := r0
+					a3 >>= 2
+					r0 &= 3
 					t0 = mem64[stack + frame.last_kind]
 					if t0 == r0 then
 						t1 = mem64[stack + frame.last_num]
 						if t1 == r1 then
 							t0 = mem64[stack + frame.last_was_load]
 							if t0 == 1 then
-								// Redundant self-store immediately after load -> DELETE line
-								continue
+								t1 = mem64[stack + frame.last_src_reg]
+								if t1 == a3 then
+									// Redundant self-store immediately after load -> DELETE line
+									continue
+								end
 							end
 						end
 					end
 					mem64[stack + frame.last_kind] = r0
 					mem64[stack + frame.last_num] = r1
+					mem64[stack + frame.last_src_reg] = a3
 					t0 = 0
 					mem64[stack + frame.last_was_load] = t0
 					goto .p1_copy
@@ -19394,21 +19770,44 @@ peephole_fn_body:
 					if t0 == r0 then
 						t1 = mem64[stack + frame.last_num]
 						if t1 == r1 then
-							// Forwarding hit! Check if <dst> is t0
-							a2 = mem64[stack + frame.ts]
-							a0 := s_buf
-							a0 += a2
-							t0 = mem8[a0]
-							t1 = mem8[a0 + 1]
-							if t0 == 116 then
+							// Forwarding hit! Decode <dst> into dst_reg (0=t0, 1..4=a0..a3, 5=r0, 6=r1, 7=t1)
+							a3 = mem64[stack + frame.ts]
+							a3 += s_buf
+							t0 = mem8[a3]
+							t1 = mem8[a3 + 1]
+							if t0 == 116 then // 't'
 								if t1 == 48 then
-									// t0 already holds frame.<X> -> DELETE line
-									continue
+									a3 = 0
+								else
+									a3 = 7
+								end
+							elseif t0 == 97 then // 'a'
+								a3 := t1
+								a3 -= 47
+							else // 'r'
+								a3 := t1
+								a3 -= 43
+							end
+							t0 = mem64[stack + frame.last_src_reg]
+							if a3 == t0 then
+								// <dst> already holds frame.<X> -> DELETE line
+								continue
+							end
+							// 6-ABI alias safety: only rewrite when src is t0 (0) OR dst is t0 (0) or t1 (7)
+							if t0 ~= 0 then
+								if a3 ~= 0 then
+									if a3 ~= 7 then
+										goto .p1_load_miss
+									end
 								end
 							end
-							// Rewrite to `<original_indent><dst> := t0\n` (keep last_* valid)
-							a3 := t0
-							a1 := t1
+							// Rewrite to `<original_indent><dst> := <last_src_reg>\n` (keep last_* valid)
+							a2 = mem64[stack + frame.ts]
+							a3 := s_buf
+							a3 += a2
+							a0 = mem8[a3]
+							a1 = mem8[a3 + 1]
+							a3 := a0
 							if s_wp == s_ls then
 								s_wp := a2
 							else
@@ -19432,16 +19831,51 @@ peephole_fn_body:
 							mem8[t0 + 4] = t1
 							t1 = 32 // ' '
 							mem8[t0 + 5] = t1
-							t1 = 116 // 't'
-							mem8[t0 + 6] = t1
-							t1 = 48 // '0'
-							mem8[t0 + 7] = t1
+							a2 = mem64[stack + frame.last_src_reg]
+							match a2
+							when 0 then
+								t1 = 116 // 't'
+								mem8[t0 + 6] = t1
+								t1 = 48  // '0'
+								mem8[t0 + 7] = t1
+							when 1 then
+								t1 = 97  // 'a'
+								mem8[t0 + 6] = t1
+								t1 = 48  // '0'
+								mem8[t0 + 7] = t1
+							when 2 then
+								t1 = 97  // 'a'
+								mem8[t0 + 6] = t1
+								t1 = 49  // '1'
+								mem8[t0 + 7] = t1
+							when 3 then
+								t1 = 97  // 'a'
+								mem8[t0 + 6] = t1
+								t1 = 50  // '2'
+								mem8[t0 + 7] = t1
+							when 4 then
+								t1 = 97  // 'a'
+								mem8[t0 + 6] = t1
+								t1 = 51  // '3'
+								mem8[t0 + 7] = t1
+							when 5 then
+								t1 = 114 // 'r'
+								mem8[t0 + 6] = t1
+								t1 = 48  // '0'
+								mem8[t0 + 7] = t1
+							else
+								t1 = 114 // 'r'
+								mem8[t0 + 6] = t1
+								t1 = 49  // '1'
+								mem8[t0 + 7] = t1
+							end
 							t1 = 10 // '\n'
 							mem8[t0 + 8] = t1
 							s_wp += 9
 							continue
 						end
 					end
+				.p1_load_miss:
 					// Load miss (preserve r0/r1 across sysv_x64 and aapcs64!)
 					a3 = mem64[stack + frame.ts]
 					a3 += s_buf
@@ -19451,6 +19885,8 @@ peephole_fn_body:
 						if t1 == 48 then
 							mem64[stack + frame.last_kind] = r0
 							mem64[stack + frame.last_num] = r1
+							t0 = 0
+							mem64[stack + frame.last_src_reg] = t0
 							t0 = 1
 							mem64[stack + frame.last_was_load] = t0
 							goto .p1_copy
@@ -19539,9 +19975,10 @@ peephole_fn_body:
 						end
 					end
 				end
-				// Skip exact `mem64[stack + frame.e<N>] = t0` stores
+				// Skip exact `mem64[stack + frame.e<N>] = <reg>` stores
 				a0 += s_buf
 				invoke match_frame_store
+				r0 &= 3
 				if r0 == 2 then
 					continue
 				end
@@ -19658,6 +20095,7 @@ peephole_fn_body:
 					a1 -= a0
 					a0 += s_buf
 					invoke match_frame_store
+					r0 &= 3
 					if r0 == 2 then
 						if r1 <u 64 then
 							t0 = 1
@@ -20129,6 +20567,27 @@ func_body:
             mem64[state + defs.State.slot_reg_tbl] = tmp
             tmp = mem64[stack + frame.n_slots]
             mem64[state + defs.State.slot_cap] = tmp
+
+            // Issue #212: Gate M6B INL_STMTS inlining by caller GP spill pressure & per-caller expansion budget
+            a1 = 0
+            s_i = 0
+            s_n = mem64[stack + frame.n_slots]
+            while s_i <u s_n do
+                tmp := s_i
+                tmp <<= 5
+                tmp2 = mem64[stack + frame.slot_tbl]
+                tmp += tmp2
+                tmp2 = mem32[tmp + SlotInfo.reg]
+                if tmp2 >=u 12 then
+                    tmp2 = mem32[tmp + SlotInfo.flags]
+                    if tmp2 == 0 then
+                        a1 += 1
+                    end
+                end
+                s_i += 1
+            end
+            a0 = mem32[s_np + defs.AstNode.c]
+            invoke gate_caller_inlines
 
             a0 = mem32[s_np + defs.AstNode.c]
             a1 = 0
@@ -20634,6 +21093,10 @@ func_body:
                 s_n += 1
             end
 
+            // Capture peephole start BEFORE param spills so `frame.l<K> = a<N>; t0 = frame.l<K>` folds to `t0 := a<N>`
+            tmp = mem64[state + defs.State.out_len]
+            mem64[stack + frame.body_start] = tmp
+
             // Copy incoming params a0..a{min(argc,4)-1} into promoted r_sK or frame.l<slot>
             // Normalize sub-64-bit integer params on entry so 64-bit indexed addressing is always clean
             s_i = mem32[s_np + defs.AstNode.a]
@@ -20726,8 +21189,6 @@ func_body:
             tmp = 0
             mem64[state + defs.State.defer_cnt] = tmp
             mem64[state + defs.State.defer_loop_base] = tmp
-            tmp = mem64[state + defs.State.out_len]
-            mem64[stack + frame.body_start] = tmp
             a0 = mem32[s_np + defs.AstNode.c]
             a1 = 0
             a2 = 1

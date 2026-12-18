@@ -339,6 +339,7 @@ NFLG_HAS_WIDE_CALL  = 65536 // function contains a call with >= 5 args (win64_x6
 NFLG_UNION          = 131072 // union Name ... end (NK_STRUCT_DECL with all fields at offset 0)
 NFLG_INDIRECT_CALL  = 262144 // NK_CALL through a TY_FN function pointer (invoke_ind)
 NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
+NFLG_NO_INLINE      = 1048576 // call site gated from INL_STMTS inlining by caller pressure/budget
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0

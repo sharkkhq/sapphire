@@ -404,4 +404,78 @@ run_a64 "$TMP/hydro_a64" compile --reproducible -I "$TMP" "$TMP/vm.hydro" -o "$T
 cmp "$TMP/vm.asm" "$TMP/vm_a64_comp.asm"
 echo "  PASS: hydro_x64 and hydro_a64 emit 100% byte-identical vm.asm!"
 
+echo "=== 6. Issue #212: Register-Pressure & Per-Caller Expansion Budget Gate ==="
+cat > "$TMP/gate212.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+
+function trivial_leaf(x: u64): u64
+	return (x * 3) + 1
+end
+
+function multi_local_helper(a: u64, b: u64): u64
+	local u: u64 = (a ^ b) + 11
+	local v: u64 = (a + b) * 3
+	if u > v then
+		local w: u64 = (u - v) ^ 7
+		return w + 5
+	end
+	return (v - u) + (a & 15) + (b & 7)
+end
+
+// Heavily GP-spilled caller (>= 4 spilled GP locals): MUST gate multi_local_helper, MUST still inline trivial_leaf!
+export function saturated_caller(a: u64, b: u64, c: u64, d: u64): u64
+	local x0: u64 = a + 1
+	local x1: u64 = b + 2
+	local x2: u64 = c + 3
+	local x3: u64 = d + 4
+	local x4: u64 = a ^ b
+	local x5: u64 = c ^ d
+	local x6: u64 = a + c
+	local x7: u64 = b + d
+	local x8: u64 = (a * 2) + d
+	local x9: u64 = (b * 2) + c
+	local m1: u64 = multi_local_helper(x0, x1)
+	local m2: u64 = multi_local_helper(x2, x3)
+	local l1: u64 = trivial_leaf(x4)
+	return x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + m1 + m2 + l1
+end
+
+// Repeat-expansion caller (8 calls to ~35-node helper = ~280 > 160 budget): first few inline, rest stay out-of-line!
+export function repeat_caller(a: u64, b: u64): u64
+	local acc: u64 = 0
+	acc += multi_local_helper(a + 1, b + 1)
+	acc += multi_local_helper(a + 2, b + 2)
+	acc += multi_local_helper(a + 3, b + 3)
+	acc += multi_local_helper(a + 4, b + 4)
+	acc += multi_local_helper(a + 5, b + 5)
+	acc += multi_local_helper(a + 6, b + 6)
+	acc += multi_local_helper(a + 7, b + 7)
+	acc += multi_local_helper(a + 8, b + 8)
+	return acc
+end
+
+end
+EOF
+
+"$HYDRO" compile --reproducible "$TMP/gate212.hydro" -o "$TMP/gate212.asm"
+"$SAP" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --check-unemitted --contracts --failures-only "$TMP/gate212.asm" >/dev/null
+python3 - "$TMP/gate212.asm" <<'PY'
+import sys, re
+src = open(sys.argv[1]).read()
+def fn_body(name):
+    m = re.search(rf"^{name}:\n(.*?)(?=^\w+:\n|\Z)", src, re.S | re.M)
+    assert m, f"missing {name}"
+    return m.group(1)
+
+sat = fn_body("saturated_caller")
+assert "invoke trivial_leaf" not in sat, f"trivial_leaf should ALWAYS inline in saturated_caller:\n{sat}"
+assert sat.count("invoke multi_local_helper") == 2, f"expected 2 gated invokes in saturated_caller, got {sat.count('invoke multi_local_helper')}"
+
+rep = fn_body("repeat_caller")
+n_inv = rep.count("invoke multi_local_helper")
+assert 1 <= n_inv <= 6, f"expected per-caller budget to inline first few & gate remainder (1..6 invokes), got {n_inv}"
+print(f"  PASS: #212 verified — saturated_caller gated 2/2 multi_local_helper & inlined trivial_leaf; repeat_caller gated {n_inv}/8 calls!")
+PY
+
 echo "=== ALL MILESTONE 6 INLINER TESTS PASSED ==="
