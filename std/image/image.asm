@@ -604,14 +604,14 @@ contract _hydro_cb_39
 					// @hydro-local probe_bytes c0 u8 img_core.hydro 55 1 4 0 1 6
 					// @hydro-local probe_bytes c1 u8 img_core.hydro 56 1 3 0 1 6
 					// @hydro-local probe_bytes u0 u32 img_core.hydro 59 1 0 0 4 6
-					// @hydro-local probe_bytes u1 u32 img_core.hydro 83 0 0 0 4 2
-					// @hydro-local probe_bytes u1 u32 img_core.hydro 140 0 0 8 4 2
-					// @hydro-local probe_bytes ftyp_size u32 img_core.hydro 152 0 0 16 4 2
-					// @hydro-local probe_bytes brand u32 img_core.hydro 154 0 0 24 4 2
-					// @hydro-local probe_bytes c4 u8 img_core.hydro 163 0 0 32 1 2
-					// @hydro-local probe_bytes c5 u8 img_core.hydro 164 0 0 40 1 2
-					// @hydro-local probe_bytes c4 u8 img_core.hydro 172 0 0 48 1 2
-					// @hydro-local probe_bytes c5 u8 img_core.hydro 173 0 0 56 1 2
+					// @hydro-local probe_bytes u1 u32 img_core.hydro 83 0 0 8 4 2
+					// @hydro-local probe_bytes u1 u32 img_core.hydro 140 0 0 16 4 2
+					// @hydro-local probe_bytes ftyp_size u32 img_core.hydro 152 0 0 24 4 2
+					// @hydro-local probe_bytes brand u32 img_core.hydro 154 0 0 32 4 2
+					// @hydro-local probe_bytes c4 u8 img_core.hydro 163 0 0 40 1 2
+					// @hydro-local probe_bytes c5 u8 img_core.hydro 164 0 0 48 1 2
+					// @hydro-local probe_bytes c4 u8 img_core.hydro 172 0 0 56 1 2
+					// @hydro-local probe_bytes c5 u8 img_core.hydro 173 0 0 64 1 2
 					// @hydro-local probe_bytes c2 u8 img_core.hydro 196 1 0 0 1 6
 					// @loc img_core.hydro:50
 					align 4
@@ -621,7 +621,7 @@ contract _hydro_cb_39
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
 								// @loc img_core.hydro:51
@@ -1944,7 +1944,7 @@ contract _hydro_cb_39
 
 					// @hydro-local probe_registry reg const*it.CodecRegistry img_core.hydro 355 1 2 0 8 7
 					// @hydro-local probe_registry head const*u8 img_core.hydro 355 1 4 0 8 7
-					// @hydro-local probe_registry len usize img_core.hydro 355 0 0 0 8 3
+					// @hydro-local probe_registry len usize img_core.hydro 355 0 0 16 8 3
 					// @hydro-local probe_registry i u32 img_core.hydro 359 1 1 0 4 6
 					// @hydro-local probe_registry slot_p *u64 img_core.hydro 361 1 0 0 8 6
 					// @hydro-local probe_registry ops const*it.DecoderOps img_core.hydro 362 1 0 0 8 6
@@ -1959,7 +1959,7 @@ contract _hydro_cb_39
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64), align 16
 								r_s2 := a0
 								r_s4 := a1
 								mem64[stack + frame.l2] = a2
@@ -2762,7 +2762,7 @@ contract _hydro_cb_39
 					// @hydro-local byte_size fmt u32 img_core.hydro 507 1 0 0 4 7
 					// @hydro-local byte_size width u32 img_core.hydro 507 1 1 0 4 7
 					// @hydro-local byte_size height u32 img_core.hydro 507 1 2 0 4 7
-					// @hydro-local byte_size max_u64 u64 img_core.hydro 511 0 0 0 8 2
+					// @hydro-local byte_size max_u64 u64 img_core.hydro 511 0 0 8 8 2
 					// @hydro-local byte_size bpp u32 img_core.hydro 512 1 3 0 4 6
 					// @hydro-local byte_size pixels u64 img_core.hydro 514 1 4 0 8 6
 					// @hydro-local byte_size bpp64 u64 img_core.hydro 515 1 3 0 8 6
@@ -2780,7 +2780,7 @@ contract _hydro_cb_39
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64), align 16
 								r_s0 := a0
 								r_s0:32 := r_s0:32
 								r_s1 := a1

@@ -393,7 +393,7 @@ _read_u16:
 
 // @hydro-local _read_u32 src const*u8 tiff_ifd.hydro 120 1 0 0 8 7
 // @hydro-local _read_u32 off u64 tiff_ifd.hydro 120 1 1 0 8 7
-// @hydro-local _read_u32 big_endian u32 tiff_ifd.hydro 120 0 0 0 4 3
+// @hydro-local _read_u32 big_endian u32 tiff_ifd.hydro 120 0 0 16 4 3
 // @hydro-local _read_u32 c0 u32 tiff_ifd.hydro 121 1 2 0 4 6
 // @hydro-local _read_u32 c1 u32 tiff_ifd.hydro 122 1 3 0 4 6
 // @hydro-local _read_u32 c2 u32 tiff_ifd.hydro 123 1 4 0 4 6
@@ -406,7 +406,7 @@ _read_u32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			t0 := a2
@@ -659,16 +659,16 @@ _type_size:
 
 // @hydro-local open doc *TiffDoc tiff_ifd.hydro 161 1 3 0 8 7
 // @hydro-local open src const*u8 tiff_ifd.hydro 161 1 0 0 8 7
-// @hydro-local open src_len usize tiff_ifd.hydro 161 0 0 0 8 3
+// @hydro-local open src_len usize tiff_ifd.hydro 161 0 0 8 8 3
 // @hydro-local open len64 u64 tiff_ifd.hydro 165 1 4 0 8 6
 // @hydro-local open c0 u8 tiff_ifd.hydro 170 1 1 0 1 6
-// @hydro-local open c1 u8 tiff_ifd.hydro 171 0 0 8 1 2
+// @hydro-local open c1 u8 tiff_ifd.hydro 171 0 0 16 1 2
 // @hydro-local open big_endian u32 tiff_ifd.hydro 172 1 2 0 4 6
-// @hydro-local open version u16 tiff_ifd.hydro 181 0 0 16 2 2
+// @hydro-local open version u16 tiff_ifd.hydro 181 0 0 24 2 2
 // @hydro-local open first_ifd u64 tiff_ifd.hydro 182 1 1 0 8 6
-// @hydro-local open is_bigtiff u32 tiff_ifd.hydro 183 0 0 24 4 2
-// @hydro-local open offset_size u16 tiff_ifd.hydro 195 0 0 32 2 2
-// @hydro-local open reserved u16 tiff_ifd.hydro 196 0 0 40 2 2
+// @hydro-local open is_bigtiff u32 tiff_ifd.hydro 183 0 0 32 4 2
+// @hydro-local open offset_size u16 tiff_ifd.hydro 195 0 0 40 2 2
+// @hydro-local open reserved u16 tiff_ifd.hydro 196 0 0 48 2 2
 // @loc tiff_ifd.hydro:161
 align 4
 open:
@@ -677,7 +677,7 @@ open:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, l7: u64, l9: u64, l10: u64, l11: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64, l7: u64, l9: u64, l10: u64, l11: u64), align 16
 			r_s3 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -1154,19 +1154,19 @@ ifd_open:
 // @hydro-local ifd_next iter *TiffIfdIter tiff_ifd.hydro 280 1 1 0 8 7
 // @hydro-local ifd_next out_entry *TiffEntry tiff_ifd.hydro 280 1 2 0 8 7
 // @hydro-local ifd_next doc const*TiffDoc tiff_ifd.hydro 288 1 0 0 8 6
-// @hydro-local ifd_next len64 u64 tiff_ifd.hydro 289 0 0 0 8 2
+// @hydro-local ifd_next len64 u64 tiff_ifd.hydro 289 0 0 8 8 2
 // @hydro-local ifd_next stride u64 tiff_ifd.hydro 290 1 4 0 8 6
-// @hydro-local ifd_next inline_max u64 tiff_ifd.hydro 291 0 0 8 8 2
-// @hydro-local ifd_next val_field_rel u64 tiff_ifd.hydro 292 0 0 16 8 2
+// @hydro-local ifd_next inline_max u64 tiff_ifd.hydro 291 0 0 16 8 2
+// @hydro-local ifd_next val_field_rel u64 tiff_ifd.hydro 292 0 0 24 8 2
 // @hydro-local ifd_next max_u64 u64 tiff_ifd.hydro 299 1 3 0 8 6
-// @hydro-local ifd_next rel_off u64 tiff_ifd.hydro 303 0 0 24 8 2
+// @hydro-local ifd_next rel_off u64 tiff_ifd.hydro 303 0 0 32 8 2
 // @hydro-local ifd_next e_off u64 tiff_ifd.hydro 307 1 3 0 8 6
-// @hydro-local ifd_next tag u16 tiff_ifd.hydro 312 0 0 32 2 2
-// @hydro-local ifd_next field_type u16 tiff_ifd.hydro 313 0 0 40 2 2
+// @hydro-local ifd_next tag u16 tiff_ifd.hydro 312 0 0 40 2 2
+// @hydro-local ifd_next field_type u16 tiff_ifd.hydro 313 0 0 48 2 2
 // @hydro-local ifd_next count u64 tiff_ifd.hydro 314 1 4 0 8 6
-// @hydro-local ifd_next elem_size u64 tiff_ifd.hydro 321 0 0 48 8 2
-// @hydro-local ifd_next byte_len u64 tiff_ifd.hydro 336 0 0 56 8 2
-// @hydro-local ifd_next value_off u64 tiff_ifd.hydro 338 0 0 64 8 2
+// @hydro-local ifd_next elem_size u64 tiff_ifd.hydro 321 0 0 56 8 2
+// @hydro-local ifd_next byte_len u64 tiff_ifd.hydro 336 0 0 64 8 2
+// @hydro-local ifd_next value_off u64 tiff_ifd.hydro 338 0 0 72 8 2
 // @loc tiff_ifd.hydro:280
 align 4
 ifd_next:
@@ -1175,7 +1175,7 @@ ifd_next:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64), align 16
 			r_s1 := a0
 			r_s2 := a1
 			// @loc tiff_ifd.hydro:281
@@ -2262,8 +2262,8 @@ read_rational:
 // @hydro-local parse_exif_orientation src_len usize tiff_ifd.hydro 505 1 1 0 8 7
 // @hydro-local parse_exif_orientation base const*u8 tiff_ifd.hydro 510 1 0 0 8 6
 // @hydro-local parse_exif_orientation rem usize tiff_ifd.hydro 511 1 1 0 8 6
-// @hydro-local parse_exif_orientation doc TiffDoc tiff_ifd.hydro 519 0 0 0 32 2
-// @hydro-local parse_exif_orientation entry TiffEntry tiff_ifd.hydro 527 0 0 32 32 2
+// @hydro-local parse_exif_orientation doc TiffDoc tiff_ifd.hydro 519 0 0 8 32 2
+// @hydro-local parse_exif_orientation entry TiffEntry tiff_ifd.hydro 527 0 0 40 32 2
 // @hydro-local parse_exif_orientation val u64 tiff_ifd.hydro 532 1 0 0 8 6
 // @hydro-local parse_exif_orientation rc i32 tiff_ifd.hydro 532 1 1 0 4 6
 // @loc tiff_ifd.hydro:505
@@ -2274,7 +2274,7 @@ parse_exif_orientation:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l4: u8[32], l5: u8[32], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l4: u8[32], l5: u8[32]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc tiff_ifd.hydro:506

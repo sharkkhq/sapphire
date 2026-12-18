@@ -2528,31 +2528,31 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local _parse_pam_header src const*u8 pnm.hydro 305 1 0 0 8 7
-					// @hydro-local _parse_pam_header src_len usize pnm.hydro 305 0 0 0 8 3
-					// @hydro-local _parse_pam_header hdr *_PnmHeader pnm.hydro 305 0 0 8 8 3
+					// @hydro-local _parse_pam_header src_len usize pnm.hydro 305 0 0 8 8 3
+					// @hydro-local _parse_pam_header hdr *_PnmHeader pnm.hydro 305 0 0 16 8 3
 					// @hydro-local _parse_pam_header pos usize pnm.hydro 307 1 3 0 8 6
 					// @hydro-local _parse_pam_header c u8 pnm.hydro 309 1 1 0 1 6
-					// @hydro-local _parse_pam_header width u32 pnm.hydro 320 0 0 16 4 2
-					// @hydro-local _parse_pam_header height u32 pnm.hydro 321 0 0 24 4 2
-					// @hydro-local _parse_pam_header depth u32 pnm.hydro 322 0 0 32 4 2
-					// @hydro-local _parse_pam_header maxval u32 pnm.hydro 323 0 0 40 4 2
-					// @hydro-local _parse_pam_header tuple_type u8 pnm.hydro 324 0 0 48 1 2
-					// @hydro-local _parse_pam_header seen_endhdr bool pnm.hydro 325 0 0 56 1 2
+					// @hydro-local _parse_pam_header width u32 pnm.hydro 320 0 0 24 4 2
+					// @hydro-local _parse_pam_header height u32 pnm.hydro 321 0 0 32 4 2
+					// @hydro-local _parse_pam_header depth u32 pnm.hydro 322 0 0 40 4 2
+					// @hydro-local _parse_pam_header maxval u32 pnm.hydro 323 0 0 48 4 2
+					// @hydro-local _parse_pam_header tuple_type u8 pnm.hydro 324 0 0 56 1 2
+					// @hydro-local _parse_pam_header seen_endhdr bool pnm.hydro 325 0 0 64 1 2
 					// @hydro-local _parse_pam_header line_start usize pnm.hydro 328 1 1 0 8 6
 					// @hydro-local _parse_pam_header line_end usize pnm.hydro 335 1 2 0 8 6
 					// @hydro-local _parse_pam_header tc u8 pnm.hydro 340 1 4 0 1 6
 					// @hydro-local _parse_pam_header lc u8 pnm.hydro 349 1 4 0 1 6
 					// @hydro-local _parse_pam_header kw_end usize pnm.hydro 361 1 4 0 8 6
-					// @hydro-local _parse_pam_header kw_len usize pnm.hydro 365 0 0 64 8 2
-					// @hydro-local _parse_pam_header matched bool pnm.hydro 366 0 0 72 1 2
-					// @hydro-local _parse_pam_header v u32 pnm.hydro 379 0 0 80 4 2
-					// @hydro-local _parse_pam_header ok bool pnm.hydro 379 0 0 88 1 2
-					// @hydro-local _parse_pam_header v u32 pnm.hydro 387 0 0 96 4 2
-					// @hydro-local _parse_pam_header ok bool pnm.hydro 387 0 0 104 1 2
-					// @hydro-local _parse_pam_header v u32 pnm.hydro 395 0 0 112 4 2
-					// @hydro-local _parse_pam_header ok bool pnm.hydro 395 0 0 120 1 2
-					// @hydro-local _parse_pam_header v u32 pnm.hydro 403 0 0 128 4 2
-					// @hydro-local _parse_pam_header ok bool pnm.hydro 403 0 0 136 1 2
+					// @hydro-local _parse_pam_header kw_len usize pnm.hydro 365 0 0 72 8 2
+					// @hydro-local _parse_pam_header matched bool pnm.hydro 366 0 0 80 1 2
+					// @hydro-local _parse_pam_header v u32 pnm.hydro 379 0 0 88 4 2
+					// @hydro-local _parse_pam_header ok bool pnm.hydro 379 0 0 96 1 2
+					// @hydro-local _parse_pam_header v u32 pnm.hydro 387 0 0 104 4 2
+					// @hydro-local _parse_pam_header ok bool pnm.hydro 387 0 0 112 1 2
+					// @hydro-local _parse_pam_header v u32 pnm.hydro 395 0 0 120 4 2
+					// @hydro-local _parse_pam_header ok bool pnm.hydro 395 0 0 128 1 2
+					// @hydro-local _parse_pam_header v u32 pnm.hydro 403 0 0 136 4 2
+					// @hydro-local _parse_pam_header ok bool pnm.hydro 403 0 0 144 1 2
 					// @hydro-local _parse_pam_header tt u8 pnm.hydro 411 1 1 0 1 6
 					// @loc pnm.hydro:305
 					align 4
@@ -2562,7 +2562,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64), align 16
 								r_s0 := a0
 								mem64[stack + frame.l1] = a1
 								mem64[stack + frame.l2] = a2
@@ -3561,9 +3561,9 @@ contract _hydro_cb_43
 					// @hydro-local _parse_pfm_scale src const*u8 pnm.hydro 475 1 1 0 8 7
 					// @hydro-local _parse_pfm_scale src_len usize pnm.hydro 475 1 2 0 8 7
 					// @hydro-local _parse_pfm_scale start usize pnm.hydro 475 1 0 0 8 7
-					// @hydro-local _parse_pfm_scale out_neg *u8 pnm.hydro 475 0 0 0 8 3
+					// @hydro-local _parse_pfm_scale out_neg *u8 pnm.hydro 475 0 0 8 8 3
 					// @hydro-local _parse_pfm_scale pos usize pnm.hydro 476 1 0 0 8 6
-					// @hydro-local _parse_pfm_scale neg u8 pnm.hydro 480 0 0 8 1 2
+					// @hydro-local _parse_pfm_scale neg u8 pnm.hydro 480 0 0 16 1 2
 					// @hydro-local _parse_pfm_scale c u8 pnm.hydro 481 1 3 0 1 6
 					// @hydro-local _parse_pfm_scale any_digit bool pnm.hydro 492 1 3 0 1 6
 					// @hydro-local _parse_pfm_scale any_nonzero bool pnm.hydro 493 1 4 0 1 6
@@ -3576,7 +3576,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l5: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
 								r_s0 := a2
@@ -4771,16 +4771,16 @@ contract _hydro_cb_43
 					// @hydro-local _write_int_pixel dst *u8 pnm.hydro 787 1 0 0 8 6
 					// @hydro-local _write_int_pixel maxval u32 pnm.hydro 788 1 2 0 4 6
 					// @hydro-local _write_int_pixel out_fmt u32 pnm.hydro 789 1 4 0 4 6
-					// @hydro-local _write_int_pixel off usize pnm.hydro 791 0 0 0 8 2
-					// @hydro-local _write_int_pixel off usize pnm.hydro 799 0 0 8 8 2
-					// @hydro-local _write_int_pixel r16 u32 pnm.hydro 806 0 0 16 4 2
-					// @hydro-local _write_int_pixel g16 u32 pnm.hydro 807 0 0 24 4 2
-					// @hydro-local _write_int_pixel b16 u32 pnm.hydro 808 0 0 32 4 2
-					// @hydro-local _write_int_pixel luma16 u32 pnm.hydro 809 0 0 40 4 2
-					// @hydro-local _write_int_pixel off usize pnm.hydro 811 0 0 48 8 2
-					// @hydro-local _write_int_pixel r8 u8 pnm.hydro 819 0 0 56 1 2
-					// @hydro-local _write_int_pixel g8 u8 pnm.hydro 820 0 0 64 1 2
-					// @hydro-local _write_int_pixel b8 u8 pnm.hydro 821 0 0 72 1 2
+					// @hydro-local _write_int_pixel off usize pnm.hydro 791 0 0 24 8 2
+					// @hydro-local _write_int_pixel off usize pnm.hydro 799 0 0 32 8 2
+					// @hydro-local _write_int_pixel r16 u32 pnm.hydro 806 0 0 40 4 2
+					// @hydro-local _write_int_pixel g16 u32 pnm.hydro 807 0 0 48 4 2
+					// @hydro-local _write_int_pixel b16 u32 pnm.hydro 808 0 0 56 4 2
+					// @hydro-local _write_int_pixel luma16 u32 pnm.hydro 809 0 0 64 4 2
+					// @hydro-local _write_int_pixel off usize pnm.hydro 811 0 0 72 8 2
+					// @hydro-local _write_int_pixel r8 u8 pnm.hydro 819 0 0 80 1 2
+					// @hydro-local _write_int_pixel g8 u8 pnm.hydro 820 0 0 88 1 2
+					// @hydro-local _write_int_pixel b8 u8 pnm.hydro 821 0 0 96 1 2
 					// @hydro-local _write_int_pixel a8 u8 pnm.hydro 822 1 2 0 1 6
 					// @hydro-local _write_int_pixel off usize pnm.hydro 824 1 1 0 8 6
 					// @hydro-local _write_int_pixel off usize pnm.hydro 832 1 1 0 8 6
@@ -4794,7 +4794,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64), align 16
 								r_s4 := a0
 								r_s3 := a1
 								r_s1 := a2
@@ -5353,32 +5353,32 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local _decode_pfm desc const*it.DecodeDesc pnm.hydro 849 1 0 0 8 7
-					// @hydro-local _decode_pfm hdr const*_PnmHeader pnm.hydro 849 0 0 0 8 3
-					// @hydro-local _decode_pfm out_fmt u32 pnm.hydro 850 0 0 8 4 2
+					// @hydro-local _decode_pfm hdr const*_PnmHeader pnm.hydro 849 0 0 24 8 3
+					// @hydro-local _decode_pfm out_fmt u32 pnm.hydro 850 0 0 32 4 2
 					// @hydro-local _decode_pfm out_bpp usize pnm.hydro 854 1 1 0 8 6
-					// @hydro-local _decode_pfm w usize pnm.hydro 877 0 0 16 8 2
-					// @hydro-local _decode_pfm h usize pnm.hydro 878 0 0 24 8 2
+					// @hydro-local _decode_pfm w usize pnm.hydro 877 0 0 40 8 2
+					// @hydro-local _decode_pfm h usize pnm.hydro 878 0 0 48 8 2
 					// @hydro-local _decode_pfm total_px usize pnm.hydro 879 1 2 0 8 6
 					// @hydro-local _decode_pfm ok1 bool pnm.hydro 879 1 3 0 1 6
-					// @hydro-local _decode_pfm out_bytes usize pnm.hydro 881 0 0 32 8 2
+					// @hydro-local _decode_pfm out_bytes usize pnm.hydro 881 0 0 56 8 2
 					// @hydro-local _decode_pfm ok2 bool pnm.hydro 881 1 1 0 1 6
-					// @hydro-local _decode_pfm ch_count usize pnm.hydro 887 0 0 40 8 2
+					// @hydro-local _decode_pfm ch_count usize pnm.hydro 887 0 0 64 8 2
 					// @hydro-local _decode_pfm src_pix_bytes usize pnm.hydro 888 1 1 0 8 6
 					// @hydro-local _decode_pfm need_src usize pnm.hydro 889 1 1 0 8 6
 					// @hydro-local _decode_pfm ok3 bool pnm.hydro 889 1 2 0 1 6
-					// @hydro-local _decode_pfm is_le bool pnm.hydro 895 0 0 48 1 2
+					// @hydro-local _decode_pfm is_le bool pnm.hydro 895 0 0 72 1 2
 					// @hydro-local _decode_pfm pos usize pnm.hydro 896 1 1 0 8 6
-					// @hydro-local _decode_pfm sy usize pnm.hydro 897 0 0 56 8 2
-					// @hydro-local _decode_pfm dst_y usize pnm.hydro 900 0 0 64 8 2
-					// @hydro-local _decode_pfm x usize pnm.hydro 901 0 0 72 8 2
+					// @hydro-local _decode_pfm sy usize pnm.hydro 897 0 0 80 8 2
+					// @hydro-local _decode_pfm dst_y usize pnm.hydro 900 0 0 88 8 2
+					// @hydro-local _decode_pfm x usize pnm.hydro 901 0 0 96 8 2
 					// @hydro-local _decode_pfm r_bits u32 pnm.hydro 903 1 2 0 4 6
 					// @hydro-local _decode_pfm g_bits u32 pnm.hydro 904 1 3 0 4 6
 					// @hydro-local _decode_pfm b_bits u32 pnm.hydro 905 1 4 0 4 6
-					// @hydro-local _decode_pfm pix_idx usize pnm.hydro 928 0 0 80 8 2
-					// @hydro-local _decode_pfm off usize pnm.hydro 930 0 0 88 8 2
-					// @hydro-local _decode_pfm off usize pnm.hydro 937 0 0 96 8 2
-					// @hydro-local _decode_pfm off usize pnm.hydro 946 0 0 104 8 2
-					// @hydro-local _decode_pfm off usize pnm.hydro 953 0 0 112 8 2
+					// @hydro-local _decode_pfm pix_idx usize pnm.hydro 928 0 0 104 8 2
+					// @hydro-local _decode_pfm off usize pnm.hydro 930 0 0 112 8 2
+					// @hydro-local _decode_pfm off usize pnm.hydro 937 0 0 120 8 2
+					// @hydro-local _decode_pfm off usize pnm.hydro 946 0 0 128 8 2
+					// @hydro-local _decode_pfm off usize pnm.hydro 953 0 0 136 8 2
 					// @hydro-local _decode_pfm irc i32 pnm.hydro 967 1 1 0 4 6
 					// @loc pnm.hydro:849
 					align 4
@@ -5388,7 +5388,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l5: u64, l8: u64, l10: u64, l14: u64, l16: u64, l17: u64, l18: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l4: u64, l5: u64, l8: u64, l10: u64, l14: u64, l16: u64, l17: u64, l18: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64), align 16
 								r_s0 := a0
 								mem64[stack + frame.l1] = a1
 								// @loc pnm.hydro:850
@@ -6001,7 +6001,7 @@ contract _hydro_cb_43
 
 					// @hydro-local _w_u32_dec wr *_PnmWriter pnm.hydro 987 1 2 0 8 7
 					// @hydro-local _w_u32_dec val u32 pnm.hydro 987 1 1 0 4 7
-					// @hydro-local _w_u32_dec tmp [12]u8 pnm.hydro 991 0 0 0 12 2
+					// @hydro-local _w_u32_dec tmp [12]u8 pnm.hydro 991 0 0 8 12 2
 					// @hydro-local _w_u32_dec n usize pnm.hydro 992 1 0 0 8 6
 					// @hydro-local _w_u32_dec v u32 pnm.hydro 993 1 1 0 4 6
 					// @loc pnm.hydro:987
@@ -6012,7 +6012,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l2: u8[16], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[16]), align 16
 								r_s2 := a0
 								r_s1 := a1
 								r_s1:32 := r_s1:32
@@ -6943,52 +6943,52 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc pnm.hydro 1155 1 0 0 8 7
-					// @hydro-local decode hdr _PnmHeader pnm.hydro 1163 0 0 0 24 2
+					// @hydro-local decode hdr _PnmHeader pnm.hydro 1163 0 0 200 24 2
 					// @hydro-local decode rc i32 pnm.hydro 1164 1 1 0 4 6
-					// @hydro-local decode out_fmt u32 pnm.hydro 1173 0 0 24 4 2
+					// @hydro-local decode out_fmt u32 pnm.hydro 1173 0 0 16 4 2
 					// @hydro-local decode out_bpp usize pnm.hydro 1177 1 1 0 8 6
-					// @hydro-local decode w usize pnm.hydro 1212 0 0 32 8 2
-					// @hydro-local decode h usize pnm.hydro 1213 0 0 40 8 2
-					// @hydro-local decode total_px usize pnm.hydro 1214 0 0 48 8 2
+					// @hydro-local decode w usize pnm.hydro 1212 0 0 24 8 2
+					// @hydro-local decode h usize pnm.hydro 1213 0 0 32 8 2
+					// @hydro-local decode total_px usize pnm.hydro 1214 0 0 40 8 2
 					// @hydro-local decode ok1 bool pnm.hydro 1214 1 2 0 1 6
-					// @hydro-local decode out_bytes usize pnm.hydro 1216 0 0 56 8 2
+					// @hydro-local decode out_bytes usize pnm.hydro 1216 0 0 48 8 2
 					// @hydro-local decode ok2 bool pnm.hydro 1216 1 1 0 1 6
 					// @hydro-local decode pos usize pnm.hydro 1222 1 2 0 8 6
 					// @hydro-local decode maxval u32 pnm.hydro 1223 1 4 0 4 6
-					// @hydro-local decode po _PixOut pnm.hydro 1224 0 0 64 16 2
-					// @hydro-local decode px _Pix4 pnm.hydro 1228 0 0 80 16 2
+					// @hydro-local decode po _PixOut pnm.hydro 1224 0 0 224 16 2
+					// @hydro-local decode px _Pix4 pnm.hydro 1228 0 0 240 16 2
 					// @hydro-local decode i usize pnm.hydro 1233 1 3 0 8 6
-					// @hydro-local decode c u8 pnm.hydro 1239 0 0 96 1 2
+					// @hydro-local decode c u8 pnm.hydro 1239 0 0 56 1 2
 					// @hydro-local decode v u32 pnm.hydro 1241 1 1 0 4 6
-					// @hydro-local decode row_bytes usize pnm.hydro 1262 0 0 104 8 2
+					// @hydro-local decode row_bytes usize pnm.hydro 1262 0 0 64 8 2
 					// @hydro-local decode need_src usize pnm.hydro 1263 1 1 0 8 6
 					// @hydro-local decode ok_rb bool pnm.hydro 1263 1 3 0 1 6
-					// @hydro-local decode y usize pnm.hydro 1268 0 0 112 8 2
-					// @hydro-local decode row_off usize pnm.hydro 1270 0 0 120 8 2
+					// @hydro-local decode y usize pnm.hydro 1268 0 0 72 8 2
+					// @hydro-local decode row_off usize pnm.hydro 1270 0 0 80 8 2
 					// @hydro-local decode x usize pnm.hydro 1271 1 1 0 8 6
 					// @hydro-local decode byte_val u8 pnm.hydro 1273 1 3 0 1 6
-					// @hydro-local decode shift u8 pnm.hydro 1274 0 0 128 1 2
+					// @hydro-local decode shift u8 pnm.hydro 1274 0 0 88 1 2
 					// @hydro-local decode bit u32 pnm.hydro 1275 1 3 0 4 6
 					// @hydro-local decode v u32 pnm.hydro 1276 1 3 0 4 6
 					// @hydro-local decode i usize pnm.hydro 1289 1 1 0 8 6
 					// @hydro-local decode gv u32 pnm.hydro 1292 1 3 0 4 6
-					// @hydro-local decode np usize pnm.hydro 1292 0 0 136 8 2
+					// @hydro-local decode np usize pnm.hydro 1292 0 0 96 8 2
 					// @hydro-local decode rv u32 pnm.hydro 1302 1 3 0 4 6
-					// @hydro-local decode np1 usize pnm.hydro 1302 0 0 144 8 2
-					// @hydro-local decode gv u32 pnm.hydro 1304 0 0 152 4 2
-					// @hydro-local decode np2 usize pnm.hydro 1304 0 0 160 8 2
-					// @hydro-local decode bv u32 pnm.hydro 1306 0 0 168 4 2
-					// @hydro-local decode np3 usize pnm.hydro 1306 0 0 176 8 2
-					// @hydro-local decode sample_bytes usize pnm.hydro 1322 0 0 184 8 2
+					// @hydro-local decode np1 usize pnm.hydro 1302 0 0 104 8 2
+					// @hydro-local decode gv u32 pnm.hydro 1304 0 0 112 4 2
+					// @hydro-local decode np2 usize pnm.hydro 1304 0 0 120 8 2
+					// @hydro-local decode bv u32 pnm.hydro 1306 0 0 128 4 2
+					// @hydro-local decode np3 usize pnm.hydro 1306 0 0 136 8 2
+					// @hydro-local decode sample_bytes usize pnm.hydro 1322 0 0 144 8 2
 					// @hydro-local decode ch_count usize pnm.hydro 1326 1 3 0 8 6
-					// @hydro-local decode pix_bytes usize pnm.hydro 1327 0 0 192 8 2
+					// @hydro-local decode pix_bytes usize pnm.hydro 1327 0 0 152 8 2
 					// @hydro-local decode need_src usize pnm.hydro 1328 1 1 0 8 6
-					// @hydro-local decode ok_ns bool pnm.hydro 1328 0 0 200 1 2
-					// @hydro-local decode i usize pnm.hydro 1333 0 0 208 8 2
+					// @hydro-local decode ok_ns bool pnm.hydro 1328 0 0 160 1 2
+					// @hydro-local decode i usize pnm.hydro 1333 0 0 168 8 2
 					// @hydro-local decode s0 u32 pnm.hydro 1335 1 1 0 4 6
-					// @hydro-local decode s1 u32 pnm.hydro 1336 0 0 216 4 2
-					// @hydro-local decode s2 u32 pnm.hydro 1337 0 0 224 4 2
-					// @hydro-local decode s3 u32 pnm.hydro 1338 0 0 232 4 2
+					// @hydro-local decode s1 u32 pnm.hydro 1336 0 0 176 4 2
+					// @hydro-local decode s2 u32 pnm.hydro 1337 0 0 184 4 2
+					// @hydro-local decode s3 u32 pnm.hydro 1338 0 0 192 4 2
 					// @hydro-local decode irc i32 pnm.hydro 1389 1 1 0 4 6
 					// @loc pnm.hydro:1155
 					align 4
@@ -6998,7 +6998,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[24], l3: u64, l5: u64, l6: u64, l7: u64, l9: u64, l13: u8[16], l14: u8[16], l16: u64, l18: u64, l21: u64, l22: u64, l25: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l39: u64, l41: u64, l42: u64, l44: u64, l45: u64, l46: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u64, l16: u64, l18: u64, l21: u64, l22: u64, l25: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l39: u64, l41: u64, l42: u64, l44: u64, l45: u64, l46: u64, l1: u8[24], l13: u8[16], l14: u8[16]), align 16
 								r_s0 := a0
 								// @loc pnm.hydro:1156
 								t0 := r_s0
@@ -8082,28 +8082,28 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local encode desc const*it.EncodeDesc pnm.hydro 1413 1 2 0 8 7
-					// @hydro-local encode w usize pnm.hydro 1424 0 0 0 8 2
-					// @hydro-local encode h usize pnm.hydro 1425 0 0 8 8 2
-					// @hydro-local encode fmt u32 pnm.hydro 1426 0 0 16 4 2
+					// @hydro-local encode w usize pnm.hydro 1424 0 0 24 8 2
+					// @hydro-local encode h usize pnm.hydro 1425 0 0 32 8 2
+					// @hydro-local encode fmt u32 pnm.hydro 1426 0 0 40 4 2
 					// @hydro-local encode src_bpp usize pnm.hydro 1428 1 0 0 8 6
 					// @hydro-local encode dst_bpp usize pnm.hydro 1429 1 3 0 8 6
-					// @hydro-local encode is_pfm bool pnm.hydro 1430 0 0 24 1 2
-					// @hydro-local encode is_be16 bool pnm.hydro 1431 0 0 32 1 2
-					// @hydro-local encode wr _PnmWriter pnm.hydro 1432 0 0 40 32 2
+					// @hydro-local encode is_pfm bool pnm.hydro 1430 0 0 48 1 2
+					// @hydro-local encode is_be16 bool pnm.hydro 1431 0 0 56 1 2
+					// @hydro-local encode wr _PnmWriter pnm.hydro 1432 0 0 96 32 2
 					// @hydro-local encode pos usize pnm.hydro 1495 1 1 0 8 6
 					// @hydro-local encode src_row_bytes usize pnm.hydro 1497 1 0 0 8 6
 					// @hydro-local encode ok_sr bool pnm.hydro 1497 1 4 0 1 6
-					// @hydro-local encode stride usize pnm.hydro 1499 0 0 72 8 2
-					// @hydro-local encode dst_row_bytes usize pnm.hydro 1508 0 0 80 8 2
+					// @hydro-local encode stride usize pnm.hydro 1499 0 0 64 8 2
+					// @hydro-local encode dst_row_bytes usize pnm.hydro 1508 0 0 72 8 2
 					// @hydro-local encode ok_dr bool pnm.hydro 1508 1 0 0 1 6
 					// @hydro-local encode payload_bytes usize pnm.hydro 1510 1 0 0 8 6
 					// @hydro-local encode ok_pl bool pnm.hydro 1510 1 3 0 1 6
-					// @hydro-local encode y usize pnm.hydro 1516 0 0 88 8 2
+					// @hydro-local encode y usize pnm.hydro 1516 0 0 80 8 2
 					// @hydro-local encode src_y usize pnm.hydro 1518 1 0 0 8 6
 					// @hydro-local encode src_row const*u8 pnm.hydro 1523 1 3 0 8 6
 					// @hydro-local encode x usize pnm.hydro 1526 1 4 0 8 6
 					// @hydro-local encode so usize pnm.hydro 1528 1 0 0 8 6
-					// @hydro-local encode x usize pnm.hydro 1543 0 0 96 8 2
+					// @hydro-local encode x usize pnm.hydro 1543 0 0 88 8 2
 					// @hydro-local encode so usize pnm.hydro 1545 1 4 0 8 6
 					// @hydro-local encode k usize pnm.hydro 1546 1 0 0 8 6
 					// @hydro-local encode k usize pnm.hydro 1556 1 0 0 8 6
@@ -8115,7 +8115,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u8[32], l12: u64, l13: u64, l17: u64, l22: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l12: u64, l13: u64, l17: u64, l22: u64, l8: u8[32]), align 16
 								r_s2 := a0
 								// @loc pnm.hydro:1414
 								t0 := r_s2

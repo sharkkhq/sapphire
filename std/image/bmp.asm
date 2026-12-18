@@ -1249,48 +1249,48 @@ contract _hydro_cb_41
 						end
 
 					// @hydro-local _bmp_parse src const*u8 bmp.hydro 185 1 2 0 8 7
-					// @hydro-local _bmp_parse src_len u64 bmp.hydro 185 0 0 0 8 3
+					// @hydro-local _bmp_parse src_len u64 bmp.hydro 185 0 0 8 8 3
 					// @hydro-local _bmp_parse out *_BmpHeader bmp.hydro 185 1 0 0 8 7
-					// @hydro-local _bmp_parse check_data u32 bmp.hydro 185 0 0 8 4 3
-					// @hydro-local _bmp_parse bf_off u64 bmp.hydro 198 0 0 16 8 2
-					// @hydro-local _bmp_parse dib u32 bmp.hydro 202 0 0 24 4 2
-					// @hydro-local _bmp_parse width u32 bmp.hydro 204 0 0 32 4 2
-					// @hydro-local _bmp_parse height u32 bmp.hydro 205 0 0 40 4 2
-					// @hydro-local _bmp_parse top u32 bmp.hydro 206 0 0 48 4 2
+					// @hydro-local _bmp_parse check_data u32 bmp.hydro 185 0 0 16 4 3
+					// @hydro-local _bmp_parse bf_off u64 bmp.hydro 198 0 0 24 8 2
+					// @hydro-local _bmp_parse dib u32 bmp.hydro 202 0 0 32 4 2
+					// @hydro-local _bmp_parse width u32 bmp.hydro 204 0 0 40 4 2
+					// @hydro-local _bmp_parse height u32 bmp.hydro 205 0 0 48 4 2
+					// @hydro-local _bmp_parse top u32 bmp.hydro 206 0 0 56 4 2
 					// @hydro-local _bmp_parse bpp u32 bmp.hydro 207 1 1 0 4 6
 					// @hydro-local _bmp_parse comp u32 bmp.hydro 208 1 3 0 4 6
-					// @hydro-local _bmp_parse is_core u32 bmp.hydro 209 0 0 56 4 2
-					// @hydro-local _bmp_parse pal_entry u32 bmp.hydro 210 0 0 64 4 2
-					// @hydro-local _bmp_parse pal_off u64 bmp.hydro 211 0 0 72 8 2
-					// @hydro-local _bmp_parse pal_count u32 bmp.hydro 212 0 0 80 4 2
+					// @hydro-local _bmp_parse is_core u32 bmp.hydro 209 0 0 64 4 2
+					// @hydro-local _bmp_parse pal_entry u32 bmp.hydro 210 0 0 72 4 2
+					// @hydro-local _bmp_parse pal_off u64 bmp.hydro 211 0 0 80 8 2
+					// @hydro-local _bmp_parse pal_count u32 bmp.hydro 212 0 0 88 4 2
 					// @hydro-local _bmp_parse r_mask u32 bmp.hydro 213 1 4 0 4 6
-					// @hydro-local _bmp_parse g_mask u32 bmp.hydro 214 0 0 88 4 2
-					// @hydro-local _bmp_parse b_mask u32 bmp.hydro 215 0 0 96 4 2
-					// @hydro-local _bmp_parse a_mask u32 bmp.hydro 216 0 0 104 4 2
-					// @hydro-local _bmp_parse use_masks u32 bmp.hydro 217 0 0 112 4 2
-					// @hydro-local _bmp_parse alpha_mode u32 bmp.hydro 218 0 0 120 4 2
-					// @hydro-local _bmp_parse planes u32 bmp.hydro 228 0 0 128 4 2
-					// @hydro-local _bmp_parse hdr_end u64 bmp.hydro 250 0 0 136 8 2
-					// @hydro-local _bmp_parse w_raw u32 bmp.hydro 254 0 0 144 4 2
-					// @hydro-local _bmp_parse h_raw u32 bmp.hydro 255 0 0 152 4 2
-					// @hydro-local _bmp_parse zero_w u32 bmp.hydro 271 0 0 160 4 2
-					// @hydro-local _bmp_parse planes2 u32 bmp.hydro 277 0 0 168 4 2
-					// @hydro-local _bmp_parse clr_used u32 bmp.hydro 289 0 0 176 4 2
-					// @hydro-local _bmp_parse max_colors u32 bmp.hydro 300 0 0 184 4 2
+					// @hydro-local _bmp_parse g_mask u32 bmp.hydro 214 0 0 96 4 2
+					// @hydro-local _bmp_parse b_mask u32 bmp.hydro 215 0 0 104 4 2
+					// @hydro-local _bmp_parse a_mask u32 bmp.hydro 216 0 0 112 4 2
+					// @hydro-local _bmp_parse use_masks u32 bmp.hydro 217 0 0 120 4 2
+					// @hydro-local _bmp_parse alpha_mode u32 bmp.hydro 218 0 0 128 4 2
+					// @hydro-local _bmp_parse planes u32 bmp.hydro 228 0 0 136 4 2
+					// @hydro-local _bmp_parse hdr_end u64 bmp.hydro 250 0 0 144 8 2
+					// @hydro-local _bmp_parse w_raw u32 bmp.hydro 254 0 0 152 4 2
+					// @hydro-local _bmp_parse h_raw u32 bmp.hydro 255 0 0 160 4 2
+					// @hydro-local _bmp_parse zero_w u32 bmp.hydro 271 0 0 168 4 2
+					// @hydro-local _bmp_parse planes2 u32 bmp.hydro 277 0 0 176 4 2
+					// @hydro-local _bmp_parse clr_used u32 bmp.hydro 289 0 0 184 4 2
+					// @hydro-local _bmp_parse max_colors u32 bmp.hydro 300 0 0 192 4 2
 					// @hydro-local _bmp_parse pal_bytes u64 bmp.hydro 382 1 2 0 8 6
 					// @hydro-local _bmp_parse pal_end u64 bmp.hydro 389 1 2 0 8 6
 					// @hydro-local _bmp_parse stride u64 bmp.hydro 397 1 2 0 8 6
-					// @hydro-local _bmp_parse row_bits u64 bmp.hydro 399 0 0 192 8 2
-					// @hydro-local _bmp_parse row_bytes u64 bmp.hydro 400 0 0 200 8 2
-					// @hydro-local _bmp_parse h64 u64 bmp.hydro 403 0 0 208 8 2
-					// @hydro-local _bmp_parse r_shift u32 bmp.hydro 414 0 0 216 4 2
-					// @hydro-local _bmp_parse r_bits u32 bmp.hydro 415 0 0 224 4 2
-					// @hydro-local _bmp_parse g_shift u32 bmp.hydro 416 0 0 232 4 2
-					// @hydro-local _bmp_parse g_bits u32 bmp.hydro 417 0 0 240 4 2
-					// @hydro-local _bmp_parse b_shift u32 bmp.hydro 418 0 0 248 4 2
-					// @hydro-local _bmp_parse b_bits u32 bmp.hydro 419 0 0 256 4 2
-					// @hydro-local _bmp_parse a_shift u32 bmp.hydro 420 0 0 264 4 2
-					// @hydro-local _bmp_parse a_bits u32 bmp.hydro 421 0 0 272 4 2
+					// @hydro-local _bmp_parse row_bits u64 bmp.hydro 399 0 0 200 8 2
+					// @hydro-local _bmp_parse row_bytes u64 bmp.hydro 400 0 0 208 8 2
+					// @hydro-local _bmp_parse h64 u64 bmp.hydro 403 0 0 216 8 2
+					// @hydro-local _bmp_parse r_shift u32 bmp.hydro 414 0 0 224 4 2
+					// @hydro-local _bmp_parse r_bits u32 bmp.hydro 415 0 0 232 4 2
+					// @hydro-local _bmp_parse g_shift u32 bmp.hydro 416 0 0 240 4 2
+					// @hydro-local _bmp_parse g_bits u32 bmp.hydro 417 0 0 248 4 2
+					// @hydro-local _bmp_parse b_shift u32 bmp.hydro 418 0 0 256 4 2
+					// @hydro-local _bmp_parse b_bits u32 bmp.hydro 419 0 0 264 4 2
+					// @hydro-local _bmp_parse a_shift u32 bmp.hydro 420 0 0 272 4 2
+					// @hydro-local _bmp_parse a_bits u32 bmp.hydro 421 0 0 280 4 2
 					// @loc bmp.hydro:185
 					align 4
 					_bmp_parse:
@@ -1299,7 +1299,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64), align 16
 								r_s2 := a0
 								mem64[stack + frame.l1] = a1
 								r_s0 := a2
@@ -2419,46 +2419,46 @@ contract _hydro_cb_41
 
 					// @hydro-local _decode_uncompressed p const*_BmpHeader bmp.hydro 463 1 3 0 8 7
 					// @hydro-local _decode_uncompressed src const*u8 bmp.hydro 463 1 0 0 8 7
-					// @hydro-local _decode_uncompressed dst *u8 bmp.hydro 463 0 0 0 8 3
-					// @hydro-local _decode_uncompressed fmt u32 bmp.hydro 463 0 0 8 4 3
-					// @hydro-local _decode_uncompressed w u64 bmp.hydro 464 0 0 16 8 2
-					// @hydro-local _decode_uncompressed h u64 bmp.hydro 465 0 0 24 8 2
-					// @hydro-local _decode_uncompressed bpp u32 bmp.hydro 466 0 0 32 4 2
-					// @hydro-local _decode_uncompressed top u32 bmp.hydro 467 0 0 40 4 2
-					// @hydro-local _decode_uncompressed out_bpp u64 bmp.hydro 468 0 0 48 8 2
-					// @hydro-local _decode_uncompressed alpha_mode u32 bmp.hydro 472 0 0 56 4 2
-					// @hydro-local _decode_uncompressed use_masks u32 bmp.hydro 473 0 0 64 4 2
-					// @hydro-local _decode_uncompressed r_shift u32 bmp.hydro 474 0 0 72 4 2
-					// @hydro-local _decode_uncompressed r_bits u32 bmp.hydro 475 0 0 80 4 2
-					// @hydro-local _decode_uncompressed g_shift u32 bmp.hydro 476 0 0 88 4 2
-					// @hydro-local _decode_uncompressed g_bits u32 bmp.hydro 477 0 0 96 4 2
-					// @hydro-local _decode_uncompressed b_shift u32 bmp.hydro 478 0 0 104 4 2
-					// @hydro-local _decode_uncompressed b_bits u32 bmp.hydro 479 0 0 112 4 2
-					// @hydro-local _decode_uncompressed a_shift u32 bmp.hydro 480 0 0 120 4 2
-					// @hydro-local _decode_uncompressed a_bits u32 bmp.hydro 481 0 0 128 4 2
-					// @hydro-local _decode_uncompressed alpha_scan u32 bmp.hydro 483 0 0 136 4 2
+					// @hydro-local _decode_uncompressed dst *u8 bmp.hydro 463 0 0 24 8 3
+					// @hydro-local _decode_uncompressed fmt u32 bmp.hydro 463 0 0 32 4 3
+					// @hydro-local _decode_uncompressed w u64 bmp.hydro 464 0 0 40 8 2
+					// @hydro-local _decode_uncompressed h u64 bmp.hydro 465 0 0 48 8 2
+					// @hydro-local _decode_uncompressed bpp u32 bmp.hydro 466 0 0 56 4 2
+					// @hydro-local _decode_uncompressed top u32 bmp.hydro 467 0 0 64 4 2
+					// @hydro-local _decode_uncompressed out_bpp u64 bmp.hydro 468 0 0 72 8 2
+					// @hydro-local _decode_uncompressed alpha_mode u32 bmp.hydro 472 0 0 80 4 2
+					// @hydro-local _decode_uncompressed use_masks u32 bmp.hydro 473 0 0 88 4 2
+					// @hydro-local _decode_uncompressed r_shift u32 bmp.hydro 474 0 0 96 4 2
+					// @hydro-local _decode_uncompressed r_bits u32 bmp.hydro 475 0 0 104 4 2
+					// @hydro-local _decode_uncompressed g_shift u32 bmp.hydro 476 0 0 112 4 2
+					// @hydro-local _decode_uncompressed g_bits u32 bmp.hydro 477 0 0 120 4 2
+					// @hydro-local _decode_uncompressed b_shift u32 bmp.hydro 478 0 0 128 4 2
+					// @hydro-local _decode_uncompressed b_bits u32 bmp.hydro 479 0 0 136 4 2
+					// @hydro-local _decode_uncompressed a_shift u32 bmp.hydro 480 0 0 144 4 2
+					// @hydro-local _decode_uncompressed a_bits u32 bmp.hydro 481 0 0 152 4 2
+					// @hydro-local _decode_uncompressed alpha_scan u32 bmp.hydro 483 0 0 160 4 2
 					// @hydro-local _decode_uncompressed ry u64 bmp.hydro 485 1 4 0 8 6
 					// @hydro-local _decode_uncompressed rx u64 bmp.hydro 487 1 1 0 8 6
 					// @hydro-local _decode_uncompressed off u64 bmp.hydro 489 1 2 0 8 6
-					// @hydro-local _decode_uncompressed col _PxColor bmp.hydro 499 0 0 144 16 2
-					// @hydro-local _decode_uncompressed rgb u32 bmp.hydro 500 0 0 160 4 2
-					// @hydro-local _decode_uncompressed y u64 bmp.hydro 501 0 0 168 8 2
+					// @hydro-local _decode_uncompressed col _PxColor bmp.hydro 499 0 0 208 16 2
+					// @hydro-local _decode_uncompressed rgb u32 bmp.hydro 500 0 0 168 4 2
+					// @hydro-local _decode_uncompressed y u64 bmp.hydro 501 0 0 176 8 2
 					// @hydro-local _decode_uncompressed sy u64 bmp.hydro 503 1 1 0 8 6
 					// @hydro-local _decode_uncompressed row_base u64 bmp.hydro 507 1 4 0 8 6
 					// @hydro-local _decode_uncompressed x u64 bmp.hydro 508 1 1 0 8 6
 					// @hydro-local _decode_uncompressed packed u32 bmp.hydro 515 1 2 0 4 6
-					// @hydro-local _decode_uncompressed bitpos u32 bmp.hydro 516 0 0 176 4 2
+					// @hydro-local _decode_uncompressed bitpos u32 bmp.hydro 516 0 0 184 4 2
 					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 517 1 2 0 4 6
 					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 518 1 2 0 4 6
 					// @hydro-local _decode_uncompressed packed u32 bmp.hydro 526 1 2 0 4 6
-					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 527 0 0 184 4 2
+					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 527 0 0 192 4 2
 					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 531 1 2 0 4 6
 					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 539 1 2 0 4 6
 					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 540 1 2 0 4 6
 					// @hydro-local _decode_uncompressed v u32 bmp.hydro 548 1 2 0 4 6
 					// @hydro-local _decode_uncompressed off u64 bmp.hydro 565 1 2 0 8 6
 					// @hydro-local _decode_uncompressed off2 u64 bmp.hydro 571 1 2 0 8 6
-					// @hydro-local _decode_uncompressed v2 u32 bmp.hydro 573 0 0 192 4 2
+					// @hydro-local _decode_uncompressed v2 u32 bmp.hydro 573 0 0 200 4 2
 					// @hydro-local _decode_uncompressed dst_off u64 bmp.hydro 599 1 2 0 8 6
 					// @loc bmp.hydro:463
 					align 4
@@ -2468,7 +2468,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l23: u8[16], l24: u64, l25: u64, l30: u64, l34: u64, l41: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l24: u64, l25: u64, l30: u64, l34: u64, l41: u64, l23: u8[16]), align 16
 								r_s3 := a0
 								r_s0 := a1
 								mem64[stack + frame.l2] = a2
@@ -3392,50 +3392,50 @@ contract _hydro_cb_41
 							ret
 						end
 
-					// @hydro-local _decode_rle p const*_BmpHeader bmp.hydro 608 0 0 0 8 3
+					// @hydro-local _decode_rle p const*_BmpHeader bmp.hydro 608 0 0 8 8 3
 					// @hydro-local _decode_rle src const*u8 bmp.hydro 608 1 1 0 8 7
-					// @hydro-local _decode_rle dst *u8 bmp.hydro 608 0 0 8 8 3
-					// @hydro-local _decode_rle fmt u32 bmp.hydro 608 0 0 16 4 3
+					// @hydro-local _decode_rle dst *u8 bmp.hydro 608 0 0 16 8 3
+					// @hydro-local _decode_rle fmt u32 bmp.hydro 608 0 0 24 4 3
 					// @hydro-local _decode_rle w u64 bmp.hydro 609 1 4 0 8 6
-					// @hydro-local _decode_rle h u64 bmp.hydro 610 0 0 24 8 2
-					// @hydro-local _decode_rle out_bpp u64 bmp.hydro 611 0 0 32 8 2
+					// @hydro-local _decode_rle h u64 bmp.hydro 610 0 0 32 8 2
+					// @hydro-local _decode_rle out_bpp u64 bmp.hydro 611 0 0 40 8 2
 					// @hydro-local _decode_rle total u64 bmp.hydro 615 1 2 0 8 6
 					// @hydro-local _decode_rle zi u64 bmp.hydro 616 1 0 0 8 6
 					// @hydro-local _decode_rle pos u64 bmp.hydro 622 1 0 0 8 6
-					// @hydro-local _decode_rle limit u64 bmp.hydro 623 0 0 40 8 2
+					// @hydro-local _decode_rle limit u64 bmp.hydro 623 0 0 48 8 2
 					// @hydro-local _decode_rle x u64 bmp.hydro 624 1 2 0 8 6
-					// @hydro-local _decode_rle row u64 bmp.hydro 625 0 0 48 8 2
-					// @hydro-local _decode_rle rle4 u32 bmp.hydro 626 0 0 56 4 2
-					// @hydro-local _decode_rle col _PxColor bmp.hydro 630 0 0 64 16 2
-					// @hydro-local _decode_rle rgb u32 bmp.hydro 631 0 0 80 4 2
+					// @hydro-local _decode_rle row u64 bmp.hydro 625 0 0 56 8 2
+					// @hydro-local _decode_rle rle4 u32 bmp.hydro 626 0 0 64 4 2
+					// @hydro-local _decode_rle col _PxColor bmp.hydro 630 0 0 240 16 2
+					// @hydro-local _decode_rle rgb u32 bmp.hydro 631 0 0 72 4 2
 					// @hydro-local _decode_rle b u32 bmp.hydro 634 1 3 0 4 6
-					// @hydro-local _decode_rle v u32 bmp.hydro 640 0 0 88 4 2
-					// @hydro-local _decode_rle run u64 bmp.hydro 642 0 0 96 8 2
-					// @hydro-local _decode_rle y u64 bmp.hydro 649 0 0 104 8 2
+					// @hydro-local _decode_rle v u32 bmp.hydro 640 0 0 80 4 2
+					// @hydro-local _decode_rle run u64 bmp.hydro 642 0 0 88 8 2
+					// @hydro-local _decode_rle y u64 bmp.hydro 649 0 0 96 8 2
 					// @hydro-local _decode_rle rc i32 bmp.hydro 654 1 3 0 4 6
 					// @hydro-local _decode_rle k u64 bmp.hydro 662 1 3 0 8 6
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 664 0 0 112 8 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 664 0 0 104 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 669 1 3 0 8 6
-					// @hydro-local _decode_rle idx u32 bmp.hydro 671 0 0 120 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 675 0 0 128 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 683 0 0 136 8 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 671 0 0 112 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 675 0 0 120 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 683 0 0 128 8 2
 					// @hydro-local _decode_rle e u32 bmp.hydro 693 1 3 0 4 6
-					// @hydro-local _decode_rle dx u64 bmp.hydro 707 0 0 144 8 2
-					// @hydro-local _decode_rle dy u64 bmp.hydro 708 0 0 152 8 2
-					// @hydro-local _decode_rle count u64 bmp.hydro 719 0 0 160 8 2
-					// @hydro-local _decode_rle y u64 bmp.hydro 726 0 0 168 8 2
-					// @hydro-local _decode_rle padded u64 bmp.hydro 731 0 0 176 8 2
+					// @hydro-local _decode_rle dx u64 bmp.hydro 707 0 0 136 8 2
+					// @hydro-local _decode_rle dy u64 bmp.hydro 708 0 0 144 8 2
+					// @hydro-local _decode_rle count u64 bmp.hydro 719 0 0 152 8 2
+					// @hydro-local _decode_rle y u64 bmp.hydro 726 0 0 160 8 2
+					// @hydro-local _decode_rle padded u64 bmp.hydro 731 0 0 168 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 735 1 3 0 8 6
-					// @hydro-local _decode_rle idx u32 bmp.hydro 737 0 0 184 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 738 0 0 192 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 746 0 0 200 8 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 737 0 0 176 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 738 0 0 184 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 746 0 0 192 8 2
 					// @hydro-local _decode_rle data_bytes u64 bmp.hydro 752 1 3 0 8 6
-					// @hydro-local _decode_rle padded u64 bmp.hydro 753 0 0 208 8 2
+					// @hydro-local _decode_rle padded u64 bmp.hydro 753 0 0 200 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 757 1 3 0 8 6
-					// @hydro-local _decode_rle byte u32 bmp.hydro 759 0 0 216 4 2
-					// @hydro-local _decode_rle idx u32 bmp.hydro 760 0 0 224 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 764 0 0 232 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 772 0 0 240 8 2
+					// @hydro-local _decode_rle byte u32 bmp.hydro 759 0 0 208 4 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 760 0 0 216 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 764 0 0 224 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 772 0 0 232 8 2
 					// @loc bmp.hydro:608
 					align 4
 					_decode_rle:
@@ -3444,7 +3444,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l10: u64, l12: u64, l13: u64, l14: u8[16], l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l10: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l14: u8[16]), align 16
 								mem64[stack + frame.l0] = a0
 								r_s1 := a1
 								mem64[stack + frame.l2] = a2
@@ -4213,7 +4213,7 @@ contract _hydro_cb_41
 					// @hydro-local decode_header src const*u8 bmp.hydro 792 1 0 0 8 7
 					// @hydro-local decode_header src_len usize bmp.hydro 792 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo bmp.hydro 792 1 1 0 8 7
-					// @hydro-local decode_header hdr _BmpHeader bmp.hydro 796 0 0 0 128 2
+					// @hydro-local decode_header hdr _BmpHeader bmp.hydro 796 0 0 8 128 2
 					// @hydro-local decode_header rc i32 bmp.hydro 797 1 0 0 4 6
 					// @hydro-local decode_header pixels u64 bmp.hydro 801 1 0 0 8 6
 					// @loc bmp.hydro:792
@@ -4224,7 +4224,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[128], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[128]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -4297,13 +4297,13 @@ contract _hydro_cb_41
 					// @hydro-local decode src const*u8 bmp.hydro 813 1 3 0 8 6
 					// @hydro-local decode src_len u64 bmp.hydro 814 1 2 0 8 6
 					// @hydro-local decode dst *u8 bmp.hydro 815 1 4 0 8 6
-					// @hydro-local decode cap u64 bmp.hydro 816 0 0 0 8 2
+					// @hydro-local decode cap u64 bmp.hydro 816 0 0 8 8 2
 					// @hydro-local decode fmt u32 bmp.hydro 820 1 0 0 4 6
-					// @hydro-local decode hdr _BmpHeader bmp.hydro 827 0 0 8 128 2
+					// @hydro-local decode hdr _BmpHeader bmp.hydro 827 0 0 40 128 2
 					// @hydro-local decode rc i32 bmp.hydro 828 1 2 0 4 6
-					// @hydro-local decode out_bpp u64 bmp.hydro 832 0 0 136 8 2
-					// @hydro-local decode pixels u64 bmp.hydro 836 0 0 144 8 2
-					// @hydro-local decode out_bytes u64 bmp.hydro 840 0 0 152 8 2
+					// @hydro-local decode out_bpp u64 bmp.hydro 832 0 0 16 8 2
+					// @hydro-local decode pixels u64 bmp.hydro 836 0 0 24 8 2
+					// @hydro-local decode out_bytes u64 bmp.hydro 840 0 0 32 8 2
 					// @hydro-local decode info *it.ImageInfo bmp.hydro 852 1 1 0 8 6
 					// @loc bmp.hydro:809
 					align 4
@@ -4313,7 +4313,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l6: u8[128], l8: u64, l9: u64, l10: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l8: u64, l9: u64, l10: u64, l6: u8[128]), align 16
 								r_s1 := a0
 								// @loc bmp.hydro:810
 								if r_s1 == 0 then
@@ -4506,7 +4506,7 @@ contract _hydro_cb_41
 
 					// @hydro-local encode_bound width u32 bmp.hydro 859 2 0 0 4 7
 					// @hydro-local encode_bound height u32 bmp.hydro 859 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 bmp.hydro 859 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 bmp.hydro 859 0 0 8 4 3
 					// @hydro-local encode_bound prod u64 bmp.hydro 866 2 3 0 8 6
 					// @hydro-local encode_bound total u64 bmp.hydro 867 2 3 0 8 6
 					// @loc bmp.hydro:859
@@ -4517,7 +4517,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(l2: u64, e0: u64), align 16
+							frame locals(e0: u64, l2: u64), align 16
 								r_s5:32 := r_s5:32
 								r_s6:32 := r_s6:32
 								t0 := a2
@@ -4577,42 +4577,42 @@ contract _hydro_cb_41
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc bmp.hydro 874 0 0 0 8 3
-					// @hydro-local encode w u32 bmp.hydro 878 0 0 8 4 2
+					// @hydro-local encode desc const*it.EncodeDesc bmp.hydro 874 0 0 8 8 3
+					// @hydro-local encode w u32 bmp.hydro 878 0 0 16 4 2
 					// @hydro-local encode h u32 bmp.hydro 879 1 2 0 4 6
 					// @hydro-local encode src const*u8 bmp.hydro 883 1 1 0 8 6
 					// @hydro-local encode dst *u8 bmp.hydro 884 1 0 0 8 6
-					// @hydro-local encode fmt u32 bmp.hydro 891 0 0 16 4 2
-					// @hydro-local encode w64 u64 bmp.hydro 898 0 0 24 8 2
-					// @hydro-local encode h64 u64 bmp.hydro 899 0 0 32 8 2
-					// @hydro-local encode src_bpp u64 bmp.hydro 900 0 0 40 8 2
-					// @hydro-local encode row_bytes u64 bmp.hydro 904 0 0 48 8 2
-					// @hydro-local encode stride u64 bmp.hydro 905 0 0 56 8 2
-					// @hydro-local encode top u32 bmp.hydro 911 0 0 64 4 2
-					// @hydro-local encode cap u64 bmp.hydro 915 0 0 72 8 2
-					// @hydro-local encode hfield u32 bmp.hydro 916 0 0 80 4 2
+					// @hydro-local encode fmt u32 bmp.hydro 891 0 0 24 4 2
+					// @hydro-local encode w64 u64 bmp.hydro 898 0 0 32 8 2
+					// @hydro-local encode h64 u64 bmp.hydro 899 0 0 40 8 2
+					// @hydro-local encode src_bpp u64 bmp.hydro 900 0 0 48 8 2
+					// @hydro-local encode row_bytes u64 bmp.hydro 904 0 0 56 8 2
+					// @hydro-local encode stride u64 bmp.hydro 905 0 0 64 8 2
+					// @hydro-local encode top u32 bmp.hydro 911 0 0 72 4 2
+					// @hydro-local encode cap u64 bmp.hydro 915 0 0 80 8 2
+					// @hydro-local encode hfield u32 bmp.hydro 916 0 0 88 4 2
 					// @hydro-local encode zero_w u32 bmp.hydro 918 1 3 0 4 6
-					// @hydro-local encode out_stride u64 bmp.hydro 923 0 0 88 8 2
+					// @hydro-local encode out_stride u64 bmp.hydro 923 0 0 96 8 2
 					// @hydro-local encode data_bytes u64 bmp.hydro 927 1 2 0 8 6
-					// @hydro-local encode total u64 bmp.hydro 931 0 0 96 8 2
-					// @hydro-local encode y u64 bmp.hydro 954 0 0 104 8 2
+					// @hydro-local encode total u64 bmp.hydro 931 0 0 104 8 2
+					// @hydro-local encode y u64 bmp.hydro 954 0 0 112 8 2
 					// @hydro-local encode sy u64 bmp.hydro 956 1 2 0 8 6
-					// @hydro-local encode sbase u64 bmp.hydro 960 0 0 112 8 2
-					// @hydro-local encode dbase u64 bmp.hydro 961 0 0 120 8 2
+					// @hydro-local encode sbase u64 bmp.hydro 960 0 0 120 8 2
+					// @hydro-local encode dbase u64 bmp.hydro 961 0 0 128 8 2
 					// @hydro-local encode x u64 bmp.hydro 962 1 2 0 8 6
 					// @hydro-local encode so u64 bmp.hydro 964 1 3 0 8 6
 					// @hydro-local encode doff u64 bmp.hydro 965 1 4 0 8 6
 					// @hydro-local encode pad u64 bmp.hydro 971 1 2 0 8 6
 					// @hydro-local encode row_end u64 bmp.hydro 972 1 3 0 8 6
 					// @hydro-local encode ob *usize bmp.hydro 979 1 2 0 8 6
-					// @hydro-local encode out_stride2 u64 bmp.hydro 986 0 0 128 8 2
+					// @hydro-local encode out_stride2 u64 bmp.hydro 986 0 0 136 8 2
 					// @hydro-local encode data_bytes2 u64 bmp.hydro 987 1 2 0 8 6
-					// @hydro-local encode total2 u64 bmp.hydro 991 0 0 136 8 2
+					// @hydro-local encode total2 u64 bmp.hydro 991 0 0 144 8 2
 					// @hydro-local encode zi u64 bmp.hydro 1019 1 2 0 8 6
-					// @hydro-local encode y2 u64 bmp.hydro 1024 0 0 144 8 2
+					// @hydro-local encode y2 u64 bmp.hydro 1024 0 0 152 8 2
 					// @hydro-local encode sy2 u64 bmp.hydro 1026 1 2 0 8 6
-					// @hydro-local encode sbase2 u64 bmp.hydro 1030 0 0 152 8 2
-					// @hydro-local encode dbase2 u64 bmp.hydro 1031 0 0 160 8 2
+					// @hydro-local encode sbase2 u64 bmp.hydro 1030 0 0 160 8 2
+					// @hydro-local encode dbase2 u64 bmp.hydro 1031 0 0 168 8 2
 					// @hydro-local encode x2 u64 bmp.hydro 1032 1 4 0 8 6
 					// @hydro-local encode so2 u64 bmp.hydro 1034 1 2 0 8 6
 					// @hydro-local encode doff2 u64 bmp.hydro 1035 1 3 0 8 6
@@ -4625,7 +4625,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l20: u64, l21: u64, l28: u64, l30: u64, l32: u64, l34: u64, l35: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l20: u64, l21: u64, l28: u64, l30: u64, l32: u64, l34: u64, l35: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc bmp.hydro:875
 								t0 := a0

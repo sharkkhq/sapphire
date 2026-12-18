@@ -763,9 +763,9 @@ contract _hydro_cb_40
 					// @hydro-local decode_header src const*u8 farbfeld.hydro 138 1 0 0 8 7
 					// @hydro-local decode_header src_len usize farbfeld.hydro 138 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo farbfeld.hydro 138 1 1 0 8 7
-					// @hydro-local decode_header hdr _FarbHeader farbfeld.hydro 142 0 0 0 8 2
+					// @hydro-local decode_header hdr _FarbHeader farbfeld.hydro 142 0 0 40 8 2
 					// @hydro-local decode_header rc i32 farbfeld.hydro 143 1 0 0 4 6
-					// @hydro-local decode_header data_bytes u64 farbfeld.hydro 147 0 0 8 8 2
+					// @hydro-local decode_header data_bytes u64 farbfeld.hydro 147 0 0 48 8 2
 					// @loc farbfeld.hydro:138
 					align 4
 					decode_header:
@@ -774,7 +774,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l5: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l3: u64, l5: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -870,31 +870,31 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc farbfeld.hydro 159 0 0 0 8 3
+					// @hydro-local decode desc const*it.DecodeDesc farbfeld.hydro 159 0 0 40 8 3
 					// @hydro-local decode src const*u8 farbfeld.hydro 163 1 1 0 8 6
 					// @hydro-local decode src_len u64 farbfeld.hydro 164 1 3 0 8 6
 					// @hydro-local decode dst *u8 farbfeld.hydro 165 1 2 0 8 6
 					// @hydro-local decode cap u64 farbfeld.hydro 166 1 4 0 8 6
-					// @hydro-local decode fmt u32 farbfeld.hydro 170 0 0 8 4 2
-					// @hydro-local decode hdr _FarbHeader farbfeld.hydro 177 0 0 16 8 2
+					// @hydro-local decode fmt u32 farbfeld.hydro 170 0 0 48 4 2
+					// @hydro-local decode hdr _FarbHeader farbfeld.hydro 177 0 0 56 8 2
 					// @hydro-local decode rc i32 farbfeld.hydro 178 1 0 0 4 6
-					// @hydro-local decode data_bytes u64 farbfeld.hydro 182 0 0 24 8 2
+					// @hydro-local decode data_bytes u64 farbfeld.hydro 182 0 0 64 8 2
 					// @hydro-local decode total_src u64 farbfeld.hydro 190 1 0 0 8 6
-					// @hydro-local decode pixels u64 farbfeld.hydro 194 0 0 32 8 2
-					// @hydro-local decode out_bytes u64 farbfeld.hydro 195 0 0 40 8 2
+					// @hydro-local decode pixels u64 farbfeld.hydro 194 0 0 72 8 2
+					// @hydro-local decode out_bytes u64 farbfeld.hydro 195 0 0 80 8 2
 					// @hydro-local decode i u64 farbfeld.hydro 206 1 3 0 8 6
 					// @hydro-local decode s u64 farbfeld.hydro 209 1 4 0 8 6
-					// @hydro-local decode d u64 farbfeld.hydro 210 0 0 48 8 2
+					// @hydro-local decode d u64 farbfeld.hydro 210 0 0 88 8 2
 					// @hydro-local decode ch u64 farbfeld.hydro 211 1 0 0 8 6
-					// @hydro-local decode hi u8 farbfeld.hydro 213 0 0 56 1 2
-					// @hydro-local decode lo u8 farbfeld.hydro 214 0 0 64 1 2
+					// @hydro-local decode hi u8 farbfeld.hydro 213 0 0 96 1 2
+					// @hydro-local decode lo u8 farbfeld.hydro 214 0 0 104 1 2
 					// @hydro-local decode s2 u64 farbfeld.hydro 223 1 4 0 8 6
-					// @hydro-local decode d2 u64 farbfeld.hydro 224 0 0 72 8 2
+					// @hydro-local decode d2 u64 farbfeld.hydro 224 0 0 112 8 2
 					// @hydro-local decode ch2 u64 farbfeld.hydro 225 1 0 0 8 6
-					// @hydro-local decode hi2 u32 farbfeld.hydro 227 0 0 80 4 2
-					// @hydro-local decode lo2 u32 farbfeld.hydro 228 0 0 88 4 2
-					// @hydro-local decode v u32 farbfeld.hydro 229 0 0 96 4 2
-					// @hydro-local decode c8 u32 farbfeld.hydro 230 0 0 104 4 2
+					// @hydro-local decode hi2 u32 farbfeld.hydro 227 0 0 120 4 2
+					// @hydro-local decode lo2 u32 farbfeld.hydro 228 0 0 128 4 2
+					// @hydro-local decode v u32 farbfeld.hydro 229 0 0 136 4 2
+					// @hydro-local decode c8 u32 farbfeld.hydro 230 0 0 144 4 2
 					// @hydro-local decode info *it.ImageInfo farbfeld.hydro 237 1 0 0 8 6
 					// @loc farbfeld.hydro:159
 					align 4
@@ -904,7 +904,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l14: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l14: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc farbfeld.hydro:160
 								t0 := a0
@@ -1265,7 +1265,7 @@ contract _hydro_cb_40
 
 					// @hydro-local encode_bound width u32 farbfeld.hydro 244 2 0 0 4 7
 					// @hydro-local encode_bound height u32 farbfeld.hydro 244 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 farbfeld.hydro 244 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 farbfeld.hydro 244 0 0 8 4 3
 					// @hydro-local encode_bound prod u64 farbfeld.hydro 248 2 3 0 8 6
 					// @loc farbfeld.hydro:244
 					align 4
@@ -1275,7 +1275,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(l2: u64, e0: u64), align 16
+							frame locals(e0: u64, l2: u64), align 16
 								r_s5:32 := r_s5:32
 								r_s6:32 := r_s6:32
 								t0 := a2
@@ -1318,26 +1318,26 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc farbfeld.hydro 255 0 0 0 8 3
+					// @hydro-local encode desc const*it.EncodeDesc farbfeld.hydro 255 0 0 8 8 3
 					// @hydro-local encode w u32 farbfeld.hydro 259 1 0 0 4 6
 					// @hydro-local encode h u32 farbfeld.hydro 260 1 1 0 4 6
 					// @hydro-local encode src const*u8 farbfeld.hydro 264 1 4 0 8 6
 					// @hydro-local encode dst *u8 farbfeld.hydro 265 1 3 0 8 6
-					// @hydro-local encode fmt u32 farbfeld.hydro 269 0 0 8 4 2
-					// @hydro-local encode w64 u64 farbfeld.hydro 276 0 0 16 8 2
-					// @hydro-local encode h64 u64 farbfeld.hydro 277 0 0 24 8 2
-					// @hydro-local encode src_bpp u64 farbfeld.hydro 278 0 0 32 8 2
+					// @hydro-local encode fmt u32 farbfeld.hydro 269 0 0 16 4 2
+					// @hydro-local encode w64 u64 farbfeld.hydro 276 0 0 24 8 2
+					// @hydro-local encode h64 u64 farbfeld.hydro 277 0 0 32 8 2
+					// @hydro-local encode src_bpp u64 farbfeld.hydro 278 0 0 40 8 2
 					// @hydro-local encode row_bytes u64 farbfeld.hydro 282 1 2 0 8 6
-					// @hydro-local encode stride u64 farbfeld.hydro 283 0 0 40 8 2
+					// @hydro-local encode stride u64 farbfeld.hydro 283 0 0 48 8 2
 					// @hydro-local encode prod u64 farbfeld.hydro 289 1 2 0 8 6
-					// @hydro-local encode total u64 farbfeld.hydro 293 0 0 48 8 2
-					// @hydro-local encode y u64 farbfeld.hydro 307 0 0 56 8 2
-					// @hydro-local encode x u64 farbfeld.hydro 309 0 0 64 8 2
+					// @hydro-local encode total u64 farbfeld.hydro 293 0 0 56 8 2
+					// @hydro-local encode y u64 farbfeld.hydro 307 0 0 64 8 2
+					// @hydro-local encode x u64 farbfeld.hydro 309 0 0 72 8 2
 					// @hydro-local encode so u64 farbfeld.hydro 311 1 1 0 8 6
 					// @hydro-local encode doff u64 farbfeld.hydro 312 1 2 0 8 6
 					// @hydro-local encode ch u64 farbfeld.hydro 314 1 0 0 8 6
-					// @hydro-local encode lo u8 farbfeld.hydro 316 0 0 72 1 2
-					// @hydro-local encode hi u8 farbfeld.hydro 317 0 0 80 1 2
+					// @hydro-local encode lo u8 farbfeld.hydro 316 0 0 80 1 2
+					// @hydro-local encode hi u8 farbfeld.hydro 317 0 0 88 1 2
 					// @hydro-local encode ob *usize farbfeld.hydro 336 1 0 0 8 6
 					// @loc farbfeld.hydro:255
 					align 4
@@ -1347,7 +1347,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc farbfeld.hydro:256
 								t0 := a0

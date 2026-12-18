@@ -734,7 +734,7 @@ _hash_slot:
 
 // @hydro-local _hash_find scratch const*u8 lzw.hydro 141 1 4 0 8 7
 // @hydro-local _hash_find key u32 lzw.hydro 141 1 0 0 4 7
-// @hydro-local _hash_find stored_k u32 lzw.hydro 142 0 0 0 4 2
+// @hydro-local _hash_find stored_k u32 lzw.hydro 142 0 0 40 4 2
 // @hydro-local _hash_find slot usize lzw.hydro 143 1 0 0 8 6
 // @hydro-local _hash_find probes u32 lzw.hydro 144 1 1 0 4 6
 // @hydro-local _hash_find base usize lzw.hydro 146 1 2 0 8 6
@@ -747,7 +747,7 @@ _hash_find:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64), align 16
 			r_s4 := a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -881,8 +881,8 @@ _hash_find:
 
 // @hydro-local _hash_put scratch *u8 lzw.hydro 160 1 1 0 8 7
 // @hydro-local _hash_put key u32 lzw.hydro 160 1 0 0 4 7
-// @hydro-local _hash_put val u32 lzw.hydro 160 0 0 0 4 3
-// @hydro-local _hash_put stored_k u32 lzw.hydro 161 0 0 8 4 2
+// @hydro-local _hash_put val u32 lzw.hydro 160 0 0 40 4 3
+// @hydro-local _hash_put stored_k u32 lzw.hydro 161 0 0 48 4 2
 // @hydro-local _hash_put slot usize lzw.hydro 162 1 2 0 8 6
 // @hydro-local _hash_put probes u32 lzw.hydro 163 1 3 0 4 6
 // @hydro-local _hash_put base usize lzw.hydro 165 1 0 0 8 6
@@ -895,7 +895,7 @@ _hash_put:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -1143,12 +1143,12 @@ _hash_clear:
 		ret
 	end
 
-// @hydro-local _lzw_read_code src const*u8 lzw.hydro 187 0 0 0 8 3
+// @hydro-local _lzw_read_code src const*u8 lzw.hydro 187 0 0 8 8 3
 // @hydro-local _lzw_read_code total_bits u64 lzw.hydro 188 2 1 0 8 7
 // @hydro-local _lzw_read_code bit_pos u64 lzw.hydro 189 1 3 0 8 7
 // @hydro-local _lzw_read_code nbits_flags u32 lzw.hydro 190 1 0 0 4 7
 // @hydro-local _lzw_read_code nbits u32 lzw.hydro 192 1 4 0 4 6
-// @hydro-local _lzw_read_code msb bool lzw.hydro 193 0 0 8 1 2
+// @hydro-local _lzw_read_code msb bool lzw.hydro 193 0 0 16 1 2
 // @hydro-local _lzw_read_code need u64 lzw.hydro 194 2 2 0 8 6
 // @hydro-local _lzw_read_code v u32 lzw.hydro 201 1 0 0 4 6
 // @hydro-local _lzw_read_code i u32 lzw.hydro 202 2 2 0 4 6
@@ -1163,7 +1163,7 @@ _lzw_read_code:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, e0: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64), align 16
 			mem64[stack + frame.l0] = a0
 			r_s3 := a2
 			r_s0 := a3
@@ -1466,37 +1466,37 @@ compress_bound:
 	end
 
 // @hydro-local decompress desc const*LzwDesc lzw.hydro 249 1 0 0 8 7
-// @hydro-local decompress src const*u8 lzw.hydro 253 0 0 0 8 2
+// @hydro-local decompress src const*u8 lzw.hydro 253 0 0 24 8 2
 // @hydro-local decompress src_len usize lzw.hydro 254 1 1 0 8 6
-// @hydro-local decompress dst *u8 lzw.hydro 255 0 0 8 8 2
-// @hydro-local decompress dst_cap usize lzw.hydro 256 0 0 16 8 2
+// @hydro-local decompress dst *u8 lzw.hydro 255 0 0 32 8 2
+// @hydro-local decompress dst_cap usize lzw.hydro 256 0 0 40 8 2
 // @hydro-local decompress scratch *u8 lzw.hydro 257 1 3 0 8 6
 // @hydro-local decompress scratch_len usize lzw.hydro 258 1 2 0 8 6
-// @hydro-local decompress min_code_size u32 lzw.hydro 259 0 0 24 4 2
+// @hydro-local decompress min_code_size u32 lzw.hydro 259 0 0 48 4 2
 // @hydro-local decompress flags u32 lzw.hydro 260 1 0 0 4 6
-// @hydro-local decompress clear u32 lzw.hydro 284 0 0 32 4 2
-// @hydro-local decompress eoi u32 lzw.hydro 285 0 0 40 4 2
-// @hydro-local decompress msb bool lzw.hydro 286 0 0 48 1 2
-// @hydro-local decompress early bool lzw.hydro 287 0 0 56 1 2
-// @hydro-local decompress total_bits u64 lzw.hydro 288 0 0 64 8 2
+// @hydro-local decompress clear u32 lzw.hydro 284 0 0 56 4 2
+// @hydro-local decompress eoi u32 lzw.hydro 285 0 0 64 4 2
+// @hydro-local decompress msb bool lzw.hydro 286 0 0 72 1 2
+// @hydro-local decompress early bool lzw.hydro 287 0 0 80 1 2
+// @hydro-local decompress total_bits u64 lzw.hydro 288 0 0 88 8 2
 // @hydro-local decompress next_code u32 lzw.hydro 290 1 4 0 4 6
-// @hydro-local decompress cur_bits u32 lzw.hydro 291 0 0 72 4 2
-// @hydro-local decompress bit_pos u64 lzw.hydro 292 0 0 80 8 2
+// @hydro-local decompress cur_bits u32 lzw.hydro 291 0 0 96 4 2
+// @hydro-local decompress bit_pos u64 lzw.hydro 292 0 0 104 8 2
 // @hydro-local decompress out_pos usize lzw.hydro 293 1 0 0 8 6
-// @hydro-local decompress prev_code u32 lzw.hydro 294 0 0 88 4 2
-// @hydro-local decompress prev_first u8 lzw.hydro 295 0 0 96 1 2
-// @hydro-local decompress has_prev bool lzw.hydro 296 0 0 104 1 2
+// @hydro-local decompress prev_code u32 lzw.hydro 294 0 0 112 4 2
+// @hydro-local decompress prev_first u8 lzw.hydro 295 0 0 120 1 2
+// @hydro-local decompress has_prev bool lzw.hydro 296 0 0 128 1 2
 // @hydro-local decompress nbits_flags u32 lzw.hydro 299 1 1 0 4 6
 // @hydro-local decompress code u32 lzw.hydro 303 1 1 0 4 6
 // @hydro-local decompress ok bool lzw.hydro 303 1 2 0 1 6
-// @hydro-local decompress added bool lzw.hydro 338 0 0 112 1 2
-// @hydro-local decompress cur_code u32 lzw.hydro 339 0 0 120 4 2
-// @hydro-local decompress first_char u8 lzw.hydro 340 0 0 128 1 2
-// @hydro-local decompress depth u32 lzw.hydro 346 0 0 136 4 2
+// @hydro-local decompress added bool lzw.hydro 338 0 0 136 1 2
+// @hydro-local decompress cur_code u32 lzw.hydro 339 0 0 144 4 2
+// @hydro-local decompress first_char u8 lzw.hydro 340 0 0 152 1 2
+// @hydro-local decompress depth u32 lzw.hydro 346 0 0 160 4 2
 // @hydro-local decompress ok2 bool lzw.hydro 346 1 2 0 1 6
 // @hydro-local decompress dlen usize lzw.hydro 350 1 2 0 8 6
 // @hydro-local decompress k u32 lzw.hydro 354 1 2 0 4 6
-// @hydro-local decompress depth2 u32 lzw.hydro 380 0 0 144 4 2
+// @hydro-local decompress depth2 u32 lzw.hydro 380 0 0 168 4 2
 // @hydro-local decompress ok3 bool lzw.hydro 380 1 2 0 1 6
 // @hydro-local decompress dlen2 usize lzw.hydro 384 1 2 0 8 6
 // @hydro-local decompress k2 u32 lzw.hydro 388 1 2 0 4 6
@@ -1509,7 +1509,7 @@ decompress:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l24: u64, l25: u64, l26: u64, l27: u64, l31: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l3: u64, l4: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l24: u64, l25: u64, l26: u64, l27: u64, l31: u64), align 16
 			r_s0 := a0
 			// @loc lzw.hydro:250
 			if r_s0 == 0 then
@@ -2224,28 +2224,28 @@ decompress:
 	end
 
 // @hydro-local compress desc const*LzwDesc lzw.hydro 422 1 0 0 8 7
-// @hydro-local compress src const*u8 lzw.hydro 426 0 0 0 8 2
-// @hydro-local compress src_len usize lzw.hydro 427 0 0 8 8 2
+// @hydro-local compress src const*u8 lzw.hydro 426 0 0 8 8 2
+// @hydro-local compress src_len usize lzw.hydro 427 0 0 16 8 2
 // @hydro-local compress dst *u8 lzw.hydro 428 1 1 0 8 6
 // @hydro-local compress dst_cap usize lzw.hydro 429 1 2 0 8 6
-// @hydro-local compress scratch *u8 lzw.hydro 430 0 0 16 8 2
+// @hydro-local compress scratch *u8 lzw.hydro 430 0 0 24 8 2
 // @hydro-local compress scratch_len usize lzw.hydro 431 1 3 0 8 6
-// @hydro-local compress min_code_size u32 lzw.hydro 432 0 0 24 4 2
+// @hydro-local compress min_code_size u32 lzw.hydro 432 0 0 32 4 2
 // @hydro-local compress flags u32 lzw.hydro 433 1 0 0 4 6
 // @hydro-local compress clear u32 lzw.hydro 451 1 3 0 4 6
-// @hydro-local compress eoi u32 lzw.hydro 452 0 0 32 4 2
-// @hydro-local compress msb bool lzw.hydro 453 0 0 40 1 2
-// @hydro-local compress early bool lzw.hydro 454 0 0 48 1 2
-// @hydro-local compress bw _LzwBitWriter lzw.hydro 456 0 0 56 40 2
+// @hydro-local compress eoi u32 lzw.hydro 452 0 0 40 4 2
+// @hydro-local compress msb bool lzw.hydro 453 0 0 48 1 2
+// @hydro-local compress early bool lzw.hydro 454 0 0 56 1 2
+// @hydro-local compress bw _LzwBitWriter lzw.hydro 456 0 0 104 40 2
 // @hydro-local compress next_code u32 lzw.hydro 466 1 1 0 4 6
 // @hydro-local compress cur_bits u32 lzw.hydro 467 1 0 0 4 6
 // @hydro-local compress w u32 lzw.hydro 482 1 2 0 4 6
 // @hydro-local compress i usize lzw.hydro 486 1 4 0 8 6
-// @hydro-local compress k u32 lzw.hydro 488 0 0 96 4 2
-// @hydro-local compress key u32 lzw.hydro 492 0 0 104 4 2
-// @hydro-local compress found u32 lzw.hydro 493 0 0 112 4 2
-// @hydro-local compress thresh u32 lzw.hydro 504 0 0 120 4 2
-// @hydro-local compress full_thresh u32 lzw.hydro 512 0 0 128 4 2
+// @hydro-local compress k u32 lzw.hydro 488 0 0 64 4 2
+// @hydro-local compress key u32 lzw.hydro 492 0 0 72 4 2
+// @hydro-local compress found u32 lzw.hydro 493 0 0 80 4 2
+// @hydro-local compress thresh u32 lzw.hydro 504 0 0 88 4 2
+// @hydro-local compress full_thresh u32 lzw.hydro 512 0 0 96 4 2
 // @loc lzw.hydro:422
 align 4
 compress:
@@ -2254,7 +2254,7 @@ compress:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l7: u64, l10: u64, l11: u64, l12: u64, l13: u8[40], l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l5: u64, l7: u64, l10: u64, l11: u64, l12: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l13: u8[40]), align 16
 			r_s0 := a0
 			// @loc lzw.hydro:423
 			if r_s0 == 0 then

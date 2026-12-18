@@ -2236,11 +2236,11 @@ contract _hydro_cb_42
 
 						// @hydro-local _pack_u8 p *u8 img_pixel.hydro 318 1 0 0 8 7
 						// @hydro-local _pack_u8 fmt u32 img_pixel.hydro 318 1 1 0 4 7
-						// @hydro-local _pack_u8 px const*u8 img_pixel.hydro 318 0 0 0 8 3
+						// @hydro-local _pack_u8 px const*u8 img_pixel.hydro 318 0 0 16 8 3
 						// @hydro-local _pack_u8 r u8 img_pixel.hydro 319 1 2 0 1 6
 						// @hydro-local _pack_u8 g u8 img_pixel.hydro 320 1 3 0 1 6
 						// @hydro-local _pack_u8 b u8 img_pixel.hydro 321 1 4 0 1 6
-						// @hydro-local _pack_u8 a u8 img_pixel.hydro 322 0 0 8 1 2
+						// @hydro-local _pack_u8 a u8 img_pixel.hydro 322 0 0 24 1 2
 						// @hydro-local _pack_u8 lum u8 img_pixel.hydro 345 1 2 0 1 6
 						// @loc img_pixel.hydro:318
 						align 4
@@ -2250,7 +2250,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, e0: u64, e1: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l6: u64), align 16
 									r_s0 := a0
 									r_s1 := a1
 									r_s1:32 := r_s1:32
@@ -2432,12 +2432,12 @@ contract _hydro_cb_42
 
 						// @hydro-local _unpack_u16 p const*u8 img_pixel.hydro 359 1 0 0 8 7
 						// @hydro-local _unpack_u16 fmt u32 img_pixel.hydro 359 1 4 0 4 7
-						// @hydro-local _unpack_u16 out_px *u16 img_pixel.hydro 359 0 0 0 8 3
+						// @hydro-local _unpack_u16 out_px *u16 img_pixel.hydro 359 0 0 32 8 3
 						// @hydro-local _unpack_u16 r u16 img_pixel.hydro 360 1 1 0 2 6
 						// @hydro-local _unpack_u16 g u16 img_pixel.hydro 361 1 2 0 2 6
 						// @hydro-local _unpack_u16 b u16 img_pixel.hydro 362 1 3 0 2 6
-						// @hydro-local _unpack_u16 a u16 img_pixel.hydro 363 0 0 8 2 2
-						// @hydro-local _unpack_u16 px8 [4]u8 img_pixel.hydro 365 0 0 16 4 2
+						// @hydro-local _unpack_u16 a u16 img_pixel.hydro 363 0 0 40 2 2
+						// @hydro-local _unpack_u16 px8 [4]u8 img_pixel.hydro 365 0 0 48 4 2
 						// @loc img_pixel.hydro:359
 						align 4
 						_unpack_u16:
@@ -2446,7 +2446,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l7: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64, l6: u64, l7: u64), align 16
 									r_s0 := a0
 									r_s4 := a1
 									r_s4:32 := r_s4:32
@@ -2742,9 +2742,9 @@ contract _hydro_cb_42
 						// @hydro-local _pack_u16 px const*u16 img_pixel.hydro 403 1 2 0 8 7
 						// @hydro-local _pack_u16 r u16 img_pixel.hydro 404 1 3 0 2 6
 						// @hydro-local _pack_u16 g u16 img_pixel.hydro 405 1 4 0 2 6
-						// @hydro-local _pack_u16 b u16 img_pixel.hydro 406 0 0 0 2 2
+						// @hydro-local _pack_u16 b u16 img_pixel.hydro 406 0 0 16 2 2
 						// @hydro-local _pack_u16 a u16 img_pixel.hydro 407 1 2 0 2 6
-						// @hydro-local _pack_u16 px8 [4]u8 img_pixel.hydro 409 0 0 8 4 2
+						// @hydro-local _pack_u16 px8 [4]u8 img_pixel.hydro 409 0 0 24 4 2
 						// @hydro-local _pack_u16 lum u16 img_pixel.hydro 427 1 3 0 2 6
 						// @loc img_pixel.hydro:403
 						align 4
@@ -2754,7 +2754,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l7: u64, e0: u64, e1: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l7: u64), align 16
 									r_s0 := a0
 									r_s1 := a1
 									r_s1:32 := r_s1:32
@@ -3064,12 +3064,12 @@ contract _hydro_cb_42
 						// @hydro-local _unpack_f32 out_px *f32 img_pixel.hydro 440 1 2 0 8 7
 						// @hydro-local _unpack_f32 r f32 img_pixel.hydro 441 1 3 0 4 6
 						// @hydro-local _unpack_f32 g f32 img_pixel.hydro 442 1 4 0 4 6
-						// @hydro-local _unpack_f32 b f32 img_pixel.hydro 443 0 0 0 4 2
-						// @hydro-local _unpack_f32 a f32 img_pixel.hydro 444 0 0 8 4 2
-						// @hydro-local _unpack_f32 px8 [4]u8 img_pixel.hydro 447 0 0 16 4 2
-						// @hydro-local _unpack_f32 inv255 f32 img_pixel.hydro 449 0 0 24 4 2
-						// @hydro-local _unpack_f32 px16 [4]u16 img_pixel.hydro 455 0 0 32 8 2
-						// @hydro-local _unpack_f32 inv65535 f32 img_pixel.hydro 457 0 0 40 4 2
+						// @hydro-local _unpack_f32 b f32 img_pixel.hydro 443 0 0 40 4 2
+						// @hydro-local _unpack_f32 a f32 img_pixel.hydro 444 0 0 48 4 2
+						// @hydro-local _unpack_f32 px8 [4]u8 img_pixel.hydro 447 0 0 56 4 2
+						// @hydro-local _unpack_f32 inv255 f32 img_pixel.hydro 449 0 0 64 4 2
+						// @hydro-local _unpack_f32 px16 [4]u16 img_pixel.hydro 455 0 0 72 8 2
+						// @hydro-local _unpack_f32 inv65535 f32 img_pixel.hydro 457 0 0 80 4 2
 						// @loc img_pixel.hydro:440
 						align 4
 						_unpack_f32:
@@ -3078,7 +3078,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
 									r_s0 := a0
 									r_s1 := a1
 									r_s1:32 := r_s1:32
@@ -3898,11 +3898,11 @@ contract _hydro_cb_42
 						// @hydro-local _pack_f32 px const*f32 img_pixel.hydro 501 1 2 0 8 7
 						// @hydro-local _pack_f32 r f32 img_pixel.hydro 502 1 3 0 4 6
 						// @hydro-local _pack_f32 g f32 img_pixel.hydro 503 1 4 0 4 6
-						// @hydro-local _pack_f32 b f32 img_pixel.hydro 504 0 0 0 4 2
-						// @hydro-local _pack_f32 a f32 img_pixel.hydro 505 0 0 8 4 2
-						// @hydro-local _pack_f32 px8 [4]u8 img_pixel.hydro 507 0 0 16 4 2
-						// @hydro-local _pack_f32 px16 [4]u16 img_pixel.hydro 515 0 0 24 8 2
-						// @hydro-local _pack_f32 lum f32 img_pixel.hydro 545 0 0 32 4 2
+						// @hydro-local _pack_f32 b f32 img_pixel.hydro 504 0 0 24 4 2
+						// @hydro-local _pack_f32 a f32 img_pixel.hydro 505 0 0 32 4 2
+						// @hydro-local _pack_f32 px8 [4]u8 img_pixel.hydro 507 0 0 40 4 2
+						// @hydro-local _pack_f32 px16 [4]u16 img_pixel.hydro 515 0 0 48 8 2
+						// @hydro-local _pack_f32 lum f32 img_pixel.hydro 545 0 0 56 4 2
 						// @loc img_pixel.hydro:501
 						align 4
 						_pack_f32:
@@ -3911,7 +3911,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, e0: u64, e1: u64, e2: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 									r_s0 := a0
 									r_s1 := a1
 									r_s1:32 := r_s1:32
@@ -4793,31 +4793,31 @@ contract _hydro_cb_42
 						// @hydro-local convert dst_bpp u32 img_pixel.hydro 565 1 3 0 4 6
 						// @hydro-local convert src_row_min u64 img_pixel.hydro 570 1 2 0 8 6
 						// @hydro-local convert dst_row_min u64 img_pixel.hydro 571 1 4 0 8 6
-						// @hydro-local convert src_step u64 img_pixel.hydro 573 0 0 0 8 2
-						// @hydro-local convert dst_step u64 img_pixel.hydro 581 0 0 8 8 2
+						// @hydro-local convert src_step u64 img_pixel.hydro 573 0 0 24 8 2
+						// @hydro-local convert dst_step u64 img_pixel.hydro 581 0 0 32 8 2
 						// @hydro-local convert src_ok bool img_pixel.hydro 589 1 2 0 1 6
-						// @hydro-local convert src_need u64 img_pixel.hydro 589 0 0 16 8 2
+						// @hydro-local convert src_need u64 img_pixel.hydro 589 0 0 40 8 2
 						// @hydro-local convert dst_ok bool img_pixel.hydro 593 1 2 0 1 6
-						// @hydro-local convert dst_need u64 img_pixel.hydro 593 0 0 24 8 2
-						// @hydro-local convert max_u64 u64 img_pixel.hydro 605 0 0 32 8 2
+						// @hydro-local convert dst_need u64 img_pixel.hydro 593 0 0 48 8 2
+						// @hydro-local convert max_u64 u64 img_pixel.hydro 605 0 0 56 8 2
 						// @hydro-local convert s_addr u64 img_pixel.hydro 606 1 2 0 8 6
 						// @hydro-local convert d_addr u64 img_pixel.hydro 607 1 4 0 8 6
 						// @hydro-local convert s_bpp64 u64 img_pixel.hydro 617 1 2 0 8 6
 						// @hydro-local convert d_bpp64 u64 img_pixel.hydro 618 1 3 0 8 6
-						// @hydro-local convert px8 [4]u8 img_pixel.hydro 621 0 0 40 4 2
+						// @hydro-local convert px8 [4]u8 img_pixel.hydro 621 0 0 64 4 2
 						// @hydro-local convert y u32 img_pixel.hydro 622 1 4 0 4 6
-						// @hydro-local convert s_row const*u8 img_pixel.hydro 624 0 0 48 8 2
-						// @hydro-local convert d_row *u8 img_pixel.hydro 625 0 0 56 8 2
+						// @hydro-local convert s_row const*u8 img_pixel.hydro 624 0 0 72 8 2
+						// @hydro-local convert d_row *u8 img_pixel.hydro 625 0 0 80 8 2
 						// @hydro-local convert x u32 img_pixel.hydro 626 1 1 0 4 6
-						// @hydro-local convert px16 [4]u16 img_pixel.hydro 638 0 0 64 8 2
+						// @hydro-local convert px16 [4]u16 img_pixel.hydro 638 0 0 88 8 2
 						// @hydro-local convert y u32 img_pixel.hydro 639 1 4 0 4 6
-						// @hydro-local convert s_row const*u8 img_pixel.hydro 641 0 0 72 8 2
-						// @hydro-local convert d_row *u8 img_pixel.hydro 642 0 0 80 8 2
+						// @hydro-local convert s_row const*u8 img_pixel.hydro 641 0 0 96 8 2
+						// @hydro-local convert d_row *u8 img_pixel.hydro 642 0 0 104 8 2
 						// @hydro-local convert x u32 img_pixel.hydro 643 1 1 0 4 6
-						// @hydro-local convert pxf [4]f32 img_pixel.hydro 654 0 0 88 16 2
+						// @hydro-local convert pxf [4]f32 img_pixel.hydro 654 0 0 128 16 2
 						// @hydro-local convert y u32 img_pixel.hydro 655 1 4 0 4 6
-						// @hydro-local convert s_row const*u8 img_pixel.hydro 657 0 0 104 8 2
-						// @hydro-local convert d_row *u8 img_pixel.hydro 658 0 0 112 8 2
+						// @hydro-local convert s_row const*u8 img_pixel.hydro 657 0 0 112 8 2
+						// @hydro-local convert d_row *u8 img_pixel.hydro 658 0 0 120 8 2
 						// @hydro-local convert x u32 img_pixel.hydro 659 1 1 0 4 6
 						// @loc img_pixel.hydro:557
 						align 4
@@ -4827,7 +4827,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l16: u64, l18: u64, l19: u64, l21: u64, l23: u64, l24: u64, l26: u8[16], l28: u64, l29: u64, e0: u64, e1: u64, e2: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l16: u64, l18: u64, l19: u64, l21: u64, l23: u64, l24: u64, l28: u64, l29: u64, l26: u8[16]), align 16
 									r_s0 := a0
 									// @loc img_pixel.hydro:558
 									if r_s0 == 0 then
@@ -5438,23 +5438,23 @@ contract _hydro_cb_42
 								ret
 							end
 
-						// @hydro-local apply_orientation desc const*OrientDesc img_pixel.hydro 672 0 0 0 8 3
+						// @hydro-local apply_orientation desc const*OrientDesc img_pixel.hydro 672 0 0 16 8 3
 						// @hydro-local apply_orientation ori u32 img_pixel.hydro 682 1 4 0 4 6
-						// @hydro-local apply_orientation w u64 img_pixel.hydro 690 0 0 8 8 2
-						// @hydro-local apply_orientation h u64 img_pixel.hydro 691 0 0 16 8 2
-						// @hydro-local apply_orientation bpp u64 img_pixel.hydro 692 0 0 24 8 2
+						// @hydro-local apply_orientation w u64 img_pixel.hydro 690 0 0 24 8 2
+						// @hydro-local apply_orientation h u64 img_pixel.hydro 691 0 0 32 8 2
+						// @hydro-local apply_orientation bpp u64 img_pixel.hydro 692 0 0 40 8 2
 						// @hydro-local apply_orientation max_u64 u64 img_pixel.hydro 693 1 1 0 8 6
 						// @hydro-local apply_orientation pixels u64 img_pixel.hydro 694 1 0 0 8 6
 						// @hydro-local apply_orientation total u64 img_pixel.hydro 698 1 0 0 8 6
 						// @hydro-local apply_orientation s_addr u64 img_pixel.hydro 703 1 2 0 8 6
 						// @hydro-local apply_orientation d_addr u64 img_pixel.hydro 704 1 3 0 8 6
-						// @hydro-local apply_orientation ow u64 img_pixel.hydro 712 0 0 32 8 2
-						// @hydro-local apply_orientation oh u64 img_pixel.hydro 713 0 0 40 8 2
+						// @hydro-local apply_orientation ow u64 img_pixel.hydro 712 0 0 48 8 2
+						// @hydro-local apply_orientation oh u64 img_pixel.hydro 713 0 0 56 8 2
 						// @hydro-local apply_orientation sy u64 img_pixel.hydro 719 1 2 0 8 6
 						// @hydro-local apply_orientation sx u64 img_pixel.hydro 721 1 1 0 8 6
 						// @hydro-local apply_orientation dx u64 img_pixel.hydro 723 1 0 0 8 6
 						// @hydro-local apply_orientation dy u64 img_pixel.hydro 724 1 3 0 8 6
-						// @hydro-local apply_orientation src_p const*u8 img_pixel.hydro 758 0 0 48 8 2
+						// @hydro-local apply_orientation src_p const*u8 img_pixel.hydro 758 0 0 64 8 2
 						// @hydro-local apply_orientation dst_p *u8 img_pixel.hydro 759 1 3 0 8 6
 						// @hydro-local apply_orientation k u64 img_pixel.hydro 760 1 0 0 8 6
 						// @loc img_pixel.hydro:672
@@ -5465,7 +5465,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64, l10: u64, l11: u64, l16: u64, e0: u64, e1: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l4: u64, l10: u64, l11: u64, l16: u64), align 16
 									mem64[stack + frame.l0] = a0
 									// @loc img_pixel.hydro:673
 									t0 := a0
@@ -6032,20 +6032,20 @@ contract _hydro_cb_42
 						// @hydro-local _blend_over_px dst_p *u8 img_pixel.hydro 812 1 0 0 8 7
 						// @hydro-local _blend_over_px src_p const*u8 img_pixel.hydro 812 1 1 0 8 7
 						// @hydro-local _blend_over_px sr u32 img_pixel.hydro 813 1 4 0 4 6
-						// @hydro-local _blend_over_px sg u32 img_pixel.hydro 814 0 0 0 4 2
-						// @hydro-local _blend_over_px sb u32 img_pixel.hydro 815 0 0 8 4 2
+						// @hydro-local _blend_over_px sg u32 img_pixel.hydro 814 0 0 8 4 2
+						// @hydro-local _blend_over_px sb u32 img_pixel.hydro 815 0 0 16 4 2
 						// @hydro-local _blend_over_px sa u32 img_pixel.hydro 816 1 1 0 4 6
-						// @hydro-local _blend_over_px dr u32 img_pixel.hydro 829 0 0 16 4 2
-						// @hydro-local _blend_over_px dg u32 img_pixel.hydro 830 0 0 24 4 2
-						// @hydro-local _blend_over_px db u32 img_pixel.hydro 831 0 0 32 4 2
+						// @hydro-local _blend_over_px dr u32 img_pixel.hydro 829 0 0 24 4 2
+						// @hydro-local _blend_over_px dg u32 img_pixel.hydro 830 0 0 32 4 2
+						// @hydro-local _blend_over_px db u32 img_pixel.hydro 831 0 0 40 4 2
 						// @hydro-local _blend_over_px da u32 img_pixel.hydro 832 1 2 0 4 6
 						// @hydro-local _blend_over_px inv_sa u32 img_pixel.hydro 842 1 3 0 4 6
 						// @hydro-local _blend_over_px da_scaled u32 img_pixel.hydro 843 1 2 0 4 6
 						// @hydro-local _blend_over_px sa255 u32 img_pixel.hydro 844 1 3 0 4 6
 						// @hydro-local _blend_over_px out_a_num u32 img_pixel.hydro 845 1 1 0 4 6
-						// @hydro-local _blend_over_px half_a u32 img_pixel.hydro 846 0 0 40 4 2
+						// @hydro-local _blend_over_px half_a u32 img_pixel.hydro 846 0 0 48 4 2
 						// @hydro-local _blend_over_px out_r u32 img_pixel.hydro 848 1 4 0 4 6
-						// @hydro-local _blend_over_px out_g u32 img_pixel.hydro 849 0 0 48 4 2
+						// @hydro-local _blend_over_px out_g u32 img_pixel.hydro 849 0 0 56 4 2
 						// @hydro-local _blend_over_px out_b u32 img_pixel.hydro 850 1 2 0 4 6
 						// @hydro-local _blend_over_px out_a u32 img_pixel.hydro 851 1 1 0 4 6
 						// @loc img_pixel.hydro:812
@@ -6056,7 +6056,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l14: u64, l16: u64, e0: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l14: u64, l16: u64), align 16
 									r_s0 := a0
 									r_s1 := a1
 									// @loc img_pixel.hydro:813
@@ -6350,24 +6350,24 @@ contract _hydro_cb_42
 
 						// @hydro-local composite_frame desc const*CompositeDesc img_pixel.hydro 872 1 1 0 8 7
 						// @hydro-local composite_frame rc i32 img_pixel.hydro 873 1 0 0 4 6
-						// @hydro-local composite_frame f const*it.FrameInfo img_pixel.hydro 880 0 0 0 8 2
-						// @hydro-local composite_frame cw u64 img_pixel.hydro 891 0 0 8 8 2
+						// @hydro-local composite_frame f const*it.FrameInfo img_pixel.hydro 880 0 0 16 8 2
+						// @hydro-local composite_frame cw u64 img_pixel.hydro 891 0 0 24 8 2
 						// @hydro-local composite_frame ch u64 img_pixel.hydro 892 1 0 0 8 6
 						// @hydro-local composite_frame fw u64 img_pixel.hydro 893 1 2 0 8 6
-						// @hydro-local composite_frame fh u64 img_pixel.hydro 894 0 0 16 8 2
-						// @hydro-local composite_frame fx0 u64 img_pixel.hydro 895 0 0 24 8 2
-						// @hydro-local composite_frame fy0 u64 img_pixel.hydro 896 0 0 32 8 2
+						// @hydro-local composite_frame fh u64 img_pixel.hydro 894 0 0 32 8 2
+						// @hydro-local composite_frame fx0 u64 img_pixel.hydro 895 0 0 40 8 2
+						// @hydro-local composite_frame fy0 u64 img_pixel.hydro 896 0 0 48 8 2
 						// @hydro-local composite_frame max_u64 u64 img_pixel.hydro 898 1 3 0 8 6
 						// @hydro-local composite_frame canvas_bytes u64 img_pixel.hydro 899 1 4 0 8 6
 						// @hydro-local composite_frame frame_bytes u64 img_pixel.hydro 900 1 0 0 8 6
-						// @hydro-local composite_frame c_addr u64 img_pixel.hydro 901 0 0 40 8 2
-						// @hydro-local composite_frame f_addr u64 img_pixel.hydro 902 0 0 48 8 2
-						// @hydro-local composite_frame p_addr u64 img_pixel.hydro 910 0 0 56 8 2
+						// @hydro-local composite_frame c_addr u64 img_pixel.hydro 901 0 0 56 8 2
+						// @hydro-local composite_frame f_addr u64 img_pixel.hydro 902 0 0 64 8 2
+						// @hydro-local composite_frame p_addr u64 img_pixel.hydro 910 0 0 72 8 2
 						// @hydro-local composite_frame sy u64 img_pixel.hydro 921 1 3 0 8 6
 						// @hydro-local composite_frame sx u64 img_pixel.hydro 923 1 0 0 8 6
 						// @hydro-local composite_frame cp const*u8 img_pixel.hydro 925 1 4 0 8 6
-						// @hydro-local composite_frame bp *u8 img_pixel.hydro 926 0 0 64 8 2
-						// @hydro-local composite_frame fy u64 img_pixel.hydro 934 0 0 72 8 2
+						// @hydro-local composite_frame bp *u8 img_pixel.hydro 926 0 0 80 8 2
+						// @hydro-local composite_frame fy u64 img_pixel.hydro 934 0 0 88 8 2
 						// @hydro-local composite_frame fx u64 img_pixel.hydro 936 1 0 0 8 6
 						// @hydro-local composite_frame src_p const*u8 img_pixel.hydro 938 1 3 0 8 6
 						// @hydro-local composite_frame dst_p *u8 img_pixel.hydro 939 1 4 0 8 6
@@ -6379,7 +6379,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64, e0: u64, e1: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64), align 16
 									r_s1 := a0
 									// @loc img_pixel.hydro:873
 									a0 := r_s1
@@ -6883,25 +6883,25 @@ contract _hydro_cb_42
 
 						// @hydro-local dispose_frame desc const*CompositeDesc img_pixel.hydro 952 1 1 0 8 7
 						// @hydro-local dispose_frame rc i32 img_pixel.hydro 953 1 0 0 4 6
-						// @hydro-local dispose_frame f const*it.FrameInfo img_pixel.hydro 957 0 0 0 8 2
+						// @hydro-local dispose_frame f const*it.FrameInfo img_pixel.hydro 957 0 0 16 8 2
 						// @hydro-local dispose_frame cw u64 img_pixel.hydro 962 1 4 0 8 6
 						// @hydro-local dispose_frame fw u64 img_pixel.hydro 963 1 2 0 8 6
-						// @hydro-local dispose_frame fh u64 img_pixel.hydro 964 0 0 8 8 2
-						// @hydro-local dispose_frame fx0 u64 img_pixel.hydro 965 0 0 16 8 2
-						// @hydro-local dispose_frame fy0 u64 img_pixel.hydro 966 0 0 24 8 2
-						// @hydro-local dispose_frame bg u32 img_pixel.hydro 969 0 0 32 4 2
-						// @hydro-local dispose_frame fy u64 img_pixel.hydro 970 0 0 40 8 2
+						// @hydro-local dispose_frame fh u64 img_pixel.hydro 964 0 0 24 8 2
+						// @hydro-local dispose_frame fx0 u64 img_pixel.hydro 965 0 0 32 8 2
+						// @hydro-local dispose_frame fy0 u64 img_pixel.hydro 966 0 0 40 8 2
+						// @hydro-local dispose_frame bg u32 img_pixel.hydro 969 0 0 48 4 2
+						// @hydro-local dispose_frame fy u64 img_pixel.hydro 970 0 0 56 8 2
 						// @hydro-local dispose_frame fx u64 img_pixel.hydro 972 1 0 0 8 6
 						// @hydro-local dispose_frame dp *u8 img_pixel.hydro 974 1 3 0 8 6
 						// @hydro-local dispose_frame max_u64 u64 img_pixel.hydro 987 1 0 0 8 6
 						// @hydro-local dispose_frame canvas_bytes u64 img_pixel.hydro 988 1 3 0 8 6
-						// @hydro-local dispose_frame frame_bytes u64 img_pixel.hydro 989 0 0 48 8 2
-						// @hydro-local dispose_frame c_addr u64 img_pixel.hydro 990 0 0 56 8 2
-						// @hydro-local dispose_frame p_addr u64 img_pixel.hydro 991 0 0 64 8 2
+						// @hydro-local dispose_frame frame_bytes u64 img_pixel.hydro 989 0 0 64 8 2
+						// @hydro-local dispose_frame c_addr u64 img_pixel.hydro 990 0 0 72 8 2
+						// @hydro-local dispose_frame p_addr u64 img_pixel.hydro 991 0 0 80 8 2
 						// @hydro-local dispose_frame fy u64 img_pixel.hydro 998 1 3 0 8 6
 						// @hydro-local dispose_frame fx u64 img_pixel.hydro 1000 1 0 0 8 6
-						// @hydro-local dispose_frame bp const*u8 img_pixel.hydro 1002 0 0 72 8 2
-						// @hydro-local dispose_frame dst_p *u8 img_pixel.hydro 1003 0 0 80 8 2
+						// @hydro-local dispose_frame bp const*u8 img_pixel.hydro 1002 0 0 88 8 2
+						// @hydro-local dispose_frame dst_p *u8 img_pixel.hydro 1003 0 0 96 8 2
 						// @loc img_pixel.hydro:952
 						align 4
 						dispose_frame:
@@ -6910,7 +6910,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, e0: u64, e1: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64), align 16
 									r_s1 := a0
 									// @loc img_pixel.hydro:953
 									a0 := r_s1

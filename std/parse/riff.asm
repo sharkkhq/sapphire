@@ -801,7 +801,7 @@ make_fourcc:
 
 // @hydro-local reader_open r *RiffReader riff.hydro 116 1 0 0 8 7
 // @hydro-local reader_open src const*u8 riff.hydro 116 1 1 0 8 7
-// @hydro-local reader_open src_len usize riff.hydro 116 0 0 0 8 3
+// @hydro-local reader_open src_len usize riff.hydro 116 0 0 40 8 3
 // @hydro-local reader_open len64 u64 riff.hydro 120 1 2 0 8 6
 // @hydro-local reader_open magic u32 riff.hydro 125 1 4 0 4 6
 // @hydro-local reader_open big_endian u32 riff.hydro 126 1 3 0 4 6
@@ -816,7 +816,7 @@ reader_open:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
@@ -1023,10 +1023,10 @@ reader_open:
 // @hydro-local reader_next out_chunk *RiffChunk riff.hydro 159 1 2 0 8 7
 // @hydro-local reader_next limit u64 riff.hydro 164 1 1 0 8 6
 // @hydro-local reader_next len64 u64 riff.hydro 165 1 3 0 8 6
-// @hydro-local reader_next fourcc u32 riff.hydro 177 0 0 0 4 2
-// @hydro-local reader_next size u32 riff.hydro 178 0 0 8 4 2
+// @hydro-local reader_next fourcc u32 riff.hydro 177 0 0 64 4 2
+// @hydro-local reader_next size u32 riff.hydro 178 0 0 72 4 2
 // @hydro-local reader_next data_off u64 riff.hydro 179 1 3 0 8 6
-// @hydro-local reader_next size64 u64 riff.hydro 180 0 0 16 8 2
+// @hydro-local reader_next size64 u64 riff.hydro 180 0 0 80 8 2
 // @hydro-local reader_next next_cur u64 riff.hydro 186 1 4 0 8 6
 // @loc riff.hydro:159
 align 4
@@ -1036,7 +1036,7 @@ reader_next:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l7: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64, l4: u64, l5: u64, l7: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
 			// @loc riff.hydro:160
@@ -1520,13 +1520,13 @@ writer_init:
 	end
 
 // @hydro-local writer_append_chunk w *RiffWriter riff.hydro 251 1 0 0 8 7
-// @hydro-local writer_append_chunk fourcc u32 riff.hydro 251 0 0 0 4 3
+// @hydro-local writer_append_chunk fourcc u32 riff.hydro 251 0 0 40 4 3
 // @hydro-local writer_append_chunk data const*u8 riff.hydro 251 1 3 0 8 7
 // @hydro-local writer_append_chunk data_len u32 riff.hydro 251 1 2 0 4 7
 // @hydro-local writer_append_chunk cap64 u64 riff.hydro 259 1 4 0 8 6
 // @hydro-local writer_append_chunk len64 u64 riff.hydro 264 1 1 0 8 6
-// @hydro-local writer_append_chunk pad u64 riff.hydro 265 0 0 8 8 2
-// @hydro-local writer_append_chunk need u64 riff.hydro 266 0 0 16 8 2
+// @hydro-local writer_append_chunk pad u64 riff.hydro 265 0 0 48 8 2
+// @hydro-local writer_append_chunk need u64 riff.hydro 266 0 0 56 8 2
 // @hydro-local writer_append_chunk avail u64 riff.hydro 267 1 4 0 8 6
 // @hydro-local writer_append_chunk new_pos u64 riff.hydro 272 1 4 0 8 6
 // @loc riff.hydro:251
@@ -1537,7 +1537,7 @@ writer_append_chunk:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l6: u64, l7: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l1: u64, l6: u64, l7: u64), align 16
 			r_s0 := a0
 			t0 := a1
 			t0:32 := t0:32
