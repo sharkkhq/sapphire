@@ -252,7 +252,8 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 						adrp_va[d.rd as u64] = d.target
 						adrp_ok[d.rd as u64] = 1
 					elseif (d.op_kind == 3 or d.op_kind == 30) and d.rn >= 0 and d.rn < 31 and adrp_ok[d.rn as u64] ~= 0 and d.rm < 0 then
-						local resolved: u64 = adrp_va[d.rn as u64] + d.imm
+						local resolved: u64 = adrp_va[d.rn as u64]
+						if (d.mem_rw & 16) == 0 then resolved = resolved + d.imm end
 						d.target = resolved
 						local xk: u32 = XREF_DATA
 						if _va_is_string(img, resolved) then xk = XREF_STRING end

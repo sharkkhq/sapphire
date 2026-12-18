@@ -396,6 +396,7 @@ export function decode_a64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if ((w >> 23) & 3) == 1 or ((w >> 23) & 3) == 3 then
 			// post-index or pre-index updates rn (e.g. stp x29, x30, [sp, #-16]!)
 			d.writes_mask = d.writes_mask | _bit(rn)
+			if ((w >> 23) & 3) == 1 then d.mem_rw = d.mem_rw | 16 end // MEM_POST_IDX
 		end
 		if is_load then
 			d.mem_rw = d.mem_rw | 1
@@ -434,6 +435,38 @@ export function decode_a64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if rt < 31 then d.writes_mask = _bit(rt) end
 		end
 		return true
+	end
+
+	// Load/Store Register (unscaled LDUR/STUR, post-index, pre-index) (0x38000000)
+	if (w & 0x3f200000) == 0x38000000 then
+		local mode: u32 = (w >> 10) & 3
+		local sz: u64 = ((w >> 30) & 3) as u64
+		local opc: u32 = (w >> 22) & 3
+		if (mode == 0 or mode == 1 or mode == 3) and not (opc == 3 and sz >= 2) and not (opc == 2 and sz == 3) then
+			local rt: i16 = (w & 31) as i16
+			local rn: i16 = ((w >> 5) & 31) as i16
+			local imm9: u64 = _sext(((w >> 12) & 0x1ff) as u64, 9)
+			d.rd = rt
+			d.rn = rn
+			d.imm = imm9
+			d.width = (1 as u8) << (sz as u8)
+			d.reads_mask = _bit(rn)
+			if rn == 31 or rn == 29 then d.mem_rw = d.mem_rw | 4 end // STACK_REL
+			if mode == 1 or mode == 3 then
+				d.writes_mask = d.writes_mask | _bit(rn) // writeback
+				if mode == 1 then d.mem_rw = d.mem_rw | 16 end // MEM_POST_IDX
+			end
+			if opc == 0 then
+				d.mem_rw = d.mem_rw | 2
+				d.op_kind = 31 // STORE
+				if rt < 31 then d.reads_mask = d.reads_mask | _bit(rt) end
+			else
+				d.mem_rw = d.mem_rw | 1
+				d.op_kind = 30 // LOAD
+				if rt < 31 then d.writes_mask = d.writes_mask | _bit(rt) end
+			end
+			return true
+		end
 	end
 
 	// LDR literal (PC-relative) (0x18000000 / 0x58000000)

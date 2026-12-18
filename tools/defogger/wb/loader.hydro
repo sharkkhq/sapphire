@@ -908,6 +908,72 @@ function _parse_exe1(img: *BinaryImage): bool
 	return true
 end
 
+// Lookup DFGR RANGES (kind 5, 56B: +0=va u64, +16=size u32, +52=stmt_kind u8) at `va`.
+// Returns stmt_kind (1=INSN, 2=DATA, 3=FILL, 4=ALIGN_PAD, 5=PADTO_PAD, 6=ELF_META) or 0 if uncovered.
+function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted: bool, va: u64): u8
+	if rng_cnt == 0 then return 0 end
+	if sorted then
+		local lo: u64 = 0
+		local hi: u64 = rng_cnt
+		while lo < hi do
+			local mid: u64 = lo + ((hi - lo) >> 1)
+			local ro: u64 = rng_off + mid * 56
+			local rva: u64 = wb.rd_u64(sraw, ro)
+			local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+			if va < rva then
+				hi = mid
+			elseif (va - rva) >= rsz then
+				lo = mid + 1
+			else
+				return sraw[ro + 52]
+			end
+		end
+		return 0
+	end
+	local ri: u64 = 0
+	while ri < rng_cnt do
+		local ro: u64 = rng_off + ri * 56
+		local rva: u64 = wb.rd_u64(sraw, ro)
+		local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+		if va >= rva and (va - rva) < rsz then
+			return sraw[ro + 52]
+		end
+		ri = ri + 1
+	end
+	return 0
+end
+
+// Classify synthetic/internal Sapphire & Hydro label names so non-contracted branch targets
+// and jump tables / string literals inside PF_X flat segments are never promoted to SYM_FUNC (#242).
+// Returns: 2 = SYM_OBJECT (_hstr_*, *__jt_*), 1 = SYM_LABEL (_L<digits>), 0 = ordinary symbol.
+function _dfg_internal_name_kind(p: *const u8, max_len: u64): u32
+	if max_len == 0 then return 0 end
+	// `_hstr_*` -> Hydro string literal data label
+	if max_len >= 6 and p[0] == 95 and p[1] == 104 and p[2] == 115 and p[3] == 116 and p[4] == 114 and p[5] == 95 then
+		return 2
+	end
+	// `_L<digits>` -> Hydro jump-table target or hand-written internal branch label
+	if max_len >= 3 and p[0] == 95 and p[1] == 76 and p[2] >= 48 and p[2] <= 57 then
+		local k: u64 = 2
+		while k < max_len and p[k] ~= 0 do
+			if p[k] < 48 or p[k] > 57 then break end
+			k = k + 1
+		end
+		if k < max_len and p[k] == 0 then
+			return 1
+		end
+	end
+	// `*__jt_*` -> Hydro match jump-table data label
+	local j: u64 = 0
+	while j + 4 < max_len and p[j] ~= 0 do
+		if p[j] == 95 and p[j + 1] == 95 and p[j + 2] == 106 and p[j + 3] == 116 and p[j + 4] == 95 then
+			return 2
+		end
+		j = j + 1
+	end
+	return 0
+end
+
 // Parse Sapphire .defogger (DFGR v1) sidecar (matches docs/defogger/defogger-format.md byte-for-byte!)
 export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64): bool
 	if slen < 80 then return false end
@@ -916,9 +982,13 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 	local tbl_dir: u64 = 80                      // DFG_HDR_SIZE = 80, DFG_DIR_SIZE = 32
 	if tbl_dir + ntbl * 32 > slen then return false end
 
-	// Locate STRINGS (1), SYMBOLS (7, 56B), CONTRACTS (8, 96B)
+	// Locate STRINGS (1), REGIONS (3, 40B), RANGES (5, 56B), SYMBOLS (7, 56B), CONTRACTS (8, 96B)
 	local str_off: u64 = 0
 	local str_sz: u64 = 0
+	local reg_off: u64 = 0
+	local reg_cnt: u64 = 0
+	local rng_off: u64 = 0
+	local rng_cnt: u64 = 0
 	local sym_off: u64 = 0
 	local sym_cnt: u64 = 0
 	local ct_off: u64 = 0
@@ -930,10 +1000,18 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 		local toff: u64 = wb.rd_u64(sraw, eo + 8)
 		local tsz: u64 = wb.rd_u64(sraw, eo + 16)
 		local tcnt: u64 = wb.rd_u32(sraw, eo + 24) as u64
-		if toff + tsz <= slen then
+		if toff <= slen and tsz <= slen - toff then
 			if kind == 1 then
 				str_off = toff
 				str_sz = tsz
+			elseif kind == 3 then
+				reg_off = toff
+				reg_cnt = tcnt
+				if reg_cnt * 40 > tsz then reg_cnt = tsz / 40 end
+			elseif kind == 5 then
+				rng_off = toff
+				rng_cnt = tcnt
+				if rng_cnt * 56 > tsz then rng_cnt = tsz / 56 end
 			elseif kind == 7 then
 				sym_off = toff
 				sym_cnt = tcnt
@@ -947,7 +1025,31 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 		ti = ti + 1
 	end
 
-	// Overlay sidecar symbols (DFG_SYM_SZ=56: addr=+0, size=+8, name_str=+16, qual_str=+20)
+	// Check once whether RANGES are non-overlapping & strictly ascending in VA for O(log N) lookup
+	local rng_sorted: bool = true
+	if rng_cnt > 1 then
+		local prev_va: u64 = wb.rd_u64(sraw, rng_off)
+		local prev_sz: u64 = wb.rd_u32(sraw, rng_off + 16) as u64
+		if prev_sz == 0 or prev_sz > 0xffffffffffffffff - prev_va then
+			rng_sorted = false
+		else
+			local prev_end: u64 = prev_va + prev_sz
+			local ri: u64 = 1
+			while ri < rng_cnt do
+				local ro: u64 = rng_off + ri * 56
+				local cur_va: u64 = wb.rd_u64(sraw, ro)
+				local cur_sz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+				if cur_va < prev_end or cur_sz == 0 or cur_sz > 0xffffffffffffffff - cur_va then
+					rng_sorted = false
+					break
+				end
+				prev_end = cur_va + cur_sz
+				ri = ri + 1
+			end
+		end
+	end
+
+	// Overlay sidecar symbols (DFG_SYM_SZ=56: addr=+0, size=+8, name_str=+16, qual_str=+20, region_id=+28, kind=+44, flags=+45, parent_id=+48, ct_id=+52)
 	if sym_off > 0 and str_off > 0 then
 		local i: u64 = 0
 		while i < sym_cnt do
@@ -956,9 +1058,12 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 			local sym_sz: u64 = wb.rd_u64(sraw, so + 8)
 			local name_id: u64 = wb.rd_u32(sraw, so + 16) as u64
 			if sym_va ~= 0 and name_id < str_sz then
+				local reg_id: u64 = wb.rd_u32(sraw, so + 28) as u64
 				local raw_kind: u8 = sraw[so + 44]              // 0x2C: Sapphire SymKind
 				local raw_flags: u8 = sraw[so + 45]             // 0x2D: obj_meta & 0x3F (bits 4..5 = sym_type)
 				local parent_id: u64 = wb.rd_u32(sraw, so + 48) as u64
+				local ct_id: u64 = wb.rd_u32(sraw, so + 52) as u64
+				local has_ct: bool = ct_id ~= 0xffffffff
 				local is_local_name: bool = sraw[str_off + name_id] == 46 as u8
 				local sym_type: u32 = ((raw_flags as u32) >> 4) & 3
 				local skind: u32 = SYM_LABEL
@@ -968,17 +1073,44 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 					skind = SYM_OBJECT
 				elseif raw_kind == 1 or raw_kind == 3 or is_local_name or parent_id ~= 0xffffffff then
 					skind = SYM_LABEL                                      // LOCAL_LABEL / PRIVATE_LABEL / .L* sub-label
-				elseif sym_type == 2 then                                  // explicit FUNC export
-					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
-						skind = SYM_FUNC
-					else
+				elseif sym_type == 2 or raw_kind == 0 then                 // explicit FUNC export or plain global LABEL
+					local is_exec: bool = (img_va_perms(img, sym_va) & PERM_X) ~= 0
+					if not is_exec then
 						skind = SYM_OBJECT
-					end
-				elseif raw_kind == 0 then                                  // plain global LABEL
-					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
-						skind = SYM_FUNC
+					elseif img.arch == 2 and (sym_va & 3) ~= 0 then
+						skind = SYM_OBJECT                                 // AArch64 instructions are strictly 4-byte aligned (#242)
 					else
-						skind = SYM_OBJECT                                 // data/rodata/bss label
+						local reg_non_exec: bool = false
+						if reg_id < reg_cnt then
+							local rattrs: u32 = wb.rd_u32(sraw, reg_off + reg_id * 40 + 8)
+							// NOBITS (bss) or explicit ALLOC/WRITE without EXEC (rodata/data) -> data object
+							if (rattrs & 8) ~= 0 or ((rattrs & 3) ~= 0 and (rattrs & 4) == 0) then
+								reg_non_exec = true
+							end
+						end
+						if reg_non_exec then
+							skind = SYM_OBJECT
+						else
+							local rk: u8 = _dfg_range_kind_at(sraw, rng_off, rng_cnt, rng_sorted, sym_va)
+							if rk == 2 or rk == 3 or rk == 6 then
+								skind = SYM_OBJECT                         // RK_DATA / RK_FILL / RK_ELF_META (#242)
+							elseif rk == 4 or rk == 5 then
+								skind = SYM_LABEL                          // RK_ALIGN_PAD / RK_PADTO_PAD
+							elseif rng_cnt > 0 and rk == 0 and not has_ct and sym_type ~= 2 and sym_va ~= img.entry_va then
+								skind = SYM_OBJECT                         // trailing end-of-segment label (text_end, etc.)
+							elseif not has_ct and sym_type ~= 2 and sym_va ~= img.entry_va then
+								local nk: u32 = _dfg_internal_name_kind(&sraw[str_off + name_id], str_sz - name_id)
+								if nk == 2 then
+									skind = SYM_OBJECT                     // _hstr_* / *__jt_*
+								elseif nk == 1 then
+									skind = SYM_LABEL                      // _L<digits> branch/JT target
+								else
+									skind = SYM_FUNC
+								end
+							else
+								skind = SYM_FUNC
+							end
+						end
 					end
 				else
 					skind = SYM_LABEL                                      // ALIAS/unknown: preserve, never a boundary
@@ -1005,6 +1137,9 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 					sym.clobbers = clob
 					sym.stack_max = smax
 					sym.has_contract = 1
+					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 and (img.arch ~= 2 or (sym_va & 3) == 0) then
+						sym.kind = SYM_FUNC
+					end
 				end
 			end
 			ci = ci + 1

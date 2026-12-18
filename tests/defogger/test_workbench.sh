@@ -187,6 +187,101 @@ doc_abi = json.loads(subprocess.check_output([WB, "doctor", bad_abi, "--arch", "
 assert doc_abi["proven"] == 1 and doc_abi["findings"][0]["rule"] == "abi-callee-saved-clobber", doc_abi
 assert doc_abi["findings"][0]["tier"] == "PROVEN" and len(doc_abi["findings"][0]["slice"]) >= 1, doc_abi
 
+# Regression (#244): AArch64 single-reg pre-index `str x19, [sp, -16]!` (0xf81f0ff3) & post-index
+# `ldr x19, [sp], 16` (0xf84107f3) must decode cleanly (not `unk`) and produce 0 false ABI clobbers!
+preidx_abi = os.path.join(TMP, "preidx_abi_a64.bin")
+open(preidx_abi, "wb").write(struct.pack("<6I",
+    0x94000002, # bl 0x401008
+    0xd65f03c0, # ret
+    0xf81f0ff3, # str x19, [sp, -16]!
+    0x8b010013, # add x19, x0, x1
+    0xf84107f3, # ldr x19, [sp], 16
+    0xd65f03c0, # ret
+))
+dis_pre = json.loads(subprocess.check_output([WB, "disas", preidx_abi, "0x401008", "4", "--arch", "a64", "--org", "0x401000"], text=True))
+assert dis_pre["instructions"][0]["text"].startswith("str "), dis_pre
+assert dis_pre["instructions"][2]["text"].startswith("ldr "), dis_pre
+doc_pre = json.loads(subprocess.check_output([WB, "doctor", preidx_abi, "--arch", "a64", "--org", "0x401000"], text=True))
+clob_pre = [f for f in doc_pre["findings"] if f["rule"] == "abi-callee-saved-clobber"]
+assert clob_pre == [], doc_pre
+print("  PASS: #244 AArch64 pre/post-index str/ldr (0xf81f0ff3 / 0xf84107f3) decode cleanly with 0 false ABI clobbers")
+
+# Regression (#242): PF_X single-segment ELF64 with DFGR sidecar must NOT classify Hydro `_L47`,
+# `*__jt_*` jump tables, `_hstr_*`, `_table`, or odd-aligned `.rodata` labels as SYM_FUNC!
+r242_asm = os.path.join(TMP, "r242.asm")
+open(r242_asm, "w").write('''
+import "std/host_exe.asm" as hex
+import "std/abi/linux.asm" as lsys
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=_start, text_end=text_end, mem_end=text_end)
+
+contract work_242
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+region text, align=16
+work_242:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, sv @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			sv := a0
+			if sv == 0 then
+				goto _L47
+			end
+			sv += 1
+			_L47:
+			r0 := sv
+		end
+		ret
+	end
+align 4
+work_242__jt_0:
+	dword _L47 - work_242__jt_0
+
+_start:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			a0 = 7
+			invoke work_242
+			a0 := r0
+			sys_trap lsys.SYS_EXIT
+		end
+	end
+end
+
+region rodata, align=16
+_table:
+	byte 1, 2, 3, 4, 5
+_hstr_617:
+	byte "hello", 0
+_hstr_668:
+	byte "odd_va_str", 0
+end
+
+emit text
+emit rodata
+text_end:
+''')
+for abi, tag in (("aapcs64", "a64"), ("sysv_x64", "x64")):
+    b242 = os.path.join(TMP, f"r242_{tag}")
+    s242 = b242 + ".defogger"
+    subprocess.run([SAP, "build", "--target", abi, "-g", s242, r242_asm, "-o", b242], check=True)
+    fns242 = json.loads(subprocess.check_output([WB, "funcs", b242, "-g", s242], text=True))
+    fnames242 = {f["name"] for f in fns242["functions"]}
+    assert "work_242" in fnames242 and "_start" in fnames242, (tag, fnames242)
+    for bad_fn in ("_L47", "work_242__jt_0", "_table", "_hstr_617", "_hstr_668", "text_end"):
+        assert bad_fn not in fnames242, (tag, bad_fn, fnames242)
+    doc242 = json.loads(subprocess.check_output([WB, "doctor", b242, "-g", s242], text=True))
+    clob242 = [f for f in doc242["findings"] if f["rule"] == "abi-callee-saved-clobber"]
+    assert clob242 == [], (tag, doc242)
+print("  PASS: #242 DFGR sidecar excludes _L*, *__jt_*, _table, _hstr_* & odd-VA rodata from SYM_FUNC (0 false ABI clobbers on x64+a64)")
+
 # ---- C. Static GPU Hazard Prover (Adreno A7xx ir3 + AMD RDNA2) ----
 # Adreno ir3 Cat6 ldg dst=r1, src0=r0 -> Cat2 add dst=r2, src0=r1, src1=r3 (NO (sy)!) -> Cat4 rcp dst=r4, src0=r2 -> Cat2 add dst=r5, src0=r4, src1=r3 (NO (ss)!) -> Cat0 end
 ir3_bad = os.path.join(TMP, "ir3_bad.bin")
