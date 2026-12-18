@@ -1,10 +1,11 @@
-// tools/formats/webp.hydro — Layer 1 Freestanding IETF RFC 9649 WebP Container + VP8L Lossless Codec
+// tools/formats/webp.hydro — Layer 1 Freestanding IETF RFC 9649 WebP Container + VP8L Lossless + VP8 Lossy + ALPH Codec
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
 // Supports:
 //   - RIFF/WEBP container via std/parse/riff.asm:
 //       * Simple Lossless (VP8L)
-//       * Simple Lossy (VP8  keyframe header probe/decode_header; decode returns ERR_UNSUPPORTED)
-//       * Extended (VP8X) + Animated (ANIM / ANMF with nested VP8L frames)
+//       * Simple Lossy (VP8  keyframe via std/image/vp8.asm)
+//       * Extended (VP8X + VP8L / VP8  + optional ALPH) + Animated (ANIM / ANMF with VP8L or VP8 +ALPH frames)
+//   - Full RFC 9649 §2.7.2 ALPH chunk decoding (raw & VP8L-compressed; None/Horizontal/Vertical/Gradient filters)
 //   - Full RFC 9649 §3 VP8L Lossless Decoder:
 //       * All 4 transforms (Predictor 0..13, Color, Subtract-Green, Color-Indexing 1/2/4/8-bit)
 //       * Color Cache (1..11 bits)
@@ -17,6 +18,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
+import "std/image/vp8.asm" as vp8
 import "std/parse/riff.asm" as riff
 
 // ---- WebP FourCC Constants (Little-Endian) ----
@@ -24,6 +26,7 @@ import "std/parse/riff.asm" as riff
 const FOURCC_VP8: u32  = 0x20385056 // "VP8 "
 const FOURCC_VP8L: u32 = 0x4C385056 // "VP8L"
 const FOURCC_VP8X: u32 = 0x58385056 // "VP8X"
+const FOURCC_ALPH: u32 = 0x48504C41 // "ALPH"
 const FOURCC_ANIM: u32 = 0x4D494E41 // "ANIM"
 const FOURCC_ANMF: u32 = 0x464D4E41 // "ANMF"
 
@@ -68,8 +71,33 @@ struct _WebpMeta
 	bit_is_lossy: u32
 	bit_len: u32
 	bit_ptr: *const u8
+	alph_ptr: *const u8
+	alph_len: u32
+	has_alph_chunk: u32
 	scratch_needed: u64
 	decoded_bytes: u64
+end
+
+struct _AnmfBits
+	bit_ptr: *const u8
+	bit_len: u32
+	is_lossy: u32
+	alph_ptr: *const u8
+	alph_len: u32
+	has_alph: u32
+end
+
+struct _AlphApplyDesc
+	alph_ptr: *const u8
+	alph_len: u64
+	dst_rgba: *u8
+	dst_stride_px: u32
+	fx: u32
+	fy: u32
+	fw: u32
+	fh: u32
+	write_alpha: u32
+	_pad: u32
 end
 
 struct _BitReader
@@ -1107,23 +1135,15 @@ function _decode_image_data(ctx: *_Vp8lDecCtx, out: *u32, w: u32, h: u32, is_top
 	return it.OK
 end
 
-function _decode_vp8l_chunk(src: *const u8, src_len: u64, scratch: *u8, scratch_len: u64, out: *_Vp8lOut): i32
-	if src_len < 5 then
-		return it.ERR_CORRUPT
-	end
-	if src[0] ~= VP8L_SIGNATURE then
-		return it.ERR_CORRUPT
-	end
-	local hdr: u32 = _rd_u32_le(src, 1)
-	local w: u32 = (hdr & 0x3FFF) + 1
-	local h: u32 = ((hdr >> 14) & 0x3FFF) + 1
-	local version: u32 = (hdr >> 29) & 7
-	if version ~= 0 or w == 0 or h == 0 then
+function _decode_vp8l_stream(src: *const u8, src_len: u64, scratch: *u8, scratch_len: u64, out: *_Vp8lOut): i32
+	local w: u32 = out.width
+	local h: u32 = out.height
+	if w == 0 or h == 0 then
 		return it.ERR_CORRUPT
 	end
 
 	local ctx: _Vp8lDecCtx
-	_br_init(&ctx.br, ((src as u64) + 5) as *const u8, src_len - 5)
+	_br_init(&ctx.br, src, src_len)
 	ctx.bump.base = scratch
 	ctx.bump.cap = scratch_len
 	ctx.bump.pos = 0
@@ -1265,6 +1285,119 @@ function _decode_vp8l_chunk(src: *const u8, src_len: u64, scratch: *u8, scratch_
 	return it.OK
 end
 
+function _decode_vp8l_chunk(src: *const u8, src_len: u64, scratch: *u8, scratch_len: u64, out: *_Vp8lOut): i32
+	if src_len < 5 then
+		return it.ERR_CORRUPT
+	end
+	if src[0] ~= VP8L_SIGNATURE then
+		return it.ERR_CORRUPT
+	end
+	local hdr: u32 = _rd_u32_le(src, 1)
+	local w: u32 = (hdr & 0x3FFF) + 1
+	local h: u32 = ((hdr >> 14) & 0x3FFF) + 1
+	local version: u32 = (hdr >> 29) & 7
+	if version ~= 0 or w == 0 or h == 0 then
+		return it.ERR_CORRUPT
+	end
+	out.width = w
+	out.height = h
+	return _decode_vp8l_stream(((src as u64) + 5) as *const u8, src_len - 5, scratch, scratch_len, out)
+end
+
+// RFC 9649 §2.7.2: Decode ALPH chunk (raw or headerless VP8L green channel) and apply spatial filter
+function _decode_and_apply_alph(ad: *const _AlphApplyDesc, scratch: *u8, scratch_len: u64): i32
+	if ad.alph_len < 1 then
+		return it.ERR_CORRUPT
+	end
+	local hdr_b: u32 = ad.alph_ptr[0] as u32
+	local comp: u32 = hdr_b & 3
+	local filt: u32 = (hdr_b >> 2) & 3
+	if comp > 1 then
+		return it.ERR_CORRUPT
+	end
+
+	local pay_ptr: *const u8 = ((ad.alph_ptr as u64) + 1) as *const u8
+	local pay_len: u64 = ad.alph_len - 1
+	local fw: u32 = ad.fw
+	local fh: u32 = ad.fh
+	local total_px: u64 = (fw as u64) * (fh as u64)
+
+	local vout: _Vp8lOut
+	local src_argb: *const u32 = nil
+	if comp == 0 then
+		if pay_len < total_px then
+			return it.ERR_CORRUPT
+		end
+	else
+		vout.width = fw
+		vout.height = fh
+		local rc: i32 = _decode_vp8l_stream(pay_ptr, pay_len, scratch, scratch_len, &vout)
+		if rc ~= it.OK then
+			return rc
+		end
+		src_argb = vout.argb
+	end
+
+	if ad.write_alpha == 0 then
+		return it.OK
+	end
+
+	local dst: *u8 = ad.dst_rgba
+	local stride_px: u64 = ad.dst_stride_px as u64
+	local fx64: u64 = ad.fx as u64
+	local fy64: u64 = ad.fy as u64
+	local fw64: u64 = fw as u64
+	local y: u32 = 0
+	while y < fh do
+		local src_row: u64 = (y as u64) * fw64
+		local dst_row_px: u64 = (fy64 + (y as u64)) * stride_px + fx64
+		local prev_row_px: u64 = 0
+		if y > 0 then
+			prev_row_px = (fy64 + ((y - 1) as u64)) * stride_px + fx64
+		end
+		local x: u32 = 0
+		while x < fw do
+			local raw: u32 = 0
+			if comp == 0 then
+				raw = pay_ptr[src_row + (x as u64)] as u32
+			else
+				raw = (src_argb[src_row + (x as u64)] >> 8) & 0xFF
+			end
+			local pred: u32 = 0
+			if filt == 1 then
+				if x > 0 then
+					pred = dst[(dst_row_px + ((x - 1) as u64)) * 4 + 3] as u32
+				elseif y > 0 then
+					pred = dst[prev_row_px * 4 + 3] as u32
+				end
+			elseif filt == 2 then
+				if y > 0 then
+					pred = dst[(prev_row_px + (x as u64)) * 4 + 3] as u32
+				elseif x > 0 then
+					pred = dst[(dst_row_px + ((x - 1) as u64)) * 4 + 3] as u32
+				end
+			elseif filt == 3 then
+				if x == 0 and y == 0 then
+					pred = 0
+				elseif y == 0 then
+					pred = dst[(dst_row_px + ((x - 1) as u64)) * 4 + 3] as u32
+				elseif x == 0 then
+					pred = dst[prev_row_px * 4 + 3] as u32
+				else
+					local l_val: i32 = dst[(dst_row_px + ((x - 1) as u64)) * 4 + 3] as i32
+					local t_val: i32 = dst[(prev_row_px + (x as u64)) * 4 + 3] as i32
+					local tl_val: i32 = dst[(prev_row_px + ((x - 1) as u64)) * 4 + 3] as i32
+					pred = _clamp_u8(l_val + t_val - tl_val)
+				end
+			end
+			dst[(dst_row_px + (x as u64)) * 4 + 3] = ((raw + pred) & 0xFF) as u8
+			x = x + 1
+		end
+		y = y + 1
+	end
+	return it.OK
+end
+
 // ============================================================================
 // RIFF Container & Header Parsing (RFC 9649 §2)
 // ============================================================================
@@ -1275,27 +1408,6 @@ function _calc_vp8l_scratch(w: u32, h: u32): u64
 	local sub_h: u64 = ((h as u64) + 3) / 4
 	local sub_bytes: u64 = sub_w * sub_h * 4
 	return main_bytes + (sub_bytes * 3) + DEC_SCRATCH_BASE
-end
-
-function _parse_vp8_header(data: *const u8, size: u32, out_w: *u32, out_h: *u32): i32
-	if size < 10 then
-		return it.ERR_CORRUPT
-	end
-	local tag: u32 = _rd_u24_le(data, 0)
-	if (tag & 1) ~= 0 then
-		return it.ERR_CORRUPT // must be keyframe
-	end
-	if data[3] ~= 0x9D or data[4] ~= 0x01 or data[5] ~= 0x2A then
-		return it.ERR_CORRUPT
-	end
-	local w: u32 = _rd_u16_le(data, 6) & 0x3FFF
-	local h: u32 = _rd_u16_le(data, 8) & 0x3FFF
-	if w == 0 or h == 0 then
-		return it.ERR_CORRUPT
-	end
-	out_w.* = w
-	out_h.* = h
-	return it.OK
 end
 
 function _parse_vp8l_header(data: *const u8, size: u32, out_w: *u32, out_h: *u32, out_alpha: *u32): i32
@@ -1313,7 +1425,8 @@ function _parse_vp8l_header(data: *const u8, size: u32, out_w: *u32, out_h: *u32
 	return it.OK
 end
 
-function _find_anmf_bitstream(data: *const u8, size: u32, out_ptr: **const u8, out_len: *u32, out_is_lossy: *u32): i32
+function _find_anmf_bitstream(data: *const u8, size: u32, out: *_AnmfBits): i32
+	_zero_mem(out as *u8, sizeof(_AnmfBits) as u64)
 	if size < 16 then
 		return it.ERR_CORRUPT
 	end
@@ -1329,15 +1442,19 @@ function _find_anmf_bitstream(data: *const u8, size: u32, out_ptr: **const u8, o
 		if (csz as u64) > (limit - data_off) then
 			return it.ERR_CORRUPT
 		end
-		if fcc == FOURCC_VP8L then
-			out_ptr.* = ((data as u64) + data_off) as *const u8
-			out_len.* = csz
-			out_is_lossy.* = 0
+		if fcc == FOURCC_ALPH then
+			out.alph_ptr = ((data as u64) + data_off) as *const u8
+			out.alph_len = csz
+			out.has_alph = 1
+		elseif fcc == FOURCC_VP8L then
+			out.bit_ptr = ((data as u64) + data_off) as *const u8
+			out.bit_len = csz
+			out.is_lossy = 0
 			return it.OK
 		elseif fcc == FOURCC_VP8 then
-			out_ptr.* = ((data as u64) + data_off) as *const u8
-			out_len.* = csz
-			out_is_lossy.* = 1
+			out.bit_ptr = ((data as u64) + data_off) as *const u8
+			out.bit_len = csz
+			out.is_lossy = 1
 			return it.OK
 		end
 		off = data_off + (csz as u64)
@@ -1394,19 +1511,20 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 	end
 
 	if chunk.fourcc == FOURCC_VP8 then
-		local w: u32 = 0
-		local h: u32 = 0
-		rc = _parse_vp8_header(chunk.data_ptr, chunk.size, &w, &h)
+		local vinfo: it.ImageInfo
+		rc = vp8.decode_header(chunk.data_ptr, chunk.size as usize, &vinfo)
 		if rc ~= it.OK then
 			return rc
 		end
+		local w: u32 = vinfo.width
+		local h: u32 = vinfo.height
 		meta.canvas_w = w
 		meta.canvas_h = h
 		meta.is_lossy = 1
 		meta.has_alpha = 0
 		meta.frame_count = 1
 		meta.decoded_bytes = (w as u64) * (h as u64) * 3
-		meta.scratch_needed = 0
+		meta.scratch_needed = vinfo.scratch_needed
 		if want_frame == 0 then
 			meta.frame_found = 1
 			meta.fw = w
@@ -1414,6 +1532,8 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 			meta.bit_ptr = chunk.data_ptr
 			meta.bit_len = chunk.size
 			meta.bit_is_lossy = 1
+			meta.dispose_op = it.DISPOSE_NONE as u8
+			meta.blend_op = it.BLEND_SOURCE as u8
 		end
 		return it.OK
 	end
@@ -1445,6 +1565,9 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 
 	local max_scratch: u64 = 0
 	local have_still_bit: u32 = 0
+	local still_alph_ptr: *const u8 = nil
+	local still_alph_len: u32 = 0
+	local still_has_alph: u32 = 0
 
 	while true do
 		rc = riff.reader_next(&rr, &chunk)
@@ -1481,15 +1604,41 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 				end
 				local dur: u32 = _rd_u24_le(anmf, 12)
 				local fflags: u32 = anmf[15] as u32
-				local fptr: *const u8 = nil
-				local flen: u32 = 0
-				local flossy: u32 = 0
-				rc = _find_anmf_bitstream(anmf, chunk.size, &fptr, &flen, &flossy)
+				local ab: _AnmfBits
+				rc = _find_anmf_bitstream(anmf, chunk.size, &ab)
 				if rc ~= it.OK then
 					return rc
 				end
-				if flossy == 0 then
+				if ab.is_lossy == 0 then
 					local fs: u64 = _calc_vp8l_scratch(fw, fh)
+					if fs > max_scratch then
+						max_scratch = fs
+					end
+				else
+					local vinfo: it.ImageInfo
+					rc = vp8.decode_header(ab.bit_ptr, ab.bit_len as usize, &vinfo)
+					if rc ~= it.OK then
+						return rc
+					end
+					if vinfo.width ~= fw or vinfo.height ~= fh then
+						return it.ERR_CORRUPT
+					end
+					local fs: u64 = vinfo.scratch_needed
+					if fx ~= 0 or fy ~= 0 or fw ~= cw or fh ~= ch then
+						fs = fs + ((((fw as u64) * (fh as u64) * 4) + 7) & 0xFFFFFFFFFFFFFFF8)
+					end
+					if ab.has_alph ~= 0 then
+						if ab.alph_len < 1 or ((ab.alph_ptr[0] as u32) & 3) > 1 then
+							return it.ERR_CORRUPT
+						end
+						meta.has_alpha = 1
+						if ((ab.alph_ptr[0] as u32) & 3) == 1 then
+							local ascr: u64 = _calc_vp8l_scratch(fw, fh)
+							if ascr > fs then
+								fs = ascr
+							end
+						end
+					end
 					if fs > max_scratch then
 						max_scratch = fs
 					end
@@ -1512,14 +1661,25 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 					else
 						meta.blend_op = it.BLEND_OVER as u8
 					end
-					meta.bit_ptr = fptr
-					meta.bit_len = flen
-					meta.bit_is_lossy = flossy
+					meta.bit_ptr = ab.bit_ptr
+					meta.bit_len = ab.bit_len
+					meta.bit_is_lossy = ab.is_lossy
+					meta.alph_ptr = ab.alph_ptr
+					meta.alph_len = ab.alph_len
+					meta.has_alph_chunk = ab.has_alph
 				end
 				meta.frame_count = meta.frame_count + 1
 			end
 		else
-			if have_still_bit == 0 and chunk.fourcc == FOURCC_VP8L then
+			if have_still_bit == 0 and chunk.fourcc == FOURCC_ALPH then
+				if chunk.size < 1 or ((chunk.data_ptr[0] as u32) & 3) > 1 then
+					return it.ERR_CORRUPT
+				end
+				still_alph_ptr = chunk.data_ptr
+				still_alph_len = chunk.size
+				still_has_alph = 1
+				meta.has_alpha = 1
+			elseif have_still_bit == 0 and chunk.fourcc == FOURCC_VP8L then
 				local w: u32 = 0
 				local h: u32 = 0
 				local alpha: u32 = 0
@@ -1547,18 +1707,26 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 					meta.blend_op = it.BLEND_SOURCE as u8
 				end
 			elseif have_still_bit == 0 and chunk.fourcc == FOURCC_VP8 then
-				local w: u32 = 0
-				local h: u32 = 0
-				rc = _parse_vp8_header(chunk.data_ptr, chunk.size, &w, &h)
+				local vinfo: it.ImageInfo
+				rc = vp8.decode_header(chunk.data_ptr, chunk.size as usize, &vinfo)
 				if rc ~= it.OK then
 					return rc
 				end
+				local w: u32 = vinfo.width
+				local h: u32 = vinfo.height
 				if w ~= cw or h ~= ch then
 					return it.ERR_CORRUPT
 				end
 				have_still_bit = 1
 				meta.is_lossy = 1
 				meta.frame_count = 1
+				max_scratch = vinfo.scratch_needed
+				if still_has_alph ~= 0 and ((still_alph_ptr[0] as u32) & 3) == 1 then
+					local ascr: u64 = _calc_vp8l_scratch(w, h)
+					if ascr > max_scratch then
+						max_scratch = ascr
+					end
+				end
 				if want_frame == 0 then
 					meta.frame_found = 1
 					meta.fw = w
@@ -1566,6 +1734,11 @@ function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_Web
 					meta.bit_ptr = chunk.data_ptr
 					meta.bit_len = chunk.size
 					meta.bit_is_lossy = 1
+					meta.alph_ptr = still_alph_ptr
+					meta.alph_len = still_alph_len
+					meta.has_alph_chunk = still_has_alph
+					meta.dispose_op = it.DISPOSE_NONE as u8
+					meta.blend_op = it.BLEND_SOURCE as u8
 				end
 			end
 		end
@@ -2111,10 +2284,6 @@ export function decode(desc: *const it.DecodeDesc): i32
 	if desc.frame_index >= meta.frame_count or meta.frame_found == 0 then
 		return it.ERR_NOT_FOUND
 	end
-	if meta.bit_is_lossy ~= 0 then
-		return it.ERR_UNSUPPORTED
-	end
-
 	local sub_mode: bool = desc.frame_out ~= nil
 	local out_pixels: u64 = (meta.fw as u64) * (meta.fh as u64)
 	if not sub_mode then
@@ -2123,6 +2292,100 @@ export function decode(desc: *const it.DecodeDesc): i32
 	local out_bytes: u64 = out_pixels * out_bpp
 	if (desc.dst_capacity as u64) < out_bytes then
 		return it.ERR_BUFFER
+	end
+
+	if meta.bit_is_lossy ~= 0 then
+		local need_blit: bool = (not sub_mode) and (meta.fx ~= 0 or meta.fy ~= 0 or meta.fw ~= meta.canvas_w or meta.fh ~= meta.canvas_h)
+		local vdesc: it.DecodeDesc
+		_zero_mem(&vdesc as *u8, sizeof(it.DecodeDesc) as u64)
+		vdesc.src = meta.bit_ptr
+		vdesc.src_len = meta.bit_len as usize
+		vdesc.desired_format = out_fmt
+		if not need_blit then
+			vdesc.dst = desc.dst
+			vdesc.dst_capacity = desc.dst_capacity
+			vdesc.scratch_ptr = desc.scratch_ptr
+			vdesc.scratch_len = desc.scratch_len
+			rc = vp8.decode(&vdesc)
+			if rc ~= it.OK then
+				return rc
+			end
+		else
+			local row_bytes: u64 = (meta.fw as u64) * out_bpp
+			local tmp_bytes: u64 = ((row_bytes * (meta.fh as u64)) + 7) & 0xFFFFFFFFFFFFFFF8
+			if (desc.scratch_len as u64) < tmp_bytes then
+				return it.ERR_BUFFER
+			end
+			vdesc.dst = desc.scratch_ptr
+			vdesc.dst_capacity = tmp_bytes as usize
+			vdesc.scratch_ptr = ((desc.scratch_ptr as u64) + tmp_bytes) as *u8
+			vdesc.scratch_len = ((desc.scratch_len as u64) - tmp_bytes) as usize
+			rc = vp8.decode(&vdesc)
+			if rc ~= it.OK then
+				return rc
+			end
+			_zero_mem(desc.dst, out_bytes)
+			local dst_stride: u64 = (meta.canvas_w as u64) * out_bpp
+			local fy64: u64 = meta.fy as u64
+			local fx_bytes: u64 = (meta.fx as u64) * out_bpp
+			local by: u32 = 0
+			while by < meta.fh do
+				local s_off: u64 = (by as u64) * row_bytes
+				local d_off: u64 = ((fy64 + (by as u64)) * dst_stride) + fx_bytes
+				local bx: u64 = 0
+				while bx < row_bytes do
+					desc.dst[d_off + bx] = desc.scratch_ptr[s_off + bx]
+					bx = bx + 1
+				end
+				by = by + 1
+			end
+		end
+
+		if meta.has_alph_chunk ~= 0 then
+			local ad: _AlphApplyDesc
+			ad.alph_ptr = meta.alph_ptr
+			ad.alph_len = meta.alph_len as u64
+			ad.dst_rgba = desc.dst
+			if sub_mode then
+				ad.dst_stride_px = meta.fw
+				ad.fx = 0
+				ad.fy = 0
+			else
+				ad.dst_stride_px = meta.canvas_w
+				ad.fx = meta.fx
+				ad.fy = meta.fy
+			end
+			ad.fw = meta.fw
+			ad.fh = meta.fh
+			if out_fmt == it.FMT_RGBA8 then
+				ad.write_alpha = 1
+			else
+				ad.write_alpha = 0
+			end
+			ad._pad = 0
+			rc = _decode_and_apply_alph(&ad, desc.scratch_ptr, desc.scratch_len as u64)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		if sub_mode then
+			local fo: *it.FrameInfo = desc.frame_out
+			fo.x = meta.fx
+			fo.y = meta.fy
+			fo.width = meta.fw
+			fo.height = meta.fh
+			fo.delay_ms = meta.delay_ms
+			fo.index = desc.frame_index
+			fo.bg_rgba = meta.bg_rgba
+			fo.dispose_op = meta.dispose_op
+			fo.blend_op = meta.blend_op
+			fo.flags = 0
+		end
+		if desc.info_out ~= nil then
+			_fill_image_info(&meta, desc.info_out)
+		end
+		return it.OK
 	end
 
 	local vout: _Vp8lOut

@@ -1,0 +1,2409 @@
+// tools/formats/jpegls.hydro — Freestanding Layer 1 ITU-T Rec. T.87 (ISO/IEC 14495-1) JPEG-LS (LOCO-I) Codec
+// Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+//
+// Authoritative spec: ITU-T Rec. T.87 / ISO/IEC 14495-1 (JPEG-LS Baseline / LOCO-I):
+//   - Markers: SOI (FF D8), SOF55 (FF F7), LSE (FF F8, ID=1 preset coding params), SOS (FF DA), EOI (FF D9)
+//   - Exact JPEG-LS bit-stuffing: after emitting/reading 0xFF, the following byte carries 7 data bits (MSB = 0)
+//   - Full LOCO-I regular mode (MED predictor, bias C[Q], Golomb-Rice k, limited-length escape, T.87 §A.5.2 map)
+//   - Full LOCO-I run mode (J[0..31], RUNindex, EOL termination) & run-interruption coding (contexts 365 & 366)
+//   - Lossless (NEAR = 0) and near-lossless (NEAR in 1..255) decoding & encoding
+//   - Interleave modes: ILV = 0 (non-interleaved), ILV = 1 (line-interleaved), ILV = 2 (sample-interleaved)
+//   - Sample precision P in 2..16, Nf in {1, 3, 4}; uniform std/image/ API for GRAY8/RGB8/RGBA8/GRAY16/RGB16/RGBA16
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _JLS_MAX_PIXELS: u64 = 400000000
+const _JLS_CTX_RESERVE: u64 = 6400
+
+struct _JlsHeader
+	width: u32
+	height: u32
+	precision: u32
+	channels: u32
+	lse_maxval: u32
+	lse_t1: u32
+	lse_t2: u32
+	lse_t3: u32
+	lse_reset: u32
+	has_lse: u32
+	comp_ids: [4]u8
+	pad0: u32
+	scan_off: u64
+end
+
+struct _JlsCtx
+	a_tbl: [367]i32
+	b_tbl: [365]i32
+	c_tbl: [365]i32
+	n_tbl: [367]i32
+	nn_tbl: [2]i32
+	run_idx: [4]i32
+	prev_rc: [4]i32
+	run_val: [4]i32
+	comp_ids: [4]u8
+	scan_map: [4]u8
+	width: u32
+	height: u32
+	precision: u32
+	channels: u32
+	maxval: i32
+	near_val: i32
+	t1: i32
+	t2: i32
+	t3: i32
+	reset_val: i32
+	range_val: i32
+	qbpp: i32
+	bpp: i32
+	limit_val: i32
+	quant_step: i32
+	range_step: i32
+	ilv: u32
+	ns: u32
+	lse_maxval: u32
+	lse_t1: u32
+	lse_t2: u32
+	lse_t3: u32
+	lse_reset: u32
+	has_lse: u32
+	io_buf: u64
+	io_pos: u64
+	io_end: u64
+	io_bits: u32
+	io_prev_ff: u32
+	io_hit_marker: u32
+	io_err: i32
+	src_ptr: *const u8
+	dst_ptr: *u8
+	line0: *u16
+	line1: *u16
+	out_fmt: u32
+	out_ch: u32
+	out_bpc: u32
+	in_stride: u32
+	src_fmt: u32
+	in_bpc: u32
+	in_ch: u32
+	cur_is_line1: u32
+end
+
+region text
+
+	// =========================================================================
+	// Low-level byte & math helpers
+	// =========================================================================
+
+	function _rd_u16_be(p: *const u8, off: u64): u32
+		local hi: u32 = p[off] as u32
+		local lo: u32 = p[off + 1] as u32
+		return (hi << 8) | lo
+	end
+
+	function _wr_u16_be(p: *u8, off: u64, val: u32)
+		p[off] = ((val >> 8) & 0xFF) as u8
+		p[off + 1] = (val & 0xFF) as u8
+	end
+
+	function _wr_u16_le(p: *u8, off: u64, val: u32)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+	end
+
+	function _rd_u16_le(p: *const u8, off: u64): u32
+		local lo: u32 = p[off] as u32
+		local hi: u32 = p[off + 1] as u32
+		return lo | (hi << 8)
+	end
+
+	function _zero_bytes(p: *u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			p[i] = 0
+			i += 1
+		end
+	end
+
+	function _i32_abs(v: i32): i32
+		if v < 0 then
+			return -v
+		end
+		return v
+	end
+
+	function _i32_min(a: i32, b: i32): i32
+		if a < b then
+			return a
+		end
+		return b
+	end
+
+	function _i32_max(a: i32, b: i32): i32
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _i32_clamp(v: i32, lo: i32, hi: i32): i32
+		if v < lo then
+			return lo
+		end
+		if v > hi then
+			return hi
+		end
+		return v
+	end
+
+	// ITU-T T.87 Table C.3 CLAMP(i, j): if i > MAXVAL || i < j then j else i
+	function _t87_clamp(v: i32, lo: i32, maxval: i32): i32
+		if v > maxval or v < lo then
+			return lo
+		end
+		return v
+	end
+
+	function _ceil_log2(v: i32): i32
+		local k: i32 = 0
+		local p: i32 = 1
+		while p < v and k < 30 do
+			p = p << 1
+			k += 1
+		end
+		return k
+	end
+
+	// ITU-T T.87 §A.7.1 J[0..31] run-length exponent table
+	function _j_table(idx: i32): i32
+		if idx < 16 then
+			return idx >> 2
+		end
+		if idx < 24 then
+			return (idx >> 1) - 4
+		end
+		return idx - 16
+	end
+
+	function _calc_scratch_size(width: u32, channels: u32): u64
+		if width == 0 or channels == 0 then
+			return 0
+		end
+		local line_bytes: u64 = (width as u64) * (channels as u64) * 4
+		return _JLS_CTX_RESERVE + line_bytes + 8
+	end
+
+	function _native_fmt(precision: u32, channels: u32): u32
+		if precision <= 8 then
+			if channels == 1 then
+				return it.FMT_GRAY8
+			elseif channels == 3 then
+				return it.FMT_RGB8
+			end
+			return it.FMT_RGBA8
+		end
+		if channels == 1 then
+			return it.FMT_GRAY16
+		elseif channels == 3 then
+			return it.FMT_RGB16
+		end
+		return it.FMT_RGBA16
+	end
+
+	function _fmt_channels(fmt: u32): u32
+		if fmt == it.FMT_GRAY8 or fmt == it.FMT_GRAY16 then
+			return 1
+		elseif fmt == it.FMT_RGB8 or fmt == it.FMT_RGB16 then
+			return 3
+		elseif fmt == it.FMT_RGBA8 or fmt == it.FMT_RGBA16 then
+			return 4
+		end
+		return 0
+	end
+
+	function _fmt_bpc(fmt: u32): u32
+		if fmt == it.FMT_GRAY8 or fmt == it.FMT_RGB8 or fmt == it.FMT_RGBA8 then
+			return 1
+		elseif fmt == it.FMT_GRAY16 or fmt == it.FMT_RGB16 or fmt == it.FMT_RGBA16 then
+			return 2
+		end
+		return 0
+	end
+
+	function _scale_to_8(val: i32, precision: u32, maxval: i32): u8
+		if precision == 8 then
+			return (val & 0xFF) as u8
+		end
+		if precision > 8 then
+			local shift_amt: i32 = (precision as i32) - 8
+			return ((val >> shift_amt) & 0xFF) as u8
+		end
+		if maxval <= 0 then
+			return 0
+		end
+		local scaled: i32 = (val * 255 + (maxval >> 1)) / maxval
+		return (_i32_clamp(scaled, 0, 255) & 0xFF) as u8
+	end
+
+	function _scale_to_16(val: i32, precision: u32, maxval: i32): u32
+		if precision == 16 then
+			return (val & 0xFFFF) as u32
+		end
+		if precision == 8 and maxval == 255 then
+			local v8: u32 = (val & 0xFF) as u32
+			return (v8 << 8) | v8
+		end
+		if maxval <= 0 then
+			return 0
+		end
+		local num: u64 = (val as u64) * 65535 + ((maxval as u64) >> 1)
+		local scaled: u64 = num / (maxval as u64)
+		if scaled > 65535 then
+			return 65535
+		end
+		return scaled as u32
+	end
+
+	// =========================================================================
+	// Marker Parsing (SOI, SOF55, LSE ID=1, SOS, EOI)
+	// =========================================================================
+
+	function _parse_lse(src: *const u8, seg_off: u64, seg_len: u32, hdr: *_JlsHeader): i32
+		if seg_len < 3 then
+			return it.ERR_CORRUPT
+		end
+		local id: u8 = src[seg_off + 2]
+		if id == 1 then
+			if seg_len ~= 13 then
+				return it.ERR_CORRUPT
+			end
+			hdr.lse_maxval = _rd_u16_be(src, seg_off + 3)
+			hdr.lse_t1 = _rd_u16_be(src, seg_off + 5)
+			hdr.lse_t2 = _rd_u16_be(src, seg_off + 7)
+			hdr.lse_t3 = _rd_u16_be(src, seg_off + 9)
+			hdr.lse_reset = _rd_u16_be(src, seg_off + 11)
+			hdr.has_lse = 1
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _validate_header_params(hdr: *const _JlsHeader, near_val: i32): i32
+		local max_default: i32 = (1 << (hdr.precision as i32)) - 1
+		local mv: i32 = max_default
+		if hdr.has_lse ~= 0 and hdr.lse_maxval ~= 0 then
+			mv = hdr.lse_maxval as i32
+			if mv < 1 or mv > max_default then
+				return it.ERR_CORRUPT
+			end
+		end
+		if near_val < 0 or near_val > 255 or near_val > (mv >> 1) then
+			return it.ERR_CORRUPT
+		end
+		local qstep: i32 = 2 * near_val + 1
+		local rng: i32 = ((mv + 2 * near_val) / qstep) + 1
+		if rng < 2 then
+			return it.ERR_CORRUPT
+		end
+
+		local t1: i32 = 0
+		local t2: i32 = 0
+		local t3: i32 = 0
+		if mv >= 128 then
+			local mv_cap: i32 = _i32_min(mv, 4095)
+			local fac: i32 = (mv_cap + 128) >> 8
+			t1 = _t87_clamp(fac * (3 - 2) + 2 + 3 * near_val, near_val + 1, mv)
+			t2 = _t87_clamp(fac * (7 - 3) + 3 + 5 * near_val, t1, mv)
+			t3 = _t87_clamp(fac * (21 - 4) + 4 + 7 * near_val, t2, mv)
+		else
+			local fac2: i32 = 256 / (mv + 1)
+			t1 = _t87_clamp(_i32_max(2, 3 / fac2 + 3 * near_val), near_val + 1, mv)
+			t2 = _t87_clamp(_i32_max(3, 7 / fac2 + 5 * near_val), t1, mv)
+			t3 = _t87_clamp(_i32_max(4, 21 / fac2 + 7 * near_val), t2, mv)
+		end
+
+		local rst: i32 = 64
+		if hdr.has_lse ~= 0 then
+			if hdr.lse_t1 ~= 0 then
+				t1 = hdr.lse_t1 as i32
+			end
+			if hdr.lse_t2 ~= 0 then
+				t2 = hdr.lse_t2 as i32
+			end
+			if hdr.lse_t3 ~= 0 then
+				t3 = hdr.lse_t3 as i32
+			end
+			if hdr.lse_reset ~= 0 then
+				rst = hdr.lse_reset as i32
+			end
+		end
+
+		if t1 <= near_val or t2 < t1 or t3 < t2 or t3 > mv then
+			return it.ERR_CORRUPT
+		end
+		local rst_max: i32 = _i32_max(255, mv)
+		if rst < 3 or rst > rst_max then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_JlsHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < 4 then
+			return it.ERR_EOF
+		end
+		if src[0] ~= 0xFF or src[1] ~= 0xD8 then
+			return it.ERR_CORRUPT
+		end
+		_zero_bytes(hdr as *u8, 56)
+
+		local pos: u64 = 2
+		local found_sof: u32 = 0
+
+		while pos < src_len do
+			if src[pos] ~= 0xFF then
+				return it.ERR_CORRUPT
+			end
+			while pos < src_len and src[pos] == 0xFF do
+				pos += 1
+			end
+			if pos >= src_len then
+				return it.ERR_EOF
+			end
+			local marker: u8 = src[pos]
+			pos += 1
+
+			if marker == 0x00 then
+				return it.ERR_CORRUPT
+			end
+			if marker == 0xD9 then
+				return it.ERR_CORRUPT
+			end
+			if marker == 0xD8 or marker == 0x01 or (marker >= 0xD0 and marker <= 0xD7) then
+				continue
+			end
+
+			if marker == 0xDA then
+				if found_sof == 0 then
+					return it.ERR_CORRUPT
+				end
+				if pos + 2 > src_len then
+					return it.ERR_EOF
+				end
+				local sos_len: u32 = _rd_u16_be(src, pos)
+				if sos_len < 8 or pos + (sos_len as u64) > src_len then
+					return it.ERR_CORRUPT
+				end
+				local ns: u32 = src[pos + 2] as u32
+				if ns == 0 or ns > hdr.channels or sos_len ~= 6 + 2 * ns then
+					return it.ERR_CORRUPT
+				end
+				local seen_mask: u32 = 0
+				local si: u32 = 0
+				while si < ns do
+					local csel: u8 = src[pos + 3 + (si as u64) * 2]
+					local tmsel: u8 = src[pos + 4 + (si as u64) * 2]
+					if tmsel ~= 0 then
+						return it.ERR_UNSUPPORTED
+					end
+					local cidx: i32 = -1
+					local fj: u32 = 0
+					while fj < hdr.channels do
+						if hdr.comp_ids[fj] == csel then
+							cidx = fj as i32
+							break
+						end
+						fj += 1
+					end
+					if cidx < 0 then
+						return it.ERR_CORRUPT
+					end
+					local cbit: u32 = 1 << (cidx as u32)
+					if (seen_mask & cbit) ~= 0 then
+						return it.ERR_CORRUPT
+					end
+					seen_mask = seen_mask | cbit
+					si += 1
+				end
+				local tail_off: u64 = pos + 3 + (ns as u64) * 2
+				local near_b: u8 = src[tail_off]
+				local ilv_b: u8 = src[tail_off + 1]
+				local al_b: u8 = src[tail_off + 2]
+				if al_b ~= 0 then
+					return it.ERR_UNSUPPORTED
+				end
+				if ns == 1 then
+					if ilv_b ~= 0 then
+						return it.ERR_CORRUPT
+					end
+				else
+					if ilv_b ~= 1 and ilv_b ~= 2 then
+						return it.ERR_CORRUPT
+					end
+					if ns ~= hdr.channels then
+						return it.ERR_UNSUPPORTED
+					end
+				end
+				local vrc: i32 = _validate_header_params(hdr, near_b as i32)
+				if vrc ~= it.OK then
+					return vrc
+				end
+				hdr.scan_off = pos - 2
+				return it.OK
+			end
+
+			if pos + 2 > src_len then
+				return it.ERR_EOF
+			end
+			local seg_len: u32 = _rd_u16_be(src, pos)
+			if seg_len < 2 or pos + (seg_len as u64) > src_len then
+				return it.ERR_CORRUPT
+			end
+
+			if marker == 0xF7 then
+				if found_sof ~= 0 then
+					return it.ERR_CORRUPT
+				end
+				if seg_len < 11 then
+					return it.ERR_CORRUPT
+				end
+				local prec: u32 = src[pos + 2] as u32
+				local h: u32 = _rd_u16_be(src, pos + 3)
+				local w: u32 = _rd_u16_be(src, pos + 5)
+				local nf: u32 = src[pos + 7] as u32
+				if prec < 2 or prec > 16 then
+					return it.ERR_UNSUPPORTED
+				end
+				if w == 0 or h == 0 then
+					return it.ERR_UNSUPPORTED
+				end
+				if nf ~= 1 and nf ~= 3 and nf ~= 4 then
+					return it.ERR_UNSUPPORTED
+				end
+				if seg_len ~= 8 + 3 * nf then
+					return it.ERR_CORRUPT
+				end
+				local pixels: u64 = (w as u64) * (h as u64)
+				if pixels > _JLS_MAX_PIXELS then
+					return it.ERR_BOMB
+				end
+				local ci: u32 = 0
+				while ci < nf do
+					local coff: u64 = pos + 8 + (ci as u64) * 3
+					local cid: u8 = src[coff]
+					local hivi: u8 = src[coff + 1]
+					local tqi: u8 = src[coff + 2]
+					if hivi ~= 0x11 then
+						return it.ERR_UNSUPPORTED
+					end
+					if tqi ~= 0 then
+						return it.ERR_CORRUPT
+					end
+					local prev_ci: u32 = 0
+					while prev_ci < ci do
+						if hdr.comp_ids[prev_ci] == cid then
+							return it.ERR_CORRUPT
+						end
+						prev_ci += 1
+					end
+					hdr.comp_ids[ci] = cid
+					ci += 1
+				end
+				hdr.width = w
+				hdr.height = h
+				hdr.precision = prec
+				hdr.channels = nf
+				found_sof = 1
+			elseif marker == 0xF8 then
+				local lrc: i32 = _parse_lse(src, pos, seg_len, hdr)
+				if lrc ~= it.OK then
+					return lrc
+				end
+			elseif marker >= 0xC0 and marker <= 0xCF and marker ~= 0xC4 and marker ~= 0xC8 and marker ~= 0xCC then
+				return it.ERR_UNSUPPORTED
+			end
+
+			pos += seg_len as u64
+		end
+
+		return it.ERR_EOF
+	end
+
+	// =========================================================================
+	// LOCO-I Parameter Computation & Context Initialization (T.87 §A.2, C.3)
+	// =========================================================================
+
+	function _init_coding_params(ctx: *_JlsCtx): i32
+		local max_default: i32 = (1 << (ctx.precision as i32)) - 1
+		local mv: i32 = max_default
+		if ctx.has_lse ~= 0 and ctx.lse_maxval ~= 0 then
+			mv = ctx.lse_maxval as i32
+			if mv < 1 or mv > max_default then
+				return it.ERR_CORRUPT
+			end
+		end
+		ctx.maxval = mv
+
+		local nv: i32 = ctx.near_val
+		if nv < 0 or nv > 255 or nv > (mv >> 1) then
+			return it.ERR_CORRUPT
+		end
+
+		local qstep: i32 = 2 * nv + 1
+		ctx.quant_step = qstep
+		local rng: i32 = ((mv + 2 * nv) / qstep) + 1
+		if rng < 2 then
+			return it.ERR_CORRUPT
+		end
+		ctx.range_val = rng
+		ctx.range_step = rng * qstep
+
+		local qb: i32 = _ceil_log2(rng)
+		if qb < 1 then
+			qb = 1
+		end
+		ctx.qbpp = qb
+
+		local bp: i32 = _ceil_log2(mv + 1)
+		if bp < 2 then
+			bp = 2
+		end
+		ctx.bpp = bp
+
+		local bp_max8: i32 = bp
+		if bp_max8 < 8 then
+			bp_max8 = 8
+		end
+		ctx.limit_val = 2 * (bp + bp_max8)
+
+		// Default T1, T2, T3 per ITU-T T.87 Table C.3
+		local t1: i32 = 0
+		local t2: i32 = 0
+		local t3: i32 = 0
+		if mv >= 128 then
+			local mv_cap: i32 = _i32_min(mv, 4095)
+			local fac: i32 = (mv_cap + 128) >> 8
+			t1 = _t87_clamp(fac * (3 - 2) + 2 + 3 * nv, nv + 1, mv)
+			t2 = _t87_clamp(fac * (7 - 3) + 3 + 5 * nv, t1, mv)
+			t3 = _t87_clamp(fac * (21 - 4) + 4 + 7 * nv, t2, mv)
+		else
+			local fac2: i32 = 256 / (mv + 1)
+			t1 = _t87_clamp(_i32_max(2, 3 / fac2 + 3 * nv), nv + 1, mv)
+			t2 = _t87_clamp(_i32_max(3, 7 / fac2 + 5 * nv), t1, mv)
+			t3 = _t87_clamp(_i32_max(4, 21 / fac2 + 7 * nv), t2, mv)
+		end
+
+		local rst: i32 = 64
+		if ctx.has_lse ~= 0 then
+			if ctx.lse_t1 ~= 0 then
+				t1 = ctx.lse_t1 as i32
+			end
+			if ctx.lse_t2 ~= 0 then
+				t2 = ctx.lse_t2 as i32
+			end
+			if ctx.lse_t3 ~= 0 then
+				t3 = ctx.lse_t3 as i32
+			end
+			if ctx.lse_reset ~= 0 then
+				rst = ctx.lse_reset as i32
+			end
+		end
+
+		if t1 <= nv or t2 < t1 or t3 < t2 or t3 > mv then
+			return it.ERR_CORRUPT
+		end
+		local rst_max: i32 = _i32_max(255, mv)
+		if rst < 3 or rst > rst_max then
+			return it.ERR_CORRUPT
+		end
+
+		ctx.t1 = t1
+		ctx.t2 = t2
+		ctx.t3 = t3
+		ctx.reset_val = rst
+		return it.OK
+	end
+
+	function _reset_contexts(ctx: *_JlsCtx)
+		local a_init: i32 = (ctx.range_val + 32) >> 6
+		if a_init < 2 then
+			a_init = 2
+		end
+		local i: u32 = 0
+		while i < 367 do
+			ctx.a_tbl[i] = a_init
+			ctx.n_tbl[i] = 1
+			i += 1
+		end
+		i = 0
+		while i < 365 do
+			ctx.b_tbl[i] = 0
+			ctx.c_tbl[i] = 0
+			i += 1
+		end
+		ctx.nn_tbl[0] = 0
+		ctx.nn_tbl[1] = 0
+		i = 0
+		while i < 4 do
+			ctx.run_idx[i] = 0
+			ctx.prev_rc[i] = 0
+			ctx.run_val[i] = 0
+			i += 1
+		end
+		ctx.cur_is_line1 = 0
+	end
+
+	// =========================================================================
+	// Exact JPEG-LS Bit Reader (ITU-T T.87 §C.2.2)
+	// After reading 0xFF, the next byte contributes only 7 bits (MSB must be 0).
+	// =========================================================================
+
+	function _br_init(ctx: *_JlsCtx, pos: u64)
+		ctx.io_buf = 0
+		ctx.io_bits = 0
+		ctx.io_pos = pos
+		ctx.io_prev_ff = 0
+		ctx.io_hit_marker = 0
+		ctx.io_err = it.OK
+	end
+
+	function _br_fill(ctx: *_JlsCtx, need: u32): i32
+		while ctx.io_bits < need do
+			if ctx.io_hit_marker ~= 0 or ctx.io_pos >= ctx.io_end then
+				ctx.io_err = it.ERR_EOF
+				return it.ERR_EOF
+			end
+			local byte_val: u8 = ctx.src_ptr[ctx.io_pos]
+			if ctx.io_prev_ff ~= 0 then
+				if (byte_val & 0x80) ~= 0 then
+					ctx.io_hit_marker = 1
+					ctx.io_err = it.ERR_CORRUPT
+					return it.ERR_CORRUPT
+				end
+				ctx.io_pos += 1
+				ctx.io_buf = (ctx.io_buf << 7) | (byte_val as u64)
+				ctx.io_bits += 7
+				ctx.io_prev_ff = 0
+			else
+				ctx.io_pos += 1
+				ctx.io_buf = (ctx.io_buf << 8) | (byte_val as u64)
+				ctx.io_bits += 8
+				if byte_val == 0xFF then
+					ctx.io_prev_ff = 1
+				end
+			end
+		end
+		return it.OK
+	end
+
+	function _br_read_bit(ctx: *_JlsCtx): i32
+		if ctx.io_bits == 0 then
+			if _br_fill(ctx, 1) ~= it.OK then
+				return -1
+			end
+		end
+		ctx.io_bits -= 1
+		local shift_amt: u64 = ctx.io_bits as u64
+		return ((ctx.io_buf >> shift_amt) & 1) as i32
+	end
+
+	function _br_read_bits(ctx: *_JlsCtx, nbits: i32): i32
+		if nbits <= 0 then
+			return 0
+		end
+		local need: u32 = nbits as u32
+		if ctx.io_bits < need then
+			if _br_fill(ctx, need) ~= it.OK then
+				return -1
+			end
+		end
+		ctx.io_bits -= need
+		local shift_amt: u64 = ctx.io_bits as u64
+		local mask: u64 = (1 << (need as u64)) - 1
+		return ((ctx.io_buf >> shift_amt) & mask) as i32
+	end
+
+	function _br_read_golomb(ctx: *_JlsCtx, k_val: i32, glimit: i32): i32
+		local limit_thresh: i32 = glimit - ctx.qbpp - 1
+		local q_cnt: i32 = 0
+		while true do
+			local bit_val: i32 = _br_read_bit(ctx)
+			if bit_val < 0 then
+				return -1
+			end
+			if bit_val ~= 0 then
+				break
+			end
+			q_cnt += 1
+			if q_cnt > limit_thresh then
+				ctx.io_err = it.ERR_CORRUPT
+				return -1
+			end
+		end
+		if q_cnt < limit_thresh then
+			if k_val > 0 then
+				local rem: i32 = _br_read_bits(ctx, k_val)
+				if rem < 0 then
+					return -1
+				end
+				return (q_cnt << k_val) | rem
+			end
+			return q_cnt
+		end
+		local esc_val: i32 = _br_read_bits(ctx, ctx.qbpp)
+		if esc_val < 0 then
+			return -1
+		end
+		return esc_val + 1
+	end
+
+	// =========================================================================
+	// Exact JPEG-LS Bit Writer (ITU-T T.87 §C.2.2)
+	// After emitting 0xFF, the next byte carries only 7 data bits (MSB = 0).
+	// =========================================================================
+
+	function _bw_init(ctx: *_JlsCtx, pos: u64, cap: u64)
+		ctx.io_buf = 0
+		ctx.io_bits = 0
+		ctx.io_pos = pos
+		ctx.io_end = cap
+		ctx.io_prev_ff = 0
+		ctx.io_err = it.OK
+	end
+
+	function _bw_drain(ctx: *_JlsCtx): i32
+		while true do
+			if ctx.io_prev_ff ~= 0 then
+				if ctx.io_bits < 7 then
+					break
+				end
+				if ctx.io_pos >= ctx.io_end then
+					ctx.io_err = it.ERR_BUFFER
+					return it.ERR_BUFFER
+				end
+				ctx.io_bits -= 7
+				local sh7: u64 = ctx.io_bits as u64
+				local out7: u8 = ((ctx.io_buf >> sh7) & 0x7F) as u8
+				ctx.dst_ptr[ctx.io_pos] = out7
+				ctx.io_pos += 1
+				ctx.io_prev_ff = 0
+			else
+				if ctx.io_bits < 8 then
+					break
+				end
+				if ctx.io_pos >= ctx.io_end then
+					ctx.io_err = it.ERR_BUFFER
+					return it.ERR_BUFFER
+				end
+				ctx.io_bits -= 8
+				local sh8: u64 = ctx.io_bits as u64
+				local out8: u8 = ((ctx.io_buf >> sh8) & 0xFF) as u8
+				ctx.dst_ptr[ctx.io_pos] = out8
+				ctx.io_pos += 1
+				if out8 == 0xFF then
+					ctx.io_prev_ff = 1
+				end
+			end
+		end
+		return it.OK
+	end
+
+	function _bw_put_bits(ctx: *_JlsCtx, val: u32, nbits: i32): i32
+		if nbits <= 0 then
+			return it.OK
+		end
+		local n: u32 = nbits as u32
+		local mask: u64 = (1 << (n as u64)) - 1
+		ctx.io_buf = (ctx.io_buf << (n as u64)) | ((val as u64) & mask)
+		ctx.io_bits += n
+		if ctx.io_bits >= 8 then
+			return _bw_drain(ctx)
+		end
+		return it.OK
+	end
+
+	function _bw_put_zeros(ctx: *_JlsCtx, cnt: i32): i32
+		local rem: i32 = cnt
+		while rem > 0 do
+			local chunk: i32 = rem
+			if chunk > 16 then
+				chunk = 16
+			end
+			local rc: i32 = _bw_put_bits(ctx, 0, chunk)
+			if rc ~= it.OK then
+				return rc
+			end
+			rem -= chunk
+		end
+		return it.OK
+	end
+
+	function _bw_write_golomb(ctx: *_JlsCtx, merr: i32, k_val: i32, glimit: i32): i32
+		local limit_thresh: i32 = glimit - ctx.qbpp - 1
+		local q_cnt: i32 = merr >> k_val
+		if q_cnt < limit_thresh then
+			local rc: i32 = _bw_put_zeros(ctx, q_cnt)
+			if rc ~= it.OK then
+				return rc
+			end
+			rc = _bw_put_bits(ctx, 1, 1)
+			if rc ~= it.OK then
+				return rc
+			end
+			if k_val > 0 then
+				return _bw_put_bits(ctx, merr as u32, k_val)
+			end
+			return it.OK
+		end
+		local rc2: i32 = _bw_put_zeros(ctx, limit_thresh)
+		if rc2 ~= it.OK then
+			return rc2
+		end
+		rc2 = _bw_put_bits(ctx, 1, 1)
+		if rc2 ~= it.OK then
+			return rc2
+		end
+		return _bw_put_bits(ctx, (merr - 1) as u32, ctx.qbpp)
+	end
+
+	function _bw_flush(ctx: *_JlsCtx): i32
+		local rc: i32 = _bw_drain(ctx)
+		if rc ~= it.OK then
+			return rc
+		end
+		if ctx.io_bits > 0 then
+			local pad_need: i32 = 8 - (ctx.io_bits as i32)
+			if ctx.io_prev_ff ~= 0 then
+				pad_need = 7 - (ctx.io_bits as i32)
+			end
+			if pad_need > 0 then
+				rc = _bw_put_bits(ctx, 0, pad_need)
+				if rc ~= it.OK then
+					return rc
+				end
+			end
+			rc = _bw_drain(ctx)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+		// If the final emitted entropy byte was 0xFF, emit a stuffed 0x00 byte
+		// so the following marker (0xFF 0xD9) is unambiguously delimited.
+		if ctx.io_prev_ff ~= 0 then
+			if ctx.io_pos >= ctx.io_end then
+				ctx.io_err = it.ERR_BUFFER
+				return it.ERR_BUFFER
+			end
+			ctx.dst_ptr[ctx.io_pos] = 0x00
+			ctx.io_pos += 1
+			ctx.io_prev_ff = 0
+		end
+		return it.OK
+	end
+
+	// =========================================================================
+	// Scanline Buffer Helpers
+	// =========================================================================
+
+	function _cur_line(ctx: *_JlsCtx): *u16
+		if ctx.cur_is_line1 ~= 0 then
+			return ctx.line1
+		end
+		return ctx.line0
+	end
+
+	function _prev_line(ctx: *_JlsCtx): *u16
+		if ctx.cur_is_line1 ~= 0 then
+			return ctx.line0
+		end
+		return ctx.line1
+	end
+
+	function _line_idx(ctx: *_JlsCtx, comp: u32, x_pos: u32): u64
+		return (comp as u64) * (ctx.width as u64) + (x_pos as u64)
+	end
+
+	function _get_ra(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): i32
+		if x_pos == 0 then
+			if y_pos == 0 then
+				return 0
+			end
+			local pl: *u16 = _prev_line(ctx)
+			return pl[_line_idx(ctx, comp, 0)] as i32
+		end
+		local cl: *u16 = _cur_line(ctx)
+		return cl[_line_idx(ctx, comp, x_pos - 1)] as i32
+	end
+
+	function _get_rb(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): i32
+		if y_pos == 0 then
+			return 0
+		end
+		local pl: *u16 = _prev_line(ctx)
+		return pl[_line_idx(ctx, comp, x_pos)] as i32
+	end
+
+	function _get_rc(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): i32
+		if y_pos == 0 then
+			return 0
+		end
+		if x_pos == 0 then
+			return ctx.prev_rc[comp]
+		end
+		local pl: *u16 = _prev_line(ctx)
+		return pl[_line_idx(ctx, comp, x_pos - 1)] as i32
+	end
+
+	function _get_rd(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): i32
+		if y_pos == 0 then
+			return 0
+		end
+		local pl: *u16 = _prev_line(ctx)
+		if x_pos + 1 < ctx.width then
+			return pl[_line_idx(ctx, comp, x_pos + 1)] as i32
+		end
+		return pl[_line_idx(ctx, comp, ctx.width - 1)] as i32
+	end
+
+	// =========================================================================
+	// LOCO-I Core: Quantization, MED, Regular Mode, Run-Interruption Mode
+	// =========================================================================
+
+	function _quant_grad(ctx: *_JlsCtx, grad: i32): i32
+		if grad <= -ctx.t3 then
+			return -4
+		elseif grad <= -ctx.t2 then
+			return -3
+		elseif grad <= -ctx.t1 then
+			return -2
+		elseif grad < -ctx.near_val then
+			return -1
+		elseif grad <= ctx.near_val then
+			return 0
+		elseif grad < ctx.t1 then
+			return 1
+		elseif grad < ctx.t2 then
+			return 2
+		elseif grad < ctx.t3 then
+			return 3
+		end
+		return 4
+	end
+
+	function _med_predict(ra: i32, rb: i32, rc: i32): i32
+		local mn: i32 = _i32_min(ra, rb)
+		local mx: i32 = _i32_max(ra, rb)
+		if rc >= mx then
+			return mn
+		elseif rc <= mn then
+			return mx
+		end
+		return ra + rb - rc
+	end
+
+	function _mod_range(ctx: *_JlsCtx, err_in: i32): i32
+		local err: i32 = err_in
+		if err < 0 then
+			err += ctx.range_val
+		end
+		if err >= ((ctx.range_val + 1) >> 1) then
+			err -= ctx.range_val
+		end
+		return err
+	end
+
+	function _reconstruct_dec(ctx: *_JlsCtx, px: i32, err_val: i32, sign_val: i32): i32
+		local rx: i32 = px
+		if sign_val < 0 then
+			rx -= err_val * ctx.quant_step
+		else
+			rx += err_val * ctx.quant_step
+		end
+		if rx < -ctx.near_val then
+			rx += ctx.range_step
+		elseif rx > ctx.maxval + ctx.near_val then
+			rx -= ctx.range_step
+		end
+		return _i32_clamp(rx, 0, ctx.maxval)
+	end
+
+	function _update_regular_ctx(ctx: *_JlsCtx, q_idx: i32, err_val: i32)
+		local b_val: i32 = ctx.b_tbl[q_idx] + err_val * ctx.quant_step
+		local a_val: i32 = ctx.a_tbl[q_idx] + _i32_abs(err_val)
+		local n_val: i32 = ctx.n_tbl[q_idx]
+
+		if n_val == ctx.reset_val then
+			a_val = a_val >> 1
+			if b_val >= 0 then
+				b_val = b_val >> 1
+			else
+				b_val = -((1 - b_val) >> 1)
+			end
+			n_val = n_val >> 1
+		end
+		n_val += 1
+
+		local c_val: i32 = ctx.c_tbl[q_idx]
+		if b_val <= -n_val then
+			b_val += n_val
+			if c_val > -128 then
+				c_val -= 1
+			end
+			if b_val <= -n_val then
+				b_val = -n_val + 1
+			end
+		elseif b_val > 0 then
+			b_val -= n_val
+			if c_val < 127 then
+				c_val += 1
+			end
+			if b_val > 0 then
+				b_val = 0
+			end
+		end
+
+		ctx.a_tbl[q_idx] = a_val
+		ctx.b_tbl[q_idx] = b_val
+		ctx.c_tbl[q_idx] = c_val
+		ctx.n_tbl[q_idx] = n_val
+	end
+
+	function _decode_regular_sample(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): i32
+		local ra: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+		local rb: i32 = _get_rb(ctx, comp, x_pos, y_pos)
+		local rc: i32 = _get_rc(ctx, comp, x_pos, y_pos)
+		local rd: i32 = _get_rd(ctx, comp, x_pos, y_pos)
+
+		local q1: i32 = _quant_grad(ctx, rd - rb)
+		local q2: i32 = _quant_grad(ctx, rb - rc)
+		local q3: i32 = _quant_grad(ctx, rc - ra)
+
+		local sign_val: i32 = 1
+		if q1 < 0 or (q1 == 0 and q2 < 0) or (q1 == 0 and q2 == 0 and q3 < 0) then
+			q1 = -q1
+			q2 = -q2
+			q3 = -q3
+			sign_val = -1
+		end
+		local q_idx: i32 = (q1 * 9 + q2) * 9 + q3
+
+		local px: i32 = _med_predict(ra, rb, rc)
+		px = _i32_clamp(px + sign_val * ctx.c_tbl[q_idx], 0, ctx.maxval)
+
+		local n_val: i32 = ctx.n_tbl[q_idx]
+		local a_val: i32 = ctx.a_tbl[q_idx]
+		local k_val: i32 = 0
+		while (n_val << k_val) < a_val do
+			k_val += 1
+		end
+
+		local merr: i32 = _br_read_golomb(ctx, k_val, ctx.limit_val)
+		if merr < 0 then
+			return -1
+		end
+
+		local err_val: i32 = 0
+		if ctx.near_val == 0 and k_val == 0 and (2 * ctx.b_tbl[q_idx]) <= -n_val then
+			if (merr & 1) ~= 0 then
+				err_val = (merr - 1) >> 1
+			else
+				err_val = -((merr >> 1) + 1)
+			end
+		else
+			if (merr & 1) == 0 then
+				err_val = merr >> 1
+			else
+				err_val = -((merr + 1) >> 1)
+			end
+		end
+
+		local rx: i32 = _reconstruct_dec(ctx, px, err_val, sign_val)
+		_update_regular_ctx(ctx, q_idx, err_val)
+		return rx
+	end
+
+	function _encode_regular_sample(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32, ix: i32): i32
+		local ra: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+		local rb: i32 = _get_rb(ctx, comp, x_pos, y_pos)
+		local rc: i32 = _get_rc(ctx, comp, x_pos, y_pos)
+		local rd: i32 = _get_rd(ctx, comp, x_pos, y_pos)
+
+		local q1: i32 = _quant_grad(ctx, rd - rb)
+		local q2: i32 = _quant_grad(ctx, rb - rc)
+		local q3: i32 = _quant_grad(ctx, rc - ra)
+
+		local sign_val: i32 = 1
+		if q1 < 0 or (q1 == 0 and q2 < 0) or (q1 == 0 and q2 == 0 and q3 < 0) then
+			q1 = -q1
+			q2 = -q2
+			q3 = -q3
+			sign_val = -1
+		end
+		local q_idx: i32 = (q1 * 9 + q2) * 9 + q3
+
+		local px: i32 = _med_predict(ra, rb, rc)
+		px = _i32_clamp(px + sign_val * ctx.c_tbl[q_idx], 0, ctx.maxval)
+
+		local err_val: i32 = ix - px
+		if sign_val < 0 then
+			err_val = -err_val
+		end
+
+		local rx: i32 = ix
+		if ctx.near_val > 0 then
+			if err_val > 0 then
+				err_val = (err_val + ctx.near_val) / ctx.quant_step
+			else
+				err_val = -((ctx.near_val - err_val) / ctx.quant_step)
+			end
+			rx = _i32_clamp(px + sign_val * err_val * ctx.quant_step, 0, ctx.maxval)
+		end
+
+		err_val = _mod_range(ctx, err_val)
+
+		local n_val: i32 = ctx.n_tbl[q_idx]
+		local a_val: i32 = ctx.a_tbl[q_idx]
+		local k_val: i32 = 0
+		while (n_val << k_val) < a_val do
+			k_val += 1
+		end
+
+		local merr: i32 = 0
+		if ctx.near_val == 0 and k_val == 0 and (2 * ctx.b_tbl[q_idx]) <= -n_val then
+			if err_val >= 0 then
+				merr = 2 * err_val + 1
+			else
+				merr = -2 * (err_val + 1)
+			end
+		else
+			if err_val >= 0 then
+				merr = 2 * err_val
+			else
+				merr = -2 * err_val - 1
+			end
+		end
+
+		local wrc: i32 = _bw_write_golomb(ctx, merr, k_val, ctx.limit_val)
+		if wrc ~= it.OK then
+			return -1
+		end
+		_update_regular_ctx(ctx, q_idx, err_val)
+		return rx
+	end
+
+	function _update_ri_ctx(ctx: *_JlsCtx, ri_type: i32, emerr: i32, err_val: i32)
+		local q_idx: i32 = 365 + ri_type
+		if err_val < 0 then
+			ctx.nn_tbl[ri_type] = ctx.nn_tbl[ri_type] + 1
+		end
+		ctx.a_tbl[q_idx] = ctx.a_tbl[q_idx] + ((emerr + 1 - ri_type) >> 1)
+		if ctx.n_tbl[q_idx] == ctx.reset_val then
+			ctx.a_tbl[q_idx] = ctx.a_tbl[q_idx] >> 1
+			ctx.n_tbl[q_idx] = ctx.n_tbl[q_idx] >> 1
+			ctx.nn_tbl[ri_type] = ctx.nn_tbl[ri_type] >> 1
+		end
+		ctx.n_tbl[q_idx] = ctx.n_tbl[q_idx] + 1
+	end
+
+	function _decode_ri_sample(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32, glimit: i32, force_ri0: u32): i32
+		local ra: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+		local rb: i32 = _get_rb(ctx, comp, x_pos, y_pos)
+		local ri_type: i32 = 0
+		local px: i32 = rb
+		local sign_val: i32 = 1
+
+		if force_ri0 == 0 and _i32_abs(ra - rb) <= ctx.near_val then
+			ri_type = 1
+			px = ra
+		else
+			ri_type = 0
+			px = rb
+			if ra > rb then
+				sign_val = -1
+			end
+		end
+
+		local q_idx: i32 = 365 + ri_type
+		local temp_val: i32 = ctx.a_tbl[q_idx]
+		if ri_type ~= 0 then
+			temp_val += ctx.n_tbl[q_idx] >> 1
+		end
+		local n_val: i32 = ctx.n_tbl[q_idx]
+		local k_val: i32 = 0
+		while (n_val << k_val) < temp_val do
+			k_val += 1
+		end
+
+		local emerr: i32 = _br_read_golomb(ctx, k_val, glimit)
+		if emerr < 0 then
+			return -1
+		end
+
+		local t_val: i32 = emerr + ri_type
+		local map_bit: i32 = t_val & 1
+		local abs_err: i32 = (t_val + map_bit) >> 1
+		local err_val: i32 = abs_err
+		if k_val == 0 and (2 * ctx.nn_tbl[ri_type]) < n_val then
+			if map_bit == 0 and t_val > 0 then
+				err_val = -abs_err
+			end
+		else
+			if map_bit ~= 0 then
+				err_val = -abs_err
+			end
+		end
+
+		local rx: i32 = _reconstruct_dec(ctx, px, err_val, sign_val)
+		_update_ri_ctx(ctx, ri_type, emerr, err_val)
+		return rx
+	end
+
+	function _encode_ri_sample(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32, ix: i32, glimit: i32): i32
+		local ra: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+		local rb: i32 = _get_rb(ctx, comp, x_pos, y_pos)
+		local ri_type: i32 = 0
+		local px: i32 = rb
+		local sign_val: i32 = 1
+
+		if _i32_abs(ra - rb) <= ctx.near_val then
+			ri_type = 1
+			px = ra
+		else
+			ri_type = 0
+			px = rb
+			if ra > rb then
+				sign_val = -1
+			end
+		end
+
+		local err_val: i32 = ix - px
+		if sign_val < 0 then
+			err_val = -err_val
+		end
+
+		local rx: i32 = ix
+		if ctx.near_val > 0 then
+			if err_val > 0 then
+				err_val = (err_val + ctx.near_val) / ctx.quant_step
+			else
+				err_val = -((ctx.near_val - err_val) / ctx.quant_step)
+			end
+			rx = _i32_clamp(px + sign_val * err_val * ctx.quant_step, 0, ctx.maxval)
+		end
+
+		err_val = _mod_range(ctx, err_val)
+
+		local q_idx: i32 = 365 + ri_type
+		local temp_val: i32 = ctx.a_tbl[q_idx]
+		if ri_type ~= 0 then
+			temp_val += ctx.n_tbl[q_idx] >> 1
+		end
+		local n_val: i32 = ctx.n_tbl[q_idx]
+		local k_val: i32 = 0
+		while (n_val << k_val) < temp_val do
+			k_val += 1
+		end
+
+		local map_bit: i32 = 0
+		if k_val == 0 and err_val > 0 and (2 * ctx.nn_tbl[ri_type]) < n_val then
+			map_bit = 1
+		elseif err_val < 0 and (2 * ctx.nn_tbl[ri_type]) >= n_val then
+			map_bit = 1
+		elseif err_val < 0 and k_val ~= 0 then
+			map_bit = 1
+		end
+
+		local emerr: i32 = 2 * _i32_abs(err_val) - ri_type - map_bit
+		local wrc: i32 = _bw_write_golomb(ctx, emerr, k_val, glimit)
+		if wrc ~= it.OK then
+			return -1
+		end
+		_update_ri_ctx(ctx, ri_type, emerr, err_val)
+		return rx
+	end
+
+	function _is_run_cond(ctx: *_JlsCtx, comp: u32, x_pos: u32, y_pos: u32): bool
+		local ra: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+		local rb: i32 = _get_rb(ctx, comp, x_pos, y_pos)
+		local rc: i32 = _get_rc(ctx, comp, x_pos, y_pos)
+		local rd: i32 = _get_rd(ctx, comp, x_pos, y_pos)
+		local nv: i32 = ctx.near_val
+		if _i32_abs(rd - rb) <= nv and _i32_abs(rb - rc) <= nv and _i32_abs(rc - ra) <= nv then
+			return true
+		end
+		return false
+	end
+
+	// =========================================================================
+	// Line Decoders (ILV=0/1 single-component line, ILV=2 sample-interleaved)
+	// =========================================================================
+
+	function _decode_comp_line(ctx: *_JlsCtx, comp: u32, y_pos: u32): i32
+		local w: u32 = ctx.width
+		local cl: *u16 = _cur_line(ctx)
+		local x_pos: u32 = 0
+
+		while x_pos < w do
+			if _is_run_cond(ctx, comp, x_pos, y_pos) then
+				local rval: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+				local ridx: i32 = ctx.run_idx[comp]
+				while x_pos < w do
+					local bit_val: i32 = _br_read_bit(ctx)
+					if bit_val < 0 then
+						return ctx.io_err
+					end
+					if bit_val ~= 0 then
+						local seg: u32 = (1 << _j_table(ridx)) as u32
+						local rem: u32 = w - x_pos
+						if seg <= rem then
+							local k: u32 = 0
+							while k < seg do
+								cl[_line_idx(ctx, comp, x_pos + k)] = rval as u16
+								k += 1
+							end
+							x_pos += seg
+							if ridx < 31 then
+								ridx += 1
+							end
+							if x_pos == w then
+								break
+							end
+						else
+							local k2: u32 = 0
+							while k2 < rem do
+								cl[_line_idx(ctx, comp, x_pos + k2)] = rval as u16
+								k2 += 1
+							end
+							x_pos = w
+							break
+						end
+					else
+						local rk: i32 = _j_table(ridx)
+						local cnt: u32 = 0
+						if rk > 0 then
+							local cv: i32 = _br_read_bits(ctx, rk)
+							if cv < 0 then
+								return ctx.io_err
+							end
+							cnt = cv as u32
+						end
+						if x_pos + cnt >= w then
+							return it.ERR_CORRUPT
+						end
+						local k3: u32 = 0
+						while k3 < cnt do
+							cl[_line_idx(ctx, comp, x_pos + k3)] = rval as u16
+							k3 += 1
+						end
+						x_pos += cnt
+						local glim: i32 = ctx.limit_val - rk - 1
+						local rx: i32 = _decode_ri_sample(ctx, comp, x_pos, y_pos, glim, 0)
+						if rx < 0 then
+							return ctx.io_err
+						end
+						cl[_line_idx(ctx, comp, x_pos)] = rx as u16
+						x_pos += 1
+						if ridx > 0 then
+							ridx -= 1
+						end
+						break
+					end
+				end
+				ctx.run_idx[comp] = ridx
+			else
+				local rx2: i32 = _decode_regular_sample(ctx, comp, x_pos, y_pos)
+				if rx2 < 0 then
+					return ctx.io_err
+				end
+				cl[_line_idx(ctx, comp, x_pos)] = rx2 as u16
+				x_pos += 1
+			end
+		end
+		return it.OK
+	end
+
+	function _decode_sample_ilv_line(ctx: *_JlsCtx, y_pos: u32): i32
+		local w: u32 = ctx.width
+		local ns: u32 = ctx.ns
+		local cl: *u16 = _cur_line(ctx)
+		local x_pos: u32 = 0
+
+		while x_pos < w do
+			local all_run: bool = true
+			local ci: u32 = 0
+			while ci < ns do
+				local comp: u32 = ctx.scan_map[ci] as u32
+				if not _is_run_cond(ctx, comp, x_pos, y_pos) then
+					all_run = false
+					break
+				end
+				ci += 1
+			end
+
+			if all_run then
+				ci = 0
+				while ci < ns do
+					local comp2: u32 = ctx.scan_map[ci] as u32
+					ctx.run_val[ci] = _get_ra(ctx, comp2, x_pos, y_pos)
+					ci += 1
+				end
+				local ridx: i32 = ctx.run_idx[0]
+				while x_pos < w do
+					local bit_val: i32 = _br_read_bit(ctx)
+					if bit_val < 0 then
+						return ctx.io_err
+					end
+					if bit_val ~= 0 then
+						local seg: u32 = (1 << _j_table(ridx)) as u32
+						local rem: u32 = w - x_pos
+						local fill_n: u32 = seg
+						local inc_idx: bool = true
+						if seg > rem then
+							fill_n = rem
+							inc_idx = false
+						end
+						local k: u32 = 0
+						while k < fill_n do
+							ci = 0
+							while ci < ns do
+								local comp3: u32 = ctx.scan_map[ci] as u32
+								cl[_line_idx(ctx, comp3, x_pos + k)] = ctx.run_val[ci] as u16
+								ci += 1
+							end
+							k += 1
+						end
+						x_pos += fill_n
+						if inc_idx and ridx < 31 then
+							ridx += 1
+						end
+						if x_pos == w then
+							break
+						end
+					else
+						local rk: i32 = _j_table(ridx)
+						local cnt: u32 = 0
+						if rk > 0 then
+							local cv: i32 = _br_read_bits(ctx, rk)
+							if cv < 0 then
+								return ctx.io_err
+							end
+							cnt = cv as u32
+						end
+						if x_pos + cnt >= w then
+							return it.ERR_CORRUPT
+						end
+						local k2: u32 = 0
+						while k2 < cnt do
+							ci = 0
+							while ci < ns do
+								local comp4: u32 = ctx.scan_map[ci] as u32
+								cl[_line_idx(ctx, comp4, x_pos + k2)] = ctx.run_val[ci] as u16
+								ci += 1
+							end
+							k2 += 1
+						end
+						x_pos += cnt
+						local glim: i32 = ctx.limit_val - rk - 1
+						ci = 0
+						while ci < ns do
+							local comp5: u32 = ctx.scan_map[ci] as u32
+							local rx: i32 = _decode_ri_sample(ctx, comp5, x_pos, y_pos, glim, 1)
+							if rx < 0 then
+								return ctx.io_err
+							end
+							cl[_line_idx(ctx, comp5, x_pos)] = rx as u16
+							ci += 1
+						end
+						x_pos += 1
+						if ridx > 0 then
+							ridx -= 1
+						end
+						break
+					end
+				end
+				ctx.run_idx[0] = ridx
+			else
+				ci = 0
+				while ci < ns do
+					local comp6: u32 = ctx.scan_map[ci] as u32
+					local rx2: i32 = _decode_regular_sample(ctx, comp6, x_pos, y_pos)
+					if rx2 < 0 then
+						return ctx.io_err
+					end
+					cl[_line_idx(ctx, comp6, x_pos)] = rx2 as u16
+					ci += 1
+				end
+				x_pos += 1
+			end
+		end
+		return it.OK
+	end
+
+	// =========================================================================
+	// Output Row Conversion (supports all 6 target formats)
+	// =========================================================================
+
+	function _emit_row_all_comps(ctx: *_JlsCtx, y_pos: u32)
+		local w: u32 = ctx.width
+		local cl: *u16 = _cur_line(ctx)
+		local out_ch: u64 = ctx.out_ch as u64
+		local out_bpc: u64 = ctx.out_bpc as u64
+		local row_off: u64 = (y_pos as u64) * (w as u64) * out_ch * out_bpc
+		local prec: u32 = ctx.precision
+		local mv: i32 = ctx.maxval
+		local nf: u32 = ctx.channels
+
+		local x_pos: u32 = 0
+		while x_pos < w do
+			local r0: i32 = cl[_line_idx(ctx, 0, x_pos)] as i32
+			local g0: i32 = r0
+			local b0: i32 = r0
+			local a0: i32 = mv
+			if nf >= 3 then
+				g0 = cl[_line_idx(ctx, 1, x_pos)] as i32
+				b0 = cl[_line_idx(ctx, 2, x_pos)] as i32
+			end
+			if nf == 4 then
+				a0 = cl[_line_idx(ctx, 3, x_pos)] as i32
+			end
+
+			local poff: u64 = row_off + (x_pos as u64) * out_ch * out_bpc
+			if out_bpc == 1 then
+				if out_ch == 1 then
+					if nf == 1 then
+						ctx.dst_ptr[poff] = _scale_to_8(r0, prec, mv)
+					else
+						local r8: i32 = _scale_to_8(r0, prec, mv) as i32
+						local g8: i32 = _scale_to_8(g0, prec, mv) as i32
+						local b8: i32 = _scale_to_8(b0, prec, mv) as i32
+						ctx.dst_ptr[poff] = (((77 * r8 + 150 * g8 + 29 * b8 + 128) >> 8) & 0xFF) as u8
+					end
+				elseif out_ch == 3 then
+					ctx.dst_ptr[poff] = _scale_to_8(r0, prec, mv)
+					ctx.dst_ptr[poff + 1] = _scale_to_8(g0, prec, mv)
+					ctx.dst_ptr[poff + 2] = _scale_to_8(b0, prec, mv)
+				else
+					ctx.dst_ptr[poff] = _scale_to_8(r0, prec, mv)
+					ctx.dst_ptr[poff + 1] = _scale_to_8(g0, prec, mv)
+					ctx.dst_ptr[poff + 2] = _scale_to_8(b0, prec, mv)
+					ctx.dst_ptr[poff + 3] = _scale_to_8(a0, prec, mv)
+				end
+			else
+				if out_ch == 1 then
+					if nf == 1 then
+						_wr_u16_le(ctx.dst_ptr, poff, _scale_to_16(r0, prec, mv))
+					else
+						local r16: u64 = _scale_to_16(r0, prec, mv) as u64
+						local g16: u64 = _scale_to_16(g0, prec, mv) as u64
+						local b16: u64 = _scale_to_16(b0, prec, mv) as u64
+						local lum: u32 = ((77 * r16 + 150 * g16 + 29 * b16 + 128) >> 8) as u32
+						_wr_u16_le(ctx.dst_ptr, poff, lum)
+					end
+				elseif out_ch == 3 then
+					_wr_u16_le(ctx.dst_ptr, poff, _scale_to_16(r0, prec, mv))
+					_wr_u16_le(ctx.dst_ptr, poff + 2, _scale_to_16(g0, prec, mv))
+					_wr_u16_le(ctx.dst_ptr, poff + 4, _scale_to_16(b0, prec, mv))
+				else
+					_wr_u16_le(ctx.dst_ptr, poff, _scale_to_16(r0, prec, mv))
+					_wr_u16_le(ctx.dst_ptr, poff + 2, _scale_to_16(g0, prec, mv))
+					_wr_u16_le(ctx.dst_ptr, poff + 4, _scale_to_16(b0, prec, mv))
+					_wr_u16_le(ctx.dst_ptr, poff + 6, _scale_to_16(a0, prec, mv))
+				end
+			end
+			x_pos += 1
+		end
+	end
+
+	function _emit_row_single_comp(ctx: *_JlsCtx, comp: u32, y_pos: u32)
+		local w: u32 = ctx.width
+		local cl: *u16 = _cur_line(ctx)
+		local out_ch: u64 = ctx.out_ch as u64
+		local out_bpc: u64 = ctx.out_bpc as u64
+		local row_off: u64 = (y_pos as u64) * (w as u64) * out_ch * out_bpc
+		local prec: u32 = ctx.precision
+		local mv: i32 = ctx.maxval
+		local nf: u32 = ctx.channels
+
+		local x_pos: u32 = 0
+		while x_pos < w do
+			local v_raw: i32 = cl[_line_idx(ctx, comp, x_pos)] as i32
+			local poff: u64 = row_off + (x_pos as u64) * out_ch * out_bpc
+
+			if out_bpc == 1 then
+				local v8: u8 = _scale_to_8(v_raw, prec, mv)
+				if out_ch == 1 then
+					if nf == 1 then
+						ctx.dst_ptr[poff] = v8
+					elseif comp == 0 then
+						ctx.dst_ptr[poff] = ctx.dst_ptr[poff] + (v8 >> 2)
+					elseif comp == 1 then
+						ctx.dst_ptr[poff] = ctx.dst_ptr[poff] + (v8 >> 1)
+					elseif comp == 2 then
+						ctx.dst_ptr[poff] = ctx.dst_ptr[poff] + (v8 >> 2)
+					end
+				elseif nf == 1 then
+					ctx.dst_ptr[poff] = v8
+					ctx.dst_ptr[poff + 1] = v8
+					ctx.dst_ptr[poff + 2] = v8
+					if out_ch == 4 then
+						ctx.dst_ptr[poff + 3] = 255
+					end
+				else
+					if (comp as u64) < out_ch then
+						ctx.dst_ptr[poff + (comp as u64)] = v8
+					end
+					if out_ch == 4 and nf == 3 and comp == 0 then
+						ctx.dst_ptr[poff + 3] = 255
+					end
+				end
+			else
+				local v16: u32 = _scale_to_16(v_raw, prec, mv)
+				if out_ch == 1 then
+					if nf == 1 then
+						_wr_u16_le(ctx.dst_ptr, poff, v16)
+					elseif comp == 0 then
+						local cur16a: u32 = _rd_u16_le(ctx.dst_ptr as *const u8, poff)
+						_wr_u16_le(ctx.dst_ptr, poff, cur16a + (v16 >> 2))
+					elseif comp == 1 then
+						local cur16: u32 = _rd_u16_le(ctx.dst_ptr as *const u8, poff)
+						_wr_u16_le(ctx.dst_ptr, poff, cur16 + (v16 >> 1))
+					elseif comp == 2 then
+						local cur16b: u32 = _rd_u16_le(ctx.dst_ptr as *const u8, poff)
+						_wr_u16_le(ctx.dst_ptr, poff, cur16b + (v16 >> 2))
+					end
+				elseif nf == 1 then
+					_wr_u16_le(ctx.dst_ptr, poff, v16)
+					_wr_u16_le(ctx.dst_ptr, poff + 2, v16)
+					_wr_u16_le(ctx.dst_ptr, poff + 4, v16)
+					if out_ch == 4 then
+						_wr_u16_le(ctx.dst_ptr, poff + 6, 65535)
+					end
+				else
+					if (comp as u64) < out_ch then
+						_wr_u16_le(ctx.dst_ptr, poff + (comp as u64) * 2, v16)
+					end
+					if out_ch == 4 and nf == 3 and comp == 0 then
+						_wr_u16_le(ctx.dst_ptr, poff + 6, 65535)
+					end
+				end
+			end
+			x_pos += 1
+		end
+	end
+
+	// =========================================================================
+	// Scan Decoder (handles ILV=0 multi-scan, ILV=1, ILV=2, intervening LSE)
+	// =========================================================================
+
+	function _find_comp_index(ctx: *_JlsCtx, cid: u8): i32
+		local i: u32 = 0
+		while i < ctx.channels do
+			if ctx.comp_ids[i] == cid then
+				return i as i32
+			end
+			i += 1
+		end
+		return -1
+	end
+
+	function _decode_all_scans(ctx: *_JlsCtx, start_pos: u64): i32
+		local pos: u64 = start_pos
+		local decoded_mask: u32 = 0
+		local target_mask: u32 = (1 << (ctx.channels as u32)) - 1
+
+		while decoded_mask ~= target_mask do
+			if pos >= ctx.io_end then
+				return it.ERR_EOF
+			end
+			// Advance to next 0xFF marker
+			while pos < ctx.io_end and ctx.src_ptr[pos] ~= 0xFF do
+				pos += 1
+			end
+			if pos >= ctx.io_end then
+				return it.ERR_EOF
+			end
+			while pos < ctx.io_end and ctx.src_ptr[pos] == 0xFF do
+				pos += 1
+			end
+			if pos >= ctx.io_end then
+				return it.ERR_EOF
+			end
+			local marker: u8 = ctx.src_ptr[pos]
+			pos += 1
+
+			if marker == 0xD9 then
+				return it.ERR_CORRUPT
+			end
+			if marker == 0x00 then
+				continue
+			end
+			if marker == 0xD8 or marker == 0x01 or (marker >= 0xD0 and marker <= 0xD7) then
+				continue
+			end
+
+			if pos + 2 > ctx.io_end then
+				return it.ERR_EOF
+			end
+			local seg_len: u32 = _rd_u16_be(ctx.src_ptr, pos)
+			if seg_len < 2 or pos + (seg_len as u64) > ctx.io_end then
+				return it.ERR_CORRUPT
+			end
+
+			if marker == 0xF8 then
+				// LSE between scans
+				if seg_len < 3 then
+					return it.ERR_CORRUPT
+				end
+				if ctx.src_ptr[pos + 2] ~= 1 or seg_len ~= 13 then
+					return it.ERR_UNSUPPORTED
+				end
+				ctx.lse_maxval = _rd_u16_be(ctx.src_ptr, pos + 3)
+				ctx.lse_t1 = _rd_u16_be(ctx.src_ptr, pos + 5)
+				ctx.lse_t2 = _rd_u16_be(ctx.src_ptr, pos + 7)
+				ctx.lse_t3 = _rd_u16_be(ctx.src_ptr, pos + 9)
+				ctx.lse_reset = _rd_u16_be(ctx.src_ptr, pos + 11)
+				ctx.has_lse = 1
+				pos += seg_len as u64
+				continue
+			end
+
+			if marker ~= 0xDA then
+				pos += seg_len as u64
+				continue
+			end
+
+			// Parse SOS
+			if seg_len < 8 then
+				return it.ERR_CORRUPT
+			end
+			local ns: u32 = ctx.src_ptr[pos + 2] as u32
+			if ns == 0 or ns > ctx.channels or seg_len ~= 6 + 2 * ns then
+				return it.ERR_CORRUPT
+			end
+			local seen_mask: u32 = 0
+			local ci: u32 = 0
+			while ci < ns do
+				local csel: u8 = ctx.src_ptr[pos + 3 + (ci as u64) * 2]
+				local tmsel: u8 = ctx.src_ptr[pos + 4 + (ci as u64) * 2]
+				if tmsel ~= 0 then
+					return it.ERR_UNSUPPORTED
+				end
+				local cidx: i32 = _find_comp_index(ctx, csel)
+				if cidx < 0 then
+					return it.ERR_CORRUPT
+				end
+				local cbit: u32 = 1 << (cidx as u32)
+				if (seen_mask & cbit) ~= 0 then
+					return it.ERR_CORRUPT
+				end
+				seen_mask = seen_mask | cbit
+				ctx.scan_map[ci] = cidx as u8
+				ci += 1
+			end
+			local tail_off: u64 = pos + 3 + (ns as u64) * 2
+			local near_b: u8 = ctx.src_ptr[tail_off]
+			local ilv_b: u8 = ctx.src_ptr[tail_off + 1]
+			local al_b: u8 = ctx.src_ptr[tail_off + 2]
+
+			if al_b ~= 0 then
+				return it.ERR_UNSUPPORTED
+			end
+			if ns == 1 then
+				if ilv_b ~= 0 then
+					return it.ERR_CORRUPT
+				end
+			else
+				if ilv_b ~= 1 and ilv_b ~= 2 then
+					return it.ERR_CORRUPT
+				end
+				if ns ~= ctx.channels then
+					return it.ERR_UNSUPPORTED
+				end
+			end
+
+			ctx.ns = ns
+			ctx.ilv = ilv_b as u32
+			ctx.near_val = near_b as i32
+			local prc: i32 = _init_coding_params(ctx)
+			if prc ~= it.OK then
+				return prc
+			end
+			_reset_contexts(ctx)
+
+			pos += seg_len as u64
+			_br_init(ctx, pos)
+
+			local y_pos: u32 = 0
+			while y_pos < ctx.height do
+				if ctx.ilv == 0 then
+					local c0: u32 = ctx.scan_map[0] as u32
+					local drc: i32 = _decode_comp_line(ctx, c0, y_pos)
+					if drc ~= it.OK then
+						return drc
+					end
+					_emit_row_single_comp(ctx, c0, y_pos)
+					if y_pos > 0 then
+						local pl0: *u16 = _prev_line(ctx)
+						ctx.prev_rc[c0] = pl0[_line_idx(ctx, c0, 0)] as i32
+					end
+				elseif ctx.ilv == 1 then
+					ci = 0
+					while ci < ns do
+						local comp_l: u32 = ctx.scan_map[ci] as u32
+						local drc1: i32 = _decode_comp_line(ctx, comp_l, y_pos)
+						if drc1 ~= it.OK then
+							return drc1
+						end
+						if y_pos > 0 then
+							local pl1: *u16 = _prev_line(ctx)
+							ctx.prev_rc[comp_l] = pl1[_line_idx(ctx, comp_l, 0)] as i32
+						end
+						ci += 1
+					end
+					_emit_row_all_comps(ctx, y_pos)
+				else
+					local drc2: i32 = _decode_sample_ilv_line(ctx, y_pos)
+					if drc2 ~= it.OK then
+						return drc2
+					end
+					if y_pos > 0 then
+						local pl2: *u16 = _prev_line(ctx)
+						ci = 0
+						while ci < ns do
+							local comp_s: u32 = ctx.scan_map[ci] as u32
+							ctx.prev_rc[comp_s] = pl2[_line_idx(ctx, comp_s, 0)] as i32
+							ci += 1
+						end
+					end
+					_emit_row_all_comps(ctx, y_pos)
+				end
+
+				ctx.cur_is_line1 = 1 - ctx.cur_is_line1
+				y_pos += 1
+			end
+
+			ci = 0
+			while ci < ns do
+				local bit_m: u32 = 1 << (ctx.scan_map[ci] as u32)
+				decoded_mask = decoded_mask | bit_m
+				ci += 1
+			end
+
+			// Advance past any trailing stuffed 0x00 byte after a final 0xFF
+			pos = ctx.io_pos
+			if ctx.io_prev_ff ~= 0 and pos < ctx.io_end and (ctx.src_ptr[pos] & 0x80) == 0 then
+				pos += 1
+			end
+		end
+
+		// Verify EOI (FF D9) after final scan
+		while pos < ctx.io_end do
+			if ctx.src_ptr[pos] ~= 0xFF then
+				return it.ERR_CORRUPT
+			end
+			while pos < ctx.io_end and ctx.src_ptr[pos] == 0xFF do
+				pos += 1
+			end
+			if pos >= ctx.io_end then
+				return it.ERR_EOF
+			end
+			local emarker: u8 = ctx.src_ptr[pos]
+			pos += 1
+			if emarker == 0xD9 then
+				return it.OK
+			end
+			if emarker == 0x00 then
+				return it.ERR_CORRUPT
+			end
+			if emarker == 0x01 or (emarker >= 0xD0 and emarker <= 0xD7) then
+				continue
+			end
+			if pos + 2 > ctx.io_end then
+				return it.ERR_EOF
+			end
+			local eseg_len: u32 = _rd_u16_be(ctx.src_ptr, pos)
+			if eseg_len < 2 or pos + (eseg_len as u64) > ctx.io_end then
+				return it.ERR_CORRUPT
+			end
+			pos += eseg_len as u64
+		end
+
+		return it.ERR_EOF
+	end
+
+	// =========================================================================
+	// Encoder Line Helpers
+	// =========================================================================
+
+	function _read_src_sample(ctx: *_JlsCtx, row_off: u64, x_pos: u32, comp: u32): i32
+		local px_off: u64 = row_off + ((x_pos as u64) * (ctx.in_ch as u64) + (comp as u64)) * (ctx.in_bpc as u64)
+		if ctx.in_bpc == 1 then
+			return ctx.src_ptr[px_off] as i32
+		end
+		return _rd_u16_le(ctx.src_ptr, px_off) as i32
+	end
+
+	function _encode_comp_line(ctx: *_JlsCtx, comp: u32, y_pos: u32, row_off: u64): i32
+		local w: u32 = ctx.width
+		local cl: *u16 = _cur_line(ctx)
+		local x_pos: u32 = 0
+
+		while x_pos < w do
+			if _is_run_cond(ctx, comp, x_pos, y_pos) then
+				local rval: i32 = _get_ra(ctx, comp, x_pos, y_pos)
+				local ridx: i32 = ctx.run_idx[comp]
+				local run_cnt: u32 = 0
+
+				while x_pos < w do
+					local ix: i32 = _read_src_sample(ctx, row_off, x_pos, comp)
+					if _i32_abs(ix - rval) <= ctx.near_val then
+						cl[_line_idx(ctx, comp, x_pos)] = rval as u16
+						run_cnt += 1
+						x_pos += 1
+					else
+						break
+					end
+				end
+
+				while true do
+					local seg: u32 = (1 << _j_table(ridx)) as u32
+					if run_cnt < seg then
+						break
+					end
+					local rc1: i32 = _bw_put_bits(ctx, 1, 1)
+					if rc1 ~= it.OK then
+						return rc1
+					end
+					run_cnt -= seg
+					if ridx < 31 then
+						ridx += 1
+					end
+				end
+
+				if x_pos < w then
+					local rc0: i32 = _bw_put_bits(ctx, 0, 1)
+					if rc0 ~= it.OK then
+						return rc0
+					end
+					local rk: i32 = _j_table(ridx)
+					if rk > 0 then
+						local rck: i32 = _bw_put_bits(ctx, run_cnt, rk)
+						if rck ~= it.OK then
+							return rck
+						end
+					end
+					local ix_ri: i32 = _read_src_sample(ctx, row_off, x_pos, comp)
+					local glim: i32 = ctx.limit_val - rk - 1
+					local rx_ri: i32 = _encode_ri_sample(ctx, comp, x_pos, y_pos, ix_ri, glim)
+					if rx_ri < 0 then
+						return ctx.io_err
+					end
+					cl[_line_idx(ctx, comp, x_pos)] = rx_ri as u16
+					x_pos += 1
+					if ridx > 0 then
+						ridx -= 1
+					end
+				else
+					if run_cnt > 0 then
+						local rce: i32 = _bw_put_bits(ctx, 1, 1)
+						if rce ~= it.OK then
+							return rce
+						end
+					end
+				end
+
+				ctx.run_idx[comp] = ridx
+			else
+				local ix_reg: i32 = _read_src_sample(ctx, row_off, x_pos, comp)
+				local rx_reg: i32 = _encode_regular_sample(ctx, comp, x_pos, y_pos, ix_reg)
+				if rx_reg < 0 then
+					return ctx.io_err
+				end
+				cl[_line_idx(ctx, comp, x_pos)] = rx_reg as u16
+				x_pos += 1
+			end
+		end
+		return it.OK
+	end
+
+	// =========================================================================
+	// ImageInfo Helper
+	// =========================================================================
+
+	function _fill_info(hdr: *const _JlsHeader, fmt: u32, info: *it.ImageInfo)
+		_zero_bytes(info as *u8, 64)
+		local out_ch: u32 = _fmt_channels(fmt)
+		local out_bpc: u32 = _fmt_bpc(fmt)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_JPEGLS
+		info.pixel_format = fmt
+		if hdr.channels == 1 then
+			info.color_space = it.CS_GRAY
+		else
+			info.color_space = it.CS_SRGB
+		end
+		info.transfer = it.TRANSFER_SRGB
+		info.bit_depth = hdr.precision as u8
+		info.channels = out_ch as u8
+		info.orientation = it.ORIENT_NORMAL
+		if out_ch == 4 then
+			info.flags = it.IMG_FLAG_HAS_ALPHA as u8
+		else
+			info.flags = 0
+		end
+		info.scratch_needed = _calc_scratch_size(hdr.width, hdr.channels)
+		info.decoded_bytes = (hdr.width as u64) * (hdr.height as u64) * (out_ch as u64) * (out_bpc as u64)
+	end
+
+	// =========================================================================
+	// Public Uniform std/image/ Codec API (all <= 4 GP args)
+	// =========================================================================
+
+	export function probe(src: *const u8, src_len: usize): bool
+		local slen: u64 = src_len as u64
+		if src == nil or slen < 4 then
+			return false
+		end
+		if src[0] ~= 0xFF or src[1] ~= 0xD8 then
+			return false
+		end
+		local pos: u64 = 2
+		while pos < slen do
+			if src[pos] ~= 0xFF then
+				return false
+			end
+			while pos < slen and src[pos] == 0xFF do
+				pos += 1
+			end
+			if pos >= slen then
+				return false
+			end
+			local marker: u8 = src[pos]
+			pos += 1
+			if marker == 0xF7 then
+				if pos + 2 > slen then
+					return false
+				end
+				local lf: u32 = _rd_u16_be(src, pos)
+				if lf < 11 or pos + (lf as u64) > slen then
+					return false
+				end
+				return true
+			end
+			if marker == 0xD9 or marker == 0xDA or marker == 0x00 then
+				return false
+			end
+			if marker == 0xD8 or marker == 0x01 or (marker >= 0xD0 and marker <= 0xD7) then
+				continue
+			end
+			if pos + 2 > slen then
+				return false
+			end
+			local seg_len: u32 = _rd_u16_be(src, pos)
+			if seg_len < 2 or pos + (seg_len as u64) > slen then
+				return false
+			end
+			pos += seg_len as u64
+		end
+		return false
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _JlsHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local nfmt: u32 = _native_fmt(hdr.precision, hdr.channels)
+		_fill_info(&hdr, nfmt, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.scratch_ptr == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _JlsHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if hdr.scan_off >= (desc.src_len as u64) then
+			return it.ERR_EOF
+		end
+
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == it.FMT_UNKNOWN then
+			out_fmt = _native_fmt(hdr.precision, hdr.channels)
+		end
+		local out_ch: u32 = _fmt_channels(out_fmt)
+		local out_bpc: u32 = _fmt_bpc(out_fmt)
+		if out_ch == 0 or out_bpc == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local out_bytes: u64 = (hdr.width as u64) * (hdr.height as u64) * (out_ch as u64) * (out_bpc as u64)
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local scratch_req: u64 = _calc_scratch_size(hdr.width, hdr.channels)
+		if (desc.scratch_len as u64) < scratch_req then
+			return it.ERR_BUFFER
+		end
+
+		// Align _JlsCtx and scanlines inside caller-provided scratch buffer
+		local base_addr: u64 = desc.scratch_ptr as u64
+		local aligned_addr: u64 = (base_addr + 7) & 0xFFFFFFFFFFFFFFF8
+		local ctx: *_JlsCtx = aligned_addr as *_JlsCtx
+		local lines_addr: u64 = (aligned_addr + _JLS_CTX_RESERVE + 1) & 0xFFFFFFFFFFFFFFFE
+		local line_samples: u64 = (hdr.width as u64) * (hdr.channels as u64)
+
+		if hdr.channels > 1 and out_ch == 1 then
+			_zero_bytes(desc.dst, out_bytes)
+		end
+
+		ctx.width = hdr.width
+		ctx.height = hdr.height
+		ctx.precision = hdr.precision
+		ctx.channels = hdr.channels
+		ctx.lse_maxval = hdr.lse_maxval
+		ctx.lse_t1 = hdr.lse_t1
+		ctx.lse_t2 = hdr.lse_t2
+		ctx.lse_t3 = hdr.lse_t3
+		ctx.lse_reset = hdr.lse_reset
+		ctx.has_lse = hdr.has_lse
+		local ci: u32 = 0
+		while ci < 4 do
+			ctx.comp_ids[ci] = hdr.comp_ids[ci]
+			ci += 1
+		end
+		ctx.src_ptr = desc.src
+		ctx.dst_ptr = desc.dst
+		ctx.io_end = desc.src_len as u64
+		ctx.line0 = lines_addr as *u16
+		ctx.line1 = (lines_addr + line_samples * 2) as *u16
+		ctx.out_fmt = out_fmt
+		ctx.out_ch = out_ch
+		ctx.out_bpc = out_bpc
+
+		local drc: i32 = _decode_all_scans(ctx, hdr.scan_off)
+		if drc ~= it.OK then
+			return drc
+		end
+
+		if desc.info_out ~= nil then
+			_fill_info(&hdr, out_fmt, desc.info_out)
+		end
+		if desc.frame_out ~= nil then
+			_zero_bytes(desc.frame_out as *u8, 32)
+			desc.frame_out.width = hdr.width
+			desc.frame_out.height = hdr.height
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 or width > 65535 or height > 65535 then
+			return 0
+		end
+		local _unused_flags: u32 = flags
+		local pixels: u64 = (width as u64) * (height as u64)
+		if pixels > _JLS_MAX_PIXELS then
+			return 0
+		end
+		// Worst-case: 64 bytes markers + 40 bytes/pixel (4 ch * 16-bit * LIMIT=64 + bit-stuffing)
+		return (64 + pixels * 40) as usize
+	end
+
+	export function encode_scratch_size(width: u32, height: u32, src_format: u32): usize
+		if width == 0 or height == 0 or width > 65535 or height > 65535 then
+			return 0
+		end
+		local ch_cnt: u32 = _fmt_channels(src_format)
+		if ch_cnt == 0 then
+			return 0
+		end
+		return _calc_scratch_size(width, ch_cnt) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.scratch_ptr == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 or desc.width > 65535 or desc.height > 65535 then
+			return it.ERR_INVALID
+		end
+		local pixels: u64 = (desc.width as u64) * (desc.height as u64)
+		if pixels > _JLS_MAX_PIXELS then
+			return it.ERR_BOMB
+		end
+
+		local in_ch: u32 = _fmt_channels(desc.src_format)
+		local in_bpc: u32 = _fmt_bpc(desc.src_format)
+		if in_ch == 0 or in_bpc == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local min_stride: u32 = desc.width * in_ch * in_bpc
+		local stride: u32 = desc.stride_bytes
+		if stride == 0 then
+			stride = min_stride
+		elseif stride < min_stride then
+			return it.ERR_INVALID
+		end
+
+		local scratch_req: u64 = _calc_scratch_size(desc.width, in_ch)
+		if (desc.scratch_len as u64) < scratch_req then
+			return it.ERR_BUFFER
+		end
+
+		// Header sizes: SOI(2) + SOF55(2 + 8 + 3*nf) + SOS(2 + 6 + 2*nf) + EOI(2)
+		local sof_len: u32 = 8 + 3 * in_ch
+		local sos_len: u32 = 6 + 2 * in_ch
+		local hdr_bytes: u64 = 2 + 2 + (sof_len as u64) + 2 + (sos_len as u64)
+		if (desc.dst_capacity as u64) < hdr_bytes + 2 then
+			return it.ERR_BUFFER
+		end
+
+		// Lossless vs Near-Lossless NEAR selection
+		local near_val: i32 = 0
+		if desc.quality >= 1 and desc.quality < 100 and (desc.flags & it.ENC_FLAG_LOSSLESS) == 0 then
+			near_val = ((100 - desc.quality) / 4) as i32
+			if near_val < 1 then
+				near_val = 1
+			elseif near_val > 25 then
+				near_val = 25
+			end
+		end
+
+		local ilv: u32 = 0
+		if in_ch > 1 then
+			ilv = 1
+		end
+		local prec: u32 = in_bpc * 8
+
+		// Emit SOI
+		local dst: *u8 = desc.dst
+		local pos: u64 = 0
+		dst[pos] = 0xFF
+		dst[pos + 1] = 0xD8
+		pos += 2
+
+		// Emit SOF55
+		dst[pos] = 0xFF
+		dst[pos + 1] = 0xF7
+		pos += 2
+		_wr_u16_be(dst, pos, sof_len)
+		dst[pos + 2] = prec as u8
+		_wr_u16_be(dst, pos + 3, desc.height)
+		_wr_u16_be(dst, pos + 5, desc.width)
+		dst[pos + 7] = in_ch as u8
+		local ci: u32 = 0
+		while ci < in_ch do
+			local coff: u64 = pos + 8 + (ci as u64) * 3
+			dst[coff] = (ci + 1) as u8
+			dst[coff + 1] = 0x11
+			dst[coff + 2] = 0
+			ci += 1
+		end
+		pos += sof_len as u64
+
+		// Emit SOS
+		dst[pos] = 0xFF
+		dst[pos + 1] = 0xDA
+		pos += 2
+		_wr_u16_be(dst, pos, sos_len)
+		dst[pos + 2] = in_ch as u8
+		ci = 0
+		while ci < in_ch do
+			dst[pos + 3 + (ci as u64) * 2] = (ci + 1) as u8
+			dst[pos + 4 + (ci as u64) * 2] = 0
+			ci += 1
+		end
+		local tail_off: u64 = pos + 3 + (in_ch as u64) * 2
+		dst[tail_off] = near_val as u8
+		dst[tail_off + 1] = ilv as u8
+		dst[tail_off + 2] = 0
+		pos += sos_len as u64
+
+		// Set up _JlsCtx and aligned scanlines inside caller-provided scratch buffer
+		local base_addr: u64 = desc.scratch_ptr as u64
+		local aligned_addr: u64 = (base_addr + 7) & 0xFFFFFFFFFFFFFFF8
+		local ctx: *_JlsCtx = aligned_addr as *_JlsCtx
+		local lines_addr: u64 = (aligned_addr + _JLS_CTX_RESERVE + 1) & 0xFFFFFFFFFFFFFFFE
+		local line_samples: u64 = (desc.width as u64) * (in_ch as u64)
+
+		ctx.width = desc.width
+		ctx.height = desc.height
+		ctx.precision = prec
+		ctx.channels = in_ch
+		ctx.near_val = near_val
+		ctx.ilv = ilv
+		ctx.ns = in_ch
+		ctx.has_lse = 0
+		ctx.src_ptr = desc.src
+		ctx.dst_ptr = dst
+		ctx.line0 = lines_addr as *u16
+		ctx.line1 = (lines_addr + line_samples * 2) as *u16
+		ctx.src_fmt = desc.src_format
+		ctx.in_ch = in_ch
+		ctx.in_bpc = in_bpc
+		ctx.in_stride = stride
+
+		local prc: i32 = _init_coding_params(ctx)
+		if prc ~= it.OK then
+			return prc
+		end
+		_reset_contexts(ctx)
+		_bw_init(ctx, pos, (desc.dst_capacity as u64) - 2)
+
+		local y_pos: u32 = 0
+		while y_pos < desc.height do
+			local row_off: u64 = (y_pos as u64) * (stride as u64)
+			ci = 0
+			while ci < in_ch do
+				local erc: i32 = _encode_comp_line(ctx, ci, y_pos, row_off)
+				if erc ~= it.OK then
+					return erc
+				end
+				if y_pos > 0 then
+					local pl: *u16 = _prev_line(ctx)
+					ctx.prev_rc[ci] = pl[_line_idx(ctx, ci, 0)] as i32
+				end
+				ci += 1
+			end
+			ctx.cur_is_line1 = 1 - ctx.cur_is_line1
+			y_pos += 1
+		end
+
+		local frc: i32 = _bw_flush(ctx)
+		if frc ~= it.OK then
+			return frc
+		end
+
+		// Emit EOI
+		local end_pos: u64 = ctx.io_pos
+		if end_pos + 2 > (desc.dst_capacity as u64) then
+			return it.ERR_BUFFER
+		end
+		dst[end_pos] = 0xFF
+		dst[end_pos + 1] = 0xD9
+		end_pos += 2
+
+		desc.out_bytes[0] = end_pos as usize
+		return it.OK
+	end
+
+end

@@ -258,6 +258,7 @@ import "std/image/ktx.asm" as ktx
 import "std/image/astc.asm" as astc
 import "std/image/exr.asm" as exr
 import "std/image/jpeg.asm" as jpeg
+import "std/image/vp8.asm" as vp8
 import "std/image/webp.asm" as webp
 import "std/image/tiff.asm" as tiff
 import "$TMP/driver.asm" as drv
@@ -288,6 +289,7 @@ _start:
 	emit astc.text
 	emit exr.text
 	emit jpeg.text
+	emit vp8.text
 	emit webp.text
 	emit tiff.text
 	emit drv.text
