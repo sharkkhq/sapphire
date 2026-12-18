@@ -41,6 +41,20 @@ if_abi none
 			stack_max 0
 			stack_net 0
 		end
+		contract clz_u32
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+		end
+		contract ctz_u32
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+		end
 		contract align_down
 			inputs    x0, x1
 			outputs   x0, x1
@@ -85,6 +99,20 @@ if_abi none
 			stack_net 0
 		end
 		contract ctz_u64
+			inputs    rdi
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+		end
+		contract clz_u32
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract ctz_u32
 			inputs    rdi
 			outputs   rax
 			clobbers  flags
@@ -147,6 +175,22 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function clz_u32(val: u32): u32
+	contract clz_u32
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function ctz_u32(val: u32): u32
+	contract ctz_u32
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, flags
+		stack_max 0
+		stack_net 0
+	end
 	// hydro: function align_down(val: u64, align: u64): (u64, bool)
 	contract align_down
 		inputs    abi.arg0, abi.arg1
@@ -195,6 +239,15 @@ if_abi none
 		ctz_u64:
 			rbit x0, x0
 			clz x0, x0
+			ret
+
+		clz_u32:
+			clz w0, w0
+			ret
+
+		ctz_u32:
+			rbit w0, w0
+			clz w0, w0
 			ret
 
 		align_down:
@@ -266,6 +319,26 @@ if_abi none
 			ret
 		.zero:
 			mov eax, 64
+			ret
+
+		clz_u32:
+			test edi, edi
+			jz .zero
+			bsr ecx, edi
+			mov eax, 31
+			sub eax, ecx
+			ret
+		.zero:
+			mov eax, 32
+			ret
+
+		ctz_u32:
+			test edi, edi
+			jz .zero
+			bsf eax, edi
+			ret
+		.zero:
+			mov eax, 32
 			ret
 
 		align_down:
@@ -368,6 +441,42 @@ else
 			let v @ abi.arg0, r @ abi.ret0
 			if v == 0 then
 				r = 64
+				ret
+			end
+			if_arch aarch64
+				rbit @r, @v
+				clz @r, @r
+			elseif_arch x86_64
+				bsf @r, @v
+			end
+			ret
+		end
+
+	clz_u32:
+		do
+			let v @ abi.arg0, t @ abi.t0, r @ abi.ret0
+			v:32 = v:32
+			if v == 0 then
+				r = 32
+				ret
+			end
+			if_arch aarch64
+				clz @r, @v
+				sub @r, @r, 32
+			elseif_arch x86_64
+				bsr @t, @v
+				mov @r, 31
+				sub @r, @t
+			end
+			ret
+		end
+
+	ctz_u32:
+		do
+			let v @ abi.arg0, r @ abi.ret0
+			v:32 = v:32
+			if v == 0 then
+				r = 32
 				ret
 			end
 			if_arch aarch64

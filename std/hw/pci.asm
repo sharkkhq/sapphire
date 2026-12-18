@@ -16,12 +16,22 @@ contract ecam_offset
 end
 
 // hydro: function ecam_addr(ecam_base: u64, bus: u8, device: u8, function: u8, reg: u16): u64
-contract ecam_addr
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 0
-	stack_net 0
+if_abi win64_x64
+	contract ecam_addr
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+else
+	contract ecam_addr
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // hydro: function next_capability(cfg: *const u8, cfg_len: usize, cur_off: u16): u16
@@ -38,7 +48,7 @@ contract find_capability
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
@@ -56,7 +66,7 @@ contract find_ext_capability
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 288
 	stack_net 0
 end
 
@@ -107,6 +117,30 @@ ecam_offset:
 	end
 
 ecam_addr:
+	if_abi win64_x64
+		do native
+			mov eax, edx
+			and eax, 0xff
+			shl rax, pci_abi.ECAM_BUS_SHIFT
+			mov r10d, r8d
+			and r10d, 0x1f
+			shl r10, pci_abi.ECAM_DEV_SHIFT
+			or rax, r10
+			mov r10d, r9d
+			and r10d, 0x7
+			shl r10, pci_abi.ECAM_FUNC_SHIFT
+			or rax, r10
+			mov r10, qword [rsp + 40]
+			and r10d, 0xfff
+			or rax, r10
+			add rax, rcx
+			cmp rax, rcx
+			jae .ok_win64
+			xor eax, eax
+			.ok_win64:
+			ret
+		end
+else
 	do
 		let base @ abi.arg0, bus @ abi.arg1, dev @ abi.arg2, func @ abi.arg3, reg @ abi.arg4
 		let acc @ abi.ret0, off @ abi.t0, tmp @ abi.t1
@@ -137,6 +171,7 @@ ecam_addr:
 		end
 		acc = tmp
 		ret
+	end
 	end
 
 next_capability:
@@ -207,7 +242,7 @@ next_capability:
 find_capability:
 	do
 		let cfg @ abi.arg0, cfg_len @ abi.arg1, want @ abi.arg2
-		let off @ abi.arg3, steps @ abi.arg4, idx @ abi.arg5
+		let off @ abi.arg3, steps @ abi.s0, idx @ abi.s1
 		let vbase @ abi.t0, tmp @ abi.t1, out @ abi.ret0
 
 		want &= 0xff
@@ -228,7 +263,7 @@ find_capability:
 		off = mem8[cfg + pci_abi.CFG_CAP_PTR]
 		off &= 0xfc
 
-		frame locals(visited: u8[64]), align 16
+		frame save abi.s0, abi.s1, locals(visited: u8[64]), align 16
 			addr_stack @vbase, frame.visited
 			idx = 0
 			tmp = 0
@@ -369,7 +404,7 @@ next_ext_capability:
 find_ext_capability:
 	do
 		let cfg @ abi.arg0, cfg_len @ abi.arg1, want @ abi.arg2
-		let off @ abi.arg3, steps @ abi.arg4, i @ abi.arg5
+		let off @ abi.arg3, steps @ abi.s0, i @ abi.s1
 		let sbase @ abi.t0, tmp @ abi.t1, out @ abi.ret0
 
 		want &= 0xffff
@@ -382,7 +417,7 @@ find_ext_capability:
 			ret
 		end
 
-		frame locals(seen: u16[96]), align 16
+		frame save abi.s0, abi.s1, locals(seen: u16[96]), align 16
 			addr_stack @sbase, frame.seen
 			off = pci_abi.EXT_CAP_START
 			steps = 0

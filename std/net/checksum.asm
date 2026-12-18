@@ -26,30 +26,50 @@ contract finish
 end
 
 // hydro: function checksum(data: *const u8, len: usize): u16
-contract checksum
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
-	stack_max 32
-	stack_net 0
+if_abi win64_x64
+	contract checksum
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+		stack_max 48
+		stack_net 0
+	end
+else
+	contract checksum
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+		stack_max 32
+		stack_net 0
+	end
 end
 
 // hydro: function pseudo_ipv4(src_be: u32, dst_be: u32, proto: u8, l4_len: u16): u64
 contract pseudo_ipv4
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
 
 // hydro: function pseudo_ipv6(src16: *const u8, dst16: *const u8, next_hdr: u8, l4_len: u32): u64
-contract pseudo_ipv6
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
-	stack_max 48
-	stack_net 0
+if_abi win64_x64
+	contract pseudo_ipv6
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+		stack_max 64
+		stack_net 0
+	end
+else
+	contract pseudo_ipv6
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+		stack_max 48
+		stack_net 0
+	end
 end
 
 // hydro: function incremental_update(old_csum: u16, old_u16: u16, new_u16: u16): u16
@@ -144,11 +164,10 @@ checksum:
 pseudo_ipv4:
 	do
 		let src_be @ abi.arg0, dst_be @ abi.arg1
-		let proto @ abi.arg2, l4_len @ abi.arg3
-		let acc @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
+		let acc @ abi.arg2, l4_len @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let rv @ abi.ret0
 
-		acc = proto
 		acc &= 0xff
 		t0 = l4_len
 		t0 &= 0xffff
