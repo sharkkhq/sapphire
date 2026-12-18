@@ -21,6 +21,7 @@ import "defogger/target/common/gpu_entity.asm" as gent
 import "defogger/target/kfd/wave_inspect.asm" as wi
 import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
+import "defogger/core/pe.asm" as pe
 
 if_arch x86
     bits 64
@@ -52,77 +53,77 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6144
+        stack_max 10016
         stack_net 0
     end
     contract cmd_run
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_attach
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_ni
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_until
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_finish
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_xregs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_effects
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_sym
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_handle
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_locals
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
 end
@@ -224,6 +225,8 @@ s_help:
     byte "  caps, effects, sym [name|addr], where, list [addr|sym], u [addr|sym], quit\n", 0
 s_err_run:     byte "error: launch failed (errno ", 0
 s_err_attach:  byte "error: attach failed (errno ", 0
+s_err_nomatch: byte "error: no process matching: ", 0
+s_matched_pid: byte "matched pid ", 0
 s_err_maps:    byte "error: failed to read /proc/<pid>/maps\n", 0
 s_err_xregs:   byte "error: failed to read xstate registers\n", 0
 s_loc_hdr:      byte "locals ", 0
@@ -372,6 +375,9 @@ exec_native_cmd:
     mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
     call io.compute_load_bias
     mov qword [st.g_load_bias], rax
+    mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+    call pe.discover_pid
+    call cmn.auto_select_abi
     lea rdi, [s_launched]
     call io.write_cstr
     mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
@@ -403,20 +409,48 @@ exec_native_cmd:
     call clip.next_tok
     test rdx, rdx
     jz .err_usage
+    mov qword [rsp + 0], rax
+    mov qword [rsp + 8], rdx
     mov rdi, rax
     mov rsi, rdx
     call clip.parse_u64
     test rdx, rdx
-    jz .err_usage
-    push rax
+    jz .attach_by_name
+    mov qword [rsp + 16], rax
+    jmp .attach_go
+.attach_by_name:
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call pe.find_pid_name
+    test rax, rax
+    jz .attach_no_match
+    mov qword [rsp + 16], rax
+    mov qword [rsp + 24], rdx
+    lea rdi, [s_matched_pid]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    call io.write_dec64
+    lea rdi, [cmn.s_sp_lp]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    lea rdi, [cmn.s_rparen_nl]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    call pe.print_pid_tree
+.attach_go:
     lea rdi, [st.g_ctx]
     lea rsi, [st.g_bps]
     call bpt.init
-    pop rsi
+    mov rsi, qword [rsp + 16]
     lea rdi, [st.g_ctx]
     call ptc.attach
     test rax, rax
     js .attach_fail
+    mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+    call pe.discover_pid
+    call cmn.auto_select_abi
     lea rdi, [s_attached]
     call io.write_cstr
     mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
@@ -430,16 +464,26 @@ exec_native_cmd:
     mov esi, 1
     call cmn.print_insn_at
     jmp .done
+.attach_no_match:
+    lea rdi, [s_err_nomatch]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    call io.write_nl
+    jmp .done
 .attach_fail:
     neg rax
-    push rax
+    mov qword [rsp + 24], rax
     lea rdi, [s_err_attach]
     call io.write_cstr
-    pop rdi
+    mov rdi, qword [rsp + 24]
     call io.write_dec64
     lea rdi, [cmn.s_rp]
     call io.write_cstr
     call io.write_nl
+    mov rdi, qword [rsp + 24]
+    call cmn.print_ptrace_attach_diagnostic
     jmp .done
 
 .cmd_detach:
@@ -882,11 +926,14 @@ exec_native_cmd:
     call cmn.read_mem_clean
     test rax, rax
     jle .ni_step
+    mov r9, rax
+    call cmn.target_x86_bits
+    mov r8, rax
     lea rdi, [rsp + 480]
-    mov rsi, rax
+    mov rsi, r9
     mov rdx, r14
     lea rcx, [rsp + 288]        // X86Insn
-    call dec.decode_structured
+    call dec.decode_structured_bits
     test eax, eax
     jnz .ni_step
     cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_CALL
@@ -937,11 +984,14 @@ exec_native_cmd:
     call cmn.read_mem_clean
     test rax, rax
     jle .fin_chk_sym
+    mov r9, rax
+    call cmn.target_x86_bits
+    mov r8, rax
     lea rdi, [rsp + 480]
-    mov rsi, rax
+    mov rsi, r9
     mov rdx, r14
     lea rcx, [rsp + 288]
-    call dec.decode_structured
+    call dec.decode_structured_bits
     test eax, eax
     jnz .fin_chk_sym
     cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_RET
@@ -2404,7 +2454,7 @@ exec_native_cmd:
     cmp qword [rsp + 32], 0
     je .loc_nl
     movzx eax, word [r15 + sidecar.HLOC_LOC_KIND]
-    cmp eax, sidecar.HLOC_KIND_STACK
+    test eax, eax
     je .loc_val_stack
     cmp eax, sidecar.HLOC_KIND_ABI_REG
     je .loc_val_abis

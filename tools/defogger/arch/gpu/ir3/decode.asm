@@ -218,7 +218,7 @@ ir3_decode:
         mov eax, dword [r8 + 16]
         mov word [r13 + it.Ir3Insn.mnemonic], ax
 
-        cmp r15d, 0
+        test r15d, r15d
         je .cat0
         cmp r15d, 1
         je .cat1

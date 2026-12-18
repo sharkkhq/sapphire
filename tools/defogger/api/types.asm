@@ -22,6 +22,14 @@ STOP_EXITED     = 10
 STOP_KILLED     = 11
 STOP_WATCH      = 12
 
+// ---- Calling Convention / ABI Profiles ----
+ABI_SYSV        = 0
+ABI_WIN64       = 1
+ABI_CDECL       = 2
+ABI_STDCALL     = 3
+ABI_THISCALL    = 4
+ABI_FASTCALL    = 5
+
 // ---- Breakpoint / Watchpoint Types ----
 BP_FREE         = 0
 BP_SW           = 1
@@ -210,8 +218,11 @@ struct TargetCtx
     thread_cnt:      u32        // +140 number of live threads
     range_fds:       u64        // +144 pointer to RangeFdEntry[MAX_RANGE_FDS]
     kscript_eval_cb: u64        // +152 fn(bp_id=rdi, regs_ptr=rsi) -> rax (1=hit, 0=skip)
+    compat32:        u32        // +160 1 if active thread is 32-bit/i386 compat (cs==0x23)
+    _pad1:           u32        // +164
 end
-assert TargetCtx.SIZE == 160
+assert TargetCtx.SIZE == 168
+assert TargetCtx.compat32 == 160
 
 if_arch x86_64
     contract kscript_cond_cb

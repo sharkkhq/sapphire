@@ -35,14 +35,14 @@ ehdr:
 contract mock_read
     inputs    rdi, rsi, rdx
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, flags
+    clobbers  rcx, rdx, rsi, rdi, r8, r10, r11, flags
     stack_max 32
     stack_net 0
 end
 contract mock_write
     inputs    rdi, rsi, rdx
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, flags
+    clobbers  rcx, rdx, rsi, rdi, r8, r10, r11, flags
     stack_max 32
     stack_net 0
 end
@@ -56,7 +56,7 @@ end
 contract console_cb
     inputs    rdi, rsi, rdx
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, r11, flags
     stack_max 32
     stack_net 0
 end
@@ -77,7 +77,7 @@ end
 contract setup_mock
     inputs    rdi, rsi, rdx
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, flags
     stack_max 96
     stack_net 0
 end

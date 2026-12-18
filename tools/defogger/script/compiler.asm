@@ -734,7 +734,7 @@ c_lex_next:
 .parse_hex:
     add rdi, 2
     sub ecx, 2
-    xor rax, rax
+    xor eax, eax
     xor edx, edx
 .hex_lp:
     cmp edx, ecx
@@ -766,7 +766,7 @@ c_lex_next:
     jmp .hex_lp
 
 .parse_dec:
-    xor rax, rax
+    xor eax, eax
     xor edx, edx
 .dec_lp:
     cmp edx, ecx
@@ -2640,8 +2640,7 @@ ks_compile:
 
     // Partition dynamic arena [r12 + C_HDR_SIZE .. r12 + r11) into 16 aligned units:
     //   words: 1u, insns: 5u, main: 2u, consts: 3u, strs: 3u, vdepths: 2u
-    mov rax, r11
-    sub rax, C_HDR_SIZE
+    lea rax, [r11 - 1024]
     shr rax, 4
     and rax, -16                            // rax = unit (multiple of 16 bytes)
     cmp rax, 64

@@ -20,7 +20,7 @@ if_arch x86_64
     contract init
         inputs    rdi, rsi
         outputs   none
-        clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, flags
         stack_max 24
         stack_net 0
     end

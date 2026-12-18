@@ -1,6 +1,7 @@
 // tools/defogger/commands/common.asm — Shared CLI helpers, provenance/address resolution, stop reporting, and Kscript callbacks
 // Regions: rodata, text
 
+import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/crypto/sha256.asm" as sha
@@ -9,6 +10,8 @@ import "defogger/arch/x86/types.asm" as t
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/symmap.asm" as sym
+import "defogger/core/abi.asm" as abi
+import "defogger/core/pe.asm" as pe
 import "defogger/core/provenance.asm" as prov
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/core/cli_parse.asm" as clip
@@ -31,7 +34,7 @@ if_arch x86_64
     contract path_matches_suffix
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
         stack_max 48
         stack_net 0
     end
@@ -67,21 +70,21 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 712
+        stack_max 800
         stack_net 0
     end
     contract resolve_addr
         inputs    rdi, rsi
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 400
         stack_net 0
     end
     contract print_addr_sym_prov
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 200
         stack_net 0
     end
     contract read_mem_clean
@@ -136,7 +139,7 @@ if_arch x86_64
     contract tok_is
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
         stack_max 32
         stack_net 0
     end
@@ -214,7 +217,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 136
         stack_net 0
     end
     contract tokenize_to_cstr_argv
@@ -222,6 +225,41 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 64
+        stack_net 0
+    end
+    contract target_x86_bits
+        inputs    none
+        outputs   rax
+        clobbers  rax, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract auto_select_abi
+        inputs    none
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract print_abi_hint
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 152
+        stack_net 0
+    end
+    contract print_ptrace_attach_diagnostic
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 200
+        stack_net 0
+    end
+    contract read_pe_va
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 96
         stack_net 0
     end
 end
@@ -330,6 +368,39 @@ s_ks_assert_pass: byte "kscript ok (assertions passed: ", 0
 s_sp2:         byte "  ", 0
 s_stopped_sig: byte "stopped by signal ", 0
 s_arrow_pc:    byte "=> ", 0
+s_abi_hint_pfx: byte "  ; ", 0
+s_hint_rets:   byte "thiscall ret", 0
+s_hint_retst:  byte "stdcall ret", 0
+s_hint_retf:   byte "fastcall ret", 0
+s_hint_retc:   byte "cdecl ret", 0
+s_hint_retw:   byte "win64 ret", 0
+s_hint_pops:   byte " 0x", 0
+s_hint_pop1:   byte ": callee pops ", 0
+s_hint_pop2:   byte " bytes (esp += ", 0
+s_hint_pop2w:  byte ")", 0
+s_hint_ret0s:  byte ": no stack args (esp += 4)", 0
+s_hint_ret0t:  byte ": no stack args (esp += 4)", 0
+s_hint_ret0f:  byte ": no stack args (esp += 4)", 0
+s_hint_ret0c:  byte " (caller cleans stack)", 0
+s_hint_ret0w:  byte " (caller cleans stack; shadow rsp+0x20)", 0
+s_hint_ind:    byte "indirect/vtable call", 0
+s_hint_this:   byte " (thiscall: this=ecx)", 0
+s_hint_stackc: byte " (stack args at [esp+4..])", 0
+s_hint_fast:   byte " (fastcall: arg0=ecx arg1=edx)", 0
+s_hint_win:    byte " (win64: this=rcx; arg1=rdx)", 0
+s_diag_esrch:  byte "hint: ESRCH - target process does not exist (exited or wrong PID)\n", 0
+s_diag_perm:   byte "hint: ptrace attach denied (EPERM/EACCES)\n", 0
+s_diag_yama:   byte "  /proc/sys/kernel/yama/ptrace_scope=", 0
+s_diag_y1:     byte " (restricted: only descendants or CAP_SYS_PTRACE may attach)\n", 0
+s_diag_y2:     byte " (admin-only attach: requires CAP_SYS_PTRACE/root)\n", 0
+s_diag_y3:     byte " (attach disabled by Yama)\n", 0
+s_diag_y0:     byte " (unrestricted; check uid/capabilities)\n", 0
+s_diag_yu:     byte " (unavailable; check uid/capabilities)\n", 0
+s_diag_fix1:   byte "  fix: launch under defogger so the target is a traced child: defogger -- <cmd> [args] (or run <cmd>);\n", 0
+s_diag_fix2:   byte "       temporary: sudo sysctl kernel.yama.ptrace_scope=0; or grant CAP_SYS_PTRACE;\n", 0
+s_diag_fix3:   byte "  note: Wine guest processes inherit ptrace permissions when spawned by defogger -- wine <exe>.\n", 0
+s_diag_path:   byte "/proc/sys/kernel/yama/ptrace_scope", 0
+s_diag_generr: byte "hint: attach failed; verify PID, permissions, and Yama ptrace_scope (defogger -- <cmd> avoids attach)\n", 0
 end
 
 region text, align=16
@@ -909,6 +980,27 @@ resolve_addr:
     test rdx, rdx
     jnz .ok
 
+    // 1b. PE module expression: @module, @module+0xRVA, @module!export, module!export
+    test r12, r12
+    jz .try_file_line
+    cmp byte [rbx], '@'
+    je .try_pe_expr
+    xor ecx, ecx
+.pe_bang_scan:
+    cmp rcx, r12
+    jae .try_file_line
+    cmp byte [rbx + rcx], '!'
+    je .try_pe_expr
+    inc rcx
+    jmp .pe_bang_scan
+.try_pe_expr:
+    mov rdi, rbx
+    mov rsi, r12
+    call pe.resolve_expr
+    test rdx, rdx
+    jnz .ok
+
+.try_file_line:
     // 2. file:line
     mov rdi, rbx
     mov rsi, r12
@@ -960,6 +1052,10 @@ print_addr_sym_prov:
     frame save rbx, r12, r13, align 16
         mov rbx, rdi                // va
         call io.write_hex64
+    mov rdi, rbx
+    call pe.write_va_sym
+    test rax, rax
+    jnz .done
     mov r13, rbx
     sub r13, qword [st.g_load_bias] // link_addr
 
@@ -1143,11 +1239,14 @@ print_insn_at:
     test rax, rax
     jle .fail
 
+    mov r9, rax
+    call target_x86_bits
+    mov r8, rax
     lea rdi, [rsp + 192]
-    mov rsi, rax
+    mov rsi, r9
     mov rdx, rbx
     mov rcx, rsp
-    call dec.decode_structured
+    call dec.decode_structured_bits
 
     mov rdi, rsp
     lea rsi, [st.g_dec_buf]
@@ -1180,6 +1279,9 @@ print_insn_at:
     mov rdi, qword [rsp + t.X86Insn.branch_target]
     call print_addr_sym_prov
 .no_tgt:
+    mov rdi, rsp
+    mov rsi, rbx
+    call print_abi_hint
     call io.write_nl
 
     xor eax, eax
@@ -1605,6 +1707,319 @@ print_stop_status:
     mov esi, 1
     call print_insn_at
 .si_ret:
+    ret
+
+// ---- Helper: target_x86_bits() -> rax=32 or 64 for active target/ABI decode mode ----
+target_x86_bits:
+    cmp dword [st.g_ctx + kapi.TargetCtx.compat32], 0
+    jne .b32
+    mov eax, dword [st.g_abi_mode]
+    cmp eax, kapi.ABI_CDECL
+    jb .b64
+    cmp eax, kapi.ABI_FASTCALL
+    ja .b64
+.b32:
+    mov eax, 32
+    ret
+.b64:
+    mov eax, 64
+    ret
+
+// ---- Helper: auto_select_abi() — choose default ABI from compat32/PE bitness unless explicit ----
+auto_select_abi:
+    frame save rbx, align 16
+        cmp dword [st.g_abi_explicit], 0
+        jne .done
+        mov ebx, dword [st.g_ctx + kapi.TargetCtx.compat32]
+        call pe.dominant_kind
+        mov rdi, rbx
+        mov rsi, rax
+        call abi.default_for
+        mov dword [st.g_abi_mode], eax
+    .done:
+    end
+    ret
+
+// ---- Helper: read_pe_va(va=rdi, out= rsi, len=rdx) -> rax=bytes read from PE image (0 if none) ----
+read_pe_va:
+    frame save rbx, r12, r13, r14, align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        call pe.find_module_va
+        test rax, rax
+        jz .fail
+        mov r14, rax
+        mov rdi, r14
+        mov rsi, qword [r14 + pe.ModuleEntry.image_file]
+        test rsi, rsi
+        jz .fail
+        mov rax, rbx
+        sub rax, qword [r14 + pe.ModuleEntry.base]
+        test rax, rax
+        js .fail
+        mov rdi, r14
+        mov rsi, rax
+        call pe.rva_to_off
+        cmp rax, -1
+        je .fail
+        mov rcx, qword [r14 + pe.ModuleEntry.image_size]
+        cmp rax, rcx
+        jae .fail
+        sub rcx, rax
+        cmp r13, rcx
+        jbe .len_ok
+        mov r13, rcx
+    .len_ok:
+        mov rdi, r12
+        mov rsi, qword [r14 + pe.ModuleEntry.image_file]
+        add rsi, rax
+        mov rdx, r13
+        call mem.copy
+        mov rax, r13
+        jmp .out
+    .fail:
+        xor eax, eax
+    .out:
+    end
+    ret
+
+// ---- Helper: print_abi_hint(insn=rdi, addr=rsi) — annotate ret N / indirect vtable calls ----
+print_abi_hint:
+    frame save rbx, r12, r13, r14, align 16
+        mov rbx, rdi            // X86Insn*
+        mov r12d, dword [st.g_abi_mode]
+        test r12d, r12d
+        je .out
+        movzx eax, byte [rbx + t.X86Insn.status]
+        test eax, eax
+        jnz .out
+        movzx eax, byte [rbx + t.X86Insn.cf_class]
+        cmp eax, t.CF_RET
+        je .do_ret
+        cmp eax, t.CF_CALL
+        je .do_call
+        jmp .out
+    .do_ret:
+        xor r13d, r13d
+        cmp byte [rbx + t.X86Insn.op_count], 0
+        je .ret_have_imm
+        cmp byte [rbx + t.X86Insn.operands + t.X86Operand.kind], t.OP_IMM
+        jne .ret_have_imm
+        mov r13d, dword [rbx + t.X86Insn.operands + t.X86Operand.imm_or_disp]
+    .ret_have_imm:
+        lea rdi, [s_abi_hint_pfx]
+        call io.write_cstr
+        cmp r12d, kapi.ABI_WIN64
+        je .ret_win64
+        cmp r12d, kapi.ABI_CDECL
+        je .ret_cdecl
+        cmp r12d, kapi.ABI_FASTCALL
+        je .ret_fast
+        cmp r12d, kapi.ABI_STDCALL
+        je .ret_std
+        // thiscall
+        lea rdi, [s_hint_rets]
+        call io.write_cstr
+        mov r14d, 1
+        jmp .ret_x86_cleanup
+    .ret_std:
+        lea rdi, [s_hint_retst]
+        call io.write_cstr
+        mov r14d, 1
+        jmp .ret_x86_cleanup
+    .ret_fast:
+        lea rdi, [s_hint_retf]
+        call io.write_cstr
+        mov r14d, 1
+    .ret_x86_cleanup:
+        test r13d, r13d
+        jz .ret_noargs
+        lea rdi, [s_hint_pops]
+        call io.write_cstr
+        mov edi, r13d
+        call io.write_hex32
+        lea rdi, [s_hint_pop1]
+        call io.write_cstr
+        mov rdi, r13
+        call io.write_dec64
+        lea rdi, [s_hint_pop2]
+        call io.write_cstr
+        mov edi, r13d
+        add edi, 4
+        call io.write_hex32x
+        lea rdi, [s_hint_pop2w]
+        call io.write_cstr
+        jmp .out
+    .ret_noargs:
+        test r14d, r14d
+        jz .ret_noargs_cdecl
+        cmp r12d, kapi.ABI_THISCALL
+        je .ret_noargs_this
+        lea rdi, [s_hint_ret0s]
+        call io.write_cstr
+        jmp .out
+    .ret_noargs_this:
+        lea rdi, [s_hint_ret0t]
+        call io.write_cstr
+        jmp .out
+    .ret_noargs_cdecl:
+        lea rdi, [s_hint_ret0f]
+        call io.write_cstr
+        jmp .out
+    .ret_cdecl:
+        lea rdi, [s_hint_retc]
+        call io.write_cstr
+        test r13d, r13d
+        jz .ret_cdecl0
+        lea rdi, [s_hint_pops]
+        call io.write_cstr
+        mov edi, r13d
+        call io.write_hex32
+        lea rdi, [s_hint_pop1]
+        call io.write_cstr
+        mov rdi, r13
+        call io.write_dec64
+        lea rdi, [s_hint_pop2]
+        call io.write_cstr
+        mov edi, r13d
+        add edi, 4
+        call io.write_hex32x
+        lea rdi, [s_hint_pop2w]
+        call io.write_cstr
+        jmp .out
+    .ret_cdecl0:
+        lea rdi, [s_hint_ret0c]
+        call io.write_cstr
+        jmp .out
+    .ret_win64:
+        lea rdi, [s_hint_retw]
+        call io.write_cstr
+        test r13d, r13d
+        jz .ret_win0
+        lea rdi, [s_hint_pops]
+        call io.write_cstr
+        mov edi, r13d
+        call io.write_hex32
+        lea rdi, [s_hint_pop1]
+        call io.write_cstr
+        mov rdi, r13
+        call io.write_dec64
+        lea rdi, [s_hint_pop2w]
+        call io.write_cstr
+        jmp .out
+    .ret_win0:
+        lea rdi, [s_hint_ret0w]
+        call io.write_cstr
+        jmp .out
+    .do_call:
+        cmp byte [rbx + t.X86Insn.op_count], 0
+        je .out
+        cmp byte [rbx + t.X86Insn.operands + t.X86Operand.kind], t.OP_MEM
+        jne .out
+        movzx eax, byte [rbx + t.X86Insn.operands + t.X86Operand.mem_base]
+        cmp eax, 16
+        jae .out
+        lea rdi, [s_abi_hint_pfx]
+        call io.write_cstr
+        lea rdi, [s_hint_ind]
+        call io.write_cstr
+        cmp r12d, kapi.ABI_THISCALL
+        je .call_this
+        cmp r12d, kapi.ABI_FASTCALL
+        je .call_fast
+        cmp r12d, kapi.ABI_WIN64
+        je .call_win
+        lea rdi, [s_hint_stackc]
+        call io.write_cstr
+        jmp .out
+    .call_this:
+        lea rdi, [s_hint_this]
+        call io.write_cstr
+        jmp .out
+    .call_fast:
+        lea rdi, [s_hint_fast]
+        call io.write_cstr
+        jmp .out
+    .call_win:
+        lea rdi, [s_hint_win]
+        call io.write_cstr
+    .out:
+    end
+    ret
+
+// ---- Helper: print_ptrace_attach_diagnostic(errno=rdi) ----
+print_ptrace_attach_diagnostic:
+    frame save rbx, r12, r13, locals(buf: u8[64]), align 16
+        mov rbx, rdi
+        cmp rbx, sys.ESRCH
+        jne .chk_perm
+        lea rdi, [s_diag_esrch]
+        call io.write_cstr
+        jmp .out
+    .chk_perm:
+        cmp rbx, sys.EPERM
+        je .perm
+        cmp rbx, sys.EACCES
+        je .perm
+        lea rdi, [s_diag_generr]
+        call io.write_cstr
+        jmp .out
+    .perm:
+        lea rdi, [s_diag_perm]
+        call io.write_cstr
+        lea rdi, [s_diag_path]
+        lea rsi, [rsp]
+        mov edx, 63
+        call io.read_file
+        test rdx, rdx
+        jz .yama_unknown
+        test rax, rax
+        jz .yama_unknown
+        mov r12b, byte [rsp]
+        lea rdi, [s_diag_yama]
+        call io.write_cstr
+        sub r12b, '0'
+        cmp r12b, 3
+        ja .yama_tail_unknown
+        movzx edi, r12b
+        call io.write_dec64
+        cmp r12b, 0
+        je .y0
+        cmp r12b, 1
+        je .y1
+        cmp r12b, 2
+        je .y2
+        lea rdi, [s_diag_y3]
+        call io.write_cstr
+        jmp .fix
+    .y0:
+        lea rdi, [s_diag_y0]
+        call io.write_cstr
+        jmp .fix
+    .y1:
+        lea rdi, [s_diag_y1]
+        call io.write_cstr
+        jmp .fix
+    .y2:
+        lea rdi, [s_diag_y2]
+        call io.write_cstr
+        jmp .fix
+    .yama_unknown:
+        lea rdi, [s_diag_yama]
+        call io.write_cstr
+    .yama_tail_unknown:
+        lea rdi, [s_diag_yu]
+        call io.write_cstr
+    .fix:
+        lea rdi, [s_diag_fix1]
+        call io.write_cstr
+        lea rdi, [s_diag_fix2]
+        call io.write_cstr
+        lea rdi, [s_diag_fix3]
+        call io.write_cstr
+    .out:
+    end
     ret
 
 // ---- Helper: tok_is(tok_ptr=rdi, tok_len=rsi, lit_cstr=rdx) -> rax=(1/0) ----

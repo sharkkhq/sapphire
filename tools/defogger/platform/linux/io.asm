@@ -48,6 +48,13 @@ if_arch x86_64
         stack_max 40
         stack_net 0
     end
+    contract write_hex32x
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 40
+        stack_net 0
+    end
     contract write_hex8
         inputs    rdi
         outputs   none
@@ -59,14 +66,14 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 72
+        stack_max 104
         stack_net 0
     end
     contract write_i64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 72
+        stack_max 120
         stack_net 0
     end
     contract read_file
@@ -80,7 +87,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1152
+        stack_max 1176
         stack_net 0
     end
     contract sha256_file
@@ -184,6 +191,34 @@ if_arch x86_64
         mov edx, 8
         call linux.write_all
         add rsp, 32
+        ret
+
+    // write_hex32x(val=rdi) -> writes "0x" + 8 lowercase hex digits
+    write_hex32x:
+        sub rsp, 16
+        mov eax, edi
+        mov byte [rsp], '0'
+        mov byte [rsp + 1], 'x'
+        mov ecx, 8
+    .lp:
+        mov edx, eax
+        and edx, 0xf
+        cmp edx, 10
+        jb .dig
+        add edx, 'a' - 10
+        jmp .st
+    .dig:
+        add edx, '0'
+    .st:
+        mov byte [rsp + 1 + rcx], dl
+        shr eax, 4
+        dec ecx
+        jnz .lp
+        mov edi, sys.STDOUT
+        mov rsi, rsp
+        mov edx, 10
+        call linux.write_all
+        add rsp, 16
         ret
 
     // write_hex8(val=rdi) -> writes 2 lowercase hex digits (no 0x prefix)

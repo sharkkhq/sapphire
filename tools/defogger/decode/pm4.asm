@@ -133,7 +133,7 @@ contract _out_hex0x
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 120
     stack_net 0
 end
 
@@ -141,7 +141,7 @@ contract _out_dec
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 120
     stack_net 0
 end
 
@@ -173,7 +173,7 @@ contract _decode_reg_write_one
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 208
+    stack_max 224
     stack_net 0
 end
 
@@ -1218,7 +1218,7 @@ _decode_buffer:
     je .amd_type3
     cmp eax, 2
     je .amd_type2
-    cmp eax, 0
+    test eax, eax
     je .amd_type0
     // Type 1: reserved/invalid
     mov rcx, [rbx + Pm4DecCtx.stats]

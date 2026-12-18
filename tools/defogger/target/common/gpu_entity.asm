@@ -157,7 +157,7 @@ if_arch x86_64
     contract init
         inputs    rdi
         outputs   none
-        clobbers  rax, rcx, rsi, rdi, r8, flags
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, flags
         stack_max 16
         stack_net 0
     end
@@ -206,7 +206,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 672
+        stack_max 752
         stack_net 0
     end
 
@@ -230,7 +230,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 704
+        stack_max 800
         stack_net 0
     end
 

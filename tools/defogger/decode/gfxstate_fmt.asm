@@ -49,7 +49,7 @@ contract _gf_dec
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 112
     stack_net 0
 end
 
@@ -57,7 +57,7 @@ contract _gf_hex0x
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 112
     stack_net 0
 end
 

@@ -34,7 +34,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 72
+        stack_max 104
         stack_net 0
     end
     contract out_hex64

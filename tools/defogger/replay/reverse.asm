@@ -139,7 +139,7 @@ if_arch x86_64
     contract _rev_find_or_add_page
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rsi, rdi, r8, r9, flags
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, flags
         stack_max 32
         stack_net 0
     end

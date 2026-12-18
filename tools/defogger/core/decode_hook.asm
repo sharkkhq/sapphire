@@ -22,6 +22,13 @@ if_arch x86_64
         stack_max 192
         stack_net 0
     end
+    contract decode_structured_bits
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 192
+        stack_net 0
+    end
     contract format_insn
         inputs    rdi, rsi, rdx
         outputs   rax
@@ -63,11 +70,16 @@ region text
 if_arch x86_64
     // decode_structured(bytes=rdi, len=rsi, pc=rdx, insn_out=rcx) -> rax=X86_OK or X86_ERR_*
     decode_structured:
+        mov r8d, 64
+
+    // decode_structured_bits(bytes=rdi, len=rsi, pc=rdx, insn_out=rcx, bits=r8) -> rax=status
+    // bits selects x86 decode mode: 16, 32, or 64.
+    decode_structured_bits:
         sub rsp, 40             // X86DecodeCtx (32B) + align
         mov qword [rsp + t.X86DecodeCtx.bytes], rdi
         mov qword [rsp + t.X86DecodeCtx.avail], rsi
         mov qword [rsp + t.X86DecodeCtx.address], rdx
-        mov byte [rsp + t.X86DecodeCtx.mode], 64
+        mov byte [rsp + t.X86DecodeCtx.mode], r8b
         mov byte [rsp + t.X86DecodeCtx.flags], 0
         mov word [rsp + 26], 0
         mov dword [rsp + 28], 0

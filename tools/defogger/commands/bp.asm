@@ -20,7 +20,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10064
         stack_net 0
     end
     contract cmd_hbreak
@@ -34,28 +34,28 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10080
         stack_net 0
     end
     contract cmd_watch
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6464
+        stack_max 10088
         stack_net 0
     end
     contract cmd_rwatch
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6464
+        stack_max 10088
         stack_net 0
     end
     contract cmd_awatch
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6464
+        stack_max 10088
         stack_net 0
     end
     contract cmd_delete
@@ -399,10 +399,11 @@ cmd_cond:
     call io.write_cstr
     jmp .ok
 .comp_err:
+    push rax
     lea rdi, [cmn.s_ks_err]
     call io.write_cstr
-    neg rax
-    mov rdi, rax
+    pop rdi
+    neg rdi
     call io.write_dec64
     call io.write_nl
     jmp .ok

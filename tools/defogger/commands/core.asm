@@ -77,21 +77,21 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10112
         stack_net 0
     end
     contract cmd_info
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10224
         stack_net 0
     end
     contract cmd_thread
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10048
         stack_net 0
     end
     contract cmd_detach
@@ -126,14 +126,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10024
         stack_net 0
     end
     contract cmd_list
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6400
+        stack_max 10048
         stack_net 0
     end
     contract cmd_dir
@@ -888,10 +888,11 @@ cmd_eval:
         call io.write_nl
         jmp .ok
     .err:
+        push rax
         lea rdi, [cmn.s_ks_err]
         call io.write_cstr
-        neg rax
-        mov rdi, rax
+        pop rdi
+        neg rdi
         call io.write_dec64
         call io.write_nl
         jmp .ok

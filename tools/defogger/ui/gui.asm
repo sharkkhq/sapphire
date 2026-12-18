@@ -140,7 +140,7 @@ contract render
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1664
+    stack_max 1808
     stack_net 0
 end
 

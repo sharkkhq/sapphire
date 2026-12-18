@@ -622,7 +622,7 @@ if_arch x86_64
 
         // Check step-over SW BP completion
         mov eax, dword [rbx + R16_STEP_OVER_BP]
-        cmp eax, 0
+        test eax, eax
         jl .chk_hw_so
         imul rcx, rax, Rm16SwBp.SIZE
         lea r8, [rbx + R16_SW_BPS + rcx]

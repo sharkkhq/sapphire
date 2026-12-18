@@ -10610,7 +10610,7 @@ if_arch x86_64
         jz .sv_mi_b8
         // Expand imm8 bits to 8 bytes (each bit -> 0xFF or 0x00)
         pop rcx                             // imm8
-        xor rax, rax
+        xor eax, eax
         mov edx, 8
     .sv_mi_e64:
         shl rax, 8

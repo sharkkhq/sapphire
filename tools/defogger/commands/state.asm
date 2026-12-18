@@ -178,4 +178,7 @@ region bss, nobits, align=16
     g_gr_pkts:        reserve dft.GpuDiffPacket[1024], align=16
     g_mcp_mode:       reserve u32, align=4
     g_mcp_allow_gpu:  reserve u32, align=4
+    g_abi_mode:       reserve u32, align=4
+    g_abi_explicit:   reserve u32, align=4
+    g_launch_cmd:     reserve u8[4096], align=16
 end

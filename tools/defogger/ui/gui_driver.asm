@@ -222,7 +222,7 @@ contract print_u64
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 88
+    stack_max 112
     stack_net 0
 end
 
@@ -262,7 +262,7 @@ contract report_font
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 768
+    stack_max 816
     stack_net 0
 end
 
@@ -270,7 +270,7 @@ contract run_ttf_probe
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 896
+    stack_max 1168
     stack_net 0
 end
 

@@ -7,6 +7,7 @@ import "defogger/platform/linux/io.asm" as io
 import "defogger/core/symmap.asm" as sym
 import "defogger/core/provenance.asm" as prov
 import "defogger/core/decode_hook.asm" as dec
+import "defogger/core/pe.asm" as pe
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/target/linux/ptrace.asm" as ptc
 import "defogger/target/common/types.asm" as ct
@@ -295,7 +296,20 @@ cmd_x:
     lea rdx, [st.g_mem_buf]
     call disp.read_mem
     test rax, rax
+    jg .x_rd_ok
+    // Offline/fallback read from loaded PE module image
+    mov rdi, qword [rsp + 16]
+    lea rsi, [st.g_mem_buf]
+    mov rdx, qword [rsp + 0]
+    imul rdx, qword [rsp + 8]
+    cmp rdx, 4096
+    jbe .x_pe_len
+    mov edx, 4096
+.x_pe_len:
+    call cmn.read_pe_va
+    test rax, rax
     jle .mem_err
+    xor edx, edx
 .x_rd_ok:
     mov qword [rsp + 24], rax       // bytes read
     mov qword [rsp + 32], rdx       // fault
@@ -382,7 +396,7 @@ cmd_x:
     ret
 
 cmd_disas:
-    frame save rbx, r12, r13, r14, r15, locals(buf: u8[112]), align 16
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[320]), align 16
         // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes, [rsp+80]=pc, [rsp+88]=count, [rsp+96]=target
         mov r12, rdi                    // args_ptr
     mov r13, rsi                    // args_end
@@ -496,10 +510,36 @@ cmd_disas:
     mov ecx, 16
     call disp.read_mem
     test rax, rax
-    jle .ok
-    mov edi, dword [rsp + ct.TargetDesc.arch]
+    jg .d_read_ok
+    mov rdi, r14
     lea rsi, [rsp + 64]
-    mov rdx, rax
+    mov edx, 16
+    call cmn.read_pe_va
+    test rax, rax
+    jle .ok
+.d_read_ok:
+    mov qword [rsp + 104], rax
+    mov ebx, dword [rsp + ct.TargetDesc.arch]
+    cmp ebx, ct.TARCH_X86_64
+    jne .d_arch_ok
+    mov rdi, r14
+    call pe.module_kind_va
+    cmp eax, pe.MOD_PE32
+    je .d_set32
+    call cmn.target_x86_bits
+    cmp eax, 32
+    jne .d_arch_ok
+.d_set32:
+    mov ebx, ct.TARCH_X86_32
+.d_arch_ok:
+    mov qword [rsp + 304], 64
+    cmp ebx, ct.TARCH_X86_32
+    jne .d_bits_ok
+    mov qword [rsp + 304], 32
+.d_bits_ok:
+    mov rdx, qword [rsp + 104]
+    mov edi, ebx
+    lea rsi, [rsp + 64]
     mov rcx, r14
     lea r8, [st.g_dec_buf]
     mov r9d, 255
@@ -528,6 +568,21 @@ cmd_disas:
     mov rdi, qword [rsp + 96]
     call io.write_hex64
 .no_bt:
+    // ABI annotation for ret N / indirect vtable calls
+    cmp dword [st.g_abi_mode], kapi.ABI_SYSV
+    je .no_hint
+    lea rdi, [rsp + 64]
+    mov rsi, qword [rsp + 104]
+    mov rdx, r14
+    lea rcx, [rsp + 112]
+    mov r8, qword [rsp + 304]
+    call dec.decode_structured_bits
+    test eax, eax
+    jnz .no_hint
+    lea rdi, [rsp + 112]
+    mov rsi, r14
+    call cmn.print_abi_hint
+.no_hint:
     // Provenance annotation if loaded
     cmp dword [st.g_dfg_loaded], 0
     je .no_pr
@@ -703,9 +758,23 @@ cmd_where:
     call io.write_str
     call io.write_nl
 
-    mov edi, dword [rsp + ct.TargetDesc.arch]
+    mov qword [rsp + 96], rbx
+    mov ebx, dword [rsp + ct.TargetDesc.arch]
+    cmp ebx, ct.TARCH_X86_64
+    jne .w_arch_ok
+    mov rdi, r12
+    call pe.module_kind_va
+    cmp eax, pe.MOD_PE32
+    je .w_set32
+    call cmn.target_x86_bits
+    cmp eax, 32
+    jne .w_arch_ok
+.w_set32:
+    mov ebx, ct.TARCH_X86_32
+.w_arch_ok:
+    mov edi, ebx
     lea rsi, [rsp + 64]
-    mov rdx, rbx
+    mov rdx, qword [rsp + 96]
     mov rcx, r12
     lea r8, [st.g_dec_buf]
     mov r9d, 255

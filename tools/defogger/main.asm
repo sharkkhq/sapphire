@@ -7,6 +7,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as lfs
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
@@ -29,6 +30,9 @@ import "defogger/platform/linux/sys.asm" as psys
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/effects.asm" as eff
 import "defogger/core/symmap.asm" as sym
+import "defogger/core/compat32.asm" as c32
+import "defogger/core/abi.asm" as abi
+import "defogger/core/pe.asm" as pe
 import "defogger/core/provenance.asm" as prov
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/core/cli_parse.asm" as clip
@@ -112,7 +116,7 @@ import "defogger/diff/cmd_table.asm" as dctbl
 import "defogger/ui/term.asm" as term
 import "defogger/ui/term_linux.asm" as tlin
 import "defogger/ui/model.asm" as mdl
-import "defogger/ui/path_elide.asm" as pe
+import "defogger/ui/path_elide.asm" as pel
 import "defogger/ui/widgets.asm" as wid
 import "defogger/ui/tui.asm" as tui
 import "defogger/ui/model_live.asm" as mlive
@@ -176,6 +180,8 @@ import "defogger/commands/mem.asm" as cmd_mem
 import "defogger/commands/core.asm" as cmd_core
 import "defogger/commands/replay.asm" as cmd_rep
 import "defogger/commands/gpu.asm" as cmd_gpu
+import "defogger/commands/modules.asm" as cmd_mod
+import "defogger/commands/abi.asm" as cmd_abi
 import "defogger/mcp/server.asm" as mcp
 
 ehdr:
@@ -596,6 +602,11 @@ _start:
     call str.eq
     test rax, rax
     jnz .opt_allow_gpu
+    mov rdi, r15
+    lea rsi, [s_opt_dashdash]
+    call str.eq
+    test rax, rax
+    jnz .opt_dashdash
 .chk_unknown:
     // Unknown flag
     lea rdi, [s_err_arg]
@@ -621,6 +632,41 @@ _start:
     mov dword [st.g_mcp_allow_gpu], 1
     inc rbx
     jmp .arg_lp
+
+.opt_dashdash:
+    // Build "run <cmd> [args...]" command string for launch-under-defogger mode
+    lea r8, [st.g_launch_cmd]
+    mov byte [r8 + 0], 'r'
+    mov byte [r8 + 1], 'u'
+    mov byte [r8 + 2], 'n'
+    add r8, 3
+    lea r9, [st.g_launch_cmd + 4095]
+    mov r10, rbx
+    inc r10
+.dd_arg_lp:
+    cmp r10, r12
+    jae .dd_done
+    mov r11, qword [r13 + r10 * 8]
+    cmp r8, r9
+    jae .dd_done
+    mov byte [r8], ' '
+    inc r8
+.dd_cp:
+    movzx eax, byte [r11]
+    test al, al
+    jz .dd_next
+    cmp r8, r9
+    jae .dd_done
+    mov byte [r8], al
+    inc r8
+    inc r11
+    jmp .dd_cp
+.dd_next:
+    inc r10
+    jmp .dd_arg_lp
+.dd_done:
+    mov byte [r8], 0
+    jmp .args_done
 
 .opt_g:
     inc rbx
@@ -774,6 +820,15 @@ _start:
     call mcp.run
     jmp .exit_ok
 .not_mcp:
+    // If `-- <cmd> [args...]` launch mode was used, run it first
+    cmp byte [st.g_launch_cmd], 0
+    je .no_launch_cmd
+    lea rdi, [st.g_launch_cmd]
+    call str.len
+    lea rdi, [st.g_launch_cmd]
+    mov rsi, rax
+    call exec_line
+.no_launch_cmd:
     // If batch commands/scripts were queued, run them in order and exit
     mov eax, dword [st.g_batch_cnt]
     test eax, eax
@@ -1107,6 +1162,8 @@ emit psys.text
 emit io.text
 emit eff.text
 emit sym.text
+emit abi.text
+emit pe.text
 emit prov.text
 emit sidecar.text
 emit x86d.text
@@ -1180,7 +1237,7 @@ emit gdiff.text
 emit dctbl.text
 emit term.text
 emit tlin.text
-emit pe.text
+emit pel.text
 emit wid.text
 emit tui.text
 emit mlive.text
@@ -1233,6 +1290,8 @@ emit cmd_mem.text
 emit cmd_rep.text
 emit cmd_core.text
 emit cmd_gpu.text
+emit cmd_mod.text
+emit cmd_abi.text
 emit mcp.text
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -1299,6 +1358,8 @@ emit gpcmds.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
 
+emit abi.rodata
+emit pe.rodata
 emit cmn.rodata
 emit nat.rodata
 emit cmd_bp.rodata
@@ -1306,6 +1367,8 @@ emit cmd_mem.rodata
 emit cmd_rep.rodata
 emit cmd_core.rodata
 emit cmd_gpu.rodata
+emit cmd_mod.rodata
+emit cmd_abi.rodata
 emit mcp.rodata
 
 // ---- CLI Entrypoint Strings & Command Registration Tables ----
@@ -1331,6 +1394,7 @@ s_opt_command:       byte "--command", 0
 s_opt_command_eq:    byte "--command=", 0
 s_opt_mcp:           byte "--mcp", 0
 s_opt_allow_gpu:     byte "--allow-live-gpu", 0
+s_opt_dashdash:      byte "--", 0
 s_cli_usage:
     byte "Usage: defogger [OPTIONS]\n"
     byte "Options:\n"
@@ -1342,6 +1406,7 @@ s_cli_usage:
     byte "  -e, --command <CMD>       Execute single command\n"
     byte "      --mcp                 Run pure-assembly MCP JSON-RPC 2.0 server on stdio\n"
     byte "      --allow-live-gpu      Opt in to live GPU KFD/DRM commands in --mcp mode\n"
+    byte "      -- <cmd> [args...]    Launch command directly under ptrace (then run -e batch/REPL)\n"
     byte "  -h, --help                Show this help message\n", 0
 s_err_batch_full:    byte "error: too many batch commands/scripts (max 80)\n", 0
 s_err_dfg_bad: byte "error: invalid or malformed .defogger file\n", 0
@@ -1354,7 +1419,7 @@ s_cn_target:   byte "target", 0
 s_ca_target:   byte "native | remote <host:port|unix:path> | kdp <unix:path>", 0
 s_ch_target:   byte "Select or connect debug target", 0
 s_cn_run:      byte "run", 0
-s_cal_run:     byte "r", 0
+s_cal_run:     byte "r,launch", 0
 s_ca_run:      byte "<path> [args...]", 0
 s_ch_run:      byte "Launch native process under ptrace", 0
 s_cn_attach:   byte "attach", 0
@@ -1463,6 +1528,24 @@ s_ch_tui:      byte "Launch live interactive TUI over active target + KTR/.defog
 s_cn_locals:   byte "locals", 0
 s_ca_locals:   byte "[sym|addr]", 0
 s_ch_locals:   byte "Show Hydro local variables for current frame or symbol", 0
+s_cn_modules:  byte "modules", 0
+s_ca_modules:  byte "[refresh]", 0
+s_ch_modules:  byte "List loaded modules (PE32/PE32+/ELF), bases, sizes, export counts", 0
+s_cn_exports:  byte "exports", 0
+s_ca_exports:  byte "<module> [filter]", 0
+s_ch_exports:  byte "List PE module exports (RVA, VA, ordinal, name, forwarder)", 0
+s_cn_imports:  byte "imports", 0
+s_ca_imports:  byte "<module> [filter]", 0
+s_ch_imports:  byte "List PE module imported DLLs and functions (IAT VA, dll!func)", 0
+s_cn_pe:       byte "pe", 0
+s_ca_pe:       byte "load <path> [base] | info <module> | demangle <name>", 0
+s_ch_pe:       byte "Load/inspect PE32/PE32+ modules and demangle MSVC names", 0
+s_cn_abi:      byte "abi", 0
+s_ca_abi:      byte "[sysv|win64|cdecl|stdcall|thiscall|fastcall]", 0
+s_ch_abi:      byte "Inspect or select active calling-convention ABI profile", 0
+s_cn_args:     byte "args", 0
+s_ca_args:     byte "[N]", 0
+s_ch_args:     byte "Decode function arguments according to active ABI profile", 0
 align 8
 g_replay_handlers:
     qword cmd_rep.cmd_record
@@ -1477,7 +1560,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
     qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 38
+CORE_CMD_COUNT = 44
 
 align 8
 g_core_cmds:
@@ -1542,7 +1625,7 @@ g_core_cmds:
     qword s_cn_xregs, 0, 0, s_ch_xregs, nat.cmd_xregs, ct.TCAP_STOPPED | ct.TCAP_XSTATE
     dword 0, 0
     // 21. x/ (prefix match)
-    qword s_cn_x, 0, s_ca_x, s_ch_x, cmd_mem.cmd_x, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
+    qword s_cn_x, 0, s_ca_x, s_ch_x, cmd_mem.cmd_x, ct.TCAP_NONE
     dword cmdt.FLAG_PREFIX, 0
     // 22. maps
     qword s_cn_maps, 0, 0, s_ch_maps, cmd_core.cmd_maps, ct.TCAP_STOPPED | ct.TCAP_MAPS
@@ -1566,7 +1649,7 @@ g_core_cmds:
     qword s_cn_dir, s_cal_dir, s_ca_dir, s_ch_dir, cmd_core.cmd_dir, ct.TCAP_NONE
     dword 0, 0
     // 28. disas
-    qword s_cn_disas, s_cal_disas, s_ca_disas, s_ch_disas, cmd_mem.cmd_disas, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
+    qword s_cn_disas, s_cal_disas, s_ca_disas, s_ch_disas, cmd_mem.cmd_disas, ct.TCAP_NONE
     dword 0, 0
     // 29. tui (contract is registered via contract/cmd_table.asm)
     qword s_cn_tui, 0, s_ca_tui, s_ch_tui, cmd_core.cmd_tui, ct.TCAP_NONE
@@ -1595,6 +1678,24 @@ g_core_cmds:
     // 37. locals
     qword s_cn_locals, 0, s_ca_locals, s_ch_locals, nat.cmd_locals, ct.TCAP_NONE
     dword 0, 0
+    // 38. modules
+    qword s_cn_modules, 0, s_ca_modules, s_ch_modules, cmd_mod.cmd_modules, ct.TCAP_NONE
+    dword 0, 0
+    // 39. exports
+    qword s_cn_exports, 0, s_ca_exports, s_ch_exports, cmd_mod.cmd_exports, ct.TCAP_NONE
+    dword 0, 0
+    // 40. imports
+    qword s_cn_imports, 0, s_ca_imports, s_ch_imports, cmd_mod.cmd_imports, ct.TCAP_NONE
+    dword 0, 0
+    // 41. pe
+    qword s_cn_pe, 0, s_ca_pe, s_ch_pe, cmd_mod.cmd_pe, ct.TCAP_NONE
+    dword 0, 0
+    // 42. abi
+    qword s_cn_abi, 0, s_ca_abi, s_ch_abi, cmd_abi.cmd_abi, ct.TCAP_NONE
+    dword 0, 0
+    // 43. args
+    qword s_cn_args, 0, s_ca_args, s_ch_args, cmd_abi.cmd_args, ct.TCAP_STOPPED | ct.TCAP_READ_REGS | ct.TCAP_READ_MEM
+    dword 0, 0
 
 align 4096
 text_end:
@@ -1607,6 +1708,7 @@ rw_start:
     emit gplive.data
 file_end:
     emit crc.bss
+    emit pe.bss
     emit st.bss
     emit mcp.bss
 bss_end:

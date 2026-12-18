@@ -16,14 +16,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 152
         stack_net 0
     end
     contract print_finding
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 192
+        stack_max 200
         stack_net 0
     end
     contract print_report

@@ -68,7 +68,7 @@ contract io_dec64
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 80
+    stack_max 104
     stack_net 0
 end
 contract parse_num_span
@@ -962,7 +962,7 @@ exec_cmd:
     cmp ecx, 8
     ja .reg_raw_hex
     // Little-endian integer value up to 8 bytes
-    xor rdi, rdi
+    xor edi, edi
     xor r8d, r8d
     lea r11, [g_mem_buf]
     add r11, r15
@@ -1039,7 +1039,7 @@ exec_cmd:
     call io_cstr
     cmp r13, 8
     ja .p_hex
-    xor rdi, rdi
+    xor edi, edi
     xor r8d, r8d
 .ple:
     cmp r8, r13

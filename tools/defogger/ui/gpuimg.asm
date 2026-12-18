@@ -652,7 +652,7 @@ read_pixel:
         mov dword [r12 + GpuPixelVal.raw_lo], eax
         mov r14d, dword [rbx + GpuImgDesc.format]
 
-        cmp r14d, GPUIMG_FMT_RGBA8
+        test r14d, r14d
         je .fmt_rgba8
         cmp r14d, GPUIMG_FMT_BGRA8
         je .fmt_bgra8

@@ -16,6 +16,7 @@ import "defogger/platform/linux/io.asm" as io
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/core/compat32.asm" as c32
 
 if_arch x86
     bits 64
@@ -26,20 +27,20 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 32
+        stack_max 288
         stack_net 0
     end
     contract set_regs
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 32
+        stack_max 320
         stack_net 0
     end
     contract threads_init
         inputs    rdi, rsi, rdx
         outputs   none
-        clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, flags
         stack_max 32
         stack_net 0
     end
@@ -82,21 +83,21 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 640
         stack_net 0
     end
     contract launch
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 560
         stack_net 0
     end
     contract attach
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 552
         stack_net 0
     end
     contract detach
@@ -138,37 +139,103 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 536
         stack_net 0
     end
 end
 
 region text
+emit c32.text
 if_arch x86_64
     // get_regs(pid=rdi, regs_buf=rsi) -> rax=0_or_neg_errno
+    // Handles both 64-bit user_regs_struct (216B) and i386 compat
+    // user_regs_struct32 (68B / cs==0x23), unpacking into canonical UserRegsX64.
     get_regs:
-        sub rsp, 16
-        mov qword [rsp + 0], rsi
+        sub rsp, 256            // [0..15]=iov, [16..231]=temp regs, [232]=out_buf
+        mov qword [rsp + 0], rsp
+        add qword [rsp + 0], 16
         mov qword [rsp + 8], pt.UserRegsX64.SIZE
+        mov qword [rsp + 232], rsi
         mov rsi, rdi            // pid
         mov edi, pt.PTRACE_GETREGSET
         mov edx, pt.NT_PRSTATUS
-        mov rcx, rsp
+        lea rcx, [rsp + 0]
         call psys.ptrace
-        add rsp, 16
+        test rax, rax
+        js .gr_out
+        mov r9, qword [rsp + 232]
+        mov r8, qword [rsp + 8]
+        cmp r8, c32.USER_REGS32_SIZE
+        je .gr_unpack32
+        cmp qword [rsp + 16 + pt.UserRegsX64.cs], c32.COMPAT32_CS
+        je .gr_norm64
+        mov rdi, r9
+        lea rsi, [rsp + 16]
+        mov edx, pt.UserRegsX64.SIZE
+        call mem.copy
+        xor eax, eax
+        jmp .gr_out
+    .gr_unpack32:
+        lea rdi, [rsp + 16]
+        mov rsi, r9
+        call c32.unpack32
+        xor eax, eax
+        jmp .gr_out
+    .gr_norm64:
+        lea rdi, [rsp + 16]
+        mov rsi, r9
+        call c32.normalize64
+        xor eax, eax
+    .gr_out:
+        add rsp, 256
         ret
 
     // set_regs(pid=rdi, regs_buf=rsi) -> rax=0_or_neg_errno
+    // Probes active NT_PRSTATUS regset width when cs==0x23 so both 68B i386 regset and 216B x64 regset kernels stay exact.
     set_regs:
-        sub rsp, 16
-        mov qword [rsp + 0], rsi
+        sub rsp, 288            // [0..15]=iov, [16..231]=probe/regs32, [240]=pid, [248]=regs_buf
+        mov qword [rsp + 240], rdi
+        mov qword [rsp + 248], rsi
+        cmp qword [rsi + pt.UserRegsX64.cs], c32.COMPAT32_CS
+        jne .sr_64
+        // Probe kernel NT_PRSTATUS regset size before writing
+        lea rax, [rsp + 16]
+        mov qword [rsp + 0], rax
         mov qword [rsp + 8], pt.UserRegsX64.SIZE
-        mov rsi, rdi            // pid
+        mov rsi, rdi
+        mov edi, pt.PTRACE_GETREGSET
+        mov edx, pt.NT_PRSTATUS
+        lea rcx, [rsp + 0]
+        call psys.ptrace
+        test rax, rax
+        js .sr_out
+        cmp qword [rsp + 8], c32.USER_REGS32_SIZE
+        jne .sr_64_reload
+        mov rdi, qword [rsp + 248]
+        lea rsi, [rsp + 16]
+        call c32.pack32
+        lea rax, [rsp + 16]
+        mov qword [rsp + 0], rax
+        mov qword [rsp + 8], c32.USER_REGS32_SIZE
+        mov rsi, qword [rsp + 240]
         mov edi, pt.PTRACE_SETREGSET
         mov edx, pt.NT_PRSTATUS
-        mov rcx, rsp
+        lea rcx, [rsp + 0]
         call psys.ptrace
-        add rsp, 16
+        jmp .sr_out
+    .sr_64_reload:
+        mov rdi, qword [rsp + 240]
+        mov rsi, qword [rsp + 248]
+    .sr_64:
+        mov qword [rsp + 0], rsi
+        mov qword [rsp + 8], pt.UserRegsX64.SIZE
+        mov rsi, rdi
+        mov edi, pt.PTRACE_SETREGSET
+        mov edx, pt.NT_PRSTATUS
+        lea rcx, [rsp + 0]
+        call psys.ptrace
+    .sr_out:
+        add rsp, 288
         ret
 
     // threads_init(ctx=rdi, first_tid=rsi, rip=rdx)
@@ -645,6 +712,9 @@ if_arch x86_64
         call get_regs
         test rax, rax
         js .fail_clear
+        lea rdi, [rsp + 16]
+        call c32.is_compat_regs
+        mov dword [rbx + kapi.TargetCtx.compat32], eax
         mov rdx, qword [rsp + 16 + pt.UserRegsX64.rip]
         mov qword [rbx + kapi.TargetCtx.last_rip], rdx
         mov rdi, rbx
@@ -736,6 +806,9 @@ if_arch x86_64
         call get_regs
         test rax, rax
         js .out
+        lea rdi, [rsp + 16]
+        call c32.is_compat_regs
+        mov dword [rbx + kapi.TargetCtx.compat32], eax
         mov rdx, qword [rsp + 16 + pt.UserRegsX64.rip]
         mov qword [rbx + kapi.TargetCtx.last_rip], rdx
         mov rdi, rbx
@@ -951,7 +1024,16 @@ if_arch x86_64
         mov edi, r14d
         lea rsi, [rsp + 144]
         call get_regs
+        test rax, rax
+        js .rd_regs_err
+        lea rdi, [rsp + 144]
+        call c32.is_compat_regs
+        mov dword [rbx + kapi.TargetCtx.compat32], eax
         mov rax, qword [rsp + 144 + pt.UserRegsX64.rip]
+        jmp .rd_regs_done
+    .rd_regs_err:
+        xor eax, eax
+    .rd_regs_done:
         mov qword [rbx + kapi.TargetCtx.last_rip], rax
         mov rcx, qword [rsp + 360]
         mov qword [rcx + kapi.ThreadEntry.last_rip], rax
@@ -1553,6 +1635,8 @@ if_arch x86_64
         call get_regs
         test rax, rax
         js .err
+        cmp qword [rsp + pt.UserRegsX64.cs], c32.COMPAT32_CS
+        je .compat32
 
         // Row 1: rax rbx rcx rdx
         lea rdi, [.s_rax]
@@ -1738,6 +1822,83 @@ if_arch x86_64
         call io.write_nl
         jmp .done
 
+    .compat32:
+        // Row 1: eax ebx ecx edx
+        lea rdi, [.s_eax]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rax]
+        call io.write_hex32x
+        lea rdi, [.s_ebx]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rbx]
+        call io.write_hex32x
+        lea rdi, [.s_ecx]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rcx]
+        call io.write_hex32x
+        lea rdi, [.s_edx]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rdx]
+        call io.write_hex32x
+        call io.write_nl
+        // Row 2: esi edi ebp esp
+        lea rdi, [.s_esi]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rsi]
+        call io.write_hex32x
+        lea rdi, [.s_edi]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rdi]
+        call io.write_hex32x
+        lea rdi, [.s_ebp]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rbp]
+        call io.write_hex32x
+        lea rdi, [.s_esp]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rsp]
+        call io.write_hex32x
+        call io.write_nl
+        // Row 3: eip eflags
+        lea rdi, [.s_eip]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.rip]
+        call io.write_hex32x
+        lea rdi, [.s_efl]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.eflags]
+        call io.write_hex32x
+        call io.write_nl
+        // Row 4: cs ds es fs gs ss [mode=x86-32/compat]
+        lea rdi, [.s_cs32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.cs]
+        call io.write_hex32x
+        lea rdi, [.s_ds32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.ds]
+        call io.write_hex32x
+        lea rdi, [.s_es32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.es]
+        call io.write_hex32x
+        lea rdi, [.s_fs32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.fs]
+        call io.write_hex32x
+        lea rdi, [.s_gs32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.gs]
+        call io.write_hex32x
+        lea rdi, [.s_ss32]
+        call io.write_cstr
+        mov edi, dword [rsp + pt.UserRegsX64.ss]
+        call io.write_hex32x
+        lea rdi, [.s_mode32]
+        call io.write_cstr
+        call io.write_nl
+        jmp .done
+
     .err:
         lea rdi, [.s_err]
         call io.write_cstr
@@ -1747,6 +1908,23 @@ if_arch x86_64
         pop rbx
         ret
 
+    .s_eax:  byte "eax=", 0
+    .s_ebx:  byte " ebx=", 0
+    .s_ecx:  byte " ecx=", 0
+    .s_edx:  byte " edx=", 0
+    .s_esi:  byte "esi=", 0
+    .s_edi:  byte " edi=", 0
+    .s_ebp:  byte " ebp=", 0
+    .s_esp:  byte " esp=", 0
+    .s_eip:  byte "eip=", 0
+    .s_efl:  byte " eflags=", 0
+    .s_cs32: byte "cs=", 0
+    .s_ds32: byte " ds=", 0
+    .s_es32: byte " es=", 0
+    .s_fs32: byte " fs=", 0
+    .s_gs32: byte " gs=", 0
+    .s_ss32: byte " ss=", 0
+    .s_mode32: byte " [mode=x86-32/compat]", 0
     .s_rax:  byte "rax=", 0
     .s_rbx:  byte " rbx=", 0
     .s_rcx:  byte " rcx=", 0
