@@ -290,6 +290,33 @@ BGT_SHR_CNT  = BuildGpuOut.shr_cnt
 BGT_SHRG_CNT = BuildGpuOut.shrg_cnt
 BGT_OUT_SIZE = BuildGpuOut.SIZE
 
+// Per-build scratch & acceleration context stored at state[ST_DFG_FLC] (80 bytes).
+// Zero-initialized by sys.alloc; cleared back to 0 at end of write_defogger_file.
+struct DfgCtx
+	flc_arr:     u64
+	flc_cap:     u64
+	hloc_ht:     u64
+	hloc_ht_cap: u64
+	fid_ht:      u64
+	fid_ht_cap:  u64
+	fid_ht_cnt:  u64
+	sh_ht:       u64
+	sh_ht_cap:   u64
+	sbuf_has_ht: u64
+end
+assert DfgCtx.SIZE == 80
+DC_FLC_ARR  = DfgCtx.flc_arr
+DC_FLC_CAP  = DfgCtx.flc_cap
+DC_HLOC_HT  = DfgCtx.hloc_ht
+DC_HLOC_CAP = DfgCtx.hloc_ht_cap
+DC_FID_HT   = DfgCtx.fid_ht
+DC_FID_CAP  = DfgCtx.fid_ht_cap
+DC_FID_CNT  = DfgCtx.fid_ht_cnt
+DC_SH_HT    = DfgCtx.sh_ht
+DC_SH_CAP   = DfgCtx.sh_ht_cap
+DC_SBUF_HT  = DfgCtx.sbuf_has_ht
+DC_SIZE     = DfgCtx.SIZE
+
 // ============================================================================
 // Portable Contracts (all 33 routines)
 // ============================================================================
@@ -558,7 +585,52 @@ contract write_defogger_file
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1792
+	stack_max 1920
+	stack_net 0
+end
+contract fnv1a_cstr
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 0
+	stack_net 0
+end
+contract fid_ht_insert
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+contract build_fid_ht
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
+	stack_net 0
+end
+contract build_hloc_index
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+contract build_sh_ht
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract build_sym_label_ht
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+contract lookup_sym_label_ht
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -2182,7 +2254,7 @@ resolve_file_id:
 	do
 		let fp_in @ abi.arg0, res @ abi.ret0
 		let f_ptr @ abi.s0, mlen @ abi.s1, idx @ abi.s2, found @ abi.s3
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, mp @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, mp @ abi.arg2, a3 @ abi.arg3
 
 		if fp_in == 0 then
 			movi @res, DFG_NONE
@@ -2190,6 +2262,58 @@ resolve_file_id:
 		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			f_ptr = fp_in
+			a0 = mem64[state + sapphire.ST_DFG_FLC]
+			if a0 ~= 0 then
+				mlen = mem64[a0 + DC_FID_HT]
+				if mlen ~= 0 then
+					idx = mem64[a0 + DC_FID_CAP]
+					idx -= 1
+					a0 = f_ptr
+					invoke fnv1a_cstr
+					found = r0
+					found &= idx
+					repeat
+						mp = found
+						mp <<= 4
+						mp += mlen
+						a3 = mem64[mp + 8]
+						if a3 == 0 then
+							movi @res, DFG_NONE
+							break
+						end
+						a0 = mem64[mp]
+						if a0 == f_ptr then
+							a3 -= 1
+							mp = mem64[state + sapphire.ST_MOD_LEN]
+							if a3 <u mp then
+								res = a3
+							else
+								movi @res, DFG_NONE
+							end
+							break
+						end
+						a1 = f_ptr
+						invoke sys.streq
+						if r0 ~= 0 then
+							mp = found
+							mp <<= 4
+							mp += mlen
+							a3 = mem64[mp + 8]
+							a3 -= 1
+							mp = mem64[state + sapphire.ST_MOD_LEN]
+							if a3 <u mp then
+								res = a3
+							else
+								movi @res, DFG_NONE
+							end
+							break
+						end
+						found += 1
+						found &= idx
+					until found <s 0
+					goto .rfi_ret
+				end
+			end
 			mlen = mem64[state + sapphire.ST_MOD_LEN]
 			idx = 0
 			found = 0
@@ -2226,6 +2350,7 @@ resolve_file_id:
 			else
 				movi @res, DFG_NONE
 			end
+			.rfi_ret:
 		end
 		ret
 	end
@@ -2384,7 +2509,7 @@ find_line_cols:
 			res1 = 0
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_ctx: u64, sp_src: u64), align 16
 			fid_s = fid_in
 			line_s = line_in
 			skip_s = skip_in
@@ -2393,60 +2518,116 @@ find_line_cols:
 			cur = 0
 			eff = 0
 
-			// Check monotonic line cache [defogger_flc] = {fid, line, ptr}
+			// Lazily allocate DfgCtx at state[ST_DFG_FLC] and per-fid line-start offset table
 			tmp = mem64[state + sapphire.ST_DFG_FLC]
 			if tmp == 0 then
-				a0 = 24
+				a0 = DC_SIZE
 				invoke sys.alloc
 				tmp = r0
-				c2 = -1
-				mem64[tmp] = c2
-				c2 = 0
-				mem64[tmp + 8] = c2
-				mem64[tmp + 16] = c2
 				mem64[state + sapphire.ST_DFG_FLC] = tmp
 			end
-			cur = 1
-			ok = 0
-			c2 = mem64[tmp]
-			if c2 == fid_s then
-				cur = mem64[tmp + 8]
-				if line_s >=u cur then
-					lptr = mem64[tmp + 16]
-					if lptr ~= 0 then
-						ok = 1
+			mem64[stack + frame.sp_ctx] = tmp
+
+			c2 = mem64[tmp + DC_FLC_CAP]
+			if fid_s >=u c2 then
+				lstart = mem64[state + sapphire.ST_MOD_LEN]
+				a0 = lstart
+				a0 <<= 4
+				invoke sys.alloc
+				eff = r0
+				tmp = mem64[stack + frame.sp_ctx]
+				inq = mem64[tmp + DC_FLC_ARR]
+				c2 = mem64[tmp + DC_FLC_CAP]
+				if inq ~= 0 then
+					cur = 0
+					while cur <u c2 do
+						chr = cur
+						chr <<= 4
+						ok = mem64[inq + chr]
+						mem64[eff + chr] = ok
+						chr += 8
+						ok = mem64[inq + chr]
+						mem64[eff + chr] = ok
+						cur += 1
 					end
 				end
+				mem64[tmp + DC_FLC_ARR] = eff
+				mem64[tmp + DC_FLC_CAP] = lstart
 			end
-			if ok == 0 then
-				a0 = fid_s
-				invoke core.mod_ptr
-				lptr = mem64[r0 + sapphire.MOD_SRC]
-				cur = 1
+
+			a0 = fid_s
+			invoke core.mod_ptr
+			lptr = mem64[r0 + sapphire.MOD_SRC]
+			mem64[stack + frame.sp_src] = lptr
+
+			tmp = mem64[stack + frame.sp_ctx]
+			eff = mem64[tmp + DC_FLC_ARR]
+			c2 = fid_s
+			c2 <<= 4
+			eff += c2
+			tmp = mem64[eff]
+			if tmp == 0 then
 				if lptr ~= 0 then
+					// Pass 1: count lines = 1 + count of '\n' before '\0'
+					cur = 1
+					inq = lptr
+					chr:32 = mem8[inq]
+					while chr:32 ~= 0 do
+						if chr:32 == 10 then
+							cur += 1
+						end
+						inq += 1
+						chr:32 = mem8[inq]
+					end
+					lstart = cur
+					a0 = cur
+					a0 <<= 2
+					invoke sys.alloc
+					tmp = r0
+					// Pass 2: record u32 byte offset of each line start
+					c2 = 0
+					mem32[tmp] = c2:32
+					cur = 1
+					inq = 0
+					chr:32 = mem8[lptr]
+					while chr:32 ~= 0 do
+						inq += 1
+						if chr:32 == 10 then
+							mem32[tmp + cur * 4] = inq:32
+							cur += 1
+						end
+						chr:32 = mem8[lptr + inq]
+					end
+					c2 = mem64[stack + frame.sp_ctx]
+					eff = mem64[c2 + DC_FLC_ARR]
+					c2 = fid_s
+					c2 <<= 4
+					eff += c2
+					mem64[eff] = tmp
+					mem64[eff + 8] = lstart
+				end
+			end
+
+			tmp = mem64[stack + frame.sp_ctx]
+			eff = mem64[tmp + DC_FLC_ARR]
+			c2 = fid_s
+			c2 <<= 4
+			eff += c2
+			tmp = mem64[eff]
+			cur = mem64[eff + 8]
+			ok = 0
+			if tmp ~= 0 then
+				if line_s <=u cur then
+					c2 = line_s
+					c2 -= 1
+					inq:32 = mem32[tmp + c2 * 4]
+					lptr = mem64[stack + frame.sp_src]
+					lptr += inq
 					ok = 1
 				end
 			end
 			eff = 0
 			if ok ~= 0 then
-				while cur ~= line_s do
-					chr:32 = mem8[lptr]
-					lptr += 1
-					if chr:32 == 0 then
-						ok = 0
-						cur = line_s
-					else
-						if chr:32 == 10 then
-							cur += 1
-						end
-					end
-				end
-			end
-			if ok ~= 0 then
-				tmp = mem64[state + sapphire.ST_DFG_FLC]
-				mem64[tmp] = fid_s
-				mem64[tmp + 8] = cur
-				mem64[tmp + 16] = lptr
 
 				// Find effective end before \n, \0, or // (outside quotes)
 				eff = 0
@@ -2648,27 +2829,69 @@ emit_range_row:
 					div56 = mem64[stmt + sapphire.SN_KIND]
 					if div56 == sapphire.STMT_DATA then
 						rs_p = mem64[stmt + sapphire.SN_ARG2]
-						sh_arr = mem64[state + sapphire.ST_DFG_SHADERS]
+						sh_arr = mem64[state + sapphire.ST_DFG_FLC]
 						sh_idx = 0
-						while sh_idx <s sh_len do
-							num = sh_idx
-							num <<= 7
-							num += sh_arr
-							div56 = mem64[num + RS_DATA_ITEM]
-							if div56 == rs_p then
-								rs_p = num
-								num = mem64[rdb + DB_LEN]
-								div56 = DFG_RANGE_SZ
-								if_arch aarch64
-									udiv @num, @num, @div56
-								elseif_arch x86
-									xor edx, edx
-									div @div56
+						if sh_arr ~= 0 then
+							sh_idx = mem64[sh_arr + DC_SH_HT]
+						end
+						if sh_idx ~= 0 then
+							if rs_p ~= 0 then
+								sh_len = mem64[sh_arr + DC_SH_CAP]
+								sh_len -= 1
+								num = rs_p
+								num >>= 3
+								div56 = rs_p
+								div56 >>= 17
+								num ^= div56
+								num &= sh_len
+								repeat
+									div56 = num
+									div56 <<= 4
+									div56 += sh_idx
+									sh_arr = mem64[div56]
+									if sh_arr == 0 then
+										break
+									end
+									if sh_arr == rs_p then
+										rs_p = mem64[div56 + 8]
+										num = mem64[rdb + DB_LEN]
+										div56 = DFG_RANGE_SZ
+										if_arch aarch64
+											udiv @num, @num, @div56
+										elseif_arch x86
+											xor edx, edx
+											div @div56
+										end
+										mem64[rs_p + RS_HOST_RNG] = num
+										break
+									end
+									num += 1
+									num &= sh_len
+								until num <s 0
+							end
+						else
+							sh_arr = mem64[state + sapphire.ST_DFG_SHADERS]
+							sh_idx = 0
+							while sh_idx <s sh_len do
+								num = sh_idx
+								num <<= 7
+								num += sh_arr
+								div56 = mem64[num + RS_DATA_ITEM]
+								if div56 == rs_p then
+									rs_p = num
+									num = mem64[rdb + DB_LEN]
+									div56 = DFG_RANGE_SZ
+									if_arch aarch64
+										udiv @num, @num, @div56
+									elseif_arch x86
+										xor edx, edx
+										div @div56
+									end
+									mem64[rs_p + RS_HOST_RNG] = num
+									sh_idx = sh_len
+								else
+									sh_idx += 1
 								end
-								mem64[rs_p + RS_HOST_RNG] = num
-								sh_idx = sh_len
-							else
-								sh_idx += 1
 							end
 						end
 					end
@@ -3250,6 +3473,65 @@ build_gpu_tables:
 							mem64[stack + frame.sp_rec_arr] = t0
 							t1 = mem64[prov + shir.ShaderProvSink.reg_cnt]
 							mem64[stack + frame.sp_rec_cnt] = t1
+
+							// Build O(1) open-addressed map vreg -> first SA_NAME (SA_KIND == 0) once per shader
+							t0 = 0
+							mem64[stack + frame.sp_cache_col] = t0
+							mem64[stack + frame.sp_cache_ecol] = t0
+							t1 = mem64[sd + shdr.SD_ALIAS_LEN]
+							if t1 >s 0 then
+								t2 = 16
+								t3 = t1
+								t3 <<= 1
+								while t2 <u t3 do
+									t2 <<= 1
+								end
+								mem64[stack + frame.sp_cache_ecol] = t2
+								a0 = t2
+								a0 <<= 4
+								invoke sys.alloc
+								mem64[stack + frame.sp_cache_col] = r0
+								t0 = mem64[sd + shdr.SD_ALIASES]
+								t1 = mem64[sd + shdr.SD_ALIAS_LEN]
+								t2 = 0
+								while t2 <s t1 do
+									a1 = shdr.SA_SIZE
+									a1 *= t2
+									a1 += t0
+									a2 = mem64[a1 + shdr.SA_KIND]
+									if a2 == 0 then
+										t3 = mem64[a1 + shdr.SA_INDEX]
+										t3 += 1
+										t4 = mem64[stack + frame.sp_cache_ecol]
+										t4 -= 1
+										a0 = t3
+										a0 &= t4
+										db = mem64[stack + frame.sp_cache_col]
+										repeat
+											a2 = a0
+											a2 <<= 4
+											a2 += db
+											t4 = mem64[a2]
+											if t4 == 0 then
+												mem64[a2] = t3
+												t4 = mem64[a1 + shdr.SA_NAME]
+												mem64[a2 + 8] = t4
+												break
+											end
+											if t4 == t3 then
+												break
+											end
+											t4 = mem64[stack + frame.sp_cache_ecol]
+											t4 -= 1
+											a0 += 1
+											a0 &= t4
+										until a0 <s 0
+									end
+									t2 += 1
+								end
+							end
+
+							t1 = mem64[stack + frame.sp_rec_cnt]
 							t2 = 0
 							mem64[stack + frame.sp_j] = t2
 							db = mem64[stack + frame.sp_shrgbuf]
@@ -3259,37 +3541,46 @@ build_gpu_tables:
 								rec <<= 4
 								rec += t0
 
-								// Find optional alias_str for vreg in ShaderDecl.SD_ALIASES
+								// Find optional alias_str for vreg in per-shader alias map
 								t0 = 0
 								mem64[stack + frame.sp_alias] = t0
 								t3:32 = mem16[rec + shir.ShaderRegRec.vreg]
 								t4 = shir.SHREG_VREG_NONE
 								if t3:32 ~= t4:32 then
-									t0 = mem64[sd + shdr.SD_ALIASES]
-									t1 = mem64[sd + shdr.SD_ALIAS_LEN]
-									t2 = 0
-									while t2 <s t1 do
-										a1 = shdr.SA_SIZE
-										a1 *= t2
-										a1 += t0
-										a2 = mem64[a1 + shdr.SA_KIND]
-										if a2 == 0 then
-											a2 = mem64[a1 + shdr.SA_INDEX]
-											if a2 == t3 then
-												a0 = mem64[stack + frame.sp_sbuf]
-												a1 = mem64[a1 + shdr.SA_NAME]
-												invoke str_intern
-												mem64[stack + frame.sp_alias] = r0
-												t3:32 = mem16[rec + shir.ShaderRegRec.vreg]
-												t0 = mem64[sd + shdr.SD_ALIASES]
-												t1 = mem64[sd + shdr.SD_ALIAS_LEN]
-												t2 = t1
-											else
-												t2 += 1
+									t0 = mem64[stack + frame.sp_cache_col]
+									if t0 ~= 0 then
+										t3 += 1
+										t4 = mem64[stack + frame.sp_cache_ecol]
+										t4 -= 1
+										a0 = t3
+										a0 &= t4
+										repeat
+											a1 = a0
+											a1 <<= 4
+											a1 += t0
+											a2 = mem64[a1]
+											if a2 == 0 then
+												break
 											end
-										else
-											t2 += 1
-										end
+											if a2 == t3 then
+												a1 = mem64[a1 + 8]
+												a0 = mem64[stack + frame.sp_sbuf]
+												t3 = mem64[state + sapphire.ST_DFG_FLC]
+												t4 = 0
+												if t3 ~= 0 then
+													t4 = mem64[t3 + DC_SBUF_HT]
+												end
+												if t4 ~= 0 then
+													invoke str_intern_ht
+												else
+													invoke str_intern
+												end
+												mem64[stack + frame.sp_alias] = r0
+												break
+											end
+											a0 += 1
+											a0 &= t4
+										until a0 <s 0
 									end
 								end
 
@@ -3343,7 +3634,16 @@ build_gpu_tables:
 					invoke sys.str_join_dot
 					a1 = r0
 					a0 = mem64[stack + frame.sp_sbuf]
-					invoke str_intern
+					t3 = mem64[state + sapphire.ST_DFG_FLC]
+					t4 = 0
+					if t3 ~= 0 then
+						t4 = mem64[t3 + DC_SBUF_HT]
+					end
+					if t4 ~= 0 then
+						invoke str_intern_ht
+					else
+						invoke str_intern
+					end
 					mem64[stack + frame.sp_name_str] = r0
 
 					a0 = mem64[rs + RS_EMIT_FILE]
@@ -3515,9 +3815,17 @@ write_defogger_file:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, file_cnt: u64, hdr_flags: u64, hfiles_ptr: u64, hfiles_cnt: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64, sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], hlbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, file_cnt: u64, hdr_flags: u64, hfiles_ptr: u64, hfiles_cnt: u64, dfg_ctx: u64, reg_sums: u64, sh2reg: u64, rcnt: u64, rord: u64, sym_ht: u64, sym_ht_cap: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64, sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], hlbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3]), align 16
 			// Ensure expansion table has root sentinel
 			invoke ensure_exp_init
+
+			// Allocate fresh per-build DfgCtx at state[ST_DFG_FLC] (cleared before return)
+			a0 = DC_SIZE
+			invoke sys.alloc
+			mem64[stack + frame.dfg_ctx] = r0
+			t0 = 1
+			mem64[r0 + DC_SBUF_HT] = t0
+			mem64[state + sapphire.ST_DFG_FLC] = r0
 
 			// Init all growable buffers
 			addr_stack @a0, frame.sbuf
@@ -3690,6 +3998,10 @@ write_defogger_file:
 				sv0 += 1
 			end
 
+			// Build O(1) file-id hash table for ST_MODS (and subsequent Hydro files)
+			a0 = mem64[stack + frame.dfg_ctx]
+			invoke build_fid_ht
+
 			// 2b. Append any extra .hydro files referenced by @loc or @hydro-local into DFG_TBL_FILES
 			sv1 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
 			sv2 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
@@ -3732,7 +4044,45 @@ write_defogger_file:
 				end
 			end
 
+			// Build O(log H) Hydro @loc index after RHL_HYD_FID is assigned
+			t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.dfg_ctx]
+				invoke build_hloc_index
+			end
+
 			// 3. Build REGIONS table from ST_REGIONS[0..ST_REG_LEN)
+			// In raw mode, precompute per-region RecRange size sums in one O(N) pass
+			t0 = 0
+			mem64[stack + frame.reg_sums] = t0
+			sv1 = mem64[state + sapphire.ST_REG_LEN]
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_ELF64_OBJ then
+				if sv1 >s 0 then
+					a0 = sv1
+					a0 <<= 3
+					invoke sys.alloc
+					mem64[stack + frame.reg_sums] = r0
+					a1 = r0
+					a2 = mem64[state + sapphire.ST_DFG_RANGES]
+					a3 = mem64[state + sapphire.ST_DFG_RLEN]
+					a4 = 0
+					while a4 <s a3 do
+						t0 = RR_SIZE
+						t0 *= a4
+						t0 += a2
+						t1 = mem64[t0 + RR_REG]
+						if t1 <u sv1 then
+							a5 = mem64[a1 + t1 * 8]
+							t0 = mem64[t0 + RR_SIZE_B]
+							a5 += t0
+							mem64[a1 + t1 * 8] = a5
+						end
+						a4 += 1
+					end
+				end
+			end
+
 			sv0 = 0
 			sv1 = mem64[state + sapphire.ST_REG_LEN]
 			while sv0 <s sv1 do
@@ -3772,25 +4122,12 @@ write_defogger_file:
 					end
 				end
 
-				// Compute region size: in ELF mode RG_DATA_LEN; in raw mode sum RecRanges for this region
+				// Compute region size: in ELF mode RG_DATA_LEN; in raw mode O(1) lookup from reg_sums
 				a5 = mem64[sv2 + sapphire.RG_DATA_LEN]
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
 				if t0 ~= sapphire.FMT_ELF64_OBJ then
-					a5 = 0
-					a2 = mem64[state + sapphire.ST_DFG_RANGES]
-					a3 = mem64[state + sapphire.ST_DFG_RLEN]
-					a4 = 0
-					while a4 <s a3 do
-						t0 = RR_SIZE
-						t0 *= a4
-						t0 += a2
-						t1 = mem64[t0 + RR_REG]
-						if t1 == sv0 then
-							t1 = mem64[t0 + RR_SIZE_B]
-							a5 += t1
-						end
-						a4 += 1
-					end
+					t1 = mem64[stack + frame.reg_sums]
+					a5 = mem64[t1 + sv0 * 8]
 				end
 				mem64[stack + frame.sp_b] = a5
 
@@ -4396,7 +4733,8 @@ write_defogger_file:
 					sv3 *= sv0
 					sv3 += sv2
 					a0 = mem64[sv3 + RF_FILE]
-					invoke resolve_file_id
+					a1 = mem64[sv3 + RF_MOD]
+					invoke resolve_file_id_hint
 					sv4 = r0
 					a2 = mem64[sv3 + RF_SCOPE]
 					movi @a3, DFG_NONE
@@ -4445,6 +4783,13 @@ write_defogger_file:
 			end
 
 			// 7. Build SECTIONS & RANGES tables
+			// Build O(1) shader data_item -> first RecShader* map before range emission
+			t0 = mem64[state + sapphire.ST_DFG_SHLEN]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.dfg_ctx]
+				invoke build_sh_ht
+			end
+
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 ~= sapphire.FMT_ELF64_OBJ then
 				// ---- 7a. RAW MODE RANGES ----
@@ -4483,6 +4828,104 @@ write_defogger_file:
 					t0 = mem64[sv2 + ELFS_RCNT]
 					mem64[stack + frame.sp_f] = t0
 
+					// Precompute shndx -> first region index in O(S + Rg)
+					sv1 = mem64[stack + frame.sp_b]
+					a0 = sv1
+					a0 <<= 3
+					invoke sys.alloc
+					mem64[stack + frame.sh2reg] = r0
+					a1 = r0
+					a2 = -1
+					a3 = 0
+					while a3 <u sv1 do
+						mem64[a1 + a3 * 8] = a2
+						a3 += 1
+					end
+					a2 = mem64[stack + frame.sp_c]
+					a3 = mem64[stack + frame.sp_d]
+					a4 = 0
+					while a4 <s a3 do
+						a5 = mem64[a2 + a4 * 8]
+						if a5 >=s 0 then
+							if a5 <u sv1 then
+								t0 = mem64[a1 + a5 * 8]
+								if t0 <s 0 then
+									mem64[a1 + a5 * 8] = a4
+								end
+							end
+						end
+						a4 += 1
+					end
+
+					// Precompute counting-sort buckets of range indices by RR_REG in O(N + Rg)
+					t0 = 0
+					mem64[stack + frame.rcnt] = t0
+					mem64[stack + frame.rord] = t0
+					sv0 = mem64[stack + frame.sp_d]
+					sv1 = mem64[state + sapphire.ST_DFG_RLEN]
+					if sv0 >s 0 then
+						if sv1 >s 0 then
+							a0 = sv0
+							a0 += 1
+							a0 <<= 3
+							invoke sys.alloc
+							mem64[stack + frame.rcnt] = r0
+							a0 = sv1
+							a0 <<= 3
+							invoke sys.alloc
+							mem64[stack + frame.rord] = r0
+							a0 = sv0
+							a0 <<= 3
+							invoke sys.alloc
+							sv3 = r0
+							// Pass 1: count ranges per region into rcnt[reg + 1]
+							a1 = mem64[stack + frame.rcnt]
+							a2 = mem64[state + sapphire.ST_DFG_RANGES]
+							a4 = 0
+							while a4 <s sv1 do
+								t0 = RR_SIZE
+								t0 *= a4
+								t0 += a2
+								t1 = mem64[t0 + RR_REG]
+								if t1 <u sv0 then
+									t1 += 1
+									a5 = mem64[a1 + t1 * 8]
+									a5 += 1
+									mem64[a1 + t1 * 8] = a5
+								end
+								a4 += 1
+							end
+							// Prefix sum into rcnt[0..reg_len] and copy starts into sv3 (rpos)
+							a4 = 0
+							while a4 <s sv0 do
+								t0 = mem64[a1 + a4 * 8]
+								mem64[sv3 + a4 * 8] = t0
+								a5 = a4
+								a5 += 1
+								t1 = mem64[a1 + a5 * 8]
+								t1 += t0
+								mem64[a1 + a5 * 8] = t1
+								a4 += 1
+							end
+							// Pass 2: scatter ascending range indices into rord[rpos[reg]++]
+							a3 = mem64[stack + frame.rord]
+							a4 = 0
+							while a4 <s sv1 do
+								t0 = RR_SIZE
+								t0 *= a4
+								t0 += a2
+								t1 = mem64[t0 + RR_REG]
+								if t1 <u sv0 then
+									a5 = mem64[sv3 + t1 * 8]
+									mem64[a3 + a5 * 8] = a4
+									a5 += 1
+									mem64[sv3 + t1 * 8] = a5
+								end
+								a4 += 1
+							end
+						end
+					end
+
 					// Emit SECTIONS table (shndx 1..sec_len-1)
 					sv0 = 1
 					sv1 = mem64[stack + frame.sp_b]
@@ -4492,18 +4935,10 @@ write_defogger_file:
 						sv2 *= sv0
 						sv2 += t0
 
-						movi @sv3, DFG_NONE
-						a2 = mem64[stack + frame.sp_c]
-						a3 = mem64[stack + frame.sp_d]
-						a4 = 0
-						while a4 <s a3 do
-							a5 = mem64[a2 + a4 * 8]
-							if a5 == sv0 then
-								sv3 = a4
-								a4 = a3
-							else
-								a4 += 1
-							end
+						a2 = mem64[stack + frame.sh2reg]
+						sv3 = mem64[a2 + sv0 * 8]
+						if sv3 <s 0 then
+							movi @sv3, DFG_NONE
 						end
 
 						a1 = mem64[sv2 + elf64_obj.ES_NAME]
@@ -4598,31 +5033,24 @@ write_defogger_file:
 								sv3 = mem64[sv2 + elf64_obj.ES_OFFSET]
 							end
 
-							sv4 = -1
-							a2 = mem64[stack + frame.sp_c]
-							a3 = mem64[stack + frame.sp_d]
-							a4 = 0
-							while a4 <s a3 do
-								a5 = mem64[a2 + a4 * 8]
-								if a5 == sv0 then
-									sv4 = a4
-									a4 = a3
-								else
-									a4 += 1
-								end
-							end
+							a2 = mem64[stack + frame.sh2reg]
+							sv4 = mem64[a2 + sv0 * 8]
 
 							if sv4 >=s 0 then
-								t0 = 0
-								mem64[stack + frame.sp_g] = t0
-								a4 = mem64[state + sapphire.ST_DFG_RLEN]
-								while t0 <s a4 do
-									a3 = mem64[state + sapphire.ST_DFG_RANGES]
-									a2 = RR_SIZE
-									a2 *= t0
-									a2 += a3
-									t1 = mem64[a2 + RR_REG]
-									if t1 == sv4 then
+								a2 = mem64[stack + frame.rcnt]
+								if a2 ~= 0 then
+									t0 = mem64[a2 + sv4 * 8]
+									mem64[stack + frame.sp_g] = t0
+									a4 = sv4
+									a4 += 1
+									a4 = mem64[a2 + a4 * 8]
+									while t0 <u a4 do
+										a3 = mem64[stack + frame.rord]
+										t1 = mem64[a3 + t0 * 8]
+										a3 = mem64[state + sapphire.ST_DFG_RANGES]
+										a2 = RR_SIZE
+										a2 *= t1
+										a2 += a3
 										a5 = mem64[sv2 + elf64_obj.ES_OFFSET]
 										t1 = mem64[a2 + RR_ADDR]
 										t1 += a5
@@ -4636,18 +5064,22 @@ write_defogger_file:
 										t0 += 1
 										mem64[stack + frame.rng_cnt] = t0
 										t0 = mem64[stack + frame.sp_g]
+										a3 = mem64[stack + frame.rord]
+										t1 = mem64[a3 + t0 * 8]
 										a3 = mem64[state + sapphire.ST_DFG_RANGES]
 										a2 = RR_SIZE
-										a2 *= t0
+										a2 *= t1
 										a2 += a3
 										sv3 = mem64[a2 + RR_FOFF]
 										t1 = mem64[a2 + RR_SIZE_B]
 										sv3 += t1
+										t0 += 1
+										mem64[stack + frame.sp_g] = t0
+										a2 = mem64[stack + frame.rcnt]
+										a4 = sv4
+										a4 += 1
+										a4 = mem64[a2 + a4 * 8]
 									end
-									t0 = mem64[stack + frame.sp_g]
-									t0 += 1
-									mem64[stack + frame.sp_g] = t0
-									a4 = mem64[state + sapphire.ST_DFG_RLEN]
 								end
 
 								a5 = mem64[sv2 + elf64_obj.ES_OFFSET]
@@ -4871,6 +5303,10 @@ write_defogger_file:
 				t0 = mem64[stack + frame.hdr_flags]
 				t0 |= DFG_FLG_HAS_HYDRO_LOCALS
 				mem64[stack + frame.hdr_flags] = t0
+				a0 = mem64[stack + frame.sym_map]
+				invoke build_sym_label_ht
+				mem64[stack + frame.sym_ht] = r0
+				mem64[stack + frame.sym_ht_cap] = r1
 				sv0 = 0
 				while sv0 <s sv1 do
 					sv2 = RHV_SIZE
@@ -4878,32 +5314,12 @@ write_defogger_file:
 					t0 = mem64[state + sapphire.ST_DFG_HLOCALS]
 					sv2 += t0
 
-					// Resolve owning function sym_id in DFG_TBL_SYMBOLS (SYM_LABEL only)
-					movi @sv3, DFG_NONE
-					sv4 = 0
-					t0 = mem64[state + sapphire.ST_SYM_LEN]
-					mem64[stack + frame.sp_a] = t0
-					while sv4 <s t0 do
-						a0 = sv4
-						invoke core.sym_ptr
-						t1 = mem64[r0 + sapphire.SM_KIND]
-						if t1 == sapphire.SYM_LABEL then
-							a0 = mem64[r0 + sapphire.SM_NAME]
-							a1 = mem64[sv2 + RHV_FN]
-							invoke sys.streq
-							if r0 ~= 0 then
-								t1 = mem64[stack + frame.sym_map]
-								a2:32 = mem32[t1 + sv4 * 4]
-								movi @a3, DFG_NONE
-								if a2:32 ~= a3:32 then
-									sv3 = a2
-									break
-								end
-							end
-						end
-						sv4 += 1
-						t0 = mem64[stack + frame.sp_a]
-					end
+					// Resolve owning function sym_id in DFG_TBL_SYMBOLS (SYM_LABEL only) via O(1) hash map
+					a0 = mem64[stack + frame.sym_ht]
+					a1 = mem64[stack + frame.sym_ht_cap]
+					a2 = mem64[sv2 + RHV_FN]
+					invoke lookup_sym_label_ht
+					sv3 = r0
 
 					// Intern var_name and type_name in DFG_TBL_STRINGS
 					addr_stack @a0, frame.sbuf
@@ -5336,6 +5752,8 @@ write_defogger_file:
 			if r0 ~= 0 then
 				r0 = -1
 			end
+			t0 = 0
+			mem64[state + sapphire.ST_DFG_FLC] = t0
 		end
 		ret
 	end
@@ -5828,7 +6246,62 @@ intern_hydro_file:
 				goto .ihf_ret
 			end
 
-			// 1. Check existing ST_MODS
+			// 0. Fast-path O(1) lookup in fid_ht when DfgCtx is active
+			a0 = mem64[state + sapphire.ST_DFG_FLC]
+			if a0 ~= 0 then
+				a1 = mem64[a0 + DC_FID_HT]
+				if a1 ~= 0 then
+					a2 = mem64[a0 + DC_FID_CAP]
+					a2 -= 1
+					mem64[stack + frame.base_cnt] = a1
+					mem64[stack + frame.str_off] = a2
+					a0 = path
+					invoke fnv1a_cstr
+					t0 = r0
+					t1 = mem64[stack + frame.str_off]
+					t0 &= t1
+					mem64[stack + frame.i] = t0
+					repeat
+						a1 = mem64[stack + frame.base_cnt]
+						t0 = mem64[stack + frame.i]
+						a2 = t0
+						a2 <<= 4
+						a2 += a1
+						t1 = mem64[a2 + 8]
+						if t1 == 0 then
+							break
+						end
+						a0 = mem64[a2]
+						if a0 == path then
+							r0 = t1
+							r0 -= 1
+							goto .ihf_ret
+						end
+						a1 = path
+						invoke sys.streq
+						if r0 ~= 0 then
+							a1 = mem64[stack + frame.base_cnt]
+							t0 = mem64[stack + frame.i]
+							a2 = t0
+							a2 <<= 4
+							a2 += a1
+							r0 = mem64[a2 + 8]
+							r0 -= 1
+							goto .ihf_ret
+						end
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						t1 = mem64[stack + frame.str_off]
+						t0 &= t1
+						mem64[stack + frame.i] = t0
+					until t0 <s 0
+					t0 = mem64[state + sapphire.ST_MOD_LEN]
+					mem64[stack + frame.base_cnt] = t0
+					goto .ihf_append
+				end
+			end
+
+			// 1. Check existing ST_MODS (fallback when fid_ht is not active)
 			a0 = path
 			invoke resolve_file_id
 			movi @t0, DFG_NONE
@@ -5863,6 +6336,7 @@ intern_hydro_file:
 				a2 = mem64[hptr]
 			end
 
+			.ihf_append:
 			// 3. Append new 48-byte DFG_TBL_FILES row
 			a0 = path
 			invoke map_path
@@ -5899,9 +6373,19 @@ intern_hydro_file:
 			a0 -= t1
 			a2 = mem64[hptr]
 			mem64[a2 + a0 * 8] = path
-			r0 = t0
+			mem64[stack + frame.i] = t0
 			t0 += 1
 			mem64[fcnt_p] = t0
+			a0 = mem64[state + sapphire.ST_DFG_FLC]
+			if a0 ~= 0 then
+				t1 = mem64[a0 + DC_FID_HT]
+				if t1 ~= 0 then
+					a1 = path
+					a2 = mem64[stack + frame.i]
+					invoke fid_ht_insert
+				end
+			end
+			r0 = mem64[stack + frame.i]
 			.ihf_ret:
 		end
 		ret
@@ -5910,7 +6394,7 @@ intern_hydro_file:
 // lookup_hydro_loc(arg0=asm_file_cstr, arg1=asm_line) -> (ret0=hydro_file_id, ret1=hydro_line_or_0)
 lookup_hydro_loc:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let af @ abi.s0, asm_ln @ abi.s1, idx @ abi.s2, best_fid @ abi.s3, best_ln @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			af = a0
@@ -5920,6 +6404,88 @@ lookup_hydro_loc:
 			if af == 0 then
 				goto .lhl_ret
 			end
+
+			// Fast-path O(log H) lookup via DfgCtx.hloc_ht when built
+			t0 = mem64[state + sapphire.ST_DFG_FLC]
+			if t0 ~= 0 then
+				idx = mem64[t0 + DC_HLOC_HT]
+				if idx ~= 0 then
+					best_fid = mem64[t0 + DC_HLOC_CAP]
+					best_fid -= 1
+					a0 = af
+					invoke fnv1a_cstr
+					best_ln = r0
+					best_ln &= best_fid
+					repeat
+						t0 = best_ln
+						t1 = best_ln
+						t0 <<= 4
+						t1 <<= 3
+						t0 += t1
+						t0 += idx
+						a0 = mem64[t0]
+						if a0 == 0 then
+							movi @best_fid, DFG_NONE
+							best_ln = 0
+							goto .lhl_ret
+						end
+						if a0 == af then
+							goto .lhl_bsearch
+						end
+						a1 = af
+						invoke sys.streq
+						if r0 ~= 0 then
+							goto .lhl_bsearch
+						end
+						best_ln += 1
+						best_ln &= best_fid
+					until best_ln <s 0
+					.lhl_bsearch:
+					t0 = best_ln
+					t1 = best_ln
+					t0 <<= 4
+					t1 <<= 3
+					t0 += t1
+					t0 += idx
+					a2 = mem64[t0 + 8]
+					a3 = mem64[t0 + 16]
+					a0 = 0
+					a1 = a3
+					while a0 <u a1 do
+						t0 = a0
+						t0 += a1
+						t0 >>= 1
+						t1 = t0
+						t1 <<= 4
+						t1 += a2
+						t1 = mem64[t1]
+						if t1 <=u asm_ln then
+							a0 = t0
+							a0 += 1
+						else
+							a1 = t0
+						end
+					end
+					if a0 == 0 then
+						movi @best_fid, DFG_NONE
+						best_ln = 0
+					else
+						a0 -= 1
+						a0 <<= 4
+						a0 += a2
+						a0 = mem64[a0 + 8]
+						t1 = RHL_SIZE
+						t1 *= a0
+						t0 = mem64[state + sapphire.ST_DFG_HLOCS]
+						t1 += t0
+						best_fid = mem64[t1 + RHL_HYD_FID]
+						best_ln = mem64[t1 + RHL_HYD_LINE]
+					end
+					goto .lhl_ret
+				end
+			end
+
+			// Standalone linear fallback
 			idx = 0
 			t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
 			while idx <u t0 do
@@ -5947,6 +6513,618 @@ lookup_hydro_loc:
 			.lhl_ret:
 			r0 := best_fid
 			r1 := best_ln
+		end
+		ret
+	end
+
+// ============================================================================
+// O(1) / O(log H) Acceleration Helpers (Issue #248)
+// ============================================================================
+
+align 4
+// fnv1a_cstr(arg0=cstr) -> ret0=u32 FNV-1a hash
+fnv1a_cstr:
+	do
+		let cur_in @ abi.arg0, prime @ abi.arg1, bv @ abi.arg2, cur @ abi.arg3, h @ abi.ret0
+		cur = cur_in
+		movi @h:32, 0x811c9dc5
+		movi @prime:32, 0x01000193
+		if cur ~= 0 then
+			bv:32 = mem8[cur]
+			while bv:32 ~= 0 do
+				h:32 ^= bv:32
+				h:32 *= prime:32
+				cur += 1
+				bv:32 = mem8[cur]
+			end
+		end
+		ret
+	end
+
+align 4
+// fid_ht_insert(arg0=ctx*, arg1=path_cstr, arg2=fid)
+// Inserts (path -> fid+1) if absent, growing 2x when load >= 50%.
+fid_ht_insert:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, path @ abi.s1, fid @ abi.s2, ht @ abi.s3, mask @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_old_ht: u64, sp_old_cap: u64, sp_idx: u64), align 16
+			ctx = a0
+			path = a1
+			fid = a2
+			if path == 0 then
+				goto .fhi_ret
+			end
+			// Grow 2x if (cnt + 1) * 2 >= cap
+			t0 = mem64[ctx + DC_FID_CNT]
+			t0 += 1
+			t0 <<= 1
+			t1 = mem64[ctx + DC_FID_CAP]
+			if t0 >=u t1 then
+				a0 = mem64[ctx + DC_FID_HT]
+				mem64[stack + frame.sp_old_ht] = a0
+				mem64[stack + frame.sp_old_cap] = t1
+				t1 <<= 1
+				mem64[ctx + DC_FID_CAP] = t1
+				a0 = t1
+				a0 <<= 4
+				invoke sys.alloc
+				mem64[ctx + DC_FID_HT] = r0
+				ht = r0
+				mask = mem64[ctx + DC_FID_CAP]
+				mask -= 1
+				t0 = 0
+				mem64[stack + frame.sp_idx] = t0
+				t1 = mem64[stack + frame.sp_old_cap]
+				while t0 <u t1 do
+					a1 = mem64[stack + frame.sp_old_ht]
+					a2 = t0
+					a2 <<= 4
+					a2 += a1
+					a3 = mem64[a2 + 8]
+					if a3 ~= 0 then
+						a0 = mem64[a2]
+						invoke fnv1a_cstr
+						t0 = r0
+						t0 &= mask
+						a1 = mem64[stack + frame.sp_old_ht]
+						a2 = mem64[stack + frame.sp_idx]
+						a2 <<= 4
+						a2 += a1
+						a1 = mem64[a2]
+						a3 = mem64[a2 + 8]
+						repeat
+							a2 = t0
+							a2 <<= 4
+							a2 += ht
+							t1 = mem64[a2 + 8]
+							if t1 == 0 then
+								mem64[a2] = a1
+								mem64[a2 + 8] = a3
+								break
+							end
+							t0 += 1
+							t0 &= mask
+						until t0 <s 0
+					end
+					t0 = mem64[stack + frame.sp_idx]
+					t0 += 1
+					mem64[stack + frame.sp_idx] = t0
+					t1 = mem64[stack + frame.sp_old_cap]
+				end
+			end
+
+			ht = mem64[ctx + DC_FID_HT]
+			mask = mem64[ctx + DC_FID_CAP]
+			mask -= 1
+			a0 = path
+			invoke fnv1a_cstr
+			t0 = r0
+			t0 &= mask
+			mem64[stack + frame.sp_idx] = t0
+			repeat
+				t0 = mem64[stack + frame.sp_idx]
+				a2 = t0
+				a2 <<= 4
+				a2 += ht
+				t1 = mem64[a2 + 8]
+				if t1 == 0 then
+					mem64[a2] = path
+					t1 = fid
+					t1 += 1
+					mem64[a2 + 8] = t1
+					t1 = mem64[ctx + DC_FID_CNT]
+					t1 += 1
+					mem64[ctx + DC_FID_CNT] = t1
+					break
+				end
+				a0 = mem64[a2]
+				if a0 == path then
+					break
+				end
+				a1 = path
+				invoke sys.streq
+				if r0 ~= 0 then
+					break
+				end
+				t0 = mem64[stack + frame.sp_idx]
+				t0 += 1
+				t0 &= mask
+				mem64[stack + frame.sp_idx] = t0
+			until t0 <s 0
+			.fhi_ret:
+		end
+		ret
+	end
+
+align 4
+// build_fid_ht(arg0=ctx*)
+// Populates ctx->fid_ht with ST_MODS[0..ST_MOD_LEN) in ascending order.
+build_fid_ht:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let ctx @ abi.s0, mlen @ abi.s1, idx @ abi.s2, cap @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ctx = a0
+			mlen = mem64[state + sapphire.ST_MOD_LEN]
+			cap = 64
+			t0 = mlen
+			t0 <<= 1
+			while cap <u t0 do
+				cap <<= 1
+			end
+			a0 = cap
+			a0 <<= 4
+			invoke sys.alloc
+			mem64[ctx + DC_FID_HT] = r0
+			mem64[ctx + DC_FID_CAP] = cap
+			t0 = 0
+			mem64[ctx + DC_FID_CNT] = t0
+
+			idx = 0
+			while idx <s mlen do
+				a0 = idx
+				invoke core.mod_ptr
+				a1 = mem64[r0 + sapphire.MOD_PATH]
+				a0 = ctx
+				a2 = idx
+				invoke fid_ht_insert
+				idx += 1
+			end
+		end
+		ret
+	end
+
+align 4
+// build_hloc_index(arg0=ctx*)
+// Groups ST_DFG_HLOCS by asm_file string, sorts each group by asm_line via sort_sym_addrs,
+// and computes prefix-max of orig_idx for O(log H) exact lookup_hydro_loc.
+build_hloc_index:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, hlen @ abi.s1, ht @ abi.s2, mask @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_cap: u64, sp_af: u64, sp_slot: u64, sp_cur: u64), align 16
+			ctx = a0
+			hlen = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+			if hlen == 0 then
+				goto .bhi_ret
+			end
+			// Size hash table to power-of-two >= hlen * 2 (min 64) so load <= 50% even if distinct RHL_ASM_FILE > ST_MOD_LEN
+			t0 = hlen
+			t0 <<= 1
+			t1 = 64
+			while t1 <u t0 do
+				t1 <<= 1
+			end
+			mem64[stack + frame.sp_cap] = t1
+			mask = t1
+			mask -= 1
+			// Allocate ht (24 bytes per slot: { asm_file, arr, len })
+			a0 = t1
+			a1 = t1
+			a0 <<= 4
+			a1 <<= 3
+			a0 += a1
+			invoke sys.alloc
+			ht = r0
+
+			// Pass 1: count entries per distinct asm_file
+			idx = 0
+			while idx <u hlen do
+				t0 = RHL_SIZE
+				t0 *= idx
+				t1 = mem64[state + sapphire.ST_DFG_HLOCS]
+				t0 += t1
+				a0 = mem64[t0 + RHL_ASM_FILE]
+				if a0 ~= 0 then
+					mem64[stack + frame.sp_af] = a0
+					invoke fnv1a_cstr
+					t0 = r0
+					t0 &= mask
+					mem64[stack + frame.sp_slot] = t0
+					repeat
+						t0 = mem64[stack + frame.sp_slot]
+						t1 = t0
+						t0 <<= 4
+						t1 <<= 3
+						t0 += t1
+						t0 += ht
+						a0 = mem64[t0]
+						a1 = mem64[stack + frame.sp_af]
+						if a0 == 0 then
+							mem64[t0] = a1
+							t1 = 1
+							mem64[t0 + 16] = t1
+							break
+						end
+						if a0 == a1 then
+							t1 = mem64[t0 + 16]
+							t1 += 1
+							mem64[t0 + 16] = t1
+							break
+						end
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.sp_slot]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += ht
+							t1 = mem64[t0 + 16]
+							t1 += 1
+							mem64[t0 + 16] = t1
+							break
+						end
+						t0 = mem64[stack + frame.sp_slot]
+						t0 += 1
+						t0 &= mask
+						mem64[stack + frame.sp_slot] = t0
+					until t0 <s 0
+				end
+				idx += 1
+			end
+
+			// Allocate one contiguous 16-byte entry array for all hlen records and partition per bucket
+			a0 = hlen
+			a0 <<= 4
+			invoke sys.alloc
+			mem64[stack + frame.sp_cur] = r0
+			idx = 0
+			a2 = mem64[stack + frame.sp_cap]
+			while idx <u a2 do
+				t0 = idx
+				t1 = idx
+				t0 <<= 4
+				t1 <<= 3
+				t0 += t1
+				t0 += ht
+				a0 = mem64[t0]
+				if a0 ~= 0 then
+					a1 = mem64[stack + frame.sp_cur]
+					mem64[t0 + 8] = a1
+					t1 = mem64[t0 + 16]
+					t1 <<= 4
+					a1 += t1
+					mem64[stack + frame.sp_cur] = a1
+					t1 = 0
+					mem64[t0 + 16] = t1
+				end
+				idx += 1
+			end
+
+			// Pass 2: scatter (asm_line, orig_idx) pairs into each bucket's slice
+			idx = 0
+			while idx <u hlen do
+				t0 = RHL_SIZE
+				t0 *= idx
+				t1 = mem64[state + sapphire.ST_DFG_HLOCS]
+				t0 += t1
+				a0 = mem64[t0 + RHL_ASM_FILE]
+				if a0 ~= 0 then
+					mem64[stack + frame.sp_af] = a0
+					invoke fnv1a_cstr
+					t0 = r0
+					t0 &= mask
+					mem64[stack + frame.sp_slot] = t0
+					repeat
+						t0 = mem64[stack + frame.sp_slot]
+						t1 = t0
+						t0 <<= 4
+						t1 <<= 3
+						t0 += t1
+						t0 += ht
+						a0 = mem64[t0]
+						a1 = mem64[stack + frame.sp_af]
+						if a0 == a1 then
+							goto .bhi_put
+						end
+						invoke sys.streq
+						if r0 ~= 0 then
+							goto .bhi_put
+						end
+						t0 = mem64[stack + frame.sp_slot]
+						t0 += 1
+						t0 &= mask
+						mem64[stack + frame.sp_slot] = t0
+					until t0 <s 0
+					.bhi_put:
+					t0 = mem64[stack + frame.sp_slot]
+					t1 = t0
+					t0 <<= 4
+					t1 <<= 3
+					t0 += t1
+					t0 += ht
+					a2 = mem64[t0 + 8]
+					a3 = mem64[t0 + 16]
+					t1 = a3
+					t1 <<= 4
+					a2 += t1
+					a3 += 1
+					mem64[t0 + 16] = a3
+					t0 = RHL_SIZE
+					t0 *= idx
+					t1 = mem64[state + sapphire.ST_DFG_HLOCS]
+					t0 += t1
+					t0 = mem64[t0 + RHL_ASM_LINE]
+					mem64[a2] = t0
+					mem64[a2 + 8] = idx
+				end
+				idx += 1
+			end
+
+			// Pass 3: sort each bucket by asm_line ascending and compute running prefix-max of orig_idx
+			idx = 0
+			a2 = mem64[stack + frame.sp_cap]
+			while idx <u a2 do
+				t0 = idx
+				t1 = idx
+				t0 <<= 4
+				t1 <<= 3
+				t0 += t1
+				t0 += ht
+				a0 = mem64[t0]
+				if a0 ~= 0 then
+					a1 = mem64[t0 + 16]
+					if a1 >u 1 then
+						a0 = mem64[t0 + 8]
+						invoke sort_sym_addrs
+						t0 = idx
+						t1 = idx
+						t0 <<= 4
+						t1 <<= 3
+						t0 += t1
+						t0 += ht
+						a0 = mem64[t0 + 8]
+						a1 = mem64[t0 + 16]
+						t0 = mem64[a0 + 8]
+						a3 = 1
+						while a3 <u a1 do
+							t1 = a3
+							t1 <<= 4
+							t1 += a0
+							a2 = mem64[t1 + 8]
+							if a2 >u t0 then
+								t0 = a2
+							else
+								mem64[t1 + 8] = t0
+							end
+							a3 += 1
+						end
+					end
+				end
+				idx += 1
+				a2 = mem64[stack + frame.sp_cap]
+			end
+
+			mem64[ctx + DC_HLOC_HT] = ht
+			t0 = mem64[stack + frame.sp_cap]
+			mem64[ctx + DC_HLOC_CAP] = t0
+			.bhi_ret:
+		end
+		ret
+	end
+
+align 4
+// build_sh_ht(arg0=ctx*)
+// Builds O(1) open-addressed map RS_DATA_ITEM -> first RecShader* in ctx->sh_ht.
+build_sh_ht:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, shlen @ abi.s1, ht @ abi.s2, mask @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			shlen = mem64[state + sapphire.ST_DFG_SHLEN]
+			if shlen == 0 then
+				goto .bsh_ret
+			end
+			t0 = shlen
+			t0 <<= 1
+			t1 = 64
+			while t1 <u t0 do
+				t1 <<= 1
+			end
+			mask = t1
+			mask -= 1
+			a0 = t1
+			a0 <<= 4
+			invoke sys.alloc
+			ht = r0
+			mem64[ctx + DC_SH_HT] = ht
+			t0 = mask
+			t0 += 1
+			mem64[ctx + DC_SH_CAP] = t0
+
+			a1 = mem64[state + sapphire.ST_DFG_SHADERS]
+			idx = 0
+			while idx <s shlen do
+				a2 = idx
+				a2 <<= 7
+				a2 += a1
+				a0 = mem64[a2 + RS_DATA_ITEM]
+				if a0 ~= 0 then
+					t0 = a0
+					t0 >>= 3
+					t1 = a0
+					t1 >>= 17
+					t0 ^= t1
+					t0 &= mask
+					repeat
+						t1 = t0
+						t1 <<= 4
+						t1 += ht
+						a3 = mem64[t1]
+						if a3 == 0 then
+							mem64[t1] = a0
+							mem64[t1 + 8] = a2
+							break
+						end
+						if a3 == a0 then
+							break
+						end
+						t0 += 1
+						t0 &= mask
+					until t0 <s 0
+				end
+				idx += 1
+			end
+			.bsh_ret:
+		end
+		ret
+	end
+
+align 4
+// build_sym_label_ht(arg0=sym_map*) -> (ret0=ht_ptr, ret1=ht_cap)
+// Open-addressed map SM_NAME -> first emitted SYM_LABEL dfg_sym_id (16-byte slots: { name, id }).
+build_sym_label_ht:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let smap @ abi.s0, slen @ abi.s1, ht @ abi.s2, mask @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_name: u64, sp_id: u64, sp_slot: u64), align 16
+			smap = a0
+			slen = mem64[state + sapphire.ST_SYM_LEN]
+			t0 = slen
+			t0 <<= 1
+			t1 = 64
+			while t1 <u t0 do
+				t1 <<= 1
+			end
+			mask = t1
+			mask -= 1
+			a0 = t1
+			a0 <<= 4
+			invoke sys.alloc
+			ht = r0
+
+			idx = 0
+			while idx <s slen do
+				a2:32 = mem32[smap + idx * 4]
+				movi @t0, DFG_NONE
+				if a2:32 ~= t0:32 then
+					mem64[stack + frame.sp_id] = a2
+					a0 = idx
+					invoke core.sym_ptr
+					t1 = mem64[r0 + sapphire.SM_KIND]
+					if t1 == sapphire.SYM_LABEL then
+						a0 = mem64[r0 + sapphire.SM_NAME]
+						if a0 ~= 0 then
+							mem64[stack + frame.sp_name] = a0
+							invoke fnv1a_cstr
+							t0 = r0
+							t0 &= mask
+							mem64[stack + frame.sp_slot] = t0
+							repeat
+								t0 = mem64[stack + frame.sp_slot]
+								a2 = t0
+								a2 <<= 4
+								a2 += ht
+								a0 = mem64[a2]
+								a1 = mem64[stack + frame.sp_name]
+								if a0 == 0 then
+									mem64[a2] = a1
+									t1 = mem64[stack + frame.sp_id]
+									mem64[a2 + 8] = t1
+									break
+								end
+								if a0 == a1 then
+									break
+								end
+								invoke sys.streq
+								if r0 ~= 0 then
+									break
+								end
+								t0 = mem64[stack + frame.sp_slot]
+								t0 += 1
+								t0 &= mask
+								mem64[stack + frame.sp_slot] = t0
+							until t0 <s 0
+						end
+					end
+				end
+				idx += 1
+			end
+			r0 = ht
+			r1 = mask
+			r1 += 1
+		end
+		ret
+	end
+
+align 4
+// lookup_sym_label_ht(arg0=ht_ptr, arg1=ht_cap, arg2=name_cstr) -> ret0=dfg_sym_id or DFG_NONE
+lookup_sym_label_ht:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let ht @ abi.s0, mask @ abi.s1, name @ abi.s2, slot @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ht = a0
+			mask = a1
+			name = a2
+			if name == 0 then
+				movi @r0, DFG_NONE
+				goto .lsl_ret
+			end
+			if ht == 0 then
+				movi @r0, DFG_NONE
+				goto .lsl_ret
+			end
+			mask -= 1
+			a0 = name
+			invoke fnv1a_cstr
+			slot = r0
+			slot &= mask
+			repeat
+				a2 = slot
+				a2 <<= 4
+				a2 += ht
+				a0 = mem64[a2]
+				if a0 == 0 then
+					movi @r0, DFG_NONE
+					break
+				end
+				if a0 == name then
+					r0 = mem64[a2 + 8]
+					break
+				end
+				a1 = name
+				invoke sys.streq
+				if r0 ~= 0 then
+					a2 = slot
+					a2 <<= 4
+					a2 += ht
+					r0 = mem64[a2 + 8]
+					break
+				end
+				slot += 1
+				slot &= mask
+			until slot <s 0
+			.lsl_ret:
 		end
 		ret
 	end
