@@ -800,7 +800,7 @@ crc8_smbus:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc8_smbus
+		addr @a0, _spec_crc8_smbus
 		tail_invoke compute
 	end
 
@@ -809,7 +809,7 @@ crc8_maxim:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc8_maxim
+		addr @a0, _spec_crc8_maxim
 		tail_invoke compute
 	end
 
@@ -818,7 +818,7 @@ crc16_ccitt:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc16_ccitt
+		addr @a0, _spec_crc16_ccitt
 		tail_invoke compute
 	end
 
@@ -827,7 +827,7 @@ crc16_ibm:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc16_ibm
+		addr @a0, _spec_crc16_ibm
 		tail_invoke compute
 	end
 
@@ -836,7 +836,7 @@ crc16_modbus:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc16_modbus
+		addr @a0, _spec_crc16_modbus
 		tail_invoke compute
 	end
 
@@ -845,7 +845,7 @@ crc16_kermit:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc16_kermit
+		addr @a0, _spec_crc16_kermit
 		tail_invoke compute
 	end
 
@@ -854,7 +854,7 @@ crc32_ieee:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc32_ieee
+		addr @a0, _spec_crc32_ieee
 		tail_invoke compute
 	end
 
@@ -863,7 +863,7 @@ crc32_bzip2:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc32_bzip2
+		addr @a0, _spec_crc32_bzip2
 		tail_invoke compute
 	end
 
@@ -872,7 +872,7 @@ crc32_mpeg2:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc32_mpeg2
+		addr @a0, _spec_crc32_mpeg2
 		tail_invoke compute
 	end
 
@@ -881,7 +881,7 @@ crc32_posix:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc32_posix
+		addr @a0, _spec_crc32_posix
 		tail_invoke compute
 	end
 
@@ -890,7 +890,7 @@ crc32c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc32c
+		addr @a0, _spec_crc32c
 		tail_invoke compute
 	end
 
@@ -899,7 +899,7 @@ crc64_ecma:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc64_ecma
+		addr @a0, _spec_crc64_ecma
 		tail_invoke compute
 	end
 
@@ -908,7 +908,7 @@ crc64_iso:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc64_iso
+		addr @a0, _spec_crc64_iso
 		tail_invoke compute
 	end
 
@@ -917,7 +917,7 @@ crc64_xz:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc64_xz
+		addr @a0, _spec_crc64_xz
 		tail_invoke compute
 	end
 
@@ -926,7 +926,7 @@ crc64_nvme:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		a2 = a1
 		a1 = a0
-		addr.near @a0, _spec_crc64_nvme
+		addr @a0, _spec_crc64_nvme
 		tail_invoke compute
 	end
 end

@@ -320,8 +320,8 @@ verhoeff_check:
 				goto _vc_done
 			end
 
-			addr.near @d_tbl, _verhoeff_d
-			addr.near @p_tbl, _verhoeff_p
+			addr @d_tbl, _verhoeff_d
+			addr @p_tbl, _verhoeff_p
 			state_c = 0
 			pos = 0
 
@@ -385,8 +385,8 @@ verhoeff_digit:
 				goto _vd_done
 			end
 
-			addr.near @d_tbl, _verhoeff_d
-			addr.near @p_tbl, _verhoeff_p
+			addr @d_tbl, _verhoeff_d
+			addr @p_tbl, _verhoeff_p
 			state_c = 0
 			pos = 1
 
@@ -426,7 +426,7 @@ verhoeff_digit:
 				pos += 1
 			end
 
-			addr.near @p_tbl, _verhoeff_inv
+			addr @p_tbl, _verhoeff_inv
 			rv = mem8[p_tbl + state_c]
 		_vd_done:
 		end
@@ -446,7 +446,7 @@ damm_check:
 			ret
 		end
 
-		addr.near @tbl, _damm_tbl
+		addr @tbl, _damm_tbl
 		interim = 0
 		while len >u 0 do
 			dig = mem8[ptr]
@@ -494,7 +494,7 @@ damm_digit:
 			ret
 		end
 
-		addr.near @tbl, _damm_tbl
+		addr @tbl, _damm_tbl
 		interim = 0
 		while len >u 0 do
 			dig = mem8[ptr]
@@ -533,7 +533,7 @@ pearson8:
 		let rv @ abi.ret0
 
 		src = in_src
-		addr.near @tbl, _pearson_tbl
+		addr @tbl, _pearson_tbl
 		acc = 0
 		while len >u 0 do
 			bv = mem8[src]
@@ -557,7 +557,7 @@ pearson64:
 
 			src = in_src
 			len = in_len
-			addr.near @tbl, _pearson_tbl
+			addr @tbl, _pearson_tbl
 			out_h = 0
 			pass = 0
 

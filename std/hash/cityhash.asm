@@ -207,7 +207,7 @@ _mur32:
 // city32(arg0=src, arg1=len) -> ret0=u32
 city32:
 	do
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(iters: u64, a0_s: u64, a4_s: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(iters: u64, a0_s: u64), align 16
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let src @ abi.s0, len @ abi.s1, h_v @ abi.s2, g_v @ abi.s3, f_v @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0

@@ -2413,7 +2413,6 @@ emit lzhc.text
 emit pkzipc.text
 emit ppmdc.text
 
-emit cv_mod.rodata
 emit cv_mod.text
 
 s_fail: byte "FAIL_CODE="

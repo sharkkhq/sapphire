@@ -19,25 +19,25 @@ module_version 1, 0, 0
 
 // ---- Public Constants & Error Codes ----
 
-ZSTD_MAGIC                 = 0xFD2FB528
-ZSTD_SKIP_MAGIC_LO         = 0x184D2A50
-ZSTD_SKIP_MAGIC_HI         = 0x184D2A5F
+ZSTD_MAGIC                 = 0xFD2FB528 // advise:ignore prefix-stutter
+ZSTD_SKIP_MAGIC_LO         = 0x184D2A50 // advise:ignore prefix-stutter
+ZSTD_SKIP_MAGIC_HI         = 0x184D2A5F // advise:ignore prefix-stutter
 
-ZSTD_MAX_WINDOW_SZ         = 8388608        // 8 MiB advertised-window limit (covers libzstd levels 1..19 & RFC 9659)
-ZSTD_MAX_BLOCK_SZ          = 131072         // 128 KiB RFC 8878 max block size
+ZSTD_MAX_WINDOW_SZ         = 8388608 // advise:ignore prefix-stutter - 8 MiB advertised-window limit (covers libzstd levels 1..19 & RFC 9659)
+ZSTD_MAX_BLOCK_SZ          = 131072 // advise:ignore prefix-stutter - 128 KiB RFC 8878 max block size
 
-ZSTD_DECOMPRESS_SCRATCH_SZ = 147456         // 144 KiB caller-owned decoder scratch (8-byte aligned)
-ZSTD_COMPRESS_SCRATCH_SZ   = 163840         // 160 KiB caller-owned encoder scratch (8-byte aligned)
+ZSTD_DECOMPRESS_SCRATCH_SZ = 147456 // advise:ignore prefix-stutter - 144 KiB caller-owned decoder scratch (8-byte aligned)
+ZSTD_COMPRESS_SCRATCH_SZ   = 163840 // advise:ignore prefix-stutter - 160 KiB caller-owned encoder scratch (8-byte aligned)
 
-ZSTD_OK                    = 0
-ZSTD_SIZE_UNKNOWN          = 1              // returned by content_size when FCS absent
-ZSTD_ERR_INVALID           = -1
-ZSTD_ERR_CORRUPT           = -2
-ZSTD_ERR_DST_TOO_SMALL     = -3
-ZSTD_ERR_TRUNCATED         = -4
-ZSTD_ERR_DICT              = -5
-ZSTD_ERR_WINDOW            = -6
-ZSTD_ERR_CHECKSUM          = -7
+ZSTD_OK                    = 0 // advise:ignore prefix-stutter
+ZSTD_SIZE_UNKNOWN          = 1 // advise:ignore prefix-stutter - returned by content_size when FCS absent
+ZSTD_ERR_INVALID           = -1 // advise:ignore prefix-stutter
+ZSTD_ERR_CORRUPT           = -2 // advise:ignore prefix-stutter
+ZSTD_ERR_DST_TOO_SMALL     = -3 // advise:ignore prefix-stutter
+ZSTD_ERR_TRUNCATED         = -4 // advise:ignore prefix-stutter
+ZSTD_ERR_DICT              = -5 // advise:ignore prefix-stutter
+ZSTD_ERR_WINDOW            = -6 // advise:ignore prefix-stutter
+ZSTD_ERR_CHECKSUM          = -7 // advise:ignore prefix-stutter
 
 // ---- Decoder Scratch Layout (within ZSTD_DECOMPRESS_SCRATCH_SZ = 147456) ----
 struct ZstdDecScratch, layout=c
@@ -87,9 +87,9 @@ assert ZstdEncScratch.lit_buf  == 18432
 assert ZstdEncScratch.seq_buf  == 83968
 assert ZstdEncScratch.SIZE     == 149504
 
-ZSTD_ENC_MAX_BLK           = 65535
-ZSTD_ENC_MAX_SEQS          = 8192
-ZSTD_ENC_HASH_SIZE         = 4096
+ZSTD_ENC_MAX_BLK           = 65535 // advise:ignore prefix-stutter
+ZSTD_ENC_MAX_SEQS          = 8192 // advise:ignore prefix-stutter
+ZSTD_ENC_HASH_SIZE         = 4096 // advise:ignore prefix-stutter
 
 // Encoder bitstream writer state (at offset 0 of encoder scratch, 40 bytes)
 struct ZstdEncState, layout=c
@@ -1674,7 +1674,7 @@ _zstd_decode_literals:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_sz: u64, nstr: u64, tree_sz: u64, s_ptr: u64, s_rem: u64, c1: u64, c2: u64, c3: u64, q_sz: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_sz: u64, nstr: u64, s_ptr: u64, s_rem: u64, c1: u64, c2: u64, c3: u64, q_sz: u64), align 16
 			src_s = a0
 			sc_s  = a2
 

@@ -192,7 +192,7 @@ _vitter_update:
 			mem64[stack + frame.p_snode] = t0
 
 			// Look up sym_node[sym_byte]
-			a2 = mem64[stack + frame.p_snode]
+			a2 := t0
 			s_cur = mem16[a2 + a1 * 2]
 			movi @t0, NODE_NONE
 			if s_cur == t0 then

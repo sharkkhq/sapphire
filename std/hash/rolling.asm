@@ -218,7 +218,7 @@ gear_find_cut:
 			if len <=u min_sz then
 				pos = len
 			else
-				addr.near @tbl, _gear_table
+				addr @tbl, _gear_table
 				fprint = 0
 				pos = min_sz
 				while pos <u len do
@@ -247,7 +247,7 @@ buzhash_init:
 
 		t0 = a0
 		mem32[t0 + BuzhashState.win_len] = wlen:32
-		addr.near @tbl, _buz_table
+		addr @tbl, _buz_table
 		hv = 0
 		while wlen >u 0 do
 			if_arch aarch64
@@ -273,7 +273,7 @@ buzhash_roll:
 		let hv @ abi.ret0
 
 		t0 = a0
-		addr.near @tbl, _buz_table
+		addr @tbl, _buz_table
 		// Load out_v = tbl[out_byte & 0xff] and in_v = tbl[in_byte & 0xff]
 		out_b &= 0xff
 		in_b &= 0xff

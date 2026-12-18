@@ -292,7 +292,7 @@ update:
 		crc:32 := in_crc:32
 		crc:32 = ~crc:32
 		if len ~= 0 then
-			addr.near @tbl, _table
+			addr @tbl, _table
 			while len >=u 8 do
 				w = mem64[src]
 				w ~= crc

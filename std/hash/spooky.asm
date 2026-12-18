@@ -354,7 +354,7 @@ _spooky_mix:
 
 			data_p = a0
 			st_p = a1
-			addr.near @rtbl, _mix_rots
+			addr @rtbl, _mix_rots
 			idx = 0
 			while idx <u 12 do
 				// s[i] += data[i]
@@ -418,7 +418,7 @@ _spooky_end_partial:
 			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 			st_p = a0
-			addr.near @rtbl, _end_rots
+			addr @rtbl, _end_rots
 			idx = 0
 			while idx <u 12 do
 				// i11 = (idx + 11) % 12, i1 = (idx + 1) % 12, i2 = (idx + 2) % 12

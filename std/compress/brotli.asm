@@ -4964,7 +4964,7 @@ _dec_read_prefix:
 				a0 = mem64[s_st + _DecState.br_acc]
 				a1 = a0
 				a1 &= 15
-				addr.near @a2, _cl_fixed_nb
+				addr @a2, _cl_fixed_nb
 				a3 = mem8[a2 + a1]
 				if t1 <u a3 then
 					t0 = 1
@@ -4979,9 +4979,9 @@ _dec_read_prefix:
 				invoke _shr
 				mem64[s_st + _DecState.br_acc] = r0
 
-				addr.near @a2, _cl_fixed_val
+				addr @a2, _cl_fixed_val
 				a3 = mem8[a2 + s_k]
-				addr.near @a2, _cl_order
+				addr @a2, _cl_order
 				t0 = mem64[s_lp + 32]
 				t1 = mem8[a2 + t0]
 				a0 = s_st
@@ -5404,9 +5404,9 @@ _dec_switch_block:
 				r0 = 0
 				goto .sb_done
 			end
-			addr.near @a2, _bcount_base
+			addr @a2, _bcount_base
 			s_base = mem32[a2 + r0 * 4]
-			addr.near @a2, _bcount_extra
+			addr @a2, _bcount_extra
 			a1 = mem8[a2 + r0]
 			a0 = s_st
 			invoke _br_read
@@ -5452,7 +5452,7 @@ _dec_dict_word:
 				goto .dw_done
 			end
 
-			addr.near @a0, _dict_size_bits
+			addr @a0, _dict_size_bits
 			t0 = mem8[a0 + s_wlen]
 			mem64[s_lp + 56] = t0
 			a0 = 1
@@ -5472,12 +5472,12 @@ _dec_dict_word:
 			mem64[s_lp + 8] = r0        // trid
 
 			// Locate dict word: dict_data + dict_offsets[wlen] + widx * wlen
-			addr.near @a0, _dict_offsets
+			addr @a0, _dict_offsets
 			t0 = mem32[a0 + s_wlen * 4]
 			t1 = mem64[s_lp]
 			t1 *= s_wlen
 			t0 += t1
-			addr.near @a1, _dict_data
+			addr @a1, _dict_data
 			a1 += t0
 			mem64[s_lp] = a1            // wptr
 			mem64[s_lp + 56] = s_wlen   // wl
@@ -5486,7 +5486,7 @@ _dec_dict_word:
 			t0 = mem64[s_lp + 8]
 			t1 = 3
 			t0 *= t1
-			addr.near @a0, _tr_table
+			addr @a0, _tr_table
 			a0 += t0
 			t0 = mem8[a0]
 			mem64[s_lp + 16] = t0       // pid
@@ -5501,9 +5501,9 @@ _dec_dict_word:
 
 			// 1. Copy prefix
 			t0 = mem64[s_lp + 16]
-			addr.near @a0, _tr_ps_map
+			addr @a0, _tr_ps_map
 			t1 = mem8[a0 + t0]
-			addr.near @a0, _tr_ps_data
+			addr @a0, _tr_ps_data
 			a0 += t1
 			a1 = mem8[a0]               // plen
 			a0 += 1
@@ -5646,9 +5646,9 @@ _dec_dict_word:
 
 			// 3. Copy suffix
 			t0 = mem64[s_lp + 32]
-			addr.near @a0, _tr_ps_map
+			addr @a0, _tr_ps_map
 			t1 = mem8[a0 + t0]
-			addr.near @a0, _tr_ps_data
+			addr @a0, _tr_ps_data
 			a0 += t1
 			a1 = mem8[a0]               // slen
 			a0 += 1
@@ -5777,9 +5777,9 @@ _dec_meta_compressed:
 						r0 = 0
 						goto .mc_done
 					end
-					addr.near @a2, _bcount_base
+					addr @a2, _bcount_base
 					s_j = mem32[a2 + r0 * 4]
-					addr.near @a2, _bcount_extra
+					addr @a2, _bcount_extra
 					a1 = mem8[a2 + r0]
 					a0 = s_st
 					invoke _br_read
@@ -5991,24 +5991,24 @@ _dec_meta_compressed:
 				s_i = r0
 				s_i >>= 6               // blk_i
 				a1 = r0
-				addr.near @a0, _iac_ins_off
+				addr @a0, _iac_ins_off
 				s_j = mem8[a0 + s_i]
 				t0 = a1
 				t0 >>= 3
 				t0 &= 7
 				s_j += t0               // ic
 
-				addr.near @a0, _iac_copy_off
+				addr @a0, _iac_copy_off
 				s_k = mem8[a0 + s_i]
 				t0 = a1
 				t0 &= 7
 				s_k += t0               // cc
 
 				// Decode ins_len
-				addr.near @a0, _ins_base
+				addr @a0, _ins_base
 				t0 = mem32[a0 + s_j * 4]
 				mem64[s_lp + 8] = t0
-				addr.near @a0, _ins_extra
+				addr @a0, _ins_extra
 				a1 = mem8[a0 + s_j]
 				if a1 ~= 0 then
 					a0 = s_st
@@ -6024,10 +6024,10 @@ _dec_meta_compressed:
 				end
 
 				// Decode copy_len
-				addr.near @a0, _copy_base
+				addr @a0, _copy_base
 				t0 = mem32[a0 + s_k * 4]
 				mem64[s_lp + 16] = t0
-				addr.near @a0, _copy_extra
+				addr @a0, _copy_extra
 				a1 = mem8[a0 + s_k]
 				if a1 ~= 0 then
 					a0 = s_st
@@ -6080,7 +6080,7 @@ _dec_meta_compressed:
 					a1 += t0
 					a1 = mem8[a1 + a0]
 					a1 <<= 9
-					addr.near @a2, _ctx_lut
+					addr @a2, _ctx_lut
 					a2 += a1
 					t0 = mem64[s_st + _DecState.p1]
 					t1 = mem64[s_st + _DecState.p2]
@@ -7568,7 +7568,7 @@ _enc_write_huff:
 				if t1 <=s 0 then
 					break
 				end
-				addr.near @a2, _cl_order
+				addr @a2, _cl_order
 				a0 = mem8[a2 + t0]
 				a1 = s_st
 				movi @t1, _EncScratch.cl_len
@@ -7584,9 +7584,9 @@ _enc_write_huff:
 					mem64[s_lp + 80] = t1
 					a3 = mem64[s_lp + 88]
 				end
-				addr.near @a2, _cl_enc_code
+				addr @a2, _cl_enc_code
 				a1 = mem8[a2 + a3]
-				addr.near @a2, _cl_enc_nb
+				addr @a2, _cl_enc_nb
 				a2 = mem8[a2 + a3]
 				a0 = s_st
 				invoke _bw_put
@@ -7690,7 +7690,7 @@ _enc_ins_code:
 	do
 		let n @ abi.arg0, idx @ abi.t0, tbl @ abi.t1, bv @ abi.arg1, nb @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		addr.near @tbl, _ins_base
+		addr @tbl, _ins_base
 		idx = 23
 		while idx >u 0 do
 			bv = mem32[tbl + idx * 4]
@@ -7700,7 +7700,7 @@ _enc_ins_code:
 			idx -= 1
 		end
 		bv = mem32[tbl + idx * 4]
-		addr.near @tbl, _ins_extra
+		addr @tbl, _ins_extra
 		nb = mem8[tbl + idx]
 		n -= bv
 		r1 = n
@@ -7715,7 +7715,7 @@ _enc_copy_code:
 	do
 		let n @ abi.arg0, idx @ abi.t0, tbl @ abi.t1, bv @ abi.arg1, nb @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		addr.near @tbl, _copy_base
+		addr @tbl, _copy_base
 		idx = 23
 		while idx >u 0 do
 			bv = mem32[tbl + idx * 4]
@@ -7725,7 +7725,7 @@ _enc_copy_code:
 			idx -= 1
 		end
 		bv = mem32[tbl + idx * 4]
-		addr.near @tbl, _copy_extra
+		addr @tbl, _copy_extra
 		nb = mem8[tbl + idx]
 		n -= bv
 		r1 = n
@@ -8015,7 +8015,7 @@ _enc_write_block:
 				t1 = a1
 				t1 >>= 3
 				t0 += t1
-				addr.near @a2, _iac_blk_lut
+				addr @a2, _iac_blk_lut
 				a3 = mem8[a2 + t0]
 				a3 <<= 6
 				a0 &= 7
@@ -8235,7 +8235,7 @@ _enc_write_block:
 				t1 = a1
 				t1 >>= 3
 				t0 += t1
-				addr.near @a2, _iac_blk_lut
+				addr @a2, _iac_blk_lut
 				a3 = mem8[a2 + t0]
 				a3 <<= 6
 				a0 &= 7

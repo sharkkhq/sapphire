@@ -286,7 +286,7 @@ crc32_update:
 			ret
 		end
 		crc:32 = ~crc:32
-		addr.near @tbl, _crc32_table
+		addr @tbl, _crc32_table
 		repeat
 			idx:32 = crc:32
 			idx:32 >>= 24
@@ -990,7 +990,7 @@ _dec_block:
 			mem64[stack + frame.tmp0] = t0
 			t0 = mem64[s_st + _DecScratch.dst_pos]
 			mem64[stack + frame.tmp1] = t0
-			addr.near @a3, _crc32_table
+			addr @a3, _crc32_table
 
 			while s_v0 >u 0 do
 				a2 = mem64[stack + frame.tmp2]
@@ -2473,7 +2473,7 @@ compress_level:
 			t0 = 0
 			mem64[stack + frame.last_b] = t0
 			a2 = mem64[s_st + _EncScratch.src_ptr]
-			addr.near @a3, _crc32_table
+			addr @a3, _crc32_table
 			a4 = mem64[stack + frame.limit]
 
 			.cl_rle_loop:

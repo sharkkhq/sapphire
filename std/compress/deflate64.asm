@@ -897,7 +897,7 @@ decompress:
 										mem64[stack + frame.ok] = t0
 										break
 									end
-									addr.near @a2, _cl_order
+									addr @a2, _cl_order
 									t0 = mem8[a2 + i]
 									a3 := st
 									a3 += _DecState.lengths
@@ -1096,12 +1096,12 @@ decompress:
 									end
 									n := r0
 									n -= 257
-									addr.near @a2, _len_base
+									addr @a2, _len_base
 									t0 := n
 									t0 <<= 1
 									t1 = mem16[a2 + t0]
 									mem64[stack + frame.mlen] = t1
-									addr.near @a2, _len_extra
+									addr @a2, _len_extra
 									t0 = mem8[a2 + n]
 									if t0 >u 0 then
 										a0 := st
@@ -1133,12 +1133,12 @@ decompress:
 										break
 									end
 									n := r0
-									addr.near @a2, _dist_base
+									addr @a2, _dist_base
 									t0 := n
 									t0 <<= 1
 									t1 = mem16[a2 + t0]
 									mem64[stack + frame.mdist] = t1
-									addr.near @a2, _dist_extra
+									addr @a2, _dist_extra
 									t0 = mem8[a2 + n]
 									if t0 >u 0 then
 										a0 := st
@@ -1460,13 +1460,13 @@ compress:
 							else
 								// Find length code 0..27 (symbols 257..284)
 								// Use a1 as index (not a0, since win64_x64 clobbers rcx = a0 on shl!)
-								addr.near @a2, _len_base
+								addr @a2, _len_base
 								a1 = 0
 								while a1 <u 28 do
 									t0 := a1
 									t0 <<= 1
 									t1 = mem16[a2 + t0]
-									addr.near @a3, _len_extra
+									addr @a3, _len_extra
 									a3 = mem8[a3 + a1]
 									t0 = 1
 									if_arch x86
@@ -1495,10 +1495,10 @@ compress:
 									break
 								end
 								a0 = mem64[stack + frame.steps]
-								addr.near @a2, _len_extra
+								addr @a2, _len_extra
 								t0 = mem8[a2 + a0]
 								if t0 >u 0 then
-									addr.near @a3, _len_base
+									addr @a3, _len_base
 									a1 := a0
 									a1 <<= 1
 									t1 = mem16[a3 + a1]
@@ -1517,13 +1517,13 @@ compress:
 
 							// Emit distance code 0..31 (5-bit fixed Huffman + extra bits)
 							// Use a1 as index (not a0, since win64_x64 clobbers rcx = a0 on shl!)
-							addr.near @a2, _dist_base
+							addr @a2, _dist_base
 							a1 = 0
 							while a1 <u 31 do
 								t0 := a1
 								t0 <<= 1
 								t1 = mem16[a2 + t0]
-								addr.near @a3, _dist_extra
+								addr @a3, _dist_extra
 								a3 = mem8[a3 + a1]
 								r0 = 1
 								if_arch x86
@@ -1552,10 +1552,10 @@ compress:
 								break
 							end
 							a0 = mem64[stack + frame.steps]
-							addr.near @a2, _dist_extra
+							addr @a2, _dist_extra
 							t0 = mem8[a2 + a0]
 							if t0 >u 0 then
-								addr.near @a3, _dist_base
+								addr @a3, _dist_base
 								a1 := a0
 								a1 <<= 1
 								t1 = mem16[a3 + a1]

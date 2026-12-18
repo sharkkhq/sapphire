@@ -128,7 +128,7 @@ hex_encode:
 			src = src_in
 			dst = dst_in
 			len = len_in
-			addr.near @tbl, hex_digits
+			addr @tbl, hex_digits
 			idx = 0
 			out = 0
 			while idx <u len do
@@ -182,7 +182,7 @@ hex_decode:
 			src = src_in
 			dst = dst_in
 			len = len_in
-			addr.near @tbl, hex_dec_tbl
+			addr @tbl, hex_dec_tbl
 			idx = 0
 			out = 0
 			while idx <u len do
@@ -236,7 +236,7 @@ base64_encode:
 			rem_cap = cap_in
 			idx = 0
 			mem64[stack + frame.out_v] = idx
-			addr.near @tbl, b64_enc_tbl
+			addr @tbl, b64_enc_tbl
 
 			while rem >=u 3 do
 				if rem_cap <u 4 then
@@ -382,7 +382,7 @@ base64_decode:
 			rem_cap = cap_in
 			dv2 = 0
 			mem64[stack + frame.out_v] = dv2
-			addr.near @tbl, b64_dec_tbl
+			addr @tbl, b64_dec_tbl
 
 			while rem ~= 0 do
 				dv0 = mem8[src]

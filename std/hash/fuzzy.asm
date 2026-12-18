@@ -342,7 +342,7 @@ ctph_hash:
 			len = a1
 			mem64[stack + frame.dst_s] = a2
 			mem64[stack + frame.cap_s] = a3
-			addr.near @b64, _b64_table
+			addr @b64, _b64_table
 
 			// Initial blocksize: bs = 3; while bs * 64 < len (guarding u64 wrap): bs <<= 1
 			bs = CTPH_MIN_BS
