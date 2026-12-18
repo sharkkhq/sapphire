@@ -1116,6 +1116,24 @@ _lower_impl:
 						mem32[ctx + AvxCtx.max_vreg] = a1:32
 					end
 				end
+			elseif a0:32 == shir.SH_OP_ATOMIC_CAS_U32 then
+				a1:32 = mem32[t0 + shir.ShaderIrOp.imm32]
+				a1:32 &= 0xFF
+				if a1:32 <u 128 then
+					t1:32 = mem32[ctx + AvxCtx.max_vreg]
+					if a1:32 >u t1:32 then
+						mem32[ctx + AvxCtx.max_vreg] = a1:32
+					end
+				end
+			elseif a0:32 == shir.SH_OP_ATOMIC_CAS_BINDLESS then
+				a1:32 = mem32[t0 + shir.ShaderIrOp.imm32]
+				a1:32 &= 0xFF
+				if a1:32 <u 128 then
+					t1:32 = mem32[ctx + AvxCtx.max_vreg]
+					if a1:32 >u t1:32 then
+						mem32[ctx + AvxCtx.max_vreg] = a1:32
+					end
+				end
 			elseif a0:32 == shir.SH_OP_PACK_UNORM4X8_F32 then
 				a2:32 += 3
 				if a2:32 <u 128 then
@@ -3584,6 +3602,346 @@ _lower_impl:
 					t0:32 += 1
 					mem32[stack + frame.lane] = t0:32
 					goto .smp_lp
+
+				when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
+					// Spill promoted ymm4..ymm15 before 8-lane atomic_add helper calls, then vzeroupper ONCE!
+					a0 := ctx
+					invoke _spill_promoted
+					a0 := ctx
+					a1 = 0xC5
+					a2 = 0xF8
+					a3 = 0x77
+					invoke _eb3
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.aa_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 8 then
+						a0 := ctx
+						invoke _reload_promoted
+						t0:32 = mem32[ctx + AvxCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _sync_ymm3
+						end
+						goto .next_op
+					end
+					// test r13d, (1 << lane); jz rel32
+					a0 := ctx
+					a1 = 0x41
+					a2 = 0xF7
+					a3 = 0xC5
+					invoke _eb3
+					t1:32 = 1
+					a2:32 = mem32[stack + frame.lane]
+					while a2:32 >u 0 do
+						t1:32 <<= 1
+						a2:32 -= 1
+					end
+					a0 := ctx
+					a1:32 = t1:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x84
+					invoke _eb2
+					t0 = mem64[ctx + AvxCtx.pos]
+					mem32[stack + frame.tmp_v] = t0:32
+					a0 := ctx
+					a1 = 0
+					invoke _ed
+					// Set args for Win64 (rcx, edx, r8d, r9d) or SysV (rdi, esi, edx, ecx)
+					t0:32 = mem32[ctx + AvxCtx.is_win64]
+					if t0:32 ~= 0 then
+						// mov rcx, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xD9
+						invoke _eb3
+						// mov edx, slot
+						a0 := ctx
+						a1 = 0xBA
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 3
+						invoke _ed
+						// mov r8d, [r12 + s0_off]
+						a0 := ctx
+						movi @a1:32, 0x24848B45
+						invoke _ed
+						t0:32 = mem32[stack + frame.s0_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						// mov r9d, [r12 + s1_off]
+						a0 := ctx
+						movi @a1:32, 0x248C8B45
+						invoke _ed
+						t0:32 = mem32[stack + frame.s1_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+					else
+						// mov rdi, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xDF
+						invoke _eb3
+						// mov esi, slot
+						a0 := ctx
+						a1 = 0xBE
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 3
+						invoke _ed
+						// mov edx, [r12 + s0_off]
+						a0 := ctx
+						movi @a1:32, 0x24948B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.s0_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						// mov ecx, [r12 + s1_off]
+						a0 := ctx
+						movi @a1:32, 0x248C8B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.s1_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+					end
+					// mov rax, [rbx + 0x58] (helpers); call [rax + fn_atomic_add]
+					a0 := ctx
+					movi @a1:32, 0x58438B48
+					invoke _ed
+					a0 := ctx
+					a1 = 0xFF
+					a2 = 0x50
+					a3 = cabi.CpuShaderHelpers.fn_atomic_add
+					invoke _eb3
+					// mov [r12 + dst_off], eax
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Patch jz rel32
+					a0 := ctx
+					a1:32 = mem32[stack + frame.tmp_v]
+					a2 = mem64[ctx + AvxCtx.pos]
+					invoke _patch_rel32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .aa_lp
+
+				when shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_ATOMIC_CAS_BINDLESS then
+					// Spill promoted ymm4..ymm15 before 8-lane atomic_cas helper calls, then vzeroupper ONCE!
+					a0 := ctx
+					invoke _spill_promoted
+					a0 := ctx
+					a1 = 0xC5
+					a2 = 0xF8
+					a3 = 0x77
+					invoke _eb3
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.ac_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 8 then
+						a0 := ctx
+						invoke _reload_promoted
+						t0:32 = mem32[ctx + AvxCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _sync_ymm3
+						end
+						goto .next_op
+					end
+					// test r13d, (1 << lane); jz rel32
+					a0 := ctx
+					a1 = 0x41
+					a2 = 0xF7
+					a3 = 0xC5
+					invoke _eb3
+					t1:32 = 1
+					a2:32 = mem32[stack + frame.lane]
+					while a2:32 >u 0 do
+						t1:32 <<= 1
+						a2:32 -= 1
+					end
+					a0 := ctx
+					a1:32 = t1:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x84
+					invoke _eb2
+					t0 = mem64[ctx + AvxCtx.pos]
+					mem32[stack + frame.tmp_v] = t0:32
+					a0 := ctx
+					a1 = 0
+					invoke _ed
+					// cn_tmp[0] = expected (s1) -> [rsp+64], cn_tmp[1] = desired (imm & 0xFF) -> [rsp+68]
+					a0 := ctx
+					movi @a1:32, 0x24848B41 // mov eax, [r12 + s1_off]
+					invoke _ed
+					t0:32 = mem32[stack + frame.s1_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x40244489 // mov [rsp+64], eax
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x24848B41 // mov eax, [r12 + des_off]
+					invoke _ed
+					t0:32 = mem32[stack + frame.imm_v]
+					t0:32 &= 0xFF
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x44244489 // mov [rsp+68], eax
+					invoke _ed
+					// Set args for Win64 (rcx, edx, r8d, r9) or SysV (rdi, esi, edx, rcx)
+					t0:32 = mem32[ctx + AvxCtx.is_win64]
+					if t0:32 ~= 0 then
+						// mov rcx, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xD9
+						invoke _eb3
+						// mov edx, slot ((imm >> 8) & 3)
+						a0 := ctx
+						a1 = 0xBA
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 >>= 8
+						a1:32 &= 3
+						invoke _ed
+						// mov r8d, [r12 + s0_off]
+						a0 := ctx
+						movi @a1:32, 0x24848B45
+						invoke _ed
+						t0:32 = mem32[stack + frame.s0_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						// lea r9, [rsp+64]
+						a0 := ctx
+						movi @a1:32, 0x244C8D4C
+						invoke _ed
+						a0 := ctx
+						a1 = AVX_OFF_SCR
+						invoke _eb
+					else
+						// mov rdi, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xDF
+						invoke _eb3
+						// mov esi, slot ((imm >> 8) & 3)
+						a0 := ctx
+						a1 = 0xBE
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 >>= 8
+						a1:32 &= 3
+						invoke _ed
+						// mov edx, [r12 + s0_off]
+						a0 := ctx
+						movi @a1:32, 0x24948B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.s0_v]
+						t0:32 <<= 5
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						// lea rcx, [rsp+64]
+						a0 := ctx
+						movi @a1:32, 0x244C8D48
+						invoke _ed
+						a0 := ctx
+						a1 = AVX_OFF_SCR
+						invoke _eb
+					end
+					// mov rax, [rbx + 0x58] (helpers); call [rax + fn_atomic_cas]
+					a0 := ctx
+					movi @a1:32, 0x58438B48
+					invoke _ed
+					a0 := ctx
+					a1 = 0xFF
+					a2 = 0x50
+					a3 = cabi.CpuShaderHelpers.fn_atomic_cas
+					invoke _eb3
+					// mov [r12 + dst_off], eax
+					a0 := ctx
+					movi @a1:32, 0x24848941
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 <<= 5
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					// Patch jz rel32
+					a0 := ctx
+					a1:32 = mem32[stack + frame.tmp_v]
+					a2 = mem64[ctx + AvxCtx.pos]
+					invoke _patch_rel32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .ac_lp
 
 				else
 					r0 = -1
