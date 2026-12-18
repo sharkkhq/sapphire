@@ -365,9 +365,9 @@ end
 end
 EOF
 		"$HYDRO" compile "$d/hydro_near.hydro" -o "$d/hydro_near.asm"
-		grep -q "addr\.near" "$d/hydro_near.asm" \
-			&& pass "darwin_a64 hydro module emits addr.near" \
-			|| fail "darwin_a64 hydro module did not emit addr.near"
+		grep -q "addr @t0, _hstr_" "$d/hydro_near.asm" \
+			&& pass "darwin_a64 hydro module emits portable addr @t0, _hstr_" \
+			|| fail "darwin_a64 hydro module did not emit addr @t0, _hstr_"
 
 		"$SAPPHIRE" build --target darwin_a64 --emit obj "$d/hydro_near.asm" -o "$d/hydro_near.o"
 		llvm-readobj --relocs "$d/hydro_near.o" > "$d/hydro_relocs.txt"

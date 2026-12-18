@@ -12886,7 +12886,7 @@ addr_expr:
                 kind:32 = mem32[r0 + defs.Sym.kind]
                 if kind == defs.SYMK_SH_EMIT then
                     s_aux := r0
-                    addr.near @a0, s_addr_near_t0
+                    addr.near @a0, s_addr_t0
                     invoke sys.out_cstr
                     a0 = mem64[s_aux + defs.Sym.name_ptr]
                     a1 = mem64[s_aux + defs.Sym.name_len]
@@ -14100,7 +14100,7 @@ expr:
                         addr.near @a1, sema.m_fnptr_pin
                         invoke sys.diag_err
                     end
-                    addr.near @a0, s_addr_near_t0
+                    addr.near @a0, s_addr_t0
                     invoke sys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sym_name
@@ -14320,7 +14320,7 @@ expr:
                             addr.near @a1, sema.m_fnptr_pin
                             invoke sys.diag_err
                         end
-                        addr.near @a0, s_addr_near_t0
+                        addr.near @a0, s_addr_t0
                         invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.d]
                         invoke sym_name
@@ -25742,7 +25742,7 @@ s_pin_def6:       byte "sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28
 s_cb_pfx:         byte "_hydro_cb_", 0
 s_cb_kw:          byte "\tcallback", 10, 0
 s_invoke_ind_cb:  byte "\t\t\tinvoke_ind @t0 // advise:contract _hydro_cb_", 0
-s_addr_near_t0:   byte "\t\t\taddr.near @t0, ", 0
+s_addr_t0:        byte "\t\t\taddr @t0, ", 0
 s_t0_eq_sp:       byte "\t\t\tt0 := ", 0
 s_sp_eq_t0:       byte " := t0", 10, 0
 s_union_a64:      byte "\t_a: u64", 10, 0
@@ -25873,7 +25873,7 @@ s_reg_align_sp:   byte "\talign ", 0
 s_t1_eq:          byte "\t\t\tt1 = ", 0
 s_movi_t1:        byte "\t\t\tmovi @t1, ", 0
 s_t0_zero:        byte "\t\t\tt0 = 0", 10, 0
-s_addr_str:       byte "\t\t\taddr.near @t0, _hstr_", 0
+s_addr_str:       byte "\t\t\taddr @t0, _hstr_", 0
 s_addr_l:         byte "\t\t\taddr_stack @t0, frame.l", 0
 s_addr_e:         byte "\t\t\taddr_stack @t0, frame.e", 0
 s_ld_l:           byte "\t\t\tt0 = mem64[stack + frame.l", 0
