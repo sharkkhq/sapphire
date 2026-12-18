@@ -1409,5 +1409,51 @@ else
 	bad "Wave 2 A64 adversarial guard: emitted UNPREDICTABLE str Xt, [Xt, #imm]!"
 fi
 
+# Issue #245 guards:
+# 1. AArch64 stp/ldp requires 16-byte aligned min_off (never emits misaligned `[sp, 8]` pair!)
+# 2. AArch64 --opt max rotated while loop body starts on a 16-byte boundary (VA & 15 == 0)
+cat > "$TMP/a64_245_guard.asm" <<'EOF'
+contract a64_245_stp_align
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+region text, align=16
+a64_245_stp_align:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(p0: u64, p1: u64, p2: u64, p3: u64), align 16
+			// Aligned pair [sp+0, sp+8] -> stp/ldp ALLOWED
+			mem64[stack + frame.p0] = a0
+			mem64[stack + frame.p1] = a1
+			// Misaligned pair [sp+8, sp+16] (min_off=8, 8 mod 16) -> MUST NOT fuse to stp/ldp!
+			mem64[stack + frame.p1] = a1
+			mem64[stack + frame.p2] = a0
+			t0 = mem64[stack + frame.p1]
+			t1 = mem64[stack + frame.p2]
+			r0 := t0
+			r0 += t1
+		end
+		ret
+	end
+end
+emit text
+EOF
+"$SAP" build --target aapcs64 --opt safe --list "$TMP/a64_245.lst" "$TMP/a64_245_guard.asm" -o "$TMP/a64_245.bin"
+if ! grep -qE "(stp|ldp) .*\[sp, (8|0x8)\]" "$TMP/a64_245.lst"; then
+	ok "issue #245: AArch64 stp/ldp skips misaligned 8-mod-16 [sp, 8] pair (no L1D/cacheline split)"
+else
+	bad "issue #245: emitted misaligned stp/ldp [sp, 8]!"
+fi
+if llvm-objdump -d "$TMP/loop_236_a64.o" | grep -qE '^\s*[0-9a-f]*0:\s+[0-9a-f]{8}\s+add\s+x0, x0, x9\b'; then
+	ok "issue #245: AArch64 --opt max rotated while loop body starts on 16B fetch boundary"
+else
+	bad "issue #245: AArch64 --opt max rotated while loop body not 16B-aligned!"
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]

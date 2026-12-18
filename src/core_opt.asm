@@ -2801,6 +2801,13 @@ opt_a64_pass:
 					if a2 >s 504 then
 						goto .nx
 					end
+					// Issue #245: require 16-byte aligned pair offset (min_off & 15 == 0) so 16B stp/ldp
+					// never splits across 16B L1D banks / 64B cachelines or triggers STLF stalls on ARMv8/Oryon.
+					t0 = a2
+					t0 &= 15
+					if t0 ~= 0 then
+						goto .nx
+					end
 					mem64[stack + frame.v4] = a2    // min_off
 					a0 = a2
 					a1 = a0
