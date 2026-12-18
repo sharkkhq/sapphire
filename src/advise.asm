@@ -2825,6 +2825,10 @@ analyze_x86_cfg_entry:
 													a1 = mem64[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
+													// 8-bit partial write preserves upper 56 bits -> also reads reg
+													t0 = mem64[rec + CF_RREGS]
+													t0 |= r0
+													mem64[rec + CF_RREGS] = t0
 												end
 											end
 											aux = 1

@@ -877,5 +877,241 @@ else
 	bad "issue #236: unexpected AArch64 .text alignment"
 fi
 
+# ---------------------------------------------------------------------------
+# 7. Compact x86-64 CISC folding (S9 load-test->cmp0, S10 mov-imm-alu + 0x80000000
+#    sign-ext guard, S11 shl+add->lea) & M3 contract-preserving REX-trimming pass
+# ---------------------------------------------------------------------------
+cat > "$TMP/x64_compact_m2m3.asm" <<'EOF'
+import "std/host_exe.asm" as hex
+import "std/abi/linux.asm" as lsys
+
+contract narrow_t0_only
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract wide_compact_ops
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+region text, align=16
+narrow_t0_only:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0:32 = 7
+		r0 := a0
+		r0 += t0
+		ret
+	end
+
+wide_compact_ops:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(slot: u64, out_v: u64), align 16
+			mem64[stack + frame.slot] = a0
+			// S9: mov t0, [mem]; test t0, t0 -> cmp [mem], 0
+			t0 = mem64[stack + frame.slot]
+			if t0 == 0 then
+				r0 = 999
+				goto .done
+			end
+			// S10: mov t0, imm; add/or dst, t0 -> add/or dst, imm
+			t0 = 1234
+			a0 += t0
+			// S10 negative guard: 32-bit zero-ext 0x80000000 MUST NOT fold to sign-extended add r64, -2^31!
+			movi @t0:32, 0x80000000
+			a0 += t0
+			// S11: shl t0, 3; add a0, t0 -> lea a0, [a0 + t0*8]
+			t0 := a1
+			t0 <<= 3
+			a0 += t0
+			// M3 overlapping r10/r11 32-bit windows (must NOT collide on eax!)
+			t0:32 = 0x1111
+			t1:32 = 0x2222
+			t0:32 += 1
+			t1:32 += 2
+			a0 += t0
+			a0 += t1
+			r0 := a0
+			.done:
+		end
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, sv0 @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			a0 = 10
+			invoke narrow_t0_only         // 17
+			sv0 := r0
+			a0 = 100
+			a1 = 5
+			invoke wide_compact_ops       // 100 + 1234 + 0x80000000 + 40 + 0x1112 + 0x2224
+			sv0 += r0
+			addr @a0, out_q
+			mem64[a0] = sv0
+			a0 = 1
+			addr @a1, out_q
+			a2 = 8
+			sys_trap lsys.SYS_WRITE
+			a0 = 0
+			sys_trap lsys.SYS_EXIT
+		end
+	end
+end
+
+emit text
+align 4096
+text_end:
+region bss, address=text_end
+	out_q: reserve u8[16], align=16
+mem_end:
+end
+EOF
+
+# Contract proofs under --opt safe & --opt max on sysv_x64 and win64_x64 (tests narrow_t0_only & Win64 rsi/rdi!)
+if "$SAP" check --target sysv_x64 --opt safe --failures-only --contracts "$TMP/x64_compact_m2m3.asm" >/dev/null 2>&1 \
+   && "$SAP" check --target sysv_x64 --opt max --failures-only --contracts "$TMP/x64_compact_m2m3.asm" >/dev/null 2>&1; then
+	ok "M2+M3: narrow_t0_only & wide_compact_ops contracts PROVEN under --opt safe/max (sysv_x64)"
+else
+	bad "M2+M3: contract violation on narrow_t0_only or wide_compact_ops!"
+fi
+
+for opt in none safe max; do
+	"$SAP" build --target sysv_x64 --opt "$opt" --list "$TMP/cm_${opt}.lst" "$TMP/x64_compact_m2m3.asm" -o "$TMP/cm_${opt}"
+	chmod +x "$TMP/cm_${opt}"
+	"$TMP/cm_${opt}" > "$TMP/cm_${opt}.out"
+done
+python3 - "$TMP/cm_none.out" "$TMP/cm_safe.out" "$TMP/cm_max.out" <<'PY' && ok "M2+M3: exact 64-bit runtime (incl. 0x80000000 guard & overlapping r10/r11) across none/safe/max" || bad "M2+M3: runtime mismatch!"
+import struct, sys
+want = 17 + 100 + 1234 + 0x80000000 + 40 + 0x1112 + 0x2224
+for p in sys.argv[1:]:
+    got = struct.unpack("<Q", open(p, "rb").read())[0]
+    assert got == want, f"{p}: got {hex(got)}, want {hex(want)}"
+PY
+
+if grep -qE "cmp qword \[rsp" "$TMP/cm_safe.lst"; then
+	ok "M2 S9 (x64-load-test-to-cmp0): cmp qword [rsp+...], 0 emitted under --opt safe"
+else
+	bad "M2 S9: missing cmp qword [rsp+...], 0 under --opt safe"
+fi
+if grep -qE "add rdi, 0x4d2" "$TMP/cm_safe.lst"; then
+	ok "M2 S10 (x64-mov-imm-alu-fold): add rdi, 0x4d2 emitted under --opt safe"
+else
+	bad "M2 S10: missing add rdi, 0x4d2 under --opt safe"
+fi
+if grep -qE "lea rdi, \[rdi \+ r[a-z0-9]+\*8\]" "$TMP/cm_safe.lst"; then
+	ok "M2 S11 (x64-shl-add-to-lea): scaled-index lea [base + idx*8] emitted under --opt safe"
+else
+	bad "M2 S11: missing scaled-index lea under --opt safe"
+fi
+if grep -qE "mov eax, 0x1111" "$TMP/cm_safe.lst" && grep -qE "mov ecx, 0x2222" "$TMP/cm_safe.lst"; then
+	ok "M3 (opt_x64_lowreg_pass): overlapping r10d/r11d renamed to REX-free eax/ecx under --opt safe"
+else
+	bad "M3: expected REX-free low-reg rename of 0x1111/0x2222 under --opt safe"
+fi
+if ! grep -qE "cmov[a-z]+ r" "$TMP/suite_x64_safe.lst"; then
+	ok "M2: M4 cmov remains gated on --opt max (0 cmov in --opt safe)"
+else
+	bad "M2: unexpected cmov emitted under --opt safe"
+fi
+
+# Standalone 3-ABI (sysv_x64, darwin_x64, win64_x64) test:
+# 1. Post-call narrow contract preserving rax (Flash adversarial case!)
+# 2. Win64 rsi/rdi preservation when rax/rcx/rdx are busy
+cat > "$TMP/x64_abi_guards.asm" <<'EOF'
+contract callee_clob_rax
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.ret0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract post_call_preserves_rax
+	inputs    abi.arg1
+	outputs   abi.arg1
+	clobbers  abi.t0, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract busy_rax_rcx_rdx
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+region text, align=16
+callee_clob_rax:
+	do
+		let r0 @ abi.ret0
+		r0 = 0x55
+		ret
+	end
+
+post_call_preserves_rax:
+	do
+		let a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, locals(sv_rax: u64), align 16
+			mem64[stack + frame.sv_rax] = r0
+			invoke callee_clob_rax
+			r0 = mem64[stack + frame.sv_rax]
+			// Post-call r10d window MUST NOT rename to eax (contract preserves rax!)
+			t0:32 = 0x1111
+			t0:32 += 1
+			a1 += t0
+		end
+		ret
+	end
+
+busy_rax_rcx_rdx:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0
+		// On win64_x64: arg0=rcx, arg1=rdx, and r0=rax live across t0:32 window -> rsi/rdi MUST NOT be used!
+		r0 := a0
+		t0:32 = 0x3333
+		t0:32 += 5
+		r0 += a1
+		r0 += a2
+		r0 += t0
+		ret
+	end
+end
+emit text
+EOF
+
+for abi in sysv_x64 darwin_x64 win64_x64; do
+	if "$SAP" check --target "$abi" --opt none --failures-only --contracts "$TMP/x64_abi_guards.asm" >/dev/null 2>&1 \
+	   && "$SAP" check --target "$abi" --opt safe --failures-only --contracts "$TMP/x64_abi_guards.asm" >/dev/null 2>&1 \
+	   && "$SAP" check --target "$abi" --opt max --failures-only --contracts "$TMP/x64_abi_guards.asm" >/dev/null 2>&1; then
+		ok "M3 ($abi): post-call rax-preserving & busy-rcx/rdx contracts PROVEN under none/safe/max"
+	else
+		bad "M3 ($abi): contract violation on post_call_preserves_rax or busy_rax_rcx_rdx!"
+	fi
+done
+"$SAP" build --target win64_x64 --opt safe --list "$TMP/w64_guards.lst" "$TMP/x64_abi_guards.asm" -o "$TMP/w64_guards.bin"
+if ! grep -qE "mov (esi|edi), 0x3333" "$TMP/w64_guards.lst"; then
+	ok "M3 (win64_x64): callee-saved rsi/rdi never chosen when rax/rcx/rdx busy"
+else
+	bad "M3 (win64_x64): renamed t0 to callee-saved esi/edi!"
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]
