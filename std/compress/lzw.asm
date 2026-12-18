@@ -385,25 +385,22 @@ _rd_u32_le:
 			r_s6 := t0
 			// @loc lzw.hydro:77
 			t0 := r_s7
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 := r_s8
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r0 := t0
 			.L2:
 		end
@@ -422,11 +419,10 @@ _wr_u32_le:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame locals(e0: u64), align 16
-			r_s7:32 := r_s7:32
+			r_s7:32 := a2:32
 			// @loc lzw.hydro:81
 			t0 := r_s7
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc lzw.hydro:82
@@ -437,8 +433,7 @@ _wr_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -450,8 +445,7 @@ _wr_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -463,8 +457,7 @@ _wr_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -489,10 +482,8 @@ _bw_put:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			r_s2 := a2
-			r_s2:32 := r_s2:32
+			r_s1:32 := a1:32
+			r_s2:32 := a2:32
 			r_s3 := a3
 			// @loc lzw.hydro:88
 			t0 = smem32[r_s0 + 32]
@@ -513,35 +504,29 @@ _bw_put:
 			if r_s3 ~= 0 then
 				// @loc lzw.hydro:95
 				t0 := r_s2
-				t0 -= 1
-				t0:32 := t0:32
-				t0 -= r_s7
-				t0:32 := t0:32
+				t0:32 -= 1
+				t0:32 -= r_s7:32
 				t1 := t0
 				t0 := r_s1
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
 				elseif_arch aarch64
 					lsrv @t0:32, @t0:32, @t1:32
 				end
-				t0 &= 1
-				t0:32 := t0:32
+				t0:32 &= 1
 				r_s6 := t0
 			else
 				// @loc lzw.hydro:97
 				t0 := r_s1
 				t1 := r_s7
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
 				elseif_arch aarch64
 					lsrv @t0:32, @t0:32, @t1:32
 				end
-				t0 &= 1
-				t0:32 := t0:32
+				t0:32 &= 1
 				r_s6 := t0
 			end
 			// @loc lzw.hydro:99
@@ -551,8 +536,7 @@ _bw_put:
 				mem64[stack + frame.e0] = t0
 				t0 = 7
 				t1 = mem32[r_s0 + 28]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				t1 := t0
 				t0 := r_s6
 				if_arch x86
@@ -563,7 +547,7 @@ _bw_put:
 				end
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 |= t1
+				t0:32 |= t1:32
 				mem32[r_s0 + 24] = t0
 			else
 				// @loc lzw.hydro:102
@@ -579,13 +563,12 @@ _bw_put:
 				end
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 |= t1
+				t0:32 |= t1:32
 				mem32[r_s0 + 24] = t0
 			end
 			// @loc lzw.hydro:104
 			t0 = mem32[r_s0 + 28]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem32[r_s0 + 28] = t0
 			// @loc lzw.hydro:105
 			t0 = mem32[r_s0 + 28]
@@ -608,8 +591,7 @@ _bw_put:
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 24]
-				t0 &= 255
-				t0:32 := t0:32
+				t0:32 &= 255
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -626,8 +608,7 @@ _bw_put:
 			end
 			// @loc lzw.hydro:115
 			t0 := r_s7
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s7 := t0
 			goto .L5
 			.L6:
@@ -673,8 +654,7 @@ _bw_flush:
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s5 + 24]
-				t0 &= 255
-				t0:32 := t0:32
+				t0:32 &= 255
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -706,7 +686,7 @@ _hash_slot:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			r_s5:32 := r_s5:32
+			r_s5:32 := a0:32
 			// @loc lzw.hydro:136
 			t0 := r_s5
 			movi @t1, 2654435761
@@ -749,12 +729,10 @@ _hash_find:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64), align 16
 			r_s4 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
+			r_s0:32 := a1:32
 			// @loc lzw.hydro:142
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l2] = t0
 			// @loc lzw.hydro:143
 			t0 := r_s0
@@ -804,25 +782,22 @@ _hash_find:
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e2]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L13:
 			r_s3 := t0
 			// @loc lzw.hydro:148
@@ -867,8 +842,7 @@ _hash_find:
 			r_s0 := t0
 			// @loc lzw.hydro:155
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L11
 			.L12:
@@ -897,15 +871,12 @@ _hash_put:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64), align 16
 			r_s1 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
-			t0 := a2
-			t0:32 := t0:32
+			r_s0:32 := a1:32
+			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			// @loc lzw.hydro:161
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l3] = t0
 			// @loc lzw.hydro:162
 			t0 := r_s0
@@ -955,25 +926,22 @@ _hash_put:
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e2]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L19:
 			r_s4 := t0
 			// @loc lzw.hydro:167
@@ -987,8 +955,7 @@ _hash_put:
 			.L21:
 			// @loc lzw.hydro:168
 			t0 = mem64[stack + frame.l3]
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem8[r_s1 + r_s0] = t0
 			t0 := r_s0
@@ -998,8 +965,7 @@ _hash_put:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -1010,8 +976,7 @@ _hash_put:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -1022,8 +987,7 @@ _hash_put:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -1070,8 +1034,7 @@ _hash_put:
 			r_s2 := t0
 			// @loc lzw.hydro:173
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			goto .L17
 			.L18:
@@ -1166,17 +1129,15 @@ _lzw_read_code:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64), align 16
 			mem64[stack + frame.l0] = a0
 			r_s3 := a2
-			r_s0 := a3
-			r_s0:32 := r_s0:32
+			r_s0:32 := a3:32
 			// @loc lzw.hydro:192
 			t0 := r_s0
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			r_s4 := t0
 			// @loc lzw.hydro:193
 			t0 := r_s0
 			t1 = 256
-			t0 &= t1
+			t0:32 &= t1:32
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -1244,25 +1205,21 @@ _lzw_read_code:
 				t0:32 := t0:32
 				t1 := t0
 				t0 = 7
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				t1 := t0
 				t0 := r_s2
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
 				elseif_arch aarch64
 					lsrv @t0:32, @t0:32, @t1:32
 				end
-				t0 &= 1
-				t0:32 := t0:32
+				t0:32 &= 1
 				r_s6 := t0
 				// @loc lzw.hydro:209
 				t0 := r_s0
-				t0 <<= 1
-				t0:32 := t0:32
-				t0 |= r_s6
+				t0:32 <<= 1
+				t0:32 |= r_s6:32
 				r_s0 := t0
 			else
 				// @loc lzw.hydro:211
@@ -1271,15 +1228,13 @@ _lzw_read_code:
 				t0:32 := t0:32
 				t1 := t0
 				t0 := r_s2
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
 				elseif_arch aarch64
 					lsrv @t0:32, @t0:32, @t1:32
 				end
-				t0 &= 1
-				t0:32 := t0:32
+				t0:32 &= 1
 				r_s6 := t0
 				// @loc lzw.hydro:212
 				t0 := r_s6
@@ -1292,13 +1247,12 @@ _lzw_read_code:
 				end
 				t1 := t0
 				t0 := r_s0
-				t0 |= t1
+				t0:32 |= t1:32
 				r_s0 := t0
 			end
 			// @loc lzw.hydro:214
 			t0 := r_s7
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s7 := t0
 			goto .L29
 			.L30:
@@ -1329,10 +1283,8 @@ _lzw_decode_chain:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
 			r_s2 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
-			r_s4 := a2
-			r_s4:32 := r_s4:32
+			r_s0:32 := a1:32
+			r_s4:32 := a2:32
 			// @loc lzw.hydro:222
 			// @loc lzw.hydro:223
 			r_s1 = 0
@@ -1364,8 +1316,7 @@ _lzw_decode_chain:
 			end
 			// @loc lzw.hydro:231
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			// @loc lzw.hydro:232
 			t0 := r_s0
@@ -1375,8 +1326,7 @@ _lzw_decode_chain:
 			r_s3 := t0
 			// @loc lzw.hydro:233
 			t0 = 4096
-			t0 -= r_s1
-			t0:32 := t0:32
+			t0:32 -= r_s1:32
 			t1 = 12288
 			t0 += t1
 			t1 := t0
@@ -1406,13 +1356,11 @@ _lzw_decode_chain:
 			.L33:
 			// @loc lzw.hydro:236
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			// @loc lzw.hydro:237
 			t0 = 4096
-			t0 -= r_s1
-			t0:32 := t0:32
+			t0:32 -= r_s1:32
 			t1 = 12288
 			t0 += t1
 			t1 := r_s2
@@ -1566,7 +1514,7 @@ decompress:
 			// @loc lzw.hydro:265
 			t0 := r_s0
 			movi @t1, 4294967292
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc lzw.hydro:266
 				t0 = 0
@@ -1650,7 +1598,6 @@ decompress:
 			end
 			// @loc lzw.hydro:284
 			t0 = 1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l7]
 			if_arch x86
 				mov ecx, @t1:32
@@ -1660,13 +1607,11 @@ decompress:
 			end
 			mem64[stack + frame.l9] = t0
 			// @loc lzw.hydro:285
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l10] = t0
 			// @loc lzw.hydro:286
 			t0 := r_s0
-			t0 &= 1
-			t0:32 := t0:32
+			t0:32 &= 1
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -1680,7 +1625,7 @@ decompress:
 			// @loc lzw.hydro:287
 			t0 := r_s0
 			t1 = 2
-			t0 &= t1
+			t0:32 &= t1:32
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -1697,13 +1642,11 @@ decompress:
 			mem64[stack + frame.l13] = t0
 			// @loc lzw.hydro:290
 			t0 = mem64[stack + frame.l9]
-			t0 += 2
-			t0:32 := t0:32
+			t0:32 += 2
 			r_s4 := t0
 			// @loc lzw.hydro:291
 			t0 = mem64[stack + frame.l7]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l15] = t0
 			// @loc lzw.hydro:292
 			t0 = 0
@@ -1729,7 +1672,7 @@ decompress:
 				// @loc lzw.hydro:301
 				t0 := r_s1
 				t1 = 256
-				t0 |= t1
+				t0:32 |= t1:32
 				r_s1 := t0
 			end
 			// @loc lzw.hydro:303
@@ -1738,8 +1681,7 @@ decompress:
 			a2 = mem64[stack + frame.l16]
 			a3 := r_s1
 			invoke _lzw_read_code
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s1 := t0
 			r_s2 := r1
 			// @loc lzw.hydro:304
@@ -1765,13 +1707,11 @@ decompress:
 			if r_s1 == t0 then
 				// @loc lzw.hydro:310
 				t0 = mem64[stack + frame.l9]
-				t0 += 2
-				t0:32 := t0:32
+				t0:32 += 2
 				r_s4 := t0
 				// @loc lzw.hydro:311
 				t0 = mem64[stack + frame.l7]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l15] = t0
 				// @loc lzw.hydro:312
 				t0 = 0
@@ -1876,8 +1816,7 @@ decompress:
 				a1 = mem64[stack + frame.l18]
 				a2 = mem64[stack + frame.l9]
 				invoke _lzw_decode_chain
-				t0 := r0
-				t0:32 := t0:32
+				t0:32 := r0:32
 				mem64[stack + frame.l27] = t0
 				r_s2 := r1
 				// @loc lzw.hydro:347
@@ -1923,10 +1862,8 @@ decompress:
 				// @loc lzw.hydro:356
 				t0 = 4096
 				t1 = mem64[stack + frame.l27]
-				t0 -= t1
-				t0:32 := t0:32
-				t0 += r_s2
-				t0:32 := t0:32
+				t0:32 -= t1:32
+				t0:32 += r_s2:32
 				t1 = 12288
 				t0 += t1
 				t0 = mem8[r_s3 + t0]
@@ -1938,8 +1875,7 @@ decompress:
 				r_s0 := t0
 				// @loc lzw.hydro:358
 				t0 := r_s2
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s2 := t0
 				goto .L48
 				.L49:
@@ -2029,8 +1965,7 @@ decompress:
 				else
 					// @loc lzw.hydro:377
 					t0 = mem64[stack + frame.l9]
-					t0 += 2
-					t0:32 := t0:32
+					t0:32 += 2
 					if r_s1 <u t0 then
 						// @loc lzw.hydro:378
 						t0 = 0
@@ -2045,8 +1980,7 @@ decompress:
 					a1 := r_s1
 					a2 = mem64[stack + frame.l9]
 					invoke _lzw_decode_chain
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					mem64[stack + frame.l31] = t0
 					r_s2 := r1
 					// @loc lzw.hydro:381
@@ -2087,10 +2021,8 @@ decompress:
 					// @loc lzw.hydro:390
 					t0 = 4096
 					t1 = mem64[stack + frame.l31]
-					t0 -= t1
-					t0:32 := t0:32
-					t0 += r_s2
-					t0:32 := t0:32
+					t0:32 -= t1:32
+					t0:32 += r_s2:32
 					t1 = 12288
 					t0 += t1
 					t0 = mem8[r_s3 + t0]
@@ -2102,16 +2034,14 @@ decompress:
 					r_s0 := t0
 					// @loc lzw.hydro:392
 					t0 := r_s2
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					r_s2 := t0
 					goto .L52
 					.L53:
 					// @loc lzw.hydro:394
 					t0 = 4096
 					t1 = mem64[stack + frame.l31]
-					t0 -= t1
-					t0:32 := t0:32
+					t0:32 -= t1:32
 					t1 = 12288
 					t0 += t1
 					t0 = mem8[r_s3 + t0]
@@ -2168,15 +2098,13 @@ decompress:
 			if t0 ~= 0 then
 				// @loc lzw.hydro:405
 				t0 := r_s4
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s4 := t0
 				// @loc lzw.hydro:406
 				t0 = mem64[stack + frame.l15]
 				if t0 <u 12 then
 					// @loc lzw.hydro:407
 					t0 = 1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.l15]
 					if_arch x86
 						mov ecx, @t1:32
@@ -2190,16 +2118,14 @@ decompress:
 					if t0 ~= 0 then
 						// @loc lzw.hydro:409
 						t0 := r_s1
-						t0 -= 1
-						t0:32 := t0:32
+						t0:32 -= 1
 						r_s1 := t0
 					end
 					// @loc lzw.hydro:411
 					if r_s4 == r_s1 then
 						// @loc lzw.hydro:412
 						t0 = mem64[stack + frame.l15]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem64[stack + frame.l15] = t0
 					end
 				end
@@ -2311,7 +2237,7 @@ compress:
 			// @loc lzw.hydro:438
 			t0 := r_s0
 			movi @t1, 4294967292
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc lzw.hydro:439
 				t0 = 0
@@ -2373,7 +2299,6 @@ compress:
 			.L61:
 			// @loc lzw.hydro:451
 			t0 = 1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l7]
 			if_arch x86
 				mov ecx, @t1:32
@@ -2384,13 +2309,11 @@ compress:
 			r_s3 := t0
 			// @loc lzw.hydro:452
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l10] = t0
 			// @loc lzw.hydro:453
 			t0 := r_s0
-			t0 &= 1
-			t0:32 := t0:32
+			t0:32 &= 1
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -2404,7 +2327,7 @@ compress:
 			// @loc lzw.hydro:454
 			t0 := r_s0
 			t1 = 2
-			t0 &= t1
+			t0:32 &= t1:32
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -2456,13 +2379,11 @@ compress:
 			invoke _hash_clear
 			// @loc lzw.hydro:466
 			t0 := r_s3
-			t0 += 2
-			t0:32 := t0:32
+			t0:32 += 2
 			r_s1 := t0
 			// @loc lzw.hydro:467
 			t0 = mem64[stack + frame.l7]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			// @loc lzw.hydro:468
 			addr_stack @t0, frame.l13
@@ -2558,17 +2479,15 @@ compress:
 			end
 			// @loc lzw.hydro:492
 			t0 := r_s2
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 = mem64[stack + frame.l18]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.l19] = t0
 			// @loc lzw.hydro:493
 			a0 = mem64[stack + frame.l5]
 			a1 = mem64[stack + frame.l19]
 			invoke _hash_find
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l20] = t0
 			// @loc lzw.hydro:494
 			if t0 ~= 0 then
@@ -2602,14 +2521,12 @@ compress:
 				invoke _hash_put
 				// @loc lzw.hydro:502
 				t0 := r_s1
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s1 := t0
 				// @loc lzw.hydro:503
 				if r_s0 <u 12 then
 					// @loc lzw.hydro:504
 					t0 = 1
-					t0:32 := t0:32
 					t1 := r_s0
 					if_arch x86
 						mov ecx, @t1:32
@@ -2625,8 +2542,7 @@ compress:
 					end
 					// @loc lzw.hydro:506
 					t0 = mem64[stack + frame.l21]
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					mem64[stack + frame.l21] = t0
 					.L64:
 					// @loc lzw.hydro:508
@@ -2634,8 +2550,7 @@ compress:
 					if r_s1 == t0 then
 						// @loc lzw.hydro:509
 						t0 := r_s0
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						r_s0 := t0
 					end
 				else
@@ -2677,13 +2592,11 @@ compress:
 						invoke _hash_clear
 						// @loc lzw.hydro:522
 						t0 := r_s3
-						t0 += 2
-						t0:32 := t0:32
+						t0:32 += 2
 						r_s1 := t0
 						// @loc lzw.hydro:523
 						t0 = mem64[stack + frame.l7]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						r_s0 := t0
 					end
 				end

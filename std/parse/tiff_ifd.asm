@@ -349,8 +349,7 @@ _read_u16:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			r_s3 := a2
-			r_s3:32 := r_s3:32
+			r_s3:32 := a2:32
 			// @loc tiff_ifd.hydro:112
 			t0 := r_s0
 			t0 += r_s1
@@ -409,8 +408,7 @@ _read_u32:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			t0 := a2
-			t0:32 := t0:32
+			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			// @loc tiff_ifd.hydro:121
 			t0 := r_s0
@@ -454,47 +452,41 @@ _read_u32:
 			if t0 ~= 0 then
 				// @loc tiff_ifd.hydro:126
 				t0 := r_s2
-				t0 <<= 24
-				t0:32 := t0:32
+				t0:32 <<= 24
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				t0 <<= 16
-				t0:32 := t0:32
+				t0:32 <<= 16
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 |= t1
+				t0:32 |= t1:32
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
-				t0 <<= 8
-				t0:32 := t0:32
+				t0:32 <<= 8
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 |= t1
-				t0 |= r_s0
+				t0:32 |= t1:32
+				t0:32 |= r_s0:32
 				r0 := t0
 				goto .L4
 			end
 			// @loc tiff_ifd.hydro:128
 			t0 := r_s3
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 := r_s2
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r0 := t0
 			.L4:
 		end
@@ -517,15 +509,13 @@ _read_u64:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			r_s1 := a0
 			r_s2 := a1
-			r_s0 := a2
-			r_s0:32 := r_s0:32
+			r_s0:32 := a2:32
 			// @loc tiff_ifd.hydro:132
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s0
 			invoke _read_u32
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s3 := t0
 			// @loc tiff_ifd.hydro:133
 			a0 := r_s1
@@ -534,8 +524,7 @@ _read_u64:
 			a1 := t0
 			a2 := r_s0
 			invoke _read_u32
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s1 := t0
 			// @loc tiff_ifd.hydro:134
 			if r_s0 ~= 0 then
@@ -569,7 +558,7 @@ _type_size:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5 = zext16(r_s5)
-		r_s6:32 := r_s6:32
+		r_s6:32 := a1:32
 		// @loc tiff_ifd.hydro:141
 		if r_s5 == 1 then
 			goto .L12
@@ -768,8 +757,7 @@ open:
 				a1 = 4
 				a2 := r_s2
 				invoke _read_u32
-				t0 := r0
-				t0:32 := t0:32
+				t0:32 := r0:32
 				r_s1 := t0
 				// @loc tiff_ifd.hydro:187
 				if r_s1 == 0 then
@@ -1026,8 +1014,7 @@ ifd_open:
 				t0 = mem32[r_s0 + 24]
 				a2 := t0
 				invoke _read_u32
-				t0 := r0
-				t0:32 := t0:32
+				t0:32 := r0:32
 				r_s3 := t0
 			else
 				// @loc tiff_ifd.hydro:249
@@ -1337,8 +1324,7 @@ ifd_next:
 				t0 = mem32[r_s0 + 24]
 				a2 := t0
 				invoke _read_u32
-				t0 := r0
-				t0:32 := t0:32
+				t0:32 := r0:32
 				r_s4 := t0
 			else
 				// @loc tiff_ifd.hydro:318
@@ -1439,8 +1425,7 @@ ifd_next:
 					t0 = mem32[r_s0 + 24]
 					a2 := t0
 					invoke _read_u32
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					mem64[stack + frame.l15] = t0
 				else
 					// @loc tiff_ifd.hydro:345
@@ -1923,8 +1908,7 @@ read_u64:
 						t0 = mem32[r_s0 + 24]
 						a2 := t0
 						invoke _read_u32
-						t0 := r0
-						t0:32 := t0:32
+						t0:32 := r0:32
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
@@ -2117,8 +2101,7 @@ read_i64:
 						t0 = mem32[r_s0 + 24]
 						a2 := t0
 						invoke _read_u32
-						t0 := r0
-						t0:32 := t0:32
+						t0:32 := r0:32
 						t0 = sext32(t0)
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -2230,8 +2213,7 @@ read_rational:
 			t0 = mem32[r_s0 + 24]
 			a2 := t0
 			invoke _read_u32
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s2 := t0
 			// @loc tiff_ifd.hydro:501
 			t0 = mem64[r_s0]
@@ -2242,8 +2224,7 @@ read_rational:
 			t0 = mem32[r_s0 + 24]
 			a2 := t0
 			invoke _read_u32
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s0 := t0
 			// @loc tiff_ifd.hydro:502
 			t0 := r_s2
@@ -2412,8 +2393,7 @@ parse_exif_orientation:
 			goto .L84
 			.L94:
 			// @loc tiff_ifd.hydro:536
-			t0 := r_s0
-			t0:32 := t0:32
+			t0:32 := r_s0:32
 			r0 := t0
 			.L84:
 		end

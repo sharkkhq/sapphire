@@ -210,8 +210,7 @@ decompress:
 				if r_s2 <u 128 then
 					// @loc packbits.hydro:60
 					t0 := r_s2
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					r_s0 := t0
 					// @loc packbits.hydro:61
 					t0 := r_s3
@@ -266,8 +265,7 @@ decompress:
 				else
 					// @loc packbits.hydro:75
 					t0 = 257
-					t0 -= r_s2
-					t0:32 := t0:32
+					t0:32 -= r_s2:32
 					r_s0 := t0
 					// @loc packbits.hydro:76
 					if r_s6 >=u r_s3 then

@@ -4964,18 +4964,25 @@ end
 align 4
 emit_rs_op_rhs:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let s_op @ abi.s0, s_dst @ abi.s1, s_rhs @ abi.s2, s_tid @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let s_op @ abi.s0, s_dst @ abi.s1, s_rhs @ abi.s2, s_tid @ abi.s3, s_u32 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_op := a0
 			s_dst := a1
 			s_rhs := a2
 			s_tid := a3
+			a0 := s_tid
+			invoke is_u32_type
+			s_u32 := r0
 
 			addr.near @a0, s_rs_ind
 			invoke sys.out_cstr
 			a0 := s_dst
 			invoke sys.out_u64
+			if s_u32 ~= 0 then
+				addr.near @a0, s_colon32
+				invoke sys.out_cstr
+			end
 
 			match s_op
 			when defs.TK_PLUS_EQ then
@@ -4998,17 +5005,28 @@ emit_rs_op_rhs:
 				invoke sys.out_cstr
 				a0 := s_rhs
 				invoke sys.out_u64
-				invoke sys.out_nl
+				if s_u32 ~= 0 then
+					addr.near @a0, s_zext32_rs_2
+					invoke sys.out_cstr
+				else
+					invoke sys.out_nl
+				end
 			else
-				addr.near @a0, s_t0_nl
+				if s_u32 ~= 0 then
+					addr.near @a0, s_t0_32_nl
+				else
+					addr.near @a0, s_t0_nl
+				end
 				invoke sys.out_cstr
 			end
 
-			match s_op
-			when defs.TK_PLUS_EQ, defs.TK_MINUS_EQ, defs.TK_STAR_EQ then
-				a0 := s_tid
-				a1 := s_dst
-				invoke normalize_rs
+			if s_u32 == 0 then
+				match s_op
+				when defs.TK_PLUS_EQ, defs.TK_MINUS_EQ, defs.TK_STAR_EQ then
+					a0 := s_tid
+					a1 := s_dst
+					invoke normalize_rs
+				end
 			end
 		end
 		ret
@@ -6829,13 +6847,23 @@ shift_t0:
                 goto .done
             end
             if s_shr == 0 then
-                addr.near @a0, s_t0_shl
-                invoke sys.out_cstr
-                a0 := s_amt
-                invoke sys.out_u64
-                invoke sys.out_nl
                 a0 := s_tid
-                invoke normalize_t0
+                invoke is_u32_type
+                if r0 ~= 0 then
+                    addr.near @a0, s_t0_32_shl
+                    invoke sys.out_cstr
+                    a0 := s_amt
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                else
+                    addr.near @a0, s_t0_shl
+                    invoke sys.out_cstr
+                    a0 := s_amt
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             else
                 if s_kind == defs.TY_INT then
                     addr.near @a0, s_t0_sar
@@ -6871,9 +6899,14 @@ var_shift_t0_t1:
             s_tid := a1
 
             // For right shifts, ensure upper bits of t0 are zero/sign-extended for sub-64-bit types
+            // (u32 uses 32-bit shr/lsrv directly, so pre-shift zext32 is redundant)
             if s_shr ~= 0 then
                 a0 := s_tid
-                invoke normalize_t0
+                invoke is_u32_type
+                if r0 == 0 then
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             end
 
             a0 := s_tid
@@ -13025,23 +13058,38 @@ addr_expr:
                 invoke expr
 
             .ae_idx_scale:
-                // Scale t0 by elem_size (s_aux2)
+                // Scale t0 by elem_size (s_aux2): general power-of-2 shift (1 <= k <= 63) or multiply
                 if s_aux2 == 1 then
                     // no scaling
-                elseif s_aux2 == 2 then
-                    addr.near @a0, s_t0_shl1
-                    invoke sys.out_cstr
-                elseif s_aux2 == 4 then
-                    addr.near @a0, s_t0_shl2
-                    invoke sys.out_cstr
-                elseif s_aux2 == 8 then
-                    addr.near @a0, s_t0_shl3
-                    invoke sys.out_cstr
                 else
-                    a0 := s_aux2
-                    invoke load_imm_t1
-                    addr.near @a0, s_t0_mul_t1
-                    invoke sys.out_cstr
+                    kind = 0
+                    if s_aux2 ~= 0 then
+                        op := s_aux2
+                        op -= 1
+                        op &= s_aux2
+                        if op == 0 then
+                            kind = 1
+                        end
+                    end
+                    if kind ~= 0 then
+                        op = 0
+                        kind := s_aux2
+                        while kind >u 1 do
+                            kind >>= 1
+                            op += 1
+                        end
+                        s_aux := op
+                        addr.near @a0, s_t0_shl
+                        invoke sys.out_cstr
+                        a0 := s_aux
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                    else
+                        a0 := s_aux2
+                        invoke load_imm_t1
+                        addr.near @a0, s_t0_mul_t1
+                        invoke sys.out_cstr
+                    end
                 end
 
                 // Load base into t1 (direct on simple fast path, or reload from frame.e<depth>) and add
@@ -14177,19 +14225,33 @@ expr:
                         addr.near @a0, s_f64_neg
                         invoke sys.out_cstr
                     else
-                        addr.near @a0, s_t0_neg
-                        invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
+                        invoke is_u32_type
+                        if r0 ~= 0 then
+                            addr.near @a0, s_t0_32_neg
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_neg
+                            invoke sys.out_cstr
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
+                        end
                     end
                 elseif op == defs.OP_BITNOT then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
                     invoke expr
-                    addr.near @a0, s_t0_not
-                    invoke sys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke normalize_t0
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_not
+                        invoke sys.out_cstr
+                    else
+                        addr.near @a0, s_t0_not
+                        invoke sys.out_cstr
+                        a0 = mem32[s_np + defs.AstNode.type_id]
+                        invoke normalize_t0
+                    end
                 elseif op == defs.OP_NOT then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
@@ -14201,6 +14263,39 @@ expr:
             end
 
             if kind == defs.NK_CAST then
+                a0 = mem32[s_np + defs.AstNode.type_id]
+                invoke is_u32_type
+                if r0 ~= 0 then
+                    s_aux = mem32[s_np + defs.AstNode.a]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux2 := r0
+                    a0 = mem32[s_aux2 + defs.AstNode.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind ~= defs.TY_FLOAT then
+                        kind = mem32[s_aux2 + defs.AstNode.kind]
+                        if kind == defs.NK_INT_LIT then
+                            a0 = mem64[s_aux2 + defs.AstNode.val]
+                            movi @a1, 4294967295
+                            a0 &= a1
+                            invoke load_imm_t0
+                            goto .done
+                        end
+                        a0 := s_aux
+                        invoke get_ident_reg
+                        if r0 <u GP_SLOT_LIMIT then
+                            s_aux2 := r0
+                            addr.near @a0, s_t0_32_mov_rs
+                            invoke sys.out_cstr
+                            a0 := s_aux2
+                            invoke sys.out_u64
+                            addr.near @a0, s_zext32_rs_2
+                            invoke sys.out_cstr
+                            goto .done
+                        end
+                    end
+                end
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
                 invoke expr
@@ -14746,13 +14841,23 @@ expr:
                                 a1 := s_depth
                                 invoke expr
                                 if s_aux2 ~= 0 then
-                                    addr.near @a0, s_t0_add_imm
-                                    invoke sys.out_cstr
-                                    a0 := s_aux2
-                                    invoke sys.out_u64
-                                    invoke sys.out_nl
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    invoke normalize_t0
+                                    invoke is_u32_type
+                                    if r0 ~= 0 then
+                                        addr.near @a0, s_t0_32_add_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                    else
+                                        addr.near @a0, s_t0_add_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                        a0 = mem32[s_np + defs.AstNode.type_id]
+                                        invoke normalize_t0
+                                    end
                                 end
                                 goto .done
                             end
@@ -14767,13 +14872,23 @@ expr:
                                 a1 := s_depth
                                 invoke expr
                                 if s_aux2 ~= 0 then
-                                    addr.near @a0, s_t0_add_imm
-                                    invoke sys.out_cstr
-                                    a0 := s_aux2
-                                    invoke sys.out_u64
-                                    invoke sys.out_nl
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    invoke normalize_t0
+                                    invoke is_u32_type
+                                    if r0 ~= 0 then
+                                        addr.near @a0, s_t0_32_add_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                    else
+                                        addr.near @a0, s_t0_add_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                        a0 = mem32[s_np + defs.AstNode.type_id]
+                                        invoke normalize_t0
+                                    end
                                 end
                                 goto .done
                             end
@@ -14794,13 +14909,23 @@ expr:
                                 a1 := s_depth
                                 invoke expr
                                 if s_aux2 ~= 0 then
-                                    addr.near @a0, s_t0_sub_imm
-                                    invoke sys.out_cstr
-                                    a0 := s_aux2
-                                    invoke sys.out_u64
-                                    invoke sys.out_nl
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    invoke normalize_t0
+                                    invoke is_u32_type
+                                    if r0 ~= 0 then
+                                        addr.near @a0, s_t0_32_sub_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                    else
+                                        addr.near @a0, s_t0_sub_imm
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                        a0 = mem32[s_np + defs.AstNode.type_id]
+                                        invoke normalize_t0
+                                    end
                                 end
                                 goto .done
                             end
@@ -14847,19 +14972,35 @@ expr:
                                     a1 := s_depth
                                     invoke expr
                                 .emit_bit_imm:
-                                    if s_aux == defs.OP_BITAND then
-                                        addr.near @a0, s_t0_and_imm
-                                    elseif s_aux == defs.OP_BITOR then
-                                        addr.near @a0, s_t0_or_imm
-                                    else
-                                        addr.near @a0, s_t0_xor_imm
-                                    end
-                                    invoke sys.out_cstr
-                                    a0 := s_aux2
-                                    invoke sys.out_u64
-                                    invoke sys.out_nl
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    invoke normalize_t0
+                                    invoke is_u32_type
+                                    if r0 ~= 0 then
+                                        if s_aux == defs.OP_BITAND then
+                                            addr.near @a0, s_t0_32_and_imm
+                                        elseif s_aux == defs.OP_BITOR then
+                                            addr.near @a0, s_t0_32_or_imm
+                                        else
+                                            addr.near @a0, s_t0_32_xor_imm
+                                        end
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                    else
+                                        if s_aux == defs.OP_BITAND then
+                                            addr.near @a0, s_t0_and_imm
+                                        elseif s_aux == defs.OP_BITOR then
+                                            addr.near @a0, s_t0_or_imm
+                                        else
+                                            addr.near @a0, s_t0_xor_imm
+                                        end
+                                        invoke sys.out_cstr
+                                        a0 := s_aux2
+                                        invoke sys.out_u64
+                                        invoke sys.out_nl
+                                        a0 = mem32[s_np + defs.AstNode.type_id]
+                                        invoke normalize_t0
+                                    end
                                     goto .done
                                 end
                             end
@@ -14892,14 +15033,27 @@ expr:
                         a1 := s_depth
                         invoke expr
                         if s_aux2 ~= 0 then
-                            addr.near @a0, s_t0_shl
-                            invoke sys.out_cstr
-                            a0 := s_aux2
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke is_u32_type
+                            if r0 ~= 0 then
+                                addr.near @a0, s_t0_32_shl
+                                invoke sys.out_cstr
+                                a0 := s_aux2
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            else
+                                addr.near @a0, s_t0_shl
+                                invoke sys.out_cstr
+                                a0 := s_aux2
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = mem32[s_np + defs.AstNode.type_id]
+                                invoke normalize_t0
+                            end
+                        else
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
                         end
-                        a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
                         goto .done
                     end
                     a0 = mem32[s_np + defs.AstNode.a]
@@ -14911,14 +15065,27 @@ expr:
                         a1 := s_depth
                         invoke expr
                         if s_aux2 ~= 0 then
-                            addr.near @a0, s_t0_shl
-                            invoke sys.out_cstr
-                            a0 := s_aux2
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke is_u32_type
+                            if r0 ~= 0 then
+                                addr.near @a0, s_t0_32_shl
+                                invoke sys.out_cstr
+                                a0 := s_aux2
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                            else
+                                addr.near @a0, s_t0_shl
+                                invoke sys.out_cstr
+                                a0 := s_aux2
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = mem32[s_np + defs.AstNode.type_id]
+                                invoke normalize_t0
+                            end
+                        else
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
                         end
-                        a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
                         goto .done
                     end
                 end
@@ -14937,28 +15104,52 @@ expr:
                                 a0 = mem32[s_np + defs.AstNode.a]
                                 a1 := s_depth
                                 invoke expr
-                                match s_aux
-                                when defs.OP_ADD then
-                                    addr.near @a0, s_t0_add_rs
-                                when defs.OP_SUB then
-                                    addr.near @a0, s_t0_sub_rs
-                                when defs.OP_MUL then
-                                    addr.near @a0, s_t0_mul_rs
-                                when defs.OP_BITAND then
-                                    addr.near @a0, s_t0_and_rs
-                                when defs.OP_BITOR then
-                                    addr.near @a0, s_t0_or_rs
+                                a0 = mem32[s_np + defs.AstNode.type_id]
+                                invoke is_u32_type
+                                if r0 ~= 0 then
+                                    match s_aux
+                                    when defs.OP_ADD then
+                                        addr.near @a0, s_t0_32_add_rs
+                                    when defs.OP_SUB then
+                                        addr.near @a0, s_t0_32_sub_rs
+                                    when defs.OP_MUL then
+                                        addr.near @a0, s_t0_32_mul_rs
+                                    when defs.OP_BITAND then
+                                        addr.near @a0, s_t0_32_and_rs
+                                    when defs.OP_BITOR then
+                                        addr.near @a0, s_t0_32_or_rs
+                                    else
+                                        addr.near @a0, s_t0_32_xor_rs
+                                    end
+                                    invoke sys.out_cstr
+                                    a0 := s_aux2
+                                    invoke sys.out_u64
+                                    addr.near @a0, s_zext32_rs_2
+                                    invoke sys.out_cstr
                                 else
-                                    addr.near @a0, s_t0_xor_rs
-                                end
-                                invoke sys.out_cstr
-                                a0 := s_aux2
-                                invoke sys.out_u64
-                                invoke sys.out_nl
-                                match s_aux
-                                when defs.OP_ADD, defs.OP_SUB, defs.OP_MUL then
-                                    a0 = mem32[s_np + defs.AstNode.type_id]
-                                    invoke normalize_t0
+                                    match s_aux
+                                    when defs.OP_ADD then
+                                        addr.near @a0, s_t0_add_rs
+                                    when defs.OP_SUB then
+                                        addr.near @a0, s_t0_sub_rs
+                                    when defs.OP_MUL then
+                                        addr.near @a0, s_t0_mul_rs
+                                    when defs.OP_BITAND then
+                                        addr.near @a0, s_t0_and_rs
+                                    when defs.OP_BITOR then
+                                        addr.near @a0, s_t0_or_rs
+                                    else
+                                        addr.near @a0, s_t0_xor_rs
+                                    end
+                                    invoke sys.out_cstr
+                                    a0 := s_aux2
+                                    invoke sys.out_u64
+                                    invoke sys.out_nl
+                                    match s_aux
+                                    when defs.OP_ADD, defs.OP_SUB, defs.OP_MUL then
+                                        a0 = mem32[s_np + defs.AstNode.type_id]
+                                        invoke normalize_t0
+                                    end
                                 end
                                 goto .done
                             end
@@ -15015,10 +15206,17 @@ expr:
                         end
                         invoke fp_binop
                     else
-                        addr.near @a0, s_t0_add_t1
-                        invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
+                        invoke is_u32_type
+                        if r0 ~= 0 then
+                            addr.near @a0, s_t0_32_add_t1
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_add_t1
+                            invoke sys.out_cstr
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
+                        end
                     end
                 elseif s_aux == defs.OP_SUB then
                     a0 = mem32[s_np + defs.AstNode.type_id]
@@ -15034,10 +15232,17 @@ expr:
                         end
                         invoke fp_binop
                     else
-                        addr.near @a0, s_t0_sub_t1
-                        invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
+                        invoke is_u32_type
+                        if r0 ~= 0 then
+                            addr.near @a0, s_t0_32_sub_t1
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_sub_t1
+                            invoke sys.out_cstr
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
+                        end
                     end
                 elseif s_aux == defs.OP_MUL then
                     a0 = mem32[s_np + defs.AstNode.type_id]
@@ -15053,10 +15258,17 @@ expr:
                         end
                         invoke fp_binop
                     else
-                        addr.near @a0, s_t0_mul_t1
-                        invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
+                        invoke is_u32_type
+                        if r0 ~= 0 then
+                            addr.near @a0, s_t0_32_mul_t1
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_mul_t1
+                            invoke sys.out_cstr
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
+                        end
                     end
                 elseif s_aux == defs.OP_DIV then
                     a0 = mem32[s_np + defs.AstNode.type_id]
@@ -15081,13 +15293,31 @@ expr:
                     a1 = mem32[s_np + defs.AstNode.type_id]
                     invoke int_divmod
                 elseif s_aux == defs.OP_BITAND then
-                    addr.near @a0, s_t0_and_t1
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_and_t1
+                    else
+                        addr.near @a0, s_t0_and_t1
+                    end
                     invoke sys.out_cstr
                 elseif s_aux == defs.OP_BITOR then
-                    addr.near @a0, s_t0_or_t1
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_or_t1
+                    else
+                        addr.near @a0, s_t0_or_t1
+                    end
                     invoke sys.out_cstr
                 elseif s_aux == defs.OP_BITXOR then
-                    addr.near @a0, s_t0_xor_t1
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_xor_t1
+                    else
+                        addr.near @a0, s_t0_xor_t1
+                    end
                     invoke sys.out_cstr
                 else
                     // Comparisons: check if LHS is float, signed int, or unsigned
@@ -15265,10 +15495,17 @@ expr:
                 invoke call_raw
                 kind = mem32[s_np + defs.AstNode.type_id]
                 if kind ~= defs.TY_ID_VOID then
-                    addr.near @a0, s_t0_mov_r0
-                    invoke sys.out_cstr
-                    a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke normalize_t0
+                    a0 := kind
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_mov_r0
+                        invoke sys.out_cstr
+                    else
+                        addr.near @a0, s_t0_mov_r0
+                        invoke sys.out_cstr
+                        a0 = mem32[s_np + defs.AstNode.type_id]
+                        invoke normalize_t0
+                    end
                 end
             end
         .done:
@@ -16525,11 +16762,19 @@ stmt:
                     elseif kind == defs.TY_ENUM then
                     .loc2_norm0:
                         if op <u 8 then
-                            addr.near @a0, s_t0_mov_r0
-                            invoke sys.out_cstr
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.type_id]
-                            invoke normalize_t0
+                            invoke is_u32_type
+                            if r0 ~= 0 then
+                                addr.near @a0, s_t0_32_mov_r0
+                                invoke sys.out_cstr
+                            else
+                                addr.near @a0, s_t0_mov_r0
+                                invoke sys.out_cstr
+                                op = mem64[stack + frame.lbl_h]
+                                a0 = mem32[op + defs.Sym.type_id]
+                                invoke normalize_t0
+                            end
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.slot]
                             invoke store_slot_t0
@@ -16559,11 +16804,19 @@ stmt:
                         elseif kind == defs.TY_ENUM then
                         .loc2_norm1:
                             if op <u 8 then
-                                addr.near @a0, s_t0_mov_r1
-                                invoke sys.out_cstr
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.type_id]
-                                invoke normalize_t0
+                                invoke is_u32_type
+                                if r0 ~= 0 then
+                                    addr.near @a0, s_t0_32_mov_r1
+                                    invoke sys.out_cstr
+                                else
+                                    addr.near @a0, s_t0_mov_r1
+                                    invoke sys.out_cstr
+                                    op = mem64[stack + frame.lbl_h]
+                                    a0 = mem32[op + defs.Sym.type_id]
+                                    invoke normalize_t0
+                                end
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.slot]
                                 invoke store_slot_t0
@@ -17259,19 +17512,31 @@ stmt:
                                             goto .done
                                         end
                                         mem64[stack + frame.rv] = kind
+                                        op = mem64[stack + frame.lbl_h]
+                                        a0 = mem32[op + defs.Sym.type_id]
+                                        invoke is_u32_type
+                                        mem64[stack + frame.rk] = r0
                                         addr.near @a0, s_rs_ind
                                         invoke sys.out_cstr
                                         a0 = mem64[stack + frame.lbl_c]
                                         invoke sys.out_u64
+                                        kind = mem64[stack + frame.rk]
+                                        if kind ~= 0 then
+                                            addr.near @a0, s_colon32
+                                            invoke sys.out_cstr
+                                        end
                                         addr.near @a0, s_shl_eq_sp
                                         invoke sys.out_cstr
                                         a0 = mem64[stack + frame.rv]
                                         invoke sys.out_u64
                                         invoke sys.out_nl
-                                        op = mem64[stack + frame.lbl_h]
-                                        a0 = mem32[op + defs.Sym.type_id]
-                                        a1 = mem64[stack + frame.lbl_c]
-                                        invoke normalize_rs
+                                        kind = mem64[stack + frame.rk]
+                                        if kind == 0 then
+                                            op = mem64[stack + frame.lbl_h]
+                                            a0 = mem32[op + defs.Sym.type_id]
+                                            a1 = mem64[stack + frame.lbl_c]
+                                            invoke normalize_rs
+                                        end
                                         goto .done
                                     end
                                 elseif s_aux3 == defs.TK_SHR_EQ then
@@ -17331,38 +17596,62 @@ stmt:
                                     if s_aux3 == defs.TK_PLUS_EQ then
                                         if kind <=u op then
                                             if kind ~= 0 then
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke is_u32_type
+                                                mem64[stack + frame.rk] = r0
                                                 addr.near @a0, s_rs_ind
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.lbl_c]
                                                 invoke sys.out_u64
+                                                kind = mem64[stack + frame.rk]
+                                                if kind ~= 0 then
+                                                    addr.near @a0, s_colon32
+                                                    invoke sys.out_cstr
+                                                end
                                                 addr.near @a0, s_add_eq_sp
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.rv]
                                                 invoke sys.out_u64
                                                 invoke sys.out_nl
-                                                op = mem64[stack + frame.lbl_h]
-                                                a0 = mem32[op + defs.Sym.type_id]
-                                                a1 = mem64[stack + frame.lbl_c]
-                                                invoke normalize_rs
+                                                kind = mem64[stack + frame.rk]
+                                                if kind == 0 then
+                                                    op = mem64[stack + frame.lbl_h]
+                                                    a0 = mem32[op + defs.Sym.type_id]
+                                                    a1 = mem64[stack + frame.lbl_c]
+                                                    invoke normalize_rs
+                                                end
                                             end
                                             goto .done
                                         end
                                     elseif s_aux3 == defs.TK_MINUS_EQ then
                                         if kind <=u op then
                                             if kind ~= 0 then
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke is_u32_type
+                                                mem64[stack + frame.rk] = r0
                                                 addr.near @a0, s_rs_ind
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.lbl_c]
                                                 invoke sys.out_u64
+                                                kind = mem64[stack + frame.rk]
+                                                if kind ~= 0 then
+                                                    addr.near @a0, s_colon32
+                                                    invoke sys.out_cstr
+                                                end
                                                 addr.near @a0, s_sub_eq_sp
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.rv]
                                                 invoke sys.out_u64
                                                 invoke sys.out_nl
-                                                op = mem64[stack + frame.lbl_h]
-                                                a0 = mem32[op + defs.Sym.type_id]
-                                                a1 = mem64[stack + frame.lbl_c]
-                                                invoke normalize_rs
+                                                kind = mem64[stack + frame.rk]
+                                                if kind == 0 then
+                                                    op = mem64[stack + frame.lbl_h]
+                                                    a0 = mem32[op + defs.Sym.type_id]
+                                                    a1 = mem64[stack + frame.lbl_c]
+                                                    invoke normalize_rs
+                                                end
                                             end
                                             goto .done
                                         end
@@ -17412,19 +17701,31 @@ stmt:
                                         if r1 ~= 0 then
                                             if r0 ~= 0 then
                                                 mem64[stack + frame.rk] = r0
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke is_u32_type
+                                                mem64[stack + frame.rv] = r0
                                                 addr.near @a0, s_rs_ind
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.lbl_c]
                                                 invoke sys.out_u64
+                                                kind = mem64[stack + frame.rv]
+                                                if kind ~= 0 then
+                                                    addr.near @a0, s_colon32
+                                                    invoke sys.out_cstr
+                                                end
                                                 addr.near @a0, s_shl_eq_sp
                                                 invoke sys.out_cstr
                                                 a0 = mem64[stack + frame.rk]
                                                 invoke sys.out_u64
                                                 invoke sys.out_nl
-                                                op = mem64[stack + frame.lbl_h]
-                                                a0 = mem32[op + defs.Sym.type_id]
-                                                a1 = mem64[stack + frame.lbl_c]
-                                                invoke normalize_rs
+                                                kind = mem64[stack + frame.rv]
+                                                if kind == 0 then
+                                                    op = mem64[stack + frame.lbl_h]
+                                                    a0 = mem32[op + defs.Sym.type_id]
+                                                    a1 = mem64[stack + frame.lbl_c]
+                                                    invoke normalize_rs
+                                                end
                                             end
                                             goto .done
                                         end
@@ -17575,15 +17876,26 @@ stmt:
                                 if s_aux3 == defs.TK_PLUS_EQ then
                                     if kind <=u op then
                                         if kind ~= 0 then
-                                            addr.near @a0, s_t0_add_imm
-                                            invoke sys.out_cstr
-                                            a0 = mem64[stack + frame.rv]
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
+                                            op = mem64[stack + frame.lbl_h]
+                                            a0 = mem32[op + defs.Sym.type_id]
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_add_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_add_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke normalize_t0
+                                            end
                                         end
-                                        op = mem64[stack + frame.lbl_h]
-                                        a0 = mem32[op + defs.Sym.type_id]
-                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
                                         invoke load_imm_t1
@@ -17595,15 +17907,26 @@ stmt:
                                 elseif s_aux3 == defs.TK_MINUS_EQ then
                                     if kind <=u op then
                                         if kind ~= 0 then
-                                            addr.near @a0, s_t0_sub_imm
-                                            invoke sys.out_cstr
-                                            a0 = mem64[stack + frame.rv]
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
+                                            op = mem64[stack + frame.lbl_h]
+                                            a0 = mem32[op + defs.Sym.type_id]
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_sub_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_sub_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke normalize_t0
+                                            end
                                         end
-                                        op = mem64[stack + frame.lbl_h]
-                                        a0 = mem32[op + defs.Sym.type_id]
-                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
                                         invoke load_imm_t1
@@ -17660,14 +17983,25 @@ stmt:
                                     if r1 ~= 0 then
                                         if r0 ~= 0 then
                                             mem64[stack + frame.rk] = r0
-                                            addr.near @a0, s_t0_shl
-                                            invoke sys.out_cstr
-                                            a0 = mem64[stack + frame.rk]
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
                                             op = mem64[stack + frame.lbl_h]
                                             a0 = mem32[op + defs.Sym.type_id]
-                                            invoke normalize_t0
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_shl
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rk]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_shl
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rk]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                op = mem64[stack + frame.lbl_h]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                invoke normalize_t0
+                                            end
                                         end
                                         goto .ident_store
                                     end
@@ -18032,13 +18366,23 @@ stmt:
                                             if s_aux3 == defs.TK_PLUS_EQ then
                                                 if kind <=u op then
                                                     if kind ~= 0 then
-                                                        addr.near @a0, s_t0_add_imm
-                                                        invoke sys.out_cstr
-                                                        a0 = mem64[stack + frame.rv]
-                                                        invoke sys.out_u64
-                                                        invoke sys.out_nl
                                                         a0 = mem64[stack + frame.lbl_h]
-                                                        invoke normalize_t0
+                                                        invoke is_u32_type
+                                                        if r0 ~= 0 then
+                                                            addr.near @a0, s_t0_32_add_imm
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rv]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                        else
+                                                            addr.near @a0, s_t0_add_imm
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rv]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                            a0 = mem64[stack + frame.lbl_h]
+                                                            invoke normalize_t0
+                                                        end
                                                     end
                                                 else
                                                     a0 = mem64[stack + frame.rv]
@@ -18050,13 +18394,55 @@ stmt:
                                             elseif s_aux3 == defs.TK_MINUS_EQ then
                                                 if kind <=u op then
                                                     if kind ~= 0 then
-                                                        addr.near @a0, s_t0_sub_imm
-                                                        invoke sys.out_cstr
-                                                        a0 = mem64[stack + frame.rv]
-                                                        invoke sys.out_u64
-                                                        invoke sys.out_nl
                                                         a0 = mem64[stack + frame.lbl_h]
-                                                        invoke normalize_t0
+                                                        invoke is_u32_type
+                                                        if r0 ~= 0 then
+                                                            addr.near @a0, s_t0_32_sub_imm
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rv]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                        else
+                                                            addr.near @a0, s_t0_sub_imm
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rv]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                            a0 = mem64[stack + frame.lbl_h]
+                                                            invoke normalize_t0
+                                                        end
+                                                    end
+                                                else
+                                                    a0 = mem64[stack + frame.rv]
+                                                    invoke load_imm_t1
+                                                    a0 := s_aux3
+                                                    a1 = mem64[stack + frame.lbl_h]
+                                                    invoke compound_op
+                                                end
+                                            elseif s_aux3 == defs.TK_STAR_EQ then
+                                                a0 := s_aux2
+                                                a1 = mem64[stack + frame.lbl_h]
+                                                invoke get_pow2_mul_shift
+                                                if r1 ~= 0 then
+                                                    if r0 ~= 0 then
+                                                        mem64[stack + frame.rk] = r0
+                                                        a0 = mem64[stack + frame.lbl_h]
+                                                        invoke is_u32_type
+                                                        if r0 ~= 0 then
+                                                            addr.near @a0, s_t0_32_shl
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rk]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                        else
+                                                            addr.near @a0, s_t0_shl
+                                                            invoke sys.out_cstr
+                                                            a0 = mem64[stack + frame.rk]
+                                                            invoke sys.out_u64
+                                                            invoke sys.out_nl
+                                                            a0 = mem64[stack + frame.lbl_h]
+                                                            invoke normalize_t0
+                                                        end
                                                     end
                                                 else
                                                     a0 = mem64[stack + frame.rv]
@@ -18230,14 +18616,24 @@ stmt:
                                 if s_aux3 == defs.TK_PLUS_EQ then
                                     if kind <=u op then
                                         if kind ~= 0 then
-                                            addr.near @a0, s_t0_add_imm
-                                            invoke sys.out_cstr
-                                            a0 = mem64[stack + frame.rv]
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
+                                            a0 = mem64[stack + frame.lbl_h]
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_add_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_add_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                a0 = mem64[stack + frame.lbl_h]
+                                                invoke normalize_t0
+                                            end
                                         end
-                                        a0 = mem64[stack + frame.lbl_h]
-                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
                                         invoke load_imm_t1
@@ -18248,14 +18644,56 @@ stmt:
                                 elseif s_aux3 == defs.TK_MINUS_EQ then
                                     if kind <=u op then
                                         if kind ~= 0 then
-                                            addr.near @a0, s_t0_sub_imm
-                                            invoke sys.out_cstr
-                                            a0 = mem64[stack + frame.rv]
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
+                                            a0 = mem64[stack + frame.lbl_h]
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_sub_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_sub_imm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rv]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                a0 = mem64[stack + frame.lbl_h]
+                                                invoke normalize_t0
+                                            end
                                         end
-                                        a0 = mem64[stack + frame.lbl_h]
-                                        invoke normalize_t0
+                                    else
+                                        a0 = mem64[stack + frame.rv]
+                                        invoke load_imm_t1
+                                        a0 := s_aux3
+                                        a1 = mem64[stack + frame.lbl_h]
+                                        invoke compound_op
+                                    end
+                                elseif s_aux3 == defs.TK_STAR_EQ then
+                                    a0 := s_aux2
+                                    a1 = mem64[stack + frame.lbl_h]
+                                    invoke get_pow2_mul_shift
+                                    if r1 ~= 0 then
+                                        if r0 ~= 0 then
+                                            mem64[stack + frame.rk] = r0
+                                            a0 = mem64[stack + frame.lbl_h]
+                                            invoke is_u32_type
+                                            if r0 ~= 0 then
+                                                addr.near @a0, s_t0_32_shl
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rk]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                            else
+                                                addr.near @a0, s_t0_shl
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.rk]
+                                                invoke sys.out_u64
+                                                invoke sys.out_nl
+                                                a0 = mem64[stack + frame.lbl_h]
+                                                invoke normalize_t0
+                                            end
+                                        end
                                     else
                                         a0 = mem64[stack + frame.rv]
                                         invoke load_imm_t1
@@ -18675,24 +19113,42 @@ stmt:
                 invoke get_slot_reg
                 if r0 <u GP_SLOT_LIMIT then
                     mem64[stack + frame.rk] = r0
+                    a0 := s_aux2
+                    invoke is_u32_type
+                    mem64[stack + frame.rv] = r0
                     addr.near @a0, s_rs_ind
                     invoke sys.out_cstr
                     a0 = mem64[stack + frame.rk]
                     invoke sys.out_u64
+                    kind = mem64[stack + frame.rv]
+                    if kind ~= 0 then
+                        addr.near @a0, s_colon32
+                        invoke sys.out_cstr
+                    end
                     addr.near @a0, s_add_eq_sp
                     invoke sys.out_cstr
                     addr.near @a0, s_one_nl
                     invoke sys.out_cstr
-                    a0 := s_aux2
-                    a1 = mem64[stack + frame.rk]
-                    invoke normalize_rs
+                    kind = mem64[stack + frame.rv]
+                    if kind == 0 then
+                        a0 := s_aux2
+                        a1 = mem64[stack + frame.rk]
+                        invoke normalize_rs
+                    end
                 else
                     a0 := s_aux
                     invoke load_slot_t0
-                    addr.near @a0, s_t0_inc
-                    invoke sys.out_cstr
                     a0 := s_aux2
-                    invoke normalize_t0
+                    invoke is_u32_type
+                    if r0 ~= 0 then
+                        addr.near @a0, s_t0_32_inc
+                        invoke sys.out_cstr
+                    else
+                        addr.near @a0, s_t0_inc
+                        invoke sys.out_cstr
+                        a0 := s_aux2
+                        invoke normalize_t0
+                    end
                     a0 := s_aux
                     invoke store_slot_t0
                 end
@@ -19712,8 +20168,8 @@ align 4
 compound_op:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_op @ abi.s0, s_tid @ abi.s1, kind @ abi.t0
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let s_op @ abi.s0, s_tid @ abi.s1, s_u32 @ abi.s2, kind @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_op := a0
             s_tid := a1
             a0 := s_tid
@@ -19738,34 +20194,64 @@ compound_op:
                 invoke fp_binop
                 goto .done
             end
+            a0 := s_tid
+            invoke is_u32_type
+            s_u32 := r0
             match s_op
             when defs.TK_PLUS_EQ then
-                addr.near @a0, s_t0_add_t1
-                invoke sys.out_cstr
-                a0 := s_tid
-                invoke normalize_t0
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_add_t1
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_t0_add_t1
+                    invoke sys.out_cstr
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             when defs.TK_MINUS_EQ then
-                addr.near @a0, s_t0_sub_t1
-                invoke sys.out_cstr
-                a0 := s_tid
-                invoke normalize_t0
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_sub_t1
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_t0_sub_t1
+                    invoke sys.out_cstr
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             when defs.TK_STAR_EQ then
-                addr.near @a0, s_t0_mul_t1
-                invoke sys.out_cstr
-                a0 := s_tid
-                invoke normalize_t0
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_mul_t1
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_t0_mul_t1
+                    invoke sys.out_cstr
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             when defs.TK_SLASH_EQ then
                 a0 = defs.OP_DIV
                 a1 := s_tid
                 invoke int_divmod
             when defs.TK_AMP_EQ then
-                addr.near @a0, s_t0_and_t1
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_and_t1
+                else
+                    addr.near @a0, s_t0_and_t1
+                end
                 invoke sys.out_cstr
             when defs.TK_PIPE_EQ then
-                addr.near @a0, s_t0_or_t1
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_or_t1
+                else
+                    addr.near @a0, s_t0_or_t1
+                end
                 invoke sys.out_cstr
             when defs.TK_CARET_EQ then
-                addr.near @a0, s_t0_xor_t1
+                if s_u32 ~= 0 then
+                    addr.near @a0, s_t0_32_xor_t1
+                else
+                    addr.near @a0, s_t0_xor_t1
+                end
                 invoke sys.out_cstr
             when defs.TK_SHL_EQ then
                 a0 = 0
@@ -21069,6 +21555,15 @@ match_dedup_line:
 			a1 := s_n
 			addr.near @a2, s_dedup_zext16
 			a3 = 1
+			invoke cstr_match
+			if r0 ~= 0 then
+				r0 = 1
+				goto .done
+			end
+			a0 := s_p
+			a1 := s_n
+			addr.near @a2, s_dedup_t0_32
+			a3 = 0
 			invoke cstr_match
 			if r0 ~= 0 then
 				r0 = 1
@@ -23012,23 +23507,48 @@ func_body:
                         a0 = mem64[stack + frame.best_slot]
                         invoke get_slot_reg
                         if r0 <u GP_SLOT_LIMIT then
-                            a0 = mem64[stack + frame.best_slot]
-                            a1 := s_n
-                            invoke store_slot_arg
-                            a0 = mem64[stack + frame.best_slot]
-                            invoke get_slot_reg
-                            a1 := r0
+                            mem64[stack + frame.tmp_val] = r0
                             a0 = mem64[stack + frame.best_score]
-                            invoke normalize_rs
+                            invoke is_u32_type
+                            if r0 ~= 0 then
+                                addr.near @a0, s_rs_ind
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.tmp_val]
+                                invoke sys.out_u64
+                                addr.near @a0, s_colon32_mov_a
+                                invoke sys.out_cstr
+                                a0 := s_n
+                                invoke sys.out_u64
+                                addr.near @a0, s_zext32_rs_2
+                                invoke sys.out_cstr
+                            else
+                                a0 = mem64[stack + frame.best_slot]
+                                a1 := s_n
+                                invoke store_slot_arg
+                                a0 = mem64[stack + frame.best_score]
+                                a1 = mem64[stack + frame.tmp_val]
+                                invoke normalize_rs
+                            end
                             goto .p_next
                         else
-                            addr.near @a0, s_t0_mov_a_pfx
-                            invoke sys.out_cstr
-                            a0 := s_n
-                            invoke sys.out_u64
-                            invoke sys.out_nl
                             a0 = mem64[stack + frame.best_score]
-                            invoke normalize_t0
+                            invoke is_u32_type
+                            if r0 ~= 0 then
+                                addr.near @a0, s_t0_32_mov_a_pfx
+                                invoke sys.out_cstr
+                                a0 := s_n
+                                invoke sys.out_u64
+                                addr.near @a0, s_zext32_rs_2
+                                invoke sys.out_cstr
+                            else
+                                addr.near @a0, s_t0_mov_a_pfx
+                                invoke sys.out_cstr
+                                a0 := s_n
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = mem64[stack + frame.best_score]
+                                invoke normalize_t0
+                            end
                             a0 = mem64[stack + frame.best_slot]
                             invoke store_slot_t0
                             goto .p_next
@@ -24795,7 +25315,7 @@ emit_provenance:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_i @ abi.s0, s_j @ abi.s1, s_arr @ abi.s2, s_cnt @ abi.s3, s_cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ebuf: u8[512], tool_dig: u8[32], root_dig: u8[32], root_node: u64, std_buf: u64, std_len: u64, root_buf: u64, root_dlen: u64, scratch: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_node: u64, std_buf: u64, std_len: u64, root_buf: u64, root_dlen: u64, scratch: u64, ebuf: u8[512], tool_dig: u8[32], root_dig: u8[32]), align 16
 			mem64[stack + frame.root_node] = a0
 
 			// Zero-initialize 32-byte digests (fallback = 64 zeros when readlink_exe == 0)
@@ -26475,9 +26995,38 @@ s_movi_r1:         byte "\t\t\tmovi @r1, ", 0
 s_dedup_self:      byte "t0:32 := t0:32", 0
 s_dedup_zext8:     byte "t0 = zext8(t0)", 0
 s_dedup_zext16:    byte "t0 = zext16(t0)", 0
+s_dedup_t0_32:     byte "t0:32 ", 0
 s_dedup_mem8:      byte "t0 = mem8[", 0
 s_dedup_mem16:     byte "t0 = mem16[", 0
 s_dedup_mem32:     byte "t0 = mem32[", 0
+// ---- Milestone B: Native 32-bit u32 & copy-zext32 fusion strings ----
+s_t0_32_mov_r0:    byte "\t\t\tt0:32 := r0:32", 10, 0
+s_t0_32_mov_r1:    byte "\t\t\tt0:32 := r1:32", 10, 0
+s_t0_32_mov_a_pfx: byte "\t\t\tt0:32 := a", 0
+s_t0_32_mov_rs:    byte "\t\t\tt0:32 := r_s", 0
+s_colon32_mov_a:   byte ":32 := a", 0
+s_t0_32_nl:        byte "t0:32", 10, 0
+s_t0_32_neg:       byte "\t\t\tt0:32 = -t0:32", 10, 0
+s_t0_32_not:       byte "\t\t\tt0:32 = ~t0:32", 10, 0
+s_t0_32_add_imm:   byte "\t\t\tt0:32 += ", 0
+s_t0_32_sub_imm:   byte "\t\t\tt0:32 -= ", 0
+s_t0_32_inc:       byte "\t\t\tt0:32 += 1", 10, 0
+s_t0_32_and_imm:   byte "\t\t\tt0:32 &= ", 0
+s_t0_32_or_imm:    byte "\t\t\tt0:32 |= ", 0
+s_t0_32_xor_imm:   byte "\t\t\tt0:32 ~= ", 0
+s_t0_32_shl:       byte "\t\t\tt0:32 <<= ", 0
+s_t0_32_add_t1:    byte "\t\t\tt0:32 += t1:32", 10, 0
+s_t0_32_sub_t1:    byte "\t\t\tt0:32 -= t1:32", 10, 0
+s_t0_32_mul_t1:    byte "\t\t\tt0:32 *= t1:32", 10, 0
+s_t0_32_and_t1:    byte "\t\t\tt0:32 &= t1:32", 10, 0
+s_t0_32_or_t1:     byte "\t\t\tt0:32 |= t1:32", 10, 0
+s_t0_32_xor_t1:    byte "\t\t\tt0:32 ~= t1:32", 10, 0
+s_t0_32_add_rs:    byte "\t\t\tt0:32 += r_s", 0
+s_t0_32_sub_rs:    byte "\t\t\tt0:32 -= r_s", 0
+s_t0_32_mul_rs:    byte "\t\t\tt0:32 *= r_s", 0
+s_t0_32_and_rs:    byte "\t\t\tt0:32 &= r_s", 0
+s_t0_32_or_rs:     byte "\t\t\tt0:32 |= r_s", 0
+s_t0_32_xor_rs:    byte "\t\t\tt0:32 ~= r_s", 0
 s_vec_ld8_t0:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr d", 0
 s_vec_ld8_a64_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovq xmm", 0
 s_vec_ld8_x86_t0: byte ", [@t0]", 10, "\t\t\tend", 10, 0

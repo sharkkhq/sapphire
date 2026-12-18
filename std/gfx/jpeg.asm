@@ -733,9 +733,8 @@ read_be16:
 		r_s7 := t0
 		// @loc jpeg.hydro:130
 		t0 := r_s8
-		t0 <<= 8
-		t0:32 := t0:32
-		t0 |= r_s7
+		t0:32 <<= 8
+		t0:32 |= r_s7:32
 		r0 := t0
 		.L0:
 		ret
@@ -781,9 +780,9 @@ compute_prog_scratch:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			r_s5:32 := r_s5:32
-			r_s6:32 := r_s6:32
-			r_s7:32 := r_s7:32
+			r_s5:32 := a0:32
+			r_s6:32 := a1:32
+			r_s7:32 := a2:32
 			// @loc jpeg.hydro:140
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
@@ -824,10 +823,10 @@ scratch_size:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			r_s5:32 := r_s5:32
-			r_s6:32 := r_s6:32
-			r_s7:32 := r_s7:32
-			r_s8:32 := r_s8:32
+			r_s5:32 := a0:32
+			r_s6:32 := a1:32
+			r_s7:32 := a2:32
+			r_s8:32 := a3:32
 			// @loc jpeg.hydro:146
 			if r_s5 == 0 then
 				goto .L5
@@ -868,15 +867,13 @@ scratch_size:
 			end
 			// @loc jpeg.hydro:156
 			t0 := r_s5
-			t0 += 15
-			t0:32 := t0:32
+			t0:32 += 15
 			t0 >>= 4
 			t0 <<= 1
 			r_s8 := t0
 			// @loc jpeg.hydro:157
 			t0 := r_s6
-			t0 += 15
-			t0:32 := t0:32
+			t0:32 += 15
 			t0 >>= 4
 			t0 <<= 1
 			r_s6 := t0
@@ -1071,8 +1068,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t1 := t0
@@ -1083,8 +1079,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 8
@@ -1096,8 +1091,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 12
@@ -1109,8 +1103,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 16
@@ -1122,8 +1115,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 20
@@ -1135,8 +1127,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 24
@@ -1148,8 +1139,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 25
@@ -1161,8 +1151,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 26
@@ -1174,8 +1163,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 27
@@ -1187,8 +1175,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 28
@@ -1200,8 +1187,7 @@ init_state:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 29
@@ -2179,8 +2165,7 @@ probe:
 			a0 := r_s3
 			a1 := r_s0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l5] = t0
 			// @loc jpeg.hydro:293
 			if t0 <u 2 then
@@ -2227,8 +2212,7 @@ probe:
 			t0 += 3
 			a1 := t0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l7] = t0
 			// @loc jpeg.hydro:303
 			a0 := r_s3
@@ -2236,8 +2220,7 @@ probe:
 			t0 += 5
 			a1 := t0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l8] = t0
 			// @loc jpeg.hydro:304
 			t0 := r_s0
@@ -2339,8 +2322,7 @@ probe:
 			r_s1 := t0
 			// @loc jpeg.hydro:323
 			t0 := r_s2
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			r_s2 := t0
 			// @loc jpeg.hydro:324
 			t0 := r_s0
@@ -2401,24 +2383,20 @@ probe:
 			end
 			// @loc jpeg.hydro:336
 			t0 := r_s1
-			t0 *= r_s2
-			t0:32 := t0:32
+			t0:32 *= r_s2:32
 			t1 := t0
 			t0 = mem64[stack + frame.l12]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l12] = t0
 			.L33:
 			t0 = mem64[stack + frame.l13]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l13] = t0
 			goto .L32
 			.L34:
 			// @loc jpeg.hydro:339
 			t0 = mem64[stack + frame.l8]
-			t0 += 7
-			t0:32 := t0:32
+			t0:32 += 7
 			t0 >>= 3
 			r_s1 := t0
 			// @loc jpeg.hydro:340
@@ -2426,15 +2404,13 @@ probe:
 			if t0 == 2 then
 				// @loc jpeg.hydro:341
 				t0 = mem64[stack + frame.l8]
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				r_s1 := t0
 			end
 			// @loc jpeg.hydro:343
 			t0 = mem64[stack + frame.l7]
-			t0 += 7
-			t0:32 := t0:32
+			t0:32 += 7
 			t0 >>= 3
 			r_s2 := t0
 			// @loc jpeg.hydro:344
@@ -2442,8 +2418,7 @@ probe:
 			if t0 == 2 then
 				// @loc jpeg.hydro:345
 				t0 = mem64[stack + frame.l7]
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				r_s2 := t0
 			end
@@ -2617,8 +2592,7 @@ parse_dqt:
 			mem64[stack + frame.l5] = t0
 			// @loc jpeg.hydro:389
 			t0 := r_s2
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			r_s4 := t0
 			// @loc jpeg.hydro:390
 			if r_s4 >=u 4 then
@@ -2731,10 +2705,9 @@ parse_dqt:
 				t0 = mem8[t0]
 				mem64[stack + frame.e5] = t0
 				t0 = mem64[stack + frame.e4]
-				t0 <<= 8
-				t0:32 := t0:32
+				t0:32 <<= 8
 				t1 = mem64[stack + frame.e5]
-				t0 |= t1
+				t0:32 |= t1:32
 				.L52:
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e1]
@@ -2840,8 +2813,7 @@ parse_dht:
 			r_s2 := t0
 			// @loc jpeg.hydro:419
 			t0 := r_s7
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			r_s3 := t0
 			// @loc jpeg.hydro:420
 			if r_s2 >u 1 then
@@ -2872,7 +2844,6 @@ parse_dht:
 			t0 = 1
 			r_s7 := t0
 			t0 = 17
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			.L58:
 			t1 = mem64[stack + frame.e0]
@@ -2903,11 +2874,9 @@ parse_dht:
 			t0 := r_s1
 			mem32[t1] = t0
 			// @loc jpeg.hydro:431
-			r_s0 += r_s1
-			r_s0:32 := r_s0:32
+			r_s0:32 += r_s1:32
 			.L59:
-			r_s7 += 1
-			r_s7:32 := r_s7:32
+			r_s7:32 += 1
 			goto .L58
 			.L60:
 			// @loc jpeg.hydro:433
@@ -2929,9 +2898,8 @@ parse_dht:
 			.L61:
 			// @loc jpeg.hydro:437
 			t0 := r_s2
-			t0 <<= 2
-			t0:32 := t0:32
-			t0 |= r_s3
+			t0:32 <<= 2
+			t0:32 |= r_s3:32
 			r_s7 := t0
 			// @loc jpeg.hydro:438
 			t0 = mem64[stack + frame.l0]
@@ -3035,7 +3003,6 @@ parse_dht:
 			t0 = 1
 			r_s7 := t0
 			t0 = 17
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			.L69:
 			t1 = mem64[stack + frame.e0]
@@ -3101,12 +3068,10 @@ parse_dht:
 				if r_s7 <=u 8 then
 					// @loc jpeg.hydro:461
 					t0 = 8
-					t0 -= r_s7
-					t0:32 := t0:32
+					t0:32 -= r_s7:32
 					r_s3 := t0
 					// @loc jpeg.hydro:462
-					t0 := r_s0
-					t0:32 := t0:32
+					t0:32 := r_s0:32
 					t1 := r_s3
 					if_arch x86
 						mov ecx, @t1:32
@@ -3117,7 +3082,6 @@ parse_dht:
 					mem64[stack + frame.l21] = t0
 					// @loc jpeg.hydro:463
 					t0 = 1
-					t0:32 := t0:32
 					t1 := r_s3
 					if_arch x86
 						mov ecx, @t1:32
@@ -3128,8 +3092,7 @@ parse_dht:
 					mem64[stack + frame.l22] = t0
 					// @loc jpeg.hydro:464
 					t0 := r_s7
-					t0 <<= 8
-					t0:32 := t0:32
+					t0:32 <<= 8
 					mem64[stack + frame.e2] = t0
 					t0 := r_s1
 					t0 += 648
@@ -3140,7 +3103,7 @@ parse_dht:
 					t0 = mem8[t0]
 					t1 := t0
 					t0 = mem64[stack + frame.e2]
-					t0 |= t1
+					t0:32 |= t1:32
 					t0 = zext16(t0)
 					mem64[stack + frame.l23] = t0
 					// @loc jpeg.hydro:465
@@ -3155,8 +3118,7 @@ parse_dht:
 					end
 					// @loc jpeg.hydro:466
 					t0 = mem64[stack + frame.l21]
-					t0 += r_s3
-					t0:32 := t0:32
+					t0:32 += r_s3:32
 					r_s4 := t0
 					// @loc jpeg.hydro:467
 					if r_s4 <u 256 then
@@ -3172,8 +3134,7 @@ parse_dht:
 						mem16[t1] = t0
 					end
 					.L76:
-					r_s3 += 1
-					r_s3:32 := r_s3:32
+					r_s3:32 += 1
 					goto .L75
 					.L77:
 				end
@@ -3185,8 +3146,7 @@ parse_dht:
 				r_s2 = sext32(r_s2)
 				.L73:
 				t0 = mem64[stack + frame.l19]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l19] = t0
 				goto .L72
 				.L74:
@@ -3209,8 +3169,7 @@ parse_dht:
 			r_s0 <<= 1
 			r_s0 = sext32(r_s0)
 			.L70:
-			r_s7 += 1
-			r_s7:32 := r_s7:32
+			r_s7:32 += 1
 			goto .L69
 			.L71:
 			// @loc jpeg.hydro:480
@@ -3267,8 +3226,7 @@ parse_sof:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l17: u64, l21: u64, l22: u64, l23: u64, l25: u64, l26: u64, l31: u64), align 16
 			r_s0 := a0
-			r_s2 := a1
-			r_s2:32 := r_s2:32
+			r_s2:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
 			// @loc jpeg.hydro:486
@@ -3299,8 +3257,7 @@ parse_sof:
 			t0 += 1
 			a1 := t0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s4 := t0
 			// @loc jpeg.hydro:490
 			t0 = mem64[r_s0]
@@ -3309,8 +3266,7 @@ parse_sof:
 			t0 += 3
 			a1 := t0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l6] = t0
 			// @loc jpeg.hydro:491
 			t0 = mem64[r_s0]
@@ -3448,8 +3404,7 @@ parse_sof:
 			r_s1 := t0
 			// @loc jpeg.hydro:521
 			t0 := r_s2
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			r_s2 := t0
 			// @loc jpeg.hydro:522
 			t0 = mem64[r_s0]
@@ -3497,8 +3452,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 24
@@ -3510,8 +3464,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 25
@@ -3525,8 +3478,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 26
@@ -3540,8 +3492,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 27
@@ -3564,16 +3515,13 @@ parse_sof:
 			end
 			// @loc jpeg.hydro:538
 			t0 := r_s1
-			t0 *= r_s2
-			t0:32 := t0:32
+			t0:32 *= r_s2:32
 			t1 := t0
 			t0 = mem64[stack + frame.l10]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l10] = t0
 			.L83:
-			r_s3 += 1
-			r_s3:32 := r_s3:32
+			r_s3:32 += 1
 			goto .L82
 			.L84:
 			// @loc jpeg.hydro:541
@@ -3590,15 +3538,13 @@ parse_sof:
 			if t0 == 2 then
 				// @loc jpeg.hydro:546
 				t0 = mem64[stack + frame.l6]
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				mem32[r_s0 + 132] = t0
 			else
 				// @loc jpeg.hydro:548
 				t0 = mem64[stack + frame.l6]
-				t0 += 7
-				t0:32 := t0:32
+				t0:32 += 7
 				t0 >>= 3
 				mem32[r_s0 + 132] = t0
 			end
@@ -3607,15 +3553,13 @@ parse_sof:
 			if t0 == 2 then
 				// @loc jpeg.hydro:551
 				t0 := r_s4
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				mem32[r_s0 + 136] = t0
 			else
 				// @loc jpeg.hydro:553
 				t0 := r_s4
-				t0 += 7
-				t0:32 := t0:32
+				t0:32 += 7
 				t0 >>= 3
 				mem32[r_s0 + 136] = t0
 			end
@@ -3636,8 +3580,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0 + 25]
@@ -3647,16 +3590,14 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0 + 26]
 			mem64[stack + frame.l21] = t0
 			// @loc jpeg.hydro:561
 			t0 = mem64[stack + frame.l6]
-			t0 += 7
-			t0:32 := t0:32
+			t0:32 += 7
 			t0 >>= 3
 			mem64[stack + frame.l22] = t0
 			// @loc jpeg.hydro:562
@@ -3664,15 +3605,13 @@ parse_sof:
 			if r_s3 <u t0 then
 				// @loc jpeg.hydro:563
 				t0 = mem64[stack + frame.l6]
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				mem64[stack + frame.l22] = t0
 			end
 			// @loc jpeg.hydro:565
 			t0 := r_s4
-			t0 += 7
-			t0:32 := t0:32
+			t0:32 += 7
 			t0 >>= 3
 			mem64[stack + frame.l23] = t0
 			// @loc jpeg.hydro:566
@@ -3681,29 +3620,25 @@ parse_sof:
 			if t0 <u t1 then
 				// @loc jpeg.hydro:567
 				t0 := r_s4
-				t0 += 15
-				t0:32 := t0:32
+				t0:32 += 15
 				t0 >>= 4
 				mem64[stack + frame.l23] = t0
 			end
 			// @loc jpeg.hydro:569
 			t0 = mem32[r_s0 + 132]
-			t0 *= r_s3
-			t0:32 := t0:32
+			t0:32 *= r_s3:32
 			r_s3 := t0
 			// @loc jpeg.hydro:570
 			t0 = mem32[r_s0 + 136]
 			t1 = mem64[stack + frame.l21]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l25] = t0
 			// @loc jpeg.hydro:571
 			t0 := r_s0
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 12
@@ -3715,8 +3650,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 16
@@ -3728,8 +3662,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 20
@@ -3741,8 +3674,7 @@ parse_sof:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t1 := t0
@@ -3757,8 +3689,7 @@ parse_sof:
 			t0 *= t1
 			r_s2 += t0
 			.L88:
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L87
 			.L89:
 			// @loc jpeg.hydro:579
@@ -3783,8 +3714,7 @@ parse_sof:
 					t0 += 200
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					t0 = mem8[t0 + 24]
@@ -3795,8 +3725,7 @@ parse_sof:
 					t0 += 200
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					t0 = mem8[t0 + 24]
@@ -3807,8 +3736,7 @@ parse_sof:
 					t0 += 200
 					mem64[stack + frame.e0] = t0
 					t0 = 2
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					t0 = mem8[t0 + 24]
@@ -3828,7 +3756,6 @@ parse_sof:
 			t0 = 0
 			r_s1 := t0
 			t0 = 3
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			.L91:
 			t1 = mem64[stack + frame.e0]
@@ -3837,7 +3764,6 @@ parse_sof:
 			end
 			// @loc jpeg.hydro:595
 			t0 = 1
-			t0:32 := t0:32
 			t1 := r_s1
 			if_arch x86
 				mov ecx, @t1:32
@@ -3845,15 +3771,12 @@ parse_sof:
 			elseif_arch aarch64
 				lslv @t0:32, @t0:32, @t1:32
 			end
-			t0 -= 1
-			t0:32 := t0:32
+			t0:32 -= 1
 			r_s3 := t0
 			// @loc jpeg.hydro:596
 			t0 = mem64[stack + frame.l6]
-			t0 += r_s3
-			t0:32 := t0:32
+			t0:32 += r_s3:32
 			t1 := r_s1
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -3863,10 +3786,8 @@ parse_sof:
 			r_s2 := t0
 			// @loc jpeg.hydro:597
 			t0 := r_s4
-			t0 += r_s3
-			t0:32 := t0:32
+			t0:32 += r_s3:32
 			t1 := r_s1
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -3912,8 +3833,7 @@ parse_sof:
 			end
 			.L94:
 			.L92:
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L91
 			.L93:
 			// @loc jpeg.hydro:609
@@ -4109,8 +4029,7 @@ refill_bits:
 					// @loc jpeg.hydro:651
 					t0 = 56
 					t1 = mem32[r_s7 + 64]
-					t0 -= t1
-					t0:32 := t0:32
+					t0:32 -= t1:32
 					r_s1 := t0
 					// @loc jpeg.hydro:652
 					t0 = mem64[r_s7 + 56]
@@ -4129,12 +4048,11 @@ refill_bits:
 					mem64[r_s7 + 56] = t0
 					// @loc jpeg.hydro:653
 					t0 = mem32[r_s7 + 64]
-					t0 += 8
-					t0:32 := t0:32
+					t0:32 += 8
 					mem32[r_s7 + 64] = t0
 				else
 					// @loc jpeg.hydro:656
-					t0 := r_s0
+					t0:32 := r_s0:32
 					mem32[r_s7 + 68] = t0
 					// @loc jpeg.hydro:657
 					goto .L100
@@ -4147,8 +4065,7 @@ refill_bits:
 				// @loc jpeg.hydro:661
 				t0 = 56
 				t1 = mem32[r_s7 + 64]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				r_s0 := t0
 				// @loc jpeg.hydro:662
 				t0 = mem64[r_s7 + 56]
@@ -4167,8 +4084,7 @@ refill_bits:
 				mem64[r_s7 + 56] = t0
 				// @loc jpeg.hydro:663
 				t0 = mem32[r_s7 + 64]
-				t0 += 8
-				t0:32 := t0:32
+				t0:32 += 8
 				mem32[r_s7 + 64] = t0
 			end
 			goto .L99
@@ -4198,8 +4114,7 @@ decode_huff:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s1 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
+			r_s0:32 := a1:32
 			// @loc jpeg.hydro:669
 			t0 = mem32[r_s1 + 64]
 			if t0 <u 16 then
@@ -4255,13 +4170,11 @@ decode_huff:
 					// @loc jpeg.hydro:679
 					t0 = mem32[r_s1 + 64]
 					t1 := r_s2
-					t0 -= t1
-					t0:32 := t0:32
+					t0:32 -= t1:32
 					mem32[r_s1 + 64] = t0
 					// @loc jpeg.hydro:680
 					t0 := r_s0
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					t0 = sext32(t0)
 					r0 := t0
 					goto .L103
@@ -4275,7 +4188,6 @@ decode_huff:
 			t0 = 9
 			r_s0 := t0
 			t0 = 17
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			.L104:
 			t1 = mem64[stack + frame.e0]
@@ -4292,8 +4204,7 @@ decode_huff:
 			end
 			// @loc jpeg.hydro:690
 			t0 = 64
-			t0 -= r_s0
-			t0:32 := t0:32
+			t0:32 -= r_s0:32
 			r_s2 := t0
 			// @loc jpeg.hydro:691
 			t0 = mem64[r_s1 + 56]
@@ -4359,8 +4270,7 @@ decode_huff:
 				// @loc jpeg.hydro:698
 				t0 = mem32[r_s1 + 64]
 				t1 := r_s0
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s1 + 64] = t0
 				// @loc jpeg.hydro:699
 				t0 := r_s3
@@ -4374,8 +4284,7 @@ decode_huff:
 				goto .L103
 			end
 			.L105:
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L104
 			.L106:
 			// @loc jpeg.hydro:702
@@ -4400,8 +4309,7 @@ receive_bits:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			// @loc jpeg.hydro:706
 			t0 = mem32[r_s0 + 64]
 			if t0 <u r_s1 then
@@ -4419,8 +4327,7 @@ receive_bits:
 			end
 			// @loc jpeg.hydro:712
 			t0 = 64
-			t0 -= r_s1
-			t0:32 := t0:32
+			t0:32 -= r_s1:32
 			r_s2 := t0
 			// @loc jpeg.hydro:713
 			t0 = mem64[r_s0 + 56]
@@ -4449,8 +4356,7 @@ receive_bits:
 			// @loc jpeg.hydro:715
 			t0 = mem32[r_s0 + 64]
 			t1 := r_s1
-			t0 -= t1
-			t0:32 := t0:32
+			t0:32 -= t1:32
 			mem32[r_s0 + 64] = t0
 			// @loc jpeg.hydro:716
 			r0 := r_s2
@@ -4474,7 +4380,7 @@ extend_sign:
 		frame save abi.s0, align 16
 			r_s7 := a0
 			r_s7 = sext32(r_s7)
-			r_s6:32 := r_s6:32
+			r_s6:32 := a1:32
 			// @loc jpeg.hydro:720
 			if r_s6 == 0 then
 				r0 = 0
@@ -4488,8 +4394,7 @@ extend_sign:
 			end
 			// @loc jpeg.hydro:722
 			t0 := r_s6
-			t0 -= 1
-			t0:32 := t0:32
+			t0:32 -= 1
 			t0 = sext32(t0)
 			t1 := t0
 			t0 = 1
@@ -4552,8 +4457,7 @@ check_restart:
 			end
 			// @loc jpeg.hydro:735
 			t0 = mem32[r_s5 + 148]
-			t0 -= 1
-			t0:32 := t0:32
+			t0:32 -= 1
 			mem32[r_s5 + 148] = t0
 			// @loc jpeg.hydro:736
 			t0 = mem32[r_s5 + 148]
@@ -4671,8 +4575,7 @@ check_restart:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -4684,8 +4587,7 @@ check_restart:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -4697,8 +4599,7 @@ check_restart:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 2
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -4713,10 +4614,8 @@ check_restart:
 			mem32[r_s5 + 148] = t0
 			// @loc jpeg.hydro:775
 			t0 = mem32[r_s5 + 152]
-			t0 += 1
-			t0:32 := t0:32
-			t0 &= 7
-			t0:32 := t0:32
+			t0:32 += 1
+			t0:32 &= 7
 			mem32[r_s5 + 152] = t0
 			// @loc jpeg.hydro:776
 			r0 = 1
@@ -4861,8 +4760,7 @@ idct_8x8:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l20: u64, l21: u64, l22: u64, l23: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l48: u64, l49: u64, l50: u64, l51: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			// @loc jpeg.hydro:802
 			if r_s1 ~= 0 then
 				// @loc jpeg.hydro:803
@@ -5981,17 +5879,15 @@ copy_block_to_mcu:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
-			r_s4 := a1
-			r_s4:32 := r_s4:32
-			r_s7:32 := r_s7:32
-			r_s8:32 := r_s8:32
+			r_s4:32 := a1:32
+			r_s7:32 := a2:32
+			r_s8:32 := a3:32
 			// @loc jpeg.hydro:934
 			t0 := r_s5
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0 + 25]
@@ -6557,31 +6453,25 @@ emit_mcu_rgba:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l56: u64, l57: u64), outargs 48, align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			r_s2 := a2
-			r_s2:32 := r_s2:32
+			r_s1:32 := a1:32
+			r_s2:32 := a2:32
 			// @loc jpeg.hydro:996
 			t0 = mem32[r_s0 + 124]
-			t0 <<= 3
-			t0:32 := t0:32
+			t0:32 <<= 3
 			mem64[stack + frame.l3] = t0
 			// @loc jpeg.hydro:997
 			t0 = mem32[r_s0 + 128]
-			t0 <<= 3
-			t0:32 := t0:32
+			t0:32 <<= 3
 			mem64[stack + frame.l4] = t0
 			// @loc jpeg.hydro:998
 			t0 := r_s1
 			t1 = mem64[stack + frame.l3]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l5] = t0
 			// @loc jpeg.hydro:999
 			t0 := r_s2
 			t1 = mem64[stack + frame.l4]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l6] = t0
 			// @loc jpeg.hydro:1000
 			t0 = mem32[r_s0 + 72]
@@ -6602,15 +6492,13 @@ emit_mcu_rgba:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 = 0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0 + 25]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 -= t1
-			t0:32 := t0:32
+			t0:32 -= t1:32
 			mem64[stack + frame.l11] = t0
 			// @loc jpeg.hydro:1006
 			t0 = mem32[r_s0 + 128]
@@ -6619,28 +6507,24 @@ emit_mcu_rgba:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 = 0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0 + 26]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 -= t1
-			t0:32 := t0:32
+			t0:32 -= t1:32
 			mem64[stack + frame.l12] = t0
 			// @loc jpeg.hydro:1007
 			t0 := r_s0
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0 + 25]
-			t0 <<= 3
-			t0:32 := t0:32
+			t0:32 <<= 3
 			mem64[stack + frame.l13] = t0
 			// @loc jpeg.hydro:1009
 			t0 = 0
@@ -6670,15 +6554,13 @@ emit_mcu_rgba:
 				t0 += 200
 				mem64[stack + frame.e1] = t0
 				t0 = 1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 = mem8[t0 + 25]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.l14] = t0
 				// @loc jpeg.hydro:1017
 				t0 = mem32[r_s0 + 128]
@@ -6687,28 +6569,24 @@ emit_mcu_rgba:
 				t0 += 200
 				mem64[stack + frame.e1] = t0
 				t0 = 1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 = mem8[t0 + 26]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.l15] = t0
 				// @loc jpeg.hydro:1018
 				t0 := r_s0
 				t0 += 200
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0 + 25]
-				t0 <<= 3
-				t0:32 := t0:32
+				t0:32 <<= 3
 				mem64[stack + frame.l16] = t0
 				// @loc jpeg.hydro:1019
 				t0 = mem32[r_s0 + 124]
@@ -6717,15 +6595,13 @@ emit_mcu_rgba:
 				t0 += 200
 				mem64[stack + frame.e1] = t0
 				t0 = 2
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 = mem8[t0 + 25]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.l17] = t0
 				// @loc jpeg.hydro:1020
 				t0 = mem32[r_s0 + 128]
@@ -6734,28 +6610,24 @@ emit_mcu_rgba:
 				t0 += 200
 				mem64[stack + frame.e1] = t0
 				t0 = 2
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 = mem8[t0 + 26]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.l18] = t0
 				// @loc jpeg.hydro:1021
 				t0 := r_s0
 				t0 += 200
 				mem64[stack + frame.e0] = t0
 				t0 = 2
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0 + 25]
-				t0 <<= 3
-				t0:32 := t0:32
+				t0:32 <<= 3
 				mem64[stack + frame.l19] = t0
 			end
 			// @loc jpeg.hydro:1024
@@ -6777,8 +6649,7 @@ emit_mcu_rgba:
 				// @loc jpeg.hydro:1028
 				t0 = mem64[stack + frame.l6]
 				t1 = mem64[stack + frame.l21]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				r_s1 := t0
 				// @loc jpeg.hydro:1029
 				t0 = mem64[stack + frame.l8]
@@ -6788,7 +6659,6 @@ emit_mcu_rgba:
 				// @loc jpeg.hydro:1030
 				t0 = mem64[stack + frame.l21]
 				t1 = mem64[stack + frame.l12]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -6796,13 +6666,11 @@ emit_mcu_rgba:
 					lsrv @t0:32, @t0:32, @t1:32
 				end
 				t1 = mem64[stack + frame.l13]
-				t0 *= t1
-				t0:32 := t0:32
+				t0:32 *= t1:32
 				mem64[stack + frame.l23] = t0
 				// @loc jpeg.hydro:1031
 				t0 = mem64[stack + frame.l21]
 				t1 = mem64[stack + frame.l15]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -6810,13 +6678,11 @@ emit_mcu_rgba:
 					lsrv @t0:32, @t0:32, @t1:32
 				end
 				t1 = mem64[stack + frame.l16]
-				t0 *= t1
-				t0:32 := t0:32
+				t0:32 *= t1:32
 				mem64[stack + frame.l24] = t0
 				// @loc jpeg.hydro:1032
 				t0 = mem64[stack + frame.l21]
 				t1 = mem64[stack + frame.l18]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -6824,8 +6690,7 @@ emit_mcu_rgba:
 					lsrv @t0:32, @t0:32, @t1:32
 				end
 				t1 = mem64[stack + frame.l19]
-				t0 *= t1
-				t0:32 := t0:32
+				t0:32 *= t1:32
 				mem64[stack + frame.l25] = t0
 				// @loc jpeg.hydro:1033
 				t0 := r_s1
@@ -6845,8 +6710,7 @@ emit_mcu_rgba:
 				end
 				// @loc jpeg.hydro:1035
 				t0 = mem64[stack + frame.l5]
-				t0 += r_s1
-				t0:32 := t0:32
+				t0:32 += r_s1:32
 				r_s2 := t0
 				// @loc jpeg.hydro:1036
 				t0 = mem64[stack + frame.l7]
@@ -6860,7 +6724,6 @@ emit_mcu_rgba:
 				mem64[stack + frame.e2] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l11]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -6869,8 +6732,7 @@ emit_mcu_rgba:
 				end
 				t1 := t0
 				t0 = mem64[stack + frame.l23]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				t1 = mem64[stack + frame.e2]
 				t0 += t1
 				t0 = mem8[t0]
@@ -6889,7 +6751,6 @@ emit_mcu_rgba:
 					mem64[stack + frame.e2] = t0
 					t0 := r_s1
 					t1 = mem64[stack + frame.l14]
-					t0:32 := t0:32
 					if_arch x86
 						mov ecx, @t1:32
 						shr @t0:32, cl
@@ -6898,8 +6759,7 @@ emit_mcu_rgba:
 					end
 					t1 := t0
 					t0 = mem64[stack + frame.l24]
-					t0 += t1
-					t0:32 := t0:32
+					t0:32 += t1:32
 					t1 = mem64[stack + frame.e2]
 					t0 += t1
 					t0 = mem8[t0]
@@ -6911,7 +6771,6 @@ emit_mcu_rgba:
 					mem64[stack + frame.e2] = t0
 					t0 := r_s1
 					t1 = mem64[stack + frame.l17]
-					t0:32 := t0:32
 					if_arch x86
 						mov ecx, @t1:32
 						shr @t0:32, cl
@@ -6920,8 +6779,7 @@ emit_mcu_rgba:
 					end
 					t1 := t0
 					t0 = mem64[stack + frame.l25]
-					t0 += t1
-					t0:32 := t0:32
+					t0:32 += t1:32
 					t1 = mem64[stack + frame.e2]
 					t0 += t1
 					t0 = mem8[t0]
@@ -6954,14 +6812,12 @@ emit_mcu_rgba:
 				a3 = mem64[stack + frame.e5]
 				invoke write_pixel_rgba
 				.L172:
-				r_s1 += 1
-				r_s1:32 := r_s1:32
+				r_s1:32 += 1
 				goto .L171
 				.L173:
 				.L169:
 				t0 = mem64[stack + frame.l21]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l21] = t0
 				goto .L168
 				.L170:
@@ -6970,7 +6826,6 @@ emit_mcu_rgba:
 			end
 			// @loc jpeg.hydro:1051
 			t0 = 1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l20]
 			if_arch x86
 				mov ecx, @t1:32
@@ -6982,7 +6837,6 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1052
 			t0 = mem64[stack + frame.l3]
 			t1 = mem64[stack + frame.l20]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -6993,7 +6847,6 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1053
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l20]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7004,7 +6857,6 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1054
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l20]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7015,7 +6867,6 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1055
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l20]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7037,8 +6888,7 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1058
 			t0 = mem64[stack + frame.l36]
 			t1 = mem64[stack + frame.l37]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			r_s1 := t0
 			// @loc jpeg.hydro:1059
 			t0 = mem64[stack + frame.l10]
@@ -7075,8 +6925,7 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1063
 			t0 = mem64[stack + frame.l35]
 			t1 = mem64[stack + frame.l41]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l42] = t0
 			// @loc jpeg.hydro:1064
 			t1 = mem32[r_s0 + 80]
@@ -7116,13 +6965,11 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1073
 			t0 = mem64[stack + frame.l39]
 			t1 = mem64[stack + frame.l48]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			r_s1 := t0
 			// @loc jpeg.hydro:1074
 			t0 = mem64[stack + frame.l6]
-			t0 += r_s1
-			t0:32 := t0:32
+			t0:32 += r_s1:32
 			t1 = mem64[stack + frame.l8]
 			if t0 >=u t1 then
 				goto .L182
@@ -7130,7 +6977,6 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1075
 			t0 := r_s1
 			t1 = mem64[stack + frame.l12]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7138,13 +6984,11 @@ emit_mcu_rgba:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			t1 = mem64[stack + frame.l13]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l50] = t0
 			// @loc jpeg.hydro:1076
 			t0 := r_s1
 			t1 = mem64[stack + frame.l15]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7152,13 +6996,11 @@ emit_mcu_rgba:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			t1 = mem64[stack + frame.l16]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l51] = t0
 			// @loc jpeg.hydro:1077
 			t0 := r_s1
 			t1 = mem64[stack + frame.l18]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7166,8 +7008,7 @@ emit_mcu_rgba:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			t1 = mem64[stack + frame.l19]
-			t0 *= t1
-			t0:32 := t0:32
+			t0:32 *= t1:32
 			mem64[stack + frame.l52] = t0
 			// @loc jpeg.hydro:1078
 			t0 = 0
@@ -7183,13 +7024,11 @@ emit_mcu_rgba:
 			// @loc jpeg.hydro:1079
 			t0 = mem64[stack + frame.l43]
 			t1 = mem64[stack + frame.l53]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			r_s1 := t0
 			// @loc jpeg.hydro:1080
 			t0 = mem64[stack + frame.l5]
-			t0 += r_s1
-			t0:32 := t0:32
+			t0:32 += r_s1:32
 			t1 = mem64[stack + frame.l7]
 			if t0 >=u t1 then
 				goto .L185
@@ -7201,7 +7040,6 @@ emit_mcu_rgba:
 			mem64[stack + frame.e4] = t0
 			t0 := r_s1
 			t1 = mem64[stack + frame.l11]
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -7210,13 +7048,11 @@ emit_mcu_rgba:
 			end
 			t1 := t0
 			t0 = mem64[stack + frame.l50]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			t1 = mem64[stack + frame.e4]
 			t0 += t1
 			t0 = mem8[t0]
-			r_s3 += t0
-			r_s3:32 := r_s3:32
+			r_s3:32 += t0:32
 			// @loc jpeg.hydro:1082
 			t0 = mem32[r_s0 + 92]
 			if t0 == 3 then
@@ -7227,7 +7063,6 @@ emit_mcu_rgba:
 				mem64[stack + frame.e4] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l14]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -7236,13 +7071,11 @@ emit_mcu_rgba:
 				end
 				t1 := t0
 				t0 = mem64[stack + frame.l51]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				t1 = mem64[stack + frame.e4]
 				t0 += t1
 				t0 = mem8[t0]
-				r_s4 += t0
-				r_s4:32 := r_s4:32
+				r_s4:32 += t0:32
 				// @loc jpeg.hydro:1084
 				t0 := r_s0
 				t1 = 9456
@@ -7250,7 +7083,6 @@ emit_mcu_rgba:
 				mem64[stack + frame.e4] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l17]
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -7259,31 +7091,26 @@ emit_mcu_rgba:
 				end
 				t1 := t0
 				t0 = mem64[stack + frame.l52]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				t1 = mem64[stack + frame.e4]
 				t0 += t1
 				t0 = mem8[t0]
 				t1 := t0
 				t0 = mem64[stack + frame.l46]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				mem64[stack + frame.l46] = t0
 			end
 			// @loc jpeg.hydro:1086
-			r_s2 += 1
-			r_s2:32 := r_s2:32
+			r_s2:32 += 1
 			.L184:
 			t0 = mem64[stack + frame.l53]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l53] = t0
 			goto .L183
 			.L185:
 			.L181:
 			t0 = mem64[stack + frame.l48]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l48] = t0
 			goto .L180
 			.L182:
@@ -7301,8 +7128,7 @@ emit_mcu_rgba:
 				if r_s2 == 4 then
 					// @loc jpeg.hydro:1095
 					t0 := r_s3
-					t0 += 2
-					t0:32 := t0:32
+					t0:32 += 2
 					t0 >>= 2
 					r_s1 := t0
 					// @loc jpeg.hydro:1096
@@ -7310,14 +7136,12 @@ emit_mcu_rgba:
 					if t0 == 3 then
 						// @loc jpeg.hydro:1097
 						t0 := r_s4
-						t0 += 2
-						t0:32 := t0:32
+						t0:32 += 2
 						t0 >>= 2
 						mem64[stack + frame.l56] = t0
 						// @loc jpeg.hydro:1098
 						t0 = mem64[stack + frame.l46]
-						t0 += 2
-						t0:32 := t0:32
+						t0:32 += 2
 						t0 >>= 2
 						mem64[stack + frame.l57] = t0
 					end
@@ -7326,8 +7150,7 @@ emit_mcu_rgba:
 					if r_s2 == 16 then
 						// @loc jpeg.hydro:1101
 						t0 := r_s3
-						t0 += 8
-						t0:32 := t0:32
+						t0:32 += 8
 						t0 >>= 4
 						r_s1 := t0
 						// @loc jpeg.hydro:1102
@@ -7335,14 +7158,12 @@ emit_mcu_rgba:
 						if t0 == 3 then
 							// @loc jpeg.hydro:1103
 							t0 := r_s4
-							t0 += 8
-							t0:32 := t0:32
+							t0:32 += 8
 							t0 >>= 4
 							mem64[stack + frame.l56] = t0
 							// @loc jpeg.hydro:1104
 							t0 = mem64[stack + frame.l46]
-							t0 += 8
-							t0:32 := t0:32
+							t0:32 += 8
 							t0 >>= 4
 							mem64[stack + frame.l57] = t0
 						end
@@ -7360,11 +7181,9 @@ emit_mcu_rgba:
 						r_s2 := t0
 						// @loc jpeg.hydro:1108
 						t0 := r_s3
-						t0 *= r_s2
-						t0:32 := t0:32
+						t0:32 *= r_s2:32
 						t1 = 32768
-						t0 += t1
-						t0:32 := t0:32
+						t0:32 += t1:32
 						t0 >>= 16
 						r_s1 := t0
 						// @loc jpeg.hydro:1109
@@ -7372,20 +7191,16 @@ emit_mcu_rgba:
 						if t0 == 3 then
 							// @loc jpeg.hydro:1110
 							t0 := r_s4
-							t0 *= r_s2
-							t0:32 := t0:32
+							t0:32 *= r_s2:32
 							t1 = 32768
-							t0 += t1
-							t0:32 := t0:32
+							t0:32 += t1:32
 							t0 >>= 16
 							mem64[stack + frame.l56] = t0
 							// @loc jpeg.hydro:1111
 							t0 = mem64[stack + frame.l46]
-							t0 *= r_s2
-							t0:32 := t0:32
+							t0:32 *= r_s2:32
 							t1 = 32768
-							t0 += t1
-							t0:32 := t0:32
+							t0:32 += t1:32
 							t0 >>= 16
 							mem64[stack + frame.l57] = t0
 						end
@@ -7420,15 +7235,13 @@ emit_mcu_rgba:
 			end
 			.L178:
 			t0 = mem64[stack + frame.l41]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l41] = t0
 			goto .L177
 			.L179:
 			.L175:
 			t0 = mem64[stack + frame.l37]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l37] = t0
 			goto .L174
 			.L176:
@@ -7464,8 +7277,7 @@ decode_block_baseline:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l8: u64, l10: u64), align 16
 			r_s1 := a0
-			r_s2 := a1
-			r_s2:32 := r_s2:32
+			r_s2:32 := a1:32
 			// @loc jpeg.hydro:1127
 			t0 = 0
 			r_s0 := t0
@@ -7497,8 +7309,7 @@ decode_block_baseline:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
@@ -7535,8 +7346,7 @@ decode_block_baseline:
 			// @loc jpeg.hydro:1140
 			if r_s0 >s 0 then
 				// @loc jpeg.hydro:1141
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s1 + 64]
 				t1 = mem64[stack + frame.e0]
@@ -7552,8 +7362,7 @@ decode_block_baseline:
 				end
 				t0 = 64
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[r_s1 + 56]
 				t1 = mem64[stack + frame.e1]
@@ -7579,8 +7388,7 @@ decode_block_baseline:
 				mem64[r_s1 + 56] = t0
 				t0 = mem32[r_s1 + 64]
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s1 + 64] = t0
 				t0 = mem64[stack + frame.e2]
 				.L192:
@@ -7595,8 +7403,7 @@ decode_block_baseline:
 					goto .L186
 				end
 				// @loc jpeg.hydro:1143
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
 					t0 = 0
@@ -7608,8 +7415,7 @@ decode_block_baseline:
 					goto .L193
 				end
 				t0 = mem64[stack + frame.e0]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				t0 = sext32(t0)
 				t1 := t0
 				t0 = 1
@@ -7687,8 +7493,7 @@ decode_block_baseline:
 			r_s0 = 1
 			// @loc jpeg.hydro:1151
 			t0 = mem8[r_s2 + 29]
-			t0 += 4
-			t0:32 := t0:32
+			t0:32 += 4
 			mem64[stack + frame.l10] = t0
 			// @loc jpeg.hydro:1152
 			.L194:
@@ -7712,31 +7517,26 @@ decode_block_baseline:
 				goto .L186
 			end
 			// @loc jpeg.hydro:1155
-			t0 := r_s2
-			t0:32 := t0:32
+			t0:32 := r_s2:32
 			t0 >>= 4
 			r_s3 := t0
 			// @loc jpeg.hydro:1156
-			t0 := r_s2
-			t0:32 := t0:32
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 := r_s2:32
+			t0:32 &= 15
 			r_s2 := t0
 			// @loc jpeg.hydro:1157
 			if r_s2 == 0 then
 				// @loc jpeg.hydro:1158
 				if r_s3 == 15 then
 					// @loc jpeg.hydro:1159
-					r_s0 += 16
-					r_s0:32 := r_s0:32
+					r_s0:32 += 16
 				else
 					// @loc jpeg.hydro:1161
 					goto .L195
 				end
 			else
 				// @loc jpeg.hydro:1164
-				r_s0 += r_s3
-				r_s0:32 := r_s0:32
+				r_s0:32 += r_s3:32
 				// @loc jpeg.hydro:1165
 				if r_s0 >=u 64 then
 					t0 = 0
@@ -7758,8 +7558,7 @@ decode_block_baseline:
 					end
 				end
 				t0 = 64
-				t0 -= r_s2
-				t0:32 := t0:32
+				t0:32 -= r_s2:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 56]
 				t1 = mem64[stack + frame.e0]
@@ -7785,8 +7584,7 @@ decode_block_baseline:
 				mem64[r_s1 + 56] = t0
 				t0 = mem32[r_s1 + 64]
 				t1 := r_s2
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s1 + 64] = t0
 				t0 = mem64[stack + frame.e1]
 				.L196:
@@ -7847,8 +7645,7 @@ decode_block_baseline:
 				t0 = 0
 				mem64[stack + frame.l8] = t0
 				// @loc jpeg.hydro:1172
-				r_s0 += 1
-				r_s0:32 := r_s0:32
+				r_s0:32 += 1
 			end
 			goto .L194
 			.L195:
@@ -7888,8 +7685,7 @@ decode_block_baseline_to_buf:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l9: u64), align 16
 			r_s2 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			r_s4 := a2
 			// @loc jpeg.hydro:1181
 			t0 = 0
@@ -7913,8 +7709,7 @@ decode_block_baseline_to_buf:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
@@ -7942,8 +7737,7 @@ decode_block_baseline_to_buf:
 			// @loc jpeg.hydro:1188
 			if r_s0 >s 0 then
 				// @loc jpeg.hydro:1189
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s2 + 64]
 				t1 = mem64[stack + frame.e0]
@@ -7959,8 +7753,7 @@ decode_block_baseline_to_buf:
 				end
 				t0 = 64
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[r_s2 + 56]
 				t1 = mem64[stack + frame.e1]
@@ -7986,8 +7779,7 @@ decode_block_baseline_to_buf:
 				mem64[r_s2 + 56] = t0
 				t0 = mem32[r_s2 + 64]
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s2 + 64] = t0
 				t0 = mem64[stack + frame.e2]
 				.L203:
@@ -7998,8 +7790,7 @@ decode_block_baseline_to_buf:
 					goto .L197
 				end
 				// @loc jpeg.hydro:1191
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
 					t0 = 0
@@ -8011,8 +7802,7 @@ decode_block_baseline_to_buf:
 					goto .L204
 				end
 				t0 = mem64[stack + frame.e0]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				t0 = sext32(t0)
 				t1 := t0
 				t0 = 1
@@ -8065,8 +7855,7 @@ decode_block_baseline_to_buf:
 			r_s0 = 1
 			// @loc jpeg.hydro:1197
 			t0 = mem8[r_s1 + 29]
-			t0 += 4
-			t0:32 := t0:32
+			t0:32 += 4
 			mem64[stack + frame.l9] = t0
 			// @loc jpeg.hydro:1198
 			.L205:
@@ -8086,31 +7875,26 @@ decode_block_baseline_to_buf:
 				goto .L197
 			end
 			// @loc jpeg.hydro:1201
-			t0 := r_s1
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			t0 >>= 4
 			r_s3 := t0
 			// @loc jpeg.hydro:1202
-			t0 := r_s1
-			t0:32 := t0:32
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 := r_s1:32
+			t0:32 &= 15
 			r_s1 := t0
 			// @loc jpeg.hydro:1203
 			if r_s1 == 0 then
 				// @loc jpeg.hydro:1204
 				if r_s3 == 15 then
 					// @loc jpeg.hydro:1205
-					r_s0 += 16
-					r_s0:32 := r_s0:32
+					r_s0:32 += 16
 				else
 					// @loc jpeg.hydro:1207
 					goto .L206
 				end
 			else
 				// @loc jpeg.hydro:1210
-				r_s0 += r_s3
-				r_s0:32 := r_s0:32
+				r_s0:32 += r_s3:32
 				// @loc jpeg.hydro:1211
 				if r_s0 >=u 64 then
 					r0 = 0
@@ -8128,8 +7912,7 @@ decode_block_baseline_to_buf:
 					end
 				end
 				t0 = 64
-				t0 -= r_s1
-				t0:32 := t0:32
+				t0:32 -= r_s1:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s2 + 56]
 				t1 = mem64[stack + frame.e0]
@@ -8155,8 +7938,7 @@ decode_block_baseline_to_buf:
 				mem64[r_s2 + 56] = t0
 				t0 = mem32[r_s2 + 64]
 				t1 := r_s1
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s2 + 64] = t0
 				t0 = mem64[stack + frame.e1]
 				.L207:
@@ -8184,8 +7966,7 @@ decode_block_baseline_to_buf:
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 				// @loc jpeg.hydro:1216
-				r_s0 += 1
-				r_s0:32 := r_s0:32
+				r_s0:32 += 1
 			end
 			goto .L205
 			.L206:
@@ -8277,8 +8058,7 @@ decode_scan_baseline_streaming:
 			t0 += 200
 			mem64[stack + frame.e3] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			t0 = mem8[t0 + 25]
@@ -8288,8 +8068,7 @@ decode_scan_baseline_streaming:
 			t0 += 200
 			mem64[stack + frame.e3] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			t0 = mem8[t0 + 26]
@@ -8319,8 +8098,7 @@ decode_scan_baseline_streaming:
 			a1 := r_s1
 			invoke decode_block_baseline
 			mem64[stack + frame.l11] = r0
-			t0 := r1
-			t0:32 := t0:32
+			t0:32 := r1:32
 			mem64[stack + frame.l12] = t0
 			// @loc jpeg.hydro:1235
 			t0 = mem64[stack + frame.l11]
@@ -8339,18 +8117,15 @@ decode_scan_baseline_streaming:
 			a3 := r_s3
 			invoke copy_block_to_mcu
 			.L222:
-			r_s4 += 1
-			r_s4:32 := r_s4:32
+			r_s4:32 += 1
 			goto .L221
 			.L223:
 			.L219:
-			r_s3 += 1
-			r_s3:32 := r_s3:32
+			r_s3:32 += 1
 			goto .L218
 			.L220:
 			.L216:
-			r_s2 += 1
-			r_s2:32 := r_s2:32
+			r_s2:32 += 1
 			goto .L215
 			.L217:
 			// @loc jpeg.hydro:1241
@@ -8376,15 +8151,13 @@ decode_scan_baseline_streaming:
 			end
 			.L213:
 			t0 = mem64[stack + frame.l4]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l4] = t0
 			goto .L212
 			.L214:
 			.L210:
 			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l3] = t0
 			goto .L209
 			.L211:
@@ -8462,16 +8235,15 @@ comp_block_ptr:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64, e1: u64, e2: u64), align 16
-			r_s6:32 := r_s6:32
-			r_s7:32 := r_s7:32
-			r_s8:32 := r_s8:32
+			r_s6:32 := a1:32
+			r_s7:32 := a2:32
+			r_s8:32 := a3:32
 			// @loc jpeg.hydro:1267
 			t0 := r_s5
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem64[t0]
@@ -8482,8 +8254,7 @@ comp_block_ptr:
 			t0 += 200
 			mem64[stack + frame.e2] = t0
 			t0 := r_s6
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e2]
 			t0 += t1
 			t0 = mem32[t0 + 20]
@@ -8531,16 +8302,14 @@ prog_dc_first_block:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64), align 16
 			r_s1 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
+			r_s0:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			// @loc jpeg.hydro:1272
 			t0 := r_s1
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
@@ -8568,8 +8337,7 @@ prog_dc_first_block:
 			// @loc jpeg.hydro:1276
 			if r_s0 >s 0 then
 				// @loc jpeg.hydro:1277
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s1 + 64]
 				t1 = mem64[stack + frame.e0]
@@ -8585,8 +8353,7 @@ prog_dc_first_block:
 				end
 				t0 = 64
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[r_s1 + 56]
 				t1 = mem64[stack + frame.e1]
@@ -8612,8 +8379,7 @@ prog_dc_first_block:
 				mem64[r_s1 + 56] = t0
 				t0 = mem32[r_s1 + 64]
 				t1 = mem64[stack + frame.e0]
-				t0 -= t1
-				t0:32 := t0:32
+				t0:32 -= t1:32
 				mem32[r_s1 + 64] = t0
 				t0 = mem64[stack + frame.e2]
 				.L232:
@@ -8624,8 +8390,7 @@ prog_dc_first_block:
 					goto .L229
 				end
 				// @loc jpeg.hydro:1279
-				t0 := r_s0
-				t0:32 := t0:32
+				t0:32 := r_s0:32
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
 					t0 = 0
@@ -8637,8 +8402,7 @@ prog_dc_first_block:
 					goto .L233
 				end
 				t0 = mem64[stack + frame.e0]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				t0 = sext32(t0)
 				t1 := t0
 				t0 = 1
@@ -8764,8 +8528,7 @@ prog_dc_refine_block:
 			end
 			mem64[r_s0 + 56] = t0
 			t0 = mem32[r_s0 + 64]
-			t0 -= 1
-			t0:32 := t0:32
+			t0:32 -= 1
 			mem32[r_s0 + 64] = t0
 			t0 = mem64[stack + frame.e1]
 			.L235:
@@ -8827,16 +8590,14 @@ prog_ac_first_block:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l11: u64), align 16
 			r_s2 := a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
+			r_s0:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			// @loc jpeg.hydro:1298
 			t0 = mem32[r_s2 + 156]
 			if t0 >u 0 then
 				// @loc jpeg.hydro:1299
 				t0 = mem32[r_s2 + 156]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				mem32[r_s2 + 156] = t0
 				// @loc jpeg.hydro:1300
 				r0 = 1
@@ -8847,13 +8608,11 @@ prog_ac_first_block:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0 + 29]
-			t0 += 4
-			t0:32 := t0:32
+			t0:32 += 4
 			mem64[stack + frame.l3] = t0
 			// @loc jpeg.hydro:1303
 			t0 = mem32[r_s2 + 164]
@@ -8884,27 +8643,22 @@ prog_ac_first_block:
 				goto .L236
 			end
 			// @loc jpeg.hydro:1309
-			t0 := r_s3
-			t0:32 := t0:32
+			t0:32 := r_s3:32
 			t0 >>= 4
 			r_s1 := t0
 			// @loc jpeg.hydro:1310
-			t0 := r_s3
-			t0:32 := t0:32
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 := r_s3:32
+			t0:32 &= 15
 			r_s3 := t0
 			// @loc jpeg.hydro:1311
 			if r_s3 == 0 then
 				// @loc jpeg.hydro:1312
 				if r_s1 == 15 then
 					// @loc jpeg.hydro:1313
-					r_s0 += 16
-					r_s0:32 := r_s0:32
+					r_s0:32 += 16
 				else
 					// @loc jpeg.hydro:1315
 					t0 = 1
-					t0:32 := t0:32
 					t1 := r_s1
 					if_arch x86
 						mov ecx, @t1:32
@@ -8930,21 +8684,18 @@ prog_ac_first_block:
 						// @loc jpeg.hydro:1319
 						t0 = mem64[stack + frame.l11]
 						t0:32 := t0:32
-						r_s4 += t0
-						r_s4:32 := r_s4:32
+						r_s4:32 += t0:32
 					end
 					// @loc jpeg.hydro:1321
 					t0 := r_s4
-					t0 -= 1
-					t0:32 := t0:32
+					t0:32 -= 1
 					mem32[r_s2 + 156] = t0
 					// @loc jpeg.hydro:1322
 					goto .L238
 				end
 			else
 				// @loc jpeg.hydro:1325
-				r_s0 += r_s1
-				r_s0:32 := r_s0:32
+				r_s0:32 += r_s1:32
 				// @loc jpeg.hydro:1326
 				t0 = mem64[stack + frame.l5]
 				if r_s0 >u t0 then
@@ -8989,8 +8740,7 @@ prog_ac_first_block:
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 				// @loc jpeg.hydro:1331
-				r_s0 += 1
-				r_s0:32 := r_s0:32
+				r_s0:32 += 1
 			end
 			goto .L237
 			.L238:
@@ -9030,21 +8780,18 @@ prog_ac_refine_block:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64), align 16
 			mem64[stack + frame.l0] = a0
-			r_s0 := a1
-			r_s0:32 := r_s0:32
+			r_s0:32 := a1:32
 			r_s3 := a2
 			// @loc jpeg.hydro:1338
 			t0 = mem64[stack + frame.l0]
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0 + 29]
-			t0 += 4
-			t0:32 := t0:32
+			t0:32 += 4
 			mem64[stack + frame.l3] = t0
 			// @loc jpeg.hydro:1339
 			t0 = mem64[stack + frame.l0]
@@ -9095,15 +8842,12 @@ prog_ac_refine_block:
 					goto .L239
 				end
 				// @loc jpeg.hydro:1348
-				t0 := r_s1
-				t0:32 := t0:32
+				t0:32 := r_s1:32
 				t0 >>= 4
 				r_s2 := t0
 				// @loc jpeg.hydro:1349
-				t0 := r_s1
-				t0:32 := t0:32
-				t0 &= 15
-				t0:32 := t0:32
+				t0:32 := r_s1:32
+				t0:32 &= 15
 				mem64[stack + frame.l10] = t0
 				// @loc jpeg.hydro:1350
 				t0 = 0
@@ -9144,7 +8888,6 @@ prog_ac_refine_block:
 					if r_s2 ~= 15 then
 						// @loc jpeg.hydro:1362
 						t0 = 1
-						t0:32 := t0:32
 						t1 := r_s2
 						if_arch x86
 							mov ecx, @t1:32
@@ -9168,10 +8911,8 @@ prog_ac_refine_block:
 								goto .L239
 							end
 							// @loc jpeg.hydro:1366
-							t0 := r_s4
-							t0:32 := t0:32
-							r_s1 += t0
-							r_s1:32 := r_s1:32
+							t0:32 := r_s4:32
+							r_s1:32 += t0:32
 						end
 						// @loc jpeg.hydro:1368
 						t0 = mem64[stack + frame.l0]
@@ -9247,12 +8988,10 @@ prog_ac_refine_block:
 						goto .L243
 					end
 					// @loc jpeg.hydro:1390
-					r_s2 -= 1
-					r_s2:32 := r_s2:32
+					r_s2:32 -= 1
 				end
 				// @loc jpeg.hydro:1392
-				r_s0 += 1
-				r_s0:32 := r_s0:32
+				r_s0:32 += 1
 				goto .L242
 				.L243:
 				// @loc jpeg.hydro:1395
@@ -9275,15 +9014,13 @@ prog_ac_refine_block:
 					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 					// @loc jpeg.hydro:1398
-					r_s0 += 1
-					r_s0:32 := r_s0:32
+					r_s0:32 += 1
 				else
 					// @loc jpeg.hydro:1400
 					t0 = mem64[stack + frame.l5]
 					if r_s0 <=u t0 then
 						// @loc jpeg.hydro:1401
-						r_s0 += 1
-						r_s0:32 := r_s0:32
+						r_s0:32 += 1
 					end
 				end
 				goto .L240
@@ -9352,8 +9089,7 @@ prog_ac_refine_block:
 					end
 				end
 				// @loc jpeg.hydro:1422
-				r_s0 += 1
-				r_s0:32 := r_s0:32
+				r_s0:32 += 1
 				goto .L244
 				.L245:
 				// @loc jpeg.hydro:1424
@@ -9361,8 +9097,7 @@ prog_ac_refine_block:
 				t0 += 156
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[t0]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
@@ -9421,8 +9156,7 @@ decode_scan_buffered:
 				t0 += 200
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem32[t0 + 12]
@@ -9432,8 +9166,7 @@ decode_scan_buffered:
 				t0 += 200
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem32[t0 + 16]
@@ -9555,15 +9288,13 @@ decode_scan_buffered:
 				end
 				.L251:
 				t0 = mem64[stack + frame.l7]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l7] = t0
 				goto .L250
 				.L252:
 				.L248:
 				t0 = mem64[stack + frame.l6]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l6] = t0
 				goto .L247
 				.L249:
@@ -9626,8 +9357,7 @@ decode_scan_buffered:
 				t0 += 200
 				mem64[stack + frame.e3] = t0
 				t0 := r_s1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e3]
 				t0 += t1
 				t0 = mem8[t0 + 25]
@@ -9637,8 +9367,7 @@ decode_scan_buffered:
 				t0 += 200
 				mem64[stack + frame.e3] = t0
 				t0 := r_s1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e3]
 				t0 += t1
 				t0 = mem8[t0 + 26]
@@ -9669,19 +9398,15 @@ decode_scan_buffered:
 				a0 := r_s0
 				a1 := r_s1
 				t0 = mem64[stack + frame.l13]
-				t0 *= r_s4
-				t0:32 := t0:32
+				t0:32 *= r_s4:32
 				t1 = mem64[stack + frame.l19]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				a2 := t0
 				t0 = mem64[stack + frame.l12]
 				t1 = mem64[stack + frame.l17]
-				t0 *= t1
-				t0:32 := t0:32
+				t0:32 *= t1:32
 				t1 = mem64[stack + frame.l18]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				a3 := t0
 				invoke comp_block_ptr
 				t0 := r0
@@ -9713,21 +9438,18 @@ decode_scan_buffered:
 				end
 				.L266:
 				t0 = mem64[stack + frame.l19]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l19] = t0
 				goto .L265
 				.L267:
 				.L263:
 				t0 = mem64[stack + frame.l18]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l18] = t0
 				goto .L262
 				.L264:
 				.L260:
-				r_s3 += 1
-				r_s3:32 := r_s3:32
+				r_s3:32 += 1
 				goto .L259
 				.L261:
 				// @loc jpeg.hydro:1488
@@ -9748,15 +9470,13 @@ decode_scan_buffered:
 				end
 				.L257:
 				t0 = mem64[stack + frame.l13]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l13] = t0
 				goto .L256
 				.L258:
 				.L254:
 				t0 = mem64[stack + frame.l12]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l12] = t0
 				goto .L253
 				.L255:
@@ -9814,8 +9534,7 @@ finish_buffered_image:
 			t0 += 200
 			mem64[stack + frame.e2] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e2]
 			t0 += t1
 			t0 = mem8[t0 + 27]
@@ -9828,8 +9547,7 @@ finish_buffered_image:
 				goto .L268
 			end
 			.L270:
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L269
 			.L271:
 			// @loc jpeg.hydro:1508
@@ -9869,8 +9587,7 @@ finish_buffered_image:
 			t0 += 200
 			mem64[stack + frame.e3] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			t0 = mem8[t0 + 25]
@@ -9880,8 +9597,7 @@ finish_buffered_image:
 			t0 += 200
 			mem64[stack + frame.e3] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			t0 = mem8[t0 + 26]
@@ -9891,8 +9607,7 @@ finish_buffered_image:
 			t0 += 200
 			mem64[stack + frame.e3] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			t0 = mem8[t0 + 27]
@@ -9923,17 +9638,13 @@ finish_buffered_image:
 			a1 := r_s1
 			t0 = mem64[stack + frame.l3]
 			t1 = mem64[stack + frame.l5]
-			t0 *= t1
-			t0:32 := t0:32
-			t0 += r_s4
-			t0:32 := t0:32
+			t0:32 *= t1:32
+			t0:32 += r_s4:32
 			a2 := t0
 			t0 = mem64[stack + frame.l2]
 			t1 = mem64[stack + frame.l6]
-			t0 *= t1
-			t0:32 := t0:32
-			t0 += r_s3
-			t0:32 := t0:32
+			t0:32 *= t1:32
+			t0:32 += r_s3:32
 			a3 := t0
 			invoke comp_block_ptr
 			t0 := r0
@@ -10051,18 +9762,15 @@ finish_buffered_image:
 			a3 := r_s3
 			invoke copy_block_to_mcu
 			.L285:
-			r_s4 += 1
-			r_s4:32 := r_s4:32
+			r_s4:32 += 1
 			goto .L284
 			.L286:
 			.L282:
-			r_s3 += 1
-			r_s3:32 := r_s3:32
+			r_s3:32 += 1
 			goto .L281
 			.L283:
 			.L279:
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L278
 			.L280:
 			// @loc jpeg.hydro:1534
@@ -10072,15 +9780,13 @@ finish_buffered_image:
 			invoke emit_mcu_rgba
 			.L276:
 			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l3] = t0
 			goto .L275
 			.L277:
 			.L273:
 			t0 = mem64[stack + frame.l2]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l2] = t0
 			goto .L272
 			.L274:
@@ -10213,8 +9919,7 @@ parse_and_decode_sos:
 			mem64[stack + frame.l8] = t0
 			// @loc jpeg.hydro:1560
 			t0 := r_s1
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			mem64[stack + frame.l9] = t0
 			// @loc jpeg.hydro:1561
 			t0 = mem64[stack + frame.l8]
@@ -10246,8 +9951,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e2] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e2]
 			t0 += t1
 			t0 = mem8[t0 + 24]
@@ -10258,8 +9962,7 @@ parse_and_decode_sos:
 				goto .L300
 			end
 			.L299:
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L298
 			.L300:
 			// @loc jpeg.hydro:1570
@@ -10284,8 +9987,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 28
@@ -10299,8 +10001,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 29
@@ -10310,8 +10011,7 @@ parse_and_decode_sos:
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L294:
-			r_s4 += 1
-			r_s4:32 := r_s4:32
+			r_s4:32 += 1
 			goto .L293
 			.L295:
 			// @loc jpeg.hydro:1577
@@ -10352,8 +10052,7 @@ parse_and_decode_sos:
 			mem32[r_s0 + 172] = t0
 			// @loc jpeg.hydro:1582
 			t0 := r_s1
-			t0 &= 15
-			t0:32 := t0:32
+			t0:32 &= 15
 			mem32[r_s0 + 176] = t0
 			// @loc jpeg.hydro:1584
 			t0 = mem32[r_s0 + 96]
@@ -10466,8 +10165,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e2] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e2]
 			t0 += t1
 			t0 = mem8[t0 + 28]
@@ -10493,13 +10191,11 @@ parse_and_decode_sos:
 				t0 += 200
 				mem64[stack + frame.e2] = t0
 				t0 := r_s1
-				t1 = 32
-				t0 *= t1
+				t0 <<= 5
 				t1 = mem64[stack + frame.e2]
 				t0 += t1
 				t0 = mem8[t0 + 29]
-				t0 += 4
-				t0:32 := t0:32
+				t0:32 += 4
 				t1 = 908
 				t0 *= t1
 				t1 = mem64[stack + frame.e1]
@@ -10529,8 +10225,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e2] = t0
 			t0 := r_s1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e2]
 			t0 += t1
 			t0 = mem8[t0 + 27]
@@ -10544,8 +10239,7 @@ parse_and_decode_sos:
 			end
 			.L311:
 			.L308:
-			r_s2 += 1
-			r_s2:32 := r_s2:32
+			r_s2:32 += 1
 			goto .L307
 			.L309:
 			// @loc jpeg.hydro:1617
@@ -10574,8 +10268,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -10587,8 +10280,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -10600,8 +10292,7 @@ parse_and_decode_sos:
 			t0 += 200
 			mem64[stack + frame.e0] = t0
 			t0 = 2
-			t1 = 32
-			t0 *= t1
+			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 8
@@ -10629,8 +10320,7 @@ parse_and_decode_sos:
 			end
 			// @loc jpeg.hydro:1632
 			t0 = mem32[r_s0 + 116]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem32[r_s0 + 116] = t0
 			// @loc jpeg.hydro:1633
 			r0 = 2
@@ -10674,8 +10364,7 @@ parse_and_decode_sos:
 			end
 			// @loc jpeg.hydro:1644
 			t0 = mem32[r_s0 + 116]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem32[r_s0 + 116] = t0
 			// @loc jpeg.hydro:1645
 			r0 = 1
@@ -10957,8 +10646,7 @@ decode_rgba8:
 			t0 = mem64[r_s0 + 16]
 			a1 := t0
 			invoke read_be16
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s4 := t0
 			// @loc jpeg.hydro:1713
 			if r_s4 <u 2 then
@@ -11054,8 +10742,7 @@ decode_rgba8:
 						a0 := t0
 						a1 := r_s3
 						invoke read_be16
-						t0 := r0
-						t0:32 := t0:32
+						t0:32 := r0:32
 						mem32[r_s0 + 144] = t0
 						// @loc jpeg.hydro:1731
 						t0 := r_s2

@@ -548,11 +548,10 @@ contract _hydro_cb_42
 							r_s7 := t0
 							// @loc gif.hydro:99
 							t0 := r_s7
-							t0 <<= 8
-							t0:32 := t0:32
+							t0:32 <<= 8
 							t1 := t0
 							t0 := r_s8
-							t0 |= t1
+							t0:32 |= t1:32
 							r0 := t0
 							.L0:
 							ret
@@ -570,11 +569,10 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							frame locals(e0: u64), align 16
-								r_s7:32 := r_s7:32
+								r_s7:32 := a2:32
 								// @loc gif.hydro:103
 								t0 := r_s7
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc gif.hydro:104
@@ -585,8 +583,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -630,25 +627,22 @@ contract _hydro_cb_42
 								r_s6 := t0
 								// @loc gif.hydro:112
 								t0 := r_s7
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 := r_s8
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s6
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								r0 := t0
 								.L2:
 							end
@@ -667,11 +661,10 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							frame locals(e0: u64), align 16
-								r_s7:32 := r_s7:32
+								r_s7:32 := a2:32
 								// @loc gif.hydro:116
 								t0 := r_s7
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc gif.hydro:117
@@ -682,8 +675,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -695,8 +687,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -708,8 +699,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -880,7 +870,7 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 							frame locals(e0: u64), align 16
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc gif.hydro:165
 								t0 := r_s5
 								movi @t1, 2654435761
@@ -899,8 +889,7 @@ contract _hydro_cb_42
 								t0 &= t1
 								r_s8 := t0
 								// @loc gif.hydro:167
-								t0 := r_s8
-								t0:32 := t0:32
+								t0:32 := r_s8:32
 								r0 := t0
 								.L14:
 							end
@@ -924,12 +913,10 @@ contract _hydro_cb_42
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64), align 16
 								r_s4 := a0
-								r_s0 := a1
-								r_s0:32 := r_s0:32
+								r_s0:32 := a1:32
 								// @loc gif.hydro:171
 								t0 := r_s0
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								mem64[stack + frame.l2] = t0
 								// @loc gif.hydro:172
 								t0 := r_s0
@@ -980,25 +967,22 @@ contract _hydro_cb_42
 								t0 = mem64[stack + frame.e0]
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e1]
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e2]
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e3]
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								.L19:
 								r_s3 := t0
 								// @loc gif.hydro:177
@@ -1024,26 +1008,22 @@ contract _hydro_cb_42
 									t0 = mem64[stack + frame.e1]
 									mem64[stack + frame.e3] = t0
 									t0 = mem64[stack + frame.e2]
-									t0 <<= 8
-									t0:32 := t0:32
+									t0:32 <<= 8
 									t1 := t0
 									t0 = mem64[stack + frame.e3]
-									t0 |= t1
+									t0:32 |= t1:32
 									.L20:
 									r0 := t0
 									goto .L15
 								end
 								// @loc gif.hydro:183
 								t0 := r_s0
-								t0 += 1
-								t0:32 := t0:32
-								t0 &= 4095
-								t0:32 := t0:32
+								t0:32 += 1
+								t0:32 &= 4095
 								r_s0 := t0
 								// @loc gif.hydro:184
 								t0 := r_s1
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s1 := t0
 								goto .L17
 								.L18:
@@ -1073,15 +1053,12 @@ contract _hydro_cb_42
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64), align 16
 								r_s1 := a0
-								r_s0 := a1
-								r_s0:32 := r_s0:32
-								t0 := a2
-								t0:32 := t0:32
+								r_s0:32 := a1:32
+								t0:32 := a2:32
 								mem64[stack + frame.l2] = t0
 								// @loc gif.hydro:190
 								t0 := r_s0
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								mem64[stack + frame.l3] = t0
 								// @loc gif.hydro:191
 								t0 := r_s0
@@ -1132,25 +1109,22 @@ contract _hydro_cb_42
 								t0 = mem64[stack + frame.e0]
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e1]
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e2]
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e3]
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								.L25:
 								r_s4 := t0
 								// @loc gif.hydro:196
@@ -1164,8 +1138,7 @@ contract _hydro_cb_42
 								.L27:
 								// @loc gif.hydro:197
 								t0 = mem64[stack + frame.l3]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s1 + r_s0] = t0
 								t0 := r_s0
@@ -1175,8 +1148,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l3]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -1187,8 +1159,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l3]
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -1199,8 +1170,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l3]
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -1213,8 +1183,7 @@ contract _hydro_cb_42
 								t0 += t1
 								mem64[stack + frame.e1] = t0
 								t0 = mem64[stack + frame.l2]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
@@ -1225,8 +1194,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e1] = t0
 								t0 = mem64[stack + frame.l2]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
@@ -1236,15 +1204,12 @@ contract _hydro_cb_42
 								.L26:
 								// @loc gif.hydro:201
 								t0 := r_s2
-								t0 += 1
-								t0:32 := t0:32
-								t0 &= 4095
-								t0:32 := t0:32
+								t0:32 += 1
+								t0:32 &= 4095
 								r_s2 := t0
 								// @loc gif.hydro:202
 								t0 := r_s3
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s3 := t0
 								goto .L23
 								.L24:
@@ -1380,8 +1345,7 @@ contract _hydro_cb_42
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l34: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64), align 16
 								r_s2 := a0
 								r_s3 := a1
-								t0 := a2
-								t0:32 := t0:32
+								t0:32 := a2:32
 								mem64[stack + frame.l2] = t0
 								r_s1 := a3
 								// @loc gif.hydro:219
@@ -1422,15 +1386,13 @@ contract _hydro_cb_42
 								a0 := r_s2
 								a1 = 6
 								invoke _rd_u16_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s0 := t0
 								// @loc gif.hydro:233
 								a0 := r_s2
 								a1 = 8
 								invoke _rd_u16_le
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s4 := t0
 								// @loc gif.hydro:234
 								if r_s0 == 0 then
@@ -1463,8 +1425,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.l7] = t0
 								// @loc gif.hydro:239
 								t0 = mem64[stack + frame.l6]
-								t0 &= 7
-								t0:32 := t0:32
+								t0:32 &= 7
 								mem64[stack + frame.l8] = t0
 								// @loc gif.hydro:241
 								t0 := r_s0
@@ -1575,8 +1536,7 @@ contract _hydro_cb_42
 								if t0 ~= 0 then
 									// @loc gif.hydro:278
 									t0 = mem64[stack + frame.l8]
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									t1 := t0
 									t0 = 1
 									if_arch x86
@@ -1658,8 +1618,7 @@ contract _hydro_cb_42
 										t0 += 1
 										a1 := t0
 										invoke _rd_u16_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										mem64[stack + frame.l14] = t0
 										// @loc gif.hydro:302
 										a0 := r_s2
@@ -1667,8 +1626,7 @@ contract _hydro_cb_42
 										t0 += 3
 										a1 := t0
 										invoke _rd_u16_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										mem64[stack + frame.l15] = t0
 										// @loc gif.hydro:303
 										a0 := r_s2
@@ -1676,8 +1634,7 @@ contract _hydro_cb_42
 										t0 += 5
 										a1 := t0
 										invoke _rd_u16_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										mem64[stack + frame.l16] = t0
 										// @loc gif.hydro:304
 										a0 := r_s2
@@ -1685,8 +1642,7 @@ contract _hydro_cb_42
 										t0 += 7
 										a1 := t0
 										invoke _rd_u16_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										mem64[stack + frame.l17] = t0
 										// @loc gif.hydro:305
 										t0 := r_s0
@@ -1764,13 +1720,11 @@ contract _hydro_cb_42
 											t0 = 1
 											mem64[stack + frame.l19] = t0
 											// @loc gif.hydro:323
-											t0 := r_s4
-											t0 &= 7
-											t0:32 := t0:32
+											t0:32 := r_s4:32
+											t0:32 &= 7
 											mem64[stack + frame.l22] = t0
 											// @loc gif.hydro:324
-											t0 += 1
-											t0:32 := t0:32
+											t0:32 += 1
 											t1 := t0
 											t0 = 1
 											if_arch x86
@@ -1910,8 +1864,7 @@ contract _hydro_cb_42
 										r_s4 := t0
 										// @loc gif.hydro:369
 										t0 := r_s4
-										t0 += 1
-										t0:32 := t0:32
+										t0:32 += 1
 										mem32[r_s1 + 32] = t0
 										// @loc gif.hydro:370
 										t0 = mem64[stack + frame.l16]
@@ -2083,8 +2036,7 @@ contract _hydro_cb_42
 												t0 += 1
 												a1 := t0
 												invoke _rd_u16_le
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												mem64[stack + frame.l34] = t0
 												// @loc gif.hydro:431
 												t0 := r_s0
@@ -2115,10 +2067,9 @@ contract _hydro_cb_42
 												t0 += 1
 												r_s0 := t0
 												// @loc gif.hydro:440
-												t0 := r_s4
+												t0:32 := r_s4:32
 												t0 >>= 2
-												t0 &= 7
-												t0:32 := t0:32
+												t0:32 &= 7
 												mem32[r_s1 + 92] = t0
 												// @loc gif.hydro:441
 												t0 = mem64[stack + frame.l34]
@@ -2375,11 +2326,10 @@ contract _hydro_cb_42
 																t0 := r_s0
 																t0 += 2
 																t0 = mem8[r_s2 + t0]
-																t0 <<= 8
-																t0:32 := t0:32
+																t0:32 <<= 8
 																t1 := t0
 																t0 = mem64[stack + frame.e0]
-																t0 |= t1
+																t0:32 |= t1:32
 																mem32[r_s1 + 36] = t0
 															end
 														end
@@ -2755,7 +2705,7 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame save abi.s0, abi.s1, locals(e0: u64), align 16
-								r_s7:32 := r_s7:32
+								r_s7:32 := a2:32
 								// @loc gif.hydro:607
 								t0 = mem32[r_s5 + 20]
 								if t0 == 0 then
@@ -3775,15 +3725,13 @@ contract _hydro_cb_42
 									// @loc gif.hydro:851
 									t0 := r_s3
 									t1 = mem64[stack + frame.l41]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									r_s3 := t0
 									goto .L81
 									.L82:
 									// @loc gif.hydro:853
 									t0 = mem64[stack + frame.l39]
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									mem64[stack + frame.l39] = t0
 									goto .L79
 									.L80:
@@ -3816,8 +3764,7 @@ contract _hydro_cb_42
 									addr_stack @t0, frame.l9
 									t0 = mem32[t0 + 172]
 									t1 = 10
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									mem32[r_s0 + 16] = t0
 									// @loc gif.hydro:864
 									t0 = mem64[stack + frame.l0]
@@ -3874,20 +3821,18 @@ contract _hydro_cb_42
 									r_s1 := t0
 									// @loc gif.hydro:872
 									t0 := r_s4
-									t0 <<= 8
-									t0:32 := t0:32
+									t0:32 <<= 8
 									t1 := t0
 									t0 := r_s3
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s1
-									t0 <<= 16
-									t0:32 := t0:32
+									t0:32 <<= 16
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									movi @t1, 4278190080
-									t0 |= t1
+									t0:32 |= t1:32
 									r_s2 := t0
 									.L85:
 									// @loc gif.hydro:874
@@ -3989,7 +3934,7 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0
 							frame locals(e0: u64), align 16
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc gif.hydro:903
 								if r_s5 == 1 then
 									// @loc gif.hydro:904
@@ -4102,25 +4047,22 @@ contract _hydro_cb_42
 									r_s1 := t0
 									// @loc gif.hydro:920
 									t0 := r_s6
-									t0 <<= 8
-									t0:32 := t0:32
+									t0:32 <<= 8
 									t1 := t0
 									t0 := r_s7
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s0
-									t0 <<= 16
-									t0:32 := t0:32
+									t0:32 <<= 16
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s1
-									t0 <<= 24
-									t0:32 := t0:32
+									t0:32 <<= 24
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									r0 := t0
 									goto .L87
 								else
@@ -4151,20 +4093,18 @@ contract _hydro_cb_42
 										r_s0 := t0
 										// @loc gif.hydro:925
 										t0 := r_s6
-										t0 <<= 8
-										t0:32 := t0:32
+										t0:32 <<= 8
 										t1 := t0
 										t0 := r_s7
-										t0 |= t1
+										t0:32 |= t1:32
 										mem64[stack + frame.e0] = t0
 										t0 := r_s0
-										t0 <<= 16
-										t0:32 := t0:32
+										t0:32 <<= 16
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
-										t0 |= t1
+										t0:32 |= t1:32
 										movi @t1, 4278190080
-										t0 |= t1
+										t0:32 |= t1:32
 										r0 := t0
 										goto .L87
 									end
@@ -4175,20 +4115,18 @@ contract _hydro_cb_42
 								r_s8 := t0
 								// @loc gif.hydro:928
 								t0 := r_s8
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 := r_s8
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s8
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								movi @t1, 4278190080
-								t0 |= t1
+								t0:32 |= t1:32
 								r0 := t0
 								.L87:
 							end
@@ -4211,13 +4149,10 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-								r_s0 := a0
-								r_s0:32 := r_s0:32
-								r_s1 := a1
-								r_s1:32 := r_s1:32
-								r_s2 := a2
-								r_s2:32 := r_s2:32
-								r_s8:32 := r_s8:32
+								r_s0:32 := a0:32
+								r_s1:32 := a1:32
+								r_s2:32 := a2:32
+								r_s8:32 := a3:32
 								// @loc gif.hydro:932
 								r_s7 = 0
 								// @loc gif.hydro:933
@@ -4228,64 +4163,53 @@ contract _hydro_cb_42
 								if r_s0 >=u r_s8 then
 									// @loc gif.hydro:936
 									t0 := r_s0
-									t0 -= r_s8
-									t0:32 := t0:32
+									t0:32 -= r_s8:32
 									r_s7 := t0
 								else
 									// @loc gif.hydro:938
 									t0 := r_s8
-									t0 -= r_s0
-									t0:32 := t0:32
+									t0:32 -= r_s0:32
 									r_s7 := t0
 								end
 								// @loc gif.hydro:940
 								if r_s1 >=u r_s8 then
 									// @loc gif.hydro:941
 									t0 := r_s1
-									t0 -= r_s8
-									t0:32 := t0:32
+									t0:32 -= r_s8:32
 									r_s6 := t0
 								else
 									// @loc gif.hydro:943
 									t0 := r_s8
-									t0 -= r_s1
-									t0:32 := t0:32
+									t0:32 -= r_s1:32
 									r_s6 := t0
 								end
 								// @loc gif.hydro:945
 								if r_s2 >=u r_s8 then
 									// @loc gif.hydro:946
 									t0 := r_s2
-									t0 -= r_s8
-									t0:32 := t0:32
+									t0:32 -= r_s8:32
 									r_s5 := t0
 								else
 									// @loc gif.hydro:948
 									t0 := r_s8
-									t0 -= r_s2
-									t0:32 := t0:32
+									t0:32 -= r_s2:32
 									r_s5 := t0
 								end
 								// @loc gif.hydro:950
 								t0 := r_s7
-								t0 *= r_s7
-								t0:32 := t0:32
+								t0:32 *= r_s7:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s6
-								t0 *= r_s6
-								t0:32 := t0:32
+								t0:32 *= r_s6:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s5
-								t0 *= r_s5
-								t0:32 := t0:32
+								t0:32 *= r_s5:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								r0 := t0
 								.L88:
 							end
@@ -4321,32 +4245,26 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l15: u64), align 16
-								r_s0 := a0
-								r_s0:32 := r_s0:32
+								r_s0:32 := a0:32
 								// @loc gif.hydro:954
 								t0 := r_s0
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								r_s3 := t0
 								// @loc gif.hydro:955
 								t0 := r_s0
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								r_s4 := t0
 								// @loc gif.hydro:956
 								t0 := r_s0
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								mem64[stack + frame.l3] = t0
 								// @loc gif.hydro:958
 								t0 := r_s3
 								t1 = 5
-								t0 *= t1
-								t0:32 := t0:32
-								t0 += 127
-								t0:32 := t0:32
+								t0:32 *= t1:32
+								t0:32 += 127
 								movi @t1, 16843010
 								t1 *= t0
 								t1 >>= 32
@@ -4360,10 +4278,8 @@ contract _hydro_cb_42
 								// @loc gif.hydro:959
 								t0 := r_s4
 								t1 = 5
-								t0 *= t1
-								t0:32 := t0:32
-								t0 += 127
-								t0:32 := t0:32
+								t0:32 *= t1:32
+								t0:32 += 127
 								movi @t1, 16843010
 								t1 *= t0
 								t1 >>= 32
@@ -4377,10 +4293,8 @@ contract _hydro_cb_42
 								// @loc gif.hydro:960
 								t0 = mem64[stack + frame.l3]
 								t1 = 5
-								t0 *= t1
-								t0:32 := t0:32
-								t0 += 127
-								t0:32 := t0:32
+								t0:32 *= t1:32
+								t0:32 += 127
 								movi @t1, 16843010
 								t1 *= t0
 								t1 >>= 32
@@ -4394,20 +4308,17 @@ contract _hydro_cb_42
 								// @loc gif.hydro:961
 								t0 = mem64[stack + frame.l4]
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								mem64[stack + frame.l7] = t0
 								// @loc gif.hydro:962
 								t0 = mem64[stack + frame.l5]
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								mem64[stack + frame.l8] = t0
 								// @loc gif.hydro:963
 								t0 = mem64[stack + frame.l6]
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								mem64[stack + frame.l9] = t0
 								// @loc gif.hydro:964
 								r_s0 = 0
@@ -4421,14 +4332,12 @@ contract _hydro_cb_42
 									// @loc gif.hydro:968
 									t0 := r_s3
 									t1 = mem64[stack + frame.l7]
-									t0 -= t1
-									t0:32 := t0:32
+									t0:32 -= t1:32
 									r_s0 := t0
 								else
 									// @loc gif.hydro:970
 									t0 = mem64[stack + frame.l7]
-									t0 -= r_s3
-									t0:32 := t0:32
+									t0:32 -= r_s3:32
 									r_s0 := t0
 								end
 								// @loc gif.hydro:972
@@ -4437,14 +4346,12 @@ contract _hydro_cb_42
 									// @loc gif.hydro:973
 									t0 := r_s4
 									t1 = mem64[stack + frame.l8]
-									t0 -= t1
-									t0:32 := t0:32
+									t0:32 -= t1:32
 									r_s1 := t0
 								else
 									// @loc gif.hydro:975
 									t0 = mem64[stack + frame.l8]
-									t0 -= r_s4
-									t0:32 := t0:32
+									t0:32 -= r_s4:32
 									r_s1 := t0
 								end
 								// @loc gif.hydro:977
@@ -4454,55 +4361,44 @@ contract _hydro_cb_42
 									// @loc gif.hydro:978
 									t0 = mem64[stack + frame.l3]
 									t1 = mem64[stack + frame.l9]
-									t0 -= t1
-									t0:32 := t0:32
+									t0:32 -= t1:32
 									r_s2 := t0
 								else
 									// @loc gif.hydro:980
 									t0 = mem64[stack + frame.l9]
 									t1 = mem64[stack + frame.l3]
-									t0 -= t1
-									t0:32 := t0:32
+									t0:32 -= t1:32
 									r_s2 := t0
 								end
 								// @loc gif.hydro:982
 								t0 := r_s0
-								t0 *= r_s0
-								t0:32 := t0:32
+								t0:32 *= r_s0:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s1
-								t0 *= r_s1
-								t0:32 := t0:32
+								t0:32 *= r_s1:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
-								t0 *= r_s2
-								t0:32 := t0:32
+								t0:32 *= r_s2:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								mem64[stack + frame.l13] = t0
 								// @loc gif.hydro:983
 								t0 = mem64[stack + frame.l4]
 								t1 = 36
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l5]
 								t1 = 6
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								t1 = mem64[stack + frame.l6]
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								mem64[stack + frame.l14] = t0
 								// @loc gif.hydro:986
 								t0 = 0
@@ -4519,8 +4415,7 @@ contract _hydro_cb_42
 								// @loc gif.hydro:990
 								t0 := r_s0
 								t1 = 249
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								movi @t1, 2938661835
 								t1 *= t0
 								t1 >>= 32
@@ -4530,8 +4425,7 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 5
 								t0 := r0
-								t0 += 3
-								t0:32 := t0:32
+								t0:32 += 3
 								r_s1 := t0
 								// @loc gif.hydro:991
 								a0 := r_s3
@@ -4539,8 +4433,7 @@ contract _hydro_cb_42
 								a2 = mem64[stack + frame.l3]
 								a3 := r_s1
 								invoke _gray_rgb_dist
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s1 := t0
 								// @loc gif.hydro:992
 								if r_s1 <u r_s2 then
@@ -4552,8 +4445,7 @@ contract _hydro_cb_42
 								end
 								// @loc gif.hydro:996
 								t0 := r_s0
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s0 := t0
 								goto .L90
 								.L91:
@@ -4562,8 +4454,7 @@ contract _hydro_cb_42
 								if r_s2 <u t0 then
 									// @loc gif.hydro:999
 									t0 = mem64[stack + frame.l15]
-									t0 += 216
-									t0:32 := t0:32
+									t0:32 += 216
 									r0 := t0
 									goto .L89
 								end
@@ -4628,8 +4519,7 @@ contract _hydro_cb_42
 								// @loc gif.hydro:1013
 								t0 := r_s4
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								t0 = zext8(t0)
 								mem8[r_s1 + r_s0] = t0
 								// @loc gif.hydro:1014
@@ -4640,8 +4530,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -4653,34 +4542,29 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 := r_s8
 								t1 = 51
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc gif.hydro:1016
 								t0 := r_s2
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s2 := t0
 								// @loc gif.hydro:1017
 								t0 := r_s8
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s8 := t0
 								goto .L97
 								.L98:
 								// @loc gif.hydro:1019
 								t0 := r_s3
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s3 := t0
 								goto .L95
 								.L96:
 								// @loc gif.hydro:1021
 								t0 := r_s4
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s4 := t0
 								goto .L93
 								.L94:
@@ -4694,8 +4578,7 @@ contract _hydro_cb_42
 								// @loc gif.hydro:1025
 								t0 := r_s8
 								t1 = 249
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								movi @t1, 2938661835
 								t1 *= t0
 								t1 >>= 32
@@ -4705,8 +4588,7 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 5
 								t0 := r0
-								t0 += 3
-								t0:32 := t0:32
+								t0:32 += 3
 								t0 = zext8(t0)
 								r_s0 := t0
 								// @loc gif.hydro:1026
@@ -4733,13 +4615,11 @@ contract _hydro_cb_42
 								mem8[r_s1 + t1] = t0
 								// @loc gif.hydro:1030
 								t0 := r_s2
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s2 := t0
 								// @loc gif.hydro:1031
 								t0 := r_s8
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s8 := t0
 								goto .L99
 								.L100:
@@ -4783,8 +4663,8 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 							frame locals(e0: u64), align 16
-								r_s5:32 := r_s5:32
-								r_s6:32 := r_s6:32
+								r_s5:32 := a0:32
+								r_s6:32 := a1:32
 								// @loc gif.hydro:1045
 								if r_s5 == 0 then
 									goto .L103
@@ -4843,12 +4723,9 @@ contract _hydro_cb_42
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), align 16
-								r_s0 := a0
-								r_s0:32 := r_s0:32
-								r_s1 := a1
-								r_s1:32 := r_s1:32
-								r_s2 := a2
-								r_s2:32 := r_s2:32
+								r_s0:32 := a0:32
+								r_s1:32 := a1:32
+								r_s2:32 := a2:32
 								// @loc gif.hydro:1054
 								t0 := r_s2
 								mem64[stack + frame.l3] = t0
@@ -5195,14 +5072,12 @@ contract _hydro_cb_42
 								a1 = mem64[stack + frame.l20]
 								a2 := r_s4
 								invoke _load_px
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								r_s1 := t0
 								// @loc gif.hydro:1125
 								t0 := r_s1
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								mem64[stack + frame.l22] = t0
 								// @loc gif.hydro:1126
 								if t0 <u 128 then
@@ -5218,14 +5093,13 @@ contract _hydro_cb_42
 									// @loc gif.hydro:1129
 									t0 := r_s1
 									movi @t1, 16777215
-									t0 &= t1
+									t0:32 &= t1:32
 									r_s1 := t0
 									// @loc gif.hydro:1130
 									a0 := r_s0
 									a1 := r_s1
 									invoke _pal_find
-									t0 := r0
-									t0:32 := t0:32
+									t0:32 := r0:32
 									mem64[stack + frame.l24] = t0
 									// @loc gif.hydro:1131
 									movi @t1, 4294967295
@@ -5253,8 +5127,7 @@ contract _hydro_cb_42
 											t0 += t1
 											mem64[stack + frame.e0] = t0
 											t0 := r_s1
-											t0 &= 255
-											t0:32 := t0:32
+											t0:32 &= 255
 											t0 = zext8(t0)
 											t1 = mem64[stack + frame.e0]
 											mem8[t1] = t0
@@ -5266,8 +5139,7 @@ contract _hydro_cb_42
 											mem64[stack + frame.e0] = t0
 											t0 := r_s1
 											t0 >>= 8
-											t0 &= 255
-											t0:32 := t0:32
+											t0:32 &= 255
 											t0 = zext8(t0)
 											t1 = mem64[stack + frame.e0]
 											mem8[t1] = t0
@@ -5279,15 +5151,13 @@ contract _hydro_cb_42
 											mem64[stack + frame.e0] = t0
 											t0 := r_s1
 											t0 >>= 16
-											t0 &= 255
-											t0:32 := t0:32
+											t0:32 &= 255
 											t0 = zext8(t0)
 											t1 = mem64[stack + frame.e0]
 											mem8[t1] = t0
 											// @loc gif.hydro:1140
 											t0 := r_s3
-											t0 += 1
-											t0:32 := t0:32
+											t0:32 += 1
 											r_s3 := t0
 										end
 									end
@@ -5368,8 +5238,7 @@ contract _hydro_cb_42
 										mem8[r_s0 + t1] = t0
 										// @loc gif.hydro:1167
 										t0 := r_s3
-										t0 += 1
-										t0:32 := t0:32
+										t0:32 += 1
 										mem64[stack + frame.l27] = t0
 									else
 										// @loc gif.hydro:1169
@@ -5395,13 +5264,11 @@ contract _hydro_cb_42
 								end
 								// @loc gif.hydro:1178
 								t0 = mem64[stack + frame.l30]
-								t0 <<= 1
-								t0:32 := t0:32
+								t0:32 <<= 1
 								mem64[stack + frame.l30] = t0
 								// @loc gif.hydro:1179
 								t0 = mem64[stack + frame.l31]
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								mem64[stack + frame.l31] = t0
 								goto .L118
 								.L119:
@@ -5430,13 +5297,11 @@ contract _hydro_cb_42
 								a1 := r_s1
 								a2 := r_s4
 								invoke _load_px
-								t0 := r0
-								t0:32 := t0:32
+								t0:32 := r0:32
 								mem64[stack + frame.l34] = t0
 								// @loc gif.hydro:1189
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								mem64[stack + frame.l35] = t0
 								// @loc gif.hydro:1190
 								r_s3 = 0
@@ -5459,21 +5324,19 @@ contract _hydro_cb_42
 									// @loc gif.hydro:1194
 									a0 = mem64[stack + frame.l34]
 									invoke _nearest_palette_index
-									t0 := r0
-									t0:32 := t0:32
+									t0:32 := r0:32
 									r_s3 := t0
 								else
 									// @loc gif.hydro:1196
 									t0 = mem64[stack + frame.l34]
 									movi @t1, 16777215
-									t0 &= t1
+									t0:32 &= t1:32
 									mem64[stack + frame.l37] = t0
 									// @loc gif.hydro:1197
 									a0 := r_s0
 									a1 = mem64[stack + frame.l37]
 									invoke _pal_find
-									t0 := r0
-									t0:32 := t0:32
+									t0:32 := r0:32
 									mem64[stack + frame.l38] = t0
 									// @loc gif.hydro:1198
 									movi @t1, 4294967295
@@ -5571,36 +5434,31 @@ contract _hydro_cb_42
 								mem8[r_s2 + 5] = t0
 								// @loc gif.hydro:1227
 								t0 = mem64[stack + frame.l4]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + 6] = t0
 								t0 = mem64[stack + frame.l4]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + 7] = t0
 								.L128:
 								// @loc gif.hydro:1228
 								t0 = mem64[stack + frame.l5]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + 8] = t0
 								t0 = mem64[stack + frame.l5]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + 9] = t0
 								.L129:
 								// @loc gif.hydro:1229
 								t0 = mem64[stack + frame.l31]
-								t0 &= 7
-								t0:32 := t0:32
+								t0:32 &= 7
 								t1 = 240
-								t0 |= t1
+								t0:32 |= t1:32
 								t0 = zext8(t0)
 								mem8[r_s2 + 10] = t0
 								// @loc gif.hydro:1230
@@ -5677,8 +5535,7 @@ contract _hydro_cb_42
 								r_s1 := t0
 								// @loc gif.hydro:1247
 								t0 := r_s3
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								r_s3 := t0
 								goto .L130
 								.L131:
@@ -5777,8 +5634,7 @@ contract _hydro_cb_42
 								r_s1 := t0
 								// @loc gif.hydro:1277
 								t0 = mem64[stack + frame.l4]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + r_s1] = t0
 								t0 := r_s1
@@ -5788,8 +5644,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l4]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -5800,8 +5655,7 @@ contract _hydro_cb_42
 								r_s1 := t0
 								// @loc gif.hydro:1279
 								t0 = mem64[stack + frame.l5]
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s2 + r_s1] = t0
 								t0 := r_s1
@@ -5811,8 +5665,7 @@ contract _hydro_cb_42
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l5]
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -6087,6 +5940,6 @@ contract _hydro_cb_42
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=hydro path=gif.hydro ver=1.0.0 blake3=06bb95d53aab8f195e2a2e64363ab370b12c2051fc20c4963c9f0698972fe27d
-					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=c095bb0acf7e1b32618893a4907d5877f2a02eeddcbb2be51a1cafc5ef73d0fa
+					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=7905eff24b70ffbb14eb7a08bf3dcb8254f231996671ce6c7d0585e9437352d0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

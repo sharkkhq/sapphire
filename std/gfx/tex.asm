@@ -498,11 +498,11 @@ _f32_is_finite:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		r_s5:32 := r_s5:32
+		r_s5:32 := a0:32
 		// @loc tex.hydro:216
 		t0 := r_s5
 		movi @t1, 2139095040
-		t0 &= t1
+		t0:32 &= t1:32
 		movi @t1, 2139095040
 		if_arch aarch64
 			cmp @t0, @t1
@@ -526,11 +526,11 @@ _f32_is_finite_nonneg:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		r_s5:32 := r_s5:32
+		r_s5:32 := a0:32
 		// @loc tex.hydro:220
 		t0 := r_s5
 		movi @t1, 2139095040
-		t0 &= t1
+		t0:32 &= t1:32
 		movi @t1, 2139095040
 		if t0 == t1 then
 			// @loc tex.hydro:221
@@ -540,13 +540,13 @@ _f32_is_finite_nonneg:
 		// @loc tex.hydro:223
 		t0 := r_s5
 		movi @t1, 2147483648
-		t0 &= t1
+		t0:32 &= t1:32
 		if t0 == 0 then
 			goto .L4
 		end
 		t0 := r_s5
 		movi @t1, 2147483647
-		t0 &= t1
+		t0:32 &= t1:32
 		if t0 == 0 then
 			goto .L4
 		end
@@ -707,8 +707,7 @@ _compute_header_crc:
 			a1 := r_s0
 			a2 = 120
 			invoke crc32c.update
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s1 := t0
 			// @loc tex.hydro:256
 			t0 := r_s1
@@ -764,8 +763,7 @@ _check_format_and_dims:
 			r_s0 = zext8(r_s0)
 			r_s3 := a2
 			r_s3 = zext8(r_s3)
-			r_s4 := a3
-			r_s4:32 := r_s4:32
+			r_s4:32 := a3:32
 			// @loc tex.hydro:268
 			if r_s1 <u 1 then
 				goto .L14
@@ -997,7 +995,6 @@ mip_layout:
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0 + 4]
 			t1 := r_s0
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -1014,7 +1011,6 @@ mip_layout:
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0 + 8]
 			t1 := r_s0
-			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
 				shr @t0:32, cl
@@ -1039,7 +1035,6 @@ mip_layout:
 				addr_stack @t0, frame.l2
 				t0 = mem32[t0 + 12]
 				t1 := r_s0
-				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
 					shr @t0:32, cl
@@ -1207,16 +1202,14 @@ mip_layout:
 			addr_stack @t0, frame.l16
 			t0 += 12
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0:32 := t0:32
+			t0:32 := r_s0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:373
 			addr_stack @t0, frame.l16
 			t0 += 16
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:374
@@ -1393,7 +1386,7 @@ open_header:
 			addr_stack @t0, frame.l3
 			t0 = mem32[t0 + 8]
 			movi @t1, 4294967264
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc tex.hydro:413
 				movi @t0, 18446744073709551615
@@ -1446,8 +1439,7 @@ open_header:
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke _compute_header_crc
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s0 := t0
 			// @loc tex.hydro:423
 			addr_stack @t0, frame.l3
@@ -1582,7 +1574,7 @@ open_header:
 			t0 = mem32[t0]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L52
@@ -1598,7 +1590,7 @@ open_header:
 			t0 = mem32[t0 + 4]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L53
@@ -1614,7 +1606,7 @@ open_header:
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L54
@@ -1630,7 +1622,7 @@ open_header:
 			t0 = mem32[t0 + 12]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L55
@@ -1645,7 +1637,7 @@ open_header:
 			t0 = mem32[t0 + 80]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 == t1 then
 				t0 = 0
@@ -1653,13 +1645,13 @@ open_header:
 			end
 			t0 = mem64[stack + frame.e0]
 			movi @t1, 2147483648
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 == 0 then
 				goto .L58
 			end
 			t0 = mem64[stack + frame.e0]
 			movi @t1, 2147483647
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 == 0 then
 				goto .L58
 			end
@@ -2367,8 +2359,7 @@ validate:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke crc32c.hash
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l15] = t0
 			// @loc tex.hydro:630
 			addr_stack @t0, frame.l13
@@ -2558,8 +2549,7 @@ decode_mip:
 			t0 = mem32[t0 + 8]
 			a1 := t0
 			invoke crc32c.hash
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s2 := t0
 			// @loc tex.hydro:674
 			addr_stack @t0, frame.l6
@@ -2814,7 +2804,7 @@ encode:
 			addr_stack @t0, frame.l3
 			t0 = mem32[t0 + 12]
 			movi @t1, 4294967264
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc tex.hydro:729
 				movi @t0, 18446744073709551615
@@ -2941,7 +2931,7 @@ encode:
 			t0 = mem32[t0]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L102
@@ -2957,7 +2947,7 @@ encode:
 			t0 = mem32[t0 + 4]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L103
@@ -2973,7 +2963,7 @@ encode:
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L104
@@ -2989,7 +2979,7 @@ encode:
 			t0 = mem32[t0 + 12]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 ~= t1 then
 				goto .L105
@@ -3004,7 +2994,7 @@ encode:
 			t0 = mem32[t0 + 44]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if t0 == t1 then
 				t0 = 0
@@ -3012,13 +3002,13 @@ encode:
 			end
 			t0 = mem64[stack + frame.e0]
 			movi @t1, 2147483648
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 == 0 then
 				goto .L108
 			end
 			t0 = mem64[stack + frame.e0]
 			movi @t1, 2147483647
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 == 0 then
 				goto .L108
 			end
@@ -3628,8 +3618,7 @@ encode:
 			addr_stack @t0, frame.l30
 			t0 += 8
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:897
@@ -3684,8 +3673,7 @@ encode:
 			a0 := t0
 			a1 := r_s1
 			invoke crc32c.hash
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:905
@@ -3779,8 +3767,7 @@ encode:
 			addr_stack @t0, frame.l13
 			a0 := t0
 			invoke _compute_header_crc
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:924

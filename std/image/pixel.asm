@@ -845,25 +845,22 @@ contract _hydro_cb_42
 									r_s0 := t0
 									// @loc img_pixel.hydro:89
 									t0 := r_s2
-									t0 <<= 8
-									t0:32 := t0:32
+									t0:32 <<= 8
 									t1 := t0
 									t0 := r_s1
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s3
-									t0 <<= 16
-									t0:32 := t0:32
+									t0:32 <<= 16
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s0
-									t0 <<= 24
-									t0:32 := t0:32
+									t0:32 <<= 24
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									r0 := t0
 									.L8:
 								end
@@ -882,12 +879,10 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1
 								frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 									r_s0 := a0
-									r_s1 := a1
-									r_s1:32 := r_s1:32
+									r_s1:32 := a1:32
 									// @loc img_pixel.hydro:93
 									t0 := r_s1
-									t0 &= 255
-									t0:32 := t0:32
+									t0:32 &= 255
 									t0 = zext8(t0)
 									mem8[r_s0] = t0
 									// @loc img_pixel.hydro:94
@@ -896,8 +891,7 @@ contract _hydro_cb_42
 									mem64[stack + frame.e0] = t0
 									t0 := r_s1
 									t0 >>= 8
-									t0 &= 255
-									t0:32 := t0:32
+									t0:32 &= 255
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -907,8 +901,7 @@ contract _hydro_cb_42
 									mem64[stack + frame.e0] = t0
 									t0 := r_s1
 									t0 >>= 16
-									t0 &= 255
-									t0:32 := t0:32
+									t0:32 &= 255
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -918,8 +911,7 @@ contract _hydro_cb_42
 									mem64[stack + frame.e0] = t0
 									t0 := r_s1
 									t0 >>= 24
-									t0 &= 255
-									t0:32 := t0:32
+									t0:32 &= 255
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -940,7 +932,7 @@ contract _hydro_cb_42
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 								frame locals(l1: u64), align 16
-									r_s5:32 := r_s5:32
+									r_s5:32 := a0:32
 									// @loc img_pixel.hydro:100
 									t0 := r_s5
 									mem64[stack + frame.l1] = t0
@@ -1011,25 +1003,22 @@ contract _hydro_cb_42
 								frame locals(e0: u64), align 16
 									r_s5 = zext16(r_s5)
 									// @loc img_pixel.hydro:113
-									t0 := r_s5
+									t0:32 := r_s5:32
 									r_s8 := t0
 									// @loc img_pixel.hydro:114
 									t0 := r_s8
 									t1 = 32768
-									t0 &= t1
-									t0 <<= 16
-									t0:32 := t0:32
+									t0:32 &= t1:32
+									t0:32 <<= 16
 									r_s6 := t0
 									// @loc img_pixel.hydro:115
 									t0 := r_s8
 									t0 >>= 10
-									t0 &= 31
-									t0:32 := t0:32
+									t0:32 &= 31
 									r_s7 := t0
 									// @loc img_pixel.hydro:116
 									t0 := r_s8
-									t0 &= 1023
-									t0:32 := t0:32
+									t0:32 &= 1023
 									r_s8 := t0
 									// @loc img_pixel.hydro:117
 									if r_s7 == 0 then
@@ -1045,41 +1034,36 @@ contract _hydro_cb_42
 										.L13:
 										t0 := r_s8
 										t1 = 1024
-										t0 &= t1
+										t0:32 &= t1:32
 										if t0 ~= 0 then
 											goto .L14
 										end
 										// @loc img_pixel.hydro:123
 										t0 := r_s8
-										t0 <<= 1
-										t0:32 := t0:32
+										t0:32 <<= 1
 										r_s8 := t0
 										// @loc img_pixel.hydro:124
 										t0 := r_s7
-										t0 -= 1
-										t0:32 := t0:32
+										t0:32 -= 1
 										r_s7 := t0
 										goto .L13
 										.L14:
 										// @loc img_pixel.hydro:126
 										t0 := r_s8
-										t0 &= 1023
-										t0:32 := t0:32
+										t0:32 &= 1023
 										r_s8 := t0
 										// @loc img_pixel.hydro:127
 										t0 := r_s7
-										t0 <<= 23
-										t0:32 := t0:32
+										t0:32 <<= 23
 										t1 := t0
 										t0 := r_s6
-										t0 |= t1
+										t0:32 |= t1:32
 										mem64[stack + frame.e0] = t0
 										t0 := r_s8
-										t0 <<= 13
-										t0:32 := t0:32
+										t0:32 <<= 13
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
-										t0 |= t1
+										t0:32 |= t1:32
 										r0 := t0
 										goto .L12
 									end
@@ -1090,40 +1074,36 @@ contract _hydro_cb_42
 											// @loc img_pixel.hydro:131
 											t0 := r_s6
 											movi @t1, 2139095040
-											t0 |= t1
+											t0:32 |= t1:32
 											r0 := t0
 											goto .L12
 										end
 										// @loc img_pixel.hydro:133
 										t0 := r_s6
 										movi @t1, 2143289344
-										t0 |= t1
+										t0:32 |= t1:32
 										mem64[stack + frame.e0] = t0
 										t0 := r_s8
-										t0 <<= 13
-										t0:32 := t0:32
+										t0:32 <<= 13
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
-										t0 |= t1
+										t0:32 |= t1:32
 										r0 := t0
 										goto .L12
 									end
 									// @loc img_pixel.hydro:135
 									t0 := r_s7
-									t0 += 112
-									t0:32 := t0:32
-									t0 <<= 23
-									t0:32 := t0:32
+									t0:32 += 112
+									t0:32 <<= 23
 									t1 := t0
 									t0 := r_s6
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.e0] = t0
 									t0 := r_s8
-									t0 <<= 13
-									t0:32 := t0:32
+									t0:32 <<= 13
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 |= t1
+									t0:32 |= t1:32
 									r0 := t0
 									.L12:
 								end
@@ -1149,18 +1129,17 @@ contract _hydro_cb_42
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 								frame locals(e0: u64), align 16
-									r_s8 := a0
-									r_s8:32 := r_s8:32
+									r_s8:32 := a0:32
 									// @loc img_pixel.hydro:140
 									t0 := r_s8
 									t0 >>= 16
 									t1 = 32768
-									t0 &= t1
+									t0:32 &= t1:32
 									r_s5 := t0
 									// @loc img_pixel.hydro:141
 									t0 := r_s8
 									movi @t1, 2147483647
-									t0 &= t1
+									t0:32 &= t1:32
 									r_s8 := t0
 									// @loc img_pixel.hydro:142
 									t0 := r_s8
@@ -1169,7 +1148,7 @@ contract _hydro_cb_42
 									// @loc img_pixel.hydro:143
 									t0 := r_s8
 									movi @t1, 8388607
-									t0 &= t1
+									t0:32 &= t1:32
 									r_s8 := t0
 									// @loc img_pixel.hydro:144
 									if r_s7 == 255 then
@@ -1178,7 +1157,7 @@ contract _hydro_cb_42
 											// @loc img_pixel.hydro:146
 											t0 := r_s5
 											t1 = 31744
-											t0 |= t1
+											t0:32 |= t1:32
 											t0 = zext16(t0)
 											r0 := t0
 											goto .L15
@@ -1186,13 +1165,13 @@ contract _hydro_cb_42
 										// @loc img_pixel.hydro:148
 										t0 := r_s5
 										t1 = 32256
-										t0 |= t1
+										t0:32 |= t1:32
 										mem64[stack + frame.e0] = t0
 										t0 := r_s8
 										t0 >>= 13
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
-										t0 |= t1
+										t0:32 |= t1:32
 										t0 = zext16(t0)
 										r0 := t0
 										goto .L15
@@ -1202,7 +1181,7 @@ contract _hydro_cb_42
 										// @loc img_pixel.hydro:151
 										t0 := r_s5
 										t1 = 31744
-										t0 |= t1
+										t0:32 |= t1:32
 										t0 = zext16(t0)
 										r0 := t0
 										goto .L15
@@ -1212,29 +1191,23 @@ contract _hydro_cb_42
 										// @loc img_pixel.hydro:154
 										t0 := r_s8
 										t0 >>= 13
-										t0 &= 1
-										t0:32 := t0:32
+										t0:32 &= 1
 										r_s6 := t0
 										// @loc img_pixel.hydro:155
 										t0 := r_s8
-										t0 += 4095
-										t0:32 := t0:32
-										t0 += r_s6
-										t0:32 := t0:32
+										t0:32 += 4095
+										t0:32 += r_s6:32
 										t0 >>= 13
 										r_s8 := t0
 										// @loc img_pixel.hydro:156
 										t0 := r_s7
-										t0 -= 112
-										t0:32 := t0:32
-										t0 <<= 10
-										t0:32 := t0:32
-										t0 += r_s8
-										t0:32 := t0:32
+										t0:32 -= 112
+										t0:32 <<= 10
+										t0:32 += r_s8:32
 										r_s6 := t0
 										// @loc img_pixel.hydro:157
 										t0 := r_s5
-										t0 |= r_s6
+										t0:32 |= r_s6:32
 										t0 = zext16(t0)
 										r0 := t0
 										goto .L15
@@ -1244,12 +1217,11 @@ contract _hydro_cb_42
 										// @loc img_pixel.hydro:160
 										t0 := r_s8
 										movi @t1, 8388608
-										t0 |= t1
+										t0:32 |= t1:32
 										r_s8 := t0
 										// @loc img_pixel.hydro:161
 										t0 = 113
-										t0 -= r_s7
-										t0:32 := t0:32
+										t0:32 -= r_s7:32
 										r_s7 := t0
 										// @loc img_pixel.hydro:162
 										.L16:
@@ -1258,38 +1230,33 @@ contract _hydro_cb_42
 										end
 										// @loc img_pixel.hydro:163
 										t0 := r_s8
-										t0 &= 1
-										t0:32 := t0:32
+										t0:32 &= 1
 										r_s6 := t0
 										// @loc img_pixel.hydro:164
 										t0 := r_s8
 										t0 >>= 1
-										t0 |= r_s6
+										t0:32 |= r_s6:32
 										r_s8 := t0
 										// @loc img_pixel.hydro:165
 										t0 := r_s7
-										t0 -= 1
-										t0:32 := t0:32
+										t0:32 -= 1
 										r_s7 := t0
 										goto .L16
 										.L17:
 										// @loc img_pixel.hydro:167
 										t0 := r_s8
 										t0 >>= 13
-										t0 &= 1
-										t0:32 := t0:32
+										t0:32 &= 1
 										r_s7 := t0
 										// @loc img_pixel.hydro:168
 										t0 := r_s8
-										t0 += 4095
-										t0:32 := t0:32
-										t0 += r_s7
-										t0:32 := t0:32
+										t0:32 += 4095
+										t0:32 += r_s7:32
 										t0 >>= 13
 										r_s8 := t0
 										// @loc img_pixel.hydro:169
 										t0 := r_s5
-										t0 |= r_s8
+										t0:32 |= r_s8:32
 										t0 = zext16(t0)
 										r0 := t0
 										goto .L15
@@ -1623,13 +1590,11 @@ contract _hydro_cb_42
 								let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 								r_s5 = zext16(r_s5)
 								// @loc img_pixel.hydro:204
-								t0 := r_s5
+								t0:32 := r_s5:32
 								t1 = 255
-								t0 *= t1
-								t0:32 := t0:32
+								t0:32 *= t1:32
 								t1 = 32895
-								t0 += t1
-								t0:32 := t0:32
+								t0:32 += t1:32
 								r_s8 := t0
 								// @loc img_pixel.hydro:205
 								t0 := r_s8
@@ -1775,7 +1740,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s5 @ abi.arg0
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc img_pixel.hydro:219
 								t0 = 5
 								t0:32 := t0:32
@@ -1905,7 +1870,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s5 @ abi.arg0
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc img_pixel.hydro:247
 								t0 = 1
 								t0:32 := t0:32
@@ -1949,7 +1914,7 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s5 @ abi.arg0
-								r_s5:32 := r_s5:32
+								r_s5:32 := a0:32
 								// @loc img_pixel.hydro:251
 								t0 = 1
 								t0:32 := t0:32
@@ -1999,8 +1964,7 @@ contract _hydro_cb_42
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s8 @ abi.arg3
 								frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-									r_s8 := a0
-									r_s8:32 := r_s8:32
+									r_s8:32 := a0:32
 									r_s0 := a1
 									r_s1 := a2
 									// @loc img_pixel.hydro:256
@@ -2083,8 +2047,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64), align 16
 									r_s0 := a0
-									r_s4 := a1
-									r_s4:32 := r_s4:32
+									r_s4:32 := a1:32
 									mem64[stack + frame.l2] = a2
 									// @loc img_pixel.hydro:271
 									r_s1 = 0
@@ -2252,8 +2215,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l6: u64), align 16
 									r_s0 := a0
-									r_s1 := a1
-									r_s1:32 := r_s1:32
+									r_s1:32 := a1:32
 									mem64[stack + frame.l2] = a2
 									// @loc img_pixel.hydro:319
 									t0 := a2
@@ -2448,8 +2410,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64, l6: u64, l7: u64), align 16
 									r_s0 := a0
-									r_s4 := a1
-									r_s4:32 := r_s4:32
+									r_s4:32 := a1:32
 									mem64[stack + frame.l2] = a2
 									// @loc img_pixel.hydro:360
 									r_s1 = 0
@@ -2756,8 +2717,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l7: u64), align 16
 									r_s0 := a0
-									r_s1 := a1
-									r_s1:32 := r_s1:32
+									r_s1:32 := a1:32
 									r_s2 := a2
 									// @loc img_pixel.hydro:404
 									t0 = mem16[r_s2]
@@ -2796,13 +2756,11 @@ contract _hydro_cb_42
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 := r_s3
+									t0:32 := r_s3:32
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									t1 = 32895
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									mem64[stack + frame.e1] = t0
 									t0 >>= 16
 									t0 = zext8(t0)
@@ -2816,13 +2774,11 @@ contract _hydro_cb_42
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 := r_s4
+									t0:32 := r_s4:32
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									t1 = 32895
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									mem64[stack + frame.e1] = t0
 									t0 >>= 16
 									t0 = zext8(t0)
@@ -2838,11 +2794,9 @@ contract _hydro_cb_42
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l5]
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									t1 = 32895
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									mem64[stack + frame.e1] = t0
 									t0 >>= 16
 									t0 = zext8(t0)
@@ -2856,13 +2810,11 @@ contract _hydro_cb_42
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 := r_s2
+									t0:32 := r_s2:32
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									t1 = 32895
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									mem64[stack + frame.e1] = t0
 									t0 >>= 16
 									t0 = zext8(t0)
@@ -3080,8 +3032,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
 									r_s0 := a0
-									r_s1 := a1
-									r_s1:32 := r_s1:32
+									r_s1:32 := a1:32
 									r_s2 := a2
 									// @loc img_pixel.hydro:441
 									t0 = 0
@@ -3490,8 +3441,7 @@ contract _hydro_cb_42
 										.L85:
 										a0 := t0
 										invoke _f16_to_f32_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_from_bits
 										t0 := r0
@@ -3517,8 +3467,7 @@ contract _hydro_cb_42
 										.L86:
 										a0 := t0
 										invoke _f16_to_f32_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_from_bits
 										t0 := r0
@@ -3544,8 +3493,7 @@ contract _hydro_cb_42
 										.L87:
 										a0 := t0
 										invoke _f16_to_f32_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_from_bits
 										t0 := r0
@@ -3581,8 +3529,7 @@ contract _hydro_cb_42
 										.L88:
 										a0 := t0
 										invoke _f16_to_f32_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_from_bits
 										t0 := r0
@@ -3620,8 +3567,7 @@ contract _hydro_cb_42
 											.L89:
 											a0 := t0
 											invoke _f16_to_f32_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_from_bits
 											t0 := r0
@@ -3647,8 +3593,7 @@ contract _hydro_cb_42
 											.L90:
 											a0 := t0
 											invoke _f16_to_f32_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_from_bits
 											t0 := r0
@@ -3674,8 +3619,7 @@ contract _hydro_cb_42
 											.L91:
 											a0 := t0
 											invoke _f16_to_f32_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_from_bits
 											t0 := r0
@@ -3713,25 +3657,22 @@ contract _hydro_cb_42
 												t0 = mem64[stack + frame.e0]
 												mem64[stack + frame.e4] = t0
 												t0 = mem64[stack + frame.e1]
-												t0 <<= 8
-												t0:32 := t0:32
+												t0:32 <<= 8
 												t1 := t0
 												t0 = mem64[stack + frame.e4]
-												t0 |= t1
+												t0:32 |= t1:32
 												mem64[stack + frame.e4] = t0
 												t0 = mem64[stack + frame.e2]
-												t0 <<= 16
-												t0:32 := t0:32
+												t0:32 <<= 16
 												t1 := t0
 												t0 = mem64[stack + frame.e4]
-												t0 |= t1
+												t0:32 |= t1:32
 												mem64[stack + frame.e4] = t0
 												t0 = mem64[stack + frame.e3]
-												t0 <<= 24
-												t0:32 := t0:32
+												t0:32 <<= 24
 												t1 := t0
 												t0 = mem64[stack + frame.e4]
-												t0 |= t1
+												t0:32 |= t1:32
 												.L92:
 												a0 := t0
 												invoke _f32_from_bits
@@ -3742,8 +3683,7 @@ contract _hydro_cb_42
 												t0 += 4
 												a0 := t0
 												invoke _rd_u32_le
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a0 := t0
 												invoke _f32_from_bits
 												t0 := r0
@@ -3753,8 +3693,7 @@ contract _hydro_cb_42
 												t0 += 8
 												a0 := t0
 												invoke _rd_u32_le
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a0 := t0
 												invoke _f32_from_bits
 												t0 := r0
@@ -3774,8 +3713,7 @@ contract _hydro_cb_42
 												t0 += 12
 												a0 := t0
 												invoke _rd_u32_le
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a0 := t0
 												invoke _f32_from_bits
 												t0 := r0
@@ -3798,8 +3736,7 @@ contract _hydro_cb_42
 													// @loc img_pixel.hydro:482
 													a0 := r_s0
 													invoke _rd_u32_le
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a0 := t0
 													invoke _f32_from_bits
 													t0 := r0
@@ -3809,8 +3746,7 @@ contract _hydro_cb_42
 													t0 += 4
 													a0 := t0
 													invoke _rd_u32_le
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a0 := t0
 													invoke _f32_from_bits
 													t0 := r0
@@ -3820,8 +3756,7 @@ contract _hydro_cb_42
 													t0 += 8
 													a0 := t0
 													invoke _rd_u32_le
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a0 := t0
 													invoke _f32_from_bits
 													t0 := r0
@@ -3840,8 +3775,7 @@ contract _hydro_cb_42
 													// @loc img_pixel.hydro:487
 													a0 := r_s0
 													invoke _rd_u32_le
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a0 := t0
 													invoke _f32_from_bits
 													t0 := r0
@@ -3913,8 +3847,7 @@ contract _hydro_cb_42
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 									r_s0 := a0
-									r_s1 := a1
-									r_s1:32 := r_s1:32
+									r_s1:32 := a1:32
 									r_s2 := a2
 									// @loc img_pixel.hydro:502
 									t0 = mem32[r_s2]
@@ -4470,8 +4403,7 @@ contract _hydro_cb_42
 										// @loc img_pixel.hydro:523
 										a0 := r_s3
 										invoke _f32_to_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_to_f16_bits
 										t0 := r0
@@ -4498,8 +4430,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 := r_s4
 										invoke _f32_to_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_to_f16_bits
 										t0 := r0
@@ -4530,8 +4461,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 = mem64[stack + frame.l5]
 										invoke _f32_to_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_to_f16_bits
 										t0 := r0
@@ -4545,8 +4475,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 = mem64[stack + frame.l6]
 										invoke _f32_to_bits
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a0 := t0
 										invoke _f32_to_f16_bits
 										t0 := r0
@@ -4564,8 +4493,7 @@ contract _hydro_cb_42
 											mem64[stack + frame.e0] = t0
 											a0 := r_s3
 											invoke _f32_to_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_to_f16_bits
 											t0 := r0
@@ -4579,8 +4507,7 @@ contract _hydro_cb_42
 											mem64[stack + frame.e0] = t0
 											a0 := r_s4
 											invoke _f32_to_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_to_f16_bits
 											t0 := r0
@@ -4594,8 +4521,7 @@ contract _hydro_cb_42
 											mem64[stack + frame.e0] = t0
 											a0 = mem64[stack + frame.l5]
 											invoke _f32_to_bits
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 := r0:32
 											a0 := t0
 											invoke _f32_to_f16_bits
 											t0 := r0
@@ -4613,8 +4539,7 @@ contract _hydro_cb_42
 												mem64[stack + frame.e0] = t0
 												a0 := r_s3
 												invoke _f32_to_bits
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a1 := t0
 												a0 = mem64[stack + frame.e0]
 												invoke _wr_u32_le
@@ -4624,8 +4549,7 @@ contract _hydro_cb_42
 												mem64[stack + frame.e0] = t0
 												a0 := r_s4
 												invoke _f32_to_bits
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a1 := t0
 												a0 = mem64[stack + frame.e0]
 												invoke _wr_u32_le
@@ -4635,8 +4559,7 @@ contract _hydro_cb_42
 												mem64[stack + frame.e0] = t0
 												a0 = mem64[stack + frame.l5]
 												invoke _f32_to_bits
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a1 := t0
 												a0 = mem64[stack + frame.e0]
 												invoke _wr_u32_le
@@ -4646,8 +4569,7 @@ contract _hydro_cb_42
 												mem64[stack + frame.e0] = t0
 												a0 = mem64[stack + frame.l6]
 												invoke _f32_to_bits
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 := r0:32
 												a1 := t0
 												a0 = mem64[stack + frame.e0]
 												invoke _wr_u32_le
@@ -4661,8 +4583,7 @@ contract _hydro_cb_42
 													mem64[stack + frame.e0] = t0
 													a0 := r_s3
 													invoke _f32_to_bits
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a1 := t0
 													a0 = mem64[stack + frame.e0]
 													invoke _wr_u32_le
@@ -4672,8 +4593,7 @@ contract _hydro_cb_42
 													mem64[stack + frame.e0] = t0
 													a0 := r_s4
 													invoke _f32_to_bits
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a1 := t0
 													a0 = mem64[stack + frame.e0]
 													invoke _wr_u32_le
@@ -4683,8 +4603,7 @@ contract _hydro_cb_42
 													mem64[stack + frame.e0] = t0
 													a0 = mem64[stack + frame.l5]
 													invoke _f32_to_bits
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a1 := t0
 													a0 = mem64[stack + frame.e0]
 													invoke _wr_u32_le
@@ -4772,8 +4691,7 @@ contract _hydro_cb_42
 													mem64[stack + frame.e0] = t0
 													a0 = mem64[stack + frame.l9]
 													invoke _f32_to_bits
-													t0 := r0
-													t0:32 := t0:32
+													t0:32 := r0:32
 													a1 := t0
 													a0 = mem64[stack + frame.e0]
 													invoke _wr_u32_le
@@ -4868,15 +4786,13 @@ contract _hydro_cb_42
 									t0 = mem32[r_s0 + 40]
 									a0 := t0
 									invoke _fmt_bpp
-									t0 := r0
-									t0:32 := t0:32
+									t0:32 := r0:32
 									r_s1 := t0
 									// @loc img_pixel.hydro:565
 									t0 = mem32[r_s0 + 44]
 									a0 := t0
 									invoke _fmt_bpp
-									t0 := r0
-									t0:32 := t0:32
+									t0:32 := r0:32
 									r_s3 := t0
 									// @loc img_pixel.hydro:566
 									if r_s1 == 0 then
@@ -5186,15 +5102,13 @@ contract _hydro_cb_42
 									invoke _pack_u8
 									// @loc img_pixel.hydro:630
 									t0 := r_s1
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s1 := t0
 									goto .L125
 									.L126:
 									// @loc img_pixel.hydro:632
 									t0 := r_s4
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s4 := t0
 									goto .L123
 									.L124:
@@ -5318,15 +5232,13 @@ contract _hydro_cb_42
 									invoke _pack_u16
 									// @loc img_pixel.hydro:647
 									t0 := r_s1
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s1 := t0
 									goto .L130
 									.L131:
 									// @loc img_pixel.hydro:649
 									t0 := r_s4
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s4 := t0
 									goto .L128
 									.L129:
@@ -5417,15 +5329,13 @@ contract _hydro_cb_42
 									invoke _pack_f32
 									// @loc img_pixel.hydro:663
 									t0 := r_s1
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s1 := t0
 									goto .L134
 									.L135:
 									// @loc img_pixel.hydro:665
 									t0 := r_s4
-									t0 += 1
-									t0:32 := t0:32
+									t0:32 += 1
 									r_s4 := t0
 									goto .L132
 									.L133:
@@ -6166,24 +6076,20 @@ contract _hydro_cb_42
 									end
 									// @loc img_pixel.hydro:842
 									t0 = 255
-									t0 -= r_s1
-									t0:32 := t0:32
+									t0:32 -= r_s1:32
 									r_s3 := t0
 									// @loc img_pixel.hydro:843
 									t0 := r_s2
-									t0 *= r_s3
-									t0:32 := t0:32
+									t0:32 *= r_s3:32
 									r_s2 := t0
 									// @loc img_pixel.hydro:844
 									t0 := r_s1
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									r_s3 := t0
 									// @loc img_pixel.hydro:845
 									t0 := r_s3
-									t0 += r_s2
-									t0:32 := t0:32
+									t0:32 += r_s2:32
 									r_s1 := t0
 									// @loc img_pixel.hydro:846
 									t0 := r_s1
@@ -6191,19 +6097,15 @@ contract _hydro_cb_42
 									mem64[stack + frame.l14] = t0
 									// @loc img_pixel.hydro:848
 									t0 := r_s4
-									t0 *= r_s3
-									t0:32 := t0:32
+									t0:32 *= r_s3:32
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l6]
-									t0 *= r_s2
-									t0:32 := t0:32
+									t0:32 *= r_s2:32
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 = mem64[stack + frame.l14]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 := r_s1
 									if t1 == 0 then
 										t0 = 0
@@ -6221,19 +6123,15 @@ contract _hydro_cb_42
 									r_s4 := t0
 									// @loc img_pixel.hydro:849
 									t0 = mem64[stack + frame.l3]
-									t0 *= r_s3
-									t0:32 := t0:32
+									t0:32 *= r_s3:32
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l7]
-									t0 *= r_s2
-									t0:32 := t0:32
+									t0:32 *= r_s2:32
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 = mem64[stack + frame.l14]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 := r_s1
 									if t1 == 0 then
 										t0 = 0
@@ -6251,19 +6149,15 @@ contract _hydro_cb_42
 									mem64[stack + frame.l16] = t0
 									// @loc img_pixel.hydro:850
 									t0 = mem64[stack + frame.l4]
-									t0 *= r_s3
-									t0:32 := t0:32
+									t0:32 *= r_s3:32
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l8]
-									t0 *= r_s2
-									t0:32 := t0:32
+									t0:32 *= r_s2:32
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 = mem64[stack + frame.l14]
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									t1 := r_s1
 									if t1 == 0 then
 										t0 = 0
@@ -6281,8 +6175,7 @@ contract _hydro_cb_42
 									r_s2 := t0
 									// @loc img_pixel.hydro:851
 									t0 := r_s1
-									t0 += 127
-									t0:32 := t0:32
+									t0:32 += 127
 									movi @t1, 16843010
 									t1 *= t0
 									t1 >>= 32
@@ -6768,8 +6661,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 := r_s4
 										invoke _rd_u32_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a1 := t0
 										a0 = mem64[stack + frame.e0]
 										invoke _wr_u32_le
@@ -6849,8 +6741,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 := r_s3
 										invoke _rd_u32_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a1 := t0
 										a0 = mem64[stack + frame.e0]
 										invoke _wr_u32_le
@@ -7192,8 +7083,7 @@ contract _hydro_cb_42
 										mem64[stack + frame.e0] = t0
 										a0 = mem64[stack + frame.l19]
 										invoke _rd_u32_le
-										t0 := r0
-										t0:32 := t0:32
+										t0:32 := r0:32
 										a1 := t0
 										a0 = mem64[stack + frame.e0]
 										invoke _wr_u32_le

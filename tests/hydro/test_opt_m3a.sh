@@ -313,14 +313,14 @@ print("  PASS: (1 as u64) << (bits as u64) and 100 - (a + b) emit zero frame.e s
 
 # 4c. Subword cast/wrap normalization rules
 b_i2u = get_fn("cast_i32_to_u32")
-assert "t0:32 := t0:32" in b_i2u, f"FAIL: i32->u32 must keep zero-ext normalization:\n{b_i2u}"
+assert "t0:32 :=" in b_i2u, f"FAIL: i32->u32 must keep 32-bit zero-ext normalization:\n{b_i2u}"
 b_u2i = get_fn("cast_u32_to_i32")
 assert "sext32" in b_u2i, f"FAIL: u32->i32 must keep sext32 normalization:\n{b_u2i}"
 for fn in ("widen_u8_to_u32", "widen_u16_to_u32", "widen_i8_to_i32", "widen_u8_to_i32"):
     body = get_fn(fn)
     assert "t0:32 := t0:32" not in body, f"FAIL: {fn} still emits redundant t0:32 normalization:\n{body}"
 b_wrap = get_fn("wrap_add32")
-assert "t0:32 := t0:32" in b_wrap, f"FAIL: u32 wrap add must keep t0:32 normalization:\n{b_wrap}"
+assert "t0:32 += 1" in b_wrap or "t0:32 := t0:32" in b_wrap, f"FAIL: u32 wrap add must zero-extend to 32 bits:\n{b_wrap}"
 b_shl = get_fn("shl_u32_v")
 assert "lslv @t0:32" in b_shl and "shl @t0:32" in b_shl, f"FAIL: shl_u32_v missing 32-bit shift:\n{b_shl}"
 assert "t0:32 := t0:32" not in b_shl, f"FAIL: shl_u32_v has redundant trailing t0:32 normalize:\n{b_shl}"
@@ -344,7 +344,7 @@ for lineno, raw in enumerate(asm.splitlines(), 1):
     if s == "t0:32 := t0:32":
         assert not qual_prev, f"FAIL: redundant t0:32 at line {lineno} after qualifying predecessor"
         qual_prev = True
-    elif s in ("t0 = zext8(t0)", "t0 = zext16(t0)"):
+    elif s.startswith("t0:32 ") or s in ("t0 = zext8(t0)", "t0 = zext16(t0)"):
         qual_prev = True
     elif (s.startswith("t0 = mem8[") or s.startswith("t0 = mem16[") or s.startswith("t0 = mem32[")) and s.endswith("]"):
         qual_prev = True

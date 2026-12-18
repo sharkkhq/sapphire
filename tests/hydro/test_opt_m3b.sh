@@ -422,7 +422,7 @@ if grep -qE 'r_s5 := a0|r_s6 := a1|r_s7 := a2|r_s8 := a3' "$TMP/subword_quad.asm
 fi
 grep -q 'r_s5 = zext8(r_s5)' "$TMP/subword_quad.asm"
 grep -q 'r_s6 = sext16(r_s6)' "$TMP/subword_quad.asm"
-grep -q 'r_s7:32 := r_s7:32' "$TMP/subword_quad.asm"
+grep -qE 'r_s7:32 := (a2|r_s7):32' "$TMP/subword_quad.asm"
 grep -q 'r_s8 = sext32(r_s8)' "$TMP/subword_quad.asm"
 extract_fn subword_locals "$TMP/subword_locals.asm"
 if grep -q 'mem64\[stack + frame\.l' "$TMP/subword_locals.asm"; then

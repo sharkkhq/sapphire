@@ -699,10 +699,8 @@ sift_down_packs:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l10: u64, l14: u64, l7: u8[32], l8: u8[32], l13: u8[32]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
-			r_s0 := a2
-			r_s0:32 := r_s0:32
-			t0 := a3
-			t0:32 := t0:32
+			r_s0:32 := a2:32
+			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
 			// @loc sidx.hydro:217
 			r_s2 := r_s0
@@ -710,10 +708,8 @@ sift_down_packs:
 			.L10:
 			// @loc sidx.hydro:219
 			t0 := r_s2
-			t0 <<= 1
-			t0:32 := t0:32
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 <<= 1
+			t0:32 += 1
 			r_s3 := t0
 			// @loc sidx.hydro:220
 			t0 = mem64[stack + frame.l3]
@@ -781,8 +777,7 @@ sift_down_packs:
 			end
 			// @loc sidx.hydro:234
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			// @loc sidx.hydro:235
 			t0 = mem64[stack + frame.l3]
@@ -870,10 +865,8 @@ sift_down_entries:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l10: u64, l14: u64, l16: u64, l7: u8[24], l8: u8[24], l13: u8[24], l17: u8[24], l18: u8[24]), align 16
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
-			r_s0 := a2
-			r_s0:32 := r_s0:32
-			t0 := a3
-			t0:32 := t0:32
+			r_s0:32 := a2:32
+			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
 			// @loc sidx.hydro:254
 			r_s3 := r_s0
@@ -881,10 +874,8 @@ sift_down_entries:
 			.L13:
 			// @loc sidx.hydro:256
 			t0 := r_s3
-			t0 <<= 1
-			t0:32 := t0:32
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 <<= 1
+			t0:32 += 1
 			r_s4 := t0
 			// @loc sidx.hydro:257
 			t0 = mem64[stack + frame.l3]
@@ -955,8 +946,7 @@ sift_down_entries:
 			end
 			// @loc sidx.hydro:271
 			t0 := r_s4
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s4 := t0
 			// @loc sidx.hydro:272
 			t0 = mem64[stack + frame.l3]
@@ -1201,7 +1191,7 @@ sidx_merge:
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
 			movi @t1, 4294967292
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc sidx.hydro:305
 				movi @t0, 18446744073709551615
@@ -1527,7 +1517,7 @@ sidx_merge:
 			addr_stack @t0, frame.l18
 			t0 = mem32[t0 + 24]
 			movi @t1, 4294967294
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc sidx.hydro:359
 				movi @t0, 18446744073709551615
@@ -1540,8 +1530,7 @@ sidx_merge:
 			mem32[t1 + r_s0 * 4] = t0
 			// @loc sidx.hydro:362
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L27
 			.L28:
@@ -1561,8 +1550,7 @@ sidx_merge:
 				end
 				// @loc sidx.hydro:369
 				t0 := r_s0
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s0 := t0
 				// @loc sidx.hydro:370
 				t0 = mem64[stack + frame.l0]
@@ -1579,8 +1567,7 @@ sidx_merge:
 				// @loc sidx.hydro:372
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 8]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s0 := t0
 				// @loc sidx.hydro:373
 				.L33:
@@ -1615,8 +1602,7 @@ sidx_merge:
 				invoke sift_down_packs
 				// @loc sidx.hydro:378
 				t0 := r_s0
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s0 := t0
 				goto .L33
 				.L34:
@@ -1708,8 +1694,7 @@ sidx_merge:
 			t0 = mem32[t0 + 16]
 			t1 := t0
 			t0 = mem64[stack + frame.l24]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l24] = t0
 			// @loc sidx.hydro:402
 			// @loc sidx.hydro:403
@@ -1868,8 +1853,7 @@ sidx_merge:
 			// @loc sidx.hydro:429
 			addr_stack @t0, frame.l38
 			t0 = mem32[t0 + 20]
-			t0 &= 1
-			t0:32 := t0:32
+			t0:32 &= 1
 			if t0 ~= 0 then
 				// @loc sidx.hydro:430
 				t0 = 1
@@ -1971,8 +1955,7 @@ sidx_merge:
 			.L41:
 			// @loc sidx.hydro:452
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L39
 			.L40:
@@ -2026,12 +2009,10 @@ sidx_merge:
 			t0 := r0
 			r_s2 := t0
 			// @loc sidx.hydro:465
-			t0 := r_s1
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			t1 := t0
 			t0 = mem64[stack + frame.l24]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l24] = t0
 			// @loc sidx.hydro:467
 			// @loc sidx.hydro:468
@@ -2099,21 +2080,18 @@ sidx_merge:
 			r_s2 := t0
 			// @loc sidx.hydro:477
 			t0 := r_s4
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s4 := t0
 			.L42:
 			// @loc sidx.hydro:480
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			goto .L37
 			.L38:
 			// @loc sidx.hydro:483
 			t0 = mem64[stack + frame.l26]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l26] = t0
 			goto .L35
 			.L36:
@@ -2214,14 +2192,12 @@ sidx_merge:
 				r_s2 := t0
 				// @loc sidx.hydro:503
 				t0 := r_s0
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s0 := t0
 			end
 			// @loc sidx.hydro:505
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L43
 			.L44:
@@ -2238,8 +2214,7 @@ sidx_merge:
 				end
 				// @loc sidx.hydro:512
 				t0 := r_s1
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s1 := t0
 				// @loc sidx.hydro:513
 				a0 = mem64[stack + frame.l12]
@@ -2252,8 +2227,7 @@ sidx_merge:
 				.L46:
 				// @loc sidx.hydro:515
 				t0 := r_s0
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s1 := t0
 				// @loc sidx.hydro:516
 				.L47:
@@ -2318,8 +2292,7 @@ sidx_merge:
 				invoke sift_down_entries
 				// @loc sidx.hydro:526
 				t0 := r_s1
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s1 := t0
 				goto .L47
 				.L48:
@@ -2602,8 +2575,7 @@ sidx_merge:
 			a0 := t0
 			a1 = 120
 			invoke crc32c.hash
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc sidx.hydro:587
@@ -2807,7 +2779,7 @@ sidx_validate:
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 8]
 			movi @t1, 4294967292
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc sidx.hydro:627
 				movi @t0, 18446744073709551615
@@ -2853,8 +2825,7 @@ sidx_validate:
 			a0 := t0
 			a1 = 120
 			invoke crc32c.hash
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s1 := t0
 			// @loc sidx.hydro:640
 			addr_stack @t0, frame.l5
@@ -3213,7 +3184,7 @@ sidx_validate:
 			addr_stack @t0, frame.l17
 			t0 = mem32[t0 + 52]
 			movi @t1, 4294967294
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				goto .L77
 			end
@@ -3271,8 +3242,7 @@ sidx_validate:
 			.L78:
 			// @loc sidx.hydro:695
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L74
 			.L75:
@@ -3735,5 +3705,5 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=1955d73350d81c347a51800ec4e39973be68a1c5b6cf90af805ac96ec4810726
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7471510a433cfdec351d18fa711fa283f5b3c3e5bd24bea6a3e4c7a4294b3b70
 // @hydro-provenance-end

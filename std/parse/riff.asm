@@ -373,25 +373,22 @@ _read_u32_le:
 			r_s0 := t0
 			// @loc riff.hydro:79
 			t0 := r_s3
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 := r_s2
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r0 := t0
 			.L2:
 		end
@@ -454,23 +451,20 @@ _read_u32_be:
 			r_s0 := t0
 			// @loc riff.hydro:87
 			t0 := r_s2
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			t0 |= r_s0
+			t0:32 |= t1:32
+			t0:32 |= r_s0:32
 			r0 := t0
 			.L7:
 		end
@@ -491,8 +485,7 @@ _read_u32_endian:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			r_s2 := a2
-			r_s2:32 := r_s2:32
+			r_s2:32 := a2:32
 			// @loc riff.hydro:91
 			if r_s2 ~= 0 then
 				// @loc riff.hydro:92
@@ -530,24 +523,21 @@ _read_u32_endian:
 				.L17:
 				mem64[stack + frame.e3] = t0
 				t0 = mem64[stack + frame.e0]
-				t0 <<= 24
-				t0:32 := t0:32
+				t0:32 <<= 24
 				mem64[stack + frame.e4] = t0
 				t0 = mem64[stack + frame.e1]
-				t0 <<= 16
-				t0:32 := t0:32
+				t0:32 <<= 16
 				t1 := t0
 				t0 = mem64[stack + frame.e4]
-				t0 |= t1
+				t0:32 |= t1:32
 				mem64[stack + frame.e4] = t0
 				t0 = mem64[stack + frame.e2]
-				t0 <<= 8
-				t0:32 := t0:32
+				t0:32 <<= 8
 				t1 := t0
 				t0 = mem64[stack + frame.e4]
-				t0 |= t1
+				t0:32 |= t1:32
 				t1 = mem64[stack + frame.e3]
-				t0 |= t1
+				t0:32 |= t1:32
 				.L13:
 				r0 := t0
 				goto .L12
@@ -589,25 +579,22 @@ _read_u32_endian:
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e2]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L18:
 			r0 := t0
 			.L12:
@@ -629,12 +616,10 @@ _write_u32_le:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			r_s2 := a2
-			r_s2:32 := r_s2:32
+			r_s2:32 := a2:32
 			// @loc riff.hydro:98
 			t0 := r_s2
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -650,8 +635,7 @@ _write_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -667,8 +651,7 @@ _write_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -684,8 +667,7 @@ _write_u32_le:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -771,28 +753,25 @@ make_fourcc:
 			r_s7 = zext8(r_s7)
 			r_s8 = zext8(r_s8)
 			// @loc riff.hydro:113
-			t0 := r_s5
+			t0:32 := r_s5:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 := r_s6:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 := r_s7:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 := r_s8:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r0 := t0
 			.L33:
 		end
@@ -870,25 +849,22 @@ reader_open:
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e2]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L37:
 			r_s4 := t0
 			// @loc riff.hydro:126
@@ -916,8 +892,7 @@ reader_open:
 			a1 = 4
 			a2 := r_s3
 			invoke _read_u32_endian
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			r_s4 := t0
 			// @loc riff.hydro:136
 			if r_s4 <u 4 then
@@ -973,25 +948,22 @@ reader_open:
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e2]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L42:
 			r_s2 := t0
 			// @loc riff.hydro:150
@@ -1127,25 +1099,22 @@ reader_next:
 			t0 = mem64[stack + frame.e2]
 			mem64[stack + frame.e6] = t0
 			t0 = mem64[stack + frame.e3]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e6]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e6] = t0
 			t0 = mem64[stack + frame.e4]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e6]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e6] = t0
 			t0 = mem64[stack + frame.e5]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e6]
-			t0 |= t1
+			t0:32 |= t1:32
 			.L50:
 			mem64[stack + frame.l4] = t0
 			// @loc riff.hydro:178
@@ -1157,8 +1126,7 @@ reader_next:
 			t0 = mem32[r_s0 + 20]
 			a2 := t0
 			invoke _read_u32_endian
-			t0 := r0
-			t0:32 := t0:32
+			t0:32 := r0:32
 			mem64[stack + frame.l5] = t0
 			// @loc riff.hydro:179
 			t0 = mem64[r_s0 + 32]
@@ -1236,8 +1204,7 @@ reader_find:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u8[24]), align 16
 			r_s0 := a0
-			r_s4 := a1
-			r_s4:32 := r_s4:32
+			r_s4:32 := a1:32
 			r_s1 := a2
 			// @loc riff.hydro:200
 			if r_s0 == 0 then
@@ -1351,8 +1318,7 @@ writer_init:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			r_s3 := a3
-			r_s3:32 := r_s3:32
+			r_s3:32 := a3:32
 			// @loc riff.hydro:232
 			if r_s0 == 0 then
 				goto .L63
@@ -1450,8 +1416,7 @@ writer_init:
 			.L69:
 			// @loc riff.hydro:241
 			t0 := r_s3
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1462,8 +1427,7 @@ writer_init:
 			.L75:
 			t0 := r_s3
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1474,8 +1438,7 @@ writer_init:
 			.L76:
 			t0 := r_s3
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1486,8 +1449,7 @@ writer_init:
 			.L77:
 			t0 := r_s3
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1539,12 +1501,10 @@ writer_append_chunk:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l1: u64, l6: u64, l7: u64), align 16
 			r_s0 := a0
-			t0 := a1
-			t0:32 := t0:32
+			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			r_s3 := a2
-			r_s2 := a3
-			r_s2:32 := r_s2:32
+			r_s2:32 := a3:32
 			// @loc riff.hydro:252
 			if r_s0 == 0 then
 				goto .L81
@@ -1636,8 +1596,7 @@ writer_append_chunk:
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l1]
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1653,8 +1612,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l1]
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1669,8 +1627,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l1]
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1685,8 +1642,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l1]
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1704,8 +1660,7 @@ writer_append_chunk:
 			t0 += 4
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1721,8 +1676,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s2
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1737,8 +1691,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s2
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1753,8 +1706,7 @@ writer_append_chunk:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s2
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1875,11 +1827,9 @@ writer_finish:
 			// @loc riff.hydro:305
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			mem64[stack + frame.e1] = t0
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1890,8 +1840,7 @@ writer_finish:
 			.L102:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1902,8 +1851,7 @@ writer_finish:
 			.L103:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
@@ -1914,8 +1862,7 @@ writer_finish:
 			.L104:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
-			t0 &= 255
-			t0:32 := t0:32
+			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]

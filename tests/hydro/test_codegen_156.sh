@@ -199,8 +199,8 @@ assert "mem32[" in f_clr and "* 4] = t0" in f_clr, f"expected direct indexed sto
 assert "frame.e" not in f_clr, f"unexpected frame.e spill in rt3d_clear:\n{f_clr}"
 
 f_mul = fn_body("pow2_muls")
-assert "t0 <<= 8" in f_mul, "expected x * 256 -> <<= 8"
-assert "t0 <<= 9" in f_mul, "expected 512 * x -> <<= 9"
+assert "t0:32 <<= 8" in f_mul or "t0 <<= 8" in f_mul, "expected x * 256 -> <<= 8"
+assert "t0:32 <<= 9" in f_mul or "t0 <<= 9" in f_mul, "expected 512 * x -> <<= 9"
 assert "<<= 2" in f_mul, "expected *= 4 -> <<= 2"
 assert "t0 <<= 4" in f_mul, "expected s * 16 -> <<= 4"
 assert "t0 <<= 3" in f_mul, "expected 8 * s -> <<= 3"

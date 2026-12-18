@@ -399,7 +399,7 @@ mat_f32_is_finite:
 			// @loc mex_mat.hydro:250
 			t0 = mem32[r_s8]
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if_arch aarch64
 				cmp @t0, @t1
@@ -636,8 +636,7 @@ mex_mat_params_default:
 			movi @t0, 4294967295
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:290
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L4
 			.L5:
 			.L3:
@@ -661,8 +660,7 @@ mex_validate_material_params:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			r_s2 := a1
-			r_s2:32 := r_s2:32
+			r_s2:32 := a1:32
 			// @loc mex_mat.hydro:295
 			r_s1 = 0
 			// @loc mex_mat.hydro:296
@@ -708,8 +706,7 @@ mex_validate_material_params:
 			goto .L6
 			.L10:
 			// @loc mex_mat.hydro:299
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L7
 			.L8:
 			// @loc mex_mat.hydro:301
@@ -1179,7 +1176,7 @@ mex_validate_material_params:
 			// @loc mex_mat.hydro:337
 			t0 = mem32[r_s0 + 84]
 			movi @t1, 4294959104
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc mex_mat.hydro:338
 				movi @t0, 18446744073709551615
@@ -1228,7 +1225,7 @@ mex_validate_material_params:
 				// @loc mex_mat.hydro:349
 				t0 := r_s2
 				movi @t1, 16777215
-				t0 &= t1
+				t0:32 &= t1:32
 				r_s2 := t0
 				// @loc mex_mat.hydro:350
 				if r_s3 >u 254 then
@@ -1246,8 +1243,7 @@ mex_validate_material_params:
 				.L34:
 			end
 			// @loc mex_mat.hydro:354
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L32
 			.L33:
 			// @loc mex_mat.hydro:357
@@ -1286,7 +1282,7 @@ check_monotonic_table:
 			r_s1 := t0
 			t0 := t1
 			r_s0 := t0
-			r_s7:32 := r_s7:32
+			r_s7:32 := a2:32
 			// @loc mex_mat.hydro:363
 			if r_s6 <u r_s5 then
 				goto .L38
@@ -1777,8 +1773,7 @@ mex_validate_mats:
 				goto .L44
 			end
 			// @loc mex_mat.hydro:426
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L50
 			.L51:
 			// @loc mex_mat.hydro:430
@@ -1816,7 +1811,7 @@ mex_validate_mats:
 			addr_stack @t0, frame.l19
 			t0 = mem32[t0 + 28]
 			movi @t1, 4294967280
-			t0 &= t1
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -1951,8 +1946,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:455
 			addr_stack @t0, frame.l19
 			t0 = mem32[t0 + 12]
-			t0 += r_s1
-			t0:32 := t0:32
+			t0:32 += r_s1:32
 			r_s3 := t0
 			// @loc mex_mat.hydro:456
 			addr_stack @t0, frame.l22
@@ -1990,22 +1984,20 @@ mex_validate_mats:
 			r_s3 := t0
 			// @loc mex_mat.hydro:458
 			t0 := r_s2
-			t0 &= r_s3
+			t0:32 &= r_s3:32
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L44
 			end
 			// @loc mex_mat.hydro:459
-			r_s2 |= r_s3
+			r_s2:32 |= r_s3:32
 			// @loc mex_mat.hydro:460
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L61
 			.L62:
 			// @loc mex_mat.hydro:462
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L54
 			.L55:
 			// @loc mex_mat.hydro:466
@@ -2055,8 +2047,7 @@ mex_validate_mats:
 				goto .L44
 			end
 			// @loc mex_mat.hydro:472
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L63
 			.L64:
 			// @loc mex_mat.hydro:476
@@ -2116,8 +2107,7 @@ mex_validate_mats:
 			goto .L44
 			.L69:
 			// @loc mex_mat.hydro:483
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L67
 			.L68:
 			// @loc mex_mat.hydro:485
@@ -2182,8 +2172,7 @@ mex_validate_mats:
 				goto .L44
 			end
 			// @loc mex_mat.hydro:492
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L65
 			.L66:
 			// @loc mex_mat.hydro:496
@@ -2286,8 +2275,7 @@ mex_validate_mats:
 				.L76:
 			end
 			// @loc mex_mat.hydro:508
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L72
 			.L73:
 			// @loc mex_mat.hydro:511

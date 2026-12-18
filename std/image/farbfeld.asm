@@ -236,23 +236,20 @@ contract _hydro_cb_40
 								r_s6 := t0
 								// @loc farbfeld.hydro:21
 								t0 := r_s8
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
-								t0 |= t1
-								t0 |= r_s6
+								t0:32 |= t1:32
+								t0:32 |= r_s6:32
 								r0 := t0
 								.L0:
 							end
@@ -271,12 +268,11 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							frame locals(e0: u64), align 16
-								r_s7:32 := r_s7:32
+								r_s7:32 := a2:32
 								// @loc farbfeld.hydro:25
 								t0 := r_s7
 								t0 >>= 24
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc farbfeld.hydro:26
@@ -287,8 +283,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 16
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -300,8 +295,7 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0 >>= 8
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -312,8 +306,7 @@ contract _hydro_cb_40
 								t0 += t1
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
-								t0 &= 255
-								t0:32 := t0:32
+								t0:32 &= 255
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -433,24 +426,21 @@ contract _hydro_cb_40
 								t0 = mem8[r_s0 + 11]
 								mem64[stack + frame.e3] = t0
 								t0 = mem64[stack + frame.e0]
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e1]
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e2]
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								t1 = mem64[stack + frame.e3]
-								t0 |= t1
+								t0:32 |= t1:32
 								.L5:
 								r_s2 := t0
 								// @loc farbfeld.hydro:63
@@ -463,24 +453,21 @@ contract _hydro_cb_40
 								t0 = mem8[r_s0 + 15]
 								mem64[stack + frame.e3] = t0
 								t0 = mem64[stack + frame.e0]
-								t0 <<= 24
-								t0:32 := t0:32
+								t0:32 <<= 24
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e1]
-								t0 <<= 16
-								t0:32 := t0:32
+								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								mem64[stack + frame.e4] = t0
 								t0 = mem64[stack + frame.e2]
-								t0 <<= 8
-								t0:32 := t0:32
+								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e4]
-								t0 |= t1
+								t0:32 |= t1:32
 								t1 = mem64[stack + frame.e3]
-								t0 |= t1
+								t0:32 |= t1:32
 								.L6:
 								r_s0 := t0
 								// @loc farbfeld.hydro:64
@@ -522,8 +509,8 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame locals(e0: u64), align 16
-								r_s5:32 := r_s5:32
-								r_s6:32 := r_s6:32
+								r_s5:32 := a0:32
+								r_s6:32 := a1:32
 								// @loc farbfeld.hydro:73
 								t0 := r_s5
 								mem64[stack + frame.e0] = t0
@@ -565,7 +552,7 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame save abi.s0, locals(e0: u64), align 16
-								r_s6:32 := r_s6:32
+								r_s6:32 := a1:32
 								r_s0 := a2
 								// @loc farbfeld.hydro:82
 								t0 = mem32[r_s5]
@@ -1197,18 +1184,15 @@ contract _hydro_cb_40
 									mem64[stack + frame.l22] = t0
 									// @loc farbfeld.hydro:229
 									t0 = mem64[stack + frame.l21]
-									t0 <<= 8
-									t0:32 := t0:32
+									t0:32 <<= 8
 									t1 = mem64[stack + frame.l22]
-									t0 |= t1
+									t0:32 |= t1:32
 									mem64[stack + frame.l23] = t0
 									// @loc farbfeld.hydro:230
 									t1 = 255
-									t0 *= t1
-									t0:32 := t0:32
+									t0:32 *= t1:32
 									t1 = 32768
-									t0 += t1
-									t0:32 := t0:32
+									t0:32 += t1:32
 									movi @t1, 65538
 									t1 *= t0
 									t1 >>= 32
@@ -1276,10 +1260,9 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 							frame locals(e0: u64, l2: u64), align 16
-								r_s5:32 := r_s5:32
-								r_s6:32 := r_s6:32
-								t0 := a2
-								t0:32 := t0:32
+								r_s5:32 := a0:32
+								r_s6:32 := a1:32
+								t0:32 := a2:32
 								mem64[stack + frame.l2] = t0
 								// @loc farbfeld.hydro:245
 								if r_s5 == 0 then
