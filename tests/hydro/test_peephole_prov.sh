@@ -351,13 +351,13 @@ assert re.search(r"if (?:t0|r_s\d+) >=u 100 then", f1), f"Opt 1 FAIL: missing di
 assert re.search(r"if (?:t0|r_s\d+) >=u 5 then", f1), f"Opt 1 FAIL: missing direct const-RHS compare (>=u 5) in while:\n{f1}"
 print("  PASS (Opt 1): opt1_branch has zero 0/1 boolean materialization and uses fused const-RHS branches")
 
-# Opt 2: opt2_mem must have fused `smem32[r_s0 + 4008]`, `mem32[r_s0 + 4008] = t0`, `mem32[r_s1 + 12] = t0`, `t0 = mem32[r_s1]`
+# Opt 2: opt2_mem must have fused `smem32[r_sN + 4008]`, `mem32[r_sN + 4008] = t0`, `mem32[r_sN + 12] = t0`, `t0 = mem32[r_sN]`
 f2 = get_fn("opt2_mem")
-assert "mem32[r_s0 + 4008] = t0" in f2, f"Opt 2 FAIL: missing fused struct field store:\n{f2}"
-assert "t0 = smem32[r_s0 + 4008]" in f2, f"Opt 2 FAIL: missing fused struct field load:\n{f2}"
-assert "mem32[r_s1 + 12] = t0" in f2, f"Opt 2 FAIL: missing fused const-index store:\n{f2}"
-assert "t0 = mem32[r_s1 + 12]" in f2, f"Opt 2 FAIL: missing fused const-index load:\n{f2}"
-assert "t0 = mem32[r_s1]" in f2, f"Opt 2 FAIL: missing fused deref load:\n{f2}"
+assert re.search(r"mem32\[r_s\d+ \+ 4008\] = t0", f2), f"Opt 2 FAIL: missing fused struct field store:\n{f2}"
+assert re.search(r"t0 = smem32\[r_s\d+ \+ 4008\]", f2), f"Opt 2 FAIL: missing fused struct field load:\n{f2}"
+assert re.search(r"mem32\[r_s\d+ \+ 12\] = t0", f2), f"Opt 2 FAIL: missing fused const-index store:\n{f2}"
+assert re.search(r"t0 = mem32\[r_s\d+ \+ 12\]", f2), f"Opt 2 FAIL: missing fused const-index load:\n{f2}"
+assert re.search(r"t0 = mem32\[r_s\d+\]", f2), f"Opt 2 FAIL: missing fused deref load:\n{f2}"
 print("  PASS (Opt 2): opt2_mem emits fused base+offset loads/stores and safely falls back for >16380")
 
 # Opt 3: opt3_call must emit `a1 = 9`, `movi @a2, 100000`, `a0 := r_s0` directly

@@ -1,14 +1,23 @@
 // tools/hydro/emit.asm — Tier-1 Readable Sapphire `.asm` Emitter (100% pure portable assembly)
 // Emits struct + layout=c + asserts, contract blocks, and Tier-1 callee-saved register promotion (abi.s0..abi.s4).
 
+// SlotInfo.reg encoding & register-selector sentinels
+GP_CALLEE_CNT   = 5     // 0..4   -> r_s0..r_s4  (abi.s0..abi.s4, callee-saved)
+GP_VOL_BASE     = 5     // 5..10  -> r_s5..r_s10 (abi.arg0..abi.arg5, volatile, leaf-only)
+GP_SLOT_LIMIT   = 11    // 0..10  -> any promoted GP register (r_s0..r_s10)
+FP_SLOT_BASE    = 11    // 11..14 -> promoted FP reg 2..5 (xmm2..5 / s2..5 / d2..5; hw_fp = reg - 9)
+SLOT_STACK_LIM  = 15    // >= 15  -> stack-homed (0xffffffff) or temp sentinel
+REG_SEL_T0      = 16    // sentinel for t0 in emit_reg_name / emit_load_base_off / emit_load_base_idx / emit_store_base_idx / get_ident_reg / get_ptr_reg / try_opt2_base_off
+REG_SEL_T1      = 17    // sentinel for t1 in emit_reg_name / emit_load_base_idx / emit_store_base_idx
+
 // Per-slot Tier-1 analysis record (32 bytes: slot << 5)
 struct SlotInfo, layout=c
 	size:      u32      // byte size of slot type
 	flags:     u32      // bit 0 = non-scalar, bit 1 = addr-taken, bit 2 = float
 	sym_id:    u32      // owning Sym ID (0 if unused)
-	frame_off: u32      // stack byte offset from SP (when reg >= 12)
+	frame_off: u32      // stack byte offset from SP (when reg >= SLOT_STACK_LIM)
 	score:     u32      // saturating u32 loop-weighted use count
-	reg:       u32      // 0..4 = abi.s0..abi.s4, 8..11 = fp reg 2..5, 0xffffffff = stack-homed
+	reg:       u32      // 0..4=abi.s0..s4, 5..10=r_s5..r_s10 (volatile GP), 11..14=fp2..5, 0xffffffff=stack-homed
 	first_pos: u32      // first live tick; 0xffffffff = unset
 	last_pos:  u32      // last live tick; 0xffffffff = live to function exit
 end
@@ -154,7 +163,43 @@ args_tail_has_call:
         ret
     end
 
-// get_slot_info(slot: arg0, state) -> ret0 = reg (0..4=r_sN, 8..11=fp2..5, -1=stack), ret1 = size
+// color_reg_conflicts(cand_reg: arg0, lo: arg1, hi: arg2, tbl: arg3, n: arg4) -> ret0 = 1 if interval overlap
+contract color_reg_conflicts
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+align 4
+color_reg_conflicts:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        t1 := a4
+        t1 <<= 5
+        a4 := a3
+        a4 += t1
+        while a3 <u a4 do
+            t0 = mem32[a3 + SlotInfo.reg]
+            if t0 == a0 then
+                t0 = mem32[a3 + SlotInfo.last_pos]
+                if t0 >=u a1 then
+                    t0 = mem32[a3 + SlotInfo.first_pos]
+                    if a2 >=u t0 then
+                        r0 = 1
+                        goto .done
+                    end
+                end
+            end
+            a3 += 32
+        end
+        r0 = 0
+    .done:
+        ret
+    end
+
+// get_slot_info(slot: arg0, state) -> ret0 = reg (0..10=GP r_sN, 11..14=fp2..5, -1=stack), ret1 = size
 contract get_slot_info
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
@@ -447,7 +492,7 @@ emit_fp_alu:
         ret
     end
 
-// emit_fp_mem(freg: arg0, is_store: arg1, is_f32: arg2, base_reg: arg3 [0..4=r_sN, 5=t0, 6=t1], idx_reg: arg4 [-1=plain [base], 0..6=indexed], state)
+// emit_fp_mem(freg: arg0, is_store: arg1, is_f32: arg2, base_reg: arg3 [0..GP_SLOT_LIMIT-1=r_sN, REG_SEL_T0=t0, REG_SEL_T1=t1], idx_reg: arg4 [-1=plain [base], 0..17=indexed], state)
 contract emit_fp_mem
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   none
@@ -2465,15 +2510,15 @@ load_slot_t0:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_t0_mov_rs
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 invoke sys.out_nl
-            elseif s_reg <=u 11 then
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 addr.near @a1, s_at_t0
                 if s_sz == 4 then
                     a2 = 1
@@ -2510,15 +2555,15 @@ load_slot_t1:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_t1_mov_rs
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 invoke sys.out_nl
-            elseif s_reg <=u 11 then
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 addr.near @a1, s_at_t1
                 if s_sz == 4 then
                     a2 = 1
@@ -2555,16 +2600,16 @@ store_slot_t0:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 addr.near @a0, s_mov_t0_nl
                 invoke sys.out_cstr
-            elseif s_reg <=u 11 then
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 addr.near @a1, s_at_t0
                 if s_sz == 4 then
                     a2 = 1
@@ -2601,16 +2646,16 @@ store_slot_r0:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 addr.near @a0, s_mov_r0_nl
                 invoke sys.out_cstr
-            elseif s_reg <=u 11 then
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 addr.near @a1, s_at_r0
                 if s_sz == 4 then
                     a2 = 1
@@ -2647,16 +2692,16 @@ store_slot_r1:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 addr.near @a0, s_mov_r1_nl
                 invoke sys.out_cstr
-            elseif s_reg <=u 11 then
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 addr.near @a1, s_at_r1
                 if s_sz == 4 then
                     a2 = 1
@@ -2694,19 +2739,24 @@ store_slot_arg:
             invoke get_slot_info
             s_reg := r0
             s_sz := r1
-            if s_reg <u 5 then
-                addr.near @a0, s_rs_ind
-                invoke sys.out_cstr
-                a0 := s_reg
-                invoke sys.out_u64
-                addr.near @a0, s_mov_a_pfx
-                invoke sys.out_cstr
+            if s_reg <u GP_SLOT_LIMIT then
+                // Zero-copy parameter coalescing: skip `r_s(s_arg+GP_VOL_BASE) := a<s_arg>`
                 a0 := s_arg
-                invoke sys.out_u64
-                invoke sys.out_nl
-            elseif s_reg <=u 11 then
+                a0 += GP_VOL_BASE
+                if s_reg ~= a0 then
+                    addr.near @a0, s_rs_ind
+                    invoke sys.out_cstr
+                    a0 := s_reg
+                    invoke sys.out_u64
+                    addr.near @a0, s_mov_a_pfx
+                    invoke sys.out_cstr
+                    a0 := s_arg
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                end
+            elseif s_reg <u SLOT_STACK_LIM then
                 a0 := s_reg
-                a0 -= 6
+                a0 -= 9
                 match s_arg
                 when 0 then
                     addr.near @a1, s_at_a0
@@ -4198,7 +4248,7 @@ bind_inline_args:
 					mem64[stack + frame.tmp_v] = r1
 					a0 := r1
 					invoke get_slot_reg
-					if r0 <u 5 then
+					if r0 <u GP_SLOT_LIMIT then
 						t0 = 2
 						mem64[stack + frame.tmp_k] = t0
 						mem64[stack + frame.tmp_v] = r0
@@ -4440,7 +4490,7 @@ try_calc_spill_inline:
 					mem64[stack + frame.tmp_v] = r1
 					a0 := r1
 					invoke get_slot_reg
-					if r0 <u 5 then
+					if r0 <u GP_SLOT_LIMIT then
 						t0 = 2
 						mem64[stack + frame.tmp_k] = t0
 						mem64[stack + frame.tmp_v] = r0
@@ -4605,18 +4655,18 @@ get_ident_reg:
 		let s_sym @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			if a0 == 0 then
-				r0 = 5
+				r0 = REG_SEL_T0
 				goto .done
 			end
 			invoke parser.node_ptr
 			kind = mem32[r0 + defs.AstNode.kind]
 			if kind ~= defs.NK_IDENT then
-				r0 = 5
+				r0 = REG_SEL_T0
 				goto .done
 			end
 			a0 = mem32[r0 + defs.AstNode.d]
 			if a0 == 0 then
-				r0 = 5
+				r0 = REG_SEL_T0
 				goto .done
 			end
 			s_sym := a0
@@ -4625,7 +4675,7 @@ get_ident_reg:
 				if r0 == 2 then
 					r0 := r1
 				else
-					r0 = 5
+					r0 = REG_SEL_T0
 				end
 				goto .done
 			end
@@ -4635,14 +4685,14 @@ get_ident_reg:
 			kind = mem32[s_sym + defs.Sym.kind]
 			if kind ~= defs.SYMK_LOCAL then
 				if kind ~= defs.SYMK_PARAM then
-					r0 = 5
+					r0 = REG_SEL_T0
 					goto .done
 				end
 			end
 			a0 = mem32[s_sym + defs.Sym.slot]
 			invoke get_slot_reg
-			if r0 >=u 5 then
-				r0 = 5
+			if r0 >=u GP_SLOT_LIMIT then
+				r0 = REG_SEL_T0
 			end
 		.done:
 		end
@@ -4820,7 +4870,7 @@ store_simple_rs:
 				s_val := r1
 				a0 := s_val
 				invoke get_slot_reg
-				if r0 <u 5 then
+				if r0 <u GP_SLOT_LIMIT then
 					s_src := r0
 					if s_src ~= s_dst then
 						addr.near @a0, s_rs_ind
@@ -4904,7 +4954,7 @@ is_direct_rs_op:
 		ret
 	end
 
-// emit_rs_op_rhs(op: arg0, dst_reg: arg1, rhs_reg_or_5: arg2 [0..4=r_sN, 5=t0], lhs_tid: arg3, state)
+// emit_rs_op_rhs(op: arg0, dst_reg: arg1, rhs_reg_sel: arg2 [0..GP_SLOT_LIMIT-1=r_sN, REG_SEL_T0=t0], lhs_tid: arg3, state)
 contract emit_rs_op_rhs
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   none
@@ -4943,7 +4993,7 @@ emit_rs_op_rhs:
 			end
 			invoke sys.out_cstr
 
-			if s_rhs <u 5 then
+			if s_rhs <u GP_SLOT_LIMIT then
 				addr.near @a0, s_rs_pfx
 				invoke sys.out_cstr
 				a0 := s_rhs
@@ -5578,13 +5628,13 @@ get_ptr_reg:
             invoke parser.node_ptr
             kind = mem32[r0 + defs.AstNode.kind]
             if kind ~= defs.NK_IDENT then
-                r0 = 5
+                r0 = REG_SEL_T0
                 goto .done
             end
             s_tid = mem32[r0 + defs.AstNode.type_id]
             a0 = mem32[r0 + defs.AstNode.d]
             if a0 == 0 then
-                r0 = 5
+                r0 = REG_SEL_T0
                 goto .done
             end
             s_sym := a0
@@ -5603,7 +5653,7 @@ get_ptr_reg:
                         goto .done
                     end
                 end
-                r0 = 5
+                r0 = REG_SEL_T0
                 goto .done
             end
             a0 := s_sym
@@ -5612,7 +5662,7 @@ get_ptr_reg:
             kind = mem32[s_sym + defs.Sym.kind]
             if kind ~= defs.SYMK_LOCAL then
                 if kind ~= defs.SYMK_PARAM then
-                    r0 = 5
+                    r0 = REG_SEL_T0
                     goto .done
                 end
             end
@@ -5621,21 +5671,21 @@ get_ptr_reg:
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind ~= defs.TY_PTR then
                 if kind ~= defs.TY_CONST_PTR then
-                    r0 = 5
+                    r0 = REG_SEL_T0
                     goto .done
                 end
             end
             a0 = mem32[s_sym + defs.Sym.slot]
             invoke get_slot_reg
-            if r0 >=u 5 then
-                r0 = 5
+            if r0 >=u GP_SLOT_LIMIT then
+                r0 = REG_SEL_T0
             end
         .done:
         end
         ret
     end
 
-// emit_load_base_off(type_id: arg0, reg_or_5: arg1 [0..4=r_sN, 5=t0], disp: arg2, state)
+// emit_load_base_off(type_id: arg0, reg_sel: arg1 [0..GP_SLOT_LIMIT-1=r_sN, REG_SEL_T0=t0], disp: arg2, state)
 contract emit_load_base_off
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
@@ -5682,7 +5732,7 @@ emit_load_base_off:
                 end
             end
             invoke sys.out_cstr
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_rs_pfx
                 invoke sys.out_cstr
                 a0 := s_reg
@@ -5703,7 +5753,7 @@ emit_load_base_off:
         ret
     end
 
-// emit_load_base_off_t1(base_reg: arg0 [0..4=r_sN], disp: arg1, tid: arg2, state)
+// emit_load_base_off_t1(base_reg: arg0 [0..GP_SLOT_LIMIT-1=r_sN], disp: arg1, tid: arg2, state)
 contract emit_load_base_off_t1
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   none
@@ -5751,7 +5801,7 @@ emit_load_base_off_t1:
 				end
 			end
 			invoke sys.out_cstr
-			if s_reg <u 5 then
+			if s_reg <u GP_SLOT_LIMIT then
 				addr.near @a0, s_rs_pfx
 				invoke sys.out_cstr
 				a0 := s_reg
@@ -5772,7 +5822,7 @@ emit_load_base_off_t1:
 		ret
 	end
 
-// emit_store_base_off(type_id: arg0, reg_num: arg1 [0..4=r_sN], disp: arg2, state)
+// emit_store_base_off(type_id: arg0, reg_num: arg1 [0..GP_SLOT_LIMIT-1=r_sN], disp: arg2, state)
 contract emit_store_base_off
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
@@ -5832,7 +5882,7 @@ try_opt2_base_off:
             a0 := a1
             invoke is_scalar_mem_type
             if r0 == 0 then
-                r0 = 5
+                r0 = REG_SEL_T0
                 r1 = 0
                 goto .done
             end
@@ -5861,7 +5911,7 @@ try_opt2_base_off:
                 if r0 ~= 0 then
                     a0 = mem32[s_lhs + defs.AstNode.a]
                     invoke get_ptr_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         r1 := s_disp
                         goto .done
                     end
@@ -5880,7 +5930,7 @@ try_opt2_base_off:
                         if r0 ~= 0 then
                             a0 = mem32[s_lhs + defs.AstNode.a]
                             invoke get_ptr_reg
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 r1 := s_disp
                                 goto .done
                             end
@@ -5892,21 +5942,21 @@ try_opt2_base_off:
                 if op == defs.OP_DEREF then
                     a0 = mem32[s_lhs + defs.AstNode.a]
                     invoke get_ptr_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         r1 = 0
                         goto .done
                     end
                 end
             end
         .fail:
-            r0 = 5
+            r0 = REG_SEL_T0
             r1 = 0
         .done:
         end
         ret
     end
 
-// emit_reg_name(reg: arg0 [0..4=r_sN, 5=t0, 6=t1], state)
+// emit_reg_name(reg: arg0 [0..GP_SLOT_LIMIT-1=r_sN, REG_SEL_T0=t0, REG_SEL_T1=t1], state)
 contract emit_reg_name
     inputs    abi.arg0, state
     outputs   none
@@ -5919,12 +5969,12 @@ emit_reg_name:
         let a0 @ abi.arg0, s_reg @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_reg := a0
-            if s_reg <u 5 then
+            if s_reg <u GP_SLOT_LIMIT then
                 addr.near @a0, s_rs_pfx
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
-            elseif s_reg == 5 then
+            elseif s_reg == REG_SEL_T0 then
                 addr.near @a0, s_t0_name
                 invoke sys.out_cstr
             else
@@ -6102,7 +6152,7 @@ get_local_base_slot:
             .chk_ptr:
                 a0 := s_slot
                 invoke get_slot_reg
-                if r0 <u 12 then
+                if r0 <u SLOT_STACK_LIM then
                     goto .no
                 end
                 r0 = 1
@@ -6597,7 +6647,7 @@ emit_hydro_locals:
                 // Location kind / reg_or_slot / frame_off from SlotInfo.reg
                 tmp2 = mem64[stack + frame.ent]
                 a0 = mem32[tmp2 + SlotInfo.reg]
-                if a0 <u 5 then
+                if a0 <u GP_CALLEE_CNT then
                     // Promoted to abi.sK
                     tmp |= 4
                     mem64[stack + frame.flg] = tmp
@@ -6606,13 +6656,23 @@ emit_hydro_locals:
                     mem64[stack + frame.rslot] = a0
                     tmp = 0
                     mem64[stack + frame.foff] = tmp
-                elseif a0 <u 12 then
-                    // Promoted to FP reg xmmK/sK (reg 8..11 -> K = 2..5)
+                elseif a0 <u GP_SLOT_LIMIT then
+                    // Promoted to volatile GP arg reg (reg 5..10 -> arg index 0..5)
+                    tmp |= 4
+                    mem64[stack + frame.flg] = tmp
+                    tmp = 2
+                    mem64[stack + frame.lkind] = tmp
+                    a0 -= GP_VOL_BASE
+                    mem64[stack + frame.rslot] = a0
+                    tmp = 0
+                    mem64[stack + frame.foff] = tmp
+                elseif a0 <u SLOT_STACK_LIM then
+                    // Promoted to FP reg xmmK/sK (reg 11..14 -> K = 2..5)
                     tmp |= 4
                     mem64[stack + frame.flg] = tmp
                     tmp = 3
                     mem64[stack + frame.lkind] = tmp
-                    a0 -= 6
+                    a0 -= 9
                     mem64[stack + frame.rslot] = a0
                     tmp = 0
                     mem64[stack + frame.foff] = tmp
@@ -8775,7 +8835,7 @@ calc_spill_expr:
                     s_aux = mem32[s_np + defs.AstNode.a]
                     a0 := s_aux
                     invoke get_ptr_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         a0 = mem32[s_np + defs.AstNode.b]
                         a1 := s_depth
                         invoke calc_spill_expr
@@ -8791,7 +8851,7 @@ calc_spill_expr:
                     end
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_ident_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         a0 := s_aux
                         invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
@@ -8969,7 +9029,7 @@ calc_spill_expr:
                 a1 = mem32[r0 + defs.AstNode.type_id]
                 a0 = mem32[s_np + defs.AstNode.b]
                 invoke try_opt2_base_off
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
                     invoke calc_spill_expr
@@ -9417,7 +9477,7 @@ calc_spill_stmt:
                         a1 = mem32[r0 + defs.AstNode.type_id]
                         a0 := s_aux
                         invoke try_opt2_base_off
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             a0 := s_aux2
                             a1 := s_depth
                             invoke calc_spill_expr
@@ -9433,10 +9493,10 @@ calc_spill_stmt:
                             if r0 ~= 0 then
                                 a0 = mem32[s_max + defs.AstNode.a]
                                 invoke get_ptr_reg
-                                if r0 <u 5 then
+                                if r0 <u GP_SLOT_LIMIT then
                                     a0 = mem32[s_max + defs.AstNode.b]
                                     invoke get_ident_reg
-                                    if r0 <u 5 then
+                                    if r0 <u GP_SLOT_LIMIT then
                                         a0 := s_aux2
                                         a1 := s_depth
                                         invoke calc_spill_expr
@@ -9467,7 +9527,7 @@ calc_spill_stmt:
                                         end
                                         a0 = mem32[s_max + defs.AstNode.b]
                                         invoke get_ident_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             a0 := s_aux2
                                             a1 := s_depth
                                             invoke calc_spill_expr
@@ -9491,7 +9551,7 @@ calc_spill_stmt:
                             a0 := s_aux
                             a1 := s_max
                             invoke try_opt2_base_off
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 op = mem32[s_np + defs.AstNode.op]
                                 if op == defs.TK_SHL_EQ then
                                     a0 := s_aux2
@@ -9539,7 +9599,7 @@ calc_spill_stmt:
                         a1 = mem32[r0 + defs.AstNode.type_id]
                         a0 := s_aux2
                         invoke try_opt2_base_off
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             a0 := s_aux
                             a1 := s_depth
                             invoke calc_spill_addr
@@ -9871,7 +9931,7 @@ bin_operands:
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_tid
                 invoke try_opt2_base_off
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     s_rk := r0
                     s_rv := r1
                     a0 = mem32[s_np + defs.AstNode.a]
@@ -10064,9 +10124,9 @@ get_ident_fp_reg:
             a0 = mem32[r0 + defs.Sym.slot]
         .chk_slot:
             invoke get_slot_info
-            if r0 >=u 8 then
-                if r0 <=u 11 then
-                    r0 -= 6
+            if r0 >=u FP_SLOT_BASE then
+                if r0 <u SLOT_STACK_LIM then
+                    r0 -= 9
                     if r1 == 4 then
                         r1 = 1
                     else
@@ -10123,10 +10183,10 @@ is_simple_fp_rhs:
             elseif t0 == defs.NK_INDEX then
                 a0 = mem32[s_np + defs.AstNode.a]
                 invoke get_ptr_reg
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_ident_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         r0 = 1
                         goto .done
                     end
@@ -10135,7 +10195,7 @@ is_simple_fp_rhs:
             a0 := s_id
             a1 = mem32[s_np + defs.AstNode.type_id]
             invoke try_opt2_base_off
-            if r0 <u 5 then
+            if r0 <u GP_SLOT_LIMIT then
                 r0 = 1
                 goto .done
             end
@@ -10336,6 +10396,485 @@ ast_has_raw_asm:
         ret
     end
 
+// is_unsigned_pow2_div(type_id: arg0, rhs_node: arg1, state) -> ret0 = 1 if unsigned type & constant pow2 RHS
+contract is_unsigned_pow2_div
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+is_unsigned_pow2_div:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let kind @ abi.t0, op @ abi.t1
+        let s_tid @ abi.s0, s_rhs @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_tid := a0
+            s_rhs := a1
+            r0 = 0
+            if s_tid == 0 then
+                goto .done
+            end
+            if s_rhs == 0 then
+                goto .done
+            end
+            a0 := s_tid
+            invoke sema.type_ptr
+            kind = mem32[r0 + defs.TypeDesc.kind]
+            if kind == defs.TY_FLOAT then
+                r0 = 1
+                goto .done
+            end
+            if kind == defs.TY_ENUM then
+                a0 = mem32[r0 + defs.TypeDesc.count]
+                invoke sema.type_ptr
+                kind = mem32[r0 + defs.TypeDesc.kind]
+            end
+            r0 = 0
+            if kind ~= defs.TY_UINT then
+                goto .done
+            end
+            a0 := s_rhs
+            invoke classify_simple_rhs
+            if r0 ~= 1 then
+                r0 = 0
+                goto .done
+            end
+            kind = r1
+            r0 = 0
+            if kind == 0 then
+                goto .done
+            end
+            op := kind
+            op -= 1
+            op &= kind
+            if op ~= 0 then
+                goto .done
+            end
+            r0 = 1
+        .done:
+        end
+        ret
+    end
+
+// ast_vol_clobber_mask(node_id: arg0, state) -> ret0 = 6-bit mask of abi.arg0..arg5 clobbered in leaf body
+contract ast_vol_clobber_mask
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+ast_vol_clobber_mask:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_cur @ abi.s0, s_np @ abi.s1, s_mask @ abi.s2, s_kind @ abi.s3, s_op @ abi.s4
+        let kind @ abi.t0, op @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_cur := a0
+            s_mask = 0
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_np := r0
+                s_kind = mem32[s_np + defs.AstNode.kind]
+                s_op = mem32[s_np + defs.AstNode.op]
+
+                if s_kind == defs.NK_BLOCK then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_LOCAL then
+                    // Aggregate local init/zero may use copy_agg_t1_t0 (touches a0/a1)
+                    s_op = mem32[s_np + defs.AstNode.type_id]
+                    if s_op ~= 0 then
+                        a0 := s_op
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_STRUCT then
+                            s_mask |= 3
+                        elseif kind == defs.TY_ARRAY then
+                            s_mask |= 3
+                        end
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_LOCAL2 then
+                    s_op = mem32[s_np + defs.AstNode.type_id]
+                    if s_op ~= 0 then
+                        a0 := s_op
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        if kind == defs.TY_STRUCT then
+                            s_mask |= 3
+                        elseif kind == defs.TY_ARRAY then
+                            s_mask |= 3
+                        end
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_ASSIGN then
+                    // Aggregate copy_agg_t1_t0 uses a0/a1
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke parser.node_ptr
+                        kind = mem32[r0 + defs.AstNode.type_id]
+                        if kind ~= 0 then
+                            a0 := kind
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.kind]
+                            if kind == defs.TY_STRUCT then
+                                s_mask |= 3
+                            elseif kind == defs.TY_ARRAY then
+                                s_mask |= 3
+                            end
+                        end
+                    end
+                    if s_op == defs.TK_SHL_EQ then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        if a0 ~= 0 then
+                            invoke get_const_shift
+                            if r1 == 0 then
+                                s_mask |= 1
+                                s_mask |= 8
+                            end
+                        end
+                    elseif s_op == defs.TK_SHR_EQ then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        if a0 ~= 0 then
+                            invoke get_const_shift
+                            if r1 == 0 then
+                                s_mask |= 1
+                                s_mask |= 8
+                            end
+                        end
+                    elseif s_op == defs.TK_SLASH_EQ then
+                        // Unsigned pow2 on simple local/param lowers to pure shift (no clobber)
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        if a0 == 0 then
+                            s_mask |= 7
+                        else
+                            invoke parser.node_ptr
+                            s_op = mem32[r0 + defs.AstNode.type_id]
+                            kind = mem32[r0 + defs.AstNode.kind]
+                            if kind ~= defs.NK_IDENT then
+                                s_mask |= 7
+                            else
+                                a0 = mem32[r0 + defs.AstNode.d]
+                                if a0 == 0 then
+                                    s_mask |= 7
+                                else
+                                    invoke sema.sym_ptr
+                                    kind = mem32[r0 + defs.Sym.kind]
+                                    if kind == defs.SYMK_LOCAL then
+                                        goto .asgn_div_chk
+                                    elseif kind == defs.SYMK_PARAM then
+                                    .asgn_div_chk:
+                                        a0 := s_op
+                                        a1 = mem32[s_np + defs.AstNode.b]
+                                        invoke is_unsigned_pow2_div
+                                        if r0 ~= 1 then
+                                            s_mask |= 7
+                                        end
+                                    else
+                                        s_mask |= 7
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_IF then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_WHILE then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_FOR_RANGE then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_RETURN then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_EXPR_STMT then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_MATCH then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_WHEN_ARM then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_CONST_IF then
+                    kind = mem64[s_np + defs.AstNode.val]
+                    if kind == 1 then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        if a0 ~= 0 then
+                            invoke ast_vol_clobber_mask
+                            s_mask |= r0
+                        end
+                    elseif kind == 2 then
+                        a0 = mem32[s_np + defs.AstNode.c]
+                        if a0 ~= 0 then
+                            invoke ast_vol_clobber_mask
+                            s_mask |= r0
+                        end
+                    end
+
+                elseif s_kind == defs.NK_CONST_FOR then
+                    a0 = mem32[s_np + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_DEFER then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_UNARY then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_BINARY then
+                    if s_op == defs.OP_SHL then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        if a0 ~= 0 then
+                            invoke get_const_shift
+                            if r1 == 0 then
+                                s_mask |= 1
+                                s_mask |= 8
+                            end
+                        end
+                    elseif s_op == defs.OP_SHR then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        if a0 ~= 0 then
+                            invoke get_const_shift
+                            if r1 == 0 then
+                                s_mask |= 1
+                                s_mask |= 8
+                            end
+                        end
+                    elseif s_op == defs.OP_DIV then
+                        s_op = mem32[s_np + defs.AstNode.type_id]
+                        a0 := s_op
+                        a1 = mem32[s_np + defs.AstNode.b]
+                        invoke is_unsigned_pow2_div
+                        if r0 ~= 1 then
+                            s_mask |= 7
+                        end
+                    elseif s_op == defs.OP_MOD then
+                        s_op = mem32[s_np + defs.AstNode.type_id]
+                        a0 := s_op
+                        a1 = mem32[s_np + defs.AstNode.b]
+                        invoke is_unsigned_pow2_div
+                        if r0 ~= 1 then
+                            s_mask |= 7
+                        end
+                    end
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_CAST then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_FIELD then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_INDEX then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_CALL then
+                    match s_op
+                    when 0 then
+                        s_mask |= 63
+                    when defs.INTR_ATOMIC_CAS_U32, defs.INTR_ATOMIC_CAS_U64, defs.INTR_ATOMIC_FETCH_ADD_U32, defs.INTR_ATOMIC_FETCH_ADD_U64, defs.INTR_MUL_WIDE_U64, defs.INTR_MUL_WIDE_I64, defs.INTR_DIVMOD_U64, defs.INTR_DIVMOD_I64 then
+                        s_mask |= 7
+                    end
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_METHOD_CALL then
+                    s_mask |= 63
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_RECORD_LIT then
+                    s_mask |= 1
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_RECORD_FIELD then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke ast_vol_clobber_mask
+                        s_mask |= r0
+                    end
+
+                elseif s_kind == defs.NK_RAW_ASM then
+                    s_mask |= 63
+                elseif s_kind == defs.NK_ASM_PORTABLE then
+                    s_mask |= 63
+                elseif s_kind == defs.NK_ASM_BIND then
+                    s_mask |= 63
+                end
+                s_cur = mem32[s_np + defs.AstNode.next]
+            end
+            r0 := s_mask
+        end
+        ret
+    end
+
 // fp_expr(node_id: arg0, depth: arg1, dst_freg: arg2 [0 or 1], state)
 // Evaluates any TY_FLOAT expression directly into xmm<dst>/s<dst>/d<dst> with zero GP bounce.
 contract fp_expr
@@ -10467,7 +11006,7 @@ fp_expr:
                         a0 := s_dst
                         a1 = 0
                         a2 := s_f32
-                        a3 = 6
+                        a3 = REG_SEL_T1
                         a4 = -1
                         invoke emit_fp_mem
                         goto .done
@@ -10475,7 +11014,7 @@ fp_expr:
                         mem64[stack + frame.aux0] = r1
                         a0 := r1
                         invoke get_slot_reg
-                        if r0 >=u 12 then
+                        if r0 >=u SLOT_STACK_LIM then
                             addr.near @a0, s_addr_t1_l
                             invoke sys.out_cstr
                             a0 = mem64[stack + frame.aux0]
@@ -10484,7 +11023,7 @@ fp_expr:
                             a0 := s_dst
                             a1 = 0
                             a2 := s_f32
-                            a3 = 6
+                            a3 = REG_SEL_T1
                             a4 = -1
                             invoke emit_fp_mem
                             goto .done
@@ -10503,7 +11042,7 @@ fp_expr:
                     mem64[stack + frame.aux0] = op
                     a0 := op
                     invoke get_slot_reg
-                    if r0 >=u 12 then
+                    if r0 >=u SLOT_STACK_LIM then
                         addr.near @a0, s_addr_t1_l
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.aux0]
@@ -10512,7 +11051,7 @@ fp_expr:
                         a0 := s_dst
                         a1 = 0
                         a2 := s_f32
-                        a3 = 6
+                        a3 = REG_SEL_T1
                         a4 = -1
                         invoke emit_fp_mem
                         goto .done
@@ -10553,11 +11092,11 @@ fp_expr:
             if kind == defs.NK_INDEX then
                 a0 = mem32[s_np + defs.AstNode.a]
                 invoke get_ptr_reg
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     mem64[stack + frame.aux0] = r0
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_ident_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         a4 := r0
                         a0 := s_dst
                         a1 = 0
@@ -10577,7 +11116,7 @@ fp_expr:
                     a1 = 0
                     a2 := s_f32
                     a3 = mem64[stack + frame.aux0]
-                    a4 = 5
+                    a4 = REG_SEL_T0
                     invoke emit_fp_mem
                     goto .done
                 end
@@ -10588,7 +11127,7 @@ fp_expr:
                     mem64[stack + frame.aux1] = r1 // b_slot
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_ident_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         op := r0
                     else
                         a0 = mem32[s_np + defs.AstNode.b]
@@ -10598,7 +11137,7 @@ fp_expr:
                         invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
                         invoke normalize_t0
-                        op = 5
+                        op = REG_SEL_T0
                     end
                     kind = mem64[stack + frame.aux0]
                     mem64[stack + frame.aux0] = op // idx_reg
@@ -10615,7 +11154,7 @@ fp_expr:
                     a0 := s_dst
                     a1 = 0
                     a2 := s_f32
-                    a3 = 6
+                    a3 = REG_SEL_T1
                     a4 = mem64[stack + frame.aux0]
                     invoke emit_fp_mem
                     goto .done
@@ -10623,7 +11162,7 @@ fp_expr:
                 // Dynamic pointer expression + promoted register index (matches calc_spill_expr .cse_idx_p)
                 a0 = mem32[s_np + defs.AstNode.b]
                 invoke get_ident_reg
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     mem64[stack + frame.aux0] = r0
                     a0 = mem32[s_np + defs.AstNode.a]
                     invoke parser.node_ptr
@@ -10640,7 +11179,7 @@ fp_expr:
                         a0 := s_dst
                         a1 = 0
                         a2 := s_f32
-                        a3 = 5
+                        a3 = REG_SEL_T0
                         a4 = mem64[stack + frame.aux0]
                         invoke emit_fp_mem
                         goto .done
@@ -10654,7 +11193,7 @@ fp_expr:
                 a0 := s_dst
                 a1 = 0
                 a2 := s_f32
-                a3 = 6
+                a3 = REG_SEL_T1
                 a4 = -1
                 invoke emit_fp_mem
                 goto .done
@@ -10869,7 +11408,7 @@ fp_expr:
                             a0 = 0
                             a1 = 1
                             a2 := s_f32
-                            a3 = 6
+                            a3 = REG_SEL_T1
                             a4 = -1
                             invoke emit_fp_mem
                             a0 = mem32[s_np + defs.AstNode.b]
@@ -10889,7 +11428,7 @@ fp_expr:
                             a0 = 0
                             a1 = 0
                             a2 := s_f32
-                            a3 = 6
+                            a3 = REG_SEL_T1
                             a4 = -1
                             invoke emit_fp_mem
                             a0 = mem64[stack + frame.aux1]
@@ -11024,7 +11563,7 @@ emit_fp_cmp_branch:
                     a0 = 0
                     a1 = 1
                     a2 := s_f32
-                    a3 = 6
+                    a3 = REG_SEL_T1
                     a4 = -1
                     invoke emit_fp_mem
                     a0 = mem32[s_np + defs.AstNode.b]
@@ -11044,7 +11583,7 @@ emit_fp_cmp_branch:
                     a0 = 0
                     a1 = 0
                     a2 := s_f32
-                    a3 = 6
+                    a3 = REG_SEL_T1
                     a4 = -1
                     invoke emit_fp_mem
                     t0 = 0
@@ -11327,12 +11866,12 @@ emit_cmp_branch:
 				kind = mem64[stack + frame.rv]
 				lim = 4095
 				if kind <=u lim then
-					if s_lreg >=u 5 then
+					if s_lreg >=u GP_SLOT_LIMIT then
 						a0 = mem32[s_np + defs.AstNode.a]
 						a1 := s_depth
 						invoke expr
 					end
-					if s_lreg <u 5 then
+					if s_lreg <u GP_SLOT_LIMIT then
 						addr.near @a0, s_if_rs_pfx
 						invoke sys.out_cstr
 						a0 := s_lreg
@@ -11360,7 +11899,7 @@ emit_cmp_branch:
 			if kind == 2 then
 				a0 = mem64[stack + frame.rv]
 				invoke get_slot_reg
-				if r0 <u 5 then
+				if r0 <u GP_SLOT_LIMIT then
 					mem64[stack + frame.rreg] = r0
 					goto .cmp_rs_rhs
 				end
@@ -11368,12 +11907,12 @@ emit_cmp_branch:
 				kind = mem64[stack + frame.rv]
 				mem64[stack + frame.rreg] = kind
 			.cmp_rs_rhs:
-				if s_lreg >=u 5 then
+				if s_lreg >=u GP_SLOT_LIMIT then
 					a0 = mem32[s_np + defs.AstNode.a]
 					a1 := s_depth
 					invoke expr
 				end
-				if s_lreg <u 5 then
+				if s_lreg <u GP_SLOT_LIMIT then
 					addr.near @a0, s_if_rs_pfx
 					invoke sys.out_cstr
 					a0 := s_lreg
@@ -11398,7 +11937,7 @@ emit_cmp_branch:
 			end
 
 			// Case 3: promoted LHS (r_sL) with general RHS evaluated directly into t0
-			if s_lreg <u 5 then
+			if s_lreg <u GP_SLOT_LIMIT then
 				a0 = mem32[s_np + defs.AstNode.b]
 				a1 := s_depth
 				invoke expr
@@ -11624,7 +12163,7 @@ cond_jump:
         .gen_bool:
             a0 := s_cid
             invoke get_ident_reg
-            if r0 <u 5 then
+            if r0 <u GP_SLOT_LIMIT then
                 s_np := r0
                 addr.near @a0, s_if_rs_pfx
                 invoke sys.out_cstr
@@ -11711,7 +12250,7 @@ cond_branch:
         .gen_bool:
             a0 := s_cid
             invoke get_ident_reg
-            if r0 <u 5 then
+            if r0 <u GP_SLOT_LIMIT then
                 s_np := r0
                 addr.near @a0, s_if_rs_pfx
                 invoke sys.out_cstr
@@ -12029,7 +12568,7 @@ call_raw:
                             mem64[stack + frame.rv] = r1
                             a0 := r1
                             invoke get_slot_reg
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 mem64[stack + frame.rv] = r0
                                 addr.near @a0, s_ld_arg_pfx
                                 invoke sys.out_cstr
@@ -13610,7 +14149,7 @@ expr:
                     if r0 ~= 0 then
                         a0 = mem32[s_np + defs.AstNode.a]
                         invoke get_ptr_reg
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             a1 := r0
                             a0 = mem32[s_np + defs.AstNode.type_id]
                             a2 = 0
@@ -13809,7 +14348,7 @@ expr:
                         .fld_ptr:
                             a0 := s_aux
                             invoke get_ptr_reg
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 a1 := r0
                                 a0 = mem32[s_np + defs.AstNode.type_id]
                                 a2 = mem64[s_np + defs.AstNode.val]
@@ -13820,7 +14359,7 @@ expr:
                             a1 := s_depth
                             invoke expr
                             a0 = mem32[s_np + defs.AstNode.type_id]
-                            a1 = 5
+                            a1 = REG_SEL_T0
                             a2 = mem64[s_np + defs.AstNode.val]
                             invoke emit_load_base_off
                             goto .done
@@ -13829,7 +14368,7 @@ expr:
                             a1 := s_depth
                             invoke addr_expr
                             a0 = mem32[s_np + defs.AstNode.type_id]
-                            a1 = 5
+                            a1 = REG_SEL_T0
                             a2 = mem64[s_np + defs.AstNode.val]
                             invoke emit_load_base_off
                             goto .done
@@ -13874,7 +14413,7 @@ expr:
                                 .idx_ptr:
                                     a0 := s_aux
                                     invoke get_ptr_reg
-                                    if r0 <u 5 then
+                                    if r0 <u GP_SLOT_LIMIT then
                                         a1 := r0
                                         a0 = mem32[s_np + defs.AstNode.type_id]
                                         a2 := s_aux2
@@ -13885,7 +14424,7 @@ expr:
                                     a1 := s_depth
                                     invoke expr
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    a1 = 5
+                                    a1 = REG_SEL_T0
                                     a2 := s_aux2
                                     invoke emit_load_base_off
                                     goto .done
@@ -13894,7 +14433,7 @@ expr:
                                     a1 := s_depth
                                     invoke addr_expr
                                     a0 = mem32[s_np + defs.AstNode.type_id]
-                                    a1 = 5
+                                    a1 = REG_SEL_T0
                                     a2 := s_aux2
                                     invoke emit_load_base_off
                                     goto .done
@@ -13906,11 +14445,11 @@ expr:
                     s_aux = mem32[s_np + defs.AstNode.a]
                     a0 := s_aux
                     invoke get_ptr_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         s_aux2 := r0
                         a0 = mem32[s_np + defs.AstNode.b]
                         invoke get_ident_reg
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             a2 := r0
                             a0 = mem32[s_np + defs.AstNode.type_id]
                             a1 := s_aux2
@@ -13926,7 +14465,7 @@ expr:
                         invoke normalize_t0
                         a0 = mem32[s_np + defs.AstNode.type_id]
                         a1 := s_aux2
-                        a2 = 5
+                        a2 = REG_SEL_T0
                         invoke emit_load_base_idx
                         goto .done
                     end
@@ -13937,7 +14476,7 @@ expr:
                         s_aux2 := r1
                         a0 = mem32[s_np + defs.AstNode.b]
                         invoke get_ident_reg
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             mem64[stack + frame.idx_r] = r0
                         else
                             a0 = mem32[s_np + defs.AstNode.b]
@@ -13947,7 +14486,7 @@ expr:
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.type_id]
                             invoke normalize_t0
-                            op = 5
+                            op = REG_SEL_T0
                             mem64[stack + frame.idx_r] = op
                         end
                         kind = mem64[stack + frame.b_kind]
@@ -13962,14 +14501,14 @@ expr:
                             invoke sys.out_nl
                         end
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        a1 = 6
+                        a1 = REG_SEL_T1
                         a2 = mem64[stack + frame.idx_r]
                         invoke emit_load_base_idx
                         goto .done
                     end
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_ident_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         s_aux2 := r0
                         a0 := s_aux
                         invoke parser.node_ptr
@@ -13984,7 +14523,7 @@ expr:
                             a1 := s_depth
                             invoke expr
                             a0 = mem32[s_np + defs.AstNode.type_id]
-                            a1 = 5
+                            a1 = REG_SEL_T0
                             a2 := s_aux2
                             invoke emit_load_base_idx
                             goto .done
@@ -14393,7 +14932,7 @@ expr:
                         if kind ~= defs.TY_FLOAT then
                             a0 = mem32[s_np + defs.AstNode.b]
                             invoke get_ident_reg
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 s_aux2 := r0
                                 a0 = mem32[s_np + defs.AstNode.a]
                                 a1 := s_depth
@@ -15867,15 +16406,15 @@ stmt:
                         a0 = mem32[r0 + defs.Sym.slot]
                         mem64[stack + frame.rv] = a0
                         invoke get_slot_reg
-                        if r0 >=u 8 then
-                            if r0 <=u 11 then
+                        if r0 >=u FP_SLOT_BASE then
+                            if r0 <u SLOT_STACK_LIM then
                                 mem64[stack + frame.rk] = r0
                                 a0 := s_aux
                                 a1 := s_depth
                                 a2 = 0
                                 invoke fp_expr
                                 a0 = mem64[stack + frame.rk]
-                                a0 -= 6
+                                a0 -= 9
                                 a1 = 0
                                 op = mem64[stack + frame.lbl_h]
                                 op = mem32[op + defs.Sym.type_id]
@@ -15905,7 +16444,7 @@ stmt:
                                 else
                                     a2 = 0
                                 end
-                                a3 = 6
+                                a3 = REG_SEL_T1
                                 a4 = -1
                                 invoke emit_fp_mem
                                 goto .done
@@ -15915,7 +16454,7 @@ stmt:
                     op = mem64[stack + frame.lbl_h]
                     a0 = mem32[op + defs.Sym.slot]
                     invoke get_slot_reg
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         a2 := r0
                         a0 := s_aux
                         op = mem64[stack + frame.lbl_h]
@@ -16561,14 +17100,14 @@ stmt:
                             goto .asgn_fp_eq
                         elseif op == defs.TY_ID_F64 then
                         .asgn_fp_eq:
-                            if kind >=u 8 then
-                                if kind <=u 11 then
+                            if kind >=u FP_SLOT_BASE then
+                                if kind <u SLOT_STACK_LIM then
                                     a0 := s_aux2
                                     a1 := s_depth
                                     a2 = 0
                                     invoke fp_expr
                                     a0 = mem64[stack + frame.lbl_c]
-                                    a0 -= 6
+                                    a0 -= 9
                                     a1 = 0
                                     op = mem64[stack + frame.lbl_h]
                                     op = mem32[op + defs.Sym.type_id]
@@ -16599,7 +17138,7 @@ stmt:
                                     else
                                         a2 = 0
                                     end
-                                    a3 = 6
+                                    a3 = REG_SEL_T1
                                     a4 = -1
                                     invoke emit_fp_mem
                                     goto .done
@@ -16629,7 +17168,7 @@ stmt:
                             goto .done
                         end
                         kind = mem64[stack + frame.lbl_c]
-                        if kind <u 5 then
+                        if kind <u GP_SLOT_LIMIT then
                             a0 := s_aux2
                             op = mem64[stack + frame.lbl_h]
                             a1 = mem32[op + defs.Sym.type_id]
@@ -16645,8 +17184,8 @@ stmt:
                     else
                         // #158: Direct-register compound assignment on FP-promoted local (`z += dz_dx` -> 1 insn!)
                         kind = mem64[stack + frame.lbl_c]
-                        if kind >=u 8 then
-                            if kind <=u 11 then
+                        if kind >=u FP_SLOT_BASE then
+                            if kind <u SLOT_STACK_LIM then
                                 op = 0
                                 match s_aux3
                                 when defs.TK_PLUS_EQ then
@@ -16673,7 +17212,7 @@ stmt:
                                     end
                                     a0 = mem64[stack + frame.rk]
                                     a1 = mem64[stack + frame.lbl_c]
-                                    a1 -= 6
+                                    a1 -= 9
                                     op = mem64[stack + frame.lbl_h]
                                     op = mem32[op + defs.Sym.type_id]
                                     if op == defs.TY_ID_F32 then
@@ -16688,7 +17227,7 @@ stmt:
                         end
                         // Direct-register compound assignment on promoted integer local (r_s0..r_s4)
                         kind = mem64[stack + frame.lbl_c]
-                        if kind <u 5 then
+                        if kind <u GP_SLOT_LIMIT then
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.type_id]
                             invoke sema.type_ptr
@@ -16832,6 +17371,11 @@ stmt:
                                         a0 = mem32[op + defs.Sym.type_id]
                                         invoke sema.type_ptr
                                         op = mem32[r0 + defs.TypeDesc.kind]
+                                        if op == defs.TY_ENUM then
+                                            a0 = mem32[r0 + defs.TypeDesc.count]
+                                            invoke sema.type_ptr
+                                            op = mem32[r0 + defs.TypeDesc.kind]
+                                        end
                                         kind = mem64[stack + frame.rv]
                                         if op == defs.TY_UINT then
                                             if kind ~= 0 then
@@ -16892,7 +17436,7 @@ stmt:
                                         invoke load_imm_t0
                                         a0 := s_aux3
                                         a1 = mem64[stack + frame.lbl_c]
-                                        a2 = 5
+                                        a2 = REG_SEL_T0
                                         op = mem64[stack + frame.lbl_h]
                                         a3 = mem32[op + defs.Sym.type_id]
                                         invoke emit_rs_op_rhs
@@ -16904,7 +17448,7 @@ stmt:
                                     if r0 ~= 0 then
                                         a0 = mem64[stack + frame.rv]
                                         invoke get_slot_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             a2 := r0
                                             a0 := s_aux3
                                             a1 = mem64[stack + frame.lbl_c]
@@ -16916,7 +17460,7 @@ stmt:
                                             invoke load_slot_t0
                                             a0 := s_aux3
                                             a1 = mem64[stack + frame.lbl_c]
-                                            a2 = 5
+                                            a2 = REG_SEL_T0
                                             op = mem64[stack + frame.lbl_h]
                                             a3 = mem32[op + defs.Sym.type_id]
                                             invoke emit_rs_op_rhs
@@ -16944,7 +17488,7 @@ stmt:
                                         invoke load_rhs_t0
                                         a0 := s_aux3
                                         a1 = mem64[stack + frame.lbl_c]
-                                        a2 = 5
+                                        a2 = REG_SEL_T0
                                         op = mem64[stack + frame.lbl_h]
                                         a3 = mem32[op + defs.Sym.type_id]
                                         invoke emit_rs_op_rhs
@@ -16959,7 +17503,7 @@ stmt:
                                         invoke expr
                                         a0 := s_aux3
                                         a1 = mem64[stack + frame.lbl_c]
-                                        a2 = 5
+                                        a2 = REG_SEL_T0
                                         op = mem64[stack + frame.lbl_h]
                                         a3 = mem32[op + defs.Sym.type_id]
                                         invoke emit_rs_op_rhs
@@ -17073,6 +17617,11 @@ stmt:
                                     a0 = mem32[op + defs.Sym.type_id]
                                     invoke sema.type_ptr
                                     op = mem32[r0 + defs.TypeDesc.kind]
+                                    if op == defs.TY_ENUM then
+                                        a0 = mem32[r0 + defs.TypeDesc.count]
+                                        invoke sema.type_ptr
+                                        op = mem32[r0 + defs.TypeDesc.kind]
+                                    end
                                     kind = mem64[stack + frame.rv]
                                     if op == defs.TY_UINT then
                                         if kind ~= 0 then
@@ -17194,7 +17743,7 @@ stmt:
                                         op = mem64[stack + frame.lbl_e]
                                         a0 = mem32[op + defs.AstNode.a]
                                         invoke get_ptr_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rk] = r0 // reg_num
                                             a0 := s_aux2
                                             a1 := s_depth
@@ -17223,7 +17772,7 @@ stmt:
                                                 op = mem64[stack + frame.lbl_e]
                                                 a0 = mem32[op + defs.AstNode.a]
                                                 invoke get_ptr_reg
-                                                if r0 <u 5 then
+                                                if r0 <u GP_SLOT_LIMIT then
                                                     mem64[stack + frame.rk] = r0 // reg_num
                                                     a0 := s_aux2
                                                     a1 := s_depth
@@ -17246,12 +17795,12 @@ stmt:
                                         op = mem64[stack + frame.lbl_e]
                                         a0 = mem32[op + defs.AstNode.a]
                                         invoke get_ptr_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rk] = r0 // base_reg
                                             op = mem64[stack + frame.lbl_e]
                                             a0 = mem32[op + defs.AstNode.b]
                                             invoke get_ident_reg
-                                            if r0 <u 5 then
+                                            if r0 <u GP_SLOT_LIMIT then
                                                 mem64[stack + frame.rv] = r0 // idx_reg
                                                 a0 := s_aux2
                                                 invoke get_ident_fp_reg
@@ -17298,7 +17847,7 @@ stmt:
                                                     a2 = 0
                                                 end
                                                 a3 = mem64[stack + frame.rk]
-                                                a4 = 5
+                                                a4 = REG_SEL_T0
                                                 invoke emit_fp_mem
                                                 goto .done
                                             end
@@ -17308,12 +17857,12 @@ stmt:
                                     op = mem64[stack + frame.lbl_e]
                                     a0 = mem32[op + defs.AstNode.a]
                                     invoke get_ptr_reg
-                                    if r0 <u 5 then
+                                    if r0 <u GP_SLOT_LIMIT then
                                         mem64[stack + frame.rk] = r0 // base_reg
                                         op = mem64[stack + frame.lbl_e]
                                         a0 = mem32[op + defs.AstNode.b]
                                         invoke get_ident_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rv] = r0 // idx_reg
                                             a0 := s_aux2
                                             a1 := s_depth
@@ -17345,7 +17894,7 @@ stmt:
                                             invoke load_rhs_t0
                                             a0 = mem64[stack + frame.lbl_h]
                                             a1 = mem64[stack + frame.rk]
-                                            a2 = 6
+                                            a2 = REG_SEL_T1
                                             invoke emit_store_base_idx
                                             goto .done
                                         end
@@ -17370,7 +17919,7 @@ stmt:
                                             op = mem64[stack + frame.lbl_e]
                                             a0 = mem32[op + defs.AstNode.b]
                                             invoke get_ident_reg
-                                            if r0 <u 5 then
+                                            if r0 <u GP_SLOT_LIMIT then
                                                 mem64[stack + frame.rv] = r0 // idx_reg
                                                 a0 := s_aux2
                                                 a1 := s_depth
@@ -17387,7 +17936,7 @@ stmt:
                                                     invoke sys.out_nl
                                                 end
                                                 a0 = mem64[stack + frame.lbl_h]
-                                                a1 = 6
+                                                a1 = REG_SEL_T1
                                                 a2 = mem64[stack + frame.rv]
                                                 invoke emit_store_base_idx
                                                 goto .done
@@ -17400,7 +17949,7 @@ stmt:
                                     if op == defs.OP_DEREF then
                                         a0 = mem32[r0 + defs.AstNode.a]
                                         invoke get_ptr_reg
-                                        if r0 <u 5 then
+                                        if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rk] = r0 // reg_num
                                             a0 := s_aux2
                                             a1 := s_depth
@@ -17425,7 +17974,7 @@ stmt:
                                 a0 := s_aux
                                 a1 = mem64[stack + frame.lbl_h]
                                 invoke try_opt2_base_off
-                                if r0 <u 5 then
+                                if r0 <u GP_SLOT_LIMIT then
                                     mem64[stack + frame.lbl_e] = r0 // reg_num
                                     mem64[stack + frame.lbl_c] = r1 // disp
                                     if s_aux3 == defs.TK_SHL_EQ then
@@ -17571,7 +18120,7 @@ stmt:
                             a0 := s_aux2
                             a1 := op
                             invoke try_opt2_base_off
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 mem64[stack + frame.rk] = r0
                                 mem64[stack + frame.rv] = r1
                                 a0 := s_aux
@@ -18023,7 +18572,7 @@ stmt:
                     a0 := s_aux
                     invoke get_slot_reg
                     mem64[stack + frame.rk] = r0
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         addr.near @a0, s_if_rs_pfx
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.rk]
@@ -18061,7 +18610,7 @@ stmt:
                     a0 := s_aux
                     invoke get_slot_reg
                     mem64[stack + frame.rk] = r0
-                    if r0 <u 5 then
+                    if r0 <u GP_SLOT_LIMIT then
                         addr.near @a0, s_if_rs_pfx
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.rk]
@@ -18124,7 +18673,7 @@ stmt:
 
                 a0 := s_aux
                 invoke get_slot_reg
-                if r0 <u 5 then
+                if r0 <u GP_SLOT_LIMIT then
                     mem64[stack + frame.rk] = r0
                     addr.near @a0, s_rs_ind
                     invoke sys.out_cstr
@@ -18367,7 +18916,7 @@ stmt:
                         elseif r0 == 2 then
                             a0 := r1
                             invoke get_slot_reg
-                            if r0 <u 5 then
+                            if r0 <u GP_SLOT_LIMIT then
                                 mem64[stack + frame.rv] = r0
                                 addr.near @a0, s_r0_mov_rs
                                 invoke sys.out_cstr
@@ -21137,7 +21686,7 @@ func_body:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, used_vm: u64, vol_clob: u64, max_vol: u64, argc: u64, p_idx: u64, best_lo: u64, best_hi: u64, cand_m: u64, cand_min: u64, cand_reg: u64, cand_bit: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16], param_slot: u32[6]), align 16
             s_id := a0
             invoke parser.node_ptr
             s_np := r0
@@ -21193,6 +21742,49 @@ func_body:
             tmp &= defs.NFLG_HAS_CALLS
             mem64[stack + frame.has_calls] = tmp
 
+            // M3B: parameter count, param_slot map, and leaf volatile-GP eligibility/clobber mask
+            tmp = mem64[s_sym + defs.Sym.val]
+            mem64[stack + frame.argc] = tmp
+            s_i = 0
+            movi @tmp, 0xffffffff
+            while s_i <u 6 do
+                addr_stack @tmp2, frame.param_slot
+                mem32[tmp2 + s_i * 4] = tmp
+                s_i += 1
+            end
+            tmp = 0
+            mem64[stack + frame.max_vol] = tmp
+            tmp = 63
+            mem64[stack + frame.vol_clob] = tmp
+            tmp = mem64[stack + frame.has_calls]
+            if tmp ~= 0 then
+                goto .no_vol_leaf
+            end
+            tmp = mem32[s_np + defs.AstNode.flags]
+            movi @tmp2, defs.NFLG_HAS_DEFER
+            tmp &= tmp2
+            if tmp ~= 0 then
+                goto .no_vol_leaf
+            end
+            a0 = mem32[s_np + defs.AstNode.c]
+            invoke ast_has_raw_asm
+            if r0 ~= 0 then
+                goto .no_vol_leaf
+            end
+            tmp = mem64[state + defs.State.target_abi]
+            if tmp == defs.ABI_PORTABLE then
+                tmp = 4
+            elseif tmp == defs.ABI_WIN64_X64 then
+                tmp = 4
+            else
+                tmp = 6
+            end
+            mem64[stack + frame.max_vol] = tmp
+            a0 = mem32[s_np + defs.AstNode.c]
+            invoke ast_vol_clobber_mask
+            mem64[stack + frame.vol_clob] = r0
+        .no_vol_leaf:
+
             s_n = mem64[s_sym + defs.Sym.aux] // n_slots
             mem64[stack + frame.n_slots] = s_n
 
@@ -21201,6 +21793,7 @@ func_body:
             mem64[stack + frame.n_prom] = tmp
             mem64[stack + frame.n_stk_loc] = tmp
             mem64[stack + frame.used_sm] = tmp
+            mem64[stack + frame.used_vm] = tmp
             invoke compute_pin_s_mask
             mem64[stack + frame.pin_sm] = r0
 
@@ -21248,11 +21841,14 @@ func_body:
                 end
 
                 // Rule A: Record parameter declarations (init_weight = 1, first_pos = 0, last_pos = 0)
+                tmp = 0
+                mem64[stack + frame.tmp_val] = tmp // param index k
                 s_i = mem32[s_np + defs.AstNode.a]
                 while s_i ~= 0 do
                     a0 := s_i
                     invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
+                    mem64[stack + frame.cand_reg] = a0 // save sym_id for param_slot
                     a1 = mem64[stack + frame.slot_tbl]
                     a2 = mem64[stack + frame.n_slots]
                     a3 = 1
@@ -21261,6 +21857,19 @@ func_body:
                         tmp = 0
                         mem32[r0 + SlotInfo.first_pos] = tmp
                         mem32[r0 + SlotInfo.last_pos] = tmp
+                    end
+                    a0 = mem64[stack + frame.cand_reg]
+                    invoke sema.sym_ptr
+                    tmp = mem32[r0 + defs.Sym.slot]
+                    tmp2 = mem64[stack + frame.tmp_val]
+                    if tmp2 <u 6 then
+                        a0 := tmp2
+                        a0 <<= 2
+                        addr_stack @a1, frame.param_slot
+                        a1 += a0
+                        mem32[a1] = tmp
+                        tmp2 += 1
+                        mem64[stack + frame.tmp_val] = tmp2
                     end
                     a0 := s_i
                     invoke parser.node_ptr
@@ -21278,7 +21887,7 @@ func_body:
                 a3 = 1
                 invoke analyze_slots
 
-                // Opt 3: Greedy disjoint-interval coloring of eligible GP slots onto abi.s0..abi.s4
+                // Opt 3 / M3B: Greedy disjoint-interval coloring; leaf functions try volatile GP regs (r_s5..r_s10) before callee-saved abi.s0..s4
             .color_loop:
                 tmp = 0
                 tmp -= 1
@@ -21324,57 +21933,192 @@ func_body:
                 tmp += tmp2
                 a2 = mem32[tmp + SlotInfo.first_pos]
                 a3 = mem32[tmp + SlotInfo.last_pos]
+                mem64[stack + frame.best_lo] = a2
+                mem64[stack + frame.best_hi] = a3
 
+                // Identify whether best_slot is parameter k (0..5)
+                tmp = 0
+                tmp -= 1
+                mem64[stack + frame.p_idx] = tmp
                 s_i = 0
-                a1 = 1
-            .try_reg:
-                if s_i >=u 5 then
-                    tmp = mem64[stack + frame.best_slot]
-                    tmp <<= 5
-                    tmp2 = mem64[stack + frame.slot_tbl]
-                    tmp += tmp2
-                    movi @a0, 0xfffffffe
-                    mem32[tmp + SlotInfo.reg] = a0
-                    goto .color_loop
-                end
-                tmp2 = mem64[stack + frame.pin_sm]
-                tmp2 &= a1
-                if tmp2 ~= 0 then
-                    a1 <<= 1
-                    s_i += 1
-                    goto .try_reg
-                end
-                s_n = 0
-                a0 = mem64[stack + frame.n_slots]
-            .chk_j:
-                if s_n <u a0 then
-                    tmp := s_n
-                    tmp <<= 5
-                    tmp2 = mem64[stack + frame.slot_tbl]
-                    tmp += tmp2
-                    tmp2 = mem32[tmp + SlotInfo.reg]
-                    if tmp2 == s_i then
-                        tmp2 = mem32[tmp + SlotInfo.last_pos]
-                        if tmp2 >=u a2 then
-                            tmp2 = mem32[tmp + SlotInfo.first_pos]
-                            if a3 >=u tmp2 then
-                                a1 <<= 1
-                                s_i += 1
-                                goto .try_reg
-                            end
-                        end
+                while s_i <u 6 do
+                    addr_stack @tmp2, frame.param_slot
+                    tmp = mem32[tmp2 + s_i * 4]
+                    tmp2 = mem64[stack + frame.best_slot]
+                    if tmp == tmp2 then
+                        mem64[stack + frame.p_idx] = s_i
+                        break
                     end
-                    s_n += 1
-                    goto .chk_j
+                    s_i += 1
                 end
+
+                // Try volatile GP registers first when leaf-eligible
+                tmp = mem64[stack + frame.max_vol]
+                if tmp == 0 then
+                    goto .try_callee
+                end
+                tmp2 = mem64[stack + frame.p_idx]
+                if tmp2 >=u 6 then
+                    // Regular local: m = max_vol-1 down to 0
+                    tmp = mem64[stack + frame.max_vol]
+                    tmp -= 1
+                    mem64[stack + frame.cand_m] = tmp
+                    tmp2 = 0
+                    mem64[stack + frame.cand_min] = tmp2
+                    tmp2 = 1
+                    s_i = 0
+                    while s_i <u tmp do
+                        tmp2 <<= 1
+                        s_i += 1
+                    end
+                    mem64[stack + frame.cand_bit] = tmp2
+                    goto .vol_desc_loop
+                end
+
+                // Parameter p_idx: try natural zero-copy home m = p_idx first (if p_idx < max_vol)
+                tmp2 = mem64[stack + frame.p_idx]
+                tmp = mem64[stack + frame.max_vol]
+                if tmp2 >=u tmp then
+                    goto .vol_param_desc
+                end
+                mem64[stack + frame.cand_m] = tmp2
+                tmp = 1
+                s_i = 0
+                while s_i <u tmp2 do
+                    tmp <<= 1
+                    s_i += 1
+                end
+                mem64[stack + frame.cand_bit] = tmp
+                tmp = mem64[stack + frame.vol_clob]
+                tmp2 = mem64[stack + frame.cand_bit]
+                tmp &= tmp2
+                if tmp ~= 0 then
+                    goto .vol_param_desc
+                end
+                tmp2 = mem64[stack + frame.cand_m]
+                tmp2 += GP_VOL_BASE
+                mem64[stack + frame.cand_reg] = tmp2
+                a0 := tmp2
+                a1 = mem64[stack + frame.best_lo]
+                a2 = mem64[stack + frame.best_hi]
+                a3 = mem64[stack + frame.slot_tbl]
+                a4 = mem64[stack + frame.n_slots]
+                invoke color_reg_conflicts
+                if r0 == 0 then
+                    goto .assign_cand
+                end
+            .vol_param_desc:
+                // Parameter fallback: m = max_vol-1 down to argc (never steal live incoming a_m)
+                tmp = mem64[stack + frame.max_vol]
+                tmp -= 1
+                mem64[stack + frame.cand_m] = tmp
+                tmp2 = mem64[stack + frame.argc]
+                mem64[stack + frame.cand_min] = tmp2
+                tmp2 = 1
+                s_i = 0
+                while s_i <u tmp do
+                    tmp2 <<= 1
+                    s_i += 1
+                end
+                mem64[stack + frame.cand_bit] = tmp2
+                goto .vol_desc_loop
+
+            .vol_desc_loop:
+                tmp = mem64[stack + frame.cand_m]
+                tmp2 = mem64[stack + frame.cand_min]
+                if tmp <u tmp2 then
+                    goto .try_callee
+                end
+                // Skip clobbered volatile registers
+                tmp = mem64[stack + frame.cand_bit]
+                tmp2 = mem64[stack + frame.vol_clob]
+                tmp &= tmp2
+                if tmp ~= 0 then
+                    goto .vol_desc_next
+                end
+                tmp = mem64[stack + frame.cand_m]
+                tmp += GP_VOL_BASE
+                mem64[stack + frame.cand_reg] = tmp
+                a0 := tmp
+                a1 = mem64[stack + frame.best_lo]
+                a2 = mem64[stack + frame.best_hi]
+                a3 = mem64[stack + frame.slot_tbl]
+                a4 = mem64[stack + frame.n_slots]
+                invoke color_reg_conflicts
+                if r0 == 0 then
+                    goto .assign_cand
+                end
+            .vol_desc_next:
+                tmp = mem64[stack + frame.cand_m]
+                tmp2 = mem64[stack + frame.cand_min]
+                if tmp == tmp2 then
+                    goto .try_callee
+                end
+                tmp -= 1
+                mem64[stack + frame.cand_m] = tmp
+                tmp = mem64[stack + frame.cand_bit]
+                tmp >>= 1
+                mem64[stack + frame.cand_bit] = tmp
+                goto .vol_desc_loop
+
+            .try_callee:
+                s_i = 0
+                tmp = 1
+                mem64[stack + frame.cand_bit] = tmp
+            .callee_loop:
+                if s_i >=u GP_CALLEE_CNT then
+                    goto .color_fail
+                end
+                tmp = mem64[stack + frame.pin_sm]
+                tmp2 = mem64[stack + frame.cand_bit]
+                tmp &= tmp2
+                if tmp ~= 0 then
+                    goto .callee_next
+                end
+                mem64[stack + frame.cand_reg] = s_i
+                a0 := s_i
+                a1 = mem64[stack + frame.best_lo]
+                a2 = mem64[stack + frame.best_hi]
+                a3 = mem64[stack + frame.slot_tbl]
+                a4 = mem64[stack + frame.n_slots]
+                invoke color_reg_conflicts
+                if r0 == 0 then
+                    goto .assign_cand
+                end
+            .callee_next:
+                s_i += 1
+                tmp = mem64[stack + frame.cand_bit]
+                tmp += tmp
+                mem64[stack + frame.cand_bit] = tmp
+                goto .callee_loop
+
+            .color_fail:
                 tmp = mem64[stack + frame.best_slot]
                 tmp <<= 5
                 tmp2 = mem64[stack + frame.slot_tbl]
                 tmp += tmp2
-                mem32[tmp + SlotInfo.reg] = s_i
-                tmp2 = mem64[stack + frame.used_sm]
-                tmp2 |= a1
-                mem64[stack + frame.used_sm] = tmp2
+                movi @a0, 0xfffffffe
+                mem32[tmp + SlotInfo.reg] = a0
+                goto .color_loop
+
+            .assign_cand:
+                tmp = mem64[stack + frame.best_slot]
+                tmp <<= 5
+                tmp2 = mem64[stack + frame.slot_tbl]
+                tmp += tmp2
+                a0 = mem64[stack + frame.cand_reg]
+                mem32[tmp + SlotInfo.reg] = a0
+                if a0 <u GP_CALLEE_CNT then
+                    tmp = mem64[stack + frame.used_sm]
+                    tmp2 = mem64[stack + frame.cand_bit]
+                    tmp |= tmp2
+                    mem64[stack + frame.used_sm] = tmp
+                else
+                    tmp = mem64[stack + frame.used_vm]
+                    tmp2 = mem64[stack + frame.cand_bit]
+                    tmp |= tmp2
+                    mem64[stack + frame.used_vm] = tmp
+                end
                 goto .color_loop
             .prom_done:
                 // Reset any 0xfffffffe markers back to 0xffffffff
@@ -21421,7 +22165,7 @@ func_body:
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
                             tmp2 = mem32[tmp + SlotInfo.reg]
-                            if tmp2 >=u 12 then
+                            if tmp2 >=u SLOT_STACK_LIM then
                                 tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
                                     tmp2 = mem32[tmp + SlotInfo.score]
@@ -21444,7 +22188,7 @@ func_body:
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
                         tmp2 := s_i
-                        tmp2 += 8 // 8..11 -> fp reg 2..5
+                        tmp2 += FP_SLOT_BASE // 11..14 -> fp reg 2..5
                         mem32[tmp + SlotInfo.reg] = tmp2
                         s_i += 1
                     end
@@ -21463,7 +22207,7 @@ func_body:
                     s_i = 0
                     tmp = 1
                     mem64[stack + frame.need_comma] = tmp
-                    while s_i <u 5 do
+                    while s_i <u GP_CALLEE_CNT do
                         tmp = mem64[stack + frame.need_comma]
                         tmp2 = mem64[stack + frame.pin_sm]
                         a0 = mem64[stack + frame.used_sm]
@@ -21489,7 +22233,7 @@ func_body:
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
                             tmp2 = mem32[tmp + SlotInfo.reg]
-                            if tmp2 >=u 12 then
+                            if tmp2 >=u SLOT_STACK_LIM then
                                 tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
                                     tmp2 = mem32[tmp + SlotInfo.score]
@@ -21536,7 +22280,7 @@ func_body:
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
                     tmp2 = mem32[tmp + SlotInfo.reg]
-                    if tmp2 >=u 12 then
+                    if tmp2 >=u SLOT_STACK_LIM then
                         tmp2 = mem64[stack + frame.tmp_val]
                         mem32[tmp + SlotInfo.frame_off] = tmp2
                         tmp = mem32[tmp + SlotInfo.size]
@@ -21573,7 +22317,7 @@ func_body:
                 tmp2 = mem64[stack + frame.slot_tbl]
                 tmp += tmp2
                 tmp2 = mem32[tmp + SlotInfo.reg]
-                if tmp2 >=u 12 then
+                if tmp2 >=u SLOT_STACK_LIM then
                     tmp2 = mem32[tmp + SlotInfo.flags]
                     if tmp2 == 0 then
                         a1 += 1
@@ -21654,8 +22398,10 @@ func_body:
                 end
             end
 
-            // Emit promoted register aliases: `let r_s<k> @ abi.s<k>, ...` (only for used_sm bits)
+            // Emit promoted register aliases: `let r_s<k> @ abi.s<k>, ...` and `r_s<5+m> @ abi.arg<m>, ...`
             s_n = mem64[stack + frame.used_sm]
+            tmp2 = mem64[stack + frame.used_vm]
+            s_n |= tmp2
             if s_n ~= 0 then
                 addr.near @a0, s_let_rs_pfx
                 invoke sys.out_cstr
@@ -21663,7 +22409,7 @@ func_body:
                 mem64[stack + frame.tmp_val] = tmp
                 s_i = 0
                 s_n = 1
-                while s_i <u 5 do
+                while s_i <u GP_CALLEE_CNT do
                     tmp2 = mem64[stack + frame.used_sm]
                     tmp2 &= s_n
                     if tmp2 ~= 0 then
@@ -21677,6 +22423,32 @@ func_body:
                         a0 := s_i
                         invoke sys.out_u64
                         addr.near @a0, s_at_abi_s
+                        invoke sys.out_cstr
+                        a0 := s_i
+                        invoke sys.out_u64
+                        tmp = 1
+                        mem64[stack + frame.tmp_val] = tmp
+                    end
+                    s_n <<= 1
+                    s_i += 1
+                end
+                s_i = 0
+                s_n = 1
+                while s_i <u 6 do
+                    tmp2 = mem64[stack + frame.used_vm]
+                    tmp2 &= s_n
+                    if tmp2 ~= 0 then
+                        tmp = mem64[stack + frame.tmp_val]
+                        if tmp ~= 0 then
+                            addr.near @a0, s_comma_sp
+                            invoke sys.out_cstr
+                        end
+                        addr.near @a0, s_rs_pfx
+                        invoke sys.out_cstr
+                        a0 := s_i
+                        a0 += GP_VOL_BASE
+                        invoke sys.out_u64
+                        addr.near @a0, s_at_abi_arg
                         invoke sys.out_cstr
                         a0 := s_i
                         invoke sys.out_u64
@@ -21711,7 +22483,7 @@ func_body:
                     a0 = mem64[stack + frame.slot_tbl]
                     tmp += a0
                     a1 = mem32[tmp + SlotInfo.reg]
-                    if a1 >=u 12 then
+                    if a1 >=u SLOT_STACK_LIM then
                         a0 = mem32[tmp + SlotInfo.size]
                         if a0 >u 8 then
                             a0 += 7
@@ -21803,7 +22575,7 @@ func_body:
 
                     s_i = 0
                     s_n = 1
-                    while s_i <u 5 do
+                    while s_i <u GP_CALLEE_CNT do
                         tmp2 = mem64[stack + frame.used_sm]
                         tmp2 &= s_n
                         if tmp2 ~= 0 then
@@ -21860,7 +22632,7 @@ func_body:
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
                         tmp2 = mem32[tmp + SlotInfo.reg]
-                        if tmp2 >=u 12 then
+                        if tmp2 >=u SLOT_STACK_LIM then
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
                                 addr.near @a0, s_comma_sp
@@ -22144,7 +22916,7 @@ func_body:
                     if tmp2 <u 8 then
                         a0 = mem64[stack + frame.best_slot]
                         invoke get_slot_reg
-                        if r0 <u 5 then
+                        if r0 <u GP_SLOT_LIMIT then
                             a0 = mem64[stack + frame.best_slot]
                             a1 := s_n
                             invoke store_slot_arg
@@ -24636,6 +25408,7 @@ s_comma_outargs48: byte ", outargs 48", 0
 s_let_rs_pfx:     byte "        let ", 0
 s_rs_pfx:         byte "r_s", 0
 s_at_abi_s:       byte " @ abi.s", 0
+s_at_abi_arg:     byte " @ abi.arg", 0
 s_abi_s:          byte "abi.s", 0
 s_save_pfx:       byte "save ", 0
 s_abi_lr:         byte "abi.lr", 0
