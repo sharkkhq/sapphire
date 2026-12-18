@@ -839,5 +839,43 @@ for p in sys.argv[1:]:
 PY
 fi
 
+# ---------------------------------------------------------------------------
+# 6. Issue #236: --opt max aligns rotated x86-64 while loop body to 32B op-cache
+#    boundary (after unconditional jmp -> 0 executed NOPs) and promotes .text sh_addralign
+# ---------------------------------------------------------------------------
+cat > "$TMP/loop_align_236.asm" <<'EOF'
+export sum_n, function
+region text, alloc, exec, align=16
+sum_n:
+	do
+		let n @ abi.arg0, r @ abi.ret0, i @ abi.t0
+		r = 0
+		i = 0
+		while i <u n do
+			r += i
+			i += 1
+		end
+		ret
+	end
+end
+EOF
+"$SAP" build --emit obj --opt max --target sysv_x64 "$TMP/loop_align_236.asm" -o "$TMP/loop_236_x64.o"
+"$SAP" build --emit obj --opt max --target aapcs64 "$TMP/loop_align_236.asm" -o "$TMP/loop_236_a64.o"
+if readelf -WS "$TMP/loop_236_x64.o" | awk '/ \.text /{print $NF}' | grep -qx "32"; then
+	ok "issue #236: --opt max promotes x86-64 .text alignment to 32B for rotated while loop"
+else
+	bad "issue #236: expected .text sh_addralign == 32 on sysv_x64 --opt max"
+fi
+if objdump -d "$TMP/loop_236_x64.o" | grep -qE '^\s*20:\s+4c 01 d0'; then
+	ok "issue #236: rotated while loop body starts cleanly on 32B boundary (0x20)"
+else
+	bad "issue #236: rotated while loop body not aligned to 0x20"
+fi
+if readelf -WS "$TMP/loop_236_a64.o" | awk '/ \.text /{print $NF}' | grep -qx "16"; then
+	ok "issue #236: AArch64 --opt max preserves 16B .text alignment (no x86 NOP pad)"
+else
+	bad "issue #236: unexpected AArch64 .text alignment"
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]

@@ -66,6 +66,14 @@ contract check_non_reserved
 	stack_net 0
 end
 
+contract check_edge_parity
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 128
+	stack_net 0
+end
+
 region text, align=16
 
 // out_buf (abi.arg0) receives u64 results for cross-arch bit-equality verification
@@ -679,6 +687,232 @@ check_non_reserved:
 		ret
 	end
 
+// Issue #234: exact x86-64 <-> AArch64 bit parity on NaN, +-0.0, +-Inf, +-2^63
+check_edge_parity:
+	do
+		let out @ abi.s0, a @ abi.s1, b @ abi.s2, c @ abi.s3, exp @ abi.s4
+		let a0 @ abi.arg0, r @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			out = a0
+
+			// f32 min/max signed zeros: min(-0,+0)==-0, min(+0,-0)==-0, max(-0,+0)==+0, max(+0,-0)==+0
+			movi @a, 0x80000000
+			b = 0
+			c = f32_min(a, b)
+			mem64[out + 0] = c
+			if c ~= a then
+				r = 101
+				goto .done
+			end
+			c = f32_min(b, a)
+			mem64[out + 8] = c
+			if c ~= a then
+				r = 102
+				goto .done
+			end
+			c = f32_max(a, b)
+			mem64[out + 16] = c
+			if c ~= b then
+				r = 103
+				goto .done
+			end
+			c = f32_max(b, a)
+			mem64[out + 24] = c
+			if c ~= b then
+				r = 104
+				goto .done
+			end
+
+			// f32 min/max NaN (IEEE minNum/maxNum): returns non-NaN; both NaN -> first operand
+			movi @a, 0x7fc00001
+			movi @b, 0x3f800000
+			c = f32_min(a, b)
+			mem64[out + 32] = c
+			if c ~= b then
+				r = 105
+				goto .done
+			end
+			c = f32_min(b, a)
+			mem64[out + 40] = c
+			if c ~= b then
+				r = 106
+				goto .done
+			end
+			c = f32_max(a, b)
+			mem64[out + 48] = c
+			if c ~= b then
+				r = 107
+				goto .done
+			end
+			c = f32_max(b, a)
+			mem64[out + 56] = c
+			if c ~= b then
+				r = 108
+				goto .done
+			end
+			movi @b, 0x7fc00002
+			c = f32_min(a, b)
+			mem64[out + 64] = c
+			if c ~= a then
+				r = 109
+				goto .done
+			end
+
+			// f64 min/max signed zeros & NaN
+			movi @a, 0x8000000000000000
+			b = 0
+			c = f64_min(a, b)
+			mem64[out + 72] = c
+			if c ~= a then
+				r = 110
+				goto .done
+			end
+			c = f64_min(b, a)
+			mem64[out + 80] = c
+			if c ~= a then
+				r = 111
+				goto .done
+			end
+			c = f64_max(a, b)
+			mem64[out + 88] = c
+			if c ~= b then
+				r = 112
+				goto .done
+			end
+			c = f64_max(b, a)
+			mem64[out + 96] = c
+			if c ~= b then
+				r = 113
+				goto .done
+			end
+			movi @a, 0x7ff8000000000001
+			movi @b, 0x3ff0000000000000
+			c = f64_min(a, b)
+			mem64[out + 104] = c
+			if c ~= b then
+				r = 114
+				goto .done
+			end
+			c = f64_min(b, a)
+			mem64[out + 112] = c
+			if c ~= b then
+				r = 115
+				goto .done
+			end
+			c = f64_max(a, b)
+			mem64[out + 120] = c
+			if c ~= b then
+				r = 116
+				goto .done
+			end
+			c = f64_max(b, a)
+			mem64[out + 128] = c
+			if c ~= b then
+				r = 117
+				goto .done
+			end
+			movi @b, 0x7ff8000000000002
+			c = f64_max(a, b)
+			mem64[out + 136] = c
+			if c ~= a then
+				r = 118
+				goto .done
+			end
+
+			// f32_to_i64: NaN -> 0, -NaN -> 0, +Inf/+2^63 -> INT64_MAX, -Inf/-2^63 -> INT64_MIN
+			movi @a, 0x7fc00000
+			c = f32_to_i64(a)
+			mem64[out + 144] = c
+			if c ~= 0 then
+				r = 119
+				goto .done
+			end
+			movi @a, 0xffc00000
+			a = f32_to_i64(a)
+			if a ~= 0 then
+				r = 120
+				goto .done
+			end
+			movi @a, 0x7f800000 // +Inf
+			c = f32_to_i64(a)
+			mem64[out + 152] = c
+			movi @exp, 0x7fffffffffffffff
+			if c ~= exp then
+				r = 121
+				goto .done
+			end
+			movi @a, 0x5f000000 // +2^63 f32
+			a = f32_to_i64(a)
+			if a ~= exp then
+				r = 122
+				goto .done
+			end
+			movi @a, 0xff800000 // -Inf
+			c = f32_to_i64(a)
+			mem64[out + 160] = c
+			movi @exp, 0x8000000000000000
+			if c ~= exp then
+				r = 123
+				goto .done
+			end
+			movi @a, 0xdf000000 // -2^63 f32
+			c = f32_to_i64(a)
+			mem64[out + 168] = c
+			if c ~= exp then
+				r = 124
+				goto .done
+			end
+
+			// f64_to_i64: NaN -> 0, -NaN -> 0, +Inf/+2^63 -> INT64_MAX, -Inf/-2^63 -> INT64_MIN
+			movi @a, 0x7ff8000000000000
+			c = f64_to_i64(a)
+			mem64[out + 176] = c
+			if c ~= 0 then
+				r = 125
+				goto .done
+			end
+			movi @a, 0xfff8000000000000
+			a = f64_to_i64(a)
+			if a ~= 0 then
+				r = 126
+				goto .done
+			end
+			movi @a, 0x7ff0000000000000 // +Inf
+			c = f64_to_i64(a)
+			mem64[out + 184] = c
+			movi @exp, 0x7fffffffffffffff
+			if c ~= exp then
+				r = 127
+				goto .done
+			end
+			movi @a, 0x43e0000000000000 // +2^63 f64
+			a = f64_to_i64(a)
+			if a ~= exp then
+				r = 128
+				goto .done
+			end
+			movi @a, 0xfff0000000000000 // -Inf
+			c = f64_to_i64(a)
+			mem64[out + 192] = c
+			movi @exp, 0x8000000000000000
+			if c ~= exp then
+				r = 129
+				goto .done
+			end
+			movi @a, 0xc3e0000000000000 // -2^63 f64
+			c = f64_to_i64(a)
+			mem64[out + 200] = c
+			if c ~= exp then
+				r = 130
+				goto .done
+			end
+
+			r = 0
+			.done:
+		end
+		ret
+	end
+
 end
 EOF
 
@@ -744,10 +978,18 @@ _start:
 			invoke fail_exit
 		end
 
-		// Write raw 272-byte result buffer to stdout for exact cross-arch bit comparison
+		a0 = buf
+		a0 += 272
+		invoke fplib.check_edge_parity
+		if r0 ~= 0 then
+			a0 := r0
+			invoke fail_exit
+		end
+
+		// Write raw 480-byte result buffer to stdout for exact cross-arch bit comparison
 		a0 = 1
 		a1 = buf
-		a2 = 272
+		a2 = 480
 		sys_trap sys.SYS_WRITE
 
 		a0 = 0
@@ -758,7 +1000,7 @@ end
 
 region data, align=16
 out_buf:
-	fill 272, 0
+	fill 480, 0
 end
 
 emit fplib.text
@@ -774,7 +1016,7 @@ echo "=== 1. Contract checks across 4 ABIs (sysv_x64, aapcs64, win64_x64, darwin
 for abi in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	out=$("$KY" check --target "$abi" --contracts --check-unemitted --lint --fmt "$TMP/fp_lib.asm")
 	echo "$out"
-	echo "$out" | grep -q "4 proven, 0 violated, 0 unproven, 0 findings" || { echo "FAIL: expected 4 proven on $abi" >&2; exit 1; }
+	echo "$out" | grep -q "5 proven, 0 violated, 0 unproven, 0 findings" || { echo "FAIL: expected 5 proven on $abi" >&2; exit 1; }
 done
 echo "  PASS: contracts + lint + fmt proven on sysv_x64, aapcs64, win64_x64, darwin_a64"
 
@@ -808,10 +1050,10 @@ fi
 echo "=== 4. Expand verification (expected native instructions, 0 calls) ==="
 "$KY" expand --target sysv_x64 "$TMP/fp_exe.asm" > "$TMP/fp_x64.exp"
 "$KY" expand --target aapcs64 "$TMP/fp_exe.asm" > "$TMP/fp_a64.exp"
-for insn in sqrtss sqrtsd cvtss2sd cvtsd2ss cvtsi2ss cvtsi2sd cvttss2si cvttsd2si addss subss mulss divss minss maxss addsd subsd mulsd divsd minsd maxsd cmpss cmpsd; do
+for insn in sqrtss sqrtsd cvtss2sd cvtsd2ss cvtsi2ss cvtsi2sd cvttss2si cvttsd2si addss subss mulss divss addsd subsd mulsd divsd ucomiss ucomisd orps orpd andps andpd cmpss cmpsd; do
 	grep -qE "\b${insn}\b" "$TMP/fp_x64.exp" || { echo "FAIL: missing $insn in sysv_x64 expand" >&2; exit 1; }
 done
-for insn in fsqrt fcvt scvtf fcvtzs fadd fsub fmul fdiv fmin fmax fcmp cset; do
+for insn in fsqrt fcvt scvtf fcvtzs fadd fsub fmul fdiv fminnm fmaxnm fcmp cset; do
 	grep -qE "\b${insn}\b" "$TMP/fp_a64.exp" || { echo "FAIL: missing $insn in aapcs64 expand" >&2; exit 1; }
 done
 echo "  PASS: expand verified for all 26 intrinsics on both x86-64 and AArch64"
