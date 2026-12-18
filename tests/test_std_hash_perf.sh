@@ -21,17 +21,19 @@ done
 echo "PASS: crc32.asm and crc32c.asm passed --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt (2/2 proven, 0 findings on all 4 ABIs)."
 
 out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/hash/xxhash.asm 2>&1)
-if [ "$(printf '%s\n' "$out" | grep -c '31 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
+if [ "$(printf '%s\n' "$out" | grep -c '41 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$out"
 	echo "FAIL: direct check failed on std/hash/xxhash.asm"
 	exit 1
 fi
-echo "PASS: xxhash.asm passed scalar --no-simd + AVX2/ASIMD --contracts --std-pin --pin-safe --lint --fmt (31/31 proven, 0 findings, 0 cpu-feature-mismatch on all 4 ABIs)."
+echo "PASS: xxhash.asm passed scalar --no-simd + AVX2/ASIMD + text_dispatch --contracts --std-pin --pin-safe --lint --fmt (41/41 proven, 0 findings, 0 cpu-feature-mismatch on all 4 ABIs)."
 
 echo "=== 2. Dual-Arch Bit-Exact Parity (Scalar vs AVX2 on x86-64, Scalar vs ASIMD on AArch64, Slicing-by-8 CRC32/CRC32C) ==="
 cat > "$TMP/parity.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
+import "std/simd/cpu.asm" as cpu
+import "std/simd/dispatch.asm" as disp
 import "std/hash/xxhash.asm" as xxhash
 import "std/hash/crc32.asm" as crc32
 import "std/hash/crc32c.asm" as crc32c
@@ -72,6 +74,15 @@ _check_xxh3:
 			h_sm = rv
 			if h_sc ~= h_sm then
 				rv = 10
+				goto .done
+			end
+
+			a0 = ptr
+			a1 = len
+			invoke xxhash.xxh3_64_auto
+			h_sm = rv
+			if h_sc ~= h_sm then
+				rv = 14
 				goto .done
 			end
 
@@ -123,6 +134,27 @@ _check_xxh3:
 			h_sm = mem64[t1 + 8]
 			if h_sc ~= h_sm then
 				rv = 13
+				goto .done
+			end
+
+			// 4. xxh3_128_auto parity
+			a0 = ptr
+			a1 = len
+			addr.near @a2, out_b
+			invoke xxhash.xxh3_128_auto
+
+			addr.near @t0, out_a
+			addr.near @t1, out_b
+			h_sc = mem64[t0]
+			h_sm = mem64[t1]
+			if h_sc ~= h_sm then
+				rv = 15
+				goto .done
+			end
+			h_sc = mem64[t0 + 8]
+			h_sm = mem64[t1 + 8]
+			if h_sc ~= h_sm then
+				rv = 16
 				goto .done
 			end
 
@@ -301,7 +333,10 @@ unaligned_lens:
 emit xxhash.rodata
 emit crc32.rodata
 emit crc32c.rodata
+emit cpu.text
+emit disp.text
 emit xxhash.text
+emit xxhash.text_dispatch
 if_arch x86_64
 	emit xxhash.text_avx2
 end

@@ -1,9 +1,11 @@
 // std/hash/xxhash.asm — Layer 1: Complete Official xxHash Family (XXH32, XXH64, XXH3-64, XXH3-128)
 // Matches Yann Collet's official xxHash v0.8.2 specification bit-for-bit across all length tiers.
 // Dependencies: none (freestanding, zero OS/syscalls, zero global mutable state, 0-byte import, pin-safe).
-// Regions: rodata, text, text_avx2 (x86-64 requires=avx2), text_asimd (AArch64 requires=asimd)
+// Regions: rodata, text, text_avx2 (x86-64 requires=avx2), text_asimd (AArch64 requires=asimd), text_dispatch (runtime SIMD dispatch via std/simd/dispatch.asm)
 
 module_version 1, 0, 0
+
+import "std/simd/dispatch.asm" as disp
 
 XXH_PRIME32_1 = 0x9E3779B1
 XXH_PRIME32_2 = 0x85EBCA77
@@ -1579,7 +1581,7 @@ _xxh3_merge_accs:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let acc_p @ abi.s0, sec @ abi.s1, res @ abi.s2, idx @ abi.s3
-			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0, hi @ abi.ret1
 
 			acc_p = a0
 			sec = a1
@@ -1597,7 +1599,16 @@ _xxh3_merge_accs:
 				a1 = mem64[sec + t1]
 				a1 ~= t0
 
-				invoke _mul128_fold64
+				t0 := a0
+				t1 := a1
+				if_arch aarch64
+					mul @rv, @t0, @t1
+					umulh @hi, @t0, @t1
+				elseif_arch x86
+					mov rax, @t0
+					mul @t1
+				end
+				rv ~= hi
 				res += rv
 				idx += 1
 			end
@@ -1614,7 +1625,7 @@ _xxh3_init_custom_secret:
 		let ksec @ abi.arg2, off @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		addr.near @ksec, _xxh3_ksecret
+		addr @ksec, _xxh3_ksecret
 		off = 0
 		while off <u 192 do
 			t0 = mem64[ksec + off]
@@ -1645,7 +1656,7 @@ _xxh3_hash_long_loop:
 			mem64[stack + frame.orig_sec] = a3
 
 			// Initialize acc[0..7] from _xxh3_init_acc
-			addr.near @t0, _xxh3_init_acc
+			addr @t0, _xxh3_init_acc
 			t1 = mem64[t0]
 			mem64[acc_p] = t1
 			t1 = mem64[t0 + 8]
@@ -1817,12 +1828,12 @@ xxh3_64_seed:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(acc: u64[8], csec: u8[192], rounds: u64), align 16
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let src @ abi.s0, len @ abi.s1, seed @ abi.s2, sec @ abi.s3, acc @ abi.s4
-			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0, hi @ abi.ret1
 
 			src = a0
 			len = a1
 			seed = a2
-			addr.near @sec, _xxh3_ksecret
+			addr @sec, _xxh3_ksecret
 
 			if len <=u 16 then
 				if len >u 8 then
@@ -2026,8 +2037,22 @@ xxh3_64_seed:
 					a0 += t1
 					a1 = sec
 					a1 += t1
-					a2 = seed
-					invoke _xxh3_mix16b
+					t0 = mem64[a1]
+					t0 += seed
+					a3 = mem64[a0]
+					t0 ~= a3
+					t1 = mem64[a1 + 8]
+					t1 -= seed
+					a3 = mem64[a0 + 8]
+					t1 ~= a3
+					if_arch aarch64
+						mul @rv, @t0, @t1
+						umulh @hi, @t0, @t1
+					elseif_arch x86
+						mov rax, @t0
+						mul @t1
+					end
+					rv ~= hi
 					acc += rv
 					t0 = mem64[stack + frame.rounds]
 					t0 += 1
@@ -2051,8 +2076,22 @@ xxh3_64_seed:
 					t1 += 3
 					a1 = sec
 					a1 += t1
-					a2 = seed
-					invoke _xxh3_mix16b
+					t0 = mem64[a1]
+					t0 += seed
+					a3 = mem64[a0]
+					t0 ~= a3
+					t1 = mem64[a1 + 8]
+					t1 -= seed
+					a3 = mem64[a0 + 8]
+					t1 ~= a3
+					if_arch aarch64
+						mul @rv, @t0, @t1
+						umulh @hi, @t0, @t1
+					elseif_arch x86
+						mov rax, @t0
+						mul @t1
+					end
+					rv ~= hi
 					acc += rv
 					t0 = mem64[stack + frame.rounds]
 					t0 += 1
@@ -2130,7 +2169,7 @@ xxh3_128_seed:
 			len = a1
 			seed = a2
 			out_p = a3
-			addr.near @sec, _xxh3_ksecret
+			addr @sec, _xxh3_ksecret
 
 			if len <=u 16 then
 				if len >u 8 then
@@ -2753,7 +2792,7 @@ if_arch x86_64
 				src = a0
 				len = a1
 				seed = a2
-				addr.near @sec, _xxh3_ksecret
+				addr @sec, _xxh3_ksecret
 				if seed ~= 0 then
 					addr_stack @t0, frame.csec
 					a0 = t0
@@ -2796,7 +2835,7 @@ if_arch x86_64
 				src = a0
 				len = a1
 				out_p = a2
-				addr.near @sec, _xxh3_ksecret
+				addr @sec, _xxh3_ksecret
 				addr_stack @t0, frame.acc
 				a0 = t0
 				a1 = src
@@ -3101,7 +3140,7 @@ if_arch aarch64
 				src = a0
 				len = a1
 				seed = a2
-				addr.near @sec, _xxh3_ksecret
+				addr @sec, _xxh3_ksecret
 				if seed ~= 0 then
 					addr_stack @t0, frame.csec
 					a0 = t0
@@ -3144,7 +3183,7 @@ if_arch aarch64
 				src = a0
 				len = a1
 				out_p = a2
-				addr.near @sec, _xxh3_ksecret
+				addr @sec, _xxh3_ksecret
 				addr_stack @t0, frame.acc
 				a0 = t0
 				a1 = src
@@ -3181,3 +3220,113 @@ if_arch aarch64
 		end
 	end
 end
+
+// ============================================================================
+// Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
+// ============================================================================
+
+contract _cb_xxh3_64
+	callback
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	contract _cb_xxh3_128
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			clobbers  abi.volatile_gp, flags
+			stack_max 640
+			stack_net 0
+		end
+
+		// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
+		contract xxh3_64_auto
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
+		contract xxh3_128_auto
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			clobbers  abi.volatile_gp, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		region text_dispatch, align=16
+		align 8
+		_xxh3_64_dispatch_tbl:
+			if_arch aarch64
+				qword xxh3_64_asimd
+			else
+				qword xxh3_64
+			end
+			if_arch x86_64
+				qword xxh3_64_avx2
+			else
+				qword 0
+			end
+			qword 0
+			qword 0
+
+			align 8
+		_xxh3_128_dispatch_tbl:
+			if_arch aarch64
+				qword xxh3_128_asimd
+			else
+				qword xxh3_128
+			end
+			if_arch x86_64
+				qword xxh3_128_avx2
+			else
+				qword 0
+			end
+			qword 0
+			qword 0
+
+			align 4
+			// xxh3_64_auto(arg0=src, arg1=len) -> ret0=u64
+		xxh3_64_auto:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+				let src @ abi.s0, len @ abi.s1, fn_ptr @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, align 16
+					src := a0
+					len := a1
+					addr @a0, _xxh3_64_dispatch_tbl
+					invoke disp.select_host
+					fn_ptr := r0
+					a0 := src
+					a1 := len
+					invoke_ind @fn_ptr // advise:contract _cb_xxh3_64
+				end
+				ret
+			end
+
+		align 4
+		// xxh3_128_auto(arg0=src, arg1=len, arg2=out16)
+		xxh3_128_auto:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+				let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, fn_ptr @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+					src := a0
+					len := a1
+					out_p := a2
+					addr @a0, _xxh3_128_dispatch_tbl
+					invoke disp.select_host
+					fn_ptr := r0
+					a0 := src
+					a1 := len
+					a2 := out_p
+					invoke_ind @fn_ptr // advise:contract _cb_xxh3_128
+				end
+				ret
+			end
+		end

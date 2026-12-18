@@ -1698,7 +1698,7 @@ _aes_init_common:
 			t0 <<= 2
 			mem64[stack + frame.total_v] = t0
 
-			addr.near @rcon_p, _aes_rcon
+			addr @rcon_p, _aes_rcon
 
 			mem32[key_p + AesKey.rounds] = a3:32
 			t0 = 0
@@ -2617,7 +2617,7 @@ align 4
 cbc_encrypt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let rv @ abi.ret0, t0 @ abi.t0
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let prm @ abi.s0, key_p @ abi.s1, chain_p @ abi.s2, len_s @ abi.s3, off @ abi.s4
 
 		if a0 == 0 then
@@ -2659,11 +2659,16 @@ cbc_encrypt:
 
 						off = 0
 						while off <u len_s do
-							a0 := chain_p
-							a1 := chain_p
 							a2 = mem64[prm + AesModeParams.src]
 							a2 += off
-							invoke _aes_xor16
+							t0 = mem64[chain_p]
+							t1 = mem64[a2]
+							t0 ^= t1
+							mem64[chain_p] = t0
+							t0 = mem64[chain_p + 8]
+							t1 = mem64[a2 + 8]
+							t0 ^= t1
+							mem64[chain_p + 8] = t0
 
 							a0 := key_p
 							a1 := chain_p
@@ -2672,9 +2677,10 @@ cbc_encrypt:
 
 							a0 = mem64[prm + AesModeParams.dst]
 							a0 += off
-							a1 := chain_p
-							a2 = 16
-							invoke _aes_copy
+							t0 = mem64[chain_p]
+							t1 = mem64[chain_p + 8]
+							mem64[a0] = t0
+							mem64[a0 + 8] = t1
 
 							off += 16
 						end
@@ -2701,7 +2707,7 @@ align 4
 cbc_decrypt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let rv @ abi.ret0, t0 @ abi.t0
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let prm @ abi.s0, key_p @ abi.s1, chain_p @ abi.s2, len_s @ abi.s3, off @ abi.s4
 
 		if a0 == 0 then
@@ -2746,8 +2752,10 @@ cbc_decrypt:
 							addr_stack @a0, frame.ctblk
 							a1 = mem64[prm + AesModeParams.src]
 							a1 += off
-							a2 = 16
-							invoke _aes_copy
+							t0 = mem64[a1]
+							t1 = mem64[a1 + 8]
+							mem64[a0] = t0
+							mem64[a0 + 8] = t1
 
 							a0 := key_p
 							addr_stack @a1, frame.ctblk
@@ -2757,13 +2765,20 @@ cbc_decrypt:
 							a0 = mem64[prm + AesModeParams.dst]
 							a0 += off
 							addr_stack @a1, frame.ptblk
-							a2 := chain_p
-							invoke _aes_xor16
+							t0 = mem64[a1]
+							t1 = mem64[chain_p]
+							t0 ^= t1
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							t1 = mem64[chain_p + 8]
+							t0 ^= t1
+							mem64[a0 + 8] = t0
 
-							a0 := chain_p
 							addr_stack @a1, frame.ctblk
-							a2 = 16
-							invoke _aes_copy
+							t0 = mem64[a1]
+							t1 = mem64[a1 + 8]
+							mem64[chain_p] = t0
+							mem64[chain_p + 8] = t1
 
 							off += 16
 						end
@@ -2970,7 +2985,13 @@ cfb128_encrypt:
 							a1 = mem64[prm + AesModeParams.dst]
 							a1 += off
 							off += a2
-							invoke _aes_copy
+							while a2 >u 0 do
+								t0 = mem8[a1]
+								mem8[a0] = t0
+								a0 += 1
+								a1 += 1
+								a2 -= 1
+							end
 						end
 
 						a0 = mem64[prm + AesModeParams.iv]
@@ -3048,7 +3069,13 @@ cfb128_decrypt:
 							a0 := iv_buf
 							a1 = mem64[prm + AesModeParams.src]
 							a1 += off
-							invoke _aes_copy
+							while a2 >u 0 do
+								t0 = mem8[a1]
+								mem8[a0] = t0
+								a0 += 1
+								a1 += 1
+								a2 -= 1
+							end
 
 							a3 = len_s
 							a3 -= off
@@ -3310,8 +3337,14 @@ xts_encrypt:
 							addr_stack @a0, frame.tmp
 							a1 = mem64[prm + AesXtsParams.src]
 							a1 += off
-							a2 := twk_p
-							invoke _aes_xor16
+							t0 = mem64[a1]
+							t1 = mem64[twk_p]
+							t0 ^= t1
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							t1 = mem64[twk_p + 8]
+							t0 ^= t1
+							mem64[a0 + 8] = t0
 
 							a0 := key1_p
 							addr_stack @a1, frame.tmp
@@ -3321,8 +3354,14 @@ xts_encrypt:
 							a0 = mem64[prm + AesXtsParams.dst]
 							a0 += off
 							addr_stack @a1, frame.tmp
-							a2 := twk_p
-							invoke _aes_xor16
+							t0 = mem64[a1]
+							t1 = mem64[twk_p]
+							t0 ^= t1
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							t1 = mem64[twk_p + 8]
+							t0 ^= t1
+							mem64[a0 + 8] = t0
 
 							a0 := twk_p
 							invoke _aes_xts_mul_alpha
@@ -3475,8 +3514,14 @@ xts_decrypt:
 							addr_stack @a0, frame.tmp
 							a1 = mem64[prm + AesXtsParams.src]
 							a1 += off
-							a2 := twk_p
-							invoke _aes_xor16
+							t0 = mem64[a1]
+							t1 = mem64[twk_p]
+							t0 ^= t1
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							t1 = mem64[twk_p + 8]
+							t0 ^= t1
+							mem64[a0 + 8] = t0
 
 							a0 := key1_p
 							addr_stack @a1, frame.tmp
@@ -3486,8 +3531,14 @@ xts_decrypt:
 							a0 = mem64[prm + AesXtsParams.dst]
 							a0 += off
 							addr_stack @a1, frame.tmp
-							a2 := twk_p
-							invoke _aes_xor16
+							t0 = mem64[a1]
+							t1 = mem64[twk_p]
+							t0 ^= t1
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							t1 = mem64[twk_p + 8]
+							t0 ^= t1
+							mem64[a0 + 8] = t0
 
 							a0 := twk_p
 							invoke _aes_xts_mul_alpha
@@ -3646,10 +3697,16 @@ cmac:
 				off = 0
 				while off <u t0 do
 					addr_stack @a0, frame.acc
-					addr_stack @a1, frame.acc
 					a2 = msg_p
 					a2 += off
-					invoke _aes_xor16
+					t0 = mem64[a0]
+					t1 = mem64[a2]
+					t0 ^= t1
+					mem64[a0] = t0
+					t0 = mem64[a0 + 8]
+					t1 = mem64[a2 + 8]
+					t0 ^= t1
+					mem64[a0 + 8] = t0
 
 					a0 := key_p
 					addr_stack @a1, frame.acc
@@ -3772,7 +3829,7 @@ kw_wrap:
 
 				// A = 0xA6A6A6A6A6A6A6A6
 				addr_stack @a0, frame.reg_a
-				addr.near @a1, _aes_kw_aiv
+				addr @a1, _aes_kw_aiv
 				a2 = 8
 				invoke _aes_copy
 
@@ -3786,16 +3843,14 @@ kw_wrap:
 						// B[0..7] = A, B[8..15] = R[i] (dst + 8*i)
 						addr_stack @a0, frame.blk_b
 						addr_stack @a1, frame.reg_a
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1]
+						mem64[a0] = t0
 
-						addr_stack @a0, frame.blk_b
-						a0 += 8
 						a1 = i_idx
 						a1 <<= 3
 						a1 += dst_p
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1]
+						mem64[a0 + 8] = t0
 
 						a0 := key_p
 						addr_stack @a1, frame.blk_b
@@ -3826,9 +3881,8 @@ kw_wrap:
 						a0 <<= 3
 						a0 += dst_p
 						addr_stack @a1, frame.blk_b
-						a1 += 8
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1 + 8]
+						mem64[a0] = t0
 
 						i_idx += 1
 					end
@@ -3935,13 +3989,12 @@ kw_unwrap:
 
 						// B[8..15] = R[i] (dst + 8*(i-1))
 						addr_stack @a0, frame.blk_b
-						a0 += 8
 						a1 = i_idx
 						a1 -= 1
 						a1 <<= 3
 						a1 += dst_p
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1]
+						mem64[a0 + 8] = t0
 
 						a0 := key_p
 						addr_stack @a1, frame.blk_b
@@ -3951,8 +4004,8 @@ kw_unwrap:
 						// A = MSB64(B)
 						addr_stack @a0, frame.reg_a
 						addr_stack @a1, frame.blk_b
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1]
+						mem64[a0] = t0
 
 						// R[i] = LSB64(B)
 						a0 = i_idx
@@ -3960,9 +4013,8 @@ kw_unwrap:
 						a0 <<= 3
 						a0 += dst_p
 						addr_stack @a1, frame.blk_b
-						a1 += 8
-						a2 = 8
-						invoke _aes_copy
+						t0 = mem64[a1 + 8]
+						mem64[a0] = t0
 
 						i_idx -= 1
 					end
@@ -3970,7 +4022,7 @@ kw_unwrap:
 
 				// Constant-time AIV verification
 				addr_stack @a0, frame.reg_a
-				addr.near @a1, _aes_kw_aiv
+				addr @a1, _aes_kw_aiv
 				a2 = 8
 				invoke ct.eq
 
@@ -4229,10 +4281,14 @@ _aes_ccm_cbc_mac:
 					t0 += 1
 					mem64[stack + frame.idx_v] = t0
 					if a2 == 16 then
-						a0 := acc_p
-						a1 := acc_p
-						a2 := blk_p
-						invoke _aes_xor16
+						t0 = mem64[acc_p]
+						t1 = mem64[blk_p]
+						t0 ^= t1
+						mem64[acc_p] = t0
+						t0 = mem64[acc_p + 8]
+						t1 = mem64[blk_p + 8]
+						t0 ^= t1
+						mem64[acc_p + 8] = t0
 
 						a0 := key_p
 						a1 := acc_p
@@ -4282,12 +4338,22 @@ _aes_ccm_cbc_mac:
 				a0 := blk_p
 				a1 = pt_p
 				a1 += t0
-				invoke _aes_copy
+				while a2 >u 0 do
+					t0 = mem8[a1]
+					mem8[a0] = t0
+					a0 += 1
+					a1 += 1
+					a2 -= 1
+				end
 
-				a0 := acc_p
-				a1 := acc_p
-				a2 := blk_p
-				invoke _aes_xor16
+				t0 = mem64[acc_p]
+				t1 = mem64[blk_p]
+				t0 ^= t1
+				mem64[acc_p] = t0
+				t0 = mem64[acc_p + 8]
+				t1 = mem64[blk_p + 8]
+				t0 ^= t1
+				mem64[acc_p + 8] = t0
 
 				a0 := key_p
 				a1 := acc_p
@@ -4606,6 +4672,7 @@ align 4
 _aes_polyval_update:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let acc_p @ abi.s0, h_p @ abi.s1, data_p @ abi.s2, len_s @ abi.s3, off @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(blk: u8[16]), align 16
@@ -4628,12 +4695,23 @@ _aes_polyval_update:
 				addr_stack @a0, frame.blk
 				a1 = data_p
 				a1 += off
-				invoke _aes_copy
+				while a2 >u 0 do
+					t0 = mem8[a1]
+					mem8[a0] = t0
+					a0 += 1
+					a1 += 1
+					a2 -= 1
+				end
 
-				a0 := acc_p
-				a1 := acc_p
 				addr_stack @a2, frame.blk
-				invoke _aes_xor16
+				t0 = mem64[acc_p]
+				t1 = mem64[a2]
+				t0 ^= t1
+				mem64[acc_p] = t0
+				t0 = mem64[acc_p + 8]
+				t1 = mem64[a2 + 8]
+				t0 ^= t1
+				mem64[acc_p + 8] = t0
 
 				a0 := acc_p
 				a1 := h_p
@@ -4700,8 +4778,8 @@ _aes_gcm_siv_derive:
 					a0 += a1
 				end
 				addr_stack @a1, frame.out_b
-				a2 = 8
-				invoke _aes_copy
+				t0 = mem64[a1]
+				mem64[a0] = t0
 
 				cnt += 1
 				t0 = mem64[stack + frame.n_blocks]
@@ -5276,7 +5354,7 @@ align 4
 _aes_ocb3_hash:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0
+		let t0 @ abi.t0, t1 @ abi.t1
 		let key_p @ abi.s0, prm @ abi.s1, out_p @ abi.s2, idx @ abi.s3, m_blk @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(off_b: u8[16], l0_b: u8[16], li_b: u8[16], tmp: u8[16], lstar_v: u64), align 16
@@ -5313,28 +5391,45 @@ _aes_ocb3_hash:
 				invoke _aes_ocb3_l_ntz
 
 				addr_stack @a0, frame.off_b
-				addr_stack @a1, frame.off_b
 				addr_stack @a2, frame.li_b
-				invoke _aes_xor16
+				t0 = mem64[a0]
+				t1 = mem64[a2]
+				t0 ^= t1
+				mem64[a0] = t0
+				t0 = mem64[a0 + 8]
+				t1 = mem64[a2 + 8]
+				t0 ^= t1
+				mem64[a0 + 8] = t0
 
 				a1 = idx
 				a1 -= 1
 				a1 <<= 4
 				t0 = mem64[prm + AesAeadParams.aad]
 				a1 += t0
-				addr_stack @a0, frame.tmp
-				addr_stack @a2, frame.off_b
-				invoke _aes_xor16
+				addr_stack @a2, frame.tmp
+				t0 = mem64[a1]
+				t1 = mem64[a0]
+				t0 ^= t1
+				mem64[a2] = t0
+				t0 = mem64[a1 + 8]
+				t1 = mem64[a0 + 8]
+				t0 ^= t1
+				mem64[a2 + 8] = t0
 
 				a0 := key_p
 				addr_stack @a1, frame.tmp
 				addr_stack @a2, frame.tmp
 				invoke encrypt_block
 
-				a0 := out_p
-				a1 := out_p
 				addr_stack @a2, frame.tmp
-				invoke _aes_xor16
+				t0 = mem64[out_p]
+				t1 = mem64[a2]
+				t0 ^= t1
+				mem64[out_p] = t0
+				t0 = mem64[out_p + 8]
+				t1 = mem64[a2 + 8]
+				t0 ^= t1
+				mem64[out_p + 8] = t0
 
 				idx += 1
 			end
@@ -5503,10 +5598,15 @@ ocb3_seal:
 					addr_stack @a2, frame.li_b
 					invoke _aes_ocb3_l_ntz
 
-					a0 := off_p
-					a1 := off_p
 					addr_stack @a2, frame.li_b
-					invoke _aes_xor16
+					t0 = mem64[off_p]
+					t1 = mem64[a2]
+					t0 ^= t1
+					mem64[off_p] = t0
+					t0 = mem64[off_p + 8]
+					t1 = mem64[a2 + 8]
+					t0 ^= t1
+					mem64[off_p + 8] = t0
 
 					// Copy P_i to tmp (in-place safe!)
 					addr_stack @a0, frame.tmp
@@ -5515,20 +5615,31 @@ ocb3_seal:
 					a1 <<= 4
 					t0 = mem64[prm + AesAeadParams.src]
 					a1 += t0
-					a2 = 16
-					invoke _aes_copy
+					t0 = mem64[a1]
+					t1 = mem64[a1 + 8]
+					mem64[a0] = t0
+					mem64[a0 + 8] = t1
 
 					// Checksum ^= P_i
-					addr_stack @a0, frame.csum
 					addr_stack @a1, frame.csum
-					addr_stack @a2, frame.tmp
-					invoke _aes_xor16
+					t0 = mem64[a1]
+					t1 = mem64[a0]
+					t0 ^= t1
+					mem64[a1] = t0
+					t0 = mem64[a1 + 8]
+					t1 = mem64[a0 + 8]
+					t0 ^= t1
+					mem64[a1 + 8] = t0
 
 					// C_i = Enc(k, P_i ^ Offset) ^ Offset
-					addr_stack @a0, frame.tmp
-					addr_stack @a1, frame.tmp
-					a2 := off_p
-					invoke _aes_xor16
+					t0 = mem64[a0]
+					t1 = mem64[off_p]
+					t0 ^= t1
+					mem64[a0] = t0
+					t0 = mem64[a0 + 8]
+					t1 = mem64[off_p + 8]
+					t0 ^= t1
+					mem64[a0 + 8] = t0
 
 					a0 := key_p
 					addr_stack @a1, frame.tmp
@@ -5541,8 +5652,14 @@ ocb3_seal:
 					t0 = mem64[prm + AesAeadParams.dst]
 					a0 += t0
 					addr_stack @a1, frame.tmp
-					a2 := off_p
-					invoke _aes_xor16
+					t0 = mem64[a1]
+					t1 = mem64[off_p]
+					t0 ^= t1
+					mem64[a0] = t0
+					t0 = mem64[a1 + 8]
+					t1 = mem64[off_p + 8]
+					t0 ^= t1
+					mem64[a0 + 8] = t0
 
 					idx += 1
 				end
@@ -5770,10 +5887,15 @@ ocb3_open:
 					addr_stack @a2, frame.li_b
 					invoke _aes_ocb3_l_ntz
 
-					a0 := off_p
-					a1 := off_p
 					addr_stack @a2, frame.li_b
-					invoke _aes_xor16
+					t0 = mem64[off_p]
+					t1 = mem64[a2]
+					t0 ^= t1
+					mem64[off_p] = t0
+					t0 = mem64[off_p + 8]
+					t1 = mem64[a2 + 8]
+					t0 ^= t1
+					mem64[off_p + 8] = t0
 
 					// P_i = Dec(k, C_i ^ Offset) ^ Offset
 					addr_stack @a0, frame.tmp
@@ -5782,32 +5904,49 @@ ocb3_open:
 					a1 <<= 4
 					t0 = mem64[prm + AesAeadParams.src]
 					a1 += t0
-					a2 := off_p
-					invoke _aes_xor16
+					t0 = mem64[a1]
+					t1 = mem64[off_p]
+					t0 ^= t1
+					mem64[a0] = t0
+					t0 = mem64[a1 + 8]
+					t1 = mem64[off_p + 8]
+					t0 ^= t1
+					mem64[a0 + 8] = t0
 
 					a0 := key_p
 					addr_stack @a1, frame.tmp
 					addr_stack @a2, frame.tmp
 					invoke decrypt_block
 
-					addr_stack @a0, frame.tmp
 					addr_stack @a1, frame.tmp
-					a2 := off_p
-					invoke _aes_xor16
+					t0 = mem64[a1]
+					t1 = mem64[off_p]
+					t0 ^= t1
+					mem64[a1] = t0
+					t0 = mem64[a1 + 8]
+					t1 = mem64[off_p + 8]
+					t0 ^= t1
+					mem64[a1 + 8] = t0
 
 					a0 = idx
 					a0 -= 1
 					a0 <<= 4
 					t0 = mem64[prm + AesAeadParams.dst]
 					a0 += t0
-					addr_stack @a1, frame.tmp
-					a2 = 16
-					invoke _aes_copy
+					t0 = mem64[a1]
+					t1 = mem64[a1 + 8]
+					mem64[a0] = t0
+					mem64[a0 + 8] = t1
 
 					addr_stack @a0, frame.csum
-					addr_stack @a1, frame.csum
-					addr_stack @a2, frame.tmp
-					invoke _aes_xor16
+					t0 = mem64[a0]
+					t1 = mem64[a1]
+					t0 ^= t1
+					mem64[a0] = t0
+					t0 = mem64[a0 + 8]
+					t1 = mem64[a1 + 8]
+					t0 ^= t1
+					mem64[a0 + 8] = t0
 
 					idx += 1
 				end

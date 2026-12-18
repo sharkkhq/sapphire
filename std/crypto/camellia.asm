@@ -294,7 +294,7 @@ _cam_f:
 		let sb @ abi.s0, w @ abi.s1, wval @ abi.s2, j @ abi.s3, acc @ abi.s4
 		let u0 @ abi.arg2, u1 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u8[8], tb: u8[8]), align 16
-			addr.near @sb, _cam_s1
+			addr @sb, _cam_s1
 			x_in ^= k_in
 
 			// Prepare 8 S1 input indices in frame.idx[0..7]
@@ -1061,7 +1061,7 @@ encrypt_block:
 				mem64[stack + frame.rk_i] = a0
 
 				// Pair 0
-				a1 = mem64[stack + frame.rk_i]
+				a1 := a0
 				a1 <<= 3
 				a1 += CamelliaKey.rk
 				a1 = mem64[ks + a1]
@@ -1209,7 +1209,7 @@ decrypt_block:
 				mem64[stack + frame.rk_i] = a0
 
 				// Pair 0: k[base+5], k[base+4]
-				a1 = mem64[stack + frame.rk_i]
+				a1 := a0
 				a1 += 5
 				a1 <<= 3
 				a1 += CamelliaKey.rk

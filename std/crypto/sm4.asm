@@ -769,7 +769,7 @@ init:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(k0: u32, k1: u32, k2: u32, k3: u32), align 16
 			rk_p = in_k
 			sbox = in_key
-			addr.near @ckp, _fk
+			addr @ckp, _fk
 
 			a0 = sbox
 			invoke _load_be32
@@ -798,7 +798,7 @@ init:
 			rv:32 ~= t1:32
 			mem32[stack + frame.k3] = rv:32
 
-			addr.near @ckp, _ck
+			addr @ckp, _ck
 			idx = 0
 			while idx <u 32 do
 				t0 = mem32[stack + frame.k1]
@@ -869,24 +869,54 @@ _crypt_dir:
 			mem64[stack + frame.out_p] = in_dst
 			mem64[stack + frame.dir] = in_dir
 
-			a0 = sbox
-			invoke _load_be32
-			mem32[stack + frame.w0] = rv:32
+			// Inline big-endian 32-bit loads of w0..w3
+			t0 = mem8[sbox + 0]
+			t0:32 <<= 24
+			t1 = mem8[sbox + 1]
+			t1:32 <<= 16
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 2]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 3]
+			t0:32 |= t1:32
+			mem32[stack + frame.w0] = t0:32
 
-			a0 = sbox
-			a0 += 4
-			invoke _load_be32
-			mem32[stack + frame.w1] = rv:32
+			t0 = mem8[sbox + 4]
+			t0:32 <<= 24
+			t1 = mem8[sbox + 5]
+			t1:32 <<= 16
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 6]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 7]
+			t0:32 |= t1:32
+			mem32[stack + frame.w1] = t0:32
 
-			a0 = sbox
-			a0 += 8
-			invoke _load_be32
-			mem32[stack + frame.w2] = rv:32
+			t0 = mem8[sbox + 8]
+			t0:32 <<= 24
+			t1 = mem8[sbox + 9]
+			t1:32 <<= 16
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 10]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 11]
+			t0:32 |= t1:32
+			mem32[stack + frame.w2] = t0:32
 
-			a0 = sbox
-			a0 += 12
-			invoke _load_be32
-			mem32[stack + frame.w3] = rv:32
+			t0 = mem8[sbox + 12]
+			t0:32 <<= 24
+			t1 = mem8[sbox + 13]
+			t1:32 <<= 16
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 14]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			t1 = mem8[sbox + 15]
+			t0:32 |= t1:32
+			mem32[stack + frame.w3] = t0:32
 
 			idx = 0
 			while idx <u 32 do

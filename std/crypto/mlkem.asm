@@ -1375,7 +1375,12 @@ _kpke_encrypt:
 			while i_idx <u k_val do
 				a0 = _SCR_POLY0
 				a0 += scr_p
-				invoke _poly_zero
+				t1 = 0
+				t0 = 0
+				while t0 <u 64 do
+					mem64[a0 + t0 * 8] = t1
+					t0 += 1
+				end
 
 				t0 = 0
 				mem64[stack + frame.j_idx] = t0
