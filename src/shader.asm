@@ -916,7 +916,7 @@ parse_decl:
 		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, local_dim: u64[3], num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8], tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8]), align 16
 			mem64[stack + frame.mid] = a0
 			mem64[stack + frame.scope] = a1
 			toks = a2

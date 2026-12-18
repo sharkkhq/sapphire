@@ -1283,7 +1283,7 @@ run_test_cmd:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_cur @ abi.s3, s_ti @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_p: u64, flt_p: u64, qemu_p: u64, tgt_csv: u64, keep_tmp: u64, n_tgts: u64, tgts: u64[16], t_arr: u64, t_cnt: u64, t_cap: u64, self_p: u64, sap_p: u64, pid16: u64, n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_aname: u64, cargv: u64[10], asm_buf: u8[128], bin_buf: u8[128], sap_buf: u8[512], self_buf: u8[4096], _pad: u8[2976]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_p: u64, flt_p: u64, qemu_p: u64, tgt_csv: u64, keep_tmp: u64, n_tgts: u64, t_arr: u64, t_cnt: u64, t_cap: u64, self_p: u64, sap_p: u64, pid16: u64, n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_aname: u64, tgts: u64[16], cargv: u64[10], asm_buf: u8[128], bin_buf: u8[128], sap_buf: u8[512], self_buf: u8[4096], _pad: u8[2976]), align 16
             s_argc := a0
             s_argv := a1
 

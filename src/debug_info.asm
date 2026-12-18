@@ -3515,7 +3515,7 @@ write_defogger_file:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], hlbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3], sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, file_cnt: u64, hdr_flags: u64, hfiles_ptr: u64, hfiles_cnt: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, file_cnt: u64, hdr_flags: u64, hfiles_ptr: u64, hfiles_cnt: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64, sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], hlbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3]), align 16
 			// Ensure expansion table has root sentinel
 			invoke ensure_exp_init
 

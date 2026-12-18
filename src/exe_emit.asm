@@ -2276,7 +2276,7 @@ build_dep0_payload:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_gctx @ abi.s0, s_buf @ abi.s1, s_i @ abi.s2, s_cnt @ abi.s3, s_ptr @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bstate: u8[Dep0BuildState.SIZE], tmp_in: u8[Dep0BuildInput.SIZE], b3ctx: u8[blake3.Blake3Ctx.SIZE], rtuple: u8[32], dtuple: u8[16], isa_mask: u64, surv_mods: u64, defs: u64, def_cnt: u64, in_off: u64, def_off: u64, str_off: u64, str_len: u64, cap_off: u64, cap_len: u64, cap_files: u64, cap_raw_sz: u64, cap_comp_buf: u64, cap_comp_sz: u64, total_sz: u64, flags: u64, cur_str: u64, cur_raw: u64, raw_buf: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(isa_mask: u64, surv_mods: u64, defs: u64, def_cnt: u64, in_off: u64, def_off: u64, str_off: u64, str_len: u64, cap_off: u64, cap_len: u64, cap_files: u64, cap_raw_sz: u64, cap_comp_buf: u64, cap_comp_sz: u64, total_sz: u64, flags: u64, cur_str: u64, cur_raw: u64, raw_buf: u64, bstate: u8[Dep0BuildState.SIZE], tmp_in: u8[Dep0BuildInput.SIZE], b3ctx: u8[blake3.Blake3Ctx.SIZE], rtuple: u8[32], dtuple: u8[16]), align 16
 			s_gctx = a0
 			mem64[stack + frame.isa_mask] = a1
 
@@ -4072,7 +4072,7 @@ finalize_image:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let gctx @ abi.s0, old_buf @ abi.s1, old_len @ abi.s2, new_buf @ abi.s3, cur_fo @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, ext_tags: u64[8], ext_fo: u64[8], ext_sz: u64[8], dbg_id: u8[32], seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64, dep0_buf: u64, dep0_len: u64, sym0_buf: u64, sym0_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64, dep0_buf: u64, dep0_len: u64, sym0_buf: u64, sym0_len: u64, seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], ext_tags: u64[8], ext_fo: u64[8], ext_sz: u64[8], dbg_id: u8[32]), align 16
 			gctx = mem64[state + sapphire.ST_EXE_CTX]
 			if gctx == 0 then
 				goto .fg_ret

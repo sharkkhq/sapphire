@@ -2963,7 +2963,7 @@ check_callback_vtables:
 		if t0 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[120], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64, buf1: u8[128], buf2: u8[128], pcla: u8[120], pfa: u8[72]), align 16
 			ctx = a0
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			mem64[stack + frame.stmt_len] = t0
@@ -8694,7 +8694,7 @@ cc_eval_and_report:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, sb @ abi.s2, det @ abi.s3, mod_nm @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[120], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64, pcla: u8[120], pfa: u8[72]), align 16
 			ccc = a0
 			cd = mem64[ccc + CCC_CD]
 			t0 = 0

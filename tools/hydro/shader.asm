@@ -7091,7 +7091,7 @@ check_body:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_cur @ abi.s1, s_bp @ abi.s2, s_ctx @ abi.s3, s_line @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShSemaCtx, slot_end: u32[128], c_sym: u64, c_lanes: u64, c_def: u64, c_end: u64, mrt_hi: u64, vary_lanes: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(c_sym: u64, c_lanes: u64, c_def: u64, c_end: u64, mrt_hi: u64, vary_lanes: u64, ctx: ShSemaCtx, slot_end: u32[128]), align 16
             invoke parser.node_ptr
             s_np := r0
             s_line:32 = mem32[s_np + defs.AstNode.line]

@@ -615,7 +615,7 @@ lower_with_prov:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lctx: u8[480], cur_op: u64, tmp_a: u64, tmp_b: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_op: u64, tmp_a: u64, tmp_b: u64, lctx: u8[480]), align 16
 			let ctx @ abi.s0, ops @ abi.s1, cnt @ abi.s2
 			let idx @ abi.s3, art @ abi.s4
 
