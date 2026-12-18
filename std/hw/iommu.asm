@@ -233,12 +233,22 @@ contract smmu_ste_set_bypass
 end
 
 // hydro: function smmu_cd_set(cd: *SmmuCd, ttbr0_phys: u64, tcr_t0sz: u8, asid: u16, mair: u64)
-contract smmu_cd_set
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_max 0
-	stack_net 0
+if_abi win64_x64
+	contract smmu_cd_set
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+else
+	contract smmu_cd_set
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // hydro: function smmu_cmd_cfgi_ste(cmd: *SmmuCmd, sid: u32, leaf: bool)
@@ -481,6 +491,47 @@ smmu_ste_set_bypass:
 	end
 
 smmu_cd_set:
+	if_abi win64_x64
+		do native
+			test rcx, rcx
+			jz .w64_done
+			test rdx, 0xfff
+			jz .w64_ok
+			xor eax, eax
+			mov qword [rcx + SmmuCd.dw0], rax
+			mov qword [rcx + SmmuCd.dw1], rax
+			mov qword [rcx + SmmuCd.dw2], rax
+			mov qword [rcx + SmmuCd.dw3], rax
+			mov qword [rcx + SmmuCd.dw4], rax
+			mov qword [rcx + SmmuCd.dw5], rax
+			mov qword [rcx + SmmuCd.dw6], rax
+			mov qword [rcx + SmmuCd.dw7], rax
+			ret
+			.w64_ok:
+			mov r10, SMMU_CD_DW0_BASE
+			mov eax, r8d
+			and eax, 0x3f
+			or r10, rax
+			mov eax, r9d
+			and eax, 0xffff
+			shl rax, 48
+			or r10, rax
+			mov r11, SMMU_CD_TTB0_MASK
+			and r11, rdx
+			mov qword [rcx + SmmuCd.dw1], r11
+			xor eax, eax
+			mov qword [rcx + SmmuCd.dw2], rax
+			mov r11, qword [rsp + 40]
+			mov qword [rcx + SmmuCd.dw3], r11
+			mov qword [rcx + SmmuCd.dw4], rax
+			mov qword [rcx + SmmuCd.dw5], rax
+			mov qword [rcx + SmmuCd.dw6], rax
+			mov qword [rcx + SmmuCd.dw7], rax
+			mov qword [rcx + SmmuCd.dw0], r10
+			.w64_done:
+			ret
+		end
+else
 	do
 		let cd @ abi.arg0, ttbr0 @ abi.arg1, t0sz @ abi.arg2
 		let asid @ abi.arg3, mair @ abi.arg4
@@ -524,6 +575,7 @@ smmu_cd_set:
 		mem64[cd + SmmuCd.dw7] = tmp
 		mem64[cd + SmmuCd.dw0] = dw0
 		ret
+	end
 	end
 
 smmu_cmd_cfgi_ste:
