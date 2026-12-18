@@ -198,7 +198,7 @@ if_abi linux
 				mem32[out + br.BridgeCfg.info_offset] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 				mem32[out + br.BridgeCfg.flags] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.max_mrts] = t0:32
@@ -296,7 +296,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, h: bt.Handle, bytes: u64, owned: u32, fmt: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, h: bt.Handle, bytes: u64, owned: u32, fmt: u32, mips: u32, bpp: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -329,20 +329,59 @@ if_abi linux
 				end
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				mem32[stack + frame.fmt] = a0:32
+				if a0:32 == bt.Format.ASTC_4X4 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if a0:32 == bt.Format.ASTC_4X4_SRGB then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				invoke core.format_bpp
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				mem32[stack + frame.bpp] = r0:32
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
+				a0:32 = mem32[stack + frame.fmt]
+				invoke core.format_is_block4x4
 				t0:32 = mem32[desc + bt.TextureDesc.width]
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if r0:32 ~= 0 then
+					t0:32 += 3
+					t0:32 >>= 2
+					t1:32 += 3
+					t1:32 >>= 2
+				end
 				pitch = t0
-				pitch *= r0
+				t0:32 = mem32[stack + frame.bpp]
+				pitch *= t0
 				pitch += 255
 				pitch &= -256
-				t1:32 = mem32[desc + bt.TextureDesc.height]
-				t0 = pitch
-				t0 *= t1
-				mem64[stack + frame.bytes] = t0
+				t0:32 = mem32[stack + frame.mips]
+				if t0:32 >u 1 then
+					a0:32 = mem32[stack + frame.fmt]
+					a1:32 = mem32[desc + bt.TextureDesc.width]
+					a2:32 = mem32[desc + bt.TextureDesc.height]
+					a3 := t0
+					a3 <<= 32
+					a3 |= 256
+					invoke core.linear_mip_total_bytes
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[stack + frame.bytes] = r0
+				else
+					t0 = pitch
+					t0 *= t1
+					mem64[stack + frame.bytes] = t0
+				end
 
 				t0 = mem64[desc + bt.TextureDesc.slab]
 				if t0 ~= 0 then
@@ -427,6 +466,8 @@ if_abi linux
 				mem32[out + bt.Texture.pitch] = pitch:32
 				t0:32 = mem32[stack + frame.fmt]
 				mem32[out + bt.Texture.format] = t0:32
+				t0:32 = mem32[stack + frame.mips]
+				mem32[out + bt.Texture.mip_levels] = t0:32
 				r0 = bt.Status.OK
 				.done:
 			end

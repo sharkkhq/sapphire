@@ -50,6 +50,22 @@ export struct MipTextureDesc
 	out_tex:     *bt.Texture // +64 output Bifrost Texture
 end
 
+export struct PremippedTextureDesc
+	dev:          *bt.Device  // +0  Bifrost device
+	mip_data:     *const u8   // +8  tightly-packed concatenated mip levels 0..mips-1 (blocks for BCn/ASTC, texels for uncompressed)
+	mip_data_len: u64         // +16 total byte length of mip_data
+	width:        u32         // +24 base width (>= 1)
+	height:       u32         // +28 base height (>= 1)
+	format:       u32         // +32 bt.Format (e.g. bt.FMT_BC1..bt.FMT_ASTC_4X4_SRGB, bt.FMT_RGBA8, etc.)
+	mip_levels:   u32         // +36 0 -> 1 mip, bt.MIP_LEVELS_AUTO -> full chain, else explicit 1..full
+	mem_flags:    u32         // +40 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
+	filter:       u32         // +44 0 -> bt.FILTER_LINEAR_MIPMAP_LINEAR
+	wrap:         u32         // +48 0=REPEAT, 1=CLAMP
+	_pad0:        u32         // +52
+	out_tex:      *bt.Texture // +56 output Bifrost Texture
+end
+const assert(sizeof(PremippedTextureDesc) == 64)
+
 export struct CylinderDesc
 	radius_top:  f32
 	radius_bot:  f32
@@ -1904,6 +1920,98 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 		cur_src = dst_buf as *const u8
 		cur_w = nw
 		cur_h = nh
+	end
+	return STATUS_OK
+end
+
+// Zero-scratch pre-mipped texture upload: streams tightly-packed mip levels 0..mips-1 (BCn/ASTC or uncompressed)
+// directly into the GPU texture via bf.upload_tex_mip with strict overflow-safe pre-validation!
+export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
+	if desc == nil or desc.dev == nil or desc.mip_data == nil or desc.out_tex == nil then
+		return ERR_INVALID
+	end
+	if desc.width == 0 or desc.height == 0 then
+		return ERR_INVALID
+	end
+	local fmt: u32 = desc.format
+	local bpp: u32 = bf.format_bpp(fmt)
+	if bpp == 0 then
+		return ERR_INVALID
+	end
+	local is_b4: u32 = bf.format_is_block4x4(fmt)
+	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, desc.mip_levels)
+	if mips == 0 then
+		return ERR_INVALID
+	end
+
+	// Pre-validate mip_data_len >= total tightly-packed bytes across mips 0..mips-1 (overflow-safe)
+	local total_bytes: u64 = 0
+	local mw: u32 = desc.width
+	local mh: u32 = desc.height
+	for m in 0 ..< mips do
+		local el_w: u64 = mw as u64
+		local el_h: u64 = mh as u64
+		if is_b4 ~= 0 then
+			el_w = (el_w + 3) >> 2
+			el_h = (el_h + 3) >> 2
+		end
+		local row_bytes: u64 = el_w * (bpp as u64)
+		if row_bytes > 0xFFFFFFFF then
+			return ERR_INVALID
+		end
+		local lvl_bytes: u64 = row_bytes * el_h
+		if lvl_bytes > (desc.mip_data_len - total_bytes) then
+			return ERR_INVALID
+		end
+		total_bytes = total_bytes + lvl_bytes
+		if mw > 1 then mw = mw >> 1 end
+		if mh > 1 then mh = mh >> 1 end
+	end
+
+	local mem_fl: u32 = desc.mem_flags
+	if mem_fl == 0 then mem_fl = bt.MEM_UPLOAD | bt.MEM_GPU end
+	local flt: u32 = desc.filter
+	if flt == 0 then flt = bt.FILTER_LINEAR_MIPMAP_LINEAR end
+	local td: bt.TextureDesc = {
+		width      = desc.width,
+		height     = desc.height,
+		depth      = 1,
+		mip_levels = mips,
+		format     = fmt,
+		mem        = mem_fl,
+		filter     = flt,
+		wrap       = desc.wrap & 1,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	if rc ~= STATUS_OK then return rc end
+
+	local cur_ptr: u64 = desc.mip_data as u64
+	mw = desc.width
+	mh = desc.height
+	for m in 0 ..< mips do
+		local el_w: u64 = mw as u64
+		local el_h: u64 = mh as u64
+		if is_b4 ~= 0 then
+			el_w = (el_w + 3) >> 2
+			el_h = (el_h + 3) >> 2
+		end
+		local row_bytes: u64 = el_w * (bpp as u64)
+		local up: bt.TexMipUpload = {
+			src_ptr      = cur_ptr,
+			src_pitch    = row_bytes as u32,
+			mip_level    = m,
+			dst_override = 0
+		}
+		rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+		if rc ~= STATUS_OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return rc
+		end
+		cur_ptr = cur_ptr + row_bytes * el_h
+		if mw > 1 then mw = mw >> 1 end
+		if mh > 1 then mh = mh >> 1 end
 	end
 	return STATUS_OK
 end

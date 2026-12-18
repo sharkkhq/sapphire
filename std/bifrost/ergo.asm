@@ -177,6 +177,8 @@ alias glb_load_scene           = ast.glb_load_scene
 alias tex_gen_checkerboard     = ast.tex_gen_checkerboard
 alias tex_gen_mip_rgba8        = ast.tex_gen_mip_rgba8
 alias tex_create_mipmapped     = ast.tex_create_mipmapped
+alias PremippedTextureDesc     = ast.PremippedTextureDesc
+alias tex_create_premipped     = ast.tex_create_premipped
 
 // ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL Loader ----
 alias pack_open_single         = pack.pack_open_single

@@ -1745,7 +1745,7 @@ contract cpu_aot_cb
 				mem32[out + bt.Caps.vendor_id] = t0:32
 				t0:32 = mem32[cdev + CpuDev.host_isa]
 				mem32[out + bt.Caps.device_id] = t0:32
-				t0:32 = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX
+				t0:32 = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 				mem32[out + bt.Caps.flags] = t0:32
 				movi @t0, 0x100000000 // 4 GiB virtual address space
 				mem64[out + bt.Caps.vram_bytes] = t0
@@ -2219,19 +2219,33 @@ contract cpu_aot_cb
 				invoke core.resolve_mip_levels
 				mem32[stack + frame.mips] = r0:32
 
-				// Compute mip-0 pitch = align16(width * bpp), bytes = full linear mip chain when mips > 1
+				// Reject unsupported block formats (BC6H_UF16 is not decoded on CPU)
 				a0:32 = mem32[desc + bt.TextureDesc.format]
+				if a0:32 == bt.Format.BC6H_UF16 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				// Compute mip-0 pitch = align16(blocks_w_or_w * bpp), bytes = full linear mip chain when mips > 1
 				invoke core.format_bpp
 				if r0 == 0 then
 					r0 = 4
 				end
+				i := r0 // save bpp in abi.s4 temporarily
+				a0:32 = mem32[desc + bt.TextureDesc.format]
+				invoke core.format_is_block4x4
 				t0:32 = mem32[desc + bt.TextureDesc.width]
-				t0 *= r0
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				if r0:32 ~= 0 then
+					t0:32 += 3
+					t0:32 >>= 2
+					t1:32 += 3
+					t1:32 >>= 2
+				end
+				t0 *= i
 				t0 += 15
 				t0 &= -16
 				mem32[stack + frame.pitch] = t0:32
-				// slice_pitch = pitch * height (64-bit math; reject u32 overflow)
-				t1:32 = mem32[desc + bt.TextureDesc.height]
+				// slice_pitch = pitch * rows (64-bit math; reject u32 overflow)
 				t1 *= t0
 				movi @a0, 0xFFFFFFFF
 				if t1 >u a0 then
@@ -8001,6 +8015,26 @@ contract cpu_aot_cb
 							t1:32 = cabi.CPU_TEX_FMT_R32F
 						elseif t0:32 == bt.Format.RGBA8_SRGB then
 							t1:32 = cabi.CPU_TEX_FMT_RGBA8_SRGB
+						elseif t0:32 == bt.Format.BC1 then
+							t1:32 = cabi.CPU_TEX_FMT_BC1
+						elseif t0:32 == bt.Format.BC1_SRGB then
+							t1:32 = cabi.CPU_TEX_FMT_BC1_SRGB
+						elseif t0:32 == bt.Format.BC3 then
+							t1:32 = cabi.CPU_TEX_FMT_BC3
+						elseif t0:32 == bt.Format.BC3_SRGB then
+							t1:32 = cabi.CPU_TEX_FMT_BC3_SRGB
+						elseif t0:32 == bt.Format.BC4 then
+							t1:32 = cabi.CPU_TEX_FMT_BC4
+						elseif t0:32 == bt.Format.BC5 then
+							t1:32 = cabi.CPU_TEX_FMT_BC5
+						elseif t0:32 == bt.Format.BC7 then
+							t1:32 = cabi.CPU_TEX_FMT_BC7
+						elseif t0:32 == bt.Format.BC7_SRGB then
+							t1:32 = cabi.CPU_TEX_FMT_BC7_SRGB
+						elseif t0:32 == bt.Format.ASTC_4X4 then
+							t1:32 = cabi.CPU_TEX_FMT_ASTC_4X4
+						elseif t0:32 == bt.Format.ASTC_4X4_SRGB then
+							t1:32 = cabi.CPU_TEX_FMT_ASTC_4X4_SRGB
 						else
 							t1:32 = cabi.CPU_TEX_FMT_RGBA8
 						end

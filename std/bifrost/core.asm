@@ -1356,6 +1356,10 @@ contract cb_ops_1
 								t1:32 = 64
 								t0:32 = bt.MIP_LAYOUT_ADRENO_LIN
 								mem32[stack + frame.lay_fl] = t0:32
+							elseif t0:32 == bt.BackendKind.INTEL then
+								t1:32 = 256
+								t0:32 = bt.MIP_LAYOUT_LINEAR
+								mem32[stack + frame.lay_fl] = t0:32
 							else
 								t1:32 = 16
 								t0:32 = bt.MIP_LAYOUT_LINEAR
@@ -2596,7 +2600,7 @@ contract cb_ops_1
 									mem32[a1 + 12] = t0:32
 									t0:32 = mem32[a0 + bt.Texture.pitch]
 									mem32[a1 + 16] = t0:32
-									// Map bt.Format -> CPU_TEX_FMT_* (0=RGBA8,1=RGBA16F,2=RGBA32F,3=BGRA8,4=R8,5=R32U,6=R32F,7=RGBA8_SRGB)
+									// Map bt.Format -> CPU_TEX_FMT_* (0=RGBA8..7=RGBA8_SRGB, 8=BC1..17=ASTC_4X4_SRGB)
 									t0:32 = mem32[a0 + bt.Texture.format]
 									t1:32 = 0
 									if t0:32 == bt.Format.RGBA16F then
@@ -2615,6 +2619,26 @@ contract cb_ops_1
 										t1:32 = 6
 									elseif t0:32 == bt.Format.RGBA8_SRGB then
 										t1:32 = 7
+									elseif t0:32 == bt.Format.BC1 then
+										t1:32 = 8
+									elseif t0:32 == bt.Format.BC1_SRGB then
+										t1:32 = 9
+									elseif t0:32 == bt.Format.BC3 then
+										t1:32 = 10
+									elseif t0:32 == bt.Format.BC3_SRGB then
+										t1:32 = 11
+									elseif t0:32 == bt.Format.BC4 then
+										t1:32 = 12
+									elseif t0:32 == bt.Format.BC5 then
+										t1:32 = 13
+									elseif t0:32 == bt.Format.BC7 then
+										t1:32 = 14
+									elseif t0:32 == bt.Format.BC7_SRGB then
+										t1:32 = 15
+									elseif t0:32 == bt.Format.ASTC_4X4 then
+										t1:32 = 16
+									elseif t0:32 == bt.Format.ASTC_4X4_SRGB then
+										t1:32 = 17
 									end
 									mem32[a1 + 20] = t1:32
 									// flags: bit0=WRAP_CLAMP, bit1=MIN_NEAREST, bits[3:2]=MIP_FILTER, bits[6:4]=ANISO, bits[8:7]=MAG

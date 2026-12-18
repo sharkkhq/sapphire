@@ -8,6 +8,8 @@ module_version 1, 0, 0
 
 import "../../math_f64.asm" as m64
 import "../../math_f64_bits.asm" as fb
+import "../../mem.asm" as smem
+import "../../gfx/tex_codec.asm" as tcodec
 
 // ---- CPU Wave ISA Constants ----
 CPU_ISA_NONE = 0 // advise:ignore enum-opportunity
@@ -19,14 +21,24 @@ CPU_WAVE_4 = 4
 CPU_WAVE_8 = 8
 
 // ---- Texture Formats & Sampler Flags ----
-CPU_TEX_FMT_RGBA8      = 0 // advise:ignore enum-opportunity
-CPU_TEX_FMT_RGBA16F    = 1
-CPU_TEX_FMT_RGBA32F    = 2
-CPU_TEX_FMT_BGRA8      = 3
-CPU_TEX_FMT_R8         = 4
-CPU_TEX_FMT_R32U       = 5
-CPU_TEX_FMT_R32F       = 6
-CPU_TEX_FMT_RGBA8_SRGB = 7
+CPU_TEX_FMT_RGBA8         = 0 // advise:ignore enum-opportunity
+CPU_TEX_FMT_RGBA16F       = 1
+CPU_TEX_FMT_RGBA32F       = 2
+CPU_TEX_FMT_BGRA8         = 3
+CPU_TEX_FMT_R8            = 4
+CPU_TEX_FMT_R32U          = 5
+CPU_TEX_FMT_R32F          = 6
+CPU_TEX_FMT_RGBA8_SRGB    = 7
+CPU_TEX_FMT_BC1           = 8
+CPU_TEX_FMT_BC1_SRGB      = 9
+CPU_TEX_FMT_BC3           = 10
+CPU_TEX_FMT_BC3_SRGB      = 11
+CPU_TEX_FMT_BC4           = 12
+CPU_TEX_FMT_BC5           = 13
+CPU_TEX_FMT_BC7           = 14
+CPU_TEX_FMT_BC7_SRGB      = 15
+CPU_TEX_FMT_ASTC_4X4      = 16
+CPU_TEX_FMT_ASTC_4X4_SRGB = 17
 
 CPU_TEX_WRAP_REPEAT    = 0
 CPU_TEX_WRAP_CLAMP     = 1
@@ -165,7 +177,7 @@ contract sample2d_helper
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 384
+	stack_max 512
 	stack_net 0
 end
 
@@ -174,7 +186,7 @@ contract sample2d_lod_helper
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 896
+	stack_max 1024
 	stack_net 0
 end
 
@@ -201,7 +213,7 @@ contract _sample_desc_2d
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 320
+	stack_max 448
 	stack_net 0
 end
 
@@ -209,7 +221,7 @@ contract _sample_mip_idx
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 448
+	stack_max 592
 	stack_net 0
 end
 
@@ -217,7 +229,7 @@ contract _sample_at_lod
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 640
+	stack_max 784
 	stack_net 0
 end
 
@@ -252,7 +264,7 @@ contract _fetch_texel_rgba
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 240
 	stack_net 0
 end
 
@@ -560,7 +572,7 @@ _fetch_texel_rgba:
 		let td @ abi.s0, out @ abi.s1, ptr @ abi.s2, fmt @ abi.s3, lane @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: tcodec.TexBlockDecodeReq, rgba: u8[64], lx: u32, ly: u32, is_srgb: u32), align 16
 			td := a0
 			out := a3
 			ptr = mem64[td + CpuTexDesc.data_ptr]
@@ -573,10 +585,178 @@ _fetch_texel_rgba:
 				mem32[out + 12] = t0:32
 				goto .done
 			end
+			fmt:32 = mem32[td + CpuTexDesc.fmt]
+			if fmt:32 >=u CPU_TEX_FMT_BC1 then
+				// 4x4 block-compressed formats: BC1/BC3/BC4/BC5/BC7 + ASTC_4X4 (linear & sRGB)
+				// Map fmt -> bpe (t0), codec_fmt (t1), is_srgb (lane)
+				lane:32 = 0
+				if fmt:32 == CPU_TEX_FMT_BC1 then
+					t0:32 = 8
+					t1:32 = 1
+				elseif fmt:32 == CPU_TEX_FMT_BC1_SRGB then
+					t0:32 = 8
+					t1:32 = 1
+					lane:32 = 1
+				elseif fmt:32 == CPU_TEX_FMT_BC3 then
+					t0:32 = 16
+					t1:32 = 3
+				elseif fmt:32 == CPU_TEX_FMT_BC3_SRGB then
+					t0:32 = 16
+					t1:32 = 3
+					lane:32 = 1
+				elseif fmt:32 == CPU_TEX_FMT_BC4 then
+					t0:32 = 8
+					t1:32 = 4
+				elseif fmt:32 == CPU_TEX_FMT_BC5 then
+					t0:32 = 16
+					t1:32 = 5
+				elseif fmt:32 == CPU_TEX_FMT_BC7 then
+					t0:32 = 16
+					t1:32 = 7
+				elseif fmt:32 == CPU_TEX_FMT_BC7_SRGB then
+					t0:32 = 16
+					t1:32 = 7
+					lane:32 = 1
+				elseif fmt:32 == CPU_TEX_FMT_ASTC_4X4 then
+					t0:32 = 16
+					t1:32 = 8
+				elseif fmt:32 == CPU_TEX_FMT_ASTC_4X4_SRGB then
+					t0:32 = 16
+					t1:32 = 8
+					lane:32 = 1
+				else
+					t0:32 = 0
+					mem32[out + 0] = t0:32
+					mem32[out + 4] = t0:32
+					mem32[out + 8] = t0:32
+					movi @t0:32, 0x3F800000
+					mem32[out + 12] = t0:32
+					goto .done
+				end
+				mem32[stack + frame.is_srgb] = lane:32
+				mem16[stack + frame.req + tcodec.TexBlockDecodeReq.fmt] = t1:32
+				mem64[stack + frame.req + tcodec.TexBlockDecodeReq.blocks_len] = t0
+				// Save local 4x4 texel coords (lx = tx & 3, ly = ty & 3)
+				t1:32 = a1:32
+				t1:32 &= 3
+				mem32[stack + frame.lx] = t1:32
+				t1:32 = a2:32
+				t1:32 &= 3
+				mem32[stack + frame.ly] = t1:32
+				// Block pointer = data_ptr + (ty >> 2) * stride + (tx >> 2) * bpe
+				a1:32 >>= 2
+				a2:32 >>= 2
+				t1:32 = mem32[td + CpuTexDesc.stride]
+				t1 *= a2
+				ptr += t1
+				a1 *= t0
+				ptr += a1
+				mem64[stack + frame.req + tcodec.TexBlockDecodeReq.blocks] = ptr
+				addr_stack @t0, frame.rgba
+				mem64[stack + frame.req + tcodec.TexBlockDecodeReq.dst_rgba] = t0
+				t0 = 64
+				mem64[stack + frame.req + tcodec.TexBlockDecodeReq.dst_cap] = t0
+				t0:32 = 4
+				mem32[stack + frame.req + tcodec.TexBlockDecodeReq.width] = t0:32
+				mem32[stack + frame.req + tcodec.TexBlockDecodeReq.height] = t0:32
+				t0:32 = 0
+				mem16[stack + frame.req + tcodec.TexBlockDecodeReq._pad0] = t0:32
+				mem32[stack + frame.req + tcodec.TexBlockDecodeReq._pad1] = t0:32
+				addr_stack @a0, frame.req
+				invoke tcodec.decode_blocks
+				if r0 <s 0 then
+					t0:32 = 0
+					mem32[out + 0] = t0:32
+					mem32[out + 4] = t0:32
+					mem32[out + 8] = t0:32
+					movi @t0:32, 0x3F800000
+					mem32[out + 12] = t0:32
+					goto .done
+				end
+				// Extract RGBA8 texel at (ly * 4 + lx) * 4 and convert u8 -> f32 / 255.0
+				t0:32 = mem32[stack + frame.ly]
+				t0:32 <<= 2
+				t1:32 = mem32[stack + frame.lx]
+				t0:32 += t1:32
+				t0:32 <<= 2
+				addr_stack @ptr, frame.rgba
+				ptr += t0
+				lane = 0
+				while lane <u 4 do
+					t0:32 = mem8[ptr + lane]
+					if_arch aarch64
+						ucvtf s0, w9
+						movi w10, 0x3B808081 // 1/255.0f
+						fmov s1, w10
+						fmul s0, s0, s1
+						fmov w9, s0
+					else
+						cvtsi2ss xmm0, r10d
+						movi r11d, 0x3B808081
+						movd xmm1, r11d
+						mulss xmm0, xmm1
+						movd r10d, xmm0
+					end
+					mem32[out + lane * 4] = t0:32
+					lane += 1
+				end
+				if fmt:32 == CPU_TEX_FMT_BC4 then
+					// Match hardware BC4 DST_SEL: (R, 0, 0, 1)
+					t0:32 = 0
+					mem32[out + 4] = t0:32
+					mem32[out + 8] = t0:32
+					movi @t0:32, 0x3F800000
+					mem32[out + 12] = t0:32
+				elseif fmt:32 == CPU_TEX_FMT_BC5 then
+					// Match hardware BC5 DST_SEL: (R, G, 0, 1)
+					t0:32 = 0
+					mem32[out + 8] = t0:32
+					movi @t0:32, 0x3F800000
+					mem32[out + 12] = t0:32
+				else
+					t0:32 = mem32[stack + frame.is_srgb]
+					if t0:32 ~= 0 then
+						// Accurate sRGB -> linear cubic on RGB (alpha stays linear)
+						lane = 0
+						while lane <u 3 do
+							t0:32 = mem32[out + lane * 4]
+							if_arch aarch64
+								fmov s0, w9
+								movi w10, 0x3E9C512D
+								fmov s1, w10
+								movi w10, 0x3F2EA2C4
+								fmov s2, w10
+								fmadd s1, s0, s1, s2
+								movi w10, 0x3C4D2CA0
+								fmov s2, w10
+								fmadd s1, s0, s1, s2
+								fmul s0, s0, s1
+								fmov w9, s0
+							else
+								movd xmm0, r10d
+								movi r11d, 0x3E9C512D
+								movd xmm1, r11d
+								mulss xmm1, xmm0
+								movi r11d, 0x3F2EA2C4
+								movd xmm2, r11d
+								addss xmm1, xmm2
+								mulss xmm1, xmm0
+								movi r11d, 0x3C4D2CA0
+								movd xmm2, r11d
+								addss xmm1, xmm2
+								mulss xmm0, xmm1
+								movd r10d, xmm0
+							end
+							mem32[out + lane * 4] = t0:32
+							lane += 1
+						end
+					end
+				end
+				goto .done
+			end
 			t0:32 = mem32[td + CpuTexDesc.stride]
 			t0 *= a2
 			ptr += t0
-			fmt:32 = mem32[td + CpuTexDesc.fmt]
 			if fmt:32 == CPU_TEX_FMT_RGBA32F then
 				a1 <<= 4
 				ptr += a1
@@ -1336,15 +1516,27 @@ _sample_mip_idx:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sub_td: CpuTexDesc), align 16
-			let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sub_td: CpuTexDesc, rows: u32), align 16
+			let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, is_b4 @ abi.s4
 			sv0 := a0 // base td
 			sv1:32 = a1:32 // mip_and_flags
 			sv2 := a2 // uv_ptr
 			sv3 := a3 // out_rgba
-			// Determine bpp from td.fmt
+			// Determine bpe (a3) & is_b4 (4x4 block flag) from td.fmt
+			is_b4:32 = 0
 			t0:32 = mem32[sv0 + CpuTexDesc.fmt]
-			if t0:32 == CPU_TEX_FMT_RGBA32F then
+			if t0:32 >=u CPU_TEX_FMT_BC1 then
+				is_b4:32 = 1
+				if t0:32 == CPU_TEX_FMT_BC1 then
+					a3:32 = 8
+				elseif t0:32 == CPU_TEX_FMT_BC1_SRGB then
+					a3:32 = 8
+				elseif t0:32 == CPU_TEX_FMT_BC4 then
+					a3:32 = 8
+				else
+					a3:32 = 16
+				end
+			elseif t0:32 == CPU_TEX_FMT_RGBA32F then
 				a3:32 = 16
 			elseif t0:32 == CPU_TEX_FMT_RGBA16F then
 				a3:32 = 8
@@ -1363,22 +1555,36 @@ _sample_mip_idx:
 			t0:32 = mem32[sv0 + CpuTexDesc.stride]
 			if t0:32 == 0 then
 				t0:32 = a0:32
+				if is_b4:32 ~= 0 then
+					t0:32 += 3
+					t0:32 >>= 2
+				end
 				t0:32 *= a3:32
 				t0:32 += 15
 				t0:32 &= -16
 			end
 			while t1:32 >u 0 do
-				// Advance ptr by pitch * h
+				// Advance ptr by pitch * rows (rows = blocks_h for 4x4 block formats, else h)
+				mem32[stack + frame.rows] = a1:32
+				if is_b4:32 ~= 0 then
+					a1:32 += 3
+					a1:32 >>= 2
+				end
 				t0 *= a1
 				a2 += t0
+				a1:32 = mem32[stack + frame.rows]
 				if a0:32 >u 1 then
 					a0:32 >>= 1
 				end
 				if a1:32 >u 1 then
 					a1:32 >>= 1
 				end
-				// Mip > 0 pitch = align16(w * bpp)
+				// Mip > 0 pitch = align16(blocks_w_or_w * bpe)
 				t0:32 = a0:32
+				if is_b4:32 ~= 0 then
+					t0:32 += 3
+					t0:32 >>= 2
+				end
 				t0:32 *= a3:32
 				t0:32 += 15
 				t0:32 &= -16
@@ -2114,8 +2320,10 @@ bda_store_u32_helper:
 
 end
 
-// Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + cpu helpers
+// Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + tex_codec + cpu helpers
 region helpers, align=16
 	emit fb.text
+	emit smem.text
+	emit tcodec.text
 	emit text
 end
