@@ -1,0 +1,3322 @@
+// Sapphire CFG-Liveness-Proven Peephole Optimizer (`--opt safe`) — portable assembly
+// Runs deterministic, strictly semantics-preserving rewrites over compiler-lowered
+// portable `do` statements (`SN_SUGAR == 1` or `2`; never mutates raw `SN_SUGAR == 0`
+// or user-authored `if_arch`/`if_abi` native arms `SN_SUGAR == 3`).
+// Every rewrite is gated on converged `advise.build_cfg` register & flag liveness and
+// single-entry basic-block adjacency, and verified post-pass by `advise_contracts`.
+
+// ARMv8 `tbz`/`tbnz` signed 14-bit word offset ISA limit: +-8191 instructions (+-32764 B < +-32 KiB)
+OPT_A64_TBZ_MAX_INSNS = 8191
+
+// ============================================================================
+// Portable Contracts (all routines proven on both sysv_x64 and aapcs64)
+// ============================================================================
+
+contract mark_deleted
+	inputs    abi.arg0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract is_opt_sugar
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract find_prev_opt_sugar
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract is_branch_to_next
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract a64_tbz_range_ok
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract x64_mem_uses_reg
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract a64_mem_uses_reg
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract imm_fits_store_sz
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract grow_a64_insn
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract opt_x64_pass
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract opt_a64_pass
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract refine_opt_flag_liveness
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract run_opt_stream
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract run_opt
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+// ============================================================================
+// Core Helpers
+// ============================================================================
+
+align 4
+// mark_deleted(arg0=Stmt*) — turn statement into 0-byte STMT_ANCHOR preserving indices
+mark_deleted:
+	do
+		let st @ abi.arg0, t0 @ abi.t0
+		t0 = sapphire.STMT_ANCHOR
+		mem64[st + sapphire.SN_KIND] = t0
+		t0 = -1
+		mem64[st + sapphire.SN_ARG1] = t0
+		t0 = 0
+		mem64[st + sapphire.SN_ARG2] = t0
+		mem64[st + sapphire.SN_SIZE_B] = t0
+		ret
+	end
+
+align 4
+// is_opt_sugar(arg0=Stmt*) -> ret0=1 iff 64-bit compiler-lowered portable STMT_INSN
+is_opt_sugar:
+	do
+		let st @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = mem64[st + sapphire.SN_KIND]
+		if t0 ~= sapphire.STMT_INSN then
+			r0 = 0
+			ret
+		end
+		t0 = mem64[st + sapphire.SN_BITS]
+		if t0 ~= 64 then
+			r0 = 0
+			ret
+		end
+		t0 = mem64[st + sapphire.SN_SUGAR]
+		if t0 == 1 then
+			r0 = 1
+			ret
+		end
+		if t0 == 2 then
+			r0 = 1
+			ret
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+// find_prev_opt_sugar(arg0=AdviseCtx*, arg1=idx) -> ret0=prev_idx(-1 if none), ret1=prev_stmt(0 if none)
+find_prev_opt_sugar:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let prev_i @ abi.s0, prev_st @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			invoke advise.find_single_entry_prev_insn
+			if r0 <s 0 then
+				r0 = -1
+				r1 = 0
+				goto .ret
+			end
+			prev_i = r0
+			a0 := r0
+			invoke core.stmt_ptr
+			prev_st = r0
+			a0 := r0
+			invoke is_opt_sugar
+			if r0 == 0 then
+				r0 = -1
+				r1 = 0
+				goto .ret
+			end
+			r0 = prev_i
+			r1 = prev_st
+			.ret:
+		end
+		ret
+	end
+
+align 4
+// is_branch_to_next(arg0=AdviseCtx*, arg1=idx, arg2=tgt_expr) -> ret0=1 iff tgt resolves to immediate next insn
+is_branch_to_next:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, idx @ abi.s1, tgt @ abi.s2, t_idx @ abi.s3, gap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			idx = a1
+			tgt = a2
+			a0 = idx
+			invoke core.stmt_ptr
+			a0 := r0
+			a1 = tgt
+			invoke advise.resolve_expr_to_label_sym
+			if r0 <s 0 then
+				r0 = 0
+				goto .ret
+			end
+			t0 = mem64[ctx + advise.AC_SYM2STMT]
+			t_idx = mem64[t0 + r0 * 8]
+			if t_idx <=s idx then
+				r0 = 0
+				goto .ret
+			end
+			gap = idx
+			gap += 1
+			while gap <s t_idx do
+				a0 = gap
+				invoke core.stmt_ptr
+				t0 = mem64[r0 + sapphire.SN_KIND]
+				if t0 ~= 0 then
+					if t0 ~= sapphire.STMT_ANCHOR then
+						r0 = 0
+						goto .ret
+					end
+				end
+				gap += 1
+			end
+			r0 = 1
+			.ret:
+		end
+		ret
+	end
+
+align 4
+// a64_tbz_range_ok(arg0=AdviseCtx*, arg1=idx, arg2=tgt_expr) -> ret0=1 iff guaranteed strictly inside +-32 KiB ISA limit
+a64_tbz_range_ok:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, lo @ abi.s1, hi @ abi.s2, tgt @ abi.s3, cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(icnt: u64), align 16
+			ctx = a0
+			lo = a1
+			tgt = a2
+			a0 = lo
+			invoke core.stmt_ptr
+			a0 := r0
+			a1 = tgt
+			invoke advise.resolve_expr_to_label_sym
+			if r0 <s 0 then
+				r0 = 0
+				goto .ret
+			end
+			t0 = mem64[ctx + advise.AC_SYM2STMT]
+			hi = mem64[t0 + r0 * 8]
+			if hi <s 0 then
+				r0 = 0
+				goto .ret
+			end
+			if hi <s lo then
+				t0 = lo
+				lo = hi
+				hi = t0
+			end
+			t0 = 0
+			mem64[stack + frame.icnt] = t0
+			cur = lo
+			while cur <=s hi do
+				a0 = cur
+				invoke core.stmt_ptr
+				t0 = mem64[r0 + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_INSN then
+					t1 = mem64[stack + frame.icnt]
+					t1 += 1
+					mem64[stack + frame.icnt] = t1
+					movi @t0, OPT_A64_TBZ_MAX_INSNS
+					if t1 >=s t0 then
+						r0 = 0
+						goto .ret
+					end
+				elseif t0 ~= 0 then
+					if t0 ~= sapphire.STMT_ANCHOR then
+						r0 = 0
+						goto .ret
+					end
+				end
+				cur += 1
+			end
+			r0 = 1
+			.ret:
+		end
+		ret
+	end
+
+align 4
+// x64_mem_uses_reg(arg0=X86Op*, arg1=rnum) -> ret0=1 if mem op uses rnum as base or index
+x64_mem_uses_reg:
+	do
+		let op @ abi.arg0, rnum @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[op + x86_enc.XO_BASE_CLS]
+		if t0 ~= 0 then
+			t1 = mem64[op + x86_enc.XO_BASE_NUM]
+			if t1 == rnum then
+				r0 = 1
+				ret
+			end
+		end
+		t0 = mem64[op + x86_enc.XO_IDX_CLS]
+		if t0 ~= 0 then
+			t1 = mem64[op + x86_enc.XO_IDX_NUM]
+			if t1 == rnum then
+				r0 = 1
+				ret
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+// a64_mem_uses_reg(arg0=A64Op*, arg1=rnum) -> ret0=1 if mem op uses rnum as base or index
+a64_mem_uses_reg:
+	do
+		let op @ abi.arg0, rnum @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[op + a64_enc.AO_B]
+		if t0 == rnum then
+			r0 = 1
+			ret
+		end
+		t0 = mem64[op + a64_enc.AO_A]
+		if t0 == a64_enc.AMEM_REG then
+			t1 = mem64[op + a64_enc.AO_D]
+			if t1 == rnum then
+				r0 = 1
+				ret
+			end
+		elseif t0 == a64_enc.AMEM_POST_REG then
+			t1 = mem64[op + a64_enc.AO_D]
+			if t1 == rnum then
+				r0 = 1
+				ret
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+// imm_fits_store_sz(arg0=val_i64, arg1=sz_bytes(1|2|4|8)) -> ret0=1|0
+imm_fits_store_sz:
+	do
+		let val @ abi.arg0, sz @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		if sz == 8 then
+			// x86-64 `mov qword [mem], imm32` sign-extends imm32
+			t0 = sext32(val)
+			if t0 == val then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			ret
+		end
+		if sz == 4 then
+			t0 = val
+			t0 >>= 32
+			if t0 == 0 then
+				r0 = 1
+				ret
+			end
+			t0 = sext32(val)
+			if t0 == val then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			ret
+		end
+		if sz == 2 then
+			t0 = val
+			t0 >>= 16
+			if t0 == 0 then
+				r0 = 1
+				ret
+			end
+			t0 = sext16(val)
+			if t0 == val then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			ret
+		end
+		if sz == 1 then
+			t0 = val
+			t0 >>= 8
+			if t0 == 0 then
+				r0 = 1
+				ret
+			end
+			t0 = sext8(val)
+			if t0 == val then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			ret
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+// grow_a64_insn(arg0=Stmt*, arg1=old_A64Insn*, arg2=new_nops) -> ret0=new_A64Insn*
+// Allocates a fresh A64Insn sized for new_nops, copies existing header+ops, updates st->SN_ARG1.
+grow_a64_insn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let st @ abi.s0, old @ abi.s1, nnops @ abi.s2, cpy_b @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			st = a0
+			old = a1
+			nnops = a2
+			t0 = mem64[old + a64_enc.AI_NOPS]
+			t1 = a64_enc.AO_SIZE
+			cpy_b = t0
+			cpy_b *= t1
+			cpy_b += a64_enc.AI_OPS
+			a0 = nnops
+			a0 *= t1
+			a0 += a64_enc.AI_OPS
+			invoke sys.alloc
+			t0 = 0
+			while t0 <u cpy_b do
+				t1 = mem64[old + t0]
+				mem64[r0 + t0] = t1
+				t0 += 8
+			end
+			mem64[r0 + a64_enc.AI_NOPS] = nnops
+			mem64[st + sapphire.SN_ARG1] = r0
+		end
+		ret
+	end
+
+// ============================================================================
+// x86-64 Proven Peephole Pass
+// ============================================================================
+
+align 4
+// opt_x64_pass(arg0=AdviseCtx*) -> ret0=changes_count
+opt_x64_pass:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, cfg @ abi.s1, idx @ abi.s2, st @ abi.s3, ins @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, chg: u64, live_f: u64, live_r: u64, o0: u64, o1: u64, prev_st: u64, prev_ins: u64, mn: u64, pmn: u64, dst_r: u64, src_r: u64, imm_v: u64, kind: u64), align 16
+			ctx = a0
+			cfg = mem64[ctx + advise.AC_CFG]
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
+			mem64[stack + frame.slen] = t0
+			t0 = 0
+			mem64[stack + frame.chg] = t0
+			idx = 0
+
+			.lp:
+			t0 = mem64[stack + frame.slen]
+			if idx >=s t0 then
+				goto .done
+			end
+			a0 = idx
+			invoke core.stmt_ptr
+			st = r0
+			a0 := r0
+			invoke is_opt_sugar
+			if r0 == 0 then
+				goto .nx
+			end
+			ins = mem64[st + sapphire.SN_ARG1]
+			if ins == 0 then
+				goto .nx
+			end
+			t0 = mem64[ins + x86_enc.XI_LOCK]
+			t1 = mem64[ins + x86_enc.XI_REP]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .nx
+			end
+
+			// Fetch live_out_f (hi32 of CF_LIVE_F) and live_out_r (hi32 of CF_LIVE_R)
+			t0 = idx
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			t1 = mem64[t0 + advise.CF_LIVE_F]
+			t1 >>= 32
+			mem64[stack + frame.live_f] = t1
+			t1 = mem64[t0 + advise.CF_LIVE_R]
+			t1 >>= 32
+			mem64[stack + frame.live_r] = t1
+
+			t0 = mem64[ins + x86_enc.XI_MNEM]
+			mem64[stack + frame.mn] = t0
+			t0 = ins
+			t0 += x86_enc.XI_OPS
+			mem64[stack + frame.o0] = t0
+			t0 += x86_enc.XO_SIZE
+			mem64[stack + frame.o1] = t0
+
+			// ---- Rule 4: x64-jmp-to-next (`jmp target` -> delete) ----
+			t0 = mem64[ins + x86_enc.XI_NOPS]
+			if t0 == 1 then
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.xm_jmp
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.o0]
+					t1 = mem64[t0 + x86_enc.XO_KIND]
+					if t1 == x86_enc.XOP_IMM then
+						t1 = mem64[t0 + x86_enc.XO_BRHINT]
+						if t1 == 0 then
+							a0 = ctx
+							a1 = idx
+							a2 = mem64[t0 + x86_enc.XO_BASE_CLS]
+							invoke is_branch_to_next
+							if r0 ~= 0 then
+								a0 = st
+								invoke mark_deleted
+								t0 = mem64[stack + frame.chg]
+								t0 += 1
+								mem64[stack + frame.chg] = t0
+							end
+						end
+					end
+				end
+				goto .nx
+			end
+
+			if t0 ~= 2 then
+				goto .nx
+			end
+
+			// ---- `mov ...` rules: zero-idiom, self-mov64, mov-imm-store ----
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, advise.m_mov
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.o0]
+				a1 = mem64[stack + frame.o1]
+				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t1 = mem64[a1 + x86_enc.XO_KIND]
+
+				// Rule 1: x64-zero-idiom (`mov r32/r64, 0` -> `xor r32, r32` when RFLAGS dead)
+				if t0 == x86_enc.XOP_REG then
+					if t1 == x86_enc.XOP_IMM then
+						t0 = mem64[stack + frame.live_f]
+						if t0 == 0 then
+							t0 = mem64[a0 + x86_enc.XO_RCLS]
+							if t0 == x86_enc.XR_GP32 then
+								goto .x_zi_chk
+							end
+							if t0 == x86_enc.XR_GP64 then
+								.x_zi_chk:
+								t1 = mem64[a0 + x86_enc.XO_RNUM]
+								if t1 <u 16 then
+									mem64[stack + frame.dst_r] = t1
+									a0 = st
+									a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+									invoke advise.eval_pure_i64
+									if r1 ~= 0 then
+										if r0 == 0 then
+											addr.near @t0, advise.d_xm_xor
+											mem64[ins + x86_enc.XI_MNEM] = t0
+											a0 = mem64[stack + frame.o0]
+											t0 = x86_enc.XR_GP32
+											mem64[a0 + x86_enc.XO_RCLS] = t0
+											a1 = mem64[stack + frame.o1]
+											t1 = x86_enc.XOP_REG
+											mem64[a1 + x86_enc.XO_KIND] = t1
+											mem64[a1 + x86_enc.XO_RCLS] = t0
+											t1 = mem64[stack + frame.dst_r]
+											mem64[a1 + x86_enc.XO_RNUM] = t1
+											t0 = 0
+											mem64[a1 + x86_enc.XO_BASE_CLS] = t0
+											t0 = mem64[stack + frame.chg]
+											t0 += 1
+											mem64[stack + frame.chg] = t0
+										end
+									end
+								end
+							end
+						end
+						goto .nx
+					end
+
+					// Rule 2: x64-self-mov64 (`mov r64, r64` -> delete)
+					if t1 == x86_enc.XOP_REG then
+						t0 = mem64[a0 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP64 then
+							t1 = mem64[a1 + x86_enc.XO_RCLS]
+							if t1 == x86_enc.XR_GP64 then
+								t0 = mem64[a0 + x86_enc.XO_RNUM]
+								t1 = mem64[a1 + x86_enc.XO_RNUM]
+								if t0 == t1 then
+									a0 = st
+									invoke mark_deleted
+									t0 = mem64[stack + frame.chg]
+									t0 += 1
+									mem64[stack + frame.chg] = t0
+								end
+							end
+						end
+					end
+					goto .nx
+				end
+
+				// Rule 6: x64-mov-imm-store (`mov r, imm` or `xor r32, r32` + `mov [mem], r` -> `mov [mem], imm`)
+				if t0 == x86_enc.XOP_MEM then
+					if t1 == x86_enc.XOP_REG then
+						t0 = mem64[a0 + x86_enc.XO_SZHINT]
+						if t0 == 0 then
+							goto .nx
+						end
+						mem64[stack + frame.kind] = t0      // store size (1,2,4,8)
+						t0 = mem64[a1 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP8H then
+							goto .nx
+						end
+						if t0 <u x86_enc.XR_GP8 then
+							goto .nx
+						end
+						if t0 >u x86_enc.XR_GP64 then
+							goto .nx
+						end
+						t1 = mem64[a1 + x86_enc.XO_RNUM]
+						if t1 >=u 16 then
+							goto .nx
+						end
+						mem64[stack + frame.dst_r] = t1
+						// Check r is dead after store
+						addr.near @t0, advise.d_bit32_tbl
+						t0:32 = mem32[t0 + t1 * 4]
+						a2 = mem64[stack + frame.live_r]
+						a2 &= t0
+						if a2 ~= 0 then
+							goto .nx
+						end
+						// Check mem does not use r as base/idx
+						a1 = t1
+						invoke x64_mem_uses_reg
+						if r0 ~= 0 then
+							goto .nx
+						end
+						a0 = ctx
+						a1 = idx
+						invoke find_prev_opt_sugar
+						if r0 <s 0 then
+							goto .nx
+						end
+						mem64[stack + frame.prev_st] = r1
+						t0 = mem64[r1 + sapphire.SN_ARG1]
+						if t0 == 0 then
+							goto .nx
+						end
+						mem64[stack + frame.prev_ins] = t0
+						t1 = mem64[t0 + x86_enc.XI_LOCK]
+						a2 = mem64[t0 + x86_enc.XI_REP]
+						t1 |= a2
+						if t1 ~= 0 then
+							goto .nx
+						end
+						t1 = mem64[t0 + x86_enc.XI_NOPS]
+						if t1 ~= 2 then
+							goto .nx
+						end
+						a0 = mem64[t0 + x86_enc.XI_MNEM]
+						mem64[stack + frame.pmn] = a0
+						addr.near @a1, advise.m_mov
+						invoke sys.streq
+						if r0 ~= 0 then
+							// prev is `mov r, imm`
+							t0 = mem64[stack + frame.prev_ins]
+							t0 += x86_enc.XI_OPS
+							t1 = mem64[t0 + x86_enc.XO_KIND]
+							if t1 ~= x86_enc.XOP_REG then
+								goto .nx
+							end
+							t1 = mem64[t0 + x86_enc.XO_RCLS]
+							if t1 ~= x86_enc.XR_GP32 then
+								if t1 ~= x86_enc.XR_GP64 then
+									goto .nx
+								end
+							end
+							mem64[stack + frame.src_r] = t1
+							t1 = mem64[t0 + x86_enc.XO_RNUM]
+							a2 = mem64[stack + frame.dst_r]
+							if t1 ~= a2 then
+								goto .nx
+							end
+							t0 += x86_enc.XO_SIZE
+							t1 = mem64[t0 + x86_enc.XO_KIND]
+							if t1 ~= x86_enc.XOP_IMM then
+								goto .nx
+							end
+							a0 = mem64[stack + frame.prev_st]
+							a1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+							invoke advise.eval_pure_i64
+							if r1 == 0 then
+								goto .nx
+							end
+							t0 = mem64[stack + frame.src_r]
+							if t0 == x86_enc.XR_GP32 then
+								r0:32 = r0:32
+							end
+							mem64[stack + frame.imm_v] = r0
+							goto .x_mis_apply
+						end
+						// Also catch `xor r32, r32` (produced by Rule 1!) when RFLAGS dead
+						t0 = mem64[stack + frame.live_f]
+						if t0 ~= 0 then
+							goto .nx
+						end
+						a0 = mem64[stack + frame.pmn]
+						addr.near @a1, advise.d_xm_xor
+						invoke sys.streq
+						if r0 == 0 then
+							goto .nx
+						end
+						t0 = mem64[stack + frame.prev_ins]
+						t0 += x86_enc.XI_OPS
+						t1 = mem64[t0 + x86_enc.XO_KIND]
+						if t1 ~= x86_enc.XOP_REG then
+							goto .nx
+						end
+						t1 = mem64[t0 + x86_enc.XO_RCLS]
+						if t1 ~= x86_enc.XR_GP32 then
+							goto .nx
+						end
+						t1 = mem64[t0 + x86_enc.XO_RNUM]
+						a2 = mem64[stack + frame.dst_r]
+						if t1 ~= a2 then
+							goto .nx
+						end
+						t0 += x86_enc.XO_SIZE
+						t1 = mem64[t0 + x86_enc.XO_KIND]
+						if t1 ~= x86_enc.XOP_REG then
+							goto .nx
+						end
+						t1 = mem64[t0 + x86_enc.XO_RCLS]
+						if t1 ~= x86_enc.XR_GP32 then
+							goto .nx
+						end
+						t1 = mem64[t0 + x86_enc.XO_RNUM]
+						if t1 ~= a2 then
+							goto .nx
+						end
+						t0 = 0
+						mem64[stack + frame.imm_v] = t0
+
+						.x_mis_apply:
+						a0 = mem64[stack + frame.imm_v]
+						a1 = mem64[stack + frame.kind]
+						invoke imm_fits_store_sz
+						if r0 == 0 then
+							goto .nx
+						end
+						a0 = mem64[stack + frame.imm_v]
+						a1 = a0
+						a1 >>>= 63
+						a2 = mem64[st + sapphire.SN_LINE]
+						a3 = mem64[st + sapphire.SN_FILE]
+						invoke expr.make_int
+						a1 = mem64[stack + frame.o1]
+						t0 = x86_enc.XOP_IMM
+						mem64[a1 + x86_enc.XO_KIND] = t0
+						mem64[a1 + x86_enc.XO_BASE_CLS] = r0
+						t0 = 0
+						mem64[a1 + x86_enc.XO_RCLS] = t0
+						mem64[a1 + x86_enc.XO_RNUM] = t0
+						a0 = mem64[stack + frame.prev_st]
+						invoke mark_deleted
+						t0 = mem64[stack + frame.chg]
+						t0 += 1
+						mem64[stack + frame.chg] = t0
+					end
+				end
+				goto .nx
+			end
+
+			// ---- Rule 3: x64-cmp-zero-to-test (`cmp r, 0` -> `test r, r` when AF dead) ----
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, advise.m_cmp
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.live_f]
+				t0 &= advise.XF_AF
+				if t0 == 0 then
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + x86_enc.XO_KIND]
+					t1 = mem64[a1 + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						if t1 == x86_enc.XOP_IMM then
+							t0 = mem64[a0 + x86_enc.XO_RCLS]
+							if t0 == x86_enc.XR_GP32 then
+								goto .x_cz_ok
+							end
+							if t0 == x86_enc.XR_GP64 then
+								.x_cz_ok:
+								mem64[stack + frame.kind] = t0
+								t1 = mem64[a0 + x86_enc.XO_RNUM]
+								mem64[stack + frame.dst_r] = t1
+								a0 = st
+								a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+								invoke advise.eval_pure_i64
+								if r1 ~= 0 then
+									if r0 == 0 then
+										addr.near @t0, advise.xm_test
+										mem64[ins + x86_enc.XI_MNEM] = t0
+										a1 = mem64[stack + frame.o1]
+										t0 = x86_enc.XOP_REG
+										mem64[a1 + x86_enc.XO_KIND] = t0
+										t0 = mem64[stack + frame.kind]
+										mem64[a1 + x86_enc.XO_RCLS] = t0
+										t0 = mem64[stack + frame.dst_r]
+										mem64[a1 + x86_enc.XO_RNUM] = t0
+										t0 = 0
+										mem64[a1 + x86_enc.XO_BASE_CLS] = t0
+										t0 = mem64[stack + frame.chg]
+										t0 += 1
+										mem64[stack + frame.chg] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+				goto .nx
+			end
+
+			// ---- Rule 5: x64-alu-redundant-test (`and|or|xor|add|sub r, rhs` + `test r, r` -> delete test) ----
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, advise.xm_test
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.o0]
+				a1 = mem64[stack + frame.o1]
+				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t1 = mem64[a1 + x86_enc.XO_KIND]
+				if t0 ~= x86_enc.XOP_REG then
+					goto .nx
+				end
+				if t1 ~= x86_enc.XOP_REG then
+					goto .nx
+				end
+				t0 = mem64[a0 + x86_enc.XO_RCLS]
+				t1 = mem64[a1 + x86_enc.XO_RCLS]
+				if t0 ~= t1 then
+					goto .nx
+				end
+				if t0 ~= x86_enc.XR_GP32 then
+					if t0 ~= x86_enc.XR_GP64 then
+						goto .nx
+					end
+				end
+				mem64[stack + frame.kind] = t0
+				t0 = mem64[a0 + x86_enc.XO_RNUM]
+				t1 = mem64[a1 + x86_enc.XO_RNUM]
+				if t0 ~= t1 then
+					goto .nx
+				end
+				mem64[stack + frame.dst_r] = t0
+				a0 = ctx
+				a1 = idx
+				invoke find_prev_opt_sugar
+				if r0 <s 0 then
+					goto .nx
+				end
+				mem64[stack + frame.prev_st] = r1
+				t0 = mem64[r1 + sapphire.SN_ARG1]
+				if t0 == 0 then
+					goto .nx
+				end
+				mem64[stack + frame.prev_ins] = t0
+				t1 = mem64[t0 + x86_enc.XI_LOCK]
+				a2 = mem64[t0 + x86_enc.XI_REP]
+				t1 |= a2
+				if t1 ~= 0 then
+					goto .nx
+				end
+				t1 = mem64[t0 + x86_enc.XI_NOPS]
+				if t1 ~= 2 then
+					goto .nx
+				end
+				// Check prev.op0 matches reg & width
+				t1 = t0
+				t1 += x86_enc.XI_OPS
+				a2 = mem64[t1 + x86_enc.XO_KIND]
+				if a2 ~= x86_enc.XOP_REG then
+					goto .nx
+				end
+				a2 = mem64[t1 + x86_enc.XO_RCLS]
+				a3 = mem64[stack + frame.kind]
+				if a2 ~= a3 then
+					goto .nx
+				end
+				a2 = mem64[t1 + x86_enc.XO_RNUM]
+				a3 = mem64[stack + frame.dst_r]
+				if a2 ~= a3 then
+					goto .nx
+				end
+				a0 = mem64[t0 + x86_enc.XI_MNEM]
+				mem64[stack + frame.pmn] = a0
+				// Logical ops: and/or/xor set CF=0, OF=0, SF, ZF, PF identically to `test r, r` (only AF differs)
+				addr.near @a1, advise.m_and
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .x_rt_log
+				end
+				a0 = mem64[stack + frame.pmn]
+				addr.near @a1, advise.d_xm_or
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .x_rt_log
+				end
+				a0 = mem64[stack + frame.pmn]
+				addr.near @a1, advise.d_xm_xor
+				invoke sys.streq
+				if r0 ~= 0 then
+					.x_rt_log:
+					t0 = mem64[stack + frame.live_f]
+					t0 &= advise.XF_AF
+					if t0 == 0 then
+						a0 = st
+						invoke mark_deleted
+						t0 = mem64[stack + frame.chg]
+						t0 += 1
+						mem64[stack + frame.chg] = t0
+					end
+					goto .nx
+				end
+				// Arithmetic ops: add/sub agree on ZF/SF/PF; require CF, OF, AF dead
+				a0 = mem64[stack + frame.pmn]
+				addr.near @a1, advise.m_add
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .x_rt_arith
+				end
+				a0 = mem64[stack + frame.pmn]
+				addr.near @a1, advise.m_sub
+				invoke sys.streq
+				if r0 ~= 0 then
+					.x_rt_arith:
+					t0 = mem64[stack + frame.live_f]
+					t1 = advise.XF_CF | advise.XF_OF | advise.XF_AF
+					t0 &= t1
+					if t0 == 0 then
+						a0 = st
+						invoke mark_deleted
+						t0 = mem64[stack + frame.chg]
+						t0 += 1
+						mem64[stack + frame.chg] = t0
+					end
+				end
+				goto .nx
+			end
+
+			// ---- Rule 7 & 8: x64-mov-addsub/shl1-to-lea ----
+			// `mov d64, s64` + `add|sub d64, imm32` / `add d64, r64` / `shl d64, 1` -> `lea` (when RFLAGS dead)
+			t0 = mem64[stack + frame.live_f]
+			if t0 ~= 0 then
+				goto .nx
+			end
+			a0 = mem64[stack + frame.o0]
+			t0 = mem64[a0 + x86_enc.XO_KIND]
+			if t0 ~= x86_enc.XOP_REG then
+				goto .nx
+			end
+			t0 = mem64[a0 + x86_enc.XO_RCLS]
+			if t0 ~= x86_enc.XR_GP64 then
+				goto .nx
+			end
+			t0 = mem64[a0 + x86_enc.XO_RNUM]
+			if t0 == 4 then
+				goto .nx                            // never rewrite rsp arithmetic
+			end
+			mem64[stack + frame.dst_r] = t0
+
+			// Match add (kind=1), sub (kind=2), shl (kind=3)
+			t0 = 0
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, advise.m_add
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 1
+			else
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_sub
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 2
+				else
+					a0 = mem64[stack + frame.mn]
+					addr.near @a1, opt_s_shl
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = 3
+					end
+				end
+			end
+			if t0 == 0 then
+				goto .nx
+			end
+			mem64[stack + frame.kind] = t0
+
+			// Find single-entry prev `mov d64, s64` (d != s)
+			a0 = ctx
+			a1 = idx
+			invoke find_prev_opt_sugar
+			if r0 <s 0 then
+				goto .nx
+			end
+			mem64[stack + frame.prev_st] = r1
+			t0 = mem64[r1 + sapphire.SN_ARG1]
+			if t0 == 0 then
+				goto .nx
+			end
+			mem64[stack + frame.prev_ins] = t0
+			t1 = mem64[t0 + x86_enc.XI_LOCK]
+			a2 = mem64[t0 + x86_enc.XI_REP]
+			t1 |= a2
+			if t1 ~= 0 then
+				goto .nx
+			end
+			t1 = mem64[t0 + x86_enc.XI_NOPS]
+			if t1 ~= 2 then
+				goto .nx
+			end
+			a0 = mem64[t0 + x86_enc.XI_MNEM]
+			addr.near @a1, advise.m_mov
+			invoke sys.streq
+			if r0 == 0 then
+				goto .nx
+			end
+			t0 = mem64[stack + frame.prev_ins]
+			t0 += x86_enc.XI_OPS
+			t1 = mem64[t0 + x86_enc.XO_KIND]
+			if t1 ~= x86_enc.XOP_REG then
+				goto .nx
+			end
+			t1 = mem64[t0 + x86_enc.XO_RCLS]
+			if t1 ~= x86_enc.XR_GP64 then
+				goto .nx
+			end
+			t1 = mem64[t0 + x86_enc.XO_RNUM]
+			a2 = mem64[stack + frame.dst_r]
+			if t1 ~= a2 then
+				goto .nx
+			end
+			t0 += x86_enc.XO_SIZE
+			t1 = mem64[t0 + x86_enc.XO_KIND]
+			if t1 ~= x86_enc.XOP_REG then
+				goto .nx
+			end
+			t1 = mem64[t0 + x86_enc.XO_RCLS]
+			if t1 ~= x86_enc.XR_GP64 then
+				goto .nx
+			end
+			t1 = mem64[t0 + x86_enc.XO_RNUM]
+			if t1 == a2 then
+				goto .nx
+			end
+			mem64[stack + frame.src_r] = t1
+
+			a1 = mem64[stack + frame.o1]
+			t0 = mem64[stack + frame.kind]
+			if t0 == 3 then
+				// shl d, 1 -> lea d, [s + s] (s != rsp)
+				t1 = mem64[a1 + x86_enc.XO_KIND]
+				if t1 ~= x86_enc.XOP_IMM then
+					goto .nx
+				end
+				t1 = mem64[stack + frame.src_r]
+				if t1 == 4 then
+					goto .nx
+				end
+				a0 = st
+				a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+				invoke advise.eval_pure_i64
+				if r1 == 0 then
+					goto .nx
+				end
+				if r0 ~= 1 then
+					goto .nx
+				end
+				addr.near @t0, advise.xm_lea
+				mem64[ins + x86_enc.XI_MNEM] = t0
+				a1 = mem64[stack + frame.o1]
+				t0 = x86_enc.XOP_MEM
+				mem64[a1 + x86_enc.XO_KIND] = t0
+				t0 = 0
+				mem64[a1 + x86_enc.XO_SZHINT] = t0
+				mem64[a1 + x86_enc.XO_RNUM] = t0
+				mem64[a1 + x86_enc.XO_DISP] = t0
+				t0 = -1
+				mem64[a1 + x86_enc.XO_RCLS] = t0
+				t0 = x86_enc.XR_GP64
+				mem64[a1 + x86_enc.XO_BASE_CLS] = t0
+				mem64[a1 + x86_enc.XO_IDX_CLS] = t0
+				t1 = mem64[stack + frame.src_r]
+				mem64[a1 + x86_enc.XO_BASE_NUM] = t1
+				mem64[a1 + x86_enc.XO_IDX_NUM] = t1
+				t0 = 1
+				mem64[a1 + x86_enc.XO_SCALE] = t0
+				a0 = mem64[stack + frame.prev_st]
+				invoke mark_deleted
+				t0 = mem64[stack + frame.chg]
+				t0 += 1
+				mem64[stack + frame.chg] = t0
+				goto .nx
+			end
+
+			t1 = mem64[a1 + x86_enc.XO_KIND]
+			if t1 == x86_enc.XOP_IMM then
+				// add/sub d, pure_imm -> lea d, [s +/- imm]
+				a0 = st
+				a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+				invoke advise.eval_pure_i64
+				if r1 == 0 then
+					goto .nx
+				end
+				t0 = mem64[stack + frame.kind]
+				if t0 == 2 then
+					r0 = -r0
+				end
+				// Must fit signed 32-bit displacement
+				t1 = sext32(r0)
+				if t1 ~= r0 then
+					goto .nx
+				end
+				mem64[stack + frame.imm_v] = r0
+				a0 := r0
+				a1 = a0
+				a1 >>>= 63
+				a2 = mem64[st + sapphire.SN_LINE]
+				a3 = mem64[st + sapphire.SN_FILE]
+				invoke expr.make_int
+				addr.near @t0, advise.xm_lea
+				mem64[ins + x86_enc.XI_MNEM] = t0
+				a1 = mem64[stack + frame.o1]
+				t0 = x86_enc.XOP_MEM
+				mem64[a1 + x86_enc.XO_KIND] = t0
+				t0 = 0
+				mem64[a1 + x86_enc.XO_SZHINT] = t0
+				mem64[a1 + x86_enc.XO_RNUM] = t0
+				mem64[a1 + x86_enc.XO_IDX_CLS] = t0
+				mem64[a1 + x86_enc.XO_IDX_NUM] = t0
+				t0 = -1
+				mem64[a1 + x86_enc.XO_RCLS] = t0
+				t0 = x86_enc.XR_GP64
+				mem64[a1 + x86_enc.XO_BASE_CLS] = t0
+				t1 = mem64[stack + frame.src_r]
+				mem64[a1 + x86_enc.XO_BASE_NUM] = t1
+				t0 = 1
+				mem64[a1 + x86_enc.XO_SCALE] = t0
+				mem64[a1 + x86_enc.XO_DISP] = r0
+				a0 = mem64[stack + frame.prev_st]
+				invoke mark_deleted
+				t0 = mem64[stack + frame.chg]
+				t0 += 1
+				mem64[stack + frame.chg] = t0
+				goto .nx
+			end
+
+			if t1 == x86_enc.XOP_REG then
+				t0 = mem64[stack + frame.kind]
+				if t0 ~= 1 then
+					goto .nx                        // only `add` folds to `[base + idx]`
+				end
+				t0 = mem64[a1 + x86_enc.XO_RCLS]
+				if t0 ~= x86_enc.XR_GP64 then
+					goto .nx
+				end
+				t0 = mem64[a1 + x86_enc.XO_RNUM]    // r_add
+				t1 = mem64[stack + frame.dst_r]
+				if t0 == t1 then
+					t0 = mem64[stack + frame.src_r] // `d = s; d += d` -> `[s + s]`
+				end
+				// x86 SIB cannot encode rsp (4) as index; swap if base != 4
+				a2 = mem64[stack + frame.src_r]     // base
+				if t0 == 4 then
+					if a2 == 4 then
+						goto .nx
+					end
+					t1 = a2
+					a2 = 4
+					t0 = t1
+				end
+				addr.near @t1, advise.xm_lea
+				mem64[ins + x86_enc.XI_MNEM] = t1
+				t1 = x86_enc.XOP_MEM
+				mem64[a1 + x86_enc.XO_KIND] = t1
+				t1 = 0
+				mem64[a1 + x86_enc.XO_SZHINT] = t1
+				mem64[a1 + x86_enc.XO_RNUM] = t1
+				mem64[a1 + x86_enc.XO_DISP] = t1
+				t1 = -1
+				mem64[a1 + x86_enc.XO_RCLS] = t1
+				t1 = x86_enc.XR_GP64
+				mem64[a1 + x86_enc.XO_BASE_CLS] = t1
+				mem64[a1 + x86_enc.XO_BASE_NUM] = a2
+				mem64[a1 + x86_enc.XO_IDX_CLS] = t1
+				mem64[a1 + x86_enc.XO_IDX_NUM] = t0
+				t1 = 1
+				mem64[a1 + x86_enc.XO_SCALE] = t1
+				a0 = mem64[stack + frame.prev_st]
+				invoke mark_deleted
+				t0 = mem64[stack + frame.chg]
+				t0 += 1
+				mem64[stack + frame.chg] = t0
+			end
+
+			.nx:
+			idx += 1
+			goto .lp
+
+			.done:
+			r0 = mem64[stack + frame.chg]
+		end
+		ret
+	end
+
+// ============================================================================
+// AArch64 Proven Peephole Pass
+// ============================================================================
+
+align 4
+// opt_a64_pass(arg0=AdviseCtx*) -> ret0=changes_count
+opt_a64_pass:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, cfg @ abi.s1, idx @ abi.s2, st @ abi.s3, ins @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, chg: u64, live_f: u64, live_r: u64, o0: u64, o1: u64, o2: u64, o3: u64, prev_st: u64, prev_ins: u64, mn: u64, pmn: u64, v0: u64, v1: u64, v2: u64, v3: u64, v4: u64, v5: u64), align 16
+			ctx = a0
+			cfg = mem64[ctx + advise.AC_CFG]
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
+			mem64[stack + frame.slen] = t0
+			t0 = 0
+			mem64[stack + frame.chg] = t0
+			idx = 0
+
+			.lp:
+			t0 = mem64[stack + frame.slen]
+			if idx >=s t0 then
+				goto .done
+			end
+			a0 = idx
+			invoke core.stmt_ptr
+			st = r0
+			a0 := r0
+			invoke is_opt_sugar
+			if r0 == 0 then
+				goto .nx
+			end
+			ins = mem64[st + sapphire.SN_ARG1]
+			if ins == 0 then
+				goto .nx
+			end
+
+			t0 = idx
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			t1 = mem64[t0 + advise.CF_LIVE_F]
+			t1 >>= 32
+			mem64[stack + frame.live_f] = t1
+			t1 = mem64[t0 + advise.CF_LIVE_R]
+			t1 >>= 32
+			mem64[stack + frame.live_r] = t1
+
+			t0 = mem64[ins + a64_enc.AI_MNEM]
+			mem64[stack + frame.mn] = t0
+			t0 = ins
+			t0 += a64_enc.AI_OPS
+			mem64[stack + frame.o0] = t0
+			t0 += a64_enc.AO_SIZE
+			mem64[stack + frame.o1] = t0
+			t0 += a64_enc.AO_SIZE
+			mem64[stack + frame.o2] = t0
+			t0 += a64_enc.AO_SIZE
+			mem64[stack + frame.o3] = t0
+
+			t0 = mem64[ins + a64_enc.AI_NOPS]
+
+			// ---- 1-op rules: b-to-next, cmp0-sign-to-tbz (`b.lt`/`b.ge`) ----
+			if t0 == 1 then
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_b
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.o0]
+					t1 = mem64[a0 + a64_enc.AO_KIND]
+					if t1 == a64_enc.AOP_IMM then
+						a2 = mem64[a0 + a64_enc.AO_E]
+						a0 = ctx
+						a1 = idx
+						invoke is_branch_to_next
+						if r0 ~= 0 then
+							a0 = st
+							invoke mark_deleted
+							t0 = mem64[stack + frame.chg]
+							t0 += 1
+							mem64[stack + frame.chg] = t0
+						end
+					end
+					goto .nx
+				end
+
+				// Rule 6: a64-cmp0-sign-to-tbz (`cmp r, #0` + `b.lt|b.ge tgt` -> `tbnz|tbz r, #63|#31, tgt`)
+				t0 = mem64[stack + frame.live_f]
+				if t0 ~= 0 then
+					goto .nx
+				end
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, opt_s_blt
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1                          // tbnz
+					goto .a_cs_chk
+				end
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, opt_s_bge
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 0                          // tbz
+					.a_cs_chk:
+					mem64[stack + frame.v0] = t0    // is_tbnz
+					a0 = mem64[stack + frame.o0]
+					t1 = mem64[a0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_IMM then
+						goto .nx
+					end
+					a2 = mem64[a0 + a64_enc.AO_E]
+					mem64[stack + frame.v1] = a2    // tgt_expr
+					a0 = ctx
+					a1 = idx
+					invoke a64_tbz_range_ok
+					if r0 == 0 then
+						goto .nx
+					end
+					a0 = ctx
+					a1 = idx
+					invoke find_prev_opt_sugar
+					if r0 <s 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_st] = r1
+					t0 = mem64[r1 + sapphire.SN_ARG1]
+					if t0 == 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_ins] = t0
+					t1 = mem64[t0 + a64_enc.AI_NOPS]
+					if t1 ~= 2 then
+						goto .nx
+					end
+					a0 = mem64[t0 + a64_enc.AI_MNEM]
+					addr.near @a1, advise.m_cmp
+					invoke sys.streq
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = mem64[stack + frame.prev_ins]
+					t0 += a64_enc.AI_OPS
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					a2 = mem64[t0 + a64_enc.AO_A]
+					if a2 ~= a64_enc.RCLS_X then
+						if a2 ~= a64_enc.RCLS_W then
+							goto .nx
+						end
+					end
+					a3 = mem64[t0 + a64_enc.AO_B]
+					if a3 >=u 31 then
+						goto .nx
+					end
+					mem64[stack + frame.v2] = a2    // rcls
+					mem64[stack + frame.v3] = a3    // rnum
+					t0 += a64_enc.AO_SIZE
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_IMM then
+						goto .nx
+					end
+					a0 = mem64[stack + frame.prev_st]
+					a1 = mem64[t0 + a64_enc.AO_E]
+					invoke advise.eval_pure_i64
+					if r1 == 0 then
+						goto .nx
+					end
+					if r0 ~= 0 then
+						goto .nx
+					end
+					// Build bit-index expr (63 for X, 31 for W)
+					t0 = mem64[stack + frame.v2]
+					if t0 == a64_enc.RCLS_X then
+						a0 = 63
+					else
+						a0 = 31
+					end
+					a1 = 0
+					a2 = mem64[st + sapphire.SN_LINE]
+					a3 = mem64[st + sapphire.SN_FILE]
+					invoke expr.make_int
+					mem64[stack + frame.v4] = r0
+					a0 = st
+					a1 = ins
+					a2 = 3
+					invoke grow_a64_insn
+					ins = r0
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 0 then
+						addr.near @t1, advise.m_tbnz
+					else
+						addr.near @t1, advise.m_tbz
+					end
+					mem64[ins + a64_enc.AI_MNEM] = t1
+					a0 = ins
+					a0 += a64_enc.AI_OPS
+					t0 = a64_enc.AOP_REG
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					t0 = mem64[stack + frame.v2]
+					mem64[a0 + a64_enc.AO_A] = t0
+					t0 = mem64[stack + frame.v3]
+					mem64[a0 + a64_enc.AO_B] = t0
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_IMM
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					t0 = mem64[stack + frame.v4]
+					mem64[a0 + a64_enc.AO_E] = t0
+					t1 = mem64[st + sapphire.SN_LINE]
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_IMM
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					t0 = mem64[stack + frame.v1]
+					mem64[a0 + a64_enc.AO_E] = t0
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					a0 = mem64[stack + frame.prev_st]
+					invoke mark_deleted
+					t0 = mem64[stack + frame.chg]
+					t0 += 1
+					mem64[stack + frame.chg] = t0
+				end
+				goto .nx
+			end
+
+			// ---- 2-op rules ----
+			if t0 == 2 then
+				// Rule 1: a64-self-mov (`mov Xr, Xr` -> delete)
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_mov
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t1 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 == a64_enc.AOP_REG then
+						if t1 == a64_enc.AOP_REG then
+							t0 = mem64[a0 + a64_enc.AO_A]
+							t1 = mem64[a1 + a64_enc.AO_A]
+							if t0 == a64_enc.RCLS_X then
+								if t1 == a64_enc.RCLS_X then
+									t0 = mem64[a0 + a64_enc.AO_B]
+									t1 = mem64[a1 + a64_enc.AO_B]
+									if t0 == t1 then
+										if t0 <u 31 then
+											a0 = st
+											invoke mark_deleted
+											t0 = mem64[stack + frame.chg]
+											t0 += 1
+											mem64[stack + frame.chg] = t0
+										end
+									end
+								end
+							end
+						end
+					end
+					goto .nx
+				end
+
+				// Rule 5: a64-and-pow2-cbz-to-tbz (`and d, s, #(1<<k)` + `cbz|cbnz d, tgt` -> `tbz|tbnz s, #k, tgt`)
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_cbz
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 0
+					goto .a_cbz_go
+				end
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_cbnz
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1
+					.a_cbz_go:
+					mem64[stack + frame.v0] = t0    // is_tbnz
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t0 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_IMM then
+						goto .nx
+					end
+					t0 = mem64[a0 + a64_enc.AO_A]
+					t1 = mem64[a0 + a64_enc.AO_B]
+					if t1 >=u 31 then
+						goto .nx
+					end
+					mem64[stack + frame.v1] = t0    // rcls
+					mem64[stack + frame.v2] = t1    // d_reg
+					// d must be dead after cbz/cbnz
+					addr.near @a2, advise.d_bit32_tbl
+					a2:32 = mem32[a2 + t1 * 4]
+					a3 = mem64[stack + frame.live_r]
+					a3 &= a2
+					if a3 ~= 0 then
+						goto .nx
+					end
+					a2 = mem64[a1 + a64_enc.AO_E]
+					mem64[stack + frame.v3] = a2    // tgt_expr
+					a0 = ctx
+					a1 = idx
+					invoke a64_tbz_range_ok
+					if r0 == 0 then
+						goto .nx
+					end
+					a0 = ctx
+					a1 = idx
+					invoke find_prev_opt_sugar
+					if r0 <s 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_st] = r1
+					t0 = mem64[r1 + sapphire.SN_ARG1]
+					if t0 == 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_ins] = t0
+					t1 = mem64[t0 + a64_enc.AI_NOPS]
+					if t1 ~= 3 then
+						goto .nx
+					end
+					a0 = mem64[t0 + a64_enc.AI_MNEM]
+					addr.near @a1, advise.m_and
+					invoke sys.streq
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = mem64[stack + frame.prev_ins]
+					t0 += a64_enc.AI_OPS
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_A]
+					a2 = mem64[stack + frame.v1]
+					if t1 ~= a2 then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_B]
+					a2 = mem64[stack + frame.v2]
+					if t1 ~= a2 then
+						goto .nx
+					end
+					t0 += a64_enc.AO_SIZE           // prev.o1 = src
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_A]
+					a2 = mem64[stack + frame.v1]
+					if t1 ~= a2 then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_B]
+					if t1 >=u 31 then
+						goto .nx
+					end
+					mem64[stack + frame.v4] = t1    // s_reg
+					t0 += a64_enc.AO_SIZE           // prev.o2 = imm
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_IMM then
+						goto .nx
+					end
+					a0 = mem64[stack + frame.prev_st]
+					a1 = mem64[t0 + a64_enc.AO_E]
+					invoke advise.eval_pure_i64
+					if r1 == 0 then
+						goto .nx
+					end
+					// Check exact power of 2
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = r0
+					t0 -= 1
+					t0 &= r0
+					if t0 ~= 0 then
+						goto .nx
+					end
+					t1 = 0
+					t0 = r0
+					t0 &= 1
+					while t0 == 0 do
+						r0 >>= 1
+						t1 += 1
+						t0 = r0
+						t0 &= 1
+					end
+					t0 = mem64[stack + frame.v1]
+					if t0 == a64_enc.RCLS_W then
+						if t1 >=u 32 then
+							goto .nx
+						end
+					end
+					a0 = t1
+					a1 = 0
+					a2 = mem64[st + sapphire.SN_LINE]
+					a3 = mem64[st + sapphire.SN_FILE]
+					invoke expr.make_int
+					mem64[stack + frame.v5] = r0
+					a0 = st
+					a1 = ins
+					a2 = 3
+					invoke grow_a64_insn
+					ins = r0
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 0 then
+						addr.near @t1, advise.m_tbnz
+					else
+						addr.near @t1, advise.m_tbz
+					end
+					mem64[ins + a64_enc.AI_MNEM] = t1
+					a0 = ins
+					a0 += a64_enc.AI_OPS
+					t0 = mem64[stack + frame.v4]
+					mem64[a0 + a64_enc.AO_B] = t0
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_IMM
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					t0 = mem64[stack + frame.v5]
+					mem64[a0 + a64_enc.AO_E] = t0
+					t1 = mem64[st + sapphire.SN_LINE]
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_IMM
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					t0 = mem64[stack + frame.v3]
+					mem64[a0 + a64_enc.AO_E] = t0
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					a0 = mem64[stack + frame.prev_st]
+					invoke mark_deleted
+					t0 = mem64[stack + frame.chg]
+					t0 += 1
+					mem64[stack + frame.chg] = t0
+					goto .nx
+				end
+
+				// Rule 4, 9 (str), 10a (frame sub+str): `str`/`strb`/`strh`
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_str
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1                          // str (64/32)
+					goto .a_str_go
+				end
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_strb
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 2
+					goto .a_str_go
+				end
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_strh
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 2
+					.a_str_go:
+					mem64[stack + frame.v0] = t0    // 1=str, 2=strb/strh
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t0 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_MEM then
+						goto .nx
+					end
+					t0 = mem64[a0 + a64_enc.AO_A]
+					t1 = mem64[a0 + a64_enc.AO_B]
+					mem64[stack + frame.v1] = t0    // rcls
+					mem64[stack + frame.v2] = t1    // rnum
+
+					a0 = ctx
+					a1 = idx
+					invoke find_prev_opt_sugar
+					if r0 <s 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_st] = r1
+					t0 = mem64[r1 + sapphire.SN_ARG1]
+					if t0 == 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_ins] = t0
+					t1 = mem64[t0 + a64_enc.AI_MNEM]
+					mem64[stack + frame.pmn] = t1
+
+					// Subrule 4: `mov r, #0` + `str[b|h] r, [mem]` -> `str[b|h] xzr/wzr, [mem]`
+					t1 = mem64[stack + frame.v2]
+					if t1 <u 31 then
+						// Check r dead after str
+						addr.near @a2, advise.d_bit32_tbl
+						a2:32 = mem32[a2 + t1 * 4]
+						a3 = mem64[stack + frame.live_r]
+						a3 &= a2
+						if a3 == 0 then
+							a0 = mem64[stack + frame.o1]
+							a1 = t1
+							invoke a64_mem_uses_reg
+							if r0 == 0 then
+								t0 = mem64[stack + frame.prev_ins]
+								t1 = mem64[t0 + a64_enc.AI_NOPS]
+								if t1 == 2 then
+									a0 = mem64[stack + frame.pmn]
+									addr.near @a1, advise.m_mov
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.prev_ins]
+										t0 += a64_enc.AI_OPS
+										t1 = mem64[t0 + a64_enc.AO_KIND]
+										if t1 == a64_enc.AOP_REG then
+											t1 = mem64[t0 + a64_enc.AO_B]
+											a2 = mem64[stack + frame.v2]
+											if t1 == a2 then
+												t0 += a64_enc.AO_SIZE
+												t1 = mem64[t0 + a64_enc.AO_KIND]
+												if t1 == a64_enc.AOP_IMM then
+													a0 = mem64[stack + frame.prev_st]
+													a1 = mem64[t0 + a64_enc.AO_E]
+													invoke advise.eval_pure_i64
+													if r1 ~= 0 then
+														if r0 == 0 then
+															a0 = mem64[stack + frame.o0]
+															t0 = 31
+															mem64[a0 + a64_enc.AO_B] = t0
+															a0 = mem64[stack + frame.prev_st]
+															invoke mark_deleted
+															t0 = mem64[stack + frame.chg]
+															t0 += 1
+															mem64[stack + frame.chg] = t0
+															goto .nx
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+
+					// Only 64-bit `str Xr, [base, off]` for pair & frame-preidx rules
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 1 then
+						goto .nx
+					end
+					t0 = mem64[stack + frame.v1]
+					if t0 ~= a64_enc.RCLS_X then
+						goto .nx
+					end
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a1 + a64_enc.AO_A]
+					if t0 ~= a64_enc.AMEM_OFF then
+						goto .nx
+					end
+
+					// Subrule 10a: `sub sp, sp, #imm` + `str Xr, [sp]` -> `str Xr, [sp, #-imm]!`
+					t0 = mem64[stack + frame.v2]
+					if t0 <u 31 then
+						t0 = mem64[a1 + a64_enc.AO_B]
+						if t0 == 31 then
+							t1 = mem64[a1 + a64_enc.AO_E]
+							if t1 ~= 0 then
+								a0 = st
+								a1 = t1
+								invoke advise.eval_pure_i64
+								if r1 == 0 then
+									goto .a_s10a_skip
+								end
+								if r0 ~= 0 then
+									goto .a_s10a_skip
+								end
+							end
+							t0 = mem64[stack + frame.prev_ins]
+							t1 = mem64[t0 + a64_enc.AI_NOPS]
+							if t1 == 3 then
+								a0 = mem64[stack + frame.pmn]
+								addr.near @a1, advise.m_sub
+								invoke sys.streq
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.prev_ins]
+									t0 += a64_enc.AI_OPS
+									t1 = mem64[t0 + a64_enc.AO_A]
+									if t1 == a64_enc.RCLS_SP then
+										t0 += a64_enc.AO_SIZE
+										t1 = mem64[t0 + a64_enc.AO_A]
+										if t1 == a64_enc.RCLS_SP then
+											t0 += a64_enc.AO_SIZE
+											t1 = mem64[t0 + a64_enc.AO_KIND]
+											if t1 == a64_enc.AOP_IMM then
+												a0 = mem64[stack + frame.prev_st]
+												a1 = mem64[t0 + a64_enc.AO_E]
+												invoke advise.eval_pure_i64
+												if r1 ~= 0 then
+													if r0 >=s 16 then
+														if r0 <=s 255 then
+															t0 = r0
+															t0 &= 15
+															if t0 == 0 then
+																a0 := r0
+																a0 = -a0
+																a1 = -1
+																a2 = mem64[st + sapphire.SN_LINE]
+																a3 = mem64[st + sapphire.SN_FILE]
+																invoke expr.make_int
+																a1 = mem64[stack + frame.o1]
+																t0 = a64_enc.AMEM_PRE
+																mem64[a1 + a64_enc.AO_A] = t0
+																mem64[a1 + a64_enc.AO_E] = r0
+																a0 = mem64[stack + frame.prev_st]
+																invoke mark_deleted
+																t0 = mem64[stack + frame.chg]
+																t0 += 1
+																mem64[stack + frame.chg] = t0
+																goto .nx
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					.a_s10a_skip:
+
+					// Subrule 9a: adjacent `str Xr1, [b, o1]` + `str Xr2, [b, o2]` -> `stp`
+					t0 = mem64[stack + frame.prev_ins]
+					t1 = mem64[t0 + a64_enc.AI_NOPS]
+					if t1 ~= 2 then
+						goto .nx
+					end
+					a0 = mem64[stack + frame.pmn]
+					addr.near @a1, advise.m_str
+					invoke sys.streq
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = 0                          // is_load = 0
+					goto .a_pair_try
+				end
+
+				// Rule 9b: adjacent `ldr Xr1, [b, o1]` + `ldr Xr2, [b, o2]` -> `ldp`
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_ldr
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t0 = mem64[a0 + a64_enc.AO_A]
+					if t0 ~= a64_enc.RCLS_X then
+						goto .nx
+					end
+					t0 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_MEM then
+						goto .nx
+					end
+					t0 = mem64[a1 + a64_enc.AO_A]
+					if t0 ~= a64_enc.AMEM_OFF then
+						goto .nx
+					end
+					t1 = mem64[a0 + a64_enc.AO_B]
+					mem64[stack + frame.v2] = t1    // r2
+					a0 = ctx
+					a1 = idx
+					invoke find_prev_opt_sugar
+					if r0 <s 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_st] = r1
+					t0 = mem64[r1 + sapphire.SN_ARG1]
+					if t0 == 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_ins] = t0
+					t1 = mem64[t0 + a64_enc.AI_NOPS]
+					if t1 ~= 2 then
+						goto .nx
+					end
+					a0 = mem64[t0 + a64_enc.AI_MNEM]
+					addr.near @a1, advise.m_ldr
+					invoke sys.streq
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = 1                          // is_load = 1
+
+					.a_pair_try:
+					mem64[stack + frame.v0] = t0    // is_load
+					t0 = mem64[stack + frame.prev_ins]
+					t0 += a64_enc.AI_OPS
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_A]
+					if t1 ~= a64_enc.RCLS_X then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_B]
+					mem64[stack + frame.v1] = t1    // r1
+					t0 += a64_enc.AO_SIZE           // prev.o1 = mem1
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_MEM then
+						goto .nx
+					end
+					t1 = mem64[t0 + a64_enc.AO_A]
+					if t1 ~= a64_enc.AMEM_OFF then
+						goto .nx
+					end
+					a1 = mem64[stack + frame.o1]
+					t1 = mem64[t0 + a64_enc.AO_B]
+					a2 = mem64[a1 + a64_enc.AO_B]
+					if t1 ~= a2 then
+						goto .nx
+					end
+					mem64[stack + frame.v3] = t1    // base
+					// For ldp: r1 < 31, r2 < 31, r1 != r2, r1 != base
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 0 then
+						a2 = mem64[stack + frame.v1]
+						a3 = mem64[stack + frame.v2]
+						if a2 >=u 31 then
+							goto .nx
+						end
+						if a3 >=u 31 then
+							goto .nx
+						end
+						if a2 == a3 then
+							goto .nx
+						end
+						t1 = mem64[stack + frame.v3]
+						if a2 == t1 then
+							goto .nx
+						end
+					end
+					// Eval off1
+					t1 = mem64[t0 + a64_enc.AO_E]
+					if t1 == 0 then
+						r0 = 0
+					else
+						a0 = mem64[stack + frame.prev_st]
+						a1 = t1
+						invoke advise.eval_pure_i64
+						if r1 == 0 then
+							goto .nx
+						end
+					end
+					mem64[stack + frame.v4] = r0    // off1
+					// Eval off2
+					a1 = mem64[stack + frame.o1]
+					t1 = mem64[a1 + a64_enc.AO_E]
+					if t1 == 0 then
+						r0 = 0
+					else
+						a0 = st
+						a1 = t1
+						invoke advise.eval_pure_i64
+						if r1 == 0 then
+							goto .nx
+						end
+					end
+					mem64[stack + frame.v5] = r0    // off2
+					t0 = mem64[stack + frame.v4]    // off1
+					t1 = t0
+					t1 &= 7
+					if t1 ~= 0 then
+						goto .nx
+					end
+					t1 = r0
+					t1 &= 7
+					if t1 ~= 0 then
+						goto .nx
+					end
+					// Check adjacency: off2 == off1 + 8 OR off1 == off2 + 8
+					a2 = t0
+					a2 += 8
+					if r0 == a2 then
+						// min_off = off1, r_lo = r1, r_hi = r2
+						a2 = t0
+					else
+						a2 = r0
+						a2 += 8
+						if t0 ~= a2 then
+							goto .nx
+						end
+						// min_off = off2, swap r1/r2
+						a2 = r0
+						t0 = mem64[stack + frame.v1]
+						t1 = mem64[stack + frame.v2]
+						mem64[stack + frame.v1] = t1
+						mem64[stack + frame.v2] = t0
+					end
+					t0 = -512
+					if a2 <s t0 then
+						goto .nx
+					end
+					if a2 >s 504 then
+						goto .nx
+					end
+					mem64[stack + frame.v4] = a2    // min_off
+					a0 = a2
+					a1 = a0
+					a1 >>>= 63
+					a2 = mem64[st + sapphire.SN_LINE]
+					a3 = mem64[st + sapphire.SN_FILE]
+					invoke expr.make_int
+					mem64[stack + frame.v5] = r0
+					a0 = st
+					a1 = ins
+					a2 = 3
+					invoke grow_a64_insn
+					ins = r0
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 0 then
+						addr.near @t1, advise.m_ldp
+					else
+						addr.near @t1, advise.m_stp
+					end
+					mem64[ins + a64_enc.AI_MNEM] = t1
+					t1 = mem64[st + sapphire.SN_LINE]
+					a0 = ins
+					a0 += a64_enc.AI_OPS
+					t0 = a64_enc.AOP_REG
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					t0 = a64_enc.RCLS_X
+					mem64[a0 + a64_enc.AO_A] = t0
+					t0 = mem64[stack + frame.v1]
+					mem64[a0 + a64_enc.AO_B] = t0
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_REG
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					t0 = a64_enc.RCLS_X
+					mem64[a0 + a64_enc.AO_A] = t0
+					t0 = mem64[stack + frame.v2]
+					mem64[a0 + a64_enc.AO_B] = t0
+					a0 += a64_enc.AO_SIZE
+					t0 = a64_enc.AOP_MEM
+					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem64[a0 + a64_enc.AO_LINE] = t1
+					t0 = a64_enc.AMEM_OFF
+					mem64[a0 + a64_enc.AO_A] = t0
+					t0 = mem64[stack + frame.v3]
+					mem64[a0 + a64_enc.AO_B] = t0
+					t0 = mem64[stack + frame.v5]
+					mem64[a0 + a64_enc.AO_E] = t0
+					a0 = mem64[stack + frame.prev_st]
+					invoke mark_deleted
+					t0 = mem64[stack + frame.chg]
+					t0 += 1
+					mem64[stack + frame.chg] = t0
+					goto .nx
+				end
+
+				// Rule 7 (2-op cmp): `lsl|lsr|asr d, s, #k` + `cmp lhs, d` -> `cmp lhs, s, <mod> #k`
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, advise.m_cmp
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t1 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 == a64_enc.AOP_REG then
+						if t1 == a64_enc.AOP_REG then
+							t0 = mem64[a0 + a64_enc.AO_A]
+							t1 = mem64[a1 + a64_enc.AO_A]
+							if t0 == t1 then
+								if t0 == a64_enc.RCLS_X then
+									goto .a_cmp_sh_ok
+								end
+								if t0 == a64_enc.RCLS_W then
+									.a_cmp_sh_ok:
+									mem64[stack + frame.v0] = t0    // rcls
+									t0 = mem64[a0 + a64_enc.AO_B]   // lhs
+									t1 = mem64[a1 + a64_enc.AO_B]   // rhs = d
+									if t0 <u 31 then
+										if t1 <u 31 then
+											if t0 ~= t1 then
+												mem64[stack + frame.v1] = t1
+												// d must be dead after cmp
+												addr.near @a2, advise.d_bit32_tbl
+												a2:32 = mem32[a2 + t1 * 4]
+												a3 = mem64[stack + frame.live_r]
+												a3 &= a2
+												if a3 == 0 then
+													a0 = ctx
+													a1 = idx
+													invoke find_prev_opt_sugar
+													if r0 >=s 0 then
+														mem64[stack + frame.prev_st] = r1
+														t0 = mem64[r1 + sapphire.SN_ARG1]
+														if t0 ~= 0 then
+															mem64[stack + frame.prev_ins] = t0
+															t1 = mem64[t0 + a64_enc.AI_NOPS]
+															if t1 == 3 then
+																a0 = mem64[t0 + a64_enc.AI_MNEM]
+																addr.near @a1, opt_a64_sh_tbl
+																invoke a64_enc.lookup_tbl
+																if r0 ~= 0 then
+																	mem64[stack + frame.v2] = r1 // AMOD_*
+																	t0 = mem64[stack + frame.prev_ins]
+																	t0 += a64_enc.AI_OPS
+																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	if t1 == a64_enc.AOP_REG then
+																		a2 = mem64[t0 + a64_enc.AO_A]
+																		a3 = mem64[stack + frame.v0]
+																		if a2 == a3 then
+																			a2 = mem64[t0 + a64_enc.AO_B]
+																			a3 = mem64[stack + frame.v1]
+																			if a2 == a3 then
+																				t0 += a64_enc.AO_SIZE
+																				t1 = mem64[t0 + a64_enc.AO_KIND]
+																				if t1 == a64_enc.AOP_REG then
+																					a2 = mem64[t0 + a64_enc.AO_A]
+																					a3 = mem64[stack + frame.v0]
+																					if a2 == a3 then
+																						a2 = mem64[t0 + a64_enc.AO_B]
+																						if a2 <u 31 then
+																							mem64[stack + frame.v3] = a2 // s
+																							t0 += a64_enc.AO_SIZE
+																							t1 = mem64[t0 + a64_enc.AO_KIND]
+																							if t1 == a64_enc.AOP_IMM then
+																								a1 = mem64[t0 + a64_enc.AO_E]
+																								mem64[stack + frame.v4] = a1
+																								a0 = mem64[stack + frame.prev_st]
+																								invoke advise.eval_pure_i64
+																								if r1 ~= 0 then
+																									t0 = mem64[stack + frame.v0]
+																									if t0 == a64_enc.RCLS_X then
+																										t1 = 64
+																									else
+																										t1 = 32
+																									end
+																									if r0 >=s 1 then
+																										if r0 <s t1 then
+																											a0 = st
+																											a1 = ins
+																											a2 = 3
+																											invoke grow_a64_insn
+																											ins = r0
+																											a0 = ins
+																											a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+																											t0 = mem64[stack + frame.v3]
+																											mem64[a0 + a64_enc.AO_B] = t0
+																											a0 += a64_enc.AO_SIZE
+																											t0 = a64_enc.AOP_MOD
+																											mem64[a0 + a64_enc.AO_KIND] = t0
+																											t0 = mem64[st + sapphire.SN_LINE]
+																											mem64[a0 + a64_enc.AO_LINE] = t0
+																											t0 = mem64[stack + frame.v2]
+																											mem64[a0 + a64_enc.AO_A] = t0
+																											t0 = mem64[stack + frame.v4]
+																											mem64[a0 + a64_enc.AO_B] = t0
+																											a0 = mem64[stack + frame.prev_st]
+																											invoke mark_deleted
+																											t0 = mem64[stack + frame.chg]
+																											t0 += 1
+																											mem64[stack + frame.chg] = t0
+																										end
+																									end
+																								end
+																							end
+																						end
+																					end
+																				end
+																			end
+																		end
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					goto .nx
+				end
+
+				// Rule 3b/3c: `mov d, s` + 2-op unary `neg|mvn|rev|rev16|clz|rbit|uxtb|uxth|sxtb|sxth|sxtw d, d`
+				a0 = mem64[stack + frame.mn]
+				addr.near @a1, opt_a64_un_tbl
+				invoke a64_enc.lookup_tbl
+				if r0 ~= 0 then
+					mem64[stack + frame.v0] = r1    // 1=same-cls, 2=sxt (src is W)
+					a0 = mem64[stack + frame.o0]
+					a1 = mem64[stack + frame.o1]
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t1 = mem64[a1 + a64_enc.AO_KIND]
+					if t0 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					t0 = mem64[a0 + a64_enc.AO_B]
+					t1 = mem64[a1 + a64_enc.AO_B]
+					if t0 ~= t1 then
+						goto .nx
+					end
+					if t0 >=u 31 then
+						goto .nx
+					end
+					mem64[stack + frame.v1] = t0    // d
+					t0 = mem64[a1 + a64_enc.AO_A]
+					mem64[stack + frame.v2] = t0    // src_cls
+					a0 = ctx
+					a1 = idx
+					invoke find_prev_opt_sugar
+					if r0 <s 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_st] = r1
+					t0 = mem64[r1 + sapphire.SN_ARG1]
+					if t0 == 0 then
+						goto .nx
+					end
+					mem64[stack + frame.prev_ins] = t0
+					t1 = mem64[t0 + a64_enc.AI_NOPS]
+					if t1 ~= 2 then
+						goto .nx
+					end
+					a0 = mem64[t0 + a64_enc.AI_MNEM]
+					addr.near @a1, advise.m_mov
+					invoke sys.streq
+					if r0 == 0 then
+						goto .nx
+					end
+					t0 = mem64[stack + frame.prev_ins]
+					t0 += a64_enc.AI_OPS
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					a2 = mem64[t0 + a64_enc.AO_A]
+					a3 = mem64[t0 + a64_enc.AO_B]
+					t1 = mem64[stack + frame.v1]
+					if a3 ~= t1 then
+						goto .nx
+					end
+					t0 += a64_enc.AO_SIZE
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 ~= a64_enc.AOP_REG then
+						goto .nx
+					end
+					a3 = mem64[t0 + a64_enc.AO_A]
+					if a2 ~= a3 then
+						goto .nx
+					end
+					a3 = mem64[t0 + a64_enc.AO_B]
+					if a3 >=u 31 then
+						goto .nx
+					end
+					t1 = mem64[stack + frame.v0]
+					if t1 == 1 then
+						t1 = mem64[stack + frame.v2]
+						if a2 ~= t1 then
+							goto .nx
+						end
+					end
+					a1 = mem64[stack + frame.o1]
+					mem64[a1 + a64_enc.AO_B] = a3
+					a0 = mem64[stack + frame.prev_st]
+					invoke mark_deleted
+					t0 = mem64[stack + frame.chg]
+					t0 += 1
+					mem64[stack + frame.chg] = t0
+				end
+				goto .nx
+			end
+
+			// ---- 3-op rules ----
+			if t0 ~= 3 then
+				goto .nx
+			end
+
+			// Rule 10b: `ldr Xr, [sp]` + `add sp, sp, #imm` -> `ldr Xr, [sp], #imm`
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, advise.m_add
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.o0]
+				a1 = mem64[stack + frame.o1]
+				a2 = mem64[stack + frame.o2]
+				t0 = mem64[a0 + a64_enc.AO_A]
+				if t0 == a64_enc.RCLS_SP then
+					t0 = mem64[a1 + a64_enc.AO_A]
+					if t0 == a64_enc.RCLS_SP then
+						t0 = mem64[a2 + a64_enc.AO_KIND]
+						if t0 == a64_enc.AOP_IMM then
+							a0 = st
+							a1 = mem64[a2 + a64_enc.AO_E]
+							invoke advise.eval_pure_i64
+							if r1 ~= 0 then
+								if r0 >=s 16 then
+									if r0 <=s 255 then
+										t0 = r0
+										t0 &= 15
+										if t0 == 0 then
+											mem64[stack + frame.v0] = r0
+											a0 = ctx
+											a1 = idx
+											invoke find_prev_opt_sugar
+											if r0 >=s 0 then
+												mem64[stack + frame.prev_st] = r1
+												t0 = mem64[r1 + sapphire.SN_ARG1]
+												if t0 ~= 0 then
+													mem64[stack + frame.prev_ins] = t0
+													t1 = mem64[t0 + a64_enc.AI_NOPS]
+													if t1 == 2 then
+														a0 = mem64[t0 + a64_enc.AI_MNEM]
+														addr.near @a1, advise.m_ldr
+														invoke sys.streq
+														if r0 ~= 0 then
+															t0 = mem64[stack + frame.prev_ins]
+															t0 += a64_enc.AI_OPS
+															t1 = mem64[t0 + a64_enc.AO_A]
+															if t1 == a64_enc.RCLS_X then
+																t1 = mem64[t0 + a64_enc.AO_B]
+																if t1 <u 31 then
+																	t0 += a64_enc.AO_SIZE
+																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	if t1 == a64_enc.AOP_MEM then
+																		t1 = mem64[t0 + a64_enc.AO_A]
+																		if t1 == a64_enc.AMEM_OFF then
+																			t1 = mem64[t0 + a64_enc.AO_B]
+																			if t1 == 31 then
+																				t1 = mem64[t0 + a64_enc.AO_E]
+																				if t1 ~= 0 then
+																					a0 = mem64[stack + frame.prev_st]
+																					a1 = t1
+																					invoke advise.eval_pure_i64
+																					if r1 == 0 then
+																						goto .a_s10b_skip
+																					end
+																					if r0 ~= 0 then
+																						goto .a_s10b_skip
+																					end
+																				end
+																				a0 = mem64[stack + frame.v0]
+																				a1 = 0
+																				a2 = mem64[st + sapphire.SN_LINE]
+																				a3 = mem64[st + sapphire.SN_FILE]
+																				invoke expr.make_int
+																				t0 = mem64[stack + frame.prev_ins]
+																				t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+																				t1 = a64_enc.AMEM_POST
+																				mem64[t0 + a64_enc.AO_A] = t1
+																				mem64[t0 + a64_enc.AO_E] = r0
+																				a0 = st
+																				invoke mark_deleted
+																				t0 = mem64[stack + frame.chg]
+																				t0 += 1
+																				mem64[stack + frame.chg] = t0
+																				goto .nx
+																			end
+																			.a_s10b_skip:
+																		end
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					goto .nx
+				end
+			end
+
+			// Lookup 3-op ALU/shift/mul class:
+			// bit0=3addr_mov_ok, bit1=shifted_reg_ok, bit2=commutative, bit3=is_add_for_madd, bit4=is_sub_for_msub
+			a0 = mem64[stack + frame.mn]
+			addr.near @a1, opt_a64_3op_tbl
+			invoke a64_enc.lookup_tbl
+			if r0 == 0 then
+				goto .nx
+			end
+			mem64[stack + frame.v0] = r1            // flags
+			a0 = mem64[stack + frame.o0]
+			a1 = mem64[stack + frame.o1]
+			a2 = mem64[stack + frame.o2]
+			t0 = mem64[a0 + a64_enc.AO_KIND]
+			if t0 ~= a64_enc.AOP_REG then
+				goto .nx
+			end
+			t0 = mem64[a1 + a64_enc.AO_KIND]
+			if t0 ~= a64_enc.AOP_REG then
+				goto .nx
+			end
+			t0 = mem64[a0 + a64_enc.AO_A]
+			t1 = mem64[a1 + a64_enc.AO_A]
+			if t0 ~= t1 then
+				goto .nx
+			end
+			if t0 ~= a64_enc.RCLS_X then
+				if t0 ~= a64_enc.RCLS_W then
+					goto .nx
+				end
+			end
+			mem64[stack + frame.v1] = t0            // rcls
+			t0 = mem64[a0 + a64_enc.AO_B]
+			t1 = mem64[a1 + a64_enc.AO_B]
+			if t0 >=u 31 then
+				goto .nx
+			end
+			if t1 >=u 31 then
+				goto .nx
+			end
+			mem64[stack + frame.v2] = t0            // dst
+			mem64[stack + frame.v3] = t1            // lhs
+
+			a0 = ctx
+			a1 = idx
+			invoke find_prev_opt_sugar
+			if r0 <s 0 then
+				goto .nx
+			end
+			mem64[stack + frame.prev_st] = r1
+			t0 = mem64[r1 + sapphire.SN_ARG1]
+			if t0 == 0 then
+				goto .nx
+			end
+			mem64[stack + frame.prev_ins] = t0
+			t1 = mem64[t0 + a64_enc.AI_MNEM]
+			mem64[stack + frame.pmn] = t1
+
+			// Rule 3a: a64-mov-to-3addr (`mov d, s` + `op d, d, rhs` -> `op d, s, rhs`)
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 == t1 then
+				t0 = mem64[stack + frame.prev_ins]
+				t1 = mem64[t0 + a64_enc.AI_NOPS]
+				if t1 == 2 then
+					a0 = mem64[stack + frame.pmn]
+					addr.near @a1, advise.m_mov
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.prev_ins]
+						t0 += a64_enc.AI_OPS
+						t1 = mem64[t0 + a64_enc.AO_KIND]
+						if t1 == a64_enc.AOP_REG then
+							a2 = mem64[t0 + a64_enc.AO_A]
+							a3 = mem64[stack + frame.v1]
+							if a2 == a3 then
+								a2 = mem64[t0 + a64_enc.AO_B]
+								a3 = mem64[stack + frame.v2]
+								if a2 == a3 then
+									t0 += a64_enc.AO_SIZE
+									t1 = mem64[t0 + a64_enc.AO_KIND]
+									if t1 == a64_enc.AOP_REG then
+										a2 = mem64[t0 + a64_enc.AO_A]
+										a3 = mem64[stack + frame.v1]
+										if a2 == a3 then
+											a2 = mem64[t0 + a64_enc.AO_B]
+											if a2 <u 31 then
+												// Substitute d -> s in op1 (and op2 if reg == d)
+												a1 = mem64[stack + frame.o1]
+												mem64[a1 + a64_enc.AO_B] = a2
+												a1 = mem64[stack + frame.o2]
+												t1 = mem64[a1 + a64_enc.AO_KIND]
+												if t1 == a64_enc.AOP_REG then
+													t1 = mem64[a1 + a64_enc.AO_B]
+													a3 = mem64[stack + frame.v2]
+													if t1 == a3 then
+														mem64[a1 + a64_enc.AO_B] = a2
+													end
+												end
+												a0 = mem64[stack + frame.prev_st]
+												invoke mark_deleted
+												t0 = mem64[stack + frame.chg]
+												t0 += 1
+												mem64[stack + frame.chg] = t0
+												goto .nx
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// Remaining 3-op fusions require op2 == AOP_REG with matching rcls and < 31
+			a2 = mem64[stack + frame.o2]
+			t0 = mem64[a2 + a64_enc.AO_KIND]
+			if t0 ~= a64_enc.AOP_REG then
+				goto .nx
+			end
+			t0 = mem64[a2 + a64_enc.AO_A]
+			t1 = mem64[stack + frame.v1]
+			if t0 ~= t1 then
+				goto .nx
+			end
+			t0 = mem64[a2 + a64_enc.AO_B]
+			if t0 >=u 31 then
+				goto .nx
+			end
+			mem64[stack + frame.v4] = t0            // rhs
+
+			t0 = mem64[stack + frame.prev_ins]
+			t1 = mem64[t0 + a64_enc.AI_NOPS]
+			if t1 ~= 3 then
+				goto .nx
+			end
+
+			// Rule 8: a64-mul-addsub-to-madd (`mul t, a, b` + `add|sub dst, acc, t` -> `madd|msub dst, a, b, acc`)
+			t0 = mem64[stack + frame.v0]
+			t0 &= 24                                // bit3=add, bit4=sub
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.pmn]
+				addr.near @a1, advise.m_mul
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.prev_ins]
+					t0 += a64_enc.AI_OPS
+					t1 = mem64[t0 + a64_enc.AO_KIND]
+					if t1 == a64_enc.AOP_REG then
+						a2 = mem64[t0 + a64_enc.AO_A]
+						a3 = mem64[stack + frame.v1]
+						if a2 == a3 then
+							a2 = mem64[t0 + a64_enc.AO_B]   // mul_dst = t
+							if a2 <u 31 then
+								// Check t == dst OR t dead in live_out_r
+								a3 = mem64[stack + frame.v2]
+								if a2 ~= a3 then
+									addr.near @t1, advise.d_bit32_tbl
+									t1:32 = mem32[t1 + a2 * 4]
+									a3 = mem64[stack + frame.live_r]
+									a3 &= t1
+									if a3 ~= 0 then
+										goto .nx
+									end
+								end
+								// Determine acc: rhs == t -> acc = lhs; else if add && lhs == t -> acc = rhs
+								a3 = mem64[stack + frame.v3] // lhs
+								t1 = mem64[stack + frame.v4] // rhs
+								if t1 == a2 then
+									if a3 == a2 then
+										goto .nx
+									end
+									mem64[stack + frame.v5] = a3
+								else
+									t1 = mem64[stack + frame.v0]
+									t1 &= 8                 // add only
+									if t1 == 0 then
+										goto .nx
+									end
+									if a3 ~= a2 then
+										goto .nx
+									end
+									t1 = mem64[stack + frame.v4]
+									if t1 == a2 then
+										goto .nx
+									end
+									mem64[stack + frame.v5] = t1
+								end
+								// Verify mul op1 (a) & op2 (b) are regs < 31 with matching rcls
+								t0 += a64_enc.AO_SIZE
+								a2 = mem64[t0 + a64_enc.AO_B]
+								if a2 >=u 31 then
+									goto .nx
+								end
+								t0 += a64_enc.AO_SIZE
+								a3 = mem64[t0 + a64_enc.AO_B]
+								if a3 >=u 31 then
+									goto .nx
+								end
+								mem64[stack + frame.v2] = a2
+								mem64[stack + frame.v3] = a3
+								a0 = st
+								a1 = ins
+								a2 = 4
+								invoke grow_a64_insn
+								ins = r0
+								t0 = mem64[stack + frame.v0]
+								t0 &= 8
+								if t0 ~= 0 then
+									addr.near @t1, advise.d_m_madd
+								else
+									addr.near @t1, advise.d_m_msub
+								end
+								mem64[ins + a64_enc.AI_MNEM] = t1
+								t1 = mem64[st + sapphire.SN_LINE]
+								a0 = ins
+								a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+								t0 = mem64[stack + frame.v2]
+								mem64[a0 + a64_enc.AO_B] = t0
+								a0 += a64_enc.AO_SIZE
+								t0 = mem64[stack + frame.v3]
+								mem64[a0 + a64_enc.AO_B] = t0
+								a0 += a64_enc.AO_SIZE
+								t0 = a64_enc.AOP_REG
+								mem64[a0 + a64_enc.AO_KIND] = t0
+								mem64[a0 + a64_enc.AO_LINE] = t1
+								t0 = mem64[stack + frame.v1]
+								mem64[a0 + a64_enc.AO_A] = t0
+								t0 = mem64[stack + frame.v5]
+								mem64[a0 + a64_enc.AO_B] = t0
+								a0 = mem64[stack + frame.prev_st]
+								invoke mark_deleted
+								t0 = mem64[stack + frame.chg]
+								t0 += 1
+								mem64[stack + frame.chg] = t0
+								goto .nx
+							end
+						end
+					end
+				end
+			end
+
+			// Rule 7 (3-op): `lsl|lsr|asr d, s, #k` + `add|sub|and|orr|eor dst, lhs, rhs` -> shifted reg
+			t0 = mem64[stack + frame.v0]
+			t0 &= 2                                 // shifted_reg_ok
+			if t0 == 0 then
+				goto .nx
+			end
+			a0 = mem64[stack + frame.pmn]
+			addr.near @a1, opt_a64_sh_tbl
+			invoke a64_enc.lookup_tbl
+			if r0 == 0 then
+				goto .nx
+			end
+			mem64[stack + frame.v5] = r1            // AMOD_*
+			t0 = mem64[stack + frame.prev_ins]
+			t0 += a64_enc.AI_OPS
+			t1 = mem64[t0 + a64_enc.AO_KIND]
+			if t1 ~= a64_enc.AOP_REG then
+				goto .nx
+			end
+			a2 = mem64[t0 + a64_enc.AO_A]
+			a3 = mem64[stack + frame.v1]
+			if a2 ~= a3 then
+				goto .nx
+			end
+			a2 = mem64[t0 + a64_enc.AO_B]           // shift dst = d
+			if a2 >=u 31 then
+				goto .nx
+			end
+			// Check d == dst OR d dead in live_out_r
+			a3 = mem64[stack + frame.v2]
+			if a2 ~= a3 then
+				addr.near @t1, advise.d_bit32_tbl
+				t1:32 = mem32[t1 + a2 * 4]
+				a3 = mem64[stack + frame.live_r]
+				a3 &= t1
+				if a3 ~= 0 then
+					goto .nx
+				end
+			end
+			// Determine unshifted operand: rhs == d -> keep lhs; else if commutative && lhs == d -> swap
+			a3 = mem64[stack + frame.v3]            // lhs
+			t1 = mem64[stack + frame.v4]            // rhs
+			if t1 == a2 then
+				if a3 == a2 then
+					goto .nx
+				end
+				// unshifted = lhs (already in v3)
+			else
+				t1 = mem64[stack + frame.v0]
+				t1 &= 4                             // commutative
+				if t1 == 0 then
+					goto .nx
+				end
+				if a3 ~= a2 then
+					goto .nx
+				end
+				t1 = mem64[stack + frame.v4]
+				if t1 == a2 then
+					goto .nx
+				end
+				mem64[stack + frame.v3] = t1        // unshifted = old rhs
+			end
+			t0 += a64_enc.AO_SIZE                   // prev.o1 = s
+			t1 = mem64[t0 + a64_enc.AO_KIND]
+			if t1 ~= a64_enc.AOP_REG then
+				goto .nx
+			end
+			a2 = mem64[t0 + a64_enc.AO_A]
+			a3 = mem64[stack + frame.v1]
+			if a2 ~= a3 then
+				goto .nx
+			end
+			a2 = mem64[t0 + a64_enc.AO_B]           // s
+			if a2 >=u 31 then
+				goto .nx
+			end
+			mem64[stack + frame.v4] = a2            // save s
+			t0 += a64_enc.AO_SIZE                   // prev.o2 = #k
+			t1 = mem64[t0 + a64_enc.AO_KIND]
+			if t1 ~= a64_enc.AOP_IMM then
+				goto .nx
+			end
+			a1 = mem64[t0 + a64_enc.AO_E]
+			mem64[stack + frame.v2] = a1            // expr_k
+			a0 = mem64[stack + frame.prev_st]
+			invoke advise.eval_pure_i64
+			if r1 == 0 then
+				goto .nx
+			end
+			t0 = mem64[stack + frame.v1]
+			if t0 == a64_enc.RCLS_X then
+				t1 = 64
+			else
+				t1 = 32
+			end
+			if r0 <s 1 then
+				goto .nx
+			end
+			if r0 >=s t1 then
+				goto .nx
+			end
+			a0 = st
+			a1 = ins
+			a2 = 4
+			invoke grow_a64_insn
+			ins = r0
+			a0 = ins
+			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+			t0 = mem64[stack + frame.v3]            // unshifted lhs
+			mem64[a0 + a64_enc.AO_B] = t0
+			a0 += a64_enc.AO_SIZE
+			t0 = mem64[stack + frame.v4]            // s
+			mem64[a0 + a64_enc.AO_B] = t0
+			a0 += a64_enc.AO_SIZE
+			t0 = a64_enc.AOP_MOD
+			mem64[a0 + a64_enc.AO_KIND] = t0
+			t0 = mem64[st + sapphire.SN_LINE]
+			mem64[a0 + a64_enc.AO_LINE] = t0
+			t0 = mem64[stack + frame.v5]            // AMOD_*
+			mem64[a0 + a64_enc.AO_A] = t0
+			t0 = mem64[stack + frame.v2]            // expr_k
+			mem64[a0 + a64_enc.AO_B] = t0
+			a0 = mem64[stack + frame.prev_st]
+			invoke mark_deleted
+			t0 = mem64[stack + frame.chg]
+			t0 += 1
+			mem64[stack + frame.chg] = t0
+
+			.nx:
+			idx += 1
+			goto .lp
+
+			.done:
+			r0 = mem64[stack + frame.chg]
+		end
+		ret
+	end
+
+// ============================================================================
+// Fixed-Point Driver
+// ============================================================================
+
+align 4
+// refine_opt_flag_liveness(arg0=AdviseCtx*) -> ret0=converged(1/0)
+// Soundly refines CF_LIVE_F for portable `ret` and `call`:
+// 1. Forward CFG BFS marks every statement reachable from ANY flag-preserving contract
+//    (`(CT_FLAGS & CT_FLG_CLOB_FLAGS) == 0`), handling inner labels & cross-routine gotos.
+// 2. Portable `ret` has in_f=0 ONLY when NOT reachable from any flag-preserving contract.
+// 3. Portable `call` propagates out_f from fallthrough `idx+1` unless direct callee's contract
+//    explicitly declares `CT_FLG_CLOB_FLAGS` (preserving live flags across flag-preserving calls!).
+// 4. Returns 0 if the monotone fixed-point did not converge (never under-approximates!).
+refine_opt_flag_liveness:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let u0 @ abi.arg1, u1 @ abi.arg2, u2 @ abi.arg3, u3 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, cfg @ abi.s1, slen @ abi.s2, idx @ abi.s3, chg @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(all_f: u64, iter: u64, out_f: u64, fpres: u64, qbuf: u64, qhead: u64, qtail: u64, st_p: u64), align 16
+			ctx = a0
+			cfg = mem64[ctx + advise.AC_CFG]
+			slen = mem64[state + sapphire.ST_STMT_LEN]
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				t1 = advise.AF_ALL
+			else
+				t1 = advise.XF_ALL
+			end
+			mem64[stack + frame.all_f] = t1
+
+			// Allocate fpres[slen] (u8, zeroed by sys.alloc) and BFS queue qbuf[slen] (u32)
+			a0 = slen
+			a0 += 1
+			invoke sys.alloc
+			mem64[stack + frame.fpres] = r0
+			a0 = slen
+			a0 += 1
+			a0 <<= 2
+			invoke sys.alloc
+			mem64[stack + frame.qbuf] = r0
+			t0 = 0
+			mem64[stack + frame.qhead] = t0
+			mem64[stack + frame.qtail] = t0
+
+			// Seed BFS with every contract omitting CT_FLG_CLOB_FLAGS
+			u2 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			u3 = mem64[state + sapphire.ST_CONTRACTS]
+			idx = 0
+			while idx <s u2 do
+				t0 = idx
+				t1 = sapphire.CT_SIZE
+				t0 *= t1
+				t0 += u3
+				t1 = mem64[t0 + sapphire.CT_FLAGS]
+				t1 &= sapphire.CT_FLG_CLOB_FLAGS
+				if t1 == 0 then
+					a1 = mem64[t0 + sapphire.CT_NAME]
+					a0 = mem64[t0 + sapphire.CT_MOD]
+					invoke core.find_ordinary_sym
+					if r0 >=s 0 then
+						t0 = mem64[ctx + advise.AC_SYM2STMT]
+						t0 = mem64[t0 + r0 * 8]
+						if t0 >=s 0 then
+							if t0 <s slen then
+								t1 = mem64[stack + frame.fpres]
+								a0:32 = mem8[t1 + t0]
+								if a0:32 == 0 then
+									a0 = 1
+									mem8[t1 + t0] = a0:32
+									t1 = mem64[stack + frame.qbuf]
+									a0 = mem64[stack + frame.qtail]
+									mem32[t1 + a0 * 4] = t0:32
+									a0 += 1
+									mem64[stack + frame.qtail] = a0
+								end
+							end
+						end
+					end
+					u2 = mem64[state + sapphire.ST_CONTRACT_LEN]
+					u3 = mem64[state + sapphire.ST_CONTRACTS]
+				end
+				idx += 1
+			end
+
+			// Forward CFG BFS: mark every statement reachable from a flag-preserving contract
+			t0 = mem64[stack + frame.qhead]
+			t1 = mem64[stack + frame.qtail]
+			while t0 <s t1 do
+				a0 = mem64[stack + frame.qbuf]
+				idx:32 = mem32[a0 + t0 * 4]
+				t0 += 1
+				mem64[stack + frame.qhead] = t0
+				a1 = idx
+				t0 = advise.CF_SIZE
+				a1 *= t0
+				a1 += cfg
+				// Enqueue CF_SUCC0
+				u1 = mem64[a1 + advise.CF_SUCC0]
+				if u1 >=s 0 then
+					if u1 <s slen then
+						u2 = mem64[stack + frame.fpres]
+						u3:32 = mem8[u2 + u1]
+						if u3:32 == 0 then
+							u3 = 1
+							mem8[u2 + u1] = u3:32
+							u2 = mem64[stack + frame.qbuf]
+							u3 = mem64[stack + frame.qtail]
+							mem32[u2 + u3 * 4] = u1:32
+							u3 += 1
+							mem64[stack + frame.qtail] = u3
+						end
+					end
+				end
+				// Enqueue CF_SUCC1
+				u1 = mem64[a1 + advise.CF_SUCC1]
+				if u1 >=s 0 then
+					if u1 <s slen then
+						u2 = mem64[stack + frame.fpres]
+						u3:32 = mem8[u2 + u1]
+						if u3:32 == 0 then
+							u3 = 1
+							mem8[u2 + u1] = u3:32
+							u2 = mem64[stack + frame.qbuf]
+							u3 = mem64[stack + frame.qtail]
+							mem32[u2 + u3 * 4] = u1:32
+							u3 += 1
+							mem64[stack + frame.qtail] = u3
+						end
+					end
+				end
+				// Across CFM_CALL, also continue to fallthrough idx + 1
+				u1 = mem64[a1 + advise.CF_META]
+				u1 &= advise.CFM_CALL
+				if u1 ~= 0 then
+					u1 = idx
+					u1 += 1
+					if u1 <s slen then
+						u2 = mem64[stack + frame.fpres]
+						u3:32 = mem8[u2 + u1]
+						if u3:32 == 0 then
+							u3 = 1
+							mem8[u2 + u1] = u3:32
+							u2 = mem64[stack + frame.qbuf]
+							u3 = mem64[stack + frame.qtail]
+							mem32[u2 + u3 * 4] = u1:32
+							u3 += 1
+							mem64[stack + frame.qtail] = u3
+						end
+					end
+				end
+				t0 = mem64[stack + frame.qhead]
+				t1 = mem64[stack + frame.qtail]
+			end
+
+			// Reset CF_LIVE_F to 0 before monotone fixed-point recomputation
+			idx = 0
+			while idx <s slen do
+				t0 = idx
+				t1 = advise.CF_SIZE
+				t0 *= t1
+				t0 += cfg
+				t1 = 0
+				mem64[t0 + advise.CF_LIVE_F] = t1
+				idx += 1
+			end
+
+			// Monotone backward flag-liveness fixed point (converges in <= slen * 6 iterations;
+			// returns 0 without optimizing if somehow not converged).
+			t0 = 0
+			mem64[stack + frame.iter] = t0
+			chg = 1
+			while chg ~= 0 do
+				t0 = mem64[stack + frame.iter]
+				t1 = slen
+				t1 <<= 3
+				t1 += 128
+				if t0 >=s t1 then
+					break
+				end
+				t0 += 1
+				mem64[stack + frame.iter] = t0
+				chg = 0
+				idx = slen
+				while idx ~= 0 do
+					idx -= 1
+					t0 = idx
+					t1 = advise.CF_SIZE
+					t0 *= t1
+					t0 += cfg
+					u1 = mem64[t0 + advise.CF_META]
+					u2 = u1
+					u2 &= advise.CFM_PASSTHRU
+					if u2 ~= 0 then
+						u2 = mem64[t0 + advise.CF_SUCC0]
+						if u2 >=s 0 then
+							u3 = advise.CF_SIZE
+							u2 *= u3
+							u2 += cfg
+							u2:32 = mem32[u2 + advise.CF_LIVE_F]
+						else
+							u2 = mem64[stack + frame.all_f]
+						end
+						mem64[stack + frame.out_f] = u2
+					else
+						u2 = u1
+						u2 &= advise.CFM_ESCAPES
+						if u2 ~= 0 then
+							// Portable `ret`: flags dead on entry iff NOT reachable from a flag-preserving contract
+							u3 = u1
+							u3 &= advise.CFM_RET
+							if u3 ~= 0 then
+								u2 = mem64[stack + frame.fpres]
+								u2:32 = mem8[u2 + idx]
+								if u2:32 == 0 then
+									a0 = idx
+									invoke core.stmt_ptr
+									a0 := r0
+									invoke is_opt_sugar
+									t0 = idx
+									t1 = advise.CF_SIZE
+									t0 *= t1
+									t0 += cfg
+									if r0 ~= 0 then
+										u2 = 0
+										mem64[stack + frame.out_f] = u2
+										goto .rf_pack
+									end
+								end
+								u2 = mem64[stack + frame.all_f]
+								mem64[stack + frame.out_f] = u2
+								goto .rf_pack
+							end
+							// Portable `call`: propagate live_in_f from fallthrough idx+1 unless direct callee clobbers flags
+							u3 = u1
+							u3 &= advise.CFM_CALL
+							if u3 ~= 0 then
+								a0 = idx
+								invoke core.stmt_ptr
+								mem64[stack + frame.st_p] = r0
+								a0 := r0
+								invoke is_opt_sugar
+								t0 = idx
+								t1 = advise.CF_SIZE
+								t0 *= t1
+								t0 += cfg
+								if r0 ~= 0 then
+									// Compute out_f from fallthrough idx + 1
+									u2 = idx
+									u2 += 1
+									if u2 <s slen then
+										u3 = advise.CF_SIZE
+										u2 *= u3
+										u2 += cfg
+										u2:32 = mem32[u2 + advise.CF_LIVE_F]
+									else
+										u2 = mem64[stack + frame.all_f]
+									end
+									mem64[stack + frame.out_f] = u2
+									// If out_f != 0, check if direct callee contract kills flags (CT_FLG_CLOB_FLAGS)
+									if u2 ~= 0 then
+										a1 = mem64[t0 + advise.CF_BRTGT]
+										if a1 ~= 0 then
+											t1 = mem64[state + sapphire.ST_CT_HT]
+											if t1 ~= 0 then
+												a0 = mem64[stack + frame.st_p]
+												invoke advise.resolve_expr_to_label_sym
+												if r0 >=s 0 then
+													a0 := r0
+													invoke core.sym_ptr
+													a1 = mem64[r0 + sapphire.SM_NAME]
+													a0 = mem64[r0 + sapphire.SM_MOD]
+													invoke core_abi.ct_ht_lookup
+													if r0 ~= 0 then
+														t1 = mem64[r0 + sapphire.CT_FLAGS]
+														t1 &= sapphire.CT_FLG_CLOB_FLAGS
+														if t1 ~= 0 then
+															u2 = 0
+														else
+															u2 = mem64[stack + frame.out_f]
+														end
+													else
+														u2 = mem64[stack + frame.out_f]
+													end
+												else
+													u2 = mem64[stack + frame.out_f]
+												end
+											end
+										end
+										t0 = idx
+										t1 = advise.CF_SIZE
+										t0 *= t1
+										t0 += cfg
+									end
+									goto .rf_pack
+								end
+							end
+							u2 = mem64[stack + frame.all_f]
+							mem64[stack + frame.out_f] = u2
+						else
+							// normal insn
+							u2 = mem64[t0 + advise.CF_SUCC0]
+							if u2 >=s 0 then
+								u3 = advise.CF_SIZE
+								u2 *= u3
+								u2 += cfg
+								u3:32 = mem32[u2 + advise.CF_LIVE_F]
+								mem64[stack + frame.out_f] = u3
+							else
+								u3 = mem64[stack + frame.all_f]
+								mem64[stack + frame.out_f] = u3
+							end
+							u2 = u1
+							u2 &= advise.CFM_COND
+							if u2 ~= 0 then
+								u2 = mem64[t0 + advise.CF_SUCC1]
+								if u2 >=s 0 then
+									u3 = advise.CF_SIZE
+									u2 *= u3
+									u2 += cfg
+									u3:32 = mem32[u2 + advise.CF_LIVE_F]
+								else
+									u3 = mem64[stack + frame.all_f]
+								end
+								t1 = mem64[stack + frame.out_f]
+								t1 |= u3
+								mem64[stack + frame.out_f] = t1
+							end
+							// in_f = rflags | (out_f & ~kflags)
+							u2 = mem64[t0 + advise.CF_KFLAGS]
+							u2 = ~u2
+							u3 = mem64[stack + frame.out_f]
+							u2 &= u3
+							u3 = mem64[t0 + advise.CF_RFLAGS]
+							u2 |= u3
+						end
+					end
+					.rf_pack:
+					t1 = mem64[stack + frame.out_f]
+					t1 <<= 32
+					u2 |= t1
+					t1 = mem64[t0 + advise.CF_LIVE_F]
+					if t1 ~= u2 then
+						mem64[t0 + advise.CF_LIVE_F] = u2
+						chg = 1
+					end
+				end
+			end
+			if chg == 0 then
+				r0 = 1
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
+
+align 4
+// run_opt_stream() — run monotone fixed-point proven peephole loop over active ST_STMTS[0..ST_STMT_LEN)
+run_opt_stream:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, total @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(ac: u8[advise.AC_SIZE]), align 16
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
+			if t0 <=s 0 then
+				goto .ret
+			end
+			addr_stack @ctx, frame.ac
+			total = 0
+			.pass_lp:
+			// Zero AdviseCtx
+			t0 = 0
+			t1 = 0
+			while t0 <u advise.AC_SIZE do
+				mem64[ctx + t0] = t1
+				t0 += 8
+			end
+			a0 = ctx
+			invoke advise.build_cfg
+			t0 = mem64[ctx + advise.AC_CFG_CONV]
+			if t0 == 0 then
+				goto .done
+			end
+			a0 = ctx
+			invoke refine_opt_flag_liveness
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = ctx
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				invoke opt_a64_pass
+			else
+				invoke opt_x64_pass
+			end
+			if r0 ~= 0 then
+				total += r0
+				goto .pass_lp
+			end
+			.done:
+			t0 = mem64[state + sapphire.ST_OPT_APPLIED]
+			t0 += total
+			mem64[state + sapphire.ST_OPT_APPLIED] = t0
+			.ret:
+		end
+		ret
+	end
+
+align 4
+// run_opt() — entry point called before layout/relaxation when ST_OPT_LEVEL != 0
+run_opt:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, nreg @ abi.s1, rp @ abi.s2, sv_st @ abi.s3, sv_len @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .ret
+			end
+			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+			if t0 == 0 then
+				goto .ret
+			end
+			t0 = 0
+			mem64[state + sapphire.ST_OPT_APPLIED] = t0
+
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_ELF64_OBJ then
+				invoke run_opt_stream
+				goto .ret
+			end
+
+			// Object mode: optimize each emitted region's RG_STMTS stream
+			sv_st = mem64[state + sapphire.ST_STMTS]
+			sv_len = mem64[state + sapphire.ST_STMT_LEN]
+			nreg = mem64[state + sapphire.ST_REG_LEN]
+			idx = 0
+			while idx <s nreg do
+				a0 = idx
+				invoke core.reg_ptr
+				rp = r0
+				t0 = mem64[rp + sapphire.RG_EMITTED]
+				if t0 ~= 0 then
+					t0 = mem64[rp + sapphire.RG_STMT_LEN]
+					if t0 >s 0 then
+						t1 = mem64[rp + sapphire.RG_STMTS]
+						mem64[state + sapphire.ST_STMTS] = t1
+						mem64[state + sapphire.ST_STMT_LEN] = t0
+						invoke run_opt_stream
+					end
+				end
+				idx += 1
+			end
+			mem64[state + sapphire.ST_STMTS] = sv_st
+			mem64[state + sapphire.ST_STMT_LEN] = sv_len
+			.ret:
+		end
+		ret
+	end
+
+// ============================================================================
+// Tables & String Literals
+// ============================================================================
+
+opt_s_shl: byte "shl", 0
+opt_s_blt: byte "b.lt", 0
+opt_s_bge: byte "b.ge", 0
+
+align 8
+// AArch64 shift mnemonics -> AMOD_*
+opt_a64_sh_tbl:
+	qword advise.d_m_lsl - opt_a64_sh_tbl, a64_enc.AMOD_LSL
+	qword advise.d_m_lsr - opt_a64_sh_tbl, a64_enc.AMOD_LSR
+	qword advise.d_m_asr - opt_a64_sh_tbl, a64_enc.AMOD_ASR
+	qword 0, 0
+
+align 8
+// AArch64 2-op unary mnemonics eligible for `mov d, s; op d, d -> op d, s`
+// val: 1=same-class X/W, 2=sxt (src is W)
+opt_a64_un_tbl:
+	qword advise.d_m_neg - opt_a64_un_tbl,   1
+	qword advise.d_m_mvn - opt_a64_un_tbl,   1
+	qword advise.d_m_rev - opt_a64_un_tbl,   1
+	qword advise.d_m_rev16 - opt_a64_un_tbl, 1
+	qword advise.d_m_clz - opt_a64_un_tbl,   1
+	qword advise.d_m_rbit - opt_a64_un_tbl,  1
+	qword advise.d_m_uxtb - opt_a64_un_tbl,  1
+	qword advise.d_m_uxth - opt_a64_un_tbl,  1
+	qword advise.d_m_sxtb - opt_a64_un_tbl,  2
+	qword advise.d_m_sxth - opt_a64_un_tbl,  2
+	qword advise.d_m_sxtw - opt_a64_un_tbl,  2
+	qword 0, 0
+
+align 8
+// AArch64 3-op ALU/shift/mul table:
+// bit0=3addr_mov_ok, bit1=shifted_reg_ok, bit2=commutative, bit3=add(madd), bit4=sub(msub)
+opt_a64_3op_tbl:
+	qword advise.m_add - opt_a64_3op_tbl,   15
+	qword advise.m_sub - opt_a64_3op_tbl,   19
+	qword advise.m_and - opt_a64_3op_tbl,   7
+	qword advise.d_m_orr - opt_a64_3op_tbl, 7
+	qword advise.d_m_eor - opt_a64_3op_tbl, 7
+	qword advise.d_m_lsl - opt_a64_3op_tbl, 1
+	qword advise.d_m_lsr - opt_a64_3op_tbl, 1
+	qword advise.d_m_asr - opt_a64_3op_tbl, 1
+	qword advise.m_mul - opt_a64_3op_tbl,   1
+	qword 0, 0

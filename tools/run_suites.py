@@ -84,6 +84,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-isa-a64-base", "bash tests/test_isa_a64_base.sh", 6.0),
         Suite("test-portable", "bash tests/test_portable.sh", 4.1),
         Suite("test-portable-6abi", "bash tests/test_portable_6abi.sh", 2.0),
+        Suite("test-opt-safe", "bash tests/test_opt_safe.sh", 2.5),
         Suite("test-simd", "bash tests/test_simd.sh && bash tests/test_std_simd.sh && bash tests/test_std_simd_x64.sh && bash tests/test_std_simd_scan.sh && bash tests/test_std_regex.sh", 6.0),
         Suite("test-seed-portable", "bash tests/test_seed_portable.sh", 2.8),
         Suite("test-isa-a64-fpsimd", "bash tests/test_isa_a64_fpsimd.sh", 2.6),

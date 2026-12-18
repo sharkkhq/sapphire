@@ -75,6 +75,11 @@ FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
 FMT_EXE       = 2
 
+// ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
+OPT_LVL_NONE   = 0
+OPT_LVL_SAFE   = 1
+ALIGN_FILL_NOP = 0x100
+
 // ---- Relocation Operators (for --format elf64-obj) ----
 RELOC_OP_NONE       = 0
 RELOC_OP_LO12       = 1
@@ -350,8 +355,10 @@ struct State
 	loc_ht_mask:     u64
 	sym_ht_cnt:      u64
 	loc_ht_cnt:      u64
+	opt_level:       u64
+	opt_applied:     u64
 end
-assert State.SIZE == 1600
+assert State.SIZE == 1616
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -563,6 +570,8 @@ ST_SYM_HT_MASK     = State.sym_ht_mask
 ST_LOC_HT_MASK     = State.loc_ht_mask
 ST_SYM_HT_CNT      = State.sym_ht_cnt
 ST_LOC_HT_CNT      = State.loc_ht_cnt
+ST_OPT_LEVEL       = State.opt_level
+ST_OPT_APPLIED     = State.opt_applied
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

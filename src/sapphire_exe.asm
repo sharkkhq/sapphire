@@ -139,6 +139,8 @@ include once "debug_info.asm"
 align 4
 include once "advise.asm"
 align 4
+include once "core_opt.asm"
+align 4
 include once "advise_contracts.asm"
 align 4
 include once "advise_rules.asm"

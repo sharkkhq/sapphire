@@ -2668,6 +2668,7 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_LOC_HT_MASK] = t0
 			mem64[state + sapphire.ST_SYM_HT_CNT] = t0
 			mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+			mem64[state + sapphire.ST_OPT_APPLIED] = t0
 
 			// Configure in-memory stdin buffer & quiet diagnostics
 			mem64[state + sapphire.ST_STDIN_BUF] = buf

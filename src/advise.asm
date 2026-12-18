@@ -3999,9 +3999,13 @@ build_cfg:
 								end
 							end
 						else
-							// STMT_ALIGN is safe pass-through ONLY if 0 bytes emitted or x86 0x90 NOP fill
+							// STMT_ALIGN is safe pass-through ONLY if 0 bytes emitted, explicit NOP fill, or x86 0x90 fill
 							if t0 == sapphire.STMT_ALIGN then
 								t1 = mem64[stack + frame.st_sp]
+								u2 = mem64[t1 + sapphire.SN_ARG2]
+								if u2 == sapphire.ALIGN_FILL_NOP then
+									goto .bcfg_align_ok
+								end
 								u1 = mem64[t1 + sapphire.SN_SIZE_B]
 								if u1 == 0 then
 									goto .bcfg_align_ok

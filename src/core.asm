@@ -4358,6 +4358,49 @@ dir_layout:
 					t0 = mem64[s_ctx + PC_POS]
 					t0 += 1
 					mem64[s_ctx + PC_POS] = t0
+					if s_kind == sapphire.STMT_ALIGN then
+						t1 = mem64[s_ctx + PC_NTOKS]
+						if t0 <s t1 then
+							a0 = mem64[s_ctx + PC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t1 = mem64[r0 + sapphire.TK_KIND]
+							if t1 == sapphire.TOK_IDENT then
+								a0 = mem64[r0 + sapphire.TK_TEXT]
+								addr.near @a1, _kw_nop
+								invoke sys.strcaseeq
+								if r0 ~= 0 then
+									// Only treat bare `nop` at EOL/EOF as ALIGN_FILL_NOP, and never shadow a user symbol `nop`
+									t0 = mem64[s_ctx + PC_POS]
+									t0 += 1
+									t1 = mem64[s_ctx + PC_NTOKS]
+									if t0 <s t1 then
+										a0 = mem64[s_ctx + PC_TOKS]
+										a1 = t0
+										invoke lexer.tok_ptr
+										t1 = mem64[r0 + sapphire.TK_KIND]
+										if t1 ~= sapphire.TOK_NEWLINE then
+											if t1 ~= 0 then
+												goto .pdl_parse_fill_expr
+											end
+										end
+									end
+									a0 = mem64[s_ctx + PC_MID]
+									addr.near @a1, _kw_nop
+									invoke find_ordinary_sym
+									if r0 >=s 0 then
+										goto .pdl_parse_fill_expr
+									end
+									t0 = mem64[s_ctx + PC_POS]
+									t0 += 1
+									mem64[s_ctx + PC_POS] = t0
+									s_e2 = -1
+									goto .pdl_after_fill
+								end
+							end
+						end
+					end
+					.pdl_parse_fill_expr:
 					a0 = mem64[s_ctx + PC_TOKS]
 					a1 = mem64[s_ctx + PC_NTOKS]
 					a2 = s_ctx
@@ -4367,6 +4410,7 @@ dir_layout:
 					s_e2 = r0
 				end
 			end
+			.pdl_after_fill:
 			a0 = mem64[s_ctx + PC_TOKS]
 			a1 = mem64[s_ctx + PC_NTOKS]
 			a2 = s_ctx
@@ -4400,7 +4444,19 @@ dir_layout:
 				end
 			end
 			s_fill = 0
-			if s_e2 ~= 0 then
+			if s_e2 <s 0 then
+				s_fill = sapphire.ALIGN_FILL_NOP
+				a0 = mem64[s_ctx + PC_CUR_REG]
+				if a0 >=s 0 then
+					invoke reg_ptr
+					t0 = mem64[r0 + sapphire.RG_ATTRS]
+					t0 &= 8
+					if t0 ~= 0 then
+						addr.near @a2, _m_nobits_fill
+						goto .pdl_diag
+					end
+				end
+			elseif s_e2 ~= 0 then
 				a0 = s_e2
 				a1 = mem64[s_ctx + PC_MID]
 				a2 = mem64[s_ctx + PC_SCOPE]
@@ -8563,6 +8619,7 @@ _kw_f32:        byte "f32", 0
 _kw_f64:        byte "f64", 0
 _kw_fill:       byte "fill", 0
 _kw_align:      byte "align", 0
+_kw_nop:        byte "nop", 0
 _kw_padto:      byte "padto", 0
 _kw_reserve:    byte "reserve", 0
 _kw_include:    byte "include", 0

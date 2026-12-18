@@ -1,0 +1,603 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SAP="${SAPPHIRE:-./sapphire}"
+HYDRO="${HYDRO:-./hydro}"
+QEMU_A64="${QEMU_A64:-qemu-aarch64}"
+TMP="$(mktemp -d /tmp/opencode/opt_safe.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+pass=0
+fail=0
+ok()  { pass=$((pass + 1)); echo "  PASS: $1"; }
+bad() { fail=$((fail + 1)); echo "  FAIL: $1" >&2; }
+
+echo "=== Sapphire Phase 1: --opt safe & align N, nop verification ==="
+
+# ---------------------------------------------------------------------------
+# 1. Portable executable exercising EVERY x86-64 & AArch64 peephole rule +
+#    soundness edge cases (flag-preserving contract, 32-bit zero-ext store,
+#    clobbered-base ldr pair, signed overflow flags, single-reg frame, etc.)
+# ---------------------------------------------------------------------------
+cat > "$TMP/peephole_suite.asm" <<'EOF'
+import "std/host_exe.asm" as hex
+import "std/abi/linux.asm" as lsys
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=hex._start, text_end=text_end, mem_end=mem_end)
+emit hex.start_main(entry_fn=main)
+
+// Flag-preserving contract (omits `flags`): x64-zero-idiom MUST NOT clobber flags!
+contract flag_preserving_zero
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.ret0, abi.t0
+	stack_max 0
+	stack_net 0
+end
+align 4
+flag_preserving_zero:
+	do
+		let dst @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = 0
+		mem64[dst] = t0
+		r0 = 0
+		ret
+	end
+
+// Flag-preserving contract with inner non-dot SYM_LABEL (adversarial test #2):
+// inner_label MUST NOT reset flag-preserving tracking!
+contract flag_preserving_inner
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.ret0, abi.t0
+	stack_max 0
+	stack_net 0
+end
+align 4
+flag_preserving_inner:
+	do
+		let dst @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		goto fp_inner_lbl
+	fp_inner_lbl:
+		t0 = 0
+		mem64[dst] = t0
+		r0 = 0
+		ret
+	end
+
+// Live flags across `invoke flag_preserving_zero` + native `jz`/`b.eq` (adversarial test #1):
+// `t0 = 0` before `invoke flag_preserving_zero` MUST NOT clobber ZF!
+contract live_flags_across_call
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+live_flags_across_call:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, align 16
+			if_arch x86
+				cmp @a1, 5
+			elseif_arch aarch64
+				cmp @a1, 5
+			end
+			t0 = 0
+			invoke flag_preserving_zero
+			if_arch x86
+				jz .lfc_eq
+			elseif_arch aarch64
+				b.eq .lfc_eq
+			end
+			r0 = 11
+			goto .lfc_done
+		.lfc_eq:
+			r0 = 77
+		.lfc_done:
+		end
+		ret
+	end
+
+// Exercises: zero-idiom, mov-imm-store (incl. 32-bit 0xffffffff -> qword edge case!),
+// mov-addsub-to-lea, mov-shl1-to-lea, cmp-zero-to-test, alu-redundant-test,
+// A64 3-addr, str xzr, tbz/tbnz (and-pow2 + cmp0-sign), shifted-reg (3->1),
+// madd/msub, adj ldp/stp, single-reg frame pre/post-index, and base-clobber ldr guard.
+contract kernel_all
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+kernel_all:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_buf @ abi.s0, s_x @ abi.s1, s_y @ abi.s2, s_acc @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(slot0: u64, slot1: u64, slot2: u64), align 16
+			s_buf := a0
+			s_x := a1
+			s_y := a2
+			s_acc = 0
+
+			// 1. mov 0 + str xzr / mov [mem], 0 + adj stp
+			t0 = 0
+			mem64[stack + frame.slot0] = t0
+			t1 = 0
+			mem64[stack + frame.slot1] = t1
+
+			// 2. 32-bit zero-extended 0xffffffff stored as qword MUST remain 0x00000000ffffffff (NOT -1!)
+			movi @t0:32, 0xffffffff
+			mem64[stack + frame.slot2] = t0
+			t1 = mem64[stack + frame.slot2]
+			s_acc += t1
+
+			// 3. 3-addr & lea: d = s + imm, d = s - imm, d = s + r, d = s << 1
+			t0 = s_x
+			t0 += 17
+			s_acc += t0
+			t0 = s_x
+			t0 -= 9
+			s_acc += t0
+			t0 = s_x
+			t0 += s_y
+			s_acc += t0
+			t0 = s_y
+			t0 <<= 1
+			s_acc += t0
+
+			// 4. 3->1 A64 shifted-reg cascade: mov + lsl + add
+			t0 = s_x
+			t0 <<= 3
+			t0 += s_y
+			s_acc += t0
+
+			// 5. mul + add (madd) & mul + sub (msub)
+			t0 = s_x
+			t0 *= s_y
+			s_acc += t0
+			t0 = s_y
+			t0 *= s_x
+			s_acc -= t0
+
+			// 6. and pow2 + cbz/cbnz -> tbz/tbnz (A64) & redundant test elision (x64)
+			t0 = s_x
+			t0 &= 8
+			if t0 ~= 0 then
+				s_acc += 101
+			end
+			t0 = s_y
+			t0 &= 16
+			if t0 == 0 then
+				s_acc += 202
+			end
+
+			// 7. cmp 0 + b.lt / b.ge -> tbnz/tbz #63 (A64) & test r, r (x64)
+			if s_x <s 0 then
+				s_acc += 303
+			end
+			if s_y >=s 0 then
+				s_acc += 404
+			end
+
+			// 8. Adjacent stores -> stp, adjacent loads -> ldp (ascending & descending)
+			mem64[s_buf + 0] = s_x
+			mem64[s_buf + 8] = s_y
+			t0 = mem64[s_buf + 0]
+			t1 = mem64[s_buf + 8]
+			s_acc += t0
+			s_acc += t1
+
+			mem64[s_buf + 24] = s_acc
+			mem64[s_buf + 16] = s_x
+			t1 = mem64[s_buf + 24]
+			t0 = mem64[s_buf + 16]
+			s_acc ^= t0
+			s_acc += t1
+
+			// 9. Base-clobbering adjacent loads MUST NOT fuse into ldp!
+			// buf[32] points to buf+48; buf[40] is decoy 999; buf[48+8]=777.
+			t0 = s_buf
+			t0 += 48
+			mem64[s_buf + 32] = t0
+			t1 = 999
+			mem64[s_buf + 40] = t1
+			t1 = 777
+			mem64[s_buf + 56] = t1
+			t0 = s_buf
+			t0 += 32
+			t0 = mem64[t0 + 0]      // overwrites base t0 -> buf+48!
+			t1 = mem64[t0 + 8]      // reads buf[56] == 777 (NOT buf[40] == 999!)
+			s_acc += t1
+
+			// 10. Call flag-preserving routines + live flags across call + single-reg frame leaf
+			a0 = s_buf
+			a0 += 64
+			invoke flag_preserving_zero
+			t0 = mem64[s_buf + 64]
+			s_acc += t0
+			a0 = s_buf
+			a0 += 72
+			invoke flag_preserving_inner
+			t0 = mem64[s_buf + 72]
+			s_acc += t0
+			a0 = s_buf
+			a0 += 80
+			a1 = 5
+			invoke live_flags_across_call
+			s_acc += r0
+			a0 = s_buf
+			a0 += 80
+			a1 = 6
+			invoke live_flags_across_call
+			s_acc += r0
+			a0 = s_acc
+			invoke single_lr_wrapper
+			r0 := r0
+		end
+		ret
+	end
+
+// Single-reg `abi.lr` frame -> A64 `str x30, [sp, #-16]!` / `ldr x30, [sp], #16`
+contract single_lr_wrapper
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+single_lr_wrapper:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke leaf_mix
+		end
+		ret
+	end
+
+contract leaf_mix
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+leaf_mix:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = x
+		t0 = -t0
+		t0 = ~t0
+		r0 := t0
+		ret
+	end
+
+// Explicit `align 16, nop` inside executable fallthrough path!
+contract nop_align_check
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+align 16, nop
+nop_align_check:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = x
+		t0 += 1
+		goto .after
+		.after:
+	end
+	align 16, nop
+	do
+		let r0 @ abi.ret0, t0 @ abi.t0
+		t0 += 2
+		r0 := t0
+		ret
+	end
+
+contract main
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+align 4
+main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_i @ abi.s0, s_hash @ abi.s1, s_buf @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[128]), align 16
+			addr_stack @s_buf, frame.buf
+			s_hash = 0
+			s_i = 0
+			while s_i <s 64 do
+				a0 = s_buf
+				a1 = s_i
+				a1 -= 32
+				a2 = s_i
+				a2 *= a1
+				a2 += 13
+				invoke kernel_all
+				s_hash ^= r0
+				t0 = s_hash
+				t0 <<= 5
+				s_hash += t0
+				a0 = s_hash
+				invoke nop_align_check
+				s_hash ^= r0
+				s_i += 1
+			end
+			// Write exact 8-byte deterministic hash to stdout & return 0
+			mem64[s_buf] = s_hash
+			a0 = 1
+			a1 = s_buf
+			a2 = 8
+			sys_trap lsys.SYS_WRITE
+			r0 = 0
+		end
+		ret
+	end
+
+code_end:
+align hex.PAGE_SIZE
+text_end:
+emit hex.footer
+mem_end:
+EOF
+
+# 1a. Verify contracts PROVEN under BOTH --opt none and --opt safe on both ABIs
+for abi in sysv_x64 aapcs64; do
+	if "$SAP" check --target "$abi" --opt safe --contracts --failures-only "$TMP/peephole_suite.asm" > "$TMP/chk_$abi.out" 2>&1; then
+		ok "contracts PROVEN under --opt safe ($abi)"
+	else
+		cat "$TMP/chk_$abi.out" >&2
+		bad "contracts failed under --opt safe ($abi)"
+	fi
+done
+
+# 1b. Build --opt none vs --opt safe on sysv_x64 and aapcs64
+"$SAP" build --target sysv_x64 --opt none "$TMP/peephole_suite.asm" -o "$TMP/suite_x64_none" -l "$TMP/suite_x64_none.lst" -m "$TMP/suite_x64_none.map"
+"$SAP" build --target sysv_x64 --opt safe "$TMP/peephole_suite.asm" -o "$TMP/suite_x64_safe" -l "$TMP/suite_x64_safe.lst" -m "$TMP/suite_x64_safe.map"
+"$SAP" build --target aapcs64  --opt none "$TMP/peephole_suite.asm" -o "$TMP/suite_a64_none" -l "$TMP/suite_a64_none.lst" -m "$TMP/suite_a64_none.map"
+"$SAP" build --target aapcs64  --opt safe "$TMP/peephole_suite.asm" -o "$TMP/suite_a64_safe" -l "$TMP/suite_a64_safe.lst" -m "$TMP/suite_a64_safe.map"
+chmod +x "$TMP/suite_x64_none" "$TMP/suite_x64_safe" "$TMP/suite_a64_none" "$TMP/suite_a64_safe"
+
+code_bytes() { sed -n 's/^breakdown:[[:space:]]*code=\([0-9]*\).*/\1/p' "$1"; }
+sz_x64_n=$(code_bytes "$TMP/suite_x64_none.map")
+sz_x64_s=$(code_bytes "$TMP/suite_x64_safe.map")
+sz_a64_n=$(code_bytes "$TMP/suite_a64_none.map")
+sz_a64_s=$(code_bytes "$TMP/suite_a64_safe.map")
+
+if [ "$sz_x64_s" -lt "$sz_x64_n" ]; then
+	ok "x86-64 binary shrunk (${sz_x64_n}B -> ${sz_x64_s}B)"
+else
+	bad "x86-64 binary did not shrink (${sz_x64_n}B -> ${sz_x64_s}B)"
+fi
+
+if [ "$sz_a64_s" -lt "$sz_a64_n" ]; then
+	ok "AArch64 binary shrunk (${sz_a64_n}B -> ${sz_a64_s}B)"
+else
+	bad "AArch64 binary did not shrink (${sz_a64_n}B -> ${sz_a64_s}B)"
+fi
+
+# 1c. Verify specific optimized instructions actually appeared in listings
+grep -qE 'xor (e[a-z]{2}|r[0-9]+d), \1' "$TMP/suite_x64_safe.lst" && ok "x64-zero-idiom emitted" || bad "x64-zero-idiom missing"
+grep -qE 'lea r[a-z0-9]+, \[' "$TMP/suite_x64_safe.lst" && ok "x64-mov-addsub-to-lea emitted" || bad "x64-lea missing"
+grep -qE 'mov qword \[.*\], 0x0' "$TMP/suite_x64_safe.lst" && ok "x64-mov-imm-store emitted" || bad "x64-mov-imm-store missing"
+grep -qE 'bytes \(nop\)' "$TMP/suite_x64_safe.lst" && ok "x64 align N, nop listed" || bad "x64 align N, nop missing"
+
+grep -qE '(str xzr,|stp xzr, xzr,) \[' "$TMP/suite_a64_safe.lst" && ok "a64-mov0-store-xzr (+ stp xzr cascade) emitted" || bad "a64-str-xzr missing"
+grep -qE 'tb(n)?z [xw][0-9]+, [0-9]+,' "$TMP/suite_a64_safe.lst" && ok "a64-tbz/tbnz (and-pow2 + cmp0-sign) emitted" || bad "a64-tbz/tbnz missing"
+grep -qE 'add x[0-9]+, x[0-9]+, x[0-9]+, lsl 3' "$TMP/suite_a64_safe.lst" && ok "a64-shift-alu-to-shifted (3->1) emitted" || bad "a64-shifted-reg missing"
+grep -qE 'madd x[0-9]+,' "$TMP/suite_a64_safe.lst" && ok "a64-madd emitted" || bad "a64-madd missing"
+grep -qE 'msub x[0-9]+,' "$TMP/suite_a64_safe.lst" && ok "a64-msub emitted" || bad "a64-msub missing"
+grep -qE 'stp x[0-9]+, x[0-9]+,' "$TMP/suite_a64_safe.lst" && ok "a64-stp emitted" || bad "a64-stp missing"
+grep -qE 'ldp x[0-9]+, x[0-9]+,' "$TMP/suite_a64_safe.lst" && ok "a64-ldp emitted" || bad "a64-ldp missing"
+grep -qE 'str x30, \[sp, -(16|0x10)\]!' "$TMP/suite_a64_safe.lst" && ok "a64-single-frame-preidx emitted" || bad "a64-single-frame-preidx missing"
+grep -qE 'ldr x30, \[sp\], (16|0x10)' "$TMP/suite_a64_safe.lst" && ok "a64-single-frame-postidx emitted" || bad "a64-single-frame-postidx missing"
+grep -qE 'bytes \(nop\)' "$TMP/suite_a64_safe.lst" && ok "a64 align N, nop listed" || bad "a64 align N, nop missing"
+
+# 1d. Differential runtime equivalence: x64 none == x64 safe == a64 none == a64 safe!
+"$TMP/suite_x64_none" > "$TMP/out_x64_none.bin"
+"$TMP/suite_x64_safe" > "$TMP/out_x64_safe.bin"
+if cmp "$TMP/out_x64_none.bin" "$TMP/out_x64_safe.bin"; then
+	ok "x86-64 differential runtime output bit-identical (--opt none == --opt safe)"
+else
+	bad "x86-64 differential runtime MISMATCH!"
+fi
+
+if command -v "$QEMU_A64" >/dev/null 2>&1; then
+	"$QEMU_A64" "$TMP/suite_a64_none" > "$TMP/out_a64_none.bin"
+	"$QEMU_A64" "$TMP/suite_a64_safe" > "$TMP/out_a64_safe.bin"
+	if cmp "$TMP/out_a64_none.bin" "$TMP/out_a64_safe.bin" && cmp "$TMP/out_x64_none.bin" "$TMP/out_a64_safe.bin"; then
+		ok "AArch64 QEMU + cross-arch differential output bit-identical (x64 == a64 none == a64 safe)"
+	else
+		bad "AArch64 differential runtime MISMATCH!"
+	fi
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Verify exact canonical x86-64 multi-byte NOP encodings (1..9 bytes) and
+#    AArch64 0xD503201F `nop` word encodings via `align 16, nop`.
+# ---------------------------------------------------------------------------
+cat > "$TMP/nop_enc.asm" <<'EOF'
+fill 15, 0x90
+align 16, nop    // 1B: 90
+fill 14, 0x90
+align 16, nop    // 2B: 66 90
+fill 13, 0x90
+align 16, nop    // 3B: 0f 1f 00
+fill 12, 0x90
+align 16, nop    // 4B: 0f 1f 40 00
+fill 11, 0x90
+align 16, nop    // 5B: 0f 1f 44 00 00
+fill 10, 0x90
+align 16, nop    // 6B: 66 0f 1f 44 00 00
+fill 9, 0x90
+align 16, nop    // 7B: 0f 1f 80 00 00 00 00
+fill 8, 0x90
+align 16, nop    // 8B: 0f 1f 84 00 00 00 00 00
+fill 7, 0x90
+align 16, nop    // 9B: 66 0f 1f 84 00 00 00 00 00
+fill 5, 0x90
+align 16, nop    // 11B: 9B + 2B
+EOF
+"$SAP" build --target sysv_x64 "$TMP/nop_enc.asm" -o "$TMP/nop_x64.bin"
+python3 - "$TMP/nop_x64.bin" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+nops = [
+    b'\x90',
+    b'\x66\x90',
+    b'\x0f\x1f\x00',
+    b'\x0f\x1f\x40\x00',
+    b'\x0f\x1f\x44\x00\x00',
+    b'\x66\x0f\x1f\x44\x00\x00',
+    b'\x0f\x1f\x80\x00\x00\x00\x00',
+    b'\x0f\x1f\x84\x00\x00\x00\x00\x00',
+    b'\x66\x0f\x1f\x84\x00\x00\x00\x00\x00',
+]
+want = b''.join(b'\x90' * (16 - k) + nops[k - 1] for k in range(1, 10))
+want += b'\x90' * 5 + nops[8] + nops[1]
+assert b == want, f"mismatch:\ngot:  {b.hex()}\nwant: {want.hex()}"
+PY
+ok "canonical x86-64 1..9-byte (+ 11-byte chunked) multi-byte NOPs exact"
+
+cat > "$TMP/nop_a64.asm" <<'EOF'
+nop
+align 16, nop
+EOF
+"$SAP" build --target aapcs64 "$TMP/nop_a64.asm" -o "$TMP/nop_a64.bin"
+python3 - "$TMP/nop_a64.bin" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+assert b == b'\x1f\x20\x03\xd5' * 4, f"bad a64 nop pad: {b.hex()}"
+PY
+ok "canonical AArch64 0xD503201F NOP pad exact"
+
+# Adversarial #3: x86 16-bit mode `align 16, nop` MUST emit 0x90 (not 32/64-bit SIB 0F 1F)
+cat > "$TMP/nop_16.asm" <<'EOF'
+bits 16
+fill 11, 0x90
+align 16, nop
+EOF
+"$SAP" build --target x86 "$TMP/nop_16.asm" -o "$TMP/nop_16.bin"
+python3 - "$TMP/nop_16.bin" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+assert b == b'\x90' * 16, f"bad 16-bit nop pad: {b.hex()}"
+PY
+ok "x86 16-bit 'align 16, nop' emits valid 0x90 bytes"
+
+# Adversarial #4: user-defined constant `nop` & `align 4, nop + 1` NOT shadowed!
+cat > "$TMP/nop_const.asm" <<'EOF'
+nop = 0xcc
+byte 0x01
+align 4, nop
+byte 0x02
+align 8, nop + 1
+EOF
+"$SAP" build --target sysv_x64 "$TMP/nop_const.asm" -o "$TMP/nop_const.bin"
+python3 - "$TMP/nop_const.bin" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+assert b == b'\x01\xcc\xcc\xcc\x02\xcd\xcd\xcd', f"user const nop shadowed: {b.hex()}"
+PY
+ok "user constant 'nop' & 'nop + 1' not shadowed by 'align N, nop'"
+
+# ---------------------------------------------------------------------------
+# 3. CLI & object-emission checks (--emit obj --opt safe, invalid --opt rejected)
+# ---------------------------------------------------------------------------
+if "$SAP" build --target sysv_x64 --opt bogus "$TMP/nop_enc.asm" -o "$TMP/bad.bin" 2>/dev/null; then
+	bad "--opt bogus should have failed"
+else
+	ok "--opt bogus rejected cleanly"
+fi
+
+cat > "$TMP/obj_test.asm" <<'EOF'
+export fn_add
+region text, exec, align=16
+fn_add:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = a0
+		t0 += a1
+		r0 := t0
+		ret
+	end
+end
+EOF
+"$SAP" build --target sysv_x64 --emit obj --opt safe "$TMP/obj_test.asm" -o "$TMP/obj_x64.o"
+"$SAP" build --target aapcs64  --emit obj --opt safe "$TMP/obj_test.asm" -o "$TMP/obj_a64.o"
+ok "--emit obj --opt safe succeeds on sysv_x64 and aapcs64"
+
+# ---------------------------------------------------------------------------
+# 4. Hydro differential test (if ./hydro is present)
+# ---------------------------------------------------------------------------
+if [ -x "$HYDRO" ] && [ -f tests/hydro/fixtures/tier1_regalloc.hydro ]; then
+	"$HYDRO" compile tests/hydro/fixtures/tier1_regalloc.hydro -o "$TMP/tier1.asm"
+	cat > "$TMP/tier1_drv.asm" <<EOF
+import "std/host_exe.asm" as hex
+import "std/abi/linux.asm" as lsys
+import "$TMP/tier1.asm" as t1
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=hex._start, text_end=text_end, mem_end=mem_end)
+emit hex.start_main(entry_fn=main)
+emit t1.text
+
+align 4
+main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, locals(out: u64), align 16
+			invoke t1.tier1_main
+			mem64[stack + frame.out] = r0
+			a0 = 1
+			addr_stack @a1, frame.out
+			a2 = 8
+			sys_trap lsys.SYS_WRITE
+			r0 = 0
+		end
+		ret
+	end
+
+code_end:
+align hex.PAGE_SIZE
+text_end:
+emit hex.footer
+mem_end:
+EOF
+	"$SAP" build --target sysv_x64 --opt none "$TMP/tier1_drv.asm" -o "$TMP/t1_x64_none" -m "$TMP/t1_x64_none.map"
+	"$SAP" build --target sysv_x64 --opt safe "$TMP/tier1_drv.asm" -o "$TMP/t1_x64_safe" -m "$TMP/t1_x64_safe.map"
+	"$SAP" build --target aapcs64  --opt none "$TMP/tier1_drv.asm" -o "$TMP/t1_a64_none" -m "$TMP/t1_a64_none.map"
+	"$SAP" build --target aapcs64  --opt safe "$TMP/tier1_drv.asm" -o "$TMP/t1_a64_safe" -m "$TMP/t1_a64_safe.map"
+	chmod +x "$TMP/t1_x64_none" "$TMP/t1_x64_safe" "$TMP/t1_a64_none" "$TMP/t1_a64_safe"
+	"$TMP/t1_x64_none" > "$TMP/ht1_x64_n.out"
+	"$TMP/t1_x64_safe" > "$TMP/ht1_x64_s.out"
+	tx_n=$(code_bytes "$TMP/t1_x64_none.map"); tx_s=$(code_bytes "$TMP/t1_x64_safe.map")
+	if cmp "$TMP/ht1_x64_n.out" "$TMP/ht1_x64_s.out" && [ "$tx_s" -lt "$tx_n" ]; then
+		ok "Hydro tier1_regalloc x86-64 differential pass (code ${tx_n}B -> ${tx_s}B)"
+	else
+		bad "Hydro tier1_regalloc x86-64 differential mismatch!"
+	fi
+	if command -v "$QEMU_A64" >/dev/null 2>&1; then
+		"$QEMU_A64" "$TMP/t1_a64_none" > "$TMP/ht1_a64_n.out"
+		"$QEMU_A64" "$TMP/t1_a64_safe" > "$TMP/ht1_a64_s.out"
+		ta_n=$(code_bytes "$TMP/t1_a64_none.map"); ta_s=$(code_bytes "$TMP/t1_a64_safe.map")
+		if cmp "$TMP/ht1_a64_n.out" "$TMP/ht1_a64_s.out" && cmp "$TMP/ht1_x64_n.out" "$TMP/ht1_a64_s.out" && [ "$ta_s" -lt "$ta_n" ]; then
+			ok "Hydro tier1_regalloc AArch64 QEMU differential pass (code ${ta_n}B -> ${ta_s}B)"
+		else
+			bad "Hydro tier1_regalloc AArch64 differential mismatch!"
+		fi
+	fi
+fi
+
+echo "=== Summary: $pass passed, $fail failed ==="
+[ "$fail" -eq 0 ]
