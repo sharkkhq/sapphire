@@ -180,5 +180,9 @@ region bss, nobits, align=16
     g_mcp_allow_gpu:  reserve u32, align=4
     g_abi_mode:       reserve u32, align=4
     g_abi_explicit:   reserve u32, align=4
+    g_bp_mode:        reserve u32, align=4
+    g_exc_preset:     reserve u32, align=4
+    g_bp_auto_notified: reserve u32, align=4
+    g_sig_explicit:   reserve u64, align=8
     g_launch_cmd:     reserve u8[4096], align=16
 end

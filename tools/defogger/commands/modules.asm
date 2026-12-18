@@ -666,6 +666,7 @@ if_arch x86_64
             mov esi, dword [rbx + pe.ModuleEntry.kind]
             call abi.default_for
             mov dword [st.g_abi_mode], eax
+            mov dword [st.g_ctx + kapi.TargetCtx.abi_mode], eax
             jmp .ok
         .do_info:
             mov rdi, rbx

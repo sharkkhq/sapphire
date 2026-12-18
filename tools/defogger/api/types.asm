@@ -39,6 +39,31 @@ BP_HW_RWATCH    = 4
 BP_HW_AWATCH    = 5
 BP_PERF_RANGE   = 6
 
+// ---- Breakpoint owner type ----
+OWNER_NONE      = 0
+OWNER_HBREAK    = 1
+OWNER_WATCH     = 2
+OWNER_BREAK     = 3
+OWNER_TRACEPOINT = 4
+
+// ---- Session breakpoint/exception policy ----
+BP_MODE_AUTO    = 0
+BP_MODE_HW      = 1
+BP_MODE_SW      = 2
+
+EXC_PRESET_LINUX = 0
+EXC_PRESET_WINE  = 1
+
+SIG_POLICY_PASS        = 0
+SIG_POLICY_NOPASS      = 1
+SIG_POLICY_PASSTHROUGH = 2
+
+// ---- Tracepoint log formats ----
+LOG_FMT_INHERIT = 0
+LOG_FMT_TEXT    = 1
+LOG_FMT_TSV     = 2
+LOG_FMT_JSON    = 3
+
 // ---- Breakpoint Condition Interface ----
 COND_NONE       = 0
 COND_REG_CMP    = 1
@@ -92,14 +117,34 @@ struct BpEntry
     _pad1:     u16              // +34
     perf_fd:   i32              // +36 perf_event fd for BP_PERF_RANGE (-1 if none)
     cond_imm:  u64              // +40 condition immediate (or rwatch shadow val)
+    one_shot:  u8               // +48 tbreak/thbreak/once auto-delete or disable on first hit
+    owner_type: u8              // +49 OWNER_* (hbreak vs watchpoint vs break/tracepoint)
+    is_tracepoint: u8           // +50 1=non-stopping by default
+    log_fmt:   u8               // +51 LOG_FMT_* (0=inherit global)
+    stop_after_n: u32           // +52 stop once hit count reaches N (0=unlimited)
+    action_len: u16             // +56 byte length of action string in action_buf
+    _pad2:     u16              // +58
+    _pad3:     u32              // +60
+    watch_prev: u64             // +64 previous watched value for old/new logging
+    action_buf: u8[1024]        // +72 action list string (e.g. "log regs; continue")
+    out_path:  u8[256]          // +1096 per-breakpoint output path (NUL-terminated, 0=global/stdout)
 end
-assert BpEntry.SIZE == 48
+assert BpEntry.SIZE == 1352
 assert BpEntry.addr == 8
 assert BpEntry.orig_byte == 16
 assert BpEntry.hits == 20
 assert BpEntry.watch_len == 24
 assert BpEntry.perf_fd == 36
 assert BpEntry.cond_imm == 40
+assert BpEntry.one_shot == 48
+assert BpEntry.owner_type == 49
+assert BpEntry.is_tracepoint == 50
+assert BpEntry.log_fmt == 51
+assert BpEntry.stop_after_n == 52
+assert BpEntry.action_len == 56
+assert BpEntry.watch_prev == 64
+assert BpEntry.action_buf == 72
+assert BpEntry.out_path == 1096
 
 // ---- Effect Ledger ----
 EFFECT_SW_BP_SET     = 1
@@ -220,17 +265,20 @@ struct TargetCtx
     kscript_eval_cb: u64        // +152 fn(bp_id=rdi, regs_ptr=rsi) -> rax (1=hit, 0=skip)
     compat32:        u32        // +160 1 if active thread is 32-bit/i386 compat (cs==0x23)
     _pad1:           u32        // +164
+    abi_mode:        u32        // +168 active calling-convention profile (ABI_*)
+    stop_bp_step:    u32        // +172 reserved stop/step state
 end
-assert TargetCtx.SIZE == 168
+assert TargetCtx.SIZE == 176
 assert TargetCtx.compat32 == 160
+assert TargetCtx.abi_mode == 168
 
 if_arch x86_64
     contract kscript_cond_cb
         callback
-        inputs    rdi, rsi
-        outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1408
-        stack_net 0
+            inputs    rdi, rsi
+            outputs   rax
+            clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+            stack_max 1408
+            stack_net 0
+        end
     end
-end

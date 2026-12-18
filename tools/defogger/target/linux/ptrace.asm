@@ -16,6 +16,7 @@ import "defogger/platform/linux/io.asm" as io
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/core/compat32.asm" as c32
 
 if_arch x86
@@ -140,6 +141,13 @@ if_arch x86_64
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 536
+        stack_net 0
+    end
+    contract bp_hit_decide
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 832
         stack_net 0
     end
 end
@@ -929,6 +937,51 @@ if_arch x86_64
         pop rbx
         ret
 
+    // bp_hit_decide(ctx=rdi, entry=rsi, tid=rdx, regs=rcx) -> rax=1 if auto-continue else 0
+    // Increments entry.hits, runs action list/tracepoint logger, applies stop/continue/stop-after.
+    bp_hit_decide:
+        frame save rbx, align 16
+            mov rbx, rsi
+            inc dword [rbx + kapi.BpEntry.hits]
+            movzx eax, byte [rbx + kapi.BpEntry.is_tracepoint]
+            test eax, eax
+            jnz .run_actions
+            cmp word [rbx + kapi.BpEntry.action_len], 0
+            je .no_actions
+        .run_actions:
+            call tact.run_actions
+            mov ecx, eax
+            xor eax, eax
+            cmp byte [rbx + kapi.BpEntry.is_tracepoint], 0
+            je .def_break
+            mov eax, 1
+        .def_break:
+            cmp ecx, 1              // ACT_DECIDE_STOP
+            jne .chk_cont
+            xor eax, eax
+            jmp .chk_stop_after
+        .chk_cont:
+            cmp ecx, 2              // ACT_DECIDE_CONT
+            jne .chk_stop_after
+            mov eax, 1
+            jmp .chk_stop_after
+        .no_actions:
+            xor eax, eax
+            cmp byte [rbx + kapi.BpEntry.is_tracepoint], 0
+            je .chk_stop_after
+            mov eax, 1
+        .chk_stop_after:
+            mov ecx, dword [rbx + kapi.BpEntry.stop_after_n]
+            test ecx, ecx
+            jz .out
+            mov edx, dword [rbx + kapi.BpEntry.hits]
+            cmp edx, ecx
+            jb .out
+            xor eax, eax
+        .out:
+        end
+        ret
+
     // wait_and_decode(ctx=rdi) -> rax=STOP_*
     // Multi-thread all-stop wait4(-1) loop: handles CLONE, EXEC, watchpoints, TRAP_PERF,
     // conditional BPs, signal pass/nopass policy, and all-stop via PTRACE_INTERRUPT/SIGSTOP.
@@ -955,6 +1008,7 @@ if_arch x86_64
         test rax, rax
         js .err_exit
         mov r14d, eax           // r14d = stopping_tid
+    .got_status:
         mov r12d, dword [rsp]   // r12d = status
 
         // Stopped? (status & 0xFF) == 0x7F
@@ -1139,25 +1193,27 @@ if_arch x86_64
         call psys.wait4
         cmp rax, -sys.EINTR
         je .sw_cond_w
+        test rax, rax
+        js .err_exit
+        mov eax, dword [rsp]
+        and eax, 0xff
+        cmp eax, 0x7f
+        jne .got_status
         mov rdi, rbx
         mov rsi, qword [rsp + 368]
         call bpt.temp_reenable_sw
+        mov eax, dword [rsp]
+        shr eax, 8
+        cmp eax, 5
+        jne .got_status
         // Resume all stopped threads and continue waiting
         jmp .resume_all_and_wait
 
     .sw_bp_stop:
         mov r15, qword [rsp + 368]
-        inc dword [r15 + kapi.BpEntry.hits]
-        mov eax, dword [r15 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
-        mov rdi, rbx
-        mov esi, r14d
-        call stop_all_other_threads
-        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_SW_BP
-        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
-        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
-        mov eax, kapi.STOP_SW_BP
-        jmp .out
+        mov dword [rsp + 376], 1
+        mov dword [rsp + 384], kapi.STOP_SW_BP
+        jmp .bp_hit_common
 
     .chk_perf:
         mov rsi, qword [rsp + 16 + pt.SIGINFO_PERF_DATA]
@@ -1177,17 +1233,9 @@ if_arch x86_64
         test eax, eax
         jz .resume_tid_cont
     .perf_stop:
-        inc dword [r15 + kapi.BpEntry.hits]
-        mov eax, dword [r15 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
-        mov rdi, rbx
-        mov esi, r14d
-        call stop_all_other_threads
-        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_WATCH
-        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
-        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
-        mov eax, kapi.STOP_WATCH
-        jmp .out
+        mov dword [rsp + 376], 0
+        mov dword [rsp + 384], kapi.STOP_WATCH
+        jmp .bp_hit_common
 
     .chk_hw:
         // Read DR6 via PTRACE_PEEKUSER(tid, USER_DR6_OFF, &dr6)
@@ -1250,23 +1298,25 @@ if_arch x86_64
         call psys.wait4
         cmp rax, -sys.EINTR
         je .hw_cond_w
+        test rax, rax
+        js .err_exit
+        mov eax, dword [rsp]
+        and eax, 0xff
+        cmp eax, 0x7f
+        jne .got_status
         mov rdi, rbx
         mov rsi, qword [rsp + 368]
         call bpt.temp_reenable_hw
+        mov eax, dword [rsp]
+        shr eax, 8
+        cmp eax, 5
+        jne .got_status
         jmp .resume_tid_cont
 
     .hw_exec_stop:
-        inc dword [r15 + kapi.BpEntry.hits]
-        mov eax, dword [r15 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
-        mov rdi, rbx
-        mov esi, r14d
-        call stop_all_other_threads
-        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_HW_BP
-        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
-        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
-        mov eax, kapi.STOP_HW_BP
-        jmp .out
+        mov dword [rsp + 376], 2
+        mov dword [rsp + 384], kapi.STOP_HW_BP
+        jmp .bp_hit_common
 
     .hw_is_watch:
         // If BP_HW_RWATCH, decode the trapping instruction ending at RIP to classify read vs write-only
@@ -1283,16 +1333,140 @@ if_arch x86_64
         jmp .resume_tid_cont
 
     .hw_watch_stop:
-        inc dword [r15 + kapi.BpEntry.hits]
-        mov eax, dword [r15 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        mov dword [rsp + 376], 0
+        mov dword [rsp + 384], kapi.STOP_WATCH
+
+    .bp_hit_common:
         mov rdi, rbx
         mov esi, r14d
         call stop_all_other_threads
-        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_WATCH
+        mov rdi, rbx
+        mov rsi, r15
+        mov edx, r14d
+        lea rcx, [rsp + 144]
+        call bp_hit_decide
+        mov dword [rsp + 400], eax
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
+        mov rcx, qword [rsp + 360]
+        mov dword [rcx + kapi.ThreadEntry.pending_sig], 0
+        cmp byte [r15 + kapi.BpEntry.one_shot], 0
+        je .bphc_no_oneshot
+        mov eax, dword [r15 + kapi.BpEntry.kind]
+        mov dword [rsp + 408], eax
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        mov dword [rsp + 412], eax
+        mov rdi, rbx
+        mov esi, eax
+        call bpt.delete_bp
+        cmp dword [rsp + 400], 0
+        jne .resume_all_and_wait
+        mov ecx, dword [rsp + 412]
+        cmp dword [rsp + 408], kapi.BP_SW
+        jne .bphc_os_hw
+        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], ecx
+        jmp .bp_stop_ret
+    .bphc_os_hw:
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], ecx
+        jmp .bp_stop_ret
+    .bphc_no_oneshot:
+        cmp dword [rsp + 400], 0
+        je .bp_stop_normal
+        mov eax, dword [rsp + 376]
+        cmp eax, 1
+        je .bphc_step_sw
+        cmp eax, 2
+        je .bphc_step_hw
+        jmp .resume_all_and_wait
+    .bphc_step_sw:
+        mov rdi, rbx
+        mov rsi, r15
+        call bpt.temp_disable_sw
+        mov edi, pt.PTRACE_SINGLESTEP
+        mov esi, r14d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .bphc_ssw_w:
+        mov edi, r14d
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .bphc_ssw_w
+        test rax, rax
+        js .err_exit
+        mov eax, dword [rsp]
+        and eax, 0xff
+        cmp eax, 0x7f
+        jne .got_status
+        mov rdi, rbx
+        mov rsi, r15
+        call bpt.temp_reenable_sw
+        mov eax, dword [rsp]
+        shr eax, 8
+        cmp eax, 5
+        jne .got_status
+        jmp .resume_all_and_wait
+    .bphc_step_hw:
+        mov rdi, rbx
+        mov rsi, r15
+        call bpt.temp_disable_hw
+        mov edi, pt.PTRACE_SINGLESTEP
+        mov esi, r14d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .bphc_shw_w:
+        mov edi, r14d
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .bphc_shw_w
+        test rax, rax
+        js .err_exit
+        mov eax, dword [rsp]
+        and eax, 0xff
+        cmp eax, 0x7f
+        jne .got_status
+        mov rdi, rbx
+        mov rsi, r15
+        call bpt.temp_reenable_hw
+        mov eax, dword [rsp]
+        shr eax, 8
+        cmp eax, 5
+        jne .got_status
+        jmp .resume_all_and_wait
+    .bp_stop_normal:
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        cmp dword [r15 + kapi.BpEntry.kind], kapi.BP_SW
+        jne .bsn_hw
+        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
+        jmp .bp_stop_ret
+    .bsn_hw:
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+    .bp_stop_ret:
+        mov eax, dword [rsp + 384]
+        mov dword [rbx + kapi.TargetCtx.stop_reason], eax
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
-        mov eax, kapi.STOP_WATCH
+        // If stop-after N reached, auto-disable the breakpoint/tracepoint.
+        cmp dword [r15 + kapi.BpEntry.kind], kapi.BP_FREE
+        je .bsr_done
+        mov ecx, dword [r15 + kapi.BpEntry.stop_after_n]
+        test ecx, ecx
+        jz .bsr_done
+        mov eax, dword [r15 + kapi.BpEntry.hits]
+        cmp eax, ecx
+        jb .bsr_done
+        mov rdi, rbx
+        mov esi, dword [r15 + kapi.BpEntry.id]
+        xor edx, edx
+        call bpt.set_bp_enabled
+    .bsr_done:
+        mov eax, dword [rsp + 384]
         jmp .out
     .hw_next:
         inc r13d
@@ -1332,6 +1506,24 @@ if_arch x86_64
         jmp .out
 
     .other_sig:
+        // Silent pass-through policy (e.g. Wine SEH signals): deliver to guest without stopping
+        mov rcx, qword [rbx + kapi.TargetCtx.sig_policy]
+        test rcx, rcx
+        jz .os_stop
+        cmp r13d, 64
+        jae .os_stop
+        cmp byte [rcx + r13], kapi.SIG_POLICY_PASSTHROUGH
+        jne .os_stop
+        mov rcx, qword [rsp + 360]
+        mov dword [rcx + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        mov dword [rcx + kapi.ThreadEntry.pending_sig], 0
+        mov edi, pt.PTRACE_CONT
+        mov esi, r14d
+        xor edx, edx
+        mov ecx, r13d
+        call psys.ptrace
+        jmp .w_lp
+    .os_stop:
         mov rdi, rbx
         mov esi, r14d
         call stop_all_other_threads
@@ -1487,6 +1679,8 @@ if_arch x86_64
         call bpt.find_by_id
         test rax, rax
         jz .chk_hw
+        cmp byte [rax + kapi.BpEntry.enabled], 0
+        je .chk_hw
         mov r12, rax
         mov rdi, rbx
         mov rsi, r12
@@ -1501,6 +1695,8 @@ if_arch x86_64
         call bpt.find_by_id
         test rax, rax
         jz .do_step
+        cmp byte [rax + kapi.BpEntry.enabled], 0
+        je .do_step
         cmp dword [rax + kapi.BpEntry.kind], kapi.BP_HW_EXEC
         jne .do_step
         mov r13, rax
@@ -1561,17 +1757,34 @@ if_arch x86_64
         push r13
         push r14
         mov rbx, rdi
-        cmp dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
-        jne .step_first
+        mov esi, dword [rbx + kapi.TargetCtx.stopped_sw_bp]
+        test esi, esi
+        jz .cont_chk_hw
+        mov rdi, rbx
+        call bpt.find_by_id
+        test rax, rax
+        jz .cont_sw_gone
+        cmp byte [rax + kapi.BpEntry.enabled], 0
+        je .cont_sw_gone
+        jmp .step_first
+    .cont_sw_gone:
+        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
+    .cont_chk_hw:
         mov esi, dword [rbx + kapi.TargetCtx.stopped_hw_bp]
         test esi, esi
         jz .do_cont
         mov rdi, rbx
         call bpt.find_by_id
         test rax, rax
-        jz .do_cont
+        jz .cont_hw_gone
+        cmp byte [rax + kapi.BpEntry.enabled], 0
+        je .cont_hw_gone
         cmp dword [rax + kapi.BpEntry.kind], kapi.BP_HW_EXEC
         jne .do_cont            // watchpoints trap AFTER insn -> no step-over needed
+        jmp .step_first
+    .cont_hw_gone:
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
+        jmp .do_cont
     .step_first:
         mov rdi, rbx
         call step_one

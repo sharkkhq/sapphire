@@ -232,6 +232,7 @@ if_arch x86_64
             cmp rax, -1
             je .bad
             mov dword [st.g_abi_mode], eax
+            mov dword [st.g_ctx + kapi.TargetCtx.abi_mode], eax
             mov dword [st.g_abi_explicit], 1
         .show:
             lea rdi, [s_abi_pfx]

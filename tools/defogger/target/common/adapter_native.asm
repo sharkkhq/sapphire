@@ -585,13 +585,19 @@ if_arch x86_64
     .hw:
         mov rsi, rdx
         call bpt.add_hw
-        test rdx, rdx
-        jz .no_slots
+        cmp rdx, 1
+        jne .hw_fail
         test rbx, rbx
         jz .ok
         mov dword [rbx], eax
     .ok:
         xor eax, eax
+        pop rbx
+        ret
+    .hw_fail:
+        cmp rdx, 2
+        je .no_slots
+        mov rax, t.TERR_IO
         pop rbx
         ret
     .no_slots:

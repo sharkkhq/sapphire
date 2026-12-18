@@ -2,8 +2,10 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
 import "std/str.asm" as str
+import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/types.asm" as t
@@ -17,6 +19,7 @@ import "defogger/core/decode_hook.asm" as dec
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/linux/ptrace.asm" as ptc
 import "defogger/target/common/types.asm" as ct
 import "defogger/target/common/dispatch.asm" as disp
@@ -262,6 +265,48 @@ if_arch x86_64
         stack_max 96
         stack_net 0
     end
+    contract parse_bp_options
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 272
+        stack_net 0
+    end
+    contract copy_action_text
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract target_needs_hw_bp
+        inputs    none
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4384
+        stack_net 0
+    end
+    contract _ci_find_substr
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract _file_has_wine
+        inputs    rdi
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4224
+        stack_net 0
+    end
+    contract _build_proc_pid_path
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 96
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -393,6 +438,23 @@ s_diag_perm:   byte "hint: ptrace attach denied (EPERM/EACCES)\n", 0
 s_diag_yama:   byte "  /proc/sys/kernel/yama/ptrace_scope=", 0
 s_diag_y1:     byte " (restricted: only descendants or CAP_SYS_PTRACE may attach)\n", 0
 s_diag_y2:     byte " (admin-only attach: requires CAP_SYS_PTRACE/root)\n", 0
+s_kw_if:       byte "if", 0
+s_kw_once:     byte "once", 0
+s_kw_stop_after: byte "stop-after", 0
+s_kw_fmt:      byte "fmt", 0
+s_kw_out:      byte "out", 0
+s_kw_do:       byte "do", 0
+s_kw_text:     byte "text", 0
+s_kw_tsv:      byte "tsv", 0
+s_kw_json:     byte "json", 0
+s_kw_stdout:   byte "stdout", 0
+s_kw_dash:     byte "-", 0
+s_wine_sub:    byte "wine", 0
+s_ntdll_sub:   byte "ntdll.dll", 0
+s_proc_prefix: byte "/proc/", 0
+s_suffix_cmdline: byte "/cmdline", 0
+s_suffix_maps: byte "/maps", 0
+s_auto_hw_notice: byte "[auto] Wine/compat32 target detected: using hardware breakpoint\n", 0
 s_diag_y3:     byte " (attach disabled by Yama)\n", 0
 s_diag_y0:     byte " (unrestricted; check uid/capabilities)\n", 0
 s_diag_yu:     byte " (unavailable; check uid/capabilities)\n", 0
@@ -1575,6 +1637,567 @@ parse_sig_num:
     end
     ret
 
+// ---- Helper: parse_bp_options(cur=rdi, end=rsi, entry=rdx) -> rax (0 ok, -1 err) ----
+// Parses optional breakpoint/tracepoint/watch clauses: if <cond> | once | stop-after N |
+// fmt text|tsv|json | out <path> | do "<actions>".
+parse_bp_options:
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[64]), align 16
+        mov r12, rdi            // cur
+        mov r13, rsi            // end
+        mov r14, rdx            // entry
+    .lp:
+        cmp r12, r13
+        jae .ok
+        mov rdi, r12
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .ok
+        mov r15, rax            // tok ptr
+        mov qword [rsp + 0], rdx // tok len
+        mov rbx, rcx            // next cur
+        // if?
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_if]
+        call tok_is
+        test rax, rax
+        jnz .kw_if
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_once]
+        call tok_is
+        test rax, rax
+        jnz .kw_once
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_stop_after]
+        call tok_is
+        test rax, rax
+        jnz .kw_stop_after
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_fmt]
+        call tok_is
+        test rax, rax
+        jnz .kw_fmt
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_out]
+        call tok_is
+        test rax, rax
+        jnz .kw_out
+        mov rdi, r15
+        mov rsi, qword [rsp + 0]
+        lea rdx, [s_kw_do]
+        call tok_is
+        test rax, rax
+        jnz .kw_do
+        jmp .err
+
+    .kw_if:
+        // <reg> <op> <imm>
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov rbx, rcx
+        mov rdi, rax
+        mov rsi, rdx
+        call parse_gp_reg
+        test rdx, rdx
+        jz .err
+        mov qword [rsp + 8], rax // reg idx
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov rbx, rcx
+        xor r15d, r15d
+        cmp rdx, 1
+        je .if_op1
+        cmp rdx, 2
+        jne .err
+        movzx ecx, byte [rax]
+        movzx r8d, byte [rax + 1]
+        cmp r8b, '='
+        jne .err
+        cmp cl, '='
+        je .if_eq
+        cmp cl, '!'
+        je .if_ne
+        cmp cl, '<'
+        je .if_le
+        cmp cl, '>'
+        je .if_ge
+        jmp .err
+    .if_op1:
+        movzx ecx, byte [rax]
+        cmp cl, '<'
+        je .if_lt
+        cmp cl, '>'
+        je .if_gt
+        jmp .err
+    .if_eq:
+        mov r15d, kapi.COND_OP_EQ
+        jmp .if_imm
+    .if_ne:
+        mov r15d, kapi.COND_OP_NE
+        jmp .if_imm
+    .if_lt:
+        mov r15d, kapi.COND_OP_LT
+        jmp .if_imm
+    .if_le:
+        mov r15d, kapi.COND_OP_LE
+        jmp .if_imm
+    .if_gt:
+        mov r15d, kapi.COND_OP_GT
+        jmp .if_imm
+    .if_ge:
+        mov r15d, kapi.COND_OP_GE
+    .if_imm:
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov r12, rcx
+        mov rdi, rax
+        mov rsi, rdx
+        call clip.parse_u64
+        test rdx, rdx
+        jz .err
+        mov byte [r14 + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
+        mov rcx, qword [rsp + 8]
+        mov byte [r14 + kapi.BpEntry.cond_reg], cl
+        mov byte [r14 + kapi.BpEntry.cond_op], r15b
+        mov qword [r14 + kapi.BpEntry.cond_imm], rax
+        jmp .lp
+
+    .kw_once:
+        mov byte [r14 + kapi.BpEntry.one_shot], 1
+        mov r12, rbx
+        jmp .lp
+
+    .kw_stop_after:
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov r12, rcx
+        mov rdi, rax
+        mov rsi, rdx
+        call clip.parse_u64
+        test rdx, rdx
+        jz .err
+        mov dword [r14 + kapi.BpEntry.stop_after_n], eax
+        jmp .lp
+
+    .kw_fmt:
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov r12, rcx
+        mov qword [rsp + 16], rax
+        mov qword [rsp + 24], rdx
+        mov rdi, rax
+        mov rsi, rdx
+        lea rdx, [s_kw_text]
+        call tok_is
+        test rax, rax
+        jnz .fmt_text
+        mov rdi, qword [rsp + 16]
+        mov rsi, qword [rsp + 24]
+        lea rdx, [s_kw_tsv]
+        call tok_is
+        test rax, rax
+        jnz .fmt_tsv
+        mov rdi, qword [rsp + 16]
+        mov rsi, qword [rsp + 24]
+        lea rdx, [s_kw_json]
+        call tok_is
+        test rax, rax
+        jnz .fmt_json
+        jmp .err
+    .fmt_text:
+        mov byte [r14 + kapi.BpEntry.log_fmt], kapi.LOG_FMT_TEXT
+        jmp .lp
+    .fmt_tsv:
+        mov byte [r14 + kapi.BpEntry.log_fmt], kapi.LOG_FMT_TSV
+        jmp .lp
+    .fmt_json:
+        mov byte [r14 + kapi.BpEntry.log_fmt], kapi.LOG_FMT_JSON
+        jmp .lp
+
+    .kw_out:
+        mov rdi, rbx
+        mov rsi, r13
+        call clip.next_tok
+        test rdx, rdx
+        jz .err
+        mov r12, rcx
+        mov qword [rsp + 16], rax
+        mov qword [rsp + 24], rdx
+        cmp rdx, 255
+        jae .err
+        // copy path
+        lea rdi, [r14 + kapi.BpEntry.out_path]
+        mov rsi, qword [rsp + 16]
+        mov rdx, qword [rsp + 24]
+        xor ecx, ecx
+    .out_cp:
+        cmp rcx, rdx
+        jae .out_cp_done
+        mov al, byte [rsi + rcx]
+        mov byte [rdi + rcx], al
+        inc rcx
+        jmp .out_cp
+    .out_cp_done:
+        mov byte [rdi + rcx], 0
+        // prepare/truncate unless stdout sentinel
+        mov rdi, qword [rsp + 16]
+        mov rsi, qword [rsp + 24]
+        lea rdx, [s_kw_stdout]
+        call tok_is
+        test rax, rax
+        jnz .lp
+        mov rdi, qword [rsp + 16]
+        mov rsi, qword [rsp + 24]
+        lea rdx, [s_kw_dash]
+        call tok_is
+        test rax, rax
+        jnz .lp
+        lea rdi, [r14 + kapi.BpEntry.out_path]
+        call tact.prepare_file
+        jmp .lp
+
+    .kw_do:
+        mov rdi, rbx
+        mov rsi, r13
+        lea rdx, [r14 + kapi.BpEntry.action_buf]
+        mov ecx, 1024
+        call copy_action_text
+        cmp rax, -1
+        je .err
+        mov word [r14 + kapi.BpEntry.action_len], ax
+        mov r12, r13
+        jmp .lp
+
+    .ok:
+        xor eax, eax
+        jmp .out
+    .err:
+        mov rax, -1
+    .out:
+    end
+    ret
+
+// ---- Helper: copy_action_text(cur=rdi, end=rsi, out=rdx, cap=rcx) -> rax=len or -1 ----
+copy_action_text:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov r12, rdi            // cur
+        mov r13, rsi            // end
+        mov r14, rdx            // out
+        mov r15, rcx            // cap
+    .sk:
+        cmp r12, r13
+        jae .fail
+        movzx eax, byte [r12]
+        cmp al, ' '
+        je .sk_i
+        cmp al, 9
+        je .sk_i
+        cmp al, 10
+        je .sk_i
+        cmp al, 13
+        je .sk_i
+        jmp .have
+    .sk_i:
+        inc r12
+        jmp .sk
+    .have:
+        mov rbx, r12            // start
+        cmp byte [r12], '"'
+        jne .unquoted
+        // quoted: start after quote, scan to closing quote
+        inc r12
+        mov rbx, r12
+    .q_scan:
+        cmp r12, r13
+        jae .q_end
+        cmp byte [r12], '"'
+        je .q_found
+        inc r12
+        jmp .q_scan
+    .q_found:
+        mov rcx, r12
+        sub rcx, rbx
+        jmp .copy
+    .q_end:
+        mov rcx, r12
+        sub rcx, rbx
+        jmp .copy
+    .unquoted:
+        mov r12, r13
+    .trim_r:
+        cmp r12, rbx
+        jbe .u_done
+        movzx eax, byte [r12 - 1]
+        cmp al, ' '
+        je .tr_i
+        cmp al, 9
+        je .tr_i
+        cmp al, 10
+        je .tr_i
+        cmp al, 13
+        je .tr_i
+        jmp .u_done
+    .tr_i:
+        dec r12
+        jmp .trim_r
+    .u_done:
+        mov rcx, r12
+        sub rcx, rbx
+    .copy:
+        test r15, r15
+        jz .fail
+        mov rax, r15
+        dec rax                 // cap-1
+        cmp rcx, rax
+        jbe .len_ok
+        mov rcx, rax
+    .len_ok:
+        xor edx, edx
+    .cp:
+        cmp rdx, rcx
+        jae .cp_done
+        mov al, byte [rbx + rdx]
+        mov byte [r14 + rdx], al
+        inc rdx
+        jmp .cp
+    .cp_done:
+        mov byte [r14 + rdx], 0
+        mov rax, rcx
+        jmp .out
+    .fail:
+        mov rax, -1
+    .out:
+    end
+    ret
+
+// ---- Helper: _ci_find_substr(hay=rdi, haylen=rsi, needle=rdx) -> rax=1/0 ----
+_ci_find_substr:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov r12, rdi
+        mov r13, rsi
+        mov r14, rdx
+        // needle len
+        xor r15d, r15d
+    .nlen:
+        cmp byte [r14 + r15], 0
+        je .nlen_done
+        inc r15
+        jmp .nlen
+    .nlen_done:
+        test r15, r15
+        jz .no
+        xor ebx, ebx            // pos
+    .pos_lp:
+        lea rax, [rbx + r15]
+        cmp rax, r13
+        ja .no
+        lea r8, [r12 + rbx]
+        xor ecx, ecx
+    .cmp_lp:
+        cmp rcx, r15
+        jae .yes
+        movzx eax, byte [r8 + rcx]
+        cmp al, 'A'
+        jb .a_low
+        cmp al, 'Z'
+        ja .a_low
+        add al, 32
+    .a_low:
+        movzx edx, byte [r14 + rcx]
+        cmp al, dl
+        jne .next_pos
+        inc rcx
+        jmp .cmp_lp
+    .next_pos:
+        inc rbx
+        jmp .pos_lp
+    .yes:
+        mov eax, 1
+        jmp .out
+    .no:
+        xor eax, eax
+    .out:
+    end
+    ret
+
+// ---- Helper: _build_proc_pid_path(dst=rdi, pid=rsi, suffix=rdx) -> rax=1/0 ----
+_build_proc_pid_path:
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi            // dst
+        mov r12, rsi            // pid
+        mov r13, rdx            // suffix
+        // "/proc/"
+        lea r8, [s_proc_prefix]
+        xor ecx, ecx
+    .pre:
+        cmp ecx, 6
+        jae .pid
+        mov al, byte [r8 + rcx]
+        mov byte [rbx + rcx], al
+        inc rcx
+        jmp .pre
+    .pid:
+        lea rdi, [rbx + 6]
+        mov esi, 24
+        mov rdx, r12
+        call fmt.u64_dec
+        test rdx, rdx
+        jz .fail
+        lea r8, [rbx + 6 + rax]
+        xor ecx, ecx
+    .suf:
+        mov al, byte [r13 + rcx]
+        mov byte [r8 + rcx], al
+        test al, al
+        jz .ok
+        inc rcx
+        jmp .suf
+    .ok:
+        mov eax, 1
+        jmp .out
+    .fail:
+        xor eax, eax
+    .out:
+    end
+    ret
+
+// ---- Helper: _file_has_wine(path=rdi) -> rax=1/0 ----
+_file_has_wine:
+    frame save rbx, r12, r13, locals(buf: u8[4144]), align 16
+        mov r12, rdi
+        mov rdi, sys.AT_FDCWD
+        mov rsi, r12
+        mov edx, sys.O_RDONLY | sys.O_CLOEXEC
+        xor ecx, ecx
+        call linux.openat
+        test rax, rax
+        js .no
+        mov rbx, rax            // fd
+        xor r13d, r13d          // carry len
+    .lp:
+        mov rdi, rbx
+        lea rsi, [rsp + r13]
+        mov edx, 4096
+        call linux.read
+        test rax, rax
+        jle .close_no
+        add r13, rax
+        lea rdi, [rsp]
+        mov rsi, r13
+        lea rdx, [s_wine_sub]
+        call _ci_find_substr
+        test eax, eax
+        jnz .close_yes
+        lea rdi, [rsp]
+        mov rsi, r13
+        lea rdx, [s_ntdll_sub]
+        call _ci_find_substr
+        test eax, eax
+        jnz .close_yes
+        // keep last min(15, total) bytes as overlap
+        mov rcx, r13
+        cmp rcx, 15
+        jbe .ov_ok
+        mov ecx, 15
+    .ov_ok:
+        test rcx, rcx
+        jz .ov_zero
+        mov r8, r13
+        sub r8, rcx
+        lea r9, [rsp + r8]
+        xor edx, edx
+    .ov_cp:
+        cmp rdx, rcx
+        jae .ov_done
+        mov al, byte [r9 + rdx]
+        mov byte [rsp + rdx], al
+        inc rdx
+        jmp .ov_cp
+    .ov_done:
+        mov r13, rcx
+        jmp .lp
+    .ov_zero:
+        xor r13d, r13d
+        jmp .lp
+    .close_yes:
+        mov rdi, rbx
+        call linux.close
+        mov eax, 1
+        jmp .out
+    .close_no:
+        mov rdi, rbx
+        call linux.close
+    .no:
+        xor eax, eax
+    .out:
+    end
+    ret
+
+// ---- Helper: target_needs_hw_bp() -> rax=1 if Wine/compat32/PE target ----
+target_needs_hw_bp:
+    frame save rbx, r12, r13, locals(buf: u8[80]), align 16
+        cmp dword [st.g_ctx + kapi.TargetCtx.compat32], 0
+        jne .yes
+        call pe.dominant_kind
+        test eax, eax
+        jnz .yes
+        mov r12d, dword [st.g_ctx + kapi.TargetCtx.pid]
+        test r12d, r12d
+        jnz .pid_ok
+        mov r12d, dword [st.g_ctx + kapi.TargetCtx.tgid]
+    .pid_ok:
+        test r12d, r12d
+        jz .no
+        lea rdi, [rsp]
+        mov esi, r12d
+        lea rdx, [s_suffix_cmdline]
+        call _build_proc_pid_path
+        test eax, eax
+        jz .try_maps
+        lea rdi, [rsp]
+        call _file_has_wine
+        test eax, eax
+        jnz .yes
+    .try_maps:
+        lea rdi, [rsp]
+        mov esi, r12d
+        lea rdx, [s_suffix_maps]
+        call _build_proc_pid_path
+        test eax, eax
+        jz .no
+        lea rdi, [rsp]
+        call _file_has_wine
+        test eax, eax
+        jnz .yes
+    .no:
+        xor eax, eax
+        jmp .out
+    .yes:
+        mov eax, 1
+    .out:
+    end
+    ret
+
 // ---- Helper: print_stop_status() ----
 print_stop_status:
     mov eax, dword [st.g_ctx + kapi.TargetCtx.stop_reason]
@@ -1630,15 +2253,27 @@ print_stop_status:
     jmp .show_insn
 
 .hw_bp:
+    push rbx
+    mov ebx, dword [st.g_ctx + kapi.TargetCtx.stopped_hw_bp]
+    lea rdi, [st.g_ctx]
+    mov esi, ebx
+    call bpt.find_by_id
     lea rdi, [s_hit_hbp]
+    test rax, rax
+    jz .hw_go
+    cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_BREAK
+    jne .hw_go
+    lea rdi, [s_hit_bp]
+.hw_go:
     call io.write_cstr
-    mov edi, dword [st.g_ctx + kapi.TargetCtx.stopped_hw_bp]
+    mov edi, ebx
     call io.write_dec64
     lea rdi, [s_at]
     call io.write_cstr
     mov rdi, qword [st.g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
+    pop rbx
     jmp .show_insn
 
 .watch:
@@ -1729,14 +2364,16 @@ target_x86_bits:
 auto_select_abi:
     frame save rbx, align 16
         cmp dword [st.g_abi_explicit], 0
-        jne .done
+        jne .sync
         mov ebx, dword [st.g_ctx + kapi.TargetCtx.compat32]
         call pe.dominant_kind
         mov rdi, rbx
         mov rsi, rax
         call abi.default_for
         mov dword [st.g_abi_mode], eax
-    .done:
+    .sync:
+        mov eax, dword [st.g_abi_mode]
+        mov dword [st.g_ctx + kapi.TargetCtx.abi_mode], eax
     end
     ret
 

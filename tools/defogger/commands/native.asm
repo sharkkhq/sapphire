@@ -47,6 +47,12 @@ NCMD_THREAD   = 17
 NCMD_HANDLE   = 18
 NCMD_CAPS     = 19
 NCMD_LOCALS   = 20
+NCMD_HBREAK   = 21
+NCMD_TBREAK   = 22
+NCMD_THBREAK  = 23
+NCMD_TRACEPOINT = 24
+NCMD_ENABLE   = 25
+NCMD_DISABLE  = 26
 
 if_arch x86_64
     contract exec_native_cmd
@@ -167,10 +173,13 @@ s_attached:    byte "attached pid ", 0
 s_ib_sw:       byte " sw ", 0
 s_ib_orig:     byte " orig=0x", 0
 s_ib_hw:       byte " hw dr", 0
+s_ib_hw_dis:   byte " hw disabled", 0
 s_ib_watch:    byte " watch dr", 0
 s_ib_range:    byte " range_watch ", 0
 s_ib_len:      byte " len=", 0
 s_ib_hits:     byte " hits=", 0
+s_ib_hw_slots: byte "hw slots: ", 0
+s_ib_used4:    byte "/4 used\n", 0
 s_thr_cur:     byte "* ", 0
 s_thr_sp:      byte "  ", 0
 s_thr_tid:     byte " tid=", 0
@@ -184,6 +193,19 @@ s_err_thr:     byte "error: thread not found\n", 0
 s_err_w_len:   byte "error: invalid watchpoint length (use 1/2/4/8 or power-of-2 range)\n", 0
 s_err_w_align: byte "error: watchpoint address must be naturally aligned to length\n", 0
 s_err_w_slots: byte "error: no free hardware debug register slots (DR0-DR3 all in use)\n", 0
+s_err_hw_slots_full: byte "error: all 4 hardware breakpoint/watchpoint slots (DR0..DR3) are in use — delete or disable one first\nerror: no free hardware debug register slots\n", 0
+s_tp_set:      byte "tracepoint ", 0
+s_tbreak_set:  byte "tbreak ", 0
+s_thbreak_set: byte "thbreak ", 0
+s_bp_actions_set: byte "actions set on breakpoint ", 0
+s_en_ok:       byte "enabled ", 0
+s_dis_ok:      byte "disabled ", 0
+s_en_err_slots: byte "error: all 4 hardware breakpoint/watchpoint slots (DR0..DR3) are in use — delete or disable one first\n", 0
+s_en_err_io:   byte "error: failed to toggle breakpoint\n", 0
+s_ib_disabled: byte " disabled", 0
+s_ib_oneshot:  byte " one-shot", 0
+s_ib_tp:       byte " tracepoint", 0
+s_ib_actions:  byte " actions", 0
 s_err_w_bpext: byte "error: range watchpoints (len > 8) require AMD bpext capability\n", 0
 s_err_w_sys:   byte "error: failed to install watchpoint (ptrace/perf error)\n", 0
 s_pc:          byte "pc: ", 0
@@ -283,6 +305,12 @@ exec_native_cmd:
             when NCMD_HANDLE goto .cmd_handle
             when NCMD_CAPS goto .cmd_caps
             when NCMD_LOCALS goto .cmd_locals
+            when NCMD_HBREAK goto .cmd_hbreak
+            when NCMD_TBREAK goto .cmd_tbreak
+            when NCMD_THBREAK goto .cmd_thbreak
+            when NCMD_TRACEPOINT goto .cmd_tracepoint
+            when NCMD_ENABLE goto .cmd_enable
+            when NCMD_DISABLE goto .cmd_disable
             else
                 jmp .done
             end
@@ -505,6 +533,20 @@ exec_native_cmd:
     jmp .done
 
 .cmd_break:
+    mov dword [rsp + 480], 0
+    jmp .bp_common
+.cmd_hbreak:
+    mov dword [rsp + 480], 1
+    jmp .bp_common
+.cmd_tbreak:
+    mov dword [rsp + 480], 2
+    jmp .bp_common
+.cmd_thbreak:
+    mov dword [rsp + 480], 3
+    jmp .bp_common
+.cmd_tracepoint:
+    mov dword [rsp + 480], 4
+.bp_common:
     cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
     jne .err_notgt
     mov rdi, rbx
@@ -518,43 +560,145 @@ exec_native_cmd:
     call cmn.resolve_addr
     test rdx, rdx
     jz .err_sym
-    mov qword [rsp + 0], rax
+    mov qword [rsp + 488], rax  // addr
+    mov dword [rsp + 504], 0    // auto-notice flag
+    mov eax, dword [rsp + 480]
+    cmp eax, 1
+    je .bp_force_hw
+    cmp eax, 3
+    je .bp_force_hw
+    mov ecx, dword [st.g_bp_mode]
+    cmp ecx, kapi.BP_MODE_HW
+    je .bp_auto_hw
+    cmp ecx, kapi.BP_MODE_SW
+    je .bp_use_sw
+    call cmn.target_needs_hw_bp
+    test eax, eax
+    jz .bp_use_sw
+    mov dword [rsp + 504], 1
+    jmp .bp_auto_hw
+.bp_force_hw:
+    mov dword [rsp + 484], 1
+    jmp .bp_create_hw
+.bp_auto_hw:
+    mov dword [rsp + 484], 1
+    jmp .bp_create_hw
+.bp_use_sw:
+    mov dword [rsp + 484], 0
     lea rdi, [st.g_ctx]
-    mov rsi, rax
+    mov rsi, qword [rsp + 488]
     call bpt.add_sw
     test rdx, rdx
     jz .err_bp
-    mov qword [rsp + 8], rax    // bp_id
-    // Check optional "if <reg> <op> <imm>" condition
+    mov qword [rsp + 496], rax
+    jmp .bp_created
+.bp_create_hw:
     lea rdi, [st.g_ctx]
-    mov rsi, rax
+    mov rsi, qword [rsp + 488]
+    call bpt.add_hw
+    cmp rdx, 1
+    jne .bp_hw_err
+    mov qword [rsp + 496], rax
+    jmp .bp_created
+.bp_hw_err:
+    cmp rdx, 2
+    je .bp_err_hw_slots
+    jmp .err_hbp
+.bp_created:
+    lea rdi, [st.g_ctx]
+    mov rsi, qword [rsp + 496]
     call bpt.find_by_id
     test rax, rax
-    jz .br_pr
+    jz .bp_cleanup_usage
+    mov r14, rax                // BpEntry*
+    mov eax, dword [rsp + 480]
+    mov edx, kapi.OWNER_BREAK
+    cmp eax, 1
+    je .bp_own_hb
+    cmp eax, 3
+    je .bp_own_hb
+    cmp eax, 4
+    je .bp_own_tp
+    jmp .bp_own_set
+.bp_own_hb:
+    mov edx, kapi.OWNER_HBREAK
+    jmp .bp_own_set
+.bp_own_tp:
+    mov edx, kapi.OWNER_TRACEPOINT
+    mov byte [r14 + kapi.BpEntry.is_tracepoint], 1
+.bp_own_set:
+    mov byte [r14 + kapi.BpEntry.owner_type], dl
+    cmp eax, 2
+    je .bp_oneshot
+    cmp eax, 3
+    jne .bp_opts
+.bp_oneshot:
+    mov byte [r14 + kapi.BpEntry.one_shot], 1
+.bp_opts:
     mov rdi, rbx
     mov rsi, r13
-    mov rdx, rax
-    call cmn.parse_cond_clause
+    mov rdx, r14
+    call cmn.parse_bp_options
     test rax, rax
-    jns .br_pr
-    // Bad condition syntax -> delete newly added BP and report usage error
+    jz .bp_print_setup
     lea rdi, [st.g_ctx]
-    mov rsi, qword [rsp + 8]
+    mov rsi, qword [rsp + 496]
     call bpt.delete_bp
     jmp .err_usage
-.br_pr:
-    lea rdi, [cmn.s_bp_set]
+.bp_print_setup:
+    cmp dword [rsp + 504], 0
+    je .bp_no_notice
+    lea rdi, [cmn.s_auto_hw_notice]
     call io.write_cstr
-    mov rdi, qword [rsp + 8]
+.bp_no_notice:
+    mov eax, dword [rsp + 480]
+    cmp eax, 1
+    je .bp_p_hb
+    cmp eax, 2
+    je .bp_p_tb
+    cmp eax, 3
+    je .bp_p_thb
+    cmp eax, 4
+    je .bp_p_tp
+    lea rdi, [cmn.s_bp_set]
+    jmp .bp_p_id
+.bp_p_hb:
+    lea rdi, [cmn.s_hbp_set]
+    jmp .bp_p_id
+.bp_p_tb:
+    lea rdi, [s_tbreak_set]
+    jmp .bp_p_id
+.bp_p_thb:
+    lea rdi, [s_thbreak_set]
+    jmp .bp_p_id
+.bp_p_tp:
+    lea rdi, [s_tp_set]
+.bp_p_id:
+    call io.write_cstr
+    mov rdi, qword [rsp + 496]
     call io.write_dec64
     lea rdi, [cmn.s_at]
     call io.write_cstr
-    mov rdi, qword [rsp + 0]
+    mov rdi, qword [rsp + 488]
     call cmn.print_addr_sym_prov
     call io.write_nl
     jmp .done
+.bp_cleanup_usage:
+    lea rdi, [st.g_ctx]
+    mov rsi, qword [rsp + 496]
+    call bpt.delete_bp
+    jmp .err_usage
+.bp_err_hw_slots:
+    lea rdi, [s_err_hw_slots_full]
+    call io.write_cstr
+    jmp .done
 
-.cmd_hbreak:
+.cmd_enable:
+    mov r12d, 1
+    jmp .cmd_en_dis
+.cmd_disable:
+    xor r12d, r12d
+.cmd_en_dis:
     cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
     jne .err_notgt
     mov rdi, rbx
@@ -562,44 +706,40 @@ exec_native_cmd:
     call clip.next_tok
     test rdx, rdx
     jz .err_usage
-    mov rbx, rcx
     mov rdi, rax
     mov rsi, rdx
-    call cmn.resolve_addr
+    call clip.parse_u64
     test rdx, rdx
-    jz .err_sym
+    jz .err_usage
     mov qword [rsp + 0], rax
     lea rdi, [st.g_ctx]
     mov rsi, rax
-    call bpt.add_hw
-    test rdx, rdx
-    jz .err_hbp
-    mov qword [rsp + 8], rax    // bp_id
-    lea rdi, [st.g_ctx]
-    mov rsi, rax
-    call bpt.find_by_id
-    test rax, rax
-    jz .hbr_pr
-    mov rdi, rbx
-    mov rsi, r13
-    mov rdx, rax
-    call cmn.parse_cond_clause
-    test rax, rax
-    jns .hbr_pr
-    lea rdi, [st.g_ctx]
-    mov rsi, qword [rsp + 8]
-    call bpt.delete_bp
-    jmp .err_usage
-.hbr_pr:
-    lea rdi, [cmn.s_hbp_set]
-    call io.write_cstr
-    mov rdi, qword [rsp + 8]
-    call io.write_dec64
-    lea rdi, [cmn.s_at]
+    mov edx, r12d
+    call bpt.set_bp_enabled
+    cmp rax, 0
+    jl .en_err
+    jz .err_del
+    test r12d, r12d
+    jz .en_dis_msg
+    lea rdi, [s_en_ok]
+    jmp .en_pr
+.en_dis_msg:
+    lea rdi, [s_dis_ok]
+.en_pr:
     call io.write_cstr
     mov rdi, qword [rsp + 0]
-    call cmn.print_addr_sym_prov
+    call io.write_dec64
     call io.write_nl
+    jmp .done
+.en_err:
+    cmp rax, -2
+    je .en_err_slots
+    lea rdi, [s_en_err_io]
+    call io.write_cstr
+    jmp .done
+.en_err_slots:
+    lea rdi, [s_en_err_slots]
+    call io.write_cstr
     jmp .done
 
 .cmd_delete:
@@ -796,6 +936,15 @@ exec_native_cmd:
     jmp .done
 
 .cmd_info_break:
+    lea rdi, [st.g_ctx]
+    call bpt.count_hw_used
+    mov qword [rsp + 0], rax
+    lea rdi, [s_ib_hw_slots]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    call io.write_dec64
+    lea rdi, [s_ib_used4]
+    call io.write_cstr
     xor ebx, ebx                // idx
     xor r14d, r14d              // count printed
 .ib_lp:
@@ -856,10 +1005,17 @@ exec_native_cmd:
     call io.write_hex8
     jmp .ib_hits
 .ib_hw:
+    cmp byte [r15 + kapi.BpEntry.enabled], 0
+    jne .ib_hw_on
+    lea rdi, [s_ib_hw_dis]
+    call io.write_cstr
+    jmp .ib_hw_addr
+.ib_hw_on:
     lea rdi, [s_ib_hw]
     call io.write_cstr
     movzx edi, byte [r15 + kapi.BpEntry.hw_slot]
     call io.write_dec64
+.ib_hw_addr:
     lea rdi, [cmn.s_sp]
     call io.write_cstr
     mov rdi, qword [r15 + kapi.BpEntry.addr]
@@ -869,6 +1025,26 @@ exec_native_cmd:
     call io.write_cstr
     mov edi, dword [r15 + kapi.BpEntry.hits]
     call io.write_dec64
+    cmp byte [r15 + kapi.BpEntry.enabled], 0
+    jne .ib_f_oneshot
+    lea rdi, [s_ib_disabled]
+    call io.write_cstr
+.ib_f_oneshot:
+    cmp byte [r15 + kapi.BpEntry.one_shot], 0
+    je .ib_f_tp
+    lea rdi, [s_ib_oneshot]
+    call io.write_cstr
+.ib_f_tp:
+    cmp byte [r15 + kapi.BpEntry.is_tracepoint], 0
+    je .ib_f_act
+    lea rdi, [s_ib_tp]
+    call io.write_cstr
+.ib_f_act:
+    cmp word [r15 + kapi.BpEntry.action_len], 0
+    je .ib_f_nl
+    lea rdi, [s_ib_actions]
+    call io.write_cstr
+.ib_f_nl:
     call io.write_nl
 .ib_next:
     inc ebx
@@ -2047,17 +2223,22 @@ exec_native_cmd:
     jz .err_sym
     mov qword [rsp + 8], rax    // addr
     mov qword [rsp + 16], 8     // default len = 8
+    // Optional numeric len token; otherwise leave token for clause parser.
     mov rdi, rbx
     mov rsi, r13
     call clip.next_tok
     test rdx, rdx
     jz .wc_add
+    mov qword [rsp + 24], rax
+    mov qword [rsp + 32], rdx
+    mov qword [rsp + 40], rcx
     mov rdi, rax
     mov rsi, rdx
     call clip.parse_u64
     test rdx, rdx
-    jz .err_usage
+    jz .wc_add
     mov qword [rsp + 16], rax
+    mov rbx, qword [rsp + 40]
 .wc_add:
     lea rdi, [st.g_ctx]
     mov rsi, qword [rsp + 0]    // kind
@@ -2066,10 +2247,26 @@ exec_native_cmd:
     call bpt.add_watch
     test rdx, rdx
     jnz .wc_err
-    push rax
+    mov qword [rsp + 24], rax   // bp_id
+    lea rdi, [st.g_ctx]
+    mov rsi, rax
+    call bpt.find_by_id
+    test rax, rax
+    jz .wc_print
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, rax
+    call cmn.parse_bp_options
+    test rax, rax
+    jz .wc_print
+    lea rdi, [st.g_ctx]
+    mov rsi, qword [rsp + 24]
+    call bpt.delete_bp
+    jmp .err_usage
+.wc_print:
     lea rdi, [cmn.s_watch_set]
     call io.write_cstr
-    pop rdi
+    mov rdi, qword [rsp + 24]
     call io.write_dec64
     lea rdi, [cmn.s_at]
     call io.write_cstr
@@ -2104,7 +2301,7 @@ exec_native_cmd:
     call io.write_cstr
     jmp .done
 .wc_e3:
-    lea rdi, [s_err_w_slots]
+    lea rdi, [s_err_hw_slots_full]
     call io.write_cstr
     jmp .done
 .wc_e4:
@@ -2205,6 +2402,10 @@ exec_native_cmd:
     jz .err_usage
     lea rax, [st.g_sig_policy]
     mov byte [rax + r14], 1
+    mov eax, 1
+    mov ecx, r14d
+    shl rax, cl
+    or qword [st.g_sig_explicit], rax
     lea rdi, [s_hdl_sig]
     call io.write_cstr
     mov rdi, r14
@@ -2215,6 +2416,10 @@ exec_native_cmd:
 .hdl_pass:
     lea rax, [st.g_sig_policy]
     mov byte [rax + r14], 0
+    mov eax, 1
+    mov ecx, r14d
+    shl rax, cl
+    or qword [st.g_sig_explicit], rax
     lea rdi, [s_hdl_sig]
     call io.write_cstr
     mov rdi, r14

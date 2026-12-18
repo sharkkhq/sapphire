@@ -39,6 +39,7 @@ import "defogger/core/cli_parse.asm" as clip
 import "defogger/core/cmd_table.asm" as cmdt
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/linux/xstate.asm" as xst
 import "defogger/target/linux/ptrace.asm" as ptc
 import "defogger/target/rsp/types.asm" as rt
@@ -1175,6 +1176,7 @@ emit clip.text
 emit cmdt.text
 emit tmem.text
 emit bpt.text
+emit tact.text
 emit xst.text
 emit ptc.text
 emit rproto.text
@@ -1361,6 +1363,7 @@ emit rdnafmt.rodata
 emit abi.rodata
 emit pe.rodata
 emit cmn.rodata
+emit tact.rodata
 emit nat.rodata
 emit cmd_bp.rodata
 emit cmd_mem.rodata
@@ -1546,6 +1549,30 @@ s_ch_abi:      byte "Inspect or select active calling-convention ABI profile", 0
 s_cn_args:     byte "args", 0
 s_ca_args:     byte "[N]", 0
 s_ch_args:     byte "Decode function arguments according to active ABI profile", 0
+s_cn_bp:       byte "bp", 0
+s_ca_bp:       byte "mode [auto|hw|sw] | status | actions <id> <actions> | log <file|stdout> [text|tsv|json]", 0
+s_ch_bp:       byte "Inspect/configure breakpoint mode, slots, actions, trace log", 0
+s_cn_tbreak:   byte "tbreak", 0
+s_cal_tbreak:  byte "tb", 0
+s_ca_tbreak:   byte "<addr|sym> [if <cond>] [once] [stop-after N] do <actions>", 0
+s_ch_tbreak:   byte "Set one-shot temporary breakpoint", 0
+s_cn_thbreak:  byte "thbreak", 0
+s_cal_thbreak: byte "thb", 0
+s_ca_thbreak:  byte "<addr|sym> [if <cond>] [once] [stop-after N] do <actions>", 0
+s_ch_thbreak:  byte "Set one-shot temporary hardware breakpoint", 0
+s_cn_tracepoint: byte "tracepoint", 0
+s_cal_tracepoint: byte "tp", 0
+s_ca_tracepoint: byte "<addr|sym> [if <cond>] [stop-after N] [fmt text|tsv|json] [out <file>] do <actions>", 0
+s_ch_tracepoint: byte "Set low-overhead non-stopping tracepoint with action list", 0
+s_cn_enable:   byte "enable", 0
+s_ca_enable:   byte "<id>", 0
+s_ch_enable:   byte "Enable a breakpoint or watchpoint", 0
+s_cn_disable:  byte "disable", 0
+s_ca_disable:  byte "<id>", 0
+s_ch_disable:  byte "Disable a breakpoint or watchpoint", 0
+s_cn_preset:   byte "preset", 0
+s_ca_preset:   byte "[linux|wine]", 0
+s_ch_preset:   byte "Inspect or switch exception/breakpoint preset policy", 0
 align 8
 g_replay_handlers:
     qword cmd_rep.cmd_record
@@ -1560,7 +1587,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
     qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 44
+CORE_CMD_COUNT = 51
 
 align 8
 g_core_cmds:
@@ -1696,6 +1723,27 @@ g_core_cmds:
     // 43. args
     qword s_cn_args, 0, s_ca_args, s_ch_args, cmd_abi.cmd_args, ct.TCAP_STOPPED | ct.TCAP_READ_REGS | ct.TCAP_READ_MEM
     dword 0, 0
+    // 45. bp
+    qword s_cn_bp, 0, s_ca_bp, s_ch_bp, cmd_bp.cmd_bp, ct.TCAP_NONE
+    dword 0, 0
+    // 46. tbreak
+    qword s_cn_tbreak, s_cal_tbreak, s_ca_tbreak, s_ch_tbreak, cmd_bp.cmd_tbreak, ct.TCAP_STOPPED | ct.TCAP_SW_BP | ct.TCAP_HW_BP
+    dword 0, 0
+    // 47. thbreak
+    qword s_cn_thbreak, s_cal_thbreak, s_ca_thbreak, s_ch_thbreak, cmd_bp.cmd_thbreak, ct.TCAP_STOPPED | ct.TCAP_HW_BP
+    dword 0, 0
+    // 48. tracepoint
+    qword s_cn_tracepoint, s_cal_tracepoint, s_ca_tracepoint, s_ch_tracepoint, cmd_bp.cmd_tracepoint, ct.TCAP_STOPPED | ct.TCAP_SW_BP | ct.TCAP_HW_BP
+    dword 0, 0
+    // 49. enable
+    qword s_cn_enable, 0, s_ca_enable, s_ch_enable, cmd_bp.cmd_enable, ct.TCAP_STOPPED
+    dword 0, 0
+    // 50. disable
+    qword s_cn_disable, 0, s_ca_disable, s_ch_disable, cmd_bp.cmd_disable, ct.TCAP_STOPPED
+    dword 0, 0
+    // 51. preset
+    qword s_cn_preset, 0, s_ca_preset, s_ch_preset, cmd_bp.cmd_preset, ct.TCAP_NONE
+    dword 0, 0
 
 align 4096
 text_end:
@@ -1709,6 +1757,7 @@ rw_start:
 file_end:
     emit crc.bss
     emit pe.bss
+    emit tact.bss
     emit st.bss
     emit mcp.bss
 bss_end:
