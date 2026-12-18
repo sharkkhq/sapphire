@@ -364,11 +364,13 @@ enum CapFlags
 	GFX = 512
 	BCN = 1024
 	ASTC = 2048
+	HOST_WC = 4096
 end
 
-CAP_GFX  = 512
-CAP_BCN  = 1024
-CAP_ASTC = 2048
+CAP_GFX     = 512
+CAP_BCN     = 1024
+CAP_ASTC    = 2048
+CAP_HOST_WC = 4096
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

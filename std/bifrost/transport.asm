@@ -12,6 +12,9 @@ import "core.asm" as core
 if_abi linux
 	import "../abi/linux.asm" as lsys
 	import "../abi/drm.asm" as drm
+	if_abi aapcs64
+		import "../abi/dxg.asm" as dxg
+	end
 elseif_abi win64_a64
 	import "../abi/dxg.asm" as dxg
 	import "../gpu/dxg/win32.asm" as dxgw
@@ -33,15 +36,15 @@ contract adapters
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1280
+	stack_max 1344
 	stack_net 0
 end
 
 contract _probe_platform
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
-	stack_max 1152
+	clobbers  abi.volatile, abi.lr, abi.syscall_clobbers, flags
+	stack_max 1248
 	stack_net 0
 end
 
@@ -368,7 +371,7 @@ elseif_abi win64_a64
 							elseif kind == bt.BackendKind.ADRENO then
 								t0 = 0x5143
 								mem32[out + bt.Adapter.vendor_id] = t0:32
-								movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+								movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 								mem32[out + bt.Adapter.flags] = t1:32
 							end
 
@@ -386,35 +389,192 @@ elseif_abi win64_a64
 						ret
 					end
 
-				_probe_platform:
-					do
-						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-						let out @ abi.s0, cap @ abi.s1, pwr @ abi.s2, cnt @ abi.s3, idx @ abi.s4
-						let r0 @ abi.ret0
-						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-							out := a0
-							cap:32 = a1:32
-							pwr:32 = a2:32
-							cnt = 0
-							idx = 0
-							while idx:32 <u 8 do
-								if cnt:32 <u cap:32 then
-									a0:32 = idx:32
-									a1:32 = pwr:32
-									a2 = cnt
-									a2 <<= 6
-									a2 += out
-									invoke _probe_drm_node
-									if r0 ~= 0 then
-										cnt:32 += 1
+				if_abi aapcs64
+					_probe_platform:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let out @ abi.s0, cap @ abi.s1, pwr @ abi.s2, cnt @ abi.s3, idx @ abi.s4
+							let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adps: dxg.D3dkmtAdapterInfo[8], enum_req: dxg.D3dkmtEnumAdapters3, qai: dxg.D3dkmtQueryAdapterInfo, close_req: dxg.D3dkmtCloseAdapter, atype: u32, found: u32, handle: u32, fd: u32, n_enum: u32), align 16
+								out := a0
+								cap:32 = a1:32
+								pwr:32 = a2:32
+								cnt = 0
+								idx = 0
+								while idx:32 <u 8 do
+									if cnt:32 <u cap:32 then
+										a0:32 = idx:32
+										a1:32 = pwr:32
+										a2 = cnt
+										a2 <<= 6
+										a2 += out
+										invoke _probe_drm_node
+										if r0 ~= 0 then
+											cnt:32 += 1
+										end
 									end
+									idx:32 += 1
 								end
-								idx:32 += 1
+								// Probe /dev/dxg (WSL2) via direct ioctls (0 external text dependencies)
+								if cnt:32 <u cap:32 then
+									movi @a0, lsys.AT_FDCWD
+									addr.near @a1, _s_dxg_path
+									a2 = lsys.O_RDWR
+									a3 = 0
+									sys_trap lsys.SYS_OPENAT
+									if r0 <s 0 then
+										goto .done_cnt
+									end
+									mem32[stack + frame.fd] = r0:32
+									t0 = 0
+									mem64[stack + frame.enum_req + dxg.D3dkmtEnumAdapters3.filter] = t0
+									t0 = 8
+									mem32[stack + frame.enum_req + dxg.D3dkmtEnumAdapters3.adapter_count] = t0:32
+									t0 = 0
+									mem32[stack + frame.enum_req + dxg.D3dkmtEnumAdapters3.reserved] = t0:32
+									addr_stack @t0, frame.adps
+									mem64[stack + frame.enum_req + dxg.D3dkmtEnumAdapters3.adapters] = t0
+									a0:32 = mem32[stack + frame.fd]
+									movi @a1, dxg.LX_DXENUMADAPTERS3
+									addr_stack @a2, frame.enum_req
+									sys_trap lsys.SYS_IOCTL
+									if r0 <s 0 then
+										goto .close_cnt
+									end
+									t0:32 = mem32[stack + frame.enum_req + dxg.D3dkmtEnumAdapters3.adapter_count]
+									if t0:32 == 0 then
+										goto .close_cnt
+									end
+									if t0:32 >u 8 then
+										t0 = 8
+									end
+									mem32[stack + frame.n_enum] = t0:32
+									t0 = 0
+									mem32[stack + frame.found] = t0:32
+									idx = 0
+									.dxg_lp:
+									t0:32 = mem32[stack + frame.n_enum]
+									if idx:32 >=u t0:32 then
+										goto .dxg_done
+									end
+									movi @t0, dxg.D3dkmtAdapterInfo.SIZE
+									t0 *= idx
+									addr_stack @t1, frame.adps
+									t1 += t0
+									t0:32 = mem32[t1 + dxg.D3dkmtAdapterInfo.adapter_handle]
+									if t0:32 ~= 0 then
+										mem32[stack + frame.handle] = t0:32
+										t1:32 = mem32[stack + frame.found]
+										if t1:32 == 0 then
+											t1 = 0
+											mem32[stack + frame.atype] = t1:32
+											mem32[stack + frame.qai + dxg.D3dkmtQueryAdapterInfo.adapter] = t0:32
+											t1 = dxg.KMTQAITYPE_ADAPTERTYPE
+											mem32[stack + frame.qai + dxg.D3dkmtQueryAdapterInfo.type] = t1:32
+											addr_stack @t1, frame.atype
+											mem64[stack + frame.qai + dxg.D3dkmtQueryAdapterInfo.private_data] = t1
+											t1 = 4
+											mem32[stack + frame.qai + dxg.D3dkmtQueryAdapterInfo.private_data_size] = t1:32
+											t1 = 0
+											mem32[stack + frame.qai + dxg.D3dkmtQueryAdapterInfo._pad0] = t1:32
+											a0:32 = mem32[stack + frame.fd]
+											movi @a1, dxg.LX_DXQUERYADAPTERINFO
+											addr_stack @a2, frame.qai
+											sys_trap lsys.SYS_IOCTL
+											if r0 >=s 0 then
+												t0:32 = mem32[stack + frame.atype]
+												t0:32 &= dxg.ADAPTERTYPE_RENDER_SUPPORTED
+												if t0:32 ~= 0 then
+													t0:32 = mem32[stack + frame.atype]
+													movi @t1:32, dxg.ADAPTERTYPE_COMPUTE_ONLY | dxg.ADAPTERTYPE_SOFTWARE_DEVICE
+													t0:32 &= t1:32
+													if t0:32 == 0 then
+														t0 = 1
+														mem32[stack + frame.found] = t0:32
+													end
+												end
+											end
+										end
+										t0:32 = mem32[stack + frame.handle]
+										mem32[stack + frame.close_req + dxg.D3dkmtCloseAdapter.adapter_handle] = t0:32
+										a0:32 = mem32[stack + frame.fd]
+										movi @a1, dxg.LX_DXCLOSEADAPTER
+										addr_stack @a2, frame.close_req
+										sys_trap lsys.SYS_IOCTL
+									end
+									idx:32 += 1
+									goto .dxg_lp
+									.dxg_done:
+									t0:32 = mem32[stack + frame.found]
+									if t0:32 == 0 then
+										goto .close_cnt
+									end
+									a0:32 = mem32[stack + frame.fd]
+									sys_trap lsys.SYS_CLOSE
+									t0 = cnt
+									t0 <<= 6
+									a0 = out
+									a0 += t0
+									a1 = bt.Adapter.SIZE
+									invoke core._zero
+									t0 = cnt
+									t0 <<= 6
+									t0 += out
+									t1 = bt.BackendKind.ADRENO
+									mem32[t0 + bt.Adapter.kind] = t1:32
+									t1 = 0x5143
+									mem32[t0 + bt.Adapter.vendor_id] = t1:32
+									movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
+									mem32[t0 + bt.Adapter.flags] = t1:32
+									t1 = 1000
+									mem32[t0 + bt.Adapter.score] = t1:32
+									a0 = t0
+									a0 += bt.Adapter.name
+									addr.near @a1, _s_adreno_dxg_name
+									a2 = 12
+									invoke core._copy
+									cnt:32 += 1
+									goto .done_cnt
+									.close_cnt:
+									a0:32 = mem32[stack + frame.fd]
+									sys_trap lsys.SYS_CLOSE
+								end
+								.done_cnt:
+								r0 := cnt
 							end
-							r0 := cnt
+							ret
 						end
-						ret
-					end
+				else
+					_probe_platform:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+							let out @ abi.s0, cap @ abi.s1, pwr @ abi.s2, cnt @ abi.s3, idx @ abi.s4
+							let r0 @ abi.ret0
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+								out := a0
+								cap:32 = a1:32
+								pwr:32 = a2:32
+								cnt = 0
+								idx = 0
+								while idx:32 <u 8 do
+									if cnt:32 <u cap:32 then
+										a0:32 = idx:32
+										a1:32 = pwr:32
+										a2 = cnt
+										a2 <<= 6
+										a2 += out
+										invoke _probe_drm_node
+										if r0 ~= 0 then
+											cnt:32 += 1
+										end
+									end
+									idx:32 += 1
+								end
+								r0 := cnt
+							end
+							ret
+						end
+				end
 
 			elseif_abi darwin
 
@@ -525,7 +685,7 @@ elseif_abi win64_a64
 							mem32[out + bt.Adapter.kind] = t0:32
 							t0 = 0x5143
 							mem32[out + bt.Adapter.vendor_id] = t0:32
-							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 							mem32[out + bt.Adapter.flags] = t0:32
 							t0 = 1000
 							mem32[out + bt.Adapter.score] = t0:32
@@ -671,5 +831,7 @@ elseif_abi win64_a64
 			_s_sim_name:    byte "bifrost-sim", 0
 			_s_metal_name:  byte "apple-metal", 0
 			_s_adreno_name: byte "adreno-wddm", 0
+			_s_adreno_dxg_name: byte "adreno-dxg", 0, 0
+			_s_dxg_path:    byte "/dev/dxg", 0
 
 			end
