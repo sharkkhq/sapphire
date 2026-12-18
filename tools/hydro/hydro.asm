@@ -19,6 +19,7 @@ include once "parser.asm"
 include once "sema.asm"
 include once "interop.asm"
 include once "shader.asm" as sh
+include once "fmt.asm"
 include once "emit.asm" as codegen
 include once "main.asm"
 emit blake3.text

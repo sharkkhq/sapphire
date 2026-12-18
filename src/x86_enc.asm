@@ -94,22 +94,23 @@ ES_I2BYTES  = 112
 ES_I2VAL    = 120
 ES_SIZE     = 128
 
-// X86Cand layout (24 bytes):
+// X86Cand layout (32 bytes):
 //   [0]=valid(u8), [1]=len(u8), [2]=has_reloc(u8), [3]=reloc_off(u8),
-//   [4]=reloc_type(u8), [5]=reloc_pcrel_adj(i8), [6..7]=reloc_sym(u16), [8..23]=bytes[16]
+//   [4]=reloc_type(u8), [5]=reloc_pcrel_adj(i8), [6..7]=pad,
+//   [8..15]=reloc_sym(u64), [16..31]=bytes[16]
 XC_VALID = 0
 XC_LEN   = 1
 XC_RL_H  = 2
 XC_RL_O  = 3
 XC_RL_T  = 4
 XC_RL_A  = 5
-XC_RL_S  = 6
-XC_BYTES = 8
-XC_SIZE  = 24
+XC_RL_S  = 8
+XC_BYTES = 16
+XC_SIZE  = 32
 
 // Scratch relocation & pass-cache slots inside ST_TMP_BUF (+3072..3127):
 //   +3072 = base_addend (i64)
-//   +3080 = em_rel  (bit0=has, bit1=pcrel, bits8..15=rtype, bits16..31=sym_idx)
+//   +3080 = em_rel  (bit0=has, bit1=pcrel, bits8..15=rtype, bits16..63=sym_idx)
 //   +3088 = es_drel (same)
 //   +3096 = es_irel (same)
 //   +3104 = fixed-insn cached bytes (16 B, written when encode_stmt returns a2 bit 2)
@@ -121,22 +122,22 @@ XR_IREL_OFF  = 3096
 XR_CACHE_OFF = 3104
 XR_DYN_OFF   = 3120
 
-// XEncCtx layout (336 bytes): shared stack context for encode_stmt category helpers
-XEC_BEST      = 0               // X86Cand (24 B)
-XEC_CAND      = 24              // X86Cand (24 B)
-XEC_ES        = 48              // EmitSpec (128 B)
-XEC_MEM       = 176             // EncMem (80 B)
-XEC_STMT      = 256             // Stmt*
-XEC_ADDR      = 264             // insn_addr
-XEC_RWIDE     = 272             // relaxed_wide
-XEC_LOCK_OK   = 280             // lock_ok
-XEC_INSN      = 288             // X86Insn*
-XEC_MNEM      = 296             // mnem cstr*
-XEC_MBITS     = 304             // mode_bits
-XEC_NOPS      = 312             // nops
-XEC_EMIT_MODE = 320             // emit_mode (0|1)
-XEC_RELAX     = 328             // 1 if potentially relaxable short branch (jmp/jcc AUTO)
-XEC_SIZE      = 336
+// XEncCtx layout (352 bytes): shared stack context for encode_stmt category helpers
+XEC_BEST      = 0               // X86Cand (32 B)
+XEC_CAND      = 32              // X86Cand (32 B)
+XEC_ES        = 64              // EmitSpec (128 B)
+XEC_MEM       = 192             // EncMem (80 B)
+XEC_STMT      = 272             // Stmt*
+XEC_ADDR      = 280             // insn_addr
+XEC_RWIDE     = 288             // relaxed_wide
+XEC_LOCK_OK   = 296             // lock_ok
+XEC_INSN      = 304             // X86Insn*
+XEC_MNEM      = 312             // mnem cstr*
+XEC_MBITS     = 320             // mode_bits
+XEC_NOPS      = 328             // nops
+XEC_EMIT_MODE = 336             // emit_mode (0|1)
+XEC_RELAX     = 344             // 1 if potentially relaxable short branch (jmp/jcc AUTO)
+XEC_SIZE      = 352
 
 // Category helper return status codes
 XRES_NEXT   = 0                 // not handled by this category
@@ -2133,6 +2134,8 @@ cand_consider:
 		mem64[best + 8] = t0
 		t0 = mem64[cand + 16]
 		mem64[best + 16] = t0
+		t0 = mem64[cand + 24]
+		mem64[best + 24] = t0
 		ret
 	end
 
@@ -2147,6 +2150,9 @@ build_cand:
 		// Fast frameless path: a0=es, a1=out, a2=out+XC_BYTES (advancing cursor)
 		t0 = 0
 		mem64[a1] = t0
+		mem64[a1 + 8] = t0
+		mem64[a1 + 16] = t0
+		mem64[a1 + 24] = t0
 		a2 = a1
 		a2 += XC_BYTES
 		a3 = mem64[a0 + ES_REX]         // rex
@@ -2339,7 +2345,7 @@ build_cand:
 			mem8[a1 + XC_RL_T] = t1:32
 			t1 = a5
 			t1 >>= 16
-			mem16[a1 + XC_RL_S] = t1:32
+			mem64[a1 + XC_RL_S] = t1
 			t1 = a5
 			t1 &= 2
 			if t1 ~= 0 then
@@ -2433,7 +2439,7 @@ build_cand:
 			mem8[a1 + XC_RL_T] = t1:32
 			t1 = a5
 			t1 >>= 16
-			mem16[a1 + XC_RL_S] = t1:32
+			mem64[a1 + XC_RL_S] = t1
 			t1 = a5
 			t1 &= 2
 			if t1 ~= 0 then
@@ -5317,17 +5323,15 @@ enc_mov:
 			if r0 == 0 then
 				goto .unsup
 			end
-			// Candidate 1 (7B): 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id (always shorter than 10B B8+rd iq)
+			// Candidate 1 (7B): 64-bit reg with non-label-dep 64-bit value equal to sign-extended 32-bit imm -> C7 /0 id (shorter than 10B B8+rd iq)
 			t0 = mem64[stack + frame.v0]
 			if t0 == 8 then
 				t0 = mem64[stack + frame.v3]
 				t0 &= sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
 				if t0 == 0 then
 					a0 = mem64[stack + frame.v1]
-					a1 = mem64[stack + frame.v2]
-					a2 = 32
-					invoke sys.i128_fits_signed
-					if r0 ~= 0 then
+					t1 = sext32(a0)
+					if t1 == a0 then
 						a0 = p0
 						a0 += XEC_ES
 						a1 = p1
@@ -10952,7 +10956,7 @@ encode_stmt:
 		assert_distinct r0, a1
 		assert_distinct r0, a2
 		assert_distinct a1, a2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: u8[336]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: u8[352]), align 16
 			addr_stack @p0, frame.ctx
 			mem64[p0 + XEC_STMT] = a0
 			mem64[p0 + XEC_EMIT_MODE] = a1
@@ -11170,7 +11174,7 @@ encode_stmt:
 					t0:32 = mem8[p0 + XC_RL_O]
 					a0 += t0
 					a1:32 = mem8[p0 + XC_RL_T]
-					a2:32 = mem16[p0 + XC_RL_S]
+					a2 = mem64[p0 + XC_RL_S]
 					t0 = smem8[p0 + XC_RL_A]
 					t1 = mem64[state + sapphire.ST_TMP_BUF]
 					a3 = mem64[t1 + XR_ADD_OFF]

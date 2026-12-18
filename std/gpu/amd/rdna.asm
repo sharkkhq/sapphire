@@ -1184,7 +1184,7 @@ else
 		// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 		lower_with_prov:
 			do
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 					let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
 					let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4

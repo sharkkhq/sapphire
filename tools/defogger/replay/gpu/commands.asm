@@ -65,7 +65,7 @@ if_arch x86_64
     contract _gr_parse_elem_type
         inputs    rdi
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, flags
+        clobbers  rcx, rdx, rsi, rdi, r10, r11, flags
         stack_max 16
         stack_net 0
     end
@@ -87,7 +87,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 144
         stack_net 0
     end
     contract _gr_cmd_plan

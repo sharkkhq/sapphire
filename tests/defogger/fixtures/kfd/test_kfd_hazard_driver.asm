@@ -420,6 +420,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit io.bss
 region bss, nobits
     g_sess:       reserve kfd.KfdSession, align=16
     g_mock_qcnt:  reserve u32, align=4

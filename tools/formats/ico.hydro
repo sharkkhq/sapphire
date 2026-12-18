@@ -1,0 +1,742 @@
+// tools/formats/ico.hydro — Freestanding Layer 1 Windows ICO & CUR Container Codec
+// Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+// Supports multi-entry ICO (type=1) and CUR (type=2, with hotspots), embedded PNG entries
+// (delegated to std/image/png.asm), and BMP DIB entries (1/4/8/24/32-bpp XOR + 1-bit AND mask).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
+
+struct _IcoDir
+	ico_type: u32
+	count: u32
+	dir_end: u64
+end
+
+struct _IcoEntry
+	width_dir: u32
+	height_dir: u32
+	hotspot_x: u16
+	hotspot_y: u16
+	bytes_in_res: u64
+	image_offset: u64
+end
+
+struct _DibHeader
+	width: u32
+	height: u32
+	bpp: u32
+	pal_off: u64
+	pal_count: u32
+	has_and_mask: u32
+	xor_off: u64
+	xor_stride: u64
+	and_off: u64
+	and_stride: u64
+end
+
+region text
+
+function _ptr_add(p: *const u8, off: u64): *const u8
+	return ((p as u64) + off) as *const u8
+end
+
+function _rd_u16(p: *const u8, off: u64): u32
+	return (p[off] as u32) | ((p[off + 1] as u32) << 8)
+end
+
+function _rd_u32(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u16(p: *u8, off: u64, v: u32)
+	p[off] = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+end
+
+function _wr_u32(p: *u8, off: u64, v: u32)
+	p[off] = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _codec_for_type(ico_type: u32): u32
+	if ico_type == 2 then
+		return it.CODEC_CUR
+	end
+	return it.CODEC_ICO
+end
+
+function _parse_dir(src: *const u8, src_len: u64, out: *_IcoDir): i32
+	if src == nil or out == nil then
+		return it.ERR_INVALID
+	end
+	if src_len < 6 then
+		return it.ERR_CORRUPT
+	end
+	local reserved: u32 = _rd_u16(src, 0)
+	local ico_type: u32 = _rd_u16(src, 2)
+	local count: u32 = _rd_u16(src, 4)
+	if reserved ~= 0 then
+		return it.ERR_CORRUPT
+	end
+	if ico_type ~= 1 and ico_type ~= 2 then
+		return it.ERR_CORRUPT
+	end
+	if count == 0 then
+		return it.ERR_CORRUPT
+	end
+	local dir_end: u64 = 6 + (count as u64) * 16
+	if dir_end > src_len then
+		return it.ERR_CORRUPT
+	end
+	out.ico_type = ico_type
+	out.count = count
+	out.dir_end = dir_end
+	return it.OK
+end
+
+function _read_entry(src: *const u8, src_len: u64, dir: *const _IcoDir, idx: u32, out: *_IcoEntry): i32
+	if idx >= dir.count then
+		return it.ERR_NOT_FOUND
+	end
+	local off: u64 = 6 + (idx as u64) * 16
+	local w: u32 = src[off] as u32
+	if w == 0 then
+		w = 256
+	end
+	local h: u32 = src[off + 1] as u32
+	if h == 0 then
+		h = 256
+	end
+	local hotx: u16 = 0
+	local hoty: u16 = 0
+	if dir.ico_type == 2 then
+		hotx = _rd_u16(src, off + 4) as u16
+		hoty = _rd_u16(src, off + 6) as u16
+	end
+	local bytes_in_res: u64 = _rd_u32(src, off + 8) as u64
+	local image_offset: u64 = _rd_u32(src, off + 12) as u64
+	if bytes_in_res == 0 then
+		return it.ERR_CORRUPT
+	end
+	if image_offset < dir.dir_end or image_offset > src_len then
+		return it.ERR_CORRUPT
+	end
+	if bytes_in_res > src_len - image_offset then
+		return it.ERR_CORRUPT
+	end
+	out.width_dir = w
+	out.height_dir = h
+	out.hotspot_x = hotx
+	out.hotspot_y = hoty
+	out.bytes_in_res = bytes_in_res
+	out.image_offset = image_offset
+	return it.OK
+end
+
+function _parse_dib(payload: *const u8, payload_len: u64, out: *_DibHeader): i32
+	if payload_len < 40 then
+		return it.ERR_CORRUPT
+	end
+	local bi_size: u32 = _rd_u32(payload, 0)
+	if bi_size < 40 or (bi_size as u64) > payload_len then
+		return it.ERR_CORRUPT
+	end
+	local bi_w: u32 = _rd_u32(payload, 4)
+	if bi_w == 0 or (bi_w & 0x80000000) ~= 0 then
+		return it.ERR_CORRUPT
+	end
+	local bi_h: u32 = _rd_u32(payload, 8)
+	if bi_h < 2 or (bi_h & 0x80000000) ~= 0 or (bi_h & 1) ~= 0 then
+		return it.ERR_CORRUPT
+	end
+	local h: u32 = bi_h >> 1
+	local planes: u32 = _rd_u16(payload, 12)
+	if planes ~= 1 then
+		return it.ERR_CORRUPT
+	end
+	local bpp: u32 = _rd_u16(payload, 14)
+	if bpp ~= 1 and bpp ~= 4 and bpp ~= 8 and bpp ~= 24 and bpp ~= 32 then
+		return it.ERR_UNSUPPORTED
+	end
+	local comp: u32 = _rd_u32(payload, 16)
+	if comp ~= 0 then
+		return it.ERR_UNSUPPORTED
+	end
+	local clr_used: u32 = _rd_u32(payload, 32)
+	local pal_off: u64 = bi_size as u64
+	local pal_count: u32 = 0
+	if bpp <= 8 then
+		local max_pal: u32 = (1 as u32) << bpp
+		if clr_used == 0 then
+			pal_count = max_pal
+		elseif clr_used > max_pal then
+			return it.ERR_CORRUPT
+		else
+			pal_count = clr_used
+		end
+	else
+		pal_count = clr_used
+	end
+	local pal_bytes: u64 = (pal_count as u64) * 4
+	if pal_bytes > payload_len - pal_off then
+		return it.ERR_CORRUPT
+	end
+	local xor_off: u64 = pal_off + pal_bytes
+	local w64: u64 = bi_w as u64
+	local h64: u64 = h as u64
+	local bits_per_row: u64 = w64 * (bpp as u64)
+	local xor_stride: u64 = ((bits_per_row + 31) >> 5) << 2
+	if xor_stride > 0xFFFFFFFFFFFFFFFF / h64 then
+		return it.ERR_OVERFLOW
+	end
+	local xor_bytes: u64 = xor_stride * h64
+	local rem: u64 = payload_len - xor_off
+	if xor_bytes > rem then
+		return it.ERR_CORRUPT
+	end
+	local and_off: u64 = xor_off + xor_bytes
+	local and_stride: u64 = ((w64 + 31) >> 5) << 2
+	if and_stride > 0xFFFFFFFFFFFFFFFF / h64 then
+		return it.ERR_OVERFLOW
+	end
+	local and_bytes: u64 = and_stride * h64
+	local has_and_mask: u32 = 1
+	if and_bytes > payload_len - and_off then
+		if bpp == 32 and rem == xor_bytes then
+			has_and_mask = 0
+		else
+			return it.ERR_CORRUPT
+		end
+	end
+	out.width = bi_w
+	out.height = h
+	out.bpp = bpp
+	out.pal_off = pal_off
+	out.pal_count = pal_count
+	out.has_and_mask = has_and_mask
+	out.xor_off = xor_off
+	out.xor_stride = xor_stride
+	out.and_off = and_off
+	out.and_stride = and_stride
+	return it.OK
+end
+
+function _fill_dib_info(dir: *const _IcoDir, ent: *const _IcoEntry, dib: *const _DibHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+	info.width = dib.width
+	info.height = dib.height
+	info.depth_or_layers = 1
+	info.mip_count = 1
+	info.frame_count = dir.count
+	info.loop_count = 0
+	info.codec = _codec_for_type(dir.ico_type)
+	info.pixel_format = fmt
+	info.color_space = it.CS_SRGB
+	info.transfer = it.TRANSFER_SRGB
+	info.bit_depth = 8
+	if fmt == it.FMT_RGB8 then
+		info.channels = 3
+		info.flags = 0
+	else
+		info.channels = 4
+		info.flags = it.IMG_FLAG_HAS_ALPHA
+	end
+	info.orientation = it.ORIENT_NORMAL
+	info.cicp[0] = 0
+	info.cicp[1] = 0
+	info.cicp[2] = 0
+	info.cicp[3] = 0
+	info.hotspot_x = ent.hotspot_x
+	info.hotspot_y = ent.hotspot_y
+	info.scratch_needed = 0
+	info.decoded_bytes = out_bytes
+end
+
+function _copy_info(dst: *it.ImageInfo, src: *const it.ImageInfo)
+	dst.width = src.width
+	dst.height = src.height
+	dst.depth_or_layers = src.depth_or_layers
+	dst.mip_count = src.mip_count
+	dst.frame_count = src.frame_count
+	dst.loop_count = src.loop_count
+	dst.codec = src.codec
+	dst.pixel_format = src.pixel_format
+	dst.color_space = src.color_space
+	dst.transfer = src.transfer
+	dst.bit_depth = src.bit_depth
+	dst.channels = src.channels
+	dst.orientation = src.orientation
+	dst.flags = src.flags
+	dst.cicp[0] = src.cicp[0]
+	dst.cicp[1] = src.cicp[1]
+	dst.cicp[2] = src.cicp[2]
+	dst.cicp[3] = src.cicp[3]
+	dst.hotspot_x = src.hotspot_x
+	dst.hotspot_y = src.hotspot_y
+	dst.scratch_needed = src.scratch_needed
+	dst.decoded_bytes = src.decoded_bytes
+end
+
+function _inspect_entry(src: *const u8, src_len: u64, dir: *const _IcoDir, idx: u32, out_info: *it.ImageInfo): i32
+	local ent: _IcoEntry
+	local rc: i32 = _read_entry(src, src_len, dir, idx, &ent)
+	if rc ~= it.OK then
+		return rc
+	end
+	local payload: *const u8 = _ptr_add(src, ent.image_offset)
+	if png.probe(payload, ent.bytes_in_res as usize) then
+		rc = png.decode_header(payload, ent.bytes_in_res as usize, out_info)
+		if rc ~= it.OK then
+			return rc
+		end
+		local pixels: u64 = (out_info.width as u64) * (out_info.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		out_info.frame_count = dir.count
+		out_info.loop_count = 0
+		out_info.codec = _codec_for_type(dir.ico_type)
+		out_info.pixel_format = it.FMT_RGBA8
+		out_info.bit_depth = 8
+		out_info.channels = 4
+		out_info.hotspot_x = ent.hotspot_x
+		out_info.hotspot_y = ent.hotspot_y
+		out_info.decoded_bytes = pixels * 4
+		return it.OK
+	end
+	local dib: _DibHeader
+	rc = _parse_dib(payload, ent.bytes_in_res, &dib)
+	if rc ~= it.OK then
+		return rc
+	end
+	local pixels2: u64 = (dib.width as u64) * (dib.height as u64)
+	if pixels2 > 0xFFFFFFFFFFFFFFFF / 4 then
+		return it.ERR_OVERFLOW
+	end
+	_fill_dib_info(dir, &ent, &dib, it.FMT_RGBA8, pixels2 * 4, out_info)
+	return it.OK
+end
+
+function _has_nonzero_alpha32(payload: *const u8, dib: *const _DibHeader): u32
+	local w: u64 = dib.width as u64
+	local h: u64 = dib.height as u64
+	local row: u64 = 0
+	while row < h do
+		local rbase: u64 = dib.xor_off + row * dib.xor_stride
+		local x: u64 = 0
+		while x < w do
+			if payload[rbase + x * 4 + 3] ~= 0 then
+				return 1
+			end
+			x = x + 1
+		end
+		row = row + 1
+	end
+	return 0
+end
+
+function _decode_dib(payload: *const u8, dib: *const _DibHeader, dst: *u8, fmt: u32): i32
+	local w: u64 = dib.width as u64
+	local h: u64 = dib.height as u64
+	local out_bpp: u64 = 4
+	if fmt == it.FMT_RGB8 then
+		out_bpp = 3
+	end
+	local use_and: u32 = 1
+	if dib.bpp == 32 then
+		if _has_nonzero_alpha32(payload, dib) ~= 0 then
+			use_and = 0
+		end
+	end
+	local row: u64 = 0
+	while row < h do
+		local y: u64 = h - 1 - row
+		local xor_row: u64 = dib.xor_off + row * dib.xor_stride
+		local and_row: u64 = dib.and_off + row * dib.and_stride
+		local dst_row: u64 = y * w * out_bpp
+		local x: u64 = 0
+		while x < w do
+			local cr: u8 = 0
+			local cg: u8 = 0
+			local cb: u8 = 0
+			local ca: u8 = 255
+			if dib.bpp == 32 then
+				local po: u64 = xor_row + x * 4
+				cb = payload[po]
+				cg = payload[po + 1]
+				cr = payload[po + 2]
+				ca = payload[po + 3]
+			elseif dib.bpp == 24 then
+				local po: u64 = xor_row + x * 3
+				cb = payload[po]
+				cg = payload[po + 1]
+				cr = payload[po + 2]
+			else
+				local idx: u32 = 0
+				if dib.bpp == 8 then
+					idx = payload[xor_row + x] as u32
+				elseif dib.bpp == 4 then
+					local bv: u32 = payload[xor_row + (x >> 1)] as u32
+					if (x & 1) == 0 then
+						idx = bv >> 4
+					else
+						idx = bv & 15
+					end
+				else
+					local bv: u32 = payload[xor_row + (x >> 3)] as u32
+					local sh: u32 = (7 - (x & 7)) as u32
+					idx = (bv >> sh) & 1
+				end
+				if idx >= dib.pal_count then
+					return it.ERR_CORRUPT
+				end
+				local pe: u64 = dib.pal_off + (idx as u64) * 4
+				cb = payload[pe]
+				cg = payload[pe + 1]
+				cr = payload[pe + 2]
+			end
+			if use_and ~= 0 then
+				if dib.has_and_mask ~= 0 then
+					local ab: u32 = payload[and_row + (x >> 3)] as u32
+					local ash: u32 = (7 - (x & 7)) as u32
+					if ((ab >> ash) & 1) ~= 0 then
+						ca = 0
+					else
+						ca = 255
+					end
+				else
+					ca = 255
+				end
+			end
+			local doff: u64 = dst_row + x * out_bpp
+			dst[doff] = cr
+			dst[doff + 1] = cg
+			dst[doff + 2] = cb
+			if fmt ~= it.FMT_RGB8 then
+				dst[doff + 3] = ca
+			end
+			x = x + 1
+		end
+		row = row + 1
+	end
+	return it.OK
+end
+
+function _encode_common(desc: *const it.EncodeDesc, ico_type: u32): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	if src == nil or dst == nil then
+		return it.ERR_INVALID
+	end
+	local w: u32 = desc.width
+	local h: u32 = desc.height
+	if w == 0 or h == 0 or w > 256 or h > 256 then
+		return it.ERR_INVALID
+	end
+	local fmt: u32 = desc.src_format
+	if fmt == 0 then
+		fmt = it.FMT_RGBA8
+	end
+	if fmt ~= it.FMT_RGBA8 and fmt ~= it.FMT_RGB8 and fmt ~= it.FMT_BGRA8 then
+		return it.ERR_UNSUPPORTED
+	end
+	local w64: u64 = w as u64
+	local h64: u64 = h as u64
+	local src_bpp: u64 = 4
+	if fmt == it.FMT_RGB8 then
+		src_bpp = 3
+	end
+	local row_bytes: u64 = w64 * src_bpp
+	local stride: u64 = desc.stride_bytes as u64
+	if stride == 0 then
+		stride = row_bytes
+	elseif stride < row_bytes then
+		return it.ERR_INVALID
+	end
+	local xor_bytes: u64 = w64 * h64 * 4
+	local and_stride: u64 = ((w64 + 31) >> 5) << 2
+	local and_bytes: u64 = and_stride * h64
+	local res_bytes: u64 = 40 + xor_bytes + and_bytes
+	local total: u64 = 22 + res_bytes
+	if (desc.dst_capacity as u64) < total then
+		return it.ERR_BUFFER
+	end
+
+	// 6-byte ICONDIR
+	_wr_u16(dst, 0, 0)
+	_wr_u16(dst, 2, ico_type)
+	_wr_u16(dst, 4, 1)
+
+	// 16-byte ICONDIRENTRY
+	dst[6] = (w & 0xFF) as u8
+	dst[7] = (h & 0xFF) as u8
+	dst[8] = 0
+	dst[9] = 0
+	if ico_type == 2 then
+		_wr_u16(dst, 10, desc.hotspot_x as u32)
+		_wr_u16(dst, 12, desc.hotspot_y as u32)
+	else
+		_wr_u16(dst, 10, 1)
+		_wr_u16(dst, 12, 32)
+	end
+	_wr_u32(dst, 14, res_bytes as u32)
+	_wr_u32(dst, 18, 22)
+
+	// 40-byte BITMAPINFOHEADER (biHeight = 2 * h)
+	_wr_u32(dst, 22, 40)
+	_wr_u32(dst, 26, w)
+	_wr_u32(dst, 30, h * 2)
+	_wr_u16(dst, 34, 1)
+	_wr_u16(dst, 36, 32)
+	_wr_u32(dst, 38, 0)
+	_wr_u32(dst, 42, (xor_bytes + and_bytes) as u32)
+	_wr_u32(dst, 46, 0)
+	_wr_u32(dst, 50, 0)
+	_wr_u32(dst, 54, 0)
+	_wr_u32(dst, 58, 0)
+
+	// Zero AND mask region first
+	local and_base: u64 = 62 + xor_bytes
+	local zi: u64 = 0
+	while zi < and_bytes do
+		dst[and_base + zi] = 0
+		zi = zi + 1
+	end
+
+	// Write bottom-up 32-bit BGRA XOR pixels + 1-bit AND mask
+	local row: u64 = 0
+	while row < h64 do
+		local sy: u64 = h64 - 1 - row
+		local srow: u64 = sy * stride
+		local drow: u64 = 62 + row * w64 * 4
+		local arow: u64 = and_base + row * and_stride
+		local x: u64 = 0
+		while x < w64 do
+			local so: u64 = srow + x * src_bpp
+			local cr: u8 = 0
+			local cg: u8 = 0
+			local cb: u8 = 0
+			local ca: u8 = 255
+			if fmt == it.FMT_BGRA8 then
+				cb = src[so]
+				cg = src[so + 1]
+				cr = src[so + 2]
+				ca = src[so + 3]
+			elseif fmt == it.FMT_RGB8 then
+				cr = src[so]
+				cg = src[so + 1]
+				cb = src[so + 2]
+			else
+				cr = src[so]
+				cg = src[so + 1]
+				cb = src[so + 2]
+				ca = src[so + 3]
+			end
+			local doff: u64 = drow + x * 4
+			dst[doff] = cb
+			dst[doff + 1] = cg
+			dst[doff + 2] = cr
+			dst[doff + 3] = ca
+			if ca == 0 then
+				local aoff: u64 = arow + (x >> 3)
+				local bit: u32 = (1 as u32) << ((7 - (x & 7)) as u32)
+				dst[aoff] = ((dst[aoff] as u32) | bit) as u8
+			end
+			x = x + 1
+		end
+		row = row + 1
+	end
+
+	local ob: *usize = desc.out_bytes
+	if ob ~= nil then
+		ob.* = total as usize
+	end
+	return it.OK
+end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or src_len < 6 then
+			return false
+		end
+		local reserved: u32 = _rd_u16(src, 0)
+		local ico_type: u32 = _rd_u16(src, 2)
+		local count: u32 = _rd_u16(src, 4)
+		if reserved ~= 0 then
+			return false
+		end
+		if ico_type ~= 1 and ico_type ~= 2 then
+			return false
+		end
+		if count == 0 then
+			return false
+		end
+		local dir_end: u64 = 6 + (count as u64) * 16
+		return dir_end <= (src_len as u64)
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local dir: _IcoDir
+		local rc: i32 = _parse_dir(src, src_len as u64, &dir)
+		if rc ~= it.OK then
+			return rc
+		end
+		local max_scratch: u64 = 0
+		local cur: it.ImageInfo
+		local i: u32 = 0
+		while i < dir.count do
+			rc = _inspect_entry(src, src_len as u64, &dir, i, &cur)
+			if rc ~= it.OK then
+				return rc
+			end
+			if cur.scratch_needed > max_scratch then
+				max_scratch = cur.scratch_needed
+			end
+			if i == 0 then
+				_copy_info(out_info, &cur)
+			end
+			i = i + 1
+		end
+		out_info.scratch_needed = max_scratch
+		return it.OK
+	end
+
+	export function decode_entry_info(src: *const u8, src_len: usize, entry_index: u32, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local dir: _IcoDir
+		local rc: i32 = _parse_dir(src, src_len as u64, &dir)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _inspect_entry(src, src_len as u64, &dir, entry_index, out_info)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		if fmt ~= it.FMT_RGBA8 and fmt ~= it.FMT_RGB8 then
+			return it.ERR_UNSUPPORTED
+		end
+		local dir: _IcoDir
+		local rc: i32 = _parse_dir(src, desc.src_len as u64, &dir)
+		if rc ~= it.OK then
+			return rc
+		end
+		local ent: _IcoEntry
+		rc = _read_entry(src, desc.src_len as u64, &dir, desc.frame_index, &ent)
+		if rc ~= it.OK then
+			return rc
+		end
+		local payload: *const u8 = _ptr_add(src, ent.image_offset)
+		local out_bpp: u64 = 4
+		if fmt == it.FMT_RGB8 then
+			out_bpp = 3
+		end
+		if png.probe(payload, ent.bytes_in_res as usize) then
+			local sub_info: it.ImageInfo
+			local sub: it.DecodeDesc
+			sub.src = payload
+			sub.src_len = ent.bytes_in_res as usize
+			sub.dst = dst
+			sub.dst_capacity = desc.dst_capacity
+			sub.scratch_ptr = desc.scratch_ptr
+			sub.scratch_len = desc.scratch_len
+			sub.info_out = &sub_info
+			sub.frame_out = nil
+			sub.frame_index = 0
+			sub.desired_format = fmt
+			sub.mip_level = 0
+			sub.flags = desc.flags
+			rc = png.decode(&sub)
+			if rc ~= it.OK then
+				return rc
+			end
+			local info: *it.ImageInfo = desc.info_out
+			if info ~= nil then
+				_copy_info(info, &sub_info)
+				info.frame_count = dir.count
+				info.loop_count = 0
+				info.codec = _codec_for_type(dir.ico_type)
+				info.pixel_format = fmt
+				info.bit_depth = 8
+				if fmt == it.FMT_RGB8 then
+					info.channels = 3
+					info.flags = info.flags & ((0xFF ^ (it.IMG_FLAG_HAS_ALPHA as u32)) as u8)
+				else
+					info.channels = 4
+				end
+				info.hotspot_x = ent.hotspot_x
+				info.hotspot_y = ent.hotspot_y
+				info.decoded_bytes = (sub_info.width as u64) * (sub_info.height as u64) * out_bpp
+			end
+			return it.OK
+		end
+		local dib: _DibHeader
+		rc = _parse_dib(payload, ent.bytes_in_res, &dib)
+		if rc ~= it.OK then
+			return rc
+		end
+		local pixels: u64 = (dib.width as u64) * (dib.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / out_bpp then
+			return it.ERR_OVERFLOW
+		end
+		local out_bytes: u64 = pixels * out_bpp
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+		rc = _decode_dib(payload, &dib, dst, fmt)
+		if rc ~= it.OK then
+			return rc
+		end
+		local info2: *it.ImageInfo = desc.info_out
+		if info2 ~= nil then
+			_fill_dib_info(&dir, &ent, &dib, fmt, out_bytes, info2)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 or width > 256 or height > 256 then
+			return 0
+		end
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local xor_bytes: u64 = w64 * h64 * 4
+		local and_stride: u64 = ((w64 + 31) >> 5) << 2
+		local and_bytes: u64 = and_stride * h64
+		return (62 + xor_bytes + and_bytes) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		return _encode_common(desc, 1)
+	end
+
+	export function encode_cur(desc: *const it.EncodeDesc): i32
+		return _encode_common(desc, 2)
+	end
+
+end

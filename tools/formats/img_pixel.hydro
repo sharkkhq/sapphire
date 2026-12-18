@@ -1,0 +1,1015 @@
+// tools/formats/img_pixel.hydro — Layer 1: Pixel Format Conversion, EXIF Orientation & Animation Compositing
+// Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes emitted on import.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+export struct PixelConvertDesc
+	src:          *const u8
+	src_len:      usize
+	dst:          *u8
+	dst_capacity: usize
+	width:        u32
+	height:       u32
+	src_format:   u32
+	dst_format:   u32
+	src_stride:   u32
+	dst_stride:   u32
+end
+const assert(sizeof(PixelConvertDesc) == 56)
+
+export struct OrientDesc
+	src:          *const u8
+	src_len:      usize
+	dst:          *u8
+	dst_capacity: usize
+	out_width:    *u32
+	out_height:   *u32
+	width:        u32
+	height:       u32
+	bpp:          u32
+	orientation:  u32
+end
+const assert(sizeof(OrientDesc) == 64)
+
+export struct CompositeDesc
+	canvas:        *u8
+	prev_backup:   *u8
+	frame_rgba:    *const u8
+	frame:         *const it.FrameInfo
+	canvas_width:  u32
+	canvas_height: u32
+end
+const assert(sizeof(CompositeDesc) == 40)
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _ptr_u16_add(p: *u16, idx: u64): *u16
+		return ((p as u64) + idx * 2) as *u16
+	end
+
+	function _ptr_cu16_add(p: *const u16, idx: u64): *const u16
+		return ((p as u64) + idx * 2) as *const u16
+	end
+
+	function _ptr_f32_add(p: *f32, idx: u64): *f32
+		return ((p as u64) + idx * 4) as *f32
+	end
+
+	function _ptr_cf32_add(p: *const f32, idx: u64): *const f32
+		return ((p as u64) + idx * 4) as *const f32
+	end
+
+	function _rd_u16_le(p: *const u8): u16
+		local lo: u16 = p.* as u16
+		local hi: u16 = _ptr_const_add(p, 1).* as u16
+		return lo | (hi << 8)
+	end
+
+	function _wr_u16_le(p: *u8, v: u16)
+		p.* = (v & 0xFF) as u8
+		_ptr_mut_add(p, 1).* = ((v >> 8) & 0xFF) as u8
+	end
+
+	function _rd_u32_le(p: *const u8): u32
+		local c0: u32 = p.* as u32
+		local c1: u32 = _ptr_const_add(p, 1).* as u32
+		local c2: u32 = _ptr_const_add(p, 2).* as u32
+		local c3: u32 = _ptr_const_add(p, 3).* as u32
+		return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+	end
+
+	function _wr_u32_le(p: *u8, v: u32)
+		p.* = (v & 0xFF) as u8
+		_ptr_mut_add(p, 1).* = ((v >> 8) & 0xFF) as u8
+		_ptr_mut_add(p, 2).* = ((v >> 16) & 0xFF) as u8
+		_ptr_mut_add(p, 3).* = ((v >> 24) & 0xFF) as u8
+	end
+
+	function _f32_from_bits(bits: u32): f32
+		local tmp: u32 = bits
+		local fp: *const f32 = (&tmp as *const u32) as *const f32
+		return fp.*
+	end
+
+	function _f32_to_bits(v: f32): u32
+		local tmp: f32 = v
+		local up: *const u32 = (&tmp as *const f32) as *const u32
+		return up.*
+	end
+
+	// Exact IEEE-754 binary16 -> binary32 bit-level conversion (matches std/math_f16.asm)
+	function _f16_to_f32_bits(h: u16): u32
+		local hu: u32 = h as u32
+		local sign: u32 = (hu & 0x8000) << 16
+		local exp: u32 = (hu >> 10) & 31
+		local mant: u32 = hu & 0x3FF
+		if exp == 0 then
+			if mant == 0 then
+				return sign
+			end
+			exp = 113
+			while (mant & 0x400) == 0 do
+				mant = mant << 1
+				exp = exp - 1
+			end
+			mant = mant & 0x3FF
+			return sign | (exp << 23) | (mant << 13)
+		end
+		if exp == 31 then
+			if mant == 0 then
+				return sign | 0x7F800000
+			end
+			return sign | 0x7FC00000 | (mant << 13)
+		end
+		return sign | ((exp + 112) << 23) | (mant << 13)
+	end
+
+	// Exact IEEE-754 binary32 -> binary16 RNE bit-level conversion (matches std/math_f16.asm)
+	function _f32_to_f16_bits(f_bits: u32): u16
+		local sign: u32 = (f_bits >> 16) & 0x8000
+		local abs_f: u32 = f_bits & 0x7FFFFFFF
+		local exp: u32 = abs_f >> 23
+		local mant: u32 = abs_f & 0x7FFFFF
+		if exp == 255 then
+			if mant == 0 then
+				return (sign | 0x7C00) as u16
+			end
+			return (sign | 0x7E00 | (mant >> 13)) as u16
+		end
+		if exp > 142 then
+			return (sign | 0x7C00) as u16
+		end
+		if exp >= 113 then
+			local lsb: u32 = (mant >> 13) & 1
+			mant = (mant + 0x0FFF + lsb) >> 13
+			local res: u32 = ((exp - 112) << 10) + mant
+			return (sign | res) as u16
+		end
+		if exp >= 102 then
+			mant = mant | 0x00800000
+			local shift: u32 = 113 - exp
+			while shift ~= 0 do
+				local sticky: u32 = mant & 1
+				mant = (mant >> 1) | sticky
+				shift = shift - 1
+			end
+			local lsb: u32 = (mant >> 13) & 1
+			mant = (mant + 0x0FFF + lsb) >> 13
+			return (sign | mant) as u16
+		end
+		return sign as u16
+	end
+
+	function _clamp01(x: f32): f32
+		// NaN-safe: (NaN > 0.0) is false -> returns 0.0
+		if not (x > 0.0) then
+			return 0.0
+		end
+		if x >= 1.0 then
+			return 1.0
+		end
+		return x
+	end
+
+	function _f32_to_u8(x: f32): u8
+		local c: f32 = _clamp01(x)
+		local scaled: f32 = c * 255.0 + 0.5
+		return (scaled as u32) as u8
+	end
+
+	function _f32_to_u16(x: f32): u16
+		local c: f32 = _clamp01(x)
+		local scaled: f32 = c * 65535.0 + 0.5
+		return (scaled as u32) as u16
+	end
+
+	function _u8_to_u16(v: u8): u16
+		local x: u16 = v as u16
+		return (x << 8) | x
+	end
+
+	function _u16_to_u8(v: u16): u8
+		// Exact round-trip for all 256 8-bit values: ((v * 255 + 32895) >> 16)
+		local x: u32 = (v as u32) * 255 + 32895
+		return (x >> 16) as u8
+	end
+
+	function _luma_u8(r: u8, g: u8, b: u8): u8
+		local acc: u64 = (r as u64) * 2126 + (g as u64) * 7152 + (b as u64) * 722 + 5000
+		return (acc / 10000) as u8
+	end
+
+	function _luma_u16(r: u16, g: u16, b: u16): u16
+		local acc: u64 = (r as u64) * 2126 + (g as u64) * 7152 + (b as u64) * 722 + 5000
+		return (acc / 10000) as u16
+	end
+
+	function _fmt_bpp(fmt: u32): u32
+		if fmt == (it.FMT_GRAY8 as u32) then
+			return 1
+		end
+		if fmt == (it.FMT_GRAYA8 as u32) or fmt == (it.FMT_GRAY16 as u32) then
+			return 2
+		end
+		if fmt == (it.FMT_RGB8 as u32) or fmt == (it.FMT_BGR8 as u32) then
+			return 3
+		end
+		if fmt == (it.FMT_RGBA8 as u32) or fmt == (it.FMT_BGRA8 as u32) or fmt == (it.FMT_GRAYA16 as u32) or fmt == (it.FMT_GRAY32F as u32) then
+			return 4
+		end
+		if fmt == (it.FMT_RGB16 as u32) or fmt == (it.FMT_RGB16F as u32) then
+			return 6
+		end
+		if fmt == (it.FMT_RGBA16 as u32) or fmt == (it.FMT_RGBA16F as u32) then
+			return 8
+		end
+		if fmt == (it.FMT_RGB32F as u32) then
+			return 12
+		end
+		if fmt == (it.FMT_RGBA32F as u32) then
+			return 16
+		end
+		return 0
+	end
+
+	function _fmt_is_u8(fmt: u32): bool
+		return fmt >= (it.FMT_RGBA8 as u32) and fmt <= (it.FMT_GRAYA8 as u32)
+	end
+
+	function _fmt_is_int(fmt: u32): bool
+		return fmt >= (it.FMT_RGBA8 as u32) and fmt <= (it.FMT_GRAYA16 as u32)
+	end
+
+	// Compute required buffer size = (height - 1) * step + row_min; returns (ok, total)
+	function _checked_plane_bytes(height: u32, step: u64, row_min: u64): (bool, u64)
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local h_rem: u64 = (height as u64) - 1
+		if h_rem ~= 0 and step > (max_u64 / h_rem) then
+			return false, 0
+		end
+		local prefix: u64 = h_rem * step
+		if row_min > (max_u64 - prefix) then
+			return false, 0
+		end
+		return true, prefix + row_min
+	end
+
+	// ---- Unpack / Pack Helpers ----
+
+	function _unpack_u8(p: *const u8, fmt: u32, out_px: *u8)
+		local r: u8 = 0
+		local g: u8 = 0
+		local b: u8 = 0
+		local a: u8 = 255
+		if fmt == (it.FMT_RGBA8 as u32) then
+			r = p.*
+			g = _ptr_const_add(p, 1).*
+			b = _ptr_const_add(p, 2).*
+			a = _ptr_const_add(p, 3).*
+		else
+			if fmt == (it.FMT_RGB8 as u32) then
+				r = p.*
+				g = _ptr_const_add(p, 1).*
+				b = _ptr_const_add(p, 2).*
+			else
+				if fmt == (it.FMT_BGRA8 as u32) then
+					b = p.*
+					g = _ptr_const_add(p, 1).*
+					r = _ptr_const_add(p, 2).*
+					a = _ptr_const_add(p, 3).*
+				else
+					if fmt == (it.FMT_BGR8 as u32) then
+						b = p.*
+						g = _ptr_const_add(p, 1).*
+						r = _ptr_const_add(p, 2).*
+					else
+						if fmt == (it.FMT_GRAY8 as u32) then
+							r = p.*
+							g = r
+							b = r
+						else
+							// FMT_GRAYA8
+							r = p.*
+							g = r
+							b = r
+							a = _ptr_const_add(p, 1).*
+						end
+					end
+				end
+			end
+		end
+		out_px.* = r
+		_ptr_mut_add(out_px, 1).* = g
+		_ptr_mut_add(out_px, 2).* = b
+		_ptr_mut_add(out_px, 3).* = a
+	end
+
+	function _pack_u8(p: *u8, fmt: u32, px: *const u8)
+		local r: u8 = px.*
+		local g: u8 = _ptr_const_add(px, 1).*
+		local b: u8 = _ptr_const_add(px, 2).*
+		local a: u8 = _ptr_const_add(px, 3).*
+		if fmt == (it.FMT_RGBA8 as u32) then
+			p.* = r
+			_ptr_mut_add(p, 1).* = g
+			_ptr_mut_add(p, 2).* = b
+			_ptr_mut_add(p, 3).* = a
+		else
+			if fmt == (it.FMT_RGB8 as u32) then
+				p.* = r
+				_ptr_mut_add(p, 1).* = g
+				_ptr_mut_add(p, 2).* = b
+			else
+				if fmt == (it.FMT_BGRA8 as u32) then
+					p.* = b
+					_ptr_mut_add(p, 1).* = g
+					_ptr_mut_add(p, 2).* = r
+					_ptr_mut_add(p, 3).* = a
+				else
+					if fmt == (it.FMT_BGR8 as u32) then
+						p.* = b
+						_ptr_mut_add(p, 1).* = g
+						_ptr_mut_add(p, 2).* = r
+					else
+						local lum: u8 = _luma_u8(r, g, b)
+						if fmt == (it.FMT_GRAY8 as u32) then
+							p.* = lum
+						else
+							// FMT_GRAYA8
+							p.* = lum
+							_ptr_mut_add(p, 1).* = a
+						end
+					end
+				end
+			end
+		end
+	end
+
+	function _unpack_u16(p: *const u8, fmt: u32, out_px: *u16)
+		local r: u16 = 0
+		local g: u16 = 0
+		local b: u16 = 0
+		local a: u16 = 65535
+		if _fmt_is_u8(fmt) then
+			local px8: [4]u8
+			_unpack_u8(p, fmt, &px8[0])
+			r = _u8_to_u16(px8[0])
+			g = _u8_to_u16(px8[1])
+			b = _u8_to_u16(px8[2])
+			a = _u8_to_u16(px8[3])
+		else
+			if fmt == (it.FMT_RGBA16 as u32) then
+				r = _rd_u16_le(p)
+				g = _rd_u16_le(_ptr_const_add(p, 2))
+				b = _rd_u16_le(_ptr_const_add(p, 4))
+				a = _rd_u16_le(_ptr_const_add(p, 6))
+			else
+				if fmt == (it.FMT_RGB16 as u32) then
+					r = _rd_u16_le(p)
+					g = _rd_u16_le(_ptr_const_add(p, 2))
+					b = _rd_u16_le(_ptr_const_add(p, 4))
+				else
+					if fmt == (it.FMT_GRAY16 as u32) then
+						r = _rd_u16_le(p)
+						g = r
+						b = r
+					else
+						// FMT_GRAYA16
+						r = _rd_u16_le(p)
+						g = r
+						b = r
+						a = _rd_u16_le(_ptr_const_add(p, 2))
+					end
+				end
+			end
+		end
+		out_px.* = r
+		_ptr_u16_add(out_px, 1).* = g
+		_ptr_u16_add(out_px, 2).* = b
+		_ptr_u16_add(out_px, 3).* = a
+	end
+
+	function _pack_u16(p: *u8, fmt: u32, px: *const u16)
+		local r: u16 = px.*
+		local g: u16 = _ptr_cu16_add(px, 1).*
+		local b: u16 = _ptr_cu16_add(px, 2).*
+		local a: u16 = _ptr_cu16_add(px, 3).*
+		if _fmt_is_u8(fmt) then
+			local px8: [4]u8
+			px8[0] = _u16_to_u8(r)
+			px8[1] = _u16_to_u8(g)
+			px8[2] = _u16_to_u8(b)
+			px8[3] = _u16_to_u8(a)
+			_pack_u8(p, fmt, &px8[0])
+		else
+			if fmt == (it.FMT_RGBA16 as u32) then
+				_wr_u16_le(p, r)
+				_wr_u16_le(_ptr_mut_add(p, 2), g)
+				_wr_u16_le(_ptr_mut_add(p, 4), b)
+				_wr_u16_le(_ptr_mut_add(p, 6), a)
+			else
+				if fmt == (it.FMT_RGB16 as u32) then
+					_wr_u16_le(p, r)
+					_wr_u16_le(_ptr_mut_add(p, 2), g)
+					_wr_u16_le(_ptr_mut_add(p, 4), b)
+				else
+					local lum: u16 = _luma_u16(r, g, b)
+					if fmt == (it.FMT_GRAY16 as u32) then
+						_wr_u16_le(p, lum)
+					else
+						// FMT_GRAYA16
+						_wr_u16_le(p, lum)
+						_wr_u16_le(_ptr_mut_add(p, 2), a)
+					end
+				end
+			end
+		end
+	end
+
+	function _unpack_f32(p: *const u8, fmt: u32, out_px: *f32)
+		local r: f32 = 0.0
+		local g: f32 = 0.0
+		local b: f32 = 0.0
+		local a: f32 = 1.0
+		if _fmt_is_int(fmt) then
+			if _fmt_is_u8(fmt) then
+				local px8: [4]u8
+				_unpack_u8(p, fmt, &px8[0])
+				local inv255: f32 = 1.0 / 255.0
+				r = (px8[0] as f32) * inv255
+				g = (px8[1] as f32) * inv255
+				b = (px8[2] as f32) * inv255
+				a = (px8[3] as f32) * inv255
+			else
+				local px16: [4]u16
+				_unpack_u16(p, fmt, &px16[0])
+				local inv65535: f32 = 1.0 / 65535.0
+				r = (px16[0] as f32) * inv65535
+				g = (px16[1] as f32) * inv65535
+				b = (px16[2] as f32) * inv65535
+				a = (px16[3] as f32) * inv65535
+			end
+		else
+			if fmt == (it.FMT_RGBA16F as u32) then
+				r = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(p)))
+				g = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(_ptr_const_add(p, 2))))
+				b = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(_ptr_const_add(p, 4))))
+				a = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(_ptr_const_add(p, 6))))
+			else
+				if fmt == (it.FMT_RGB16F as u32) then
+					r = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(p)))
+					g = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(_ptr_const_add(p, 2))))
+					b = _f32_from_bits(_f16_to_f32_bits(_rd_u16_le(_ptr_const_add(p, 4))))
+				else
+					if fmt == (it.FMT_RGBA32F as u32) then
+						r = _f32_from_bits(_rd_u32_le(p))
+						g = _f32_from_bits(_rd_u32_le(_ptr_const_add(p, 4)))
+						b = _f32_from_bits(_rd_u32_le(_ptr_const_add(p, 8)))
+						a = _f32_from_bits(_rd_u32_le(_ptr_const_add(p, 12)))
+					else
+						if fmt == (it.FMT_RGB32F as u32) then
+							r = _f32_from_bits(_rd_u32_le(p))
+							g = _f32_from_bits(_rd_u32_le(_ptr_const_add(p, 4)))
+							b = _f32_from_bits(_rd_u32_le(_ptr_const_add(p, 8)))
+						else
+							// FMT_GRAY32F
+							r = _f32_from_bits(_rd_u32_le(p))
+							g = r
+							b = r
+						end
+					end
+				end
+			end
+		end
+		out_px.* = r
+		_ptr_f32_add(out_px, 1).* = g
+		_ptr_f32_add(out_px, 2).* = b
+		_ptr_f32_add(out_px, 3).* = a
+	end
+
+	function _pack_f32(p: *u8, fmt: u32, px: *const f32)
+		local r: f32 = px.*
+		local g: f32 = _ptr_cf32_add(px, 1).*
+		local b: f32 = _ptr_cf32_add(px, 2).*
+		local a: f32 = _ptr_cf32_add(px, 3).*
+		if _fmt_is_u8(fmt) then
+			local px8: [4]u8
+			px8[0] = _f32_to_u8(r)
+			px8[1] = _f32_to_u8(g)
+			px8[2] = _f32_to_u8(b)
+			px8[3] = _f32_to_u8(a)
+			_pack_u8(p, fmt, &px8[0])
+		else
+			if _fmt_is_int(fmt) then
+				local px16: [4]u16
+				px16[0] = _f32_to_u16(r)
+				px16[1] = _f32_to_u16(g)
+				px16[2] = _f32_to_u16(b)
+				px16[3] = _f32_to_u16(a)
+				_pack_u16(p, fmt, &px16[0])
+			else
+				if fmt == (it.FMT_RGBA16F as u32) then
+					_wr_u16_le(p, _f32_to_f16_bits(_f32_to_bits(r)))
+					_wr_u16_le(_ptr_mut_add(p, 2), _f32_to_f16_bits(_f32_to_bits(g)))
+					_wr_u16_le(_ptr_mut_add(p, 4), _f32_to_f16_bits(_f32_to_bits(b)))
+					_wr_u16_le(_ptr_mut_add(p, 6), _f32_to_f16_bits(_f32_to_bits(a)))
+				else
+					if fmt == (it.FMT_RGB16F as u32) then
+						_wr_u16_le(p, _f32_to_f16_bits(_f32_to_bits(r)))
+						_wr_u16_le(_ptr_mut_add(p, 2), _f32_to_f16_bits(_f32_to_bits(g)))
+						_wr_u16_le(_ptr_mut_add(p, 4), _f32_to_f16_bits(_f32_to_bits(b)))
+					else
+						if fmt == (it.FMT_RGBA32F as u32) then
+							_wr_u32_le(p, _f32_to_bits(r))
+							_wr_u32_le(_ptr_mut_add(p, 4), _f32_to_bits(g))
+							_wr_u32_le(_ptr_mut_add(p, 8), _f32_to_bits(b))
+							_wr_u32_le(_ptr_mut_add(p, 12), _f32_to_bits(a))
+						else
+							if fmt == (it.FMT_RGB32F as u32) then
+								_wr_u32_le(p, _f32_to_bits(r))
+								_wr_u32_le(_ptr_mut_add(p, 4), _f32_to_bits(g))
+								_wr_u32_le(_ptr_mut_add(p, 8), _f32_to_bits(b))
+							else
+								// FMT_GRAY32F
+								local lum: f32 = 0.2126 * r + 0.7152 * g + 0.0722 * b
+								_wr_u32_le(p, _f32_to_bits(lum))
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	// ---- 1. Pixel Format Conversion ----
+
+	export function convert(desc: *const PixelConvertDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID as i32
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local src_bpp: u32 = _fmt_bpp(desc.src_format)
+		local dst_bpp: u32 = _fmt_bpp(desc.dst_format)
+		if src_bpp == 0 or dst_bpp == 0 then
+			return it.ERR_UNSUPPORTED as i32
+		end
+
+		local src_row_min: u64 = (desc.width as u64) * (src_bpp as u64)
+		local dst_row_min: u64 = (desc.width as u64) * (dst_bpp as u64)
+
+		local src_step: u64 = src_row_min
+		if desc.src_stride ~= 0 then
+			if (desc.src_stride as u64) < src_row_min then
+				return it.ERR_INVALID as i32
+			end
+			src_step = desc.src_stride as u64
+		end
+
+		local dst_step: u64 = dst_row_min
+		if desc.dst_stride ~= 0 then
+			if (desc.dst_stride as u64) < dst_row_min then
+				return it.ERR_INVALID as i32
+			end
+			dst_step = desc.dst_stride as u64
+		end
+
+		local src_ok, src_need = _checked_plane_bytes(desc.height, src_step, src_row_min)
+		if not src_ok then
+			return it.ERR_OVERFLOW as i32
+		end
+		local dst_ok, dst_need = _checked_plane_bytes(desc.height, dst_step, dst_row_min)
+		if not dst_ok then
+			return it.ERR_OVERFLOW as i32
+		end
+		if src_need > (desc.src_len as u64) then
+			return it.ERR_BUFFER as i32
+		end
+		if dst_need > (desc.dst_capacity as u64) then
+			return it.ERR_BUFFER as i32
+		end
+
+		// Reject overlapping buffers unless exact in-place same-bpp & same-stride swizzle
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local s_addr: u64 = desc.src as u64
+		local d_addr: u64 = desc.dst as u64
+		if src_need > (max_u64 - s_addr) or dst_need > (max_u64 - d_addr) then
+			return it.ERR_OVERFLOW as i32
+		end
+		if d_addr ~= s_addr or src_bpp ~= dst_bpp or src_step ~= dst_step then
+			if d_addr < (s_addr + src_need) and s_addr < (d_addr + dst_need) then
+				return it.ERR_INVALID as i32
+			end
+		end
+
+		local s_bpp64: u64 = src_bpp as u64
+		local d_bpp64: u64 = dst_bpp as u64
+
+		if _fmt_is_u8(desc.src_format) and _fmt_is_u8(desc.dst_format) then
+			local px8: [4]u8
+			local y: u32 = 0
+			while y < desc.height do
+				local s_row: *const u8 = _ptr_const_add(desc.src, (y as u64) * src_step)
+				local d_row: *u8 = _ptr_mut_add(desc.dst, (y as u64) * dst_step)
+				local x: u32 = 0
+				while x < desc.width do
+					_unpack_u8(_ptr_const_add(s_row, (x as u64) * s_bpp64), desc.src_format, &px8[0])
+					_pack_u8(_ptr_mut_add(d_row, (x as u64) * d_bpp64), desc.dst_format, &px8[0])
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK as i32
+		end
+
+		if _fmt_is_int(desc.src_format) and _fmt_is_int(desc.dst_format) then
+			local px16: [4]u16
+			local y: u32 = 0
+			while y < desc.height do
+				local s_row: *const u8 = _ptr_const_add(desc.src, (y as u64) * src_step)
+				local d_row: *u8 = _ptr_mut_add(desc.dst, (y as u64) * dst_step)
+				local x: u32 = 0
+				while x < desc.width do
+					_unpack_u16(_ptr_const_add(s_row, (x as u64) * s_bpp64), desc.src_format, &px16[0])
+					_pack_u16(_ptr_mut_add(d_row, (x as u64) * d_bpp64), desc.dst_format, &px16[0])
+					x = x + 1
+				end
+				y = y + 1
+			end
+			return it.OK as i32
+		end
+
+		local pxf: [4]f32
+		local y: u32 = 0
+		while y < desc.height do
+			local s_row: *const u8 = _ptr_const_add(desc.src, (y as u64) * src_step)
+			local d_row: *u8 = _ptr_mut_add(desc.dst, (y as u64) * dst_step)
+			local x: u32 = 0
+			while x < desc.width do
+				_unpack_f32(_ptr_const_add(s_row, (x as u64) * s_bpp64), desc.src_format, &pxf[0])
+				_pack_f32(_ptr_mut_add(d_row, (x as u64) * d_bpp64), desc.dst_format, &pxf[0])
+				x = x + 1
+			end
+			y = y + 1
+		end
+		return it.OK as i32
+	end
+
+	// ---- 2. EXIF Orientation (1..8, arbitrary bpp 1..16) ----
+
+	export function apply_orientation(desc: *const OrientDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID as i32
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID as i32
+		end
+		if desc.bpp == 0 or desc.bpp > 16 then
+			return it.ERR_INVALID as i32
+		end
+		local ori: u32 = desc.orientation
+		if ori == 0 then
+			ori = 1
+		end
+		if ori > 8 then
+			return it.ERR_INVALID as i32
+		end
+
+		local w: u64 = desc.width as u64
+		local h: u64 = desc.height as u64
+		local bpp: u64 = desc.bpp as u64
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local pixels: u64 = w * h
+		if pixels > (max_u64 / bpp) then
+			return it.ERR_OVERFLOW as i32
+		end
+		local total: u64 = pixels * bpp
+		if total > (desc.src_len as u64) or total > (desc.dst_capacity as u64) then
+			return it.ERR_BUFFER as i32
+		end
+
+		local s_addr: u64 = desc.src as u64
+		local d_addr: u64 = desc.dst as u64
+		if total > (max_u64 - s_addr) or total > (max_u64 - d_addr) then
+			return it.ERR_OVERFLOW as i32
+		end
+		if d_addr < (s_addr + total) and s_addr < (d_addr + total) then
+			return it.ERR_INVALID as i32
+		end
+
+		local ow: u64 = w
+		local oh: u64 = h
+		if ori >= 5 then
+			ow = h
+			oh = w
+		end
+
+		local sy: u64 = 0
+		while sy < h do
+			local sx: u64 = 0
+			while sx < w do
+				local dx: u64 = sx
+				local dy: u64 = sy
+				if ori == 2 then
+					dx = w - 1 - sx
+				else
+					if ori == 3 then
+						dx = w - 1 - sx
+						dy = h - 1 - sy
+					else
+						if ori == 4 then
+							dy = h - 1 - sy
+						else
+							if ori == 5 then
+								dx = sy
+								dy = sx
+							else
+								if ori == 6 then
+									dx = h - 1 - sy
+									dy = sx
+								else
+									if ori == 7 then
+										dx = h - 1 - sy
+										dy = w - 1 - sx
+									else
+										if ori == 8 then
+											dx = sy
+											dy = w - 1 - sx
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+
+				local src_p: *const u8 = _ptr_const_add(desc.src, (sy * w + sx) * bpp)
+				local dst_p: *u8 = _ptr_mut_add(desc.dst, (dy * ow + dx) * bpp)
+				local k: u64 = 0
+				while k < bpp do
+					_ptr_mut_add(dst_p, k).* = _ptr_const_add(src_p, k).*
+					k = k + 1
+				end
+				sx = sx + 1
+			end
+			sy = sy + 1
+		end
+
+		if desc.out_width ~= nil then
+			desc.out_width.* = ow as u32
+		end
+		if desc.out_height ~= nil then
+			desc.out_height.* = oh as u32
+		end
+		return it.OK as i32
+	end
+
+	// ---- 3. RGBA8 Animation Compositing & Disposal ----
+
+	function _ranges_overlap(a_addr: u64, a_len: u64, b_addr: u64, b_len: u64): bool
+		if a_len == 0 or b_len == 0 then
+			return false
+		end
+		return a_addr < (b_addr + b_len) and b_addr < (a_addr + a_len)
+	end
+
+	function _validate_frame_rect(desc: *const CompositeDesc): i32
+		if desc == nil or desc.canvas == nil or desc.frame == nil then
+			return it.ERR_INVALID as i32
+		end
+		if desc.canvas_width == 0 or desc.canvas_height == 0 then
+			return it.ERR_INVALID as i32
+		end
+		local cw: u64 = desc.canvas_width as u64
+		local ch: u64 = desc.canvas_height as u64
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local canvas_px: u64 = cw * ch
+		if canvas_px > (max_u64 / 4) then
+			return it.ERR_OVERFLOW as i32
+		end
+		local f: *const it.FrameInfo = desc.frame
+		if ((f.x as u64) + (f.width as u64)) > cw then
+			return it.ERR_INVALID as i32
+		end
+		if ((f.y as u64) + (f.height as u64)) > ch then
+			return it.ERR_INVALID as i32
+		end
+		return it.OK as i32
+	end
+
+	function _blend_over_px(dst_p: *u8, src_p: *const u8)
+		local sr: u32 = src_p.* as u32
+		local sg: u32 = _ptr_const_add(src_p, 1).* as u32
+		local sb: u32 = _ptr_const_add(src_p, 2).* as u32
+		local sa: u32 = _ptr_const_add(src_p, 3).* as u32
+
+		if sa == 0 then
+			return
+		end
+		if sa == 255 then
+			dst_p.* = sr as u8
+			_ptr_mut_add(dst_p, 1).* = sg as u8
+			_ptr_mut_add(dst_p, 2).* = sb as u8
+			_ptr_mut_add(dst_p, 3).* = 255
+			return
+		end
+
+		local dr: u32 = dst_p.* as u32
+		local dg: u32 = _ptr_mut_add(dst_p, 1).* as u32
+		local db: u32 = _ptr_mut_add(dst_p, 2).* as u32
+		local da: u32 = _ptr_mut_add(dst_p, 3).* as u32
+
+		if da == 0 then
+			dst_p.* = sr as u8
+			_ptr_mut_add(dst_p, 1).* = sg as u8
+			_ptr_mut_add(dst_p, 2).* = sb as u8
+			_ptr_mut_add(dst_p, 3).* = sa as u8
+			return
+		end
+
+		local inv_sa: u32 = 255 - sa
+		local da_scaled: u32 = da * inv_sa
+		local sa255: u32 = sa * 255
+		local out_a_num: u32 = sa255 + da_scaled
+		local half_a: u32 = out_a_num >> 1
+
+		local out_r: u32 = (sr * sa255 + dr * da_scaled + half_a) / out_a_num
+		local out_g: u32 = (sg * sa255 + dg * da_scaled + half_a) / out_a_num
+		local out_b: u32 = (sb * sa255 + db * da_scaled + half_a) / out_a_num
+		local out_a: u32 = (out_a_num + 127) / 255
+
+		if out_r > 255 then
+			out_r = 255
+		end
+		if out_g > 255 then
+			out_g = 255
+		end
+		if out_b > 255 then
+			out_b = 255
+		end
+		if out_a > 255 then
+			out_a = 255
+		end
+
+		dst_p.* = out_r as u8
+		_ptr_mut_add(dst_p, 1).* = out_g as u8
+		_ptr_mut_add(dst_p, 2).* = out_b as u8
+		_ptr_mut_add(dst_p, 3).* = out_a as u8
+	end
+
+	export function composite_frame(desc: *const CompositeDesc): i32
+		local rc: i32 = _validate_frame_rect(desc)
+		if rc ~= (it.OK as i32) then
+			return rc
+		end
+		if desc.frame_rgba == nil then
+			return it.ERR_INVALID as i32
+		end
+		local f: *const it.FrameInfo = desc.frame
+		if f.blend_op ~= (it.BLEND_SOURCE as u8) and f.blend_op ~= (it.BLEND_OVER as u8) then
+			return it.ERR_UNSUPPORTED as i32
+		end
+		if f.dispose_op ~= (it.DISPOSE_NONE as u8) and f.dispose_op ~= (it.DISPOSE_BACKGROUND as u8) and f.dispose_op ~= (it.DISPOSE_PREVIOUS as u8) then
+			return it.ERR_UNSUPPORTED as i32
+		end
+		if f.dispose_op == (it.DISPOSE_PREVIOUS as u8) and desc.prev_backup == nil then
+			return it.ERR_INVALID as i32
+		end
+
+		local cw: u64 = desc.canvas_width as u64
+		local ch: u64 = desc.canvas_height as u64
+		local fw: u64 = f.width as u64
+		local fh: u64 = f.height as u64
+		local fx0: u64 = f.x as u64
+		local fy0: u64 = f.y as u64
+
+		local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+		local canvas_bytes: u64 = (cw * ch) * 4
+		local frame_bytes: u64 = (fw * fh) * 4
+		local c_addr: u64 = desc.canvas as u64
+		local f_addr: u64 = desc.frame_rgba as u64
+		if canvas_bytes > (max_u64 - c_addr) or frame_bytes > (max_u64 - f_addr) then
+			return it.ERR_OVERFLOW as i32
+		end
+		if _ranges_overlap(c_addr, canvas_bytes, f_addr, frame_bytes) then
+			return it.ERR_INVALID as i32
+		end
+		if desc.prev_backup ~= nil then
+			local p_addr: u64 = desc.prev_backup as u64
+			if frame_bytes > (max_u64 - p_addr) then
+				return it.ERR_OVERFLOW as i32
+			end
+			if _ranges_overlap(c_addr, canvas_bytes, p_addr, frame_bytes) or _ranges_overlap(f_addr, frame_bytes, p_addr, frame_bytes) then
+				return it.ERR_INVALID as i32
+			end
+		end
+
+		// Save previous canvas rect before compositing if DISPOSE_PREVIOUS
+		if f.dispose_op == (it.DISPOSE_PREVIOUS as u8) then
+			local sy: u64 = 0
+			while sy < fh do
+				local sx: u64 = 0
+				while sx < fw do
+					local cp: *const u8 = _ptr_const_add(desc.canvas as *const u8, ((fy0 + sy) * cw + (fx0 + sx)) * 4)
+					local bp: *u8 = _ptr_mut_add(desc.prev_backup, (sy * fw + sx) * 4)
+					_wr_u32_le(bp, _rd_u32_le(cp))
+					sx = sx + 1
+				end
+				sy = sy + 1
+			end
+		end
+
+		local fy: u64 = 0
+		while fy < fh do
+			local fx: u64 = 0
+			while fx < fw do
+				local src_p: *const u8 = _ptr_const_add(desc.frame_rgba, (fy * fw + fx) * 4)
+				local dst_p: *u8 = _ptr_mut_add(desc.canvas, ((fy0 + fy) * cw + (fx0 + fx)) * 4)
+				if f.blend_op == (it.BLEND_SOURCE as u8) then
+					_wr_u32_le(dst_p, _rd_u32_le(src_p))
+				else
+					_blend_over_px(dst_p, src_p)
+				end
+				fx = fx + 1
+			end
+			fy = fy + 1
+		end
+		return it.OK as i32
+	end
+
+	export function dispose_frame(desc: *const CompositeDesc): i32
+		local rc: i32 = _validate_frame_rect(desc)
+		if rc ~= (it.OK as i32) then
+			return rc
+		end
+		local f: *const it.FrameInfo = desc.frame
+		if f.dispose_op == (it.DISPOSE_NONE as u8) then
+			return it.OK as i32
+		end
+
+		local cw: u64 = desc.canvas_width as u64
+		local fw: u64 = f.width as u64
+		local fh: u64 = f.height as u64
+		local fx0: u64 = f.x as u64
+		local fy0: u64 = f.y as u64
+
+		if f.dispose_op == (it.DISPOSE_BACKGROUND as u8) then
+			local bg: u32 = f.bg_rgba
+			local fy: u64 = 0
+			while fy < fh do
+				local fx: u64 = 0
+				while fx < fw do
+					local dp: *u8 = _ptr_mut_add(desc.canvas, ((fy0 + fy) * cw + (fx0 + fx)) * 4)
+					_wr_u32_le(dp, bg)
+					fx = fx + 1
+				end
+				fy = fy + 1
+			end
+			return it.OK as i32
+		end
+
+		if f.dispose_op == (it.DISPOSE_PREVIOUS as u8) then
+			if desc.prev_backup == nil then
+				return it.ERR_INVALID as i32
+			end
+			local max_u64: u64 = 0xFFFFFFFFFFFFFFFF
+			local canvas_bytes: u64 = (cw * (desc.canvas_height as u64)) * 4
+			local frame_bytes: u64 = (fw * fh) * 4
+			local c_addr: u64 = desc.canvas as u64
+			local p_addr: u64 = desc.prev_backup as u64
+			if canvas_bytes > (max_u64 - c_addr) or frame_bytes > (max_u64 - p_addr) then
+				return it.ERR_OVERFLOW as i32
+			end
+			if _ranges_overlap(c_addr, canvas_bytes, p_addr, frame_bytes) then
+				return it.ERR_INVALID as i32
+			end
+			local fy: u64 = 0
+			while fy < fh do
+				local fx: u64 = 0
+				while fx < fw do
+					local bp: *const u8 = _ptr_const_add(desc.prev_backup as *const u8, (fy * fw + fx) * 4)
+					local dst_p: *u8 = _ptr_mut_add(desc.canvas, ((fy0 + fy) * cw + (fx0 + fx)) * 4)
+					_wr_u32_le(dst_p, _rd_u32_le(bp))
+					fx = fx + 1
+				end
+				fy = fy + 1
+			end
+			return it.OK as i32
+		end
+
+		return it.ERR_UNSUPPORTED as i32
+	end
+
+end

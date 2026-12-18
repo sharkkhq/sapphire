@@ -1304,8 +1304,7 @@ if_arch x86_64
     .st_bsearch:
         cmp r13, r14
         jae .st_scan_from
-        mov rax, r13
-        add rax, r14
+        lea rax, [r13 + r14]
         shr rax, 1                      // mid
         mov rdx, rax
         shl rdx, 6
@@ -1373,8 +1372,7 @@ if_arch x86_64
     .st_ev_bs:
         cmp r10, r11
         jae .st_ev_done
-        mov rcx, r10
-        add rcx, r11
+        lea rcx, [r10 + r11]
         shr rcx, 1
         mov rdx, rcx
         shl rdx, 6
@@ -1438,8 +1436,7 @@ if_arch x86_64
     .spos_bsearch:
         cmp r13, r14
         jae .spos_scan
-        mov rax, r13
-        add rax, r14
+        lea rax, [r13 + r14]
         shr rax, 1
         mov rdx, rax
         shl rdx, 6
@@ -1503,8 +1500,7 @@ if_arch x86_64
     .spos_ev_bs:
         cmp r10, r11
         jae .spos_ev_done
-        mov rcx, r10
-        add rcx, r11
+        lea rcx, [r10 + r11]
         shr rcx, 1
         mov rdx, rcx
         shl rdx, 6
@@ -1848,8 +1844,7 @@ if_arch x86_64
     .lw_ub:
         cmp r13, r14
         jae .lw_ub_done
-        mov rcx, r13
-        add rcx, r14
+        lea rcx, [r13 + r14]
         shr rcx, 1
         mov r8, rcx
         shl r8, 4
@@ -2056,8 +2051,7 @@ if_arch x86_64
     .lq_bs:
         cmp r10, r11
         jae .lq_scan
-        mov rax, r10
-        add rax, r11
+        lea rax, [r10 + r11]
         shr rax, 1
         mov rdx, rax
         shl rdx, 6
@@ -2371,8 +2365,7 @@ if_arch x86_64
 	.kpst_bs:
 		cmp r13, r14
 		jae .kpst_scan
-		mov r15, r13
-		add r15, r14
+		lea r15, [r13 + r14]
 		shr r15, 1                      // mid
 		mov qword [rsp + 24], r15       // save mid
 		mov rsi, r15
@@ -2517,8 +2510,7 @@ if_arch x86_64
 	.kpsp_bs:
 		cmp r13, r14
 		jae .kpsp_scan
-		mov r15, r13
-		add r15, r14
+		lea r15, [r13 + r14]
 		shr r15, 1                      // mid
 		mov qword [rsp + 24], r15       // save mid
 		mov rsi, r15
@@ -3356,8 +3348,7 @@ if_arch x86_64
     .kplw_ub:
         cmp r13, r14
         jae .kplw_ub_done
-        mov r15, r13
-        add r15, r14
+        lea r15, [r13 + r14]
         shr r15, 1
         mov rsi, r15
         shl rsi, 4

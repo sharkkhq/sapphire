@@ -319,6 +319,7 @@ text_end:
 
 rw_start:
 file_end:
+emit io.bss
 region bss, nobits
     g_wave: reserve kabi.KfdWaveInfo, align=16
     g_stop: reserve ktrap.KfdWaveStopInfo, align=8

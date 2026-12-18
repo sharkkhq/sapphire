@@ -65,7 +65,7 @@ struct ModCacheEntry, layout=c
 	packed_ver: u64     // +32  (1<<48)|(maj<<32)|(min<<16)|pat, or 0 if unversioned
 	kind:       u64     // +40  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
 	hash_ptr:   u64     // +48  pointer to 32-byte BLAKE3-256 digest of raw file bytes
-	_pad:       u64     // +56
+	target_abi: u64     // +56  ABI mode this cache entry was loaded under (0 = ABI_PORTABLE)
 end
 assert ModCacheEntry.SIZE == 64
 
@@ -77,6 +77,26 @@ struct ProvEntry, layout=c
 	hash_ptr:   u64     // +24  pointer to 32-byte BLAKE3-256 digest
 end
 assert ProvEntry.SIZE == 32
+
+MAX_INL_DEPTH = 2
+MAX_INL_VARS  = 16
+INL_NONE      = 0
+INL_EXPR      = 1
+INL_STMTS     = 2
+
+// ---- Active Inline Call Frame (256 bytes, power-of-two: idx << 8) ----
+struct InlFrame, layout=c
+	fn_id:    u64       // +0   inlined NK_FUNC_DECL node ID
+	ret_lbl:  u64       // +8   inline exit label ID (.L<ret_lbl>) for INL_STMTS
+	mod_sym:  u64       // +16  caller's root SYMK_MODULE alias for cross-module cold calls (0 if intra-module)
+	orig_mod: u64       // +24  original module SYMK_MODULE tag on callee's AstNode.d (for same-module check)
+	var_cnt:  u64       // +32  active params + locals count (0..16)
+	is_void:  u64       // +40  1 if callee returns void, else 0
+	sym:      u32[16]   // +48  64 bytes: callee param/local Sym IDs
+	kind:     u8[16]    // +112 16 bytes: 1=imm, 2=r_sK, 3=frame.e<val>, 4=frame.l<val>
+	val:      u64[16]   // +128 128 bytes: imm / reg_idx / e_slot / l_slot
+end
+assert InlFrame.SIZE == 256
 
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
@@ -136,11 +156,8 @@ struct State, layout=c
     import_depth:    u64
     cur_ns_sym:      u64
     reproducible:    u64
-    inl_active:      u64
-    inl_argc:        u64
-    inl_sym:         u32[6]
-    inl_kind:        u8[8]
-    inl_val:         u64[6]
+    inl_depth:       u64
+    inl_frames:      u8[512]
     cur_vdepth:      u64
     last_loc_line:   u64
     defer_depth:     u64
@@ -157,6 +174,23 @@ struct State, layout=c
     jt_head:         u64
     jt_tail:         u64
     jt_cnt:          u64
+    flow_init_ptr:   u64
+    flow_init_cap:   u64
+    flow_term:       u64
+    allow_ret2:      u64
+    cur_fn_n_fprom:  u64
+    src_base_ptr:    u64
+    sym_ht_cap:      u64
+    sym_ht_cnt:      u64
+    type_ht_ptr:     u64
+    type_ht_cap:     u64
+    type_ht_cnt:     u64
+    mod_ht_ptr:      u64
+    mod_ht_cap:      u64
+    imp_cache_ptr:   u64
+    imp_cache_cap:   u64
+    imp_cache_cnt:   u64
+    shadow_probe:    u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -305,6 +339,7 @@ NFLG_HAS_WIDE_CALL  = 65536 // function contains a call with >= 5 args (win64_x6
 NFLG_UNION          = 131072 // union Name ... end (NK_STRUCT_DECL with all fields at offset 0)
 NFLG_INDIRECT_CALL  = 262144 // NK_CALL through a TY_FN function pointer (invoke_ind)
 NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
+NFLG_NO_INLINE      = 1048576 // call site gated from INL_STMTS inlining by caller pressure/budget
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -516,6 +551,7 @@ TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem
 TY_UNTYPED_FLOAT = 12   // untyped float literal
 TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
 TY_FN           = 14    // typed function pointer (size=8, align=8, elem=ret_tid, count=argc, name_ptr=u32[6] param tids)
+TY_ERROR        = 15    // poison/error type sentinel (suppresses cascading diagnostics)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -544,7 +580,8 @@ TY_ID_I32X4       = 22
 TY_ID_U32X2       = 23
 TY_ID_U32X3       = 24
 TY_ID_U32X4       = 25
-TY_FIRST_USER     = 26
+TY_ID_ERROR       = 26
+TY_FIRST_USER     = 27
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c
@@ -599,6 +636,11 @@ SFLG_FP_CLOBBERS   = 512   // function directly or transitively clobbers FP/vect
 SFLG_UNION         = 1024  // SYMK_STRUCT is a union (all fields at offset 0)
 SFLG_PIN_READ      = 2048  // function directly or transitively reads a pinned register
 SFLG_PIN_WRITE     = 4096  // function directly or transitively writes a pinned register
+SFLG_EVALUATING    = 8192  // cycle guard while evaluating const / laying out struct / resolving alias
+SFLG_LAID_OUT      = 16384 // struct/union layout finalized (for on-demand layout)
+SFLG_PACKED        = 32768 // packed struct layout (align=1, no field/tail padding)
+SFLG_EMITTED       = 65536 // struct/union already emitted in topological codegen order
+SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation unit (import_depth == 0)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

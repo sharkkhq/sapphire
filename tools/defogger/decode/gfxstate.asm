@@ -372,7 +372,7 @@ contract gfxstate_resolve_shader
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 832
+    stack_max 840
     stack_net 0
 end
 

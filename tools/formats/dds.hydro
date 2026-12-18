@@ -1,0 +1,1615 @@
+// tools/formats/dds.hydro — Freestanding Layer 1 Microsoft DDS (Legacy + DX10) Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Authoritative spec: Microsoft DDS Programming Guide (Legacy DDS_HEADER + DDS_HEADER_DXT10).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_codec.asm" as tex_codec
+
+const _DDS_MAGIC: u32 = 0x20534444
+const _DDS_HEADER_SIZE: u32 = 124
+const _DDS_PF_SIZE: u32 = 32
+const _DDS_LEGACY_TOTAL: u64 = 128
+const _DDS_DX10_TOTAL: u64 = 148
+
+// DDS_HEADER.dwFlags
+const _DDSD_CAPS: u32 = 0x1
+const _DDSD_HEIGHT: u32 = 0x2
+const _DDSD_WIDTH: u32 = 0x4
+const _DDSD_PITCH: u32 = 0x8
+const _DDSD_PIXELFORMAT: u32 = 0x1000
+const _DDSD_LINEARSIZE: u32 = 0x80000
+
+// DDS_PIXELFORMAT.dwFlags
+const _DDPF_ALPHAPIXELS: u32 = 0x1
+const _DDPF_ALPHA: u32 = 0x2
+const _DDPF_FOURCC: u32 = 0x4
+const _DDPF_RGB: u32 = 0x40
+const _DDPF_LUMINANCE: u32 = 0x20000
+
+// DDS_HEADER.dwCaps / dwCaps2
+const _DDSCAPS_TEXTURE: u32 = 0x1000
+const _DDSCAPS2_CUBEMAP: u32 = 0x200
+const _DDSCAPS2_CUBEMAP_ALLFACES: u32 = 0xFC00
+const _DDSCAPS2_VOLUME: u32 = 0x200000
+
+// FourCC constants (little-endian)
+const _FOURCC_DXT1: u32 = 0x31545844
+const _FOURCC_DXT2: u32 = 0x32545844
+const _FOURCC_DXT3: u32 = 0x33545844
+const _FOURCC_DXT4: u32 = 0x34545844
+const _FOURCC_DXT5: u32 = 0x35545844
+const _FOURCC_ATI1: u32 = 0x31495441
+const _FOURCC_BC4U: u32 = 0x55344342
+const _FOURCC_ATI2: u32 = 0x32495441
+const _FOURCC_BC5U: u32 = 0x55354342
+const _FOURCC_DX10: u32 = 0x30315844
+const _D3DFMT_A16B16G16R16: u32 = 36
+const _D3DFMT_A16B16G16R16F: u32 = 113
+const _D3DFMT_A32B32G32R32F: u32 = 116
+
+// DX10 resourceDimension & miscFlag
+const _D3D10_DIM_TEX1D: u32 = 2
+const _D3D10_DIM_TEX2D: u32 = 3
+const _D3D10_DIM_TEX3D: u32 = 4
+const _D3D11_MISC_TEXTURECUBE: u32 = 0x4
+
+// DXGI_FORMAT constants
+const _DXGI_R32G32B32A32_FLOAT: u32 = 2
+const _DXGI_R32G32B32_FLOAT: u32 = 6
+const _DXGI_R16G16B16A16_FLOAT: u32 = 10
+const _DXGI_R16G16B16A16_UNORM: u32 = 11
+const _DXGI_R8G8B8A8_UNORM: u32 = 28
+const _DXGI_R8G8B8A8_UNORM_SRGB: u32 = 29
+const _DXGI_R8_UNORM: u32 = 61
+const _DXGI_BC1_UNORM: u32 = 71
+const _DXGI_BC1_UNORM_SRGB: u32 = 72
+const _DXGI_BC2_UNORM: u32 = 74
+const _DXGI_BC2_UNORM_SRGB: u32 = 75
+const _DXGI_BC3_UNORM: u32 = 77
+const _DXGI_BC3_UNORM_SRGB: u32 = 78
+const _DXGI_BC4_UNORM: u32 = 80
+const _DXGI_BC5_UNORM: u32 = 83
+const _DXGI_B8G8R8A8_UNORM: u32 = 87
+const _DXGI_B8G8R8A8_UNORM_SRGB: u32 = 91
+const _DXGI_BC6H_UF16: u32 = 95
+const _DXGI_BC6H_SF16: u32 = 96
+const _DXGI_BC7_UNORM: u32 = 98
+const _DXGI_BC7_UNORM_SRGB: u32 = 99
+
+export struct DdsSurfaceDesc
+	data_offset: u64
+	byte_size: u64
+	row_pitch: u32
+	width: u32
+	height: u32
+	depth: u32
+	dxgi_format: u32
+	pixel_format: u32
+end
+const assert(sizeof(DdsSurfaceDesc) == 40)
+
+export struct DdsQuery
+	src: *const u8
+	src_len: usize
+	array_index: u32
+	mip_level: u32
+end
+const assert(sizeof(DdsQuery) == 24)
+
+struct _DdsHeader
+	width: u32
+	height: u32
+	depth: u32
+	mip_count: u32
+	array_slices: u32
+	dxgi_format: u32
+	pixel_format: u32
+	header_bytes: u64
+	pf_flags: u32
+	rgb_bit_count: u32
+	r_mask: u32
+	g_mask: u32
+	b_mask: u32
+	a_mask: u32
+	block_bytes: u32
+	bytes_per_px: u32
+	color_space: u16
+	transfer: u16
+	bit_depth: u8
+	channels: u8
+	img_flags: u8
+	is_block: u8
+	is_legacy_uncomp: u8
+	is_custom_mask: u8
+	_pad0: u16
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: u64): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _rd_u16_le(p: *const u8, off: u64): u16
+		local lo: u16 = _rd_u8(p, off) as u16
+		local hi: u16 = _rd_u8(p, off + 1) as u16
+		return lo | (hi << 8)
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local lo: u32 = _rd_u16_le(p, off) as u32
+		local hi: u32 = _rd_u16_le(p, off + 2) as u32
+		return lo | (hi << 16)
+	end
+
+	function _rd_u64_le(p: *const u8, off: u64): u64
+		local lo: u64 = _rd_u32_le(p, off) as u64
+		local hi: u64 = _rd_u32_le(p, off + 4) as u64
+		return lo | (hi << 32)
+	end
+
+	function _wr_u8(p: *u8, off: u64, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+		_wr_u8(p, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, _rd_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	function _zero_bytes(dst: *u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_wr_u8(dst, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _max_u32(a: u32, b: u32): u32
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _max_u64(a: u64, b: u64): u64
+		if a > b then
+			return a
+		end
+		return b
+	end
+
+	function _count_bits_u32(v: u32): u32
+		local x: u32 = v
+		local cnt: u32 = 0
+		while x ~= 0 do
+			if (x & 1) ~= 0 then
+				cnt = cnt + 1
+			end
+			x = x >> 1
+		end
+		return cnt
+	end
+
+	function _mask_shift_bits(mask: u32): (u32, u32)
+		if mask == 0 then
+			return 0, 0
+		end
+		local sh: u32 = 0
+		local m: u32 = mask
+		while (m & 1) == 0 do
+			m = m >> 1
+			sh = sh + 1
+		end
+		local bits: u32 = 0
+		while (m & 1) ~= 0 do
+			m = m >> 1
+			bits = bits + 1
+		end
+		return sh, bits
+	end
+
+	function _mask_is_contiguous(m: u32): bool
+		if m == 0 then
+			return true
+		end
+		local lowbit: u32 = m & (0 - m)
+		return ((m + lowbit) & m) == 0
+	end
+
+	function _extract_channel(px: u32, mask: u32, sh: u32, bits: u32, default_val: u8): u8
+		if mask == 0 or bits == 0 then
+			return default_val
+		end
+		local bit_mask: u64 = ((1 as u64) << (bits as u64)) - 1
+		local raw: u32 = ((((px & mask) >> sh) as u64) & bit_mask) as u32
+		if bits == 8 then
+			return (raw & 0xFF) as u8
+		end
+		if bits > 8 then
+			return ((raw >> (bits - 8)) & 0xFF) as u8
+		end
+		local max_v: u32 = ((1 as u32) << bits) - 1
+		local scaled: u32 = (raw * 255 + (max_v >> 1)) / max_v
+		return (scaled & 0xFF) as u8
+	end
+
+	function _fill_dxgi_format(dxgi: u32, hdr: *_DdsHeader): i32
+		hdr.dxgi_format = dxgi
+		hdr.is_legacy_uncomp = 0
+		hdr.is_custom_mask = 0
+		hdr.color_space = it.CS_LINEAR as u16
+		hdr.transfer = it.TRANSFER_LINEAR as u16
+		if dxgi == _DXGI_R32G32B32A32_FLOAT then
+			hdr.pixel_format = it.FMT_RGBA32F
+			hdr.is_block = 0
+			hdr.bytes_per_px = 16
+			hdr.bit_depth = 32
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif dxgi == _DXGI_R32G32B32_FLOAT then
+			hdr.pixel_format = it.FMT_RGB32F
+			hdr.is_block = 0
+			hdr.bytes_per_px = 12
+			hdr.bit_depth = 32
+			hdr.channels = 3
+			hdr.img_flags = it.IMG_FLAG_HDR as u8
+			return it.OK
+		elseif dxgi == _DXGI_R16G16B16A16_FLOAT then
+			hdr.pixel_format = it.FMT_RGBA16F
+			hdr.is_block = 0
+			hdr.bytes_per_px = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = (it.IMG_FLAG_HAS_ALPHA | it.IMG_FLAG_HDR) as u8
+			return it.OK
+		elseif dxgi == _DXGI_R16G16B16A16_UNORM then
+			hdr.pixel_format = it.FMT_RGBA16
+			hdr.is_block = 0
+			hdr.bytes_per_px = 8
+			hdr.bit_depth = 16
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			return it.OK
+		elseif dxgi == _DXGI_R8G8B8A8_UNORM or dxgi == _DXGI_R8G8B8A8_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_RGBA8
+			hdr.is_block = 0
+			hdr.bytes_per_px = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_R8G8B8A8_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif dxgi == _DXGI_B8G8R8A8_UNORM or dxgi == _DXGI_B8G8R8A8_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_BGRA8
+			hdr.is_block = 0
+			hdr.bytes_per_px = 4
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_B8G8R8A8_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif dxgi == _DXGI_R8_UNORM then
+			hdr.pixel_format = it.FMT_GRAY8
+			hdr.is_block = 0
+			hdr.bytes_per_px = 1
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif dxgi == _DXGI_BC1_UNORM or dxgi == _DXGI_BC1_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_BC1
+			hdr.is_block = 1
+			hdr.block_bytes = 8
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_BC1_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif dxgi == _DXGI_BC2_UNORM or dxgi == _DXGI_BC2_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_BC2
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_BC2_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif dxgi == _DXGI_BC3_UNORM or dxgi == _DXGI_BC3_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_BC3
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_BC3_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		elseif dxgi == _DXGI_BC4_UNORM then
+			hdr.pixel_format = it.FMT_BC4
+			hdr.is_block = 1
+			hdr.block_bytes = 8
+			hdr.bit_depth = 8
+			hdr.channels = 1
+			hdr.color_space = it.CS_GRAY as u16
+			hdr.img_flags = 0
+			return it.OK
+		elseif dxgi == _DXGI_BC5_UNORM then
+			hdr.pixel_format = it.FMT_BC5
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 2
+			hdr.img_flags = 0
+			return it.OK
+		elseif dxgi == _DXGI_BC6H_UF16 then
+			hdr.pixel_format = it.FMT_BC6H_UF16
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 16
+			hdr.channels = 3
+			hdr.img_flags = it.IMG_FLAG_HDR as u8
+			return it.OK
+		elseif dxgi == _DXGI_BC6H_SF16 then
+			hdr.pixel_format = it.FMT_BC6H_SF16
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 16
+			hdr.channels = 3
+			hdr.img_flags = it.IMG_FLAG_HDR as u8
+			return it.OK
+		elseif dxgi == _DXGI_BC7_UNORM or dxgi == _DXGI_BC7_UNORM_SRGB then
+			hdr.pixel_format = it.FMT_BC7
+			hdr.is_block = 1
+			hdr.block_bytes = 16
+			hdr.bit_depth = 8
+			hdr.channels = 4
+			hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			if dxgi == _DXGI_BC7_UNORM_SRGB then
+				hdr.color_space = it.CS_SRGB as u16
+				hdr.transfer = it.TRANSFER_SRGB as u16
+			end
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _parse_legacy_pf(hdr: *_DdsHeader, fourcc: u32): i32
+		if (hdr.pf_flags & _DDPF_FOURCC) ~= 0 then
+			if fourcc == _FOURCC_DXT1 then
+				return _fill_dxgi_format(_DXGI_BC1_UNORM, hdr)
+			elseif fourcc == _FOURCC_DXT2 then
+				local rc: i32 = _fill_dxgi_format(_DXGI_BC2_UNORM, hdr)
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_PREMUL_ALPHA as u8)
+				return rc
+			elseif fourcc == _FOURCC_DXT3 then
+				return _fill_dxgi_format(_DXGI_BC2_UNORM, hdr)
+			elseif fourcc == _FOURCC_DXT4 then
+				local rc: i32 = _fill_dxgi_format(_DXGI_BC3_UNORM, hdr)
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_PREMUL_ALPHA as u8)
+				return rc
+			elseif fourcc == _FOURCC_DXT5 then
+				return _fill_dxgi_format(_DXGI_BC3_UNORM, hdr)
+			elseif fourcc == _FOURCC_ATI1 or fourcc == _FOURCC_BC4U then
+				return _fill_dxgi_format(_DXGI_BC4_UNORM, hdr)
+			elseif fourcc == _FOURCC_ATI2 or fourcc == _FOURCC_BC5U then
+				return _fill_dxgi_format(_DXGI_BC5_UNORM, hdr)
+			elseif fourcc == _D3DFMT_A16B16G16R16 then
+				return _fill_dxgi_format(_DXGI_R16G16B16A16_UNORM, hdr)
+			elseif fourcc == _D3DFMT_A16B16G16R16F then
+				return _fill_dxgi_format(_DXGI_R16G16B16A16_FLOAT, hdr)
+			elseif fourcc == _D3DFMT_A32B32G32R32F then
+				return _fill_dxgi_format(_DXGI_R32G32B32A32_FLOAT, hdr)
+			end
+			return it.ERR_UNSUPPORTED
+		end
+
+		local bpp_bits: u32 = hdr.rgb_bit_count
+		if bpp_bits ~= 8 and bpp_bits ~= 16 and bpp_bits ~= 24 and bpp_bits ~= 32 then
+			return it.ERR_UNSUPPORTED
+		end
+		hdr.is_block = 0
+		hdr.is_legacy_uncomp = 1
+		hdr.bytes_per_px = bpp_bits >> 3
+		hdr.bit_depth = 8
+		hdr.color_space = it.CS_SRGB as u16
+		hdr.transfer = it.TRANSFER_SRGB as u16
+		hdr.dxgi_format = 0
+
+		local has_alpha: bool = ((hdr.pf_flags & _DDPF_ALPHAPIXELS) ~= 0) and (hdr.a_mask ~= 0)
+		if (hdr.pf_flags & _DDPF_RGB) ~= 0 then
+			local rm: u32 = hdr.r_mask
+			local gm: u32 = hdr.g_mask
+			local bm: u32 = hdr.b_mask
+			local am: u32 = hdr.a_mask
+			if (not _mask_is_contiguous(rm)) or (not _mask_is_contiguous(gm)) or (not _mask_is_contiguous(bm)) then
+				return it.ERR_CORRUPT
+			end
+			if (rm & gm) ~= 0 or (rm & bm) ~= 0 or (gm & bm) ~= 0 then
+				return it.ERR_CORRUPT
+			end
+			if has_alpha then
+				if (not _mask_is_contiguous(am)) or (((rm | gm | bm) & am) ~= 0) then
+					return it.ERR_CORRUPT
+				end
+			end
+			hdr.channels = 3
+			if has_alpha then
+				hdr.channels = 4
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+			end
+			if bpp_bits == 32 then
+				if hdr.r_mask == 0x000000FF and hdr.g_mask == 0x0000FF00 and hdr.b_mask == 0x00FF0000 then
+					hdr.pixel_format = it.FMT_RGBA8
+					if has_alpha and hdr.a_mask == 0xFF000000 then
+						hdr.dxgi_format = _DXGI_R8G8B8A8_UNORM
+						hdr.is_custom_mask = 0
+					else
+						hdr.is_custom_mask = 1
+					end
+					return it.OK
+				elseif hdr.r_mask == 0x00FF0000 and hdr.g_mask == 0x0000FF00 and hdr.b_mask == 0x000000FF then
+					hdr.pixel_format = it.FMT_BGRA8
+					if has_alpha and hdr.a_mask == 0xFF000000 then
+						hdr.dxgi_format = _DXGI_B8G8R8A8_UNORM
+						hdr.is_custom_mask = 0
+					else
+						hdr.is_custom_mask = 1
+					end
+					return it.OK
+				end
+				hdr.pixel_format = it.FMT_RGBA8
+				hdr.is_custom_mask = 1
+				return it.OK
+			elseif bpp_bits == 24 then
+				if hdr.r_mask == 0x000000FF and hdr.g_mask == 0x0000FF00 and hdr.b_mask == 0x00FF0000 then
+					hdr.pixel_format = it.FMT_RGB8
+					hdr.is_custom_mask = 0
+				elseif hdr.r_mask == 0x00FF0000 and hdr.g_mask == 0x0000FF00 and hdr.b_mask == 0x000000FF then
+					hdr.pixel_format = it.FMT_BGR8
+					hdr.is_custom_mask = 0
+				else
+					hdr.pixel_format = it.FMT_RGB8
+					hdr.is_custom_mask = 1
+				end
+				return it.OK
+			else
+				// 16-bit (RGB565, RGB555, ARGB1555, ARGB4444) or 8-bit RGB
+				hdr.pixel_format = it.FMT_RGBA8
+				hdr.is_custom_mask = 1
+				return it.OK
+			end
+		elseif (hdr.pf_flags & _DDPF_LUMINANCE) ~= 0 then
+			if not _mask_is_contiguous(hdr.r_mask) then
+				return it.ERR_CORRUPT
+			end
+			if has_alpha then
+				if (not _mask_is_contiguous(hdr.a_mask)) or ((hdr.r_mask & hdr.a_mask) ~= 0) then
+					return it.ERR_CORRUPT
+				end
+			end
+			hdr.color_space = it.CS_GRAY as u16
+			if bpp_bits == 8 and (not has_alpha) then
+				hdr.pixel_format = it.FMT_GRAY8
+				hdr.dxgi_format = _DXGI_R8_UNORM
+				hdr.channels = 1
+				hdr.is_custom_mask = 0
+				return it.OK
+			elseif bpp_bits == 16 and has_alpha then
+				hdr.pixel_format = it.FMT_GRAYA8
+				hdr.channels = 2
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+				hdr.is_custom_mask = 1
+				return it.OK
+			elseif bpp_bits == 16 then
+				hdr.pixel_format = it.FMT_GRAY16
+				hdr.bit_depth = 16
+				hdr.channels = 1
+				hdr.is_custom_mask = 1
+				return it.OK
+			end
+			return it.ERR_UNSUPPORTED
+		elseif (hdr.pf_flags & _DDPF_ALPHA) ~= 0 then
+			if not _mask_is_contiguous(hdr.a_mask) then
+				return it.ERR_CORRUPT
+			end
+			if bpp_bits == 8 then
+				hdr.pixel_format = it.FMT_GRAY8
+				hdr.channels = 1
+				hdr.img_flags = it.IMG_FLAG_HAS_ALPHA as u8
+				hdr.is_custom_mask = 1
+				return it.OK
+			end
+			return it.ERR_UNSUPPORTED
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _calc_mip_surface(hdr: *const _DdsHeader, mip: u32, out_surf: *DdsSurfaceDesc): i32
+		local mw: u32 = _max_u32(1, hdr.width >> mip)
+		local mh: u32 = _max_u32(1, hdr.height >> mip)
+		local md: u32 = 1
+		if hdr.depth > 1 then
+			md = _max_u32(1, hdr.depth >> mip)
+		end
+
+		local row_pitch64: u64 = 0
+		local slice_bytes: u64 = 0
+		if hdr.is_block ~= 0 then
+			local bx: u64 = ((mw as u64) + 3) / 4
+			local by: u64 = ((mh as u64) + 3) / 4
+			local bb: u64 = hdr.block_bytes as u64
+			if bx > 0xFFFFFFFFFFFFFFFF / bb then
+				return it.ERR_OVERFLOW
+			end
+			row_pitch64 = bx * bb
+			if row_pitch64 > 0xFFFFFFFFFFFFFFFF / by then
+				return it.ERR_OVERFLOW
+			end
+			slice_bytes = row_pitch64 * by
+		else
+			local bpp: u64 = hdr.bytes_per_px as u64
+			if (mw as u64) > 0xFFFFFFFFFFFFFFFF / bpp then
+				return it.ERR_OVERFLOW
+			end
+			row_pitch64 = (mw as u64) * bpp
+			if row_pitch64 > 0xFFFFFFFFFFFFFFFF / (mh as u64) then
+				return it.ERR_OVERFLOW
+			end
+			slice_bytes = row_pitch64 * (mh as u64)
+		end
+
+		if row_pitch64 > 0xFFFFFFFF then
+			return it.ERR_OVERFLOW
+		end
+		if slice_bytes > 0xFFFFFFFFFFFFFFFF / (md as u64) then
+			return it.ERR_OVERFLOW
+		end
+		local total: u64 = slice_bytes * (md as u64)
+
+		out_surf.data_offset = 0
+		out_surf.byte_size = total
+		out_surf.row_pitch = row_pitch64 as u32
+		out_surf.width = mw
+		out_surf.height = mh
+		out_surf.depth = md
+		out_surf.dxgi_format = hdr.dxgi_format
+		out_surf.pixel_format = hdr.pixel_format
+		return it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_DdsHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _DDS_LEGACY_TOTAL then
+			return it.ERR_EOF
+		end
+		if _rd_u32_le(src, 0) ~= _DDS_MAGIC then
+			return it.ERR_CORRUPT
+		end
+		if _rd_u32_le(src, 4) ~= _DDS_HEADER_SIZE then
+			return it.ERR_CORRUPT
+		end
+		if _rd_u32_le(src, 76) ~= _DDS_PF_SIZE then
+			return it.ERR_CORRUPT
+		end
+
+		_zero_bytes(hdr as *u8, sizeof(_DdsHeader) as u64)
+
+		local height: u32 = _rd_u32_le(src, 12)
+		local width: u32 = _rd_u32_le(src, 16)
+		local depth: u32 = _rd_u32_le(src, 24)
+		local mip_cnt: u32 = _rd_u32_le(src, 28)
+		local pf_flags: u32 = _rd_u32_le(src, 80)
+		local fourcc: u32 = _rd_u32_le(src, 84)
+		local rgb_bits: u32 = _rd_u32_le(src, 88)
+		local r_mask: u32 = _rd_u32_le(src, 92)
+		local g_mask: u32 = _rd_u32_le(src, 96)
+		local b_mask: u32 = _rd_u32_le(src, 100)
+		local a_mask: u32 = _rd_u32_le(src, 104)
+		local caps2: u32 = _rd_u32_le(src, 112)
+
+		if mip_cnt == 0 then
+			mip_cnt = 1
+		end
+		if mip_cnt > 32 then
+			return it.ERR_CORRUPT
+		end
+
+		hdr.width = width
+		hdr.height = height
+		hdr.depth = 1
+		hdr.mip_count = mip_cnt
+		hdr.array_slices = 1
+		hdr.pf_flags = pf_flags
+		hdr.rgb_bit_count = rgb_bits
+		hdr.r_mask = r_mask
+		hdr.g_mask = g_mask
+		hdr.b_mask = b_mask
+		hdr.a_mask = a_mask
+
+		local is_dx10: bool = ((pf_flags & _DDPF_FOURCC) ~= 0) and (fourcc == _FOURCC_DX10)
+		if is_dx10 then
+			if src_len < _DDS_DX10_TOTAL then
+				return it.ERR_EOF
+			end
+			hdr.header_bytes = _DDS_DX10_TOTAL
+			local dxgi: u32 = _rd_u32_le(src, 128)
+			local res_dim: u32 = _rd_u32_le(src, 132)
+			local misc_flag: u32 = _rd_u32_le(src, 136)
+			local arr_size: u32 = _rd_u32_le(src, 140)
+			local misc2: u32 = _rd_u32_le(src, 144)
+
+			local rc: i32 = _fill_dxgi_format(dxgi, hdr)
+			if rc ~= it.OK then
+				return rc
+			end
+			if (misc2 & 7) == 2 then
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_PREMUL_ALPHA as u8)
+			end
+			if arr_size == 0 then
+				return it.ERR_CORRUPT
+			end
+			if res_dim == _D3D10_DIM_TEX1D then
+				if (misc_flag & _D3D11_MISC_TEXTURECUBE) ~= 0 then
+					return it.ERR_CORRUPT
+				end
+				if hdr.height == 0 then
+					hdr.height = 1
+				end
+				hdr.array_slices = arr_size
+			elseif res_dim == _D3D10_DIM_TEX2D then
+				if (misc_flag & _D3D11_MISC_TEXTURECUBE) ~= 0 then
+					if arr_size > 0xFFFFFFFF / 6 then
+						return it.ERR_OVERFLOW
+					end
+					hdr.array_slices = arr_size * 6
+					hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_CUBEMAP as u8)
+				else
+					hdr.array_slices = arr_size
+				end
+			elseif res_dim == _D3D10_DIM_TEX3D then
+				if arr_size ~= 1 or (misc_flag & _D3D11_MISC_TEXTURECUBE) ~= 0 then
+					return it.ERR_CORRUPT
+				end
+				if depth == 0 then
+					depth = 1
+				end
+				hdr.depth = depth
+				hdr.array_slices = 1
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_VOLUME_3D as u8)
+			else
+				return it.ERR_CORRUPT
+			end
+		else
+			hdr.header_bytes = _DDS_LEGACY_TOTAL
+			local rc: i32 = _parse_legacy_pf(hdr, fourcc)
+			if rc ~= it.OK then
+				return rc
+			end
+			if (caps2 & _DDSCAPS2_VOLUME) ~= 0 and (caps2 & _DDSCAPS2_CUBEMAP) ~= 0 then
+				return it.ERR_CORRUPT
+			end
+			if (caps2 & _DDSCAPS2_VOLUME) ~= 0 then
+				if depth == 0 then
+					depth = 1
+				end
+				hdr.depth = depth
+				hdr.array_slices = 1
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_VOLUME_3D as u8)
+			elseif (caps2 & _DDSCAPS2_CUBEMAP) ~= 0 then
+				local faces: u32 = _count_bits_u32(caps2 & _DDSCAPS2_CUBEMAP_ALLFACES)
+				if faces ~= 6 then
+					return it.ERR_CORRUPT
+				end
+				hdr.array_slices = 6
+				hdr.img_flags = hdr.img_flags | (it.IMG_FLAG_CUBEMAP as u8)
+			end
+		end
+
+		if hdr.width == 0 or hdr.height == 0 then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	function _validate_and_locate(
+		hdr: *const _DdsHeader,
+		src_len: u64,
+		want_slice: u32,
+		want_mip: u32,
+		out_surf: *DdsSurfaceDesc
+	): i32
+		local slice_chain_bytes: u64 = 0
+		local target_mip_off: u64 = 0
+		local target_surf: DdsSurfaceDesc
+		_zero_bytes(&target_surf as *u8, sizeof(DdsSurfaceDesc) as u64)
+
+		local m: u32 = 0
+		while m < hdr.mip_count do
+			local ms: DdsSurfaceDesc
+			local rc: i32 = _calc_mip_surface(hdr, m, &ms)
+			if rc ~= it.OK then
+				return rc
+			end
+			if m == want_mip then
+				target_mip_off = slice_chain_bytes
+				target_surf = ms
+			end
+			if slice_chain_bytes > 0xFFFFFFFFFFFFFFFF - ms.byte_size then
+				return it.ERR_OVERFLOW
+			end
+			slice_chain_bytes = slice_chain_bytes + ms.byte_size
+			m = m + 1
+		end
+
+		local slices64: u64 = hdr.array_slices as u64
+		if slice_chain_bytes > 0 and slices64 > 0xFFFFFFFFFFFFFFFF / slice_chain_bytes then
+			return it.ERR_OVERFLOW
+		end
+		local total_data: u64 = slice_chain_bytes * slices64
+		if total_data > 0xFFFFFFFFFFFFFFFF - hdr.header_bytes then
+			return it.ERR_OVERFLOW
+		end
+		local total_file: u64 = hdr.header_bytes + total_data
+		if src_len < total_file then
+			return it.ERR_EOF
+		end
+
+		if out_surf ~= nil then
+			if want_slice >= hdr.array_slices or want_mip >= hdr.mip_count then
+				return it.ERR_NOT_FOUND
+			end
+			local slice_off: u64 = (want_slice as u64) * slice_chain_bytes
+			target_surf.data_offset = hdr.header_bytes + slice_off + target_mip_off
+			out_surf.* = target_surf
+		end
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _DdsHeader, mip0_bytes: u64, info: *it.ImageInfo): i32
+		local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / 4 then
+			return it.ERR_OVERFLOW
+		end
+		local rgba8_bytes: u64 = pixels * 4
+
+		local native_bpp: u64 = 4
+		if hdr.pixel_format == it.FMT_RGBA16 or hdr.pixel_format == it.FMT_RGBA16F then
+			native_bpp = 8
+		elseif hdr.pixel_format == it.FMT_RGB32F then
+			native_bpp = 12
+		elseif hdr.pixel_format == it.FMT_RGBA32F then
+			native_bpp = 16
+		end
+		if pixels > 0xFFFFFFFFFFFFFFFF / native_bpp then
+			return it.ERR_OVERFLOW
+		end
+		local native_bytes: u64 = pixels * native_bpp
+		local dec_bytes: u64 = _max_u64(mip0_bytes, _max_u64(rgba8_bytes, native_bytes))
+
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		if (hdr.img_flags & (it.IMG_FLAG_VOLUME_3D as u8)) ~= 0 then
+			info.depth_or_layers = hdr.depth
+		else
+			info.depth_or_layers = hdr.array_slices
+		end
+		info.mip_count = hdr.mip_count
+		info.frame_count = hdr.array_slices
+		info.loop_count = 0
+		info.codec = it.CODEC_DDS
+		info.pixel_format = hdr.pixel_format
+		info.color_space = hdr.color_space
+		info.transfer = hdr.transfer
+		info.bit_depth = hdr.bit_depth
+		info.channels = hdr.channels
+		info.orientation = it.ORIENT_NORMAL as u8
+		info.flags = hdr.img_flags
+		info.scratch_needed = 0
+		info.decoded_bytes = dec_bytes
+		return it.OK
+	end
+
+	function _to_tex_fmt(pixel_fmt: u32): u16
+		if pixel_fmt == it.FMT_BC1 then
+			return tex.TEX_FMT_BC1 as u16
+		elseif pixel_fmt == it.FMT_BC3 then
+			return tex.TEX_FMT_BC3 as u16
+		elseif pixel_fmt == it.FMT_BC4 then
+			return tex.TEX_FMT_BC4 as u16
+		elseif pixel_fmt == it.FMT_BC5 then
+			return tex.TEX_FMT_BC5 as u16
+		elseif pixel_fmt == it.FMT_BC7 then
+			return tex.TEX_FMT_BC7 as u16
+		end
+		return 0
+	end
+
+	function _decode_bc2_surface(
+		blocks: *const u8,
+		width: u32,
+		height: u32,
+		dst: *u8
+	)
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local bx_cnt: u64 = (w64 + 3) >> 2
+		local by_cnt: u64 = (h64 + 3) >> 2
+		local blk_off: u64 = 0
+		local by: u64 = 0
+		while by < by_cnt do
+			local bx: u64 = 0
+			while bx < bx_cnt do
+				local alpha64: u64 = _rd_u64_le(blocks, blk_off)
+				local col0: u16 = _rd_u16_le(blocks, blk_off + 8)
+				local col1: u16 = _rd_u16_le(blocks, blk_off + 10)
+				local cbits: u32 = _rd_u32_le(blocks, blk_off + 12)
+				blk_off = blk_off + 16
+
+				local r0_5: u32 = ((col0 >> 11) & 31) as u32
+				local g0_6: u32 = ((col0 >> 5) & 63) as u32
+				local b0_5: u32 = (col0 & 31) as u32
+				local r1_5: u32 = ((col1 >> 11) & 31) as u32
+				local g1_6: u32 = ((col1 >> 5) & 63) as u32
+				local b1_5: u32 = (col1 & 31) as u32
+
+				local pr: [4]u8
+				local pg: [4]u8
+				local pb: [4]u8
+				pr[0] = ((r0_5 << 3) | (r0_5 >> 2)) as u8
+				pg[0] = ((g0_6 << 2) | (g0_6 >> 4)) as u8
+				pb[0] = ((b0_5 << 3) | (b0_5 >> 2)) as u8
+				pr[1] = ((r1_5 << 3) | (r1_5 >> 2)) as u8
+				pg[1] = ((g1_6 << 2) | (g1_6 >> 4)) as u8
+				pb[1] = ((b1_5 << 3) | (b1_5 >> 2)) as u8
+
+				// BC2 (DXT3) always uses 4-color opaque interpolation regardless of col0 vs col1.
+				pr[2] = ((2 * (pr[0] as u32) + (pr[1] as u32) + 1) / 3) as u8
+				pg[2] = ((2 * (pg[0] as u32) + (pg[1] as u32) + 1) / 3) as u8
+				pb[2] = ((2 * (pb[0] as u32) + (pb[1] as u32) + 1) / 3) as u8
+				pr[3] = (((pr[0] as u32) + 2 * (pr[1] as u32) + 1) / 3) as u8
+				pg[3] = (((pg[0] as u32) + 2 * (pg[1] as u32) + 1) / 3) as u8
+				pb[3] = (((pb[0] as u32) + 2 * (pb[1] as u32) + 1) / 3) as u8
+
+				local ty: u64 = 0
+				while ty < 4 do
+					local py: u64 = by * 4 + ty
+					if py < h64 then
+						local tx: u64 = 0
+						while tx < 4 do
+							local px: u64 = bx * 4 + tx
+							if px < w64 then
+								local idx: u32 = (ty * 4 + tx) as u32
+								local ci: u32 = (cbits >> (idx * 2)) & 3
+								local a4: u32 = ((alpha64 >> ((idx * 4) as u64)) & 0xF) as u32
+								local a8: u8 = ((a4 << 4) | a4) as u8
+								local doff: u64 = (py * w64 + px) * 4
+								_wr_u8(dst, doff, pr[ci])
+								_wr_u8(dst, doff + 1, pg[ci])
+								_wr_u8(dst, doff + 2, pb[ci])
+								_wr_u8(dst, doff + 3, a8)
+							end
+							tx = tx + 1
+						end
+					end
+					ty = ty + 1
+				end
+
+				bx = bx + 1
+			end
+			by = by + 1
+		end
+	end
+
+	function _decode_legacy_uncomp_to_rgba8(
+		hdr: *const _DdsHeader,
+		src: *const u8,
+		width: u32,
+		height: u32,
+		dst: *u8
+	)
+		local r_sh, r_bits = _mask_shift_bits(hdr.r_mask)
+		local g_sh, g_bits = _mask_shift_bits(hdr.g_mask)
+		local b_sh, b_bits = _mask_shift_bits(hdr.b_mask)
+		local a_sh, a_bits = _mask_shift_bits(hdr.a_mask)
+		local has_a: bool = ((hdr.pf_flags & _DDPF_ALPHAPIXELS) ~= 0) and (hdr.a_mask ~= 0)
+		local is_lum: bool = (hdr.pf_flags & _DDPF_LUMINANCE) ~= 0
+		local is_alpha: bool = (hdr.pf_flags & _DDPF_ALPHA) ~= 0
+		local bpp: u64 = hdr.bytes_per_px as u64
+
+		local total_px: u64 = (width as u64) * (height as u64)
+		local i: u64 = 0
+		while i < total_px do
+			local soff: u64 = i * bpp
+			local px: u32 = 0
+			if bpp == 1 then
+				px = _rd_u8(src, soff) as u32
+			elseif bpp == 2 then
+				px = _rd_u16_le(src, soff) as u32
+			elseif bpp == 3 then
+				local p0: u32 = _rd_u8(src, soff) as u32
+				local p1: u32 = _rd_u8(src, soff + 1) as u32
+				local p2: u32 = _rd_u8(src, soff + 2) as u32
+				px = p0 | (p1 << 8) | (p2 << 16)
+			else
+				px = _rd_u32_le(src, soff)
+			end
+
+			local rv: u8 = 0
+			local gv: u8 = 0
+			local bv: u8 = 0
+			local av: u8 = 255
+			if is_lum then
+				local lum: u8 = _extract_channel(px, hdr.r_mask, r_sh, r_bits, (px & 0xFF) as u8)
+				rv = lum
+				gv = lum
+				bv = lum
+				if has_a then
+					av = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				end
+			elseif is_alpha then
+				rv = 0
+				gv = 0
+				bv = 0
+				if hdr.a_mask ~= 0 then
+					av = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				else
+					av = (px & 0xFF) as u8
+				end
+			else
+				rv = _extract_channel(px, hdr.r_mask, r_sh, r_bits, 0)
+				gv = _extract_channel(px, hdr.g_mask, g_sh, g_bits, 0)
+				bv = _extract_channel(px, hdr.b_mask, b_sh, b_bits, 0)
+				if has_a then
+					av = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				end
+			end
+
+			local doff: u64 = i * 4
+			_wr_u8(dst, doff, rv)
+			_wr_u8(dst, doff + 1, gv)
+			_wr_u8(dst, doff + 2, bv)
+			_wr_u8(dst, doff + 3, av)
+			i = i + 1
+		end
+	end
+
+	function _extract_channel16(px: u32, mask: u32, sh: u32, bits: u32, default_val: u16): u16
+		if mask == 0 or bits == 0 then
+			return default_val
+		end
+		local bit_mask: u64 = ((1 as u64) << (bits as u64)) - 1
+		local raw: u64 = (((px & mask) >> sh) as u64) & bit_mask
+		if bits == 16 then
+			return (raw & 0xFFFF) as u16
+		end
+		if bits > 16 then
+			return ((raw >> ((bits - 16) as u64)) & 0xFFFF) as u16
+		end
+		local max_v: u64 = ((1 as u64) << (bits as u64)) - 1
+		local scaled: u64 = (raw * 65535 + (max_v >> 1)) / max_v
+		return (scaled & 0xFFFF) as u16
+	end
+
+	function _decode_legacy_custom_native(
+		hdr: *const _DdsHeader,
+		src: *const u8,
+		width: u32,
+		height: u32,
+		dst: *u8
+	): i32
+		local r_sh, r_bits = _mask_shift_bits(hdr.r_mask)
+		local g_sh, g_bits = _mask_shift_bits(hdr.g_mask)
+		local b_sh, b_bits = _mask_shift_bits(hdr.b_mask)
+		local a_sh, a_bits = _mask_shift_bits(hdr.a_mask)
+		local has_a: bool = ((hdr.pf_flags & _DDPF_ALPHAPIXELS) ~= 0) and (hdr.a_mask ~= 0)
+		local bpp: u64 = hdr.bytes_per_px as u64
+		local total_px: u64 = (width as u64) * (height as u64)
+		local fmt: u32 = hdr.pixel_format
+		local i: u64 = 0
+		while i < total_px do
+			local soff: u64 = i * bpp
+			local px: u32 = 0
+			if bpp == 1 then
+				px = _rd_u8(src, soff) as u32
+			elseif bpp == 2 then
+				px = _rd_u16_le(src, soff) as u32
+			elseif bpp == 3 then
+				local p0: u32 = _rd_u8(src, soff) as u32
+				local p1: u32 = _rd_u8(src, soff + 1) as u32
+				local p2: u32 = _rd_u8(src, soff + 2) as u32
+				px = p0 | (p1 << 8) | (p2 << 16)
+			else
+				px = _rd_u32_le(src, soff)
+			end
+
+			if fmt == it.FMT_RGB8 then
+				local doff: u64 = i * 3
+				_wr_u8(dst, doff, _extract_channel(px, hdr.r_mask, r_sh, r_bits, 0))
+				_wr_u8(dst, doff + 1, _extract_channel(px, hdr.g_mask, g_sh, g_bits, 0))
+				_wr_u8(dst, doff + 2, _extract_channel(px, hdr.b_mask, b_sh, b_bits, 0))
+			elseif fmt == it.FMT_BGRA8 then
+				local doff: u64 = i * 4
+				local av: u8 = 255
+				if has_a then
+					av = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				end
+				_wr_u8(dst, doff, _extract_channel(px, hdr.b_mask, b_sh, b_bits, 0))
+				_wr_u8(dst, doff + 1, _extract_channel(px, hdr.g_mask, g_sh, g_bits, 0))
+				_wr_u8(dst, doff + 2, _extract_channel(px, hdr.r_mask, r_sh, r_bits, 0))
+				_wr_u8(dst, doff + 3, av)
+			elseif fmt == it.FMT_GRAYA8 then
+				local doff: u64 = i * 2
+				local lum: u8 = _extract_channel(px, hdr.r_mask, r_sh, r_bits, (px & 0xFF) as u8)
+				local av: u8 = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				_wr_u8(dst, doff, lum)
+				_wr_u8(dst, doff + 1, av)
+			elseif fmt == it.FMT_GRAY16 then
+				local doff: u64 = i * 2
+				local v16: u16 = _extract_channel16(px, hdr.r_mask, r_sh, r_bits, (px & 0xFFFF) as u16)
+				_wr_u8(dst, doff, (v16 & 0xFF) as u8)
+				_wr_u8(dst, doff + 1, ((v16 >> 8) & 0xFF) as u8)
+			elseif fmt == it.FMT_GRAY8 then
+				local av: u8 = (px & 0xFF) as u8
+				if hdr.a_mask ~= 0 then
+					av = _extract_channel(px, hdr.a_mask, a_sh, a_bits, 255)
+				end
+				_wr_u8(dst, i, av)
+			else
+				return it.ERR_UNSUPPORTED
+			end
+			i = i + 1
+		end
+		return it.OK
+	end
+
+	function _decode_dx10_uncomp_to_rgba8(
+		pixel_fmt: u32,
+		src: *const u8,
+		width: u32,
+		height: u32,
+		dst: *u8
+	): i32
+		local total_px: u64 = (width as u64) * (height as u64)
+		local i: u64 = 0
+		if pixel_fmt == it.FMT_BGRA8 then
+			while i < total_px do
+				local off: u64 = i * 4
+				_wr_u8(dst, off, _rd_u8(src, off + 2))
+				_wr_u8(dst, off + 1, _rd_u8(src, off + 1))
+				_wr_u8(dst, off + 2, _rd_u8(src, off))
+				_wr_u8(dst, off + 3, _rd_u8(src, off + 3))
+				i = i + 1
+			end
+			return it.OK
+		elseif pixel_fmt == it.FMT_GRAY8 then
+			while i < total_px do
+				local g: u8 = _rd_u8(src, i)
+				local off: u64 = i * 4
+				_wr_u8(dst, off, g)
+				_wr_u8(dst, off + 1, g)
+				_wr_u8(dst, off + 2, g)
+				_wr_u8(dst, off + 3, 255)
+				i = i + 1
+			end
+			return it.OK
+		elseif pixel_fmt == it.FMT_RGBA16 then
+			while i < total_px do
+				local soff: u64 = i * 8
+				local doff: u64 = i * 4
+				_wr_u8(dst, doff, _rd_u8(src, soff + 1))
+				_wr_u8(dst, doff + 1, _rd_u8(src, soff + 3))
+				_wr_u8(dst, doff + 2, _rd_u8(src, soff + 5))
+				_wr_u8(dst, doff + 3, _rd_u8(src, soff + 7))
+				i = i + 1
+			end
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _encode_fmt_params(
+		fmt: u32,
+		color_space: u16,
+		out_dxgi: *u32,
+		out_is_block: *u32,
+		out_unit_bytes: *u32
+	): i32
+		local is_srgb: bool = (color_space as u32) == it.CS_SRGB
+		if fmt == it.FMT_RGBA8 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_R8G8B8A8_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_R8G8B8A8_UNORM
+			end
+			out_is_block.* = 0
+			out_unit_bytes.* = 4
+			return it.OK
+		elseif fmt == it.FMT_BGRA8 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_B8G8R8A8_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_B8G8R8A8_UNORM
+			end
+			out_is_block.* = 0
+			out_unit_bytes.* = 4
+			return it.OK
+		elseif fmt == it.FMT_GRAY8 then
+			out_dxgi.* = _DXGI_R8_UNORM
+			out_is_block.* = 0
+			out_unit_bytes.* = 1
+			return it.OK
+		elseif fmt == it.FMT_RGBA16 then
+			out_dxgi.* = _DXGI_R16G16B16A16_UNORM
+			out_is_block.* = 0
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_RGBA16F then
+			out_dxgi.* = _DXGI_R16G16B16A16_FLOAT
+			out_is_block.* = 0
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_RGBA32F then
+			out_dxgi.* = _DXGI_R32G32B32A32_FLOAT
+			out_is_block.* = 0
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC1 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_BC1_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_BC1_UNORM
+			end
+			out_is_block.* = 1
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_BC2 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_BC2_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_BC2_UNORM
+			end
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC3 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_BC3_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_BC3_UNORM
+			end
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC4 then
+			out_dxgi.* = _DXGI_BC4_UNORM
+			out_is_block.* = 1
+			out_unit_bytes.* = 8
+			return it.OK
+		elseif fmt == it.FMT_BC5 then
+			out_dxgi.* = _DXGI_BC5_UNORM
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC6H_UF16 then
+			out_dxgi.* = _DXGI_BC6H_UF16
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		elseif fmt == it.FMT_BC7 then
+			if is_srgb then
+				out_dxgi.* = _DXGI_BC7_UNORM_SRGB
+			else
+				out_dxgi.* = _DXGI_BC7_UNORM
+			end
+			out_is_block.* = 1
+			out_unit_bytes.* = 16
+			return it.OK
+		end
+		return it.ERR_UNSUPPORTED
+	end
+
+	function _write_dx10_header(
+		dst: *u8,
+		width: u32,
+		height: u32,
+		dxgi: u32,
+		is_block: u32,
+		pitch_or_linear: u32
+	)
+		_zero_bytes(dst, _DDS_DX10_TOTAL)
+		_wr_u32_le(dst, 0, _DDS_MAGIC)
+		_wr_u32_le(dst, 4, _DDS_HEADER_SIZE)
+		local flags: u32 = _DDSD_CAPS | _DDSD_HEIGHT | _DDSD_WIDTH | _DDSD_PIXELFORMAT
+		if is_block ~= 0 then
+			flags = flags | _DDSD_LINEARSIZE
+		else
+			flags = flags | _DDSD_PITCH
+		end
+		_wr_u32_le(dst, 8, flags)
+		_wr_u32_le(dst, 12, height)
+		_wr_u32_le(dst, 16, width)
+		_wr_u32_le(dst, 20, pitch_or_linear)
+		_wr_u32_le(dst, 24, 1)
+		_wr_u32_le(dst, 28, 1)
+		_wr_u32_le(dst, 76, _DDS_PF_SIZE)
+		_wr_u32_le(dst, 80, _DDPF_FOURCC)
+		_wr_u32_le(dst, 84, _FOURCC_DX10)
+		_wr_u32_le(dst, 108, _DDSCAPS_TEXTURE)
+		_wr_u32_le(dst, 128, dxgi)
+		_wr_u32_le(dst, 132, _D3D10_DIM_TEX2D)
+		_wr_u32_le(dst, 136, 0)
+		_wr_u32_le(dst, 140, 1)
+		_wr_u32_le(dst, 144, 0)
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _DDS_LEGACY_TOTAL then
+			return false
+		end
+		if _rd_u32_le(src, 0) ~= _DDS_MAGIC then
+			return false
+		end
+		if _rd_u32_le(src, 4) ~= _DDS_HEADER_SIZE then
+			return false
+		end
+		return _rd_u32_le(src, 76) == _DDS_PF_SIZE
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _DdsHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local mip0: DdsSurfaceDesc
+		rc = _validate_and_locate(&hdr, src_len as u64, 0, 0, &mip0)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, mip0.byte_size, out_info)
+	end
+
+	export function get_surface(q: *const DdsQuery, out_surf: *DdsSurfaceDesc): i32
+		if q == nil or out_surf == nil or q.src == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _DdsHeader
+		local rc: i32 = _parse_header(q.src, q.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _validate_and_locate(&hdr, q.src_len as u64, q.array_index, q.mip_level, out_surf)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _DdsHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local surf: DdsSurfaceDesc
+		rc = _validate_and_locate(&hdr, desc.src_len as u64, desc.frame_index, desc.mip_level, &surf)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		if desc.info_out ~= nil then
+			local mip0: DdsSurfaceDesc
+			rc = _calc_mip_surface(&hdr, 0, &mip0)
+			if rc ~= it.OK then
+				return rc
+			end
+			rc = _fill_image_info(&hdr, mip0.byte_size, desc.info_out)
+			if rc ~= it.OK then
+				return rc
+			end
+		end
+
+		local src_surf: *const u8 = _ptr_const_add(desc.src, surf.data_offset)
+		local dst_cap: u64 = desc.dst_capacity as u64
+		local keep_blocks: bool = ((desc.flags & it.DEC_FLAG_KEEP_BLOCKS) ~= 0) or ((hdr.is_block ~= 0) and (desc.desired_format == hdr.pixel_format))
+		if keep_blocks then
+			if dst_cap < surf.byte_size then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, src_surf, surf.byte_size)
+			return it.OK
+		end
+
+		if hdr.is_block ~= 0 then
+			local want_fmt: u32 = desc.desired_format
+			if want_fmt == 0 then
+				want_fmt = it.FMT_RGBA8
+			end
+			if want_fmt ~= it.FMT_RGBA8 then
+				return it.ERR_UNSUPPORTED
+			end
+			local px_cnt: u64 = (surf.width as u64) * (surf.height as u64)
+			if px_cnt > 0xFFFFFFFFFFFFFFFF / 4 then
+				return it.ERR_OVERFLOW
+			end
+			local out_bytes: u64 = px_cnt * 4
+			if dst_cap < out_bytes then
+				return it.ERR_BUFFER
+			end
+			if hdr.pixel_format == it.FMT_BC2 then
+				_decode_bc2_surface(src_surf, surf.width, surf.height, desc.dst)
+				return it.OK
+			end
+			local tfmt: u16 = _to_tex_fmt(hdr.pixel_format)
+			if tfmt == 0 then
+				return it.ERR_UNSUPPORTED
+			end
+			local req: tex_codec.TexBlockDecodeReq
+			req.blocks = src_surf
+			req.blocks_len = surf.byte_size as usize
+			req.dst_rgba = desc.dst
+			req.dst_cap = desc.dst_capacity
+			req.width = surf.width
+			req.height = surf.height
+			req.fmt = tfmt
+			req._pad0 = 0
+			req._pad1 = 0
+			local drc: i64 = tex_codec.decode_blocks(&req)
+			if drc < 0 then
+				if drc == tex.ERR_NOSPC then
+					return it.ERR_BUFFER
+				end
+				return it.ERR_CORRUPT
+			end
+			return it.OK
+		end
+
+		// Uncompressed surface path
+		local want_uncomp: u32 = desc.desired_format
+		if want_uncomp == 0 then
+			if hdr.pixel_format == it.FMT_RGBA16 or hdr.pixel_format == it.FMT_RGBA16F or hdr.pixel_format == it.FMT_RGBA32F or hdr.pixel_format == it.FMT_RGB32F then
+				want_uncomp = hdr.pixel_format
+			else
+				want_uncomp = it.FMT_RGBA8
+			end
+		end
+
+		if want_uncomp == hdr.pixel_format and hdr.is_custom_mask == 0 then
+			if dst_cap < surf.byte_size then
+				return it.ERR_BUFFER
+			end
+			_copy_bytes(desc.dst, src_surf, surf.byte_size)
+			return it.OK
+		end
+
+		if want_uncomp == it.FMT_RGBA8 then
+			local px_cnt: u64 = (surf.width as u64) * (surf.height as u64)
+			if px_cnt > 0xFFFFFFFFFFFFFFFF / 4 then
+				return it.ERR_OVERFLOW
+			end
+			if dst_cap < px_cnt * 4 then
+				return it.ERR_BUFFER
+			end
+			if hdr.is_legacy_uncomp ~= 0 then
+				_decode_legacy_uncomp_to_rgba8(&hdr, src_surf, surf.width, surf.height, desc.dst)
+				return it.OK
+			end
+			return _decode_dx10_uncomp_to_rgba8(hdr.pixel_format, src_surf, surf.width, surf.height, desc.dst)
+		end
+
+		if hdr.is_legacy_uncomp ~= 0 and hdr.is_custom_mask ~= 0 and want_uncomp == hdr.pixel_format then
+			local out_bpp: u64 = 0
+			if want_uncomp == it.FMT_RGB8 then
+				out_bpp = 3
+			elseif want_uncomp == it.FMT_BGRA8 then
+				out_bpp = 4
+			elseif want_uncomp == it.FMT_GRAYA8 or want_uncomp == it.FMT_GRAY16 then
+				out_bpp = 2
+			elseif want_uncomp == it.FMT_GRAY8 then
+				out_bpp = 1
+			end
+			if out_bpp ~= 0 then
+				local px_cnt2: u64 = (surf.width as u64) * (surf.height as u64)
+				if px_cnt2 > 0xFFFFFFFFFFFFFFFF / out_bpp then
+					return it.ERR_OVERFLOW
+				end
+				if dst_cap < px_cnt2 * out_bpp then
+					return it.ERR_BUFFER
+				end
+				return _decode_legacy_custom_native(&hdr, src_surf, surf.width, surf.height, desc.dst)
+			end
+		end
+
+		return it.ERR_UNSUPPORTED
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local prod: u64 = (width as u64) * (height as u64)
+		if prod > (0xFFFFFFFFFFFFFFFF - _DDS_DX10_TOTAL) / 16 then
+			return 0
+		end
+		return (_DDS_DX10_TOTAL + prod * 16) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+
+		local dxgi: u32 = 0
+		local is_block: u32 = 0
+		local unit_bytes: u32 = 0
+		local rc: i32 = _encode_fmt_params(fmt, desc.color_space, &dxgi, &is_block, &unit_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local row_count: u64 = 0
+		local row_bytes: u64 = 0
+		if is_block ~= 0 then
+			local bx: u64 = ((desc.width as u64) + 3) / 4
+			local by: u64 = ((desc.height as u64) + 3) / 4
+			if bx > 0xFFFFFFFFFFFFFFFF / (unit_bytes as u64) then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = bx * (unit_bytes as u64)
+			row_count = by
+		else
+			if (desc.width as u64) > 0xFFFFFFFFFFFFFFFF / (unit_bytes as u64) then
+				return it.ERR_OVERFLOW
+			end
+			row_bytes = (desc.width as u64) * (unit_bytes as u64)
+			row_count = desc.height as u64
+		end
+
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / row_count then
+			return it.ERR_OVERFLOW
+		end
+		local data_bytes: u64 = row_bytes * row_count
+		if data_bytes > 0xFFFFFFFFFFFFFFFF - _DDS_DX10_TOTAL then
+			return it.ERR_OVERFLOW
+		end
+		local total_bytes: u64 = _DDS_DX10_TOTAL + data_bytes
+		if (desc.dst_capacity as u64) < total_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local pitch_or_lin: u64 = row_bytes
+		if is_block ~= 0 then
+			pitch_or_lin = data_bytes
+		end
+		if pitch_or_lin > 0xFFFFFFFF then
+			return it.ERR_OVERFLOW
+		end
+
+		local src_stride: u64 = desc.stride_bytes as u64
+		if src_stride == 0 then
+			src_stride = row_bytes
+		elseif src_stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		_write_dx10_header(desc.dst, desc.width, desc.height, dxgi, is_block, pitch_or_lin as u32)
+		local dst_data: *u8 = _ptr_mut_add(desc.dst, _DDS_DX10_TOTAL)
+		local y: u64 = 0
+		while y < row_count do
+			_copy_bytes(_ptr_mut_add(dst_data, y * row_bytes), _ptr_const_add(desc.src, y * src_stride), row_bytes)
+			y = y + 1
+		end
+		desc.out_bytes.* = total_bytes as usize
+		return it.OK
+	end
+
+	export function encode_compressed(desc: *const it.EncodeDesc, target_bc_fmt: u32): i32
+		if desc == nil or desc.src == nil or desc.dst == nil or desc.out_bytes == nil then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID
+		end
+		if desc.src_format ~= 0 and desc.src_format ~= it.FMT_RGBA8 then
+			return it.ERR_UNSUPPORTED
+		end
+		local tfmt: u16 = _to_tex_fmt(target_bc_fmt)
+		if tfmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		if desc.stride_bytes ~= 0 and (desc.stride_bytes as u64) ~= (desc.width as u64) * 4 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local dxgi: u32 = 0
+		local is_block: u32 = 0
+		local blk_bytes: u32 = 0
+		local rc: i32 = _encode_fmt_params(target_bc_fmt, desc.color_space, &dxgi, &is_block, &blk_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local bx: u64 = ((desc.width as u64) + 3) / 4
+		local by: u64 = ((desc.height as u64) + 3) / 4
+		if bx > 0xFFFFFFFFFFFFFFFF / (blk_bytes as u64) then
+			return it.ERR_OVERFLOW
+		end
+		local row_bytes: u64 = bx * (blk_bytes as u64)
+		if row_bytes > 0xFFFFFFFFFFFFFFFF / by then
+			return it.ERR_OVERFLOW
+		end
+		local data_bytes: u64 = row_bytes * by
+		if data_bytes > 0xFFFFFFFF or data_bytes > 0xFFFFFFFFFFFFFFFF - _DDS_DX10_TOTAL then
+			return it.ERR_OVERFLOW
+		end
+		local total_bytes: u64 = _DDS_DX10_TOTAL + data_bytes
+		if (desc.dst_capacity as u64) < total_bytes then
+			return it.ERR_BUFFER
+		end
+
+		_write_dx10_header(desc.dst, desc.width, desc.height, dxgi, 1, data_bytes as u32)
+		local dst_data: *u8 = _ptr_mut_add(desc.dst, _DDS_DX10_TOTAL)
+		local rem_cap: usize = ((desc.dst_capacity as u64) - _DDS_DX10_TOTAL) as usize
+		local written, erc = tex_codec.encode_blocks(tfmt, desc.src, desc.width, desc.height, dst_data, rem_cap)
+		if erc ~= 0 then
+			if erc == tex.ERR_NOSPC then
+				return it.ERR_BUFFER
+			end
+			return it.ERR_INVALID
+		end
+		desc.out_bytes.* = (_DDS_DX10_TOTAL + (written as u64)) as usize
+		return it.OK
+	end
+
+end

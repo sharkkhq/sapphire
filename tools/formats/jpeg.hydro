@@ -1,0 +1,1776 @@
+// tools/formats/jpeg.hydro — Freestanding Dual-Arch JPEG Decoder (ITU-T T.81 Baseline SOF0/SOF1 + Progressive SOF2)
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero global mutable state, zero FP/SIMD.
+//
+// Supports:
+//   - Baseline sequential (SOF0), Extended sequential (SOF1), Progressive (SOF2)
+//   - 1-component grayscale and 3-component YCbCr (4:4:4, 4:2:2, 4:4:0, 4:2:0) & Adobe/RGB
+//   - 8-bit and 16-bit quantization tables (DQT), up to 4 DC + 4 AC Huffman tables (DHT)
+//   - Fast 8-bit Huffman lookup table with canonical 9..16-bit fallback
+//   - Restart intervals (DRI + RST0..RST7), 0xFF 0x00 byte stuffing, EXIF/JFIF/ICC/COM skipping
+//   - Arbitrary non-multiple-of-8/16 dimensions and automatic 1:1 / 1/2 / 1/4 box-filtered downscaling
+//   - Exact 12-bit fixed-point integer 8x8 2D IDCT (i64 intermediates) + BT.601 YCbCr -> RGBA8
+
+module_version 1, 0, 0
+
+export const JPEG_MAX_DIM: u32     = 8192
+export const JPEG_MAX_OUT_DIM: u32 = 4096
+export const JPEG_SCRATCH_BASE: u64 = 65536
+export const JPEG_SCRATCH_MIN: u64 = 131072
+
+const DEC_STATE_LIMIT: u64         = 32768
+const MAX_COMPONENTS: u32          = 3
+
+export struct JpegInfo
+    width:          u32
+    height:         u32
+    orig_width:     u32
+    orig_height:    u32
+    components:     u32
+    is_progressive: u32
+    scale_shift:    u32
+    _pad:           u32
+    scratch_needed: u64
+end
+const assert(sizeof(JpegInfo) == 40)
+
+export struct JpegScratch
+    buf: *u8
+    cap: u64
+end
+const assert(sizeof(JpegScratch) == 16)
+
+struct HuffTable
+    fast:       [256]u16    // (code_len << 8) | symbol, or 0 if code > 8 bits / invalid
+    max_code:   [17]i32     // max canonical code for length 1..16, or -1 if none
+    val_offset: [17]i32     // values index delta: first_idx[L] - first_code[L]
+    values:     [256]u8     // symbol values in canonical order
+    valid:      u32
+end
+
+struct CompInfo
+    block_offset: u64       // starting block index in progressive coeff_buf
+    dc_pred:      i32
+    blocks_x:     u32       // non-interleaved block count horizontally: ceil(x_i / 8)
+    blocks_y:     u32       // non-interleaved block count vertically: ceil(y_i / 8)
+    stride_x:     u32       // allocated block row stride: mcu_w * h_samp
+    id:           u8
+    h_samp:       u8
+    v_samp:       u8
+    qt_id:        u8
+    dc_id:        u8
+    ac_id:        u8
+    _pad0:        u16
+end
+const assert(sizeof(CompInfo) == 32)
+
+struct DecoderState
+    src:              *const u8
+    src_len:          u64
+    pos:              u64
+    dst_rgba:         *u8
+    dst_cap:          u64
+    coeff_buf:        *i16
+    coeff_blocks_cap: u64
+    bit_buf:          u64
+    bit_cnt:          u32
+    marker_hit:       u32
+    orig_width:       u32
+    orig_height:      u32
+    out_width:        u32
+    out_height:       u32
+    scale_shift:      u32
+    ncomp:            u32
+    is_progressive:   u32
+    is_rgb:           u32
+    has_adobe:        u32
+    adobe_transform:  u32
+    has_sof:          u32
+    scans_decoded:    u32
+    coeff_zeroed:     u32
+    max_h:            u32
+    max_v:            u32
+    mcu_w:            u32
+    mcu_h:            u32
+    blocks_per_mcu:   u32
+    restart_interval: u32
+    rst_todo:         u32
+    next_rst:         u32
+    eobrun:           u32
+    scan_ncomp:       u32
+    ss:               u32
+    se:               u32
+    ah:               u32
+    al:               u32
+    _pad_align:       u32
+    scan_comp_idx:    [4]u32
+    comps:            [4]CompInfo
+    qt:               [256]u16      // 4 tables * 64 entries in zigzag order
+    qt_valid:         [4]u8
+    zigzag:           [64]u8
+    ht:               [8]HuffTable  // 0..3 = DC, 4..7 = AC
+    coeffs:           [64]i32       // natural 8x8 order dequantized coeffs
+    idct_tmp:         [64]i64       // pass-1 IDCT intermediates
+    mcu_y:            [256]u8       // up to 16x16 luma / R samples
+    mcu_cb:           [256]u8       // up to 16x16 Cb / G samples
+    mcu_cr:           [256]u8       // up to 16x16 Cr / B samples
+    block_px:         [64]u8        // single 8x8 IDCT output
+    recip:            [17]u32       // round(65536 / k) for clipped box averaging
+end
+const assert(sizeof(DecoderState) <= 32768)
+
+region text
+
+    // ========================================================================
+    // Helpers: Big-Endian Reads, Clamping, Scratch Sizing
+    // ========================================================================
+
+    function read_be16(p: *const u8, off: u64): u32
+        local hi: u32 = p[off] as u32
+        local lo: u32 = p[off + 1] as u32
+        return (hi << 8) | lo
+    end
+
+    function clamp_u8(v: i64): u8
+        if v <= 0 then return 0 end
+        if v >= 255 then return 255 end
+        return v as u8
+    end
+
+    function compute_prog_scratch(mcu_w: u32, mcu_h: u32, blocks_per_mcu: u32): u64
+        local total_blocks: u64 = (mcu_w as u64) * (mcu_h as u64) * (blocks_per_mcu as u64)
+        return JPEG_SCRATCH_BASE + (total_blocks << 7)
+    end
+
+    // Conservative upper bound for progressive scratch when sampling factors are not yet known.
+    export function scratch_size(width: u32, height: u32, components: u32, is_progressive: u32): u64
+        if width == 0 or height == 0 or width > JPEG_MAX_DIM or height > JPEG_MAX_DIM then
+            return 0
+        end
+        if components ~= 1 and components ~= 3 then
+            return 0
+        end
+        if is_progressive == 0 then
+            return JPEG_SCRATCH_BASE
+        end
+        // Padded to 16px grid covers worst-case 4:4:4 and 4:2:0/4:2:2/4:4:0 MCU layouts.
+        local bx: u64 = (((width + 15) >> 4) as u64) << 1
+        local by: u64 = (((height + 15) >> 4) as u64) << 1
+        local total_blocks: u64 = bx * by * (components as u64)
+        return JPEG_SCRATCH_BASE + (total_blocks << 7)
+    end
+
+    // ========================================================================
+    // State Initialization (Zigzag LUT, Reciprocal LUT, Zeroing)
+    // ========================================================================
+
+    function init_state(st: *DecoderState, src: *const u8, src_len: u64, dst_rgba: *u8, dst_cap: u64)
+        st.src = src
+        st.src_len = src_len
+        st.pos = 2
+        st.dst_rgba = dst_rgba
+        st.dst_cap = dst_cap
+        st.coeff_buf = nil
+        st.coeff_blocks_cap = 0
+        st.bit_buf = 0
+        st.bit_cnt = 0
+        st.marker_hit = 0
+        st.orig_width = 0
+        st.orig_height = 0
+        st.out_width = 0
+        st.out_height = 0
+        st.scale_shift = 0
+        st.ncomp = 0
+        st.is_progressive = 0
+        st.is_rgb = 0
+        st.has_adobe = 0
+        st.adobe_transform = 0
+        st.has_sof = 0
+        st.scans_decoded = 0
+        st.coeff_zeroed = 0
+        st.max_h = 1
+        st.max_v = 1
+        st.mcu_w = 0
+        st.mcu_h = 0
+        st.blocks_per_mcu = 0
+        st.restart_interval = 0
+        st.rst_todo = 0
+        st.next_rst = 0
+        st.eobrun = 0
+        st.scan_ncomp = 0
+        st.ss = 0
+        st.se = 0
+        st.ah = 0
+        st.al = 0
+
+        for i in 0 ..< (4 as u64) do
+            st.qt_valid[i] = 0
+            st.scan_comp_idx[i] = 0
+            st.comps[i].block_offset = 0
+            st.comps[i].dc_pred = 0
+            st.comps[i].blocks_x = 0
+            st.comps[i].blocks_y = 0
+            st.comps[i].stride_x = 0
+            st.comps[i].id = 0
+            st.comps[i].h_samp = 1
+            st.comps[i].v_samp = 1
+            st.comps[i].qt_id = 0
+            st.comps[i].dc_id = 0
+            st.comps[i].ac_id = 0
+        end
+
+        for i in 0 ..< (8 as u64) do
+            st.ht[i].valid = 0
+        end
+
+        // Standard ITU-T T.81 Fig. A.6 Zigzag -> Natural 8x8 Index Table
+        st.zigzag[0]  = 0;  st.zigzag[1]  = 1;  st.zigzag[2]  = 8;  st.zigzag[3]  = 16
+        st.zigzag[4]  = 9;  st.zigzag[5]  = 2;  st.zigzag[6]  = 3;  st.zigzag[7]  = 10
+        st.zigzag[8]  = 17; st.zigzag[9]  = 24; st.zigzag[10] = 32; st.zigzag[11] = 25
+        st.zigzag[12] = 18; st.zigzag[13] = 11; st.zigzag[14] = 4;  st.zigzag[15] = 5
+        st.zigzag[16] = 12; st.zigzag[17] = 19; st.zigzag[18] = 26; st.zigzag[19] = 33
+        st.zigzag[20] = 40; st.zigzag[21] = 48; st.zigzag[22] = 41; st.zigzag[23] = 34
+        st.zigzag[24] = 27; st.zigzag[25] = 20; st.zigzag[26] = 13; st.zigzag[27] = 6
+        st.zigzag[28] = 7;  st.zigzag[29] = 14; st.zigzag[30] = 21; st.zigzag[31] = 28
+        st.zigzag[32] = 35; st.zigzag[33] = 42; st.zigzag[34] = 49; st.zigzag[35] = 56
+        st.zigzag[36] = 57; st.zigzag[37] = 50; st.zigzag[38] = 43; st.zigzag[39] = 36
+        st.zigzag[40] = 29; st.zigzag[41] = 22; st.zigzag[42] = 15; st.zigzag[43] = 23
+        st.zigzag[44] = 30; st.zigzag[45] = 37; st.zigzag[46] = 44; st.zigzag[47] = 51
+        st.zigzag[48] = 58; st.zigzag[49] = 59; st.zigzag[50] = 52; st.zigzag[51] = 45
+        st.zigzag[52] = 38; st.zigzag[53] = 31; st.zigzag[54] = 39; st.zigzag[55] = 46
+        st.zigzag[56] = 53; st.zigzag[57] = 60; st.zigzag[58] = 61; st.zigzag[59] = 54
+        st.zigzag[60] = 47; st.zigzag[61] = 55; st.zigzag[62] = 62; st.zigzag[63] = 63
+
+        // Reciprocal Q16 table for clipped edge box averaging (1..16 pixels)
+        st.recip[0]  = 0;     st.recip[1]  = 65536; st.recip[2]  = 32768; st.recip[3]  = 21845
+        st.recip[4]  = 16384; st.recip[5]  = 13107; st.recip[6]  = 10923; st.recip[7]  = 9362
+        st.recip[8]  = 8192;  st.recip[9]  = 7282;  st.recip[10] = 6554;  st.recip[11] = 5958
+        st.recip[12] = 5461;  st.recip[13] = 5041;  st.recip[14] = 4681;  st.recip[15] = 4369
+        st.recip[16] = 4096
+    end
+
+    // ========================================================================
+    // Public Header Probe (SOI + Marker Scan up to SOF0/SOF1/SOF2)
+    // ========================================================================
+
+    export function probe(src: *const u8, src_len: u64, out_info: *JpegInfo): u64
+        if (src as u64) == 0 or (out_info as u64) == 0 or src_len < 4 then
+            return 0
+        end
+        if src[0] ~= 0xFF or src[1] ~= 0xD8 then
+            return 0
+        end
+
+        local pos: u64 = 2
+        while pos + 2 <= src_len do
+            // Advance to next 0xFF marker prefix
+            if src[pos] ~= 0xFF then
+                return 0
+            end
+            while pos < src_len and src[pos] == 0xFF do
+                pos += 1
+            end
+            if pos >= src_len then
+                return 0
+            end
+            local marker: u32 = src[pos] as u32
+            pos += 1
+
+            if marker == 0x00 then
+                return 0
+            end
+            if marker == 0xD9 then
+                return 0
+            end
+            // Standalone markers (TEM, SOI, RST0..RST7)
+            if marker == 0x01 or marker == 0xD8 or (marker >= 0xD0 and marker <= 0xD7) then
+                continue
+            end
+
+            if pos + 2 > src_len then
+                return 0
+            end
+            local seg_len: u64 = read_be16(src, pos) as u64
+            if seg_len < 2 or pos + seg_len > src_len then
+                return 0
+            end
+
+            if marker == 0xC0 or marker == 0xC1 or marker == 0xC2 then
+                if seg_len < 8 then
+                    return 0
+                end
+                local prec: u32 = src[pos + 2] as u32
+                local h: u32 = read_be16(src, pos + 3)
+                local w: u32 = read_be16(src, pos + 5)
+                local ncomp: u32 = src[pos + 7] as u32
+
+                if prec ~= 8 then return 0 end
+                if w == 0 or h == 0 or w > JPEG_MAX_DIM or h > JPEG_MAX_DIM then
+                    return 0
+                end
+                if ncomp ~= 1 and ncomp ~= 3 then
+                    return 0
+                end
+                if seg_len < (8 as u64) + ((ncomp as u64) * 3) then
+                    return 0
+                end
+
+                local max_h: u32 = 1
+                local max_v: u32 = 1
+                local blocks_per_mcu: u32 = 0
+                for c in 0 ..< ncomp do
+                    local hv: u32 = src[pos + 8 + ((c as u64) * 3) + 1] as u32
+                    local hs: u32 = hv >> 4
+                    local vs: u32 = hv & 0x0F
+                    local qid: u32 = src[pos + 8 + ((c as u64) * 3) + 2] as u32
+                    if qid >= 4 then return 0 end
+                    if ncomp == 1 then
+                        hs = 1
+                        vs = 1
+                    else
+                        if hs < 1 or hs > 2 or vs < 1 or vs > 2 then
+                            return 0
+                        end
+                    end
+                    if hs > max_h then max_h = hs end
+                    if vs > max_v then max_v = vs end
+                    blocks_per_mcu += hs * vs
+                end
+
+                local mcu_w: u32 = (w + 7) >> 3
+                if max_h == 2 then
+                    mcu_w = (w + 15) >> 4
+                end
+                local mcu_h: u32 = (h + 7) >> 3
+                if max_v == 2 then
+                    mcu_h = (h + 15) >> 4
+                end
+
+                local is_prog: u32 = 0
+                local scratch_req: u64 = JPEG_SCRATCH_BASE
+                if marker == 0xC2 then
+                    is_prog = 1
+                    scratch_req = compute_prog_scratch(mcu_w, mcu_h, blocks_per_mcu)
+                end
+
+                out_info.width = w
+                out_info.height = h
+                out_info.orig_width = w
+                out_info.orig_height = h
+                out_info.components = ncomp
+                out_info.is_progressive = is_prog
+                out_info.scale_shift = 0
+                out_info._pad = 0
+                out_info.scratch_needed = scratch_req
+                return 1
+            elseif (marker >= 0xC3 and marker <= 0xCF) and marker ~= 0xC4 and marker ~= 0xC8 and marker ~= 0xCC then
+                // Unsupported SOF (lossless / arithmetic / differential)
+                return 0
+            elseif marker == 0xDA then
+                // SOS before SOF -> invalid
+                return 0
+            end
+
+            pos += seg_len
+        end
+
+        return 0
+    end
+
+    // ========================================================================
+    // Marker Segment Parsers (DQT, DHT, SOF, DRI, APP14, SOS)
+    // ========================================================================
+
+    function parse_dqt(st: *DecoderState, seg_pos: u64, seg_end: u64): u64
+        local p: u64 = seg_pos
+        while p < seg_end do
+            local pq_tq: u32 = st.src[p] as u32
+            p += 1
+            local pq: u32 = pq_tq >> 4
+            local tq: u32 = pq_tq & 0x0F
+            if tq >= 4 or pq > 1 then
+                return 0
+            end
+            local base: u64 = (tq as u64) << 6
+            if pq == 0 then
+                if p + 64 > seg_end then return 0 end
+                for i in 0 ..< (64 as u64) do
+                    st.qt[base + i] = st.src[p + i] as u16
+                end
+                p += 64
+            else
+                if p + 128 > seg_end then return 0 end
+                for i in 0 ..< (64 as u64) do
+                    st.qt[base + i] = read_be16(st.src, p + (i << 1)) as u16
+                end
+                p += 128
+            end
+            st.qt_valid[tq as u64] = 1
+        end
+        return 1
+    end
+
+    function parse_dht(st: *DecoderState, seg_pos: u64, seg_end: u64): u64
+        local p: u64 = seg_pos
+        while p < seg_end do
+            if p + 17 > seg_end then return 0 end
+            local tc_th: u32 = st.src[p] as u32
+            p += 1
+            local tc: u32 = tc_th >> 4
+            local th: u32 = tc_th & 0x0F
+            if tc > 1 or th >= 4 then
+                return 0
+            end
+
+            local counts: [17]u32
+            counts[0] = 0
+            local total: u32 = 0
+            for l in 1 ..< (17 as u32) do
+                local c: u32 = st.src[p] as u32
+                p += 1
+                counts[l as u64] = c
+                total += c
+            end
+            if total > 256 or p + (total as u64) > seg_end then
+                return 0
+            end
+
+            local tidx: u64 = ((tc << 2) | th) as u64
+            local ht: *HuffTable = &st.ht[tidx]
+            for i in 0 ..< (256 as u64) do
+                ht.fast[i] = 0
+            end
+            for i in 0 ..< (total as u64) do
+                ht.values[i] = st.src[p + i]
+            end
+            p += total as u64
+
+            ht.max_code[0] = -1
+            ht.val_offset[0] = 0
+
+            local code: i32 = 0
+            local idx: i32 = 0
+            for l in 1 ..< (17 as u32) do
+                local cnt: u32 = counts[l as u64]
+                if cnt == 0 then
+                    ht.max_code[l as u64] = -1
+                    ht.val_offset[l as u64] = 0
+                else
+                    ht.val_offset[l as u64] = idx - code
+                    for j in 0 ..< cnt do
+                        if l <= 8 then
+                            local sh: u32 = 8 - l
+                            local start_i: u32 = (code as u32) << sh
+                            local span: u32 = (1 as u32) << sh
+                            local entry: u16 = ((l << 8) | (ht.values[idx as u64] as u32)) as u16
+                            for k in 0 ..< span do
+                                local fi: u32 = start_i + k
+                                if fi < 256 then
+                                    ht.fast[fi as u64] = entry
+                                end
+                            end
+                        end
+                        code += 1
+                        idx += 1
+                    end
+                    ht.max_code[l as u64] = code - 1
+                end
+                code <<= 1
+            end
+
+            ht.valid = 1
+        end
+        return 1
+    end
+
+    function parse_sof(st: *DecoderState, marker: u32, seg_pos: u64, seg_end: u64): u64
+        if st.has_sof ~= 0 then return 0 end
+        if seg_pos + 6 > seg_end then return 0 end
+        local prec: u32 = st.src[seg_pos] as u32
+        local h: u32 = read_be16(st.src, seg_pos + 1)
+        local w: u32 = read_be16(st.src, seg_pos + 3)
+        local ncomp: u32 = st.src[seg_pos + 5] as u32
+
+        if prec ~= 8 then return 0 end
+        if w == 0 or h == 0 or w > JPEG_MAX_DIM or h > JPEG_MAX_DIM then
+            return 0
+        end
+        if ncomp ~= 1 and ncomp ~= 3 then
+            return 0
+        end
+        if seg_pos + 6 + ((ncomp as u64) * 3) > seg_end then
+            return 0
+        end
+
+        st.orig_width = w
+        st.orig_height = h
+        st.ncomp = ncomp
+        if marker == 0xC2 then
+            st.is_progressive = 1
+        else
+            st.is_progressive = 0
+        end
+
+        local max_h: u32 = 1
+        local max_v: u32 = 1
+        local blocks_per_mcu: u32 = 0
+        for c in 0 ..< ncomp do
+            local off: u64 = seg_pos + 6 + ((c as u64) * 3)
+            local cid: u8 = st.src[off]
+            local hv: u32 = st.src[off + 1] as u32
+            local hs: u32 = hv >> 4
+            local vs: u32 = hv & 0x0F
+            local qid: u32 = st.src[off + 2] as u32
+            if qid >= 4 then return 0 end
+            if ncomp == 1 then
+                hs = 1
+                vs = 1
+            else
+                if hs < 1 or hs > 2 or vs < 1 or vs > 2 then
+                    return 0
+                end
+            end
+            st.comps[c as u64].id = cid
+            st.comps[c as u64].h_samp = hs as u8
+            st.comps[c as u64].v_samp = vs as u8
+            st.comps[c as u64].qt_id = qid as u8
+            if hs > max_h then max_h = hs end
+            if vs > max_v then max_v = vs end
+            blocks_per_mcu += hs * vs
+        end
+
+        st.max_h = max_h
+        st.max_v = max_v
+        st.blocks_per_mcu = blocks_per_mcu
+
+        if max_h == 2 then
+            st.mcu_w = (w + 15) >> 4
+        else
+            st.mcu_w = (w + 7) >> 3
+        end
+        if max_v == 2 then
+            st.mcu_h = (h + 15) >> 4
+        else
+            st.mcu_h = (h + 7) >> 3
+        end
+
+        // Per-component non-interleaved block dims & progressive storage offsets
+        local cur_off: u64 = 0
+        for c in 0 ..< ncomp do
+            local hs: u32 = st.comps[c as u64].h_samp as u32
+            local vs: u32 = st.comps[c as u64].v_samp as u32
+            local bx: u32 = (w + 7) >> 3
+            if hs < max_h then
+                bx = (w + 15) >> 4
+            end
+            local by: u32 = (h + 7) >> 3
+            if vs < max_v then
+                by = (h + 15) >> 4
+            end
+            local sx: u32 = st.mcu_w * hs
+            local sy: u32 = st.mcu_h * vs
+            st.comps[c as u64].blocks_x = bx
+            st.comps[c as u64].blocks_y = by
+            st.comps[c as u64].stride_x = sx
+            st.comps[c as u64].block_offset = cur_off
+            cur_off += (sx as u64) * (sy as u64)
+        end
+
+        // Color space detection: Adobe APP14 transform==0 or ASCII 'R','G','B' component IDs -> RGB
+        st.is_rgb = 0
+        if ncomp == 3 then
+            if st.has_adobe ~= 0 then
+                if st.adobe_transform == 0 then
+                    st.is_rgb = 1
+                end
+            else
+                if st.comps[0].id == 82 and st.comps[1].id == 71 and st.comps[2].id == 66 then
+                    st.is_rgb = 1
+                end
+            end
+        end
+
+        // Choose smallest scale_shift in {0, 1, 2} fitting dst_cap and <= 4096x4096
+        local found_scale: u32 = 0
+        for s in 0 ..< (3 as u32) do
+            local round_add: u32 = ((1 as u32) << s) - 1
+            local ow: u32 = (w + round_add) >> s
+            local oh: u32 = (h + round_add) >> s
+            if ow <= JPEG_MAX_OUT_DIM and oh <= JPEG_MAX_OUT_DIM then
+                local need_bytes: u64 = (ow as u64) * (oh as u64) * 4
+                if need_bytes <= st.dst_cap then
+                    st.scale_shift = s
+                    st.out_width = ow
+                    st.out_height = oh
+                    found_scale = 1
+                    break
+                end
+            end
+        end
+        if found_scale == 0 then
+            return 0
+        end
+
+        st.has_sof = 1
+        return 1
+    end
+
+    function parse_app14(st: *DecoderState, seg_pos: u64, seg_end: u64)
+        if seg_pos + 12 <= seg_end then
+            if st.src[seg_pos] == 65 and st.src[seg_pos + 1] == 100 and st.src[seg_pos + 2] == 111 and st.src[seg_pos + 3] == 98 and st.src[seg_pos + 4] == 101 then
+                st.has_adobe = 1
+                st.adobe_transform = st.src[seg_pos + 11] as u32
+                if st.has_sof ~= 0 and st.ncomp == 3 then
+                    if st.adobe_transform == 0 then
+                        st.is_rgb = 1
+                    else
+                        st.is_rgb = 0
+                    end
+                end
+            end
+        end
+    end
+
+    // ========================================================================
+    // Entropy Bitstream Reader (0xFF 0x00 Stuffing + Marker-Safe Stop)
+    // ========================================================================
+
+    function refill_bits(st: *DecoderState)
+        while st.bit_cnt <= 56 do
+            if st.marker_hit ~= 0 or st.pos >= st.src_len then
+                break
+            end
+            local b: u8 = st.src[st.pos]
+            if b == 0xFF then
+                if st.pos + 1 >= st.src_len then
+                    st.marker_hit = 0xD9
+                    break
+                end
+                local b2: u8 = st.src[st.pos + 1]
+                if b2 == 0x00 then
+                    st.pos += 2
+                    local sh: u64 = (56 - st.bit_cnt) as u64
+                    st.bit_buf = st.bit_buf | ((0xFF as u64) << sh)
+                    st.bit_cnt += 8
+                else
+                    // Leave st.pos pointing right at 0xFF of the real marker!
+                    st.marker_hit = b2 as u32
+                    break
+                end
+            else
+                st.pos += 1
+                local sh: u64 = (56 - st.bit_cnt) as u64
+                st.bit_buf = st.bit_buf | ((b as u64) << sh)
+                st.bit_cnt += 8
+            end
+        end
+    end
+
+    function decode_huff(st: *DecoderState, tidx: u32): i32
+        if st.bit_cnt < 16 then
+            refill_bits(st)
+        end
+        local ht: *const HuffTable = &st.ht[tidx as u64]
+        local peek8: u64 = st.bit_buf >> 56
+        local entry: u32 = ht.fast[peek8] as u32
+        if entry ~= 0 then
+            local clen: u32 = entry >> 8
+            if clen <= st.bit_cnt then
+                st.bit_buf = st.bit_buf << (clen as u64)
+                st.bit_cnt -= clen
+                return (entry & 0xFF) as i32
+            end
+            return -1
+        end
+
+        // Slow path: 9..16 bit canonical codes
+        for l in 9 ..< (17 as u32) do
+            if l > st.bit_cnt then
+                return -1
+            end
+            local rsh: u64 = (64 - l) as u64
+            local code: i32 = (st.bit_buf >> rsh) as i32
+            if code <= ht.max_code[l as u64] then
+                local vidx: i32 = code + ht.val_offset[l as u64]
+                if vidx < 0 or vidx >= 256 then
+                    return -1
+                end
+                st.bit_buf = st.bit_buf << (l as u64)
+                st.bit_cnt -= l
+                return ht.values[vidx as u64] as i32
+            end
+        end
+        return -1
+    end
+
+    function receive_bits(st: *DecoderState, n: u32): i32
+        if st.bit_cnt < n then
+            refill_bits(st)
+            if st.bit_cnt < n then
+                return -1
+            end
+        end
+        local rsh: u64 = (64 - n) as u64
+        local val: i32 = (st.bit_buf >> rsh) as i32
+        st.bit_buf = st.bit_buf << (n as u64)
+        st.bit_cnt -= n
+        return val
+    end
+
+    function extend_sign(v: i32, t: u32): i32
+        if t == 0 then return 0 end
+        if t >= 16 then return -32768 end
+        local vt: i32 = (1 as i32) << ((t - 1) as i32)
+        if v < vt then
+            local sub: i32 = ((1 as i32) << (t as i32)) - 1
+            return v - sub
+        end
+        return v
+    end
+
+    // Handle DRI restart boundary between MCUs/blocks. Returns 1 on success, 0 on fatal error.
+    function check_restart(st: *DecoderState): u64
+        if st.restart_interval == 0 then
+            return 1
+        end
+        st.rst_todo -= 1
+        if st.rst_todo ~= 0 then
+            return 1
+        end
+
+        // Discard remaining padding bits and consume 0xFF 0xD0..0xD7 marker
+        st.bit_buf = 0
+        st.bit_cnt = 0
+        st.marker_hit = 0
+
+        // Advance forward to next 0xFF <non-zero> if refill hadn't reached it yet
+        while st.pos + 1 < st.src_len do
+            if st.src[st.pos] == 0xFF then
+                if st.src[st.pos + 1] == 0x00 then
+                    st.pos += 2
+                else
+                    break
+                end
+            else
+                st.pos += 1
+            end
+        end
+
+        while st.pos < st.src_len and st.src[st.pos] == 0xFF do
+            st.pos += 1
+        end
+        if st.pos >= st.src_len then
+            return 0
+        end
+        local m: u32 = st.src[st.pos] as u32
+        if m < 0xD0 or m > 0xD7 then
+            return 0
+        end
+        st.pos += 1
+
+        st.comps[0].dc_pred = 0
+        st.comps[1].dc_pred = 0
+        st.comps[2].dc_pred = 0
+        st.eobrun = 0
+        st.rst_todo = st.restart_interval
+        st.next_rst = (st.next_rst + 1) & 7
+        return 1
+    end
+
+    // Advance stream position to the next marker after an entropy scan ends.
+    function sync_after_scan(st: *DecoderState)
+        st.bit_buf = 0
+        st.bit_cnt = 0
+        st.marker_hit = 0
+        while st.pos + 1 < st.src_len do
+            if st.src[st.pos] == 0xFF then
+                if st.src[st.pos + 1] == 0x00 then
+                    st.pos += 2
+                else
+                    break
+                end
+            else
+                st.pos += 1
+            end
+        end
+    end
+
+    // ========================================================================
+    // Exact 12-Bit Fixed-Point Integer 8x8 2D IDCT (Pure i64, Zero Float/SIMD)
+    // ========================================================================
+
+    function idct_8x8(st: *DecoderState, dc_only: u32)
+        if dc_only ~= 0 then
+            local dc: i64 = st.coeffs[0] as i64
+            local v: u8 = clamp_u8(((dc + 4) >> 3) + 128)
+            for i in 0 ..< (64 as u64) do
+                st.block_px[i] = v
+            end
+            return
+        end
+
+        // Pass 1: Columns (0..7)
+        for c in 0 ..< (8 as u64) do
+            local s0: i64 = st.coeffs[c] as i64
+            local s1: i64 = st.coeffs[c + 8] as i64
+            local s2: i64 = st.coeffs[c + 16] as i64
+            local s3: i64 = st.coeffs[c + 24] as i64
+            local s4: i64 = st.coeffs[c + 32] as i64
+            local s5: i64 = st.coeffs[c + 40] as i64
+            local s6: i64 = st.coeffs[c + 48] as i64
+            local s7: i64 = st.coeffs[c + 56] as i64
+
+            if s1 == 0 and s2 == 0 and s3 == 0 and s4 == 0 and s5 == 0 and s6 == 0 and s7 == 0 then
+                local dc4: i64 = s0 << 2
+                st.idct_tmp[c]      = dc4
+                st.idct_tmp[c + 8]  = dc4
+                st.idct_tmp[c + 16] = dc4
+                st.idct_tmp[c + 24] = dc4
+                st.idct_tmp[c + 32] = dc4
+                st.idct_tmp[c + 40] = dc4
+                st.idct_tmp[c + 48] = dc4
+                st.idct_tmp[c + 56] = dc4
+                continue
+            end
+
+            local p1: i64 = (s2 + s6) * 2217
+            local t2: i64 = p1 + (s6 * (-7568))
+            local t3: i64 = p1 + (s2 * 3135)
+            local t0: i64 = (s0 + s4) << 12
+            local t1: i64 = (s0 - s4) << 12
+            local x0: i64 = t0 + t3 + 512
+            local x3: i64 = t0 - t3 + 512
+            local x1: i64 = t1 + t2 + 512
+            local x2: i64 = t1 - t2 + 512
+
+            local o0: i64 = s7
+            local o1: i64 = s5
+            local o2: i64 = s3
+            local o3: i64 = s1
+            local op3: i64 = o0 + o2
+            local op4: i64 = o1 + o3
+            local op1: i64 = o0 + o3
+            local op2: i64 = o1 + o2
+            local op5: i64 = (op3 + op4) * 4816
+            o0 = o0 * 1223
+            o1 = o1 * 8410
+            o2 = o2 * 12586
+            o3 = o3 * 6149
+            op1 = op5 + (op1 * (-3686))
+            op2 = op5 + (op2 * (-10498))
+            op3 = op3 * (-8035)
+            op4 = op4 * (-1598)
+            o3 += op1 + op4
+            o2 += op2 + op3
+            o1 += op2 + op4
+            o0 += op1 + op3
+
+            st.idct_tmp[c]      = (x0 + o3) >> 10
+            st.idct_tmp[c + 56] = (x0 - o3) >> 10
+            st.idct_tmp[c + 8]  = (x1 + o2) >> 10
+            st.idct_tmp[c + 48] = (x1 - o2) >> 10
+            st.idct_tmp[c + 16] = (x2 + o1) >> 10
+            st.idct_tmp[c + 40] = (x2 - o1) >> 10
+            st.idct_tmp[c + 24] = (x3 + o0) >> 10
+            st.idct_tmp[c + 32] = (x3 - o0) >> 10
+        end
+
+        // Pass 2: Rows (0..7)
+        for r in 0 ..< (8 as u64) do
+            local rb: u64 = r << 3
+            local s0: i64 = st.idct_tmp[rb]
+            local s1: i64 = st.idct_tmp[rb + 1]
+            local s2: i64 = st.idct_tmp[rb + 2]
+            local s3: i64 = st.idct_tmp[rb + 3]
+            local s4: i64 = st.idct_tmp[rb + 4]
+            local s5: i64 = st.idct_tmp[rb + 5]
+            local s6: i64 = st.idct_tmp[rb + 6]
+            local s7: i64 = st.idct_tmp[rb + 7]
+
+            local p1: i64 = (s2 + s6) * 2217
+            local t2: i64 = p1 + (s6 * (-7568))
+            local t3: i64 = p1 + (s2 * 3135)
+            local t0: i64 = (s0 + s4) << 12
+            local t1: i64 = (s0 - s4) << 12
+            local x0: i64 = t0 + t3 + 16842752
+            local x3: i64 = t0 - t3 + 16842752
+            local x1: i64 = t1 + t2 + 16842752
+            local x2: i64 = t1 - t2 + 16842752
+
+            local o0: i64 = s7
+            local o1: i64 = s5
+            local o2: i64 = s3
+            local o3: i64 = s1
+            local op3: i64 = o0 + o2
+            local op4: i64 = o1 + o3
+            local op1: i64 = o0 + o3
+            local op2: i64 = o1 + o2
+            local op5: i64 = (op3 + op4) * 4816
+            o0 = o0 * 1223
+            o1 = o1 * 8410
+            o2 = o2 * 12586
+            o3 = o3 * 6149
+            op1 = op5 + (op1 * (-3686))
+            op2 = op5 + (op2 * (-10498))
+            op3 = op3 * (-8035)
+            op4 = op4 * (-1598)
+            o3 += op1 + op4
+            o2 += op2 + op3
+            o1 += op2 + op4
+            o0 += op1 + op3
+
+            st.block_px[rb]     = clamp_u8((x0 + o3) >> 17)
+            st.block_px[rb + 7] = clamp_u8((x0 - o3) >> 17)
+            st.block_px[rb + 1] = clamp_u8((x1 + o2) >> 17)
+            st.block_px[rb + 6] = clamp_u8((x1 - o2) >> 17)
+            st.block_px[rb + 2] = clamp_u8((x2 + o1) >> 17)
+            st.block_px[rb + 5] = clamp_u8((x2 - o1) >> 17)
+            st.block_px[rb + 3] = clamp_u8((x3 + o0) >> 17)
+            st.block_px[rb + 4] = clamp_u8((x3 - o0) >> 17)
+        end
+    end
+
+    // Copy 8x8 st.block_px into component MCU plane (0=Y, 1=Cb, 2=Cr) at sub-block (hx, vy)
+    function copy_block_to_mcu(st: *DecoderState, comp_idx: u32, hx: u32, vy: u32)
+        local stride: u64 = ((st.comps[comp_idx as u64].h_samp as u64) << 3)
+        local base_y: u64 = (vy as u64) << 3
+        local base_x: u64 = (hx as u64) << 3
+        if comp_idx == 0 then
+            for r in 0 ..< (8 as u64) do
+                local dst_row: u64 = ((base_y + r) * stride) + base_x
+                local src_row: u64 = r << 3
+                for c in 0 ..< (8 as u64) do
+                    st.mcu_y[dst_row + c] = st.block_px[src_row + c]
+                end
+            end
+        elseif comp_idx == 1 then
+            for r in 0 ..< (8 as u64) do
+                local dst_row: u64 = ((base_y + r) * stride) + base_x
+                local src_row: u64 = r << 3
+                for c in 0 ..< (8 as u64) do
+                    st.mcu_cb[dst_row + c] = st.block_px[src_row + c]
+                end
+            end
+        else
+            for r in 0 ..< (8 as u64) do
+                local dst_row: u64 = ((base_y + r) * stride) + base_x
+                local src_row: u64 = r << 3
+                for c in 0 ..< (8 as u64) do
+                    st.mcu_cr[dst_row + c] = st.block_px[src_row + c]
+                end
+            end
+        end
+    end
+
+    // ========================================================================
+    // Color Conversion & Scaled MCU -> RGBA8 Output
+    // ========================================================================
+
+    function write_pixel_rgba(st: *DecoderState, dst_off: u64, yv: i64, cbv: i64, crv: i64)
+        if st.ncomp == 1 then
+            local g: u8 = clamp_u8(yv)
+            st.dst_rgba[dst_off]     = g
+            st.dst_rgba[dst_off + 1] = g
+            st.dst_rgba[dst_off + 2] = g
+            st.dst_rgba[dst_off + 3] = 255
+            return
+        end
+        if st.is_rgb ~= 0 then
+            st.dst_rgba[dst_off]     = clamp_u8(yv)
+            st.dst_rgba[dst_off + 1] = clamp_u8(cbv)
+            st.dst_rgba[dst_off + 2] = clamp_u8(crv)
+            st.dst_rgba[dst_off + 3] = 255
+            return
+        end
+        local cb_s: i64 = cbv - 128
+        local cr_s: i64 = crv - 128
+        local r: i64 = yv + (((91881 * cr_s) + 32768) >> 16)
+        local g: i64 = yv + ((((-22554) * cb_s) - (46802 * cr_s) + 32768) >> 16)
+        local b: i64 = yv + (((116130 * cb_s) + 32768) >> 16)
+        st.dst_rgba[dst_off]     = clamp_u8(r)
+        st.dst_rgba[dst_off + 1] = clamp_u8(g)
+        st.dst_rgba[dst_off + 2] = clamp_u8(b)
+        st.dst_rgba[dst_off + 3] = 255
+    end
+
+    function emit_mcu_rgba(st: *DecoderState, mx: u32, my: u32)
+        local mcu_px_w: u32 = st.max_h << 3
+        local mcu_px_h: u32 = st.max_v << 3
+        local ox0: u32 = mx * mcu_px_w
+        local oy0: u32 = my * mcu_px_h
+        local orig_w: u32 = st.orig_width
+        local orig_h: u32 = st.orig_height
+        local out_w: u64 = st.out_width as u64
+        local out_h: u32 = st.out_height
+
+        local y_sx: u32 = st.max_h - (st.comps[0].h_samp as u32)
+        local y_sy: u32 = st.max_v - (st.comps[0].v_samp as u32)
+        local y_stride: u32 = (st.comps[0].h_samp as u32) << 3
+
+        local cb_sx: u32 = 0
+        local cb_sy: u32 = 0
+        local cb_stride: u32 = 8
+        local cr_sx: u32 = 0
+        local cr_sy: u32 = 0
+        local cr_stride: u32 = 8
+        if st.ncomp == 3 then
+            cb_sx = st.max_h - (st.comps[1].h_samp as u32)
+            cb_sy = st.max_v - (st.comps[1].v_samp as u32)
+            cb_stride = (st.comps[1].h_samp as u32) << 3
+            cr_sx = st.max_h - (st.comps[2].h_samp as u32)
+            cr_sy = st.max_v - (st.comps[2].v_samp as u32)
+            cr_stride = (st.comps[2].h_samp as u32) << 3
+        end
+
+        local s: u32 = st.scale_shift
+        if s == 0 then
+            // Fast 1:1 path
+            for py in 0 ..< mcu_px_h do
+                local gy: u32 = oy0 + py
+                if gy >= orig_h then break end
+                local y_row: u32 = (py >> y_sy) * y_stride
+                local cb_row: u32 = (py >> cb_sy) * cb_stride
+                local cr_row: u32 = (py >> cr_sy) * cr_stride
+                local dst_row: u64 = ((gy as u64) * out_w) << 2
+                for px in 0 ..< mcu_px_w do
+                    local gx: u32 = ox0 + px
+                    if gx >= orig_w then break end
+                    local yv: i64 = st.mcu_y[(y_row + (px >> y_sx)) as u64] as i64
+                    local cbv: i64 = 128
+                    local crv: i64 = 128
+                    if st.ncomp == 3 then
+                        cbv = st.mcu_cb[(cb_row + (px >> cb_sx)) as u64] as i64
+                        crv = st.mcu_cr[(cr_row + (px >> cr_sx)) as u64] as i64
+                    end
+                    write_pixel_rgba(st, dst_row + ((gx as u64) << 2), yv, cbv, crv)
+                end
+            end
+            return
+        end
+
+        // Box-filtered downscale path (s == 1 -> 2x2 box; s == 2 -> 4x4 box)
+        local step: u32 = (1 as u32) << s
+        local dw: u32 = mcu_px_w >> s
+        local dh: u32 = mcu_px_h >> s
+        local dx0: u32 = ox0 >> s
+        local dy0: u32 = oy0 >> s
+
+        for dy in 0 ..< dh do
+            local out_y: u32 = dy0 + dy
+            if out_y >= out_h then break end
+            local py_start: u32 = dy << s
+            local dst_row: u64 = ((out_y as u64) * out_w) << 2
+            for dx in 0 ..< dw do
+                local out_x: u32 = dx0 + dx
+                if out_x >= st.out_width then break end
+                local px_start: u32 = dx << s
+
+                local sum_y: u32 = 0
+                local sum_cb: u32 = 0
+                local sum_cr: u32 = 0
+                local cnt: u32 = 0
+
+                for ky in 0 ..< step do
+                    local py: u32 = py_start + ky
+                    if oy0 + py >= orig_h then break end
+                    local y_row: u32 = (py >> y_sy) * y_stride
+                    local cb_row: u32 = (py >> cb_sy) * cb_stride
+                    local cr_row: u32 = (py >> cr_sy) * cr_stride
+                    for kx in 0 ..< step do
+                        local px: u32 = px_start + kx
+                        if ox0 + px >= orig_w then break end
+                        sum_y += st.mcu_y[(y_row + (px >> y_sx)) as u64] as u32
+                        if st.ncomp == 3 then
+                            sum_cb += st.mcu_cb[(cb_row + (px >> cb_sx)) as u64] as u32
+                            sum_cr += st.mcu_cr[(cr_row + (px >> cr_sx)) as u64] as u32
+                        end
+                        cnt += 1
+                    end
+                end
+
+                if cnt > 0 then
+                    local yv: i64 = 0
+                    local cbv: i64 = 128
+                    local crv: i64 = 128
+                    if cnt == 4 then
+                        yv = ((sum_y + 2) >> 2) as i64
+                        if st.ncomp == 3 then
+                            cbv = ((sum_cb + 2) >> 2) as i64
+                            crv = ((sum_cr + 2) >> 2) as i64
+                        end
+                    elseif cnt == 16 then
+                        yv = ((sum_y + 8) >> 4) as i64
+                        if st.ncomp == 3 then
+                            cbv = ((sum_cb + 8) >> 4) as i64
+                            crv = ((sum_cr + 8) >> 4) as i64
+                        end
+                    else
+                        local rcp: u32 = st.recip[cnt as u64]
+                        yv = (((sum_y * rcp) + 32768) >> 16) as i64
+                        if st.ncomp == 3 then
+                            cbv = (((sum_cb * rcp) + 32768) >> 16) as i64
+                            crv = (((sum_cr * rcp) + 32768) >> 16) as i64
+                        end
+                    end
+                    write_pixel_rgba(st, dst_row + ((out_x as u64) << 2), yv, cbv, crv)
+                end
+            end
+        end
+    end
+
+    // ========================================================================
+    // Baseline / Sequential Block & Scan Decoding (SOF0 / SOF1)
+    // ========================================================================
+
+    // Decodes one 8x8 baseline block into st.coeffs[] (natural order, dequantized).
+    // Returns (ok: 1/0, dc_only: 1/0).
+    function decode_block_baseline(st: *DecoderState, comp_idx: u32): (u64, u32)
+        for i in 0 ..< (64 as u64) do
+            st.coeffs[i] = 0
+        end
+
+        local comp: *CompInfo = &st.comps[comp_idx as u64]
+        local qt_base: u64 = (comp.qt_id as u64) << 6
+
+        // DC coefficient
+        local t: i32 = decode_huff(st, comp.dc_id as u32)
+        if t < 0 or t > 16 then
+            return 0, 0
+        end
+        local diff: i32 = 0
+        if t > 0 then
+            local bits: i32 = receive_bits(st, t as u32)
+            if bits < 0 then return 0, 0 end
+            diff = extend_sign(bits, t as u32)
+        end
+        comp.dc_pred += diff
+        st.coeffs[0] = comp.dc_pred * (st.qt[qt_base] as i32)
+
+        // AC coefficients
+        local dc_only: u32 = 1
+        local k: u32 = 1
+        local ac_tidx: u32 = 4 + (comp.ac_id as u32)
+        while k < 64 do
+            local rs: i32 = decode_huff(st, ac_tidx)
+            if rs < 0 then return 0, 0 end
+            local r: u32 = (rs as u32) >> 4
+            local s: u32 = (rs as u32) & 0x0F
+            if s == 0 then
+                if r == 15 then
+                    k += 16
+                else
+                    break
+                end
+            else
+                k += r
+                if k >= 64 then return 0, 0 end
+                local bits: i32 = receive_bits(st, s)
+                if bits < 0 then return 0, 0 end
+                local val: i32 = extend_sign(bits, s)
+                local nat: u64 = st.zigzag[k as u64] as u64
+                st.coeffs[nat] = val * (st.qt[qt_base + (k as u64)] as i32)
+                dc_only = 0
+                k += 1
+            end
+        end
+        return 1, dc_only
+    end
+
+    // Decode a baseline block into progressive i16 coeff_buf (zigzag order, un-dequantized)
+    // Used ONLY for rare multi-scan non-interleaved SOF0/SOF1 files.
+    function decode_block_baseline_to_buf(st: *DecoderState, comp_idx: u32, blk: *i16): u64
+        for i in 0 ..< (64 as u64) do
+            blk[i] = 0
+        end
+        local comp: *CompInfo = &st.comps[comp_idx as u64]
+        local t: i32 = decode_huff(st, comp.dc_id as u32)
+        if t < 0 or t > 16 then return 0 end
+        local diff: i32 = 0
+        if t > 0 then
+            local bits: i32 = receive_bits(st, t as u32)
+            if bits < 0 then return 0 end
+            diff = extend_sign(bits, t as u32)
+        end
+        comp.dc_pred += diff
+        blk[0] = comp.dc_pred as i16
+
+        local k: u32 = 1
+        local ac_tidx: u32 = 4 + (comp.ac_id as u32)
+        while k < 64 do
+            local rs: i32 = decode_huff(st, ac_tidx)
+            if rs < 0 then return 0 end
+            local r: u32 = (rs as u32) >> 4
+            local s: u32 = (rs as u32) & 0x0F
+            if s == 0 then
+                if r == 15 then
+                    k += 16
+                else
+                    break
+                end
+            else
+                k += r
+                if k >= 64 then return 0 end
+                local bits: i32 = receive_bits(st, s)
+                if bits < 0 then return 0 end
+                local val: i32 = extend_sign(bits, s)
+                blk[k as u64] = val as i16
+                k += 1
+            end
+        end
+        return 1
+    end
+
+    // Single-pass baseline interleaved MCU streaming decode (uses only 65536 bytes scratch!)
+    function decode_scan_baseline_streaming(st: *DecoderState): u64
+        local total_mcus: u64 = (st.mcu_w as u64) * (st.mcu_h as u64)
+        local mcu_idx: u64 = 0
+        for my in 0 ..< st.mcu_h do
+            for mx in 0 ..< st.mcu_w do
+                for si in 0 ..< st.scan_ncomp do
+                    local ci: u32 = st.scan_comp_idx[si as u64]
+                    local hs: u32 = st.comps[ci as u64].h_samp as u32
+                    local vs: u32 = st.comps[ci as u64].v_samp as u32
+                    for vy in 0 ..< vs do
+                        for hx in 0 ..< hs do
+                            local ok, dc_only = decode_block_baseline(st, ci)
+                            if ok == 0 then return 0 end
+                            idct_8x8(st, dc_only)
+                            copy_block_to_mcu(st, ci, hx, vy)
+                        end
+                    end
+                end
+                emit_mcu_rgba(st, mx, my)
+                mcu_idx += 1
+                if mcu_idx < total_mcus then
+                    if check_restart(st) == 0 then return 0 end
+                end
+            end
+        end
+        sync_after_scan(st)
+        return 1
+    end
+
+    // ========================================================================
+    // Progressive Scan Decoders (SOF2 — ITU-T T.81 §G.1.2)
+    // ========================================================================
+
+    function zero_coeff_buf(st: *DecoderState)
+        if st.coeff_zeroed ~= 0 then return end
+        local total_i16: u64 = st.coeff_blocks_cap << 6
+        local p: *i16 = st.coeff_buf
+        for i in 0 ..< total_i16 do
+            p[i] = 0
+        end
+        st.coeff_zeroed = 1
+    end
+
+    function comp_block_ptr(st: *DecoderState, ci: u32, bx: u32, by: u32): *i16
+        local bidx: u64 = st.comps[ci as u64].block_offset + ((by as u64) * (st.comps[ci as u64].stride_x as u64)) + (bx as u64)
+        return &st.coeff_buf[bidx << 6]
+    end
+
+    function prog_dc_first_block(st: *DecoderState, ci: u32, blk: *i16): u64
+        local comp: *CompInfo = &st.comps[ci as u64]
+        local t: i32 = decode_huff(st, comp.dc_id as u32)
+        if t < 0 or t > 16 then return 0 end
+        local diff: i32 = 0
+        if t > 0 then
+            local bits: i32 = receive_bits(st, t as u32)
+            if bits < 0 then return 0 end
+            diff = extend_sign(bits, t as u32)
+        end
+        comp.dc_pred += diff
+        local shifted: i32 = comp.dc_pred << (st.al as i32)
+        blk[0] = shifted as i16
+        return 1
+    end
+
+    function prog_dc_refine_block(st: *DecoderState, blk: *i16): u64
+        local bit: i32 = receive_bits(st, 1)
+        if bit < 0 then return 0 end
+        if bit ~= 0 then
+            local add_bit: i32 = (1 as i32) << (st.al as i32)
+            blk[0] = ((blk[0] as i32) | add_bit) as i16
+        end
+        return 1
+    end
+
+    function prog_ac_first_block(st: *DecoderState, ci: u32, blk: *i16): u64
+        if st.eobrun > 0 then
+            st.eobrun -= 1
+            return 1
+        end
+        local ac_tidx: u32 = 4 + (st.comps[ci as u64].ac_id as u32)
+        local k: u32 = st.ss
+        local se: u32 = st.se
+        local al: i32 = st.al as i32
+        while k <= se do
+            local rs: i32 = decode_huff(st, ac_tidx)
+            if rs < 0 then return 0 end
+            local r: u32 = (rs as u32) >> 4
+            local s: u32 = (rs as u32) & 0x0F
+            if s == 0 then
+                if r == 15 then
+                    k += 16
+                else
+                    local run: u32 = (1 as u32) << r
+                    if r > 0 then
+                        local extra: i32 = receive_bits(st, r)
+                        if extra < 0 then return 0 end
+                        run += extra as u32
+                    end
+                    st.eobrun = run - 1
+                    break
+                end
+            else
+                k += r
+                if k > se then return 0 end
+                local bits: i32 = receive_bits(st, s)
+                if bits < 0 then return 0 end
+                local val: i32 = extend_sign(bits, s)
+                blk[k as u64] = (val << al) as i16
+                k += 1
+            end
+        end
+        return 1
+    end
+
+    function prog_ac_refine_block(st: *DecoderState, ci: u32, blk: *i16): u64
+        local ac_tidx: u32 = 4 + (st.comps[ci as u64].ac_id as u32)
+        local k: u32 = st.ss
+        local se: u32 = st.se
+        local p1: i32 = (1 as i32) << (st.al as i32)
+        local m1: i32 = -p1
+
+        if st.eobrun == 0 then
+            while k <= se do
+                local rs: i32 = decode_huff(st, ac_tidx)
+                if rs < 0 then return 0 end
+                local r: u32 = (rs as u32) >> 4
+                local s: u32 = (rs as u32) & 0x0F
+                local new_val: i32 = 0
+                if s ~= 0 then
+                    if s ~= 1 then return 0 end
+                    local sb: i32 = receive_bits(st, 1)
+                    if sb < 0 then return 0 end
+                    if sb ~= 0 then
+                        new_val = p1
+                    else
+                        new_val = m1
+                    end
+                else
+                    if r ~= 15 then
+                        local run: u32 = (1 as u32) << r
+                        if r > 0 then
+                            local extra: i32 = receive_bits(st, r)
+                            if extra < 0 then return 0 end
+                            run += extra as u32
+                        end
+                        st.eobrun = run
+                        break
+                    end
+                end
+
+                // Refine non-zero coefficients while skipping `r` zero slots
+                while k <= se do
+                    local cur: i32 = blk[k as u64] as i32
+                    if cur ~= 0 then
+                        local rb: i32 = receive_bits(st, 1)
+                        if rb < 0 then return 0 end
+                        if rb ~= 0 then
+                            if cur > 0 then
+                                blk[k as u64] = (cur + p1) as i16
+                            else
+                                blk[k as u64] = (cur + m1) as i16
+                            end
+                        end
+                    else
+                        if r == 0 then
+                            break
+                        end
+                        r -= 1
+                    end
+                    k += 1
+                end
+
+                if s ~= 0 then
+                    if k > se then return 0 end
+                    blk[k as u64] = new_val as i16
+                    k += 1
+                else
+                    if k <= se then
+                        k += 1
+                    end
+                end
+            end
+        end
+
+        // Refine all remaining non-zero coefficients in k..se during EOB run
+        if st.eobrun > 0 then
+            while k <= se do
+                local cur: i32 = blk[k as u64] as i32
+                if cur ~= 0 then
+                    local rb: i32 = receive_bits(st, 1)
+                    if rb < 0 then return 0 end
+                    if rb ~= 0 then
+                        if cur > 0 then
+                            blk[k as u64] = (cur + p1) as i16
+                        else
+                            blk[k as u64] = (cur + m1) as i16
+                        end
+                    end
+                end
+                k += 1
+            end
+            st.eobrun -= 1
+        end
+        return 1
+    end
+
+    function decode_scan_buffered(st: *DecoderState): u64
+        zero_coeff_buf(st)
+
+        if st.scan_ncomp == 1 then
+            // Non-interleaved scan: loops over exact comp.blocks_y * comp.blocks_x (ITU-T T.81 §A.2.2)
+            local ci: u32 = st.scan_comp_idx[0]
+            local bx_cnt: u32 = st.comps[ci as u64].blocks_x
+            local by_cnt: u32 = st.comps[ci as u64].blocks_y
+            local total_blks: u64 = (bx_cnt as u64) * (by_cnt as u64)
+            local done_blks: u64 = 0
+            for by in 0 ..< by_cnt do
+                for bx in 0 ..< bx_cnt do
+                    local blk: *i16 = comp_block_ptr(st, ci, bx, by)
+                    local ok: u64 = 0
+                    if st.is_progressive == 0 then
+                        ok = decode_block_baseline_to_buf(st, ci, blk)
+                    elseif st.ss == 0 then
+                        if st.ah == 0 then
+                            ok = prog_dc_first_block(st, ci, blk)
+                        else
+                            ok = prog_dc_refine_block(st, blk)
+                        end
+                    else
+                        if st.ah == 0 then
+                            ok = prog_ac_first_block(st, ci, blk)
+                        else
+                            ok = prog_ac_refine_block(st, ci, blk)
+                        end
+                    end
+                    if ok == 0 then return 0 end
+                    done_blks += 1
+                    if done_blks < total_blks then
+                        if check_restart(st) == 0 then return 0 end
+                    end
+                end
+            end
+        else
+            // Interleaved scan (progressive DC scan over multiple components)
+            local total_mcus: u64 = (st.mcu_w as u64) * (st.mcu_h as u64)
+            local done_mcus: u64 = 0
+            for my in 0 ..< st.mcu_h do
+                for mx in 0 ..< st.mcu_w do
+                    for si in 0 ..< st.scan_ncomp do
+                        local ci: u32 = st.scan_comp_idx[si as u64]
+                        local hs: u32 = st.comps[ci as u64].h_samp as u32
+                        local vs: u32 = st.comps[ci as u64].v_samp as u32
+                        for vy in 0 ..< vs do
+                            for hx in 0 ..< hs do
+                                local blk: *i16 = comp_block_ptr(st, ci, (mx * hs) + hx, (my * vs) + vy)
+                                local ok: u64 = 0
+                                if st.ah == 0 then
+                                    ok = prog_dc_first_block(st, ci, blk)
+                                else
+                                    ok = prog_dc_refine_block(st, blk)
+                                end
+                                if ok == 0 then return 0 end
+                            end
+                        end
+                    end
+                    done_mcus += 1
+                    if done_mcus < total_mcus then
+                        if check_restart(st) == 0 then return 0 end
+                    end
+                end
+            end
+        end
+
+        sync_after_scan(st)
+        return 1
+    end
+
+    // Final dequantize + IDCT + YCbCr->RGBA8 pass over buffered progressive/multi-scan coefficients
+    function finish_buffered_image(st: *DecoderState): u64
+        for c in 0 ..< st.ncomp do
+            if st.qt_valid[st.comps[c as u64].qt_id as u64] == 0 then
+                return 0
+            end
+        end
+
+        for my in 0 ..< st.mcu_h do
+            for mx in 0 ..< st.mcu_w do
+                for ci in 0 ..< st.ncomp do
+                    local hs: u32 = st.comps[ci as u64].h_samp as u32
+                    local vs: u32 = st.comps[ci as u64].v_samp as u32
+                    local qt_base: u64 = (st.comps[ci as u64].qt_id as u64) << 6
+                    for vy in 0 ..< vs do
+                        for hx in 0 ..< hs do
+                            local blk: *i16 = comp_block_ptr(st, ci, (mx * hs) + hx, (my * vs) + vy)
+                            st.coeffs[0] = (blk[0] as i32) * (st.qt[qt_base] as i32)
+                            local dc_only: u32 = 1
+                            for k in 1 ..< (64 as u64) do
+                                local cv: i32 = blk[k] as i32
+                                local nat: u64 = st.zigzag[k] as u64
+                                if cv ~= 0 then
+                                    st.coeffs[nat] = cv * (st.qt[qt_base + k] as i32)
+                                    dc_only = 0
+                                else
+                                    st.coeffs[nat] = 0
+                                end
+                            end
+                            idct_8x8(st, dc_only)
+                            copy_block_to_mcu(st, ci, hx, vy)
+                        end
+                    end
+                end
+                emit_mcu_rgba(st, mx, my)
+            end
+        end
+        return 1
+    end
+
+    // ========================================================================
+    // SOS Parser & Scan Dispatcher
+    // ========================================================================
+
+    // Returns: 0 = error, 1 = decoded buffered scan (continue marker loop), 2 = finished streaming baseline
+    function parse_and_decode_sos(st: *DecoderState, seg_pos: u64, seg_end: u64): u64
+        if st.has_sof == 0 then return 0 end
+        if seg_pos + 1 > seg_end then return 0 end
+        local ns: u32 = st.src[seg_pos] as u32
+        if ns < 1 or ns > st.ncomp then return 0 end
+        if seg_pos + 1 + ((ns as u64) << 1) + 3 ~= seg_end then
+            return 0
+        end
+
+        st.scan_ncomp = ns
+        for j in 0 ..< ns do
+            local off: u64 = seg_pos + 1 + ((j as u64) << 1)
+            local cs: u8 = st.src[off]
+            local td_ta: u32 = st.src[off + 1] as u32
+            local td: u32 = td_ta >> 4
+            local ta: u32 = td_ta & 0x0F
+            if td >= 4 or ta >= 4 then return 0 end
+
+            local found: u32 = 99
+            for c in 0 ..< st.ncomp do
+                if st.comps[c as u64].id == cs then
+                    found = c
+                    break
+                end
+            end
+            if found >= st.ncomp then return 0 end
+
+            st.scan_comp_idx[j as u64] = found
+            st.comps[found as u64].dc_id = td as u8
+            st.comps[found as u64].ac_id = ta as u8
+        end
+
+        local tail: u64 = seg_pos + 1 + ((ns as u64) << 1)
+        st.ss = st.src[tail] as u32
+        st.se = st.src[tail + 1] as u32
+        local ah_al: u32 = st.src[tail + 2] as u32
+        st.ah = ah_al >> 4
+        st.al = ah_al & 0x0F
+
+        if st.is_progressive == 0 then
+            if st.ss ~= 0 or st.se ~= 63 or st.ah ~= 0 or st.al ~= 0 then
+                return 0
+            end
+        else
+            if st.ss > st.se or st.se > 63 or st.ah > 13 or st.al > 13 then
+                return 0
+            end
+            if st.ss == 0 and st.se ~= 0 then return 0 end
+            if st.ss > 0 and ns ~= 1 then return 0 end
+        end
+
+        // Validate referenced Huffman and quantization tables
+        for j in 0 ..< ns do
+            local ci: u32 = st.scan_comp_idx[j as u64]
+            if st.ss == 0 and st.ah == 0 then
+                if st.ht[st.comps[ci as u64].dc_id as u64].valid == 0 then
+                    return 0
+                end
+            end
+            if st.se > 0 then
+                if st.ht[(4 + (st.comps[ci as u64].ac_id as u32)) as u64].valid == 0 then
+                    return 0
+                end
+            end
+            if st.is_progressive == 0 and ns == st.ncomp then
+                if st.qt_valid[st.comps[ci as u64].qt_id as u64] == 0 then
+                    return 0
+                end
+            end
+        end
+
+        // Reset scan state
+        st.pos = seg_end
+        st.bit_buf = 0
+        st.bit_cnt = 0
+        st.marker_hit = 0
+        st.eobrun = 0
+        st.rst_todo = st.restart_interval
+        st.next_rst = 0
+        st.comps[0].dc_pred = 0
+        st.comps[1].dc_pred = 0
+        st.comps[2].dc_pred = 0
+
+        if st.is_progressive == 0 and ns == st.ncomp then
+            if decode_scan_baseline_streaming(st) == 0 then
+                return 0
+            end
+            st.scans_decoded += 1
+            return 2
+        end
+
+        // Progressive or multi-scan baseline requires the full coefficient buffer
+        local need_blocks: u64 = (st.mcu_w as u64) * (st.mcu_h as u64) * (st.blocks_per_mcu as u64)
+        if (st.coeff_buf as u64) == 0 or st.coeff_blocks_cap < need_blocks then
+            return 0
+        end
+        if decode_scan_buffered(st) == 0 then
+            return 0
+        end
+        st.scans_decoded += 1
+        return 1
+    end
+
+    // ========================================================================
+    // Public Full JPEG Decoder -> Tightly-Packed RGBA8
+    // ========================================================================
+
+    export function decode_rgba8(src: *const u8, src_len: u64, dst_rgba: *u8, dst_cap: u64, out_info: *JpegInfo, scratch: *const JpegScratch): u64
+        if (src as u64) == 0 or (dst_rgba as u64) == 0 or (out_info as u64) == 0 or (scratch as u64) == 0 then
+            return 0
+        end
+        if (scratch.buf as u64) == 0 or scratch.cap < JPEG_SCRATCH_BASE then
+            return 0
+        end
+
+        // Probe first to validate header and verify scratch capacity early
+        local info: JpegInfo
+        if probe(src, src_len, &info) == 0 then
+            return 0
+        end
+        if scratch.cap < info.scratch_needed then
+            return 0
+        end
+
+        // 16-byte align DecoderState inside scratch.buf; progressive coeff_buf starts at +32768
+        local raw_addr: u64 = scratch.buf as u64
+        local aligned_addr: u64 = (raw_addr + 15) & (~(15 as u64))
+        local align_pad: u64 = aligned_addr - raw_addr
+        local st: *DecoderState = aligned_addr as *DecoderState
+        init_state(st, src, src_len, dst_rgba, dst_cap)
+
+        local coeff_hdr: u64 = align_pad + DEC_STATE_LIMIT
+        if scratch.cap > coeff_hdr then
+            st.coeff_buf = (aligned_addr + DEC_STATE_LIMIT) as *i16
+            st.coeff_blocks_cap = (scratch.cap - coeff_hdr) >> 7
+        end
+
+        local finished_streaming: u32 = 0
+        local saw_eoi: u32 = 0
+
+        while st.pos + 2 <= st.src_len do
+            if st.src[st.pos] ~= 0xFF then
+                return 0
+            end
+            while st.pos < st.src_len and st.src[st.pos] == 0xFF do
+                st.pos += 1
+            end
+            if st.pos >= st.src_len then
+                break
+            end
+            local marker: u32 = st.src[st.pos] as u32
+            st.pos += 1
+
+            if marker == 0xD9 then
+                saw_eoi = 1
+                break
+            end
+            if marker == 0x00 then
+                return 0
+            end
+            if marker == 0x01 or marker == 0xD8 or (marker >= 0xD0 and marker <= 0xD7) then
+                continue
+            end
+
+            if st.pos + 2 > st.src_len then
+                return 0
+            end
+            local seg_len: u64 = read_be16(st.src, st.pos) as u64
+            if seg_len < 2 or st.pos + seg_len > st.src_len then
+                return 0
+            end
+            local seg_data: u64 = st.pos + 2
+            local seg_end: u64 = st.pos + seg_len
+
+            if marker == 0xDB then
+                if parse_dqt(st, seg_data, seg_end) == 0 then return 0 end
+                st.pos = seg_end
+            elseif marker == 0xC4 then
+                if parse_dht(st, seg_data, seg_end) == 0 then return 0 end
+                st.pos = seg_end
+            elseif marker == 0xC0 or marker == 0xC1 or marker == 0xC2 then
+                if parse_sof(st, marker, seg_data, seg_end) == 0 then return 0 end
+                st.pos = seg_end
+            elseif marker == 0xDD then
+                if seg_len ~= 4 then return 0 end
+                st.restart_interval = read_be16(st.src, seg_data)
+                st.pos = seg_end
+            elseif marker == 0xEE then
+                parse_app14(st, seg_data, seg_end)
+                st.pos = seg_end
+            elseif marker == 0xDA then
+                local res: u64 = parse_and_decode_sos(st, seg_data, seg_end)
+                if res == 0 then return 0 end
+                if res == 2 then
+                    finished_streaming = 1
+                    break
+                end
+            elseif (marker >= 0xC3 and marker <= 0xCF) and marker ~= 0xC8 and marker ~= 0xCC then
+                return 0
+            else
+                // APP0..APP15, COM, etc.: skip
+                st.pos = seg_end
+            end
+        end
+
+        if st.has_sof == 0 or st.scans_decoded == 0 then
+            return 0
+        end
+
+        if finished_streaming == 0 then
+            // Require EOI for progressive / multi-scan files so truncated files fail cleanly
+            if saw_eoi == 0 then
+                return 0
+            end
+            if finish_buffered_image(st) == 0 then
+                return 0
+            end
+        end
+
+        out_info.width = st.out_width
+        out_info.height = st.out_height
+        out_info.orig_width = st.orig_width
+        out_info.orig_height = st.orig_height
+        out_info.components = st.ncomp
+        out_info.is_progressive = st.is_progressive
+        out_info.scale_shift = st.scale_shift
+        out_info._pad = 0
+        out_info.scratch_needed = info.scratch_needed
+        return 1
+    end
+
+end

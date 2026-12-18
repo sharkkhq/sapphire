@@ -94,18 +94,19 @@ ES_I2BYTES  = 112
 ES_I2VAL    = 120
 ES_SIZE     = 128
 
-// X86Cand layout (24 bytes):
+// X86Cand layout (32 bytes):
 //   [0]=valid(u8), [1]=len(u8), [2]=has_reloc(u8), [3]=reloc_off(u8),
-//   [4]=reloc_type(u8), [5]=reloc_pcrel_adj(i8), [6..7]=reloc_sym(u16), [8..23]=bytes[16]
+//   [4]=reloc_type(u8), [5]=reloc_pcrel_adj(i8), [6..7]=pad,
+//   [8..15]=reloc_sym(u64), [16..31]=bytes[16]
 XC_VALID = 0
 XC_LEN   = 1
 XC_RL_H  = 2
 XC_RL_O  = 3
 XC_RL_T  = 4
 XC_RL_A  = 5
-XC_RL_S  = 6
-XC_BYTES = 8
-XC_SIZE  = 24
+XC_RL_S  = 8
+XC_BYTES = 16
+XC_SIZE  = 32
 
 // Scratch relocation slots inside ST_TMP_BUF (+3072..3103):
 //   +3072 = base_addend (i64)
@@ -1342,6 +1343,8 @@ cand_consider:
     str x6, [x0, 8]
     ldr x6, [x1, 16]
     str x6, [x0, 16]
+    ldr x6, [x1, 24]
+    str x6, [x0, 24]
 .ret:
     ret
 
@@ -1353,6 +1356,9 @@ build_cand:
     mov x19, x0                 // es
     mov x20, x1                 // out
     str xzr, [x20, 0]
+    str xzr, [x20, 8]
+    str xzr, [x20, 16]
+    str xzr, [x20, 24]
     add x21, x20, XC_BYTES
     mov x9, 0                   // len = 0
 
@@ -1618,7 +1624,7 @@ build_cand:
     lsr x15, x14, 8
     strb w15, [x20, XC_RL_T]
     lsr x15, x14, 16
-    strh w15, [x20, XC_RL_S]
+    str x15, [x20, XC_RL_S]
     mov w15, 0
     tbz x14, 1, .disp_rl_adj
     ldr x10, [x19, ES_IBYTES]
@@ -1671,7 +1677,7 @@ build_cand:
     lsr x15, x14, 8
     strb w15, [x20, XC_RL_T]
     lsr x15, x14, 16
-    strh w15, [x20, XC_RL_S]
+    str x15, [x20, XC_RL_S]
     mov w15, 0
     tbz x14, 1, .imm_rl_adj
     ldr x11, [x19, ES_I2BYTES]
@@ -8903,7 +8909,7 @@ encode_stmt:
     ldrb w7, [sp, XC_RL_O]
     add x0, x0, x7
     ldrb w1, [sp, XC_RL_T]
-    ldrh w2, [sp, XC_RL_S]
+    ldr x2, [sp, XC_RL_S]
     ldrsb x7, [sp, XC_RL_A]
     ldr x8, [x28, sapphire.ST_TMP_BUF]
     ldr x3, [x8, XR_ADD_OFF]

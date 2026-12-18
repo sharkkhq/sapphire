@@ -464,7 +464,6 @@ if_arch x86_64
         inc r11
         jmp .lp
     .emit_esc:
-        lea rdi, [rdi]          // check 2 bytes room
         push rax
         sub rax, 1
         cmp r9, rax
@@ -718,7 +717,7 @@ if_arch x86_64
         call hex_val
         test r15d, r15d
         jl .csum_bad
-        cmp eax, 0
+        test eax, eax
         jl .csum_bad
         shl r15d, 4
         or r15d, eax

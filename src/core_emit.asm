@@ -100,6 +100,13 @@ contract out_pad_to
 	stack_net 0
 end
 
+contract out_nop_pad
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
 contract assemble_file
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -173,6 +180,8 @@ assemble_file:
 			movi @a0, core.SYM_MAX * sapphire.SM_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYMS] = r0
+			movi @t0, core.SYM_MAX
+			mem64[state + sapphire.ST_SYM_CAP] = t0
 			movi @a0, core.STMT_MAX * sapphire.SN_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_STMTS] = r0
@@ -388,6 +397,7 @@ assemble_file:
 					invoke core_gc.run_gc
 				end
 			end
+			invoke core_opt.run_opt
 
 			// ---- Layout & Relaxation Passes ----
 			t0 = 0
@@ -940,7 +950,13 @@ assemble_file:
 				t0 -= a1
 				a1 = t0
 				a0 = mem64[p3 + sapphire.SN_ARG2]
-				invoke sys.out_fill
+				if a0 == sapphire.ALIGN_FILL_NOP then
+					a0 = a1
+					a1 = mem64[p3 + sapphire.SN_BITS]
+					invoke out_nop_pad
+				else
+					invoke sys.out_fill
+				end
 			end
 			goto .em_nx
 
@@ -1234,7 +1250,7 @@ layout_and_emit_obj:
 			p1 = mem64[state + sapphire.ST_REG_LEN]
 			.lo_mrk:
 			if p0 >=s p1 then
-				goto .lo_chk_syms
+				goto .lo_exp_emits
 			end
 			a0 = p0
 			invoke core.reg_ptr
@@ -1246,11 +1262,27 @@ layout_and_emit_obj:
 			p0 += 1
 			goto .lo_mrk
 
+			// Expand any deferred STMT_EMIT_REG inside auto-emitted root sections before GC/opt/layout
+			.lo_exp_emits:
+			p0 = 0
+			p1 = mem64[state + sapphire.ST_REG_LEN]
+			while p0 <s p1 do
+				a0 = p0
+				invoke core.reg_ptr
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
+				if t0 ~= 0 then
+					a0 = p0
+					invoke core_decl.expand_region_emits
+				end
+				p0 += 1
+			end
+
 			.lo_chk_syms:
 			t0 = mem64[state + sapphire.ST_GC_ENABLED]
 			if t0 ~= 0 then
 				invoke core_gc.run_gc
 			end
+			invoke core_opt.run_opt
 			// Validate exported labels live in emitted regions
 			p0 = 0
 			p1 = mem64[state + sapphire.ST_SYM_LEN]
@@ -2044,8 +2076,14 @@ layout_and_emit_obj:
 				t1 &= 8
 				if t1 == 0 then
 					a0 = mem64[p4 + sapphire.SN_ARG2]
-					a1 = t0
-					invoke sys.out_fill
+					if a0 == sapphire.ALIGN_FILL_NOP then
+						a0 = t0
+						a1 = mem64[p4 + sapphire.SN_BITS]
+						invoke out_nop_pad
+					else
+						a1 = t0
+						invoke sys.out_fill
+					end
 				end
 				t0 = mem64[stack + frame.pad_n]
 				p2 += t0
@@ -3550,6 +3588,72 @@ out_pad_to:
 	end
 
 align 4
+// out_nop_pad(arg0=n_bytes, arg1=bits) — emit canonical multi-byte NOPs (x86 32/64-bit), 0x90 (x86 16-bit), or 4-byte `nop` words (AArch64)
+out_nop_pad:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		let rem @ abi.s0, chunk @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			rem = a0
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				// Pad to 4-byte alignment first if needed, then emit aligned 4-byte `nop` words
+				t1 = rem
+				t1 &= 3
+				if t1 ~= 0 then
+					a0 = 0
+					a1 = t1
+					invoke sys.out_fill
+					rem -= t1
+				end
+				while rem >=u 4 do
+					movi @a0, 0xd503201f
+					invoke sys.out_push_u32
+					rem -= 4
+				end
+				goto .ret
+			end
+			// x86 16-bit mode: SIB-based 0F 1F NOPs are invalid in 16-bit addressing; use 0x90
+			if a1 == 16 then
+				a0 = 0x90
+				a1 = rem
+				invoke sys.out_fill
+				goto .ret
+			end
+			// x86 32/64-bit: emit 9-byte NOPs while rem >= 9, then exact 1..8-byte NOP
+			while rem ~= 0 do
+				chunk = rem
+				if chunk >u 9 then
+					chunk = 9
+				end
+				addr.near @t0, .x64_nop_offs
+				t1 = mem8[t0 + chunk]
+				addr.near @a0, .x64_nop_bytes
+				a0 += t1
+				a1 = chunk
+				invoke sys.out_bytes
+				rem -= chunk
+			end
+			.ret:
+		end
+		ret
+	end
+// Canonical Intel/AMD x86-64 1..9-byte NOP table: len k at offset k*(k-1)/2
+.x64_nop_bytes:
+	byte 0x90
+	byte 0x66, 0x90
+	byte 0x0f, 0x1f, 0x00
+	byte 0x0f, 0x1f, 0x40, 0x00
+	byte 0x0f, 0x1f, 0x44, 0x00, 0x00
+	byte 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00
+	byte 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00
+	byte 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00
+	byte 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00
+align 8
+.x64_nop_offs:
+	byte 0, 0, 1, 3, 6, 10, 15, 21, 28, 36
+
+align 4
 // emit_stmt(arg0=Stmt*, arg1=data_buf, arg2=data_len, arg3=base_org)
 emit_stmt:
 	do
@@ -4016,14 +4120,20 @@ write_list_file:
 			invoke sys.out_cstr
 			a0 = mem64[p2 + sapphire.SN_SIZE_B]
 			invoke sys.out_dec
-			addr.near @a0, .wl_s_bhex
-			invoke sys.out_cstr
-			a0 = mem64[p2 + sapphire.SN_ARG2]
-			a0 &= 0xff
-			a1 = 2
-			invoke sys.out_hex_pad
-			addr.near @a0, .wl_s_padt
-			invoke sys.out_cstr
+			t0 = mem64[p2 + sapphire.SN_ARG2]
+			if t0 == sapphire.ALIGN_FILL_NOP then
+				addr.near @a0, .wl_s_bnop
+				invoke sys.out_cstr
+			else
+				addr.near @a0, .wl_s_bhex
+				invoke sys.out_cstr
+				a0 = mem64[p2 + sapphire.SN_ARG2]
+				a0 &= 0xff
+				a1 = 2
+				invoke sys.out_hex_pad
+				addr.near @a0, .wl_s_padt
+				invoke sys.out_cstr
+			end
 			goto .wl_trail_loc
 
 			.wl_label:
@@ -4277,6 +4387,7 @@ write_list_file:
 .wl_s_align: byte "align      ", 0
 .wl_s_padto: byte "padto      ", 0
 .wl_s_bhex:  byte " bytes (0x", 0
+.wl_s_bnop:  byte " bytes (nop)  ; [pad] ", 0
 .wl_s_padt:  byte ")  ; [pad] ", 0
 .wl_s_mem:   byte "<mem>", 0
 .wl_s_rpn:   byte ")\n", 0

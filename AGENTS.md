@@ -2,6 +2,14 @@
 
 **Abstract notation, never machine behavior.** Every emitted byte, register write, stack frame, and CPU/GPU instruction is explicit, deterministic, and statically verifiable.
 
+## Prime Directive: Self-Hardening Verification (Audits & Adversarial Review)
+Treat every defect discovered during code review, auditing, debugging, or adversarial review as **research into the verification infrastructure itself** — not just a one-off bug to patch. For every finding, explicitly ask and answer three questions:
+1. **Could Sapphire (`check` / `advise` / `fix`) have statically rejected this?** (contracts, alias-clobber, bounds/layout, ABI, pin-safety, lint)
+2. **Could VAPOR have automatically exposed this?** (fuzzing, differential/model checking, property/shadow verification)
+3. **Could Defogger have detected this in the emitted binary?** (provenance, KTR time-travel traces, Kscript assertions, register/memory/shader checks)
+
+Whenever a defect class is generalizable, close the tooling gap (or file a focused follow-up) alongside fixing the bug so future reviews rely progressively less on manual guesswork and more on mechanical proof.
+
 ## Style & Naming
 - **Plain English, prefix-free exports:** `import "path" as mod` namespaces symbols — write `map.get`, `sha256.init`, `unicode.display_width`, never `map.hm_get` or `sha256.sha256_init`.
 - **No C-isms or POSIX/GNU cruft:** Avoid `sz`/`cnt`/`ctx`/`buf`/`del`/`cap`/`foo_t`/`NULL` and `wcwidth`/`pread64`/`getopt`/`strcasecmp`. Use `u8..u64`, `i8..i64`, `f32`/`f64`, `usize`/`isize`, `ptr`/`c_long`/`c_ulong`, PascalCase structs, `0`/`1`, leading `_` for private helpers, `(ptr, len)` slices over C strings, and caller-owned storage over global state.

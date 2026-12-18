@@ -215,7 +215,12 @@ end
 contract emit_region_into_current
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_net 0
+end
+
+contract expand_region_emits
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
@@ -3823,6 +3828,26 @@ emit_region_into_current:
 			src *= t1
 			src += arr
 			a0 = mem64[src + sapphire.SN_KIND]
+			if a0 == sapphire.STMT_EMIT_REG then
+				a0 = mem64[src + sapphire.SN_ARG1]
+				mem64[stack + frame.sym_idx] = a0
+				invoke core.reg_ptr
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
+				if t0 == 0 then
+					a3 = mem64[r0 + sapphire.RG_NAME]
+					a0 = debug_info.EXP_REGION_EMIT
+					a1 = mem64[src + sapphire.SN_FILE]
+					a2 = mem64[src + sapphire.SN_LINE]
+					a4 = mem64[stack + frame.sym_idx]
+					invoke debug_info.push_exp
+					mem64[stack + frame.dst_st] = r0
+					a0 = mem64[stack + frame.sym_idx]
+					invoke emit_region_into_current
+					a0 = mem64[stack + frame.dst_st]
+					invoke debug_info.pop_exp
+				end
+				goto .es_nx
+			end
 			a1 = mem64[src + sapphire.SN_FILE]
 			a2 = mem64[src + sapphire.SN_LINE]
 			a3 = mem64[src + sapphire.SN_MOD]
@@ -4077,6 +4102,126 @@ emit_region_into_current:
 			.em_marm_done:
 			t0 = 0
 			mem64[reg + sapphire.RG_MARM_LEN] = t0
+		end
+		ret
+	end
+
+align 4
+// expand_region_emits(arg0=rid) — expand any deferred STMT_EMIT_REG entries inside an
+// already-emitted root region in-place (used by --emit obj and --emit exe before GC/opt/layout).
+expand_region_emits:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let reg @ abi.s0, arr @ abi.s1, idx @ abi.s2, cnt @ abi.s3, src @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, old_act: u64, child_rid: u64, sv_exp: u64, dst_st: u64, new_idx: u64), align 16
+			mem64[stack + frame.rid] = a0
+			invoke core.reg_ptr
+			reg = r0
+			arr = mem64[reg + sapphire.RG_STMTS]
+			cnt = mem64[reg + sapphire.RG_STMT_LEN]
+
+			// Fast O(N) check: skip allocation entirely if no STMT_EMIT_REG exists
+			idx = 0
+			t1 = 0
+			while idx <s cnt do
+				t0 = sapphire.SN_SIZE
+				src = idx
+				src *= t0
+				src += arr
+				t0 = mem64[src + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_EMIT_REG then
+					t1 = 1
+					goto .has_emit
+				end
+				idx += 1
+			end
+			.has_emit:
+			if t1 == 0 then
+				goto .done
+			end
+
+			t0 = mem64[state + sapphire.ST_ACT_REG]
+			mem64[stack + frame.old_act] = t0
+			t0 = mem64[stack + frame.rid]
+			mem64[state + sapphire.ST_ACT_REG] = t0
+			t0 = 0
+			mem64[reg + sapphire.RG_STMTS] = t0
+			mem64[reg + sapphire.RG_STMT_LEN] = t0
+			mem64[reg + sapphire.RG_STMT_CAP] = t0
+
+			idx = 0
+			while idx <s cnt do
+				t0 = sapphire.SN_SIZE
+				src = idx
+				src *= t0
+				src += arr
+				a0 = mem64[src + sapphire.SN_KIND]
+				if a0 == sapphire.STMT_EMIT_REG then
+					a0 = mem64[src + sapphire.SN_ARG1]
+					mem64[stack + frame.child_rid] = a0
+					invoke core.reg_ptr
+					t0 = mem64[r0 + sapphire.RG_EMITTED]
+					if t0 == 0 then
+						a3 = mem64[r0 + sapphire.RG_NAME]
+						a0 = debug_info.EXP_REGION_EMIT
+						a1 = mem64[src + sapphire.SN_FILE]
+						a2 = mem64[src + sapphire.SN_LINE]
+						a4 = mem64[stack + frame.child_rid]
+						invoke debug_info.push_exp
+						mem64[stack + frame.sv_exp] = r0
+						a0 = mem64[stack + frame.child_rid]
+						invoke emit_region_into_current
+						a0 = mem64[stack + frame.sv_exp]
+						invoke debug_info.pop_exp
+					end
+				else
+					a1 = mem64[src + sapphire.SN_FILE]
+					a2 = mem64[src + sapphire.SN_LINE]
+					a3 = mem64[src + sapphire.SN_MOD]
+					a4 = mem64[src + sapphire.SN_SCOPE]
+					a5 = mem64[src + sapphire.SN_BITS]
+					invoke core.add_stmt
+					mem64[stack + frame.dst_st] = r0
+					mem64[stack + frame.new_idx] = r1
+					t0 = mem64[src + sapphire.SN_OFFSET]
+					mem64[r0 + sapphire.SN_OFFSET] = t0
+					t0 = mem64[src + sapphire.SN_SIZE_B]
+					mem64[r0 + sapphire.SN_SIZE_B] = t0
+					t0 = mem64[src + sapphire.SN_ARG1]
+					mem64[r0 + sapphire.SN_ARG1] = t0
+					t0 = mem64[src + sapphire.SN_ARG2]
+					mem64[r0 + sapphire.SN_ARG2] = t0
+					t0 = mem64[src + sapphire.SN_ARG3]
+					mem64[r0 + sapphire.SN_ARG3] = t0
+					t0 = mem64[src + sapphire.SN_SRC_REG]
+					mem64[r0 + sapphire.SN_SRC_REG] = t0
+					t0 = mem64[src + sapphire.SN_FRAME_ID]
+					mem64[r0 + sapphire.SN_FRAME_ID] = t0
+					t0 = mem64[src + sapphire.SN_SUGAR]
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+					t0 = mem64[src + sapphire.SN_MECH_CALL]
+					mem64[r0 + sapphire.SN_MECH_CALL] = t0
+					t0 = mem64[src + sapphire.SN_EXP_ID]
+					mem64[r0 + sapphire.SN_EXP_ID] = t0
+					t0 = mem64[src + sapphire.SN_KIND]
+					if t0 == sapphire.STMT_ANCHOR then
+						a0 = mem64[src + sapphire.SN_ARG1]
+						if a0 >=s 0 then
+							invoke core.sym_ptr
+							t1 = mem64[stack + frame.new_idx]
+							mem64[r0 + sapphire.SM_ADDR_DEF] = t1
+						end
+					end
+				end
+				idx += 1
+			end
+
+			t0 = mem64[stack + frame.old_act]
+			mem64[state + sapphire.ST_ACT_REG] = t0
+			.done:
 		end
 		ret
 	end

@@ -1427,6 +1427,7 @@ rdna_dec_vop_e32:
         test eax, eax
         jnz .unknown
         // Mask 16-bit literal for VOP2 *_f16 ops (50..59)
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         cmp byte [rdi + rt.RdnaOperand.kind], rt.ROP_LITERAL
         jne .vop2_s1
         movzx eax, word [r13 + rt.RdnaInsn.opcode]
@@ -1453,6 +1454,7 @@ rdna_dec_vop_e32:
 .vop2_s0_vgpr:
         call rdna_set_vgpr
 .vop2_s0_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         // Apply DPP16 (only if float mods allowed, bit 3 of vop2_ext) or SDWA src0 modifiers
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_SDWA
         jz .vop2_s1
@@ -1519,6 +1521,7 @@ rdna_dec_vop_e32:
 .vop2_s1_vgpr:
         call rdna_set_vgpr
 .vop2_s1_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
         jnz .v2_m1_dpp
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -1848,6 +1851,7 @@ rdna_dec_vop_e32:
         call rdna_set_vsrc
         test eax, eax
         jnz .unknown
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         // Mask 16-bit literal when VOP1 src0 is 16-bit (mod_extra2 bit 1 set)
         cmp byte [rdi + rt.RdnaOperand.kind], rt.ROP_LITERAL
         jne .ok
@@ -1872,6 +1876,7 @@ rdna_dec_vop_e32:
 .vop1_s0_vgpr:
         call rdna_set_vgpr
 .vop1_s0_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_SDWA
         jz .ok
         xor eax, eax
@@ -2036,6 +2041,7 @@ rdna_dec_vop_e32:
         call rdna_set_vsrc
         test eax, eax
         jnz .unknown
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         // Mask 16-bit literal for 16-bit VOPC src0 (GFX11 mod_extra2 bit 1; GFX10 f16/i16/u16 ops)
         cmp byte [rdi + rt.RdnaOperand.kind], rt.ROP_LITERAL
         jne .vopc_s1
@@ -2066,6 +2072,7 @@ rdna_dec_vop_e32:
 .vopc_s0_vgpr:
         call rdna_set_vgpr
 .vopc_s0_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_SDWA
         jz .vopc_s1
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
@@ -2130,6 +2137,7 @@ rdna_dec_vop_e32:
 .vopc_s1_vgpr:
         call rdna_set_vgpr
 .vopc_s1_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
         jnz .vc_m1_dpp
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -2193,6 +2201,7 @@ rdna_dec_vop_e32:
         call rdna_set_vsrc
         test eax, eax
         jnz .unknown
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         cmp byte [rdi + rt.RdnaOperand.kind], rt.ROP_LITERAL
         jne .vopc_x_s1
         test qword [r13 + rt.RdnaInsn.mod_extra2], 1
@@ -2222,6 +2231,7 @@ rdna_dec_vop_e32:
 .vopc_x_s0_vgpr:
         call rdna_set_vgpr
 .vopc_x_s0_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_SDWA
         jz .vopc_x_s1
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
@@ -2291,6 +2301,7 @@ rdna_dec_vop_e32:
 .vopc_x_s1_vgpr:
         call rdna_set_vgpr
 .vopc_x_s1_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
         jnz .vcx_m1_dpp
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -2660,6 +2671,7 @@ rdna_dec_vop3_group:
         jz .vi_d16_set
         mov dl, rt.RMOD_HI16
 .vi_d16_set:
+        lea rdi, [r13 + rt.RdnaInsn.ops]
         or byte [rdi + rt.RdnaOperand.mods], dl
 .vi_s0:
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
@@ -2691,6 +2703,7 @@ rdna_dec_vop3_group:
 .vi_s0_vgpr_lo:
         mov edx, 1
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         // For op >= 2 (f16_f32), src0 is 16-bit (.l/.h from op_sel[0] = w0[11])
         cmp word [r13 + rt.RdnaInsn.opcode], 2
         jb .vi_s0_mods
@@ -2701,6 +2714,7 @@ rdna_dec_vop3_group:
 .vi_s0_16set:
         or byte [rdi + rt.RdnaOperand.mods], dl
 .vi_s0_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test r11d, 0x20000000           // neg0 = w1[29]
         jz .vi_s1
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_NEG
@@ -2732,6 +2746,7 @@ rdna_dec_vop3_group:
         mov edx, 1
         call rdna_set_vgpr
 .vi_s1_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         test r11d, 0x40000000           // neg1 = w1[30]
         jz .vi_s2_start
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_NEG
@@ -2768,6 +2783,7 @@ rdna_dec_vop3_group:
 .vi_s2_vgpr_lo:
         mov edx, 1
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
         // For op 2,4 (p10_f16_f32 / p10_rtz_f16_f32), src2 is 16-bit (.l/.h from op_sel[2] = w0[13])
         movzx eax, word [r13 + rt.RdnaInsn.opcode]
         cmp eax, 2
@@ -2782,6 +2798,7 @@ rdna_dec_vop3_group:
 .vi_s2_16set:
         or byte [rdi + rt.RdnaOperand.mods], dl
 .vi_s2_mods:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
         test r11d, 0x80000000           // neg2 = w1[31]
         jz .ok
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_NEG
@@ -3110,6 +3127,7 @@ rdna_dec_vop3_group:
         mov edx, 8
 .v3_dst_v:
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops]
         // GFX11 VOP3 True16 dst (.l/.h from op_sel[3] = w0[14])
         test r15d, r15d
         jz .v3_after_d0
@@ -3559,6 +3577,7 @@ rdna_dec_vop3_group:
         and esi, 0xFF
         mov edx, 1
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test ebx, 0x0200
         jz .vp1ll_n1
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_ABS
@@ -3613,6 +3632,7 @@ rdna_dec_vop3_group:
         and esi, 0xFF
         mov edx, 1
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         test ebx, 0x0200
         jz .vp1lv_n1
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_ABS
@@ -3638,6 +3658,7 @@ rdna_dec_vop3_group:
         and esi, 0xFF
         mov edx, 1
         call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
         test ebx, 0x0400
         jz .vp1lv_n2
         or byte [rdi + rt.RdnaOperand.mods], rt.RMOD_ABS

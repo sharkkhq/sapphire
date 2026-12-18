@@ -2809,8 +2809,13 @@ else
 					mov rdx, rsi
 					mov r8, rdi
 					call wcsd.open
+					test rax, rax
+					js .w64o_fail
 					mov [rbx + wabi.Window.blur_active], eax
 					xor eax, eax
+					jmp .w64o_done
+				.w64o_fail:
+					mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
 				.w64o_done:
 				end
 				ret
@@ -2878,8 +2883,13 @@ else
 					mov x1, x20
 					mov x2, x21
 					bl wcsd.open
+					tbnz x0, 63, .wa64o_fail
 					str w0, [x19, wabi.Window.blur_active]
 					mov x0, 0
+					b .wa64o_done
+				.wa64o_fail:
+					mov w9, wabi.WIN_BACKEND_NONE
+					str w9, [x19, wabi.Window.backend_id]
 				.wa64o_done:
 				end
 				ret

@@ -998,7 +998,7 @@ if_arch x86_64
     .eoi_done:
 
         mov eax, dword [r15 + CORE_STEP_OVER_BP]
-        cmp eax, 0
+        test eax, eax
         jl .classify
         imul rcx, rax, X64SwBp.SIZE
         lea r8, [rbx + OFF_SW_BPS + rcx]
@@ -1044,7 +1044,7 @@ if_arch x86_64
         mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         dec rdi
         call _find_sw_bp
-        cmp eax, 0
+        test eax, eax
         jl .app_trap
         mov qword [r15 + CORE_REGS + REG_RIP], rdi
         mov r13d, eax
@@ -1335,7 +1335,7 @@ if_arch x86_64
     .do_step:
         mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         call _find_sw_bp
-        cmp eax, 0
+        test eax, eax
         jl .step_no_bp
         mov dword [r15 + CORE_STEP_OVER_BP], eax
         mov dword [r15 + CORE_CONT_AFTER_STEP], 0
@@ -1351,7 +1351,7 @@ if_arch x86_64
     .do_cont:
         mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         call _find_sw_bp
-        cmp eax, 0
+        test eax, eax
         jl .cont_no_bp
         mov dword [r15 + CORE_STEP_OVER_BP], eax
         mov dword [r15 + CORE_CONT_AFTER_STEP], 1

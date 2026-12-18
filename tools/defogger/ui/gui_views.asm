@@ -79,7 +79,7 @@ contract draw_frame
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 896
+    stack_max 1200
     stack_net 0
 end
 
@@ -87,7 +87,7 @@ contract render_source
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1312
+    stack_max 1616
     stack_net 0
 end
 
@@ -95,7 +95,7 @@ contract render_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1120
+    stack_max 1424
     stack_net 0
 end
 
@@ -103,7 +103,7 @@ contract render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1072
+    stack_max 1376
     stack_net 0
 end
 
@@ -111,7 +111,7 @@ contract render_packets
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1300
+    stack_max 1456
     stack_net 0
 end
 
@@ -119,7 +119,7 @@ contract render_timeline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1400
+    stack_max 1408
     stack_net 0
 end
 
@@ -127,7 +127,7 @@ contract render_events
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1300
+    stack_max 1392
     stack_net 0
 end
 
@@ -135,7 +135,7 @@ contract render_counters
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1056
+    stack_max 1360
     stack_net 0
 end
 
@@ -143,7 +143,7 @@ contract render_contract
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1216
+    stack_max 1520
     stack_net 0
 end
 

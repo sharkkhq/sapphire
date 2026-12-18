@@ -1,0 +1,309 @@
+// tools/formats/riff.hydro — RIFF / RIFX Freestanding Container Reader & Writer
+// Layer 1 freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
+
+module_version 1, 0, 0
+
+// ---- Status Codes ----
+
+export const OK: i32 = 0
+export const ERR_INVALID: i32 = -1
+export const ERR_CORRUPT: i32 = -2
+export const ERR_BUFFER: i32 = -3
+export const ERR_EOF: i32 = -4
+export const ERR_NOT_FOUND: i32 = -5
+
+// ---- Standard FourCC Constants (Little-Endian) ----
+
+export const FOURCC_RIFF: u32 = 0x46464952
+export const FOURCC_RIFX: u32 = 0x58464952
+export const FOURCC_WEBP: u32 = 0x50424557
+export const FOURCC_WAVE: u32 = 0x45564157
+
+// ---- Public Structs (layout=c) ----
+
+export struct RiffReader
+	src: *const u8
+	src_len: usize
+	form_type: u32
+	big_endian: u32
+	payload_end: u64
+	cursor: u64
+end
+const assert(sizeof(RiffReader) == 40)
+const assert(offsetof(RiffReader, src_len) == 8)
+const assert(offsetof(RiffReader, form_type) == 16)
+const assert(offsetof(RiffReader, big_endian) == 20)
+const assert(offsetof(RiffReader, payload_end) == 24)
+const assert(offsetof(RiffReader, cursor) == 32)
+
+export struct RiffChunk
+	fourcc: u32
+	size: u32
+	data_off: u64
+	data_ptr: *const u8
+end
+const assert(sizeof(RiffChunk) == 24)
+const assert(offsetof(RiffChunk, size) == 4)
+const assert(offsetof(RiffChunk, data_off) == 8)
+const assert(offsetof(RiffChunk, data_ptr) == 16)
+
+export struct RiffWriter
+	dst: *u8
+	dst_capacity: usize
+	pos: u64
+	form_type: u32
+	_pad: u32
+end
+const assert(sizeof(RiffWriter) == 32)
+const assert(offsetof(RiffWriter, dst_capacity) == 8)
+const assert(offsetof(RiffWriter, pos) == 16)
+const assert(offsetof(RiffWriter, form_type) == 24)
+
+region text
+
+	function _read_u8(src: *const u8, off: u64): u8
+		local p: *const u8 = ((src as u64) + off) as *const u8
+		return p.*
+	end
+
+	function _write_u8(dst: *u8, off: u64, val: u8)
+		local p: *u8 = ((dst as u64) + off) as *u8
+		p.* = val
+	end
+
+	function _read_u32_le(src: *const u8, off: u64): u32
+		local c0: u32 = _read_u8(src, off) as u32
+		local c1: u32 = _read_u8(src, off + 1) as u32
+		local c2: u32 = _read_u8(src, off + 2) as u32
+		local c3: u32 = _read_u8(src, off + 3) as u32
+		return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+	end
+
+	function _read_u32_be(src: *const u8, off: u64): u32
+		local c0: u32 = _read_u8(src, off) as u32
+		local c1: u32 = _read_u8(src, off + 1) as u32
+		local c2: u32 = _read_u8(src, off + 2) as u32
+		local c3: u32 = _read_u8(src, off + 3) as u32
+		return (c0 << 24) | (c1 << 16) | (c2 << 8) | c3
+	end
+
+	function _read_u32_endian(src: *const u8, off: u64, big_endian: u32): u32
+		if big_endian ~= 0 then
+			return _read_u32_be(src, off)
+		end
+		return _read_u32_le(src, off)
+	end
+
+	function _write_u32_le(dst: *u8, off: u64, val: u32)
+		_write_u8(dst, off, (val & 0xFF) as u8)
+		_write_u8(dst, off + 1, ((val >> 8) & 0xFF) as u8)
+		_write_u8(dst, off + 2, ((val >> 16) & 0xFF) as u8)
+		_write_u8(dst, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _copy_bytes(dst: *u8, dst_off: u64, src: *const u8, count: u64)
+		local i: u64 = 0
+		while i < count do
+			_write_u8(dst, dst_off + i, _read_u8(src, i))
+			i = i + 1
+		end
+	end
+
+	export function make_fourcc(a: u8, b: u8, c: u8, d: u8): u32
+		return (a as u32) | ((b as u32) << 8) | ((c as u32) << 16) | ((d as u32) << 24)
+	end
+
+	export function reader_open(r: *RiffReader, src: *const u8, src_len: usize): i32
+		if r == nil or src == nil then
+			return ERR_INVALID
+		end
+		local len64: u64 = src_len as u64
+		if len64 < 12 then
+			return ERR_CORRUPT
+		end
+
+		local magic: u32 = _read_u32_le(src, 0)
+		local big_endian: u32 = 0
+		if magic == FOURCC_RIFF then
+			big_endian = 0
+		elseif magic == FOURCC_RIFX then
+			big_endian = 1
+		else
+			return ERR_INVALID
+		end
+
+		local riff_size: u32 = _read_u32_endian(src, 4, big_endian)
+		if riff_size < 4 then
+			return ERR_CORRUPT
+		end
+
+		local declared_end: u64 = 8 + (riff_size as u64)
+		if declared_end > len64 then
+			if declared_end == (len64 + 1) then
+				declared_end = len64
+			else
+				return ERR_CORRUPT
+			end
+		end
+
+		local form_type: u32 = _read_u32_le(src, 8)
+		r.src = src
+		r.src_len = src_len
+		r.form_type = form_type
+		r.big_endian = big_endian
+		r.payload_end = declared_end
+		r.cursor = 12
+		return OK
+	end
+
+	export function reader_next(r: *RiffReader, out_chunk: *RiffChunk): i32
+		if r == nil or out_chunk == nil or r.src == nil then
+			return ERR_INVALID
+		end
+
+		local limit: u64 = r.payload_end
+		local len64: u64 = r.src_len as u64
+		if limit > len64 then
+			limit = len64
+		end
+
+		if r.cursor >= limit then
+			return ERR_EOF
+		end
+		if (limit - r.cursor) < 8 then
+			return ERR_CORRUPT
+		end
+
+		local fourcc: u32 = _read_u32_le(r.src, r.cursor)
+		local size: u32 = _read_u32_endian(r.src, r.cursor + 4, r.big_endian)
+		local data_off: u64 = r.cursor + 8
+		local size64: u64 = size as u64
+
+		if size64 > (limit - data_off) then
+			return ERR_CORRUPT
+		end
+
+		local next_cur: u64 = data_off + size64
+		if (size64 & 1) ~= 0 and next_cur < limit then
+			next_cur = next_cur + 1
+		end
+
+		out_chunk.fourcc = fourcc
+		out_chunk.size = size
+		out_chunk.data_off = data_off
+		out_chunk.data_ptr = ((r.src as u64) + data_off) as *const u8
+		r.cursor = next_cur
+		return OK
+	end
+
+	export function reader_find(r: *RiffReader, fourcc: u32, out_chunk: *RiffChunk): i32
+		if r == nil or out_chunk == nil or r.src == nil then
+			return ERR_INVALID
+		end
+
+		local saved_cursor: u64 = r.cursor
+		r.cursor = 12
+
+		local chunk: RiffChunk
+		while true do
+			local rc: i32 = reader_next(r, &chunk)
+			if rc == OK then
+				if chunk.fourcc == fourcc then
+					out_chunk.fourcc = chunk.fourcc
+					out_chunk.size = chunk.size
+					out_chunk.data_off = chunk.data_off
+					out_chunk.data_ptr = chunk.data_ptr
+					r.cursor = saved_cursor
+					return OK
+				end
+			elseif rc == ERR_EOF then
+				r.cursor = saved_cursor
+				return ERR_NOT_FOUND
+			else
+				r.cursor = saved_cursor
+				return rc
+			end
+		end
+		r.cursor = saved_cursor
+		return ERR_NOT_FOUND
+	end
+
+	export function writer_init(w: *RiffWriter, dst: *u8, dst_capacity: usize, form_type: u32): i32
+		if w == nil or dst == nil then
+			return ERR_INVALID
+		end
+		if dst_capacity < 12 then
+			return ERR_BUFFER
+		end
+
+		_write_u32_le(dst, 0, FOURCC_RIFF)
+		_write_u32_le(dst, 4, 4)
+		_write_u32_le(dst, 8, form_type)
+
+		w.dst = dst
+		w.dst_capacity = dst_capacity
+		w.pos = 12
+		w.form_type = form_type
+		w._pad = 0
+		return OK
+	end
+
+	export function writer_append_chunk(w: *RiffWriter, fourcc: u32, data: *const u8, data_len: u32): i32
+		if w == nil or w.dst == nil then
+			return ERR_INVALID
+		end
+		if data_len > 0 and data == nil then
+			return ERR_INVALID
+		end
+
+		local cap64: u64 = w.dst_capacity as u64
+		if w.pos < 12 or w.pos > cap64 then
+			return ERR_INVALID
+		end
+
+		local len64: u64 = data_len as u64
+		local pad: u64 = len64 & 1
+		local need: u64 = 8 + len64 + pad
+		local avail: u64 = cap64 - w.pos
+		if need > avail then
+			return ERR_BUFFER
+		end
+
+		local new_pos: u64 = w.pos + need
+		if (new_pos - 8) > 0xFFFFFFFF then
+			return ERR_BUFFER
+		end
+
+		_write_u32_le(w.dst, w.pos, fourcc)
+		_write_u32_le(w.dst, w.pos + 4, data_len)
+		if len64 > 0 then
+			_copy_bytes(w.dst, w.pos + 8, data, len64)
+		end
+		if pad ~= 0 then
+			_write_u8(w.dst, w.pos + 8 + len64, 0)
+		end
+
+		w.pos = new_pos
+		return OK
+	end
+
+	export function writer_finish(w: *RiffWriter): (usize, i32)
+		if w == nil or w.dst == nil then
+			return 0, ERR_INVALID
+		end
+
+		local cap64: u64 = w.dst_capacity as u64
+		if w.pos < 12 or w.pos > cap64 then
+			return 0, ERR_INVALID
+		end
+
+		local total_size: u64 = w.pos - 8
+		if total_size > 0xFFFFFFFF then
+			return 0, ERR_BUFFER
+		end
+
+		_write_u32_le(w.dst, 4, total_size as u32)
+		return w.pos as usize, OK
+	end
+
+end

@@ -43,7 +43,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4384
+        stack_max 4472
         stack_net 0
     end
     contract columns_decode
@@ -1021,7 +1021,7 @@ if_arch x86_64
         add rbp, r12                    // &out_events[0].field
         mov r11, qword [rsp + 32]       // remaining events
 
-        cmp r14d, fmt.KTR_CODEC_RAW
+        test r14d, r14d
         je .cd_dec_raw
         cmp r14d, fmt.KTR_CODEC_RLE
         je .cd_dec_rle

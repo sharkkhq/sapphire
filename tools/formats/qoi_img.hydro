@@ -1,0 +1,517 @@
+// tools/formats/qoi_img.hydro — Freestanding Layer 1 QOI 1.0 Uniform Codec
+// Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+// Exact QOI 1.0: "qoif" BE magic, 14-byte header, RGB/RGBA/INDEX/DIFF/LUMA/RUN chunks,
+// 8-byte 00..01 end marker. Decodes to RGBA8 (default) or RGB8; encodes RGBA8/RGB8,
+// preserves colorspace (sRGB vs linear) and honors custom stride_bytes.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _MAX_PIXELS: u64 = 400000000
+
+struct _QoiHeader
+	width:      u32
+	height:     u32
+	channels:   u32
+	colorspace: u32
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _rd_u32_be(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _wr_u32_be(p: *u8, off: u64, v: u32)
+		p[off] = ((v >> 24) & 0xFF) as u8
+		p[off + 1] = ((v >> 16) & 0xFF) as u8
+		p[off + 2] = ((v >> 8) & 0xFF) as u8
+		p[off + 3] = (v & 0xFF) as u8
+	end
+
+	function _zero_info(info: *it.ImageInfo)
+		local raw: *u8 = info as *u8
+		local i: u64 = 0
+		while i < 64 do
+			raw[i] = 0
+			i += 1
+		end
+	end
+
+	function _qoi_hash(px: u32): u32
+		local r: u32 = px & 0xFF
+		local g: u32 = (px >> 8) & 0xFF
+		local b: u32 = (px >> 16) & 0xFF
+		local a: u32 = (px >> 24) & 0xFF
+		return (r * 3 + g * 5 + b * 7 + a * 11) & 63
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_QoiHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < 14 then
+			return it.ERR_EOF
+		end
+		if src[0] ~= 0x71 or src[1] ~= 0x6F or src[2] ~= 0x69 or src[3] ~= 0x66 then
+			return it.ERR_CORRUPT
+		end
+		local w: u32 = _rd_u32_be(src, 4)
+		local h: u32 = _rd_u32_be(src, 8)
+		if w == 0 or h == 0 then
+			return it.ERR_CORRUPT
+		end
+		local channels: u32 = src[12] as u32
+		if channels ~= 3 and channels ~= 4 then
+			return it.ERR_CORRUPT
+		end
+		local colorspace: u32 = src[13] as u32
+		if colorspace > 1 then
+			return it.ERR_CORRUPT
+		end
+		local pixels: u64 = (w as u64) * (h as u64)
+		if pixels > _MAX_PIXELS then
+			return it.ERR_OVERFLOW
+		end
+		hdr.width = w
+		hdr.height = h
+		hdr.channels = channels
+		hdr.colorspace = colorspace
+		return it.OK
+	end
+
+	function _fill_info(hdr: *const _QoiHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_info(info)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_QOI
+		info.pixel_format = fmt
+		info.bit_depth = 8
+		info.orientation = it.ORIENT_NORMAL
+		if fmt == it.FMT_RGBA8 then
+			info.channels = 4
+			info.flags = it.IMG_FLAG_HAS_ALPHA
+		else
+			info.channels = 3
+			info.flags = 0
+		end
+		if hdr.colorspace == 1 then
+			info.color_space = it.CS_LINEAR
+			info.transfer = it.TRANSFER_LINEAR
+		else
+			info.color_space = it.CS_SRGB
+			info.transfer = it.TRANSFER_SRGB
+		end
+		info.scratch_needed = 0
+		info.decoded_bytes = out_bytes
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil then
+			return false
+		end
+		local hdr: _QoiHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		return rc == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _QoiHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local fmt: u32 = it.FMT_RGBA8
+		if hdr.channels == 3 then
+			fmt = it.FMT_RGB8
+		end
+		local out_bytes: u64 = ((hdr.width as u64) * (hdr.height as u64)) * 4
+		_fill_info(&hdr, fmt, out_bytes, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local slen: u64 = desc.src_len as u64
+		local dst: *u8 = desc.dst
+		local hdr: _QoiHeader
+		local rc: i32 = _parse_header(src, slen, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if slen < 22 then
+			return it.ERR_EOF
+		end
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == 0 then
+			out_fmt = it.FMT_RGBA8
+		end
+		local out_bpp: u64 = 0
+		if out_fmt == it.FMT_RGBA8 then
+			out_bpp = 4
+		elseif out_fmt == it.FMT_RGB8 then
+			out_bpp = 3
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local total_px: u64 = (hdr.width as u64) * (hdr.height as u64)
+		local out_bytes: u64 = total_px * out_bpp
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local chunks_end: u64 = slen - 8
+		local pos: u64 = 14
+		local dpos: u64 = 0
+		local rem: u64 = total_px
+		local run: u64 = 0
+		local px: u32 = 0xFF000000
+		local idx: [64]u32
+		local z: u64 = 0
+		while z < 64 do
+			idx[z] = 0
+			z += 1
+		end
+
+		while rem > 0 do
+			if run > 0 then
+				run -= 1
+			else
+				if pos >= chunks_end then
+					return it.ERR_CORRUPT
+				end
+				local b1: u32 = src[pos] as u32
+				pos += 1
+				if b1 == 0xFE then
+					if pos + 3 > chunks_end then
+						return it.ERR_EOF
+					end
+					local rr: u32 = src[pos] as u32
+					local gg: u32 = src[pos + 1] as u32
+					local bb: u32 = src[pos + 2] as u32
+					pos += 3
+					px = (px & 0xFF000000) | rr | (gg << 8) | (bb << 16)
+				elseif b1 == 0xFF then
+					if pos + 4 > chunks_end then
+						return it.ERR_EOF
+					end
+					local ra: u32 = src[pos] as u32
+					local ga: u32 = src[pos + 1] as u32
+					local ba: u32 = src[pos + 2] as u32
+					local aa: u32 = src[pos + 3] as u32
+					pos += 4
+					px = ra | (ga << 8) | (ba << 16) | (aa << 24)
+				else
+					local op: u32 = b1 & 0xC0
+					if op == 0x00 then
+						local slot: u64 = (b1 & 0x3F) as u64
+						px = idx[slot]
+					elseif op == 0x40 then
+						local r0: u32 = px & 0xFF
+						local g0: u32 = (px >> 8) & 0xFF
+						local b0: u32 = (px >> 16) & 0xFF
+						local nr: u32 = (r0 + ((b1 >> 4) & 3) + 0x100 - 2) & 0xFF
+						local ng: u32 = (g0 + ((b1 >> 2) & 3) + 0x100 - 2) & 0xFF
+						local nb: u32 = (b0 + (b1 & 3) + 0x100 - 2) & 0xFF
+						px = nr | (ng << 8) | (nb << 16) | (px & 0xFF000000)
+					elseif op == 0x80 then
+						if pos >= chunks_end then
+							return it.ERR_EOF
+						end
+						local b2: u32 = src[pos] as u32
+						pos += 1
+						local vg: u32 = b1 & 0x3F
+						local r1: u32 = px & 0xFF
+						local g1: u32 = (px >> 8) & 0xFF
+						local b1c: u32 = (px >> 16) & 0xFF
+						local nr2: u32 = (r1 + vg + ((b2 >> 4) & 0x0F) + 0x100 - 40) & 0xFF
+						local ng2: u32 = (g1 + vg + 0x100 - 32) & 0xFF
+						local nb2: u32 = (b1c + vg + (b2 & 0x0F) + 0x100 - 40) & 0xFF
+						px = nr2 | (ng2 << 8) | (nb2 << 16) | (px & 0xFF000000)
+					else
+						local run_extra: u64 = (b1 & 0x3F) as u64
+						if run_extra > (rem - 1) then
+							return it.ERR_CORRUPT
+						end
+						run = run_extra
+					end
+				end
+				idx[_qoi_hash(px) as u64] = px
+			end
+
+			local orr: u32 = px & 0xFF
+			local ogg: u32 = (px >> 8) & 0xFF
+			local obb: u32 = (px >> 16) & 0xFF
+			local oaa: u32 = (px >> 24) & 0xFF
+			if out_fmt == it.FMT_RGBA8 then
+				if hdr.channels == 3 then
+					oaa = 255
+				end
+				dst[dpos] = orr as u8
+				dst[dpos + 1] = ogg as u8
+				dst[dpos + 2] = obb as u8
+				dst[dpos + 3] = oaa as u8
+				dpos += 4
+			else
+				dst[dpos] = orr as u8
+				dst[dpos + 1] = ogg as u8
+				dst[dpos + 2] = obb as u8
+				dpos += 3
+			end
+			rem -= 1
+		end
+
+		if run ~= 0 then
+			return it.ERR_CORRUPT
+		end
+		if pos ~= chunks_end then
+			return it.ERR_CORRUPT
+		end
+		local e0: u32 = src[chunks_end] as u32
+		local e1: u32 = src[chunks_end + 1] as u32
+		local e2: u32 = src[chunks_end + 2] as u32
+		local e3: u32 = src[chunks_end + 3] as u32
+		local e4: u32 = src[chunks_end + 4] as u32
+		local e5: u32 = src[chunks_end + 5] as u32
+		local e6: u32 = src[chunks_end + 6] as u32
+		local e7: u32 = src[chunks_end + 7] as u32
+		if e0 ~= 0 or e1 ~= 0 or e2 ~= 0 or e3 ~= 0 or e4 ~= 0 or e5 ~= 0 or e6 ~= 0 or e7 ~= 1 then
+			return it.ERR_CORRUPT
+		end
+
+		if desc.info_out ~= nil then
+			_fill_info(&hdr, out_fmt, out_bytes, desc.info_out)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _unused: u32 = flags
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local px: u64 = (width as u64) * (height as u64)
+		if px > _MAX_PIXELS then
+			return 0
+		end
+		if px > (0xFFFFFFFFFFFFFFFF - 22) / 5 then
+			return 0
+		end
+		return (22 + px * 5) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return it.ERR_INVALID
+		end
+		local total_px: u64 = (w as u64) * (h as u64)
+		if total_px > _MAX_PIXELS then
+			return it.ERR_OVERFLOW
+		end
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local channels: u32 = 0
+		local bpp: u64 = 0
+		if fmt == it.FMT_RGBA8 then
+			channels = 4
+			bpp = 4
+		elseif fmt == it.FMT_RGB8 then
+			channels = 3
+			bpp = 3
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		local row_bytes: u64 = w64 * bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = row_bytes
+		elseif stride < row_bytes then
+			return it.ERR_INVALID
+		end
+		local cap: u64 = desc.dst_capacity as u64
+		if cap < 22 then
+			return it.ERR_BUFFER
+		end
+		local dst: *u8 = desc.dst
+		local src: *const u8 = desc.src
+
+		// Write 14-byte header
+		dst[0] = 0x71
+		dst[1] = 0x6F
+		dst[2] = 0x69
+		dst[3] = 0x66
+		_wr_u32_be(dst, 4, w)
+		_wr_u32_be(dst, 8, h)
+		dst[12] = channels as u8
+		local cs_byte: u32 = 0
+		if desc.color_space == it.CS_LINEAR then
+			cs_byte = 1
+		end
+		dst[13] = cs_byte as u8
+		local pos: u64 = 14
+
+		local idx: [64]u32
+		local z: u64 = 0
+		while z < 64 do
+			idx[z] = 0
+			z += 1
+		end
+		local px_prev: u32 = 0xFF000000
+		local run: u64 = 0
+
+		local y: u64 = 0
+		while y < h64 do
+			local row_off: u64 = y * stride
+			local x: u64 = 0
+			while x < w64 do
+				local off: u64 = row_off + x * bpp
+				local r: u32 = src[off] as u32
+				local g: u32 = src[off + 1] as u32
+				local b: u32 = src[off + 2] as u32
+				local a: u32 = 255
+				if channels == 4 then
+					a = src[off + 3] as u32
+				end
+				local px: u32 = r | (g << 8) | (b << 16) | (a << 24)
+				local is_last: bool = (x + 1 == w64) and (y + 1 == h64)
+
+				if px == px_prev then
+					run += 1
+					if run == 62 or is_last then
+						if pos >= cap then
+							return it.ERR_BUFFER
+						end
+						dst[pos] = (0xC0 | ((run - 1) as u32)) as u8
+						pos += 1
+						run = 0
+					end
+				else
+					if run > 0 then
+						if pos >= cap then
+							return it.ERR_BUFFER
+						end
+						dst[pos] = (0xC0 | ((run - 1) as u32)) as u8
+						pos += 1
+						run = 0
+					end
+					local hash: u32 = _qoi_hash(px)
+					local slot: u64 = hash as u64
+					if idx[slot] == px then
+						if pos >= cap then
+							return it.ERR_BUFFER
+						end
+						dst[pos] = hash as u8
+						pos += 1
+					else
+						idx[slot] = px
+						local pa: u32 = (px_prev >> 24) & 0xFF
+						if a == pa then
+							local pr: u32 = px_prev & 0xFF
+							local pg: u32 = (px_prev >> 8) & 0xFF
+							local pb: u32 = (px_prev >> 16) & 0xFF
+							local dr: u32 = (r + 0x100 - pr) & 0xFF
+							local dg: u32 = (g + 0x100 - pg) & 0xFF
+							local db: u32 = (b + 0x100 - pb) & 0xFF
+							if ((dr + 2) & 0xFF) <= 3 and ((dg + 2) & 0xFF) <= 3 and ((db + 2) & 0xFF) <= 3 then
+								if pos >= cap then
+									return it.ERR_BUFFER
+								end
+								local v1: u32 = 0x40
+								v1 = v1 | (((dr + 2) & 3) << 4)
+								v1 = v1 | (((dg + 2) & 3) << 2)
+								v1 = v1 | ((db + 2) & 3)
+								dst[pos] = v1 as u8
+								pos += 1
+							else
+								local dr_dg: u32 = (dr + 0x100 - dg + 8) & 0xFF
+								local db_dg: u32 = (db + 0x100 - dg + 8) & 0xFF
+								if ((dg + 32) & 0xFF) <= 63 and dr_dg <= 15 and db_dg <= 15 then
+									if pos + 2 > cap then
+										return it.ERR_BUFFER
+									end
+									local l1: u32 = 0x80 | ((dg + 32) & 0x3F)
+									local l2: u32 = (dr_dg << 4) | db_dg
+									dst[pos] = l1 as u8
+									dst[pos + 1] = l2 as u8
+									pos += 2
+								else
+									if pos + 4 > cap then
+										return it.ERR_BUFFER
+									end
+									dst[pos] = 0xFE
+									dst[pos + 1] = r as u8
+									dst[pos + 2] = g as u8
+									dst[pos + 3] = b as u8
+									pos += 4
+								end
+							end
+						else
+							if pos + 5 > cap then
+								return it.ERR_BUFFER
+							end
+							dst[pos] = 0xFF
+							dst[pos + 1] = r as u8
+							dst[pos + 2] = g as u8
+							dst[pos + 3] = b as u8
+							dst[pos + 4] = a as u8
+							pos += 5
+						end
+					end
+				end
+				px_prev = px
+				x += 1
+			end
+			y += 1
+		end
+
+		if pos + 8 > cap then
+			return it.ERR_BUFFER
+		end
+		local k: u64 = 0
+		while k < 7 do
+			dst[pos + k] = 0
+			k += 1
+		end
+		dst[pos + 7] = 1
+		pos += 8
+		if desc.out_bytes ~= nil then
+			desc.out_bytes.* = pos as usize
+		end
+		return it.OK
+	end
+
+end

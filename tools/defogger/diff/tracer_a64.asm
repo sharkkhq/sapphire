@@ -808,7 +808,7 @@ _ta64_capture_fp_sve_deltas:
 .cap_process:
     // 1. Update FPCR & FPSR from bulk results
     mov eax, dword [rsp + 48]
-    cmp eax, 0
+    test eax, eax
     jl .cap_upd_fpsr
     imul rdx, rax, t.RspRegReadReq.SIZE
     cmp dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len], 4
@@ -819,7 +819,7 @@ _ta64_capture_fp_sve_deltas:
     je .cap_upd_fpsr
     // On step 0, require both FPCR & FPSR readable to set A64_FP_EVID_FP_FLAGS (matching old path)
     mov eax, dword [rsp + 52]
-    cmp eax, 0
+    test eax, eax
     jl .cap_upd_fpsr
     imul rdx, rax, t.RspRegReadReq.SIZE
     cmp dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len], 4
@@ -828,7 +828,7 @@ _ta64_capture_fp_sve_deltas:
 
 .cap_upd_fpsr:
     mov eax, dword [rsp + 52]
-    cmp eax, 0
+    test eax, eax
     jl .cap_upd_sve
     imul rdx, rax, t.RspRegReadReq.SIZE
     cmp dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len], 4
@@ -840,7 +840,7 @@ _ta64_capture_fp_sve_deltas:
     cmp dword [rbx + TracerA64Work.has_sve], 0
     je .cap_chk_v
     mov eax, dword [rsp + 56]
-    cmp eax, 0
+    test eax, eax
     jl .cap_sve_evid
     mov r14d, 16
     imul rdx, rax, t.RspRegReadReq.SIZE
@@ -930,7 +930,7 @@ _ta64_capture_fp_sve_deltas:
     cmp r13d, 32
     jae .cap_p_init
     mov eax, dword [rbx + TracerA64Work.z_req_idx + r13*4]
-    cmp eax, 0
+    test eax, eax
     jl .cap_z_nx
     imul rdx, rax, t.RspRegReadReq.SIZE
     mov eax, dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len]
@@ -1004,7 +1004,7 @@ _ta64_capture_fp_sve_deltas:
     cmp r13d, 16
     jae .cap_ffr
     mov eax, dword [rbx + TracerA64Work.p_req_idx + r13*4]
-    cmp eax, 0
+    test eax, eax
     jl .cap_p_nx
     imul rdx, rax, t.RspRegReadReq.SIZE
     mov eax, dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len]
@@ -1054,7 +1054,7 @@ _ta64_capture_fp_sve_deltas:
 .cap_ffr:
     // ---- SVE FFR ----
     mov eax, dword [rsp + 60]
-    cmp eax, 0
+    test eax, eax
     jl .cap_done
     imul rdx, rax, t.RspRegReadReq.SIZE
     mov eax, dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len]
@@ -1103,7 +1103,7 @@ _ta64_capture_fp_sve_deltas:
     cmp r13d, 32
     jae .cap_done
     mov eax, dword [rbx + TracerA64Work.z_req_idx + r13*4]
-    cmp eax, 0
+    test eax, eax
     jl .cap_v_nx
     imul rdx, rax, t.RspRegReadReq.SIZE
     cmp dword [rbx + TracerA64Work.bulk_reqs + rdx + t.RspRegReadReq.out_len], 16

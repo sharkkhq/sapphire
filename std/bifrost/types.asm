@@ -164,9 +164,11 @@ DEPTH_WRITE_OFF  = 2
 
 enum GfxFlags
 	DEPTH_NO_WRITE = 1
+	ALPHA_KILL = 2
 end
 
 GFX_FLAG_DEPTH_NO_WRITE = 1
+GFX_FLAG_ALPHA_KILL     = 2
 
 enum Topology
 	TRIANGLES = 0
@@ -188,7 +190,48 @@ IDX_U32  = 2
 enum Filter
 	NEAREST = 0
 	LINEAR = 1
+	// Extended sampler flags packed into upper bits of TexBinding.filter (100% backwards-compatible!)
+	//   bit 0:    MIN filter (0=NEAREST, 1=LINEAR)
+	//   bits 3:2: MIP filter (0=NONE, 1=NEAREST/POINT, 2=LINEAR)
+	//   bits 6:4: MAX_ANISO  (0=1x, 1=2x, 2=4x, 3=8x, 4=16x)
+	//   bit 7:    MAG_OVERRIDE (0=mag matches min, 1=mag uses bit 8)
+	//   bit 8:    MAG filter (0=NEAREST, 1=LINEAR)
+	MIP_NONE = 0
+	MIP_NEAREST = 4
+	MIP_LINEAR = 8
+	ANISO_2X = 16
+	ANISO_4X = 32
+	ANISO_8X = 48
+	ANISO_16X = 64
+	MAG_NEAREST = 128
+	MAG_LINEAR = 384
+	// Three.js-compatible minFilter presets
+	NEAREST_MIPMAP_NEAREST = 4
+	LINEAR_MIPMAP_NEAREST = 5
+	NEAREST_MIPMAP_LINEAR = 8
+	LINEAR_MIPMAP_LINEAR = 9
 end
+
+FILTER_NEAREST                = 0
+FILTER_LINEAR                 = 1
+FILTER_MIP_NONE               = 0
+FILTER_MIP_NEAREST            = 4
+FILTER_MIP_LINEAR             = 8
+FILTER_ANISO_2X               = 16
+FILTER_ANISO_4X               = 32
+FILTER_ANISO_8X               = 48
+FILTER_ANISO_16X              = 64
+FILTER_MAG_NEAREST            = 128
+FILTER_MAG_LINEAR             = 384
+FILTER_NEAREST_MIPMAP_NEAREST = 4
+FILTER_LINEAR_MIPMAP_NEAREST  = 5
+FILTER_NEAREST_MIPMAP_LINEAR  = 8
+FILTER_LINEAR_MIPMAP_LINEAR   = 9
+
+MIP_LEVELS_AUTO        = 0xffffffff
+MIP_LAYOUT_LINEAR      = 0
+MIP_LAYOUT_AMD_SW4KB_S = 1
+MIP_LAYOUT_ADRENO_LIN  = 2
 
 enum Wrap
 	REPEAT = 0
@@ -230,7 +273,15 @@ enum Stage
 	COMPUTE = 4
 	ALL_GFX = 3
 	ALL = 7
+	VS_BUF = 16
 end
+
+STAGE_VERTEX   = 1
+STAGE_FRAGMENT = 2
+STAGE_COMPUTE  = 4
+STAGE_ALL_GFX  = 3
+STAGE_ALL      = 7
+STAGE_VS_BUF   = 16
 
 enum Barrier
 	COMPUTE = 1
@@ -323,21 +374,25 @@ enum CapFlags
 	GFX = 512
 	BCN = 1024
 	ASTC = 2048
+	HOST_WC = 4096
 end
 
-CAP_GFX  = 512
-CAP_BCN  = 1024
-CAP_ASTC = 2048
+CAP_GFX     = 512
+CAP_BCN     = 1024
+CAP_ASTC    = 2048
+CAP_HOST_WC = 4096
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
 	REQUIRE_GFX = 2
 	REQUIRE_MRT = 4
+	DETERMINISTIC = 8
 end
 
 DEV_FLAG_VALIDATE_PM4 = 1
 DEV_FLAG_REQUIRE_GFX  = 2
 DEV_FLAG_REQUIRE_MRT  = 4
+DEV_FLAG_DETERMINISTIC = 8
 
 enum IsaId
 	NONE = 0
@@ -619,13 +674,16 @@ struct GfxDesc, layout=c
 	depth_write: u32
 	vb_stride: u32
 	flags: u32
-	_pad0: u64
+	depth_bias_const: f32
+	depth_bias_slope: f32
 end
 assert GfxDesc.SIZE == 192
 assert GfxDesc.fs == 64
 assert GfxDesc.color_fmt == 128
 assert GfxDesc.color_count == 144
 assert GfxDesc.depth_fmt == 148
+assert GfxDesc.depth_bias_const == 184
+assert GfxDesc.depth_bias_slope == 188
 
 // Render pass color attachment (32 bytes)
 struct Attach, layout=c
@@ -673,13 +731,14 @@ struct Draw, layout=c
 	flags: u32
 	push_ptr: u64
 	push_bytes: u32
-	_pad0: u32
+	first_index: u32
 	tex_table_va: u64
 end
 assert Draw.SIZE == 80
 assert Draw.vb_va == 8
 assert Draw.count == 28
 assert Draw.push_ptr == 56
+assert Draw.first_index == 68
 assert Draw.tex_table_va == 72
 
 // Exact 20-byte hardware indirect indexed draw command (AMD/Intel/NVIDIA/Vulkan/D3D12 native)
@@ -873,7 +932,8 @@ assert Swapchain.slots == 24
 assert Swapchain.slot_count == 32
 assert Swapchain.max_fb_bytes == 72
 
-// Device creation descriptor (72 bytes; minimal literal needs only mem & mem_bytes)
+// Device creation descriptor (80 bytes; minimal literal needs only mem & mem_bytes)
+// max_workers: 0 = default auto-detect, 1 = single-threaded inline execution (zero worker threads).
 struct DeviceDesc, layout=c
 	kind: u32
 	power: u32
@@ -888,11 +948,14 @@ struct DeviceDesc, layout=c
 	max_slabs: u32
 	driver_ops: u64
 	user_ctx: u64
+	max_workers: u32
+	_pad_w: u32
 end
-assert DeviceDesc.SIZE == 72
+assert DeviceDesc.SIZE == 80
 assert DeviceDesc.mem == 24
 assert DeviceDesc.mem_bytes == 32
 assert DeviceDesc.driver_ops == 56
+assert DeviceDesc.max_workers == 72
 
 // Open-ended pluggable GPU driver vtable (256 bytes, 32 slots, all <= 4 GP args)
 struct DriverOps, layout=c
@@ -1024,6 +1087,32 @@ end
 assert TexBinding.SIZE == 16
 assert TexBinding.filter == 8
 assert TexBinding.wrap == 12
+
+// Zero-cap single-mip layout query result from bf.tex_mip_layout() (32 bytes)
+struct MipLayout, layout=c
+	byte_off: u64
+	size_bytes: u64
+	width: u32
+	height: u32
+	pitch: u32
+	flags: u32
+end
+assert MipLayout.SIZE == 32
+assert MipLayout.size_bytes == 8
+assert MipLayout.width == 16
+assert MipLayout.pitch == 24
+
+// Portable multi-mip upload descriptor for bf.upload_tex_mip() (24 bytes, <= 4 GP args!)
+struct TexMipUpload, layout=c
+	src_ptr: u64
+	src_pitch: u32
+	mip_level: u32
+	dst_override: u64
+end
+assert TexMipUpload.SIZE == 24
+assert TexMipUpload.src_pitch == 8
+assert TexMipUpload.mip_level == 12
+assert TexMipUpload.dst_override == 16
 
 // Optional Darwin platform context passed via DeviceDesc.user_ctx (32 bytes)
 // Allows supplying MetalProcs + DarwinThreadProcs + DarwinProcs cleanly on macOS.

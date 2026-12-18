@@ -105,8 +105,8 @@ export function check_darwin(): u64
 end
 EOF
 "$HYDRO_HOST" compile -t darwin_a64 -I "$TMP" "$TMP/darwin_pred.hydro" -o "$TMP/darwin_pred_out.asm"
-grep -qE 't0 = 64|t0 <<= 6' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
-grep -q 't0 = 1' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_abi darwin/darwin_a64"; exit 1; }
+grep -qE 'r0 = 6411|t0 = 6411|t0 = 64|t0 <<= 6' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
+grep -qE 'r0 = 6411|t0 = 6411|t0 = 1' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_abi darwin/darwin_a64"; exit 1; }
 echo "  PASS: -t darwin_a64 evaluates if_arch aarch64=1, x86=0 and if_abi darwin/darwin_a64=1, linux=0"
 
 # Append trailing byte to a copy of hydro_x64 (simulating codesign / host binary diff)
@@ -167,16 +167,28 @@ export struct BigRec
 	far_i32: i32
 end
 
-export function helper3(x: u64, y: u64, z: u64): u64
-	return x + y * 3 + z
+export "c" function helper3(x: u64, y: u64, z: u64): u64
+	local acc: u64 = x + y * 3
+	if acc == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return acc + z
 end
 
-export function foo4(a: u64, b: u64, c: u64, d: u64): u64
-	return a + b + c + d
+export "c" function foo4(a: u64, b: u64, c: u64, d: u64): u64
+	local s: u64 = a + b + c
+	if s == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return s + d
 end
 
-export function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
-	return a + b + c + d + e
+export "c" function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
+	local s: u64 = a + b + c + d
+	if s == 0xdeadbeefcafebabe then
+		return 0
+	end
+	return s + e
 end
 
 // Regression: div/mod in arg3 must not clobber a2 (rdx on sysv_x64);
@@ -339,13 +351,13 @@ assert re.search(r"if (?:t0|r_s\d+) >=u 100 then", f1), f"Opt 1 FAIL: missing di
 assert re.search(r"if (?:t0|r_s\d+) >=u 5 then", f1), f"Opt 1 FAIL: missing direct const-RHS compare (>=u 5) in while:\n{f1}"
 print("  PASS (Opt 1): opt1_branch has zero 0/1 boolean materialization and uses fused const-RHS branches")
 
-# Opt 2: opt2_mem must have fused `smem32[r_s0 + 4008]`, `mem32[r_s0 + 4008] = t0`, `mem32[r_s1 + 12] = t0`, `t0 = mem32[r_s1]`
+# Opt 2: opt2_mem must have fused `smem32[r_sN + 4008]`, `mem32[r_sN + 4008] = t0`, `mem32[r_sN + 12] = t0`, `t0 = mem32[r_sN]`
 f2 = get_fn("opt2_mem")
-assert "mem32[r_s0 + 4008] = t0" in f2, f"Opt 2 FAIL: missing fused struct field store:\n{f2}"
-assert "t0 = smem32[r_s0 + 4008]" in f2, f"Opt 2 FAIL: missing fused struct field load:\n{f2}"
-assert "mem32[r_s1 + 12] = t0" in f2, f"Opt 2 FAIL: missing fused const-index store:\n{f2}"
-assert "t0 = mem32[r_s1 + 12]" in f2, f"Opt 2 FAIL: missing fused const-index load:\n{f2}"
-assert "t0 = mem32[r_s1]" in f2, f"Opt 2 FAIL: missing fused deref load:\n{f2}"
+assert re.search(r"mem32\[r_s\d+ \+ 4008\] = t0", f2), f"Opt 2 FAIL: missing fused struct field store:\n{f2}"
+assert re.search(r"t0 = smem32\[r_s\d+ \+ 4008\]", f2), f"Opt 2 FAIL: missing fused struct field load:\n{f2}"
+assert re.search(r"mem32\[r_s\d+ \+ 12\] = t0", f2), f"Opt 2 FAIL: missing fused const-index store:\n{f2}"
+assert re.search(r"t0 = mem32\[r_s\d+ \+ 12\]", f2), f"Opt 2 FAIL: missing fused const-index load:\n{f2}"
+assert re.search(r"t0 = mem32\[r_s\d+\]", f2), f"Opt 2 FAIL: missing fused deref load:\n{f2}"
 print("  PASS (Opt 2): opt2_mem emits fused base+offset loads/stores and safely falls back for >16380")
 
 # Opt 3: opt3_call must emit `a1 = 9`, `movi @a2, 100000`, `a0 := r_s0` directly

@@ -1,0 +1,1697 @@
+// tools/bifrost/ergo_pack.hydro — Authoritative Hydro Source for Bifrost Ergo
+// SPK1/SIDX AssetPack + TEX1 Texture Upload + MEX1/MATS/SKEL Scene & Meshlet Loader.
+//
+// Compiles deterministically to `std/bifrost/ergo_pack.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, zero artificial caps).
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/storage/spk.asm" as spk
+import "std/storage/sidx.asm" as sidx
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_codec.asm" as tcodec
+import "std/gfx/mex.asm" as mex
+import "std/gfx/mex_mat.asm" as mmat
+import "std/gfx/mex_filter.asm" as mflt
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+import "std/bifrost/ergo_post.asm" as post
+import "std/bifrost/ergo_anim.asm" as anim
+
+export const TEX_MIP_ALL:       u32 = 0xFFFFFFFE
+export const TEX_MIP_TAIL:      u32 = 0xFFFFFFFF
+export const PACK_TEX_BY_PATH:  u32 = 0
+export const PACK_TEX_BY_BLAKE3: u32 = 1
+export const PACK_DIR_NONE:     u32 = 0xFFFFFFFF
+export const TEX_TBL_STRIDE:    u64 = 128
+
+// ============================================================================
+// 1. AssetPack / AssetMount Types (SPK1 + SIDX Virtual Asset Store, Zero Cap)
+// ============================================================================
+
+export struct PackSource
+	buf:  *const u8
+	len:  u64
+	arch: spk.SpkArchive
+end
+const assert(sizeof(PackSource) == 160)
+
+export struct AssetPack
+	sources:      *PackSource
+	source_count: u32
+	has_sidx:     u32
+	sidx_buf:     *const u8
+	sidx_len:     u64
+	sidx_idx:     sidx.SidxIndex
+end
+const assert(sizeof(AssetPack) == 176)
+
+export struct PackOpenDesc
+	buf:         *const u8
+	len:         u64
+	scratch:     *u8
+	scratch_cap: u64
+end
+const assert(sizeof(PackOpenDesc) == 32)
+
+export struct SidxMountDesc
+	sources:      *PackSource
+	source_count: u32
+	_pad0:        u32
+	sidx_buf:     *const u8
+	sidx_len:     u64
+	scratch:      *u8
+	scratch_cap:  u64
+end
+const assert(sizeof(SidxMountDesc) == 48)
+
+export struct PackLoc
+	pack_idx:      u32
+	dir_idx:       u32
+	blob_idx:      u32
+	comp_kind:     u32
+	logical_bytes: u64
+end
+const assert(sizeof(PackLoc) == 24)
+
+export struct PackReadReq
+	off:         u64
+	len:         u64
+	dst:         *u8
+	dst_cap:     u64
+	scratch:     *u8
+	scratch_cap: u64
+	out_ptr:     **const u8
+	out_len:     *u64
+end
+const assert(sizeof(PackReadReq) == 64)
+
+// ============================================================================
+// 2. TEX1 GPU/CPU Texture Upload Descriptors
+// ============================================================================
+
+export struct TexUploadDesc
+	dev:         *bt.Device
+	tex_buf:     *const u8
+	tex_len:     u64
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_tex:     *bt.Texture
+	out_hdr:     *tex.TexHeader
+end
+const assert(sizeof(TexUploadDesc) == 64)
+
+export struct PackTexLoadDesc
+	dev:         *bt.Device
+	key_kind:    u32
+	key_len:     u32
+	key_ptr:     *const u8
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_tex:     *bt.Texture
+	out_hdr:     *tex.TexHeader
+end
+const assert(sizeof(PackTexLoadDesc) == 64)
+
+// ============================================================================
+// 3. MEX1 / MATS / SKEL Scene & Geometry Loader Descriptor
+// ============================================================================
+
+export struct MexLoadDesc
+	r:              *three.Renderer
+	scene:          *three.Scene
+	mex_buf:        *const u8
+	mex_len:        u64
+	pack:           *const AssetPack
+	tex_pool:       *bt.Texture
+	tex_pool_cap:   u32
+	_pad0:          u32
+	out_tex_count:  *u32
+	tex_tbl_buf:    *bt.Buffer
+	culler:         *post.GpuCuller
+	scratch:        *u8
+	scratch_cap:    u64
+	out_root_h:     *u64
+	out_mesh_count: *u32
+	out_geo:        *three.Geometry
+end
+const assert(sizeof(MexLoadDesc) == 120)
+
+// Internal helper structs (not exported)
+struct MexStreams
+	vchunks_sec: mex.MexSectionDesc
+	vpos_sec:    mex.MexSectionDesc
+	vattr_sec:   mex.MexSectionDesc
+	mverts_sec:  mex.MexSectionDesc
+	mtris_sec:   mex.MexSectionDesc
+	mdesc_sec:   mex.MexSectionDesc
+	has_vattr:   u32
+	_pad0:       u32
+	vpos_ptr:    *const u8
+	vattr_ptr:   *const u8
+	mverts_ptr:  *const u8
+	mtris_ptr:   *const u8
+	work_ptr:    *u8
+	work_cap:    u64
+end
+
+struct TexFmtMap
+	bt_fmt:          u32
+	needs_sw_decode: u32
+	is_block4x4:     u32
+	elem_bytes:      u32
+	is_bc4_r8:       u32
+	ok:              u32
+end
+
+struct MexMatCtx
+	mats_base:  usize
+	mhdr:       *const mmat.MexMatSectionHeader
+	work_sc:    *u8
+	work_cap:   u64
+	tex_loaded: *u32
+end
+
+region text
+
+// ============================================================================
+// Private Utilities (Freestanding, Zero Globals, Zero Caps)
+// ============================================================================
+
+function _align64(v: u64): u64
+	return (v + 63) & 0xFFFFFFFFFFFFFFC0
+end
+
+function _geo_alloc(r: *three.Renderer, bytes: u64): (u64, u64)
+	local aligned = _align64(bytes)
+	if aligned == 0 or r.geo_cursor + aligned > r.geo_slab.size then
+		return 0, 0
+	end
+	local off = r.geo_cursor
+	r.geo_cursor = r.geo_cursor + aligned
+	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
+end
+
+function _f16_to_f32(h: u16): f32
+	local hu: u32 = h as u32
+	local sign: u32 = (hu & 0x8000) << 16
+	local exp: u32 = (hu >> 10) & 0x1F
+	local frac: u32 = hu & 0x03FF
+	if exp == 0 then
+		if frac == 0 then
+			return mex.mex_bits_to_f32(sign)
+		end
+		local e: u32 = 113
+		while (frac & 0x0400) == 0 do
+			frac = frac << 1
+			e = e - 1
+		end
+		frac = frac & 0x03FF
+		return mex.mex_bits_to_f32(sign | (e << 23) | (frac << 13))
+	elseif exp == 31 then
+		return mex.mex_bits_to_f32(sign | 0x7F800000 | (frac << 13))
+	end
+	return mex.mex_bits_to_f32(sign | ((exp + 112) << 23) | (frac << 13))
+end
+
+function _clamp_u8_f32(v: f32): u32
+	if v <= 0.0 then return 0 end
+	if v >= 1.0 then return 255 end
+	return ((v * 255.0) + 0.5) as u32
+end
+
+function _rgb_f32_to_hex(r: f32, g: f32, b: f32): u32
+	local rr = _clamp_u8_f32(r)
+	local gg = _clamp_u8_f32(g)
+	local bb = _clamp_u8_f32(b)
+	return (rr << 16) | (gg << 8) | bb
+end
+
+function _map_spk_err(rc: i32): i32
+	if rc == spk.SPK_OK then return bt.OK end
+	if rc == spk.SPK_ERR_NO_SPACE then return bt.ERR_OOM end
+	if rc == spk.SPK_ERR_UNSUPPORTED then return bt.ERR_UNSUPPORTED end
+	if rc == spk.SPK_ERR_NOT_FOUND then return bt.ERR_IO end
+	return bt.ERR_INVALID
+end
+
+function _map_tex_err(rc: i64): i32
+	if rc == tex.OK then return bt.OK end
+	if rc == tex.ERR_NOSPC then return bt.ERR_OOM end
+	if rc == tex.ERR_NOENT then return bt.ERR_IO end
+	return bt.ERR_INVALID
+end
+
+function _map_mex_err(rc: i32): i32
+	if rc == mex.MEX_OK then return bt.OK end
+	if rc == mex.MEX_ERR_NOSPACE then return bt.ERR_OOM end
+	return bt.ERR_INVALID
+end
+
+function _read_u16_le(p: *const u8): u16
+	return (p[0] as u16) | ((p[1] as u16) << 8)
+end
+
+function _read_u32_le(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+
+// ============================================================================
+// 1. AssetPack / AssetMount Public API (SPK1 + SIDX)
+// ============================================================================
+
+export function pack_open_single_ex(p: *AssetPack, src: *PackSource, desc: *const PackOpenDesc): i32
+	if p == nil or src == nil or desc == nil or desc.buf == nil or desc.len == 0 then
+		return bt.ERR_INVALID
+	end
+	local stack_b3: [1872]u8
+	local sc: *u8 = &stack_b3[0]
+	local sc_cap: usize = spk.SPK_BLAKE3_CTX_BYTES
+	if desc.scratch ~= nil and desc.scratch_cap >= spk.SPK_BLAKE3_CTX_BYTES then
+		sc = desc.scratch
+		sc_cap = desc.scratch_cap as usize
+	end
+
+	local rc = spk.spk_validate(desc.buf, desc.len as usize, &src.arch, sc, sc_cap)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	src.buf = desc.buf
+	src.len = desc.len
+
+	local _z = smem.zero(p as *u8, sizeof(AssetPack))
+	p.sources      = src
+	p.source_count = 1
+	p.has_sidx     = 0
+	p.sidx_buf     = nil
+	p.sidx_len     = 0
+	return bt.OK
+end
+
+export function pack_open_single(p: *AssetPack, src: *PackSource, buf: *const u8, len: u64): i32
+	local desc: PackOpenDesc = {
+		buf         = buf,
+		len         = len,
+		scratch     = nil,
+		scratch_cap = 0
+	}
+	return pack_open_single_ex(p, src, &desc)
+end
+
+export function pack_open_sidx(p: *AssetPack, desc: *const SidxMountDesc): i32
+	if p == nil or desc == nil or desc.sources == nil or desc.source_count == 0 then
+		return bt.ERR_INVALID
+	end
+	if desc.sidx_buf == nil or desc.sidx_len == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local stack_b3: [1872]u8
+	local sc: *u8 = &stack_b3[0]
+	local sc_cap: usize = spk.SPK_BLAKE3_CTX_BYTES
+	if desc.scratch ~= nil and desc.scratch_cap >= spk.SPK_BLAKE3_CTX_BYTES then
+		sc = desc.scratch
+		sc_cap = desc.scratch_cap as usize
+	end
+
+	local _z = smem.zero(p as *u8, sizeof(AssetPack))
+	local rc = sidx.sidx_validate(desc.sidx_buf, desc.sidx_len as usize, &p.sidx_idx, sc, sc_cap)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	if desc.source_count < p.sidx_idx.hdr.pack_count then
+		return bt.ERR_INVALID
+	end
+
+	for i in 0 ..< desc.source_count do
+		local src = &desc.sources[i as usize]
+		if src.buf == nil or src.len == 0 then
+			return bt.ERR_INVALID
+		end
+		rc = spk.spk_validate(src.buf, src.len as usize, &src.arch, sc, sc_cap)
+		if rc ~= spk.SPK_OK then
+			return _map_spk_err(rc)
+		end
+	end
+
+	p.sources      = desc.sources
+	p.source_count = desc.source_count
+	p.has_sidx     = 1
+	p.sidx_buf     = desc.sidx_buf
+	p.sidx_len     = desc.sidx_len
+	return bt.OK
+end
+
+export function pack_find_path(p: *const AssetPack, path: *const u8, path_len: u32, out_loc: *PackLoc): i32
+	if p == nil or p.sources == nil or p.source_count == 0 or path == nil or path_len == 0 or out_loc == nil then
+		return bt.ERR_INVALID
+	end
+
+	local pack_idx: u32 = 0
+	local dir_idx: u32 = 0
+	local found: u32 = 0
+
+	if p.has_sidx ~= 0 then
+		local se: sidx.SidxEntry
+		local rc = sidx.sidx_find(&p.sidx_idx, path, path_len as usize, &se)
+		if rc ~= spk.SPK_OK then
+			return _map_spk_err(rc)
+		end
+		if se.pack_index >= p.source_count then
+			return bt.ERR_INVALID
+		end
+		pack_idx = se.pack_index
+		dir_idx  = se.dir_index
+		found    = 1
+	else
+		local i: u32 = p.source_count
+		while i > 0 do
+			i = i - 1
+			local di: u32 = 0
+			local rc = spk.spk_find(&p.sources[i as usize].arch, path, path_len as usize, &di)
+			if rc == spk.SPK_OK then
+				pack_idx = i
+				dir_idx  = di
+				found    = 1
+				break
+			end
+		end
+	end
+
+	if found == 0 then
+		return bt.ERR_IO
+	end
+
+	local arch = &p.sources[pack_idx as usize].arch
+	local de: spk.SpkDirEntry
+	local rc = spk.spk_get_dir(arch, dir_idx, &de)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+	if (de.flags & spk.SPK_DIR_F_TOMBSTONE) ~= 0 or de.blob_index == spk.SPK_TOMBSTONE_BLOB_INDEX then
+		return bt.ERR_IO
+	end
+
+	local be: spk.SpkBlobEntry
+	rc = spk.spk_get_blob(arch, de.blob_index, &be)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	out_loc.* = {
+		pack_idx      = pack_idx,
+		dir_idx       = dir_idx,
+		blob_idx      = de.blob_index,
+		comp_kind     = be.codec as u32,
+		logical_bytes = be.logical_bytes
+	}
+	return bt.OK
+end
+
+export function pack_find_blake3(p: *const AssetPack, hash32: *const u8, out_loc: *PackLoc): i32
+	if p == nil or p.sources == nil or p.source_count == 0 or hash32 == nil or out_loc == nil then
+		return bt.ERR_INVALID
+	end
+
+	local i: u32 = p.source_count
+	while i > 0 do
+		i = i - 1
+		local arch = &p.sources[i as usize].arch
+		local blob_idx: u32 = 0
+		local rc = spk.spk_find_blob_by_blake3(arch, hash32, &blob_idx)
+		if rc == spk.SPK_OK then
+			local be: spk.SpkBlobEntry
+			rc = spk.spk_get_blob(arch, blob_idx, &be)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+
+			// Resolve matching dir_idx so seekable compressed reads via spk_read_range work seamlessly
+			local dir_idx: u32 = PACK_DIR_NONE
+			for d in 0 ..< arch.hdr.dir_count do
+				local de: spk.SpkDirEntry
+				if spk.spk_get_dir(arch, d, &de) == spk.SPK_OK then
+					if (de.flags & spk.SPK_DIR_F_TOMBSTONE) == 0 and de.blob_index == blob_idx then
+						dir_idx = d
+						break
+					end
+				end
+			end
+
+			out_loc.* = {
+				pack_idx      = i,
+				dir_idx       = dir_idx,
+				blob_idx      = blob_idx,
+				comp_kind     = be.codec as u32,
+				logical_bytes = be.logical_bytes
+			}
+			return bt.OK
+		end
+	end
+
+	return bt.ERR_IO
+end
+
+export function pack_slice_or_read(p: *const AssetPack, loc: *const PackLoc, req: *PackReadReq): i32
+	if p == nil or p.sources == nil or loc == nil or req == nil then
+		return bt.ERR_INVALID
+	end
+	if loc.pack_idx >= p.source_count then
+		return bt.ERR_INVALID
+	end
+	if req.off > loc.logical_bytes then
+		return bt.ERR_INVALID
+	end
+
+	local read_len: u64 = req.len
+	if read_len == 0 then
+		read_len = loc.logical_bytes - req.off
+	elseif read_len > (loc.logical_bytes - req.off) then
+		return bt.ERR_INVALID
+	end
+
+	local arch = &p.sources[loc.pack_idx as usize].arch
+
+	// Zero-copy slice path when uncompressed (SPK_COMP_NONE)
+	if loc.comp_kind == spk.SPK_COMP_NONE then
+		local base_ptr: *const u8 = nil
+		local base_len: usize = 0
+		if loc.dir_idx ~= PACK_DIR_NONE then
+			local rc = spk.spk_slice_raw(arch, loc.dir_idx, &base_ptr, &base_len)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+		else
+			local be: spk.SpkBlobEntry
+			local rc = spk.spk_get_blob(arch, loc.blob_idx, &be)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+			base_ptr = ((arch.data as usize) + (be.payload_off as usize)) as *const u8
+			base_len = be.logical_bytes as usize
+		end
+
+		if req.off > (base_len as u64) or read_len > ((base_len as u64) - req.off) then
+			return bt.ERR_INVALID
+		end
+
+		local slice_ptr = ((base_ptr as usize) + (req.off as usize)) as *const u8
+		if req.out_ptr ~= nil then
+			req.out_ptr.* = slice_ptr
+		elseif req.dst ~= nil then
+			if req.dst_cap < read_len then
+				return bt.ERR_OOM
+			end
+			if read_len > 0 then
+				local _c = smem.copy(req.dst, slice_ptr, read_len as usize)
+			end
+		end
+		if req.out_len ~= nil then
+			req.out_len.* = read_len
+		end
+		return bt.OK
+	end
+
+	// Seekable compressed read path (LZ4 / ZSTD) into caller destination buffer
+	if req.dst == nil or req.dst_cap < read_len or loc.dir_idx == PACK_DIR_NONE then
+		return bt.ERR_OOM
+	end
+
+	local rr: spk.SpkReadRange = {
+		dir_idx     = loc.dir_idx,
+		_pad0       = 0,
+		off         = req.off,
+		dst         = req.dst,
+		len         = read_len as usize,
+		scratch     = req.scratch,
+		scratch_cap = req.scratch_cap as usize
+	}
+	local rc = spk.spk_read_range(arch, &rr)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	if req.out_ptr ~= nil then
+		req.out_ptr.* = req.dst as *const u8
+	end
+	if req.out_len ~= nil then
+		req.out_len.* = read_len
+	end
+	return bt.OK
+end
+
+// ============================================================================
+// 2. First-Class TEX1 GPU/CPU Texture Upload (Native + Auto Block Decode)
+// ============================================================================
+
+function _resolve_tex_format(px_fmt: u16, cs: u8, has_bcn: bool, has_astc: bool, out: *TexFmtMap)
+	local srgb: bool = (cs == tex.TEX_CS_SRGB)
+	out.* = { ..0 }
+
+	if px_fmt == tex.TEX_FMT_RGBA8 then
+		if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+		out.elem_bytes = 4
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_RGBA16F then
+		out.bt_fmt = bt.FMT_RGBA16F
+		out.elem_bytes = 8
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_RGBA8_SNORM then
+		out.bt_fmt = bt.FMT_RGBA8_SNORM
+		out.elem_bytes = 4
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_BC1 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 8
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC1_SRGB else out.bt_fmt = bt.FMT_BC1 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC3 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC3_SRGB else out.bt_fmt = bt.FMT_BC3 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC4 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 8
+		out.ok = 1
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC4
+		else
+			out.bt_fmt = bt.FMT_R8
+			out.needs_sw_decode = 1
+			out.is_bc4_r8 = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC5 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC5
+		else
+			out.bt_fmt = bt.FMT_RGBA8
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC6H_UF16 then
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC6H_UF16
+			out.is_block4x4 = 1
+			out.elem_bytes = 16
+			out.ok = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC7 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC7_SRGB else out.bt_fmt = bt.FMT_BC7 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_ASTC_4X4 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_astc then
+			if srgb then out.bt_fmt = bt.FMT_ASTC_4X4_SRGB else out.bt_fmt = bt.FMT_ASTC_4X4 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	end
+end
+
+export function tex_load_memory(desc: *const TexUploadDesc): i32
+	if desc == nil or desc.dev == nil or desc.tex_buf == nil or desc.tex_len == 0 or desc.out_tex == nil then
+		return bt.ERR_INVALID
+	end
+
+	local hdr: tex.TexHeader
+	local trc = tex.open_header(desc.tex_buf, desc.tex_len as usize, &hdr)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+	if desc.out_hdr ~= nil then
+		desc.out_hdr.* = hdr
+	end
+	if hdr.mip_count == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local load_all: bool = (desc.mip_level == TEX_MIP_ALL and hdr.mip_count > 1)
+	local mip: u8 = 0
+	if desc.mip_level == TEX_MIP_ALL then
+		mip = 0
+	elseif desc.mip_level == TEX_MIP_TAIL then
+		mip = hdr.mip_count - 1
+	else
+		if desc.mip_level >= (hdr.mip_count as u32) then
+			return bt.ERR_INVALID
+		end
+		mip = desc.mip_level as u8
+	end
+
+	local mdesc: tex.TexMipDesc
+	trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mip, &mdesc)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+
+	local layout: tex.TexMipLayout
+	trc = tex.mip_layout_hdr(&hdr, mip, &layout)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+
+	local caps: bt.Caps = { ..0 }
+	local has_bcn: bool = false
+	local has_astc: bool = false
+	if bf.caps(desc.dev, &caps) == bt.OK then
+		has_bcn  = (caps.flags & bt.CAP_BCN) ~= 0
+		has_astc = (caps.flags & bt.CAP_ASTC) ~= 0
+	end
+
+	local fmap: TexFmtMap
+	_resolve_tex_format(hdr.pixel_format, hdr.color_space, has_bcn, has_astc, &fmap)
+	if fmap.ok == 0 then
+		return bt.ERR_UNSUPPORTED
+	end
+
+	local mem_flags: u32 = desc.mem_flags
+	if mem_flags == 0 then
+		mem_flags = bt.MEM_UPLOAD | bt.MEM_GPU
+	end
+	local wrap_mode: u32 = 1
+	if hdr.wrap_u == tex.TEX_WRAP_REPEAT then
+		wrap_mode = 0
+	end
+
+	local alloc_mips: u32 = 1
+	local alloc_flt: u32 = 1
+	if load_all then
+		alloc_mips = hdr.mip_count as u32
+		alloc_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
+	end
+
+	local td: bt.TextureDesc = {
+		width      = layout.width,
+		height     = layout.height,
+		depth      = 1,
+		mip_levels = alloc_mips,
+		format     = fmap.bt_fmt,
+		mem        = mem_flags,
+		filter     = alloc_flt,
+		wrap       = wrap_mode,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	if rc ~= bt.OK then
+		return rc
+	end
+	if desc.out_tex.cpu_va == 0 then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return bt.ERR_UNSUPPORTED
+	end
+
+	// Full mip-chain streaming path (`TEX_MIP_ALL`): decode & upload EVERY mip 0..hdr.mip_count-1
+	// via portable `bf.upload_tex_mip` (native SW_4KB_S on AMD, linear 16B/64B on CPU/Metal/Adreno!).
+	if load_all then
+		local any_zstd: bool = false
+		for mz in 0 ..< (hdr.mip_count as u32) do
+			local mdz: tex.TexMipDesc
+			if tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mz as u8, &mdz) == tex.OK then
+				if mdz.compression == tex.TEX_COMP_ZSTD then
+					any_zstd = true
+				end
+			end
+		end
+		local raw_need_all: u64 = _align64(layout.total_bytes as u64)
+		local zstd_need_all: u64 = 0
+		if any_zstd then
+			zstd_need_all = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+		end
+		local rgba_need_all: u64 = 0
+		if fmap.needs_sw_decode ~= 0 then
+			rgba_need_all = _align64((layout.width as u64) * (layout.height as u64) * 4)
+		end
+		if desc.scratch == nil or desc.scratch_cap < (raw_need_all + rgba_need_all + zstd_need_all) then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return bt.ERR_OOM
+		end
+		local raw_p: *u8 = desc.scratch
+		local rgba_p: *u8 = ((desc.scratch as usize) + (raw_need_all as usize)) as *u8
+		local zstd_p: *u8 = nil
+		if any_zstd then
+			zstd_p = ((desc.scratch as usize) + ((raw_need_all + rgba_need_all) as usize)) as *u8
+		end
+
+		for mi in 0 ..< (hdr.mip_count as u32) do
+			local md: tex.TexMipDesc
+			trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mi as u8, &md)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+			local ml: tex.TexMipLayout
+			trc = tex.mip_layout_hdr(&hdr, mi as u8, &ml)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+			local zarg: *u8 = nil
+			if md.compression == tex.TEX_COMP_ZSTD then zarg = zstd_p end
+			trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &md, raw_p, ml.total_bytes as usize, zarg)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+
+			if fmap.needs_sw_decode == 0 then
+				local up: bt.TexMipUpload = {
+					src_ptr      = raw_p as u64,
+					src_pitch    = ml.row_pitch_bytes,
+					mip_level    = mi,
+					dst_override = 0
+				}
+				rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+				if rc ~= bt.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return rc
+				end
+			else
+				local bx_c: u64 = ((ml.width + 3) >> 2) as u64
+				local by_c: u64 = ((ml.height + 3) >> 2) as u64
+				local pk_row: u64 = bx_c * (fmap.elem_bytes as u64)
+				local sp_m: u64 = ml.row_pitch_bytes as u64
+				if sp_m > pk_row then
+					for by in 1 ..< by_c do
+						local drw = ((raw_p as usize) + ((by * pk_row) as usize)) as *u8
+						local srw = ((raw_p as usize) + ((by * sp_m) as usize)) as *const u8
+						local _c = smem.copy(drw, srw, pk_row as usize)
+					end
+				end
+				local m_rgba_bytes: u64 = (ml.width as u64) * (ml.height as u64) * 4
+				local brq: tcodec.TexBlockDecodeReq = {
+					blocks     = raw_p as *const u8,
+					blocks_len = (by_c * pk_row) as usize,
+					dst_rgba   = rgba_p,
+					dst_cap    = m_rgba_bytes as usize,
+					width      = ml.width,
+					height     = ml.height,
+					fmt        = hdr.pixel_format,
+					_pad0      = 0,
+					_pad1      = 0
+				}
+				trc = tcodec.decode_blocks(&brq)
+				if trc ~= tex.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return _map_tex_err(trc)
+				end
+				if fmap.is_bc4_r8 ~= 0 then
+					local npx: usize = (ml.width as usize) * (ml.height as usize)
+					for p in 0 ..< npx do
+						rgba_p[p] = rgba_p[p * 4]
+					end
+					local up_r8: bt.TexMipUpload = {
+						src_ptr      = rgba_p as u64,
+						src_pitch    = ml.width,
+						mip_level    = mi,
+						dst_override = 0
+					}
+					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_r8)
+				else
+					local up_rgba: bt.TexMipUpload = {
+						src_ptr      = rgba_p as u64,
+						src_pitch    = ml.width * 4,
+						mip_level    = mi,
+						dst_override = 0
+					}
+					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_rgba)
+				end
+				if rc ~= bt.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return rc
+				end
+			end
+		end
+		return bt.OK
+	end
+
+	// Partition caller scratch: [mip_raw (aligned 64B)] [rgba_tmp (if sw decode)] [zstd_scratch (if ZSTD)]
+	local raw_need: u64 = _align64(layout.total_bytes as u64)
+	local zstd_need: u64 = 0
+	if mdesc.compression == tex.TEX_COMP_ZSTD then
+		zstd_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+	end
+	local rgba_bytes: u64 = (layout.width as u64) * (layout.height as u64) * 4
+	local rgba_need: u64 = 0
+	if fmap.needs_sw_decode ~= 0 then
+		rgba_need = _align64(rgba_bytes)
+	end
+
+	// Fast zero-scratch native path if uncompressed/LZ4 and driver pitch == TEX1 row_pitch
+	if fmap.needs_sw_decode == 0 and zstd_need == 0 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
+		local dst_ptr = desc.out_tex.cpu_va as *u8
+		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, dst_ptr, layout.total_bytes as usize, nil)
+		if trc ~= tex.OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return _map_tex_err(trc)
+		end
+		return bt.OK
+	end
+
+	local total_scratch: u64 = raw_need + rgba_need + zstd_need
+	if desc.scratch == nil or desc.scratch_cap < total_scratch then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return bt.ERR_OOM
+	end
+
+	local raw_ptr: *u8 = desc.scratch
+	local rgba_ptr: *u8 = ((desc.scratch as usize) + (raw_need as usize)) as *u8
+	local zstd_ptr: *u8 = nil
+	if zstd_need > 0 then
+		zstd_ptr = ((desc.scratch as usize) + ((raw_need + rgba_need) as usize)) as *u8
+	end
+
+	// Decode mip (handles NONE / LZ4 / ZSTD + verifies mip_crc32c!)
+	trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, raw_ptr, layout.total_bytes as usize, zstd_ptr)
+	if trc ~= tex.OK then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return _map_tex_err(trc)
+	end
+
+	local dst_base: usize = desc.out_tex.cpu_va as usize
+	local dst_pitch: u64 = desc.out_tex.pitch as u64
+	local src_pitch: u64 = layout.row_pitch_bytes as u64
+
+	if fmap.needs_sw_decode == 0 then
+		// Native GPU / CPU upload path
+		local row_count: u64 = layout.height as u64
+		local copy_row: u64 = (layout.width as u64) * (fmap.elem_bytes as u64)
+		if fmap.is_block4x4 ~= 0 then
+			row_count = ((layout.height + 3) >> 2) as u64
+			copy_row  = (((layout.width + 3) >> 2) as u64) * (fmap.elem_bytes as u64)
+		end
+		if copy_row > src_pitch then copy_row = src_pitch end
+		if copy_row > dst_pitch then copy_row = dst_pitch end
+
+		if dst_pitch == src_pitch then
+			local _c = smem.copy(dst_base as *u8, raw_ptr as *const u8, (row_count * src_pitch) as usize)
+		else
+			for y in 0 ..< row_count do
+				local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+				local srow = ((raw_ptr as usize) + ((y * src_pitch) as usize)) as *const u8
+				local _c = smem.copy(drow, srow, copy_row as usize)
+			end
+		end
+		return bt.OK
+	end
+
+	// Automatic Transparent Block Decode Path (BC1/BC3/BC4/BC5/BC7/ASTC_4X4 -> RGBA8 / RGBA8_SRGB / R8)
+	local bx_cnt: u64 = ((layout.width + 3) >> 2) as u64
+	local by_cnt: u64 = ((layout.height + 3) >> 2) as u64
+	local packed_row: u64 = bx_cnt * (fmap.elem_bytes as u64)
+	if src_pitch > packed_row then
+		// Compact 64B-aligned TEX1 block rows in-place for tightly packed tex_codec input
+		for by in 1 ..< by_cnt do
+			local drow = ((raw_ptr as usize) + ((by * packed_row) as usize)) as *u8
+			local srow = ((raw_ptr as usize) + ((by * src_pitch) as usize)) as *const u8
+			local _c = smem.copy(drow, srow, packed_row as usize)
+		end
+	end
+
+	local breq: tcodec.TexBlockDecodeReq = {
+		blocks     = raw_ptr as *const u8,
+		blocks_len = (by_cnt * packed_row) as usize,
+		dst_rgba   = rgba_ptr,
+		dst_cap    = rgba_bytes as usize,
+		width      = layout.width,
+		height     = layout.height,
+		fmt        = hdr.pixel_format,
+		_pad0      = 0,
+		_pad1      = 0
+	}
+	trc = tcodec.decode_blocks(&breq)
+	if trc ~= tex.OK then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return _map_tex_err(trc)
+	end
+
+	if fmap.is_bc4_r8 ~= 0 then
+		// Extract R channel from decoded RGBA8 into bt.FMT_R8
+		local w64: u64 = layout.width as u64
+		for y in 0 ..< (layout.height as u64) do
+			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+			local srow = ((rgba_ptr as usize) + ((y * w64 * 4) as usize)) as *const u8
+			for x in 0 ..< w64 do
+				drow[x as usize] = srow[(x * 4) as usize]
+			end
+		end
+		return bt.OK
+	end
+
+	local rgba_row: u64 = (layout.width as u64) * 4
+	if dst_pitch == rgba_row then
+		local _c = smem.copy(dst_base as *u8, rgba_ptr as *const u8, rgba_bytes as usize)
+	else
+		local copy_bytes = rgba_row
+		if copy_bytes > dst_pitch then copy_bytes = dst_pitch end
+		for y in 0 ..< (layout.height as u64) do
+			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+			local srow = ((rgba_ptr as usize) + ((y * rgba_row) as usize)) as *const u8
+			local _c = smem.copy(drow, srow, copy_bytes as usize)
+		end
+	end
+	return bt.OK
+end
+
+export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc): i32
+	if p == nil or desc == nil or desc.dev == nil or desc.key_ptr == nil or desc.out_tex == nil then
+		return bt.ERR_INVALID
+	end
+
+	local loc: PackLoc
+	local rc: i32 = bt.ERR_INVALID
+	if desc.key_kind == PACK_TEX_BY_PATH then
+		rc = pack_find_path(p, desc.key_ptr, desc.key_len, &loc)
+	elseif desc.key_kind == PACK_TEX_BY_BLAKE3 then
+		rc = pack_find_blake3(p, desc.key_ptr, &loc)
+	else
+		return bt.ERR_INVALID
+	end
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local tex_ptr: *const u8 = nil
+	local tex_len: u64 = 0
+	local work_sc: *u8 = desc.scratch
+	local work_cap: u64 = desc.scratch_cap
+
+	if loc.comp_kind == spk.SPK_COMP_NONE then
+		// True zero-copy slice from SPK1; entire scratch remains free for TEX1 mip/block decode
+		local rreq: PackReadReq = {
+			off         = 0,
+			len         = 0,
+			dst         = nil,
+			dst_cap     = 0,
+			scratch     = nil,
+			scratch_cap = 0,
+			out_ptr     = &tex_ptr,
+			out_len     = &tex_len
+		}
+		rc = pack_slice_or_read(p, &loc, &rreq)
+		if rc ~= bt.OK then return rc end
+	else
+		// Compressed SPK1 blob: carve aligned tex_buf from front of caller scratch
+		local need_buf: u64 = _align64(loc.logical_bytes)
+		if desc.scratch == nil or desc.scratch_cap < need_buf then
+			return bt.ERR_OOM
+		end
+		local dst_buf: *u8 = desc.scratch
+		work_sc  = ((desc.scratch as usize) + (need_buf as usize)) as *u8
+		work_cap = desc.scratch_cap - need_buf
+		local rreq: PackReadReq = {
+			off         = 0,
+			len         = loc.logical_bytes,
+			dst         = dst_buf,
+			dst_cap     = need_buf,
+			scratch     = work_sc,
+			scratch_cap = work_cap,
+			out_ptr     = &tex_ptr,
+			out_len     = &tex_len
+		}
+		rc = pack_slice_or_read(p, &loc, &rreq)
+		if rc ~= bt.OK then return rc end
+	end
+
+	local udesc: TexUploadDesc = {
+		dev         = desc.dev,
+		tex_buf     = tex_ptr,
+		tex_len     = tex_len,
+		mip_level   = desc.mip_level,
+		mem_flags   = desc.mem_flags,
+		scratch     = work_sc,
+		scratch_cap = work_cap,
+		out_tex     = desc.out_tex,
+		out_hdr     = desc.out_hdr
+	}
+	return tex_load_memory(&udesc)
+end
+
+// ============================================================================
+// 3. First-Class MEX1 / MATS / SKEL Loader (Zero JSON, Zero Caps)
+// ============================================================================
+
+function _mex_open_header(buf: *const u8, len: u64, out_hdr: *mex.MexHeader): i32
+	if buf == nil or out_hdr == nil or len < (sizeof(mex.MexHeader) as u64) then
+		return bt.ERR_INVALID
+	end
+	local _c = smem.copy(out_hdr as *u8, buf, sizeof(mex.MexHeader))
+	if out_hdr.magic ~= mex.MEX_MAGIC or out_hdr.version ~= mex.MEX_VERSION then
+		return bt.ERR_INVALID
+	end
+	if out_hdr.file_bytes ~= len then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_header_crc32c(out_hdr) ~= out_hdr.header_crc32c then
+		return bt.ERR_INVALID
+	end
+	return bt.OK
+end
+
+function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeader, scratch: *u8, scratch_cap: u64, out: *MexStreams): i32
+	local _z = smem.zero(out as *u8, sizeof(MexStreams))
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VCHUNKS, &out.vchunks_sec) ~= mex.MEX_OK then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VPOS, &out.vpos_sec) ~= mex.MEX_OK then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MVERTS, &out.mverts_sec) ~= mex.MEX_OK then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MTRIS, &out.mtris_sec) ~= mex.MEX_OK then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MDESC, &out.mdesc_sec) ~= mex.MEX_OK then
+		return bt.ERR_INVALID
+	end
+	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VATTR, &out.vattr_sec) == mex.MEX_OK then
+		out.has_vattr = 1
+	end
+
+	local base: usize = buf as usize
+	out.vpos_ptr   = (base + (out.vpos_sec.byte_off as usize)) as *const u8
+	out.mverts_ptr = (base + (out.mverts_sec.byte_off as usize)) as *const u8
+	out.mtris_ptr  = (base + (out.mtris_sec.byte_off as usize)) as *const u8
+	if out.has_vattr ~= 0 then
+		out.vattr_ptr = (base + (out.vattr_sec.byte_off as usize)) as *const u8
+	end
+	out.work_ptr = scratch
+	out.work_cap = scratch_cap
+
+	// Automatic mex_filter decoding when MEX_HDR_F_FILTERED_SPK is set
+	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) ~= 0 then
+		local cur: u64 = 0
+
+		// Decode VPOS
+		local n_vpos = _align64(out.vpos_sec.byte_len)
+		if scratch == nil or cur + n_vpos > scratch_cap then return bt.ERR_OOM end
+		local dst_vpos = ((scratch as usize) + (cur as usize)) as *u8
+		local _d0, rc0 = mflt.mex_filter_decode(mex.MEX_SEC_VPOS, out.vpos_ptr, out.vpos_sec.byte_len as usize, dst_vpos, n_vpos as usize)
+		if rc0 ~= mex.MEX_OK then return _map_mex_err(rc0) end
+		out.vpos_ptr = dst_vpos as *const u8
+		cur = cur + n_vpos
+
+		// Decode VATTR (if present)
+		if out.has_vattr ~= 0 then
+			local n_vattr = _align64(out.vattr_sec.byte_len)
+			if cur + n_vattr > scratch_cap then return bt.ERR_OOM end
+			local dst_vattr = ((scratch as usize) + (cur as usize)) as *u8
+			local _d1, rc1 = mflt.mex_filter_decode(mex.MEX_SEC_VATTR, out.vattr_ptr, out.vattr_sec.byte_len as usize, dst_vattr, n_vattr as usize)
+			if rc1 ~= mex.MEX_OK then return _map_mex_err(rc1) end
+			out.vattr_ptr = dst_vattr as *const u8
+			cur = cur + n_vattr
+		end
+
+		// Decode MVERTS
+		local n_mv = _align64(out.mverts_sec.byte_len)
+		if cur + n_mv > scratch_cap then return bt.ERR_OOM end
+		local dst_mv = ((scratch as usize) + (cur as usize)) as *u8
+		local _d2, rc2 = mflt.mex_filter_decode(mex.MEX_SEC_MVERTS, out.mverts_ptr, out.mverts_sec.byte_len as usize, dst_mv, n_mv as usize)
+		if rc2 ~= mex.MEX_OK then return _map_mex_err(rc2) end
+		out.mverts_ptr = dst_mv as *const u8
+		cur = cur + n_mv
+
+		// Decode MTRIS
+		local n_mt = _align64(out.mtris_sec.byte_len)
+		if cur + n_mt > scratch_cap then return bt.ERR_OOM end
+		local dst_mt = ((scratch as usize) + (cur as usize)) as *u8
+		local _d3, rc3 = mflt.mex_filter_decode(mex.MEX_SEC_MTRIS, out.mtris_ptr, out.mtris_sec.byte_len as usize, dst_mt, n_mt as usize)
+		if rc3 ~= mex.MEX_OK then return _map_mex_err(rc3) end
+		out.mtris_ptr = dst_mt as *const u8
+		cur = cur + n_mt
+
+		out.work_ptr = ((scratch as usize) + (cur as usize)) as *u8
+		out.work_cap = scratch_cap - cur
+	end
+
+	return bt.OK
+end
+
+function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *const MexStreams, dst_verts: *three.Vertex): i32
+	local chunks_base: usize = (buf as usize) + (st.vchunks_sec.byte_off as usize)
+	local vpos_base: usize = st.vpos_ptr as usize
+	local vattr_base: usize = st.vattr_ptr as usize
+	local vcnt: u32 = hdr.vertex_count
+
+	for ci in 0 ..< st.vchunks_sec.elem_count do
+		local chunk: mex.MexVertexChunk
+		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((ci as usize) * sizeof(mex.MexVertexChunk))) as *const u8, sizeof(mex.MexVertexChunk))
+		if chunk.first_vertex > vcnt or chunk.vertex_count > (vcnt - chunk.first_vertex) then
+			return bt.ERR_INVALID
+		end
+		for vi in 0 ..< chunk.vertex_count do
+			local gv: u32 = chunk.first_vertex + vi
+			local vp: mex.MexVpos
+			local _vp = smem.copy((&vp) as *u8, (vpos_base + ((gv as usize) * sizeof(mex.MexVpos))) as *const u8, sizeof(mex.MexVpos))
+			local dpos: mex.MexDecodedPos
+			local drc = mex.mex_lattice_decode_pos(&chunk, &vp, hdr.scale_f32, &dpos)
+			if drc ~= mex.MEX_OK then
+				return _map_mex_err(drc)
+			end
+
+			local nx: f32 = 0.0
+			local ny: f32 = 0.0
+			local nz: f32 = 1.0
+			local u: f32 = 0.0
+			local v: f32 = 0.0
+			if st.has_vattr ~= 0 then
+				local va: mex.MexVattr
+				local _va = smem.copy((&va) as *u8, (vattr_base + ((gv as usize) * sizeof(mex.MexVattr))) as *const u8, sizeof(mex.MexVattr))
+				local qf: mex.MexQuatFrame
+				mex.mex_unpack_qtangent32(va.qtangent32, &qf)
+				// Column 2 of orthonormal TBN rotation matrix R(q) -> unit normal (nx, ny, nz)
+				nx = 2.0 * (qf.qx * qf.qz + qf.qw * qf.qy)
+				ny = 2.0 * (qf.qy * qf.qz - qf.qw * qf.qx)
+				nz = 1.0 - 2.0 * (qf.qx * qf.qx + qf.qy * qf.qy)
+				u  = _f16_to_f32((va.uv0_f16x2 & 0xFFFF) as u16)
+				v  = _f16_to_f32(((va.uv0_f16x2 >> 16) & 0xFFFF) as u16)
+			end
+
+			dst_verts[gv as usize] = {
+				px = dpos.x,
+				py = dpos.y,
+				pz = dpos.z,
+				pw = 1.0,
+				nx = nx,
+				ny = ny,
+				nz = nz,
+				nw = 1.0,
+				u  = u,
+				v  = v,
+				cr = 1.0,
+				cg = 1.0
+			}
+		end
+	end
+	return bt.OK
+end
+
+function _mex_emit_meshlet_ib(buf: *const u8, hdr: *const mex.MexHeader, st: *const MexStreams, md: *const mex.MexMeshletDesc, dst_ib: *u32, ib_pos: u32): (u32, i32)
+	local vc: u32 = md.counts_flags_lod & 0xFF
+	local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
+	local mflags: u32 = (md.counts_flags_lod >> 16) & 0xFF
+	local is_u32: bool = (mflags & mex.MEX_MLT_F_CROSS_CHUNK_U32) ~= 0
+	local chunk_idx: u32 = md.chunk_and_mat & 0xFFFF
+
+	local base_v: u32 = 0
+	if not is_u32 then
+		if chunk_idx >= st.vchunks_sec.elem_count then
+			return 0, bt.ERR_INVALID
+		end
+		local chunks_base: usize = (buf as usize) + (st.vchunks_sec.byte_off as usize)
+		local chunk: mex.MexVertexChunk
+		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((chunk_idx as usize) * sizeof(mex.MexVertexChunk))) as *const u8, sizeof(mex.MexVertexChunk))
+		base_v = chunk.first_vertex
+	end
+
+	local idx_cnt: u32 = tc * 3
+	if (md.mtris_byte_off as u64) + (idx_cnt as u64) > st.mtris_sec.byte_len then
+		return 0, bt.ERR_INVALID
+	end
+	local mv_elem_sz: u64 = 2
+	if is_u32 then mv_elem_sz = 4 end
+	if (md.mverts_byte_off as u64) + (vc as u64) * mv_elem_sz > st.mverts_sec.byte_len then
+		return 0, bt.ERR_INVALID
+	end
+
+	local mt_ptr = ((st.mtris_ptr as usize) + (md.mtris_byte_off as usize)) as *const u8
+	local mv_base: usize = (st.mverts_ptr as usize) + (md.mverts_byte_off as usize)
+
+	for k in 0 ..< idx_cnt do
+		local mi: u32 = mt_ptr[k as usize] as u32
+		if mi >= vc then
+			return 0, bt.ERR_INVALID
+		end
+		local vidx: u32 = 0
+		if is_u32 then
+			vidx = _read_u32_le((mv_base + ((mi as usize) * 4)) as *const u8)
+		else
+			vidx = base_v + (_read_u16_le((mv_base + ((mi as usize) * 2)) as *const u8) as u32)
+		end
+		if vidx >= hdr.vertex_count then
+			return 0, bt.ERR_INVALID
+		end
+		dst_ib[(ib_pos + k) as usize] = vidx
+	end
+
+	return idx_cnt, bt.OK
+end
+
+export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_len: u64, out_geo: *three.Geometry): i32
+	if r == nil or mex_buf == nil or mex_len == 0 or out_geo == nil then
+		return bt.ERR_INVALID
+	end
+
+	local hdr: mex.MexHeader
+	local rc = _mex_open_header(mex_buf, mex_len, &hdr)
+	if rc ~= bt.OK then return rc end
+	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) ~= 0 then
+		// Filtered .mexb requires scratch buffer; use mex_load_scene
+		return bt.ERR_UNSUPPORTED
+	end
+	if hdr.vertex_count == 0 or hdr.meshlet_count == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local st: MexStreams
+	rc = _mex_prepare_streams(mex_buf, mex_len, &hdr, nil, 0, &st)
+	if rc ~= bt.OK then return rc end
+
+	// Count total triangle indices across all meshlets
+	local mdesc_base: usize = (mex_buf as usize) + (st.mdesc_sec.byte_off as usize)
+	local total_indices: u64 = 0
+	for m in 0 ..< st.mdesc_sec.elem_count do
+		local md: mex.MexMeshletDesc
+		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+		local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
+		total_indices = total_indices + ((tc as u64) * 3)
+	end
+	if total_indices == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local vb_va, vb_cpu = _geo_alloc(r, (hdr.vertex_count as u64) * (three.VERTEX_STRIDE as u64))
+	local ib_va, ib_cpu = _geo_alloc(r, total_indices * 4)
+	if vb_va == 0 or ib_va == 0 then
+		return bt.ERR_OOM
+	end
+
+	rc = _mex_decode_vertices(mex_buf, &hdr, &st, vb_cpu as *three.Vertex)
+	if rc ~= bt.OK then return rc end
+
+	local dst_ib = ib_cpu as *u32
+	local ib_pos: u32 = 0
+	for m in 0 ..< st.mdesc_sec.elem_count do
+		local md: mex.MexMeshletDesc
+		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+		local wrote, mrc = _mex_emit_meshlet_ib(mex_buf, &hdr, &st, &md, dst_ib, ib_pos)
+		if mrc ~= bt.OK then return mrc end
+		ib_pos = ib_pos + wrote
+	end
+
+	out_geo.* = {
+		vb_va        = vb_va,
+		vb_cpu       = vb_cpu,
+		ib_va        = ib_va,
+		ib_cpu       = ib_cpu,
+		vert_count   = hdr.vertex_count,
+		idx_count    = ib_pos,
+		vb_stride    = three.VERTEX_STRIDE,
+		idx_type     = bt.IDX_U32,
+		bound_radius = hdr.static_conservative_radius,
+		first_index  = 0
+	}
+	return bt.OK
+end
+
+function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, slot_idx: u32, out_mat: *three.Material): i32
+	local mats_base = mctx.mats_base
+	local mhdr = mctx.mhdr
+	local work_sc = mctx.work_sc
+	local work_cap = mctx.work_cap
+	local tex_loaded = mctx.tex_loaded
+	local slot: mmat.MexMaterialSlotDesc
+	local _s = smem.copy((&slot) as *u8, (mats_base + (mhdr.slots_off as usize) + ((slot_idx as usize) * sizeof(mmat.MexMaterialSlotDesc))) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+	if slot.params_index >= mhdr.material_count then
+		return bt.ERR_INVALID
+	end
+
+	local params: mmat.MexMaterialParams
+	local _p = smem.copy((&params) as *u8, (mats_base + (mhdr.params_off as usize) + ((slot.params_index as usize) * sizeof(mmat.MexMaterialParams))) as *const u8, sizeof(mmat.MexMaterialParams))
+
+	local color_hex = _rgb_f32_to_hex(params.base_color_factor[0], params.base_color_factor[1], params.base_color_factor[2])
+	local emis_hex  = _rgb_f32_to_hex(params.emissive_factor_and_ior[0], params.emissive_factor_and_ior[1], params.emissive_factor_and_ior[2])
+	local is_unlit: bool = ((params.material_flags & mmat.MEX_MAT_F_UNLIT) ~= 0) or (params.shading_model == mmat.MEX_SHADE_UNLIT_EMISSIVE)
+
+	if is_unlit then
+		three.material_basic(color_hex, out_mat)
+	else
+		three.material_standard(color_hex, params.roughness_factor, params.metallic_factor, out_mat)
+	end
+	out_mat.emissive_hex = emis_hex
+	out_mat.opacity      = params.base_color_factor[3]
+	if out_mat.opacity < 0.0 then out_mat.opacity = 0.0 end
+	if out_mat.opacity > 1.0 then out_mat.opacity = 1.0 end
+	out_mat.alpha_cutoff = params.alpha_cutoff
+
+	// Cull mode
+	if (params.material_flags & mmat.MEX_MAT_F_DOUBLE_SIDED) ~= 0 or slot.cull_mode == 0 then
+		out_mat.cull = bt.CULL_NONE
+	elseif slot.cull_mode == 2 then
+		out_mat.cull = bt.CULL_FRONT
+	else
+		out_mat.cull = bt.CULL_BACK
+	end
+
+	// Alpha mode
+	local alpha_mode: u32 = (params.material_flags & mmat.MEX_MAT_F_ALPHA_MODE_MASK) >> mmat.MEX_MAT_F_ALPHA_MODE_SHIFT
+	if alpha_mode == 2 then
+		out_mat.blend = bt.BLEND_ALPHA
+		out_mat.depth_write = 0
+	elseif alpha_mode == 3 then
+		out_mat.blend = bt.BLEND_ADDITIVE
+		out_mat.depth_write = 0
+	else
+		out_mat.blend = bt.BLEND_OPAQUE
+		out_mat.depth_write = 1
+	end
+
+	// Auto-resolve MexTextureRef.tex_blake3 from AssetPack & write hardware texture table!
+	if desc.pack ~= nil and desc.tex_pool ~= nil and slot.tex_ref_count > 0 then
+		local binds: [8]bt.TexBinding
+		local _zb = smem.zero((&binds[0]) as *u8, sizeof(bt.TexBinding) * 8)
+		local max_slot: u32 = 0
+		local any_bound: u32 = 0
+
+		for ri in 0 ..< (slot.tex_ref_count as u32) do
+			local ref_idx: u32 = slot.tex_ref_first + ri
+			if ref_idx < mhdr.tex_ref_count and tex_loaded.* < desc.tex_pool_cap then
+				local tref: mmat.MexTextureRef
+				local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.MexTextureRef))) as *const u8, sizeof(mmat.MexTextureRef))
+				local pool_idx: u32 = tex_loaded.*
+				local tdesc: PackTexLoadDesc = {
+					dev         = desc.r.dev,
+					key_kind    = PACK_TEX_BY_BLAKE3,
+					key_len     = 32,
+					key_ptr     = &tref.tex_blake3[0],
+					mip_level   = 0,
+					mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
+					scratch     = work_sc,
+					scratch_cap = work_cap,
+					out_tex     = &desc.tex_pool[pool_idx as usize],
+					out_hdr     = nil
+				}
+				if pack_load_tex(desc.pack, &tdesc) == bt.OK then
+					tex_loaded.* = pool_idx + 1
+					local s_idx: u32 = tref.slot_index as u32
+					if s_idx < 8 then
+						binds[s_idx as usize] = {
+							tex    = (&desc.tex_pool[pool_idx as usize]) as u64,
+							filter = 1,
+							wrap   = 0
+						}
+						if s_idx + 1 > max_slot then
+							max_slot = s_idx + 1
+						end
+						any_bound = 1
+					end
+				end
+			end
+		end
+
+		if any_bound ~= 0 and desc.tex_tbl_buf ~= nil then
+			local tbl_off: u64 = (slot_idx as u64) * TEX_TBL_STRIDE
+			if tbl_off + TEX_TBL_STRIDE <= desc.tex_tbl_buf.size then
+				local sub: bt.Buffer = {
+					gpu_va = desc.tex_tbl_buf.gpu_va + tbl_off,
+					cpu_va = desc.tex_tbl_buf.cpu_va + tbl_off,
+					size   = TEX_TBL_STRIDE,
+					offset = desc.tex_tbl_buf.offset + tbl_off,
+					handle = desc.tex_tbl_buf.handle,
+					mem    = desc.tex_tbl_buf.mem,
+					_pad0  = 0
+				}
+				if bf.write_tex_table(desc.r.dev, &sub, &binds[0], max_slot) == bt.OK then
+					out_mat.tex_table_va = sub.gpu_va
+				end
+			end
+		end
+	end
+
+	return bt.OK
+end
+
+function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8, work_cap: u64): i32
+	local skel_sec: mex.MexSectionDesc
+	if mex.mex_find_section(desc.mex_buf, desc.mex_len as usize, mex.MEX_SEC_SKEL, &skel_sec) ~= mex.MEX_OK then
+		return bt.OK
+	end
+	local bcnt: u32 = skel_sec.elem_count
+	if bcnt == 0 then
+		return bt.OK
+	end
+
+	local stack_bones: [64]u64
+	local bone_hs: *u64 = &stack_bones[0]
+	local need_bytes: u64 = (bcnt as u64) * 8
+	if bcnt > 64 then
+		if work_sc == nil or work_cap < need_bytes then
+			return bt.ERR_OOM
+		end
+		bone_hs = work_sc as *u64
+	end
+
+	local skel_base: usize = (desc.mex_buf as usize) + (skel_sec.byte_off as usize)
+	for bi in 0 ..< bcnt do
+		local bone: mex.MexBone
+		local _b = smem.copy((&bone) as *u8, (skel_base + ((bi as usize) * sizeof(mex.MexBone))) as *const u8, sizeof(mex.MexBone))
+		local bh = three.Scene.add_group(desc.scene)
+		if bh == 0 then
+			return bt.ERR_OOM
+		end
+		bone_hs[bi as usize] = bh
+
+		if bone.parent_idx >= 0 and (bone.parent_idx as u32) < bi then
+			local prc = three.Scene.set_parent(desc.scene, bh, bone_hs[bone.parent_idx as usize])
+			if prc ~= bt.OK then return prc end
+		else
+			local prc = three.Scene.set_parent(desc.scene, bh, root_h)
+			if prc ~= bt.OK then return prc end
+		end
+
+		three.Scene.set_position(desc.scene, bh, bone.bind_t[0], bone.bind_t[1], bone.bind_t[2])
+		local bq: anim.Quat = {
+			x = bone.bind_q[0],
+			y = bone.bind_q[1],
+			z = bone.bind_q[2],
+			w = bone.bind_q[3]
+		}
+		anim.node_set_quat(desc.scene, bh, &bq)
+		three.Scene.set_scale(desc.scene, bh, bone.bind_s[0], bone.bind_s[1], bone.bind_s[2])
+	end
+
+	return bt.OK
+end
+
+export function mex_load_scene(desc: *const MexLoadDesc): i32
+	if desc == nil or desc.r == nil or desc.scene == nil or desc.mex_buf == nil or desc.mex_len == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local hdr: mex.MexHeader
+	local rc = _mex_open_header(desc.mex_buf, desc.mex_len, &hdr)
+	if rc ~= bt.OK then return rc end
+
+	// Full cryptographic/structural validation when scratch is supplied on standard .mexb
+	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) == 0 and desc.scratch ~= nil and desc.scratch_cap >= 4096 then
+		local vrc = mex.mex_validate_mexb(desc.mex_buf, desc.mex_len as usize, desc.scratch, desc.scratch_cap as usize)
+		if vrc ~= mex.MEX_OK then
+			return _map_mex_err(vrc)
+		end
+	end
+
+	local root_h = three.Scene.add_group(desc.scene)
+	if root_h == 0 then
+		return bt.ERR_OOM
+	end
+	if desc.out_root_h ~= nil then
+		desc.out_root_h.* = root_h
+	end
+	if desc.out_tex_count ~= nil then
+		desc.out_tex_count.* = 0
+	end
+	if desc.out_mesh_count ~= nil then
+		desc.out_mesh_count.* = 0
+	end
+
+	local tex_loaded: u32 = 0
+	local mesh_created: u32 = 0
+	local work_sc: *u8 = desc.scratch
+	local work_cap: u64 = desc.scratch_cap
+
+	// Decode mesh geometry if vertex/meshlet sections are present
+	if hdr.vertex_count > 0 and hdr.meshlet_count > 0 then
+		local st: MexStreams
+		rc = _mex_prepare_streams(desc.mex_buf, desc.mex_len, &hdr, desc.scratch, desc.scratch_cap, &st)
+		if rc ~= bt.OK then return rc end
+		work_sc  = st.work_ptr
+		work_cap = st.work_cap
+
+		local mdesc_base: usize = (desc.mex_buf as usize) + (st.mdesc_sec.byte_off as usize)
+		local total_indices: u64 = 0
+		for m in 0 ..< st.mdesc_sec.elem_count do
+			local md: mex.MexMeshletDesc
+			local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+			local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
+			total_indices = total_indices + ((tc as u64) * 3)
+		end
+		if total_indices == 0 then
+			return bt.ERR_INVALID
+		end
+
+		local vb_va, vb_cpu = _geo_alloc(desc.r, (hdr.vertex_count as u64) * (three.VERTEX_STRIDE as u64))
+		local ib_va, ib_cpu = _geo_alloc(desc.r, total_indices * 4)
+		if vb_va == 0 or ib_va == 0 then
+			return bt.ERR_OOM
+		end
+
+		rc = _mex_decode_vertices(desc.mex_buf, &hdr, &st, vb_cpu as *three.Vertex)
+		if rc ~= bt.OK then return rc end
+
+		// Check optional MATS section
+		local mats_sec: mex.MexSectionDesc
+		local has_mats: u32 = 0
+		local mhdr: mmat.MexMatSectionHeader
+		local mats_base: usize = 0
+		if mex.mex_find_section(desc.mex_buf, desc.mex_len as usize, mex.MEX_SEC_MATS, &mats_sec) == mex.MEX_OK then
+			mats_base = (desc.mex_buf as usize) + (mats_sec.byte_off as usize)
+			if mmat.mex_validate_mats(mats_base as *const u8, mats_sec.byte_len as usize) ~= mmat.MAT_OK then
+				return bt.ERR_INVALID
+			end
+			local _mh = smem.copy((&mhdr) as *u8, mats_base as *const u8, sizeof(mmat.MexMatSectionHeader))
+			if mhdr.material_count > 0 then
+				has_mats = 1
+			end
+		end
+
+		local dst_ib = ib_cpu as *u32
+		local ib_pos: u32 = 0
+		local cull_idx: u32 = 0
+		local slot_count: u32 = 1
+		if has_mats ~= 0 then
+			slot_count = mhdr.material_count
+		end
+
+		for s in 0 ..< slot_count do
+			local slot_first_ib: u32 = ib_pos
+			for m in 0 ..< st.mdesc_sec.elem_count do
+				local md: mex.MexMeshletDesc
+				local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+				local m_mat: u32 = (md.chunk_and_mat >> 16) & 0xFFFF
+				if has_mats == 0 or m_mat == s or (s == 0 and m_mat >= slot_count) then
+					local m_first_ib: u32 = ib_pos
+					local wrote, mrc = _mex_emit_meshlet_ib(desc.mex_buf, &hdr, &st, &md, dst_ib, ib_pos)
+					if mrc ~= bt.OK then return mrc end
+					ib_pos = ib_pos + wrote
+
+					if desc.culler ~= nil and cull_idx < desc.culler.max_items then
+						local sph: [4]f32
+						sph[0] = md.bound_center[0]
+						sph[1] = md.bound_center[1]
+						sph[2] = md.bound_center[2]
+						sph[3] = md.bound_radius
+						local icmd: bt.IndirectDrawCmd = {
+							index_count    = wrote,
+							instance_count = 1,
+							first_index    = m_first_ib,
+							vertex_offset  = 0,
+							first_instance = 0
+						}
+						post.culler_set_item(desc.culler, cull_idx, &sph[0], &icmd)
+						cull_idx = cull_idx + 1
+					end
+				end
+			end
+
+			local slot_idx_cnt: u32 = ib_pos - slot_first_ib
+			if slot_idx_cnt > 0 then
+				local slot_mat: three.Material
+				if has_mats ~= 0 then
+					local mctx: MexMatCtx = {
+						mats_base  = mats_base,
+						mhdr       = &mhdr,
+						work_sc    = work_sc,
+						work_cap   = work_cap,
+						tex_loaded = &tex_loaded
+					}
+					rc = _mex_build_material(desc, &mctx, s, &slot_mat)
+					if rc ~= bt.OK then return rc end
+				else
+					three.material_standard(0xCCCCCC, 0.5, 0.0, &slot_mat)
+				end
+
+				local slot_geo: three.Geometry = {
+					vb_va        = vb_va,
+					vb_cpu       = vb_cpu,
+					ib_va        = ib_va + ((slot_first_ib as u64) * 4),
+					ib_cpu       = ib_cpu + ((slot_first_ib as u64) * 4),
+					vert_count   = hdr.vertex_count,
+					idx_count    = slot_idx_cnt,
+					vb_stride    = three.VERTEX_STRIDE,
+					idx_type     = bt.IDX_U32,
+					bound_radius = hdr.static_conservative_radius,
+					first_index  = 0
+				}
+
+				local mh = three.Scene.add_mesh(desc.scene, &slot_geo, &slot_mat)
+				if mh == 0 then
+					return bt.ERR_OOM
+				end
+				rc = three.Scene.set_parent(desc.scene, mh, root_h)
+				if rc ~= bt.OK then return rc end
+				mesh_created = mesh_created + 1
+			end
+		end
+
+		if desc.out_geo ~= nil then
+			desc.out_geo.* = {
+				vb_va        = vb_va,
+				vb_cpu       = vb_cpu,
+				ib_va        = ib_va,
+				ib_cpu       = ib_cpu,
+				vert_count   = hdr.vertex_count,
+				idx_count    = ib_pos,
+				vb_stride    = three.VERTEX_STRIDE,
+				idx_type     = bt.IDX_U32,
+				bound_radius = hdr.static_conservative_radius,
+				first_index  = 0
+			}
+		end
+	end
+
+	// Build topological SKEL bone SceneNode hierarchy if present
+	rc = _mex_build_skeleton(desc, root_h, work_sc, work_cap)
+	if rc ~= bt.OK then return rc end
+
+	if desc.out_tex_count ~= nil then
+		desc.out_tex_count.* = tex_loaded
+	end
+	if desc.out_mesh_count ~= nil then
+		desc.out_mesh_count.* = mesh_created
+	end
+	return bt.OK
+end
+
+end

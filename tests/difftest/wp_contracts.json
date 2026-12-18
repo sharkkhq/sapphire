@@ -32,7 +32,7 @@
     ],
     "expected": {
       "core_abi.": 23,
-      "core_decl.": 31
+      "core_decl.": 32
     },
     "seed_mode": "counts"
   },
@@ -50,6 +50,7 @@
       "include once \"tests/difftest/fixtures/wp10/core_abi.asm\" as core_abi",
       "include once \"tests/difftest/fixtures/wp10/core_decl.asm\" as core_decl",
       "include once \"tests/difftest/fixtures/wp10/core_gc.asm\" as core_gc",
+      "include once \"tests/difftest/fixtures/wp10/core_opt.asm\" as core_opt",
       "include once \"tests/difftest/fixtures/wp10/debug_info.asm\" as debug_info",
       "include once \"tests/difftest/fixtures/wp10/elf64_obj.asm\" as elf64_obj",
       "include once \"tests/difftest/fixtures/wp10/macho64_obj.asm\" as macho64_obj",
@@ -69,7 +70,7 @@
       }
     ],
     "expected": {
-      "core_emit.": 17
+      "core_emit.": 18
     },
     "seed_mode": "counts"
   },
@@ -100,7 +101,7 @@
       }
     ],
     "expected": {
-      "core.": 55
+      "core.": 56
     },
     "seed_mode": "counts"
   },
@@ -162,7 +163,7 @@
       }
     ],
     "expected": {
-      "ext.": 121
+      "ext.": 128
     },
     "require_zero_findings": true,
     "seed_mode": "counts"

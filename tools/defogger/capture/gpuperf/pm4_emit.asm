@@ -48,7 +48,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 80
         stack_net 0
     end
     contract gpuperf_pm4_sqtt_start

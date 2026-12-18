@@ -289,11 +289,23 @@ if_arch aarch64
 			tst w14, 63                 // 64B multiple pitch
 			b.ne .fail
 			ldr w4,  [x10, GfxTexDesc.filter]
-			cmp w4, 1
+			cmp w4, 0x1ff
 			b.hi .fail
 			ldr w5,  [x10, GfxTexDesc.wrap]
-			cmp w5, 1
+			and w15, w5, 0xffff         // lo16 = wrap mode (0=repeat, 1=clamp)
+			cmp w15, 1
 			b.hi .fail
+			lsr w15, w5, 16             // hi16 = mip_levels (0 or 1 -> single mip)
+			and w5,  w5, 1              // w5 = wrap mode
+			cbz w15, .t_mip_one
+			sub w15, w15, 1             // max_mip = mips - 1
+			cmp w15, 15
+			b.ls .t_mip_ok
+			mov w15, 15
+			b .t_mip_ok
+		.t_mip_one:
+			mov w15, 0
+		.t_mip_ok:
 
 			// Pack A6XX_TEX_MEMOBJ (16 dwords); select format + swap from pad0 (w6)
 			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22)
@@ -394,6 +406,8 @@ if_arch aarch64
 			b.ne .tf_ok
 			movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (FMT6_ASTC_4x4 << 22) | A6XX_TEX_CONST_0_SRGB
 		.tf_ok:
+			// A6XX_TEX_CONST_0_MIPLVLS[19:16] = max_mip (w15)
+			orr w7, w7, w15, lsl 16
 			add x6, x23, x9, lsl 6      // &memobj[i*16]
 			str w7, [x6, 0]
 			// dw1: WIDTH[14:0] | HEIGHT[29:15]
@@ -411,17 +425,53 @@ if_arch aarch64
 			orr w7, w7, 1 << 17
 			str w7, [x6, 20]
 
-			// Pack A6XX_TEX_SAMP (4 dwords)
+			// Pack A6XX_TEX_SAMP (4 dwords):
+			//   w4 = bt.Filter flags: bit0=MIN, [3:2]=MIP_F, [6:4]=ANISO(0..4), bit7=MAG_OVR, bit8=MAG
+			//   w5 = wrap (0=REPEAT, 1=CLAMP), w15 = max_mip (0..15)
 			add x6, x24, x9, lsl 4      // &samp[i*4]
-			// dw0: XY_MAG[2:1] | XY_MIN[4:3] | WRAP_S[7:5] | WRAP_T[10:8] | WRAP_R[13:11]
-			lsl w7, w4, 1
-			orr w7, w7, w4, lsl 3
+			and w12, w4, 1              // min_f
+			tst w4, 128                 // MAG_OVERRIDE?
+			b.eq .ts_mag_same
+			lsr w13, w4, 8
+			and w13, w13, 1             // mag_f override
+			b .ts_mag_ok
+		.ts_mag_same:
+			mov w13, w12
+		.ts_mag_ok:
+			lsr w14, w4, 4
+			and w14, w14, 7             // aniso code (0..4)
+			cmp w14, 4
+			b.ls .ts_an_ok
+			mov w14, 4
+		.ts_an_ok:
+			cbz w14, .ts_xy_ok
+			mov w12, 2                  // A6XX_TEX_ANISO (2) for XY_MIN
+			mov w13, 2                  // A6XX_TEX_ANISO (2) for XY_MAG
+		.ts_xy_ok:
+			lsr w11, w4, 2
+			and w11, w11, 3             // mip_f (0=NONE, 1=NEAREST, 2=LINEAR)
+			// dw0: MIPFILTER_LINEAR_NEAR[0] | XY_MAG[2:1] | XY_MIN[4:3] | WRAP_S/T/R[13:5] | ANISO[16:14]
+			mov w7, 0
+			cmp w11, 2
+			b.ne .ts_mn_ok
+			mov w7, 1
+		.ts_mn_ok:
+			orr w7, w7, w13, lsl 1
+			orr w7, w7, w12, lsl 3
 			orr w7, w7, w5, lsl 5
 			orr w7, w7, w5, lsl 8
 			orr w7, w7, w5, lsl 11
+			orr w7, w7, w14, lsl 14
 			str w7, [x6, 0]
-			// dw1: CLAMPENABLE=1, MAX_LOD=0, MIN_LOD=0
+			// dw1: CLAMPENABLE[0]=1 | MIPFILTER_LINEAR_FAR[1] | MAX_LOD[20:8] (5.8 ufixed -> max_mip << 16 when mip_f != 0)
 			mov w7, 1
+			cmp w11, 2
+			b.ne .ts_mf_ok
+			orr w7, w7, 2
+		.ts_mf_ok:
+			cbz w11, .ts_lod_ok
+			orr w7, w7, w15, lsl 16
+		.ts_lod_ok:
 			str w7, [x6, 4]
 
 			add w9, w9, 1

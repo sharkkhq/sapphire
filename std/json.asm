@@ -481,7 +481,7 @@ if_arch aarch64
 	region text, align=16
 
 	j_s_true:  byte "true"
-	j_s_false: byte "false"
+	j_s_false: byte "false", 0, 0, 0
 	j_s_null:  byte "null"
 	j_hex_lc:  byte "0123456789abcdef"
 

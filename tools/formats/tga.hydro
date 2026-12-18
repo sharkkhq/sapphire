@@ -1,0 +1,759 @@
+// tools/formats/tga.hydro — Layer 1 Freestanding Truevision TGA 1.0 & 2.0 Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, GP-only.
+//
+// Supports:
+//   - Types 1/9 (uncompressed/RLE color-mapped, 8/16-bit indices, 15/16/24/32-bit palettes)
+//   - Types 2/10 (uncompressed/RLE true-color, 15/16/24/32-bit)
+//   - Types 3/11 (uncompressed/RLE grayscale, 8-bit Gray8 & 16-bit Gray8+Alpha8)
+//   - All 4 origin orientations (image_descriptor bits 4 & 5)
+//   - 32-bit TGA alpha_bits == 0 all-zero-alpha fixup (sets alpha = 255)
+//   - Decode to FMT_RGBA8 (default), FMT_RGB8, FMT_GRAY8, FMT_GRAYA8
+//   - Encode from FMT_RGBA8, FMT_RGB8, FMT_GRAY8 with ENC_FLAG_RLE & ENC_FLAG_TOP_DOWN + TGA 2.0 footer
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _HEADER_SIZE: usize = 18
+const _FOOTER_SIZE: usize = 26
+
+struct _TgaHeader
+	id_length: u8
+	color_map_type: u8
+	image_type: u8
+	cm_entry_size: u8
+	pixel_depth: u8
+	image_descriptor: u8
+	alpha_bits: u8
+	cm_first_entry: u16
+	cm_length: u16
+	width: u16
+	height: u16
+	cm_offset: usize
+	cm_entry_bytes: usize
+	data_offset: usize
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: usize): *const u8
+		return ((p as usize) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: usize): *u8
+		return ((p as usize) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: usize): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _rd_u16_le(p: *const u8, off: usize): u16
+		local lo: u16 = _rd_u8(p, off) as u16
+		local hi: u16 = _rd_u8(p, off + 1) as u16
+		return lo | (hi << 8)
+	end
+
+	function _wr_u8(p: *u8, off: usize, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _wr_u16_le(p: *u8, off: usize, val: u16)
+		_wr_u8(p, off, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+	end
+
+	function _zero_info(info: *it.ImageInfo)
+		local p: *u8 = info as *u8
+		local i: usize = 0
+		while i < sizeof(it.ImageInfo) do
+			_wr_u8(p, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _valid_cm_depth(bits: u8): bool
+		return bits == 15 or bits == 16 or bits == 24 or bits == 32
+	end
+
+	function _parse_header(src: *const u8, src_len: usize, hdr: *_TgaHeader): i32
+		if (src as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if src_len < _HEADER_SIZE then
+			return it.ERR_EOF
+		end
+
+		local id_len: u8 = _rd_u8(src, 0)
+		local cm_type: u8 = _rd_u8(src, 1)
+		local img_type: u8 = _rd_u8(src, 2)
+		local cm_first: u16 = _rd_u16_le(src, 3)
+		local cm_len: u16 = _rd_u16_le(src, 5)
+		local cm_bits: u8 = _rd_u8(src, 7)
+		local width: u16 = _rd_u16_le(src, 12)
+		local height: u16 = _rd_u16_le(src, 14)
+		local pix_bits: u8 = _rd_u8(src, 16)
+		local img_desc: u8 = _rd_u8(src, 17)
+
+		if cm_type > 1 then
+			return it.ERR_CORRUPT
+		end
+		if width == 0 or height == 0 then
+			return it.ERR_CORRUPT
+		end
+		if (img_desc & 0xC0) ~= 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local alpha_bits: u8 = img_desc & 0x0F
+		if alpha_bits > 8 then
+			return it.ERR_CORRUPT
+		end
+
+		if img_type == 1 or img_type == 9 then
+			// Color-mapped
+			if cm_type ~= 1 or cm_len == 0 then
+				return it.ERR_CORRUPT
+			end
+			if not _valid_cm_depth(cm_bits) then
+				return it.ERR_CORRUPT
+			end
+			if pix_bits ~= 8 and pix_bits ~= 16 then
+				return it.ERR_CORRUPT
+			end
+		else
+			if img_type == 2 or img_type == 10 then
+				// True-color
+				if pix_bits ~= 15 and pix_bits ~= 16 and pix_bits ~= 24 and pix_bits ~= 32 then
+					return it.ERR_CORRUPT
+				end
+			else
+				if img_type == 3 or img_type == 11 then
+					// Grayscale
+					if pix_bits ~= 8 and pix_bits ~= 16 then
+						return it.ERR_CORRUPT
+					end
+				else
+					return it.ERR_UNSUPPORTED
+				end
+			end
+		end
+
+		local cm_entry_bytes: usize = 0
+		local cm_bytes: usize = 0
+		if cm_type == 1 then
+			if cm_len > 0 then
+				if not _valid_cm_depth(cm_bits) then
+					return it.ERR_CORRUPT
+				end
+				cm_entry_bytes = ((cm_bits as usize) + 7) / 8
+				cm_bytes = (cm_len as usize) * cm_entry_bytes
+			end
+		end
+
+		local cm_off: usize = _HEADER_SIZE + (id_len as usize)
+		local data_off: usize = cm_off + cm_bytes
+		if data_off > src_len then
+			return it.ERR_EOF
+		end
+
+		hdr.id_length = id_len
+		hdr.color_map_type = cm_type
+		hdr.image_type = img_type
+		hdr.cm_entry_size = cm_bits
+		hdr.pixel_depth = pix_bits
+		hdr.image_descriptor = img_desc
+		hdr.alpha_bits = alpha_bits
+		hdr.cm_first_entry = cm_first
+		hdr.cm_length = cm_len
+		hdr.width = width
+		hdr.height = height
+		hdr.cm_offset = cm_off
+		hdr.cm_entry_bytes = cm_entry_bytes
+		hdr.data_offset = data_off
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _TgaHeader, info: *it.ImageInfo)
+		_zero_info(info)
+		local w: u32 = hdr.width as u32
+		local h: u32 = hdr.height as u32
+		info.width = w
+		info.height = h
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_TGA
+		info.bit_depth = 8
+		info.transfer = it.TRANSFER_SRGB
+		info.orientation = it.ORIENT_NORMAL
+		info.scratch_needed = 0
+		info.decoded_bytes = (w as u64) * (h as u64) * 4
+
+		local img_type: u8 = hdr.image_type
+		if img_type == 3 or img_type == 11 then
+			info.color_space = it.CS_GRAY
+			if hdr.pixel_depth == 16 then
+				info.pixel_format = it.FMT_GRAYA8
+				info.channels = 2
+				info.flags = it.IMG_FLAG_HAS_ALPHA
+			else
+				info.pixel_format = it.FMT_GRAY8
+				info.channels = 1
+				info.flags = 0
+			end
+			return
+		end
+
+		info.color_space = it.CS_SRGB
+		local eff_bits: u8 = hdr.pixel_depth
+		if img_type == 1 or img_type == 9 then
+			eff_bits = hdr.cm_entry_size
+		end
+		if eff_bits == 32 or (eff_bits == 16 and hdr.alpha_bits == 1) then
+			info.pixel_format = it.FMT_RGBA8
+			info.channels = 4
+			info.flags = it.IMG_FLAG_HAS_ALPHA
+		else
+			info.pixel_format = it.FMT_RGB8
+			info.channels = 3
+			info.flags = 0
+		end
+	end
+
+	function _decode_rgb_bits(p: *const u8, bits: u8, alpha_bits: u8): u32
+		if bits == 32 then
+			local blu: u32 = _rd_u8(p, 0) as u32
+			local grn: u32 = _rd_u8(p, 1) as u32
+			local red: u32 = _rd_u8(p, 2) as u32
+			local alp: u32 = _rd_u8(p, 3) as u32
+			return red | (grn << 8) | (blu << 16) | (alp << 24)
+		end
+		if bits == 24 then
+			local blu: u32 = _rd_u8(p, 0) as u32
+			local grn: u32 = _rd_u8(p, 1) as u32
+			local red: u32 = _rd_u8(p, 2) as u32
+			return red | (grn << 8) | (blu << 16) | (0xFF << 24)
+		end
+		// 15-bit or 16-bit RGB555 / A1RGB555
+		local raw: u16 = _rd_u16_le(p, 0)
+		local b5: u32 = (raw & 0x1F) as u32
+		local g5: u32 = ((raw >> 5) & 0x1F) as u32
+		local r5: u32 = ((raw >> 10) & 0x1F) as u32
+		local blu: u32 = (b5 << 3) | (b5 >> 2)
+		local grn: u32 = (g5 << 3) | (g5 >> 2)
+		local red: u32 = (r5 << 3) | (r5 >> 2)
+		local alp: u32 = 255
+		if bits == 16 and alpha_bits == 1 then
+			if (raw & 0x8000) == 0 then
+				alp = 0
+			end
+		end
+		return red | (grn << 8) | (blu << 16) | (alp << 24)
+	end
+
+	function _read_pixel_rgba(src: *const u8, off: usize, hdr: *const _TgaHeader): (u32, i32)
+		local img_type: u8 = hdr.image_type
+		local p: *const u8 = _ptr_const_add(src, off)
+		if img_type == 1 or img_type == 9 then
+			local idx: u32 = 0
+			if hdr.pixel_depth == 8 then
+				idx = p.* as u32
+			else
+				idx = _rd_u16_le(p, 0) as u32
+			end
+			local first: u32 = hdr.cm_first_entry as u32
+			local count: u32 = hdr.cm_length as u32
+			if idx < first then
+				return 0, it.ERR_CORRUPT
+			end
+			local rel: u32 = idx - first
+			if rel >= count then
+				return 0, it.ERR_CORRUPT
+			end
+			local entry_off: usize = hdr.cm_offset + ((rel as usize) * hdr.cm_entry_bytes)
+			local rgba: u32 = _decode_rgb_bits(_ptr_const_add(src, entry_off), hdr.cm_entry_size, hdr.alpha_bits)
+			return rgba, it.OK
+		end
+		if img_type == 2 or img_type == 10 then
+			return _decode_rgb_bits(p, hdr.pixel_depth, hdr.alpha_bits), it.OK
+		end
+		// Grayscale (3 or 11)
+		local gray: u32 = _rd_u8(p, 0) as u32
+		local alp: u32 = 255
+		if hdr.pixel_depth == 16 then
+			alp = _rd_u8(p, 1) as u32
+		end
+		return gray | (gray << 8) | (gray << 16) | (alp << 24), it.OK
+	end
+
+	function _write_pixel_out(dst: *u8, pix_index: usize, rgba: u32, out_fmt: u32)
+		local red: u8 = (rgba & 0xFF) as u8
+		local grn: u8 = ((rgba >> 8) & 0xFF) as u8
+		local blu: u8 = ((rgba >> 16) & 0xFF) as u8
+		local alp: u8 = ((rgba >> 24) & 0xFF) as u8
+		if out_fmt == it.FMT_RGBA8 then
+			local off: usize = pix_index * 4
+			_wr_u8(dst, off + 0, red)
+			_wr_u8(dst, off + 1, grn)
+			_wr_u8(dst, off + 2, blu)
+			_wr_u8(dst, off + 3, alp)
+			return
+		end
+		if out_fmt == it.FMT_RGB8 then
+			local off: usize = pix_index * 3
+			_wr_u8(dst, off + 0, red)
+			_wr_u8(dst, off + 1, grn)
+			_wr_u8(dst, off + 2, blu)
+			return
+		end
+		local luma: u32 = ((77 * (red as u32)) + (150 * (grn as u32)) + (29 * (blu as u32)) + 128) >> 8
+		if out_fmt == it.FMT_GRAYA8 then
+			local off: usize = pix_index * 2
+			_wr_u8(dst, off + 0, luma as u8)
+			_wr_u8(dst, off + 1, alp)
+			return
+		end
+		// FMT_GRAY8
+		_wr_u8(dst, pix_index, luma as u8)
+	end
+
+	function _write_enc_pixel(dst: *u8, dst_off: usize, src_px: *const u8, bpp: usize)
+		if bpp == 4 then
+			_wr_u8(dst, dst_off + 0, _rd_u8(src_px, 2))
+			_wr_u8(dst, dst_off + 1, _rd_u8(src_px, 1))
+			_wr_u8(dst, dst_off + 2, _rd_u8(src_px, 0))
+			_wr_u8(dst, dst_off + 3, _rd_u8(src_px, 3))
+			return
+		end
+		if bpp == 3 then
+			_wr_u8(dst, dst_off + 0, _rd_u8(src_px, 2))
+			_wr_u8(dst, dst_off + 1, _rd_u8(src_px, 1))
+			_wr_u8(dst, dst_off + 2, _rd_u8(src_px, 0))
+			return
+		end
+		_wr_u8(dst, dst_off, _rd_u8(src_px, 0))
+	end
+
+	function _pixels_equal(src_row: *const u8, x0: usize, x1: usize, bpp: usize): bool
+		local o0: usize = x0 * bpp
+		local o1: usize = x1 * bpp
+		local k: usize = 0
+		while k < bpp do
+			if _rd_u8(src_row, o0 + k) ~= _rd_u8(src_row, o1 + k) then
+				return false
+			end
+			k = k + 1
+		end
+		return true
+	end
+
+	function _write_tga2_footer(dst: *u8, off: usize)
+		// Extension area offset (4B) + Developer directory offset (4B) = 0
+		local i: usize = 0
+		while i < 8 do
+			_wr_u8(dst, off + i, 0)
+			i = i + 1
+		end
+		// "TRUEVISION-XFILE.\0"
+		_wr_u8(dst, off + 8, 0x54)
+		_wr_u8(dst, off + 9, 0x52)
+		_wr_u8(dst, off + 10, 0x55)
+		_wr_u8(dst, off + 11, 0x45)
+		_wr_u8(dst, off + 12, 0x56)
+		_wr_u8(dst, off + 13, 0x49)
+		_wr_u8(dst, off + 14, 0x53)
+		_wr_u8(dst, off + 15, 0x49)
+		_wr_u8(dst, off + 16, 0x4F)
+		_wr_u8(dst, off + 17, 0x4E)
+		_wr_u8(dst, off + 18, 0x2D)
+		_wr_u8(dst, off + 19, 0x58)
+		_wr_u8(dst, off + 20, 0x46)
+		_wr_u8(dst, off + 21, 0x49)
+		_wr_u8(dst, off + 22, 0x4C)
+		_wr_u8(dst, off + 23, 0x45)
+		_wr_u8(dst, off + 24, 0x2E)
+		_wr_u8(dst, off + 25, 0x00)
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		local hdr: _TgaHeader
+		local rc: i32 = _parse_header(src, src_len, &hdr)
+		return rc == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if (out_info as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		local hdr: _TgaHeader
+		local rc: i32 = _parse_header(src, src_len, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_image_info(&hdr, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if (desc as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if (desc.src as usize) == 0 or (desc.dst as usize) == 0 then
+			return it.ERR_INVALID
+		end
+
+		local hdr: _TgaHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == 0 then
+			out_fmt = it.FMT_RGBA8
+		end
+		local out_bpp: usize = 0
+		if out_fmt == it.FMT_RGBA8 then
+			out_bpp = 4
+		else
+			if out_fmt == it.FMT_RGB8 then
+				out_bpp = 3
+			else
+				if out_fmt == it.FMT_GRAY8 then
+					out_bpp = 1
+				else
+					if out_fmt == it.FMT_GRAYA8 then
+						out_bpp = 2
+					else
+						return it.ERR_UNSUPPORTED
+					end
+				end
+			end
+		end
+
+		local w: usize = hdr.width as usize
+		local h: usize = hdr.height as usize
+		local total_pixels: usize = w * h
+		local out_bytes: usize = total_pixels * out_bpp
+		if desc.dst_capacity < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local src_bpp: usize = ((hdr.pixel_depth as usize) + 7) / 8
+		local is_rle: bool = hdr.image_type >= 9
+		local right_to_left: bool = (hdr.image_descriptor & 0x10) ~= 0
+		local top_to_bottom: bool = (hdr.image_descriptor & 0x20) ~= 0
+
+		local pos: usize = hdr.data_offset
+		local px: usize = 0
+		local py: usize = 0
+		local decoded: usize = 0
+		local any_nonzero_alpha: bool = false
+
+		if not is_rle then
+			local need_src: usize = total_pixels * src_bpp
+			if need_src > (desc.src_len - pos) then
+				return it.ERR_EOF
+			end
+			while decoded < total_pixels do
+				local rgba, prc = _read_pixel_rgba(desc.src, pos, &hdr)
+				if prc ~= it.OK then
+					return prc
+				end
+				pos = pos + src_bpp
+				if ((rgba >> 24) & 0xFF) ~= 0 then
+					any_nonzero_alpha = true
+				end
+				local dst_x: usize = px
+				if right_to_left then
+					dst_x = (w - 1) - px
+				end
+				local dst_y: usize = (h - 1) - py
+				if top_to_bottom then
+					dst_y = py
+				end
+				_write_pixel_out(desc.dst, (dst_y * w) + dst_x, rgba, out_fmt)
+				decoded = decoded + 1
+				px = px + 1
+				if px == w then
+					px = 0
+					py = py + 1
+				end
+			end
+		else
+			while decoded < total_pixels do
+				if pos >= desc.src_len then
+					return it.ERR_EOF
+				end
+				local pkt: u8 = _rd_u8(desc.src, pos)
+				pos = pos + 1
+				local run_len: usize = ((pkt & 0x7F) as usize) + 1
+				if run_len > (total_pixels - decoded) then
+					return it.ERR_CORRUPT
+				end
+				if (pkt & 0x80) ~= 0 then
+					// RLE packet: 1 pixel repeated run_len times
+					if src_bpp > (desc.src_len - pos) then
+						return it.ERR_EOF
+					end
+					local rgba, prc = _read_pixel_rgba(desc.src, pos, &hdr)
+					if prc ~= it.OK then
+						return prc
+					end
+					pos = pos + src_bpp
+					if ((rgba >> 24) & 0xFF) ~= 0 then
+						any_nonzero_alpha = true
+					end
+					local r: usize = 0
+					while r < run_len do
+						local dst_x: usize = px
+						if right_to_left then
+							dst_x = (w - 1) - px
+						end
+						local dst_y: usize = (h - 1) - py
+						if top_to_bottom then
+							dst_y = py
+						end
+						_write_pixel_out(desc.dst, (dst_y * w) + dst_x, rgba, out_fmt)
+						decoded = decoded + 1
+						px = px + 1
+						if px == w then
+							px = 0
+							py = py + 1
+						end
+						r = r + 1
+					end
+				else
+					// Raw packet: run_len literal pixels
+					local raw_bytes: usize = run_len * src_bpp
+					if raw_bytes > (desc.src_len - pos) then
+						return it.ERR_EOF
+					end
+					local r: usize = 0
+					while r < run_len do
+						local rgba, prc = _read_pixel_rgba(desc.src, pos, &hdr)
+						if prc ~= it.OK then
+							return prc
+						end
+						pos = pos + src_bpp
+						if ((rgba >> 24) & 0xFF) ~= 0 then
+							any_nonzero_alpha = true
+						end
+						local dst_x: usize = px
+						if right_to_left then
+							dst_x = (w - 1) - px
+						end
+						local dst_y: usize = (h - 1) - py
+						if top_to_bottom then
+							dst_y = py
+						end
+						_write_pixel_out(desc.dst, (dst_y * w) + dst_x, rgba, out_fmt)
+						decoded = decoded + 1
+						px = px + 1
+						if px == w then
+							px = 0
+							py = py + 1
+						end
+						r = r + 1
+					end
+				end
+			end
+		end
+
+		// 32-bit TGA alpha fixup: if alpha_bits == 0 and all alphas are 0, force alpha = 255
+		local is_32bit_alpha: bool = false
+		if hdr.image_type == 2 or hdr.image_type == 10 then
+			if hdr.pixel_depth == 32 then
+				is_32bit_alpha = true
+			end
+		else
+			if hdr.image_type == 1 or hdr.image_type == 9 then
+				if hdr.cm_entry_size == 32 then
+					is_32bit_alpha = true
+				end
+			end
+		end
+		if out_fmt == it.FMT_RGBA8 and is_32bit_alpha and hdr.alpha_bits == 0 and (not any_nonzero_alpha) then
+			local i: usize = 0
+			while i < total_pixels do
+				_wr_u8(desc.dst, (i * 4) + 3, 255)
+				i = i + 1
+			end
+		end
+
+		if (desc.info_out as usize) ~= 0 then
+			_fill_image_info(&hdr, desc.info_out)
+			desc.info_out.pixel_format = out_fmt
+			desc.info_out.decoded_bytes = out_bytes as u64
+		end
+
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 or width > 65535 or height > 65535 then
+			return 0
+		end
+		local w: usize = width as usize
+		local h: usize = height as usize
+		local row_max: usize = w * 4
+		if (flags & it.ENC_FLAG_RLE) ~= 0 then
+			row_max = row_max + ((w + 127) / 128)
+		end
+		return _HEADER_SIZE + _FOOTER_SIZE + (h * row_max)
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if (desc as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if (desc.src as usize) == 0 or (desc.dst as usize) == 0 or (desc.out_bytes as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 or desc.width > 65535 or desc.height > 65535 then
+			return it.ERR_INVALID
+		end
+
+		local bpp: usize = 0
+		local pix_depth: u8 = 0
+		local alpha_bits: u8 = 0
+		local base_type: u8 = 0
+		if desc.src_format == it.FMT_RGBA8 then
+			bpp = 4
+			pix_depth = 32
+			alpha_bits = 8
+			base_type = 2
+		else
+			if desc.src_format == it.FMT_RGB8 then
+				bpp = 3
+				pix_depth = 24
+				alpha_bits = 0
+				base_type = 2
+			else
+				if desc.src_format == it.FMT_GRAY8 then
+					bpp = 1
+					pix_depth = 8
+					alpha_bits = 0
+					base_type = 3
+				else
+					return it.ERR_UNSUPPORTED
+				end
+			end
+		end
+
+		local w: usize = desc.width as usize
+		local h: usize = desc.height as usize
+		local row_bytes: usize = w * bpp
+		local stride: usize = desc.stride_bytes as usize
+		if stride == 0 then
+			stride = row_bytes
+		else
+			if stride < row_bytes then
+				return it.ERR_INVALID
+			end
+		end
+
+		local use_rle: bool = (desc.flags & it.ENC_FLAG_RLE) ~= 0
+		local top_down: bool = (desc.flags & it.ENC_FLAG_TOP_DOWN) ~= 0
+
+		if desc.dst_capacity < (_HEADER_SIZE + _FOOTER_SIZE) then
+			return it.ERR_BUFFER
+		end
+
+		// Write 18-byte TGA header
+		local img_type: u8 = base_type
+		if use_rle then
+			img_type = base_type + 8
+		end
+		local img_desc: u8 = alpha_bits
+		if top_down then
+			img_desc = img_desc | 0x20
+		end
+		_wr_u8(desc.dst, 0, 0)
+		_wr_u8(desc.dst, 1, 0)
+		_wr_u8(desc.dst, 2, img_type)
+		_wr_u16_le(desc.dst, 3, 0)
+		_wr_u16_le(desc.dst, 5, 0)
+		_wr_u8(desc.dst, 7, 0)
+		_wr_u16_le(desc.dst, 8, 0)
+		_wr_u16_le(desc.dst, 10, 0)
+		_wr_u16_le(desc.dst, 12, desc.width as u16)
+		_wr_u16_le(desc.dst, 14, desc.height as u16)
+		_wr_u8(desc.dst, 16, pix_depth)
+		_wr_u8(desc.dst, 17, img_desc)
+
+		local pos: usize = _HEADER_SIZE
+		local cap_before_footer: usize = desc.dst_capacity - _FOOTER_SIZE
+
+		local y: usize = 0
+		while y < h do
+			local src_y: usize = (h - 1) - y
+			if top_down then
+				src_y = y
+			end
+			local src_row: *const u8 = _ptr_const_add(desc.src, src_y * stride)
+
+			if not use_rle then
+				if row_bytes > (cap_before_footer - pos) then
+					return it.ERR_BUFFER
+				end
+				local x: usize = 0
+				while x < w do
+					_write_enc_pixel(desc.dst, pos, _ptr_const_add(src_row, x * bpp), bpp)
+					pos = pos + bpp
+					x = x + 1
+				end
+			else
+				local x: usize = 0
+				while x < w do
+					// Check for a run of identical pixels (>= 2)
+					local run: usize = 1
+					while (x + run) < w and run < 128 and _pixels_equal(src_row, x, x + run, bpp) do
+						run = run + 1
+					end
+					if run >= 2 then
+						if (1 + bpp) > (cap_before_footer - pos) then
+							return it.ERR_BUFFER
+						end
+						_wr_u8(desc.dst, pos, (0x80 | (run - 1)) as u8)
+						pos = pos + 1
+						_write_enc_pixel(desc.dst, pos, _ptr_const_add(src_row, x * bpp), bpp)
+						pos = pos + bpp
+						x = x + run
+					else
+						// Raw packet: collect up to 128 pixels until a run of >= 2 starts
+						local raw_len: usize = 1
+						while (x + raw_len) < w and raw_len < 128 do
+							if (x + raw_len + 1) < w and _pixels_equal(src_row, x + raw_len, x + raw_len + 1, bpp) then
+								break
+							end
+							raw_len = raw_len + 1
+						end
+						local need: usize = 1 + (raw_len * bpp)
+						if need > (cap_before_footer - pos) then
+							return it.ERR_BUFFER
+						end
+						_wr_u8(desc.dst, pos, (raw_len - 1) as u8)
+						pos = pos + 1
+						local k: usize = 0
+						while k < raw_len do
+							_write_enc_pixel(desc.dst, pos, _ptr_const_add(src_row, (x + k) * bpp), bpp)
+							pos = pos + bpp
+							k = k + 1
+						end
+						x = x + raw_len
+					end
+				end
+			end
+			y = y + 1
+		end
+
+		_write_tga2_footer(desc.dst, pos)
+		pos = pos + _FOOTER_SIZE
+		desc.out_bytes.* = pos
+		return it.OK
+	end
+
+end

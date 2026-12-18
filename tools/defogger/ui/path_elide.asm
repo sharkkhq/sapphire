@@ -50,7 +50,7 @@ elide:
     // Compute src_len if rcx == -1
     cmp rcx, -1
     jne .have_len
-    xor rcx, rcx
+    xor ecx, ecx
 .strlen_lp:
     cmp rcx, 4096
     jae .have_len

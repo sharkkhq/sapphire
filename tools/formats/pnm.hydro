@@ -1,0 +1,1571 @@
+// tools/formats/pnm.hydro — Layer 1 Freestanding Netpbm Codec (PBM, PGM, PPM, PAM, PFM)
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, GP-only.
+//
+// Supports:
+//   - P1 (ASCII PBM) & P4 (raw 1-bit MSB-first PBM, 1=black, 0=white)
+//   - P2 (ASCII PGM) & P5 (raw 8/16-bit BE PGM)
+//   - P3 (ASCII PPM) & P6 (raw 8/16-bit BE PPM)
+//   - P7 (PAM: BLACKANDWHITE, GRAYSCALE, GRAYSCALE_ALPHA, RGB, RGB_ALPHA at 8/16-bit BE)
+//   - PF (3-channel f32 HDR PFM) & Pf (1-channel f32 HDR PFM), LE & BE, bottom-up flip
+//   - '#' comments anywhere in headers, arbitrary maxval 1..65535 scaling to 8-bit or 16-bit
+//   - Encode: RGBA8->P7, RGB8->P6, GRAY8->P5, GRAYA8->P7, RGBA16->P7(16-bit BE), RGB32F/RGBA32F->PF, GRAY32F->Pf
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _KIND_P1: u8 = 1
+const _KIND_P2: u8 = 2
+const _KIND_P3: u8 = 3
+const _KIND_P4: u8 = 4
+const _KIND_P5: u8 = 5
+const _KIND_P6: u8 = 6
+const _KIND_P7: u8 = 7
+const _KIND_PF: u8 = 8
+const _KIND_PF_GRAY: u8 = 9
+
+const _TUPLE_NONE: u8 = 0
+const _TUPLE_BW: u8 = 1
+const _TUPLE_GRAY: u8 = 2
+const _TUPLE_GRAYA: u8 = 3
+const _TUPLE_RGB: u8 = 4
+const _TUPLE_RGBA: u8 = 5
+
+const _F32_ONE_BITS: u32 = 0x3F800000
+const _MAX_HEADER_BOUND: usize = 128
+
+struct _PnmHeader
+	kind: u8
+	channels: u8
+	tuple_type: u8
+	pfm_le: u8
+	width: u32
+	height: u32
+	maxval: u32
+	data_offset: usize
+end
+
+struct _PnmWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	ok: bool
+end
+
+struct _PixOut
+	dst: *u8
+	maxval: u32
+	out_fmt: u32
+end
+
+struct _Pix4
+	r: u32
+	g: u32
+	b: u32
+	a: u32
+end
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: usize): *const u8
+		return ((p as usize) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: usize): *u8
+		return ((p as usize) + off) as *u8
+	end
+
+	function _rd_u8(p: *const u8, off: usize): u8
+		return _ptr_const_add(p, off).*
+	end
+
+	function _wr_u8(p: *u8, off: usize, val: u8)
+		_ptr_mut_add(p, off).* = val
+	end
+
+	function _rd_u16_be(p: *const u8, off: usize): u16
+		local hi: u16 = _rd_u8(p, off) as u16
+		local lo: u16 = _rd_u8(p, off + 1) as u16
+		return (hi << 8) | lo
+	end
+
+	function _rd_u32_le(p: *const u8, off: usize): u32
+		local c0: u32 = _rd_u8(p, off + 0) as u32
+		local c1: u32 = _rd_u8(p, off + 1) as u32
+		local c2: u32 = _rd_u8(p, off + 2) as u32
+		local c3: u32 = _rd_u8(p, off + 3) as u32
+		return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+	end
+
+	function _rd_u32_be(p: *const u8, off: usize): u32
+		local c0: u32 = _rd_u8(p, off + 0) as u32
+		local c1: u32 = _rd_u8(p, off + 1) as u32
+		local c2: u32 = _rd_u8(p, off + 2) as u32
+		local c3: u32 = _rd_u8(p, off + 3) as u32
+		return (c0 << 24) | (c1 << 16) | (c2 << 8) | c3
+	end
+
+	function _wr_u16_le(p: *u8, off: usize, val: u16)
+		_wr_u8(p, off + 0, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+	end
+
+	function _wr_u32_le(p: *u8, off: usize, val: u32)
+		_wr_u8(p, off + 0, (val & 0xFF) as u8)
+		_wr_u8(p, off + 1, ((val >> 8) & 0xFF) as u8)
+		_wr_u8(p, off + 2, ((val >> 16) & 0xFF) as u8)
+		_wr_u8(p, off + 3, ((val >> 24) & 0xFF) as u8)
+	end
+
+	function _mul_checked(a: usize, b: usize): (usize, bool)
+		if a == 0 or b == 0 then
+			return 0, true
+		end
+		local max_u: usize = ~(0 as usize)
+		if a > (max_u / b) then
+			return 0, false
+		end
+		return a * b, true
+	end
+
+	function _zero_info(info: *it.ImageInfo)
+		local p: *u8 = info as *u8
+		local i: usize = 0
+		while i < sizeof(it.ImageInfo) do
+			_wr_u8(p, i, 0)
+			i = i + 1
+		end
+	end
+
+	function _is_ws(c: u8): bool
+		return c == 0x20 or c == 0x09 or c == 0x0D or c == 0x0A
+	end
+
+	function _is_digit(c: u8): bool
+		return c >= 0x30 and c <= 0x39
+	end
+
+	function _skip_ws_comments(src: *const u8, src_len: usize, start: usize): usize
+		local pos: usize = start
+		while pos < src_len do
+			local c: u8 = _rd_u8(src, pos)
+			if _is_ws(c) then
+				pos = pos + 1
+			else
+				if c == 0x23 then
+					// '#' comment until '\n'
+					pos = pos + 1
+					while pos < src_len and _rd_u8(src, pos) ~= 0x0A do
+						pos = pos + 1
+					end
+					if pos < src_len then
+						pos = pos + 1
+					end
+				else
+					break
+				end
+			end
+		end
+		return pos
+	end
+
+	function _skip_ws(src: *const u8, src_len: usize, start: usize): usize
+		local pos: usize = start
+		while pos < src_len and _is_ws(_rd_u8(src, pos)) do
+			pos = pos + 1
+		end
+		return pos
+	end
+
+	function _parse_u32_tok(src: *const u8, src_len: usize, start: usize): (u32, usize)
+		// Returns (val, next_pos); sets next_pos == 0 on error (since pos >= 2 after magic)
+		local pos: usize = _skip_ws_comments(src, src_len, start)
+		if pos >= src_len then
+			return 0, 0
+		end
+		local c: u8 = _rd_u8(src, pos)
+		if not _is_digit(c) then
+			return 0, 0
+		end
+		local acc: u64 = 0
+		while pos < src_len and _is_digit(_rd_u8(src, pos)) do
+			local d: u64 = (_rd_u8(src, pos) - 0x30) as u64
+			acc = (acc * 10) + d
+			if acc > 0xFFFFFFFF then
+				return 0, 0
+			end
+			pos = pos + 1
+		end
+		return acc as u32, pos
+	end
+
+	function _parse_u32_tok_plain(src: *const u8, src_len: usize, start: usize): (u32, usize)
+		// ASCII raster tokens skip whitespace only; '#' is data, not a comment.
+		local pos: usize = _skip_ws(src, src_len, start)
+		if pos >= src_len then
+			return 0, 0
+		end
+		local c: u8 = _rd_u8(src, pos)
+		if not _is_digit(c) then
+			return 0, 0
+		end
+		local acc: u64 = 0
+		while pos < src_len and _is_digit(_rd_u8(src, pos)) do
+			local d: u64 = (_rd_u8(src, pos) - 0x30) as u64
+			acc = (acc * 10) + d
+			if acc > 0xFFFFFFFF then
+				return 0, 0
+			end
+			pos = pos + 1
+		end
+		return acc as u32, pos
+	end
+
+	function _consume_single_ws(src: *const u8, src_len: usize, start: usize): (usize, i32)
+		local pos: usize = start
+		if pos >= src_len then
+			return pos, it.ERR_EOF
+		end
+		local c: u8 = _rd_u8(src, pos)
+		if c == 0x23 then
+			// '#' comment terminated by '\n' (the '\n' is the single ws)
+			pos = pos + 1
+			while pos < src_len and _rd_u8(src, pos) ~= 0x0A do
+				pos = pos + 1
+			end
+			if pos >= src_len then
+				return pos, it.ERR_EOF
+			end
+			return pos + 1, it.OK
+		end
+		if not _is_ws(c) then
+			return pos, it.ERR_CORRUPT
+		end
+		return pos + 1, it.OK
+	end
+
+	function _parse_u32_slice(src: *const u8, start: usize, end_pos: usize): (u32, bool)
+		local pos: usize = start
+		while pos < end_pos and (_rd_u8(src, pos) == 0x20 or _rd_u8(src, pos) == 0x09) do
+			pos = pos + 1
+		end
+		if pos >= end_pos or (not _is_digit(_rd_u8(src, pos))) then
+			return 0, false
+		end
+		local acc: u64 = 0
+		while pos < end_pos and _is_digit(_rd_u8(src, pos)) do
+			acc = (acc * 10) + ((_rd_u8(src, pos) - 0x30) as u64)
+			if acc > 0xFFFFFFFF then
+				return 0, false
+			end
+			pos = pos + 1
+		end
+		if pos ~= end_pos then
+			return 0, false
+		end
+		return acc as u32, true
+	end
+
+	function _match_tupltype(src: *const u8, start: usize, end_pos: usize): u8
+		local pos: usize = start
+		while pos < end_pos and (_rd_u8(src, pos) == 0x20 or _rd_u8(src, pos) == 0x09) do
+			pos = pos + 1
+		end
+		local len: usize = end_pos - pos
+		if len == 13 then
+			// BLACKANDWHITE
+			if _rd_u8(src, pos + 0) == 0x42 and _rd_u8(src, pos + 1) == 0x4C and _rd_u8(src, pos + 2) == 0x41 and _rd_u8(src, pos + 3) == 0x43 and _rd_u8(src, pos + 4) == 0x4B and _rd_u8(src, pos + 5) == 0x41 and _rd_u8(src, pos + 6) == 0x4E and _rd_u8(src, pos + 7) == 0x44 and _rd_u8(src, pos + 8) == 0x57 and _rd_u8(src, pos + 9) == 0x48 and _rd_u8(src, pos + 10) == 0x49 and _rd_u8(src, pos + 11) == 0x54 and _rd_u8(src, pos + 12) == 0x45 then
+				return _TUPLE_BW
+			end
+		end
+		if len == 9 then
+			// GRAYSCALE / RGB_ALPHA
+			if _rd_u8(src, pos + 0) == 0x47 and _rd_u8(src, pos + 1) == 0x52 and _rd_u8(src, pos + 2) == 0x41 and _rd_u8(src, pos + 3) == 0x59 and _rd_u8(src, pos + 4) == 0x53 and _rd_u8(src, pos + 5) == 0x43 and _rd_u8(src, pos + 6) == 0x41 and _rd_u8(src, pos + 7) == 0x4C and _rd_u8(src, pos + 8) == 0x45 then
+				return _TUPLE_GRAY
+			end
+			if _rd_u8(src, pos + 0) == 0x52 and _rd_u8(src, pos + 1) == 0x47 and _rd_u8(src, pos + 2) == 0x42 and _rd_u8(src, pos + 3) == 0x5F and _rd_u8(src, pos + 4) == 0x41 and _rd_u8(src, pos + 5) == 0x4C and _rd_u8(src, pos + 6) == 0x50 and _rd_u8(src, pos + 7) == 0x48 and _rd_u8(src, pos + 8) == 0x41 then
+				return _TUPLE_RGBA
+			end
+		end
+		if len == 15 then
+			// GRAYSCALE_ALPHA
+			if _rd_u8(src, pos + 0) == 0x47 and _rd_u8(src, pos + 1) == 0x52 and _rd_u8(src, pos + 2) == 0x41 and _rd_u8(src, pos + 3) == 0x59 and _rd_u8(src, pos + 4) == 0x53 and _rd_u8(src, pos + 5) == 0x43 and _rd_u8(src, pos + 6) == 0x41 and _rd_u8(src, pos + 7) == 0x4C and _rd_u8(src, pos + 8) == 0x45 and _rd_u8(src, pos + 9) == 0x5F and _rd_u8(src, pos + 10) == 0x41 and _rd_u8(src, pos + 11) == 0x4C and _rd_u8(src, pos + 12) == 0x50 and _rd_u8(src, pos + 13) == 0x48 and _rd_u8(src, pos + 14) == 0x41 then
+				return _TUPLE_GRAYA
+			end
+		end
+		if len == 3 then
+			// RGB
+			if _rd_u8(src, pos + 0) == 0x52 and _rd_u8(src, pos + 1) == 0x47 and _rd_u8(src, pos + 2) == 0x42 then
+				return _TUPLE_RGB
+			end
+		end
+		return _TUPLE_NONE
+	end
+
+	function _parse_pam_header(src: *const u8, src_len: usize, hdr: *_PnmHeader): i32
+		// Skip rest of "P7" line
+		local pos: usize = 2
+		while pos < src_len and _rd_u8(src, pos) ~= 0x0A do
+			local c: u8 = _rd_u8(src, pos)
+			if c ~= 0x20 and c ~= 0x09 and c ~= 0x0D then
+				return it.ERR_CORRUPT
+			end
+			pos = pos + 1
+		end
+		if pos >= src_len then
+			return it.ERR_EOF
+		end
+		pos = pos + 1
+
+		local width: u32 = 0
+		local height: u32 = 0
+		local depth: u32 = 0
+		local maxval: u32 = 0
+		local tuple_type: u8 = _TUPLE_NONE
+		local seen_endhdr: bool = false
+
+		while pos < src_len do
+			local line_start: usize = pos
+			while pos < src_len and _rd_u8(src, pos) ~= 0x0A do
+				pos = pos + 1
+			end
+			if pos >= src_len then
+				return it.ERR_EOF
+			end
+			local line_end: usize = pos
+			pos = pos + 1
+
+			// Trim trailing CR/space/tab
+			while line_end > line_start do
+				local tc: u8 = _rd_u8(src, line_end - 1)
+				if tc == 0x0D or tc == 0x20 or tc == 0x09 then
+					line_end = line_end - 1
+				else
+					break
+				end
+			end
+			// Trim leading space/tab
+			while line_start < line_end do
+				local lc: u8 = _rd_u8(src, line_start)
+				if lc == 0x20 or lc == 0x09 then
+					line_start = line_start + 1
+				else
+					break
+				end
+			end
+
+			if line_start == line_end or _rd_u8(src, line_start) == 0x23 then
+				// empty or comment
+			else
+				// Find keyword end
+				local kw_end: usize = line_start
+				while kw_end < line_end and _rd_u8(src, kw_end) ~= 0x20 and _rd_u8(src, kw_end) ~= 0x09 do
+					kw_end = kw_end + 1
+				end
+				local kw_len: usize = kw_end - line_start
+				local matched: bool = false
+
+				if kw_len == 6 and _rd_u8(src, line_start + 0) == 0x45 and _rd_u8(src, line_start + 1) == 0x4E and _rd_u8(src, line_start + 2) == 0x44 and _rd_u8(src, line_start + 3) == 0x48 and _rd_u8(src, line_start + 4) == 0x44 and _rd_u8(src, line_start + 5) == 0x52 then
+					// ENDHDR
+					if kw_end ~= line_end then
+						return it.ERR_CORRUPT
+					end
+					seen_endhdr = true
+					break
+				end
+
+				if kw_len == 5 and _rd_u8(src, line_start + 0) == 0x57 and _rd_u8(src, line_start + 1) == 0x49 and _rd_u8(src, line_start + 2) == 0x44 and _rd_u8(src, line_start + 3) == 0x54 and _rd_u8(src, line_start + 4) == 0x48 then
+					// WIDTH
+					local v, ok = _parse_u32_slice(src, kw_end, line_end)
+					if not ok or v == 0 then return it.ERR_CORRUPT end
+					width = v
+					matched = true
+				end
+
+				if (not matched) and kw_len == 6 and _rd_u8(src, line_start + 0) == 0x48 and _rd_u8(src, line_start + 1) == 0x45 and _rd_u8(src, line_start + 2) == 0x49 and _rd_u8(src, line_start + 3) == 0x47 and _rd_u8(src, line_start + 4) == 0x48 and _rd_u8(src, line_start + 5) == 0x54 then
+					// HEIGHT
+					local v, ok = _parse_u32_slice(src, kw_end, line_end)
+					if not ok or v == 0 then return it.ERR_CORRUPT end
+					height = v
+					matched = true
+				end
+
+				if (not matched) and kw_len == 5 and _rd_u8(src, line_start + 0) == 0x44 and _rd_u8(src, line_start + 1) == 0x45 and _rd_u8(src, line_start + 2) == 0x50 and _rd_u8(src, line_start + 3) == 0x54 and _rd_u8(src, line_start + 4) == 0x48 then
+					// DEPTH
+					local v, ok = _parse_u32_slice(src, kw_end, line_end)
+					if not ok or v == 0 or v > 4 then return it.ERR_CORRUPT end
+					depth = v
+					matched = true
+				end
+
+				if (not matched) and kw_len == 6 and _rd_u8(src, line_start + 0) == 0x4D and _rd_u8(src, line_start + 1) == 0x41 and _rd_u8(src, line_start + 2) == 0x58 and _rd_u8(src, line_start + 3) == 0x56 and _rd_u8(src, line_start + 4) == 0x41 and _rd_u8(src, line_start + 5) == 0x4C then
+					// MAXVAL
+					local v, ok = _parse_u32_slice(src, kw_end, line_end)
+					if not ok or v == 0 or v > 65535 then return it.ERR_CORRUPT end
+					maxval = v
+					matched = true
+				end
+
+				if (not matched) and kw_len == 8 and _rd_u8(src, line_start + 0) == 0x54 and _rd_u8(src, line_start + 1) == 0x55 and _rd_u8(src, line_start + 2) == 0x50 and _rd_u8(src, line_start + 3) == 0x4C and _rd_u8(src, line_start + 4) == 0x54 and _rd_u8(src, line_start + 5) == 0x59 and _rd_u8(src, line_start + 6) == 0x50 and _rd_u8(src, line_start + 7) == 0x45 then
+					// TUPLTYPE
+					local tt: u8 = _match_tupltype(src, kw_end, line_end)
+					if tt == _TUPLE_NONE then
+						return it.ERR_UNSUPPORTED
+					end
+					tuple_type = tt
+					matched = true
+				end
+
+				if not matched then
+					return it.ERR_CORRUPT
+				end
+			end
+		end
+
+		if not seen_endhdr then
+			return it.ERR_EOF
+		end
+		if width == 0 or height == 0 or depth == 0 or maxval == 0 then
+			return it.ERR_CORRUPT
+		end
+		if tuple_type == _TUPLE_NONE then
+			if depth == 1 then
+				tuple_type = _TUPLE_GRAY
+			else
+				if depth == 2 then
+					tuple_type = _TUPLE_GRAYA
+				else
+					if depth == 3 then
+						tuple_type = _TUPLE_RGB
+					else
+						tuple_type = _TUPLE_RGBA
+					end
+				end
+			end
+		end
+
+		// Validate depth vs tuple_type
+		if (tuple_type == _TUPLE_BW or tuple_type == _TUPLE_GRAY) and depth ~= 1 then
+			return it.ERR_CORRUPT
+		end
+		if tuple_type == _TUPLE_GRAYA and depth ~= 2 then
+			return it.ERR_CORRUPT
+		end
+		if tuple_type == _TUPLE_RGB and depth ~= 3 then
+			return it.ERR_CORRUPT
+		end
+		if tuple_type == _TUPLE_RGBA and depth ~= 4 then
+			return it.ERR_CORRUPT
+		end
+		if tuple_type == _TUPLE_BW and maxval ~= 1 then
+			return it.ERR_CORRUPT
+		end
+
+		hdr.kind = _KIND_P7
+		hdr.channels = depth as u8
+		hdr.tuple_type = tuple_type
+		hdr.pfm_le = 0
+		hdr.width = width
+		hdr.height = height
+		hdr.maxval = maxval
+		hdr.data_offset = pos
+		return it.OK
+	end
+
+	function _parse_pfm_scale(src: *const u8, src_len: usize, start: usize, out_neg: *u8): (usize, i32)
+		local pos: usize = _skip_ws_comments(src, src_len, start)
+		if pos >= src_len then
+			return pos, it.ERR_EOF
+		end
+		local neg: u8 = 0
+		local c: u8 = _rd_u8(src, pos)
+		if c == 0x2D then
+			// '-'
+			neg = 1
+			pos = pos + 1
+		else
+			if c == 0x2B then
+				// '+'
+				pos = pos + 1
+			end
+		end
+		local any_digit: bool = false
+		local any_nonzero: bool = false
+		while pos < src_len and _is_digit(_rd_u8(src, pos)) do
+			any_digit = true
+			if _rd_u8(src, pos) ~= 0x30 then
+				any_nonzero = true
+			end
+			pos = pos + 1
+		end
+		if pos < src_len and _rd_u8(src, pos) == 0x2E then
+			// '.'
+			pos = pos + 1
+			while pos < src_len and _is_digit(_rd_u8(src, pos)) do
+				any_digit = true
+				if _rd_u8(src, pos) ~= 0x30 then
+					any_nonzero = true
+				end
+				pos = pos + 1
+			end
+		end
+		if not any_digit or (not any_nonzero) then
+			return pos, it.ERR_CORRUPT
+		end
+		if pos < src_len and (_rd_u8(src, pos) == 0x65 or _rd_u8(src, pos) == 0x45) then
+			// 'e' or 'E'
+			pos = pos + 1
+			if pos < src_len and (_rd_u8(src, pos) == 0x2D or _rd_u8(src, pos) == 0x2B) then
+				pos = pos + 1
+			end
+			local exp_digits: bool = false
+			while pos < src_len and _is_digit(_rd_u8(src, pos)) do
+				exp_digits = true
+				pos = pos + 1
+			end
+			if not exp_digits then
+				return pos, it.ERR_CORRUPT
+			end
+		end
+		out_neg.* = neg
+		return pos, it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: usize, hdr: *_PnmHeader): i32
+		if (src as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if src_len < 3 then
+			return it.ERR_EOF
+		end
+		if _rd_u8(src, 0) ~= 0x50 then
+			// 'P'
+			return it.ERR_CORRUPT
+		end
+		local m1: u8 = _rd_u8(src, 1)
+		local m2: u8 = _rd_u8(src, 2)
+		if not _is_ws(m2) then
+			return it.ERR_CORRUPT
+		end
+
+		local kind: u8 = 0
+		if m1 >= 0x31 and m1 <= 0x37 then
+			kind = m1 - 0x30
+		else
+			if m1 == 0x46 then
+				// 'F'
+				kind = _KIND_PF
+			else
+				if m1 == 0x66 then
+					// 'f'
+					kind = _KIND_PF_GRAY
+				else
+					return it.ERR_UNSUPPORTED
+				end
+			end
+		end
+
+		if kind == _KIND_P7 then
+			return _parse_pam_header(src, src_len, hdr)
+		end
+
+		local w, p1 = _parse_u32_tok(src, src_len, 2)
+		if p1 == 0 or w == 0 then
+			return it.ERR_CORRUPT
+		end
+		local h, p2 = _parse_u32_tok(src, src_len, p1)
+		if p2 == 0 or h == 0 then
+			return it.ERR_CORRUPT
+		end
+
+		if kind == _KIND_PF or kind == _KIND_PF_GRAY then
+			local neg: u8 = 0
+			local p3, sc_rc = _parse_pfm_scale(src, src_len, p2, &neg)
+			if sc_rc ~= it.OK then
+				return sc_rc
+			end
+			local p4, ws_rc = _consume_single_ws(src, src_len, p3)
+			if ws_rc ~= it.OK then
+				return ws_rc
+			end
+			hdr.kind = kind
+			if kind == _KIND_PF then
+				hdr.channels = 3
+				hdr.tuple_type = _TUPLE_RGB
+			else
+				hdr.channels = 1
+				hdr.tuple_type = _TUPLE_GRAY
+			end
+			hdr.pfm_le = neg
+			hdr.width = w
+			hdr.height = h
+			hdr.maxval = 0
+			hdr.data_offset = p4
+			return it.OK
+		end
+
+		local maxval: u32 = 1
+		local pos: usize = p2
+		if kind ~= _KIND_P1 and kind ~= _KIND_P4 then
+			local mv, p3 = _parse_u32_tok(src, src_len, p2)
+			if p3 == 0 or mv == 0 or mv > 65535 then
+				return it.ERR_CORRUPT
+			end
+			maxval = mv
+			pos = p3
+		end
+
+		local data_pos, ws_rc = _consume_single_ws(src, src_len, pos)
+		if ws_rc ~= it.OK then
+			return ws_rc
+		end
+
+		hdr.kind = kind
+		if kind == _KIND_P3 or kind == _KIND_P6 then
+			hdr.channels = 3
+			hdr.tuple_type = _TUPLE_RGB
+		else
+			hdr.channels = 1
+			if kind == _KIND_P1 or kind == _KIND_P4 then
+				hdr.tuple_type = _TUPLE_BW
+			else
+				hdr.tuple_type = _TUPLE_GRAY
+			end
+		end
+		hdr.pfm_le = 0
+		hdr.width = w
+		hdr.height = h
+		hdr.maxval = maxval
+		hdr.data_offset = data_pos
+		return it.OK
+	end
+
+	function _fill_image_info(hdr: *const _PnmHeader, info: *it.ImageInfo): i32
+		_zero_info(info)
+		local total_px, ok_px = _mul_checked(hdr.width as usize, hdr.height as usize)
+		if not ok_px then
+			return it.ERR_OVERFLOW
+		end
+		local req_bpp: usize = 4
+		if hdr.kind == _KIND_PF or hdr.kind == _KIND_PF_GRAY then
+			req_bpp = 16
+		elseif hdr.maxval > 255 then
+			if hdr.tuple_type == _TUPLE_RGBA then
+				req_bpp = 8
+			elseif hdr.tuple_type == _TUPLE_RGB then
+				req_bpp = 6
+			end
+		end
+		local dec_bytes, ok_db = _mul_checked(total_px, req_bpp)
+		if not ok_db then
+			return it.ERR_OVERFLOW
+		end
+
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.channels = hdr.channels
+		info.orientation = it.ORIENT_NORMAL
+		info.scratch_needed = 0
+		info.decoded_bytes = dec_bytes as u64
+
+		if hdr.kind == _KIND_PF or hdr.kind == _KIND_PF_GRAY then
+			info.codec = it.CODEC_PFM
+			info.bit_depth = 32
+			info.transfer = it.TRANSFER_LINEAR
+			info.flags = it.IMG_FLAG_HDR
+			if hdr.kind == _KIND_PF then
+				info.pixel_format = it.FMT_RGB32F
+				info.color_space = it.CS_LINEAR
+			else
+				info.pixel_format = it.FMT_GRAY32F
+				info.color_space = it.CS_GRAY
+			end
+			return it.OK
+		end
+
+		if hdr.kind == _KIND_P7 then
+			info.codec = it.CODEC_PAM
+		else
+			info.codec = it.CODEC_PNM
+		end
+		info.transfer = it.TRANSFER_SRGB
+
+		local is16: bool = hdr.maxval > 255
+		if hdr.tuple_type == _TUPLE_BW then
+			info.bit_depth = 1
+			info.pixel_format = it.FMT_GRAY8
+			info.color_space = it.CS_GRAY
+			info.flags = 0
+			return it.OK
+		end
+
+		if is16 then
+			info.bit_depth = 16
+		else
+			info.bit_depth = 8
+		end
+
+		if hdr.tuple_type == _TUPLE_GRAY then
+			info.color_space = it.CS_GRAY
+			if is16 then info.pixel_format = it.FMT_GRAY16 else info.pixel_format = it.FMT_GRAY8 end
+			info.flags = 0
+		else
+			if hdr.tuple_type == _TUPLE_GRAYA then
+				info.color_space = it.CS_GRAY
+				if is16 then info.pixel_format = it.FMT_GRAYA16 else info.pixel_format = it.FMT_GRAYA8 end
+				info.flags = it.IMG_FLAG_HAS_ALPHA
+			else
+				if hdr.tuple_type == _TUPLE_RGB then
+					info.color_space = it.CS_SRGB
+					if is16 then info.pixel_format = it.FMT_RGB16 else info.pixel_format = it.FMT_RGB8 end
+					info.flags = 0
+				else
+					info.color_space = it.CS_SRGB
+					if is16 then info.pixel_format = it.FMT_RGBA16 else info.pixel_format = it.FMT_RGBA8 end
+					info.flags = it.IMG_FLAG_HAS_ALPHA
+				end
+			end
+		end
+		return it.OK
+	end
+
+	function _scale_to_u8(val: u32, maxval: u32): u8
+		if maxval == 255 then
+			return val as u8
+		end
+		local num: u64 = ((val as u64) * 255) + ((maxval as u64) / 2)
+		return (num / (maxval as u64)) as u8
+	end
+
+	function _scale_to_u16(val: u32, maxval: u32): u16
+		if maxval == 65535 then
+			return val as u16
+		end
+		if maxval == 255 then
+			return (((val as u32) << 8) | (val as u32)) as u16
+		end
+		local num: u64 = ((val as u64) * 65535) + ((maxval as u64) / 2)
+		return (num / (maxval as u64)) as u16
+	end
+
+	function _f32_bits_to_u8(bits: u32): u8
+		local sign: u32 = bits >> 31
+		local exp: u32 = (bits >> 23) & 0xFF
+		local frac: u32 = bits & 0x7FFFFF
+		if exp == 0xFF then
+			// NaN -> 0, +Inf -> 255, -Inf -> 0
+			if frac ~= 0 or sign ~= 0 then
+				return 0
+			end
+			return 255
+		end
+		if sign ~= 0 or exp == 0 then
+			return 0
+		end
+		local e: i32 = (exp as i32) - 127
+		if e >= 0 then
+			return 255
+		end
+		if e < -9 then
+			return 0
+		end
+		local mant: u64 = ((1 as u64) << 23) | (frac as u64)
+		local shift: u64 = (23 - e) as u64
+		local half: u64 = (1 as u64) << (shift - 1)
+		local res: u64 = ((mant * 255) + half) >> shift
+		if res > 255 then
+			return 255
+		end
+		return res as u8
+	end
+
+	function _write_int_pixel(po: *const _PixOut, pix_idx: usize, px: *const _Pix4)
+		local dst: *u8 = po.dst
+		local maxval: u32 = po.maxval
+		local out_fmt: u32 = po.out_fmt
+		if out_fmt == it.FMT_RGBA16 then
+			local off: usize = pix_idx * 8
+			_wr_u16_le(dst, off + 0, _scale_to_u16(px.r, maxval))
+			_wr_u16_le(dst, off + 2, _scale_to_u16(px.g, maxval))
+			_wr_u16_le(dst, off + 4, _scale_to_u16(px.b, maxval))
+			_wr_u16_le(dst, off + 6, _scale_to_u16(px.a, maxval))
+			return
+		end
+		if out_fmt == it.FMT_RGB16 then
+			local off: usize = pix_idx * 6
+			_wr_u16_le(dst, off + 0, _scale_to_u16(px.r, maxval))
+			_wr_u16_le(dst, off + 2, _scale_to_u16(px.g, maxval))
+			_wr_u16_le(dst, off + 4, _scale_to_u16(px.b, maxval))
+			return
+		end
+		if out_fmt == it.FMT_GRAY16 or out_fmt == it.FMT_GRAYA16 then
+			local r16: u32 = _scale_to_u16(px.r, maxval) as u32
+			local g16: u32 = _scale_to_u16(px.g, maxval) as u32
+			local b16: u32 = _scale_to_u16(px.b, maxval) as u32
+			local luma16: u32 = ((77 * r16) + (150 * g16) + (29 * b16) + 128) >> 8
+			if out_fmt == it.FMT_GRAYA16 then
+				local off: usize = pix_idx * 4
+				_wr_u16_le(dst, off + 0, luma16 as u16)
+				_wr_u16_le(dst, off + 2, _scale_to_u16(px.a, maxval))
+			else
+				_wr_u16_le(dst, pix_idx * 2, luma16 as u16)
+			end
+			return
+		end
+		local r8: u8 = _scale_to_u8(px.r, maxval)
+		local g8: u8 = _scale_to_u8(px.g, maxval)
+		local b8: u8 = _scale_to_u8(px.b, maxval)
+		local a8: u8 = _scale_to_u8(px.a, maxval)
+		if out_fmt == it.FMT_RGBA8 then
+			local off: usize = pix_idx * 4
+			_wr_u8(dst, off + 0, r8)
+			_wr_u8(dst, off + 1, g8)
+			_wr_u8(dst, off + 2, b8)
+			_wr_u8(dst, off + 3, a8)
+			return
+		end
+		if out_fmt == it.FMT_RGB8 then
+			local off: usize = pix_idx * 3
+			_wr_u8(dst, off + 0, r8)
+			_wr_u8(dst, off + 1, g8)
+			_wr_u8(dst, off + 2, b8)
+			return
+		end
+		local luma: u32 = ((77 * (r8 as u32)) + (150 * (g8 as u32)) + (29 * (b8 as u32)) + 128) >> 8
+		if out_fmt == it.FMT_GRAYA8 then
+			local off: usize = pix_idx * 2
+			_wr_u8(dst, off + 0, luma as u8)
+			_wr_u8(dst, off + 1, a8)
+			return
+		end
+		// FMT_GRAY8
+		_wr_u8(dst, pix_idx, luma as u8)
+	end
+
+	function _decode_pfm(desc: *const it.DecodeDesc, hdr: *const _PnmHeader): i32
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == 0 then
+			out_fmt = it.FMT_RGBA32F
+		end
+		local out_bpp: usize = 0
+		if out_fmt == it.FMT_RGBA32F then
+			out_bpp = 16
+		else
+			if out_fmt == it.FMT_RGB32F then
+				out_bpp = 12
+			else
+				if out_fmt == it.FMT_GRAY32F then
+					out_bpp = 4
+				else
+					if out_fmt == it.FMT_RGBA8 then
+						out_bpp = 4
+					else
+						if out_fmt == it.FMT_RGB8 then
+							out_bpp = 3
+						else
+							return it.ERR_UNSUPPORTED
+						end
+					end
+				end
+			end
+		end
+
+		local w: usize = hdr.width as usize
+		local h: usize = hdr.height as usize
+		local total_px, ok1 = _mul_checked(w, h)
+		if not ok1 then return it.ERR_OVERFLOW end
+		local out_bytes, ok2 = _mul_checked(total_px, out_bpp)
+		if not ok2 then return it.ERR_OVERFLOW end
+		if desc.dst_capacity < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local ch_count: usize = hdr.channels as usize
+		local src_pix_bytes: usize = ch_count * 4
+		local need_src, ok3 = _mul_checked(total_px, src_pix_bytes)
+		if not ok3 then return it.ERR_OVERFLOW end
+		if need_src > (desc.src_len - hdr.data_offset) then
+			return it.ERR_EOF
+		end
+
+		local is_le: bool = hdr.pfm_le ~= 0
+		local pos: usize = hdr.data_offset
+		local sy: usize = 0
+		while sy < h do
+			// PFM rows are bottom-up -> flip to top-down
+			local dst_y: usize = (h - 1) - sy
+			local x: usize = 0
+			while x < w do
+				local r_bits: u32 = 0
+				local g_bits: u32 = 0
+				local b_bits: u32 = 0
+				if ch_count == 3 then
+					if is_le then
+						r_bits = _rd_u32_le(desc.src, pos + 0)
+						g_bits = _rd_u32_le(desc.src, pos + 4)
+						b_bits = _rd_u32_le(desc.src, pos + 8)
+					else
+						r_bits = _rd_u32_be(desc.src, pos + 0)
+						g_bits = _rd_u32_be(desc.src, pos + 4)
+						b_bits = _rd_u32_be(desc.src, pos + 8)
+					end
+					pos = pos + 12
+				else
+					if is_le then
+						r_bits = _rd_u32_le(desc.src, pos)
+					else
+						r_bits = _rd_u32_be(desc.src, pos)
+					end
+					g_bits = r_bits
+					b_bits = r_bits
+					pos = pos + 4
+				end
+
+				local pix_idx: usize = (dst_y * w) + x
+				if out_fmt == it.FMT_RGBA32F then
+					local off: usize = pix_idx * 16
+					_wr_u32_le(desc.dst, off + 0, r_bits)
+					_wr_u32_le(desc.dst, off + 4, g_bits)
+					_wr_u32_le(desc.dst, off + 8, b_bits)
+					_wr_u32_le(desc.dst, off + 12, _F32_ONE_BITS)
+				else
+					if out_fmt == it.FMT_RGB32F then
+						local off: usize = pix_idx * 12
+						_wr_u32_le(desc.dst, off + 0, r_bits)
+						_wr_u32_le(desc.dst, off + 4, g_bits)
+						_wr_u32_le(desc.dst, off + 8, b_bits)
+					else
+						if out_fmt == it.FMT_GRAY32F then
+							_wr_u32_le(desc.dst, pix_idx * 4, r_bits)
+						else
+							if out_fmt == it.FMT_RGBA8 then
+								local off: usize = pix_idx * 4
+								_wr_u8(desc.dst, off + 0, _f32_bits_to_u8(r_bits))
+								_wr_u8(desc.dst, off + 1, _f32_bits_to_u8(g_bits))
+								_wr_u8(desc.dst, off + 2, _f32_bits_to_u8(b_bits))
+								_wr_u8(desc.dst, off + 3, 255)
+							else
+								// FMT_RGB8
+								local off: usize = pix_idx * 3
+								_wr_u8(desc.dst, off + 0, _f32_bits_to_u8(r_bits))
+								_wr_u8(desc.dst, off + 1, _f32_bits_to_u8(g_bits))
+								_wr_u8(desc.dst, off + 2, _f32_bits_to_u8(b_bits))
+							end
+						end
+					end
+				end
+				x = x + 1
+			end
+			sy = sy + 1
+		end
+
+		if (desc.info_out as usize) ~= 0 then
+			local irc: i32 = _fill_image_info(hdr, desc.info_out)
+			if irc ~= it.OK then return irc end
+			desc.info_out.pixel_format = out_fmt
+			desc.info_out.decoded_bytes = out_bytes as u64
+		end
+		return it.OK
+	end
+
+	function _w_put(wr: *_PnmWriter, val: u8)
+		if not wr.ok then
+			return
+		end
+		if wr.pos >= wr.cap then
+			wr.ok = false
+			return
+		end
+		_wr_u8(wr.dst, wr.pos, val)
+		wr.pos = wr.pos + 1
+	end
+
+	function _w_u32_dec(wr: *_PnmWriter, val: u32)
+		if not wr.ok then
+			return
+		end
+		local tmp: [12]u8
+		local n: usize = 0
+		local v: u32 = val
+		if v == 0 then
+			tmp[0] = 0x30
+			n = 1
+		else
+			while v > 0 do
+				tmp[n] = ((v % 10) + 0x30) as u8
+				v = v / 10
+				n = n + 1
+			end
+		end
+		while n > 0 do
+			n = n - 1
+			_w_put(wr, tmp[n])
+		end
+	end
+
+	function _emit_pam_header(wr: *_PnmWriter, desc: *const it.EncodeDesc, depth: u32, maxval: u32)
+		// "P7\nWIDTH <w>\nHEIGHT <h>\nDEPTH <d>\nMAXVAL <m>\nTUPLTYPE <tt>\nENDHDR\n"
+		_w_put(wr, 0x50)
+		_w_put(wr, 0x37)
+		_w_put(wr, 0x0A)
+		// "WIDTH "
+		_w_put(wr, 0x57)
+		_w_put(wr, 0x49)
+		_w_put(wr, 0x44)
+		_w_put(wr, 0x54)
+		_w_put(wr, 0x48)
+		_w_put(wr, 0x20)
+		_w_u32_dec(wr, desc.width)
+		_w_put(wr, 0x0A)
+		// "HEIGHT "
+		_w_put(wr, 0x48)
+		_w_put(wr, 0x45)
+		_w_put(wr, 0x49)
+		_w_put(wr, 0x47)
+		_w_put(wr, 0x48)
+		_w_put(wr, 0x54)
+		_w_put(wr, 0x20)
+		_w_u32_dec(wr, desc.height)
+		_w_put(wr, 0x0A)
+		// "DEPTH "
+		_w_put(wr, 0x44)
+		_w_put(wr, 0x45)
+		_w_put(wr, 0x50)
+		_w_put(wr, 0x54)
+		_w_put(wr, 0x48)
+		_w_put(wr, 0x20)
+		_w_u32_dec(wr, depth)
+		_w_put(wr, 0x0A)
+		// "MAXVAL "
+		_w_put(wr, 0x4D)
+		_w_put(wr, 0x41)
+		_w_put(wr, 0x58)
+		_w_put(wr, 0x56)
+		_w_put(wr, 0x41)
+		_w_put(wr, 0x4C)
+		_w_put(wr, 0x20)
+		_w_u32_dec(wr, maxval)
+		_w_put(wr, 0x0A)
+		// "TUPLTYPE "
+		_w_put(wr, 0x54)
+		_w_put(wr, 0x55)
+		_w_put(wr, 0x50)
+		_w_put(wr, 0x4C)
+		_w_put(wr, 0x54)
+		_w_put(wr, 0x59)
+		_w_put(wr, 0x50)
+		_w_put(wr, 0x45)
+		_w_put(wr, 0x20)
+		if depth == 4 then
+			// "RGB_ALPHA\n"
+			_w_put(wr, 0x52)
+			_w_put(wr, 0x47)
+			_w_put(wr, 0x42)
+			_w_put(wr, 0x5F)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x4C)
+			_w_put(wr, 0x50)
+			_w_put(wr, 0x48)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x0A)
+		else
+			// "GRAYSCALE_ALPHA\n"
+			_w_put(wr, 0x47)
+			_w_put(wr, 0x52)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x59)
+			_w_put(wr, 0x53)
+			_w_put(wr, 0x43)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x4C)
+			_w_put(wr, 0x45)
+			_w_put(wr, 0x5F)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x4C)
+			_w_put(wr, 0x50)
+			_w_put(wr, 0x48)
+			_w_put(wr, 0x41)
+			_w_put(wr, 0x0A)
+		end
+		// "ENDHDR\n"
+		_w_put(wr, 0x45)
+		_w_put(wr, 0x4E)
+		_w_put(wr, 0x44)
+		_w_put(wr, 0x48)
+		_w_put(wr, 0x44)
+		_w_put(wr, 0x52)
+		_w_put(wr, 0x0A)
+	end
+
+	function _emit_simple_header(wr: *_PnmWriter, magic2: u8, desc: *const it.EncodeDesc, is_pfm: bool)
+		_w_put(wr, 0x50)
+		_w_put(wr, magic2)
+		_w_put(wr, 0x0A)
+		_w_u32_dec(wr, desc.width)
+		_w_put(wr, 0x20)
+		_w_u32_dec(wr, desc.height)
+		_w_put(wr, 0x0A)
+		if is_pfm then
+			// "-1.0\n"
+			_w_put(wr, 0x2D)
+			_w_put(wr, 0x31)
+			_w_put(wr, 0x2E)
+			_w_put(wr, 0x30)
+			_w_put(wr, 0x0A)
+		else
+			// "255\n"
+			_w_put(wr, 0x32)
+			_w_put(wr, 0x35)
+			_w_put(wr, 0x35)
+			_w_put(wr, 0x0A)
+		end
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if (src as usize) == 0 or src_len < 3 then
+			return false
+		end
+		if _rd_u8(src, 0) ~= 0x50 then
+			return false
+		end
+		local m1: u8 = _rd_u8(src, 1)
+		local valid_m1: bool = (m1 >= 0x31 and m1 <= 0x37) or m1 == 0x46 or m1 == 0x66
+		if not valid_m1 then
+			return false
+		end
+		return _is_ws(_rd_u8(src, 2))
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if (out_info as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		local hdr: _PnmHeader
+		local rc: i32 = _parse_header(src, src_len, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		return _fill_image_info(&hdr, out_info)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if (desc as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if (desc.src as usize) == 0 or (desc.dst as usize) == 0 then
+			return it.ERR_INVALID
+		end
+
+		local hdr: _PnmHeader
+		local rc: i32 = _parse_header(desc.src, desc.src_len, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		if hdr.kind == _KIND_PF or hdr.kind == _KIND_PF_GRAY then
+			return _decode_pfm(desc, &hdr)
+		end
+
+		local out_fmt: u32 = desc.desired_format
+		if out_fmt == 0 then
+			out_fmt = it.FMT_RGBA8
+		end
+		local out_bpp: usize = 0
+		if out_fmt == it.FMT_RGBA8 then
+			out_bpp = 4
+		else
+			if out_fmt == it.FMT_RGB8 then
+				out_bpp = 3
+			else
+				if out_fmt == it.FMT_GRAY8 then
+					out_bpp = 1
+				else
+					if out_fmt == it.FMT_GRAYA8 then
+						out_bpp = 2
+					else
+						if out_fmt == it.FMT_RGBA16 then
+							out_bpp = 8
+						else
+							if out_fmt == it.FMT_RGB16 then
+								out_bpp = 6
+							else
+								if out_fmt == it.FMT_GRAY16 then
+									out_bpp = 2
+								else
+									if out_fmt == it.FMT_GRAYA16 then
+										out_bpp = 4
+									else
+										return it.ERR_UNSUPPORTED
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local w: usize = hdr.width as usize
+		local h: usize = hdr.height as usize
+		local total_px, ok1 = _mul_checked(w, h)
+		if not ok1 then return it.ERR_OVERFLOW end
+		local out_bytes, ok2 = _mul_checked(total_px, out_bpp)
+		if not ok2 then return it.ERR_OVERFLOW end
+		if desc.dst_capacity < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local pos: usize = hdr.data_offset
+		local maxval: u32 = hdr.maxval
+		local po: _PixOut
+		po.dst = desc.dst
+		po.maxval = maxval
+		po.out_fmt = out_fmt
+		local px: _Pix4
+
+		if hdr.kind == _KIND_P1 then
+			// ASCII PBM: 0=white, 1=black (digits may be adjacent without whitespace)
+			po.maxval = 1
+			local i: usize = 0
+			while i < total_px do
+				pos = _skip_ws(desc.src, desc.src_len, pos)
+				if pos >= desc.src_len then
+					return it.ERR_EOF
+				end
+				local c: u8 = _rd_u8(desc.src, pos)
+				pos = pos + 1
+				local v: u32 = 0
+				if c == 0x30 then
+					v = 1
+				else
+					if c == 0x31 then
+						v = 0
+					else
+						return it.ERR_CORRUPT
+					end
+				end
+				px.r = v
+				px.g = v
+				px.b = v
+				px.a = 1
+				_write_int_pixel(&po, i, &px)
+				i = i + 1
+			end
+		else
+			if hdr.kind == _KIND_P4 then
+				// Raw 1-bit packed PBM: MSB-first per row, padded to byte boundary; 1=black, 0=white
+				po.maxval = 1
+				local row_bytes: usize = (w + 7) / 8
+				local need_src, ok_rb = _mul_checked(row_bytes, h)
+				if not ok_rb then return it.ERR_OVERFLOW end
+				if need_src > (desc.src_len - pos) then
+					return it.ERR_EOF
+				end
+				local y: usize = 0
+				while y < h do
+					local row_off: usize = pos + (y * row_bytes)
+					local x: usize = 0
+					while x < w do
+						local byte_val: u8 = _rd_u8(desc.src, row_off + (x >> 3))
+						local shift: u8 = (7 - (x & 7)) as u8
+						local bit: u32 = ((byte_val >> shift) & 1) as u32
+						local v: u32 = 1 - bit
+						px.r = v
+						px.g = v
+						px.b = v
+						px.a = 1
+						_write_int_pixel(&po, (y * w) + x, &px)
+						x = x + 1
+					end
+					y = y + 1
+				end
+			else
+				if hdr.kind == _KIND_P2 or hdr.kind == _KIND_P3 then
+					// ASCII PGM / PPM
+					local i: usize = 0
+					while i < total_px do
+						if hdr.kind == _KIND_P2 then
+							local gv, np = _parse_u32_tok_plain(desc.src, desc.src_len, pos)
+							if np == 0 then return it.ERR_EOF end
+							if gv > maxval then return it.ERR_CORRUPT end
+							pos = np
+							px.r = gv
+							px.g = gv
+							px.b = gv
+							px.a = maxval
+							_write_int_pixel(&po, i, &px)
+						else
+							local rv, np1 = _parse_u32_tok_plain(desc.src, desc.src_len, pos)
+							if np1 == 0 then return it.ERR_EOF end
+							local gv, np2 = _parse_u32_tok_plain(desc.src, desc.src_len, np1)
+							if np2 == 0 then return it.ERR_EOF end
+							local bv, np3 = _parse_u32_tok_plain(desc.src, desc.src_len, np2)
+							if np3 == 0 then return it.ERR_EOF end
+							if rv > maxval or gv > maxval or bv > maxval then
+								return it.ERR_CORRUPT
+							end
+							pos = np3
+							px.r = rv
+							px.g = gv
+							px.b = bv
+							px.a = maxval
+							_write_int_pixel(&po, i, &px)
+						end
+						i = i + 1
+					end
+				else
+					// Raw P5, P6, P7
+					local sample_bytes: usize = 1
+					if maxval > 255 then
+						sample_bytes = 2
+					end
+					local ch_count: usize = hdr.channels as usize
+					local pix_bytes: usize = ch_count * sample_bytes
+					local need_src, ok_ns = _mul_checked(total_px, pix_bytes)
+					if not ok_ns then return it.ERR_OVERFLOW end
+					if need_src > (desc.src_len - pos) then
+						return it.ERR_EOF
+					end
+					local i: usize = 0
+					while i < total_px do
+						local s0: u32 = 0
+						local s1: u32 = 0
+						local s2: u32 = 0
+						local s3: u32 = 0
+						if sample_bytes == 1 then
+							s0 = _rd_u8(desc.src, pos) as u32
+							if ch_count >= 2 then s1 = _rd_u8(desc.src, pos + 1) as u32 end
+							if ch_count >= 3 then s2 = _rd_u8(desc.src, pos + 2) as u32 end
+							if ch_count >= 4 then s3 = _rd_u8(desc.src, pos + 3) as u32 end
+						else
+							s0 = _rd_u16_be(desc.src, pos) as u32
+							if ch_count >= 2 then s1 = _rd_u16_be(desc.src, pos + 2) as u32 end
+							if ch_count >= 3 then s2 = _rd_u16_be(desc.src, pos + 4) as u32 end
+							if ch_count >= 4 then s3 = _rd_u16_be(desc.src, pos + 6) as u32 end
+						end
+						pos = pos + pix_bytes
+
+						if s0 > maxval or s1 > maxval or s2 > maxval or s3 > maxval then
+							return it.ERR_CORRUPT
+						end
+
+						if ch_count == 1 then
+							px.r = s0
+							px.g = s0
+							px.b = s0
+							px.a = maxval
+						else
+							if ch_count == 2 then
+								px.r = s0
+								px.g = s0
+								px.b = s0
+								px.a = s1
+							else
+								if ch_count == 3 then
+									px.r = s0
+									px.g = s1
+									px.b = s2
+									px.a = maxval
+								else
+									px.r = s0
+									px.g = s1
+									px.b = s2
+									px.a = s3
+								end
+							end
+						end
+						_write_int_pixel(&po, i, &px)
+						i = i + 1
+					end
+				end
+			end
+		end
+
+		if (desc.info_out as usize) ~= 0 then
+			local irc: i32 = _fill_image_info(&hdr, desc.info_out)
+			if irc ~= it.OK then return irc end
+			desc.info_out.pixel_format = out_fmt
+			desc.info_out.decoded_bytes = out_bytes as u64
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _unused_flags: u32 = flags
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local px, ok1 = _mul_checked(width as usize, height as usize)
+		if not ok1 then return 0 end
+		local payload, ok2 = _mul_checked(px, 12)
+		if not ok2 then return 0 end
+		local max_u: usize = ~(0 as usize)
+		if payload > (max_u - _MAX_HEADER_BOUND) then
+			return 0
+		end
+		return _MAX_HEADER_BOUND + payload
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if (desc as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if (desc.src as usize) == 0 or (desc.dst as usize) == 0 or (desc.out_bytes as usize) == 0 then
+			return it.ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return it.ERR_INVALID
+		end
+
+		local w: usize = desc.width as usize
+		local h: usize = desc.height as usize
+		local fmt: u32 = desc.src_format
+
+		local src_bpp: usize = 0
+		local dst_bpp: usize = 0
+		local is_pfm: bool = false
+		local is_be16: bool = false
+		local wr: _PnmWriter
+		wr.dst = desc.dst
+		wr.cap = desc.dst_capacity
+		wr.pos = 0
+		wr.ok = true
+
+		if fmt == it.FMT_RGBA8 then
+			src_bpp = 4
+			dst_bpp = 4
+			_emit_pam_header(&wr, desc, 4, 255)
+		else
+			if fmt == it.FMT_RGB8 then
+				src_bpp = 3
+				dst_bpp = 3
+				_emit_simple_header(&wr, 0x36, desc, false)
+			else
+				if fmt == it.FMT_GRAY8 then
+					src_bpp = 1
+					dst_bpp = 1
+					_emit_simple_header(&wr, 0x35, desc, false)
+				else
+					if fmt == it.FMT_GRAYA8 then
+						src_bpp = 2
+						dst_bpp = 2
+						_emit_pam_header(&wr, desc, 2, 255)
+					else
+						if fmt == it.FMT_RGBA16 then
+							src_bpp = 8
+							dst_bpp = 8
+							is_be16 = true
+							_emit_pam_header(&wr, desc, 4, 65535)
+						else
+							if fmt == it.FMT_RGB32F then
+								src_bpp = 12
+								dst_bpp = 12
+								is_pfm = true
+								_emit_simple_header(&wr, 0x46, desc, true)
+							else
+								if fmt == it.FMT_RGBA32F then
+									src_bpp = 16
+									dst_bpp = 12
+									is_pfm = true
+									_emit_simple_header(&wr, 0x46, desc, true)
+								else
+									if fmt == it.FMT_GRAY32F then
+										src_bpp = 4
+										dst_bpp = 4
+										is_pfm = true
+										_emit_simple_header(&wr, 0x66, desc, true)
+									else
+										return it.ERR_UNSUPPORTED
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		if not wr.ok then
+			return it.ERR_BUFFER
+		end
+		local pos: usize = wr.pos
+
+		local src_row_bytes, ok_sr = _mul_checked(w, src_bpp)
+		if not ok_sr then return it.ERR_OVERFLOW end
+		local stride: usize = desc.stride_bytes as usize
+		if stride == 0 then
+			stride = src_row_bytes
+		else
+			if stride < src_row_bytes then
+				return it.ERR_INVALID
+			end
+		end
+
+		local dst_row_bytes, ok_dr = _mul_checked(w, dst_bpp)
+		if not ok_dr then return it.ERR_OVERFLOW end
+		local payload_bytes, ok_pl = _mul_checked(dst_row_bytes, h)
+		if not ok_pl then return it.ERR_OVERFLOW end
+		if payload_bytes > (desc.dst_capacity - pos) then
+			return it.ERR_BUFFER
+		end
+
+		local y: usize = 0
+		while y < h do
+			local src_y: usize = y
+			if is_pfm then
+				// PFM stores bottom-up rows
+				src_y = (h - 1) - y
+			end
+			local src_row: *const u8 = _ptr_const_add(desc.src, src_y * stride)
+			if is_be16 then
+				// Native LE u16 -> Big-Endian u16 per channel (4 channels = 8 bytes/px)
+				local x: usize = 0
+				while x < w do
+					local so: usize = x * 8
+					_wr_u8(desc.dst, pos + 0, _rd_u8(src_row, so + 1))
+					_wr_u8(desc.dst, pos + 1, _rd_u8(src_row, so + 0))
+					_wr_u8(desc.dst, pos + 2, _rd_u8(src_row, so + 3))
+					_wr_u8(desc.dst, pos + 3, _rd_u8(src_row, so + 2))
+					_wr_u8(desc.dst, pos + 4, _rd_u8(src_row, so + 5))
+					_wr_u8(desc.dst, pos + 5, _rd_u8(src_row, so + 4))
+					_wr_u8(desc.dst, pos + 6, _rd_u8(src_row, so + 7))
+					_wr_u8(desc.dst, pos + 7, _rd_u8(src_row, so + 6))
+					pos = pos + 8
+					x = x + 1
+				end
+			else
+				if fmt == it.FMT_RGBA32F then
+					// Copy 12 bytes (R, G, B f32 LE) per 16-byte RGBA32F pixel
+					local x: usize = 0
+					while x < w do
+						local so: usize = x * 16
+						local k: usize = 0
+						while k < 12 do
+							_wr_u8(desc.dst, pos + k, _rd_u8(src_row, so + k))
+							k = k + 1
+						end
+						pos = pos + 12
+						x = x + 1
+					end
+				else
+					// Direct row copy (RGBA8, RGB8, GRAY8, GRAYA8, RGB32F, GRAY32F)
+					local k: usize = 0
+					while k < dst_row_bytes do
+						_wr_u8(desc.dst, pos + k, _rd_u8(src_row, k))
+						k = k + 1
+					end
+					pos = pos + dst_row_bytes
+				end
+			end
+			y = y + 1
+		end
+
+		desc.out_bytes.* = pos
+		return it.OK
+	end
+
+end

@@ -13,10 +13,11 @@ if_abi darwin
 	import "../gpu/apple/msl.asm" as msl
 	import "../gpu/apple/metal_rt.asm" as mtl
 	import "../gpu/apple/metal_gfx.asm" as mgfx
+	import "../os/vm.asm" as vm
 end
 
-MTL_MAX_SLABS     = 32
-MTL_MAX_PIPES     = 64
+MTL_INITIAL_SLABS = 32
+MTL_INITIAL_PIPES = 64
 MTL_CONST_BYTES   = 4096
 MTL_SCRATCH_BYTES = 16384
 MTL_GFX_TAG       = 0x4d544c47
@@ -77,13 +78,21 @@ if_abi darwin
 	end
 	assert MetalPipe.SIZE == 128
 
-	// Caller-owned Metal Bifrost device state carved from DeviceDesc.mem (1024 bytes)
+	// Growable Metal slab record (24 bytes)
+	struct MetalSlabRec, layout=c
+		va:  u64
+		sz:  u64
+		mtl: u64
+	end
+	assert MetalSlabRec.SIZE == 24
+
+	// Caller-owned Metal Bifrost device state carved from DeviceDesc.mem (272 bytes)
 	struct MetalDev, layout=c
-		res_tbl:       bt.ResTable // +0..31   (32B)
+		res_tbl:       bt.ResTable // +0..31   (32B; slots pointer is vm.alloc_rw-backed)
 		mctx:          mtl.MetalCtx // +32..63  (32B)
 		const_buf:     mtl.MetalBuf // +64..87  (24B)
 		fence_val:     u64 // +88..95
-		pipes_ptr:     u64 // +96..103
+		pipes_ptr:     u64 // +96..103 (vm.alloc_rw-backed MetalPipe[pipe_cap])
 		scratch_ptr:   u64 // +104..111
 		scratch_cap:   u64 // +112..119
 		pipe_cap:      u32 // +120..123
@@ -101,16 +110,18 @@ if_abi darwin
 		consts_stages: u32 // +196..199
 		vp:            bt.Viewport // +200..215 (16B)
 		sc:            bt.Rect // +216..231 (16B)
-		_pad0:         u64[3] // +232..255 (24B)
-		slab_va:       u64[MTL_MAX_SLABS] // +256..511 (256B)
-		slab_sz:       u64[MTL_MAX_SLABS] // +512..767 (256B)
-		slab_mtl:      u64[MTL_MAX_SLABS] // +768..1023 (256B)
+		cached_samp:   u64 // +232..239 (id<MTLSamplerState>)
+		cached_skey:   u32 // +240..243 ((wrap<<16)|filter)
+		cached_svalid: u32 // +244..247 (1 if cached_samp valid)
+		_pad0:         u64 // +248..255 (8B)
+		slab_ptr:      u64 // +256..263 (vm.alloc_rw-backed MetalSlabRec[slab_cap])
+		slab_cap:      u32 // +264..267
+		_pad1:         u32 // +268..271
 	end
-	assert MetalDev.SIZE == 1024
+	assert MetalDev.SIZE == 272
 	assert MetalDev.mctx == 32
 	assert MetalDev.const_buf == 64
-	assert MetalDev.slab_va == 256
-	assert MetalDev.slab_mtl == 768
+	assert MetalDev.slab_ptr == 256
 
 end
 
@@ -175,19 +186,51 @@ if_abi darwin
 		stack_net 0
 	end
 
-	contract open
-		inputs    abi.arg0, abi.arg1
+	contract _metal_grow_pipes
+		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 256
 		stack_net 0
 	end
 
+	contract _metal_grow_slabs
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _metal_grow_res_tbl
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _metal_table_alloc
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract open
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
 	contract close
 		inputs    abi.arg0
 		outputs   abi.ret0
-		clobbers  abi.t0, flags
-		stack_max 0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
 		stack_net 0
 	end
 
@@ -203,15 +246,15 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 256
+		stack_max 384
 		stack_net 0
 	end
 
 	contract free_slab
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.t0, abi.t1, flags
-		stack_max 0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
 		stack_net 0
 	end
 
@@ -227,7 +270,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 640
 		stack_net 0
 	end
 
@@ -243,7 +286,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 704
 		stack_net 0
 	end
 
@@ -387,7 +430,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 640
 		stack_net 0
 	end
 
@@ -403,7 +446,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 896
+		stack_max 1024
 		stack_net 0
 	end
 
@@ -530,40 +573,47 @@ if_abi darwin
 	// _find_slab_buf(st: arg0, va: arg1, out_mbuf: arg2) -> 1 if found, 0 if not
 	_find_slab_buf:
 		do
-			let st @ abi.arg0, va @ abi.arg1, out @ abi.arg2, idx @ abi.arg3, off @ abi.arg4
+			let st @ abi.arg0, va @ abi.arg1, out @ abi.arg2, idx @ abi.arg3, rec @ abi.arg4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			if va == 0 then
 				r0 = 0
 				ret
 			end
 			idx = 0
-			while idx <u MTL_MAX_SLABS do
-				t0 = st
-				t0 += MetalDev.slab_mtl
-				t0 = mem64[t0 + idx * 8]
-				if t0 ~= 0 then
-					t1 = st
-					t1 += MetalDev.slab_va
-					t1 = mem64[t1 + idx * 8]
-					if va >=u t1 then
-						off = va
-						off -= t1
-						t1 = st
-						t1 += MetalDev.slab_sz
-						t1 = mem64[t1 + idx * 8]
-						if off <u t1 then
-							mem64[out + mtl.MetalBuf.mtl_buf] = t0
-							mem64[out + mtl.MetalBuf.cpu_ptr] = va
-							mem64[out + mtl.MetalBuf.size] = t1
-							r0 = 1
-							ret
-						end
+			.lp:
+			t1:32 = mem32[st + MetalDev.slab_cap]
+			if idx:32 >=u t1:32 then
+				r0 = 0
+				ret
+			end
+			rec = mem64[st + MetalDev.slab_ptr]
+			t0 = idx
+			movi @t1, MetalSlabRec.SIZE
+			t0 *= t1
+			rec += t0
+			t0 = mem64[rec + MetalSlabRec.mtl]
+			if t0 ~= 0 then
+				mem64[out + mtl.MetalBuf.mtl_buf] = t0
+				t1 = mem64[rec + MetalSlabRec.va]
+				if va >=u t1 then
+					rec = va
+					rec -= t1
+					t1 = idx
+					movi @t0, MetalSlabRec.SIZE
+					t1 *= t0
+					t0 = mem64[st + MetalDev.slab_ptr]
+					t1 += t0
+					t1 = mem64[t1 + MetalSlabRec.sz]
+					if rec <u t1 then
+						mem64[out + mtl.MetalBuf.cpu_ptr] = va
+						mem64[out + mtl.MetalBuf.size] = t1
+						r0 = 1
+						ret
 					end
 				end
-				idx += 1
 			end
-			r0 = 0
-			ret
+			idx += 1
+			goto .lp
 		end
 
 	// _cmd_alloc(cmd: arg0, op: arg1, total_bytes: arg2) -> payload_ptr or 0 on overflow
@@ -611,9 +661,206 @@ if_abi darwin
 			t0 = mem64[sl + bt.ResSlot.aux1]
 			t0:32 &= 0xffff
 			mem32[out + mgfx.MetalTex.fmt] = t0:32
-			t0 = 0
-			mem32[out + mgfx.MetalTex._pad] = t0:32
+			t0:32 = mem32[sl + bt.ResSlot.flags]
+			t0:32 >>= 8
+			t0:32 &= 0xff
+			if t0:32 == 0 then
+				t0:32 = 1
+			end
+			mem32[out + mgfx.MetalTex.mip_levels] = t0:32
 			r0 = 1
+			ret
+		end
+
+	// _metal_grow_pipes(st: arg0) -> 0 ok / -1 OOM — doubles dynamic MetalPipe table
+	align 4
+	_metal_grow_pipes:
+		do
+			let st @ abi.s0, oldptr @ abi.s1, old_cap @ abi.s2, new_cap @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(new_ptr: u64, old_bytes: u64), align 16
+				st := a0
+				oldptr = mem64[st + MetalDev.pipes_ptr]
+				old_cap:32 = mem32[st + MetalDev.pipe_cap]
+				new_cap:32 = old_cap:32
+				if new_cap:32 == 0 then
+					new_cap:32 = MTL_INITIAL_PIPES
+				else
+					movi @t0:32, 0x80000000
+					if new_cap:32 >=u t0:32 then
+						r0 = -1
+						goto .done
+					end
+					new_cap:32 <<= 1
+				end
+				t0:32 = new_cap:32
+				t0 <<= 7 // * MetalPipe.SIZE (128)
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = -1
+					goto .done
+				end
+				mem64[stack + frame.new_ptr] = r0
+				if oldptr ~= 0 then
+					t0:32 = old_cap:32
+					t0 <<= 7
+					mem64[stack + frame.old_bytes] = t0
+					a0 = mem64[stack + frame.new_ptr]
+					a1 := oldptr
+					a2 = mem64[stack + frame.old_bytes]
+					invoke core._copy
+					a0 := oldptr
+					a1 = mem64[stack + frame.old_bytes]
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.new_ptr]
+				mem64[st + MetalDev.pipes_ptr] = t0
+				mem32[st + MetalDev.pipe_cap] = new_cap:32
+				r0 = 0
+				.done:
+			end
+			ret
+		end
+
+	// _metal_grow_slabs(st: arg0) -> 0 ok / -1 OOM — doubles dynamic MetalSlabRec table
+	align 4
+	_metal_grow_slabs:
+		do
+			let st @ abi.s0, oldptr @ abi.s1, old_cap @ abi.s2, new_cap @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(new_ptr: u64, old_bytes: u64), align 16
+				st := a0
+				oldptr = mem64[st + MetalDev.slab_ptr]
+				old_cap:32 = mem32[st + MetalDev.slab_cap]
+				new_cap:32 = old_cap:32
+				if new_cap:32 == 0 then
+					new_cap:32 = MTL_INITIAL_SLABS
+				else
+					movi @t0:32, 0x80000000
+					if new_cap:32 >=u t0:32 then
+						r0 = -1
+						goto .done
+					end
+					new_cap:32 <<= 1
+				end
+				t0:32 = new_cap:32
+				movi @t1, MetalSlabRec.SIZE
+				t0 *= t1
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = -1
+					goto .done
+				end
+				mem64[stack + frame.new_ptr] = r0
+				if oldptr ~= 0 then
+					t0:32 = old_cap:32
+					movi @t1, MetalSlabRec.SIZE
+					t0 *= t1
+					mem64[stack + frame.old_bytes] = t0
+					a0 = mem64[stack + frame.new_ptr]
+					a1 := oldptr
+					a2 = mem64[stack + frame.old_bytes]
+					invoke core._copy
+					a0 := oldptr
+					a1 = mem64[stack + frame.old_bytes]
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.new_ptr]
+				mem64[st + MetalDev.slab_ptr] = t0
+				mem32[st + MetalDev.slab_cap] = new_cap:32
+				r0 = 0
+				.done:
+			end
+			ret
+		end
+
+	// _metal_grow_res_tbl(st: arg0) -> 0 ok / -1 OOM — doubles ResSlot table slots
+	align 4
+	_metal_grow_res_tbl:
+		do
+			let st @ abi.s0, oldptr @ abi.s1, old_cap @ abi.s2, new_cap @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(new_ptr: u64, old_bytes: u64), align 16
+				st := a0
+				oldptr = mem64[st + MetalDev.res_tbl + bt.ResTable.slots]
+				old_cap:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
+				new_cap:32 = old_cap:32
+				if new_cap:32 == 0 then
+					new_cap:32 = 64
+				else
+					movi @t0:32, 0x80000000
+					if new_cap:32 >=u t0:32 then
+						r0 = -1
+						goto .done
+					end
+					new_cap:32 <<= 1
+				end
+				t0:32 = new_cap:32
+				t0 <<= 6 // * bt.ResSlot.SIZE (64)
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = -1
+					goto .done
+				end
+				mem64[stack + frame.new_ptr] = r0
+				if oldptr ~= 0 then
+					t0:32 = old_cap:32
+					t0 <<= 6
+					mem64[stack + frame.old_bytes] = t0
+					a0 = mem64[stack + frame.new_ptr]
+					a1 := oldptr
+					a2 = mem64[stack + frame.old_bytes]
+					invoke core._copy
+					a0 := oldptr
+					a1 = mem64[stack + frame.old_bytes]
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.new_ptr]
+				mem64[st + MetalDev.res_tbl + bt.ResTable.slots] = t0
+				mem32[st + MetalDev.res_tbl + bt.ResTable.cap] = new_cap:32
+				r0 = 0
+				.done:
+			end
+			ret
+		end
+
+	// _metal_table_alloc(st: arg0, kind: arg1, out: arg2) -> Status — grows ResTable on demand
+	align 4
+	_metal_table_alloc:
+		do
+			let st @ abi.s0, kind @ abi.s1, out @ abi.s2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				st := a0
+				kind:32 = a1:32
+				out := a2
+				a0 := st
+				a1:32 = kind:32
+				a2 := out
+				invoke core.table_alloc
+				movi @t0:32, bt.Status.OOM
+				if r0 ~= t0 then
+					goto .done
+				end
+				a0 := st
+				invoke _metal_grow_res_tbl
+				if r0 ~= 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				a0 := st
+				a1:32 = kind:32
+				a2 := out
+				invoke core.table_alloc
+				.done:
+			end
 			ret
 		end
 
@@ -795,8 +1042,7 @@ if_abi darwin
 					goto .done
 				end
 
-				// Carve ResTable slots (64B each)
-				cur = MetalDev.SIZE
+				// Allocate dynamic ResTable slots (64B each, growable, zero cap)
 				t0 = 64
 				t1:32 = mem32[desc + bt.DeviceDesc.max_buffers]
 				if t1:32 >u 0 then
@@ -808,50 +1054,62 @@ if_abi darwin
 					t1:32 = mem32[desc + bt.DeviceDesc.max_slabs]
 					t0 += t1
 				end
-				t1 = t0
-				t1 <<= 6
-				r0 = cur
-				r0 += t1
-				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if r0 >=u t1 then
+				if t0 == 0 then
+					t0 = 64
+				end
+				cur := t0
+				t0:32 = cur:32
+				t0 <<= 6
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = bt.Status.OOM
 					goto .done
 				end
+				a1 := r0
+				a2:32 = cur:32
 				a0 := st
-				a1 = st
-				a1 += cur
-				a2 := t0
 				invoke core.table_init
-				t0:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
-				t0 <<= 6
-				cur += t0
-				cur += 63
-				cur &= -64
 
-				// Carve MetalPipe array (128B each)
+				// Allocate dynamic MetalPipe table (128B each, growable, zero cap)
 				t0:32 = mem32[desc + bt.DeviceDesc.max_pipelines]
 				if t0:32 == 0 then
-					t0 = 16
+					t0:32 = MTL_INITIAL_PIPES
 				end
-				if t0 >u MTL_MAX_PIPES then
-					t0 = MTL_MAX_PIPES
+				cur := t0
+				t0:32 = cur:32
+				t0 <<= 7
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					goto .fail_pipes
 				end
-				t1 = t0
-				t1 <<= 7
-				r0 = cur
-				r0 += t1
-				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if r0 >u t1 then
-					r0 = bt.Status.OOM
-					goto .done
-				end
-				t1 = st
-				t1 += cur
-				mem64[st + MetalDev.pipes_ptr] = t1
+				mem64[st + MetalDev.pipes_ptr] = r0
+				t0:32 = cur:32
 				mem32[st + MetalDev.pipe_cap] = t0:32
-				cur := r0
 
-				// Carve optional MSL scratch buffer from remaining DeviceDesc.mem (up to 16 KiB)
+				// Allocate dynamic MetalSlabRec table (24B each, growable, zero cap)
+				t0:32 = mem32[desc + bt.DeviceDesc.max_slabs]
+				if t0:32 == 0 then
+					t0:32 = MTL_INITIAL_SLABS
+				end
+				cur := t0
+				t0:32 = cur:32
+				movi @t1, MetalSlabRec.SIZE
+				t0 *= t1
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					goto .fail_slabs
+				end
+				mem64[st + MetalDev.slab_ptr] = r0
+				t0:32 = cur:32
+				mem32[st + MetalDev.slab_cap] = t0:32
+
+				// Optional MSL scratch buffer carved from remaining DeviceDesc.mem (up to 16 KiB)
+				t0 = MetalDev.SIZE + 7
+				t0 &= -8
+				cur := t0
 				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
 				if t1 >u cur then
 					t0 = t1
@@ -891,6 +1149,20 @@ if_abi darwin
 				mem32[dev + bt.Device.res_alive] = t0:32
 				mem32[dev + bt.Device.lost] = t0:32
 				r0 = bt.Status.OK
+				goto .done
+				.fail_slabs:
+				a0 = mem64[st + MetalDev.pipes_ptr]
+				t0:32 = mem32[st + MetalDev.pipe_cap]
+				t0 <<= 7
+				a1 := t0
+				invoke vm.free
+				.fail_pipes:
+				a0 = mem64[st + MetalDev.res_tbl + bt.ResTable.slots]
+				t0:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
+				t0 <<= 6
+				a1 := t0
+				invoke vm.free
+				r0 = bt.Status.OOM
 				.done:
 			end
 			ret
@@ -898,14 +1170,46 @@ if_abi darwin
 
 	close:
 		do
-			let dev @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
-			if dev == 0 then
-				r0 = bt.Status.INVALID
-				ret
+			let dev @ abi.s0, st @ abi.s1, a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				// Free dynamically grown resource tables
+				a0 = mem64[st + MetalDev.slab_ptr]
+				if a0 ~= 0 then
+					t0:32 = mem32[st + MetalDev.slab_cap]
+					movi @t1, MetalSlabRec.SIZE
+					t0 *= t1
+					a1 := t0
+					invoke vm.free
+				end
+				a0 = mem64[st + MetalDev.pipes_ptr]
+				if a0 ~= 0 then
+					t0:32 = mem32[st + MetalDev.pipe_cap]
+					t0 <<= 7
+					a1 := t0
+					invoke vm.free
+				end
+				a0 = mem64[st + MetalDev.res_tbl + bt.ResTable.slots]
+				if a0 ~= 0 then
+					t0:32 = mem32[st + MetalDev.res_tbl + bt.ResTable.cap]
+					t0 <<= 6
+					a1 := t0
+					invoke vm.free
+				end
+				t0 = 0
+				mem64[dev + bt.Device.state] = t0
+				r0 = bt.Status.OK
+				.done:
 			end
-			t0 = 0
-			mem64[dev + bt.Device.state] = t0
-			r0 = bt.Status.OK
 			ret
 		end
 
@@ -979,21 +1283,33 @@ if_abi darwin
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				// Find free slot in 0..MTL_MAX_SLABS-1
+				// Find free slot in dynamic MetalSlabRec table (grow on exhaustion, zero cap)
 				slot = 0
-				while slot <u MTL_MAX_SLABS do
-					t0 = st
-					t0 += MetalDev.slab_mtl
-					t0 = mem64[t0 + slot * 8]
-					if t0 == 0 then
-						break
+				.scan_lp:
+				t0:32 = mem32[st + MetalDev.slab_cap]
+				if slot:32 >=u t0:32 then
+					a0 := st
+					invoke _metal_grow_slabs
+					if r0 ~= 0 then
+						r0 = bt.Status.OOM
+						goto .done
 					end
-					slot += 1
+					goto .scan_lp
 				end
-				if slot >=u MTL_MAX_SLABS then
-					r0 = bt.Status.OOM
-					goto .done
+				t1 = mem64[st + MetalDev.slab_ptr]
+				t0 = slot
+				t0 <<= 4
+				t1 += t0
+				t0 = slot
+				t0 <<= 3
+				t1 += t0
+				t0 = mem64[t1 + MetalSlabRec.mtl]
+				if t0 == 0 then
+					goto .slot_found
 				end
+				slot += 1
+				goto .scan_lp
+				.slot_found:
 				a0 = st
 				a0 += MetalDev.mctx
 				addr_stack @a1, frame.mbuf
@@ -1003,20 +1319,22 @@ if_abi darwin
 					r0 = bt.Status.OOM
 					goto .done
 				end
+				t1 = mem64[st + MetalDev.slab_ptr]
+				t0 = slot
+				t0 <<= 4
+				t1 += t0
+				t0 = slot
+				t0 <<= 3
+				t1 += t0
 				t0 = mem64[stack + frame.mbuf + mtl.MetalBuf.cpu_ptr]
-				t1 = st
-				t1 += MetalDev.slab_va
-				mem64[t1 + slot * 8] = t0
-				t1 = st
-				t1 += MetalDev.slab_sz
-				mem64[t1 + slot * 8] = bytes
-				t1 = mem64[stack + frame.mbuf + mtl.MetalBuf.mtl_buf]
-				r0 = st
-				r0 += MetalDev.slab_mtl
-				mem64[r0 + slot * 8] = t1
+				mem64[t1 + MetalSlabRec.va] = t0
+				mem64[t1 + MetalSlabRec.sz] = bytes
+				t0 = mem64[stack + frame.mbuf + mtl.MetalBuf.mtl_buf]
+				mem64[t1 + MetalSlabRec.mtl] = t0
 				r0:32 = mem32[st + MetalDev.slab_count]
 				r0:32 += 1
 				mem32[st + MetalDev.slab_count] = r0:32
+				t0 = mem64[stack + frame.mbuf + mtl.MetalBuf.cpu_ptr]
 
 				mem64[out + bt.Slab.gpu_va] = t0
 				mem64[out + bt.Slab.cpu_va] = t0
@@ -1039,41 +1357,52 @@ if_abi darwin
 
 	free_slab:
 		do
-			let dev @ abi.arg0, slab @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			if dev == 0 then
-				r0 = bt.Status.INVALID
-				ret
-			end
-			if slab == 0 then
-				r0 = bt.Status.INVALID
-				ret
-			end
-			t0 = mem64[dev + bt.Device.state]
-			if t0 == 0 then
-				r0 = bt.Status.INVALID
-				ret
-			end
-			t1:32 = mem32[slab + bt.Slab.handle]
-			if t1:32 >u 0 then
-				t1:32 -= 1
-				if t1:32 <u MTL_MAX_SLABS then
-					r0 = 0
-					t1 <<= 3
-					t1 += t0
-					mem64[t1 + MetalDev.slab_va] = r0
-					mem64[t1 + MetalDev.slab_sz] = r0
-					mem64[t1 + MetalDev.slab_mtl] = r0
-					r0:32 = mem32[t0 + MetalDev.slab_count]
-					if r0:32 >u 0 then
-						r0:32 -= 1
-						mem32[t0 + MetalDev.slab_count] = r0:32
+			let dev @ abi.arg0, slab @ abi.arg1, st @ abi.s0, slot @ abi.s1, rec @ abi.s2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				if dev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if slab == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[slab + bt.Slab.handle]
+				if t1:32 >u 0 then
+					slot:32 = t1:32
+					slot:32 -= 1
+					t1:32 = mem32[st + MetalDev.slab_cap]
+					if slot:32 <u t1:32 then
+						rec = mem64[st + MetalDev.slab_ptr]
+						t0 = slot
+						t0 <<= 4
+						rec += t0
+						t0 = slot
+						t0 <<= 3
+						rec += t0
+						t0 = 0
+						mem64[rec + MetalSlabRec.va] = t0
+						mem64[rec + MetalSlabRec.sz] = t0
+						mem64[rec + MetalSlabRec.mtl] = t0
+						r0:32 = mem32[st + MetalDev.slab_count]
+						if r0:32 >u 0 then
+							r0:32 -= 1
+							mem32[st + MetalDev.slab_count] = r0:32
+						end
 					end
 				end
+				t1 = 0
+				mem64[slab + bt.Slab.size] = t1
+				mem32[slab + bt.Slab.handle] = t1:32
+				r0 = bt.Status.OK
+				.done:
 			end
-			t1 = 0
-			mem64[slab + bt.Slab.size] = t1
-			mem32[slab + bt.Slab.handle] = t1:32
-			r0 = bt.Status.OK
 			ret
 		end
 
@@ -1130,7 +1459,7 @@ if_abi darwin
 				a0 := st
 				a1 = bt.ResKind.BUFFER
 				addr_stack @a2, frame.h
-				invoke core.table_alloc
+				invoke _metal_table_alloc
 				if r0 ~= bt.Status.OK then
 					goto .done
 				end
@@ -1194,7 +1523,7 @@ if_abi darwin
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mtex: mgfx.MetalTex, sl: bt.Slab, h: bt.Handle, bytes: u64, mtl_pf: u32, fmt: u32, owned: u32, _p0: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mtex: mgfx.MetalTex, sl: bt.Slab, h: bt.Handle, bytes: u64, mtl_pf: u32, fmt: u32, owned: u32, mips: u32, is_b4: u32, _p1: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1234,6 +1563,19 @@ if_abi darwin
 				end
 				mem32[stack + frame.mtl_pf] = r0:32
 
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
+				t0:32 = mem32[stack + frame.fmt]
+				if t0:32 == bt.Format.D32F then
+					if r0:32 >u 1 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+
 				a0:32 = mem32[stack + frame.fmt]
 				invoke core.format_bpp
 				if r0 == 0 then
@@ -1243,6 +1585,7 @@ if_abi darwin
 				pitch := r0
 				a0:32 = mem32[stack + frame.fmt]
 				invoke core.format_is_block4x4
+				mem32[stack + frame.is_b4] = r0:32
 				if r0 ~= 0 then
 					t0:32 = mem32[desc + bt.TextureDesc.width]
 					t0 += 3
@@ -1254,15 +1597,37 @@ if_abi darwin
 				else
 					t0:32 = mem32[desc + bt.TextureDesc.width]
 					pitch *= t0
-					pitch += 255
-					pitch &= -256
+					t1:32 = mem32[stack + frame.mips]
+					if t1:32 >u 1 then
+						pitch += 15
+						pitch &= -16
+					else
+						pitch += 255
+						pitch &= -256
+					end
 					t1:32 = mem32[desc + bt.TextureDesc.height]
 				end
-				t0 = pitch
-				t0 *= t1
-				mem64[stack + frame.bytes] = t0
+				t0:32 = mem32[stack + frame.mips]
+				if t0:32 >u 1 then
+					a0:32 = mem32[stack + frame.fmt]
+					a1:32 = mem32[desc + bt.TextureDesc.width]
+					a2:32 = mem32[desc + bt.TextureDesc.height]
+					a3 := t0
+					a3 <<= 32
+					a3 |= 16
+					invoke core.linear_mip_total_bytes
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[stack + frame.bytes] = r0
+				else
+					t0 = pitch
+					t0 *= t1
+					mem64[stack + frame.bytes] = t0
+				end
 
-				// Allocate Metal MTLTexture
+				// Allocate Metal MTLTexture (pack mip_levels in usage[31:16]; ShaderRead only for BCn/ASTC/multi-mip)
 				a0 = st
 				a0 += MetalDev.mctx
 				addr_stack @a1, frame.mtex
@@ -1270,6 +1635,17 @@ if_abi darwin
 				a3:32 = mem32[desc + bt.TextureDesc.height]
 				a4:32 = mem32[stack + frame.mtl_pf]
 				a5 = mgfx.MTL_USAGE_READ_RT
+				t0:32 = mem32[stack + frame.is_b4]
+				if t0:32 ~= 0 then
+					a5 = 1 // MTLTextureUsageShaderRead
+				end
+				t0:32 = mem32[stack + frame.mips]
+				if t0:32 >u 1 then
+					a5 = 1
+					t1 := t0
+					t1 <<= 16
+					a5 |= t1
+				end
 				invoke mgfx.tex_alloc
 				if r0 ~= 0 then
 					r0 = bt.Status.OOM
@@ -1310,7 +1686,7 @@ if_abi darwin
 				a0 := st
 				a1 = bt.ResKind.TEXTURE
 				addr_stack @a2, frame.h
-				invoke core.table_alloc
+				invoke _metal_table_alloc
 				if r0 ~= bt.Status.OK then
 					goto .done
 				end
@@ -1347,6 +1723,11 @@ if_abi darwin
 				mem32[r0 + bt.ResSlot.w] = t0:32
 				t0:32 = mem32[desc + bt.TextureDesc.height]
 				mem32[r0 + bt.ResSlot.h] = t0:32
+				// Store mip_levels in ResSlot.flags[15:8] (bit 0 stays 1 = alive, bit 2 = uploaded)
+				t0:32 = mem32[stack + frame.mips]
+				t0:32 <<= 8
+				t0:32 |= 1
+				mem32[r0 + bt.ResSlot.flags] = t0:32
 
 				a0 := out
 				a1 = bt.Texture.SIZE
@@ -1364,6 +1745,8 @@ if_abi darwin
 				mem32[out + bt.Texture.pitch] = pitch:32
 				t0:32 = mem32[stack + frame.fmt]
 				mem32[out + bt.Texture.format] = t0:32
+				t0:32 = mem32[stack + frame.mips]
+				mem32[out + bt.Texture.mip_levels] = t0:32
 				r0 = bt.Status.OK
 				.done:
 			end
@@ -1461,8 +1844,13 @@ if_abi darwin
 				t0:32 = mem32[st + MetalDev.pipe_next]
 				t1:32 = mem32[st + MetalDev.pipe_cap]
 				if t0:32 >=u t1:32 then
-					r0 = bt.Status.OOM
-					goto .done
+					a0 := st
+					invoke _metal_grow_pipes
+					if r0 ~= 0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					t0:32 = mem32[st + MetalDev.pipe_next]
 				end
 				pipe = t0
 				pipe <<= 7
@@ -1528,7 +1916,7 @@ if_abi darwin
 				a0 := st
 				a1 = bt.ResKind.PIPELINE
 				addr_stack @a2, frame.h
-				invoke core.table_alloc
+				invoke _metal_table_alloc
 				if r0 ~= bt.Status.OK then
 					goto .done
 				end
@@ -1584,8 +1972,13 @@ if_abi darwin
 				t0:32 = mem32[st + MetalDev.pipe_next]
 				t1:32 = mem32[st + MetalDev.pipe_cap]
 				if t0:32 >=u t1:32 then
-					r0 = bt.Status.OOM
-					goto .done
+					a0 := st
+					invoke _metal_grow_pipes
+					if r0 ~= 0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					t0:32 = mem32[st + MetalDev.pipe_next]
 				end
 				pipe = t0
 				pipe <<= 7
@@ -1768,7 +2161,7 @@ if_abi darwin
 				a0 := st
 				a1 = bt.ResKind.PIPELINE
 				addr_stack @a2, frame.h
-				invoke core.table_alloc
+				invoke _metal_table_alloc
 				if r0 ~= bt.Status.OK then
 					goto .done
 				end
@@ -1889,10 +2282,16 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cmd @ abi.s0, stg @ abi.s1, src @ abi.s2, nbytes @ abi.s3
-			let r0 @ abi.ret0
+			let t0 @ abi.t0, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = a1:32
+				t0:32 &= bt.Stage.VS_BUF
+				if t0:32 ~= 0 then
+					r0 = bt.Status.OK
 					goto .done
 				end
 				if a3:32 == 0 then
@@ -2264,7 +2663,7 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let st @ abi.s0, dr @ abi.s1, pipe @ abi.s2, tsl @ abi.s3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, msamp0: mgfx.MetalTex, mvb: mtl.MetalBuf), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, msamp0: mgfx.MetalTex, mvb: mtl.MetalBuf, saved_samp: u64, up_off: u64, up_mip: u32, up_mips: u32, up_w: u32, up_h: u32, up_bpp: u32, up_b4: u32), align 16
 				st := a0
 				dr := a2
 				a2 = bt.ResKind.PIPELINE
@@ -2309,7 +2708,9 @@ if_abi darwin
 					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vb] = t0
 				end
 
-				// Optional sampled texture 0 via portable 48B descriptor (+16 = bt.Texture.handle)
+				// Optional sampled texture 0 via portable 48B descriptor (+16 = bt.Texture.handle, +36=fmt, +40=filter, +44=wrap|(mips<<16))
+				t0 = 0
+				mem64[stack + frame.saved_samp] = t0
 				t0 = mem64[dr + bt.Draw.tex_table_va]
 				if t0 ~= 0 then
 					a1 = mem64[t0 + 16]
@@ -2323,7 +2724,7 @@ if_abi darwin
 							addr_stack @a1, frame.msamp0
 							invoke _slot_to_mtex
 							if r0 ~= 0 then
-								// Lazily upload CPU data if not an active pass RT and dirty ((slot.flags & 4) == 0)
+								// Lazily upload CPU data (ALL mip levels!) if not an active pass RT and dirty ((slot.flags & 4) == 0)
 								t0 = mem64[st + MetalDev.pass_color0]
 								t1 = mem64[st + MetalDev.pass_color1]
 								if tsl ~= t0 then
@@ -2335,12 +2736,97 @@ if_abi darwin
 											if t0:32 == 0 then
 												a2 = mem64[tsl + bt.ResSlot.cpu_va]
 												if a2 ~= 0 then
-													a0 = st
-													a0 += MetalDev.mctx
-													addr_stack @a1, frame.msamp0
-													a3 = mem64[tsl + bt.ResSlot.aux1]
-													a3 >>= 32
-													invoke mgfx.tex_upload
+													t0:32 = mem32[tsl + bt.ResSlot.flags]
+													t0:32 >>= 8
+													t0:32 &= 0xff
+													if t0:32 <=u 1 then
+														a0 = st
+														a0 += MetalDev.mctx
+														addr_stack @a1, frame.msamp0
+														a3 = mem64[tsl + bt.ResSlot.aux1]
+														a3 >>= 32
+														invoke mgfx.tex_upload
+													else
+														// Multi-mip upload: walk 16B-aligned linear chain matching core.tex_mip_layout!
+														mem32[stack + frame.up_mips] = t0:32
+														t1 = mem64[dr + bt.Draw.tex_table_va]
+														a0:32 = mem32[t1 + 36] // bt.Format
+														invoke core.format_bpp
+														if r0:32 == 0 then
+															r0:32 = 4
+														end
+														mem32[stack + frame.up_bpp] = r0:32
+														t1 = mem64[dr + bt.Draw.tex_table_va]
+														a0:32 = mem32[t1 + 36]
+														invoke core.format_is_block4x4
+														mem32[stack + frame.up_b4] = r0:32
+														t0:32 = mem32[tsl + bt.ResSlot.w]
+														mem32[stack + frame.up_w] = t0:32
+														t0:32 = mem32[tsl + bt.ResSlot.h]
+														mem32[stack + frame.up_h] = t0:32
+														t0 = 0
+														mem64[stack + frame.up_off] = t0
+														mem32[stack + frame.up_mip] = t0:32
+														.mtl_mip_up:
+														t0:32 = mem32[stack + frame.up_mip]
+														t1:32 = mem32[stack + frame.up_mips]
+														if t0:32 <u t1:32 then
+															// Compute row pitch & row count for this mip
+															a0:32 = mem32[stack + frame.up_w]
+															a1:32 = mem32[stack + frame.up_h]
+															t1:32 = mem32[stack + frame.up_b4]
+															if t1:32 ~= 0 then
+																a0:32 += 3
+																a0:32 >>= 2
+																a1:32 += 3
+																a1:32 >>= 2
+															end
+															t1:32 = mem32[stack + frame.up_bpp]
+															a0:32 *= t1:32
+															if t0:32 == 0 then
+																a3 = mem64[tsl + bt.ResSlot.aux1]
+																a3 >>= 32
+																if a3:32 ~= 0 then
+																	a0:32 = a3:32
+																else
+																	a0:32 += 15
+																	a0:32 &= -16
+																end
+															else
+																a0:32 += 15
+																a0:32 &= -16
+															end
+															// Pack (mip << 32) | pitch into a3, save mip bytes in t1
+															t1 := a0
+															t1 *= a1
+															a3 := t0
+															a3 <<= 32
+															a3 |= a0
+															a2 = mem64[tsl + bt.ResSlot.cpu_va]
+															a0 = mem64[stack + frame.up_off]
+															a2 += a0
+															a0 += t1
+															mem64[stack + frame.up_off] = a0
+															a0 = st
+															a0 += MetalDev.mctx
+															addr_stack @a1, frame.msamp0
+															invoke mgfx.tex_upload
+															t0:32 = mem32[stack + frame.up_w]
+															if t0:32 >u 1 then
+																t0:32 >>= 1
+															end
+															mem32[stack + frame.up_w] = t0:32
+															t0:32 = mem32[stack + frame.up_h]
+															if t0:32 >u 1 then
+																t0:32 >>= 1
+															end
+															mem32[stack + frame.up_h] = t0:32
+															t0:32 = mem32[stack + frame.up_mip]
+															t0:32 += 1
+															mem32[stack + frame.up_mip] = t0:32
+															goto .mtl_mip_up
+														end
+													end
 													t0:32 = mem32[tsl + bt.ResSlot.flags]
 													t0:32 |= 4
 													mem32[tsl + bt.ResSlot.flags] = t0:32
@@ -2351,6 +2837,39 @@ if_abi darwin
 								end
 								addr_stack @t0, frame.msamp0
 								mem64[stack + frame.mdd + mgfx.MetalDrawDesc.tex0] = t0
+								// Apply portable sampler filter/wrap/mip/aniso from 48B descriptor (+40=filter, +44=wrap)
+								t0 = mem64[dr + bt.Draw.tex_table_va]
+								a1:32 = mem32[t0 + 40] // filter
+								a2:32 = mem32[t0 + 44]
+								a2:32 &= 1 // wrap
+								t1:32 = a2:32
+								t1:32 <<= 16
+								t1:32 |= a1:32 // key = (wrap<<16)|filter
+								if t1:32 ~= 0 then
+									t0:32 = mem32[st + MetalDev.cached_svalid]
+									if t0:32 ~= 0 then
+										t0:32 = mem32[st + MetalDev.cached_skey]
+										if t0:32 == t1:32 then
+											goto .mtl_use_csamp
+										end
+									end
+									mem32[st + MetalDev.cached_skey] = t1:32
+									a0 = st
+									a0 += MetalDev.mctx
+									invoke mgfx.sampler_new
+									if r0 ~= 0 then
+										mem64[st + MetalDev.cached_samp] = r0
+										t0:32 = 1
+										mem32[st + MetalDev.cached_svalid] = t0:32
+									end
+									.mtl_use_csamp:
+									t0 = mem64[st + MetalDev.cached_samp]
+									if t0 ~= 0 then
+										t1 = mem64[pipe + MetalPipe.gpipe + mgfx.MetalGfxPipe.samp]
+										mem64[stack + frame.saved_samp] = t1
+										mem64[pipe + MetalPipe.gpipe + mgfx.MetalGfxPipe.samp] = t0
+									end
+								end
 							end
 						end
 					end
@@ -2435,6 +2954,10 @@ if_abi darwin
 						addr_stack @a2, frame.mdd
 						invoke mgfx.draw_sync
 					end
+				end
+				t0 = mem64[stack + frame.saved_samp]
+				if t0 ~= 0 then
+					mem64[pipe + MetalPipe.gpipe + mgfx.MetalGfxPipe.samp] = t0
 				end
 				if r0 ~= 0 then
 					r0 = bt.Status.IO
@@ -2861,6 +3384,7 @@ end
 
 end
 
+// Composable region emitting Metal driver text (shared vm.text is emitted once by the umbrella/consumer)
 region core, align=16
 if_abi darwin
 	emit msl.text

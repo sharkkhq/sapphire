@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
+HYDRO="${HYDRO:-./hydro}"
 TMPDIR="$(mktemp -d /tmp/opencode/test_obj_mc.XXXXXX)"
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -303,10 +304,128 @@ test_coff() {
 		&& pass "$abi: linked PE32+ exe disassembles cleanly" || fail "$abi: linked PE32+ disassembly"
 }
 
+test_darwin_a64_addr_near() {
+	local d="$TMPDIR/darwin_a64_addr_near"
+	mkdir -p "$d"
+
+	echo "=== Testing darwin_a64 addr.near --emit obj (Issue #198) ==="
+	cat > "$d/addr_near.asm" <<'EOF'
+export test_addr_near, function
+export near_rodata, object
+export near_text_target, function
+
+region rodata, alloc, align=16
+near_rodata:
+	qword 0x0123456789abcdef
+end
+
+region text, exec, align=16
+near_text_target:
+	do
+		let r @ abi.ret0
+		r = 7
+		ret
+	end
+
+test_addr_near:
+	do
+		let r @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		addr.near @t0, near_rodata
+		t0 = mem64[t0]
+		addr.near @t1, near_text_target
+		r := t0
+		r += t1
+		ret
+	end
+end
+EOF
+
+	"$SAPPHIRE" build --target darwin_a64 --emit obj "$d/addr_near.asm" -o "$d/addr_near.o"
+	llvm-readobj --relocs "$d/addr_near.o" > "$d/near_relocs.txt"
+	grep -q "ARM64_RELOC_PAGE21 .*_near_rodata" "$d/near_relocs.txt" \
+		&& grep -q "ARM64_RELOC_PAGEOFF12 .*_near_rodata" "$d/near_relocs.txt" \
+		&& pass "darwin_a64 addr.near (rodata): ARM64_RELOC_PAGE21 + PAGEOFF12" \
+		|| fail "darwin_a64 addr.near (rodata): missing PAGE21/PAGEOFF12 relocs"
+	grep -q "ARM64_RELOC_PAGE21 .*_near_text_target" "$d/near_relocs.txt" \
+		&& grep -q "ARM64_RELOC_PAGEOFF12 .*_near_text_target" "$d/near_relocs.txt" \
+		&& pass "darwin_a64 addr.near (text): ARM64_RELOC_PAGE21 + PAGEOFF12" \
+		|| fail "darwin_a64 addr.near (text): missing PAGE21/PAGEOFF12 relocs"
+
+	local link_objs=("$d/addr_near.o")
+	local hydro_decl=""
+	local hydro_call=""
+
+	if [ -x "$HYDRO" ]; then
+		cat > "$d/hydro_near.hydro" <<'EOF'
+region text
+export "c" function hydro_greet(): u64
+	local s = "hello darwin"
+	return s[0] as u64
+end
+end
+EOF
+		"$HYDRO" compile "$d/hydro_near.hydro" -o "$d/hydro_near.asm"
+		grep -q "addr @t0, _hstr_" "$d/hydro_near.asm" \
+			&& pass "darwin_a64 hydro module emits portable addr @t0, _hstr_" \
+			|| fail "darwin_a64 hydro module did not emit addr @t0, _hstr_"
+
+		"$SAPPHIRE" build --target darwin_a64 --emit obj "$d/hydro_near.asm" -o "$d/hydro_near.o"
+		llvm-readobj --relocs "$d/hydro_near.o" > "$d/hydro_relocs.txt"
+		grep -q "ARM64_RELOC_PAGE21" "$d/hydro_relocs.txt" \
+			&& grep -q "ARM64_RELOC_PAGEOFF12" "$d/hydro_relocs.txt" \
+			&& pass "darwin_a64 hydro addr.near: ARM64_RELOC_PAGE21 + PAGEOFF12" \
+			|| fail "darwin_a64 hydro addr.near: missing PAGE21/PAGEOFF12 relocs"
+
+		cat > "$d/hydro_wrap.asm" <<'EOF'
+import "hydro_near.asm" as hmod
+export hydro_greet_c, function
+region text, exec, align=16
+hydro_greet_c:
+	do
+		tail_invoke hmod.hydro_greet
+	end
+	emit hmod.text
+end
+region rodata, alloc, align=16
+	emit hmod.rodata
+end
+EOF
+		"$SAPPHIRE" build --target darwin_a64 --emit obj "$d/hydro_wrap.asm" -o "$d/hydro_wrap.o"
+		link_objs+=("$d/hydro_wrap.o")
+		hydro_decl="extern uint64_t hydro_greet_c(void);"
+		hydro_call="v += hydro_greet_c();"
+	fi
+
+	cat > "$d/near_driver.c" <<EOF
+#include <stdint.h>
+extern uint64_t test_addr_near(void);
+$hydro_decl
+uint64_t near_entry(void) {
+	uint64_t v = test_addr_near();
+	$hydro_call
+	return v;
+}
+EOF
+	clang --target=aarch64-apple-macosx11.0 -O2 -fno-stack-protector -c "$d/near_driver.c" -o "$d/near_driver.o"
+	if ! ld64.lld -arch arm64 -platform_version macos 11.0.0 11.0.0 -dylib -e _near_entry \
+		"$d/near_driver.o" "${link_objs[@]}" -o "$d/near.dylib" 2>"$d/ld_err.txt"; then
+		cat "$d/ld_err.txt"
+		fail "darwin_a64 addr.near: ld64.lld failed"
+		return
+	fi
+	if [ -s "$d/ld_err.txt" ]; then
+		cat "$d/ld_err.txt"
+		fail "darwin_a64 addr.near: ld64.lld produced warnings/errors"
+	else
+		pass "darwin_a64 addr.near: ld64.lld linked Mach-O dylib with 0 warnings/errors"
+	fi
+}
+
 test_macho darwin_a64 aarch64 arm64
 test_macho darwin_x64 x86_64  x86_64
 test_coff  win64_x64  x86_64  X64
 test_coff  win64_a64  aarch64 ARM64
+test_darwin_a64_addr_near
 
 echo "=== Testing --emit obj --defogger on Darwin & Win64 ==="
 "$SAPPHIRE" build --target darwin_a64 --emit obj --defogger "$TMPDIR/dfg_darwin.defogger" "$TMPDIR/multi.asm" -o "$TMPDIR/dfg_darwin.o"

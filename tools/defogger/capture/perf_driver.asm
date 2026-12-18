@@ -88,7 +88,7 @@ contract drv_print_stat
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 176
     stack_net 0
 end
 
@@ -96,7 +96,7 @@ contract drv_print_uncore
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 160
     stack_net 0
 end
 
@@ -656,7 +656,7 @@ drv_attach_thread_rings:
 
 .at_try_fet:
     mov rax, qword [rsp + 144]
-    cmp rax, 0
+    test rax, rax
     jle .at_ok
     mov rdi, rsp
     mov rsi, rax
@@ -1836,6 +1836,7 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit crc.bss
 crc_bss_end:
 

@@ -787,6 +787,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit io.bss
 region bss, nobits
     g_gpu_id:    reserve u32, align=4
     g_step:      reserve u32, align=4

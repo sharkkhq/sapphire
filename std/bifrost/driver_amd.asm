@@ -31,7 +31,7 @@ struct AmdFaults, layout=c
 end
 assert AmdFaults.SIZE == 48
 
-if_abi sysv_x64
+if_abi linux
 	import "../abi/drm.asm" as drm
 	import "../gpu/types.asm" as gt
 	import "../gpu/mem.asm" as gmem
@@ -68,11 +68,24 @@ if_abi sysv_x64
 		depth_cmp: u8         // +124   GFX10 FRAG_* (0..7; default FRAG_LESS=1)
 		topology: u8          // +125   GFX10 DI_PT_* (default DI_PT_TRILIST=4)
 		_pad0: u16            // +126
+		depth_bias_const: u32 // +128   f32 polygon offset constant
+		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
 	end
-	assert AmdPipe.SIZE == 128
+	assert AmdPipe.SIZE == 136
 	assert AmdPipe.fs_va == 88
 	assert AmdPipe.kind == 120
 	assert AmdPipe.depth_cmp == 124
+	assert AmdPipe.depth_bias_const == 128
+	assert AmdPipe.depth_bias_slope == 132
+
+	// GFX10.3 polygon offset context registers (not emitted by gpu-specgen table)
+	AMD_PA_SU_POLY_OFFSET_DB_FMT_CNTL = 0x28b78
+	AMD_PA_SU_POLY_OFFSET_CLAMP = 0x28b7c
+	AMD_PA_SU_POLY_OFFSET_FRONT_SCALE = 0x28b80
+	AMD_PA_SU_POLY_OFFSET_FRONT_OFFSET = 0x28b84
+	AMD_PA_SU_POLY_OFFSET_BACK_SCALE = 0x28b88
+	AMD_PA_SU_POLY_OFFSET_BACK_OFFSET = 0x28b8c
+	AMD_POLY_OFFSET_DB_FMT_Z32F = 0x1e9 // NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
 
 	// Pass-scoped MRT 1..3 attachment descriptor (32 bytes)
 	struct AmdMrtSlot, layout=c
@@ -123,9 +136,11 @@ if_abi sysv_x64
 		bound_instances: u32        // +784      pass-scoped cached PKT3_NUM_INSTANCES (1 after begin_pass, 0 after indirect)
 		_pad_inst: u32              // +788
 		cs_buf_va: u64[4]           // +792..823 (32B) last compute s[0:7] buffer VAs for dispatch_indirect
-		cs_push: u32[8]             // +824..855 (32B) last compute s[8:15] push constants for dispatch_indirect
+		cs_push: u32[32]            // +824..951 (128B) compute push constants (s[8:15] inline + extended ring)
+		vs_buf_va: u64              // +952      VS storage buffer 0 GPU VA (Stage.VS_BUF -> SPI_SHADER_USER_DATA_VS_8..9)
+		bound_vs_buf_va: u64        // +960      pass-scoped cached VS storage buffer 0 GPU VA
 	end
-	assert AmdState.SIZE == 856
+	assert AmdState.SIZE == 968
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
@@ -137,6 +152,8 @@ if_abi sysv_x64
 	assert AmdState.bound_instances == 784
 	assert AmdState.cs_buf_va == 792
 	assert AmdState.cs_push == 824
+	assert AmdState.vs_buf_va == 952
+	assert AmdState.bound_vs_buf_va == 960
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
@@ -212,7 +229,7 @@ contract recover
 	stack_net 0
 end
 
-if_abi sysv_x64
+if_abi linux
 	contract alloc_slab
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -377,7 +394,7 @@ if_abi sysv_x64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 560
+		stack_max 576
 		stack_net 0
 	end
 
@@ -453,6 +470,14 @@ if_abi sysv_x64
 		stack_net 0
 	end
 
+	contract _f32_mul16
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, abi.ret0, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	contract _cb_load
 		inputs    abi.arg0, abi.arg1
 		outputs   none
@@ -516,7 +541,7 @@ end
 
 region text, align=16
 
-if_abi sysv_x64
+if_abi linux
 
 	_fmt_to_swap:
 		do
@@ -535,6 +560,58 @@ if_abi sysv_x64
 				when bt.Format.NONE then
 					movi @r0, gt.GPU_COLOR_NONE
 			end
+			ret
+		end
+
+	// _f32_mul16(bits: arg0) -> ret0 exact f32(bits) * 16.0 via exponent adjustment
+	_f32_mul16:
+		do
+			let x @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			t0:32 = x:32
+			t0:32 &= 0x80000000
+			t1:32 = x:32
+			t1:32 &= 0x7FFFFFFF
+			if t1:32 == 0 then
+				r0:32 = x:32
+				ret
+			end
+			x:32 = t1:32
+			x:32 >>= 23
+			if x:32 == 0xFF then
+				r0:32 = t0:32
+				r0:32 |= t1:32
+				ret
+			end
+			if x:32 == 0 then
+				t1:32 <<= 4
+				movi @tmp, 0x00800000
+				if t1:32 >=u tmp:32 then
+					x:32 = 1
+					movi @tmp, 0x01000000
+					while t1:32 >=u tmp:32 do
+						t1:32 >>= 1
+						x:32 += 1
+					end
+					movi @tmp, 0x007FFFFF
+					t1:32 &= tmp:32
+					x:32 <<= 23
+					t1:32 |= x:32
+				end
+				r0:32 = t0:32
+				r0:32 |= t1:32
+				ret
+			end
+			if x:32 >=u 251 then
+				movi @t1, 0x7F800000
+				r0:32 = t0:32
+				r0:32 |= t1:32
+				ret
+			end
+			movi @r0, 0x02000000
+			t1:32 += r0:32
+			r0:32 = t0:32
+			r0:32 |= t1:32
 			ret
 		end
 
@@ -701,7 +778,7 @@ if_abi sysv_x64
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let cb @ abi.s0, st @ abi.s1, ap @ abi.s2, idx @ abi.s3, mrt @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, is_first: u32, did_clr: u32, col_fmt: u32, cb_mask: u32, shift: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, is_first: u32, did_clr: u32, col_fmt: u32, cb_mask: u32, shift: u32, has_bias: u32), align 16
 				cb := a0
 				st := a1
 				ap := a2
@@ -1042,11 +1119,101 @@ if_abi sysv_x64
 					end
 				end
 
+				// 4. Polygon depth bias: PA_SU_SC_MODE_CNTL enables + PA_SU_POLY_OFFSET_*
+				t0:32 = mem32[ap + AmdPipe.depth_bias_const]
+				t1:32 = mem32[ap + AmdPipe.depth_bias_slope]
+				t0:32 |= t1:32
+				if t0:32 ~= 0 then
+					t0:32 = 1
+				else
+					t0:32 = 0
+				end
+				mem32[stack + frame.has_bias] = t0:32
+
+				movi @t1, ag3d.PA_SU_SC_MODE_CNTL_VTX_WINDOW_OFFSET_ENABLE_MASK
+				t0:32 = mem32[ap + AmdPipe.cull]
+				if t0:32 == bt.Cull.BACK then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_BACK_MASK
+				elseif t0:32 == bt.Cull.FRONT then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_FRONT_MASK
+				end
+				t0:32 = mem32[stack + frame.has_bias]
+				if t0:32 ~= 0 then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_FRONT_ENABLE_MASK
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_BACK_ENABLE_MASK
+				end
+				addr_stack @a0, frame.s
+				movi @a1, ag3d.PA_SU_SC_MODE_CNTL
+				a2:32 = t1:32
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					r0 = bt.Status.OVERFLOW
+					goto .done
+				end
+
+				t0:32 = mem32[stack + frame.has_bias]
+				if t0:32 ~= 0 then
+					// Z32_FLOAT depth format: NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_DB_FMT_CNTL
+					movi @a2, AMD_POLY_OFFSET_DB_FMT_Z32F
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_CLAMP
+					a2 = 0
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					// Hardware scale is slope * 16 (matches Vulkan/RADV/RadeonSI convention)
+					a0:32 = mem32[ap + AmdPipe.depth_bias_slope]
+					invoke _f32_mul16
+					mem32[stack + frame.shift] = r0:32
+
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_FRONT_SCALE
+					a2:32 = mem32[stack + frame.shift]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_FRONT_OFFSET
+					a2:32 = mem32[ap + AmdPipe.depth_bias_const]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_BACK_SCALE
+					a2:32 = mem32[stack + frame.shift]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					addr_stack @a0, frame.s
+					movi @a1, AMD_PA_SU_POLY_OFFSET_BACK_OFFSET
+					a2:32 = mem32[ap + AmdPipe.depth_bias_const]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
 				t0 = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
 				t0 <<= 2
 				mem64[cb + gt.GpuCmdBuf.cursor_bytes] = t0
 
-				// 4. Re-apply custom scissor if caller invoked bf.scissor() in this pass
+				// 5. Re-apply custom scissor if caller invoked bf.scissor() in this pass
 				t0:32 = mem32[st + AmdState.has_custom_sc]
 				if t0:32 ~= 0 then
 					a0 := cb
@@ -1376,6 +1543,9 @@ if_abi sysv_x64
 				t0:32 = mem32[stack + frame.pcap]
 				t1 = t0
 				t1 <<= 7
+				r0 = t0
+				r0 <<= 3
+				t1 += r0
 				r0 = cur
 				r0 += t1
 				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
@@ -2235,7 +2405,7 @@ if_abi sysv_x64
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_slab: bt.Slab, h: bt.Handle, total: u64, slab_p: u64, mips: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2292,46 +2462,73 @@ if_abi sysv_x64
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
-				a0:32 = t0:32
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
+
+				a0:32 = mem32[desc + bt.TextureDesc.format]
 				invoke core.format_bpp
 				if r0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
 				pitch:32 = r0:32
-				a0:32 = mem32[desc + bt.TextureDesc.format]
-				invoke core.format_is_block4x4
-				if r0:32 ~= 0 then
-					// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
-					t0:32 = mem32[desc + bt.TextureDesc.width]
-					t0 += 3
-					t0 >>= 2
-					pitch *= t0
-					pitch += 255
-					pitch &= -256
-					t1:32 = mem32[desc + bt.TextureDesc.height]
-					t1 += 3
-					t1 >>= 2
-					t0 = pitch
-					t0 *= t1
-					mem64[stack + frame.total] = t0
-				else
-					// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
-					a0:32 = pitch:32
-					a1 = pm4v.SW_LINEAR
-					t0:32 = mem32[desc + bt.TextureDesc.format]
-					if t0:32 == bt.Format.D32F then
-						a1 = pm4v.SW_64KB_Z
+				t0:32 = mem32[stack + frame.mips]
+				if t0:32 >u 1 then
+					t1:32 = mem32[desc + bt.TextureDesc.format]
+					if t1:32 == bt.Format.D32F then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
 					end
-					a2:32 = mem32[desc + bt.TextureDesc.width]
-					a3:32 = mem32[desc + bt.TextureDesc.height]
-					invoke pm4v.surface_layout
+					// GFX10.3 SW_4KB_S tiled multi-mip allocation (supports RGBA8, HDR, R8, BC1..BC7, NPOT!)
+					a0:32 = t1:32
+					a1:32 = mem32[desc + bt.TextureDesc.width]
+					a2:32 = mem32[desc + bt.TextureDesc.height]
+					a3:32 = t0:32
+					invoke core.amd_sw4kb_s_total_bytes
 					if r0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					pitch := r0
-					mem64[stack + frame.total] = r1
+					mem64[stack + frame.total] = r0
+					pitch = 0
+				else
+					a0:32 = mem32[desc + bt.TextureDesc.format]
+					invoke core.format_is_block4x4
+					if r0:32 ~= 0 then
+						// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
+						t0:32 = mem32[desc + bt.TextureDesc.width]
+						t0 += 3
+						t0 >>= 2
+						pitch *= t0
+						pitch += 255
+						pitch &= -256
+						t1:32 = mem32[desc + bt.TextureDesc.height]
+						t1 += 3
+						t1 >>= 2
+						t0 = pitch
+						t0 *= t1
+						mem64[stack + frame.total] = t0
+					else
+						// Single source of truth for GFX10.3 linear color (256B pitch) & SW_64KB_Z D32F (128x128 macrotiles)
+						a0:32 = pitch:32
+						a1 = pm4v.SW_LINEAR
+						t0:32 = mem32[desc + bt.TextureDesc.format]
+						if t0:32 == bt.Format.D32F then
+							a1 = pm4v.SW_64KB_Z
+						end
+						a2:32 = mem32[desc + bt.TextureDesc.width]
+						a3:32 = mem32[desc + bt.TextureDesc.height]
+						invoke pm4v.surface_layout
+						if r0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						pitch := r0
+						mem64[stack + frame.total] = r1
+					end
 				end
 
 				t1 = mem64[desc + bt.TextureDesc.slab]
@@ -2357,7 +2554,12 @@ if_abi sysv_x64
 					if r0:32 == bt.Format.D32F then
 						t0 &= 0xffff
 					else
-						t0 &= 0xff
+						r0:32 = mem32[stack + frame.mips]
+						if r0:32 >u 1 then
+							t0 &= 0xfff // 4 KiB aligned for SW_4KB_S!
+						else
+							t0 &= 0xff
+						end
 					end
 					if t0 ~= 0 then
 						r0 = bt.Status.INVALID
@@ -2397,7 +2599,7 @@ if_abi sysv_x64
 				mem32[out + bt.Texture.format] = t0:32
 				t0:32 = mem32[desc + bt.TextureDesc.mem]
 				mem32[out + bt.Texture.mem] = t0:32
-				t0 = 1
+				t0:32 = mem32[stack + frame.mips]
 				mem32[out + bt.Texture.mip_levels] = t0:32
 
 				a0 := st
@@ -2405,6 +2607,10 @@ if_abi sysv_x64
 				a2 = bt.ResKind.TEXTURE
 				invoke core.table_get
 				if r0 ~= 0 then
+					t0:32 = mem32[stack + frame.mips]
+					t0:32 <<= 8
+					t0:32 |= 1
+					mem32[r0 + bt.ResSlot.flags] = t0:32
 					t0 = mem64[out + bt.Texture.gpu_va]
 					mem64[r0 + bt.ResSlot.va] = t0
 					t0 = mem64[out + bt.Texture.cpu_va]
@@ -2540,7 +2746,10 @@ if_abi sysv_x64
 					goto .done
 				end
 				ap = t0
-				ap <<= 7
+				t0 = ap
+				t0 <<= 7
+				ap <<= 3
+				ap += t0
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
@@ -2674,7 +2883,10 @@ if_abi sysv_x64
 					goto .done
 				end
 				ap = t0
-				ap <<= 7
+				t0 = ap
+				t0 <<= 7
+				ap <<= 3
+				ap += t0
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
@@ -2800,6 +3012,11 @@ if_abi sysv_x64
 						end
 					end
 				end
+				t1:32 = mem32[desc + bt.GfxDesc.flags]
+				t1:32 &= bt.GfxFlags.ALPHA_KILL
+				if t1:32 ~= 0 then
+					t0 |= gt.GPU_PASS_KILL_ENABLE
+				end
 				mem32[ap + AmdPipe.pass_flags] = t0:32
 
 				// Map GfxDesc.depth_cmp -> GFX10 DB_DEPTH_CONTROL.ZFUNC (FRAG_*)
@@ -2839,6 +3056,10 @@ if_abi sysv_x64
 				a0:32 = mem32[desc + bt.GfxDesc.color_fmt]
 				invoke _fmt_to_swap
 				mem32[ap + AmdPipe.color_swap] = r0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_const]
+				mem32[ap + AmdPipe.depth_bias_const] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_slope]
+				mem32[ap + AmdPipe.depth_bias_slope] = t0:32
 				t0 = AMD_PIPE_GFX
 				mem32[ap + AmdPipe.kind] = t0:32
 
@@ -3058,23 +3279,18 @@ if_abi sysv_x64
 					end
 				end
 				t0:32 = stage:32
+				t0:32 &= bt.Stage.VS_BUF
+				if t0:32 ~= 0 then
+					mem64[st + AmdState.vs_buf_va] = ptr
+				end
+				t0:32 = stage:32
 				t0:32 &= bt.Stage.COMPUTE
 				if t0:32 ~= 0 then
 					if ptr ~= 0 then
 						if bytes:32 == 0 then
 							mem64[st + AmdState.cs_buf_va + 0] = ptr
-						elseif bytes:32 >u 32 then
-							// 33..64B host block: { cs_buf_va[4], cs_push[0..7] }
-							a2:32 = bytes:32
-							if a2:32 >u 64 then
-								a2 = 64
-							end
-							a0 = st
-							a0 += AmdState.cs_buf_va
-							a1 := ptr
-							invoke core._copy
 						else
-							// <=32B: check if ptr is a GPU VA; if host ptr & 32B of GPU VAs -> cs_buf_va, else cs_push
+							// Check if ptr is a GPU VA -> cs_buf_va[0]
 							t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.count]
 							if t0:32 >u 0 then
 								a0 = st
@@ -3088,29 +3304,36 @@ if_abi sysv_x64
 									goto .cs_done
 								end
 							end
-							if bytes:32 == 32 then
-								t0 = mem64[ptr + 0]
-								if t0 ~= 0 then
-									a0 = st
-									a0 += AmdState.mmu
-									a1 := t0
-									a2 = 4
-									a3 = 3
-									invoke pm4v.mmu_lookup
-									if r0 ~= 0 then
+							// Host block of 32..64B starting with a valid GPU VA -> { cs_buf_va[4], cs_push[0..7] }
+							if bytes:32 >=u 32 then
+								if bytes:32 <=u 64 then
+									t0 = mem64[ptr + 0]
+									if t0 ~= 0 then
 										a0 = st
-										a0 += AmdState.cs_buf_va
-										a1 := ptr
-										a2 = 32
-										invoke core._copy
-										goto .cs_done
+										a0 += AmdState.mmu
+										a1 := t0
+										a2 = 4
+										a3 = 3
+										invoke pm4v.mmu_lookup
+										if r0 ~= 0 then
+											a0 = st
+											a0 += AmdState.cs_buf_va
+											a1 := ptr
+											a2:32 = bytes:32
+											invoke core._copy
+											goto .cs_done
+										end
 									end
 								end
+							end
+							// Compute push constants (up to 128 bytes -> st.cs_push[0..31])
+							a2:32 = bytes:32
+							if a2:32 >u 128 then
+								a2 = 128
 							end
 							a0 = st
 							a0 += AmdState.cs_push
 							a1 := ptr
-							a2:32 = bytes:32
 							invoke core._copy
 						end
 						.cs_done:
@@ -3182,6 +3405,12 @@ if_abi sysv_x64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0:32 = mem32[r0 + bt.ResSlot.flags]
+					t0:32 >>= 8
+					if t0:32 >u 1 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0 = mem64[r0 + bt.ResSlot.aux0]
 					t0 >>= 32
 					mem32[st + AmdState.pass_export_bo] = t0:32
@@ -3229,6 +3458,12 @@ if_abi sysv_x64
 						invoke core.table_get
 						if r0 == 0 then
 							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0:32 = mem32[r0 + bt.ResSlot.flags]
+						t0:32 >>= 8
+						if t0:32 >u 1 then
+							r0 = bt.Status.UNSUPPORTED
 							goto .done
 						end
 						t1 = idx
@@ -3312,6 +3547,7 @@ if_abi sysv_x64
 				mem64[st + AmdState.bound_tex_va] = t0
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				mem64[st + AmdState.bound_fs_unif_va] = t0
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				mem32[st + AmdState.bound_idx_type] = t0:32
 				mem32[st + AmdState.bound_instances] = t0:32
@@ -3646,6 +3882,26 @@ if_abi sysv_x64
 					mem64[st + AmdState.bound_tex_va] = t0
 				end
 
+				// Incremental VS storage buffer 0 rebind (SPI_SHADER_USER_DATA_VS_8..9) when vs_buf_va changed
+				t0 = mem64[st + AmdState.vs_buf_va]
+				t1 = mem64[st + AmdState.bound_vs_buf_va]
+				if t0 ~= t1 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					if t0 ~= 0 then
+						a2 := t0
+					else
+						a2 = mem64[stack + frame.eff_vs_u]
+					end
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+					mem64[st + AmdState.bound_vs_buf_va] = t0
+				end
+
 				// Compute VS/FS uniform deltas (pass 0 to draw_fast when unchanged!)
 				t0 = mem64[stack + frame.eff_vs_u]
 				t1 = mem64[st + AmdState.bound_vs_unif_va]
@@ -3755,7 +4011,43 @@ if_abi sysv_x64
 				t0:32 = mem32[stack + frame.vb_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				t0 = mem64[desc + bt.Draw.tex_table_va]
+				if t0 ~= 0 then
+					// Explicitly bind SPI_SHADER_USER_DATA_VS_6..7 for VS sample2d on first draw & pipeline switches
+					a0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
+					a1 = a0
+					a1 += 16
+					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
+					if a1 >u a3 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
+					a2 += a0
+					movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+					mem32[a2 + 0] = a3:32
+					movi @a3, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 24) - apm4r.SI_SH_REG_OFFSET) >> 2
+					mem32[a2 + 4] = a3:32
+					mem32[a2 + 8] = t0:32
+					t1 := t0
+					t1 >>= 32
+					mem32[a2 + 12] = t1:32
+					mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes] = a1
+				end
 				mem64[st + AmdState.bound_tex_va] = t0
+				// Override SPI_SHADER_USER_DATA_VS_8..9 with VS storage buffer 0 when Stage.VS_BUF is bound
+				t0 = mem64[st + AmdState.vs_buf_va]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					a2 := t0
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+				end
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				t0 = mem64[stack + frame.eff_vs_u]
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				t0 = mem64[stack + frame.eff_fs_u]
@@ -3803,6 +4095,15 @@ if_abi sysv_x64
 				t0:32 = mem32[desc + bt.Draw.idx_type]
 				if t0:32 ~= 0 then
 					a4 = mem64[desc + bt.Draw.ib_va]
+					t1:32 = mem32[desc + bt.Draw.first_index]
+					if t1:32 ~= 0 then
+						if t0:32 == bt.IndexType.U32 then
+							t1 <<= 2
+						else
+							t1 <<= 1
+						end
+						a4 += t1
+					end
 				end
 				invoke amd.cmd_draw_fast
 				if r0 ~= 0 then
@@ -4009,6 +4310,21 @@ if_abi sysv_x64
 				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.eff_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
+				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				mem64[st + AmdState.bound_tex_va] = t0
+				t0 = mem64[st + AmdState.vs_buf_va]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					a2 := t0
+					invoke amd.cmd_bind_vs_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[st + AmdState.vs_buf_va]
+				end
+				mem64[st + AmdState.bound_vs_buf_va] = t0
 				t0 = mem64[st + AmdState.vs_unif_va]
 				mem64[st + AmdState.bound_vs_unif_va] = t0
 				t0 = mem64[st + AmdState.fs_unif_va]
@@ -4107,14 +4423,26 @@ if_abi sysv_x64
 						t1 := t0
 						t1 >>= 32
 						mem32[a2 + 12] = t1:32
+						a2 += 16
+						a0 += 16
+					end
+					a3 = mem64[st + AmdState.vs_buf_va]
+					if a3 ~= 0 then
+						t0 := a3
+					end
+					if t0 ~= 0 then
 						movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
-						mem32[a2 + 16] = a3:32
+						mem32[a2 + 0] = a3:32
 						movi @a3, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 32) - apm4r.SI_SH_REG_OFFSET) >> 2
-						mem32[a2 + 20] = a3:32
-						mem32[a2 + 24] = t0:32
-						mem32[a2 + 28] = t1:32
-						a2 += 32
-						a0 += 32
+						mem32[a2 + 4] = a3:32
+						mem32[a2 + 8] = t0:32
+						t1 := t0
+						t1 >>= 32
+						mem32[a2 + 12] = t1:32
+						a2 += 16
+						a0 += 16
+						a3 = mem64[st + AmdState.vs_buf_va]
+						mem64[st + AmdState.bound_vs_buf_va] = a3
 					end
 					// 4-dw PKT3_SET_BASE(1, args_va)
 					movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)
@@ -4306,10 +4634,21 @@ if_abi sysv_x64
 				mem32[stack + frame.gd + gt.GpuDispatch.grid_z] = t0:32
 
 				// Copy up to 8 inline u32 push constants into gt.GpuDispatch.uniforms[0..7]
+				// and mirror up to 128B into st.cs_push[0..31] for extended push / dispatch_indirect
 				t0 = mem64[desc + bt.Dispatch.push_ptr]
 				t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 				if t0 ~= 0 then
 					if t1:32 >u 0 then
+						if t1:32 >u 128 then
+							t1 = 128
+						end
+						a0 = st
+						a0 += AmdState.cs_push
+						a1 := t0
+						a2 := t1
+						invoke core._copy
+						t0 = mem64[desc + bt.Dispatch.push_ptr]
+						t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 						if t1:32 >u 32 then
 							t1 = 32
 						end
@@ -4327,14 +4666,6 @@ if_abi sysv_x64
 						mem32[stack + frame.gd + gt.GpuDispatch.num_uniforms] = t1:32
 					end
 				end
-
-				// Mirror push constants into st.cs_push for subsequent dispatch_indirect
-				a0 = st
-				a0 += AmdState.cs_push
-				addr_stack @a1, frame.gd
-				a1 += gt.GpuDispatch.uniforms
-				a2 = 32
-				invoke core._copy
 
 				a0 := cmd
 				addr_stack @a1, frame.cb
@@ -5180,6 +5511,10 @@ if_abi sysv_x64
 						t0:32 &= bt.CMD_FLAG_HAS_CS_INDIRECT
 						if t0:32 ~= 0 then
 							invoke _patch_cs_indirect_mec
+							a0 = mem64[desc + bt.Submit.cmds]
+							t1 = idx
+							t1 <<= 3
+							a0 = mem64[a0 + t1]
 						end
 					end
 					t0 = mem64[a0 + bt.Cmd.cursor]
@@ -5439,10 +5774,9 @@ end
 
 end
 
-// Composable backend regions (emits internal AMD PM4/DRM dependencies cleanly)
+// Composable backend regions (emits internal AMD PM4/DRM dependencies cleanly; caller/auto emits gmem.text)
 region core, align=16
-if_abi sysv_x64
-	emit gmem.text
+if_abi linux
 	emit amdgpu.text
 	emit apm4.text
 	emit acmd.core

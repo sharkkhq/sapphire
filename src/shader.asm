@@ -124,6 +124,10 @@ SH_OP_MIN_U32           = 79
 SH_OP_MAX_U32           = 80
 SH_OP_MIN_S32           = 81
 SH_OP_MAX_S32           = 82
+SH_OP_LOAD_PC_U32       = 83
+SH_OP_LOAD_BDA_U32      = 89
+SH_OP_STORE_BDA_U32     = 90
+SH_SCRATCH_BASE         = 248
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -380,6 +384,30 @@ contract lower_target
 	outputs   abi.ret0, abi.arg1, abi.arg2
 	clobbers  abi.volatile_gp, flags
 	stack_max 3072
+	stack_net 0
+end
+
+contract _has_v2_ops
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _resolve_scratch_vregs
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _lower_v2_target
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 2560
 	stack_net 0
 end
 
@@ -888,7 +916,7 @@ parse_decl:
 		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, local_dim: u64[3], num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8], tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8]), align 16
 			mem64[stack + frame.mid] = a0
 			mem64[stack + frame.scope] = a1
 			toks = a2
@@ -2252,6 +2280,392 @@ parse_decl:
 				goto .pd_body
 			end
 
+			// Check `store32_bda <lo_vreg>, <hi_vreg>, <imm_byte_off>, <val_vreg>`
+			a0 = sv3
+			addr.near @a1, sh_s_store32_bda
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp0] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				t0 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t0
+				t0 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				if a1 ~= 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp2] = r0
+				a1 = mem64[pos_p]
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_STORE_BDA_U32
+				a2 = sv4
+				a3 = mem64[stack + frame.tmp0]
+				a4 = mem64[stack + frame.tmp1]
+				a5 = mem64[stack + frame.tmp2]
+				invoke push_op
+				goto .pd_body
+			end
+
+			// Check `store16 <buf>[<off>], <val>` (portable race-free f16 CAS loop)
+			a0 = sv3
+			addr.near @a1, sh_s_store16
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				a3 = SH_ALIAS_BUF
+				invoke find_alias
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp0] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32_IMM
+				a2 = SH_SCRATCH_BASE + 0
+				a3 = mem64[stack + frame.tmp1]
+				a4 = 0
+				movi @a5, 0xFFFFFFFC
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32_IMM
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = mem64[stack + frame.tmp1]
+				a4 = 0
+				a5 = 2
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_PACK_F16
+				a2 = SH_SCRATCH_BASE + 2
+				a3 = sv4
+				a4 = sv4
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_MOV_IMM
+				a2 = SH_SCRATCH_BASE + 3
+				a3 = 0
+				a4 = 0
+				movi @a5, 0x0000FFFF
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_MOV_IMM
+				a2 = SH_SCRATCH_BASE + 4
+				a3 = 0
+				a4 = 0
+				movi @a5, 0xFFFF0000
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_SELECT
+				a2 = SH_SCRATCH_BASE + 5
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = SH_SCRATCH_BASE + 3
+				a5 = SH_SCRATCH_BASE + 4
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_SELECT
+				a2 = SH_SCRATCH_BASE + 6
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = SH_SCRATCH_BASE + 4
+				a5 = SH_SCRATCH_BASE + 3
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32
+				a2 = SH_SCRATCH_BASE + 2
+				a3 = SH_SCRATCH_BASE + 2
+				a4 = SH_SCRATCH_BASE + 6
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_MOV_IMM
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_MOV_IMM
+				a2 = SH_SCRATCH_BASE + 6
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_WHILE_BEGIN
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_WHILE_COND
+				a2 = 0
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = SH_SCRATCH_BASE + 6
+				a5 = SH_CMP_EQ | (SH_CMPTYPE_U32 << 8)
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_LOAD_U32
+				a2 = SH_SCRATCH_BASE + 3
+				a3 = mem64[stack + frame.tmp0]
+				a4 = SH_SCRATCH_BASE + 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32
+				a2 = SH_SCRATCH_BASE + 4
+				a3 = SH_SCRATCH_BASE + 3
+				a4 = SH_SCRATCH_BASE + 5
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_OR_U32
+				a2 = SH_SCRATCH_BASE + 4
+				a3 = SH_SCRATCH_BASE + 4
+				a4 = SH_SCRATCH_BASE + 2
+				a5 = 0
+				invoke push_op
+				a5 = mem64[stack + frame.tmp0]
+				a5 <<= 8
+				a5 |= SH_SCRATCH_BASE + 4
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_ATOMIC_CAS_U32
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = SH_SCRATCH_BASE + 0
+				a4 = SH_SCRATCH_BASE + 3
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_CMP
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = SH_SCRATCH_BASE + 3
+				a5 = SH_CMP_EQ | (SH_CMPTYPE_U32 << 8)
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_WHILE_END
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				goto .pd_body
+			end
+
 			// Check `store_shared32 [<off>], <val>`
 			a0 = sv3
 			addr.near @a1, sh_s_st_sh32
@@ -2558,6 +2972,362 @@ parse_decl:
 				a2 = mem64[stack + frame.tmp0]
 				a3 = mem64[stack + frame.tmp1]
 				a4 = sv4
+				a5 = 0
+				invoke push_op
+				goto .pd_body
+			end
+
+			// RHS Form 1b: load32_bda <lo_vreg>, <hi_vreg>, <imm_byte_off>
+			a0 = sv3
+			addr.near @a1, sh_s_load32_bda
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				t0 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t0
+				t0 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				if a1 ~= 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp2] = r0
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_LOAD_BDA_U32
+				a2 = mem64[stack + frame.tmp0]
+				a3 = mem64[stack + frame.tmp1]
+				a4 = sv4
+				a5 = mem64[stack + frame.tmp2]
+				invoke push_op
+				goto .pd_body
+			end
+
+			// RHS Form 1c: load16 <buf>[<off_vreg>] -> f32
+			a0 = sv3
+			addr.near @a1, sh_s_load16
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				a3 = SH_ALIAS_BUF
+				invoke find_alias
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32_IMM
+				a2 = SH_SCRATCH_BASE + 0
+				a3 = sv4
+				a4 = 0
+				movi @a5, 0xFFFFFFFC
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_LOAD_U32
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = mem64[stack + frame.tmp1]
+				a4 = SH_SCRATCH_BASE + 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_F16_LO_TO_F32
+				a2 = SH_SCRATCH_BASE + 0
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_F16_HI_TO_F32
+				a2 = SH_SCRATCH_BASE + 1
+				a3 = SH_SCRATCH_BASE + 1
+				a4 = 0
+				a5 = 0
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_AND_U32_IMM
+				a2 = SH_SCRATCH_BASE + 2
+				a3 = sv4
+				a4 = 0
+				a5 = 2
+				invoke push_op
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_SELECT
+				a2 = mem64[stack + frame.tmp0]
+				a3 = SH_SCRATCH_BASE + 2
+				a4 = SH_SCRATCH_BASE + 1
+				a5 = SH_SCRATCH_BASE + 0
+				invoke push_op
+				goto .pd_body
+			end
+
+			// RHS Form 1d: load16_bda <lo_vreg>, <hi_vreg>, <imm_byte_off> -> f32
+			a0 = sv3
+			addr.near @a1, sh_s_load16_bda
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				t0 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t0
+				t0 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				if a1 ~= 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp2] = r0
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				a5 = mem64[stack + frame.tmp2]
+				movi @t0, 0xFFFFFFFC
+				a5 &= t0
+				addr_stack @a0, frame.sob
+				a1 = SH_OP_LOAD_BDA_U32
+				a2 = mem64[stack + frame.tmp0]
+				a3 = mem64[stack + frame.tmp1]
+				a4 = sv4
+				invoke push_op
+				t0 = mem64[stack + frame.tmp2]
+				t0 &= 2
+				if t0 ~= 0 then
+					a1 = SH_OP_F16_HI_TO_F32
+				else
+					a1 = SH_OP_F16_LO_TO_F32
+				end
+				addr_stack @a0, frame.sob
+				a2 = mem64[stack + frame.tmp0]
+				a3 = mem64[stack + frame.tmp0]
+				a4 = 0
 				a5 = 0
 				invoke push_op
 				goto .pd_body
@@ -3191,6 +3961,22 @@ parse_decl:
 				goto .bi_arg0_imm
 			end
 			sv4 = r0                                 // arg0 = vreg
+			t0 = mem64[stack + frame.tmp1]
+			if t0 == SH_OP_PACK_UNORM4X8_F32 then
+				if sv4 >=u SH_VREG_MAX - 3 then
+					a0 = toks
+					a1 = ntoks
+					a2 = pos_p
+					invoke skip_line
+					t0 = 1
+					mem64[stack + frame.had_err] = t0
+					a0 = mem64[stack + frame.file]
+					a1 = mem64[stack + frame.lline]
+					addr.near @a2, sh_m_pk_u4x8_oob
+					invoke sys.diag_err
+					goto .pd_body
+				end
+			end
 			t0 = 0
 			mem64[stack + frame.tmp3] = t0          // arg1 = 0
 			mem64[stack + frame.imm_v] = t0         // arg2/imm = 0
@@ -4473,6 +5259,12 @@ parse_decl:
 			t0 = mem64[stack + frame.stage]
 			mem32[r0 + SD_STAGE] = t0
 			t0 = mem64[stack + frame.sob + SOB_OPS]
+			a0 = t0
+			a1 = mem64[stack + frame.sob + SOB_LEN]
+			invoke _resolve_scratch_vregs
+			a0 = sv3
+			invoke ptr
+			t0 = mem64[stack + frame.sob + SOB_OPS]
 			mem64[r0 + SD_OPS] = t0
 			t0 = mem64[stack + frame.sob + SOB_LEN]
 			mem64[r0 + SD_OP_LEN] = t0
@@ -4489,6 +5281,246 @@ parse_decl:
 			t0 = mem64[stack + frame.sab + SAB_LEN]
 			mem64[r0 + SD_ALIAS_LEN] = t0
 			.pd_ret:
+		end
+		ret
+	end
+
+// _has_v2_ops(ops: arg0, count: arg1) -> 1 if any ShaderIr2-only op (83..90) present, else 0
+align 4
+_has_v2_ops:
+	do
+		let ops @ abi.arg0, cnt @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		t0 = 0
+		while t0 <u cnt do
+			t1 = t0
+			t1 <<= 3
+			t1 += ops
+			t1:32 = mem8[t1 + 0]
+			if t1:32 >=u SH_OP_LOAD_PC_U32 then
+				if t1:32 <=u SH_OP_STORE_BDA_U32 then
+					r0 = 1
+					ret
+				end
+			end
+			t0 += 1
+		end
+		r0 = 0
+		ret
+	end
+
+// _resolve_scratch_vregs(ops: arg0, count: arg1) — rewrites placeholder vregs 248..255 to max_user_vreg + 1 + k
+align 4
+_resolve_scratch_vregs:
+	do
+		let ops @ abi.arg0, cnt @ abi.arg1, maxv @ abi.arg2, has_sc @ abi.arg3
+		let opv @ abi.arg4, vv @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		maxv = 0
+		has_sc = 0
+		t0 = 0
+		while t0 <u cnt do
+			t1 = t0
+			t1 <<= 3
+			t1 += ops
+			opv:32 = mem8[t1 + 0]
+			vv:32 = mem8[t1 + 1]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				has_sc = 1
+			elseif vv:32 <u 128 then
+				if opv:32 ~= SH_OP_STORE_U32 then
+					if opv:32 ~= SH_OP_SHARED_BYTES then
+						if opv:32 ~= SH_OP_FS_OUT then
+							if opv:32 == SH_OP_SAMPLE_TEX2D then
+								vv:32 += 3
+							elseif opv:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
+								vv:32 += 3
+							end
+							if vv:32 >u maxv:32 then
+								maxv:32 = vv:32
+							end
+						end
+					end
+				end
+			end
+			vv:32 = mem8[t1 + 2]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				has_sc = 1
+			elseif vv:32 <u 128 then
+				if opv:32 ~= SH_OP_LOAD_U32 then
+					if opv:32 ~= SH_OP_MOV_UNIFORM then
+						if opv:32 ~= SH_OP_MOV_SYS then
+							if opv:32 ~= SH_OP_BARY_F then
+								if opv:32 == SH_OP_PACK_UNORM4X8_F32 then
+									vv:32 += 3
+								end
+								if vv:32 >u maxv:32 then
+									maxv:32 = vv:32
+								end
+							end
+						end
+					end
+				end
+			end
+			vv:32 = mem8[t1 + 3]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				has_sc = 1
+			elseif vv:32 <u 128 then
+				if vv:32 >u maxv:32 then
+					maxv:32 = vv:32
+				end
+			end
+			// Track 4th vreg operand packed in imm32 low byte (FMA/FNMA/SELECT/ATOMIC_CAS)
+			if opv:32 == SH_OP_FMA then
+				goto .chk_imm_vreg
+			elseif opv:32 == shir.SH_OP_FNMA then
+				goto .chk_imm_vreg
+			elseif opv:32 == SH_OP_SELECT then
+				goto .chk_imm_vreg
+			elseif opv:32 == SH_OP_ATOMIC_CAS_U32 then
+			.chk_imm_vreg:
+				vv:32 = mem8[t1 + 4]
+				if vv:32 >=u SH_SCRATCH_BASE then
+					has_sc = 1
+				elseif vv:32 <u 128 then
+					if vv:32 >u maxv:32 then
+						maxv:32 = vv:32
+					end
+				end
+			end
+			t0 += 1
+		end
+		if has_sc == 0 then
+			ret
+		end
+		maxv += 1
+		t0 = 0
+		while t0 <u cnt do
+			t1 = t0
+			t1 <<= 3
+			t1 += ops
+			opv:32 = mem8[t1 + 0]
+			vv:32 = mem8[t1 + 1]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				vv:32 -= SH_SCRATCH_BASE
+				vv:32 += maxv:32
+				mem8[t1 + 1] = vv:32
+			end
+			vv:32 = mem8[t1 + 2]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				vv:32 -= SH_SCRATCH_BASE
+				vv:32 += maxv:32
+				mem8[t1 + 2] = vv:32
+			end
+			vv:32 = mem8[t1 + 3]
+			if vv:32 >=u SH_SCRATCH_BASE then
+				vv:32 -= SH_SCRATCH_BASE
+				vv:32 += maxv:32
+				mem8[t1 + 3] = vv:32
+			end
+			if opv:32 == SH_OP_SELECT then
+				vv:32 = mem32[t1 + 4]
+				if vv:32 >=u SH_SCRATCH_BASE then
+					if vv:32 <u 256 then
+						vv:32 -= SH_SCRATCH_BASE
+						vv:32 += maxv:32
+						mem32[t1 + 4] = vv:32
+					end
+				end
+			elseif opv:32 == SH_OP_ATOMIC_CAS_U32 then
+				vv:32 = mem8[t1 + 4]
+				if vv:32 >=u SH_SCRATCH_BASE then
+					vv:32 -= SH_SCRATCH_BASE
+					vv:32 += maxv:32
+					mem8[t1 + 4] = vv:32
+				end
+			end
+			t0 += 1
+		end
+		ret
+	end
+
+// _lower_v2_target(sd: arg0, backend_id: arg1, out_buf: arg2, out_cap: arg3, art_p: arg4) -> code_bytes (>0) or <=0
+// backend_id: 0=ir3_2, 1=spv2, 2=msl2, 3=eu2, 4=rdna2
+align 4
+_lower_v2_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let sd @ abi.s0, bk @ abi.s1, obuf @ abi.s2, ocap @ abi.s3, art @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sh_ir: shir.ShaderIr, ir2: shir.ShaderIr2, desc: shir.ShaderLowerDesc, ops2: u64, scr: u64), align 16
+			sd := a0
+			bk := a1
+			obuf := a2
+			ocap := a3
+			art := a4
+			t0 = mem64[sd + SD_OP_LEN]
+			a0 = t0
+			t1 = shir.ShaderIrOp2.SIZE
+			a0 *= t1
+			if a0 == 0 then
+				a0 = shir.ShaderIrOp2.SIZE
+			end
+			invoke sys.alloc
+			mem64[stack + frame.ops2] = r0
+			movi @a0, 65536
+			invoke sys.alloc
+			mem64[stack + frame.scr] = r0
+
+			t0 = mem64[sd + SD_OPS]
+			mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+			t0 = mem64[sd + SD_OP_LEN]
+			mem64[stack + frame.sh_ir + shir.ShaderIr.count] = t0
+			mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = t0
+			t0 = mem32[sd + SD_LOCAL_X]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+			t0 = mem32[sd + SD_LOCAL_Y]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+			t0 = mem32[sd + SD_LOCAL_Z]
+			mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+			t0 = mem32[sd + SD_NUM_BUFS]
+			t1 = mem32[sd + SD_STAGE]
+			t1:32 <<= 8
+			t0:32 |= t1:32
+			mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
+
+			addr_stack @a0, frame.sh_ir
+			addr_stack @a1, frame.ir2
+			a2 = mem64[stack + frame.ops2]
+			a3 = mem64[sd + SD_OP_LEN]
+			invoke shir.upgrade_v1_to_v2
+			if r0 == 0 then
+				r0 = 0
+				goto .done
+			end
+
+			addr_stack @t0, frame.ir2
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.ir_ptr] = t0
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.out_buf] = obuf
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.out_cap] = ocap
+			t0 = mem64[stack + frame.scr]
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.scratch] = t0
+			movi @t0, 65536
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.scratch_bytes] = t0
+			mem64[stack + frame.desc + shir.ShaderLowerDesc.artifact] = art
+
+			addr_stack @a0, frame.desc
+			if bk == 0 then
+				invoke gpu_ir3_2.lower_v2
+			elseif bk == 1 then
+				invoke gpu_spv2.lower_v2
+			elseif bk == 2 then
+				invoke gpu_msl2.lower_v2
+				if r0 >s 0 then
+					if r0 <u ocap then
+						t0 = 0
+						mem8[obuf + r0] = t0:32
+					end
+				end
+			elseif bk == 3 then
+				invoke gpu_eu2.lower_v2
+			else
+				invoke gpu_rdna2.lower_v2
+			end
+			.done:
 		end
 		ret
 	end
@@ -4617,14 +5649,30 @@ lower_target:
 				t0:32 |= t1:32
 				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-				addr_stack @a0, frame.sh_ir
-				a1 = out_buf
-				a2 = mem64[stack + frame.cap_u]
-				addr_stack @a3, frame.art
-				a4 = mem64[stack + frame.prov_sink]
-				invoke gpu_ir3.lower_with_prov
-				if r0 == 0 then
-					goto .lt_fail
+				a0 = mem64[sd + SD_OPS]
+				a1 = slen
+				invoke _has_v2_ops
+				if r0 ~= 0 then
+					a0 = sd
+					a1 = 0
+					a2 = out_buf
+					a3 = mem64[stack + frame.cap_u]
+					a3 <<= 3
+					addr_stack @a4, frame.art
+					invoke _lower_v2_target
+					if r0 <=s 0 then
+						goto .lt_fail
+					end
+				else
+					addr_stack @a0, frame.sh_ir
+					a1 = out_buf
+					a2 = mem64[stack + frame.cap_u]
+					addr_stack @a3, frame.art
+					a4 = mem64[stack + frame.prov_sink]
+					invoke gpu_ir3.lower_with_prov
+					if r0 == 0 then
+						goto .lt_fail
+					end
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4673,14 +5721,30 @@ lower_target:
 				t0:32 |= t1:32
 				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-				addr_stack @a0, frame.sh_ir
-				a1 = out_buf
-				a2 = mem64[stack + frame.cap_u]
-				addr_stack @a3, frame.art
-				a4 = mem64[stack + frame.prov_sink]
-				invoke gpu_spv.lower_with_prov
-				if r0 == 0 then
-					goto .lt_fail
+				a0 = mem64[sd + SD_OPS]
+				a1 = slen
+				invoke _has_v2_ops
+				if r0 ~= 0 then
+					a0 = sd
+					a1 = 1
+					a2 = out_buf
+					a3 = mem64[stack + frame.cap_u]
+					a3 <<= 2
+					addr_stack @a4, frame.art
+					invoke _lower_v2_target
+					if r0 <=s 0 then
+						goto .lt_fail
+					end
+				else
+					addr_stack @a0, frame.sh_ir
+					a1 = out_buf
+					a2 = mem64[stack + frame.cap_u]
+					addr_stack @a3, frame.art
+					a4 = mem64[stack + frame.prov_sink]
+					invoke gpu_spv.lower_with_prov
+					if r0 == 0 then
+						goto .lt_fail
+					end
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4722,13 +5786,28 @@ lower_target:
 				t0:32 |= t1:32
 				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-				addr_stack @a0, frame.sh_ir
-				a1 = out_buf
-				a2 = mem64[stack + frame.cap_u]
-				addr_stack @a3, frame.art
-				invoke gpu_msl.lower
-				if r0 <s 0 then
-					goto .lt_fail
+				a0 = mem64[sd + SD_OPS]
+				a1 = slen
+				invoke _has_v2_ops
+				if r0 ~= 0 then
+					a0 = sd
+					a1 = 2
+					a2 = out_buf
+					a3 = mem64[stack + frame.cap_u]
+					addr_stack @a4, frame.art
+					invoke _lower_v2_target
+					if r0 <=s 0 then
+						goto .lt_fail
+					end
+				else
+					addr_stack @a0, frame.sh_ir
+					a1 = out_buf
+					a2 = mem64[stack + frame.cap_u]
+					addr_stack @a3, frame.art
+					invoke gpu_msl.lower
+					if r0 <s 0 then
+						goto .lt_fail
+					end
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4956,16 +6035,33 @@ lower_target:
 				t0:32 |= t1:32
 				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-				addr_stack @a0, frame.sh_ir
-				a1 = out_buf
-				a2 = slen
-				a2 <<= 9
-				a2 += 512
-				addr_stack @a3, frame.art
-				a4 = mem64[stack + frame.is_r3]
-				invoke gpu_eu.lower_isa
+				a0 = mem64[sd + SD_OPS]
+				a1 = slen
+				invoke _has_v2_ops
 				if r0 ~= 0 then
-					goto .lt_fail
+					a0 = sd
+					a1 = 3
+					a2 = out_buf
+					a3 = slen
+					a3 <<= 9
+					a3 += 512
+					addr_stack @a4, frame.art
+					invoke _lower_v2_target
+					if r0 <=s 0 then
+						goto .lt_fail
+					end
+				else
+					addr_stack @a0, frame.sh_ir
+					a1 = out_buf
+					a2 = slen
+					a2 <<= 9
+					a2 += 512
+					addr_stack @a3, frame.art
+					a4 = mem64[stack + frame.is_r3]
+					invoke gpu_eu.lower_isa
+					if r0 ~= 0 then
+						goto .lt_fail
+					end
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -5176,20 +6272,36 @@ lower_target:
 			t0:32 |= t1:32
 			mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-			addr_stack @a0, frame.sh_ir
-			a1 = out_buf
-			a2 = mem64[stack + frame.cap_u]
-			addr_stack @a3, frame.art
-			t0 = mem64[stack + frame.is_r3]
-			if t0 ~= 0 then
-				a4 = gpu_rdna.RDNA_GEN_3
+			a0 = mem64[sd + SD_OPS]
+			a1 = slen
+			invoke _has_v2_ops
+			if r0 ~= 0 then
+				a0 = sd
+				a1 = 4
+				a2 = out_buf
+				a3 = mem64[stack + frame.cap_u]
+				a3 <<= 2
+				addr_stack @a4, frame.art
+				invoke _lower_v2_target
+				if r0 <=s 0 then
+					goto .lt_fail
+				end
 			else
-				a4 = gpu_rdna.RDNA_GEN_2
-			end
-			a5 = mem64[stack + frame.prov_sink]
-			invoke gpu_rdna.lower_with_prov
-			if r0 == 0 then
-				goto .lt_fail
+				addr_stack @a0, frame.sh_ir
+				a1 = out_buf
+				a2 = mem64[stack + frame.cap_u]
+				addr_stack @a3, frame.art
+				t0 = mem64[stack + frame.is_r3]
+				if t0 ~= 0 then
+					a4 = gpu_rdna.RDNA_GEN_3
+				else
+					a4 = gpu_rdna.RDNA_GEN_2
+				end
+				a5 = mem64[stack + frame.prov_sink]
+				invoke gpu_rdna.lower_with_prov
+				if r0 == 0 then
+					goto .lt_fail
+				end
 			end
 
 			a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -5606,6 +6718,11 @@ sh_s_sample2d:   byte "sample2d", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
 sh_s_store32:    byte "store32", 0
+sh_s_load32_bda: byte "load32_bda", 0
+sh_s_store32_bda: byte "store32_bda", 0
+sh_s_load16:     byte "load16", 0
+sh_s_load16_bda: byte "load16_bda", 0
+sh_s_store16:    byte "store16", 0
 sh_s_shared:     byte "shared", 0
 sh_s_ld_sh32:    byte "load_shared32", 0
 sh_s_st_sh32:    byte "store_shared32", 0
@@ -5725,6 +6842,7 @@ sh_m_sh_stmt:    byte "invalid statement inside 'shader' block", 0
 sh_m_sh_eof:     byte "unterminated 'shader' block (missing 'end')", 0
 sh_m_sh_dup:     byte "duplicate shader declaration in module", 0
 sh_m_sh_lim:     byte "exceeded maximum shader declarations", 0
+sh_m_pk_u4x8_oob: byte "pack_unorm4x8 source vreg must be <= v124 (reads 4 consecutive lanes)", 0
 sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address or nobits region", 0
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
@@ -5736,7 +6854,7 @@ align 8
 sh_res_tbl:
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
 	qword sh_s_buffer - sh_res_tbl, sh_s_uniform - sh_res_tbl, sh_s_texture - sh_res_tbl, sh_s_sample2d - sh_res_tbl, sh_s_let - sh_res_tbl, sh_s_mrt - sh_res_tbl, sh_s_exp_pid - sh_res_tbl
-	qword sh_s_load32 - sh_res_tbl, sh_s_store32 - sh_res_tbl, sh_s_end_shader - sh_res_tbl, sh_s_end - sh_res_tbl
+	qword sh_s_load32 - sh_res_tbl, sh_s_store32 - sh_res_tbl, sh_s_load32_bda - sh_res_tbl, sh_s_store32_bda - sh_res_tbl, sh_s_load16 - sh_res_tbl, sh_s_load16_bda - sh_res_tbl, sh_s_store16 - sh_res_tbl, sh_s_end_shader - sh_res_tbl, sh_s_end - sh_res_tbl
 	qword sh_s_shared - sh_res_tbl, sh_s_ld_sh32 - sh_res_tbl, sh_s_st_sh32 - sh_res_tbl, sh_s_barrier - sh_res_tbl, sh_s_atom_add - sh_res_tbl, sh_s_atom_f32 - sh_res_tbl, sh_s_atom_cas - sh_res_tbl
 	qword sh_s_bary - sh_res_tbl, sh_s_bary_last - sh_res_tbl
 	qword sh_s_shader - sh_res_tbl, sh_s_compute - sh_res_tbl, sh_s_vertex - sh_res_tbl, sh_s_fragment - sh_res_tbl, sh_s_local - sh_res_tbl, sh_s_as - sh_res_tbl, sh_s_meta - sh_res_tbl

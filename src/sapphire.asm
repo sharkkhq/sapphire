@@ -15,14 +15,19 @@ else
 end
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as gpu_ir3
+import "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
 import "std/gpu/spirv.asm" as gpu_spv
+import "std/gpu/spirv_v2.asm" as gpu_spv2
 import "std/gpu/amd/rdna.asm" as gpu_rdna
+import "std/gpu/amd/rdna_v2.asm" as gpu_rdna2
 import "std/gpu/apple/msl.asm" as gpu_msl
+import "std/gpu/apple/msl_v2.asm" as gpu_msl2
 import "std/gpu/dxil.asm" as gpu_dxil
 import "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
 import "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
 import "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
 import "std/gpu/intel/eu.asm" as gpu_eu
+import "std/gpu/intel/eu_v2.asm" as gpu_eu2
 import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/gpu/nvidia/sass64.asm" as gpu_sass64
 import "std/crypto/blake3.asm" as blake3
@@ -80,6 +85,12 @@ GPU_CPU_NEON    = 18
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
 FMT_EXE       = 2
+
+// ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
+OPT_LVL_NONE   = 0
+OPT_LVL_SAFE   = 1
+OPT_LVL_MAX    = 2
+ALIGN_FILL_NOP = 0x100
 
 // ---- Relocation Operators (for --format elf64-obj) ----
 RELOC_OP_NONE       = 0
@@ -404,8 +415,10 @@ struct State
 	loc_ht_mask:     u64
 	sym_ht_cnt:      u64
 	loc_ht_cnt:      u64
+	opt_level:       u64
+	opt_applied:     u64
 end
-assert State.SIZE == 1600
+assert State.SIZE == 1616
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -617,6 +630,8 @@ ST_SYM_HT_MASK     = State.sym_ht_mask
 ST_LOC_HT_MASK     = State.loc_ht_mask
 ST_SYM_HT_CNT      = State.sym_ht_cnt
 ST_LOC_HT_CNT      = State.loc_ht_cnt
+ST_OPT_LEVEL       = State.opt_level
+ST_OPT_APPLIED     = State.opt_applied
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1117,17 +1132,19 @@ enum StmtKind
 	PADTO
 	RESERVE
 	INSN
+	EMIT_REG
 end
-assert StmtKind.COUNT == 8
+assert StmtKind.COUNT == 9
 
-STMT_LABEL  = StmtKind.LABEL
-STMT_ANCHOR = StmtKind.ANCHOR
-STMT_DATA   = StmtKind.DATA
-STMT_FILL   = StmtKind.FILL
-STMT_ALIGN  = StmtKind.ALIGN
-STMT_PADTO  = StmtKind.PADTO
-STMT_RESERVE = StmtKind.RESERVE
-STMT_INSN   = StmtKind.INSN
+STMT_LABEL    = StmtKind.LABEL
+STMT_ANCHOR   = StmtKind.ANCHOR
+STMT_DATA     = StmtKind.DATA
+STMT_FILL     = StmtKind.FILL
+STMT_ALIGN    = StmtKind.ALIGN
+STMT_PADTO    = StmtKind.PADTO
+STMT_RESERVE  = StmtKind.RESERVE
+STMT_INSN     = StmtKind.INSN
+STMT_EMIT_REG = StmtKind.EMIT_REG
 
 struct Stmt
 	kind:     u64
@@ -2867,7 +2884,7 @@ manifest_check_diff:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_olds @ abi.s2, s_ocnt @ abi.s3, s_ocap @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(items: u64, ncnt: u64, oi: u64, ni: u64, diffs: u64, sv_obuf: u64, sv_olen: u64, sv_new_ver: u64, sv_new_hex: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(items: u64, ncnt: u64, oi: u64, ni: u64, diffs: u64, sv_olen: u64, sv_new_ver: u64, sv_new_hex: u64), align 16
 			s_cur = a0
 			s_end = a0
 			s_end += a1
@@ -3923,15 +3940,21 @@ align 4
 include once "core_abi.asm"
 align 4
 include once "shader.asm" as shdr
+emit shir.text
 emit gpu_ir3.text
+emit gpu_ir3_2.text
 emit gpu_spv.text
+emit gpu_spv2.text
 emit gpu_rdna.text
+emit gpu_rdna2.text
 emit gpu_msl.text
+emit gpu_msl2.text
 emit gpu_dxil.text
 emit gpu_cpu_neon.text
 emit gpu_cpu_sse2.text
 emit gpu_cpu_avx2.text
 emit gpu_eu.text
+emit gpu_eu2.text
 emit gpu_sass.text
 emit gpu_sass64.text
 emit blake3.text
@@ -3990,6 +4013,8 @@ align 4
 include once "debug_info.asm"
 align 4
 include once "advise.asm"
+align 4
+include once "core_opt.asm"
 align 4
 include once "advise_contracts.asm"
 align 4

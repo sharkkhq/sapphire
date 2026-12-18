@@ -69,7 +69,7 @@ contract fill_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 144
+    stack_max 176
     stack_net 0
 end
 
@@ -77,7 +77,7 @@ contract draw_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 208
+    stack_max 240
     stack_net 0
 end
 
@@ -85,7 +85,7 @@ contract hline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 192
     stack_net 0
 end
 
@@ -93,7 +93,7 @@ contract vline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 192
     stack_net 0
 end
 
@@ -101,7 +101,7 @@ contract put_pixel
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 192
     stack_net 0
 end
 
@@ -109,7 +109,7 @@ contract draw_line
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 272
+    stack_max 288
     stack_net 0
 end
 
@@ -117,7 +117,7 @@ contract draw_char
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 768
+    stack_max 1088
     stack_net 0
 end
 
@@ -125,7 +125,7 @@ contract draw_text
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 848
+    stack_max 1152
     stack_net 0
 end
 
@@ -133,7 +133,7 @@ contract fmt_u64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 32
+    stack_max 64
     stack_net 0
 end
 
@@ -141,7 +141,7 @@ contract fmt_i64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 32
+    stack_max 80
     stack_net 0
 end
 

@@ -63,14 +63,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 544
         stack_net 0
     end
     contract native_write_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 608
         stack_net 0
     end
     contract native_read_mem
@@ -585,13 +585,19 @@ if_arch x86_64
     .hw:
         mov rsi, rdx
         call bpt.add_hw
-        test rdx, rdx
-        jz .no_slots
+        cmp rdx, 1
+        jne .hw_fail
         test rbx, rbx
         jz .ok
         mov dword [rbx], eax
     .ok:
         xor eax, eax
+        pop rbx
+        ret
+    .hw_fail:
+        cmp rdx, 2
+        je .no_slots
+        mov rax, t.TERR_IO
         pop rbx
         ret
     .no_slots:

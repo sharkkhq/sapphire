@@ -129,12 +129,45 @@ BOP_ROR32    = 11
 BOP_ROL64    = 12
 BOP_ROR64    = 13
 
-// Mirrors a64_enc.{RCLS_B,RCLS_S,RCLS_D,RCLS_V,ARR_8B,AOP_BARRIER} (kept local for wp13 stub compatibility)
+// Portable scalar FP builtin kinds (fpop_kind)
+// Unary (1..8): dst = op(src)
+FPOP_F32_SQRT   = 1
+FPOP_F64_SQRT   = 2
+FPOP_F32_TO_F64 = 3
+FPOP_F64_TO_F32 = 4
+FPOP_I64_TO_F32 = 5
+FPOP_I64_TO_F64 = 6
+FPOP_F32_TO_I64 = 7
+FPOP_F64_TO_I64 = 8
+// Binary arithmetic (9..20): dst = op(a, b)
+FPOP_F32_ADD    = 9
+FPOP_F32_SUB    = 10
+FPOP_F32_MUL    = 11
+FPOP_F32_DIV    = 12
+FPOP_F32_MIN    = 13
+FPOP_F32_MAX    = 14
+FPOP_F64_ADD    = 15
+FPOP_F64_SUB    = 16
+FPOP_F64_MUL    = 17
+FPOP_F64_DIV    = 18
+FPOP_F64_MIN    = 19
+FPOP_F64_MAX    = 20
+// Binary comparison (21..26): dst = op(a, b) -> 0 or 1 (NaN -> 0)
+FPOP_F32_CMP_EQ = 21
+FPOP_F32_CMP_LT = 22
+FPOP_F32_CMP_LE = 23
+FPOP_F64_CMP_EQ = 24
+FPOP_F64_CMP_LT = 25
+FPOP_F64_CMP_LE = 26
+
+// Mirrors x86_enc.XR_XMM & a64_enc.{RCLS_B,RCLS_S,RCLS_D,RCLS_V,ARR_8B,AOP_COND,AOP_BARRIER} (kept local for wp13 stub compatibility)
+EXT_X86_XR_XMM      = 9
 EXT_A64_RCLS_B      = 6
 EXT_A64_RCLS_S      = 8
 EXT_A64_RCLS_D      = 9
 EXT_A64_RCLS_V      = 11
 EXT_A64_ARR_8B      = 1
+EXT_A64_AOP_COND    = 5
 EXT_A64_AOP_BARRIER = 6
 
 // ExpandNote record (40 bytes): --expand note for elided `:=`
@@ -707,6 +740,49 @@ contract emit_rot
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	clobbers  abi.volatile_gp, flags
 	stack_max 768
+	stack_net 0
+end
+contract fpop_kind
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract _emit_x86_2r
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract _emit_x86_r_imm
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract _emit_x86_jcc_priv
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract _emit_a64_2r
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract _emit_a64_3r
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract emit_fpop
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
 	stack_net 0
 end
 contract parse_port_barrier
@@ -3525,6 +3601,35 @@ bitop_kind:
 		ret
 	end
 
+// fpop_kind(a0=name) -> r0=FPOP_* (0 if none)
+fpop_kind:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let name @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			name = a0
+			addr.near @tbl, ext_fpop_tbl
+			base = tbl
+			.lp:
+			a1 = mem64[tbl]
+			if a1 == 0 then
+				r0 = 0
+				goto .ret
+			end
+			a1 += base
+			a0 = name
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = mem64[tbl + 8]
+				goto .ret
+			end
+			tbl += 16
+			goto .lp
+			.ret:
+		end
+		ret
+	end
+
 // emit_stmt_helper(a0=ctx, a1=insn_ptr, a2=line) -> r0=Stmt*
 emit_stmt:
 	do
@@ -4931,6 +5036,1071 @@ emit_rot:
 		end
 		ret
 	end
+
+// _emit_x86_2r(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=(cls1<<8)|reg1, a4=line)
+_emit_x86_2r:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, p0 @ abi.s1, p1 @ abi.s2, line @ abi.s3, insn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			p0 = a2
+			p1 = a3
+			line = a4
+			a2 = 2
+			a3 = line
+			invoke alloc_x86
+			insn = r0
+			a0 = insn
+			a0 += x86_enc.XI_OPS
+			a1 = p0
+			a1 >>= 8
+			a2 = p0
+			a2 &= 0xff
+			a3 = line
+			invoke xop_reg
+			a0 = insn
+			a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+			a1 = p1
+			a1 >>= 8
+			a2 = p1
+			a2 &= 0xff
+			a3 = line
+			invoke xop_reg
+			a0 = ctx
+			a1 = insn
+			a2 = line
+			invoke emit_stmt
+		end
+		ret
+	end
+
+// _emit_x86_r_imm(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=imm_u64, a4=line)
+_emit_x86_r_imm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, p0 @ abi.s1, imm @ abi.s2, line @ abi.s3, insn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			p0 = a2
+			imm = a3
+			line = a4
+			a2 = 2
+			a3 = line
+			invoke alloc_x86
+			insn = r0
+			a0 = insn
+			a0 += x86_enc.XI_OPS
+			a1 = p0
+			a1 >>= 8
+			a2 = p0
+			a2 &= 0xff
+			a3 = line
+			invoke xop_reg
+			a0 = imm
+			a1 = 0
+			a2 = line
+			a3 = mem64[ctx + EC_FILE]
+			invoke expr.make_int
+			a1 = r0
+			a0 = insn
+			a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+			a2 = line
+			invoke xop_imm
+			a0 = ctx
+			a1 = insn
+			a2 = line
+			invoke emit_stmt
+		end
+		ret
+	end
+
+// _emit_x86_jcc_priv(a0=ctx, a1=mnem, a2=priv_sym_idx, a3=line)
+_emit_x86_jcc_priv:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, sym @ abi.s1, line @ abi.s2, insn @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ctx = a0
+			sym = a2
+			line = a3
+			a2 = 1
+			a3 = line
+			invoke alloc_x86
+			insn = r0
+			a0 = sym
+			a1 = line
+			a2 = mem64[ctx + EC_FILE]
+			invoke expr.make_priv_sym
+			a1 = r0
+			a0 = insn
+			a0 += x86_enc.XI_OPS
+			a2 = line
+			invoke xop_imm
+			a0 = ctx
+			a1 = insn
+			a2 = line
+			invoke emit_stmt
+		end
+		ret
+	end
+
+// _emit_a64_2r(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=(cls1<<8)|reg1, a4=line)
+_emit_a64_2r:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, p0 @ abi.s1, p1 @ abi.s2, line @ abi.s3, insn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			p0 = a2
+			p1 = a3
+			line = a4
+			a2 = 2
+			a3 = line
+			invoke alloc_a64
+			insn = r0
+			a0 = insn
+			a0 += a64_enc.AI_OPS
+			a1 = p0
+			a1 >>= 8
+			a2 = p0
+			a2 &= 0xff
+			a3 = line
+			invoke aop_reg
+			a0 = insn
+			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+			a1 = p1
+			a1 >>= 8
+			a2 = p1
+			a2 &= 0xff
+			a3 = line
+			invoke aop_reg
+			a0 = ctx
+			a1 = insn
+			a2 = line
+			invoke emit_stmt
+		end
+		ret
+	end
+
+// _emit_a64_3r(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=(cls1<<8)|reg1, a4=(cls2<<8)|reg2, a5=line)
+_emit_a64_3r:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, p0 @ abi.s1, p1 @ abi.s2, p2 @ abi.s3, insn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64), align 16
+			ctx = a0
+			p0 = a2
+			p1 = a3
+			p2 = a4
+			mem64[stack + frame.line] = a5
+			a2 = 3
+			a3 = a5
+			invoke alloc_a64
+			insn = r0
+			a0 = insn
+			a0 += a64_enc.AI_OPS
+			a1 = p0
+			a1 >>= 8
+			a2 = p0
+			a2 &= 0xff
+			a3 = mem64[stack + frame.line]
+			invoke aop_reg
+			a0 = insn
+			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+			a1 = p1
+			a1 >>= 8
+			a2 = p1
+			a2 &= 0xff
+			a3 = mem64[stack + frame.line]
+			invoke aop_reg
+			a0 = insn
+			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+			a1 = p2
+			a1 >>= 8
+			a2 = p2
+			a2 &= 0xff
+			a3 = mem64[stack + frame.line]
+			invoke aop_reg
+			a0 = ctx
+			a1 = insn
+			a2 = mem64[stack + frame.line]
+			invoke emit_stmt
+		end
+		ret
+	end
+
+// emit_fpop(a0=ctx, a1=dst, a2=src1, a3=src2, a4=kind(FPOP_*), a5=line)
+emit_fpop:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, dst @ abi.s1, src1 @ abi.s2, src2 @ abi.s3, kind @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, insn: u64, aux: u64, is_f64: u64, lbl0: u64, lbl1: u64), align 16
+			ctx = a0
+			dst = a1
+			src1 = a2
+			src2 = a3
+			kind = a4
+			mem64[stack + frame.line] = a5
+
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 ~= sapphire.ARCH_AARCH64 then
+				// ---- x86-64 lowering (volatile xmm0, xmm1 only) ----
+				if kind <=s FPOP_F64_TO_I64 then
+					// Step 1: load or convert src1 into xmm0
+					match kind
+						when FPOP_F32_SQRT, FPOP_F32_TO_F64, FPOP_F32_TO_I64 then
+							a0 = ctx
+							addr.near @a1, ext_mn_movd
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = src1
+							a3 |= x86_enc.XR_GP32 << 8
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_F64_SQRT, FPOP_F64_TO_F32, FPOP_F64_TO_I64 then
+							a0 = ctx
+							addr.near @a1, ext_mn_movq
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = src1
+							a3 += x86_enc.XR_GP64 << 8
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						else
+							// i64_to_f32 / i64_to_f64: dep-break xmm0 then cvtsi2s{s,d} xmm0, src1_64
+							a0 = ctx
+							addr.near @a1, ext_mn_xorps
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							if kind == FPOP_I64_TO_F32 then
+								addr.near @a1, ext_mn_cvtsi2ss
+							else
+								addr.near @a1, ext_mn_cvtsi2sd
+							end
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = src1
+							a3 += x86_enc.XR_GP64 << 8
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+					end
+					// Step 2: compute (if needed) and move result to dst
+					match kind
+						when FPOP_F32_SQRT then
+							a0 = ctx
+							addr.near @a1, ext_mn_sqrtss
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_movd
+							a2 = dst
+							a2 |= x86_enc.XR_GP32 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_F64_SQRT then
+							a0 = ctx
+							addr.near @a1, ext_mn_sqrtsd
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_movq
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_F32_TO_F64 then
+							a0 = ctx
+							addr.near @a1, ext_mn_cvtss2sd
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_movq
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_F64_TO_F32 then
+							a0 = ctx
+							addr.near @a1, ext_mn_cvtsd2ss
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_movd
+							a2 = dst
+							a2 |= x86_enc.XR_GP32 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_I64_TO_F32 then
+							a0 = ctx
+							addr.near @a1, ext_mn_movd
+							a2 = dst
+							a2 |= x86_enc.XR_GP32 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_I64_TO_F64 then
+							a0 = ctx
+							addr.near @a1, ext_mn_movq
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+						when FPOP_F32_TO_I64, FPOP_F64_TO_I64 then
+							// Saturating float->i64 matching AArch64 fcvtzs bit-for-bit:
+							// NaN -> 0, x >= +2^63 (+Inf) -> INT64_MAX, x <= -2^63 (-Inf) -> INT64_MIN.
+							// Uses only xmm0, dst, and flags (no extra GP/XMM clobbers).
+							a0 = ctx
+							if kind == FPOP_F32_TO_I64 then
+								addr.near @a1, ext_mn_cvttss2si
+							else
+								addr.near @a1, ext_mn_cvttsd2si
+							end
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							a1 = mem64[stack + frame.line]
+							invoke new_priv
+							mem64[stack + frame.lbl0] = r0
+							a0 = ctx
+							a1 = mem64[stack + frame.line]
+							invoke new_priv
+							mem64[stack + frame.lbl1] = r0
+							// Fast path: check dst == INT64_MIN (0x8000000000000000) via rol/cmp/ror (ror preserves ZF)
+							a0 = ctx
+							addr.near @a1, ext_mn_rol
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							addr.near @a1, ext_mn_cmp
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							addr.near @a1, ext_mn_ror
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							addr.near @a1, ext_mn_jnz
+							a2 = mem64[stack + frame.lbl0]
+							a3 = mem64[stack + frame.line]
+							invoke _emit_x86_jcc_priv
+							// Slow path: NaN -> 0; negative -> INT64_MIN; positive -> INT64_MAX
+							a0 = ctx
+							if kind == FPOP_F32_TO_I64 then
+								addr.near @a1, ext_mn_ucomiss
+							else
+								addr.near @a1, ext_mn_ucomisd
+							end
+							a2 = (EXT_X86_XR_XMM << 8) | 0
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_jp
+							a2 = mem64[stack + frame.lbl1]
+							a3 = mem64[stack + frame.line]
+							invoke _emit_x86_jcc_priv
+							a0 = ctx
+							if kind == FPOP_F32_TO_I64 then
+								addr.near @a1, ext_mn_movd
+								a2 = dst
+								a2 |= x86_enc.XR_GP32 << 8
+							else
+								addr.near @a1, ext_mn_movq
+								a2 = dst
+								a2 += x86_enc.XR_GP64 << 8
+							end
+							a3 = (EXT_X86_XR_XMM << 8) | 0
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_test
+							if kind == FPOP_F32_TO_I64 then
+								a2 = dst
+								a2 |= x86_enc.XR_GP32 << 8
+							else
+								a2 = dst
+								a2 += x86_enc.XR_GP64 << 8
+							end
+							a3 = a2
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							addr.near @a1, ext_mn_mov
+							a2 = dst
+							a2 |= x86_enc.XR_GP32 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							addr.near @a1, ext_mn_ror
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							addr.near @a1, ext_mn_js
+							a2 = mem64[stack + frame.lbl0]
+							a3 = mem64[stack + frame.line]
+							invoke _emit_x86_jcc_priv
+							a0 = ctx
+							addr.near @a1, ext_mn_sub
+							a2 = dst
+							a2 += x86_enc.XR_GP64 << 8
+							a3 = 1
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_r_imm
+							a0 = ctx
+							a1 = mem64[stack + frame.lbl0]
+							a2 = mem64[stack + frame.line]
+							invoke emit_jump_priv
+							a0 = ctx
+							a1 = mem64[stack + frame.lbl1]
+							a2 = mem64[stack + frame.line]
+							invoke place_priv
+							a0 = ctx
+							addr.near @a1, ext_mn_xor
+							a2 = dst
+							a2 |= x86_enc.XR_GP32 << 8
+							a3 = a2
+							a4 = mem64[stack + frame.line]
+							invoke _emit_x86_2r
+							a0 = ctx
+							a1 = mem64[stack + frame.lbl0]
+							a2 = mem64[stack + frame.line]
+							invoke place_priv
+					end
+					goto .ret
+				end
+
+				// Binary x86-64: determine f64 vs f32
+				t0 = 0
+				if kind >=s FPOP_F64_ADD then
+					if kind <=s FPOP_F64_MAX then
+						t0 = 1
+					end
+				end
+				if kind >=s FPOP_F64_CMP_EQ then
+					t0 = 1
+				end
+				mem64[stack + frame.is_f64] = t0
+
+				// Load src1 -> xmm0, src2 -> xmm1
+				if t0 ~= 0 then
+					a0 = ctx
+					addr.near @a1, ext_mn_movq
+					a2 = (EXT_X86_XR_XMM << 8) | 0
+					a3 = src1
+					a3 += x86_enc.XR_GP64 << 8
+					a4 = mem64[stack + frame.line]
+					invoke _emit_x86_2r
+					a0 = ctx
+					addr.near @a1, ext_mn_movq
+					a2 = (EXT_X86_XR_XMM << 8) | 1
+					a3 = src2
+					a3 += x86_enc.XR_GP64 << 8
+					a4 = mem64[stack + frame.line]
+					invoke _emit_x86_2r
+				else
+					a0 = ctx
+					addr.near @a1, ext_mn_movd
+					a2 = (EXT_X86_XR_XMM << 8) | 0
+					a3 = src1
+					a3 |= x86_enc.XR_GP32 << 8
+					a4 = mem64[stack + frame.line]
+					invoke _emit_x86_2r
+					a0 = ctx
+					addr.near @a1, ext_mn_movd
+					a2 = (EXT_X86_XR_XMM << 8) | 1
+					a3 = src2
+					a3 |= x86_enc.XR_GP32 << 8
+					a4 = mem64[stack + frame.line]
+					invoke _emit_x86_2r
+				end
+
+				if kind <s FPOP_F32_CMP_EQ then
+					// IEEE-754 minNum/maxNum matching AArch64 fminnm/fmaxnm bit-for-bit (NaN & +-0.0)
+					t0 = 0
+					if kind == FPOP_F32_MIN then
+						t0 = 1
+					elseif kind == FPOP_F64_MIN then
+						t0 = 1
+					elseif kind == FPOP_F32_MAX then
+						t0 = 2
+					elseif kind == FPOP_F64_MAX then
+						t0 = 2
+					end
+					if t0 ~= 0 then
+						mem64[stack + frame.aux] = t0
+						a0 = ctx
+						a1 = mem64[stack + frame.line]
+						invoke new_priv
+						mem64[stack + frame.lbl0] = r0
+						a0 = ctx
+						a1 = mem64[stack + frame.line]
+						invoke new_priv
+						mem64[stack + frame.lbl1] = r0
+						// If b is NaN -> return a
+						a0 = ctx
+						t1 = mem64[stack + frame.is_f64]
+						if t1 ~= 0 then
+							addr.near @a1, ext_mn_ucomisd
+						else
+							addr.near @a1, ext_mn_ucomiss
+						end
+						a2 = (EXT_X86_XR_XMM << 8) | 1
+						a3 = (EXT_X86_XR_XMM << 8) | 1
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_jp
+						a2 = mem64[stack + frame.lbl0]
+						a3 = mem64[stack + frame.line]
+						invoke _emit_x86_jcc_priv
+						// If a is NaN (and b is not NaN) -> return b
+						a0 = ctx
+						t1 = mem64[stack + frame.is_f64]
+						if t1 ~= 0 then
+							addr.near @a1, ext_mn_ucomisd
+						else
+							addr.near @a1, ext_mn_ucomiss
+						end
+						a2 = (EXT_X86_XR_XMM << 8) | 0
+						a3 = (EXT_X86_XR_XMM << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_jp
+						a2 = mem64[stack + frame.lbl1]
+						a3 = mem64[stack + frame.line]
+						invoke _emit_x86_jcc_priv
+						// Ordered compare: ucomis{s,d} xmm0, xmm1
+						a0 = ctx
+						t1 = mem64[stack + frame.is_f64]
+						if t1 ~= 0 then
+							addr.near @a1, ext_mn_ucomisd
+						else
+							addr.near @a1, ext_mn_ucomiss
+						end
+						a2 = (EXT_X86_XR_XMM << 8) | 0
+						a3 = (EXT_X86_XR_XMM << 8) | 1
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+						t0 = mem64[stack + frame.aux]
+						a0 = ctx
+						if t0 == 1 then
+							addr.near @a1, ext_mn_jb
+						else
+							addr.near @a1, ext_mn_ja
+						end
+						a2 = mem64[stack + frame.lbl0]
+						a3 = mem64[stack + frame.line]
+						invoke _emit_x86_jcc_priv
+						t0 = mem64[stack + frame.aux]
+						a0 = ctx
+						if t0 == 1 then
+							addr.near @a1, ext_mn_ja
+						else
+							addr.near @a1, ext_mn_jb
+						end
+						a2 = mem64[stack + frame.lbl1]
+						a3 = mem64[stack + frame.line]
+						invoke _emit_x86_jcc_priv
+						// Equal values (incl. -0.0 vs +0.0): orp{s,d} for min (-0.0), andp{s,d} for max (+0.0)
+						t0 = mem64[stack + frame.aux]
+						t1 = mem64[stack + frame.is_f64]
+						a0 = ctx
+						if t0 == 1 then
+							if t1 ~= 0 then
+								addr.near @a1, ext_mn_orpd
+							else
+								addr.near @a1, ext_mn_orps
+							end
+						else
+							if t1 ~= 0 then
+								addr.near @a1, ext_mn_andpd
+							else
+								addr.near @a1, ext_mn_andps
+							end
+						end
+						a2 = (EXT_X86_XR_XMM << 8) | 0
+						a3 = (EXT_X86_XR_XMM << 8) | 1
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+						a0 = ctx
+						a1 = mem64[stack + frame.lbl0]
+						a2 = mem64[stack + frame.line]
+						invoke emit_jump_priv
+						a0 = ctx
+						a1 = mem64[stack + frame.lbl1]
+						a2 = mem64[stack + frame.line]
+						invoke place_priv
+						a0 = ctx
+						t1 = mem64[stack + frame.is_f64]
+						if t1 ~= 0 then
+							addr.near @a1, ext_mn_movsd
+						else
+							addr.near @a1, ext_mn_movss
+						end
+						a2 = (EXT_X86_XR_XMM << 8) | 0
+						a3 = (EXT_X86_XR_XMM << 8) | 1
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+						a0 = ctx
+						a1 = mem64[stack + frame.lbl0]
+						a2 = mem64[stack + frame.line]
+						invoke place_priv
+					else
+						// Binary arithmetic: <op> xmm0, xmm1 ; mov{d,q} dst, xmm0
+						match kind
+							when FPOP_F32_ADD then
+								addr.near @a1, ext_mn_addss
+							when FPOP_F32_SUB then
+								addr.near @a1, ext_mn_subss
+							when FPOP_F32_MUL then
+								addr.near @a1, ext_mn_mulss
+							when FPOP_F32_DIV then
+								addr.near @a1, ext_mn_divss
+							when FPOP_F64_ADD then
+								addr.near @a1, ext_mn_addsd
+							when FPOP_F64_SUB then
+								addr.near @a1, ext_mn_subsd
+							when FPOP_F64_MUL then
+								addr.near @a1, ext_mn_mulsd
+							else
+								addr.near @a1, ext_mn_divsd
+						end
+						a0 = ctx
+						a2 = (EXT_X86_XR_XMM << 8) | 0
+						a3 = (EXT_X86_XR_XMM << 8) | 1
+						a4 = mem64[stack + frame.line]
+						invoke _emit_x86_2r
+					end
+					t0 = mem64[stack + frame.is_f64]
+					a0 = ctx
+					if t0 ~= 0 then
+						addr.near @a1, ext_mn_movq
+						a2 = dst
+						a2 += x86_enc.XR_GP64 << 8
+					else
+						addr.near @a1, ext_mn_movd
+						a2 = dst
+						a2 |= x86_enc.XR_GP32 << 8
+					end
+					a3 = (EXT_X86_XR_XMM << 8) | 0
+					a4 = mem64[stack + frame.line]
+					invoke _emit_x86_2r
+					goto .ret
+				end
+
+				// Binary comparison: cmp{ss,sd} xmm0, xmm1, imm8(0=EQ,1=LT,2=LE) ; movd dst32, xmm0 ; and dst32, 1
+				t0 = mem64[stack + frame.is_f64]
+				if t0 ~= 0 then
+					a0 = kind
+					a0 -= FPOP_F64_CMP_EQ
+				else
+					a0 = kind
+					a0 -= FPOP_F32_CMP_EQ
+				end
+				a1 = 0
+				a2 = mem64[stack + frame.line]
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				mem64[stack + frame.aux] = r0
+				a0 = ctx
+				t0 = mem64[stack + frame.is_f64]
+				if t0 ~= 0 then
+					addr.near @a1, ext_mn_cmpsd
+				else
+					addr.near @a1, ext_mn_cmpss
+				end
+				a2 = 3
+				a3 = mem64[stack + frame.line]
+				invoke alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += x86_enc.XI_OPS
+				a1 = EXT_X86_XR_XMM
+				a2 = 0
+				a3 = mem64[stack + frame.line]
+				invoke xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = EXT_X86_XR_XMM
+				a2 = 1
+				a3 = mem64[stack + frame.line]
+				invoke xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE * 2
+				a1 = mem64[stack + frame.aux]
+				a2 = mem64[stack + frame.line]
+				invoke xop_imm
+				a0 = ctx
+				a1 = mem64[stack + frame.insn]
+				a2 = mem64[stack + frame.line]
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_movd
+				a2 = dst
+				a2 |= x86_enc.XR_GP32 << 8
+				a3 = (EXT_X86_XR_XMM << 8) | 0
+				a4 = mem64[stack + frame.line]
+				invoke _emit_x86_2r
+
+				a0 = 1
+				a1 = 0
+				a2 = mem64[stack + frame.line]
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				mem64[stack + frame.aux] = r0
+				a0 = ctx
+				addr.near @a1, ext_mn_and
+				a2 = 2
+				a3 = mem64[stack + frame.line]
+				invoke alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP32
+				a2 = dst
+				a3 = mem64[stack + frame.line]
+				invoke xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = mem64[stack + frame.aux]
+				a2 = mem64[stack + frame.line]
+				invoke xop_imm
+				a0 = ctx
+				a1 = mem64[stack + frame.insn]
+				a2 = mem64[stack + frame.line]
+				invoke emit_stmt
+				goto .ret
+			end
+
+			// ---- AArch64 lowering (volatile s0/s1/d0/d1 only) ----
+			if kind <=s FPOP_F64_TO_I64 then
+				match kind
+					when FPOP_F32_SQRT then
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_W << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fsqrt
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_W << 8
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_F64_SQRT then
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_X << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fsqrt
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_X << 8
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_F32_TO_F64 then
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_W << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fcvt
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_X << 8
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_F64_TO_F32 then
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_X << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fcvt
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_W << 8
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_I64_TO_F32 then
+						a0 = ctx
+						addr.near @a1, ext_mn_scvtf
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_X << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_W << 8
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_I64_TO_F64 then
+						a0 = ctx
+						addr.near @a1, ext_mn_scvtf
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_X << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = dst
+						a2 |= a64_enc.RCLS_X << 8
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					when FPOP_F32_TO_I64 then
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_S << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_W << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fcvtzs
+						a2 = dst
+						a2 |= a64_enc.RCLS_X << 8
+						a3 = (EXT_A64_RCLS_S << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+					else
+						a0 = ctx
+						addr.near @a1, ext_mn_fmov
+						a2 = (EXT_A64_RCLS_D << 8) | 0
+						a3 = src1
+						a3 |= a64_enc.RCLS_X << 8
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+						a0 = ctx
+						addr.near @a1, ext_mn_fcvtzs
+						a2 = dst
+						a2 |= a64_enc.RCLS_X << 8
+						a3 = (EXT_A64_RCLS_D << 8) | 0
+						a4 = mem64[stack + frame.line]
+						invoke _emit_a64_2r
+				end
+				goto .ret
+			end
+
+			// Binary AArch64: determine f64 vs f32
+			t0 = 0
+			if kind >=s FPOP_F64_ADD then
+				if kind <=s FPOP_F64_MAX then
+					t0 = 1
+				end
+			end
+			if kind >=s FPOP_F64_CMP_EQ then
+				t0 = 1
+			end
+			mem64[stack + frame.is_f64] = t0
+
+			// fmov f0, g<src1> ; fmov f1, g<src2>
+			if t0 ~= 0 then
+				a0 = ctx
+				addr.near @a1, ext_mn_fmov
+				a2 = (EXT_A64_RCLS_D << 8) | 0
+				a3 = src1
+				a3 |= a64_enc.RCLS_X << 8
+				a4 = mem64[stack + frame.line]
+				invoke _emit_a64_2r
+				a0 = ctx
+				addr.near @a1, ext_mn_fmov
+				a2 = (EXT_A64_RCLS_D << 8) | 1
+				a3 = src2
+				a3 |= a64_enc.RCLS_X << 8
+				a4 = mem64[stack + frame.line]
+				invoke _emit_a64_2r
+			else
+				a0 = ctx
+				addr.near @a1, ext_mn_fmov
+				a2 = (EXT_A64_RCLS_S << 8) | 0
+				a3 = src1
+				a3 |= a64_enc.RCLS_W << 8
+				a4 = mem64[stack + frame.line]
+				invoke _emit_a64_2r
+				a0 = ctx
+				addr.near @a1, ext_mn_fmov
+				a2 = (EXT_A64_RCLS_S << 8) | 1
+				a3 = src2
+				a3 |= a64_enc.RCLS_W << 8
+				a4 = mem64[stack + frame.line]
+				invoke _emit_a64_2r
+			end
+
+			if kind <s FPOP_F32_CMP_EQ then
+				// Binary arithmetic: <op> f0, f0, f1 ; fmov g<dst>, f0
+				match kind
+					when FPOP_F32_ADD, FPOP_F64_ADD then
+						addr.near @a1, ext_mn_fadd
+					when FPOP_F32_SUB, FPOP_F64_SUB then
+						addr.near @a1, ext_mn_fsub
+					when FPOP_F32_MUL, FPOP_F64_MUL then
+						addr.near @a1, ext_mn_fmul
+					when FPOP_F32_DIV, FPOP_F64_DIV then
+						addr.near @a1, ext_mn_fdiv
+					when FPOP_F32_MIN, FPOP_F64_MIN then
+						addr.near @a1, ext_mn_fminnm
+					else
+						addr.near @a1, ext_mn_fmaxnm
+				end
+				t0 = mem64[stack + frame.is_f64]
+				a0 = ctx
+				if t0 ~= 0 then
+					a2 = (EXT_A64_RCLS_D << 8) | 0
+					a3 = (EXT_A64_RCLS_D << 8) | 0
+					a4 = (EXT_A64_RCLS_D << 8) | 1
+				else
+					a2 = (EXT_A64_RCLS_S << 8) | 0
+					a3 = (EXT_A64_RCLS_S << 8) | 0
+					a4 = (EXT_A64_RCLS_S << 8) | 1
+				end
+				a5 = mem64[stack + frame.line]
+				invoke _emit_a64_3r
+				t0 = mem64[stack + frame.is_f64]
+				a0 = ctx
+				addr.near @a1, ext_mn_fmov
+				if t0 ~= 0 then
+					a2 = dst
+					a2 |= a64_enc.RCLS_X << 8
+					a3 = (EXT_A64_RCLS_D << 8) | 0
+				else
+					a2 = dst
+					a2 |= a64_enc.RCLS_W << 8
+					a3 = (EXT_A64_RCLS_S << 8) | 0
+				end
+				a4 = mem64[stack + frame.line]
+				invoke _emit_a64_2r
+				goto .ret
+			end
+
+			// Binary comparison: fcmp f0, f1 ; cset w<dst>, eq(0)|mi(4)|ls(9) (all 0 on NaN!)
+			t0 = mem64[stack + frame.is_f64]
+			a0 = ctx
+			addr.near @a1, ext_mn_fcmp
+			if t0 ~= 0 then
+				a2 = (EXT_A64_RCLS_D << 8) | 0
+				a3 = (EXT_A64_RCLS_D << 8) | 1
+			else
+				a2 = (EXT_A64_RCLS_S << 8) | 0
+				a3 = (EXT_A64_RCLS_S << 8) | 1
+			end
+			a4 = mem64[stack + frame.line]
+			invoke _emit_a64_2r
+
+			a0 = ctx
+			addr.near @a1, ext_mn_cset
+			a2 = 2
+			a3 = mem64[stack + frame.line]
+			invoke alloc_a64
+			mem64[stack + frame.insn] = r0
+			a0 := r0
+			a0 += a64_enc.AI_OPS
+			a1 = a64_enc.RCLS_W
+			a2 = dst
+			a3 = mem64[stack + frame.line]
+			invoke aop_reg
+			a0 = mem64[stack + frame.insn]
+			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+			t0 = EXT_A64_AOP_COND
+			mem64[a0 + a64_enc.AO_KIND] = t0
+			match kind
+				when FPOP_F32_CMP_EQ, FPOP_F64_CMP_EQ then
+					t0 = 0
+				when FPOP_F32_CMP_LT, FPOP_F64_CMP_LT then
+					t0 = 4
+				else
+					t0 = 9
+			end
+			mem64[a0 + a64_enc.AO_A] = t0
+			t0 = mem64[stack + frame.line]
+			mem64[a0 + a64_enc.AO_LINE] = t0
+			a0 = ctx
+			a1 = mem64[stack + frame.insn]
+			a2 = mem64[stack + frame.line]
+			invoke emit_stmt
+			.ret:
+		end
+		ret
+	end
 emit_load:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -4984,6 +6154,12 @@ emit_load:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t1 = sc_sgn
+				t1 &= 0x200
+				if t1 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			else
 				t1 = sc_sgn
 				t1 &= 0x100
@@ -5029,6 +6205,12 @@ emit_load:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t1 = sc_sgn
+				t1 &= 0x200
+				if t1 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			end
 		end
 		ret
@@ -5074,6 +6256,12 @@ emit_store:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t0 = mem64[ma + EMA_SCALE_SIGN]
+				t0 &= 0x200
+				if t0 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			else
 				if width == 1 then
 					addr.near @a1, ext_mn_strb
@@ -5105,6 +6293,12 @@ emit_store:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t0 = mem64[ma + EMA_SCALE_SIGN]
+				t0 &= 0x200
+				if t0 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			end
 		end
 		ret
@@ -7579,6 +8773,10 @@ parse_mem_access:
 			mem64[out + EMA_WIDTH] = width
 			t0 = r1
 			t0 <<= 8
+			t1 = mem64[stack + frame.is_mmio]
+			if t1 ~= 0 then
+				t0 |= 0x200
+			end
 			mem64[out + EMA_SCALE_SIGN] = t0
 			a0 = ctx
 			a1 = 1
@@ -9637,6 +10835,157 @@ parse_assign:
 				goto .ret
 			end
 
+			// Case 1b3: Portable scalar FP intrinsics: `d = f32_sqrt(s)` / `d = f64_add(a, b)` / `d = f64_cmp_lt(a, b)`
+			a0 = cur
+			invoke fpop_kind
+			if r0 ~= 0 then
+				mem64[stack + frame.aux1] = r0
+				a0 = ctx
+				a1 = 1
+				invoke peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LPAREN then
+						t0 = mem64[ctx + EC_W32]
+						if t0 ~= 0 then
+							t1 = mem64[stack + frame.aux1]
+							match t1
+								when FPOP_F64_SQRT, FPOP_F32_TO_F64, FPOP_I64_TO_F64, FPOP_F32_TO_I64, FPOP_F64_TO_I64, FPOP_F64_ADD, FPOP_F64_SUB, FPOP_F64_MUL, FPOP_F64_DIV, FPOP_F64_MIN, FPOP_F64_MAX goto .err_rhs
+							end
+						end
+						a0 = ctx
+						a1 = 2
+						invoke adv
+						a0 = ctx
+						invoke cur_tok
+						if r0 == 0 then
+							goto .err_rhs
+						end
+						t0 = mem64[r0 + sapphire.TK_KIND]
+						if t0 ~= sapphire.TOK_IDENT then
+							goto .err_rhs
+						end
+						cur = mem64[r0 + sapphire.TK_TEXT]
+						a0 = ctx
+						a1 = cur
+						invoke resolve_reg
+						if r0 <s 0 then
+							a0 = ctx
+							a1 = cur
+							a2 = line
+							invoke check_unmapped_pin
+							if r0 ~= 0 then
+								goto .skip_ret
+							end
+							t0 = mem64[ctx + EC_PORTABLE]
+							if t0 ~= 0 then
+								a0 = cur
+								invoke is_any_arch_reg
+								if r0 ~= 0 then
+									goto .err_phys
+								end
+							end
+							goto .err_rhs
+						end
+						mem64[stack + frame.uop] = r0
+						mem64[stack + frame.rother] = cur
+						a0 = ctx
+						a1 = 1
+						invoke adv
+						t0 = mem64[stack + frame.aux1]
+						if t0 >=s FPOP_F32_ADD then
+							a0 = ctx
+							invoke cur_tok
+							if r0 == 0 then
+								goto .err_rhs
+							end
+							t0 = mem64[r0 + sapphire.TK_KIND]
+							if t0 ~= sapphire.TOK_COMMA then
+								goto .err_rhs
+							end
+							a0 = ctx
+							a1 = 1
+							invoke adv
+							a0 = ctx
+							invoke cur_tok
+							if r0 == 0 then
+								goto .err_rhs
+							end
+							t0 = mem64[r0 + sapphire.TK_KIND]
+							if t0 ~= sapphire.TOK_IDENT then
+								goto .err_rhs
+							end
+							cur = mem64[r0 + sapphire.TK_TEXT]
+							a0 = ctx
+							a1 = cur
+							invoke resolve_reg
+							if r0 <s 0 then
+								a0 = ctx
+								a1 = cur
+								a2 = line
+								invoke check_unmapped_pin
+								if r0 ~= 0 then
+									goto .skip_ret
+								end
+								t0 = mem64[ctx + EC_PORTABLE]
+								if t0 ~= 0 then
+									a0 = cur
+									invoke is_any_arch_reg
+									if r0 ~= 0 then
+										goto .err_phys
+									end
+								end
+								goto .err_rhs
+							end
+							mem64[stack + frame.aux2] = r0
+							a0 = ctx
+							a1 = 1
+							invoke adv
+						else
+							t0 = 0
+							mem64[stack + frame.aux2] = t0
+						end
+						a0 = ctx
+						invoke cur_tok
+						if r0 == 0 then
+							goto .err_rhs
+						end
+						t0 = mem64[r0 + sapphire.TK_KIND]
+						if t0 ~= sapphire.TOK_RPAREN then
+							goto .err_rhs
+						end
+						a0 = ctx
+						a1 = 1
+						invoke adv
+						a0 = ctx
+						invoke expect_eol
+						a0 = ctx
+						a1 = dreg
+						a2 = mem64[stack + frame.uop]
+						a3 = mem64[stack + frame.aux2]
+						a4 = mem64[stack + frame.aux1]
+						a5 = line
+						invoke emit_fpop
+						a0 = ctx
+						a1 = mem64[stack + frame.rother]
+						a2 = line
+						invoke al_read
+						t0 = mem64[stack + frame.aux1]
+						if t0 >=s FPOP_F32_ADD then
+							a0 = ctx
+							a1 = cur
+							a2 = line
+							invoke al_read
+						end
+						a0 = ctx
+						a1 = dname
+						a2 = line
+						invoke al_write
+						goto .ret
+					end
+				end
+			end
+
 			// If next token is '.', this is a qualified constant (mod.CONST) -> Case 4 imm load
 			a0 = ctx
 			a1 = 1
@@ -10634,12 +11983,14 @@ parse_if:
 
 // parse_while(a0=ctx, a1=line)
 // while g do A end
+// Under --opt max (portable blocks), rotates loop to `jmp .cond; .body: A; .cond: T(g, .body); .exit:`
+// (0 code bloat, cuts dynamic branches per loop iteration from 2 -> 1).
 parse_while:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0
+		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, exit_lbl @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -10647,6 +11998,20 @@ parse_while:
 
 			a0 = mem64[ctx + EC_AL_MASK]
 			mem64[stack + frame.al_entry] = a0
+
+			// Enable loop rotation under --opt max inside portable blocks (guard compact difftest stubs)
+			a0 = 0
+			a1 = mem64[ctx + EC_PORTABLE]
+			if a1 ~= 0 then
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				if a1 ~= 0 then
+					a1 = mem64[state + sapphire.ST_OPT_LEVEL]
+					if a1 >=u sapphire.OPT_LVL_MAX then
+						a0 = 1
+					end
+				end
+			end
+			mem64[stack + frame.do_rot] = a0
 
 			a0 = ctx
 			a1 = line
@@ -10656,11 +12021,21 @@ parse_while:
 			a1 = line
 			invoke new_priv
 			exit_lbl = r0
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = line
+				invoke new_priv
+				mem64[stack + frame.body_lbl] = r0
+			end
 
-			a0 = ctx
-			a1 = top_lbl
-			a2 = line
-			invoke place_priv
+			a0 = mem64[stack + frame.do_rot]
+			if a0 == 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke place_priv
+			end
 
 			a0 = ctx
 			a1 = exit_lbl
@@ -10680,11 +12055,40 @@ parse_while:
 				goto .ret
 			end
 
-			a0 = ctx
-			addr_stack @a1, frame.grd
-			a2 = exit_lbl
-			a3 = line
-			invoke emit_false_branch
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke emit_jump_priv
+				// Align rotated x86-64 loop body to 32B op-cache window (after unconditional jmp: 0 executed NOPs)
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_AARCH64 then
+					invoke core.mark_org_blocked
+					a0 = sapphire.STMT_ALIGN
+					a1 = mem64[ctx + EC_FILE]
+					a2 = line
+					a3 = mem64[ctx + EC_MOD]
+					a4 = mem64[ctx + EC_SCOPE_PTR]
+					a4 = mem64[a4]
+					a5 = mem64[ctx + EC_BITS]
+					invoke core.add_stmt
+					t0 = 32
+					mem64[r0 + sapphire.SN_ARG1] = t0
+					t0 = sapphire.ALIGN_FILL_NOP
+					mem64[r0 + sapphire.SN_ARG2] = t0
+				end
+				a0 = ctx
+				a1 = mem64[stack + frame.body_lbl]
+				a2 = line
+				invoke place_priv
+			else
+				a0 = ctx
+				addr_stack @a1, frame.grd
+				a2 = exit_lbl
+				a3 = line
+				invoke emit_false_branch
+			end
 
 			a0 = ctx
 			invoke push_scope
@@ -10727,10 +12131,27 @@ parse_while:
 			a0 = ctx
 			invoke pop_loop
 
-			a0 = ctx
-			a1 = top_lbl
-			a2 = line
-			invoke emit_jump_priv
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke place_priv
+				a0 = mem64[stack + frame.body_lbl]
+				a1 = line
+				a2 = mem64[ctx + EC_FILE]
+				invoke expr.make_priv_sym
+				a2 := r0
+				a0 = ctx
+				addr_stack @a1, frame.grd
+				a3 = line
+				invoke emit_true_branch
+			else
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke emit_jump_priv
+			end
 			a0 = ctx
 			a1 = exit_lbl
 			a2 = line
@@ -11032,7 +12453,7 @@ parse_match:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, mreg @ abi.s2, exit_lbl @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64, vals_buf: u8[1024]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64, grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, vals_buf: u8[1024]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -14977,7 +16398,7 @@ parse_native_arm:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, avail @ abi.s2, covered @ abi.s3, cur_mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dula: u64[7], ma: u64[7], prev_nat: u64, is_abi: u64, seen_else: u64, act_bit: u64, other_abi: u64, emit_act: u64, chk_oth: u64, line_pos: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64, lbuf_arr: u8[2560]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(prev_nat: u64, is_abi: u64, seen_else: u64, act_bit: u64, other_abi: u64, emit_act: u64, chk_oth: u64, line_pos: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64, dula: u64[7], ma: u64[7], lbuf_arr: u8[2560]), align 16
 			ctx = a0
 			mem64[stack + frame.is_abi] = a1
 			line = a2
@@ -15837,6 +17258,16 @@ parse_port_addr_near:
 				invoke emit_stmt
 			else
 				t0 = mem64[stack + frame.mode]
+				if t0 == 0 then
+					// Mach-O ARM64 has no ADR_PREL_LO21 relocation; widen addr.near to adrp+add under --emit obj.
+					a0 = mem64[state + sapphire.ST_OUT_FMT]
+					if a0 == sapphire.FMT_ELF64_OBJ then
+						a0 = mem64[state + sapphire.ST_ABI]
+						if a0 == sapphire.ABI_DARWIN_A64 then
+							t0 = 1
+						end
+					end
+				end
 				if t0 == 0 then
 					// AArch64 addr.near: adr Xd, sym (±1 MiB)
 					a0 = ctx
@@ -16708,8 +18139,106 @@ ext_bitop_tbl:
 	qword ext_kw_ror64 - ext_bitop_tbl, BOP_ROR64
 	qword 0, 0
 
+ext_kw_f32_sqrt:   byte "f32_sqrt", 0
+ext_kw_f64_sqrt:   byte "f64_sqrt", 0
+ext_kw_f32_to_f64: byte "f32_to_f64", 0
+ext_kw_f64_to_f32: byte "f64_to_f32", 0
+ext_kw_i64_to_f32: byte "i64_to_f32", 0
+ext_kw_i64_to_f64: byte "i64_to_f64", 0
+ext_kw_f32_to_i64: byte "f32_to_i64", 0
+ext_kw_f64_to_i64: byte "f64_to_i64", 0
+ext_kw_f32_add:    byte "f32_add", 0
+ext_kw_f32_sub:    byte "f32_sub", 0
+ext_kw_f32_mul:    byte "f32_mul", 0
+ext_kw_f32_div:    byte "f32_div", 0
+ext_kw_f32_min:    byte "f32_min", 0
+ext_kw_f32_max:    byte "f32_max", 0
+ext_kw_f64_add:    byte "f64_add", 0
+ext_kw_f64_sub:    byte "f64_sub", 0
+ext_kw_f64_mul:    byte "f64_mul", 0
+ext_kw_f64_div:    byte "f64_div", 0
+ext_kw_f64_min:    byte "f64_min", 0
+ext_kw_f64_max:    byte "f64_max", 0
+ext_kw_f32_cmp_eq: byte "f32_cmp_eq", 0
+ext_kw_f32_cmp_lt: byte "f32_cmp_lt", 0
+ext_kw_f32_cmp_le: byte "f32_cmp_le", 0
+ext_kw_f64_cmp_eq: byte "f64_cmp_eq", 0
+ext_kw_f64_cmp_lt: byte "f64_cmp_lt", 0
+ext_kw_f64_cmp_le: byte "f64_cmp_le", 0
+
+align 8
+ext_fpop_tbl:
+	qword ext_kw_f32_sqrt - ext_fpop_tbl, FPOP_F32_SQRT
+	qword ext_kw_f64_sqrt - ext_fpop_tbl, FPOP_F64_SQRT
+	qword ext_kw_f32_to_f64 - ext_fpop_tbl, FPOP_F32_TO_F64
+	qword ext_kw_f64_to_f32 - ext_fpop_tbl, FPOP_F64_TO_F32
+	qword ext_kw_i64_to_f32 - ext_fpop_tbl, FPOP_I64_TO_F32
+	qword ext_kw_i64_to_f64 - ext_fpop_tbl, FPOP_I64_TO_F64
+	qword ext_kw_f32_to_i64 - ext_fpop_tbl, FPOP_F32_TO_I64
+	qword ext_kw_f64_to_i64 - ext_fpop_tbl, FPOP_F64_TO_I64
+	qword ext_kw_f32_add - ext_fpop_tbl, FPOP_F32_ADD
+	qword ext_kw_f32_sub - ext_fpop_tbl, FPOP_F32_SUB
+	qword ext_kw_f32_mul - ext_fpop_tbl, FPOP_F32_MUL
+	qword ext_kw_f32_div - ext_fpop_tbl, FPOP_F32_DIV
+	qword ext_kw_f32_min - ext_fpop_tbl, FPOP_F32_MIN
+	qword ext_kw_f32_max - ext_fpop_tbl, FPOP_F32_MAX
+	qword ext_kw_f64_add - ext_fpop_tbl, FPOP_F64_ADD
+	qword ext_kw_f64_sub - ext_fpop_tbl, FPOP_F64_SUB
+	qword ext_kw_f64_mul - ext_fpop_tbl, FPOP_F64_MUL
+	qword ext_kw_f64_div - ext_fpop_tbl, FPOP_F64_DIV
+	qword ext_kw_f64_min - ext_fpop_tbl, FPOP_F64_MIN
+	qword ext_kw_f64_max - ext_fpop_tbl, FPOP_F64_MAX
+	qword ext_kw_f32_cmp_eq - ext_fpop_tbl, FPOP_F32_CMP_EQ
+	qword ext_kw_f32_cmp_lt - ext_fpop_tbl, FPOP_F32_CMP_LT
+	qword ext_kw_f32_cmp_le - ext_fpop_tbl, FPOP_F32_CMP_LE
+	qword ext_kw_f64_cmp_eq - ext_fpop_tbl, FPOP_F64_CMP_EQ
+	qword ext_kw_f64_cmp_lt - ext_fpop_tbl, FPOP_F64_CMP_LT
+	qword ext_kw_f64_cmp_le - ext_fpop_tbl, FPOP_F64_CMP_LE
+	qword 0, 0
+
 // Mnemonics
 ext_mn_mov:   byte "mov", 0
+ext_mn_movd:  byte "movd", 0
+ext_mn_movq:  byte "movq", 0
+ext_mn_xorps: byte "xorps", 0
+ext_mn_sqrtss: byte "sqrtss", 0
+ext_mn_sqrtsd: byte "sqrtsd", 0
+ext_mn_cvtss2sd: byte "cvtss2sd", 0
+ext_mn_cvtsd2ss: byte "cvtsd2ss", 0
+ext_mn_cvtsi2ss: byte "cvtsi2ss", 0
+ext_mn_cvtsi2sd: byte "cvtsi2sd", 0
+ext_mn_cvttss2si: byte "cvttss2si", 0
+ext_mn_cvttsd2si: byte "cvttsd2si", 0
+ext_mn_addss: byte "addss", 0
+ext_mn_subss: byte "subss", 0
+ext_mn_mulss: byte "mulss", 0
+ext_mn_divss: byte "divss", 0
+ext_mn_addsd: byte "addsd", 0
+ext_mn_subsd: byte "subsd", 0
+ext_mn_mulsd: byte "mulsd", 0
+ext_mn_divsd: byte "divsd", 0
+ext_mn_cmpss: byte "cmpss", 0
+ext_mn_cmpsd: byte "cmpsd", 0
+ext_mn_ucomiss: byte "ucomiss", 0
+ext_mn_ucomisd: byte "ucomisd", 0
+ext_mn_orps:  byte "orps", 0
+ext_mn_orpd:  byte "orpd", 0
+ext_mn_andps: byte "andps", 0
+ext_mn_andpd: byte "andpd", 0
+ext_mn_movss: byte "movss", 0
+ext_mn_movsd: byte "movsd", 0
+ext_mn_fsqrt: byte "fsqrt", 0
+ext_mn_fcvt:  byte "fcvt", 0
+ext_mn_scvtf: byte "scvtf", 0
+ext_mn_fcvtzs: byte "fcvtzs", 0
+ext_mn_fadd:  byte "fadd", 0
+ext_mn_fsub:  byte "fsub", 0
+ext_mn_fmul:  byte "fmul", 0
+ext_mn_fdiv:  byte "fdiv", 0
+ext_mn_fminnm: byte "fminnm", 0
+ext_mn_fmaxnm: byte "fmaxnm", 0
+ext_mn_fcmp:  byte "fcmp", 0
+ext_mn_cset:  byte "cset", 0
 ext_mn_movzx: byte "movzx", 0
 ext_mn_movsx: byte "movsx", 0
 ext_mn_movsxd: byte "movsxd", 0
@@ -16787,6 +18316,7 @@ ext_mn_jge:   byte "jge", 0
 ext_mn_jg:    byte "jg", 0
 ext_mn_jle:   byte "jle", 0
 ext_mn_jl:    byte "jl", 0
+ext_mn_jp:    byte "jp", 0
 ext_mn_ldr:   byte "ldr", 0
 ext_mn_ldrb:  byte "ldrb", 0
 ext_mn_ldrh:  byte "ldrh", 0

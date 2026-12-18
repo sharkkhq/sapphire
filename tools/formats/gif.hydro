@@ -1,0 +1,1342 @@
+// tools/formats/gif.hydro — Layer 1 Freestanding GIF87a / GIF89a Codec (Static + Animated)
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+// Supports:
+//   - GIF87a and GIF89a signatures, Global Color Table (GCT) and Local Color Table (LCT)
+//   - Graphic Control Extension (GCE): transparency, delay, disposal 0..3
+//   - NETSCAPE2.0 / ANIMEXTS1.0 loop count and multi-frame animation metadata
+//   - LZW sub-block reassembly + std/compress/lzw decompression (min_code_size 2..8, LSB-first)
+//   - GIF 4-pass interlacing
+//   - decode output modes: RGBA8 (default) and RGB8
+//       * desc.frame_out != nil: writes the frame's tightly packed sub-rectangle (fw * fh)
+//         to dst[0..fw*fh*bpp), suitable for pixel.composite_frame.
+//       * desc.frame_out == nil: writes the full canvas (canvas_w * canvas_h), initialized
+//         to zero/transparent and with frame pixels placed at (fx, fy).
+//   - encode from FMT_RGBA8, FMT_RGB8, FMT_GRAY8 into GIF89a with deterministic palette:
+//       exact palette if <= 255 unique opaque colors (+1 transparent slot when needed),
+//       otherwise 6x6x6 RGB cube (216) + 39 grays + 1 transparent slot = 256 colors
+//       with true nearest-color mapping and LZW sub-block output.
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/compress/lzw.asm" as lzw
+
+// Encoder temporary layout inside caller scratch:
+//   [0 .. 32768)               palette hash table (4096 * 8 bytes, reused by lzw.compress)
+//   [32768 .. 33536)           palette RGB bytes (256 * 3, reused by lzw.compress)
+//   [65536 .. 65536 + w*h)     index buffer passed to lzw.compress
+// Caller must supply at least lzw.COMPRESS_SCRATCH_BYTES + w*h bytes.
+const _HASH_SLOTS: u32 = 4096
+const _HASH_BYTES: u64 = 32768
+const _ENC_PAL_OFF: u64 = 32768
+const _DEC_REASM_OFF: u64 = 16384 // lzw.DECOMPRESS_SCRATCH_BYTES
+
+struct _GifMeta
+	canvas_w: u32
+	canvas_h: u32
+	bg_index: u32
+	gct_off: u64
+	gct_entries: u32
+	has_gct: u32
+	frame_count: u32
+	loop_count: u32
+	any_alpha: u32
+	frame0_interlaced: u32
+	max_comp_len: u64
+	max_frame_pixels: u64
+	scratch_needed: u64
+	decoded_bytes: u64
+	// Pending GCE state (applies to next image descriptor or plain-text block)
+	pend_delay: u32
+	pend_trans_flag: u32
+	pend_trans_idx: u32
+	pend_dispose: u32
+	// Selected frame fields
+	frame_found: u32
+	fx: u32
+	fy: u32
+	fw: u32
+	fh: u32
+	interlace: u32
+	has_lct: u32
+	lct_off: u64
+	lct_entries: u32
+	data_off: u64
+	comp_len: u64
+	min_code_size: u32
+	trans_flag: u32
+	trans_idx: u32
+	delay_cs: u32
+	disposal: u32
+end
+
+struct _DecWrite
+	dst: *u8
+	pal: *const u8
+	pal_entries: u32
+	trans_flag: u32
+	trans_idx: u32
+	out_fmt: u32
+end
+
+struct _SrcView
+	src: *const u8
+	bpp: u64
+	stride: u64
+	fmt: u32
+	_pad: u32
+end
+
+region text
+
+// ============================================================================
+// Byte Helpers
+// ============================================================================
+
+function _rd_u16_le(p: *const u8, off: u64): u32
+	local lo: u32 = p[off] as u32
+	local hi: u32 = p[off + 1] as u32
+	return lo | (hi << 8)
+end
+
+function _wr_u16_le(p: *u8, off: u64, val: u32)
+	p[off] = (val & 0xFF) as u8
+	p[off + 1] = ((val >> 8) & 0xFF) as u8
+end
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u32_le(p: *u8, off: u64, val: u32)
+	p[off] = (val & 0xFF) as u8
+	p[off + 1] = ((val >> 8) & 0xFF) as u8
+	p[off + 2] = ((val >> 16) & 0xFF) as u8
+	p[off + 3] = ((val >> 24) & 0xFF) as u8
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, length: u64)
+	local i: u64 = 0
+	while i < length do
+		dst[i] = src[i]
+		i = i + 1
+	end
+end
+
+function _zero_bytes(dst: *u8, length: u64)
+	local i: u64 = 0
+	while i < length do
+		dst[i] = 0
+		i = i + 1
+	end
+end
+
+function _check_sig(src: *const u8, src_len: u64): bool
+	if src == nil or src_len < 6 then
+		return false
+	end
+	if src[0] ~= 0x47 then // 'G'
+		return false
+	end
+	if src[1] ~= 0x49 then // 'I'
+		return false
+	end
+	if src[2] ~= 0x46 then // 'F'
+		return false
+	end
+	if src[3] ~= 0x38 then // '8'
+		return false
+	end
+	if src[5] ~= 0x61 then // 'a'
+		return false
+	end
+	return src[4] == 0x37 or src[4] == 0x39 // '7' or '9'
+end
+
+// ============================================================================
+// Palette Hash Table (scratch[0..32768)) — encoder-only temporary storage
+// ============================================================================
+
+function _pal_hash_slot(key: u32): u32
+	local mixed: u64 = ((key as u64) * 2654435761) >> 20
+	local h: u64 = (mixed ^ (key as u64)) & ((_HASH_SLOTS - 1) as u64)
+	return h as u32
+end
+
+function _pal_find(scratch: *const u8, key: u32): u32
+	local stored_k: u32 = key + 1
+	local slot: u32 = _pal_hash_slot(key)
+	local probes: u32 = 0
+	while probes < _HASH_SLOTS do
+		local base: u64 = (slot as u64) * 8
+		local k: u32 = _rd_u32_le(scratch, base)
+		if k == 0 then
+			return 0xFFFFFFFF
+		end
+		if k == stored_k then
+			return _rd_u16_le(scratch, base + 4)
+		end
+		slot = (slot + 1) & (_HASH_SLOTS - 1)
+		probes = probes + 1
+	end
+	return 0xFFFFFFFF
+end
+
+function _pal_insert(scratch: *u8, key: u32, val: u32)
+	local stored_k: u32 = key + 1
+	local slot: u32 = _pal_hash_slot(key)
+	local probes: u32 = 0
+	while probes < _HASH_SLOTS do
+		local base: u64 = (slot as u64) * 8
+		local k: u32 = _rd_u32_le(scratch, base)
+		if k == 0 or k == stored_k then
+			_wr_u32_le(scratch, base, stored_k)
+			_wr_u16_le(scratch, base + 4, val)
+			return
+		end
+		slot = (slot + 1) & (_HASH_SLOTS - 1)
+		probes = probes + 1
+	end
+end
+
+function _pal_clear(scratch: *u8)
+	local off: u64 = 0
+	while off < _HASH_BYTES do
+		_wr_u32_le(scratch, off, 0)
+		off = off + 8
+	end
+end
+
+// ============================================================================
+// GIF Block Scanner
+// ============================================================================
+
+function _scan_gif(src: *const u8, src_len: u64, target_frame: u32, meta: *_GifMeta): i32
+	if src == nil then
+		return it.ERR_INVALID
+	end
+	if src_len < 6 then
+		return it.ERR_EOF
+	end
+	if not _check_sig(src, src_len) then
+		return it.ERR_CORRUPT
+	end
+	if src_len < 13 then
+		return it.ERR_EOF
+	end
+
+	local canvas_w: u32 = _rd_u16_le(src, 6)
+	local canvas_h: u32 = _rd_u16_le(src, 8)
+	if canvas_w == 0 or canvas_h == 0 then
+		return it.ERR_CORRUPT
+	end
+	local lsd_packed: u8 = src[10]
+	local gct_flag: bool = (lsd_packed & 0x80) ~= 0
+	local gct_n: u32 = (lsd_packed as u32) & 7
+
+	meta.canvas_w = canvas_w
+	meta.canvas_h = canvas_h
+	meta.bg_index = src[11] as u32
+	meta.has_gct = 0
+	meta.gct_off = 0
+	meta.gct_entries = 0
+	meta.frame_count = 0
+	meta.loop_count = 0
+	meta.any_alpha = 0
+	meta.frame0_interlaced = 0
+	meta.max_comp_len = 0
+	meta.max_frame_pixels = 0
+	meta.scratch_needed = 0
+	meta.decoded_bytes = 0
+	meta.pend_delay = 0
+	meta.pend_trans_flag = 0
+	meta.pend_trans_idx = 0
+	meta.pend_dispose = 0
+	meta.frame_found = 0
+	meta.fx = 0
+	meta.fy = 0
+	meta.fw = 0
+	meta.fh = 0
+	meta.interlace = 0
+	meta.has_lct = 0
+	meta.lct_off = 0
+	meta.lct_entries = 0
+	meta.data_off = 0
+	meta.comp_len = 0
+	meta.min_code_size = 0
+	meta.trans_flag = 0
+	meta.trans_idx = 0
+	meta.delay_cs = 0
+	meta.disposal = 0
+
+	local pos: u64 = 13
+	if gct_flag then
+		local gct_entries: u32 = 1 << (gct_n + 1)
+		local gct_bytes: u64 = (gct_entries as u64) * 3
+		if gct_bytes > (src_len - pos) then
+			return it.ERR_EOF
+		end
+		meta.has_gct = 1
+		meta.gct_off = pos
+		meta.gct_entries = gct_entries
+		pos = pos + gct_bytes
+	end
+
+	local trailer_found: bool = false
+	while pos < src_len do
+		local lead: u8 = src[pos]
+		if lead == 0x3B then
+			pos = pos + 1
+			trailer_found = true
+			break
+		elseif lead == 0x2C then
+			// Image descriptor (9 bytes after 0x2C)
+			if (src_len - pos) < 10 then
+				return it.ERR_EOF
+			end
+			local fx: u32 = _rd_u16_le(src, pos + 1)
+			local fy: u32 = _rd_u16_le(src, pos + 3)
+			local fw: u32 = _rd_u16_le(src, pos + 5)
+			local fh: u32 = _rd_u16_le(src, pos + 7)
+			local ipacked: u8 = src[pos + 9]
+			pos = pos + 10
+
+			if fw == 0 or fh == 0 then
+				return it.ERR_CORRUPT
+			end
+			if ((fx as u64) + (fw as u64)) > (meta.canvas_w as u64) then
+				return it.ERR_CORRUPT
+			end
+			if ((fy as u64) + (fh as u64)) > (meta.canvas_h as u64) then
+				return it.ERR_CORRUPT
+			end
+
+			local has_lct: u32 = 0
+			local lct_off: u64 = 0
+			local lct_entries: u32 = 0
+			if (ipacked & 0x80) ~= 0 then
+				has_lct = 1
+				local lct_n: u32 = (ipacked as u32) & 7
+				lct_entries = 1 << (lct_n + 1)
+				local lct_bytes: u64 = (lct_entries as u64) * 3
+				if lct_bytes > (src_len - pos) then
+					return it.ERR_EOF
+				end
+				lct_off = pos
+				pos = pos + lct_bytes
+			end
+			if has_lct == 0 and meta.has_gct == 0 then
+				return it.ERR_CORRUPT
+			end
+			local interlace: u32 = 0
+			if (ipacked & 0x40) ~= 0 then
+				interlace = 1
+			end
+
+			if pos >= src_len then
+				return it.ERR_EOF
+			end
+			local data_off: u64 = pos
+			local mincs: u32 = src[pos] as u32
+			pos = pos + 1
+			if mincs < 2 or mincs > 8 then
+				return it.ERR_CORRUPT
+			end
+
+			// Reassemble length of all LZW sub-blocks for this frame.
+			local comp_len: u64 = 0
+			while true do
+				if pos >= src_len then
+					return it.ERR_EOF
+				end
+				local blen: u64 = src[pos] as u64
+				pos = pos + 1
+				if blen == 0 then
+					break
+				end
+				if blen > (src_len - pos) then
+					return it.ERR_EOF
+				end
+				comp_len = comp_len + blen
+				pos = pos + blen
+			end
+
+			local frame_idx: u32 = meta.frame_count
+			meta.frame_count = frame_idx + 1
+			local pixels: u64 = (fw as u64) * (fh as u64)
+			if pixels > meta.max_frame_pixels then
+				meta.max_frame_pixels = pixels
+			end
+			if comp_len > meta.max_comp_len then
+				meta.max_comp_len = comp_len
+			end
+			if frame_idx == 0 and interlace ~= 0 then
+				meta.frame0_interlaced = 1
+			end
+
+			if target_frame == frame_idx then
+				meta.frame_found = 1
+				meta.fx = fx
+				meta.fy = fy
+				meta.fw = fw
+				meta.fh = fh
+				meta.interlace = interlace
+				meta.has_lct = has_lct
+				meta.lct_off = lct_off
+				meta.lct_entries = lct_entries
+				meta.data_off = data_off
+				meta.comp_len = comp_len
+				meta.min_code_size = mincs
+				meta.trans_flag = meta.pend_trans_flag
+				meta.trans_idx = meta.pend_trans_idx
+				meta.delay_cs = meta.pend_delay
+				meta.disposal = meta.pend_dispose
+			end
+
+			// A GCE applies to one following graphic block only.
+			if meta.pend_trans_flag ~= 0 then
+				meta.any_alpha = 1
+			end
+			meta.pend_delay = 0
+			meta.pend_trans_flag = 0
+			meta.pend_trans_idx = 0
+			meta.pend_dispose = 0
+		elseif lead == 0x21 then
+			// Extension block
+			if (src_len - pos) < 2 then
+				return it.ERR_EOF
+			end
+			local label: u8 = src[pos + 1]
+			pos = pos + 2
+
+			if label == 0xF9 then
+				// Graphic Control Extension: fixed 4-byte data block + terminator(s)
+				if pos >= src_len then
+					return it.ERR_EOF
+				end
+				local sublen: u64 = src[pos] as u64
+				pos = pos + 1
+				if sublen ~= 4 then
+					return it.ERR_CORRUPT
+				end
+				if (src_len - pos) < 4 then
+					return it.ERR_EOF
+				end
+				local gce_packed: u8 = src[pos]
+				local delay: u32 = _rd_u16_le(src, pos + 1)
+				local trans_idx: u32 = src[pos + 3] as u32
+				pos = pos + 4
+				if pos >= src_len then
+					return it.ERR_EOF
+				end
+				if src[pos] ~= 0 then
+					return it.ERR_CORRUPT
+				end
+				pos = pos + 1
+				meta.pend_dispose = ((gce_packed as u32) >> 2) & 7
+				meta.pend_delay = delay
+				meta.pend_trans_idx = trans_idx
+				if (gce_packed & 1) ~= 0 then
+					meta.pend_trans_flag = 1
+				else
+					meta.pend_trans_flag = 0
+				end
+			elseif label == 0xFF then
+				// Application extension (NETSCAPE2.0 / ANIMEXTS1.0 loop count)
+				if pos >= src_len then
+					return it.ERR_EOF
+				end
+				local id_len: u64 = src[pos] as u64
+				pos = pos + 1
+				if id_len > (src_len - pos) then
+					return it.ERR_EOF
+				end
+				local is_netscape: bool = false
+				if id_len == 11 then
+					local p0: u8 = src[pos]
+					local p1: u8 = src[pos + 1]
+					local p2: u8 = src[pos + 2]
+					local p3: u8 = src[pos + 3]
+					local p4: u8 = src[pos + 4]
+					local p5: u8 = src[pos + 5]
+					local p6: u8 = src[pos + 6]
+					local p7: u8 = src[pos + 7]
+					local p8: u8 = src[pos + 8]
+					local p9: u8 = src[pos + 9]
+					local p10: u8 = src[pos + 10]
+					if p0 == 0x4E and p1 == 0x45 and p2 == 0x54 and p3 == 0x53 and p4 == 0x43 and p5 == 0x41 and p6 == 0x50 and p7 == 0x45 and p8 == 0x32 and p9 == 0x2E and p10 == 0x30 then
+						is_netscape = true // "NETSCAPE2.0"
+					elseif p0 == 0x41 and p1 == 0x4E and p2 == 0x49 and p3 == 0x4D and p4 == 0x45 and p5 == 0x58 and p6 == 0x54 and p7 == 0x53 and p8 == 0x31 and p9 == 0x2E and p10 == 0x30 then
+						is_netscape = true // "ANIMEXTS1.0"
+					end
+				end
+				pos = pos + id_len
+				while true do
+					if pos >= src_len then
+						return it.ERR_EOF
+					end
+					local sublen: u64 = src[pos] as u64
+					pos = pos + 1
+					if sublen == 0 then
+						break
+					end
+					if sublen > (src_len - pos) then
+						return it.ERR_EOF
+					end
+					if is_netscape then
+						if sublen >= 3 then
+							if src[pos] == 1 then
+								meta.loop_count = (src[pos + 1] as u32) | ((src[pos + 2] as u32) << 8)
+							end
+						end
+						is_netscape = false
+					end
+					pos = pos + sublen
+				end
+			else
+				// Generic extension: skip all sub-blocks until 0 terminator
+				while true do
+					if pos >= src_len then
+						return it.ERR_EOF
+					end
+					local sublen: u64 = src[pos] as u64
+					pos = pos + 1
+					if sublen == 0 then
+						break
+					end
+					if sublen > (src_len - pos) then
+						return it.ERR_EOF
+					end
+					pos = pos + sublen
+				end
+				if label == 0x01 then
+					// Plain-text extension is also a graphic rendering block: consume pending GCE.
+					meta.pend_delay = 0
+					meta.pend_trans_flag = 0
+					meta.pend_trans_idx = 0
+					meta.pend_dispose = 0
+				end
+			end
+		else
+			return it.ERR_CORRUPT
+		end
+	end
+
+	if not trailer_found then
+		return it.ERR_EOF
+	end
+	if meta.frame_count == 0 then
+		return it.ERR_CORRUPT
+	end
+
+	local base_scratch: u64 = lzw.DECOMPRESS_SCRATCH_BYTES as u64
+	if meta.max_comp_len > (0xFFFFFFFFFFFFFFFF - base_scratch) then
+		return it.ERR_OVERFLOW
+	end
+	local scratch_a: u64 = base_scratch + meta.max_comp_len
+	if meta.max_frame_pixels > (0xFFFFFFFFFFFFFFFF - scratch_a) then
+		return it.ERR_OVERFLOW
+	end
+	meta.scratch_needed = scratch_a + meta.max_frame_pixels
+	meta.decoded_bytes = (meta.canvas_w as u64) * (meta.canvas_h as u64) * 4
+	return it.OK
+end
+
+function _fill_image_info(meta: *const _GifMeta, info: *it.ImageInfo)
+	_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+	info.width = meta.canvas_w
+	info.height = meta.canvas_h
+	info.depth_or_layers = 1
+	info.mip_count = 1
+	info.frame_count = meta.frame_count
+	info.loop_count = meta.loop_count
+	info.codec = it.CODEC_GIF
+	info.color_space = it.CS_SRGB
+	info.transfer = it.TRANSFER_SRGB
+	info.bit_depth = 8
+	info.orientation = it.ORIENT_NORMAL
+	info.hotspot_x = 0
+	info.hotspot_y = 0
+	info.scratch_needed = meta.scratch_needed
+	info.decoded_bytes = meta.decoded_bytes
+
+	local flags: u8 = 0
+	if meta.any_alpha ~= 0 then
+		info.pixel_format = it.FMT_RGBA8
+		info.channels = 4
+		flags = flags | (it.IMG_FLAG_HAS_ALPHA as u8)
+	else
+		info.pixel_format = it.FMT_RGB8
+		info.channels = 3
+	end
+	if meta.frame_count > 1 then
+		flags = flags | (it.IMG_FLAG_ANIMATED as u8)
+	end
+	if meta.frame0_interlaced ~= 0 then
+		flags = flags | (it.IMG_FLAG_INTERLACED as u8)
+	end
+	info.flags = flags
+end
+
+// ============================================================================
+// Public Decoder API
+// ============================================================================
+
+export function probe(src: *const u8, src_len: usize): bool
+	return _check_sig(src, src_len as u64)
+end
+
+export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+	if src == nil or out_info == nil then
+		return it.ERR_INVALID
+	end
+	local meta: _GifMeta
+	local rc: i32 = _scan_gif(src, src_len as u64, 0xFFFFFFFF, &meta)
+	if rc ~= it.OK then
+		return rc
+	end
+	_fill_image_info(&meta, out_info)
+	return it.OK
+end
+
+function _write_dec_pixel(w: *const _DecWrite, pix: u64, idx: u32): i32
+	if w.trans_flag ~= 0 and idx == w.trans_idx then
+		if w.out_fmt == it.FMT_RGBA8 then
+			local off: u64 = pix * 4
+			w.dst[off] = 0
+			w.dst[off + 1] = 0
+			w.dst[off + 2] = 0
+			w.dst[off + 3] = 0
+		else
+			local off3: u64 = pix * 3
+			w.dst[off3] = 0
+			w.dst[off3 + 1] = 0
+			w.dst[off3 + 2] = 0
+		end
+		return it.OK
+	end
+	if idx >= w.pal_entries then
+		return it.ERR_CORRUPT
+	end
+	local pbase: u64 = (idx as u64) * 3
+	local red_v: u8 = w.pal[pbase]
+	local grn_v: u8 = w.pal[pbase + 1]
+	local blu_v: u8 = w.pal[pbase + 2]
+	if w.out_fmt == it.FMT_RGBA8 then
+		local off: u64 = pix * 4
+		w.dst[off] = red_v
+		w.dst[off + 1] = grn_v
+		w.dst[off + 2] = blu_v
+		w.dst[off + 3] = 255
+	else
+		local off3: u64 = pix * 3
+		w.dst[off3] = red_v
+		w.dst[off3 + 1] = grn_v
+		w.dst[off3 + 2] = blu_v
+	end
+	return it.OK
+end
+
+export function decode(desc: *const it.DecodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	local scratch: *u8 = desc.scratch_ptr
+	local src_len: u64 = desc.src_len as u64
+	local dst_cap: u64 = desc.dst_capacity as u64
+	local scratch_len: u64 = desc.scratch_len as u64
+	if src == nil or dst == nil or scratch == nil then
+		return it.ERR_INVALID
+	end
+
+	local out_fmt: u32 = desc.desired_format
+	if out_fmt == 0 then
+		out_fmt = it.FMT_RGBA8
+	end
+	local out_bpp: u64 = 0
+	if out_fmt == it.FMT_RGBA8 then
+		out_bpp = 4
+	elseif out_fmt == it.FMT_RGB8 then
+		out_bpp = 3
+	else
+		return it.ERR_UNSUPPORTED
+	end
+
+	local meta: _GifMeta
+	local rc: i32 = _scan_gif(src, src_len, desc.frame_index, &meta)
+	if rc ~= it.OK then
+		return rc
+	end
+	if desc.frame_index >= meta.frame_count or meta.frame_found == 0 then
+		return it.ERR_NOT_FOUND
+	end
+
+	local fw: u64 = meta.fw as u64
+	local fh: u64 = meta.fh as u64
+	local frame_pixels: u64 = fw * fh
+	local sub_mode: bool = desc.frame_out ~= nil
+	local out_pixels: u64 = frame_pixels
+	if not sub_mode then
+		out_pixels = (meta.canvas_w as u64) * (meta.canvas_h as u64)
+	end
+	local out_bytes: u64 = out_pixels * out_bpp
+	if dst_cap < out_bytes then
+		return it.ERR_BUFFER
+	end
+
+	local comp_len: u64 = meta.comp_len
+	if comp_len > 0xFFFFFFFFFFFFFFFF - _DEC_REASM_OFF then
+		return it.ERR_OVERFLOW
+	end
+	local dec_off: u64 = _DEC_REASM_OFF + comp_len
+	if frame_pixels > 0xFFFFFFFFFFFFFFFF - dec_off then
+		return it.ERR_OVERFLOW
+	end
+	local need_scratch: u64 = dec_off + frame_pixels
+	if scratch_len < need_scratch then
+		return it.ERR_BUFFER
+	end
+	if meta.min_code_size < 2 or meta.min_code_size > 8 then
+		return it.ERR_CORRUPT
+	end
+
+	// Reassemble LZW length-prefixed sub-blocks into scratch[_DEC_REASM_OFF..]
+	local pos: u64 = meta.data_off + 1
+	local written: u64 = 0
+	while true do
+		if pos >= src_len then
+			return it.ERR_CORRUPT
+		end
+		local blen: u64 = src[pos] as u64
+		pos = pos + 1
+		if blen == 0 then
+			break
+		end
+		if blen > (src_len - pos) then
+			return it.ERR_CORRUPT
+		end
+		if blen > (comp_len - written) then
+			return it.ERR_CORRUPT
+		end
+		_copy_bytes(&scratch[_DEC_REASM_OFF + written], &src[pos], blen)
+		written = written + blen
+		pos = pos + blen
+	end
+	if written ~= comp_len then
+		return it.ERR_CORRUPT
+	end
+
+	// Decompress frame index stream into scratch[dec_off..dec_off+frame_pixels)
+	local ldesc: lzw.LzwDesc
+	ldesc.src = &scratch[_DEC_REASM_OFF]
+	ldesc.src_len = comp_len as usize
+	ldesc.dst = &scratch[dec_off]
+	ldesc.dst_capacity = frame_pixels as usize
+	ldesc.scratch = scratch
+	ldesc.scratch_len = lzw.DECOMPRESS_SCRATCH_BYTES
+	ldesc.min_code_size = meta.min_code_size
+	ldesc.flags = 0
+	local dec_out, lrc = lzw.decompress(&ldesc)
+	if lrc ~= lzw.OK then
+		if lrc == lzw.ERR_INVALID then
+			return it.ERR_INVALID
+		end
+		return it.ERR_CORRUPT
+	end
+	if (dec_out as u64) ~= frame_pixels then
+		return it.ERR_CORRUPT
+	end
+
+	// Resolve palette: LCT overrides GCT.
+	local pal_off: u64 = 0
+	local pal_entries: u32 = 0
+	if meta.has_lct ~= 0 then
+		pal_off = meta.lct_off
+		pal_entries = meta.lct_entries
+	elseif meta.has_gct ~= 0 then
+		pal_off = meta.gct_off
+		pal_entries = meta.gct_entries
+	else
+		return it.ERR_CORRUPT
+	end
+	if pal_entries == 0 then
+		return it.ERR_CORRUPT
+	end
+
+	if not sub_mode then
+		_zero_bytes(dst, out_bytes)
+	end
+
+	local wctx: _DecWrite
+	wctx.dst = dst
+	wctx.pal = &src[pal_off]
+	wctx.pal_entries = pal_entries
+	wctx.trans_flag = meta.trans_flag
+	wctx.trans_idx = meta.trans_idx
+	wctx.out_fmt = out_fmt
+
+	local decoded_base: u64 = dec_off
+	local stream_pos: u64 = 0
+	local base_x: u64 = 0
+	local base_y: u64 = 0
+	local canvas_w: u64 = meta.canvas_w as u64
+	if not sub_mode then
+		base_x = meta.fx as u64
+		base_y = meta.fy as u64
+	end
+
+	if meta.interlace == 0 then
+		local row: u64 = 0
+		while row < fh do
+			local col: u64 = 0
+			while col < fw do
+				local idx: u32 = scratch[decoded_base + stream_pos] as u32
+				stream_pos = stream_pos + 1
+				local pix: u64 = 0
+				if sub_mode then
+					pix = row * fw + col
+				else
+					pix = (base_y + row) * canvas_w + (base_x + col)
+				end
+				local wrc: i32 = _write_dec_pixel(&wctx, pix, idx)
+				if wrc ~= it.OK then
+					return wrc
+				end
+				col = col + 1
+			end
+			row = row + 1
+		end
+	else
+		local pass: u32 = 0
+		while pass < 4 do
+			local start: u32 = 0
+			local step: u32 = 8
+			if pass == 0 then
+				start = 0
+				step = 8
+			elseif pass == 1 then
+				start = 4
+				step = 8
+			elseif pass == 2 then
+				start = 2
+				step = 4
+			else
+				start = 1
+				step = 2
+			end
+			local row: u32 = start
+			while row < meta.fh do
+				local col: u64 = 0
+				while col < fw do
+					local idx: u32 = scratch[decoded_base + stream_pos] as u32
+					stream_pos = stream_pos + 1
+					local pix: u64 = 0
+					if sub_mode then
+						pix = (row as u64) * fw + col
+					else
+						pix = (base_y + (row as u64)) * canvas_w + (base_x + col)
+					end
+					local wrc2: i32 = _write_dec_pixel(&wctx, pix, idx)
+					if wrc2 ~= it.OK then
+						return wrc2
+					end
+					col = col + 1
+				end
+				row = row + step
+			end
+			pass = pass + 1
+		end
+	end
+
+	if desc.frame_out ~= nil then
+		local fout: *it.FrameInfo = desc.frame_out
+		fout.x = meta.fx
+		fout.y = meta.fy
+		fout.width = meta.fw
+		fout.height = meta.fh
+		fout.delay_ms = meta.delay_cs * 10
+		fout.index = desc.frame_index
+		fout.flags = 0
+		local bg_packed: u32 = 0
+		if meta.has_gct ~= 0 and meta.bg_index < meta.gct_entries then
+			local bp: u64 = meta.gct_off + (meta.bg_index as u64) * 3
+			local br: u32 = src[bp] as u32
+			local bg: u32 = src[bp + 1] as u32
+			local bb: u32 = src[bp + 2] as u32
+			bg_packed = br | (bg << 8) | (bb << 16) | (0xFF << 24)
+		end
+		fout.bg_rgba = bg_packed
+		if meta.disposal == 2 then
+			fout.dispose_op = it.DISPOSE_BACKGROUND
+		elseif meta.disposal == 3 then
+			fout.dispose_op = it.DISPOSE_PREVIOUS
+		else
+			fout.dispose_op = it.DISPOSE_NONE
+		end
+		if meta.trans_flag ~= 0 then
+			fout.blend_op = it.BLEND_OVER
+		else
+			fout.blend_op = it.BLEND_SOURCE
+		end
+	end
+
+	if desc.info_out ~= nil then
+		_fill_image_info(&meta, desc.info_out)
+		desc.info_out.pixel_format = out_fmt
+		desc.info_out.decoded_bytes = (meta.canvas_w as u64) * (meta.canvas_h as u64) * out_bpp
+		desc.info_out.channels = out_bpp as u8
+	end
+	return it.OK
+end
+
+// ============================================================================
+// Encoder Helpers
+// ============================================================================
+
+function _enc_format_info(src_format: u32): (u32, u64)
+	if src_format == it.FMT_RGBA8 then
+		return 0, 4
+	elseif src_format == it.FMT_RGB8 then
+		return 0, 3
+	elseif src_format == it.FMT_GRAY8 then
+		return 0, 1
+	end
+	return 1, 0
+end
+
+function _load_px(v: *const _SrcView, x: u64, y: u64): u32
+	local off: u64 = y * v.stride + x * v.bpp
+	if v.fmt == it.FMT_RGBA8 then
+		local rv: u32 = v.src[off] as u32
+		local gv: u32 = v.src[off + 1] as u32
+		local bv: u32 = v.src[off + 2] as u32
+		local av: u32 = v.src[off + 3] as u32
+		return rv | (gv << 8) | (bv << 16) | (av << 24)
+	elseif v.fmt == it.FMT_RGB8 then
+		local rv2: u32 = v.src[off] as u32
+		local gv2: u32 = v.src[off + 1] as u32
+		local bv2: u32 = v.src[off + 2] as u32
+		return rv2 | (gv2 << 8) | (bv2 << 16) | (0xFF << 24)
+	end
+	local gray: u32 = v.src[off] as u32
+	return gray | (gray << 8) | (gray << 16) | (0xFF << 24)
+end
+
+function _gray_rgb_dist(red_v: u32, grn_v: u32, blu_v: u32, gv: u32): u32
+	local dr: u32 = 0
+	local dg: u32 = 0
+	local db: u32 = 0
+	if red_v >= gv then
+		dr = red_v - gv
+	else
+		dr = gv - red_v
+	end
+	if grn_v >= gv then
+		dg = grn_v - gv
+	else
+		dg = gv - grn_v
+	end
+	if blu_v >= gv then
+		db = blu_v - gv
+	else
+		db = gv - blu_v
+	end
+	return dr * dr + dg * dg + db * db
+end
+
+function _nearest_palette_index(packed_px: u32): u32
+	local red_v: u32 = packed_px & 0xFF
+	local grn_v: u32 = (packed_px >> 8) & 0xFF
+	local blu_v: u32 = (packed_px >> 16) & 0xFF
+	// Cube: nearest 6x6x6 grid color (separable squared error).
+	local r6: u32 = (red_v * 5 + 127) / 255
+	local g6: u32 = (grn_v * 5 + 127) / 255
+	local b6: u32 = (blu_v * 5 + 127) / 255
+	local lr: u32 = r6 * 51
+	local lg: u32 = g6 * 51
+	local lb: u32 = b6 * 51
+	local dr: u32 = 0
+	local dg: u32 = 0
+	local db: u32 = 0
+	if red_v >= lr then
+		dr = red_v - lr
+	else
+		dr = lr - red_v
+	end
+	if grn_v >= lg then
+		dg = grn_v - lg
+	else
+		dg = lg - grn_v
+	end
+	if blu_v >= lb then
+		db = blu_v - lb
+	else
+		db = lb - blu_v
+	end
+	local cube_dist: u32 = dr * dr + dg * dg + db * db
+	local cube_idx: u32 = r6 * 36 + g6 * 6 + b6
+
+	// Grays: true nearest among 39 gray entries.
+	local best_gi: u32 = 0
+	local best_gdist: u32 = 0xFFFFFFFF
+	local gi: u32 = 0
+	while gi < 39 do
+		local gv: u32 = 3 + ((gi * 249) / 38)
+		local gdist: u32 = _gray_rgb_dist(red_v, grn_v, blu_v, gv)
+		if gdist < best_gdist then
+			best_gdist = gdist
+			best_gi = gi
+		end
+		gi = gi + 1
+	end
+	if best_gdist < cube_dist then
+		return 216 + best_gi
+	end
+	return cube_idx
+end
+
+function _write_quant_palette(scratch: *u8)
+	local idx: u32 = 0
+	local r6: u32 = 0
+	while r6 < 6 do
+		local g6: u32 = 0
+		while g6 < 6 do
+			local b6: u32 = 0
+			while b6 < 6 do
+				local base: u64 = _ENC_PAL_OFF + (idx as u64) * 3
+				scratch[base] = (r6 * 51) as u8
+				scratch[base + 1] = (g6 * 51) as u8
+				scratch[base + 2] = (b6 * 51) as u8
+				idx = idx + 1
+				b6 = b6 + 1
+			end
+			g6 = g6 + 1
+		end
+		r6 = r6 + 1
+	end
+	local gi: u32 = 0
+	while gi < 39 do
+		local gray: u8 = (3 + ((gi * 249) / 38)) as u8
+		local base2: u64 = _ENC_PAL_OFF + (idx as u64) * 3
+		scratch[base2] = gray
+		scratch[base2 + 1] = gray
+		scratch[base2 + 2] = gray
+		idx = idx + 1
+		gi = gi + 1
+	end
+	// Slot 255: transparent index placeholder (RGB 0,0,0).
+	local base3: u64 = _ENC_PAL_OFF + (idx as u64) * 3
+	scratch[base3] = 0
+	scratch[base3 + 1] = 0
+	scratch[base3 + 2] = 0
+end
+
+// ============================================================================
+// Public Encoder API
+// ============================================================================
+
+export function encode_scratch_size(width: u32, height: u32): usize
+	if width == 0 or height == 0 or width > 65535 or height > 65535 then
+		return 0
+	end
+	local n: u64 = (width as u64) * (height as u64)
+	local total: u64 = (lzw.COMPRESS_SCRATCH_BYTES as u64) + n
+	return total as usize
+end
+
+export function encode_bound(width: u32, height: u32, flags: u32): usize
+	local _unused_flags: u32 = flags
+	if width == 0 or height == 0 or width > 65535 or height > 65535 then
+		return 0
+	end
+	local n: u64 = (width as u64) * (height as u64)
+	local comp: u64 = lzw.compress_bound(n as usize) as u64
+	if comp == 0 then
+		return 0
+	end
+	local chunks: u64 = (comp + 254) / 255
+	// 13 (sig+LSD) + 768 (max GCT) + 8 (GCE) + 10 (image desc) + 1 (min_code_size)
+	local fixed: u64 = 800
+	local total: u64 = fixed + comp + chunks + 2
+	return total as usize
+end
+
+export function encode(desc: *const it.EncodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	local scratch: *u8 = desc.scratch_ptr
+	if src == nil or dst == nil or scratch == nil then
+		return it.ERR_INVALID
+	end
+	local width: u32 = desc.width
+	local height: u32 = desc.height
+	if width == 0 or height == 0 or width > 65535 or height > 65535 then
+		return it.ERR_INVALID
+	end
+	local dst_cap: u64 = desc.dst_capacity as u64
+	local scratch_len: u64 = desc.scratch_len as u64
+	local w: u64 = width as u64
+	local h: u64 = height as u64
+	local n: u64 = w * h
+
+	local need_scratch: u64 = (lzw.COMPRESS_SCRATCH_BYTES as u64) + n
+	if scratch_len < need_scratch then
+		return it.ERR_BUFFER
+	end
+
+	local _, bpp = _enc_format_info(desc.src_format)
+	if bpp == 0 then
+		return it.ERR_UNSUPPORTED
+	end
+	local row_bytes: u64 = w * bpp
+	local stride: u64 = desc.stride_bytes as u64
+	if stride == 0 then
+		stride = row_bytes
+	elseif stride < row_bytes then
+		return it.ERR_INVALID
+	end
+
+	local sv: _SrcView
+	sv.src = src
+	sv.bpp = bpp
+	sv.stride = stride
+	sv.fmt = desc.src_format
+	sv._pad = 0
+
+	// Pass 1: detect transparency and attempt exact palette collection.
+	_pal_clear(scratch)
+	local exact_count: u32 = 0
+	local overflow: bool = false
+	local has_trans: bool = false
+	local y: u64 = 0
+	while y < h do
+		local x: u64 = 0
+		while x < w do
+			local pp: u32 = _load_px(&sv, x, y)
+			local av: u32 = (pp >> 24) & 0xFF
+			if av < 128 then
+				has_trans = true
+			elseif not overflow then
+				local key: u32 = pp & 0xFFFFFF
+				local found: u32 = _pal_find(scratch, key)
+				if found == 0xFFFFFFFF then
+					if exact_count >= 256 then
+						overflow = true
+					else
+						_pal_insert(scratch, key, exact_count)
+						local pbase: u64 = _ENC_PAL_OFF + (exact_count as u64) * 3
+						scratch[pbase] = (key & 0xFF) as u8
+						scratch[pbase + 1] = ((key >> 8) & 0xFF) as u8
+						scratch[pbase + 2] = ((key >> 16) & 0xFF) as u8
+						exact_count = exact_count + 1
+					end
+				end
+			end
+			x = x + 1
+		end
+		y = y + 1
+	end
+
+	local use_quant: bool = overflow
+	if has_trans and exact_count > 255 then
+		use_quant = true
+	end
+
+	local entry_count: u32 = 0
+	local trans_idx: u32 = 0
+	if use_quant then
+		_write_quant_palette(scratch)
+		entry_count = 256
+		trans_idx = 255
+	else
+		if has_trans then
+			trans_idx = exact_count
+			local tbase: u64 = _ENC_PAL_OFF + (trans_idx as u64) * 3
+			scratch[tbase] = 0
+			scratch[tbase + 1] = 0
+			scratch[tbase + 2] = 0
+			entry_count = exact_count + 1
+		else
+			trans_idx = 0
+			entry_count = exact_count
+		end
+	end
+
+	// GIF color tables are power-of-two sized, minimum 2 entries.
+	local table_entries: u32 = 2
+	local size_code: u32 = 0
+	while table_entries < entry_count do
+		table_entries = table_entries * 2
+		size_code = size_code + 1
+	end
+
+	// Pass 2: map source pixels to palette indices at scratch[COMPRESS_SCRATCH_BYTES..].
+	local idx_off: u64 = lzw.COMPRESS_SCRATCH_BYTES as u64
+	y = 0
+	while y < h do
+		local x: u64 = 0
+		while x < w do
+			local pp: u32 = _load_px(&sv, x, y)
+			local av: u32 = (pp >> 24) & 0xFF
+			local out_idx: u32 = 0
+			if has_trans and av < 128 then
+				out_idx = trans_idx
+			elseif use_quant then
+				out_idx = _nearest_palette_index(pp)
+			else
+				local key: u32 = pp & 0xFFFFFF
+				local found: u32 = _pal_find(scratch, key)
+				if found == 0xFFFFFFFF then
+					return it.ERR_CORRUPT
+				end
+				out_idx = found
+			end
+			scratch[idx_off + y * w + x] = out_idx as u8
+			x = x + 1
+		end
+		y = y + 1
+	end
+
+	// Header layout: signature(6) + LSD(7) + GCT(3*entries) + optional GCE(8)
+	// + image descriptor(10) + min_code_size(1).
+	local fixed_len: u64 = 13 + (table_entries as u64) * 3
+	if has_trans then
+		fixed_len = fixed_len + 8
+	end
+	fixed_len = fixed_len + 10 + 1
+	if dst_cap < fixed_len or dst_cap < (fixed_len + 2) then
+		return it.ERR_BUFFER
+	end
+
+	// Signature "GIF89a"
+	dst[0] = 0x47
+	dst[1] = 0x49
+	dst[2] = 0x46
+	dst[3] = 0x38
+	dst[4] = 0x39
+	dst[5] = 0x61
+	_wr_u16_le(dst, 6, width)
+	_wr_u16_le(dst, 8, height)
+	dst[10] = (0x80 | 0x70 | (size_code & 7)) as u8
+	dst[11] = 0
+	dst[12] = 0
+
+	local pos: u64 = 13
+	local i: u32 = 0
+	while i < table_entries do
+		if i < entry_count then
+			local pbase: u64 = _ENC_PAL_OFF + (i as u64) * 3
+			dst[pos] = scratch[pbase]
+			dst[pos + 1] = scratch[pbase + 1]
+			dst[pos + 2] = scratch[pbase + 2]
+		else
+			dst[pos] = 0
+			dst[pos + 1] = 0
+			dst[pos + 2] = 0
+		end
+		pos = pos + 3
+		i = i + 1
+	end
+
+	if has_trans then
+		dst[pos] = 0x21
+		pos = pos + 1
+		dst[pos] = 0xF9
+		pos = pos + 1
+		dst[pos] = 0x04
+		pos = pos + 1
+		dst[pos] = 0x01 // transparent color flag; disposal 0
+		pos = pos + 1
+		dst[pos] = 0 // delay low
+		dst[pos + 1] = 0 // delay high
+		pos = pos + 2
+		dst[pos] = trans_idx as u8
+		pos = pos + 1
+		dst[pos] = 0 // block terminator
+		pos = pos + 1
+	end
+
+	// Image descriptor (full canvas, no LCT, non-interlaced)
+	dst[pos] = 0x2C
+	pos = pos + 1
+	dst[pos] = 0
+	dst[pos + 1] = 0
+	pos = pos + 2
+	dst[pos] = 0
+	dst[pos + 1] = 0
+	pos = pos + 2
+	_wr_u16_le(dst, pos, width)
+	pos = pos + 2
+	_wr_u16_le(dst, pos, height)
+	pos = pos + 2
+	dst[pos] = 0
+	pos = pos + 1
+	dst[pos] = 8 // LZW minimum code size
+	pos = pos + 1
+	local data_start: u64 = pos
+
+	// Compress index buffer directly into dst after the header, reserving terminator + trailer.
+	local comp_cap: u64 = dst_cap - data_start - 2
+	local ldesc: lzw.LzwDesc
+	ldesc.src = &scratch[idx_off]
+	ldesc.src_len = n as usize
+	ldesc.dst = &dst[data_start]
+	ldesc.dst_capacity = comp_cap as usize
+	ldesc.scratch = scratch
+	ldesc.scratch_len = lzw.COMPRESS_SCRATCH_BYTES
+	ldesc.min_code_size = 8
+	ldesc.flags = 0
+	local clen, lrc = lzw.compress(&ldesc)
+	if lrc ~= lzw.OK then
+		if lrc == lzw.ERR_BUFFER then
+			return it.ERR_BUFFER
+		end
+		if lrc == lzw.ERR_INVALID then
+			return it.ERR_INVALID
+		end
+		return it.ERR_CORRUPT
+	end
+	local clen64: u64 = clen as u64
+	local chunks: u64 = (clen64 + 254) / 255
+	local need_out: u64 = data_start + clen64 + chunks + 2
+	if need_out > dst_cap then
+		return it.ERR_BUFFER
+	end
+
+	// Convert contiguous compressed bytes in place into <=255-byte GIF sub-blocks.
+	local ci: u64 = chunks
+	while ci > 0 do
+		ci = ci - 1
+		local chunk_src: u64 = data_start + ci * 255
+		local chunk_len: u64 = clen64 - ci * 255
+		if chunk_len > 255 then
+			chunk_len = 255
+		end
+		local chunk_dst: u64 = data_start + ci * 256 + 1
+		local j: u64 = chunk_len
+		while j > 0 do
+			j = j - 1
+			dst[chunk_dst + j] = dst[chunk_src + j]
+		end
+		dst[data_start + ci * 256] = chunk_len as u8
+	end
+	local term_pos: u64 = data_start + clen64 + chunks
+	dst[term_pos] = 0
+	dst[term_pos + 1] = 0x3B
+
+	if desc.out_bytes ~= nil then
+		desc.out_bytes.* = (term_pos + 2) as usize
+	end
+	return it.OK
+end
+
+end

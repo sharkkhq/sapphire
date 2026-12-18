@@ -600,8 +600,7 @@ if_arch x86_64
     .sk_bs_loop:
         cmp r9, r10
         jae .sk_bs_done
-        mov rcx, r9
-        add rcx, r10
+        lea rcx, [r9 + r10]
         shr rcx, 1                      // mid
         mov rdx, rcx
         shl rdx, 6

@@ -37,7 +37,9 @@ import "defogger/core/decode_hook.asm" as dec
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/xstate.asm" as xs
+import "defogger/core/cli_parse.asm" as clip
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/rsp/types.asm" as rspt
 import "defogger/target/rsp/proto.asm" as rspp
 import "defogger/target/rsp/xml.asm" as rspx
@@ -95,7 +97,7 @@ contract print_root_cause
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 88
+    stack_max 144
     stack_net 0
 end
 
@@ -791,6 +793,9 @@ emit tmem.text
 emit bpt.text
 emit xs.text
 emit ptc.text
+emit clip.text
+emit tact.text
+emit tact.rodata
 emit rspp.text
 emit rspx.text
 emit rspx.rodata
@@ -853,7 +858,9 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit kcrc.bss
+emit tact.bss
 crc_bss_end:
 
 region bss, address=crc_bss_end

@@ -1623,6 +1623,7 @@ align 4096
 rw_start:
     emit gplive.data
 file_end:
+emit io.bss
 region bss, nobits, align=16
 g_pm4_stream:  reserve apm4.AmdPm4Stream, align=8
 g_pm4_opts:    reserve pm4dec.Pm4DecodeOpts, align=8

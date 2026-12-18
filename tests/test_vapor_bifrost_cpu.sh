@@ -218,28 +218,25 @@ end
 
 function run_slot_exhaustion(dev: *bt.Device, scratch: *u8): i32
 	local slabs = scratch as *bt.Slab
-	local dummy_sl: bt.Slab
 	local n_sl: u32 = 0
-	// c.slab + c.rt_tex backing + c.d_tex backing occupy 3 slots of MAX_SLABS=64 -> allocate remaining 61!
-	while n_sl < 61 do
+	// Issue #218: dynamic slab table grows past the old 64-slot cap with no upper limit.
+	while n_sl < 80 do
 		if bf.alloc_slab(dev, 256, bt.MEM_UPLOAD, &slabs[n_sl]) ~= bt.OK then return 70 end
 		n_sl += 1
 	end
-	// 65th slab MUST fail cleanly with ERR_OOM!
-	if bf.alloc_slab(dev, 256, bt.MEM_UPLOAD, &dummy_sl) ~= bt.ERR_OOM then return 71 end
-	// Free odd slabs, re-allocate them (proving slot reuse!), then free all 61
+	// Free odd slabs, re-allocate them (proving index/handle stability across table growth!), then free all 80
 	local k: u32 = 1
-	while k < 61 do
+	while k < 80 do
 		bf.free_slab(dev, &slabs[k])
 		k += 2
 	end
 	k = 1
-	while k < 61 do
+	while k < 80 do
 		if bf.alloc_slab(dev, 256, bt.MEM_UPLOAD, &slabs[k]) ~= bt.OK then return 72 end
 		k += 2
 	end
 	k = 0
-	while k < 61 do
+	while k < 80 do
 		bf.free_slab(dev, &slabs[k])
 		k += 1
 	end
@@ -250,31 +247,26 @@ function run_tex_pipe_exhaustion(dev: *bt.Device, cd: *const bt.ComputeDesc, scr
 	local texs = scratch as *bt.Texture
 	local pipes = (&scratch[16384]) as *bt.Handle
 	local td_ok: bt.TextureDesc = { width = 16, height = 16, format = bt.FMT_RGBA8, mem = bt.MEM_GPU, ..0 }
-	local dummy_t: bt.Texture
 	local n_tx: u32 = 0
-	// Each driver-owned texture consumes 1 backing slab -> 61 remaining slabs -> 62nd texture MUST fail cleanly with ERR_OOM!
-	while n_tx < 61 do
+	// Issue #218: dynamic texture + slab tables grow cleanly beyond old 128/64 caps.
+	while n_tx < 160 do
 		if bf.new_texture(dev, &td_ok, &texs[n_tx]) ~= bt.OK then return 73 end
 		n_tx += 1
 	end
-	if bf.new_texture(dev, &td_ok, &dummy_t) ~= bt.ERR_OOM then return 74 end
 	local k: u32 = 0
-	while k < 61 do
+	while k < 160 do
 		bf.free_texture(dev, &texs[k])
 		k += 1
 	end
 
-	// c.gfx_pipe + c.cs_pipe occupy 2 slots of MAX_PIPES=128 -> allocate remaining 126!
+	// Issue #218: dynamic pipeline table grows cleanly beyond old 128 cap.
 	local n_pp: u32 = 0
-	while n_pp < 126 do
+	while n_pp < 150 do
 		if bf.new_compute(dev, cd, &pipes[n_pp]) ~= bt.OK then return 75 end
 		n_pp += 1
 	end
-	// 129th pipeline MUST fail cleanly with ERR_OOM!
-	local dummy_p: bt.Handle
-	if bf.new_compute(dev, cd, &dummy_p) ~= bt.ERR_OOM then return 76 end
 	k = 0
-	while k < 126 do
+	while k < 150 do
 		bf.free_pipeline(dev, h_u64(&pipes[k]))
 		k += 1
 	end
@@ -458,7 +450,7 @@ export function run_hostile_and_churn(arena: *u8, arena_bytes: u64, sh: *const V
 		ci += 1
 	end
 
-	// 1h. Storm 5: Full-Capacity Slot Exhaustion (64/64 slabs, 128/128 textures, 128/128 pipelines) + OOM + Odd/Even Churn!
+	// 1h. Storm 5: Uncapped Slot Growth (>64 slabs, >128 textures, >128 pipelines) + Odd/Even Churn!
 	local ex_rc = run_slot_exhaustion(&c.dev, scratch)
 	if ex_rc ~= 0 then return ex_rc end
 	ex_rc = run_tex_pipe_exhaustion(&c.dev, &cd, scratch)

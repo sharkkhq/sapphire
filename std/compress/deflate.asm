@@ -452,7 +452,7 @@ crc32_ieee_update:
 		let idx @ abi.t0, tmp @ abi.t1
 		let res @ abi.ret0
 
-		addr.near @tbl, _crc32_nibble_tbl
+		addr @tbl, _crc32_nibble_tbl
 		crc:32 = ~crc:32
 
 		while len ~= 0 do
@@ -926,7 +926,7 @@ decompress:
 				if r1 == 0 then
 					goto .inf_err
 				end
-				addr.near @a2, _cl_order
+				addr @a2, _cl_order
 				t0 = mem8[a2 + s_v1]
 				a3 = s_st
 				a3 += InflateState.lengths
@@ -1094,9 +1094,9 @@ decompress:
 			// Decode match length
 			r0 -= 257
 			s_v0 = r0                   // lidx (0..28)
-			addr.near @a2, _len_base
+			addr @a2, _len_base
 			s_v1 = mem16[a2 + s_v0 * 2] // mlen base
-			addr.near @a2, _len_extra
+			addr @a2, _len_extra
 			a1 = mem8[a2 + s_v0]        // extra bits
 			if a1 ~= 0 then
 				a0 = s_st
@@ -1119,9 +1119,9 @@ decompress:
 				goto .inf_err
 			end
 			s_v0 = r0                   // didx (0..29)
-			addr.near @a2, _dist_base
+			addr @a2, _dist_base
 			s_v2 = mem16[a2 + s_v0 * 2] // dist base
-			addr.near @a2, _dist_extra
+			addr @a2, _dist_extra
 			a1 = mem8[a2 + s_v0]        // extra bits
 			if a1 ~= 0 then
 				a0 = s_st
@@ -1554,7 +1554,7 @@ compress:
 
 			.dc_emit_match:
 			// Find length index lidx in _len_base[0..28]
-			addr.near @a2, _len_base
+			addr @a2, _len_base
 			a3 = 0
 			while a3 <u 28 do
 				t0 = a3
@@ -1570,7 +1570,7 @@ compress:
 			s_ip += s_mlen
 			t0 = mem16[a2 + a3 * 2]
 			s_mlen -= t0                // s_mlen now holds extra_val!
-			addr.near @a2, _len_extra
+			addr @a2, _len_extra
 			t0 = mem8[a2 + a3]          // extra_bits (0..5)
 			t0 <<= 16
 			s_mlen |= t0
@@ -1606,7 +1606,7 @@ compress:
 
 			// Find distance index didx in _dist_base[0..29]
 			a1 = mem64[stack + frame.dist]
-			addr.near @a2, _dist_base
+			addr @a2, _dist_base
 			a3 = 0
 			while a3 <u 29 do
 				t0 = a3
@@ -1620,7 +1620,7 @@ compress:
 			.dc_dist_found:
 			t0 = mem16[a2 + a3 * 2]
 			a1 -= t0                    // extra_val
-			addr.near @a2, _dist_extra
+			addr @a2, _dist_extra
 			t0 = mem8[a2 + a3]          // extra_bits (0..13)
 			t0 <<= 16
 			a1 |= t0
@@ -2490,7 +2490,7 @@ stream_step:
 				goto .ds_need_in
 			end
 			t0 = mem16[s_st + DeflateStream.cl_idx]
-			addr.near @a0, _cl_order
+			addr @a0, _cl_order
 			t1 = mem8[a0 + t0]
 			a3 = s_st
 			a3 += DeflateStream.lengths
@@ -2738,10 +2738,10 @@ stream_step:
 				goto .ds_err
 			end
 			r1 -= 257
-			addr.near @a3, _len_base
+			addr @a3, _len_base
 			t0 = mem16[a3 + r1 * 2]
 			mem16[s_st + DeflateStream.match_len] = t0:32
-			addr.near @a3, _len_extra
+			addr @a3, _len_extra
 			t1 = mem8[a3 + r1]
 			if t1 ~= 0 then
 				mem8[s_st + DeflateStream.extra_bits] = t1:32
@@ -2814,10 +2814,10 @@ stream_step:
 			if r1 >u 29 then
 				goto .ds_err
 			end
-			addr.near @a3, _dist_base
+			addr @a3, _dist_base
 			t0 = mem16[a3 + r1 * 2]
 			mem16[s_st + DeflateStream.match_dist] = t0:32
-			addr.near @a3, _dist_extra
+			addr @a3, _dist_extra
 			t1 = mem8[a3 + r1]
 			if t1 ~= 0 then
 				mem8[s_st + DeflateStream.extra_bits] = t1:32

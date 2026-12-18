@@ -174,7 +174,7 @@ contract append_u64
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 128
     stack_net 0
 end
 
@@ -182,7 +182,7 @@ contract append_hex64
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 128
     stack_net 0
 end
 
@@ -190,7 +190,7 @@ contract blit_xrgb_scaled
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 320
+    stack_max 336
     stack_net 0
 end
 
@@ -198,7 +198,7 @@ contract render_frame
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1216
+    stack_max 1512
     stack_net 0
 end
 
@@ -1884,6 +1884,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit io.bss
 
 region bss, nobits, align=16
     g_wl_win:      reserve gwl.GuiWlWindow, align=16

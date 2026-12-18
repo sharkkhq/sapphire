@@ -1994,7 +1994,7 @@ enc_ldst_fp:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			// ==== A2. Single-reg FP/SIMD load/store: ldr/str/ldur/stur b/h/s/d/q, [...] ====
@@ -2534,7 +2534,7 @@ enc_ldst_fp:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .chk_a4
 			end
@@ -2727,7 +2727,7 @@ enc_ldst_fp:
 			a2 <<= 30
 			movi @t0, 0x2c000000
 			mem64[stack + frame.r15] = t0
-			t1 = mem64[stack + frame.r15]
+			t1 := t0
 			a2 |= t1
 			t1 = mem64[stack + frame.r7]
 			t1 <<= 23
@@ -3312,14 +3312,14 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .chk_b1_3diff
 			end
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .chk_b2
 			end
@@ -3346,7 +3346,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = a1
@@ -3355,13 +3355,13 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b1_simd:
@@ -3441,7 +3441,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = a4
@@ -3450,13 +3450,13 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b1_sf3_go:
@@ -3502,7 +3502,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = a5
@@ -3511,13 +3511,13 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b1s_emit:
@@ -3531,7 +3531,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = a5
@@ -3540,13 +3540,13 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b1_3diff:
@@ -3607,7 +3607,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = a4
@@ -3616,13 +3616,13 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			// ==== B2. Scalar FP 3-source FMA: fmadd/fmsub/fnmadd/fnmsub ====
@@ -3663,21 +3663,21 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r25]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
@@ -3738,7 +3738,7 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t1 = mem64[stack + frame.r8]
@@ -3747,19 +3747,19 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r25]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 10
 			a2 |= t1
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			// ==== B6. fcsel s/d, s/d, s/d, cond ====
@@ -3785,14 +3785,14 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
@@ -3803,25 +3803,25 @@ enc_scalar_fp3:
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t0 = mem64[stack + frame.r25]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 12
 			a2 |= t1
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			// ==== B6b. fccmp / fccmpe h/s/d, h/s/d, #nzcv, cond ====
@@ -3861,7 +3861,7 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_unsup
 			end
@@ -3893,19 +3893,19 @@ enc_scalar_fp3:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t0 = mem64[stack + frame.r25]
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 12
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t1 = mem64[stack + frame.r26]
@@ -3961,7 +3961,6 @@ enc_scalar_fp2:
 			t0 = mem64[t0 + a64_enc.AO_KIND]
 			mem64[stack + frame.r6] = t0
 			// B3: 1-src scalar FP (same S/D class)
-			t0 = mem64[stack + frame.r6]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .chk_b5_imm
 			end
@@ -4114,13 +4113,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b3_snar:
@@ -4193,13 +4192,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b3_sd_same:
@@ -4234,13 +4233,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b5_reg:
@@ -4301,13 +4300,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b5_scvt_go:
@@ -4350,13 +4349,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b5_scvt_h:
@@ -4374,13 +4373,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b5_reg_go:
@@ -4395,13 +4394,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 16
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t1 = mem64[stack + frame.r26]
@@ -4413,7 +4412,7 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			if a5 == t1 then
 				goto .h_unsup
 			end
@@ -4600,13 +4599,13 @@ enc_scalar_fp2:
 			t0 = o1
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_b8:
@@ -4834,7 +4833,7 @@ enc_scalar_fp2:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.b5_z:
@@ -4878,7 +4877,7 @@ enc_scalar_fp2:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r9] = t0
-			t1 = mem64[stack + frame.r9]
+			t1 := t0
 			t1 <<= 5
 			a2 |= t1
 			t1 = mem64[stack + frame.r26]
@@ -9260,7 +9259,7 @@ enc_vec_modimm:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.c11_fm_h:
@@ -9285,7 +9284,7 @@ enc_vec_modimm:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.chk_c11:
@@ -9550,7 +9549,7 @@ enc_vec_modimm:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.c11_bhs:
@@ -9696,7 +9695,7 @@ enc_vec_modimm:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
+			t1 := t0
 			a2 |= t1
 			goto .h_ok
 			.h_not:
@@ -10066,7 +10065,7 @@ disasm_ldst_fp:
 			a5 &= a4
 			movi @t0, 0x1c000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d2
 			end
@@ -10108,7 +10107,7 @@ disasm_ldst_fp:
 			a5 &= a4
 			movi @t0, 0x2c000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d3
 			end
@@ -10227,7 +10226,7 @@ disasm_ldst_fp:
 			.d3:
 			movi @t0, 0x3c000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d4
 			end
@@ -10268,7 +10267,7 @@ disasm_ldst_fp:
 			a5 &= a4
 			movi @t0, 0x200800
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 == t1 then
 				goto .d3_reg
 			end
@@ -10500,7 +10499,7 @@ disasm_ldst_fp:
 			a5 &= a4
 			movi @t0, 0xc000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d4_0d
 			end
@@ -10641,7 +10640,7 @@ disasm_ldst_fp:
 			a5 &= a4
 			movi @t0, 0xd000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_no
 			end
@@ -10927,7 +10926,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x1f000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6
 			end
@@ -10994,7 +10993,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x1e000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_top
 			end
@@ -11110,7 +11109,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x9eae0000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_main
 			end
@@ -11151,7 +11150,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x1e200000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_no
 			end
@@ -11182,7 +11181,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x200800
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_csel
 			end
@@ -11223,7 +11222,7 @@ disasm_scalar_fp:
 			.d6_csel:
 			movi @t0, 0x200c00
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_ccmp
 			end
@@ -11257,7 +11256,7 @@ disasm_scalar_fp:
 			.d6_ccmp:
 			movi @t0, 0x200400
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_cmp
 			end
@@ -11299,7 +11298,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x202000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_imm8
 			end
@@ -11357,7 +11356,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x201000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_1src
 			end
@@ -11382,7 +11381,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x204000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d6_gp
 			end
@@ -11500,7 +11499,7 @@ disasm_scalar_fp:
 			a5 &= a4
 			movi @t0, 0x200000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_no
 			end
@@ -11577,7 +11576,6 @@ disasm_scalar_fp:
 			t0 &= 0x1f
 			mem64[stack + frame.r9] = t0
 			// Check fjcvtzs wD, dN: sf==0, ftype==1, (rmode<<3)|opc == 0x1e
-			t0 = mem64[stack + frame.r9]
 			if t0 ~= 0x1e then
 				goto .d6_f2i_tbl
 			end
@@ -13614,7 +13612,7 @@ disasm_vec_elem_red:
 			a5 &= a4
 			movi @t0, 0xf000000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d7h
 			end
@@ -14144,7 +14142,7 @@ disasm_vec_elem_red:
 			a5 &= a4
 			movi @t0, 0xe300800
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_no
 			end
@@ -14784,7 +14782,7 @@ disasm_vec_3op:
 			a5 &= a4
 			movi @t0, 0xe000400
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d7j_main
 			end
@@ -15099,7 +15097,7 @@ disasm_vec_3op:
 			a5 &= a4
 			movi @t0, 0xe400400
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d7j_main
 			end
@@ -15168,7 +15166,7 @@ disasm_vec_3op:
 			a5 &= a4
 			movi @t0, 0xe200400
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .d7k
 			end
@@ -15435,7 +15433,7 @@ disasm_vec_3op:
 			a5 &= a4
 			movi @t0, 0xe200000
 			mem64[stack + frame.r6] = t0
-			t1 = mem64[stack + frame.r6]
+			t1 := t0
 			if a5 ~= t1 then
 				goto .h_no
 			end

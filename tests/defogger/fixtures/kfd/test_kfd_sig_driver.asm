@@ -283,6 +283,7 @@ align 4096
 rw_start:
     emit ksig.data
 file_end:
+emit io.bss
 region bss, nobits
     g_sess:     reserve kfd.KfdSession, align=16
     g_altstack: reserve u8[ksig.KFD_ALTSTACK_SIZE], align=16

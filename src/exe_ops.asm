@@ -1404,7 +1404,7 @@ _classify_exe:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_env @ abi.s0, s_path @ abi.s1, s_res @ abi.s2, s_dep0 @ abi.s3, s_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gdir: u64, str_base: u64, in_base: u64, in_cnt: u64, cur_in: u64, cur_lp: u64, cur_kind: u64, cur_fs: u64, fbuf: u64, flen: u64, cur_b3: u8[32], ver3: u64[3], has_maj: u64, has_min: u64, has_pat: u64, has_tc: u64, std_merk_diff: u64, std_miss: u64, maj_p: u64, maj_ov: u64, maj_nv: u64, min_p: u64, min_ov: u64, min_nv: u64, pat_p: u64, pat_ov: u64, pat_nv: u64, tc_why: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gdir: u64, str_base: u64, in_base: u64, in_cnt: u64, cur_in: u64, cur_lp: u64, cur_kind: u64, cur_fs: u64, fbuf: u64, flen: u64, has_maj: u64, has_min: u64, has_pat: u64, has_tc: u64, std_merk_diff: u64, std_miss: u64, maj_p: u64, maj_ov: u64, maj_nv: u64, min_p: u64, min_ov: u64, min_nv: u64, pat_p: u64, pat_ov: u64, pat_nv: u64, tc_why: u64, cur_b3: u8[32], ver3: u64[3]), align 16
 			s_env = a0
 			s_path = a1
 			s_res = a2
@@ -3172,7 +3172,7 @@ run_inspect:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_toml @ abi.s2, s_dep0 @ abi.s3, s_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(info: exefmt.ExeInfo, scnt: u64, str_base: u64, tbl_base: u64, tbl_cnt: u64, ent: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scnt: u64, str_base: u64, tbl_base: u64, tbl_cnt: u64, ent: u64, info: exefmt.ExeInfo), align 16
 			s_toml = a1
 			s_toml &= cli.CFGF_TOML
 

@@ -87,6 +87,19 @@ contract reg_ptr
     stack_max 0
     stack_net 0
 end
+contract mark_org_blocked
+    inputs    state
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract add_stmt
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, flags
+    stack_max 256
+    stack_net 0
+end
 contract reset_const_caches
     inputs    state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
@@ -113,8 +126,16 @@ skip_eol:
 expect_eol:
 place_priv_label:
 define_user_label:
+mark_org_blocked:
 reset_const_caches:
     do
+        ret
+    end
+add_stmt:
+    do
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        r0 = 0
+        r1 = 0
         ret
     end
 is_directive:

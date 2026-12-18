@@ -266,17 +266,35 @@ contract mat_f32_is_finite
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract align8_u64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract align8_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract align8_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract align16_u64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract align16_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract align16_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function mex_mat_params_default(out: *MexMaterialParams)
 contract mex_mat_params_default
@@ -292,26 +310,44 @@ contract mex_validate_material_params
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-if_abi win64_x64
-	contract check_monotonic_table
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract check_monotonic_table
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract check_monotonic_table
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract check_monotonic_table
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract has_nul_in_range
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract has_nul_in_range
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract has_nul_in_range
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function mex_validate_mats(buf: *const u8, len: usize): i32
 contract mex_validate_mats
@@ -330,7 +366,7 @@ end
 region text
 // @hydro-local mat_f32_is_finite x f32 mex_mat.hydro 247 3 2 0 4 7
 // @hydro-local mat_f32_is_finite v f32 mex_mat.hydro 248 0 0 0 4 2
-// @hydro-local mat_f32_is_finite p const*u32 mex_mat.hydro 249 1 0 0 8 6
+// @hydro-local mat_f32_is_finite p const*u32 mex_mat.hydro 249 2 3 0 8 6
 // @loc mex_mat.hydro:247
 align 4
 mat_f32_is_finite:
@@ -338,8 +374,8 @@ mat_f32_is_finite:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l1: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(l1: u64), align 16
 			if_arch aarch64
 				fmov s2, @a0:32
 			elseif_arch x86
@@ -359,11 +395,11 @@ mat_f32_is_finite:
 			end
 			// @loc mex_mat.hydro:249
 			addr_stack @t0, frame.l1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex_mat.hydro:250
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s8]
 			movi @t1, 2139095040
-			t0 &= t1
+			t0:32 &= t1:32
 			movi @t1, 2139095040
 			if_arch aarch64
 				cmp @t0, @t1
@@ -379,7 +415,7 @@ mat_f32_is_finite:
 		ret
 	end
 
-// @hydro-local align8_u64 v u64 mex_mat.hydro 253 1 0 0 8 7
+// @hydro-local align8_u64 v u64 mex_mat.hydro 253 2 0 0 8 7
 // @loc mex_mat.hydro:253
 align 4
 align8_u64:
@@ -387,11 +423,10 @@ align8_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(e0: u64), align 16
-			r_s0 := a0
+		let r_s5 @ abi.arg0
+		frame locals(e0: u64), align 16
 			// @loc mex_mat.hydro:254
-			t0 := r_s0
+			t0 := r_s5
 			t0 += 7
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -405,7 +440,7 @@ align8_u64:
 		ret
 	end
 
-// @hydro-local align16_u64 v u64 mex_mat.hydro 257 1 0 0 8 7
+// @hydro-local align16_u64 v u64 mex_mat.hydro 257 2 0 0 8 7
 // @loc mex_mat.hydro:257
 align 4
 align16_u64:
@@ -413,11 +448,10 @@ align16_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(e0: u64), align 16
-			r_s0 := a0
+		let r_s5 @ abi.arg0
+		frame locals(e0: u64), align 16
 			// @loc mex_mat.hydro:258
-			t0 := r_s0
+			t0 := r_s5
 			t0 += 15
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -432,7 +466,7 @@ align16_u64:
 	end
 
 // @hydro-local mex_mat_params_default out *MexMaterialParams mex_mat.hydro 261 1 0 0 8 7
-// @hydro-local mex_mat_params_default _p *u8 mex_mat.hydro 262 0 0 0 8 2
+// @hydro-local mex_mat_params_default _p *u8 mex_mat.hydro 262 0 0 8 8 2
 // @hydro-local mex_mat_params_default i u32 mex_mat.hydro 287 1 1 0 4 6
 // @loc mex_mat.hydro:261
 align 4
@@ -442,7 +476,7 @@ mex_mat_params_default:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u64), align 16
 			r_s0 := a0
 			// @loc mex_mat.hydro:262
 			t0 := r_s0
@@ -458,9 +492,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1065353216
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:264
 			t0 := r_s0
@@ -469,9 +502,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1065353216
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:265
 			t0 := r_s0
@@ -480,9 +512,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1065353216
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:266
 			t0 := r_s0
@@ -491,9 +522,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1065353216
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:267
 			t0 := r_s0
@@ -503,9 +533,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:268
 			t0 := r_s0
@@ -515,9 +544,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:269
 			t0 := r_s0
@@ -527,9 +555,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:270
 			t0 := r_s0
@@ -539,9 +566,8 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1069547520
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:271
 			t0 = 0
@@ -606,13 +632,11 @@ mex_mat_params_default:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 4294967295
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:290
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L4
 			.L5:
 			.L3:
@@ -621,11 +645,11 @@ mex_mat_params_default:
 	end
 
 // @hydro-local mex_validate_material_params p const*MexMaterialParams mex_mat.hydro 294 1 0 0 8 7
-// @hydro-local mex_validate_material_params tint_count u32 mex_mat.hydro 294 0 0 0 4 3
+// @hydro-local mex_validate_material_params tint_count u32 mex_mat.hydro 294 1 2 0 4 7
 // @hydro-local mex_validate_material_params i u32 mex_mat.hydro 295 1 1 0 4 6
 // @hydro-local mex_validate_material_params idx u32 mex_mat.hydro 346 1 2 0 4 6
 // @hydro-local mex_validate_material_params samp u32 mex_mat.hydro 348 1 3 0 4 6
-// @hydro-local mex_validate_material_params tex u32 mex_mat.hydro 349 1 4 0 4 6
+// @hydro-local mex_validate_material_params tex u32 mex_mat.hydro 349 1 2 0 4 6
 // @loc mex_mat.hydro:294
 align 4
 mex_validate_material_params:
@@ -633,12 +657,10 @@ mex_validate_material_params:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, e0: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			t0 := a1
-			t0:32 := t0:32
-			mem64[stack + frame.l1] = t0
+			r_s2:32 := a1:32
 			// @loc mex_mat.hydro:295
 			r_s1 = 0
 			// @loc mex_mat.hydro:296
@@ -684,8 +706,7 @@ mex_validate_material_params:
 			goto .L6
 			.L10:
 			// @loc mex_mat.hydro:299
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L7
 			.L8:
 			// @loc mex_mat.hydro:301
@@ -1154,13 +1175,8 @@ mex_validate_material_params:
 			end
 			// @loc mex_mat.hydro:337
 			t0 = mem32[r_s0 + 84]
-			mem64[stack + frame.e0] = t0
-			t0 = 8191
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
+			movi @t1, 4294959104
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				// @loc mex_mat.hydro:338
 				movi @t0, 18446744073709551615
@@ -1174,8 +1190,7 @@ mex_validate_material_params:
 				goto .L31
 			end
 			t0 = mem32[r_s0 + 92]
-			t1 = mem64[stack + frame.l1]
-			if t0 <u t1 then
+			if t0 <u r_s2 then
 				goto .L31
 			end
 			// @loc mex_mat.hydro:341
@@ -1210,14 +1225,14 @@ mex_validate_material_params:
 				// @loc mex_mat.hydro:349
 				t0 := r_s2
 				movi @t1, 16777215
-				t0 &= t1
-				r_s4 := t0
+				t0:32 &= t1:32
+				r_s2 := t0
 				// @loc mex_mat.hydro:350
 				if r_s3 >u 254 then
 					goto .L35
 				end
 				movi @t0, 16777214
-				if r_s4 <=u t0 then
+				if r_s2 <=u t0 then
 					goto .L34
 				end
 				.L35:
@@ -1228,25 +1243,23 @@ mex_validate_material_params:
 				.L34:
 			end
 			// @loc mex_mat.hydro:354
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L32
 			.L33:
 			// @loc mex_mat.hydro:357
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L6:
 		end
 		ret
 	end
 
-// @hydro-local check_monotonic_table min_off u64 mex_mat.hydro 362 1 3 0 8 7
-// @hydro-local check_monotonic_table off u64 mex_mat.hydro 362 1 0 0 8 7
-// @hydro-local check_monotonic_table count u32 mex_mat.hydro 362 1 4 0 4 7
-// @hydro-local check_monotonic_table elem_sz u64 mex_mat.hydro 362 0 0 0 8 3
-// @hydro-local check_monotonic_table align_mask u64 mex_mat.hydro 362 0 0 8 8 3
-// @hydro-local check_monotonic_table total_len u64 mex_mat.hydro 362 1 1 0 8 7
-// @hydro-local check_monotonic_table bytes u64 mex_mat.hydro 366 1 2 0 8 6
+// @hydro-local check_monotonic_table min_off u64 mex_mat.hydro 362 2 0 0 8 7
+// @hydro-local check_monotonic_table off u64 mex_mat.hydro 362 2 1 0 8 7
+// @hydro-local check_monotonic_table count u32 mex_mat.hydro 362 2 2 0 4 7
+// @hydro-local check_monotonic_table elem_sz u64 mex_mat.hydro 362 2 3 0 8 7
+// @hydro-local check_monotonic_table align_mask u64 mex_mat.hydro 362 1 1 0 8 7
+// @hydro-local check_monotonic_table total_len u64 mex_mat.hydro 362 1 0 0 8 7
+// @hydro-local check_monotonic_table bytes u64 mex_mat.hydro 366 2 3 0 8 6
 // @loc mex_mat.hydro:362
 align 4
 check_monotonic_table:
@@ -1254,7 +1267,7 @@ check_monotonic_table:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -1265,25 +1278,20 @@ check_monotonic_table:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, e0: u64), align 16
-			mem64[stack + frame.l4] = t0
-			t0 := t1
+		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s1 := t0
-			r_s3 := a0
-			r_s0 := a1
-			r_s4 := a2
-			r_s4:32 := r_s4:32
-			mem64[stack + frame.l3] = a3
+			t0 := t1
+			r_s0 := t0
+			r_s7:32 := a2:32
 			// @loc mex_mat.hydro:363
-			if r_s0 <u r_s3 then
+			if r_s6 <u r_s5 then
 				goto .L38
 			end
-			if r_s0 >u r_s1 then
+			if r_s6 >u r_s0 then
 				goto .L38
 			end
-			t0 := r_s0
-			t1 = mem64[stack + frame.l4]
-			t0 &= t1
+			t0 := r_s6
+			t0 &= r_s1
 			if t0 == 0 then
 				goto .L37
 			end
@@ -1297,17 +1305,16 @@ check_monotonic_table:
 			goto .L36
 			.L37:
 			// @loc mex_mat.hydro:366
-			t0 := r_s4
-			t1 = mem64[stack + frame.l3]
-			t0 *= t1
-			r_s2 := t0
+			t0 := r_s7
+			t0 *= r_s8
+			r_s8 := t0
 			// @loc mex_mat.hydro:367
-			if r_s2 >u r_s1 then
+			if r_s8 >u r_s0 then
 				goto .L40
 			end
-			t0 := r_s1
-			t0 -= r_s2
-			if r_s0 <=u t0 then
+			t0 := r_s0
+			t0 -= r_s8
+			if r_s6 <=u t0 then
 				goto .L39
 			end
 			.L40:
@@ -1320,8 +1327,8 @@ check_monotonic_table:
 			goto .L36
 			.L39:
 			// @loc mex_mat.hydro:370
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s6
+			t0 += r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
@@ -1331,10 +1338,10 @@ check_monotonic_table:
 		ret
 	end
 
-// @hydro-local has_nul_in_range buf const*u8 mex_mat.hydro 373 1 1 0 8 7
-// @hydro-local has_nul_in_range off usize mex_mat.hydro 373 1 3 0 8 7
-// @hydro-local has_nul_in_range total usize mex_mat.hydro 373 1 2 0 8 7
-// @hydro-local has_nul_in_range i usize mex_mat.hydro 374 1 0 0 8 6
+// @hydro-local has_nul_in_range buf const*u8 mex_mat.hydro 373 2 0 0 8 7
+// @hydro-local has_nul_in_range off usize mex_mat.hydro 373 2 1 0 8 7
+// @hydro-local has_nul_in_range total usize mex_mat.hydro 373 2 2 0 8 7
+// @hydro-local has_nul_in_range i usize mex_mat.hydro 374 2 3 0 8 6
 // @loc mex_mat.hydro:373
 align 4
 has_nul_in_range:
@@ -1342,67 +1349,60 @@ has_nul_in_range:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			r_s1 := a0
-			r_s3 := a1
-			r_s2 := a2
-			// @loc mex_mat.hydro:374
-			r_s0 := r_s3
-			// @loc mex_mat.hydro:375
-			.L42:
-			if r_s0 >=u r_s2 then
-				goto .L43
-			end
-			// @loc mex_mat.hydro:376
-			t0 = mem8[r_s1 + r_s0]
-			if t0 == 0 then
-				t0 = 1
-				r0 := t0
-				goto .L41
-			end
-			// @loc mex_mat.hydro:377
-			r_s0 += 1
-			goto .L42
-			.L43:
-			// @loc mex_mat.hydro:379
-			t0 = 0
-			r0 := t0
-			.L41:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc mex_mat.hydro:374
+		r_s8 := r_s6
+		// @loc mex_mat.hydro:375
+		.L42:
+		if r_s8 >=u r_s7 then
+			goto .L43
 		end
+		// @loc mex_mat.hydro:376
+		t0 = mem8[r_s5 + r_s8]
+		if t0 == 0 then
+			r0 = 1
+			goto .L41
+		end
+		// @loc mex_mat.hydro:377
+		r_s8 += 1
+		goto .L42
+		.L43:
+		// @loc mex_mat.hydro:379
+		r0 = 0
+		.L41:
 		ret
 	end
 
-// @hydro-local mex_validate_mats buf const*u8 mex_mat.hydro 382 0 0 0 8 3
+// @hydro-local mex_validate_mats buf const*u8 mex_mat.hydro 382 1 4 0 8 7
 // @hydro-local mex_validate_mats len usize mex_mat.hydro 382 0 0 8 8 3
-// @hydro-local mex_validate_mats hdr MexMatSectionHeader mex_mat.hydro 388 0 0 16 64 2
-// @hydro-local mex_validate_mats _p *u8 mex_mat.hydro 389 0 0 80 8 2
-// @hydro-local mex_validate_mats has_loss_flag bool mex_mat.hydro 396 0 0 88 1 2
-// @hydro-local mex_validate_mats total u64 mex_mat.hydro 402 0 0 96 8 2
-// @hydro-local mex_validate_mats cur u64 mex_mat.hydro 403 0 0 104 8 2
-// @hydro-local mex_validate_mats end0 u64 mex_mat.hydro 404 0 0 112 8 2
-// @hydro-local mex_validate_mats ok0 bool mex_mat.hydro 404 0 0 120 1 2
-// @hydro-local mex_validate_mats end1 u64 mex_mat.hydro 406 0 0 128 8 2
-// @hydro-local mex_validate_mats ok1 bool mex_mat.hydro 406 0 0 136 1 2
-// @hydro-local mex_validate_mats end2 u64 mex_mat.hydro 408 0 0 144 8 2
-// @hydro-local mex_validate_mats ok2 bool mex_mat.hydro 408 0 0 152 1 2
-// @hydro-local mex_validate_mats end3 u64 mex_mat.hydro 410 0 0 160 8 2
-// @hydro-local mex_validate_mats ok3 bool mex_mat.hydro 410 0 0 168 1 2
-// @hydro-local mex_validate_mats _end4 u64 mex_mat.hydro 412 0 0 176 8 2
-// @hydro-local mex_validate_mats ok4 bool mex_mat.hydro 412 0 0 184 1 2
+// @hydro-local mex_validate_mats hdr MexMatSectionHeader mex_mat.hydro 388 0 0 40 64 2
+// @hydro-local mex_validate_mats _p *u8 mex_mat.hydro 389 0 0 16 8 2
+// @hydro-local mex_validate_mats has_loss_flag bool mex_mat.hydro 396 1 0 0 1 6
+// @hydro-local mex_validate_mats total u64 mex_mat.hydro 402 0 0 24 8 2
+// @hydro-local mex_validate_mats cur u64 mex_mat.hydro 403 1 0 0 8 6
+// @hydro-local mex_validate_mats end0 u64 mex_mat.hydro 404 1 0 0 8 6
+// @hydro-local mex_validate_mats ok0 bool mex_mat.hydro 404 1 1 0 1 6
+// @hydro-local mex_validate_mats end1 u64 mex_mat.hydro 406 1 0 0 8 6
+// @hydro-local mex_validate_mats ok1 bool mex_mat.hydro 406 1 1 0 1 6
+// @hydro-local mex_validate_mats end2 u64 mex_mat.hydro 408 1 0 0 8 6
+// @hydro-local mex_validate_mats ok2 bool mex_mat.hydro 408 1 1 0 1 6
+// @hydro-local mex_validate_mats end3 u64 mex_mat.hydro 410 1 0 0 8 6
+// @hydro-local mex_validate_mats ok3 bool mex_mat.hydro 410 1 1 0 1 6
+// @hydro-local mex_validate_mats _end4 u64 mex_mat.hydro 412 0 0 32 8 2
+// @hydro-local mex_validate_mats ok4 bool mex_mat.hydro 412 1 0 0 1 6
 // @hydro-local mex_validate_mats i u32 mex_mat.hydro 416 1 0 0 4 6
-// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 418 0 0 192 48 2
-// @hydro-local mex_validate_mats sl MexMaterialSlotDesc mex_mat.hydro 432 0 0 240 32 2
-// @hydro-local mex_validate_mats slot_mask u32 mex_mat.hydro 451 1 3 0 4 6
+// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 418 0 0 104 48 2
+// @hydro-local mex_validate_mats sl MexMaterialSlotDesc mex_mat.hydro 432 0 0 152 32 2
+// @hydro-local mex_validate_mats slot_mask u32 mex_mat.hydro 451 1 2 0 4 6
 // @hydro-local mex_validate_mats t u32 mex_mat.hydro 452 1 1 0 4 6
-// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 454 0 0 272 48 2
-// @hydro-local mex_validate_mats tidx u32 mex_mat.hydro 455 0 0 320 4 2
-// @hydro-local mex_validate_mats bit u32 mex_mat.hydro 457 1 4 0 4 6
-// @hydro-local mex_validate_mats mp MexMaterialParams mex_mat.hydro 468 0 0 328 128 2
-// @hydro-local mex_validate_mats rc i32 mex_mat.hydro 470 0 0 456 4 2
-// @hydro-local mex_validate_mats tb MexTintBinding mex_mat.hydro 478 0 0 464 32 2
-// @hydro-local mex_validate_mats c u32 mex_mat.hydro 480 1 2 0 4 6
-// @hydro-local mex_validate_mats ld MexLossDisclosure mex_mat.hydro 498 0 0 496 32 2
+// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 454 0 0 184 48 2
+// @hydro-local mex_validate_mats tidx u32 mex_mat.hydro 455 1 3 0 4 6
+// @hydro-local mex_validate_mats bit u32 mex_mat.hydro 457 1 3 0 4 6
+// @hydro-local mex_validate_mats mp MexMaterialParams mex_mat.hydro 468 0 0 232 128 2
+// @hydro-local mex_validate_mats rc i32 mex_mat.hydro 470 1 1 0 4 6
+// @hydro-local mex_validate_mats tb MexTintBinding mex_mat.hydro 478 0 0 360 32 2
+// @hydro-local mex_validate_mats c u32 mex_mat.hydro 480 1 1 0 4 6
+// @hydro-local mex_validate_mats ld MexLossDisclosure mex_mat.hydro 498 0 0 392 32 2
 // @loc mex_mat.hydro:382
 align 4
 mex_validate_mats:
@@ -1411,11 +1411,11 @@ mex_validate_mats:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u8[64], l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u8[48], l19: u8[32], l22: u8[48], l23: u64, l25: u8[128], l26: u64, l27: u8[32], l29: u8[32], e0: u64, e1: u64), outargs 48, align 16
-			mem64[stack + frame.l0] = a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64, l15: u64, l2: u8[64], l18: u8[48], l19: u8[32], l22: u8[48], l25: u8[128], l27: u8[32], l29: u8[32]), outargs 48, align 16
+			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc mex_mat.hydro:383
-			t0 = mem64[stack + frame.l1]
+			t0 := a1
 			if t0 <u 64 then
 				// @loc mex_mat.hydro:384
 				movi @t0, 18446744073709551615
@@ -1426,7 +1426,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:389
 			addr_stack @t0, frame.l2
 			a0 := t0
-			a1 = mem64[stack + frame.l0]
+			a1 := r_s4
 			a2 = 64
 			invoke smem.copy
 			t0 := r0
@@ -1451,12 +1451,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:393
 			addr_stack @t0, frame.l2
 			t0 = mem16[t0 + 6]
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 = ~t0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t1 = 65532
 			t0 &= t1
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
@@ -1477,10 +1472,8 @@ mex_validate_mats:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc mex_mat.hydro:397
-			t0 = mem64[stack + frame.l4]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0 + 20]
 			t1 = 0
@@ -1492,9 +1485,7 @@ mex_validate_mats:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
+			if r_s0 ~= t0 then
 				// @loc mex_mat.hydro:398
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -1505,9 +1496,9 @@ mex_validate_mats:
 			mem64[stack + frame.l5] = t0
 			// @loc mex_mat.hydro:403
 			t0 = 64
-			mem64[stack + frame.l6] = t0
+			r_s0 := t0
 			// @loc mex_mat.hydro:404
-			a0 = mem64[stack + frame.l6]
+			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 24]
 			a1 := t0
@@ -1533,11 +1524,10 @@ mex_validate_mats:
 				mov x5, @t0
 			end
 			invoke check_monotonic_table
-			mem64[stack + frame.l7] = r0
-			mem64[stack + frame.l8] = r1
+			r_s0 := r0
+			r_s1 := r1
 			// @loc mex_mat.hydro:405
-			t0 = mem64[stack + frame.l8]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				goto .L45
 			end
 			movi @t0, 18446744073709551615
@@ -1545,7 +1535,7 @@ mex_validate_mats:
 			goto .L44
 			.L45:
 			// @loc mex_mat.hydro:406
-			a0 = mem64[stack + frame.l7]
+			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 32]
 			a1 := t0
@@ -1571,11 +1561,10 @@ mex_validate_mats:
 				mov x5, @t0
 			end
 			invoke check_monotonic_table
-			mem64[stack + frame.l9] = r0
-			mem64[stack + frame.l10] = r1
+			r_s0 := r0
+			r_s1 := r1
 			// @loc mex_mat.hydro:407
-			t0 = mem64[stack + frame.l10]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				goto .L46
 			end
 			movi @t0, 18446744073709551615
@@ -1583,7 +1572,7 @@ mex_validate_mats:
 			goto .L44
 			.L46:
 			// @loc mex_mat.hydro:408
-			a0 = mem64[stack + frame.l9]
+			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 40]
 			a1 := t0
@@ -1609,11 +1598,10 @@ mex_validate_mats:
 				mov x5, @t0
 			end
 			invoke check_monotonic_table
-			mem64[stack + frame.l11] = r0
-			mem64[stack + frame.l12] = r1
+			r_s0 := r0
+			r_s1 := r1
 			// @loc mex_mat.hydro:409
-			t0 = mem64[stack + frame.l12]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				goto .L47
 			end
 			movi @t0, 18446744073709551615
@@ -1621,7 +1609,7 @@ mex_validate_mats:
 			goto .L44
 			.L47:
 			// @loc mex_mat.hydro:410
-			a0 = mem64[stack + frame.l11]
+			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 48]
 			a1 := t0
@@ -1647,11 +1635,10 @@ mex_validate_mats:
 				mov x5, @t0
 			end
 			invoke check_monotonic_table
-			mem64[stack + frame.l13] = r0
-			mem64[stack + frame.l14] = r1
+			r_s0 := r0
+			r_s1 := r1
 			// @loc mex_mat.hydro:411
-			t0 = mem64[stack + frame.l14]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				goto .L48
 			end
 			movi @t0, 18446744073709551615
@@ -1659,7 +1646,7 @@ mex_validate_mats:
 			goto .L44
 			.L48:
 			// @loc mex_mat.hydro:412
-			a0 = mem64[stack + frame.l13]
+			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 56]
 			a1 := t0
@@ -1686,10 +1673,9 @@ mex_validate_mats:
 			end
 			invoke check_monotonic_table
 			mem64[stack + frame.l15] = r0
-			mem64[stack + frame.l16] = r1
+			r_s0 := r1
 			// @loc mex_mat.hydro:413
-			t0 = mem64[stack + frame.l16]
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				goto .L49
 			end
 			movi @t0, 18446744073709551615
@@ -1709,7 +1695,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:419
 			addr_stack @t0, frame.l18
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 40]
@@ -1731,12 +1717,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:420
 			addr_stack @t0, frame.l18
 			t0 = mem16[t0 + 42]
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 = ~t0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t1 = 65528
 			t0 &= t1
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
@@ -1792,8 +1773,7 @@ mex_validate_mats:
 				goto .L44
 			end
 			// @loc mex_mat.hydro:426
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L50
 			.L51:
 			// @loc mex_mat.hydro:430
@@ -1809,7 +1789,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:433
 			addr_stack @t0, frame.l19
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 24]
@@ -1830,13 +1810,8 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:434
 			addr_stack @t0, frame.l19
 			t0 = mem32[t0 + 28]
-			mem64[stack + frame.e0] = t0
-			t0 = 15
-			t0 = ~t0
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
+			movi @t1, 4294967280
+			t0:32 &= t1:32
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -1941,7 +1916,7 @@ mex_validate_mats:
 					goto .L44
 				end
 				// @loc mex_mat.hydro:448
-				a0 = mem64[stack + frame.l0]
+				a0 := r_s4
 				addr_stack @t0, frame.l19
 				t0 = mem32[t0 + 24]
 				a1 := t0
@@ -1957,14 +1932,13 @@ mex_validate_mats:
 				.L60:
 			end
 			// @loc mex_mat.hydro:451
-			r_s3 = 0
+			r_s2 = 0
 			// @loc mex_mat.hydro:452
 			r_s1 = 0
 			// @loc mex_mat.hydro:453
 			.L61:
 			addr_stack @t0, frame.l19
 			t0 = mem16[t0 + 16]
-			t0:32 := t0:32
 			if r_s1 >=u t0 then
 				goto .L62
 			end
@@ -1972,13 +1946,12 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:455
 			addr_stack @t0, frame.l19
 			t0 = mem32[t0 + 12]
-			t0 += r_s1
-			t0:32 := t0:32
-			mem64[stack + frame.l23] = t0
+			t0:32 += r_s1:32
+			r_s3 := t0
 			// @loc mex_mat.hydro:456
 			addr_stack @t0, frame.l22
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 40]
@@ -1986,7 +1959,7 @@ mex_validate_mats:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l23]
+			t0 := r_s3
 			t1 = 48
 			t0 *= t1
 			t1 := t0
@@ -1998,40 +1971,33 @@ mex_validate_mats:
 			t0 := r0
 			mem64[stack + frame.l3] = t0
 			// @loc mex_mat.hydro:457
-			t0 = 1
-			t0:32 := t0:32
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l22
 			t0 = mem8[t0 + 36]
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = 1
 			if_arch x86
 				mov ecx, @t1:32
 				shl @t0:32, cl
 			elseif_arch aarch64
 				lslv @t0:32, @t0:32, @t1:32
 			end
-			t0:32 := t0:32
-			r_s4 := t0
+			r_s3 := t0
 			// @loc mex_mat.hydro:458
-			t0 := r_s3
-			t0 &= r_s4
+			t0 := r_s2
+			t0:32 &= r_s3:32
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L44
 			end
 			// @loc mex_mat.hydro:459
-			r_s3 |= r_s4
+			r_s2:32 |= r_s3:32
 			// @loc mex_mat.hydro:460
-			r_s1 += 1
-			r_s1:32 := r_s1:32
+			r_s1:32 += 1
 			goto .L61
 			.L62:
 			// @loc mex_mat.hydro:462
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L54
 			.L55:
 			// @loc mex_mat.hydro:466
@@ -2047,7 +2013,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:469
 			addr_stack @t0, frame.l25
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 32]
@@ -2074,17 +2040,14 @@ mex_validate_mats:
 			invoke mex_validate_material_params
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l26] = t0
+			r_s1 := t0
 			// @loc mex_mat.hydro:471
-			t0 = mem64[stack + frame.l26]
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l26]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L44
 			end
 			// @loc mex_mat.hydro:472
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L63
 			.L64:
 			// @loc mex_mat.hydro:476
@@ -2100,7 +2063,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:479
 			addr_stack @t0, frame.l27
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 48]
@@ -2119,16 +2082,16 @@ mex_validate_mats:
 			t0 := r0
 			mem64[stack + frame.l3] = t0
 			// @loc mex_mat.hydro:480
-			r_s2 = 0
+			r_s1 = 0
 			// @loc mex_mat.hydro:481
 			.L67:
-			if r_s2 >=u 4 then
+			if r_s1 >=u 4 then
 				goto .L68
 			end
 			// @loc mex_mat.hydro:482
 			addr_stack @t0, frame.l27
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s1
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
@@ -2144,8 +2107,7 @@ mex_validate_mats:
 			goto .L44
 			.L69:
 			// @loc mex_mat.hydro:483
-			r_s2 += 1
-			r_s2:32 := r_s2:32
+			r_s1:32 += 1
 			goto .L67
 			.L68:
 			// @loc mex_mat.hydro:485
@@ -2194,12 +2156,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:490
 			addr_stack @t0, frame.l27
 			t0 = mem16[t0 + 22]
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 = ~t0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t1 = 65532
 			t0 &= t1
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
@@ -2215,8 +2172,7 @@ mex_validate_mats:
 				goto .L44
 			end
 			// @loc mex_mat.hydro:492
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L65
 			.L66:
 			// @loc mex_mat.hydro:496
@@ -2232,7 +2188,7 @@ mex_validate_mats:
 			// @loc mex_mat.hydro:499
 			addr_stack @t0, frame.l29
 			a0 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 56]
@@ -2301,12 +2257,10 @@ mex_validate_mats:
 				addr_stack @t0, frame.l29
 				t0 = mem32[t0 + 16]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l5]
-				mem64[stack + frame.e1] = t0
 				addr_stack @t0, frame.l29
 				t0 = mem32[t0 + 20]
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 = mem64[stack + frame.l5]
 				t0 -= t1
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
@@ -2321,13 +2275,11 @@ mex_validate_mats:
 				.L76:
 			end
 			// @loc mex_mat.hydro:508
-			r_s0 += 1
-			r_s0:32 := r_s0:32
+			r_s0:32 += 1
 			goto .L72
 			.L73:
 			// @loc mex_mat.hydro:511
-			t0 = 0
-			r0 := t0
+			r0 = 0
 			.L44:
 		end
 		ret
@@ -2335,7 +2287,7 @@ mex_validate_mats:
 
 // @hydro-local mex_build_mats inp const*MexMatsBuildInput mex_mat.hydro 514 1 0 0 8 7
 // @hydro-local mex_build_mats out_buf *u8 mex_mat.hydro 514 1 2 0 8 7
-// @hydro-local mex_build_mats out_cap usize mex_mat.hydro 514 0 0 0 8 3
+// @hydro-local mex_build_mats out_cap usize mex_mat.hydro 514 1 3 0 8 7
 // @hydro-local mex_build_mats cur u64 mex_mat.hydro 519 1 1 0 8 6
 // @hydro-local mex_build_mats slots_off u64 mex_mat.hydro 520 1 4 0 8 6
 // @hydro-local mex_build_mats params_off u64 mex_mat.hydro 523 0 0 8 8 2
@@ -2344,7 +2296,7 @@ mex_validate_mats:
 // @hydro-local mex_build_mats losses_off u64 mex_mat.hydro 532 0 0 32 8 2
 // @hydro-local mex_build_mats _p *u8 mex_mat.hydro 539 1 3 0 8 6
 // @hydro-local mex_build_mats hdr MexMatSectionHeader mex_mat.hydro 541 0 0 40 64 2
-// @hydro-local mex_build_mats rc i32 mex_mat.hydro 574 0 0 104 4 2
+// @hydro-local mex_build_mats rc i32 mex_mat.hydro 574 1 0 0 4 6
 // @loc mex_mat.hydro:514
 align 4
 mex_build_mats:
@@ -2353,18 +2305,13 @@ mex_build_mats:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u8[64], l11: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u8[64]), align 16
 			r_s0 := a0
 			r_s2 := a1
-			mem64[stack + frame.l2] = a2
+			r_s3 := a2
 			// @loc mex_mat.hydro:515
 			t0 = mem16[r_s0]
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 = ~t0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t1 = 65532
 			t0 &= t1
 			if t0 ~= 0 then
 				// @loc mex_mat.hydro:516
@@ -2389,16 +2336,14 @@ mex_build_mats:
 			t0 &= t1
 			r_s4 := t0
 			// @loc mex_mat.hydro:521
-			t0 := r_s4
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 4]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			t0 = 32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s4
 			t0 += t1
 			r_s1 := t0
 			// @loc mex_mat.hydro:523
@@ -2412,16 +2357,14 @@ mex_build_mats:
 			t0 &= t1
 			mem64[stack + frame.l5] = t0
 			// @loc mex_mat.hydro:524
-			t0 = mem64[stack + frame.l5]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 4]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			t0 = 128
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l5]
 			t0 += t1
 			r_s1 := t0
 			// @loc mex_mat.hydro:526
@@ -2435,16 +2378,14 @@ mex_build_mats:
 			t0 &= t1
 			mem64[stack + frame.l6] = t0
 			// @loc mex_mat.hydro:527
-			t0 = mem64[stack + frame.l6]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 8]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			t0 = 48
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l6]
 			t0 += t1
 			r_s1 := t0
 			// @loc mex_mat.hydro:529
@@ -2458,16 +2399,14 @@ mex_build_mats:
 			t0 &= t1
 			mem64[stack + frame.l7] = t0
 			// @loc mex_mat.hydro:530
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 12]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			t0 = 32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s1 := t0
 			// @loc mex_mat.hydro:532
@@ -2481,20 +2420,18 @@ mex_build_mats:
 			t0 &= t1
 			mem64[stack + frame.l8] = t0
 			// @loc mex_mat.hydro:533
-			t0 = mem64[stack + frame.l8]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 16]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			t0 = 32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s1 := t0
 			// @loc mex_mat.hydro:535
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s3
 			if r_s1 >u t0 then
 				// @loc mex_mat.hydro:536
 				t0 = 0
@@ -2514,28 +2451,21 @@ mex_build_mats:
 			// @loc mex_mat.hydro:541
 			// @loc mex_mat.hydro:542
 			addr_stack @t0, frame.l10
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			movi @t0, 1398030669
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:543
 			addr_stack @t0, frame.l10
 			t0 += 4
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 1
-			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
 			// @loc mex_mat.hydro:544
 			addr_stack @t0, frame.l10
 			t0 += 6
 			mem64[stack + frame.e0] = t0
 			t0 = mem16[r_s0]
-			mem64[stack + frame.e1] = t0
-			t0 = 2
-			t0 = ~t0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t1 = 65533
 			t0 &= t1
 			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
@@ -2555,65 +2485,56 @@ mex_build_mats:
 			// @loc mex_mat.hydro:548
 			addr_stack @t0, frame.l10
 			t0 += 8
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem32[r_s0 + 4]
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:549
 			addr_stack @t0, frame.l10
 			t0 += 12
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem32[r_s0 + 8]
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:550
 			addr_stack @t0, frame.l10
 			t0 += 16
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem32[r_s0 + 12]
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:551
 			addr_stack @t0, frame.l10
 			t0 += 20
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem32[r_s0 + 16]
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mex_mat.hydro:552
 			addr_stack @t0, frame.l10
 			t0 += 24
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s4
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_mat.hydro:553
 			addr_stack @t0, frame.l10
 			t0 += 32
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l5]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_mat.hydro:554
 			addr_stack @t0, frame.l10
 			t0 += 40
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l6]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_mat.hydro:555
 			addr_stack @t0, frame.l10
 			t0 += 48
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_mat.hydro:556
 			addr_stack @t0, frame.l10
 			t0 += 56
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_mat.hydro:558
 			a0 := r_s2
@@ -2727,14 +2648,13 @@ mex_build_mats:
 			invoke mex_validate_mats
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l11] = t0
+			r_s0 := t0
 			// @loc mex_mat.hydro:575
-			t0 = mem64[stack + frame.l11]
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc mex_mat.hydro:576
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l11]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L78

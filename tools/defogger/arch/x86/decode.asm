@@ -1440,7 +1440,7 @@ if_arch x86_64
         movzx ecx, byte [r15 + t.X86Insn.opcode]
         test dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX
         jnz .lu_evex
-        cmp eax, t.MAP_1B
+        test eax, eax
         je .lu_1b
         cmp eax, t.MAP_0F
         je .lu_0f

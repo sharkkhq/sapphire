@@ -15,6 +15,7 @@ export const FMT_PE64:    u32 = 3
 export const FMT_MACHO64: u32 = 4
 export const FMT_EXE1:    u32 = 5
 export const FMT_SPIRV:   u32 = 6
+export const FMT_PE32:    u32 = 7
 
 // Section permissions
 export const PERM_R: u32 = 1
@@ -28,6 +29,7 @@ export const SYM_OBJECT:  u32 = 2
 export const SYM_EXPORT:  u32 = 3
 export const SYM_IMPORT:  u32 = 4
 export const SYM_CONTRACT: u32 = 5
+export const SYM_LABEL:   u32 = 6 // code/data sub-label (non-function boundary)
 
 export struct ImgSection
 	va:       u64
@@ -53,6 +55,17 @@ export struct ImgString
 	file_off: u64
 	len:      u32
 	sec_idx:  u32
+end
+
+export const ANNOT_SYM:   u32 = 1
+export const ANNOT_CMT:   u32 = 2
+export const ANNOT_BMK:   u32 = 3
+export const ANNOT_TYPE:  u32 = 4
+
+export struct ImgAnnotation
+	va:       u64
+	kind:     u32
+	text_off: u32
 end
 
 export struct CoreState
@@ -84,6 +97,8 @@ export struct BinaryImage
 	str_cnt:    u64
 	str_pool:   wb.DynBuf // NUL-terminated names pool
 	core_st:    CoreState
+	annot_buf:  wb.DynBuf // array of ImgAnnotation
+	annot_cnt:  u64
 end
 
 region text
@@ -108,10 +123,12 @@ export function img_init(img: *BinaryImage): bool
 	img.core_st.fault_sp = 0
 	img.core_st.fault_fp = 0
 	img.core_st.fault_lr = 0
+	img.annot_cnt = 0
 	if not wb.db_init(&img.sec_buf) then return false end
 	if not wb.db_init(&img.sym_buf) then return false end
 	if not wb.db_init(&img.str_buf) then return false end
 	if not wb.db_init(&img.str_pool) then return false end
+	if not wb.db_init(&img.annot_buf) then return false end
 	// Reserve offset 0 as empty string ""
 	wb.db_push_u8(&img.str_pool, 0 as u8)
 	return true
@@ -122,9 +139,11 @@ export function img_free(img: *BinaryImage)
 	wb.db_free(&img.sym_buf)
 	wb.db_free(&img.str_buf)
 	wb.db_free(&img.str_pool)
+	wb.db_free(&img.annot_buf)
 	img.sec_cnt = 0
 	img.sym_cnt = 0
 	img.str_cnt = 0
+	img.annot_cnt = 0
 end
 
 export function img_pool_add(img: *BinaryImage, txt: *const u8, n: u64): u32
@@ -189,6 +208,213 @@ end
 export function img_str_at(img: *const BinaryImage, idx: u64): *ImgString
 	local base: *ImgString = img.str_buf.ptr as *ImgString
 	return &base[idx]
+end
+
+export function img_annot_at(img: *const BinaryImage, idx: u64): *ImgAnnotation
+	local base: *ImgAnnotation = img.annot_buf.ptr as *ImgAnnotation
+	return &base[idx]
+end
+
+export function img_annot_text(img: *const BinaryImage, kind: u32, va: u64): *const u8
+	local i: u64 = 0
+	while i < img.annot_cnt do
+		local a: *ImgAnnotation = img_annot_at(img, i)
+		if a.kind == kind and a.va == va then
+			return img_pool_cstr(img, a.text_off)
+		end
+		i = i + 1
+	end
+	return 0 as *const u8
+end
+
+function _pe_rva_to_file(img: *const BinaryImage, rva: u64): (bool, u64)
+	local va: u64 = img.image_base + rva
+	local i: u64 = 0
+	while i < img.sec_cnt do
+		local sec: *ImgSection = img_sec_at(img, i)
+		if sec.file_sz > 0 and va >= sec.va and va < (sec.va + sec.file_sz) then
+			return true, sec.file_off + (va - sec.va)
+		end
+		i = i + 1
+	end
+	if rva < img.raw_len then
+		return true, rva
+	end
+	return false, 0
+end
+
+function _pool_add_bounded(img: *BinaryImage, raw: *const u8, off: u64, rlen: u64): u32
+	if off >= rlen then return 0 end
+	local n: u64 = 0
+	while (off + n) < rlen and raw[off + n] ~= 0 do
+		n = n + 1
+	end
+	return img_pool_add(img, &raw[off], n)
+end
+
+function _pe_add_import_symbol(img: *BinaryImage, dll_off: u64, dll_len: u64, fn_off: u64, fn_len: u64, iat_va: u64)
+	local buf: [320]u8
+	local p: u64 = 0
+	local i: u64 = 0
+	while i < dll_len and p < 300 do
+		buf[p] = img.raw[dll_off + i]
+		p = p + 1
+		i = i + 1
+	end
+	if p < 318 then
+		buf[p] = 33 as u8 // '!'
+		p = p + 1
+	end
+	i = 0
+	while i < fn_len and p < 318 do
+		buf[p] = img.raw[fn_off + i]
+		p = p + 1
+		i = i + 1
+	end
+	local noff: u32 = img_pool_add(img, &buf[0], p)
+	img_add_symbol(img, iat_va, 0, noff, SYM_IMPORT)
+end
+
+function _pe_add_import_ord(img: *BinaryImage, dll_off: u64, dll_len: u64, ord: u64, iat_va: u64)
+	local buf: [320]u8
+	local p: u64 = 0
+	local i: u64 = 0
+	while i < dll_len and p < 290 do
+		buf[p] = img.raw[dll_off + i]
+		p = p + 1
+		i = i + 1
+	end
+	if p < 310 then
+		buf[p] = 35 as u8 // '#'
+		p = p + 1
+	end
+	local digs: [24]u8
+	local dn: u64 = 0
+	local v: u64 = ord
+	if v == 0 then
+		buf[p] = 48 as u8
+		p = p + 1
+	else
+		while v > 0 and dn < 24 do
+			digs[dn] = (48 + (v % 10)) as u8
+			v = v / 10
+			dn = dn + 1
+		end
+		while dn > 0 do
+			dn = dn - 1
+			buf[p] = digs[dn]
+			p = p + 1
+		end
+	end
+	local noff: u32 = img_pool_add(img, &buf[0], p)
+	img_add_symbol(img, iat_va, 0, noff, SYM_IMPORT)
+end
+
+function _pe_parse_exports(img: *BinaryImage, exp_rva: u64, exp_sz: u64)
+	if exp_rva == 0 or exp_sz == 0 then return end
+	local ok0: bool, eoff: u64 = _pe_rva_to_file(img, exp_rva)
+	if not ok0 or (eoff + 40) > img.raw_len then return end
+	local raw: *const u8 = img.raw
+	local nfunc: u64 = wb.rd_u32(raw, eoff + 20) as u64
+	local nnames: u64 = wb.rd_u32(raw, eoff + 24) as u64
+	local funcs_rva: u64 = wb.rd_u32(raw, eoff + 28) as u64
+	local names_rva: u64 = wb.rd_u32(raw, eoff + 32) as u64
+	local ords_rva: u64 = wb.rd_u32(raw, eoff + 36) as u64
+	if nfunc == 0 or nnames == 0 or names_rva == 0 or ords_rva == 0 then return end
+	local okf: bool, foff: u64 = _pe_rva_to_file(img, funcs_rva)
+	local okn: bool, noffs: u64 = _pe_rva_to_file(img, names_rva)
+	local oko: bool, ooffs: u64 = _pe_rva_to_file(img, ords_rva)
+	if not okf or not okn or not oko then return end
+	local i: u64 = 0
+	while i < nnames do
+		if (noffs + i * 4 + 4) > img.raw_len or (ooffs + i * 2 + 2) > img.raw_len then
+			break
+		end
+		local name_rva: u64 = wb.rd_u32(raw, noffs + i * 4) as u64
+		local ord_idx: u64 = wb.rd_u16(raw, ooffs + i * 2) as u64
+		if ord_idx < nfunc and (foff + ord_idx * 4 + 4) <= img.raw_len then
+			local frva: u64 = wb.rd_u32(raw, foff + ord_idx * 4) as u64
+			local is_fwd: bool = frva >= exp_rva and frva < (exp_rva + exp_sz)
+			if frva ~= 0 and not is_fwd then
+				local oknm: bool, nmoff: u64 = _pe_rva_to_file(img, name_rva)
+				if oknm and nmoff < img.raw_len then
+					local noff: u32 = _pool_add_bounded(img, raw, nmoff, img.raw_len)
+					img_add_symbol(img, img.image_base + frva, 0, noff, SYM_EXPORT)
+				end
+			end
+		end
+		i = i + 1
+	end
+end
+
+function _pe_parse_imports(img: *BinaryImage, imp_rva: u64, imp_sz: u64)
+	if imp_rva == 0 or imp_sz == 0 then return end
+	local ok0: bool, doff: u64 = _pe_rva_to_file(img, imp_rva)
+	if not ok0 then return end
+	local raw: *const u8 = img.raw
+	local rlen: u64 = img.raw_len
+	local tsz: u64 = 4
+	if img.fmt == FMT_PE64 then tsz = 8 end
+	while (doff + 20) <= rlen do
+		local ilt_rva: u64 = wb.rd_u32(raw, doff + 0) as u64
+		local dll_rva: u64 = wb.rd_u32(raw, doff + 12) as u64
+		local iat_rva: u64 = wb.rd_u32(raw, doff + 16) as u64
+		if ilt_rva == 0 and dll_rva == 0 and iat_rva == 0 then break end
+		if dll_rva == 0 then break end
+		local okd: bool, dll_off: u64 = _pe_rva_to_file(img, dll_rva)
+		if okd then
+			local dll_len: u64 = 0
+			while (dll_off + dll_len) < rlen and raw[dll_off + dll_len] ~= 0 and dll_len < 200 do
+				dll_len = dll_len + 1
+			end
+			local tr_rva: u64 = ilt_rva
+			if tr_rva == 0 then tr_rva = iat_rva end
+			local okt: bool, toff: u64 = _pe_rva_to_file(img, tr_rva)
+			if okt then
+				local idx: u64 = 0
+				while (toff + idx * tsz + tsz) <= rlen do
+					local val: u64 = 0
+					if tsz == 4 then
+						val = wb.rd_u32(raw, toff + idx * tsz) as u64
+					else
+						val = wb.rd_u64(raw, toff + idx * tsz)
+					end
+					if val == 0 then break end
+					local is_ord: bool = false
+					local ord_num: u64 = 0
+					if tsz == 4 then
+						if (val & 0x80000000) ~= 0 then
+							is_ord = true
+							ord_num = val & 0xffff
+						end
+					else
+						if (val & 0x8000000000000000) ~= 0 then
+							is_ord = true
+							ord_num = val & 0xffff
+						end
+					end
+					local iat_va: u64 = img.image_base + iat_rva + idx * tsz
+					if is_ord then
+						_pe_add_import_ord(img, dll_off, dll_len, ord_num, iat_va)
+					else
+						local ibn_rva: u64 = val
+						if tsz == 4 then ibn_rva = val & 0x7fffffff end
+						local okn: bool, ibn_off: u64 = _pe_rva_to_file(img, ibn_rva)
+						if okn and (ibn_off + 2) < rlen then
+							local fn_off: u64 = ibn_off + 2
+							local fn_len: u64 = 0
+							while (fn_off + fn_len) < rlen and raw[fn_off + fn_len] ~= 0 and fn_len < 200 do
+								fn_len = fn_len + 1
+							end
+							_pe_add_import_symbol(img, dll_off, dll_len, fn_off, fn_len, iat_va)
+						end
+					end
+					idx = idx + 1
+				end
+			end
+		end
+		doff = doff + 20
+	end
 end
 
 // Map virtual address -> (ok, file_offset, avail_bytes, sec_idx)
@@ -495,31 +721,48 @@ function _parse_elf64(img: *BinaryImage): bool
 	return true
 end
 
-// Parse PE32+ (Windows x64 / ARM64 .exe / .dll)
-function _parse_pe64(img: *BinaryImage): bool
+// Parse PE32 / PE32+ (Windows x86/x64/ARM64 .exe / .dll)
+function _parse_pe(img: *BinaryImage): bool
 	local raw: *const u8 = img.raw
 	local rlen: u64 = img.raw_len
 	if rlen < 128 then return false end
 	local pe_off: u64 = wb.rd_u32(raw, 60) as u64
-	if pe_off + 24 + 112 > rlen then return false end
+	if pe_off + 24 + 96 > rlen then return false end
 	if wb.rd_u32(raw, pe_off) ~= 0x00004550 then return false end // "PE\0\0"
 	local mach: u16 = wb.rd_u16(raw, pe_off + 4)
 	local nsec: u64 = wb.rd_u16(raw, pe_off + 6) as u64
 	local opt_sz: u64 = wb.rd_u16(raw, pe_off + 20) as u64
 	local opt_off: u64 = pe_off + 24
-	if wb.rd_u16(raw, opt_off) ~= 0x020b then return false end // PE32+
+	local magic: u16 = wb.rd_u16(raw, opt_off)
+	local is32: bool = magic == 0x010b
+	if not is32 and magic ~= 0x020b then return false end
+	if opt_off + opt_sz > rlen then return false end
+	if not is32 then
+		if opt_off + 112 > rlen or opt_sz < 112 then return false end
+	end
 
-	img.fmt = FMT_PE64
-	if mach == 0x8664 then
-		img.arch = 1 // X86_64
+	local entry_rva: u64 = wb.rd_u32(raw, opt_off + 16) as u64
+	local ddir_off: u64 = opt_off + 112
+	local nrva_off: u64 = opt_off + 108
+	if is32 then
+		img.fmt = FMT_PE32
+		img._pad0 = 1
+		img.image_base = wb.rd_u32(raw, opt_off + 28) as u64
+		ddir_off = opt_off + 96
+		nrva_off = opt_off + 92
+	else
+		img.fmt = FMT_PE64
+		img._pad0 = 0
+		img.image_base = wb.rd_u64(raw, opt_off + 24)
+	end
+	img.entry_va = img.image_base + entry_rva
+	if mach == 0x8664 or mach == 0x014c then
+		img.arch = 1 // X86_64 (PE32 uses 32-bit flag)
 		img.abi = 2  // WIN64_X64
 	elseif mach == 0xAA64 then
 		img.arch = 2 // AARCH64
 		img.abi = 5  // WIN64_A64
 	end
-	local entry_rva: u64 = wb.rd_u32(raw, opt_off + 16) as u64
-	img.image_base = wb.rd_u64(raw, opt_off + 24)
-	img.entry_va = img.image_base + entry_rva
 
 	local sec_off: u64 = opt_off + opt_sz
 	local si: u64 = 0
@@ -542,6 +785,17 @@ function _parse_pe64(img: *BinaryImage): bool
 		if (chrs & 0x20000000) ~= 0 then perms = perms | PERM_X end
 		img_add_section(img, img.image_base + rva, rptr, rsz, vsz, (perms as u64) | ((noff as u64) << 32))
 		si = si + 1
+	end
+
+	// exports (data dir 0) and imports (data dir 1)
+	local nrva: u64 = wb.rd_u32(raw, nrva_off) as u64
+	if nrva > 0 and (ddir_off + 16) <= rlen then
+		local exp_rva: u64 = wb.rd_u32(raw, ddir_off + 0) as u64
+		local exp_sz: u64 = wb.rd_u32(raw, ddir_off + 4) as u64
+		local imp_rva: u64 = wb.rd_u32(raw, ddir_off + 8) as u64
+		local imp_sz: u64 = wb.rd_u32(raw, ddir_off + 12) as u64
+		_pe_parse_exports(img, exp_rva, exp_sz)
+		_pe_parse_imports(img, imp_rva, imp_sz)
 	end
 	return true
 end
@@ -702,8 +956,35 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 			local sym_sz: u64 = wb.rd_u64(sraw, so + 8)
 			local name_id: u64 = wb.rd_u32(sraw, so + 16) as u64
 			if sym_va ~= 0 and name_id < str_sz then
+				local raw_kind: u8 = sraw[so + 44]              // 0x2C: Sapphire SymKind
+				local raw_flags: u8 = sraw[so + 45]             // 0x2D: obj_meta & 0x3F (bits 4..5 = sym_type)
+				local parent_id: u64 = wb.rd_u32(sraw, so + 48) as u64
+				local is_local_name: bool = sraw[str_off + name_id] == 46 as u8
+				local sym_type: u32 = ((raw_flags as u32) >> 4) & 3
+				local skind: u32 = SYM_LABEL
+				if raw_kind == 4 then                                      // EXTERN
+					skind = SYM_IMPORT
+				elseif raw_kind == 2 or sym_type == 1 then                 // CONST / explicit OBJECT
+					skind = SYM_OBJECT
+				elseif raw_kind == 1 or raw_kind == 3 or is_local_name or parent_id ~= 0xffffffff then
+					skind = SYM_LABEL                                      // LOCAL_LABEL / PRIVATE_LABEL / .L* sub-label
+				elseif sym_type == 2 then                                  // explicit FUNC export
+					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
+						skind = SYM_FUNC
+					else
+						skind = SYM_OBJECT
+					end
+				elseif raw_kind == 0 then                                  // plain global LABEL
+					if (img_va_perms(img, sym_va) & PERM_X) ~= 0 then
+						skind = SYM_FUNC
+					else
+						skind = SYM_OBJECT                                 // data/rodata/bss label
+					end
+				else
+					skind = SYM_LABEL                                      // ALIAS/unknown: preserve, never a boundary
+				end
 				local noff: u32 = img_pool_add_cstr(img, &sraw[str_off + name_id])
-				img_add_symbol(img, sym_va, sym_sz, noff, SYM_FUNC)
+				img_add_symbol(img, sym_va, sym_sz, noff, skind)
 			end
 			i = i + 1
 		end
@@ -733,7 +1014,137 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 	return true
 end
 
-// Master binary parser: auto-detects ELF64/ET_CORE, PE32+, Mach-O 64, EXE1, SPIR-V, or raw blob
+// Parse shared persistent annotation sidecar (DEFOGGER_ANNOT v1)
+export function img_load_notes(img: *BinaryImage, raw: *const u8, rlen: u64): bool
+	if rlen == 0 then return false end
+	local rawp: *const u8 = raw
+	local cur: u64 = 0
+	while cur < rlen do
+		local eol: u64 = cur
+		while eol < rlen and rawp[eol] ~= 10 do
+			eol = eol + 1
+		end
+		local line_end: u64 = eol
+		if line_end > cur and rawp[line_end - 1] == 13 then
+			line_end = line_end - 1
+		end
+		local p: u64 = cur
+		while p < line_end and (rawp[p] == 32 or rawp[p] == 9) do
+			p = p + 1
+		end
+		local kind: u32 = 0
+		if (p + 4) <= line_end and rawp[p] == 83 and rawp[p + 1] == 89 and rawp[p + 2] == 77 and rawp[p + 3] == 32 then
+			kind = ANNOT_SYM
+			p = p + 4
+		elseif (p + 4) <= line_end and rawp[p] == 67 and rawp[p + 1] == 77 and rawp[p + 2] == 84 and rawp[p + 3] == 32 then
+			kind = ANNOT_CMT
+			p = p + 4
+		elseif (p + 4) <= line_end and rawp[p] == 66 and rawp[p + 1] == 77 and rawp[p + 2] == 75 and rawp[p + 3] == 32 then
+			kind = ANNOT_BMK
+			p = p + 4
+		elseif (p + 5) <= line_end and rawp[p] == 84 and rawp[p + 1] == 89 and rawp[p + 2] == 80 and rawp[p + 3] == 69 and rawp[p + 4] == 32 then
+			kind = ANNOT_TYPE
+			p = p + 5
+		end
+		if kind ~= 0 then
+			while p < line_end and rawp[p] == 32 do p = p + 1 end
+			local t1s: u64 = p
+			while p < line_end and rawp[p] ~= 32 do p = p + 1 end
+			local ok1: bool, rva: u64 = wb.parse_u64_hex_or_dec(&rawp[t1s], p - t1s)
+			if p < line_end then p = p + 1 end
+			while p < line_end and rawp[p] == 32 do p = p + 1 end
+			local t2s: u64 = p
+			while p < line_end and rawp[p] ~= 32 do p = p + 1 end
+			local ok2: bool, va: u64 = wb.parse_u64_hex_or_dec(&rawp[t2s], p - t2s)
+			if p < line_end then p = p + 1 end
+			while p < line_end and rawp[p] == 32 do p = p + 1 end
+			local t3s: u64 = p
+			while p < line_end and rawp[p] ~= 32 do p = p + 1 end
+			local slen: u64 = p - t3s
+			local has_stem: bool = true
+			if slen == 1 and rawp[t3s] == 45 then has_stem = false end
+			if p < line_end then p = p + 1 end
+			local ts: u64 = p
+			local tlen: u64 = line_end - ts
+			if ok1 and ok2 and tlen > 0 then
+				local eff_va: u64 = va
+				if has_stem then
+					// Rebase only when the note's module stem matches this image's
+					// basename stem (case-insensitive, path & extension stripped).
+					local path: *const u8 = img_pool_cstr(img, img.path_off)
+					local plen: u64 = wb.cstr_len(path)
+					local base_start: u64 = 0
+					local pi: u64 = 0
+					while pi < plen do
+						if path[pi] == 47 or path[pi] == 92 then
+							base_start = pi + 1
+						end
+						pi = pi + 1
+					end
+					local stem_end: u64 = plen
+					pi = plen
+					while pi > base_start do
+						pi = pi - 1
+						if path[pi] == 46 then
+							stem_end = pi
+							break
+						end
+					end
+					local stem_len: u64 = stem_end - base_start
+					local stem_match: bool = false
+					if slen > 0 and slen == stem_len then
+						stem_match = true
+						local sti: u64 = 0
+						while sti < slen do
+							local ca: u8 = rawp[t3s + sti]
+							local cb: u8 = path[base_start + sti]
+							if ca >= 65 and ca <= 90 then ca = ca + 32 end
+							if cb >= 65 and cb <= 90 then cb = cb + 32 end
+							if ca ~= cb then
+								stem_match = false
+								break
+							end
+							sti = sti + 1
+						end
+					end
+					if stem_match then
+						eff_va = img.image_base + rva
+					end
+				end
+				local noff: u32 = img_pool_add(img, &rawp[ts], tlen)
+				if kind == ANNOT_SYM then
+					local si: u64 = 0
+					local found: bool = false
+					while si < img.sym_cnt do
+						local sym: *ImgSymbol = img_sym_at(img, si)
+						if sym.va == eff_va then
+							sym.name_off = noff
+							if (img_va_perms(img, eff_va) & PERM_X) ~= 0 then
+								sym.kind = SYM_FUNC
+							end
+							found = true
+							break
+						end
+						si = si + 1
+					end
+					if not found then
+						img_add_symbol(img, eff_va, 0, noff, SYM_FUNC)
+					end
+				end
+				local ar: ImgAnnotation
+				ar.va = eff_va
+				ar.kind = kind
+				ar.text_off = noff
+				wb.db_push_bytes(&img.annot_buf, &ar as *const u8, 16)
+				img.annot_cnt = img.annot_cnt + 1
+			end
+		end
+		cur = eol + 1
+	end
+	return true
+end
+
+// Master binary parser: auto-detects ELF64/ET_CORE, PE32/PE32+, Mach-O 64, EXE1, SPIR-V, or raw blob
 export function img_load_bytes(img: *BinaryImage, raw: *const u8, rlen: u64, path: *const u8, force_arch: u32, force_org: u64): bool
 	img.raw = raw
 	img.raw_len = rlen
@@ -744,7 +1155,7 @@ export function img_load_bytes(img: *BinaryImage, raw: *const u8, rlen: u64, pat
 		if m32 == 0x464c457f then
 			_parse_elf64(img)
 		elseif m16 == 0x5a4d then
-			_parse_pe64(img)
+			_parse_pe(img)
 		elseif m32 == 0xfeedfacf then
 			_parse_macho64(img)
 		elseif m32 == 0x31455845 then

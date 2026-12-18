@@ -488,7 +488,7 @@ for abi in aapcs64 sysv_x64; do
 done
 
 # WP0-A negative fixtures
-expect_fail "addr.near out of +/-1 MiB range (aapcs64)" "unknown or unsupported AArch64" "$KY" build --target aapcs64 "$FIX/neg_addr_near_oob.asm"
+expect_fail "addr.near out of +/-1 MiB range (aapcs64)" "AArch64 adr displacement out of" "$KY" build --target aapcs64 "$FIX/neg_addr_near_oob.asm"
 for abi in aapcs64 sysv_x64; do
     expect_fail "addr.near physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" build --target "$abi" "$FIX/neg_addr_near_phys.asm"
     expect_fail "addr.near :32 rejected ($abi)" "64-bit '@alias' operand required" "$KY" build --target "$abi" "$FIX/neg_addr_near_w32.asm"

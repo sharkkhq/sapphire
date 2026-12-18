@@ -884,6 +884,7 @@ text_end:
 
 rw_start:
 file_end:
+emit io.bss
 
 region bss, nobits
     g_kfd_fd:         reserve i32, align=4

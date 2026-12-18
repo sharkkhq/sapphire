@@ -35,7 +35,9 @@ import "defogger/core/effects.asm" as eff
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/xstate.asm" as xs
+import "defogger/core/cli_parse.asm" as clip
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/rsp/types.asm" as rspt
 import "defogger/target/rsp/proto.asm" as rspp
 import "defogger/target/rsp/xml.asm" as rspx
@@ -456,6 +458,9 @@ emit tmem.text
 emit bpt.text
 emit xs.text
 emit ptc.text
+emit clip.text
+emit tact.text
+emit tact.rodata
 emit rspp.text
 emit rspx.text
 emit rspx.rodata
@@ -499,7 +504,9 @@ text_end:
 rw_start:
     qword 0
 file_end:
+emit io.bss
     emit kcrc.bss
+emit tact.bss
 crc_bss_end:
 
 region bss, address=crc_bss_end

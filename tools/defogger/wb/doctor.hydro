@@ -21,6 +21,9 @@ export const RULE_CORE_PROT_FAULT:   u32 = 7 // OBSERVED: ET_CORE crash PC viola
 export const RULE_RWX_SEGMENT:       u32 = 8 // SUSPECTED: W^X writable+executable segment
 export const RULE_INDIRECT_CF:       u32 = 9 // SUSPECTED: unresolved indirect call/jump
 export const RULE_UNKNOWN_INSNS:     u32 = 10 // SUSPECTED: undecoded/unknown instruction encodings in function
+export const RULE_PERF_STACK_ROUNDTRIP: u32 = 11 // PROVEN: store-to-stack immediately reloaded into same reg in same BB
+export const RULE_PERF_LOOP_STACK:   u32 = 12 // OBSERVED: high stack-relative memory traffic (>25%) inside natural loop
+export const RULE_PERF_HOT_TINY_CALL: u32 = 13 // OBSERVED: direct call to tiny leaf callee (<=12 insns) inside natural loop
 export const SLICE_NONE:             u64 = 0xffffffffffffffff
 
 export struct DoctorFinding
@@ -81,6 +84,9 @@ function _rule_name(rule_id: u32): *const u8
 	if rule_id == RULE_CORE_PROT_FAULT then return "core-prot-fault" as *const u8 end
 	if rule_id == RULE_RWX_SEGMENT then return "segment-rwx" as *const u8 end
 	if rule_id == RULE_INDIRECT_CF then return "unresolved-indirect-cf" as *const u8 end
+	if rule_id == RULE_PERF_STACK_ROUNDTRIP then return "perf-stack-roundtrip" as *const u8 end
+	if rule_id == RULE_PERF_LOOP_STACK then return "perf-loop-stack-traffic" as *const u8 end
+	if rule_id == RULE_PERF_HOT_TINY_CALL then return "perf-hot-tiny-callee" as *const u8 end
 	return "unknown-encoding-gap" as *const u8
 end
 
@@ -290,7 +296,228 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 	end
 end
 
-// 3. Observed Core-Dump Crash Triage (ET_CORE NT_PRSTATUS -> decode faulting insn + compute EA!)
+// 3. CPU binary performance & stack-spill diagnostics (Rules 11, 12, 13)
+function _mark_back_edge(bbs: *const anal.BbRec, bb_cnt: u64, bi: u64, tj: u64, in_loop: *u8, wl: *u64)
+	local vis: *u8 = &in_loop[bb_cnt]
+	local k: u64 = 0
+	while k < bb_cnt do
+		vis[k] = 0
+		k = k + 1
+	end
+	vis[tj] = 1
+	in_loop[tj] = 1
+	local wl_len: u64 = 0
+	if bi ~= tj then
+		vis[bi] = 1
+		in_loop[bi] = 1
+		wl[0] = bi
+		wl_len = 1
+	end
+	local wi: u64 = 0
+	while wi < wl_len do
+		local cur_i32: i32 = wl[wi] as i32
+		wi = wi + 1
+		local pk: u64 = 0
+		while pk < bb_cnt do
+			if vis[pk] == 0 then
+				local pbb: *const anal.BbRec = &bbs[pk]
+				if pbb.succ0 == cur_i32 or pbb.succ1 == cur_i32 then
+					vis[pk] = 1
+					in_loop[pk] = 1
+					wl[wl_len] = pk
+					wl_len = wl_len + 1
+				end
+			end
+			pk = pk + 1
+		end
+	end
+end
+
+function _check_cpu_perf(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
+	if img.arch ~= 1 and img.arch ~= 2 then return end
+	local bb_buf: wb.DynBuf
+	local in_loop_buf: wb.DynBuf
+	local wl_buf: wb.DynBuf
+	if not wb.db_init(&bb_buf) then return end
+	if not wb.db_init(&in_loop_buf) then
+		wb.db_free(&bb_buf)
+		return
+	end
+	if not wb.db_init(&wl_buf) then
+		wb.db_free(&in_loop_buf)
+		wb.db_free(&bb_buf)
+		return
+	end
+
+	local fi: u64 = 0
+	while fi < a.func_cnt do
+		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+		if f.insn_cnt == 0 then
+			fi = fi + 1
+			continue
+		end
+		wb.db_reset(&bb_buf)
+		local bb_cnt: u64 = anal.build_func_cfg(a, fi, &bb_buf)
+		if bb_cnt == 0 then
+			fi = fi + 1
+			continue
+		end
+		local bbs: *anal.BbRec = bb_buf.ptr as *anal.BbRec
+
+		// Rule 11 (PROVEN): immediate stack store + reload of same reg/slot in same BB
+		local bi: u64 = 0
+		while bi < bb_cnt do
+			local bb: *anal.BbRec = &bbs[bi]
+			local b_first: u64 = bb.first_insn as u64
+			local b_end: u64 = b_first + (bb.insn_cnt as u64)
+			local i: u64 = b_first
+			while (i + 1) < b_end do
+				local st: *semir.DecInsn = anal.anal_insn_at(a, i)
+				local ld: *semir.DecInsn = anal.anal_insn_at(a, i + 1)
+				if st.cf == 0 and st.op_kind == 31 and st.mem_rw == 6 and st.writes_mask == 0 and ld.op_kind == 30 and ld.mem_rw == 5 and st.imm == ld.imm and st.width == ld.width and st.width > 0 then
+					if img.arch == 2 then
+						if st.rm < 0 and st.rd >= 0 and st.rd < 31 and st.rn >= 0 then
+							local base: i16 = st.rn
+							local val: i16 = st.rd
+							local val_bit: u64 = (1 as u64) << (val as u64)
+							if ld.rm < 0 and ld.rd == val and ld.rn == base and ld.writes_mask == val_bit then
+								local df: DoctorFinding
+								df.tier = 1 // PROVEN
+								df.rule_id = RULE_PERF_STACK_ROUNDTRIP
+								df.func_va = f.va
+								df.va = ld.va
+								df.slice_va0 = st.va
+								df.slice_va1 = ld.va
+								df.state_u64 = st.imm
+								df.state_aux = val as u64
+								_add_finding(rep, &df)
+							end
+						end
+					else
+						if st.rd < 0 and st.rn >= 0 and st.rn < 64 and st.rm >= 0 and st.rm < 64 then
+							local val: i16 = st.rn
+							local base: i16 = st.rm
+							local base_bit: u64 = (1 as u64) << (base as u64)
+							local val_bit: u64 = (1 as u64) << (val as u64)
+							if st.reads_mask == (base_bit | val_bit) and ld.rd == val and ld.rn == base and ld.rm < 0 and ld.writes_mask == val_bit and ld.reads_mask == base_bit then
+								local df: DoctorFinding
+								df.tier = 1 // PROVEN
+								df.rule_id = RULE_PERF_STACK_ROUNDTRIP
+								df.func_va = f.va
+								df.va = ld.va
+								df.slice_va0 = st.va
+								df.slice_va1 = ld.va
+								df.state_u64 = st.imm
+								df.state_aux = val as u64
+								_add_finding(rep, &df)
+							end
+						end
+					end
+				end
+				i = i + 1
+			end
+			bi = bi + 1
+		end
+
+		// Natural-loop membership (zero fixed BB cap via DynBuf)
+		wb.db_reset(&in_loop_buf)
+		wb.db_reset(&wl_buf)
+		if wb.db_ensure(&in_loop_buf, bb_cnt * 2) and wb.db_ensure(&wl_buf, bb_cnt * 8) then
+			local in_loop: *u8 = in_loop_buf.ptr as *u8
+			local wl: *u64 = wl_buf.ptr as *u64
+			local k: u64 = 0
+			while k < bb_cnt do
+				in_loop[k] = 0
+				k = k + 1
+			end
+			local has_loop: bool = false
+			bi = 0
+			while bi < bb_cnt do
+				local s0: i32 = bbs[bi].succ0
+				if s0 >= 0 and (s0 as u64) <= bi then
+					_mark_back_edge(bbs as *const anal.BbRec, bb_cnt, bi, s0 as u64, in_loop, wl)
+					has_loop = true
+				end
+				local s1: i32 = bbs[bi].succ1
+				if s1 >= 0 and (s1 as u64) <= bi then
+					_mark_back_edge(bbs as *const anal.BbRec, bb_cnt, bi, s1 as u64, in_loop, wl)
+					has_loop = true
+				end
+				bi = bi + 1
+			end
+
+			if has_loop then
+				local loop_tot: u64 = 0
+				local loop_sp: u64 = 0
+				local first_loop_va: u64 = SLICE_NONE
+				bi = 0
+				while bi < bb_cnt do
+					if in_loop[bi] ~= 0 then
+						local bb: *anal.BbRec = &bbs[bi]
+						if first_loop_va == SLICE_NONE then first_loop_va = bb.start_va end
+						local b_first: u64 = bb.first_insn as u64
+						local b_cnt: u64 = bb.insn_cnt as u64
+						local j: u64 = 0
+						while j < b_cnt do
+							local d: *semir.DecInsn = anal.anal_insn_at(a, b_first + j)
+							loop_tot = loop_tot + 1
+							if (d.op_kind == 30 or d.op_kind == 31) and ((d.mem_rw & 4) ~= 0) and ((d.mem_rw & 3) ~= 0) then
+								loop_sp = loop_sp + 1
+							end
+							// Rule 13 (OBSERVED): direct call to tiny leaf callee inside natural loop
+							if d.cf == 3 and d.target ~= 0 then
+								local ok_tf: bool, tf_idx: u64 = anal.anal_find_func_va(a, d.target)
+								if ok_tf then
+									local tf: *anal.FuncRec = anal.anal_func_at(a, tf_idx)
+									if tf.va == d.target and tf.insn_cnt > 0 and tf.insn_cnt <= 12 and ((tf.flags & 2) ~= 0) and ((tf.flags & 1) == 0) then
+										local tf0: *semir.DecInsn = anal.anal_insn_at(a, tf.first_insn as u64)
+										if tf0.op_kind ~= 0 then
+											local df: DoctorFinding
+											df.tier = 2 // OBSERVED
+											df.rule_id = RULE_PERF_HOT_TINY_CALL
+											df.func_va = f.va
+											df.va = d.va
+											df.slice_va0 = d.va
+											df.slice_va1 = d.target
+											df.state_u64 = d.target
+											df.state_aux = tf.insn_cnt as u64
+											_add_finding(rep, &df)
+										end
+									end
+								end
+							end
+							j = j + 1
+						end
+					end
+					bi = bi + 1
+				end
+
+				// Rule 12 (OBSERVED): >25% stack-relative memory traffic inside natural loop
+				if loop_tot >= 8 and (loop_sp * 4) > loop_tot then
+					local pct: u64 = (loop_sp * 100) / loop_tot
+					local df: DoctorFinding
+					df.tier = 2 // OBSERVED
+					df.rule_id = RULE_PERF_LOOP_STACK
+					df.func_va = f.va
+					df.va = first_loop_va
+					df.slice_va0 = first_loop_va
+					df.slice_va1 = SLICE_NONE
+					df.state_u64 = pct
+					df.state_aux = loop_tot
+					_add_finding(rep, &df)
+				end
+			end
+		end
+
+		fi = fi + 1
+	end
+
+	wb.db_free(&wl_buf)
+	wb.db_free(&in_loop_buf)
+	wb.db_free(&bb_buf)
+end
+
+// 4. Observed Core-Dump Crash Triage (ET_CORE NT_PRSTATUS -> decode faulting insn + compute EA!)
 function _check_core_crash(img: *const ldr.BinaryImage, rep: *DoctorReport)
 	if img.core_st.valid == 0 then return end
 	local pc: u64 = img.core_st.fault_pc
@@ -359,6 +586,7 @@ export function run_doctor(img: *const ldr.BinaryImage, a: *const anal.AnalysisC
 	_check_core_crash(img, rep)
 	_check_gpu_hazards(img, a, rep)
 	_check_cpu_funcs(img, a, rep)
+	_check_cpu_perf(img, a, rep)
 	_check_segments(img, rep)
 end
 

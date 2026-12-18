@@ -528,7 +528,7 @@ compute_rects:
     je .tcr_single
 
     mov eax, dword [rdi + TuiApp.layout_id]
-    cmp eax, LAYOUT_OVERVIEW
+    test eax, eax
     je .tcr_ov
     cmp eax, LAYOUT_PERF
     je .tcr_perf
@@ -1822,8 +1822,7 @@ handle_key:
     mov qword [rbx + TuiApp.tl_t0], r8
     mov qword [rbx + TuiApp.tl_t1], r9
     // Move cursor to center of viewport and seek
-    mov rax, r8
-    add rax, r9
+    lea rax, [r8 + r9]
     shr rax, 1
     mov rdi, qword [rbx + TuiApp.model_ctx]
     mov rsi, rax
@@ -1860,8 +1859,7 @@ handle_key:
 .thk_pr_st:
     mov qword [rbx + TuiApp.tl_t0], r8
     mov qword [rbx + TuiApp.tl_t1], r9
-    mov rax, r8
-    add rax, r9
+    lea rax, [r8 + r9]
     shr rax, 1
     mov rdi, qword [rbx + TuiApp.model_ctx]
     mov rsi, rax

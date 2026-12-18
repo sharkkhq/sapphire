@@ -414,22 +414,26 @@ EOF
 
 "$HYDRO_HOST" compile "$TMP/clobber_matrix.hydro" -o "$TMP/clobber_matrix.asm"
 
-# Verify exact emitted clobbers per function
+# Verify exact emitted clobbers per function (portable tight GP emits x86 abi.volatile_gp +
+# AArch64 physical tight x0..x5,x9,x10 so tight callers stay provable and lint-clean).
 check_clobbers() {
     local fn="$1"
     local expect="$2"
-    local line
-    line="$(awk -v fn="contract $fn" '$0 == fn { in_c=1; next } in_c && /^end$/ { in_c=0 } in_c && /clobbers/ { print; exit }' "$TMP/clobber_matrix.asm")"
-    if ! printf '%s\n' "$line" | grep -qF "$expect"; then
-        echo "  FAIL: contract $fn clobbers mismatch: got '$line', expected substring '$expect'"
+    local lines
+    lines="$(awk -v fn="contract $fn" '{ line=$0; sub(/^[\t ]+/, "", line) } line == fn { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/clobber_matrix.asm")"
+    if ! printf '%s\n' "$lines" | grep -qF "$expect"; then
+        echo "  FAIL: contract $fn clobbers mismatch: got '$lines', expected substring '$expect'"
         exit 1
     fi
-    echo "  PASS: contract $fn -> $line"
+    echo "  PASS: contract $fn -> $(printf '%s' "$lines" | tr '\n' ';')"
 }
 
-TIGHT_CLOB="abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags"
-check_clobbers "pure_leaf"       "$TIGHT_CLOB"
-check_clobbers "pure_caller"     "$TIGHT_CLOB"
+TIGHT_X86="abi.volatile_gp, flags"
+TIGHT_A64="x0, x1, x2, x3, x4, x5, x9, x10, flags"
+check_clobbers "pure_leaf"       "$TIGHT_X86"
+check_clobbers "pure_leaf"       "$TIGHT_A64"
+check_clobbers "pure_caller"     "$TIGHT_X86"
+check_clobbers "pure_caller"     "$TIGHT_A64"
 check_clobbers "calls_wide_asm"  "abi.volatile_gp, flags"
 check_clobbers "transitive_wide" "abi.volatile_gp, flags"
 check_clobbers "calls_extern_c"  "abi.volatile, flags"
@@ -539,20 +543,22 @@ cmp "$TMP/fp_consumer_a64.asm" "$TMP/fp_consumer.asm"
 check_fp_clobbers() {
     local fn="$1"
     local expect="$2"
-    local line
-    line="$(awk -v fn="contract $fn" '$0 == fn { in_c=1; next } in_c && /^end$/ { in_c=0 } in_c && /clobbers/ { print; exit }' "$TMP/fp_consumer.asm")"
-    if ! printf '%s\n' "$line" | grep -qF "$expect"; then
-        echo "  FAIL: contract $fn clobbers mismatch: got '$line', expected '$expect'"
+    local lines
+    lines="$(awk -v fn="contract $fn" '{ line=$0; sub(/^[\t ]+/, "", line) } line == fn { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/fp_consumer.asm")"
+    if ! printf '%s\n' "$lines" | grep -qF "$expect"; then
+        echo "  FAIL: contract $fn clobbers mismatch: got '$lines', expected '$expect'"
         exit 1
     fi
-    echo "  PASS: contract $fn -> $line"
+    echo "  PASS: contract $fn -> $(printf '%s' "$lines" | tr '\n' ';')"
 }
 
 check_fp_clobbers "call_std_fp"       "abi.volatile, flags"
 check_fp_clobbers "call_hydro_fp"     "abi.volatile, flags"
 check_fp_clobbers "transitive_fp"     "abi.volatile, flags"
-check_fp_clobbers "unrelated_pure_gp" "$TIGHT_CLOB"
-check_fp_clobbers "while_true_ret"    "$TIGHT_CLOB"
+check_fp_clobbers "unrelated_pure_gp" "$TIGHT_X86"
+check_fp_clobbers "unrelated_pure_gp" "$TIGHT_A64"
+check_fp_clobbers "while_true_ret"    "$TIGHT_X86"
+check_fp_clobbers "while_true_ret"    "$TIGHT_A64"
 
 "$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts -I "$TMP" "$TMP/fp_consumer.asm" >/dev/null
 echo "  PASS: Issue #159 FP clobber propagation & while-true non-void return PROVEN on sysv_x64 and aapcs64"

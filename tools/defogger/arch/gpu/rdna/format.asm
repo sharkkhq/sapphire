@@ -1418,10 +1418,11 @@ rdna_fmt_op:
         test ebx, 0x300
         jnz .f_simm_dec
 .f_smsg10_gs_go:
+        mov r14d, eax
         lea rcx, [rel str_smsg_pre]
         call rdna_fmt_str
         lea rcx, [rel str_smsg_gs]
-        cmp eax, 2
+        cmp r14d, 2
         je .f_smsg10_gsp
         lea rcx, [rel str_smsg_gsd]
 .f_smsg10_gsp:

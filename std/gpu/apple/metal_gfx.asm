@@ -36,11 +36,11 @@ MTL_ADDR_REPEAT        = 2
 
 // ---- 2D Texture Wrapper (24 bytes) ----
 struct MetalTex, layout=c
-	mtl_tex: u64        // +0  id<MTLTexture>
-	width:   u32        // +8
-	height:  u32        // +12
-	fmt:     u32        // +16 MTLPixelFormat
-	_pad:    u32        // +20
+	mtl_tex:    u64     // +0  id<MTLTexture>
+	width:      u32     // +8
+	height:     u32     // +12
+	fmt:        u32     // +16 MTLPixelFormat
+	mip_levels: u32     // +20 mip count (0 or 1 = single mip)
 end
 assert MetalTex.SIZE == 24
 
@@ -153,6 +153,14 @@ if_abi darwin
 
 					contract tex_readback
 						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+						outputs   abi.ret0
+						clobbers  abi.volatile, abi.lr, flags
+						stack_max 192
+						stack_net 0
+					end
+
+					contract sampler_new
+						inputs    abi.arg0, abi.arg1, abi.arg2
 						outputs   abi.ret0
 						clobbers  abi.volatile, abi.lr, flags
 						stack_max 192
@@ -319,15 +327,30 @@ if_abi darwin
 							ldr x9, [x25, mtl.MetalProcs.objc_msg_send]
 							blr x9 // advise:contract mtl.cb_mtl_3
 
-							// [desc setUsage:usage]
+							// [desc setUsage:(usage & 0xffff)] + optional [desc setMipmapLevelCount:(usage >> 16)]
 							adr x0, _gs_sel_set_usage
 							ldr x9, [x25, mtl.MetalProcs.sel_register_name]
 							blr x9 // advise:contract mtl.cb_mtl_1
 							mov x1, x0
 							mov x0, x26
-							mov x2, x24
+							and x2, x24, 0xffff
 							ldr x9, [x25, mtl.MetalProcs.objc_msg_send]
 							blr x9 // advise:contract mtl.cb_mtl_3
+
+							lsr x9, x24, 16
+							and x9, x9, 0xffff
+							cmp x9, 1
+							b.ls .mta_mip_ok
+							adr x0, _gs_sel_set_mips
+							ldr x9, [x25, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x26
+							lsr x2, x24, 16
+							and x2, x2, 0xffff
+							ldr x9, [x25, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+						.mta_mip_ok:
 
 							// [desc setStorageMode: (fmt == DEPTH32_FLOAT ? PRIVATE : SHARED)]
 							adr x0, _gs_sel_set_smode
@@ -357,6 +380,12 @@ if_abi darwin
 							str w21, [x20, MetalTex.width]
 							str w22, [x20, MetalTex.height]
 							str w23, [x20, MetalTex.fmt]
+							lsr x9, x24, 16
+							and x9, x9, 0xffff
+							cbnz x9, .mta_ml_nz
+							mov x9, 1
+						.mta_ml_nz:
+							str w9, [x20, MetalTex.mip_levels]
 
 							ldr x0, [sp, frame.pool]
 							ldr x9, [x25, mtl.MetalProcs.autorelease_pool_pop]
@@ -381,30 +410,165 @@ if_abi darwin
 							mov x22, x3
 							ldr x23, [x19, mtl.MetalCtx.procs]
 
-							// MTLRegion { origin=(0,0,0), size=(w,h,1) } (48B passed by pointer on AAPCS64!)
+							// MTLRegion { origin=(0,0,0), size=(max(1, w>>mip), max(1, h>>mip), 1) }
+							// x22 packs bpr_actual in lo32 and mip_level in hi32!
+							lsr x10, x22, 32
+							and x10, x10, 0xffff
 							str xzr, [sp, frame.reg + 0]
 							str xzr, [sp, frame.reg + 8]
 							str xzr, [sp, frame.reg + 16]
 							ldr w9, [x20, MetalTex.width]
+							lsr w9, w9, w10
+							cbnz w9, .mtu_mw_ok
+							mov w9, 1
+						.mtu_mw_ok:
 							str x9, [sp, frame.reg + 24]
 							ldr w9, [x20, MetalTex.height]
+							lsr w9, w9, w10
+							cbnz w9, .mtu_mh_ok
+							mov w9, 1
+						.mtu_mh_ok:
 							str x9, [sp, frame.reg + 32]
 							mov x9, 1
 							str x9, [sp, frame.reg + 40]
 
-							// [tex replaceRegion:reg mipmapLevel:0 withBytes:src bytesPerRow:bpr]
+							// [tex replaceRegion:reg mipmapLevel:mip withBytes:src bytesPerRow:bpr]
 							adr x0, _gs_sel_repl_reg
 							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 							blr x9 // advise:contract mtl.cb_mtl_1
 							mov x1, x0
 							ldr x0, [x20, MetalTex.mtl_tex]
 							add x2, sp, frame.reg
-							mov x3, 0
+							lsr x3, x22, 32
+							and x3, x3, 0xffff
 							mov x4, x21
-							mov x5, x22
+							mov w5, w22
 							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 							blr x9 // advise:contract cb_gfx_6
 							mov x0, 0
+						end
+						ret
+
+						// sampler_new(x0=MetalCtx*, x1=bt.Filter flags, x2=bt.Wrap) -> x0=id<MTLSamplerState>
+					sampler_new:
+						frame save x19..x24, x29, x30, locals(pool: u64), align 16
+							mov x19, x0                     // ctx
+							mov x20, x1                     // filter_bits
+							mov x21, x2                     // wrap_bits
+							ldr x23, [x19, mtl.MetalCtx.procs]
+
+							ldr x9, [x23, mtl.MetalProcs.autorelease_pool_push]
+							blr x9 // advise:contract mtl.cb_mtl_0
+							str x0, [sp, frame.pool]
+
+							adr x0, _gs_cls_sampd
+							ldr x9, [x23, mtl.MetalProcs.objc_get_class]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x22, x0
+							adr x0, _gs_sel_new
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_2
+							cbz x0, .msn_done
+							mov x22, x0                     // desc
+
+							// Address mode: wrap&1 ? CLAMP(0) : REPEAT(2)
+							mov x24, MTL_ADDR_REPEAT
+							tst x21, 1
+							b.eq .msn_w_ok
+							mov x24, 0
+						.msn_w_ok:
+							adr x0, _gs_sel_set_saddr
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							mov x2, x24
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							adr x0, _gs_sel_set_taddr
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							mov x2, x24
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							// minFilter = filter_bits & 1
+							adr x0, _gs_sel_set_minf
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							and x2, x20, 1
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							// magFilter = (filter_bits & 128) ? ((filter_bits >> 8) & 1) : (filter_bits & 1)
+							and x24, x20, 1
+							tst x20, 128
+							b.eq .msn_mag_ok
+							lsr x24, x20, 8
+							and x24, x24, 1
+						.msn_mag_ok:
+							adr x0, _gs_sel_set_magf
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							mov x2, x24
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							// mipFilter = (filter_bits >> 2) & 3 (0=NotMipmapped, 1=Nearest, 2=Linear)
+							adr x0, _gs_sel_set_mipf
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							lsr x2, x20, 2
+							and x2, x2, 3
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							// maxAnisotropy = 1 << min((filter_bits >> 4) & 7, 4)
+							lsr x9, x20, 4
+							and x9, x9, 7
+							cmp x9, 4
+							b.ls .msn_an_ok
+							mov x9, 4
+						.msn_an_ok:
+							mov x24, 1
+							lsl x24, x24, x9
+							adr x0, _gs_sel_set_aniso
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x22
+							mov x2, x24
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+
+							adr x0, _gs_sel_new_samp
+							ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							ldr x0, [x19, mtl.MetalCtx.device]
+							mov x2, x22
+							ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract mtl.cb_mtl_3
+							mov x24, x0
+
+							ldr x0, [sp, frame.pool]
+							ldr x9, [x23, mtl.MetalProcs.autorelease_pool_pop]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x0, x24
+						.msn_done:
 						end
 						ret
 
@@ -1581,6 +1745,11 @@ if_abi darwin
 					_gs_sel_set_w:     byte "setWidth:", 0
 					_gs_sel_set_h:     byte "setHeight:", 0
 					_gs_sel_set_usage: byte "setUsage:", 0
+					_gs_sel_set_mips:  byte "setMipmapLevelCount:", 0
+					_gs_sel_set_minf:  byte "setMinFilter:", 0
+					_gs_sel_set_magf:  byte "setMagFilter:", 0
+					_gs_sel_set_mipf:  byte "setMipFilter:", 0
+					_gs_sel_set_aniso: byte "setMaxAnisotropy:", 0
 					_gs_sel_set_smode: byte "setStorageMode:", 0
 					_gs_sel_new_tex:   byte "newTextureWithDescriptor:", 0
 					_gs_sel_repl_reg:  byte "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", 0
@@ -1723,8 +1892,26 @@ if_abi darwin
 							mov rsi, rax
 							mov rdi, r14
 							mov rdx, [rsp + frame.usage]
+							and rdx, 0xffff
 							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
 							call rax // advise:contract mtl.cb_mtl_3
+
+							mov rdx, [rsp + frame.usage]
+							shr rdx, 16
+							and rdx, 0xffff
+							cmp rdx, 1
+							jbe .mta_mip_ok
+							lea rdi, [rel _gs_sel_set_mips]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, [rsp + frame.usage]
+							shr rdx, 16
+							and rdx, 0xffff
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+						.mta_mip_ok:
 
 							lea rdi, [rel _gs_sel_set_smode]
 							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
@@ -1756,6 +1943,14 @@ if_abi darwin
 							mov [r12 + MetalTex.height], eax
 							mov eax, [rsp + frame.fmt]
 							mov [r12 + MetalTex.fmt], eax
+							mov rax, [rsp + frame.usage]
+							shr rax, 16
+							and eax, 0xffff
+							test eax, eax
+							jnz .mta_ml_nz
+							mov eax, 1
+						.mta_ml_nz:
+							mov [r12 + MetalTex.mip_levels], eax
 
 							mov rdi, [rsp + frame.pool]
 							mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
@@ -1780,12 +1975,26 @@ if_abi darwin
 							mov r14, rcx                    // bpr
 
 							// SysV AMD64: MTLRegion (48B) passed by value on stack at [rsp+0..47]
+							// r14 packs bpr_actual in lo32 and mip_level in hi32!
+							mov rcx, r14
+							shr rcx, 32
+							and ecx, 0xffff
 							mov qword [rsp + 0], 0
 							mov qword [rsp + 8], 0
 							mov qword [rsp + 16], 0
 							mov eax, [r12 + MetalTex.width]
+							shr eax, cl
+							test eax, eax
+							jnz .mtu_mw_ok
+							mov eax, 1
+						.mtu_mw_ok:
 							mov [rsp + 24], rax
 							mov eax, [r12 + MetalTex.height]
+							shr eax, cl
+							test eax, eax
+							jnz .mtu_mh_ok
+							mov eax, 1
+						.mtu_mh_ok:
 							mov [rsp + 32], rax
 							mov qword [rsp + 40], 1
 
@@ -1794,12 +2003,143 @@ if_abi darwin
 							call rax // advise:contract mtl.cb_mtl_1
 							mov rsi, rax
 							mov rdi, [r12 + MetalTex.mtl_tex]
-							xor edx, edx                    // mipmapLevel = 0
+							mov rdx, r14
+							shr rdx, 32
+							and edx, 0xffff                 // mipmapLevel
 							mov rcx, r13                    // withBytes
-							mov r8, r14                     // bytesPerRow
+							mov r8d, r14d                   // bytesPerRow (zero-extended lo32)
 							mov rax, [rbx + mtl.MetalProcs.objc_msg_send]
 							call rax // advise:contract mtl.cb_mtl_5
 							xor eax, eax
+						end
+						ret
+
+						// sampler_new(rdi=MetalCtx*, rsi=bt.Filter flags, rdx=bt.Wrap) -> rax=id<MTLSamplerState>
+					sampler_new:
+						frame save rbx, r12, r13, r14, locals(pool: u64, flt: u64, wrp: u64, res: u64), align 16
+							mov rbx, rdi                    // ctx
+							mov [rsp + frame.flt], rsi
+							mov [rsp + frame.wrp], rdx
+							mov r13, [rbx + mtl.MetalCtx.procs]
+
+							mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
+							call rax // advise:contract mtl.cb_mtl_0
+							mov [rsp + frame.pool], rax
+
+							lea rdi, [rel _gs_cls_sampd]
+							mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov r14, rax
+							lea rdi, [rel _gs_sel_new]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_2
+							test rax, rax
+							jz .msn_err
+							mov r14, rax                    // desc
+
+							// Address mode: wrap&1 ? CLAMP(0) : REPEAT(2)
+							mov r12d, MTL_ADDR_REPEAT
+							test qword [rsp + frame.wrp], 1
+							jz .msn_w_ok
+							xor r12d, r12d
+						.msn_w_ok:
+							lea rdi, [rel _gs_sel_set_saddr]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, r12
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							lea rdi, [rel _gs_sel_set_taddr]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, r12
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							// minFilter = flt & 1
+							lea rdi, [rel _gs_sel_set_minf]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, [rsp + frame.flt]
+							and rdx, 1
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							// magFilter = (flt & 128) ? ((flt >> 8) & 1) : (flt & 1)
+							mov r12, [rsp + frame.flt]
+							test r12, 128
+							jz .msn_mag_same
+							shr r12, 8
+						.msn_mag_same:
+							and r12, 1
+							lea rdi, [rel _gs_sel_set_magf]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, r12
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							// mipFilter = (flt >> 2) & 3
+							lea rdi, [rel _gs_sel_set_mipf]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, [rsp + frame.flt]
+							shr rdx, 2
+							and rdx, 3
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							// maxAnisotropy = 1 << min((flt >> 4) & 7, 4)
+							mov rcx, [rsp + frame.flt]
+							shr rcx, 4
+							and ecx, 7
+							cmp ecx, 4
+							jbe .msn_an_ok
+							mov ecx, 4
+						.msn_an_ok:
+							mov r12d, 1
+							shl r12, cl
+							lea rdi, [rel _gs_sel_set_aniso]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, r14
+							mov rdx, r12
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+
+							lea rdi, [rel _gs_sel_new_samp]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, [rbx + mtl.MetalCtx.device]
+							mov rdx, r14
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract mtl.cb_mtl_3
+							mov [rsp + frame.res], rax
+							jmp .msn_pop
+						.msn_err:
+							mov qword [rsp + frame.res], 0
+						.msn_pop:
+							mov rdi, [rsp + frame.pool]
+							mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rax, [rsp + frame.res]
 						end
 						ret
 
@@ -2985,6 +3325,11 @@ if_abi darwin
 					_gs_sel_set_w:     byte "setWidth:", 0
 					_gs_sel_set_h:     byte "setHeight:", 0
 					_gs_sel_set_usage: byte "setUsage:", 0
+					_gs_sel_set_mips:  byte "setMipmapLevelCount:", 0
+					_gs_sel_set_minf:  byte "setMinFilter:", 0
+					_gs_sel_set_magf:  byte "setMagFilter:", 0
+					_gs_sel_set_mipf:  byte "setMipFilter:", 0
+					_gs_sel_set_aniso: byte "setMaxAnisotropy:", 0
 					_gs_sel_set_smode: byte "setStorageMode:", 0
 					_gs_sel_new_tex:   byte "newTextureWithDescriptor:", 0
 					_gs_sel_repl_reg:  byte "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", 0

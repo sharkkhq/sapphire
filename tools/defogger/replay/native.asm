@@ -234,6 +234,7 @@ text_end:
 align 4096
 rw_start:
 file_end:
+emit pio.bss
     emit crc.bss
 crc_bss_end:
 

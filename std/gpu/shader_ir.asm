@@ -776,6 +776,21 @@ else
 				let ir @ abi.arg0, op_v @ abi.arg1, dst_v @ abi.arg2
 				let src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
 				let cnt @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+				if op_v:32 == SH_OP_PACK_UNORM4X8_F32 then
+					if dst_v:32 >=u VREG_MAX then
+						res = 0
+						ret
+					end
+					if src0_v:32 >=u VREG_MAX - 3 then
+						res = 0
+						ret
+					end
+				elseif op_v:32 == SH_OP_SAMPLE_TEX2D then
+					if dst_v:32 >=u VREG_MAX - 3 then
+						res = 0
+						ret
+					end
+				end
 				cnt = mem64[ir + ShaderIr.count]
 				tmp = mem64[ir + ShaderIr.cap]
 				if cnt >=u tmp then

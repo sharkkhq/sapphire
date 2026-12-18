@@ -538,12 +538,12 @@ ks_pred_compile_x64:
 .j_push_u8:
     movzx esi, byte [r12]
     inc r12
-    mov eax, ks.KS_VAL_U64
+    xor eax, eax
     jmp .j_push_imm64_from_esi
 .j_push_u32:
     mov esi, [r12]
     add r12, 4
-    mov eax, ks.KS_VAL_U64
+    xor eax, eax
     jmp .j_push_imm64_from_esi
 .j_push_bool:
     movzx esi, byte [r12]
@@ -586,7 +586,7 @@ ks_pred_compile_x64:
 .j_push_u64:
     mov rsi, [r12]
     add r12, 8
-    mov eax, ks.KS_VAL_U64
+    xor eax, eax
     jmp .j_push_imm64_from_esi
 .j_push_i64:
     mov rsi, [r12]

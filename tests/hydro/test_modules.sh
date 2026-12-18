@@ -178,8 +178,9 @@ EOF
 
 run_hydro_both "$TMP/m1/consumer.hydro" "$TMP/m1/consumer.asm" -I "$TMP/m1"
 
-# Verify tight clobbers propagated across imported Type.method (no abi.volatile_gp needed!)
-! grep -q 'abi\.volatile_gp' "$TMP/m1/consumer.asm"
+# Verify tight clobbers propagated across imported Type.method (no FP-wide abi.volatile clobber!)
+! grep -q 'abi\.volatile,' "$TMP/m1/consumer.asm"
+grep -q 'clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags' "$TMP/m1/consumer.asm"
 
 cat > "$TMP/m1/harness.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf
@@ -500,8 +501,12 @@ echo "  PASS: 'hydro check main.hydro' resolved direct .hydro diamond with zero 
 run_hydro_both "$TMP/m3/a.hydro" "$TMP/m3/a.asm"
 run_hydro_both "$TMP/m3/b.hydro" "$TMP/m3/b.asm"
 run_hydro_both "$TMP/m3/main.hydro" "$TMP/m3/main.asm"
-grep -q '^import "a\.asm" as a1$' "$TMP/m3/b.asm"
-grep -q '^import "a\.asm" as a2$' "$TMP/m3/main.asm"
+# Dead-import pruning (issue #214): a1/a2 were only used in types/inlined helpers, so no
+# emitted `import "a.asm"` lines appear; provenance still tracks the contributing a.hydro.
+! grep -q '^import "a\.asm" as a1$' "$TMP/m3/b.asm"
+! grep -q '^import "a\.asm" as a2$' "$TMP/m3/main.asm"
+grep -q '^// @hydro-input kind=hydro path=a\.hydro ' "$TMP/m3/b.asm"
+grep -q '^// @hydro-input kind=hydro path=a\.hydro ' "$TMP/m3/main.asm"
 grep -q '^import "b\.asm" as b$' "$TMP/m3/main.asm"
 
 cat > "$TMP/m3/harness.asm" << 'EOF'
@@ -671,8 +676,8 @@ grep -q '^ui__ST_HOVER = 10$' "$TMP/m4/ns_app.asm"
 grep -q '^vec__ST_HOVER = 7$' "$TMP/m4/ns_app.asm"
 grep -q '^struct ui__Button, layout=c$' "$TMP/m4/ns_app.asm"
 grep -q '^struct vec__Button, layout=c$' "$TMP/m4/ns_app.asm"
-grep -q '^contract ui__push_button$' "$TMP/m4/ns_app.asm"
-grep -q '^contract ui__Button__move$' "$TMP/m4/ns_app.asm"
+grep -q '^[[:space:]]*contract ui__push_button$' "$TMP/m4/ns_app.asm"
+grep -q '^[[:space:]]*contract ui__Button__move$' "$TMP/m4/ns_app.asm"
 grep -q '^ui__State__Hover = 1$' "$TMP/m4/ns_app.asm"
 
 cat > "$TMP/m4/harness.asm" << 'EOF'
