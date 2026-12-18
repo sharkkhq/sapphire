@@ -1,0 +1,1562 @@
+// tools/formats/psd.hydro — Layer 1 Freestanding Adobe Photoshop PSD v1 & PSB v2 Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+//
+// Decodes PSD (version 1) and PSB (version 2), big-endian sections:
+//   - Bitmap/grayscale/indexed/RGB/CMYK, depth 8/16/32f (CMYK 8-bit)
+//   - Raw (compression 0) and PackBits RLE (compression 1) planar composite rows
+//   - Optional alpha channels, Indexed 768-byte planar palette, layer count -> frame_count
+//   - Outputs RGBA8/RGB8/GRAY8/GRAYA8, RGBA16/RGB16/GRAY16/GRAYA16, RGBA32F/RGB32F/GRAY32F
+//   - Narrow RLE rows use a <=4096-byte stack buffer; wide RLE rows use caller scratch
+// Encodes PSD v1 from FMT_RGBA8/RGB8/GRAY8/GRAYA8/RGBA16, Raw or PackBits RLE (ENC_FLAG_RLE).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/compress/packbits.asm" as packbits
+
+const _PSD_MAX_DIM_V1: u32 = 30000
+const _PSD_MAX_DIM_V2: u32 = 300000
+const _PSD_STACK_LINE_MAX: u64 = 4096
+const _PSD_STRIP: u64 = 128
+const _PSD_HEADER_SIZE: u64 = 26
+const _PSD_DATA_START_V1: u64 = 40
+
+struct _PsdHeader
+	version: u16
+	channels: u16
+	width: u32
+	height: u32
+	depth: u16
+	color_mode: u16
+	compression: u16
+	entry_size: u8
+	pad0: u8
+	frame_count: u32
+	data_off: u64
+	counts_off: u64
+	palette_off: u64
+	row_bytes: u64
+	scratch_needed: u64
+	native_fmt: u32
+	pad1: u32
+end
+
+struct _PsdFmtInfo
+	channels: u8
+	bpc: u8
+	is_gray: u8
+	has_alpha: u8
+end
+
+struct _PsdDecCtx
+	src: *const u8
+	src_len: u64
+	dst: *u8
+	hdr: *const _PsdHeader
+	row_buf: *u8
+	dst_ch: u64
+	dst_bpc: u64
+	dst_gray: u8
+	dst_alpha: u8
+	pad0: u16
+end
+
+struct _PsdRowSpan
+	off0: u64
+	off1: u64
+	off2: u64
+	off3: u64
+	len0: u64
+	len1: u64
+	len2: u64
+	len3: u64
+	cur0: u64
+	cur1: u64
+	cur2: u64
+	cur3: u64
+end
+
+struct _PackState
+	pos: u64
+	limit: u64
+	rem: u64
+	val: u8
+	mode: u8
+	pad0: u16
+end
+
+struct _PsdEncCtx
+	src: *const u8
+	dst: *u8
+	dst_cap: u64
+	pos: u64
+	stride: u64
+	width: u64
+	height: u64
+	channels: u64
+	bpc: u64
+	src_bpp: u64
+end
+
+region text
+
+	function _rd_u16_be(p: *const u8, off: u64): u16
+		local hi: u16 = p[off] as u16
+		local lo: u16 = p[off + 1] as u16
+		return (hi << 8) | lo
+	end
+
+	function _rd_u32_be(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _rd_u64_be(p: *const u8, off: u64): u64
+		local hi: u64 = _rd_u32_be(p, off) as u64
+		local lo: u64 = _rd_u32_be(p, off + 4) as u64
+		return (hi << 32) | lo
+	end
+
+	function _wr_u16_be(p: *u8, off: u64, val: u16)
+		p[off] = ((val >> 8) & 0xFF) as u8
+		p[off + 1] = (val & 0xFF) as u8
+	end
+
+	function _wr_u32_be(p: *u8, off: u64, val: u32)
+		p[off] = ((val >> 24) & 0xFF) as u8
+		p[off + 1] = ((val >> 16) & 0xFF) as u8
+		p[off + 2] = ((val >> 8) & 0xFF) as u8
+		p[off + 3] = (val & 0xFF) as u8
+	end
+
+	function _wr_u16_le(p: *u8, off: u64, val: u16)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+		p[off + 2] = ((val >> 16) & 0xFF) as u8
+		p[off + 3] = ((val >> 24) & 0xFF) as u8
+	end
+
+	function _zero_bytes(p: *u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			p[i] = 0
+			i = i + 1
+		end
+	end
+
+	function _ptr_c(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_m(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _bits_to_f32(bits: u32): f32
+		local tmp: u32 = bits
+		local fp: *const f32 = (&tmp as *const u8) as *const f32
+		return fp.*
+	end
+
+	function _f32_to_bits(v: f32): u32
+		local tmp: f32 = v
+		local up: *const u32 = (&tmp as *const u8) as *const u32
+		return up.*
+	end
+
+	function _f32_finite(v: f32): bool
+		local bits: u32 = _f32_to_bits(v)
+		return (bits & 0x7F800000) ~= 0x7F800000
+	end
+
+	function _clamp_f32_u32(v: f32, mx: u32): u32
+		if not _f32_finite(v) then
+			local bits: u32 = _f32_to_bits(v)
+			if (bits & 0x007FFFFF) ~= 0 then
+				return 0
+			end
+			if (bits & 0x80000000) ~= 0 then
+				return 0
+			end
+			return mx
+		end
+		if not (v > 0.0) then
+			return 0
+		end
+		local mxf: f32 = mx as f32
+		if v >= 1.0 then
+			return mx
+		end
+		local scaled: f32 = v * mxf + 0.5
+		local q: u32 = scaled as u32
+		if q > mx then
+			return mx
+		end
+		return q
+	end
+
+	function _write_from_src8(dst: *u8, off: u64, dst_bpc: u8, val: u32)
+		if dst_bpc == 1 then
+			dst[off] = (val & 0xFF) as u8
+		elseif dst_bpc == 2 then
+			local v16: u16 = ((val & 0xFF) * 257) as u16
+			_wr_u16_le(dst, off, v16)
+		else
+			local f: f32 = (val as f32) / 255.0
+			_wr_u32_le(dst, off, _f32_to_bits(f))
+		end
+	end
+
+	function _write_from_src16(dst: *u8, off: u64, dst_bpc: u8, val: u32)
+		if dst_bpc == 1 then
+			local c8: u32 = (val * 255 + 32768) / 65535
+			dst[off] = (c8 & 0xFF) as u8
+		elseif dst_bpc == 2 then
+			_wr_u16_le(dst, off, (val & 0xFFFF) as u16)
+		else
+			local f: f32 = (val as f32) / 65535.0
+			_wr_u32_le(dst, off, _f32_to_bits(f))
+		end
+	end
+
+	function _write_from_src32f(dst: *u8, off: u64, dst_bpc: u8, bits: u32)
+		if dst_bpc == 4 then
+			_wr_u32_le(dst, off, bits)
+		elseif dst_bpc == 1 then
+			local q: u32 = _clamp_f32_u32(_bits_to_f32(bits), 255)
+			dst[off] = (q & 0xFF) as u8
+		else
+			local q2: u32 = _clamp_f32_u32(_bits_to_f32(bits), 65535)
+			_wr_u16_le(dst, off, (q2 & 0xFFFF) as u16)
+		end
+	end
+
+	function _write_sample(ctx: *_PsdDecCtx, off: u64, raw: u32)
+		local d: u16 = ctx.hdr.depth
+		if d == 8 then
+			_write_from_src8(ctx.dst, off, ctx.dst_bpc as u8, raw)
+		elseif d == 16 then
+			_write_from_src16(ctx.dst, off, ctx.dst_bpc as u8, raw)
+		else
+			_write_from_src32f(ctx.dst, off, ctx.dst_bpc as u8, raw)
+		end
+	end
+
+	function _write_alpha_max(ctx: *_PsdDecCtx, off: u64)
+		local bpc: u64 = ctx.dst_bpc
+		if bpc == 1 then
+			ctx.dst[off] = 0xFF
+		elseif bpc == 2 then
+			_wr_u16_le(ctx.dst, off, 0xFFFF)
+		else
+			_wr_u32_le(ctx.dst, off, 0x3F800000)
+		end
+	end
+
+	function _rd_sample_be(p: *const u8, x: u64, depth: u16): u32
+		if depth == 8 then
+			return p[x] as u32
+		elseif depth == 16 then
+			return _rd_u16_be(p, x * 2) as u32
+		else
+			return _rd_u32_be(p, x * 4)
+		end
+	end
+
+	function _read_count(p: *const u8, off: u64, entry_size: u8): u64
+		if entry_size == 2 then
+			return _rd_u16_be(p, off) as u64
+		end
+		return _rd_u32_be(p, off) as u64
+	end
+
+	function _decompress_row(src_row: *const u8, count: u64, dst_row: *u8, row_bytes: u64): i32
+		local pd: packbits.PackBitsDesc
+		pd.src = src_row
+		pd.src_len = count as usize
+		pd.dst = dst_row
+		pd.dst_capacity = row_bytes as usize
+		local outlen, prc = packbits.decompress(&pd)
+		if prc ~= packbits.OK then
+			if prc == packbits.ERR_INVALID then
+				return it.ERR_INVALID
+			end
+			return it.ERR_CORRUPT
+		end
+		if (outlen as u64) ~= row_bytes then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	function _fmt_describe(fmt: u32, out: *_PsdFmtInfo): bool
+		if fmt == it.FMT_RGBA8 then
+			out.channels = 4
+			out.bpc = 1
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_RGB8 then
+			out.channels = 3
+			out.bpc = 1
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_GRAY8 then
+			out.channels = 1
+			out.bpc = 1
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_GRAYA8 then
+			out.channels = 2
+			out.bpc = 1
+			out.is_gray = 1
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_RGBA16 then
+			out.channels = 4
+			out.bpc = 2
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_RGB16 then
+			out.channels = 3
+			out.bpc = 2
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_GRAY16 then
+			out.channels = 1
+			out.bpc = 2
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_GRAYA16 then
+			out.channels = 2
+			out.bpc = 2
+			out.is_gray = 1
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_RGBA32F then
+			out.channels = 4
+			out.bpc = 4
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_RGB32F then
+			out.channels = 3
+			out.bpc = 4
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_GRAY32F then
+			out.channels = 1
+			out.bpc = 4
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		end
+		return false
+	end
+
+	function _calc_out_bytes(w: u32, h: u32, fmt: u32, out_bytes: *u64): i32
+		local fi: _PsdFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpp: u64 = (fi.channels as u64) * (fi.bpc as u64)
+		local pixels: u64 = (w as u64) * (h as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / bpp then
+			return it.ERR_OVERFLOW
+		end
+		out_bytes.* = pixels * bpp
+		return it.OK
+	end
+
+	function _native_fmt(hdr: *const _PsdHeader): u32
+		local ch: u32 = hdr.channels as u32
+		local depth: u16 = hdr.depth
+		local mode: u16 = hdr.color_mode
+		if mode == 1 then
+			if depth == 8 then
+				if ch == 1 then
+					return it.FMT_GRAY8
+				end
+				return it.FMT_GRAYA8
+			elseif depth == 16 then
+				if ch == 1 then
+					return it.FMT_GRAY16
+				end
+				return it.FMT_GRAYA16
+			elseif depth == 32 then
+				if ch == 1 then
+					return it.FMT_GRAY32F
+				end
+				return it.FMT_RGBA32F
+			end
+			return 0
+		elseif mode == 2 then
+			if depth ~= 8 then
+				return 0
+			end
+			if ch == 1 then
+				return it.FMT_RGB8
+			end
+			return it.FMT_RGBA8
+		elseif mode == 3 then
+			if ch < 3 then
+				return 0
+			end
+			if depth == 8 then
+				if ch == 3 then
+					return it.FMT_RGB8
+				end
+				return it.FMT_RGBA8
+			elseif depth == 16 then
+				if ch == 3 then
+					return it.FMT_RGB16
+				end
+				return it.FMT_RGBA16
+			elseif depth == 32 then
+				if ch == 3 then
+					return it.FMT_RGB32F
+				end
+				return it.FMT_RGBA32F
+			end
+			return 0
+		elseif mode == 4 then
+			if depth ~= 8 then
+				return 0
+			end
+			if ch < 4 then
+				return 0
+			end
+			return it.FMT_RGB8
+		end
+		return 0
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_PsdHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _PSD_HEADER_SIZE then
+			return it.ERR_CORRUPT
+		end
+		if (src[0] as u32) ~= 0x38 then
+			return it.ERR_CORRUPT
+		end
+		if (src[1] as u32) ~= 0x42 then
+			return it.ERR_CORRUPT
+		end
+		if (src[2] as u32) ~= 0x50 then
+			return it.ERR_CORRUPT
+		end
+		if (src[3] as u32) ~= 0x53 then
+			return it.ERR_CORRUPT
+		end
+		local version: u16 = _rd_u16_be(src, 4)
+		if version ~= 1 and version ~= 2 then
+			return it.ERR_UNSUPPORTED
+		end
+		local ri: u64 = 6
+		while ri < 12 do
+			if src[ri] ~= 0 then
+				return it.ERR_CORRUPT
+			end
+			ri = ri + 1
+		end
+		local channels: u32 = _rd_u16_be(src, 12) as u32
+		if channels < 1 or channels > 56 then
+			return it.ERR_CORRUPT
+		end
+		local height: u32 = _rd_u32_be(src, 14)
+		local width: u32 = _rd_u32_be(src, 18)
+		if width == 0 or height == 0 then
+			return it.ERR_CORRUPT
+		end
+		local max_dim: u32 = _PSD_MAX_DIM_V1
+		if version == 2 then
+			max_dim = _PSD_MAX_DIM_V2
+		end
+		if width > max_dim or height > max_dim then
+			return it.ERR_CORRUPT
+		end
+		local depth: u16 = _rd_u16_be(src, 22)
+		if depth ~= 1 and depth ~= 8 and depth ~= 16 and depth ~= 32 then
+			return it.ERR_CORRUPT
+		end
+		local mode: u16 = _rd_u16_be(src, 24)
+		if mode > 4 then
+			return it.ERR_UNSUPPORTED
+		end
+		if mode == 3 and channels < 3 then
+			return it.ERR_CORRUPT
+		end
+		if mode == 4 and channels < 4 then
+			return it.ERR_CORRUPT
+		end
+
+		local bpc: u64 = 1
+		if depth == 16 then
+			bpc = 2
+		elseif depth == 32 then
+			bpc = 4
+		end
+		local row_bytes: u64 = 0
+		if depth == 1 then
+			row_bytes = ((width as u64) + 7) / 8
+		else
+			row_bytes = (width as u64) * bpc
+		end
+
+		local pos: u64 = _PSD_HEADER_SIZE
+		if (src_len - pos) < 4 then
+			return it.ERR_CORRUPT
+		end
+		local color_len: u64 = _rd_u32_be(src, pos) as u64
+		pos = pos + 4
+		if color_len > (src_len - pos) then
+			return it.ERR_CORRUPT
+		end
+		local pal_off: u64 = 0
+		if mode == 2 then
+			if color_len ~= 768 then
+				return it.ERR_CORRUPT
+			end
+			pal_off = pos
+		end
+		pos = pos + color_len
+
+		if (src_len - pos) < 4 then
+			return it.ERR_CORRUPT
+		end
+		local res_len: u64 = _rd_u32_be(src, pos) as u64
+		pos = pos + 4
+		if res_len > (src_len - pos) then
+			return it.ERR_CORRUPT
+		end
+		pos = pos + res_len
+
+		local layer_prefix: u64 = 4
+		local layer_len: u64 = 0
+		if version == 1 then
+			if (src_len - pos) < 4 then
+				return it.ERR_CORRUPT
+			end
+			layer_len = _rd_u32_be(src, pos) as u64
+			pos = pos + 4
+		else
+			if (src_len - pos) < 8 then
+				return it.ERR_CORRUPT
+			end
+			layer_len = _rd_u64_be(src, pos)
+			pos = pos + 8
+			layer_prefix = 8
+		end
+		if layer_len > (src_len - pos) then
+			return it.ERR_CORRUPT
+		end
+		local frame_count: u32 = 1
+		if layer_len > 0 then
+			if layer_len < layer_prefix then
+				return it.ERR_CORRUPT
+			end
+			local inner_len: u64 = 0
+			if layer_prefix == 4 then
+				inner_len = _rd_u32_be(src, pos) as u64
+			else
+				inner_len = _rd_u64_be(src, pos)
+			end
+			if inner_len > (layer_len - layer_prefix) then
+				return it.ERR_CORRUPT
+			end
+			if inner_len >= 2 then
+				local u: u32 = _rd_u16_be(src, pos + layer_prefix) as u32
+				if (u & 0x8000) ~= 0 then
+					local mag: u32 = 65536 - u
+					if mag > 0 then
+						frame_count = mag
+					end
+				elseif u > 0 then
+					frame_count = u
+				end
+			end
+		end
+		pos = pos + layer_len
+
+		if (src_len - pos) < 2 then
+			return it.ERR_CORRUPT
+		end
+		local comp: u16 = _rd_u16_be(src, pos)
+		pos = pos + 2
+		if comp == 2 or comp == 3 then
+			return it.ERR_UNSUPPORTED
+		end
+		if comp > 3 then
+			return it.ERR_CORRUPT
+		end
+
+		local entry_size: u64 = 0
+		local counts_off: u64 = 0
+		local data_off: u64 = pos
+		local rows: u64 = (channels as u64) * (height as u64)
+		if comp == 0 then
+			local total: u64 = rows * row_bytes
+			if total > (src_len - pos) then
+				return it.ERR_CORRUPT
+			end
+			data_off = pos
+		else
+			entry_size = 2
+			if version == 2 then
+				entry_size = 4
+			end
+			counts_off = pos
+			local table_bytes: u64 = rows * entry_size
+			if table_bytes > (src_len - pos) then
+				return it.ERR_CORRUPT
+			end
+			data_off = pos + table_bytes
+			local avail: u64 = src_len - data_off
+			local sum: u64 = 0
+			local r: u64 = 0
+			while r < rows do
+				local cnt: u64 = _read_count(src, counts_off + r * entry_size, entry_size as u8)
+				if cnt > (avail - sum) then
+					return it.ERR_CORRUPT
+				end
+				sum = sum + cnt
+				r = r + 1
+			end
+		end
+
+		hdr.version = version
+		hdr.channels = channels as u16
+		hdr.width = width
+		hdr.height = height
+		hdr.depth = depth
+		hdr.color_mode = mode
+		hdr.compression = comp
+		hdr.entry_size = entry_size as u8
+		hdr.pad0 = 0
+		hdr.frame_count = frame_count
+		hdr.data_off = data_off
+		hdr.counts_off = counts_off
+		hdr.palette_off = pal_off
+		hdr.row_bytes = row_bytes
+		if comp == 1 and row_bytes > _PSD_STACK_LINE_MAX then
+			hdr.scratch_needed = row_bytes
+		else
+			hdr.scratch_needed = 0
+		end
+		hdr.pad1 = 0
+		hdr.native_fmt = _native_fmt(hdr)
+		return it.OK
+	end
+
+	function _fill_info(hdr: *const _PsdHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		local fi: _PsdFmtInfo
+		local ok: bool = _fmt_describe(fmt, &fi)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = hdr.frame_count
+		info.loop_count = 0
+		info.codec = it.CODEC_PSD
+		info.pixel_format = fmt
+		info.orientation = it.ORIENT_NORMAL as u8
+		info.transfer = it.TRANSFER_SRGB as u16
+		if ok then
+			info.channels = fi.channels
+			if fi.bpc == 1 then
+				info.bit_depth = 8
+			elseif fi.bpc == 2 then
+				info.bit_depth = 16
+			else
+				info.bit_depth = 32
+			end
+			if fi.is_gray ~= 0 then
+				info.color_space = it.CS_GRAY as u16
+			else
+				info.color_space = it.CS_SRGB as u16
+			end
+			local flg: u32 = 0
+			if fi.has_alpha ~= 0 then
+				flg = flg | it.IMG_FLAG_HAS_ALPHA
+			end
+			if fi.bpc == 4 then
+				flg = flg | it.IMG_FLAG_HDR
+			end
+			info.flags = flg as u8
+		end
+		info.scratch_needed = hdr.scratch_needed
+		info.decoded_bytes = out_bytes
+	end
+
+	function _sample_bytes(depth: u16): u64
+		if depth == 8 then
+			return 1
+		elseif depth == 16 then
+			return 2
+		end
+		return 4
+	end
+
+	function _load_samples(row: *const u8, x0: u64, arr: *u32, cnt: u64, depth: u16)
+		local i: u64 = 0
+		while i < cnt do
+			arr[i] = _rd_sample_be(row, x0 + i, depth)
+			i = i + 1
+		end
+	end
+
+	function _pack_read(st: *_PackState, src: *const u8, dst: *u8, n: u64): i32
+		local o: u64 = 0
+		while o < n do
+			if st.rem == 0 then
+				if st.pos >= st.limit then
+					return it.ERR_CORRUPT
+				end
+				local c: u32 = src[st.pos] as u32
+				st.pos = st.pos + 1
+				if c == 0x80 then
+					continue
+				elseif c < 0x80 then
+					local cnt: u64 = (c as u64) + 1
+					if (st.limit - st.pos) < cnt then
+						return it.ERR_CORRUPT
+					end
+					st.rem = cnt
+					st.mode = 1
+				else
+					local cnt2: u64 = 257 - (c as u64)
+					if st.pos >= st.limit then
+						return it.ERR_CORRUPT
+					end
+					st.val = src[st.pos]
+					st.pos = st.pos + 1
+					st.rem = cnt2
+					st.mode = 2
+				end
+			elseif st.mode == 1 then
+				local take: u64 = n - o
+				if st.rem < take then
+					take = st.rem
+				end
+				if (st.limit - st.pos) < take then
+					return it.ERR_CORRUPT
+				end
+				local k: u64 = 0
+				while k < take do
+					dst[o + k] = src[st.pos + k]
+					k = k + 1
+				end
+				st.pos = st.pos + take
+				st.rem = st.rem - take
+				o = o + take
+				if st.rem == 0 then
+					st.mode = 0
+				end
+			else
+				local take2: u64 = n - o
+				if st.rem < take2 then
+					take2 = st.rem
+				end
+				local k2: u64 = 0
+				while k2 < take2 do
+					dst[o + k2] = st.val
+					k2 = k2 + 1
+				end
+				st.rem = st.rem - take2
+				o = o + take2
+				if st.rem == 0 then
+					st.mode = 0
+				end
+			end
+		end
+		return it.OK
+	end
+
+	function _pack_finish(st: *_PackState, src: *const u8): i32
+		if st.rem ~= 0 then
+			return it.ERR_CORRUPT
+		end
+		while st.pos < st.limit do
+			if src[st.pos] ~= 0x80 then
+				return it.ERR_CORRUPT
+			end
+			st.pos = st.pos + 1
+		end
+		return it.OK
+	end
+
+	function _decode_direct(ctx: *_PsdDecCtx): i32
+		local hdr: *const _PsdHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local depth: u16 = hdr.depth
+		local mode: u16 = hdr.color_mode
+		local dst_ch: u64 = ctx.dst_ch
+		local dst_bpc: u64 = ctx.dst_bpc
+		local dst_stride: u64 = dst_ch * dst_bpc
+		local out_alpha: bool = ctx.dst_alpha ~= 0
+		local src_has_alpha: bool = false
+		if mode == 1 and hdr.channels >= 2 then
+			src_has_alpha = true
+		elseif mode == 2 and hdr.channels >= 2 then
+			src_has_alpha = true
+		elseif mode == 3 and hdr.channels >= 4 then
+			src_has_alpha = true
+		end
+		local needed: u64 = 1
+		if mode == 1 then
+			if out_alpha and src_has_alpha then
+				needed = 2
+			end
+		elseif mode == 2 then
+			if out_alpha and src_has_alpha then
+				needed = 2
+			end
+		else
+			if ctx.dst_gray ~= 0 then
+				// combined path handles RGB->GRAY
+				return it.ERR_INVALID
+			end
+			if out_alpha then
+				if src_has_alpha then
+					needed = 4
+				else
+					needed = 3
+				end
+			else
+				needed = 3
+			end
+		end
+		local is_rle: bool = hdr.compression == 1
+		local cursor: u64 = hdr.data_off
+		local pal_off: u64 = hdr.palette_off
+		local c: u64 = 0
+		while c < needed do
+			local plane_base: u64 = c * h
+			local y: u64 = 0
+			while y < h do
+				local row: *const u8 = nil
+				if is_rle then
+					local ridx: u64 = plane_base + y
+					local cnt: u64 = _read_count(src, hdr.counts_off + ridx * (hdr.entry_size as u64), hdr.entry_size)
+					local rc: i32 = _decompress_row(_ptr_c(src, cursor), cnt, ctx.row_buf, hdr.row_bytes)
+					if rc ~= it.OK then
+						return rc
+					end
+					cursor = cursor + cnt
+					row = ctx.row_buf as *const u8
+				else
+					row = _ptr_c(src, hdr.data_off + (plane_base + y) * hdr.row_bytes)
+				end
+				local dst_row: u64 = y * w * dst_stride
+				local x: u64 = 0
+				while x < w do
+					local raw: u32 = _rd_sample_be(row, x, depth)
+					local pix: u64 = dst_row + x * dst_stride
+					if mode == 1 then
+						if c == 0 then
+							if ctx.dst_gray ~= 0 then
+								_write_sample(ctx, pix, raw)
+								if out_alpha and not src_has_alpha then
+									_write_alpha_max(ctx, pix + dst_bpc)
+								end
+							else
+								_write_sample(ctx, pix, raw)
+								_write_sample(ctx, pix + dst_bpc, raw)
+								_write_sample(ctx, pix + dst_bpc * 2, raw)
+								if out_alpha and not src_has_alpha then
+									_write_alpha_max(ctx, pix + dst_bpc * 3)
+								end
+							end
+						else
+							if out_alpha then
+								if ctx.dst_gray ~= 0 then
+									_write_sample(ctx, pix + dst_bpc, raw)
+								else
+									_write_sample(ctx, pix + dst_bpc * 3, raw)
+								end
+							end
+						end
+					elseif mode == 3 then
+						if c < 3 then
+							_write_sample(ctx, pix + c * dst_bpc, raw)
+							if c == 0 and out_alpha and not src_has_alpha then
+								_write_alpha_max(ctx, pix + dst_bpc * 3)
+							end
+						else
+							if out_alpha then
+								_write_sample(ctx, pix + dst_bpc * 3, raw)
+							end
+						end
+					else
+						// mode == 2 indexed
+						if c == 0 then
+							local idx: u64 = raw as u64
+							local r: u32 = src[pal_off + idx] as u32
+							local g: u32 = src[pal_off + 256 + idx] as u32
+							local b: u32 = src[pal_off + 512 + idx] as u32
+							if ctx.dst_gray ~= 0 then
+								local luma: u32 = (r * 77 + g * 150 + b * 29 + 128) >> 8
+								_write_from_src8(ctx.dst, pix, ctx.dst_bpc as u8, luma)
+								if out_alpha and not src_has_alpha then
+									_write_alpha_max(ctx, pix + dst_bpc)
+								end
+							else
+								_write_from_src8(ctx.dst, pix, ctx.dst_bpc as u8, r)
+								_write_from_src8(ctx.dst, pix + dst_bpc, ctx.dst_bpc as u8, g)
+								_write_from_src8(ctx.dst, pix + dst_bpc * 2, ctx.dst_bpc as u8, b)
+								if out_alpha and not src_has_alpha then
+									_write_alpha_max(ctx, pix + dst_bpc * 3)
+								end
+							end
+						else
+							if out_alpha then
+								if ctx.dst_gray ~= 0 then
+									_write_from_src8(ctx.dst, pix + dst_bpc, ctx.dst_bpc as u8, raw)
+								else
+									_write_from_src8(ctx.dst, pix + dst_bpc * 3, ctx.dst_bpc as u8, raw)
+								end
+							end
+						end
+					end
+					x = x + 1
+				end
+				y = y + 1
+			end
+			c = c + 1
+		end
+		return it.OK
+	end
+
+	function _load_combined_strip(ctx: *_PsdDecCtx, off: u64, st: *_PackState, x0: u64, cnt: u64, arr: *u32): i32
+		local depth: u16 = ctx.hdr.depth
+		if ctx.hdr.compression == 1 then
+			local sbuf: [512]u8
+			local nbytes: u64 = cnt * _sample_bytes(depth)
+			local rc: i32 = _pack_read(st, ctx.src, &sbuf[0], nbytes)
+			if rc ~= it.OK then
+				return rc
+			end
+			_load_samples((&sbuf[0]) as *const u8, 0, arr, cnt, depth)
+		else
+			_load_samples(_ptr_c(ctx.src, off), x0, arr, cnt, depth)
+		end
+		return it.OK
+	end
+
+	function _init_rle_cursors(src: *const u8, hdr: *const _PsdHeader, spans: *_PsdRowSpan, needed: u64)
+		local h: u64 = hdr.height as u64
+		local e: u8 = hdr.entry_size
+		local scan: u64 = hdr.data_off
+		local c: u64 = 0
+		while c < needed do
+			if c == 0 then
+				spans.cur0 = scan
+			elseif c == 1 then
+				spans.cur1 = scan
+			elseif c == 2 then
+				spans.cur2 = scan
+			else
+				spans.cur3 = scan
+			end
+			local y: u64 = 0
+			while y < h do
+				scan = scan + _read_count(src, hdr.counts_off + (c * h + y) * (e as u64), e)
+				y = y + 1
+			end
+			c = c + 1
+		end
+	end
+
+	function _decode_combined(ctx: *_PsdDecCtx): i32
+		local hdr: *const _PsdHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local depth: u16 = hdr.depth
+		local mode: u16 = hdr.color_mode
+		local dst_ch: u64 = ctx.dst_ch
+		local dst_bpc: u64 = ctx.dst_bpc
+		local dst_stride: u64 = dst_ch * dst_bpc
+		local out_alpha: bool = ctx.dst_alpha ~= 0
+		local is_rle: bool = hdr.compression == 1
+		local needed: u64 = 3
+		local src_has_alpha: bool = false
+		if mode == 4 then
+			needed = 4
+		else
+			if hdr.channels >= 4 then
+				src_has_alpha = true
+			end
+			if out_alpha and src_has_alpha then
+				needed = 4
+			end
+		end
+
+		local spans: _PsdRowSpan
+		spans.off0 = 0
+		spans.off1 = 0
+		spans.off2 = 0
+		spans.off3 = 0
+		spans.len0 = 0
+		spans.len1 = 0
+		spans.len2 = 0
+		spans.len3 = 0
+		spans.cur0 = 0
+		spans.cur1 = 0
+		spans.cur2 = 0
+		spans.cur3 = 0
+		if is_rle then
+			_init_rle_cursors(src, hdr, &spans, needed)
+		end
+
+		local r0: [128]u32
+		local r1: [128]u32
+		local r2: [128]u32
+		local r3: [128]u32
+		local pstates: [4]_PackState
+		local e: u8 = hdr.entry_size
+		local y: u64 = 0
+		while y < h do
+			if is_rle then
+				spans.off0 = spans.cur0
+				spans.len0 = _read_count(src, hdr.counts_off + y * (e as u64), e)
+				spans.off1 = spans.cur1
+				spans.len1 = _read_count(src, hdr.counts_off + (h + y) * (e as u64), e)
+				if needed > 2 then
+					spans.off2 = spans.cur2
+					spans.len2 = _read_count(src, hdr.counts_off + (h * 2 + y) * (e as u64), e)
+				end
+				if needed > 3 then
+					spans.off3 = spans.cur3
+					spans.len3 = _read_count(src, hdr.counts_off + (h * 3 + y) * (e as u64), e)
+				end
+				local ic: u64 = 0
+				while ic < needed do
+					local soff: u64 = spans.off0
+					local slen: u64 = spans.len0
+					if ic == 1 then
+						soff = spans.off1
+						slen = spans.len1
+					elseif ic == 2 then
+						soff = spans.off2
+						slen = spans.len2
+					elseif ic == 3 then
+						soff = spans.off3
+						slen = spans.len3
+					end
+					local pst: *_PackState = &pstates[ic as usize]
+					pst.pos = soff
+					pst.limit = soff + slen
+					pst.rem = 0
+					pst.val = 0
+					pst.mode = 0
+					pst.pad0 = 0
+					ic = ic + 1
+				end
+			else
+				local rb: u64 = hdr.row_bytes
+				spans.off0 = hdr.data_off + y * rb
+				spans.off1 = hdr.data_off + (h + y) * rb
+				spans.off2 = hdr.data_off + (h * 2 + y) * rb
+				spans.off3 = hdr.data_off + (h * 3 + y) * rb
+			end
+
+			local dst_row: u64 = y * w * dst_stride
+			local x0: u64 = 0
+			while x0 < w do
+				local rem: u64 = w - x0
+				local cnt: u64 = _PSD_STRIP
+				if rem < cnt then
+					cnt = rem
+				end
+				local rc: i32 = _load_combined_strip(ctx, spans.off0, &pstates[0], x0, cnt, &r0[0])
+				if rc ~= it.OK then
+					return rc
+				end
+				rc = _load_combined_strip(ctx, spans.off1, &pstates[1], x0, cnt, &r1[0])
+				if rc ~= it.OK then
+					return rc
+				end
+				rc = _load_combined_strip(ctx, spans.off2, &pstates[2], x0, cnt, &r2[0])
+				if rc ~= it.OK then
+					return rc
+				end
+				if needed > 3 then
+					rc = _load_combined_strip(ctx, spans.off3, &pstates[3], x0, cnt, &r3[0])
+					if rc ~= it.OK then
+						return rc
+					end
+				end
+				local i: u64 = 0
+				while i < cnt do
+					local pix: u64 = dst_row + (x0 + i) * dst_stride
+					if mode == 4 then
+						local cv: u32 = r0[i]
+						local mv: u32 = r1[i]
+						local yv: u32 = r2[i]
+						local kv: u32 = r3[i]
+						local rr: u32 = (cv * kv) / 255
+						local gg: u32 = (mv * kv) / 255
+						local bb: u32 = (yv * kv) / 255
+						if ctx.dst_gray ~= 0 then
+							local luma: u32 = (rr * 77 + gg * 150 + bb * 29 + 128) >> 8
+							_write_from_src8(ctx.dst, pix, dst_bpc as u8, luma)
+							if out_alpha then
+								_write_alpha_max(ctx, pix + dst_bpc)
+							end
+						else
+							_write_from_src8(ctx.dst, pix, dst_bpc as u8, rr)
+							_write_from_src8(ctx.dst, pix + dst_bpc, dst_bpc as u8, gg)
+							_write_from_src8(ctx.dst, pix + dst_bpc * 2, dst_bpc as u8, bb)
+							if out_alpha then
+								_write_alpha_max(ctx, pix + dst_bpc * 3)
+							end
+						end
+					else
+						if depth == 32 then
+							local rf: f32 = _bits_to_f32(r0[i])
+							local gf: f32 = _bits_to_f32(r1[i])
+							local bf: f32 = _bits_to_f32(r2[i])
+							local lf: f32 = (rf * 77.0 + gf * 150.0 + bf * 29.0) / 256.0
+							_write_from_src32f(ctx.dst, pix, dst_bpc as u8, _f32_to_bits(lf))
+							if out_alpha then
+								if src_has_alpha then
+									_write_from_src32f(ctx.dst, pix + dst_bpc, dst_bpc as u8, r3[i])
+								else
+									_write_alpha_max(ctx, pix + dst_bpc)
+								end
+							end
+						else
+							local rv: u32 = r0[i]
+							local gv: u32 = r1[i]
+							local bv: u32 = r2[i]
+							local luma2: u32 = (rv * 77 + gv * 150 + bv * 29 + 128) >> 8
+							_write_sample(ctx, pix, luma2)
+							if out_alpha then
+								if src_has_alpha then
+									_write_sample(ctx, pix + dst_bpc, r3[i])
+								else
+									_write_alpha_max(ctx, pix + dst_bpc)
+								end
+							end
+						end
+					end
+					i = i + 1
+				end
+				x0 = x0 + cnt
+			end
+			if is_rle then
+				local fc: u64 = 0
+				while fc < needed do
+					local frc: i32 = _pack_finish(&pstates[fc as usize], src)
+					if frc ~= it.OK then
+						return frc
+					end
+					fc = fc + 1
+				end
+				spans.cur0 = spans.cur0 + spans.len0
+				spans.cur1 = spans.cur1 + spans.len1
+				if needed > 2 then
+					spans.cur2 = spans.cur2 + spans.len2
+				end
+				if needed > 3 then
+					spans.cur3 = spans.cur3 + spans.len3
+				end
+			end
+			y = y + 1
+		end
+		return it.OK
+	end
+
+	function _run_decode(ctx: *_PsdDecCtx, combined: bool): i32
+		if combined then
+			return _decode_combined(ctx)
+		end
+		return _decode_direct(ctx)
+	end
+
+	function _run_with_stack(ctx: *_PsdDecCtx, combined: bool): i32
+		local stack_line: [4096]u8
+		ctx.row_buf = &stack_line[0]
+		return _run_decode(ctx, combined)
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _PSD_HEADER_SIZE then
+			return false
+		end
+		local hdr: _PsdHeader
+		return _parse_header(src, src_len as u64, &hdr) == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PsdHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if hdr.native_fmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, hdr.native_fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_info(&hdr, hdr.native_fmt, out_bytes, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PsdHeader
+		local rc: i32 = _parse_header(src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if hdr.native_fmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local mode: u16 = hdr.color_mode
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = hdr.native_fmt
+		end
+		local fi: _PsdFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+		local ctx: _PsdDecCtx
+		ctx.src = src
+		ctx.src_len = desc.src_len as u64
+		ctx.dst = dst
+		ctx.hdr = &hdr
+		ctx.row_buf = nil
+		ctx.dst_ch = fi.channels as u64
+		ctx.dst_bpc = fi.bpc as u64
+		ctx.dst_gray = fi.is_gray
+		ctx.dst_alpha = fi.has_alpha
+		ctx.pad0 = 0
+		local combined: bool = false
+		if mode == 4 then
+			combined = true
+		elseif mode == 3 and fi.is_gray ~= 0 then
+			combined = true
+		end
+		if hdr.compression == 1 then
+			if hdr.row_bytes <= _PSD_STACK_LINE_MAX then
+				rc = _run_with_stack(&ctx, combined)
+			else
+				local sp: *u8 = desc.scratch_ptr
+				local sl: u64 = desc.scratch_len as u64
+				if sp == nil or sl < hdr.row_bytes then
+					return it.ERR_BUFFER
+				end
+				ctx.row_buf = sp
+				rc = _run_decode(&ctx, combined)
+			end
+		else
+			rc = _run_decode(&ctx, combined)
+		end
+		if rc ~= it.OK then
+			return rc
+		end
+		local info: *it.ImageInfo = desc.info_out
+		if info ~= nil then
+			_fill_info(&hdr, fmt, out_bytes, info)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		if width > _PSD_MAX_DIM_V1 or height > _PSD_MAX_DIM_V1 then
+			return 0
+		end
+		local w: u64 = width as u64
+		local h: u64 = height as u64
+		local row_max: u64 = w * 2
+		if (flags & it.ENC_FLAG_RLE) ~= 0 then
+			local chunks: u64 = (row_max + 127) / 128
+			local max_row: u64 = row_max + chunks
+			local total: u64 = _PSD_DATA_START_V1 + h * 8 + h * 4 * max_row
+			return total as usize
+		end
+		local total2: u64 = _PSD_DATA_START_V1 + h * 4 * row_max
+		return total2 as usize
+	end
+
+	function _enc_plane_byte(ctx: *const _PsdEncCtx, row_off: u64, plane: u64, j: u64): u8
+		if ctx.bpc == 1 then
+			return ctx.src[row_off + j * ctx.channels + plane]
+		end
+		local x: u64 = j >> 1
+		local off: u64 = row_off + x * ctx.src_bpp + plane * 2
+		if (j & 1) == 0 then
+			return ctx.src[off + 1]
+		end
+		return ctx.src[off]
+	end
+
+	function _enc_put(ctx: *_PsdEncCtx, b: u8): i32
+		if ctx.pos >= ctx.dst_cap then
+			return it.ERR_BUFFER
+		end
+		ctx.dst[ctx.pos] = b
+		ctx.pos = ctx.pos + 1
+		return it.OK
+	end
+
+	function _enc_rle_row(ctx: *_PsdEncCtx, row_off: u64, plane: u64): i32
+		local n: u64 = ctx.width * ctx.bpc
+		local j: u64 = 0
+		while j < n do
+			local b0: u8 = _enc_plane_byte(ctx, row_off, plane, j)
+			local run: u64 = 1
+			while run < 128 and (j + run) < n do
+				if _enc_plane_byte(ctx, row_off, plane, j + run) ~= b0 then
+					break
+				end
+				run = run + 1
+			end
+			if run >= 3 then
+				local rc1: i32 = _enc_put(ctx, (257 - run) as u8)
+				if rc1 ~= it.OK then
+					return rc1
+				end
+				local rc2: i32 = _enc_put(ctx, b0)
+				if rc2 ~= it.OK then
+					return rc2
+				end
+				j = j + run
+			else
+				local start: u64 = j
+				local lit: u64 = 0
+				while j < n and lit < 128 do
+					if (j + 2) < n then
+						local a: u8 = _enc_plane_byte(ctx, row_off, plane, j)
+						local b: u8 = _enc_plane_byte(ctx, row_off, plane, j + 1)
+						local c: u8 = _enc_plane_byte(ctx, row_off, plane, j + 2)
+						if a == b and b == c then
+							break
+						end
+					end
+					j = j + 1
+					lit = lit + 1
+				end
+				local rc3: i32 = _enc_put(ctx, (lit - 1) as u8)
+				if rc3 ~= it.OK then
+					return rc3
+				end
+				local k: u64 = 0
+				while k < lit do
+					local rc4: i32 = _enc_put(ctx, _enc_plane_byte(ctx, row_off, plane, start + k))
+					if rc4 ~= it.OK then
+						return rc4
+					end
+					k = k + 1
+				end
+			end
+		end
+		return it.OK
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return it.ERR_INVALID
+		end
+		if w > _PSD_MAX_DIM_V1 or h > _PSD_MAX_DIM_V1 then
+			return it.ERR_INVALID
+		end
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local channels: u64 = 0
+		local bpc: u64 = 0
+		local depth: u16 = 0
+		local mode: u16 = 0
+		if fmt == it.FMT_RGBA8 then
+			channels = 4
+			bpc = 1
+			depth = 8
+			mode = 3
+		elseif fmt == it.FMT_RGB8 then
+			channels = 3
+			bpc = 1
+			depth = 8
+			mode = 3
+		elseif fmt == it.FMT_GRAY8 then
+			channels = 1
+			bpc = 1
+			depth = 8
+			mode = 1
+		elseif fmt == it.FMT_GRAYA8 then
+			channels = 2
+			bpc = 1
+			depth = 8
+			mode = 1
+		elseif fmt == it.FMT_RGBA16 then
+			channels = 4
+			bpc = 2
+			depth = 16
+			mode = 3
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		local src_bpp: u64 = channels * bpc
+		local src_row: u64 = w64 * src_bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = src_row
+		elseif stride < src_row then
+			return it.ERR_INVALID
+		end
+		local row_bytes: u64 = w64 * bpc
+		local rows: u64 = channels * h64
+		local use_rle: bool = (desc.flags & it.ENC_FLAG_RLE) ~= 0
+		local cap: u64 = desc.dst_capacity as u64
+		local total: u64 = 0
+		if use_rle then
+			local chunks: u64 = (row_bytes + 127) / 128
+			local max_row: u64 = row_bytes + chunks
+			total = _PSD_DATA_START_V1 + rows * 2 + rows * max_row
+		else
+			total = _PSD_DATA_START_V1 + rows * row_bytes
+		end
+		if cap < total then
+			return it.ERR_BUFFER
+		end
+
+		_zero_bytes(dst, _PSD_DATA_START_V1)
+		dst[0] = 0x38
+		dst[1] = 0x42
+		dst[2] = 0x50
+		dst[3] = 0x53
+		_wr_u16_be(dst, 4, 1)
+		_wr_u16_be(dst, 12, channels as u16)
+		_wr_u32_be(dst, 14, h)
+		_wr_u32_be(dst, 18, w)
+		_wr_u16_be(dst, 22, depth)
+		_wr_u16_be(dst, 24, mode)
+		_wr_u32_be(dst, 26, 0)
+		_wr_u32_be(dst, 30, 0)
+		_wr_u32_be(dst, 34, 0)
+		_wr_u16_be(dst, 38, 1)
+		if not use_rle then
+			_wr_u16_be(dst, 38, 0)
+		end
+
+		local ctx: _PsdEncCtx
+		ctx.src = src
+		ctx.dst = dst
+		ctx.dst_cap = cap
+		ctx.pos = _PSD_DATA_START_V1
+		ctx.stride = stride
+		ctx.width = w64
+		ctx.height = h64
+		ctx.channels = channels
+		ctx.bpc = bpc
+		ctx.src_bpp = src_bpp
+
+		local out_len: u64 = _PSD_DATA_START_V1
+		if use_rle then
+			ctx.pos = _PSD_DATA_START_V1 + rows * 2
+			local ridx: u64 = 0
+			local c: u64 = 0
+			while c < channels do
+				local y: u64 = 0
+				while y < h64 do
+					local start_pos: u64 = ctx.pos
+					local rc: i32 = _enc_rle_row(&ctx, y * stride, c)
+					if rc ~= it.OK then
+						return rc
+					end
+					local len: u64 = ctx.pos - start_pos
+					if len > 65535 then
+						return it.ERR_OVERFLOW
+					end
+					_wr_u16_be(dst, _PSD_DATA_START_V1 + ridx * 2, len as u16)
+					ridx = ridx + 1
+					y = y + 1
+				end
+				c = c + 1
+			end
+			out_len = ctx.pos
+		else
+			local c2: u64 = 0
+			while c2 < channels do
+				local y2: u64 = 0
+				while y2 < h64 do
+					local src_row_off: u64 = y2 * stride
+					local dst_row_off: u64 = _PSD_DATA_START_V1 + ((c2 * h64 + y2) * row_bytes)
+					local j: u64 = 0
+					while j < row_bytes do
+						dst[dst_row_off + j] = _enc_plane_byte(&ctx, src_row_off, c2, j)
+						j = j + 1
+					end
+					y2 = y2 + 1
+				end
+				c2 = c2 + 1
+			end
+			out_len = _PSD_DATA_START_V1 + rows * row_bytes
+		end
+		local ob: *usize = desc.out_bytes
+		if ob ~= nil then
+			ob.* = out_len as usize
+		end
+		return it.OK
+	end
+
+end

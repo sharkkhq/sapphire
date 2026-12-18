@@ -1,0 +1,1156 @@
+// tools/formats/fits.hydro — Layer 1 Freestanding NASA/IAU FITS 4.0 Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+//
+// Decodes FITS 4.0 Primary HDU:
+//   - 2880-byte ASCII header blocks of 36 x 80-byte keyword cards until END
+//   - SIMPLE, BITPIX (8, 16, 32, -32, -64), NAXIS (2 or 3), NAXIS1/2/3, BSCALE, BZERO
+//   - Big-endian planar pixels: phys = BZERO + BSCALE * raw
+//   - Outputs GRAY8/GRAY16/GRAY32F, RGB8/RGB16/RGB32F, RGBA8/RGBA16/RGBA32F
+// Encodes 2880-byte-padded FITS 4.0 Primary HDU for FMT_GRAY8 (BITPIX=8),
+// FMT_GRAY16 (BITPIX=16, BZERO=32768.0), FMT_GRAY32F/RGB32F/RGBA32F (BITPIX=-32),
+// FMT_RGBA8/RGB8 (NAXIS=3, BITPIX=8).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _FITS_BLOCK: u64 = 2880
+const _FITS_CARD: u64 = 80
+
+const _KW_SIMPLE: u64 = 0x53494D504C452020
+const _KW_BITPIX: u64 = 0x4249545049582020
+const _KW_NAXIS: u64 = 0x4E41584953202020
+const _KW_NAXIS1: u64 = 0x4E41584953312020
+const _KW_NAXIS2: u64 = 0x4E41584953322020
+const _KW_NAXIS3: u64 = 0x4E41584953332020
+const _KW_BSCALE: u64 = 0x425343414C452020
+const _KW_BZERO: u64 = 0x425A45524F202020
+const _KW_END: u64 = 0x454E442020202020
+
+struct _FitsHeader
+	width: u32
+	height: u32
+	bitpix: i32
+	channels: u32
+	native_fmt: u32
+	pad0: u32
+	bscale: f64
+	bzero: f64
+	data_off: u64
+	sample_bytes: u64
+end
+
+struct _FitsFmtInfo
+	channels: u8
+	bpc: u8
+	is_gray: u8
+	has_alpha: u8
+end
+
+struct _FitsDecCtx
+	src: *const u8
+	dst: *u8
+	hdr: *const _FitsHeader
+	dst_bpc: u64
+	dst_ch: u64
+	dst_gray: u8
+	dst_alpha: u8
+	pad0: u16
+end
+
+struct _FitsEncCtx
+	src: *const u8
+	dst: *u8
+	stride: u64
+	width: u64
+	height: u64
+	channels: u64
+	sample_bytes: u64
+	bitpix: i32
+	pad0: u32
+	data_off: u64
+end
+
+region text
+
+	function _rd_u16_be(p: *const u8, off: u64): u16
+		local hi: u16 = p[off] as u16
+		local lo: u16 = p[off + 1] as u16
+		return (hi << 8) | lo
+	end
+
+	function _rd_u32_be(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+	end
+
+	function _rd_u64_be(p: *const u8, off: u64): u64
+		local hi: u64 = _rd_u32_be(p, off) as u64
+		local lo: u64 = _rd_u32_be(p, off + 4) as u64
+		return (hi << 32) | lo
+	end
+
+	function _wr_u16_be(p: *u8, off: u64, val: u16)
+		p[off] = ((val >> 8) & 0xFF) as u8
+		p[off + 1] = (val & 0xFF) as u8
+	end
+
+	function _wr_u32_be(p: *u8, off: u64, val: u32)
+		p[off] = ((val >> 24) & 0xFF) as u8
+		p[off + 1] = ((val >> 16) & 0xFF) as u8
+		p[off + 2] = ((val >> 8) & 0xFF) as u8
+		p[off + 3] = (val & 0xFF) as u8
+	end
+
+	function _wr_u64_be(p: *u8, off: u64, val: u64)
+		_wr_u32_be(p, off, ((val >> 32) & 0xFFFFFFFF) as u32)
+		_wr_u32_be(p, off + 4, (val & 0xFFFFFFFF) as u32)
+	end
+
+	function _wr_u16_le(p: *u8, off: u64, val: u16)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+		p[off + 2] = ((val >> 16) & 0xFF) as u8
+		p[off + 3] = ((val >> 24) & 0xFF) as u8
+	end
+
+	function _ptr_m(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _zero_bytes(p: *u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			p[i] = 0
+			i = i + 1
+		end
+	end
+
+	function _fill_bytes(p: *u8, n: u64, b: u8)
+		local i: u64 = 0
+		while i < n do
+			p[i] = b
+			i = i + 1
+		end
+	end
+
+	function _bits_to_f32(bits: u32): f32
+		local tmp: u32 = bits
+		local fp: *const f32 = (&tmp as *const u8) as *const f32
+		return fp.*
+	end
+
+	function _f32_to_bits(v: f32): u32
+		local tmp: f32 = v
+		local up: *const u32 = (&tmp as *const u8) as *const u32
+		return up.*
+	end
+
+	function _bits_to_f64(bits: u64): f64
+		local tmp: u64 = bits
+		local fp: *const f64 = (&tmp as *const u8) as *const f64
+		return fp.*
+	end
+
+	function _f64_to_bits(v: f64): u64
+		local tmp: f64 = v
+		local up: *const u64 = (&tmp as *const u8) as *const u64
+		return up.*
+	end
+
+	function _parse_card_i64(card: *const u8, out: *i64): bool
+		local i: u64 = 10
+		while i < _FITS_CARD and card[i] == 0x20 do
+			i = i + 1
+		end
+		if i >= _FITS_CARD then
+			return false
+		end
+		local neg: bool = false
+		if card[i] == 0x2B then
+			i = i + 1
+		elseif card[i] == 0x2D then
+			neg = true
+			i = i + 1
+		end
+		if i >= _FITS_CARD then
+			return false
+		end
+		if card[i] < 0x30 or card[i] > 0x39 then
+			return false
+		end
+		local acc: u64 = 0
+		while i < _FITS_CARD do
+			local b: u32 = card[i] as u32
+			if b == 0x20 or b == 0x2F then
+				break
+			end
+			if b < 0x30 or b > 0x39 then
+				return false
+			end
+			if acc > 429496729 then
+				return false
+			end
+			acc = acc * 10 + ((b - 0x30) as u64)
+			if acc > 4294967296 then
+				return false
+			end
+			i = i + 1
+		end
+		while i < _FITS_CARD do
+			if card[i] == 0x20 then
+				i = i + 1
+			elseif card[i] == 0x2F then
+				i = _FITS_CARD
+			else
+				return false
+			end
+		end
+		if neg then
+			out.* = 0 - (acc as i64)
+		else
+			out.* = acc as i64
+		end
+		return true
+	end
+
+	function _parse_card_f64(card: *const u8, out: *f64): bool
+		local i: u64 = 10
+		while i < _FITS_CARD and card[i] == 0x20 do
+			i = i + 1
+		end
+		if i >= _FITS_CARD then
+			return false
+		end
+		local neg: bool = false
+		if card[i] == 0x2B then
+			i = i + 1
+		elseif card[i] == 0x2D then
+			neg = true
+			i = i + 1
+		end
+		if i >= _FITS_CARD then
+			return false
+		end
+		local digits: bool = false
+		local val: f64 = 0.0
+		while i < _FITS_CARD do
+			local b: u32 = card[i] as u32
+			if b < 0x30 or b > 0x39 then
+				break
+			end
+			val = val * 10.0 + ((b - 0x30) as f64)
+			digits = true
+			i = i + 1
+		end
+		if i < _FITS_CARD and card[i] == 0x2E then
+			i = i + 1
+			local frac: f64 = 1.0
+			while i < _FITS_CARD do
+				local b2: u32 = card[i] as u32
+				if b2 < 0x30 or b2 > 0x39 then
+					break
+				end
+				frac = frac / 10.0
+				val = val + ((b2 - 0x30) as f64) * frac
+				digits = true
+				i = i + 1
+			end
+		end
+		if not digits then
+			return false
+		end
+		local exp: i32 = 0
+		if i < _FITS_CARD then
+			local eb: u32 = card[i] as u32
+			if eb == 0x45 or eb == 0x65 or eb == 0x44 or eb == 0x64 then
+				i = i + 1
+				local eneg: bool = false
+				if i < _FITS_CARD and card[i] == 0x2B then
+					i = i + 1
+				elseif i < _FITS_CARD and card[i] == 0x2D then
+					eneg = true
+					i = i + 1
+				end
+				local edigits: bool = false
+				while i < _FITS_CARD do
+					local b3: u32 = card[i] as u32
+					if b3 < 0x30 or b3 > 0x39 then
+						break
+					end
+					if exp < 400 then
+						exp = exp * 10 + ((b3 - 0x30) as i32)
+					end
+					edigits = true
+					i = i + 1
+				end
+				if not edigits then
+					return false
+				end
+				if eneg then
+					exp = 0 - exp
+				end
+			end
+		end
+		while i < _FITS_CARD do
+			if card[i] == 0x20 then
+				i = i + 1
+			elseif card[i] == 0x2F then
+				i = _FITS_CARD
+			else
+				return false
+			end
+		end
+		if exp > 325 then
+			return false
+		elseif exp < 0 - 325 then
+			val = 0.0
+		else
+			local k: i32 = 0
+			while k < exp do
+				val = val * 10.0
+				k = k + 1
+			end
+			while k > exp do
+				val = val / 10.0
+				k = k - 1
+			end
+		end
+		if neg then
+			val = 0.0 - val
+		end
+		local vb: u64 = _f64_to_bits(val)
+		if (vb & 0x7FF0000000000000) == 0x7FF0000000000000 then
+			return false
+		end
+		out.* = val
+		return true
+	end
+
+	function _card_value_is_true(card: *const u8): bool
+		local i: u64 = 10
+		while i < _FITS_CARD and card[i] == 0x20 do
+			i = i + 1
+		end
+		if i >= _FITS_CARD then
+			return false
+		end
+		if card[i] ~= 0x54 then
+			return false
+		end
+		i = i + 1
+		while i < _FITS_CARD do
+			if card[i] == 0x20 then
+				i = i + 1
+			elseif card[i] == 0x2F then
+				return true
+			else
+				return false
+			end
+		end
+		return true
+	end
+
+	function _fits_native_fmt(bitpix: i32, ch: u32): u32
+		if ch == 1 then
+			if bitpix == 8 then
+				return it.FMT_GRAY8
+			elseif bitpix == 16 then
+				return it.FMT_GRAY16
+			end
+			return it.FMT_GRAY32F
+		elseif ch == 3 then
+			if bitpix == 8 then
+				return it.FMT_RGB8
+			elseif bitpix == 16 then
+				return it.FMT_RGB16
+			end
+			return it.FMT_RGB32F
+		elseif ch == 4 then
+			if bitpix == 8 then
+				return it.FMT_RGBA8
+			elseif bitpix == 16 then
+				return it.FMT_RGBA16
+			end
+			return it.FMT_RGBA32F
+		end
+		return 0
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_FitsHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		local have_simple: bool = false
+		local simple_ok: bool = false
+		local have_bitpix: bool = false
+		local have_naxis: bool = false
+		local have_n1: bool = false
+		local have_n2: bool = false
+		local have_n3: bool = false
+		local bitpix_v: i64 = 0
+		local naxis_v: i64 = 0
+		local n1_v: i64 = 0
+		local n2_v: i64 = 0
+		local n3_v: i64 = 0
+		local bscale: f64 = 1.0
+		local bzero: f64 = 0.0
+		local pos: u64 = 0
+		local data_off: u64 = 0
+		local found_end: bool = false
+
+		while not found_end do
+			if (src_len - pos) < _FITS_BLOCK then
+				return it.ERR_CORRUPT
+			end
+			local block_end: u64 = pos + _FITS_BLOCK
+			local card_off: u64 = pos
+			while card_off < block_end do
+				local kw: u64 = _rd_u64_be(src, card_off)
+				if kw == _KW_END then
+					found_end = true
+					data_off = block_end
+					break
+				end
+				if kw == _KW_SIMPLE then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					have_simple = true
+					simple_ok = _card_value_is_true(_ptr_m(src as *u8, card_off) as *const u8)
+				elseif kw == _KW_BITPIX then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_i64(_ptr_m(src as *u8, card_off) as *const u8, &bitpix_v) then
+						return it.ERR_CORRUPT
+					end
+					have_bitpix = true
+				elseif kw == _KW_NAXIS then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_i64(_ptr_m(src as *u8, card_off) as *const u8, &naxis_v) then
+						return it.ERR_CORRUPT
+					end
+					have_naxis = true
+				elseif kw == _KW_NAXIS1 then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_i64(_ptr_m(src as *u8, card_off) as *const u8, &n1_v) then
+						return it.ERR_CORRUPT
+					end
+					have_n1 = true
+				elseif kw == _KW_NAXIS2 then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_i64(_ptr_m(src as *u8, card_off) as *const u8, &n2_v) then
+						return it.ERR_CORRUPT
+					end
+					have_n2 = true
+				elseif kw == _KW_NAXIS3 then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_i64(_ptr_m(src as *u8, card_off) as *const u8, &n3_v) then
+						return it.ERR_CORRUPT
+					end
+					have_n3 = true
+				elseif kw == _KW_BSCALE then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_f64(_ptr_m(src as *u8, card_off) as *const u8, &bscale) then
+						return it.ERR_CORRUPT
+					end
+				elseif kw == _KW_BZERO then
+					if src[card_off + 8] ~= 0x3D then
+						return it.ERR_CORRUPT
+					end
+					if not _parse_card_f64(_ptr_m(src as *u8, card_off) as *const u8, &bzero) then
+						return it.ERR_CORRUPT
+					end
+				end
+				card_off = card_off + _FITS_CARD
+			end
+			if not found_end then
+				pos = block_end
+			end
+		end
+
+		if not have_simple or not simple_ok then
+			return it.ERR_CORRUPT
+		end
+		if not have_bitpix then
+			return it.ERR_CORRUPT
+		end
+		if bitpix_v ~= 8 and bitpix_v ~= 16 and bitpix_v ~= 32 and bitpix_v ~= -32 and bitpix_v ~= -64 then
+			return it.ERR_UNSUPPORTED
+		end
+		if not have_naxis then
+			return it.ERR_CORRUPT
+		end
+		if naxis_v ~= 2 and naxis_v ~= 3 then
+			return it.ERR_UNSUPPORTED
+		end
+		if not have_n1 or not have_n2 then
+			return it.ERR_CORRUPT
+		end
+		if n1_v < 1 or n1_v > 4294967295 then
+			return it.ERR_CORRUPT
+		end
+		if n2_v < 1 or n2_v > 4294967295 then
+			return it.ERR_CORRUPT
+		end
+		local channels: u64 = 1
+		if naxis_v == 3 then
+			if not have_n3 then
+				return it.ERR_CORRUPT
+			end
+			if n3_v ~= 1 and n3_v ~= 3 and n3_v ~= 4 then
+				return it.ERR_UNSUPPORTED
+			end
+			channels = n3_v as u64
+		end
+		local width: u32 = n1_v as u32
+		local height: u32 = n2_v as u32
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		if h64 > 0xFFFFFFFFFFFFFFFF / w64 then
+			return it.ERR_OVERFLOW
+		end
+		local samples: u64 = w64 * h64
+		if samples > 0xFFFFFFFFFFFFFFFF / channels then
+			return it.ERR_OVERFLOW
+		end
+		samples = samples * channels
+		local bitpix: i32 = bitpix_v as i32
+		local sb: u64 = 1
+		if bitpix == 16 then
+			sb = 2
+		elseif bitpix == 32 or bitpix == -32 then
+			sb = 4
+		elseif bitpix == -64 then
+			sb = 8
+		end
+		if samples > 0xFFFFFFFFFFFFFFFF / sb then
+			return it.ERR_OVERFLOW
+		end
+		local pixel_bytes: u64 = samples * sb
+		if data_off > src_len then
+			return it.ERR_CORRUPT
+		end
+		if pixel_bytes > (src_len - data_off) then
+			return it.ERR_CORRUPT
+		end
+
+		hdr.width = width
+		hdr.height = height
+		hdr.bitpix = bitpix
+		hdr.channels = channels as u32
+		hdr.native_fmt = _fits_native_fmt(bitpix, channels as u32)
+		hdr.pad0 = 0
+		hdr.bscale = bscale
+		hdr.bzero = bzero
+		hdr.data_off = data_off
+		hdr.sample_bytes = sb
+		return it.OK
+	end
+
+	function _fmt_describe(fmt: u32, out: *_FitsFmtInfo): bool
+		if fmt == it.FMT_GRAY8 then
+			out.channels = 1
+			out.bpc = 1
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGB8 then
+			out.channels = 3
+			out.bpc = 1
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGBA8 then
+			out.channels = 4
+			out.bpc = 1
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_GRAY16 then
+			out.channels = 1
+			out.bpc = 2
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGB16 then
+			out.channels = 3
+			out.bpc = 2
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGBA16 then
+			out.channels = 4
+			out.bpc = 2
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		elseif fmt == it.FMT_GRAY32F then
+			out.channels = 1
+			out.bpc = 4
+			out.is_gray = 1
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGB32F then
+			out.channels = 3
+			out.bpc = 4
+			out.is_gray = 0
+			out.has_alpha = 0
+			return true
+		elseif fmt == it.FMT_RGBA32F then
+			out.channels = 4
+			out.bpc = 4
+			out.is_gray = 0
+			out.has_alpha = 1
+			return true
+		end
+		return false
+	end
+
+	function _calc_out_bytes(w: u32, h: u32, fmt: u32, out_bytes: *u64): i32
+		local fi: _FitsFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpp: u64 = (fi.channels as u64) * (fi.bpc as u64)
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		if h64 > 0xFFFFFFFFFFFFFFFF / w64 then
+			return it.ERR_OVERFLOW
+		end
+		local pixels: u64 = w64 * h64
+		if pixels > 0xFFFFFFFFFFFFFFFF / bpp then
+			return it.ERR_OVERFLOW
+		end
+		out_bytes.* = pixels * bpp
+		return it.OK
+	end
+
+	function _apply_phys(raw: f64, hdr: *const _FitsHeader): f64
+		if hdr.bzero == 0.0 and hdr.bscale == 1.0 then
+			return raw
+		end
+		return hdr.bzero + hdr.bscale * raw
+	end
+
+	function _fits_read_phys(src: *const u8, hdr: *const _FitsHeader, off: u64): f64
+		local bp: i32 = hdr.bitpix
+		if bp == 8 then
+			local raw8: f64 = (src[off] as u32) as f64
+			return _apply_phys(raw8, hdr)
+		elseif bp == 16 then
+			local u: u32 = _rd_u16_be(src, off) as u32
+			local v: f64 = 0.0
+			if u >= 32768 then
+				v = (u as f64) - 65536.0
+			else
+				v = u as f64
+			end
+			return _apply_phys(v, hdr)
+		elseif bp == 32 then
+			local u2: u32 = _rd_u32_be(src, off)
+			local v2: f64 = 0.0
+			if u2 >= 0x80000000 then
+				v2 = (u2 as f64) - 4294967296.0
+			else
+				v2 = u2 as f64
+			end
+			return _apply_phys(v2, hdr)
+		elseif bp == -32 then
+			local f: f32 = _bits_to_f32(_rd_u32_be(src, off))
+			return _apply_phys(f as f64, hdr)
+		end
+		local d: f64 = _bits_to_f64(_rd_u64_be(src, off))
+		return _apply_phys(d, hdr)
+	end
+
+	function _fits_norm(phys: f64, bitpix: i32): f64
+		if bitpix == 8 then
+			return phys / 255.0
+		elseif bitpix == 16 then
+			return phys / 65535.0
+		elseif bitpix == 32 then
+			return phys / 4294967295.0
+		end
+		return phys
+	end
+
+	function _norm_to_u(norm: f64, mx: u32): u32
+		if not (norm > 0.0) then
+			return 0
+		end
+		if norm >= 1.0 then
+			return mx
+		end
+		local scaled: f64 = norm * (mx as f64) + 0.5
+		local q: u32 = scaled as u32
+		if q > mx then
+			return mx
+		end
+		return q
+	end
+
+	function _fits_write_value(ctx: *const _FitsDecCtx, off: u64, phys: f64)
+		if ctx.dst_bpc == 4 then
+			local f: f32 = phys as f32
+			_wr_u32_le(ctx.dst, off, _f32_to_bits(f))
+		else
+			local mx: u32 = 255
+			if ctx.dst_bpc == 2 then
+				mx = 65535
+			end
+			local norm: f64 = _fits_norm(phys, ctx.hdr.bitpix)
+			local q: u32 = _norm_to_u(norm, mx)
+			if ctx.dst_bpc == 1 then
+				ctx.dst[off] = (q & 0xFF) as u8
+			else
+				_wr_u16_le(ctx.dst, off, (q & 0xFFFF) as u16)
+			end
+		end
+	end
+
+	function _fits_write_alpha_max(ctx: *const _FitsDecCtx, off: u64)
+		local bpc: u64 = ctx.dst_bpc
+		if bpc == 1 then
+			ctx.dst[off] = 0xFF
+		elseif bpc == 2 then
+			_wr_u16_le(ctx.dst, off, 0xFFFF)
+		else
+			_wr_u32_le(ctx.dst, off, 0x3F800000)
+		end
+	end
+
+	function _fill_info(hdr: *const _FitsHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		local fi: _FitsFmtInfo
+		local ok: bool = _fmt_describe(fmt, &fi)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_FITS
+		info.pixel_format = fmt
+		info.color_space = it.CS_LINEAR as u16
+		info.transfer = it.TRANSFER_LINEAR as u16
+		info.orientation = it.ORIENT_NORMAL as u8
+		if ok then
+			info.channels = fi.channels
+			if fi.bpc == 1 then
+				info.bit_depth = 8
+			elseif fi.bpc == 2 then
+				info.bit_depth = 16
+			else
+				info.bit_depth = 32
+			end
+			local flg: u32 = 0
+			if fi.has_alpha ~= 0 then
+				flg = flg | it.IMG_FLAG_HAS_ALPHA
+			end
+			if fi.bpc == 4 then
+				flg = flg | it.IMG_FLAG_HDR
+			end
+			info.flags = flg as u8
+		end
+		info.scratch_needed = 0
+		info.decoded_bytes = out_bytes
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _FITS_BLOCK then
+			return false
+		end
+		local hdr: _FitsHeader
+		return _parse_header(src, src_len as u64, &hdr) == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _FitsHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if hdr.native_fmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, hdr.native_fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_info(&hdr, hdr.native_fmt, out_bytes, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _FitsHeader
+		local rc: i32 = _parse_header(src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		if hdr.native_fmt == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = hdr.native_fmt
+		end
+		local fi: _FitsFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+		local ctx: _FitsDecCtx
+		ctx.src = src
+		ctx.dst = dst
+		ctx.hdr = &hdr
+		ctx.dst_bpc = fi.bpc as u64
+		ctx.dst_ch = fi.channels as u64
+		ctx.dst_gray = fi.is_gray
+		ctx.dst_alpha = fi.has_alpha
+		ctx.pad0 = 0
+
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local dst_bpc: u64 = ctx.dst_bpc
+		local dst_ch: u64 = ctx.dst_ch
+		local dst_stride: u64 = dst_ch * dst_bpc
+		local plane_samples: u64 = w * h
+		local sb: u64 = hdr.sample_bytes
+		local data_off: u64 = hdr.data_off
+		local y: u64 = 0
+		while y < h do
+			local x: u64 = 0
+			while x < w do
+				local sidx: u64 = y * w + x
+				local dst_pix: u64 = sidx * dst_stride
+				if hdr.channels == 1 then
+					local pry: f64 = _fits_read_phys(src, &hdr, data_off + sidx * sb)
+					if ctx.dst_gray ~= 0 then
+						_fits_write_value(&ctx, dst_pix, pry)
+						if ctx.dst_alpha ~= 0 then
+							_fits_write_alpha_max(&ctx, dst_pix + dst_bpc)
+						end
+					else
+						_fits_write_value(&ctx, dst_pix, pry)
+						_fits_write_value(&ctx, dst_pix + dst_bpc, pry)
+						_fits_write_value(&ctx, dst_pix + dst_bpc * 2, pry)
+						if ctx.dst_alpha ~= 0 then
+							_fits_write_alpha_max(&ctx, dst_pix + dst_bpc * 3)
+						end
+					end
+				else
+					local pr: f64 = _fits_read_phys(src, &hdr, data_off + sidx * sb)
+					local pg: f64 = _fits_read_phys(src, &hdr, data_off + (plane_samples + sidx) * sb)
+					local pb: f64 = _fits_read_phys(src, &hdr, data_off + (plane_samples * 2 + sidx) * sb)
+					if ctx.dst_gray ~= 0 then
+						local luma: f64 = (pr * 77.0 + pg * 150.0 + pb * 29.0) / 256.0
+						_fits_write_value(&ctx, dst_pix, luma)
+					else
+						_fits_write_value(&ctx, dst_pix, pr)
+						_fits_write_value(&ctx, dst_pix + dst_bpc, pg)
+						_fits_write_value(&ctx, dst_pix + dst_bpc * 2, pb)
+						if ctx.dst_alpha ~= 0 then
+							if hdr.channels == 4 then
+								local pa: f64 = _fits_read_phys(src, &hdr, data_off + (plane_samples * 3 + sidx) * sb)
+								_fits_write_value(&ctx, dst_pix + dst_bpc * 3, pa)
+							else
+								_fits_write_alpha_max(&ctx, dst_pix + dst_bpc * 3)
+							end
+						end
+					end
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+		local info: *it.ImageInfo = desc.info_out
+		if info ~= nil then
+			_fill_info(&hdr, fmt, out_bytes, info)
+		end
+		return it.OK
+	end
+
+	function _card_begin(p: *u8, off: u64, kw: u64)
+		_fill_bytes(_ptr_m(p, off), _FITS_CARD, 0x20)
+		_wr_u64_be(p, off, kw)
+		p[off + 8] = 0x3D
+		p[off + 9] = 0x20
+	end
+
+	function _card_int(p: *u8, off: u64, kw: u64, val: i64)
+		_card_begin(p, off, kw)
+		local neg: bool = val < 0
+		local v: u64 = 0
+		if neg then
+			v = (0 - val) as u64
+		else
+			v = val as u64
+		end
+		if v == 0 then
+			p[off + 29] = 0x30
+			return
+		end
+		local pos: u64 = off + 30
+		while v > 0 do
+			pos = pos - 1
+			local d: u64 = v % 10
+			p[pos] = (0x30 + (d as u32)) as u8
+			v = v / 10
+		end
+		if neg then
+			pos = pos - 1
+			p[pos] = 0x2D
+		end
+	end
+
+	function _card_logical_true(p: *u8, off: u64, kw: u64)
+		_card_begin(p, off, kw)
+		p[off + 29] = 0x54
+	end
+
+	function _card_bzero_32768(p: *u8, off: u64, kw: u64)
+		_card_begin(p, off, kw)
+		p[off + 23] = 0x33
+		p[off + 24] = 0x32
+		p[off + 25] = 0x37
+		p[off + 26] = 0x36
+		p[off + 27] = 0x38
+		p[off + 28] = 0x2E
+		p[off + 29] = 0x30
+	end
+
+	function _card_end(p: *u8, off: u64)
+		_fill_bytes(_ptr_m(p, off), _FITS_CARD, 0x20)
+		p[off] = 0x45
+		p[off + 1] = 0x4E
+		p[off + 2] = 0x44
+	end
+
+	function _fits_enc_data(ctx: *const _FitsEncCtx)
+		local w: u64 = ctx.width
+		local h: u64 = ctx.height
+		local ch: u64 = ctx.channels
+		local plane: u64 = w * h
+		local sb: u64 = ctx.sample_bytes
+		local c: u64 = 0
+		while c < ch do
+			local y: u64 = 0
+			while y < h do
+				local x: u64 = 0
+				while x < w do
+					local src_off: u64 = y * ctx.stride + (x * ch + c) * sb
+					local dst_off: u64 = ctx.data_off + (c * plane + y * w + x) * sb
+					if ctx.bitpix == 8 then
+						ctx.dst[dst_off] = ctx.src[src_off]
+					elseif ctx.bitpix == 16 then
+						local lo: u32 = ctx.src[src_off] as u32
+						local hi: u32 = ctx.src[src_off + 1] as u32
+						local p16: u32 = ((hi << 8) | lo) ^ 0x8000
+						_wr_u16_be(ctx.dst, dst_off, (p16 & 0xFFFF) as u16)
+					else
+						local bits: u32 = _rd_u32_le(ctx.src, src_off)
+						_wr_u32_be(ctx.dst, dst_off, bits)
+					end
+					x = x + 1
+				end
+				y = y + 1
+			end
+			c = c + 1
+		end
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local w: u64 = width as u64
+		local h: u64 = height as u64
+		if h > 0xFFFFFFFFFFFFFFFF / w then
+			return 0
+		end
+		local px: u64 = w * h
+		if px > 0xFFFFFFFFFFFFFFFF / 16 then
+			return 0
+		end
+		local data: u64 = px * 16
+		if data > 0xFFFFFFFFFFFFFFFF - 2879 - _FITS_BLOCK then
+			return 0
+		end
+		local padded: u64 = ((data + 2879) / 2880) * 2880
+		return (_FITS_BLOCK + padded) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return it.ERR_INVALID
+		end
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_GRAY8
+		end
+		local channels: u64 = 0
+		local bitpix: i32 = 0
+		local sb: u64 = 0
+		local naxis: u64 = 2
+		local use_bzero: bool = false
+		if fmt == it.FMT_GRAY8 then
+			channels = 1
+			bitpix = 8
+			sb = 1
+		elseif fmt == it.FMT_GRAY16 then
+			channels = 1
+			bitpix = 16
+			sb = 2
+			use_bzero = true
+		elseif fmt == it.FMT_GRAY32F then
+			channels = 1
+			bitpix = -32
+			sb = 4
+		elseif fmt == it.FMT_RGB8 then
+			channels = 3
+			bitpix = 8
+			sb = 1
+			naxis = 3
+		elseif fmt == it.FMT_RGBA8 then
+			channels = 4
+			bitpix = 8
+			sb = 1
+			naxis = 3
+		elseif fmt == it.FMT_RGB32F then
+			channels = 3
+			bitpix = -32
+			sb = 4
+			naxis = 3
+		elseif fmt == it.FMT_RGBA32F then
+			channels = 4
+			bitpix = -32
+			sb = 4
+			naxis = 3
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		local src_bpp: u64 = channels * sb
+		local src_row: u64 = w64 * src_bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = src_row
+		elseif stride < src_row then
+			return it.ERR_INVALID
+		end
+		if h64 > 0xFFFFFFFFFFFFFFFF / w64 then
+			return it.ERR_OVERFLOW
+		end
+		local px: u64 = w64 * h64
+		if px > 0xFFFFFFFFFFFFFFFF / src_bpp then
+			return it.ERR_OVERFLOW
+		end
+		local data_bytes: u64 = px * src_bpp
+		if data_bytes > 0xFFFFFFFFFFFFFFFF - 2879 - _FITS_BLOCK then
+			return it.ERR_OVERFLOW
+		end
+		local padded: u64 = ((data_bytes + 2879) / 2880) * 2880
+		local total: u64 = _FITS_BLOCK + padded
+		local cap: u64 = desc.dst_capacity as u64
+		if cap < total then
+			return it.ERR_BUFFER
+		end
+
+		_fill_bytes(dst, _FITS_BLOCK, 0x20)
+		_card_logical_true(dst, 0, _KW_SIMPLE)
+		_card_int(dst, 80, _KW_BITPIX, bitpix as i64)
+		_card_int(dst, 160, _KW_NAXIS, naxis as i64)
+		_card_int(dst, 240, _KW_NAXIS1, w64 as i64)
+		_card_int(dst, 320, _KW_NAXIS2, h64 as i64)
+		local card_idx: u64 = 5
+		if naxis == 3 then
+			_card_int(dst, card_idx * _FITS_CARD, _KW_NAXIS3, channels as i64)
+			card_idx = card_idx + 1
+		end
+		if use_bzero then
+			_card_bzero_32768(dst, card_idx * _FITS_CARD, _KW_BZERO)
+			card_idx = card_idx + 1
+		end
+		_card_end(dst, card_idx * _FITS_CARD)
+		if padded > data_bytes then
+			_zero_bytes(_ptr_m(dst, _FITS_BLOCK + data_bytes), padded - data_bytes)
+		end
+
+		local ctx: _FitsEncCtx
+		ctx.src = src
+		ctx.dst = dst
+		ctx.stride = stride
+		ctx.width = w64
+		ctx.height = h64
+		ctx.channels = channels
+		ctx.sample_bytes = sb
+		ctx.bitpix = bitpix
+		ctx.pad0 = 0
+		ctx.data_off = _FITS_BLOCK
+		_fits_enc_data(&ctx)
+		local ob: *usize = desc.out_bytes
+		if ob ~= nil then
+			ob.* = total as usize
+		end
+		return it.OK
+	end
+
+end
