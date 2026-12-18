@@ -1178,20 +1178,20 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local _parse_header src const*u8 sgi.hydro 194 1 1 0 8 7
-					// @hydro-local _parse_header src_len u64 sgi.hydro 194 0 0 0 8 3
+					// @hydro-local _parse_header src_len u64 sgi.hydro 194 0 0 8 8 3
 					// @hydro-local _parse_header hdr *_SgiHeader sgi.hydro 194 1 0 0 8 7
 					// @hydro-local _parse_header magic u16 sgi.hydro 201 1 2 0 2 6
 					// @hydro-local _parse_header storage u8 sgi.hydro 205 1 4 0 1 6
-					// @hydro-local _parse_header bpc u8 sgi.hydro 209 0 0 8 1 2
+					// @hydro-local _parse_header bpc u8 sgi.hydro 209 0 0 16 1 2
 					// @hydro-local _parse_header dim u16 sgi.hydro 213 1 2 0 2 6
-					// @hydro-local _parse_header xsize u16 sgi.hydro 217 0 0 16 2 2
+					// @hydro-local _parse_header xsize u16 sgi.hydro 217 0 0 24 2 2
 					// @hydro-local _parse_header ysize u16 sgi.hydro 218 1 3 0 2 6
-					// @hydro-local _parse_header zsize u16 sgi.hydro 219 0 0 24 2 2
+					// @hydro-local _parse_header zsize u16 sgi.hydro 219 0 0 32 2 2
 					// @hydro-local _parse_header colormap u32 sgi.hydro 220 1 1 0 4 6
-					// @hydro-local _parse_header eff_h u32 sgi.hydro 225 0 0 32 4 2
+					// @hydro-local _parse_header eff_h u32 sgi.hydro 225 0 0 40 4 2
 					// @hydro-local _parse_header eff_z u32 sgi.hydro 226 1 1 0 4 6
 					// @hydro-local _parse_header ch u8 sgi.hydro 240 1 3 0 1 6
-					// @hydro-local _parse_header tables_end u64 sgi.hydro 241 0 0 40 8 2
+					// @hydro-local _parse_header tables_end u64 sgi.hydro 241 0 0 48 8 2
 					// @hydro-local _parse_header entries u64 sgi.hydro 243 1 1 0 8 6
 					// @loc sgi.hydro:194
 					align 4
@@ -1201,7 +1201,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l5: u64, l7: u64, l9: u64, l11: u64, l14: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l5: u64, l7: u64, l9: u64, l11: u64, l14: u64), align 16
 								r_s1 := a0
 								mem64[stack + frame.l1] = a1
 								r_s0 := a2
@@ -1468,7 +1468,7 @@ contract _hydro_cb_43
 					// @hydro-local _calc_out_bytes h u32 sgi.hydro 272 1 2 0 4 7
 					// @hydro-local _calc_out_bytes fmt u32 sgi.hydro 272 1 0 0 4 7
 					// @hydro-local _calc_out_bytes out_bytes *u64 sgi.hydro 272 1 3 0 8 7
-					// @hydro-local _calc_out_bytes fi _SgiFmtInfo sgi.hydro 273 0 0 0 8 2
+					// @hydro-local _calc_out_bytes fi _SgiFmtInfo sgi.hydro 273 0 0 8 8 2
 					// @hydro-local _calc_out_bytes bpp u64 sgi.hydro 277 1 0 0 8 6
 					// @hydro-local _calc_out_bytes pixels u64 sgi.hydro 278 1 1 0 8 6
 					// @loc sgi.hydro:272
@@ -1479,7 +1479,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u64), align 16
 								r_s1 := a0
 								r_s1:32 := r_s1:32
 								r_s2 := a1
@@ -1773,14 +1773,14 @@ contract _hydro_cb_43
 							ret
 						end
 
-					// @hydro-local _write_plane_sample ctx const*_SgiDecCtx sgi.hydro 333 0 0 0 8 3
+					// @hydro-local _write_plane_sample ctx const*_SgiDecCtx sgi.hydro 333 0 0 24 8 3
 					// @hydro-local _write_plane_sample pix_off u64 sgi.hydro 333 1 1 0 8 7
-					// @hydro-local _write_plane_sample plane_z u64 sgi.hydro 333 0 0 8 8 3
+					// @hydro-local _write_plane_sample plane_z u64 sgi.hydro 333 0 0 32 8 3
 					// @hydro-local _write_plane_sample val u32 sgi.hydro 333 1 3 0 4 7
 					// @hydro-local _write_plane_sample dst *u8 sgi.hydro 334 1 2 0 8 6
 					// @hydro-local _write_plane_sample dst_ch u64 sgi.hydro 335 1 4 0 8 6
 					// @hydro-local _write_plane_sample dst_bpc u64 sgi.hydro 336 1 0 0 8 6
-					// @hydro-local _write_plane_sample zsize u64 sgi.hydro 337 0 0 16 8 2
+					// @hydro-local _write_plane_sample zsize u64 sgi.hydro 337 0 0 40 8 2
 					// @loc sgi.hydro:333
 					align 4
 					_write_plane_sample:
@@ -1789,7 +1789,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l7: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l2: u64, l7: u64), align 16
 								mem64[stack + frame.l0] = a0
 								r_s1 := a1
 								mem64[stack + frame.l2] = a2
@@ -2145,23 +2145,23 @@ contract _hydro_cb_43
 							ret
 						end
 
-					// @hydro-local _decode_verbatim_direct ctx const*_SgiDecCtx sgi.hydro 384 0 0 0 8 3
-					// @hydro-local _decode_verbatim_direct hdr const*_SgiHeader sgi.hydro 385 0 0 8 8 2
+					// @hydro-local _decode_verbatim_direct ctx const*_SgiDecCtx sgi.hydro 384 0 0 8 8 3
+					// @hydro-local _decode_verbatim_direct hdr const*_SgiHeader sgi.hydro 385 0 0 16 8 2
 					// @hydro-local _decode_verbatim_direct src const*u8 sgi.hydro 386 1 3 0 8 6
 					// @hydro-local _decode_verbatim_direct w u64 sgi.hydro 387 1 4 0 8 6
-					// @hydro-local _decode_verbatim_direct h u64 sgi.hydro 388 0 0 16 8 2
-					// @hydro-local _decode_verbatim_direct zsize u64 sgi.hydro 389 0 0 24 8 2
-					// @hydro-local _decode_verbatim_direct src_bpc u64 sgi.hydro 390 0 0 32 8 2
-					// @hydro-local _decode_verbatim_direct plane_bytes u64 sgi.hydro 391 0 0 40 8 2
+					// @hydro-local _decode_verbatim_direct h u64 sgi.hydro 388 0 0 24 8 2
+					// @hydro-local _decode_verbatim_direct zsize u64 sgi.hydro 389 0 0 32 8 2
+					// @hydro-local _decode_verbatim_direct src_bpc u64 sgi.hydro 390 0 0 40 8 2
+					// @hydro-local _decode_verbatim_direct plane_bytes u64 sgi.hydro 391 0 0 48 8 2
 					// @hydro-local _decode_verbatim_direct total_data u64 sgi.hydro 392 1 0 0 8 6
-					// @hydro-local _decode_verbatim_direct dst_bpp u64 sgi.hydro 397 0 0 48 8 2
-					// @hydro-local _decode_verbatim_direct dst_bpc_u8 u8 sgi.hydro 398 0 0 56 1 2
-					// @hydro-local _decode_verbatim_direct z u64 sgi.hydro 399 0 0 64 8 2
-					// @hydro-local _decode_verbatim_direct plane_base u64 sgi.hydro 401 0 0 72 8 2
-					// @hydro-local _decode_verbatim_direct y u64 sgi.hydro 402 0 0 80 8 2
+					// @hydro-local _decode_verbatim_direct dst_bpp u64 sgi.hydro 397 0 0 56 8 2
+					// @hydro-local _decode_verbatim_direct dst_bpc_u8 u8 sgi.hydro 398 0 0 64 1 2
+					// @hydro-local _decode_verbatim_direct z u64 sgi.hydro 399 0 0 72 8 2
+					// @hydro-local _decode_verbatim_direct plane_base u64 sgi.hydro 401 0 0 80 8 2
+					// @hydro-local _decode_verbatim_direct y u64 sgi.hydro 402 0 0 88 8 2
 					// @hydro-local _decode_verbatim_direct dst_y u64 sgi.hydro 404 1 0 0 8 6
 					// @hydro-local _decode_verbatim_direct src_row u64 sgi.hydro 405 1 2 0 8 6
-					// @hydro-local _decode_verbatim_direct dst_row u64 sgi.hydro 406 0 0 88 8 2
+					// @hydro-local _decode_verbatim_direct dst_row u64 sgi.hydro 406 0 0 96 8 2
 					// @hydro-local _decode_verbatim_direct x u64 sgi.hydro 407 1 0 0 8 6
 					// @hydro-local _decode_verbatim_direct raw u32 sgi.hydro 409 1 1 0 4 6
 					// @hydro-local _decode_verbatim_direct scaled u32 sgi.hydro 415 1 1 0 4 6
@@ -2173,7 +2173,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc sgi.hydro:385
 								t0 := a0
@@ -2386,31 +2386,31 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local _decode_verbatim_rgb_to_gray ctx const*_SgiDecCtx sgi.hydro 426 1 4 0 8 7
-					// @hydro-local _decode_verbatim_rgb_to_gray hdr const*_SgiHeader sgi.hydro 427 0 0 0 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray hdr const*_SgiHeader sgi.hydro 427 0 0 8 8 2
 					// @hydro-local _decode_verbatim_rgb_to_gray src const*u8 sgi.hydro 428 1 2 0 8 6
-					// @hydro-local _decode_verbatim_rgb_to_gray dst *u8 sgi.hydro 429 0 0 8 8 2
-					// @hydro-local _decode_verbatim_rgb_to_gray w u64 sgi.hydro 430 0 0 16 8 2
-					// @hydro-local _decode_verbatim_rgb_to_gray h u64 sgi.hydro 431 0 0 24 8 2
-					// @hydro-local _decode_verbatim_rgb_to_gray zsize u64 sgi.hydro 432 0 0 32 8 2
-					// @hydro-local _decode_verbatim_rgb_to_gray src_bpc u64 sgi.hydro 433 0 0 40 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray dst *u8 sgi.hydro 429 0 0 16 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray w u64 sgi.hydro 430 0 0 24 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray h u64 sgi.hydro 431 0 0 32 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray zsize u64 sgi.hydro 432 0 0 40 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray src_bpc u64 sgi.hydro 433 0 0 48 8 2
 					// @hydro-local _decode_verbatim_rgb_to_gray plane_bytes u64 sgi.hydro 434 1 3 0 8 6
 					// @hydro-local _decode_verbatim_rgb_to_gray total_data u64 sgi.hydro 435 1 0 0 8 6
-					// @hydro-local _decode_verbatim_rgb_to_gray dst_bpp u64 sgi.hydro 440 0 0 48 8 2
-					// @hydro-local _decode_verbatim_rgb_to_gray dst_bpc_u8 u8 sgi.hydro 441 0 0 56 1 2
-					// @hydro-local _decode_verbatim_rgb_to_gray y u64 sgi.hydro 442 0 0 64 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray dst_bpp u64 sgi.hydro 440 0 0 56 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray dst_bpc_u8 u8 sgi.hydro 441 0 0 64 1 2
+					// @hydro-local _decode_verbatim_rgb_to_gray y u64 sgi.hydro 442 0 0 72 8 2
 					// @hydro-local _decode_verbatim_rgb_to_gray dst_y u64 sgi.hydro 444 1 0 0 8 6
 					// @hydro-local _decode_verbatim_rgb_to_gray row_off u64 sgi.hydro 445 1 1 0 8 6
-					// @hydro-local _decode_verbatim_rgb_to_gray dst_row u64 sgi.hydro 446 0 0 72 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray dst_row u64 sgi.hydro 446 0 0 80 8 2
 					// @hydro-local _decode_verbatim_rgb_to_gray x u64 sgi.hydro 447 1 0 0 8 6
-					// @hydro-local _decode_verbatim_rgb_to_gray r_raw u32 sgi.hydro 449 0 0 80 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray g_raw u32 sgi.hydro 450 0 0 88 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray b_raw u32 sgi.hydro 451 0 0 96 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray a_raw u32 sgi.hydro 452 0 0 104 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray rs u32 sgi.hydro 468 0 0 112 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray gs u32 sgi.hydro 469 0 0 120 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray bs u32 sgi.hydro 470 0 0 128 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray luma u32 sgi.hydro 471 0 0 136 4 2
-					// @hydro-local _decode_verbatim_rgb_to_gray pix_off u64 sgi.hydro 472 0 0 144 8 2
+					// @hydro-local _decode_verbatim_rgb_to_gray r_raw u32 sgi.hydro 449 0 0 88 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray g_raw u32 sgi.hydro 450 0 0 96 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray b_raw u32 sgi.hydro 451 0 0 104 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray a_raw u32 sgi.hydro 452 0 0 112 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray rs u32 sgi.hydro 468 0 0 120 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray gs u32 sgi.hydro 469 0 0 128 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray bs u32 sgi.hydro 470 0 0 136 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray luma u32 sgi.hydro 471 0 0 144 4 2
+					// @hydro-local _decode_verbatim_rgb_to_gray pix_off u64 sgi.hydro 472 0 0 152 8 2
 					// @loc sgi.hydro:426
 					align 4
 					_decode_verbatim_rgb_to_gray:
@@ -2419,7 +2419,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64), align 16
 								r_s4 := a0
 								// @loc sgi.hydro:427
 								t0 = mem64[r_s4 + 24]
@@ -2887,10 +2887,10 @@ contract _hydro_cb_43
 					// @hydro-local _rle_row_bounds ctx const*_SgiDecCtx sgi.hydro 484 1 0 0 8 7
 					// @hydro-local _rle_row_bounds table_idx u64 sgi.hydro 484 1 1 0 8 7
 					// @hydro-local _rle_row_bounds out_off *u64 sgi.hydro 484 1 4 0 8 7
-					// @hydro-local _rle_row_bounds out_end *u64 sgi.hydro 484 0 0 0 8 3
+					// @hydro-local _rle_row_bounds out_end *u64 sgi.hydro 484 0 0 48 8 3
 					// @hydro-local _rle_row_bounds hdr const*_SgiHeader sgi.hydro 485 1 2 0 8 6
 					// @hydro-local _rle_row_bounds entries u64 sgi.hydro 486 1 3 0 8 6
-					// @hydro-local _rle_row_bounds start_off u64 sgi.hydro 487 0 0 8 8 2
+					// @hydro-local _rle_row_bounds start_off u64 sgi.hydro 487 0 0 56 8 2
 					// @hydro-local _rle_row_bounds len_off u64 sgi.hydro 488 1 3 0 8 6
 					// @hydro-local _rle_row_bounds row_off u64 sgi.hydro 489 1 1 0 8 6
 					// @hydro-local _rle_row_bounds row_len u64 sgi.hydro 490 1 3 0 8 6
@@ -2902,7 +2902,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l3: u64, l6: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s4 := a2
@@ -3066,29 +3066,29 @@ contract _hydro_cb_43
 					// @hydro-local _decode_rle_plane_row plane_z u64 sgi.hydro 499 1 3 0 8 7
 					// @hydro-local _decode_rle_plane_row row_y u64 sgi.hydro 499 1 0 0 8 7
 					// @hydro-local _decode_rle_plane_row hdr const*_SgiHeader sgi.hydro 500 1 1 0 8 6
-					// @hydro-local _decode_rle_plane_row src const*u8 sgi.hydro 501 0 0 0 8 2
-					// @hydro-local _decode_rle_plane_row w u64 sgi.hydro 502 0 0 8 8 2
+					// @hydro-local _decode_rle_plane_row src const*u8 sgi.hydro 501 0 0 8 8 2
+					// @hydro-local _decode_rle_plane_row w u64 sgi.hydro 502 0 0 16 8 2
 					// @hydro-local _decode_rle_plane_row h u64 sgi.hydro 503 1 4 0 8 6
-					// @hydro-local _decode_rle_plane_row table_idx u64 sgi.hydro 504 0 0 16 8 2
-					// @hydro-local _decode_rle_plane_row pos u64 sgi.hydro 505 0 0 24 8 2
-					// @hydro-local _decode_rle_plane_row row_end u64 sgi.hydro 506 0 0 32 8 2
-					// @hydro-local _decode_rle_plane_row rc i32 sgi.hydro 507 0 0 40 4 2
+					// @hydro-local _decode_rle_plane_row table_idx u64 sgi.hydro 504 0 0 24 8 2
+					// @hydro-local _decode_rle_plane_row pos u64 sgi.hydro 505 0 0 32 8 2
+					// @hydro-local _decode_rle_plane_row row_end u64 sgi.hydro 506 0 0 40 8 2
+					// @hydro-local _decode_rle_plane_row rc i32 sgi.hydro 507 0 0 48 4 2
 					// @hydro-local _decode_rle_plane_row dst_y u64 sgi.hydro 512 1 0 0 8 6
 					// @hydro-local _decode_rle_plane_row dst_bpp u64 sgi.hydro 513 1 4 0 8 6
-					// @hydro-local _decode_rle_plane_row dst_row u64 sgi.hydro 514 0 0 48 8 2
-					// @hydro-local _decode_rle_plane_row dst_bpc_u8 u8 sgi.hydro 515 0 0 56 1 2
+					// @hydro-local _decode_rle_plane_row dst_row u64 sgi.hydro 514 0 0 56 8 2
+					// @hydro-local _decode_rle_plane_row dst_bpc_u8 u8 sgi.hydro 515 0 0 64 1 2
 					// @hydro-local _decode_rle_plane_row x u64 sgi.hydro 516 1 0 0 8 6
 					// @hydro-local _decode_rle_plane_row ctrl u32 sgi.hydro 520 1 1 0 4 6
-					// @hydro-local _decode_rle_plane_row count u64 sgi.hydro 522 0 0 64 8 2
+					// @hydro-local _decode_rle_plane_row count u64 sgi.hydro 522 0 0 72 8 2
 					// @hydro-local _decode_rle_plane_row k u64 sgi.hydro 533 1 1 0 8 6
-					// @hydro-local _decode_rle_plane_row s1 u32 sgi.hydro 535 0 0 72 4 2
-					// @hydro-local _decode_rle_plane_row rv1 u32 sgi.hydro 545 0 0 80 4 2
+					// @hydro-local _decode_rle_plane_row s1 u32 sgi.hydro 535 0 0 80 4 2
+					// @hydro-local _decode_rle_plane_row rv1 u32 sgi.hydro 545 0 0 88 4 2
 					// @hydro-local _decode_rle_plane_row k2 u64 sgi.hydro 547 1 1 0 8 6
 					// @hydro-local _decode_rle_plane_row ctrl2 u32 sgi.hydro 557 1 1 0 4 6
-					// @hydro-local _decode_rle_plane_row count2 u64 sgi.hydro 559 0 0 88 8 2
+					// @hydro-local _decode_rle_plane_row count2 u64 sgi.hydro 559 0 0 96 8 2
 					// @hydro-local _decode_rle_plane_row k3 u64 sgi.hydro 570 1 1 0 8 6
-					// @hydro-local _decode_rle_plane_row s2 u32 sgi.hydro 572 0 0 96 4 2
-					// @hydro-local _decode_rle_plane_row rv2 u32 sgi.hydro 582 0 0 104 4 2
+					// @hydro-local _decode_rle_plane_row s2 u32 sgi.hydro 572 0 0 104 4 2
+					// @hydro-local _decode_rle_plane_row rv2 u32 sgi.hydro 582 0 0 112 4 2
 					// @hydro-local _decode_rle_plane_row k4 u64 sgi.hydro 584 1 1 0 8 6
 					// @loc sgi.hydro:499
 					align 4
@@ -3098,7 +3098,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l17: u64, l19: u64, l20: u64, l23: u64, l25: u64, l26: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l17: u64, l19: u64, l20: u64, l23: u64, l25: u64, l26: u64), align 16
 								r_s2 := a0
 								r_s3 := a1
 								r_s0 := a2
@@ -3720,32 +3720,32 @@ contract _hydro_cb_43
 
 					// @hydro-local _rle_accum_plane ctx const*_SgiDecCtx sgi.hydro 622 1 1 0 8 7
 					// @hydro-local _rle_accum_plane table_idx u64 sgi.hydro 622 1 3 0 8 7
-					// @hydro-local _rle_accum_plane weight u32 sgi.hydro 622 0 0 0 4 3
+					// @hydro-local _rle_accum_plane weight u32 sgi.hydro 622 0 0 24 4 3
 					// @hydro-local _rle_accum_plane acc *u8 sgi.hydro 622 1 0 0 8 7
 					// @hydro-local _rle_accum_plane hdr const*_SgiHeader sgi.hydro 623 1 2 0 8 6
 					// @hydro-local _rle_accum_plane src const*u8 sgi.hydro 624 1 4 0 8 6
-					// @hydro-local _rle_accum_plane w u64 sgi.hydro 625 0 0 8 8 2
-					// @hydro-local _rle_accum_plane pos u64 sgi.hydro 626 0 0 16 8 2
-					// @hydro-local _rle_accum_plane row_end u64 sgi.hydro 627 0 0 24 8 2
+					// @hydro-local _rle_accum_plane w u64 sgi.hydro 625 0 0 32 8 2
+					// @hydro-local _rle_accum_plane pos u64 sgi.hydro 626 0 0 40 8 2
+					// @hydro-local _rle_accum_plane row_end u64 sgi.hydro 627 0 0 48 8 2
 					// @hydro-local _rle_accum_plane rc i32 sgi.hydro 628 1 3 0 4 6
-					// @hydro-local _rle_accum_plane dst_bpc_u8 u8 sgi.hydro 632 0 0 32 1 2
+					// @hydro-local _rle_accum_plane dst_bpc_u8 u8 sgi.hydro 632 0 0 56 1 2
 					// @hydro-local _rle_accum_plane x u64 sgi.hydro 633 1 1 0 8 6
 					// @hydro-local _rle_accum_plane ctrl u32 sgi.hydro 636 1 2 0 4 6
 					// @hydro-local _rle_accum_plane count u64 sgi.hydro 638 1 3 0 8 6
 					// @hydro-local _rle_accum_plane k u64 sgi.hydro 649 1 2 0 8 6
-					// @hydro-local _rle_accum_plane s1 u32 sgi.hydro 651 0 0 40 4 2
-					// @hydro-local _rle_accum_plane aoff u64 sgi.hydro 652 0 0 48 8 2
-					// @hydro-local _rle_accum_plane rv1 u32 sgi.hydro 662 0 0 56 4 2
+					// @hydro-local _rle_accum_plane s1 u32 sgi.hydro 651 0 0 64 4 2
+					// @hydro-local _rle_accum_plane aoff u64 sgi.hydro 652 0 0 72 8 2
+					// @hydro-local _rle_accum_plane rv1 u32 sgi.hydro 662 0 0 80 4 2
 					// @hydro-local _rle_accum_plane k2 u64 sgi.hydro 664 1 2 0 8 6
-					// @hydro-local _rle_accum_plane aoff2 u64 sgi.hydro 666 0 0 64 8 2
+					// @hydro-local _rle_accum_plane aoff2 u64 sgi.hydro 666 0 0 88 8 2
 					// @hydro-local _rle_accum_plane ctrl2 u32 sgi.hydro 675 1 2 0 4 6
 					// @hydro-local _rle_accum_plane count2 u64 sgi.hydro 677 1 3 0 8 6
 					// @hydro-local _rle_accum_plane k3 u64 sgi.hydro 688 1 2 0 8 6
-					// @hydro-local _rle_accum_plane s2 u32 sgi.hydro 690 0 0 72 4 2
-					// @hydro-local _rle_accum_plane aoff3 u64 sgi.hydro 691 0 0 80 8 2
-					// @hydro-local _rle_accum_plane rv2 u32 sgi.hydro 701 0 0 88 4 2
+					// @hydro-local _rle_accum_plane s2 u32 sgi.hydro 690 0 0 96 4 2
+					// @hydro-local _rle_accum_plane aoff3 u64 sgi.hydro 691 0 0 104 8 2
+					// @hydro-local _rle_accum_plane rv2 u32 sgi.hydro 701 0 0 112 4 2
 					// @hydro-local _rle_accum_plane k4 u64 sgi.hydro 703 1 2 0 8 6
-					// @hydro-local _rle_accum_plane aoff4 u64 sgi.hydro 705 0 0 96 8 2
+					// @hydro-local _rle_accum_plane aoff4 u64 sgi.hydro 705 0 0 120 8 2
 					// @loc sgi.hydro:622
 					align 4
 					_rle_accum_plane:
@@ -3754,7 +3754,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l7: u64, l8: u64, l10: u64, l15: u64, l16: u64, l17: u64, l19: u64, l23: u64, l24: u64, l25: u64, l27: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l6: u64, l7: u64, l8: u64, l10: u64, l15: u64, l16: u64, l17: u64, l19: u64, l23: u64, l24: u64, l25: u64, l27: u64), align 16
 								r_s1 := a0
 								r_s3 := a1
 								t0 := a2
@@ -4319,16 +4319,16 @@ contract _hydro_cb_43
 					// @hydro-local _decode_rle_rgb_to_gray_buf ctx const*_SgiDecCtx sgi.hydro 719 1 0 0 8 7
 					// @hydro-local _decode_rle_rgb_to_gray_buf acc *u8 sgi.hydro 719 1 2 0 8 7
 					// @hydro-local _decode_rle_rgb_to_gray_buf hdr const*_SgiHeader sgi.hydro 720 1 1 0 8 6
-					// @hydro-local _decode_rle_rgb_to_gray_buf w u64 sgi.hydro 724 0 0 0 8 2
-					// @hydro-local _decode_rle_rgb_to_gray_buf h u64 sgi.hydro 725 0 0 8 8 2
-					// @hydro-local _decode_rle_rgb_to_gray_buf zsize u64 sgi.hydro 726 0 0 16 8 2
-					// @hydro-local _decode_rle_rgb_to_gray_buf dst_bpp u64 sgi.hydro 727 0 0 24 8 2
-					// @hydro-local _decode_rle_rgb_to_gray_buf y u64 sgi.hydro 729 0 0 32 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf w u64 sgi.hydro 724 0 0 24 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf h u64 sgi.hydro 725 0 0 32 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf zsize u64 sgi.hydro 726 0 0 40 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf dst_bpp u64 sgi.hydro 727 0 0 48 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf y u64 sgi.hydro 729 0 0 56 8 2
 					// @hydro-local _decode_rle_rgb_to_gray_buf rc i32 sgi.hydro 732 1 3 0 4 6
 					// @hydro-local _decode_rle_rgb_to_gray_buf dst_y u64 sgi.hydro 745 1 1 0 8 6
-					// @hydro-local _decode_rle_rgb_to_gray_buf dst_row u64 sgi.hydro 746 0 0 40 8 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf dst_row u64 sgi.hydro 746 0 0 64 8 2
 					// @hydro-local _decode_rle_rgb_to_gray_buf x u64 sgi.hydro 747 1 1 0 8 6
-					// @hydro-local _decode_rle_rgb_to_gray_buf luma u32 sgi.hydro 749 0 0 48 4 2
+					// @hydro-local _decode_rle_rgb_to_gray_buf luma u32 sgi.hydro 749 0 0 72 4 2
 					// @hydro-local _decode_rle_rgb_to_gray_buf pix_off u64 sgi.hydro 750 1 4 0 8 6
 					// @hydro-local _decode_rle_rgb_to_gray_buf x3 u64 sgi.hydro 765 1 1 0 8 6
 					// @loc sgi.hydro:719
@@ -4339,7 +4339,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l12: u64, e0: u64, e1: u64, e2: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l12: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								// @loc sgi.hydro:720
@@ -4603,7 +4603,7 @@ contract _hydro_cb_43
 						end
 
 					// @hydro-local _decode_rle_rgb_to_gray_stack ctx const*_SgiDecCtx sgi.hydro 777 1 0 0 8 7
-					// @hydro-local _decode_rle_rgb_to_gray_stack stack_acc [4096]u8 sgi.hydro 778 0 0 0 4096 2
+					// @hydro-local _decode_rle_rgb_to_gray_stack stack_acc [4096]u8 sgi.hydro 778 0 0 8 4096 2
 					// @loc sgi.hydro:777
 					align 4
 					_decode_rle_rgb_to_gray_stack:
@@ -4630,7 +4630,7 @@ contract _hydro_cb_43
 								b.ne .L107
 							else
 							end
-							frame save abi.lr, abi.s0, locals(l1: u8[4096], e0: u64, _fpad: u8[4088]), align 16
+							frame save abi.lr, abi.s0, locals(e0: u64, l1: u8[4096], _fpad: u8[4088]), align 16
 								r_s0 := a0
 								// @loc sgi.hydro:778
 								// @loc sgi.hydro:779
@@ -4796,16 +4796,16 @@ contract _hydro_cb_43
 
 					// @hydro-local _enc_rle_row ctx *_SgiEncCtx sgi.hydro 806 1 2 0 8 7
 					// @hydro-local _enc_rle_row row_off u64 sgi.hydro 806 1 3 0 8 7
-					// @hydro-local _enc_rle_row w u64 sgi.hydro 807 0 0 0 8 2
+					// @hydro-local _enc_rle_row w u64 sgi.hydro 807 0 0 8 8 2
 					// @hydro-local _enc_rle_row x u64 sgi.hydro 808 1 1 0 8 6
 					// @hydro-local _enc_rle_row first u16 sgi.hydro 810 1 4 0 2 6
 					// @hydro-local _enc_rle_row run u64 sgi.hydro 811 1 0 0 8 6
-					// @hydro-local _enc_rle_row rc i32 sgi.hydro 819 0 0 8 4 2
+					// @hydro-local _enc_rle_row rc i32 sgi.hydro 819 0 0 16 4 2
 					// @hydro-local _enc_rle_row lit u64 sgi.hydro 829 1 0 0 8 6
-					// @hydro-local _enc_rle_row a u16 sgi.hydro 832 0 0 16 2 2
+					// @hydro-local _enc_rle_row a u16 sgi.hydro 832 0 0 24 2 2
 					// @hydro-local _enc_rle_row b u16 sgi.hydro 833 1 4 0 2 6
-					// @hydro-local _enc_rle_row c u16 sgi.hydro 834 0 0 24 2 2
-					// @hydro-local _enc_rle_row rc2 i32 sgi.hydro 841 0 0 32 4 2
+					// @hydro-local _enc_rle_row c u16 sgi.hydro 834 0 0 32 2 2
+					// @hydro-local _enc_rle_row rc2 i32 sgi.hydro 841 0 0 40 4 2
 					// @hydro-local _enc_rle_row k u64 sgi.hydro 845 1 4 0 8 6
 					// @loc sgi.hydro:806
 					align 4
@@ -4815,7 +4815,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l8: u64, l10: u64, l11: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l8: u64, l10: u64, l11: u64), align 16
 								r_s2 := a0
 								r_s3 := a1
 								// @loc sgi.hydro:807
@@ -5102,9 +5102,9 @@ contract _hydro_cb_43
 					// @hydro-local decode_header src const*u8 sgi.hydro 867 1 0 0 8 7
 					// @hydro-local decode_header src_len usize sgi.hydro 867 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo sgi.hydro 867 1 1 0 8 7
-					// @hydro-local decode_header hdr _SgiHeader sgi.hydro 871 0 0 0 32 2
+					// @hydro-local decode_header hdr _SgiHeader sgi.hydro 871 0 0 8 32 2
 					// @hydro-local decode_header rc i32 sgi.hydro 872 1 0 0 4 6
-					// @hydro-local decode_header out_bytes u64 sgi.hydro 876 0 0 32 8 2
+					// @hydro-local decode_header out_bytes u64 sgi.hydro 876 0 0 0 8 2
 					// @loc sgi.hydro:867
 					align 4
 					decode_header:
@@ -5113,7 +5113,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[32], l5: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l5: u64, l3: u8[32]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -5191,12 +5191,12 @@ contract _hydro_cb_43
 					// @hydro-local decode desc const*it.DecodeDesc sgi.hydro 885 1 1 0 8 7
 					// @hydro-local decode src const*u8 sgi.hydro 889 1 3 0 8 6
 					// @hydro-local decode dst *u8 sgi.hydro 890 1 4 0 8 6
-					// @hydro-local decode hdr _SgiHeader sgi.hydro 894 0 0 0 32 2
+					// @hydro-local decode hdr _SgiHeader sgi.hydro 894 0 0 24 32 2
 					// @hydro-local decode rc i32 sgi.hydro 895 1 0 0 4 6
 					// @hydro-local decode fmt u32 sgi.hydro 900 1 2 0 4 6
-					// @hydro-local decode fi _SgiFmtInfo sgi.hydro 904 0 0 32 8 2
-					// @hydro-local decode out_bytes u64 sgi.hydro 908 0 0 40 8 2
-					// @hydro-local decode ctx _SgiDecCtx sgi.hydro 917 0 0 48 56 2
+					// @hydro-local decode fi _SgiFmtInfo sgi.hydro 904 0 0 8 8 2
+					// @hydro-local decode out_bytes u64 sgi.hydro 908 0 0 16 8 2
+					// @hydro-local decode ctx _SgiDecCtx sgi.hydro 917 0 0 56 56 2
 					// @hydro-local decode rgb_to_gray bool sgi.hydro 931 1 3 0 1 6
 					// @hydro-local decode need_scratch u64 sgi.hydro 940 1 3 0 8 6
 					// @hydro-local decode info *it.ImageInfo sgi.hydro 956 1 0 0 8 6
@@ -5208,7 +5208,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u8[32], l6: u64, l7: u64, l8: u8[56], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l3: u8[32], l8: u8[56]), align 16
 								r_s1 := a0
 								// @loc sgi.hydro:886
 								if r_s1 == 0 then
@@ -5636,34 +5636,34 @@ contract _hydro_cb_43
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc sgi.hydro 985 0 0 0 8 3
-					// @hydro-local encode src const*u8 sgi.hydro 989 0 0 8 8 2
-					// @hydro-local encode dst *u8 sgi.hydro 990 0 0 16 8 2
+					// @hydro-local encode desc const*it.EncodeDesc sgi.hydro 985 0 0 16 8 3
+					// @hydro-local encode src const*u8 sgi.hydro 989 0 0 24 8 2
+					// @hydro-local encode dst *u8 sgi.hydro 990 0 0 32 8 2
 					// @hydro-local encode w u32 sgi.hydro 994 1 0 0 4 6
 					// @hydro-local encode h u32 sgi.hydro 995 1 1 0 4 6
 					// @hydro-local encode fmt u32 sgi.hydro 1000 1 2 0 4 6
-					// @hydro-local encode fi _SgiFmtInfo sgi.hydro 1004 0 0 24 8 2
+					// @hydro-local encode fi _SgiFmtInfo sgi.hydro 1004 0 0 40 8 2
 					// @hydro-local encode w64 u64 sgi.hydro 1009 1 4 0 8 6
 					// @hydro-local encode h64 u64 sgi.hydro 1010 1 2 0 8 6
-					// @hydro-local encode zsize u64 sgi.hydro 1011 0 0 32 8 2
+					// @hydro-local encode zsize u64 sgi.hydro 1011 0 0 48 8 2
 					// @hydro-local encode bpc u64 sgi.hydro 1012 1 3 0 8 6
-					// @hydro-local encode row_bytes u64 sgi.hydro 1013 0 0 40 8 2
-					// @hydro-local encode stride u64 sgi.hydro 1014 0 0 48 8 2
-					// @hydro-local encode cap u64 sgi.hydro 1021 0 0 56 8 2
-					// @hydro-local encode is_rle bool sgi.hydro 1026 0 0 64 1 2
-					// @hydro-local encode dim u16 sgi.hydro 1027 0 0 72 2 2
-					// @hydro-local encode pixmax u32 sgi.hydro 1031 0 0 80 4 2
-					// @hydro-local encode ctx _SgiEncCtx sgi.hydro 1052 0 0 88 80 2
+					// @hydro-local encode row_bytes u64 sgi.hydro 1013 0 0 56 8 2
+					// @hydro-local encode stride u64 sgi.hydro 1014 0 0 64 8 2
+					// @hydro-local encode cap u64 sgi.hydro 1021 0 0 72 8 2
+					// @hydro-local encode is_rle bool sgi.hydro 1026 0 0 80 1 2
+					// @hydro-local encode dim u16 sgi.hydro 1027 0 0 88 2 2
+					// @hydro-local encode pixmax u32 sgi.hydro 1031 0 0 96 4 2
+					// @hydro-local encode ctx _SgiEncCtx sgi.hydro 1052 0 0 136 80 2
 					// @hydro-local encode data_bytes u64 sgi.hydro 1065 1 0 0 8 6
-					// @hydro-local encode z u64 sgi.hydro 1069 0 0 168 8 2
-					// @hydro-local encode y u64 sgi.hydro 1072 0 0 176 8 2
+					// @hydro-local encode z u64 sgi.hydro 1069 0 0 104 8 2
+					// @hydro-local encode y u64 sgi.hydro 1072 0 0 112 8 2
 					// @hydro-local encode src_y u64 sgi.hydro 1074 1 0 0 8 6
 					// @hydro-local encode row_off u64 sgi.hydro 1075 1 3 0 8 6
 					// @hydro-local encode x u64 sgi.hydro 1076 1 0 0 8 6
 					// @hydro-local encode rc i32 sgi.hydro 1078 1 1 0 4 6
-					// @hydro-local encode entries u64 sgi.hydro 1089 0 0 184 8 2
+					// @hydro-local encode entries u64 sgi.hydro 1089 0 0 120 8 2
 					// @hydro-local encode tables_bytes u64 sgi.hydro 1090 1 0 0 8 6
-					// @hydro-local encode z2 u64 sgi.hydro 1095 0 0 192 8 2
+					// @hydro-local encode z2 u64 sgi.hydro 1095 0 0 128 8 2
 					// @hydro-local encode y2 u64 sgi.hydro 1098 1 0 0 8 6
 					// @hydro-local encode src_y2 u64 sgi.hydro 1100 1 1 0 8 6
 					// @hydro-local encode row_off2 u64 sgi.hydro 1101 1 3 0 8 6
@@ -5680,7 +5680,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l6: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u8[80], l19: u64, l20: u64, l25: u64, l27: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l6: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l25: u64, l27: u64, l17: u8[80]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc sgi.hydro:986
 								t0 := a0

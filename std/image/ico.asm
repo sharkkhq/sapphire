@@ -769,16 +769,16 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local _read_entry src const*u8 ico.hydro 105 1 0 0 8 7
-					// @hydro-local _read_entry src_len u64 ico.hydro 105 0 0 0 8 3
+					// @hydro-local _read_entry src_len u64 ico.hydro 105 0 0 16 8 3
 					// @hydro-local _read_entry dir const*_IcoDir ico.hydro 105 1 3 0 8 7
 					// @hydro-local _read_entry idx u32 ico.hydro 105 1 2 0 4 7
 					// @hydro-local _read_entry out *_IcoEntry ico.hydro 105 1 1 0 8 7
 					// @hydro-local _read_entry off u64 ico.hydro 109 1 2 0 8 6
 					// @hydro-local _read_entry w u32 ico.hydro 110 1 4 0 4 6
-					// @hydro-local _read_entry h u32 ico.hydro 114 0 0 8 4 2
-					// @hydro-local _read_entry hotx u16 ico.hydro 118 0 0 16 2 2
-					// @hydro-local _read_entry hoty u16 ico.hydro 119 0 0 24 2 2
-					// @hydro-local _read_entry bytes_in_res u64 ico.hydro 124 0 0 32 8 2
+					// @hydro-local _read_entry h u32 ico.hydro 114 0 0 24 4 2
+					// @hydro-local _read_entry hotx u16 ico.hydro 118 0 0 32 2 2
+					// @hydro-local _read_entry hoty u16 ico.hydro 119 0 0 40 2 2
+					// @hydro-local _read_entry bytes_in_res u64 ico.hydro 124 0 0 48 8 2
 					// @hydro-local _read_entry image_offset u64 ico.hydro 125 1 0 0 8 6
 					// @loc ico.hydro:105
 					align 4
@@ -795,7 +795,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l7: u64, l8: u64, l9: u64, l10: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
 								r_s1 := t0
 								r_s0 := a0
 								mem64[stack + frame.l1] = a1
@@ -956,29 +956,29 @@ contract _hydro_cb_42
 					// @hydro-local _parse_dib payload const*u8 ico.hydro 144 1 2 0 8 7
 					// @hydro-local _parse_dib payload_len u64 ico.hydro 144 1 3 0 8 7
 					// @hydro-local _parse_dib out *_DibHeader ico.hydro 144 1 0 0 8 7
-					// @hydro-local _parse_dib bi_size u32 ico.hydro 148 0 0 0 4 2
+					// @hydro-local _parse_dib bi_size u32 ico.hydro 148 0 0 8 4 2
 					// @hydro-local _parse_dib bi_w u32 ico.hydro 152 1 4 0 4 6
 					// @hydro-local _parse_dib bi_h u32 ico.hydro 156 1 1 0 4 6
-					// @hydro-local _parse_dib h u32 ico.hydro 160 0 0 8 4 2
+					// @hydro-local _parse_dib h u32 ico.hydro 160 0 0 16 4 2
 					// @hydro-local _parse_dib planes u32 ico.hydro 161 1 1 0 4 6
 					// @hydro-local _parse_dib bpp u32 ico.hydro 165 1 1 0 4 6
-					// @hydro-local _parse_dib comp u32 ico.hydro 169 0 0 16 4 2
-					// @hydro-local _parse_dib clr_used u32 ico.hydro 173 0 0 24 4 2
-					// @hydro-local _parse_dib pal_off u64 ico.hydro 174 0 0 32 8 2
+					// @hydro-local _parse_dib comp u32 ico.hydro 169 0 0 24 4 2
+					// @hydro-local _parse_dib clr_used u32 ico.hydro 173 0 0 32 4 2
+					// @hydro-local _parse_dib pal_off u64 ico.hydro 174 0 0 40 8 2
 					// @hydro-local _parse_dib pal_count u32 ico.hydro 175 1 2 0 4 6
-					// @hydro-local _parse_dib max_pal u32 ico.hydro 177 0 0 40 4 2
-					// @hydro-local _parse_dib pal_bytes u64 ico.hydro 188 0 0 48 8 2
-					// @hydro-local _parse_dib xor_off u64 ico.hydro 192 0 0 56 8 2
-					// @hydro-local _parse_dib w64 u64 ico.hydro 193 0 0 64 8 2
-					// @hydro-local _parse_dib h64 u64 ico.hydro 194 0 0 72 8 2
-					// @hydro-local _parse_dib bits_per_row u64 ico.hydro 195 0 0 80 8 2
-					// @hydro-local _parse_dib xor_stride u64 ico.hydro 196 0 0 88 8 2
-					// @hydro-local _parse_dib xor_bytes u64 ico.hydro 200 0 0 96 8 2
-					// @hydro-local _parse_dib rem u64 ico.hydro 201 0 0 104 8 2
-					// @hydro-local _parse_dib and_off u64 ico.hydro 205 0 0 112 8 2
-					// @hydro-local _parse_dib and_stride u64 ico.hydro 206 0 0 120 8 2
-					// @hydro-local _parse_dib and_bytes u64 ico.hydro 210 0 0 128 8 2
-					// @hydro-local _parse_dib has_and_mask u32 ico.hydro 211 0 0 136 4 2
+					// @hydro-local _parse_dib max_pal u32 ico.hydro 177 0 0 48 4 2
+					// @hydro-local _parse_dib pal_bytes u64 ico.hydro 188 0 0 56 8 2
+					// @hydro-local _parse_dib xor_off u64 ico.hydro 192 0 0 64 8 2
+					// @hydro-local _parse_dib w64 u64 ico.hydro 193 0 0 72 8 2
+					// @hydro-local _parse_dib h64 u64 ico.hydro 194 0 0 80 8 2
+					// @hydro-local _parse_dib bits_per_row u64 ico.hydro 195 0 0 88 8 2
+					// @hydro-local _parse_dib xor_stride u64 ico.hydro 196 0 0 96 8 2
+					// @hydro-local _parse_dib xor_bytes u64 ico.hydro 200 0 0 104 8 2
+					// @hydro-local _parse_dib rem u64 ico.hydro 201 0 0 112 8 2
+					// @hydro-local _parse_dib and_off u64 ico.hydro 205 0 0 120 8 2
+					// @hydro-local _parse_dib and_stride u64 ico.hydro 206 0 0 128 8 2
+					// @hydro-local _parse_dib and_bytes u64 ico.hydro 210 0 0 136 8 2
+					// @hydro-local _parse_dib has_and_mask u32 ico.hydro 211 0 0 144 4 2
 					// @loc ico.hydro:144
 					align 4
 					_parse_dib:
@@ -987,7 +987,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l6: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64), align 16
 								r_s2 := a0
 								r_s3 := a1
 								r_s0 := a2
@@ -1375,7 +1375,7 @@ contract _hydro_cb_42
 					// @hydro-local _fill_dib_info ent const*_IcoEntry ico.hydro 232 1 2 0 8 7
 					// @hydro-local _fill_dib_info dib const*_DibHeader ico.hydro 232 1 3 0 8 7
 					// @hydro-local _fill_dib_info fmt u32 ico.hydro 232 1 4 0 4 7
-					// @hydro-local _fill_dib_info out_bytes u64 ico.hydro 232 0 0 0 8 3
+					// @hydro-local _fill_dib_info out_bytes u64 ico.hydro 232 0 0 8 8 3
 					// @hydro-local _fill_dib_info info *it.ImageInfo ico.hydro 232 1 0 0 8 7
 					// @loc ico.hydro:232
 					align 4
@@ -1395,7 +1395,7 @@ contract _hydro_cb_42
 								mov @t0, x4
 								mov @t1, x5
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64), align 16
 								mem64[stack + frame.l4] = t0
 								t0 := t1
 								r_s0 := t0
@@ -1647,11 +1647,11 @@ contract _hydro_cb_42
 					// @hydro-local _inspect_entry dir const*_IcoDir ico.hydro 287 1 2 0 8 7
 					// @hydro-local _inspect_entry idx u32 ico.hydro 287 1 4 0 4 7
 					// @hydro-local _inspect_entry out_info *it.ImageInfo ico.hydro 287 1 0 0 8 7
-					// @hydro-local _inspect_entry ent _IcoEntry ico.hydro 288 0 0 0 32 2
+					// @hydro-local _inspect_entry ent _IcoEntry ico.hydro 288 0 0 8 32 2
 					// @hydro-local _inspect_entry rc i32 ico.hydro 289 1 1 0 4 6
 					// @hydro-local _inspect_entry payload const*u8 ico.hydro 293 1 3 0 8 6
 					// @hydro-local _inspect_entry pixels u64 ico.hydro 299 1 4 0 8 6
-					// @hydro-local _inspect_entry dib _DibHeader ico.hydro 314 0 0 32 64 2
+					// @hydro-local _inspect_entry dib _DibHeader ico.hydro 314 0 0 40 64 2
 					// @hydro-local _inspect_entry pixels2 u64 ico.hydro 319 1 1 0 8 6
 					// @loc ico.hydro:287
 					align 4
@@ -1668,7 +1668,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u8[32], l9: u8[64], e0: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u8[32], l9: u8[64]), outargs 48, align 16
 								r_s0 := t0
 								r_s3 := a0
 								r_s1 := a1
@@ -1937,31 +1937,31 @@ contract _hydro_cb_42
 
 					// @hydro-local _decode_dib payload const*u8 ico.hydro 345 1 0 0 8 7
 					// @hydro-local _decode_dib dib const*_DibHeader ico.hydro 345 1 2 0 8 7
-					// @hydro-local _decode_dib dst *u8 ico.hydro 345 0 0 0 8 3
-					// @hydro-local _decode_dib fmt u32 ico.hydro 345 0 0 8 4 3
-					// @hydro-local _decode_dib w u64 ico.hydro 346 0 0 16 8 2
-					// @hydro-local _decode_dib h u64 ico.hydro 347 0 0 24 8 2
-					// @hydro-local _decode_dib out_bpp u64 ico.hydro 348 0 0 32 8 2
-					// @hydro-local _decode_dib use_and u32 ico.hydro 352 0 0 40 4 2
-					// @hydro-local _decode_dib row u64 ico.hydro 358 0 0 48 8 2
+					// @hydro-local _decode_dib dst *u8 ico.hydro 345 0 0 8 8 3
+					// @hydro-local _decode_dib fmt u32 ico.hydro 345 0 0 16 4 3
+					// @hydro-local _decode_dib w u64 ico.hydro 346 0 0 24 8 2
+					// @hydro-local _decode_dib h u64 ico.hydro 347 0 0 32 8 2
+					// @hydro-local _decode_dib out_bpp u64 ico.hydro 348 0 0 40 8 2
+					// @hydro-local _decode_dib use_and u32 ico.hydro 352 0 0 48 4 2
+					// @hydro-local _decode_dib row u64 ico.hydro 358 0 0 56 8 2
 					// @hydro-local _decode_dib y u64 ico.hydro 360 1 1 0 8 6
-					// @hydro-local _decode_dib xor_row u64 ico.hydro 361 0 0 56 8 2
-					// @hydro-local _decode_dib and_row u64 ico.hydro 362 0 0 64 8 2
-					// @hydro-local _decode_dib dst_row u64 ico.hydro 363 0 0 72 8 2
+					// @hydro-local _decode_dib xor_row u64 ico.hydro 361 0 0 64 8 2
+					// @hydro-local _decode_dib and_row u64 ico.hydro 362 0 0 72 8 2
+					// @hydro-local _decode_dib dst_row u64 ico.hydro 363 0 0 80 8 2
 					// @hydro-local _decode_dib x u64 ico.hydro 364 1 1 0 8 6
-					// @hydro-local _decode_dib cr u8 ico.hydro 366 0 0 80 1 2
-					// @hydro-local _decode_dib cg u8 ico.hydro 367 0 0 88 1 2
-					// @hydro-local _decode_dib cb u8 ico.hydro 368 0 0 96 1 2
+					// @hydro-local _decode_dib cr u8 ico.hydro 366 0 0 88 1 2
+					// @hydro-local _decode_dib cg u8 ico.hydro 367 0 0 96 1 2
+					// @hydro-local _decode_dib cb u8 ico.hydro 368 0 0 104 1 2
 					// @hydro-local _decode_dib ca u8 ico.hydro 369 1 4 0 1 6
 					// @hydro-local _decode_dib po u64 ico.hydro 371 1 3 0 8 6
 					// @hydro-local _decode_dib po u64 ico.hydro 377 1 3 0 8 6
 					// @hydro-local _decode_dib idx u32 ico.hydro 382 1 3 0 4 6
-					// @hydro-local _decode_dib bv u32 ico.hydro 386 0 0 104 4 2
-					// @hydro-local _decode_dib bv u32 ico.hydro 393 0 0 112 4 2
-					// @hydro-local _decode_dib sh u32 ico.hydro 394 0 0 120 4 2
+					// @hydro-local _decode_dib bv u32 ico.hydro 386 0 0 112 4 2
+					// @hydro-local _decode_dib bv u32 ico.hydro 393 0 0 120 4 2
+					// @hydro-local _decode_dib sh u32 ico.hydro 394 0 0 128 4 2
 					// @hydro-local _decode_dib pe u64 ico.hydro 400 1 3 0 8 6
 					// @hydro-local _decode_dib ab u32 ico.hydro 407 1 3 0 4 6
-					// @hydro-local _decode_dib ash u32 ico.hydro 408 0 0 128 4 2
+					// @hydro-local _decode_dib ash u32 ico.hydro 408 0 0 136 4 2
 					// @hydro-local _decode_dib doff u64 ico.hydro 418 1 3 0 8 6
 					// @loc ico.hydro:345
 					align 4
@@ -1971,7 +1971,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l21: u64, l22: u64, l23: u64, l26: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l21: u64, l22: u64, l23: u64, l26: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								mem64[stack + frame.l2] = a2
@@ -2334,36 +2334,36 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local _encode_common desc const*it.EncodeDesc ico.hydro 432 0 0 0 8 3
-					// @hydro-local _encode_common ico_type u32 ico.hydro 432 0 0 8 4 3
+					// @hydro-local _encode_common desc const*it.EncodeDesc ico.hydro 432 0 0 8 8 3
+					// @hydro-local _encode_common ico_type u32 ico.hydro 432 0 0 16 4 3
 					// @hydro-local _encode_common src const*u8 ico.hydro 436 1 1 0 8 6
 					// @hydro-local _encode_common dst *u8 ico.hydro 437 1 2 0 8 6
 					// @hydro-local _encode_common w u32 ico.hydro 441 1 0 0 4 6
 					// @hydro-local _encode_common h u32 ico.hydro 442 1 4 0 4 6
-					// @hydro-local _encode_common fmt u32 ico.hydro 446 0 0 16 4 2
-					// @hydro-local _encode_common w64 u64 ico.hydro 453 0 0 24 8 2
-					// @hydro-local _encode_common h64 u64 ico.hydro 454 0 0 32 8 2
-					// @hydro-local _encode_common src_bpp u64 ico.hydro 455 0 0 40 8 2
+					// @hydro-local _encode_common fmt u32 ico.hydro 446 0 0 24 4 2
+					// @hydro-local _encode_common w64 u64 ico.hydro 453 0 0 32 8 2
+					// @hydro-local _encode_common h64 u64 ico.hydro 454 0 0 40 8 2
+					// @hydro-local _encode_common src_bpp u64 ico.hydro 455 0 0 48 8 2
 					// @hydro-local _encode_common row_bytes u64 ico.hydro 459 1 3 0 8 6
-					// @hydro-local _encode_common stride u64 ico.hydro 460 0 0 48 8 2
-					// @hydro-local _encode_common xor_bytes u64 ico.hydro 466 0 0 56 8 2
-					// @hydro-local _encode_common and_stride u64 ico.hydro 467 0 0 64 8 2
+					// @hydro-local _encode_common stride u64 ico.hydro 460 0 0 56 8 2
+					// @hydro-local _encode_common xor_bytes u64 ico.hydro 466 0 0 64 8 2
+					// @hydro-local _encode_common and_stride u64 ico.hydro 467 0 0 72 8 2
 					// @hydro-local _encode_common and_bytes u64 ico.hydro 468 1 3 0 8 6
-					// @hydro-local _encode_common res_bytes u64 ico.hydro 469 0 0 72 8 2
-					// @hydro-local _encode_common total u64 ico.hydro 470 0 0 80 8 2
-					// @hydro-local _encode_common and_base u64 ico.hydro 509 0 0 88 8 2
+					// @hydro-local _encode_common res_bytes u64 ico.hydro 469 0 0 80 8 2
+					// @hydro-local _encode_common total u64 ico.hydro 470 0 0 88 8 2
+					// @hydro-local _encode_common and_base u64 ico.hydro 509 0 0 96 8 2
 					// @hydro-local _encode_common zi u64 ico.hydro 510 1 0 0 8 6
-					// @hydro-local _encode_common row u64 ico.hydro 517 0 0 96 8 2
+					// @hydro-local _encode_common row u64 ico.hydro 517 0 0 104 8 2
 					// @hydro-local _encode_common sy u64 ico.hydro 519 1 0 0 8 6
-					// @hydro-local _encode_common srow u64 ico.hydro 520 0 0 104 8 2
-					// @hydro-local _encode_common drow u64 ico.hydro 521 0 0 112 8 2
-					// @hydro-local _encode_common arow u64 ico.hydro 522 0 0 120 8 2
+					// @hydro-local _encode_common srow u64 ico.hydro 520 0 0 112 8 2
+					// @hydro-local _encode_common drow u64 ico.hydro 521 0 0 120 8 2
+					// @hydro-local _encode_common arow u64 ico.hydro 522 0 0 128 8 2
 					// @hydro-local _encode_common x u64 ico.hydro 523 1 3 0 8 6
 					// @hydro-local _encode_common so u64 ico.hydro 525 1 0 0 8 6
 					// @hydro-local _encode_common cr u8 ico.hydro 526 1 4 0 1 6
-					// @hydro-local _encode_common cg u8 ico.hydro 527 0 0 128 1 2
-					// @hydro-local _encode_common cb u8 ico.hydro 528 0 0 136 1 2
-					// @hydro-local _encode_common ca u8 ico.hydro 529 0 0 144 1 2
+					// @hydro-local _encode_common cg u8 ico.hydro 527 0 0 136 1 2
+					// @hydro-local _encode_common cb u8 ico.hydro 528 0 0 144 1 2
+					// @hydro-local _encode_common ca u8 ico.hydro 529 0 0 152 1 2
 					// @hydro-local _encode_common doff u64 ico.hydro 545 1 0 0 8 6
 					// @hydro-local _encode_common aoff u64 ico.hydro 551 1 0 0 8 6
 					// @hydro-local _encode_common bit u32 ico.hydro 552 1 4 0 4 6
@@ -2376,7 +2376,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l27: u64, l28: u64, l29: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l27: u64, l28: u64, l29: u64), align 16
 								mem64[stack + frame.l0] = a0
 								t0 := a1
 								t0:32 := t0:32
@@ -3243,17 +3243,17 @@ contract _hydro_cb_42
 
 					// @hydro-local decode desc const*it.DecodeDesc ico.hydro 628 1 0 0 8 7
 					// @hydro-local decode src const*u8 ico.hydro 632 1 2 0 8 6
-					// @hydro-local decode dst *u8 ico.hydro 633 0 0 0 8 2
+					// @hydro-local decode dst *u8 ico.hydro 633 0 0 8 8 2
 					// @hydro-local decode fmt u32 ico.hydro 637 1 3 0 4 6
-					// @hydro-local decode dir _IcoDir ico.hydro 644 0 0 8 16 2
+					// @hydro-local decode dir _IcoDir ico.hydro 644 0 0 24 16 2
 					// @hydro-local decode rc i32 ico.hydro 645 1 1 0 4 6
-					// @hydro-local decode ent _IcoEntry ico.hydro 649 0 0 24 32 2
+					// @hydro-local decode ent _IcoEntry ico.hydro 649 0 0 40 32 2
 					// @hydro-local decode payload const*u8 ico.hydro 654 1 4 0 8 6
-					// @hydro-local decode out_bpp u64 ico.hydro 655 0 0 56 8 2
-					// @hydro-local decode sub_info it.ImageInfo ico.hydro 660 0 0 64 64 2
-					// @hydro-local decode sub it.DecodeDesc ico.hydro 661 0 0 128 80 2
+					// @hydro-local decode out_bpp u64 ico.hydro 655 0 0 16 8 2
+					// @hydro-local decode sub_info it.ImageInfo ico.hydro 660 0 0 72 64 2
+					// @hydro-local decode sub it.DecodeDesc ico.hydro 661 0 0 136 80 2
 					// @hydro-local decode info *it.ImageInfo ico.hydro 678 1 2 0 8 6
-					// @hydro-local decode dib _DibHeader ico.hydro 698 0 0 208 64 2
+					// @hydro-local decode dib _DibHeader ico.hydro 698 0 0 216 64 2
 					// @hydro-local decode pixels u64 ico.hydro 703 1 2 0 8 6
 					// @hydro-local decode out_bytes u64 ico.hydro 707 1 2 0 8 6
 					// @hydro-local decode info2 *it.ImageInfo ico.hydro 715 1 0 0 8 6
@@ -3265,7 +3265,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u8[16], l6: u8[32], l8: u64, l9: u8[64], l10: u8[80], l12: u8[64], e0: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l8: u64, l4: u8[16], l6: u8[32], l9: u8[64], l10: u8[80], l12: u8[64]), outargs 48, align 16
 								r_s0 := a0
 								// @loc ico.hydro:629
 								if r_s0 == 0 then
@@ -3786,6 +3786,6 @@ contract _hydro_cb_42
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=hydro path=ico.hydro ver=1.0.0 blake3=311d7f07050c82183d47260955becdc4f8d61b5b270a5145c4066be8ce85174b
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=d9261dde17588a3159245ef7ca21d4ed48193da438ad88830b391a0776f4ac3f
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=56bfc044d72fc5bf142c6ff557bffc3133f0986dfc46913aef64c2270ed6a719
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

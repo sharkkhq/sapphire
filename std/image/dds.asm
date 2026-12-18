@@ -2096,8 +2096,8 @@ contract _hydro_cb_42
 					// @hydro-local _parse_legacy_pf has_alpha bool dds.hydro 456 1 2 0 1 6
 					// @hydro-local _parse_legacy_pf rm u32 dds.hydro 458 1 3 0 4 6
 					// @hydro-local _parse_legacy_pf gm u32 dds.hydro 459 1 4 0 4 6
-					// @hydro-local _parse_legacy_pf bm u32 dds.hydro 460 0 0 0 4 2
-					// @hydro-local _parse_legacy_pf am u32 dds.hydro 461 0 0 8 4 2
+					// @hydro-local _parse_legacy_pf bm u32 dds.hydro 460 0 0 16 4 2
+					// @hydro-local _parse_legacy_pf am u32 dds.hydro 461 0 0 24 4 2
 					// @loc dds.hydro:414
 					align 4
 					_parse_legacy_pf:
@@ -2106,7 +2106,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l8: u64, l9: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l8: u64, l9: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s1:32 := r_s1:32
@@ -2961,14 +2961,14 @@ contract _hydro_cb_42
 					// @hydro-local _calc_mip_surface out_surf *DdsSurfaceDesc dds.hydro 565 1 1 0 8 7
 					// @hydro-local _calc_mip_surface mw u32 dds.hydro 566 1 3 0 4 6
 					// @hydro-local _calc_mip_surface mh u32 dds.hydro 567 1 4 0 4 6
-					// @hydro-local _calc_mip_surface md u32 dds.hydro 568 0 0 0 4 2
+					// @hydro-local _calc_mip_surface md u32 dds.hydro 568 0 0 8 4 2
 					// @hydro-local _calc_mip_surface row_pitch64 u64 dds.hydro 573 1 2 0 8 6
-					// @hydro-local _calc_mip_surface slice_bytes u64 dds.hydro 574 0 0 8 8 2
-					// @hydro-local _calc_mip_surface bx u64 dds.hydro 576 0 0 16 8 2
-					// @hydro-local _calc_mip_surface by u64 dds.hydro 577 0 0 24 8 2
-					// @hydro-local _calc_mip_surface bb u64 dds.hydro 578 0 0 32 8 2
-					// @hydro-local _calc_mip_surface bpp u64 dds.hydro 588 0 0 40 8 2
-					// @hydro-local _calc_mip_surface total u64 dds.hydro 605 0 0 48 8 2
+					// @hydro-local _calc_mip_surface slice_bytes u64 dds.hydro 574 0 0 16 8 2
+					// @hydro-local _calc_mip_surface bx u64 dds.hydro 576 0 0 24 8 2
+					// @hydro-local _calc_mip_surface by u64 dds.hydro 577 0 0 32 8 2
+					// @hydro-local _calc_mip_surface bb u64 dds.hydro 578 0 0 40 8 2
+					// @hydro-local _calc_mip_surface bpp u64 dds.hydro 588 0 0 48 8 2
+					// @hydro-local _calc_mip_surface total u64 dds.hydro 605 0 0 56 8 2
 					// @loc dds.hydro:565
 					align 4
 					_calc_mip_surface:
@@ -2977,7 +2977,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s2:32 := r_s2:32
@@ -3258,26 +3258,26 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local _parse_header src const*u8 dds.hydro 618 1 1 0 8 7
-					// @hydro-local _parse_header src_len u64 dds.hydro 618 0 0 0 8 3
+					// @hydro-local _parse_header src_len u64 dds.hydro 618 0 0 8 8 3
 					// @hydro-local _parse_header hdr *_DdsHeader dds.hydro 618 1 0 0 8 7
-					// @hydro-local _parse_header height u32 dds.hydro 637 0 0 8 4 2
-					// @hydro-local _parse_header width u32 dds.hydro 638 0 0 16 4 2
+					// @hydro-local _parse_header height u32 dds.hydro 637 0 0 16 4 2
+					// @hydro-local _parse_header width u32 dds.hydro 638 0 0 24 4 2
 					// @hydro-local _parse_header depth u32 dds.hydro 639 1 2 0 4 6
 					// @hydro-local _parse_header mip_cnt u32 dds.hydro 640 1 3 0 4 6
-					// @hydro-local _parse_header pf_flags u32 dds.hydro 641 0 0 24 4 2
-					// @hydro-local _parse_header fourcc u32 dds.hydro 642 0 0 32 4 2
-					// @hydro-local _parse_header rgb_bits u32 dds.hydro 643 0 0 40 4 2
-					// @hydro-local _parse_header r_mask u32 dds.hydro 644 0 0 48 4 2
-					// @hydro-local _parse_header g_mask u32 dds.hydro 645 0 0 56 4 2
-					// @hydro-local _parse_header b_mask u32 dds.hydro 646 0 0 64 4 2
-					// @hydro-local _parse_header a_mask u32 dds.hydro 647 0 0 72 4 2
+					// @hydro-local _parse_header pf_flags u32 dds.hydro 641 0 0 32 4 2
+					// @hydro-local _parse_header fourcc u32 dds.hydro 642 0 0 40 4 2
+					// @hydro-local _parse_header rgb_bits u32 dds.hydro 643 0 0 48 4 2
+					// @hydro-local _parse_header r_mask u32 dds.hydro 644 0 0 56 4 2
+					// @hydro-local _parse_header g_mask u32 dds.hydro 645 0 0 64 4 2
+					// @hydro-local _parse_header b_mask u32 dds.hydro 646 0 0 72 4 2
+					// @hydro-local _parse_header a_mask u32 dds.hydro 647 0 0 80 4 2
 					// @hydro-local _parse_header caps2 u32 dds.hydro 648 1 4 0 4 6
 					// @hydro-local _parse_header is_dx10 bool dds.hydro 669 1 3 0 1 6
-					// @hydro-local _parse_header dxgi u32 dds.hydro 675 0 0 80 4 2
-					// @hydro-local _parse_header res_dim u32 dds.hydro 676 0 0 88 4 2
-					// @hydro-local _parse_header misc_flag u32 dds.hydro 677 0 0 96 4 2
+					// @hydro-local _parse_header dxgi u32 dds.hydro 675 0 0 88 4 2
+					// @hydro-local _parse_header res_dim u32 dds.hydro 676 0 0 96 4 2
+					// @hydro-local _parse_header misc_flag u32 dds.hydro 677 0 0 104 4 2
 					// @hydro-local _parse_header arr_size u32 dds.hydro 678 1 3 0 4 6
-					// @hydro-local _parse_header misc2 u32 dds.hydro 679 0 0 104 4 2
+					// @hydro-local _parse_header misc2 u32 dds.hydro 679 0 0 112 4 2
 					// @hydro-local _parse_header rc i32 dds.hydro 681 1 1 0 4 6
 					// @hydro-local _parse_header rc i32 dds.hydro 724 1 1 0 4 6
 					// @hydro-local _parse_header faces u32 dds.hydro 739 1 1 0 4 6
@@ -3289,7 +3289,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l20: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l20: u64), align 16
 								r_s1 := a0
 								mem64[stack + frame.l1] = a1
 								r_s0 := a2
@@ -3825,15 +3825,15 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local _validate_and_locate hdr const*_DdsHeader dds.hydro 755 1 2 0 8 7
-					// @hydro-local _validate_and_locate src_len u64 dds.hydro 756 0 0 0 8 3
-					// @hydro-local _validate_and_locate want_slice u32 dds.hydro 757 0 0 8 4 3
+					// @hydro-local _validate_and_locate src_len u64 dds.hydro 756 0 0 8 8 3
+					// @hydro-local _validate_and_locate want_slice u32 dds.hydro 757 0 0 16 4 3
 					// @hydro-local _validate_and_locate want_mip u32 dds.hydro 758 1 4 0 4 7
-					// @hydro-local _validate_and_locate out_surf *DdsSurfaceDesc dds.hydro 759 0 0 16 8 3
+					// @hydro-local _validate_and_locate out_surf *DdsSurfaceDesc dds.hydro 759 0 0 24 8 3
 					// @hydro-local _validate_and_locate slice_chain_bytes u64 dds.hydro 761 1 0 0 8 6
-					// @hydro-local _validate_and_locate target_mip_off u64 dds.hydro 762 0 0 24 8 2
-					// @hydro-local _validate_and_locate target_surf DdsSurfaceDesc dds.hydro 763 0 0 32 40 2
+					// @hydro-local _validate_and_locate target_mip_off u64 dds.hydro 762 0 0 32 8 2
+					// @hydro-local _validate_and_locate target_surf DdsSurfaceDesc dds.hydro 763 0 0 40 40 2
 					// @hydro-local _validate_and_locate m u32 dds.hydro 766 1 1 0 4 6
-					// @hydro-local _validate_and_locate ms DdsSurfaceDesc dds.hydro 768 0 0 72 40 2
+					// @hydro-local _validate_and_locate ms DdsSurfaceDesc dds.hydro 768 0 0 80 40 2
 					// @hydro-local _validate_and_locate rc i32 dds.hydro 769 1 3 0 4 6
 					// @hydro-local _validate_and_locate slices64 u64 dds.hydro 784 1 1 0 8 6
 					// @hydro-local _validate_and_locate total_data u64 dds.hydro 788 1 1 0 8 6
@@ -3854,7 +3854,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l6: u64, l7: u8[40], l9: u8[40], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l4: u64, l6: u64, l7: u8[40], l9: u8[40]), align 16
 								mem64[stack + frame.l4] = t0
 								r_s2 := a0
 								mem64[stack + frame.l1] = a1
@@ -4058,7 +4058,7 @@ contract _hydro_cb_42
 					// @hydro-local _fill_image_info mip0_bytes u64 dds.hydro 808 1 4 0 8 7
 					// @hydro-local _fill_image_info info *it.ImageInfo dds.hydro 808 1 1 0 8 7
 					// @hydro-local _fill_image_info pixels u64 dds.hydro 809 1 3 0 8 6
-					// @hydro-local _fill_image_info rgba8_bytes u64 dds.hydro 813 0 0 0 8 2
+					// @hydro-local _fill_image_info rgba8_bytes u64 dds.hydro 813 0 0 8 8 2
 					// @hydro-local _fill_image_info native_bpp u64 dds.hydro 815 1 2 0 8 6
 					// @hydro-local _fill_image_info native_bytes u64 dds.hydro 826 1 2 0 8 6
 					// @hydro-local _fill_image_info dec_bytes u64 dds.hydro 827 1 2 0 8 6
@@ -4070,7 +4070,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64), align 16
 								r_s0 := a0
 								r_s4 := a1
 								r_s1 := a2
@@ -4301,38 +4301,38 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local _decode_bc2_surface blocks const*u8 dds.hydro 869 0 0 0 8 3
+					// @hydro-local _decode_bc2_surface blocks const*u8 dds.hydro 869 0 0 16 8 3
 					// @hydro-local _decode_bc2_surface width u32 dds.hydro 870 1 0 0 4 7
 					// @hydro-local _decode_bc2_surface height u32 dds.hydro 871 1 1 0 4 7
 					// @hydro-local _decode_bc2_surface dst *u8 dds.hydro 872 1 3 0 8 7
-					// @hydro-local _decode_bc2_surface w64 u64 dds.hydro 874 0 0 8 8 2
-					// @hydro-local _decode_bc2_surface h64 u64 dds.hydro 875 0 0 16 8 2
-					// @hydro-local _decode_bc2_surface bx_cnt u64 dds.hydro 876 0 0 24 8 2
-					// @hydro-local _decode_bc2_surface by_cnt u64 dds.hydro 877 0 0 32 8 2
-					// @hydro-local _decode_bc2_surface blk_off u64 dds.hydro 878 0 0 40 8 2
-					// @hydro-local _decode_bc2_surface by u64 dds.hydro 879 0 0 48 8 2
-					// @hydro-local _decode_bc2_surface bx u64 dds.hydro 881 0 0 56 8 2
-					// @hydro-local _decode_bc2_surface alpha64 u64 dds.hydro 883 0 0 64 8 2
+					// @hydro-local _decode_bc2_surface w64 u64 dds.hydro 874 0 0 24 8 2
+					// @hydro-local _decode_bc2_surface h64 u64 dds.hydro 875 0 0 32 8 2
+					// @hydro-local _decode_bc2_surface bx_cnt u64 dds.hydro 876 0 0 40 8 2
+					// @hydro-local _decode_bc2_surface by_cnt u64 dds.hydro 877 0 0 48 8 2
+					// @hydro-local _decode_bc2_surface blk_off u64 dds.hydro 878 0 0 56 8 2
+					// @hydro-local _decode_bc2_surface by u64 dds.hydro 879 0 0 64 8 2
+					// @hydro-local _decode_bc2_surface bx u64 dds.hydro 881 0 0 72 8 2
+					// @hydro-local _decode_bc2_surface alpha64 u64 dds.hydro 883 0 0 80 8 2
 					// @hydro-local _decode_bc2_surface col0 u16 dds.hydro 884 1 0 0 2 6
 					// @hydro-local _decode_bc2_surface col1 u16 dds.hydro 885 1 1 0 2 6
-					// @hydro-local _decode_bc2_surface cbits u32 dds.hydro 886 0 0 72 4 2
+					// @hydro-local _decode_bc2_surface cbits u32 dds.hydro 886 0 0 88 4 2
 					// @hydro-local _decode_bc2_surface r0_5 u32 dds.hydro 889 1 2 0 4 6
 					// @hydro-local _decode_bc2_surface g0_6 u32 dds.hydro 890 1 4 0 4 6
 					// @hydro-local _decode_bc2_surface b0_5 u32 dds.hydro 891 1 0 0 4 6
-					// @hydro-local _decode_bc2_surface r1_5 u32 dds.hydro 892 0 0 80 4 2
-					// @hydro-local _decode_bc2_surface g1_6 u32 dds.hydro 893 0 0 88 4 2
+					// @hydro-local _decode_bc2_surface r1_5 u32 dds.hydro 892 0 0 96 4 2
+					// @hydro-local _decode_bc2_surface g1_6 u32 dds.hydro 893 0 0 104 4 2
 					// @hydro-local _decode_bc2_surface b1_5 u32 dds.hydro 894 1 1 0 4 6
-					// @hydro-local _decode_bc2_surface pr [4]u8 dds.hydro 896 0 0 96 4 2
-					// @hydro-local _decode_bc2_surface pg [4]u8 dds.hydro 897 0 0 104 4 2
-					// @hydro-local _decode_bc2_surface pb [4]u8 dds.hydro 898 0 0 112 4 2
+					// @hydro-local _decode_bc2_surface pr [4]u8 dds.hydro 896 0 0 112 4 2
+					// @hydro-local _decode_bc2_surface pg [4]u8 dds.hydro 897 0 0 120 4 2
+					// @hydro-local _decode_bc2_surface pb [4]u8 dds.hydro 898 0 0 128 4 2
 					// @hydro-local _decode_bc2_surface ty u64 dds.hydro 914 1 1 0 8 6
-					// @hydro-local _decode_bc2_surface py u64 dds.hydro 916 0 0 120 8 2
+					// @hydro-local _decode_bc2_surface py u64 dds.hydro 916 0 0 136 8 2
 					// @hydro-local _decode_bc2_surface tx u64 dds.hydro 918 1 0 0 8 6
 					// @hydro-local _decode_bc2_surface px u64 dds.hydro 920 1 2 0 8 6
-					// @hydro-local _decode_bc2_surface idx u32 dds.hydro 922 0 0 128 4 2
+					// @hydro-local _decode_bc2_surface idx u32 dds.hydro 922 0 0 144 4 2
 					// @hydro-local _decode_bc2_surface ci u32 dds.hydro 923 1 4 0 4 6
-					// @hydro-local _decode_bc2_surface a4 u32 dds.hydro 924 0 0 136 4 2
-					// @hydro-local _decode_bc2_surface a8 u8 dds.hydro 925 0 0 144 1 2
+					// @hydro-local _decode_bc2_surface a4 u32 dds.hydro 924 0 0 152 4 2
+					// @hydro-local _decode_bc2_surface a8 u8 dds.hydro 925 0 0 160 1 2
 					// @hydro-local _decode_bc2_surface doff u64 dds.hydro 926 1 2 0 8 6
 					// @loc dds.hydro:868
 					align 4
@@ -4342,7 +4342,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l14: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l25: u64, l28: u64, l30: u64, l31: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l14: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l25: u64, l28: u64, l30: u64, l31: u64), align 16
 								mem64[stack + frame.l0] = a0
 								r_s0 := a1
 								r_s0:32 := r_s0:32
@@ -4932,31 +4932,31 @@ contract _hydro_cb_42
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 src const*u8 dds.hydro 946 1 3 0 8 7
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 width u32 dds.hydro 947 1 0 0 4 7
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 height u32 dds.hydro 948 1 2 0 4 7
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 dst *u8 dds.hydro 949 0 0 0 8 3
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 r_sh u32 dds.hydro 951 0 0 8 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 r_bits u32 dds.hydro 951 0 0 16 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 g_sh u32 dds.hydro 952 0 0 24 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 g_bits u32 dds.hydro 952 0 0 32 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 b_sh u32 dds.hydro 953 0 0 40 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 b_bits u32 dds.hydro 953 0 0 48 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 a_sh u32 dds.hydro 954 0 0 56 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 a_bits u32 dds.hydro 954 0 0 64 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 has_a bool dds.hydro 955 0 0 72 1 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 is_lum bool dds.hydro 956 0 0 80 1 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 is_alpha bool dds.hydro 957 0 0 88 1 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 bpp u64 dds.hydro 958 0 0 96 8 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 total_px u64 dds.hydro 960 0 0 104 8 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 dst *u8 dds.hydro 949 0 0 8 8 3
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 r_sh u32 dds.hydro 951 0 0 16 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 r_bits u32 dds.hydro 951 0 0 24 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 g_sh u32 dds.hydro 952 0 0 32 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 g_bits u32 dds.hydro 952 0 0 40 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 b_sh u32 dds.hydro 953 0 0 48 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 b_bits u32 dds.hydro 953 0 0 56 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 a_sh u32 dds.hydro 954 0 0 64 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 a_bits u32 dds.hydro 954 0 0 72 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 has_a bool dds.hydro 955 0 0 80 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 is_lum bool dds.hydro 956 0 0 88 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 is_alpha bool dds.hydro 957 0 0 96 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 bpp u64 dds.hydro 958 0 0 104 8 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 total_px u64 dds.hydro 960 0 0 112 8 2
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 i u64 dds.hydro 961 1 4 0 8 6
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 soff u64 dds.hydro 963 1 2 0 8 6
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 px u32 dds.hydro 964 1 0 0 4 6
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 p0 u32 dds.hydro 970 0 0 112 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 p1 u32 dds.hydro 971 0 0 120 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 p2 u32 dds.hydro 972 0 0 128 4 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 rv u8 dds.hydro 978 0 0 136 1 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 gv u8 dds.hydro 979 0 0 144 1 2
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 bv u8 dds.hydro 980 0 0 152 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 p0 u32 dds.hydro 970 0 0 120 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 p1 u32 dds.hydro 971 0 0 128 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 p2 u32 dds.hydro 972 0 0 136 4 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 rv u8 dds.hydro 978 0 0 144 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 gv u8 dds.hydro 979 0 0 152 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 bv u8 dds.hydro 980 0 0 160 1 2
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 av u8 dds.hydro 981 1 2 0 1 6
-					// @hydro-local _decode_legacy_uncomp_to_rgba8 lum u8 dds.hydro 983 0 0 160 1 2
+					// @hydro-local _decode_legacy_uncomp_to_rgba8 lum u8 dds.hydro 983 0 0 168 1 2
 					// @hydro-local _decode_legacy_uncomp_to_rgba8 doff u64 dds.hydro 1008 1 0 0 8 6
 					// @loc dds.hydro:944
 					align 4
@@ -4973,7 +4973,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, e0: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64), outargs 48, align 16
 								mem64[stack + frame.l4] = t0
 								r_s1 := a0
 								r_s3 := a1
@@ -5563,36 +5563,36 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local _decode_legacy_custom_native hdr const*_DdsHeader dds.hydro 1035 1 1 0 8 7
-					// @hydro-local _decode_legacy_custom_native src const*u8 dds.hydro 1036 0 0 0 8 3
+					// @hydro-local _decode_legacy_custom_native src const*u8 dds.hydro 1036 0 0 16 8 3
 					// @hydro-local _decode_legacy_custom_native width u32 dds.hydro 1037 1 0 0 4 7
 					// @hydro-local _decode_legacy_custom_native height u32 dds.hydro 1038 1 3 0 4 7
 					// @hydro-local _decode_legacy_custom_native dst *u8 dds.hydro 1039 1 2 0 8 7
-					// @hydro-local _decode_legacy_custom_native r_sh u32 dds.hydro 1041 0 0 8 4 2
-					// @hydro-local _decode_legacy_custom_native r_bits u32 dds.hydro 1041 0 0 16 4 2
-					// @hydro-local _decode_legacy_custom_native g_sh u32 dds.hydro 1042 0 0 24 4 2
-					// @hydro-local _decode_legacy_custom_native g_bits u32 dds.hydro 1042 0 0 32 4 2
-					// @hydro-local _decode_legacy_custom_native b_sh u32 dds.hydro 1043 0 0 40 4 2
-					// @hydro-local _decode_legacy_custom_native b_bits u32 dds.hydro 1043 0 0 48 4 2
-					// @hydro-local _decode_legacy_custom_native a_sh u32 dds.hydro 1044 0 0 56 4 2
-					// @hydro-local _decode_legacy_custom_native a_bits u32 dds.hydro 1044 0 0 64 4 2
-					// @hydro-local _decode_legacy_custom_native has_a bool dds.hydro 1045 0 0 72 1 2
-					// @hydro-local _decode_legacy_custom_native bpp u64 dds.hydro 1046 0 0 80 8 2
-					// @hydro-local _decode_legacy_custom_native total_px u64 dds.hydro 1047 0 0 88 8 2
-					// @hydro-local _decode_legacy_custom_native fmt u32 dds.hydro 1048 0 0 96 4 2
+					// @hydro-local _decode_legacy_custom_native r_sh u32 dds.hydro 1041 0 0 24 4 2
+					// @hydro-local _decode_legacy_custom_native r_bits u32 dds.hydro 1041 0 0 32 4 2
+					// @hydro-local _decode_legacy_custom_native g_sh u32 dds.hydro 1042 0 0 40 4 2
+					// @hydro-local _decode_legacy_custom_native g_bits u32 dds.hydro 1042 0 0 48 4 2
+					// @hydro-local _decode_legacy_custom_native b_sh u32 dds.hydro 1043 0 0 56 4 2
+					// @hydro-local _decode_legacy_custom_native b_bits u32 dds.hydro 1043 0 0 64 4 2
+					// @hydro-local _decode_legacy_custom_native a_sh u32 dds.hydro 1044 0 0 72 4 2
+					// @hydro-local _decode_legacy_custom_native a_bits u32 dds.hydro 1044 0 0 80 4 2
+					// @hydro-local _decode_legacy_custom_native has_a bool dds.hydro 1045 0 0 88 1 2
+					// @hydro-local _decode_legacy_custom_native bpp u64 dds.hydro 1046 0 0 96 8 2
+					// @hydro-local _decode_legacy_custom_native total_px u64 dds.hydro 1047 0 0 104 8 2
+					// @hydro-local _decode_legacy_custom_native fmt u32 dds.hydro 1048 0 0 112 4 2
 					// @hydro-local _decode_legacy_custom_native i u64 dds.hydro 1049 1 3 0 8 6
 					// @hydro-local _decode_legacy_custom_native soff u64 dds.hydro 1051 1 4 0 8 6
 					// @hydro-local _decode_legacy_custom_native px u32 dds.hydro 1052 1 0 0 4 6
-					// @hydro-local _decode_legacy_custom_native p0 u32 dds.hydro 1058 0 0 104 4 2
-					// @hydro-local _decode_legacy_custom_native p1 u32 dds.hydro 1059 0 0 112 4 2
-					// @hydro-local _decode_legacy_custom_native p2 u32 dds.hydro 1060 0 0 120 4 2
+					// @hydro-local _decode_legacy_custom_native p0 u32 dds.hydro 1058 0 0 120 4 2
+					// @hydro-local _decode_legacy_custom_native p1 u32 dds.hydro 1059 0 0 128 4 2
+					// @hydro-local _decode_legacy_custom_native p2 u32 dds.hydro 1060 0 0 136 4 2
 					// @hydro-local _decode_legacy_custom_native doff u64 dds.hydro 1067 1 4 0 8 6
 					// @hydro-local _decode_legacy_custom_native doff u64 dds.hydro 1072 1 4 0 8 6
-					// @hydro-local _decode_legacy_custom_native av u8 dds.hydro 1073 0 0 128 1 2
+					// @hydro-local _decode_legacy_custom_native av u8 dds.hydro 1073 0 0 144 1 2
 					// @hydro-local _decode_legacy_custom_native doff u64 dds.hydro 1082 1 4 0 8 6
-					// @hydro-local _decode_legacy_custom_native lum u8 dds.hydro 1083 0 0 136 1 2
-					// @hydro-local _decode_legacy_custom_native av u8 dds.hydro 1084 0 0 144 1 2
+					// @hydro-local _decode_legacy_custom_native lum u8 dds.hydro 1083 0 0 152 1 2
+					// @hydro-local _decode_legacy_custom_native av u8 dds.hydro 1084 0 0 160 1 2
 					// @hydro-local _decode_legacy_custom_native doff u64 dds.hydro 1088 1 4 0 8 6
-					// @hydro-local _decode_legacy_custom_native v16 u16 dds.hydro 1089 0 0 152 2 2
+					// @hydro-local _decode_legacy_custom_native v16 u16 dds.hydro 1089 0 0 168 2 2
 					// @hydro-local _decode_legacy_custom_native av u8 dds.hydro 1093 1 4 0 1 6
 					// @loc dds.hydro:1034
 					align 4
@@ -5609,7 +5609,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l20: u64, l21: u64, l22: u64, l25: u64, l27: u64, l28: u64, l30: u64, e0: u64, e1: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l20: u64, l21: u64, l22: u64, l25: u64, l27: u64, l28: u64, l30: u64), outargs 48, align 16
 								r_s2 := t0
 								r_s1 := a0
 								mem64[stack + frame.l1] = a1
@@ -6182,12 +6182,12 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local _decode_dx10_uncomp_to_rgba8 pixel_fmt u32 dds.hydro 1107 0 0 0 4 3
+					// @hydro-local _decode_dx10_uncomp_to_rgba8 pixel_fmt u32 dds.hydro 1107 0 0 16 4 3
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 src const*u8 dds.hydro 1108 1 2 0 8 7
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 width u32 dds.hydro 1109 1 0 0 4 7
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 height u32 dds.hydro 1110 1 3 0 4 7
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 dst *u8 dds.hydro 1111 1 1 0 8 7
-					// @hydro-local _decode_dx10_uncomp_to_rgba8 total_px u64 dds.hydro 1113 0 0 8 8 2
+					// @hydro-local _decode_dx10_uncomp_to_rgba8 total_px u64 dds.hydro 1113 0 0 24 8 2
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 i u64 dds.hydro 1114 1 0 0 8 6
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 off u64 dds.hydro 1117 1 3 0 8 6
 					// @hydro-local _decode_dx10_uncomp_to_rgba8 g u8 dds.hydro 1127 1 4 0 1 6
@@ -6209,7 +6209,7 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l5: u64), align 16
 								r_s1 := t0
 								t0 := a0
 								t0:32 := t0:32
@@ -7171,10 +7171,10 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc dds.hydro 1328 1 0 0 8 7
-					// @hydro-local decode hdr _DdsHeader dds.hydro 1332 0 0 0 88 2
+					// @hydro-local decode hdr _DdsHeader dds.hydro 1332 0 0 16 88 2
 					// @hydro-local decode rc i32 dds.hydro 1333 1 1 0 4 6
-					// @hydro-local decode surf DdsSurfaceDesc dds.hydro 1337 0 0 88 40 2
-					// @hydro-local decode mip0 DdsSurfaceDesc dds.hydro 1344 0 0 128 40 2
+					// @hydro-local decode surf DdsSurfaceDesc dds.hydro 1337 0 0 104 40 2
+					// @hydro-local decode mip0 DdsSurfaceDesc dds.hydro 1344 0 0 144 40 2
 					// @hydro-local decode src_surf const*u8 dds.hydro 1355 1 2 0 8 6
 					// @hydro-local decode dst_cap u64 dds.hydro 1356 1 4 0 8 6
 					// @hydro-local decode keep_blocks bool dds.hydro 1357 1 1 0 1 6
@@ -7182,7 +7182,7 @@ contract _hydro_cb_42
 					// @hydro-local decode px_cnt u64 dds.hydro 1374 1 1 0 8 6
 					// @hydro-local decode out_bytes u64 dds.hydro 1378 1 1 0 8 6
 					// @hydro-local decode tfmt u16 dds.hydro 1386 1 1 0 2 6
-					// @hydro-local decode req tex_codec.TexBlockDecodeReq dds.hydro 1390 0 0 168 48 2
+					// @hydro-local decode req tex_codec.TexBlockDecodeReq dds.hydro 1390 0 0 184 48 2
 					// @hydro-local decode drc i64 dds.hydro 1400 1 1 0 8 6
 					// @hydro-local decode want_uncomp u32 dds.hydro 1411 1 1 0 4 6
 					// @hydro-local decode px_cnt u64 dds.hydro 1429 1 3 0 8 6
@@ -7196,7 +7196,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[88], l3: u8[40], l4: u8[40], l12: u8[48], e0: u64, e1: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u8[88], l3: u8[40], l4: u8[40], l12: u8[48]), outargs 48, align 16
 								r_s0 := a0
 								// @loc dds.hydro:1329
 								if r_s0 == 0 then
@@ -7852,7 +7852,7 @@ contract _hydro_cb_42
 
 					// @hydro-local encode_bound width u32 dds.hydro 1469 2 0 0 4 7
 					// @hydro-local encode_bound height u32 dds.hydro 1469 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 dds.hydro 1469 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 dds.hydro 1469 0 0 8 4 3
 					// @hydro-local encode_bound prod u64 dds.hydro 1473 2 3 0 8 6
 					// @loc dds.hydro:1469
 					align 4
@@ -7862,7 +7862,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(l2: u64, e0: u64), align 16
+							frame locals(e0: u64, l2: u64), align 16
 								r_s5:32 := r_s5:32
 								r_s6:32 := r_s6:32
 								t0 := a2
@@ -7907,19 +7907,19 @@ contract _hydro_cb_42
 
 					// @hydro-local encode desc const*it.EncodeDesc dds.hydro 1480 1 0 0 8 7
 					// @hydro-local encode fmt u32 dds.hydro 1488 1 1 0 4 6
-					// @hydro-local encode dxgi u32 dds.hydro 1493 0 0 0 4 2
-					// @hydro-local encode is_block u32 dds.hydro 1494 0 0 8 4 2
-					// @hydro-local encode unit_bytes u32 dds.hydro 1495 0 0 16 4 2
+					// @hydro-local encode dxgi u32 dds.hydro 1493 0 0 24 4 2
+					// @hydro-local encode is_block u32 dds.hydro 1494 0 0 32 4 2
+					// @hydro-local encode unit_bytes u32 dds.hydro 1495 0 0 40 4 2
 					// @hydro-local encode rc i32 dds.hydro 1496 1 1 0 4 6
 					// @hydro-local encode row_count u64 dds.hydro 1501 1 3 0 8 6
 					// @hydro-local encode row_bytes u64 dds.hydro 1502 1 2 0 8 6
 					// @hydro-local encode bx u64 dds.hydro 1504 1 1 0 8 6
 					// @hydro-local encode by u64 dds.hydro 1505 1 4 0 8 6
 					// @hydro-local encode data_bytes u64 dds.hydro 1522 1 1 0 8 6
-					// @hydro-local encode total_bytes u64 dds.hydro 1526 0 0 24 8 2
-					// @hydro-local encode pitch_or_lin u64 dds.hydro 1531 0 0 32 8 2
+					// @hydro-local encode total_bytes u64 dds.hydro 1526 0 0 48 8 2
+					// @hydro-local encode pitch_or_lin u64 dds.hydro 1531 0 0 56 8 2
 					// @hydro-local encode src_stride u64 dds.hydro 1539 1 4 0 8 6
-					// @hydro-local encode dst_data *u8 dds.hydro 1547 0 0 40 8 2
+					// @hydro-local encode dst_data *u8 dds.hydro 1547 0 0 64 8 2
 					// @hydro-local encode y u64 dds.hydro 1548 1 1 0 8 6
 					// @loc dds.hydro:1480
 					align 4
@@ -7929,7 +7929,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l11: u64, l12: u64, l14: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l11: u64, l12: u64, l14: u64), outargs 48, align 16
 								r_s0 := a0
 								// @loc dds.hydro:1481
 								if r_s0 == 0 then
@@ -8260,9 +8260,9 @@ contract _hydro_cb_42
 					// @hydro-local encode_compressed desc const*it.EncodeDesc dds.hydro 1557 1 0 0 8 7
 					// @hydro-local encode_compressed target_bc_fmt u32 dds.hydro 1557 1 1 0 4 7
 					// @hydro-local encode_compressed tfmt u16 dds.hydro 1567 1 2 0 2 6
-					// @hydro-local encode_compressed dxgi u32 dds.hydro 1575 0 0 0 4 2
-					// @hydro-local encode_compressed is_block u32 dds.hydro 1576 0 0 8 4 2
-					// @hydro-local encode_compressed blk_bytes u32 dds.hydro 1577 0 0 16 4 2
+					// @hydro-local encode_compressed dxgi u32 dds.hydro 1575 0 0 8 4 2
+					// @hydro-local encode_compressed is_block u32 dds.hydro 1576 0 0 16 4 2
+					// @hydro-local encode_compressed blk_bytes u32 dds.hydro 1577 0 0 24 4 2
 					// @hydro-local encode_compressed rc i32 dds.hydro 1578 1 1 0 4 6
 					// @hydro-local encode_compressed bx u64 dds.hydro 1583 1 1 0 8 6
 					// @hydro-local encode_compressed by u64 dds.hydro 1584 1 3 0 8 6
@@ -8281,7 +8281,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l3: u64, l4: u64, l5: u64, e0: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u64, l4: u64, l5: u64), outargs 48, align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s1:32 := r_s1:32
@@ -8619,8 +8619,8 @@ contract _hydro_cb_42
 					// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 					// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 					// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-					// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=215a561362eb4056c132cca1d2d196e775eca7fbd1e7fb77ffeda0b78bf8fe0a
-					// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=8fc092cf42ef0ce32d3cda9469f95022763fe104a556ab69efc76bca0466425b
+					// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=15aa5c0ea065c5df3d41894580785143e1d5b9c4d1c127675c0fd4a5cb6bd5cb
+					// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=4abd0c548b0592d7645eddd66e02195744c65dc73a05f2919cf04e940fbf0d8f
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

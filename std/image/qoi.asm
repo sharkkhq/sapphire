@@ -492,7 +492,7 @@ contract _hydro_cb_40
 					// @hydro-local _parse_header h u32 qoi_img.hydro 69 1 3 0 4 6
 					// @hydro-local _parse_header channels u32 qoi_img.hydro 73 1 4 0 4 6
 					// @hydro-local _parse_header colorspace u32 qoi_img.hydro 77 1 0 0 4 6
-					// @hydro-local _parse_header pixels u64 qoi_img.hydro 81 0 0 0 8 2
+					// @hydro-local _parse_header pixels u64 qoi_img.hydro 81 0 0 40 8 2
 					// @loc qoi_img.hydro:58
 					align 4
 					_parse_header:
@@ -501,7 +501,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l7: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -828,7 +828,7 @@ contract _hydro_cb_40
 					// @hydro-local decode_header src const*u8 qoi_img.hydro 131 1 0 0 8 7
 					// @hydro-local decode_header src_len usize qoi_img.hydro 131 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo qoi_img.hydro 131 1 1 0 8 7
-					// @hydro-local decode_header hdr _QoiHeader qoi_img.hydro 135 0 0 0 16 2
+					// @hydro-local decode_header hdr _QoiHeader qoi_img.hydro 135 0 0 8 16 2
 					// @hydro-local decode_header rc i32 qoi_img.hydro 136 1 0 0 4 6
 					// @hydro-local decode_header fmt u32 qoi_img.hydro 140 1 0 0 4 6
 					// @hydro-local decode_header out_bytes u64 qoi_img.hydro 144 1 2 0 8 6
@@ -840,7 +840,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[16], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[16]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -908,60 +908,60 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc qoi_img.hydro 149 0 0 0 8 3
+					// @hydro-local decode desc const*it.DecodeDesc qoi_img.hydro 149 0 0 8 8 3
 					// @hydro-local decode src const*u8 qoi_img.hydro 156 1 2 0 8 6
 					// @hydro-local decode slen u64 qoi_img.hydro 157 1 0 0 8 6
-					// @hydro-local decode dst *u8 qoi_img.hydro 158 0 0 8 8 2
-					// @hydro-local decode hdr _QoiHeader qoi_img.hydro 159 0 0 16 16 2
+					// @hydro-local decode dst *u8 qoi_img.hydro 158 0 0 16 8 2
+					// @hydro-local decode hdr _QoiHeader qoi_img.hydro 159 0 0 296 16 2
 					// @hydro-local decode rc i32 qoi_img.hydro 160 1 1 0 4 6
-					// @hydro-local decode out_fmt u32 qoi_img.hydro 167 0 0 32 4 2
+					// @hydro-local decode out_fmt u32 qoi_img.hydro 167 0 0 24 4 2
 					// @hydro-local decode out_bpp u64 qoi_img.hydro 171 1 1 0 8 6
 					// @hydro-local decode total_px u64 qoi_img.hydro 179 1 4 0 8 6
-					// @hydro-local decode out_bytes u64 qoi_img.hydro 180 0 0 40 8 2
-					// @hydro-local decode chunks_end u64 qoi_img.hydro 185 0 0 48 8 2
+					// @hydro-local decode out_bytes u64 qoi_img.hydro 180 0 0 32 8 2
+					// @hydro-local decode chunks_end u64 qoi_img.hydro 185 0 0 40 8 2
 					// @hydro-local decode pos u64 qoi_img.hydro 186 1 0 0 8 6
 					// @hydro-local decode dpos u64 qoi_img.hydro 187 1 3 0 8 6
-					// @hydro-local decode rem u64 qoi_img.hydro 188 0 0 56 8 2
-					// @hydro-local decode run u64 qoi_img.hydro 189 0 0 64 8 2
+					// @hydro-local decode rem u64 qoi_img.hydro 188 0 0 48 8 2
+					// @hydro-local decode run u64 qoi_img.hydro 189 0 0 56 8 2
 					// @hydro-local decode px u32 qoi_img.hydro 190 1 1 0 4 6
-					// @hydro-local decode idx [64]u32 qoi_img.hydro 191 0 0 72 256 2
+					// @hydro-local decode idx [64]u32 qoi_img.hydro 191 0 0 312 256 2
 					// @hydro-local decode z u64 qoi_img.hydro 192 1 4 0 8 6
 					// @hydro-local decode b1 u32 qoi_img.hydro 205 1 4 0 4 6
-					// @hydro-local decode rr u32 qoi_img.hydro 211 0 0 328 4 2
-					// @hydro-local decode gg u32 qoi_img.hydro 212 0 0 336 4 2
-					// @hydro-local decode bb u32 qoi_img.hydro 213 0 0 344 4 2
-					// @hydro-local decode ra u32 qoi_img.hydro 220 0 0 352 4 2
-					// @hydro-local decode ga u32 qoi_img.hydro 221 0 0 360 4 2
-					// @hydro-local decode ba u32 qoi_img.hydro 222 0 0 368 4 2
-					// @hydro-local decode aa u32 qoi_img.hydro 223 0 0 376 4 2
-					// @hydro-local decode op u32 qoi_img.hydro 227 0 0 384 4 2
-					// @hydro-local decode slot u64 qoi_img.hydro 229 0 0 392 8 2
-					// @hydro-local decode r0 u32 qoi_img.hydro 232 0 0 400 4 2
-					// @hydro-local decode g0 u32 qoi_img.hydro 233 0 0 408 4 2
-					// @hydro-local decode b0 u32 qoi_img.hydro 234 0 0 416 4 2
-					// @hydro-local decode nr u32 qoi_img.hydro 235 0 0 424 4 2
-					// @hydro-local decode ng u32 qoi_img.hydro 236 0 0 432 4 2
-					// @hydro-local decode nb u32 qoi_img.hydro 237 0 0 440 4 2
-					// @hydro-local decode b2 u32 qoi_img.hydro 243 0 0 448 4 2
-					// @hydro-local decode vg u32 qoi_img.hydro 245 0 0 456 4 2
-					// @hydro-local decode r1 u32 qoi_img.hydro 246 0 0 464 4 2
-					// @hydro-local decode g1 u32 qoi_img.hydro 247 0 0 472 4 2
-					// @hydro-local decode b1c u32 qoi_img.hydro 248 0 0 480 4 2
-					// @hydro-local decode nr2 u32 qoi_img.hydro 249 0 0 488 4 2
-					// @hydro-local decode ng2 u32 qoi_img.hydro 250 0 0 496 4 2
-					// @hydro-local decode nb2 u32 qoi_img.hydro 251 0 0 504 4 2
+					// @hydro-local decode rr u32 qoi_img.hydro 211 0 0 64 4 2
+					// @hydro-local decode gg u32 qoi_img.hydro 212 0 0 72 4 2
+					// @hydro-local decode bb u32 qoi_img.hydro 213 0 0 80 4 2
+					// @hydro-local decode ra u32 qoi_img.hydro 220 0 0 88 4 2
+					// @hydro-local decode ga u32 qoi_img.hydro 221 0 0 96 4 2
+					// @hydro-local decode ba u32 qoi_img.hydro 222 0 0 104 4 2
+					// @hydro-local decode aa u32 qoi_img.hydro 223 0 0 112 4 2
+					// @hydro-local decode op u32 qoi_img.hydro 227 0 0 120 4 2
+					// @hydro-local decode slot u64 qoi_img.hydro 229 0 0 128 8 2
+					// @hydro-local decode r0 u32 qoi_img.hydro 232 0 0 136 4 2
+					// @hydro-local decode g0 u32 qoi_img.hydro 233 0 0 144 4 2
+					// @hydro-local decode b0 u32 qoi_img.hydro 234 0 0 152 4 2
+					// @hydro-local decode nr u32 qoi_img.hydro 235 0 0 160 4 2
+					// @hydro-local decode ng u32 qoi_img.hydro 236 0 0 168 4 2
+					// @hydro-local decode nb u32 qoi_img.hydro 237 0 0 176 4 2
+					// @hydro-local decode b2 u32 qoi_img.hydro 243 0 0 184 4 2
+					// @hydro-local decode vg u32 qoi_img.hydro 245 0 0 192 4 2
+					// @hydro-local decode r1 u32 qoi_img.hydro 246 0 0 200 4 2
+					// @hydro-local decode g1 u32 qoi_img.hydro 247 0 0 208 4 2
+					// @hydro-local decode b1c u32 qoi_img.hydro 248 0 0 216 4 2
+					// @hydro-local decode nr2 u32 qoi_img.hydro 249 0 0 224 4 2
+					// @hydro-local decode ng2 u32 qoi_img.hydro 250 0 0 232 4 2
+					// @hydro-local decode nb2 u32 qoi_img.hydro 251 0 0 240 4 2
 					// @hydro-local decode run_extra u64 qoi_img.hydro 254 1 4 0 8 6
 					// @hydro-local decode orr u32 qoi_img.hydro 264 1 4 0 4 6
-					// @hydro-local decode ogg u32 qoi_img.hydro 265 0 0 512 4 2
-					// @hydro-local decode obb u32 qoi_img.hydro 266 0 0 520 4 2
-					// @hydro-local decode oaa u32 qoi_img.hydro 267 0 0 528 4 2
+					// @hydro-local decode ogg u32 qoi_img.hydro 265 0 0 248 4 2
+					// @hydro-local decode obb u32 qoi_img.hydro 266 0 0 256 4 2
+					// @hydro-local decode oaa u32 qoi_img.hydro 267 0 0 264 4 2
 					// @hydro-local decode e0 u32 qoi_img.hydro 292 1 0 0 4 6
 					// @hydro-local decode e1 u32 qoi_img.hydro 293 1 1 0 4 6
 					// @hydro-local decode e2 u32 qoi_img.hydro 294 1 3 0 4 6
 					// @hydro-local decode e3 u32 qoi_img.hydro 295 1 4 0 4 6
-					// @hydro-local decode e4 u32 qoi_img.hydro 296 0 0 536 4 2
-					// @hydro-local decode e5 u32 qoi_img.hydro 297 0 0 544 4 2
-					// @hydro-local decode e6 u32 qoi_img.hydro 298 0 0 552 4 2
+					// @hydro-local decode e4 u32 qoi_img.hydro 296 0 0 272 4 2
+					// @hydro-local decode e5 u32 qoi_img.hydro 297 0 0 280 4 2
+					// @hydro-local decode e6 u32 qoi_img.hydro 298 0 0 288 4 2
 					// @hydro-local decode e7 u32 qoi_img.hydro 299 1 2 0 4 6
 					// @loc qoi_img.hydro:149
 					align 4
@@ -971,7 +971,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l4: u8[16], l6: u64, l9: u64, l10: u64, l13: u64, l14: u64, l16: u8[256], l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l46: u64, l51: u64, l52: u64, l53: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l6: u64, l9: u64, l10: u64, l13: u64, l14: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l46: u64, l51: u64, l52: u64, l53: u64, l4: u8[16], l16: u8[256]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc qoi_img.hydro:150
 								t0 := a0
@@ -1726,7 +1726,7 @@ contract _hydro_cb_40
 					// @hydro-local encode_bound width u32 qoi_img.hydro 310 2 3 0 4 7
 					// @hydro-local encode_bound height u32 qoi_img.hydro 310 1 0 0 4 7
 					// @hydro-local encode_bound flags u32 qoi_img.hydro 310 1 1 0 4 7
-					// @hydro-local encode_bound _unused u32 qoi_img.hydro 311 0 0 0 4 2
+					// @hydro-local encode_bound _unused u32 qoi_img.hydro 311 0 0 8 4 2
 					// @hydro-local encode_bound px u64 qoi_img.hydro 315 2 3 0 8 6
 					// @loc qoi_img.hydro:310
 					align 4
@@ -1736,7 +1736,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
-							frame save abi.s0, abi.s1, locals(l3: u64, e0: u64), align 16
+							frame save abi.s0, abi.s1, locals(e0: u64, l3: u64), align 16
 								r_s8 := a0
 								r_s8:32 := r_s8:32
 								r_s0 := a1
@@ -1791,49 +1791,49 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc qoi_img.hydro 325 0 0 0 8 3
+					// @hydro-local encode desc const*it.EncodeDesc qoi_img.hydro 325 0 0 8 8 3
 					// @hydro-local encode w u32 qoi_img.hydro 332 1 0 0 4 6
 					// @hydro-local encode h u32 qoi_img.hydro 333 1 2 0 4 6
 					// @hydro-local encode total_px u64 qoi_img.hydro 337 1 1 0 8 6
 					// @hydro-local encode fmt u32 qoi_img.hydro 341 1 1 0 4 6
-					// @hydro-local encode channels u32 qoi_img.hydro 345 0 0 8 4 2
-					// @hydro-local encode bpp u64 qoi_img.hydro 346 0 0 16 8 2
-					// @hydro-local encode w64 u64 qoi_img.hydro 356 0 0 24 8 2
-					// @hydro-local encode h64 u64 qoi_img.hydro 357 0 0 32 8 2
+					// @hydro-local encode channels u32 qoi_img.hydro 345 0 0 16 4 2
+					// @hydro-local encode bpp u64 qoi_img.hydro 346 0 0 24 8 2
+					// @hydro-local encode w64 u64 qoi_img.hydro 356 0 0 32 8 2
+					// @hydro-local encode h64 u64 qoi_img.hydro 357 0 0 40 8 2
 					// @hydro-local encode row_bytes u64 qoi_img.hydro 358 1 1 0 8 6
-					// @hydro-local encode stride u64 qoi_img.hydro 359 0 0 40 8 2
+					// @hydro-local encode stride u64 qoi_img.hydro 359 0 0 48 8 2
 					// @hydro-local encode cap u64 qoi_img.hydro 365 1 4 0 8 6
 					// @hydro-local encode dst *u8 qoi_img.hydro 369 1 1 0 8 6
-					// @hydro-local encode src const*u8 qoi_img.hydro 370 0 0 48 8 2
+					// @hydro-local encode src const*u8 qoi_img.hydro 370 0 0 56 8 2
 					// @hydro-local encode cs_byte u32 qoi_img.hydro 380 1 0 0 4 6
 					// @hydro-local encode pos u64 qoi_img.hydro 385 1 0 0 8 6
-					// @hydro-local encode idx [64]u32 qoi_img.hydro 387 0 0 56 256 2
+					// @hydro-local encode idx [64]u32 qoi_img.hydro 387 0 0 200 256 2
 					// @hydro-local encode z u64 qoi_img.hydro 388 1 2 0 8 6
-					// @hydro-local encode px_prev u32 qoi_img.hydro 393 0 0 312 4 2
+					// @hydro-local encode px_prev u32 qoi_img.hydro 393 0 0 64 4 2
 					// @hydro-local encode run u64 qoi_img.hydro 394 1 2 0 8 6
-					// @hydro-local encode y u64 qoi_img.hydro 396 0 0 320 8 2
-					// @hydro-local encode row_off u64 qoi_img.hydro 398 0 0 328 8 2
-					// @hydro-local encode x u64 qoi_img.hydro 399 0 0 336 8 2
+					// @hydro-local encode y u64 qoi_img.hydro 396 0 0 72 8 2
+					// @hydro-local encode row_off u64 qoi_img.hydro 398 0 0 80 8 2
+					// @hydro-local encode x u64 qoi_img.hydro 399 0 0 88 8 2
 					// @hydro-local encode off u64 qoi_img.hydro 401 1 3 0 8 6
-					// @hydro-local encode r u32 qoi_img.hydro 402 0 0 344 4 2
-					// @hydro-local encode g u32 qoi_img.hydro 403 0 0 352 4 2
-					// @hydro-local encode b u32 qoi_img.hydro 404 0 0 360 4 2
-					// @hydro-local encode a u32 qoi_img.hydro 405 0 0 368 4 2
-					// @hydro-local encode px u32 qoi_img.hydro 409 0 0 376 4 2
+					// @hydro-local encode r u32 qoi_img.hydro 402 0 0 96 4 2
+					// @hydro-local encode g u32 qoi_img.hydro 403 0 0 104 4 2
+					// @hydro-local encode b u32 qoi_img.hydro 404 0 0 112 4 2
+					// @hydro-local encode a u32 qoi_img.hydro 405 0 0 120 4 2
+					// @hydro-local encode px u32 qoi_img.hydro 409 0 0 128 4 2
 					// @hydro-local encode is_last bool qoi_img.hydro 410 1 3 0 1 6
 					// @hydro-local encode hash u32 qoi_img.hydro 431 1 3 0 4 6
-					// @hydro-local encode slot u64 qoi_img.hydro 432 0 0 384 8 2
+					// @hydro-local encode slot u64 qoi_img.hydro 432 0 0 136 8 2
 					// @hydro-local encode pa u32 qoi_img.hydro 441 1 3 0 4 6
 					// @hydro-local encode pr u32 qoi_img.hydro 443 1 3 0 4 6
-					// @hydro-local encode pg u32 qoi_img.hydro 444 0 0 392 4 2
-					// @hydro-local encode pb u32 qoi_img.hydro 445 0 0 400 4 2
-					// @hydro-local encode dr u32 qoi_img.hydro 446 0 0 408 4 2
-					// @hydro-local encode dg u32 qoi_img.hydro 447 0 0 416 4 2
-					// @hydro-local encode db u32 qoi_img.hydro 448 0 0 424 4 2
+					// @hydro-local encode pg u32 qoi_img.hydro 444 0 0 144 4 2
+					// @hydro-local encode pb u32 qoi_img.hydro 445 0 0 152 4 2
+					// @hydro-local encode dr u32 qoi_img.hydro 446 0 0 160 4 2
+					// @hydro-local encode dg u32 qoi_img.hydro 447 0 0 168 4 2
+					// @hydro-local encode db u32 qoi_img.hydro 448 0 0 176 4 2
 					// @hydro-local encode v1 u32 qoi_img.hydro 453 1 3 0 4 6
 					// @hydro-local encode dr_dg u32 qoi_img.hydro 460 1 3 0 4 6
-					// @hydro-local encode db_dg u32 qoi_img.hydro 461 0 0 432 4 2
-					// @hydro-local encode l1 u32 qoi_img.hydro 466 0 0 440 4 2
+					// @hydro-local encode db_dg u32 qoi_img.hydro 461 0 0 184 4 2
+					// @hydro-local encode l1 u32 qoi_img.hydro 466 0 0 192 4 2
 					// @hydro-local encode l2 u32 qoi_img.hydro 467 1 3 0 4 6
 					// @hydro-local encode k u64 qoi_img.hydro 504 1 2 0 8 6
 					// @loc qoi_img.hydro:325
@@ -1844,7 +1844,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l13: u64, l16: u8[256], l18: u64, l20: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l31: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l41: u64, l42: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l13: u64, l18: u64, l20: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l31: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l41: u64, l42: u64, l16: u8[256]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc qoi_img.hydro:326
 								t0 := a0

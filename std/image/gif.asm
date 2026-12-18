@@ -909,7 +909,7 @@ contract _hydro_cb_42
 
 					// @hydro-local _pal_find scratch const*u8 gif.hydro 170 1 4 0 8 7
 					// @hydro-local _pal_find key u32 gif.hydro 170 1 0 0 4 7
-					// @hydro-local _pal_find stored_k u32 gif.hydro 171 0 0 0 4 2
+					// @hydro-local _pal_find stored_k u32 gif.hydro 171 0 0 40 4 2
 					// @hydro-local _pal_find slot u32 gif.hydro 172 1 0 0 4 6
 					// @hydro-local _pal_find probes u32 gif.hydro 173 1 1 0 4 6
 					// @hydro-local _pal_find base u64 gif.hydro 175 1 2 0 8 6
@@ -922,7 +922,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64), align 16
 								r_s4 := a0
 								r_s0 := a1
 								r_s0:32 := r_s0:32
@@ -1057,8 +1057,8 @@ contract _hydro_cb_42
 
 					// @hydro-local _pal_insert scratch *u8 gif.hydro 189 1 1 0 8 7
 					// @hydro-local _pal_insert key u32 gif.hydro 189 1 0 0 4 7
-					// @hydro-local _pal_insert val u32 gif.hydro 189 0 0 0 4 3
-					// @hydro-local _pal_insert stored_k u32 gif.hydro 190 0 0 8 4 2
+					// @hydro-local _pal_insert val u32 gif.hydro 189 0 0 40 4 3
+					// @hydro-local _pal_insert stored_k u32 gif.hydro 190 0 0 48 4 2
 					// @hydro-local _pal_insert slot u32 gif.hydro 191 1 2 0 4 6
 					// @hydro-local _pal_insert probes u32 gif.hydro 192 1 3 0 4 6
 					// @hydro-local _pal_insert base u64 gif.hydro 194 1 0 0 8 6
@@ -1071,7 +1071,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64), align 16
 								r_s1 := a0
 								r_s0 := a1
 								r_s0:32 := r_s0:32
@@ -1318,53 +1318,53 @@ contract _hydro_cb_42
 
 					// @hydro-local _scan_gif src const*u8 gif.hydro 218 1 2 0 8 7
 					// @hydro-local _scan_gif src_len u64 gif.hydro 218 1 3 0 8 7
-					// @hydro-local _scan_gif target_frame u32 gif.hydro 218 0 0 0 4 3
+					// @hydro-local _scan_gif target_frame u32 gif.hydro 218 0 0 8 4 3
 					// @hydro-local _scan_gif meta *_GifMeta gif.hydro 218 1 1 0 8 7
 					// @hydro-local _scan_gif canvas_w u32 gif.hydro 232 1 0 0 4 6
 					// @hydro-local _scan_gif canvas_h u32 gif.hydro 233 1 4 0 4 6
-					// @hydro-local _scan_gif lsd_packed u8 gif.hydro 237 0 0 8 1 2
-					// @hydro-local _scan_gif gct_flag bool gif.hydro 238 0 0 16 1 2
-					// @hydro-local _scan_gif gct_n u32 gif.hydro 239 0 0 24 4 2
+					// @hydro-local _scan_gif lsd_packed u8 gif.hydro 237 0 0 16 1 2
+					// @hydro-local _scan_gif gct_flag bool gif.hydro 238 0 0 24 1 2
+					// @hydro-local _scan_gif gct_n u32 gif.hydro 239 0 0 32 4 2
 					// @hydro-local _scan_gif pos u64 gif.hydro 276 1 0 0 8 6
 					// @hydro-local _scan_gif gct_entries u32 gif.hydro 278 1 4 0 4 6
-					// @hydro-local _scan_gif gct_bytes u64 gif.hydro 279 0 0 32 8 2
-					// @hydro-local _scan_gif trailer_found bool gif.hydro 289 0 0 40 1 2
-					// @hydro-local _scan_gif lead u8 gif.hydro 291 0 0 48 1 2
-					// @hydro-local _scan_gif fx u32 gif.hydro 301 0 0 56 4 2
-					// @hydro-local _scan_gif fy u32 gif.hydro 302 0 0 64 4 2
-					// @hydro-local _scan_gif fw u32 gif.hydro 303 0 0 72 4 2
-					// @hydro-local _scan_gif fh u32 gif.hydro 304 0 0 80 4 2
+					// @hydro-local _scan_gif gct_bytes u64 gif.hydro 279 0 0 40 8 2
+					// @hydro-local _scan_gif trailer_found bool gif.hydro 289 0 0 48 1 2
+					// @hydro-local _scan_gif lead u8 gif.hydro 291 0 0 56 1 2
+					// @hydro-local _scan_gif fx u32 gif.hydro 301 0 0 64 4 2
+					// @hydro-local _scan_gif fy u32 gif.hydro 302 0 0 72 4 2
+					// @hydro-local _scan_gif fw u32 gif.hydro 303 0 0 80 4 2
+					// @hydro-local _scan_gif fh u32 gif.hydro 304 0 0 88 4 2
 					// @hydro-local _scan_gif ipacked u8 gif.hydro 305 1 4 0 1 6
-					// @hydro-local _scan_gif has_lct u32 gif.hydro 318 0 0 88 4 2
-					// @hydro-local _scan_gif lct_off u64 gif.hydro 319 0 0 96 8 2
-					// @hydro-local _scan_gif lct_entries u32 gif.hydro 320 0 0 104 4 2
-					// @hydro-local _scan_gif lct_n u32 gif.hydro 323 0 0 112 4 2
-					// @hydro-local _scan_gif lct_bytes u64 gif.hydro 325 0 0 120 8 2
-					// @hydro-local _scan_gif interlace u32 gif.hydro 335 0 0 128 4 2
-					// @hydro-local _scan_gif data_off u64 gif.hydro 343 0 0 136 8 2
-					// @hydro-local _scan_gif mincs u32 gif.hydro 344 0 0 144 4 2
-					// @hydro-local _scan_gif comp_len u64 gif.hydro 351 0 0 152 8 2
+					// @hydro-local _scan_gif has_lct u32 gif.hydro 318 0 0 96 4 2
+					// @hydro-local _scan_gif lct_off u64 gif.hydro 319 0 0 104 8 2
+					// @hydro-local _scan_gif lct_entries u32 gif.hydro 320 0 0 112 4 2
+					// @hydro-local _scan_gif lct_n u32 gif.hydro 323 0 0 120 4 2
+					// @hydro-local _scan_gif lct_bytes u64 gif.hydro 325 0 0 128 8 2
+					// @hydro-local _scan_gif interlace u32 gif.hydro 335 0 0 136 4 2
+					// @hydro-local _scan_gif data_off u64 gif.hydro 343 0 0 144 8 2
+					// @hydro-local _scan_gif mincs u32 gif.hydro 344 0 0 152 4 2
+					// @hydro-local _scan_gif comp_len u64 gif.hydro 351 0 0 160 8 2
 					// @hydro-local _scan_gif blen u64 gif.hydro 356 1 4 0 8 6
 					// @hydro-local _scan_gif frame_idx u32 gif.hydro 368 1 4 0 4 6
-					// @hydro-local _scan_gif pixels u64 gif.hydro 370 0 0 160 8 2
-					// @hydro-local _scan_gif label u8 gif.hydro 413 0 0 168 1 2
+					// @hydro-local _scan_gif pixels u64 gif.hydro 370 0 0 168 8 2
+					// @hydro-local _scan_gif label u8 gif.hydro 413 0 0 176 1 2
 					// @hydro-local _scan_gif sublen u64 gif.hydro 421 1 4 0 8 6
 					// @hydro-local _scan_gif gce_packed u8 gif.hydro 429 1 4 0 1 6
-					// @hydro-local _scan_gif delay u32 gif.hydro 430 0 0 176 4 2
-					// @hydro-local _scan_gif trans_idx u32 gif.hydro 431 0 0 184 4 2
+					// @hydro-local _scan_gif delay u32 gif.hydro 430 0 0 184 4 2
+					// @hydro-local _scan_gif trans_idx u32 gif.hydro 431 0 0 192 4 2
 					// @hydro-local _scan_gif id_len u64 gif.hydro 453 1 4 0 8 6
-					// @hydro-local _scan_gif is_netscape bool gif.hydro 458 0 0 192 1 2
-					// @hydro-local _scan_gif p0 u8 gif.hydro 460 0 0 200 1 2
-					// @hydro-local _scan_gif p1 u8 gif.hydro 461 0 0 208 1 2
-					// @hydro-local _scan_gif p2 u8 gif.hydro 462 0 0 216 1 2
-					// @hydro-local _scan_gif p3 u8 gif.hydro 463 0 0 224 1 2
-					// @hydro-local _scan_gif p4 u8 gif.hydro 464 0 0 232 1 2
-					// @hydro-local _scan_gif p5 u8 gif.hydro 465 0 0 240 1 2
-					// @hydro-local _scan_gif p6 u8 gif.hydro 466 0 0 248 1 2
-					// @hydro-local _scan_gif p7 u8 gif.hydro 467 0 0 256 1 2
-					// @hydro-local _scan_gif p8 u8 gif.hydro 468 0 0 264 1 2
-					// @hydro-local _scan_gif p9 u8 gif.hydro 469 0 0 272 1 2
-					// @hydro-local _scan_gif p10 u8 gif.hydro 470 0 0 280 1 2
+					// @hydro-local _scan_gif is_netscape bool gif.hydro 458 0 0 200 1 2
+					// @hydro-local _scan_gif p0 u8 gif.hydro 460 0 0 208 1 2
+					// @hydro-local _scan_gif p1 u8 gif.hydro 461 0 0 216 1 2
+					// @hydro-local _scan_gif p2 u8 gif.hydro 462 0 0 224 1 2
+					// @hydro-local _scan_gif p3 u8 gif.hydro 463 0 0 232 1 2
+					// @hydro-local _scan_gif p4 u8 gif.hydro 464 0 0 240 1 2
+					// @hydro-local _scan_gif p5 u8 gif.hydro 465 0 0 248 1 2
+					// @hydro-local _scan_gif p6 u8 gif.hydro 466 0 0 256 1 2
+					// @hydro-local _scan_gif p7 u8 gif.hydro 467 0 0 264 1 2
+					// @hydro-local _scan_gif p8 u8 gif.hydro 468 0 0 272 1 2
+					// @hydro-local _scan_gif p9 u8 gif.hydro 469 0 0 280 1 2
+					// @hydro-local _scan_gif p10 u8 gif.hydro 470 0 0 288 1 2
 					// @hydro-local _scan_gif sublen u64 gif.hydro 482 1 4 0 8 6
 					// @hydro-local _scan_gif sublen u64 gif.hydro 506 1 4 0 8 6
 					// @hydro-local _scan_gif base_scratch u64 gif.hydro 536 1 0 0 8 6
@@ -1377,7 +1377,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l34: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l34: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64), align 16
 								r_s2 := a0
 								r_s3 := a1
 								t0 := a2
@@ -2975,51 +2975,51 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc gif.hydro 644 0 0 0 8 3
-					// @hydro-local decode src const*u8 gif.hydro 648 0 0 8 8 2
-					// @hydro-local decode dst *u8 gif.hydro 649 0 0 16 8 2
-					// @hydro-local decode scratch *u8 gif.hydro 650 0 0 24 8 2
+					// @hydro-local decode desc const*it.DecodeDesc gif.hydro 644 0 0 16 8 3
+					// @hydro-local decode src const*u8 gif.hydro 648 0 0 24 8 2
+					// @hydro-local decode dst *u8 gif.hydro 649 0 0 32 8 2
+					// @hydro-local decode scratch *u8 gif.hydro 650 0 0 40 8 2
 					// @hydro-local decode src_len u64 gif.hydro 651 1 3 0 8 6
 					// @hydro-local decode dst_cap u64 gif.hydro 652 1 1 0 8 6
 					// @hydro-local decode scratch_len u64 gif.hydro 653 1 2 0 8 6
-					// @hydro-local decode out_fmt u32 gif.hydro 658 0 0 32 4 2
-					// @hydro-local decode out_bpp u64 gif.hydro 662 0 0 40 8 2
-					// @hydro-local decode meta _GifMeta gif.hydro 671 0 0 48 184 2
+					// @hydro-local decode out_fmt u32 gif.hydro 658 0 0 48 4 2
+					// @hydro-local decode out_bpp u64 gif.hydro 662 0 0 56 8 2
+					// @hydro-local decode meta _GifMeta gif.hydro 671 0 0 176 184 2
 					// @hydro-local decode rc i32 gif.hydro 672 1 0 0 4 6
 					// @hydro-local decode fw u64 gif.hydro 680 1 4 0 8 6
-					// @hydro-local decode fh u64 gif.hydro 681 0 0 232 8 2
-					// @hydro-local decode frame_pixels u64 gif.hydro 682 0 0 240 8 2
-					// @hydro-local decode sub_mode bool gif.hydro 683 0 0 248 1 2
+					// @hydro-local decode fh u64 gif.hydro 681 0 0 64 8 2
+					// @hydro-local decode frame_pixels u64 gif.hydro 682 0 0 72 8 2
+					// @hydro-local decode sub_mode bool gif.hydro 683 0 0 80 1 2
 					// @hydro-local decode out_pixels u64 gif.hydro 684 1 0 0 8 6
-					// @hydro-local decode out_bytes u64 gif.hydro 688 0 0 256 8 2
-					// @hydro-local decode comp_len u64 gif.hydro 693 0 0 264 8 2
-					// @hydro-local decode dec_off u64 gif.hydro 697 0 0 272 8 2
+					// @hydro-local decode out_bytes u64 gif.hydro 688 0 0 88 8 2
+					// @hydro-local decode comp_len u64 gif.hydro 693 0 0 96 8 2
+					// @hydro-local decode dec_off u64 gif.hydro 697 0 0 104 8 2
 					// @hydro-local decode need_scratch u64 gif.hydro 701 1 0 0 8 6
 					// @hydro-local decode pos u64 gif.hydro 710 1 0 0 8 6
 					// @hydro-local decode written u64 gif.hydro 711 1 2 0 8 6
 					// @hydro-local decode blen u64 gif.hydro 716 1 1 0 8 6
-					// @hydro-local decode ldesc lzw.LzwDesc gif.hydro 736 0 0 280 56 2
+					// @hydro-local decode ldesc lzw.LzwDesc gif.hydro 736 0 0 360 56 2
 					// @hydro-local decode dec_out usize gif.hydro 745 1 1 0 8 6
 					// @hydro-local decode lrc i32 gif.hydro 745 1 0 0 4 6
 					// @hydro-local decode pal_off u64 gif.hydro 757 1 1 0 8 6
 					// @hydro-local decode pal_entries u32 gif.hydro 758 1 0 0 4 6
-					// @hydro-local decode wctx _DecWrite gif.hydro 776 0 0 336 32 2
-					// @hydro-local decode decoded_base u64 gif.hydro 784 0 0 368 8 2
+					// @hydro-local decode wctx _DecWrite gif.hydro 776 0 0 416 32 2
+					// @hydro-local decode decoded_base u64 gif.hydro 784 0 0 112 8 2
 					// @hydro-local decode stream_pos u64 gif.hydro 785 1 2 0 8 6
-					// @hydro-local decode base_x u64 gif.hydro 786 0 0 376 8 2
-					// @hydro-local decode base_y u64 gif.hydro 787 0 0 384 8 2
-					// @hydro-local decode canvas_w u64 gif.hydro 788 0 0 392 8 2
+					// @hydro-local decode base_x u64 gif.hydro 786 0 0 120 8 2
+					// @hydro-local decode base_y u64 gif.hydro 787 0 0 128 8 2
+					// @hydro-local decode canvas_w u64 gif.hydro 788 0 0 136 8 2
 					// @hydro-local decode row u64 gif.hydro 795 1 3 0 8 6
 					// @hydro-local decode col u64 gif.hydro 797 1 0 0 8 6
-					// @hydro-local decode idx u32 gif.hydro 799 0 0 400 4 2
+					// @hydro-local decode idx u32 gif.hydro 799 0 0 144 4 2
 					// @hydro-local decode pix u64 gif.hydro 801 1 1 0 8 6
 					// @hydro-local decode wrc i32 gif.hydro 807 1 1 0 4 6
-					// @hydro-local decode pass u32 gif.hydro 816 0 0 408 4 2
+					// @hydro-local decode pass u32 gif.hydro 816 0 0 152 4 2
 					// @hydro-local decode start u32 gif.hydro 818 1 0 0 4 6
-					// @hydro-local decode step u32 gif.hydro 819 0 0 416 4 2
+					// @hydro-local decode step u32 gif.hydro 819 0 0 160 4 2
 					// @hydro-local decode row u32 gif.hydro 833 1 3 0 4 6
 					// @hydro-local decode col u64 gif.hydro 835 1 0 0 8 6
-					// @hydro-local decode idx u32 gif.hydro 837 0 0 424 4 2
+					// @hydro-local decode idx u32 gif.hydro 837 0 0 168 4 2
 					// @hydro-local decode pix u64 gif.hydro 839 1 1 0 8 6
 					// @hydro-local decode wrc2 i32 gif.hydro 845 1 1 0 4 6
 					// @hydro-local decode fout *it.FrameInfo gif.hydro 858 1 0 0 8 6
@@ -3036,7 +3036,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l9: u8[184], l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l23: u8[56], l28: u8[32], l29: u64, l31: u64, l32: u64, l33: u64, l36: u64, l39: u64, l41: u64, l44: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l29: u64, l31: u64, l32: u64, l33: u64, l36: u64, l39: u64, l41: u64, l44: u64, l9: u8[184], l23: u8[56], l28: u8[32]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc gif.hydro:645
 								t0 := a0
@@ -4295,19 +4295,19 @@ contract _hydro_cb_42
 					// @hydro-local _nearest_palette_index packed_px u32 gif.hydro 953 1 0 0 4 7
 					// @hydro-local _nearest_palette_index red_v u32 gif.hydro 954 1 3 0 4 6
 					// @hydro-local _nearest_palette_index grn_v u32 gif.hydro 955 1 4 0 4 6
-					// @hydro-local _nearest_palette_index blu_v u32 gif.hydro 956 0 0 0 4 2
-					// @hydro-local _nearest_palette_index r6 u32 gif.hydro 958 0 0 8 4 2
-					// @hydro-local _nearest_palette_index g6 u32 gif.hydro 959 0 0 16 4 2
-					// @hydro-local _nearest_palette_index b6 u32 gif.hydro 960 0 0 24 4 2
-					// @hydro-local _nearest_palette_index lr u32 gif.hydro 961 0 0 32 4 2
-					// @hydro-local _nearest_palette_index lg u32 gif.hydro 962 0 0 40 4 2
-					// @hydro-local _nearest_palette_index lb u32 gif.hydro 963 0 0 48 4 2
+					// @hydro-local _nearest_palette_index blu_v u32 gif.hydro 956 0 0 8 4 2
+					// @hydro-local _nearest_palette_index r6 u32 gif.hydro 958 0 0 16 4 2
+					// @hydro-local _nearest_palette_index g6 u32 gif.hydro 959 0 0 24 4 2
+					// @hydro-local _nearest_palette_index b6 u32 gif.hydro 960 0 0 32 4 2
+					// @hydro-local _nearest_palette_index lr u32 gif.hydro 961 0 0 40 4 2
+					// @hydro-local _nearest_palette_index lg u32 gif.hydro 962 0 0 48 4 2
+					// @hydro-local _nearest_palette_index lb u32 gif.hydro 963 0 0 56 4 2
 					// @hydro-local _nearest_palette_index dr u32 gif.hydro 964 1 0 0 4 6
 					// @hydro-local _nearest_palette_index dg u32 gif.hydro 965 1 1 0 4 6
 					// @hydro-local _nearest_palette_index db u32 gif.hydro 966 1 2 0 4 6
-					// @hydro-local _nearest_palette_index cube_dist u32 gif.hydro 982 0 0 56 4 2
-					// @hydro-local _nearest_palette_index cube_idx u32 gif.hydro 983 0 0 64 4 2
-					// @hydro-local _nearest_palette_index best_gi u32 gif.hydro 986 0 0 72 4 2
+					// @hydro-local _nearest_palette_index cube_dist u32 gif.hydro 982 0 0 64 4 2
+					// @hydro-local _nearest_palette_index cube_idx u32 gif.hydro 983 0 0 72 4 2
+					// @hydro-local _nearest_palette_index best_gi u32 gif.hydro 986 0 0 80 4 2
 					// @hydro-local _nearest_palette_index best_gdist u32 gif.hydro 987 1 2 0 4 6
 					// @hydro-local _nearest_palette_index gi u32 gif.hydro 988 1 0 0 4 6
 					// @hydro-local _nearest_palette_index gv u32 gif.hydro 990 1 1 0 4 6
@@ -4320,7 +4320,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l15: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l15: u64), align 16
 								r_s0 := a0
 								r_s0:32 := r_s0:32
 								// @loc gif.hydro:954
@@ -4828,7 +4828,7 @@ contract _hydro_cb_42
 					// @hydro-local encode_bound width u32 gif.hydro 1053 1 0 0 4 7
 					// @hydro-local encode_bound height u32 gif.hydro 1053 1 1 0 4 7
 					// @hydro-local encode_bound flags u32 gif.hydro 1053 1 2 0 4 7
-					// @hydro-local encode_bound _unused_flags u32 gif.hydro 1054 0 0 0 4 2
+					// @hydro-local encode_bound _unused_flags u32 gif.hydro 1054 0 0 8 4 2
 					// @hydro-local encode_bound n u64 gif.hydro 1058 1 0 0 8 6
 					// @hydro-local encode_bound comp u64 gif.hydro 1059 1 0 0 8 6
 					// @hydro-local encode_bound chunks u64 gif.hydro 1063 1 1 0 8 6
@@ -4842,7 +4842,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), align 16
 								r_s0 := a0
 								r_s0:32 := r_s0:32
 								r_s1 := a1
@@ -4926,61 +4926,61 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc gif.hydro 1070 0 0 0 8 3
+					// @hydro-local encode desc const*it.EncodeDesc gif.hydro 1070 0 0 8 8 3
 					// @hydro-local encode src const*u8 gif.hydro 1074 1 4 0 8 6
 					// @hydro-local encode dst *u8 gif.hydro 1075 1 2 0 8 6
 					// @hydro-local encode scratch *u8 gif.hydro 1076 1 0 0 8 6
-					// @hydro-local encode width u32 gif.hydro 1080 0 0 8 4 2
-					// @hydro-local encode height u32 gif.hydro 1081 0 0 16 4 2
-					// @hydro-local encode dst_cap u64 gif.hydro 1085 0 0 24 8 2
+					// @hydro-local encode width u32 gif.hydro 1080 0 0 16 4 2
+					// @hydro-local encode height u32 gif.hydro 1081 0 0 24 4 2
+					// @hydro-local encode dst_cap u64 gif.hydro 1085 0 0 32 8 2
 					// @hydro-local encode scratch_len u64 gif.hydro 1086 1 1 0 8 6
-					// @hydro-local encode w u64 gif.hydro 1087 0 0 32 8 2
-					// @hydro-local encode h u64 gif.hydro 1088 0 0 40 8 2
-					// @hydro-local encode n u64 gif.hydro 1089 0 0 48 8 2
+					// @hydro-local encode w u64 gif.hydro 1087 0 0 40 8 2
+					// @hydro-local encode h u64 gif.hydro 1088 0 0 48 8 2
+					// @hydro-local encode n u64 gif.hydro 1089 0 0 56 8 2
 					// @hydro-local encode need_scratch u64 gif.hydro 1091 1 3 0 8 6
 					// @hydro-local encode bpp u64 gif.hydro 1096 1 3 0 8 6
-					// @hydro-local encode row_bytes u64 gif.hydro 1100 0 0 56 8 2
+					// @hydro-local encode row_bytes u64 gif.hydro 1100 0 0 64 8 2
 					// @hydro-local encode stride u64 gif.hydro 1101 1 1 0 8 6
-					// @hydro-local encode sv _SrcView gif.hydro 1108 0 0 64 32 2
+					// @hydro-local encode sv _SrcView gif.hydro 1108 0 0 232 32 2
 					// @hydro-local encode exact_count u32 gif.hydro 1117 1 3 0 4 6
-					// @hydro-local encode overflow bool gif.hydro 1118 0 0 96 1 2
-					// @hydro-local encode has_trans bool gif.hydro 1119 0 0 104 1 2
+					// @hydro-local encode overflow bool gif.hydro 1118 0 0 72 1 2
+					// @hydro-local encode has_trans bool gif.hydro 1119 0 0 80 1 2
 					// @hydro-local encode y u64 gif.hydro 1120 1 4 0 8 6
-					// @hydro-local encode x u64 gif.hydro 1122 0 0 112 8 2
+					// @hydro-local encode x u64 gif.hydro 1122 0 0 88 8 2
 					// @hydro-local encode pp u32 gif.hydro 1124 1 1 0 4 6
-					// @hydro-local encode av u32 gif.hydro 1125 0 0 120 4 2
+					// @hydro-local encode av u32 gif.hydro 1125 0 0 96 4 2
 					// @hydro-local encode key u32 gif.hydro 1129 1 1 0 4 6
-					// @hydro-local encode found u32 gif.hydro 1130 0 0 128 4 2
-					// @hydro-local encode pbase u64 gif.hydro 1136 0 0 136 8 2
-					// @hydro-local encode use_quant bool gif.hydro 1149 0 0 144 1 2
-					// @hydro-local encode entry_count u32 gif.hydro 1154 0 0 152 4 2
-					// @hydro-local encode trans_idx u32 gif.hydro 1155 0 0 160 4 2
+					// @hydro-local encode found u32 gif.hydro 1130 0 0 104 4 2
+					// @hydro-local encode pbase u64 gif.hydro 1136 0 0 112 8 2
+					// @hydro-local encode use_quant bool gif.hydro 1149 0 0 120 1 2
+					// @hydro-local encode entry_count u32 gif.hydro 1154 0 0 128 4 2
+					// @hydro-local encode trans_idx u32 gif.hydro 1155 0 0 136 4 2
 					// @hydro-local encode tbase u64 gif.hydro 1163 1 1 0 8 6
-					// @hydro-local encode table_entries u32 gif.hydro 1175 0 0 168 4 2
-					// @hydro-local encode size_code u32 gif.hydro 1176 0 0 176 4 2
-					// @hydro-local encode idx_off u64 gif.hydro 1183 0 0 184 8 2
+					// @hydro-local encode table_entries u32 gif.hydro 1175 0 0 144 4 2
+					// @hydro-local encode size_code u32 gif.hydro 1176 0 0 152 4 2
+					// @hydro-local encode idx_off u64 gif.hydro 1183 0 0 160 8 2
 					// @hydro-local encode x u64 gif.hydro 1186 1 1 0 8 6
-					// @hydro-local encode pp u32 gif.hydro 1188 0 0 192 4 2
-					// @hydro-local encode av u32 gif.hydro 1189 0 0 200 4 2
+					// @hydro-local encode pp u32 gif.hydro 1188 0 0 168 4 2
+					// @hydro-local encode av u32 gif.hydro 1189 0 0 176 4 2
 					// @hydro-local encode out_idx u32 gif.hydro 1190 1 3 0 4 6
-					// @hydro-local encode key u32 gif.hydro 1196 0 0 208 4 2
-					// @hydro-local encode found u32 gif.hydro 1197 0 0 216 4 2
+					// @hydro-local encode key u32 gif.hydro 1196 0 0 184 4 2
+					// @hydro-local encode found u32 gif.hydro 1197 0 0 192 4 2
 					// @hydro-local encode fixed_len u64 gif.hydro 1211 1 1 0 8 6
 					// @hydro-local encode pos u64 gif.hydro 1233 1 1 0 8 6
 					// @hydro-local encode i u32 gif.hydro 1234 1 3 0 4 6
 					// @hydro-local encode pbase u64 gif.hydro 1237 1 4 0 8 6
-					// @hydro-local encode data_start u64 gif.hydro 1285 0 0 224 8 2
+					// @hydro-local encode data_start u64 gif.hydro 1285 0 0 200 8 2
 					// @hydro-local encode comp_cap u64 gif.hydro 1288 1 1 0 8 6
-					// @hydro-local encode ldesc lzw.LzwDesc gif.hydro 1289 0 0 232 56 2
+					// @hydro-local encode ldesc lzw.LzwDesc gif.hydro 1289 0 0 264 56 2
 					// @hydro-local encode clen usize gif.hydro 1298 1 1 0 8 6
 					// @hydro-local encode lrc i32 gif.hydro 1298 1 0 0 4 6
-					// @hydro-local encode clen64 u64 gif.hydro 1308 0 0 288 8 2
-					// @hydro-local encode chunks u64 gif.hydro 1309 0 0 296 8 2
+					// @hydro-local encode clen64 u64 gif.hydro 1308 0 0 208 8 2
+					// @hydro-local encode chunks u64 gif.hydro 1309 0 0 216 8 2
 					// @hydro-local encode need_out u64 gif.hydro 1310 1 0 0 8 6
 					// @hydro-local encode ci u64 gif.hydro 1316 1 1 0 8 6
 					// @hydro-local encode chunk_src u64 gif.hydro 1319 1 3 0 8 6
 					// @hydro-local encode chunk_len u64 gif.hydro 1320 1 4 0 8 6
-					// @hydro-local encode chunk_dst u64 gif.hydro 1324 0 0 304 8 2
+					// @hydro-local encode chunk_dst u64 gif.hydro 1324 0 0 224 8 2
 					// @hydro-local encode j u64 gif.hydro 1325 1 0 0 8 6
 					// @hydro-local encode term_pos u64 gif.hydro 1332 1 0 0 8 6
 					// @loc gif.hydro:1070
@@ -4991,7 +4991,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l13: u64, l15: u8[32], l17: u64, l18: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l37: u64, l38: u64, l43: u64, l45: u8[56], l48: u64, l49: u64, l54: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l13: u64, l17: u64, l18: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l37: u64, l38: u64, l43: u64, l48: u64, l49: u64, l54: u64, l15: u8[32], l45: u8[56]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc gif.hydro:1071
 								t0 := a0
@@ -6087,6 +6087,6 @@ contract _hydro_cb_42
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=hydro path=gif.hydro ver=1.0.0 blake3=06bb95d53aab8f195e2a2e64363ab370b12c2051fc20c4963c9f0698972fe27d
-					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=aed249bdd17f41ab7560caed322ffd6366d79582313aa470e1acdbbdaf710e6f
+					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=c095bb0acf7e1b32618893a4907d5877f2a02eeddcbb2be51a1cafc5ef73d0fa
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

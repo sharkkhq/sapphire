@@ -1890,8 +1890,8 @@ contract _hydro_cb_41
 					// @hydro-local _parse_u32_token p const*u8 hdr.hydro 245 1 4 0 8 7
 					// @hydro-local _parse_u32_token src_len u64 hdr.hydro 245 1 3 0 8 7
 					// @hydro-local _parse_u32_token pos u64 hdr.hydro 245 1 0 0 8 7
-					// @hydro-local _parse_u32_token out_val *u32 hdr.hydro 245 0 0 0 8 3
-					// @hydro-local _parse_u32_token out_pos *u64 hdr.hydro 245 0 0 8 8 3
+					// @hydro-local _parse_u32_token out_val *u32 hdr.hydro 245 0 0 8 8 3
+					// @hydro-local _parse_u32_token out_pos *u64 hdr.hydro 245 0 0 16 8 3
 					// @hydro-local _parse_u32_token val u64 hdr.hydro 249 1 1 0 8 6
 					// @hydro-local _parse_u32_token digits u64 hdr.hydro 250 1 2 0 8 6
 					// @hydro-local _parse_u32_token cur u64 hdr.hydro 251 2 3 0 8 6
@@ -1912,7 +1912,7 @@ contract _hydro_cb_41
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, e0: u64), align 16
+							frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64), align 16
 								mem64[stack + frame.l4] = t0
 								r_s4 := a0
 								r_s3 := a1
@@ -2460,13 +2460,13 @@ contract _hydro_cb_41
 						end
 
 					// @hydro-local _parse_header src const*u8 hdr.hydro 385 1 0 0 8 7
-					// @hydro-local _parse_header src_len u64 hdr.hydro 385 0 0 0 8 3
-					// @hydro-local _parse_header hdr *_HdrHeader hdr.hydro 385 0 0 8 8 3
+					// @hydro-local _parse_header src_len u64 hdr.hydro 385 0 0 16 8 3
+					// @hydro-local _parse_header hdr *_HdrHeader hdr.hydro 385 0 0 24 8 3
 					// @hydro-local _parse_header magic_end u64 hdr.hydro 395 1 1 0 8 6
-					// @hydro-local _parse_header pos u64 hdr.hydro 403 0 0 16 8 2
-					// @hydro-local _parse_header exposure f64 hdr.hydro 421 0 0 24 8 2
-					// @hydro-local _parse_header found_blank bool hdr.hydro 422 0 0 32 1 2
-					// @hydro-local _parse_header found_format bool hdr.hydro 423 0 0 40 1 2
+					// @hydro-local _parse_header pos u64 hdr.hydro 403 0 0 32 8 2
+					// @hydro-local _parse_header exposure f64 hdr.hydro 421 0 0 40 8 2
+					// @hydro-local _parse_header found_blank bool hdr.hydro 422 0 0 48 1 2
+					// @hydro-local _parse_header found_format bool hdr.hydro 423 0 0 56 1 2
 					// @hydro-local _parse_header line_start u64 hdr.hydro 435 1 2 0 8 6
 					// @hydro-local _parse_header line_end u64 hdr.hydro 436 1 1 0 8 6
 					// @hydro-local _parse_header content_end u64 hdr.hydro 444 1 3 0 8 6
@@ -2474,14 +2474,14 @@ contract _hydro_cb_41
 					// @hydro-local _parse_header kc0 u8 hdr.hydro 450 1 2 0 1 6
 					// @hydro-local _parse_header eq u64 hdr.hydro 460 1 2 0 8 6
 					// @hydro-local _parse_header key_end u64 hdr.hydro 465 1 4 0 8 6
-					// @hydro-local _parse_header kc u8 hdr.hydro 467 0 0 48 1 2
+					// @hydro-local _parse_header kc u8 hdr.hydro 467 0 0 64 1 2
 					// @hydro-local _parse_header val_start u64 hdr.hydro 474 1 2 0 8 6
-					// @hydro-local _parse_header vc0 u8 hdr.hydro 476 0 0 56 1 2
+					// @hydro-local _parse_header vc0 u8 hdr.hydro 476 0 0 72 1 2
 					// @hydro-local _parse_header val_end u64 hdr.hydro 483 1 3 0 8 6
-					// @hydro-local _parse_header vc1 u8 hdr.hydro 485 0 0 64 1 2
-					// @hydro-local _parse_header ev f64 hdr.hydro 502 0 0 72 8 2
+					// @hydro-local _parse_header vc1 u8 hdr.hydro 485 0 0 80 1 2
+					// @hydro-local _parse_header ev f64 hdr.hydro 502 0 0 88 8 2
 					// @hydro-local _parse_header rc i32 hdr.hydro 523 1 0 0 4 6
-					// @hydro-local _parse_header e32 f32 hdr.hydro 527 0 0 80 4 2
+					// @hydro-local _parse_header e32 f32 hdr.hydro 527 0 0 96 4 2
 					// @loc hdr.hydro:385
 					align 4
 					_parse_header:
@@ -2490,7 +2490,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l15: u64, l17: u64, l19: u64, l20: u64, l22: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l15: u64, l17: u64, l19: u64, l20: u64, l22: u64), align 16
 								r_s0 := a0
 								mem64[stack + frame.l1] = a1
 								mem64[stack + frame.l2] = a2
@@ -3567,15 +3567,15 @@ contract _hydro_cb_41
 							ret
 						end
 
-					// @hydro-local _log2_f32 x f32 hdr.hydro 610 0 0 0 4 3
+					// @hydro-local _log2_f32 x f32 hdr.hydro 610 0 0 8 4 3
 					// @hydro-local _log2_f32 bits u32 hdr.hydro 611 1 1 0 4 6
 					// @hydro-local _log2_f32 exp_unbiased i32 hdr.hydro 612 1 0 0 4 6
 					// @hydro-local _log2_f32 mant_bits u32 hdr.hydro 613 1 1 0 4 6
 					// @hydro-local _log2_f32 m f32 hdr.hydro 614 1 3 0 4 6
-					// @hydro-local _log2_f32 t f32 hdr.hydro 619 0 0 8 4 2
+					// @hydro-local _log2_f32 t f32 hdr.hydro 619 0 0 16 4 2
 					// @hydro-local _log2_f32 t2 f32 hdr.hydro 620 1 4 0 4 6
 					// @hydro-local _log2_f32 poly f32 hdr.hydro 621 1 2 0 4 6
-					// @hydro-local _log2_f32 lnm f32 hdr.hydro 626 0 0 16 4 2
+					// @hydro-local _log2_f32 lnm f32 hdr.hydro 626 0 0 24 4 2
 					// @loc hdr.hydro:610
 					align 4
 					_log2_f32:
@@ -3584,7 +3584,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l8: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64, l8: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc hdr.hydro:611
 								invoke _f32_to_bits
@@ -4082,7 +4082,7 @@ contract _hydro_cb_41
 
 					// @hydro-local _exp2_f32 y f32 hdr.hydro 630 1 4 0 4 7
 					// @hydro-local _exp2_f32 k i32 hdr.hydro 631 1 0 0 4 6
-					// @hydro-local _exp2_f32 kf f32 hdr.hydro 632 0 0 0 4 2
+					// @hydro-local _exp2_f32 kf f32 hdr.hydro 632 0 0 8 4 2
 					// @hydro-local _exp2_f32 frac f32 hdr.hydro 633 1 3 0 4 6
 					// @hydro-local _exp2_f32 z f32 hdr.hydro 638 1 2 0 4 6
 					// @hydro-local _exp2_f32 p f32 hdr.hydro 639 1 1 0 4 6
@@ -4095,7 +4095,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64), align 16
 								r_s4 := a0
 								// @loc hdr.hydro:631
 								t0 := r_s4
@@ -6005,10 +6005,10 @@ contract _hydro_cb_41
 					// @hydro-local _convert_slot bpp u64 hdr.hydro 749 1 4 0 8 6
 					// @hydro-local _convert_slot base u64 hdr.hydro 750 1 1 0 8 6
 					// @hydro-local _convert_slot rb u32 hdr.hydro 751 1 4 0 4 6
-					// @hydro-local _convert_slot gb u32 hdr.hydro 752 0 0 0 4 2
-					// @hydro-local _convert_slot bb u32 hdr.hydro 753 0 0 8 4 2
-					// @hydro-local _convert_slot eb u32 hdr.hydro 754 0 0 16 4 2
-					// @hydro-local _convert_slot rgb [3]f32 hdr.hydro 755 0 0 24 12 2
+					// @hydro-local _convert_slot gb u32 hdr.hydro 752 0 0 32 4 2
+					// @hydro-local _convert_slot bb u32 hdr.hydro 753 0 0 40 4 2
+					// @hydro-local _convert_slot eb u32 hdr.hydro 754 0 0 48 4 2
+					// @hydro-local _convert_slot rgb [3]f32 hdr.hydro 755 0 0 56 12 2
 					// @loc hdr.hydro:748
 					align 4
 					_convert_slot:
@@ -6017,7 +6017,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, l8: u64, l9: u64, l10: u8[16], e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l8: u64, l9: u64, l10: u8[16]), outargs 48, align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s2 := a2
@@ -6796,7 +6796,7 @@ contract _hydro_cb_41
 					// @hydro-local _load_pixel_rgbe out4 *u8 hdr.hydro 843 1 2 0 8 7
 					// @hydro-local _load_pixel_rgbe r f32 hdr.hydro 844 1 3 0 4 6
 					// @hydro-local _load_pixel_rgbe g f32 hdr.hydro 845 1 4 0 4 6
-					// @hydro-local _load_pixel_rgbe b f32 hdr.hydro 846 0 0 0 4 2
+					// @hydro-local _load_pixel_rgbe b f32 hdr.hydro 846 0 0 48 4 2
 					// @loc hdr.hydro:843
 					align 4
 					_load_pixel_rgbe:
@@ -6805,7 +6805,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l5: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s1:32 := r_s1:32
@@ -7260,7 +7260,7 @@ contract _hydro_cb_41
 					// @hydro-local _enc_get_byte x u64 hdr.hydro 859 1 1 0 8 7
 					// @hydro-local _enc_get_byte ch u32 hdr.hydro 859 1 2 0 4 7
 					// @hydro-local _enc_get_byte p const*u8 hdr.hydro 860 1 1 0 8 6
-					// @hydro-local _enc_get_byte px [4]u8 hdr.hydro 861 0 0 0 4 2
+					// @hydro-local _enc_get_byte px [4]u8 hdr.hydro 861 0 0 16 4 2
 					// @loc hdr.hydro:859
 					align 4
 					_enc_get_byte:
@@ -7269,7 +7269,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l4: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s2 := a2
@@ -7366,9 +7366,9 @@ contract _hydro_cb_41
 					// @hydro-local _enc_channel x u64 hdr.hydro 879 1 2 0 8 6
 					// @hydro-local _enc_channel first u8 hdr.hydro 881 1 4 0 1 6
 					// @hydro-local _enc_channel run u64 hdr.hydro 882 1 0 0 8 6
-					// @hydro-local _enc_channel lit_start u64 hdr.hydro 894 0 0 0 8 2
+					// @hydro-local _enc_channel lit_start u64 hdr.hydro 894 0 0 16 8 2
 					// @hydro-local _enc_channel lit_len u64 hdr.hydro 895 1 4 0 8 6
-					// @hydro-local _enc_channel v1 u8 hdr.hydro 897 0 0 8 1 2
+					// @hydro-local _enc_channel v1 u8 hdr.hydro 897 0 0 24 1 2
 					// @hydro-local _enc_channel rr u64 hdr.hydro 898 1 0 0 8 6
 					// @hydro-local _enc_channel k u64 hdr.hydro 909 1 0 0 8 6
 					// @loc hdr.hydro:878
@@ -7379,7 +7379,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l7: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l7: u64), align 16
 								r_s1 := a0
 								r_s3 := a1
 								r_s3:32 := r_s3:32
@@ -7692,7 +7692,7 @@ contract _hydro_cb_41
 					// @hydro-local _put_dec hbuf *u8 hdr.hydro 923 1 3 0 8 7
 					// @hydro-local _put_dec pos u64 hdr.hydro 923 1 4 0 8 7
 					// @hydro-local _put_dec value u32 hdr.hydro 923 1 1 0 4 7
-					// @hydro-local _put_dec tmp [10]u8 hdr.hydro 924 0 0 0 10 2
+					// @hydro-local _put_dec tmp [10]u8 hdr.hydro 924 0 0 8 10 2
 					// @hydro-local _put_dec n u64 hdr.hydro 925 1 0 0 8 6
 					// @hydro-local _put_dec v u32 hdr.hydro 926 1 1 0 4 6
 					// @hydro-local _put_dec d u32 hdr.hydro 931 1 2 0 4 6
@@ -7705,7 +7705,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u8[16], e0: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u8[16]), align 16
 								r_s3 := a0
 								r_s4 := a1
 								r_s1 := a2
@@ -7849,7 +7849,7 @@ contract _hydro_cb_41
 					// @hydro-local decode_header src const*u8 hdr.hydro 953 1 0 0 8 7
 					// @hydro-local decode_header src_len usize hdr.hydro 953 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo hdr.hydro 953 1 1 0 8 7
-					// @hydro-local decode_header hdr _HdrHeader hdr.hydro 957 0 0 0 40 2
+					// @hydro-local decode_header hdr _HdrHeader hdr.hydro 957 0 0 48 40 2
 					// @hydro-local decode_header rc i32 hdr.hydro 958 1 0 0 4 6
 					// @hydro-local decode_header out_bytes u64 hdr.hydro 962 0 0 40 8 2
 					// @loc hdr.hydro:953
@@ -7860,7 +7860,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[40], l5: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l5: u64, l3: u8[40]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -7947,11 +7947,11 @@ contract _hydro_cb_41
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc hdr.hydro 971 0 0 0 8 3
-					// @hydro-local decode src const*u8 hdr.hydro 978 0 0 8 8 2
-					// @hydro-local decode slen u64 hdr.hydro 979 0 0 16 8 2
-					// @hydro-local decode dst *u8 hdr.hydro 980 0 0 24 8 2
-					// @hydro-local decode hdr _HdrHeader hdr.hydro 981 0 0 32 40 2
+					// @hydro-local decode desc const*it.DecodeDesc hdr.hydro 971 0 0 40 8 3
+					// @hydro-local decode src const*u8 hdr.hydro 978 0 0 48 8 2
+					// @hydro-local decode slen u64 hdr.hydro 979 0 0 56 8 2
+					// @hydro-local decode dst *u8 hdr.hydro 980 0 0 64 8 2
+					// @hydro-local decode hdr _HdrHeader hdr.hydro 981 0 0 240 40 2
 					// @hydro-local decode rc i32 hdr.hydro 982 1 0 0 4 6
 					// @hydro-local decode fmt u32 hdr.hydro 986 1 4 0 4 6
 					// @hydro-local decode out_bpp u64 hdr.hydro 993 1 1 0 8 6
@@ -7999,7 +7999,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u8[40], l8: u64, l9: u64, l10: u64, l12: u64, l15: u64, l18: u64, l19: u64, l21: u64, l24: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l1: u64, l2: u64, l3: u64, l8: u64, l9: u64, l10: u64, l12: u64, l15: u64, l18: u64, l19: u64, l21: u64, l24: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l4: u8[40]), outargs 48, align 16
 								mem64[stack + frame.l0] = a0
 								// @loc hdr.hydro:972
 								t0 := a0
@@ -8875,27 +8875,27 @@ contract _hydro_cb_41
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc hdr.hydro 1169 0 0 0 8 3
-					// @hydro-local encode w32 u32 hdr.hydro 1176 0 0 8 4 2
+					// @hydro-local encode desc const*it.EncodeDesc hdr.hydro 1169 0 0 16 8 3
+					// @hydro-local encode w32 u32 hdr.hydro 1176 0 0 24 4 2
 					// @hydro-local encode h32 u32 hdr.hydro 1177 1 1 0 4 6
 					// @hydro-local encode fmt u32 hdr.hydro 1181 1 3 0 4 6
 					// @hydro-local encode bpp u64 hdr.hydro 1185 1 4 0 8 6
-					// @hydro-local encode w u64 hdr.hydro 1195 0 0 16 8 2
-					// @hydro-local encode h u64 hdr.hydro 1196 0 0 24 8 2
+					// @hydro-local encode w u64 hdr.hydro 1195 0 0 32 8 2
+					// @hydro-local encode h u64 hdr.hydro 1196 0 0 40 8 2
 					// @hydro-local encode row_bytes u64 hdr.hydro 1197 1 0 0 8 6
-					// @hydro-local encode stride u64 hdr.hydro 1198 0 0 32 8 2
-					// @hydro-local encode cap u64 hdr.hydro 1207 0 0 40 8 2
-					// @hydro-local encode hbuf [128]u8 hdr.hydro 1209 0 0 48 128 2
+					// @hydro-local encode stride u64 hdr.hydro 1198 0 0 48 8 2
+					// @hydro-local encode cap u64 hdr.hydro 1207 0 0 56 8 2
+					// @hydro-local encode hbuf [128]u8 hdr.hydro 1209 0 0 88 128 2
 					// @hydro-local encode hp u64 hdr.hydro 1210 1 0 0 8 6
 					// @hydro-local encode dst *u8 hdr.hydro 1264 1 1 0 8 6
 					// @hydro-local encode i0 u64 hdr.hydro 1265 1 2 0 8 6
-					// @hydro-local encode ctx _EncCtx hdr.hydro 1271 0 0 176 64 2
-					// @hydro-local encode use_rle bool hdr.hydro 1282 0 0 240 1 2
-					// @hydro-local encode y u64 hdr.hydro 1283 0 0 248 8 2
+					// @hydro-local encode ctx _EncCtx hdr.hydro 1271 0 0 216 64 2
+					// @hydro-local encode use_rle bool hdr.hydro 1282 0 0 64 1 2
+					// @hydro-local encode y u64 hdr.hydro 1283 0 0 72 8 2
 					// @hydro-local encode ch u32 hdr.hydro 1295 1 0 0 4 6
 					// @hydro-local encode x u64 hdr.hydro 1301 1 0 0 8 6
 					// @hydro-local encode p const*u8 hdr.hydro 1307 1 2 0 8 6
-					// @hydro-local encode px [4]u8 hdr.hydro 1308 0 0 256 4 2
+					// @hydro-local encode px [4]u8 hdr.hydro 1308 0 0 80 4 2
 					// @loc hdr.hydro:1169
 					align 4
 					encode:
@@ -8904,7 +8904,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u8[128], l14: u8[64], l15: u64, l16: u64, l20: u64, e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l15: u64, l16: u64, l20: u64, l10: u8[128], l14: u8[64]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc hdr.hydro:1170
 								t0 := a0
