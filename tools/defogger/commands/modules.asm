@@ -47,28 +47,28 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 944
+        stack_max 960
         stack_net 0
     end
     contract cmd_exports
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1232
+        stack_max 1248
         stack_net 0
     end
     contract cmd_imports
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 752
+        stack_max 768
         stack_net 0
     end
     contract cmd_pe
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1472
+        stack_max 1480
         stack_net 0
     end
 end

@@ -14,6 +14,7 @@ import "defogger/platform/linux/io.asm" as io
 import "defogger/core/symmap.asm" as sym
 import "defogger/core/abi.asm" as abi
 import "defogger/core/pe.asm" as pe
+import "defogger/core/offline.asm" as offl
 import "defogger/core/provenance.asm" as prov
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/core/cli_parse.asm" as clip
@@ -95,6 +96,13 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
+        stack_net 0
+    end
+    contract read_va
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 448
         stack_net 0
     end
     contract print_insn_at
@@ -2374,6 +2382,33 @@ auto_select_abi:
     .sync:
         mov eax, dword [st.g_abi_mode]
         mov dword [st.g_ctx + kapi.TargetCtx.abi_mode], eax
+    end
+    ret
+
+// ---- Helper: read_va(va=rdi, out=rsi, len=rdx) -> rax=bytes read ----
+// Unified bounded memory read: live stopped target via disp.read_mem (tmem), else offline PE/ELF image.
+read_va:
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        test r13, r13
+        jz .zero
+        lea rdi, [st.g_target]
+        mov rsi, rbx
+        mov rdx, r12
+        mov rcx, r13
+        call disp.read_mem
+        test rax, rax
+        jg .out
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call offl.read_va
+        jmp .out
+    .zero:
+        xor eax, eax
+    .out:
     end
     ret
 

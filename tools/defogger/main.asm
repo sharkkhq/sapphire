@@ -33,6 +33,9 @@ import "defogger/core/symmap.asm" as sym
 import "defogger/core/compat32.asm" as c32
 import "defogger/core/abi.asm" as abi
 import "defogger/core/pe.asm" as pe
+import "defogger/core/offline.asm" as offl
+import "defogger/core/types_reg.asm" as treg
+import "defogger/core/analysis.asm" as anal
 import "defogger/core/provenance.asm" as prov
 import "defogger/core/decode_hook.asm" as dec
 import "defogger/core/cli_parse.asm" as clip
@@ -183,6 +186,8 @@ import "defogger/commands/replay.asm" as cmd_rep
 import "defogger/commands/gpu.asm" as cmd_gpu
 import "defogger/commands/modules.asm" as cmd_mod
 import "defogger/commands/abi.asm" as cmd_abi
+import "defogger/commands/types.asm" as cmd_types
+import "defogger/commands/analysis.asm" as cmd_anal
 import "defogger/mcp/server.asm" as mcp
 
 ehdr:
@@ -1165,6 +1170,9 @@ emit eff.text
 emit sym.text
 emit abi.text
 emit pe.text
+emit offl.text
+emit treg.text
+emit anal.text
 emit prov.text
 emit sidecar.text
 emit x86d.text
@@ -1294,6 +1302,8 @@ emit cmd_core.text
 emit cmd_gpu.text
 emit cmd_mod.text
 emit cmd_abi.text
+emit cmd_types.text
+emit cmd_anal.text
 emit mcp.text
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -1362,6 +1372,9 @@ emit rdnafmt.rodata
 
 emit abi.rodata
 emit pe.rodata
+emit offl.rodata
+emit treg.rodata
+emit anal.rodata
 emit cmn.rodata
 emit tact.rodata
 emit nat.rodata
@@ -1372,6 +1385,8 @@ emit cmd_core.rodata
 emit cmd_gpu.rodata
 emit cmd_mod.rodata
 emit cmd_abi.rodata
+emit cmd_types.rodata
+emit cmd_anal.rodata
 emit mcp.rodata
 
 // ---- CLI Entrypoint Strings & Command Registration Tables ----
@@ -1573,6 +1588,73 @@ s_ch_disable:  byte "Disable a breakpoint or watchpoint", 0
 s_cn_preset:   byte "preset", 0
 s_ca_preset:   byte "[linux|wine]", 0
 s_ch_preset:   byte "Inspect or switch exception/breakpoint preset policy", 0
+s_cn_open:      byte "open", 0
+s_ca_open:      byte "<path> [base]", 0
+s_ch_open:      byte "Open offline PE32/PE32+/ELF64 image (or KTR trace)", 0
+s_cn_elf:       byte "elf", 0
+s_ca_elf:       byte "load <path> [base] | info <module>", 0
+s_ch_elf:       byte "Load/inspect ELF64 image", 0
+s_cn_strings:   byte "strings", 0
+s_ca_strings:   byte "[module] [min_len] [filter]", 0
+s_ch_strings:   byte "Scan readable sections for ASCII and UTF-16LE strings", 0
+s_cn_findb:     byte "find-bytes", 0
+s_ca_findb:     byte "<hex_bytes> [module]", 0
+s_ch_findb:     byte "Search module sections for exact byte pattern", 0
+s_cn_findi:     byte "find-imm", 0
+s_ca_findi:     byte "<u32|u64> [module]", 0
+s_ch_findi:     byte "Search module sections for immediate value", 0
+s_cn_finds:     byte "find-string", 0
+s_ca_finds:     byte "<text> [module]", 0
+s_ch_finds:     byte "Search module sections for string", 0
+s_cn_funcs:     byte "funcs", 0
+s_ca_funcs:     byte "[module] [filter]", 0
+s_ch_funcs:     byte "Discover functions (exports/symbols/prologues/call targets)", 0
+s_cn_xref:      byte "xref", 0
+s_ca_xref:      byte "<addr|symbol|\"string\"> [module]", 0
+s_ch_xref:      byte "Find code/data cross-references to address or string", 0
+s_cn_callers:   byte "callers", 0
+s_ca_callers:   byte "<addr|sym>", 0
+s_ch_callers:   byte "List callers and vtable/data hints for function", 0
+s_cn_callees:   byte "callees", 0
+s_ca_callees:   byte "<addr|sym>", 0
+s_ch_callees:   byte "List callees of discovered function", 0
+s_cn_callgraph: byte "callgraph", 0
+s_ca_callgraph: byte "[module] [filter]", 0
+s_ch_callgraph: byte "Emit call graph for discovered functions", 0
+s_cn_cfg:       byte "cfg", 0
+s_ca_cfg:       byte "<addr|sym>", 0
+s_ch_cfg:       byte "Build basic-block CFG with switch/jump-table recovery", 0
+s_cn_vtables:   byte "vtables", 0
+s_ca_vtables:   byte "[module]", 0
+s_ch_vtables:   byte "Recover contiguous code-pointer tables (vtables)", 0
+s_cn_analysis:  byte "analysis", 0
+s_ca_analysis:  byte "clear|status", 0
+s_ch_analysis:  byte "Clear or inspect static-analysis storage", 0
+s_cn_type:      byte "type", 0
+s_ca_type:      byte "define <Name> <fields> | list | show <Name> | clear | load-sidecar <path>", 0
+s_ch_type:      byte "Define/inspect struct types for typed memory decoding", 0
+s_cn_xt:        byte "xt", 0
+s_cal_xt:       byte "inspect-type", 0
+s_ca_xt:        byte "<TypeName> <addr> [count]", 0
+s_ch_xt:        byte "Recursively decode typed struct values at address", 0
+s_cn_x2:        byte "x", 0
+s_ca_x2:        byte "<TypeName> <addr|sym> [count]", 0
+s_ch_x2:        byte "Typed memory examine using a defined type", 0
+s_cn_str:       byte "str", 0
+s_ca_str:       byte "<addr> [utf8|utf16|len16|len32] [max_len]", 0
+s_ch_str:       byte "Decode NUL-terminated or length-prefixed strings", 0
+s_cn_ptr:       byte "ptr", 0
+s_ca_ptr:       byte "<addr> [depth]", 0
+s_ch_ptr:       byte "Follow pointer chain with previews and cycle guard", 0
+s_cn_listwalk:  byte "list-walk", 0
+s_ca_listwalk:  byte "<addr> <next_off> [max_nodes] [TypeName]", 0
+s_ch_listwalk:  byte "Walk cycle-checked linked list", 0
+s_cn_cpp:       byte "cpp", 0
+s_ca_cpp:       byte "string <addr> [msvc32|msvc64|libstdcxx] | vector <addr> [elem_size] [count]", 0
+s_ch_cpp:       byte "Decode C++ std::string / std::vector objects", 0
+s_cn_dump:      byte "dump", 0
+s_ca_dump:      byte "<addr> <len> <file>", 0
+s_ch_dump:      byte "Dump binary memory range to file (live or offline)", 0
 align 8
 g_replay_handlers:
     qword cmd_rep.cmd_record
@@ -1587,7 +1669,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
     qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 51
+CORE_CMD_COUNT = 73
 
 align 8
 g_core_cmds:
@@ -1745,6 +1827,73 @@ g_core_cmds:
     qword s_cn_preset, 0, s_ca_preset, s_ch_preset, cmd_bp.cmd_preset, ct.TCAP_NONE
     dword 0, 0
 
+    // 52. open
+    qword s_cn_open, 0, s_ca_open, s_ch_open, cmd_anal.cmd_open, ct.TCAP_NONE
+    dword 0, 0
+    // 53. elf
+    qword s_cn_elf, 0, s_ca_elf, s_ch_elf, cmd_anal.cmd_elf, ct.TCAP_NONE
+    dword 0, 0
+    // 54. strings
+    qword s_cn_strings, 0, s_ca_strings, s_ch_strings, cmd_anal.cmd_strings, ct.TCAP_NONE
+    dword 0, 0
+    // 55. find-bytes
+    qword s_cn_findb, 0, s_ca_findb, s_ch_findb, cmd_anal.cmd_find_bytes, ct.TCAP_NONE
+    dword 0, 0
+    // 56. find-imm
+    qword s_cn_findi, 0, s_ca_findi, s_ch_findi, cmd_anal.cmd_find_imm, ct.TCAP_NONE
+    dword 0, 0
+    // 57. find-string
+    qword s_cn_finds, 0, s_ca_finds, s_ch_finds, cmd_anal.cmd_find_string, ct.TCAP_NONE
+    dword 0, 0
+    // 58. funcs
+    qword s_cn_funcs, 0, s_ca_funcs, s_ch_funcs, cmd_anal.cmd_funcs, ct.TCAP_NONE
+    dword 0, 0
+    // 59. xref
+    qword s_cn_xref, 0, s_ca_xref, s_ch_xref, cmd_anal.cmd_xref, ct.TCAP_NONE
+    dword 0, 0
+    // 60. callers
+    qword s_cn_callers, 0, s_ca_callers, s_ch_callers, cmd_anal.cmd_callers, ct.TCAP_NONE
+    dword 0, 0
+    // 61. callees
+    qword s_cn_callees, 0, s_ca_callees, s_ch_callees, cmd_anal.cmd_callees, ct.TCAP_NONE
+    dword 0, 0
+    // 62. callgraph
+    qword s_cn_callgraph, 0, s_ca_callgraph, s_ch_callgraph, cmd_anal.cmd_callgraph, ct.TCAP_NONE
+    dword 0, 0
+    // 63. cfg
+    qword s_cn_cfg, 0, s_ca_cfg, s_ch_cfg, cmd_anal.cmd_cfg, ct.TCAP_NONE
+    dword 0, 0
+    // 64. vtables
+    qword s_cn_vtables, 0, s_ca_vtables, s_ch_vtables, cmd_anal.cmd_vtables, ct.TCAP_NONE
+    dword 0, 0
+    // 65. analysis
+    qword s_cn_analysis, 0, s_ca_analysis, s_ch_analysis, cmd_anal.cmd_analysis, ct.TCAP_NONE
+    dword 0, 0
+    // 66. type
+    qword s_cn_type, 0, s_ca_type, s_ch_type, cmd_types.cmd_type, ct.TCAP_NONE
+    dword 0, 0
+    // 67. xt / inspect-type
+    qword s_cn_xt, s_cal_xt, s_ca_xt, s_ch_xt, cmd_types.cmd_xt, ct.TCAP_NONE
+    dword 0, 0
+    // 68. x (typed form)
+    qword s_cn_x2, 0, s_ca_x2, s_ch_x2, cmd_types.cmd_x_plain, ct.TCAP_NONE
+    dword 0, 0
+    // 69. str
+    qword s_cn_str, 0, s_ca_str, s_ch_str, cmd_mem.cmd_str, ct.TCAP_NONE
+    dword 0, 0
+    // 70. ptr
+    qword s_cn_ptr, 0, s_ca_ptr, s_ch_ptr, cmd_mem.cmd_ptr, ct.TCAP_NONE
+    dword 0, 0
+    // 71. list-walk
+    qword s_cn_listwalk, 0, s_ca_listwalk, s_ch_listwalk, cmd_mem.cmd_list_walk, ct.TCAP_NONE
+    dword 0, 0
+    // 72. cpp
+    qword s_cn_cpp, 0, s_ca_cpp, s_ch_cpp, cmd_mem.cmd_cpp, ct.TCAP_NONE
+    dword 0, 0
+    // 73. dump
+    qword s_cn_dump, 0, s_ca_dump, s_ch_dump, cmd_mem.cmd_dump, ct.TCAP_NONE
+    dword 0, 0
+
 align 4096
 text_end:
 
@@ -1757,6 +1906,9 @@ rw_start:
 file_end:
     emit crc.bss
     emit pe.bss
+    emit treg.bss
+    emit anal.bss
+    emit cmd_types.bss
     emit tact.bss
     emit st.bss
     emit mcp.bss

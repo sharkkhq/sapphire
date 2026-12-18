@@ -108,8 +108,16 @@ struct ModuleEntry
     _pad2:          u32         // +212
     machine:        u32         // +216 COFF Machine (0x014c i386 / 0x8664 AMD64)
     _pad4:          u32         // +220
+    elf_phoff:      u64         // +224 ELF64 e_phoff
+    elf_phnum:      u32         // +232 ELF64 e_phnum
+    elf_phentsize:  u32         // +236 ELF64 e_phentsize
+    elf_shoff:      u64         // +240 ELF64 e_shoff
+    elf_shnum:      u32         // +248 ELF64 e_shnum
+    elf_shentsize:  u32         // +252 ELF64 e_shentsize
+    elf_shstrndx:   u32         // +256 ELF64 e_shstrndx
+    elf_type:       u32         // +260 ELF64 e_type
 end
-assert ModuleEntry.SIZE == 224
+assert ModuleEntry.SIZE == 264
 assert ModuleEntry.base == 16
 assert ModuleEntry.kind == 40
 assert ModuleEntry.exports == 160
@@ -196,14 +204,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 432
         stack_net 0
     end
     contract _module_new_copy
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 432
+        stack_max 480
         stack_net 0
     end
     contract _parse_exports
@@ -225,6 +233,13 @@ if_arch x86_64
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 624
+        stack_net 0
+    end
+    contract _parse_elf
+        inputs    rdi
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 320
         stack_net 0
     end
     contract _pid_match_rank
@@ -345,21 +360,28 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 672
+        stack_max 688
+        stack_net 0
+    end
+    contract module_load_image
+        inputs    rdi
+        outputs   rax
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 680
         stack_net 0
     end
     contract load_file
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 784
+        stack_max 792
         stack_net 0
     end
     contract discover_pid
         inputs    rdi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 896
+        stack_max 912
         stack_net 0
     end
     contract dominant_kind
@@ -982,20 +1004,20 @@ if_arch x86_64
     // _module_push_owned(path=rdi, path_len=rsi, path_cap=rdx, base=rcx, end=r8, flags=r9d)
     //   -> rax=ModuleEntry* or 0
     _module_push_owned:
-        frame save rbx, r12, r13, r14, r15, locals(ent: u8[224]), align 16
+        frame save rbx, r12, r13, r14, r15, locals(ent: u8[264]), align 16
             mov rbx, rdi
             mov r12, rsi
             mov r13, rdx
             mov r14, rcx
             mov r15, r8
             mov dword [rsp + ModuleEntry.flags], r9d
-            // zero local entry 224 bytes (flags written after zeroing)
+            // zero local entry ModuleEntry.SIZE bytes (flags written after zeroing)
             xor eax, eax
             xor ecx, ecx
         .z_lp:
             mov qword [rsp + rcx], rax
             add rcx, 8
-            cmp rcx, 224
+            cmp rcx, ModuleEntry.SIZE
             jb .z_lp
             mov qword [rsp + ModuleEntry.path], rbx
             mov dword [rsp + ModuleEntry.path_len], r12d
@@ -2163,6 +2185,126 @@ if_arch x86_64
         end
         ret
 
+    // _parse_elf(mod=rdi) -> rax=1/0 — parse ELF64 headers, program/section tables
+    _parse_elf:
+        frame save rbx, r12, r13, r14, r15, locals(scratch: u8[64]), align 16
+            mov rbx, rdi
+            mov r12, qword [rbx + ModuleEntry.image_file]
+            mov r13, qword [rbx + ModuleEntry.image_size]
+            cmp r13, 64
+            jb .fail
+            cmp byte [r12 + 0], 0x7f
+            jne .fail
+            cmp byte [r12 + 1], 'E'
+            jne .fail
+            cmp byte [r12 + 2], 'L'
+            jne .fail
+            cmp byte [r12 + 3], 'F'
+            jne .fail
+            movzx eax, byte [r12 + 4]
+            cmp eax, 2
+            jne .fail
+            mov dword [rbx + ModuleEntry.kind], MOD_ELF64
+            movzx eax, word [r12 + 16]
+            mov dword [rbx + ModuleEntry.elf_type], eax
+            movzx eax, word [r12 + 18]
+            mov dword [rbx + ModuleEntry.machine], eax
+            mov rax, qword [r12 + 32]
+            mov qword [rbx + ModuleEntry.elf_phoff], rax
+            movzx eax, word [r12 + 54]
+            mov dword [rbx + ModuleEntry.elf_phentsize], eax
+            movzx eax, word [r12 + 56]
+            mov dword [rbx + ModuleEntry.elf_phnum], eax
+            mov rax, qword [r12 + 40]
+            mov qword [rbx + ModuleEntry.elf_shoff], rax
+            movzx eax, word [r12 + 58]
+            mov dword [rbx + ModuleEntry.elf_shentsize], eax
+            movzx eax, word [r12 + 60]
+            mov dword [rbx + ModuleEntry.elf_shnum], eax
+            movzx eax, word [r12 + 62]
+            mov dword [rbx + ModuleEntry.elf_shstrndx], eax
+            mov dword [rbx + ModuleEntry.pe_loaded], 0
+            xor eax, eax
+            mov dword [rbx + ModuleEntry.exp_dir_rva], eax
+            mov dword [rbx + ModuleEntry.exp_dir_size], eax
+            mov dword [rbx + ModuleEntry.imp_dir_rva], eax
+            mov dword [rbx + ModuleEntry.imp_dir_size], eax
+            mov dword [rbx + ModuleEntry.reloc_rva], eax
+            mov dword [rbx + ModuleEntry.reloc_size], eax
+            mov dword [rbx + ModuleEntry.tls_rva], eax
+            mov dword [rbx + ModuleEntry.tls_size], eax
+            mov dword [rbx + ModuleEntry.size_of_headers], eax
+            mov qword [rsp + 0], -1
+            mov qword [rsp + 8], 0
+            mov qword [rsp + 16], 0
+        .ph_lp:
+            mov rax, qword [rsp + 16]
+            mov ecx, dword [rbx + ModuleEntry.elf_phnum]
+            cmp rax, rcx
+            jae .ph_done
+            mov ecx, dword [rbx + ModuleEntry.elf_phentsize]
+            cmp ecx, 56
+            jb .ph_nx
+            imul rax, rcx
+            jo .ph_nx
+            mov r8, qword [rbx + ModuleEntry.elf_phoff]
+            add r8, rax
+            jc .ph_nx
+            cmp r8, r13
+            ja .ph_nx
+            mov r9, r13
+            sub r9, r8
+            cmp r9, 56
+            jb .ph_nx
+            lea r14, [r12 + r8]
+            cmp dword [r14 + 0], 1
+            jne .ph_nx
+            mov r10, qword [r14 + 16]
+            mov r11, qword [r14 + 40]
+            test r11, r11
+            jz .ph_nx
+            mov rax, qword [rsp + 0]
+            cmp r10, rax
+            jae .min_ok
+            mov qword [rsp + 0], r10
+        .min_ok:
+            add r11, r10
+            jc .ph_nx
+            cmp r11, qword [rsp + 8]
+            jbe .ph_nx
+            mov qword [rsp + 8], r11
+        .ph_nx:
+            inc qword [rsp + 16]
+            jmp .ph_lp
+        .ph_done:
+            mov rax, qword [rsp + 0]
+            cmp rax, -1
+            je .fail
+            and rax, -4096
+            mov qword [rbx + ModuleEntry.image_base], rax
+            mov rcx, qword [rsp + 8]
+            sub rcx, rax
+            add rcx, 4095
+            jc .fail
+            and rcx, -4096
+            mov dword [rbx + ModuleEntry.size_of_image], ecx
+            mov rdx, qword [r12 + 24]
+            cmp rdx, rax
+            jb .entry_zero
+            sub rdx, rax
+            mov dword [rbx + ModuleEntry.entry_rva], edx
+            jmp .entry_done
+        .entry_zero:
+            mov dword [rbx + ModuleEntry.entry_rva], 0
+        .entry_done:
+            mov eax, 1
+            jmp .out
+        .fail:
+            xor eax, eax
+        .out:
+        end
+        ret
+
     // _parse_pe(mod=rdi) -> rax=1/0
     _parse_pe:
         frame save rbx, r12, r13, r14, r15, locals(scratch: u8[64]), align 16
@@ -2314,6 +2456,11 @@ if_arch x86_64
 
     // module_load_pe(index=rdi) -> rax=1/0
     module_load_pe:
+        call module_load_image
+        ret
+
+    // module_load_image(index=rdi) -> rax=1/0
+    module_load_image:
         frame save rbx, r12, r13, r14, align 16
             mov r12, rdi
             mov rax, qword [_g_pe + PeVec.ptr]
@@ -2334,14 +2481,35 @@ if_arch x86_64
             jz .fail
             mov qword [rbx + ModuleEntry.image_file], rax
             mov qword [rbx + ModuleEntry.image_size], rdx
+            cmp rdx, 4
+            jb .unmap_fail
+            cmp word [rax], PE_DOS_MZ
+            je .parse_as_pe
+            cmp byte [rax + 0], 0x7f
+            jne .unmap_fail
+            cmp byte [rax + 1], 'E'
+            jne .unmap_fail
+            cmp byte [rax + 2], 'L'
+            jne .unmap_fail
+            cmp byte [rax + 3], 'F'
+            jne .unmap_fail
+            mov rdi, rbx
+            call _parse_elf
+            jmp .parse_done
+        .parse_as_pe:
             mov rdi, rbx
             call _parse_pe
+        .parse_done:
             test eax, eax
             jz .unmap_fail
             mov dword [rbx + ModuleEntry.pe_loaded], 1
             cmp qword [rbx + ModuleEntry.base], 0
             jne .have_base
             mov rax, qword [rbx + ModuleEntry.image_base]
+            test rax, rax
+            jnz .base_set
+            mov eax, 0x400000
+        .base_set:
             mov qword [rbx + ModuleEntry.base], rax
         .have_base:
             mov eax, dword [rbx + ModuleEntry.size_of_image]
@@ -2426,7 +2594,7 @@ if_arch x86_64
             mov ecx, ModuleEntry.SIZE
             div rcx
             mov rdi, rax
-            call module_load_pe
+            call module_load_image
             test eax, eax
             jz .fail
             mov rax, rbx
@@ -2447,7 +2615,7 @@ if_arch x86_64
             mov rbx, rax
             mov rdi, qword [_g_pe + PeVec.len]
             dec rdi
-            call module_load_pe
+            call module_load_image
             test eax, eax
             jz .rollback
             mov rax, rbx
