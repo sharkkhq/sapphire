@@ -621,18 +621,27 @@ contract mex_verify_grid_scale
 	stack_net 0
 end
 // hydro: function mex_lattice_encode_vpos(gx: i32, gy: i32, gz: i32, chunk: *const MexVertexChunk, aux_u16: u16, out_vpos: *MexVpos): i32
-if_abi win64_x64
-	contract mex_lattice_encode_vpos
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract mex_lattice_encode_vpos
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract mex_lattice_encode_vpos
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract mex_lattice_encode_vpos
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -708,18 +717,36 @@ contract mex_quantize_skin2_bone
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract is_valid_utf8
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract is_valid_utf8
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract is_valid_utf8
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function mex_bone_name_hash(name_ptr: *const u8, name_len: usize): u32
-contract mex_bone_name_hash
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract mex_bone_name_hash
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract mex_bone_name_hash
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function mex_skel_build_extended(inp: *const MexSkelExtInput, dst: *u8, dst_cap: usize): (usize, i32)
 contract mex_skel_build_extended
@@ -740,14 +767,14 @@ if_abi win64_x64
 	contract mex_skel_read_name
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
 	contract mex_skel_read_name
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 end
@@ -755,40 +782,76 @@ end
 contract mex_header_crc32c
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 // hydro: function mex_validate_confined_hint(ptr: *const u8, len: usize): bool
-contract mex_validate_confined_hint
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-contract align16_u64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-contract check_zero_range
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-if_abi win64_x64
-	contract validate_section_stride
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+if_arch x86
+	contract mex_validate_confined_hint
+		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
+	end
+else
+	contract mex_validate_confined_hint
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract align16_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract align16_u64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract check_zero_range
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract check_zero_range
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract validate_section_stride
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract validate_section_stride
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract validate_section_stride
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -812,58 +875,76 @@ end
 contract mex_find_section
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-contract hash_lattice_g
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract hash_lattice_g
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract hash_lattice_g
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract vmorph_key
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract vmorph_key
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract vmorph_key
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract validate_vmorph_sorted
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract vmorph_lower_bound
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 if_abi win64_x64
 	contract morph_deltas_match
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
 	contract morph_deltas_match
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 end
 contract validate_vskin_section
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract validate_seam_twins
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 // hydro: function mex_validate_mexb(buf: *const u8, len: usize, scratch: *u8, scratch_bytes: usize): i32
@@ -876,7 +957,7 @@ end
 region text
 // @hydro-local mex_f32_to_bits x f32 mex.hydro 453 3 2 0 4 7
 // @hydro-local mex_f32_to_bits v f32 mex.hydro 454 0 0 0 4 2
-// @hydro-local mex_f32_to_bits p const*u32 mex.hydro 455 1 0 0 8 6
+// @hydro-local mex_f32_to_bits p const*u32 mex.hydro 455 2 3 0 8 6
 // @loc mex.hydro:453
 align 4
 mex_f32_to_bits:
@@ -884,8 +965,8 @@ mex_f32_to_bits:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l1: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(l1: u64), align 16
 			if_arch aarch64
 				fmov s2, @a0:32
 			elseif_arch x86
@@ -905,18 +986,18 @@ mex_f32_to_bits:
 			end
 			// @loc mex.hydro:455
 			addr_stack @t0, frame.l1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:456
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s8]
 			r0 := t0
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local mex_bits_to_f32 b u32 mex.hydro 459 1 0 0 4 7
+// @hydro-local mex_bits_to_f32 b u32 mex.hydro 459 2 0 0 4 7
 // @hydro-local mex_bits_to_f32 v u32 mex.hydro 460 0 0 0 4 2
-// @hydro-local mex_bits_to_f32 p const*f32 mex.hydro 461 1 0 0 8 6
+// @hydro-local mex_bits_to_f32 p const*f32 mex.hydro 461 2 3 0 8 6
 // @loc mex.hydro:459
 align 4
 mex_bits_to_f32:
@@ -924,18 +1005,17 @@ mex_bits_to_f32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l1: u64), align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		frame locals(l1: u64), align 16
+			r_s5:32 := r_s5:32
 			// @loc mex.hydro:460
-			t0 := r_s0
+			t0 := r_s5
 			mem64[stack + frame.l1] = t0
 			// @loc mex.hydro:461
 			addr_stack @t0, frame.l1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:462
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s8]
 			r0 := t0
 			.L1:
 		end
@@ -1009,7 +1089,7 @@ mex_f32_abs:
 
 // @hydro-local f64_to_bits x f64 mex.hydro 475 3 2 0 8 7
 // @hydro-local f64_to_bits v f64 mex.hydro 476 0 0 0 8 2
-// @hydro-local f64_to_bits p const*u64 mex.hydro 477 1 0 0 8 6
+// @hydro-local f64_to_bits p const*u64 mex.hydro 477 2 3 0 8 6
 // @loc mex.hydro:475
 align 4
 f64_to_bits:
@@ -1017,8 +1097,8 @@ f64_to_bits:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l1: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(l1: u64), align 16
 			if_arch aarch64
 				fmov d2, @a0
 			elseif_arch x86
@@ -1038,18 +1118,18 @@ f64_to_bits:
 			end
 			// @loc mex.hydro:477
 			addr_stack @t0, frame.l1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:478
-			t0 = mem64[r_s0]
+			t0 = mem64[r_s8]
 			r0 := t0
 			.L4:
 		end
 		ret
 	end
 
-// @hydro-local bits_to_f64 b u64 mex.hydro 481 1 0 0 8 7
+// @hydro-local bits_to_f64 b u64 mex.hydro 481 2 0 0 8 7
 // @hydro-local bits_to_f64 v u64 mex.hydro 482 0 0 0 8 2
-// @hydro-local bits_to_f64 p const*f64 mex.hydro 483 1 0 0 8 6
+// @hydro-local bits_to_f64 p const*f64 mex.hydro 483 2 3 0 8 6
 // @loc mex.hydro:481
 align 4
 bits_to_f64:
@@ -1057,17 +1137,16 @@ bits_to_f64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l1: u64), align 16
-			r_s0 := a0
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		frame locals(l1: u64), align 16
 			// @loc mex.hydro:482
-			t0 := r_s0
+			t0 := r_s5
 			mem64[stack + frame.l1] = t0
 			// @loc mex.hydro:483
 			addr_stack @t0, frame.l1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:484
-			t0 = mem64[r_s0]
+			t0 = mem64[r_s8]
 			r0 := t0
 			.L5:
 		end
@@ -1359,7 +1438,6 @@ mex_verify_grid_scale:
 			r_s1 := a1
 			// @loc mex.hydro:528
 			t0 := r_s0
-			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc mex.hydro:529
 			movi @t0, 18446744073709551553
@@ -1402,16 +1480,16 @@ mex_verify_grid_scale:
 		ret
 	end
 
-// @hydro-local mex_lattice_encode_vpos gx i32 mex.hydro 536 1 0 0 4 7
-// @hydro-local mex_lattice_encode_vpos gy i32 mex.hydro 536 1 1 0 4 7
-// @hydro-local mex_lattice_encode_vpos gz i32 mex.hydro 536 1 2 0 4 7
-// @hydro-local mex_lattice_encode_vpos chunk const*MexVertexChunk mex.hydro 536 1 3 0 8 7
-// @hydro-local mex_lattice_encode_vpos aux_u16 u16 mex.hydro 536 1 4 0 2 7
-// @hydro-local mex_lattice_encode_vpos out_vpos *MexVpos mex.hydro 536 0 0 0 8 3
-// @hydro-local mex_lattice_encode_vpos vflags u8 mex.hydro 541 0 0 8 1 2
-// @hydro-local mex_lattice_encode_vpos lx i64 mex.hydro 546 1 0 0 8 6
-// @hydro-local mex_lattice_encode_vpos ly i64 mex.hydro 547 1 1 0 8 6
-// @hydro-local mex_lattice_encode_vpos lz i64 mex.hydro 548 1 2 0 8 6
+// @hydro-local mex_lattice_encode_vpos gx i32 mex.hydro 536 2 0 0 4 7
+// @hydro-local mex_lattice_encode_vpos gy i32 mex.hydro 536 2 1 0 4 7
+// @hydro-local mex_lattice_encode_vpos gz i32 mex.hydro 536 2 2 0 4 7
+// @hydro-local mex_lattice_encode_vpos chunk const*MexVertexChunk mex.hydro 536 2 3 0 8 7
+// @hydro-local mex_lattice_encode_vpos aux_u16 u16 mex.hydro 536 1 0 0 2 7
+// @hydro-local mex_lattice_encode_vpos out_vpos *MexVpos mex.hydro 536 1 1 0 8 7
+// @hydro-local mex_lattice_encode_vpos vflags u8 mex.hydro 541 1 2 0 1 6
+// @hydro-local mex_lattice_encode_vpos lx i64 mex.hydro 546 2 0 0 8 6
+// @hydro-local mex_lattice_encode_vpos ly i64 mex.hydro 547 2 1 0 8 6
+// @hydro-local mex_lattice_encode_vpos lz i64 mex.hydro 548 2 3 0 8 6
 // @loc mex.hydro:536
 align 4
 mex_lattice_encode_vpos:
@@ -1419,7 +1497,7 @@ mex_lattice_encode_vpos:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -1430,25 +1508,21 @@ mex_lattice_encode_vpos:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, e0: u64, e1: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 			t0 = zext16(t0)
-			r_s4 := t0
+			r_s0 := t0
 			t0 := t1
-			mem64[stack + frame.l5] = t0
-			r_s0 := a0
-			r_s0 = sext32(r_s0)
-			r_s1 := a1
-			r_s1 = sext32(r_s1)
-			r_s2 := a2
-			r_s2 = sext32(r_s2)
-			r_s3 := a3
+			r_s1 := t0
+			r_s5 = sext32(r_s5)
+			r_s6 = sext32(r_s6)
+			r_s7 = sext32(r_s7)
 			// @loc mex.hydro:537
 			movi @t0, 18446744073692774400
-			if r_s0 <s t0 then
+			if r_s5 <s t0 then
 				goto .L22
 			end
 			movi @t0, 16777216
-			if r_s0 <=s t0 then
+			if r_s5 <=s t0 then
 				goto .L21
 			end
 			.L22:
@@ -1458,11 +1532,11 @@ mex_lattice_encode_vpos:
 			.L21:
 			// @loc mex.hydro:538
 			movi @t0, 18446744073692774400
-			if r_s1 <s t0 then
+			if r_s6 <s t0 then
 				goto .L24
 			end
 			movi @t0, 16777216
-			if r_s1 <=s t0 then
+			if r_s6 <=s t0 then
 				goto .L23
 			end
 			.L24:
@@ -1472,11 +1546,11 @@ mex_lattice_encode_vpos:
 			.L23:
 			// @loc mex.hydro:539
 			movi @t0, 18446744073692774400
-			if r_s2 <s t0 then
+			if r_s7 <s t0 then
 				goto .L26
 			end
 			movi @t0, 16777216
-			if r_s2 <=s t0 then
+			if r_s7 <=s t0 then
 				goto .L25
 			end
 			.L26:
@@ -1485,13 +1559,14 @@ mex_lattice_encode_vpos:
 			goto .L20
 			.L25:
 			// @loc mex.hydro:541
-			t0 := r_s4
+			t0 := r_s0
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
 			t0 = zext8(t0)
-			mem64[stack + frame.l6] = t0
+			r_s2 := t0
 			// @loc mex.hydro:542
+			t0 := r_s2
 			t1 = 252
 			t0 &= t1
 			if t0 ~= 0 then
@@ -1501,52 +1576,52 @@ mex_lattice_encode_vpos:
 				goto .L20
 			end
 			// @loc mex.hydro:546
-			t0 := r_s0
+			t0 := r_s5
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s8
 			t0 = smem32[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			r_s0 := t0
+			r_s5 := t0
 			// @loc mex.hydro:547
-			t0 := r_s1
+			t0 := r_s6
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s8
 			t0 = smem32[t0 + 4]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			r_s1 := t0
+			r_s6 := t0
 			// @loc mex.hydro:548
-			t0 := r_s2
+			t0 := r_s7
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s8
 			t0 = smem32[t0 + 8]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			r_s2 := t0
+			r_s8 := t0
 			// @loc mex.hydro:549
-			if r_s0 <s 0 then
+			if r_s5 <s 0 then
 				goto .L28
 			end
 			t0 = 65535
-			if r_s0 >s t0 then
+			if r_s5 >s t0 then
 				goto .L28
 			end
-			if r_s1 <s 0 then
-				goto .L28
-			end
-			t0 = 65535
-			if r_s1 >s t0 then
-				goto .L28
-			end
-			if r_s2 <s 0 then
+			if r_s6 <s 0 then
 				goto .L28
 			end
 			t0 = 65535
-			if r_s2 <=s t0 then
+			if r_s6 >s t0 then
+				goto .L28
+			end
+			if r_s8 <s 0 then
+				goto .L28
+			end
+			t0 = 65535
+			if r_s8 <=s t0 then
 				goto .L27
 			end
 			.L28:
@@ -1556,44 +1631,36 @@ mex_lattice_encode_vpos:
 			goto .L20
 			.L27:
 			// @loc mex.hydro:553
-			t0 = mem64[stack + frame.l5]
+			t0 := r_s5
+			t0:32 := t0:32
+			t0 &= 65535
+			t0:32 := t0:32
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0:32 := t0:32
+			t0 &= 65535
+			t0:32 := t0:32
+			t0 <<= 16
+			t0:32 := t0:32
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem32[r_s1] = t0
+			// @loc mex.hydro:554
+			t0 := r_s8
+			t0:32 := t0:32
+			t0 &= 65535
+			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0:32 := t0:32
-			t0 &= 65535
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0:32 := t0:32
 			t0 &= 65535
 			t0:32 := t0:32
 			t0 <<= 16
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem32[t1] = t0
-			// @loc mex.hydro:554
-			t0 = mem64[stack + frame.l5]
-			t0 += 4
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0:32 := t0:32
-			t0 &= 65535
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
-			t0 := r_s4
-			t0:32 := t0:32
-			t0 &= 65535
-			t0:32 := t0:32
-			t0 <<= 16
-			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem32[t1] = t0
+			mem32[r_s1 + 4] = t0
 			// @loc mex.hydro:555
 			r0 = 0
 			.L20:
@@ -1601,17 +1668,17 @@ mex_lattice_encode_vpos:
 		ret
 	end
 
-// @hydro-local mex_lattice_decode_pos chunk const*MexVertexChunk mex.hydro 558 1 0 0 8 7
-// @hydro-local mex_lattice_decode_pos vpos const*MexVpos mex.hydro 558 1 2 0 8 7
+// @hydro-local mex_lattice_decode_pos chunk const*MexVertexChunk mex.hydro 558 2 0 0 8 7
+// @hydro-local mex_lattice_decode_pos vpos const*MexVpos mex.hydro 558 2 1 0 8 7
 // @hydro-local mex_lattice_decode_pos scale_f32 f32 mex.hydro 558 3 2 0 4 7
-// @hydro-local mex_lattice_decode_pos out_pos *MexDecodedPos mex.hydro 558 1 1 0 8 7
-// @hydro-local mex_lattice_decode_pos lx i32 mex.hydro 559 1 3 0 4 6
-// @hydro-local mex_lattice_decode_pos ly i32 mex.hydro 560 1 4 0 4 6
-// @hydro-local mex_lattice_decode_pos lz i32 mex.hydro 561 0 0 0 4 2
-// @hydro-local mex_lattice_decode_pos gx i64 mex.hydro 563 1 2 0 8 6
-// @hydro-local mex_lattice_decode_pos gy i64 mex.hydro 564 1 3 0 8 6
-// @hydro-local mex_lattice_decode_pos gz i64 mex.hydro 565 1 4 0 8 6
-// @hydro-local mex_lattice_decode_pos lim i64 mex.hydro 567 1 0 0 8 6
+// @hydro-local mex_lattice_decode_pos out_pos *MexDecodedPos mex.hydro 558 1 0 0 8 7
+// @hydro-local mex_lattice_decode_pos lx i32 mex.hydro 559 2 3 0 4 6
+// @hydro-local mex_lattice_decode_pos ly i32 mex.hydro 560 1 1 0 4 6
+// @hydro-local mex_lattice_decode_pos lz i32 mex.hydro 561 1 2 0 4 6
+// @hydro-local mex_lattice_decode_pos gx i64 mex.hydro 563 2 2 0 8 6
+// @hydro-local mex_lattice_decode_pos gy i64 mex.hydro 564 2 1 0 8 6
+// @hydro-local mex_lattice_decode_pos gz i64 mex.hydro 565 2 0 0 8 6
+// @hydro-local mex_lattice_decode_pos lim i64 mex.hydro 567 2 3 0 8 6
 // @loc mex.hydro:558
 align 4
 mex_lattice_decode_pos:
@@ -1619,88 +1686,86 @@ mex_lattice_decode_pos:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u64, e0: u64), align 16
-			r_s0 := a0
-			r_s2 := a1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			if_arch aarch64
 				fmov s2, @a2:32
 			elseif_arch x86
 				movd xmm2, @a2:32
 			end
-			r_s1 := a3
+			r_s0 := a3
 			// @loc mex.hydro:559
-			t0 = mem32[r_s2]
+			t0 = mem32[r_s6]
 			t0 &= 65535
 			t0:32 := t0:32
 			t0 = sext32(t0)
-			r_s3 := t0
+			r_s8 := t0
 			// @loc mex.hydro:560
-			t0 = mem32[r_s2]
+			t0 = mem32[r_s6]
 			t0 >>= 16
 			t0 &= 65535
 			t0:32 := t0:32
 			t0 = sext32(t0)
-			r_s4 := t0
+			r_s1 := t0
 			// @loc mex.hydro:561
-			t0 = mem32[r_s2 + 4]
+			t0 = mem32[r_s6 + 4]
 			t0 &= 65535
 			t0:32 := t0:32
 			t0 = sext32(t0)
-			mem64[stack + frame.l6] = t0
+			r_s2 := t0
 			// @loc mex.hydro:563
-			t0 := r_s0
+			t0 := r_s5
 			t0 = smem32[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s2 := t0
+			r_s7 := t0
 			// @loc mex.hydro:564
-			t0 := r_s0
+			t0 := r_s5
 			t0 = smem32[t0 + 4]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 := r_s1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s3 := t0
+			r_s6 := t0
 			// @loc mex.hydro:565
-			t0 := r_s0
+			t0 := r_s5
 			t0 = smem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s4 := t0
+			r_s5 := t0
 			// @loc mex.hydro:567
 			movi @t0, 16777216
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:568
-			t0 := r_s0
+			t0 := r_s8
 			t0 = -t0
-			if r_s2 <s t0 then
+			if r_s7 <s t0 then
 				goto .L31
 			end
-			if r_s2 >s r_s0 then
+			if r_s7 >s r_s8 then
 				goto .L31
 			end
-			t0 := r_s0
+			t0 := r_s8
 			t0 = -t0
-			if r_s3 <s t0 then
+			if r_s6 <s t0 then
 				goto .L31
 			end
-			if r_s3 >s r_s0 then
+			if r_s6 >s r_s8 then
 				goto .L31
 			end
-			t0 := r_s0
+			t0 := r_s8
 			t0 = -t0
-			if r_s4 <s t0 then
+			if r_s5 <s t0 then
 				goto .L31
 			end
-			if r_s4 <=s r_s0 then
+			if r_s5 <=s r_s8 then
 				goto .L30
 			end
 			.L31:
@@ -1710,7 +1775,7 @@ mex_lattice_decode_pos:
 			goto .L29
 			.L30:
 			// @loc mex.hydro:572
-			t0 := r_s2
+			t0 := r_s7
 			t0 = sext32(t0)
 			if_arch aarch64
 				scvtf s0, @t0
@@ -1734,9 +1799,9 @@ mex_lattice_decode_pos:
 			elseif_arch x86
 				movd @t0:32, xmm0
 			end
-			mem32[r_s1] = t0
+			mem32[r_s0] = t0
 			// @loc mex.hydro:573
-			t0 := r_s3
+			t0 := r_s6
 			t0 = sext32(t0)
 			if_arch aarch64
 				scvtf s0, @t0
@@ -1760,9 +1825,9 @@ mex_lattice_decode_pos:
 			elseif_arch x86
 				movd @t0:32, xmm0
 			end
-			mem32[r_s1 + 4] = t0
+			mem32[r_s0 + 4] = t0
 			// @loc mex.hydro:574
-			t0 := r_s4
+			t0 := r_s5
 			t0 = sext32(t0)
 			if_arch aarch64
 				scvtf s0, @t0
@@ -1786,10 +1851,10 @@ mex_lattice_decode_pos:
 			elseif_arch x86
 				movd @t0:32, xmm0
 			end
-			mem32[r_s1 + 8] = t0
+			mem32[r_s0 + 8] = t0
 			// @loc mex.hydro:575
 			t0 = 0
-			mem32[r_s1 + 12] = t0
+			mem32[r_s0 + 12] = t0
 			// @loc mex.hydro:576
 			r0 = 0
 			.L29:
@@ -1865,32 +1930,32 @@ clamp_f32:
 		ret
 	end
 
-// @hydro-local mex_pack_qtangent32 qx f32 mex.hydro 589 0 0 0 4 3
-// @hydro-local mex_pack_qtangent32 qy f32 mex.hydro 589 0 0 8 4 3
-// @hydro-local mex_pack_qtangent32 qz f32 mex.hydro 589 0 0 16 4 3
-// @hydro-local mex_pack_qtangent32 qw f32 mex.hydro 589 0 0 24 4 3
-// @hydro-local mex_pack_qtangent32 b_sign f32 mex.hydro 589 0 0 32 4 3
-// @hydro-local mex_pack_qtangent32 x f32 mex.hydro 590 0 0 40 4 2
-// @hydro-local mex_pack_qtangent32 y f32 mex.hydro 591 0 0 48 4 2
-// @hydro-local mex_pack_qtangent32 z f32 mex.hydro 592 0 0 56 4 2
-// @hydro-local mex_pack_qtangent32 w f32 mex.hydro 593 0 0 64 4 2
-// @hydro-local mex_pack_qtangent32 dx f64 mex.hydro 595 0 0 72 8 2
-// @hydro-local mex_pack_qtangent32 dy f64 mex.hydro 596 0 0 80 8 2
-// @hydro-local mex_pack_qtangent32 dz f64 mex.hydro 597 0 0 88 8 2
-// @hydro-local mex_pack_qtangent32 dw f64 mex.hydro 598 0 0 96 8 2
-// @hydro-local mex_pack_qtangent32 n2 f64 mex.hydro 599 0 0 104 8 2
-// @hydro-local mex_pack_qtangent32 inv f64 mex.hydro 601 0 0 112 8 2
-// @hydro-local mex_pack_qtangent32 q [4]f32 mex.hydro 609 0 0 120 16 2
+// @hydro-local mex_pack_qtangent32 qx f32 mex.hydro 589 0 0 8 4 3
+// @hydro-local mex_pack_qtangent32 qy f32 mex.hydro 589 0 0 16 4 3
+// @hydro-local mex_pack_qtangent32 qz f32 mex.hydro 589 0 0 24 4 3
+// @hydro-local mex_pack_qtangent32 qw f32 mex.hydro 589 0 0 32 4 3
+// @hydro-local mex_pack_qtangent32 b_sign f32 mex.hydro 589 0 0 40 4 3
+// @hydro-local mex_pack_qtangent32 x f32 mex.hydro 590 0 0 48 4 2
+// @hydro-local mex_pack_qtangent32 y f32 mex.hydro 591 0 0 56 4 2
+// @hydro-local mex_pack_qtangent32 z f32 mex.hydro 592 0 0 64 4 2
+// @hydro-local mex_pack_qtangent32 w f32 mex.hydro 593 0 0 72 4 2
+// @hydro-local mex_pack_qtangent32 dx f64 mex.hydro 595 0 0 80 8 2
+// @hydro-local mex_pack_qtangent32 dy f64 mex.hydro 596 0 0 88 8 2
+// @hydro-local mex_pack_qtangent32 dz f64 mex.hydro 597 0 0 96 8 2
+// @hydro-local mex_pack_qtangent32 dw f64 mex.hydro 598 0 0 104 8 2
+// @hydro-local mex_pack_qtangent32 n2 f64 mex.hydro 599 0 0 112 8 2
+// @hydro-local mex_pack_qtangent32 inv f64 mex.hydro 601 0 0 120 8 2
+// @hydro-local mex_pack_qtangent32 q [4]f32 mex.hydro 609 0 0 176 16 2
 // @hydro-local mex_pack_qtangent32 max_idx u32 mex.hydro 615 1 2 0 4 6
-// @hydro-local mex_pack_qtangent32 max_abs f32 mex.hydro 616 0 0 136 4 2
+// @hydro-local mex_pack_qtangent32 max_abs f32 mex.hydro 616 0 0 128 4 2
 // @hydro-local mex_pack_qtangent32 i u32 mex.hydro 617 1 0 0 4 6
-// @hydro-local mex_pack_qtangent32 a f32 mex.hydro 619 0 0 144 4 2
-// @hydro-local mex_pack_qtangent32 c [3]f32 mex.hydro 635 0 0 152 12 2
+// @hydro-local mex_pack_qtangent32 a f32 mex.hydro 619 0 0 136 4 2
+// @hydro-local mex_pack_qtangent32 c [3]f32 mex.hydro 635 0 0 192 12 2
 // @hydro-local mex_pack_qtangent32 k u32 mex.hydro 636 1 1 0 4 6
-// @hydro-local mex_pack_qtangent32 inv_sqrt2 f32 mex.hydro 646 0 0 168 4 2
-// @hydro-local mex_pack_qtangent32 u0 f32 mex.hydro 647 0 0 176 4 2
-// @hydro-local mex_pack_qtangent32 u1 f32 mex.hydro 648 0 0 184 4 2
-// @hydro-local mex_pack_qtangent32 u2 f32 mex.hydro 649 0 0 192 4 2
+// @hydro-local mex_pack_qtangent32 inv_sqrt2 f32 mex.hydro 646 0 0 144 4 2
+// @hydro-local mex_pack_qtangent32 u0 f32 mex.hydro 647 0 0 152 4 2
+// @hydro-local mex_pack_qtangent32 u1 f32 mex.hydro 648 0 0 160 4 2
+// @hydro-local mex_pack_qtangent32 u2 f32 mex.hydro 649 0 0 168 4 2
 // @hydro-local mex_pack_qtangent32 p0 u32 mex.hydro 651 1 1 0 4 6
 // @hydro-local mex_pack_qtangent32 p1 u32 mex.hydro 652 1 3 0 4 6
 // @hydro-local mex_pack_qtangent32 p2 u32 mex.hydro 653 1 4 0 4 6
@@ -1910,7 +1975,7 @@ mex_pack_qtangent32:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u8[16], l17: u64, l19: u64, l20: u8[16], l22: u64, l23: u64, l24: u64, l25: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l19: u64, l22: u64, l23: u64, l24: u64, l25: u64, l15: u8[16], l20: u8[16]), align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -3190,11 +3255,11 @@ mex_pack_qtangent32:
 // @hydro-local mex_unpack_qtangent32 inv_sqrt2 f32 mex.hydro 664 1 4 0 4 6
 // @hydro-local mex_unpack_qtangent32 sign_bit u32 mex.hydro 665 1 3 0 4 6
 // @hydro-local mex_unpack_qtangent32 max_idx u32 mex.hydro 666 1 2 0 4 6
-// @hydro-local mex_unpack_qtangent32 c0 f32 mex.hydro 668 0 0 0 4 2
-// @hydro-local mex_unpack_qtangent32 c1 f32 mex.hydro 669 0 0 8 4 2
-// @hydro-local mex_unpack_qtangent32 c2 f32 mex.hydro 670 0 0 16 4 2
-// @hydro-local mex_unpack_qtangent32 rem f32 mex.hydro 672 0 0 24 4 2
-// @hydro-local mex_unpack_qtangent32 w_rec f32 mex.hydro 676 0 0 32 4 2
+// @hydro-local mex_unpack_qtangent32 c0 f32 mex.hydro 668 0 0 8 4 2
+// @hydro-local mex_unpack_qtangent32 c1 f32 mex.hydro 669 0 0 16 4 2
+// @hydro-local mex_unpack_qtangent32 c2 f32 mex.hydro 670 0 0 24 4 2
+// @hydro-local mex_unpack_qtangent32 rem f32 mex.hydro 672 0 0 32 4 2
+// @hydro-local mex_unpack_qtangent32 w_rec f32 mex.hydro 676 0 0 40 4 2
 // @loc mex.hydro:663
 align 4
 mex_unpack_qtangent32:
@@ -3203,7 +3268,7 @@ mex_unpack_qtangent32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 			r_s1 := a0
 			r_s1:32 := r_s1:32
 			r_s0 := a1
@@ -3690,22 +3755,22 @@ mex_unpack_qtangent32:
 // @hydro-local hamilton_quantize_n joints_in const*u16 mex.hydro 713 1 1 0 8 7
 // @hydro-local hamilton_quantize_n weights_in const*f32 mex.hydro 713 1 3 0 8 7
 // @hydro-local hamilton_quantize_n n u32 mex.hydro 713 1 2 0 4 7
-// @hydro-local hamilton_quantize_n target_sum u32 mex.hydro 713 0 0 0 4 3
-// @hydro-local hamilton_quantize_n out_j *u16 mex.hydro 713 0 0 8 8 3
-// @hydro-local hamilton_quantize_n out_q *u32 mex.hydro 713 0 0 16 8 3
-// @hydro-local hamilton_quantize_n mj [4]u16 mex.hydro 714 0 0 24 8 2
-// @hydro-local hamilton_quantize_n mw [4]f64 mex.hydro 715 0 0 32 32 2
-// @hydro-local hamilton_quantize_n w_sum f64 mex.hydro 716 0 0 64 8 2
+// @hydro-local hamilton_quantize_n target_sum u32 mex.hydro 713 0 0 16 4 3
+// @hydro-local hamilton_quantize_n out_j *u16 mex.hydro 713 0 0 24 8 3
+// @hydro-local hamilton_quantize_n out_q *u32 mex.hydro 713 0 0 32 8 3
+// @hydro-local hamilton_quantize_n mj [4]u16 mex.hydro 714 0 0 40 8 2
+// @hydro-local hamilton_quantize_n mw [4]f64 mex.hydro 715 0 0 96 32 2
+// @hydro-local hamilton_quantize_n w_sum f64 mex.hydro 716 0 0 48 8 2
 // @hydro-local hamilton_quantize_n i u32 mex.hydro 717 1 0 0 4 6
-// @hydro-local hamilton_quantize_n wf f32 mex.hydro 719 0 0 72 4 2
+// @hydro-local hamilton_quantize_n wf f32 mex.hydro 719 0 0 56 4 2
 // @hydro-local hamilton_quantize_n k u32 mex.hydro 733 1 1 0 4 6
-// @hydro-local hamilton_quantize_n j_arr [4]u16 mex.hydro 746 0 0 80 8 2
-// @hydro-local hamilton_quantize_n q_arr [4]u32 mex.hydro 747 0 0 88 16 2
-// @hydro-local hamilton_quantize_n r_arr [4]f64 mex.hydro 748 0 0 104 32 2
-// @hydro-local hamilton_quantize_n used [4]u8 mex.hydro 749 0 0 136 4 2
+// @hydro-local hamilton_quantize_n j_arr [4]u16 mex.hydro 746 0 0 64 8 2
+// @hydro-local hamilton_quantize_n q_arr [4]u32 mex.hydro 747 0 0 128 16 2
+// @hydro-local hamilton_quantize_n r_arr [4]f64 mex.hydro 748 0 0 144 32 2
+// @hydro-local hamilton_quantize_n used [4]u8 mex.hydro 749 0 0 72 4 2
 // @hydro-local hamilton_quantize_n q_sum u32 mex.hydro 761 1 4 0 4 6
-// @hydro-local hamilton_quantize_n scale f64 mex.hydro 762 0 0 144 8 2
-// @hydro-local hamilton_quantize_n scaled f64 mex.hydro 766 0 0 152 8 2
+// @hydro-local hamilton_quantize_n scale f64 mex.hydro 762 0 0 80 8 2
+// @hydro-local hamilton_quantize_n scaled f64 mex.hydro 766 0 0 88 8 2
 // @hydro-local hamilton_quantize_n fl u32 mex.hydro 767 1 1 0 4 6
 // @hydro-local hamilton_quantize_n best u32 mex.hydro 778 1 1 0 4 6
 // @hydro-local hamilton_quantize_n found bool mex.hydro 779 1 3 0 1 6
@@ -3731,7 +3796,7 @@ hamilton_quantize_n:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u8[32], l8: u64, l10: u64, l12: u64, l13: u8[16], l14: u8[32], l15: u64, l17: u64, l18: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l12: u64, l15: u64, l17: u64, l18: u64, l7: u8[32], l13: u8[16], l14: u8[32]), align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -4482,8 +4547,8 @@ hamilton_quantize_n:
 // @hydro-local mex_quantize_skin4_compact joints const*u16 mex.hydro 847 1 0 0 8 7
 // @hydro-local mex_quantize_skin4_compact weights const*f32 mex.hydro 847 1 2 0 8 7
 // @hydro-local mex_quantize_skin4_compact out_skin *MexSkin4Compact mex.hydro 847 1 1 0 8 7
-// @hydro-local mex_quantize_skin4_compact oj [4]u16 mex.hydro 848 0 0 0 8 2
-// @hydro-local mex_quantize_skin4_compact oq [4]u32 mex.hydro 849 0 0 8 16 2
+// @hydro-local mex_quantize_skin4_compact oj [4]u16 mex.hydro 848 0 0 8 8 2
+// @hydro-local mex_quantize_skin4_compact oq [4]u32 mex.hydro 849 0 0 16 16 2
 // @hydro-local mex_quantize_skin4_compact rc i32 mex.hydro 850 1 0 0 4 6
 // @hydro-local mex_quantize_skin4_compact i u32 mex.hydro 853 1 0 0 4 6
 // @loc mex.hydro:847
@@ -4494,7 +4559,7 @@ mex_quantize_skin4_compact:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l4: u8[16], e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64, l4: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
@@ -4563,11 +4628,9 @@ mex_quantize_skin4_compact:
 			// @loc mex.hydro:859
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 2]
-			t0:32 := t0:32
 			t0 <<= 8
 			t0:32 := t0:32
 			t1 := t0
@@ -4576,7 +4639,6 @@ mex_quantize_skin4_compact:
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 4]
-			t0:32 := t0:32
 			t0 <<= 16
 			t0:32 := t0:32
 			t1 := t0
@@ -4585,7 +4647,6 @@ mex_quantize_skin4_compact:
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 6]
-			t0:32 := t0:32
 			t0 <<= 24
 			t0:32 := t0:32
 			t1 := t0
@@ -4630,8 +4691,8 @@ mex_quantize_skin4_compact:
 // @hydro-local mex_quantize_skin4_wide joints const*u16 mex.hydro 864 1 1 0 8 7
 // @hydro-local mex_quantize_skin4_wide weights const*f32 mex.hydro 864 1 2 0 8 7
 // @hydro-local mex_quantize_skin4_wide out_skin *MexSkin4Wide mex.hydro 864 1 0 0 8 7
-// @hydro-local mex_quantize_skin4_wide oj [4]u16 mex.hydro 865 0 0 0 8 2
-// @hydro-local mex_quantize_skin4_wide oq [4]u32 mex.hydro 866 0 0 8 16 2
+// @hydro-local mex_quantize_skin4_wide oj [4]u16 mex.hydro 865 0 0 8 8 2
+// @hydro-local mex_quantize_skin4_wide oq [4]u32 mex.hydro 866 0 0 16 16 2
 // @hydro-local mex_quantize_skin4_wide rc i32 mex.hydro 867 1 1 0 4 6
 // @loc mex.hydro:864
 align 4
@@ -4641,7 +4702,7 @@ mex_quantize_skin4_wide:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l4: u8[16], e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64, l4: u8[16]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -4690,11 +4751,9 @@ mex_quantize_skin4_wide:
 			// @loc mex.hydro:870
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 2]
-			t0:32 := t0:32
 			t0 <<= 16
 			t0:32 := t0:32
 			t1 := t0
@@ -4704,11 +4763,9 @@ mex_quantize_skin4_wide:
 			// @loc mex.hydro:871
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 4]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 6]
-			t0:32 := t0:32
 			t0 <<= 16
 			t0:32 := t0:32
 			t1 := t0
@@ -4749,8 +4806,8 @@ mex_quantize_skin4_wide:
 // @hydro-local mex_quantize_skin2_bone joints const*u16 mex.hydro 877 1 1 0 8 7
 // @hydro-local mex_quantize_skin2_bone weights const*f32 mex.hydro 877 1 2 0 8 7
 // @hydro-local mex_quantize_skin2_bone out_skin *MexSkin2Bone mex.hydro 877 1 0 0 8 7
-// @hydro-local mex_quantize_skin2_bone oj [4]u16 mex.hydro 878 0 0 0 8 2
-// @hydro-local mex_quantize_skin2_bone oq [4]u32 mex.hydro 879 0 0 8 16 2
+// @hydro-local mex_quantize_skin2_bone oj [4]u16 mex.hydro 878 0 0 8 8 2
+// @hydro-local mex_quantize_skin2_bone oq [4]u32 mex.hydro 879 0 0 16 16 2
 // @hydro-local mex_quantize_skin2_bone rc i32 mex.hydro 880 1 1 0 4 6
 // @loc mex.hydro:877
 align 4
@@ -4760,7 +4817,7 @@ mex_quantize_skin2_bone:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l4: u8[16], e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64, l4: u8[16]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -4809,11 +4866,9 @@ mex_quantize_skin2_bone:
 			// @loc mex.hydro:883
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
 			t0 = mem16[t0 + 2]
-			t0:32 := t0:32
 			t0 <<= 16
 			t0:32 := t0:32
 			t1 := t0
@@ -4839,16 +4894,16 @@ mex_quantize_skin2_bone:
 		ret
 	end
 
-// @hydro-local is_valid_utf8 ptr const*u8 mex.hydro 892 1 2 0 8 7
-// @hydro-local is_valid_utf8 len usize mex.hydro 892 1 3 0 8 7
-// @hydro-local is_valid_utf8 i usize mex.hydro 893 1 0 0 8 6
-// @hydro-local is_valid_utf8 c0 u8 mex.hydro 895 1 1 0 1 6
-// @hydro-local is_valid_utf8 c1 u8 mex.hydro 902 1 4 0 1 6
-// @hydro-local is_valid_utf8 c1 u8 mex.hydro 907 1 4 0 1 6
-// @hydro-local is_valid_utf8 c2 u8 mex.hydro 908 0 0 0 1 2
-// @hydro-local is_valid_utf8 c1 u8 mex.hydro 915 1 4 0 1 6
-// @hydro-local is_valid_utf8 c2 u8 mex.hydro 916 0 0 8 1 2
-// @hydro-local is_valid_utf8 c3 u8 mex.hydro 917 0 0 16 1 2
+// @hydro-local is_valid_utf8 ptr const*u8 mex.hydro 892 2 0 0 8 7
+// @hydro-local is_valid_utf8 len usize mex.hydro 892 2 1 0 8 7
+// @hydro-local is_valid_utf8 i usize mex.hydro 893 2 3 0 8 6
+// @hydro-local is_valid_utf8 c0 u8 mex.hydro 895 2 2 0 1 6
+// @hydro-local is_valid_utf8 c1 u8 mex.hydro 902 1 0 0 1 6
+// @hydro-local is_valid_utf8 c1 u8 mex.hydro 907 1 0 0 1 6
+// @hydro-local is_valid_utf8 c2 u8 mex.hydro 908 1 1 0 1 6
+// @hydro-local is_valid_utf8 c1 u8 mex.hydro 915 1 0 0 1 6
+// @hydro-local is_valid_utf8 c2 u8 mex.hydro 916 1 1 0 1 6
+// @hydro-local is_valid_utf8 c3 u8 mex.hydro 917 1 2 0 1 6
 // @loc mex.hydro:892
 align 4
 is_valid_utf8:
@@ -4856,52 +4911,50 @@ is_valid_utf8:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u64, l8: u64, l9: u64), align 16
-			r_s2 := a0
-			r_s3 := a1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			// @loc mex.hydro:893
-			r_s0 = 0
+			r_s8 = 0
 			// @loc mex.hydro:894
 			.L103:
-			if r_s0 >=u r_s3 then
+			if r_s8 >=u r_s6 then
 				goto .L104
 			end
 			// @loc mex.hydro:895
-			t0 = mem8[r_s2 + r_s0]
-			r_s1 := t0
+			t0 = mem8[r_s5 + r_s8]
+			r_s7 := t0
 			// @loc mex.hydro:896
-			if r_s1 == 0 then
+			if r_s7 == 0 then
 				// @loc mex.hydro:897
 				r0 = 0
 				goto .L102
 			else
 				// @loc mex.hydro:898
-				if r_s1 <u 128 then
+				if r_s7 <u 128 then
 					// @loc mex.hydro:899
-					r_s0 += 1
+					r_s8 += 1
 				else
 					// @loc mex.hydro:900
-					if r_s1 <u 194 then
+					if r_s7 <u 194 then
 						goto .L105
 					end
-					if r_s1 >u 223 then
+					if r_s7 >u 223 then
 						goto .L105
 					end
 					// @loc mex.hydro:901
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					if t0 >=u r_s3 then
+					if t0 >=u r_s6 then
 						r0 = 0
 						goto .L102
 					end
 					// @loc mex.hydro:902
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					t0 = mem8[r_s2 + t0]
-					r_s4 := t0
+					t0 = mem8[r_s5 + t0]
+					r_s0 := t0
 					// @loc mex.hydro:903
-					t0 := r_s4
+					t0 := r_s0
 					t1 = 192
 					t0 &= t1
 					if t0 ~= 128 then
@@ -4909,41 +4962,41 @@ is_valid_utf8:
 						goto .L102
 					end
 					// @loc mex.hydro:904
-					r_s0 += 2
+					r_s8 += 2
 					goto .L106
 					.L105:
 					// @loc mex.hydro:905
-					if r_s1 <u 224 then
+					if r_s7 <u 224 then
 						goto .L107
 					end
-					if r_s1 >u 239 then
+					if r_s7 >u 239 then
 						goto .L107
 					end
 					// @loc mex.hydro:906
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 2
-					if t0 >=u r_s3 then
+					if t0 >=u r_s6 then
 						r0 = 0
 						goto .L102
 					end
 					// @loc mex.hydro:907
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					t0 = mem8[r_s2 + t0]
-					r_s4 := t0
+					t0 = mem8[r_s5 + t0]
+					r_s0 := t0
 					// @loc mex.hydro:908
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 2
-					t0 = mem8[r_s2 + t0]
-					mem64[stack + frame.l6] = t0
+					t0 = mem8[r_s5 + t0]
+					r_s1 := t0
 					// @loc mex.hydro:909
-					t0 := r_s4
+					t0 := r_s0
 					t1 = 192
 					t0 &= t1
 					if t0 ~= 128 then
 						goto .L109
 					end
-					t0 = mem64[stack + frame.l6]
+					t0 := r_s1
 					t1 = 192
 					t0 &= t1
 					if t0 == 128 then
@@ -4954,72 +5007,72 @@ is_valid_utf8:
 					goto .L102
 					.L108:
 					// @loc mex.hydro:910
-					if r_s1 ~= 224 then
+					if r_s7 ~= 224 then
 						goto .L110
 					end
-					if r_s4 >=u 160 then
+					if r_s0 >=u 160 then
 						goto .L110
 					end
 					r0 = 0
 					goto .L102
 					.L110:
 					// @loc mex.hydro:911
-					if r_s1 ~= 237 then
+					if r_s7 ~= 237 then
 						goto .L111
 					end
-					if r_s4 <u 160 then
+					if r_s0 <u 160 then
 						goto .L111
 					end
 					r0 = 0
 					goto .L102
 					.L111:
 					// @loc mex.hydro:912
-					r_s0 += 3
+					r_s8 += 3
 					goto .L112
 					.L107:
 					// @loc mex.hydro:913
-					if r_s1 <u 240 then
+					if r_s7 <u 240 then
 						goto .L113
 					end
-					if r_s1 >u 244 then
+					if r_s7 >u 244 then
 						goto .L113
 					end
 					// @loc mex.hydro:914
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 3
-					if t0 >=u r_s3 then
+					if t0 >=u r_s6 then
 						r0 = 0
 						goto .L102
 					end
 					// @loc mex.hydro:915
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 1
-					t0 = mem8[r_s2 + t0]
-					r_s4 := t0
+					t0 = mem8[r_s5 + t0]
+					r_s0 := t0
 					// @loc mex.hydro:916
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 2
-					t0 = mem8[r_s2 + t0]
-					mem64[stack + frame.l8] = t0
+					t0 = mem8[r_s5 + t0]
+					r_s1 := t0
 					// @loc mex.hydro:917
-					t0 := r_s0
+					t0 := r_s8
 					t0 += 3
-					t0 = mem8[r_s2 + t0]
-					mem64[stack + frame.l9] = t0
+					t0 = mem8[r_s5 + t0]
+					r_s2 := t0
 					// @loc mex.hydro:918
-					t0 := r_s4
+					t0 := r_s0
 					t1 = 192
 					t0 &= t1
 					if t0 ~= 128 then
 						goto .L115
 					end
-					t0 = mem64[stack + frame.l8]
+					t0 := r_s1
 					t1 = 192
 					t0 &= t1
 					if t0 ~= 128 then
 						goto .L115
 					end
-					t0 = mem64[stack + frame.l9]
+					t0 := r_s2
 					t1 = 192
 					t0 &= t1
 					if t0 == 128 then
@@ -5030,27 +5083,27 @@ is_valid_utf8:
 					goto .L102
 					.L114:
 					// @loc mex.hydro:919
-					if r_s1 ~= 240 then
+					if r_s7 ~= 240 then
 						goto .L116
 					end
-					if r_s4 >=u 144 then
+					if r_s0 >=u 144 then
 						goto .L116
 					end
 					r0 = 0
 					goto .L102
 					.L116:
 					// @loc mex.hydro:920
-					if r_s1 ~= 244 then
+					if r_s7 ~= 244 then
 						goto .L117
 					end
-					if r_s4 <u 144 then
+					if r_s0 <u 144 then
 						goto .L117
 					end
 					r0 = 0
 					goto .L102
 					.L117:
 					// @loc mex.hydro:921
-					r_s0 += 4
+					r_s8 += 4
 					goto .L118
 					.L113:
 					// @loc mex.hydro:923
@@ -5070,10 +5123,10 @@ is_valid_utf8:
 		ret
 	end
 
-// @hydro-local mex_bone_name_hash name_ptr const*u8 mex.hydro 929 1 2 0 8 7
-// @hydro-local mex_bone_name_hash name_len usize mex.hydro 929 1 3 0 8 7
-// @hydro-local mex_bone_name_hash h u32 mex.hydro 930 1 0 0 4 6
-// @hydro-local mex_bone_name_hash i usize mex.hydro 931 1 1 0 8 6
+// @hydro-local mex_bone_name_hash name_ptr const*u8 mex.hydro 929 2 0 0 8 7
+// @hydro-local mex_bone_name_hash name_len usize mex.hydro 929 2 1 0 8 7
+// @hydro-local mex_bone_name_hash h u32 mex.hydro 930 2 3 0 4 6
+// @hydro-local mex_bone_name_hash i usize mex.hydro 931 2 2 0 8 6
 // @loc mex.hydro:929
 align 4
 mex_bone_name_hash:
@@ -5081,61 +5134,56 @@ mex_bone_name_hash:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			r_s2 := a0
-			r_s3 := a1
-			// @loc mex.hydro:930
-			movi @r_s0, 2166136261
-			// @loc mex.hydro:931
-			r_s1 = 0
-			// @loc mex.hydro:932
-			.L120:
-			if r_s1 >=u r_s3 then
-				goto .L121
-			end
-			// @loc mex.hydro:933
-			t0 = mem8[r_s2 + r_s1]
-			t0:32 := t0:32
-			r_s0 ~= t0
-			// @loc mex.hydro:934
-			movi @t0, 16777619
-			r_s0 *= t0
-			r_s0:32 := r_s0:32
-			// @loc mex.hydro:935
-			r_s1 += 1
-			goto .L120
-			.L121:
-			// @loc mex.hydro:937
-			r0 := r_s0
-			.L119:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc mex.hydro:930
+		movi @r_s8, 2166136261
+		// @loc mex.hydro:931
+		r_s7 = 0
+		// @loc mex.hydro:932
+		.L120:
+		if r_s7 >=u r_s6 then
+			goto .L121
 		end
+		// @loc mex.hydro:933
+		t0 = mem8[r_s5 + r_s7]
+		r_s8 ~= t0
+		// @loc mex.hydro:934
+		movi @t0, 16777619
+		r_s8 *= t0
+		r_s8:32 := r_s8:32
+		// @loc mex.hydro:935
+		r_s7 += 1
+		goto .L120
+		.L121:
+		// @loc mex.hydro:937
+		r0 := r_s8
+		.L119:
 		ret
 	end
 
 // @hydro-local mex_skel_build_extended inp const*MexSkelExtInput mex.hydro 940 1 0 0 8 7
-// @hydro-local mex_skel_build_extended dst *u8 mex.hydro 940 0 0 0 8 3
+// @hydro-local mex_skel_build_extended dst *u8 mex.hydro 940 0 0 16 8 3
 // @hydro-local mex_skel_build_extended dst_cap usize mex.hydro 940 1 1 0 8 7
-// @hydro-local mex_skel_build_extended bone_count u32 mex.hydro 944 0 0 8 4 2
-// @hydro-local mex_skel_build_extended bones const*MexBone mex.hydro 948 0 0 16 8 2
-// @hydro-local mex_skel_build_extended ibms_f32 const*f32 mex.hydro 949 0 0 24 8 2
-// @hydro-local mex_skel_build_extended names_flat const*u8 mex.hydro 950 0 0 32 8 2
+// @hydro-local mex_skel_build_extended bone_count u32 mex.hydro 944 0 0 24 4 2
+// @hydro-local mex_skel_build_extended bones const*MexBone mex.hydro 948 0 0 32 8 2
+// @hydro-local mex_skel_build_extended ibms_f32 const*f32 mex.hydro 949 0 0 40 8 2
+// @hydro-local mex_skel_build_extended names_flat const*u8 mex.hydro 950 0 0 48 8 2
 // @hydro-local mex_skel_build_extended name_stride usize mex.hydro 951 1 2 0 8 6
-// @hydro-local mex_skel_build_extended cap64 u64 mex.hydro 959 0 0 40 8 2
-// @hydro-local mex_skel_build_extended bones_bytes u64 mex.hydro 960 0 0 48 8 2
-// @hydro-local mex_skel_build_extended base_bytes u64 mex.hydro 961 0 0 56 8 2
+// @hydro-local mex_skel_build_extended cap64 u64 mex.hydro 959 0 0 56 8 2
+// @hydro-local mex_skel_build_extended bones_bytes u64 mex.hydro 960 0 0 64 8 2
+// @hydro-local mex_skel_build_extended base_bytes u64 mex.hydro 961 0 0 72 8 2
 // @hydro-local mex_skel_build_extended _p *u8 mex.hydro 966 1 3 0 8 6
-// @hydro-local mex_skel_build_extended names_bytes u64 mex.hydro 969 0 0 64 8 2
+// @hydro-local mex_skel_build_extended names_bytes u64 mex.hydro 969 0 0 80 8 2
 // @hydro-local mex_skel_build_extended i u32 mex.hydro 970 1 1 0 4 6
 // @hydro-local mex_skel_build_extended k u32 mex.hydro 972 1 0 0 4 6
-// @hydro-local mex_skel_build_extended fv f32 mex.hydro 974 0 0 72 4 2
+// @hydro-local mex_skel_build_extended fv f32 mex.hydro 974 0 0 88 4 2
 // @hydro-local mex_skel_build_extended slot const*u8 mex.hydro 982 1 4 0 8 6
 // @hydro-local mex_skel_build_extended nlen usize mex.hydro 983 1 0 0 8 6
 // @hydro-local mex_skel_build_extended need u64 mex.hydro 990 1 0 0 8 6
-// @hydro-local mex_skel_build_extended name_cur usize mex.hydro 999 0 0 80 8 2
+// @hydro-local mex_skel_build_extended name_cur usize mex.hydro 999 0 0 96 8 2
 // @hydro-local mex_skel_build_extended slot const*u8 mex.hydro 1002 1 4 0 8 6
 // @hydro-local mex_skel_build_extended nlen usize mex.hydro 1003 1 0 0 8 6
-// @hydro-local mex_skel_build_extended b MexBone mex.hydro 1008 0 0 88 64 2
+// @hydro-local mex_skel_build_extended b MexBone mex.hydro 1008 0 0 104 64 2
 // @loc mex.hydro:940
 align 4
 mex_skel_build_extended:
@@ -5144,7 +5192,7 @@ mex_skel_build_extended:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l12: u64, l15: u64, l19: u64, l22: u8[64], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l12: u64, l15: u64, l19: u64, l22: u8[64]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s1 := a2
@@ -5185,27 +5233,21 @@ mex_skel_build_extended:
 			t0 = mem64[r_s0 + 24]
 			r_s2 := t0
 			// @loc mex.hydro:952
+			t0 = 0
+			t1 := t0
 			t0 = mem64[stack + frame.l4]
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
 				goto .L124
 			end
+			t0 = 0
+			t1 := t0
 			t0 = mem64[stack + frame.l5]
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
 				goto .L124
 			end
-			t0 = mem64[stack + frame.l6]
-			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l6]
 			if t0 == t1 then
 				goto .L124
 			end
@@ -5222,11 +5264,9 @@ mex_skel_build_extended:
 			goto .L122
 			.L123:
 			// @loc mex.hydro:955
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			if t0 == t1 then
 				// @loc mex.hydro:956
 				t0 = 0
@@ -5559,7 +5599,7 @@ mex_skel_build_extended:
 // @hydro-local mex_skel_read_ibm bone_count u32 mex.hydro 1035 1 4 0 4 6
 // @hydro-local mex_skel_read_ibm off u64 mex.hydro 1040 1 1 0 8 6
 // @hydro-local mex_skel_read_ibm len64 u64 mex.hydro 1041 1 0 0 8 6
-// @hydro-local mex_skel_read_ibm tmp [16]f32 mex.hydro 1046 0 0 0 64 2
+// @hydro-local mex_skel_read_ibm tmp [16]f32 mex.hydro 1046 0 0 16 64 2
 // @hydro-local mex_skel_read_ibm _p *u8 mex.hydro 1047 1 1 0 8 6
 // @hydro-local mex_skel_read_ibm k u32 mex.hydro 1048 1 0 0 4 6
 // @loc mex.hydro:1025
@@ -5570,7 +5610,7 @@ mex_skel_read_ibm:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u8[64], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l7: u8[64]), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s1 := a2
@@ -5652,12 +5692,10 @@ mex_skel_read_ibm:
 			if r_s1 >u r_s0 then
 				goto .L144
 			end
-			t0 = 64
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 -= r_s1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = 64
 			if t0 <=u t1 then
 				goto .L143
 			end
@@ -5750,18 +5788,18 @@ mex_skel_read_ibm:
 
 // @hydro-local mex_skel_read_name sec_ptr const*u8 mex.hydro 1059 1 2 0 8 7
 // @hydro-local mex_skel_read_name sec const*MexSectionDesc mex.hydro 1059 1 0 0 8 7
-// @hydro-local mex_skel_read_name bone_idx u32 mex.hydro 1059 0 0 0 4 3
-// @hydro-local mex_skel_read_name out_buf *u8 mex.hydro 1059 0 0 8 8 3
-// @hydro-local mex_skel_read_name out_cap usize mex.hydro 1059 0 0 16 8 3
+// @hydro-local mex_skel_read_name bone_idx u32 mex.hydro 1059 0 0 8 4 3
+// @hydro-local mex_skel_read_name out_buf *u8 mex.hydro 1059 0 0 16 8 3
+// @hydro-local mex_skel_read_name out_cap usize mex.hydro 1059 0 0 24 8 3
 // @hydro-local mex_skel_read_name bone_count u32 mex.hydro 1069 1 1 0 4 6
 // @hydro-local mex_skel_read_name sec_len usize mex.hydro 1074 1 3 0 8 6
 // @hydro-local mex_skel_read_name base64 u64 mex.hydro 1075 1 1 0 8 6
 // @hydro-local mex_skel_read_name cur usize mex.hydro 1080 1 0 0 8 6
 // @hydro-local mex_skel_read_name bi u32 mex.hydro 1081 1 4 0 4 6
-// @hydro-local mex_skel_read_name start usize mex.hydro 1083 0 0 24 8 2
+// @hydro-local mex_skel_read_name start usize mex.hydro 1083 0 0 32 8 2
 // @hydro-local mex_skel_read_name nlen usize mex.hydro 1091 1 1 0 8 6
-// @hydro-local mex_skel_read_name nptr const*u8 mex.hydro 1092 0 0 32 8 2
-// @hydro-local mex_skel_read_name _p *u8 mex.hydro 1100 0 0 40 8 2
+// @hydro-local mex_skel_read_name nptr const*u8 mex.hydro 1092 0 0 40 8 2
+// @hydro-local mex_skel_read_name _p *u8 mex.hydro 1100 0 0 48 8 2
 // @loc mex.hydro:1059
 align 4
 mex_skel_read_name:
@@ -5777,7 +5815,7 @@ mex_skel_read_name:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l10: u64, l12: u64, l13: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l10: u64, l12: u64, l13: u64), align 16
 			mem64[stack + frame.l4] = t0
 			r_s2 := a0
 			r_s0 := a1
@@ -5794,11 +5832,9 @@ mex_skel_read_name:
 			if r_s0 == t0 then
 				goto .L151
 			end
-			t0 = mem64[stack + frame.l3]
-			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l3]
 			if t0 ~= t1 then
 				goto .L150
 			end
@@ -5946,12 +5982,10 @@ mex_skel_read_name:
 				goto .L149
 				.L158:
 				// @loc mex.hydro:1096
-				t0 = mem64[stack + frame.l4]
-				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t0 += 1
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l4]
 				if t0 <u t1 then
 					// @loc mex.hydro:1097
 					t0 = 0
@@ -6002,8 +6036,8 @@ mex_skel_read_name:
 	end
 
 // @hydro-local mex_header_crc32c hdr const*MexHeader mex.hydro 1115 1 0 0 8 7
-// @hydro-local mex_header_crc32c tmp MexHeader mex.hydro 1116 0 0 0 128 2
-// @hydro-local mex_header_crc32c _ *u8 mex.hydro 1117 0 0 128 8 2
+// @hydro-local mex_header_crc32c tmp MexHeader mex.hydro 1116 0 0 8 128 2
+// @hydro-local mex_header_crc32c _ *u8 mex.hydro 1117 0 0 0 8 2
 // @loc mex.hydro:1115
 align 4
 mex_header_crc32c:
@@ -6012,7 +6046,7 @@ mex_header_crc32c:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(l1: u8[128], l2: u64), align 16
+		frame save abi.lr, abi.s0, locals(l2: u64, l1: u8[128]), align 16
 			r_s0 := a0
 			// @loc mex.hydro:1116
 			// @loc mex.hydro:1117
@@ -6043,10 +6077,10 @@ mex_header_crc32c:
 		ret
 	end
 
-// @hydro-local mex_validate_confined_hint ptr const*u8 mex.hydro 1122 1 2 0 8 7
-// @hydro-local mex_validate_confined_hint len usize mex.hydro 1122 1 3 0 8 7
-// @hydro-local mex_validate_confined_hint i usize mex.hydro 1129 1 0 0 8 6
-// @hydro-local mex_validate_confined_hint c u8 mex.hydro 1131 1 1 0 1 6
+// @hydro-local mex_validate_confined_hint ptr const*u8 mex.hydro 1122 2 0 0 8 7
+// @hydro-local mex_validate_confined_hint len usize mex.hydro 1122 2 1 0 8 7
+// @hydro-local mex_validate_confined_hint i usize mex.hydro 1129 2 3 0 8 6
+// @hydro-local mex_validate_confined_hint c u8 mex.hydro 1131 2 2 0 1 6
 // @loc mex.hydro:1122
 align 4
 mex_validate_confined_hint:
@@ -6054,82 +6088,78 @@ mex_validate_confined_hint:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			r_s2 := a0
-			r_s3 := a1
-			// @loc mex.hydro:1123
-			if r_s3 == 0 then
-				// @loc mex.hydro:1124
-				r0 = 1
-				goto .L160
-			end
-			// @loc mex.hydro:1126
-			t0 = mem8[r_s2]
-			if t0 == 47 then
-				// @loc mex.hydro:1127
-				r0 = 0
-				goto .L160
-			end
-			// @loc mex.hydro:1129
-			r_s0 = 0
-			// @loc mex.hydro:1130
-			.L161:
-			if r_s0 >=u r_s3 then
-				goto .L162
-			end
-			// @loc mex.hydro:1131
-			t0 = mem8[r_s2 + r_s0]
-			r_s1 := t0
-			// @loc mex.hydro:1132
-			if r_s1 <u 32 then
-				goto .L164
-			end
-			if r_s1 == 127 then
-				goto .L164
-			end
-			if r_s1 == 92 then
-				goto .L164
-			end
-			if r_s1 ~= 58 then
-				goto .L163
-			end
-			.L164:
-			// @loc mex.hydro:1133
-			r0 = 0
-			goto .L160
-			.L163:
-			// @loc mex.hydro:1135
-			if r_s1 ~= 46 then
-				goto .L165
-			end
-			t0 := r_s0
-			t0 += 1
-			if t0 >=u r_s3 then
-				goto .L165
-			end
-			t0 := r_s0
-			t0 += 1
-			t0 = mem8[r_s2 + t0]
-			if t0 ~= 46 then
-				goto .L165
-			end
-			// @loc mex.hydro:1136
-			r0 = 0
-			goto .L160
-			.L165:
-			// @loc mex.hydro:1138
-			r_s0 += 1
-			goto .L161
-			.L162:
-			// @loc mex.hydro:1140
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc mex.hydro:1123
+		if r_s6 == 0 then
+			// @loc mex.hydro:1124
 			r0 = 1
-			.L160:
+			goto .L160
 		end
+		// @loc mex.hydro:1126
+		t0 = mem8[r_s5]
+		if t0 == 47 then
+			// @loc mex.hydro:1127
+			r0 = 0
+			goto .L160
+		end
+		// @loc mex.hydro:1129
+		r_s8 = 0
+		// @loc mex.hydro:1130
+		.L161:
+		if r_s8 >=u r_s6 then
+			goto .L162
+		end
+		// @loc mex.hydro:1131
+		t0 = mem8[r_s5 + r_s8]
+		r_s7 := t0
+		// @loc mex.hydro:1132
+		if r_s7 <u 32 then
+			goto .L164
+		end
+		if r_s7 == 127 then
+			goto .L164
+		end
+		if r_s7 == 92 then
+			goto .L164
+		end
+		if r_s7 ~= 58 then
+			goto .L163
+		end
+		.L164:
+		// @loc mex.hydro:1133
+		r0 = 0
+		goto .L160
+		.L163:
+		// @loc mex.hydro:1135
+		if r_s7 ~= 46 then
+			goto .L165
+		end
+		t0 := r_s8
+		t0 += 1
+		if t0 >=u r_s6 then
+			goto .L165
+		end
+		t0 := r_s8
+		t0 += 1
+		t0 = mem8[r_s5 + t0]
+		if t0 ~= 46 then
+			goto .L165
+		end
+		// @loc mex.hydro:1136
+		r0 = 0
+		goto .L160
+		.L165:
+		// @loc mex.hydro:1138
+		r_s8 += 1
+		goto .L161
+		.L162:
+		// @loc mex.hydro:1140
+		r0 = 1
+		.L160:
 		ret
 	end
 
-// @hydro-local align16_u64 v u64 mex.hydro 1143 1 0 0 8 7
+// @hydro-local align16_u64 v u64 mex.hydro 1143 2 0 0 8 7
 // @loc mex.hydro:1143
 align 4
 align16_u64:
@@ -6137,11 +6167,10 @@ align16_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(e0: u64), align 16
-			r_s0 := a0
+		let r_s5 @ abi.arg0
+		frame locals(e0: u64), align 16
 			// @loc mex.hydro:1144
-			t0 := r_s0
+			t0 := r_s5
 			t0 += 15
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -6155,10 +6184,10 @@ align16_u64:
 		ret
 	end
 
-// @hydro-local check_zero_range buf const*u8 mex.hydro 1147 1 1 0 8 7
-// @hydro-local check_zero_range start u64 mex.hydro 1147 1 0 0 8 7
-// @hydro-local check_zero_range end_off u64 mex.hydro 1147 1 2 0 8 7
-// @hydro-local check_zero_range i u64 mex.hydro 1148 1 0 0 8 6
+// @hydro-local check_zero_range buf const*u8 mex.hydro 1147 2 0 0 8 7
+// @hydro-local check_zero_range start u64 mex.hydro 1147 2 1 0 8 7
+// @hydro-local check_zero_range end_off u64 mex.hydro 1147 2 2 0 8 7
+// @hydro-local check_zero_range i u64 mex.hydro 1148 2 3 0 8 6
 // @loc mex.hydro:1147
 align 4
 check_zero_range:
@@ -6166,46 +6195,42 @@ check_zero_range:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, align 16
-			r_s1 := a0
-			r_s0 := a1
-			r_s2 := a2
-			// @loc mex.hydro:1148
-			// @loc mex.hydro:1149
-			.L168:
-			if r_s0 >=u r_s2 then
-				goto .L169
-			end
-			// @loc mex.hydro:1150
-			t0 := r_s0
-			t0 = mem8[r_s1 + t0]
-			if t0 ~= 0 then
-				// @loc mex.hydro:1151
-				r0 = 0
-				goto .L167
-			end
-			// @loc mex.hydro:1153
-			r_s0 += 1
-			goto .L168
-			.L169:
-			// @loc mex.hydro:1155
-			r0 = 1
-			.L167:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc mex.hydro:1148
+		r_s8 := r_s6
+		// @loc mex.hydro:1149
+		.L168:
+		if r_s8 >=u r_s7 then
+			goto .L169
 		end
+		// @loc mex.hydro:1150
+		t0 := r_s8
+		t0 = mem8[r_s5 + t0]
+		if t0 ~= 0 then
+			// @loc mex.hydro:1151
+			r0 = 0
+			goto .L167
+		end
+		// @loc mex.hydro:1153
+		r_s8 += 1
+		goto .L168
+		.L169:
+		// @loc mex.hydro:1155
+		r0 = 1
+		.L167:
 		ret
 	end
 
-// @hydro-local validate_section_stride kind u32 mex.hydro 1160 1 1 0 4 7
-// @hydro-local validate_section_stride flags u32 mex.hydro 1160 1 2 0 4 7
-// @hydro-local validate_section_stride hdr_flags u32 mex.hydro 1160 0 0 0 4 3
-// @hydro-local validate_section_stride elem_count u32 mex.hydro 1160 1 4 0 4 7
-// @hydro-local validate_section_stride elem_stride u32 mex.hydro 1160 0 0 8 4 3
-// @hydro-local validate_section_stride byte_len u64 mex.hydro 1160 0 0 16 8 3
-// @hydro-local validate_section_stride req_stride u32 mex.hydro 1165 1 0 0 4 6
-// @hydro-local validate_section_stride allow_trailing bool mex.hydro 1166 1 3 0 1 6
-// @hydro-local validate_section_stride skin_bits u32 mex.hydro 1176 0 0 24 4 2
-// @hydro-local validate_section_stride min_bytes u64 mex.hydro 1208 1 0 0 8 6
+// @hydro-local validate_section_stride kind u32 mex.hydro 1160 2 0 0 4 7
+// @hydro-local validate_section_stride flags u32 mex.hydro 1160 2 1 0 4 7
+// @hydro-local validate_section_stride hdr_flags u32 mex.hydro 1160 1 4 0 4 7
+// @hydro-local validate_section_stride elem_count u32 mex.hydro 1160 1 0 0 4 7
+// @hydro-local validate_section_stride elem_stride u32 mex.hydro 1160 1 1 0 4 7
+// @hydro-local validate_section_stride byte_len u64 mex.hydro 1160 1 2 0 8 7
+// @hydro-local validate_section_stride req_stride u32 mex.hydro 1165 2 3 0 4 6
+// @hydro-local validate_section_stride allow_trailing bool mex.hydro 1166 2 2 0 1 6
+// @hydro-local validate_section_stride skin_bits u32 mex.hydro 1176 1 3 0 4 6
+// @hydro-local validate_section_stride min_bytes u64 mex.hydro 1208 2 3 0 8 6
 // @loc mex.hydro:1160
 align 4
 validate_section_stride:
@@ -6213,7 +6238,7 @@ validate_section_stride:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -6224,28 +6249,25 @@ validate_section_stride:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u64, l5: u64, l8: u64, e0: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			t0:32 := t0:32
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			t0 := t1
-			mem64[stack + frame.l5] = t0
-			r_s1 := a0
-			r_s1:32 := r_s1:32
-			r_s2 := a1
-			r_s2:32 := r_s2:32
-			t0 := a2
-			t0:32 := t0:32
-			mem64[stack + frame.l2] = t0
-			r_s4 := a3
+			r_s2 := t0
+			r_s5:32 := r_s5:32
+			r_s6:32 := r_s6:32
+			r_s4 := a2
 			r_s4:32 := r_s4:32
+			r_s0 := a3
+			r_s0:32 := r_s0:32
 			// @loc mex.hydro:1161
-			t0 := r_s2
+			t0 := r_s6
 			t1 = 32
 			t0 &= t1
 			if t0 == 0 then
 				goto .L171
 			end
-			if r_s1 == 13 then
+			if r_s5 == 13 then
 				goto .L171
 			end
 			// @loc mex.hydro:1162
@@ -6253,34 +6275,34 @@ validate_section_stride:
 			goto .L170
 			.L171:
 			// @loc mex.hydro:1165
-			r_s0 = 0
+			r_s8 = 0
 			// @loc mex.hydro:1166
-			r_s3 = 0
+			r_s7 = 0
 			// @loc mex.hydro:1168
-			if r_s1 == 1 then
+			if r_s5 == 1 then
 				// @loc mex.hydro:1169
 				t0 = 32
 				t0:32 := t0:32
-				r_s0 := t0
+				r_s8 := t0
 			else
 				// @loc mex.hydro:1170
-				if r_s1 == 2 then
+				if r_s5 == 2 then
 					// @loc mex.hydro:1171
 					t0 = 8
 					t0:32 := t0:32
-					r_s0 := t0
+					r_s8 := t0
 				else
 					// @loc mex.hydro:1172
-					if r_s1 == 3 then
+					if r_s5 == 3 then
 						// @loc mex.hydro:1173
 						t0 = 8
 						t0:32 := t0:32
-						r_s0 := t0
+						r_s8 := t0
 					else
 						// @loc mex.hydro:1174
-						if r_s1 == 5 then
+						if r_s5 == 5 then
 							// @loc mex.hydro:1175
-							t0 = mem64[stack + frame.l2]
+							t0 := r_s4
 							t1 = 2
 							t0 &= t1
 							if t0 == 0 then
@@ -6288,28 +6310,26 @@ validate_section_stride:
 								goto .L170
 							end
 							// @loc mex.hydro:1176
-							t0 := r_s2
+							t0 := r_s6
 							t1 = 28
 							t0 &= t1
-							mem64[stack + frame.l8] = t0
+							r_s3 := t0
 							// @loc mex.hydro:1177
-							if t0 == 4 then
+							if r_s3 == 4 then
 								goto .L173
 							end
-							t0 = mem64[stack + frame.l8]
-							if t0 ~= 8 then
+							if r_s3 ~= 8 then
 								goto .L172
 							end
 							.L173:
 							// @loc mex.hydro:1178
-							r_s0 = 8
+							r_s8 = 8
 							goto .L174
 							.L172:
 							// @loc mex.hydro:1179
-							t0 = mem64[stack + frame.l8]
-							if t0 == 16 then
+							if r_s3 == 16 then
 								// @loc mex.hydro:1180
-								r_s0 = 16
+								r_s8 = 16
 							else
 								// @loc mex.hydro:1182
 								r0 = 0
@@ -6318,9 +6338,9 @@ validate_section_stride:
 							.L174:
 						else
 							// @loc mex.hydro:1184
-							if r_s1 == 6 then
+							if r_s5 == 6 then
 								// @loc mex.hydro:1185
-								t0 = mem64[stack + frame.l2]
+								t0 := r_s4
 								t1 = 4
 								t0 &= t1
 								if t0 == 0 then
@@ -6330,61 +6350,61 @@ validate_section_stride:
 								// @loc mex.hydro:1186
 								t0 = 12
 								t0:32 := t0:32
-								r_s0 := t0
+								r_s8 := t0
 							else
 								// @loc mex.hydro:1187
-								if r_s1 == 9 then
+								if r_s5 == 9 then
 									// @loc mex.hydro:1188
 									t0 = 32
 									t0:32 := t0:32
-									r_s0 := t0
+									r_s8 := t0
 								else
 									// @loc mex.hydro:1189
-									if r_s1 == 10 then
+									if r_s5 == 10 then
 										// @loc mex.hydro:1190
 										t0 = 4
 										t0:32 := t0:32
-										r_s0 := t0
+										r_s8 := t0
 									else
 										// @loc mex.hydro:1191
-										if r_s1 == 13 then
+										if r_s5 == 13 then
 											// @loc mex.hydro:1192
 											t0 = 64
 											t0:32 := t0:32
-											r_s0 := t0
+											r_s8 := t0
 											// @loc mex.hydro:1193
-											t0 := r_s2
+											t0 := r_s6
 											t1 = 32
 											t0 &= t1
 											if t0 ~= 0 then
 												// @loc mex.hydro:1194
-												r_s3 = 1
+												r_s7 = 1
 											end
 										else
 											// @loc mex.hydro:1196
-											if r_s1 == 14 then
+											if r_s5 == 14 then
 												// @loc mex.hydro:1197
 												t0 = 48
 												t0:32 := t0:32
-												r_s0 := t0
+												r_s8 := t0
 											else
 												// @loc mex.hydro:1198
-												if r_s1 == 15 then
+												if r_s5 == 15 then
 													// @loc mex.hydro:1199
 													t0 = 48
 													t0:32 := t0:32
-													r_s0 := t0
+													r_s8 := t0
 													// @loc mex.hydro:1200
-													r_s3 = 1
+													r_s7 = 1
 												else
 													// @loc mex.hydro:1201
-													if r_s1 == 16 then
+													if r_s5 == 16 then
 														// @loc mex.hydro:1202
 														t0 = 48
 														t0:32 := t0:32
-														r_s0 := t0
+														r_s8 := t0
 														// @loc mex.hydro:1203
-														r_s3 = 1
+														r_s7 = 1
 													end
 												end
 											end
@@ -6397,41 +6417,40 @@ validate_section_stride:
 				end
 			end
 			// @loc mex.hydro:1206
-			if r_s0 >u 0 then
+			if r_s8 >u 0 then
 				// @loc mex.hydro:1207
-				t0 = mem64[stack + frame.l4]
-				if t0 ~= r_s0 then
+				if r_s1 ~= r_s8 then
 					r0 = 0
 					goto .L170
 				end
 				// @loc mex.hydro:1208
-				t0 := r_s4
-				mem64[stack + frame.e0] = t0
 				t0 := r_s0
+				mem64[stack + frame.e0] = t0
+				t0 := r_s8
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
-				r_s0 := t0
+				r_s8 := t0
 				// @loc mex.hydro:1209
-				if r_s1 ~= 13 then
+				if r_s5 ~= 13 then
 					goto .L175
 				end
-				t0 := r_s2
+				t0 := r_s6
 				t1 = 32
 				t0 &= t1
 				if t0 == 0 then
 					goto .L175
 				end
 				// @loc mex.hydro:1210
-				t0 := r_s4
+				t0 := r_s0
 				t0 <<= 7
-				r_s0 := t0
+				r_s8 := t0
 				.L175:
 				// @loc mex.hydro:1212
-				if r_s3 ~= 0 then
+				if r_s7 ~= 0 then
 					// @loc mex.hydro:1213
-					t0 = mem64[stack + frame.l5]
-					t1 := r_s0
+					t0 := r_s2
+					t1 := r_s8
 					if_arch aarch64
 						cmp @t0, @t1
 						cset @t0:32, hs
@@ -6444,8 +6463,8 @@ validate_section_stride:
 					goto .L170
 				else
 					// @loc mex.hydro:1215
-					t0 = mem64[stack + frame.l5]
-					t1 := r_s0
+					t0 := r_s2
+					t1 := r_s8
 					if_arch aarch64
 						cmp @t0, @t1
 						cset @t0:32, eq
@@ -6459,16 +6478,15 @@ validate_section_stride:
 				end
 			end
 			// @loc mex.hydro:1219
-			t0 = mem64[stack + frame.l4]
-			if t0 >u 0 then
+			if r_s1 >u 0 then
 				// @loc mex.hydro:1220
-				t0 := r_s4
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l4]
+				t0 := r_s1
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
-				t1 = mem64[stack + frame.l5]
+				t1 := r_s2
 				if_arch aarch64
 					cmp @t0, @t1
 					cset @t0:32, eq
@@ -6488,27 +6506,27 @@ validate_section_stride:
 	end
 
 // @hydro-local mex_build_mexb opts const*MexBuildOpts mex.hydro 1229 1 2 0 8 7
-// @hydro-local mex_build_mexb secs const*MexBuildSection mex.hydro 1229 0 0 0 8 3
+// @hydro-local mex_build_mexb secs const*MexBuildSection mex.hydro 1229 0 0 16 8 3
 // @hydro-local mex_build_mexb sec_count u32 mex.hydro 1229 1 4 0 4 7
-// @hydro-local mex_build_mexb out_buf *u8 mex.hydro 1229 0 0 8 8 3
+// @hydro-local mex_build_mexb out_buf *u8 mex.hydro 1229 0 0 24 8 3
 // @hydro-local mex_build_mexb out_cap usize mex.hydro 1229 1 1 0 8 7
-// @hydro-local mex_build_mexb scale_f f32 mex.hydro 1242 0 0 16 4 2
+// @hydro-local mex_build_mexb scale_f f32 mex.hydro 1242 0 0 32 4 2
 // @hydro-local mex_build_mexb sc_err i32 mex.hydro 1242 1 0 0 4 6
 // @hydro-local mex_build_mexb table_end u64 mex.hydro 1253 1 0 0 8 6
-// @hydro-local mex_build_mexb payload_off u64 mex.hydro 1254 0 0 24 8 2
-// @hydro-local mex_build_mexb cap64 u64 mex.hydro 1262 0 0 32 8 2
-// @hydro-local mex_build_mexb descs [16]MexSectionDesc mex.hydro 1268 0 0 40 512 2
+// @hydro-local mex_build_mexb payload_off u64 mex.hydro 1254 0 0 40 8 2
+// @hydro-local mex_build_mexb cap64 u64 mex.hydro 1262 0 0 48 8 2
+// @hydro-local mex_build_mexb descs [16]MexSectionDesc mex.hydro 1268 0 0 72 512 2
 // @hydro-local mex_build_mexb cur_off u64 mex.hydro 1269 1 1 0 8 6
-// @hydro-local mex_build_mexb prev_kind u32 mex.hydro 1270 0 0 552 4 2
+// @hydro-local mex_build_mexb prev_kind u32 mex.hydro 1270 0 0 56 4 2
 // @hydro-local mex_build_mexb i u32 mex.hydro 1271 1 0 0 4 6
 // @hydro-local mex_build_mexb _p *u8 mex.hydro 1272 1 3 0 8 6
-// @hydro-local mex_build_mexb s MexBuildSection mex.hydro 1274 0 0 560 32 2
-// @hydro-local mex_build_mexb skel_ext bool mex.hydro 1282 0 0 592 1 2
-// @hydro-local mex_build_mexb d MexSectionDesc mex.hydro 1295 0 0 600 32 2
+// @hydro-local mex_build_mexb s MexBuildSection mex.hydro 1274 0 0 584 32 2
+// @hydro-local mex_build_mexb skel_ext bool mex.hydro 1282 0 0 64 1 2
+// @hydro-local mex_build_mexb d MexSectionDesc mex.hydro 1295 0 0 616 32 2
 // @hydro-local mex_build_mexb file_bytes u64 mex.hydro 1308 1 1 0 8 6
-// @hydro-local mex_build_mexb s MexBuildSection mex.hydro 1319 0 0 632 32 2
-// @hydro-local mex_build_mexb d MexSectionDesc mex.hydro 1320 0 0 664 32 2
-// @hydro-local mex_build_mexb hdr MexHeader mex.hydro 1335 0 0 696 128 2
+// @hydro-local mex_build_mexb s MexBuildSection mex.hydro 1319 0 0 648 32 2
+// @hydro-local mex_build_mexb d MexSectionDesc mex.hydro 1320 0 0 680 32 2
+// @hydro-local mex_build_mexb hdr MexHeader mex.hydro 1335 0 0 712 128 2
 // @loc mex.hydro:1229
 align 4
 mex_build_mexb:
@@ -6524,7 +6542,7 @@ mex_build_mexb:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l5: u64, l8: u64, l9: u64, l10: u8[512], l12: u64, l15: u8[32], l16: u64, l17: u8[32], l19: u8[32], l20: u8[32], l21: u8[128], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l5: u64, l8: u64, l9: u64, l12: u64, l16: u64, l10: u8[512], l15: u8[32], l17: u8[32], l19: u8[32], l20: u8[32], l21: u8[128]), align 16
 			r_s1 := t0
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
@@ -6588,7 +6606,6 @@ mex_build_mexb:
 			end
 			// @loc mex.hydro:1242
 			t0 = smem8[r_s2 + 2]
-			t0 = sext32(t0)
 			a0 := t0
 			invoke mex_grid_scale_f32
 			mem64[stack + frame.l5] = r0
@@ -6722,11 +6739,9 @@ mex_build_mexb:
 			t0 = mem8[r_s2 + 1]
 			if t0 >u 0 then
 				// @loc mex.hydro:1256
-				t0 = 1
-				mem64[stack + frame.e0] = t0
 				t0 = mem8[r_s2 + 1]
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = 1
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -6934,12 +6949,10 @@ mex_build_mexb:
 			if t0 >u t1 then
 				goto .L191
 			end
-			t0 = mem64[stack + frame.l9]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l15
 			t0 = mem64[t0 + 16]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l9]
 			t0 -= t1
 			if r_s1 <=u t0 then
 				goto .L190
@@ -7351,13 +7364,13 @@ mex_build_mexb:
 // @hydro-local mex_find_section buf const*u8 mex.hydro 1377 1 3 0 8 7
 // @hydro-local mex_find_section len usize mex.hydro 1377 1 0 0 8 7
 // @hydro-local mex_find_section kind u32 mex.hydro 1377 1 4 0 4 7
-// @hydro-local mex_find_section out_sec *MexSectionDesc mex.hydro 1377 0 0 0 8 3
-// @hydro-local mex_find_section hdr MexHeader mex.hydro 1379 0 0 8 128 2
+// @hydro-local mex_find_section out_sec *MexSectionDesc mex.hydro 1377 0 0 8 8 3
+// @hydro-local mex_find_section hdr MexHeader mex.hydro 1379 0 0 16 128 2
 // @hydro-local mex_find_section _p *u8 mex.hydro 1380 1 1 0 8 6
 // @hydro-local mex_find_section table_end usize mex.hydro 1384 1 2 0 8 6
 // @hydro-local mex_find_section len64 u64 mex.hydro 1387 1 2 0 8 6
 // @hydro-local mex_find_section i u32 mex.hydro 1388 1 0 0 4 6
-// @hydro-local mex_find_section d MexSectionDesc mex.hydro 1390 0 0 136 32 2
+// @hydro-local mex_find_section d MexSectionDesc mex.hydro 1390 0 0 144 32 2
 // @loc mex.hydro:1377
 align 4
 mex_find_section:
@@ -7366,7 +7379,7 @@ mex_find_section:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u8[128], l9: u8[32], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u8[128], l9: u8[32]), align 16
 			r_s3 := a0
 			r_s0 := a1
 			r_s4 := a2
@@ -7436,7 +7449,6 @@ mex_find_section:
 			.L197:
 			addr_stack @t0, frame.l4
 			t0 = mem16[t0 + 12]
-			t0:32 := t0:32
 			if r_s0 >=u t0 then
 				goto .L198
 			end
@@ -7470,12 +7482,10 @@ mex_find_section:
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s2
-				mem64[stack + frame.e1] = t0
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0 + 16]
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 := r_s2
 				t0 -= t1
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
@@ -7514,10 +7524,10 @@ mex_find_section:
 		ret
 	end
 
-// @hydro-local hash_lattice_g gx i32 mex.hydro 1408 1 0 0 4 7
-// @hydro-local hash_lattice_g gy i32 mex.hydro 1408 1 1 0 4 7
-// @hydro-local hash_lattice_g gz i32 mex.hydro 1408 1 2 0 4 7
-// @hydro-local hash_lattice_g h u32 mex.hydro 1409 1 0 0 4 6
+// @hydro-local hash_lattice_g gx i32 mex.hydro 1408 2 0 0 4 7
+// @hydro-local hash_lattice_g gy i32 mex.hydro 1408 2 1 0 4 7
+// @hydro-local hash_lattice_g gz i32 mex.hydro 1408 2 2 0 4 7
+// @hydro-local hash_lattice_g h u32 mex.hydro 1409 2 3 0 4 6
 // @loc mex.hydro:1408
 align 4
 hash_lattice_g:
@@ -7525,22 +7535,19 @@ hash_lattice_g:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s0 := a0
-			r_s0 = sext32(r_s0)
-			r_s1 := a1
-			r_s1 = sext32(r_s1)
-			r_s2 := a2
-			r_s2 = sext32(r_s2)
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			r_s5 = sext32(r_s5)
+			r_s6 = sext32(r_s6)
+			r_s7 = sext32(r_s7)
 			// @loc mex.hydro:1409
-			t0 := r_s0
+			t0 := r_s5
 			t0:32 := t0:32
 			movi @t1, 2654435761
 			t0 *= t1
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s6
 			t0:32 := t0:32
 			movi @t1, 2246822519
 			t0 *= t1
@@ -7549,7 +7556,7 @@ hash_lattice_g:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s7
 			t0:32 := t0:32
 			movi @t1, 3266489917
 			t0 *= t1
@@ -7557,29 +7564,29 @@ hash_lattice_g:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			r_s0 := t0
+			r_s8 := t0
 			// @loc mex.hydro:1410
-			t0 := r_s0
+			t0 := r_s8
 			t0 >>= 16
-			r_s0 ~= t0
+			r_s8 ~= t0
 			// @loc mex.hydro:1411
 			movi @t0, 2146121005
-			r_s0 *= t0
-			r_s0:32 := r_s0:32
+			r_s8 *= t0
+			r_s8:32 := r_s8:32
 			// @loc mex.hydro:1412
-			t0 := r_s0
+			t0 := r_s8
 			t0 >>= 15
-			r_s0 ~= t0
+			r_s8 ~= t0
 			// @loc mex.hydro:1413
-			r0 := r_s0
+			r0 := r_s8
 			.L201:
 		end
 		ret
 	end
 
-// @hydro-local vmorph_key d const*MexMorphDelta mex.hydro 1416 1 0 0 8 7
-// @hydro-local vmorph_key v u32 mex.hydro 1417 1 1 0 4 6
-// @hydro-local vmorph_key t u32 mex.hydro 1418 1 0 0 4 6
+// @hydro-local vmorph_key d const*MexMorphDelta mex.hydro 1416 2 0 0 8 7
+// @hydro-local vmorph_key v u32 mex.hydro 1417 2 3 0 4 6
+// @hydro-local vmorph_key t u32 mex.hydro 1418 2 2 0 4 6
 // @loc mex.hydro:1416
 align 4
 vmorph_key:
@@ -7587,36 +7594,33 @@ vmorph_key:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			// @loc mex.hydro:1417
-			t0 = mem32[r_s0]
-			t0 &= 65535
-			t0:32 := t0:32
-			r_s1 := t0
-			// @loc mex.hydro:1418
-			t0 = mem32[r_s0]
-			t0 >>= 16
-			r_s0 := t0
-			// @loc mex.hydro:1419
-			t0 := r_s1
-			t0 <<= 16
-			t0:32 := t0:32
-			t0 |= r_s0
-			r0 := t0
-			.L202:
-		end
+		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc mex.hydro:1417
+		t0 = mem32[r_s5]
+		t0 &= 65535
+		t0:32 := t0:32
+		r_s8 := t0
+		// @loc mex.hydro:1418
+		t0 = mem32[r_s5]
+		t0 >>= 16
+		r_s7 := t0
+		// @loc mex.hydro:1419
+		t0 := r_s8
+		t0 <<= 16
+		t0:32 := t0:32
+		t0 |= r_s7
+		r0 := t0
+		.L202:
 		ret
 	end
 
 // @hydro-local validate_vmorph_sorted buf const*u8 mex.hydro 1423 1 4 0 8 7
-// @hydro-local validate_vmorph_sorted vmorph_off usize mex.hydro 1423 0 0 0 8 3
-// @hydro-local validate_vmorph_sorted vmorph_cnt u32 mex.hydro 1423 0 0 8 4 3
+// @hydro-local validate_vmorph_sorted vmorph_off usize mex.hydro 1423 0 0 24 8 3
+// @hydro-local validate_vmorph_sorted vmorph_cnt u32 mex.hydro 1423 0 0 32 4 3
 // @hydro-local validate_vmorph_sorted vcount u32 mex.hydro 1423 1 3 0 4 7
 // @hydro-local validate_vmorph_sorted prev_key u32 mex.hydro 1427 1 2 0 4 6
 // @hydro-local validate_vmorph_sorted i u32 mex.hydro 1428 1 0 0 4 6
-// @hydro-local validate_vmorph_sorted d MexMorphDelta mex.hydro 1430 0 0 16 12 2
+// @hydro-local validate_vmorph_sorted d MexMorphDelta mex.hydro 1430 0 0 40 12 2
 // @hydro-local validate_vmorph_sorted _p *u8 mex.hydro 1431 1 1 0 8 6
 // @hydro-local validate_vmorph_sorted lv u32 mex.hydro 1432 1 1 0 4 6
 // @hydro-local validate_vmorph_sorted key u32 mex.hydro 1434 1 1 0 4 6
@@ -7628,7 +7632,7 @@ validate_vmorph_sorted:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l6: u8[16], e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l6: u8[16]), align 16
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			t0 := a2
@@ -7730,13 +7734,13 @@ validate_vmorph_sorted:
 	end
 
 // @hydro-local vmorph_lower_bound buf const*u8 mex.hydro 1445 1 4 0 8 7
-// @hydro-local vmorph_lower_bound vmorph_off usize mex.hydro 1445 0 0 0 8 3
+// @hydro-local vmorph_lower_bound vmorph_off usize mex.hydro 1445 0 0 8 8 3
 // @hydro-local vmorph_lower_bound vmorph_cnt u32 mex.hydro 1445 1 1 0 4 7
-// @hydro-local vmorph_lower_bound v u32 mex.hydro 1445 0 0 8 4 3
+// @hydro-local vmorph_lower_bound v u32 mex.hydro 1445 0 0 16 4 3
 // @hydro-local vmorph_lower_bound lo u32 mex.hydro 1446 1 0 0 4 6
 // @hydro-local vmorph_lower_bound hi u32 mex.hydro 1447 1 2 0 4 6
 // @hydro-local vmorph_lower_bound mid u32 mex.hydro 1449 1 1 0 4 6
-// @hydro-local vmorph_lower_bound d MexMorphDelta mex.hydro 1450 0 0 16 12 2
+// @hydro-local vmorph_lower_bound d MexMorphDelta mex.hydro 1450 0 0 24 12 2
 // @hydro-local vmorph_lower_bound _p *u8 mex.hydro 1451 1 3 0 8 6
 // @hydro-local vmorph_lower_bound lv u32 mex.hydro 1452 1 3 0 4 6
 // @loc mex.hydro:1445
@@ -7747,7 +7751,7 @@ vmorph_lower_bound:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l7: u8[16], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l7: u8[16]), align 16
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			r_s1 := a2
@@ -7765,14 +7769,12 @@ vmorph_lower_bound:
 				goto .L210
 			end
 			// @loc mex.hydro:1449
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 -= r_s0
 			t0:32 := t0:32
 			t0 >>= 1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s0
 			t0 += t1
 			t0:32 := t0:32
 			r_s1 := t0
@@ -7823,18 +7825,18 @@ vmorph_lower_bound:
 	end
 
 // @hydro-local morph_deltas_match buf const*u8 mex.hydro 1463 1 4 0 8 7
-// @hydro-local morph_deltas_match vmorph_off usize mex.hydro 1463 0 0 0 8 3
-// @hydro-local morph_deltas_match vmorph_cnt u32 mex.hydro 1463 0 0 8 4 3
-// @hydro-local morph_deltas_match v0 u32 mex.hydro 1463 0 0 16 4 3
-// @hydro-local morph_deltas_match v1 u32 mex.hydro 1463 0 0 24 4 3
+// @hydro-local morph_deltas_match vmorph_off usize mex.hydro 1463 0 0 8 8 3
+// @hydro-local morph_deltas_match vmorph_cnt u32 mex.hydro 1463 0 0 16 4 3
+// @hydro-local morph_deltas_match v0 u32 mex.hydro 1463 0 0 24 4 3
+// @hydro-local morph_deltas_match v1 u32 mex.hydro 1463 0 0 32 4 3
 // @hydro-local morph_deltas_match i0 u32 mex.hydro 1464 1 0 0 4 6
 // @hydro-local morph_deltas_match i1 u32 mex.hydro 1465 1 1 0 4 6
-// @hydro-local morph_deltas_match d0 MexMorphDelta mex.hydro 1467 0 0 32 12 2
-// @hydro-local morph_deltas_match d1 MexMorphDelta mex.hydro 1468 0 0 48 12 2
+// @hydro-local morph_deltas_match d0 MexMorphDelta mex.hydro 1467 0 0 56 12 2
+// @hydro-local morph_deltas_match d1 MexMorphDelta mex.hydro 1468 0 0 72 12 2
 // @hydro-local morph_deltas_match has0 bool mex.hydro 1469 1 2 0 1 6
 // @hydro-local morph_deltas_match has1 bool mex.hydro 1470 1 3 0 1 6
-// @hydro-local morph_deltas_match _p0 *u8 mex.hydro 1472 0 0 64 8 2
-// @hydro-local morph_deltas_match _p1 *u8 mex.hydro 1476 0 0 72 8 2
+// @hydro-local morph_deltas_match _p0 *u8 mex.hydro 1472 0 0 40 8 2
+// @hydro-local morph_deltas_match _p1 *u8 mex.hydro 1476 0 0 48 8 2
 // @loc mex.hydro:1463
 align 4
 morph_deltas_match:
@@ -7850,7 +7852,7 @@ morph_deltas_match:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l7: u8[16], l8: u8[16], l11: u64, l12: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l11: u64, l12: u64, l7: u8[16], l8: u8[16]), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			r_s4 := a0
@@ -8026,25 +8028,25 @@ morph_deltas_match:
 // @hydro-local validate_vskin_section buf const*u8 mex.hydro 1492 1 2 0 8 7
 // @hydro-local validate_vskin_section sec_vskin const*MexSectionDesc mex.hydro 1492 1 0 0 8 7
 // @hydro-local validate_vskin_section bone_count u32 mex.hydro 1492 1 1 0 4 7
-// @hydro-local validate_vskin_section flags u32 mex.hydro 1493 0 0 0 4 2
+// @hydro-local validate_vskin_section flags u32 mex.hydro 1493 0 0 8 4 2
 // @hydro-local validate_vskin_section cnt u32 mex.hydro 1494 1 3 0 4 6
 // @hydro-local validate_vskin_section off usize mex.hydro 1495 1 4 0 8 6
-// @hydro-local validate_vskin_section check_bones bool mex.hydro 1496 0 0 8 1 2
+// @hydro-local validate_vskin_section check_bones bool mex.hydro 1496 0 0 16 1 2
 // @hydro-local validate_vskin_section i u32 mex.hydro 1497 1 0 0 4 6
-// @hydro-local validate_vskin_section _p *u8 mex.hydro 1498 0 0 16 8 2
-// @hydro-local validate_vskin_section sk MexSkin4Compact mex.hydro 1502 0 0 24 8 2
-// @hydro-local validate_vskin_section w0 u32 mex.hydro 1504 0 0 32 4 2
-// @hydro-local validate_vskin_section w1 u32 mex.hydro 1505 0 0 40 4 2
-// @hydro-local validate_vskin_section w2 u32 mex.hydro 1506 0 0 48 4 2
-// @hydro-local validate_vskin_section w3 u32 mex.hydro 1507 0 0 56 4 2
-// @hydro-local validate_vskin_section sk MexSkin2Bone mex.hydro 1519 0 0 64 8 2
-// @hydro-local validate_vskin_section w0 u32 mex.hydro 1521 0 0 72 4 2
-// @hydro-local validate_vskin_section w1 u32 mex.hydro 1522 0 0 80 4 2
-// @hydro-local validate_vskin_section sk MexSkin4Wide mex.hydro 1532 0 0 88 16 2
-// @hydro-local validate_vskin_section w0 u32 mex.hydro 1534 0 0 104 4 2
-// @hydro-local validate_vskin_section w1 u32 mex.hydro 1535 0 0 112 4 2
-// @hydro-local validate_vskin_section w2 u32 mex.hydro 1536 0 0 120 4 2
-// @hydro-local validate_vskin_section w3 u32 mex.hydro 1537 0 0 128 4 2
+// @hydro-local validate_vskin_section _p *u8 mex.hydro 1498 0 0 24 8 2
+// @hydro-local validate_vskin_section sk MexSkin4Compact mex.hydro 1502 0 0 32 8 2
+// @hydro-local validate_vskin_section w0 u32 mex.hydro 1504 0 0 40 4 2
+// @hydro-local validate_vskin_section w1 u32 mex.hydro 1505 0 0 48 4 2
+// @hydro-local validate_vskin_section w2 u32 mex.hydro 1506 0 0 56 4 2
+// @hydro-local validate_vskin_section w3 u32 mex.hydro 1507 0 0 64 4 2
+// @hydro-local validate_vskin_section sk MexSkin2Bone mex.hydro 1519 0 0 72 8 2
+// @hydro-local validate_vskin_section w0 u32 mex.hydro 1521 0 0 80 4 2
+// @hydro-local validate_vskin_section w1 u32 mex.hydro 1522 0 0 88 4 2
+// @hydro-local validate_vskin_section sk MexSkin4Wide mex.hydro 1532 0 0 128 16 2
+// @hydro-local validate_vskin_section w0 u32 mex.hydro 1534 0 0 96 4 2
+// @hydro-local validate_vskin_section w1 u32 mex.hydro 1535 0 0 104 4 2
+// @hydro-local validate_vskin_section w2 u32 mex.hydro 1536 0 0 112 4 2
+// @hydro-local validate_vskin_section w3 u32 mex.hydro 1537 0 0 120 4 2
 // @loc mex.hydro:1492
 align 4
 validate_vskin_section:
@@ -8053,7 +8055,7 @@ validate_vskin_section:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u8[16], l18: u64, l19: u64, l20: u64, l21: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l17: u8[16]), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s1 := a2
@@ -8469,43 +8471,43 @@ validate_vskin_section:
 	end
 
 // @hydro-local validate_seam_twins ctx const*SeamCtx mex.hydro 1551 1 0 0 8 7
-// @hydro-local validate_seam_twins scratch *u8 mex.hydro 1551 0 0 0 8 3
+// @hydro-local validate_seam_twins scratch *u8 mex.hydro 1551 0 0 16 8 3
 // @hydro-local validate_seam_twins scratch_bytes usize mex.hydro 1551 1 3 0 8 7
 // @hydro-local validate_seam_twins buf const*u8 mex.hydro 1552 1 2 0 8 6
-// @hydro-local validate_seam_twins sec_vchunks const*MexSectionDesc mex.hydro 1553 0 0 8 8 2
-// @hydro-local validate_seam_twins sec_vpos const*MexSectionDesc mex.hydro 1554 0 0 16 8 2
-// @hydro-local validate_seam_twins sec_vskin const*MexSectionDesc mex.hydro 1555 0 0 24 8 2
-// @hydro-local validate_seam_twins sec_vmorph const*MexSectionDesc mex.hydro 1556 0 0 32 8 2
-// @hydro-local validate_seam_twins vcount u32 mex.hydro 1558 0 0 40 4 2
-// @hydro-local validate_seam_twins has_skin bool mex.hydro 1567 0 0 48 1 2
+// @hydro-local validate_seam_twins sec_vchunks const*MexSectionDesc mex.hydro 1553 0 0 24 8 2
+// @hydro-local validate_seam_twins sec_vpos const*MexSectionDesc mex.hydro 1554 0 0 32 8 2
+// @hydro-local validate_seam_twins sec_vskin const*MexSectionDesc mex.hydro 1555 0 0 40 8 2
+// @hydro-local validate_seam_twins sec_vmorph const*MexSectionDesc mex.hydro 1556 0 0 48 8 2
+// @hydro-local validate_seam_twins vcount u32 mex.hydro 1558 0 0 56 4 2
+// @hydro-local validate_seam_twins has_skin bool mex.hydro 1567 0 0 64 1 2
 // @hydro-local validate_seam_twins skin_stride usize mex.hydro 1568 1 4 0 8 6
-// @hydro-local validate_seam_twins has_morph bool mex.hydro 1569 0 0 56 1 2
+// @hydro-local validate_seam_twins has_morph bool mex.hydro 1569 0 0 72 1 2
 // @hydro-local validate_seam_twins cap64 u64 mex.hydro 1572 1 0 0 8 6
 // @hydro-local validate_seam_twins target64 u64 mex.hydro 1573 1 1 0 8 6
-// @hydro-local validate_seam_twins cap u32 mex.hydro 1577 0 0 64 4 2
+// @hydro-local validate_seam_twins cap u32 mex.hydro 1577 0 0 80 4 2
 // @hydro-local validate_seam_twins needed u64 mex.hydro 1578 1 0 0 8 6
-// @hydro-local validate_seam_twins _p *u8 mex.hydro 1580 0 0 72 8 2
-// @hydro-local validate_seam_twins mask u32 mex.hydro 1588 0 0 80 4 2
-// @hydro-local validate_seam_twins expected_vert u32 mex.hydro 1589 0 0 88 4 2
-// @hydro-local validate_seam_twins c_idx u32 mex.hydro 1590 0 0 96 4 2
-// @hydro-local validate_seam_twins ch MexVertexChunk mex.hydro 1592 0 0 104 32 2
-// @hydro-local validate_seam_twins lv u32 mex.hydro 1603 0 0 136 4 2
+// @hydro-local validate_seam_twins _p *u8 mex.hydro 1580 0 0 88 8 2
+// @hydro-local validate_seam_twins mask u32 mex.hydro 1588 0 0 96 4 2
+// @hydro-local validate_seam_twins expected_vert u32 mex.hydro 1589 0 0 104 4 2
+// @hydro-local validate_seam_twins c_idx u32 mex.hydro 1590 0 0 112 4 2
+// @hydro-local validate_seam_twins ch MexVertexChunk mex.hydro 1592 0 0 208 32 2
+// @hydro-local validate_seam_twins lv u32 mex.hydro 1603 0 0 120 4 2
 // @hydro-local validate_seam_twins v_idx u32 mex.hydro 1605 1 0 0 4 6
-// @hydro-local validate_seam_twins vp MexVpos mex.hydro 1606 0 0 144 8 2
-// @hydro-local validate_seam_twins vflags u8 mex.hydro 1608 0 0 152 1 2
+// @hydro-local validate_seam_twins vp MexVpos mex.hydro 1606 0 0 128 8 2
+// @hydro-local validate_seam_twins vflags u8 mex.hydro 1608 0 0 136 1 2
 // @hydro-local validate_seam_twins gx64 i64 mex.hydro 1613 1 3 0 8 6
-// @hydro-local validate_seam_twins gy64 i64 mex.hydro 1614 0 0 160 8 2
-// @hydro-local validate_seam_twins gz64 i64 mex.hydro 1615 0 0 168 8 2
+// @hydro-local validate_seam_twins gy64 i64 mex.hydro 1614 0 0 144 8 2
+// @hydro-local validate_seam_twins gz64 i64 mex.hydro 1615 0 0 152 8 2
 // @hydro-local validate_seam_twins lim i64 mex.hydro 1616 1 1 0 8 6
-// @hydro-local validate_seam_twins gx i32 mex.hydro 1623 0 0 176 4 2
-// @hydro-local validate_seam_twins gy i32 mex.hydro 1624 0 0 184 4 2
-// @hydro-local validate_seam_twins gz i32 mex.hydro 1625 0 0 192 4 2
+// @hydro-local validate_seam_twins gx i32 mex.hydro 1623 0 0 160 4 2
+// @hydro-local validate_seam_twins gy i32 mex.hydro 1624 0 0 168 4 2
+// @hydro-local validate_seam_twins gz i32 mex.hydro 1625 0 0 176 4 2
 // @hydro-local validate_seam_twins slot_idx u32 mex.hydro 1626 1 3 0 4 6
 // @hydro-local validate_seam_twins probes u32 mex.hydro 1627 1 1 0 4 6
-// @hydro-local validate_seam_twins slot_ptr *u8 mex.hydro 1629 0 0 200 8 2
-// @hydro-local validate_seam_twins sl MexSeamSlot mex.hydro 1630 0 0 208 16 2
-// @hydro-local validate_seam_twins p0 const*u8 mex.hydro 1642 0 0 224 8 2
-// @hydro-local validate_seam_twins p1 const*u8 mex.hydro 1643 0 0 232 8 2
+// @hydro-local validate_seam_twins slot_ptr *u8 mex.hydro 1629 0 0 184 8 2
+// @hydro-local validate_seam_twins sl MexSeamSlot mex.hydro 1630 0 0 240 16 2
+// @hydro-local validate_seam_twins p0 const*u8 mex.hydro 1642 0 0 192 8 2
+// @hydro-local validate_seam_twins p1 const*u8 mex.hydro 1643 0 0 200 8 2
 // @loc mex.hydro:1551
 align 4
 validate_seam_twins:
@@ -8514,7 +8516,7 @@ validate_seam_twins:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u8[32], l21: u64, l23: u64, l24: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l34: u64, l35: u8[16], l36: u64, l37: u64, e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l23: u64, l24: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l34: u64, l36: u64, l37: u64, l20: u8[32], l35: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
@@ -8610,11 +8612,9 @@ validate_seam_twins:
 			t0:32 := t0:32
 			mem64[stack + frame.l14] = t0
 			// @loc mex.hydro:1578
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
 			t0 = 16
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s0
 			t0 *= t1
 			r_s0 := t0
 			// @loc mex.hydro:1580
@@ -8631,11 +8631,9 @@ validate_seam_twins:
 			end
 			.L238:
 			// @loc mex.hydro:1582
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			if t0 == t1 then
 				goto .L240
 			end
@@ -8671,12 +8669,10 @@ validate_seam_twins:
 			mem64[stack + frame.l19] = t0
 			// @loc mex.hydro:1591
 			.L241:
-			t0 = mem64[stack + frame.l19]
-			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l4]
 			t0 = mem32[t0 + 24]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l19]
 			if t0 >=u t1 then
 				goto .L242
 			end
@@ -8760,12 +8756,10 @@ validate_seam_twins:
 			mem64[stack + frame.l21] = t0
 			// @loc mex.hydro:1604
 			.L243:
-			t0 = mem64[stack + frame.l21]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l20
 			t0 = mem32[t0 + 16]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l21]
 			if t0 >=u t1 then
 				goto .L244
 			end
@@ -8864,12 +8858,10 @@ validate_seam_twins:
 			if r_s3 >s r_s1 then
 				goto .L246
 			end
-			t0 = mem64[stack + frame.l26]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t0 = -t0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l26]
 			if t0 <s t1 then
 				goto .L246
 			end
@@ -8877,12 +8869,10 @@ validate_seam_twins:
 			if t0 >s r_s1 then
 				goto .L246
 			end
-			t0 = mem64[stack + frame.l27]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t0 = -t0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l27]
 			if t0 <s t1 then
 				goto .L246
 			end
@@ -8959,7 +8949,6 @@ validate_seam_twins:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			t0:32 := t0:32
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 >>= 15
@@ -9194,70 +9183,70 @@ validate_seam_twins:
 
 // @hydro-local mex_validate_mexb buf const*u8 mex.hydro 1677 1 4 0 8 7
 // @hydro-local mex_validate_mexb len usize mex.hydro 1677 1 0 0 8 7
-// @hydro-local mex_validate_mexb scratch *u8 mex.hydro 1677 0 0 0 8 3
-// @hydro-local mex_validate_mexb scratch_bytes usize mex.hydro 1677 0 0 8 8 3
-// @hydro-local mex_validate_mexb hdr MexHeader mex.hydro 1683 0 0 16 128 2
+// @hydro-local mex_validate_mexb scratch *u8 mex.hydro 1677 0 0 16 8 3
+// @hydro-local mex_validate_mexb scratch_bytes usize mex.hydro 1677 0 0 24 8 3
+// @hydro-local mex_validate_mexb hdr MexHeader mex.hydro 1683 0 0 256 128 2
 // @hydro-local mex_validate_mexb _p *u8 mex.hydro 1684 1 3 0 8 6
 // @hydro-local mex_validate_mexb table_end u64 mex.hydro 1716 1 0 0 8 6
 // @hydro-local mex_validate_mexb expected_payload_off u64 mex.hydro 1717 1 1 0 8 6
-// @hydro-local mex_validate_mexb digest [32]u8 mex.hydro 1729 0 0 144 32 2
-// @hydro-local mex_validate_mexb secs [16]MexSectionDesc mex.hydro 1741 0 0 176 512 2
-// @hydro-local mex_validate_mexb sc u32 mex.hydro 1742 0 0 688 4 2
-// @hydro-local mex_validate_mexb is_deformable bool mex.hydro 1747 0 0 696 1 2
-// @hydro-local mex_validate_mexb idx_vchunks u32 mex.hydro 1750 0 0 704 4 2
-// @hydro-local mex_validate_mexb idx_vpos u32 mex.hydro 1751 0 0 712 4 2
-// @hydro-local mex_validate_mexb idx_vattr u32 mex.hydro 1752 0 0 720 4 2
-// @hydro-local mex_validate_mexb idx_vskin u32 mex.hydro 1753 0 0 728 4 2
-// @hydro-local mex_validate_mexb idx_vmorph u32 mex.hydro 1754 0 0 736 4 2
+// @hydro-local mex_validate_mexb digest [32]u8 mex.hydro 1729 0 0 384 32 2
+// @hydro-local mex_validate_mexb secs [16]MexSectionDesc mex.hydro 1741 0 0 416 512 2
+// @hydro-local mex_validate_mexb sc u32 mex.hydro 1742 0 0 32 4 2
+// @hydro-local mex_validate_mexb is_deformable bool mex.hydro 1747 0 0 40 1 2
+// @hydro-local mex_validate_mexb idx_vchunks u32 mex.hydro 1750 0 0 48 4 2
+// @hydro-local mex_validate_mexb idx_vpos u32 mex.hydro 1751 0 0 56 4 2
+// @hydro-local mex_validate_mexb idx_vattr u32 mex.hydro 1752 0 0 64 4 2
+// @hydro-local mex_validate_mexb idx_vskin u32 mex.hydro 1753 0 0 72 4 2
+// @hydro-local mex_validate_mexb idx_vmorph u32 mex.hydro 1754 0 0 80 4 2
 // @hydro-local mex_validate_mexb idx_mdesc u32 mex.hydro 1755 1 2 0 4 6
-// @hydro-local mex_validate_mexb idx_mcones u32 mex.hydro 1756 0 0 744 4 2
-// @hydro-local mex_validate_mexb idx_lods u32 mex.hydro 1757 0 0 752 4 2
-// @hydro-local mex_validate_mexb idx_mats u32 mex.hydro 1758 0 0 760 4 2
-// @hydro-local mex_validate_mexb idx_skel u32 mex.hydro 1759 0 0 768 4 2
-// @hydro-local mex_validate_mexb idx_clips u32 mex.hydro 1760 0 0 776 4 2
-// @hydro-local mex_validate_mexb idx_mref u32 mex.hydro 1761 0 0 784 4 2
-// @hydro-local mex_validate_mexb prev_kind u32 mex.hydro 1763 0 0 792 4 2
+// @hydro-local mex_validate_mexb idx_mcones u32 mex.hydro 1756 0 0 88 4 2
+// @hydro-local mex_validate_mexb idx_lods u32 mex.hydro 1757 0 0 96 4 2
+// @hydro-local mex_validate_mexb idx_mats u32 mex.hydro 1758 0 0 104 4 2
+// @hydro-local mex_validate_mexb idx_skel u32 mex.hydro 1759 0 0 112 4 2
+// @hydro-local mex_validate_mexb idx_clips u32 mex.hydro 1760 0 0 120 4 2
+// @hydro-local mex_validate_mexb idx_mref u32 mex.hydro 1761 0 0 128 4 2
+// @hydro-local mex_validate_mexb prev_kind u32 mex.hydro 1763 0 0 136 4 2
 // @hydro-local mex_validate_mexb prev_end u64 mex.hydro 1764 1 1 0 8 6
 // @hydro-local mex_validate_mexb i u32 mex.hydro 1765 1 0 0 4 6
-// @hydro-local mex_validate_mexb d MexSectionDesc mex.hydro 1767 0 0 800 32 2
-// @hydro-local mex_validate_mexb cnt_vchunks u32 mex.hydro 1819 0 0 832 4 2
-// @hydro-local mex_validate_mexb cnt_vpos u32 mex.hydro 1820 0 0 840 4 2
+// @hydro-local mex_validate_mexb d MexSectionDesc mex.hydro 1767 0 0 928 32 2
+// @hydro-local mex_validate_mexb cnt_vchunks u32 mex.hydro 1819 0 0 144 4 2
+// @hydro-local mex_validate_mexb cnt_vpos u32 mex.hydro 1820 0 0 152 4 2
 // @hydro-local mex_validate_mexb cnt_mdesc u32 mex.hydro 1821 1 1 0 4 6
-// @hydro-local mex_validate_mexb cnt_skel u32 mex.hydro 1822 0 0 848 4 2
-// @hydro-local mex_validate_mexb cnt_clips u32 mex.hydro 1823 0 0 856 4 2
-// @hydro-local mex_validate_mexb cnt_lods u32 mex.hydro 1824 0 0 864 4 2
-// @hydro-local mex_validate_mexb cnt_mats u32 mex.hydro 1825 0 0 872 4 2
-// @hydro-local mex_validate_mexb d_mats MexSectionDesc mex.hydro 1862 0 0 880 32 2
+// @hydro-local mex_validate_mexb cnt_skel u32 mex.hydro 1822 0 0 160 4 2
+// @hydro-local mex_validate_mexb cnt_clips u32 mex.hydro 1823 0 0 168 4 2
+// @hydro-local mex_validate_mexb cnt_lods u32 mex.hydro 1824 0 0 176 4 2
+// @hydro-local mex_validate_mexb cnt_mats u32 mex.hydro 1825 0 0 184 4 2
+// @hydro-local mex_validate_mexb d_mats MexSectionDesc mex.hydro 1862 0 0 960 32 2
 // @hydro-local mex_validate_mexb mptr const*u8 mex.hydro 1864 1 1 0 8 6
-// @hydro-local mex_validate_mexb mrc i32 mex.hydro 1865 0 0 912 4 2
-// @hydro-local mex_validate_mexb mhdr mmat.MexMatSectionHeader mex.hydro 1867 0 0 920 64 2
-// @hydro-local mex_validate_mexb d_md MexSectionDesc mex.hydro 1875 0 0 984 32 2
-// @hydro-local mex_validate_mexb md MexMeshletDesc mex.hydro 1879 0 0 1016 32 2
+// @hydro-local mex_validate_mexb mrc i32 mex.hydro 1865 0 0 192 4 2
+// @hydro-local mex_validate_mexb mhdr mmat.MexMatSectionHeader mex.hydro 1867 0 0 992 64 2
+// @hydro-local mex_validate_mexb d_md MexSectionDesc mex.hydro 1875 0 0 1056 32 2
+// @hydro-local mex_validate_mexb md MexMeshletDesc mex.hydro 1879 0 0 1088 32 2
 // @hydro-local mex_validate_mexb vc u32 mex.hydro 1887 1 1 0 4 6
 // @hydro-local mex_validate_mexb tc u32 mex.hydro 1888 1 2 0 4 6
 // @hydro-local mex_validate_mexb mflags u32 mex.hydro 1892 1 1 0 4 6
-// @hydro-local mex_validate_mexb d_sk MexSectionDesc mex.hydro 1906 0 0 1048 32 2
-// @hydro-local mex_validate_mexb has_ext bool mex.hydro 1908 0 0 1080 1 2
-// @hydro-local mex_validate_mexb sk_base usize mex.hydro 1909 0 0 1088 8 2
-// @hydro-local mex_validate_mexb sk_ptr const*u8 mex.hydro 1910 0 0 1096 8 2
-// @hydro-local mex_validate_mexb sk_len usize mex.hydro 1911 0 0 1104 8 2
+// @hydro-local mex_validate_mexb d_sk MexSectionDesc mex.hydro 1906 0 0 1120 32 2
+// @hydro-local mex_validate_mexb has_ext bool mex.hydro 1908 0 0 200 1 2
+// @hydro-local mex_validate_mexb sk_base usize mex.hydro 1909 0 0 208 8 2
+// @hydro-local mex_validate_mexb sk_ptr const*u8 mex.hydro 1910 0 0 216 8 2
+// @hydro-local mex_validate_mexb sk_len usize mex.hydro 1911 0 0 224 8 2
 // @hydro-local mex_validate_mexb name_cur usize mex.hydro 1912 1 1 0 8 6
-// @hydro-local mex_validate_mexb b MexBone mex.hydro 1916 0 0 1112 64 2
-// @hydro-local mex_validate_mexb ibm_off usize mex.hydro 1922 0 0 1176 8 2
+// @hydro-local mex_validate_mexb b MexBone mex.hydro 1916 0 0 1152 64 2
+// @hydro-local mex_validate_mexb ibm_off usize mex.hydro 1922 0 0 232 8 2
 // @hydro-local mex_validate_mexb k u32 mex.hydro 1923 1 2 0 4 6
-// @hydro-local mex_validate_mexb fv f32 mex.hydro 1925 0 0 1184 4 2
+// @hydro-local mex_validate_mexb fv f32 mex.hydro 1925 0 0 240 4 2
 // @hydro-local mex_validate_mexb name_start usize mex.hydro 1933 1 2 0 8 6
-// @hydro-local mex_validate_mexb nlen usize mex.hydro 1940 0 0 1192 8 2
+// @hydro-local mex_validate_mexb nlen usize mex.hydro 1940 0 0 248 8 2
 // @hydro-local mex_validate_mexb nptr const*u8 mex.hydro 1941 1 2 0 8 6
-// @hydro-local mex_validate_mexb d_mr MexSectionDesc mex.hydro 1960 0 0 1200 32 2
-// @hydro-local mex_validate_mexb r MexExternalRef mex.hydro 1964 0 0 1232 48 2
+// @hydro-local mex_validate_mexb d_mr MexSectionDesc mex.hydro 1960 0 0 1216 32 2
+// @hydro-local mex_validate_mexb r MexExternalRef mex.hydro 1964 0 0 1248 48 2
 // @hydro-local mex_validate_mexb hptr const*u8 mex.hydro 1973 1 1 0 8 6
-// @hydro-local mex_validate_mexb d_vs MexSectionDesc mex.hydro 1984 0 0 1280 32 2
+// @hydro-local mex_validate_mexb d_vs MexSectionDesc mex.hydro 1984 0 0 1296 32 2
 // @hydro-local mex_validate_mexb vsrc i32 mex.hydro 1986 1 0 0 4 6
-// @hydro-local mex_validate_mexb d_vm MexSectionDesc mex.hydro 1991 0 0 1312 32 2
+// @hydro-local mex_validate_mexb d_vm MexSectionDesc mex.hydro 1991 0 0 1328 32 2
 // @hydro-local mex_validate_mexb vmrc i32 mex.hydro 1993 1 0 0 4 6
-// @hydro-local mex_validate_mexb empty_sec MexSectionDesc mex.hydro 1998 0 0 1344 32 2
-// @hydro-local mex_validate_mexb sctx SeamCtx mex.hydro 2000 0 0 1376 40 2
+// @hydro-local mex_validate_mexb empty_sec MexSectionDesc mex.hydro 1998 0 0 1360 32 2
+// @hydro-local mex_validate_mexb sctx SeamCtx mex.hydro 2000 0 0 1392 40 2
 // @hydro-local mex_validate_mexb rc i32 mex.hydro 2014 1 0 0 4 6
 // @loc mex.hydro:1677
 align 4
@@ -9267,7 +9256,7 @@ mex_validate_mexb:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u8[128], l8: u8[32], l9: u8[512], l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u8[32], l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u8[32], l37: u64, l38: u8[64], l39: u8[32], l40: u8[32], l44: u8[32], l45: u64, l46: u64, l47: u64, l48: u64, l50: u8[64], l51: u64, l53: u64, l55: u64, l57: u8[32], l58: u8[48], l60: u8[32], l62: u8[32], l64: u8[32], l65: u8[40], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l45: u64, l46: u64, l47: u64, l48: u64, l51: u64, l53: u64, l55: u64, l4: u8[128], l8: u8[32], l9: u8[512], l27: u8[32], l35: u8[32], l38: u8[64], l39: u8[32], l40: u8[32], l44: u8[32], l50: u8[64], l57: u8[32], l58: u8[48], l60: u8[32], l62: u8[32], l64: u8[32], l65: u8[40]), outargs 48, align 16
 			r_s4 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -9363,7 +9352,6 @@ mex_validate_mexb:
 			// @loc mex.hydro:1694
 			addr_stack @t0, frame.l4
 			t0 = mem16[t0 + 12]
-			t0:32 := t0:32
 			if t0 >u 16 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -9542,12 +9530,10 @@ mex_validate_mexb:
 			t0 = mem8[t0 + 7]
 			if t0 >u 0 then
 				// @loc mex.hydro:1719
-				t0 = 1
-				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l4
 				t0 = mem8[t0 + 7]
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = 1
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -9660,7 +9646,6 @@ mex_validate_mexb:
 			// @loc mex.hydro:1742
 			addr_stack @t0, frame.l4
 			t0 = mem16[t0 + 12]
-			t0:32 := t0:32
 			mem64[stack + frame.l10] = t0
 			// @loc mex.hydro:1743
 			if t0 >u 0 then
@@ -10699,12 +10684,10 @@ mex_validate_mexb:
 				// @loc mex.hydro:1917
 				addr_stack @t0, frame.l50
 				a0 := t0
-				t0 = mem64[stack + frame.l46]
-				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t0 <<= 6
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l46]
 				t0 += t1
 				a1 := t0
 				a2 = 64
@@ -11290,7 +11273,7 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=mex.hydro ver=1.0.0 blake3=aa61d780009cb82f888e6818e6a107174a96a4e223fa3a1d0568bb5463a19a28
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=404871c73096e844beffbeb39d1cc18796593abe88c808bdc154ed14e2d7b9f3
+// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=cf47b498c490125f575900354913cd3cac159723ef7a0c3eb641e766e7901f00
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

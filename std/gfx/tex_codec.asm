@@ -2,7 +2,6 @@
 
 module_version 1, 0, 0
 import "std/mem.asm" as smem
-import "std/gfx/tex.asm" as tex
 struct TexBlockDecodeReq, layout=c
 	blocks: u64 // hydro: *const u8
 	blocks_len: u64 // hydro: usize
@@ -25,59 +24,140 @@ assert TexBlockDecodeReq.fmt == 40
 assert TexBlockDecodeReq._pad0 == 42
 assert TexBlockDecodeReq._pad1 == 44
 
-contract _ptr_const_add
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _ptr_const_add
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _ptr_const_add
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _ptr_mut_add
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _ptr_mut_add
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _ptr_mut_add
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _rd_u16_le
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _rd_u16_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _rd_u16_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _wr_u16_le
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _wr_u16_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _wr_u16_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _rd_u32_le
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _rd_u32_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _rd_u32_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _wr_u32_le
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _wr_u32_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _wr_u32_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _rd_u64_le
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _rd_u64_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _rd_u64_le
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _wr_u64_le
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _wr_u64_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _wr_u64_le
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _clamp_u8_i64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _clamp_u8_i64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _clamp_u8_i64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract _clamp_u8_f64
 	inputs    abi.arg0
@@ -91,89 +171,161 @@ contract _sqrt_f64
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-if_abi win64_x64
-	contract _bs_put
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _bs_put
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _bs_put
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _bs_put
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   none
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract _bs_get
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-if_abi win64_x64
-	contract _extract_block_4x4
+if_arch x86
+	contract _bs_get
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile, flags
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
+	end
+else
+	contract _bs_get
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract _extract_block_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _extract_block_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _extract_block_4x4
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   none
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _store_block_4x4
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _store_block_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _store_block_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _store_block_4x4
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   none
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _check_block_args
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _check_block_args
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _check_block_args
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _check_block_args
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract _pack_rgb565
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _pack_rgb565
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _pack_rgb565
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _unpack_rgb565
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _unpack_rgb565
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _unpack_rgb565
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _eval_bc1_opaque
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _eval_bc1_opaque
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _eval_bc1_opaque
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract _find_endpoints_rgb
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -187,11 +339,20 @@ contract _encode_bc1_block
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract _decode_bc1_block
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _decode_bc1_block
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _decode_bc1_block
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function encode_bc1(rgba: *const u8, w: u32, h: u32, dst: *u8, dst_cap: usize): (usize, i64)
 if_abi win64_x64
@@ -210,68 +371,122 @@ else
 	end
 end
 // hydro: function decode_bc1(blocks: *const u8, blocks_len: usize, w: u32, h: u32, dst_rgba: *u8, dst_cap: usize): i64
-if_abi win64_x64
-	contract decode_bc1
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decode_bc1
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_bc1
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decode_bc1
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract _eval_bc4_mode
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _eval_bc4_mode
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _eval_bc4_mode
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _encode_bc4_channel
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _encode_bc4_channel
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _encode_bc4_channel
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _decode_bc4_channel
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _decode_bc4_channel
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _decode_bc4_channel
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function encode_bc4(rgba: *const u8, w: u32, h: u32, dst: *u8, dst_cap: usize): (usize, i64)
-if_abi win64_x64
-	contract encode_bc4
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract encode_bc4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract encode_bc4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract encode_bc4
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function decode_bc4(blocks: *const u8, blocks_len: usize, w: u32, h: u32, dst_rgba: *u8, dst_cap: usize): i64
-if_abi win64_x64
-	contract decode_bc4
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decode_bc4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_bc4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decode_bc4
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -292,34 +507,52 @@ else
 	end
 end
 // hydro: function decode_bc3(blocks: *const u8, blocks_len: usize, w: u32, h: u32, dst_rgba: *u8, dst_cap: usize): i64
-if_abi win64_x64
-	contract decode_bc3
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decode_bc3
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_bc3
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decode_bc3
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function encode_bc5(rgba: *const u8, w: u32, h: u32, dst: *u8, dst_cap: usize): (usize, i64)
-if_abi win64_x64
-	contract encode_bc5
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract encode_bc5
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract encode_bc5
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract encode_bc5
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -339,29 +572,65 @@ else
 		stack_net 0
 	end
 end
-contract _bc7_w4
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _bc7_w4
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _bc7_w4
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _bc7_w3
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _bc7_w3
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _bc7_w3
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _bc7_part2_mask
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _bc7_part2_mask
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _bc7_part2_mask
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _interp64
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _interp64
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _interp64
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract _find_endpoints_rgba
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -369,24 +638,42 @@ contract _find_endpoints_rgba
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract _quant_mode6_ep
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-if_abi win64_x64
-	contract _eval_mode6
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+if_arch x86
+	contract _quant_mode6_ep
+		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
+	end
+else
+	contract _quant_mode6_ep
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract _eval_mode6
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _eval_mode6
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _eval_mode6
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -396,11 +683,20 @@ contract _fit_bc7_mode6
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract _unquant_mode1
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _unquant_mode1
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _unquant_mode1
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_abi win64_x64
 	contract _fit_mode1_subset
@@ -429,11 +725,20 @@ contract _encode_bc7_block
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract _decode_bc7_block
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _decode_bc7_block
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _decode_bc7_block
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function encode_bc7(rgba: *const u8, w: u32, h: u32, dst: *u8, dst_cap: usize): (usize, i64)
 if_abi win64_x64
@@ -452,44 +757,89 @@ else
 	end
 end
 // hydro: function decode_bc7(blocks: *const u8, blocks_len: usize, w: u32, h: u32, dst_rgba: *u8, dst_cap: usize): i64
-if_abi win64_x64
-	contract decode_bc7
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decode_bc7
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_bc7
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decode_bc7
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-contract _astc_w2_to_64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _astc_w2_to_64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _astc_w2_to_64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _astc_w3_to_64
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _astc_w3_to_64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _astc_w3_to_64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _astc_put_rev_bit
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _astc_put_rev_bit
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _astc_put_rev_bit
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _astc_get_rev_bit
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _astc_get_rev_bit
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _astc_get_rev_bit
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract _encode_astc_block
 	inputs    abi.arg0, abi.arg1
@@ -497,11 +847,20 @@ contract _encode_astc_block
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract _decode_astc_block
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_arch x86
+	contract _decode_astc_block
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _decode_astc_block
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function encode_astc_4x4(rgba: *const u8, w: u32, h: u32, dst: *u8, dst_cap: usize): (usize, i64)
 if_abi win64_x64
@@ -520,18 +879,27 @@ else
 	end
 end
 // hydro: function decode_astc_4x4(blocks: *const u8, blocks_len: usize, w: u32, h: u32, dst_rgba: *u8, dst_cap: usize): i64
-if_abi win64_x64
-	contract decode_astc_4x4
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decode_astc_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_astc_4x4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decode_astc_4x4
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -559,8 +927,8 @@ contract decode_blocks
 	stack_net 0
 end
 region text
-// @hydro-local _ptr_const_add p const*u8 tex_codec.hydro 25 1 0 0 8 7
-// @hydro-local _ptr_const_add off u64 tex_codec.hydro 25 1 1 0 8 7
+// @hydro-local _ptr_const_add p const*u8 tex_codec.hydro 25 2 0 0 8 7
+// @hydro-local _ptr_const_add off u64 tex_codec.hydro 25 2 1 0 8 7
 // @loc tex_codec.hydro:25
 align 4
 _ptr_const_add:
@@ -568,21 +936,17 @@ _ptr_const_add:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc tex_codec.hydro:26
-			t0 := r_s0
-			t0 += r_s1
-			r0 := t0
-			.L0:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc tex_codec.hydro:26
+		t0 := r_s5
+		t0 += r_s6
+		r0 := t0
+		.L0:
 		ret
 	end
 
-// @hydro-local _ptr_mut_add p *u8 tex_codec.hydro 29 1 0 0 8 7
-// @hydro-local _ptr_mut_add off u64 tex_codec.hydro 29 1 1 0 8 7
+// @hydro-local _ptr_mut_add p *u8 tex_codec.hydro 29 2 0 0 8 7
+// @hydro-local _ptr_mut_add off u64 tex_codec.hydro 29 2 1 0 8 7
 // @loc tex_codec.hydro:29
 align 4
 _ptr_mut_add:
@@ -590,16 +954,12 @@ _ptr_mut_add:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc tex_codec.hydro:30
-			t0 := r_s0
-			t0 += r_s1
-			r0 := t0
-			.L1:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc tex_codec.hydro:30
+		t0 := r_s5
+		t0 += r_s6
+		r0 := t0
+		.L1:
 		ret
 	end
 
@@ -614,26 +974,22 @@ _rd_u16_le:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			// @loc tex_codec.hydro:34
 			t0 = mem8[r_s0]
-			t0 = zext16(t0)
 			r_s1 := t0
 			// @loc tex_codec.hydro:35
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[t0]
-			t0 = zext16(t0)
 			r_s0 := t0
 			// @loc tex_codec.hydro:36
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 <<= 8
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 |= t1
 			r0 := t0
 			.L2:
@@ -694,34 +1050,28 @@ _rd_u32_le:
 			r_s0 := a0
 			// @loc tex_codec.hydro:45
 			t0 = mem8[r_s0]
-			t0:32 := t0:32
 			r_s1 := t0
 			// @loc tex_codec.hydro:46
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			r_s2 := t0
 			// @loc tex_codec.hydro:47
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			r_s3 := t0
 			// @loc tex_codec.hydro:48
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			r_s0 := t0
 			// @loc tex_codec.hydro:49
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 <<= 8
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 |= t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -816,22 +1166,18 @@ _rd_u64_le:
 			r_s0 := a0
 			// @loc tex_codec.hydro:60
 			t0 = mem8[r_s0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e2] = t0
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e4] = t0
@@ -862,22 +1208,18 @@ _rd_u64_le:
 			t0 += 4
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 2
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 3
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e4] = t0
 			t0 = mem64[stack + frame.e1]
 			mem64[stack + frame.e5] = t0
@@ -904,12 +1246,10 @@ _rd_u64_le:
 			.L8:
 			r_s0 := t0
 			// @loc tex_codec.hydro:62
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 <<= 32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 |= t1
 			r0 := t0
 			.L6:
@@ -1025,7 +1365,7 @@ _wr_u64_le:
 		ret
 	end
 
-// @hydro-local _clamp_u8_i64 v i64 tex_codec.hydro 70 1 0 0 8 7
+// @hydro-local _clamp_u8_i64 v i64 tex_codec.hydro 70 2 0 0 8 7
 // @loc tex_codec.hydro:70
 align 4
 _clamp_u8_i64:
@@ -1033,27 +1373,24 @@ _clamp_u8_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			// @loc tex_codec.hydro:71
-			if r_s0 <=s 0 then
-				// @loc tex_codec.hydro:72
-				r0 = 0
-				goto .L12
-			end
-			// @loc tex_codec.hydro:74
-			if r_s0 >=s 255 then
-				// @loc tex_codec.hydro:75
-				r0 = 255
-				goto .L12
-			end
-			// @loc tex_codec.hydro:77
-			t0 := r_s0
-			t0 = zext8(t0)
-			r0 := t0
-			.L12:
+		let r_s5 @ abi.arg0
+		// @loc tex_codec.hydro:71
+		if r_s5 <=s 0 then
+			// @loc tex_codec.hydro:72
+			r0 = 0
+			goto .L12
 		end
+		// @loc tex_codec.hydro:74
+		if r_s5 >=s 255 then
+			// @loc tex_codec.hydro:75
+			r0 = 255
+			goto .L12
+		end
+		// @loc tex_codec.hydro:77
+		t0 := r_s5
+		t0 = zext8(t0)
+		r0 := t0
+		.L12:
 		ret
 	end
 
@@ -1126,12 +1463,12 @@ _clamp_u8_f64:
 	end
 
 // @hydro-local _sqrt_f64 x f64 tex_codec.hydro 90 0 0 0 8 3
-// @hydro-local _sqrt_f64 xp const*u64 tex_codec.hydro 94 1 0 0 8 6
-// @hydro-local _sqrt_f64 bits u64 tex_codec.hydro 95 1 0 0 8 6
+// @hydro-local _sqrt_f64 xp const*u64 tex_codec.hydro 94 2 3 0 8 6
+// @hydro-local _sqrt_f64 bits u64 tex_codec.hydro 95 2 3 0 8 6
 // @hydro-local _sqrt_f64 seed_bits u64 tex_codec.hydro 96 0 0 8 8 2
-// @hydro-local _sqrt_f64 sp const*f64 tex_codec.hydro 97 1 0 0 8 6
+// @hydro-local _sqrt_f64 sp const*f64 tex_codec.hydro 97 2 3 0 8 6
 // @hydro-local _sqrt_f64 y f64 tex_codec.hydro 98 3 2 0 8 6
-// @hydro-local _sqrt_f64 i u32 tex_codec.hydro 99 1 0 0 4 6
+// @hydro-local _sqrt_f64 i u32 tex_codec.hydro 99 2 3 0 4 6
 // @loc tex_codec.hydro:90
 align 4
 _sqrt_f64:
@@ -1139,8 +1476,8 @@ _sqrt_f64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, locals(l0: u64, l3: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(l0: u64, l3: u64), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc tex_codec.hydro:91
 			addr_stack @t1, frame.l0
@@ -1167,21 +1504,21 @@ _sqrt_f64:
 			.L17:
 			// @loc tex_codec.hydro:94
 			addr_stack @t0, frame.l0
-			r_s0 := t0
+			r_s8 := t0
 			// @loc tex_codec.hydro:95
-			t0 = mem64[r_s0]
-			r_s0 := t0
+			t0 = mem64[r_s8]
+			r_s8 := t0
 			// @loc tex_codec.hydro:96
-			t0 := r_s0
+			t0 := r_s8
 			t0 >>= 1
 			movi @t1, 2303591209400008704
 			t0 += t1
 			mem64[stack + frame.l3] = t0
 			// @loc tex_codec.hydro:97
 			addr_stack @t0, frame.l3
-			r_s0 := t0
+			r_s8 := t0
 			// @loc tex_codec.hydro:98
-			t0 = mem64[r_s0]
+			t0 = mem64[r_s8]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1193,10 +1530,10 @@ _sqrt_f64:
 				movsd xmm2, xmm0
 			end
 			// @loc tex_codec.hydro:99
-			r_s0 = 0
+			r_s8 = 0
 			// @loc tex_codec.hydro:100
 			.L18:
-			if r_s0 >=u 8 then
+			if r_s8 >=u 8 then
 				goto .L19
 			end
 			// @loc tex_codec.hydro:101
@@ -1238,10 +1575,10 @@ _sqrt_f64:
 				movsd xmm2, xmm0
 			end
 			// @loc tex_codec.hydro:102
-			t0 := r_s0
+			t0 := r_s8
 			t0 += 1
 			t0:32 := t0:32
-			r_s0 := t0
+			r_s8 := t0
 			goto .L18
 			.L19:
 			// @loc tex_codec.hydro:104
@@ -1256,15 +1593,15 @@ _sqrt_f64:
 		ret
 	end
 
-// @hydro-local _bs_put lo *u64 tex_codec.hydro 109 1 4 0 8 7
-// @hydro-local _bs_put hi *u64 tex_codec.hydro 109 1 1 0 8 7
-// @hydro-local _bs_put pos u32 tex_codec.hydro 109 1 0 0 4 7
-// @hydro-local _bs_put bits u32 tex_codec.hydro 109 1 2 0 4 7
-// @hydro-local _bs_put val u64 tex_codec.hydro 109 1 3 0 8 7
-// @hydro-local _bs_put mask u64 tex_codec.hydro 113 0 0 0 8 2
-// @hydro-local _bs_put v u64 tex_codec.hydro 114 1 3 0 8 6
-// @hydro-local _bs_put spill u32 tex_codec.hydro 118 1 2 0 4 6
-// @hydro-local _bs_put hp u32 tex_codec.hydro 122 1 0 0 4 6
+// @hydro-local _bs_put lo *u64 tex_codec.hydro 109 1 2 0 8 7
+// @hydro-local _bs_put hi *u64 tex_codec.hydro 109 2 1 0 8 7
+// @hydro-local _bs_put pos u32 tex_codec.hydro 109 2 2 0 4 7
+// @hydro-local _bs_put bits u32 tex_codec.hydro 109 1 0 0 4 7
+// @hydro-local _bs_put val u64 tex_codec.hydro 109 1 1 0 8 7
+// @hydro-local _bs_put mask u64 tex_codec.hydro 113 1 3 0 8 6
+// @hydro-local _bs_put v u64 tex_codec.hydro 114 1 1 0 8 6
+// @hydro-local _bs_put spill u32 tex_codec.hydro 118 1 0 0 4 6
+// @hydro-local _bs_put hp u32 tex_codec.hydro 122 2 2 0 4 6
 // @loc tex_codec.hydro:109
 align 4
 _bs_put:
@@ -1272,7 +1609,7 @@ _bs_put:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 		elseif_arch x86_64
@@ -1280,25 +1617,21 @@ _bs_put:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, e0: u64, e1: u64), align 16
-			r_s3 := t0
-			r_s4 := a0
-			r_s1 := a1
-			r_s0 := a2
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s1 := t0
+			r_s2 := a0
+			r_s7:32 := r_s7:32
+			r_s0 := a3
 			r_s0:32 := r_s0:32
-			r_s2 := a3
-			r_s2:32 := r_s2:32
 			// @loc tex_codec.hydro:110
-			if r_s2 == 0 then
+			if r_s0 == 0 then
 				// @loc tex_codec.hydro:111
 				goto .L20
 			end
 			// @loc tex_codec.hydro:113
-			t0 = 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = 1
 			if_arch x86
 				mov rcx, @t1
 				shl @t0, cl
@@ -1306,22 +1639,19 @@ _bs_put:
 				lslv @t0, @t0, @t1
 			end
 			t0 -= 1
-			mem64[stack + frame.l5] = t0
-			// @loc tex_codec.hydro:114
-			t0 := r_s3
-			t1 = mem64[stack + frame.l5]
-			t0 &= t1
 			r_s3 := t0
+			// @loc tex_codec.hydro:114
+			t0 := r_s1
+			t0 &= r_s3
+			r_s1 := t0
 			// @loc tex_codec.hydro:115
-			if r_s0 <u 64 then
+			if r_s7 <u 64 then
 				// @loc tex_codec.hydro:116
-				t0 = mem64[r_s4]
+				t0 = mem64[r_s2]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
-				mem64[stack + frame.e1] = t0
-				t0 := r_s0
+				t0 := r_s7
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 := r_s1
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -1331,25 +1661,23 @@ _bs_put:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
-				mem64[r_s4] = t0
+				mem64[r_s2] = t0
 				// @loc tex_codec.hydro:117
-				t0 := r_s0
-				t0 += r_s2
+				t0 := r_s7
+				t0 += r_s0
 				t0:32 := t0:32
 				if t0 >u 64 then
 					// @loc tex_codec.hydro:118
 					t0 = 64
-					t0 -= r_s0
+					t0 -= r_s7
 					t0:32 := t0:32
-					r_s2 := t0
+					r_s0 := t0
 					// @loc tex_codec.hydro:119
-					t0 = mem64[r_s1]
+					t0 = mem64[r_s6]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
-					mem64[stack + frame.e1] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 := r_s1
 					if_arch x86
 						mov rcx, @t1
 						shr @t0, cl
@@ -1359,22 +1687,20 @@ _bs_put:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
-					mem64[r_s1] = t0
+					mem64[r_s6] = t0
 				end
 			else
 				// @loc tex_codec.hydro:122
-				t0 := r_s0
+				t0 := r_s7
 				t0 -= 64
 				t0:32 := t0:32
-				r_s0 := t0
+				r_s7 := t0
 				// @loc tex_codec.hydro:123
-				t0 = mem64[r_s1]
+				t0 = mem64[r_s6]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
-				mem64[stack + frame.e1] = t0
-				t0 := r_s0
+				t0 := r_s7
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 := r_s1
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -1384,21 +1710,21 @@ _bs_put:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
-				mem64[r_s1] = t0
+				mem64[r_s6] = t0
 			end
 			.L20:
 		end
 		ret
 	end
 
-// @hydro-local _bs_get lo u64 tex_codec.hydro 127 1 2 0 8 7
-// @hydro-local _bs_get hi u64 tex_codec.hydro 127 1 3 0 8 7
-// @hydro-local _bs_get pos u32 tex_codec.hydro 127 1 0 0 4 7
-// @hydro-local _bs_get bits u32 tex_codec.hydro 127 1 1 0 4 7
-// @hydro-local _bs_get mask u64 tex_codec.hydro 131 1 4 0 8 6
-// @hydro-local _bs_get v u64 tex_codec.hydro 133 1 2 0 8 6
-// @hydro-local _bs_get spill u32 tex_codec.hydro 135 1 1 0 4 6
-// @hydro-local _bs_get hp u32 tex_codec.hydro 140 1 0 0 4 6
+// @hydro-local _bs_get lo u64 tex_codec.hydro 127 1 3 0 8 7
+// @hydro-local _bs_get hi u64 tex_codec.hydro 127 1 1 0 8 7
+// @hydro-local _bs_get pos u32 tex_codec.hydro 127 2 2 0 4 7
+// @hydro-local _bs_get bits u32 tex_codec.hydro 127 1 0 0 4 7
+// @hydro-local _bs_get mask u64 tex_codec.hydro 131 1 2 0 8 6
+// @hydro-local _bs_get v u64 tex_codec.hydro 133 2 1 0 8 6
+// @hydro-local _bs_get spill u32 tex_codec.hydro 135 1 0 0 4 6
+// @hydro-local _bs_get hp u32 tex_codec.hydro 140 2 2 0 4 6
 // @loc tex_codec.hydro:127
 align 4
 _bs_get:
@@ -1406,26 +1732,23 @@ _bs_get:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
-			r_s2 := a0
-			r_s3 := a1
-			r_s0 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			r_s3 := a0
+			r_s1 := a1
+			r_s7:32 := r_s7:32
+			r_s0 := a3
 			r_s0:32 := r_s0:32
-			r_s1 := a3
-			r_s1:32 := r_s1:32
 			// @loc tex_codec.hydro:128
-			if r_s1 == 0 then
+			if r_s0 == 0 then
 				// @loc tex_codec.hydro:129
 				r0 = 0
 				goto .L21
 			end
 			// @loc tex_codec.hydro:131
-			t0 = 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = 1
 			if_arch x86
 				mov rcx, @t1
 				shl @t0, cl
@@ -1433,40 +1756,34 @@ _bs_get:
 				lslv @t0, @t0, @t1
 			end
 			t0 -= 1
-			r_s4 := t0
+			r_s2 := t0
 			// @loc tex_codec.hydro:132
-			if r_s0 <u 64 then
+			if r_s7 <u 64 then
 				// @loc tex_codec.hydro:133
-				t0 := r_s2
-				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s7
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s3
 				if_arch x86
 					mov rcx, @t1
 					shr @t0, cl
 				elseif_arch aarch64
 					lsrv @t0, @t0, @t1
 				end
-				r_s2 := t0
+				r_s6 := t0
 				// @loc tex_codec.hydro:134
-				t0 := r_s0
-				t0 += r_s1
+				t0 := r_s7
+				t0 += r_s0
 				t0:32 := t0:32
 				if t0 >u 64 then
 					// @loc tex_codec.hydro:135
 					t0 = 64
-					t0 -= r_s0
+					t0 -= r_s7
 					t0:32 := t0:32
-					r_s1 := t0
+					r_s0 := t0
 					// @loc tex_codec.hydro:136
-					t0 := r_s2
-					mem64[stack + frame.e0] = t0
-					t0 := r_s3
-					mem64[stack + frame.e1] = t0
-					t0 := r_s1
+					t0 := r_s0
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 := r_s1
 					if_arch x86
 						mov rcx, @t1
 						shl @t0, cl
@@ -1474,33 +1791,31 @@ _bs_get:
 						lslv @t0, @t0, @t1
 					end
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 := r_s6
 					t0 |= t1
-					r_s2 := t0
+					r_s6 := t0
 				end
 				// @loc tex_codec.hydro:138
-				t0 := r_s2
-				t0 &= r_s4
+				t0 := r_s6
+				t0 &= r_s2
 				r0 := t0
 			else
 				// @loc tex_codec.hydro:140
-				t0 := r_s0
+				t0 := r_s7
 				t0 -= 64
 				t0:32 := t0:32
-				r_s0 := t0
+				r_s7 := t0
 				// @loc tex_codec.hydro:141
-				t0 := r_s3
-				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s7
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s1
 				if_arch x86
 					mov rcx, @t1
 					shr @t0, cl
 				elseif_arch aarch64
 					lsrv @t0, @t0, @t1
 				end
-				t0 &= r_s4
+				t0 &= r_s2
 				r0 := t0
 			end
 			.L21:
@@ -1509,13 +1824,13 @@ _bs_get:
 	end
 
 // @hydro-local _extract_block_4x4 rgba const*u8 tex_codec.hydro 148 1 3 0 8 7
-// @hydro-local _extract_block_4x4 w u32 tex_codec.hydro 149 0 0 0 4 3
-// @hydro-local _extract_block_4x4 h u32 tex_codec.hydro 150 0 0 8 4 3
-// @hydro-local _extract_block_4x4 bx u32 tex_codec.hydro 151 0 0 16 4 3
-// @hydro-local _extract_block_4x4 by u32 tex_codec.hydro 152 0 0 24 4 3
+// @hydro-local _extract_block_4x4 w u32 tex_codec.hydro 149 0 0 16 4 3
+// @hydro-local _extract_block_4x4 h u32 tex_codec.hydro 150 0 0 24 4 3
+// @hydro-local _extract_block_4x4 bx u32 tex_codec.hydro 151 0 0 32 4 3
+// @hydro-local _extract_block_4x4 by u32 tex_codec.hydro 152 0 0 40 4 3
 // @hydro-local _extract_block_4x4 out_blk *u8 tex_codec.hydro 153 1 4 0 8 7
-// @hydro-local _extract_block_4x4 ty u32 tex_codec.hydro 155 0 0 32 4 2
-// @hydro-local _extract_block_4x4 py u32 tex_codec.hydro 157 0 0 40 4 2
+// @hydro-local _extract_block_4x4 ty u32 tex_codec.hydro 155 0 0 48 4 2
+// @hydro-local _extract_block_4x4 py u32 tex_codec.hydro 157 0 0 56 4 2
 // @hydro-local _extract_block_4x4 tx u32 tex_codec.hydro 161 1 0 0 4 6
 // @hydro-local _extract_block_4x4 px u32 tex_codec.hydro 163 1 1 0 4 6
 // @hydro-local _extract_block_4x4 src_off u64 tex_codec.hydro 167 1 1 0 8 6
@@ -1538,7 +1853,7 @@ _extract_block_4x4:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
@@ -1704,13 +2019,13 @@ _extract_block_4x4:
 	end
 
 // @hydro-local _store_block_4x4 blk const*u8 tex_codec.hydro 180 1 3 0 8 7
-// @hydro-local _store_block_4x4 w u32 tex_codec.hydro 181 0 0 0 4 3
-// @hydro-local _store_block_4x4 h u32 tex_codec.hydro 182 0 0 8 4 3
-// @hydro-local _store_block_4x4 bx u32 tex_codec.hydro 183 0 0 16 4 3
-// @hydro-local _store_block_4x4 by u32 tex_codec.hydro 184 0 0 24 4 3
+// @hydro-local _store_block_4x4 w u32 tex_codec.hydro 181 0 0 16 4 3
+// @hydro-local _store_block_4x4 h u32 tex_codec.hydro 182 0 0 24 4 3
+// @hydro-local _store_block_4x4 bx u32 tex_codec.hydro 183 0 0 32 4 3
+// @hydro-local _store_block_4x4 by u32 tex_codec.hydro 184 0 0 40 4 3
 // @hydro-local _store_block_4x4 dst_rgba *u8 tex_codec.hydro 185 1 4 0 8 7
-// @hydro-local _store_block_4x4 ty u32 tex_codec.hydro 187 0 0 32 4 2
-// @hydro-local _store_block_4x4 py u32 tex_codec.hydro 189 0 0 40 4 2
+// @hydro-local _store_block_4x4 ty u32 tex_codec.hydro 187 0 0 48 4 2
+// @hydro-local _store_block_4x4 py u32 tex_codec.hydro 189 0 0 56 4 2
 // @hydro-local _store_block_4x4 tx u32 tex_codec.hydro 191 1 0 0 4 6
 // @hydro-local _store_block_4x4 px u32 tex_codec.hydro 193 1 2 0 4 6
 // @hydro-local _store_block_4x4 src_off u64 tex_codec.hydro 195 1 1 0 8 6
@@ -1733,7 +2048,7 @@ _store_block_4x4:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
@@ -1888,15 +2203,15 @@ _store_block_4x4:
 		ret
 	end
 
-// @hydro-local _check_block_args w u32 tex_codec.hydro 211 1 0 0 4 7
-// @hydro-local _check_block_args h u32 tex_codec.hydro 212 1 1 0 4 7
-// @hydro-local _check_block_args bpb u64 tex_codec.hydro 213 1 3 0 8 7
-// @hydro-local _check_block_args out_bx *u32 tex_codec.hydro 214 1 4 0 8 7
-// @hydro-local _check_block_args out_by *u32 tex_codec.hydro 215 0 0 0 8 3
-// @hydro-local _check_block_args bx_cnt u64 tex_codec.hydro 220 1 2 0 8 6
-// @hydro-local _check_block_args by_cnt u64 tex_codec.hydro 221 1 1 0 8 6
-// @hydro-local _check_block_args row u64 tex_codec.hydro 222 1 0 0 8 6
-// @hydro-local _check_block_args total u64 tex_codec.hydro 226 1 0 0 8 6
+// @hydro-local _check_block_args w u32 tex_codec.hydro 211 2 0 0 4 7
+// @hydro-local _check_block_args h u32 tex_codec.hydro 212 2 1 0 4 7
+// @hydro-local _check_block_args bpb u64 tex_codec.hydro 213 1 0 0 8 7
+// @hydro-local _check_block_args out_bx *u32 tex_codec.hydro 214 1 1 0 8 7
+// @hydro-local _check_block_args out_by *u32 tex_codec.hydro 215 1 2 0 8 7
+// @hydro-local _check_block_args bx_cnt u64 tex_codec.hydro 220 2 2 0 8 6
+// @hydro-local _check_block_args by_cnt u64 tex_codec.hydro 221 2 1 0 8 6
+// @hydro-local _check_block_args row u64 tex_codec.hydro 222 2 3 0 8 6
+// @hydro-local _check_block_args total u64 tex_codec.hydro 226 2 3 0 8 6
 // @loc tex_codec.hydro:210
 align 4
 _check_block_args:
@@ -1904,7 +2219,7 @@ _check_block_args:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 		elseif_arch x86_64
@@ -1912,19 +2227,17 @@ _check_block_args:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, e0: u64), align 16
-			mem64[stack + frame.l4] = t0
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			r_s3 := a2
-			r_s4 := a3
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			r_s2 := t0
+			r_s5:32 := r_s5:32
+			r_s6:32 := r_s6:32
+			r_s0 := a2
+			r_s1 := a3
 			// @loc tex_codec.hydro:217
-			if r_s0 == 0 then
+			if r_s5 == 0 then
 				goto .L34
 			end
-			if r_s1 ~= 0 then
+			if r_s6 ~= 0 then
 				goto .L33
 			end
 			.L34:
@@ -1937,22 +2250,22 @@ _check_block_args:
 			goto .L32
 			.L33:
 			// @loc tex_codec.hydro:220
-			t0 := r_s0
+			t0 := r_s5
 			t0 += 3
 			t0 >>= 2
-			r_s2 := t0
+			r_s7 := t0
 			// @loc tex_codec.hydro:221
-			t0 := r_s1
+			t0 := r_s6
 			t0 += 3
 			t0 >>= 2
-			r_s1 := t0
+			r_s6 := t0
 			// @loc tex_codec.hydro:222
-			t0 := r_s2
-			t0 *= r_s3
-			r_s0 := t0
+			t0 := r_s7
+			t0 *= r_s0
+			r_s8 := t0
 			// @loc tex_codec.hydro:223
 			movi @t0, 4294967295
-			if r_s0 >u t0 then
+			if r_s8 >u t0 then
 				// @loc tex_codec.hydro:224
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -1962,15 +2275,15 @@ _check_block_args:
 				goto .L32
 			end
 			// @loc tex_codec.hydro:226
-			t0 := r_s0
-			t0 *= r_s1
-			r_s0 := t0
+			t0 := r_s8
+			t0 *= r_s6
+			r_s8 := t0
 			// @loc tex_codec.hydro:227
-			if r_s0 == 0 then
+			if r_s8 == 0 then
 				goto .L36
 			end
 			movi @t0, 4294967295
-			if r_s0 <=u t0 then
+			if r_s8 <=u t0 then
 				goto .L35
 			end
 			.L36:
@@ -1983,18 +2296,15 @@ _check_block_args:
 			goto .L32
 			.L35:
 			// @loc tex_codec.hydro:230
-			t0 := r_s2
+			t0 := r_s7
 			t0:32 := t0:32
-			mem32[r_s4] = t0
+			mem32[r_s1] = t0
 			// @loc tex_codec.hydro:231
-			t0 = mem64[stack + frame.l4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s6
 			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
-			mem32[t1] = t0
+			mem32[r_s2] = t0
 			// @loc tex_codec.hydro:232
-			t0 := r_s0
+			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
@@ -2004,12 +2314,12 @@ _check_block_args:
 		ret
 	end
 
-// @hydro-local _pack_rgb565 r u8 tex_codec.hydro 239 1 0 0 1 7
-// @hydro-local _pack_rgb565 g u8 tex_codec.hydro 239 1 1 0 1 7
-// @hydro-local _pack_rgb565 b u8 tex_codec.hydro 239 1 2 0 1 7
-// @hydro-local _pack_rgb565 r5 u16 tex_codec.hydro 240 1 0 0 2 6
-// @hydro-local _pack_rgb565 g6 u16 tex_codec.hydro 241 1 1 0 2 6
-// @hydro-local _pack_rgb565 b5 u16 tex_codec.hydro 242 1 2 0 2 6
+// @hydro-local _pack_rgb565 r u8 tex_codec.hydro 239 2 3 0 1 7
+// @hydro-local _pack_rgb565 g u8 tex_codec.hydro 239 1 0 0 1 7
+// @hydro-local _pack_rgb565 b u8 tex_codec.hydro 239 1 1 0 1 7
+// @hydro-local _pack_rgb565 r5 u16 tex_codec.hydro 240 2 3 0 2 6
+// @hydro-local _pack_rgb565 g6 u16 tex_codec.hydro 241 1 0 0 2 6
+// @hydro-local _pack_rgb565 b5 u16 tex_codec.hydro 242 1 1 0 2 6
 // @loc tex_codec.hydro:239
 align 4
 _pack_rgb565:
@@ -2017,98 +2327,80 @@ _pack_rgb565:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s0 := a0
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, locals(e0: u64), align 16
+			r_s8 := a0
+			r_s8 = zext8(r_s8)
+			r_s0 := a1
 			r_s0 = zext8(r_s0)
-			r_s1 := a1
+			r_s1 := a2
 			r_s1 = zext8(r_s1)
-			r_s2 := a2
-			r_s2 = zext8(r_s2)
 			// @loc tex_codec.hydro:240
-			t0 := r_s0
-			t0:32 := t0:32
+			t0 := r_s8
 			t1 = 31
 			t0 *= t1
 			t0:32 := t0:32
 			t0 += 127
 			t0:32 := t0:32
-			t1 = 255
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 16843010
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 7
+			t0 := r0
 			t0 = zext16(t0)
-			r_s0 := t0
+			r_s8 := t0
 			// @loc tex_codec.hydro:241
-			t0 := r_s1
-			t0:32 := t0:32
+			t0 := r_s0
 			t1 = 63
 			t0 *= t1
 			t0:32 := t0:32
 			t0 += 127
 			t0:32 := t0:32
-			t1 = 255
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 16843010
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 7
+			t0 := r0
 			t0 = zext16(t0)
-			r_s1 := t0
+			r_s0 := t0
 			// @loc tex_codec.hydro:242
-			t0 := r_s2
-			t0:32 := t0:32
+			t0 := r_s1
 			t1 = 31
 			t0 *= t1
 			t0:32 := t0:32
 			t0 += 127
 			t0:32 := t0:32
-			t1 = 255
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 16843010
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 7
+			t0 := r0
 			t0 = zext16(t0)
-			r_s2 := t0
+			r_s1 := t0
 			// @loc tex_codec.hydro:243
-			t0 := r_s0
+			t0 := r_s8
 			t0 <<= 11
 			t0 = zext16(t0)
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s0
 			t0 <<= 5
 			t0 = zext16(t0)
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
-			t0 |= r_s2
+			t0 |= r_s1
 			r0 := t0
 			.L37:
 		end
@@ -2137,20 +2429,17 @@ _unpack_rgb565:
 			t0 >>= 11
 			t0 &= 31
 			t0 = zext16(t0)
-			t0:32 := t0:32
 			r_s2 := t0
 			// @loc tex_codec.hydro:248
 			t0 := r_s0
 			t0 >>= 5
 			t0 &= 63
 			t0 = zext16(t0)
-			t0:32 := t0:32
 			r_s3 := t0
 			// @loc tex_codec.hydro:249
 			t0 := r_s0
 			t0 &= 31
 			t0 = zext16(t0)
-			t0:32 := t0:32
 			r_s0 := t0
 			// @loc tex_codec.hydro:250
 			t0 := r_s2
@@ -2201,24 +2490,24 @@ _unpack_rgb565:
 		ret
 	end
 
-// @hydro-local _eval_bc1_opaque blk const*u8 tex_codec.hydro 257 0 0 0 8 3
-// @hydro-local _eval_bc1_opaque c0 u16 tex_codec.hydro 257 0 0 8 2 3
-// @hydro-local _eval_bc1_opaque c1 u16 tex_codec.hydro 257 0 0 16 2 3
-// @hydro-local _eval_bc1_opaque u0 [3]u8 tex_codec.hydro 258 0 0 24 3 2
-// @hydro-local _eval_bc1_opaque u1 [3]u8 tex_codec.hydro 259 0 0 32 3 2
-// @hydro-local _eval_bc1_opaque pr [4]i64 tex_codec.hydro 263 0 0 40 32 2
-// @hydro-local _eval_bc1_opaque pg [4]i64 tex_codec.hydro 264 0 0 72 32 2
-// @hydro-local _eval_bc1_opaque pb [4]i64 tex_codec.hydro 265 0 0 104 32 2
-// @hydro-local _eval_bc1_opaque bits u32 tex_codec.hydro 288 0 0 136 4 2
-// @hydro-local _eval_bc1_opaque sse u64 tex_codec.hydro 289 0 0 144 8 2
-// @hydro-local _eval_bc1_opaque i u32 tex_codec.hydro 290 0 0 152 4 2
+// @hydro-local _eval_bc1_opaque blk const*u8 tex_codec.hydro 257 0 0 16 8 3
+// @hydro-local _eval_bc1_opaque c0 u16 tex_codec.hydro 257 0 0 24 2 3
+// @hydro-local _eval_bc1_opaque c1 u16 tex_codec.hydro 257 0 0 32 2 3
+// @hydro-local _eval_bc1_opaque u0 [3]u8 tex_codec.hydro 258 0 0 40 3 2
+// @hydro-local _eval_bc1_opaque u1 [3]u8 tex_codec.hydro 259 0 0 48 3 2
+// @hydro-local _eval_bc1_opaque pr [4]i64 tex_codec.hydro 263 0 0 120 32 2
+// @hydro-local _eval_bc1_opaque pg [4]i64 tex_codec.hydro 264 0 0 152 32 2
+// @hydro-local _eval_bc1_opaque pb [4]i64 tex_codec.hydro 265 0 0 184 32 2
+// @hydro-local _eval_bc1_opaque bits u32 tex_codec.hydro 288 0 0 56 4 2
+// @hydro-local _eval_bc1_opaque sse u64 tex_codec.hydro 289 0 0 64 8 2
+// @hydro-local _eval_bc1_opaque i u32 tex_codec.hydro 290 0 0 72 4 2
 // @hydro-local _eval_bc1_opaque off u64 tex_codec.hydro 292 1 0 0 8 6
-// @hydro-local _eval_bc1_opaque tr i64 tex_codec.hydro 293 0 0 160 8 2
-// @hydro-local _eval_bc1_opaque tg i64 tex_codec.hydro 294 0 0 168 8 2
-// @hydro-local _eval_bc1_opaque tb i64 tex_codec.hydro 295 0 0 176 8 2
-// @hydro-local _eval_bc1_opaque best_k u32 tex_codec.hydro 297 0 0 184 4 2
+// @hydro-local _eval_bc1_opaque tr i64 tex_codec.hydro 293 0 0 80 8 2
+// @hydro-local _eval_bc1_opaque tg i64 tex_codec.hydro 294 0 0 88 8 2
+// @hydro-local _eval_bc1_opaque tb i64 tex_codec.hydro 295 0 0 96 8 2
+// @hydro-local _eval_bc1_opaque best_k u32 tex_codec.hydro 297 0 0 104 4 2
 // @hydro-local _eval_bc1_opaque best_d u64 tex_codec.hydro 298 1 4 0 8 6
-// @hydro-local _eval_bc1_opaque max_k u32 tex_codec.hydro 299 0 0 192 4 2
+// @hydro-local _eval_bc1_opaque max_k u32 tex_codec.hydro 299 0 0 112 4 2
 // @hydro-local _eval_bc1_opaque k u32 tex_codec.hydro 303 1 0 0 4 6
 // @hydro-local _eval_bc1_opaque dr i64 tex_codec.hydro 305 1 1 0 8 6
 // @hydro-local _eval_bc1_opaque dg i64 tex_codec.hydro 306 1 2 0 8 6
@@ -2232,7 +2521,7 @@ _eval_bc1_opaque:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u8[32], l6: u8[32], l7: u8[32], l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l5: u8[32], l6: u8[32], l7: u8[32]), align 16
 			mem64[stack + frame.l0] = a0
 			t0 := a1
 			t0 = zext16(t0)
@@ -2357,24 +2646,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L40
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L41
-						.L40:
-						neg @t0
-						.L41:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2396,24 +2687,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L42
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L43
-						.L42:
-						neg @t0
-						.L43:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2435,24 +2728,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L44
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L45
-						.L44:
-						neg @t0
-						.L45:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2474,24 +2769,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L46
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L47
-						.L46:
-						neg @t0
-						.L47:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2513,24 +2810,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L48
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L49
-						.L48:
-						neg @t0
-						.L49:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2552,24 +2851,26 @@ _eval_bc1_opaque:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 1
-				t1 = 3
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L50
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L51
-						.L50:
-						neg @t0
-						.L51:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 6148914691236517206
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 1
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -2657,10 +2958,10 @@ _eval_bc1_opaque:
 			t0 = 0
 			mem64[stack + frame.l10] = t0
 			// @loc tex_codec.hydro:291
-			.L52:
+			.L40:
 			t0 = mem64[stack + frame.l10]
 			if t0 >=u 16 then
-				goto .L53
+				goto .L41
 			end
 			// @loc tex_codec.hydro:292
 			t0 = mem64[stack + frame.l10]
@@ -2708,36 +3009,30 @@ _eval_bc1_opaque:
 			// @loc tex_codec.hydro:303
 			r_s0 = 0
 			// @loc tex_codec.hydro:304
-			.L54:
+			.L42:
 			t0 = mem64[stack + frame.l17]
 			if r_s0 >=u t0 then
-				goto .L55
+				goto .L43
 			end
 			// @loc tex_codec.hydro:305
-			t0 = mem64[stack + frame.l12]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l5
 			t0 = mem64[t1 + r_s0 * 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l12]
 			t0 -= t1
 			r_s1 := t0
 			// @loc tex_codec.hydro:306
-			t0 = mem64[stack + frame.l13]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l6
 			t0 = mem64[t1 + r_s0 * 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l13]
 			t0 -= t1
 			r_s2 := t0
 			// @loc tex_codec.hydro:307
-			t0 = mem64[stack + frame.l14]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l7
 			t0 = mem64[t1 + r_s0 * 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l14]
 			t0 -= t1
 			r_s3 := t0
 			// @loc tex_codec.hydro:308
@@ -2769,27 +3064,22 @@ _eval_bc1_opaque:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L54
-			.L55:
+			goto .L42
+			.L43:
 			// @loc tex_codec.hydro:315
-			t0 = mem64[stack + frame.l8]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l15]
-			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l10]
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.l15]
 			if_arch x86
 				mov ecx, @t1:32
 				shl @t0:32, cl
 			elseif_arch aarch64
 				lslv @t0:32, @t0:32, @t1:32
 			end
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l8]
 			t0 |= t1
 			mem64[stack + frame.l8] = t0
 			// @loc tex_codec.hydro:316
@@ -2801,8 +3091,8 @@ _eval_bc1_opaque:
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l10] = t0
-			goto .L52
-			.L53:
+			goto .L40
+			.L41:
 			// @loc tex_codec.hydro:319
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
@@ -2815,16 +3105,16 @@ _eval_bc1_opaque:
 	end
 
 // @hydro-local _find_endpoints_rgb blk const*u8 tex_codec.hydro 323 1 1 0 8 7
-// @hydro-local _find_endpoints_rgb mask u16 tex_codec.hydro 323 0 0 0 2 3
-// @hydro-local _find_endpoints_rgb out_e0 *u8 tex_codec.hydro 323 0 0 8 8 3
-// @hydro-local _find_endpoints_rgb out_e1 *u8 tex_codec.hydro 323 0 0 16 8 3
-// @hydro-local _find_endpoints_rgb min_r i64 tex_codec.hydro 324 0 0 24 8 2
-// @hydro-local _find_endpoints_rgb min_g i64 tex_codec.hydro 325 0 0 32 8 2
-// @hydro-local _find_endpoints_rgb min_b i64 tex_codec.hydro 326 0 0 40 8 2
-// @hydro-local _find_endpoints_rgb max_r i64 tex_codec.hydro 327 0 0 48 8 2
-// @hydro-local _find_endpoints_rgb max_g i64 tex_codec.hydro 328 0 0 56 8 2
-// @hydro-local _find_endpoints_rgb max_b i64 tex_codec.hydro 329 0 0 64 8 2
-// @hydro-local _find_endpoints_rgb cnt i64 tex_codec.hydro 330 0 0 72 8 2
+// @hydro-local _find_endpoints_rgb mask u16 tex_codec.hydro 323 0 0 8 2 3
+// @hydro-local _find_endpoints_rgb out_e0 *u8 tex_codec.hydro 323 0 0 16 8 3
+// @hydro-local _find_endpoints_rgb out_e1 *u8 tex_codec.hydro 323 0 0 24 8 3
+// @hydro-local _find_endpoints_rgb min_r i64 tex_codec.hydro 324 0 0 32 8 2
+// @hydro-local _find_endpoints_rgb min_g i64 tex_codec.hydro 325 0 0 40 8 2
+// @hydro-local _find_endpoints_rgb min_b i64 tex_codec.hydro 326 0 0 48 8 2
+// @hydro-local _find_endpoints_rgb max_r i64 tex_codec.hydro 327 0 0 56 8 2
+// @hydro-local _find_endpoints_rgb max_g i64 tex_codec.hydro 328 0 0 64 8 2
+// @hydro-local _find_endpoints_rgb max_b i64 tex_codec.hydro 329 0 0 72 8 2
+// @hydro-local _find_endpoints_rgb cnt i64 tex_codec.hydro 330 0 0 80 8 2
 // @hydro-local _find_endpoints_rgb i u32 tex_codec.hydro 332 1 0 0 4 6
 // @hydro-local _find_endpoints_rgb off u64 tex_codec.hydro 335 1 4 0 8 6
 // @hydro-local _find_endpoints_rgb r i64 tex_codec.hydro 336 1 2 0 8 6
@@ -2833,38 +3123,38 @@ _eval_bc1_opaque:
 // @hydro-local _find_endpoints_rgb dr i64 tex_codec.hydro 361 1 2 0 8 6
 // @hydro-local _find_endpoints_rgb dg i64 tex_codec.hydro 362 1 3 0 8 6
 // @hydro-local _find_endpoints_rgb db i64 tex_codec.hydro 363 1 4 0 8 6
-// @hydro-local _find_endpoints_rgb mr f64 tex_codec.hydro 375 0 0 80 8 2
-// @hydro-local _find_endpoints_rgb mg f64 tex_codec.hydro 376 0 0 88 8 2
-// @hydro-local _find_endpoints_rgb mb f64 tex_codec.hydro 377 0 0 96 8 2
-// @hydro-local _find_endpoints_rgb ax f64 tex_codec.hydro 378 0 0 104 8 2
-// @hydro-local _find_endpoints_rgb ay f64 tex_codec.hydro 379 0 0 112 8 2
-// @hydro-local _find_endpoints_rgb az f64 tex_codec.hydro 380 0 0 120 8 2
-// @hydro-local _find_endpoints_rgb cxx f64 tex_codec.hydro 382 0 0 128 8 2
-// @hydro-local _find_endpoints_rgb cxy f64 tex_codec.hydro 383 0 0 136 8 2
-// @hydro-local _find_endpoints_rgb cxz f64 tex_codec.hydro 384 0 0 144 8 2
-// @hydro-local _find_endpoints_rgb cyy f64 tex_codec.hydro 385 0 0 152 8 2
-// @hydro-local _find_endpoints_rgb cyz f64 tex_codec.hydro 386 0 0 160 8 2
-// @hydro-local _find_endpoints_rgb czz f64 tex_codec.hydro 387 0 0 168 8 2
+// @hydro-local _find_endpoints_rgb mr f64 tex_codec.hydro 375 0 0 88 8 2
+// @hydro-local _find_endpoints_rgb mg f64 tex_codec.hydro 376 0 0 96 8 2
+// @hydro-local _find_endpoints_rgb mb f64 tex_codec.hydro 377 0 0 104 8 2
+// @hydro-local _find_endpoints_rgb ax f64 tex_codec.hydro 378 0 0 112 8 2
+// @hydro-local _find_endpoints_rgb ay f64 tex_codec.hydro 379 0 0 120 8 2
+// @hydro-local _find_endpoints_rgb az f64 tex_codec.hydro 380 0 0 128 8 2
+// @hydro-local _find_endpoints_rgb cxx f64 tex_codec.hydro 382 0 0 136 8 2
+// @hydro-local _find_endpoints_rgb cxy f64 tex_codec.hydro 383 0 0 144 8 2
+// @hydro-local _find_endpoints_rgb cxz f64 tex_codec.hydro 384 0 0 152 8 2
+// @hydro-local _find_endpoints_rgb cyy f64 tex_codec.hydro 385 0 0 160 8 2
+// @hydro-local _find_endpoints_rgb cyz f64 tex_codec.hydro 386 0 0 168 8 2
+// @hydro-local _find_endpoints_rgb czz f64 tex_codec.hydro 387 0 0 176 8 2
 // @hydro-local _find_endpoints_rgb off u64 tex_codec.hydro 391 1 2 0 8 6
-// @hydro-local _find_endpoints_rgb xr f64 tex_codec.hydro 392 0 0 176 8 2
-// @hydro-local _find_endpoints_rgb xg f64 tex_codec.hydro 393 0 0 184 8 2
-// @hydro-local _find_endpoints_rgb xb f64 tex_codec.hydro 394 0 0 192 8 2
-// @hydro-local _find_endpoints_rgb nx f64 tex_codec.hydro 404 0 0 200 8 2
-// @hydro-local _find_endpoints_rgb ny f64 tex_codec.hydro 405 0 0 208 8 2
-// @hydro-local _find_endpoints_rgb nz f64 tex_codec.hydro 406 0 0 216 8 2
-// @hydro-local _find_endpoints_rgb min_p f64 tex_codec.hydro 413 0 0 224 8 2
-// @hydro-local _find_endpoints_rgb max_p f64 tex_codec.hydro 414 0 0 232 8 2
-// @hydro-local _find_endpoints_rgb e0_r u8 tex_codec.hydro 415 0 0 240 1 2
-// @hydro-local _find_endpoints_rgb e0_g u8 tex_codec.hydro 416 0 0 248 1 2
-// @hydro-local _find_endpoints_rgb e0_b u8 tex_codec.hydro 417 0 0 256 1 2
-// @hydro-local _find_endpoints_rgb e1_r u8 tex_codec.hydro 418 0 0 264 1 2
-// @hydro-local _find_endpoints_rgb e1_g u8 tex_codec.hydro 419 0 0 272 1 2
-// @hydro-local _find_endpoints_rgb e1_b u8 tex_codec.hydro 420 0 0 280 1 2
+// @hydro-local _find_endpoints_rgb xr f64 tex_codec.hydro 392 0 0 184 8 2
+// @hydro-local _find_endpoints_rgb xg f64 tex_codec.hydro 393 0 0 192 8 2
+// @hydro-local _find_endpoints_rgb xb f64 tex_codec.hydro 394 0 0 200 8 2
+// @hydro-local _find_endpoints_rgb nx f64 tex_codec.hydro 404 0 0 208 8 2
+// @hydro-local _find_endpoints_rgb ny f64 tex_codec.hydro 405 0 0 216 8 2
+// @hydro-local _find_endpoints_rgb nz f64 tex_codec.hydro 406 0 0 224 8 2
+// @hydro-local _find_endpoints_rgb min_p f64 tex_codec.hydro 413 0 0 232 8 2
+// @hydro-local _find_endpoints_rgb max_p f64 tex_codec.hydro 414 0 0 240 8 2
+// @hydro-local _find_endpoints_rgb e0_r u8 tex_codec.hydro 415 0 0 248 1 2
+// @hydro-local _find_endpoints_rgb e0_g u8 tex_codec.hydro 416 0 0 256 1 2
+// @hydro-local _find_endpoints_rgb e0_b u8 tex_codec.hydro 417 0 0 264 1 2
+// @hydro-local _find_endpoints_rgb e1_r u8 tex_codec.hydro 418 0 0 272 1 2
+// @hydro-local _find_endpoints_rgb e1_g u8 tex_codec.hydro 419 0 0 280 1 2
+// @hydro-local _find_endpoints_rgb e1_b u8 tex_codec.hydro 420 0 0 288 1 2
 // @hydro-local _find_endpoints_rgb off u64 tex_codec.hydro 425 1 2 0 8 6
 // @hydro-local _find_endpoints_rgb r u8 tex_codec.hydro 426 1 3 0 1 6
 // @hydro-local _find_endpoints_rgb g u8 tex_codec.hydro 427 1 4 0 1 6
 // @hydro-local _find_endpoints_rgb b u8 tex_codec.hydro 428 1 2 0 1 6
-// @hydro-local _find_endpoints_rgb proj f64 tex_codec.hydro 429 0 0 288 8 2
+// @hydro-local _find_endpoints_rgb proj f64 tex_codec.hydro 429 0 0 296 8 2
 // @loc tex_codec.hydro:323
 align 4
 _find_endpoints_rgb:
@@ -2873,7 +3163,7 @@ _find_endpoints_rgb:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l50: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l50: u64), align 16
 			r_s1 := a0
 			t0 := a1
 			t0 = zext16(t0)
@@ -2904,17 +3194,15 @@ _find_endpoints_rgb:
 			// @loc tex_codec.hydro:332
 			r_s0 = 0
 			// @loc tex_codec.hydro:333
-			.L57:
+			.L45:
 			if r_s0 >=u 16 then
-				goto .L58
+				goto .L46
 			end
 			// @loc tex_codec.hydro:334
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			t0 = zext16(t0)
 			t1 &= 15
 			if_arch x86
@@ -2999,8 +3287,8 @@ _find_endpoints_rgb:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L57
-			.L58:
+			goto .L45
+			.L46:
 			// @loc tex_codec.hydro:350
 			t0 = mem64[stack + frame.l10]
 			if t0 == 0 then
@@ -3039,7 +3327,7 @@ _find_endpoints_rgb:
 				t0 = 0
 				mem8[t1] = t0
 				// @loc tex_codec.hydro:357
-				goto .L56
+				goto .L44
 			end
 			// @loc tex_codec.hydro:361
 			t0 = mem64[stack + frame.l7]
@@ -3058,13 +3346,13 @@ _find_endpoints_rgb:
 			r_s4 := t0
 			// @loc tex_codec.hydro:364
 			if r_s2 ~= 0 then
-				goto .L59
+				goto .L47
 			end
 			if r_s3 ~= 0 then
-				goto .L59
+				goto .L47
 			end
 			if r_s4 ~= 0 then
-				goto .L59
+				goto .L47
 			end
 			// @loc tex_codec.hydro:365
 			t0 = mem64[stack + frame.l2]
@@ -3113,8 +3401,8 @@ _find_endpoints_rgb:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:371
-			goto .L56
-			.L59:
+			goto .L44
+			.L47:
 			// @loc tex_codec.hydro:375
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l7]
@@ -3349,17 +3637,15 @@ _find_endpoints_rgb:
 			// @loc tex_codec.hydro:388
 			r_s0 = 0
 			// @loc tex_codec.hydro:389
-			.L60:
+			.L48:
 			if r_s0 >=u 16 then
-				goto .L61
+				goto .L49
 			end
 			// @loc tex_codec.hydro:390
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			t0 = zext16(t0)
 			t1 &= 15
 			if_arch x86
@@ -3379,7 +3665,6 @@ _find_endpoints_rgb:
 				t0 := r_s1
 				t0 += r_s2
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -3417,7 +3702,6 @@ _find_endpoints_rgb:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -3455,7 +3739,6 @@ _find_endpoints_rgb:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -3701,8 +3984,8 @@ _find_endpoints_rgb:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L60
-			.L61:
+			goto .L48
+			.L49:
 			// @loc tex_codec.hydro:404
 			addr_stack @t1, frame.l25
 			if_arch aarch64
@@ -4017,10 +4300,10 @@ _find_endpoints_rgb:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L62
+				b.le .L50
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L62
+				jbe .L50
 			end
 			// @loc tex_codec.hydro:408
 			addr_stack @t1, frame.l35
@@ -4061,7 +4344,7 @@ _find_endpoints_rgb:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L62:
+			.L50:
 			// @loc tex_codec.hydro:413
 			movi @t0, 5055640609639927018
 			if_arch aarch64
@@ -4122,17 +4405,15 @@ _find_endpoints_rgb:
 			// @loc tex_codec.hydro:422
 			r_s0 = 0
 			// @loc tex_codec.hydro:423
-			.L63:
+			.L51:
 			if r_s0 >=u 16 then
-				goto .L64
+				goto .L52
 			end
 			// @loc tex_codec.hydro:424
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			t0 = zext16(t0)
 			t1 &= 15
 			if_arch x86
@@ -4173,7 +4454,6 @@ _find_endpoints_rgb:
 				r_s2 := t0
 				// @loc tex_codec.hydro:429
 				t0 := r_s3
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -4203,7 +4483,6 @@ _find_endpoints_rgb:
 					movsd xmm2, xmm0
 				end
 				t0 := r_s4
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -4238,7 +4517,6 @@ _find_endpoints_rgb:
 					movsd xmm2, xmm0
 				end
 				t0 := r_s2
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -4288,10 +4566,10 @@ _find_endpoints_rgb:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L65
+					b.pl .L53
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L65
+					jbe .L53
 				end
 				// @loc tex_codec.hydro:431
 				addr_stack @t1, frame.l50
@@ -4315,7 +4593,7 @@ _find_endpoints_rgb:
 				// @loc tex_codec.hydro:434
 				t0 := r_s2
 				mem64[stack + frame.l42] = t0
-				.L65:
+				.L53:
 				// @loc tex_codec.hydro:436
 				addr_stack @t1, frame.l50
 				if_arch aarch64
@@ -4331,10 +4609,10 @@ _find_endpoints_rgb:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L66
+					b.le .L54
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L66
+					jbe .L54
 				end
 				// @loc tex_codec.hydro:437
 				addr_stack @t1, frame.l50
@@ -4358,15 +4636,15 @@ _find_endpoints_rgb:
 				// @loc tex_codec.hydro:440
 				t0 := r_s2
 				mem64[stack + frame.l45] = t0
-				.L66:
+				.L54:
 			end
 			// @loc tex_codec.hydro:443
 			t0 := r_s0
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L63
-			.L64:
+			goto .L51
+			.L52:
 			// @loc tex_codec.hydro:446
 			t0 = mem64[stack + frame.l2]
 			t1 := t0
@@ -4401,36 +4679,36 @@ _find_endpoints_rgb:
 			t1 := t0
 			t0 = mem64[stack + frame.l45]
 			mem8[t1] = t0
-			.L56:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local _encode_bc1_block blk const*u8 tex_codec.hydro 454 0 0 0 8 3
+// @hydro-local _encode_bc1_block blk const*u8 tex_codec.hydro 454 0 0 16 8 3
 // @hydro-local _encode_bc1_block allow_alpha bool tex_codec.hydro 454 1 4 0 1 7
-// @hydro-local _encode_bc1_block out8 *u8 tex_codec.hydro 454 0 0 8 8 3
+// @hydro-local _encode_bc1_block out8 *u8 tex_codec.hydro 454 0 0 24 8 3
 // @hydro-local _encode_bc1_block has_trans bool tex_codec.hydro 455 1 3 0 1 6
 // @hydro-local _encode_bc1_block opaque_mask u16 tex_codec.hydro 456 1 0 0 2 6
 // @hydro-local _encode_bc1_block i u32 tex_codec.hydro 457 1 1 0 4 6
 // @hydro-local _encode_bc1_block a u8 tex_codec.hydro 459 1 2 0 1 6
-// @hydro-local _encode_bc1_block ep0 [3]u8 tex_codec.hydro 468 0 0 16 3 2
-// @hydro-local _encode_bc1_block ep1 [3]u8 tex_codec.hydro 469 0 0 24 3 2
-// @hydro-local _encode_bc1_block c0 u16 tex_codec.hydro 480 0 0 32 2 2
-// @hydro-local _encode_bc1_block c1 u16 tex_codec.hydro 481 0 0 40 2 2
+// @hydro-local _encode_bc1_block ep0 [3]u8 tex_codec.hydro 468 0 0 32 3 2
+// @hydro-local _encode_bc1_block ep1 [3]u8 tex_codec.hydro 469 0 0 40 3 2
+// @hydro-local _encode_bc1_block c0 u16 tex_codec.hydro 480 0 0 48 2 2
+// @hydro-local _encode_bc1_block c1 u16 tex_codec.hydro 481 0 0 56 2 2
 // @hydro-local _encode_bc1_block t u16 tex_codec.hydro 483 1 0 0 2 6
-// @hydro-local _encode_bc1_block u0 [3]u8 tex_codec.hydro 487 0 0 48 3 2
-// @hydro-local _encode_bc1_block u1 [3]u8 tex_codec.hydro 488 0 0 56 3 2
-// @hydro-local _encode_bc1_block pr [3]i64 tex_codec.hydro 491 0 0 64 24 2
-// @hydro-local _encode_bc1_block pg [3]i64 tex_codec.hydro 492 0 0 88 24 2
-// @hydro-local _encode_bc1_block pb [3]i64 tex_codec.hydro 493 0 0 112 24 2
-// @hydro-local _encode_bc1_block bits u32 tex_codec.hydro 504 0 0 136 4 2
+// @hydro-local _encode_bc1_block u0 [3]u8 tex_codec.hydro 487 0 0 64 3 2
+// @hydro-local _encode_bc1_block u1 [3]u8 tex_codec.hydro 488 0 0 72 3 2
+// @hydro-local _encode_bc1_block pr [3]i64 tex_codec.hydro 491 0 0 304 24 2
+// @hydro-local _encode_bc1_block pg [3]i64 tex_codec.hydro 492 0 0 328 24 2
+// @hydro-local _encode_bc1_block pb [3]i64 tex_codec.hydro 493 0 0 352 24 2
+// @hydro-local _encode_bc1_block bits u32 tex_codec.hydro 504 0 0 80 4 2
 // @hydro-local _encode_bc1_block off u64 tex_codec.hydro 507 1 0 0 8 6
 // @hydro-local _encode_bc1_block a u8 tex_codec.hydro 508 1 2 0 1 6
-// @hydro-local _encode_bc1_block tr i64 tex_codec.hydro 512 0 0 144 8 2
-// @hydro-local _encode_bc1_block tg i64 tex_codec.hydro 513 0 0 152 8 2
-// @hydro-local _encode_bc1_block tb i64 tex_codec.hydro 514 0 0 160 8 2
-// @hydro-local _encode_bc1_block best_k u32 tex_codec.hydro 515 0 0 168 4 2
-// @hydro-local _encode_bc1_block best_d u64 tex_codec.hydro 516 0 0 176 8 2
+// @hydro-local _encode_bc1_block tr i64 tex_codec.hydro 512 0 0 88 8 2
+// @hydro-local _encode_bc1_block tg i64 tex_codec.hydro 513 0 0 96 8 2
+// @hydro-local _encode_bc1_block tb i64 tex_codec.hydro 514 0 0 104 8 2
+// @hydro-local _encode_bc1_block best_k u32 tex_codec.hydro 515 0 0 112 4 2
+// @hydro-local _encode_bc1_block best_d u64 tex_codec.hydro 516 0 0 120 8 2
 // @hydro-local _encode_bc1_block k u32 tex_codec.hydro 517 1 0 0 4 6
 // @hydro-local _encode_bc1_block dr i64 tex_codec.hydro 519 1 2 0 8 6
 // @hydro-local _encode_bc1_block dg i64 tex_codec.hydro 520 1 3 0 8 6
@@ -4440,38 +4718,38 @@ _find_endpoints_rgb:
 // @hydro-local _encode_bc1_block c1 u16 tex_codec.hydro 542 1 2 0 2 6
 // @hydro-local _encode_bc1_block t u16 tex_codec.hydro 544 1 3 0 2 6
 // @hydro-local _encode_bc1_block best_bits u32 tex_codec.hydro 549 1 3 0 4 6
-// @hydro-local _encode_bc1_block best_sse u64 tex_codec.hydro 549 0 0 184 8 2
+// @hydro-local _encode_bc1_block best_sse u64 tex_codec.hydro 549 0 0 128 8 2
 // @hydro-local _encode_bc1_block best_c0 u16 tex_codec.hydro 550 1 4 0 2 6
-// @hydro-local _encode_bc1_block best_c1 u16 tex_codec.hydro 551 0 0 192 2 2
-// @hydro-local _encode_bc1_block a00 f64 tex_codec.hydro 555 0 0 200 8 2
-// @hydro-local _encode_bc1_block a01 f64 tex_codec.hydro 556 0 0 208 8 2
-// @hydro-local _encode_bc1_block a11 f64 tex_codec.hydro 557 0 0 216 8 2
-// @hydro-local _encode_bc1_block br0 f64 tex_codec.hydro 558 0 0 224 8 2
-// @hydro-local _encode_bc1_block bg0 f64 tex_codec.hydro 559 0 0 232 8 2
-// @hydro-local _encode_bc1_block bb0 f64 tex_codec.hydro 560 0 0 240 8 2
-// @hydro-local _encode_bc1_block br1 f64 tex_codec.hydro 561 0 0 248 8 2
-// @hydro-local _encode_bc1_block bg1 f64 tex_codec.hydro 562 0 0 256 8 2
-// @hydro-local _encode_bc1_block bb1 f64 tex_codec.hydro 563 0 0 264 8 2
+// @hydro-local _encode_bc1_block best_c1 u16 tex_codec.hydro 551 0 0 136 2 2
+// @hydro-local _encode_bc1_block a00 f64 tex_codec.hydro 555 0 0 144 8 2
+// @hydro-local _encode_bc1_block a01 f64 tex_codec.hydro 556 0 0 152 8 2
+// @hydro-local _encode_bc1_block a11 f64 tex_codec.hydro 557 0 0 160 8 2
+// @hydro-local _encode_bc1_block br0 f64 tex_codec.hydro 558 0 0 168 8 2
+// @hydro-local _encode_bc1_block bg0 f64 tex_codec.hydro 559 0 0 176 8 2
+// @hydro-local _encode_bc1_block bb0 f64 tex_codec.hydro 560 0 0 184 8 2
+// @hydro-local _encode_bc1_block br1 f64 tex_codec.hydro 561 0 0 192 8 2
+// @hydro-local _encode_bc1_block bg1 f64 tex_codec.hydro 562 0 0 200 8 2
+// @hydro-local _encode_bc1_block bb1 f64 tex_codec.hydro 563 0 0 208 8 2
 // @hydro-local _encode_bc1_block k u32 tex_codec.hydro 567 1 0 0 4 6
-// @hydro-local _encode_bc1_block w1 f64 tex_codec.hydro 568 0 0 272 8 2
-// @hydro-local _encode_bc1_block w0 f64 tex_codec.hydro 576 0 0 280 8 2
+// @hydro-local _encode_bc1_block w1 f64 tex_codec.hydro 568 0 0 216 8 2
+// @hydro-local _encode_bc1_block w0 f64 tex_codec.hydro 576 0 0 224 8 2
 // @hydro-local _encode_bc1_block off u64 tex_codec.hydro 577 1 0 0 8 6
-// @hydro-local _encode_bc1_block fr f64 tex_codec.hydro 578 0 0 288 8 2
-// @hydro-local _encode_bc1_block fg f64 tex_codec.hydro 579 0 0 296 8 2
-// @hydro-local _encode_bc1_block fb f64 tex_codec.hydro 580 0 0 304 8 2
-// @hydro-local _encode_bc1_block det f64 tex_codec.hydro 593 0 0 312 8 2
-// @hydro-local _encode_bc1_block inv f64 tex_codec.hydro 595 0 0 320 8 2
+// @hydro-local _encode_bc1_block fr f64 tex_codec.hydro 578 0 0 232 8 2
+// @hydro-local _encode_bc1_block fg f64 tex_codec.hydro 579 0 0 240 8 2
+// @hydro-local _encode_bc1_block fb f64 tex_codec.hydro 580 0 0 248 8 2
+// @hydro-local _encode_bc1_block det f64 tex_codec.hydro 593 0 0 256 8 2
+// @hydro-local _encode_bc1_block inv f64 tex_codec.hydro 595 0 0 264 8 2
 // @hydro-local _encode_bc1_block nr0 u8 tex_codec.hydro 596 1 0 0 1 6
 // @hydro-local _encode_bc1_block ng0 u8 tex_codec.hydro 597 1 1 0 1 6
 // @hydro-local _encode_bc1_block nb0 u8 tex_codec.hydro 598 1 2 0 1 6
-// @hydro-local _encode_bc1_block nr1 u8 tex_codec.hydro 599 0 0 328 1 2
-// @hydro-local _encode_bc1_block ng1 u8 tex_codec.hydro 600 0 0 336 1 2
-// @hydro-local _encode_bc1_block nb1 u8 tex_codec.hydro 601 0 0 344 1 2
+// @hydro-local _encode_bc1_block nr1 u8 tex_codec.hydro 599 0 0 272 1 2
+// @hydro-local _encode_bc1_block ng1 u8 tex_codec.hydro 600 0 0 280 1 2
+// @hydro-local _encode_bc1_block nb1 u8 tex_codec.hydro 601 0 0 288 1 2
 // @hydro-local _encode_bc1_block nc0 u16 tex_codec.hydro 602 1 0 0 2 6
 // @hydro-local _encode_bc1_block nc1 u16 tex_codec.hydro 603 1 1 0 2 6
 // @hydro-local _encode_bc1_block t2 u16 tex_codec.hydro 605 1 2 0 2 6
 // @hydro-local _encode_bc1_block nbits u32 tex_codec.hydro 609 1 2 0 4 6
-// @hydro-local _encode_bc1_block nsse u64 tex_codec.hydro 609 0 0 352 8 2
+// @hydro-local _encode_bc1_block nsse u64 tex_codec.hydro 609 0 0 296 8 2
 // @loc tex_codec.hydro:454
 align 4
 _encode_bc1_block:
@@ -4480,7 +4758,7 @@ _encode_bc1_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u8[24], l15: u8[24], l16: u8[24], l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l58: u64, l59: u64, l60: u64, l65: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l58: u64, l59: u64, l60: u64, l65: u64, l14: u8[24], l15: u8[24], l16: u8[24]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
@@ -4491,9 +4769,9 @@ _encode_bc1_block:
 			// @loc tex_codec.hydro:457
 			r_s1 = 0
 			// @loc tex_codec.hydro:458
-			.L68:
+			.L56:
 			if r_s1 >=u 16 then
-				goto .L69
+				goto .L57
 			end
 			// @loc tex_codec.hydro:459
 			t0 := r_s1
@@ -4507,25 +4785,20 @@ _encode_bc1_block:
 			r_s2 := t0
 			// @loc tex_codec.hydro:460
 			if r_s4 == 0 then
-				goto .L70
+				goto .L58
 			end
 			if r_s2 >=u 128 then
-				goto .L70
+				goto .L58
 			end
 			// @loc tex_codec.hydro:461
 			r_s3 = 1
-			goto .L71
-			.L70:
+			goto .L59
+			.L58:
 			// @loc tex_codec.hydro:463
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
 			t0 := r_s1
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = 1
 			t1 &= 15
 			if_arch x86
 				mov ecx, @t1:32
@@ -4535,17 +4808,17 @@ _encode_bc1_block:
 			end
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s0
 			t0 |= t1
 			r_s0 := t0
-			.L71:
+			.L59:
 			// @loc tex_codec.hydro:465
 			t0 := r_s1
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L68
-			.L69:
+			goto .L56
+			.L57:
 			// @loc tex_codec.hydro:468
 			// @loc tex_codec.hydro:469
 			// @loc tex_codec.hydro:471
@@ -4566,7 +4839,7 @@ _encode_bc1_block:
 					t0 = zext8(t0)
 					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
-					.L72:
+					.L60:
 					// @loc tex_codec.hydro:475
 					t0 = mem64[stack + frame.l2]
 					t0 += 2
@@ -4583,7 +4856,7 @@ _encode_bc1_block:
 					t0 = zext8(t0)
 					t1 = mem64[stack + frame.e1]
 					mem8[t1] = t0
-					.L73:
+					.L61:
 					// @loc tex_codec.hydro:476
 					t0 = mem64[stack + frame.l2]
 					t0 += 4
@@ -4592,7 +4865,7 @@ _encode_bc1_block:
 					a0 = mem64[stack + frame.e0]
 					invoke _wr_u32_le
 					// @loc tex_codec.hydro:477
-					goto .L67
+					goto .L55
 				end
 				// @loc tex_codec.hydro:479
 				a0 = mem64[stack + frame.l0]
@@ -4809,9 +5082,9 @@ _encode_bc1_block:
 				// @loc tex_codec.hydro:505
 				r_s1 = 0
 				// @loc tex_codec.hydro:506
-				.L74:
+				.L62:
 				if r_s1 >=u 16 then
-					goto .L75
+					goto .L63
 				end
 				// @loc tex_codec.hydro:507
 				t0 := r_s1
@@ -4829,25 +5102,19 @@ _encode_bc1_block:
 				// @loc tex_codec.hydro:509
 				if r_s2 <u 128 then
 					// @loc tex_codec.hydro:510
-					t0 = mem64[stack + frame.l17]
-					mem64[stack + frame.e0] = t0
-					t0 = 3
-					t0:32 := t0:32
-					mem64[stack + frame.e1] = t0
 					t0 := r_s1
 					t0 <<= 1
 					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 = 3
 					if_arch x86
 						mov ecx, @t1:32
 						shl @t0:32, cl
 					elseif_arch aarch64
 						lslv @t0:32, @t0:32, @t1:32
 					end
-					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = mem64[stack + frame.l17]
 					t0 |= t1
 					mem64[stack + frame.l17] = t0
 				else
@@ -4883,35 +5150,29 @@ _encode_bc1_block:
 					// @loc tex_codec.hydro:517
 					r_s0 = 0
 					// @loc tex_codec.hydro:518
-					.L76:
+					.L64:
 					if r_s0 >=u 3 then
-						goto .L77
+						goto .L65
 					end
 					// @loc tex_codec.hydro:519
-					t0 = mem64[stack + frame.l20]
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l14
 					t0 = mem64[t1 + r_s0 * 8]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = mem64[stack + frame.l20]
 					t0 -= t1
 					r_s2 := t0
 					// @loc tex_codec.hydro:520
-					t0 = mem64[stack + frame.l21]
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l15
 					t0 = mem64[t1 + r_s0 * 8]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = mem64[stack + frame.l21]
 					t0 -= t1
 					r_s3 := t0
 					// @loc tex_codec.hydro:521
-					t0 = mem64[stack + frame.l22]
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l16
 					t0 = mem64[t1 + r_s0 * 8]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = mem64[stack + frame.l22]
 					t0 -= t1
 					r_s4 := t0
 					// @loc tex_codec.hydro:522
@@ -4945,27 +5206,22 @@ _encode_bc1_block:
 					t0 += 1
 					t0:32 := t0:32
 					r_s0 := t0
-					goto .L76
-					.L77:
+					goto .L64
+					.L65:
 					// @loc tex_codec.hydro:529
-					t0 = mem64[stack + frame.l17]
-					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l23]
-					mem64[stack + frame.e1] = t0
 					t0 := r_s1
 					t0 <<= 1
 					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e1]
+					t0 = mem64[stack + frame.l23]
 					if_arch x86
 						mov ecx, @t1:32
 						shl @t0:32, cl
 					elseif_arch aarch64
 						lslv @t0:32, @t0:32, @t1:32
 					end
-					t0:32 := t0:32
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = mem64[stack + frame.l17]
 					t0 |= t1
 					mem64[stack + frame.l17] = t0
 				end
@@ -4974,8 +5230,8 @@ _encode_bc1_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L74
-				.L75:
+				goto .L62
+				.L63:
 				// @loc tex_codec.hydro:533
 				t0 = mem64[stack + frame.l2]
 				mem64[stack + frame.e0] = t0
@@ -4995,7 +5251,7 @@ _encode_bc1_block:
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				.L78:
+				.L66:
 				// @loc tex_codec.hydro:534
 				t0 = mem64[stack + frame.l2]
 				t0 += 2
@@ -5017,7 +5273,7 @@ _encode_bc1_block:
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e1]
 				mem8[t1] = t0
-				.L79:
+				.L67:
 				// @loc tex_codec.hydro:535
 				t0 = mem64[stack + frame.l2]
 				t0 += 4
@@ -5027,7 +5283,7 @@ _encode_bc1_block:
 				a0 = mem64[stack + frame.e0]
 				invoke _wr_u32_le
 				// @loc tex_codec.hydro:536
-				goto .L67
+				goto .L55
 			end
 			// @loc tex_codec.hydro:540
 			a0 = mem64[stack + frame.l0]
@@ -5209,18 +5465,16 @@ _encode_bc1_block:
 				// @loc tex_codec.hydro:565
 				r_s1 = 0
 				// @loc tex_codec.hydro:566
-				.L80:
+				.L68:
 				if r_s1 >=u 16 then
-					goto .L81
+					goto .L69
 				end
 				// @loc tex_codec.hydro:567
-				t0 := r_s3
-				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t0 <<= 1
 				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s3
 				t0:32 := t0:32
 				if_arch x86
 					mov ecx, @t1:32
@@ -5347,7 +5601,6 @@ _encode_bc1_block:
 				t0 = mem64[stack + frame.l0]
 				t0 += r_s0
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -5374,7 +5627,6 @@ _encode_bc1_block:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -5401,7 +5653,6 @@ _encode_bc1_block:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -5740,8 +5991,8 @@ _encode_bc1_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L80
-				.L81:
+				goto .L68
+				.L69:
 				// @loc tex_codec.hydro:593
 				addr_stack @t1, frame.l37
 				if_arch aarch64
@@ -5818,10 +6069,10 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L82
+					b.le .L70
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L82
+					jbe .L70
 				end
 				// @loc tex_codec.hydro:595
 				movi @t0, 4607182418800017408
@@ -5943,14 +6194,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L84
+					b.hi .L72
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L84
+					jb .L72
 				end
 				t0 = 0
-				goto .L83
-				.L84:
+				goto .L71
+				.L72:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -5965,14 +6216,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L85
+					b.lt .L73
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L85
+					jb .L73
 				end
 				t0 = 255
-				goto .L83
-				.L85:
+				goto .L71
+				.L73:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -5983,7 +6234,7 @@ _encode_bc1_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L83:
+				.L71:
 				r_s0 := t0
 				// @loc tex_codec.hydro:597
 				addr_stack @t1, frame.l39
@@ -6081,14 +6332,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L87
+					b.hi .L75
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L87
+					jb .L75
 				end
 				t0 = 0
-				goto .L86
-				.L87:
+				goto .L74
+				.L75:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -6103,14 +6354,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L88
+					b.lt .L76
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L88
+					jb .L76
 				end
 				t0 = 255
-				goto .L86
-				.L88:
+				goto .L74
+				.L76:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -6121,7 +6372,7 @@ _encode_bc1_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L86:
+				.L74:
 				r_s1 := t0
 				// @loc tex_codec.hydro:598
 				addr_stack @t1, frame.l39
@@ -6219,14 +6470,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L90
+					b.hi .L78
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L90
+					jb .L78
 				end
 				t0 = 0
-				goto .L89
-				.L90:
+				goto .L77
+				.L78:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -6241,14 +6492,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L91
+					b.lt .L79
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L91
+					jb .L79
 				end
 				t0 = 255
-				goto .L89
-				.L91:
+				goto .L77
+				.L79:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -6259,7 +6510,7 @@ _encode_bc1_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L89:
+				.L77:
 				r_s2 := t0
 				// @loc tex_codec.hydro:599
 				addr_stack @t1, frame.l37
@@ -6357,14 +6608,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L93
+					b.hi .L81
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L93
+					jb .L81
 				end
 				t0 = 0
-				goto .L92
-				.L93:
+				goto .L80
+				.L81:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -6379,14 +6630,14 @@ _encode_bc1_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L94
+					b.lt .L82
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L94
+					jb .L82
 				end
 				t0 = 255
-				goto .L92
-				.L94:
+				goto .L80
+				.L82:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -6397,7 +6648,7 @@ _encode_bc1_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L92:
+				.L80:
 				mem64[stack + frame.l58] = t0
 				// @loc tex_codec.hydro:600
 				addr_stack @t1, frame.l37
@@ -6619,7 +6870,7 @@ _encode_bc1_block:
 					// @loc tex_codec.hydro:613
 					r_s3 := r_s2
 				end
-				.L82:
+				.L70:
 			end
 			// @loc tex_codec.hydro:618
 			a0 = mem64[stack + frame.l2]
@@ -6641,29 +6892,29 @@ _encode_bc1_block:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _wr_u32_le
-			.L67:
+			.L55:
 		end
 		ret
 	end
 
 // @hydro-local _decode_bc1_block in8 const*u8 tex_codec.hydro 623 1 0 0 8 7
-// @hydro-local _decode_bc1_block force_opaque bool tex_codec.hydro 623 0 0 0 1 3
+// @hydro-local _decode_bc1_block force_opaque bool tex_codec.hydro 623 0 0 16 1 3
 // @hydro-local _decode_bc1_block out_blk *u8 tex_codec.hydro 623 1 3 0 8 7
-// @hydro-local _decode_bc1_block c0 u16 tex_codec.hydro 624 0 0 8 2 2
-// @hydro-local _decode_bc1_block c1 u16 tex_codec.hydro 625 0 0 16 2 2
+// @hydro-local _decode_bc1_block c0 u16 tex_codec.hydro 624 0 0 24 2 2
+// @hydro-local _decode_bc1_block c1 u16 tex_codec.hydro 625 0 0 32 2 2
 // @hydro-local _decode_bc1_block bits u32 tex_codec.hydro 626 1 4 0 4 6
-// @hydro-local _decode_bc1_block u0 [3]u8 tex_codec.hydro 628 0 0 24 3 2
-// @hydro-local _decode_bc1_block u1 [3]u8 tex_codec.hydro 629 0 0 32 3 2
+// @hydro-local _decode_bc1_block u0 [3]u8 tex_codec.hydro 628 0 0 40 3 2
+// @hydro-local _decode_bc1_block u1 [3]u8 tex_codec.hydro 629 0 0 48 3 2
 // @hydro-local _decode_bc1_block r0 u8 tex_codec.hydro 632 1 0 0 1 6
 // @hydro-local _decode_bc1_block g0 u8 tex_codec.hydro 633 1 1 0 1 6
 // @hydro-local _decode_bc1_block b0 u8 tex_codec.hydro 634 1 2 0 1 6
-// @hydro-local _decode_bc1_block r1 u8 tex_codec.hydro 635 0 0 40 1 2
-// @hydro-local _decode_bc1_block g1 u8 tex_codec.hydro 636 0 0 48 1 2
-// @hydro-local _decode_bc1_block b1 u8 tex_codec.hydro 637 0 0 56 1 2
-// @hydro-local _decode_bc1_block pr [4]u8 tex_codec.hydro 639 0 0 64 4 2
-// @hydro-local _decode_bc1_block pg [4]u8 tex_codec.hydro 640 0 0 72 4 2
-// @hydro-local _decode_bc1_block pb [4]u8 tex_codec.hydro 641 0 0 80 4 2
-// @hydro-local _decode_bc1_block pa [4]u8 tex_codec.hydro 642 0 0 88 4 2
+// @hydro-local _decode_bc1_block r1 u8 tex_codec.hydro 635 0 0 56 1 2
+// @hydro-local _decode_bc1_block g1 u8 tex_codec.hydro 636 0 0 64 1 2
+// @hydro-local _decode_bc1_block b1 u8 tex_codec.hydro 637 0 0 72 1 2
+// @hydro-local _decode_bc1_block pr [4]u8 tex_codec.hydro 639 0 0 80 4 2
+// @hydro-local _decode_bc1_block pg [4]u8 tex_codec.hydro 640 0 0 88 4 2
+// @hydro-local _decode_bc1_block pb [4]u8 tex_codec.hydro 641 0 0 96 4 2
+// @hydro-local _decode_bc1_block pa [4]u8 tex_codec.hydro 642 0 0 104 4 2
 // @hydro-local _decode_bc1_block i u32 tex_codec.hydro 672 1 0 0 4 6
 // @hydro-local _decode_bc1_block k u32 tex_codec.hydro 674 1 1 0 4 6
 // @hydro-local _decode_bc1_block off u64 tex_codec.hydro 675 1 2 0 8 6
@@ -6675,7 +6926,7 @@ _decode_bc1_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
@@ -6824,14 +7075,14 @@ _decode_bc1_block:
 			// @loc tex_codec.hydro:652
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L97
+				goto .L85
 			end
 			t0 = mem64[stack + frame.l3]
 			t1 = mem64[stack + frame.l4]
 			if t0 <=u t1 then
-				goto .L96
+				goto .L84
 			end
-			.L97:
+			.L85:
 			// @loc tex_codec.hydro:653
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
@@ -6840,32 +7091,25 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l11]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -6877,32 +7121,25 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l12]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -6914,32 +7151,25 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l13]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -6960,10 +7190,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l11]
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
@@ -6972,20 +7200,15 @@ _decode_bc1_block:
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -6997,10 +7220,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l12]
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
@@ -7009,20 +7230,15 @@ _decode_bc1_block:
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -7034,10 +7250,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l13]
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
@@ -7046,20 +7260,15 @@ _decode_bc1_block:
 			t0:32 := t0:32
 			t0 += 1
 			t0:32 := t0:32
-			t1 = 3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
-			end
-			t0:32 := t0:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 1
+			t0 := r0
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
@@ -7072,8 +7281,8 @@ _decode_bc1_block:
 			t1 := t0
 			t0 = 255
 			mem8[t1] = t0
-			goto .L98
-			.L96:
+			goto .L86
+			.L84:
 			// @loc tex_codec.hydro:662
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
@@ -7082,10 +7291,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l11]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -7102,10 +7309,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l12]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -7122,10 +7327,8 @@ _decode_bc1_block:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l13]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -7179,22 +7382,20 @@ _decode_bc1_block:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			.L98:
+			.L86:
 			// @loc tex_codec.hydro:672
 			r_s0 = 0
 			// @loc tex_codec.hydro:673
-			.L99:
+			.L87:
 			if r_s0 >=u 16 then
-				goto .L100
+				goto .L88
 			end
 			// @loc tex_codec.hydro:674
-			t0 := r_s4
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s4
 			t0:32 := t0:32
 			if_arch x86
 				mov ecx, @t1:32
@@ -7258,23 +7459,23 @@ _decode_bc1_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L99
-			.L100:
-			.L95:
+			goto .L87
+			.L88:
+			.L83:
 		end
 		ret
 	end
 
 // @hydro-local encode_bc1 rgba const*u8 tex_codec.hydro 685 1 3 0 8 7
 // @hydro-local encode_bc1 w u32 tex_codec.hydro 686 1 4 0 4 7
-// @hydro-local encode_bc1 h u32 tex_codec.hydro 687 0 0 0 4 3
-// @hydro-local encode_bc1 dst *u8 tex_codec.hydro 688 0 0 8 8 3
+// @hydro-local encode_bc1 h u32 tex_codec.hydro 687 0 0 16 4 3
+// @hydro-local encode_bc1 dst *u8 tex_codec.hydro 688 0 0 24 8 3
 // @hydro-local encode_bc1 dst_cap usize tex_codec.hydro 689 1 1 0 8 7
-// @hydro-local encode_bc1 bx_cnt u32 tex_codec.hydro 694 0 0 16 4 2
-// @hydro-local encode_bc1 by_cnt u32 tex_codec.hydro 695 0 0 24 4 2
-// @hydro-local encode_bc1 total u64 tex_codec.hydro 696 0 0 32 8 2
+// @hydro-local encode_bc1 bx_cnt u32 tex_codec.hydro 694 0 0 32 4 2
+// @hydro-local encode_bc1 by_cnt u32 tex_codec.hydro 695 0 0 40 4 2
+// @hydro-local encode_bc1 total u64 tex_codec.hydro 696 0 0 48 8 2
 // @hydro-local encode_bc1 rc i64 tex_codec.hydro 696 1 0 0 8 6
-// @hydro-local encode_bc1 blk [64]u8 tex_codec.hydro 704 0 0 40 64 2
+// @hydro-local encode_bc1 blk [64]u8 tex_codec.hydro 704 0 0 56 64 2
 // @hydro-local encode_bc1 out_off u64 tex_codec.hydro 705 1 1 0 8 6
 // @hydro-local encode_bc1 by u32 tex_codec.hydro 706 1 2 0 4 6
 // @hydro-local encode_bc1 bx u32 tex_codec.hydro 708 1 0 0 4 6
@@ -7293,7 +7494,7 @@ encode_bc1:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s3 := a0
 			r_s4 := a1
@@ -7304,21 +7505,21 @@ encode_bc1:
 			mem64[stack + frame.l3] = a3
 			// @loc tex_codec.hydro:691
 			if r_s3 == 0 then
-				goto .L103
+				goto .L91
 			end
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L102
+				goto .L90
 			end
-			.L103:
+			.L91:
 			// @loc tex_codec.hydro:692
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L101
-			.L102:
+			goto .L89
+			.L90:
 			// @loc tex_codec.hydro:694
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -7350,7 +7551,7 @@ encode_bc1:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L101
+				goto .L89
 			end
 			// @loc tex_codec.hydro:700
 			t0 := r_s1
@@ -7362,7 +7563,7 @@ encode_bc1:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L101
+				goto .L89
 			end
 			// @loc tex_codec.hydro:704
 			// @loc tex_codec.hydro:705
@@ -7370,18 +7571,18 @@ encode_bc1:
 			// @loc tex_codec.hydro:706
 			r_s2 = 0
 			// @loc tex_codec.hydro:707
-			.L104:
+			.L92:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 >=u t0 then
-				goto .L105
+				goto .L93
 			end
 			// @loc tex_codec.hydro:708
 			r_s0 = 0
 			// @loc tex_codec.hydro:709
-			.L106:
+			.L94:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L107
+				goto .L95
 			end
 			// @loc tex_codec.hydro:710
 			a0 := r_s3
@@ -7433,38 +7634,38 @@ encode_bc1:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L106
-			.L107:
+			goto .L94
+			.L95:
 			// @loc tex_codec.hydro:715
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L104
-			.L105:
+			goto .L92
+			.L93:
 			// @loc tex_codec.hydro:717
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L101:
+			.L89:
 		end
 		ret
 	end
 
-// @hydro-local decode_bc1 blocks const*u8 tex_codec.hydro 721 0 0 0 8 3
+// @hydro-local decode_bc1 blocks const*u8 tex_codec.hydro 721 0 0 24 8 3
 // @hydro-local decode_bc1 blocks_len usize tex_codec.hydro 722 1 1 0 8 7
 // @hydro-local decode_bc1 w u32 tex_codec.hydro 723 1 3 0 4 7
 // @hydro-local decode_bc1 h u32 tex_codec.hydro 724 1 4 0 4 7
-// @hydro-local decode_bc1 dst_rgba *u8 tex_codec.hydro 725 0 0 8 8 3
+// @hydro-local decode_bc1 dst_rgba *u8 tex_codec.hydro 725 0 0 32 8 3
 // @hydro-local decode_bc1 dst_cap usize tex_codec.hydro 726 1 2 0 8 7
-// @hydro-local decode_bc1 bx_cnt u32 tex_codec.hydro 731 0 0 16 4 2
-// @hydro-local decode_bc1 by_cnt u32 tex_codec.hydro 732 0 0 24 4 2
-// @hydro-local decode_bc1 total u64 tex_codec.hydro 733 0 0 32 8 2
+// @hydro-local decode_bc1 bx_cnt u32 tex_codec.hydro 731 0 0 40 4 2
+// @hydro-local decode_bc1 by_cnt u32 tex_codec.hydro 732 0 0 48 4 2
+// @hydro-local decode_bc1 total u64 tex_codec.hydro 733 0 0 56 8 2
 // @hydro-local decode_bc1 rc i64 tex_codec.hydro 733 1 0 0 8 6
 // @hydro-local decode_bc1 rgba_bytes u64 tex_codec.hydro 740 1 0 0 8 6
-// @hydro-local decode_bc1 blk [64]u8 tex_codec.hydro 745 0 0 40 64 2
+// @hydro-local decode_bc1 blk [64]u8 tex_codec.hydro 745 0 0 64 64 2
 // @hydro-local decode_bc1 in_off u64 tex_codec.hydro 746 1 1 0 8 6
 // @hydro-local decode_bc1 by u32 tex_codec.hydro 747 1 2 0 4 6
 // @hydro-local decode_bc1 bx u32 tex_codec.hydro 749 1 0 0 4 6
@@ -7486,7 +7687,7 @@ decode_bc1:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l4: u64, l6: u64, l7: u64, l8: u64, l11: u8[64], e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l4: u64, l6: u64, l7: u64, l8: u64, l11: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -7499,18 +7700,18 @@ decode_bc1:
 			// @loc tex_codec.hydro:728
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L110
+				goto .L98
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L109
+				goto .L97
 			end
-			.L110:
+			.L98:
 			// @loc tex_codec.hydro:729
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L108
-			.L109:
+			goto .L96
+			.L97:
 			// @loc tex_codec.hydro:731
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -7538,7 +7739,7 @@ decode_bc1:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:735
 				r0 := r_s0
-				goto .L108
+				goto .L96
 			end
 			// @loc tex_codec.hydro:737
 			t0 := r_s1
@@ -7547,7 +7748,7 @@ decode_bc1:
 				// @loc tex_codec.hydro:738
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L108
+				goto .L96
 			end
 			// @loc tex_codec.hydro:740
 			t0 := r_s3
@@ -7564,7 +7765,7 @@ decode_bc1:
 				// @loc tex_codec.hydro:742
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L108
+				goto .L96
 			end
 			// @loc tex_codec.hydro:745
 			// @loc tex_codec.hydro:746
@@ -7572,18 +7773,18 @@ decode_bc1:
 			// @loc tex_codec.hydro:747
 			r_s2 = 0
 			// @loc tex_codec.hydro:748
-			.L111:
+			.L99:
 			t0 = mem64[stack + frame.l7]
 			if r_s2 >=u t0 then
-				goto .L112
+				goto .L100
 			end
 			// @loc tex_codec.hydro:749
 			r_s0 = 0
 			// @loc tex_codec.hydro:750
-			.L113:
+			.L101:
 			t0 = mem64[stack + frame.l6]
 			if r_s0 >=u t0 then
-				goto .L114
+				goto .L102
 			end
 			// @loc tex_codec.hydro:751
 			t0 = mem64[stack + frame.l0]
@@ -7636,30 +7837,30 @@ decode_bc1:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L113
-			.L114:
+			goto .L101
+			.L102:
 			// @loc tex_codec.hydro:756
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L111
-			.L112:
+			goto .L99
+			.L100:
 			// @loc tex_codec.hydro:758
 			r0 = 0
-			.L108:
+			.L96:
 		end
 		ret
 	end
 
-// @hydro-local _eval_bc4_mode vals const*u8 tex_codec.hydro 765 0 0 0 8 3
+// @hydro-local _eval_bc4_mode vals const*u8 tex_codec.hydro 765 0 0 16 8 3
 // @hydro-local _eval_bc4_mode a0 u8 tex_codec.hydro 765 1 0 0 1 7
 // @hydro-local _eval_bc4_mode a1 u8 tex_codec.hydro 765 1 1 0 1 7
-// @hydro-local _eval_bc4_mode pal [8]i64 tex_codec.hydro 766 0 0 8 64 2
-// @hydro-local _eval_bc4_mode idx48 u64 tex_codec.hydro 785 0 0 72 8 2
-// @hydro-local _eval_bc4_mode sse u64 tex_codec.hydro 786 0 0 80 8 2
+// @hydro-local _eval_bc4_mode pal [8]i64 tex_codec.hydro 766 0 0 48 64 2
+// @hydro-local _eval_bc4_mode idx48 u64 tex_codec.hydro 785 0 0 24 8 2
+// @hydro-local _eval_bc4_mode sse u64 tex_codec.hydro 786 0 0 32 8 2
 // @hydro-local _eval_bc4_mode i u32 tex_codec.hydro 787 1 4 0 4 6
-// @hydro-local _eval_bc4_mode v i64 tex_codec.hydro 789 0 0 88 8 2
+// @hydro-local _eval_bc4_mode v i64 tex_codec.hydro 789 0 0 40 8 2
 // @hydro-local _eval_bc4_mode best_k u64 tex_codec.hydro 790 1 3 0 8 6
 // @hydro-local _eval_bc4_mode best_d u64 tex_codec.hydro 791 1 2 0 8 6
 // @hydro-local _eval_bc4_mode k u32 tex_codec.hydro 792 1 0 0 4 6
@@ -7673,7 +7874,7 @@ _eval_bc4_mode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u8[64], l4: u64, l5: u64, l7: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l4: u64, l5: u64, l7: u64, l3: u8[64]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
 			r_s0 = zext8(r_s0)
@@ -7723,24 +7924,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L116
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L117
-						.L116:
-						neg @t0
-						.L117:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7764,24 +7967,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L118
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L119
-						.L118:
-						neg @t0
-						.L119:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7805,24 +8010,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L120
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L121
-						.L120:
-						neg @t0
-						.L121:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7846,24 +8053,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L122
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L123
-						.L122:
-						neg @t0
-						.L123:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7887,24 +8096,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L124
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L125
-						.L124:
-						neg @t0
-						.L125:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7927,24 +8138,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 3
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L126
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L127
-						.L126:
-						neg @t0
-						.L127:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 2635249153387078803
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -7967,24 +8180,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 2
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L128
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L129
-						.L128:
-						neg @t0
-						.L129:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 11068046444225730970
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -8008,24 +8223,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 2
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L130
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L131
-						.L130:
-						neg @t0
-						.L131:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 11068046444225730970
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -8049,24 +8266,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 2
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L132
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L133
-						.L132:
-						neg @t0
-						.L133:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 11068046444225730970
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -8088,24 +8307,26 @@ _eval_bc4_mode:
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0 += 2
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						cmp @t1, -1
-						je .L134
-						mov rax, @t0
-						cqo
-						idiv @t1
-						mov @t0, rax
-						jmp .L135
-						.L134:
-						neg @t0
-						.L135:
-					elseif_arch aarch64
-						sdiv @t0, @t0, @t1
-					end
+				t1 = 0
+				if t0 <s 0 then
+					t1 = 1
+					t0 = -t0
+				end
+				movi @r1, 11068046444225730970
+				if_arch x86
+					mov rax, @r1
+					mul @t0
+				elseif_arch aarch64
+					umulh @r1, @r1, @t0
+				end
+				r0 := t0
+				r0 -= r1
+				r0 >>= 1
+				r0 += r1
+				r0 >>= 2
+				t0 := r0
+				if t1 ~= 0 then
+					t0 = -t0
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
@@ -8139,9 +8360,9 @@ _eval_bc4_mode:
 			// @loc tex_codec.hydro:787
 			r_s4 = 0
 			// @loc tex_codec.hydro:788
-			.L136:
+			.L104:
 			if r_s4 >=u 16 then
-				goto .L137
+				goto .L105
 			end
 			// @loc tex_codec.hydro:789
 			t0 := r_s4
@@ -8158,17 +8379,15 @@ _eval_bc4_mode:
 			// @loc tex_codec.hydro:792
 			r_s0 = 0
 			// @loc tex_codec.hydro:793
-			.L138:
+			.L106:
 			if r_s0 >=u 8 then
-				goto .L139
+				goto .L107
 			end
 			// @loc tex_codec.hydro:794
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l3
 			t0 = mem64[t1 + r_s0 * 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l7]
 			t0 -= t1
 			r_s1 := t0
 			// @loc tex_codec.hydro:795
@@ -8188,19 +8407,15 @@ _eval_bc4_mode:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L138
-			.L139:
+			goto .L106
+			.L107:
 			// @loc tex_codec.hydro:802
-			t0 = mem64[stack + frame.l4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			mem64[stack + frame.e1] = t0
 			t0 := r_s4
 			t1 = 3
 			t0 *= t1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 := r_s3
 			if_arch x86
 				mov rcx, @t1
 				shl @t0, cl
@@ -8208,7 +8423,7 @@ _eval_bc4_mode:
 				lslv @t0, @t0, @t1
 			end
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l4]
 			t0 |= t1
 			mem64[stack + frame.l4] = t0
 			// @loc tex_codec.hydro:803
@@ -8220,36 +8435,36 @@ _eval_bc4_mode:
 			t0 += 1
 			t0:32 := t0:32
 			r_s4 := t0
-			goto .L136
-			.L137:
+			goto .L104
+			.L105:
 			// @loc tex_codec.hydro:806
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L115:
+			.L103:
 		end
 		ret
 	end
 
-// @hydro-local _encode_bc4_channel blk const*u8 tex_codec.hydro 809 0 0 0 8 3
-// @hydro-local _encode_bc4_channel ch_off u64 tex_codec.hydro 809 0 0 8 8 3
-// @hydro-local _encode_bc4_channel out8 *u8 tex_codec.hydro 809 0 0 16 8 3
-// @hydro-local _encode_bc4_channel vals [16]u8 tex_codec.hydro 810 0 0 24 16 2
+// @hydro-local _encode_bc4_channel blk const*u8 tex_codec.hydro 809 0 0 8 8 3
+// @hydro-local _encode_bc4_channel ch_off u64 tex_codec.hydro 809 0 0 16 8 3
+// @hydro-local _encode_bc4_channel out8 *u8 tex_codec.hydro 809 0 0 24 8 3
+// @hydro-local _encode_bc4_channel vals [16]u8 tex_codec.hydro 810 0 0 72 16 2
 // @hydro-local _encode_bc4_channel min_all u8 tex_codec.hydro 811 1 4 0 1 6
-// @hydro-local _encode_bc4_channel max_all u8 tex_codec.hydro 812 0 0 40 1 2
+// @hydro-local _encode_bc4_channel max_all u8 tex_codec.hydro 812 0 0 32 1 2
 // @hydro-local _encode_bc4_channel min_in u8 tex_codec.hydro 813 1 2 0 1 6
 // @hydro-local _encode_bc4_channel max_in u8 tex_codec.hydro 814 1 3 0 1 6
-// @hydro-local _encode_bc4_channel has_in bool tex_codec.hydro 815 0 0 48 1 2
+// @hydro-local _encode_bc4_channel has_in bool tex_codec.hydro 815 0 0 40 1 2
 // @hydro-local _encode_bc4_channel i u32 tex_codec.hydro 817 1 1 0 4 6
 // @hydro-local _encode_bc4_channel v u8 tex_codec.hydro 819 1 0 0 1 6
 // @hydro-local _encode_bc4_channel best_a0 u8 tex_codec.hydro 832 1 0 0 1 6
 // @hydro-local _encode_bc4_channel best_a1 u8 tex_codec.hydro 833 1 1 0 1 6
 // @hydro-local _encode_bc4_channel best_idx u64 tex_codec.hydro 834 1 4 0 8 6
-// @hydro-local _encode_bc4_channel best_sse u64 tex_codec.hydro 834 0 0 56 8 2
-// @hydro-local _encode_bc4_channel idx6 u64 tex_codec.hydro 838 0 0 64 8 2
-// @hydro-local _encode_bc4_channel sse6 u64 tex_codec.hydro 838 0 0 72 8 2
+// @hydro-local _encode_bc4_channel best_sse u64 tex_codec.hydro 834 0 0 48 8 2
+// @hydro-local _encode_bc4_channel idx6 u64 tex_codec.hydro 838 0 0 56 8 2
+// @hydro-local _encode_bc4_channel sse6 u64 tex_codec.hydro 838 0 0 64 8 2
 // @hydro-local _encode_bc4_channel word u64 tex_codec.hydro 846 1 0 0 8 6
 // @loc tex_codec.hydro:809
 align 4
@@ -8259,7 +8474,7 @@ _encode_bc4_channel:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u8[16], l5: u64, l8: u64, l14: u64, l15: u64, l16: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l5: u64, l8: u64, l14: u64, l15: u64, l16: u64, l3: u8[16]), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -8279,9 +8494,9 @@ _encode_bc4_channel:
 			// @loc tex_codec.hydro:817
 			r_s1 = 0
 			// @loc tex_codec.hydro:818
-			.L141:
+			.L109:
 			if r_s1 >=u 16 then
-				goto .L142
+				goto .L110
 			end
 			// @loc tex_codec.hydro:819
 			t0 := r_s1
@@ -8310,10 +8525,10 @@ _encode_bc4_channel:
 			end
 			// @loc tex_codec.hydro:823
 			if r_s0 <=u 0 then
-				goto .L143
+				goto .L111
 			end
 			if r_s0 >=u 255 then
-				goto .L143
+				goto .L111
 			end
 			// @loc tex_codec.hydro:824
 			t0 = 1
@@ -8326,14 +8541,14 @@ _encode_bc4_channel:
 			if r_s0 >u r_s3 then
 				r_s3 := r_s0
 			end
-			.L143:
+			.L111:
 			// @loc tex_codec.hydro:828
 			t0 := r_s1
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L141
-			.L142:
+			goto .L109
+			.L110:
 			// @loc tex_codec.hydro:832
 			r_s0 = mem64[stack + frame.l5]
 			// @loc tex_codec.hydro:833
@@ -8396,7 +8611,7 @@ _encode_bc4_channel:
 			a0 = mem64[stack + frame.l2]
 			a1 := r_s0
 			invoke _wr_u64_le
-			.L140:
+			.L108:
 		end
 		ret
 	end
@@ -8407,7 +8622,7 @@ _encode_bc4_channel:
 // @hydro-local _decode_bc4_channel a0 u32 tex_codec.hydro 852 1 0 0 4 6
 // @hydro-local _decode_bc4_channel a1 u32 tex_codec.hydro 853 1 1 0 4 6
 // @hydro-local _decode_bc4_channel idx48 u64 tex_codec.hydro 854 1 3 0 8 6
-// @hydro-local _decode_bc4_channel pal [8]u8 tex_codec.hydro 856 0 0 0 8 2
+// @hydro-local _decode_bc4_channel pal [8]u8 tex_codec.hydro 856 0 0 16 8 2
 // @hydro-local _decode_bc4_channel i u32 tex_codec.hydro 875 1 0 0 4 6
 // @hydro-local _decode_bc4_channel k u32 tex_codec.hydro 877 1 1 0 4 6
 // @loc tex_codec.hydro:850
@@ -8418,7 +8633,7 @@ _decode_bc4_channel:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l6: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l6: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
 			// @loc tex_codec.hydro:851
@@ -8485,20 +8700,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8522,20 +8732,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8559,20 +8764,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8596,20 +8796,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8633,20 +8828,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8669,20 +8859,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 3
 				t0:32 := t0:32
-				t1 = 7
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 613566757
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8706,20 +8891,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 2
 				t0:32 := t0:32
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 2576980378
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8743,20 +8923,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 2
 				t0:32 := t0:32
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 2576980378
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8780,20 +8955,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 2
 				t0:32 := t0:32
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 2576980378
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8816,20 +8986,15 @@ _decode_bc4_channel:
 				t0:32 := t0:32
 				t0 += 2
 				t0:32 := t0:32
-				t1 = 5
-				if t1 == 0 then
-					t0 = 0
-				else
-					if_arch x86
-						mov rax, @t0
-						xor edx, edx
-						div @t1
-						mov @t0, rax
-					elseif_arch aarch64
-						udiv @t0, @t0, @t1
-					end
-				end
-				t0:32 := t0:32
+				movi @t1, 2576980378
+				t1 *= t0
+				t1 >>= 32
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 2
+				t0 := r0
 				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
@@ -8855,19 +9020,17 @@ _decode_bc4_channel:
 			// @loc tex_codec.hydro:875
 			r_s0 = 0
 			// @loc tex_codec.hydro:876
-			.L145:
+			.L113:
 			if r_s0 >=u 16 then
-				goto .L146
+				goto .L114
 			end
 			// @loc tex_codec.hydro:877
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = 3
 			t0 *= t1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			if_arch x86
 				mov rcx, @t1
 				shr @t0, cl
@@ -8893,23 +9056,23 @@ _decode_bc4_channel:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L145
-			.L146:
-			.L144:
+			goto .L113
+			.L114:
+			.L112:
 		end
 		ret
 	end
 
 // @hydro-local encode_bc4 rgba const*u8 tex_codec.hydro 884 1 3 0 8 7
 // @hydro-local encode_bc4 w u32 tex_codec.hydro 885 1 4 0 4 7
-// @hydro-local encode_bc4 h u32 tex_codec.hydro 886 0 0 0 4 3
-// @hydro-local encode_bc4 dst *u8 tex_codec.hydro 887 0 0 8 8 3
+// @hydro-local encode_bc4 h u32 tex_codec.hydro 886 0 0 16 4 3
+// @hydro-local encode_bc4 dst *u8 tex_codec.hydro 887 0 0 24 8 3
 // @hydro-local encode_bc4 dst_cap usize tex_codec.hydro 888 1 1 0 8 7
-// @hydro-local encode_bc4 bx_cnt u32 tex_codec.hydro 893 0 0 16 4 2
-// @hydro-local encode_bc4 by_cnt u32 tex_codec.hydro 894 0 0 24 4 2
-// @hydro-local encode_bc4 total u64 tex_codec.hydro 895 0 0 32 8 2
+// @hydro-local encode_bc4 bx_cnt u32 tex_codec.hydro 893 0 0 32 4 2
+// @hydro-local encode_bc4 by_cnt u32 tex_codec.hydro 894 0 0 40 4 2
+// @hydro-local encode_bc4 total u64 tex_codec.hydro 895 0 0 48 8 2
 // @hydro-local encode_bc4 rc i64 tex_codec.hydro 895 1 0 0 8 6
-// @hydro-local encode_bc4 blk [64]u8 tex_codec.hydro 903 0 0 40 64 2
+// @hydro-local encode_bc4 blk [64]u8 tex_codec.hydro 903 0 0 56 64 2
 // @hydro-local encode_bc4 out_off u64 tex_codec.hydro 904 1 1 0 8 6
 // @hydro-local encode_bc4 by u32 tex_codec.hydro 905 1 2 0 4 6
 // @hydro-local encode_bc4 bx u32 tex_codec.hydro 907 1 0 0 4 6
@@ -8928,7 +9091,7 @@ encode_bc4:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s3 := a0
 			r_s4 := a1
@@ -8939,21 +9102,21 @@ encode_bc4:
 			mem64[stack + frame.l3] = a3
 			// @loc tex_codec.hydro:890
 			if r_s3 == 0 then
-				goto .L149
+				goto .L117
 			end
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L148
+				goto .L116
 			end
-			.L149:
+			.L117:
 			// @loc tex_codec.hydro:891
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L147
-			.L148:
+			goto .L115
+			.L116:
 			// @loc tex_codec.hydro:893
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -8985,7 +9148,7 @@ encode_bc4:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L147
+				goto .L115
 			end
 			// @loc tex_codec.hydro:899
 			t0 := r_s1
@@ -8997,7 +9160,7 @@ encode_bc4:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L147
+				goto .L115
 			end
 			// @loc tex_codec.hydro:903
 			// @loc tex_codec.hydro:904
@@ -9005,18 +9168,18 @@ encode_bc4:
 			// @loc tex_codec.hydro:905
 			r_s2 = 0
 			// @loc tex_codec.hydro:906
-			.L150:
+			.L118:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 >=u t0 then
-				goto .L151
+				goto .L119
 			end
 			// @loc tex_codec.hydro:907
 			r_s0 = 0
 			// @loc tex_codec.hydro:908
-			.L152:
+			.L120:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L153
+				goto .L121
 			end
 			// @loc tex_codec.hydro:909
 			a0 := r_s3
@@ -9068,39 +9231,39 @@ encode_bc4:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L152
-			.L153:
+			goto .L120
+			.L121:
 			// @loc tex_codec.hydro:914
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L150
-			.L151:
+			goto .L118
+			.L119:
 			// @loc tex_codec.hydro:916
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L147:
+			.L115:
 		end
 		ret
 	end
 
-// @hydro-local decode_bc4 blocks const*u8 tex_codec.hydro 920 0 0 0 8 3
+// @hydro-local decode_bc4 blocks const*u8 tex_codec.hydro 920 0 0 16 8 3
 // @hydro-local decode_bc4 blocks_len usize tex_codec.hydro 921 1 1 0 8 7
-// @hydro-local decode_bc4 w u32 tex_codec.hydro 922 0 0 8 4 3
-// @hydro-local decode_bc4 h u32 tex_codec.hydro 923 0 0 16 4 3
-// @hydro-local decode_bc4 dst_rgba *u8 tex_codec.hydro 924 0 0 24 8 3
+// @hydro-local decode_bc4 w u32 tex_codec.hydro 922 0 0 24 4 3
+// @hydro-local decode_bc4 h u32 tex_codec.hydro 923 0 0 32 4 3
+// @hydro-local decode_bc4 dst_rgba *u8 tex_codec.hydro 924 0 0 40 8 3
 // @hydro-local decode_bc4 dst_cap usize tex_codec.hydro 925 1 2 0 8 7
-// @hydro-local decode_bc4 bx_cnt u32 tex_codec.hydro 930 0 0 32 4 2
-// @hydro-local decode_bc4 by_cnt u32 tex_codec.hydro 931 0 0 40 4 2
+// @hydro-local decode_bc4 bx_cnt u32 tex_codec.hydro 930 0 0 48 4 2
+// @hydro-local decode_bc4 by_cnt u32 tex_codec.hydro 931 0 0 56 4 2
 // @hydro-local decode_bc4 total u64 tex_codec.hydro 932 1 3 0 8 6
 // @hydro-local decode_bc4 rc i64 tex_codec.hydro 932 1 0 0 8 6
 // @hydro-local decode_bc4 rgba_bytes u64 tex_codec.hydro 939 1 0 0 8 6
-// @hydro-local decode_bc4 r16 [16]u8 tex_codec.hydro 944 0 0 48 16 2
-// @hydro-local decode_bc4 blk [64]u8 tex_codec.hydro 945 0 0 64 64 2
+// @hydro-local decode_bc4 r16 [16]u8 tex_codec.hydro 944 0 0 64 16 2
+// @hydro-local decode_bc4 blk [64]u8 tex_codec.hydro 945 0 0 80 64 2
 // @hydro-local decode_bc4 in_off u64 tex_codec.hydro 946 1 3 0 8 6
 // @hydro-local decode_bc4 by u32 tex_codec.hydro 947 1 4 0 4 6
 // @hydro-local decode_bc4 bx u32 tex_codec.hydro 949 1 2 0 4 6
@@ -9124,7 +9287,7 @@ decode_bc4:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[16], l12: u8[64], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[16], l12: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -9139,18 +9302,18 @@ decode_bc4:
 			// @loc tex_codec.hydro:927
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L156
+				goto .L124
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L155
+				goto .L123
 			end
-			.L156:
+			.L124:
 			// @loc tex_codec.hydro:928
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L154
-			.L155:
+			goto .L122
+			.L123:
 			// @loc tex_codec.hydro:930
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -9178,7 +9341,7 @@ decode_bc4:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:934
 				r0 := r_s0
-				goto .L154
+				goto .L122
 			end
 			// @loc tex_codec.hydro:936
 			t0 := r_s1
@@ -9186,7 +9349,7 @@ decode_bc4:
 				// @loc tex_codec.hydro:937
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L154
+				goto .L122
 			end
 			// @loc tex_codec.hydro:939
 			t0 = mem64[stack + frame.l2]
@@ -9203,7 +9366,7 @@ decode_bc4:
 				// @loc tex_codec.hydro:941
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L154
+				goto .L122
 			end
 			// @loc tex_codec.hydro:944
 			// @loc tex_codec.hydro:945
@@ -9212,18 +9375,18 @@ decode_bc4:
 			// @loc tex_codec.hydro:947
 			r_s4 = 0
 			// @loc tex_codec.hydro:948
-			.L157:
+			.L125:
 			t0 = mem64[stack + frame.l7]
 			if r_s4 >=u t0 then
-				goto .L158
+				goto .L126
 			end
 			// @loc tex_codec.hydro:949
 			r_s2 = 0
 			// @loc tex_codec.hydro:950
-			.L159:
+			.L127:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 >=u t0 then
-				goto .L160
+				goto .L128
 			end
 			// @loc tex_codec.hydro:951
 			t0 = mem64[stack + frame.l0]
@@ -9240,9 +9403,9 @@ decode_bc4:
 			// @loc tex_codec.hydro:952
 			r_s0 = 0
 			// @loc tex_codec.hydro:953
-			.L161:
+			.L129:
 			if r_s0 >=u 16 then
-				goto .L162
+				goto .L130
 			end
 			// @loc tex_codec.hydro:954
 			addr_stack @t1, frame.l11
@@ -9303,8 +9466,8 @@ decode_bc4:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L161
-			.L162:
+			goto .L129
+			.L130:
 			// @loc tex_codec.hydro:961
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
@@ -9341,32 +9504,32 @@ decode_bc4:
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L159
-			.L160:
+			goto .L127
+			.L128:
 			// @loc tex_codec.hydro:965
 			t0 := r_s4
 			t0 += 1
 			t0:32 := t0:32
 			r_s4 := t0
-			goto .L157
-			.L158:
+			goto .L125
+			.L126:
 			// @loc tex_codec.hydro:967
 			r0 = 0
-			.L154:
+			.L122:
 		end
 		ret
 	end
 
 // @hydro-local encode_bc3 rgba const*u8 tex_codec.hydro 975 1 4 0 8 7
-// @hydro-local encode_bc3 w u32 tex_codec.hydro 976 0 0 0 4 3
-// @hydro-local encode_bc3 h u32 tex_codec.hydro 977 0 0 8 4 3
+// @hydro-local encode_bc3 w u32 tex_codec.hydro 976 0 0 24 4 3
+// @hydro-local encode_bc3 h u32 tex_codec.hydro 977 0 0 32 4 3
 // @hydro-local encode_bc3 dst *u8 tex_codec.hydro 978 1 2 0 8 7
 // @hydro-local encode_bc3 dst_cap usize tex_codec.hydro 979 1 1 0 8 7
-// @hydro-local encode_bc3 bx_cnt u32 tex_codec.hydro 984 0 0 16 4 2
-// @hydro-local encode_bc3 by_cnt u32 tex_codec.hydro 985 0 0 24 4 2
-// @hydro-local encode_bc3 total u64 tex_codec.hydro 986 0 0 32 8 2
+// @hydro-local encode_bc3 bx_cnt u32 tex_codec.hydro 984 0 0 40 4 2
+// @hydro-local encode_bc3 by_cnt u32 tex_codec.hydro 985 0 0 48 4 2
+// @hydro-local encode_bc3 total u64 tex_codec.hydro 986 0 0 56 8 2
 // @hydro-local encode_bc3 rc i64 tex_codec.hydro 986 1 0 0 8 6
-// @hydro-local encode_bc3 blk [64]u8 tex_codec.hydro 994 0 0 40 64 2
+// @hydro-local encode_bc3 blk [64]u8 tex_codec.hydro 994 0 0 64 64 2
 // @hydro-local encode_bc3 out_off u64 tex_codec.hydro 995 1 1 0 8 6
 // @hydro-local encode_bc3 by u32 tex_codec.hydro 996 1 3 0 4 6
 // @hydro-local encode_bc3 bx u32 tex_codec.hydro 998 1 0 0 4 6
@@ -9385,7 +9548,7 @@ encode_bc3:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s4 := a0
 			t0 := a1
@@ -9397,20 +9560,20 @@ encode_bc3:
 			r_s2 := a3
 			// @loc tex_codec.hydro:981
 			if r_s4 == 0 then
-				goto .L165
+				goto .L133
 			end
 			if r_s2 ~= 0 then
-				goto .L164
+				goto .L132
 			end
-			.L165:
+			.L133:
 			// @loc tex_codec.hydro:982
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L163
-			.L164:
+			goto .L131
+			.L132:
 			// @loc tex_codec.hydro:984
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -9442,7 +9605,7 @@ encode_bc3:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L163
+				goto .L131
 			end
 			// @loc tex_codec.hydro:990
 			t0 := r_s1
@@ -9454,7 +9617,7 @@ encode_bc3:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L163
+				goto .L131
 			end
 			// @loc tex_codec.hydro:994
 			// @loc tex_codec.hydro:995
@@ -9462,18 +9625,18 @@ encode_bc3:
 			// @loc tex_codec.hydro:996
 			r_s3 = 0
 			// @loc tex_codec.hydro:997
-			.L166:
+			.L134:
 			t0 = mem64[stack + frame.l6]
 			if r_s3 >=u t0 then
-				goto .L167
+				goto .L135
 			end
 			// @loc tex_codec.hydro:998
 			r_s0 = 0
 			// @loc tex_codec.hydro:999
-			.L168:
+			.L136:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L169
+				goto .L137
 			end
 			// @loc tex_codec.hydro:1000
 			a0 := r_s4
@@ -9544,39 +9707,39 @@ encode_bc3:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L168
-			.L169:
+			goto .L136
+			.L137:
 			// @loc tex_codec.hydro:1006
 			t0 := r_s3
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L166
-			.L167:
+			goto .L134
+			.L135:
 			// @loc tex_codec.hydro:1008
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L163:
+			.L131:
 		end
 		ret
 	end
 
 // @hydro-local decode_bc3 blocks const*u8 tex_codec.hydro 1012 1 3 0 8 7
 // @hydro-local decode_bc3 blocks_len usize tex_codec.hydro 1013 1 1 0 8 7
-// @hydro-local decode_bc3 w u32 tex_codec.hydro 1014 0 0 0 4 3
-// @hydro-local decode_bc3 h u32 tex_codec.hydro 1015 0 0 8 4 3
-// @hydro-local decode_bc3 dst_rgba *u8 tex_codec.hydro 1016 0 0 16 8 3
+// @hydro-local decode_bc3 w u32 tex_codec.hydro 1014 0 0 24 4 3
+// @hydro-local decode_bc3 h u32 tex_codec.hydro 1015 0 0 32 4 3
+// @hydro-local decode_bc3 dst_rgba *u8 tex_codec.hydro 1016 0 0 40 8 3
 // @hydro-local decode_bc3 dst_cap usize tex_codec.hydro 1017 1 2 0 8 7
-// @hydro-local decode_bc3 bx_cnt u32 tex_codec.hydro 1022 0 0 24 4 2
-// @hydro-local decode_bc3 by_cnt u32 tex_codec.hydro 1023 0 0 32 4 2
+// @hydro-local decode_bc3 bx_cnt u32 tex_codec.hydro 1022 0 0 48 4 2
+// @hydro-local decode_bc3 by_cnt u32 tex_codec.hydro 1023 0 0 56 4 2
 // @hydro-local decode_bc3 total u64 tex_codec.hydro 1024 1 4 0 8 6
 // @hydro-local decode_bc3 rc i64 tex_codec.hydro 1024 1 0 0 8 6
 // @hydro-local decode_bc3 rgba_bytes u64 tex_codec.hydro 1031 1 0 0 8 6
-// @hydro-local decode_bc3 a16 [16]u8 tex_codec.hydro 1036 0 0 40 16 2
-// @hydro-local decode_bc3 blk [64]u8 tex_codec.hydro 1037 0 0 56 64 2
+// @hydro-local decode_bc3 a16 [16]u8 tex_codec.hydro 1036 0 0 64 16 2
+// @hydro-local decode_bc3 blk [64]u8 tex_codec.hydro 1037 0 0 80 64 2
 // @hydro-local decode_bc3 in_off u64 tex_codec.hydro 1038 1 2 0 8 6
 // @hydro-local decode_bc3 by u32 tex_codec.hydro 1039 1 4 0 4 6
 // @hydro-local decode_bc3 bx u32 tex_codec.hydro 1041 1 1 0 4 6
@@ -9599,7 +9762,7 @@ decode_bc3:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[16], l12: u8[64], e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[16], l12: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -9613,18 +9776,18 @@ decode_bc3:
 			mem64[stack + frame.l3] = t0
 			// @loc tex_codec.hydro:1019
 			if r_s3 == 0 then
-				goto .L172
+				goto .L140
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L171
+				goto .L139
 			end
-			.L172:
+			.L140:
 			// @loc tex_codec.hydro:1020
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L170
-			.L171:
+			goto .L138
+			.L139:
 			// @loc tex_codec.hydro:1022
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -9652,7 +9815,7 @@ decode_bc3:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:1026
 				r0 := r_s0
-				goto .L170
+				goto .L138
 			end
 			// @loc tex_codec.hydro:1028
 			t0 := r_s1
@@ -9660,7 +9823,7 @@ decode_bc3:
 				// @loc tex_codec.hydro:1029
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L170
+				goto .L138
 			end
 			// @loc tex_codec.hydro:1031
 			t0 = mem64[stack + frame.l2]
@@ -9677,7 +9840,7 @@ decode_bc3:
 				// @loc tex_codec.hydro:1033
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L170
+				goto .L138
 			end
 			// @loc tex_codec.hydro:1036
 			// @loc tex_codec.hydro:1037
@@ -9686,18 +9849,18 @@ decode_bc3:
 			// @loc tex_codec.hydro:1039
 			r_s4 = 0
 			// @loc tex_codec.hydro:1040
-			.L173:
+			.L141:
 			t0 = mem64[stack + frame.l7]
 			if r_s4 >=u t0 then
-				goto .L174
+				goto .L142
 			end
 			// @loc tex_codec.hydro:1041
 			r_s1 = 0
 			// @loc tex_codec.hydro:1042
-			.L175:
+			.L143:
 			t0 = mem64[stack + frame.l6]
 			if r_s1 >=u t0 then
-				goto .L176
+				goto .L144
 			end
 			// @loc tex_codec.hydro:1043
 			t0 := r_s3
@@ -9733,9 +9896,9 @@ decode_bc3:
 			// @loc tex_codec.hydro:1045
 			r_s0 = 0
 			// @loc tex_codec.hydro:1046
-			.L177:
+			.L145:
 			if r_s0 >=u 16 then
-				goto .L178
+				goto .L146
 			end
 			// @loc tex_codec.hydro:1047
 			addr_stack @t0, frame.l12
@@ -9757,8 +9920,8 @@ decode_bc3:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L177
-			.L178:
+			goto .L145
+			.L146:
 			// @loc tex_codec.hydro:1050
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
@@ -9795,32 +9958,32 @@ decode_bc3:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L175
-			.L176:
+			goto .L143
+			.L144:
 			// @loc tex_codec.hydro:1054
 			t0 := r_s4
 			t0 += 1
 			t0:32 := t0:32
 			r_s4 := t0
-			goto .L173
-			.L174:
+			goto .L141
+			.L142:
 			// @loc tex_codec.hydro:1056
 			r0 = 0
-			.L170:
+			.L138:
 		end
 		ret
 	end
 
 // @hydro-local encode_bc5 rgba const*u8 tex_codec.hydro 1064 1 4 0 8 7
-// @hydro-local encode_bc5 w u32 tex_codec.hydro 1065 0 0 0 4 3
-// @hydro-local encode_bc5 h u32 tex_codec.hydro 1066 0 0 8 4 3
+// @hydro-local encode_bc5 w u32 tex_codec.hydro 1065 0 0 24 4 3
+// @hydro-local encode_bc5 h u32 tex_codec.hydro 1066 0 0 32 4 3
 // @hydro-local encode_bc5 dst *u8 tex_codec.hydro 1067 1 2 0 8 7
 // @hydro-local encode_bc5 dst_cap usize tex_codec.hydro 1068 1 1 0 8 7
-// @hydro-local encode_bc5 bx_cnt u32 tex_codec.hydro 1073 0 0 16 4 2
-// @hydro-local encode_bc5 by_cnt u32 tex_codec.hydro 1074 0 0 24 4 2
-// @hydro-local encode_bc5 total u64 tex_codec.hydro 1075 0 0 32 8 2
+// @hydro-local encode_bc5 bx_cnt u32 tex_codec.hydro 1073 0 0 40 4 2
+// @hydro-local encode_bc5 by_cnt u32 tex_codec.hydro 1074 0 0 48 4 2
+// @hydro-local encode_bc5 total u64 tex_codec.hydro 1075 0 0 56 8 2
 // @hydro-local encode_bc5 rc i64 tex_codec.hydro 1075 1 0 0 8 6
-// @hydro-local encode_bc5 blk [64]u8 tex_codec.hydro 1083 0 0 40 64 2
+// @hydro-local encode_bc5 blk [64]u8 tex_codec.hydro 1083 0 0 64 64 2
 // @hydro-local encode_bc5 out_off u64 tex_codec.hydro 1084 1 1 0 8 6
 // @hydro-local encode_bc5 by u32 tex_codec.hydro 1085 1 3 0 4 6
 // @hydro-local encode_bc5 bx u32 tex_codec.hydro 1087 1 0 0 4 6
@@ -9839,7 +10002,7 @@ encode_bc5:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s4 := a0
 			t0 := a1
@@ -9851,20 +10014,20 @@ encode_bc5:
 			r_s2 := a3
 			// @loc tex_codec.hydro:1070
 			if r_s4 == 0 then
-				goto .L181
+				goto .L149
 			end
 			if r_s2 ~= 0 then
-				goto .L180
+				goto .L148
 			end
-			.L181:
+			.L149:
 			// @loc tex_codec.hydro:1071
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L179
-			.L180:
+			goto .L147
+			.L148:
 			// @loc tex_codec.hydro:1073
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -9896,7 +10059,7 @@ encode_bc5:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L179
+				goto .L147
 			end
 			// @loc tex_codec.hydro:1079
 			t0 := r_s1
@@ -9908,7 +10071,7 @@ encode_bc5:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L179
+				goto .L147
 			end
 			// @loc tex_codec.hydro:1083
 			// @loc tex_codec.hydro:1084
@@ -9916,18 +10079,18 @@ encode_bc5:
 			// @loc tex_codec.hydro:1085
 			r_s3 = 0
 			// @loc tex_codec.hydro:1086
-			.L182:
+			.L150:
 			t0 = mem64[stack + frame.l6]
 			if r_s3 >=u t0 then
-				goto .L183
+				goto .L151
 			end
 			// @loc tex_codec.hydro:1087
 			r_s0 = 0
 			// @loc tex_codec.hydro:1088
-			.L184:
+			.L152:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L185
+				goto .L153
 			end
 			// @loc tex_codec.hydro:1089
 			a0 := r_s4
@@ -9998,50 +10161,50 @@ encode_bc5:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L184
-			.L185:
+			goto .L152
+			.L153:
 			// @loc tex_codec.hydro:1095
 			t0 := r_s3
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L182
-			.L183:
+			goto .L150
+			.L151:
 			// @loc tex_codec.hydro:1097
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L179:
+			.L147:
 		end
 		ret
 	end
 
-// @hydro-local decode_bc5 blocks const*u8 tex_codec.hydro 1101 0 0 0 8 3
+// @hydro-local decode_bc5 blocks const*u8 tex_codec.hydro 1101 0 0 16 8 3
 // @hydro-local decode_bc5 blocks_len usize tex_codec.hydro 1102 1 1 0 8 7
-// @hydro-local decode_bc5 w u32 tex_codec.hydro 1103 0 0 8 4 3
-// @hydro-local decode_bc5 h u32 tex_codec.hydro 1104 0 0 16 4 3
-// @hydro-local decode_bc5 dst_rgba *u8 tex_codec.hydro 1105 0 0 24 8 3
+// @hydro-local decode_bc5 w u32 tex_codec.hydro 1103 0 0 24 4 3
+// @hydro-local decode_bc5 h u32 tex_codec.hydro 1104 0 0 32 4 3
+// @hydro-local decode_bc5 dst_rgba *u8 tex_codec.hydro 1105 0 0 40 8 3
 // @hydro-local decode_bc5 dst_cap usize tex_codec.hydro 1106 1 2 0 8 7
-// @hydro-local decode_bc5 bx_cnt u32 tex_codec.hydro 1111 0 0 32 4 2
-// @hydro-local decode_bc5 by_cnt u32 tex_codec.hydro 1112 0 0 40 4 2
+// @hydro-local decode_bc5 bx_cnt u32 tex_codec.hydro 1111 0 0 48 4 2
+// @hydro-local decode_bc5 by_cnt u32 tex_codec.hydro 1112 0 0 56 4 2
 // @hydro-local decode_bc5 total u64 tex_codec.hydro 1113 1 3 0 8 6
 // @hydro-local decode_bc5 rc i64 tex_codec.hydro 1113 1 0 0 8 6
 // @hydro-local decode_bc5 rgba_bytes u64 tex_codec.hydro 1120 1 0 0 8 6
-// @hydro-local decode_bc5 r16 [16]u8 tex_codec.hydro 1125 0 0 48 16 2
-// @hydro-local decode_bc5 g16 [16]u8 tex_codec.hydro 1126 0 0 64 16 2
-// @hydro-local decode_bc5 blk [64]u8 tex_codec.hydro 1127 0 0 80 64 2
-// @hydro-local decode_bc5 in_off u64 tex_codec.hydro 1128 0 0 144 8 2
-// @hydro-local decode_bc5 by u32 tex_codec.hydro 1129 0 0 152 4 2
+// @hydro-local decode_bc5 r16 [16]u8 tex_codec.hydro 1125 0 0 112 16 2
+// @hydro-local decode_bc5 g16 [16]u8 tex_codec.hydro 1126 0 0 128 16 2
+// @hydro-local decode_bc5 blk [64]u8 tex_codec.hydro 1127 0 0 144 64 2
+// @hydro-local decode_bc5 in_off u64 tex_codec.hydro 1128 0 0 64 8 2
+// @hydro-local decode_bc5 by u32 tex_codec.hydro 1129 0 0 72 4 2
 // @hydro-local decode_bc5 bx u32 tex_codec.hydro 1131 1 4 0 4 6
 // @hydro-local decode_bc5 i u32 tex_codec.hydro 1135 1 0 0 4 6
 // @hydro-local decode_bc5 rv u8 tex_codec.hydro 1137 1 1 0 1 6
 // @hydro-local decode_bc5 gv u8 tex_codec.hydro 1138 1 2 0 1 6
-// @hydro-local decode_bc5 nx f64 tex_codec.hydro 1139 0 0 160 8 2
-// @hydro-local decode_bc5 ny f64 tex_codec.hydro 1140 0 0 168 8 2
-// @hydro-local decode_bc5 nz2 f64 tex_codec.hydro 1141 0 0 176 8 2
-// @hydro-local decode_bc5 nz f64 tex_codec.hydro 1142 0 0 184 8 2
+// @hydro-local decode_bc5 nx f64 tex_codec.hydro 1139 0 0 80 8 2
+// @hydro-local decode_bc5 ny f64 tex_codec.hydro 1140 0 0 88 8 2
+// @hydro-local decode_bc5 nz2 f64 tex_codec.hydro 1141 0 0 96 8 2
+// @hydro-local decode_bc5 nz f64 tex_codec.hydro 1142 0 0 104 8 2
 // @hydro-local decode_bc5 bv u8 tex_codec.hydro 1146 1 3 0 1 6
 // @loc tex_codec.hydro:1100
 align 4
@@ -10061,7 +10224,7 @@ decode_bc5:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[16], l12: u8[16], l13: u8[64], l14: u64, l15: u64, l20: u64, l21: u64, l22: u64, l23: u64, e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l14: u64, l15: u64, l20: u64, l21: u64, l22: u64, l23: u64, l11: u8[16], l12: u8[16], l13: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -10076,18 +10239,18 @@ decode_bc5:
 			// @loc tex_codec.hydro:1108
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L188
+				goto .L156
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L187
+				goto .L155
 			end
-			.L188:
+			.L156:
 			// @loc tex_codec.hydro:1109
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L186
-			.L187:
+			goto .L154
+			.L155:
 			// @loc tex_codec.hydro:1111
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -10115,7 +10278,7 @@ decode_bc5:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:1115
 				r0 := r_s0
-				goto .L186
+				goto .L154
 			end
 			// @loc tex_codec.hydro:1117
 			t0 := r_s1
@@ -10123,7 +10286,7 @@ decode_bc5:
 				// @loc tex_codec.hydro:1118
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L186
+				goto .L154
 			end
 			// @loc tex_codec.hydro:1120
 			t0 = mem64[stack + frame.l2]
@@ -10140,7 +10303,7 @@ decode_bc5:
 				// @loc tex_codec.hydro:1122
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L186
+				goto .L154
 			end
 			// @loc tex_codec.hydro:1125
 			// @loc tex_codec.hydro:1126
@@ -10152,19 +10315,19 @@ decode_bc5:
 			t0 = 0
 			mem64[stack + frame.l15] = t0
 			// @loc tex_codec.hydro:1130
-			.L189:
+			.L157:
 			t0 = mem64[stack + frame.l15]
 			t1 = mem64[stack + frame.l7]
 			if t0 >=u t1 then
-				goto .L190
+				goto .L158
 			end
 			// @loc tex_codec.hydro:1131
 			r_s4 = 0
 			// @loc tex_codec.hydro:1132
-			.L191:
+			.L159:
 			t0 = mem64[stack + frame.l6]
 			if r_s4 >=u t0 then
-				goto .L192
+				goto .L160
 			end
 			// @loc tex_codec.hydro:1133
 			t0 = mem64[stack + frame.l0]
@@ -10198,9 +10361,9 @@ decode_bc5:
 			// @loc tex_codec.hydro:1135
 			r_s0 = 0
 			// @loc tex_codec.hydro:1136
-			.L193:
+			.L161:
 			if r_s0 >=u 16 then
-				goto .L194
+				goto .L162
 			end
 			// @loc tex_codec.hydro:1137
 			addr_stack @t1, frame.l11
@@ -10212,7 +10375,6 @@ decode_bc5:
 			r_s2 := t0
 			// @loc tex_codec.hydro:1139
 			t0 := r_s1
-			t0:32 := t0:32
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -10266,7 +10428,6 @@ decode_bc5:
 			end
 			// @loc tex_codec.hydro:1140
 			t0 := r_s2
-			t0:32 := t0:32
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -10417,10 +10578,10 @@ decode_bc5:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L195
+				b.le .L163
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L195
+				jbe .L163
 			end
 			// @loc tex_codec.hydro:1144
 			a0 = mem64[stack + frame.l22]
@@ -10437,7 +10598,7 @@ decode_bc5:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L195:
+			.L163:
 			// @loc tex_codec.hydro:1146
 			addr_stack @t1, frame.l23
 			if_arch aarch64
@@ -10508,14 +10669,14 @@ decode_bc5:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L197
+				b.hi .L165
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L197
+				jb .L165
 			end
 			t0 = 0
-			goto .L196
-			.L197:
+			goto .L164
+			.L165:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10530,14 +10691,14 @@ decode_bc5:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L198
+				b.lt .L166
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L198
+				jb .L166
 			end
 			t0 = 255
-			goto .L196
-			.L198:
+			goto .L164
+			.L166:
 			t0 = mem64[stack + frame.e0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -10548,7 +10709,7 @@ decode_bc5:
 			end
 			t0:32 := t0:32
 			t0 = zext8(t0)
-			.L196:
+			.L164:
 			r_s3 := t0
 			// @loc tex_codec.hydro:1147
 			addr_stack @t0, frame.l13
@@ -10605,8 +10766,8 @@ decode_bc5:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L193
-			.L194:
+			goto .L161
+			.L162:
 			// @loc tex_codec.hydro:1153
 			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
@@ -10643,23 +10804,23 @@ decode_bc5:
 			t0 += 1
 			t0:32 := t0:32
 			r_s4 := t0
-			goto .L191
-			.L192:
+			goto .L159
+			.L160:
 			// @loc tex_codec.hydro:1157
 			t0 = mem64[stack + frame.l15]
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l15] = t0
-			goto .L189
-			.L190:
+			goto .L157
+			.L158:
 			// @loc tex_codec.hydro:1159
 			r0 = 0
-			.L186:
+			.L154:
 		end
 		ret
 	end
 
-// @hydro-local _bc7_w4 idx u32 tex_codec.hydro 1166 1 0 0 4 7
+// @hydro-local _bc7_w4 idx u32 tex_codec.hydro 1166 2 0 0 4 7
 // @loc tex_codec.hydro:1166
 align 4
 _bc7_w4:
@@ -10667,73 +10828,70 @@ _bc7_w4:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			// @loc tex_codec.hydro:1167
-			if r_s0 == 0 then
-				r0 = 0
+		let r_s5 @ abi.arg0
+		r_s5:32 := r_s5:32
+		// @loc tex_codec.hydro:1167
+		if r_s5 == 0 then
+			r0 = 0
+		else
+			// @loc tex_codec.hydro:1168
+			if r_s5 == 1 then
+				r0 = 4
 			else
-				// @loc tex_codec.hydro:1168
-				if r_s0 == 1 then
-					r0 = 4
+				// @loc tex_codec.hydro:1169
+				if r_s5 == 2 then
+					r0 = 9
 				else
-					// @loc tex_codec.hydro:1169
-					if r_s0 == 2 then
-						r0 = 9
+					// @loc tex_codec.hydro:1170
+					if r_s5 == 3 then
+						r0 = 13
 					else
-						// @loc tex_codec.hydro:1170
-						if r_s0 == 3 then
-							r0 = 13
+						// @loc tex_codec.hydro:1171
+						if r_s5 == 4 then
+							r0 = 17
 						else
-							// @loc tex_codec.hydro:1171
-							if r_s0 == 4 then
-								r0 = 17
+							// @loc tex_codec.hydro:1172
+							if r_s5 == 5 then
+								r0 = 21
 							else
-								// @loc tex_codec.hydro:1172
-								if r_s0 == 5 then
-									r0 = 21
+								// @loc tex_codec.hydro:1173
+								if r_s5 == 6 then
+									r0 = 26
 								else
-									// @loc tex_codec.hydro:1173
-									if r_s0 == 6 then
-										r0 = 26
+									// @loc tex_codec.hydro:1174
+									if r_s5 == 7 then
+										r0 = 30
 									else
-										// @loc tex_codec.hydro:1174
-										if r_s0 == 7 then
-											r0 = 30
+										// @loc tex_codec.hydro:1175
+										if r_s5 == 8 then
+											r0 = 34
 										else
-											// @loc tex_codec.hydro:1175
-											if r_s0 == 8 then
-												r0 = 34
+											// @loc tex_codec.hydro:1176
+											if r_s5 == 9 then
+												r0 = 38
 											else
-												// @loc tex_codec.hydro:1176
-												if r_s0 == 9 then
-													r0 = 38
+												// @loc tex_codec.hydro:1177
+												if r_s5 == 10 then
+													r0 = 43
 												else
-													// @loc tex_codec.hydro:1177
-													if r_s0 == 10 then
-														r0 = 43
+													// @loc tex_codec.hydro:1178
+													if r_s5 == 11 then
+														r0 = 47
 													else
-														// @loc tex_codec.hydro:1178
-														if r_s0 == 11 then
-															r0 = 47
+														// @loc tex_codec.hydro:1179
+														if r_s5 == 12 then
+															r0 = 51
 														else
-															// @loc tex_codec.hydro:1179
-															if r_s0 == 12 then
-																r0 = 51
+															// @loc tex_codec.hydro:1180
+															if r_s5 == 13 then
+																r0 = 55
 															else
-																// @loc tex_codec.hydro:1180
-																if r_s0 == 13 then
-																	r0 = 55
+																// @loc tex_codec.hydro:1181
+																if r_s5 == 14 then
+																	r0 = 60
 																else
-																	// @loc tex_codec.hydro:1181
-																	if r_s0 == 14 then
-																		r0 = 60
-																	else
-																		// @loc tex_codec.hydro:1182
-																		r0 = 64
-																	end
+																	// @loc tex_codec.hydro:1182
+																	r0 = 64
 																end
 															end
 														end
@@ -10748,12 +10906,12 @@ _bc7_w4:
 					end
 				end
 			end
-			.L199:
 		end
+		.L167:
 		ret
 	end
 
-// @hydro-local _bc7_w3 idx u32 tex_codec.hydro 1186 1 0 0 4 7
+// @hydro-local _bc7_w3 idx u32 tex_codec.hydro 1186 2 0 0 4 7
 // @loc tex_codec.hydro:1186
 align 4
 _bc7_w3:
@@ -10761,53 +10919,50 @@ _bc7_w3:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			// @loc tex_codec.hydro:1187
-			if r_s0 == 0 then
-				r0 = 0
+		let r_s5 @ abi.arg0
+		r_s5:32 := r_s5:32
+		// @loc tex_codec.hydro:1187
+		if r_s5 == 0 then
+			r0 = 0
+		else
+			// @loc tex_codec.hydro:1188
+			if r_s5 == 1 then
+				r0 = 9
 			else
-				// @loc tex_codec.hydro:1188
-				if r_s0 == 1 then
-					r0 = 9
+				// @loc tex_codec.hydro:1189
+				if r_s5 == 2 then
+					r0 = 18
 				else
-					// @loc tex_codec.hydro:1189
-					if r_s0 == 2 then
-						r0 = 18
+					// @loc tex_codec.hydro:1190
+					if r_s5 == 3 then
+						r0 = 27
 					else
-						// @loc tex_codec.hydro:1190
-						if r_s0 == 3 then
-							r0 = 27
+						// @loc tex_codec.hydro:1191
+						if r_s5 == 4 then
+							r0 = 37
 						else
-							// @loc tex_codec.hydro:1191
-							if r_s0 == 4 then
-								r0 = 37
+							// @loc tex_codec.hydro:1192
+							if r_s5 == 5 then
+								r0 = 46
 							else
-								// @loc tex_codec.hydro:1192
-								if r_s0 == 5 then
-									r0 = 46
+								// @loc tex_codec.hydro:1193
+								if r_s5 == 6 then
+									r0 = 55
 								else
-									// @loc tex_codec.hydro:1193
-									if r_s0 == 6 then
-										r0 = 55
-									else
-										// @loc tex_codec.hydro:1194
-										r0 = 64
-									end
+									// @loc tex_codec.hydro:1194
+									r0 = 64
 								end
 							end
 						end
 					end
 				end
 			end
-			.L200:
 		end
+		.L168:
 		ret
 	end
 
-// @hydro-local _bc7_part2_mask p u32 tex_codec.hydro 1199 1 0 0 4 7
+// @hydro-local _bc7_part2_mask p u32 tex_codec.hydro 1199 2 0 0 4 7
 // @loc tex_codec.hydro:1199
 align 4
 _bc7_part2_mask:
@@ -10815,73 +10970,70 @@ _bc7_part2_mask:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			// @loc tex_codec.hydro:1200
-			if r_s0 == 0 then
-				r0 = 52428
+		let r_s5 @ abi.arg0
+		r_s5:32 := r_s5:32
+		// @loc tex_codec.hydro:1200
+		if r_s5 == 0 then
+			r0 = 52428
+		else
+			// @loc tex_codec.hydro:1201
+			if r_s5 == 1 then
+				r0 = 34952
 			else
-				// @loc tex_codec.hydro:1201
-				if r_s0 == 1 then
-					r0 = 34952
+				// @loc tex_codec.hydro:1202
+				if r_s5 == 2 then
+					r0 = 61166
 				else
-					// @loc tex_codec.hydro:1202
-					if r_s0 == 2 then
-						r0 = 61166
+					// @loc tex_codec.hydro:1203
+					if r_s5 == 3 then
+						r0 = 60616
 					else
-						// @loc tex_codec.hydro:1203
-						if r_s0 == 3 then
-							r0 = 60616
+						// @loc tex_codec.hydro:1204
+						if r_s5 == 4 then
+							r0 = 51328
 						else
-							// @loc tex_codec.hydro:1204
-							if r_s0 == 4 then
-								r0 = 51328
+							// @loc tex_codec.hydro:1205
+							if r_s5 == 5 then
+								r0 = 65260
 							else
-								// @loc tex_codec.hydro:1205
-								if r_s0 == 5 then
-									r0 = 65260
+								// @loc tex_codec.hydro:1206
+								if r_s5 == 6 then
+									r0 = 65224
 								else
-									// @loc tex_codec.hydro:1206
-									if r_s0 == 6 then
-										r0 = 65224
+									// @loc tex_codec.hydro:1207
+									if r_s5 == 7 then
+										r0 = 60544
 									else
-										// @loc tex_codec.hydro:1207
-										if r_s0 == 7 then
-											r0 = 60544
+										// @loc tex_codec.hydro:1208
+										if r_s5 == 8 then
+											r0 = 51200
 										else
-											// @loc tex_codec.hydro:1208
-											if r_s0 == 8 then
-												r0 = 51200
+											// @loc tex_codec.hydro:1209
+											if r_s5 == 9 then
+												r0 = 65516
 											else
-												// @loc tex_codec.hydro:1209
-												if r_s0 == 9 then
-													r0 = 65516
+												// @loc tex_codec.hydro:1210
+												if r_s5 == 10 then
+													r0 = 65152
 												else
-													// @loc tex_codec.hydro:1210
-													if r_s0 == 10 then
-														r0 = 65152
+													// @loc tex_codec.hydro:1211
+													if r_s5 == 11 then
+														r0 = 59392
 													else
-														// @loc tex_codec.hydro:1211
-														if r_s0 == 11 then
-															r0 = 59392
+														// @loc tex_codec.hydro:1212
+														if r_s5 == 12 then
+															r0 = 65512
 														else
-															// @loc tex_codec.hydro:1212
-															if r_s0 == 12 then
-																r0 = 65512
+															// @loc tex_codec.hydro:1213
+															if r_s5 == 13 then
+																r0 = 65280
 															else
-																// @loc tex_codec.hydro:1213
-																if r_s0 == 13 then
-																	r0 = 65280
+																// @loc tex_codec.hydro:1214
+																if r_s5 == 14 then
+																	r0 = 65520
 																else
-																	// @loc tex_codec.hydro:1214
-																	if r_s0 == 14 then
-																		r0 = 65520
-																	else
-																		// @loc tex_codec.hydro:1215
-																		r0 = 61440
-																	end
+																	// @loc tex_codec.hydro:1215
+																	r0 = 61440
 																end
 															end
 														end
@@ -10896,14 +11048,14 @@ _bc7_part2_mask:
 					end
 				end
 			end
-			.L201:
 		end
+		.L169:
 		ret
 	end
 
-// @hydro-local _interp64 e0 u32 tex_codec.hydro 1219 1 1 0 4 7
-// @hydro-local _interp64 e1 u32 tex_codec.hydro 1219 1 2 0 4 7
-// @hydro-local _interp64 w u32 tex_codec.hydro 1219 1 0 0 4 7
+// @hydro-local _interp64 e0 u32 tex_codec.hydro 1219 2 0 0 4 7
+// @hydro-local _interp64 e1 u32 tex_codec.hydro 1219 2 1 0 4 7
+// @hydro-local _interp64 w u32 tex_codec.hydro 1219 2 2 0 4 7
 // @loc tex_codec.hydro:1219
 align 4
 _interp64:
@@ -10911,23 +11063,20 @@ _interp64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s1 := a0
-			r_s1:32 := r_s1:32
-			r_s2 := a1
-			r_s2:32 := r_s2:32
-			r_s0 := a2
-			r_s0:32 := r_s0:32
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		frame locals(e0: u64), align 16
+			r_s5:32 := r_s5:32
+			r_s6:32 := r_s6:32
+			r_s7:32 := r_s7:32
 			// @loc tex_codec.hydro:1220
 			t0 = 64
-			t0 -= r_s0
+			t0 -= r_s7
 			t0:32 := t0:32
-			t0 *= r_s1
+			t0 *= r_s5
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 *= r_s2
+			t0 := r_s7
+			t0 *= r_s6
 			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
@@ -10938,28 +11087,28 @@ _interp64:
 			t0 >>= 6
 			t0 = zext8(t0)
 			r0 := t0
-			.L202:
+			.L170:
 		end
 		ret
 	end
 
 // @hydro-local _find_endpoints_rgba blk const*u8 tex_codec.hydro 1224 1 3 0 8 7
-// @hydro-local _find_endpoints_rgba out_e0 *u8 tex_codec.hydro 1224 0 0 0 8 3
-// @hydro-local _find_endpoints_rgba out_e1 *u8 tex_codec.hydro 1224 0 0 8 8 3
-// @hydro-local _find_endpoints_rgba min_c [4]i64 tex_codec.hydro 1225 0 0 16 32 2
-// @hydro-local _find_endpoints_rgba max_c [4]i64 tex_codec.hydro 1226 0 0 48 32 2
+// @hydro-local _find_endpoints_rgba out_e0 *u8 tex_codec.hydro 1224 0 0 16 8 3
+// @hydro-local _find_endpoints_rgba out_e1 *u8 tex_codec.hydro 1224 0 0 24 8 3
+// @hydro-local _find_endpoints_rgba min_c [4]i64 tex_codec.hydro 1225 0 0 64 32 2
+// @hydro-local _find_endpoints_rgba max_c [4]i64 tex_codec.hydro 1226 0 0 96 32 2
 // @hydro-local _find_endpoints_rgba c u32 tex_codec.hydro 1227 1 0 0 4 6
 // @hydro-local _find_endpoints_rgba i u32 tex_codec.hydro 1234 1 2 0 4 6
 // @hydro-local _find_endpoints_rgba off u64 tex_codec.hydro 1236 1 4 0 8 6
 // @hydro-local _find_endpoints_rgba v i64 tex_codec.hydro 1239 1 1 0 8 6
-// @hydro-local _find_endpoints_rgba ax [4]f64 tex_codec.hydro 1247 0 0 80 32 2
+// @hydro-local _find_endpoints_rgba ax [4]f64 tex_codec.hydro 1247 0 0 128 32 2
 // @hydro-local _find_endpoints_rgba any_span bool tex_codec.hydro 1248 1 1 0 1 6
-// @hydro-local _find_endpoints_rgba min_p f64 tex_codec.hydro 1268 0 0 112 8 2
-// @hydro-local _find_endpoints_rgba max_p f64 tex_codec.hydro 1269 0 0 120 8 2
+// @hydro-local _find_endpoints_rgba min_p f64 tex_codec.hydro 1268 0 0 32 8 2
+// @hydro-local _find_endpoints_rgba max_p f64 tex_codec.hydro 1269 0 0 40 8 2
 // @hydro-local _find_endpoints_rgba best0 u32 tex_codec.hydro 1270 1 4 0 4 6
-// @hydro-local _find_endpoints_rgba best1 u32 tex_codec.hydro 1271 0 0 128 4 2
+// @hydro-local _find_endpoints_rgba best1 u32 tex_codec.hydro 1271 0 0 48 4 2
 // @hydro-local _find_endpoints_rgba off u64 tex_codec.hydro 1274 1 1 0 8 6
-// @hydro-local _find_endpoints_rgba proj f64 tex_codec.hydro 1275 0 0 136 8 2
+// @hydro-local _find_endpoints_rgba proj f64 tex_codec.hydro 1275 0 0 56 8 2
 // @hydro-local _find_endpoints_rgba off0 u64 tex_codec.hydro 1292 1 1 0 8 6
 // @hydro-local _find_endpoints_rgba off1 u64 tex_codec.hydro 1293 1 2 0 8 6
 // @loc tex_codec.hydro:1224
@@ -10970,7 +11119,7 @@ _find_endpoints_rgba:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u8[32], l4: u8[32], l9: u8[32], l11: u64, l12: u64, l14: u64, l16: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l11: u64, l12: u64, l14: u64, l16: u64, l3: u8[32], l4: u8[32], l9: u8[32]), align 16
 			r_s3 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -10979,9 +11128,9 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1227
 			r_s0 = 0
 			// @loc tex_codec.hydro:1228
-			.L204:
+			.L172:
 			if r_s0 >=u 4 then
-				goto .L205
+				goto .L173
 			end
 			// @loc tex_codec.hydro:1229
 			t0 = 255
@@ -10996,14 +11145,14 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L204
-			.L205:
+			goto .L172
+			.L173:
 			// @loc tex_codec.hydro:1234
 			r_s2 = 0
 			// @loc tex_codec.hydro:1235
-			.L206:
+			.L174:
 			if r_s2 >=u 16 then
-				goto .L207
+				goto .L175
 			end
 			// @loc tex_codec.hydro:1236
 			t0 := r_s2
@@ -11012,16 +11161,14 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1237
 			r_s0 = 0
 			// @loc tex_codec.hydro:1238
-			.L208:
+			.L176:
 			if r_s0 >=u 4 then
-				goto .L209
+				goto .L177
 			end
 			// @loc tex_codec.hydro:1239
-			t0 := r_s4
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s4
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -11050,24 +11197,24 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L208
-			.L209:
+			goto .L176
+			.L177:
 			// @loc tex_codec.hydro:1244
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L206
-			.L207:
+			goto .L174
+			.L175:
 			// @loc tex_codec.hydro:1247
 			// @loc tex_codec.hydro:1248
 			r_s1 = 0
 			// @loc tex_codec.hydro:1249
 			r_s0 = 0
 			// @loc tex_codec.hydro:1250
-			.L210:
+			.L178:
 			if r_s0 >=u 4 then
-				goto .L211
+				goto .L179
 			end
 			// @loc tex_codec.hydro:1251
 			addr_stack @t1, frame.l4
@@ -11104,18 +11251,18 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L210
-			.L211:
+			goto .L178
+			.L179:
 			// @loc tex_codec.hydro:1258
 			if r_s1 ~= 0 then
-				goto .L212
+				goto .L180
 			end
 			// @loc tex_codec.hydro:1259
 			r_s0 = 0
 			// @loc tex_codec.hydro:1260
-			.L213:
+			.L181:
 			if r_s0 >=u 4 then
-				goto .L214
+				goto .L182
 			end
 			// @loc tex_codec.hydro:1261
 			t0 := r_s0
@@ -11146,11 +11293,11 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L213
-			.L214:
+			goto .L181
+			.L182:
 			// @loc tex_codec.hydro:1265
-			goto .L203
-			.L212:
+			goto .L171
+			.L180:
 			// @loc tex_codec.hydro:1268
 			movi @t0, 5055640609639927018
 			if_arch aarch64
@@ -11192,9 +11339,9 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1272
 			r_s2 = 0
 			// @loc tex_codec.hydro:1273
-			.L215:
+			.L183:
 			if r_s2 >=u 16 then
-				goto .L216
+				goto .L184
 			end
 			// @loc tex_codec.hydro:1274
 			t0 := r_s2
@@ -11215,23 +11362,20 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1276
 			r_s0 = 0
 			// @loc tex_codec.hydro:1277
-			.L217:
+			.L185:
 			if r_s0 >=u 4 then
-				goto .L218
+				goto .L186
 			end
 			// @loc tex_codec.hydro:1278
-			t0 := r_s1
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s1
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -11282,8 +11426,8 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L217
-			.L218:
+			goto .L185
+			.L186:
 			// @loc tex_codec.hydro:1281
 			addr_stack @t1, frame.l16
 			if_arch aarch64
@@ -11299,10 +11443,10 @@ _find_endpoints_rgba:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L219
+				b.pl .L187
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L219
+				jbe .L187
 			end
 			// @loc tex_codec.hydro:1282
 			addr_stack @t1, frame.l16
@@ -11319,7 +11463,7 @@ _find_endpoints_rgba:
 			end
 			// @loc tex_codec.hydro:1283
 			r_s4 := r_s2
-			.L219:
+			.L187:
 			// @loc tex_codec.hydro:1285
 			addr_stack @t1, frame.l16
 			if_arch aarch64
@@ -11335,10 +11479,10 @@ _find_endpoints_rgba:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L220
+				b.le .L188
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L220
+				jbe .L188
 			end
 			// @loc tex_codec.hydro:1286
 			addr_stack @t1, frame.l16
@@ -11356,14 +11500,14 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1287
 			t0 := r_s2
 			mem64[stack + frame.l14] = t0
-			.L220:
+			.L188:
 			// @loc tex_codec.hydro:1289
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L215
-			.L216:
+			goto .L183
+			.L184:
 			// @loc tex_codec.hydro:1292
 			t0 := r_s4
 			t0 <<= 2
@@ -11375,9 +11519,9 @@ _find_endpoints_rgba:
 			// @loc tex_codec.hydro:1294
 			r_s0 = 0
 			// @loc tex_codec.hydro:1295
-			.L221:
+			.L189:
 			if r_s0 >=u 4 then
-				goto .L222
+				goto .L190
 			end
 			// @loc tex_codec.hydro:1296
 			t0 := r_s0
@@ -11386,11 +11530,9 @@ _find_endpoints_rgba:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			mem64[stack + frame.e1] = t0
 			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 := r_s1
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
@@ -11406,11 +11548,9 @@ _find_endpoints_rgba:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
 			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 := r_s2
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
@@ -11424,17 +11564,17 @@ _find_endpoints_rgba:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L221
-			.L222:
-			.L203:
+			goto .L189
+			.L190:
+			.L171:
 		end
 		ret
 	end
 
-// @hydro-local _quant_mode6_ep ep const*u8 tex_codec.hydro 1303 0 0 0 8 3
-// @hydro-local _quant_mode6_ep out_q7 *u8 tex_codec.hydro 1303 0 0 8 8 3
-// @hydro-local _quant_mode6_ep p_best u8 tex_codec.hydro 1304 0 0 16 1 2
-// @hydro-local _quant_mode6_ep err_best u64 tex_codec.hydro 1305 0 0 24 8 2
+// @hydro-local _quant_mode6_ep ep const*u8 tex_codec.hydro 1303 0 0 8 8 3
+// @hydro-local _quant_mode6_ep out_q7 *u8 tex_codec.hydro 1303 0 0 16 8 3
+// @hydro-local _quant_mode6_ep p_best u8 tex_codec.hydro 1304 0 0 24 1 2
+// @hydro-local _quant_mode6_ep err_best u64 tex_codec.hydro 1305 0 0 32 8 2
 // @hydro-local _quant_mode6_ep p u32 tex_codec.hydro 1306 1 2 0 4 6
 // @hydro-local _quant_mode6_ep err u64 tex_codec.hydro 1308 1 4 0 8 6
 // @hydro-local _quant_mode6_ep c u32 tex_codec.hydro 1309 1 1 0 4 6
@@ -11453,7 +11593,7 @@ _quant_mode6_ep:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			// @loc tex_codec.hydro:1304
@@ -11465,18 +11605,18 @@ _quant_mode6_ep:
 			// @loc tex_codec.hydro:1306
 			r_s2 = 0
 			// @loc tex_codec.hydro:1307
-			.L224:
+			.L192:
 			if r_s2 >=u 2 then
-				goto .L225
+				goto .L193
 			end
 			// @loc tex_codec.hydro:1308
 			r_s4 = 0
 			// @loc tex_codec.hydro:1309
 			r_s1 = 0
 			// @loc tex_codec.hydro:1310
-			.L226:
+			.L194:
 			if r_s1 >=u 4 then
-				goto .L227
+				goto .L195
 			end
 			// @loc tex_codec.hydro:1311
 			t0 := r_s1
@@ -11487,11 +11627,9 @@ _quant_mode6_ep:
 			t0 = mem8[t0]
 			r_s3 := t0
 			// @loc tex_codec.hydro:1312
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			t0 -= t1
 			t0 += 1
 			t0 >>>= 1
@@ -11518,12 +11656,10 @@ _quant_mode6_ep:
 			t0 -= r_s0
 			r_s0 := t0
 			// @loc tex_codec.hydro:1317
-			t0 := r_s4
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 *= r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s4
 			t0 += t1
 			r_s4 := t0
 			// @loc tex_codec.hydro:1318
@@ -11531,8 +11667,8 @@ _quant_mode6_ep:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L226
-			.L227:
+			goto .L194
+			.L195:
 			// @loc tex_codec.hydro:1320
 			t0 = mem64[stack + frame.l3]
 			if r_s4 <u t0 then
@@ -11549,14 +11685,14 @@ _quant_mode6_ep:
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L224
-			.L225:
+			goto .L192
+			.L193:
 			// @loc tex_codec.hydro:1326
 			r_s1 = 0
 			// @loc tex_codec.hydro:1327
-			.L228:
+			.L196:
 			if r_s1 >=u 4 then
-				goto .L229
+				goto .L197
 			end
 			// @loc tex_codec.hydro:1328
 			t0 := r_s1
@@ -11567,11 +11703,9 @@ _quant_mode6_ep:
 			t0 = mem8[t0]
 			r_s0 := t0
 			// @loc tex_codec.hydro:1329
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l2]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s0
 			t0 -= t1
 			t0 += 1
 			t0 >>>= 1
@@ -11600,34 +11734,34 @@ _quant_mode6_ep:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L228
-			.L229:
+			goto .L196
+			.L197:
 			// @loc tex_codec.hydro:1335
 			t0 = mem64[stack + frame.l2]
 			r0 := t0
-			.L223:
+			.L191:
 		end
 		ret
 	end
 
-// @hydro-local _eval_mode6 blk const*u8 tex_codec.hydro 1340 0 0 0 8 3
+// @hydro-local _eval_mode6 blk const*u8 tex_codec.hydro 1340 0 0 24 8 3
 // @hydro-local _eval_mode6 q0 const*u8 tex_codec.hydro 1341 1 1 0 8 7
 // @hydro-local _eval_mode6 p0 u8 tex_codec.hydro 1342 1 2 0 1 7
 // @hydro-local _eval_mode6 q1 const*u8 tex_codec.hydro 1343 1 3 0 8 7
 // @hydro-local _eval_mode6 p1 u8 tex_codec.hydro 1344 1 4 0 1 7
-// @hydro-local _eval_mode6 out_idx *u8 tex_codec.hydro 1345 0 0 8 8 3
-// @hydro-local _eval_mode6 e0 [4]u32 tex_codec.hydro 1347 0 0 16 16 2
-// @hydro-local _eval_mode6 e1 [4]u32 tex_codec.hydro 1348 0 0 32 16 2
+// @hydro-local _eval_mode6 out_idx *u8 tex_codec.hydro 1345 0 0 32 8 3
+// @hydro-local _eval_mode6 e0 [4]u32 tex_codec.hydro 1347 0 0 104 16 2
+// @hydro-local _eval_mode6 e1 [4]u32 tex_codec.hydro 1348 0 0 120 16 2
 // @hydro-local _eval_mode6 c u32 tex_codec.hydro 1349 1 0 0 4 6
-// @hydro-local _eval_mode6 sse u64 tex_codec.hydro 1356 0 0 48 8 2
-// @hydro-local _eval_mode6 i u32 tex_codec.hydro 1357 0 0 56 4 2
+// @hydro-local _eval_mode6 sse u64 tex_codec.hydro 1356 0 0 40 8 2
+// @hydro-local _eval_mode6 i u32 tex_codec.hydro 1357 0 0 48 4 2
 // @hydro-local _eval_mode6 off u64 tex_codec.hydro 1359 1 0 0 8 6
-// @hydro-local _eval_mode6 tr i64 tex_codec.hydro 1360 0 0 64 8 2
-// @hydro-local _eval_mode6 tg i64 tex_codec.hydro 1361 0 0 72 8 2
-// @hydro-local _eval_mode6 tb i64 tex_codec.hydro 1362 0 0 80 8 2
-// @hydro-local _eval_mode6 ta i64 tex_codec.hydro 1363 0 0 88 8 2
-// @hydro-local _eval_mode6 best_k u8 tex_codec.hydro 1365 0 0 96 1 2
-// @hydro-local _eval_mode6 best_d u64 tex_codec.hydro 1366 0 0 104 8 2
+// @hydro-local _eval_mode6 tr i64 tex_codec.hydro 1360 0 0 56 8 2
+// @hydro-local _eval_mode6 tg i64 tex_codec.hydro 1361 0 0 64 8 2
+// @hydro-local _eval_mode6 tb i64 tex_codec.hydro 1362 0 0 72 8 2
+// @hydro-local _eval_mode6 ta i64 tex_codec.hydro 1363 0 0 80 8 2
+// @hydro-local _eval_mode6 best_k u8 tex_codec.hydro 1365 0 0 88 1 2
+// @hydro-local _eval_mode6 best_d u64 tex_codec.hydro 1366 0 0 96 8 2
 // @hydro-local _eval_mode6 k u32 tex_codec.hydro 1367 1 0 0 4 6
 // @hydro-local _eval_mode6 w u32 tex_codec.hydro 1369 1 1 0 4 6
 // @hydro-local _eval_mode6 dr i64 tex_codec.hydro 1370 1 2 0 8 6
@@ -11653,7 +11787,7 @@ _eval_mode6:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l6: u8[16], l7: u8[16], l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l5: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l6: u8[16], l7: u8[16]), align 16
 			t0 = zext8(t0)
 			r_s4 := t0
 			t0 := t1
@@ -11668,9 +11802,9 @@ _eval_mode6:
 			// @loc tex_codec.hydro:1349
 			r_s0 = 0
 			// @loc tex_codec.hydro:1350
-			.L231:
+			.L199:
 			if r_s0 >=u 4 then
-				goto .L232
+				goto .L200
 			end
 			// @loc tex_codec.hydro:1351
 			t0 := r_s0
@@ -11679,12 +11813,10 @@ _eval_mode6:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
@@ -11697,12 +11829,10 @@ _eval_mode6:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
@@ -11713,8 +11843,8 @@ _eval_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L231
-			.L232:
+			goto .L199
+			.L200:
 			// @loc tex_codec.hydro:1356
 			t0 = 0
 			mem64[stack + frame.l9] = t0
@@ -11722,10 +11852,10 @@ _eval_mode6:
 			t0 = 0
 			mem64[stack + frame.l10] = t0
 			// @loc tex_codec.hydro:1358
-			.L233:
+			.L201:
 			t0 = mem64[stack + frame.l10]
 			if t0 >=u 16 then
-				goto .L234
+				goto .L202
 			end
 			// @loc tex_codec.hydro:1359
 			t0 = mem64[stack + frame.l10]
@@ -11772,9 +11902,9 @@ _eval_mode6:
 			// @loc tex_codec.hydro:1367
 			r_s0 = 0
 			// @loc tex_codec.hydro:1368
-			.L235:
+			.L203:
 			if r_s0 >=u 16 then
-				goto .L236
+				goto .L204
 			end
 			// @loc tex_codec.hydro:1369
 			a0 := r_s0
@@ -11783,27 +11913,25 @@ _eval_mode6:
 			t0:32 := t0:32
 			r_s1 := t0
 			// @loc tex_codec.hydro:1370
-			t0 = mem64[stack + frame.l12]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0]
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s1
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s1
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -11811,31 +11939,29 @@ _eval_mode6:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l12]
 			t0 -= t1
 			r_s2 := t0
 			// @loc tex_codec.hydro:1371
-			t0 = mem64[stack + frame.l13]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 4]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 4]
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s1
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s1
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -11843,31 +11969,29 @@ _eval_mode6:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l13]
 			t0 -= t1
 			r_s3 := t0
 			// @loc tex_codec.hydro:1372
-			t0 = mem64[stack + frame.l14]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 8]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s1
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s1
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -11875,31 +11999,29 @@ _eval_mode6:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l14]
 			t0 -= t1
 			r_s4 := t0
 			// @loc tex_codec.hydro:1373
-			t0 = mem64[stack + frame.l15]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 12]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 12]
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s1
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s1
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -11907,7 +12029,7 @@ _eval_mode6:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l15]
 			t0 -= t1
 			r_s1 := t0
 			// @loc tex_codec.hydro:1374
@@ -11948,8 +12070,8 @@ _eval_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L235
-			.L236:
+			goto .L203
+			.L204:
 			// @loc tex_codec.hydro:1381
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.e0] = t0
@@ -11969,53 +12091,53 @@ _eval_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l10] = t0
-			goto .L233
-			.L234:
+			goto .L201
+			.L202:
 			// @loc tex_codec.hydro:1385
 			t0 = mem64[stack + frame.l9]
 			r0 := t0
-			.L230:
+			.L198:
 		end
 		ret
 	end
 
 // @hydro-local _fit_bc7_mode6 blk const*u8 tex_codec.hydro 1389 1 2 0 8 7
-// @hydro-local _fit_bc7_mode6 out_lo *u64 tex_codec.hydro 1389 0 0 0 8 3
-// @hydro-local _fit_bc7_mode6 out_hi *u64 tex_codec.hydro 1389 0 0 8 8 3
-// @hydro-local _fit_bc7_mode6 ep0 [4]u8 tex_codec.hydro 1390 0 0 16 4 2
-// @hydro-local _fit_bc7_mode6 ep1 [4]u8 tex_codec.hydro 1391 0 0 24 4 2
-// @hydro-local _fit_bc7_mode6 q0 [4]u8 tex_codec.hydro 1394 0 0 32 4 2
-// @hydro-local _fit_bc7_mode6 q1 [4]u8 tex_codec.hydro 1395 0 0 40 4 2
+// @hydro-local _fit_bc7_mode6 out_lo *u64 tex_codec.hydro 1389 0 0 8 8 3
+// @hydro-local _fit_bc7_mode6 out_hi *u64 tex_codec.hydro 1389 0 0 16 8 3
+// @hydro-local _fit_bc7_mode6 ep0 [4]u8 tex_codec.hydro 1390 0 0 24 4 2
+// @hydro-local _fit_bc7_mode6 ep1 [4]u8 tex_codec.hydro 1391 0 0 32 4 2
+// @hydro-local _fit_bc7_mode6 q0 [4]u8 tex_codec.hydro 1394 0 0 40 4 2
+// @hydro-local _fit_bc7_mode6 q1 [4]u8 tex_codec.hydro 1395 0 0 48 4 2
 // @hydro-local _fit_bc7_mode6 p0 u8 tex_codec.hydro 1396 1 4 0 1 6
-// @hydro-local _fit_bc7_mode6 p1 u8 tex_codec.hydro 1397 0 0 48 1 2
-// @hydro-local _fit_bc7_mode6 idx [16]u8 tex_codec.hydro 1399 0 0 56 16 2
-// @hydro-local _fit_bc7_mode6 best_sse u64 tex_codec.hydro 1400 0 0 72 8 2
-// @hydro-local _fit_bc7_mode6 a00 f64 tex_codec.hydro 1403 0 0 80 8 2
-// @hydro-local _fit_bc7_mode6 a01 f64 tex_codec.hydro 1404 0 0 88 8 2
-// @hydro-local _fit_bc7_mode6 a11 f64 tex_codec.hydro 1405 0 0 96 8 2
-// @hydro-local _fit_bc7_mode6 b0 [4]f64 tex_codec.hydro 1406 0 0 104 32 2
-// @hydro-local _fit_bc7_mode6 b1 [4]f64 tex_codec.hydro 1407 0 0 136 32 2
+// @hydro-local _fit_bc7_mode6 p1 u8 tex_codec.hydro 1397 0 0 56 1 2
+// @hydro-local _fit_bc7_mode6 idx [16]u8 tex_codec.hydro 1399 0 0 192 16 2
+// @hydro-local _fit_bc7_mode6 best_sse u64 tex_codec.hydro 1400 0 0 64 8 2
+// @hydro-local _fit_bc7_mode6 a00 f64 tex_codec.hydro 1403 0 0 72 8 2
+// @hydro-local _fit_bc7_mode6 a01 f64 tex_codec.hydro 1404 0 0 80 8 2
+// @hydro-local _fit_bc7_mode6 a11 f64 tex_codec.hydro 1405 0 0 88 8 2
+// @hydro-local _fit_bc7_mode6 b0 [4]f64 tex_codec.hydro 1406 0 0 208 32 2
+// @hydro-local _fit_bc7_mode6 b1 [4]f64 tex_codec.hydro 1407 0 0 240 32 2
 // @hydro-local _fit_bc7_mode6 c u32 tex_codec.hydro 1408 1 0 0 4 6
 // @hydro-local _fit_bc7_mode6 i u32 tex_codec.hydro 1415 1 1 0 4 6
-// @hydro-local _fit_bc7_mode6 w1 f64 tex_codec.hydro 1417 0 0 168 8 2
-// @hydro-local _fit_bc7_mode6 w0 f64 tex_codec.hydro 1418 0 0 176 8 2
+// @hydro-local _fit_bc7_mode6 w1 f64 tex_codec.hydro 1417 0 0 96 8 2
+// @hydro-local _fit_bc7_mode6 w0 f64 tex_codec.hydro 1418 0 0 104 8 2
 // @hydro-local _fit_bc7_mode6 off u64 tex_codec.hydro 1422 1 3 0 8 6
-// @hydro-local _fit_bc7_mode6 fv f64 tex_codec.hydro 1425 0 0 184 8 2
-// @hydro-local _fit_bc7_mode6 det f64 tex_codec.hydro 1433 0 0 192 8 2
-// @hydro-local _fit_bc7_mode6 inv f64 tex_codec.hydro 1435 0 0 200 8 2
-// @hydro-local _fit_bc7_mode6 nep0 [4]u8 tex_codec.hydro 1436 0 0 208 4 2
-// @hydro-local _fit_bc7_mode6 nep1 [4]u8 tex_codec.hydro 1437 0 0 216 4 2
-// @hydro-local _fit_bc7_mode6 nq0 [4]u8 tex_codec.hydro 1444 0 0 224 4 2
-// @hydro-local _fit_bc7_mode6 nq1 [4]u8 tex_codec.hydro 1445 0 0 232 4 2
+// @hydro-local _fit_bc7_mode6 fv f64 tex_codec.hydro 1425 0 0 112 8 2
+// @hydro-local _fit_bc7_mode6 det f64 tex_codec.hydro 1433 0 0 120 8 2
+// @hydro-local _fit_bc7_mode6 inv f64 tex_codec.hydro 1435 0 0 128 8 2
+// @hydro-local _fit_bc7_mode6 nep0 [4]u8 tex_codec.hydro 1436 0 0 136 4 2
+// @hydro-local _fit_bc7_mode6 nep1 [4]u8 tex_codec.hydro 1437 0 0 144 4 2
+// @hydro-local _fit_bc7_mode6 nq0 [4]u8 tex_codec.hydro 1444 0 0 152 4 2
+// @hydro-local _fit_bc7_mode6 nq1 [4]u8 tex_codec.hydro 1445 0 0 160 4 2
 // @hydro-local _fit_bc7_mode6 np0 u8 tex_codec.hydro 1446 1 3 0 1 6
-// @hydro-local _fit_bc7_mode6 np1 u8 tex_codec.hydro 1447 0 0 240 1 2
-// @hydro-local _fit_bc7_mode6 nidx [16]u8 tex_codec.hydro 1448 0 0 248 16 2
+// @hydro-local _fit_bc7_mode6 np1 u8 tex_codec.hydro 1447 0 0 168 1 2
+// @hydro-local _fit_bc7_mode6 nidx [16]u8 tex_codec.hydro 1448 0 0 272 16 2
 // @hydro-local _fit_bc7_mode6 nsse u64 tex_codec.hydro 1449 1 2 0 8 6
 // @hydro-local _fit_bc7_mode6 tmp *u8 tex_codec.hydro 1454 1 2 0 8 6
 // @hydro-local _fit_bc7_mode6 tv u8 tex_codec.hydro 1464 1 2 0 1 6
 // @hydro-local _fit_bc7_mode6 tp u8 tex_codec.hydro 1469 1 0 0 1 6
-// @hydro-local _fit_bc7_mode6 lo u64 tex_codec.hydro 1481 0 0 264 8 2
-// @hydro-local _fit_bc7_mode6 hi u64 tex_codec.hydro 1482 0 0 272 8 2
+// @hydro-local _fit_bc7_mode6 lo u64 tex_codec.hydro 1481 0 0 176 8 2
+// @hydro-local _fit_bc7_mode6 hi u64 tex_codec.hydro 1482 0 0 184 8 2
 // @hydro-local _fit_bc7_mode6 pos u32 tex_codec.hydro 1495 1 0 0 4 6
 // @loc tex_codec.hydro:1389
 align 4
@@ -12025,7 +12147,7 @@ _fit_bc7_mode6:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u8[16], l10: u64, l11: u64, l12: u64, l13: u64, l14: u8[32], l15: u8[32], l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l30: u8[16], l35: u64, l36: u64, e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l35: u64, l36: u64, l9: u8[16], l14: u8[32], l15: u8[32], l30: u8[16]), outargs 48, align 16
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -12162,9 +12284,9 @@ _fit_bc7_mode6:
 			// @loc tex_codec.hydro:1408
 			r_s0 = 0
 			// @loc tex_codec.hydro:1409
-			.L238:
+			.L206:
 			if r_s0 >=u 4 then
-				goto .L239
+				goto .L207
 			end
 			// @loc tex_codec.hydro:1410
 			t0 = 0
@@ -12179,19 +12301,18 @@ _fit_bc7_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L238
-			.L239:
+			goto .L206
+			.L207:
 			// @loc tex_codec.hydro:1415
 			r_s1 = 0
 			// @loc tex_codec.hydro:1416
-			.L240:
+			.L208:
 			if r_s1 >=u 16 then
-				goto .L241
+				goto .L209
 			end
 			// @loc tex_codec.hydro:1417
 			addr_stack @t1, frame.l9
 			t0 = mem8[t1 + r_s1]
-			t0:32 := t0:32
 			a0 := t0
 			invoke _bc7_w4
 			t0 := r0
@@ -12361,23 +12482,20 @@ _fit_bc7_mode6:
 			// @loc tex_codec.hydro:1423
 			r_s0 = 0
 			// @loc tex_codec.hydro:1424
-			.L242:
+			.L210:
 			if r_s0 >=u 4 then
-				goto .L243
+				goto .L211
 			end
 			// @loc tex_codec.hydro:1425
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -12483,15 +12601,15 @@ _fit_bc7_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L242
-			.L243:
+			goto .L210
+			.L211:
 			// @loc tex_codec.hydro:1430
 			t0 := r_s1
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L240
-			.L241:
+			goto .L208
+			.L209:
 			// @loc tex_codec.hydro:1433
 			addr_stack @t1, frame.l11
 			if_arch aarch64
@@ -12568,10 +12686,10 @@ _fit_bc7_mode6:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L244
+				b.le .L212
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L244
+				jbe .L212
 			end
 			// @loc tex_codec.hydro:1435
 			movi @t0, 4607182418800017408
@@ -12602,9 +12720,9 @@ _fit_bc7_mode6:
 			// @loc tex_codec.hydro:1438
 			r_s0 = 0
 			// @loc tex_codec.hydro:1439
-			.L245:
+			.L213:
 			if r_s0 >=u 4 then
-				goto .L246
+				goto .L214
 			end
 			// @loc tex_codec.hydro:1440
 			addr_stack @t1, frame.l14
@@ -12702,14 +12820,14 @@ _fit_bc7_mode6:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L248
+				b.hi .L216
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L248
+				jb .L216
 			end
 			t0 = 0
-			goto .L247
-			.L248:
+			goto .L215
+			.L216:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -12724,14 +12842,14 @@ _fit_bc7_mode6:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L249
+				b.lt .L217
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L249
+				jb .L217
 			end
 			t0 = 255
-			goto .L247
-			.L249:
+			goto .L215
+			.L217:
 			t0 = mem64[stack + frame.e0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -12742,7 +12860,7 @@ _fit_bc7_mode6:
 			end
 			t0:32 := t0:32
 			t0 = zext8(t0)
-			.L247:
+			.L215:
 			addr_stack @t1, frame.l24
 			mem8[t1 + r_s0] = t0
 			// @loc tex_codec.hydro:1441
@@ -12841,14 +12959,14 @@ _fit_bc7_mode6:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L251
+				b.hi .L219
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L251
+				jb .L219
 			end
 			t0 = 0
-			goto .L250
-			.L251:
+			goto .L218
+			.L219:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -12863,14 +12981,14 @@ _fit_bc7_mode6:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L252
+				b.lt .L220
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L252
+				jb .L220
 			end
 			t0 = 255
-			goto .L250
-			.L252:
+			goto .L218
+			.L220:
 			t0 = mem64[stack + frame.e0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -12881,7 +12999,7 @@ _fit_bc7_mode6:
 			end
 			t0:32 := t0:32
 			t0 = zext8(t0)
-			.L250:
+			.L218:
 			addr_stack @t1, frame.l25
 			mem8[t1 + r_s0] = t0
 			// @loc tex_codec.hydro:1442
@@ -12889,8 +13007,8 @@ _fit_bc7_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L245
-			.L246:
+			goto .L213
+			.L214:
 			// @loc tex_codec.hydro:1444
 			// @loc tex_codec.hydro:1445
 			// @loc tex_codec.hydro:1446
@@ -13029,7 +13147,7 @@ _fit_bc7_mode6:
 				t0 := r0
 				r_s2 := t0
 			end
-			.L244:
+			.L212:
 			// @loc tex_codec.hydro:1461
 			addr_stack @t0, frame.l9
 			t0 = mem8[t0]
@@ -13037,9 +13155,9 @@ _fit_bc7_mode6:
 				// @loc tex_codec.hydro:1462
 				r_s0 = 0
 				// @loc tex_codec.hydro:1463
-				.L253:
+				.L221:
 				if r_s0 >=u 4 then
-					goto .L254
+					goto .L222
 				end
 				// @loc tex_codec.hydro:1464
 				addr_stack @t1, frame.l5
@@ -13059,8 +13177,8 @@ _fit_bc7_mode6:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L253
-				.L254:
+				goto .L221
+				.L222:
 				// @loc tex_codec.hydro:1469
 				r_s0 := r_s4
 				// @loc tex_codec.hydro:1470
@@ -13071,17 +13189,15 @@ _fit_bc7_mode6:
 				// @loc tex_codec.hydro:1472
 				r_s1 = 0
 				// @loc tex_codec.hydro:1473
-				.L255:
+				.L223:
 				if r_s1 >=u 16 then
-					goto .L256
+					goto .L224
 				end
 				// @loc tex_codec.hydro:1474
-				t0 = 15
-				mem64[stack + frame.e0] = t0
 				addr_stack @t1, frame.l9
 				t0 = mem8[t1 + r_s1]
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = 15
 				t0 -= t1
 				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
@@ -13091,8 +13207,8 @@ _fit_bc7_mode6:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L255
-				.L256:
+				goto .L223
+				.L224:
 			end
 			// @loc tex_codec.hydro:1481
 			t0 = 0
@@ -13306,9 +13422,9 @@ _fit_bc7_mode6:
 			// @loc tex_codec.hydro:1496
 			r_s1 = 1
 			// @loc tex_codec.hydro:1497
-			.L257:
+			.L225:
 			if r_s1 >=u 16 then
-				goto .L258
+				goto .L226
 			end
 			// @loc tex_codec.hydro:1498
 			addr_stack @t0, frame.l35
@@ -13337,8 +13453,8 @@ _fit_bc7_mode6:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L257
-			.L258:
+			goto .L225
+			.L226:
 			// @loc tex_codec.hydro:1503
 			t0 = mem64[stack + frame.l1]
 			t1 := t0
@@ -13352,14 +13468,14 @@ _fit_bc7_mode6:
 			// @loc tex_codec.hydro:1505
 			t0 = mem64[stack + frame.l10]
 			r0 := t0
-			.L237:
+			.L205:
 		end
 		ret
 	end
 
-// @hydro-local _unquant_mode1 q6 u32 tex_codec.hydro 1508 1 0 0 4 7
-// @hydro-local _unquant_mode1 p u32 tex_codec.hydro 1508 1 1 0 4 7
-// @hydro-local _unquant_mode1 v7 u32 tex_codec.hydro 1509 1 0 0 4 6
+// @hydro-local _unquant_mode1 q6 u32 tex_codec.hydro 1508 2 0 0 4 7
+// @hydro-local _unquant_mode1 p u32 tex_codec.hydro 1508 2 1 0 4 7
+// @hydro-local _unquant_mode1 v7 u32 tex_codec.hydro 1509 2 3 0 4 6
 // @loc tex_codec.hydro:1508
 align 4
 _unquant_mode1:
@@ -13367,73 +13483,71 @@ _unquant_mode1:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, locals(e0: u64), align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			r_s5:32 := r_s5:32
+			r_s6:32 := r_s6:32
 			// @loc tex_codec.hydro:1509
-			t0 := r_s0
+			t0 := r_s5
 			t0 <<= 1
 			t0:32 := t0:32
-			t0 |= r_s1
-			r_s0 := t0
+			t0 |= r_s6
+			r_s8 := t0
 			// @loc tex_codec.hydro:1510
-			t0 := r_s0
+			t0 := r_s8
 			t0 <<= 1
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
+			t0 := r_s8
 			t0 >>= 6
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r0 := t0
-			.L259:
+			.L227:
 		end
 		ret
 	end
 
-// @hydro-local _fit_mode1_subset blk const*u8 tex_codec.hydro 1515 0 0 0 8 3
-// @hydro-local _fit_mode1_subset mask u16 tex_codec.hydro 1516 0 0 8 2 3
-// @hydro-local _fit_mode1_subset out_q0 *u8 tex_codec.hydro 1517 0 0 16 8 3
-// @hydro-local _fit_mode1_subset out_q1 *u8 tex_codec.hydro 1518 0 0 24 8 3
-// @hydro-local _fit_mode1_subset out_p *u8 tex_codec.hydro 1519 0 0 32 8 3
-// @hydro-local _fit_mode1_subset out_idx *u8 tex_codec.hydro 1520 0 0 40 8 3
-// @hydro-local _fit_mode1_subset ep0 [3]u8 tex_codec.hydro 1522 0 0 48 3 2
-// @hydro-local _fit_mode1_subset ep1 [3]u8 tex_codec.hydro 1523 0 0 56 3 2
-// @hydro-local _fit_mode1_subset e0r u8 tex_codec.hydro 1525 0 0 64 1 2
-// @hydro-local _fit_mode1_subset e0g u8 tex_codec.hydro 1526 0 0 72 1 2
-// @hydro-local _fit_mode1_subset e0b u8 tex_codec.hydro 1527 0 0 80 1 2
-// @hydro-local _fit_mode1_subset e1r u8 tex_codec.hydro 1528 0 0 88 1 2
-// @hydro-local _fit_mode1_subset e1g u8 tex_codec.hydro 1529 0 0 96 1 2
-// @hydro-local _fit_mode1_subset e1b u8 tex_codec.hydro 1530 0 0 104 1 2
-// @hydro-local _fit_mode1_subset best_sse u64 tex_codec.hydro 1531 0 0 112 8 2
-// @hydro-local _fit_mode1_subset best_p u8 tex_codec.hydro 1532 0 0 120 1 2
-// @hydro-local _fit_mode1_subset bq0 [3]u8 tex_codec.hydro 1533 0 0 128 3 2
-// @hydro-local _fit_mode1_subset bq1 [3]u8 tex_codec.hydro 1534 0 0 136 3 2
-// @hydro-local _fit_mode1_subset bidx [16]u8 tex_codec.hydro 1535 0 0 144 16 2
-// @hydro-local _fit_mode1_subset p u32 tex_codec.hydro 1537 0 0 160 4 2
+// @hydro-local _fit_mode1_subset blk const*u8 tex_codec.hydro 1515 0 0 24 8 3
+// @hydro-local _fit_mode1_subset mask u16 tex_codec.hydro 1516 0 0 32 2 3
+// @hydro-local _fit_mode1_subset out_q0 *u8 tex_codec.hydro 1517 0 0 40 8 3
+// @hydro-local _fit_mode1_subset out_q1 *u8 tex_codec.hydro 1518 0 0 48 8 3
+// @hydro-local _fit_mode1_subset out_p *u8 tex_codec.hydro 1519 0 0 56 8 3
+// @hydro-local _fit_mode1_subset out_idx *u8 tex_codec.hydro 1520 0 0 64 8 3
+// @hydro-local _fit_mode1_subset ep0 [3]u8 tex_codec.hydro 1522 0 0 72 3 2
+// @hydro-local _fit_mode1_subset ep1 [3]u8 tex_codec.hydro 1523 0 0 80 3 2
+// @hydro-local _fit_mode1_subset e0r u8 tex_codec.hydro 1525 0 0 88 1 2
+// @hydro-local _fit_mode1_subset e0g u8 tex_codec.hydro 1526 0 0 96 1 2
+// @hydro-local _fit_mode1_subset e0b u8 tex_codec.hydro 1527 0 0 104 1 2
+// @hydro-local _fit_mode1_subset e1r u8 tex_codec.hydro 1528 0 0 112 1 2
+// @hydro-local _fit_mode1_subset e1g u8 tex_codec.hydro 1529 0 0 120 1 2
+// @hydro-local _fit_mode1_subset e1b u8 tex_codec.hydro 1530 0 0 128 1 2
+// @hydro-local _fit_mode1_subset best_sse u64 tex_codec.hydro 1531 0 0 136 8 2
+// @hydro-local _fit_mode1_subset best_p u8 tex_codec.hydro 1532 0 0 144 1 2
+// @hydro-local _fit_mode1_subset bq0 [3]u8 tex_codec.hydro 1533 0 0 152 3 2
+// @hydro-local _fit_mode1_subset bq1 [3]u8 tex_codec.hydro 1534 0 0 160 3 2
+// @hydro-local _fit_mode1_subset bidx [16]u8 tex_codec.hydro 1535 0 0 288 16 2
+// @hydro-local _fit_mode1_subset p u32 tex_codec.hydro 1537 0 0 168 4 2
 // @hydro-local _fit_mode1_subset p2 i64 tex_codec.hydro 1539 1 0 0 8 6
-// @hydro-local _fit_mode1_subset q0 [3]u8 tex_codec.hydro 1540 0 0 168 3 2
-// @hydro-local _fit_mode1_subset q1 [3]u8 tex_codec.hydro 1541 0 0 176 3 2
+// @hydro-local _fit_mode1_subset q0 [3]u8 tex_codec.hydro 1540 0 0 176 3 2
+// @hydro-local _fit_mode1_subset q1 [3]u8 tex_codec.hydro 1541 0 0 184 3 2
 // @hydro-local _fit_mode1_subset c u32 tex_codec.hydro 1548 1 0 0 4 6
-// @hydro-local _fit_mode1_subset u0r u32 tex_codec.hydro 1555 0 0 184 4 2
-// @hydro-local _fit_mode1_subset u0g u32 tex_codec.hydro 1556 0 0 192 4 2
-// @hydro-local _fit_mode1_subset u0b u32 tex_codec.hydro 1557 0 0 200 4 2
-// @hydro-local _fit_mode1_subset u1r u32 tex_codec.hydro 1558 0 0 208 4 2
-// @hydro-local _fit_mode1_subset u1g u32 tex_codec.hydro 1559 0 0 216 4 2
-// @hydro-local _fit_mode1_subset u1b u32 tex_codec.hydro 1560 0 0 224 4 2
-// @hydro-local _fit_mode1_subset sse u64 tex_codec.hydro 1562 0 0 232 8 2
-// @hydro-local _fit_mode1_subset tidx [16]u8 tex_codec.hydro 1563 0 0 240 16 2
+// @hydro-local _fit_mode1_subset u0r u32 tex_codec.hydro 1555 0 0 192 4 2
+// @hydro-local _fit_mode1_subset u0g u32 tex_codec.hydro 1556 0 0 200 4 2
+// @hydro-local _fit_mode1_subset u0b u32 tex_codec.hydro 1557 0 0 208 4 2
+// @hydro-local _fit_mode1_subset u1r u32 tex_codec.hydro 1558 0 0 216 4 2
+// @hydro-local _fit_mode1_subset u1g u32 tex_codec.hydro 1559 0 0 224 4 2
+// @hydro-local _fit_mode1_subset u1b u32 tex_codec.hydro 1560 0 0 232 4 2
+// @hydro-local _fit_mode1_subset sse u64 tex_codec.hydro 1562 0 0 240 8 2
+// @hydro-local _fit_mode1_subset tidx [16]u8 tex_codec.hydro 1563 0 0 304 16 2
 // @hydro-local _fit_mode1_subset i u32 tex_codec.hydro 1564 1 2 0 4 6
 // @hydro-local _fit_mode1_subset off u64 tex_codec.hydro 1567 1 0 0 8 6
-// @hydro-local _fit_mode1_subset tr i64 tex_codec.hydro 1568 0 0 256 8 2
-// @hydro-local _fit_mode1_subset tg i64 tex_codec.hydro 1569 0 0 264 8 2
-// @hydro-local _fit_mode1_subset tb i64 tex_codec.hydro 1570 0 0 272 8 2
-// @hydro-local _fit_mode1_subset bk u8 tex_codec.hydro 1571 0 0 280 1 2
-// @hydro-local _fit_mode1_subset bd u64 tex_codec.hydro 1572 0 0 288 8 2
+// @hydro-local _fit_mode1_subset tr i64 tex_codec.hydro 1568 0 0 248 8 2
+// @hydro-local _fit_mode1_subset tg i64 tex_codec.hydro 1569 0 0 256 8 2
+// @hydro-local _fit_mode1_subset tb i64 tex_codec.hydro 1570 0 0 264 8 2
+// @hydro-local _fit_mode1_subset bk u8 tex_codec.hydro 1571 0 0 272 1 2
+// @hydro-local _fit_mode1_subset bd u64 tex_codec.hydro 1572 0 0 280 8 2
 // @hydro-local _fit_mode1_subset k u32 tex_codec.hydro 1573 1 0 0 4 6
 // @hydro-local _fit_mode1_subset w u32 tex_codec.hydro 1575 1 1 0 4 6
 // @hydro-local _fit_mode1_subset dr i64 tex_codec.hydro 1576 1 3 0 8 6
@@ -13461,7 +13575,7 @@ _fit_mode1_subset:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u8[16], l19: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u8[16], l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l18: u8[16], l31: u8[16]), align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -13526,10 +13640,10 @@ _fit_mode1_subset:
 			t0 = 0
 			mem64[stack + frame.l19] = t0
 			// @loc tex_codec.hydro:1538
-			.L261:
+			.L229:
 			t0 = mem64[stack + frame.l19]
 			if t0 >=u 2 then
-				goto .L262
+				goto .L230
 			end
 			// @loc tex_codec.hydro:1539
 			t0 = mem64[stack + frame.l19]
@@ -13551,16 +13665,16 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L263
+				goto .L231
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L263
+				goto .L231
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L263:
+			.L231:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1543
@@ -13577,16 +13691,16 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L264
+				goto .L232
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L264
+				goto .L232
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L264:
+			.L232:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1544
@@ -13603,16 +13717,16 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L265
+				goto .L233
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L265
+				goto .L233
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L265:
+			.L233:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1545
@@ -13629,16 +13743,16 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L266
+				goto .L234
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L266
+				goto .L234
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L266:
+			.L234:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1546
@@ -13655,16 +13769,16 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L267
+				goto .L235
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L267
+				goto .L235
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L267:
+			.L235:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1547
@@ -13681,24 +13795,24 @@ _fit_mode1_subset:
 			mem64[stack + frame.e1] = t0
 			if t0 <=s 0 then
 				t0 = 0
-				goto .L268
+				goto .L236
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 >=s 255 then
 				t0 = 255
-				goto .L268
+				goto .L236
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 = zext8(t0)
-			.L268:
+			.L236:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc tex_codec.hydro:1548
 			r_s0 = 0
 			// @loc tex_codec.hydro:1549
-			.L269:
+			.L237:
 			if r_s0 >=u 3 then
-				goto .L270
+				goto .L238
 			end
 			// @loc tex_codec.hydro:1550
 			addr_stack @t1, frame.l21
@@ -13721,12 +13835,11 @@ _fit_mode1_subset:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L269
-			.L270:
+			goto .L237
+			.L238:
 			// @loc tex_codec.hydro:1555
 			addr_stack @t0, frame.l21
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 <<= 1
 			t0:32 := t0:32
@@ -13741,12 +13854,11 @@ _fit_mode1_subset:
 			t1 := t0
 			t0 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L271:
+			.L239:
 			mem64[stack + frame.l24] = t0
 			// @loc tex_codec.hydro:1556
 			addr_stack @t0, frame.l21
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 <<= 1
 			t0:32 := t0:32
@@ -13761,12 +13873,11 @@ _fit_mode1_subset:
 			t1 := t0
 			t0 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L272:
+			.L240:
 			mem64[stack + frame.l25] = t0
 			// @loc tex_codec.hydro:1557
 			addr_stack @t0, frame.l21
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 <<= 1
 			t0:32 := t0:32
@@ -13781,12 +13892,11 @@ _fit_mode1_subset:
 			t1 := t0
 			t0 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L273:
+			.L241:
 			mem64[stack + frame.l26] = t0
 			// @loc tex_codec.hydro:1558
 			addr_stack @t0, frame.l22
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			a0 := t0
 			a1 = mem64[stack + frame.l19]
 			invoke _unquant_mode1
@@ -13796,7 +13906,6 @@ _fit_mode1_subset:
 			// @loc tex_codec.hydro:1559
 			addr_stack @t0, frame.l22
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
 			a0 := t0
 			a1 = mem64[stack + frame.l19]
 			invoke _unquant_mode1
@@ -13806,7 +13915,6 @@ _fit_mode1_subset:
 			// @loc tex_codec.hydro:1560
 			addr_stack @t0, frame.l22
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
 			a0 := t0
 			a1 = mem64[stack + frame.l19]
 			invoke _unquant_mode1
@@ -13820,17 +13928,15 @@ _fit_mode1_subset:
 			// @loc tex_codec.hydro:1564
 			r_s2 = 0
 			// @loc tex_codec.hydro:1565
-			.L274:
+			.L242:
 			if r_s2 >=u 16 then
-				goto .L275
+				goto .L243
 			end
 			// @loc tex_codec.hydro:1566
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			t0 = zext16(t0)
 			t1 &= 15
 			if_arch x86
@@ -13878,9 +13984,9 @@ _fit_mode1_subset:
 				// @loc tex_codec.hydro:1573
 				r_s0 = 0
 				// @loc tex_codec.hydro:1574
-				.L276:
+				.L244:
 				if r_s0 >=u 8 then
-					goto .L277
+					goto .L245
 				end
 				// @loc tex_codec.hydro:1575
 				a0 := r_s0
@@ -13889,21 +13995,19 @@ _fit_mode1_subset:
 				t0:32 := t0:32
 				r_s1 := t0
 				// @loc tex_codec.hydro:1576
-				t0 = mem64[stack + frame.l34]
-				mem64[stack + frame.e0] = t0
 				t0 = 64
 				t0 -= r_s1
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l24]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l27]
 				t0 *= t1
 				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -13911,25 +14015,23 @@ _fit_mode1_subset:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l34]
 				t0 -= t1
 				r_s3 := t0
 				// @loc tex_codec.hydro:1577
-				t0 = mem64[stack + frame.l35]
-				mem64[stack + frame.e0] = t0
 				t0 = 64
 				t0 -= r_s1
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l25]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l28]
 				t0 *= t1
 				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -13937,25 +14039,23 @@ _fit_mode1_subset:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l35]
 				t0 -= t1
 				r_s4 := t0
 				// @loc tex_codec.hydro:1578
-				t0 = mem64[stack + frame.l36]
-				mem64[stack + frame.e0] = t0
 				t0 = 64
 				t0 -= r_s1
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l26]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.l29]
 				t0 *= t1
 				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
+				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -13963,7 +14063,7 @@ _fit_mode1_subset:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l36]
 				t0 -= t1
 				r_s1 := t0
 				// @loc tex_codec.hydro:1579
@@ -13998,8 +14098,8 @@ _fit_mode1_subset:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L276
-				.L277:
+				goto .L244
+				.L245:
 				// @loc tex_codec.hydro:1586
 				t0 = mem64[stack + frame.l37]
 				addr_stack @t1, frame.l31
@@ -14015,8 +14115,8 @@ _fit_mode1_subset:
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L274
-			.L275:
+			goto .L242
+			.L243:
 			// @loc tex_codec.hydro:1592
 			t0 = mem64[stack + frame.l30]
 			t1 = mem64[stack + frame.l14]
@@ -14065,17 +14165,15 @@ _fit_mode1_subset:
 				// @loc tex_codec.hydro:1597
 				r_s2 = 0
 				// @loc tex_codec.hydro:1598
-				.L278:
+				.L246:
 				if r_s2 >=u 16 then
-					goto .L279
+					goto .L247
 				end
 				// @loc tex_codec.hydro:1599
-				t0 = mem64[stack + frame.l1]
-				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t0 = zext16(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l1]
 				t0 = zext16(t0)
 				t1 &= 15
 				if_arch x86
@@ -14098,16 +14196,16 @@ _fit_mode1_subset:
 				t0 += 1
 				t0:32 := t0:32
 				r_s2 := t0
-				goto .L278
-				.L279:
+				goto .L246
+				.L247:
 			end
 			// @loc tex_codec.hydro:1605
 			t0 = mem64[stack + frame.l19]
 			t0 += 1
 			t0:32 := t0:32
 			mem64[stack + frame.l19] = t0
-			goto .L261
-			.L262:
+			goto .L229
+			.L230:
 			// @loc tex_codec.hydro:1608
 			a0 = mem64[stack + frame.l2]
 			addr_stack @t0, frame.l16
@@ -14140,17 +14238,15 @@ _fit_mode1_subset:
 			// @loc tex_codec.hydro:1611
 			r_s0 = 0
 			// @loc tex_codec.hydro:1612
-			.L280:
+			.L248:
 			if r_s0 >=u 16 then
-				goto .L281
+				goto .L249
 			end
 			// @loc tex_codec.hydro:1613
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l1]
 			t0 = zext16(t0)
 			t1 &= 15
 			if_arch x86
@@ -14179,39 +14275,39 @@ _fit_mode1_subset:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L280
-			.L281:
+			goto .L248
+			.L249:
 			// @loc tex_codec.hydro:1618
 			t0 = mem64[stack + frame.l14]
 			r0 := t0
-			.L260:
+			.L228:
 		end
 		ret
 	end
 
 // @hydro-local _fit_bc7_mode1 blk const*u8 tex_codec.hydro 1622 1 0 0 8 7
 // @hydro-local _fit_bc7_mode1 part_id u32 tex_codec.hydro 1622 1 4 0 4 7
-// @hydro-local _fit_bc7_mode1 out_lo *u64 tex_codec.hydro 1622 0 0 0 8 3
-// @hydro-local _fit_bc7_mode1 out_hi *u64 tex_codec.hydro 1622 0 0 8 8 3
+// @hydro-local _fit_bc7_mode1 out_lo *u64 tex_codec.hydro 1622 0 0 8 8 3
+// @hydro-local _fit_bc7_mode1 out_hi *u64 tex_codec.hydro 1622 0 0 16 8 3
 // @hydro-local _fit_bc7_mode1 mask1 u16 tex_codec.hydro 1623 1 2 0 2 6
 // @hydro-local _fit_bc7_mode1 mask0 u16 tex_codec.hydro 1624 1 3 0 2 6
-// @hydro-local _fit_bc7_mode1 q0 [3]u8 tex_codec.hydro 1626 0 0 16 3 2
-// @hydro-local _fit_bc7_mode1 q1 [3]u8 tex_codec.hydro 1627 0 0 24 3 2
-// @hydro-local _fit_bc7_mode1 q2 [3]u8 tex_codec.hydro 1628 0 0 32 3 2
-// @hydro-local _fit_bc7_mode1 q3 [3]u8 tex_codec.hydro 1629 0 0 40 3 2
-// @hydro-local _fit_bc7_mode1 p0 u8 tex_codec.hydro 1630 0 0 48 1 2
-// @hydro-local _fit_bc7_mode1 p1 u8 tex_codec.hydro 1631 0 0 56 1 2
-// @hydro-local _fit_bc7_mode1 idx [16]u8 tex_codec.hydro 1632 0 0 64 16 2
-// @hydro-local _fit_bc7_mode1 sse0 u64 tex_codec.hydro 1634 0 0 80 8 2
-// @hydro-local _fit_bc7_mode1 sse1 u64 tex_codec.hydro 1635 0 0 88 8 2
+// @hydro-local _fit_bc7_mode1 q0 [3]u8 tex_codec.hydro 1626 0 0 24 3 2
+// @hydro-local _fit_bc7_mode1 q1 [3]u8 tex_codec.hydro 1627 0 0 32 3 2
+// @hydro-local _fit_bc7_mode1 q2 [3]u8 tex_codec.hydro 1628 0 0 40 3 2
+// @hydro-local _fit_bc7_mode1 q3 [3]u8 tex_codec.hydro 1629 0 0 48 3 2
+// @hydro-local _fit_bc7_mode1 p0 u8 tex_codec.hydro 1630 0 0 56 1 2
+// @hydro-local _fit_bc7_mode1 p1 u8 tex_codec.hydro 1631 0 0 64 1 2
+// @hydro-local _fit_bc7_mode1 idx [16]u8 tex_codec.hydro 1632 0 0 104 16 2
+// @hydro-local _fit_bc7_mode1 sse0 u64 tex_codec.hydro 1634 0 0 72 8 2
+// @hydro-local _fit_bc7_mode1 sse1 u64 tex_codec.hydro 1635 0 0 80 8 2
 // @hydro-local _fit_bc7_mode1 c u32 tex_codec.hydro 1639 1 0 0 4 6
 // @hydro-local _fit_bc7_mode1 t u8 tex_codec.hydro 1641 1 1 0 1 6
 // @hydro-local _fit_bc7_mode1 i u32 tex_codec.hydro 1646 1 0 0 4 6
 // @hydro-local _fit_bc7_mode1 c2 u32 tex_codec.hydro 1657 1 0 0 4 6
 // @hydro-local _fit_bc7_mode1 t2 u8 tex_codec.hydro 1659 1 1 0 1 6
 // @hydro-local _fit_bc7_mode1 i2 u32 tex_codec.hydro 1664 1 0 0 4 6
-// @hydro-local _fit_bc7_mode1 lo u64 tex_codec.hydro 1676 0 0 96 8 2
-// @hydro-local _fit_bc7_mode1 hi u64 tex_codec.hydro 1677 0 0 104 8 2
+// @hydro-local _fit_bc7_mode1 lo u64 tex_codec.hydro 1676 0 0 88 8 2
+// @hydro-local _fit_bc7_mode1 hi u64 tex_codec.hydro 1677 0 0 96 8 2
 // @hydro-local _fit_bc7_mode1 pos u32 tex_codec.hydro 1695 1 1 0 4 6
 // @hydro-local _fit_bc7_mode1 j u32 tex_codec.hydro 1696 1 0 0 4 6
 // @loc tex_codec.hydro:1622
@@ -14222,7 +14318,7 @@ _fit_bc7_mode1:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u8[16], l13: u64, l14: u64, l21: u64, l22: u64, e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l21: u64, l22: u64, l12: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			r_s4 := a1
 			r_s4:32 := r_s4:32
@@ -14335,9 +14431,9 @@ _fit_bc7_mode1:
 				// @loc tex_codec.hydro:1639
 				r_s0 = 0
 				// @loc tex_codec.hydro:1640
-				.L283:
+				.L251:
 				if r_s0 >=u 3 then
-					goto .L284
+					goto .L252
 				end
 				// @loc tex_codec.hydro:1641
 				addr_stack @t1, frame.l6
@@ -14357,22 +14453,20 @@ _fit_bc7_mode1:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L283
-				.L284:
+				goto .L251
+				.L252:
 				// @loc tex_codec.hydro:1646
 				r_s0 = 0
 				// @loc tex_codec.hydro:1647
-				.L285:
+				.L253:
 				if r_s0 >=u 16 then
-					goto .L286
+					goto .L254
 				end
 				// @loc tex_codec.hydro:1648
-				t0 := r_s3
-				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t0 = zext16(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s3
 				t0 = zext16(t0)
 				t1 &= 15
 				if_arch x86
@@ -14385,12 +14479,10 @@ _fit_bc7_mode1:
 				t0 = zext16(t0)
 				if t0 ~= 0 then
 					// @loc tex_codec.hydro:1649
-					t0 = 7
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l12
 					t0 = mem8[t1 + r_s0]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = 7
 					t0 -= t1
 					t0 = zext8(t0)
 					addr_stack @t1, frame.l12
@@ -14401,8 +14493,8 @@ _fit_bc7_mode1:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L285
-				.L286:
+				goto .L253
+				.L254:
 			end
 			// @loc tex_codec.hydro:1656
 			addr_stack @t0, frame.l12
@@ -14411,9 +14503,9 @@ _fit_bc7_mode1:
 				// @loc tex_codec.hydro:1657
 				r_s0 = 0
 				// @loc tex_codec.hydro:1658
-				.L287:
+				.L255:
 				if r_s0 >=u 3 then
-					goto .L288
+					goto .L256
 				end
 				// @loc tex_codec.hydro:1659
 				addr_stack @t1, frame.l8
@@ -14433,22 +14525,20 @@ _fit_bc7_mode1:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L287
-				.L288:
+				goto .L255
+				.L256:
 				// @loc tex_codec.hydro:1664
 				r_s0 = 0
 				// @loc tex_codec.hydro:1665
-				.L289:
+				.L257:
 				if r_s0 >=u 16 then
-					goto .L290
+					goto .L258
 				end
 				// @loc tex_codec.hydro:1666
-				t0 := r_s2
-				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t0 = zext16(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s2
 				t0 = zext16(t0)
 				t1 &= 15
 				if_arch x86
@@ -14461,12 +14551,10 @@ _fit_bc7_mode1:
 				t0 = zext16(t0)
 				if t0 ~= 0 then
 					// @loc tex_codec.hydro:1667
-					t0 = 7
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l12
 					t0 = mem8[t1 + r_s0]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = 7
 					t0 -= t1
 					t0 = zext8(t0)
 					addr_stack @t1, frame.l12
@@ -14477,8 +14565,8 @@ _fit_bc7_mode1:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L289
-				.L290:
+				goto .L257
+				.L258:
 			end
 			// @loc tex_codec.hydro:1676
 			t0 = 0
@@ -14759,18 +14847,18 @@ _fit_bc7_mode1:
 			// @loc tex_codec.hydro:1696
 			r_s0 = 0
 			// @loc tex_codec.hydro:1697
-			.L291:
+			.L259:
 			if r_s0 >=u 16 then
-				goto .L292
+				goto .L260
 			end
 			// @loc tex_codec.hydro:1698
 			if r_s0 == 0 then
-				goto .L294
+				goto .L262
 			end
 			if r_s0 ~= 15 then
-				goto .L293
+				goto .L261
 			end
-			.L294:
+			.L262:
 			// @loc tex_codec.hydro:1699
 			addr_stack @t0, frame.l21
 			a0 := t0
@@ -14793,8 +14881,8 @@ _fit_bc7_mode1:
 			t0 += 2
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L295
-			.L293:
+			goto .L263
+			.L261:
 			// @loc tex_codec.hydro:1702
 			addr_stack @t0, frame.l21
 			a0 := t0
@@ -14817,14 +14905,14 @@ _fit_bc7_mode1:
 			t0 += 3
 			t0:32 := t0:32
 			r_s1 := t0
-			.L295:
+			.L263:
 			// @loc tex_codec.hydro:1705
 			t0 := r_s0
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L291
-			.L292:
+			goto .L259
+			.L260:
 			// @loc tex_codec.hydro:1708
 			t0 = mem64[stack + frame.l2]
 			t1 := t0
@@ -14840,21 +14928,21 @@ _fit_bc7_mode1:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			r0 := t0
-			.L282:
+			.L250:
 		end
 		ret
 	end
 
 // @hydro-local _encode_bc7_block blk const*u8 tex_codec.hydro 1713 1 2 0 8 7
 // @hydro-local _encode_bc7_block out16 *u8 tex_codec.hydro 1713 1 4 0 8 7
-// @hydro-local _encode_bc7_block best_lo u64 tex_codec.hydro 1714 0 0 0 8 2
-// @hydro-local _encode_bc7_block best_hi u64 tex_codec.hydro 1715 0 0 8 8 2
+// @hydro-local _encode_bc7_block best_lo u64 tex_codec.hydro 1714 0 0 8 8 2
+// @hydro-local _encode_bc7_block best_hi u64 tex_codec.hydro 1715 0 0 16 8 2
 // @hydro-local _encode_bc7_block best_sse u64 tex_codec.hydro 1716 1 3 0 8 6
 // @hydro-local _encode_bc7_block opaque bool tex_codec.hydro 1719 1 1 0 1 6
 // @hydro-local _encode_bc7_block i u32 tex_codec.hydro 1720 1 0 0 4 6
 // @hydro-local _encode_bc7_block p u32 tex_codec.hydro 1730 1 0 0 4 6
-// @hydro-local _encode_bc7_block m1_lo u64 tex_codec.hydro 1732 0 0 16 8 2
-// @hydro-local _encode_bc7_block m1_hi u64 tex_codec.hydro 1733 0 0 24 8 2
+// @hydro-local _encode_bc7_block m1_lo u64 tex_codec.hydro 1732 0 0 24 8 2
+// @hydro-local _encode_bc7_block m1_hi u64 tex_codec.hydro 1733 0 0 32 8 2
 // @hydro-local _encode_bc7_block m1_sse u64 tex_codec.hydro 1734 1 1 0 8 6
 // @loc tex_codec.hydro:1713
 align 4
@@ -14864,7 +14952,7 @@ _encode_bc7_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l8: u64, l9: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l8: u64, l9: u64), align 16
 			r_s2 := a0
 			r_s4 := a1
 			// @loc tex_codec.hydro:1714
@@ -14887,9 +14975,9 @@ _encode_bc7_block:
 			// @loc tex_codec.hydro:1720
 			r_s0 = 0
 			// @loc tex_codec.hydro:1721
-			.L297:
+			.L265:
 			if r_s0 >=u 16 then
-				goto .L298
+				goto .L266
 			end
 			// @loc tex_codec.hydro:1722
 			t0 := r_s0
@@ -14904,28 +14992,28 @@ _encode_bc7_block:
 				// @loc tex_codec.hydro:1723
 				r_s1 = 0
 				// @loc tex_codec.hydro:1724
-				goto .L298
+				goto .L266
 			end
 			// @loc tex_codec.hydro:1726
 			t0 := r_s0
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L297
-			.L298:
+			goto .L265
+			.L266:
 			// @loc tex_codec.hydro:1729
 			if r_s1 == 0 then
-				goto .L299
+				goto .L267
 			end
 			if r_s3 <=u 0 then
-				goto .L299
+				goto .L267
 			end
 			// @loc tex_codec.hydro:1730
 			r_s0 = 0
 			// @loc tex_codec.hydro:1731
-			.L300:
+			.L268:
 			if r_s0 >=u 16 then
-				goto .L301
+				goto .L269
 			end
 			// @loc tex_codec.hydro:1732
 			t0 = 0
@@ -14959,9 +15047,9 @@ _encode_bc7_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L300
-			.L301:
-			.L299:
+			goto .L268
+			.L269:
+			.L267:
 			// @loc tex_codec.hydro:1744
 			a0 := r_s4
 			a1 = mem64[stack + frame.l2]
@@ -14974,7 +15062,7 @@ _encode_bc7_block:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _wr_u64_le
-			.L296:
+			.L264:
 		end
 		ret
 	end
@@ -14983,64 +15071,64 @@ _encode_bc7_block:
 // @hydro-local _decode_bc7_block out_blk *u8 tex_codec.hydro 1748 1 0 0 8 7
 // @hydro-local _decode_bc7_block lo u64 tex_codec.hydro 1749 1 1 0 8 6
 // @hydro-local _decode_bc7_block hi u64 tex_codec.hydro 1750 1 2 0 8 6
-// @hydro-local _decode_bc7_block b0 u8 tex_codec.hydro 1751 0 0 0 1 2
-// @hydro-local _decode_bc7_block r0 u32 tex_codec.hydro 1759 0 0 8 4 2
-// @hydro-local _decode_bc7_block r1 u32 tex_codec.hydro 1760 0 0 16 4 2
-// @hydro-local _decode_bc7_block g0 u32 tex_codec.hydro 1761 0 0 24 4 2
-// @hydro-local _decode_bc7_block g1 u32 tex_codec.hydro 1762 0 0 32 4 2
-// @hydro-local _decode_bc7_block b0v u32 tex_codec.hydro 1763 0 0 40 4 2
-// @hydro-local _decode_bc7_block b1v u32 tex_codec.hydro 1764 0 0 48 4 2
-// @hydro-local _decode_bc7_block a0 u32 tex_codec.hydro 1765 0 0 56 4 2
-// @hydro-local _decode_bc7_block a1 u32 tex_codec.hydro 1766 0 0 64 4 2
+// @hydro-local _decode_bc7_block b0 u8 tex_codec.hydro 1751 0 0 16 1 2
+// @hydro-local _decode_bc7_block r0 u32 tex_codec.hydro 1759 0 0 24 4 2
+// @hydro-local _decode_bc7_block r1 u32 tex_codec.hydro 1760 0 0 32 4 2
+// @hydro-local _decode_bc7_block g0 u32 tex_codec.hydro 1761 0 0 40 4 2
+// @hydro-local _decode_bc7_block g1 u32 tex_codec.hydro 1762 0 0 48 4 2
+// @hydro-local _decode_bc7_block b0v u32 tex_codec.hydro 1763 0 0 56 4 2
+// @hydro-local _decode_bc7_block b1v u32 tex_codec.hydro 1764 0 0 64 4 2
+// @hydro-local _decode_bc7_block a0 u32 tex_codec.hydro 1765 0 0 72 4 2
+// @hydro-local _decode_bc7_block a1 u32 tex_codec.hydro 1766 0 0 80 4 2
 // @hydro-local _decode_bc7_block p0 u32 tex_codec.hydro 1767 1 3 0 4 6
 // @hydro-local _decode_bc7_block p1 u32 tex_codec.hydro 1768 1 4 0 4 6
-// @hydro-local _decode_bc7_block e0r u32 tex_codec.hydro 1770 0 0 72 4 2
-// @hydro-local _decode_bc7_block e1r u32 tex_codec.hydro 1771 0 0 80 4 2
-// @hydro-local _decode_bc7_block e0g u32 tex_codec.hydro 1772 0 0 88 4 2
-// @hydro-local _decode_bc7_block e1g u32 tex_codec.hydro 1773 0 0 96 4 2
-// @hydro-local _decode_bc7_block e0b u32 tex_codec.hydro 1774 0 0 104 4 2
-// @hydro-local _decode_bc7_block e1b u32 tex_codec.hydro 1775 0 0 112 4 2
-// @hydro-local _decode_bc7_block e0a u32 tex_codec.hydro 1776 0 0 120 4 2
-// @hydro-local _decode_bc7_block e1a u32 tex_codec.hydro 1777 0 0 128 4 2
-// @hydro-local _decode_bc7_block pos u32 tex_codec.hydro 1779 0 0 136 4 2
+// @hydro-local _decode_bc7_block e0r u32 tex_codec.hydro 1770 0 0 88 4 2
+// @hydro-local _decode_bc7_block e1r u32 tex_codec.hydro 1771 0 0 96 4 2
+// @hydro-local _decode_bc7_block e0g u32 tex_codec.hydro 1772 0 0 104 4 2
+// @hydro-local _decode_bc7_block e1g u32 tex_codec.hydro 1773 0 0 112 4 2
+// @hydro-local _decode_bc7_block e0b u32 tex_codec.hydro 1774 0 0 120 4 2
+// @hydro-local _decode_bc7_block e1b u32 tex_codec.hydro 1775 0 0 128 4 2
+// @hydro-local _decode_bc7_block e0a u32 tex_codec.hydro 1776 0 0 136 4 2
+// @hydro-local _decode_bc7_block e1a u32 tex_codec.hydro 1777 0 0 144 4 2
+// @hydro-local _decode_bc7_block pos u32 tex_codec.hydro 1779 0 0 152 4 2
 // @hydro-local _decode_bc7_block i u32 tex_codec.hydro 1780 1 3 0 4 6
 // @hydro-local _decode_bc7_block nbits u32 tex_codec.hydro 1782 1 4 0 4 6
-// @hydro-local _decode_bc7_block k u32 tex_codec.hydro 1786 0 0 144 4 2
+// @hydro-local _decode_bc7_block k u32 tex_codec.hydro 1786 0 0 160 4 2
 // @hydro-local _decode_bc7_block w u32 tex_codec.hydro 1788 1 4 0 4 6
-// @hydro-local _decode_bc7_block off u64 tex_codec.hydro 1789 0 0 152 8 2
+// @hydro-local _decode_bc7_block off u64 tex_codec.hydro 1789 0 0 168 8 2
 // @hydro-local _decode_bc7_block part_id u32 tex_codec.hydro 1801 1 3 0 4 6
-// @hydro-local _decode_bc7_block mask1 u16 tex_codec.hydro 1805 0 0 160 2 2
-// @hydro-local _decode_bc7_block r0 u32 tex_codec.hydro 1807 0 0 168 4 2
-// @hydro-local _decode_bc7_block r1 u32 tex_codec.hydro 1808 0 0 176 4 2
-// @hydro-local _decode_bc7_block r2 u32 tex_codec.hydro 1809 0 0 184 4 2
-// @hydro-local _decode_bc7_block r3 u32 tex_codec.hydro 1810 0 0 192 4 2
-// @hydro-local _decode_bc7_block g0 u32 tex_codec.hydro 1811 0 0 200 4 2
-// @hydro-local _decode_bc7_block g1 u32 tex_codec.hydro 1812 0 0 208 4 2
-// @hydro-local _decode_bc7_block g2 u32 tex_codec.hydro 1813 0 0 216 4 2
-// @hydro-local _decode_bc7_block g3 u32 tex_codec.hydro 1814 0 0 224 4 2
-// @hydro-local _decode_bc7_block b0v u32 tex_codec.hydro 1815 0 0 232 4 2
-// @hydro-local _decode_bc7_block b1v u32 tex_codec.hydro 1816 0 0 240 4 2
-// @hydro-local _decode_bc7_block b2v u32 tex_codec.hydro 1817 0 0 248 4 2
-// @hydro-local _decode_bc7_block b3v u32 tex_codec.hydro 1818 0 0 256 4 2
+// @hydro-local _decode_bc7_block mask1 u16 tex_codec.hydro 1805 0 0 176 2 2
+// @hydro-local _decode_bc7_block r0 u32 tex_codec.hydro 1807 0 0 184 4 2
+// @hydro-local _decode_bc7_block r1 u32 tex_codec.hydro 1808 0 0 192 4 2
+// @hydro-local _decode_bc7_block r2 u32 tex_codec.hydro 1809 0 0 200 4 2
+// @hydro-local _decode_bc7_block r3 u32 tex_codec.hydro 1810 0 0 208 4 2
+// @hydro-local _decode_bc7_block g0 u32 tex_codec.hydro 1811 0 0 216 4 2
+// @hydro-local _decode_bc7_block g1 u32 tex_codec.hydro 1812 0 0 224 4 2
+// @hydro-local _decode_bc7_block g2 u32 tex_codec.hydro 1813 0 0 232 4 2
+// @hydro-local _decode_bc7_block g3 u32 tex_codec.hydro 1814 0 0 240 4 2
+// @hydro-local _decode_bc7_block b0v u32 tex_codec.hydro 1815 0 0 248 4 2
+// @hydro-local _decode_bc7_block b1v u32 tex_codec.hydro 1816 0 0 256 4 2
+// @hydro-local _decode_bc7_block b2v u32 tex_codec.hydro 1817 0 0 264 4 2
+// @hydro-local _decode_bc7_block b3v u32 tex_codec.hydro 1818 0 0 272 4 2
 // @hydro-local _decode_bc7_block p0 u32 tex_codec.hydro 1819 1 3 0 4 6
 // @hydro-local _decode_bc7_block p1 u32 tex_codec.hydro 1820 1 4 0 4 6
-// @hydro-local _decode_bc7_block e0r u32 tex_codec.hydro 1822 0 0 264 4 2
-// @hydro-local _decode_bc7_block e1r u32 tex_codec.hydro 1823 0 0 272 4 2
-// @hydro-local _decode_bc7_block e2r u32 tex_codec.hydro 1824 0 0 280 4 2
-// @hydro-local _decode_bc7_block e3r u32 tex_codec.hydro 1825 0 0 288 4 2
-// @hydro-local _decode_bc7_block e0g u32 tex_codec.hydro 1826 0 0 296 4 2
-// @hydro-local _decode_bc7_block e1g u32 tex_codec.hydro 1827 0 0 304 4 2
-// @hydro-local _decode_bc7_block e2g u32 tex_codec.hydro 1828 0 0 312 4 2
-// @hydro-local _decode_bc7_block e3g u32 tex_codec.hydro 1829 0 0 320 4 2
-// @hydro-local _decode_bc7_block e0b u32 tex_codec.hydro 1830 0 0 328 4 2
-// @hydro-local _decode_bc7_block e1b u32 tex_codec.hydro 1831 0 0 336 4 2
-// @hydro-local _decode_bc7_block e2b u32 tex_codec.hydro 1832 0 0 344 4 2
-// @hydro-local _decode_bc7_block e3b u32 tex_codec.hydro 1833 0 0 352 4 2
-// @hydro-local _decode_bc7_block pos u32 tex_codec.hydro 1835 0 0 360 4 2
+// @hydro-local _decode_bc7_block e0r u32 tex_codec.hydro 1822 0 0 280 4 2
+// @hydro-local _decode_bc7_block e1r u32 tex_codec.hydro 1823 0 0 288 4 2
+// @hydro-local _decode_bc7_block e2r u32 tex_codec.hydro 1824 0 0 296 4 2
+// @hydro-local _decode_bc7_block e3r u32 tex_codec.hydro 1825 0 0 304 4 2
+// @hydro-local _decode_bc7_block e0g u32 tex_codec.hydro 1826 0 0 312 4 2
+// @hydro-local _decode_bc7_block e1g u32 tex_codec.hydro 1827 0 0 320 4 2
+// @hydro-local _decode_bc7_block e2g u32 tex_codec.hydro 1828 0 0 328 4 2
+// @hydro-local _decode_bc7_block e3g u32 tex_codec.hydro 1829 0 0 336 4 2
+// @hydro-local _decode_bc7_block e0b u32 tex_codec.hydro 1830 0 0 344 4 2
+// @hydro-local _decode_bc7_block e1b u32 tex_codec.hydro 1831 0 0 352 4 2
+// @hydro-local _decode_bc7_block e2b u32 tex_codec.hydro 1832 0 0 360 4 2
+// @hydro-local _decode_bc7_block e3b u32 tex_codec.hydro 1833 0 0 368 4 2
+// @hydro-local _decode_bc7_block pos u32 tex_codec.hydro 1835 0 0 376 4 2
 // @hydro-local _decode_bc7_block i u32 tex_codec.hydro 1836 1 4 0 4 6
 // @hydro-local _decode_bc7_block nbits u32 tex_codec.hydro 1838 1 3 0 4 6
-// @hydro-local _decode_bc7_block k u32 tex_codec.hydro 1842 0 0 368 4 2
-// @hydro-local _decode_bc7_block w u32 tex_codec.hydro 1844 0 0 376 4 2
+// @hydro-local _decode_bc7_block k u32 tex_codec.hydro 1842 0 0 384 4 2
+// @hydro-local _decode_bc7_block w u32 tex_codec.hydro 1844 0 0 392 4 2
 // @hydro-local _decode_bc7_block off u64 tex_codec.hydro 1845 1 3 0 8 6
 // @loc tex_codec.hydro:1748
 align 4
@@ -15050,7 +15138,7 @@ _decode_bc7_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l26: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l26: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
 			// @loc tex_codec.hydro:1749
@@ -15075,7 +15163,7 @@ _decode_bc7_block:
 				// @loc tex_codec.hydro:1754
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L302
+				goto .L270
 			end
 			// @loc tex_codec.hydro:1758
 			t0 = mem64[stack + frame.l4]
@@ -15226,9 +15314,9 @@ _decode_bc7_block:
 				// @loc tex_codec.hydro:1780
 				r_s3 = 0
 				// @loc tex_codec.hydro:1781
-				.L303:
+				.L271:
 				if r_s3 >=u 16 then
-					goto .L304
+					goto .L272
 				end
 				// @loc tex_codec.hydro:1782
 				r_s4 = 4
@@ -15379,11 +15467,11 @@ _decode_bc7_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s3 := t0
-				goto .L303
-				.L304:
+				goto .L271
+				.L272:
 				// @loc tex_codec.hydro:1796
 				r0 = 0
-				goto .L302
+				goto .L270
 			end
 			// @loc tex_codec.hydro:1800
 			t0 = mem64[stack + frame.l4]
@@ -15404,7 +15492,7 @@ _decode_bc7_block:
 					// @loc tex_codec.hydro:1803
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L302
+					goto .L270
 				end
 				// @loc tex_codec.hydro:1805
 				a0 := r_s3
@@ -15552,7 +15640,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L305:
+				.L273:
 				mem64[stack + frame.l45] = t0
 				// @loc tex_codec.hydro:1823
 				t0 = mem64[stack + frame.l32]
@@ -15568,7 +15656,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L306:
+				.L274:
 				mem64[stack + frame.l46] = t0
 				// @loc tex_codec.hydro:1824
 				t0 = mem64[stack + frame.l33]
@@ -15584,7 +15672,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L307:
+				.L275:
 				mem64[stack + frame.l47] = t0
 				// @loc tex_codec.hydro:1825
 				t0 = mem64[stack + frame.l34]
@@ -15600,7 +15688,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L308:
+				.L276:
 				mem64[stack + frame.l48] = t0
 				// @loc tex_codec.hydro:1826
 				t0 = mem64[stack + frame.l35]
@@ -15616,7 +15704,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L309:
+				.L277:
 				mem64[stack + frame.l49] = t0
 				// @loc tex_codec.hydro:1827
 				t0 = mem64[stack + frame.l36]
@@ -15632,7 +15720,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L310:
+				.L278:
 				mem64[stack + frame.l50] = t0
 				// @loc tex_codec.hydro:1828
 				t0 = mem64[stack + frame.l37]
@@ -15648,7 +15736,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L311:
+				.L279:
 				mem64[stack + frame.l51] = t0
 				// @loc tex_codec.hydro:1829
 				t0 = mem64[stack + frame.l38]
@@ -15664,7 +15752,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L312:
+				.L280:
 				mem64[stack + frame.l52] = t0
 				// @loc tex_codec.hydro:1830
 				t0 = mem64[stack + frame.l39]
@@ -15680,7 +15768,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L313:
+				.L281:
 				mem64[stack + frame.l53] = t0
 				// @loc tex_codec.hydro:1831
 				t0 = mem64[stack + frame.l40]
@@ -15696,7 +15784,7 @@ _decode_bc7_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
-				.L314:
+				.L282:
 				mem64[stack + frame.l54] = t0
 				// @loc tex_codec.hydro:1832
 				a0 = mem64[stack + frame.l41]
@@ -15718,23 +15806,23 @@ _decode_bc7_block:
 				// @loc tex_codec.hydro:1836
 				r_s4 = 0
 				// @loc tex_codec.hydro:1837
-				.L315:
+				.L283:
 				if r_s4 >=u 16 then
-					goto .L316
+					goto .L284
 				end
 				// @loc tex_codec.hydro:1838
 				r_s3 = 3
 				// @loc tex_codec.hydro:1839
 				if r_s4 == 0 then
-					goto .L318
+					goto .L286
 				end
 				if r_s4 ~= 15 then
-					goto .L317
+					goto .L285
 				end
-				.L318:
+				.L286:
 				// @loc tex_codec.hydro:1840
 				r_s3 = 2
-				.L317:
+				.L285:
 				// @loc tex_codec.hydro:1842
 				a0 := r_s1
 				a1 := r_s2
@@ -15760,12 +15848,10 @@ _decode_bc7_block:
 				t0 <<= 2
 				r_s3 := t0
 				// @loc tex_codec.hydro:1846
-				t0 = mem64[stack + frame.l30]
-				mem64[stack + frame.e0] = t0
 				t0 := r_s4
 				t0 = zext16(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l30]
 				t0 = zext16(t0)
 				t1 &= 15
 				if_arch x86
@@ -15966,30 +16052,30 @@ _decode_bc7_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s4 := t0
-				goto .L315
-				.L316:
+				goto .L283
+				.L284:
 				// @loc tex_codec.hydro:1858
 				r0 = 0
-				goto .L302
+				goto .L270
 			end
 			// @loc tex_codec.hydro:1861
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L302:
+			.L270:
 		end
 		ret
 	end
 
 // @hydro-local encode_bc7 rgba const*u8 tex_codec.hydro 1865 1 3 0 8 7
 // @hydro-local encode_bc7 w u32 tex_codec.hydro 1866 1 4 0 4 7
-// @hydro-local encode_bc7 h u32 tex_codec.hydro 1867 0 0 0 4 3
-// @hydro-local encode_bc7 dst *u8 tex_codec.hydro 1868 0 0 8 8 3
+// @hydro-local encode_bc7 h u32 tex_codec.hydro 1867 0 0 8 4 3
+// @hydro-local encode_bc7 dst *u8 tex_codec.hydro 1868 0 0 16 8 3
 // @hydro-local encode_bc7 dst_cap usize tex_codec.hydro 1869 1 1 0 8 7
-// @hydro-local encode_bc7 bx_cnt u32 tex_codec.hydro 1874 0 0 16 4 2
-// @hydro-local encode_bc7 by_cnt u32 tex_codec.hydro 1875 0 0 24 4 2
-// @hydro-local encode_bc7 total u64 tex_codec.hydro 1876 0 0 32 8 2
+// @hydro-local encode_bc7 bx_cnt u32 tex_codec.hydro 1874 0 0 24 4 2
+// @hydro-local encode_bc7 by_cnt u32 tex_codec.hydro 1875 0 0 32 4 2
+// @hydro-local encode_bc7 total u64 tex_codec.hydro 1876 0 0 40 8 2
 // @hydro-local encode_bc7 rc i64 tex_codec.hydro 1876 1 0 0 8 6
-// @hydro-local encode_bc7 blk [64]u8 tex_codec.hydro 1884 0 0 40 64 2
+// @hydro-local encode_bc7 blk [64]u8 tex_codec.hydro 1884 0 0 48 64 2
 // @hydro-local encode_bc7 out_off u64 tex_codec.hydro 1885 1 1 0 8 6
 // @hydro-local encode_bc7 by u32 tex_codec.hydro 1886 1 2 0 4 6
 // @hydro-local encode_bc7 bx u32 tex_codec.hydro 1888 1 0 0 4 6
@@ -16008,7 +16094,7 @@ encode_bc7:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s3 := a0
 			r_s4 := a1
@@ -16019,21 +16105,21 @@ encode_bc7:
 			mem64[stack + frame.l3] = a3
 			// @loc tex_codec.hydro:1871
 			if r_s3 == 0 then
-				goto .L321
+				goto .L289
 			end
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L320
+				goto .L288
 			end
-			.L321:
+			.L289:
 			// @loc tex_codec.hydro:1872
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L319
-			.L320:
+			goto .L287
+			.L288:
 			// @loc tex_codec.hydro:1874
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -16065,7 +16151,7 @@ encode_bc7:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L319
+				goto .L287
 			end
 			// @loc tex_codec.hydro:1880
 			t0 := r_s1
@@ -16077,7 +16163,7 @@ encode_bc7:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L319
+				goto .L287
 			end
 			// @loc tex_codec.hydro:1884
 			// @loc tex_codec.hydro:1885
@@ -16085,18 +16171,18 @@ encode_bc7:
 			// @loc tex_codec.hydro:1886
 			r_s2 = 0
 			// @loc tex_codec.hydro:1887
-			.L322:
+			.L290:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 >=u t0 then
-				goto .L323
+				goto .L291
 			end
 			// @loc tex_codec.hydro:1888
 			r_s0 = 0
 			// @loc tex_codec.hydro:1889
-			.L324:
+			.L292:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L325
+				goto .L293
 			end
 			// @loc tex_codec.hydro:1890
 			a0 := r_s3
@@ -16145,38 +16231,38 @@ encode_bc7:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L324
-			.L325:
+			goto .L292
+			.L293:
 			// @loc tex_codec.hydro:1895
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L322
-			.L323:
+			goto .L290
+			.L291:
 			// @loc tex_codec.hydro:1897
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L319:
+			.L287:
 		end
 		ret
 	end
 
-// @hydro-local decode_bc7 blocks const*u8 tex_codec.hydro 1901 0 0 0 8 3
+// @hydro-local decode_bc7 blocks const*u8 tex_codec.hydro 1901 0 0 16 8 3
 // @hydro-local decode_bc7 blocks_len usize tex_codec.hydro 1902 1 1 0 8 7
 // @hydro-local decode_bc7 w u32 tex_codec.hydro 1903 1 4 0 4 7
-// @hydro-local decode_bc7 h u32 tex_codec.hydro 1904 0 0 8 4 3
-// @hydro-local decode_bc7 dst_rgba *u8 tex_codec.hydro 1905 0 0 16 8 3
+// @hydro-local decode_bc7 h u32 tex_codec.hydro 1904 0 0 24 4 3
+// @hydro-local decode_bc7 dst_rgba *u8 tex_codec.hydro 1905 0 0 32 8 3
 // @hydro-local decode_bc7 dst_cap usize tex_codec.hydro 1906 1 2 0 8 7
-// @hydro-local decode_bc7 bx_cnt u32 tex_codec.hydro 1911 0 0 24 4 2
-// @hydro-local decode_bc7 by_cnt u32 tex_codec.hydro 1912 0 0 32 4 2
+// @hydro-local decode_bc7 bx_cnt u32 tex_codec.hydro 1911 0 0 40 4 2
+// @hydro-local decode_bc7 by_cnt u32 tex_codec.hydro 1912 0 0 48 4 2
 // @hydro-local decode_bc7 total u64 tex_codec.hydro 1913 1 3 0 8 6
 // @hydro-local decode_bc7 rc i64 tex_codec.hydro 1913 1 0 0 8 6
 // @hydro-local decode_bc7 rgba_bytes u64 tex_codec.hydro 1920 1 0 0 8 6
-// @hydro-local decode_bc7 blk [64]u8 tex_codec.hydro 1925 0 0 40 64 2
+// @hydro-local decode_bc7 blk [64]u8 tex_codec.hydro 1925 0 0 56 64 2
 // @hydro-local decode_bc7 in_off u64 tex_codec.hydro 1926 1 1 0 8 6
 // @hydro-local decode_bc7 by u32 tex_codec.hydro 1927 1 3 0 4 6
 // @hydro-local decode_bc7 bx u32 tex_codec.hydro 1929 1 0 0 4 6
@@ -16199,7 +16285,7 @@ decode_bc7:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[64], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -16213,18 +16299,18 @@ decode_bc7:
 			// @loc tex_codec.hydro:1908
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L328
+				goto .L296
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L327
+				goto .L295
 			end
-			.L328:
+			.L296:
 			// @loc tex_codec.hydro:1909
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L326
-			.L327:
+			goto .L294
+			.L295:
 			// @loc tex_codec.hydro:1911
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -16252,7 +16338,7 @@ decode_bc7:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:1915
 				r0 := r_s0
-				goto .L326
+				goto .L294
 			end
 			// @loc tex_codec.hydro:1917
 			t0 := r_s1
@@ -16260,7 +16346,7 @@ decode_bc7:
 				// @loc tex_codec.hydro:1918
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L326
+				goto .L294
 			end
 			// @loc tex_codec.hydro:1920
 			t0 := r_s4
@@ -16277,7 +16363,7 @@ decode_bc7:
 				// @loc tex_codec.hydro:1922
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L326
+				goto .L294
 			end
 			// @loc tex_codec.hydro:1925
 			// @loc tex_codec.hydro:1926
@@ -16285,18 +16371,18 @@ decode_bc7:
 			// @loc tex_codec.hydro:1927
 			r_s3 = 0
 			// @loc tex_codec.hydro:1928
-			.L329:
+			.L297:
 			t0 = mem64[stack + frame.l7]
 			if r_s3 >=u t0 then
-				goto .L330
+				goto .L298
 			end
 			// @loc tex_codec.hydro:1929
 			r_s0 = 0
 			// @loc tex_codec.hydro:1930
-			.L331:
+			.L299:
 			t0 = mem64[stack + frame.l6]
 			if r_s0 >=u t0 then
-				goto .L332
+				goto .L300
 			end
 			// @loc tex_codec.hydro:1931
 			t0 = mem64[stack + frame.l0]
@@ -16316,7 +16402,7 @@ decode_bc7:
 			if r_s2 ~= 0 then
 				// @loc tex_codec.hydro:1933
 				r0 := r_s2
-				goto .L326
+				goto .L294
 			end
 			// @loc tex_codec.hydro:1935
 			addr_stack @t0, frame.l11
@@ -16354,23 +16440,23 @@ decode_bc7:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L331
-			.L332:
+			goto .L299
+			.L300:
 			// @loc tex_codec.hydro:1939
 			t0 := r_s3
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L329
-			.L330:
+			goto .L297
+			.L298:
 			// @loc tex_codec.hydro:1941
 			r0 = 0
-			.L326:
+			.L294:
 		end
 		ret
 	end
 
-// @hydro-local _astc_w2_to_64 w u32 tex_codec.hydro 1951 1 0 0 4 7
+// @hydro-local _astc_w2_to_64 w u32 tex_codec.hydro 1951 2 0 0 4 7
 // @loc tex_codec.hydro:1951
 align 4
 _astc_w2_to_64:
@@ -16378,29 +16464,26 @@ _astc_w2_to_64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			r_s0:32 := r_s0:32
-			// @loc tex_codec.hydro:1952
-			if r_s0 == 0 then
-				r0 = 0
+		let r_s5 @ abi.arg0
+		r_s5:32 := r_s5:32
+		// @loc tex_codec.hydro:1952
+		if r_s5 == 0 then
+			r0 = 0
+		else
+			// @loc tex_codec.hydro:1953
+			if r_s5 == 1 then
+				r0 = 21
 			else
-				// @loc tex_codec.hydro:1953
-				if r_s0 == 1 then
-					r0 = 21
+				// @loc tex_codec.hydro:1954
+				if r_s5 == 2 then
+					r0 = 43
 				else
-					// @loc tex_codec.hydro:1954
-					if r_s0 == 2 then
-						r0 = 43
-					else
-						// @loc tex_codec.hydro:1955
-						r0 = 64
-					end
+					// @loc tex_codec.hydro:1955
+					r0 = 64
 				end
 			end
-			.L333:
 		end
+		.L301:
 		ret
 	end
 
@@ -16419,15 +16502,15 @@ _astc_w3_to_64:
 			// @loc tex_codec.hydro:1960
 			a0 := r_s0
 			invoke _bc7_w3
-			.L334:
+			.L302:
 		end
 		ret
 	end
 
 // @hydro-local _astc_put_rev_bit hi *u64 tex_codec.hydro 1963 1 0 0 8 7
-// @hydro-local _astc_put_rev_bit stream_bit u32 tex_codec.hydro 1963 1 1 0 4 7
-// @hydro-local _astc_put_rev_bit bit_val u64 tex_codec.hydro 1963 1 2 0 8 7
-// @hydro-local _astc_put_rev_bit shift u64 tex_codec.hydro 1966 1 1 0 8 6
+// @hydro-local _astc_put_rev_bit stream_bit u32 tex_codec.hydro 1963 2 1 0 4 7
+// @hydro-local _astc_put_rev_bit bit_val u64 tex_codec.hydro 1963 2 2 0 8 7
+// @hydro-local _astc_put_rev_bit shift u64 tex_codec.hydro 1966 2 2 0 8 6
 // @loc tex_codec.hydro:1963
 align 4
 _astc_put_rev_bit:
@@ -16435,26 +16518,24 @@ _astc_put_rev_bit:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+		let r_s0 @ abi.s0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		frame save abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			r_s2 := a2
+			r_s6:32 := r_s6:32
 			// @loc tex_codec.hydro:1965
-			t0 := r_s2
+			t0 := r_s7
 			t0 &= 1
 			if t0 ~= 0 then
 				// @loc tex_codec.hydro:1966
 				t0 = 63
-				t0 -= r_s1
+				t0 -= r_s6
 				t0:32 := t0:32
-				r_s1 := t0
+				r_s7 := t0
 				// @loc tex_codec.hydro:1967
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				t1 := r_s1
+				t1 := r_s7
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -16466,14 +16547,14 @@ _astc_put_rev_bit:
 				t0 |= t1
 				mem64[r_s0] = t0
 			end
-			.L335:
+			.L303:
 		end
 		ret
 	end
 
-// @hydro-local _astc_get_rev_bit hi u64 tex_codec.hydro 1971 1 0 0 8 7
-// @hydro-local _astc_get_rev_bit stream_bit u32 tex_codec.hydro 1971 1 1 0 4 7
-// @hydro-local _astc_get_rev_bit shift u64 tex_codec.hydro 1972 1 1 0 8 6
+// @hydro-local _astc_get_rev_bit hi u64 tex_codec.hydro 1971 2 2 0 8 7
+// @hydro-local _astc_get_rev_bit stream_bit u32 tex_codec.hydro 1971 2 1 0 4 7
+// @hydro-local _astc_get_rev_bit shift u64 tex_codec.hydro 1972 2 1 0 8 6
 // @loc tex_codec.hydro:1971
 align 4
 _astc_get_rev_bit:
@@ -16481,122 +16562,119 @@ _astc_get_rev_bit:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			// @loc tex_codec.hydro:1972
-			t0 = 63
-			t0 -= r_s1
-			t0:32 := t0:32
-			r_s1 := t0
-			// @loc tex_codec.hydro:1973
-			t0 := r_s0
-			t1 := r_s1
-			if_arch x86
-				mov rcx, @t1
-				shr @t0, cl
-			elseif_arch aarch64
-				lsrv @t0, @t0, @t1
-			end
-			t0 &= 1
-			t0:32 := t0:32
-			r0 := t0
-			.L336:
+		let r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s7 := a0
+		r_s6:32 := r_s6:32
+		// @loc tex_codec.hydro:1972
+		t0 = 63
+		t0 -= r_s6
+		t0:32 := t0:32
+		r_s6 := t0
+		// @loc tex_codec.hydro:1973
+		t0 := r_s7
+		t1 := r_s6
+		if_arch x86
+			mov rcx, @t1
+			shr @t0, cl
+		elseif_arch aarch64
+			lsrv @t0, @t0, @t1
 		end
+		t0 &= 1
+		t0:32 := t0:32
+		r0 := t0
+		.L304:
 		ret
 	end
 
 // @hydro-local _encode_astc_block blk const*u8 tex_codec.hydro 1976 1 2 0 8 7
-// @hydro-local _encode_astc_block out16 *u8 tex_codec.hydro 1976 0 0 0 8 3
-// @hydro-local _encode_astc_block r_first u8 tex_codec.hydro 1977 0 0 8 1 2
-// @hydro-local _encode_astc_block g_first u8 tex_codec.hydro 1978 0 0 16 1 2
-// @hydro-local _encode_astc_block b_first u8 tex_codec.hydro 1979 0 0 24 1 2
-// @hydro-local _encode_astc_block a_first u8 tex_codec.hydro 1980 0 0 32 1 2
-// @hydro-local _encode_astc_block is_const bool tex_codec.hydro 1982 0 0 40 1 2
-// @hydro-local _encode_astc_block opaque bool tex_codec.hydro 1983 0 0 48 1 2
+// @hydro-local _encode_astc_block out16 *u8 tex_codec.hydro 1976 0 0 48 8 3
+// @hydro-local _encode_astc_block r_first u8 tex_codec.hydro 1977 0 0 56 1 2
+// @hydro-local _encode_astc_block g_first u8 tex_codec.hydro 1978 0 0 64 1 2
+// @hydro-local _encode_astc_block b_first u8 tex_codec.hydro 1979 0 0 72 1 2
+// @hydro-local _encode_astc_block a_first u8 tex_codec.hydro 1980 0 0 80 1 2
+// @hydro-local _encode_astc_block is_const bool tex_codec.hydro 1982 0 0 88 1 2
+// @hydro-local _encode_astc_block opaque bool tex_codec.hydro 1983 0 0 96 1 2
 // @hydro-local _encode_astc_block i u32 tex_codec.hydro 1984 1 0 0 4 6
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 1986 1 1 0 8 6
 // @hydro-local _encode_astc_block r u8 tex_codec.hydro 1987 1 3 0 1 6
 // @hydro-local _encode_astc_block g u8 tex_codec.hydro 1988 1 4 0 1 6
-// @hydro-local _encode_astc_block b u8 tex_codec.hydro 1989 0 0 56 1 2
+// @hydro-local _encode_astc_block b u8 tex_codec.hydro 1989 0 0 104 1 2
 // @hydro-local _encode_astc_block a u8 tex_codec.hydro 1990 1 1 0 1 6
 // @hydro-local _encode_astc_block lo_ve u64 tex_codec.hydro 2002 1 1 0 8 6
 // @hydro-local _encode_astc_block r16 u64 tex_codec.hydro 2003 1 3 0 8 6
 // @hydro-local _encode_astc_block g16 u64 tex_codec.hydro 2004 1 4 0 8 6
-// @hydro-local _encode_astc_block b16 u64 tex_codec.hydro 2005 0 0 64 8 2
-// @hydro-local _encode_astc_block a16 u64 tex_codec.hydro 2006 0 0 72 8 2
+// @hydro-local _encode_astc_block b16 u64 tex_codec.hydro 2005 0 0 112 8 2
+// @hydro-local _encode_astc_block a16 u64 tex_codec.hydro 2006 0 0 120 8 2
 // @hydro-local _encode_astc_block hi_ve u64 tex_codec.hydro 2007 1 3 0 8 6
-// @hydro-local _encode_astc_block rgb0 [3]u8 tex_codec.hydro 2016 0 0 80 3 2
-// @hydro-local _encode_astc_block rgb1 [3]u8 tex_codec.hydro 2017 0 0 88 3 2
-// @hydro-local _encode_astc_block e0r u8 tex_codec.hydro 2019 0 0 96 1 2
-// @hydro-local _encode_astc_block e0g u8 tex_codec.hydro 2020 0 0 104 1 2
-// @hydro-local _encode_astc_block e0b u8 tex_codec.hydro 2021 0 0 112 1 2
-// @hydro-local _encode_astc_block e1r u8 tex_codec.hydro 2022 0 0 120 1 2
-// @hydro-local _encode_astc_block e1g u8 tex_codec.hydro 2023 0 0 128 1 2
-// @hydro-local _encode_astc_block e1b u8 tex_codec.hydro 2024 0 0 136 1 2
-// @hydro-local _encode_astc_block wts [16]u8 tex_codec.hydro 2025 0 0 144 16 2
-// @hydro-local _encode_astc_block best_sse u64 tex_codec.hydro 2028 0 0 160 8 2
+// @hydro-local _encode_astc_block rgb0 [3]u8 tex_codec.hydro 2016 0 0 128 3 2
+// @hydro-local _encode_astc_block rgb1 [3]u8 tex_codec.hydro 2017 0 0 136 3 2
+// @hydro-local _encode_astc_block e0r u8 tex_codec.hydro 2019 0 0 144 1 2
+// @hydro-local _encode_astc_block e0g u8 tex_codec.hydro 2020 0 0 152 1 2
+// @hydro-local _encode_astc_block e0b u8 tex_codec.hydro 2021 0 0 160 1 2
+// @hydro-local _encode_astc_block e1r u8 tex_codec.hydro 2022 0 0 168 1 2
+// @hydro-local _encode_astc_block e1g u8 tex_codec.hydro 2023 0 0 176 1 2
+// @hydro-local _encode_astc_block e1b u8 tex_codec.hydro 2024 0 0 184 1 2
+// @hydro-local _encode_astc_block wts [16]u8 tex_codec.hydro 2025 0 0 768 16 2
+// @hydro-local _encode_astc_block best_sse u64 tex_codec.hydro 2028 0 0 192 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2031 1 1 0 8 6
-// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2032 0 0 168 8 2
-// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2033 0 0 176 8 2
-// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2034 0 0 184 8 2
-// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2035 0 0 192 1 2
-// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2036 0 0 200 8 2
+// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2032 0 0 200 8 2
+// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2033 0 0 208 8 2
+// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2034 0 0 216 8 2
+// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2035 0 0 224 1 2
+// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2036 0 0 232 8 2
 // @hydro-local _encode_astc_block k u32 tex_codec.hydro 2037 1 1 0 4 6
 // @hydro-local _encode_astc_block w64 u32 tex_codec.hydro 2039 1 3 0 4 6
 // @hydro-local _encode_astc_block dr i64 tex_codec.hydro 2040 1 4 0 8 6
-// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2041 0 0 208 8 2
+// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2041 0 0 240 8 2
 // @hydro-local _encode_astc_block db i64 tex_codec.hydro 2042 1 3 0 8 6
 // @hydro-local _encode_astc_block d u64 tex_codec.hydro 2043 1 3 0 8 6
-// @hydro-local _encode_astc_block a00 f64 tex_codec.hydro 2056 0 0 216 8 2
-// @hydro-local _encode_astc_block a01 f64 tex_codec.hydro 2057 0 0 224 8 2
-// @hydro-local _encode_astc_block a11 f64 tex_codec.hydro 2058 0 0 232 8 2
-// @hydro-local _encode_astc_block br0 f64 tex_codec.hydro 2059 0 0 240 8 2
-// @hydro-local _encode_astc_block bg0 f64 tex_codec.hydro 2060 0 0 248 8 2
-// @hydro-local _encode_astc_block bb0 f64 tex_codec.hydro 2061 0 0 256 8 2
-// @hydro-local _encode_astc_block br1 f64 tex_codec.hydro 2062 0 0 264 8 2
-// @hydro-local _encode_astc_block bg1 f64 tex_codec.hydro 2063 0 0 272 8 2
-// @hydro-local _encode_astc_block bb1 f64 tex_codec.hydro 2064 0 0 280 8 2
-// @hydro-local _encode_astc_block w1 f64 tex_codec.hydro 2067 0 0 288 8 2
-// @hydro-local _encode_astc_block w0 f64 tex_codec.hydro 2068 0 0 296 8 2
+// @hydro-local _encode_astc_block a00 f64 tex_codec.hydro 2056 0 0 248 8 2
+// @hydro-local _encode_astc_block a01 f64 tex_codec.hydro 2057 0 0 256 8 2
+// @hydro-local _encode_astc_block a11 f64 tex_codec.hydro 2058 0 0 264 8 2
+// @hydro-local _encode_astc_block br0 f64 tex_codec.hydro 2059 0 0 272 8 2
+// @hydro-local _encode_astc_block bg0 f64 tex_codec.hydro 2060 0 0 280 8 2
+// @hydro-local _encode_astc_block bb0 f64 tex_codec.hydro 2061 0 0 288 8 2
+// @hydro-local _encode_astc_block br1 f64 tex_codec.hydro 2062 0 0 296 8 2
+// @hydro-local _encode_astc_block bg1 f64 tex_codec.hydro 2063 0 0 304 8 2
+// @hydro-local _encode_astc_block bb1 f64 tex_codec.hydro 2064 0 0 312 8 2
+// @hydro-local _encode_astc_block w1 f64 tex_codec.hydro 2067 0 0 320 8 2
+// @hydro-local _encode_astc_block w0 f64 tex_codec.hydro 2068 0 0 328 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2069 1 1 0 8 6
-// @hydro-local _encode_astc_block fr f64 tex_codec.hydro 2070 0 0 304 8 2
-// @hydro-local _encode_astc_block fg f64 tex_codec.hydro 2071 0 0 312 8 2
-// @hydro-local _encode_astc_block fb f64 tex_codec.hydro 2072 0 0 320 8 2
-// @hydro-local _encode_astc_block det f64 tex_codec.hydro 2084 0 0 328 8 2
-// @hydro-local _encode_astc_block inv f64 tex_codec.hydro 2086 0 0 336 8 2
-// @hydro-local _encode_astc_block ne0r u8 tex_codec.hydro 2087 0 0 344 1 2
-// @hydro-local _encode_astc_block ne0g u8 tex_codec.hydro 2088 0 0 352 1 2
-// @hydro-local _encode_astc_block ne0b u8 tex_codec.hydro 2089 0 0 360 1 2
-// @hydro-local _encode_astc_block ne1r u8 tex_codec.hydro 2090 0 0 368 1 2
-// @hydro-local _encode_astc_block ne1g u8 tex_codec.hydro 2091 0 0 376 1 2
-// @hydro-local _encode_astc_block ne1b u8 tex_codec.hydro 2092 0 0 384 1 2
-// @hydro-local _encode_astc_block nwts [16]u8 tex_codec.hydro 2093 0 0 392 16 2
-// @hydro-local _encode_astc_block nsse u64 tex_codec.hydro 2094 0 0 408 8 2
+// @hydro-local _encode_astc_block fr f64 tex_codec.hydro 2070 0 0 336 8 2
+// @hydro-local _encode_astc_block fg f64 tex_codec.hydro 2071 0 0 344 8 2
+// @hydro-local _encode_astc_block fb f64 tex_codec.hydro 2072 0 0 352 8 2
+// @hydro-local _encode_astc_block det f64 tex_codec.hydro 2084 0 0 360 8 2
+// @hydro-local _encode_astc_block inv f64 tex_codec.hydro 2086 0 0 368 8 2
+// @hydro-local _encode_astc_block ne0r u8 tex_codec.hydro 2087 0 0 376 1 2
+// @hydro-local _encode_astc_block ne0g u8 tex_codec.hydro 2088 0 0 384 1 2
+// @hydro-local _encode_astc_block ne0b u8 tex_codec.hydro 2089 0 0 392 1 2
+// @hydro-local _encode_astc_block ne1r u8 tex_codec.hydro 2090 0 0 400 1 2
+// @hydro-local _encode_astc_block ne1g u8 tex_codec.hydro 2091 0 0 408 1 2
+// @hydro-local _encode_astc_block ne1b u8 tex_codec.hydro 2092 0 0 416 1 2
+// @hydro-local _encode_astc_block nwts [16]u8 tex_codec.hydro 2093 0 0 784 16 2
+// @hydro-local _encode_astc_block nsse u64 tex_codec.hydro 2094 0 0 424 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2097 1 1 0 8 6
-// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2098 0 0 416 8 2
-// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2099 0 0 424 8 2
-// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2100 0 0 432 8 2
-// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2101 0 0 440 1 2
-// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2102 0 0 448 8 2
+// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2098 0 0 432 8 2
+// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2099 0 0 440 8 2
+// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2100 0 0 448 8 2
+// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2101 0 0 456 1 2
+// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2102 0 0 464 8 2
 // @hydro-local _encode_astc_block k u32 tex_codec.hydro 2103 1 1 0 4 6
 // @hydro-local _encode_astc_block w64 u32 tex_codec.hydro 2105 1 3 0 4 6
 // @hydro-local _encode_astc_block dr i64 tex_codec.hydro 2106 1 4 0 8 6
-// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2107 0 0 456 8 2
+// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2107 0 0 472 8 2
 // @hydro-local _encode_astc_block db i64 tex_codec.hydro 2108 1 3 0 8 6
 // @hydro-local _encode_astc_block d u64 tex_codec.hydro 2109 1 3 0 8 6
-// @hydro-local _encode_astc_block tmp_w *u8 tex_codec.hydro 2127 0 0 464 8 2
+// @hydro-local _encode_astc_block tmp_w *u8 tex_codec.hydro 2127 0 0 480 8 2
 // @hydro-local _encode_astc_block tr2 u8 tex_codec.hydro 2133 1 1 0 1 6
 // @hydro-local _encode_astc_block tg2 u8 tex_codec.hydro 2136 1 1 0 1 6
 // @hydro-local _encode_astc_block tb2 u8 tex_codec.hydro 2139 1 1 0 1 6
-// @hydro-local _encode_astc_block lo u64 tex_codec.hydro 2149 0 0 472 8 2
-// @hydro-local _encode_astc_block hi u64 tex_codec.hydro 2150 0 0 480 8 2
+// @hydro-local _encode_astc_block lo u64 tex_codec.hydro 2149 0 0 488 8 2
+// @hydro-local _encode_astc_block hi u64 tex_codec.hydro 2150 0 0 496 8 2
 // @hydro-local _encode_astc_block wv u64 tex_codec.hydro 2163 1 1 0 8 6
-// @hydro-local _encode_astc_block ep0 [4]u8 tex_codec.hydro 2177 0 0 488 4 2
-// @hydro-local _encode_astc_block ep1 [4]u8 tex_codec.hydro 2178 0 0 496 4 2
-// @hydro-local _encode_astc_block wts2 [16]u8 tex_codec.hydro 2181 0 0 504 16 2
+// @hydro-local _encode_astc_block ep0 [4]u8 tex_codec.hydro 2177 0 0 504 4 2
+// @hydro-local _encode_astc_block ep1 [4]u8 tex_codec.hydro 2178 0 0 512 4 2
+// @hydro-local _encode_astc_block wts2 [16]u8 tex_codec.hydro 2181 0 0 800 16 2
 // @hydro-local _encode_astc_block best_sse2 u64 tex_codec.hydro 2182 0 0 520 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2185 1 1 0 8 6
 // @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2186 0 0 528 8 2
@@ -16615,37 +16693,37 @@ _astc_get_rev_bit:
 // @hydro-local _encode_astc_block a00 f64 tex_codec.hydro 2212 0 0 592 8 2
 // @hydro-local _encode_astc_block a01 f64 tex_codec.hydro 2213 0 0 600 8 2
 // @hydro-local _encode_astc_block a11 f64 tex_codec.hydro 2214 0 0 608 8 2
-// @hydro-local _encode_astc_block b0 [4]f64 tex_codec.hydro 2215 0 0 616 32 2
-// @hydro-local _encode_astc_block b1 [4]f64 tex_codec.hydro 2216 0 0 648 32 2
+// @hydro-local _encode_astc_block b0 [4]f64 tex_codec.hydro 2215 0 0 816 32 2
+// @hydro-local _encode_astc_block b1 [4]f64 tex_codec.hydro 2216 0 0 848 32 2
 // @hydro-local _encode_astc_block c u32 tex_codec.hydro 2217 1 1 0 4 6
-// @hydro-local _encode_astc_block w1 f64 tex_codec.hydro 2225 0 0 680 8 2
-// @hydro-local _encode_astc_block w0 f64 tex_codec.hydro 2226 0 0 688 8 2
+// @hydro-local _encode_astc_block w1 f64 tex_codec.hydro 2225 0 0 616 8 2
+// @hydro-local _encode_astc_block w0 f64 tex_codec.hydro 2226 0 0 624 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2230 1 3 0 8 6
-// @hydro-local _encode_astc_block fv f64 tex_codec.hydro 2233 0 0 696 8 2
-// @hydro-local _encode_astc_block det f64 tex_codec.hydro 2240 0 0 704 8 2
-// @hydro-local _encode_astc_block inv f64 tex_codec.hydro 2242 0 0 712 8 2
-// @hydro-local _encode_astc_block nep0 [4]u8 tex_codec.hydro 2243 0 0 720 4 2
-// @hydro-local _encode_astc_block nep1 [4]u8 tex_codec.hydro 2244 0 0 728 4 2
-// @hydro-local _encode_astc_block nwts2 [16]u8 tex_codec.hydro 2251 0 0 736 16 2
-// @hydro-local _encode_astc_block nsse2 u64 tex_codec.hydro 2252 0 0 752 8 2
+// @hydro-local _encode_astc_block fv f64 tex_codec.hydro 2233 0 0 632 8 2
+// @hydro-local _encode_astc_block det f64 tex_codec.hydro 2240 0 0 640 8 2
+// @hydro-local _encode_astc_block inv f64 tex_codec.hydro 2242 0 0 648 8 2
+// @hydro-local _encode_astc_block nep0 [4]u8 tex_codec.hydro 2243 0 0 656 4 2
+// @hydro-local _encode_astc_block nep1 [4]u8 tex_codec.hydro 2244 0 0 664 4 2
+// @hydro-local _encode_astc_block nwts2 [16]u8 tex_codec.hydro 2251 0 0 880 16 2
+// @hydro-local _encode_astc_block nsse2 u64 tex_codec.hydro 2252 0 0 672 8 2
 // @hydro-local _encode_astc_block off u64 tex_codec.hydro 2255 1 3 0 8 6
-// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2256 0 0 760 8 2
-// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2257 0 0 768 8 2
-// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2258 0 0 776 8 2
-// @hydro-local _encode_astc_block ta i64 tex_codec.hydro 2259 0 0 784 8 2
-// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2260 0 0 792 1 2
-// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2261 0 0 800 8 2
+// @hydro-local _encode_astc_block tr i64 tex_codec.hydro 2256 0 0 680 8 2
+// @hydro-local _encode_astc_block tg i64 tex_codec.hydro 2257 0 0 688 8 2
+// @hydro-local _encode_astc_block tb i64 tex_codec.hydro 2258 0 0 696 8 2
+// @hydro-local _encode_astc_block ta i64 tex_codec.hydro 2259 0 0 704 8 2
+// @hydro-local _encode_astc_block bk u8 tex_codec.hydro 2260 0 0 712 1 2
+// @hydro-local _encode_astc_block bd u64 tex_codec.hydro 2261 0 0 720 8 2
 // @hydro-local _encode_astc_block k u32 tex_codec.hydro 2262 1 3 0 4 6
 // @hydro-local _encode_astc_block w64 u32 tex_codec.hydro 2264 1 4 0 4 6
-// @hydro-local _encode_astc_block dr i64 tex_codec.hydro 2265 0 0 808 8 2
-// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2266 0 0 816 8 2
-// @hydro-local _encode_astc_block db i64 tex_codec.hydro 2267 0 0 824 8 2
+// @hydro-local _encode_astc_block dr i64 tex_codec.hydro 2265 0 0 728 8 2
+// @hydro-local _encode_astc_block dg i64 tex_codec.hydro 2266 0 0 736 8 2
+// @hydro-local _encode_astc_block db i64 tex_codec.hydro 2267 0 0 744 8 2
 // @hydro-local _encode_astc_block da i64 tex_codec.hydro 2268 1 4 0 8 6
 // @hydro-local _encode_astc_block d u64 tex_codec.hydro 2269 1 4 0 8 6
 // @hydro-local _encode_astc_block tmp_w2 *u8 tex_codec.hydro 2281 1 2 0 8 6
 // @hydro-local _encode_astc_block tv u8 tex_codec.hydro 2291 1 2 0 1 6
-// @hydro-local _encode_astc_block lo2 u64 tex_codec.hydro 2303 0 0 832 8 2
-// @hydro-local _encode_astc_block hi2 u64 tex_codec.hydro 2304 0 0 840 8 2
+// @hydro-local _encode_astc_block lo2 u64 tex_codec.hydro 2303 0 0 752 8 2
+// @hydro-local _encode_astc_block hi2 u64 tex_codec.hydro 2304 0 0 760 8 2
 // @hydro-local _encode_astc_block wv2 u64 tex_codec.hydro 2319 1 1 0 8 6
 // @loc tex_codec.hydro:1976
 align 4
@@ -16655,7 +16733,7 @@ _encode_astc_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l12: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u8[16], l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l39: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u8[16], l66: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l76: u64, l79: u64, l83: u64, l84: u64, l86: u64, l87: u64, l88: u8[16], l89: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l100: u64, l101: u64, l104: u64, l105: u64, l106: u64, l107: u8[32], l108: u8[32], l110: u64, l111: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u8[16], l119: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l129: u64, l130: u64, l131: u64, l136: u64, l137: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l12: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l39: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l66: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l76: u64, l79: u64, l83: u64, l84: u64, l86: u64, l87: u64, l89: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l100: u64, l101: u64, l104: u64, l105: u64, l106: u64, l110: u64, l111: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l119: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l129: u64, l130: u64, l131: u64, l136: u64, l137: u64, l28: u8[16], l65: u8[16], l88: u8[16], l107: u8[32], l108: u8[32], l118: u8[16]), outargs 48, align 16
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc tex_codec.hydro:1977
@@ -16685,9 +16763,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:1984
 			r_s0 = 0
 			// @loc tex_codec.hydro:1985
-			.L338:
+			.L306:
 			if r_s0 >=u 16 then
-				goto .L339
+				goto .L307
 			end
 			// @loc tex_codec.hydro:1986
 			t0 := r_s0
@@ -16728,26 +16806,26 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:1991
 			t0 = mem64[stack + frame.l2]
 			if r_s3 ~= t0 then
-				goto .L341
+				goto .L309
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s4 ~= t0 then
-				goto .L341
+				goto .L309
 			end
 			t0 = mem64[stack + frame.l12]
 			t1 = mem64[stack + frame.l4]
 			if t0 ~= t1 then
-				goto .L341
+				goto .L309
 			end
 			t0 = mem64[stack + frame.l5]
 			if r_s1 == t0 then
-				goto .L340
+				goto .L308
 			end
-			.L341:
+			.L309:
 			// @loc tex_codec.hydro:1992
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			.L340:
+			.L308:
 			// @loc tex_codec.hydro:1994
 			if r_s1 ~= 255 then
 				// @loc tex_codec.hydro:1995
@@ -16759,8 +16837,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L338
-			.L339:
+			goto .L306
+			.L307:
 			// @loc tex_codec.hydro:2001
 			t0 = mem64[stack + frame.l6]
 			if t0 ~= 0 then
@@ -16787,12 +16865,10 @@ _encode_astc_block:
 				t0 *= t1
 				mem64[stack + frame.l18] = t0
 				// @loc tex_codec.hydro:2007
-				t0 := r_s3
-				mem64[stack + frame.e0] = t0
 				t0 := r_s4
 				t0 <<= 16
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 := r_s3
 				t0 |= t1
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l17]
@@ -16820,7 +16896,7 @@ _encode_astc_block:
 				a0 = mem64[stack + frame.e0]
 				invoke _wr_u64_le
 				// @loc tex_codec.hydro:2010
-				goto .L337
+				goto .L305
 			end
 			// @loc tex_codec.hydro:2013
 			t0 = mem64[stack + frame.l7]
@@ -16874,9 +16950,9 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2029
 				r_s0 = 0
 				// @loc tex_codec.hydro:2030
-				.L342:
+				.L310:
 				if r_s0 >=u 16 then
-					goto .L343
+					goto .L311
 				end
 				// @loc tex_codec.hydro:2031
 				t0 := r_s0
@@ -16914,39 +16990,35 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2037
 				r_s1 = 0
 				// @loc tex_codec.hydro:2038
-				.L344:
+				.L312:
 				if r_s1 >=u 8 then
-					goto .L345
+					goto .L313
 				end
 				// @loc tex_codec.hydro:2039
 				a0 := r_s1
 				invoke _bc7_w3
 				t0 := r0
 				t0:32 := t0:32
-				.L346:
+				.L314:
 				r_s3 := t0
 				// @loc tex_codec.hydro:2040
-				t0 = mem64[stack + frame.l31]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l22]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l25]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -16954,31 +17026,27 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l31]
 				t0 -= t1
 				r_s4 := t0
 				// @loc tex_codec.hydro:2041
-				t0 = mem64[stack + frame.l32]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l23]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l26]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -16986,31 +17054,27 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l32]
 				t0 -= t1
 				mem64[stack + frame.l39] = t0
 				// @loc tex_codec.hydro:2042
-				t0 = mem64[stack + frame.l33]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l24]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l27]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -17018,7 +17082,7 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l33]
 				t0 -= t1
 				r_s3 := t0
 				// @loc tex_codec.hydro:2043
@@ -17054,8 +17118,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L344
-				.L345:
+				goto .L312
+				.L313:
 				// @loc tex_codec.hydro:2050
 				t0 = mem64[stack + frame.l34]
 				addr_stack @t1, frame.l28
@@ -17070,8 +17134,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L342
-				.L343:
+				goto .L310
+				.L311:
 				// @loc tex_codec.hydro:2056
 				if_arch aarch64
 					fmov d0, xzr
@@ -17183,20 +17247,19 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2065
 				r_s0 = 0
 				// @loc tex_codec.hydro:2066
-				.L347:
+				.L315:
 				if r_s0 >=u 16 then
-					goto .L348
+					goto .L316
 				end
 				// @loc tex_codec.hydro:2067
 				addr_stack @t1, frame.l28
 				t0 = mem8[t1 + r_s0]
-				t0:32 := t0:32
 				mem64[stack + frame.e0] = t0
 				a0 := t0
 				invoke _bc7_w3
 				t0 := r0
 				t0:32 := t0:32
-				.L349:
+				.L317:
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -17258,7 +17321,6 @@ _encode_astc_block:
 				t0 := r_s2
 				t0 += r_s1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -17285,7 +17347,6 @@ _encode_astc_block:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -17312,7 +17373,6 @@ _encode_astc_block:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				t0:32 := t0:32
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -17651,8 +17711,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L347
-				.L348:
+				goto .L315
+				.L316:
 				// @loc tex_codec.hydro:2084
 				addr_stack @t1, frame.l42
 				if_arch aarch64
@@ -17729,10 +17789,10 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L350
+					b.le .L318
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L350
+					jbe .L318
 				end
 				// @loc tex_codec.hydro:2086
 				movi @t0, 4607182418800017408
@@ -17854,14 +17914,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L352
+					b.hi .L320
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L352
+					jb .L320
 				end
 				t0 = 0
-				goto .L351
-				.L352:
+				goto .L319
+				.L320:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -17876,14 +17936,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L353
+					b.lt .L321
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L353
+					jb .L321
 				end
 				t0 = 255
-				goto .L351
-				.L353:
+				goto .L319
+				.L321:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -17894,7 +17954,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L351:
+				.L319:
 				mem64[stack + frame.l59] = t0
 				// @loc tex_codec.hydro:2088
 				addr_stack @t1, frame.l44
@@ -17992,14 +18052,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L355
+					b.hi .L323
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L355
+					jb .L323
 				end
 				t0 = 0
-				goto .L354
-				.L355:
+				goto .L322
+				.L323:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -18014,14 +18074,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L356
+					b.lt .L324
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L356
+					jb .L324
 				end
 				t0 = 255
-				goto .L354
-				.L356:
+				goto .L322
+				.L324:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -18032,7 +18092,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L354:
+				.L322:
 				mem64[stack + frame.l60] = t0
 				// @loc tex_codec.hydro:2089
 				addr_stack @t1, frame.l44
@@ -18130,14 +18190,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L358
+					b.hi .L326
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L358
+					jb .L326
 				end
 				t0 = 0
-				goto .L357
-				.L358:
+				goto .L325
+				.L326:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -18152,14 +18212,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L359
+					b.lt .L327
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L359
+					jb .L327
 				end
 				t0 = 255
-				goto .L357
-				.L359:
+				goto .L325
+				.L327:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -18170,7 +18230,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L357:
+				.L325:
 				mem64[stack + frame.l61] = t0
 				// @loc tex_codec.hydro:2090
 				addr_stack @t1, frame.l42
@@ -18268,14 +18328,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L361
+					b.hi .L329
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L361
+					jb .L329
 				end
 				t0 = 0
-				goto .L360
-				.L361:
+				goto .L328
+				.L329:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -18290,14 +18350,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L362
+					b.lt .L330
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L362
+					jb .L330
 				end
 				t0 = 255
-				goto .L360
-				.L362:
+				goto .L328
+				.L330:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -18308,7 +18368,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L360:
+				.L328:
 				mem64[stack + frame.l62] = t0
 				// @loc tex_codec.hydro:2091
 				addr_stack @t1, frame.l42
@@ -18406,14 +18466,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L364
+					b.hi .L332
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L364
+					jb .L332
 				end
 				t0 = 0
-				goto .L363
-				.L364:
+				goto .L331
+				.L332:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -18428,14 +18488,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L365
+					b.lt .L333
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L365
+					jb .L333
 				end
 				t0 = 255
-				goto .L363
-				.L365:
+				goto .L331
+				.L333:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -18446,7 +18506,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L363:
+				.L331:
 				mem64[stack + frame.l63] = t0
 				// @loc tex_codec.hydro:2092
 				addr_stack @t1, frame.l42
@@ -18544,14 +18604,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L367
+					b.hi .L335
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L367
+					jb .L335
 				end
 				t0 = 0
-				goto .L366
-				.L367:
+				goto .L334
+				.L335:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -18566,14 +18626,14 @@ _encode_astc_block:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L368
+					b.lt .L336
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L368
+					jb .L336
 				end
 				t0 = 255
-				goto .L366
-				.L368:
+				goto .L334
+				.L336:
 				t0 = mem64[stack + frame.e0]
 				if_arch aarch64
 					fmov d0, @t0
@@ -18584,7 +18644,7 @@ _encode_astc_block:
 				end
 				t0:32 := t0:32
 				t0 = zext8(t0)
-				.L366:
+				.L334:
 				mem64[stack + frame.l64] = t0
 				// @loc tex_codec.hydro:2093
 				// @loc tex_codec.hydro:2094
@@ -18593,9 +18653,9 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2095
 				r_s0 = 0
 				// @loc tex_codec.hydro:2096
-				.L369:
+				.L337:
 				if r_s0 >=u 16 then
-					goto .L370
+					goto .L338
 				end
 				// @loc tex_codec.hydro:2097
 				t0 := r_s0
@@ -18633,39 +18693,35 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2103
 				r_s1 = 0
 				// @loc tex_codec.hydro:2104
-				.L371:
+				.L339:
 				if r_s1 >=u 8 then
-					goto .L372
+					goto .L340
 				end
 				// @loc tex_codec.hydro:2105
 				a0 := r_s1
 				invoke _bc7_w3
 				t0 := r0
 				t0:32 := t0:32
-				.L373:
+				.L341:
 				r_s3 := t0
 				// @loc tex_codec.hydro:2106
-				t0 = mem64[stack + frame.l68]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l59]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l62]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -18673,31 +18729,27 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l68]
 				t0 -= t1
 				r_s4 := t0
 				// @loc tex_codec.hydro:2107
-				t0 = mem64[stack + frame.l69]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l60]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l63]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -18705,31 +18757,27 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l69]
 				t0 -= t1
 				mem64[stack + frame.l76] = t0
 				// @loc tex_codec.hydro:2108
-				t0 = mem64[stack + frame.l70]
-				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l61]
-				t0:32 := t0:32
-				mem64[stack + frame.e1] = t0
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l64]
-				t0:32 := t0:32
-				mem64[stack + frame.e2] = t0
+				mem64[stack + frame.e1] = t0
 				t0 = 64
 				t0 -= r_s3
 				t0:32 := t0:32
+				t1 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0:32 := t0:32
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
 				t1 = mem64[stack + frame.e1]
 				t0 *= t1
 				t0:32 := t0:32
-				mem64[stack + frame.e3] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e2]
-				t0 *= t1
-				t0:32 := t0:32
 				t1 := t0
-				t0 = mem64[stack + frame.e3]
+				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				t0:32 := t0:32
 				t0 += 32
@@ -18737,7 +18785,7 @@ _encode_astc_block:
 				t0 >>= 6
 				t0 = zext8(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l70]
 				t0 -= t1
 				r_s3 := t0
 				// @loc tex_codec.hydro:2109
@@ -18773,8 +18821,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L371
-				.L372:
+				goto .L339
+				.L340:
 				// @loc tex_codec.hydro:2116
 				t0 = mem64[stack + frame.l71]
 				addr_stack @t1, frame.l65
@@ -18789,8 +18837,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L369
-				.L370:
+				goto .L337
+				.L338:
 				// @loc tex_codec.hydro:2120
 				t0 = mem64[stack + frame.l66]
 				t1 = mem64[stack + frame.l29]
@@ -18831,37 +18879,31 @@ _encode_astc_block:
 					t0 := r0
 					mem64[stack + frame.l79] = t0
 				end
-				.L350:
+				.L318:
 				// @loc tex_codec.hydro:2132
 				t0 = mem64[stack + frame.l25]
-				t0:32 := t0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l26]
-				t0:32 := t0:32
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0:32 := t0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l27]
-				t0:32 := t0:32
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0:32 := t0:32
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l22]
-				t0:32 := t0:32
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.l23]
-				t0:32 := t0:32
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
 				t0:32 := t0:32
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.l24]
-				t0:32 := t0:32
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 += t1
@@ -18896,17 +18938,15 @@ _encode_astc_block:
 					// @loc tex_codec.hydro:2142
 					r_s0 = 0
 					// @loc tex_codec.hydro:2143
-					.L374:
+					.L342:
 					if r_s0 >=u 16 then
-						goto .L375
+						goto .L343
 					end
 					// @loc tex_codec.hydro:2144
-					t0 = 7
-					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l28
 					t0 = mem8[t1 + r_s0]
 					t1 := t0
-					t0 = mem64[stack + frame.e0]
+					t0 = 7
 					t0 -= t1
 					t0 = zext8(t0)
 					addr_stack @t1, frame.l28
@@ -18916,8 +18956,8 @@ _encode_astc_block:
 					t0 += 1
 					t0:32 := t0:32
 					r_s0 := t0
-					goto .L374
-					.L375:
+					goto .L342
+					.L343:
 				end
 				// @loc tex_codec.hydro:2149
 				t0 = 0
@@ -19072,9 +19112,9 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2161
 				r_s0 = 0
 				// @loc tex_codec.hydro:2162
-				.L376:
+				.L344:
 				if r_s0 >=u 16 then
-					goto .L377
+					goto .L345
 				end
 				// @loc tex_codec.hydro:2163
 				addr_stack @t1, frame.l28
@@ -19117,7 +19157,7 @@ _encode_astc_block:
 					t1 = mem64[stack + frame.e4]
 					mem64[t1] = t0
 				end
-				.L378:
+				.L346:
 				// @loc tex_codec.hydro:2165
 				addr_stack @t0, frame.l84
 				mem64[stack + frame.e0] = t0
@@ -19157,8 +19197,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L376
-				.L377:
+				goto .L344
+				.L345:
 				// @loc tex_codec.hydro:2170
 				a0 = mem64[stack + frame.l1]
 				a1 = mem64[stack + frame.l83]
@@ -19172,7 +19212,7 @@ _encode_astc_block:
 				a0 = mem64[stack + frame.e0]
 				invoke _wr_u64_le
 				// @loc tex_codec.hydro:2172
-				goto .L337
+				goto .L305
 			end
 			// @loc tex_codec.hydro:2177
 			// @loc tex_codec.hydro:2178
@@ -19198,9 +19238,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2183
 			r_s0 = 0
 			// @loc tex_codec.hydro:2184
-			.L379:
+			.L347:
 			if r_s0 >=u 16 then
-				goto .L380
+				goto .L348
 			end
 			// @loc tex_codec.hydro:2185
 			t0 := r_s0
@@ -19247,9 +19287,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2192
 			r_s1 = 0
 			// @loc tex_codec.hydro:2193
-			.L381:
+			.L349:
 			if r_s1 >=u 4 then
-				goto .L382
+				goto .L350
 			end
 			// @loc tex_codec.hydro:2194
 			a0 := r_s1
@@ -19258,29 +19298,25 @@ _encode_astc_block:
 			t0:32 := t0:32
 			r_s3 := t0
 			// @loc tex_codec.hydro:2195
-			t0 = mem64[stack + frame.l91]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s3
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s3
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -19288,33 +19324,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l91]
 			t0 -= t1
 			r_s4 := t0
 			// @loc tex_codec.hydro:2196
-			t0 = mem64[stack + frame.l92]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s3
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s3
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -19322,33 +19354,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l92]
 			t0 -= t1
 			mem64[stack + frame.l100] = t0
 			// @loc tex_codec.hydro:2197
-			t0 = mem64[stack + frame.l93]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s3
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s3
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -19356,33 +19384,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l93]
 			t0 -= t1
 			mem64[stack + frame.l101] = t0
 			// @loc tex_codec.hydro:2198
-			t0 = mem64[stack + frame.l94]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0 + 3]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0 + 3]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s3
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s3
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -19390,7 +19414,7 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l94]
 			t0 -= t1
 			r_s3 := t0
 			// @loc tex_codec.hydro:2199
@@ -19433,8 +19457,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L381
-			.L382:
+			goto .L349
+			.L350:
 			// @loc tex_codec.hydro:2206
 			t0 = mem64[stack + frame.l95]
 			addr_stack @t1, frame.l88
@@ -19449,8 +19473,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L379
-			.L380:
+			goto .L347
+			.L348:
 			// @loc tex_codec.hydro:2212
 			if_arch aarch64
 				fmov d0, xzr
@@ -19492,9 +19516,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2217
 			r_s1 = 0
 			// @loc tex_codec.hydro:2218
-			.L383:
+			.L351:
 			if r_s1 >=u 4 then
-				goto .L384
+				goto .L352
 			end
 			// @loc tex_codec.hydro:2219
 			t0 = 0
@@ -19509,19 +19533,18 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L383
-			.L384:
+			goto .L351
+			.L352:
 			// @loc tex_codec.hydro:2223
 			r_s0 = 0
 			// @loc tex_codec.hydro:2224
-			.L385:
+			.L353:
 			if r_s0 >=u 16 then
-				goto .L386
+				goto .L354
 			end
 			// @loc tex_codec.hydro:2225
 			addr_stack @t1, frame.l88
 			t0 = mem8[t1 + r_s0]
-			t0:32 := t0:32
 			a0 := t0
 			invoke _astc_w2_to_64
 			t0 := r0
@@ -19691,23 +19714,20 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2231
 			r_s1 = 0
 			// @loc tex_codec.hydro:2232
-			.L387:
+			.L355:
 			if r_s1 >=u 4 then
-				goto .L388
+				goto .L356
 			end
 			// @loc tex_codec.hydro:2233
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -19813,15 +19833,15 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L387
-			.L388:
+			goto .L355
+			.L356:
 			// @loc tex_codec.hydro:2238
 			t0 := r_s0
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L385
-			.L386:
+			goto .L353
+			.L354:
 			// @loc tex_codec.hydro:2240
 			addr_stack @t1, frame.l104
 			if_arch aarch64
@@ -19898,10 +19918,10 @@ _encode_astc_block:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L389
+				b.le .L357
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L389
+				jbe .L357
 			end
 			// @loc tex_codec.hydro:2242
 			movi @t0, 4607182418800017408
@@ -19932,9 +19952,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2245
 			r_s1 = 0
 			// @loc tex_codec.hydro:2246
-			.L390:
+			.L358:
 			if r_s1 >=u 4 then
-				goto .L391
+				goto .L359
 			end
 			// @loc tex_codec.hydro:2247
 			addr_stack @t1, frame.l107
@@ -20117,8 +20137,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s1 := t0
-			goto .L390
-			.L391:
+			goto .L358
+			.L359:
 			// @loc tex_codec.hydro:2251
 			// @loc tex_codec.hydro:2252
 			t0 = 0
@@ -20126,9 +20146,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2253
 			r_s0 = 0
 			// @loc tex_codec.hydro:2254
-			.L392:
+			.L360:
 			if r_s0 >=u 16 then
-				goto .L393
+				goto .L361
 			end
 			// @loc tex_codec.hydro:2255
 			t0 := r_s0
@@ -20175,9 +20195,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2262
 			r_s3 = 0
 			// @loc tex_codec.hydro:2263
-			.L394:
+			.L362:
 			if r_s3 >=u 4 then
-				goto .L395
+				goto .L363
 			end
 			// @loc tex_codec.hydro:2264
 			a0 := r_s3
@@ -20186,29 +20206,25 @@ _encode_astc_block:
 			t0:32 := t0:32
 			r_s4 := t0
 			// @loc tex_codec.hydro:2265
-			t0 = mem64[stack + frame.l121]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l116
 			t0 = mem8[t0]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l117
 			t0 = mem8[t0]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s4
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s4
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -20216,33 +20232,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l121]
 			t0 -= t1
 			mem64[stack + frame.l129] = t0
 			// @loc tex_codec.hydro:2266
-			t0 = mem64[stack + frame.l122]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l116
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l117
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s4
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s4
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -20250,33 +20262,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l122]
 			t0 -= t1
 			mem64[stack + frame.l130] = t0
 			// @loc tex_codec.hydro:2267
-			t0 = mem64[stack + frame.l123]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l116
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l117
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s4
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s4
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -20284,33 +20292,29 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l123]
 			t0 -= t1
 			mem64[stack + frame.l131] = t0
 			// @loc tex_codec.hydro:2268
-			t0 = mem64[stack + frame.l124]
-			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l116
 			t0 = mem8[t0 + 3]
-			t0:32 := t0:32
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l117
 			t0 = mem8[t0 + 3]
-			t0:32 := t0:32
-			mem64[stack + frame.e2] = t0
+			mem64[stack + frame.e1] = t0
 			t0 = 64
 			t0 -= r_s4
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.e0]
+			t0 *= t1
+			t0:32 := t0:32
+			mem64[stack + frame.e2] = t0
+			t0 := r_s4
 			t1 = mem64[stack + frame.e1]
 			t0 *= t1
 			t0:32 := t0:32
-			mem64[stack + frame.e3] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e3]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			t0:32 := t0:32
 			t0 += 32
@@ -20318,7 +20322,7 @@ _encode_astc_block:
 			t0 >>= 6
 			t0 = zext8(t0)
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l124]
 			t0 -= t1
 			r_s4 := t0
 			// @loc tex_codec.hydro:2269
@@ -20362,8 +20366,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L394
-			.L395:
+			goto .L362
+			.L363:
 			// @loc tex_codec.hydro:2276
 			t0 = mem64[stack + frame.l125]
 			addr_stack @t1, frame.l118
@@ -20378,8 +20382,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L392
-			.L393:
+			goto .L360
+			.L361:
 			// @loc tex_codec.hydro:2280
 			t0 = mem64[stack + frame.l119]
 			t1 = mem64[stack + frame.l89]
@@ -20436,15 +20440,13 @@ _encode_astc_block:
 				t0 := r0
 				r_s2 := t0
 			end
-			.L389:
+			.L357:
 			// @loc tex_codec.hydro:2288
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -20452,7 +20454,6 @@ _encode_astc_block:
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l87
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -20460,11 +20461,9 @@ _encode_astc_block:
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0]
-			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0 + 1]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -20472,7 +20471,6 @@ _encode_astc_block:
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l86
 			t0 = mem8[t0 + 2]
-			t0:32 := t0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -20483,9 +20481,9 @@ _encode_astc_block:
 				// @loc tex_codec.hydro:2289
 				r_s1 = 0
 				// @loc tex_codec.hydro:2290
-				.L396:
+				.L364:
 				if r_s1 >=u 4 then
-					goto .L397
+					goto .L365
 				end
 				// @loc tex_codec.hydro:2291
 				addr_stack @t1, frame.l86
@@ -20505,22 +20503,20 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s1 := t0
-				goto .L396
-				.L397:
+				goto .L364
+				.L365:
 				// @loc tex_codec.hydro:2296
 				r_s0 = 0
 				// @loc tex_codec.hydro:2297
-				.L398:
+				.L366:
 				if r_s0 >=u 16 then
-					goto .L399
+					goto .L367
 				end
 				// @loc tex_codec.hydro:2298
-				t0 = 3
-				mem64[stack + frame.e0] = t0
 				addr_stack @t1, frame.l88
 				t0 = mem8[t1 + r_s0]
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = 3
 				t0 -= t1
 				t0 = zext8(t0)
 				addr_stack @t1, frame.l88
@@ -20530,8 +20526,8 @@ _encode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				goto .L398
-				.L399:
+				goto .L366
+				.L367:
 			end
 			// @loc tex_codec.hydro:2303
 			t0 = 0
@@ -20726,9 +20722,9 @@ _encode_astc_block:
 			// @loc tex_codec.hydro:2317
 			r_s0 = 0
 			// @loc tex_codec.hydro:2318
-			.L400:
+			.L368:
 			if r_s0 >=u 16 then
-				goto .L401
+				goto .L369
 			end
 			// @loc tex_codec.hydro:2319
 			addr_stack @t1, frame.l88
@@ -20766,8 +20762,8 @@ _encode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L400
-			.L401:
+			goto .L368
+			.L369:
 			// @loc tex_codec.hydro:2325
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l136]
@@ -20780,7 +20776,7 @@ _encode_astc_block:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _wr_u64_le
-			.L337:
+			.L305:
 		end
 		ret
 	end
@@ -20791,52 +20787,52 @@ _encode_astc_block:
 // @hydro-local _decode_astc_block hi u64 tex_codec.hydro 2331 1 1 0 8 6
 // @hydro-local _decode_astc_block min_s u64 tex_codec.hydro 2341 1 2 0 8 6
 // @hydro-local _decode_astc_block max_s u64 tex_codec.hydro 2342 1 4 0 8 6
-// @hydro-local _decode_astc_block min_t u64 tex_codec.hydro 2343 0 0 0 8 2
-// @hydro-local _decode_astc_block max_t u64 tex_codec.hydro 2344 0 0 8 8 2
-// @hydro-local _decode_astc_block all_ones bool tex_codec.hydro 2345 0 0 16 1 2
-// @hydro-local _decode_astc_block rv u8 tex_codec.hydro 2351 0 0 24 1 2
-// @hydro-local _decode_astc_block gv u8 tex_codec.hydro 2352 0 0 32 1 2
-// @hydro-local _decode_astc_block bv u8 tex_codec.hydro 2353 0 0 40 1 2
-// @hydro-local _decode_astc_block av u8 tex_codec.hydro 2354 0 0 48 1 2
+// @hydro-local _decode_astc_block min_t u64 tex_codec.hydro 2343 0 0 16 8 2
+// @hydro-local _decode_astc_block max_t u64 tex_codec.hydro 2344 0 0 24 8 2
+// @hydro-local _decode_astc_block all_ones bool tex_codec.hydro 2345 0 0 32 1 2
+// @hydro-local _decode_astc_block rv u8 tex_codec.hydro 2351 0 0 40 1 2
+// @hydro-local _decode_astc_block gv u8 tex_codec.hydro 2352 0 0 48 1 2
+// @hydro-local _decode_astc_block bv u8 tex_codec.hydro 2353 0 0 56 1 2
+// @hydro-local _decode_astc_block av u8 tex_codec.hydro 2354 0 0 64 1 2
 // @hydro-local _decode_astc_block i u32 tex_codec.hydro 2355 1 4 0 4 6
 // @hydro-local _decode_astc_block off u64 tex_codec.hydro 2357 1 2 0 8 6
-// @hydro-local _decode_astc_block block_mode u32 tex_codec.hydro 2367 0 0 56 4 2
+// @hydro-local _decode_astc_block block_mode u32 tex_codec.hydro 2367 0 0 72 4 2
 // @hydro-local _decode_astc_block part_count u32 tex_codec.hydro 2368 1 2 0 4 6
-// @hydro-local _decode_astc_block cem u32 tex_codec.hydro 2372 0 0 64 4 2
-// @hydro-local _decode_astc_block v0 u32 tex_codec.hydro 2376 0 0 72 4 2
-// @hydro-local _decode_astc_block v1 u32 tex_codec.hydro 2377 0 0 80 4 2
-// @hydro-local _decode_astc_block v2 u32 tex_codec.hydro 2378 0 0 88 4 2
-// @hydro-local _decode_astc_block v3 u32 tex_codec.hydro 2379 0 0 96 4 2
+// @hydro-local _decode_astc_block cem u32 tex_codec.hydro 2372 0 0 80 4 2
+// @hydro-local _decode_astc_block v0 u32 tex_codec.hydro 2376 0 0 88 4 2
+// @hydro-local _decode_astc_block v1 u32 tex_codec.hydro 2377 0 0 96 4 2
+// @hydro-local _decode_astc_block v2 u32 tex_codec.hydro 2378 0 0 104 4 2
+// @hydro-local _decode_astc_block v3 u32 tex_codec.hydro 2379 0 0 112 4 2
 // @hydro-local _decode_astc_block v4 u32 tex_codec.hydro 2380 1 2 0 4 6
 // @hydro-local _decode_astc_block v5 u32 tex_codec.hydro 2381 1 4 0 4 6
-// @hydro-local _decode_astc_block e0r u32 tex_codec.hydro 2383 0 0 104 4 2
-// @hydro-local _decode_astc_block e0g u32 tex_codec.hydro 2384 0 0 112 4 2
-// @hydro-local _decode_astc_block e0b u32 tex_codec.hydro 2385 0 0 120 4 2
-// @hydro-local _decode_astc_block e1r u32 tex_codec.hydro 2386 0 0 128 4 2
-// @hydro-local _decode_astc_block e1g u32 tex_codec.hydro 2387 0 0 136 4 2
-// @hydro-local _decode_astc_block e1b u32 tex_codec.hydro 2388 0 0 144 4 2
+// @hydro-local _decode_astc_block e0r u32 tex_codec.hydro 2383 0 0 120 4 2
+// @hydro-local _decode_astc_block e0g u32 tex_codec.hydro 2384 0 0 128 4 2
+// @hydro-local _decode_astc_block e0b u32 tex_codec.hydro 2385 0 0 136 4 2
+// @hydro-local _decode_astc_block e1r u32 tex_codec.hydro 2386 0 0 144 4 2
+// @hydro-local _decode_astc_block e1g u32 tex_codec.hydro 2387 0 0 152 4 2
+// @hydro-local _decode_astc_block e1b u32 tex_codec.hydro 2388 0 0 160 4 2
 // @hydro-local _decode_astc_block i u32 tex_codec.hydro 2398 1 2 0 4 6
 // @hydro-local _decode_astc_block b0 u32 tex_codec.hydro 2400 1 4 0 4 6
-// @hydro-local _decode_astc_block b1 u32 tex_codec.hydro 2401 0 0 152 4 2
-// @hydro-local _decode_astc_block b2 u32 tex_codec.hydro 2402 0 0 160 4 2
-// @hydro-local _decode_astc_block w64 u32 tex_codec.hydro 2403 0 0 168 4 2
+// @hydro-local _decode_astc_block b1 u32 tex_codec.hydro 2401 0 0 168 4 2
+// @hydro-local _decode_astc_block b2 u32 tex_codec.hydro 2402 0 0 176 4 2
+// @hydro-local _decode_astc_block w64 u32 tex_codec.hydro 2403 0 0 184 4 2
 // @hydro-local _decode_astc_block off u64 tex_codec.hydro 2404 1 4 0 8 6
-// @hydro-local _decode_astc_block v0 u32 tex_codec.hydro 2416 0 0 176 4 2
-// @hydro-local _decode_astc_block v1 u32 tex_codec.hydro 2417 0 0 184 4 2
-// @hydro-local _decode_astc_block v2 u32 tex_codec.hydro 2418 0 0 192 4 2
-// @hydro-local _decode_astc_block v3 u32 tex_codec.hydro 2419 0 0 200 4 2
+// @hydro-local _decode_astc_block v0 u32 tex_codec.hydro 2416 0 0 192 4 2
+// @hydro-local _decode_astc_block v1 u32 tex_codec.hydro 2417 0 0 200 4 2
+// @hydro-local _decode_astc_block v2 u32 tex_codec.hydro 2418 0 0 208 4 2
+// @hydro-local _decode_astc_block v3 u32 tex_codec.hydro 2419 0 0 216 4 2
 // @hydro-local _decode_astc_block v4 u32 tex_codec.hydro 2420 1 2 0 4 6
 // @hydro-local _decode_astc_block v5 u32 tex_codec.hydro 2421 1 4 0 4 6
-// @hydro-local _decode_astc_block v6 u32 tex_codec.hydro 2422 0 0 208 4 2
+// @hydro-local _decode_astc_block v6 u32 tex_codec.hydro 2422 0 0 224 4 2
 // @hydro-local _decode_astc_block v7 u32 tex_codec.hydro 2423 1 3 0 4 6
-// @hydro-local _decode_astc_block e0r u32 tex_codec.hydro 2425 0 0 216 4 2
-// @hydro-local _decode_astc_block e0g u32 tex_codec.hydro 2426 0 0 224 4 2
-// @hydro-local _decode_astc_block e0b u32 tex_codec.hydro 2427 0 0 232 4 2
-// @hydro-local _decode_astc_block e0a u32 tex_codec.hydro 2428 0 0 240 4 2
-// @hydro-local _decode_astc_block e1r u32 tex_codec.hydro 2429 0 0 248 4 2
-// @hydro-local _decode_astc_block e1g u32 tex_codec.hydro 2430 0 0 256 4 2
-// @hydro-local _decode_astc_block e1b u32 tex_codec.hydro 2431 0 0 264 4 2
-// @hydro-local _decode_astc_block e1a u32 tex_codec.hydro 2432 0 0 272 4 2
+// @hydro-local _decode_astc_block e0r u32 tex_codec.hydro 2425 0 0 232 4 2
+// @hydro-local _decode_astc_block e0g u32 tex_codec.hydro 2426 0 0 240 4 2
+// @hydro-local _decode_astc_block e0b u32 tex_codec.hydro 2427 0 0 248 4 2
+// @hydro-local _decode_astc_block e0a u32 tex_codec.hydro 2428 0 0 256 4 2
+// @hydro-local _decode_astc_block e1r u32 tex_codec.hydro 2429 0 0 264 4 2
+// @hydro-local _decode_astc_block e1g u32 tex_codec.hydro 2430 0 0 272 4 2
+// @hydro-local _decode_astc_block e1b u32 tex_codec.hydro 2431 0 0 280 4 2
+// @hydro-local _decode_astc_block e1a u32 tex_codec.hydro 2432 0 0 288 4 2
 // @hydro-local _decode_astc_block i u32 tex_codec.hydro 2444 1 2 0 4 6
 // @hydro-local _decode_astc_block b0 u32 tex_codec.hydro 2446 1 3 0 4 6
 // @hydro-local _decode_astc_block b1 u32 tex_codec.hydro 2447 1 4 0 4 6
@@ -20850,7 +20846,7 @@ _decode_astc_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
 			// @loc tex_codec.hydro:2330
@@ -20876,7 +20872,7 @@ _decode_astc_block:
 					// @loc tex_codec.hydro:2339
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L402
+					goto .L370
 				end
 				// @loc tex_codec.hydro:2341
 				t0 := r_s3
@@ -20910,7 +20906,7 @@ _decode_astc_block:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L405
+					goto .L373
 				end
 				t0 := r_s4
 				t1 = 8191
@@ -20922,9 +20918,9 @@ _decode_astc_block:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L405:
+				.L373:
 				if t0 == 0 then
-					goto .L404
+					goto .L372
 				end
 				t0 = mem64[stack + frame.l6]
 				t1 = 8191
@@ -20936,9 +20932,9 @@ _decode_astc_block:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L404:
+				.L372:
 				if t0 == 0 then
-					goto .L403
+					goto .L371
 				end
 				t0 = mem64[stack + frame.l7]
 				t1 = 8191
@@ -20950,28 +20946,28 @@ _decode_astc_block:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L403:
+				.L371:
 				mem64[stack + frame.l8] = t0
 				// @loc tex_codec.hydro:2346
 				if t0 ~= 0 then
-					goto .L406
+					goto .L374
 				end
 				// @loc tex_codec.hydro:2347
 				if r_s2 >=u r_s4 then
-					goto .L408
+					goto .L376
 				end
 				t0 = mem64[stack + frame.l6]
 				t1 = mem64[stack + frame.l7]
 				if t0 <u t1 then
-					goto .L407
+					goto .L375
 				end
-				.L408:
+				.L376:
 				// @loc tex_codec.hydro:2348
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L402
-				.L407:
-				.L406:
+				goto .L370
+				.L375:
+				.L374:
 				// @loc tex_codec.hydro:2351
 				t0 := r_s1
 				t0 >>= 8
@@ -20999,9 +20995,9 @@ _decode_astc_block:
 				// @loc tex_codec.hydro:2355
 				r_s4 = 0
 				// @loc tex_codec.hydro:2356
-				.L409:
+				.L377:
 				if r_s4 >=u 16 then
-					goto .L410
+					goto .L378
 				end
 				// @loc tex_codec.hydro:2357
 				t0 := r_s4
@@ -21048,11 +21044,11 @@ _decode_astc_block:
 				t0 += 1
 				t0:32 := t0:32
 				r_s4 := t0
-				goto .L409
-				.L410:
+				goto .L377
+				.L378:
 				// @loc tex_codec.hydro:2364
 				r0 = 0
-				goto .L402
+				goto .L370
 			end
 			// @loc tex_codec.hydro:2367
 			t0 := r_s3
@@ -21070,7 +21066,7 @@ _decode_astc_block:
 				// @loc tex_codec.hydro:2370
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L402
+				goto .L370
 			end
 			// @loc tex_codec.hydro:2372
 			t0 := r_s3
@@ -21081,11 +21077,11 @@ _decode_astc_block:
 			// @loc tex_codec.hydro:2374
 			t0 = mem64[stack + frame.l15]
 			if t0 ~= 83 then
-				goto .L411
+				goto .L379
 			end
 			t0 = mem64[stack + frame.l17]
 			if t0 ~= 8 then
-				goto .L411
+				goto .L379
 			end
 			// @loc tex_codec.hydro:2376
 			a0 := r_s3
@@ -21210,9 +21206,9 @@ _decode_astc_block:
 			// @loc tex_codec.hydro:2398
 			r_s2 = 0
 			// @loc tex_codec.hydro:2399
-			.L412:
+			.L380:
 			if r_s2 >=u 16 then
-				goto .L413
+				goto .L381
 			end
 			// @loc tex_codec.hydro:2400
 			t0 := r_s2
@@ -21235,7 +21231,7 @@ _decode_astc_block:
 			end
 			t0 &= 1
 			t0:32 := t0:32
-			.L414:
+			.L382:
 			r_s4 := t0
 			// @loc tex_codec.hydro:2401
 			t0 := r_s2
@@ -21260,7 +21256,7 @@ _decode_astc_block:
 			end
 			t0 &= 1
 			t0:32 := t0:32
-			.L415:
+			.L383:
 			mem64[stack + frame.l32] = t0
 			// @loc tex_codec.hydro:2402
 			t0 := r_s2
@@ -21285,16 +21281,14 @@ _decode_astc_block:
 			end
 			t0 &= 1
 			t0:32 := t0:32
-			.L416:
+			.L384:
 			mem64[stack + frame.l33] = t0
 			// @loc tex_codec.hydro:2403
-			t0 := r_s4
-			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l32]
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s4
 			t0 |= t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l33]
@@ -21308,7 +21302,7 @@ _decode_astc_block:
 			invoke _bc7_w3
 			t0 := r0
 			t0:32 := t0:32
-			.L417:
+			.L385:
 			mem64[stack + frame.l34] = t0
 			// @loc tex_codec.hydro:2404
 			t0 := r_s2
@@ -21415,20 +21409,20 @@ _decode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L412
-			.L413:
+			goto .L380
+			.L381:
 			// @loc tex_codec.hydro:2411
 			r0 = 0
-			goto .L402
-			.L411:
+			goto .L370
+			.L379:
 			// @loc tex_codec.hydro:2414
 			t0 = mem64[stack + frame.l15]
 			if t0 ~= 66 then
-				goto .L418
+				goto .L386
 			end
 			t0 = mem64[stack + frame.l17]
 			if t0 ~= 12 then
-				goto .L418
+				goto .L386
 			end
 			// @loc tex_codec.hydro:2416
 			a0 := r_s3
@@ -21583,9 +21577,9 @@ _decode_astc_block:
 			// @loc tex_codec.hydro:2444
 			r_s2 = 0
 			// @loc tex_codec.hydro:2445
-			.L419:
+			.L387:
 			if r_s2 >=u 16 then
-				goto .L420
+				goto .L388
 			end
 			// @loc tex_codec.hydro:2446
 			t0 := r_s2
@@ -21607,7 +21601,7 @@ _decode_astc_block:
 			end
 			t0 &= 1
 			t0:32 := t0:32
-			.L421:
+			.L389:
 			r_s3 := t0
 			// @loc tex_codec.hydro:2447
 			t0 := r_s2
@@ -21631,16 +21625,14 @@ _decode_astc_block:
 			end
 			t0 &= 1
 			t0:32 := t0:32
-			.L422:
+			.L390:
 			r_s4 := t0
 			// @loc tex_codec.hydro:2448
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t0 <<= 1
 			t0:32 := t0:32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s3
 			t0 |= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
@@ -21658,7 +21650,7 @@ _decode_astc_block:
 					end
 				end
 			end
-			.L423:
+			.L391:
 			r_s3 := t0
 			// @loc tex_codec.hydro:2449
 			t0 := r_s2
@@ -21781,30 +21773,30 @@ _decode_astc_block:
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L419
-			.L420:
+			goto .L387
+			.L388:
 			// @loc tex_codec.hydro:2456
 			r0 = 0
-			goto .L402
-			.L418:
+			goto .L370
+			.L386:
 			// @loc tex_codec.hydro:2459
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L402:
+			.L370:
 		end
 		ret
 	end
 
 // @hydro-local encode_astc_4x4 rgba const*u8 tex_codec.hydro 2463 1 3 0 8 7
 // @hydro-local encode_astc_4x4 w u32 tex_codec.hydro 2464 1 4 0 4 7
-// @hydro-local encode_astc_4x4 h u32 tex_codec.hydro 2465 0 0 0 4 3
-// @hydro-local encode_astc_4x4 dst *u8 tex_codec.hydro 2466 0 0 8 8 3
+// @hydro-local encode_astc_4x4 h u32 tex_codec.hydro 2465 0 0 8 4 3
+// @hydro-local encode_astc_4x4 dst *u8 tex_codec.hydro 2466 0 0 16 8 3
 // @hydro-local encode_astc_4x4 dst_cap usize tex_codec.hydro 2467 1 1 0 8 7
-// @hydro-local encode_astc_4x4 bx_cnt u32 tex_codec.hydro 2472 0 0 16 4 2
-// @hydro-local encode_astc_4x4 by_cnt u32 tex_codec.hydro 2473 0 0 24 4 2
-// @hydro-local encode_astc_4x4 total u64 tex_codec.hydro 2474 0 0 32 8 2
+// @hydro-local encode_astc_4x4 bx_cnt u32 tex_codec.hydro 2472 0 0 24 4 2
+// @hydro-local encode_astc_4x4 by_cnt u32 tex_codec.hydro 2473 0 0 32 4 2
+// @hydro-local encode_astc_4x4 total u64 tex_codec.hydro 2474 0 0 40 8 2
 // @hydro-local encode_astc_4x4 rc i64 tex_codec.hydro 2474 1 0 0 8 6
-// @hydro-local encode_astc_4x4 blk [64]u8 tex_codec.hydro 2482 0 0 40 64 2
+// @hydro-local encode_astc_4x4 blk [64]u8 tex_codec.hydro 2482 0 0 48 64 2
 // @hydro-local encode_astc_4x4 out_off u64 tex_codec.hydro 2483 1 1 0 8 6
 // @hydro-local encode_astc_4x4 by u32 tex_codec.hydro 2484 1 2 0 4 6
 // @hydro-local encode_astc_4x4 bx u32 tex_codec.hydro 2486 1 0 0 4 6
@@ -21823,7 +21815,7 @@ encode_astc_4x4:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64], e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l9: u8[64]), outargs 48, align 16
 			r_s1 := t0
 			r_s3 := a0
 			r_s4 := a1
@@ -21834,21 +21826,21 @@ encode_astc_4x4:
 			mem64[stack + frame.l3] = a3
 			// @loc tex_codec.hydro:2469
 			if r_s3 == 0 then
-				goto .L426
+				goto .L394
 			end
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L425
+				goto .L393
 			end
-			.L426:
+			.L394:
 			// @loc tex_codec.hydro:2470
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L424
-			.L425:
+			goto .L392
+			.L393:
 			// @loc tex_codec.hydro:2472
 			t0 = 0
 			mem64[stack + frame.l5] = t0
@@ -21880,7 +21872,7 @@ encode_astc_4x4:
 				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L424
+				goto .L392
 			end
 			// @loc tex_codec.hydro:2478
 			t0 := r_s1
@@ -21892,7 +21884,7 @@ encode_astc_4x4:
 				movi @t0, 18446744073709551613
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L424
+				goto .L392
 			end
 			// @loc tex_codec.hydro:2482
 			// @loc tex_codec.hydro:2483
@@ -21900,18 +21892,18 @@ encode_astc_4x4:
 			// @loc tex_codec.hydro:2484
 			r_s2 = 0
 			// @loc tex_codec.hydro:2485
-			.L427:
+			.L395:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 >=u t0 then
-				goto .L428
+				goto .L396
 			end
 			// @loc tex_codec.hydro:2486
 			r_s0 = 0
 			// @loc tex_codec.hydro:2487
-			.L429:
+			.L397:
 			t0 = mem64[stack + frame.l5]
 			if r_s0 >=u t0 then
-				goto .L430
+				goto .L398
 			end
 			// @loc tex_codec.hydro:2488
 			a0 := r_s3
@@ -21960,38 +21952,38 @@ encode_astc_4x4:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L429
-			.L430:
+			goto .L397
+			.L398:
 			// @loc tex_codec.hydro:2493
 			t0 := r_s2
 			t0 += 1
 			t0:32 := t0:32
 			r_s2 := t0
-			goto .L427
-			.L428:
+			goto .L395
+			.L396:
 			// @loc tex_codec.hydro:2495
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L424:
+			.L392:
 		end
 		ret
 	end
 
-// @hydro-local decode_astc_4x4 blocks const*u8 tex_codec.hydro 2499 0 0 0 8 3
+// @hydro-local decode_astc_4x4 blocks const*u8 tex_codec.hydro 2499 0 0 16 8 3
 // @hydro-local decode_astc_4x4 blocks_len usize tex_codec.hydro 2500 1 1 0 8 7
 // @hydro-local decode_astc_4x4 w u32 tex_codec.hydro 2501 1 4 0 4 7
-// @hydro-local decode_astc_4x4 h u32 tex_codec.hydro 2502 0 0 8 4 3
-// @hydro-local decode_astc_4x4 dst_rgba *u8 tex_codec.hydro 2503 0 0 16 8 3
+// @hydro-local decode_astc_4x4 h u32 tex_codec.hydro 2502 0 0 24 4 3
+// @hydro-local decode_astc_4x4 dst_rgba *u8 tex_codec.hydro 2503 0 0 32 8 3
 // @hydro-local decode_astc_4x4 dst_cap usize tex_codec.hydro 2504 1 2 0 8 7
-// @hydro-local decode_astc_4x4 bx_cnt u32 tex_codec.hydro 2509 0 0 24 4 2
-// @hydro-local decode_astc_4x4 by_cnt u32 tex_codec.hydro 2510 0 0 32 4 2
+// @hydro-local decode_astc_4x4 bx_cnt u32 tex_codec.hydro 2509 0 0 40 4 2
+// @hydro-local decode_astc_4x4 by_cnt u32 tex_codec.hydro 2510 0 0 48 4 2
 // @hydro-local decode_astc_4x4 total u64 tex_codec.hydro 2511 1 3 0 8 6
 // @hydro-local decode_astc_4x4 rc i64 tex_codec.hydro 2511 1 0 0 8 6
 // @hydro-local decode_astc_4x4 rgba_bytes u64 tex_codec.hydro 2518 1 0 0 8 6
-// @hydro-local decode_astc_4x4 blk [64]u8 tex_codec.hydro 2523 0 0 40 64 2
+// @hydro-local decode_astc_4x4 blk [64]u8 tex_codec.hydro 2523 0 0 56 64 2
 // @hydro-local decode_astc_4x4 in_off u64 tex_codec.hydro 2524 1 1 0 8 6
 // @hydro-local decode_astc_4x4 by u32 tex_codec.hydro 2525 1 3 0 4 6
 // @hydro-local decode_astc_4x4 bx u32 tex_codec.hydro 2527 1 0 0 4 6
@@ -22014,7 +22006,7 @@ decode_astc_4x4:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[64], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
@@ -22028,18 +22020,18 @@ decode_astc_4x4:
 			// @loc tex_codec.hydro:2506
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L433
+				goto .L401
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				goto .L432
+				goto .L400
 			end
-			.L433:
+			.L401:
 			// @loc tex_codec.hydro:2507
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L431
-			.L432:
+			goto .L399
+			.L400:
 			// @loc tex_codec.hydro:2509
 			t0 = 0
 			mem64[stack + frame.l6] = t0
@@ -22067,7 +22059,7 @@ decode_astc_4x4:
 			if r_s0 ~= 0 then
 				// @loc tex_codec.hydro:2513
 				r0 := r_s0
-				goto .L431
+				goto .L399
 			end
 			// @loc tex_codec.hydro:2515
 			t0 := r_s1
@@ -22075,7 +22067,7 @@ decode_astc_4x4:
 				// @loc tex_codec.hydro:2516
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L431
+				goto .L399
 			end
 			// @loc tex_codec.hydro:2518
 			t0 := r_s4
@@ -22092,7 +22084,7 @@ decode_astc_4x4:
 				// @loc tex_codec.hydro:2520
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L431
+				goto .L399
 			end
 			// @loc tex_codec.hydro:2523
 			// @loc tex_codec.hydro:2524
@@ -22100,18 +22092,18 @@ decode_astc_4x4:
 			// @loc tex_codec.hydro:2525
 			r_s3 = 0
 			// @loc tex_codec.hydro:2526
-			.L434:
+			.L402:
 			t0 = mem64[stack + frame.l7]
 			if r_s3 >=u t0 then
-				goto .L435
+				goto .L403
 			end
 			// @loc tex_codec.hydro:2527
 			r_s0 = 0
 			// @loc tex_codec.hydro:2528
-			.L436:
+			.L404:
 			t0 = mem64[stack + frame.l6]
 			if r_s0 >=u t0 then
-				goto .L437
+				goto .L405
 			end
 			// @loc tex_codec.hydro:2529
 			t0 = mem64[stack + frame.l0]
@@ -22131,7 +22123,7 @@ decode_astc_4x4:
 			if r_s2 ~= 0 then
 				// @loc tex_codec.hydro:2531
 				r0 := r_s2
-				goto .L431
+				goto .L399
 			end
 			// @loc tex_codec.hydro:2533
 			addr_stack @t0, frame.l11
@@ -22169,18 +22161,18 @@ decode_astc_4x4:
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			goto .L436
-			.L437:
+			goto .L404
+			.L405:
 			// @loc tex_codec.hydro:2537
 			t0 := r_s3
 			t0 += 1
 			t0:32 := t0:32
 			r_s3 := t0
-			goto .L434
-			.L435:
+			goto .L402
+			.L403:
 			// @loc tex_codec.hydro:2539
 			r0 = 0
-			.L431:
+			.L399:
 		end
 		ret
 	end
@@ -22190,17 +22182,17 @@ decode_astc_4x4:
 // @hydro-local encode_blocks w u32 tex_codec.hydro 2549 1 2 0 4 7
 // @hydro-local encode_blocks h u32 tex_codec.hydro 2550 1 3 0 4 7
 // @hydro-local encode_blocks dst *u8 tex_codec.hydro 2551 1 4 0 8 7
-// @hydro-local encode_blocks dst_cap usize tex_codec.hydro 2552 0 0 0 8 3
-// @hydro-local encode_blocks n usize tex_codec.hydro 2555 0 0 8 8 2
-// @hydro-local encode_blocks rc i64 tex_codec.hydro 2555 0 0 16 8 2
-// @hydro-local encode_blocks n usize tex_codec.hydro 2558 0 0 24 8 2
-// @hydro-local encode_blocks rc i64 tex_codec.hydro 2558 0 0 32 8 2
-// @hydro-local encode_blocks n usize tex_codec.hydro 2561 0 0 40 8 2
-// @hydro-local encode_blocks rc i64 tex_codec.hydro 2561 0 0 48 8 2
-// @hydro-local encode_blocks n usize tex_codec.hydro 2564 0 0 56 8 2
-// @hydro-local encode_blocks rc i64 tex_codec.hydro 2564 0 0 64 8 2
-// @hydro-local encode_blocks n usize tex_codec.hydro 2567 0 0 72 8 2
-// @hydro-local encode_blocks rc i64 tex_codec.hydro 2567 0 0 80 8 2
+// @hydro-local encode_blocks dst_cap usize tex_codec.hydro 2552 0 0 8 8 3
+// @hydro-local encode_blocks n usize tex_codec.hydro 2555 0 0 16 8 2
+// @hydro-local encode_blocks rc i64 tex_codec.hydro 2555 0 0 24 8 2
+// @hydro-local encode_blocks n usize tex_codec.hydro 2558 0 0 32 8 2
+// @hydro-local encode_blocks rc i64 tex_codec.hydro 2558 0 0 40 8 2
+// @hydro-local encode_blocks n usize tex_codec.hydro 2561 0 0 48 8 2
+// @hydro-local encode_blocks rc i64 tex_codec.hydro 2561 0 0 56 8 2
+// @hydro-local encode_blocks n usize tex_codec.hydro 2564 0 0 64 8 2
+// @hydro-local encode_blocks rc i64 tex_codec.hydro 2564 0 0 72 8 2
+// @hydro-local encode_blocks n usize tex_codec.hydro 2567 0 0 80 8 2
+// @hydro-local encode_blocks rc i64 tex_codec.hydro 2567 0 0 88 8 2
 // @hydro-local encode_blocks n usize tex_codec.hydro 2570 1 0 0 8 6
 // @hydro-local encode_blocks rc i64 tex_codec.hydro 2570 1 1 0 8 6
 // @loc tex_codec.hydro:2546
@@ -22221,7 +22213,7 @@ encode_blocks:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64), outargs 48, align 16
 			r_s4 := t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -22256,7 +22248,7 @@ encode_blocks:
 				t0 = mem64[stack + frame.l7]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L438
+				goto .L406
 			else
 				// @loc tex_codec.hydro:2557
 				if r_s0 == 3 then
@@ -22282,7 +22274,7 @@ encode_blocks:
 					t0 = mem64[stack + frame.l9]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L438
+					goto .L406
 				else
 					// @loc tex_codec.hydro:2560
 					if r_s0 == 4 then
@@ -22308,7 +22300,7 @@ encode_blocks:
 						t0 = mem64[stack + frame.l11]
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L438
+						goto .L406
 					else
 						// @loc tex_codec.hydro:2563
 						if r_s0 == 5 then
@@ -22334,7 +22326,7 @@ encode_blocks:
 							t0 = mem64[stack + frame.l13]
 							r1 := t0
 							r0 = mem64[stack + frame.e0]
-							goto .L438
+							goto .L406
 						else
 							// @loc tex_codec.hydro:2566
 							if r_s0 == 7 then
@@ -22360,7 +22352,7 @@ encode_blocks:
 								t0 = mem64[stack + frame.l15]
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L438
+								goto .L406
 							else
 								// @loc tex_codec.hydro:2569
 								if r_s0 == 8 then
@@ -22386,7 +22378,7 @@ encode_blocks:
 									t0 := r_s1
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L438
+									goto .L406
 								end
 							end
 						end
@@ -22399,14 +22391,14 @@ encode_blocks:
 			movi @t0, 18446744073709551615
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L438:
+			.L406:
 		end
 		ret
 	end
 
 // @hydro-local decode_blocks req const*TexBlockDecodeReq tex_codec.hydro 2576 1 0 0 8 7
-// @hydro-local decode_blocks r TexBlockDecodeReq tex_codec.hydro 2580 0 0 0 48 2
-// @hydro-local decode_blocks tmp *u8 tex_codec.hydro 2581 0 0 48 8 2
+// @hydro-local decode_blocks r TexBlockDecodeReq tex_codec.hydro 2580 0 0 8 48 2
+// @hydro-local decode_blocks tmp *u8 tex_codec.hydro 2581 0 0 0 8 2
 // @loc tex_codec.hydro:2576
 align 4
 decode_blocks:
@@ -22415,14 +22407,14 @@ decode_blocks:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(l1: u8[48], l2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, locals(l2: u64, l1: u8[48]), outargs 48, align 16
 			r_s0 := a0
 			// @loc tex_codec.hydro:2577
 			if r_s0 == 0 then
 				// @loc tex_codec.hydro:2578
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L439
+				goto .L407
 			end
 			// @loc tex_codec.hydro:2580
 			// @loc tex_codec.hydro:2581
@@ -22470,7 +22462,7 @@ decode_blocks:
 					mov x5, @t0
 				end
 				invoke decode_bc1
-				goto .L439
+				goto .L407
 			else
 				// @loc tex_codec.hydro:2584
 				addr_stack @t0, frame.l1
@@ -22508,7 +22500,7 @@ decode_blocks:
 						mov x5, @t0
 					end
 					invoke decode_bc3
-					goto .L439
+					goto .L407
 				else
 					// @loc tex_codec.hydro:2586
 					addr_stack @t0, frame.l1
@@ -22546,7 +22538,7 @@ decode_blocks:
 							mov x5, @t0
 						end
 						invoke decode_bc4
-						goto .L439
+						goto .L407
 					else
 						// @loc tex_codec.hydro:2588
 						addr_stack @t0, frame.l1
@@ -22584,7 +22576,7 @@ decode_blocks:
 								mov x5, @t0
 							end
 							invoke decode_bc5
-							goto .L439
+							goto .L407
 						else
 							// @loc tex_codec.hydro:2590
 							addr_stack @t0, frame.l1
@@ -22622,7 +22614,7 @@ decode_blocks:
 									mov x5, @t0
 								end
 								invoke decode_bc7
-								goto .L439
+								goto .L407
 							else
 								// @loc tex_codec.hydro:2592
 								addr_stack @t0, frame.l1
@@ -22660,7 +22652,7 @@ decode_blocks:
 										mov x5, @t0
 									end
 									invoke decode_astc_4x4
-									goto .L439
+									goto .L407
 								end
 							end
 						end
@@ -22670,7 +22662,7 @@ decode_blocks:
 			// @loc tex_codec.hydro:2595
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L439:
+			.L407:
 		end
 		ret
 	end
@@ -22682,7 +22674,7 @@ end
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=215a561362eb4056c132cca1d2d196e775eca7fbd1e7fb77ffeda0b78bf8fe0a
+// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=15aa5c0ea065c5df3d41894580785143e1d5b9c4d1c127675c0fd4a5cb6bd5cb
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=tex_codec.hydro ver=1.0.0 blake3=ee11561698c8e56ef2a69d1ea3117521f9b18f28e1ad2be239342358984f2b29

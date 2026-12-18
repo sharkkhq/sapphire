@@ -1179,16 +1179,16 @@ spk_path_is_normalized:
 		ret
 	end
 
-// @hydro-local spk_norm_hash64 src const*u8 spk.hydro 396 0 0 0 8 3
-// @hydro-local spk_norm_hash64 src_len usize spk.hydro 396 0 0 8 8 3
-// @hydro-local spk_norm_hash64 ctx blake3.Blake3Ctx spk.hydro 400 0 0 16 1872 2
-// @hydro-local spk_norm_hash64 chunk [128]u8 spk.hydro 402 0 0 1888 128 2
+// @hydro-local spk_norm_hash64 src const*u8 spk.hydro 396 0 0 8 8 3
+// @hydro-local spk_norm_hash64 src_len usize spk.hydro 396 0 0 16 8 3
+// @hydro-local spk_norm_hash64 ctx blake3.Blake3Ctx spk.hydro 400 0 0 24 1872 2
+// @hydro-local spk_norm_hash64 chunk [128]u8 spk.hydro 402 0 0 1896 128 2
 // @hydro-local spk_norm_hash64 clen usize spk.hydro 403 1 3 0 8 6
 // @hydro-local spk_norm_hash64 seg_len usize spk.hydro 404 1 1 0 8 6
 // @hydro-local spk_norm_hash64 seg_dots usize spk.hydro 405 1 2 0 8 6
 // @hydro-local spk_norm_hash64 i usize spk.hydro 406 1 4 0 8 6
 // @hydro-local spk_norm_hash64 ch u8 spk.hydro 408 1 0 0 1 6
-// @hydro-local spk_norm_hash64 digest [32]u8 spk.hydro 455 0 0 2016 32 2
+// @hydro-local spk_norm_hash64 digest [32]u8 spk.hydro 455 0 0 2024 32 2
 // @loc spk.hydro:396
 align 4
 spk_norm_hash64:
@@ -1197,7 +1197,7 @@ spk_norm_hash64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u8[1872], l3: u8[128], l9: u8[32], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u8[1872], l3: u8[128], l9: u8[32]), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			// @loc spk.hydro:397
@@ -1521,7 +1521,7 @@ spk_path_eq_norm:
 // @hydro-local spk_path_hash64_ctx norm_path const*u8 spk.hydro 477 1 1 0 8 7
 // @hydro-local spk_path_hash64_ctx norm_len usize spk.hydro 477 1 2 0 8 7
 // @hydro-local spk_path_hash64_ctx b3_scratch *u8 spk.hydro 477 1 0 0 8 7
-// @hydro-local spk_path_hash64_ctx digest [32]u8 spk.hydro 478 0 0 0 32 2
+// @hydro-local spk_path_hash64_ctx digest [32]u8 spk.hydro 478 0 0 8 32 2
 // @hydro-local spk_path_hash64_ctx ctx *blake3.Blake3Ctx spk.hydro 479 1 0 0 8 6
 // @loc spk.hydro:477
 align 4
@@ -1531,7 +1531,7 @@ spk_path_hash64_ctx:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[32], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[32]), align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -1572,7 +1572,7 @@ spk_path_hash64_ctx:
 
 // @hydro-local spk_path_hash64 norm_path const*u8 spk.hydro 486 1 0 0 8 7
 // @hydro-local spk_path_hash64 norm_len usize spk.hydro 486 1 1 0 8 7
-// @hydro-local spk_path_hash64 digest [32]u8 spk.hydro 487 0 0 0 32 2
+// @hydro-local spk_path_hash64 digest [32]u8 spk.hydro 487 0 0 8 32 2
 // @loc spk.hydro:486
 align 4
 spk_path_hash64:
@@ -1581,7 +1581,7 @@ spk_path_hash64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[32], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[32]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc spk.hydro:487
@@ -1614,7 +1614,7 @@ spk_path_hash64:
 // @hydro-local compute_meta_crc32c meta_off u64 spk.hydro 494 1 4 0 8 7
 // @hydro-local compute_meta_crc32c meta_bytes u64 spk.hydro 494 1 1 0 8 7
 // @hydro-local compute_meta_crc32c mptr const*u8 spk.hydro 495 1 2 0 8 6
-// @hydro-local compute_meta_crc32c z4 u32 spk.hydro 496 0 0 0 4 2
+// @hydro-local compute_meta_crc32c z4 u32 spk.hydro 496 0 0 8 4 2
 // @hydro-local compute_meta_crc32c c u32 spk.hydro 497 1 0 0 4 6
 // @hydro-local compute_meta_crc32c tail_ptr const*u8 spk.hydro 501 1 2 0 8 6
 // @loc spk.hydro:494
@@ -1625,7 +1625,7 @@ compute_meta_crc32c:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64), align 16
 			r_s3 := a0
 			r_s0 := a1
 			r_s4 := a2
@@ -1692,19 +1692,19 @@ compute_meta_crc32c:
 		ret
 	end
 
-// @hydro-local validate_dir_and_blobs data const*u8 spk.hydro 507 0 0 0 8 3
-// @hydro-local validate_dir_and_blobs hdr const*SpkHeader spk.hydro 507 0 0 8 8 3
+// @hydro-local validate_dir_and_blobs data const*u8 spk.hydro 507 0 0 24 8 3
+// @hydro-local validate_dir_and_blobs hdr const*SpkHeader spk.hydro 507 0 0 32 8 3
 // @hydro-local validate_dir_and_blobs meta const*SpkMetaHeader spk.hydro 507 1 2 0 8 7
-// @hydro-local validate_dir_and_blobs payload_end u64 spk.hydro 507 0 0 16 8 3
-// @hydro-local validate_dir_and_blobs b3_scratch *u8 spk.hydro 507 0 0 24 8 3
-// @hydro-local validate_dir_and_blobs page_size u64 spk.hydro 508 0 0 32 8 2
+// @hydro-local validate_dir_and_blobs payload_end u64 spk.hydro 507 0 0 40 8 3
+// @hydro-local validate_dir_and_blobs b3_scratch *u8 spk.hydro 507 0 0 48 8 3
+// @hydro-local validate_dir_and_blobs page_size u64 spk.hydro 508 0 0 56 8 2
 // @hydro-local validate_dir_and_blobs strings_base usize spk.hydro 509 1 4 0 8 6
-// @hydro-local validate_dir_and_blobs dir_base usize spk.hydro 510 0 0 40 8 2
+// @hydro-local validate_dir_and_blobs dir_base usize spk.hydro 510 0 0 64 8 2
 // @hydro-local validate_dir_and_blobs prev_hash u64 spk.hydro 511 1 3 0 8 6
-// @hydro-local validate_dir_and_blobs prev_off u32 spk.hydro 512 0 0 48 4 2
-// @hydro-local validate_dir_and_blobs prev_len u16 spk.hydro 513 0 0 56 2 2
+// @hydro-local validate_dir_and_blobs prev_off u32 spk.hydro 512 0 0 72 4 2
+// @hydro-local validate_dir_and_blobs prev_len u16 spk.hydro 513 0 0 80 2 2
 // @hydro-local validate_dir_and_blobs i u32 spk.hydro 514 1 0 0 4 6
-// @hydro-local validate_dir_and_blobs e SpkDirEntry spk.hydro 516 0 0 64 24 2
+// @hydro-local validate_dir_and_blobs e SpkDirEntry spk.hydro 516 0 0 112 24 2
 // @hydro-local validate_dir_and_blobs ep const*u8 spk.hydro 517 1 1 0 8 6
 // @hydro-local validate_dir_and_blobs _ *u8 spk.hydro 518 1 1 0 8 6
 // @hydro-local validate_dir_and_blobs p_cur const*u8 spk.hydro 529 1 1 0 8 6
@@ -1713,12 +1713,12 @@ compute_meta_crc32c:
 // @hydro-local validate_dir_and_blobs chunks_base usize spk.hydro 564 1 3 0 8 6
 // @hydro-local validate_dir_and_blobs chunk_sz u64 spk.hydro 565 0 0 104 8 2
 // @hydro-local validate_dir_and_blobs bi u32 spk.hydro 566 1 4 0 4 6
-// @hydro-local validate_dir_and_blobs b SpkBlobEntry spk.hydro 568 0 0 112 72 2
+// @hydro-local validate_dir_and_blobs b SpkBlobEntry spk.hydro 568 0 0 136 72 2
 // @hydro-local validate_dir_and_blobs bp const*u8 spk.hydro 569 1 0 0 8 6
 // @hydro-local validate_dir_and_blobs _ *u8 spk.hydro 570 1 0 0 8 6
 // @hydro-local validate_dir_and_blobs exp_chunks u64 spk.hydro 601 1 0 0 8 6
 // @hydro-local validate_dir_and_blobs ci u32 spk.hydro 614 1 0 0 4 6
-// @hydro-local validate_dir_and_blobs c SpkChunkDesc spk.hydro 616 0 0 184 16 2
+// @hydro-local validate_dir_and_blobs c SpkChunkDesc spk.hydro 616 0 0 208 16 2
 // @hydro-local validate_dir_and_blobs cidx usize spk.hydro 617 1 1 0 8 6
 // @hydro-local validate_dir_and_blobs cp const*u8 spk.hydro 618 1 1 0 8 6
 // @hydro-local validate_dir_and_blobs _ *u8 spk.hydro 619 1 1 0 8 6
@@ -1737,7 +1737,7 @@ validate_dir_and_blobs:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l7: u64, l9: u64, l10: u64, l12: u8[24], l16: u64, l17: u64, l19: u64, l21: u8[72], l26: u8[16], e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l7: u64, l9: u64, l10: u64, l16: u64, l17: u64, l19: u64, l12: u8[24], l21: u8[72], l26: u8[16]), align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -2346,26 +2346,26 @@ validate_dir_and_blobs:
 	end
 
 // @hydro-local spk_validate data const*u8 spk.hydro 632 1 0 0 8 7
-// @hydro-local spk_validate len usize spk.hydro 632 0 0 0 8 3
+// @hydro-local spk_validate len usize spk.hydro 632 0 0 16 8 3
 // @hydro-local spk_validate out_arch *SpkArchive spk.hydro 632 1 2 0 8 7
-// @hydro-local spk_validate scratch *u8 spk.hydro 632 0 0 8 8 3
-// @hydro-local spk_validate scratch_cap usize spk.hydro 632 0 0 16 8 3
-// @hydro-local spk_validate hdr SpkHeader spk.hydro 638 0 0 24 64 2
-// @hydro-local spk_validate _ *u8 spk.hydro 639 0 0 88 8 2
+// @hydro-local spk_validate scratch *u8 spk.hydro 632 0 0 24 8 3
+// @hydro-local spk_validate scratch_cap usize spk.hydro 632 0 0 32 8 3
+// @hydro-local spk_validate hdr SpkHeader spk.hydro 638 0 0 72 64 2
+// @hydro-local spk_validate _ *u8 spk.hydro 639 0 0 40 8 2
 // @hydro-local spk_validate page_size u64 spk.hydro 666 1 1 0 8 6
 // @hydro-local spk_validate hcrc u32 spk.hydro 672 1 3 0 4 6
 // @hydro-local spk_validate data_end u64 spk.hydro 677 1 3 0 8 6
-// @hydro-local spk_validate meta SpkMetaHeader spk.hydro 706 0 0 96 64 2
+// @hydro-local spk_validate meta SpkMetaHeader spk.hydro 706 0 0 136 64 2
 // @hydro-local spk_validate meta_ptr const*u8 spk.hydro 707 1 1 0 8 6
 // @hydro-local spk_validate mcrc u32 spk.hydro 715 1 1 0 4 6
 // @hydro-local spk_validate meta_body u64 spk.hydro 721 1 1 0 8 6
 // @hydro-local spk_validate meta_end u64 spk.hydro 722 1 4 0 8 6
-// @hydro-local spk_validate dir_bytes u64 spk.hydro 724 0 0 160 8 2
-// @hydro-local spk_validate blobs_bytes u64 spk.hydro 725 0 0 168 8 2
-// @hydro-local spk_validate chunks_bytes u64 spk.hydro 726 0 0 176 8 2
+// @hydro-local spk_validate dir_bytes u64 spk.hydro 724 0 0 48 8 2
+// @hydro-local spk_validate blobs_bytes u64 spk.hydro 725 0 0 56 8 2
+// @hydro-local spk_validate chunks_bytes u64 spk.hydro 726 0 0 64 8 2
 // @hydro-local spk_validate payload_end u64 spk.hydro 765 1 1 0 8 6
 // @hydro-local spk_validate verr i32 spk.hydro 766 1 1 0 4 6
-// @hydro-local spk_validate digest [32]u8 spk.hydro 773 0 0 184 32 2
+// @hydro-local spk_validate digest [32]u8 spk.hydro 773 0 0 200 32 2
 // @hydro-local spk_validate ctx *blake3.Blake3Ctx spk.hydro 774 1 1 0 8 6
 // @hydro-local spk_validate tail_ptr const*u8 spk.hydro 778 1 1 0 8 6
 // @loc spk.hydro:632
@@ -2383,7 +2383,7 @@ spk_validate:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u8[64], l6: u64, l10: u8[64], l15: u64, l16: u64, l17: u64, l20: u8[32], e0: u64, e1: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l6: u64, l15: u64, l16: u64, l17: u64, l5: u8[64], l10: u8[64], l20: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
@@ -3279,7 +3279,7 @@ spk_validate:
 // @hydro-local spk_get_dir dir_idx u32 spk.hydro 794 1 1 0 4 7
 // @hydro-local spk_get_dir out_dir *SpkDirEntry spk.hydro 794 1 2 0 8 7
 // @hydro-local spk_get_dir p const*u8 spk.hydro 798 1 0 0 8 6
-// @hydro-local spk_get_dir _ *u8 spk.hydro 799 0 0 0 8 2
+// @hydro-local spk_get_dir _ *u8 spk.hydro 799 0 0 8 8 2
 // @loc spk.hydro:794
 align 4
 spk_get_dir:
@@ -3288,7 +3288,7 @@ spk_get_dir:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s1:32 := r_s1:32
@@ -3347,7 +3347,7 @@ spk_get_dir:
 // @hydro-local spk_get_blob blob_idx u32 spk.hydro 803 1 1 0 4 7
 // @hydro-local spk_get_blob out_blob *SpkBlobEntry spk.hydro 803 1 2 0 8 7
 // @hydro-local spk_get_blob p const*u8 spk.hydro 807 1 0 0 8 6
-// @hydro-local spk_get_blob _ *u8 spk.hydro 808 0 0 0 8 2
+// @hydro-local spk_get_blob _ *u8 spk.hydro 808 0 0 8 8 2
 // @loc spk.hydro:803
 align 4
 spk_get_blob:
@@ -3356,7 +3356,7 @@ spk_get_blob:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s1:32 := r_s1:32
@@ -3413,21 +3413,21 @@ spk_get_blob:
 	end
 
 // @hydro-local spk_find arch const*SpkArchive spk.hydro 812 1 0 0 8 7
-// @hydro-local spk_find path const*u8 spk.hydro 812 0 0 0 8 3
+// @hydro-local spk_find path const*u8 spk.hydro 812 0 0 8 8 3
 // @hydro-local spk_find path_len usize spk.hydro 812 1 3 0 8 7
-// @hydro-local spk_find out_dir_idx *u32 spk.hydro 812 0 0 8 8 3
+// @hydro-local spk_find out_dir_idx *u32 spk.hydro 812 0 0 16 8 3
 // @hydro-local spk_find h u64 spk.hydro 816 1 4 0 8 6
 // @hydro-local spk_find nerr i32 spk.hydro 816 1 1 0 4 6
-// @hydro-local spk_find count u32 spk.hydro 821 0 0 16 4 2
-// @hydro-local spk_find dir_base usize spk.hydro 826 0 0 24 8 2
-// @hydro-local spk_find strings_base usize spk.hydro 827 0 0 32 8 2
+// @hydro-local spk_find count u32 spk.hydro 821 0 0 24 4 2
+// @hydro-local spk_find dir_base usize spk.hydro 826 0 0 32 8 2
+// @hydro-local spk_find strings_base usize spk.hydro 827 0 0 40 8 2
 // @hydro-local spk_find lo u32 spk.hydro 830 1 0 0 4 6
 // @hydro-local spk_find hi u32 spk.hydro 831 1 2 0 4 6
 // @hydro-local spk_find mid u32 spk.hydro 833 1 1 0 4 6
-// @hydro-local spk_find mp const*u8 spk.hydro 834 0 0 40 8 2
-// @hydro-local spk_find mh u64 spk.hydro 835 0 0 48 8 2
+// @hydro-local spk_find mp const*u8 spk.hydro 834 0 0 48 8 2
+// @hydro-local spk_find mh u64 spk.hydro 835 0 0 56 8 2
 // @hydro-local spk_find idx u32 spk.hydro 844 1 0 0 4 6
-// @hydro-local spk_find e SpkDirEntry spk.hydro 846 0 0 56 24 2
+// @hydro-local spk_find e SpkDirEntry spk.hydro 846 0 0 64 24 2
 // @hydro-local spk_find ep const*u8 spk.hydro 847 1 1 0 8 6
 // @hydro-local spk_find _ *u8 spk.hydro 848 1 1 0 8 6
 // @hydro-local spk_find sp const*u8 spk.hydro 853 1 1 0 8 6
@@ -3439,7 +3439,7 @@ spk_find:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l15: u8[24], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l15: u8[24]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
@@ -3626,9 +3626,9 @@ spk_find:
 // @hydro-local spk_find_blob_by_blake3 hash32 const*u8 spk.hydro 865 1 2 0 8 7
 // @hydro-local spk_find_blob_by_blake3 out_blob_idx *u32 spk.hydro 865 1 3 0 8 7
 // @hydro-local spk_find_blob_by_blake3 count u32 spk.hydro 869 1 4 0 4 6
-// @hydro-local spk_find_blob_by_blake3 blobs_base usize spk.hydro 870 0 0 0 8 2
+// @hydro-local spk_find_blob_by_blake3 blobs_base usize spk.hydro 870 0 0 8 8 2
 // @hydro-local spk_find_blob_by_blake3 bi u32 spk.hydro 871 1 0 0 4 6
-// @hydro-local spk_find_blob_by_blake3 b SpkBlobEntry spk.hydro 873 0 0 8 72 2
+// @hydro-local spk_find_blob_by_blake3 b SpkBlobEntry spk.hydro 873 0 0 16 72 2
 // @hydro-local spk_find_blob_by_blake3 bp const*u8 spk.hydro 874 1 1 0 8 6
 // @hydro-local spk_find_blob_by_blake3 _ *u8 spk.hydro 875 1 1 0 8 6
 // @loc spk.hydro:865
@@ -3639,7 +3639,7 @@ spk_find_blob_by_blake3:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l6: u8[72], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u8[72]), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s3 := a2
@@ -3740,9 +3740,9 @@ spk_find_blob_by_blake3:
 // @hydro-local spk_slice_raw dir_idx u32 spk.hydro 885 1 3 0 4 7
 // @hydro-local spk_slice_raw out_ptr *const*u8 spk.hydro 885 1 1 0 8 7
 // @hydro-local spk_slice_raw out_len *usize spk.hydro 885 1 2 0 8 7
-// @hydro-local spk_slice_raw d SpkDirEntry spk.hydro 889 0 0 0 24 2
+// @hydro-local spk_slice_raw d SpkDirEntry spk.hydro 889 0 0 40 24 2
 // @hydro-local spk_slice_raw derr i32 spk.hydro 890 1 3 0 4 6
-// @hydro-local spk_slice_raw b SpkBlobEntry spk.hydro 897 0 0 24 72 2
+// @hydro-local spk_slice_raw b SpkBlobEntry spk.hydro 897 0 0 64 72 2
 // @hydro-local spk_slice_raw berr i32 spk.hydro 898 1 3 0 4 6
 // @loc spk.hydro:885
 align 4
@@ -3752,7 +3752,7 @@ spk_slice_raw:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u8[24], l6: u8[72], e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l4: u8[24], l6: u8[72]), align 16
 			r_s0 := a0
 			r_s3 := a1
 			r_s3:32 := r_s3:32
@@ -3926,41 +3926,41 @@ spk_slice_raw:
 
 // @hydro-local spk_read_range arch const*SpkArchive spk.hydro 910 1 1 0 8 7
 // @hydro-local spk_read_range req const*SpkReadRange spk.hydro 910 1 0 0 8 7
-// @hydro-local spk_read_range d SpkDirEntry spk.hydro 914 0 0 0 24 2
+// @hydro-local spk_read_range d SpkDirEntry spk.hydro 914 0 0 176 24 2
 // @hydro-local spk_read_range derr i32 spk.hydro 915 1 2 0 4 6
-// @hydro-local spk_read_range b SpkBlobEntry spk.hydro 922 0 0 24 72 2
+// @hydro-local spk_read_range b SpkBlobEntry spk.hydro 922 0 0 200 72 2
 // @hydro-local spk_read_range berr i32 spk.hydro 923 1 2 0 4 6
 // @hydro-local spk_read_range src_p const*u8 spk.hydro 939 1 2 0 8 6
-// @hydro-local spk_read_range _ *u8 spk.hydro 940 0 0 96 8 2
+// @hydro-local spk_read_range _ *u8 spk.hydro 940 0 0 24 8 2
 // @hydro-local spk_read_range chunk_sz u64 spk.hydro 945 1 3 0 8 6
 // @hydro-local spk_read_range need_scratch usize spk.hydro 946 1 2 0 8 6
 // @hydro-local spk_read_range c0 u64 spk.hydro 954 1 2 0 8 6
-// @hydro-local spk_read_range c1 u64 spk.hydro 955 0 0 104 8 2
-// @hydro-local spk_read_range chunks_base usize spk.hydro 956 0 0 112 8 2
-// @hydro-local spk_read_range blob_base usize spk.hydro 957 0 0 120 8 2
+// @hydro-local spk_read_range c1 u64 spk.hydro 955 0 0 32 8 2
+// @hydro-local spk_read_range chunks_base usize spk.hydro 956 0 0 40 8 2
+// @hydro-local spk_read_range blob_base usize spk.hydro 957 0 0 48 8 2
 // @hydro-local spk_read_range dst_cur usize spk.hydro 958 1 4 0 8 6
-// @hydro-local spk_read_range rem usize spk.hydro 959 0 0 128 8 2
-// @hydro-local spk_read_range cur_off u64 spk.hydro 960 0 0 136 8 2
-// @hydro-local spk_read_range ci u64 spk.hydro 962 0 0 144 8 2
-// @hydro-local spk_read_range desc SpkChunkDesc spk.hydro 964 0 0 152 16 2
+// @hydro-local spk_read_range rem usize spk.hydro 959 0 0 56 8 2
+// @hydro-local spk_read_range cur_off u64 spk.hydro 960 0 0 64 8 2
+// @hydro-local spk_read_range ci u64 spk.hydro 962 0 0 72 8 2
+// @hydro-local spk_read_range desc SpkChunkDesc spk.hydro 964 0 0 272 16 2
 // @hydro-local spk_read_range cidx usize spk.hydro 965 1 1 0 8 6
 // @hydro-local spk_read_range cp const*u8 spk.hydro 966 1 1 0 8 6
 // @hydro-local spk_read_range _ *u8 spk.hydro 967 1 1 0 8 6
 // @hydro-local spk_read_range chunk_start u64 spk.hydro 969 1 2 0 8 6
 // @hydro-local spk_read_range chunk_log u64 spk.hydro 970 1 1 0 8 6
-// @hydro-local spk_read_range stored_ptr const*u8 spk.hydro 975 0 0 168 8 2
-// @hydro-local spk_read_range ccrc u32 spk.hydro 976 0 0 176 4 2
-// @hydro-local spk_read_range in_chunk_off usize spk.hydro 981 0 0 184 8 2
+// @hydro-local spk_read_range stored_ptr const*u8 spk.hydro 975 0 0 80 8 2
+// @hydro-local spk_read_range ccrc u32 spk.hydro 976 0 0 88 4 2
+// @hydro-local spk_read_range in_chunk_off usize spk.hydro 981 0 0 96 8 2
 // @hydro-local spk_read_range take usize spk.hydro 982 1 2 0 8 6
-// @hydro-local spk_read_range raw_p const*u8 spk.hydro 989 0 0 192 8 2
-// @hydro-local spk_read_range _ *u8 spk.hydro 990 0 0 200 8 2
-// @hydro-local spk_read_range dec_len usize spk.hydro 992 0 0 208 8 2
-// @hydro-local spk_read_range ok bool spk.hydro 992 0 0 216 1 2
-// @hydro-local spk_read_range dec_p const*u8 spk.hydro 996 0 0 224 8 2
-// @hydro-local spk_read_range _ *u8 spk.hydro 997 0 0 232 8 2
-// @hydro-local spk_read_range zscratch *u8 spk.hydro 999 0 0 240 8 2
-// @hydro-local spk_read_range dec_len usize spk.hydro 1000 0 0 248 8 2
-// @hydro-local spk_read_range zerr i64 spk.hydro 1000 0 0 256 8 2
+// @hydro-local spk_read_range raw_p const*u8 spk.hydro 989 0 0 104 8 2
+// @hydro-local spk_read_range _ *u8 spk.hydro 990 0 0 112 8 2
+// @hydro-local spk_read_range dec_len usize spk.hydro 992 0 0 120 8 2
+// @hydro-local spk_read_range ok bool spk.hydro 992 0 0 128 1 2
+// @hydro-local spk_read_range dec_p const*u8 spk.hydro 996 0 0 136 8 2
+// @hydro-local spk_read_range _ *u8 spk.hydro 997 0 0 144 8 2
+// @hydro-local spk_read_range zscratch *u8 spk.hydro 999 0 0 152 8 2
+// @hydro-local spk_read_range dec_len usize spk.hydro 1000 0 0 160 8 2
+// @hydro-local spk_read_range zerr i64 spk.hydro 1000 0 0 168 8 2
 // @hydro-local spk_read_range dec_p const*u8 spk.hydro 1004 1 1 0 8 6
 // @hydro-local spk_read_range _ *u8 spk.hydro 1005 1 1 0 8 6
 // @loc spk.hydro:910
@@ -3971,7 +3971,7 @@ spk_read_range:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[24], l4: u8[72], l7: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u8[16], l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l7: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l2: u8[24], l4: u8[72], l18: u8[16]), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
 			// @loc spk.hydro:911
@@ -4480,21 +4480,21 @@ spk_read_range:
 
 // @hydro-local spk_build_init b *SpkBuilder spk.hydro 1021 1 2 0 8 7
 // @hydro-local spk_build_init cfg const*SpkBuildConfig spk.hydro 1021 1 0 0 8 7
-// @hydro-local spk_build_init page_size u64 spk.hydro 1041 0 0 0 8 2
+// @hydro-local spk_build_init page_size u64 spk.hydro 1041 0 0 24 8 2
 // @hydro-local spk_build_init wbase usize spk.hydro 1047 1 3 0 8 6
 // @hydro-local spk_build_init wcap u64 spk.hydro 1048 1 4 0 8 6
 // @hydro-local spk_build_init used u64 spk.hydro 1049 1 1 0 8 6
-// @hydro-local spk_build_init dirs_sz u64 spk.hydro 1054 0 0 8 8 2
-// @hydro-local spk_build_init dirs_off u64 spk.hydro 1056 0 0 16 8 2
-// @hydro-local spk_build_init blobs_sz u64 spk.hydro 1059 0 0 24 8 2
-// @hydro-local spk_build_init blobs_off u64 spk.hydro 1061 0 0 32 8 2
-// @hydro-local spk_build_init chunks_sz u64 spk.hydro 1064 0 0 40 8 2
-// @hydro-local spk_build_init chunks_off u64 spk.hydro 1066 0 0 48 8 2
-// @hydro-local spk_build_init strings_sz u64 spk.hydro 1069 0 0 56 8 2
-// @hydro-local spk_build_init strings_off u64 spk.hydro 1071 0 0 64 8 2
-// @hydro-local spk_build_init b3_sz u64 spk.hydro 1074 0 0 72 8 2
-// @hydro-local spk_build_init b3_off u64 spk.hydro 1076 0 0 80 8 2
-// @hydro-local spk_build_init _ *u8 spk.hydro 1079 0 0 88 8 2
+// @hydro-local spk_build_init dirs_sz u64 spk.hydro 1054 0 0 32 8 2
+// @hydro-local spk_build_init dirs_off u64 spk.hydro 1056 0 0 40 8 2
+// @hydro-local spk_build_init blobs_sz u64 spk.hydro 1059 0 0 48 8 2
+// @hydro-local spk_build_init blobs_off u64 spk.hydro 1061 0 0 56 8 2
+// @hydro-local spk_build_init chunks_sz u64 spk.hydro 1064 0 0 64 8 2
+// @hydro-local spk_build_init chunks_off u64 spk.hydro 1066 0 0 72 8 2
+// @hydro-local spk_build_init strings_sz u64 spk.hydro 1069 0 0 80 8 2
+// @hydro-local spk_build_init strings_off u64 spk.hydro 1071 0 0 88 8 2
+// @hydro-local spk_build_init b3_sz u64 spk.hydro 1074 0 0 96 8 2
+// @hydro-local spk_build_init b3_off u64 spk.hydro 1076 0 0 104 8 2
+// @hydro-local spk_build_init _ *u8 spk.hydro 1079 0 0 112 8 2
 // @loc spk.hydro:1021
 align 4
 spk_build_init:
@@ -4503,7 +4503,7 @@ spk_build_init:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
 			// @loc spk.hydro:1022
@@ -4921,10 +4921,10 @@ spk_build_init:
 
 // @hydro-local builder_has_path b const*SpkBuilder spk.hydro 1105 1 1 0 8 7
 // @hydro-local builder_has_path h u64 spk.hydro 1105 1 4 0 8 7
-// @hydro-local builder_has_path norm const*u8 spk.hydro 1105 0 0 0 8 3
+// @hydro-local builder_has_path norm const*u8 spk.hydro 1105 0 0 8 8 3
 // @hydro-local builder_has_path norm_len usize spk.hydro 1105 1 2 0 8 7
 // @hydro-local builder_has_path i u32 spk.hydro 1106 1 0 0 4 6
-// @hydro-local builder_has_path e SpkDirEntry spk.hydro 1108 0 0 8 24 2
+// @hydro-local builder_has_path e SpkDirEntry spk.hydro 1108 0 0 16 24 2
 // @hydro-local builder_has_path ep const*u8 spk.hydro 1109 1 3 0 8 6
 // @hydro-local builder_has_path _ *u8 spk.hydro 1110 1 3 0 8 6
 // @hydro-local builder_has_path sp const*u8 spk.hydro 1112 1 3 0 8 6
@@ -4936,7 +4936,7 @@ builder_has_path:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u8[24], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u8[24]), align 16
 			r_s1 := a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
@@ -5016,11 +5016,11 @@ builder_has_path:
 
 // @hydro-local builder_find_dedup_blob b const*SpkBuilder spk.hydro 1122 1 1 0 8 7
 // @hydro-local builder_find_dedup_blob digest const*u8 spk.hydro 1122 1 4 0 8 7
-// @hydro-local builder_find_dedup_blob logical_bytes u64 spk.hydro 1122 0 0 0 8 3
-// @hydro-local builder_find_dedup_blob codec u8 spk.hydro 1122 0 0 8 1 3
+// @hydro-local builder_find_dedup_blob logical_bytes u64 spk.hydro 1122 0 0 8 8 3
+// @hydro-local builder_find_dedup_blob codec u8 spk.hydro 1122 0 0 16 1 3
 // @hydro-local builder_find_dedup_blob need_page_mask u64 spk.hydro 1122 1 2 0 8 7
 // @hydro-local builder_find_dedup_blob i u32 spk.hydro 1123 1 0 0 4 6
-// @hydro-local builder_find_dedup_blob be SpkBlobEntry spk.hydro 1125 0 0 16 72 2
+// @hydro-local builder_find_dedup_blob be SpkBlobEntry spk.hydro 1125 0 0 24 72 2
 // @hydro-local builder_find_dedup_blob bp const*u8 spk.hydro 1126 1 3 0 8 6
 // @hydro-local builder_find_dedup_blob _ *u8 spk.hydro 1127 1 3 0 8 6
 // @loc spk.hydro:1122
@@ -5038,7 +5038,7 @@ builder_find_dedup_blob:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l6: u8[72], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l6: u8[72]), align 16
 			r_s2 := t0
 			r_s1 := a0
 			r_s4 := a1
@@ -5188,59 +5188,59 @@ builder_rollback:
 
 // @hydro-local spk_build_add b *SpkBuilder spk.hydro 1145 1 0 0 8 7
 // @hydro-local spk_build_add req const*SpkBuildAddReq spk.hydro 1145 1 2 0 8 7
-// @hydro-local spk_build_add orig_payload_cur u64 spk.hydro 1159 0 0 0 8 2
-// @hydro-local spk_build_add orig_chunk_count u32 spk.hydro 1160 0 0 8 4 2
-// @hydro-local spk_build_add orig_blob_count u32 spk.hydro 1161 0 0 16 4 2
-// @hydro-local spk_build_add orig_strings_len u32 spk.hydro 1162 0 0 24 4 2
-// @hydro-local spk_build_add str_off u32 spk.hydro 1165 0 0 32 4 2
+// @hydro-local spk_build_add orig_payload_cur u64 spk.hydro 1159 0 0 24 8 2
+// @hydro-local spk_build_add orig_chunk_count u32 spk.hydro 1160 0 0 32 4 2
+// @hydro-local spk_build_add orig_blob_count u32 spk.hydro 1161 0 0 40 4 2
+// @hydro-local spk_build_add orig_strings_len u32 spk.hydro 1162 0 0 48 4 2
+// @hydro-local spk_build_add str_off u32 spk.hydro 1165 0 0 56 4 2
 // @hydro-local spk_build_add str_dst *u8 spk.hydro 1166 1 1 0 8 6
 // @hydro-local spk_build_add str_rem usize spk.hydro 1167 1 3 0 8 6
-// @hydro-local spk_build_add norm_len usize spk.hydro 1168 0 0 40 8 2
+// @hydro-local spk_build_add norm_len usize spk.hydro 1168 0 0 64 8 2
 // @hydro-local spk_build_add nerr i32 spk.hydro 1168 1 3 0 4 6
-// @hydro-local spk_build_add phash u64 spk.hydro 1173 0 0 48 8 2
-// @hydro-local spk_build_add digest [32]u8 spk.hydro 1179 0 0 56 32 2
+// @hydro-local spk_build_add phash u64 spk.hydro 1173 0 0 72 8 2
+// @hydro-local spk_build_add digest [32]u8 spk.hydro 1179 0 0 240 32 2
 // @hydro-local spk_build_add ctx *blake3.Blake3Ctx spk.hydro 1180 1 1 0 8 6
 // @hydro-local spk_build_add page_size u64 spk.hydro 1187 1 1 0 8 6
 // @hydro-local spk_build_add need_align bool spk.hydro 1188 1 3 0 1 6
 // @hydro-local spk_build_add need_page_mask u64 spk.hydro 1189 1 4 0 8 6
-// @hydro-local spk_build_add blob_idx u32 spk.hydro 1194 0 0 88 4 2
-// @hydro-local spk_build_add reused bool spk.hydro 1195 0 0 96 1 2
+// @hydro-local spk_build_add blob_idx u32 spk.hydro 1194 0 0 80 4 2
+// @hydro-local spk_build_add reused bool spk.hydro 1195 0 0 88 1 2
 // @hydro-local spk_build_add found_idx u32 spk.hydro 1197 1 4 0 4 6
-// @hydro-local spk_build_add found_ok bool spk.hydro 1197 0 0 104 1 2
-// @hydro-local spk_build_add bflags u8 spk.hydro 1207 0 0 112 1 2
+// @hydro-local spk_build_add found_ok bool spk.hydro 1197 0 0 96 1 2
+// @hydro-local spk_build_add bflags u8 spk.hydro 1207 0 0 104 1 2
 // @hydro-local spk_build_add aligned u64 spk.hydro 1209 1 1 0 8 6
 // @hydro-local spk_build_add pad_p *u8 spk.hydro 1215 1 3 0 8 6
-// @hydro-local spk_build_add _ *u8 spk.hydro 1216 0 0 120 8 2
-// @hydro-local spk_build_add blob_off u64 spk.hydro 1222 0 0 128 8 2
-// @hydro-local spk_build_add first_chunk u32 spk.hydro 1223 0 0 136 4 2
-// @hydro-local spk_build_add chunk_cnt u32 spk.hydro 1224 0 0 144 4 2
+// @hydro-local spk_build_add _ *u8 spk.hydro 1216 0 0 112 8 2
+// @hydro-local spk_build_add blob_off u64 spk.hydro 1222 0 0 120 8 2
+// @hydro-local spk_build_add first_chunk u32 spk.hydro 1223 0 0 128 4 2
+// @hydro-local spk_build_add chunk_cnt u32 spk.hydro 1224 0 0 136 4 2
 // @hydro-local spk_build_add dst_p *u8 spk.hydro 1232 1 1 0 8 6
-// @hydro-local spk_build_add _ *u8 spk.hydro 1233 0 0 152 8 2
-// @hydro-local spk_build_add chunk_sz usize spk.hydro 1240 0 0 160 8 2
-// @hydro-local spk_build_add off usize spk.hydro 1241 0 0 168 8 2
+// @hydro-local spk_build_add _ *u8 spk.hydro 1233 0 0 144 8 2
+// @hydro-local spk_build_add chunk_sz usize spk.hydro 1240 0 0 152 8 2
+// @hydro-local spk_build_add off usize spk.hydro 1241 0 0 160 8 2
 // @hydro-local spk_build_add clen usize spk.hydro 1247 1 1 0 8 6
-// @hydro-local spk_build_add csrc const*u8 spk.hydro 1251 0 0 176 8 2
-// @hydro-local spk_build_add cdst *u8 spk.hydro 1252 0 0 184 8 2
+// @hydro-local spk_build_add csrc const*u8 spk.hydro 1251 0 0 168 8 2
+// @hydro-local spk_build_add cdst *u8 spk.hydro 1252 0 0 176 8 2
 // @hydro-local spk_build_add avail usize spk.hydro 1253 1 4 0 8 6
 // @hydro-local spk_build_add stored usize spk.hydro 1259 1 3 0 8 6
-// @hydro-local spk_build_add comp_ok bool spk.hydro 1260 0 0 192 1 2
-// @hydro-local spk_build_add cbound usize spk.hydro 1266 0 0 200 8 2
-// @hydro-local spk_build_add lcfg lz4.Lz4CompressConfig spk.hydro 1268 0 0 208 40 2
-// @hydro-local spk_build_add cl usize spk.hydro 1274 0 0 248 8 2
-// @hydro-local spk_build_add lok bool spk.hydro 1274 0 0 256 1 2
-// @hydro-local spk_build_add zbound usize spk.hydro 1285 0 0 264 8 2
+// @hydro-local spk_build_add comp_ok bool spk.hydro 1260 0 0 184 1 2
+// @hydro-local spk_build_add cbound usize spk.hydro 1266 0 0 192 8 2
+// @hydro-local spk_build_add lcfg lz4.Lz4CompressConfig spk.hydro 1268 0 0 272 40 2
+// @hydro-local spk_build_add cl usize spk.hydro 1274 0 0 200 8 2
+// @hydro-local spk_build_add lok bool spk.hydro 1274 0 0 208 1 2
+// @hydro-local spk_build_add zbound usize spk.hydro 1285 0 0 216 8 2
 // @hydro-local spk_build_add zl usize spk.hydro 1287 1 4 0 8 6
-// @hydro-local spk_build_add zerr i64 spk.hydro 1287 0 0 272 8 2
+// @hydro-local spk_build_add zerr i64 spk.hydro 1287 0 0 224 8 2
 // @hydro-local spk_build_add _ *u8 spk.hydro 1296 1 4 0 8 6
-// @hydro-local spk_build_add desc SpkChunkDesc spk.hydro 1300 0 0 280 16 2
+// @hydro-local spk_build_add desc SpkChunkDesc spk.hydro 1300 0 0 312 16 2
 // @hydro-local spk_build_add dp *u8 spk.hydro 1304 1 4 0 8 6
 // @hydro-local spk_build_add _ *u8 spk.hydro 1305 1 4 0 8 6
-// @hydro-local spk_build_add be SpkBlobEntry spk.hydro 1314 0 0 296 72 2
+// @hydro-local spk_build_add be SpkBlobEntry spk.hydro 1314 0 0 328 72 2
 // @hydro-local spk_build_add _z1 *u8 spk.hydro 1315 1 1 0 8 6
 // @hydro-local spk_build_add bp *u8 spk.hydro 1326 1 3 0 8 6
-// @hydro-local spk_build_add de SpkDirEntry spk.hydro 1334 0 0 368 24 2
+// @hydro-local spk_build_add de SpkDirEntry spk.hydro 1334 0 0 400 24 2
 // @hydro-local spk_build_add dep *u8 spk.hydro 1341 1 1 0 8 6
-// @hydro-local spk_build_add _z2 *u8 spk.hydro 1342 0 0 392 8 2
+// @hydro-local spk_build_add _z2 *u8 spk.hydro 1342 0 0 232 8 2
 // @loc spk.hydro:1145
 align 4
 spk_build_add:
@@ -5249,7 +5249,7 @@ spk_build_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l9: u64, l11: u64, l12: u8[32], l17: u64, l18: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l33: u64, l34: u64, l37: u64, l38: u64, l39: u8[40], l40: u64, l41: u64, l42: u64, l44: u64, l46: u8[16], l49: u8[72], l52: u8[24], l54: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l9: u64, l11: u64, l17: u64, l18: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l33: u64, l34: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64, l44: u64, l54: u64, l12: u8[32], l39: u8[40], l46: u8[16], l49: u8[72], l52: u8[24]), outargs 48, align 16
 			r_s0 := a0
 			r_s2 := a1
 			// @loc spk.hydro:1146
@@ -6174,13 +6174,13 @@ spk_build_add:
 // @hydro-local spk_build_add_tombstone path_len usize spk.hydro 1347 1 4 0 8 7
 // @hydro-local spk_build_add_tombstone str_off u32 spk.hydro 1355 1 3 0 4 6
 // @hydro-local spk_build_add_tombstone str_dst *u8 spk.hydro 1356 1 2 0 8 6
-// @hydro-local spk_build_add_tombstone str_rem usize spk.hydro 1357 0 0 0 8 2
+// @hydro-local spk_build_add_tombstone str_rem usize spk.hydro 1357 0 0 8 8 2
 // @hydro-local spk_build_add_tombstone norm_len usize spk.hydro 1358 1 1 0 8 6
 // @hydro-local spk_build_add_tombstone nerr i32 spk.hydro 1358 1 4 0 4 6
 // @hydro-local spk_build_add_tombstone phash u64 spk.hydro 1363 1 4 0 8 6
-// @hydro-local spk_build_add_tombstone de SpkDirEntry spk.hydro 1370 0 0 8 24 2
+// @hydro-local spk_build_add_tombstone de SpkDirEntry spk.hydro 1370 0 0 24 24 2
 // @hydro-local spk_build_add_tombstone dep *u8 spk.hydro 1377 1 1 0 8 6
-// @hydro-local spk_build_add_tombstone _ *u8 spk.hydro 1378 0 0 32 8 2
+// @hydro-local spk_build_add_tombstone _ *u8 spk.hydro 1378 0 0 16 8 2
 // @loc spk.hydro:1347
 align 4
 spk_build_add_tombstone:
@@ -6189,7 +6189,7 @@ spk_build_add_tombstone:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l9: u8[24], l11: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l11: u64, l9: u8[24]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s4 := a2
@@ -6449,22 +6449,22 @@ dir_entry_less:
 
 // @hydro-local sift_down_dirs b *SpkBuilder spk.hydro 1395 1 1 0 8 7
 // @hydro-local sift_down_dirs root_in u32 spk.hydro 1395 1 0 0 4 7
-// @hydro-local sift_down_dirs count u32 spk.hydro 1395 0 0 0 4 3
+// @hydro-local sift_down_dirs count u32 spk.hydro 1395 0 0 8 4 3
 // @hydro-local sift_down_dirs root u32 spk.hydro 1396 1 3 0 4 6
 // @hydro-local sift_down_dirs left u32 spk.hydro 1398 1 4 0 4 6
 // @hydro-local sift_down_dirs swap_idx u32 spk.hydro 1402 1 2 0 4 6
-// @hydro-local sift_down_dirs e_swap SpkDirEntry spk.hydro 1403 0 0 8 24 2
-// @hydro-local sift_down_dirs e_left SpkDirEntry spk.hydro 1404 0 0 32 24 2
+// @hydro-local sift_down_dirs e_swap SpkDirEntry spk.hydro 1403 0 0 40 24 2
+// @hydro-local sift_down_dirs e_left SpkDirEntry spk.hydro 1404 0 0 64 24 2
 // @hydro-local sift_down_dirs p_swap *u8 spk.hydro 1405 1 0 0 8 6
-// @hydro-local sift_down_dirs p_left *u8 spk.hydro 1406 0 0 56 8 2
+// @hydro-local sift_down_dirs p_left *u8 spk.hydro 1406 0 0 16 8 2
 // @hydro-local sift_down_dirs _s *u8 spk.hydro 1407 1 0 0 8 6
 // @hydro-local sift_down_dirs right u32 spk.hydro 1413 1 4 0 4 6
-// @hydro-local sift_down_dirs e_right SpkDirEntry spk.hydro 1415 0 0 64 24 2
-// @hydro-local sift_down_dirs p_right *u8 spk.hydro 1416 0 0 88 8 2
+// @hydro-local sift_down_dirs e_right SpkDirEntry spk.hydro 1415 0 0 88 24 2
+// @hydro-local sift_down_dirs p_right *u8 spk.hydro 1416 0 0 24 8 2
 // @hydro-local sift_down_dirs p_root *u8 spk.hydro 1425 1 4 0 8 6
-// @hydro-local sift_down_dirs p_best *u8 spk.hydro 1426 0 0 96 8 2
-// @hydro-local sift_down_dirs tmp_r SpkDirEntry spk.hydro 1427 0 0 104 24 2
-// @hydro-local sift_down_dirs tmp_b SpkDirEntry spk.hydro 1428 0 0 128 24 2
+// @hydro-local sift_down_dirs p_best *u8 spk.hydro 1426 0 0 32 8 2
+// @hydro-local sift_down_dirs tmp_r SpkDirEntry spk.hydro 1427 0 0 112 24 2
+// @hydro-local sift_down_dirs tmp_b SpkDirEntry spk.hydro 1428 0 0 136 24 2
 // @loc spk.hydro:1395
 align 4
 sift_down_dirs:
@@ -6473,7 +6473,7 @@ sift_down_dirs:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u8[24], l7: u8[24], l9: u64, l12: u8[24], l13: u64, l15: u64, l16: u8[24], l17: u8[24], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l9: u64, l13: u64, l15: u64, l6: u8[24], l7: u8[24], l12: u8[24], l16: u8[24], l17: u8[24]), align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -6677,8 +6677,8 @@ sift_down_dirs:
 // @hydro-local sort_builder_dirs end_idx u32 spk.hydro 1448 1 0 0 4 6
 // @hydro-local sort_builder_dirs p0 *u8 spk.hydro 1450 1 3 0 8 6
 // @hydro-local sort_builder_dirs pe *u8 spk.hydro 1451 1 4 0 8 6
-// @hydro-local sort_builder_dirs t0 SpkDirEntry spk.hydro 1452 0 0 0 24 2
-// @hydro-local sort_builder_dirs te SpkDirEntry spk.hydro 1453 0 0 24 24 2
+// @hydro-local sort_builder_dirs t0 SpkDirEntry spk.hydro 1452 0 0 8 24 2
+// @hydro-local sort_builder_dirs te SpkDirEntry spk.hydro 1453 0 0 32 24 2
 // @hydro-local sort_builder_dirs _h *u8 spk.hydro 1454 1 2 0 8 6
 // @loc spk.hydro:1437
 align 4
@@ -6688,7 +6688,7 @@ sort_builder_dirs:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u8[24], l7: u8[24], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u8[24], l7: u8[24]), align 16
 			r_s1 := a0
 			// @loc spk.hydro:1439
 			t0 = mem32[r_s1 + 88]
@@ -6796,36 +6796,36 @@ sort_builder_dirs:
 	end
 
 // @hydro-local spk_build_finish b *SpkBuilder spk.hydro 1463 1 0 0 8 7
-// @hydro-local spk_build_finish out_file_bytes *usize spk.hydro 1463 0 0 0 8 3
+// @hydro-local spk_build_finish out_file_bytes *usize spk.hydro 1463 0 0 24 8 3
 // @hydro-local spk_build_finish page_size u64 spk.hydro 1470 1 1 0 8 6
-// @hydro-local spk_build_finish payload_bytes u64 spk.hydro 1471 0 0 8 8 2
+// @hydro-local spk_build_finish payload_bytes u64 spk.hydro 1471 0 0 32 8 2
 // @hydro-local spk_build_finish meta_off u64 spk.hydro 1472 1 1 0 8 6
 // @hydro-local spk_build_finish dir_bytes u64 spk.hydro 1474 1 4 0 8 6
-// @hydro-local spk_build_finish blobs_bytes u64 spk.hydro 1475 0 0 16 8 2
-// @hydro-local spk_build_finish chunks_bytes u64 spk.hydro 1476 0 0 24 8 2
-// @hydro-local spk_build_finish strings_padded u64 spk.hydro 1477 0 0 32 8 2
-// @hydro-local spk_build_finish dir_off u64 spk.hydro 1479 0 0 40 8 2
-// @hydro-local spk_build_finish blobs_off u64 spk.hydro 1480 0 0 48 8 2
-// @hydro-local spk_build_finish chunks_off u64 spk.hydro 1481 0 0 56 8 2
-// @hydro-local spk_build_finish strings_off u64 spk.hydro 1482 0 0 64 8 2
+// @hydro-local spk_build_finish blobs_bytes u64 spk.hydro 1475 0 0 40 8 2
+// @hydro-local spk_build_finish chunks_bytes u64 spk.hydro 1476 0 0 48 8 2
+// @hydro-local spk_build_finish strings_padded u64 spk.hydro 1477 0 0 56 8 2
+// @hydro-local spk_build_finish dir_off u64 spk.hydro 1479 0 0 64 8 2
+// @hydro-local spk_build_finish blobs_off u64 spk.hydro 1480 0 0 72 8 2
+// @hydro-local spk_build_finish chunks_off u64 spk.hydro 1481 0 0 80 8 2
+// @hydro-local spk_build_finish strings_off u64 spk.hydro 1482 0 0 88 8 2
 // @hydro-local spk_build_finish meta_end u64 spk.hydro 1483 1 2 0 8 6
-// @hydro-local spk_build_finish meta_bytes u64 spk.hydro 1484 0 0 72 8 2
+// @hydro-local spk_build_finish meta_bytes u64 spk.hydro 1484 0 0 96 8 2
 // @hydro-local spk_build_finish file_bytes u64 spk.hydro 1486 1 3 0 8 6
-// @hydro-local spk_build_finish pad_p *u8 spk.hydro 1496 0 0 80 8 2
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1497 0 0 88 8 2
-// @hydro-local spk_build_finish d_dst *u8 spk.hydro 1502 0 0 96 8 2
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1503 0 0 104 8 2
+// @hydro-local spk_build_finish pad_p *u8 spk.hydro 1496 0 0 104 8 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1497 0 0 112 8 2
+// @hydro-local spk_build_finish d_dst *u8 spk.hydro 1502 0 0 120 8 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1503 0 0 128 8 2
 // @hydro-local spk_build_finish b_dst *u8 spk.hydro 1506 1 4 0 8 6
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1507 0 0 112 8 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1507 0 0 136 8 2
 // @hydro-local spk_build_finish c_dst *u8 spk.hydro 1510 1 4 0 8 6
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1511 0 0 120 8 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1511 0 0 144 8 2
 // @hydro-local spk_build_finish s_dst *u8 spk.hydro 1514 1 4 0 8 6
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1515 0 0 128 8 2
-// @hydro-local spk_build_finish _ *u8 spk.hydro 1517 0 0 136 8 2
-// @hydro-local spk_build_finish meta SpkMetaHeader spk.hydro 1522 0 0 144 64 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1515 0 0 152 8 2
+// @hydro-local spk_build_finish _ *u8 spk.hydro 1517 0 0 160 8 2
+// @hydro-local spk_build_finish meta SpkMetaHeader spk.hydro 1522 0 0 176 64 2
 // @hydro-local spk_build_finish _m *u8 spk.hydro 1523 1 4 0 8 6
-// @hydro-local spk_build_finish m_dst *u8 spk.hydro 1533 0 0 208 8 2
-// @hydro-local spk_build_finish hdr SpkHeader spk.hydro 1537 0 0 216 64 2
+// @hydro-local spk_build_finish m_dst *u8 spk.hydro 1533 0 0 168 8 2
+// @hydro-local spk_build_finish hdr SpkHeader spk.hydro 1537 0 0 240 64 2
 // @hydro-local spk_build_finish ctx *blake3.Blake3Ctx spk.hydro 1556 1 1 0 8 6
 // @hydro-local spk_build_finish t_dst *u8 spk.hydro 1559 1 0 0 8 6
 // @loc spk.hydro:1463
@@ -6836,7 +6836,7 @@ spk_build_finish:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l23: u64, l25: u64, l26: u64, l27: u8[64], l29: u64, l30: u8[64], e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l23: u64, l25: u64, l26: u64, l29: u64, l27: u8[64], l30: u8[64]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc spk.hydro:1464

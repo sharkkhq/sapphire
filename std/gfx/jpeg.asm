@@ -2029,27 +2029,27 @@ init_state:
 	end
 
 // @hydro-local probe src const*u8 jpeg.hydro 255 1 3 0 8 7
-// @hydro-local probe src_len u64 jpeg.hydro 255 0 0 0 8 3
-// @hydro-local probe out_info *JpegInfo jpeg.hydro 255 0 0 8 8 3
+// @hydro-local probe src_len u64 jpeg.hydro 255 0 0 16 8 3
+// @hydro-local probe out_info *JpegInfo jpeg.hydro 255 0 0 24 8 3
 // @hydro-local probe pos u64 jpeg.hydro 263 1 0 0 8 6
 // @hydro-local probe marker u32 jpeg.hydro 275 1 4 0 4 6
-// @hydro-local probe seg_len u64 jpeg.hydro 292 0 0 16 8 2
+// @hydro-local probe seg_len u64 jpeg.hydro 292 0 0 32 8 2
 // @hydro-local probe prec u32 jpeg.hydro 301 1 1 0 4 6
-// @hydro-local probe h u32 jpeg.hydro 302 0 0 24 4 2
-// @hydro-local probe w u32 jpeg.hydro 303 0 0 32 4 2
-// @hydro-local probe ncomp u32 jpeg.hydro 304 0 0 40 4 2
-// @hydro-local probe max_h u32 jpeg.hydro 317 0 0 48 4 2
-// @hydro-local probe max_v u32 jpeg.hydro 318 0 0 56 4 2
-// @hydro-local probe blocks_per_mcu u32 jpeg.hydro 319 0 0 64 4 2
-// @hydro-local probe c u32 jpeg.hydro 320 0 0 72 4 0
+// @hydro-local probe h u32 jpeg.hydro 302 0 0 40 4 2
+// @hydro-local probe w u32 jpeg.hydro 303 0 0 48 4 2
+// @hydro-local probe ncomp u32 jpeg.hydro 304 0 0 56 4 2
+// @hydro-local probe max_h u32 jpeg.hydro 317 0 0 64 4 2
+// @hydro-local probe max_v u32 jpeg.hydro 318 0 0 72 4 2
+// @hydro-local probe blocks_per_mcu u32 jpeg.hydro 319 0 0 80 4 2
+// @hydro-local probe c u32 jpeg.hydro 320 0 0 88 4 0
 // @hydro-local probe hv u32 jpeg.hydro 321 1 2 0 4 6
 // @hydro-local probe hs u32 jpeg.hydro 322 1 1 0 4 6
 // @hydro-local probe vs u32 jpeg.hydro 323 1 2 0 4 6
-// @hydro-local probe qid u32 jpeg.hydro 324 0 0 80 4 2
+// @hydro-local probe qid u32 jpeg.hydro 324 0 0 96 4 2
 // @hydro-local probe mcu_w u32 jpeg.hydro 339 1 1 0 4 6
 // @hydro-local probe mcu_h u32 jpeg.hydro 343 1 2 0 4 6
-// @hydro-local probe is_prog u32 jpeg.hydro 348 0 0 88 4 2
-// @hydro-local probe scratch_req u64 jpeg.hydro 349 0 0 96 8 2
+// @hydro-local probe is_prog u32 jpeg.hydro 348 0 0 104 4 2
+// @hydro-local probe scratch_req u64 jpeg.hydro 349 0 0 112 8 2
 // @loc jpeg.hydro:255
 align 4
 probe:
@@ -2058,7 +2058,7 @@ probe:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l17: u64, l20: u64, l21: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l17: u64, l20: u64, l21: u64), align 16
 			r_s3 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -2578,10 +2578,10 @@ probe:
 
 // @hydro-local parse_dqt st *DecoderState jpeg.hydro 383 1 0 0 8 7
 // @hydro-local parse_dqt seg_pos u64 jpeg.hydro 383 1 1 0 8 7
-// @hydro-local parse_dqt seg_end u64 jpeg.hydro 383 0 0 0 8 3
+// @hydro-local parse_dqt seg_end u64 jpeg.hydro 383 0 0 48 8 3
 // @hydro-local parse_dqt p u64 jpeg.hydro 384 1 1 0 8 6
 // @hydro-local parse_dqt pq_tq u32 jpeg.hydro 386 1 2 0 4 6
-// @hydro-local parse_dqt pq u32 jpeg.hydro 388 0 0 8 4 2
+// @hydro-local parse_dqt pq u32 jpeg.hydro 388 0 0 56 4 2
 // @hydro-local parse_dqt tq u32 jpeg.hydro 389 1 4 0 4 6
 // @hydro-local parse_dqt base u64 jpeg.hydro 393 1 3 0 8 6
 // @hydro-local parse_dqt i u64 jpeg.hydro 396 1 2 0 8 4
@@ -2594,7 +2594,7 @@ parse_dqt:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l2: u64, l5: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
@@ -2765,14 +2765,14 @@ parse_dqt:
 		ret
 	end
 
-// @hydro-local parse_dht st *DecoderState jpeg.hydro 412 0 0 0 8 3
+// @hydro-local parse_dht st *DecoderState jpeg.hydro 412 0 0 32 8 3
 // @hydro-local parse_dht seg_pos u64 jpeg.hydro 412 1 0 0 8 7
-// @hydro-local parse_dht seg_end u64 jpeg.hydro 412 0 0 8 8 3
-// @hydro-local parse_dht p u64 jpeg.hydro 413 0 0 16 8 2
+// @hydro-local parse_dht seg_end u64 jpeg.hydro 412 0 0 40 8 3
+// @hydro-local parse_dht p u64 jpeg.hydro 413 0 0 48 8 2
 // @hydro-local parse_dht tc_th u32 jpeg.hydro 416 2 2 0 4 6
 // @hydro-local parse_dht tc u32 jpeg.hydro 418 1 2 0 4 6
 // @hydro-local parse_dht th u32 jpeg.hydro 419 1 3 0 4 6
-// @hydro-local parse_dht counts [17]u32 jpeg.hydro 424 0 0 24 68 2
+// @hydro-local parse_dht counts [17]u32 jpeg.hydro 424 0 0 96 68 2
 // @hydro-local parse_dht total u32 jpeg.hydro 426 1 0 0 4 6
 // @hydro-local parse_dht l u32 jpeg.hydro 427 2 2 0 4 4
 // @hydro-local parse_dht c u32 jpeg.hydro 428 1 1 0 4 6
@@ -2783,12 +2783,12 @@ parse_dqt:
 // @hydro-local parse_dht code i32 jpeg.hydro 450 1 0 0 4 6
 // @hydro-local parse_dht idx i32 jpeg.hydro 451 1 2 0 4 6
 // @hydro-local parse_dht l u32 jpeg.hydro 452 2 2 0 4 4
-// @hydro-local parse_dht cnt u32 jpeg.hydro 453 0 0 96 4 2
-// @hydro-local parse_dht j u32 jpeg.hydro 459 0 0 104 4 0
+// @hydro-local parse_dht cnt u32 jpeg.hydro 453 0 0 56 4 2
+// @hydro-local parse_dht j u32 jpeg.hydro 459 0 0 64 4 0
 // @hydro-local parse_dht sh u32 jpeg.hydro 461 1 3 0 4 6
-// @hydro-local parse_dht start_i u32 jpeg.hydro 462 0 0 112 4 2
-// @hydro-local parse_dht span u32 jpeg.hydro 463 0 0 120 4 2
-// @hydro-local parse_dht entry u16 jpeg.hydro 464 0 0 128 2 2
+// @hydro-local parse_dht start_i u32 jpeg.hydro 462 0 0 72 4 2
+// @hydro-local parse_dht span u32 jpeg.hydro 463 0 0 80 4 2
+// @hydro-local parse_dht entry u16 jpeg.hydro 464 0 0 88 2 2
 // @hydro-local parse_dht k u32 jpeg.hydro 465 1 3 0 4 4
 // @hydro-local parse_dht fi u32 jpeg.hydro 466 1 4 0 4 6
 // @loc jpeg.hydro:412
@@ -2799,7 +2799,7 @@ parse_dht:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s7 @ abi.arg2
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l7: u8[72], l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l2: u64, l3: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l7: u8[72]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -3227,36 +3227,36 @@ parse_dht:
 
 // @hydro-local parse_sof st *DecoderState jpeg.hydro 485 1 0 0 8 7
 // @hydro-local parse_sof marker u32 jpeg.hydro 485 1 2 0 4 7
-// @hydro-local parse_sof seg_pos u64 jpeg.hydro 485 0 0 0 8 3
+// @hydro-local parse_sof seg_pos u64 jpeg.hydro 485 0 0 16 8 3
 // @hydro-local parse_sof seg_end u64 jpeg.hydro 485 1 1 0 8 7
 // @hydro-local parse_sof prec u32 jpeg.hydro 488 1 3 0 4 6
 // @hydro-local parse_sof h u32 jpeg.hydro 489 1 4 0 4 6
-// @hydro-local parse_sof w u32 jpeg.hydro 490 0 0 8 4 2
-// @hydro-local parse_sof ncomp u32 jpeg.hydro 491 0 0 16 4 2
-// @hydro-local parse_sof max_h u32 jpeg.hydro 513 0 0 24 4 2
-// @hydro-local parse_sof max_v u32 jpeg.hydro 514 0 0 32 4 2
-// @hydro-local parse_sof blocks_per_mcu u32 jpeg.hydro 515 0 0 40 4 2
+// @hydro-local parse_sof w u32 jpeg.hydro 490 0 0 24 4 2
+// @hydro-local parse_sof ncomp u32 jpeg.hydro 491 0 0 32 4 2
+// @hydro-local parse_sof max_h u32 jpeg.hydro 513 0 0 40 4 2
+// @hydro-local parse_sof max_v u32 jpeg.hydro 514 0 0 48 4 2
+// @hydro-local parse_sof blocks_per_mcu u32 jpeg.hydro 515 0 0 56 4 2
 // @hydro-local parse_sof c u32 jpeg.hydro 516 1 3 0 4 4
-// @hydro-local parse_sof off u64 jpeg.hydro 517 0 0 48 8 2
-// @hydro-local parse_sof cid u8 jpeg.hydro 518 0 0 56 1 2
+// @hydro-local parse_sof off u64 jpeg.hydro 517 0 0 64 8 2
+// @hydro-local parse_sof cid u8 jpeg.hydro 518 0 0 72 1 2
 // @hydro-local parse_sof hv u32 jpeg.hydro 519 1 2 0 4 6
 // @hydro-local parse_sof hs u32 jpeg.hydro 520 1 1 0 4 6
 // @hydro-local parse_sof vs u32 jpeg.hydro 521 1 2 0 4 6
-// @hydro-local parse_sof qid u32 jpeg.hydro 522 0 0 64 4 2
+// @hydro-local parse_sof qid u32 jpeg.hydro 522 0 0 80 4 2
 // @hydro-local parse_sof cur_off u64 jpeg.hydro 557 1 2 0 8 6
 // @hydro-local parse_sof c u32 jpeg.hydro 558 1 1 0 4 4
 // @hydro-local parse_sof hs u32 jpeg.hydro 559 1 3 0 4 6
-// @hydro-local parse_sof vs u32 jpeg.hydro 560 0 0 72 4 2
-// @hydro-local parse_sof bx u32 jpeg.hydro 561 0 0 80 4 2
-// @hydro-local parse_sof by u32 jpeg.hydro 565 0 0 88 4 2
+// @hydro-local parse_sof vs u32 jpeg.hydro 560 0 0 88 4 2
+// @hydro-local parse_sof bx u32 jpeg.hydro 561 0 0 96 4 2
+// @hydro-local parse_sof by u32 jpeg.hydro 565 0 0 104 4 2
 // @hydro-local parse_sof sx u32 jpeg.hydro 569 1 3 0 4 6
-// @hydro-local parse_sof sy u32 jpeg.hydro 570 0 0 96 4 2
-// @hydro-local parse_sof found_scale u32 jpeg.hydro 593 0 0 104 4 2
+// @hydro-local parse_sof sy u32 jpeg.hydro 570 0 0 112 4 2
+// @hydro-local parse_sof found_scale u32 jpeg.hydro 593 0 0 120 4 2
 // @hydro-local parse_sof s u32 jpeg.hydro 594 1 1 0 4 4
 // @hydro-local parse_sof round_add u32 jpeg.hydro 595 1 3 0 4 6
 // @hydro-local parse_sof ow u32 jpeg.hydro 596 1 2 0 4 6
 // @hydro-local parse_sof oh u32 jpeg.hydro 597 1 3 0 4 6
-// @hydro-local parse_sof need_bytes u64 jpeg.hydro 599 0 0 112 8 2
+// @hydro-local parse_sof need_bytes u64 jpeg.hydro 599 0 0 128 8 2
 // @loc jpeg.hydro:485
 align 4
 parse_sof:
@@ -3265,7 +3265,7 @@ parse_sof:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l17: u64, l21: u64, l22: u64, l23: u64, l25: u64, l26: u64, l31: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l17: u64, l21: u64, l22: u64, l23: u64, l25: u64, l26: u64, l31: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s2:32 := r_s2:32
@@ -4797,60 +4797,60 @@ sync_after_scan:
 // @hydro-local idct_8x8 i u64 jpeg.hydro 805 1 1 0 8 4
 // @hydro-local idct_8x8 c u64 jpeg.hydro 812 1 1 0 8 4
 // @hydro-local idct_8x8 s0 i64 jpeg.hydro 813 1 3 0 8 6
-// @hydro-local idct_8x8 s1 i64 jpeg.hydro 814 0 0 0 8 2
+// @hydro-local idct_8x8 s1 i64 jpeg.hydro 814 0 0 24 8 2
 // @hydro-local idct_8x8 s2 i64 jpeg.hydro 815 1 4 0 8 6
-// @hydro-local idct_8x8 s3 i64 jpeg.hydro 816 0 0 8 8 2
-// @hydro-local idct_8x8 s4 i64 jpeg.hydro 817 0 0 16 8 2
-// @hydro-local idct_8x8 s5 i64 jpeg.hydro 818 0 0 24 8 2
-// @hydro-local idct_8x8 s6 i64 jpeg.hydro 819 0 0 32 8 2
-// @hydro-local idct_8x8 s7 i64 jpeg.hydro 820 0 0 40 8 2
+// @hydro-local idct_8x8 s3 i64 jpeg.hydro 816 0 0 32 8 2
+// @hydro-local idct_8x8 s4 i64 jpeg.hydro 817 0 0 40 8 2
+// @hydro-local idct_8x8 s5 i64 jpeg.hydro 818 0 0 48 8 2
+// @hydro-local idct_8x8 s6 i64 jpeg.hydro 819 0 0 56 8 2
+// @hydro-local idct_8x8 s7 i64 jpeg.hydro 820 0 0 64 8 2
 // @hydro-local idct_8x8 dc4 i64 jpeg.hydro 823 1 2 0 8 6
 // @hydro-local idct_8x8 p1 i64 jpeg.hydro 835 1 2 0 8 6
-// @hydro-local idct_8x8 t2 i64 jpeg.hydro 836 0 0 48 8 2
+// @hydro-local idct_8x8 t2 i64 jpeg.hydro 836 0 0 72 8 2
 // @hydro-local idct_8x8 t3 i64 jpeg.hydro 837 1 2 0 8 6
 // @hydro-local idct_8x8 t0 i64 jpeg.hydro 838 1 4 0 8 6
 // @hydro-local idct_8x8 t1 i64 jpeg.hydro 839 1 3 0 8 6
-// @hydro-local idct_8x8 x0 i64 jpeg.hydro 840 0 0 56 8 2
-// @hydro-local idct_8x8 x3 i64 jpeg.hydro 841 0 0 64 8 2
-// @hydro-local idct_8x8 x1 i64 jpeg.hydro 842 0 0 72 8 2
-// @hydro-local idct_8x8 x2 i64 jpeg.hydro 843 0 0 80 8 2
+// @hydro-local idct_8x8 x0 i64 jpeg.hydro 840 0 0 80 8 2
+// @hydro-local idct_8x8 x3 i64 jpeg.hydro 841 0 0 88 8 2
+// @hydro-local idct_8x8 x1 i64 jpeg.hydro 842 0 0 96 8 2
+// @hydro-local idct_8x8 x2 i64 jpeg.hydro 843 0 0 104 8 2
 // @hydro-local idct_8x8 o0 i64 jpeg.hydro 845 1 2 0 8 6
 // @hydro-local idct_8x8 o1 i64 jpeg.hydro 846 1 3 0 8 6
 // @hydro-local idct_8x8 o2 i64 jpeg.hydro 847 1 4 0 8 6
-// @hydro-local idct_8x8 o3 i64 jpeg.hydro 848 0 0 88 8 2
-// @hydro-local idct_8x8 op3 i64 jpeg.hydro 849 0 0 96 8 2
-// @hydro-local idct_8x8 op4 i64 jpeg.hydro 850 0 0 104 8 2
-// @hydro-local idct_8x8 op1 i64 jpeg.hydro 851 0 0 112 8 2
-// @hydro-local idct_8x8 op2 i64 jpeg.hydro 852 0 0 120 8 2
-// @hydro-local idct_8x8 op5 i64 jpeg.hydro 853 0 0 128 8 2
-// @hydro-local idct_8x8 r u64 jpeg.hydro 878 0 0 136 8 0
+// @hydro-local idct_8x8 o3 i64 jpeg.hydro 848 0 0 112 8 2
+// @hydro-local idct_8x8 op3 i64 jpeg.hydro 849 0 0 120 8 2
+// @hydro-local idct_8x8 op4 i64 jpeg.hydro 850 0 0 128 8 2
+// @hydro-local idct_8x8 op1 i64 jpeg.hydro 851 0 0 136 8 2
+// @hydro-local idct_8x8 op2 i64 jpeg.hydro 852 0 0 144 8 2
+// @hydro-local idct_8x8 op5 i64 jpeg.hydro 853 0 0 152 8 2
+// @hydro-local idct_8x8 r u64 jpeg.hydro 878 0 0 160 8 0
 // @hydro-local idct_8x8 rb u64 jpeg.hydro 879 1 1 0 8 6
 // @hydro-local idct_8x8 s0 i64 jpeg.hydro 880 1 2 0 8 6
-// @hydro-local idct_8x8 s1 i64 jpeg.hydro 881 0 0 144 8 2
+// @hydro-local idct_8x8 s1 i64 jpeg.hydro 881 0 0 168 8 2
 // @hydro-local idct_8x8 s2 i64 jpeg.hydro 882 1 3 0 8 6
-// @hydro-local idct_8x8 s3 i64 jpeg.hydro 883 0 0 152 8 2
+// @hydro-local idct_8x8 s3 i64 jpeg.hydro 883 0 0 176 8 2
 // @hydro-local idct_8x8 s4 i64 jpeg.hydro 884 1 4 0 8 6
-// @hydro-local idct_8x8 s5 i64 jpeg.hydro 885 0 0 160 8 2
-// @hydro-local idct_8x8 s6 i64 jpeg.hydro 886 0 0 168 8 2
-// @hydro-local idct_8x8 s7 i64 jpeg.hydro 887 0 0 176 8 2
-// @hydro-local idct_8x8 p1 i64 jpeg.hydro 889 0 0 184 8 2
-// @hydro-local idct_8x8 t2 i64 jpeg.hydro 890 0 0 192 8 2
+// @hydro-local idct_8x8 s5 i64 jpeg.hydro 885 0 0 184 8 2
+// @hydro-local idct_8x8 s6 i64 jpeg.hydro 886 0 0 192 8 2
+// @hydro-local idct_8x8 s7 i64 jpeg.hydro 887 0 0 200 8 2
+// @hydro-local idct_8x8 p1 i64 jpeg.hydro 889 0 0 208 8 2
+// @hydro-local idct_8x8 t2 i64 jpeg.hydro 890 0 0 216 8 2
 // @hydro-local idct_8x8 t3 i64 jpeg.hydro 891 1 3 0 8 6
-// @hydro-local idct_8x8 t0 i64 jpeg.hydro 892 0 0 200 8 2
+// @hydro-local idct_8x8 t0 i64 jpeg.hydro 892 0 0 224 8 2
 // @hydro-local idct_8x8 t1 i64 jpeg.hydro 893 1 2 0 8 6
-// @hydro-local idct_8x8 x0 i64 jpeg.hydro 894 0 0 208 8 2
-// @hydro-local idct_8x8 x3 i64 jpeg.hydro 895 0 0 216 8 2
-// @hydro-local idct_8x8 x1 i64 jpeg.hydro 896 0 0 224 8 2
-// @hydro-local idct_8x8 x2 i64 jpeg.hydro 897 0 0 232 8 2
+// @hydro-local idct_8x8 x0 i64 jpeg.hydro 894 0 0 232 8 2
+// @hydro-local idct_8x8 x3 i64 jpeg.hydro 895 0 0 240 8 2
+// @hydro-local idct_8x8 x1 i64 jpeg.hydro 896 0 0 248 8 2
+// @hydro-local idct_8x8 x2 i64 jpeg.hydro 897 0 0 256 8 2
 // @hydro-local idct_8x8 o0 i64 jpeg.hydro 899 1 2 0 8 6
 // @hydro-local idct_8x8 o1 i64 jpeg.hydro 900 1 3 0 8 6
 // @hydro-local idct_8x8 o2 i64 jpeg.hydro 901 1 4 0 8 6
-// @hydro-local idct_8x8 o3 i64 jpeg.hydro 902 0 0 240 8 2
-// @hydro-local idct_8x8 op3 i64 jpeg.hydro 903 0 0 248 8 2
-// @hydro-local idct_8x8 op4 i64 jpeg.hydro 904 0 0 256 8 2
-// @hydro-local idct_8x8 op1 i64 jpeg.hydro 905 0 0 264 8 2
-// @hydro-local idct_8x8 op2 i64 jpeg.hydro 906 0 0 272 8 2
-// @hydro-local idct_8x8 op5 i64 jpeg.hydro 907 0 0 280 8 2
+// @hydro-local idct_8x8 o3 i64 jpeg.hydro 902 0 0 264 8 2
+// @hydro-local idct_8x8 op3 i64 jpeg.hydro 903 0 0 272 8 2
+// @hydro-local idct_8x8 op4 i64 jpeg.hydro 904 0 0 280 8 2
+// @hydro-local idct_8x8 op1 i64 jpeg.hydro 905 0 0 288 8 2
+// @hydro-local idct_8x8 op2 i64 jpeg.hydro 906 0 0 296 8 2
+// @hydro-local idct_8x8 op5 i64 jpeg.hydro 907 0 0 304 8 2
 // @loc jpeg.hydro:801
 align 4
 idct_8x8:
@@ -4859,7 +4859,7 @@ idct_8x8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l20: u64, l21: u64, l22: u64, l23: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l48: u64, l49: u64, l50: u64, l51: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l20: u64, l21: u64, l22: u64, l23: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l48: u64, l49: u64, l50: u64, l51: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s1:32 := r_s1:32
@@ -6199,11 +6199,11 @@ copy_block_to_mcu:
 // @hydro-local write_pixel_rgba dst_off u64 jpeg.hydro 968 1 1 0 8 7
 // @hydro-local write_pixel_rgba yv i64 jpeg.hydro 968 1 2 0 8 7
 // @hydro-local write_pixel_rgba cbv i64 jpeg.hydro 968 1 4 0 8 7
-// @hydro-local write_pixel_rgba crv i64 jpeg.hydro 968 0 0 0 8 3
+// @hydro-local write_pixel_rgba crv i64 jpeg.hydro 968 0 0 8 8 3
 // @hydro-local write_pixel_rgba g u8 jpeg.hydro 970 1 3 0 1 6
 // @hydro-local write_pixel_rgba cb_s i64 jpeg.hydro 984 1 3 0 8 6
 // @hydro-local write_pixel_rgba cr_s i64 jpeg.hydro 985 1 4 0 8 6
-// @hydro-local write_pixel_rgba r i64 jpeg.hydro 986 0 0 8 8 2
+// @hydro-local write_pixel_rgba r i64 jpeg.hydro 986 0 0 16 8 2
 // @hydro-local write_pixel_rgba g i64 jpeg.hydro 987 1 4 0 8 6
 // @hydro-local write_pixel_rgba b i64 jpeg.hydro 988 1 2 0 8 6
 // @loc jpeg.hydro:968
@@ -6221,7 +6221,7 @@ write_pixel_rgba:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l8: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l8: u64), align 16
 			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			r_s1 := a1
@@ -6491,61 +6491,61 @@ write_pixel_rgba:
 // @hydro-local emit_mcu_rgba st *DecoderState jpeg.hydro 995 1 0 0 8 7
 // @hydro-local emit_mcu_rgba mx u32 jpeg.hydro 995 1 1 0 4 7
 // @hydro-local emit_mcu_rgba my u32 jpeg.hydro 995 1 2 0 4 7
-// @hydro-local emit_mcu_rgba mcu_px_w u32 jpeg.hydro 996 0 0 0 4 2
-// @hydro-local emit_mcu_rgba mcu_px_h u32 jpeg.hydro 997 0 0 8 4 2
-// @hydro-local emit_mcu_rgba ox0 u32 jpeg.hydro 998 0 0 16 4 2
-// @hydro-local emit_mcu_rgba oy0 u32 jpeg.hydro 999 0 0 24 4 2
-// @hydro-local emit_mcu_rgba orig_w u32 jpeg.hydro 1000 0 0 32 4 2
-// @hydro-local emit_mcu_rgba orig_h u32 jpeg.hydro 1001 0 0 40 4 2
-// @hydro-local emit_mcu_rgba out_w u64 jpeg.hydro 1002 0 0 48 8 2
-// @hydro-local emit_mcu_rgba out_h u32 jpeg.hydro 1003 0 0 56 4 2
-// @hydro-local emit_mcu_rgba y_sx u32 jpeg.hydro 1005 0 0 64 4 2
-// @hydro-local emit_mcu_rgba y_sy u32 jpeg.hydro 1006 0 0 72 4 2
-// @hydro-local emit_mcu_rgba y_stride u32 jpeg.hydro 1007 0 0 80 4 2
-// @hydro-local emit_mcu_rgba cb_sx u32 jpeg.hydro 1009 0 0 88 4 2
-// @hydro-local emit_mcu_rgba cb_sy u32 jpeg.hydro 1010 0 0 96 4 2
-// @hydro-local emit_mcu_rgba cb_stride u32 jpeg.hydro 1011 0 0 104 4 2
-// @hydro-local emit_mcu_rgba cr_sx u32 jpeg.hydro 1012 0 0 112 4 2
-// @hydro-local emit_mcu_rgba cr_sy u32 jpeg.hydro 1013 0 0 120 4 2
-// @hydro-local emit_mcu_rgba cr_stride u32 jpeg.hydro 1014 0 0 128 4 2
-// @hydro-local emit_mcu_rgba s u32 jpeg.hydro 1024 0 0 136 4 2
-// @hydro-local emit_mcu_rgba py u32 jpeg.hydro 1027 0 0 144 4 0
+// @hydro-local emit_mcu_rgba mcu_px_w u32 jpeg.hydro 996 0 0 48 4 2
+// @hydro-local emit_mcu_rgba mcu_px_h u32 jpeg.hydro 997 0 0 56 4 2
+// @hydro-local emit_mcu_rgba ox0 u32 jpeg.hydro 998 0 0 64 4 2
+// @hydro-local emit_mcu_rgba oy0 u32 jpeg.hydro 999 0 0 72 4 2
+// @hydro-local emit_mcu_rgba orig_w u32 jpeg.hydro 1000 0 0 80 4 2
+// @hydro-local emit_mcu_rgba orig_h u32 jpeg.hydro 1001 0 0 88 4 2
+// @hydro-local emit_mcu_rgba out_w u64 jpeg.hydro 1002 0 0 96 8 2
+// @hydro-local emit_mcu_rgba out_h u32 jpeg.hydro 1003 0 0 104 4 2
+// @hydro-local emit_mcu_rgba y_sx u32 jpeg.hydro 1005 0 0 112 4 2
+// @hydro-local emit_mcu_rgba y_sy u32 jpeg.hydro 1006 0 0 120 4 2
+// @hydro-local emit_mcu_rgba y_stride u32 jpeg.hydro 1007 0 0 128 4 2
+// @hydro-local emit_mcu_rgba cb_sx u32 jpeg.hydro 1009 0 0 136 4 2
+// @hydro-local emit_mcu_rgba cb_sy u32 jpeg.hydro 1010 0 0 144 4 2
+// @hydro-local emit_mcu_rgba cb_stride u32 jpeg.hydro 1011 0 0 152 4 2
+// @hydro-local emit_mcu_rgba cr_sx u32 jpeg.hydro 1012 0 0 160 4 2
+// @hydro-local emit_mcu_rgba cr_sy u32 jpeg.hydro 1013 0 0 168 4 2
+// @hydro-local emit_mcu_rgba cr_stride u32 jpeg.hydro 1014 0 0 176 4 2
+// @hydro-local emit_mcu_rgba s u32 jpeg.hydro 1024 0 0 184 4 2
+// @hydro-local emit_mcu_rgba py u32 jpeg.hydro 1027 0 0 192 4 0
 // @hydro-local emit_mcu_rgba gy u32 jpeg.hydro 1028 1 1 0 4 6
-// @hydro-local emit_mcu_rgba y_row u32 jpeg.hydro 1030 0 0 152 4 2
-// @hydro-local emit_mcu_rgba cb_row u32 jpeg.hydro 1031 0 0 160 4 2
-// @hydro-local emit_mcu_rgba cr_row u32 jpeg.hydro 1032 0 0 168 4 2
-// @hydro-local emit_mcu_rgba dst_row u64 jpeg.hydro 1033 0 0 176 8 2
+// @hydro-local emit_mcu_rgba y_row u32 jpeg.hydro 1030 0 0 200 4 2
+// @hydro-local emit_mcu_rgba cb_row u32 jpeg.hydro 1031 0 0 208 4 2
+// @hydro-local emit_mcu_rgba cr_row u32 jpeg.hydro 1032 0 0 216 4 2
+// @hydro-local emit_mcu_rgba dst_row u64 jpeg.hydro 1033 0 0 224 8 2
 // @hydro-local emit_mcu_rgba px u32 jpeg.hydro 1034 1 1 0 4 4
 // @hydro-local emit_mcu_rgba gx u32 jpeg.hydro 1035 1 2 0 4 6
-// @hydro-local emit_mcu_rgba yv i64 jpeg.hydro 1037 0 0 184 8 2
+// @hydro-local emit_mcu_rgba yv i64 jpeg.hydro 1037 0 0 232 8 2
 // @hydro-local emit_mcu_rgba cbv i64 jpeg.hydro 1038 1 3 0 8 6
 // @hydro-local emit_mcu_rgba crv i64 jpeg.hydro 1039 1 4 0 8 6
-// @hydro-local emit_mcu_rgba step u32 jpeg.hydro 1051 0 0 192 4 2
-// @hydro-local emit_mcu_rgba dw u32 jpeg.hydro 1052 0 0 200 4 2
-// @hydro-local emit_mcu_rgba dh u32 jpeg.hydro 1053 0 0 208 4 2
-// @hydro-local emit_mcu_rgba dx0 u32 jpeg.hydro 1054 0 0 216 4 2
-// @hydro-local emit_mcu_rgba dy0 u32 jpeg.hydro 1055 0 0 224 4 2
-// @hydro-local emit_mcu_rgba dy u32 jpeg.hydro 1057 0 0 232 4 0
+// @hydro-local emit_mcu_rgba step u32 jpeg.hydro 1051 0 0 240 4 2
+// @hydro-local emit_mcu_rgba dw u32 jpeg.hydro 1052 0 0 248 4 2
+// @hydro-local emit_mcu_rgba dh u32 jpeg.hydro 1053 0 0 256 4 2
+// @hydro-local emit_mcu_rgba dx0 u32 jpeg.hydro 1054 0 0 264 4 2
+// @hydro-local emit_mcu_rgba dy0 u32 jpeg.hydro 1055 0 0 272 4 2
+// @hydro-local emit_mcu_rgba dy u32 jpeg.hydro 1057 0 0 280 4 0
 // @hydro-local emit_mcu_rgba out_y u32 jpeg.hydro 1058 1 1 0 4 6
-// @hydro-local emit_mcu_rgba py_start u32 jpeg.hydro 1060 0 0 240 4 2
-// @hydro-local emit_mcu_rgba dst_row u64 jpeg.hydro 1061 0 0 248 8 2
-// @hydro-local emit_mcu_rgba dx u32 jpeg.hydro 1062 0 0 256 4 0
-// @hydro-local emit_mcu_rgba out_x u32 jpeg.hydro 1063 0 0 264 4 2
-// @hydro-local emit_mcu_rgba px_start u32 jpeg.hydro 1065 0 0 272 4 2
+// @hydro-local emit_mcu_rgba py_start u32 jpeg.hydro 1060 0 0 288 4 2
+// @hydro-local emit_mcu_rgba dst_row u64 jpeg.hydro 1061 0 0 296 8 2
+// @hydro-local emit_mcu_rgba dx u32 jpeg.hydro 1062 0 0 304 4 0
+// @hydro-local emit_mcu_rgba out_x u32 jpeg.hydro 1063 0 0 312 4 2
+// @hydro-local emit_mcu_rgba px_start u32 jpeg.hydro 1065 0 0 320 4 2
 // @hydro-local emit_mcu_rgba sum_y u32 jpeg.hydro 1067 1 3 0 4 6
 // @hydro-local emit_mcu_rgba sum_cb u32 jpeg.hydro 1068 1 4 0 4 6
-// @hydro-local emit_mcu_rgba sum_cr u32 jpeg.hydro 1069 0 0 280 4 2
+// @hydro-local emit_mcu_rgba sum_cr u32 jpeg.hydro 1069 0 0 328 4 2
 // @hydro-local emit_mcu_rgba cnt u32 jpeg.hydro 1070 1 2 0 4 6
-// @hydro-local emit_mcu_rgba ky u32 jpeg.hydro 1072 0 0 288 4 0
+// @hydro-local emit_mcu_rgba ky u32 jpeg.hydro 1072 0 0 336 4 0
 // @hydro-local emit_mcu_rgba py u32 jpeg.hydro 1073 1 1 0 4 6
-// @hydro-local emit_mcu_rgba y_row u32 jpeg.hydro 1075 0 0 296 4 2
-// @hydro-local emit_mcu_rgba cb_row u32 jpeg.hydro 1076 0 0 304 4 2
-// @hydro-local emit_mcu_rgba cr_row u32 jpeg.hydro 1077 0 0 312 4 2
-// @hydro-local emit_mcu_rgba kx u32 jpeg.hydro 1078 0 0 320 4 0
+// @hydro-local emit_mcu_rgba y_row u32 jpeg.hydro 1075 0 0 344 4 2
+// @hydro-local emit_mcu_rgba cb_row u32 jpeg.hydro 1076 0 0 352 4 2
+// @hydro-local emit_mcu_rgba cr_row u32 jpeg.hydro 1077 0 0 360 4 2
+// @hydro-local emit_mcu_rgba kx u32 jpeg.hydro 1078 0 0 368 4 0
 // @hydro-local emit_mcu_rgba px u32 jpeg.hydro 1079 1 1 0 4 6
 // @hydro-local emit_mcu_rgba yv i64 jpeg.hydro 1091 1 1 0 8 6
-// @hydro-local emit_mcu_rgba cbv i64 jpeg.hydro 1092 0 0 328 8 2
-// @hydro-local emit_mcu_rgba crv i64 jpeg.hydro 1093 0 0 336 8 2
+// @hydro-local emit_mcu_rgba cbv i64 jpeg.hydro 1092 0 0 376 8 2
+// @hydro-local emit_mcu_rgba crv i64 jpeg.hydro 1093 0 0 384 8 2
 // @hydro-local emit_mcu_rgba rcp u32 jpeg.hydro 1107 1 2 0 4 6
 // @loc jpeg.hydro:995
 align 4
@@ -6555,7 +6555,7 @@ emit_mcu_rgba:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l56: u64, l57: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l56: u64, l57: u64), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s1:32 := r_s1:32
@@ -7444,10 +7444,10 @@ emit_mcu_rgba:
 // @hydro-local decode_block_baseline qt_base u64 jpeg.hydro 1132 1 4 0 8 6
 // @hydro-local decode_block_baseline t i32 jpeg.hydro 1135 1 0 0 4 6
 // @hydro-local decode_block_baseline diff i32 jpeg.hydro 1139 1 3 0 4 6
-// @hydro-local decode_block_baseline bits i32 jpeg.hydro 1141 0 0 0 4 2
-// @hydro-local decode_block_baseline dc_only u32 jpeg.hydro 1149 0 0 8 4 2
+// @hydro-local decode_block_baseline bits i32 jpeg.hydro 1141 0 0 32 4 2
+// @hydro-local decode_block_baseline dc_only u32 jpeg.hydro 1149 0 0 40 4 2
 // @hydro-local decode_block_baseline k u32 jpeg.hydro 1150 1 0 0 4 6
-// @hydro-local decode_block_baseline ac_tidx u32 jpeg.hydro 1151 0 0 16 4 2
+// @hydro-local decode_block_baseline ac_tidx u32 jpeg.hydro 1151 0 0 48 4 2
 // @hydro-local decode_block_baseline rs i32 jpeg.hydro 1153 1 2 0 4 6
 // @hydro-local decode_block_baseline r u32 jpeg.hydro 1155 1 3 0 4 6
 // @hydro-local decode_block_baseline s u32 jpeg.hydro 1156 1 2 0 4 6
@@ -7462,7 +7462,7 @@ decode_block_baseline:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, l8: u64, l10: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l8: u64, l10: u64), align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s2:32 := r_s2:32
@@ -7870,9 +7870,9 @@ decode_block_baseline:
 // @hydro-local decode_block_baseline_to_buf comp *CompInfo jpeg.hydro 1184 1 1 0 8 6
 // @hydro-local decode_block_baseline_to_buf t i32 jpeg.hydro 1185 1 0 0 4 6
 // @hydro-local decode_block_baseline_to_buf diff i32 jpeg.hydro 1187 1 3 0 4 6
-// @hydro-local decode_block_baseline_to_buf bits i32 jpeg.hydro 1189 0 0 0 4 2
+// @hydro-local decode_block_baseline_to_buf bits i32 jpeg.hydro 1189 0 0 32 4 2
 // @hydro-local decode_block_baseline_to_buf k u32 jpeg.hydro 1196 1 0 0 4 6
-// @hydro-local decode_block_baseline_to_buf ac_tidx u32 jpeg.hydro 1197 0 0 8 4 2
+// @hydro-local decode_block_baseline_to_buf ac_tidx u32 jpeg.hydro 1197 0 0 40 4 2
 // @hydro-local decode_block_baseline_to_buf rs i32 jpeg.hydro 1199 1 1 0 4 6
 // @hydro-local decode_block_baseline_to_buf r u32 jpeg.hydro 1201 1 3 0 4 6
 // @hydro-local decode_block_baseline_to_buf s u32 jpeg.hydro 1202 1 1 0 4 6
@@ -7886,7 +7886,7 @@ decode_block_baseline_to_buf:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, l9: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l9: u64), align 16
 			r_s2 := a0
 			r_s1 := a1
 			r_s1:32 := r_s1:32
@@ -8197,18 +8197,18 @@ decode_block_baseline_to_buf:
 	end
 
 // @hydro-local decode_scan_baseline_streaming st *DecoderState jpeg.hydro 1223 1 0 0 8 7
-// @hydro-local decode_scan_baseline_streaming total_mcus u64 jpeg.hydro 1224 0 0 0 8 2
-// @hydro-local decode_scan_baseline_streaming mcu_idx u64 jpeg.hydro 1225 0 0 8 8 2
-// @hydro-local decode_scan_baseline_streaming my u32 jpeg.hydro 1226 0 0 16 4 0
-// @hydro-local decode_scan_baseline_streaming mx u32 jpeg.hydro 1227 0 0 24 4 0
+// @hydro-local decode_scan_baseline_streaming total_mcus u64 jpeg.hydro 1224 0 0 40 8 2
+// @hydro-local decode_scan_baseline_streaming mcu_idx u64 jpeg.hydro 1225 0 0 48 8 2
+// @hydro-local decode_scan_baseline_streaming my u32 jpeg.hydro 1226 0 0 56 4 0
+// @hydro-local decode_scan_baseline_streaming mx u32 jpeg.hydro 1227 0 0 64 4 0
 // @hydro-local decode_scan_baseline_streaming si u32 jpeg.hydro 1228 1 2 0 4 4
 // @hydro-local decode_scan_baseline_streaming ci u32 jpeg.hydro 1229 1 1 0 4 6
-// @hydro-local decode_scan_baseline_streaming hs u32 jpeg.hydro 1230 0 0 32 4 2
-// @hydro-local decode_scan_baseline_streaming vs u32 jpeg.hydro 1231 0 0 40 4 2
+// @hydro-local decode_scan_baseline_streaming hs u32 jpeg.hydro 1230 0 0 72 4 2
+// @hydro-local decode_scan_baseline_streaming vs u32 jpeg.hydro 1231 0 0 80 4 2
 // @hydro-local decode_scan_baseline_streaming vy u32 jpeg.hydro 1232 1 3 0 4 4
 // @hydro-local decode_scan_baseline_streaming hx u32 jpeg.hydro 1233 1 4 0 4 4
-// @hydro-local decode_scan_baseline_streaming ok u64 jpeg.hydro 1234 0 0 48 8 2
-// @hydro-local decode_scan_baseline_streaming dc_only u32 jpeg.hydro 1234 0 0 56 4 2
+// @hydro-local decode_scan_baseline_streaming ok u64 jpeg.hydro 1234 0 0 88 8 2
+// @hydro-local decode_scan_baseline_streaming dc_only u32 jpeg.hydro 1234 0 0 96 4 2
 // @loc jpeg.hydro:1223
 align 4
 decode_scan_baseline_streaming:
@@ -8217,7 +8217,7 @@ decode_scan_baseline_streaming:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l11: u64, l12: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l11: u64, l12: u64), align 16
 			r_s0 := a0
 			// @loc jpeg.hydro:1224
 			t0 = mem32[r_s0 + 132]
@@ -8515,7 +8515,7 @@ comp_block_ptr:
 
 // @hydro-local prog_dc_first_block st *DecoderState jpeg.hydro 1271 1 1 0 8 7
 // @hydro-local prog_dc_first_block ci u32 jpeg.hydro 1271 1 0 0 4 7
-// @hydro-local prog_dc_first_block blk *i16 jpeg.hydro 1271 0 0 0 8 3
+// @hydro-local prog_dc_first_block blk *i16 jpeg.hydro 1271 0 0 32 8 3
 // @hydro-local prog_dc_first_block comp *CompInfo jpeg.hydro 1272 1 2 0 8 6
 // @hydro-local prog_dc_first_block t i32 jpeg.hydro 1273 1 0 0 4 6
 // @hydro-local prog_dc_first_block diff i32 jpeg.hydro 1275 1 3 0 4 6
@@ -8529,7 +8529,7 @@ prog_dc_first_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -8805,16 +8805,16 @@ prog_dc_refine_block:
 
 // @hydro-local prog_ac_first_block st *DecoderState jpeg.hydro 1297 1 2 0 8 7
 // @hydro-local prog_ac_first_block ci u32 jpeg.hydro 1297 1 0 0 4 7
-// @hydro-local prog_ac_first_block blk *i16 jpeg.hydro 1297 0 0 0 8 3
-// @hydro-local prog_ac_first_block ac_tidx u32 jpeg.hydro 1302 0 0 8 4 2
+// @hydro-local prog_ac_first_block blk *i16 jpeg.hydro 1297 0 0 8 8 3
+// @hydro-local prog_ac_first_block ac_tidx u32 jpeg.hydro 1302 0 0 16 4 2
 // @hydro-local prog_ac_first_block k u32 jpeg.hydro 1303 1 0 0 4 6
-// @hydro-local prog_ac_first_block se u32 jpeg.hydro 1304 0 0 16 4 2
-// @hydro-local prog_ac_first_block al i32 jpeg.hydro 1305 0 0 24 4 2
+// @hydro-local prog_ac_first_block se u32 jpeg.hydro 1304 0 0 24 4 2
+// @hydro-local prog_ac_first_block al i32 jpeg.hydro 1305 0 0 32 4 2
 // @hydro-local prog_ac_first_block rs i32 jpeg.hydro 1307 1 3 0 4 6
 // @hydro-local prog_ac_first_block r u32 jpeg.hydro 1309 1 1 0 4 6
 // @hydro-local prog_ac_first_block s u32 jpeg.hydro 1310 1 3 0 4 6
 // @hydro-local prog_ac_first_block run u32 jpeg.hydro 1315 1 4 0 4 6
-// @hydro-local prog_ac_first_block extra i32 jpeg.hydro 1317 0 0 32 4 2
+// @hydro-local prog_ac_first_block extra i32 jpeg.hydro 1317 0 0 40 4 2
 // @hydro-local prog_ac_first_block bits i32 jpeg.hydro 1327 1 1 0 4 6
 // @hydro-local prog_ac_first_block val i32 jpeg.hydro 1329 1 1 0 4 6
 // @loc jpeg.hydro:1297
@@ -8825,7 +8825,7 @@ prog_ac_first_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l11: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l11: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -9001,18 +9001,18 @@ prog_ac_first_block:
 		ret
 	end
 
-// @hydro-local prog_ac_refine_block st *DecoderState jpeg.hydro 1337 0 0 0 8 3
+// @hydro-local prog_ac_refine_block st *DecoderState jpeg.hydro 1337 0 0 8 8 3
 // @hydro-local prog_ac_refine_block ci u32 jpeg.hydro 1337 1 0 0 4 7
 // @hydro-local prog_ac_refine_block blk *i16 jpeg.hydro 1337 1 3 0 8 7
-// @hydro-local prog_ac_refine_block ac_tidx u32 jpeg.hydro 1338 0 0 8 4 2
+// @hydro-local prog_ac_refine_block ac_tidx u32 jpeg.hydro 1338 0 0 16 4 2
 // @hydro-local prog_ac_refine_block k u32 jpeg.hydro 1339 1 0 0 4 6
-// @hydro-local prog_ac_refine_block se u32 jpeg.hydro 1340 0 0 16 4 2
-// @hydro-local prog_ac_refine_block p1 i32 jpeg.hydro 1341 0 0 24 4 2
-// @hydro-local prog_ac_refine_block m1 i32 jpeg.hydro 1342 0 0 32 4 2
+// @hydro-local prog_ac_refine_block se u32 jpeg.hydro 1340 0 0 24 4 2
+// @hydro-local prog_ac_refine_block p1 i32 jpeg.hydro 1341 0 0 32 4 2
+// @hydro-local prog_ac_refine_block m1 i32 jpeg.hydro 1342 0 0 40 4 2
 // @hydro-local prog_ac_refine_block rs i32 jpeg.hydro 1346 1 1 0 4 6
 // @hydro-local prog_ac_refine_block r u32 jpeg.hydro 1348 1 2 0 4 6
-// @hydro-local prog_ac_refine_block s u32 jpeg.hydro 1349 0 0 40 4 2
-// @hydro-local prog_ac_refine_block new_val i32 jpeg.hydro 1350 0 0 48 4 2
+// @hydro-local prog_ac_refine_block s u32 jpeg.hydro 1349 0 0 48 4 2
+// @hydro-local prog_ac_refine_block new_val i32 jpeg.hydro 1350 0 0 56 4 2
 // @hydro-local prog_ac_refine_block sb i32 jpeg.hydro 1353 1 1 0 4 6
 // @hydro-local prog_ac_refine_block run u32 jpeg.hydro 1362 1 1 0 4 6
 // @hydro-local prog_ac_refine_block extra i32 jpeg.hydro 1364 1 4 0 4 6
@@ -9028,7 +9028,7 @@ prog_ac_refine_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64), align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
 			r_s0:32 := r_s0:32
@@ -9375,25 +9375,25 @@ prog_ac_refine_block:
 
 // @hydro-local decode_scan_buffered st *DecoderState jpeg.hydro 1429 1 0 0 8 7
 // @hydro-local decode_scan_buffered ci u32 jpeg.hydro 1434 1 3 0 4 6
-// @hydro-local decode_scan_buffered bx_cnt u32 jpeg.hydro 1435 0 0 0 4 2
-// @hydro-local decode_scan_buffered by_cnt u32 jpeg.hydro 1436 0 0 8 4 2
-// @hydro-local decode_scan_buffered total_blks u64 jpeg.hydro 1437 0 0 16 8 2
+// @hydro-local decode_scan_buffered bx_cnt u32 jpeg.hydro 1435 0 0 40 4 2
+// @hydro-local decode_scan_buffered by_cnt u32 jpeg.hydro 1436 0 0 48 4 2
+// @hydro-local decode_scan_buffered total_blks u64 jpeg.hydro 1437 0 0 56 8 2
 // @hydro-local decode_scan_buffered done_blks u64 jpeg.hydro 1438 1 4 0 8 6
-// @hydro-local decode_scan_buffered by u32 jpeg.hydro 1439 0 0 24 4 0
-// @hydro-local decode_scan_buffered bx u32 jpeg.hydro 1440 0 0 32 4 0
+// @hydro-local decode_scan_buffered by u32 jpeg.hydro 1439 0 0 64 4 0
+// @hydro-local decode_scan_buffered bx u32 jpeg.hydro 1440 0 0 72 4 0
 // @hydro-local decode_scan_buffered blk *i16 jpeg.hydro 1441 1 2 0 8 6
 // @hydro-local decode_scan_buffered ok u64 jpeg.hydro 1442 1 1 0 8 6
-// @hydro-local decode_scan_buffered total_mcus u64 jpeg.hydro 1467 0 0 40 8 2
-// @hydro-local decode_scan_buffered done_mcus u64 jpeg.hydro 1468 0 0 48 8 2
-// @hydro-local decode_scan_buffered my u32 jpeg.hydro 1469 0 0 56 4 0
-// @hydro-local decode_scan_buffered mx u32 jpeg.hydro 1470 0 0 64 4 0
+// @hydro-local decode_scan_buffered total_mcus u64 jpeg.hydro 1467 0 0 80 8 2
+// @hydro-local decode_scan_buffered done_mcus u64 jpeg.hydro 1468 0 0 88 8 2
+// @hydro-local decode_scan_buffered my u32 jpeg.hydro 1469 0 0 96 4 0
+// @hydro-local decode_scan_buffered mx u32 jpeg.hydro 1470 0 0 104 4 0
 // @hydro-local decode_scan_buffered si u32 jpeg.hydro 1471 1 3 0 4 4
 // @hydro-local decode_scan_buffered ci u32 jpeg.hydro 1472 1 1 0 4 6
 // @hydro-local decode_scan_buffered hs u32 jpeg.hydro 1473 1 4 0 4 6
-// @hydro-local decode_scan_buffered vs u32 jpeg.hydro 1474 0 0 72 4 2
-// @hydro-local decode_scan_buffered vy u32 jpeg.hydro 1475 0 0 80 4 0
-// @hydro-local decode_scan_buffered hx u32 jpeg.hydro 1476 0 0 88 4 0
-// @hydro-local decode_scan_buffered blk *i16 jpeg.hydro 1477 0 0 96 8 2
+// @hydro-local decode_scan_buffered vs u32 jpeg.hydro 1474 0 0 112 4 2
+// @hydro-local decode_scan_buffered vy u32 jpeg.hydro 1475 0 0 120 4 0
+// @hydro-local decode_scan_buffered hx u32 jpeg.hydro 1476 0 0 128 4 0
+// @hydro-local decode_scan_buffered blk *i16 jpeg.hydro 1477 0 0 136 8 2
 // @hydro-local decode_scan_buffered ok u64 jpeg.hydro 1478 1 2 0 8 6
 // @loc jpeg.hydro:1429
 align 4
@@ -9403,7 +9403,7 @@ decode_scan_buffered:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64), align 16
 			r_s0 := a0
 			// @loc jpeg.hydro:1430
 			a0 := r_s0
@@ -9773,19 +9773,19 @@ decode_scan_buffered:
 
 // @hydro-local finish_buffered_image st *DecoderState jpeg.hydro 1501 1 0 0 8 7
 // @hydro-local finish_buffered_image c u32 jpeg.hydro 1502 1 1 0 4 4
-// @hydro-local finish_buffered_image my u32 jpeg.hydro 1508 0 0 0 4 0
-// @hydro-local finish_buffered_image mx u32 jpeg.hydro 1509 0 0 8 4 0
+// @hydro-local finish_buffered_image my u32 jpeg.hydro 1508 0 0 64 4 0
+// @hydro-local finish_buffered_image mx u32 jpeg.hydro 1509 0 0 72 4 0
 // @hydro-local finish_buffered_image ci u32 jpeg.hydro 1510 1 1 0 4 4
-// @hydro-local finish_buffered_image hs u32 jpeg.hydro 1511 0 0 16 4 2
-// @hydro-local finish_buffered_image vs u32 jpeg.hydro 1512 0 0 24 4 2
-// @hydro-local finish_buffered_image qt_base u64 jpeg.hydro 1513 0 0 32 8 2
+// @hydro-local finish_buffered_image hs u32 jpeg.hydro 1511 0 0 80 4 2
+// @hydro-local finish_buffered_image vs u32 jpeg.hydro 1512 0 0 88 4 2
+// @hydro-local finish_buffered_image qt_base u64 jpeg.hydro 1513 0 0 96 8 2
 // @hydro-local finish_buffered_image vy u32 jpeg.hydro 1514 1 3 0 4 4
 // @hydro-local finish_buffered_image hx u32 jpeg.hydro 1515 1 4 0 4 4
-// @hydro-local finish_buffered_image blk *i16 jpeg.hydro 1516 0 0 40 8 2
-// @hydro-local finish_buffered_image dc_only u32 jpeg.hydro 1518 0 0 48 4 2
+// @hydro-local finish_buffered_image blk *i16 jpeg.hydro 1516 0 0 104 8 2
+// @hydro-local finish_buffered_image dc_only u32 jpeg.hydro 1518 0 0 112 4 2
 // @hydro-local finish_buffered_image k u64 jpeg.hydro 1519 1 2 0 8 4
-// @hydro-local finish_buffered_image cv i32 jpeg.hydro 1520 0 0 56 4 2
-// @hydro-local finish_buffered_image nat u64 jpeg.hydro 1521 0 0 64 8 2
+// @hydro-local finish_buffered_image cv i32 jpeg.hydro 1520 0 0 120 4 2
+// @hydro-local finish_buffered_image nat u64 jpeg.hydro 1521 0 0 128 8 2
 // @loc jpeg.hydro:1501
 align 4
 finish_buffered_image:
@@ -9794,7 +9794,7 @@ finish_buffered_image:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l13: u64, l14: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l13: u64, l14: u64), align 16
 			r_s0 := a0
 			// @loc jpeg.hydro:1502
 			t0 = 0
@@ -10092,15 +10092,15 @@ finish_buffered_image:
 	end
 
 // @hydro-local parse_and_decode_sos st *DecoderState jpeg.hydro 1545 1 0 0 8 7
-// @hydro-local parse_and_decode_sos seg_pos u64 jpeg.hydro 1545 0 0 0 8 3
-// @hydro-local parse_and_decode_sos seg_end u64 jpeg.hydro 1545 0 0 8 8 3
-// @hydro-local parse_and_decode_sos ns u32 jpeg.hydro 1548 0 0 16 4 2
+// @hydro-local parse_and_decode_sos seg_pos u64 jpeg.hydro 1545 0 0 24 8 3
+// @hydro-local parse_and_decode_sos seg_end u64 jpeg.hydro 1545 0 0 32 8 3
+// @hydro-local parse_and_decode_sos ns u32 jpeg.hydro 1548 0 0 40 4 2
 // @hydro-local parse_and_decode_sos j u32 jpeg.hydro 1555 1 4 0 4 4
 // @hydro-local parse_and_decode_sos off u64 jpeg.hydro 1556 1 1 0 8 6
 // @hydro-local parse_and_decode_sos cs u8 jpeg.hydro 1557 1 3 0 1 6
 // @hydro-local parse_and_decode_sos td_ta u32 jpeg.hydro 1558 1 1 0 4 6
-// @hydro-local parse_and_decode_sos td u32 jpeg.hydro 1559 0 0 24 4 2
-// @hydro-local parse_and_decode_sos ta u32 jpeg.hydro 1560 0 0 32 4 2
+// @hydro-local parse_and_decode_sos td u32 jpeg.hydro 1559 0 0 48 4 2
+// @hydro-local parse_and_decode_sos ta u32 jpeg.hydro 1560 0 0 56 4 2
 // @hydro-local parse_and_decode_sos found u32 jpeg.hydro 1563 1 2 0 4 6
 // @hydro-local parse_and_decode_sos c u32 jpeg.hydro 1564 1 1 0 4 4
 // @hydro-local parse_and_decode_sos tail u64 jpeg.hydro 1577 1 1 0 8 6
@@ -10116,7 +10116,7 @@ parse_and_decode_sos:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l8: u64, l9: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l8: u64, l9: u64), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -10686,18 +10686,18 @@ parse_and_decode_sos:
 
 // @hydro-local decode_rgba8 src const*u8 jpeg.hydro 1652 1 2 0 8 7
 // @hydro-local decode_rgba8 src_len u64 jpeg.hydro 1652 1 4 0 8 7
-// @hydro-local decode_rgba8 dst_rgba *u8 jpeg.hydro 1652 0 0 0 8 3
-// @hydro-local decode_rgba8 dst_cap u64 jpeg.hydro 1652 0 0 8 8 3
-// @hydro-local decode_rgba8 out_info *JpegInfo jpeg.hydro 1652 0 0 16 8 3
+// @hydro-local decode_rgba8 dst_rgba *u8 jpeg.hydro 1652 0 0 8 8 3
+// @hydro-local decode_rgba8 dst_cap u64 jpeg.hydro 1652 0 0 16 8 3
+// @hydro-local decode_rgba8 out_info *JpegInfo jpeg.hydro 1652 0 0 24 8 3
 // @hydro-local decode_rgba8 scratch const*JpegScratch jpeg.hydro 1652 1 1 0 8 7
-// @hydro-local decode_rgba8 info JpegInfo jpeg.hydro 1661 0 0 24 40 2
+// @hydro-local decode_rgba8 info JpegInfo jpeg.hydro 1661 0 0 56 40 2
 // @hydro-local decode_rgba8 raw_addr u64 jpeg.hydro 1670 1 0 0 8 6
 // @hydro-local decode_rgba8 aligned_addr u64 jpeg.hydro 1671 1 3 0 8 6
-// @hydro-local decode_rgba8 align_pad u64 jpeg.hydro 1672 0 0 64 8 2
+// @hydro-local decode_rgba8 align_pad u64 jpeg.hydro 1672 0 0 32 8 2
 // @hydro-local decode_rgba8 st *DecoderState jpeg.hydro 1673 1 0 0 8 6
 // @hydro-local decode_rgba8 coeff_hdr u64 jpeg.hydro 1676 1 2 0 8 6
-// @hydro-local decode_rgba8 finished_streaming u32 jpeg.hydro 1682 0 0 72 4 2
-// @hydro-local decode_rgba8 saw_eoi u32 jpeg.hydro 1683 0 0 80 4 2
+// @hydro-local decode_rgba8 finished_streaming u32 jpeg.hydro 1682 0 0 40 4 2
+// @hydro-local decode_rgba8 saw_eoi u32 jpeg.hydro 1683 0 0 48 4 2
 // @hydro-local decode_rgba8 marker u32 jpeg.hydro 1695 1 1 0 4 6
 // @hydro-local decode_rgba8 seg_len u64 jpeg.hydro 1712 1 4 0 8 6
 // @hydro-local decode_rgba8 seg_data u64 jpeg.hydro 1716 1 3 0 8 6
@@ -10721,7 +10721,7 @@ decode_rgba8:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l6: u8[40], l9: u64, l12: u64, l13: u64, e0: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l9: u64, l12: u64, l13: u64, l6: u8[40]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s1 := t0

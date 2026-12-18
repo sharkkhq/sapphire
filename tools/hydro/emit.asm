@@ -22303,39 +22303,6 @@ func_body:
                     end
                 .fprom_gp_done:
                 end
-
-                // Count remaining stack-homed local slots (reg == 0xffffffff, i.e., >= 12) and compute frame_off
-                s_n = 0
-                s_i = 0
-                tmp = 0
-                mem64[stack + frame.tmp_val] = tmp // running frame_off
-            .stk_cnt:
-                tmp = mem64[stack + frame.n_slots]
-                if s_i <u tmp then
-                    tmp := s_i
-                    tmp <<= 5
-                    tmp2 = mem64[stack + frame.slot_tbl]
-                    tmp += tmp2
-                    tmp2 = mem32[tmp + SlotInfo.reg]
-                    if tmp2 >=u SLOT_STACK_LIM then
-                        tmp2 = mem64[stack + frame.tmp_val]
-                        mem32[tmp + SlotInfo.frame_off] = tmp2
-                        tmp = mem32[tmp + SlotInfo.size]
-                        if tmp >u 8 then
-                            tmp += 7
-                            tmp >>= 3
-                            tmp <<= 3
-                        else
-                            tmp = 8
-                        end
-                        tmp2 += tmp
-                        mem64[stack + frame.tmp_val] = tmp2
-                        s_n += 1
-                    end
-                    s_i += 1
-                    goto .stk_cnt
-                end
-                mem64[stack + frame.n_stk_loc] = s_n
             end
 
             // Publish active slot promotion table for codegen & exact spill-depth calculation
@@ -22379,6 +22346,74 @@ func_body:
                 tmp += r0
                 mem64[stack + frame.n_spills] = tmp
             end
+
+            // Compute stack frame offsets in cache-hot 3-tier order matching locals(...) emission:
+            //   Tier 1: spill slots e0..e{n_spills-1} + defer slots dr0, dr1
+            //   Tier 2: stack-homed scalar locals (size <= 8), 8 B each
+            //   Tier 3: stack-homed aggregate locals (size > 8, rounded to 8 B)
+            //           followed by vector spill slots v0..v{n_vspills-1}
+            tmp = mem64[stack + frame.n_spills]
+            tmp <<= 3
+            tmp2 = mem32[s_np + defs.AstNode.flags]
+            movi @a0, defs.NFLG_HAS_DEFER
+            tmp2 &= a0
+            if tmp2 ~= 0 then
+                tmp += 16
+            end
+            mem64[stack + frame.tmp_val] = tmp // running frame_off
+            s_n = 0
+
+            // Tier 2: stack-homed scalar locals
+            s_i = 0
+            .stk_scalar_cnt:
+                tmp = mem64[stack + frame.n_slots]
+                if s_i <u tmp then
+                    tmp := s_i
+                    tmp <<= 5
+                    tmp2 = mem64[stack + frame.slot_tbl]
+                    tmp += tmp2
+                    tmp2 = mem32[tmp + SlotInfo.reg]
+                    if tmp2 >=u SLOT_STACK_LIM then
+                        tmp2 = mem32[tmp + SlotInfo.size]
+                        if tmp2 <=u 8 then
+                            tmp2 = mem64[stack + frame.tmp_val]
+                            mem32[tmp + SlotInfo.frame_off] = tmp2
+                            tmp2 += 8
+                            mem64[stack + frame.tmp_val] = tmp2
+                            s_n += 1
+                        end
+                    end
+                    s_i += 1
+                    goto .stk_scalar_cnt
+                end
+
+            // Tier 3: stack-homed aggregate locals
+            s_i = 0
+            .stk_agg_cnt:
+                tmp = mem64[stack + frame.n_slots]
+                if s_i <u tmp then
+                    tmp := s_i
+                    tmp <<= 5
+                    tmp2 = mem64[stack + frame.slot_tbl]
+                    tmp += tmp2
+                    tmp2 = mem32[tmp + SlotInfo.reg]
+                    if tmp2 >=u SLOT_STACK_LIM then
+                        tmp2 = mem32[tmp + SlotInfo.size]
+                        if tmp2 >u 8 then
+                            tmp2 += 7
+                            tmp2 >>= 3
+                            tmp2 <<= 3
+                            a0 = mem64[stack + frame.tmp_val]
+                            mem32[tmp + SlotInfo.frame_off] = a0
+                            a0 += tmp2
+                            mem64[stack + frame.tmp_val] = a0
+                            s_n += 1
+                        end
+                    end
+                    s_i += 1
+                    goto .stk_agg_cnt
+                end
+            mem64[stack + frame.n_stk_loc] = s_n
 
             tmp = mem64[stack + frame.has_calls]
             tmp2 = mem64[stack + frame.used_sm]
@@ -22660,61 +22695,7 @@ func_body:
                     mem64[stack + frame.tmp_val] = tmp // loc_comma
                     mem64[stack + frame.f_bytes] = tmp // total frame body bytes
 
-                    // Emit stack-homed local slots only (SlotInfo[i].reg == -1, i.e. >= 12)
-                    s_n = mem64[stack + frame.n_slots]
-                    s_i = 0
-                    while s_i <u s_n do
-                        tmp := s_i
-                        tmp <<= 5
-                        tmp2 = mem64[stack + frame.slot_tbl]
-                        tmp += tmp2
-                        tmp2 = mem32[tmp + SlotInfo.reg]
-                        if tmp2 >=u SLOT_STACK_LIM then
-                            tmp = mem64[stack + frame.tmp_val]
-                            if tmp ~= 0 then
-                                addr.near @a0, s_comma_sp
-                                invoke sys.out_cstr
-                            end
-                            a0 = 108 // 'l'
-                            invoke sys.out_ch
-                            a0 := s_i
-                            invoke sys.out_u64
-                            addr.near @a0, s_colon_sp
-                            invoke sys.out_cstr
-
-                            tmp := s_i
-                            tmp <<= 5
-                            tmp2 = mem64[stack + frame.slot_tbl]
-                            tmp += tmp2
-                            tmp = mem32[tmp + SlotInfo.size]
-                            if tmp >u 8 then
-                                tmp += 7
-                                tmp >>= 3
-                                tmp <<= 3
-                                mem64[stack + frame.need_comma] = tmp
-                                tmp2 = mem64[stack + frame.f_bytes]
-                                tmp2 += tmp
-                                mem64[stack + frame.f_bytes] = tmp2
-                                addr.near @a0, s_u8_lbrack
-                                invoke sys.out_cstr
-                                a0 = mem64[stack + frame.need_comma]
-                                invoke sys.out_u64
-                                a0 = 93 // ']'
-                                invoke sys.out_ch
-                            else
-                                tmp2 = mem64[stack + frame.f_bytes]
-                                tmp2 += 8
-                                mem64[stack + frame.f_bytes] = tmp2
-                                addr.near @a0, s_ty_u64
-                                invoke sys.out_cstr
-                            end
-                            tmp = 1
-                            mem64[stack + frame.tmp_val] = tmp
-                        end
-                        s_i += 1
-                    end
-
-                    // Emit exact spill slots e0..e{n_spills-1}
+                    // Emit exact spill slots e0..e{n_spills-1} (Tier 1, 8 B each)
                     s_n = mem64[stack + frame.n_spills]
                     tmp := s_n
                     tmp <<= 3
@@ -22736,6 +22717,106 @@ func_body:
                         invoke sys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
+                        s_i += 1
+                    end
+
+                    // Emit defer return-value save slots dr0, dr1 (Tier 1, 8 B each)
+                    tmp = mem32[s_np + defs.AstNode.flags]
+                    movi @a0, defs.NFLG_HAS_DEFER
+                    tmp &= a0
+                    if tmp ~= 0 then
+                        tmp2 = mem64[stack + frame.f_bytes]
+                        tmp2 += 16
+                        mem64[stack + frame.f_bytes] = tmp2
+                        tmp = mem64[stack + frame.tmp_val]
+                        if tmp ~= 0 then
+                            addr.near @a0, s_comma_sp
+                            invoke sys.out_cstr
+                        end
+                        addr.near @a0, s_defer_ret0_decl
+                        invoke sys.out_cstr
+                        addr.near @a0, s_comma_sp
+                        invoke sys.out_cstr
+                        addr.near @a0, s_defer_ret1_decl
+                        invoke sys.out_cstr
+                        tmp = 1
+                        mem64[stack + frame.tmp_val] = tmp
+                    end
+
+                    // Emit stack-homed scalar local slots (Tier 2, size <= 8, 8 B each)
+                    s_n = mem64[stack + frame.n_slots]
+                    s_i = 0
+                    while s_i <u s_n do
+                        tmp := s_i
+                        tmp <<= 5
+                        tmp2 = mem64[stack + frame.slot_tbl]
+                        tmp += tmp2
+                        tmp2 = mem32[tmp + SlotInfo.reg]
+                        if tmp2 >=u SLOT_STACK_LIM then
+                            tmp2 = mem32[tmp + SlotInfo.size]
+                            if tmp2 <=u 8 then
+                                tmp = mem64[stack + frame.tmp_val]
+                                if tmp ~= 0 then
+                                    addr.near @a0, s_comma_sp
+                                    invoke sys.out_cstr
+                                end
+                                a0 = 108 // 'l'
+                                invoke sys.out_ch
+                                a0 := s_i
+                                invoke sys.out_u64
+                                addr.near @a0, s_colon_u64
+                                invoke sys.out_cstr
+                                tmp2 = mem64[stack + frame.f_bytes]
+                                tmp2 += 8
+                                mem64[stack + frame.f_bytes] = tmp2
+                                tmp = 1
+                                mem64[stack + frame.tmp_val] = tmp
+                            end
+                        end
+                        s_i += 1
+                    end
+
+                    // Emit stack-homed aggregate local slots (Tier 3, size > 8, rounded to 8 B)
+                    s_n = mem64[stack + frame.n_slots]
+                    s_i = 0
+                    while s_i <u s_n do
+                        tmp := s_i
+                        tmp <<= 5
+                        tmp2 = mem64[stack + frame.slot_tbl]
+                        tmp += tmp2
+                        tmp2 = mem32[tmp + SlotInfo.reg]
+                        if tmp2 >=u SLOT_STACK_LIM then
+                            tmp2 = mem32[tmp + SlotInfo.size]
+                            if tmp2 >u 8 then
+                                tmp2 += 7
+                                tmp2 >>= 3
+                                tmp2 <<= 3
+                                mem64[stack + frame.need_comma] = tmp2
+                                tmp = mem64[stack + frame.tmp_val]
+                                if tmp ~= 0 then
+                                    addr.near @a0, s_comma_sp
+                                    invoke sys.out_cstr
+                                end
+                                a0 = 108 // 'l'
+                                invoke sys.out_ch
+                                a0 := s_i
+                                invoke sys.out_u64
+                                addr.near @a0, s_colon_sp
+                                invoke sys.out_cstr
+                                addr.near @a0, s_u8_lbrack
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.need_comma]
+                                invoke sys.out_u64
+                                a0 = 93 // ']'
+                                invoke sys.out_ch
+                                tmp = mem64[stack + frame.f_bytes]
+                                tmp2 = mem64[stack + frame.need_comma]
+                                tmp += tmp2
+                                mem64[stack + frame.f_bytes] = tmp
+                                tmp = 1
+                                mem64[stack + frame.tmp_val] = tmp
+                            end
+                        end
                         s_i += 1
                     end
 
@@ -22762,29 +22843,6 @@ func_body:
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                         s_i += 1
-                    end
-
-                    // Emit defer return-value save slots dr0, dr1 when function uses defer
-                    tmp = mem32[s_np + defs.AstNode.flags]
-                    movi @a0, defs.NFLG_HAS_DEFER
-                    tmp &= a0
-                    if tmp ~= 0 then
-                        tmp2 = mem64[stack + frame.f_bytes]
-                        tmp2 += 16
-                        mem64[stack + frame.f_bytes] = tmp2
-                        tmp = mem64[stack + frame.tmp_val]
-                        if tmp ~= 0 then
-                            addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
-                        end
-                        addr.near @a0, s_defer_ret0_decl
-                        invoke sys.out_cstr
-                        addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
-                        addr.near @a0, s_defer_ret1_decl
-                        invoke sys.out_cstr
-                        tmp = 1
-                        mem64[stack + frame.tmp_val] = tmp
                     end
 
                     // Account for outargs 48 when computing total AArch64 frame body size;
