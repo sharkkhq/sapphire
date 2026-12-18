@@ -182,6 +182,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-image-wave0", "bash tests/test_std_image_wave0.sh", 3.0),
         Suite("test-std-image-wave1a", "bash tests/test_std_image_wave1a.sh", 3.5),
         Suite("test-std-image-wave2", "bash tests/test_std_image_wave2.sh", 5.0),
+        Suite("test-std-image-wave3", "bash tests/test_std_image_wave3.sh", 6.0),
         Suite("test-std-gfx-blur-surface", "bash tests/test_std_gfx_blur_surface.sh", 2.5),
         Suite("test-std-aes-gcm", "bash tests/test_std_aes_gcm.sh", 2.0),
         Suite("test-std-p256", "bash tests/test_std_p256.sh", 2.5),

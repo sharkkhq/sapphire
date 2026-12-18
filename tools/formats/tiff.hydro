@@ -1,0 +1,2020 @@
+// tools/formats/tiff.hydro — Freestanding Layer 1 TIFF 6.0 & BigTIFF Codec
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+// Decodes Classic TIFF (v42) and BigTIFF (v43), little/big endian, strips & tiles, chunky & planar,
+// None/LZW/Deflate/PackBits, horizontal differencing predictor, WhiteIsZero/BlackIsZero/RGB/RGBA/Palette,
+// 1/2/4/8/16-bit integer and 32-bit float samples.
+// Encodes Classic little-endian TIFF 6.0 with sorted IFD tags (None, PackBits, Deflate).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/parse/tiff_ifd.asm" as tif
+import "std/compress/lzw.asm" as lzw
+import "std/compress/packbits.asm" as packbits
+import "std/compress/deflate.asm" as deflate
+
+const _CODEC_SCRATCH_LZW: u64 = 16384
+const _CODEC_SCRATCH_DEFLATE: u64 = 8192
+
+const _COMP_NONE: u32 = 1
+const _COMP_LZW: u32 = 5
+const _COMP_DEFLATE: u32 = 8
+const _COMP_DEFLATE_OLD: u32 = 32946
+const _COMP_PACKBITS: u32 = 32773
+
+const _PHOTO_WHITE_IS_ZERO: u32 = 0
+const _PHOTO_BLACK_IS_ZERO: u32 = 1
+const _PHOTO_RGB: u32 = 2
+const _PHOTO_PALETTE: u32 = 3
+
+struct _TiffMeta
+	width: u32
+	height: u32
+	bps: u32
+	samples: u32
+	compression: u32
+	photometric: u32
+	orientation: u32
+	planar: u32
+	predictor: u32
+	sample_format: u32
+	extra_samples: u32
+	has_alpha: u32
+	premul: u32
+	is_float: u32
+	is_tiled: u32
+	rows_per_strip: u32
+	tile_width: u32
+	tile_length: u32
+	ch_in_block: u32
+	block_rows_full: u32
+	row_width: u32
+	tiles_across: u64
+	blocks_per_plane: u64
+	block_count: u64
+	block_row_bytes: u64
+	block_dec_bytes: u64
+	scratch_needed: u64
+	decoded_bytes: u64
+	pixel_format: u32
+	has_photo: u32
+	has_bps: u32
+	has_sf: u32
+	has_extra: u32
+	has_tile_any: u32
+	has_strip_any: u32
+	has_tile_off: u32
+	has_tile_cnt: u32
+	has_strip_off: u32
+	has_strip_cnt: u32
+	has_cmap: u32
+	bps_entry: tif.TiffEntry
+	sf_entry: tif.TiffEntry
+	extra_entry: tif.TiffEntry
+	cmap_entry: tif.TiffEntry
+	strip_off_entry: tif.TiffEntry
+	strip_cnt_entry: tif.TiffEntry
+	tile_off_entry: tif.TiffEntry
+	tile_cnt_entry: tif.TiffEntry
+	off_entry: tif.TiffEntry
+	cnt_entry: tif.TiffEntry
+end
+
+struct _Pix
+	r: u32
+	g: u32
+	b: u32
+	a: u32
+end
+
+struct _DecCtx
+	dst: *u8
+	out_w: u32
+	out_h: u32
+	dst_depth: u32
+	dst_ch: u32
+	dst_bpp: u64
+	src_bps: u32
+	src_float: u32
+end
+
+struct _BlockDec
+	meta: *const _TiffMeta
+	doc: *const tif.TiffDoc
+	src: *const u8
+	src_len: u64
+	scratch: *u8
+	block: *u8
+end
+
+struct _EncSpec
+	samples: u32
+	bps: u32
+	sample_format: u32
+	photometric: u32
+	has_alpha: u32
+	extra_count: u32
+	bpp: u64
+end
+
+region text
+
+// ============================================================================
+// Basic helpers
+// ============================================================================
+
+function _ptr_c(p: *const u8, off: u64): *const u8
+	return ((p as u64) + off) as *const u8
+end
+
+function _ptr_m(p: *u8, off: u64): *u8
+	return ((p as u64) + off) as *u8
+end
+
+function _rd_u16_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	return b0 | (b1 << 8)
+end
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u16_le(p: *u8, off: u64, v: u32)
+	p[off] = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+end
+
+function _wr_u32_le(p: *u8, off: u64, v: u32)
+	p[off] = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, length: u64)
+	local i: u64 = 0
+	while i < length do
+		dst[i] = src[i]
+		i = i + 1
+	end
+end
+
+function _zero_bytes(dst: *u8, length: u64)
+	local i: u64 = 0
+	while i < length do
+		dst[i] = 0
+		i = i + 1
+	end
+end
+
+function _bits_to_f32(bits: u32): f32
+	local v: u32 = bits
+	local p: *const f32 = (&v as *const u8) as *const f32
+	return p.*
+end
+
+function _f32_to_bits(x: f32): u32
+	local v: f32 = x
+	local p: *const u32 = (&v as *const u8) as *const u32
+	return p.*
+end
+
+function _clamp01(v: f32): f32
+	if not (v > 0.0) then
+		return 0.0
+	end
+	if v > 1.0 then
+		return 1.0
+	end
+	return v
+end
+
+function _f32_to_u8(v: f32): u32
+	local scaled: f32 = _clamp01(v) * 255.0 + 0.5
+	local q: u32 = scaled as u32
+	if q > 255 then
+		return 255
+	end
+	return q
+end
+
+function _f32_to_u16(v: f32): u32
+	local scaled: f32 = _clamp01(v) * 65535.0 + 0.5
+	local q: u32 = scaled as u32
+	if q > 65535 then
+		return 65535
+	end
+	return q
+end
+
+function _raw_max(bps: u32): u32
+	if bps >= 16 then
+		return 65535
+	end
+	if bps == 0 then
+		return 0
+	end
+	return ((1 as u32) << bps) - 1
+end
+
+function _sample_to_u8(raw: u32, bps: u32, is_float: u32): u32
+	if is_float ~= 0 then
+		return _f32_to_u8(_bits_to_f32(raw))
+	end
+	if bps == 1 then
+		return (raw & 1) * 255
+	end
+	if bps == 2 then
+		return (raw & 3) * 85
+	end
+	if bps == 4 then
+		return (raw & 15) * 17
+	end
+	if bps == 8 then
+		return raw & 255
+	end
+	if bps == 16 then
+		return (raw >> 8) & 255
+	end
+	return 0
+end
+
+function _sample_to_u16(raw: u32, bps: u32, is_float: u32): u32
+	if is_float ~= 0 then
+		return _f32_to_u16(_bits_to_f32(raw))
+	end
+	if bps == 16 then
+		return raw & 65535
+	end
+	local v8: u32 = _sample_to_u8(raw, bps, 0)
+	return (v8 << 8) | v8
+end
+
+function _sample_to_f32_bits(raw: u32, bps: u32, is_float: u32): u32
+	if is_float ~= 0 then
+		return raw
+	end
+	local maxf: f32 = 255.0
+	if bps == 1 then
+		maxf = 1.0
+	elseif bps == 2 then
+		maxf = 3.0
+	elseif bps == 4 then
+		maxf = 15.0
+	elseif bps == 8 then
+		maxf = 255.0
+	elseif bps == 16 then
+		maxf = 65535.0
+	end
+	local v: f32 = (raw as f32) / maxf
+	return _f32_to_bits(v)
+end
+
+function _opaque_raw(ctx: *const _DecCtx): u32
+	if ctx.src_float ~= 0 then
+		return 0x3F800000
+	end
+	return _raw_max(ctx.src_bps)
+end
+
+function _fmt_channels(fmt: u32): u32
+	if fmt == it.FMT_RGBA8 or fmt == it.FMT_RGBA16 or fmt == it.FMT_RGBA32F then
+		return 4
+	end
+	if fmt == it.FMT_RGB8 or fmt == it.FMT_RGB16 or fmt == it.FMT_RGB32F then
+		return 3
+	end
+	if fmt == it.FMT_GRAY8 or fmt == it.FMT_GRAY16 or fmt == it.FMT_GRAY32F then
+		return 1
+	end
+	return 0
+end
+
+function _fmt_bps(fmt: u32): u32
+	if fmt == it.FMT_RGBA8 or fmt == it.FMT_RGB8 or fmt == it.FMT_GRAY8 then
+		return 8
+	end
+	if fmt == it.FMT_RGBA16 or fmt == it.FMT_RGB16 or fmt == it.FMT_GRAY16 then
+		return 16
+	end
+	if fmt == it.FMT_RGBA32F or fmt == it.FMT_RGB32F or fmt == it.FMT_GRAY32F then
+		return 32
+	end
+	return 0
+end
+
+function _fmt_bpp(fmt: u32): u64
+	local ch: u32 = _fmt_channels(fmt)
+	local bps: u32 = _fmt_bps(fmt)
+	if ch == 0 or bps == 0 then
+		return 0
+	end
+	return (ch as u64) * ((bps as u64) / 8)
+end
+
+function _natural_format(m: *const _TiffMeta): u32
+	if m.photometric == _PHOTO_PALETTE then
+		return it.FMT_RGB8
+	end
+	local gray_like: bool = (m.photometric == _PHOTO_WHITE_IS_ZERO or m.photometric == _PHOTO_BLACK_IS_ZERO)
+	if m.is_float ~= 0 then
+		if m.has_alpha ~= 0 then
+			return it.FMT_RGBA32F
+		end
+		if gray_like then
+			return it.FMT_GRAY32F
+		end
+		return it.FMT_RGB32F
+	end
+	if m.bps == 16 then
+		if m.has_alpha ~= 0 then
+			return it.FMT_RGBA16
+		end
+		if gray_like then
+			return it.FMT_GRAY16
+		end
+		return it.FMT_RGB16
+	end
+	if m.has_alpha ~= 0 then
+		return it.FMT_RGBA8
+	end
+	if gray_like then
+		return it.FMT_GRAY8
+	end
+	return it.FMT_RGB8
+end
+
+function _default_format(m: *const _TiffMeta): u32
+	if m.is_float ~= 0 then
+		return it.FMT_RGBA32F
+	end
+	if m.bps == 16 then
+		return it.FMT_RGBA16
+	end
+	return it.FMT_RGBA8
+end
+
+// ============================================================================
+// TIFF / BigTIFF parsing
+// ============================================================================
+
+function _map_tif(rc: i32): i32
+	if rc == tif.OK then
+		return it.OK
+	end
+	if rc == tif.ERR_INVALID then
+		return it.ERR_INVALID
+	end
+	return it.ERR_CORRUPT
+end
+
+function _copy_entry(dst: *tif.TiffEntry, src: *const tif.TiffEntry)
+	dst.tag = src.tag
+	dst.field_type = src.field_type
+	dst._pad = src._pad
+	dst.count = src.count
+	dst.value_off = src.value_off
+	dst.byte_len = src.byte_len
+end
+
+function _read_first(doc: *const tif.TiffDoc, e: *const tif.TiffEntry, outv: *u64): i32
+	if e.count == 0 then
+		return it.ERR_CORRUPT
+	end
+	local v, rc = tif.read_u64(doc, e, 0)
+	if rc ~= tif.OK then
+		return _map_tif(rc)
+	end
+	outv.* = v
+	return it.OK
+end
+
+function _walk_chain(doc: *const tif.TiffDoc, target: u32, want_ifd: u32, out_ifd: *u64, out_pages: *u32): i32
+	if doc == nil or doc.src == nil then
+		return it.ERR_INVALID
+	end
+	if doc.first_ifd_off == 0 then
+		return it.ERR_CORRUPT
+	end
+	local visited: [256]u64
+	local count: u32 = 0
+	local found: u32 = 0
+	local found_off: u64 = 0
+	local off: u64 = doc.first_ifd_off
+	while off ~= 0 do
+		if count >= 256 then
+			return it.ERR_CORRUPT
+		end
+		local i: u32 = 0
+		while i < count do
+			if visited[i] == off then
+				return it.ERR_CORRUPT
+			end
+			i = i + 1
+		end
+		visited[count] = off
+		if want_ifd ~= 0 and count == target then
+			found = 1
+			found_off = off
+		end
+		local iter: tif.TiffIfdIter
+		local rc = tif.ifd_open(&iter, doc, off)
+		if rc ~= tif.OK then
+			return _map_tif(rc)
+		end
+		count = count + 1
+		off = iter.next_ifd_off
+	end
+	out_pages.* = count
+	if want_ifd ~= 0 then
+		if found == 0 then
+			return it.ERR_NOT_FOUND
+		end
+		out_ifd.* = found_off
+	end
+	return it.OK
+end
+
+function _parse_page(m: *_TiffMeta, doc: *const tif.TiffDoc, ifd_off: u64): i32
+	m.width = 0
+	m.height = 0
+	m.bps = 1
+	m.samples = 1
+	m.compression = _COMP_NONE
+	m.photometric = 0
+	m.orientation = 1
+	m.planar = 1
+	m.predictor = 1
+	m.sample_format = 1
+	m.extra_samples = 0
+	m.has_alpha = 0
+	m.premul = 0
+	m.is_float = 0
+	m.is_tiled = 0
+	m.rows_per_strip = 0xFFFFFFFF
+	m.tile_width = 0
+	m.tile_length = 0
+	m.ch_in_block = 1
+	m.block_rows_full = 0
+	m.row_width = 0
+	m.tiles_across = 0
+	m.blocks_per_plane = 0
+	m.block_count = 0
+	m.block_row_bytes = 0
+	m.block_dec_bytes = 0
+	m.scratch_needed = 0
+	m.decoded_bytes = 0
+	m.pixel_format = 0
+	m.has_photo = 0
+	m.has_bps = 0
+	m.has_sf = 0
+	m.has_extra = 0
+	m.has_tile_any = 0
+	m.has_strip_any = 0
+	m.has_tile_off = 0
+	m.has_tile_cnt = 0
+	m.has_strip_off = 0
+	m.has_strip_cnt = 0
+	m.has_cmap = 0
+
+	local iter: tif.TiffIfdIter
+	local irc = tif.ifd_open(&iter, doc, ifd_off)
+	if irc ~= tif.OK then
+		return _map_tif(irc)
+	end
+
+	local e: tif.TiffEntry
+	while true do
+		local rc = tif.ifd_next(&iter, &e)
+		if rc == tif.ERR_EOF then
+			break
+		end
+		if rc ~= tif.OK then
+			return _map_tif(rc)
+		end
+
+		if e.tag == 256 then
+			local v: u64 = 0
+			local r1 = _read_first(doc, &e, &v)
+			if r1 ~= it.OK then
+				return r1
+			end
+			if v == 0 or v > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.width = v as u32
+		elseif e.tag == 257 then
+			local v2: u64 = 0
+			local r2 = _read_first(doc, &e, &v2)
+			if r2 ~= it.OK then
+				return r2
+			end
+			if v2 == 0 or v2 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.height = v2 as u32
+		elseif e.tag == 258 then
+			_copy_entry(&m.bps_entry, &e)
+			m.has_bps = 1
+		elseif e.tag == 259 then
+			local v3: u64 = 0
+			local r3 = _read_first(doc, &e, &v3)
+			if r3 ~= it.OK then
+				return r3
+			end
+			if v3 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.compression = v3 as u32
+		elseif e.tag == 262 then
+			local v4: u64 = 0
+			local r4 = _read_first(doc, &e, &v4)
+			if r4 ~= it.OK then
+				return r4
+			end
+			if v4 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.photometric = v4 as u32
+			m.has_photo = 1
+		elseif e.tag == 266 then
+			local vf: u64 = 0
+			local rf = _read_first(doc, &e, &vf)
+			if rf ~= it.OK then
+				return rf
+			end
+			if vf ~= 1 then
+				return it.ERR_UNSUPPORTED
+			end
+		elseif e.tag == 273 then
+			_copy_entry(&m.strip_off_entry, &e)
+			m.has_strip_off = 1
+			m.has_strip_any = 1
+		elseif e.tag == 274 then
+			local v5: u64 = 0
+			local r5 = _read_first(doc, &e, &v5)
+			if r5 ~= it.OK then
+				return r5
+			end
+			if v5 < 1 or v5 > 8 then
+				return it.ERR_CORRUPT
+			end
+			m.orientation = v5 as u32
+		elseif e.tag == 277 then
+			local v6: u64 = 0
+			local r6 = _read_first(doc, &e, &v6)
+			if r6 ~= it.OK then
+				return r6
+			end
+			if v6 == 0 or v6 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.samples = v6 as u32
+		elseif e.tag == 278 then
+			local v7: u64 = 0
+			local r7 = _read_first(doc, &e, &v7)
+			if r7 ~= it.OK then
+				return r7
+			end
+			if v7 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.rows_per_strip = v7 as u32
+			m.has_strip_any = 1
+		elseif e.tag == 279 then
+			_copy_entry(&m.strip_cnt_entry, &e)
+			m.has_strip_cnt = 1
+			m.has_strip_any = 1
+		elseif e.tag == 284 then
+			local v8: u64 = 0
+			local r8 = _read_first(doc, &e, &v8)
+			if r8 ~= it.OK then
+				return r8
+			end
+			if v8 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.planar = v8 as u32
+		elseif e.tag == 317 then
+			local v9: u64 = 0
+			local r9 = _read_first(doc, &e, &v9)
+			if r9 ~= it.OK then
+				return r9
+			end
+			if v9 > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.predictor = v9 as u32
+		elseif e.tag == 320 then
+			_copy_entry(&m.cmap_entry, &e)
+			m.has_cmap = 1
+		elseif e.tag == 322 then
+			local va: u64 = 0
+			local ra = _read_first(doc, &e, &va)
+			if ra ~= it.OK then
+				return ra
+			end
+			if va > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.tile_width = va as u32
+			m.has_tile_any = 1
+		elseif e.tag == 323 then
+			local vb: u64 = 0
+			local rb = _read_first(doc, &e, &vb)
+			if rb ~= it.OK then
+				return rb
+			end
+			if vb > 0xFFFFFFFF then
+				return it.ERR_CORRUPT
+			end
+			m.tile_length = vb as u32
+			m.has_tile_any = 1
+		elseif e.tag == 324 then
+			_copy_entry(&m.tile_off_entry, &e)
+			m.has_tile_off = 1
+			m.has_tile_any = 1
+		elseif e.tag == 325 then
+			_copy_entry(&m.tile_cnt_entry, &e)
+			m.has_tile_cnt = 1
+			m.has_tile_any = 1
+		elseif e.tag == 338 then
+			_copy_entry(&m.extra_entry, &e)
+			m.has_extra = 1
+		elseif e.tag == 339 then
+			_copy_entry(&m.sf_entry, &e)
+			m.has_sf = 1
+		end
+	end
+
+	if m.width == 0 or m.height == 0 then
+		return it.ERR_CORRUPT
+	end
+	if m.has_tile_any ~= 0 and m.has_strip_any ~= 0 then
+		return it.ERR_CORRUPT
+	end
+
+	if m.samples == 0 or m.samples > 4 then
+		return it.ERR_UNSUPPORTED
+	end
+
+	if m.has_photo == 0 then
+		return it.ERR_CORRUPT
+	end
+	if m.photometric > 3 then
+		return it.ERR_UNSUPPORTED
+	end
+
+	if m.compression ~= _COMP_NONE and m.compression ~= _COMP_LZW and m.compression ~= _COMP_DEFLATE and m.compression ~= _COMP_DEFLATE_OLD and m.compression ~= _COMP_PACKBITS then
+		return it.ERR_UNSUPPORTED
+	end
+
+	if m.planar ~= 1 and m.planar ~= 2 then
+		return it.ERR_UNSUPPORTED
+	end
+	if m.samples == 1 then
+		m.planar = 1
+	end
+
+	if m.predictor ~= 1 and m.predictor ~= 2 then
+		return it.ERR_UNSUPPORTED
+	end
+
+	// BitsPerSample
+	if m.has_bps ~= 0 then
+		if m.bps_entry.count == 0 then
+			return it.ERR_CORRUPT
+		end
+		local bv, brc = tif.read_u64(doc, &m.bps_entry, 0)
+		if brc ~= tif.OK then
+			return _map_tif(brc)
+		end
+		if bv > 0xFFFFFFFF then
+			return it.ERR_CORRUPT
+		end
+		m.bps = bv as u32
+		if m.bps_entry.count ~= 1 and m.bps_entry.count ~= (m.samples as u64) then
+			return it.ERR_CORRUPT
+		end
+		local ci: u64 = 1
+		while ci < (m.samples as u64) and ci < m.bps_entry.count do
+			local bv2, brc2 = tif.read_u64(doc, &m.bps_entry, ci)
+			if brc2 ~= tif.OK then
+				return _map_tif(brc2)
+			end
+			if bv2 ~= (m.bps as u64) then
+				return it.ERR_UNSUPPORTED
+			end
+			ci = ci + 1
+		end
+	end
+
+	if m.bps ~= 1 and m.bps ~= 2 and m.bps ~= 4 and m.bps ~= 8 and m.bps ~= 16 and m.bps ~= 32 then
+		return it.ERR_UNSUPPORTED
+	end
+
+	// SampleFormat
+	if m.has_sf ~= 0 then
+		if m.sf_entry.count == 0 then
+			return it.ERR_CORRUPT
+		end
+		local sfv, sfrc = tif.read_u64(doc, &m.sf_entry, 0)
+		if sfrc ~= tif.OK then
+			return _map_tif(sfrc)
+		end
+		if sfv > 0xFFFFFFFF then
+			return it.ERR_CORRUPT
+		end
+		m.sample_format = sfv as u32
+		if m.sf_entry.count ~= 1 and m.sf_entry.count ~= (m.samples as u64) then
+			return it.ERR_CORRUPT
+		end
+		local si: u64 = 1
+		while si < (m.samples as u64) and si < m.sf_entry.count do
+			local sfv2, sfrc2 = tif.read_u64(doc, &m.sf_entry, si)
+			if sfrc2 ~= tif.OK then
+				return _map_tif(sfrc2)
+			end
+			if sfv2 ~= (m.sample_format as u64) then
+				return it.ERR_UNSUPPORTED
+			end
+			si = si + 1
+		end
+	end
+	if m.sample_format ~= 1 and m.sample_format ~= 3 then
+		return it.ERR_UNSUPPORTED
+	end
+	if m.sample_format == 3 then
+		m.is_float = 1
+		if m.bps ~= 32 then
+			return it.ERR_UNSUPPORTED
+		end
+	else
+		m.is_float = 0
+		if m.bps == 32 then
+			return it.ERR_UNSUPPORTED
+		end
+	end
+
+	// ExtraSamples
+	if m.has_extra ~= 0 and m.extra_entry.count > 0 then
+		local exv, exrc = tif.read_u64(doc, &m.extra_entry, 0)
+		if exrc ~= tif.OK then
+			return _map_tif(exrc)
+		end
+		if exv > 2 then
+			return it.ERR_UNSUPPORTED
+		end
+		m.extra_samples = exv as u32
+	else
+		m.extra_samples = 0
+	end
+
+	// Photometric / samples / bps compatibility
+	if m.photometric == _PHOTO_PALETTE then
+		if m.samples ~= 1 then
+			return it.ERR_UNSUPPORTED
+		end
+		if m.is_float ~= 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		if m.bps ~= 1 and m.bps ~= 2 and m.bps ~= 4 and m.bps ~= 8 then
+			return it.ERR_UNSUPPORTED
+		end
+		if m.has_cmap == 0 then
+			return it.ERR_CORRUPT
+		end
+		if m.cmap_entry.field_type ~= tif.TYPE_SHORT then
+			return it.ERR_CORRUPT
+		end
+		local cm_entries: u64 = (1 as u64) << (m.bps as u64)
+		if m.cmap_entry.count ~= cm_entries * 3 then
+			return it.ERR_CORRUPT
+		end
+		m.has_alpha = 0
+		m.premul = 0
+	elseif m.photometric == _PHOTO_WHITE_IS_ZERO or m.photometric == _PHOTO_BLACK_IS_ZERO then
+		if m.samples ~= 1 and m.samples ~= 2 then
+			return it.ERR_UNSUPPORTED
+		end
+		if m.is_float ~= 0 then
+			if m.photometric == _PHOTO_WHITE_IS_ZERO then
+				return it.ERR_UNSUPPORTED
+			end
+		else
+			if m.bps ~= 1 and m.bps ~= 2 and m.bps ~= 4 and m.bps ~= 8 and m.bps ~= 16 then
+				return it.ERR_UNSUPPORTED
+			end
+		end
+		if m.samples == 2 then
+			m.has_alpha = 1
+		else
+			m.has_alpha = 0
+		end
+		if m.has_alpha ~= 0 and m.extra_samples == 1 then
+			m.premul = 1
+		else
+			m.premul = 0
+		end
+	else // RGB
+		if m.samples ~= 3 and m.samples ~= 4 then
+			return it.ERR_UNSUPPORTED
+		end
+		if m.is_float ~= 0 then
+			if m.bps ~= 32 then
+				return it.ERR_UNSUPPORTED
+			end
+		else
+			if m.bps ~= 8 and m.bps ~= 16 then
+				return it.ERR_UNSUPPORTED
+			end
+		end
+		if m.samples == 4 then
+			m.has_alpha = 1
+		else
+			m.has_alpha = 0
+		end
+		if m.has_alpha ~= 0 and m.extra_samples == 1 then
+			m.premul = 1
+		else
+			m.premul = 0
+		end
+	end
+
+	if m.samples > 1 and m.bps < 8 then
+		return it.ERR_UNSUPPORTED
+	end
+	if m.planar == 2 and m.photometric == _PHOTO_PALETTE then
+		return it.ERR_UNSUPPORTED
+	end
+
+	if m.predictor == 2 then
+		if m.is_float ~= 0 or (m.bps ~= 8 and m.bps ~= 16) then
+			return it.ERR_UNSUPPORTED
+		end
+	end
+
+	// Block geometry
+	local planar_planes: u64 = 1
+	if m.planar == 2 then
+		planar_planes = m.samples as u64
+		m.ch_in_block = 1
+	else
+		m.ch_in_block = m.samples
+	end
+
+	if m.has_tile_any ~= 0 then
+		if m.tile_width == 0 or m.tile_length == 0 or m.has_tile_off == 0 or m.has_tile_cnt == 0 then
+			return it.ERR_CORRUPT
+		end
+		m.is_tiled = 1
+		local tw64: u64 = m.tile_width as u64
+		local tl64: u64 = m.tile_length as u64
+		m.row_width = m.tile_width
+		m.block_rows_full = m.tile_length
+		local w64: u64 = m.width as u64
+		local h64: u64 = m.height as u64
+		m.tiles_across = (w64 + tw64 - 1) / tw64
+		local tiles_down: u64 = (h64 + tl64 - 1) / tl64
+		if m.tiles_across ~= 0 and tiles_down > (0xFFFFFFFFFFFFFFFF / m.tiles_across) then
+			return it.ERR_OVERFLOW
+		end
+		m.blocks_per_plane = m.tiles_across * tiles_down
+		_copy_entry(&m.off_entry, &m.tile_off_entry)
+		_copy_entry(&m.cnt_entry, &m.tile_cnt_entry)
+	else
+		if m.has_strip_off == 0 or m.has_strip_cnt == 0 then
+			return it.ERR_CORRUPT
+		end
+		if m.rows_per_strip == 0 then
+			return it.ERR_CORRUPT
+		end
+		if m.rows_per_strip > m.height then
+			m.rows_per_strip = m.height
+		end
+		m.is_tiled = 0
+		m.row_width = m.width
+		m.block_rows_full = m.rows_per_strip
+		local h64s: u64 = m.height as u64
+		local rps64: u64 = m.rows_per_strip as u64
+		m.blocks_per_plane = (h64s + rps64 - 1) / rps64
+		_copy_entry(&m.off_entry, &m.strip_off_entry)
+		_copy_entry(&m.cnt_entry, &m.strip_cnt_entry)
+	end
+
+	if m.blocks_per_plane == 0 then
+		return it.ERR_CORRUPT
+	end
+	if planar_planes ~= 0 and m.blocks_per_plane > (0xFFFFFFFFFFFFFFFF / planar_planes) then
+		return it.ERR_OVERFLOW
+	end
+	m.block_count = m.blocks_per_plane * planar_planes
+	if m.block_count == 0 then
+		return it.ERR_CORRUPT
+	end
+	if m.off_entry.count ~= m.cnt_entry.count or m.off_entry.count ~= m.block_count then
+		return it.ERR_CORRUPT
+	end
+
+	local row_bits: u64 = (m.row_width as u64) * (m.ch_in_block as u64) * (m.bps as u64)
+	m.block_row_bytes = (row_bits + 7) / 8
+	if m.block_row_bytes == 0 then
+		return it.ERR_CORRUPT
+	end
+	local full_rows64: u64 = m.block_rows_full as u64
+	if full_rows64 ~= 0 and m.block_row_bytes > (0xFFFFFFFFFFFFFFFF / full_rows64) then
+		return it.ERR_OVERFLOW
+	end
+	m.block_dec_bytes = m.block_row_bytes * full_rows64
+
+	// Validate all block offsets and byte counts against source bounds.
+	local bi: u64 = 0
+	local src_len64: u64 = doc.src_len as u64
+	while bi < m.block_count do
+		local ov, orc = tif.read_u64(doc, &m.off_entry, bi)
+		if orc ~= tif.OK then
+			return it.ERR_CORRUPT
+		end
+		local cv, crc = tif.read_u64(doc, &m.cnt_entry, bi)
+		if crc ~= tif.OK then
+			return it.ERR_CORRUPT
+		end
+		if ov > src_len64 or cv > (src_len64 - ov) then
+			return it.ERR_CORRUPT
+		end
+		bi = bi + 1
+	end
+
+	local codec_scratch: u64 = 0
+	if m.compression == _COMP_LZW then
+		codec_scratch = _CODEC_SCRATCH_LZW
+	elseif m.compression == _COMP_DEFLATE or m.compression == _COMP_DEFLATE_OLD then
+		codec_scratch = _CODEC_SCRATCH_DEFLATE
+	end
+	if m.block_dec_bytes > (0xFFFFFFFFFFFFFFFF - codec_scratch) then
+		return it.ERR_OVERFLOW
+	end
+	m.scratch_needed = m.block_dec_bytes + codec_scratch
+
+	m.pixel_format = _natural_format(m)
+	local def_fmt: u32 = _default_format(m)
+	local bpp_nat: u64 = _fmt_bpp(m.pixel_format)
+	local bpp_def: u64 = _fmt_bpp(def_fmt)
+	local max_bpp: u64 = bpp_nat
+	if bpp_def > max_bpp then
+		max_bpp = bpp_def
+	end
+	if max_bpp == 0 then
+		return it.ERR_UNSUPPORTED
+	end
+	local pixels: u64 = (m.width as u64) * (m.height as u64)
+	if pixels > (0xFFFFFFFFFFFFFFFF / max_bpp) then
+		return it.ERR_OVERFLOW
+	end
+	m.decoded_bytes = pixels * max_bpp
+	if m.block_dec_bytes == 0 then
+		return it.ERR_CORRUPT
+	end
+	return it.OK
+end
+
+function _fill_info(m: *const _TiffMeta, frame_count: u32, info: *it.ImageInfo)
+	_zero_bytes(info as *u8, 64)
+	info.width = m.width
+	info.height = m.height
+	info.depth_or_layers = 1
+	info.mip_count = 1
+	info.frame_count = frame_count
+	info.loop_count = 0
+	info.codec = it.CODEC_TIFF
+	info.pixel_format = m.pixel_format
+	local cs: u16 = it.CS_SRGB
+	local xfer: u16 = it.TRANSFER_SRGB
+	local flags: u8 = 0
+	if m.photometric == _PHOTO_WHITE_IS_ZERO or m.photometric == _PHOTO_BLACK_IS_ZERO then
+		cs = it.CS_GRAY
+	end
+	if m.is_float ~= 0 then
+		xfer = it.TRANSFER_LINEAR
+		flags = flags | (it.IMG_FLAG_HDR as u8)
+		if m.photometric == _PHOTO_RGB then
+			cs = it.CS_LINEAR
+		end
+	end
+	if m.has_alpha ~= 0 then
+		flags = flags | (it.IMG_FLAG_HAS_ALPHA as u8)
+	end
+	if m.premul ~= 0 then
+		flags = flags | (it.IMG_FLAG_PREMUL_ALPHA as u8)
+	end
+	info.color_space = cs
+	info.transfer = xfer
+	info.bit_depth = m.bps as u8
+	local ch: u8 = 3
+	if m.photometric == _PHOTO_WHITE_IS_ZERO or m.photometric == _PHOTO_BLACK_IS_ZERO then
+		if m.has_alpha ~= 0 then
+			ch = 4
+		else
+			ch = 1
+		end
+	elseif m.photometric == _PHOTO_RGB then
+		if m.has_alpha ~= 0 then
+			ch = 4
+		else
+			ch = 3
+		end
+	else
+		ch = 3
+	end
+	info.channels = ch
+	info.orientation = m.orientation as u8
+	info.flags = flags
+	info.cicp[0] = 0
+	info.cicp[1] = 0
+	info.cicp[2] = 0
+	info.cicp[3] = 0
+	info.hotspot_x = 0
+	info.hotspot_y = 0
+	info.scratch_needed = m.scratch_needed
+	info.decoded_bytes = m.decoded_bytes
+end
+
+// ============================================================================
+// Public Decoder API
+// ============================================================================
+
+function _check_sig(src: *const u8, src_len: u64): bool
+	if src == nil or src_len < 4 then
+		return false
+	end
+	local c0: u32 = src[0] as u32
+	local c1: u32 = src[1] as u32
+	local c2: u32 = src[2] as u32
+	local c3: u32 = src[3] as u32
+	if c0 == 0x49 and c1 == 0x49 and c2 == 0x2A and c3 == 0x00 then
+		return true
+	end
+	if c0 == 0x4D and c1 == 0x4D and c2 == 0x00 and c3 == 0x2A then
+		return true
+	end
+	if c0 == 0x49 and c1 == 0x49 and c2 == 0x2B and c3 == 0x00 then
+		return true
+	end
+	if c0 == 0x4D and c1 == 0x4D and c2 == 0x00 and c3 == 0x2B then
+		return true
+	end
+	return false
+end
+
+export function probe(src: *const u8, src_len: usize): bool
+	return _check_sig(src, src_len as u64)
+end
+
+export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+	if src == nil or out_info == nil then
+		return it.ERR_INVALID
+	end
+	local doc: tif.TiffDoc
+	local orc = tif.open(&doc, src, src_len)
+	if orc ~= tif.OK then
+		return _map_tif(orc)
+	end
+	local dummy: u64 = 0
+	local pages: u32 = 0
+	local wrc = _walk_chain(&doc, 0, 0, &dummy, &pages)
+	if wrc ~= it.OK then
+		return wrc
+	end
+	if pages == 0 then
+		return it.ERR_CORRUPT
+	end
+	local m: _TiffMeta
+	local prc = _parse_page(&m, &doc, doc.first_ifd_off)
+	if prc ~= it.OK then
+		return prc
+	end
+	_fill_info(&m, pages, out_info)
+	return it.OK
+end
+
+function _store_ch(ctx: *const _DecCtx, sx: u64, sy: u64, cidx: u32, raw: u32)
+	local pix_idx: u64 = sy * (ctx.out_w as u64) + sx
+	local off: u64 = pix_idx * ctx.dst_bpp + (cidx as u64) * ((ctx.dst_depth as u64) / 8)
+	if ctx.dst_depth == 8 then
+		local v: u32 = _sample_to_u8(raw, ctx.src_bps, ctx.src_float)
+		ctx.dst[off] = v as u8
+	elseif ctx.dst_depth == 16 then
+		local v16: u32 = _sample_to_u16(raw, ctx.src_bps, ctx.src_float)
+		_wr_u16_le(ctx.dst, off, v16)
+	else
+		local bits: u32 = _sample_to_f32_bits(raw, ctx.src_bps, ctx.src_float)
+		_wr_u32_le(ctx.dst, off, bits)
+	end
+end
+
+function _write_gray(ctx: *const _DecCtx, sx: u64, sy: u64, p: *const _Pix)
+	local raw: u32 = 0
+	if p.r == p.g and p.g == p.b then
+		raw = p.r
+	else
+		if ctx.src_float ~= 0 then
+			local rf: f32 = _bits_to_f32(p.r)
+			local gf: f32 = _bits_to_f32(p.g)
+			local bf: f32 = _bits_to_f32(p.b)
+			local lf: f32 = 0.299 * rf + 0.587 * gf + 0.114 * bf
+			raw = _f32_to_bits(lf)
+		else
+			local rr: u32 = p.r
+			local gg: u32 = p.g
+			local bb: u32 = p.b
+			raw = (rr * 77 + gg * 150 + bb * 29 + 128) >> 8
+		end
+	end
+	_store_ch(ctx, sx, sy, 0, raw)
+end
+
+function _write_pix(ctx: *const _DecCtx, sx: u64, sy: u64, p: *const _Pix)
+	if ctx.dst_ch == 1 then
+		_write_gray(ctx, sx, sy, p)
+		return
+	end
+	_store_ch(ctx, sx, sy, 0, p.r)
+	_store_ch(ctx, sx, sy, 1, p.g)
+	_store_ch(ctx, sx, sy, 2, p.b)
+	if ctx.dst_ch == 4 then
+		_store_ch(ctx, sx, sy, 3, p.a)
+	end
+end
+
+function _write_plane(ctx: *const _DecCtx, sx: u64, sy: u64, plane: u32, raw: u32, photo: u32)
+	if photo == _PHOTO_RGB then
+		if plane == 0 then
+			_store_ch(ctx, sx, sy, 0, raw)
+			if ctx.dst_ch >= 3 then
+				_store_ch(ctx, sx, sy, 1, 0)
+				_store_ch(ctx, sx, sy, 2, 0)
+			end
+			if ctx.dst_ch == 4 then
+				_store_ch(ctx, sx, sy, 3, _opaque_raw(ctx))
+			end
+		elseif plane == 1 then
+			if ctx.dst_ch >= 3 then
+				_store_ch(ctx, sx, sy, 1, raw)
+			end
+		elseif plane == 2 then
+			if ctx.dst_ch >= 3 then
+				_store_ch(ctx, sx, sy, 2, raw)
+			end
+		elseif plane == 3 then
+			if ctx.dst_ch == 4 then
+				_store_ch(ctx, sx, sy, 3, raw)
+			end
+		end
+		return
+	end
+	// Grayscale (0/1) with optional alpha plane
+	if plane == 0 then
+		local gval: u32 = raw
+		if photo == _PHOTO_WHITE_IS_ZERO then
+			local maxv: u32 = _raw_max(ctx.src_bps)
+			gval = maxv - raw
+		end
+		if ctx.dst_ch == 1 then
+			_store_ch(ctx, sx, sy, 0, gval)
+		else
+			_store_ch(ctx, sx, sy, 0, gval)
+			_store_ch(ctx, sx, sy, 1, gval)
+			_store_ch(ctx, sx, sy, 2, gval)
+			if ctx.dst_ch == 4 then
+				_store_ch(ctx, sx, sy, 3, _opaque_raw(ctx))
+			end
+		end
+	elseif plane == 1 then
+		if ctx.dst_ch == 4 then
+			_store_ch(ctx, sx, sy, 3, raw)
+		end
+	end
+end
+
+function _swap_units(block: *u8, nbytes: u64, unit: u64)
+	local i: u64 = 0
+	if unit == 2 then
+		while i < nbytes do
+			local a: u8 = block[i]
+			block[i] = block[i + 1]
+			block[i + 1] = a
+			i = i + 2
+		end
+	else
+		while i < nbytes do
+			local a0: u8 = block[i]
+			local a1: u8 = block[i + 1]
+			block[i] = block[i + 3]
+			block[i + 1] = block[i + 2]
+			block[i + 2] = a1
+			block[i + 3] = a0
+			i = i + 4
+		end
+	end
+end
+
+function _apply_predictor(m: *const _TiffMeta, block: *u8, rows: u64, row_width: u64)
+	local ch: u64 = m.ch_in_block as u64
+	local row_bytes: u64 = m.block_row_bytes
+	if m.bps == 8 then
+		local y: u64 = 0
+		while y < rows do
+			local base: u64 = y * row_bytes
+			local x: u64 = 1
+			while x < row_width do
+				local c: u64 = 0
+				while c < ch do
+					local idx: u64 = base + x * ch + c
+					local v: u32 = block[idx] as u32
+					local pv: u32 = block[idx - ch] as u32
+					block[idx] = ((v + pv) & 0xFF) as u8
+					c = c + 1
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+	else
+		local step: u64 = ch * 2
+		local y2: u64 = 0
+		while y2 < rows do
+			local base2: u64 = y2 * row_bytes
+			local x2: u64 = 1
+			while x2 < row_width do
+				local c2: u64 = 0
+				while c2 < ch do
+					local idx2: u64 = base2 + (x2 * ch + c2) * 2
+					local v2: u32 = _rd_u16_le(block, idx2)
+					local pv2: u32 = _rd_u16_le(block, idx2 - step)
+					local sum: u32 = (v2 + pv2) & 0xFFFF
+					_wr_u16_le(block, idx2, sum)
+					c2 = c2 + 1
+				end
+				x2 = x2 + 1
+			end
+			y2 = y2 + 1
+		end
+	end
+end
+
+function _read_sample(block: *const u8, row_off: u64, sidx: u64, bps: u32): u32
+	if bps == 8 then
+		return block[row_off + sidx] as u32
+	elseif bps == 16 then
+		return _rd_u16_le(block, row_off + sidx * 2)
+	elseif bps == 32 then
+		return _rd_u32_le(block, row_off + sidx * 4)
+	end
+	local bit_index: u64 = sidx * (bps as u64)
+	local byte_off: u64 = row_off + (bit_index >> 3)
+	local bit_in_byte: u32 = (bit_index & 7) as u32
+	local shift: u32 = 8 - bps - bit_in_byte
+	local mask: u32 = ((1 as u32) << bps) - 1
+	return ((block[byte_off] as u32) >> shift) & mask
+end
+
+function _decompress_block(env: *_BlockDec, block_idx: u64, expected: u64): i32
+	local m: *const _TiffMeta = env.meta
+	local doc: *const tif.TiffDoc = env.doc
+	local offv, orc = tif.read_u64(doc, &m.off_entry, block_idx)
+	if orc ~= tif.OK then
+		return it.ERR_CORRUPT
+	end
+	local cntv, crc = tif.read_u64(doc, &m.cnt_entry, block_idx)
+	if crc ~= tif.OK then
+		return it.ERR_CORRUPT
+	end
+	if offv > env.src_len then
+		return it.ERR_CORRUPT
+	end
+	if cntv > (env.src_len - offv) then
+		return it.ERR_CORRUPT
+	end
+	local srcp: *const u8 = _ptr_c(env.src, offv)
+	local block: *u8 = env.block
+	local comp: u32 = m.compression
+	if comp == _COMP_NONE then
+		if cntv < expected then
+			return it.ERR_CORRUPT
+		end
+		_copy_bytes(block, srcp, expected)
+		return it.OK
+	elseif comp == _COMP_PACKBITS then
+		local pdesc: packbits.PackBitsDesc
+		pdesc.src = srcp
+		pdesc.src_len = cntv as usize
+		pdesc.dst = block
+		pdesc.dst_capacity = m.block_dec_bytes as usize
+		local outlen, prc = packbits.decompress(&pdesc)
+		if prc ~= packbits.OK then
+			if prc == packbits.ERR_INVALID then
+				return it.ERR_INVALID
+			end
+			return it.ERR_CORRUPT
+		end
+		if (outlen as u64) ~= expected then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	elseif comp == _COMP_LZW then
+		local ldesc: lzw.LzwDesc
+		ldesc.src = srcp
+		ldesc.src_len = cntv as usize
+		ldesc.dst = block
+		ldesc.dst_capacity = m.block_dec_bytes as usize
+		ldesc.scratch = env.scratch
+		ldesc.scratch_len = lzw.DECOMPRESS_SCRATCH_BYTES
+		ldesc.min_code_size = 8
+		ldesc.flags = lzw.FLAG_MSB | lzw.FLAG_EARLY_CHANGE
+		local outlen2, lrc = lzw.decompress(&ldesc)
+		if lrc ~= lzw.OK then
+			if lrc == lzw.ERR_INVALID then
+				return it.ERR_INVALID
+			end
+			return it.ERR_CORRUPT
+		end
+		if (outlen2 as u64) ~= expected then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	else
+		local outlen3, ok = deflate.zlib_decompress(srcp, cntv as usize, block, m.block_dec_bytes as usize, env.scratch)
+		if not ok then
+			return it.ERR_CORRUPT
+		end
+		if (outlen3 as u64) ~= expected then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+end
+
+export function decode(desc: *const it.DecodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local src_len: u64 = desc.src_len as u64
+	local dst: *u8 = desc.dst
+	local dst_cap: u64 = desc.dst_capacity as u64
+	local scratch: *u8 = desc.scratch_ptr
+	local scratch_len: u64 = desc.scratch_len as u64
+	if src == nil or dst == nil then
+		return it.ERR_INVALID
+	end
+
+	local doc: tif.TiffDoc
+	local orc = tif.open(&doc, src, src_len as usize)
+	if orc ~= tif.OK then
+		return _map_tif(orc)
+	end
+	local ifd_off: u64 = 0
+	local pages: u32 = 0
+	local wrc = _walk_chain(&doc, desc.frame_index, 1, &ifd_off, &pages)
+	if wrc ~= it.OK then
+		return wrc
+	end
+
+	local m: _TiffMeta
+	local prc = _parse_page(&m, &doc, ifd_off)
+	if prc ~= it.OK then
+		return prc
+	end
+
+	local fmt: u32 = desc.desired_format
+	if fmt == 0 then
+		fmt = _default_format(&m)
+	end
+	local out_ch: u32 = _fmt_channels(fmt)
+	local out_depth: u32 = _fmt_bps(fmt)
+	if out_ch == 0 or out_depth == 0 then
+		return it.ERR_UNSUPPORTED
+	end
+	local dst_bpp: u64 = _fmt_bpp(fmt)
+	local pixels: u64 = (m.width as u64) * (m.height as u64)
+	if pixels > (0xFFFFFFFFFFFFFFFF / dst_bpp) then
+		return it.ERR_OVERFLOW
+	end
+	local total: u64 = pixels * dst_bpp
+	if dst_cap < total then
+		return it.ERR_BUFFER
+	end
+	if m.planar == 2 and m.photometric == _PHOTO_RGB and out_ch == 1 then
+		return it.ERR_UNSUPPORTED
+	end
+	if scratch == nil then
+		return it.ERR_INVALID
+	end
+	if scratch_len < m.scratch_needed then
+		return it.ERR_BUFFER
+	end
+
+	local codec_scratch: u64 = 0
+	if m.compression == _COMP_LZW then
+		codec_scratch = _CODEC_SCRATCH_LZW
+	elseif m.compression == _COMP_DEFLATE or m.compression == _COMP_DEFLATE_OLD then
+		codec_scratch = _CODEC_SCRATCH_DEFLATE
+	end
+	local block_ptr: *u8 = _ptr_m(scratch, codec_scratch)
+
+	local ctx: _DecCtx
+	ctx.dst = dst
+	ctx.out_w = m.width
+	ctx.out_h = m.height
+	ctx.dst_depth = out_depth
+	ctx.dst_ch = out_ch
+	ctx.dst_bpp = dst_bpp
+	if m.photometric == _PHOTO_PALETTE then
+		ctx.src_bps = 8
+		ctx.src_float = 0
+	else
+		ctx.src_bps = m.bps
+		ctx.src_float = m.is_float
+	end
+
+	local pal_rgb: [768]u8
+	if m.photometric == _PHOTO_PALETTE then
+		local entries: u64 = (1 as u64) << (m.bps as u64)
+		local pi: u64 = 0
+		while pi < entries do
+			local rv, rrc = tif.read_u64(&doc, &m.cmap_entry, pi)
+			if rrc ~= tif.OK then
+				return it.ERR_CORRUPT
+			end
+			local gv, grc = tif.read_u64(&doc, &m.cmap_entry, entries + pi)
+			if grc ~= tif.OK then
+				return it.ERR_CORRUPT
+			end
+			local bv, brc = tif.read_u64(&doc, &m.cmap_entry, entries * 2 + pi)
+			if brc ~= tif.OK then
+				return it.ERR_CORRUPT
+			end
+			pal_rgb[pi] = ((rv >> 8) & 0xFF) as u8
+			pal_rgb[(256 as u64) + pi] = ((gv >> 8) & 0xFF) as u8
+			pal_rgb[(512 as u64) + pi] = ((bv >> 8) & 0xFF) as u8
+			pi = pi + 1
+		end
+	end
+
+	local env: _BlockDec
+	env.meta = &m
+	env.doc = &doc
+	env.src = src
+	env.src_len = src_len
+	env.scratch = scratch
+	env.block = block_ptr
+
+	local is_planar: bool = (m.planar == 2)
+	local bi: u64 = 0
+	while bi < m.block_count do
+		local plane: u32 = 0
+		local in_plane: u64 = bi
+		if is_planar then
+			plane = (bi / m.blocks_per_plane) as u32
+			in_plane = bi % m.blocks_per_plane
+		end
+		local x0: u64 = 0
+		local y0: u64 = 0
+		local w_this: u64 = 0
+		local h_this: u64 = 0
+		local full_rows: u64 = 0
+		local expected: u64 = 0
+		if m.is_tiled ~= 0 then
+			local tx: u64 = in_plane % m.tiles_across
+			local ty: u64 = in_plane / m.tiles_across
+			x0 = tx * (m.tile_width as u64)
+			y0 = ty * (m.tile_length as u64)
+			local rem_w: u64 = (m.width as u64) - x0
+			w_this = rem_w
+			if w_this > (m.tile_width as u64) then
+				w_this = m.tile_width as u64
+			end
+			local rem_h: u64 = (m.height as u64) - y0
+			h_this = rem_h
+			if h_this > (m.tile_length as u64) then
+				h_this = m.tile_length as u64
+			end
+			full_rows = m.tile_length as u64
+			expected = m.block_dec_bytes
+		else
+			x0 = 0
+			y0 = in_plane * (m.rows_per_strip as u64)
+			w_this = m.width as u64
+			local rem_h2: u64 = (m.height as u64) - y0
+			h_this = rem_h2
+			if h_this > (m.rows_per_strip as u64) then
+				h_this = m.rows_per_strip as u64
+			end
+			full_rows = h_this
+			expected = h_this * m.block_row_bytes
+		end
+
+		local drc = _decompress_block(&env, bi, expected)
+		if drc ~= it.OK then
+			return drc
+		end
+		if doc.big_endian ~= 0 then
+			if m.bps == 16 then
+				_swap_units(block_ptr, expected, 2)
+			elseif m.bps == 32 then
+				_swap_units(block_ptr, expected, 4)
+			end
+		end
+		if m.predictor == 2 then
+			_apply_predictor(&m, block_ptr, full_rows, m.row_width as u64)
+		end
+
+		if is_planar then
+			local py: u64 = 0
+			while py < h_this do
+				local row_off: u64 = py * m.block_row_bytes
+				local px: u64 = 0
+				while px < w_this do
+					local raw: u32 = _read_sample(block_ptr, row_off, px, m.bps)
+					_write_plane(&ctx, x0 + px, y0 + py, plane, raw, m.photometric)
+					px = px + 1
+				end
+				py = py + 1
+			end
+		else
+			local cy: u64 = 0
+			while cy < h_this do
+				local row_off2: u64 = cy * m.block_row_bytes
+				local cx: u64 = 0
+				while cx < w_this do
+					local sx: u64 = x0 + cx
+					local sy: u64 = y0 + cy
+					local pix: _Pix
+					if m.photometric == _PHOTO_PALETTE then
+						local pidx: u32 = _read_sample(block_ptr, row_off2, cx, m.bps)
+						local entries2: u64 = (1 as u64) << (m.bps as u64)
+						if (pidx as u64) >= entries2 then
+							return it.ERR_CORRUPT
+						end
+						pix.r = pal_rgb[pidx as u64] as u32
+						pix.g = pal_rgb[(256 as u64) + (pidx as u64)] as u32
+						pix.b = pal_rgb[(512 as u64) + (pidx as u64)] as u32
+						pix.a = 255
+						_write_pix(&ctx, sx, sy, &pix)
+					elseif m.photometric == _PHOTO_WHITE_IS_ZERO or m.photometric == _PHOTO_BLACK_IS_ZERO then
+						local chb: u64 = m.ch_in_block as u64
+						local base: u64 = cx * chb
+						local gv: u32 = _read_sample(block_ptr, row_off2, base, m.bps)
+						if m.photometric == _PHOTO_WHITE_IS_ZERO then
+							local maxv2: u32 = _raw_max(m.bps)
+							gv = maxv2 - gv
+						end
+						local av: u32 = _opaque_raw(&ctx)
+						if m.ch_in_block == 2 then
+							av = _read_sample(block_ptr, row_off2, base + 1, m.bps)
+						end
+						pix.r = gv
+						pix.g = gv
+						pix.b = gv
+						pix.a = av
+						_write_pix(&ctx, sx, sy, &pix)
+					else
+						local chb2: u64 = m.samples as u64
+						local base2: u64 = cx * chb2
+						pix.r = _read_sample(block_ptr, row_off2, base2, m.bps)
+						pix.g = _read_sample(block_ptr, row_off2, base2 + 1, m.bps)
+						pix.b = _read_sample(block_ptr, row_off2, base2 + 2, m.bps)
+						if chb2 == 4 then
+							pix.a = _read_sample(block_ptr, row_off2, base2 + 3, m.bps)
+						else
+							pix.a = _opaque_raw(&ctx)
+						end
+						_write_pix(&ctx, sx, sy, &pix)
+					end
+					cx = cx + 1
+				end
+				cy = cy + 1
+			end
+		end
+		bi = bi + 1
+	end
+
+	if desc.frame_out ~= nil then
+		local fout: *it.FrameInfo = desc.frame_out
+		fout.x = 0
+		fout.y = 0
+		fout.width = m.width
+		fout.height = m.height
+		fout.delay_ms = 0
+		fout.index = desc.frame_index
+		fout.bg_rgba = 0
+		fout.dispose_op = it.DISPOSE_NONE
+		fout.blend_op = it.BLEND_SOURCE
+		fout.flags = 0
+	end
+	if desc.info_out ~= nil then
+		_fill_info(&m, pages, desc.info_out)
+		desc.info_out.pixel_format = fmt
+		desc.info_out.decoded_bytes = total
+		desc.info_out.channels = out_ch as u8
+		desc.info_out.bit_depth = out_depth as u8
+	end
+	return it.OK
+end
+
+// ============================================================================
+// Encoder
+// ============================================================================
+
+function _enc_spec(fmt: u32, spec: *_EncSpec): bool
+	if fmt == it.FMT_RGBA8 then
+		spec.samples = 4
+		spec.bps = 8
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 1
+		spec.extra_count = 1
+		spec.bpp = 4
+		return true
+	elseif fmt == it.FMT_RGB8 then
+		spec.samples = 3
+		spec.bps = 8
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 3
+		return true
+	elseif fmt == it.FMT_GRAY8 then
+		spec.samples = 1
+		spec.bps = 8
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_BLACK_IS_ZERO
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 1
+		return true
+	elseif fmt == it.FMT_GRAYA8 then
+		spec.samples = 2
+		spec.bps = 8
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_BLACK_IS_ZERO
+		spec.has_alpha = 1
+		spec.extra_count = 1
+		spec.bpp = 2
+		return true
+	elseif fmt == it.FMT_RGBA16 then
+		spec.samples = 4
+		spec.bps = 16
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 1
+		spec.extra_count = 1
+		spec.bpp = 8
+		return true
+	elseif fmt == it.FMT_RGB16 then
+		spec.samples = 3
+		spec.bps = 16
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 6
+		return true
+	elseif fmt == it.FMT_GRAY16 then
+		spec.samples = 1
+		spec.bps = 16
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_BLACK_IS_ZERO
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 2
+		return true
+	elseif fmt == it.FMT_GRAYA16 then
+		spec.samples = 2
+		spec.bps = 16
+		spec.sample_format = 1
+		spec.photometric = _PHOTO_BLACK_IS_ZERO
+		spec.has_alpha = 1
+		spec.extra_count = 1
+		spec.bpp = 4
+		return true
+	elseif fmt == it.FMT_RGBA32F then
+		spec.samples = 4
+		spec.bps = 32
+		spec.sample_format = 3
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 1
+		spec.extra_count = 1
+		spec.bpp = 16
+		return true
+	elseif fmt == it.FMT_RGB32F then
+		spec.samples = 3
+		spec.bps = 32
+		spec.sample_format = 3
+		spec.photometric = _PHOTO_RGB
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 12
+		return true
+	elseif fmt == it.FMT_GRAY32F then
+		spec.samples = 1
+		spec.bps = 32
+		spec.sample_format = 3
+		spec.photometric = _PHOTO_BLACK_IS_ZERO
+		spec.has_alpha = 0
+		spec.extra_count = 0
+		spec.bpp = 4
+		return true
+	end
+	return false
+end
+
+function _put_ifd_entry(dst: *u8, idx: u32, tag: u32, ftype: u32, count: u32, value: u32)
+	local off: u64 = 10 + (idx as u64) * 12
+	_wr_u16_le(dst, off, tag)
+	_wr_u16_le(dst, off + 2, ftype)
+	_wr_u32_le(dst, off + 4, count)
+	_wr_u32_le(dst, off + 8, value)
+end
+
+export function encode_bound(width: u32, height: u32, flags: u32): usize
+	local _flags: u32 = flags
+	if width == 0 or height == 0 then
+		return 0
+	end
+	if width > 0x7FFFFFFF or height > 0x7FFFFFFF then
+		return 0
+	end
+	local w64: u64 = width as u64
+	local h64: u64 = height as u64
+	if w64 > (0xFFFFFFFFFFFFFFFF - 1) / 16 then
+		return 0
+	end
+	local row_bytes: u64 = w64 * 16
+	if h64 > (0xFFFFFFFFFFFFFFFF / row_bytes) then
+		return 0
+	end
+	local raw: u64 = row_bytes * h64
+	if raw > 0xFFFFFFFF - 16384 then
+		return 0
+	end
+	local data_bound: u64 = raw + (raw >> 3) + (raw >> 7) + 1024
+	if h64 > (0xFFFFFFFFFFFFFFFF / 16) then
+		return 0
+	end
+	local row_overhead: u64 = h64 * 24
+	if data_bound > (0xFFFFFFFFFFFFFFFF - row_overhead) then
+		return 0
+	end
+	local total: u64 = data_bound + row_overhead + 512
+	if total > 0xFFFFFFFF then
+		return 0
+	end
+	return total as usize
+end
+
+export function encode(desc: *const it.EncodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	local dst_cap: u64 = desc.dst_capacity as u64
+	local scratch: *u8 = desc.scratch_ptr
+	local scratch_len: u64 = desc.scratch_len as u64
+	if src == nil or dst == nil then
+		return it.ERR_INVALID
+	end
+	if desc.width == 0 or desc.height == 0 then
+		return it.ERR_INVALID
+	end
+	if desc.width > 0x7FFFFFFF or desc.height > 0x7FFFFFFF then
+		return it.ERR_OVERFLOW
+	end
+
+	local spec: _EncSpec
+	if not _enc_spec(desc.src_format, &spec) then
+		return it.ERR_UNSUPPORTED
+	end
+	local w64: u64 = desc.width as u64
+	local h64: u64 = desc.height as u64
+	if w64 > (0xFFFFFFFFFFFFFFFF / spec.bpp) then
+		return it.ERR_OVERFLOW
+	end
+	local row_bytes: u64 = w64 * spec.bpp
+	local stride: u64 = desc.stride_bytes as u64
+	if stride == 0 then
+		stride = row_bytes
+	elseif stride < row_bytes then
+		return it.ERR_INVALID
+	end
+	if h64 > (0xFFFFFFFFFFFFFFFF / row_bytes) then
+		return it.ERR_OVERFLOW
+	end
+	local raw_len: u64 = row_bytes * h64
+
+	local comp: u32 = _COMP_NONE
+	local strip_count: u64 = 1
+	local rows_per_strip: u32 = desc.height
+	if (desc.flags & it.ENC_FLAG_RLE) ~= 0 then
+		comp = _COMP_PACKBITS
+	elseif (desc.flags & it.ENC_FLAG_LOSSLESS) ~= 0 then
+		comp = _COMP_DEFLATE
+		if raw_len > 0xFFFFFFFF then
+			return it.ERR_OVERFLOW
+		end
+		if scratch == nil or scratch_len < _CODEC_SCRATCH_DEFLATE then
+			return it.ERR_BUFFER
+		end
+		if stride ~= row_bytes then
+			strip_count = h64
+			rows_per_strip = 1
+		end
+	end
+
+	local entry_count: u32 = 13
+	if spec.has_alpha ~= 0 then
+		entry_count = 14
+	end
+	local ifd_size: u64 = 2 + (entry_count as u64) * 12 + 4
+	local ool_pos: u64 = 8 + ifd_size
+	local bits_ool_off: u64 = 0
+	local sf_ool_off: u64 = 0
+	local offs_ool_off: u64 = 0
+	local cnts_ool_off: u64 = 0
+	if spec.samples > 2 then
+		bits_ool_off = ool_pos
+		ool_pos = ool_pos + (spec.samples as u64) * 2
+		sf_ool_off = ool_pos
+		ool_pos = ool_pos + (spec.samples as u64) * 2
+	end
+	if strip_count > 1 then
+		offs_ool_off = ool_pos
+		ool_pos = ool_pos + strip_count * 4
+		cnts_ool_off = ool_pos
+		ool_pos = ool_pos + strip_count * 4
+	end
+	local data_start: u64 = ool_pos
+	if data_start > 0xFFFFFFFF then
+		return it.ERR_OVERFLOW
+	end
+	if dst_cap < data_start then
+		return it.ERR_BUFFER
+	end
+
+	if spec.samples > 2 then
+		local si: u32 = 0
+		while si < spec.samples do
+			_wr_u16_le(dst, bits_ool_off + (si as u64) * 2, spec.bps)
+			_wr_u16_le(dst, sf_ool_off + (si as u64) * 2, spec.sample_format)
+			si = si + 1
+		end
+	end
+
+	local pos: u64 = data_start
+	local data_len: u64 = 0
+	if comp == _COMP_NONE then
+		if raw_len > (0xFFFFFFFF - data_start) then
+			return it.ERR_OVERFLOW
+		end
+		local total_need: u64 = data_start + raw_len
+		if dst_cap < total_need then
+			return it.ERR_BUFFER
+		end
+		if total_need > 0xFFFFFFFF then
+			return it.ERR_OVERFLOW
+		end
+		local y: u64 = 0
+		while y < h64 do
+			_copy_bytes(_ptr_m(dst, data_start + y * row_bytes), _ptr_c(src, y * stride), row_bytes)
+			y = y + 1
+		end
+		pos = total_need
+		data_len = raw_len
+	elseif comp == _COMP_PACKBITS then
+		local y2: u64 = 0
+		while y2 < h64 do
+			local pdesc: packbits.PackBitsDesc
+			pdesc.src = _ptr_c(src, y2 * stride)
+			pdesc.src_len = row_bytes as usize
+			pdesc.dst = _ptr_m(dst, pos)
+			pdesc.dst_capacity = (dst_cap - pos) as usize
+			local outlen, prc = packbits.compress(&pdesc)
+			if prc ~= packbits.OK then
+				if prc == packbits.ERR_INVALID then
+					return it.ERR_INVALID
+				end
+				if prc == packbits.ERR_BUFFER then
+					return it.ERR_BUFFER
+				end
+				return it.ERR_CORRUPT
+			end
+			if (outlen as u64) > (0xFFFFFFFF - pos) then
+				return it.ERR_OVERFLOW
+			end
+			pos = pos + (outlen as u64)
+			y2 = y2 + 1
+		end
+		data_len = pos - data_start
+	else
+		if strip_count == 1 then
+			local outlen2, ok = deflate.zlib_compress(src, raw_len as usize, _ptr_m(dst, pos), (dst_cap - pos) as usize, scratch)
+			if not ok then
+				return it.ERR_BUFFER
+			end
+			if (outlen2 as u64) > (0xFFFFFFFF - pos) then
+				return it.ERR_OVERFLOW
+			end
+			pos = pos + (outlen2 as u64)
+			data_len = outlen2 as u64
+		else
+			local y3: u64 = 0
+			while y3 < h64 do
+				if pos > 0xFFFFFFFF then
+					return it.ERR_OVERFLOW
+				end
+				local outlen3, ok3 = deflate.zlib_compress(_ptr_c(src, y3 * stride), row_bytes as usize, _ptr_m(dst, pos), (dst_cap - pos) as usize, scratch)
+				if not ok3 then
+					return it.ERR_BUFFER
+				end
+				if (outlen3 as u64) > (0xFFFFFFFF - pos) then
+					return it.ERR_OVERFLOW
+				end
+				_wr_u32_le(dst, offs_ool_off + y3 * 4, pos as u32)
+				_wr_u32_le(dst, cnts_ool_off + y3 * 4, outlen3 as u32)
+				pos = pos + (outlen3 as u64)
+				y3 = y3 + 1
+			end
+		end
+	end
+
+	if pos > 0xFFFFFFFF then
+		return it.ERR_OVERFLOW
+	end
+
+	// Header: Classic TIFF, little-endian, IFD at offset 8.
+	dst[0] = 0x49
+	dst[1] = 0x49
+	_wr_u16_le(dst, 2, 42)
+	_wr_u32_le(dst, 4, 8)
+	_wr_u16_le(dst, 8, entry_count)
+
+	local bits_inline: u32 = spec.bps
+	if spec.samples == 2 then
+		bits_inline = spec.bps | (spec.bps << 16)
+	end
+	local sf_inline: u32 = spec.sample_format
+	if spec.samples == 2 then
+		sf_inline = spec.sample_format | (spec.sample_format << 16)
+	end
+	local bits_val: u32 = bits_inline
+	if spec.samples > 2 then
+		bits_val = bits_ool_off as u32
+	end
+	local sf_val: u32 = sf_inline
+	if spec.samples > 2 then
+		sf_val = sf_ool_off as u32
+	end
+	local offs_val: u32 = data_start as u32
+	if strip_count > 1 then
+		offs_val = offs_ool_off as u32
+	end
+	local cnts_val: u32 = data_len as u32
+	if strip_count > 1 then
+		cnts_val = cnts_ool_off as u32
+	end
+
+	_put_ifd_entry(dst, 0, 256, 4, 1, desc.width)
+	_put_ifd_entry(dst, 1, 257, 4, 1, desc.height)
+	_put_ifd_entry(dst, 2, 258, 3, spec.samples, bits_val)
+	_put_ifd_entry(dst, 3, 259, 3, 1, comp)
+	_put_ifd_entry(dst, 4, 262, 3, 1, spec.photometric)
+	_put_ifd_entry(dst, 5, 273, 4, strip_count as u32, offs_val)
+	_put_ifd_entry(dst, 6, 274, 3, 1, 1)
+	_put_ifd_entry(dst, 7, 277, 3, 1, spec.samples)
+	_put_ifd_entry(dst, 8, 278, 4, 1, rows_per_strip)
+	_put_ifd_entry(dst, 9, 279, 4, strip_count as u32, cnts_val)
+	_put_ifd_entry(dst, 10, 284, 3, 1, 1)
+	_put_ifd_entry(dst, 11, 317, 3, 1, 1)
+	local ent_idx: u32 = 12
+	if spec.has_alpha ~= 0 then
+		_put_ifd_entry(dst, ent_idx, 338, 3, 1, 2)
+		ent_idx = ent_idx + 1
+	end
+	_put_ifd_entry(dst, ent_idx, 339, 3, spec.samples, sf_val)
+	_wr_u32_le(dst, 10 + (entry_count as u64) * 12, 0)
+
+	if desc.out_bytes ~= nil then
+		desc.out_bytes.* = pos as usize
+	end
+	return it.OK
+end
+
+end

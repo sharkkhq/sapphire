@@ -1,0 +1,2508 @@
+// tools/formats/webp.hydro — Layer 1 Freestanding IETF RFC 9649 WebP Container + VP8L Lossless Codec
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
+// Supports:
+//   - RIFF/WEBP container via std/parse/riff.asm:
+//       * Simple Lossless (VP8L)
+//       * Simple Lossy (VP8  keyframe header probe/decode_header; decode returns ERR_UNSUPPORTED)
+//       * Extended (VP8X) + Animated (ANIM / ANMF with nested VP8L frames)
+//   - Full RFC 9649 §3 VP8L Lossless Decoder:
+//       * All 4 transforms (Predictor 0..13, Color, Subtract-Green, Color-Indexing 1/2/4/8-bit)
+//       * Color Cache (1..11 bits)
+//       * Simple & Normal canonical Huffman prefix codes + Meta-Huffman prefix-code images
+//       * LZ77 backward references + exact 120-entry 2D distance mapping
+//   - RFC 9649 VP8L Lossless Encoder:
+//       * FMT_RGBA8 and FMT_RGB8 -> RIFF/WEBP/VP8L
+//       * Subtract-Green transform + LZ77 hash-chain matching + length-limited canonical Huffman
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+import "std/parse/riff.asm" as riff
+
+// ---- WebP FourCC Constants (Little-Endian) ----
+
+const FOURCC_VP8: u32  = 0x20385056 // "VP8 "
+const FOURCC_VP8L: u32 = 0x4C385056 // "VP8L"
+const FOURCC_VP8X: u32 = 0x58385056 // "VP8X"
+const FOURCC_ANIM: u32 = 0x4D494E41 // "ANIM"
+const FOURCC_ANMF: u32 = 0x464D4E41 // "ANMF"
+
+const VP8L_SIGNATURE: u8 = 0x2F
+const MAX_VP8L_DIM: u32  = 16384
+const MAX_CODE_LEN: u32  = 15
+const MAX_ALPHABET: u32  = 2328 // 256 + 24 + (1 << 11)
+
+enum _Vp8lTransform: u32
+	Predictor = 0
+	Color = 1
+	SubtractGreen = 2
+	ColorIndexing = 3
+end
+
+const DEC_SCRATCH_BASE: u64 = 262144
+const ENC_HASH_SLOTS: u32   = 4096
+const ENC_HASH_BYTES: u64   = 16384
+const ENC_HUFF_BYTES: u64   = 32768
+
+// ---- Internal Structs ----
+
+struct _WebpMeta
+	canvas_w: u32
+	canvas_h: u32
+	is_extended: u32
+	is_animated: u32
+	is_lossy: u32
+	has_alpha: u32
+	frame_count: u32
+	loop_count: u32
+	bg_rgba: u32
+	frame_found: u32
+	fx: u32
+	fy: u32
+	fw: u32
+	fh: u32
+	delay_ms: u32
+	dispose_op: u8
+	blend_op: u8
+	_pad0: u16
+	bit_is_lossy: u32
+	bit_len: u32
+	bit_ptr: *const u8
+	scratch_needed: u64
+	decoded_bytes: u64
+end
+
+struct _BitReader
+	src: *const u8
+	len: u64
+	pos: u64
+	bits: u64
+	nbits: u32
+	eof_err: u32
+end
+
+struct _BitWriter
+	dst: *u8
+	cap: u64
+	pos: u64
+	bits: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _ScratchBump
+	base: *u8
+	cap: u64
+	pos: u64
+end
+
+struct _HuffTree
+	is_single: u32
+	single_sym: u32
+	lut8: [256]u32
+	first_code: [16]u32
+	first_sym: [16]u32
+	count: [16]u32
+	syms_ptr: *u16
+	num_syms: u32
+	_pad: u32
+end
+
+struct _HuffGroup
+	green: _HuffTree
+	red: _HuffTree
+	blue: _HuffTree
+	alpha: _HuffTree
+	dist: _HuffTree
+end
+
+struct _TransformRec
+	ttype: u32
+	size_bits: u32
+	orig_w: u32
+	sub_w: u32
+	sub_h: u32
+	table_size: u32
+	xbits: u32
+	_pad: u32
+	sub_ptr: *u32
+end
+
+struct _Vp8lDecCtx
+	br: _BitReader
+	bump: _ScratchBump
+	code_lens: *u8
+	clc_tree: *_HuffTree
+end
+
+struct _EncTreeData
+	lens: *u8
+	codes: *u32
+	alphabet: u32
+	_pad: u32
+end
+
+struct _Vp8lOut
+	argb: *u32
+	width: u32
+	height: u32
+end
+
+struct _DstWrite
+	dst: *u8
+	dst_w: u32
+	fx: u32
+	fy: u32
+	out_fmt: u32
+end
+
+region text
+
+// ============================================================================
+// Byte & Scratch Helpers
+// ============================================================================
+
+function _rd_u16_le(p: *const u8, off: u64): u32
+	local c0: u32 = p[off] as u32
+	local c1: u32 = p[off + 1] as u32
+	return c0 | (c1 << 8)
+end
+
+function _rd_u24_le(p: *const u8, off: u64): u32
+	local c0: u32 = p[off] as u32
+	local c1: u32 = p[off + 1] as u32
+	local c2: u32 = p[off + 2] as u32
+	return c0 | (c1 << 8) | (c2 << 16)
+end
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local c0: u32 = p[off] as u32
+	local c1: u32 = p[off + 1] as u32
+	local c2: u32 = p[off + 2] as u32
+	local c3: u32 = p[off + 3] as u32
+	return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+end
+
+function _zero_mem(dst: *u8, count: u64)
+	local i: u64 = 0
+	while i < count do
+		dst[i] = 0
+		i = i + 1
+	end
+end
+
+function _bump_alloc(bump: *_ScratchBump, bytes: u64): *u8
+	local aligned: u64 = (bump.pos + 7) & 0xFFFFFFFFFFFFFFF8
+	if bytes > bump.cap or aligned > (bump.cap - bytes) then
+		return nil
+	end
+	local ptr: *u8 = ((bump.base as u64) + aligned) as *u8
+	bump.pos = aligned + bytes
+	return ptr
+end
+
+// ============================================================================
+// LSB-First Bitstream Reader & Writer
+// ============================================================================
+
+function _br_init(br: *_BitReader, src: *const u8, len: u64)
+	br.src = src
+	br.len = len
+	br.pos = 0
+	br.bits = 0
+	br.nbits = 0
+	br.eof_err = 0
+end
+
+function _br_fill(br: *_BitReader)
+	while br.nbits <= 56 and br.pos < br.len do
+		local b: u64 = br.src[br.pos] as u64
+		br.bits = br.bits | (b << (br.nbits as u64))
+		br.pos = br.pos + 1
+		br.nbits = br.nbits + 8
+	end
+end
+
+function _br_read(br: *_BitReader, n: u32): u32
+	if n == 0 then
+		return 0
+	end
+	if br.nbits < n then
+		_br_fill(br)
+	end
+	if br.nbits < n then
+		br.eof_err = 1
+		return 0
+	end
+	local mask: u64 = ((1 as u64) << (n as u64)) - 1
+	local val: u32 = (br.bits & mask) as u32
+	br.bits = br.bits >> (n as u64)
+	br.nbits = br.nbits - n
+	return val
+end
+
+function _br_peek(br: *_BitReader, n: u32): u32
+	if br.nbits < n then
+		_br_fill(br)
+	end
+	local mask: u64 = ((1 as u64) << (n as u64)) - 1
+	return (br.bits & mask) as u32
+end
+
+function _br_consume(br: *_BitReader, n: u32)
+	if n == 0 then
+		return
+	end
+	if br.nbits < n then
+		_br_fill(br)
+	end
+	if br.nbits < n then
+		br.eof_err = 1
+		br.nbits = 0
+		br.bits = 0
+		return
+	end
+	br.bits = br.bits >> (n as u64)
+	br.nbits = br.nbits - n
+end
+
+function _bw_init(bw: *_BitWriter, dst: *u8, cap: u64)
+	bw.dst = dst
+	bw.cap = cap
+	bw.pos = 0
+	bw.bits = 0
+	bw.nbits = 0
+	bw.overflow = 0
+end
+
+function _bw_put(bw: *_BitWriter, val: u32, n: u32)
+	if n == 0 then
+		return
+	end
+	local mask: u64 = ((1 as u64) << (n as u64)) - 1
+	bw.bits = bw.bits | (((val as u64) & mask) << (bw.nbits as u64))
+	bw.nbits = bw.nbits + n
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			bw.nbits = 0
+			bw.bits = 0
+			return
+		end
+		bw.dst[bw.pos] = (bw.bits & 0xFF) as u8
+		bw.pos = bw.pos + 1
+		bw.bits = bw.bits >> 8
+		bw.nbits = bw.nbits - 8
+	end
+end
+
+function _bw_flush(bw: *_BitWriter)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return
+		end
+		bw.dst[bw.pos] = (bw.bits & 0xFF) as u8
+		bw.pos = bw.pos + 1
+		bw.bits = 0
+		bw.nbits = 0
+	end
+end
+
+// ============================================================================
+// Bit Reversal & RFC 9649 Tables
+// ============================================================================
+
+function _bitrev(code: u32, nbits: u32): u32
+	local out: u32 = 0
+	local i: u32 = 0
+	local c: u32 = code
+	while i < nbits do
+		out = (out << 1) | (c & 1)
+		c = c >> 1
+		i = i + 1
+	end
+	return out
+end
+
+function _clc_order(idx: u32): u32
+	if idx == 0 then
+		return 17
+	elseif idx == 1 then
+		return 18
+	elseif idx == 8 then
+		return 16
+	elseif idx > 8 then
+		return idx - 3
+	end
+	return idx - 2
+end
+
+function _dist_map_byte(idx: u32): u32
+	local word_idx: u32 = idx >> 3
+	local shift: u64 = ((idx & 7) << 3) as u64
+	local w: u64 = 0
+	match word_idx
+		when 0 then w = 0x6282907261818071
+		when 1 then w = 0x6383A07352925191
+		when 2 then w = 0xB07442A2539341A1
+		when 3 then w = 0x549443A331B16484
+		when 4 then w = 0xC033B344A47532B2
+		when 5 then w = 0x22C2559521C16585
+		when 6 then w = 0xD07623C345A534B4
+		when 7 then w = 0x12D2569611D16686
+		when 8 then w = 0x13D346A624C435B5
+		when 9 then w = 0x01E125C56787E077
+		when 10 then w = 0x02E2579714D436B6
+		when 11 then w = 0x15D526C603E347A7
+		when 12 then w = 0xD6F2F104E437B7F0
+		when 13 then w = 0xD7F405E527C7F316
+		when 14 then w = 0xF7F607E7F506E617
+	end
+	return ((w >> shift) & 0xFF) as u32
+end
+
+function _plane_to_code(xsize: u32, plane_code: u32): u32
+	if plane_code > 120 then
+		return plane_code - 120
+	end
+	if plane_code == 0 then
+		return 1
+	end
+	local entry: u32 = _dist_map_byte(plane_code - 1)
+	local dx: i32 = ((entry >> 4) as i32) - 7
+	local dy: i32 = (entry & 0x0F) as i32
+	local dist: i64 = (dy as i64) * (xsize as i64) + (dx as i64)
+	if dist < 1 then
+		return 1
+	end
+	return dist as u32
+end
+
+function _cc_hash(argb: u32, cc_bits: u32): u32
+	local prod: u32 = (0x1e35a7bd as u32) * argb
+	return prod >> (32 - cc_bits)
+end
+
+// ============================================================================
+// ARGB Pixel Arithmetic & VP8L Predictors (RFC 9649 §3.4)
+// ============================================================================
+
+function _add_argb(a: u32, b: u32): u32
+	local c0: u32 = ((a & 0xFF) + (b & 0xFF)) & 0xFF
+	local c1: u32 = (((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) & 0xFF
+	local c2: u32 = (((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) & 0xFF
+	local c3: u32 = (((a >> 24) & 0xFF) + ((b >> 24) & 0xFF)) & 0xFF
+	return c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)
+end
+
+function _avg2(a: u32, b: u32): u32
+	return (a & b) + (((a ^ b) & 0xFEFEFEFE) >> 1)
+end
+
+function _abs_i32(x: i32): i32
+	if x < 0 then
+		return -x
+	end
+	return x
+end
+
+function _clamp_u8(x: i32): u32
+	if x < 0 then
+		return 0
+	end
+	if x > 255 then
+		return 255
+	end
+	return x as u32
+end
+
+function _pred_select(left: u32, top: u32, tl: u32): u32
+	local pL: i32 = 0
+	local pT: i32 = 0
+	local shift: u32 = 0
+	while shift < 32 do
+		local lc: i32 = ((left >> shift) & 0xFF) as i32
+		local tc: i32 = ((top >> shift) & 0xFF) as i32
+		local tlc: i32 = ((tl >> shift) & 0xFF) as i32
+		local pred: i32 = lc + tc - tlc
+		pL = pL + _abs_i32(pred - lc)
+		pT = pT + _abs_i32(pred - tc)
+		shift = shift + 8
+	end
+	if pL < pT then
+		return left
+	end
+	return top
+end
+
+function _pred_clamp_full(left: u32, top: u32, tl: u32): u32
+	local out: u32 = 0
+	local shift: u32 = 0
+	while shift < 32 do
+		local lc: i32 = ((left >> shift) & 0xFF) as i32
+		local tc: i32 = ((top >> shift) & 0xFF) as i32
+		local tlc: i32 = ((tl >> shift) & 0xFF) as i32
+		out = out | (_clamp_u8(lc + tc - tlc) << shift)
+		shift = shift + 8
+	end
+	return out
+end
+
+function _pred_clamp_half(a: u32, b: u32): u32
+	local out: u32 = 0
+	local shift: u32 = 0
+	while shift < 32 do
+		local ac: i32 = ((a >> shift) & 0xFF) as i32
+		local bc: i32 = ((b >> shift) & 0xFF) as i32
+		local val: i32 = ac + ((ac - bc) / 2)
+		out = out | (_clamp_u8(val) << shift)
+		shift = shift + 8
+	end
+	return out
+end
+
+function _eval_predictor(mode: u32, left: u32, top: u32, tl: u32, tr: u32): u32
+	match mode
+		when 0 then return 0xFF000000
+		when 1 then return left
+		when 2 then return top
+		when 3 then return tr
+		when 4 then return tl
+		when 5 then return _avg2(_avg2(left, tr), top)
+		when 6 then return _avg2(left, tl)
+		when 7 then return _avg2(left, top)
+		when 8 then return _avg2(tl, top)
+		when 9 then return _avg2(top, tr)
+		when 10 then return _avg2(_avg2(left, tl), _avg2(top, tr))
+		when 11 then return _pred_select(left, top, tl)
+		when 12 then return _pred_clamp_full(left, top, tl)
+		when 13 then return _pred_clamp_half(_avg2(left, top), tl)
+	end
+	return 0xFF000000
+end
+
+function _color_delta(t: u32, c: u32): i32
+	local ts: i32 = ((t & 0xFF) as u8 as i8) as i32
+	local cs: i32 = ((c & 0xFF) as u8 as i8) as i32
+	return (ts * cs) >> 5
+end
+
+// ============================================================================
+// Inverse VP8L Transforms (RFC 9649 §3.4)
+// ============================================================================
+
+function _inv_predictor(pix: *u32, w: u32, h: u32, tr: *const _TransformRec): i32
+	local sub: *u32 = tr.sub_ptr
+	local sub_w: u32 = tr.sub_w
+	local sb: u32 = tr.size_bits
+
+	// (0, 0) uses 0xFF000000
+	pix[0] = _add_argb(pix[0], 0xFF000000)
+
+	// Top row (y == 0, x > 0): predictor is Left
+	local x: u32 = 1
+	while x < w do
+		pix[x as u64] = _add_argb(pix[x as u64], pix[(x - 1) as u64])
+		x = x + 1
+	end
+
+	// Remaining rows
+	local y: u32 = 1
+	while y < h do
+		local row_off: u64 = (y as u64) * (w as u64)
+		local prev_off: u64 = ((y - 1) as u64) * (w as u64)
+
+		// Left column (x == 0): predictor is Top
+		pix[row_off] = _add_argb(pix[row_off], pix[prev_off])
+
+		local sub_row: u64 = ((y >> sb) as u64) * (sub_w as u64)
+		x = 1
+		while x < w do
+			local mode: u32 = (sub[sub_row + ((x >> sb) as u64)] >> 8) & 0xFF
+			if mode > 13 then
+				return it.ERR_CORRUPT
+			end
+			local cur_idx: u64 = row_off + (x as u64)
+			local left: u32 = pix[cur_idx - 1]
+			local top: u32 = pix[prev_off + (x as u64)]
+			local tl: u32 = pix[prev_off + ((x - 1) as u64)]
+			// Per RFC 9649 §3.4.1, TR for x == w - 1 wraps to pix[row_off] == pix[prev_off + w]
+			local tr_px: u32 = pix[prev_off + ((x + 1) as u64)]
+			local pred: u32 = _eval_predictor(mode, left, top, tl, tr_px)
+			pix[cur_idx] = _add_argb(pix[cur_idx], pred)
+			x = x + 1
+		end
+		y = y + 1
+	end
+	return it.OK
+end
+
+function _inv_color(pix: *u32, w: u32, h: u32, tr: *const _TransformRec)
+	local sub: *u32 = tr.sub_ptr
+	local sub_w: u32 = tr.sub_w
+	local sb: u32 = tr.size_bits
+
+	local y: u32 = 0
+	while y < h do
+		local row_off: u64 = (y as u64) * (w as u64)
+		local sub_row: u64 = ((y >> sb) as u64) * (sub_w as u64)
+		local x: u32 = 0
+		while x < w do
+			local cte: u32 = sub[sub_row + ((x >> sb) as u64)]
+			local g2r: u32 = cte & 0xFF
+			local g2b: u32 = (cte >> 8) & 0xFF
+			local r2b: u32 = (cte >> 16) & 0xFF
+
+			local idx: u64 = row_off + (x as u64)
+			local argb: u32 = pix[idx]
+			local alpha: u32 = (argb >> 24) & 0xFF
+			local r: i32 = ((argb >> 16) & 0xFF) as i32
+			local g: u32 = (argb >> 8) & 0xFF
+			local b: i32 = (argb & 0xFF) as i32
+
+			r = (r + _color_delta(g2r, g)) & 0xFF
+			b = (b + _color_delta(g2b, g)) & 0xFF
+			b = (b + _color_delta(r2b, r as u32)) & 0xFF
+
+			pix[idx] = (alpha << 24) | ((r as u32) << 16) | (g << 8) | (b as u32)
+			x = x + 1
+		end
+		y = y + 1
+	end
+end
+
+function _inv_subtract_green(pix: *u32, count: u64)
+	local i: u64 = 0
+	while i < count do
+		local argb: u32 = pix[i]
+		local g: u32 = (argb >> 8) & 0xFF
+		local r: u32 = (((argb >> 16) & 0xFF) + g) & 0xFF
+		local b: u32 = ((argb & 0xFF) + g) & 0xFF
+		pix[i] = (argb & 0xFF00FF00) | (r << 16) | b
+		i = i + 1
+	end
+end
+
+function _inv_color_indexing(pix: *u32, h: u32, tr: *const _TransformRec)
+	local pal: *u32 = tr.sub_ptr
+	local table_size: u32 = tr.table_size
+	local orig_w: u32 = tr.orig_w
+	local xbits: u32 = tr.xbits
+
+	if xbits == 0 then
+		local total: u64 = (orig_w as u64) * (h as u64)
+		local i: u64 = 0
+		while i < total do
+			local idx: u32 = (pix[i] >> 8) & 0xFF
+			if idx < table_size then
+				pix[i] = pal[idx as u64]
+			else
+				pix[i] = 0
+			end
+			i = i + 1
+		end
+		return
+	end
+
+	local bundled_w: u32 = (orig_w + ((1 as u32) << xbits) - 1) >> xbits
+	local bpp: u32 = 8 >> xbits
+	local mask: u32 = ((1 as u32) << bpp) - 1
+	local pix_mask: u32 = ((1 as u32) << xbits) - 1
+
+	// Reverse order for safe in-place unbundling
+	local y: i64 = (h as i64) - 1
+	while y >= 0 do
+		local src_row: u64 = (y as u64) * (bundled_w as u64)
+		local dst_row: u64 = (y as u64) * (orig_w as u64)
+		local x: i64 = (orig_w as i64) - 1
+		while x >= 0 do
+			local xu: u32 = x as u32
+			local packed: u32 = (pix[src_row + ((xu >> xbits) as u64)] >> 8) & 0xFF
+			local shift: u32 = (xu & pix_mask) * bpp
+			local idx: u32 = (packed >> shift) & mask
+			if idx < table_size then
+				pix[dst_row + (xu as u64)] = pal[idx as u64]
+			else
+				pix[dst_row + (xu as u64)] = 0
+			end
+			x = x - 1
+		end
+		y = y - 1
+	end
+end
+
+// ============================================================================
+// Canonical Huffman Prefix Code Decoder (RFC 9649 §3.5.2)
+// ============================================================================
+
+function _huff_build(tree: *_HuffTree, lens: *const u8, alphabet: u32, bump: *_ScratchBump): i32
+	_zero_mem(tree as *u8, sizeof(_HuffTree) as u64)
+
+	local total_syms: u32 = 0
+	local last_sym: u32 = 0
+	local sym: u32 = 0
+	while sym < alphabet do
+		local cl: u32 = lens[sym as u64] as u32
+		if cl > MAX_CODE_LEN then
+			return it.ERR_CORRUPT
+		end
+		if cl > 0 then
+			tree.count[cl as u64] = tree.count[cl as u64] + 1
+			total_syms = total_syms + 1
+			last_sym = sym
+		end
+		sym = sym + 1
+	end
+
+	if total_syms == 0 then
+		return it.ERR_CORRUPT
+	end
+	if total_syms == 1 then
+		tree.is_single = 1
+		tree.single_sym = last_sym
+		return it.OK
+	end
+
+	// Check Kraft completeness: sum(count[L] << (15 - L)) == (1 << 15)
+	local kraft: u32 = 0
+	local bits: u32 = 1
+	while bits <= MAX_CODE_LEN do
+		kraft = kraft + (tree.count[bits as u64] << (MAX_CODE_LEN - bits))
+		bits = bits + 1
+	end
+	if kraft ~= ((1 as u32) << MAX_CODE_LEN) then
+		return it.ERR_CORRUPT
+	end
+
+	// Allocate sorted symbol table in scratch
+	local syms_mem: *u8 = _bump_alloc(bump, (total_syms as u64) * 2)
+	if syms_mem == nil then
+		return it.ERR_BUFFER
+	end
+	tree.syms_ptr = syms_mem as *u16
+	tree.num_syms = total_syms
+
+	// Canonical first_code and first_sym per length
+	local next_code: [16]u32
+	local next_sym: [16]u32
+	local code: u32 = 0
+	local off: u32 = 0
+	bits = 1
+	while bits <= MAX_CODE_LEN do
+		tree.first_code[bits as u64] = code
+		tree.first_sym[bits as u64] = off
+		next_code[bits as u64] = code
+		next_sym[bits as u64] = off
+		code = (code + tree.count[bits as u64]) << 1
+		off = off + tree.count[bits as u64]
+		bits = bits + 1
+	end
+
+	// Populate sorted symbols and 8-bit fast LUT
+	sym = 0
+	while sym < alphabet do
+		local cl: u32 = lens[sym as u64] as u32
+		if cl > 0 then
+			local idx: u32 = next_sym[cl as u64]
+			next_sym[cl as u64] = idx + 1
+			tree.syms_ptr[idx as u64] = sym as u16
+
+			local c: u32 = next_code[cl as u64]
+			next_code[cl as u64] = c + 1
+
+			if cl <= 8 then
+				local rev: u32 = _bitrev(c, cl)
+				local step: u32 = (1 as u32) << cl
+				local entry: u32 = (cl << 16) | sym
+				local k: u32 = rev
+				while k < 256 do
+					tree.lut8[k as u64] = entry
+					k = k + step
+				end
+			end
+		end
+		sym = sym + 1
+	end
+
+	return it.OK
+end
+
+function _huff_decode(br: *_BitReader, tree: *const _HuffTree): u32
+	if tree.is_single ~= 0 then
+		return tree.single_sym
+	end
+
+	local peek8: u32 = _br_peek(br, 8)
+	local entry: u32 = tree.lut8[peek8 as u64]
+	if entry ~= 0 then
+		_br_consume(br, entry >> 16)
+		return entry & 0xFFFF
+	end
+
+	// Slow path: 9..15 bits
+	local peek15: u32 = _br_peek(br, MAX_CODE_LEN)
+	local msb: u32 = _bitrev(peek15, MAX_CODE_LEN)
+	local bits: u32 = 9
+	while bits <= MAX_CODE_LEN do
+		local cnt: u32 = tree.count[bits as u64]
+		if cnt > 0 then
+			local prefix: u32 = msb >> (MAX_CODE_LEN - bits)
+			local fc: u32 = tree.first_code[bits as u64]
+			if prefix >= fc and (prefix - fc) < cnt then
+				_br_consume(br, bits)
+				local sidx: u32 = tree.first_sym[bits as u64] + (prefix - fc)
+				return tree.syms_ptr[sidx as u64] as u32
+			end
+		end
+		bits = bits + 1
+	end
+
+	br.eof_err = 1
+	return 0
+end
+
+function _read_prefix_code(ctx: *_Vp8lDecCtx, tree: *_HuffTree, alphabet: u32): i32
+	local br: *_BitReader = &ctx.br
+	local use_simple: u32 = _br_read(br, 1)
+	if br.eof_err ~= 0 then
+		return it.ERR_CORRUPT
+	end
+
+	if use_simple ~= 0 then
+		_zero_mem(tree as *u8, sizeof(_HuffTree) as u64)
+		local num_syms: u32 = _br_read(br, 1) + 1
+		local is_first_8: u32 = _br_read(br, 1)
+		local sym0: u32 = 0
+		if is_first_8 ~= 0 then
+			sym0 = _br_read(br, 8)
+		else
+			sym0 = _br_read(br, 1)
+		end
+		if br.eof_err ~= 0 or sym0 >= alphabet then
+			return it.ERR_CORRUPT
+		end
+		if num_syms == 1 then
+			tree.is_single = 1
+			tree.single_sym = sym0
+			return it.OK
+		end
+		local sym1: u32 = _br_read(br, 8)
+		if br.eof_err ~= 0 or sym1 >= alphabet then
+			return it.ERR_CORRUPT
+		end
+		// RFC 9649 §3.5.2.1: sym0 -> bit 0, sym1 -> bit 1 (even if sym0 > sym1)
+		local e0: u32 = (1 << 16) | sym0
+		local e1: u32 = (1 << 16) | sym1
+		local k: u32 = 0
+		while k < 256 do
+			tree.lut8[k as u64] = e0
+			tree.lut8[(k + 1) as u64] = e1
+			k = k + 2
+		end
+		return it.OK
+	end
+
+	// Normal code length code
+	local num_clc: u32 = _br_read(br, 4) + 4
+	local clc_lens: [19]u8
+	local i: u32 = 0
+	while i < 19 do
+		clc_lens[i as u64] = 0
+		i = i + 1
+	end
+	i = 0
+	while i < num_clc do
+		clc_lens[_clc_order(i) as u64] = _br_read(br, 3) as u8
+		i = i + 1
+	end
+	if br.eof_err ~= 0 then
+		return it.ERR_CORRUPT
+	end
+
+	// Build temporary clc_tree using a saved bump mark so its symbol table is reclaimed
+	local saved_pos: u64 = ctx.bump.pos
+	local rc: i32 = _huff_build(ctx.clc_tree, &clc_lens[0], 19, &ctx.bump)
+	if rc ~= it.OK then
+		ctx.bump.pos = saved_pos
+		return rc
+	end
+
+	local use_max: u32 = _br_read(br, 1)
+	local max_tokens: u32 = alphabet
+	if use_max ~= 0 then
+		local len_nbits: u32 = 2 + 2 * _br_read(br, 3)
+		max_tokens = 2 + _br_read(br, len_nbits)
+		if max_tokens > alphabet then
+			ctx.bump.pos = saved_pos
+			return it.ERR_CORRUPT
+		end
+	end
+	if br.eof_err ~= 0 then
+		ctx.bump.pos = saved_pos
+		return it.ERR_CORRUPT
+	end
+
+	_zero_mem(ctx.code_lens, alphabet as u64)
+	local prev_len: u32 = 8
+	local sym: u32 = 0
+	while sym < alphabet do
+		if use_max ~= 0 then
+			if max_tokens == 0 then
+				break
+			end
+			max_tokens = max_tokens - 1
+		end
+		local cl: u32 = _huff_decode(br, ctx.clc_tree)
+		if br.eof_err ~= 0 then
+			ctx.bump.pos = saved_pos
+			return it.ERR_CORRUPT
+		end
+		if cl < 16 then
+			ctx.code_lens[sym as u64] = cl as u8
+			sym = sym + 1
+			if cl ~= 0 then
+				prev_len = cl
+			end
+		else
+			local repeat: u32 = 0
+			local rval: u8 = 0
+			if cl == 16 then
+				repeat = _br_read(br, 2) + 3
+				rval = prev_len as u8
+			elseif cl == 17 then
+				repeat = _br_read(br, 3) + 3
+				rval = 0
+			else
+				repeat = _br_read(br, 7) + 11
+				rval = 0
+			end
+			if br.eof_err ~= 0 or (sym + repeat) > alphabet then
+				ctx.bump.pos = saved_pos
+				return it.ERR_CORRUPT
+			end
+			local r: u32 = 0
+			while r < repeat do
+				ctx.code_lens[(sym + r) as u64] = rval
+				r = r + 1
+			end
+			sym = sym + repeat
+		end
+	end
+
+	ctx.bump.pos = saved_pos
+	return _huff_build(tree, ctx.code_lens, alphabet, &ctx.bump)
+end
+
+// ============================================================================
+// LZ77 Prefix Code & VP8L Image Stream Decoder (RFC 9649 §3.5)
+// ============================================================================
+
+function _read_lz77_prefix(br: *_BitReader, code: u32): u32
+	if code < 4 then
+		return code + 1
+	end
+	local extra_bits: u32 = (code - 2) >> 1
+	local offset: u32 = (2 + (code & 1)) << extra_bits
+	return offset + _br_read(br, extra_bits) + 1
+end
+
+function _decode_image_data(ctx: *_Vp8lDecCtx, out: *u32, w: u32, h: u32, is_toplevel: u32): i32
+	local br: *_BitReader = &ctx.br
+	local saved_bump: u64 = ctx.bump.pos
+
+	// Color Cache
+	local use_cc: u32 = _br_read(br, 1)
+	local cc_bits: u32 = 0
+	local cc_size: u32 = 0
+	local cc_ptr: *u32 = nil
+	if use_cc ~= 0 then
+		cc_bits = _br_read(br, 4)
+		if br.eof_err ~= 0 or cc_bits < 1 or cc_bits > 11 then
+			ctx.bump.pos = saved_bump
+			return it.ERR_CORRUPT
+		end
+		cc_size = (1 as u32) << cc_bits
+		local cc_mem: *u8 = _bump_alloc(&ctx.bump, (cc_size as u64) * 4)
+		if cc_mem == nil then
+			ctx.bump.pos = saved_bump
+			return it.ERR_BUFFER
+		end
+		_zero_mem(cc_mem, (cc_size as u64) * 4)
+		cc_ptr = cc_mem as *u32
+	end
+	if br.eof_err ~= 0 then
+		ctx.bump.pos = saved_bump
+		return it.ERR_CORRUPT
+	end
+
+	// Meta-Huffman (only when is_toplevel == 1)
+	local huff_bits: u32 = 0
+	local meta_w: u32 = 0
+	local meta_ptr: *u32 = nil
+	local num_groups: u32 = 1
+	if is_toplevel ~= 0 then
+		local use_meta: u32 = _br_read(br, 1)
+		if br.eof_err ~= 0 then
+			ctx.bump.pos = saved_bump
+			return it.ERR_CORRUPT
+		end
+		if use_meta ~= 0 then
+			huff_bits = _br_read(br, 3) + 2
+			if br.eof_err ~= 0 then
+				ctx.bump.pos = saved_bump
+				return it.ERR_CORRUPT
+			end
+			local tile: u32 = (1 as u32) << huff_bits
+			meta_w = (w + tile - 1) >> huff_bits
+			local meta_h: u32 = (h + tile - 1) >> huff_bits
+			local meta_n: u64 = (meta_w as u64) * (meta_h as u64)
+			local meta_mem: *u8 = _bump_alloc(&ctx.bump, meta_n * 4)
+			if meta_mem == nil then
+				ctx.bump.pos = saved_bump
+				return it.ERR_BUFFER
+			end
+			meta_ptr = meta_mem as *u32
+			local rc: i32 = _decode_image_data(ctx, meta_ptr, meta_w, meta_h, 0)
+			if rc ~= it.OK then
+				ctx.bump.pos = saved_bump
+				return rc
+			end
+			local max_g: u32 = 0
+			local mi: u64 = 0
+			while mi < meta_n do
+				local g: u32 = (meta_ptr[mi] >> 8) & 0xFFFF
+				if g > max_g then
+					max_g = g
+				end
+				mi = mi + 1
+			end
+			num_groups = max_g + 1
+		end
+	end
+
+	// Allocate and decode num_groups prefix code groups
+	local groups_mem: *u8 = _bump_alloc(&ctx.bump, (num_groups as u64) * (sizeof(_HuffGroup) as u64))
+	if groups_mem == nil then
+		ctx.bump.pos = saved_bump
+		return it.ERR_BUFFER
+	end
+	local groups: *_HuffGroup = groups_mem as *_HuffGroup
+	local green_alpha: u32 = 256 + 24 + cc_size
+
+	local gi: u32 = 0
+	while gi < num_groups do
+		local grp: *_HuffGroup = &groups[gi as u64]
+		local rc: i32 = _read_prefix_code(ctx, &grp.green, green_alpha)
+		if rc ~= it.OK then
+			ctx.bump.pos = saved_bump
+			return rc
+		end
+		rc = _read_prefix_code(ctx, &grp.red, 256)
+		if rc ~= it.OK then
+			ctx.bump.pos = saved_bump
+			return rc
+		end
+		rc = _read_prefix_code(ctx, &grp.blue, 256)
+		if rc ~= it.OK then
+			ctx.bump.pos = saved_bump
+			return rc
+		end
+		rc = _read_prefix_code(ctx, &grp.alpha, 256)
+		if rc ~= it.OK then
+			ctx.bump.pos = saved_bump
+			return rc
+		end
+		rc = _read_prefix_code(ctx, &grp.dist, 40)
+		if rc ~= it.OK then
+			ctx.bump.pos = saved_bump
+			return rc
+		end
+		gi = gi + 1
+	end
+
+	// Decode pixels
+	local total: u64 = (w as u64) * (h as u64)
+	local pos: u64 = 0
+	local x: u32 = 0
+	local y: u32 = 0
+
+	while pos < total do
+		local gidx: u32 = 0
+		if meta_ptr ~= nil then
+			local m_off: u64 = ((y >> huff_bits) as u64) * (meta_w as u64) + ((x >> huff_bits) as u64)
+			gidx = (meta_ptr[m_off] >> 8) & 0xFFFF
+		end
+		local grp: *_HuffGroup = &groups[gidx as u64]
+		local sym: u32 = _huff_decode(br, &grp.green)
+		if br.eof_err ~= 0 then
+			ctx.bump.pos = saved_bump
+			return it.ERR_CORRUPT
+		end
+
+		if sym < 256 then
+			local r: u32 = _huff_decode(br, &grp.red)
+			local b: u32 = _huff_decode(br, &grp.blue)
+			local a: u32 = _huff_decode(br, &grp.alpha)
+			if br.eof_err ~= 0 then
+				ctx.bump.pos = saved_bump
+				return it.ERR_CORRUPT
+			end
+			local argb: u32 = (a << 24) | (r << 16) | (sym << 8) | b
+			out[pos] = argb
+			if cc_bits > 0 then
+				cc_ptr[_cc_hash(argb, cc_bits) as u64] = argb
+			end
+			pos = pos + 1
+			x = x + 1
+			if x == w then
+				x = 0
+				y = y + 1
+			end
+		elseif sym < 280 then
+			local mlen: u32 = _read_lz77_prefix(br, sym - 256)
+			local dsym: u32 = _huff_decode(br, &grp.dist)
+			local dcode: u32 = _read_lz77_prefix(br, dsym)
+			if br.eof_err ~= 0 then
+				ctx.bump.pos = saved_bump
+				return it.ERR_CORRUPT
+			end
+			local dist: u32 = _plane_to_code(w, dcode)
+			if dist == 0 or (dist as u64) > pos or (pos + (mlen as u64)) > total then
+				ctx.bump.pos = saved_bump
+				return it.ERR_CORRUPT
+			end
+			local k: u32 = 0
+			while k < mlen do
+				local argb: u32 = out[pos - (dist as u64)]
+				out[pos] = argb
+				if cc_bits > 0 then
+					cc_ptr[_cc_hash(argb, cc_bits) as u64] = argb
+				end
+				pos = pos + 1
+				x = x + 1
+				if x == w then
+					x = 0
+					y = y + 1
+				end
+				k = k + 1
+			end
+		else
+			local cc_idx: u32 = sym - 280
+			if cc_bits == 0 or cc_idx >= cc_size then
+				ctx.bump.pos = saved_bump
+				return it.ERR_CORRUPT
+			end
+			out[pos] = cc_ptr[cc_idx as u64]
+			pos = pos + 1
+			x = x + 1
+			if x == w then
+				x = 0
+				y = y + 1
+			end
+		end
+	end
+
+	ctx.bump.pos = saved_bump
+	return it.OK
+end
+
+function _decode_vp8l_chunk(src: *const u8, src_len: u64, scratch: *u8, scratch_len: u64, out: *_Vp8lOut): i32
+	if src_len < 5 then
+		return it.ERR_CORRUPT
+	end
+	if src[0] ~= VP8L_SIGNATURE then
+		return it.ERR_CORRUPT
+	end
+	local hdr: u32 = _rd_u32_le(src, 1)
+	local w: u32 = (hdr & 0x3FFF) + 1
+	local h: u32 = ((hdr >> 14) & 0x3FFF) + 1
+	local version: u32 = (hdr >> 29) & 7
+	if version ~= 0 or w == 0 or h == 0 then
+		return it.ERR_CORRUPT
+	end
+
+	local ctx: _Vp8lDecCtx
+	_br_init(&ctx.br, ((src as u64) + 5) as *const u8, src_len - 5)
+	ctx.bump.base = scratch
+	ctx.bump.cap = scratch_len
+	ctx.bump.pos = 0
+
+	// Allocate main ARGB pixel buffer first so it persists after decode
+	local main_bytes: u64 = (w as u64) * (h as u64) * 4
+	local main_mem: *u8 = _bump_alloc(&ctx.bump, main_bytes)
+	if main_mem == nil then
+		return it.ERR_BUFFER
+	end
+	local main_argb: *u32 = main_mem as *u32
+
+	// Allocate reusable scratch buffers for code lengths & clc_tree
+	ctx.code_lens = _bump_alloc(&ctx.bump, MAX_ALPHABET as u64)
+	local clc_mem: *u8 = _bump_alloc(&ctx.bump, sizeof(_HuffTree) as u64)
+	if ctx.code_lens == nil or clc_mem == nil then
+		return it.ERR_BUFFER
+	end
+	ctx.clc_tree = clc_mem as *_HuffTree
+
+	// Read transforms (up to 4, no duplicates)
+	local transforms: [4]_TransformRec
+	local num_tr: u32 = 0
+	local seen_mask: u32 = 0
+	local cur_w: u32 = w
+
+	while _br_read(&ctx.br, 1) ~= 0 do
+		if ctx.br.eof_err ~= 0 then
+			return it.ERR_CORRUPT
+		end
+		local ttype: u32 = _br_read(&ctx.br, 2)
+		if ctx.br.eof_err ~= 0 then
+			return it.ERR_CORRUPT
+		end
+		local bit_mask: u32 = (1 as u32) << ttype
+		if (seen_mask & bit_mask) ~= 0 or num_tr >= 4 then
+			return it.ERR_CORRUPT
+		end
+		seen_mask = seen_mask | bit_mask
+
+		local tr: *_TransformRec = &transforms[num_tr as u64]
+		tr.ttype = ttype
+		tr.orig_w = cur_w
+		tr.size_bits = 0
+		tr.sub_w = 0
+		tr.sub_h = 0
+		tr.table_size = 0
+		tr.xbits = 0
+		tr.sub_ptr = nil
+
+		if ttype == (_Vp8lTransform.Predictor as u32) or ttype == (_Vp8lTransform.Color as u32) then
+			local sb: u32 = _br_read(&ctx.br, 3) + 2
+			if ctx.br.eof_err ~= 0 then
+				return it.ERR_CORRUPT
+			end
+			local tile: u32 = (1 as u32) << sb
+			local sw: u32 = (cur_w + tile - 1) >> sb
+			local sh: u32 = (h + tile - 1) >> sb
+			local sub_mem: *u8 = _bump_alloc(&ctx.bump, (sw as u64) * (sh as u64) * 4)
+			if sub_mem == nil then
+				return it.ERR_BUFFER
+			end
+			tr.size_bits = sb
+			tr.sub_w = sw
+			tr.sub_h = sh
+			tr.sub_ptr = sub_mem as *u32
+			local rc: i32 = _decode_image_data(&ctx, tr.sub_ptr, sw, sh, 0)
+			if rc ~= it.OK then
+				return rc
+			end
+		elseif ttype == (_Vp8lTransform.ColorIndexing as u32) then
+			local tsize: u32 = _br_read(&ctx.br, 8) + 1
+			if ctx.br.eof_err ~= 0 then
+				return it.ERR_CORRUPT
+			end
+			local pal_mem: *u8 = _bump_alloc(&ctx.bump, (tsize as u64) * 4)
+			if pal_mem == nil then
+				return it.ERR_BUFFER
+			end
+			tr.table_size = tsize
+			tr.sub_ptr = pal_mem as *u32
+			local rc: i32 = _decode_image_data(&ctx, tr.sub_ptr, tsize, 1, 0)
+			if rc ~= it.OK then
+				return rc
+			end
+			// Delta-decode palette per RFC 9649 §3.4.4
+			local pi: u32 = 1
+			while pi < tsize do
+				tr.sub_ptr[pi as u64] = _add_argb(tr.sub_ptr[pi as u64], tr.sub_ptr[(pi - 1) as u64])
+				pi = pi + 1
+			end
+			local xb: u32 = 0
+			if tsize <= 2 then
+				xb = 3
+			elseif tsize <= 4 then
+				xb = 2
+			elseif tsize <= 16 then
+				xb = 1
+			else
+				xb = 0
+			end
+			tr.xbits = xb
+			cur_w = (cur_w + ((1 as u32) << xb) - 1) >> xb
+		end
+		num_tr = num_tr + 1
+	end
+	if ctx.br.eof_err ~= 0 then
+		return it.ERR_CORRUPT
+	end
+
+	// Decode main transformed image
+	local rc: i32 = _decode_image_data(&ctx, main_argb, cur_w, h, 1)
+	if rc ~= it.OK then
+		return rc
+	end
+
+	// Apply inverse transforms in reverse order
+	local ti: i32 = (num_tr as i32) - 1
+	while ti >= 0 do
+		local tr: *const _TransformRec = &transforms[ti as u64]
+		if tr.ttype == (_Vp8lTransform.Predictor as u32) then
+			rc = _inv_predictor(main_argb, tr.orig_w, h, tr)
+			if rc ~= it.OK then
+				return rc
+			end
+		elseif tr.ttype == (_Vp8lTransform.Color as u32) then
+			_inv_color(main_argb, tr.orig_w, h, tr)
+		elseif tr.ttype == (_Vp8lTransform.SubtractGreen as u32) then
+			_inv_subtract_green(main_argb, (tr.orig_w as u64) * (h as u64))
+		elseif tr.ttype == (_Vp8lTransform.ColorIndexing as u32) then
+			_inv_color_indexing(main_argb, h, tr)
+		end
+		ti = ti - 1
+	end
+
+	out.argb = main_argb
+	out.width = w
+	out.height = h
+	return it.OK
+end
+
+// ============================================================================
+// RIFF Container & Header Parsing (RFC 9649 §2)
+// ============================================================================
+
+function _calc_vp8l_scratch(w: u32, h: u32): u64
+	local main_bytes: u64 = (w as u64) * (h as u64) * 4
+	local sub_w: u64 = ((w as u64) + 3) / 4
+	local sub_h: u64 = ((h as u64) + 3) / 4
+	local sub_bytes: u64 = sub_w * sub_h * 4
+	return main_bytes + (sub_bytes * 3) + DEC_SCRATCH_BASE
+end
+
+function _parse_vp8_header(data: *const u8, size: u32, out_w: *u32, out_h: *u32): i32
+	if size < 10 then
+		return it.ERR_CORRUPT
+	end
+	local tag: u32 = _rd_u24_le(data, 0)
+	if (tag & 1) ~= 0 then
+		return it.ERR_CORRUPT // must be keyframe
+	end
+	if data[3] ~= 0x9D or data[4] ~= 0x01 or data[5] ~= 0x2A then
+		return it.ERR_CORRUPT
+	end
+	local w: u32 = _rd_u16_le(data, 6) & 0x3FFF
+	local h: u32 = _rd_u16_le(data, 8) & 0x3FFF
+	if w == 0 or h == 0 then
+		return it.ERR_CORRUPT
+	end
+	out_w.* = w
+	out_h.* = h
+	return it.OK
+end
+
+function _parse_vp8l_header(data: *const u8, size: u32, out_w: *u32, out_h: *u32, out_alpha: *u32): i32
+	if size < 5 or data[0] ~= VP8L_SIGNATURE then
+		return it.ERR_CORRUPT
+	end
+	local hdr: u32 = _rd_u32_le(data, 1)
+	local version: u32 = (hdr >> 29) & 7
+	if version ~= 0 then
+		return it.ERR_CORRUPT
+	end
+	out_w.* = (hdr & 0x3FFF) + 1
+	out_h.* = ((hdr >> 14) & 0x3FFF) + 1
+	out_alpha.* = (hdr >> 28) & 1
+	return it.OK
+end
+
+function _find_anmf_bitstream(data: *const u8, size: u32, out_ptr: **const u8, out_len: *u32, out_is_lossy: *u32): i32
+	if size < 16 then
+		return it.ERR_CORRUPT
+	end
+	local off: u64 = 16
+	local limit: u64 = size as u64
+	while off < limit do
+		if (limit - off) < 8 then
+			return it.ERR_CORRUPT
+		end
+		local fcc: u32 = _rd_u32_le(data, off)
+		local csz: u32 = _rd_u32_le(data, off + 4)
+		local data_off: u64 = off + 8
+		if (csz as u64) > (limit - data_off) then
+			return it.ERR_CORRUPT
+		end
+		if fcc == FOURCC_VP8L then
+			out_ptr.* = ((data as u64) + data_off) as *const u8
+			out_len.* = csz
+			out_is_lossy.* = 0
+			return it.OK
+		elseif fcc == FOURCC_VP8 then
+			out_ptr.* = ((data as u64) + data_off) as *const u8
+			out_len.* = csz
+			out_is_lossy.* = 1
+			return it.OK
+		end
+		off = data_off + (csz as u64)
+		if ((csz as u64) & 1) ~= 0 and off < limit then
+			off = off + 1
+		end
+	end
+	return it.ERR_CORRUPT
+end
+
+function _scan_webp(src: *const u8, src_len: usize, want_frame: u32, meta: *_WebpMeta): i32
+	_zero_mem(meta as *u8, sizeof(_WebpMeta) as u64)
+
+	local rr: riff.RiffReader
+	local rc: i32 = riff.reader_open(&rr, src, src_len)
+	if rc ~= riff.OK then
+		return it.ERR_CORRUPT
+	end
+	if rr.big_endian ~= 0 or rr.form_type ~= riff.FOURCC_WEBP then
+		return it.ERR_INVALID
+	end
+
+	local chunk: riff.RiffChunk
+	rc = riff.reader_next(&rr, &chunk)
+	if rc ~= riff.OK then
+		return it.ERR_CORRUPT
+	end
+
+	if chunk.fourcc == FOURCC_VP8L then
+		local w: u32 = 0
+		local h: u32 = 0
+		local alpha: u32 = 0
+		rc = _parse_vp8l_header(chunk.data_ptr, chunk.size, &w, &h, &alpha)
+		if rc ~= it.OK then
+			return rc
+		end
+		meta.canvas_w = w
+		meta.canvas_h = h
+		meta.has_alpha = alpha
+		meta.frame_count = 1
+		meta.decoded_bytes = (w as u64) * (h as u64) * 4
+		meta.scratch_needed = _calc_vp8l_scratch(w, h)
+		if want_frame == 0 then
+			meta.frame_found = 1
+			meta.fw = w
+			meta.fh = h
+			meta.bit_ptr = chunk.data_ptr
+			meta.bit_len = chunk.size
+			meta.bit_is_lossy = 0
+			meta.dispose_op = it.DISPOSE_NONE as u8
+			meta.blend_op = it.BLEND_SOURCE as u8
+		end
+		return it.OK
+	end
+
+	if chunk.fourcc == FOURCC_VP8 then
+		local w: u32 = 0
+		local h: u32 = 0
+		rc = _parse_vp8_header(chunk.data_ptr, chunk.size, &w, &h)
+		if rc ~= it.OK then
+			return rc
+		end
+		meta.canvas_w = w
+		meta.canvas_h = h
+		meta.is_lossy = 1
+		meta.has_alpha = 0
+		meta.frame_count = 1
+		meta.decoded_bytes = (w as u64) * (h as u64) * 3
+		meta.scratch_needed = 0
+		if want_frame == 0 then
+			meta.frame_found = 1
+			meta.fw = w
+			meta.fh = h
+			meta.bit_ptr = chunk.data_ptr
+			meta.bit_len = chunk.size
+			meta.bit_is_lossy = 1
+		end
+		return it.OK
+	end
+
+	if chunk.fourcc ~= FOURCC_VP8X then
+		return it.ERR_CORRUPT
+	end
+	if chunk.size ~= 10 then
+		return it.ERR_CORRUPT
+	end
+
+	local vp8x: *const u8 = chunk.data_ptr
+	local xflags: u32 = vp8x[0] as u32
+	local cw: u32 = _rd_u24_le(vp8x, 4) + 1
+	local ch: u32 = _rd_u24_le(vp8x, 7) + 1
+	if (cw as u64) * (ch as u64) > 0xFFFFFFFF then
+		return it.ERR_OVERFLOW
+	end
+
+	meta.is_extended = 1
+	meta.canvas_w = cw
+	meta.canvas_h = ch
+	if (xflags & 0x10) ~= 0 then
+		meta.has_alpha = 1
+	end
+	if (xflags & 0x02) ~= 0 then
+		meta.is_animated = 1
+	end
+
+	local max_scratch: u64 = 0
+	local have_still_bit: u32 = 0
+
+	while true do
+		rc = riff.reader_next(&rr, &chunk)
+		if rc == riff.ERR_EOF then
+			break
+		end
+		if rc ~= riff.OK then
+			return it.ERR_CORRUPT
+		end
+
+		if meta.is_animated ~= 0 then
+			if chunk.fourcc == FOURCC_ANIM then
+				if chunk.size < 6 then
+					return it.ERR_CORRUPT
+				end
+				// ANIM bg_color is BGRA -> convert to packed RGBA8
+				local bg_b: u32 = chunk.data_ptr[0] as u32
+				local bg_g: u32 = chunk.data_ptr[1] as u32
+				local bg_r: u32 = chunk.data_ptr[2] as u32
+				local bg_a: u32 = chunk.data_ptr[3] as u32
+				meta.bg_rgba = bg_r | (bg_g << 8) | (bg_b << 16) | (bg_a << 24)
+				meta.loop_count = _rd_u16_le(chunk.data_ptr, 4)
+			elseif chunk.fourcc == FOURCC_ANMF then
+				if chunk.size < 16 then
+					return it.ERR_CORRUPT
+				end
+				local anmf: *const u8 = chunk.data_ptr
+				local fx: u32 = _rd_u24_le(anmf, 0) * 2
+				local fy: u32 = _rd_u24_le(anmf, 3) * 2
+				local fw: u32 = _rd_u24_le(anmf, 6) + 1
+				local fh: u32 = _rd_u24_le(anmf, 9) + 1
+				if ((fx as u64) + (fw as u64)) > (cw as u64) or ((fy as u64) + (fh as u64)) > (ch as u64) then
+					return it.ERR_CORRUPT
+				end
+				local dur: u32 = _rd_u24_le(anmf, 12)
+				local fflags: u32 = anmf[15] as u32
+				local fptr: *const u8 = nil
+				local flen: u32 = 0
+				local flossy: u32 = 0
+				rc = _find_anmf_bitstream(anmf, chunk.size, &fptr, &flen, &flossy)
+				if rc ~= it.OK then
+					return rc
+				end
+				if flossy == 0 then
+					local fs: u64 = _calc_vp8l_scratch(fw, fh)
+					if fs > max_scratch then
+						max_scratch = fs
+					end
+				end
+				if meta.frame_count == want_frame then
+					meta.frame_found = 1
+					meta.fx = fx
+					meta.fy = fy
+					meta.fw = fw
+					meta.fh = fh
+					meta.delay_ms = dur
+					if (fflags & 1) ~= 0 then
+						meta.dispose_op = it.DISPOSE_BACKGROUND as u8
+					else
+						meta.dispose_op = it.DISPOSE_NONE as u8
+					end
+					// RFC 9649 §2.7.1.2: bit 1 == 0 -> alpha blend (OVER), bit 1 == 1 -> do not blend (SOURCE)
+					if (fflags & 2) ~= 0 then
+						meta.blend_op = it.BLEND_SOURCE as u8
+					else
+						meta.blend_op = it.BLEND_OVER as u8
+					end
+					meta.bit_ptr = fptr
+					meta.bit_len = flen
+					meta.bit_is_lossy = flossy
+				end
+				meta.frame_count = meta.frame_count + 1
+			end
+		else
+			if have_still_bit == 0 and chunk.fourcc == FOURCC_VP8L then
+				local w: u32 = 0
+				local h: u32 = 0
+				local alpha: u32 = 0
+				rc = _parse_vp8l_header(chunk.data_ptr, chunk.size, &w, &h, &alpha)
+				if rc ~= it.OK then
+					return rc
+				end
+				if w ~= cw or h ~= ch then
+					return it.ERR_CORRUPT
+				end
+				if alpha ~= 0 then
+					meta.has_alpha = 1
+				end
+				have_still_bit = 1
+				meta.frame_count = 1
+				max_scratch = _calc_vp8l_scratch(w, h)
+				if want_frame == 0 then
+					meta.frame_found = 1
+					meta.fw = w
+					meta.fh = h
+					meta.bit_ptr = chunk.data_ptr
+					meta.bit_len = chunk.size
+					meta.bit_is_lossy = 0
+					meta.dispose_op = it.DISPOSE_NONE as u8
+					meta.blend_op = it.BLEND_SOURCE as u8
+				end
+			elseif have_still_bit == 0 and chunk.fourcc == FOURCC_VP8 then
+				local w: u32 = 0
+				local h: u32 = 0
+				rc = _parse_vp8_header(chunk.data_ptr, chunk.size, &w, &h)
+				if rc ~= it.OK then
+					return rc
+				end
+				if w ~= cw or h ~= ch then
+					return it.ERR_CORRUPT
+				end
+				have_still_bit = 1
+				meta.is_lossy = 1
+				meta.frame_count = 1
+				if want_frame == 0 then
+					meta.frame_found = 1
+					meta.fw = w
+					meta.fh = h
+					meta.bit_ptr = chunk.data_ptr
+					meta.bit_len = chunk.size
+					meta.bit_is_lossy = 1
+				end
+			end
+		end
+	end
+
+	if meta.frame_count == 0 then
+		return it.ERR_CORRUPT
+	end
+	meta.scratch_needed = max_scratch
+	if meta.is_lossy ~= 0 and meta.has_alpha == 0 then
+		meta.decoded_bytes = (cw as u64) * (ch as u64) * 3
+	else
+		meta.decoded_bytes = (cw as u64) * (ch as u64) * 4
+	end
+	return it.OK
+end
+
+function _fill_image_info(meta: *const _WebpMeta, info: *it.ImageInfo)
+	_zero_mem(info as *u8, sizeof(it.ImageInfo) as u64)
+	info.width = meta.canvas_w
+	info.height = meta.canvas_h
+	info.depth_or_layers = 1
+	info.mip_count = 1
+	info.frame_count = meta.frame_count
+	info.loop_count = meta.loop_count
+	info.codec = it.CODEC_WEBP
+	if meta.is_lossy ~= 0 and meta.has_alpha == 0 then
+		info.pixel_format = it.FMT_RGB8
+		info.channels = 3
+	else
+		info.pixel_format = it.FMT_RGBA8
+		info.channels = 4
+	end
+	info.color_space = it.CS_SRGB as u16
+	info.transfer = it.TRANSFER_SRGB as u16
+	info.bit_depth = 8
+	info.orientation = it.ORIENT_NORMAL as u8
+	local fl: u32 = 0
+	if meta.has_alpha ~= 0 then
+		fl = fl | it.IMG_FLAG_HAS_ALPHA
+	end
+	if meta.is_animated ~= 0 then
+		fl = fl | it.IMG_FLAG_ANIMATED
+	end
+	info.flags = fl as u8
+	info.scratch_needed = meta.scratch_needed
+	info.decoded_bytes = meta.decoded_bytes
+end
+
+// ============================================================================
+// ARGB -> RGBA8 / RGB8 Output Writer
+// ============================================================================
+
+function _write_argb_to_dst(argb: *const u32, fw: u32, fh: u32, dw: *const _DstWrite)
+	local bpp: u64 = 4
+	if dw.out_fmt == it.FMT_RGB8 then
+		bpp = 3
+	end
+	local dst: *u8 = dw.dst
+	local dst_w: u64 = dw.dst_w as u64
+	local fx: u64 = dw.fx as u64
+	local fy: u64 = dw.fy as u64
+	local y: u32 = 0
+	while y < fh do
+		local src_row: u64 = (y as u64) * (fw as u64)
+		local dst_row: u64 = ((fy + (y as u64)) * dst_w + fx) * bpp
+		local x: u32 = 0
+		while x < fw do
+			local px: u32 = argb[src_row + (x as u64)]
+			local d: u64 = dst_row + (x as u64) * bpp
+			dst[d] = ((px >> 16) & 0xFF) as u8     // R
+			dst[d + 1] = ((px >> 8) & 0xFF) as u8  // G
+			dst[d + 2] = (px & 0xFF) as u8         // B
+			if bpp == 4 then
+				dst[d + 3] = ((px >> 24) & 0xFF) as u8 // A
+			end
+			x = x + 1
+		end
+		y = y + 1
+	end
+end
+
+// ============================================================================
+// VP8L Lossless Encoder: Canonical Huffman Builder + LZ77
+// ============================================================================
+
+function _lz77_prefix_encode(val: u32, out_code: *u32, out_extra: *u32, out_nbits: *u32)
+	local v: u32 = val - 1
+	if v < 4 then
+		out_code.* = v
+		out_extra.* = 0
+		out_nbits.* = 0
+		return
+	end
+	// Find highest bit position of v (v >= 4 -> msb >= 2)
+	local msb: u32 = 0
+	local tmp: u32 = v
+	while tmp > 1 do
+		tmp = tmp >> 1
+		msb = msb + 1
+	end
+	local extra_bits: u32 = msb - 1
+	local second_bit: u32 = (v >> extra_bits) & 1
+	out_code.* = (2 * extra_bits) + 2 + second_bit
+	out_extra.* = v & (((1 as u32) << extra_bits) - 1)
+	out_nbits.* = extra_bits
+end
+
+function _dist_to_plane(w: u32, dist: u32): u32
+	if dist == 1 then
+		return 2
+	end
+	if dist == w then
+		return 1
+	end
+	if dist == (w + 1) then
+		return 3
+	end
+	if w > 1 and dist == (w - 1) then
+		return 4
+	end
+	return dist + 120
+end
+
+// Build length-limited canonical Huffman code lengths (max_bits <= 15) from freq[0..alphabet)
+// Uses tmp buffer (>= 8192 bytes) inside caller scratch.
+function _build_huff_lengths(freq: *const u32, alphabet: u32, max_bits: u32, out_lens: *u8, tmp: *u8)
+	_zero_mem(out_lens, alphabet as u64)
+
+	// Layout in tmp (max alphabet <= 280 -> max 560 nodes):
+	//   [0 .. 2240):    weight: u32[560]
+	//   [2240 .. 4480): parent: i32[560]
+	//   [4480 .. 5600): sym_idx: u16[560]
+	//   [5600 .. 6720): active: u16[560]
+	local weight: *u32 = tmp as *u32
+	local parent: *i32 = ((tmp as u64) + 2240) as *i32
+	local sym_idx: *u16 = ((tmp as u64) + 4480) as *u16
+	local active: *u16 = ((tmp as u64) + 5600) as *u16
+
+	local n_leaves: u32 = 0
+	local s: u32 = 0
+	while s < alphabet do
+		if freq[s as u64] > 0 then
+			weight[n_leaves as u64] = freq[s as u64]
+			parent[n_leaves as u64] = -1
+			sym_idx[n_leaves as u64] = s as u16
+			active[n_leaves as u64] = n_leaves as u16
+			n_leaves = n_leaves + 1
+		end
+		s = s + 1
+	end
+
+	if n_leaves == 0 then
+		return
+	end
+	if n_leaves == 1 then
+		out_lens[sym_idx[0] as u64] = 1
+		return
+	end
+
+	local n_active: u32 = n_leaves
+	local n_nodes: u32 = n_leaves
+
+	while n_active > 1 do
+		// Find two minimum-weight active nodes
+		local m1_pos: u32 = 0
+		local m2_pos: u32 = 1
+		if weight[active[1] as u64] < weight[active[0] as u64] then
+			m1_pos = 1
+			m2_pos = 0
+		end
+		local i: u32 = 2
+		while i < n_active do
+			local wi: u32 = weight[active[i as u64] as u64]
+			if wi < weight[active[m1_pos as u64] as u64] then
+				m2_pos = m1_pos
+				m1_pos = i
+			elseif wi < weight[active[m2_pos as u64] as u64] then
+				m2_pos = i
+			end
+			i = i + 1
+		end
+
+		local n1: u32 = active[m1_pos as u64] as u32
+		local n2: u32 = active[m2_pos as u64] as u32
+		local new_node: u32 = n_nodes
+		n_nodes = n_nodes + 1
+
+		weight[new_node as u64] = weight[n1 as u64] + weight[n2 as u64]
+		parent[new_node as u64] = -1
+		parent[n1 as u64] = new_node as i32
+		parent[n2 as u64] = new_node as i32
+
+		// Replace m1_pos with new_node and remove m2_pos
+		active[m1_pos as u64] = new_node as u16
+		active[m2_pos as u64] = active[(n_active - 1) as u64]
+		n_active = n_active - 1
+	end
+
+	// Compute depths and clamp to max_bits
+	local overflow: u32 = 0
+	local li: u32 = 0
+	while li < n_leaves do
+		local depth: u32 = 0
+		local cur: i32 = li as i32
+		while parent[cur as u64] >= 0 do
+			depth = depth + 1
+			cur = parent[cur as u64]
+		end
+		if depth > max_bits then
+			depth = max_bits
+			overflow = 1
+		end
+		out_lens[sym_idx[li as u64] as u64] = depth as u8
+		li = li + 1
+	end
+
+	// Rebalance Kraft sum if any length was clamped to max_bits
+	if overflow ~= 0 then
+		local target: u32 = (1 as u32) << max_bits
+		local kraft: u32 = 0
+		li = 0
+		while li < n_leaves do
+			local cl: u32 = out_lens[sym_idx[li as u64] as u64] as u32
+			kraft = kraft + ((1 as u32) << (max_bits - cl))
+			li = li + 1
+		end
+		// While kraft > target, lengthen the shortest-code leaf (or any leaf < max_bits)
+		while kraft > target do
+			local best_s: u32 = 0
+			local best_l: u32 = max_bits
+			li = 0
+			while li < n_leaves do
+				local si: u32 = sym_idx[li as u64] as u32
+				local cl: u32 = out_lens[si as u64] as u32
+				if cl < max_bits and cl <= best_l then
+					best_l = cl
+					best_s = si
+				end
+				li = li + 1
+			end
+			out_lens[best_s as u64] = (best_l + 1) as u8
+			kraft = kraft - ((1 as u32) << (max_bits - best_l - 1))
+		end
+		// While kraft < target, shorten a leaf whose increment fits
+		while kraft < target do
+			local rem: u32 = target - kraft
+			local picked: u32 = 0
+			li = 0
+			while li < n_leaves do
+				local si: u32 = sym_idx[li as u64] as u32
+				local cl: u32 = out_lens[si as u64] as u32
+				if cl > 1 then
+					local gain: u32 = (1 as u32) << (max_bits - cl)
+					if gain <= rem then
+						out_lens[si as u64] = (cl - 1) as u8
+						kraft = kraft + gain
+						picked = 1
+						break
+					end
+				end
+				li = li + 1
+			end
+			if picked == 0 then
+				break
+			end
+		end
+	end
+end
+
+function _build_canonical_codes(lens: *const u8, alphabet: u32, out_codes: *u32)
+	local count: [16]u32
+	local next_code: [16]u32
+	local i: u32 = 0
+	while i < 16 do
+		count[i as u64] = 0
+		next_code[i as u64] = 0
+		i = i + 1
+	end
+	i = 0
+	while i < alphabet do
+		local cl: u32 = lens[i as u64] as u32
+		if cl > 0 then
+			count[cl as u64] = count[cl as u64] + 1
+		end
+		out_codes[i as u64] = 0
+		i = i + 1
+	end
+	local code: u32 = 0
+	local bits: u32 = 1
+	while bits <= MAX_CODE_LEN do
+		next_code[bits as u64] = code
+		code = (code + count[bits as u64]) << 1
+		bits = bits + 1
+	end
+	i = 0
+	while i < alphabet do
+		local cl: u32 = lens[i as u64] as u32
+		if cl > 0 then
+			local c: u32 = next_code[cl as u64]
+			next_code[cl as u64] = c + 1
+			out_codes[i as u64] = _bitrev(c, cl)
+		end
+		i = i + 1
+	end
+end
+
+function _write_prefix_code(bw: *_BitWriter, td: *_EncTreeData, tmp: *u8)
+	local lens: *u8 = td.lens
+	local codes: *u32 = td.codes
+	local alphabet: u32 = td.alphabet
+
+	// Count non-zero symbols
+	local n_nz: u32 = 0
+	local sym0: u32 = 0
+	local sym1: u32 = 0
+	local s: u32 = 0
+	while s < alphabet do
+		if lens[s as u64] > 0 then
+			if n_nz == 0 then
+				sym0 = s
+			elseif n_nz == 1 then
+				sym1 = s
+			end
+			n_nz = n_nz + 1
+		end
+		s = s + 1
+	end
+
+	// Simple 0 or 1 symbol
+	if n_nz <= 1 and sym0 < 256 then
+		_bw_put(bw, 1, 1) // use_simple = 1
+		_bw_put(bw, 0, 1) // num_syms - 1 = 0
+		if sym0 <= 1 then
+			_bw_put(bw, 0, 1)
+			_bw_put(bw, sym0, 1)
+		else
+			_bw_put(bw, 1, 1)
+			_bw_put(bw, sym0, 8)
+		end
+		if n_nz == 1 then
+			lens[sym0 as u64] = 0 // 0 bits emitted per symbol!
+			codes[sym0 as u64] = 0
+		end
+		return
+	end
+
+	// Simple 2 symbols (both < 256)
+	if n_nz == 2 and sym0 < 256 and sym1 < 256 then
+		_bw_put(bw, 1, 1) // use_simple = 1
+		_bw_put(bw, 1, 1) // num_syms - 1 = 1
+		if sym0 <= 1 then
+			_bw_put(bw, 0, 1)
+			_bw_put(bw, sym0, 1)
+		else
+			_bw_put(bw, 1, 1)
+			_bw_put(bw, sym0, 8)
+		end
+		_bw_put(bw, sym1, 8)
+		lens[sym0 as u64] = 1
+		codes[sym0 as u64] = 0
+		lens[sym1 as u64] = 1
+		codes[sym1 as u64] = 1
+		return
+	end
+
+	// Normal code length code with RLE (17/18 for zeros)
+	_build_canonical_codes(lens, alphabet, codes)
+
+	// Count frequencies of code-length tokens (0..18)
+	local clc_freq: [19]u32
+	local i: u32 = 0
+	while i < 19 do
+		clc_freq[i as u64] = 0
+		i = i + 1
+	end
+
+	// Pass 1: count RLE token frequencies
+	s = 0
+	while s < alphabet do
+		local cl: u32 = lens[s as u64] as u32
+		if cl == 0 then
+			local run: u32 = 1
+			while (s + run) < alphabet and lens[(s + run) as u64] == 0 and run < 138 do
+				run = run + 1
+			end
+			if run >= 11 then
+				clc_freq[18] = clc_freq[18] + 1
+				s = s + run
+			elseif run >= 3 then
+				clc_freq[17] = clc_freq[17] + 1
+				s = s + run
+			else
+				clc_freq[0] = clc_freq[0] + 1
+				s = s + 1
+			end
+		else
+			clc_freq[cl as u64] = clc_freq[cl as u64] + 1
+			s = s + 1
+		end
+	end
+
+	local clc_lens: [19]u8
+	local clc_codes: [19]u32
+	_build_huff_lengths(&clc_freq[0], 19, 7, &clc_lens[0], tmp)
+
+	// Check if clc tree has only 1 non-zero symbol (consumes 0 bits in decoder!)
+	local clc_nz: u32 = 0
+	i = 0
+	while i < 19 do
+		if clc_lens[i as u64] > 0 then
+			clc_nz = clc_nz + 1
+		end
+		i = i + 1
+	end
+	if clc_nz > 1 then
+		_build_canonical_codes(&clc_lens[0], 19, &clc_codes[0])
+	else
+		i = 0
+		while i < 19 do
+			clc_codes[i as u64] = 0
+			i = i + 1
+		end
+	end
+
+	// Trim trailing zeros in kCodeLengthCodeOrder (min 4)
+	local num_clc: u32 = 19
+	while num_clc > 4 and clc_lens[_clc_order(num_clc - 1) as u64] == 0 do
+		num_clc = num_clc - 1
+	end
+
+	_bw_put(bw, 0, 1) // use_simple = 0
+	_bw_put(bw, num_clc - 4, 4)
+	i = 0
+	while i < num_clc do
+		_bw_put(bw, clc_lens[_clc_order(i) as u64] as u32, 3)
+		i = i + 1
+	end
+	_bw_put(bw, 0, 1) // use_max_symbol = 0
+
+	// Pass 2: emit RLE-encoded code lengths
+	s = 0
+	while s < alphabet do
+		local cl: u32 = lens[s as u64] as u32
+		if cl == 0 then
+			local run: u32 = 1
+			while (s + run) < alphabet and lens[(s + run) as u64] == 0 and run < 138 do
+				run = run + 1
+			end
+			if run >= 11 then
+				if clc_nz > 1 then
+					_bw_put(bw, clc_codes[18], clc_lens[18] as u32)
+				end
+				_bw_put(bw, run - 11, 7)
+				s = s + run
+			elseif run >= 3 then
+				if clc_nz > 1 then
+					_bw_put(bw, clc_codes[17], clc_lens[17] as u32)
+				end
+				_bw_put(bw, run - 3, 3)
+				s = s + run
+			else
+				if clc_nz > 1 then
+					_bw_put(bw, clc_codes[0], clc_lens[0] as u32)
+				end
+				s = s + 1
+			end
+		else
+			if clc_nz > 1 then
+				_bw_put(bw, clc_codes[cl as u64], clc_lens[cl as u64] as u32)
+			end
+			s = s + 1
+		end
+	end
+end
+
+function _match_len(px: *const u32, pos: u64, cand: u64, limit: u64): u32
+	local ml: u32 = 0
+	while ml < 4096 and (pos + (ml as u64)) < limit do
+		if px[pos + (ml as u64)] ~= px[cand + (ml as u64)] then
+			break
+		end
+		ml = ml + 1
+	end
+	return ml
+end
+
+// ============================================================================
+// Public API (Uniform std/image/ Codec Surface)
+// ============================================================================
+
+export function probe(src: *const u8, src_len: usize): bool
+	if src == nil or (src_len as u64) < 12 then
+		return false
+	end
+	local rr: riff.RiffReader
+	local rc: i32 = riff.reader_open(&rr, src, src_len)
+	if rc ~= riff.OK then
+		return false
+	end
+	return rr.big_endian == 0 and rr.form_type == riff.FOURCC_WEBP
+end
+
+export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+	if src == nil or out_info == nil then
+		return it.ERR_INVALID
+	end
+	local meta: _WebpMeta
+	local rc: i32 = _scan_webp(src, src_len, 0, &meta)
+	if rc ~= it.OK then
+		return rc
+	end
+	_fill_image_info(&meta, out_info)
+	return it.OK
+end
+
+export function decode(desc: *const it.DecodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	if desc.src == nil or desc.dst == nil or desc.scratch_ptr == nil then
+		return it.ERR_INVALID
+	end
+
+	local out_fmt: u32 = desc.desired_format
+	if out_fmt == 0 then
+		out_fmt = it.FMT_RGBA8
+	end
+	local out_bpp: u64 = 0
+	if out_fmt == it.FMT_RGBA8 then
+		out_bpp = 4
+	elseif out_fmt == it.FMT_RGB8 then
+		out_bpp = 3
+	else
+		return it.ERR_UNSUPPORTED
+	end
+
+	local meta: _WebpMeta
+	local rc: i32 = _scan_webp(desc.src, desc.src_len, desc.frame_index, &meta)
+	if rc ~= it.OK then
+		return rc
+	end
+	if desc.frame_index >= meta.frame_count or meta.frame_found == 0 then
+		return it.ERR_NOT_FOUND
+	end
+	if meta.bit_is_lossy ~= 0 then
+		return it.ERR_UNSUPPORTED
+	end
+
+	local sub_mode: bool = desc.frame_out ~= nil
+	local out_pixels: u64 = (meta.fw as u64) * (meta.fh as u64)
+	if not sub_mode then
+		out_pixels = (meta.canvas_w as u64) * (meta.canvas_h as u64)
+	end
+	local out_bytes: u64 = out_pixels * out_bpp
+	if (desc.dst_capacity as u64) < out_bytes then
+		return it.ERR_BUFFER
+	end
+
+	local vout: _Vp8lOut
+	rc = _decode_vp8l_chunk(meta.bit_ptr, meta.bit_len as u64, desc.scratch_ptr, desc.scratch_len as u64, &vout)
+	if rc ~= it.OK then
+		return rc
+	end
+	if vout.width ~= meta.fw or vout.height ~= meta.fh then
+		return it.ERR_CORRUPT
+	end
+	if not sub_mode then
+		if vout.width > meta.canvas_w or vout.height > meta.canvas_h then
+			return it.ERR_CORRUPT
+		end
+		if ((meta.fx as u64) + (vout.width as u64)) > (meta.canvas_w as u64) or ((meta.fy as u64) + (vout.height as u64)) > (meta.canvas_h as u64) then
+			return it.ERR_CORRUPT
+		end
+	end
+
+	local dw: _DstWrite
+	dw.dst = desc.dst
+	dw.out_fmt = out_fmt
+	if sub_mode then
+		dw.dst_w = vout.width
+		dw.fx = 0
+		dw.fy = 0
+		_write_argb_to_dst(vout.argb, vout.width, vout.height, &dw)
+		local fo: *it.FrameInfo = desc.frame_out
+		fo.x = meta.fx
+		fo.y = meta.fy
+		fo.width = meta.fw
+		fo.height = meta.fh
+		fo.delay_ms = meta.delay_ms
+		fo.index = desc.frame_index
+		fo.bg_rgba = meta.bg_rgba
+		fo.dispose_op = meta.dispose_op
+		fo.blend_op = meta.blend_op
+		fo.flags = 0
+	else
+		if meta.fx ~= 0 or meta.fy ~= 0 or vout.width ~= meta.canvas_w or vout.height ~= meta.canvas_h then
+			_zero_mem(desc.dst, out_bytes)
+		end
+		dw.dst_w = meta.canvas_w
+		dw.fx = meta.fx
+		dw.fy = meta.fy
+		_write_argb_to_dst(vout.argb, vout.width, vout.height, &dw)
+	end
+
+	if desc.info_out ~= nil then
+		_fill_image_info(&meta, desc.info_out)
+	end
+	return it.OK
+end
+
+export function encode_scratch_size(width: u32, height: u32): usize
+	if width == 0 or height == 0 or width > MAX_VP8L_DIM or height > MAX_VP8L_DIM then
+		return 0
+	end
+	local n: u64 = (width as u64) * (height as u64)
+	return (ENC_HASH_BYTES + ENC_HUFF_BYTES + n * 12 + 8) as usize
+end
+
+export function encode_bound(width: u32, height: u32, flags: u32): usize
+	local _unused: u32 = flags
+	if width == 0 or height == 0 or width > MAX_VP8L_DIM or height > MAX_VP8L_DIM then
+		return 0
+	end
+	local n: u64 = (width as u64) * (height as u64)
+	return (1024 + n * 8) as usize
+end
+
+export function encode(desc: *const it.EncodeDesc): i32
+	if desc == nil then
+		return it.ERR_INVALID
+	end
+	if desc.src == nil or desc.dst == nil or desc.scratch_ptr == nil or desc.out_bytes == nil then
+		return it.ERR_INVALID
+	end
+	local w: u32 = desc.width
+	local h: u32 = desc.height
+	if w == 0 or h == 0 or w > MAX_VP8L_DIM or h > MAX_VP8L_DIM then
+		return it.ERR_INVALID
+	end
+
+	local src_bpp: u64 = 0
+	if desc.src_format == it.FMT_RGBA8 then
+		src_bpp = 4
+	elseif desc.src_format == it.FMT_RGB8 then
+		src_bpp = 3
+	else
+		return it.ERR_UNSUPPORTED
+	end
+
+	local stride: u64 = desc.stride_bytes as u64
+	local min_stride: u64 = (w as u64) * src_bpp
+	if stride == 0 then
+		stride = min_stride
+	elseif stride < min_stride then
+		return it.ERR_INVALID
+	end
+
+	local need_scratch: u64 = encode_scratch_size(w, h) as u64
+	if (desc.scratch_len as u64) < need_scratch then
+		return it.ERR_BUFFER
+	end
+	if (desc.dst_capacity as u64) < 32 then
+		return it.ERR_BUFFER
+	end
+
+	// Partition caller scratch
+	local n: u64 = (w as u64) * (h as u64)
+	local sbase: u64 = desc.scratch_ptr as u64
+	local head: *u32 = sbase as *u32
+	local px: *u32 = (sbase + ENC_HASH_BYTES) as *u32
+	local tok_off: u64 = (ENC_HASH_BYTES + n * 4 + 7) & (0xFFFFFFFFFFFFFFF8 as u64)
+	local tok: *u64 = (sbase + tok_off) as *u64
+	local huff_tmp: *u8 = (sbase + tok_off + n * 8) as *u8
+
+	// Convert input pixels to ARGB and apply forward Subtract-Green transform
+	local alpha_used: u32 = 0
+	local y: u32 = 0
+	while y < h do
+		local src_row: u64 = (y as u64) * stride
+		local dst_row: u64 = (y as u64) * (w as u64)
+		local x: u32 = 0
+		while x < w do
+			local off: u64 = src_row + (x as u64) * src_bpp
+			local r: u32 = desc.src[off] as u32
+			local g: u32 = desc.src[off + 1] as u32
+			local b: u32 = desc.src[off + 2] as u32
+			local a: u32 = 255
+			if src_bpp == 4 then
+				a = desc.src[off + 3] as u32
+				if a ~= 255 then
+					alpha_used = 1
+				end
+			end
+			// Forward Subtract-Green: r' = (r - g) & 0xFF, b' = (b - g) & 0xFF
+			local rg: u32 = (r - g) & 0xFF
+			local bg: u32 = (b - g) & 0xFF
+			px[dst_row + (x as u64)] = (a << 24) | (rg << 16) | (g << 8) | bg
+			x = x + 1
+		end
+		y = y + 1
+	end
+
+	// Init LZ77 hash table
+	local hi: u32 = 0
+	while hi < ENC_HASH_SLOTS do
+		head[hi as u64] = 0xFFFFFFFF
+		hi = hi + 1
+	end
+
+	// Frequency tables inside huff_tmp (placed after 8192-byte scratch for _build_huff_lengths)
+	// huff_tmp[0 .. 8192):      _build_huff_lengths workspace
+	// huff_tmp[8192 .. 12544):  freqs: g[280], r[256], b[256], a[256], d[40] = 1088 * 4 = 4352 bytes
+	// huff_tmp[12544 .. 13632): lens:  1088 bytes
+	// huff_tmp[13632 .. 17984): codes: 1088 * 4 = 4352 bytes
+	local fbase: u64 = (huff_tmp as u64) + 8192
+	_zero_mem(fbase as *u8, 4352)
+	local g_freq: *u32 = fbase as *u32
+	local r_freq: *u32 = (fbase + 280 * 4) as *u32
+	local b_freq: *u32 = (fbase + 536 * 4) as *u32
+	local a_freq: *u32 = (fbase + 792 * 4) as *u32
+	local d_freq: *u32 = (fbase + 1048 * 4) as *u32
+
+	// LZ77 tokenization pass
+	local n_tok: u64 = 0
+	local pos: u64 = 0
+	while pos < n do
+		local cur: u32 = px[pos]
+		local hidx: u32 = ((cur * 0x1e35a7bd) >> 20) & (ENC_HASH_SLOTS - 1)
+		local prev: u32 = head[hidx as u64]
+		head[hidx as u64] = pos as u32
+
+		local best_len: u32 = 0
+		local best_dist: u32 = 0
+
+		// Candidate 1: left pixel (dist = 1, RLE)
+		if pos >= 1 and px[pos - 1] == cur then
+			best_len = _match_len(px, pos, pos - 1, n)
+			best_dist = 1
+		end
+		// Candidate 2: top pixel (dist = w)
+		if pos >= (w as u64) and px[pos - (w as u64)] == cur then
+			local ml: u32 = _match_len(px, pos, pos - (w as u64), n)
+			if ml > best_len then
+				best_len = ml
+				best_dist = w
+			end
+		end
+		// Candidate 3: hash table hit (cap distance so plane_code <= 1048576 and dcode < 40)
+		if prev ~= 0xFFFFFFFF and (prev as u64) < pos and (pos - (prev as u64)) <= 1048456 then
+			local ml: u32 = _match_len(px, pos, prev as u64, n)
+			if ml > best_len then
+				best_len = ml
+				best_dist = (pos - (prev as u64)) as u32
+			end
+		end
+
+		if best_len >= 2 then
+			// Pack match token: bit 63 = 1, bits 32..47 = best_len, bits 0..31 = best_dist
+			tok[n_tok] = ((1 as u64) << 63) | ((best_len as u64) << 32) | (best_dist as u64)
+			n_tok = n_tok + 1
+
+			local lcode: u32 = 0
+			local lextra: u32 = 0
+			local lnb: u32 = 0
+			_lz77_prefix_encode(best_len, &lcode, &lextra, &lnb)
+			g_freq[(256 + lcode) as u64] = g_freq[(256 + lcode) as u64] + 1
+
+			local pcode: u32 = _dist_to_plane(w, best_dist)
+			local dcode: u32 = 0
+			local dextra: u32 = 0
+			local dnb: u32 = 0
+			_lz77_prefix_encode(pcode, &dcode, &dextra, &dnb)
+			if dcode >= 40 then
+				return it.ERR_CORRUPT
+			end
+			d_freq[dcode as u64] = d_freq[dcode as u64] + 1
+
+			pos = pos + (best_len as u64)
+		else
+			tok[n_tok] = cur as u64
+			n_tok = n_tok + 1
+
+			g_freq[((cur >> 8) & 0xFF) as u64] = g_freq[((cur >> 8) & 0xFF) as u64] + 1
+			r_freq[((cur >> 16) & 0xFF) as u64] = r_freq[((cur >> 16) & 0xFF) as u64] + 1
+			b_freq[(cur & 0xFF) as u64] = b_freq[(cur & 0xFF) as u64] + 1
+			a_freq[((cur >> 24) & 0xFF) as u64] = a_freq[((cur >> 24) & 0xFF) as u64] + 1
+			pos = pos + 1
+		end
+	end
+
+	// Build 5 canonical Huffman length tables
+	local lbase: u64 = fbase + 4352
+	local cbase: u64 = lbase + 1088
+	local g_lens: *u8 = lbase as *u8
+	local r_lens: *u8 = (lbase + 280) as *u8
+	local b_lens: *u8 = (lbase + 536) as *u8
+	local a_lens: *u8 = (lbase + 792) as *u8
+	local d_lens: *u8 = (lbase + 1048) as *u8
+
+	local g_codes: *u32 = cbase as *u32
+	local r_codes: *u32 = (cbase + 280 * 4) as *u32
+	local b_codes: *u32 = (cbase + 536 * 4) as *u32
+	local a_codes: *u32 = (cbase + 792 * 4) as *u32
+	local d_codes: *u32 = (cbase + 1048 * 4) as *u32
+
+	_build_huff_lengths(g_freq, 280, MAX_CODE_LEN, g_lens, huff_tmp)
+	_build_huff_lengths(r_freq, 256, MAX_CODE_LEN, r_lens, huff_tmp)
+	_build_huff_lengths(b_freq, 256, MAX_CODE_LEN, b_lens, huff_tmp)
+	_build_huff_lengths(a_freq, 256, MAX_CODE_LEN, a_lens, huff_tmp)
+	_build_huff_lengths(d_freq, 40, MAX_CODE_LEN, d_lens, huff_tmp)
+
+	// Write VP8L payload directly at dst + 20 (12-byte RIFF header + 8-byte VP8L chunk header)
+	// then finalize via riff.writer_*!
+	local vp8l_dst: *u8 = ((desc.dst as u64) + 20) as *u8
+	local vp8l_cap: u64 = (desc.dst_capacity as u64) - 20
+	if vp8l_cap < 12 then
+		return it.ERR_BUFFER
+	end
+
+	// 5-byte VP8L signature + header
+	vp8l_dst[0] = VP8L_SIGNATURE
+	local vhdr: u32 = (w - 1) | ((h - 1) << 14) | (alpha_used << 28)
+	vp8l_dst[1] = (vhdr & 0xFF) as u8
+	vp8l_dst[2] = ((vhdr >> 8) & 0xFF) as u8
+	vp8l_dst[3] = ((vhdr >> 16) & 0xFF) as u8
+	vp8l_dst[4] = ((vhdr >> 24) & 0xFF) as u8
+
+	local bw: _BitWriter
+	_bw_init(&bw, ((vp8l_dst as u64) + 5) as *u8, vp8l_cap - 5)
+
+	// Transform: Subtract-Green (1, type=2) then no more transforms (0)
+	_bw_put(&bw, 1, 1)
+	_bw_put(&bw, _Vp8lTransform.SubtractGreen as u32, 2)
+	_bw_put(&bw, 0, 1)
+	// Color cache = 0, Meta-Huffman = 0
+	_bw_put(&bw, 0, 1)
+	_bw_put(&bw, 0, 1)
+
+	// Write 5 prefix code trees
+	local td: _EncTreeData
+	td.lens = g_lens
+	td.codes = g_codes
+	td.alphabet = 280
+	_write_prefix_code(&bw, &td, huff_tmp)
+
+	td.lens = r_lens
+	td.codes = r_codes
+	td.alphabet = 256
+	_write_prefix_code(&bw, &td, huff_tmp)
+
+	td.lens = b_lens
+	td.codes = b_codes
+	td.alphabet = 256
+	_write_prefix_code(&bw, &td, huff_tmp)
+
+	td.lens = a_lens
+	td.codes = a_codes
+	td.alphabet = 256
+	_write_prefix_code(&bw, &td, huff_tmp)
+
+	td.lens = d_lens
+	td.codes = d_codes
+	td.alphabet = 40
+	_write_prefix_code(&bw, &td, huff_tmp)
+
+	// Write token stream
+	local ti: u64 = 0
+	while ti < n_tok do
+		local t: u64 = tok[ti]
+		if (t >> 63) ~= 0 then
+			local mlen: u32 = ((t >> 32) & 0xFFFF) as u32
+			local dist: u32 = (t & 0xFFFFFFFF) as u32
+
+			local lcode: u32 = 0
+			local lextra: u32 = 0
+			local lnb: u32 = 0
+			_lz77_prefix_encode(mlen, &lcode, &lextra, &lnb)
+			local gsym: u64 = (256 + lcode) as u64
+			_bw_put(&bw, g_codes[gsym], g_lens[gsym] as u32)
+			_bw_put(&bw, lextra, lnb)
+
+			local pcode: u32 = _dist_to_plane(w, dist)
+			local dcode: u32 = 0
+			local dextra: u32 = 0
+			local dnb: u32 = 0
+			_lz77_prefix_encode(pcode, &dcode, &dextra, &dnb)
+			if dcode >= 40 then
+				return it.ERR_CORRUPT
+			end
+			_bw_put(&bw, d_codes[dcode as u64], d_lens[dcode as u64] as u32)
+			_bw_put(&bw, dextra, dnb)
+		else
+			local argb: u32 = (t & 0xFFFFFFFF) as u32
+			local g: u64 = ((argb >> 8) & 0xFF) as u64
+			local r: u64 = ((argb >> 16) & 0xFF) as u64
+			local b: u64 = (argb & 0xFF) as u64
+			local a: u64 = ((argb >> 24) & 0xFF) as u64
+			_bw_put(&bw, g_codes[g], g_lens[g] as u32)
+			_bw_put(&bw, r_codes[r], r_lens[r] as u32)
+			_bw_put(&bw, b_codes[b], b_lens[b] as u32)
+			_bw_put(&bw, a_codes[a], a_lens[a] as u32)
+		end
+		if bw.overflow ~= 0 then
+			return it.ERR_BUFFER
+		end
+		ti = ti + 1
+	end
+
+	_bw_flush(&bw)
+	if bw.overflow ~= 0 then
+		return it.ERR_BUFFER
+	end
+
+	local vp8l_len: u64 = 5 + bw.pos
+	if vp8l_len > 0xFFFFFFFF then
+		return it.ERR_OVERFLOW
+	end
+
+	// Finalize RIFF/WEBP container around the VP8L payload using std/parse/riff.asm
+	// Note: writer_append_chunk copies from data to dst[pos+8..], and here vp8l_dst == dst + 20 == dst + 12 + 8,
+	// so copying from vp8l_dst to dst + 20 is an exact in-place copy (safe byte-by-byte at equal offset).
+	local rw: riff.RiffWriter
+	local rrc: i32 = riff.writer_init(&rw, desc.dst, desc.dst_capacity, riff.FOURCC_WEBP)
+	if rrc ~= riff.OK then
+		return it.ERR_BUFFER
+	end
+	rrc = riff.writer_append_chunk(&rw, FOURCC_VP8L, vp8l_dst as *const u8, vp8l_len as u32)
+	if rrc ~= riff.OK then
+		return it.ERR_BUFFER
+	end
+	local total_bytes, fin_rc = riff.writer_finish(&rw)
+	if fin_rc ~= riff.OK then
+		return it.ERR_BUFFER
+	end
+	desc.out_bytes.* = total_bytes
+	return it.OK
+end
+
+end
