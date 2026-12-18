@@ -1,0 +1,1329 @@
+// tools/formats/hdr.hydro — Freestanding Layer 1 Radiance HDR (.hdr/.pic) Codec
+// Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
+// Supports RGBE and XYZE, cumulative EXPOSURE, all orientations & X-major transpose,
+// new adaptive RLE, old RLE, and uncompressed scanlines. Decodes to RGBA32F (default),
+// RGB32F, or Reinhard-tonemapped sRGB RGBA8. Encodes RGBA32F/RGB32F/RGBA8 (linearized).
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _MAX_U64: u64 = 0xFFFFFFFFFFFFFFFF
+
+struct _HdrHeader
+	width:       u32
+	height:      u32
+	data_offset: u64
+	exposure:    f32
+	xyze:        u32
+	flip_x:      u32
+	flip_y:      u32
+	x_major:     u32
+end
+
+struct _EncCtx
+	dst:     *u8
+	src:     *const u8
+	cap:     u64
+	pos:     u64
+	row_off: u64
+	width:   u64
+	bpp:     u64
+	fmt:     u32
+	ok:      u32
+end
+
+region text
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _bits_to_f32(bits: u32): f32
+		local v: u32 = bits
+		local p: *const f32 = (&v as *const u8) as *const f32
+		return p.*
+	end
+
+	function _f32_to_bits(x: f32): u32
+		local v: f32 = x
+		local p: *const u32 = (&v as *const u8) as *const u32
+		return p.*
+	end
+
+	function _bits_to_f64(bits: u64): f64
+		local v: u64 = bits
+		local p: *const f64 = (&v as *const u8) as *const f64
+		return p.*
+	end
+
+	function _f64_to_bits(x: f64): u64
+		local v: f64 = x
+		local p: *const u64 = (&v as *const u8) as *const u64
+		return p.*
+	end
+
+	function _f32_finite(x: f32): bool
+		local bits: u32 = _f32_to_bits(x)
+		return (bits & 0x7F800000) ~= 0x7F800000
+	end
+
+	function _f64_finite(x: f64): bool
+		local bits: u64 = _f64_to_bits(x)
+		return (bits & 0x7FF0000000000000) ~= 0x7FF0000000000000
+	end
+
+	function _rd_f32_le(p: *const u8, off: u64): f32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		local bits: u32 = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+		return _bits_to_f32(bits)
+	end
+
+	function _wr_f32_le(p: *u8, off: u64, x: f32)
+		local bits: u32 = _f32_to_bits(x)
+		p[off] = (bits & 0xFF) as u8
+		p[off + 1] = ((bits >> 8) & 0xFF) as u8
+		p[off + 2] = ((bits >> 16) & 0xFF) as u8
+		p[off + 3] = ((bits >> 24) & 0xFF) as u8
+	end
+
+	function _zero_info(info: *it.ImageInfo)
+		local raw: *u8 = info as *u8
+		local i: u64 = 0
+		while i < 64 do
+			raw[i] = 0
+			i += 1
+		end
+	end
+
+	function _is_key_format(p: *const u8, start: u64, stop: u64): bool
+		if (stop - start) ~= 6 then
+			return false
+		end
+		if p[start] ~= 0x46 or p[start + 1] ~= 0x4F or p[start + 2] ~= 0x52 then
+			return false
+		end
+		return p[start + 3] == 0x4D and p[start + 4] == 0x41 and p[start + 5] == 0x54
+	end
+
+	function _is_key_exposure(p: *const u8, start: u64, stop: u64): bool
+		if (stop - start) ~= 8 then
+			return false
+		end
+		if p[start] ~= 0x45 or p[start + 1] ~= 0x58 or p[start + 2] ~= 0x50 or p[start + 3] ~= 0x4F then
+			return false
+		end
+		return p[start + 4] == 0x53 and p[start + 5] == 0x55 and p[start + 6] == 0x52 and p[start + 7] == 0x45
+	end
+
+	function _is_fmt_value(p: *const u8, start: u64, stop: u64, want_xyze: u32): bool
+		if (stop - start) ~= 15 then
+			return false
+		end
+		// "32-bit_rle_"
+		if p[start] ~= 0x33 or p[start + 1] ~= 0x32 or p[start + 2] ~= 0x2D then
+			return false
+		end
+		if p[start + 3] ~= 0x62 or p[start + 4] ~= 0x69 or p[start + 5] ~= 0x74 then
+			return false
+		end
+		if p[start + 6] ~= 0x5F or p[start + 7] ~= 0x72 or p[start + 8] ~= 0x6C or p[start + 9] ~= 0x65 or p[start + 10] ~= 0x5F then
+			return false
+		end
+		if want_xyze ~= 0 then
+			return p[start + 11] == 0x78 and p[start + 12] == 0x79 and p[start + 13] == 0x7A and p[start + 14] == 0x65
+		end
+		return p[start + 11] == 0x72 and p[start + 12] == 0x67 and p[start + 13] == 0x62 and p[start + 14] == 0x65
+	end
+
+	function _parse_float_span(p: *const u8, start: u64, stop: u64, out: *f64): bool
+		local pos: u64 = start
+		if pos >= stop then
+			return false
+		end
+		local neg: bool = false
+		if p[pos] == 0x2B then
+			pos += 1
+		elseif p[pos] == 0x2D then
+			neg = true
+			pos += 1
+		end
+		local val: f64 = 0.0
+		local digits: u64 = 0
+		while pos < stop do
+			local ch: u8 = p[pos]
+			if ch >= 0x30 and ch <= 0x39 then
+				val = val * 10.0 + ((ch - 0x30) as f64)
+				digits += 1
+				pos += 1
+			else
+				break
+			end
+		end
+		if pos < stop and p[pos] == 0x2E then
+			pos += 1
+			local frac_scale: f64 = 0.1
+			while pos < stop do
+				local ch2: u8 = p[pos]
+				if ch2 >= 0x30 and ch2 <= 0x39 then
+					val = val + ((ch2 - 0x30) as f64) * frac_scale
+					frac_scale = frac_scale * 0.1
+					digits += 1
+					pos += 1
+				else
+					break
+				end
+			end
+		end
+		if digits == 0 then
+			return false
+		end
+		local exp_neg: bool = false
+		local exp_val: i32 = 0
+		if pos < stop and (p[pos] == 0x65 or p[pos] == 0x45) then
+			pos += 1
+			if pos < stop and p[pos] == 0x2B then
+				pos += 1
+			elseif pos < stop and p[pos] == 0x2D then
+				exp_neg = true
+				pos += 1
+			end
+			local edigits: u64 = 0
+			while pos < stop do
+				local ch3: u8 = p[pos]
+				if ch3 >= 0x30 and ch3 <= 0x39 then
+					if exp_val < 1000 then
+						exp_val = exp_val * 10 + ((ch3 - 0x30) as i32)
+					end
+					edigits += 1
+					pos += 1
+				else
+					break
+				end
+			end
+			if edigits == 0 then
+				return false
+			end
+		end
+		if pos ~= stop then
+			return false
+		end
+		if exp_val > 400 then
+			if exp_neg then
+				val = 0.0
+				exp_val = 0
+			else
+				return false
+			end
+		end
+		local ecount: i32 = 0
+		if exp_neg then
+			while ecount < exp_val do
+				val = val / 10.0
+				ecount += 1
+			end
+		else
+			while ecount < exp_val do
+				val = val * 10.0
+				ecount += 1
+			end
+		end
+		if neg then
+			val = -val
+		end
+		out.* = val
+		return true
+	end
+
+	function _parse_u32_token(p: *const u8, src_len: u64, pos: u64, out_val: *u32, out_pos: *u64): i32
+		if pos >= src_len then
+			return it.ERR_CORRUPT
+		end
+		local val: u64 = 0
+		local digits: u64 = 0
+		local cur: u64 = pos
+		while cur < src_len do
+			local ch: u8 = p[cur]
+			if ch >= 0x30 and ch <= 0x39 then
+				local d: u64 = (ch - 0x30) as u64
+				if val > (0xFFFFFFFF - d) / 10 then
+					return it.ERR_CORRUPT
+				end
+				val = val * 10 + d
+				digits += 1
+				cur += 1
+			else
+				break
+			end
+		end
+		if digits == 0 or val == 0 then
+			return it.ERR_CORRUPT
+		end
+		out_val.* = val as u32
+		out_pos.* = cur
+		return it.OK
+	end
+
+	function _skip_spaces(p: *const u8, src_len: u64, pos: u64, out_pos: *u64): bool
+		local cur: u64 = pos
+		while cur < src_len do
+			local ch: u8 = p[cur]
+			if ch == 0x20 or ch == 0x09 then
+				cur += 1
+			else
+				break
+			end
+		end
+		out_pos.* = cur
+		return cur > pos
+	end
+
+	function _parse_resolution(p: *const u8, src_len: u64, start: u64, hdr: *_HdrHeader): i32
+		local pos: u64 = start
+		if pos + 2 > src_len then
+			return it.ERR_CORRUPT
+		end
+		local sign1: u8 = p[pos]
+		local axis1: u8 = p[pos + 1]
+		if sign1 ~= 0x2B and sign1 ~= 0x2D then
+			return it.ERR_CORRUPT
+		end
+		if axis1 ~= 0x58 and axis1 ~= 0x59 then
+			return it.ERR_CORRUPT
+		end
+		pos += 2
+		local next_pos: u64 = pos
+		if not _skip_spaces(p, src_len, pos, &next_pos) then
+			return it.ERR_CORRUPT
+		end
+		pos = next_pos
+		local n: u32 = 0
+		local rc: i32 = _parse_u32_token(p, src_len, pos, &n, &pos)
+		if rc ~= it.OK then
+			return rc
+		end
+		if not _skip_spaces(p, src_len, pos, &next_pos) then
+			return it.ERR_CORRUPT
+		end
+		pos = next_pos
+		if pos + 2 > src_len then
+			return it.ERR_CORRUPT
+		end
+		local sign2: u8 = p[pos]
+		local axis2: u8 = p[pos + 1]
+		if sign2 ~= 0x2B and sign2 ~= 0x2D then
+			return it.ERR_CORRUPT
+		end
+		if axis2 ~= 0x58 and axis2 ~= 0x59 then
+			return it.ERR_CORRUPT
+		end
+		if axis2 == axis1 then
+			return it.ERR_CORRUPT
+		end
+		pos += 2
+		if not _skip_spaces(p, src_len, pos, &next_pos) then
+			return it.ERR_CORRUPT
+		end
+		pos = next_pos
+		local m: u32 = 0
+		rc = _parse_u32_token(p, src_len, pos, &m, &pos)
+		if rc ~= it.OK then
+			return rc
+		end
+		local dummy: u64 = pos
+		local _had_sp: bool = _skip_spaces(p, src_len, pos, &dummy)
+		pos = dummy
+		if pos < src_len and p[pos] == 0x0D then
+			pos += 1
+		end
+		if pos >= src_len or p[pos] ~= 0x0A then
+			return it.ERR_CORRUPT
+		end
+		pos += 1
+		hdr.data_offset = pos
+		if axis1 == 0x59 then
+			// Y major: N rows of M pixels
+			hdr.width = m
+			hdr.height = n
+			hdr.x_major = 0
+			if sign1 == 0x2B then
+				hdr.flip_y = 1
+			else
+				hdr.flip_y = 0
+			end
+			if sign2 == 0x2D then
+				hdr.flip_x = 1
+			else
+				hdr.flip_x = 0
+			end
+		else
+			// X major (transposed): N columns of M pixels
+			hdr.width = n
+			hdr.height = m
+			hdr.x_major = 1
+			if sign1 == 0x2D then
+				hdr.flip_x = 1
+			else
+				hdr.flip_x = 0
+			end
+			if sign2 == 0x2B then
+				hdr.flip_y = 1
+			else
+				hdr.flip_y = 0
+			end
+		end
+		return it.OK
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_HdrHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < 7 then
+			return it.ERR_CORRUPT
+		end
+		if src[0] ~= 0x23 or src[1] ~= 0x3F then
+			return it.ERR_CORRUPT
+		end
+		local magic_end: u64 = 0
+		if src[2] == 0x52 and src[3] == 0x47 and src[4] == 0x42 and src[5] == 0x45 then
+			magic_end = 6
+		elseif src_len >= 10 and src[2] == 0x52 and src[3] == 0x41 and src[4] == 0x44 and src[5] == 0x49 and src[6] == 0x41 and src[7] == 0x4E and src[8] == 0x43 and src[9] == 0x45 then
+			magic_end = 10
+		else
+			return it.ERR_CORRUPT
+		end
+		local pos: u64 = magic_end
+		if pos < src_len and src[pos] == 0x0D then
+			pos += 1
+		end
+		if pos >= src_len or src[pos] ~= 0x0A then
+			return it.ERR_CORRUPT
+		end
+		pos += 1
+
+		hdr.width = 0
+		hdr.height = 0
+		hdr.data_offset = 0
+		hdr.exposure = 1.0
+		hdr.xyze = 0
+		hdr.flip_x = 0
+		hdr.flip_y = 0
+		hdr.x_major = 0
+
+		local exposure: f64 = 1.0
+		local found_blank: bool = false
+		local found_format: bool = false
+		while pos < src_len do
+			if src[pos] == 0x0A then
+				pos += 1
+				found_blank = true
+				break
+			end
+			if src[pos] == 0x0D and pos + 1 < src_len and src[pos + 1] == 0x0A then
+				pos += 2
+				found_blank = true
+				break
+			end
+			local line_start: u64 = pos
+			local line_end: u64 = pos
+			while line_end < src_len and src[line_end] ~= 0x0A do
+				line_end += 1
+			end
+			if line_end >= src_len then
+				return it.ERR_CORRUPT
+			end
+			pos = line_end + 1
+			local content_end: u64 = line_end
+			if content_end > line_start and src[content_end - 1] == 0x0D then
+				content_end -= 1
+			end
+			local key_start: u64 = line_start
+			while key_start < content_end do
+				local kc0: u8 = src[key_start]
+				if kc0 == 0x20 or kc0 == 0x09 then
+					key_start += 1
+				else
+					break
+				end
+			end
+			if key_start < content_end and src[key_start] == 0x23 then
+				// comment line
+			else
+				local eq: u64 = key_start
+				while eq < content_end and src[eq] ~= 0x3D do
+					eq += 1
+				end
+				if eq < content_end then
+					local key_end: u64 = eq
+					while key_end > key_start do
+						local kc: u8 = src[key_end - 1]
+						if kc == 0x20 or kc == 0x09 then
+							key_end -= 1
+						else
+							break
+						end
+					end
+					local val_start: u64 = eq + 1
+					while val_start < content_end do
+						local vc0: u8 = src[val_start]
+						if vc0 == 0x20 or vc0 == 0x09 then
+							val_start += 1
+						else
+							break
+						end
+					end
+					local val_end: u64 = content_end
+					while val_end > val_start do
+						local vc1: u8 = src[val_end - 1]
+						if vc1 == 0x20 or vc1 == 0x09 then
+							val_end -= 1
+						else
+							break
+						end
+					end
+					if _is_key_format(src, key_start, key_end) then
+						found_format = true
+						if _is_fmt_value(src, val_start, val_end, 0) then
+							hdr.xyze = 0
+						elseif _is_fmt_value(src, val_start, val_end, 1) then
+							hdr.xyze = 1
+						else
+							return it.ERR_UNSUPPORTED
+						end
+					elseif _is_key_exposure(src, key_start, key_end) then
+						local ev: f64 = 0.0
+						if not _parse_float_span(src, val_start, val_end, &ev) then
+							return it.ERR_CORRUPT
+						end
+						if not _f64_finite(ev) or ev <= 0.0 then
+							return it.ERR_CORRUPT
+						end
+						exposure = exposure * ev
+						if not _f64_finite(exposure) or exposure <= 0.0 then
+							return it.ERR_CORRUPT
+						end
+					end
+				end
+			end
+		end
+		if not found_blank then
+			return it.ERR_CORRUPT
+		end
+		if not found_format then
+			return it.ERR_CORRUPT
+		end
+		local rc: i32 = _parse_resolution(src, src_len, pos, hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local e32: f32 = exposure as f32
+		if not _f32_finite(e32) or e32 <= 0.0 then
+			return it.ERR_CORRUPT
+		end
+		hdr.exposure = e32
+		return it.OK
+	end
+
+	function _fmt_bpp(fmt: u32): u64
+		if fmt == it.FMT_RGBA32F then
+			return 16
+		end
+		if fmt == it.FMT_RGB32F then
+			return 12
+		end
+		return 4
+	end
+
+	function _calc_bytes(w: u32, h: u32, bpp: u64, out_bytes: *u64): i32
+		local prod: u64 = (w as u64) * (h as u64)
+		if prod > (_MAX_U64 / bpp) then
+			return it.ERR_OVERFLOW
+		end
+		out_bytes.* = prod * bpp
+		return it.OK
+	end
+
+	function _fill_info(hdr: *const _HdrHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_info(info)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_HDR
+		info.pixel_format = fmt
+		info.orientation = it.ORIENT_NORMAL
+		info.flags = it.IMG_FLAG_HDR
+		info.scratch_needed = 0
+		info.decoded_bytes = out_bytes
+		if fmt == it.FMT_RGBA8 then
+			info.color_space = it.CS_SRGB
+			info.transfer = it.TRANSFER_SRGB
+			info.bit_depth = 8
+			info.channels = 4
+		elseif fmt == it.FMT_RGB32F then
+			info.color_space = it.CS_LINEAR
+			info.transfer = it.TRANSFER_LINEAR
+			info.bit_depth = 32
+			info.channels = 3
+		else
+			info.color_space = it.CS_LINEAR
+			info.transfer = it.TRANSFER_LINEAR
+			info.bit_depth = 32
+			info.channels = 4
+		end
+	end
+
+	function _dst_index(r: u64, i: u64, hdr: *const _HdrHeader): u64
+		local row: u64 = 0
+		local col: u64 = 0
+		if hdr.x_major == 0 then
+			row = r
+			col = i
+		else
+			row = i
+			col = r
+		end
+		if hdr.flip_y ~= 0 then
+			row = (hdr.height as u64) - 1 - row
+		end
+		if hdr.flip_x ~= 0 then
+			col = (hdr.width as u64) - 1 - col
+		end
+		return row * (hdr.width as u64) + col
+	end
+
+	function _slot_ptr(dst: *u8, r: u64, i: u64, hdr: *const _HdrHeader, fmt: u32): *u8
+		local pix_idx: u64 = _dst_index(r, i, hdr)
+		return _ptr_mut_add(dst, pix_idx * _fmt_bpp(fmt))
+	end
+
+	function _log2_f32(x: f32): f32
+		local bits: u32 = _f32_to_bits(x)
+		local exp_unbiased: i32 = (((bits >> 23) & 0xFF) as i32) - 127
+		local mant_bits: u32 = (bits & 0x7FFFFF) | 0x3F800000
+		local m: f32 = _bits_to_f32(mant_bits)
+		if m > 1.41421356 then
+			m = m * 0.5
+			exp_unbiased += 1
+		end
+		local t: f32 = (m - 1.0) / (m + 1.0)
+		local t2: f32 = t * t
+		local poly: f32 = 1.0 / 9.0
+		poly = poly * t2 + 1.0 / 7.0
+		poly = poly * t2 + 1.0 / 5.0
+		poly = poly * t2 + 1.0 / 3.0
+		poly = poly * t2 + 1.0
+		local lnm: f32 = 2.0 * t * poly
+		return (exp_unbiased as f32) + lnm * 1.44269504
+	end
+
+	function _exp2_f32(y: f32): f32
+		local k: i32 = y as i32
+		local kf: f32 = k as f32
+		local frac: f32 = y - kf
+		if frac < 0.0 then
+			frac = frac + 1.0
+			k -= 1
+		end
+		local z: f32 = frac * 0.69314718
+		local p: f32 = 1.0 / 720.0
+		p = p * z + 1.0 / 120.0
+		p = p * z + 1.0 / 24.0
+		p = p * z + 1.0 / 6.0
+		p = p * z + 1.0 / 2.0
+		p = p * z + 1.0
+		p = p * z + 1.0
+		if k < -126 then
+			return 0.0
+		end
+		if k > 127 then
+			return _bits_to_f32(0x7F800000)
+		end
+		local sbits: u32 = ((k + 127) as u32) << 23
+		return p * _bits_to_f32(sbits)
+	end
+
+	function _pow_f32(x: f32, e: f32): f32
+		return _exp2_f32(e * _log2_f32(x))
+	end
+
+	function _srgb_u8_to_linear(v: u32): f32
+		local c: f32 = (v as f32) / 255.0
+		if c <= 0.04045 then
+			return c / 12.92
+		end
+		local t: f32 = (c + 0.055) / 1.055
+		return _pow_f32(t, 2.4)
+	end
+
+	function _tonemap_channel(v: f32): u8
+		if not (v > 0.0) then
+			return 0
+		end
+		if not _f32_finite(v) then
+			return 255
+		end
+		local y: f32 = v / (1.0 + v)
+		local s: f32 = 0.0
+		if y <= 0.0031308 then
+			s = 12.92 * y
+		else
+			s = 1.055 * _pow_f32(y, 1.0 / 2.4) - 0.055
+		end
+		if not (s > 0.0) then
+			return 0
+		end
+		if s >= 1.0 then
+			return 255
+		end
+		local scaled: f32 = s * 255.0 + 0.5
+		local q: u32 = scaled as u32
+		if q > 255 then
+			return 255
+		end
+		return q as u8
+	end
+
+	function _rgbe_to_linear(rb: u32, gb: u32, bb: u32, eb: u32, hdr: *const _HdrHeader, out_rgb: *f32)
+		local x: f32 = 0.0
+		local y: f32 = 0.0
+		local z: f32 = 0.0
+		if eb ~= 0 then
+			local fbits: u32 = 0
+			if eb >= 10 then
+				fbits = (eb - 9) << 23
+			else
+				fbits = (1 as u32) << (eb + 13)
+			end
+			local f: f32 = _bits_to_f32(fbits)
+			x = ((rb as f32) + 0.5) * f
+			y = ((gb as f32) + 0.5) * f
+			z = ((bb as f32) + 0.5) * f
+			if hdr.exposure ~= 1.0 then
+				x = x / hdr.exposure
+				y = y / hdr.exposure
+				z = z / hdr.exposure
+			end
+			if hdr.xyze ~= 0 then
+				local cx: f32 = x
+				local cy: f32 = y
+				local cz: f32 = z
+				local m00: f32 = 3.2404542
+				local m01: f32 = -1.5371385
+				local m02: f32 = -0.4985314
+				local m10: f32 = -0.9692660
+				local m11: f32 = 1.8760108
+				local m12: f32 = 0.0415560
+				local m20: f32 = 0.0556434
+				local m21: f32 = -0.2040259
+				local m22: f32 = 1.0572252
+				x = m00 * cx + m01 * cy + m02 * cz
+				y = m10 * cx + m11 * cy + m12 * cz
+				z = m20 * cx + m21 * cy + m22 * cz
+			end
+		end
+		out_rgb[0] = x
+		out_rgb[1] = y
+		out_rgb[2] = z
+	end
+
+	function _write_raw(dst: *u8, pix_idx: u64, fmt: u32, packed: u32)
+		local base: u64 = pix_idx * _fmt_bpp(fmt)
+		dst[base] = (packed & 0xFF) as u8
+		dst[base + 1] = ((packed >> 8) & 0xFF) as u8
+		dst[base + 2] = ((packed >> 16) & 0xFF) as u8
+		dst[base + 3] = ((packed >> 24) & 0xFF) as u8
+	end
+
+	function _convert_slot(dst: *u8, pix_idx: u64, fmt: u32, hdr: *const _HdrHeader)
+		local bpp: u64 = _fmt_bpp(fmt)
+		local base: u64 = pix_idx * bpp
+		local rb: u32 = dst[base] as u32
+		local gb: u32 = dst[base + 1] as u32
+		local bb: u32 = dst[base + 2] as u32
+		local eb: u32 = dst[base + 3] as u32
+		local rgb: [3]f32
+		_rgbe_to_linear(rb, gb, bb, eb, hdr, &rgb[0])
+		if fmt == it.FMT_RGBA32F then
+			_wr_f32_le(dst, base, rgb[0])
+			_wr_f32_le(dst, base + 4, rgb[1])
+			_wr_f32_le(dst, base + 8, rgb[2])
+			_wr_f32_le(dst, base + 12, 1.0)
+		elseif fmt == it.FMT_RGB32F then
+			_wr_f32_le(dst, base, rgb[0])
+			_wr_f32_le(dst, base + 4, rgb[1])
+			_wr_f32_le(dst, base + 8, rgb[2])
+		else
+			dst[base] = _tonemap_channel(rgb[0])
+			dst[base + 1] = _tonemap_channel(rgb[1])
+			dst[base + 2] = _tonemap_channel(rgb[2])
+			dst[base + 3] = 255
+		end
+	end
+
+	function _sanitize_f32(x: f32): f32
+		local bits: u32 = _f32_to_bits(x)
+		if (bits & 0x7F800000) == 0x7F800000 then
+			if (bits & 0x80000000) ~= 0 or (bits & 0x007FFFFF) ~= 0 then
+				return 0.0
+			end
+			return _bits_to_f32(0x7F7FFFFF)
+		end
+		if not (x > 0.0) then
+			return 0.0
+		end
+		return x
+	end
+
+	function _f32_rgb_to_rgbe(r_in: f32, g_in: f32, b_in: f32, out4: *u8)
+		local r: f32 = _sanitize_f32(r_in)
+		local g: f32 = _sanitize_f32(g_in)
+		local b: f32 = _sanitize_f32(b_in)
+		local v: f32 = r
+		if g > v then
+			v = g
+		end
+		if b > v then
+			v = b
+		end
+		if not (v > 0.0) then
+			out4[0] = 0
+			out4[1] = 0
+			out4[2] = 0
+			out4[3] = 0
+			return
+		end
+		local vd: f64 = v as f64
+		local bits64: u64 = _f64_to_bits(vd)
+		local exp64: i32 = (((bits64 >> 52) & 0x7FF) as i32) - 1023
+		local e_val: i32 = exp64 + 129
+		if e_val < 1 then
+			e_val = 1
+		end
+		if e_val > 255 then
+			e_val = 255
+		end
+		local scale_bits: u64 = ((1159 - e_val) as u64) << 52
+		local scale: f64 = _bits_to_f64(scale_bits)
+		local rs: u32 = ((r as f64) * scale) as u32
+		local gs: u32 = ((g as f64) * scale) as u32
+		local bs: u32 = ((b as f64) * scale) as u32
+		if rs > 255 then
+			rs = 255
+		end
+		if gs > 255 then
+			gs = 255
+		end
+		if bs > 255 then
+			bs = 255
+		end
+		if (rs | gs | bs) == 0 then
+			out4[0] = 0
+			out4[1] = 0
+			out4[2] = 0
+			out4[3] = 0
+			return
+		end
+		out4[0] = rs as u8
+		out4[1] = gs as u8
+		out4[2] = bs as u8
+		out4[3] = e_val as u8
+	end
+
+	function _load_pixel_rgbe(p: *const u8, fmt: u32, out4: *u8)
+		local r: f32 = 0.0
+		local g: f32 = 0.0
+		local b: f32 = 0.0
+		if fmt == it.FMT_RGBA8 then
+			r = _srgb_u8_to_linear(p[0] as u32)
+			g = _srgb_u8_to_linear(p[1] as u32)
+			b = _srgb_u8_to_linear(p[2] as u32)
+		else
+			r = _rd_f32_le(p, 0)
+			g = _rd_f32_le(p, 4)
+			b = _rd_f32_le(p, 8)
+		end
+		_f32_rgb_to_rgbe(r, g, b, out4)
+	end
+
+	function _enc_get_byte(ctx: *_EncCtx, x: u64, ch: u32): u8
+		local p: *const u8 = _ptr_const_add(ctx.src, ctx.row_off + x * ctx.bpp)
+		local px: [4]u8
+		_load_pixel_rgbe(p, ctx.fmt, &px[0])
+		return px[ch]
+	end
+
+	function _enc_put_byte(ctx: *_EncCtx, val: u32)
+		if ctx.ok ~= 1 then
+			return
+		end
+		if ctx.pos >= ctx.cap then
+			ctx.ok = 0
+			return
+		end
+		ctx.dst[ctx.pos] = (val & 0xFF) as u8
+		ctx.pos += 1
+	end
+
+	function _enc_channel(ctx: *_EncCtx, ch: u32)
+		local x: u64 = 0
+		while x < ctx.width and ctx.ok == 1 do
+			local first: u8 = _enc_get_byte(ctx, x, ch)
+			local run: u64 = 1
+			while x + run < ctx.width and run < 127 do
+				if _enc_get_byte(ctx, x + run, ch) ~= first then
+					break
+				end
+				run += 1
+			end
+			if run >= 4 then
+				_enc_put_byte(ctx, 0x80 | (run as u32))
+				_enc_put_byte(ctx, first as u32)
+				x += run
+			else
+				local lit_start: u64 = x
+				local lit_len: u64 = 0
+				while x < ctx.width and lit_len < 128 and ctx.ok == 1 do
+					local v1: u8 = _enc_get_byte(ctx, x, ch)
+					local rr: u64 = 1
+					while x + rr < ctx.width and rr < 4 and _enc_get_byte(ctx, x + rr, ch) == v1 do
+						rr += 1
+					end
+					if rr >= 4 and lit_len > 0 then
+						break
+					end
+					x += 1
+					lit_len += 1
+				end
+				_enc_put_byte(ctx, lit_len as u32)
+				local k: u64 = 0
+				while k < lit_len and ctx.ok == 1 do
+					_enc_put_byte(ctx, _enc_get_byte(ctx, lit_start + k, ch) as u32)
+					k += 1
+				end
+			end
+		end
+	end
+
+	function _put_header(hbuf: *u8, pos: u64, val: u32): u64
+		hbuf[pos] = (val & 0xFF) as u8
+		return pos + 1
+	end
+
+	function _put_dec(hbuf: *u8, pos: u64, value: u32): u64
+		local tmp: [10]u8
+		local n: u64 = 0
+		local v: u32 = value
+		if v == 0 then
+			return _put_header(hbuf, pos, 0x30)
+		end
+		while v > 0 do
+			local d: u32 = v % 10
+			tmp[n] = (0x30 + d) as u8
+			n += 1
+			v = v / 10
+		end
+		local p: u64 = pos
+		while n > 0 do
+			n -= 1
+			p = _put_header(hbuf, p, tmp[n] as u32)
+		end
+		return p
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil then
+			return false
+		end
+		local hdr: _HdrHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		return rc == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _HdrHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_bytes(hdr.width, hdr.height, 16, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_info(&hdr, it.FMT_RGBA32F, out_bytes, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local slen: u64 = desc.src_len as u64
+		local dst: *u8 = desc.dst
+		local hdr: _HdrHeader
+		local rc: i32 = _parse_header(src, slen, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA32F
+		end
+		if fmt ~= it.FMT_RGBA32F and fmt ~= it.FMT_RGB32F and fmt ~= it.FMT_RGBA8 then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bpp: u64 = _fmt_bpp(fmt)
+		local out_bytes: u64 = 0
+		rc = _calc_bytes(hdr.width, hdr.height, out_bpp, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local scan_lines: u64 = 0
+		local line_len: u64 = 0
+		if hdr.x_major == 0 then
+			scan_lines = hdr.height as u64
+			line_len = hdr.width as u64
+		else
+			scan_lines = hdr.width as u64
+			line_len = hdr.height as u64
+		end
+
+		local pos: u64 = hdr.data_offset
+		local r: u64 = 0
+		while r < scan_lines do
+			local is_new: bool = false
+			if line_len >= 8 and line_len <= 32767 and pos + 4 <= slen then
+				if src[pos] == 2 and src[pos + 1] == 2 and (src[pos + 2] & 0x80) == 0 then
+					is_new = true
+				end
+			end
+			if is_new then
+				local slen_field: u32 = ((src[pos + 2] as u32) << 8) | (src[pos + 3] as u32)
+				if (slen_field as u64) ~= line_len then
+					return it.ERR_CORRUPT
+				end
+				pos += 4
+				local ch: u32 = 0
+				while ch < 4 do
+					local i: u64 = 0
+					while i < line_len do
+						if pos >= slen then
+							return it.ERR_EOF
+						end
+						local code: u32 = src[pos] as u32
+						pos += 1
+						if code > 128 then
+							local count: u64 = (code - 128) as u64
+							if pos >= slen then
+								return it.ERR_EOF
+							end
+							local val: u8 = src[pos]
+							pos += 1
+							if count > (line_len - i) then
+								return it.ERR_CORRUPT
+							end
+							local k: u64 = 0
+							while k < count do
+								local sp: *u8 = _slot_ptr(dst, r, i + k, &hdr, fmt)
+								sp[ch] = val
+								k += 1
+							end
+							i += count
+						else
+							if code == 0 then
+								return it.ERR_CORRUPT
+							end
+							local count2: u64 = code as u64
+							if count2 > (line_len - i) then
+								return it.ERR_CORRUPT
+							end
+							if count2 > (slen - pos) then
+								return it.ERR_EOF
+							end
+							local k2: u64 = 0
+							while k2 < count2 do
+								local sp2: *u8 = _slot_ptr(dst, r, i + k2, &hdr, fmt)
+								sp2[ch] = src[pos + k2]
+								k2 += 1
+							end
+							pos += count2
+							i += count2
+						end
+					end
+					ch += 1
+				end
+				local ci: u64 = 0
+				while ci < line_len do
+					local idx_c: u64 = _dst_index(r, ci, &hdr)
+					_convert_slot(dst, idx_c, fmt, &hdr)
+					ci += 1
+				end
+			else
+				local i2: u64 = 0
+				local rshift: u32 = 0
+				local has_prev: bool = false
+				local pr: u32 = 0
+				local pg: u32 = 0
+				local pb: u32 = 0
+				local pe: u32 = 0
+				while i2 < line_len do
+					if pos + 4 > slen then
+						return it.ERR_EOF
+					end
+					local rr: u32 = src[pos] as u32
+					local gg: u32 = src[pos + 1] as u32
+					local bb: u32 = src[pos + 2] as u32
+					local ee: u32 = src[pos + 3] as u32
+					pos += 4
+					if rr == 1 and gg == 1 and bb == 1 then
+						if not has_prev then
+							return it.ERR_CORRUPT
+						end
+						if rshift > 24 then
+							return it.ERR_CORRUPT
+						end
+						local count3: u64 = (ee as u64) << (rshift as u64)
+						if count3 > (line_len - i2) then
+							return it.ERR_CORRUPT
+						end
+						if count3 > 0 then
+							local packed_run: u32 = pr | (pg << 8) | (pb << 16) | (pe << 24)
+							local k3: u64 = 0
+							while k3 < count3 do
+								local idx3: u64 = _dst_index(r, i2 + k3, &hdr)
+								_write_raw(dst, idx3, fmt, packed_run)
+								_convert_slot(dst, idx3, fmt, &hdr)
+								k3 += 1
+							end
+							i2 += count3
+						end
+						rshift += 8
+					else
+						rshift = 0
+						pr = rr
+						pg = gg
+						pb = bb
+						pe = ee
+						has_prev = true
+						local idx4: u64 = _dst_index(r, i2, &hdr)
+						local packed_px: u32 = rr | (gg << 8) | (bb << 16) | (ee << 24)
+						_write_raw(dst, idx4, fmt, packed_px)
+						_convert_slot(dst, idx4, fmt, &hdr)
+						i2 += 1
+					end
+				end
+			end
+			r += 1
+		end
+
+		if desc.info_out ~= nil then
+			_fill_info(&hdr, fmt, out_bytes, desc.info_out)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		local _unused: u32 = flags
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local w: u64 = width as u64
+		local h: u64 = height as u64
+		local per_row: u64 = 4 * w
+		if width >= 8 and width <= 32767 then
+			local lit_overhead: u64 = (w + 127) / 128
+			per_row = 4 + 4 * (w + lit_overhead)
+		end
+		if per_row > (_MAX_U64 / h) then
+			return 0
+		end
+		local payload: u64 = per_row * h
+		if payload > (_MAX_U64 - 128) then
+			return 0
+		end
+		return (payload + 128) as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return it.ERR_INVALID
+		end
+		local w32: u32 = desc.width
+		local h32: u32 = desc.height
+		if w32 == 0 or h32 == 0 then
+			return it.ERR_INVALID
+		end
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA32F
+		end
+		local bpp: u64 = 0
+		if fmt == it.FMT_RGBA32F then
+			bpp = 16
+		elseif fmt == it.FMT_RGB32F then
+			bpp = 12
+		elseif fmt == it.FMT_RGBA8 then
+			bpp = 4
+		else
+			return it.ERR_UNSUPPORTED
+		end
+		local w: u64 = w32 as u64
+		local h: u64 = h32 as u64
+		local row_bytes: u64 = w * bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = row_bytes
+		elseif stride < row_bytes then
+			return it.ERR_INVALID
+		end
+		if h > (_MAX_U64 / stride) then
+			return it.ERR_OVERFLOW
+		end
+		local cap: u64 = desc.dst_capacity as u64
+
+		local hbuf: [128]u8
+		local hp: u64 = 0
+		// "#?RADIANCE\n"
+		hp = _put_header(&hbuf[0], hp, 0x23)
+		hp = _put_header(&hbuf[0], hp, 0x3F)
+		hp = _put_header(&hbuf[0], hp, 0x52)
+		hp = _put_header(&hbuf[0], hp, 0x41)
+		hp = _put_header(&hbuf[0], hp, 0x44)
+		hp = _put_header(&hbuf[0], hp, 0x49)
+		hp = _put_header(&hbuf[0], hp, 0x41)
+		hp = _put_header(&hbuf[0], hp, 0x4E)
+		hp = _put_header(&hbuf[0], hp, 0x43)
+		hp = _put_header(&hbuf[0], hp, 0x45)
+		hp = _put_header(&hbuf[0], hp, 0x0A)
+		// "FORMAT=32-bit_rle_rgbe\n"
+		hp = _put_header(&hbuf[0], hp, 0x46)
+		hp = _put_header(&hbuf[0], hp, 0x4F)
+		hp = _put_header(&hbuf[0], hp, 0x52)
+		hp = _put_header(&hbuf[0], hp, 0x4D)
+		hp = _put_header(&hbuf[0], hp, 0x41)
+		hp = _put_header(&hbuf[0], hp, 0x54)
+		hp = _put_header(&hbuf[0], hp, 0x3D)
+		hp = _put_header(&hbuf[0], hp, 0x33)
+		hp = _put_header(&hbuf[0], hp, 0x32)
+		hp = _put_header(&hbuf[0], hp, 0x2D)
+		hp = _put_header(&hbuf[0], hp, 0x62)
+		hp = _put_header(&hbuf[0], hp, 0x69)
+		hp = _put_header(&hbuf[0], hp, 0x74)
+		hp = _put_header(&hbuf[0], hp, 0x5F)
+		hp = _put_header(&hbuf[0], hp, 0x72)
+		hp = _put_header(&hbuf[0], hp, 0x6C)
+		hp = _put_header(&hbuf[0], hp, 0x65)
+		hp = _put_header(&hbuf[0], hp, 0x5F)
+		hp = _put_header(&hbuf[0], hp, 0x72)
+		hp = _put_header(&hbuf[0], hp, 0x67)
+		hp = _put_header(&hbuf[0], hp, 0x62)
+		hp = _put_header(&hbuf[0], hp, 0x65)
+		hp = _put_header(&hbuf[0], hp, 0x0A)
+		hp = _put_header(&hbuf[0], hp, 0x0A)
+		// "-Y "
+		hp = _put_header(&hbuf[0], hp, 0x2D)
+		hp = _put_header(&hbuf[0], hp, 0x59)
+		hp = _put_header(&hbuf[0], hp, 0x20)
+		hp = _put_dec(&hbuf[0], hp, h32)
+		// " +X "
+		hp = _put_header(&hbuf[0], hp, 0x20)
+		hp = _put_header(&hbuf[0], hp, 0x2B)
+		hp = _put_header(&hbuf[0], hp, 0x58)
+		hp = _put_header(&hbuf[0], hp, 0x20)
+		hp = _put_dec(&hbuf[0], hp, w32)
+		hp = _put_header(&hbuf[0], hp, 0x0A)
+		if cap < hp then
+			return it.ERR_BUFFER
+		end
+
+		local dst: *u8 = desc.dst
+		local i0: u64 = 0
+		while i0 < hp do
+			dst[i0] = hbuf[i0]
+			i0 += 1
+		end
+
+		local ctx: _EncCtx
+		ctx.dst = dst
+		ctx.src = desc.src
+		ctx.cap = cap
+		ctx.pos = hp
+		ctx.row_off = 0
+		ctx.width = w
+		ctx.bpp = bpp
+		ctx.fmt = fmt
+		ctx.ok = 1
+
+		local use_rle: bool = (desc.flags & it.ENC_FLAG_RLE) ~= 0 and w32 >= 8 and w32 <= 32767
+		local y: u64 = 0
+		while y < h and ctx.ok == 1 do
+			ctx.row_off = y * stride
+			if use_rle then
+				if ctx.pos + 4 > ctx.cap then
+					return it.ERR_BUFFER
+				end
+				dst[ctx.pos] = 2
+				dst[ctx.pos + 1] = 2
+				dst[ctx.pos + 2] = ((w32 >> 8) & 0xFF) as u8
+				dst[ctx.pos + 3] = (w32 & 0xFF) as u8
+				ctx.pos += 4
+				local ch: u32 = 0
+				while ch < 4 and ctx.ok == 1 do
+					_enc_channel(&ctx, ch)
+					ch += 1
+				end
+			else
+				local x: u64 = 0
+				while x < w and ctx.ok == 1 do
+					if ctx.pos + 4 > ctx.cap then
+						ctx.ok = 0
+						break
+					end
+					local p: *const u8 = _ptr_const_add(ctx.src, ctx.row_off + x * bpp)
+					local px: [4]u8
+					_load_pixel_rgbe(p, fmt, &px[0])
+					dst[ctx.pos] = px[0]
+					dst[ctx.pos + 1] = px[1]
+					dst[ctx.pos + 2] = px[2]
+					dst[ctx.pos + 3] = px[3]
+					ctx.pos += 4
+					x += 1
+				end
+			end
+			y += 1
+		end
+		if ctx.ok ~= 1 then
+			return it.ERR_BUFFER
+		end
+		if desc.out_bytes ~= nil then
+			desc.out_bytes.* = ctx.pos as usize
+		end
+		return it.OK
+	end
+
+end

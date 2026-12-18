@@ -1,0 +1,749 @@
+// tools/formats/pcx.hydro — Layer 1 Freestanding ZSoft PCX (Rev 5) Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+//
+// Supports:
+//   - 1-bit monochrome (1 plane, 1 bpp)
+//   - 2-bit 4-color (1 plane, 2 bpp)
+//   - 4-bit 16-color (1 plane 4 bpp packed, 3-plane 1 bpp & 4-plane 1 bpp EGA planar)
+//   - 8-bit 256-color (1 plane, 8 bpp + VGA 769-byte 0x0C palette trailer, grayscale fallback)
+//   - 24-bit truecolor (3 planes, 8 bpp) & 32-bit RGBA (4 planes, 8 bpp)
+//   - Both uncompressed (encoding=0) and strict PCX RLE (encoding=1)
+//   - Bounded stack scanline buffer (<= 4096B) with caller scratch fallback for wider scanlines
+//   - Encode FMT_RGBA8 (4-plane RGBA), FMT_RGB8 (3-plane RGB), FMT_GRAY8 (1-plane 8-bit + VGA palette)
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _PCX_HEADER_SIZE: u64 = 128
+const _PCX_VGA_TRAILER_SIZE: u64 = 769
+const _PCX_SCRATCH_REPORT_THRESHOLD: u64 = 4096
+const _PCX_STACK_LINE_MAX: u64 = 4096
+
+struct _PcxHeader
+	version: u8
+	encoding: u8
+	bpp: u8
+	nplanes: u8
+	has_vga_pal: u8
+	pad0: u8
+	bytes_per_line: u16
+	width: u32
+	height: u32
+	scanline_bytes: u64
+	data_end: u64
+	native_fmt: u32
+	channels: u8
+	bit_depth: u8
+	color_space: u16
+	flags: u8
+	pad1: u8
+	pad2: u16
+end
+
+struct _PcxRowCtx
+	src: *const u8
+	line: *const u8
+	dst: *u8
+	hdr: *const _PcxHeader
+	dst_fmt: u32
+	row_y: u32
+end
+
+struct _PcxEncCtx
+	src: *const u8
+	dst: *u8
+	dst_cap: u64
+	out_pos: u64
+	stride: u64
+	width: u64
+	bpl: u64
+	src_bpp: u64
+	plane_idx: u64
+end
+
+region text
+
+	function _rd_u16_le(p: *const u8, off: u64): u16
+		local lo: u16 = p[off] as u16
+		local hi: u16 = p[off + 1] as u16
+		return lo | (hi << 8)
+	end
+
+	function _wr_u16_le(p: *u8, off: u64, val: u16)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+	end
+
+	function _zero_bytes(p: *u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			p[i] = 0
+			i = i + 1
+		end
+	end
+
+	function _fmt_bpp(fmt: u32): u64
+		if fmt == it.FMT_RGBA8 then
+			return 4
+		end
+		if fmt == it.FMT_RGB8 then
+			return 3
+		end
+		if fmt == it.FMT_GRAYA8 then
+			return 2
+		end
+		if fmt == it.FMT_GRAY8 then
+			return 1
+		end
+		return 0
+	end
+
+	function _valid_version(ver: u8): bool
+		return ver == 0 or ver == 2 or ver == 3 or ver == 4 or ver == 5
+	end
+
+	function _valid_mode(nplanes: u8, bpp: u8): bool
+		if nplanes == 1 then
+			return bpp == 1 or bpp == 2 or bpp == 4 or bpp == 8
+		end
+		if nplanes == 3 then
+			return bpp == 1 or bpp == 8
+		end
+		if nplanes == 4 then
+			return bpp == 1 or bpp == 8
+		end
+		return false
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_PcxHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _PCX_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		if src[0] ~= 0x0A then
+			return it.ERR_CORRUPT
+		end
+		local ver: u8 = src[1]
+		if not _valid_version(ver) then
+			return it.ERR_CORRUPT
+		end
+		local enc: u8 = src[2]
+		if enc ~= 0 and enc ~= 1 then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpp: u8 = src[3]
+		local xmin: u16 = _rd_u16_le(src, 4)
+		local ymin: u16 = _rd_u16_le(src, 6)
+		local xmax: u16 = _rd_u16_le(src, 8)
+		local ymax: u16 = _rd_u16_le(src, 10)
+		if xmax < xmin or ymax < ymin then
+			return it.ERR_CORRUPT
+		end
+		local nplanes: u8 = src[65]
+		if not _valid_mode(nplanes, bpp) then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpl: u16 = _rd_u16_le(src, 66)
+		if bpl == 0 then
+			return it.ERR_CORRUPT
+		end
+
+		local width: u32 = ((xmax as u32) - (xmin as u32)) + 1
+		local height: u32 = ((ymax as u32) - (ymin as u32)) + 1
+		local needed_bits: u64 = (width as u64) * (bpp as u64)
+		local avail_bits: u64 = (bpl as u64) * 8
+		if avail_bits < needed_bits then
+			return it.ERR_CORRUPT
+		end
+
+		local scanline_bytes: u64 = (nplanes as u64) * (bpl as u64)
+		local has_vga: u8 = 0
+		local data_end: u64 = src_len
+		if nplanes == 1 and bpp == 8 and ver >= 5 then
+			if src_len >= _PCX_HEADER_SIZE + _PCX_VGA_TRAILER_SIZE then
+				local marker_off: u64 = src_len - _PCX_VGA_TRAILER_SIZE
+				if src[marker_off] == 0x0C then
+					has_vga = 1
+					data_end = marker_off
+				end
+			end
+		end
+
+		hdr.version = ver
+		hdr.encoding = enc
+		hdr.bpp = bpp
+		hdr.nplanes = nplanes
+		hdr.has_vga_pal = has_vga
+		hdr.pad0 = 0
+		hdr.bytes_per_line = bpl
+		hdr.width = width
+		hdr.height = height
+		hdr.scanline_bytes = scanline_bytes
+		hdr.data_end = data_end
+
+		if nplanes == 4 and bpp == 8 then
+			hdr.native_fmt = it.FMT_RGBA8
+			hdr.channels = 4
+			hdr.bit_depth = 8
+			hdr.color_space = it.CS_SRGB
+			hdr.flags = it.IMG_FLAG_HAS_ALPHA
+		elseif nplanes == 1 and bpp == 1 then
+			hdr.native_fmt = it.FMT_GRAY8
+			hdr.channels = 1
+			hdr.bit_depth = 1
+			hdr.color_space = it.CS_GRAY
+			hdr.flags = 0
+		elseif nplanes == 1 and bpp == 8 and has_vga == 0 then
+			hdr.native_fmt = it.FMT_GRAY8
+			hdr.channels = 1
+			hdr.bit_depth = 8
+			hdr.color_space = it.CS_GRAY
+			hdr.flags = 0
+		else
+			hdr.native_fmt = it.FMT_RGB8
+			hdr.channels = 3
+			hdr.bit_depth = 8
+			hdr.color_space = it.CS_SRGB
+			hdr.flags = 0
+		end
+		hdr.pad1 = 0
+		hdr.pad2 = 0
+		return it.OK
+	end
+
+	function _calc_out_bytes(w: u32, h: u32, fmt: u32, out_bytes: *u64): i32
+		local bpp: u64 = _fmt_bpp(fmt)
+		if bpp == 0 then
+			return it.ERR_UNSUPPORTED
+		end
+		local pixels: u64 = (w as u64) * (h as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / bpp then
+			return it.ERR_OVERFLOW
+		end
+		out_bytes.* = pixels * bpp
+		return it.OK
+	end
+
+	function _fill_info(hdr: *const _PcxHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_PCX
+		info.pixel_format = fmt
+		info.transfer = it.TRANSFER_SRGB
+		info.orientation = it.ORIENT_NORMAL
+		if hdr.scanline_bytes > _PCX_SCRATCH_REPORT_THRESHOLD then
+			info.scratch_needed = hdr.scanline_bytes
+		else
+			info.scratch_needed = 0
+		end
+		info.decoded_bytes = out_bytes
+
+		if fmt == it.FMT_RGBA8 then
+			info.channels = 4
+			info.bit_depth = 8
+			info.color_space = it.CS_SRGB
+			info.flags = it.IMG_FLAG_HAS_ALPHA
+		elseif fmt == it.FMT_RGB8 then
+			info.channels = 3
+			info.bit_depth = 8
+			info.color_space = it.CS_SRGB
+			info.flags = 0
+		elseif fmt == it.FMT_GRAYA8 then
+			info.channels = 2
+			info.bit_depth = 8
+			info.color_space = it.CS_GRAY
+			info.flags = it.IMG_FLAG_HAS_ALPHA
+		else
+			info.channels = 1
+			if hdr.nplanes == 1 and hdr.bpp == 1 then
+				info.bit_depth = 1
+			else
+				info.bit_depth = 8
+			end
+			info.color_space = it.CS_GRAY
+			info.flags = 0
+		end
+	end
+
+	function _ega_default_rgba(idx: u32): u32
+		local r: u32 = 0
+		local g: u32 = 0
+		local b: u32 = 0
+		if idx == 6 then
+			r = 170
+			g = 85
+			b = 0
+		else
+			local bright: u32 = 0
+			if (idx & 8) ~= 0 then
+				bright = 85
+			end
+			if (idx & 4) ~= 0 then
+				r = 170
+			end
+			if (idx & 2) ~= 0 then
+				g = 170
+			end
+			if (idx & 1) ~= 0 then
+				b = 170
+			end
+			r = r + bright
+			g = g + bright
+			b = b + bright
+		end
+		return r | (g << 8) | (b << 16) | (0xFF << 24)
+	end
+
+	function _ega_lookup(src: *const u8, ver: u8, idx: u32): u32
+		local ci: u32 = idx & 15
+		if ver == 3 then
+			return _ega_default_rgba(ci)
+		end
+		local off: u64 = 16 + (ci as u64) * 3
+		local r: u32 = src[off] as u32
+		local g: u32 = src[off + 1] as u32
+		local b: u32 = src[off + 2] as u32
+		return r | (g << 8) | (b << 16) | (0xFF << 24)
+	end
+
+	function _write_pixel(dst: *u8, off: u64, fmt: u32, rgba: u32)
+		local r: u32 = rgba & 0xFF
+		local g: u32 = (rgba >> 8) & 0xFF
+		local b: u32 = (rgba >> 16) & 0xFF
+		local a: u32 = (rgba >> 24) & 0xFF
+		if fmt == it.FMT_RGBA8 then
+			dst[off] = r as u8
+			dst[off + 1] = g as u8
+			dst[off + 2] = b as u8
+			dst[off + 3] = a as u8
+		elseif fmt == it.FMT_RGB8 then
+			dst[off] = r as u8
+			dst[off + 1] = g as u8
+			dst[off + 2] = b as u8
+		elseif fmt == it.FMT_GRAYA8 then
+			local luma: u32 = (r * 77 + g * 150 + b * 29 + 128) >> 8
+			dst[off] = luma as u8
+			dst[off + 1] = a as u8
+		else
+			local luma2: u32 = (r * 77 + g * 150 + b * 29 + 128) >> 8
+			dst[off] = luma2 as u8
+		end
+	end
+
+	function _decode_scanline(src: *const u8, hdr: *const _PcxHeader, pos_ptr: *u64, line: *u8): i32
+		local pos: u64 = pos_ptr.*
+		local data_end: u64 = hdr.data_end
+		local need: u64 = hdr.scanline_bytes
+
+		if hdr.encoding == 0 then
+			if pos > data_end or need > data_end - pos then
+				return it.ERR_EOF
+			end
+			local i: u64 = 0
+			while i < need do
+				line[i] = src[pos + i]
+				i = i + 1
+			end
+			pos_ptr.* = pos + need
+			return it.OK
+		end
+
+		local out_i: u64 = 0
+		while out_i < need do
+			if pos >= data_end then
+				return it.ERR_EOF
+			end
+			local b: u8 = src[pos]
+			pos = pos + 1
+			if (b & 0xC0) == 0xC0 then
+				local run: u64 = (b & 0x3F) as u64
+				if pos >= data_end then
+					return it.ERR_CORRUPT
+				end
+				local val: u8 = src[pos]
+				pos = pos + 1
+				if run == 0 or out_i + run > need then
+					return it.ERR_CORRUPT
+				end
+				local k: u64 = 0
+				while k < run do
+					line[out_i + k] = val
+					k = k + 1
+				end
+				out_i = out_i + run
+			else
+				line[out_i] = b
+				out_i = out_i + 1
+			end
+		end
+		pos_ptr.* = pos
+		return it.OK
+	end
+
+	function _unpack_row(ctx: *const _PcxRowCtx)
+		local hdr: *const _PcxHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local line: *const u8 = ctx.line
+		local dst: *u8 = ctx.dst
+		local fmt: u32 = ctx.dst_fmt
+		local w: u64 = hdr.width as u64
+		local bpl: u64 = hdr.bytes_per_line as u64
+		local dst_bpp: u64 = _fmt_bpp(fmt)
+		local row_base: u64 = (ctx.row_y as u64) * w * dst_bpp
+		local nplanes: u8 = hdr.nplanes
+		local bpp: u8 = hdr.bpp
+		local ver: u8 = hdr.version
+		local vga_off: u64 = hdr.data_end + 1
+
+		local x: u64 = 0
+		while x < w do
+			local rgba: u32 = 0xFF000000
+			if nplanes == 1 and bpp == 1 then
+				local byte_val: u32 = line[x >> 3] as u32
+				local shift: u32 = 7 - ((x & 7) as u32)
+				local bit: u32 = (byte_val >> shift) & 1
+				local gv: u32 = 0
+				if bit ~= 0 then
+					gv = 255
+				end
+				rgba = gv | (gv << 8) | (gv << 16) | (0xFF << 24)
+			elseif nplanes == 1 and bpp == 2 then
+				local byte_val2: u32 = line[x >> 2] as u32
+				local shift2: u32 = 6 - (((x & 3) as u32) * 2)
+				local idx2: u32 = (byte_val2 >> shift2) & 3
+				rgba = _ega_lookup(src, ver, idx2)
+			elseif nplanes == 1 and bpp == 4 then
+				local byte_val4: u32 = line[x >> 1] as u32
+				local idx4: u32 = 0
+				if (x & 1) == 0 then
+					idx4 = (byte_val4 >> 4) & 0x0F
+				else
+					idx4 = byte_val4 & 0x0F
+				end
+				rgba = _ega_lookup(src, ver, idx4)
+			elseif bpp == 1 and (nplanes == 3 or nplanes == 4) then
+				local bx: u64 = x >> 3
+				local sh: u32 = 7 - ((x & 7) as u32)
+				local p0: u32 = ((line[bx] as u32) >> sh) & 1
+				local p1: u32 = ((line[bpl + bx] as u32) >> sh) & 1
+				local p2: u32 = ((line[bpl * 2 + bx] as u32) >> sh) & 1
+				local p3: u32 = 0
+				if nplanes == 4 then
+					p3 = ((line[bpl * 3 + bx] as u32) >> sh) & 1
+				end
+				local idxp: u32 = p0 | (p1 << 1) | (p2 << 2) | (p3 << 3)
+				rgba = _ega_lookup(src, ver, idxp)
+			elseif nplanes == 1 and bpp == 8 then
+				local idx8: u64 = line[x] as u64
+				if hdr.has_vga_pal ~= 0 then
+					local poff: u64 = vga_off + idx8 * 3
+					local pr: u32 = src[poff] as u32
+					local pg: u32 = src[poff + 1] as u32
+					local pb: u32 = src[poff + 2] as u32
+					rgba = pr | (pg << 8) | (pb << 16) | (0xFF << 24)
+				else
+					local g8: u32 = idx8 as u32
+					rgba = g8 | (g8 << 8) | (g8 << 16) | (0xFF << 24)
+				end
+			elseif nplanes == 3 and bpp == 8 then
+				local r3: u32 = line[x] as u32
+				local g3: u32 = line[bpl + x] as u32
+				local b3: u32 = line[bpl * 2 + x] as u32
+				rgba = r3 | (g3 << 8) | (b3 << 16) | (0xFF << 24)
+			else
+				// nplanes == 4 and bpp == 8
+				local r4: u32 = line[x] as u32
+				local g4: u32 = line[bpl + x] as u32
+				local b4: u32 = line[bpl * 2 + x] as u32
+				local a4: u32 = line[bpl * 3 + x] as u32
+				rgba = r4 | (g4 << 8) | (b4 << 16) | (a4 << 24)
+			end
+			_write_pixel(dst, row_base + x * dst_bpp, fmt, rgba)
+			x = x + 1
+		end
+	end
+
+	function _enc_plane_sample(ctx: *const _PcxEncCtx, row_off: u64, x: u64): u8
+		if x >= ctx.width then
+			return 0
+		end
+		return ctx.src[row_off + x * ctx.src_bpp + ctx.plane_idx]
+	end
+
+	function _enc_rle_plane(ctx: *_PcxEncCtx, row_off: u64): i32
+		local dst: *u8 = ctx.dst
+		local cap: u64 = ctx.dst_cap
+		local pos: u64 = ctx.out_pos
+		local bpl: u64 = ctx.bpl
+		local x: u64 = 0
+		while x < bpl do
+			local val: u8 = _enc_plane_sample(ctx, row_off, x)
+			local run: u64 = 1
+			while run < 63 and x + run < bpl do
+				if _enc_plane_sample(ctx, row_off, x + run) ~= val then
+					break
+				end
+				run = run + 1
+			end
+			if run > 1 or val >= 0xC0 then
+				if pos + 2 > cap then
+					return it.ERR_BUFFER
+				end
+				dst[pos] = (0xC0 | (run as u8))
+				dst[pos + 1] = val
+				pos = pos + 2
+			else
+				if pos + 1 > cap then
+					return it.ERR_BUFFER
+				end
+				dst[pos] = val
+				pos = pos + 1
+			end
+			x = x + run
+		end
+		ctx.out_pos = pos
+		return it.OK
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _PCX_HEADER_SIZE then
+			return false
+		end
+		local hdr: _PcxHeader
+		return _parse_header(src, src_len as u64, &hdr) == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PcxHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, hdr.native_fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_info(&hdr, hdr.native_fmt, out_bytes, out_info)
+		return it.OK
+	end
+
+	function _decode_rows(desc: *const it.DecodeDesc, hdr: *const _PcxHeader, line_ptr: *u8, fmt: u32): i32
+		local pos: u64 = _PCX_HEADER_SIZE
+		local row_ctx: _PcxRowCtx
+		row_ctx.src = desc.src
+		row_ctx.line = line_ptr as *const u8
+		row_ctx.dst = desc.dst
+		row_ctx.hdr = hdr
+		row_ctx.dst_fmt = fmt
+
+		local y: u32 = 0
+		while y < hdr.height do
+			local rc: i32 = _decode_scanline(desc.src, hdr, &pos, line_ptr)
+			if rc ~= it.OK then
+				return rc
+			end
+			row_ctx.row_y = y
+			_unpack_row(&row_ctx)
+			y = y + 1
+		end
+		return it.OK
+	end
+
+	function _decode_with_stack(desc: *const it.DecodeDesc, hdr: *const _PcxHeader, fmt: u32): i32
+		local stack_line: [4096]u8
+		return _decode_rows(desc, hdr, &stack_line[0], fmt)
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _PcxHeader
+		local rc: i32 = _parse_header(src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = hdr.native_fmt
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		if desc.scratch_ptr ~= nil and (desc.scratch_len as u64) >= hdr.scanline_bytes then
+			rc = _decode_rows(desc, &hdr, desc.scratch_ptr, fmt)
+		elseif hdr.scanline_bytes <= _PCX_STACK_LINE_MAX then
+			rc = _decode_with_stack(desc, &hdr, fmt)
+		else
+			return it.ERR_BUFFER
+		end
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local info: *it.ImageInfo = desc.info_out
+		if info ~= nil then
+			_fill_info(&hdr, fmt, out_bytes, info)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		if width > 65534 or height > 65536 then
+			return 0
+		end
+		local bpl: u64 = ((width as u64) + 1) & 0xFFFFFFFFFFFFFFFE
+		local worst_planes: u64 = 4
+		local per_row: u64 = bpl * worst_planes * 2
+		local total: u64 = _PCX_HEADER_SIZE + (height as u64) * per_row + _PCX_VGA_TRAILER_SIZE
+		return total as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 or w > 65536 or h > 65536 then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local nplanes: u8 = 0
+		local src_bpp: u64 = 0
+		local write_vga_gray: bool = false
+		if fmt == it.FMT_RGBA8 then
+			nplanes = 4
+			src_bpp = 4
+		elseif fmt == it.FMT_RGB8 then
+			nplanes = 3
+			src_bpp = 3
+		elseif fmt == it.FMT_GRAY8 then
+			nplanes = 1
+			src_bpp = 1
+			write_vga_gray = true
+		else
+			return it.ERR_UNSUPPORTED
+		end
+
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		local row_bytes: u64 = w64 * src_bpp
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = row_bytes
+		elseif stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		local cap: u64 = desc.dst_capacity as u64
+		if cap < _PCX_HEADER_SIZE then
+			return it.ERR_BUFFER
+		end
+		local bpl: u64 = (w64 + 1) & 0xFFFFFFFFFFFFFFFE
+		if bpl > 65535 then
+			return it.ERR_OVERFLOW
+		end
+
+		_zero_bytes(dst, _PCX_HEADER_SIZE)
+		dst[0] = 0x0A
+		dst[1] = 5
+		dst[2] = 1
+		dst[3] = 8
+		_wr_u16_le(dst, 4, 0)
+		_wr_u16_le(dst, 6, 0)
+		_wr_u16_le(dst, 8, (w - 1) as u16)
+		_wr_u16_le(dst, 10, (h - 1) as u16)
+		_wr_u16_le(dst, 12, 72)
+		_wr_u16_le(dst, 14, 72)
+		dst[65] = nplanes
+		_wr_u16_le(dst, 66, bpl as u16)
+		_wr_u16_le(dst, 68, 1)
+
+		local ctx: _PcxEncCtx
+		ctx.src = src
+		ctx.dst = dst
+		ctx.dst_cap = cap
+		ctx.out_pos = _PCX_HEADER_SIZE
+		ctx.stride = stride
+		ctx.width = w64
+		ctx.bpl = bpl
+		ctx.src_bpp = src_bpp
+		ctx.plane_idx = 0
+
+		local y: u64 = 0
+		while y < h64 do
+			local row_off: u64 = y * stride
+			local p: u64 = 0
+			while p < (nplanes as u64) do
+				ctx.plane_idx = p
+				local rc: i32 = _enc_rle_plane(&ctx, row_off)
+				if rc ~= it.OK then
+					return rc
+				end
+				p = p + 1
+			end
+			y = y + 1
+		end
+
+		if write_vga_gray then
+			if ctx.out_pos + _PCX_VGA_TRAILER_SIZE > cap then
+				return it.ERR_BUFFER
+			end
+			dst[ctx.out_pos] = 0x0C
+			ctx.out_pos = ctx.out_pos + 1
+			local ci: u64 = 0
+			while ci < 256 do
+				local gv: u8 = ci as u8
+				dst[ctx.out_pos] = gv
+				dst[ctx.out_pos + 1] = gv
+				dst[ctx.out_pos + 2] = gv
+				ctx.out_pos = ctx.out_pos + 3
+				ci = ci + 1
+			end
+		end
+
+		local ob: *usize = desc.out_bytes
+		if ob ~= nil then
+			ob.* = ctx.out_pos as usize
+		end
+		return it.OK
+	end
+
+end

@@ -1,0 +1,1127 @@
+// tools/formats/sgi.hydro — Layer 1 Freestanding Paul Haeberli SGI RGB (v1.00) Codec
+// Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
+//
+// Supports:
+//   - 512-byte big-endian header (magic 0x01DA / 474, colormap 0)
+//   - Verbatim (storage=0) and RLE (storage=1) with strict bounds & overrun checks
+//   - 8-bit (bpc=1) and 16-bit big-endian (bpc=2)
+//   - 1..4 channels (Gray, GrayA, RGB, RGBA), planar channel-major, bottom-up -> top-down flip
+//   - Decode to FMT_RGBA8, FMT_RGB8, FMT_GRAY8, FMT_GRAYA8, FMT_RGBA16, FMT_RGB16, FMT_GRAY16, FMT_GRAYA16
+//   - Encode from all 8 formats (incl. FMT_RGBA8/RGB8/GRAY8/GRAYA8/RGBA16) in verbatim or RLE (ENC_FLAG_RLE)
+
+module_version 1, 0, 0
+
+import "std/image/types.asm" as it
+
+const _SGI_HEADER_SIZE: u64 = 512
+const _SGI_MAGIC: u16 = 0x01DA
+const _SGI_GRAY_STACK_MAX: u64 = 1024
+
+struct _SgiHeader
+	storage: u8
+	bpc: u8
+	channels: u8
+	flags: u8
+	dimension: u16
+	color_space: u16
+	width: u32
+	height: u32
+	native_fmt: u32
+	pad0: u32
+	tables_end: u64
+end
+
+struct _SgiFmtInfo
+	channels: u8
+	bpc: u8
+	flags: u8
+	pad0: u8
+	color_space: u16
+	pad1: u16
+end
+
+struct _SgiDecCtx
+	src: *const u8
+	src_len: u64
+	dst: *u8
+	hdr: *const _SgiHeader
+	dst_ch: u64
+	dst_bpc: u64
+	dst_max: u32
+	pad0: u32
+end
+
+struct _SgiEncCtx
+	src: *const u8
+	dst: *u8
+	dst_cap: u64
+	out_pos: u64
+	stride: u64
+	width: u64
+	height: u64
+	zsize: u64
+	bpc: u64
+	plane_idx: u64
+end
+
+region text
+
+	function _rd_u16_be(p: *const u8, off: u64): u16
+		local hi: u16 = p[off] as u16
+		local lo: u16 = p[off + 1] as u16
+		return (hi << 8) | lo
+	end
+
+	function _rd_u32_be(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _rd_u32_le(p: *const u8, off: u64): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+	end
+
+	function _wr_u16_be(p: *u8, off: u64, val: u16)
+		p[off] = ((val >> 8) & 0xFF) as u8
+		p[off + 1] = (val & 0xFF) as u8
+	end
+
+	function _wr_u32_be(p: *u8, off: u64, val: u32)
+		p[off] = ((val >> 24) & 0xFF) as u8
+		p[off + 1] = ((val >> 16) & 0xFF) as u8
+		p[off + 2] = ((val >> 8) & 0xFF) as u8
+		p[off + 3] = (val & 0xFF) as u8
+	end
+
+	function _wr_u32_le(p: *u8, off: u64, val: u32)
+		p[off] = (val & 0xFF) as u8
+		p[off + 1] = ((val >> 8) & 0xFF) as u8
+		p[off + 2] = ((val >> 16) & 0xFF) as u8
+		p[off + 3] = ((val >> 24) & 0xFF) as u8
+	end
+
+	function _zero_bytes(p: *u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			p[i] = 0
+			i = i + 1
+		end
+	end
+
+	function _fmt_describe(fmt: u32, out: *_SgiFmtInfo): bool
+		out.pad0 = 0
+		out.pad1 = 0
+		if fmt == it.FMT_GRAY8 then
+			out.channels = 1
+			out.bpc = 1
+			out.flags = 0
+			out.color_space = it.CS_GRAY
+			return true
+		elseif fmt == it.FMT_GRAYA8 then
+			out.channels = 2
+			out.bpc = 1
+			out.flags = it.IMG_FLAG_HAS_ALPHA
+			out.color_space = it.CS_GRAY
+			return true
+		elseif fmt == it.FMT_RGB8 then
+			out.channels = 3
+			out.bpc = 1
+			out.flags = 0
+			out.color_space = it.CS_SRGB
+			return true
+		elseif fmt == it.FMT_RGBA8 then
+			out.channels = 4
+			out.bpc = 1
+			out.flags = it.IMG_FLAG_HAS_ALPHA
+			out.color_space = it.CS_SRGB
+			return true
+		elseif fmt == it.FMT_GRAY16 then
+			out.channels = 1
+			out.bpc = 2
+			out.flags = 0
+			out.color_space = it.CS_GRAY
+			return true
+		elseif fmt == it.FMT_GRAYA16 then
+			out.channels = 2
+			out.bpc = 2
+			out.flags = it.IMG_FLAG_HAS_ALPHA
+			out.color_space = it.CS_GRAY
+			return true
+		elseif fmt == it.FMT_RGB16 then
+			out.channels = 3
+			out.bpc = 2
+			out.flags = 0
+			out.color_space = it.CS_SRGB
+			return true
+		elseif fmt == it.FMT_RGBA16 then
+			out.channels = 4
+			out.bpc = 2
+			out.flags = it.IMG_FLAG_HAS_ALPHA
+			out.color_space = it.CS_SRGB
+			return true
+		end
+		return false
+	end
+
+	function _native_fmt(bpc: u8, ch: u8): u32
+		if bpc == 1 then
+			if ch == 1 then
+				return it.FMT_GRAY8
+			elseif ch == 2 then
+				return it.FMT_GRAYA8
+			elseif ch == 3 then
+				return it.FMT_RGB8
+			end
+			return it.FMT_RGBA8
+		end
+		if ch == 1 then
+			return it.FMT_GRAY16
+		elseif ch == 2 then
+			return it.FMT_GRAYA16
+		elseif ch == 3 then
+			return it.FMT_RGB16
+		end
+		return it.FMT_RGBA16
+	end
+
+	function _parse_header(src: *const u8, src_len: u64, hdr: *_SgiHeader): i32
+		if src == nil or hdr == nil then
+			return it.ERR_INVALID
+		end
+		if src_len < _SGI_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+		local magic: u16 = _rd_u16_be(src, 0)
+		if magic ~= _SGI_MAGIC then
+			return it.ERR_CORRUPT
+		end
+		local storage: u8 = src[2]
+		if storage ~= 0 and storage ~= 1 then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpc: u8 = src[3]
+		if bpc ~= 1 and bpc ~= 2 then
+			return it.ERR_UNSUPPORTED
+		end
+		local dim: u16 = _rd_u16_be(src, 4)
+		if dim < 1 or dim > 3 then
+			return it.ERR_CORRUPT
+		end
+		local xsize: u16 = _rd_u16_be(src, 6)
+		local ysize: u16 = _rd_u16_be(src, 8)
+		local zsize: u16 = _rd_u16_be(src, 10)
+		local colormap: u32 = _rd_u32_be(src, 104)
+		if colormap ~= 0 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local eff_h: u32 = 1
+		local eff_z: u32 = 1
+		if dim >= 2 then
+			eff_h = ysize as u32
+		end
+		if dim == 3 then
+			eff_z = zsize as u32
+		end
+		if xsize == 0 or eff_h == 0 or eff_z == 0 then
+			return it.ERR_CORRUPT
+		end
+		if eff_z > 4 then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local ch: u8 = eff_z as u8
+		local tables_end: u64 = _SGI_HEADER_SIZE
+		if storage == 1 then
+			local entries: u64 = (eff_h as u64) * (eff_z as u64)
+			tables_end = _SGI_HEADER_SIZE + entries * 8
+			if tables_end > src_len then
+				return it.ERR_EOF
+			end
+		end
+
+		hdr.storage = storage
+		hdr.bpc = bpc
+		hdr.channels = ch
+		if ch == 2 or ch == 4 then
+			hdr.flags = it.IMG_FLAG_HAS_ALPHA
+		else
+			hdr.flags = 0
+		end
+		hdr.dimension = dim
+		if ch <= 2 then
+			hdr.color_space = it.CS_GRAY
+		else
+			hdr.color_space = it.CS_SRGB
+		end
+		hdr.width = xsize as u32
+		hdr.height = eff_h
+		hdr.native_fmt = _native_fmt(bpc, ch)
+		hdr.pad0 = 0
+		hdr.tables_end = tables_end
+		return it.OK
+	end
+
+	function _calc_out_bytes(w: u32, h: u32, fmt: u32, out_bytes: *u64): i32
+		local fi: _SgiFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local bpp: u64 = (fi.channels as u64) * (fi.bpc as u64)
+		local pixels: u64 = (w as u64) * (h as u64)
+		if pixels > 0xFFFFFFFFFFFFFFFF / bpp then
+			return it.ERR_OVERFLOW
+		end
+		out_bytes.* = pixels * bpp
+		return it.OK
+	end
+
+	function _fill_info(hdr: *const _SgiHeader, fmt: u32, out_bytes: u64, info: *it.ImageInfo)
+		_zero_bytes(info as *u8, sizeof(it.ImageInfo) as u64)
+		local fi: _SgiFmtInfo
+		local ok: bool = _fmt_describe(fmt, &fi)
+		info.width = hdr.width
+		info.height = hdr.height
+		info.depth_or_layers = 1
+		info.mip_count = 1
+		info.frame_count = 1
+		info.loop_count = 0
+		info.codec = it.CODEC_SGI
+		info.pixel_format = fmt
+		if ok then
+			info.color_space = fi.color_space
+			info.bit_depth = fi.bpc * 8
+			info.channels = fi.channels
+			info.flags = fi.flags
+		end
+		info.transfer = it.TRANSFER_SRGB
+		info.orientation = it.ORIENT_NORMAL
+		if hdr.storage == 1 and hdr.channels >= 3 and (hdr.width as u64) > _SGI_GRAY_STACK_MAX then
+			info.scratch_needed = (hdr.width as u64) * 4
+		else
+			info.scratch_needed = 0
+		end
+		info.decoded_bytes = out_bytes
+	end
+
+	function _scale_sample(val: u32, src_bpc: u8, dst_bpc: u8): u32
+		if src_bpc == dst_bpc then
+			return val
+		end
+		if src_bpc == 1 then
+			return (val << 8) | val
+		end
+		return (val * 255 + 32768) / 65535
+	end
+
+	function _store_sample(dst: *u8, off: u64, dst_bpc: u64, val: u32)
+		if dst_bpc == 1 then
+			dst[off] = (val & 0xFF) as u8
+		else
+			dst[off] = (val & 0xFF) as u8
+			dst[off + 1] = ((val >> 8) & 0xFF) as u8
+		end
+	end
+
+	function _write_plane_sample(ctx: *const _SgiDecCtx, pix_off: u64, plane_z: u64, val: u32)
+		local dst: *u8 = ctx.dst
+		local dst_ch: u64 = ctx.dst_ch
+		local dst_bpc: u64 = ctx.dst_bpc
+		local zsize: u64 = ctx.hdr.channels as u64
+
+		if zsize == 1 then
+			if dst_ch == 1 then
+				_store_sample(dst, pix_off, dst_bpc, val)
+			elseif dst_ch == 2 then
+				_store_sample(dst, pix_off, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc, dst_bpc, ctx.dst_max)
+			elseif dst_ch == 3 then
+				_store_sample(dst, pix_off, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc * 2, dst_bpc, val)
+			else
+				_store_sample(dst, pix_off, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc * 2, dst_bpc, val)
+				_store_sample(dst, pix_off + dst_bpc * 3, dst_bpc, ctx.dst_max)
+			end
+		elseif zsize == 2 then
+			if plane_z == 0 then
+				if dst_ch <= 2 then
+					_store_sample(dst, pix_off, dst_bpc, val)
+				else
+					_store_sample(dst, pix_off, dst_bpc, val)
+					_store_sample(dst, pix_off + dst_bpc, dst_bpc, val)
+					_store_sample(dst, pix_off + dst_bpc * 2, dst_bpc, val)
+				end
+			else
+				if dst_ch == 2 then
+					_store_sample(dst, pix_off + dst_bpc, dst_bpc, val)
+				elseif dst_ch == 4 then
+					_store_sample(dst, pix_off + dst_bpc * 3, dst_bpc, val)
+				end
+			end
+		else
+			// zsize == 3 or 4, dst_ch == 3 or 4
+			if plane_z < 3 then
+				_store_sample(dst, pix_off + plane_z * dst_bpc, dst_bpc, val)
+				if plane_z == 0 and zsize == 3 and dst_ch == 4 then
+					_store_sample(dst, pix_off + dst_bpc * 3, dst_bpc, ctx.dst_max)
+				end
+			elseif dst_ch == 4 then
+				_store_sample(dst, pix_off + dst_bpc * 3, dst_bpc, val)
+			end
+		end
+	end
+
+	function _decode_verbatim_direct(ctx: *const _SgiDecCtx): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local zsize: u64 = hdr.channels as u64
+		local src_bpc: u64 = hdr.bpc as u64
+		local plane_bytes: u64 = w * h * src_bpc
+		local total_data: u64 = plane_bytes * zsize
+		if total_data > ctx.src_len - _SGI_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+
+		local dst_bpp: u64 = ctx.dst_ch * ctx.dst_bpc
+		local dst_bpc_u8: u8 = ctx.dst_bpc as u8
+		local z: u64 = 0
+		while z < zsize do
+			local plane_base: u64 = _SGI_HEADER_SIZE + z * plane_bytes
+			local y: u64 = 0
+			while y < h do
+				local dst_y: u64 = (h - 1) - y
+				local src_row: u64 = plane_base + y * w * src_bpc
+				local dst_row: u64 = dst_y * w * dst_bpp
+				local x: u64 = 0
+				while x < w do
+					local raw: u32 = 0
+					if src_bpc == 1 then
+						raw = src[src_row + x] as u32
+					else
+						raw = _rd_u16_be(src, src_row + x * 2) as u32
+					end
+					local scaled: u32 = _scale_sample(raw, hdr.bpc, dst_bpc_u8)
+					_write_plane_sample(ctx, dst_row + x * dst_bpp, z, scaled)
+					x = x + 1
+				end
+				y = y + 1
+			end
+			z = z + 1
+		end
+		return it.OK
+	end
+
+	function _decode_verbatim_rgb_to_gray(ctx: *const _SgiDecCtx): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local dst: *u8 = ctx.dst
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local zsize: u64 = hdr.channels as u64
+		local src_bpc: u64 = hdr.bpc as u64
+		local plane_bytes: u64 = w * h * src_bpc
+		local total_data: u64 = plane_bytes * zsize
+		if total_data > ctx.src_len - _SGI_HEADER_SIZE then
+			return it.ERR_EOF
+		end
+
+		local dst_bpp: u64 = ctx.dst_ch * ctx.dst_bpc
+		local dst_bpc_u8: u8 = ctx.dst_bpc as u8
+		local y: u64 = 0
+		while y < h do
+			local dst_y: u64 = (h - 1) - y
+			local row_off: u64 = y * w * src_bpc
+			local dst_row: u64 = dst_y * w * dst_bpp
+			local x: u64 = 0
+			while x < w do
+				local r_raw: u32 = 0
+				local g_raw: u32 = 0
+				local b_raw: u32 = 0
+				local a_raw: u32 = ctx.dst_max
+				if src_bpc == 1 then
+					r_raw = src[_SGI_HEADER_SIZE + row_off + x] as u32
+					g_raw = src[_SGI_HEADER_SIZE + plane_bytes + row_off + x] as u32
+					b_raw = src[_SGI_HEADER_SIZE + plane_bytes * 2 + row_off + x] as u32
+					if zsize == 4 then
+						a_raw = _scale_sample(src[_SGI_HEADER_SIZE + plane_bytes * 3 + row_off + x] as u32, 1, dst_bpc_u8)
+					end
+				else
+					r_raw = _rd_u16_be(src, _SGI_HEADER_SIZE + row_off + x * 2) as u32
+					g_raw = _rd_u16_be(src, _SGI_HEADER_SIZE + plane_bytes + row_off + x * 2) as u32
+					b_raw = _rd_u16_be(src, _SGI_HEADER_SIZE + plane_bytes * 2 + row_off + x * 2) as u32
+					if zsize == 4 then
+						a_raw = _scale_sample(_rd_u16_be(src, _SGI_HEADER_SIZE + plane_bytes * 3 + row_off + x * 2) as u32, 2, dst_bpc_u8)
+					end
+				end
+				local rs: u32 = _scale_sample(r_raw, hdr.bpc, dst_bpc_u8)
+				local gs: u32 = _scale_sample(g_raw, hdr.bpc, dst_bpc_u8)
+				local bs: u32 = _scale_sample(b_raw, hdr.bpc, dst_bpc_u8)
+				local luma: u32 = (rs * 77 + gs * 150 + bs * 29 + 128) >> 8
+				local pix_off: u64 = dst_row + x * dst_bpp
+				_store_sample(dst, pix_off, ctx.dst_bpc, luma)
+				if ctx.dst_ch == 2 then
+					_store_sample(dst, pix_off + ctx.dst_bpc, ctx.dst_bpc, a_raw)
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+		return it.OK
+	end
+
+	function _rle_row_bounds(ctx: *const _SgiDecCtx, table_idx: u64, out_off: *u64, out_end: *u64): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		local entries: u64 = (hdr.height as u64) * (hdr.channels as u64)
+		local start_off: u64 = _SGI_HEADER_SIZE + table_idx * 4
+		local len_off: u64 = _SGI_HEADER_SIZE + entries * 4 + table_idx * 4
+		local row_off: u64 = _rd_u32_be(ctx.src, start_off) as u64
+		local row_len: u64 = _rd_u32_be(ctx.src, len_off) as u64
+		if row_off < hdr.tables_end or row_off > ctx.src_len or row_len > ctx.src_len - row_off then
+			return it.ERR_CORRUPT
+		end
+		out_off.* = row_off
+		out_end.* = row_off + row_len
+		return it.OK
+	end
+
+	function _decode_rle_plane_row(ctx: *const _SgiDecCtx, plane_z: u64, row_y: u64): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local table_idx: u64 = plane_z * h + row_y
+		local pos: u64 = 0
+		local row_end: u64 = 0
+		local rc: i32 = _rle_row_bounds(ctx, table_idx, &pos, &row_end)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local dst_y: u64 = (h - 1) - row_y
+		local dst_bpp: u64 = ctx.dst_ch * ctx.dst_bpc
+		local dst_row: u64 = dst_y * w * dst_bpp
+		local dst_bpc_u8: u8 = ctx.dst_bpc as u8
+		local x: u64 = 0
+
+		if hdr.bpc == 1 then
+			while pos < row_end do
+				local ctrl: u32 = src[pos] as u32
+				pos = pos + 1
+				local count: u64 = (ctrl & 0x7F) as u64
+				if count == 0 then
+					break
+				end
+				if x + count > w then
+					return it.ERR_CORRUPT
+				end
+				if (ctrl & 0x80) ~= 0 then
+					if pos + count > row_end then
+						return it.ERR_CORRUPT
+					end
+					local k: u64 = 0
+					while k < count do
+						local s1: u32 = _scale_sample(src[pos + k] as u32, 1, dst_bpc_u8)
+						_write_plane_sample(ctx, dst_row + (x + k) * dst_bpp, plane_z, s1)
+						k = k + 1
+					end
+					pos = pos + count
+					x = x + count
+				else
+					if pos >= row_end then
+						return it.ERR_CORRUPT
+					end
+					local rv1: u32 = _scale_sample(src[pos] as u32, 1, dst_bpc_u8)
+					pos = pos + 1
+					local k2: u64 = 0
+					while k2 < count do
+						_write_plane_sample(ctx, dst_row + (x + k2) * dst_bpp, plane_z, rv1)
+						k2 = k2 + 1
+					end
+					x = x + count
+				end
+			end
+		else
+			while pos + 2 <= row_end do
+				local ctrl2: u32 = _rd_u16_be(src, pos) as u32
+				pos = pos + 2
+				local count2: u64 = (ctrl2 & 0x7F) as u64
+				if count2 == 0 then
+					break
+				end
+				if x + count2 > w then
+					return it.ERR_CORRUPT
+				end
+				if (ctrl2 & 0x80) ~= 0 then
+					if pos + count2 * 2 > row_end then
+						return it.ERR_CORRUPT
+					end
+					local k3: u64 = 0
+					while k3 < count2 do
+						local s2: u32 = _scale_sample(_rd_u16_be(src, pos + k3 * 2) as u32, 2, dst_bpc_u8)
+						_write_plane_sample(ctx, dst_row + (x + k3) * dst_bpp, plane_z, s2)
+						k3 = k3 + 1
+					end
+					pos = pos + count2 * 2
+					x = x + count2
+				else
+					if pos + 2 > row_end then
+						return it.ERR_CORRUPT
+					end
+					local rv2: u32 = _scale_sample(_rd_u16_be(src, pos) as u32, 2, dst_bpc_u8)
+					pos = pos + 2
+					local k4: u64 = 0
+					while k4 < count2 do
+						_write_plane_sample(ctx, dst_row + (x + k4) * dst_bpp, plane_z, rv2)
+						k4 = k4 + 1
+					end
+					x = x + count2
+				end
+			end
+		end
+
+		if x ~= w then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	function _decode_rle_direct(ctx: *const _SgiDecCtx): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		if hdr.tables_end > ctx.src_len then
+			return it.ERR_EOF
+		end
+		local h: u64 = hdr.height as u64
+		local zsize: u64 = hdr.channels as u64
+		local z: u64 = 0
+		while z < zsize do
+			local y: u64 = 0
+			while y < h do
+				local rc: i32 = _decode_rle_plane_row(ctx, z, y)
+				if rc ~= it.OK then
+					return rc
+				end
+				y = y + 1
+			end
+			z = z + 1
+		end
+		return it.OK
+	end
+
+	function _rle_accum_plane(ctx: *const _SgiDecCtx, table_idx: u64, weight: u32, acc: *u8): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		local src: *const u8 = ctx.src
+		local w: u64 = hdr.width as u64
+		local pos: u64 = 0
+		local row_end: u64 = 0
+		local rc: i32 = _rle_row_bounds(ctx, table_idx, &pos, &row_end)
+		if rc ~= it.OK then
+			return rc
+		end
+		local dst_bpc_u8: u8 = ctx.dst_bpc as u8
+		local x: u64 = 0
+		if hdr.bpc == 1 then
+			while pos < row_end do
+				local ctrl: u32 = src[pos] as u32
+				pos = pos + 1
+				local count: u64 = (ctrl & 0x7F) as u64
+				if count == 0 then
+					break
+				end
+				if x + count > w then
+					return it.ERR_CORRUPT
+				end
+				if (ctrl & 0x80) ~= 0 then
+					if pos + count > row_end then
+						return it.ERR_CORRUPT
+					end
+					local k: u64 = 0
+					while k < count do
+						local s1: u32 = _scale_sample(src[pos + k] as u32, 1, dst_bpc_u8)
+						local aoff: u64 = (x + k) * 4
+						_wr_u32_le(acc, aoff, _rd_u32_le(acc as *const u8, aoff) + s1 * weight)
+						k = k + 1
+					end
+					pos = pos + count
+					x = x + count
+				else
+					if pos >= row_end then
+						return it.ERR_CORRUPT
+					end
+					local rv1: u32 = _scale_sample(src[pos] as u32, 1, dst_bpc_u8) * weight
+					pos = pos + 1
+					local k2: u64 = 0
+					while k2 < count do
+						local aoff2: u64 = (x + k2) * 4
+						_wr_u32_le(acc, aoff2, _rd_u32_le(acc as *const u8, aoff2) + rv1)
+						k2 = k2 + 1
+					end
+					x = x + count
+				end
+			end
+		else
+			while pos + 2 <= row_end do
+				local ctrl2: u32 = _rd_u16_be(src, pos) as u32
+				pos = pos + 2
+				local count2: u64 = (ctrl2 & 0x7F) as u64
+				if count2 == 0 then
+					break
+				end
+				if x + count2 > w then
+					return it.ERR_CORRUPT
+				end
+				if (ctrl2 & 0x80) ~= 0 then
+					if pos + count2 * 2 > row_end then
+						return it.ERR_CORRUPT
+					end
+					local k3: u64 = 0
+					while k3 < count2 do
+						local s2: u32 = _scale_sample(_rd_u16_be(src, pos + k3 * 2) as u32, 2, dst_bpc_u8)
+						local aoff3: u64 = (x + k3) * 4
+						_wr_u32_le(acc, aoff3, _rd_u32_le(acc as *const u8, aoff3) + s2 * weight)
+						k3 = k3 + 1
+					end
+					pos = pos + count2 * 2
+					x = x + count2
+				else
+					if pos + 2 > row_end then
+						return it.ERR_CORRUPT
+					end
+					local rv2: u32 = _scale_sample(_rd_u16_be(src, pos) as u32, 2, dst_bpc_u8) * weight
+					pos = pos + 2
+					local k4: u64 = 0
+					while k4 < count2 do
+						local aoff4: u64 = (x + k4) * 4
+						_wr_u32_le(acc, aoff4, _rd_u32_le(acc as *const u8, aoff4) + rv2)
+						k4 = k4 + 1
+					end
+					x = x + count2
+				end
+			end
+		end
+		if x ~= w then
+			return it.ERR_CORRUPT
+		end
+		return it.OK
+	end
+
+	function _decode_rle_rgb_to_gray_buf(ctx: *const _SgiDecCtx, acc: *u8): i32
+		local hdr: *const _SgiHeader = ctx.hdr
+		if hdr.tables_end > ctx.src_len then
+			return it.ERR_EOF
+		end
+		local w: u64 = hdr.width as u64
+		local h: u64 = hdr.height as u64
+		local zsize: u64 = hdr.channels as u64
+		local dst_bpp: u64 = ctx.dst_ch * ctx.dst_bpc
+
+		local y: u64 = 0
+		while y < h do
+			_zero_bytes(acc, w * 4)
+			local rc: i32 = _rle_accum_plane(ctx, y, 77, acc)
+			if rc ~= it.OK then
+				return rc
+			end
+			rc = _rle_accum_plane(ctx, h + y, 150, acc)
+			if rc ~= it.OK then
+				return rc
+			end
+			rc = _rle_accum_plane(ctx, h * 2 + y, 29, acc)
+			if rc ~= it.OK then
+				return rc
+			end
+
+			local dst_y: u64 = (h - 1) - y
+			local dst_row: u64 = dst_y * w * dst_bpp
+			local x: u64 = 0
+			while x < w do
+				local luma: u32 = (_rd_u32_le(acc as *const u8, x * 4) + 128) >> 8
+				local pix_off: u64 = dst_row + x * dst_bpp
+				_store_sample(ctx.dst, pix_off, ctx.dst_bpc, luma)
+				if ctx.dst_ch == 2 and zsize == 3 then
+					_store_sample(ctx.dst, pix_off + ctx.dst_bpc, ctx.dst_bpc, ctx.dst_max)
+				end
+				x = x + 1
+			end
+
+			if zsize == 4 then
+				_zero_bytes(acc, w * 4)
+				rc = _rle_accum_plane(ctx, h * 3 + y, 1, acc)
+				if rc ~= it.OK then
+					return rc
+				end
+				if ctx.dst_ch == 2 then
+					local x3: u64 = 0
+					while x3 < w do
+						_store_sample(ctx.dst, dst_row + x3 * dst_bpp + ctx.dst_bpc, ctx.dst_bpc, _rd_u32_le(acc as *const u8, x3 * 4))
+						x3 = x3 + 1
+					end
+				end
+			end
+			y = y + 1
+		end
+		return it.OK
+	end
+
+	function _decode_rle_rgb_to_gray_stack(ctx: *const _SgiDecCtx): i32
+		local stack_acc: [4096]u8
+		return _decode_rle_rgb_to_gray_buf(ctx, &stack_acc[0])
+	end
+
+	function _enc_read_sample(ctx: *const _SgiEncCtx, row_off: u64, x: u64): u16
+		local off: u64 = row_off + (x * ctx.zsize + ctx.plane_idx) * ctx.bpc
+		if ctx.bpc == 1 then
+			return ctx.src[off] as u16
+		end
+		local lo: u16 = ctx.src[off] as u16
+		local hi: u16 = ctx.src[off + 1] as u16
+		return lo | (hi << 8)
+	end
+
+	function _enc_emit_sample(ctx: *_SgiEncCtx, val: u16): i32
+		local pos: u64 = ctx.out_pos
+		if pos + ctx.bpc > ctx.dst_cap then
+			return it.ERR_BUFFER
+		end
+		if ctx.bpc == 1 then
+			ctx.dst[pos] = (val & 0xFF) as u8
+		else
+			_wr_u16_be(ctx.dst, pos, val)
+		end
+		ctx.out_pos = pos + ctx.bpc
+		return it.OK
+	end
+
+	function _enc_rle_row(ctx: *_SgiEncCtx, row_off: u64): i32
+		local w: u64 = ctx.width
+		local x: u64 = 0
+		while x < w do
+			local first: u16 = _enc_read_sample(ctx, row_off, x)
+			local run: u64 = 1
+			while run < 127 and x + run < w do
+				if _enc_read_sample(ctx, row_off, x + run) ~= first then
+					break
+				end
+				run = run + 1
+			end
+			if run >= 3 then
+				local rc: i32 = _enc_emit_sample(ctx, run as u16)
+				if rc ~= it.OK then
+					return rc
+				end
+				rc = _enc_emit_sample(ctx, first)
+				if rc ~= it.OK then
+					return rc
+				end
+				x = x + run
+			else
+				local lit: u64 = 1
+				while lit < 127 and x + lit < w do
+					if x + lit + 2 < w then
+						local a: u16 = _enc_read_sample(ctx, row_off, x + lit)
+						local b: u16 = _enc_read_sample(ctx, row_off, x + lit + 1)
+						local c: u16 = _enc_read_sample(ctx, row_off, x + lit + 2)
+						if a == b and b == c then
+							break
+						end
+					end
+					lit = lit + 1
+				end
+				local rc2: i32 = _enc_emit_sample(ctx, (0x80 | (lit as u16)))
+				if rc2 ~= it.OK then
+					return rc2
+				end
+				local k: u64 = 0
+				while k < lit do
+					rc2 = _enc_emit_sample(ctx, _enc_read_sample(ctx, row_off, x + k))
+					if rc2 ~= it.OK then
+						return rc2
+					end
+					k = k + 1
+				end
+				x = x + lit
+			end
+		end
+		return _enc_emit_sample(ctx, 0)
+	end
+
+	export function probe(src: *const u8, src_len: usize): bool
+		if src == nil or (src_len as u64) < _SGI_HEADER_SIZE then
+			return false
+		end
+		local hdr: _SgiHeader
+		return _parse_header(src, src_len as u64, &hdr) == it.OK
+	end
+
+	export function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
+		if src == nil or out_info == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _SgiHeader
+		local rc: i32 = _parse_header(src, src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, hdr.native_fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		_fill_info(&hdr, hdr.native_fmt, out_bytes, out_info)
+		return it.OK
+	end
+
+	export function decode(desc: *const it.DecodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local hdr: _SgiHeader
+		local rc: i32 = _parse_header(src, desc.src_len as u64, &hdr)
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local fmt: u32 = desc.desired_format
+		if fmt == 0 then
+			fmt = hdr.native_fmt
+		end
+		local fi: _SgiFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+		local out_bytes: u64 = 0
+		rc = _calc_out_bytes(hdr.width, hdr.height, fmt, &out_bytes)
+		if rc ~= it.OK then
+			return rc
+		end
+		if (desc.dst_capacity as u64) < out_bytes then
+			return it.ERR_BUFFER
+		end
+
+		local ctx: _SgiDecCtx
+		ctx.src = src
+		ctx.src_len = desc.src_len as u64
+		ctx.dst = dst
+		ctx.hdr = &hdr
+		ctx.dst_ch = fi.channels as u64
+		ctx.dst_bpc = fi.bpc as u64
+		if fi.bpc == 1 then
+			ctx.dst_max = 255
+		else
+			ctx.dst_max = 65535
+		end
+		ctx.pad0 = 0
+
+		local rgb_to_gray: bool = (hdr.channels >= 3 and fi.channels <= 2)
+		if hdr.storage == 0 then
+			if rgb_to_gray then
+				rc = _decode_verbatim_rgb_to_gray(&ctx)
+			else
+				rc = _decode_verbatim_direct(&ctx)
+			end
+		else
+			if rgb_to_gray then
+				local need_scratch: u64 = (hdr.width as u64) * 4
+				if (hdr.width as u64) <= _SGI_GRAY_STACK_MAX then
+					rc = _decode_rle_rgb_to_gray_stack(&ctx)
+				elseif desc.scratch_ptr ~= nil and (desc.scratch_len as u64) >= need_scratch then
+					rc = _decode_rle_rgb_to_gray_buf(&ctx, desc.scratch_ptr)
+				else
+					return it.ERR_BUFFER
+				end
+			else
+				rc = _decode_rle_direct(&ctx)
+			end
+		end
+		if rc ~= it.OK then
+			return rc
+		end
+
+		local info: *it.ImageInfo = desc.info_out
+		if info ~= nil then
+			_fill_info(&hdr, fmt, out_bytes, info)
+		end
+		return it.OK
+	end
+
+	export function encode_bound(width: u32, height: u32, flags: u32): usize
+		if width == 0 or height == 0 then
+			return 0
+		end
+		if width > 65535 or height > 65535 then
+			return 0
+		end
+		local w: u64 = width as u64
+		local h: u64 = height as u64
+		local max_z: u64 = 4
+		local max_bpc: u64 = 2
+		if (flags & it.ENC_FLAG_RLE) ~= 0 then
+			local tables: u64 = h * max_z * 8
+			local chunks: u64 = (w + 126) / 127
+			local max_row: u64 = (chunks + w + 1) * max_bpc
+			local total: u64 = _SGI_HEADER_SIZE + tables + h * max_z * max_row
+			return total as usize
+		end
+		local verbatim: u64 = _SGI_HEADER_SIZE + h * max_z * w * max_bpc
+		return verbatim as usize
+	end
+
+	export function encode(desc: *const it.EncodeDesc): i32
+		if desc == nil then
+			return it.ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		if src == nil or dst == nil then
+			return it.ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 or w > 65535 or h > 65535 then
+			return it.ERR_INVALID
+		end
+
+		local fmt: u32 = desc.src_format
+		if fmt == 0 then
+			fmt = it.FMT_RGBA8
+		end
+		local fi: _SgiFmtInfo
+		if not _fmt_describe(fmt, &fi) then
+			return it.ERR_UNSUPPORTED
+		end
+
+		local w64: u64 = w as u64
+		local h64: u64 = h as u64
+		local zsize: u64 = fi.channels as u64
+		local bpc: u64 = fi.bpc as u64
+		local row_bytes: u64 = w64 * zsize * bpc
+		local stride: u64 = desc.stride_bytes as u64
+		if stride == 0 then
+			stride = row_bytes
+		elseif stride < row_bytes then
+			return it.ERR_INVALID
+		end
+
+		local cap: u64 = desc.dst_capacity as u64
+		if cap < _SGI_HEADER_SIZE then
+			return it.ERR_BUFFER
+		end
+
+		local is_rle: bool = (desc.flags & it.ENC_FLAG_RLE) ~= 0
+		local dim: u16 = 3
+		if zsize == 1 then
+			dim = 2
+		end
+		local pixmax: u32 = 255
+		if bpc == 2 then
+			pixmax = 65535
+		end
+
+		_zero_bytes(dst, _SGI_HEADER_SIZE)
+		_wr_u16_be(dst, 0, _SGI_MAGIC)
+		if is_rle then
+			dst[2] = 1
+		else
+			dst[2] = 0
+		end
+		dst[3] = fi.bpc
+		_wr_u16_be(dst, 4, dim)
+		_wr_u16_be(dst, 6, w as u16)
+		_wr_u16_be(dst, 8, h as u16)
+		_wr_u16_be(dst, 10, zsize as u16)
+		_wr_u32_be(dst, 12, 0)
+		_wr_u32_be(dst, 16, pixmax)
+		_wr_u32_be(dst, 104, 0)
+
+		local ctx: _SgiEncCtx
+		ctx.src = src
+		ctx.dst = dst
+		ctx.dst_cap = cap
+		ctx.out_pos = _SGI_HEADER_SIZE
+		ctx.stride = stride
+		ctx.width = w64
+		ctx.height = h64
+		ctx.zsize = zsize
+		ctx.bpc = bpc
+		ctx.plane_idx = 0
+
+		if not is_rle then
+			local data_bytes: u64 = zsize * h64 * w64 * bpc
+			if _SGI_HEADER_SIZE + data_bytes > cap then
+				return it.ERR_BUFFER
+			end
+			local z: u64 = 0
+			while z < zsize do
+				ctx.plane_idx = z
+				local y: u64 = 0
+				while y < h64 do
+					local src_y: u64 = (h64 - 1) - y
+					local row_off: u64 = src_y * stride
+					local x: u64 = 0
+					while x < w64 do
+						local rc: i32 = _enc_emit_sample(&ctx, _enc_read_sample(&ctx, row_off, x))
+						if rc ~= it.OK then
+							return rc
+						end
+						x = x + 1
+					end
+					y = y + 1
+				end
+				z = z + 1
+			end
+		else
+			local entries: u64 = h64 * zsize
+			local tables_bytes: u64 = entries * 8
+			if _SGI_HEADER_SIZE + tables_bytes > cap then
+				return it.ERR_BUFFER
+			end
+			ctx.out_pos = _SGI_HEADER_SIZE + tables_bytes
+			local z2: u64 = 0
+			while z2 < zsize do
+				ctx.plane_idx = z2
+				local y2: u64 = 0
+				while y2 < h64 do
+					local src_y2: u64 = (h64 - 1) - y2
+					local row_off2: u64 = src_y2 * stride
+					local row_start: u64 = ctx.out_pos
+					local rc2: i32 = _enc_rle_row(&ctx, row_off2)
+					if rc2 ~= it.OK then
+						return rc2
+					end
+					local row_len: u64 = ctx.out_pos - row_start
+					if row_start > 0xFFFFFFFF or row_len > 0xFFFFFFFF then
+						return it.ERR_OVERFLOW
+					end
+					local tidx: u64 = z2 * h64 + y2
+					_wr_u32_be(dst, _SGI_HEADER_SIZE + tidx * 4, row_start as u32)
+					_wr_u32_be(dst, _SGI_HEADER_SIZE + entries * 4 + tidx * 4, row_len as u32)
+					y2 = y2 + 1
+				end
+				z2 = z2 + 1
+			end
+		end
+
+		local ob: *usize = desc.out_bytes
+		if ob ~= nil then
+			ob.* = ctx.out_pos as usize
+		end
+		return it.OK
+	end
+
+end
