@@ -5094,6 +5094,47 @@ load_rhs_t1:
 		ret
 	end
 
+// is_u32_type(tid: arg0, state) -> ret0 = 1 if tid resolves to a uint of size 4
+contract is_u32_type
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+is_u32_type:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let s_td @ abi.s0, kind @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			if a0 == 0 then
+				r0 = 0
+				goto .done
+			end
+			invoke sema.type_ptr
+			s_td := r0
+			kind = mem32[s_td + defs.TypeDesc.kind]
+			if kind == defs.TY_ENUM then
+				a0 = mem32[s_td + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_td := r0
+				kind = mem32[s_td + defs.TypeDesc.kind]
+			end
+			if kind ~= defs.TY_UINT then
+				r0 = 0
+				goto .done
+			end
+			kind = mem32[s_td + defs.TypeDesc.size]
+			if kind == 4 then
+				r0 = 1
+			else
+				r0 = 0
+			end
+		.done:
+		end
+		ret
+	end
+
 contract normalize_t0
     inputs    abi.arg0, state
     outputs   none
@@ -6823,7 +6864,11 @@ var_shift_t0_t1:
 
             if s_shr == 0 then
                 a0 := s_tid
-                invoke normalize_t0
+                invoke is_u32_type
+                if r0 == 0 then
+                    a0 := s_tid
+                    invoke normalize_t0
+                end
             end
         end
         ret
@@ -8247,6 +8292,174 @@ classify_simple_rhs:
         ret
     end
 
+// norm_const_tid(val: arg0, tid: arg1, state) -> ret0 = val normalized to tid
+contract norm_const_tid
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+norm_const_tid:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let s_val @ abi.s0, s_k @ abi.s1, s_z @ abi.s2, t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s_val := a0
+			a0 := a1
+			invoke sema.type_ptr
+			s_k = mem32[r0 + defs.TypeDesc.kind]
+			s_z = mem32[r0 + defs.TypeDesc.size]
+			if s_k == defs.TY_ENUM then
+				a0 = mem32[r0 + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_k = mem32[r0 + defs.TypeDesc.kind]
+				s_z = mem32[r0 + defs.TypeDesc.size]
+			end
+			if s_k == defs.TY_UINT then
+				if s_z == 1 then
+					s_val &= 255
+				elseif s_z == 2 then
+					s_val &= 65535
+				elseif s_z == 4 then
+					movi @t0, 0xffffffff
+					s_val &= t0
+				end
+			elseif s_k == defs.TY_INT then
+				if s_z == 1 then
+					s_val = sext8(s_val)
+				elseif s_z == 2 then
+					s_val = sext16(s_val)
+				elseif s_z == 4 then
+					s_val = sext32(s_val)
+				end
+			end
+			r0 := s_val
+		end
+		ret
+	end
+
+// classify_simple_lhs(lhs_id: arg0, rhs_id: arg1, state) -> (ret0=kind: 1=imm, 2=slot, 3=inl_rs, 4=inl_e; ret1=val)
+// Returns 0 if LHS is complex OR rematerializing it after RHS could observe RHS side effects.
+contract classify_simple_lhs
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+classify_simple_lhs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let s_lhs @ abi.s0, s_rhs @ abi.s1, s_kind @ abi.s2, s_val @ abi.s3, kind @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_lhs := a0
+			s_rhs := a1
+			a0 := s_lhs
+			invoke classify_simple_rhs
+			if r0 == 0 then
+				// Cast of an integer constant is itself a rematerializable immediate
+				a0 := s_lhs
+				invoke parser.node_ptr
+				s_kind := r0
+				kind = mem32[s_kind + defs.AstNode.kind]
+				if kind ~= defs.NK_CAST then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				a0 = mem32[s_kind + defs.AstNode.a]
+				invoke classify_simple_rhs
+				if r0 ~= 1 then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				s_val := r1
+				// Require BOTH inner and outer cast types to be pure integer/enum (never float or bool!)
+				a0 = mem32[s_kind + defs.AstNode.a]
+				invoke parser.node_ptr
+				a0 = mem32[r0 + defs.AstNode.type_id]
+				invoke sema.type_ptr
+				kind = mem32[r0 + defs.TypeDesc.kind]
+				if kind ~= defs.TY_UINT then
+					if kind ~= defs.TY_INT then
+						if kind ~= defs.TY_ENUM then
+							if kind ~= defs.TY_UNTYPED_INT then
+								r0 = 0
+								r1 = 0
+								goto .done
+							end
+						end
+					end
+				end
+				a0 := s_lhs
+				invoke parser.node_ptr
+				a0 = mem32[r0 + defs.AstNode.type_id]
+				invoke sema.type_ptr
+				kind = mem32[r0 + defs.TypeDesc.kind]
+				if kind ~= defs.TY_UINT then
+					if kind ~= defs.TY_INT then
+						if kind ~= defs.TY_ENUM then
+							r0 = 0
+							r1 = 0
+							goto .done
+						end
+					end
+				end
+				a0 = mem32[s_kind + defs.AstNode.a]
+				invoke parser.node_ptr
+				a1 = mem32[r0 + defs.AstNode.type_id]
+				a0 := s_val
+				invoke norm_const_tid
+				s_val := r0
+				a0 := s_lhs
+				invoke parser.node_ptr
+				a1 = mem32[r0 + defs.AstNode.type_id]
+				a0 := s_val
+				invoke norm_const_tid
+				r1 := r0
+				r0 = 1
+				goto .done
+			end
+			s_kind := r0
+			s_val := r1
+			if s_kind == 1 then
+				r0 := s_kind
+				r1 := s_val
+				goto .done
+			end
+			if s_kind == 2 then
+				a0 := s_val
+				invoke slot_is_addr_taken
+				if r0 ~= 0 then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				r0 := s_kind
+				r1 := s_val
+				goto .done
+			end
+			if s_kind == 3 then
+				r0 := s_kind
+				r1 := s_val
+				goto .done
+			end
+			a0 := s_rhs
+			invoke expr_has_call
+			if r0 ~= 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			r0 := s_kind
+			r1 := s_val
+		.done:
+		end
+		ret
+	end
+
 contract expr_has_call
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -8779,6 +8992,23 @@ calc_spill_expr:
                             invoke calc_spill_expr
                             goto .done
                         end
+                    end
+                end
+
+                // Opt 2: Simple non-float LHS (literal/slot) with complex RHS -> zero spill (mirrors bin_operands!)
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_float_type
+                if r0 == 0 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 = mem32[s_np + defs.AstNode.b]
+                    invoke classify_simple_lhs
+                    if r0 ~= 0 then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        invoke calc_spill_expr
+                        goto .done
                     end
                 end
 
@@ -9673,6 +9903,29 @@ bin_operands:
                             invoke load_imm_t1
                             goto .bo_done
                         end
+                    end
+                end
+                // Opt 2: Simple non-float LHS (literal/slot) with complex RHS -> eval RHS at depth, rematerialize LHS (zero spill!)
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.is_float_type
+                if r0 == 0 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 = mem32[s_np + defs.AstNode.b]
+                    invoke classify_simple_lhs
+                    if r0 ~= 0 then
+                        s_rk := r0
+                        s_rv := r1
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        invoke expr
+                        addr.near @a0, s_t1_mov_t0
+                        invoke sys.out_cstr
+                        a0 := s_rk
+                        a1 := s_rv
+                        invoke load_rhs_t0
+                        goto .bo_done
                     end
                 end
                 a0 = mem32[s_np + defs.AstNode.a]
@@ -12340,6 +12593,65 @@ fp_binop:
         ret
     end
 
+// cast_needs_norm(src_tid: arg0, dst_tid: arg1, state) -> ret0 = 1 if normalize_t0(dst_tid) is required
+contract cast_needs_norm
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+cast_needs_norm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let s_sk @ abi.s0, s_ssz @ abi.s1, s_dk @ abi.s2, s_dsz @ abi.s3, s_dst @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_dst := a1
+			invoke sema.type_ptr
+			s_sk = mem32[r0 + defs.TypeDesc.kind]
+			s_ssz = mem32[r0 + defs.TypeDesc.size]
+			if s_sk == defs.TY_ENUM then
+				a0 = mem32[r0 + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_sk = mem32[r0 + defs.TypeDesc.kind]
+				s_ssz = mem32[r0 + defs.TypeDesc.size]
+			end
+			a0 := s_dst
+			invoke sema.type_ptr
+			s_dk = mem32[r0 + defs.TypeDesc.kind]
+			s_dsz = mem32[r0 + defs.TypeDesc.size]
+			if s_dk == defs.TY_ENUM then
+				a0 = mem32[r0 + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_dk = mem32[r0 + defs.TypeDesc.kind]
+				s_dsz = mem32[r0 + defs.TypeDesc.size]
+			end
+			r0 = 1
+			if s_dk == defs.TY_UINT then
+				if s_sk == defs.TY_UINT then
+					if s_dsz >=u s_ssz then
+						r0 = 0
+					end
+				end
+				goto .done
+			end
+			if s_dk ~= defs.TY_INT then
+				goto .done
+			end
+			if s_sk == defs.TY_INT then
+				if s_dsz >=u s_ssz then
+					r0 = 0
+				end
+			elseif s_sk == defs.TY_UINT then
+				if s_dsz >u s_ssz then
+					r0 = 0
+				end
+			end
+		.done:
+		end
+		ret
+	end
+
 // fp_cast(src_tid: arg0, dst_tid: arg1): converts value in t0 from src_tid to dst_tid
 contract fp_cast
     inputs    abi.arg0, abi.arg1, state
@@ -12518,13 +12830,514 @@ fp_cast:
                 goto .done
             end
 
-            // Pure integer/pointer/enum cast
-            a0 := s_dst
-            invoke normalize_t0
+            // Pure integer/pointer/enum cast: skip redundant widen normalizations
+            a0 := s_src
+            a1 := s_dst
+            invoke cast_needs_norm
+            if r0 ~= 0 then
+                a0 := s_dst
+                invoke normalize_t0
+            end
         .done:
         end
         ret
     end
+
+// ---- Constant-Divisor Strength Reduction (Granlund-Montgomery) ----
+
+// load_imm_r1(val: arg0, state) -> emits `r1 = <val>` or `movi @r1, <val>`
+contract load_imm_r1
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+load_imm_r1:
+	do
+		let a0 @ abi.arg0, s_val @ abi.s0, lim @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			s_val := a0
+			lim = 65535
+			if s_val <=u lim then
+				addr.near @a0, s_r1_eq
+				invoke sys.out_cstr
+			else
+				addr.near @a0, s_movi_r1
+				invoke sys.out_cstr
+			end
+			a0 := s_val
+			invoke sys.out_u64
+			invoke sys.out_nl
+		end
+		ret
+	end
+
+// const_div_magic(bits: arg0 [8/16/32/64], d: arg1 [unsigned, 1..2^bits-1]) -> (ret0 = M', ret1 = L)
+// Computes M' = ceil(2^bits * (2^L - d) / d) and L = ceil(log2(d)) using
+// portable 64-bit restoring long division only (no widemul/div instructions).
+contract const_div_magic
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+const_div_magic:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_n @ abi.s0, s_d @ abi.s1, s_l @ abi.s2, s_a @ abi.s3, s_q @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rem: u64, mask: u64, total: u64, idx: u64, bit: u64, qbit: u64, carry: u64), align 16
+			s_n := a0
+			s_d := a1
+			if s_d == 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			// L = bitlength(d - 1) = ceil(log2(d))
+			t0 := s_d
+			t0 -= 1
+			s_l = 0
+			while t0 ~= 0 do
+				t0 >>= 1
+				s_l += 1
+			end
+			// a = (2^L - d) mod 2^64 (exact for L <= 64)
+			t0 = 1
+			t1 = 0
+			while t1 <u s_l do
+				t0 <<= 1
+				t1 += 1
+			end
+			s_a := t0
+			s_a -= s_d
+			// mask = 1 << (L - 1) when L > 0
+			t0 = 0
+			if s_l ~= 0 then
+				t0 = 1
+				t1 := s_l
+				t1 -= 1
+				while t1 >u 0 do
+					t0 <<= 1
+					t1 -= 1
+				end
+			end
+			mem64[stack + frame.mask] = t0
+			t0 := s_l
+			t0 += s_n
+			mem64[stack + frame.total] = t0
+			s_q = 0
+			t0 = 0
+			mem64[stack + frame.rem] = t0
+			mem64[stack + frame.idx] = t0
+			t1 = mem64[stack + frame.total]
+			while t0 <u t1 do
+				t1 = 0
+				if t0 <u s_l then
+					t1 = mem64[stack + frame.mask]
+					t1 &= s_a
+					if t1 ~= 0 then
+						t1 = 1
+					end
+					t0 = mem64[stack + frame.mask]
+					t0 >>= 1
+					mem64[stack + frame.mask] = t0
+				end
+				mem64[stack + frame.bit] = t1
+				t0 = mem64[stack + frame.rem]
+				t1 := t0
+				t1 >>= 63
+				mem64[stack + frame.carry] = t1
+				t0 <<= 1
+				t1 = mem64[stack + frame.bit]
+				t0 |= t1
+				t1 = mem64[stack + frame.carry]
+				if t1 ~= 0 then
+					t0 -= s_d
+					mem64[stack + frame.rem] = t0
+					t1 = 1
+				else
+					if t0 >=u s_d then
+						t0 -= s_d
+						mem64[stack + frame.rem] = t0
+						t1 = 1
+					else
+						mem64[stack + frame.rem] = t0
+						t1 = 0
+					end
+				end
+				mem64[stack + frame.qbit] = t1
+				s_q <<= 1
+				t1 = mem64[stack + frame.qbit]
+				if t1 ~= 0 then
+					s_q |= 1
+				end
+				t0 = mem64[stack + frame.idx]
+				t0 += 1
+				mem64[stack + frame.idx] = t0
+				t1 = mem64[stack + frame.total]
+			end
+			t0 = mem64[stack + frame.rem]
+			if t0 ~= 0 then
+				s_q += 1
+			end
+			r0 := s_q
+			r1 := s_l
+		.done:
+		end
+		ret
+	end
+
+// emit_const_divmod(bin_np: arg0, op: arg1, depth: arg2, state) -> ret0 = 1 if emitted
+// Always evaluates LHS first (preserving side effects). Divides/modulos by an integer constant:
+// - unsigned pow2 keeps the legacy shift/mask fast path identical
+// - unsigned non-pow2 uses Granlund-Montgomery multiply-shift (mul/umulh, zero div/udiv)
+// - signed uses sign-magnitude + unsigned multiply-shift + sext* normalization
+// - preserves Hydro non-trapping semantics: x/0=0, x%0=0, INT_MIN/-1=INT_MIN, INT_MIN%-1=0
+contract emit_const_divmod
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_const_divmod:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let s_np @ abi.s0, s_op @ abi.s1, s_depth @ abi.s2, s_kind @ abi.s3, s_sz @ abi.s4
+		let kind @ abi.t0, op @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tid: u64, dval: u64, bits: u64, magic: u64, lsh: u64, dabs: u64, negd: u64), align 16
+			s_np := a0
+			s_op := a1
+			s_depth := a2
+			kind = mem32[s_np + defs.AstNode.type_id]
+			mem64[stack + frame.tid] = kind
+			a0 := kind
+			invoke sema.type_ptr
+			s_kind = mem32[r0 + defs.TypeDesc.kind]
+			s_sz = mem32[r0 + defs.TypeDesc.size]
+			if s_kind == defs.TY_ENUM then
+				a0 = mem32[r0 + defs.TypeDesc.count]
+				invoke sema.type_ptr
+				s_kind = mem32[r0 + defs.TypeDesc.kind]
+				s_sz = mem32[r0 + defs.TypeDesc.size]
+			end
+			if s_kind ~= defs.TY_UINT then
+				if s_kind ~= defs.TY_INT then
+					r0 = 0
+					goto .done
+				end
+			end
+			a0 = mem32[s_np + defs.AstNode.b]
+			invoke classify_simple_rhs
+			if r0 ~= 1 then
+				r0 = 0
+				goto .done
+			end
+			op = r1
+			if s_kind == defs.TY_UINT then
+				if s_sz == 1 then
+					op &= 255
+				elseif s_sz == 2 then
+					op &= 65535
+				elseif s_sz == 4 then
+					movi @kind, 0xffffffff
+					op &= kind
+				end
+			else
+				if s_sz == 1 then
+					op = sext8(op)
+				elseif s_sz == 2 then
+					op = sext16(op)
+				elseif s_sz == 4 then
+					op = sext32(op)
+				end
+			end
+			mem64[stack + frame.dval] = op
+			kind = s_sz
+			kind <<= 3
+			mem64[stack + frame.bits] = kind
+
+			if s_kind == defs.TY_UINT then
+				op = mem64[stack + frame.dval]
+				if op ~= 0 then
+					kind = op
+					kind -= 1
+					kind &= op
+					if kind == 0 then
+						a0 = mem32[s_np + defs.AstNode.a]
+						a1 := s_depth
+						invoke expr
+						op = mem64[stack + frame.dval]
+						if s_op == defs.OP_DIV then
+							if op ~= 1 then
+								kind = 0
+								while op >u 1 do
+									op >>= 1
+									kind += 1
+								end
+								mem64[stack + frame.lsh] = kind
+								addr.near @a0, s_t0_shr
+								invoke sys.out_cstr
+								a0 = mem64[stack + frame.lsh]
+								invoke sys.out_u64
+								invoke sys.out_nl
+							end
+						else
+							op -= 1
+							mem64[stack + frame.lsh] = op
+							if op == 0 then
+								addr.near @a0, s_t0_zero
+								invoke sys.out_cstr
+							else
+								movi @kind, 2147483647
+								if op <=u kind then
+									addr.near @a0, s_t0_and_imm
+									invoke sys.out_cstr
+									a0 = mem64[stack + frame.lsh]
+									invoke sys.out_u64
+									invoke sys.out_nl
+								else
+									a0 = mem64[stack + frame.lsh]
+									invoke load_imm_t1
+									addr.near @a0, s_t0_and_t1
+									invoke sys.out_cstr
+								end
+							end
+						end
+						r0 = 1
+						goto .done
+					end
+				end
+				if op == 0 then
+					a0 = mem32[s_np + defs.AstNode.a]
+					a1 := s_depth
+					invoke expr
+					addr.near @a0, s_t0_zero
+					invoke sys.out_cstr
+					r0 = 1
+					goto .done
+				end
+				a0 = mem64[stack + frame.bits]
+				a1 = mem64[stack + frame.dval]
+				invoke const_div_magic
+				mem64[stack + frame.magic] = r0
+				mem64[stack + frame.lsh] = r1
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_depth
+				invoke expr
+				a0 = mem64[stack + frame.magic]
+				invoke load_imm_t1
+				kind = mem64[stack + frame.bits]
+				if kind == 64 then
+					addr.near @a0, s_cd_mulhi64_t1
+					invoke sys.out_cstr
+				else
+					addr.near @a0, s_t1_mul_t0
+					invoke sys.out_cstr
+					addr.near @a0, s_t1_shr
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.bits]
+					invoke sys.out_u64
+					invoke sys.out_nl
+				end
+				addr.near @a0, s_r0_mov_t0
+				invoke sys.out_cstr
+				addr.near @a0, s_r0_sub_t1
+				invoke sys.out_cstr
+				addr.near @a0, s_r0_shr1
+				invoke sys.out_cstr
+				addr.near @a0, s_r0_add_t1
+				invoke sys.out_cstr
+				kind = mem64[stack + frame.lsh]
+				if kind >u 1 then
+					kind -= 1
+					mem64[stack + frame.lsh] = kind
+					addr.near @a0, s_r0_shr
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.lsh]
+					invoke sys.out_u64
+					invoke sys.out_nl
+				end
+				if s_op == defs.OP_DIV then
+					addr.near @a0, s_t0_mov_r0
+					invoke sys.out_cstr
+				else
+					a0 = mem64[stack + frame.dval]
+					invoke load_imm_t1
+					addr.near @a0, s_r0_mul_t1
+					invoke sys.out_cstr
+					addr.near @a0, s_t0_sub_r0
+					invoke sys.out_cstr
+				end
+				r0 = 1
+				goto .done
+			end
+
+			// Signed constant divisor
+			op = mem64[stack + frame.dval]
+			if op == 0 then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_depth
+				invoke expr
+				addr.near @a0, s_t0_zero
+				invoke sys.out_cstr
+				r0 = 1
+				goto .done
+			end
+			if op == 1 then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_depth
+				invoke expr
+				if s_op == defs.OP_MOD then
+					addr.near @a0, s_t0_zero
+					invoke sys.out_cstr
+				end
+				r0 = 1
+				goto .done
+			end
+			kind = 0
+			kind -= 1
+			if op == kind then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_depth
+				invoke expr
+				if s_op == defs.OP_MOD then
+					addr.near @a0, s_t0_zero
+					invoke sys.out_cstr
+				else
+					addr.near @a0, s_t0_neg
+					invoke sys.out_cstr
+					if s_sz <u 8 then
+						a0 = mem64[stack + frame.tid]
+						invoke normalize_t0
+					end
+				end
+				r0 = 1
+				goto .done
+			end
+			// INT_MIN check
+			if s_sz == 1 then
+				movi @kind, 0xffffffffffffff80
+			elseif s_sz == 2 then
+				movi @kind, 0xffffffffffff8000
+			elseif s_sz == 4 then
+				movi @kind, 0xffffffff80000000
+			else
+				movi @kind, 0x8000000000000000
+			end
+			if op == kind then
+				a0 = mem32[s_np + defs.AstNode.a]
+				a1 := s_depth
+				invoke expr
+				a0 = mem64[stack + frame.dval]
+				invoke load_imm_t1
+				if s_op == defs.OP_DIV then
+					addr.near @a0, s_cd_intmin_div
+					invoke sys.out_cstr
+				else
+					addr.near @a0, s_cd_intmin_mod
+					invoke sys.out_cstr
+				end
+				r0 = 1
+				goto .done
+			end
+			// General signed: dabs = |d|, sign = (d < 0)
+			op = mem64[stack + frame.dval]
+			kind = 0
+			if op <s 0 then
+				kind = 1
+				mem64[stack + frame.negd] = kind
+				kind = 0
+				kind -= op
+				op := kind
+			else
+				mem64[stack + frame.negd] = kind
+			end
+			mem64[stack + frame.dabs] = op
+			a0 = mem64[stack + frame.bits]
+			a1 = op
+			invoke const_div_magic
+			mem64[stack + frame.magic] = r0
+			mem64[stack + frame.lsh] = r1
+			a0 = mem32[s_np + defs.AstNode.a]
+			a1 := s_depth
+			invoke expr
+			addr.near @a0, s_cd_abs
+			invoke sys.out_cstr
+			if s_op == defs.OP_DIV then
+				kind = mem64[stack + frame.negd]
+				if kind ~= 0 then
+					addr.near @a0, s_cd_t1_xor1
+					invoke sys.out_cstr
+				end
+			end
+			a0 = mem64[stack + frame.magic]
+			invoke load_imm_r1
+			kind = mem64[stack + frame.bits]
+			if kind == 64 then
+				addr.near @a0, s_cd_mulhi64_r1
+				invoke sys.out_cstr
+			else
+				addr.near @a0, s_r1_mul_t0
+				invoke sys.out_cstr
+				addr.near @a0, s_r1_shr
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.bits]
+				invoke sys.out_u64
+				invoke sys.out_nl
+			end
+			addr.near @a0, s_r0_mov_t0
+			invoke sys.out_cstr
+			addr.near @a0, s_r0_sub_r1
+			invoke sys.out_cstr
+			addr.near @a0, s_r0_shr1
+			invoke sys.out_cstr
+			addr.near @a0, s_r0_add_r1
+			invoke sys.out_cstr
+			kind = mem64[stack + frame.lsh]
+			if kind >u 1 then
+				kind -= 1
+				mem64[stack + frame.lsh] = kind
+				addr.near @a0, s_r0_shr
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.lsh]
+				invoke sys.out_u64
+				invoke sys.out_nl
+			end
+			if s_op == defs.OP_DIV then
+				addr.near @a0, s_t0_mov_r0
+				invoke sys.out_cstr
+				addr.near @a0, s_cd_if_t1_nz_then
+				invoke sys.out_cstr
+				addr.near @a0, s_cd_neg_t0_i16
+				invoke sys.out_cstr
+				addr.near @a0, s_end_i12
+				invoke sys.out_cstr
+			else
+				a0 = mem64[stack + frame.dabs]
+				invoke load_imm_r1
+				addr.near @a0, s_r0_mul_r1
+				invoke sys.out_cstr
+				addr.near @a0, s_t0_sub_r0
+				invoke sys.out_cstr
+				addr.near @a0, s_cd_if_t1_nz_then
+				invoke sys.out_cstr
+				addr.near @a0, s_cd_neg_t0_i16
+				invoke sys.out_cstr
+				addr.near @a0, s_end_i12
+				invoke sys.out_cstr
+			end
+			if s_sz <u 8 then
+				a0 = mem64[stack + frame.tid]
+				invoke normalize_t0
+			end
+			r0 = 1
+		.done:
+		end
+		ret
+	end
 
 // ---- Deterministic Integer Division / Modulo Helper ----
 // int_divmod(op: arg0 [OP_DIV or OP_MOD], type_id: arg1, state)
@@ -12911,7 +13724,11 @@ expr:
                         a0 := s_aux
                         invoke emit_vec_extract_t0
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke normalize_t0
+                        invoke is_u32_type
+                        if r0 == 0 then
+                            a0 = mem32[s_np + defs.AstNode.type_id]
+                            invoke normalize_t0
+                        end
                     end
                     goto .done
                 end
@@ -13511,67 +14328,17 @@ expr:
                     end
                 end
 
-                // Opt 4: Power-of-2 unsigned `/` and `%` strength reduction (zero branch, zero div/udiv)
+                // Opt 4 / M3A: Constant-divisor integer `/` and `%` strength reduction
                 if s_aux == defs.OP_DIV then
-                    goto .chk_pow2_udivmod
+                    goto .chk_const_divmod
                 elseif s_aux == defs.OP_MOD then
-                .chk_pow2_udivmod:
-                    a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke sema.type_ptr
-                    kind = mem32[r0 + defs.TypeDesc.kind]
-                    if kind == defs.TY_UINT then
-                        a0 = mem32[s_np + defs.AstNode.b]
-                        invoke classify_simple_rhs
-                        if r0 == 1 then
-                            if r1 ~= 0 then
-                                kind := r1
-                                kind -= 1
-                                kind &= r1
-                                if kind == 0 then
-                                    s_aux2 := r1
-                                    a0 = mem32[s_np + defs.AstNode.a]
-                                    a1 := s_depth
-                                    invoke expr
-                                    if s_aux == defs.OP_DIV then
-                                        if s_aux2 ~= 1 then
-                                            op = 0
-                                            kind := s_aux2
-                                            while kind >u 1 do
-                                                kind >>= 1
-                                                op += 1
-                                            end
-                                            s_aux2 := op
-                                            addr.near @a0, s_t0_shr
-                                            invoke sys.out_cstr
-                                            a0 := s_aux2
-                                            invoke sys.out_u64
-                                            invoke sys.out_nl
-                                        end
-                                    else
-                                        s_aux2 -= 1
-                                        if s_aux2 == 0 then
-                                            addr.near @a0, s_t0_zero
-                                            invoke sys.out_cstr
-                                        else
-                                            movi @op, 2147483647
-                                            if s_aux2 <=u op then
-                                                addr.near @a0, s_t0_and_imm
-                                                invoke sys.out_cstr
-                                                a0 := s_aux2
-                                                invoke sys.out_u64
-                                                invoke sys.out_nl
-                                            else
-                                                a0 := s_aux2
-                                                invoke load_imm_t1
-                                                addr.near @a0, s_t0_and_t1
-                                                invoke sys.out_cstr
-                                            end
-                                        end
-                                    end
-                                    goto .done
-                                end
-                            end
-                        end
+                .chk_const_divmod:
+                    a0 := s_np
+                    a1 := s_aux
+                    a2 := s_depth
+                    invoke emit_const_divmod
+                    if r0 ~= 0 then
+                        goto .done
                     end
                 end
 
@@ -19636,9 +20403,139 @@ match_frame_load:
 		ret
 	end
 
+// cstr_match(p: arg0, avail: arg1, cstr: arg2, exact: arg3) -> ret0 = 1 if bytes match
+contract cstr_match
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+cstr_match:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		t0 = 0
+		t1 = mem8[a2]
+		while t1 ~= 0 do
+			t0 += 1
+			t1 = mem8[a2 + t0]
+		end
+		if a3 ~= 0 then
+			if t0 ~= a1 then
+				r0 = 0
+				ret
+			end
+		else
+			if t0 >u a1 then
+				r0 = 0
+				ret
+			end
+		end
+		while t0 >u 0 do
+			t1 = mem8[a0]
+			a3 = mem8[a2]
+			if t1 ~= a3 then
+				r0 = 0
+				ret
+			end
+			a0 += 1
+			a2 += 1
+			t0 -= 1
+		end
+		r0 = 1
+		ret
+	end
+
+// match_dedup_line(p: arg0, n: arg1) -> ret0: 0=other, 1=qualifying t0:32 predecessor, 2=self `t0:32 := t0:32`
+contract match_dedup_line
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+match_dedup_line:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let s_p @ abi.s0, s_n @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_p := a0
+			s_n := a1
+			a0 := s_p
+			a1 := s_n
+			addr.near @a2, s_dedup_self
+			a3 = 1
+			invoke cstr_match
+			if r0 ~= 0 then
+				r0 = 2
+				goto .done
+			end
+			a0 := s_p
+			a1 := s_n
+			addr.near @a2, s_dedup_zext8
+			a3 = 1
+			invoke cstr_match
+			if r0 ~= 0 then
+				r0 = 1
+				goto .done
+			end
+			a0 := s_p
+			a1 := s_n
+			addr.near @a2, s_dedup_zext16
+			a3 = 1
+			invoke cstr_match
+			if r0 ~= 0 then
+				r0 = 1
+				goto .done
+			end
+			if s_n >=u 13 then
+				a0 := s_n
+				a0 -= 1
+				a1 := s_p
+				a1 += a0
+				t0 = mem8[a1]
+				if t0 ~= 93 then // ']'
+					goto .no
+				end
+				a0 := s_p
+				a1 := s_n
+				addr.near @a2, s_dedup_mem8
+				a3 = 0
+				invoke cstr_match
+				if r0 ~= 0 then
+					r0 = 1
+					goto .done
+				end
+				a0 := s_p
+				a1 := s_n
+				addr.near @a2, s_dedup_mem16
+				a3 = 0
+				invoke cstr_match
+				if r0 ~= 0 then
+					r0 = 1
+					goto .done
+				end
+				a0 := s_p
+				a1 := s_n
+				addr.near @a2, s_dedup_mem32
+				a3 = 0
+				invoke cstr_match
+				if r0 ~= 0 then
+					r0 = 1
+					goto .done
+				end
+			end
+		.no:
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
 // peephole_fn_body(body_start: arg0, state)
 // Pass 1: In-place basic-block store-reload forwarding for frame.e<N>/frame.l<N>
 // Pass 2: Global unread frame.e<N> store deletion (N < 64)
+// Pass 3: Conservative local dedup of redundant `t0:32 := t0:32`
 contract peephole_fn_body
 	inputs    abi.arg0, state
 	outputs   none
@@ -19651,7 +20548,7 @@ peephole_fn_body:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
 		let s_buf @ abi.s0, s_end @ abi.s1, s_rp @ abi.s2, s_wp @ abi.s3, s_ls @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body_start: u64, ts: u64, te: u64, last_kind: u64, last_num: u64, last_was_load: u64, last_src_reg: u64, read_e_mask: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body_start: u64, ts: u64, te: u64, last_kind: u64, last_num: u64, last_was_load: u64, last_src_reg: u64, read_e_mask: u64, prev32: u64), align 16
 			s_buf = mem64[state + defs.State.out_buf]
 			s_end = mem64[state + defs.State.out_len]
 			if a0 >=u s_end then
@@ -20112,6 +21009,104 @@ peephole_fn_body:
 						end
 					end
 				end
+				if s_wp == s_ls then
+					s_wp := s_rp
+				else
+					a0 := s_ls
+					while a0 <u s_rp do
+						t0 = mem8[s_buf + a0]
+						mem8[s_buf + s_wp] = t0
+						a0 += 1
+						s_wp += 1
+					end
+				end
+			end
+			mem64[state + defs.State.out_len] = s_wp
+			s_end := s_wp
+
+			// ---- Pass 3: Conservative local dedup of redundant `t0:32 := t0:32` ----
+			// Only delete when immediately preceded (ignoring blank/comment lines) by
+			// zext8/zext16, mem8/mem16/mem32 load into t0, or another t0:32 self-zext.
+			// Any other line (label/branch/control/call/if_arch/assignment) resets state.
+			s_rp = mem64[stack + frame.body_start]
+			s_wp := s_rp
+			t0 = 0
+			mem64[stack + frame.prev32] = t0
+			while s_rp <u s_end do
+				s_ls := s_rp
+				while s_rp <u s_end do
+					t0 = mem8[s_buf + s_rp]
+					s_rp += 1
+					if t0 == 10 then
+						break
+					end
+				end
+				a0 := s_ls
+				while a0 <u s_rp do
+					t0 = mem8[s_buf + a0]
+					if t0 == 32 then
+						a0 += 1
+					elseif t0 == 9 then
+						a0 += 1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.ts] = a0
+				a1 := s_rp
+				while a1 >u a0 do
+					t1 := a1
+					t1 -= 1
+					t0 = mem8[s_buf + t1]
+					if t0 == 10 then
+						a1 := t1
+					elseif t0 == 13 then
+						a1 := t1
+					elseif t0 == 32 then
+						a1 := t1
+					elseif t0 == 9 then
+						a1 := t1
+					else
+						break
+					end
+				end
+				mem64[stack + frame.te] = a1
+				if a0 == a1 then
+					goto .p3_copy
+				end
+				a1 -= a0 // trimmed length
+				if a1 >=u 2 then
+					t1 := s_buf
+					t1 += a0
+					t0 = mem8[t1]
+					if t0 == 47 then
+						t0 = mem8[t1 + 1]
+						if t0 == 47 then
+							goto .p3_copy
+						end
+					end
+				end
+				t1 := s_buf
+				t1 += a0
+				a0 := t1
+				invoke match_dedup_line
+				if r0 == 2 then
+					t0 = mem64[stack + frame.prev32]
+					if t0 ~= 0 then
+						continue
+					end
+					t0 = 1
+					mem64[stack + frame.prev32] = t0
+					goto .p3_copy
+				end
+				if r0 == 1 then
+					t0 = 1
+					mem64[stack + frame.prev32] = t0
+					goto .p3_copy
+				end
+				t0 = 0
+				mem64[stack + frame.prev32] = t0
+			.p3_copy:
 				if s_wp == s_ls then
 					s_wp := s_rp
 				else
@@ -24190,6 +25185,38 @@ s_t0_ld32_t1_p:   byte "            t0 = mem32[t1 + ", 0
 s_t1_ld32_t1:     byte "            t1 = mem32[t1]", 10, 0
 s_t1_ld32_t1_p:   byte "            t1 = mem32[t1 + ", 0
 s_t1_sext32:      byte "            t1 = sext32(t1)", 10, 0
+
+// ---- M3A: Constant-divisor strength reduction + t0:32 dedup strings ----
+s_t1_mul_t0:       byte "            t1 *= t0", 10, 0
+s_t1_shr:          byte "            t1 >>= ", 0
+s_r1_mul_t0:       byte "            r1 *= t0", 10, 0
+s_r1_shr:          byte "            r1 >>= ", 0
+s_r0_sub_t1:       byte "            r0 -= t1", 10, 0
+s_r0_sub_r1:       byte "            r0 -= r1", 10, 0
+s_r0_shr1:         byte "            r0 >>= 1", 10, 0
+s_r0_add_t1:       byte "            r0 += t1", 10, 0
+s_r0_add_r1:       byte "            r0 += r1", 10, 0
+s_r0_shr:          byte "            r0 >>= ", 0
+s_r0_mul_t1:       byte "            r0 *= t1", 10, 0
+s_r0_mul_r1:       byte "            r0 *= r1", 10, 0
+s_t0_sub_r0:       byte "            t0 -= r0", 10, 0
+s_cd_mulhi64_t1:   byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                mul @t0", 10, "                mov @t1, rdx", 10, "            elseif_arch aarch64", 10, "                umulh @t1, @t1, @t0", 10, "            end", 10, 0
+s_cd_mulhi64_r1:   byte "            if_arch x86", 10, "                mov rax, @r1", 10, "                mul @t0", 10, "            elseif_arch aarch64", 10, "                umulh @r1, @r1, @t0", 10, "            end", 10, 0
+s_cd_abs:          byte "            t1 = 0", 10, "            if t0 <s 0 then", 10, "                t1 = 1", 10, "                t0 = -t0", 10, "            end", 10, 0
+s_cd_t1_xor1:      byte "            t1 ~= 1", 10, 0
+s_cd_if_t1_nz_then: byte "            if t1 ~= 0 then", 10, 0
+s_cd_neg_t0_i16:   byte "                t0 = -t0", 10, 0
+s_end_i12:         byte "            end", 10, 0
+s_cd_intmin_div:   byte "            if t0 == t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0
+s_cd_intmin_mod:   byte "            if t0 == t1 then", 10, "                t0 = 0", 10, "            end", 10, 0
+s_r1_eq:           byte "            r1 = ", 0
+s_movi_r1:         byte "            movi @r1, ", 0
+s_dedup_self:      byte "t0:32 := t0:32", 0
+s_dedup_zext8:     byte "t0 = zext8(t0)", 0
+s_dedup_zext16:    byte "t0 = zext16(t0)", 0
+s_dedup_mem8:      byte "t0 = mem8[", 0
+s_dedup_mem16:     byte "t0 = mem16[", 0
+s_dedup_mem32:     byte "t0 = mem32[", 0
 s_vec_ld8_t0:     byte "            if_arch aarch64", 10, "                ldr d", 0
 s_vec_ld8_a64_t0: byte ", [@t0]", 10, "            elseif_arch x86", 10, "                movq xmm", 0
 s_vec_ld8_x86_t0: byte ", [@t0]", 10, "            end", 10, 0
