@@ -24,6 +24,7 @@ contract _hydro_cb_319
 		import "std/gfx/mex.asm" as mex
 		import "std/gfx/mex_mat.asm" as mmat
 		import "std/gfx/mex_filter.asm" as mflt
+		import "std/bifrost/types.asm" as bt
 		import "std/bifrost/bifrost.asm" as bf
 		import "std/bifrost/scene.asm" as three
 		import "std/bifrost/ergo_post.asm" as post
@@ -474,21 +475,21 @@ contract _hydro_cb_319
 		contract _mex_open_header
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 		if_abi win64_x64
 			contract _mex_prepare_streams
 				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 				outputs   abi.ret0
-				clobbers  abi.volatile, flags
+				clobbers  abi.volatile_gp, flags
 				stack_net 0
 			end
 		else
 			contract _mex_prepare_streams
 				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 				outputs   abi.ret0
-				clobbers  abi.volatile, flags
+				clobbers  abi.volatile_gp, flags
 				stack_net 0
 			end
 		end
@@ -646,25 +647,22 @@ contract _hydro_cb_319
 					r_s0 := a0
 					r_s0 = zext16(r_s0)
 					// @loc ergo_pack.hydro:202
-					t0 := r_s0
+					t0:32 := r_s0:32
 					r_s0 := t0
 					// @loc ergo_pack.hydro:203
 					t0 := r_s0
 					t1 = 32768
-					t0 &= t1
-					t0 <<= 16
-					t0:32 := t0:32
+					t0:32 &= t1:32
+					t0:32 <<= 16
 					r_s2 := t0
 					// @loc ergo_pack.hydro:204
 					t0 := r_s0
 					t0 >>= 10
-					t0 &= 31
-					t0:32 := t0:32
+					t0:32 &= 31
 					r_s3 := t0
 					// @loc ergo_pack.hydro:205
 					t0 := r_s0
-					t0 &= 1023
-					t0:32 := t0:32
+					t0:32 &= 1023
 					r_s0 := t0
 					// @loc ergo_pack.hydro:206
 					if r_s3 == 0 then
@@ -681,41 +679,36 @@ contract _hydro_cb_319
 						.L5:
 						t0 := r_s0
 						t1 = 1024
-						t0 &= t1
+						t0:32 &= t1:32
 						if t0 ~= 0 then
 							goto .L6
 						end
 						// @loc ergo_pack.hydro:212
 						t0 := r_s0
-						t0 <<= 1
-						t0:32 := t0:32
+						t0:32 <<= 1
 						r_s0 := t0
 						// @loc ergo_pack.hydro:213
 						t0 := r_s1
-						t0 -= 1
-						t0:32 := t0:32
+						t0:32 -= 1
 						r_s1 := t0
 						goto .L5
 						.L6:
 						// @loc ergo_pack.hydro:215
 						t0 := r_s0
-						t0 &= 1023
-						t0:32 := t0:32
+						t0:32 &= 1023
 						r_s0 := t0
 						// @loc ergo_pack.hydro:216
 						t0 := r_s1
-						t0 <<= 23
-						t0:32 := t0:32
+						t0:32 <<= 23
 						t1 := t0
 						t0 := r_s2
-						t0 |= t1
+						t0:32 |= t1:32
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						t0 <<= 13
-						t0:32 := t0:32
+						t0:32 <<= 13
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
-						t0 |= t1
+						t0:32 |= t1:32
 						a0 := t0
 						invoke mex.mex_bits_to_f32
 						goto .L4
@@ -725,14 +718,13 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:218
 							t0 := r_s2
 							movi @t1, 2139095040
-							t0 |= t1
+							t0:32 |= t1:32
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
-							t0 <<= 13
-							t0:32 := t0:32
+							t0:32 <<= 13
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
-							t0 |= t1
+							t0:32 |= t1:32
 							a0 := t0
 							invoke mex.mex_bits_to_f32
 							goto .L4
@@ -740,20 +732,17 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:220
 					t0 := r_s3
-					t0 += 112
-					t0:32 := t0:32
-					t0 <<= 23
-					t0:32 := t0:32
+					t0:32 += 112
+					t0:32 <<= 23
 					t1 := t0
 					t0 := r_s2
-					t0 |= t1
+					t0:32 |= t1:32
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					t0 <<= 13
-					t0:32 := t0:32
+					t0:32 <<= 13
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
-					t0 |= t1
+					t0:32 |= t1:32
 					a0 := t0
 					invoke mex.mex_bits_to_f32
 					.L4:
@@ -855,7 +844,7 @@ contract _hydro_cb_319
 
 		// @hydro-local _rgb_f32_to_hex r f32 ergo_pack.hydro 229 1 3 0 4 7
 		// @hydro-local _rgb_f32_to_hex g f32 ergo_pack.hydro 229 1 4 0 4 7
-		// @hydro-local _rgb_f32_to_hex b f32 ergo_pack.hydro 229 0 0 0 4 3
+		// @hydro-local _rgb_f32_to_hex b f32 ergo_pack.hydro 229 0 0 8 4 3
 		// @hydro-local _rgb_f32_to_hex rr u32 ergo_pack.hydro 230 1 0 0 4 6
 		// @hydro-local _rgb_f32_to_hex gg u32 ergo_pack.hydro 231 1 1 0 4 6
 		// @hydro-local _rgb_f32_to_hex bb u32 ergo_pack.hydro 232 1 2 0 4 6
@@ -867,7 +856,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64), align 16
 					r_s3 := a0
 					r_s4 := a1
 					mem64[stack + frame.l2] = a2
@@ -1134,16 +1123,14 @@ contract _hydro_cb_319
 					r_s2 := t0
 					// @loc ergo_pack.hydro:233
 					t0 := r_s0
-					t0 <<= 16
-					t0:32 := t0:32
+					t0:32 <<= 16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
-					t0 <<= 8
-					t0:32 := t0:32
+					t0:32 <<= 8
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
-					t0 |= t1
-					t0 |= r_s2
+					t0:32 |= t1:32
+					t0:32 |= r_s2:32
 					r0 := t0
 					.L10:
 				end
@@ -1296,25 +1283,22 @@ contract _hydro_cb_319
 					t0 = mem8[r_s5]
 					mem64[stack + frame.e0] = t0
 					t0 = mem8[r_s5 + 1]
-					t0 <<= 8
-					t0:32 := t0:32
+					t0:32 <<= 8
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
-					t0 |= t1
+					t0:32 |= t1:32
 					mem64[stack + frame.e0] = t0
 					t0 = mem8[r_s5 + 2]
-					t0 <<= 16
-					t0:32 := t0:32
+					t0:32 <<= 16
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
-					t0 |= t1
+					t0:32 |= t1:32
 					mem64[stack + frame.e0] = t0
 					t0 = mem8[r_s5 + 3]
-					t0 <<= 24
-					t0:32 := t0:32
+					t0:32 <<= 24
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
-					t0 |= t1
+					t0:32 |= t1:32
 					r0 := t0
 					.L24:
 				end
@@ -1324,11 +1308,11 @@ contract _hydro_cb_319
 		// @hydro-local pack_open_single_ex p *AssetPack ergo_pack.hydro 269 1 1 0 8 7
 		// @hydro-local pack_open_single_ex src *PackSource ergo_pack.hydro 269 1 2 0 8 7
 		// @hydro-local pack_open_single_ex desc const*PackOpenDesc ergo_pack.hydro 269 1 0 0 8 7
-		// @hydro-local pack_open_single_ex stack_b3 [1872]u8 ergo_pack.hydro 273 0 0 0 1872 2
+		// @hydro-local pack_open_single_ex stack_b3 [1872]u8 ergo_pack.hydro 273 0 0 16 1872 2
 		// @hydro-local pack_open_single_ex sc *u8 ergo_pack.hydro 274 1 3 0 8 6
 		// @hydro-local pack_open_single_ex sc_cap usize ergo_pack.hydro 275 1 4 0 8 6
 		// @hydro-local pack_open_single_ex rc i32 ergo_pack.hydro 281 1 3 0 4 6
-		// @hydro-local pack_open_single_ex _z *u8 ergo_pack.hydro 289 0 0 1872 8 2
+		// @hydro-local pack_open_single_ex _z *u8 ergo_pack.hydro 289 0 0 8 8 2
 		// @loc ergo_pack.hydro:269
 		align 4
 		pack_open_single_ex:
@@ -1337,7 +1321,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u8[1872], l7: u64, e0: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l7: u64, l3: u8[1872]), outargs 48, align 16
 					r_s1 := a0
 					r_s2 := a1
 					r_s0 := a2
@@ -1478,7 +1462,7 @@ contract _hydro_cb_319
 		// @hydro-local pack_open_single src *PackSource ergo_pack.hydro 298 1 1 0 8 7
 		// @hydro-local pack_open_single buf const*u8 ergo_pack.hydro 298 1 2 0 8 7
 		// @hydro-local pack_open_single len u64 ergo_pack.hydro 298 1 3 0 8 7
-		// @hydro-local pack_open_single desc PackOpenDesc ergo_pack.hydro 299 0 0 0 32 2
+		// @hydro-local pack_open_single desc PackOpenDesc ergo_pack.hydro 299 0 0 8 32 2
 		// @loc ergo_pack.hydro:298
 		align 4
 		pack_open_single:
@@ -1487,7 +1471,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u8[32], e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u8[32]), align 16
 					r_s0 := a0
 					r_s1 := a1
 					r_s2 := a2
@@ -1523,10 +1507,10 @@ contract _hydro_cb_319
 
 		// @hydro-local pack_open_sidx p *AssetPack ergo_pack.hydro 308 1 4 0 8 7
 		// @hydro-local pack_open_sidx desc const*SidxMountDesc ergo_pack.hydro 308 1 1 0 8 7
-		// @hydro-local pack_open_sidx stack_b3 [1872]u8 ergo_pack.hydro 316 0 0 0 1872 2
-		// @hydro-local pack_open_sidx sc *u8 ergo_pack.hydro 317 0 0 1872 8 2
-		// @hydro-local pack_open_sidx sc_cap usize ergo_pack.hydro 318 0 0 1880 8 2
-		// @hydro-local pack_open_sidx _z *u8 ergo_pack.hydro 324 0 0 1888 8 2
+		// @hydro-local pack_open_sidx stack_b3 [1872]u8 ergo_pack.hydro 316 0 0 40 1872 2
+		// @hydro-local pack_open_sidx sc *u8 ergo_pack.hydro 317 0 0 16 8 2
+		// @hydro-local pack_open_sidx sc_cap usize ergo_pack.hydro 318 0 0 24 8 2
+		// @hydro-local pack_open_sidx _z *u8 ergo_pack.hydro 324 0 0 32 8 2
 		// @hydro-local pack_open_sidx rc i32 ergo_pack.hydro 325 1 2 0 4 6
 		// @hydro-local pack_open_sidx i u32 ergo_pack.hydro 334 1 3 0 4 4
 		// @hydro-local pack_open_sidx src *PackSource ergo_pack.hydro 335 1 0 0 8 6
@@ -1538,7 +1522,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[1872], l3: u64, l4: u64, l5: u64, e0: u64, e1: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l2: u8[1872]), outargs 48, align 16
 					r_s4 := a0
 					r_s1 := a1
 					// @loc ergo_pack.hydro:309
@@ -1756,8 +1740,7 @@ contract _hydro_cb_319
 						goto .L31
 					end
 					.L39:
-					r_s3 += 1
-					r_s3:32 := r_s3:32
+					r_s3:32 += 1
 					goto .L38
 					.L40:
 					// @loc ergo_pack.hydro:345
@@ -1783,21 +1766,21 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local pack_find_path p const*AssetPack ergo_pack.hydro 353 1 1 0 8 7
-		// @hydro-local pack_find_path path const*u8 ergo_pack.hydro 353 0 0 0 8 3
-		// @hydro-local pack_find_path path_len u32 ergo_pack.hydro 353 0 0 8 4 3
-		// @hydro-local pack_find_path out_loc *PackLoc ergo_pack.hydro 353 0 0 16 8 3
+		// @hydro-local pack_find_path path const*u8 ergo_pack.hydro 353 0 0 8 8 3
+		// @hydro-local pack_find_path path_len u32 ergo_pack.hydro 353 0 0 16 4 3
+		// @hydro-local pack_find_path out_loc *PackLoc ergo_pack.hydro 353 0 0 24 8 3
 		// @hydro-local pack_find_path pack_idx u32 ergo_pack.hydro 358 1 2 0 4 6
 		// @hydro-local pack_find_path dir_idx u32 ergo_pack.hydro 359 1 3 0 4 6
-		// @hydro-local pack_find_path found u32 ergo_pack.hydro 360 0 0 24 4 2
-		// @hydro-local pack_find_path se sidx.SidxEntry ergo_pack.hydro 363 0 0 32 24 2
+		// @hydro-local pack_find_path found u32 ergo_pack.hydro 360 0 0 32 4 2
+		// @hydro-local pack_find_path se sidx.SidxEntry ergo_pack.hydro 363 0 0 48 24 2
 		// @hydro-local pack_find_path rc i32 ergo_pack.hydro 364 1 0 0 4 6
 		// @hydro-local pack_find_path i u32 ergo_pack.hydro 375 1 0 0 4 6
-		// @hydro-local pack_find_path di u32 ergo_pack.hydro 378 0 0 56 4 2
+		// @hydro-local pack_find_path di u32 ergo_pack.hydro 378 0 0 40 4 2
 		// @hydro-local pack_find_path rc i32 ergo_pack.hydro 379 1 4 0 4 6
 		// @hydro-local pack_find_path arch *spk.SpkArchive ergo_pack.hydro 393 1 1 0 8 6
-		// @hydro-local pack_find_path de spk.SpkDirEntry ergo_pack.hydro 394 0 0 64 24 2
+		// @hydro-local pack_find_path de spk.SpkDirEntry ergo_pack.hydro 394 0 0 72 24 2
 		// @hydro-local pack_find_path rc i32 ergo_pack.hydro 395 1 0 0 4 6
-		// @hydro-local pack_find_path be spk.SpkBlobEntry ergo_pack.hydro 403 0 0 88 72 2
+		// @hydro-local pack_find_path be spk.SpkBlobEntry ergo_pack.hydro 403 0 0 96 72 2
 		// @loc ergo_pack.hydro:353
 		align 4
 		pack_find_path:
@@ -1806,11 +1789,10 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l6: u64, l7: u8[24], l10: u64, l13: u8[24], l15: u8[72], e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l6: u64, l10: u64, l7: u8[24], l13: u8[24], l15: u8[72]), align 16
 					r_s1 := a0
 					mem64[stack + frame.l1] = a1
-					t0 := a2
-					t0:32 := t0:32
+					t0:32 := a2:32
 					mem64[stack + frame.l2] = t0
 					mem64[stack + frame.l3] = a3
 					// @loc ergo_pack.hydro:354
@@ -1906,8 +1888,7 @@ contract _hydro_cb_319
 						end
 						// @loc ergo_pack.hydro:377
 						t0 := r_s0
-						t0 -= 1
-						t0:32 := t0:32
+						t0:32 -= 1
 						r_s0 := t0
 						// @loc ergo_pack.hydro:378
 						t0 = 0
@@ -1984,8 +1965,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:399
 					addr_stack @t0, frame.l13
 					t0 = mem32[t0 + 20]
-					t0 &= 1
-					t0:32 := t0:32
+					t0:32 &= 1
 					if t0 ~= 0 then
 						goto .L50
 					end
@@ -2053,16 +2033,16 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local pack_find_blake3 p const*AssetPack ergo_pack.hydro 419 1 4 0 8 7
-		// @hydro-local pack_find_blake3 hash32 const*u8 ergo_pack.hydro 419 0 0 0 8 3
-		// @hydro-local pack_find_blake3 out_loc *PackLoc ergo_pack.hydro 419 0 0 8 8 3
+		// @hydro-local pack_find_blake3 hash32 const*u8 ergo_pack.hydro 419 0 0 8 8 3
+		// @hydro-local pack_find_blake3 out_loc *PackLoc ergo_pack.hydro 419 0 0 16 8 3
 		// @hydro-local pack_find_blake3 i u32 ergo_pack.hydro 424 1 3 0 4 6
 		// @hydro-local pack_find_blake3 arch *spk.SpkArchive ergo_pack.hydro 427 1 1 0 8 6
-		// @hydro-local pack_find_blake3 blob_idx u32 ergo_pack.hydro 428 0 0 16 4 2
+		// @hydro-local pack_find_blake3 blob_idx u32 ergo_pack.hydro 428 0 0 24 4 2
 		// @hydro-local pack_find_blake3 rc i32 ergo_pack.hydro 429 1 0 0 4 6
-		// @hydro-local pack_find_blake3 be spk.SpkBlobEntry ergo_pack.hydro 431 0 0 24 72 2
+		// @hydro-local pack_find_blake3 be spk.SpkBlobEntry ergo_pack.hydro 431 0 0 32 72 2
 		// @hydro-local pack_find_blake3 dir_idx u32 ergo_pack.hydro 438 1 2 0 4 6
 		// @hydro-local pack_find_blake3 d u32 ergo_pack.hydro 439 1 0 0 4 4
-		// @hydro-local pack_find_blake3 de spk.SpkDirEntry ergo_pack.hydro 440 0 0 96 24 2
+		// @hydro-local pack_find_blake3 de spk.SpkDirEntry ergo_pack.hydro 440 0 0 104 24 2
 		// @loc ergo_pack.hydro:419
 		align 4
 		pack_find_blake3:
@@ -2071,7 +2051,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l7: u8[72], l10: u8[24], e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l5: u64, l7: u8[72], l10: u8[24]), align 16
 					r_s4 := a0
 					mem64[stack + frame.l1] = a1
 					mem64[stack + frame.l2] = a2
@@ -2111,8 +2091,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:426
 					t0 := r_s3
-					t0 -= 1
-					t0:32 := t0:32
+					t0:32 -= 1
 					r_s3 := t0
 					// @loc ergo_pack.hydro:427
 					t0 = mem64[r_s4]
@@ -2201,8 +2180,7 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:442
 							addr_stack @t0, frame.l10
 							t0 = mem32[t0 + 20]
-							t0 &= 1
-							t0:32 := t0:32
+							t0:32 &= 1
 							if t0 ~= 0 then
 								goto .L60
 							end
@@ -2219,8 +2197,7 @@ contract _hydro_cb_319
 							.L60:
 						end
 						.L58:
-						r_s0 += 1
-						r_s0:32 := r_s0:32
+						r_s0:32 += 1
 						goto .L57
 						.L59:
 						// @loc ergo_pack.hydro:449
@@ -2266,14 +2243,14 @@ contract _hydro_cb_319
 		// @hydro-local pack_slice_or_read req *PackReadReq ergo_pack.hydro 463 1 0 0 8 7
 		// @hydro-local pack_slice_or_read read_len u64 ergo_pack.hydro 474 1 2 0 8 6
 		// @hydro-local pack_slice_or_read arch *spk.SpkArchive ergo_pack.hydro 481 1 3 0 8 6
-		// @hydro-local pack_slice_or_read base_ptr const*u8 ergo_pack.hydro 485 0 0 0 8 2
-		// @hydro-local pack_slice_or_read base_len usize ergo_pack.hydro 486 0 0 8 8 2
+		// @hydro-local pack_slice_or_read base_ptr const*u8 ergo_pack.hydro 485 0 0 8 8 2
+		// @hydro-local pack_slice_or_read base_len usize ergo_pack.hydro 486 0 0 16 8 2
 		// @hydro-local pack_slice_or_read rc i32 ergo_pack.hydro 488 1 4 0 4 6
-		// @hydro-local pack_slice_or_read be spk.SpkBlobEntry ergo_pack.hydro 493 0 0 16 72 2
+		// @hydro-local pack_slice_or_read be spk.SpkBlobEntry ergo_pack.hydro 493 0 0 32 72 2
 		// @hydro-local pack_slice_or_read rc i32 ergo_pack.hydro 494 1 4 0 4 6
 		// @hydro-local pack_slice_or_read slice_ptr const*u8 ergo_pack.hydro 506 1 4 0 8 6
-		// @hydro-local pack_slice_or_read _c *u8 ergo_pack.hydro 514 0 0 88 8 2
-		// @hydro-local pack_slice_or_read rr spk.SpkReadRange ergo_pack.hydro 528 0 0 96 48 2
+		// @hydro-local pack_slice_or_read _c *u8 ergo_pack.hydro 514 0 0 24 8 2
+		// @hydro-local pack_slice_or_read rr spk.SpkReadRange ergo_pack.hydro 528 0 0 104 48 2
 		// @hydro-local pack_slice_or_read rc i32 ergo_pack.hydro 537 1 1 0 4 6
 		// @loc ergo_pack.hydro:463
 		align 4
@@ -2283,7 +2260,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l8: u8[72], l11: u64, l12: u8[48], e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l11: u64, l8: u8[72], l12: u8[48]), align 16
 					r_s3 := a0
 					r_s1 := a1
 					r_s0 := a2
@@ -2964,85 +2941,85 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local tex_load_memory desc const*TexUploadDesc ergo_pack.hydro 642 1 0 0 8 7
-		// @hydro-local tex_load_memory hdr tex.TexHeader ergo_pack.hydro 647 0 0 0 128 2
+		// @hydro-local tex_load_memory hdr tex.TexHeader ergo_pack.hydro 647 0 0 296 128 2
 		// @hydro-local tex_load_memory trc i64 ergo_pack.hydro 648 1 1 0 8 6
 		// @hydro-local tex_load_memory load_all bool ergo_pack.hydro 659 1 3 0 1 6
 		// @hydro-local tex_load_memory mip u8 ergo_pack.hydro 660 1 2 0 1 6
-		// @hydro-local tex_load_memory mdesc tex.TexMipDesc ergo_pack.hydro 672 0 0 128 32 2
-		// @hydro-local tex_load_memory layout tex.TexMipLayout ergo_pack.hydro 678 0 0 160 24 2
-		// @hydro-local tex_load_memory caps bt.Caps ergo_pack.hydro 684 0 0 184 64 2
+		// @hydro-local tex_load_memory mdesc tex.TexMipDesc ergo_pack.hydro 672 0 0 424 32 2
+		// @hydro-local tex_load_memory layout tex.TexMipLayout ergo_pack.hydro 678 0 0 456 24 2
+		// @hydro-local tex_load_memory caps bt.Caps ergo_pack.hydro 684 0 0 480 64 2
 		// @hydro-local tex_load_memory has_bcn bool ergo_pack.hydro 685 1 2 0 1 6
 		// @hydro-local tex_load_memory has_astc bool ergo_pack.hydro 686 1 4 0 1 6
-		// @hydro-local tex_load_memory fmap TexFmtMap ergo_pack.hydro 692 0 0 248 24 2
+		// @hydro-local tex_load_memory fmap TexFmtMap ergo_pack.hydro 692 0 0 544 24 2
 		// @hydro-local tex_load_memory mem_flags u32 ergo_pack.hydro 698 1 2 0 4 6
 		// @hydro-local tex_load_memory wrap_mode u32 ergo_pack.hydro 702 1 4 0 4 6
-		// @hydro-local tex_load_memory alloc_mips u32 ergo_pack.hydro 707 0 0 272 4 2
-		// @hydro-local tex_load_memory alloc_flt u32 ergo_pack.hydro 708 0 0 280 4 2
-		// @hydro-local tex_load_memory td bt.TextureDesc ergo_pack.hydro 714 0 0 288 48 2
-		// @hydro-local tex_load_memory rc i32 ergo_pack.hydro 726 0 0 336 4 2
-		// @hydro-local tex_load_memory any_zstd bool ergo_pack.hydro 738 0 0 344 1 2
+		// @hydro-local tex_load_memory alloc_mips u32 ergo_pack.hydro 707 0 0 24 4 2
+		// @hydro-local tex_load_memory alloc_flt u32 ergo_pack.hydro 708 0 0 32 4 2
+		// @hydro-local tex_load_memory td bt.TextureDesc ergo_pack.hydro 714 0 0 568 48 2
+		// @hydro-local tex_load_memory rc i32 ergo_pack.hydro 726 0 0 40 4 2
+		// @hydro-local tex_load_memory any_zstd bool ergo_pack.hydro 738 0 0 48 1 2
 		// @hydro-local tex_load_memory mz u32 ergo_pack.hydro 739 1 2 0 4 4
-		// @hydro-local tex_load_memory mdz tex.TexMipDesc ergo_pack.hydro 740 0 0 352 32 2
+		// @hydro-local tex_load_memory mdz tex.TexMipDesc ergo_pack.hydro 740 0 0 616 32 2
 		// @hydro-local tex_load_memory raw_need_all u64 ergo_pack.hydro 747 1 2 0 8 6
 		// @hydro-local tex_load_memory zstd_need_all u64 ergo_pack.hydro 748 1 3 0 8 6
-		// @hydro-local tex_load_memory rgba_need_all u64 ergo_pack.hydro 752 0 0 384 8 2
+		// @hydro-local tex_load_memory rgba_need_all u64 ergo_pack.hydro 752 0 0 56 8 2
 		// @hydro-local tex_load_memory raw_p *u8 ergo_pack.hydro 760 1 3 0 8 6
 		// @hydro-local tex_load_memory rgba_p *u8 ergo_pack.hydro 761 1 4 0 8 6
-		// @hydro-local tex_load_memory zstd_p *u8 ergo_pack.hydro 762 0 0 392 8 2
-		// @hydro-local tex_load_memory mi u32 ergo_pack.hydro 767 0 0 400 4 0
-		// @hydro-local tex_load_memory md tex.TexMipDesc ergo_pack.hydro 768 0 0 408 32 2
-		// @hydro-local tex_load_memory ml tex.TexMipLayout ergo_pack.hydro 774 0 0 440 24 2
+		// @hydro-local tex_load_memory zstd_p *u8 ergo_pack.hydro 762 0 0 64 8 2
+		// @hydro-local tex_load_memory mi u32 ergo_pack.hydro 767 0 0 72 4 0
+		// @hydro-local tex_load_memory md tex.TexMipDesc ergo_pack.hydro 768 0 0 648 32 2
+		// @hydro-local tex_load_memory ml tex.TexMipLayout ergo_pack.hydro 774 0 0 680 24 2
 		// @hydro-local tex_load_memory zarg *u8 ergo_pack.hydro 780 1 2 0 8 6
-		// @hydro-local tex_load_memory up bt.TexMipUpload ergo_pack.hydro 789 0 0 464 24 2
+		// @hydro-local tex_load_memory up bt.TexMipUpload ergo_pack.hydro 789 0 0 704 24 2
 		// @hydro-local tex_load_memory bx_c u64 ergo_pack.hydro 801 1 2 0 8 6
-		// @hydro-local tex_load_memory by_c u64 ergo_pack.hydro 802 0 0 488 8 2
-		// @hydro-local tex_load_memory pk_row u64 ergo_pack.hydro 803 0 0 496 8 2
-		// @hydro-local tex_load_memory sp_m u64 ergo_pack.hydro 804 0 0 504 8 2
+		// @hydro-local tex_load_memory by_c u64 ergo_pack.hydro 802 0 0 80 8 2
+		// @hydro-local tex_load_memory pk_row u64 ergo_pack.hydro 803 0 0 88 8 2
+		// @hydro-local tex_load_memory sp_m u64 ergo_pack.hydro 804 0 0 96 8 2
 		// @hydro-local tex_load_memory by u64 ergo_pack.hydro 806 1 2 0 8 4
-		// @hydro-local tex_load_memory drw *u8 ergo_pack.hydro 807 0 0 512 8 2
-		// @hydro-local tex_load_memory srw const*u8 ergo_pack.hydro 808 0 0 520 8 2
-		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 809 0 0 528 8 2
+		// @hydro-local tex_load_memory drw *u8 ergo_pack.hydro 807 0 0 104 8 2
+		// @hydro-local tex_load_memory srw const*u8 ergo_pack.hydro 808 0 0 112 8 2
+		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 809 0 0 120 8 2
 		// @hydro-local tex_load_memory m_rgba_bytes u64 ergo_pack.hydro 812 1 2 0 8 6
-		// @hydro-local tex_load_memory brq tcodec.TexBlockDecodeReq ergo_pack.hydro 813 0 0 536 48 2
-		// @hydro-local tex_load_memory npx usize ergo_pack.hydro 830 0 0 584 8 2
+		// @hydro-local tex_load_memory brq tcodec.TexBlockDecodeReq ergo_pack.hydro 813 0 0 728 48 2
+		// @hydro-local tex_load_memory npx usize ergo_pack.hydro 830 0 0 128 8 2
 		// @hydro-local tex_load_memory p usize ergo_pack.hydro 831 1 2 0 8 4
-		// @hydro-local tex_load_memory up_r8 bt.TexMipUpload ergo_pack.hydro 834 0 0 592 24 2
-		// @hydro-local tex_load_memory up_rgba bt.TexMipUpload ergo_pack.hydro 842 0 0 616 24 2
+		// @hydro-local tex_load_memory up_r8 bt.TexMipUpload ergo_pack.hydro 834 0 0 776 24 2
+		// @hydro-local tex_load_memory up_rgba bt.TexMipUpload ergo_pack.hydro 842 0 0 800 24 2
 		// @hydro-local tex_load_memory raw_need u64 ergo_pack.hydro 860 1 3 0 8 6
 		// @hydro-local tex_load_memory zstd_need u64 ergo_pack.hydro 861 1 4 0 8 6
-		// @hydro-local tex_load_memory rgba_bytes u64 ergo_pack.hydro 865 0 0 640 8 2
-		// @hydro-local tex_load_memory rgba_need u64 ergo_pack.hydro 866 0 0 648 8 2
+		// @hydro-local tex_load_memory rgba_bytes u64 ergo_pack.hydro 865 0 0 136 8 2
+		// @hydro-local tex_load_memory rgba_need u64 ergo_pack.hydro 866 0 0 144 8 2
 		// @hydro-local tex_load_memory dst_ptr *u8 ergo_pack.hydro 873 1 2 0 8 6
 		// @hydro-local tex_load_memory total_scratch u64 ergo_pack.hydro 882 1 2 0 8 6
 		// @hydro-local tex_load_memory raw_ptr *u8 ergo_pack.hydro 888 1 2 0 8 6
-		// @hydro-local tex_load_memory rgba_ptr *u8 ergo_pack.hydro 889 0 0 656 8 2
-		// @hydro-local tex_load_memory zstd_ptr *u8 ergo_pack.hydro 890 0 0 664 8 2
-		// @hydro-local tex_load_memory dst_base usize ergo_pack.hydro 902 0 0 672 8 2
+		// @hydro-local tex_load_memory rgba_ptr *u8 ergo_pack.hydro 889 0 0 152 8 2
+		// @hydro-local tex_load_memory zstd_ptr *u8 ergo_pack.hydro 890 0 0 160 8 2
+		// @hydro-local tex_load_memory dst_base usize ergo_pack.hydro 902 0 0 168 8 2
 		// @hydro-local tex_load_memory dst_pitch u64 ergo_pack.hydro 903 1 3 0 8 6
-		// @hydro-local tex_load_memory src_pitch u64 ergo_pack.hydro 904 0 0 680 8 2
-		// @hydro-local tex_load_memory row_count u64 ergo_pack.hydro 908 0 0 688 8 2
-		// @hydro-local tex_load_memory copy_row u64 ergo_pack.hydro 909 0 0 696 8 2
-		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 918 0 0 704 8 2
+		// @hydro-local tex_load_memory src_pitch u64 ergo_pack.hydro 904 0 0 176 8 2
+		// @hydro-local tex_load_memory row_count u64 ergo_pack.hydro 908 0 0 184 8 2
+		// @hydro-local tex_load_memory copy_row u64 ergo_pack.hydro 909 0 0 192 8 2
+		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 918 0 0 200 8 2
 		// @hydro-local tex_load_memory y u64 ergo_pack.hydro 920 1 4 0 8 4
-		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 921 0 0 712 8 2
-		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 922 0 0 720 8 2
-		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 923 0 0 728 8 2
+		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 921 0 0 208 8 2
+		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 922 0 0 216 8 2
+		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 923 0 0 224 8 2
 		// @hydro-local tex_load_memory bx_cnt u64 ergo_pack.hydro 930 1 4 0 8 6
-		// @hydro-local tex_load_memory by_cnt u64 ergo_pack.hydro 931 0 0 736 8 2
-		// @hydro-local tex_load_memory packed_row u64 ergo_pack.hydro 932 0 0 744 8 2
+		// @hydro-local tex_load_memory by_cnt u64 ergo_pack.hydro 931 0 0 232 8 2
+		// @hydro-local tex_load_memory packed_row u64 ergo_pack.hydro 932 0 0 240 8 2
 		// @hydro-local tex_load_memory by u64 ergo_pack.hydro 935 1 4 0 8 4
-		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 936 0 0 752 8 2
-		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 937 0 0 760 8 2
-		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 938 0 0 768 8 2
-		// @hydro-local tex_load_memory breq tcodec.TexBlockDecodeReq ergo_pack.hydro 942 0 0 776 48 2
-		// @hydro-local tex_load_memory w64 u64 ergo_pack.hydro 961 0 0 824 8 2
+		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 936 0 0 248 8 2
+		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 937 0 0 256 8 2
+		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 938 0 0 264 8 2
+		// @hydro-local tex_load_memory breq tcodec.TexBlockDecodeReq ergo_pack.hydro 942 0 0 824 48 2
+		// @hydro-local tex_load_memory w64 u64 ergo_pack.hydro 961 0 0 272 8 2
 		// @hydro-local tex_load_memory y u64 ergo_pack.hydro 962 1 4 0 8 4
 		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 963 1 1 0 8 6
 		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 964 1 2 0 8 6
 		// @hydro-local tex_load_memory x u64 ergo_pack.hydro 965 1 0 0 8 4
 		// @hydro-local tex_load_memory rgba_row u64 ergo_pack.hydro 972 1 4 0 8 6
-		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 974 0 0 832 8 2
-		// @hydro-local tex_load_memory copy_bytes u64 ergo_pack.hydro 976 0 0 840 8 2
+		// @hydro-local tex_load_memory _c *u8 ergo_pack.hydro 974 0 0 280 8 2
+		// @hydro-local tex_load_memory copy_bytes u64 ergo_pack.hydro 976 0 0 288 8 2
 		// @hydro-local tex_load_memory y u64 ergo_pack.hydro 978 1 0 0 8 4
 		// @hydro-local tex_load_memory drow *u8 ergo_pack.hydro 979 1 1 0 8 6
 		// @hydro-local tex_load_memory srow const*u8 ergo_pack.hydro 980 1 2 0 8 6
@@ -3055,7 +3032,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[128], l5: u8[32], l6: u8[24], l7: u8[64], l10: u8[24], l13: u64, l14: u64, l15: u8[48], l16: u64, l17: u64, l19: u8[32], l22: u64, l25: u64, l26: u64, l27: u8[32], l28: u8[24], l30: u8[24], l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l40: u8[48], l41: u64, l43: u8[24], l44: u8[24], l47: u64, l48: u64, l52: u64, l53: u64, l54: u64, l56: u64, l57: u64, l58: u64, l59: u64, l61: u64, l62: u64, l63: u64, l65: u64, l66: u64, l68: u64, l69: u64, l70: u64, l71: u8[48], l72: u64, l78: u64, l79: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l13: u64, l14: u64, l16: u64, l17: u64, l22: u64, l25: u64, l26: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l41: u64, l47: u64, l48: u64, l52: u64, l53: u64, l54: u64, l56: u64, l57: u64, l58: u64, l59: u64, l61: u64, l62: u64, l63: u64, l65: u64, l66: u64, l68: u64, l69: u64, l70: u64, l72: u64, l78: u64, l79: u64, l1: u8[128], l5: u8[32], l6: u8[24], l7: u8[64], l10: u8[24], l15: u8[48], l19: u8[32], l27: u8[32], l28: u8[24], l30: u8[24], l40: u8[48], l43: u8[24], l44: u8[24], l71: u8[48]), outargs 48, align 16
 					r_s0 := a0
 					// @loc ergo_pack.hydro:643
 					if r_s0 == 0 then
@@ -3314,7 +3291,7 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l7
 						t0 = mem32[t0 + 12]
 						t1 = 1024
-						t0 &= t1
+						t0:32 &= t1:32
 						t1 = 0
 						if_arch aarch64
 							cmp @t0, @t1
@@ -3329,7 +3306,7 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l7
 						t0 = mem32[t0 + 12]
 						t1 = 2048
-						t0 &= t1
+						t0:32 &= t1:32
 						t1 = 0
 						if_arch aarch64
 							cmp @t0, @t1
@@ -3532,8 +3509,7 @@ contract _hydro_cb_319
 							end
 						end
 						.L81:
-						r_s2 += 1
-						r_s2:32 := r_s2:32
+						r_s2:32 += 1
 						goto .L80
 						.L82:
 						// @loc ergo_pack.hydro:747
@@ -3863,15 +3839,13 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:801
 							addr_stack @t0, frame.l28
 							t0 = mem32[t0]
-							t0 += 3
-							t0:32 := t0:32
+							t0:32 += 3
 							t0 >>= 2
 							r_s2 := t0
 							// @loc ergo_pack.hydro:802
 							addr_stack @t0, frame.l28
 							t0 = mem32[t0 + 4]
-							t0 += 3
-							t0:32 := t0:32
+							t0:32 += 3
 							t0 >>= 2
 							mem64[stack + frame.l32] = t0
 							// @loc ergo_pack.hydro:803
@@ -4078,8 +4052,7 @@ contract _hydro_cb_319
 								mem64[t1] = t0
 								addr_stack @t0, frame.l28
 								t0 = mem32[t0]
-								t0 <<= 2
-								t0:32 := t0:32
+								t0:32 <<= 2
 								t1 = mem64[stack + frame.e1]
 								t1 += 8
 								mem32[t1] = t0
@@ -4122,8 +4095,7 @@ contract _hydro_cb_319
 						end
 						.L86:
 						t0 = mem64[stack + frame.l26]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem64[stack + frame.l26] = t0
 						goto .L85
 						.L87:
@@ -4393,15 +4365,13 @@ contract _hydro_cb_319
 							// @loc ergo_pack.hydro:911
 							addr_stack @t0, frame.l6
 							t0 = mem32[t0 + 4]
-							t0 += 3
-							t0:32 := t0:32
+							t0:32 += 3
 							t0 >>= 2
 							mem64[stack + frame.l57] = t0
 							// @loc ergo_pack.hydro:912
 							addr_stack @t0, frame.l6
 							t0 = mem32[t0]
-							t0 += 3
-							t0:32 := t0:32
+							t0:32 += 3
 							t0 >>= 2
 							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l10
@@ -4487,15 +4457,13 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:930
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0]
-					t0 += 3
-					t0:32 := t0:32
+					t0:32 += 3
 					t0 >>= 2
 					r_s4 := t0
 					// @loc ergo_pack.hydro:931
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0 + 4]
-					t0 += 3
-					t0:32 := t0:32
+					t0:32 += 3
 					t0 >>= 2
 					mem64[stack + frame.l65] = t0
 					// @loc ergo_pack.hydro:932
@@ -4760,17 +4728,17 @@ contract _hydro_cb_319
 
 		// @hydro-local pack_load_tex p const*AssetPack ergo_pack.hydro 987 1 2 0 8 7
 		// @hydro-local pack_load_tex desc const*PackTexLoadDesc ergo_pack.hydro 987 1 0 0 8 7
-		// @hydro-local pack_load_tex loc PackLoc ergo_pack.hydro 992 0 0 0 24 2
+		// @hydro-local pack_load_tex loc PackLoc ergo_pack.hydro 992 0 0 40 24 2
 		// @hydro-local pack_load_tex rc i32 ergo_pack.hydro 993 1 1 0 4 6
-		// @hydro-local pack_load_tex tex_ptr const*u8 ergo_pack.hydro 1005 0 0 24 8 2
-		// @hydro-local pack_load_tex tex_len u64 ergo_pack.hydro 1006 0 0 32 8 2
+		// @hydro-local pack_load_tex tex_ptr const*u8 ergo_pack.hydro 1005 0 0 8 8 2
+		// @hydro-local pack_load_tex tex_len u64 ergo_pack.hydro 1006 0 0 16 8 2
 		// @hydro-local pack_load_tex work_sc *u8 ergo_pack.hydro 1007 1 4 0 8 6
-		// @hydro-local pack_load_tex work_cap u64 ergo_pack.hydro 1008 0 0 40 8 2
-		// @hydro-local pack_load_tex rreq PackReadReq ergo_pack.hydro 1012 0 0 48 64 2
+		// @hydro-local pack_load_tex work_cap u64 ergo_pack.hydro 1008 0 0 24 8 2
+		// @hydro-local pack_load_tex rreq PackReadReq ergo_pack.hydro 1012 0 0 64 64 2
 		// @hydro-local pack_load_tex need_buf u64 ergo_pack.hydro 1026 1 3 0 8 6
-		// @hydro-local pack_load_tex dst_buf *u8 ergo_pack.hydro 1030 0 0 112 8 2
-		// @hydro-local pack_load_tex rreq PackReadReq ergo_pack.hydro 1033 0 0 120 64 2
-		// @hydro-local pack_load_tex udesc TexUploadDesc ergo_pack.hydro 1047 0 0 184 64 2
+		// @hydro-local pack_load_tex dst_buf *u8 ergo_pack.hydro 1030 0 0 32 8 2
+		// @hydro-local pack_load_tex rreq PackReadReq ergo_pack.hydro 1033 0 0 128 64 2
+		// @hydro-local pack_load_tex udesc TexUploadDesc ergo_pack.hydro 1047 0 0 192 64 2
 		// @loc ergo_pack.hydro:987
 		align 4
 		pack_load_tex:
@@ -4779,7 +4747,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[24], l4: u64, l5: u64, l7: u64, l8: u8[64], l10: u64, l11: u8[64], l12: u8[64], e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l7: u64, l10: u64, l2: u8[24], l8: u8[64], l11: u8[64], l12: u8[64]), align 16
 					r_s2 := a0
 					r_s0 := a1
 					// @loc ergo_pack.hydro:988
@@ -5122,8 +5090,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1076
 					a0 := r_s0
 					invoke mex.mex_header_crc32c
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					t1 = mem32[r_s0 + 28]
 					if t0 ~= t1 then
 						// @loc ergo_pack.hydro:1077
@@ -5140,29 +5107,29 @@ contract _hydro_cb_319
 
 		// @hydro-local _mex_prepare_streams buf const*u8 ergo_pack.hydro 1082 1 1 0 8 7
 		// @hydro-local _mex_prepare_streams len u64 ergo_pack.hydro 1082 1 3 0 8 7
-		// @hydro-local _mex_prepare_streams hdr const*mex.MexHeader ergo_pack.hydro 1082 0 0 0 8 3
+		// @hydro-local _mex_prepare_streams hdr const*mex.MexHeader ergo_pack.hydro 1082 0 0 8 8 3
 		// @hydro-local _mex_prepare_streams scratch *u8 ergo_pack.hydro 1082 1 2 0 8 7
 		// @hydro-local _mex_prepare_streams scratch_cap u64 ergo_pack.hydro 1082 1 4 0 8 7
 		// @hydro-local _mex_prepare_streams out *MexStreams ergo_pack.hydro 1082 1 0 0 8 7
-		// @hydro-local _mex_prepare_streams _z *u8 ergo_pack.hydro 1083 0 0 8 8 2
+		// @hydro-local _mex_prepare_streams _z *u8 ergo_pack.hydro 1083 0 0 16 8 2
 		// @hydro-local _mex_prepare_streams base usize ergo_pack.hydro 1103 1 1 0 8 6
 		// @hydro-local _mex_prepare_streams cur u64 ergo_pack.hydro 1115 1 1 0 8 6
 		// @hydro-local _mex_prepare_streams n_vpos u64 ergo_pack.hydro 1118 1 3 0 8 6
-		// @hydro-local _mex_prepare_streams dst_vpos *u8 ergo_pack.hydro 1120 0 0 16 8 2
-		// @hydro-local _mex_prepare_streams _d0 usize ergo_pack.hydro 1121 0 0 24 8 2
-		// @hydro-local _mex_prepare_streams rc0 i32 ergo_pack.hydro 1121 0 0 32 4 2
+		// @hydro-local _mex_prepare_streams dst_vpos *u8 ergo_pack.hydro 1120 0 0 24 8 2
+		// @hydro-local _mex_prepare_streams _d0 usize ergo_pack.hydro 1121 0 0 32 8 2
+		// @hydro-local _mex_prepare_streams rc0 i32 ergo_pack.hydro 1121 0 0 40 4 2
 		// @hydro-local _mex_prepare_streams n_vattr u64 ergo_pack.hydro 1128 1 3 0 8 6
-		// @hydro-local _mex_prepare_streams dst_vattr *u8 ergo_pack.hydro 1130 0 0 40 8 2
-		// @hydro-local _mex_prepare_streams _d1 usize ergo_pack.hydro 1131 0 0 48 8 2
-		// @hydro-local _mex_prepare_streams rc1 i32 ergo_pack.hydro 1131 0 0 56 4 2
+		// @hydro-local _mex_prepare_streams dst_vattr *u8 ergo_pack.hydro 1130 0 0 48 8 2
+		// @hydro-local _mex_prepare_streams _d1 usize ergo_pack.hydro 1131 0 0 56 8 2
+		// @hydro-local _mex_prepare_streams rc1 i32 ergo_pack.hydro 1131 0 0 64 4 2
 		// @hydro-local _mex_prepare_streams n_mv u64 ergo_pack.hydro 1138 1 3 0 8 6
-		// @hydro-local _mex_prepare_streams dst_mv *u8 ergo_pack.hydro 1140 0 0 64 8 2
-		// @hydro-local _mex_prepare_streams _d2 usize ergo_pack.hydro 1141 0 0 72 8 2
-		// @hydro-local _mex_prepare_streams rc2 i32 ergo_pack.hydro 1141 0 0 80 4 2
+		// @hydro-local _mex_prepare_streams dst_mv *u8 ergo_pack.hydro 1140 0 0 72 8 2
+		// @hydro-local _mex_prepare_streams _d2 usize ergo_pack.hydro 1141 0 0 80 8 2
+		// @hydro-local _mex_prepare_streams rc2 i32 ergo_pack.hydro 1141 0 0 88 4 2
 		// @hydro-local _mex_prepare_streams n_mt u64 ergo_pack.hydro 1147 1 3 0 8 6
-		// @hydro-local _mex_prepare_streams dst_mt *u8 ergo_pack.hydro 1149 0 0 88 8 2
-		// @hydro-local _mex_prepare_streams _d3 usize ergo_pack.hydro 1150 0 0 96 8 2
-		// @hydro-local _mex_prepare_streams rc3 i32 ergo_pack.hydro 1150 0 0 104 4 2
+		// @hydro-local _mex_prepare_streams dst_mt *u8 ergo_pack.hydro 1149 0 0 96 8 2
+		// @hydro-local _mex_prepare_streams _d3 usize ergo_pack.hydro 1150 0 0 104 8 2
+		// @hydro-local _mex_prepare_streams rc3 i32 ergo_pack.hydro 1150 0 0 112 4 2
 		// @loc ergo_pack.hydro:1082
 		align 4
 		_mex_prepare_streams:
@@ -5181,7 +5148,7 @@ contract _hydro_cb_319
 					mov @t0, x4
 					mov @t1, x5
 				end
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, e0: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64), outargs 48, align 16
 					r_s4 := t0
 					t0 := t1
 					r_s0 := t0
@@ -5345,7 +5312,7 @@ contract _hydro_cb_319
 					t0 = mem64[stack + frame.l2]
 					t0 = mem32[t0 + 8]
 					t1 = 16
-					t0 &= t1
+					t0:32 &= t1:32
 					if t0 ~= 0 then
 						// @loc ergo_pack.hydro:1115
 						r_s1 = 0
@@ -5670,28 +5637,28 @@ contract _hydro_cb_319
 		// @hydro-local _mex_decode_vertices buf const*u8 ergo_pack.hydro 1162 1 0 0 8 7
 		// @hydro-local _mex_decode_vertices hdr const*mex.MexHeader ergo_pack.hydro 1162 1 4 0 8 7
 		// @hydro-local _mex_decode_vertices st const*MexStreams ergo_pack.hydro 1162 1 3 0 8 7
-		// @hydro-local _mex_decode_vertices dst_verts *three.Vertex ergo_pack.hydro 1162 0 0 0 8 3
-		// @hydro-local _mex_decode_vertices chunks_base usize ergo_pack.hydro 1163 0 0 8 8 2
-		// @hydro-local _mex_decode_vertices vpos_base usize ergo_pack.hydro 1164 0 0 16 8 2
-		// @hydro-local _mex_decode_vertices vattr_base usize ergo_pack.hydro 1165 0 0 24 8 2
-		// @hydro-local _mex_decode_vertices vcnt u32 ergo_pack.hydro 1166 0 0 32 4 2
-		// @hydro-local _mex_decode_vertices ci u32 ergo_pack.hydro 1168 0 0 40 4 0
-		// @hydro-local _mex_decode_vertices chunk mex.MexVertexChunk ergo_pack.hydro 1169 0 0 48 32 2
+		// @hydro-local _mex_decode_vertices dst_verts *three.Vertex ergo_pack.hydro 1162 0 0 24 8 3
+		// @hydro-local _mex_decode_vertices chunks_base usize ergo_pack.hydro 1163 0 0 32 8 2
+		// @hydro-local _mex_decode_vertices vpos_base usize ergo_pack.hydro 1164 0 0 40 8 2
+		// @hydro-local _mex_decode_vertices vattr_base usize ergo_pack.hydro 1165 0 0 48 8 2
+		// @hydro-local _mex_decode_vertices vcnt u32 ergo_pack.hydro 1166 0 0 56 4 2
+		// @hydro-local _mex_decode_vertices ci u32 ergo_pack.hydro 1168 0 0 64 4 0
+		// @hydro-local _mex_decode_vertices chunk mex.MexVertexChunk ergo_pack.hydro 1169 0 0 128 32 2
 		// @hydro-local _mex_decode_vertices _c *u8 ergo_pack.hydro 1170 1 0 0 8 6
 		// @hydro-local _mex_decode_vertices vi u32 ergo_pack.hydro 1174 1 1 0 4 4
 		// @hydro-local _mex_decode_vertices gv u32 ergo_pack.hydro 1175 1 0 0 4 6
-		// @hydro-local _mex_decode_vertices vp mex.MexVpos ergo_pack.hydro 1176 0 0 80 8 2
+		// @hydro-local _mex_decode_vertices vp mex.MexVpos ergo_pack.hydro 1176 0 0 72 8 2
 		// @hydro-local _mex_decode_vertices _vp *u8 ergo_pack.hydro 1177 1 2 0 8 6
-		// @hydro-local _mex_decode_vertices dpos mex.MexDecodedPos ergo_pack.hydro 1178 0 0 88 16 2
+		// @hydro-local _mex_decode_vertices dpos mex.MexDecodedPos ergo_pack.hydro 1178 0 0 160 16 2
 		// @hydro-local _mex_decode_vertices drc i32 ergo_pack.hydro 1179 1 2 0 4 6
-		// @hydro-local _mex_decode_vertices nx f32 ergo_pack.hydro 1184 0 0 104 4 2
-		// @hydro-local _mex_decode_vertices ny f32 ergo_pack.hydro 1185 0 0 112 4 2
-		// @hydro-local _mex_decode_vertices nz f32 ergo_pack.hydro 1186 0 0 120 4 2
-		// @hydro-local _mex_decode_vertices u f32 ergo_pack.hydro 1187 0 0 128 4 2
-		// @hydro-local _mex_decode_vertices v f32 ergo_pack.hydro 1188 0 0 136 4 2
-		// @hydro-local _mex_decode_vertices va mex.MexVattr ergo_pack.hydro 1190 0 0 144 8 2
+		// @hydro-local _mex_decode_vertices nx f32 ergo_pack.hydro 1184 0 0 80 4 2
+		// @hydro-local _mex_decode_vertices ny f32 ergo_pack.hydro 1185 0 0 88 4 2
+		// @hydro-local _mex_decode_vertices nz f32 ergo_pack.hydro 1186 0 0 96 4 2
+		// @hydro-local _mex_decode_vertices u f32 ergo_pack.hydro 1187 0 0 104 4 2
+		// @hydro-local _mex_decode_vertices v f32 ergo_pack.hydro 1188 0 0 112 4 2
+		// @hydro-local _mex_decode_vertices va mex.MexVattr ergo_pack.hydro 1190 0 0 120 8 2
 		// @hydro-local _mex_decode_vertices _va *u8 ergo_pack.hydro 1191 1 2 0 8 6
-		// @hydro-local _mex_decode_vertices qf mex.MexQuatFrame ergo_pack.hydro 1192 0 0 152 20 2
+		// @hydro-local _mex_decode_vertices qf mex.MexQuatFrame ergo_pack.hydro 1192 0 0 176 20 2
 		// @loc ergo_pack.hydro:1162
 		align 4
 		_mex_decode_vertices:
@@ -5700,7 +5667,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u8[32], l13: u64, l15: u8[16], l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l24: u8[24], e0: u64, e1: u64, e2: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l9: u8[32], l15: u8[16], l24: u8[24]), align 16
 					r_s0 := a0
 					r_s4 := a1
 					r_s3 := a2
@@ -5763,8 +5730,7 @@ contract _hydro_cb_319
 					t0 = mem32[t0 + 12]
 					t1 := t0
 					t0 = mem64[stack + frame.l7]
-					t0 -= t1
-					t0:32 := t0:32
+					t0:32 -= t1:32
 					t1 := t0
 					t0 = mem64[stack + frame.e1]
 					if t0 <=u t1 then
@@ -5790,8 +5756,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1175
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 12]
-					t0 += r_s1
-					t0:32 := t0:32
+					t0:32 += r_s1:32
 					r_s0 := t0
 					// @loc ergo_pack.hydro:1176
 					// @loc ergo_pack.hydro:1177
@@ -6177,8 +6142,7 @@ contract _hydro_cb_319
 						// @loc ergo_pack.hydro:1198
 						addr_stack @t0, frame.l22
 						t0 = mem32[t0 + 4]
-						t0 &= 65535
-						t0:32 := t0:32
+						t0:32 &= 65535
 						t0 = zext16(t0)
 						a0 := t0
 						invoke _f16_to_f32
@@ -6198,8 +6162,7 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l22
 						t0 = mem32[t0 + 4]
 						t0 >>= 16
-						t0 &= 65535
-						t0:32 := t0:32
+						t0:32 &= 65535
 						t0 = zext16(t0)
 						a0 := t0
 						invoke _f16_to_f32
@@ -6274,14 +6237,12 @@ contract _hydro_cb_319
 					t1 += 44
 					mem32[t1] = t0
 					.L140:
-					r_s1 += 1
-					r_s1:32 := r_s1:32
+					r_s1:32 += 1
 					goto .L139
 					.L141:
 					.L135:
 					t0 = mem64[stack + frame.l8]
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					mem64[stack + frame.l8] = t0
 					goto .L134
 					.L136:
@@ -6293,23 +6254,23 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local _mex_emit_meshlet_ib buf const*u8 ergo_pack.hydro 1221 1 3 0 8 7
-		// @hydro-local _mex_emit_meshlet_ib hdr const*mex.MexHeader ergo_pack.hydro 1221 0 0 0 8 3
+		// @hydro-local _mex_emit_meshlet_ib hdr const*mex.MexHeader ergo_pack.hydro 1221 0 0 24 8 3
 		// @hydro-local _mex_emit_meshlet_ib st const*MexStreams ergo_pack.hydro 1221 1 1 0 8 7
 		// @hydro-local _mex_emit_meshlet_ib md const*mex.MexMeshletDesc ergo_pack.hydro 1221 1 0 0 8 7
-		// @hydro-local _mex_emit_meshlet_ib dst_ib *u32 ergo_pack.hydro 1221 0 0 8 8 3
-		// @hydro-local _mex_emit_meshlet_ib ib_pos u32 ergo_pack.hydro 1221 0 0 16 4 3
-		// @hydro-local _mex_emit_meshlet_ib vc u32 ergo_pack.hydro 1222 0 0 24 4 2
-		// @hydro-local _mex_emit_meshlet_ib tc u32 ergo_pack.hydro 1223 0 0 32 4 2
+		// @hydro-local _mex_emit_meshlet_ib dst_ib *u32 ergo_pack.hydro 1221 0 0 32 8 3
+		// @hydro-local _mex_emit_meshlet_ib ib_pos u32 ergo_pack.hydro 1221 0 0 40 4 3
+		// @hydro-local _mex_emit_meshlet_ib vc u32 ergo_pack.hydro 1222 0 0 48 4 2
+		// @hydro-local _mex_emit_meshlet_ib tc u32 ergo_pack.hydro 1223 0 0 56 4 2
 		// @hydro-local _mex_emit_meshlet_ib mflags u32 ergo_pack.hydro 1224 1 2 0 4 6
 		// @hydro-local _mex_emit_meshlet_ib is_u32 bool ergo_pack.hydro 1225 1 4 0 1 6
 		// @hydro-local _mex_emit_meshlet_ib chunk_idx u32 ergo_pack.hydro 1226 1 2 0 4 6
-		// @hydro-local _mex_emit_meshlet_ib base_v u32 ergo_pack.hydro 1228 0 0 40 4 2
+		// @hydro-local _mex_emit_meshlet_ib base_v u32 ergo_pack.hydro 1228 0 0 64 4 2
 		// @hydro-local _mex_emit_meshlet_ib chunks_base usize ergo_pack.hydro 1233 1 3 0 8 6
-		// @hydro-local _mex_emit_meshlet_ib chunk mex.MexVertexChunk ergo_pack.hydro 1234 0 0 48 32 2
-		// @hydro-local _mex_emit_meshlet_ib _c *u8 ergo_pack.hydro 1235 0 0 80 8 2
-		// @hydro-local _mex_emit_meshlet_ib idx_cnt u32 ergo_pack.hydro 1239 0 0 88 4 2
+		// @hydro-local _mex_emit_meshlet_ib chunk mex.MexVertexChunk ergo_pack.hydro 1234 0 0 96 32 2
+		// @hydro-local _mex_emit_meshlet_ib _c *u8 ergo_pack.hydro 1235 0 0 72 8 2
+		// @hydro-local _mex_emit_meshlet_ib idx_cnt u32 ergo_pack.hydro 1239 0 0 80 4 2
 		// @hydro-local _mex_emit_meshlet_ib mv_elem_sz u64 ergo_pack.hydro 1243 1 2 0 8 6
-		// @hydro-local _mex_emit_meshlet_ib mt_ptr const*u8 ergo_pack.hydro 1249 0 0 96 8 2
+		// @hydro-local _mex_emit_meshlet_ib mt_ptr const*u8 ergo_pack.hydro 1249 0 0 88 8 2
 		// @hydro-local _mex_emit_meshlet_ib mv_base usize ergo_pack.hydro 1250 1 3 0 8 6
 		// @hydro-local _mex_emit_meshlet_ib k u32 ergo_pack.hydro 1252 1 1 0 4 4
 		// @hydro-local _mex_emit_meshlet_ib mi u32 ergo_pack.hydro 1253 1 2 0 4 6
@@ -6332,7 +6293,7 @@ contract _hydro_cb_319
 					mov @t0, x4
 					mov @t1, x5
 				end
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l13: u8[32], l14: u64, l15: u64, l17: u64, e0: u64, e1: u64, e2: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l14: u64, l15: u64, l17: u64, l13: u8[32]), align 16
 					mem64[stack + frame.l4] = t0
 					t0 := t1
 					t0:32 := t0:32
@@ -6343,25 +6304,21 @@ contract _hydro_cb_319
 					r_s0 := a3
 					// @loc ergo_pack.hydro:1222
 					t0 = mem32[r_s0 + 28]
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					mem64[stack + frame.l6] = t0
 					// @loc ergo_pack.hydro:1223
 					t0 = mem32[r_s0 + 28]
 					t0 >>= 8
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					mem64[stack + frame.l7] = t0
 					// @loc ergo_pack.hydro:1224
 					t0 = mem32[r_s0 + 28]
 					t0 >>= 16
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					r_s2 := t0
 					// @loc ergo_pack.hydro:1225
 					t0 := r_s2
-					t0 &= 1
-					t0:32 := t0:32
+					t0:32 &= 1
 					t1 = 0
 					if_arch aarch64
 						cmp @t0, @t1
@@ -6374,8 +6331,7 @@ contract _hydro_cb_319
 					r_s4 := t0
 					// @loc ergo_pack.hydro:1226
 					t0 = mem32[r_s0 + 24]
-					t0 &= 65535
-					t0:32 := t0:32
+					t0:32 &= 65535
 					r_s2 := t0
 					// @loc ergo_pack.hydro:1228
 					t0 = 0
@@ -6427,8 +6383,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1239
 					t0 = mem64[stack + frame.l7]
 					t1 = 3
-					t0 *= t1
-					t0:32 := t0:32
+					t0:32 *= t1:32
 					mem64[stack + frame.l15] = t0
 					// @loc ergo_pack.hydro:1240
 					t0 = mem32[r_s0 + 20]
@@ -6538,27 +6493,24 @@ contract _hydro_cb_319
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.e1]
 						t0 = mem8[t0 + 1]
-						t0 <<= 8
-						t0:32 := t0:32
+						t0:32 <<= 8
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
-						t0 |= t1
+						t0:32 |= t1:32
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.e1]
 						t0 = mem8[t0 + 2]
-						t0 <<= 16
-						t0:32 := t0:32
+						t0:32 <<= 16
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
-						t0 |= t1
+						t0:32 |= t1:32
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.e1]
 						t0 = mem8[t0 + 3]
-						t0 <<= 24
-						t0:32 := t0:32
+						t0:32 <<= 24
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
-						t0 |= t1
+						t0:32 |= t1:32
 						r_s0 := t0
 					else
 						// @loc ergo_pack.hydro:1261
@@ -6579,8 +6531,7 @@ contract _hydro_cb_319
 						t0 |= t1
 						t1 := t0
 						t0 = mem64[stack + frame.l11]
-						t0 += t1
-						t0:32 := t0:32
+						t0:32 += t1:32
 						r_s0 := t0
 					end
 					// @loc ergo_pack.hydro:1263
@@ -6597,8 +6548,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:1266
 					t0 = mem64[stack + frame.l5]
-					t0 += r_s1
-					t0:32 := t0:32
+					t0:32 += r_s1:32
 					t0 <<= 2
 					t1 = mem64[stack + frame.l4]
 					t0 += t1
@@ -6606,8 +6556,7 @@ contract _hydro_cb_319
 					t0 := r_s0
 					mem32[t1] = t0
 					.L146:
-					r_s1 += 1
-					r_s1:32 := r_s1:32
+					r_s1:32 += 1
 					goto .L145
 					.L147:
 					// @loc ergo_pack.hydro:1269
@@ -6621,29 +6570,29 @@ contract _hydro_cb_319
 				ret
 			end
 
-		// @hydro-local mex_load_geometry r *three.Renderer ergo_pack.hydro 1272 0 0 0 8 3
+		// @hydro-local mex_load_geometry r *three.Renderer ergo_pack.hydro 1272 0 0 8 8 3
 		// @hydro-local mex_load_geometry mex_buf const*u8 ergo_pack.hydro 1272 1 3 0 8 7
 		// @hydro-local mex_load_geometry mex_len u64 ergo_pack.hydro 1272 1 0 0 8 7
-		// @hydro-local mex_load_geometry out_geo *three.Geometry ergo_pack.hydro 1272 0 0 8 8 3
-		// @hydro-local mex_load_geometry hdr mex.MexHeader ergo_pack.hydro 1277 0 0 16 128 2
+		// @hydro-local mex_load_geometry out_geo *three.Geometry ergo_pack.hydro 1272 0 0 16 8 3
+		// @hydro-local mex_load_geometry hdr mex.MexHeader ergo_pack.hydro 1277 0 0 88 128 2
 		// @hydro-local mex_load_geometry rc i32 ergo_pack.hydro 1278 1 2 0 4 6
-		// @hydro-local mex_load_geometry st MexStreams ergo_pack.hydro 1288 0 0 144 248 2
+		// @hydro-local mex_load_geometry st MexStreams ergo_pack.hydro 1288 0 0 216 248 2
 		// @hydro-local mex_load_geometry mdesc_base usize ergo_pack.hydro 1293 1 4 0 8 6
 		// @hydro-local mex_load_geometry total_indices u64 ergo_pack.hydro 1294 1 1 0 8 6
 		// @hydro-local mex_load_geometry m u32 ergo_pack.hydro 1295 1 0 0 4 4
-		// @hydro-local mex_load_geometry md mex.MexMeshletDesc ergo_pack.hydro 1296 0 0 392 32 2
-		// @hydro-local mex_load_geometry _c *u8 ergo_pack.hydro 1297 0 0 424 8 2
-		// @hydro-local mex_load_geometry tc u32 ergo_pack.hydro 1298 0 0 432 4 2
-		// @hydro-local mex_load_geometry vb_va u64 ergo_pack.hydro 1305 0 0 440 8 2
-		// @hydro-local mex_load_geometry vb_cpu u64 ergo_pack.hydro 1305 0 0 448 8 2
-		// @hydro-local mex_load_geometry ib_va u64 ergo_pack.hydro 1306 0 0 456 8 2
-		// @hydro-local mex_load_geometry ib_cpu u64 ergo_pack.hydro 1306 0 0 464 8 2
-		// @hydro-local mex_load_geometry dst_ib *u32 ergo_pack.hydro 1314 0 0 472 8 2
+		// @hydro-local mex_load_geometry md mex.MexMeshletDesc ergo_pack.hydro 1296 0 0 464 32 2
+		// @hydro-local mex_load_geometry _c *u8 ergo_pack.hydro 1297 0 0 24 8 2
+		// @hydro-local mex_load_geometry tc u32 ergo_pack.hydro 1298 0 0 32 4 2
+		// @hydro-local mex_load_geometry vb_va u64 ergo_pack.hydro 1305 0 0 40 8 2
+		// @hydro-local mex_load_geometry vb_cpu u64 ergo_pack.hydro 1305 0 0 48 8 2
+		// @hydro-local mex_load_geometry ib_va u64 ergo_pack.hydro 1306 0 0 56 8 2
+		// @hydro-local mex_load_geometry ib_cpu u64 ergo_pack.hydro 1306 0 0 64 8 2
+		// @hydro-local mex_load_geometry dst_ib *u32 ergo_pack.hydro 1314 0 0 72 8 2
 		// @hydro-local mex_load_geometry ib_pos u32 ergo_pack.hydro 1315 1 0 0 4 6
 		// @hydro-local mex_load_geometry m u32 ergo_pack.hydro 1316 1 1 0 4 4
-		// @hydro-local mex_load_geometry md mex.MexMeshletDesc ergo_pack.hydro 1317 0 0 480 32 2
+		// @hydro-local mex_load_geometry md mex.MexMeshletDesc ergo_pack.hydro 1317 0 0 496 32 2
 		// @hydro-local mex_load_geometry _c *u8 ergo_pack.hydro 1318 1 2 0 8 6
-		// @hydro-local mex_load_geometry wrote u32 ergo_pack.hydro 1319 0 0 512 4 2
+		// @hydro-local mex_load_geometry wrote u32 ergo_pack.hydro 1319 0 0 80 4 2
 		// @hydro-local mex_load_geometry mrc i32 ergo_pack.hydro 1319 1 2 0 4 6
 		// @loc ergo_pack.hydro:1272
 		align 4
@@ -6653,7 +6602,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l3: u64, l4: u8[128], l6: u8[248], l10: u8[32], l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u8[32], l22: u64, e0: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l22: u64, l4: u8[128], l6: u8[248], l10: u8[32], l20: u8[32]), outargs 48, align 16
 					mem64[stack + frame.l0] = a0
 					r_s3 := a1
 					r_s0 := a2
@@ -6698,7 +6647,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 8]
 					t1 = 16
-					t0 &= t1
+					t0:32 &= t1:32
 					if t0 ~= 0 then
 						// @loc ergo_pack.hydro:1282
 						movi @t0, 18446744073709551607
@@ -6796,8 +6745,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l10
 					t0 = mem32[t0 + 28]
 					t0 >>= 8
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					mem64[stack + frame.l12] = t0
 					// @loc ergo_pack.hydro:1299
 					t1 = 3
@@ -6807,8 +6755,7 @@ contract _hydro_cb_319
 					t0 += t1
 					r_s1 := t0
 					.L154:
-					r_s0 += 1
-					r_s0:32 := r_s0:32
+					r_s0:32 += 1
 					goto .L153
 					.L155:
 					// @loc ergo_pack.hydro:1301
@@ -6927,8 +6874,7 @@ contract _hydro_cb_319
 						mov x5, @t0
 					end
 					invoke _mex_emit_meshlet_ib
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					mem64[stack + frame.l22] = t0
 					t0 := r1
 					t0 = sext32(t0)
@@ -6941,12 +6887,10 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1321
 					t0 := r_s0
 					t1 = mem64[stack + frame.l22]
-					t0 += t1
-					t0:32 := t0:32
+					t0:32 += t1:32
 					r_s0 := t0
 					.L159:
-					r_s1 += 1
-					r_s1:32 := r_s1:32
+					r_s1:32 += 1
 					goto .L158
 					.L160:
 					// @loc ergo_pack.hydro:1324
@@ -7002,34 +6946,34 @@ contract _hydro_cb_319
 
 		// @hydro-local _mex_build_material desc const*MexLoadDesc ergo_pack.hydro 1339 1 0 0 8 7
 		// @hydro-local _mex_build_material mctx const*MexMatCtx ergo_pack.hydro 1339 1 2 0 8 7
-		// @hydro-local _mex_build_material slot_idx u32 ergo_pack.hydro 1339 0 0 0 4 3
+		// @hydro-local _mex_build_material slot_idx u32 ergo_pack.hydro 1339 0 0 24 4 3
 		// @hydro-local _mex_build_material out_mat *three.Material ergo_pack.hydro 1339 1 1 0 8 7
-		// @hydro-local _mex_build_material mats_base usize ergo_pack.hydro 1340 0 0 8 8 2
-		// @hydro-local _mex_build_material mhdr const*mmat.MexMatSectionHeader ergo_pack.hydro 1341 0 0 16 8 2
-		// @hydro-local _mex_build_material work_sc *u8 ergo_pack.hydro 1342 0 0 24 8 2
-		// @hydro-local _mex_build_material work_cap u64 ergo_pack.hydro 1343 0 0 32 8 2
+		// @hydro-local _mex_build_material mats_base usize ergo_pack.hydro 1340 0 0 32 8 2
+		// @hydro-local _mex_build_material mhdr const*mmat.MexMatSectionHeader ergo_pack.hydro 1341 0 0 40 8 2
+		// @hydro-local _mex_build_material work_sc *u8 ergo_pack.hydro 1342 0 0 48 8 2
+		// @hydro-local _mex_build_material work_cap u64 ergo_pack.hydro 1343 0 0 56 8 2
 		// @hydro-local _mex_build_material tex_loaded *u32 ergo_pack.hydro 1344 1 4 0 8 6
-		// @hydro-local _mex_build_material slot mmat.MexMaterialSlotDesc ergo_pack.hydro 1345 0 0 40 32 2
-		// @hydro-local _mex_build_material _s *u8 ergo_pack.hydro 1346 0 0 72 8 2
-		// @hydro-local _mex_build_material params mmat.MexMaterialParams ergo_pack.hydro 1351 0 0 80 128 2
-		// @hydro-local _mex_build_material _p *u8 ergo_pack.hydro 1352 0 0 208 8 2
+		// @hydro-local _mex_build_material slot mmat.MexMaterialSlotDesc ergo_pack.hydro 1345 0 0 120 32 2
+		// @hydro-local _mex_build_material _s *u8 ergo_pack.hydro 1346 0 0 64 8 2
+		// @hydro-local _mex_build_material params mmat.MexMaterialParams ergo_pack.hydro 1351 0 0 152 128 2
+		// @hydro-local _mex_build_material _p *u8 ergo_pack.hydro 1352 0 0 72 8 2
 		// @hydro-local _mex_build_material color_hex u32 ergo_pack.hydro 1354 1 2 0 4 6
 		// @hydro-local _mex_build_material emis_hex u32 ergo_pack.hydro 1355 1 3 0 4 6
-		// @hydro-local _mex_build_material is_unlit bool ergo_pack.hydro 1356 0 0 216 1 2
+		// @hydro-local _mex_build_material is_unlit bool ergo_pack.hydro 1356 0 0 80 1 2
 		// @hydro-local _mex_build_material alpha_mode u32 ergo_pack.hydro 1379 1 2 0 4 6
-		// @hydro-local _mex_build_material binds [8]bt.TexBinding ergo_pack.hydro 1393 0 0 224 128 2
-		// @hydro-local _mex_build_material _zb *u8 ergo_pack.hydro 1394 0 0 352 8 2
-		// @hydro-local _mex_build_material max_slot u32 ergo_pack.hydro 1395 0 0 360 4 2
-		// @hydro-local _mex_build_material any_bound u32 ergo_pack.hydro 1396 0 0 368 4 2
-		// @hydro-local _mex_build_material ri u32 ergo_pack.hydro 1398 0 0 376 4 0
+		// @hydro-local _mex_build_material binds [8]bt.TexBinding ergo_pack.hydro 1393 0 0 280 128 2
+		// @hydro-local _mex_build_material _zb *u8 ergo_pack.hydro 1394 0 0 88 8 2
+		// @hydro-local _mex_build_material max_slot u32 ergo_pack.hydro 1395 0 0 96 4 2
+		// @hydro-local _mex_build_material any_bound u32 ergo_pack.hydro 1396 0 0 104 4 2
+		// @hydro-local _mex_build_material ri u32 ergo_pack.hydro 1398 0 0 112 4 0
 		// @hydro-local _mex_build_material ref_idx u32 ergo_pack.hydro 1399 1 2 0 4 6
-		// @hydro-local _mex_build_material tref mmat.MexTextureRef ergo_pack.hydro 1401 0 0 384 48 2
+		// @hydro-local _mex_build_material tref mmat.MexTextureRef ergo_pack.hydro 1401 0 0 408 48 2
 		// @hydro-local _mex_build_material _tr *u8 ergo_pack.hydro 1402 1 2 0 8 6
 		// @hydro-local _mex_build_material pool_idx u32 ergo_pack.hydro 1403 1 3 0 4 6
-		// @hydro-local _mex_build_material tdesc PackTexLoadDesc ergo_pack.hydro 1404 0 0 432 64 2
+		// @hydro-local _mex_build_material tdesc PackTexLoadDesc ergo_pack.hydro 1404 0 0 456 64 2
 		// @hydro-local _mex_build_material s_idx u32 ergo_pack.hydro 1418 1 2 0 4 6
 		// @hydro-local _mex_build_material tbl_off u64 ergo_pack.hydro 1435 1 2 0 8 6
-		// @hydro-local _mex_build_material sub bt.Buffer ergo_pack.hydro 1437 0 0 496 48 2
+		// @hydro-local _mex_build_material sub bt.Buffer ergo_pack.hydro 1437 0 0 520 48 2
 		// @loc ergo_pack.hydro:1339
 		align 4
 		_mex_build_material:
@@ -7038,11 +6982,10 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u8[32], l10: u64, l11: u8[128], l12: u64, l15: u64, l17: u8[128], l18: u64, l19: u64, l20: u64, l21: u64, l23: u8[48], l26: u8[64], l29: u8[48], e0: u64, e1: u64, e2: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l12: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l9: u8[32], l11: u8[128], l17: u8[128], l23: u8[48], l26: u8[64], l29: u8[48]), align 16
 					r_s0 := a0
 					r_s2 := a1
-					t0 := a2
-					t0:32 := t0:32
+					t0:32 := a2:32
 					mem64[stack + frame.l2] = t0
 					r_s1 := a3
 					// @loc ergo_pack.hydro:1340
@@ -7126,8 +7069,7 @@ contract _hydro_cb_319
 					t0 = mem32[t0 + 8]
 					a2 := t0
 					invoke _rgb_f32_to_hex
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					r_s2 := t0
 					// @loc ergo_pack.hydro:1355
 					addr_stack @t0, frame.l11
@@ -7143,14 +7085,13 @@ contract _hydro_cb_319
 					t0 = mem32[t0 + 8]
 					a2 := t0
 					invoke _rgb_f32_to_hex
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					r_s3 := t0
 					// @loc ergo_pack.hydro:1356
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 84]
 					t1 = 2
-					t0 &= t1
+					t0:32 &= t1:32
 					t1 = 0
 					if_arch aarch64
 						cmp @t0, @t1
@@ -7253,8 +7194,7 @@ contract _hydro_cb_319
 					// @loc ergo_pack.hydro:1370
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 84]
-					t0 &= 1
-					t0:32 := t0:32
+					t0:32 &= 1
 					if t0 ~= 0 then
 						goto .L166
 					end
@@ -7286,7 +7226,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l11
 					t0 = mem32[t0 + 84]
 					t1 = 12
-					t0 &= t1
+					t0:32 &= t1:32
 					t0 >>= 2
 					r_s2 := t0
 					// @loc ergo_pack.hydro:1380
@@ -7334,8 +7274,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l17
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					t1 = 16
-					t0 *= t1
+					t0 <<= 4
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a0 := t0
@@ -7365,8 +7304,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 12]
 					t1 = mem64[stack + frame.l21]
-					t0 += t1
-					t0:32 := t0:32
+					t0:32 += t1:32
 					r_s2 := t0
 					// @loc ergo_pack.hydro:1400
 					t0 = mem64[stack + frame.l5]
@@ -7468,8 +7406,7 @@ contract _hydro_cb_319
 					if t0 == 0 then
 						// @loc ergo_pack.hydro:1417
 						t0 := r_s3
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem32[r_s4] = t0
 						// @loc ergo_pack.hydro:1418
 						addr_stack @t0, frame.l23
@@ -7481,8 +7418,7 @@ contract _hydro_cb_319
 							addr_stack @t0, frame.l17
 							mem64[stack + frame.e1] = t0
 							t0 := r_s2
-							t1 = 16
-							t0 *= t1
+							t0 <<= 4
 							t1 = mem64[stack + frame.e1]
 							t0 += t1
 							mem64[stack + frame.e1] = t0
@@ -7505,14 +7441,12 @@ contract _hydro_cb_319
 							mem32[t1] = t0
 							// @loc ergo_pack.hydro:1425
 							t0 := r_s2
-							t0 += 1
-							t0:32 := t0:32
+							t0:32 += 1
 							t1 = mem64[stack + frame.l19]
 							if t0 >u t1 then
 								// @loc ergo_pack.hydro:1426
 								t0 := r_s2
-								t0 += 1
-								t0:32 := t0:32
+								t0:32 += 1
 								mem64[stack + frame.l19] = t0
 							end
 							// @loc ergo_pack.hydro:1428
@@ -7523,8 +7457,7 @@ contract _hydro_cb_319
 					.L172:
 					.L170:
 					t0 = mem64[stack + frame.l21]
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					mem64[stack + frame.l21] = t0
 					goto .L169
 					.L171:
@@ -7598,8 +7531,7 @@ contract _hydro_cb_319
 						addr_stack @t0, frame.l17
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						t1 = 16
-						t0 *= t1
+						t0 <<= 4
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a2 := t0
@@ -7624,22 +7556,22 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local _mex_build_skeleton desc const*MexLoadDesc ergo_pack.hydro 1456 1 1 0 8 7
-		// @hydro-local _mex_build_skeleton root_h u64 ergo_pack.hydro 1456 0 0 0 8 3
+		// @hydro-local _mex_build_skeleton root_h u64 ergo_pack.hydro 1456 0 0 24 8 3
 		// @hydro-local _mex_build_skeleton work_sc *u8 ergo_pack.hydro 1456 1 0 0 8 7
 		// @hydro-local _mex_build_skeleton work_cap u64 ergo_pack.hydro 1456 1 2 0 8 7
-		// @hydro-local _mex_build_skeleton skel_sec mex.MexSectionDesc ergo_pack.hydro 1457 0 0 8 32 2
-		// @hydro-local _mex_build_skeleton bcnt u32 ergo_pack.hydro 1461 0 0 40 4 2
-		// @hydro-local _mex_build_skeleton stack_bones [64]u64 ergo_pack.hydro 1466 0 0 48 512 2
+		// @hydro-local _mex_build_skeleton skel_sec mex.MexSectionDesc ergo_pack.hydro 1457 0 0 48 32 2
+		// @hydro-local _mex_build_skeleton bcnt u32 ergo_pack.hydro 1461 0 0 32 4 2
+		// @hydro-local _mex_build_skeleton stack_bones [64]u64 ergo_pack.hydro 1466 0 0 80 512 2
 		// @hydro-local _mex_build_skeleton bone_hs *u64 ergo_pack.hydro 1467 1 4 0 8 6
 		// @hydro-local _mex_build_skeleton need_bytes u64 ergo_pack.hydro 1468 1 3 0 8 6
-		// @hydro-local _mex_build_skeleton skel_base usize ergo_pack.hydro 1476 0 0 560 8 2
+		// @hydro-local _mex_build_skeleton skel_base usize ergo_pack.hydro 1476 0 0 40 8 2
 		// @hydro-local _mex_build_skeleton bi u32 ergo_pack.hydro 1477 1 2 0 4 4
-		// @hydro-local _mex_build_skeleton bone mex.MexBone ergo_pack.hydro 1478 0 0 568 64 2
+		// @hydro-local _mex_build_skeleton bone mex.MexBone ergo_pack.hydro 1478 0 0 592 64 2
 		// @hydro-local _mex_build_skeleton _b *u8 ergo_pack.hydro 1479 1 0 0 8 6
 		// @hydro-local _mex_build_skeleton bh u64 ergo_pack.hydro 1480 1 0 0 8 6
 		// @hydro-local _mex_build_skeleton prc i32 ergo_pack.hydro 1487 1 3 0 4 6
 		// @hydro-local _mex_build_skeleton prc i32 ergo_pack.hydro 1490 1 3 0 4 6
-		// @hydro-local _mex_build_skeleton bq anim.Quat ergo_pack.hydro 1495 0 0 632 16 2
+		// @hydro-local _mex_build_skeleton bq anim.Quat ergo_pack.hydro 1495 0 0 656 16 2
 		// @loc ergo_pack.hydro:1456
 		align 4
 		_mex_build_skeleton:
@@ -7648,7 +7580,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u8[32], l5: u64, l6: u8[512], l9: u64, l11: u8[64], l16: u8[16], e0: u64, e1: u64, e2: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l5: u64, l9: u64, l4: u8[32], l6: u8[512], l11: u8[64], l16: u8[16]), outargs 48, align 16
 					r_s1 := a0
 					mem64[stack + frame.l1] = a1
 					r_s0 := a2
@@ -7896,8 +7828,7 @@ contract _hydro_cb_319
 					t0 := r0
 					t0 = sext32(t0)
 					.L178:
-					r_s2 += 1
-					r_s2:32 := r_s2:32
+					r_s2:32 += 1
 					goto .L177
 					.L179:
 					// @loc ergo_pack.hydro:1505
@@ -7908,49 +7839,49 @@ contract _hydro_cb_319
 			end
 
 		// @hydro-local mex_load_scene desc const*MexLoadDesc ergo_pack.hydro 1508 1 0 0 8 7
-		// @hydro-local mex_load_scene hdr mex.MexHeader ergo_pack.hydro 1513 0 0 0 128 2
-		// @hydro-local mex_load_scene rc i32 ergo_pack.hydro 1514 0 0 128 4 2
+		// @hydro-local mex_load_scene hdr mex.MexHeader ergo_pack.hydro 1513 0 0 192 128 2
+		// @hydro-local mex_load_scene rc i32 ergo_pack.hydro 1514 0 0 32 4 2
 		// @hydro-local mex_load_scene vrc i32 ergo_pack.hydro 1519 1 1 0 4 6
-		// @hydro-local mex_load_scene root_h u64 ergo_pack.hydro 1525 0 0 136 8 2
-		// @hydro-local mex_load_scene tex_loaded u32 ergo_pack.hydro 1539 0 0 144 4 2
-		// @hydro-local mex_load_scene mesh_created u32 ergo_pack.hydro 1540 0 0 152 4 2
-		// @hydro-local mex_load_scene work_sc *u8 ergo_pack.hydro 1541 0 0 160 8 2
-		// @hydro-local mex_load_scene work_cap u64 ergo_pack.hydro 1542 0 0 168 8 2
-		// @hydro-local mex_load_scene st MexStreams ergo_pack.hydro 1546 0 0 176 248 2
-		// @hydro-local mex_load_scene mdesc_base usize ergo_pack.hydro 1552 0 0 424 8 2
+		// @hydro-local mex_load_scene root_h u64 ergo_pack.hydro 1525 0 0 40 8 2
+		// @hydro-local mex_load_scene tex_loaded u32 ergo_pack.hydro 1539 0 0 48 4 2
+		// @hydro-local mex_load_scene mesh_created u32 ergo_pack.hydro 1540 0 0 56 4 2
+		// @hydro-local mex_load_scene work_sc *u8 ergo_pack.hydro 1541 0 0 64 8 2
+		// @hydro-local mex_load_scene work_cap u64 ergo_pack.hydro 1542 0 0 72 8 2
+		// @hydro-local mex_load_scene st MexStreams ergo_pack.hydro 1546 0 0 320 248 2
+		// @hydro-local mex_load_scene mdesc_base usize ergo_pack.hydro 1552 0 0 80 8 2
 		// @hydro-local mex_load_scene total_indices u64 ergo_pack.hydro 1553 1 2 0 8 6
 		// @hydro-local mex_load_scene m u32 ergo_pack.hydro 1554 1 1 0 4 4
-		// @hydro-local mex_load_scene md mex.MexMeshletDesc ergo_pack.hydro 1555 0 0 432 32 2
+		// @hydro-local mex_load_scene md mex.MexMeshletDesc ergo_pack.hydro 1555 0 0 568 32 2
 		// @hydro-local mex_load_scene _c *u8 ergo_pack.hydro 1556 1 3 0 8 6
 		// @hydro-local mex_load_scene tc u32 ergo_pack.hydro 1557 1 3 0 4 6
-		// @hydro-local mex_load_scene vb_va u64 ergo_pack.hydro 1564 0 0 464 8 2
-		// @hydro-local mex_load_scene vb_cpu u64 ergo_pack.hydro 1564 0 0 472 8 2
-		// @hydro-local mex_load_scene ib_va u64 ergo_pack.hydro 1565 0 0 480 8 2
-		// @hydro-local mex_load_scene ib_cpu u64 ergo_pack.hydro 1565 0 0 488 8 2
-		// @hydro-local mex_load_scene mats_sec mex.MexSectionDesc ergo_pack.hydro 1574 0 0 496 32 2
-		// @hydro-local mex_load_scene has_mats u32 ergo_pack.hydro 1575 0 0 528 4 2
-		// @hydro-local mex_load_scene mhdr mmat.MexMatSectionHeader ergo_pack.hydro 1576 0 0 536 64 2
-		// @hydro-local mex_load_scene mats_base usize ergo_pack.hydro 1577 0 0 600 8 2
-		// @hydro-local mex_load_scene _mh *u8 ergo_pack.hydro 1583 0 0 608 8 2
-		// @hydro-local mex_load_scene dst_ib *u32 ergo_pack.hydro 1589 0 0 616 8 2
+		// @hydro-local mex_load_scene vb_va u64 ergo_pack.hydro 1564 0 0 88 8 2
+		// @hydro-local mex_load_scene vb_cpu u64 ergo_pack.hydro 1564 0 0 96 8 2
+		// @hydro-local mex_load_scene ib_va u64 ergo_pack.hydro 1565 0 0 104 8 2
+		// @hydro-local mex_load_scene ib_cpu u64 ergo_pack.hydro 1565 0 0 112 8 2
+		// @hydro-local mex_load_scene mats_sec mex.MexSectionDesc ergo_pack.hydro 1574 0 0 600 32 2
+		// @hydro-local mex_load_scene has_mats u32 ergo_pack.hydro 1575 0 0 120 4 2
+		// @hydro-local mex_load_scene mhdr mmat.MexMatSectionHeader ergo_pack.hydro 1576 0 0 632 64 2
+		// @hydro-local mex_load_scene mats_base usize ergo_pack.hydro 1577 0 0 128 8 2
+		// @hydro-local mex_load_scene _mh *u8 ergo_pack.hydro 1583 0 0 136 8 2
+		// @hydro-local mex_load_scene dst_ib *u32 ergo_pack.hydro 1589 0 0 144 8 2
 		// @hydro-local mex_load_scene ib_pos u32 ergo_pack.hydro 1590 1 1 0 4 6
 		// @hydro-local mex_load_scene cull_idx u32 ergo_pack.hydro 1591 1 2 0 4 6
-		// @hydro-local mex_load_scene slot_count u32 ergo_pack.hydro 1592 0 0 624 4 2
-		// @hydro-local mex_load_scene s u32 ergo_pack.hydro 1597 0 0 632 4 0
-		// @hydro-local mex_load_scene slot_first_ib u32 ergo_pack.hydro 1598 0 0 640 4 2
+		// @hydro-local mex_load_scene slot_count u32 ergo_pack.hydro 1592 0 0 152 4 2
+		// @hydro-local mex_load_scene s u32 ergo_pack.hydro 1597 0 0 160 4 0
+		// @hydro-local mex_load_scene slot_first_ib u32 ergo_pack.hydro 1598 0 0 168 4 2
 		// @hydro-local mex_load_scene m u32 ergo_pack.hydro 1599 1 3 0 4 4
-		// @hydro-local mex_load_scene md mex.MexMeshletDesc ergo_pack.hydro 1600 0 0 648 32 2
+		// @hydro-local mex_load_scene md mex.MexMeshletDesc ergo_pack.hydro 1600 0 0 696 32 2
 		// @hydro-local mex_load_scene _c *u8 ergo_pack.hydro 1601 1 4 0 8 6
 		// @hydro-local mex_load_scene m_mat u32 ergo_pack.hydro 1602 1 4 0 4 6
-		// @hydro-local mex_load_scene m_first_ib u32 ergo_pack.hydro 1604 0 0 680 4 2
+		// @hydro-local mex_load_scene m_first_ib u32 ergo_pack.hydro 1604 0 0 176 4 2
 		// @hydro-local mex_load_scene wrote u32 ergo_pack.hydro 1605 1 4 0 4 6
-		// @hydro-local mex_load_scene mrc i32 ergo_pack.hydro 1605 0 0 688 4 2
-		// @hydro-local mex_load_scene sph [4]f32 ergo_pack.hydro 1610 0 0 696 16 2
-		// @hydro-local mex_load_scene icmd bt.IndirectDrawCmd ergo_pack.hydro 1615 0 0 712 20 2
+		// @hydro-local mex_load_scene mrc i32 ergo_pack.hydro 1605 0 0 184 4 2
+		// @hydro-local mex_load_scene sph [4]f32 ergo_pack.hydro 1610 0 0 728 16 2
+		// @hydro-local mex_load_scene icmd bt.IndirectDrawCmd ergo_pack.hydro 1615 0 0 744 20 2
 		// @hydro-local mex_load_scene slot_idx_cnt u32 ergo_pack.hydro 1628 1 3 0 4 6
-		// @hydro-local mex_load_scene slot_mat three.Material ergo_pack.hydro 1630 0 0 736 80 2
-		// @hydro-local mex_load_scene mctx MexMatCtx ergo_pack.hydro 1632 0 0 816 40 2
-		// @hydro-local mex_load_scene slot_geo three.Geometry ergo_pack.hydro 1645 0 0 856 56 2
+		// @hydro-local mex_load_scene slot_mat three.Material ergo_pack.hydro 1630 0 0 768 80 2
+		// @hydro-local mex_load_scene mctx MexMatCtx ergo_pack.hydro 1632 0 0 848 40 2
+		// @hydro-local mex_load_scene slot_geo three.Geometry ergo_pack.hydro 1645 0 0 888 56 2
 		// @hydro-local mex_load_scene mh u64 ergo_pack.hydro 1658 1 3 0 8 6
 		// @loc ergo_pack.hydro:1508
 		align 4
@@ -7960,7 +7891,7 @@ contract _hydro_cb_319
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[128], l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u8[248], l10: u64, l13: u8[32], l16: u64, l17: u64, l18: u64, l19: u64, l20: u8[32], l21: u64, l22: u8[64], l23: u64, l24: u64, l25: u64, l28: u64, l29: u64, l30: u64, l32: u8[32], l35: u64, l37: u64, l38: u8[16], l39: u8[24], l41: u8[80], l42: u8[40], l43: u8[56], e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l23: u64, l24: u64, l25: u64, l28: u64, l29: u64, l30: u64, l35: u64, l37: u64, l1: u8[128], l9: u8[248], l13: u8[32], l20: u8[32], l22: u8[64], l32: u8[32], l38: u8[16], l39: u8[24], l41: u8[80], l42: u8[40], l43: u8[56]), outargs 48, align 16
 					r_s0 := a0
 					// @loc ergo_pack.hydro:1509
 					if r_s0 == 0 then
@@ -8010,7 +7941,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l1
 					t0 = mem32[t0 + 8]
 					t1 = 16
-					t0 &= t1
+					t0:32 &= t1:32
 					if t0 ~= 0 then
 						goto .L185
 					end
@@ -8203,8 +8134,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l13
 					t0 = mem32[t0 + 28]
 					t0 >>= 8
-					t0 &= 255
-					t0:32 := t0:32
+					t0:32 &= 255
 					r_s3 := t0
 					// @loc ergo_pack.hydro:1558
 					t0 := r_s3
@@ -8215,8 +8145,7 @@ contract _hydro_cb_319
 					t0 += t1
 					r_s2 := t0
 					.L189:
-					r_s1 += 1
-					r_s1:32 := r_s1:32
+					r_s1:32 += 1
 					goto .L188
 					.L190:
 					// @loc ergo_pack.hydro:1560
@@ -8406,8 +8335,7 @@ contract _hydro_cb_319
 					addr_stack @t0, frame.l32
 					t0 = mem32[t0 + 24]
 					t0 >>= 16
-					t0 &= 65535
-					t0:32 := t0:32
+					t0:32 &= 65535
 					r_s4 := t0
 					// @loc ergo_pack.hydro:1603
 					t0 = mem64[stack + frame.l21]
@@ -8456,8 +8384,7 @@ contract _hydro_cb_319
 						mov x5, @t0
 					end
 					invoke _mex_emit_meshlet_ib
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					r_s4 := t0
 					t0 := r1
 					t0 = sext32(t0)
@@ -8470,8 +8397,7 @@ contract _hydro_cb_319
 					end
 					// @loc ergo_pack.hydro:1607
 					t0 := r_s1
-					t0 += r_s4
-					t0:32 := t0:32
+					t0:32 += r_s4:32
 					r_s1 := t0
 					// @loc ergo_pack.hydro:1609
 					t0 = mem64[r_s0 + 72]
@@ -8572,21 +8498,18 @@ contract _hydro_cb_319
 					t0 = sext32(t0)
 					// @loc ergo_pack.hydro:1623
 					t0 := r_s2
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					r_s2 := t0
 					.L201:
 					.L199:
 					.L197:
-					r_s3 += 1
-					r_s3:32 := r_s3:32
+					r_s3:32 += 1
 					goto .L196
 					.L198:
 					// @loc ergo_pack.hydro:1628
 					t0 := r_s1
 					t1 = mem64[stack + frame.l30]
-					t0 -= t1
-					t0:32 := t0:32
+					t0:32 -= t1:32
 					r_s3 := t0
 					// @loc ergo_pack.hydro:1629
 					if r_s3 >u 0 then
@@ -8728,14 +8651,12 @@ contract _hydro_cb_319
 						end
 						// @loc ergo_pack.hydro:1664
 						t0 = mem64[stack + frame.l6]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem64[stack + frame.l6] = t0
 					end
 					.L194:
 					t0 = mem64[stack + frame.l29]
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					mem64[stack + frame.l29] = t0
 					goto .L193
 					.L195:
@@ -8835,22 +8756,22 @@ contract _hydro_cb_319
 		// @hydro-input kind=hydro path=ergo_pack.hydro ver=1.0.0 blake3=a056963ee093ecc3b3d28bd552bd31d8813d20f4e59e6e4035000abc2f6e3c30
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=a807b68a214d77396259a0e3abde293b551429740f44e95309852fe371f9500f
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=63f0c89db434f8ed6b1b795631d37f84202412d576ee728297e48d4c7c52a840
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=61db7a46dc8ccc0f6a23c9aab1bb26037aabd75bf9724fd65955985d2b50abb8
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=df986fd1a199a2289aa7e68f89b7c73d169c19ee296a23be7f8baa547c6dfc8c
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=2a0cc94c54d72f0a575640c232a2aed3397240b77b8b92e069cd33290838c9c9
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=a08dfd1b17565b6a69c38be762ecd0f35439ceeec09f55fd7e5345f0d6ec8ed4
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=df01a6fbab31ad72634c3b680ce60190c89cea52d6408dff3d5d59915a5a0af8
 		// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 		// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
 		// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-		// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=beefe435fc52a5fd4ec12373b3fcd0794515c341e0dfc6eb1e4c535f88f61ce7
-		// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=13c75ee2c25381538151ab39b5dad0946d85f7835b0971de733608323d5de64f
-		// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=cf47b498c490125f575900354913cd3cac159723ef7a0c3eb641e766e7901f00
-		// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=215a561362eb4056c132cca1d2d196e775eca7fbd1e7fb77ffeda0b78bf8fe0a
-		// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=8fc092cf42ef0ce32d3cda9469f95022763fe104a556ab69efc76bca0466425b
+		// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=d918ba29876fbcf922279ba13e4b86b2629ca431765c15c100b0a081a90bf9bd
+		// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=e5ea50b53fb530062c75c5d2023f2c43a3804f7fcb9550d260f7f0ab4ce0d1c4
+		// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=97b390e5fc0ef6778113896be2817d89ee42ffd4ce9a2381f916443760675870
+		// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=f9765c0a69612db3fac494a7e138f7e6e1821b44a54fcd486adbe4e9bb42a064
+		// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=1b898f1f33b2b7523eec76ba30d25be57485fac799812ed614f14398b7c59b1f
 		// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=e70d1d75accbabb46ea61fadf1f63215f9b76556a08f7cf73e9a8accdbc08dd4
-		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7d538e1b0b9837b1b1a753ef9b3316a1f64ff6fcc91560cdcd392946cd54efc8
+		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=84da7bd91904bcfbf4287d3a272b764d687c813afb91b02c675308b52976d805
+		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7471510a433cfdec351d18fa711fa283f5b3c3e5bd24bea6a3e4c7a4294b3b70
 		// @hydro-provenance-end

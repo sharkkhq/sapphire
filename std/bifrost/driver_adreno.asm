@@ -1760,7 +1760,7 @@ if_arch aarch64
 						t1 = 1
 						mem32[ps + AdrenoPassState.has_depth] = t1:32
 
-						// Clear depth attachment to clear_depth (or 1.0f if 0) when LOAD_CLEAR and CPU-mapped
+						// Clear depth attachment to exact pass.clear_depth when LOAD_CLEAR and CPU-mapped
 						t0:32 = mem32[pass + bt.Pass.depth_load]
 						if t0:32 == bt.LOAD_CLEAR then
 							a0 = mem64[sl + bt.ResSlot.cpu_va]
@@ -1769,9 +1769,6 @@ if_arch aarch64
 								a1 &= -8
 								a1 += a0
 								t0:32 = mem32[pass + bt.Pass.clear_depth]
-								if t0:32 == 0 then
-									movi @t0:32, 0x3f800000
-								end
 								t1 := t0
 								t1 <<= 32
 								t0 |= t1

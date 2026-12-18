@@ -219,6 +219,7 @@ function run_live_frame(c: *AdrenoVaporCap, out_h: *u64): i32
 	pass.color[0].load = bt.LOAD_CLEAR
 	pass.depth_tex = c.d_tex.handle
 	pass.depth_load = bt.LOAD_CLEAR
+	pass.clear_depth = 1.0
 	rc = bf.begin_pass(&cmd, &pass)
 	if rc ~= bt.OK then return rc end
 

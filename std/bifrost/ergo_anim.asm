@@ -419,11 +419,11 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local _atan_pos z f32 ergo_anim.hydro 115 0 0 0 4 3
-		// @hydro-local _atan_pos half_pi f32 ergo_anim.hydro 116 0 0 8 4 2
-		// @hydro-local _atan_pos sixth_pi f32 ergo_anim.hydro 117 0 0 16 4 2
+		// @hydro-local _atan_pos z f32 ergo_anim.hydro 115 0 0 16 4 3
+		// @hydro-local _atan_pos half_pi f32 ergo_anim.hydro 116 0 0 24 4 2
+		// @hydro-local _atan_pos sixth_pi f32 ergo_anim.hydro 117 0 0 32 4 2
 		// @hydro-local _atan_pos sqrt3 f32 ergo_anim.hydro 118 3 5 0 4 6
-		// @hydro-local _atan_pos tan_pi_12 f32 ergo_anim.hydro 119 0 0 24 4 2
+		// @hydro-local _atan_pos tan_pi_12 f32 ergo_anim.hydro 119 0 0 40 4 2
 		// @hydro-local _atan_pos invert u32 ergo_anim.hydro 121 2 3 0 4 6
 		// @hydro-local _atan_pos shift u32 ergo_anim.hydro 122 2 2 0 4 6
 		// @hydro-local _atan_pos u f32 ergo_anim.hydro 123 3 2 0 4 6
@@ -437,7 +437,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s7 @ abi.arg2, r_s8 @ abi.arg3
-				frame locals(l0: u64, l1: u64, l2: u64, l4: u64, e0: u64, e1: u64), align 16
+				frame locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l4: u64), align 16
 					mem64[stack + frame.l0] = a0
 					// @loc ergo_anim.hydro:116
 					movi @t0, 1070141403
@@ -1784,7 +1784,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-				r_s6:32 := r_s6:32
+				r_s6:32 := a1:32
 				if_arch aarch64
 					fmov s2, @a2:32
 				elseif_arch x86
@@ -1794,26 +1794,22 @@ contract _hydro_cb_167
 				r_s8 = 0
 				// @loc ergo_anim.hydro:216
 				t0 := r_s6
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s6 := t0
 				// @loc ergo_anim.hydro:217
 				.L43:
 				t0 := r_s8
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				if t0 >=u r_s6 then
 					goto .L44
 				end
 				// @loc ergo_anim.hydro:218
 				t0 := r_s6
-				t0 -= r_s8
-				t0:32 := t0:32
+				t0:32 -= r_s8:32
 				t0 >>= 1
 				t1 := t0
 				t0 := r_s8
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				r_s7 := t0
 				// @loc ergo_anim.hydro:219
 				t0 := r_s7
@@ -2209,10 +2205,10 @@ contract _hydro_cb_167
 		// @hydro-local quat_mul ay f32 ergo_anim.hydro 264 3 3 0 4 6
 		// @hydro-local quat_mul az f32 ergo_anim.hydro 265 3 4 0 4 6
 		// @hydro-local quat_mul aw f32 ergo_anim.hydro 266 3 5 0 4 6
-		// @hydro-local quat_mul bx f32 ergo_anim.hydro 267 0 0 0 4 2
-		// @hydro-local quat_mul by f32 ergo_anim.hydro 268 0 0 8 4 2
-		// @hydro-local quat_mul bz f32 ergo_anim.hydro 269 0 0 16 4 2
-		// @hydro-local quat_mul bw f32 ergo_anim.hydro 270 0 0 24 4 2
+		// @hydro-local quat_mul bx f32 ergo_anim.hydro 267 0 0 8 4 2
+		// @hydro-local quat_mul by f32 ergo_anim.hydro 268 0 0 16 4 2
+		// @hydro-local quat_mul bz f32 ergo_anim.hydro 269 0 0 24 4 2
+		// @hydro-local quat_mul bw f32 ergo_anim.hydro 270 0 0 32 4 2
 		// @loc ergo_anim.hydro:261
 		align 4
 		quat_mul:
@@ -2221,7 +2217,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-				frame locals(l7: u64, l8: u64, l9: u64, l10: u64, e0: u64), align 16
+				frame locals(e0: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
 					// @loc ergo_anim.hydro:262
 					if r_s5 == 0 then
 						goto .L54
@@ -3646,18 +3642,18 @@ contract _hydro_cb_167
 
 		// @hydro-local quat_to_euler out_xyz *three.Vec3 ergo_anim.hydro 311 1 0 0 8 7
 		// @hydro-local quat_to_euler q const*Quat ergo_anim.hydro 311 1 1 0 8 7
-		// @hydro-local quat_to_euler nq Quat ergo_anim.hydro 313 0 0 0 16 2
+		// @hydro-local quat_to_euler nq Quat ergo_anim.hydro 313 0 0 72 16 2
 		// @hydro-local quat_to_euler x f32 ergo_anim.hydro 315 1 2 0 4 6
 		// @hydro-local quat_to_euler y f32 ergo_anim.hydro 316 1 3 0 4 6
 		// @hydro-local quat_to_euler z f32 ergo_anim.hydro 317 1 4 0 4 6
-		// @hydro-local quat_to_euler w f32 ergo_anim.hydro 318 0 0 16 4 2
-		// @hydro-local quat_to_euler sin_x f32 ergo_anim.hydro 320 0 0 24 4 2
-		// @hydro-local quat_to_euler r02 f32 ergo_anim.hydro 326 0 0 32 4 2
-		// @hydro-local quat_to_euler r22 f32 ergo_anim.hydro 327 0 0 40 4 2
-		// @hydro-local quat_to_euler r10 f32 ergo_anim.hydro 328 0 0 48 4 2
-		// @hydro-local quat_to_euler r11 f32 ergo_anim.hydro 329 0 0 56 4 2
-		// @hydro-local quat_to_euler r00 f32 ergo_anim.hydro 333 0 0 64 4 2
-		// @hydro-local quat_to_euler r20 f32 ergo_anim.hydro 334 0 0 72 4 2
+		// @hydro-local quat_to_euler w f32 ergo_anim.hydro 318 0 0 8 4 2
+		// @hydro-local quat_to_euler sin_x f32 ergo_anim.hydro 320 0 0 16 4 2
+		// @hydro-local quat_to_euler r02 f32 ergo_anim.hydro 326 0 0 24 4 2
+		// @hydro-local quat_to_euler r22 f32 ergo_anim.hydro 327 0 0 32 4 2
+		// @hydro-local quat_to_euler r10 f32 ergo_anim.hydro 328 0 0 40 4 2
+		// @hydro-local quat_to_euler r11 f32 ergo_anim.hydro 329 0 0 48 4 2
+		// @hydro-local quat_to_euler r00 f32 ergo_anim.hydro 333 0 0 56 4 2
+		// @hydro-local quat_to_euler r20 f32 ergo_anim.hydro 334 0 0 64 4 2
 		// @loc ergo_anim.hydro:311
 		align 4
 		quat_to_euler:
@@ -3666,7 +3662,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[16], l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l2: u8[16]), align 16
 					r_s0 := a0
 					r_s1 := a1
 					// @loc ergo_anim.hydro:312
@@ -4387,25 +4383,25 @@ contract _hydro_cb_167
 		// @hydro-local quat_slerp a const*Quat ergo_anim.hydro 341 1 1 0 8 7
 		// @hydro-local quat_slerp b const*Quat ergo_anim.hydro 341 1 2 0 8 7
 		// @hydro-local quat_slerp t f32 ergo_anim.hydro 341 1 4 0 4 7
-		// @hydro-local quat_slerp ax f32 ergo_anim.hydro 343 0 0 0 4 2
-		// @hydro-local quat_slerp ay f32 ergo_anim.hydro 344 0 0 8 4 2
-		// @hydro-local quat_slerp az f32 ergo_anim.hydro 345 0 0 16 4 2
-		// @hydro-local quat_slerp aw f32 ergo_anim.hydro 346 0 0 24 4 2
-		// @hydro-local quat_slerp bx f32 ergo_anim.hydro 347 0 0 32 4 2
-		// @hydro-local quat_slerp by f32 ergo_anim.hydro 348 0 0 40 4 2
-		// @hydro-local quat_slerp bz f32 ergo_anim.hydro 349 0 0 48 4 2
-		// @hydro-local quat_slerp bw f32 ergo_anim.hydro 350 0 0 56 4 2
+		// @hydro-local quat_slerp ax f32 ergo_anim.hydro 343 0 0 8 4 2
+		// @hydro-local quat_slerp ay f32 ergo_anim.hydro 344 0 0 16 4 2
+		// @hydro-local quat_slerp az f32 ergo_anim.hydro 345 0 0 24 4 2
+		// @hydro-local quat_slerp aw f32 ergo_anim.hydro 346 0 0 32 4 2
+		// @hydro-local quat_slerp bx f32 ergo_anim.hydro 347 0 0 40 4 2
+		// @hydro-local quat_slerp by f32 ergo_anim.hydro 348 0 0 48 4 2
+		// @hydro-local quat_slerp bz f32 ergo_anim.hydro 349 0 0 56 4 2
+		// @hydro-local quat_slerp bw f32 ergo_anim.hydro 350 0 0 64 4 2
 		// @hydro-local quat_slerp dp f32 ergo_anim.hydro 352 1 3 0 4 6
-		// @hydro-local quat_slerp rx f32 ergo_anim.hydro 362 0 0 64 4 2
-		// @hydro-local quat_slerp ry f32 ergo_anim.hydro 363 0 0 72 4 2
-		// @hydro-local quat_slerp rz f32 ergo_anim.hydro 364 0 0 80 4 2
-		// @hydro-local quat_slerp rw f32 ergo_anim.hydro 365 0 0 88 4 2
-		// @hydro-local quat_slerp tmp Quat ergo_anim.hydro 366 0 0 96 16 2
-		// @hydro-local quat_slerp theta f32 ergo_anim.hydro 372 0 0 112 4 2
-		// @hydro-local quat_slerp sin_theta f32 ergo_anim.hydro 373 0 0 120 4 2
-		// @hydro-local quat_slerp inv_sin f32 ergo_anim.hydro 374 0 0 128 4 2
-		// @hydro-local quat_slerp k0 f32 ergo_anim.hydro 375 0 0 136 4 2
-		// @hydro-local quat_slerp k1 f32 ergo_anim.hydro 376 0 0 144 4 2
+		// @hydro-local quat_slerp rx f32 ergo_anim.hydro 362 0 0 72 4 2
+		// @hydro-local quat_slerp ry f32 ergo_anim.hydro 363 0 0 80 4 2
+		// @hydro-local quat_slerp rz f32 ergo_anim.hydro 364 0 0 88 4 2
+		// @hydro-local quat_slerp rw f32 ergo_anim.hydro 365 0 0 96 4 2
+		// @hydro-local quat_slerp tmp Quat ergo_anim.hydro 366 0 0 144 16 2
+		// @hydro-local quat_slerp theta f32 ergo_anim.hydro 372 0 0 104 4 2
+		// @hydro-local quat_slerp sin_theta f32 ergo_anim.hydro 373 0 0 112 4 2
+		// @hydro-local quat_slerp inv_sin f32 ergo_anim.hydro 374 0 0 120 4 2
+		// @hydro-local quat_slerp k0 f32 ergo_anim.hydro 375 0 0 128 4 2
+		// @hydro-local quat_slerp k1 f32 ergo_anim.hydro 376 0 0 136 4 2
 		// @loc ergo_anim.hydro:341
 		align 4
 		quat_slerp:
@@ -4414,7 +4410,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u8[16], l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l17: u8[16]), align 16
 					r_s0 := a0
 					r_s1 := a1
 					r_s2 := a2
@@ -5409,23 +5405,23 @@ contract _hydro_cb_167
 		// @hydro-local mat4_trs_quat pos const*three.Vec3 ergo_anim.hydro 383 1 2 0 8 7
 		// @hydro-local mat4_trs_quat rot const*Quat ergo_anim.hydro 383 1 3 0 8 7
 		// @hydro-local mat4_trs_quat scl const*three.Vec3 ergo_anim.hydro 383 1 1 0 8 7
-		// @hydro-local mat4_trs_quat nq Quat ergo_anim.hydro 385 0 0 0 16 2
+		// @hydro-local mat4_trs_quat nq Quat ergo_anim.hydro 385 0 0 128 16 2
 		// @hydro-local mat4_trs_quat x f32 ergo_anim.hydro 387 1 4 0 4 6
-		// @hydro-local mat4_trs_quat y f32 ergo_anim.hydro 388 0 0 16 4 2
-		// @hydro-local mat4_trs_quat z f32 ergo_anim.hydro 389 0 0 24 4 2
-		// @hydro-local mat4_trs_quat w f32 ergo_anim.hydro 390 0 0 32 4 2
-		// @hydro-local mat4_trs_quat x2 f32 ergo_anim.hydro 392 0 0 40 4 2
-		// @hydro-local mat4_trs_quat y2 f32 ergo_anim.hydro 393 0 0 48 4 2
-		// @hydro-local mat4_trs_quat z2 f32 ergo_anim.hydro 394 0 0 56 4 2
-		// @hydro-local mat4_trs_quat xx f32 ergo_anim.hydro 395 0 0 64 4 2
-		// @hydro-local mat4_trs_quat xy f32 ergo_anim.hydro 396 0 0 72 4 2
-		// @hydro-local mat4_trs_quat xz f32 ergo_anim.hydro 397 0 0 80 4 2
-		// @hydro-local mat4_trs_quat yy f32 ergo_anim.hydro 398 0 0 88 4 2
-		// @hydro-local mat4_trs_quat yz f32 ergo_anim.hydro 399 0 0 96 4 2
-		// @hydro-local mat4_trs_quat zz f32 ergo_anim.hydro 400 0 0 104 4 2
-		// @hydro-local mat4_trs_quat wx f32 ergo_anim.hydro 401 0 0 112 4 2
-		// @hydro-local mat4_trs_quat wy f32 ergo_anim.hydro 402 0 0 120 4 2
-		// @hydro-local mat4_trs_quat wz f32 ergo_anim.hydro 403 0 0 128 4 2
+		// @hydro-local mat4_trs_quat y f32 ergo_anim.hydro 388 0 0 8 4 2
+		// @hydro-local mat4_trs_quat z f32 ergo_anim.hydro 389 0 0 16 4 2
+		// @hydro-local mat4_trs_quat w f32 ergo_anim.hydro 390 0 0 24 4 2
+		// @hydro-local mat4_trs_quat x2 f32 ergo_anim.hydro 392 0 0 32 4 2
+		// @hydro-local mat4_trs_quat y2 f32 ergo_anim.hydro 393 0 0 40 4 2
+		// @hydro-local mat4_trs_quat z2 f32 ergo_anim.hydro 394 0 0 48 4 2
+		// @hydro-local mat4_trs_quat xx f32 ergo_anim.hydro 395 0 0 56 4 2
+		// @hydro-local mat4_trs_quat xy f32 ergo_anim.hydro 396 0 0 64 4 2
+		// @hydro-local mat4_trs_quat xz f32 ergo_anim.hydro 397 0 0 72 4 2
+		// @hydro-local mat4_trs_quat yy f32 ergo_anim.hydro 398 0 0 80 4 2
+		// @hydro-local mat4_trs_quat yz f32 ergo_anim.hydro 399 0 0 88 4 2
+		// @hydro-local mat4_trs_quat zz f32 ergo_anim.hydro 400 0 0 96 4 2
+		// @hydro-local mat4_trs_quat wx f32 ergo_anim.hydro 401 0 0 104 4 2
+		// @hydro-local mat4_trs_quat wy f32 ergo_anim.hydro 402 0 0 112 4 2
+		// @hydro-local mat4_trs_quat wz f32 ergo_anim.hydro 403 0 0 120 4 2
 		// @loc ergo_anim.hydro:383
 		align 4
 		mat4_trs_quat:
@@ -5434,7 +5430,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u8[16], l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, e0: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l4: u8[16]), align 16
 					r_s0 := a0
 					r_s2 := a1
 					r_s3 := a2
@@ -6413,7 +6409,7 @@ contract _hydro_cb_167
 			end
 
 		// @hydro-local anim_sample_vec3 sampler const*AnimSampler ergo_anim.hydro 449 1 0 0 8 7
-		// @hydro-local anim_sample_vec3 time f32 ergo_anim.hydro 449 0 0 0 4 3
+		// @hydro-local anim_sample_vec3 time f32 ergo_anim.hydro 449 0 0 16 4 3
 		// @hydro-local anim_sample_vec3 out *three.Vec3 ergo_anim.hydro 449 1 1 0 8 7
 		// @hydro-local anim_sample_vec3 kc u32 ergo_anim.hydro 453 1 2 0 4 6
 		// @hydro-local anim_sample_vec3 last u32 ergo_anim.hydro 460 1 3 0 4 6
@@ -6421,10 +6417,10 @@ contract _hydro_cb_167
 		// @hydro-local anim_sample_vec3 lo u32 ergo_anim.hydro 469 1 3 0 4 6
 		// @hydro-local anim_sample_vec3 b0 usize ergo_anim.hydro 470 1 2 0 8 6
 		// @hydro-local anim_sample_vec3 hi u32 ergo_anim.hydro 478 1 4 0 4 6
-		// @hydro-local anim_sample_vec3 t0 f32 ergo_anim.hydro 479 0 0 8 4 2
-		// @hydro-local anim_sample_vec3 t1 f32 ergo_anim.hydro 480 0 0 16 4 2
-		// @hydro-local anim_sample_vec3 dt f32 ergo_anim.hydro 481 0 0 24 4 2
-		// @hydro-local anim_sample_vec3 alpha f32 ergo_anim.hydro 482 0 0 32 4 2
+		// @hydro-local anim_sample_vec3 t0 f32 ergo_anim.hydro 479 0 0 24 4 2
+		// @hydro-local anim_sample_vec3 t1 f32 ergo_anim.hydro 480 0 0 32 4 2
+		// @hydro-local anim_sample_vec3 dt f32 ergo_anim.hydro 481 0 0 40 4 2
+		// @hydro-local anim_sample_vec3 alpha f32 ergo_anim.hydro 482 0 0 48 4 2
 		// @hydro-local anim_sample_vec3 b1 usize ergo_anim.hydro 488 1 3 0 8 6
 		// @loc ergo_anim.hydro:449
 		align 4
@@ -6434,7 +6430,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l9: u64, l10: u64, l11: u64, l12: u64, e0: u64, e1: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l9: u64, l10: u64, l11: u64, l12: u64), align 16
 					r_s0 := a0
 					mem64[stack + frame.l1] = a1
 					r_s1 := a2
@@ -6528,8 +6524,7 @@ contract _hydro_cb_167
 					.L83:
 					// @loc ergo_anim.hydro:460
 					t0 := r_s2
-					t0 -= 1
-					t0:32 := t0:32
+					t0:32 -= 1
 					r_s3 := t0
 					// @loc ergo_anim.hydro:461
 					addr_stack @t1, frame.l1
@@ -6617,8 +6612,7 @@ contract _hydro_cb_167
 					a1 := r_s2
 					a2 = mem64[stack + frame.l1]
 					invoke _find_key_lo
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					r_s3 := t0
 					// @loc ergo_anim.hydro:470
 					t0 := r_s3
@@ -6662,8 +6656,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_anim.hydro:478
 					t0 := r_s3
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					r_s4 := t0
 					// @loc ergo_anim.hydro:479
 					t0 = mem64[r_s0]
@@ -7128,23 +7121,23 @@ contract _hydro_cb_167
 			end
 
 		// @hydro-local anim_sample_quat sampler const*AnimSampler ergo_anim.hydro 494 1 0 0 8 7
-		// @hydro-local anim_sample_quat time f32 ergo_anim.hydro 494 0 0 0 4 3
+		// @hydro-local anim_sample_quat time f32 ergo_anim.hydro 494 0 0 16 4 3
 		// @hydro-local anim_sample_quat out *Quat ergo_anim.hydro 494 1 1 0 8 7
 		// @hydro-local anim_sample_quat kc u32 ergo_anim.hydro 500 1 3 0 4 6
-		// @hydro-local anim_sample_quat q0 Quat ergo_anim.hydro 502 0 0 8 16 2
+		// @hydro-local anim_sample_quat q0 Quat ergo_anim.hydro 502 0 0 48 16 2
 		// @hydro-local anim_sample_quat last u32 ergo_anim.hydro 511 1 2 0 4 6
 		// @hydro-local anim_sample_quat base usize ergo_anim.hydro 513 1 2 0 8 6
-		// @hydro-local anim_sample_quat ql Quat ergo_anim.hydro 514 0 0 24 16 2
+		// @hydro-local anim_sample_quat ql Quat ergo_anim.hydro 514 0 0 64 16 2
 		// @hydro-local anim_sample_quat lo u32 ergo_anim.hydro 524 1 3 0 4 6
 		// @hydro-local anim_sample_quat b0 usize ergo_anim.hydro 525 1 2 0 8 6
-		// @hydro-local anim_sample_quat qa Quat ergo_anim.hydro 526 0 0 40 16 2
+		// @hydro-local anim_sample_quat qa Quat ergo_anim.hydro 526 0 0 80 16 2
 		// @hydro-local anim_sample_quat hi u32 ergo_anim.hydro 537 1 2 0 4 6
-		// @hydro-local anim_sample_quat t0 f32 ergo_anim.hydro 538 0 0 56 4 2
-		// @hydro-local anim_sample_quat t1 f32 ergo_anim.hydro 539 0 0 64 4 2
-		// @hydro-local anim_sample_quat dt f32 ergo_anim.hydro 540 0 0 72 4 2
+		// @hydro-local anim_sample_quat t0 f32 ergo_anim.hydro 538 0 0 24 4 2
+		// @hydro-local anim_sample_quat t1 f32 ergo_anim.hydro 539 0 0 32 4 2
+		// @hydro-local anim_sample_quat dt f32 ergo_anim.hydro 540 0 0 40 4 2
 		// @hydro-local anim_sample_quat alpha f32 ergo_anim.hydro 541 1 4 0 4 6
 		// @hydro-local anim_sample_quat b1 usize ergo_anim.hydro 547 1 2 0 8 6
-		// @hydro-local anim_sample_quat qb Quat ergo_anim.hydro 548 0 0 80 16 2
+		// @hydro-local anim_sample_quat qb Quat ergo_anim.hydro 548 0 0 96 16 2
 		// @loc ergo_anim.hydro:494
 		align 4
 		anim_sample_quat:
@@ -7153,7 +7146,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l4: u8[16], l7: u8[16], l10: u8[16], l12: u64, l13: u64, l14: u64, l17: u8[16], e0: u64, e1: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l12: u64, l13: u64, l14: u64, l4: u8[16], l7: u8[16], l10: u8[16], l17: u8[16]), align 16
 					r_s0 := a0
 					mem64[stack + frame.l1] = a1
 					r_s1 := a2
@@ -7276,8 +7269,7 @@ contract _hydro_cb_167
 					.L93:
 					// @loc ergo_anim.hydro:511
 					t0 := r_s3
-					t0 -= 1
-					t0:32 := t0:32
+					t0:32 -= 1
 					r_s2 := t0
 					// @loc ergo_anim.hydro:512
 					addr_stack @t1, frame.l1
@@ -7385,8 +7377,7 @@ contract _hydro_cb_167
 					a1 := r_s3
 					a2 = mem64[stack + frame.l1]
 					invoke _find_key_lo
-					t0 := r0
-					t0:32 := t0:32
+					t0:32 := r0:32
 					r_s3 := t0
 					// @loc ergo_anim.hydro:525
 					t0 := r_s3
@@ -7450,8 +7441,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_anim.hydro:537
 					t0 := r_s3
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					r_s2 := t0
 					// @loc ergo_anim.hydro:538
 					t0 = mem64[r_s0]
@@ -7682,13 +7672,13 @@ contract _hydro_cb_167
 			end
 
 		// @hydro-local _apply_clip_at clip const*AnimClip ergo_anim.hydro 557 1 3 0 8 7
-		// @hydro-local _apply_clip_at scene *three.Scene ergo_anim.hydro 557 0 0 0 8 3
-		// @hydro-local _apply_clip_at t f32 ergo_anim.hydro 557 0 0 8 4 3
+		// @hydro-local _apply_clip_at scene *three.Scene ergo_anim.hydro 557 0 0 16 8 3
+		// @hydro-local _apply_clip_at t f32 ergo_anim.hydro 557 0 0 24 4 3
 		// @hydro-local _apply_clip_at i u32 ergo_anim.hydro 558 1 4 0 4 4
 		// @hydro-local _apply_clip_at ch const*AnimChannel ergo_anim.hydro 559 1 1 0 8 6
 		// @hydro-local _apply_clip_at nd *three.SceneNode ergo_anim.hydro 561 1 0 0 8 6
 		// @hydro-local _apply_clip_at samp const*AnimSampler ergo_anim.hydro 563 1 2 0 8 6
-		// @hydro-local _apply_clip_at q Quat ergo_anim.hydro 571 0 0 16 16 2
+		// @hydro-local _apply_clip_at q Quat ergo_anim.hydro 571 0 0 32 16 2
 		// @loc ergo_anim.hydro:557
 		align 4
 		_apply_clip_at:
@@ -7697,7 +7687,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l7: u8[16], e0: u64, e1: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l7: u8[16]), align 16
 					r_s3 := a0
 					mem64[stack + frame.l1] = a1
 					mem64[stack + frame.l2] = a2
@@ -7715,8 +7705,7 @@ contract _hydro_cb_167
 					t0 = mem64[r_s3 + 16]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s4
-					t1 = 16
-					t0 *= t1
+					t0 <<= 4
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s1 := t0
@@ -7796,8 +7785,7 @@ contract _hydro_cb_167
 						end
 					end
 					.L101:
-					r_s4 += 1
-					r_s4:32 := r_s4:32
+					r_s4:32 += 1
 					goto .L100
 					.L102:
 					.L99:
@@ -8129,7 +8117,7 @@ contract _hydro_cb_167
 				frame save abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 					r_s1 := a0
 					r_s0 := a1
-					r_s7:32 := r_s7:32
+					r_s7:32 := a2:32
 					// @loc ergo_anim.hydro:598
 					if r_s1 == 0 then
 						goto .L117
@@ -8158,8 +8146,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_anim.hydro:602
 					t0 := r_s8
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 := r_s0
 					t0 += t1
 					mem64[stack + frame.e1] = t0
@@ -8170,8 +8157,7 @@ contract _hydro_cb_167
 					mem64[t1 + 16] = t0
 					mem64[t1 + 24] = t0
 					.L119:
-					r_s8 += 1
-					r_s8:32 := r_s8:32
+					r_s8:32 += 1
 					goto .L118
 					.L120:
 					// @loc ergo_anim.hydro:604
@@ -8213,8 +8199,7 @@ contract _hydro_cb_167
 					elseif_arch x86
 						movd xmm2, @a2:32
 					end
-					r_s2 := a3
-					r_s2:32 := r_s2:32
+					r_s2:32 := a3:32
 					// @loc ergo_anim.hydro:611
 					if r_s0 == 0 then
 						goto .L123
@@ -8249,8 +8234,7 @@ contract _hydro_cb_167
 					t0 = mem64[r_s0]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s8
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					t0 = mem32[t0 + 20]
@@ -8261,8 +8245,7 @@ contract _hydro_cb_167
 						goto .L126
 					end
 					.L125:
-					r_s8 += 1
-					r_s8:32 := r_s8:32
+					r_s8:32 += 1
 					goto .L124
 					.L126:
 					// @loc ergo_anim.hydro:621
@@ -8282,8 +8265,7 @@ contract _hydro_cb_167
 						r_s7 := t0
 						// @loc ergo_anim.hydro:626
 						t0 = mem32[r_s0 + 12]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem32[r_s0 + 12] = t0
 					end
 					// @loc ergo_anim.hydro:628
@@ -8297,8 +8279,7 @@ contract _hydro_cb_167
 					t0 = mem64[r_s0]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s7
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
@@ -8344,11 +8325,11 @@ contract _hydro_cb_167
 
 		// @hydro-local anim_mixer_update m *AnimMixer ergo_anim.hydro 644 1 2 0 8 7
 		// @hydro-local anim_mixer_update scene *three.Scene ergo_anim.hydro 644 1 3 0 8 7
-		// @hydro-local anim_mixer_update dt f32 ergo_anim.hydro 644 0 0 0 4 3
+		// @hydro-local anim_mixer_update dt f32 ergo_anim.hydro 644 0 0 24 4 3
 		// @hydro-local anim_mixer_update i u32 ergo_anim.hydro 646 1 1 0 4 4
 		// @hydro-local anim_mixer_update tr *AnimTrack ergo_anim.hydro 647 1 0 0 8 6
 		// @hydro-local anim_mixer_update t f32 ergo_anim.hydro 649 1 4 0 4 6
-		// @hydro-local anim_mixer_update dur f32 ergo_anim.hydro 650 0 0 8 4 2
+		// @hydro-local anim_mixer_update dur f32 ergo_anim.hydro 650 0 0 32 4 2
 		// @loc ergo_anim.hydro:644
 		align 4
 		anim_mixer_update:
@@ -8357,7 +8338,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l6: u64, e0: u64, e1: u64, e2: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l6: u64), align 16
 					r_s2 := a0
 					r_s3 := a1
 					mem64[stack + frame.l2] = a2
@@ -8389,8 +8370,7 @@ contract _hydro_cb_167
 					t0 = mem64[r_s2]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s1
-					t1 = 32
-					t0 *= t1
+					t0 <<= 5
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s0 := t0
@@ -8744,8 +8724,7 @@ contract _hydro_cb_167
 					invoke _apply_clip_at
 					.L133:
 					.L131:
-					r_s1 += 1
-					r_s1:32 := r_s1:32
+					r_s1:32 += 1
 					goto .L130
 					.L132:
 					.L127:
@@ -8835,8 +8814,7 @@ contract _hydro_cb_167
 					if r_s2 == 0 then
 						// @loc ergo_anim.hydro:689
 						t0 := r_s0
-						t1 = 64
-						t0 *= t1
+						t0 <<= 6
 						t1 := r_s3
 						t0 += t1
 						a0 := t0
@@ -8844,8 +8822,7 @@ contract _hydro_cb_167
 					else
 						// @loc ergo_anim.hydro:691
 						t0 := r_s0
-						t1 = 64
-						t0 *= t1
+						t0 <<= 6
 						t1 := r_s3
 						t0 += t1
 						a0 := t0
@@ -8855,16 +8832,14 @@ contract _hydro_cb_167
 						t0 = mem64[r_s1 + 8]
 						mem64[stack + frame.e1] = t0
 						t0 := r_s0
-						t1 = 64
-						t0 *= t1
+						t0 <<= 6
 						t1 = mem64[stack + frame.e1]
 						t0 += t1
 						a2 := t0
 						invoke three.mat4_mul
 					end
 					.L150:
-					r_s0 += 1
-					r_s0:32 := r_s0:32
+					r_s0:32 += 1
 					goto .L149
 					.L151:
 					// @loc ergo_anim.hydro:694
@@ -8894,8 +8869,7 @@ contract _hydro_cb_167
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64), align 16
 					r_s3 := a0
-					r_s4 := a1
-					r_s4:32 := r_s4:32
+					r_s4:32 := a1:32
 					// @loc ergo_anim.hydro:699
 					if r_s3 == 0 then
 						goto .L154
@@ -8938,8 +8912,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_anim.hydro:708
 					t0 := r_s2
-					t1 = 64
-					t0 *= t1
+					t0 <<= 6
 					t1 := r_s3
 					t0 += t1
 					r_s6 := t0
@@ -9112,8 +9085,7 @@ contract _hydro_cb_167
 					movi @t0, 1065353216
 					mem32[r_s7 + t1 * 4] = t0
 					.L156:
-					r_s2 += 1
-					r_s2:32 := r_s2:32
+					r_s2:32 += 1
 					goto .L155
 					.L157:
 					// @loc ergo_anim.hydro:730
@@ -9123,62 +9095,62 @@ contract _hydro_cb_167
 				ret
 			end
 
-		// @hydro-local skin_deform_vertices_cpu desc const*SkinDeformDesc ergo_anim.hydro 734 0 0 0 8 3
-		// @hydro-local skin_deform_vertices_cpu src_vs const*three.Vertex ergo_anim.hydro 745 0 0 8 8 2
-		// @hydro-local skin_deform_vertices_cpu dst_vs *three.Vertex ergo_anim.hydro 746 0 0 16 8 2
-		// @hydro-local skin_deform_vertices_cpu sws const*SkinVertWeight ergo_anim.hydro 747 0 0 24 8 2
-		// @hydro-local skin_deform_vertices_cpu jmats const*three.Mat4 ergo_anim.hydro 748 0 0 32 8 2
-		// @hydro-local skin_deform_vertices_cpu jcnt u32 ergo_anim.hydro 749 0 0 40 4 2
+		// @hydro-local skin_deform_vertices_cpu desc const*SkinDeformDesc ergo_anim.hydro 734 0 0 16 8 3
+		// @hydro-local skin_deform_vertices_cpu src_vs const*three.Vertex ergo_anim.hydro 745 0 0 24 8 2
+		// @hydro-local skin_deform_vertices_cpu dst_vs *three.Vertex ergo_anim.hydro 746 0 0 32 8 2
+		// @hydro-local skin_deform_vertices_cpu sws const*SkinVertWeight ergo_anim.hydro 747 0 0 40 8 2
+		// @hydro-local skin_deform_vertices_cpu jmats const*three.Mat4 ergo_anim.hydro 748 0 0 48 8 2
+		// @hydro-local skin_deform_vertices_cpu jcnt u32 ergo_anim.hydro 749 0 0 56 4 2
 		// @hydro-local skin_deform_vertices_cpu i u32 ergo_anim.hydro 751 1 4 0 4 4
 		// @hydro-local skin_deform_vertices_cpu sv const*three.Vertex ergo_anim.hydro 752 1 0 0 8 6
 		// @hydro-local skin_deform_vertices_cpu dv *three.Vertex ergo_anim.hydro 753 1 2 0 8 6
 		// @hydro-local skin_deform_vertices_cpu sw const*SkinVertWeight ergo_anim.hydro 754 1 3 0 8 6
-		// @hydro-local skin_deform_vertices_cpu px f32 ergo_anim.hydro 757 0 0 48 4 2
-		// @hydro-local skin_deform_vertices_cpu py f32 ergo_anim.hydro 758 0 0 56 4 2
-		// @hydro-local skin_deform_vertices_cpu pz f32 ergo_anim.hydro 759 0 0 64 4 2
-		// @hydro-local skin_deform_vertices_cpu pw f32 ergo_anim.hydro 760 0 0 72 4 2
-		// @hydro-local skin_deform_vertices_cpu nx f32 ergo_anim.hydro 761 0 0 80 4 2
-		// @hydro-local skin_deform_vertices_cpu ny f32 ergo_anim.hydro 762 0 0 88 4 2
-		// @hydro-local skin_deform_vertices_cpu nz f32 ergo_anim.hydro 763 0 0 96 4 2
-		// @hydro-local skin_deform_vertices_cpu nw f32 ergo_anim.hydro 764 0 0 104 4 2
-		// @hydro-local skin_deform_vertices_cpu u f32 ergo_anim.hydro 765 0 0 112 4 2
-		// @hydro-local skin_deform_vertices_cpu v f32 ergo_anim.hydro 766 0 0 120 4 2
-		// @hydro-local skin_deform_vertices_cpu cr f32 ergo_anim.hydro 767 0 0 128 4 2
-		// @hydro-local skin_deform_vertices_cpu cg f32 ergo_anim.hydro 768 0 0 136 4 2
-		// @hydro-local skin_deform_vertices_cpu m00 f32 ergo_anim.hydro 770 0 0 144 4 2
-		// @hydro-local skin_deform_vertices_cpu m01 f32 ergo_anim.hydro 771 0 0 152 4 2
-		// @hydro-local skin_deform_vertices_cpu m02 f32 ergo_anim.hydro 772 0 0 160 4 2
-		// @hydro-local skin_deform_vertices_cpu m03 f32 ergo_anim.hydro 773 0 0 168 4 2
-		// @hydro-local skin_deform_vertices_cpu m10 f32 ergo_anim.hydro 774 0 0 176 4 2
-		// @hydro-local skin_deform_vertices_cpu m11 f32 ergo_anim.hydro 775 0 0 184 4 2
-		// @hydro-local skin_deform_vertices_cpu m12 f32 ergo_anim.hydro 776 0 0 192 4 2
-		// @hydro-local skin_deform_vertices_cpu m13 f32 ergo_anim.hydro 777 0 0 200 4 2
-		// @hydro-local skin_deform_vertices_cpu m20 f32 ergo_anim.hydro 778 0 0 208 4 2
-		// @hydro-local skin_deform_vertices_cpu m21 f32 ergo_anim.hydro 779 0 0 216 4 2
-		// @hydro-local skin_deform_vertices_cpu m22 f32 ergo_anim.hydro 780 0 0 224 4 2
-		// @hydro-local skin_deform_vertices_cpu m23 f32 ergo_anim.hydro 781 0 0 232 4 2
-		// @hydro-local skin_deform_vertices_cpu wsum f32 ergo_anim.hydro 782 0 0 240 4 2
+		// @hydro-local skin_deform_vertices_cpu px f32 ergo_anim.hydro 757 0 0 64 4 2
+		// @hydro-local skin_deform_vertices_cpu py f32 ergo_anim.hydro 758 0 0 72 4 2
+		// @hydro-local skin_deform_vertices_cpu pz f32 ergo_anim.hydro 759 0 0 80 4 2
+		// @hydro-local skin_deform_vertices_cpu pw f32 ergo_anim.hydro 760 0 0 88 4 2
+		// @hydro-local skin_deform_vertices_cpu nx f32 ergo_anim.hydro 761 0 0 96 4 2
+		// @hydro-local skin_deform_vertices_cpu ny f32 ergo_anim.hydro 762 0 0 104 4 2
+		// @hydro-local skin_deform_vertices_cpu nz f32 ergo_anim.hydro 763 0 0 112 4 2
+		// @hydro-local skin_deform_vertices_cpu nw f32 ergo_anim.hydro 764 0 0 120 4 2
+		// @hydro-local skin_deform_vertices_cpu u f32 ergo_anim.hydro 765 0 0 128 4 2
+		// @hydro-local skin_deform_vertices_cpu v f32 ergo_anim.hydro 766 0 0 136 4 2
+		// @hydro-local skin_deform_vertices_cpu cr f32 ergo_anim.hydro 767 0 0 144 4 2
+		// @hydro-local skin_deform_vertices_cpu cg f32 ergo_anim.hydro 768 0 0 152 4 2
+		// @hydro-local skin_deform_vertices_cpu m00 f32 ergo_anim.hydro 770 0 0 160 4 2
+		// @hydro-local skin_deform_vertices_cpu m01 f32 ergo_anim.hydro 771 0 0 168 4 2
+		// @hydro-local skin_deform_vertices_cpu m02 f32 ergo_anim.hydro 772 0 0 176 4 2
+		// @hydro-local skin_deform_vertices_cpu m03 f32 ergo_anim.hydro 773 0 0 184 4 2
+		// @hydro-local skin_deform_vertices_cpu m10 f32 ergo_anim.hydro 774 0 0 192 4 2
+		// @hydro-local skin_deform_vertices_cpu m11 f32 ergo_anim.hydro 775 0 0 200 4 2
+		// @hydro-local skin_deform_vertices_cpu m12 f32 ergo_anim.hydro 776 0 0 208 4 2
+		// @hydro-local skin_deform_vertices_cpu m13 f32 ergo_anim.hydro 777 0 0 216 4 2
+		// @hydro-local skin_deform_vertices_cpu m20 f32 ergo_anim.hydro 778 0 0 224 4 2
+		// @hydro-local skin_deform_vertices_cpu m21 f32 ergo_anim.hydro 779 0 0 232 4 2
+		// @hydro-local skin_deform_vertices_cpu m22 f32 ergo_anim.hydro 780 0 0 240 4 2
+		// @hydro-local skin_deform_vertices_cpu m23 f32 ergo_anim.hydro 781 0 0 248 4 2
+		// @hydro-local skin_deform_vertices_cpu wsum f32 ergo_anim.hydro 782 0 0 256 4 2
 		// @hydro-local skin_deform_vertices_cpu k u64 ergo_anim.hydro 784 1 1 0 8 4
-		// @hydro-local skin_deform_vertices_cpu wt f32 ergo_anim.hydro 785 0 0 248 4 2
+		// @hydro-local skin_deform_vertices_cpu wt f32 ergo_anim.hydro 785 0 0 264 4 2
 		// @hydro-local skin_deform_vertices_cpu ji u32 ergo_anim.hydro 786 1 0 0 4 6
 		// @hydro-local skin_deform_vertices_cpu jm const*three.Mat4 ergo_anim.hydro 788 1 0 0 8 6
-		// @hydro-local skin_deform_vertices_cpu opx f32 ergo_anim.hydro 806 0 0 256 4 2
-		// @hydro-local skin_deform_vertices_cpu opy f32 ergo_anim.hydro 807 0 0 264 4 2
-		// @hydro-local skin_deform_vertices_cpu opz f32 ergo_anim.hydro 808 0 0 272 4 2
-		// @hydro-local skin_deform_vertices_cpu c00 f32 ergo_anim.hydro 810 0 0 280 4 2
-		// @hydro-local skin_deform_vertices_cpu c01 f32 ergo_anim.hydro 811 0 0 288 4 2
-		// @hydro-local skin_deform_vertices_cpu c02 f32 ergo_anim.hydro 812 0 0 296 4 2
-		// @hydro-local skin_deform_vertices_cpu c10 f32 ergo_anim.hydro 813 0 0 304 4 2
-		// @hydro-local skin_deform_vertices_cpu c11 f32 ergo_anim.hydro 814 0 0 312 4 2
-		// @hydro-local skin_deform_vertices_cpu c12 f32 ergo_anim.hydro 815 0 0 320 4 2
-		// @hydro-local skin_deform_vertices_cpu c20 f32 ergo_anim.hydro 816 0 0 328 4 2
-		// @hydro-local skin_deform_vertices_cpu c21 f32 ergo_anim.hydro 817 0 0 336 4 2
-		// @hydro-local skin_deform_vertices_cpu c22 f32 ergo_anim.hydro 818 0 0 344 4 2
-		// @hydro-local skin_deform_vertices_cpu onx f32 ergo_anim.hydro 820 0 0 352 4 2
-		// @hydro-local skin_deform_vertices_cpu ony f32 ergo_anim.hydro 821 0 0 360 4 2
-		// @hydro-local skin_deform_vertices_cpu onz f32 ergo_anim.hydro 822 0 0 368 4 2
-		// @hydro-local skin_deform_vertices_cpu nlen f32 ergo_anim.hydro 823 0 0 376 4 2
-		// @hydro-local skin_deform_vertices_cpu inv f32 ergo_anim.hydro 825 0 0 384 4 2
+		// @hydro-local skin_deform_vertices_cpu opx f32 ergo_anim.hydro 806 0 0 272 4 2
+		// @hydro-local skin_deform_vertices_cpu opy f32 ergo_anim.hydro 807 0 0 280 4 2
+		// @hydro-local skin_deform_vertices_cpu opz f32 ergo_anim.hydro 808 0 0 288 4 2
+		// @hydro-local skin_deform_vertices_cpu c00 f32 ergo_anim.hydro 810 0 0 296 4 2
+		// @hydro-local skin_deform_vertices_cpu c01 f32 ergo_anim.hydro 811 0 0 304 4 2
+		// @hydro-local skin_deform_vertices_cpu c02 f32 ergo_anim.hydro 812 0 0 312 4 2
+		// @hydro-local skin_deform_vertices_cpu c10 f32 ergo_anim.hydro 813 0 0 320 4 2
+		// @hydro-local skin_deform_vertices_cpu c11 f32 ergo_anim.hydro 814 0 0 328 4 2
+		// @hydro-local skin_deform_vertices_cpu c12 f32 ergo_anim.hydro 815 0 0 336 4 2
+		// @hydro-local skin_deform_vertices_cpu c20 f32 ergo_anim.hydro 816 0 0 344 4 2
+		// @hydro-local skin_deform_vertices_cpu c21 f32 ergo_anim.hydro 817 0 0 352 4 2
+		// @hydro-local skin_deform_vertices_cpu c22 f32 ergo_anim.hydro 818 0 0 360 4 2
+		// @hydro-local skin_deform_vertices_cpu onx f32 ergo_anim.hydro 820 0 0 368 4 2
+		// @hydro-local skin_deform_vertices_cpu ony f32 ergo_anim.hydro 821 0 0 376 4 2
+		// @hydro-local skin_deform_vertices_cpu onz f32 ergo_anim.hydro 822 0 0 384 4 2
+		// @hydro-local skin_deform_vertices_cpu nlen f32 ergo_anim.hydro 823 0 0 392 4 2
+		// @hydro-local skin_deform_vertices_cpu inv f32 ergo_anim.hydro 825 0 0 400 4 2
 		// @loc ergo_anim.hydro:734
 		align 4
 		skin_deform_vertices_cpu:
@@ -9187,7 +9159,7 @@ contract _hydro_cb_167
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, e0: u64, e1: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64), align 16
 					mem64[stack + frame.l0] = a0
 					// @loc ergo_anim.hydro:735
 					t0 := a0
@@ -9664,8 +9636,7 @@ contract _hydro_cb_167
 					end
 					// @loc ergo_anim.hydro:788
 					t0 := r_s0
-					t1 = 64
-					t0 *= t1
+					t0 <<= 6
 					t1 = mem64[stack + frame.l4]
 					t0 += t1
 					r_s0 := t0
@@ -11571,8 +11542,7 @@ contract _hydro_cb_167
 					t0 = mem64[stack + frame.l21]
 					mem32[r_s2 + 44] = t0
 					.L162:
-					r_s4 += 1
-					r_s4:32 := r_s4:32
+					r_s4:32 += 1
 					goto .L161
 					.L163:
 					// @loc ergo_anim.hydro:848
@@ -11589,7 +11559,7 @@ contract _hydro_cb_167
 		// @hydro-input kind=hydro path=ergo_anim.hydro ver=1.0.0 blake3=684e5f81713b9b112eaf1898ee9cfc64b12dfbed11a58bb09beaa26580b3ed41
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=61db7a46dc8ccc0f6a23c9aab1bb26037aabd75bf9724fd65955985d2b50abb8
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=a08dfd1b17565b6a69c38be762ecd0f35439ceeec09f55fd7e5345f0d6ec8ed4
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=df01a6fbab31ad72634c3b680ce60190c89cea52d6408dff3d5d59915a5a0af8
