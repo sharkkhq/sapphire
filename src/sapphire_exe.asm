@@ -179,6 +179,8 @@ align 4
 include once "verify_isa.asm"
 align 4
 include once "verify.asm"
+align 4
+include once "verify_equiv.asm"
 end
 
 region bss, write, nobits, align=16

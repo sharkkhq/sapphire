@@ -6230,6 +6230,21 @@ run_prove_cmd:
 				goto .rpc_ret
 			end
 
+			// Dispatch --equiv (cross-ABI equivalence) or --opt-equiv (optimizer translation validation)
+			t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+			t0 &= sapphire.PROVEF_EQUIV
+			if t0 ~= 0 then
+				a0 = cfg
+				invoke verify_equiv.run_equiv_cmd
+				goto .rpc_ret
+			end
+			t0 = mem64[cfg + cli.CFG_OPT_EQUIV]
+			if t0 ~= 0 then
+				a0 = cfg
+				invoke verify_equiv.run_opt_equiv_cmd
+				goto .rpc_ret
+			end
+
 			invoke toml.discover_and_load
 			if r0 == 0 then
 				r0 = 1

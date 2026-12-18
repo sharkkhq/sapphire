@@ -4102,6 +4102,8 @@ align 4
 include once "verify_isa.asm"
 align 4
 include once "verify.asm"
+align 4
+include once "verify_equiv.asm"
 
 align 8
 if_abi darwin_a64
