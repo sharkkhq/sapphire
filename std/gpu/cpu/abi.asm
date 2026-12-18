@@ -41,10 +41,13 @@ struct CpuTexDesc, layout=c
 	fmt:        u32 // +20: CPU_TEX_FMT_*
 	flags:      u32 // +24: bit0=CLAMP, bit1=MIN_NEAREST, [3:2]=MIP_F, [6:4]=ANISO, [8:7]=MAG
 	mip_levels: u32 // +28: mip count (0 or 1 = single mip)
-	_rsv0:      u64 // +32
+	depth:      u32 // +32: volume depth in slices (0 or 1 = 2D)
+	slice_pitch: u32 // +36: bytes between slices (pitch * height for 3D)
 	_rsv1:      u64 // +40
 end
 assert CpuTexDesc.SIZE == 48
+assert CpuTexDesc.depth == 32
+assert CpuTexDesc.slice_pitch == 36
 
 // ---- Helper Function Vtable (72 bytes, 8-byte aligned, PIC-safe) ----
 // All helpers take <= 4 GP args (6-ABI compliant) and preserve callee-saved regs + pin.
@@ -169,6 +172,25 @@ contract sample2d_lod_helper
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 896
 	stack_net 0
+end
+
+// hydro: function sample3d_rgba_f32(tex_desc: *const CpuTexDesc, u: f32, v: f32, w: f32, out_rgba: *f32)
+if_abi win64_x64
+	contract sample3d_rgba_f32
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 1024
+		stack_net 0
+	end
+else
+	contract sample3d_rgba_f32
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 1024
+		stack_net 0
+	end
 end
 
 contract _sample_desc_2d
@@ -987,6 +1009,253 @@ _sample_desc_2d:
 			movi @t0:32, 0x3F800000
 			mem32[out + 12] = t0:32
 
+			.done:
+		end
+		ret
+	end
+
+// sample3d_rgba_f32(tex_desc: arg0, u: arg1, v: arg2, w: arg3, out_rgba: arg4)
+// Trilinear 3D sampler: 8-tap hardware-equivalent across RGBA8/RGBA32F/R32F/BGRA8/R8/RGBA16F with CLAMP/REPEAT.
+align 4
+sample3d_rgba_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let out @ abi.s0, td @ abi.s1, ub @ abi.s2, vb @ abi.s3, wb @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(d0: CpuTexDesc, d1: CpuTexDesc, uv: u32[2], c0: u32[4], c1: u32[4], ub: u32, vb: u32, wb: u32, z0: u32, z1: u32, fz: u32, flags: u32, depth: u32, spitch: u64, nearest: u32), align 16
+			out := t0
+			td := a0
+			ub := a1
+			vb := a2
+			wb := a3
+			if td == 0 then
+				goto .zero
+			end
+			if out == 0 then
+				goto .done
+			end
+			t0:32 = mem32[td + CpuTexDesc.width]
+			if t0:32 == 0 then
+				goto .zero
+			end
+			t0:32 = mem32[td + CpuTexDesc.height]
+			if t0:32 == 0 then
+				goto .zero
+			end
+			t0:32 = mem32[td + CpuTexDesc.depth]
+			if t0:32 == 0 then
+				t0:32 = 1
+			end
+			mem32[stack + frame.depth] = t0:32
+			t0:32 = mem32[td + CpuTexDesc.flags]
+			mem32[stack + frame.flags] = t0:32
+			t0:32 &= CPU_TEX_FILTER_NEAREST
+			if t0:32 ~= 0 then
+				t0:32 = 1
+			else
+				t0:32 = 0
+			end
+			mem32[stack + frame.nearest] = t0:32
+			mem32[stack + frame.ub] = ub:32
+			mem32[stack + frame.vb] = vb:32
+			mem32[stack + frame.wb] = wb:32
+			mem32[stack + frame.uv + 0] = ub:32
+			mem32[stack + frame.uv + 4] = vb:32
+
+			// Guard null data_ptr before adding z * slice_pitch
+			t0 = mem64[td + CpuTexDesc.data_ptr]
+			if t0 == 0 then
+				goto .zero
+			end
+
+			// slice_pitch = td.slice_pitch or stride * height (64-bit math)
+			t0:32 = mem32[td + CpuTexDesc.slice_pitch]
+			if t0:32 == 0 then
+				t0:32 = mem32[td + CpuTexDesc.stride]
+				t1:32 = mem32[td + CpuTexDesc.height]
+				t0 *= t1
+			end
+			mem64[stack + frame.spitch] = t0
+			if t0 == 0 then
+				goto .zero
+			end
+
+			// Compute z0/fz (nearest: floor(w*depth), fz=0; linear: floor(w*depth - 0.5))
+			t0:32 = mem32[stack + frame.nearest]
+			if t0:32 ~= 0 then
+				if_arch aarch64
+					ldr w9, [sp, frame.wb]
+					fmov s0, w9
+					ldr w10, [sp, frame.depth]
+					ucvtf s1, w10
+					fmul s0, s0, s1
+					frintm s3, s0
+					fcvtzs w9, s3
+					str w9, [sp, frame.z0]
+				else
+					mov r10d, dword [rsp + frame.wb]
+					movd xmm0, r10d
+					mov r11d, dword [rsp + frame.depth]
+					cvtsi2ss xmm1, r11d
+					mulss xmm0, xmm1
+					cvttss2si r10d, xmm0
+					cvtsi2ss xmm3, r10d
+					ucomiss xmm3, xmm0
+					jbe .x64_z_nok
+					sub r10d, 1
+					.x64_z_nok:
+					mov dword [rsp + frame.z0], r10d
+				end
+				t0:32 = 0
+				mem32[stack + frame.fz] = t0:32
+				t0:32 = mem32[stack + frame.z0]
+				mem32[stack + frame.z1] = t0:32
+			else
+				if_arch aarch64
+					ldr w9, [sp, frame.wb]
+					fmov s0, w9
+					ldr w10, [sp, frame.depth]
+					ucvtf s1, w10
+					fmul s0, s0, s1
+					movi w9, 0x3F000000
+					fmov s2, w9
+					fsub s0, s0, s2
+					frintm s3, s0
+					fsub s4, s0, s3
+					fmov w9, s4
+					str w9, [sp, frame.fz]
+					fcvtzs w9, s3
+					str w9, [sp, frame.z0]
+				else
+					mov r10d, dword [rsp + frame.wb]
+					movd xmm0, r10d
+					mov r11d, dword [rsp + frame.depth]
+					cvtsi2ss xmm1, r11d
+					mulss xmm0, xmm1
+					movi r10d, 0x3F000000
+					movd xmm2, r10d
+					subss xmm0, xmm2
+					cvttss2si r10d, xmm0
+					cvtsi2ss xmm3, r10d
+					ucomiss xmm3, xmm0
+					jbe .x64_lz_ok
+					sub r10d, 1
+					cvtsi2ss xmm3, r10d
+					.x64_lz_ok:
+					subss xmm0, xmm3
+					movd r11d, xmm0
+					mov dword [rsp + frame.fz], r11d
+					mov dword [rsp + frame.z0], r10d
+				end
+				t0:32 = mem32[stack + frame.z0]
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[stack + frame.z1] = t1:32
+			end
+
+			// Wrap/clamp z0, z1
+			a0:32 = mem32[stack + frame.z0]
+			a1:32 = mem32[stack + frame.depth]
+			a2:32 = mem32[stack + frame.flags]
+			invoke _wrap_coord
+			mem32[stack + frame.z0] = r0:32
+			a0:32 = mem32[stack + frame.z1]
+			a1:32 = mem32[stack + frame.depth]
+			a2:32 = mem32[stack + frame.flags]
+			invoke _wrap_coord
+			mem32[stack + frame.z1] = r0:32
+
+			// Copy CpuTexDesc to stack sub-descriptors d0/d1 and bias data_ptr by z * slice_pitch
+			a0 = 0
+			addr_stack @a2, frame.d0
+			a1 = td
+			while a0 <u 48 do
+				t0 = mem64[a1 + a0]
+				mem64[a2 + a0] = t0
+				a0 += 8
+			end
+			addr_stack @a2, frame.d1
+			a1 := td
+			a0 = 0
+			while a0 <u 48 do
+				t0 = mem64[a1 + a0]
+				mem64[a2 + a0] = t0
+				a0 += 8
+			end
+			t0 = mem64[stack + frame.spitch]
+			t1:32 = mem32[stack + frame.z0]
+			t1 *= t0
+			t0 = mem64[td + CpuTexDesc.data_ptr]
+			t0 += t1
+			mem64[stack + frame.d0 + CpuTexDesc.data_ptr] = t0
+			t0 = mem64[stack + frame.spitch]
+			t1:32 = mem32[stack + frame.z1]
+			t1 *= t0
+			t0 = mem64[td + CpuTexDesc.data_ptr]
+			t0 += t1
+			mem64[stack + frame.d1 + CpuTexDesc.data_ptr] = t0
+
+			// Sample slice z0 (2D sampler handles xy linear/nearest + all formats)
+			addr_stack @a0, frame.d0
+			addr_stack @a1, frame.uv
+			addr_stack @a2, frame.c0
+			invoke _sample_desc_2d
+			t0:32 = mem32[stack + frame.nearest]
+			if t0:32 ~= 0 then
+				a0 := out
+				addr_stack @a1, frame.c0
+				t0 = mem64[a1 + 0]
+				mem64[a0 + 0] = t0
+				t0 = mem64[a1 + 8]
+				mem64[a0 + 8] = t0
+				goto .done
+			end
+			addr_stack @a0, frame.d1
+			addr_stack @a1, frame.uv
+			addr_stack @a2, frame.c1
+			invoke _sample_desc_2d
+
+			// Blend c0 + (c1 - c0) * fz (unfused for dual-arch bit parity)
+			if_arch aarch64
+				add x10, sp, frame.c0
+				ldr q0, [x10]
+				add x10, sp, frame.c1
+				ldr q1, [x10]
+				ldr w10, [sp, frame.fz]
+				dup v2.4s, w10
+				fsub v1.4s, v1.4s, v0.4s
+				fmul v1.4s, v1.4s, v2.4s
+				fadd v0.4s, v0.4s, v1.4s
+				str q0, [x19]
+			else
+				movups xmm0, [rsp + frame.c0]
+				movups xmm1, [rsp + frame.c1]
+				movss xmm2, dword [rsp + frame.fz]
+				shufps xmm2, xmm2, 0
+				subps xmm1, xmm0
+				mulps xmm1, xmm2
+				addps xmm0, xmm1
+				movups [rbx], xmm0
+			end
+			goto .done
+
+			.zero:
+			if out == 0 then
+				goto .done
+			end
+			t0:32 = 0
+			mem32[out + 0] = t0:32
+			mem32[out + 4] = t0:32
+			mem32[out + 8] = t0:32
+			movi @t0:32, 0x3F800000
+			mem32[out + 12] = t0:32
 			.done:
 		end
 		ret

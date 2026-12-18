@@ -19,6 +19,13 @@ export const POST_TEX_TBL_SLOTS:  u64 = 5
 // Shared GPU Uniform & Buffer POD Layouts (100% matching std/bifrost/shaders.hydro)
 // ============================================================================
 
+export enum TonemapMode: u32
+	ACES = 0
+	AGX = 1
+	AGX_PUNCHY = 3
+	KHRONOS_PBR_NEUTRAL = 2
+end
+
 export struct PostUniforms
 	texel_x:   f32
 	texel_y:   f32
@@ -26,10 +33,35 @@ export struct PostUniforms
 	knee:      f32
 	exposure:  f32
 	gamma_inv: f32
-	_pad0:     f32
+	mode:      u32
 	_pad1:     f32
 end
 const assert(sizeof(PostUniforms) == 32)
+
+export struct PostLink
+	uv: f32x2
+end
+
+union PostF32Bits
+	f: f32
+	u: u32
+end
+
+struct PostTexSet
+	hdr:     bt.Texture
+	bloom_a: bt.Texture
+	bloom_b: bt.Texture
+end
+
+export struct PostPassDesc
+	pipe:       bt.Handle
+	dst_tex:    bt.Handle
+	vb_va:      u64
+	ubo_va:     u64
+	tex_tbl_va: u64
+	vp_w:       u32
+	vp_h:       u32
+end
 
 export struct CullUniforms
 	total_items: u32
@@ -106,7 +138,7 @@ export struct PostChain
 	gamma_inv:       f32
 	blur_passes:     u32
 	ubo_slots:       u32
-	_pad0:           u32
+	tonemap:         u32
 end
 
 // ============================================================================
@@ -162,22 +194,6 @@ export struct GpuCuller
 	use_gpu:      u32
 	last_visible: u32
 	_pad0:        u32
-end
-
-struct PostTexSet
-	hdr:     bt.Texture
-	bloom_a: bt.Texture
-	bloom_b: bt.Texture
-end
-
-struct PostPassDesc
-	pipe:       bt.Handle
-	dst_tex:    bt.Handle
-	vb_va:      u64
-	ubo_va:     u64
-	tex_tbl_va: u64
-	vp_w:       u32
-	vp_h:       u32
 end
 
 region text
@@ -378,6 +394,7 @@ export function post_init(p: *PostChain, cfg: *const PostConfig): i32
 		exposure        = cfg.exposure,
 		gamma_inv       = 0.45454545,
 		blur_passes     = cfg.blur_passes,
+		tonemap         = cfg._pad0,
 		..0
 	}
 	if p.bloom_w == 0 then p.bloom_w = 1 end
@@ -488,6 +505,17 @@ export function post_set_params(p: *PostChain, params: *const PostParams): i32
 	return bt.OK
 end
 
+export function post_set_tonemap(p: *PostChain, mode: u32): i32
+	if p == nil then
+		return bt.ERR_INVALID
+	end
+	if mode > 3 then
+		return bt.ERR_INVALID
+	end
+	p.tonemap = mode
+	return bt.OK
+end
+
 export function post_hdr_target(p: *const PostChain, out_rt: *three.RenderTargetDesc): i32
 	if p == nil or out_rt == nil or p.hdr_tex.handle.gen == 0 then
 		return bt.ERR_INVALID
@@ -532,7 +560,7 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 		knee      = p.knee,
 		exposure  = p.exposure,
 		gamma_inv = p.gamma_inv,
-		_pad0     = 0.0,
+		mode      = 0,
 		_pad1     = 0.0
 	}
 	local pd: PostPassDesc = {
@@ -567,7 +595,7 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 				knee      = 0.0,
 				exposure  = 1.0,
 				gamma_inv = p.gamma_inv,
-				_pad0     = 0.0,
+				mode      = 0,
 				_pad1     = 0.0
 			}
 			pd.pipe   = p.blur_pipe
@@ -600,7 +628,7 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 		knee      = p.bloom_intensity,
 		exposure  = p.exposure,
 		gamma_inv = p.gamma_inv,
-		_pad0     = 0.0,
+		mode      = p.tonemap,
 		_pad1     = 0.0
 	}
 	pd.pipe        = p.aces_pipe
@@ -615,6 +643,20 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 		pd.tex_tbl_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 3
 	end
 	return post_run_fs_pass(cmd, &pd)
+end
+
+export function post_fxaa(cmd: *bt.Cmd, pd: *const PostPassDesc): i32
+	if cmd == nil or pd == nil then
+		return bt.ERR_INVALID
+	end
+	return post_run_fs_pass(cmd, pd)
+end
+
+export function post_msaa4_resolve(cmd: *bt.Cmd, pd: *const PostPassDesc): i32
+	if cmd == nil or pd == nil then
+		return bt.ERR_INVALID
+	end
+	return post_run_fs_pass(cmd, pd)
 end
 
 export function post_destroy(p: *PostChain): i32
@@ -1057,4 +1099,547 @@ export function culler_destroy(c: *GpuCuller): i32
 	return bt.OK
 end
 
+// ============================================================================
+// 4. Tonemaps (Blender AgX / Khronos PBR Neutral) CPU Reference Entrypoints
+// ============================================================================
+
+function _post_log2_f32(x: f32): f32
+	if x <= 0.0 then
+		return 0.0
+	end
+	local fb: PostF32Bits = { f = x }
+	local e: i32 = (((fb.u >> 23) & 255) as i32) - 127
+	local mbits = (fb.u & 0x007FFFFF) | 0x3F800000
+	local mf: PostF32Bits = { u = mbits }
+	local m: f32 = mf.f
+	local t = (m - 1.0) / (m + 1.0)
+	local t2 = t * t
+	local series = t * (1.0 + t2 * (0.3333333333 + t2 * (0.2 + t2 * (0.1428571429 + t2 * 0.1111111111))))
+	return (e as f32) + series * 2.8853900817779268
+end
+
+function _post_exp2_f32(x: f32): f32
+	local xi: i32 = x as i32
+	local xf: f32 = xi as f32
+	if xf > x then
+		xi = xi - 1
+		xf = xf - 1.0
+	end
+	if xi < -126 then
+		return 0.0
+	end
+	if xi > 127 then
+		xi = 127
+	end
+	local f = x - xf
+	local t = f * 0.6931471805599453
+	local p = 1.0 + t * (1.0 + t * (0.5 + t * (0.1666666667 + t * (0.0416666667 + t * (0.0083333333 + t * (0.0013888889 + t * (0.0001984127 + t * 0.0000248016)))))))
+	local sb: PostF32Bits = { u = (((xi + 127) & 255) as u32) << 23 }
+	return p * sb.f
+end
+
+function _post_pow_f32(x: f32, y: f32): f32
+	if x <= 0.0 then
+		return 0.0
+	end
+	return _post_exp2_f32(_post_log2_f32(x) * y)
+end
+
+function _post_srgb_ch(x: f32): f32
+	if x <= 0.0 then
+		return 0.0
+	end
+	if x >= 1.0 then
+		return 1.0
+	end
+	if x <= 0.0031308 then
+		return 12.92 * x
+	end
+	local v = 1.055 * _post_pow_f32(x, 0.4166666667) - 0.055
+	if v < 0.0 then
+		v = 0.0
+	end
+	if v > 1.0 then
+		v = 1.0
+	end
+	return v
+end
+
+function _agx_contrast_ch(lin: f32): f32
+	local v = lin
+	if v < 0.0000000001 then
+		v = 0.0000000001
+	end
+	local l = _post_log2_f32(v)
+	local x = (l + 12.47393) * (1.0 / 16.5)
+	if x < 0.0 then
+		x = 0.0
+	end
+	if x > 1.0 then
+		x = 1.0
+	end
+	local p: f32 = 15.5
+	p = p * x - 40.14
+	p = p * x + 31.96
+	p = p * x - 6.868
+	p = p * x + 0.4298
+	p = p * x + 0.1191
+	p = p * x - 0.00232
+	if p < 0.0 then
+		p = 0.0
+	end
+	if p > 1.0 then
+		p = 1.0
+	end
+	return p
+end
+
+function _agx_impl(r: f32, g: f32, b: f32, punchy: u32, out: *f32): i32
+	if out == nil then
+		return bt.ERR_INVALID
+	end
+	local rr = r
+	local gg = g
+	local bb = b
+	if rr < 0.0 then rr = 0.0 end
+	if gg < 0.0 then gg = 0.0 end
+	if bb < 0.0 then bb = 0.0 end
+	local ir = 0.842479062253094 * rr + 0.0784335999999992 * gg + 0.0792237451477643 * bb
+	local ig = 0.0423282422610123 * rr + 0.878468636469772 * gg + 0.0791661274605434 * bb
+	local ib = 0.0423756549057051 * rr + 0.0784336 * gg + 0.879142973793104 * bb
+	local cr = _agx_contrast_ch(ir)
+	local cg = _agx_contrast_ch(ig)
+	local cb = _agx_contrast_ch(ib)
+	local orr = 1.19687900512017 * cr - 0.0980208811401368 * cg - 0.0990297440797205 * cb
+	local og = -0.0528968517574562 * cr + 1.15190312990417 * cg - 0.0989611768448433 * cb
+	local ob = -0.0529716355144438 * cr - 0.0980434501171241 * cg + 1.15107367264116 * cb
+	if orr < 0.0 then orr = 0.0 end
+	if orr > 1.0 then orr = 1.0 end
+	if og < 0.0 then og = 0.0 end
+	if og > 1.0 then og = 1.0 end
+	if ob < 0.0 then ob = 0.0 end
+	if ob > 1.0 then ob = 1.0 end
+	if punchy ~= 0 then
+		orr = _post_pow_f32(orr, 1.35)
+		og = _post_pow_f32(og, 1.35)
+		ob = _post_pow_f32(ob, 1.35)
+		local luma = 0.2126 * orr + 0.7152 * og + 0.0722 * ob
+		orr = luma + 1.4 * (orr - luma)
+		og = luma + 1.4 * (og - luma)
+		ob = luma + 1.4 * (ob - luma)
+		if orr < 0.0 then orr = 0.0 end
+		if orr > 1.0 then orr = 1.0 end
+		if og < 0.0 then og = 0.0 end
+		if og > 1.0 then og = 1.0 end
+		if ob < 0.0 then ob = 0.0 end
+		if ob > 1.0 then ob = 1.0 end
+	end
+	// AgX EOTF (2.2) linearize then IEC sRGB OETF encode
+	if orr > 0.0 then
+		orr = _post_pow_f32(orr, 2.2)
+	end
+	if og > 0.0 then
+		og = _post_pow_f32(og, 2.2)
+	end
+	if ob > 0.0 then
+		ob = _post_pow_f32(ob, 2.2)
+	end
+	out[0] = _post_srgb_ch(orr)
+	out[1] = _post_srgb_ch(og)
+	out[2] = _post_srgb_ch(ob)
+	return bt.OK
+end
+
+export function tonemap_agx(r: f32, g: f32, b: f32, out: *f32): i32
+	return _agx_impl(r, g, b, 0, out)
+end
+
+export function tonemap_agx_punchy(r: f32, g: f32, b: f32, out: *f32): i32
+	return _agx_impl(r, g, b, 1, out)
+end
+
+function _khronos_neutral_linear(r: f32, g: f32, b: f32, out: *f32): i32
+	if out == nil then
+		return bt.ERR_INVALID
+	end
+	local cr = r
+	local cg = g
+	local cb = b
+	if cr < 0.0 then cr = 0.0 end
+	if cg < 0.0 then cg = 0.0 end
+	if cb < 0.0 then cb = 0.0 end
+	local x = cr
+	if cg < x then x = cg end
+	if cb < x then x = cb end
+	local offset: f32 = 0.04
+	if x < 0.08 then
+		offset = x - 6.25 * x * x
+	end
+	cr = cr - offset
+	cg = cg - offset
+	cb = cb - offset
+	local peak = cr
+	if cg > peak then peak = cg end
+	if cb > peak then peak = cb end
+	if peak >= 0.76 then
+		local d: f32 = 0.24
+		local new_peak = 1.0 - (d * d) / (peak + d - 0.76)
+		local scale = new_peak / peak
+		cr = cr * scale
+		cg = cg * scale
+		cb = cb * scale
+		local gfac = 1.0 - 1.0 / (0.15 * (peak - new_peak) + 1.0)
+		cr = cr + (new_peak - cr) * gfac
+		cg = cg + (new_peak - cg) * gfac
+		cb = cb + (new_peak - cb) * gfac
+	end
+	out[0] = cr
+	out[1] = cg
+	out[2] = cb
+	return bt.OK
+end
+
+export function khronos_pbr_neutral_linear(r: f32, g: f32, b: f32, out: *f32): i32
+	return _khronos_neutral_linear(r, g, b, out)
+end
+
+export function tonemap_khronos_pbr_neutral(r: f32, g: f32, b: f32, out: *f32): i32
+	local rc = _khronos_neutral_linear(r, g, b, out)
+	if rc ~= bt.OK then
+		return rc
+	end
+	out[0] = _post_srgb_ch(out[0])
+	out[1] = _post_srgb_ch(out[1])
+	out[2] = _post_srgb_ch(out[2])
+	return bt.OK
+end
+
+export function tonemap_aces(r: f32, g: f32, b: f32, out: *f32): i32
+	if out == nil then
+		return bt.ERR_INVALID
+	end
+	local cr = r
+	local cg = g
+	local cb = b
+	if cr < 0.0 then cr = 0.0 end
+	if cg < 0.0 then cg = 0.0 end
+	if cb < 0.0 then cb = 0.0 end
+	local nr = cr * (2.51 * cr + 0.03) / (cr * (2.43 * cr + 0.59) + 0.14)
+	local ng = cg * (2.51 * cg + 0.03) / (cg * (2.43 * cg + 0.59) + 0.14)
+	local nb = cb * (2.51 * cb + 0.03) / (cb * (2.43 * cb + 0.59) + 0.14)
+	if nr < 0.0 then nr = 0.0 end
+	if nr > 1.0 then nr = 1.0 end
+	if ng < 0.0 then ng = 0.0 end
+	if ng > 1.0 then ng = 1.0 end
+	if nb < 0.0 then nb = 0.0 end
+	if nb > 1.0 then nb = 1.0 end
+	out[0] = _post_pow_f32(nr, 0.45454545)
+	out[1] = _post_pow_f32(ng, 0.45454545)
+	out[2] = _post_pow_f32(nb, 0.45454545)
+	return bt.OK
+end
+
+export function tonemap_apply(mode: u32, r: f32, g: f32, b: f32, out: *f32): i32
+	if mode == 1 then
+		return tonemap_agx(r, g, b, out)
+	elseif mode == 2 then
+		return tonemap_khronos_pbr_neutral(r, g, b, out)
+	elseif mode == 3 then
+		return tonemap_agx_punchy(r, g, b, out)
+	elseif mode == 0 then
+		return tonemap_aces(r, g, b, out)
+	end
+	return bt.ERR_INVALID
+end
+
+end
+
+// ============================================================================
+// 5. Portable Post Shaders (Tonemap Presets, FXAA 3.11-style, 4x MSAA Resolve)
+// ============================================================================
+
+export shader fragment tonemap_shader
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	texture tex1: texture2d @ 1
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local t: f32x4 = sample2d(tex0, v.uv)
+	local r: f32 = t.x
+	local g: f32 = t.y
+	local b: f32 = t.z
+	t = sample2d(tex1, v.uv)
+	r = r + t.x * u.knee
+	g = g + t.y * u.knee
+	b = b + t.z * u.knee
+	local ex: f32 = u.exposure
+	if ex <= 0.0 then ex = 1.0 end
+	r = r * ex
+	g = g * ex
+	b = b * ex
+
+	if u.mode == 1 or u.mode == 3 then
+		// Blender 5.4 AgX: inset 3x3 -> log2/polynomial contrast -> outset 3x3 -> EOTF(2.2) -> sRGB OETF
+		if r < 0.0 then r = 0.0 end
+		if g < 0.0 then g = 0.0 end
+		if b < 0.0 then b = 0.0 end
+		local ir: f32 = 0.842479062253094 * r + 0.0784335999999992 * g + 0.0792237451477643 * b
+		local ig: f32 = 0.0423282422610123 * r + 0.878468636469772 * g + 0.0791661274605434 * b
+		local ib: f32 = 0.0423756549057051 * r + 0.0784336 * g + 0.879142973793104 * b
+		if ir < 0.0000000001 then ir = 0.0000000001 end
+		if ig < 0.0000000001 then ig = 0.0000000001 end
+		if ib < 0.0000000001 then ib = 0.0000000001 end
+		local xr: f32 = (log2(ir) + 12.47393) * (1.0 / 16.5)
+		local xg: f32 = (log2(ig) + 12.47393) * (1.0 / 16.5)
+		local xb: f32 = (log2(ib) + 12.47393) * (1.0 / 16.5)
+		xr = clamp(xr, 0.0, 1.0)
+		xg = clamp(xg, 0.0, 1.0)
+		xb = clamp(xb, 0.0, 1.0)
+		local pr: f32 = 15.5
+		pr = pr * xr - 40.14
+		pr = pr * xr + 31.96
+		pr = pr * xr - 6.868
+		pr = pr * xr + 0.4298
+		pr = pr * xr + 0.1191
+		pr = pr * xr - 0.00232
+		local pg: f32 = 15.5
+		pg = pg * xg - 40.14
+		pg = pg * xg + 31.96
+		pg = pg * xg - 6.868
+		pg = pg * xg + 0.4298
+		pg = pg * xg + 0.1191
+		pg = pg * xg - 0.00232
+		local pb: f32 = 15.5
+		pb = pb * xb - 40.14
+		pb = pb * xb + 31.96
+		pb = pb * xb - 6.868
+		pb = pb * xb + 0.4298
+		pb = pb * xb + 0.1191
+		pb = pb * xb - 0.00232
+		pr = clamp(pr, 0.0, 1.0)
+		pg = clamp(pg, 0.0, 1.0)
+		pb = clamp(pb, 0.0, 1.0)
+		local orr: f32 = 1.19687900512017 * pr - 0.0980208811401368 * pg - 0.0990297440797205 * pb
+		local og: f32 = -0.0528968517574562 * pr + 1.15190312990417 * pg - 0.0989611768448433 * pb
+		local ob: f32 = -0.0529716355144438 * pr - 0.0980434501171241 * pg + 1.15107367264116 * pb
+		orr = clamp(orr, 0.0, 1.0)
+		og = clamp(og, 0.0, 1.0)
+		ob = clamp(ob, 0.0, 1.0)
+		if u.mode == 3 then
+			if orr > 0.0 then orr = exp2(log2(orr) * 1.35) end
+			if og > 0.0 then og = exp2(log2(og) * 1.35) end
+			if ob > 0.0 then ob = exp2(log2(ob) * 1.35) end
+			local luma: f32 = 0.2126 * orr + 0.7152 * og + 0.0722 * ob
+			orr = clamp(luma + 1.4 * (orr - luma), 0.0, 1.0)
+			og = clamp(luma + 1.4 * (og - luma), 0.0, 1.0)
+			ob = clamp(luma + 1.4 * (ob - luma), 0.0, 1.0)
+		end
+		if orr > 0.0 then orr = exp2(log2(orr) * 2.2) end
+		if og > 0.0 then og = exp2(log2(og) * 2.2) end
+		if ob > 0.0 then ob = exp2(log2(ob) * 2.2) end
+		if orr <= 0.0031308 then
+			r = 12.92 * orr
+		else
+			r = clamp(1.055 * exp2(log2(orr) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+		if og <= 0.0031308 then
+			g = 12.92 * og
+		else
+			g = clamp(1.055 * exp2(log2(og) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+		if ob <= 0.0031308 then
+			b = 12.92 * ob
+		else
+			b = clamp(1.055 * exp2(log2(ob) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+	elseif u.mode == 2 then
+		// Khronos PBR Neutral: linear below 0.76, peak compression + highlight desaturation
+		if r < 0.0 then r = 0.0 end
+		if g < 0.0 then g = 0.0 end
+		if b < 0.0 then b = 0.0 end
+		local x = r
+		if g < x then x = g end
+		if b < x then x = b end
+		local offset: f32 = 0.04
+		if x < 0.08 then
+			offset = x - 6.25 * x * x
+		end
+		r = r - offset
+		g = g - offset
+		b = b - offset
+		local peak = r
+		if g > peak then peak = g end
+		if b > peak then peak = b end
+		if peak >= 0.76 then
+			local d: f32 = 0.24
+			local new_peak = 1.0 - (d * d) / (peak + d - 0.76)
+			local scale = new_peak / peak
+			r = r * scale
+			g = g * scale
+			b = b * scale
+			local gfac = 1.0 - 1.0 / (0.15 * (peak - new_peak) + 1.0)
+			r = r + (new_peak - r) * gfac
+			g = g + (new_peak - g) * gfac
+			b = b + (new_peak - b) * gfac
+		end
+		if r <= 0.0031308 then
+			r = 12.92 * r
+		else
+			r = clamp(1.055 * exp2(log2(r) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+		if g <= 0.0031308 then
+			g = 12.92 * g
+		else
+			g = clamp(1.055 * exp2(log2(g) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+		if b <= 0.0031308 then
+			b = 12.92 * b
+		else
+			b = clamp(1.055 * exp2(log2(b) * 0.4166666667) - 0.055, 0.0, 1.0)
+		end
+	else
+		// ACES Filmic (Narkowicz) + sRGB gamma (matches legacy post_aces_fs)
+		local gi: f32 = u.gamma_inv
+		if gi <= 0.0 then gi = 0.45454545 end
+		local nr = r * (2.51 * r + 0.03) / (r * (2.43 * r + 0.59) + 0.14)
+		local ng = g * (2.51 * g + 0.03) / (g * (2.43 * g + 0.59) + 0.14)
+		local nb = b * (2.51 * b + 0.03) / (b * (2.43 * b + 0.59) + 0.14)
+		nr = clamp(nr, 0.0, 1.0)
+		ng = clamp(ng, 0.0, 1.0)
+		nb = clamp(nb, 0.0, 1.0)
+		if nr > 0.0 then r = exp2(log2(nr) * gi) else r = 0.0 end
+		if ng > 0.0 then g = exp2(log2(ng) * gi) else g = 0.0 end
+		if nb > 0.0 then b = exp2(log2(nb) * gi) else b = 0.0 end
+	end
+	out_col.x = r
+	out_col.y = g
+	out_col.z = b
+	out_col.w = 1.0
+end
+
+export shader fragment fxaa_shader
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local ux: f32 = v.uv.x
+	local uy: f32 = v.uv.y
+	local tx: f32 = u.texel_x
+	local ty: f32 = u.texel_y
+	local mc: f32x4 = sample2d(tex0, ux, uy)
+	local lum_m: f32 = mc.x * 0.299 + mc.y * 0.587 + mc.z * 0.114
+	local tn: f32x4 = sample2d(tex0, ux, uy - ty)
+	local lum_n: f32 = tn.x * 0.299 + tn.y * 0.587 + tn.z * 0.114
+	local ts2: f32x4 = sample2d(tex0, ux, uy + ty)
+	local lum_s: f32 = ts2.x * 0.299 + ts2.y * 0.587 + ts2.z * 0.114
+	local te: f32x4 = sample2d(tex0, ux + tx, uy)
+	local lum_e: f32 = te.x * 0.299 + te.y * 0.587 + te.z * 0.114
+	local tw: f32x4 = sample2d(tex0, ux - tx, uy)
+	local lum_w: f32 = tw.x * 0.299 + tw.y * 0.587 + tw.z * 0.114
+	local tnw: f32x4 = sample2d(tex0, ux - tx, uy - ty)
+	local lum_nw: f32 = tnw.x * 0.299 + tnw.y * 0.587 + tnw.z * 0.114
+	local tne: f32x4 = sample2d(tex0, ux + tx, uy - ty)
+	local lum_ne: f32 = tne.x * 0.299 + tne.y * 0.587 + tne.z * 0.114
+	local tsw: f32x4 = sample2d(tex0, ux - tx, uy + ty)
+	local lum_sw: f32 = tsw.x * 0.299 + tsw.y * 0.587 + tsw.z * 0.114
+	local tse: f32x4 = sample2d(tex0, ux + tx, uy + ty)
+	local lum_se: f32 = tse.x * 0.299 + tse.y * 0.587 + tse.z * 0.114
+
+	local lmin: f32 = lum_m
+	if lum_n < lmin then lmin = lum_n end
+	if lum_s < lmin then lmin = lum_s end
+	if lum_e < lmin then lmin = lum_e end
+	if lum_w < lmin then lmin = lum_w end
+	if lum_nw < lmin then lmin = lum_nw end
+	if lum_ne < lmin then lmin = lum_ne end
+	if lum_sw < lmin then lmin = lum_sw end
+	if lum_se < lmin then lmin = lum_se end
+	local lmax: f32 = lum_m
+	if lum_n > lmax then lmax = lum_n end
+	if lum_s > lmax then lmax = lum_s end
+	if lum_e > lmax then lmax = lum_e end
+	if lum_w > lmax then lmax = lum_w end
+	if lum_nw > lmax then lmax = lum_nw end
+	if lum_ne > lmax then lmax = lum_ne end
+	if lum_sw > lmax then lmax = lum_sw end
+	if lum_se > lmax then lmax = lum_se end
+	local lrange: f32 = lmax - lmin
+	if lrange >= 0.0625 then
+		// FXAA 3.11: diagonal gradient direction with clamped local step, then
+		// 4-tap blend (A = center pair, B = wide 4-tap) chosen by luma bounds.
+		local dirx: f32 = -((lum_nw + lum_ne) - 2.0 * lum_m)
+		local diry: f32 = (lum_nw + lum_sw) - 2.0 * lum_m
+		local red: f32 = (lum_nw + lum_ne + lum_sw + lum_se) * 0.03125
+		if red < 0.0078125 then red = 0.0078125 end
+		local amin: f32 = abs(dirx)
+		local ady: f32 = abs(diry)
+		if ady < amin then amin = ady end
+		dirx = dirx / (amin + red)
+		diry = diry / (amin + red)
+		dirx = clamp(dirx, -8.0, 8.0) * tx
+		diry = clamp(diry, -8.0, 8.0) * ty
+		local dx1: f32 = dirx * 0.16666667
+		local dy1: f32 = diry * 0.16666667
+		local dx2: f32 = dirx * 0.5
+		local dy2: f32 = diry * 0.5
+		local sa: f32x4 = sample2d(tex0, ux - dx1, uy - dy1)
+		local sb: f32x4 = sample2d(tex0, ux + dx1, uy + dy1)
+		local sc: f32x4 = sample2d(tex0, ux - dx2, uy - dy2)
+		local sd: f32x4 = sample2d(tex0, ux + dx2, uy + dy2)
+		local ar: f32 = (sa.x + sb.x) * 0.5
+		local ag: f32 = (sa.y + sb.y) * 0.5
+		local ab: f32 = (sa.z + sb.z) * 0.5
+		local aa: f32 = (sa.w + sb.w) * 0.5
+		local br: f32 = ar * 0.5 + (sc.x + sd.x) * 0.25
+		local bg: f32 = ag * 0.5 + (sc.y + sd.y) * 0.25
+		local bb: f32 = ab * 0.5 + (sc.z + sd.z) * 0.25
+		local ba: f32 = aa * 0.5 + (sc.w + sd.w) * 0.25
+		local luma_b: f32 = br * 0.299 + bg * 0.587 + bb * 0.114
+		if luma_b >= lmin then
+			if luma_b <= lmax then
+				out_col.x = br
+				out_col.y = bg
+				out_col.z = bb
+				out_col.w = ba
+			else
+				out_col.x = ar
+				out_col.y = ag
+				out_col.z = ab
+				out_col.w = aa
+			end
+		else
+			out_col.x = ar
+			out_col.y = ag
+			out_col.z = ab
+			out_col.w = aa
+		end
+	else
+		out_col.x = mc.x
+		out_col.y = mc.y
+		out_col.z = mc.z
+		out_col.w = mc.w
+	end
+end
+
+export shader fragment msaa4_resolve_shader
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local hx: f32 = u.texel_x * 0.5
+	local hy: f32 = u.texel_y * 0.5
+	local c0: f32x4 = sample2d(tex0, v.uv.x - hx, v.uv.y - hy)
+	local c1: f32x4 = sample2d(tex0, v.uv.x + hx, v.uv.y - hy)
+	local c2: f32x4 = sample2d(tex0, v.uv.x - hx, v.uv.y + hy)
+	local c3: f32x4 = sample2d(tex0, v.uv.x + hx, v.uv.y + hy)
+	out_col.x = (c0.x + c1.x + c2.x + c3.x) * 0.25
+	out_col.y = (c0.y + c1.y + c2.y + c3.y) * 0.25
+	out_col.z = (c0.z + c1.z + c2.z + c3.z) * 0.25
+	out_col.w = (c0.w + c1.w + c2.w + c3.w) * 0.25
 end

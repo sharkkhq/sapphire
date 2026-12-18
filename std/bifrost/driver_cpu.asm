@@ -64,8 +64,10 @@ struct CpuTexRec, layout=c
 	gen:    u32
 	slab_o: u32 // 1 if driver-owned vm slab
 	filter: u32 // bt.Filter.*
+	depth:  u32 // volume depth in slices (1 = 2D)
+	slice_pitch: u32 // bytes between volume slices (pitch * height)
 end
-assert CpuTexRec.SIZE == 48
+assert CpuTexRec.SIZE == 56
 
 // Resolved executable CPU shader (AOT native fn or ShaderIr ops)
 struct CpuExecProg, layout=c
@@ -95,9 +97,10 @@ struct CpuPipeRec, layout=c
 	depth_cmp:   u32
 	depth_write: u32
 	vb_stride:   u32
-	_pad0:       u32
+	depth_bias_const: f32
+	depth_bias_slope: f32
 end
-assert CpuPipeRec.SIZE == 144
+assert CpuPipeRec.SIZE == 152
 
 // Screen-space prepared triangle for tiled 2x2-quad rasterization (256 bytes)
 struct TriSetup, layout=c
@@ -114,7 +117,7 @@ struct TriSetup, layout=c
 	x1:       u32     // +96
 	y1:       u32     // +100
 	state_id: u32     // +104
-	_pad0:    u32     // +108
+	zbias:    u32     // +108: f32 polygon depth bias = const + slope * max(|dz/dx|, |dz/dy|)
 	vattr:    u32[36] // +112..256
 end
 assert TriSetup.SIZE == 256
@@ -695,7 +698,15 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 768
+		stack_net 0
+	end
+
+	contract _tri_zbias
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
 		stack_net 0
 	end
 
@@ -703,7 +714,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 1536
+		stack_max 2048
 		stack_net 0
 	end
 
@@ -1985,7 +1996,7 @@ contract cpu_aot_cb
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, cdev @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32, mips: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32, mips: u32, depth: u32, slice_pitch: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2049,6 +2060,16 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				// Validate depth (0 or 1 = 2D, > 1 = 3D volume; 1..MAX_TEX_DIM)
+				t0:32 = mem32[desc + bt.TextureDesc.depth]
+				if t0:32 == 0 then
+					t0:32 = 1
+				end
+				if t0:32 >u a0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem32[stack + frame.depth] = t0:32
 
 				// Resolve mip count (0 -> 1, 0xFFFFFFFF -> full chain, clamped to 1..full)
 				a0:32 = mem32[desc + bt.TextureDesc.width]
@@ -2068,24 +2089,42 @@ contract cpu_aot_cb
 				t0 += 15
 				t0 &= -16
 				mem32[stack + frame.pitch] = t0:32
-				t1:32 = mem32[stack + frame.mips]
+				// slice_pitch = pitch * height (64-bit math; reject u32 overflow)
+				t1:32 = mem32[desc + bt.TextureDesc.height]
+				t1 *= t0
+				movi @a0, 0xFFFFFFFF
+				if t1 >u a0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem64[stack + frame.slice_pitch] = t1
+				// 3D volume (depth > 1): allocate slice_pitch * depth (64-bit), force single mip
+				t1:32 = mem32[stack + frame.depth]
 				if t1:32 >u 1 then
-					a0:32 = mem32[desc + bt.TextureDesc.format]
-					a1:32 = mem32[desc + bt.TextureDesc.width]
-					a2:32 = mem32[desc + bt.TextureDesc.height]
-					a3 := t1
-					a3 <<= 32
-					a3 |= 16
-					invoke core.linear_mip_total_bytes
-					if r0 == 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					mem64[stack + frame.bytes] = r0
+					a1:32 = 1
+					mem32[stack + frame.mips] = a1:32
+					a0 = mem64[stack + frame.slice_pitch]
+					a0 *= t1
+					mem64[stack + frame.bytes] = a0
 				else
-					t1:32 = mem32[desc + bt.TextureDesc.height]
-					t0 *= t1
-					mem64[stack + frame.bytes] = t0
+					t1:32 = mem32[stack + frame.mips]
+					if t1:32 >u 1 then
+						a0:32 = mem32[desc + bt.TextureDesc.format]
+						a1:32 = mem32[desc + bt.TextureDesc.width]
+						a2:32 = mem32[desc + bt.TextureDesc.height]
+						a3 := t1
+						a3 <<= 32
+						a3 |= 16
+						invoke core.linear_mip_total_bytes
+						if r0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						mem64[stack + frame.bytes] = r0
+					else
+						a0 = mem64[stack + frame.slice_pitch]
+						mem64[stack + frame.bytes] = a0
+					end
 				end
 
 				// Find free texture slot (grow dynamically on exhaustion, zero cap)
@@ -2171,6 +2210,10 @@ contract cpu_aot_cb
 				mem32[t0 + CpuTexRec.wrap] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.filter]
 				mem32[t0 + CpuTexRec.filter] = a0:32
+				a0:32 = mem32[stack + frame.depth]
+				mem32[t0 + CpuTexRec.depth] = a0:32
+				a0 = mem64[stack + frame.slice_pitch]
+				mem32[t0 + CpuTexRec.slice_pitch] = a0:32
 				a0:32 = mem32[stack + frame.own]
 				mem32[t0 + CpuTexRec.slab_o] = a0:32
 				a0:32 = mem32[cdev + CpuDev.gen_seq]
@@ -2518,6 +2561,10 @@ contract cpu_aot_cb
 					t0:32 = 48
 				end
 				mem32[pr + CpuPipeRec.vb_stride] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_const]
+				mem32[pr + CpuPipeRec.depth_bias_const] = t0:32
+				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_slope]
+				mem32[pr + CpuPipeRec.depth_bias_slope] = t0:32
 
 				t0:32 = mem32[cdev + CpuDev.gen_seq]
 				t0:32 += 1
@@ -4479,6 +4526,15 @@ contract cpu_aot_cb
 					dup v1.4s, w11
 					fmul v1.4s, v1.4s, v5.4s
 					fadd v0.4s, v0.4s, v1.4s
+					ldr w10, [x9, TriSetup.zbias]
+					dup v1.4s, w10
+					fadd v0.4s, v0.4s, v1.4s
+					movi w10, 0
+					dup v2.4s, w10
+					movi w10, 0x3F800000
+					dup v3.4s, w10
+					fmaxnm v0.4s, v0.4s, v2.4s
+					fminnm v0.4s, v0.4s, v3.4s
 					add x11, sp, frame.zq
 					str q0, [x11]
 				else
@@ -4552,6 +4608,15 @@ contract cpu_aot_cb
 					shufps xmm4, xmm4, 0
 					mulps xmm4, xmm2
 					addps xmm3, xmm4
+					movss xmm4, dword [r10 + TriSetup.zbias]
+					shufps xmm4, xmm4, 0
+					addps xmm3, xmm4
+					xorps xmm4, xmm4
+					maxps xmm3, xmm4
+					movi eax, 0x3F800000
+					movd xmm4, eax
+					shufps xmm4, xmm4, 0
+					minps xmm3, xmm4
 					movups [rsp + frame.zq], xmm3
 				end
 
@@ -4912,6 +4977,15 @@ contract cpu_aot_cb
 								shufps xmm4, xmm4, 0
 								mulps xmm4, xmm2
 								addps xmm3, xmm4
+								movss xmm4, dword [r10 + TriSetup.zbias]
+								shufps xmm4, xmm4, 0
+								addps xmm3, xmm4
+								xorps xmm4, xmm4
+								maxps xmm3, xmm4
+								movi eax, 0x3F800000
+								movd xmm4, eax
+								shufps xmm4, xmm4, 0
+								minps xmm3, xmm4
 								movups [rsp + frame.zq_b], xmm3
 							end
 							t1 = mem64[stack + frame.cov_b]
@@ -5617,6 +5691,244 @@ contract cpu_aot_cb
 			ret
 		end
 
+	// _tri_zbias(tri: arg0, bias_const_bits: arg1, bias_slope_bits: arg2) -> ret0 zbias f32 bits
+	// Computes bias_const + bias_slope * max(|dz/dx|, |dz/dy|) with unfused IEEE-754 ops (DETERMINISTIC-safe).
+	align 4
+	_tri_zbias:
+		do
+			let a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+			// Fast path: when slope == +-0.0, skip derivative division (also eliminates 0.0*NaN on sliver triangles!)
+			t0:32 = a2:32
+			t0:32 &= 0x7FFFFFFF
+			if t0:32 == 0 then
+				r0:32 = a1:32
+				ret
+			end
+			frame save abi.lr, locals(f: u32[24]), align 16
+				if_arch aarch64
+					// x0=tri, w1=bc, w2=bs
+					mov x9, x0
+					str w1, [sp, frame.f + 80]
+					str w2, [sp, frame.f + 84]
+					// Convert 28.4 fixed vx/vy to pixel-space f32 and load f32 sz0..sz2
+					movi w10, 0x3D800000 // 0.0625f
+					fmov s5, w10
+					ldr w11, [x9, TriSetup.vx + 0]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 0]
+					ldr w11, [x9, TriSetup.vx + 4]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 4]
+					ldr w11, [x9, TriSetup.vx + 8]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 8]
+					ldr w11, [x9, TriSetup.vy + 0]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 12]
+					ldr w11, [x9, TriSetup.vy + 4]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 16]
+					ldr w11, [x9, TriSetup.vy + 8]
+					scvtf s0, w11
+					fmul s0, s0, s5
+					str s0, [sp, frame.f + 20]
+					ldr s0, [x9, TriSetup.sz + 0]
+					str s0, [sp, frame.f + 24]
+					ldr s0, [x9, TriSetup.sz + 4]
+					str s0, [sp, frame.f + 28]
+					ldr s0, [x9, TriSetup.sz + 8]
+					str s0, [sp, frame.f + 32]
+					// dx1=slot1-slot0 (36), dy1=slot4-slot3 (40), dx2=slot2-slot0 (44), dy2=slot5-slot3 (48)
+					ldr s0, [sp, frame.f + 4]
+					ldr s1, [sp, frame.f + 0]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 36]
+					ldr s0, [sp, frame.f + 16]
+					ldr s1, [sp, frame.f + 12]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 40]
+					ldr s0, [sp, frame.f + 8]
+					ldr s1, [sp, frame.f + 0]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 44]
+					ldr s0, [sp, frame.f + 20]
+					ldr s1, [sp, frame.f + 12]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 48]
+					// dz1=slot7-slot6 (52), dz2=slot8-slot6 (56)
+					ldr s0, [sp, frame.f + 28]
+					ldr s1, [sp, frame.f + 24]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 52]
+					ldr s0, [sp, frame.f + 32]
+					ldr s1, [sp, frame.f + 24]
+					fsub s2, s0, s1
+					str s2, [sp, frame.f + 56]
+					// det = dx1*dy2 - dx2*dy1 (60)
+					ldr s0, [sp, frame.f + 36]
+					ldr s1, [sp, frame.f + 48]
+					fmul s2, s0, s1
+					ldr s0, [sp, frame.f + 44]
+					ldr s1, [sp, frame.f + 40]
+					fmul s3, s0, s1
+					fsub s2, s2, s3
+					str s2, [sp, frame.f + 60]
+					// numx = dz1*dy2 - dz2*dy1 (64)
+					ldr s0, [sp, frame.f + 52]
+					ldr s1, [sp, frame.f + 48]
+					fmul s2, s0, s1
+					ldr s0, [sp, frame.f + 56]
+					ldr s1, [sp, frame.f + 40]
+					fmul s3, s0, s1
+					fsub s2, s2, s3
+					str s2, [sp, frame.f + 64]
+					// numy = dz1*dx2 - dz2*dx1 (68)
+					ldr s0, [sp, frame.f + 52]
+					ldr s1, [sp, frame.f + 44]
+					fmul s2, s0, s1
+					ldr s0, [sp, frame.f + 56]
+					ldr s1, [sp, frame.f + 36]
+					fmul s3, s0, s1
+					fsub s2, s2, s3
+					str s2, [sp, frame.f + 68]
+					// Guard det == +-0.0 (collinear/sliver triangle): return bias_const
+					ldr w10, [sp, frame.f + 60]
+					and w10, w10, 0x7FFFFFFF
+					cbz w10, .a64_det0
+					// dzdx = numx / det, dzdy = numy / det
+					ldr s0, [sp, frame.f + 64]
+					ldr s1, [sp, frame.f + 60]
+					fdiv s0, s0, s1
+					fabs s0, s0
+					ldr s2, [sp, frame.f + 68]
+					ldr s3, [sp, frame.f + 60]
+					fdiv s2, s2, s3
+					fabs s2, s2
+					fmaxnm s0, s0, s2 // max_slope
+					// bias = const + slope * max_slope (unfused)
+					ldr w10, [sp, frame.f + 84]
+					fmov s1, w10
+					fmul s1, s1, s0
+					ldr w10, [sp, frame.f + 80]
+					fmov s2, w10
+					fadd s0, s1, s2
+					fmov w0, s0
+					b .a64_zb_done
+					.a64_det0:
+					ldr w0, [sp, frame.f + 80]
+					.a64_zb_done:
+				else
+					if_abi win64
+						mov r10, rcx
+						mov dword [rsp + frame.f + 80], edx
+						mov dword [rsp + frame.f + 84], r8d
+					else
+						mov r10, rdi
+						mov dword [rsp + frame.f + 80], esi
+						mov dword [rsp + frame.f + 84], edx
+					end
+					// Convert 28.4 fixed vx/vy to pixel-space f32 and load f32 sz0..sz2
+					movi r11d, 0x3D800000 // 0.0625f
+					movd xmm5, r11d
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vx + 0]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 0], xmm0
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vx + 4]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 4], xmm0
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vx + 8]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 8], xmm0
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vy + 0]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 12], xmm0
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vy + 4]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 16], xmm0
+					cvtsi2ss xmm0, dword [r10 + TriSetup.vy + 8]
+					mulss xmm0, xmm5
+					movss dword [rsp + frame.f + 20], xmm0
+					movss xmm0, dword [r10 + TriSetup.sz + 0]
+					movss dword [rsp + frame.f + 24], xmm0
+					movss xmm0, dword [r10 + TriSetup.sz + 4]
+					movss dword [rsp + frame.f + 28], xmm0
+					movss xmm0, dword [r10 + TriSetup.sz + 8]
+					movss dword [rsp + frame.f + 32], xmm0
+					// dx1 (36), dy1 (40), dx2 (44), dy2 (48)
+					movss xmm0, dword [rsp + frame.f + 4]
+					subss xmm0, dword [rsp + frame.f + 0]
+					movss dword [rsp + frame.f + 36], xmm0
+					movss xmm0, dword [rsp + frame.f + 16]
+					subss xmm0, dword [rsp + frame.f + 12]
+					movss dword [rsp + frame.f + 40], xmm0
+					movss xmm0, dword [rsp + frame.f + 8]
+					subss xmm0, dword [rsp + frame.f + 0]
+					movss dword [rsp + frame.f + 44], xmm0
+					movss xmm0, dword [rsp + frame.f + 20]
+					subss xmm0, dword [rsp + frame.f + 12]
+					movss dword [rsp + frame.f + 48], xmm0
+					// dz1 (52), dz2 (56)
+					movss xmm0, dword [rsp + frame.f + 28]
+					subss xmm0, dword [rsp + frame.f + 24]
+					movss dword [rsp + frame.f + 52], xmm0
+					movss xmm0, dword [rsp + frame.f + 32]
+					subss xmm0, dword [rsp + frame.f + 24]
+					movss dword [rsp + frame.f + 56], xmm0
+					// det = dx1*dy2 - dx2*dy1 (60)
+					movss xmm0, dword [rsp + frame.f + 36]
+					mulss xmm0, dword [rsp + frame.f + 48]
+					movss xmm1, dword [rsp + frame.f + 44]
+					mulss xmm1, dword [rsp + frame.f + 40]
+					subss xmm0, xmm1
+					movss dword [rsp + frame.f + 60], xmm0
+					// numx = dz1*dy2 - dz2*dy1 (64)
+					movss xmm0, dword [rsp + frame.f + 52]
+					mulss xmm0, dword [rsp + frame.f + 48]
+					movss xmm1, dword [rsp + frame.f + 56]
+					mulss xmm1, dword [rsp + frame.f + 40]
+					subss xmm0, xmm1
+					movss dword [rsp + frame.f + 64], xmm0
+					// numy = dz1*dx2 - dz2*dx1 (68)
+					movss xmm0, dword [rsp + frame.f + 52]
+					mulss xmm0, dword [rsp + frame.f + 44]
+					movss xmm1, dword [rsp + frame.f + 56]
+					mulss xmm1, dword [rsp + frame.f + 36]
+					subss xmm0, xmm1
+					movss dword [rsp + frame.f + 68], xmm0
+					// Guard det == +-0.0 (collinear/sliver triangle): return bias_const
+					mov r11d, dword [rsp + frame.f + 60]
+					and r11d, 0x7FFFFFFF
+					jz .x64_det0
+					// dzdx = numx / det, dzdy = numy / det
+					movss xmm0, dword [rsp + frame.f + 64]
+					divss xmm0, dword [rsp + frame.f + 60]
+					movss xmm1, dword [rsp + frame.f + 68]
+					divss xmm1, dword [rsp + frame.f + 60]
+					movi r11d, 0x7FFFFFFF
+					movd xmm2, r11d
+					andps xmm0, xmm2
+					andps xmm1, xmm2
+					maxss xmm0, xmm1
+					movss xmm1, dword [rsp + frame.f + 84]
+					mulss xmm1, xmm0
+					movss xmm2, dword [rsp + frame.f + 80]
+					addss xmm1, xmm2
+					movd r11d, xmm1
+					mov eax, r11d
+					jmp .x64_zb_done
+					.x64_det0:
+					mov eax, dword [rsp + frame.f + 80]
+					.x64_zb_done:
+				end
+			end
+			ret
+		end
+
 	// _setup_tri_to(cdev: arg0, st: arg1 (*PassDrawState), verts3_ptr: arg2, out_tri: arg3) -> ret0 (1=kept, 0=culled)
 	// Pure & thread-safe! Reads snapshotted viewport/scissor/pipe from `st`, writes TriSetup into *out_tri.
 	align 4
@@ -6068,6 +6380,14 @@ contract cpu_aot_cb
 					end
 					i += 1
 				end
+
+				// Compute per-triangle polygon depth bias const + slope * max(|dz/dx|, |dz/dy|)
+				t0 = mem64[st + PassDrawState.pipe]
+				a0 := tri
+				a1:32 = mem32[t0 + CpuPipeRec.depth_bias_const]
+				a2:32 = mem32[t0 + CpuPipeRec.depth_bias_slope]
+				invoke _tri_zbias
+				mem32[tri + TriSetup.zbias] = r0:32
 
 				// Store differential sz[1..2] = sz[1..2] - sz[0] and inv_w[1..2] = inv_w[1..2] - inv_w[0]
 				t0 := tri
@@ -7540,6 +7860,10 @@ contract cpu_aot_cb
 						t0:32 &= 0x1fc
 						t1:32 |= t0:32
 						mem32[dst + cabi.CpuTexDesc.flags] = t1:32
+						t0:32 = mem32[a0 + CpuTexRec.depth]
+						mem32[dst + cabi.CpuTexDesc.depth] = t0:32
+						t0:32 = mem32[a0 + CpuTexRec.slice_pitch]
+						mem32[dst + cabi.CpuTexDesc.slice_pitch] = t0:32
 						goto .done
 					end
 				end
@@ -7586,6 +7910,10 @@ contract cpu_aot_cb
 					mem32[t1 + cabi.CpuTexDesc.flags] = t0:32
 					t0:32 = mem32[a0 + cabi.CpuTexDesc.mip_levels]
 					mem32[t1 + cabi.CpuTexDesc.mip_levels] = t0:32
+					t0:32 = mem32[a0 + cabi.CpuTexDesc.depth]
+					mem32[t1 + cabi.CpuTexDesc.depth] = t0:32
+					t0:32 = mem32[a0 + cabi.CpuTexDesc.slice_pitch]
+					mem32[t1 + cabi.CpuTexDesc.slice_pitch] = t0:32
 					i += 1
 				end
 

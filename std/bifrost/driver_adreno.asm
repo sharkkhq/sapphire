@@ -2575,7 +2575,6 @@ end
 
 region core, align=16
 if_abi aapcs64
-	emit gmem.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text
@@ -2583,7 +2582,6 @@ if_abi aapcs64
 	emit dxgrt.text
 	emit be.text
 elseif_abi win64_a64
-	emit gmem.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text

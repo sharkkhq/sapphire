@@ -664,13 +664,16 @@ struct GfxDesc, layout=c
 	depth_write: u32
 	vb_stride: u32
 	flags: u32
-	_pad0: u64
+	depth_bias_const: f32
+	depth_bias_slope: f32
 end
 assert GfxDesc.SIZE == 192
 assert GfxDesc.fs == 64
 assert GfxDesc.color_fmt == 128
 assert GfxDesc.color_count == 144
 assert GfxDesc.depth_fmt == 148
+assert GfxDesc.depth_bias_const == 184
+assert GfxDesc.depth_bias_slope == 188
 
 // Render pass color attachment (32 bytes)
 struct Attach, layout=c

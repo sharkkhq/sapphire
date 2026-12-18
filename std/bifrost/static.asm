@@ -11,7 +11,8 @@ alias format_bpp   = core.format_bpp
 alias slice_buffer = core.slice_buffer
 
 if_gpu amd_rdna2
-	if_abi sysv_x64
+	if_abi linux
+		import "../gpu/mem.asm" as gmem
 		import "driver_amd.asm" as impl
 
 		alias open              = impl.open
@@ -49,6 +50,7 @@ if_gpu amd_rdna2
 
 		region core, align=16
 			emit core.text
+			emit gmem.text
 			emit impl.core
 		end
 	else
@@ -93,7 +95,8 @@ if_gpu amd_rdna2
 		end
 	end
 elseif_gpu amd_rdna3
-	if_abi sysv_x64
+	if_abi linux
+		import "../gpu/mem.asm" as gmem
 		import "driver_amd.asm" as impl
 
 		alias open              = impl.open
@@ -131,6 +134,7 @@ elseif_gpu amd_rdna3
 
 		region core, align=16
 			emit core.text
+			emit gmem.text
 			emit impl.core
 		end
 	else
@@ -218,6 +222,7 @@ elseif_gpu adreno_a7xx
 				emit impl.text
 			end
 		else
+			import "../gpu/mem.asm" as gmem
 			import "driver_gpu_ops.asm" as br
 			import "driver_adreno.asm" as impl
 
@@ -256,6 +261,7 @@ elseif_gpu adreno_a7xx
 
 			region core, align=16
 				emit core.text
+				emit gmem.text
 				emit br.text
 				emit impl.core
 			end
