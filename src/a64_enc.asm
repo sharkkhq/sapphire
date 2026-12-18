@@ -4801,6 +4801,14 @@ enc_branch_adr:
 					a2 = 21
 					invoke sys.i128_fits_signed
 					if r0 == 0 then
+						t0 = mem64[stack + frame.aux]
+						if t0 == 0 then
+							a0 = mem64[insn + AI_FILE]
+							a1 = mem64[insn + AI_LINE]
+							addr.near @a2, _m_adr_oob
+							invoke sys.diag_err
+							goto .done
+						end
 						goto .unsup
 					end
 					t0 = mem64[stack + frame.lo]
@@ -9022,6 +9030,7 @@ _k_autdzb:    byte "autdzb", 0
 _k_xpaci:     byte "xpaci", 0
 _k_xpacd:     byte "xpacd", 0
 _m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
+_m_adr_oob: byte "AArch64 adr displacement out of +-1 MiB range (use addr / adrp+add)", 0
 
 align 8
 _zero_tbl:
