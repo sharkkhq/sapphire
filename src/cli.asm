@@ -1131,10 +1131,19 @@ apply_extra_val_opt:
 							mem64[state + sapphire.ST_OPT_LEVEL] = t0
 							r0 = PARSE_OK
 						else
-							a0 = 2
-							addr.near @a1, msg_bad_opt_lvl
-							invoke sys.write_cstr
-							r0 = PARSE_ERR
+							a0 = val
+							addr.near @a1, str_opt_max
+							invoke sys.streq
+							if r0 ~= 0 then
+								t0 = sapphire.OPT_LVL_MAX
+								mem64[state + sapphire.ST_OPT_LEVEL] = t0
+								r0 = PARSE_OK
+							else
+								a0 = 2
+								addr.near @a1, msg_bad_opt_lvl
+								invoke sys.write_cstr
+								r0 = PARSE_ERR
+							end
 						end
 					end
 				else
@@ -1608,6 +1617,7 @@ str_o_regions:      byte "--regions", 0
 str_o_opt:          byte "--opt", 0
 str_opt_none:       byte "none", 0
 str_opt_safe:       byte "safe", 0
+str_opt_max:        byte "max", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1673,7 +1683,7 @@ msg_usage:
 	byte "\nAssembly options (build, check, advise, expand):\n"
 	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30|cpu|cpu_x64_sse2|cpu_x64_avx2|cpu_a64_neon\n"
 	byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
-	byte "      --opt <none|safe>       CFG-proven peephole optimizer (default: none)\n"
+	byte "      --opt <none|safe|max>   CFG-proven peephole & uArch optimizer (default: none)\n"
 	byte "  -p, --prune                 Enable dead-code pruning\n"
 	byte "  -P, --no-prune              Disable dead-code pruning (default)\n"
 	byte "  -S, --std <DIR>             Override std library directory\n"
@@ -1726,7 +1736,7 @@ msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, or cpu_a64_neon)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
-msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none' or 'safe')\n", 0
+msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none', 'safe', or 'max')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0

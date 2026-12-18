@@ -4984,6 +4984,12 @@ emit_load:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t1 = sc_sgn
+				t1 &= 0x200
+				if t1 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			else
 				t1 = sc_sgn
 				t1 &= 0x100
@@ -5029,6 +5035,12 @@ emit_load:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t1 = sc_sgn
+				t1 &= 0x200
+				if t1 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			end
 		end
 		ret
@@ -5074,6 +5086,12 @@ emit_store:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t0 = mem64[ma + EMA_SCALE_SIGN]
+				t0 &= 0x200
+				if t0 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			else
 				if width == 1 then
 					addr.near @a1, ext_mn_strb
@@ -5105,6 +5123,12 @@ emit_store:
 				a1 = insn
 				a2 = mem64[ma + EMA_LINE]
 				invoke emit_stmt
+				t0 = mem64[ma + EMA_SCALE_SIGN]
+				t0 &= 0x200
+				if t0 ~= 0 then
+					t0 = 4
+					mem64[r0 + sapphire.SN_SUGAR] = t0
+				end
 			end
 		end
 		ret
@@ -7579,6 +7603,10 @@ parse_mem_access:
 			mem64[out + EMA_WIDTH] = width
 			t0 = r1
 			t0 <<= 8
+			t1 = mem64[stack + frame.is_mmio]
+			if t1 ~= 0 then
+				t0 |= 0x200
+			end
 			mem64[out + EMA_SCALE_SIGN] = t0
 			a0 = ctx
 			a1 = 1
@@ -10634,12 +10662,14 @@ parse_if:
 
 // parse_while(a0=ctx, a1=line)
 // while g do A end
+// Under --opt max (portable blocks), rotates loop to `jmp .cond; .body: A; .cond: T(g, .body); .exit:`
+// (0 code bloat, cuts dynamic branches per loop iteration from 2 -> 1).
 parse_while:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, exit_lbl @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -10647,6 +10677,20 @@ parse_while:
 
 			a0 = mem64[ctx + EC_AL_MASK]
 			mem64[stack + frame.al_entry] = a0
+
+			// Enable loop rotation under --opt max inside portable blocks (guard compact difftest stubs)
+			a0 = 0
+			a1 = mem64[ctx + EC_PORTABLE]
+			if a1 ~= 0 then
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				if a1 ~= 0 then
+					a1 = mem64[state + sapphire.ST_OPT_LEVEL]
+					if a1 >=u sapphire.OPT_LVL_MAX then
+						a0 = 1
+					end
+				end
+			end
+			mem64[stack + frame.do_rot] = a0
 
 			a0 = ctx
 			a1 = line
@@ -10656,11 +10700,21 @@ parse_while:
 			a1 = line
 			invoke new_priv
 			exit_lbl = r0
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = line
+				invoke new_priv
+				mem64[stack + frame.body_lbl] = r0
+			end
 
-			a0 = ctx
-			a1 = top_lbl
-			a2 = line
-			invoke place_priv
+			a0 = mem64[stack + frame.do_rot]
+			if a0 == 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke place_priv
+			end
 
 			a0 = ctx
 			a1 = exit_lbl
@@ -10680,11 +10734,23 @@ parse_while:
 				goto .ret
 			end
 
-			a0 = ctx
-			addr_stack @a1, frame.grd
-			a2 = exit_lbl
-			a3 = line
-			invoke emit_false_branch
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke emit_jump_priv
+				a0 = ctx
+				a1 = mem64[stack + frame.body_lbl]
+				a2 = line
+				invoke place_priv
+			else
+				a0 = ctx
+				addr_stack @a1, frame.grd
+				a2 = exit_lbl
+				a3 = line
+				invoke emit_false_branch
+			end
 
 			a0 = ctx
 			invoke push_scope
@@ -10727,10 +10793,27 @@ parse_while:
 			a0 = ctx
 			invoke pop_loop
 
-			a0 = ctx
-			a1 = top_lbl
-			a2 = line
-			invoke emit_jump_priv
+			a0 = mem64[stack + frame.do_rot]
+			if a0 ~= 0 then
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke place_priv
+				a0 = mem64[stack + frame.body_lbl]
+				a1 = line
+				a2 = mem64[ctx + EC_FILE]
+				invoke expr.make_priv_sym
+				a2 := r0
+				a0 = ctx
+				addr_stack @a1, frame.grd
+				a3 = line
+				invoke emit_true_branch
+			else
+				a0 = ctx
+				a1 = top_lbl
+				a2 = line
+				invoke emit_jump_priv
+			end
 			a0 = ctx
 			a1 = exit_lbl
 			a2 = line

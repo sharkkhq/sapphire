@@ -78,6 +78,7 @@ FMT_EXE       = 2
 // ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
 OPT_LVL_NONE   = 0
 OPT_LVL_SAFE   = 1
+OPT_LVL_MAX    = 2
 ALIGN_FILL_NOP = 0x100
 
 // ---- Relocation Operators (for --format elf64-obj) ----

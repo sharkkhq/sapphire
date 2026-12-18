@@ -275,6 +275,93 @@ leaf_mix:
 		ret
 	end
 
+// Exercises --opt max features: while loop rotation (with break/continue),
+// jump threading, x64 load+cmp / load+alu / load+alu+store RMW / 64-bit cmov,
+// A64 pre/post-index pointer stepping & 64-bit csel, plus 32-bit cmov/csel safety guard!
+contract opt_max_kernel
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+opt_max_kernel:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_ptr @ abi.s0, s_n @ abi.s1, s_sum @ abi.s2, s_i @ abi.s3, s_best @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, limit: u64), align 16
+			s_ptr := a0
+			s_n := a1
+			s_sum = 0
+			s_i = 0
+			s_best = 0
+			mem64[stack + frame.cnt] = s_sum
+			mem64[stack + frame.limit] = s_n
+
+			// Fill array using post-index pointer stepping (`str; add ptr, 8`) inside rotated while loop
+			t0 = s_ptr
+			while s_i <s s_n do
+				t1 = s_i
+				t1 *= s_i
+				t1 += 3
+				mem64[t0] = t1
+				t0 += 8
+				// RMW counter: load -> add -> store -> x64 `add qword [rsp + off], 1`
+				t1 = mem64[stack + frame.cnt]
+				t1 += 1
+				mem64[stack + frame.cnt] = t1
+				s_i += 1
+			end
+
+			// Load+cmp fold & single-arm 64-bit cmov/csel + while with continue/break
+			t0 = mem64[stack + frame.cnt]
+			if t0 == s_n then
+				s_sum += 1000
+			end
+			s_i = 0
+			t0 = s_ptr
+			while s_i <s s_n do
+				t1 = mem64[t0]
+				t0 += 8
+				s_i += 1
+				if s_i == 2 then
+					continue
+				end
+				if t1 >s s_best then
+					s_best = t1             // single-arm 64-bit cmov / csel!
+				end
+				if s_i == 7 then
+					break
+				end
+				s_sum += t1
+			end
+
+			// Load+alu fold: load into dead temp then add to accumulator
+			t0 = mem64[stack + frame.cnt]
+			s_sum += t0
+			s_sum += s_best
+
+			// 32-bit upper-bits preservation guard: `if cond then d:32 = s:32 end`
+			// MUST NOT turn into 32-bit cmov/csel (which would zero upper 32 bits when skipped!).
+			movi @t0, 0x0000000500000001
+			t1 = 9
+			if s_n == 999 then
+				t0:32 = t1:32
+			end
+			s_sum ^= t0
+
+			// Pre-index pointer stepping (`sub ptr, 8; ldr`)
+			t0 = s_ptr
+			t0 += 32
+			t0 -= 8
+			t1 = mem64[t0]
+			s_sum += t1
+
+			r0 := s_sum
+		end
+		ret
+	end
+
 // Explicit `align 16, nop` inside executable fallthrough path!
 contract nop_align_check
 	inputs    abi.arg0
@@ -333,6 +420,10 @@ main:
 				s_hash ^= r0
 				s_i += 1
 			end
+			a0 = s_buf
+			a1 = 8
+			invoke opt_max_kernel
+			s_hash ^= r0
 			// Write exact 8-byte deterministic hash to stdout & return 0
 			mem64[s_buf] = s_hash
 			a0 = 1
@@ -351,39 +442,43 @@ emit hex.footer
 mem_end:
 EOF
 
-# 1a. Verify contracts PROVEN under BOTH --opt none and --opt safe on both ABIs
+# 1a. Verify contracts PROVEN under --opt safe AND --opt max on both ABIs
 for abi in sysv_x64 aapcs64; do
-	if "$SAP" check --target "$abi" --opt safe --contracts --failures-only "$TMP/peephole_suite.asm" > "$TMP/chk_$abi.out" 2>&1; then
-		ok "contracts PROVEN under --opt safe ($abi)"
-	else
-		cat "$TMP/chk_$abi.out" >&2
-		bad "contracts failed under --opt safe ($abi)"
-	fi
+	for lvl in safe max; do
+		if "$SAP" check --target "$abi" --opt "$lvl" --contracts --failures-only "$TMP/peephole_suite.asm" > "$TMP/chk_${abi}_${lvl}.out" 2>&1; then
+			ok "contracts PROVEN under --opt $lvl ($abi)"
+		else
+			cat "$TMP/chk_${abi}_${lvl}.out" >&2
+			bad "contracts failed under --opt $lvl ($abi)"
+		fi
+	done
 done
 
-# 1b. Build --opt none vs --opt safe on sysv_x64 and aapcs64
-"$SAP" build --target sysv_x64 --opt none "$TMP/peephole_suite.asm" -o "$TMP/suite_x64_none" -l "$TMP/suite_x64_none.lst" -m "$TMP/suite_x64_none.map"
-"$SAP" build --target sysv_x64 --opt safe "$TMP/peephole_suite.asm" -o "$TMP/suite_x64_safe" -l "$TMP/suite_x64_safe.lst" -m "$TMP/suite_x64_safe.map"
-"$SAP" build --target aapcs64  --opt none "$TMP/peephole_suite.asm" -o "$TMP/suite_a64_none" -l "$TMP/suite_a64_none.lst" -m "$TMP/suite_a64_none.map"
-"$SAP" build --target aapcs64  --opt safe "$TMP/peephole_suite.asm" -o "$TMP/suite_a64_safe" -l "$TMP/suite_a64_safe.lst" -m "$TMP/suite_a64_safe.map"
-chmod +x "$TMP/suite_x64_none" "$TMP/suite_x64_safe" "$TMP/suite_a64_none" "$TMP/suite_a64_safe"
+# 1b. Build --opt none vs --opt safe vs --opt max on sysv_x64 and aapcs64
+for lvl in none safe max; do
+	"$SAP" build --target sysv_x64 --opt "$lvl" "$TMP/peephole_suite.asm" -o "$TMP/suite_x64_$lvl" -l "$TMP/suite_x64_$lvl.lst" -m "$TMP/suite_x64_$lvl.map"
+	"$SAP" build --target aapcs64  --opt "$lvl" "$TMP/peephole_suite.asm" -o "$TMP/suite_a64_$lvl" -l "$TMP/suite_a64_$lvl.lst" -m "$TMP/suite_a64_$lvl.map"
+	chmod +x "$TMP/suite_x64_$lvl" "$TMP/suite_a64_$lvl"
+done
 
 code_bytes() { sed -n 's/^breakdown:[[:space:]]*code=\([0-9]*\).*/\1/p' "$1"; }
 sz_x64_n=$(code_bytes "$TMP/suite_x64_none.map")
 sz_x64_s=$(code_bytes "$TMP/suite_x64_safe.map")
+sz_x64_m=$(code_bytes "$TMP/suite_x64_max.map")
 sz_a64_n=$(code_bytes "$TMP/suite_a64_none.map")
 sz_a64_s=$(code_bytes "$TMP/suite_a64_safe.map")
+sz_a64_m=$(code_bytes "$TMP/suite_a64_max.map")
 
-if [ "$sz_x64_s" -lt "$sz_x64_n" ]; then
-	ok "x86-64 binary shrunk (${sz_x64_n}B -> ${sz_x64_s}B)"
+if [ "$sz_x64_s" -lt "$sz_x64_n" ] && [ "$sz_x64_m" -lt "$sz_x64_s" ]; then
+	ok "x86-64 binary shrunk monotonically (${sz_x64_n}B -> ${sz_x64_s}B -> ${sz_x64_m}B)"
 else
-	bad "x86-64 binary did not shrink (${sz_x64_n}B -> ${sz_x64_s}B)"
+	bad "x86-64 binary did not shrink (${sz_x64_n}B -> ${sz_x64_s}B -> ${sz_x64_m}B)"
 fi
 
-if [ "$sz_a64_s" -lt "$sz_a64_n" ]; then
-	ok "AArch64 binary shrunk (${sz_a64_n}B -> ${sz_a64_s}B)"
+if [ "$sz_a64_s" -lt "$sz_a64_n" ] && [ "$sz_a64_m" -lt "$sz_a64_s" ]; then
+	ok "AArch64 binary shrunk monotonically (${sz_a64_n}B -> ${sz_a64_s}B -> ${sz_a64_m}B)"
 else
-	bad "AArch64 binary did not shrink (${sz_a64_n}B -> ${sz_a64_s}B)"
+	bad "AArch64 binary did not shrink (${sz_a64_n}B -> ${sz_a64_s}B -> ${sz_a64_m}B)"
 fi
 
 # 1c. Verify specific optimized instructions actually appeared in listings
@@ -403,11 +498,21 @@ grep -qE 'str x30, \[sp, -(16|0x10)\]!' "$TMP/suite_a64_safe.lst" && ok "a64-sin
 grep -qE 'ldr x30, \[sp\], (16|0x10)' "$TMP/suite_a64_safe.lst" && ok "a64-single-frame-postidx emitted" || bad "a64-single-frame-postidx missing"
 grep -qE 'bytes \(nop\)' "$TMP/suite_a64_safe.lst" && ok "a64 align N, nop listed" || bad "a64 align N, nop missing"
 
-# 1d. Differential runtime equivalence: x64 none == x64 safe == a64 none == a64 safe!
+# 1c2. Verify --opt max specific instructions appeared
+grep -qE 'cmov[a-z]+ r[a-z0-9]+, r[a-z0-9]+' "$TMP/suite_x64_max.lst" && ok "x64-cmov-single emitted (--opt max)" || bad "x64-cmov-single missing"
+grep -qE 'cmp (qword )?\[.*\], r[a-z0-9]+' "$TMP/suite_x64_max.lst" && ok "x64-load-cmp-fold emitted (--opt max)" || bad "x64-load-cmp-fold missing"
+grep -qE 'add qword \[.*\], 0x1' "$TMP/suite_x64_max.lst" && ok "x64-rmw-fold emitted (--opt max)" || bad "x64-rmw-fold missing"
+grep -qE 'add r[a-z0-9]+, \[.*\]' "$TMP/suite_x64_max.lst" && ok "x64-load-alu-fold emitted (--opt max)" || bad "x64-load-alu-fold missing"
+grep -qE 'csel x[0-9]+, x[0-9]+, x[0-9]+,' "$TMP/suite_a64_max.lst" && ok "a64-csel-single emitted (--opt max)" || bad "a64-csel-single missing"
+grep -qE 'str x[0-9]+, \[x[0-9]+\], (8|0x8)' "$TMP/suite_a64_max.lst" && ok "a64-postidx-ldst emitted (--opt max)" || bad "a64-postidx-ldst missing"
+grep -qE 'ldr x[0-9]+, \[x[0-9]+, -(8|0x8)\]!' "$TMP/suite_a64_max.lst" && ok "a64-preidx-ldst emitted (--opt max)" || bad "a64-preidx-ldst missing"
+
+# 1d. Differential runtime equivalence: x64 none == safe == max == a64 none == safe == max!
 "$TMP/suite_x64_none" > "$TMP/out_x64_none.bin"
 "$TMP/suite_x64_safe" > "$TMP/out_x64_safe.bin"
-if cmp "$TMP/out_x64_none.bin" "$TMP/out_x64_safe.bin"; then
-	ok "x86-64 differential runtime output bit-identical (--opt none == --opt safe)"
+"$TMP/suite_x64_max"  > "$TMP/out_x64_max.bin"
+if cmp "$TMP/out_x64_none.bin" "$TMP/out_x64_safe.bin" && cmp "$TMP/out_x64_none.bin" "$TMP/out_x64_max.bin"; then
+	ok "x86-64 differential runtime bit-identical (--opt none == safe == max)"
 else
 	bad "x86-64 differential runtime MISMATCH!"
 fi
@@ -415,8 +520,9 @@ fi
 if command -v "$QEMU_A64" >/dev/null 2>&1; then
 	"$QEMU_A64" "$TMP/suite_a64_none" > "$TMP/out_a64_none.bin"
 	"$QEMU_A64" "$TMP/suite_a64_safe" > "$TMP/out_a64_safe.bin"
-	if cmp "$TMP/out_a64_none.bin" "$TMP/out_a64_safe.bin" && cmp "$TMP/out_x64_none.bin" "$TMP/out_a64_safe.bin"; then
-		ok "AArch64 QEMU + cross-arch differential output bit-identical (x64 == a64 none == a64 safe)"
+	"$QEMU_A64" "$TMP/suite_a64_max"  > "$TMP/out_a64_max.bin"
+	if cmp "$TMP/out_a64_none.bin" "$TMP/out_a64_safe.bin" && cmp "$TMP/out_a64_none.bin" "$TMP/out_a64_max.bin" && cmp "$TMP/out_x64_none.bin" "$TMP/out_a64_max.bin"; then
+		ok "AArch64 QEMU + cross-arch differential bit-identical (x64 == a64 none == safe == max)"
 	else
 		bad "AArch64 differential runtime MISMATCH!"
 	fi
@@ -510,6 +616,47 @@ b = open(sys.argv[1], 'rb').read()
 assert b == b'\x01\xcc\xcc\xcc\x02\xcd\xcd\xcd', f"user const nop shadowed: {b.hex()}"
 PY
 ok "user constant 'nop' & 'nop + 1' not shadowed by 'align N, nop'"
+
+# Adversarial MMIO ISV=1 preservation test under --opt max (x64 & aarch64):
+# mmio* MUST NEVER fold into CISC RMW (`or dword [p], 1`), `cmp [p]`, `ldp`/`stp`, or post-index `[p], #4`!
+cat > "$TMP/mmio_safe.asm" <<'EOF'
+contract mmio_test
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+mmio_test:
+	do
+		let p @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		// Must stay mov + or + mov (NEVER `or dword [p], 1`) and NEVER post-index `ldr w, [p], #4`
+		t0 = mmio32[p]
+		t0 |= 1
+		mmio32[p] = t0
+		t0 = mmio32[p]
+		p += 4
+		// Must stay two separate `ldr`s (NEVER `ldp` which has ISV=0 on ARMv8!)
+		t0 = mmio64[p + 0]
+		t1 = mmio64[p + 8]
+		r0 = t0
+		r0 += t1
+		ret
+	end
+EOF
+"$SAP" build --target sysv_x64 --opt max "$TMP/mmio_safe.asm" -o "$TMP/mmio_x64.bin" -l "$TMP/mmio_x64.lst"
+"$SAP" build --target aapcs64  --opt max "$TMP/mmio_safe.asm" -o "$TMP/mmio_a64.bin" -l "$TMP/mmio_a64.lst"
+if grep -qE 'or (dword )?\[.*\], 0x1' "$TMP/mmio_x64.lst"; then
+	bad "mmio32 illegally folded into x64 CISC RMW!"
+else
+	ok "mmio32 preserved from x64 CISC RMW folding under --opt max"
+fi
+if grep -qE '(ldp |stp |\[x[0-9]+\], (4|0x4))' "$TMP/mmio_a64.lst"; then
+	bad "mmio32/64 illegally folded into AArch64 ISV=0 ldp/post-index!"
+else
+	ok "mmio32/64 preserved from AArch64 ISV=0 ldp & post-index under --opt max"
+fi
 
 # ---------------------------------------------------------------------------
 # 3. CLI & object-emission checks (--emit obj --opt safe, invalid --opt rejected)
