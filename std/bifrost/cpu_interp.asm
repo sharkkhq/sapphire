@@ -1233,6 +1233,16 @@ contract _barrier_cb
 						t0 |= t1
 						a0:32 = mem32[stack + frame.imm_v]
 						t0 += a0
+						a0 = mem64[ctx + cabi.CpuWaveCtx.helpers]
+						if a0 ~= 0 then
+							t1 = mem64[a0 + cabi.CpuShaderHelpers.fn_bda_load]
+							if t1 ~= 0 then
+								a0 := ctx
+								a1 := t0
+								invoke_ind @t1 // advise:contract _bda_load_cb
+								goto .store_dst
+							end
+						end
 						if t0 ~= 0 then
 							r0:32 = mem32[t0]
 						else
@@ -1252,12 +1262,22 @@ contract _barrier_cb
 						t0 |= t1
 						a0:32 = mem32[stack + frame.imm_v]
 						t0 += a0
+						a0:32 = mem32[stack + frame.dst_v]
+						a0 <<= 4
+						a0 += vregs
+						a2:32 = mem32[a0 + a3 * 4]
+						a0 = mem64[ctx + cabi.CpuWaveCtx.helpers]
+						if a0 ~= 0 then
+							t1 = mem64[a0 + cabi.CpuShaderHelpers.fn_bda_store]
+							if t1 ~= 0 then
+								a0 := ctx
+								a1 := t0
+								invoke_ind @t1 // advise:contract _bda_store_cb
+								goto .next_lane
+							end
+						end
 						if t0 ~= 0 then
-							a0:32 = mem32[stack + frame.dst_v]
-							a0 <<= 4
-							a0 += vregs
-							r0:32 = mem32[a0 + a3 * 4]
-							mem32[t0] = r0:32
+							mem32[t0] = a2:32
 						end
 						goto .next_lane
 					when shir.SH_OP_LOAD_SHARED_U32 then
@@ -1664,3 +1684,21 @@ contract _barrier_cb
 		end
 
 	end
+
+	contract _bda_load_cb
+		callback
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _bda_store_cb
+			callback
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				outputs   none
+				clobbers  abi.volatile, abi.lr, flags
+				stack_max 128
+				stack_net 0
+			end

@@ -270,6 +270,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-gpu-m2-parity", "bash tests/test_gpu_m2_parity.sh", 6.0),
         Suite("test-gpu-cpu-simd", "bash tests/test_gpu_cpu_simd.sh", 8.0),
         Suite("test-gpu-cpu-atomics", "bash tests/test_gpu_cpu_atomics.sh", 8.0),
+        Suite("test-gpu-bda-f16-217", "bash tests/test_gpu_bda_f16_217.sh", 8.0),
         Suite("test-gpu-amd-aapcs64", "bash tests/test_gpu_amd_aapcs64.sh", 4.0),
         Suite("test-tooling-167", "bash tests/test_tooling_167.sh && bash tests/defogger/test_hydro_locals.sh", 6.0),
         Suite("test-agent-cli", "bash tests/test_agent_cli.sh", 2.0),

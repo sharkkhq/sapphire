@@ -136,9 +136,9 @@ if_abi linux
 		bound_instances: u32        // +784      pass-scoped cached PKT3_NUM_INSTANCES (1 after begin_pass, 0 after indirect)
 		_pad_inst: u32              // +788
 		cs_buf_va: u64[4]           // +792..823 (32B) last compute s[0:7] buffer VAs for dispatch_indirect
-		cs_push: u32[8]             // +824..855 (32B) last compute s[8:15] push constants for dispatch_indirect
+		cs_push: u32[32]            // +824..951 (128B) compute push constants (s[8:15] inline + extended ring)
 	end
-	assert AmdState.SIZE == 856
+	assert AmdState.SIZE == 952
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
@@ -3275,18 +3275,8 @@ if_abi linux
 					if ptr ~= 0 then
 						if bytes:32 == 0 then
 							mem64[st + AmdState.cs_buf_va + 0] = ptr
-						elseif bytes:32 >u 32 then
-							// 33..64B host block: { cs_buf_va[4], cs_push[0..7] }
-							a2:32 = bytes:32
-							if a2:32 >u 64 then
-								a2 = 64
-							end
-							a0 = st
-							a0 += AmdState.cs_buf_va
-							a1 := ptr
-							invoke core._copy
 						else
-							// <=32B: check if ptr is a GPU VA; if host ptr & 32B of GPU VAs -> cs_buf_va, else cs_push
+							// Check if ptr is a GPU VA -> cs_buf_va[0]
 							t0:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.count]
 							if t0:32 >u 0 then
 								a0 = st
@@ -3300,29 +3290,36 @@ if_abi linux
 									goto .cs_done
 								end
 							end
-							if bytes:32 == 32 then
-								t0 = mem64[ptr + 0]
-								if t0 ~= 0 then
-									a0 = st
-									a0 += AmdState.mmu
-									a1 := t0
-									a2 = 4
-									a3 = 3
-									invoke pm4v.mmu_lookup
-									if r0 ~= 0 then
+							// Host block of 32..64B starting with a valid GPU VA -> { cs_buf_va[4], cs_push[0..7] }
+							if bytes:32 >=u 32 then
+								if bytes:32 <=u 64 then
+									t0 = mem64[ptr + 0]
+									if t0 ~= 0 then
 										a0 = st
-										a0 += AmdState.cs_buf_va
-										a1 := ptr
-										a2 = 32
-										invoke core._copy
-										goto .cs_done
+										a0 += AmdState.mmu
+										a1 := t0
+										a2 = 4
+										a3 = 3
+										invoke pm4v.mmu_lookup
+										if r0 ~= 0 then
+											a0 = st
+											a0 += AmdState.cs_buf_va
+											a1 := ptr
+											a2:32 = bytes:32
+											invoke core._copy
+											goto .cs_done
+										end
 									end
 								end
+							end
+							// Compute push constants (up to 128 bytes -> st.cs_push[0..31])
+							a2:32 = bytes:32
+							if a2:32 >u 128 then
+								a2 = 128
 							end
 							a0 = st
 							a0 += AmdState.cs_push
 							a1 := ptr
-							a2:32 = bytes:32
 							invoke core._copy
 						end
 						.cs_done:
@@ -4530,10 +4527,21 @@ if_abi linux
 				mem32[stack + frame.gd + gt.GpuDispatch.grid_z] = t0:32
 
 				// Copy up to 8 inline u32 push constants into gt.GpuDispatch.uniforms[0..7]
+				// and mirror up to 128B into st.cs_push[0..31] for extended push / dispatch_indirect
 				t0 = mem64[desc + bt.Dispatch.push_ptr]
 				t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 				if t0 ~= 0 then
 					if t1:32 >u 0 then
+						if t1:32 >u 128 then
+							t1 = 128
+						end
+						a0 = st
+						a0 += AmdState.cs_push
+						a1 := t0
+						a2 := t1
+						invoke core._copy
+						t0 = mem64[desc + bt.Dispatch.push_ptr]
+						t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 						if t1:32 >u 32 then
 							t1 = 32
 						end
@@ -4551,14 +4559,6 @@ if_abi linux
 						mem32[stack + frame.gd + gt.GpuDispatch.num_uniforms] = t1:32
 					end
 				end
-
-				// Mirror push constants into st.cs_push for subsequent dispatch_indirect
-				a0 = st
-				a0 += AmdState.cs_push
-				addr_stack @a1, frame.gd
-				a1 += gt.GpuDispatch.uniforms
-				a2 = 32
-				invoke core._copy
 
 				a0 := cmd
 				addr_stack @a1, frame.cb

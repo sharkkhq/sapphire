@@ -20,6 +20,7 @@ struct ShSemaCtx, layout=c
 	has_shared:     u64
 	in_helper:      u64
 	helper_ret_tid: u64
+	cur_mod_sym:    u64
 	active_fn_syms: u32[16]
 end
 
@@ -69,11 +70,16 @@ SH_INTR_LOAD_SH32   = 42
 SH_INTR_ATOM_ADD32  = 43
 SH_INTR_ATOM_ADDF32 = 44
 SH_INTR_ATOM_CAS32  = 45
+SH_INTR_LOAD32_BDA  = 46
+SH_INTR_LOAD16      = 47
+SH_INTR_LOAD16_BDA  = 48
 
 SH_STMT_BARRIER     = 1
 SH_STMT_DISCARD     = 2
 SH_STMT_EXP_PID     = 3
 SH_STMT_STORE_SH32  = 4
+SH_STMT_STORE32_BDA = 5
+SH_STMT_STORE16     = 6
 
 struct ShInlineBind, layout=c
     name_ptr: u64
@@ -254,6 +260,14 @@ contract lookup_sh_intrinsic
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract _lookup_mod_helper
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.ret1, abi.lr, flags
 	stack_max 96
 	stack_net 0
 end
@@ -512,12 +526,22 @@ s_intr_stsh32: byte "store_shared32", 0
 s_intr_aadd32: byte "atomic_add32", 0
 s_intr_aaddf:  byte "atomic_add_f32", 0
 s_intr_acas32: byte "atomic_cas32", 0
+s_intr_ldbda:  byte "load32_bda", 0
+s_intr_stbda:  byte "store32_bda", 0
+s_intr_ld16:   byte "load16", 0
+s_intr_ld16b:  byte "load16_bda", 0
+s_intr_st16:   byte "store16", 0
 s_stmt_disc:   byte "discard", 0
 s_stmt_epid:   byte "export_prim_id", 0
 s_disc_ln:     byte "discard\n", 0
 s_epid_ln:     byte "export_prim_id\n", 0
 s_ldsh32_sp:   byte "load_shared32 [", 0
 s_stsh32_sp:   byte "store_shared32 [", 0
+s_ldbda_sp:    byte "load32_bda ", 0
+s_stbda_sp:    byte "store32_bda ", 0
+s_ld16_sp:     byte "load16 ", 0
+s_ld16b_sp:    byte "load16_bda ", 0
+s_st16_sp:     byte "store16 ", 0
 s_aadd32_sp:   byte "atomic_add32 ", 0
 s_aaddf_sp:    byte "atomic_add_f32 ", 0
 s_acas32_sp:   byte "atomic_cas32 ", 0
@@ -1758,6 +1782,9 @@ sh_intr_tbl:
     qword s_intr_aadd32 - sh_intr_tbl, SH_INTR_ATOM_ADD32
     qword s_intr_aaddf - sh_intr_tbl,  SH_INTR_ATOM_ADDF32
     qword s_intr_acas32 - sh_intr_tbl, SH_INTR_ATOM_CAS32
+    qword s_intr_ldbda - sh_intr_tbl,  SH_INTR_LOAD32_BDA
+    qword s_intr_ld16 - sh_intr_tbl,   SH_INTR_LOAD16
+    qword s_intr_ld16b - sh_intr_tbl,  SH_INTR_LOAD16_BDA
     qword 0, 0
 
 // lookup_sh_intrinsic(ptr: arg0, len: arg1) -> SH_INTR_*: ret0
@@ -1814,6 +1841,50 @@ lookup_sh_intrinsic:
 			end
 			s_cur += 16
 			goto .lp
+		.ret:
+		end
+		ret
+	end
+
+// _lookup_mod_helper(mod_sym_id: arg0, ptr: arg1, len: arg2) -> sym_id: ret0
+// Finds exported members via interop.lookup_mod_member, plus module-private SYMK_FUNC helpers (Sym.slot == mod_sym_id)
+_lookup_mod_helper:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_mod @ abi.s0, s_p @ abi.s1, s_l @ abi.s2, s_i @ abi.s3, s_cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_mod := a0
+			s_p := a1
+			s_l := a2
+			invoke interop.lookup_mod_member
+			if r0 ~= 0 then
+				goto .ret
+			end
+			s_cnt = mem64[state + defs.State.sym_cnt]
+			s_i = 1
+			while s_i <u s_cnt do
+				a0 := s_i
+				invoke sema.sym_ptr
+				t0:32 = mem32[r0 + defs.Sym.slot]
+				if t0 == s_mod then
+					t1:32 = mem32[r0 + defs.Sym.kind]
+					if t1 == defs.SYMK_FUNC then
+						t0 := r0
+						a0 = mem64[t0 + defs.Sym.name_ptr]
+						a1 = mem64[t0 + defs.Sym.name_len]
+						a2 := s_p
+						a3 := s_l
+						invoke sys.streq_slice
+						if r0 ~= 0 then
+							r0 := s_i
+							goto .ret
+						end
+					end
+				end
+				s_i += 1
+			end
+			r0 = 0
 		.ret:
 		end
 		ret
@@ -3136,7 +3207,7 @@ check_expr:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_ctx @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lt: u64, rt: u64, ltmp: u64, rtmp: u64, pcur: u64, acur: u64, fn_sym: u64, maxt: u64, sv_inh: u64, sv_hrt: u64, sv_pnode: u64, sv_sidx: u64, sv_bary: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lt: u64, rt: u64, ltmp: u64, rtmp: u64, pcur: u64, acur: u64, fn_sym: u64, maxt: u64, sv_inh: u64, sv_hrt: u64, sv_pnode: u64, sv_sidx: u64, sv_bary: u64, sv_mod: u64), align 16
             if a0 == 0 then
                 r0 = 0
                 r1 = 0
@@ -3176,6 +3247,17 @@ check_expr:
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
                 invoke sema.lookup_sym
+                if r0 == 0 then
+                    t0 = mem64[s_ctx + ShSemaCtx.cur_mod_sym]
+                    if t0 ~= 0 then
+                        a0 := t0
+                        a1 = mem64[s_np + defs.AstNode.ptr]
+                        a2 = mem64[s_np + defs.AstNode.len]
+                        invoke _lookup_mod_helper
+                    else
+                        r0 = 0
+                    end
+                end
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_unk_ident
@@ -3980,12 +4062,65 @@ check_expr:
                 goto .ret
             end
 
-            // Shared CPU/GPU helper function call (inlined during lowering)
+            // Shared CPU/GPU helper function call (inlined during lowering, same-module OR imported mod.fn)
             if s_kind == defs.NK_CALL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke parser.node_ptr
                 s_tmp := r0
                 t0:32 = mem32[s_tmp + defs.AstNode.kind]
+                if t0 == defs.NK_FIELD then
+                    t0 = 0
+                    mem32[s_np + defs.AstNode.op] = t0:32
+                    a0:32 = mem32[s_tmp + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 ~= defs.NK_IDENT then
+                        a0 := s_line
+                        addr.near @a1, m_bad_sh_call
+                        invoke sys.diag_err
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke sema.lookup_sym
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_bad_sh_call
+                        invoke sys.diag_err
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
+                    mem64[stack + frame.lt] = r0
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_MODULE then
+                        if t0 ~= defs.SYMK_NAMESPACE then
+                            a0 := s_line
+                            addr.near @a1, m_bad_sh_call
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                    end
+                    a0 = mem64[stack + frame.lt]
+                    a1 = mem64[s_tmp + defs.AstNode.ptr]
+                    a2 = mem64[s_tmp + defs.AstNode.len]
+                    invoke interop.lookup_mod_member
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_bad_sh_call
+                        invoke sys.diag_err
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
+                    goto .call_sym_resolved
+                end
                 if t0 ~= defs.NK_IDENT then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_call
@@ -4937,6 +5072,137 @@ check_expr:
                         r1 = mem64[stack + frame.pcur]
                         r1 += 1
                         goto .ret
+                    elseif r0 == SH_INTR_LOAD32_BDA then
+                        goto .chk_load_bda
+                    elseif r0 == SH_INTR_LOAD16_BDA then
+                    .chk_load_bda:
+                        if t1 ~= 3 then
+                            a0 := s_line
+                            addr.near @a1, sema.m_bad_argc
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        mem64[stack + frame.acur] = a0
+                        a1 := s_ctx
+                        invoke check_expr
+                        mem64[stack + frame.pcur] = r1
+                        a1 := r0
+                        a0 = defs.TY_ID_U32
+                        invoke unify_types
+                        if r0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, sema.m_ty_mismatch
+                            invoke sys.diag_err
+                        end
+                        a0 = mem64[stack + frame.acur]
+                        invoke parser.node_ptr
+                        a0:32 = mem32[r0 + defs.AstNode.next]
+                        mem64[stack + frame.acur] = a0
+                        a1 := s_ctx
+                        invoke check_expr
+                        mem64[stack + frame.rtmp] = r1
+                        a1 := r0
+                        a0 = defs.TY_ID_U32
+                        invoke unify_types
+                        if r0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, sema.m_ty_mismatch
+                            invoke sys.diag_err
+                        end
+                        a0 = mem64[stack + frame.acur]
+                        invoke parser.node_ptr
+                        a0:32 = mem32[r0 + defs.AstNode.next]
+                        invoke sema.eval_const_expr
+                        if r1 == 0 then
+                            a0 := s_line
+                            addr.near @a1, m_bad_sh_expr
+                            invoke sys.diag_err
+                            r0 = 0
+                        end
+                        mem64[s_np + defs.AstNode.val] = r0
+                        t0 = mem64[stack + frame.fn_sym]
+                        if t0 == SH_INTR_LOAD16_BDA then
+                            r0 = defs.TY_ID_F32
+                        else
+                            r0 = defs.TY_ID_U32
+                        end
+                        mem32[s_np + defs.AstNode.type_id] = r0:32
+                        t0 = mem64[stack + frame.pcur]
+                        t0 += 1
+                        t1 = mem64[stack + frame.rtmp]
+                        t1 += 2
+                        if t1 >u t0 then
+                            t0 := t1
+                        end
+                        r1 := t0
+                        goto .ret
+                    elseif r0 == SH_INTR_LOAD16 then
+                        if t1 ~= 2 then
+                            a0 := s_line
+                            addr.near @a1, sema.m_bad_argc
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        mem64[stack + frame.acur] = a0
+                        invoke parser.node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 ~= defs.NK_IDENT then
+                            a0 := s_line
+                            addr.near @a1, m_bad_sh_call
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                        mem64[stack + frame.sv_pnode] = r0
+                        a1 = mem64[r0 + defs.AstNode.len]
+                        a0 = mem64[r0 + defs.AstNode.ptr]
+                        invoke sema.lookup_sym
+                        if r0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, sema.m_unk_ident
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                        t1 = mem64[stack + frame.sv_pnode]
+                        mem32[t1 + defs.AstNode.d] = r0:32
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 ~= defs.SYMK_SH_BUFFER then
+                            a0 := s_line
+                            addr.near @a1, m_bad_sh_call
+                            invoke sys.diag_err
+                        end
+                        t1 = mem64[stack + frame.sv_pnode]
+                        a0:32 = mem32[t1 + defs.AstNode.next]
+                        a1 := s_ctx
+                        invoke check_expr
+                        mem64[stack + frame.pcur] = r1
+                        if r0 ~= defs.TY_ID_U32 then
+                            if r0 ~= defs.TY_ID_I32 then
+                                if r0 ~= defs.TY_ID_UNTYPED_INT then
+                                    if r0 ~= 0 then
+                                        a0 := s_line
+                                        addr.near @a1, sema.m_ty_mismatch
+                                        invoke sys.diag_err
+                                    end
+                                end
+                            end
+                        end
+                        r0 = defs.TY_ID_F32
+                        mem32[s_np + defs.AstNode.type_id] = r0:32
+                        r1 = mem64[stack + frame.pcur]
+                        r1 += 1
+                        goto .ret
                     else
                         // Atomics: atomic_add32(buf, idx, val), atomic_add_f32(buf, idx, val), atomic_cas32(buf, idx, cmp, val)
                         t0 = mem64[stack + frame.fn_sym]
@@ -5180,6 +5446,16 @@ check_expr:
                 end
                 t0 = 0
                 mem32[s_np + defs.AstNode.op] = t0:32
+                t0 = mem64[s_ctx + ShSemaCtx.cur_mod_sym]
+                if t0 ~= 0 then
+                    a0 := t0
+                    a1 = mem64[s_tmp + defs.AstNode.ptr]
+                    a2 = mem64[s_tmp + defs.AstNode.len]
+                    invoke _lookup_mod_helper
+                    if r0 ~= 0 then
+                        goto .call_sym_resolved
+                    end
+                end
                 a0 = mem64[s_tmp + defs.AstNode.ptr]
                 a1 = mem64[s_tmp + defs.AstNode.len]
                 invoke sema.lookup_sym
@@ -5191,18 +5467,21 @@ check_expr:
                     r1 = 0
                     goto .ret
                 end
+            .call_sym_resolved:
                 mem32[s_np + defs.AstNode.d] = r0:32
                 a0 := r0
                 invoke sema.sym_ptr
                 mem64[stack + frame.fn_sym] = r0
                 t0:32 = mem32[r0 + defs.Sym.kind]
                 if t0 ~= defs.SYMK_FUNC then
-                    a0 := s_line
-                    addr.near @a1, m_bad_sh_call
-                    invoke sys.diag_err
-                    r0 = 0
-                    r1 = 0
-                    goto .ret
+                    if t0 ~= defs.SYMK_IMPORT_FUNC then
+                        a0 := s_line
+                        addr.near @a1, m_bad_sh_call
+                        invoke sys.diag_err
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
                 end
                 // Recursion / cycle & depth guard (BEFORE sema.clone_ast to prevent O(2^16) blowup!)
                 t0 = mem64[s_ctx + ShSemaCtx.inline_depth]
@@ -5373,6 +5652,13 @@ check_expr:
                 mem64[stack + frame.sv_hrt] = t0
                 t0 = mem64[s_ctx + ShSemaCtx.stmt_idx]
                 mem64[stack + frame.sv_sidx] = t0
+                t0 = mem64[s_ctx + ShSemaCtx.cur_mod_sym]
+                mem64[stack + frame.sv_mod] = t0
+                s_tmp = mem64[stack + frame.fn_sym]
+                t0:32 = mem32[s_tmp + defs.Sym.slot]
+                if t0 ~= 0 then
+                    mem64[s_ctx + ShSemaCtx.cur_mod_sym] = t0
+                end
 
                 t0 = mem64[s_ctx + ShSemaCtx.inline_depth]
                 // Push fn_sym_id onto active_fn_syms[inline_depth]
@@ -5457,6 +5743,8 @@ check_expr:
                 mem64[s_ctx + ShSemaCtx.helper_ret_tid] = t0
                 t0 = mem64[stack + frame.sv_sidx]
                 mem64[s_ctx + ShSemaCtx.stmt_idx] = t0
+                t0 = mem64[stack + frame.sv_mod]
+                mem64[s_ctx + ShSemaCtx.cur_mod_sym] = t0
 
                 s_tmp = mem64[stack + frame.fn_sym]
                 r0:32 = mem32[s_tmp + defs.Sym.type_id]
@@ -6555,20 +6843,205 @@ check_stmt:
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
                                 goto .ret
                             end
+                            // store32_bda(lo: u32, hi: u32, off: const u32, val: u32)
+                            t1 = mem64[stack + frame.tmp2]
+                            a0 = mem64[t1 + defs.AstNode.ptr]
+                            a1 = mem64[t1 + defs.AstNode.len]
+                            addr.near @a2, s_intr_stbda
+                            invoke sys.streq_cstr
+                            if r0 ~= 0 then
+                                t0:32 = mem32[s_tmp + defs.AstNode.c]
+                                if t0 ~= 4 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_bad_argc
+                                    invoke sys.diag_err
+                                    goto .ret
+                                end
+                                a0:32 = mem32[s_tmp + defs.AstNode.b]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                mem64[stack + frame.tmp1] = r1
+                                a1 := r0
+                                a0 = defs.TY_ID_U32
+                                invoke unify_types
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                t0 = mem64[stack + frame.tmp1]
+                                if r1 >u t0 then
+                                    t0 := r1
+                                end
+                                mem64[stack + frame.tmp1] = t0
+                                a1 := r0
+                                a0 = defs.TY_ID_U32
+                                invoke unify_types
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                invoke sema.eval_const_expr
+                                if r1 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_sh_expr
+                                    invoke sys.diag_err
+                                    r0 = 0
+                                end
+                                mem64[s_tmp + defs.AstNode.val] = r0
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                a1 := s_ctx
+                                invoke check_expr
+                                mem64[stack + frame.itid] = r0
+                                t0 = mem64[stack + frame.tmp1]
+                                if r1 >u t0 then
+                                    t0 := r1
+                                end
+                                t0 += 3
+                                mem64[stack + frame.tmp1] = t0
+                                a0 = mem64[stack + frame.itid]
+                                if a0 ~= 0 then
+                                    invoke concretize_type
+                                    a0 := r0
+                                    invoke is_shader_scalar
+                                    if r0 == 0 then
+                                        a0 := s_line
+                                        addr.near @a1, sema.m_ty_mismatch
+                                        invoke sys.diag_err
+                                    end
+                                end
+                                a0 := s_ctx
+                                a1 = mem64[stack + frame.tmp1]
+                                invoke record_temps
+                                t0 = SH_STMT_STORE32_BDA
+                                mem32[s_tmp + defs.AstNode.op] = t0:32
+                                goto .ret
+                            end
+                            // store16(buf, byte_off: u32, val: f32)
+                            t1 = mem64[stack + frame.tmp2]
+                            a0 = mem64[t1 + defs.AstNode.ptr]
+                            a1 = mem64[t1 + defs.AstNode.len]
+                            addr.near @a2, s_intr_st16
+                            invoke sys.streq_cstr
+                            if r0 ~= 0 then
+                                t0:32 = mem32[s_tmp + defs.AstNode.c]
+                                if t0 ~= 3 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_bad_argc
+                                    invoke sys.diag_err
+                                    goto .ret
+                                end
+                                a0:32 = mem32[s_tmp + defs.AstNode.b]
+                                mem64[stack + frame.tid] = a0
+                                invoke parser.node_ptr
+                                t0:32 = mem32[r0 + defs.AstNode.kind]
+                                if t0 ~= defs.NK_IDENT then
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_sh_call
+                                    invoke sys.diag_err
+                                    goto .ret
+                                end
+                                mem64[stack + frame.itid] = r0
+                                a1 = mem64[r0 + defs.AstNode.len]
+                                a0 = mem64[r0 + defs.AstNode.ptr]
+                                invoke sema.lookup_sym
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_unk_ident
+                                    invoke sys.diag_err
+                                    goto .ret
+                                end
+                                t1 = mem64[stack + frame.itid]
+                                mem32[t1 + defs.AstNode.d] = r0:32
+                                a0 := r0
+                                invoke sema.sym_ptr
+                                t0:32 = mem32[r0 + defs.Sym.kind]
+                                if t0 ~= defs.SYMK_SH_BUFFER then
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_sh_call
+                                    invoke sys.diag_err
+                                else
+                                    t0:32 = mem32[r0 + defs.Sym.flags]
+                                    t0 &= defs.SHB_READONLY
+                                    if t0 ~= 0 then
+                                        a0 := s_line
+                                        addr.near @a1, m_ro_write
+                                        invoke sys.diag_err
+                                    end
+                                end
+                                t1 = mem64[stack + frame.itid]
+                                a0:32 = mem32[t1 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                mem64[stack + frame.tmp1] = r1
+                                if r0 ~= defs.TY_ID_U32 then
+                                    if r0 ~= defs.TY_ID_I32 then
+                                        if r0 ~= defs.TY_ID_UNTYPED_INT then
+                                            if r0 ~= 0 then
+                                                a0 := s_line
+                                                addr.near @a1, sema.m_ty_mismatch
+                                                invoke sys.diag_err
+                                            end
+                                        end
+                                    end
+                                end
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                a1 := s_ctx
+                                invoke check_expr
+                                t0 = mem64[stack + frame.tmp1]
+                                if r1 >u t0 then
+                                    t0 := r1
+                                end
+                                t0 += 2
+                                mem64[stack + frame.tmp1] = t0
+                                a1 := r0
+                                a0 = defs.TY_ID_F32
+                                invoke unify_types
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                                a0 := s_ctx
+                                a1 = mem64[stack + frame.tmp1]
+                                invoke record_temps
+                                t0 = SH_STMT_STORE16
+                                mem32[s_tmp + defs.AstNode.op] = t0:32
+                                goto .ret
+                            end
                             // H5: allow atomic_*() as standalone expression statement
                             t1 = mem64[stack + frame.tmp2]
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             invoke lookup_sh_intrinsic
                             if r0 >=u SH_INTR_ATOM_ADD32 then
-                                a0:32 = mem32[s_np + defs.AstNode.a]
-                                a1 := s_ctx
-                                invoke check_expr
-                                a0 := s_ctx
-                                a1 := r1
-                                a1 += 1
-                                invoke record_temps
-                                goto .ret
+                                if r0 <=u SH_INTR_ATOM_CAS32 then
+                                    a0:32 = mem32[s_np + defs.AstNode.a]
+                                    a1 := s_ctx
+                                    invoke check_expr
+                                    a0 := s_ctx
+                                    a1 := r1
+                                    a1 += 1
+                                    invoke record_temps
+                                    goto .ret
+                                end
                             end
                         end
                     end
@@ -6638,6 +7111,7 @@ check_body:
             mem64[s_ctx + ShSemaCtx.has_shared] = t0
             mem64[s_ctx + ShSemaCtx.in_helper] = t0
             mem64[s_ctx + ShSemaCtx.helper_ret_tid] = t0
+            mem64[s_ctx + ShSemaCtx.cur_mod_sym] = t0
             mem64[stack + frame.vary_lanes] = t0
             a0:32 = mem32[s_np + defs.AstNode.c]
             if a0 ~= 0 then
@@ -10292,6 +10766,117 @@ emit_expr:
                         invoke sys.out_ch
                         invoke sys.out_nl
                         goto .ret
+                    elseif t1 == SH_INTR_LOAD32_BDA then
+                        goto .emit_ld_bda
+                    elseif t1 == SH_INTR_LOAD16_BDA then
+                    .emit_ld_bda:
+                        mem64[stack + frame.alanes] = s_tb
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        mem64[stack + frame.acur] = a0
+                        a1 := s_ctx
+                        invoke try_static_vreg
+                        if r0 ~= 0 then
+                            mem64[stack + frame.v1] = r1
+                        else
+                            t0 = mem64[stack + frame.alanes]
+                            mem64[stack + frame.v1] = t0
+                            t1 := t0
+                            t1 += 1
+                            mem64[stack + frame.alanes] = t1
+                            a0 = mem64[stack + frame.acur]
+                            a1 := s_ctx
+                            a2 := t0
+                            a3 := t1
+                            a4 := s_ind
+                            invoke emit_expr
+                        end
+                        a0 = mem64[stack + frame.acur]
+                        invoke parser.node_ptr
+                        a0:32 = mem32[r0 + defs.AstNode.next]
+                        mem64[stack + frame.acur] = a0
+                        a1 := s_ctx
+                        invoke try_static_vreg
+                        if r0 ~= 0 then
+                            mem64[stack + frame.pcur] = r1
+                        else
+                            t0 = mem64[stack + frame.alanes]
+                            mem64[stack + frame.pcur] = t0
+                            t1 := t0
+                            t1 += 1
+                            mem64[stack + frame.alanes] = t1
+                            a0 = mem64[stack + frame.acur]
+                            a1 := s_ctx
+                            a2 := t0
+                            a3 := t1
+                            a4 := s_ind
+                            invoke emit_expr
+                        end
+                        a0 := s_ind
+                        invoke out_indent
+                        a0 := s_dst
+                        invoke out_vreg
+                        addr.near @a0, s_eq_sp
+                        invoke sys.out_cstr
+                        t0 = mem64[stack + frame.v2]
+                        if t0 == SH_INTR_LOAD16_BDA then
+                            addr.near @a0, s_ld16b_sp
+                        else
+                            addr.near @a0, s_ldbda_sp
+                        end
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.v1]
+                        invoke out_vreg
+                        addr.near @a0, s_sh_comma
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.pcur]
+                        invoke out_vreg
+                        addr.near @a0, s_sh_comma
+                        invoke sys.out_cstr
+                        a0 = mem64[s_np + defs.AstNode.val]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        goto .ret
+                    elseif t1 == SH_INTR_LOAD16 then
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        mem64[stack + frame.pcur] = a0
+                        invoke parser.node_ptr
+                        a0:32 = mem32[r0 + defs.AstNode.next]
+                        mem64[stack + frame.acur] = a0
+                        a1 := s_ctx
+                        invoke try_static_vreg
+                        if r0 ~= 0 then
+                            mem64[stack + frame.v1] = r1
+                        else
+                            mem64[stack + frame.v1] = s_tb
+                            a0 = mem64[stack + frame.acur]
+                            a1 := s_ctx
+                            a2 := s_tb
+                            a3 := s_tb
+                            a3 += 1
+                            a4 := s_ind
+                            invoke emit_expr
+                        end
+                        a0 := s_ind
+                        invoke out_indent
+                        a0 := s_dst
+                        invoke out_vreg
+                        addr.near @a0, s_eq_sp
+                        invoke sys.out_cstr
+                        addr.near @a0, s_ld16_sp
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.pcur]
+                        invoke parser.node_ptr
+                        a1 = mem64[r0 + defs.AstNode.len]
+                        a0 = mem64[r0 + defs.AstNode.ptr]
+                        invoke sys.out_bytes
+                        a0 = 91
+                        invoke sys.out_ch
+                        a0 = mem64[stack + frame.v1]
+                        invoke out_vreg
+                        a0 = 93
+                        invoke sys.out_ch
+                        invoke sys.out_nl
+                        goto .ret
                     elseif t1 >=u SH_INTR_ATOM_ADD32 then
                         // atomic_add32 / atomic_add_f32 / atomic_cas32(buf, idx, val_or_cmp [, val])
                         a0:32 = mem32[s_np + defs.AstNode.b]
@@ -11973,6 +12558,150 @@ emit_stmt:
                     invoke out_indent
                     addr.near @a0, s_stsh32_sp
                     invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v1]
+                    invoke out_vreg
+                    addr.near @a0, s_rb_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v2]
+                    invoke out_vreg
+                    invoke sys.out_nl
+                elseif t1 == SH_STMT_STORE32_BDA then
+                    mem64[stack + frame.body_tb] = s_tb
+                    a0:32 = mem32[s_tmp + defs.AstNode.b]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v1] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v1] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    a0 = mem64[stack + frame.cond_p]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v2] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v2] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    a0 = mem64[stack + frame.cond_p]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.body_tb] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        t1 := t0
+                        t1 += 1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    a0 := s_ind
+                    invoke out_indent
+                    addr.near @a0, s_stbda_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v1]
+                    invoke out_vreg
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v2]
+                    invoke out_vreg
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[s_tmp + defs.AstNode.val]
+                    invoke sys.out_u64
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.body_tb]
+                    invoke out_vreg
+                    invoke sys.out_nl
+                elseif t1 == SH_STMT_STORE16 then
+                    mem64[stack + frame.body_tb] = s_tb
+                    a0:32 = mem32[s_tmp + defs.AstNode.b]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v1] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v1] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    a0 = mem64[stack + frame.cond_p]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v2] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v2] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    a0 := s_ind
+                    invoke out_indent
+                    addr.near @a0, s_st16_sp
+                    invoke sys.out_cstr
+                    a0:32 = mem32[s_tmp + defs.AstNode.b]
+                    invoke parser.node_ptr
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke sys.out_bytes
+                    a0 = 91
+                    invoke sys.out_ch
                     a0 = mem64[stack + frame.v1]
                     invoke out_vreg
                     addr.near @a0, s_rb_comma

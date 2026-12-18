@@ -49,7 +49,7 @@ assert CpuTexDesc.SIZE == 48
 assert CpuTexDesc.depth == 32
 assert CpuTexDesc.slice_pitch == 36
 
-// ---- Helper Function Vtable (72 bytes, 8-byte aligned, PIC-safe) ----
+// ---- Helper Function Vtable (104 bytes, 8-byte aligned, PIC-safe) ----
 // All helpers take <= 4 GP args (6-ABI compliant) and preserve callee-saved regs + pin.
 struct CpuShaderHelpers, layout=c
 	fn_sin_f32:       u64 // +0:  (u32 bits) -> u32 bits
@@ -61,8 +61,12 @@ struct CpuShaderHelpers, layout=c
 	fn_atomic_add:    u64 // +48: (CpuWaveCtx*, buf_slot: u32, byte_off: u32, val: u32) -> u32 old
 	fn_atomic_cas:    u64 // +56: (CpuWaveCtx*, buf_slot: u32, byte_off: u32, cmp_new_u32x2: *const u32) -> u32 old
 	fn_sample2d_lod:  u64 // +64: (CpuWaveCtx*, tex_slot: u32, uv_grad_f32x6_ptr: *const u32, out_rgba_f32x4: *u32)
+	fn_f16_to_f32:    u64 // +72: (u32 h_bits) -> u32 f32_bits
+	fn_f32_to_f16:    u64 // +80: (u32 f32_bits) -> u32 h_bits
+	fn_bda_load:      u64 // +88: (CpuWaveCtx*, va: u64) -> u32 val
+	fn_bda_store:     u64 // +96: (CpuWaveCtx*, va: u64, val: u32)
 end
-assert CpuShaderHelpers.SIZE == 72
+assert CpuShaderHelpers.SIZE == 104
 
 // ---- Wave Execution Context (128 bytes, 16-byte aligned) ----
 // Passed in abi.arg0 to every AOT CPU SIMD shader and to cpu_interp.exec_wave.
@@ -260,6 +264,24 @@ contract _wrap_coord
 	stack_net 0
 end
 
+// hydro: function bda_load_u32_helper(ctx: *CpuWaveCtx, va: u64): u32
+contract bda_load_u32_helper
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function bda_store_u32_helper(ctx: *CpuWaveCtx, va: u64, val: u32)
+contract bda_store_u32_helper
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -289,6 +311,14 @@ init_helpers:
 		mem64[out + CpuShaderHelpers.fn_atomic_cas] = t0
 		addr.near @t0, sample2d_lod_helper
 		mem64[out + CpuShaderHelpers.fn_sample2d_lod] = t0
+		addr.near @t0, f16_to_f32_bits
+		mem64[out + CpuShaderHelpers.fn_f16_to_f32] = t0
+		addr.near @t0, f32_to_f16_bits
+		mem64[out + CpuShaderHelpers.fn_f32_to_f16] = t0
+		addr.near @t0, bda_load_u32_helper
+		mem64[out + CpuShaderHelpers.fn_bda_load] = t0
+		addr.near @t0, bda_store_u32_helper
+		mem64[out + CpuShaderHelpers.fn_bda_store] = t0
 		ret
 	end
 
@@ -2054,6 +2084,30 @@ atomic_cas_u32_helper:
 				mov r11d, dword [rcx + 4]
 				lock cmpxchg dword [r10], r11d
 			end
+		end
+		ret
+	end
+
+// bda_load_u32_helper(ctx: arg0, va: arg1) -> u32 val (default raw host-VA fallback)
+align 4
+bda_load_u32_helper:
+	do
+		let va @ abi.arg1, res @ abi.ret0
+		if va ~= 0 then
+			res:32 = mem32[va]
+		else
+			res:32 = 0
+		end
+		ret
+	end
+
+// bda_store_u32_helper(ctx: arg0, va: arg1, val: arg2) (default raw host-VA fallback)
+align 4
+bda_store_u32_helper:
+	do
+		let va @ abi.arg1, val @ abi.arg2
+		if va ~= 0 then
+			mem32[va] = val:32
 		end
 		ret
 	end

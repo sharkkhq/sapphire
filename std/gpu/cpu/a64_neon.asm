@@ -1022,7 +1022,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- Binary Vector ALU (1 SINGLE register-to-register NEON instruction when promoted!) ----
+					// ---- Binary Vector ALU (1 SINGLE register-to-register NEON instruction when promoted!) ----
 				when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX then
 					// Choose hardware regs: direct v16..v31 if <16 (0 copies!), else load into v0/v1
 					a2:32 = mem32[stack + frame.s0_v]
@@ -1103,7 +1103,7 @@ lower:
 					end
 					goto .next_op
 
-				// ---- Immediate Integer & Float ALU ----
+					// ---- Immediate Integer & Float ALU ----
 				when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM then
 					a0 := ctx
 					a1 = 0
@@ -1178,7 +1178,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- FMA / FNMA (True 1-insn register-to-register NEON fmla / fmls when promoted!) ----
+					// ---- FMA / FNMA (True 1-insn register-to-register NEON fmla / fmls when promoted!) ----
 				when shir.SH_OP_FMA, shir.SH_OP_FNMA then
 					t0:32 = mem32[ctx + NeonCtx.cf_depth]
 					if t0:32 == 0 then
@@ -1285,7 +1285,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- Unary NEON Float / SFU / Conversion Ops ----
+					// ---- Unary NEON Float / SFU / Conversion Ops ----
 				when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32 then
 					a0 := ctx
 					a1 = 0
@@ -1399,7 +1399,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- Transcendentals via 0.5-ULP CpuShaderHelpers ----
+					// ---- Transcendentals via 0.5-ULP CpuShaderHelpers ----
 				when shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
 					a0 := ctx
 					a1 = 0
@@ -1441,7 +1441,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- 2x2 Quad Derivatives (3 NEON instructions!) ----
+					// ---- 2x2 Quad Derivatives (3 NEON instructions!) ----
 				when shir.SH_OP_DDX then
 					// v0 = [a,b,c,d]; trn1 v1,v0,v0 = [a,a,c,c]; trn2 v2,v0,v0 = [b,b,d,d]; fsub v0,v2,v1 = [b-a,b-a,d-c,d-c]
 					a0 := ctx
@@ -1484,7 +1484,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- CMP & SELECT ----
+					// ---- CMP & SELECT ----
 				when shir.SH_OP_CMP then
 					a0 := ctx
 					a1 = 0
@@ -1534,7 +1534,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- Bitfield, UNORM4x8 & FP16 Native NEON ----
+					// ---- Bitfield, UNORM4x8 & FP16 Native NEON ----
 				when shir.SH_OP_BFE_U32 then
 					a0 := ctx
 					a1 = 0
@@ -1690,13 +1690,13 @@ lower:
 					goto .pk4_lp
 
 				when shir.SH_OP_F16_LO_TO_F32 then
-					// uzp1 v0.4h, v0.4h, v0.4h; fcvtl v0.4s, v0.4h (2 NEON insns for 4 lanes!)
+					// uzp1 v0.8h, v0.8h, v0.8h; fcvtl v0.4s, v0.4h (2 NEON insns for 4 lanes!)
 					a0 := ctx
 					a1 = 0
 					a2:32 = mem32[stack + frame.s0_v]
 					invoke _emit_ld_vreg
 					a0 := ctx
-					movi @a1:32, 0x0E401800 | (0 << 16) | (0 << 5) | 0
+					movi @a1:32, 0x4E401800 | (0 << 16) | (0 << 5) | 0
 					invoke _emit32
 					a0 := ctx
 					movi @a1:32, 0x0E217800 | (0 << 5) | 0
@@ -1708,13 +1708,13 @@ lower:
 					goto .next_op
 
 				when shir.SH_OP_F16_HI_TO_F32 then
-					// uzp2 v0.4h, v0.4h, v0.4h; fcvtl v0.4s, v0.4h
+					// uzp2 v0.8h, v0.8h, v0.8h; fcvtl v0.4s, v0.4h
 					a0 := ctx
 					a1 = 0
 					a2:32 = mem32[stack + frame.s0_v]
 					invoke _emit_ld_vreg
 					a0 := ctx
-					movi @a1:32, 0x0E405800 | (0 << 16) | (0 << 5) | 0
+					movi @a1:32, 0x4E405800 | (0 << 16) | (0 << 5) | 0
 					invoke _emit32
 					a0 := ctx
 					movi @a1:32, 0x0E217800 | (0 << 5) | 0
@@ -1750,7 +1750,7 @@ lower:
 					invoke _emit_st_vreg
 					goto .next_op
 
-				// ---- Memory Ops: Storage Buffers, Shared LDS, BDA, Sample2D, Atomics ----
+					// ---- Memory Ops: Storage Buffers, Shared LDS, BDA, Sample2D, Atomics ----
 				when shir.SH_OP_LOAD_U32 then
 					// Bounds-checked 4-lane gather from buf_ptrs[s0] using byte offset v[s1]
 					a0 := ctx
@@ -2279,6 +2279,176 @@ lower:
 					mem32[stack + frame.lane] = t0:32
 					goto .smp_lp
 
+				when shir.SH_OP_LOAD_BDA_U32 then
+					a0 := ctx
+					invoke _emit_spill_all16
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.bda_ld_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 4 then
+						a0 := ctx
+						invoke _emit_reload_all16
+						t0:32 = mem32[ctx + NeonCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _emit_sync_v4
+						end
+						goto .next_op
+					end
+					t1:32 = t0:32
+					t1:32 <<= 19
+					movi @a1:32, 0x36000000 | (11 << 5) | 21
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 2
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xAA028021
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x52800002
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 >>= 16
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x72A00002
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x8B020021
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xF9400000 | ((cabi.CpuShaderHelpers.fn_bda_load >> 3) << 10) | (23 << 5) | 9
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xD63F0000 | (9 << 5)
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.dst_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9000000 | (20 << 5) | 0
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .bda_ld_lp
+
+				when shir.SH_OP_STORE_BDA_U32 then
+					a0 := ctx
+					invoke _emit_spill_all16
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.bda_st_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 4 then
+						a0 := ctx
+						invoke _emit_reload_all16
+						t0:32 = mem32[ctx + NeonCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _emit_sync_v4
+						end
+						goto .next_op
+					end
+					t1:32 = t0:32
+					t1:32 <<= 19
+					movi @a1:32, 0x36000000 | (11 << 5) | 21
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 1
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 2
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xAA028021
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x52800002
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 >>= 16
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x72A00002
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0x8B020021
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.dst_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 2
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xF9400000 | ((cabi.CpuShaderHelpers.fn_bda_store >> 3) << 10) | (23 << 5) | 9
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xD63F0000 | (9 << 5)
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .bda_st_lp
+
 				when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
 					a0 := ctx
 					invoke _emit_spill_all16
@@ -2442,7 +2612,7 @@ lower:
 					mem32[stack + frame.lane] = t0:32
 					goto .ac_lp
 
-				// ---- Structured Control Flow (Lane-Masked + All-Zero Fast Skip!) ----
+					// ---- Structured Control Flow (Lane-Masked + All-Zero Fast Skip!) ----
 				when shir.SH_OP_IF then
 					t0:32 = mem32[ctx + NeonCtx.cf_sp]
 					if t0:32 >=u CF_MAX then

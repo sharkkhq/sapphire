@@ -614,6 +614,30 @@ contract cpu_aot_cb
 		stack_net 0
 	end
 
+	contract _va_to_host_strict
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.ret0, abi.ret1, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _cpu_bda_load
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract _cpu_bda_store
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
 	contract _resolve_prog
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -962,6 +986,115 @@ contract cpu_aot_cb
 				// Fallback: treat as direct host pointer (e.g. high userspace stack/mmap pointer)
 				r0 := va
 				movi @r1, 0x10000000
+				.done:
+			end
+			ret
+		end
+
+	// _va_to_host_strict(cdev: arg0, va: arg1) -> (ret0: host_ptr or 0, ret1: rem_bytes or 0)
+	// Strict slab-only translation for shader BDA pointers: rejects null, small/wrapped VAs, and unmapped VAs.
+	align 4
+	_va_to_host_strict:
+		do
+			let cdev @ abi.s0, va @ abi.s1, slabs @ abi.s2, i @ abi.s3
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				cdev := a0
+				va := a1
+				movi @t0, CPU_VA_BASE
+				if va <u t0 then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				slabs = mem64[cdev + CpuDev.slabs_ptr]
+				if slabs == 0 then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				i = 0
+				.sva_lp:
+				t0:32 = mem32[cdev + CpuDev.slabs_cap]
+				if i >=u t0 then
+					r0 = 0
+					r1 = 0
+					goto .done
+				end
+				t0 := i
+				t0 <<= 5 // * 32
+				t0 += slabs
+				t1:32 = mem32[t0 + CpuSlabRec.active]
+				if t1:32 ~= 0 then
+					t1 = mem64[t0 + CpuSlabRec.gpu_va]
+					if va >=u t1 then
+						r1 = mem64[t0 + CpuSlabRec.size]
+						r0 := va
+						r0 -= t1
+						if r0 <u r1 then
+							r1 -= r0
+							t1 = mem64[t0 + CpuSlabRec.cpu_va]
+							r0 += t1
+							goto .done
+						end
+					end
+				end
+				i += 1
+				goto .sva_lp
+				.done:
+			end
+			ret
+		end
+
+	// _cpu_bda_load(ctx: arg0, va: arg1) -> u32 val (resolves driver_cpu GPU VA -> host CPU ptr with strict slab bounds check)
+	align 4
+	_cpu_bda_load:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				a0 = mem64[a0 + cabi.CpuWaveCtx.helpers]
+				if a0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				invoke _va_to_host_strict
+				if r0 ~= 0 then
+					if r1 >=u 4 then
+						r0:32 = mem32[r0]
+						goto .done
+					end
+				end
+				r0 = 0
+				.done:
+			end
+			ret
+		end
+
+	// _cpu_bda_store(ctx: arg0, va: arg1, val: arg2) (resolves driver_cpu GPU VA -> host CPU ptr with strict slab bounds check)
+	align 4
+	_cpu_bda_store:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, val @ abi.s0
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					goto .done
+				end
+				val:32 = a2:32
+				a0 = mem64[a0 + cabi.CpuWaveCtx.helpers]
+				if a0 == 0 then
+					goto .done
+				end
+				invoke _va_to_host_strict
+				if r0 ~= 0 then
+					if r1 >=u 4 then
+						mem32[r0] = val:32
+					end
+				end
 				.done:
 			end
 			ret
@@ -1411,9 +1544,13 @@ contract cpu_aot_cb
 				mem32[cdev + CpuDev.host_isa] = r0:32
 				mem32[cdev + CpuDev.wave_width] = r1:32
 
-				// Initialize shader helpers vtable
+				// Initialize shader helpers vtable (override BDA load/store with GPU-VA-aware slab resolver)
 				a0 := cdev
 				invoke cabi.init_helpers
+				addr.near @t0, _cpu_bda_load
+				mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_bda_load] = t0
+				addr.near @t0, _cpu_bda_store
+				mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_bda_store] = t0
 
 				// Populate bt.Device
 				t0:32 = bt.BackendKind.CPU
