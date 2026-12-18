@@ -209,7 +209,7 @@ _truncate_otp:
 			t1 = mem8[t0 + 3]
 			code |= t1
 
-			addr.near @tbl, _pow10
+			addr @tbl, _pow10
 			t0 = digits_in
 			t0 <<= 32
 			t0 >>= 32
@@ -234,7 +234,7 @@ _sha1_compress:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[80], st_s: u64, k_p: u64), align 16
 			mem64[stack + frame.st_s] = st_in
 			k_v = blk_in
-			addr.near @t0, _sha1_k
+			addr @t0, _sha1_k
 			mem64[stack + frame.k_p] = t0
 			addr_stack @w_p, frame.w
 
@@ -406,7 +406,7 @@ _sha1_hash:
 			total = len_in
 
 			// Init state from _sha1_iv
-			addr.near @p0, _sha1_iv
+			addr @p0, _sha1_iv
 			addr_stack @p1, frame.st
 			idx = 0
 			while idx <u 5 do

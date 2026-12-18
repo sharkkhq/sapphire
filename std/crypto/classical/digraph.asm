@@ -720,7 +720,7 @@ four_square_encrypt:
 					if c2 ~= 0 then
 						c1 = 1
 						mem64[stack + frame.ok] = c1
-						addr.near @plain, _plain25
+						addr @plain, _plain25
 						pos = 0
 						len = mem64[p + FourSquareParams.len]
 
@@ -856,7 +856,7 @@ four_square_decrypt:
 					if c2 ~= 0 then
 						c1 = 1
 						mem64[stack + frame.ok] = c1
-						addr.near @plain, _plain25
+						addr @plain, _plain25
 						pos = 0
 						len = mem64[p + FourSquareParams.len]
 
@@ -1128,7 +1128,7 @@ hill_encrypt_2x2:
 				det -= t0
 				a0 = det
 				invoke _mod26_small
-				addr.near @t0, _inv26
+				addr @t0, _inv26
 				t1 = mem8[t0 + rv]
 				if t1 == 0 then
 					rv = 0
@@ -1179,7 +1179,7 @@ hill_decrypt_2x2:
 				inv_det -= t0
 				a0 = inv_det
 				invoke _mod26_small
-				addr.near @t0, _inv26
+				addr @t0, _inv26
 				inv_det = mem8[t0 + rv]
 				if inv_det == 0 then
 					rv = 0
@@ -1306,7 +1306,7 @@ _hill_3x3_inv:
 			t0 *= t1
 			a0 += t0
 			invoke _mod26_small
-			addr.near @t0, _inv26
+			addr @t0, _inv26
 			inv_det = mem8[t0 + rv]
 			if inv_det == 0 then
 				rv = 0

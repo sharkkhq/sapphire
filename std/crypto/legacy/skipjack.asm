@@ -73,7 +73,7 @@ encrypt_block:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16, locals(out_p: u64, key_p: u64, rnd: u64)
 			mem64[stack + frame.key_p] = in_key
 			mem64[stack + frame.out_p] = in_dst
-			addr.near @ftbl, _ftable
+			addr @ftbl, _ftable
 
 			wa = mem8[in_src + 0]
 			wa <<= 8
@@ -214,7 +214,7 @@ decrypt_block:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16, locals(out_p: u64, key_p: u64, rnd: u64)
 			mem64[stack + frame.key_p] = in_key
 			mem64[stack + frame.out_p] = in_dst
-			addr.near @ftbl, _ftable
+			addr @ftbl, _ftable
 
 			wa = mem8[in_src + 0]
 			wa <<= 8

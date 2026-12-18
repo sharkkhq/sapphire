@@ -536,7 +536,7 @@ init:
 					keyp = in_key
 					klen = in_klen
 
-					addr.near @pip, _pi_init
+					addr @pip, _pi_init
 					idx = 0
 					while idx <u 1042 do
 						t0 = mem32[pip + idx * 4]
@@ -570,7 +570,7 @@ eks_init:
 			saltp = in_salt
 
 			// Copy initial pi table into k
-			addr.near @xl, _pi_init
+			addr @xl, _pi_init
 			idx = 0
 			while idx <u 1042 do
 				t0 = mem32[xl + idx * 4]

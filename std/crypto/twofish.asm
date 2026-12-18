@@ -519,7 +519,7 @@ _h_func:
 			mem8[stack + frame.yb + 3] = rv
 
 			// Branchless MDS matrix multiply (reuse l_s for _tf_mds pointer)
-			addr.near @l_s, _tf_mds
+			addr @l_s, _tf_mds
 			acc_s = 0
 			col_s = 0
 			while col_s <u 4 do
@@ -626,7 +626,7 @@ init:
 					j_s = 0
 					while j_s <u 8 do
 						// RS[row][col] * key[8*i + col] in GF(2^8, 0x14d)
-						addr.near @a0, _tf_rs
+						addr @a0, _tf_rs
 						t0 = mem64[stack + frame.row_v]
 						t0 <<= 3
 						t0 += j_s

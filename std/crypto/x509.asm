@@ -574,14 +574,14 @@ x509_parse_pss_params:
 							break
 						end
 						addr_stack @a0, frame.sub2
-						addr.near @a1, x509_oid_sha256
+						addr @a1, x509_oid_sha256
 						a2 = 9
 						invoke asn1.oid_equal
 						if rv0 ~= 0 then
 							h_kind = 1
 						else
 							addr_stack @a0, frame.sub2
-							addr.near @a1, x509_oid_sha384
+							addr @a1, x509_oid_sha384
 							a2 = 9
 							invoke asn1.oid_equal
 							if rv0 ~= 0 then
@@ -655,7 +655,7 @@ x509_parse_pss_params:
 								break
 							end
 							addr_stack @a0, frame.sub2
-							addr.near @a1, x509_oid_mgf1
+							addr @a1, x509_oid_mgf1
 							a2 = 9
 							invoke asn1.oid_equal
 							if rv0 == 0 then
@@ -701,14 +701,14 @@ x509_parse_pss_params:
 								break
 							end
 							addr_stack @a0, frame.sub2
-							addr.near @a1, x509_oid_sha256
+							addr @a1, x509_oid_sha256
 							a2 = 9
 							invoke asn1.oid_equal
 							if rv0 ~= 0 then
 								m_kind = 1
 							else
 								addr_stack @a0, frame.sub2
-								addr.near @a1, x509_oid_sha384
+								addr @a1, x509_oid_sha384
 								a2 = 9
 								invoke asn1.oid_equal
 								if rv0 ~= 0 then
@@ -875,7 +875,7 @@ x509_parse_sig_alg:
 
 				// 1. ecdsa-with-SHA256 (1.2.840.10045.4.3.2): parameters must be absent
 				addr_stack @a0, frame.oid_el
-				addr.near @a1, x509_oid_ecdsa_sha256
+				addr @a1, x509_oid_ecdsa_sha256
 				a2 = 8
 				invoke asn1.oid_equal
 				if rv0 ~= 0 then
@@ -885,7 +885,7 @@ x509_parse_sig_alg:
 				else
 					// 2. ecdsa-with-SHA384 (1.2.840.10045.4.3.3): parameters must be absent
 					addr_stack @a0, frame.oid_el
-					addr.near @a1, x509_oid_ecdsa_sha384
+					addr @a1, x509_oid_ecdsa_sha384
 					a2 = 8
 					invoke asn1.oid_equal
 					if rv0 ~= 0 then
@@ -895,7 +895,7 @@ x509_parse_sig_alg:
 					else
 						// 3. id-Ed25519 (1.3.101.112): parameters must be absent
 						addr_stack @a0, frame.oid_el
-						addr.near @a1, x509_oid_ed25519
+						addr @a1, x509_oid_ed25519
 						a2 = 3
 						invoke asn1.oid_equal
 						if rv0 ~= 0 then
@@ -905,7 +905,7 @@ x509_parse_sig_alg:
 						else
 							// 4. sha256WithRSAEncryption (1.2.840.113549.1.1.11): NULL or absent
 							addr_stack @a0, frame.oid_el
-							addr.near @a1, x509_oid_rsa_pkcs1_sha256
+							addr @a1, x509_oid_rsa_pkcs1_sha256
 							a2 = 9
 							invoke asn1.oid_equal
 							if rv0 ~= 0 then
@@ -913,7 +913,7 @@ x509_parse_sig_alg:
 							else
 								// 5. sha384WithRSAEncryption (1.2.840.113549.1.1.12): NULL or absent
 								addr_stack @a0, frame.oid_el
-								addr.near @a1, x509_oid_rsa_pkcs1_sha384
+								addr @a1, x509_oid_rsa_pkcs1_sha384
 								a2 = 9
 								invoke asn1.oid_equal
 								if rv0 ~= 0 then
@@ -921,7 +921,7 @@ x509_parse_sig_alg:
 								else
 									// 6. sha512WithRSAEncryption (1.2.840.113549.1.1.13): NULL or absent
 									addr_stack @a0, frame.oid_el
-									addr.near @a1, x509_oid_rsa_pkcs1_sha512
+									addr @a1, x509_oid_rsa_pkcs1_sha512
 									a2 = 9
 									invoke asn1.oid_equal
 									if rv0 ~= 0 then
@@ -929,7 +929,7 @@ x509_parse_sig_alg:
 									else
 										// 7. rsassaPss (1.2.840.113549.1.1.10): SHA-256 or SHA-384 PSS params
 										addr_stack @a0, frame.oid_el
-										addr.near @a1, x509_oid_rsa_pss
+										addr @a1, x509_oid_rsa_pss
 										a2 = 9
 										invoke asn1.oid_equal
 										if rv0 ~= 0 then
@@ -1057,7 +1057,7 @@ x509_extract_cn:
 
 					// Check if OID == CN (2.5.4.3)
 					addr_stack @a0, frame.oid_el
-					addr.near @a1, x509_oid_cn
+					addr @a1, x509_oid_cn
 					a2 = 3
 					invoke asn1.oid_equal
 					if rv0 ~= 0 then
@@ -1147,7 +1147,7 @@ x509_parse_spki:
 
 									// Case A: RSA (1.2.840.113549.1.1.1)
 									addr_stack @a0, frame.oid_el
-									addr.near @a1, x509_oid_rsa
+									addr @a1, x509_oid_rsa
 									a2 = 9
 									invoke asn1.oid_equal
 									if rv0 ~= 0 then
@@ -1251,7 +1251,7 @@ x509_parse_spki:
 									else
 										// Case B: EC (1.2.840.10045.2.1) with P-256 (1.2.840.10045.3.1.7) or P-384 (1.3.132.0.34)
 										addr_stack @a0, frame.oid_el
-										addr.near @a1, x509_oid_ec_pubkey
+										addr @a1, x509_oid_ec_pubkey
 										a2 = 7
 										invoke asn1.oid_equal
 										if rv0 ~= 0 then
@@ -1264,7 +1264,7 @@ x509_parse_spki:
 												u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
 												if u0 == rem then
 													addr_stack @a0, frame.sub_el
-													addr.near @a1, x509_oid_p256
+													addr @a1, x509_oid_p256
 													a2 = 8
 													invoke asn1.oid_equal
 													if rv0 ~= 0 then
@@ -1281,7 +1281,7 @@ x509_parse_spki:
 														end
 													else
 														addr_stack @a0, frame.sub_el
-														addr.near @a1, x509_oid_p384
+														addr @a1, x509_oid_p384
 														a2 = 5
 														invoke asn1.oid_equal
 														if rv0 ~= 0 then
@@ -1303,7 +1303,7 @@ x509_parse_spki:
 										else
 											// Case C: Ed25519 (1.3.101.112) — RFC 8410: no params, 32-byte key
 											addr_stack @a0, frame.oid_el
-											addr.near @a1, x509_oid_ed25519
+											addr @a1, x509_oid_ed25519
 											a2 = 3
 											invoke asn1.oid_equal
 											if rv0 ~= 0 then
@@ -1455,7 +1455,7 @@ x509_parse_extensions:
 					// Dispatch known extensions
 					// A. BasicConstraints (2.5.29.19)
 					addr_stack @a0, frame.oid_el
-					addr.near @a1, x509_oid_bc
+					addr @a1, x509_oid_bc
 					a2 = 3
 					invoke asn1.oid_equal
 					if rv0 ~= 0 then
@@ -1548,7 +1548,7 @@ x509_parse_extensions:
 					else
 						// B. SubjectAltName (2.5.29.17)
 						addr_stack @a0, frame.oid_el
-						addr.near @a1, x509_oid_san
+						addr @a1, x509_oid_san
 						a2 = 3
 						invoke asn1.oid_equal
 						if rv0 ~= 0 then

@@ -1271,7 +1271,7 @@ _point_set_inf:
 			invoke _u521_zero
 			a0 = p_s
 			a0 += 72
-			addr.near @a1, _p521_p_r
+			addr @a1, _p521_p_r
 			invoke _u521_copy
 			a0 = p_s
 			a0 += 144
@@ -1288,15 +1288,15 @@ _point_load_gen:
 		let out_s @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			out_s = a0
-			addr.near @a1, _p521_gx_mont
+			addr @a1, _p521_gx_mont
 			invoke _u521_copy
 			a0 = out_s
 			a0 += 72
-			addr.near @a1, _p521_gy_mont
+			addr @a1, _p521_gy_mont
 			invoke _u521_copy
 			a0 = out_s
 			a0 += 144
-			addr.near @a1, _p521_p_r
+			addr @a1, _p521_p_r
 			invoke _u521_copy
 		end
 		ret
@@ -1313,8 +1313,8 @@ _point_add:
 			out_s = a0
 			p_s = a1
 			q_s = a2
-			addr.near @mod_s, _p521_p
-			addr.near @bm_s, _p521_b_mont
+			addr @mod_s, _p521_p
+			addr @bm_s, _p521_b_mont
 
 			addr_stack @a0, frame.wt0
 			a1 = p_s
@@ -1611,8 +1611,8 @@ _point_double:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(wt0: U521, wt1: U521, wt2: U521, wt3: U521, rx: U521, ry: U521, rz: U521), align 16
 			out_s = a0
 			p_s = a1
-			addr.near @mod_s, _p521_p
-			addr.near @bm_s, _p521_b_mont
+			addr @mod_s, _p521_p
+			addr @bm_s, _p521_b_mont
 
 			addr_stack @a0, frame.wt0
 			a1 = p_s
@@ -1958,7 +1958,7 @@ _point_decode:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(xn: U521, yn: U521, xm: U521, ym: U521, lhs: U521, rhs: U521, tmp: U521), align 16
 			pt_s = a0
 			in_s = a1
-			addr.near @mod_s, _p521_p
+			addr @mod_s, _p521_p
 
 			t0 = mem8[in_s + 0]
 			if t0 ~= 4 then
@@ -1988,13 +1988,13 @@ _point_decode:
 					else
 						addr_stack @a0, frame.xm
 						addr_stack @a1, frame.xn
-						addr.near @a2, _p521_p_r2
+						addr @a2, _p521_p_r2
 						a3 = mod_s
 						invoke _u521_mont_mul
 
 						addr_stack @a0, frame.ym
 						addr_stack @a1, frame.yn
-						addr.near @a2, _p521_p_r2
+						addr @a2, _p521_p_r2
 						a3 = mod_s
 						invoke _u521_mont_mul
 
@@ -2038,7 +2038,7 @@ _point_decode:
 
 						addr_stack @a0, frame.rhs
 						addr_stack @a1, frame.rhs
-						addr.near @a2, _p521_b_mont
+						addr @a2, _p521_b_mont
 						a3 = mod_s
 						invoke _u521_mod_add
 
@@ -2055,7 +2055,7 @@ _point_decode:
 							invoke _u521_copy
 							a0 = pt_s
 							a0 += 144
-							addr.near @a1, _p521_p_r
+							addr @a1, _p521_p_r
 							invoke _u521_copy
 							rv = 1
 						else
@@ -2079,7 +2079,7 @@ _point_to_affine:
 			x_s = a0
 			y_s = a1
 			p_s = a2
-			addr.near @mod_s, _p521_p
+			addr @mod_s, _p521_p
 
 			a0 = p_s
 			a0 += 144
@@ -2090,7 +2090,7 @@ _point_to_affine:
 				addr_stack @a0, frame.zinv
 				a1 = p_s
 				a1 += 144
-				addr.near @a2, _p521_p_m2
+				addr @a2, _p521_p_m2
 				a3 = mod_s
 				invoke _u521_mont_pow
 
@@ -2102,7 +2102,7 @@ _point_to_affine:
 
 				a0 = x_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, _p521_one
+				addr @a2, _p521_one
 				a3 = mod_s
 				invoke _u521_mont_mul
 
@@ -2115,7 +2115,7 @@ _point_to_affine:
 
 				a0 = y_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, _p521_one
+				addr @a2, _p521_one
 				a3 = mod_s
 				invoke _u521_mont_mul
 
@@ -2151,7 +2151,7 @@ pubkey:
 			invoke _u521_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _p521_n
+				addr @a1, _p521_n
 				invoke _u521_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.gen_pt
@@ -2220,7 +2220,7 @@ shared_secret:
 			invoke _u521_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _p521_n
+				addr @a1, _p521_n
 				invoke _u521_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.peer_pt
@@ -2276,7 +2276,7 @@ sign_k:
 			sig_s = a0
 			hash_s = a1
 			priv_s = a2
-			addr.near @modn_s, _p521_n
+			addr @modn_s, _p521_n
 			ok_s = 0
 
 			addr_stack @a0, frame.k
@@ -2316,7 +2316,7 @@ sign_k:
 								// r = R.x mod n via mont_mul(r, r, n_r, n)
 								addr_stack @a0, frame.r
 								addr_stack @a1, frame.r
-								addr.near @a2, _p521_n_r
+								addr @a2, _p521_n_r
 								a3 = modn_s
 								invoke _u521_mont_mul
 
@@ -2329,32 +2329,32 @@ sign_k:
 									invoke _u521_from_be
 									addr_stack @a0, frame.z
 									addr_stack @a1, frame.z
-									addr.near @a2, _p521_n_r
+									addr @a2, _p521_n_r
 									a3 = modn_s
 									invoke _u521_mont_mul
 
 									// Convert r, d, z, k into Montgomery domain mod n
 									addr_stack @a0, frame.tmp
 									addr_stack @a1, frame.r
-									addr.near @a2, _p521_n_r2
+									addr @a2, _p521_n_r2
 									a3 = modn_s
 									invoke _u521_mont_mul
 
 									addr_stack @a0, frame.d
 									addr_stack @a1, frame.d
-									addr.near @a2, _p521_n_r2
+									addr @a2, _p521_n_r2
 									a3 = modn_s
 									invoke _u521_mont_mul
 
 									addr_stack @a0, frame.z
 									addr_stack @a1, frame.z
-									addr.near @a2, _p521_n_r2
+									addr @a2, _p521_n_r2
 									a3 = modn_s
 									invoke _u521_mont_mul
 
 									addr_stack @a0, frame.k
 									addr_stack @a1, frame.k
-									addr.near @a2, _p521_n_r2
+									addr @a2, _p521_n_r2
 									a3 = modn_s
 									invoke _u521_mont_mul
 
@@ -2374,7 +2374,7 @@ sign_k:
 									// k = k^(n-2) in Mont mod n
 									addr_stack @a0, frame.k
 									addr_stack @a1, frame.k
-									addr.near @a2, _p521_n_m2
+									addr @a2, _p521_n_m2
 									a3 = modn_s
 									invoke _u521_mont_pow
 
@@ -2387,7 +2387,7 @@ sign_k:
 
 									addr_stack @a0, frame.sv
 									addr_stack @a1, frame.sv
-									addr.near @a2, _p521_one
+									addr @a2, _p521_one
 									a3 = modn_s
 									invoke _u521_mont_mul
 
@@ -2445,7 +2445,7 @@ verify:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(r: U521, sv: U521, z: U521, w: U521, u1: U521, u2: U521, q_pt: P521Point, g_pt: P521Point, p1_pt: P521Point, p2_pt: P521Point), align 16
 			hash_s = a1
 			sig_s = a2
-			addr.near @modn_s, _p521_n
+			addr @modn_s, _p521_n
 
 			a1 = a0
 			addr_stack @a0, frame.q_pt
@@ -2489,19 +2489,19 @@ verify:
 								invoke _u521_from_be
 								addr_stack @a0, frame.z
 								addr_stack @a1, frame.z
-								addr.near @a2, _p521_n_r
+								addr @a2, _p521_n_r
 								a3 = modn_s
 								invoke _u521_mont_mul
 
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.sv
-								addr.near @a2, _p521_n_r2
+								addr @a2, _p521_n_r2
 								a3 = modn_s
 								invoke _u521_mont_mul
 
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.w
-								addr.near @a2, _p521_n_m2
+								addr @a2, _p521_n_m2
 								a3 = modn_s
 								invoke _u521_mont_pow
 
@@ -2544,7 +2544,7 @@ verify:
 								else
 									addr_stack @a0, frame.u1
 									addr_stack @a1, frame.u1
-									addr.near @a2, _p521_n_r
+									addr @a2, _p521_n_r
 									a3 = modn_s
 									invoke _u521_mont_mul
 

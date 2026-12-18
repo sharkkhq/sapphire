@@ -268,7 +268,7 @@ _lin_l:
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			buf = in_p
-			addr.near @lvp, _lvec
+			addr @lvp, _lvec
 			round = 0
 			while round <u 16 do
 				acc = 0
@@ -306,7 +306,7 @@ _lin_l_inv:
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			buf = in_p
-			addr.near @lvp, _lvec
+			addr @lvp, _lvec
 			round = 0
 			while round <u 16 do
 				acc = mem8[buf + 0]
@@ -345,7 +345,7 @@ init:
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(k1: u8[16], k2: u8[16], cbuf: u8[16], tmp: u8[16]), align 16
 			rk_p = in_k
-			addr.near @pi_p, _pi
+			addr @pi_p, _pi
 			addr_stack @p2, frame.k1
 			addr_stack @p3, frame.k2
 
@@ -461,7 +461,7 @@ encrypt_block:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u8[16]), align 16
 			rk_p = in_k
 			dst_p = in_dst
-			addr.near @pi_p, _pi
+			addr @pi_p, _pi
 			addr_stack @st_p, frame.st
 
 			idx = 0
@@ -523,7 +523,7 @@ decrypt_block:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(st: u8[16]), align 16
 			rk_p = in_k
 			dst_p = in_dst
-			addr.near @pi_p, _pi_inv
+			addr @pi_p, _pi_inv
 			addr_stack @st_p, frame.st
 
 			idx = 0

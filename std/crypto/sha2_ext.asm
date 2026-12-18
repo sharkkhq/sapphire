@@ -135,7 +135,7 @@ align 16
 init_224:
 	do
 		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		addr.near @iv_p, _iv_224
+		addr @iv_p, _iv_224
 		idx = 0
 		while idx <u 8 do
 			tmp = mem32[iv_p + idx * 4]
@@ -204,7 +204,7 @@ align 16
 init_512_224:
 	do
 		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		addr.near @iv_p, _iv_512_224
+		addr @iv_p, _iv_512_224
 		idx = 0
 		while idx <u 8 do
 			tmp = mem64[iv_p + idx * 8]
@@ -273,7 +273,7 @@ align 16
 init_512_256:
 	do
 		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		addr.near @iv_p, _iv_512_256
+		addr @iv_p, _iv_512_256
 		idx = 0
 		while idx <u 8 do
 			tmp = mem64[iv_p + idx * 8]

@@ -858,7 +858,7 @@ init_128:
 		let ctx_s @ abi.s0, rcon_s @ abi.s1, i_s @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			ctx_s = a0
-			addr.near @rcon_s, aes_rcon
+			addr @rcon_s, aes_rcon
 
 			t0 = 10
 			mem64[ctx_s + AesCtx.rounds] = t0
@@ -935,7 +935,7 @@ init_256:
 		let ctx_s @ abi.s0, rcon_s @ abi.s1, i_s @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			ctx_s = a0
-			addr.near @rcon_s, aes_rcon
+			addr @rcon_s, aes_rcon
 
 			t0 = 14
 			mem64[ctx_s + AesCtx.rounds] = t0

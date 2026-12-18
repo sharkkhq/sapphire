@@ -116,7 +116,7 @@ init:
 						rv = 0
 					else
 						// Validate initial wheel positions against exact historical lengths
-						addr.near @tbl, _wheel_lens
+						addr @tbl, _wheel_lens
 						idx = 0
 						rv = 1
 						while idx <u 12 do
@@ -168,8 +168,8 @@ process_5bit:
 			src = src_in
 			len = len_in
 			dst = dst_in
-			addr.near @offs, _wheel_offs
-			addr.near @lens, _wheel_lens
+			addr @offs, _wheel_offs
+			addr @lens, _wheel_lens
 			tmp = st
 			tmp += LorenzState.pos
 			mem64[stack + frame.pos_p] = tmp
@@ -290,7 +290,7 @@ ascii_to_ita2:
 		if chr >=u 65 then
 			if chr <=u 90 then
 				chr -= 65
-				addr.near @tbl, _alpha_to_ita2_tbl
+				addr @tbl, _alpha_to_ita2_tbl
 				rv = mem8[tbl + chr]
 				ret
 			end
@@ -326,7 +326,7 @@ ita2_to_ascii:
 		if code >=u 32 then
 			rv = 0
 		else
-			addr.near @tbl, _ita2_to_ascii_tbl
+			addr @tbl, _ita2_to_ascii_tbl
 			rv = mem8[tbl + code]
 		end
 		ret

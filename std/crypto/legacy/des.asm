@@ -502,14 +502,14 @@ _feistel:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			sk_v = in_sk
 			a0 := in_r
-			addr.near @a1, _exp
+			addr @a1, _exp
 			a2 = 48
 			a3 = 32
 			invoke _permute
 			ex = rv
 			ex ~= sk_v
 
-			addr.near @sb_p, _sboxes
+			addr @sb_p, _sboxes
 			out32 = 0
 			idx = 0
 			while idx <u 8 do
@@ -547,7 +547,7 @@ _feistel:
 			end
 
 			a0 = out32
-			addr.near @a1, _perm_p
+			addr @a1, _perm_p
 			a2 = 32
 			a3 = 32
 			invoke _permute
@@ -568,7 +568,7 @@ init:
 			a0 = in_key
 			invoke _load_be64
 			a0 := rv
-			addr.near @a1, _pc1
+			addr @a1, _pc1
 			a2 = 56
 			a3 = 64
 			invoke _permute
@@ -579,7 +579,7 @@ init:
 			d_reg = rv
 			d_reg &= 0x0fffffff
 
-			addr.near @sh_p, _shifts
+			addr @sh_p, _shifts
 			idx = 0
 			while idx <u 16 do
 				t0 = mem8[sh_p + idx]
@@ -612,7 +612,7 @@ init:
 				a0 = c_reg
 				a0 <<= 28
 				a0 |= d_reg
-				addr.near @a1, _pc2
+				addr @a1, _pc2
 				a2 = 48
 				a3 = 56
 				invoke _permute
@@ -634,11 +634,11 @@ is_weak_key:
 		frame save abi.s0, abi.s1, abi.lr, align 16
 			a0 := in_key
 			invoke _load_be64
-			addr.near @tbl, _parity_mask
+			addr @tbl, _parity_mask
 			t0 = mem64[tbl]
 			rv &= t0
 
-			addr.near @tbl, _weak_keys
+			addr @tbl, _weak_keys
 			idx = 0
 			t0 = 0
 			while idx <u 16 do
@@ -667,7 +667,7 @@ _des_crypt_u64:
 			dec = in_dec
 
 			a0 = in_blk
-			addr.near @a1, _ip
+			addr @a1, _ip
 			a2 = 64
 			a3 = 64
 			invoke _permute
@@ -697,7 +697,7 @@ _des_crypt_u64:
 			a0 = rv_w
 			a0 <<= 32
 			a0 |= lv
-			addr.near @a1, _fp
+			addr @a1, _fp
 			a2 = 64
 			a3 = 64
 			invoke _permute

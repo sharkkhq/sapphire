@@ -254,7 +254,7 @@ init_with_sbox:
 			kp = in_k
 			keyp = in_key
 			if in_sbox == 0 then
-				addr.near @sbp, _default_sbox
+				addr @sbp, _default_sbox
 			else
 				sbp = in_sbox
 			end

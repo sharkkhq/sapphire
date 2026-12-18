@@ -99,7 +99,7 @@ init:
 						else
 							kp = in_k
 							addr_stack @lbuf, frame.lb
-							addr.near @pit, _pitable
+							addr @pit, _pitable
 
 							// Copy key[0..key_len-1] into L[0..key_len-1]
 							idx = 0

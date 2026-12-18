@@ -197,7 +197,7 @@ init:
 				end
 
 				// Initialize S[0..43]
-				addr.near @va, _consts
+				addr @va, _consts
 				vb = mem32[va + 0]
 				t0 = mem32[va + 4]
 				mem32[kp + 0] = vb:32

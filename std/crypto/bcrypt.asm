@@ -158,7 +158,7 @@ b64_encode:
 						dst_p = in_dst
 						mem64[stack + frame.cap_v] = in_cap
 						out_n = 0
-						addr.near @tbl, _b64_enc
+						addr @tbl, _b64_enc
 
 						rv1 = 1
 						while rem >=u 3 do
@@ -339,7 +339,7 @@ b64_decode:
 								rem = in_len
 								dst_p = in_dst
 								out_n = 0
-								addr.near @tbl, _b64_dec
+								addr @tbl, _b64_dec
 
 								rv1 = 1
 								while rem >=u 4 do
@@ -565,7 +565,7 @@ _hash_raw_core:
 							end
 
 							// Copy 24-byte magic string "OrpheanBeholderScryDoubt" into ctext
-							addr.near @a0, _magic
+							addr @a0, _magic
 							addr_stack @a1, frame.ctext
 							t0 = 0
 							while t0 <u RAW_HASH_SIZE do

@@ -530,7 +530,7 @@ _ks_x_to_z:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			xp = in_x
 			zp = in_z
-			addr.near @sb5, _sboxes
+			addr @sb5, _sboxes
 			movi @t0, 4096
 			sb5 += t0
 			sb7 = sb5
@@ -659,7 +659,7 @@ _ks_z_to_x:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			zp = in_z
 			xp = in_x
-			addr.near @sb5, _sboxes
+			addr @sb5, _sboxes
 			movi @t0, 4096
 			sb5 += t0
 			sb7 = sb5
@@ -788,7 +788,7 @@ _ks_emit4:
 			srcp = in_src
 			outp = in_out
 			tblp = in_tbl
-			addr.near @sb5, _sboxes
+			addr @sb5, _sboxes
 			movi @t0, 4096
 			sb5 += t0
 
@@ -880,7 +880,7 @@ init:
 
 						addr_stack @a0, frame.zbuf
 						a1 = outp
-						addr.near @a2, _ks_grp_a
+						addr @a2, _ks_grp_a
 						invoke _ks_emit4
 
 						addr_stack @a0, frame.zbuf
@@ -890,7 +890,7 @@ init:
 						addr_stack @a0, frame.xbuf
 						a1 = outp
 						a1 += 16
-						addr.near @a2, _ks_grp_b
+						addr @a2, _ks_grp_b
 						invoke _ks_emit4
 
 						addr_stack @a0, frame.xbuf
@@ -900,7 +900,7 @@ init:
 						addr_stack @a0, frame.zbuf
 						a1 = outp
 						a1 += 32
-						addr.near @a2, _ks_grp_c
+						addr @a2, _ks_grp_c
 						invoke _ks_emit4
 
 						addr_stack @a0, frame.zbuf
@@ -910,7 +910,7 @@ init:
 						addr_stack @a0, frame.xbuf
 						a1 = outp
 						a1 += 48
-						addr.near @a2, _ks_grp_d
+						addr @a2, _ks_grp_d
 						invoke _ks_emit4
 
 						outp += 64
@@ -945,7 +945,7 @@ _round_f:
 
 		frame save abi.s0, abi.s1, abi.s2, abi.lr, align 16
 			kind = rtype
-			addr.near @sb1, _sboxes
+			addr @sb1, _sboxes
 
 			if kind == 0 then
 				a0:32 += kmv:32

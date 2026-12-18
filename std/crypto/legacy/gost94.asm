@@ -299,9 +299,9 @@ _step:
 			mem64[stack + frame.hp] = hp_in
 			mem64[stack + frame.mp] = mp_in
 			if sb_in == 0 then
-				addr.near @tmp0, _sbox_test
+				addr @tmp0, _sbox_test
 			else
-				addr.near @tmp0, _sbox_cryptopro
+				addr @tmp0, _sbox_cryptopro
 			end
 			mem64[stack + frame.sbp] = tmp0
 
@@ -338,7 +338,7 @@ _step:
 
 					// If idx == 2, U ^= C3
 					if idx == 2 then
-						addr.near @a0, _c3
+						addr @a0, _c3
 						a1 = 0
 						while a1 <u 4 do
 							tmp0 = mem64[up + a1 * 8]

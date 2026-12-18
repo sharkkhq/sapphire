@@ -426,7 +426,7 @@ align 16
 init:
 	do
 		let ctx @ abi.arg0, ivp @ abi.arg1, tmp @ abi.t0
-		addr.near @ivp, _iv
+		addr @ivp, _iv
 		tmp = mem64[ivp + 0]
 		mem64[ctx + 0] = tmp
 		tmp = mem64[ivp + 8]
@@ -471,7 +471,7 @@ _compress:
 				mem64[stack + frame.pass_no] = pno
 				if pno ~= 0 then
 					// Tiger key schedule
-					addr.near @sbp, _ks_c0
+					addr @sbp, _ks_c0
 					tmp0 = mem64[xp + 56]
 					tmp1 = mem64[sbp + 0]
 					tmp0 ~= tmp1
@@ -561,26 +561,26 @@ _compress:
 					vc ~= tmp0
 
 					// Even bytes -> subtract from va
-					addr.near @sbp, _t1
+					addr @sbp, _t1
 					bidx = vc
 					bidx &= 0xff
 					acc = mem64[sbp + bidx * 8]
 
-					addr.near @sbp, _t2
+					addr @sbp, _t2
 					bidx = vc
 					bidx >>= 16
 					bidx &= 0xff
 					tmp0 = mem64[sbp + bidx * 8]
 					acc ~= tmp0
 
-					addr.near @sbp, _t3
+					addr @sbp, _t3
 					bidx = vc
 					bidx >>= 32
 					bidx &= 0xff
 					tmp0 = mem64[sbp + bidx * 8]
 					acc ~= tmp0
 
-					addr.near @sbp, _t4
+					addr @sbp, _t4
 					bidx = vc
 					bidx >>= 48
 					bidx &= 0xff
@@ -589,27 +589,27 @@ _compress:
 					va -= acc
 
 					// Odd bytes -> add to vb
-					addr.near @sbp, _t4
+					addr @sbp, _t4
 					bidx = vc
 					bidx >>= 8
 					bidx &= 0xff
 					acc = mem64[sbp + bidx * 8]
 
-					addr.near @sbp, _t3
+					addr @sbp, _t3
 					bidx = vc
 					bidx >>= 24
 					bidx &= 0xff
 					tmp0 = mem64[sbp + bidx * 8]
 					acc ~= tmp0
 
-					addr.near @sbp, _t2
+					addr @sbp, _t2
 					bidx = vc
 					bidx >>= 40
 					bidx &= 0xff
 					tmp0 = mem64[sbp + bidx * 8]
 					acc ~= tmp0
 
-					addr.near @sbp, _t1
+					addr @sbp, _t1
 					bidx = vc
 					bidx >>= 56
 					tmp0 = mem64[sbp + bidx * 8]

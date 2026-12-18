@@ -198,7 +198,7 @@ init:
 							a2 = t1
 							a3 = 26
 							a2 *= a3
-							addr.near @tbl, _ukw_wirings
+							addr @tbl, _ukw_wirings
 							tbl += a2
 							a3 = 0
 							while a3 <u 26 do
@@ -263,13 +263,13 @@ init:
 								mem8[a3 + slot] = t1
 
 								// Load notches
-								addr.near @tbl, _rotor_notch1
+								addr @tbl, _rotor_notch1
 								t1 = mem8[tbl + t0]
 								a3 = st
 								a3 += EnigmaState.notch1
 								mem8[a3 + slot] = t1
 
-								addr.near @tbl, _rotor_notch2
+								addr @tbl, _rotor_notch2
 								t1 = mem8[tbl + t0]
 								a3 = st
 								a3 += EnigmaState.notch2
@@ -279,7 +279,7 @@ init:
 								a2 = t0
 								a3 = 26
 								a2 *= a3
-								addr.near @tbl, _rotor_wirings
+								addr @tbl, _rotor_wirings
 								tbl += a2
 
 								a2 = slot

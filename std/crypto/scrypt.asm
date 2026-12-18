@@ -214,7 +214,7 @@ _salsa20_8:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(z: u32[16]), align 16
 			blk = blk_in
 			addr_stack @z_p, frame.z
-			addr.near @tbl, _salsa_qr_idx
+			addr @tbl, _salsa_qr_idx
 
 			// Copy 16 little-endian u32 words from blk to z
 			i0 = 0

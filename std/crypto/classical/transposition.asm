@@ -756,7 +756,7 @@ adfgvx_encrypt:
 											row -= 6
 											col += 1
 										end
-										addr.near @a2, _adfgvx_alpha
+										addr @a2, _adfgvx_alpha
 										t0 = mem8[a2 + col]
 										mem64[stack + frame.row_sym] = t0
 										t0 = mem8[a2 + row]

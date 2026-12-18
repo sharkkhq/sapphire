@@ -1177,7 +1177,7 @@ _point_set_inf:
 			invoke _u256_zero
 			a0 = p_s
 			a0 += 32
-			addr.near @a1, _secp_p_r
+			addr @a1, _secp_p_r
 			invoke _u256_copy
 			a0 = p_s
 			a0 += 64
@@ -1193,7 +1193,7 @@ _point_load_gen:
 		let out @ abi.arg0, src @ abi.arg1
 		let va @ abi.t0, vb @ abi.t1
 
-		addr.near @src, _secp_gx_mont
+		addr @src, _secp_gx_mont
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 0] = va
@@ -1203,7 +1203,7 @@ _point_load_gen:
 		mem64[out + 16] = va
 		mem64[out + 24] = vb
 
-		addr.near @src, _secp_gy_mont
+		addr @src, _secp_gy_mont
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 32] = va
@@ -1213,7 +1213,7 @@ _point_load_gen:
 		mem64[out + 48] = va
 		mem64[out + 56] = vb
 
-		addr.near @src, _secp_p_r
+		addr @src, _secp_p_r
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 64] = va
@@ -1237,8 +1237,8 @@ _point_add:
 			out_s = a0
 			p_s = a1
 			q_s = a2
-			addr.near @mod_s, _secp_p
-			addr.near @b3_s, _secp_b3_mont
+			addr @mod_s, _secp_p
+			addr @b3_s, _secp_b3_mont
 
 			// wt0 = X1 * X2
 			addr_stack @a0, frame.wt0
@@ -1495,8 +1495,8 @@ _point_double:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(wt0: U256, wt1: U256, wt2: U256, rx: U256, ry: U256, rz: U256), align 16
 			out_s = a0
 			p_s = a1
-			addr.near @mod_s, _secp_p
-			addr.near @b3_s, _secp_b3_mont
+			addr @mod_s, _secp_p
+			addr @b3_s, _secp_b3_mont
 
 			// wt0 = Y * Y
 			addr_stack @a0, frame.wt0
@@ -1742,7 +1742,7 @@ _point_to_affine:
 			x_s = a0
 			y_s = a1
 			p_s = a2
-			addr.near @mod_s, _secp_p
+			addr @mod_s, _secp_p
 
 			a0 = p_s
 			a0 += 64
@@ -1754,7 +1754,7 @@ _point_to_affine:
 				addr_stack @a0, frame.zinv
 				a1 = p_s
 				a1 += 64
-				addr.near @a2, _secp_p_m2
+				addr @a2, _secp_p_m2
 				a3 = mod_s
 				invoke _u256_mont_pow
 
@@ -1767,7 +1767,7 @@ _point_to_affine:
 
 				a0 = x_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, _secp_one
+				addr @a2, _secp_one
 				a3 = mod_s
 				invoke _u256_mont_mul
 
@@ -1781,7 +1781,7 @@ _point_to_affine:
 
 				a0 = y_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, _secp_one
+				addr @a2, _secp_one
 				a3 = mod_s
 				invoke _u256_mont_mul
 
@@ -1807,7 +1807,7 @@ _lift_x:
 		let pt_s @ abi.s0, mod_s @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(x_norm: U256, xm: U256, rhs: U256, ym: U256, y_norm: U256, ysq: U256), align 16
 			pt_s = a0
-			addr.near @mod_s, _secp_p
+			addr @mod_s, _secp_p
 
 			addr_stack @a0, frame.x_norm
 			invoke _u256_from_be
@@ -1821,7 +1821,7 @@ _lift_x:
 				// xm = x_norm * R^2 * R^-1 = x * R
 				addr_stack @a0, frame.xm
 				addr_stack @a1, frame.x_norm
-				addr.near @a2, _secp_p_r2
+				addr @a2, _secp_p_r2
 				a3 = mod_s
 				invoke _u256_mont_mul
 
@@ -1840,14 +1840,14 @@ _lift_x:
 
 				addr_stack @a0, frame.rhs
 				addr_stack @a1, frame.rhs
-				addr.near @a2, _secp_b_mont
+				addr @a2, _secp_b_mont
 				a3 = mod_s
 				invoke _u256_mod_add
 
 				// ym = rhs^((p+1)/4)
 				addr_stack @a0, frame.ym
 				addr_stack @a1, frame.rhs
-				addr.near @a2, _secp_p_sqrt
+				addr @a2, _secp_p_sqrt
 				a3 = mod_s
 				invoke _u256_mont_pow
 
@@ -1867,7 +1867,7 @@ _lift_x:
 					// Convert ym to normal domain to inspect parity
 					addr_stack @a0, frame.y_norm
 					addr_stack @a1, frame.ym
-					addr.near @a2, _secp_one
+					addr @a2, _secp_one
 					a3 = mod_s
 					invoke _u256_mont_mul
 
@@ -1891,7 +1891,7 @@ _lift_x:
 
 					a0 = pt_s
 					a0 += 64
-					addr.near @a1, _secp_p_r
+					addr @a1, _secp_p_r
 					invoke _u256_copy
 
 					rv = 1
@@ -1912,7 +1912,7 @@ _point_decode:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(xn: U256, yn: U256, xm: U256, ym: U256, lhs: U256, rhs: U256), align 16
 			pt_s = a0
 			buf_s = a1
-			addr.near @mod_s, _secp_p
+			addr @mod_s, _secp_p
 
 			if a2 == 65 then
 				t0 = mem8[buf_s + 0]
@@ -1943,13 +1943,13 @@ _point_decode:
 						else
 							addr_stack @a0, frame.xm
 							addr_stack @a1, frame.xn
-							addr.near @a2, _secp_p_r2
+							addr @a2, _secp_p_r2
 							a3 = mod_s
 							invoke _u256_mont_mul
 
 							addr_stack @a0, frame.ym
 							addr_stack @a1, frame.yn
-							addr.near @a2, _secp_p_r2
+							addr @a2, _secp_p_r2
 							a3 = mod_s
 							invoke _u256_mont_mul
 
@@ -1975,7 +1975,7 @@ _point_decode:
 
 							addr_stack @a0, frame.rhs
 							addr_stack @a1, frame.rhs
-							addr.near @a2, _secp_b_mont
+							addr @a2, _secp_b_mont
 							a3 = mod_s
 							invoke _u256_mod_add
 
@@ -1992,7 +1992,7 @@ _point_decode:
 								invoke _u256_copy
 								a0 = pt_s
 								a0 += 64
-								addr.near @a1, _secp_p_r
+								addr @a1, _secp_p_r
 								invoke _u256_copy
 								rv = 1
 							else
@@ -2077,7 +2077,7 @@ pubkey:
 			invoke _u256_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _secp_n
+				addr @a1, _secp_n
 				invoke _u256_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.gen_pt
@@ -2143,7 +2143,7 @@ pubkey_compressed:
 			invoke _u256_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _secp_n
+				addr @a1, _secp_n
 				invoke _u256_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.gen_pt
@@ -2209,7 +2209,7 @@ shared_secret:
 			invoke _u256_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _secp_n
+				addr @a1, _secp_n
 				invoke _u256_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.peer_pt
@@ -2264,7 +2264,7 @@ sign_k:
 			sig_s = a0
 			hash_s = a1
 			priv_s = a2
-			addr.near @modn_s, _secp_n
+			addr @modn_s, _secp_n
 			ok_s = 0
 
 			// Load k from a3
@@ -2327,25 +2327,25 @@ sign_k:
 									// Convert r, d, z, k into Montgomery domain mod n
 									addr_stack @a0, frame.tmp
 									addr_stack @a1, frame.r
-									addr.near @a2, _secp_n_r2
+									addr @a2, _secp_n_r2
 									a3 = modn_s
 									invoke _u256_mont_mul
 
 									addr_stack @a0, frame.d
 									addr_stack @a1, frame.d
-									addr.near @a2, _secp_n_r2
+									addr @a2, _secp_n_r2
 									a3 = modn_s
 									invoke _u256_mont_mul
 
 									addr_stack @a0, frame.z
 									addr_stack @a1, frame.z
-									addr.near @a2, _secp_n_r2
+									addr @a2, _secp_n_r2
 									a3 = modn_s
 									invoke _u256_mont_mul
 
 									addr_stack @a0, frame.k
 									addr_stack @a1, frame.k
-									addr.near @a2, _secp_n_r2
+									addr @a2, _secp_n_r2
 									a3 = modn_s
 									invoke _u256_mont_mul
 
@@ -2365,7 +2365,7 @@ sign_k:
 									// k = k^(n-2) in Mont mod n
 									addr_stack @a0, frame.k
 									addr_stack @a1, frame.k
-									addr.near @a2, _secp_n_m2
+									addr @a2, _secp_n_m2
 									a3 = modn_s
 									invoke _u256_mont_pow
 
@@ -2378,7 +2378,7 @@ sign_k:
 
 									addr_stack @a0, frame.sv
 									addr_stack @a1, frame.sv
-									addr.near @a2, _secp_one
+									addr @a2, _secp_one
 									a3 = modn_s
 									invoke _u256_mont_mul
 
@@ -2437,7 +2437,7 @@ verify:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(r: U256, sv: U256, z: U256, w: U256, u1: U256, u2: U256, q_pt: SecpPoint, g_pt: SecpPoint, p1_pt: SecpPoint, p2_pt: SecpPoint), align 16
 			hash_s = a2
 			sig_s = a3
-			addr.near @modn_s, _secp_n
+			addr @modn_s, _secp_n
 
 			// Decode public key (33B or 65B)
 			a2 = a1
@@ -2491,13 +2491,13 @@ verify:
 								// w = s^-1 in Mont mod n
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.sv
-								addr.near @a2, _secp_n_r2
+								addr @a2, _secp_n_r2
 								a3 = modn_s
 								invoke _u256_mont_mul
 
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.w
-								addr.near @a2, _secp_n_m2
+								addr @a2, _secp_n_m2
 								a3 = modn_s
 								invoke _u256_mont_pow
 
@@ -2578,7 +2578,7 @@ schnorr_pubkey:
 			invoke _u256_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, _secp_n
+				addr @a1, _secp_n
 				invoke _u256_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.gen_pt
@@ -2629,7 +2629,7 @@ schnorr_sign:
 		let p_s @ abi.s0, modn_s @ abi.s1, ok_s @ abi.s2, idx @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(d: U256, d_neg: U256, k: U256, k_neg: U256, ev: U256, sv: U256, ax: U256, ay: U256, px_be: u8[32], rx_be: u8[32], t_buf: u8[32], h_buf: u8[32], gen_pt: SecpPoint, r_pt: SecpPoint, hctx: s256.Sha256Ctx), align 16
 			p_s = a0
-			addr.near @modn_s, _secp_n
+			addr @modn_s, _secp_n
 			ok_s = 0
 
 			// 1. d' = int(priv32); fail if 0 or >= n
@@ -2681,7 +2681,7 @@ schnorr_sign:
 						invoke _u256_to_be
 
 						addr_stack @a0, frame.hctx
-						addr.near @a1, _bip340_tag_aux
+						addr @a1, _bip340_tag_aux
 						invoke _tagged_hash_init
 
 						addr_stack @a0, frame.hctx
@@ -2706,7 +2706,7 @@ schnorr_sign:
 
 						// 5. rand = hash_nonce(t || px_be || msg)
 						addr_stack @a0, frame.hctx
-						addr.near @a1, _bip340_tag_nonce
+						addr @a1, _bip340_tag_nonce
 						invoke _tagged_hash_init
 
 						addr_stack @a0, frame.hctx
@@ -2771,7 +2771,7 @@ schnorr_sign:
 
 								// 9. e = int(hash_challenge(rx_be || px_be || msg)) mod n
 								addr_stack @a0, frame.hctx
-								addr.near @a1, _bip340_tag_challenge
+								addr @a1, _bip340_tag_challenge
 								invoke _tagged_hash_init
 
 								addr_stack @a0, frame.hctx
@@ -2805,7 +2805,7 @@ schnorr_sign:
 								// e_mont = e * R^2 * R^-1 = e*R; sv = e_mont * d * R^-1 = e * d mod n
 								addr_stack @a0, frame.ev
 								addr_stack @a1, frame.ev
-								addr.near @a2, _secp_n_r2
+								addr @a2, _secp_n_r2
 								a3 = modn_s
 								invoke _u256_mont_mul
 
@@ -2907,7 +2907,7 @@ schnorr_verify:
 				invoke _u256_from_be
 
 				addr_stack @a0, frame.r
-				addr.near @a1, _secp_p
+				addr @a1, _secp_p
 				invoke _u256_cmp_lt
 				if rv == 0 then
 					rv = 0
@@ -2919,14 +2919,14 @@ schnorr_verify:
 					invoke _u256_from_be
 
 					addr_stack @a0, frame.sv
-					addr.near @a1, _secp_n
+					addr @a1, _secp_n
 					invoke _u256_cmp_lt
 					if rv == 0 then
 						rv = 0
 					else
 						// 4. e = int(hash_challenge(sig[0..32] || pk || msg)) mod n
 						addr_stack @a0, frame.hctx
-						addr.near @a1, _bip340_tag_challenge
+						addr @a1, _bip340_tag_challenge
 						invoke _tagged_hash_init
 
 						addr_stack @a0, frame.hctx
@@ -2953,14 +2953,14 @@ schnorr_verify:
 						invoke _u256_from_be
 						addr_stack @a0, frame.ev
 						addr_stack @a1, frame.ev
-						addr.near @a2, _secp_n
+						addr @a2, _secp_n
 						invoke _u256_reduce_once
 
 						// 5. R = s * G + e * (-P)
 						addr_stack @a0, frame.p_pt
 						a0 += 32
 						a1 = a0
-						addr.near @a2, _secp_p
+						addr @a2, _secp_p
 						invoke _u256_mod_neg
 
 						addr_stack @a0, frame.g_pt

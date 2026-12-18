@@ -1216,7 +1216,7 @@ _sc_reduce114:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(h0: U448, h1: U448, h2: U448, acc: U448), align 16
 			out_s = a0
 			in_s = a1
-			addr.near @modl_s, _c448_l
+			addr @modl_s, _c448_l
 
 			// h0 = in114[0..56] mod L via mont_mul(h0, L_r, L)
 			addr_stack @a0, frame.h0
@@ -1225,7 +1225,7 @@ _sc_reduce114:
 
 			addr_stack @a0, frame.acc
 			addr_stack @a1, frame.h0
-			addr.near @a2, _c448_l_r
+			addr @a2, _c448_l_r
 			a3 = modl_s
 			invoke _u448_mont_mul
 
@@ -1237,7 +1237,7 @@ _sc_reduce114:
 
 			addr_stack @a0, frame.h1
 			addr_stack @a1, frame.h1
-			addr.near @a2, _c448_l_r2
+			addr @a2, _c448_l_r2
 			a3 = modl_s
 			invoke _u448_mont_mul
 
@@ -1258,7 +1258,7 @@ _sc_reduce114:
 
 			addr_stack @a0, frame.h2
 			addr_stack @a1, frame.h2
-			addr.near @a2, _c448_l_r3
+			addr @a2, _c448_l_r3
 			a3 = modl_s
 			invoke _u448_mont_mul
 
@@ -1316,11 +1316,11 @@ _ed_set_id:
 			invoke _u448_zero
 			a0 = p_s
 			a0 += 56
-			addr.near @a1, _c448_p_r
+			addr @a1, _c448_p_r
 			invoke _u448_copy
 			a0 = p_s
 			a0 += 112
-			addr.near @a1, _c448_p_r
+			addr @a1, _c448_p_r
 			invoke _u448_copy
 		end
 		ret
@@ -1334,15 +1334,15 @@ _ed_load_base:
 		let p_s @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			p_s = a0
-			addr.near @a1, _c448_bx_mont
+			addr @a1, _c448_bx_mont
 			invoke _u448_copy
 			a0 = p_s
 			a0 += 56
-			addr.near @a1, _c448_by_mont
+			addr @a1, _c448_by_mont
 			invoke _u448_copy
 			a0 = p_s
 			a0 += 112
-			addr.near @a1, _c448_p_r
+			addr @a1, _c448_p_r
 			invoke _u448_copy
 		end
 		ret
@@ -1359,7 +1359,7 @@ _ed_add:
 			out_s = a0
 			p_s = a1
 			q_s = a2
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			// A = Z1 * Z2; B = A^2
 			addr_stack @a0, frame.fa
@@ -1399,7 +1399,7 @@ _ed_add:
 			invoke _u448_mont_mul
 
 			addr_stack @a0, frame.fe
-			addr.near @a1, _c448_d_mont
+			addr @a1, _c448_d_mont
 			addr_stack @a2, frame.fe
 			a3 = mod_s
 			invoke _u448_mont_mul
@@ -1514,7 +1514,7 @@ _ed_double:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fb: U448, fc: U448, fd: U448, fe: U448, fh: U448, fj: U448, rx: U448, ry: U448, rz: U448), align 16
 			out_s = a0
 			p_s = a1
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			// B = (X1 + Y1)^2
 			addr_stack @a0, frame.fb
@@ -1717,12 +1717,12 @@ _ed_encode:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(zinv: U448, ax: U448, ay: U448), align 16
 			out_s = a0
 			p_s = a1
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			addr_stack @a0, frame.zinv
 			a1 = p_s
 			a1 += 112
-			addr.near @a2, _c448_p_m2
+			addr @a2, _c448_p_m2
 			a3 = mod_s
 			invoke _u448_mont_pow
 
@@ -1735,7 +1735,7 @@ _ed_encode:
 
 			addr_stack @a0, frame.ax
 			addr_stack @a1, frame.ax
-			addr.near @a2, _c448_one
+			addr @a2, _c448_one
 			a3 = mod_s
 			invoke _u448_mont_mul
 
@@ -1749,7 +1749,7 @@ _ed_encode:
 
 			addr_stack @a0, frame.ay
 			addr_stack @a1, frame.ay
-			addr.near @a2, _c448_one
+			addr @a2, _c448_one
 			a3 = mod_s
 			invoke _u448_mont_mul
 
@@ -1776,7 +1776,7 @@ _ed_decode:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(yn: U448, ym: U448, y2: U448, fu: U448, fv: U448, u2: U448, u3v: U448, u5v3: U448, xm: U448, xn: U448, chk: U448), align 16
 			pt_s = a0
 			in_s = a1
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			// Byte 56 bits 0..6 must be 0
 			t0 = mem8[in_s + 56]
@@ -1800,7 +1800,7 @@ _ed_decode:
 					// ym = yn * R
 					addr_stack @a0, frame.ym
 					addr_stack @a1, frame.yn
-					addr.near @a2, _c448_p_r2
+					addr @a2, _c448_p_r2
 					a3 = mod_s
 					invoke _u448_mont_mul
 
@@ -1813,19 +1813,19 @@ _ed_decode:
 
 					addr_stack @a0, frame.fu
 					addr_stack @a1, frame.y2
-					addr.near @a2, _c448_p_r
+					addr @a2, _c448_p_r
 					a3 = mod_s
 					invoke _u448_mod_sub
 
 					addr_stack @a0, frame.fv
-					addr.near @a1, _c448_d_mont
+					addr @a1, _c448_d_mont
 					addr_stack @a2, frame.y2
 					a3 = mod_s
 					invoke _u448_mont_mul
 
 					addr_stack @a0, frame.fv
 					addr_stack @a1, frame.fv
-					addr.near @a2, _c448_p_r
+					addr @a2, _c448_p_r
 					a3 = mod_s
 					invoke _u448_mod_sub
 
@@ -1869,7 +1869,7 @@ _ed_decode:
 
 					addr_stack @a0, frame.xm
 					addr_stack @a1, frame.u5v3
-					addr.near @a2, _c448_p_m3d4
+					addr @a2, _c448_p_m3d4
 					a3 = mod_s
 					invoke _u448_mont_pow
 
@@ -1901,7 +1901,7 @@ _ed_decode:
 						// Convert xm to normal domain for sign/zero check
 						addr_stack @a0, frame.xn
 						addr_stack @a1, frame.xm
-						addr.near @a2, _c448_one
+						addr @a2, _c448_one
 						a3 = mod_s
 						invoke _u448_mont_mul
 
@@ -1920,7 +1920,7 @@ _ed_decode:
 								invoke _u448_copy
 								a0 = pt_s
 								a0 += 112
-								addr.near @a1, _c448_p_r
+								addr @a1, _c448_p_r
 								invoke _u448_copy
 								rv = 1
 							end
@@ -1942,7 +1942,7 @@ _ed_decode:
 							invoke _u448_copy
 							a0 = pt_s
 							a0 += 112
-							addr.near @a1, _c448_p_r
+							addr @a1, _c448_p_r
 							invoke _u448_copy
 							rv = 1
 						end
@@ -1968,7 +1968,7 @@ _dom4_init:
 			invoke sha3.init_shake256
 
 			a0 = st_s
-			addr.near @a1, _dom4_prefix
+			addr @a1, _dom4_prefix
 			a2 = 9
 			invoke sha3.absorb
 
@@ -2001,7 +2001,7 @@ x448_shared_secret:
 		let out_s @ abi.s0, mod_s @ abi.s1, swap_s @ abi.s2, limb_i @ abi.s3, bit_i @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(k: U448, x1: U448, x2: U448, z2: U448, x3: U448, z3: U448, fa: U448, faa: U448, fb: U448, fbb: U448, fe: U448, fc: U448, fd: U448, fda: U448, fcb: U448, cur_w: u64, kt_s: u64), align 16
 			out_s = a0
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			// Copy & clamp priv56: k[0] &= 252; k[55] |= 128
 			addr_stack @a0, frame.k
@@ -2017,13 +2017,13 @@ x448_shared_secret:
 			// Decode peer56 into Montgomery domain mod p (auto-reduces mod p)
 			addr_stack @a0, frame.x1
 			a1 = a2
-			addr.near @a2, _c448_p_r2
+			addr @a2, _c448_p_r2
 			a3 = mod_s
 			invoke _u448_mont_mul
 
 			// Ladder init: x2 = R, z2 = 0, x3 = x1, z3 = R, swap = 0
 			addr_stack @a0, frame.x2
-			addr.near @a1, _c448_p_r
+			addr @a1, _c448_p_r
 			invoke _u448_copy
 
 			addr_stack @a0, frame.z2
@@ -2034,7 +2034,7 @@ x448_shared_secret:
 			invoke _u448_copy
 
 			addr_stack @a0, frame.z3
-			addr.near @a1, _c448_p_r
+			addr @a1, _c448_p_r
 			invoke _u448_copy
 
 			swap_s = 0
@@ -2168,7 +2168,7 @@ x448_shared_secret:
 
 					// z2 = E * (AA + a24 * E)
 					addr_stack @a0, frame.z2
-					addr.near @a1, _c448_a24_mont
+					addr @a1, _c448_a24_mont
 					addr_stack @a2, frame.fe
 					a3 = mod_s
 					invoke _u448_mont_mul
@@ -2202,7 +2202,7 @@ x448_shared_secret:
 			// Result = x2 * z2^(p - 2) * 1
 			addr_stack @a0, frame.z2
 			addr_stack @a1, frame.z2
-			addr.near @a2, _c448_p_m2
+			addr @a2, _c448_p_m2
 			a3 = mod_s
 			invoke _u448_mont_pow
 
@@ -2214,7 +2214,7 @@ x448_shared_secret:
 
 			a0 = out_s
 			addr_stack @a1, frame.x2
-			addr.near @a2, _c448_one
+			addr @a2, _c448_one
 			a3 = mod_s
 			invoke _u448_mont_mul
 
@@ -2319,7 +2319,7 @@ ed448_sign:
 		let p_s @ abi.s0, modl_s @ abi.s1, ok_s @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(h114: u8[114], pad0: u8[6], tmp114: u8[114], pad1: u8[6], r_sc: U448, k_sc: U448, s_sc: U448, base_pt: Ed448Point, r_pt: Ed448Point, st: sha3.Sha3State), align 16
 			p_s = a0
-			addr.near @modl_s, _c448_l
+			addr @modl_s, _c448_l
 			ok_s = 0
 
 			t0 = mem64[p_s + Ed448SignParams.ctx_len]
@@ -2417,7 +2417,7 @@ ed448_sign:
 				// k_mont = k * L_r2 * R^-1 = k*R; s_sc = s * k_mont * R^-1 = k * s mod L
 				addr_stack @a0, frame.k_sc
 				addr_stack @a1, frame.k_sc
-				addr.near @a2, _c448_l_r2
+				addr @a2, _c448_l_r2
 				a3 = modl_s
 				invoke _u448_mont_mul
 
@@ -2472,7 +2472,7 @@ ed448_verify_ctx:
 		let p_s @ abi.s0, mod_s @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(tmp114: u8[114], pad0: u8[6], s_sc: U448, k_sc: U448, a_pt: Ed448Point, r_pt: Ed448Point, b_pt: Ed448Point, lhs_pt: Ed448Point, rhs_pt: Ed448Point, c1: U448, c2: U448, st: sha3.Sha3State), align 16
 			p_s = a0
-			addr.near @mod_s, _c448_p
+			addr @mod_s, _c448_p
 
 			t0 = mem64[p_s + Ed448VerifyParams.ctx_len]
 			if t0 >u 255 then
@@ -2503,7 +2503,7 @@ ed448_verify_ctx:
 							invoke _u448_copy
 
 							addr_stack @a0, frame.s_sc
-							addr.near @a1, _c448_l
+							addr @a1, _c448_l
 							invoke _u448_cmp_lt
 							if rv == 0 then
 								rv = 0

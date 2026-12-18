@@ -217,8 +217,8 @@ _compress:
 			mem64[stack + frame.st_p] = st_in
 			mem64[stack + frame.blk_p] = blk_in
 
-			addr.near @c0_p, _whirlpool_c0
-			addr.near @t0, _whirlpool_rc
+			addr @c0_p, _whirlpool_c0
+			addr @t0, _whirlpool_rc
 			mem64[stack + frame.rc_p] = t0
 
 			addr_stack @k_p, frame.k

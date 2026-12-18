@@ -1310,7 +1310,7 @@ align 4
 fp_add:
 	do
 		let a3 @ abi.arg3
-		addr.near @a3, p384_p
+		addr @a3, p384_p
 		tail_invoke u384_mod_add
 	end
 
@@ -1318,7 +1318,7 @@ align 4
 fp_sub:
 	do
 		let a3 @ abi.arg3
-		addr.near @a3, p384_p
+		addr @a3, p384_p
 		tail_invoke u384_mod_sub
 	end
 
@@ -1326,7 +1326,7 @@ align 4
 fp_mul:
 	do
 		let a3 @ abi.arg3
-		addr.near @a3, p384_p
+		addr @a3, p384_p
 		tail_invoke u384_mont_mul
 	end
 
@@ -1335,7 +1335,7 @@ fp_sq:
 	do
 		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		a2 = a1
-		addr.near @a3, p384_p
+		addr @a3, p384_p
 		tail_invoke u384_mont_mul
 	end
 
@@ -1343,8 +1343,8 @@ align 4
 fp_inv:
 	do
 		let a2 @ abi.arg2, a3 @ abi.arg3
-		addr.near @a2, p384_p_m2
-		addr.near @a3, p384_p
+		addr @a2, p384_p_m2
+		addr @a3, p384_p
 		tail_invoke u384_mont_pow
 	end
 
@@ -1352,7 +1352,7 @@ align 4
 fn_mul:
 	do
 		let a3 @ abi.arg3
-		addr.near @a3, p384_n
+		addr @a3, p384_n
 		tail_invoke u384_mont_mul
 	end
 
@@ -1360,8 +1360,8 @@ align 4
 fn_inv:
 	do
 		let a2 @ abi.arg2, a3 @ abi.arg3
-		addr.near @a2, p384_n_m2
-		addr.near @a3, p384_n
+		addr @a2, p384_n_m2
+		addr @a3, p384_n
 		tail_invoke u384_mont_pow
 	end
 
@@ -1376,7 +1376,7 @@ p384_load_gen:
 	do
 		let out @ abi.arg0, src @ abi.arg1, va @ abi.t0, vb @ abi.t1
 
-		addr.near @src, p384_gx_mont
+		addr @src, p384_gx_mont
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 0] = va
@@ -1390,7 +1390,7 @@ p384_load_gen:
 		mem64[out + 32] = va
 		mem64[out + 40] = vb
 
-		addr.near @src, p384_gy_mont
+		addr @src, p384_gy_mont
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 48] = va
@@ -1404,7 +1404,7 @@ p384_load_gen:
 		mem64[out + 80] = va
 		mem64[out + 88] = vb
 
-		addr.near @src, p384_p_r
+		addr @src, p384_p_r
 		va = mem64[src + 0]
 		vb = mem64[src + 8]
 		mem64[out + 96] = va
@@ -1580,7 +1580,7 @@ point_add:
 
 			// 19. Z3 = b * t2
 			addr_stack @a0, frame.z3
-			addr.near @a1, p384_b_mont
+			addr @a1, p384_b_mont
 			addr_stack @a2, frame.t2
 			invoke fp_mul
 
@@ -1616,7 +1616,7 @@ point_add:
 
 			// 25. Y3 = b * Y3
 			addr_stack @a0, frame.y3
-			addr.near @a1, p384_b_mont
+			addr @a1, p384_b_mont
 			addr_stack @a2, frame.y3
 			invoke fp_mul
 
@@ -1803,7 +1803,7 @@ point_double:
 
 			// 8. Y3 = b * t2
 			addr_stack @a0, frame.y3
-			addr.near @a1, p384_b_mont
+			addr @a1, p384_b_mont
 			addr_stack @a2, frame.t2
 			invoke fp_mul
 
@@ -1863,7 +1863,7 @@ point_double:
 
 			// 18. Z3 = b * Z3
 			addr_stack @a0, frame.z3
-			addr.near @a1, p384_b_mont
+			addr @a1, p384_b_mont
 			addr_stack @a2, frame.z3
 			invoke fp_mul
 
@@ -2015,7 +2015,7 @@ point_mul:
 			addr_stack @a0, frame.r0
 			invoke u384_zero
 			addr_stack @a0, frame.r0 + 48
-			addr.near @a1, p384_p_r
+			addr @a1, p384_p_r
 			invoke u384_copy
 			addr_stack @a0, frame.r0 + 96
 			invoke u384_zero
@@ -2124,13 +2124,13 @@ point_decode:
 
 				// 3. Check X < p and Y < p
 				addr_stack @a0, frame.x_raw
-				addr.near @a1, p384_p
+				addr @a1, p384_p
 				invoke u384_cmp_lt
 				if rv == 0 then
 					rv = 0
 				else
 					addr_stack @a0, frame.y_raw
-					addr.near @a1, p384_p
+					addr @a1, p384_p
 					invoke u384_cmp_lt
 					if rv == 0 then
 						rv = 0
@@ -2138,12 +2138,12 @@ point_decode:
 						// 4. Convert X, Y to Montgomery domain
 						addr_stack @a0, frame.xm
 						addr_stack @a1, frame.x_raw
-						addr.near @a2, p384_p_r2
+						addr @a2, p384_p_r2
 						invoke fp_mul
 
 						addr_stack @a0, frame.ym
 						addr_stack @a1, frame.y_raw
-						addr.near @a2, p384_p_r2
+						addr @a2, p384_p_r2
 						invoke fp_mul
 
 						// 5. Strict on-curve check: ym^2 == xm^3 - 3*xm + b_mont
@@ -2177,7 +2177,7 @@ point_decode:
 						invoke fp_sub
 						addr_stack @a0, frame.rhs
 						addr_stack @a1, frame.rhs
-						addr.near @a2, p384_b_mont
+						addr @a2, p384_b_mont
 						invoke fp_add
 
 						addr_stack @a0, frame.lhs
@@ -2194,7 +2194,7 @@ point_decode:
 							invoke u384_copy
 							a0 = out_s
 							a0 += 96
-							addr.near @a1, p384_p_r
+							addr @a1, p384_p_r
 							invoke u384_copy
 							rv = 1
 						else
@@ -2242,7 +2242,7 @@ point_to_affine:
 
 				a0 = xout_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, p384_one
+				addr @a2, p384_one
 				invoke fp_mul
 
 				// y = (Y * zinv) * 1
@@ -2254,7 +2254,7 @@ point_to_affine:
 
 				a0 = yout_s
 				addr_stack @a1, frame.tmp
-				addr.near @a2, p384_one
+				addr @a2, p384_one
 				invoke fp_mul
 
 				// Scrub temporaries
@@ -2294,7 +2294,7 @@ pubkey:
 			invoke u384_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.k
-				addr.near @a1, p384_n
+				addr @a1, p384_n
 				invoke u384_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.gen
@@ -2374,14 +2374,14 @@ sign_k:
 			invoke u384_is_zero
 			if rv == 0 then
 				addr_stack @a0, frame.d
-				addr.near @a1, p384_n
+				addr @a1, p384_n
 				invoke u384_cmp_lt
 				if rv ~= 0 then
 					addr_stack @a0, frame.k
 					invoke u384_is_zero
 					if rv == 0 then
 						addr_stack @a0, frame.k
-						addr.near @a1, p384_n
+						addr @a1, p384_n
 						invoke u384_cmp_lt
 						if rv ~= 0 then
 							// R = [k]G
@@ -2401,7 +2401,7 @@ sign_k:
 								// r = R.x mod n
 								addr_stack @a0, frame.r
 								addr_stack @a1, frame.t1
-								addr.near @a2, p384_n
+								addr @a2, p384_n
 								invoke u384_reduce_once
 
 								addr_stack @a0, frame.r
@@ -2413,18 +2413,18 @@ sign_k:
 									invoke u384_from_be
 									addr_stack @a0, frame.z
 									addr_stack @a1, frame.z
-									addr.near @a2, p384_n
+									addr @a2, p384_n
 									invoke u384_reduce_once
 
 									// Convert r, d to Montgomery mod n
 									addr_stack @a0, frame.t1
 									addr_stack @a1, frame.r
-									addr.near @a2, p384_n_r2
+									addr @a2, p384_n_r2
 									invoke fn_mul
 
 									addr_stack @a0, frame.t2
 									addr_stack @a1, frame.d
-									addr.near @a2, p384_n_r2
+									addr @a2, p384_n_r2
 									invoke fn_mul
 
 									// t1 = r*d (Mont mod n)
@@ -2436,20 +2436,20 @@ sign_k:
 									// t2 = z (Mont mod n)
 									addr_stack @a0, frame.t2
 									addr_stack @a1, frame.z
-									addr.near @a2, p384_n_r2
+									addr @a2, p384_n_r2
 									invoke fn_mul
 
 									// t1 = (z + r*d) mod n (Mont)
 									addr_stack @a0, frame.t1
 									addr_stack @a1, frame.t2
 									addr_stack @a2, frame.t1
-									addr.near @a3, p384_n
+									addr @a3, p384_n
 									invoke u384_mod_add
 
 									// t2 = k^(-1) (Mont mod n)
 									addr_stack @a0, frame.t2
 									addr_stack @a1, frame.k
-									addr.near @a2, p384_n_r2
+									addr @a2, p384_n_r2
 									invoke fn_mul
 									addr_stack @a0, frame.t2
 									addr_stack @a1, frame.t2
@@ -2462,7 +2462,7 @@ sign_k:
 									invoke fn_mul
 									addr_stack @a0, frame.s
 									addr_stack @a1, frame.s
-									addr.near @a2, p384_one
+									addr @a2, p384_one
 									invoke fn_mul
 
 									addr_stack @a0, frame.s
@@ -2545,14 +2545,14 @@ verify:
 				invoke u384_is_zero
 				if rv == 0 then
 					addr_stack @a0, frame.r
-					addr.near @a1, p384_n
+					addr @a1, p384_n
 					invoke u384_cmp_lt
 					if rv ~= 0 then
 						addr_stack @a0, frame.s
 						invoke u384_is_zero
 						if rv == 0 then
 							addr_stack @a0, frame.s
-							addr.near @a1, p384_n
+							addr @a1, p384_n
 							invoke u384_cmp_lt
 							if rv ~= 0 then
 								// 3. z = msg_hash48 mod n
@@ -2561,13 +2561,13 @@ verify:
 								invoke u384_from_be
 								addr_stack @a0, frame.z
 								addr_stack @a1, frame.z
-								addr.near @a2, p384_n
+								addr @a2, p384_n
 								invoke u384_reduce_once
 
 								// 4. w = s^(-1) mod n (Montgomery domain)
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.s
-								addr.near @a2, p384_n_r2
+								addr @a2, p384_n_r2
 								invoke fn_mul
 								addr_stack @a0, frame.w
 								addr_stack @a1, frame.w
@@ -2576,7 +2576,7 @@ verify:
 								// u1 = z * w mod n (normal domain)
 								addr_stack @a0, frame.u1
 								addr_stack @a1, frame.z
-								addr.near @a2, p384_n_r2
+								addr @a2, p384_n_r2
 								invoke fn_mul
 								addr_stack @a0, frame.u1
 								addr_stack @a1, frame.u1
@@ -2584,13 +2584,13 @@ verify:
 								invoke fn_mul
 								addr_stack @a0, frame.u1
 								addr_stack @a1, frame.u1
-								addr.near @a2, p384_one
+								addr @a2, p384_one
 								invoke fn_mul
 
 								// u2 = r * w mod n (normal domain)
 								addr_stack @a0, frame.u2
 								addr_stack @a1, frame.r
-								addr.near @a2, p384_n_r2
+								addr @a2, p384_n_r2
 								invoke fn_mul
 								addr_stack @a0, frame.u2
 								addr_stack @a1, frame.u2
@@ -2598,7 +2598,7 @@ verify:
 								invoke fn_mul
 								addr_stack @a0, frame.u2
 								addr_stack @a1, frame.u2
-								addr.near @a2, p384_one
+								addr @a2, p384_one
 								invoke fn_mul
 
 								// 5. R = [u1]G + [u2]Q
@@ -2628,7 +2628,7 @@ verify:
 								if rv ~= 0 then
 									addr_stack @a0, frame.u1
 									addr_stack @a1, frame.u1
-									addr.near @a2, p384_n
+									addr @a2, p384_n
 									invoke u384_reduce_once
 
 									addr_stack @a0, frame.u1

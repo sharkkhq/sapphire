@@ -335,7 +335,7 @@ affine_encrypt:
 				invoke _mod26_u32
 				a_val = rv
 
-				addr.near @tmp, _inv26
+				addr @tmp, _inv26
 				c = mem8[tmp + a_val]
 				if c == 0 then
 					rv = 0
@@ -406,7 +406,7 @@ affine_decrypt:
 				invoke _mod26_u32
 				a_inv = rv
 
-				addr.near @tmp, _inv26
+				addr @tmp, _inv26
 				a_inv = mem8[tmp + a_inv]
 				if a_inv == 0 then
 					rv = 0
