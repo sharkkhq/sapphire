@@ -43,7 +43,7 @@ nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/def
 nice -n 10 "${SAPPHIRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/target/kdp/codec.asm"
 nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/target/kdp/transport_unix.asm"
 nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/target/kdp/client.asm"
-nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/board/com1.asm"
+nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/board/uart16550.asm"
 nice -n 10 "${SAPPHIRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/board/pl011.asm"
 nice -n 10 "${SAPPHIRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/common/kdp_server.asm"
 nice -n 10 "${SAPPHIRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/common/kdp_server.asm"

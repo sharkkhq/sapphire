@@ -14,14 +14,14 @@
 //
 // Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/stub/common/kdp_state.asm,
 //               tools/defogger/stub/common/kdp_server.asm, tools/defogger/stub/common/ksp1.asm,
-//               tools/defogger/stub/board/com1.asm
+//               tools/defogger/stub/board/uart16550.asm
 // Regions: rodata, text
 
 import "defogger/target/kdp/proto.asm" as proto
 import "defogger/stub/common/kdp_state.asm" as st
 import "defogger/stub/common/kdp_server.asm" as srv
 import "defogger/stub/common/ksp1.asm" as ksp1
-import "defogger/stub/board/com1.asm" as com1
+import "defogger/stub/board/uart16550.asm" as com1
 
 if_arch x86
     bits 64

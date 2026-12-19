@@ -7,7 +7,7 @@
 org 0x7C00
 
 import "tools/defogger/target/kdp/codec.asm" as codec
-import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/board/uart16550.asm" as com1
 import "tools/defogger/stub/common/kdp_server.asm" as srv
 import "tools/defogger/stub/common/ksp1.asm" as ksp1
 import "tools/defogger/stub/x86_64/stub.asm" as x64_stub
