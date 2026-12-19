@@ -424,20 +424,24 @@ if_abi linux
 
 	// open_auto(arg0=AmdgpuDevice* dev) -> ret0=GPU_OK / -err
 	// Scans /dev/dri/renderD128 .. /dev/dri/renderD135 and selects the AMDGPU with
-	// the highest active CU count (automatically preferring discrete RDNA over iGPU).
+	// the highest (vram_bytes, cu_count) (preferring discrete RDNA over iGPU).
+	// Always initializes dev->fd = -1 on failure so amdgpu.close(dev) never closes fd 0 (stdin).
 	open_auto:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1
-			let dev @ abi.s0, best_idx @ abi.s1, best_cu @ abi.s2, idx @ abi.s3
+			let dev @ abi.s0, best_idx @ abi.s1, best_cu @ abi.s2, idx @ abi.s3, best_vram @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(probe: AmdgpuDevice, path_buf: u8[32]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(probe: AmdgpuDevice, path_buf: u8[32]), align 16
 				if a0 == 0 then
 					res = gt.GPU_ERR_INVALID
 					goto .done
 				end
 				dev := a0
+				t0 = -1
+				mem64[dev + AmdgpuDevice.fd] = t0
 				best_idx = -1
 				best_cu = 0
+				best_vram = 0
 				idx = 0
 
 				// Build "/dev/dri/renderD128\0" in path_buf (20 bytes)
@@ -472,14 +476,24 @@ if_abi linux
 					addr_stack @a1, frame.path_buf
 					invoke open_path
 					if res == 0 then
-						t0:32 = mem32[stack + frame.probe + AmdgpuDevice.cu_count]
+						t0 = mem64[stack + frame.probe + AmdgpuDevice.vram_bytes]
 						t1 = -1
 						if best_idx:32 == t1:32 then
 							best_idx:32 = idx:32
-							best_cu:32 = t0:32
-						elseif t0:32 >u best_cu:32 then
+							best_vram = t0
+							t1:32 = mem32[stack + frame.probe + AmdgpuDevice.cu_count]
+							best_cu:32 = t1:32
+						elseif t0 >u best_vram then
 							best_idx:32 = idx:32
-							best_cu:32 = t0:32
+							best_vram = t0
+							t1:32 = mem32[stack + frame.probe + AmdgpuDevice.cu_count]
+							best_cu:32 = t1:32
+						elseif t0 == best_vram then
+							t1:32 = mem32[stack + frame.probe + AmdgpuDevice.cu_count]
+							if t1:32 >u best_cu:32 then
+								best_idx:32 = idx:32
+								best_cu:32 = t1:32
+							end
 						end
 						addr_stack @a0, frame.probe
 						invoke close

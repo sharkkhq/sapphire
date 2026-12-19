@@ -500,13 +500,19 @@ else
 					goto .fail_rb
 				end
 
-				// 1. Invalidate instruction, scalar, vector, L1, and L2 caches before dispatch
-				a0 = st
-				movi @a1:32, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV
-				a2 = apm4r.PM4_SHADER_TYPE_COMPUTE
-				invoke _pm4_acquire_mem
-				if res == 0 then
-					goto .fail_rb
+				// 1. Pre-dispatch cache acquire:
+				//    - Default (flg == 0): flush/invalidate I/K/V/L1 and writeback+invalidate GL2 (never discard dirty GL2 lines).
+				//    - L1_ONLY (bit1) / NO_FLUSH (bit0): keep GL2 + shader I-cache hot when chaining dispatches.
+				t0:32 = flg:32
+				t0:32 &= 3
+				if t0:32 == 0 then
+					a0 = st
+					movi @a1:32, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+					a2 = apm4r.PM4_SHADER_TYPE_COMPUTE
+					invoke _pm4_acquire_mem
+					if res == 0 then
+						goto .fail_rb
+					end
 				end
 
 				// 2. COMPUTE_PGM_LO / HI (va >> 8)

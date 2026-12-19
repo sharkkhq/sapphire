@@ -844,7 +844,7 @@ read_file_jailed_buf:
 			dst = a2
 			cap = a3
 
-			movi @t0, sys.O_RDONLY | sys.O_CLOEXEC
+			movi @t0, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_NONBLOCK
 			mem64[stack + frame.how + sys.OpenHow.flags] = t0
 			t0 = 0
 			mem64[stack + frame.how + sys.OpenHow.mode] = t0
@@ -954,7 +954,7 @@ read_file_jailed:
 			buf = 0
 			total = 0
 
-			movi @t0, sys.O_RDONLY | sys.O_CLOEXEC
+			movi @t0, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_NONBLOCK
 			mem64[stack + frame.how + sys.OpenHow.flags] = t0
 			t0 = 0
 			mem64[stack + frame.how + sys.OpenHow.mode] = t0
