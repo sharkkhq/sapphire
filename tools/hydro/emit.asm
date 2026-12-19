@@ -32,6 +32,7 @@ assert SlotCtx.SIZE == 16
 SLOT_FLG_NONSCALAR = 1
 SLOT_FLG_ADDR      = 2
 SLOT_FLG_FLOAT     = 4
+SLOT_FLG_SIGNED    = 8
 
 // Dense match jump table record (40 bytes)
 struct JtDesc, layout=c
@@ -229,6 +230,117 @@ get_slot_info:
         tbl += slot
         res = mem32[tbl + SlotInfo.reg]
         sz = mem32[tbl + SlotInfo.size]
+        ret
+    end
+
+// emit_slot_ld_op(slot: arg0, state): emits " = [s]mem{8,16,32,64}[stack + frame.l"
+// Uses exact narrow width for address-taken locals (<8B) so pointer writes never leave dirty upper bits.
+contract emit_slot_ld_op
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_slot_ld_op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, tbl @ abi.t0, cap @ abi.t1
+        frame save abi.lr, align 16
+            tbl = mem64[state + defs.State.slot_reg_tbl]
+            cap = mem64[state + defs.State.slot_cap]
+            if tbl == 0 then
+                addr @a0, s_ld_arg_l
+                goto .out
+            end
+            if a0 >=u cap then
+                addr @a0, s_ld_arg_l
+                goto .out
+            end
+            a0 <<= 5
+            tbl += a0
+            cap = mem32[tbl + SlotInfo.flags]
+            a1 := cap
+            a1 &= SLOT_FLG_ADDR
+            if a1 == 0 then
+                addr @a0, s_ld_arg_l
+                goto .out
+            end
+            a0 = mem32[tbl + SlotInfo.size]
+            if a0 >=u 8 then
+                addr @a0, s_ld_arg_l
+                goto .out
+            end
+            cap &= SLOT_FLG_SIGNED
+            if a0 == 4 then
+                if cap ~= 0 then
+                    addr @a0, s_ld_arg_l_s32
+                else
+                    addr @a0, s_ld_arg_l_u32
+                end
+            elseif a0 == 2 then
+                if cap ~= 0 then
+                    addr @a0, s_ld_arg_l_s16
+                else
+                    addr @a0, s_ld_arg_l_u16
+                end
+            elseif a0 == 1 then
+                if cap ~= 0 then
+                    addr @a0, s_ld_arg_l_s8
+                else
+                    addr @a0, s_ld_arg_l_u8
+                end
+            else
+                addr @a0, s_ld_arg_l
+            end
+        .out:
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_slot_st_op(slot: arg0, state): emits "\t\t\tmem{8,16,32,64}[stack + frame.l"
+contract emit_slot_st_op
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_slot_st_op:
+    do
+        let a0 @ abi.arg0, tbl @ abi.t0, cap @ abi.t1
+        frame save abi.lr, align 16
+            tbl = mem64[state + defs.State.slot_reg_tbl]
+            cap = mem64[state + defs.State.slot_cap]
+            if tbl == 0 then
+                addr @a0, s_st_l
+                goto .out
+            end
+            if a0 >=u cap then
+                addr @a0, s_st_l
+                goto .out
+            end
+            a0 <<= 5
+            tbl += a0
+            cap = mem32[tbl + SlotInfo.flags]
+            cap &= SLOT_FLG_ADDR
+            if cap == 0 then
+                addr @a0, s_st_l
+                goto .out
+            end
+            a0 = mem32[tbl + SlotInfo.size]
+            if a0 == 4 then
+                addr @a0, s_st_l_32
+            elseif a0 == 2 then
+                addr @a0, s_st_l_16
+            elseif a0 == 1 then
+                addr @a0, s_st_l_8
+            else
+                addr @a0, s_st_l
+            end
+        .out:
+            invoke sys.out_cstr
+        end
         ret
     end
 
@@ -2528,8 +2640,10 @@ load_slot_t0:
                 a3 = 0
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_ld_l
+                addr @a0, s_ind_t0
                 invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_ld_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_rbrack_nl
@@ -2573,8 +2687,10 @@ load_slot_t1:
                 a3 = 0
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_ld_t1_l
+                addr @a0, s_ind_t1
                 invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_ld_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_rbrack_nl
@@ -2619,8 +2735,8 @@ store_slot_t0:
                 a3 = 1
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_st_l
-                invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_st_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_spill_e_end
@@ -2665,8 +2781,8 @@ store_slot_r0:
                 a3 = 1
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_st_l
-                invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_st_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_eq_r0_nl
@@ -2711,8 +2827,8 @@ store_slot_r1:
                 a3 = 1
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_st_l
-                invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_st_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_eq_r1_nl
@@ -2779,8 +2895,8 @@ store_slot_arg:
                 a3 = 1
                 invoke emit_fp_gp_xfer
             else
-                addr.near @a0, s_st_l
-                invoke sys.out_cstr
+                a0 := s_slot
+                invoke emit_slot_st_op
                 a0 := s_slot
                 invoke sys.out_u64
                 addr.near @a0, s_eq_a
@@ -4888,8 +5004,8 @@ store_simple_rs:
 					invoke sys.out_cstr
 					a0 := s_dst
 					invoke sys.out_u64
-					addr.near @a0, s_ld_arg_l
-					invoke sys.out_cstr
+					a0 := s_val
+					invoke emit_slot_ld_op
 					a0 := s_val
 					invoke sys.out_u64
 					addr.near @a0, s_rbrack_nl
@@ -7033,6 +7149,10 @@ record_slot_decl:
 			elseif tmp2 == defs.TY_FLOAT then
 				tmp2 = mem32[s_ent + SlotInfo.flags]
 				tmp2 |= SLOT_FLG_FLOAT
+				mem32[s_ent + SlotInfo.flags] = tmp2
+			elseif tmp2 == defs.TY_INT then
+				tmp2 = mem32[s_ent + SlotInfo.flags]
+				tmp2 |= SLOT_FLG_SIGNED
 				mem32[s_ent + SlotInfo.flags] = tmp2
 			end
 
@@ -12617,8 +12737,8 @@ call_raw:
                                 invoke sys.out_cstr
                                 a0 := s_idx
                                 invoke sys.out_u64
-                                addr.near @a0, s_ld_arg_l
-                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.rv]
+                                invoke emit_slot_ld_op
                                 a0 = mem64[stack + frame.rv]
                                 invoke sys.out_u64
                                 addr.near @a0, s_rbrack_nl
@@ -26825,6 +26945,17 @@ s_eq_sp:          byte " = ", 0
 s_movi_a_pfx:     byte "\t\t\tmovi @a", 0
 s_mov_rs_pfx:     byte " := r_s", 0
 s_ld_arg_l:       byte " = mem64[stack + frame.l", 0
+s_ld_arg_l_u32:   byte " = mem32[stack + frame.l", 0
+s_ld_arg_l_s32:   byte " = smem32[stack + frame.l", 0
+s_ld_arg_l_u16:   byte " = mem16[stack + frame.l", 0
+s_ld_arg_l_s16:   byte " = smem16[stack + frame.l", 0
+s_ld_arg_l_u8:    byte " = mem8[stack + frame.l", 0
+s_ld_arg_l_s8:    byte " = smem8[stack + frame.l", 0
+s_st_l_32:        byte "\t\t\tmem32[stack + frame.l", 0
+s_st_l_16:        byte "\t\t\tmem16[stack + frame.l", 0
+s_st_l_8:         byte "\t\t\tmem8[stack + frame.l", 0
+s_ind_t0:         byte "\t\t\tt0", 0
+s_ind_t1:         byte "\t\t\tt1", 0
 s_t0_and_imm:     byte "\t\t\tt0 &= ", 0
 s_t0_or_imm:      byte "\t\t\tt0 |= ", 0
 s_t0_xor_imm:     byte "\t\t\tt0 ^= ", 0
