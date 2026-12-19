@@ -2,6 +2,44 @@
 
 AO_SIZE2 = 2 * a64_enc.AO_SIZE
 
+// ---- Loop Membership / Cold-Arm Transient Structs ----
+struct LoopMarks
+	ids: u64
+	loops: u64
+	count: u64
+	stmt_len: u64
+end
+assert LoopMarks.SIZE == 32
+LM_IDS = LoopMarks.ids
+LM_LOOPS = LoopMarks.loops
+LM_COUNT = LoopMarks.count
+LM_STMT_LEN = LoopMarks.stmt_len
+
+struct LoopInfo
+	head: u64
+	tail: u64
+	fn_start: u64
+	fn_end: u64
+end
+assert LoopInfo.SIZE == 32
+LI_HEAD = LoopInfo.head
+LI_TAIL = LoopInfo.tail
+LI_FN_START = LoopInfo.fn_start
+LI_FN_END = LoopInfo.fn_end
+LI_SIZE = LoopInfo.SIZE
+
+struct ArmStats
+	pressure: u64
+	has_call: u64
+	has_spill: u64
+	line: u64
+end
+assert ArmStats.SIZE == 32
+AS_PRESSURE = ArmStats.pressure
+AS_HAS_CALL = ArmStats.has_call
+AS_HAS_SPILL = ArmStats.has_spill
+AS_LINE = ArmStats.line
+
 // ============================================================================
 // Portable Contracts (5 self-contained routines; check_paired_memory,
 // a64_extract_base_bump, check_indexed_memory, check_leaf_frame, and
@@ -186,6 +224,86 @@ contract check_perf_antipatterns
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 640
+	stack_net 0
+end
+
+contract stmt_public_label_sym
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract popcount32
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract is_stack_traffic_insn
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract mark_loop_stmts
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract scan_arm
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract emit_intent_finding_msg
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+
+contract emit_large_stack_finding
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
+contract check_cold_arm_pressure
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
+contract check_hot_loop_tiny_callee
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
+contract check_large_stack_frame
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
 	stack_net 0
 end
 
@@ -4705,6 +4823,2071 @@ check_perf_antipatterns:
 		ret
 	end
 
+// ============================================================================
+// Issue #266 Intent Rules: cold-arm-pressure, hot-loop-tiny-callee,
+// large-stack-frame (all gated on --intent / ADVF_INTENT)
+// ============================================================================
+
+// stmt_public_label_sym(arg0=stmt_idx) -> ret0=sym_idx if public SYM_LABEL else -1
+align 4
+stmt_public_label_sym:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let sid @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			sid = -1
+			invoke core.stmt_ptr
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_LABEL then
+				t0 = mem64[r0 + sapphire.SN_ARG1]
+				if t0 >=s 0 then
+					t1 = mem64[state + sapphire.ST_SYM_LEN]
+					if t0 <s t1 then
+						sid = t0
+						a0 = t0
+						invoke core.sym_ptr
+						t1 = mem64[r0 + sapphire.SM_KIND]
+						if t1 ~= sapphire.SYM_LABEL then
+							sid = -1
+						end
+					end
+				end
+			end
+			r0 = sid
+		end
+		ret
+	end
+
+// popcount32(arg0=u64 masked to low 32 bits) -> ret0=popcount
+align 4
+popcount32:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = a0
+		t0 <<= 32
+		t0 >>= 32
+		r0 = 0
+		while t0 ~= 0 do
+			t1 = t0
+			t1 &= 1
+			r0 += t1
+			t0 >>= 1
+		end
+		ret
+	end
+
+// is_stack_traffic_insn(arg0=arch, arg1=insn*) -> ret0=1 if stack memory traffic
+align 4
+is_stack_traffic_insn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let arch @ abi.s0, ins @ abi.s1, res @ abi.s2, mnem @ abi.s3, nops @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ops: u64, k: u64, op: u64), align 16
+			arch = a0
+			ins = a1
+			res = 0
+			if ins == 0 then
+				goto .ist_done
+			end
+			if arch == sapphire.ARCH_AARCH64 then
+				mnem = mem64[ins + a64_enc.AI_MNEM]
+				if mnem == 0 then
+					goto .ist_done
+				end
+				a0 = mnem
+				addr.near @a1, d_tbl_a_spmem
+				invoke streq_tbl
+				if r0 == 0 then
+					goto .ist_done
+				end
+				nops = mem64[ins + a64_enc.AI_NOPS]
+				t0 = ins
+				t0 += a64_enc.AI_OPS
+				mem64[stack + frame.ops] = t0
+				t0 = 0
+				mem64[stack + frame.k] = t0
+				.ist_a_lp:
+				t0 = mem64[stack + frame.k]
+				if t0 >=s nops then
+					goto .ist_done
+				end
+				t1 = a64_enc.AO_SIZE
+				t0 *= t1
+				t1 = mem64[stack + frame.ops]
+				t0 += t1
+				mem64[stack + frame.op] = t0
+				t1 = mem64[t0 + a64_enc.AO_KIND]
+				if t1 == a64_enc.AOP_MEM then
+					t1 = mem64[t0 + a64_enc.AO_B]
+					if t1 == 31 then
+						res = 1
+						goto .ist_done
+					elseif t1 == 29 then
+						res = 1
+						goto .ist_done
+					end
+				end
+				t0 = mem64[stack + frame.k]
+				t0 += 1
+				mem64[stack + frame.k] = t0
+				goto .ist_a_lp
+			else
+				mnem = mem64[ins + x86_enc.XI_MNEM]
+				if mnem == 0 then
+					goto .ist_done
+				end
+				a0 = mnem
+				addr.near @a1, advise.xm_lea
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ist_done
+				end
+				a0 = mnem
+				addr.near @a1, d_tbl_x_pushpop
+				invoke streq_tbl
+				if r0 ~= 0 then
+					res = 1
+					goto .ist_done
+				end
+				nops = mem64[ins + x86_enc.XI_NOPS]
+				t0 = ins
+				t0 += x86_enc.XI_OPS
+				mem64[stack + frame.ops] = t0
+				t0 = 0
+				mem64[stack + frame.k] = t0
+				.ist_x_lp:
+				t0 = mem64[stack + frame.k]
+				if t0 >=s nops then
+					goto .ist_done
+				end
+				t1 = x86_enc.XO_SIZE
+				t0 *= t1
+				t1 = mem64[stack + frame.ops]
+				t0 += t1
+				mem64[stack + frame.op] = t0
+				t1 = mem64[t0 + x86_enc.XO_KIND]
+				if t1 == x86_enc.XOP_MEM then
+					t1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+					if t1 == x86_enc.XR_GP64 then
+						t1 = mem64[t0 + x86_enc.XO_BASE_NUM]
+						if t1 == 4 then
+							res = 1
+							goto .ist_done
+						elseif t1 == 5 then
+							res = 1
+							goto .ist_done
+						end
+					end
+				end
+				t0 = mem64[stack + frame.k]
+				t0 += 1
+				mem64[stack + frame.k] = t0
+				goto .ist_x_lp
+			end
+			.ist_done:
+			r0 = res
+		end
+		ret
+	end
+
+// emit_intent_finding_msg(arg0=AdviseCtx*, arg1=Stmt*, arg2=desc_tbl, arg3=dynamic_msg)
+align 4
+emit_intent_finding_msg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, st @ abi.s1, dt @ abi.s2, msg @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fd: u8[64]), align 16
+			ctx = a0
+			st = a1
+			dt = a2
+			msg = a3
+			a0 = mem64[st + sapphire.SN_FILE]
+			a1 = mem64[st + sapphire.SN_LINE]
+			a2 = mem64[dt]
+			a2 += dt
+			invoke advise.is_suppressed_at
+			if r0 == 0 then
+				addr_stack @a1, frame.fd
+				t0 = mem64[dt]
+				t0 += dt
+				mem64[a1 + advise.FD_RULE] = t0
+				t0 = mem64[st + sapphire.SN_FILE]
+				mem64[a1 + advise.FD_FILE] = t0
+				t0 = mem64[st + sapphire.SN_LINE]
+				mem64[a1 + advise.FD_LINE] = t0
+				mem64[a1 + advise.FD_MSG] = msg
+				t0 = mem64[dt + 16]
+				t0 += dt
+				mem64[a1 + advise.FD_ACT] = t0
+				t0 = mem64[dt + 24]
+				t0 += dt
+				mem64[a1 + advise.FD_CAN] = t0
+				t0 = mem64[dt + 32]
+				t0 += dt
+				mem64[a1 + advise.FD_EVS] = t0
+				t0 = mem64[dt + 40]
+				t0 += dt
+				mem64[a1 + advise.FD_CS] = t0
+				a0 = ctx
+				invoke advise.push_finding_rec
+			end
+		end
+		ret
+	end
+
+// emit_large_stack_finding(arg0=ctx, arg1=label_stmt, arg2=sym_idx, arg3=frame_size)
+align 4
+emit_large_stack_finding:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, st @ abi.s1, sid @ abi.s2, size @ abi.s3, suffix @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbp: u64, msg: u64, modname: u64, symname: u64, mod_idx: u64), align 16
+			ctx = a0
+			st = a1
+			sid = a2
+			size = a3
+			movi @t0, 4096
+			if size >=s t0 then
+				addr.near @suffix, d_s_lfrm_m3b
+			else
+				addr.near @suffix, d_s_lfrm_m3a
+			end
+			t0 = 0
+			mem64[stack + frame.modname] = t0
+			mem64[stack + frame.symname] = t0
+			a0 = sid
+			invoke core.sym_ptr
+			t0 = mem64[r0 + sapphire.SM_MOD]
+			mem64[stack + frame.mod_idx] = t0
+			t1 = mem64[r0 + sapphire.SM_NAME]
+			mem64[stack + frame.symname] = t1
+			if t0 >=s 0 then
+				a0 = t0
+				invoke core.mod_ptr
+				t0 = mem64[r0 + sapphire.MOD_NAME]
+				mem64[stack + frame.modname] = t0
+			end
+			invoke advise.sb_begin
+			mem64[stack + frame.sbp] = r0
+			addr.near @a0, d_s_lfrm_m1
+			invoke advise.sb_cstr
+			t0 = mem64[stack + frame.modname]
+			if t0 ~= 0 then
+				a0 = t0
+				invoke advise.sb_cstr
+				a0 = '.'
+				invoke advise.sb_ch
+			end
+			t0 = mem64[stack + frame.symname]
+			if t0 ~= 0 then
+				a0 = t0
+				invoke advise.sb_cstr
+			end
+			addr.near @a0, d_s_lfrm_m2
+			invoke advise.sb_cstr
+			a0 = size
+			invoke advise.sb_u64
+			a0 = suffix
+			invoke advise.sb_cstr
+			t0 = mem64[stack + frame.sbp]
+			a0 = t0
+			invoke advise.sb_end
+			mem64[stack + frame.msg] = r0
+			a0 = ctx
+			a1 = st
+			addr.near @a2, d_dt_frame
+			t0 = mem64[stack + frame.msg]
+			a3 = t0
+			invoke emit_intent_finding_msg
+		end
+		ret
+	end
+
+// mark_loop_stmts(arg0=AdviseCtx*, arg1=LoopMarks*) -> transient loop ids + LoopInfo table
+align 4
+mark_loop_stmts:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, out @ abi.s1, stmt_len @ abi.s2, cfg @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ids: u64, loops: u64, cap: u64, count: u64, fn_start: u64, fn_end: u64, search: u64, p: u64, idx: u64, tgt: u64, lid: u64, li: u64, rec: u64, meta: u64, k: u64, new_cap: u64, new_loops: u64, src: u64, dst: u64, rem: u64), align 16
+			ctx = a0
+			out = a1
+			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
+			cfg = mem64[ctx + advise.AC_CFG]
+
+			t0 = stmt_len
+			t0 += 1
+			t0 <<= 2
+			a0 = t0
+			invoke sys.alloc
+			mem64[stack + frame.ids] = r0
+			t0 = 0
+			.mls_init_ids:
+			if t0 >=s stmt_len then
+				goto .mls_init_ids_done
+			end
+			t1 = t0
+			t1 <<= 2
+			a0 = mem64[stack + frame.ids]
+			t1 += a0
+			a0 = -1
+			mem32[t1] = a0:32
+			t0 += 1
+			goto .mls_init_ids
+			.mls_init_ids_done:
+
+			t0 = 512
+			a0 = t0
+			invoke sys.alloc
+			mem64[stack + frame.loops] = r0
+			t0 = 16
+			mem64[stack + frame.cap] = t0
+			t0 = 0
+			mem64[stack + frame.count] = t0
+			mem64[stack + frame.search] = t0
+
+			.mls_fn_loop:
+			t0 = mem64[stack + frame.search]
+			if t0 >=s stmt_len then
+				goto .mls_finish
+			end
+			a0 = -1
+			mem64[stack + frame.fn_start] = a0
+			t0 = mem64[stack + frame.search]
+			mem64[stack + frame.p] = t0
+			.mls_find_start:
+			t0 = mem64[stack + frame.p]
+			if t0 >=s stmt_len then
+				goto .mls_start_done
+			end
+			a0 = t0
+			invoke stmt_public_label_sym
+			if r0 >=s 0 then
+				t0 = mem64[stack + frame.p]
+				mem64[stack + frame.fn_start] = t0
+				goto .mls_start_done
+			end
+			t0 = mem64[stack + frame.p]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			goto .mls_find_start
+			.mls_start_done:
+			t0 = mem64[stack + frame.fn_start]
+			if t0 <s 0 then
+				goto .mls_finish
+			end
+			mem64[stack + frame.fn_end] = stmt_len
+			t0 = mem64[stack + frame.fn_start]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			.mls_find_end:
+			t0 = mem64[stack + frame.p]
+			if t0 >=s stmt_len then
+				goto .mls_end_done
+			end
+			a0 = t0
+			invoke stmt_public_label_sym
+			if r0 >=s 0 then
+				t0 = mem64[stack + frame.p]
+				mem64[stack + frame.fn_end] = t0
+				goto .mls_end_done
+			end
+			t0 = mem64[stack + frame.p]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			goto .mls_find_end
+			.mls_end_done:
+
+			t0 = mem64[stack + frame.fn_start]
+			mem64[stack + frame.idx] = t0
+			.mls_idx_loop:
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.fn_end]
+			if t0 >=s t1 then
+				goto .mls_fn_done
+			end
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			mem64[stack + frame.rec] = t0
+			t1 = mem64[t0 + advise.CF_META]
+			mem64[stack + frame.meta] = t1
+			t1 &= advise.CFM_COND | advise.CFM_UNCOND
+			if t1 == 0 then
+				goto .mls_idx_next
+			end
+			t0 = 0
+			mem64[stack + frame.k] = t0
+			.mls_k_loop:
+			t0 = mem64[stack + frame.k]
+			if t0 >=s 2 then
+				goto .mls_idx_next
+			end
+			t1 = mem64[stack + frame.rec]
+			if t0 == 0 then
+				t1 = mem64[t1 + advise.CF_SUCC0]
+			else
+				t1 = mem64[t1 + advise.CF_SUCC1]
+			end
+			mem64[stack + frame.tgt] = t1
+			t0 = mem64[stack + frame.fn_start]
+			if t1 <s t0 then
+				goto .mls_k_next
+			end
+			t0 = mem64[stack + frame.idx]
+			if t1 >=s t0 then
+				goto .mls_k_next
+			end
+			// Deduplicate by head_idx via ids[head]
+			t0 = mem64[stack + frame.tgt]
+			t0 <<= 2
+			t1 = mem64[stack + frame.ids]
+			t0 += t1
+			t1 = mem32[t0]
+			t1 = sext32(t1)
+			mem64[stack + frame.lid] = t1
+			if t1 >=s 0 then
+				t0 = mem64[stack + frame.lid]
+				t0 <<= 5
+				t1 = mem64[stack + frame.loops]
+				t0 += t1
+				t1 = mem64[stack + frame.idx]
+				t0 = mem64[t0 + LI_TAIL]
+				if t1 >s t0 then
+					t0 = mem64[stack + frame.lid]
+					t0 <<= 5
+					t1 = mem64[stack + frame.loops]
+					t0 += t1
+					t1 = mem64[stack + frame.idx]
+					mem64[t0 + LI_TAIL] = t1
+				end
+			else
+				t0 = mem64[stack + frame.count]
+				t1 = mem64[stack + frame.cap]
+				if t0 >=s t1 then
+					t1 = mem64[stack + frame.cap]
+					t1 <<= 1
+					mem64[stack + frame.new_cap] = t1
+					t0 = t1
+					t0 <<= 5
+					a0 = t0
+					invoke sys.alloc
+					mem64[stack + frame.new_loops] = r0
+					t0 = mem64[stack + frame.loops]
+					mem64[stack + frame.src] = t0
+					mem64[stack + frame.dst] = r0
+					t0 = mem64[stack + frame.count]
+					t0 <<= 2
+					mem64[stack + frame.rem] = t0
+					.mls_copy_lp:
+					t0 = mem64[stack + frame.rem]
+					if t0 == 0 then
+						goto .mls_copy_done
+					end
+					t0 = mem64[stack + frame.src]
+					t1 = mem64[t0]
+					t0 = mem64[stack + frame.dst]
+					mem64[t0] = t1
+					t0 = mem64[stack + frame.src]
+					t0 += 8
+					mem64[stack + frame.src] = t0
+					t0 = mem64[stack + frame.dst]
+					t0 += 8
+					mem64[stack + frame.dst] = t0
+					t0 = mem64[stack + frame.rem]
+					t0 -= 1
+					mem64[stack + frame.rem] = t0
+					goto .mls_copy_lp
+					.mls_copy_done:
+					t0 = mem64[stack + frame.new_loops]
+					mem64[stack + frame.loops] = t0
+					t0 = mem64[stack + frame.new_cap]
+					mem64[stack + frame.cap] = t0
+				end
+				t0 = mem64[stack + frame.count]
+				t1 = t0
+				t1 <<= 5
+				t0 = mem64[stack + frame.loops]
+				t1 += t0
+				mem64[stack + frame.li] = t1
+				t1 = mem64[stack + frame.tgt]
+				t0 = mem64[stack + frame.li]
+				mem64[t0 + LI_HEAD] = t1
+				t1 = mem64[stack + frame.idx]
+				mem64[t0 + LI_TAIL] = t1
+				t1 = mem64[stack + frame.fn_start]
+				mem64[t0 + LI_FN_START] = t1
+				t1 = mem64[stack + frame.fn_end]
+				mem64[t0 + LI_FN_END] = t1
+				t1 = mem64[stack + frame.count]
+				mem64[stack + frame.lid] = t1
+				t0 = t1
+				t0 += 1
+				mem64[stack + frame.count] = t0
+				t0 = mem64[stack + frame.tgt]
+				t0 <<= 2
+				t1 = mem64[stack + frame.ids]
+				t0 += t1
+				t1 = mem64[stack + frame.lid]
+				mem32[t0] = t1:32
+			end
+			.mls_k_next:
+			t0 = mem64[stack + frame.k]
+			t0 += 1
+			mem64[stack + frame.k] = t0
+			goto .mls_k_loop
+			.mls_idx_next:
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .mls_idx_loop
+			.mls_fn_done:
+			t0 = mem64[stack + frame.fn_end]
+			mem64[stack + frame.search] = t0
+			goto .mls_fn_loop
+
+			.mls_finish:
+			t0 = 0
+			.mls_clear_lp:
+			if t0 >=s stmt_len then
+				goto .mls_clear_done
+			end
+			t1 = t0
+			t1 <<= 2
+			a0 = mem64[stack + frame.ids]
+			t1 += a0
+			a0 = -1
+			mem32[t1] = a0:32
+			t0 += 1
+			goto .mls_clear_lp
+			.mls_clear_done:
+			t0 = 0
+			mem64[stack + frame.lid] = t0
+			.mls_fill_lp:
+			t0 = mem64[stack + frame.lid]
+			t1 = mem64[stack + frame.count]
+			if t0 >=s t1 then
+				goto .mls_fill_done
+			end
+			t0 <<= 5
+			t1 = mem64[stack + frame.loops]
+			t0 += t1
+			mem64[stack + frame.li] = t0
+			t0 = mem64[t0 + LI_HEAD]
+			mem64[stack + frame.p] = t0
+			t0 = mem64[stack + frame.li]
+			t0 = mem64[t0 + LI_TAIL]
+			mem64[stack + frame.rem] = t0
+			.mls_fill_inner:
+			t0 = mem64[stack + frame.p]
+			t1 = mem64[stack + frame.rem]
+			if t0 >s t1 then
+				goto .mls_fill_next
+			end
+			if t0 >=s stmt_len then
+				goto .mls_fill_next
+			end
+			t0 <<= 2
+			t1 = mem64[stack + frame.ids]
+			t0 += t1
+			t1 = mem64[stack + frame.lid]
+			mem32[t0] = t1:32
+			t0 = mem64[stack + frame.p]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			goto .mls_fill_inner
+			.mls_fill_next:
+			t0 = mem64[stack + frame.lid]
+			t0 += 1
+			mem64[stack + frame.lid] = t0
+			goto .mls_fill_lp
+			.mls_fill_done:
+			t0 = mem64[stack + frame.ids]
+			mem64[out + LM_IDS] = t0
+			t0 = mem64[stack + frame.loops]
+			mem64[out + LM_LOOPS] = t0
+			t0 = mem64[stack + frame.count]
+			mem64[out + LM_COUNT] = t0
+			mem64[out + LM_STMT_LEN] = stmt_len
+		end
+		ret
+	end
+
+// scan_arm(arg0=ctx, arg1=start, arg2=stop_excl(-1 none), arg3=step_cap, arg4=ArmStats*)
+align 4
+scan_arm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, arch @ abi.s3, out @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start: u64, stop: u64, cap: u64, p: u64, steps: u64, best: u64, has_call: u64, has_spill: u64, line: u64, rec: u64, meta: u64, st: u64, ins: u64, pressure: u64), align 16
+			ctx = a0
+			mem64[stack + frame.start] = a1
+			mem64[stack + frame.stop] = a2
+			mem64[stack + frame.cap] = a3
+			out = a4
+			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
+			cfg = mem64[ctx + advise.AC_CFG]
+			arch = mem64[state + sapphire.ST_ARCH]
+			t0 = 0
+			mem64[stack + frame.best] = t0
+			mem64[stack + frame.has_call] = t0
+			mem64[stack + frame.has_spill] = t0
+			mem64[stack + frame.line] = t0
+			t0 = mem64[stack + frame.start]
+			if t0 >=s 0 then
+				if t0 <s stmt_len then
+					a0 = t0
+					invoke core.stmt_ptr
+					t0 = mem64[r0 + sapphire.SN_LINE]
+					mem64[stack + frame.line] = t0
+				end
+			end
+			t0 = mem64[stack + frame.start]
+			mem64[stack + frame.p] = t0
+			t0 = 0
+			mem64[stack + frame.steps] = t0
+			.sa_loop:
+			t0 = mem64[stack + frame.p]
+			if t0 <s 0 then
+				goto .sa_done
+			end
+			if t0 >=s stmt_len then
+				goto .sa_done
+			end
+			t1 = mem64[stack + frame.stop]
+			if t1 >=s 0 then
+				if t0 >=s t1 then
+					goto .sa_done
+				end
+			end
+			t0 = mem64[stack + frame.steps]
+			t1 = mem64[stack + frame.cap]
+			if t0 >=s t1 then
+				goto .sa_done
+			end
+			t0 = mem64[stack + frame.p]
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			mem64[stack + frame.rec] = t0
+			t0 = mem64[t0 + advise.CF_META]
+			mem64[stack + frame.meta] = t0
+			t1 = t0
+			t1 &= advise.CFM_RET
+			if t1 ~= 0 then
+				goto .sa_done
+			end
+			t0 = mem64[stack + frame.rec]
+			t1 = mem32[t0 + advise.CF_LIVE_R]
+			a0 = t1
+			invoke popcount32
+			mem64[stack + frame.pressure] = r0
+			t0 = mem64[stack + frame.pressure]
+			t1 = mem64[stack + frame.best]
+			if t0 >s t1 then
+				mem64[stack + frame.best] = t0
+			end
+			t0 = mem64[stack + frame.meta]
+			t1 = t0
+			t1 &= advise.CFM_CALL
+			if t1 ~= 0 then
+				t1 = 1
+				mem64[stack + frame.has_call] = t1
+			end
+			a0 = mem64[stack + frame.p]
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_INSN then
+				t0 = mem64[r0 + sapphire.SN_ARG1]
+				mem64[stack + frame.ins] = t0
+				if t0 ~= 0 then
+					a0 = arch
+					a1 = t0
+					invoke is_stack_traffic_insn
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.has_spill] = t0
+					end
+				end
+			end
+			t0 = mem64[stack + frame.meta]
+			t0 &= advise.CFM_COND | advise.CFM_UNCOND
+			if t0 ~= 0 then
+				goto .sa_done
+			end
+			t0 = mem64[stack + frame.p]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			t0 = mem64[stack + frame.steps]
+			t0 += 1
+			mem64[stack + frame.steps] = t0
+			goto .sa_loop
+			.sa_done:
+			t0 = mem64[stack + frame.best]
+			mem64[out + AS_PRESSURE] = t0
+			t0 = mem64[stack + frame.has_call]
+			mem64[out + AS_HAS_CALL] = t0
+			t0 = mem64[stack + frame.has_spill]
+			mem64[out + AS_HAS_SPILL] = t0
+			t0 = mem64[stack + frame.line]
+			mem64[out + AS_LINE] = t0
+		end
+		ret
+	end
+
+// check_cold_arm_pressure(arg0=AdviseCtx*) — --intent
+align 4
+check_cold_arm_pressure:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, arch @ abi.s1, stmt_len @ abi.s2, cfg @ abi.s3, loops_tbl @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lm: LoopMarks, as0: ArmStats, as1: ArmStats, ids: u64, loop_cnt: u64, lid: u64, li: u64, head: u64, tail: u64, fn_start: u64, fn_end: u64, spill_cnt: u64, idx: u64, st: u64, ins: u64, rec: u64, meta: u64, succ0: u64, succ1: u64, join: u64, p: u64, steps: u64, cap: u64, pm: u64, tg: u64, q0: u64, q1: u64, p0: u64, p1: u64, c0: u64, c1: u64, thresh: u64, pick: u64, chosen_p: u64, chosen_c: u64, chosen_line: u64, best_found: u64, best_line: u64, best_live: u64, best_has_call: u64, head_st: u64, sbp: u64, msg: u64), align 16
+			ctx = a0
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
+			if t0 == 0 then
+				goto .ca_done
+			end
+			addr.near @a0, d_r_cold_arm
+			invoke advise.is_rule_hidden
+			if r0 ~= 0 then
+				goto .ca_done
+			end
+			arch = mem64[state + sapphire.ST_ARCH]
+			cfg = mem64[ctx + advise.AC_CFG]
+			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
+			if stmt_len <=s 0 then
+				goto .ca_done
+			end
+			a0 = ctx
+			addr_stack @a1, frame.lm
+			invoke mark_loop_stmts
+			t0 = mem64[stack + frame.lm + LM_IDS]
+			mem64[stack + frame.ids] = t0
+			t0 = mem64[stack + frame.lm + LM_LOOPS]
+			loops_tbl = t0
+			t0 = mem64[stack + frame.lm + LM_COUNT]
+			mem64[stack + frame.loop_cnt] = t0
+			if t0 == 0 then
+				goto .ca_done
+			end
+			t0 = 0
+			mem64[stack + frame.lid] = t0
+			.ca_loop:
+			t0 = mem64[stack + frame.lid]
+			t1 = mem64[stack + frame.loop_cnt]
+			if t0 >=s t1 then
+				goto .ca_done
+			end
+			t0 <<= 5
+			t0 += loops_tbl
+			mem64[stack + frame.li] = t0
+			t1 = mem64[t0 + LI_HEAD]
+			mem64[stack + frame.head] = t1
+			t1 = mem64[t0 + LI_TAIL]
+			mem64[stack + frame.tail] = t1
+			t1 = mem64[t0 + LI_FN_START]
+			mem64[stack + frame.fn_start] = t1
+			t1 = mem64[t0 + LI_FN_END]
+			mem64[stack + frame.fn_end] = t1
+
+			// Count stack-traffic instructions in loop body
+			t0 = 0
+			mem64[stack + frame.spill_cnt] = t0
+			t0 = mem64[stack + frame.head]
+			mem64[stack + frame.idx] = t0
+			.ca_spill_loop:
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.tail]
+			if t0 >s t1 then
+				goto .ca_spill_done
+			end
+			if t0 >=s stmt_len then
+				goto .ca_spill_done
+			end
+			a0 = t0
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_INSN then
+				t0 = mem64[r0 + sapphire.SN_ARG1]
+				mem64[stack + frame.ins] = t0
+				if t0 ~= 0 then
+					a0 = arch
+					a1 = t0
+					invoke is_stack_traffic_insn
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.spill_cnt]
+						t0 += 1
+						mem64[stack + frame.spill_cnt] = t0
+					end
+				end
+			end
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ca_spill_loop
+			.ca_spill_done:
+			t0 = mem64[stack + frame.spill_cnt]
+			if t0 <s 6 then
+				goto .ca_next_loop
+			end
+			t0 = mem64[stack + frame.tail]
+			t1 = mem64[stack + frame.head]
+			t0 -= t1
+			t0 += 1
+			mem64[stack + frame.cap] = t0
+			t0 = 0
+			mem64[stack + frame.best_found] = t0
+			mem64[stack + frame.best_line] = t0
+			mem64[stack + frame.best_live] = t0
+			mem64[stack + frame.best_has_call] = t0
+
+			t0 = mem64[stack + frame.head]
+			mem64[stack + frame.idx] = t0
+			.ca_br_loop:
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.tail]
+			if t0 >=s t1 then
+				goto .ca_br_done
+			end
+			if t0 >=s stmt_len then
+				goto .ca_br_done
+			end
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			mem64[stack + frame.rec] = t0
+			t1 = mem64[t0 + advise.CF_META]
+			mem64[stack + frame.meta] = t1
+			t0 = t1
+			t0 &= advise.CFM_COND
+			if t0 == 0 then
+				goto .ca_br_next
+			end
+			t0 = mem64[stack + frame.rec]
+			t1 = mem64[t0 + advise.CF_SUCC0]
+			mem64[stack + frame.succ0] = t1
+			t1 = mem64[t0 + advise.CF_SUCC1]
+			mem64[stack + frame.succ1] = t1
+			// Reject back-edges and successors outside the loop body
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.succ0]
+			if t1 <=s t0 then
+				goto .ca_br_next
+			end
+			t1 = mem64[stack + frame.succ1]
+			if t1 <=s t0 then
+				goto .ca_br_next
+			end
+			t0 = mem64[stack + frame.head]
+			t1 = mem64[stack + frame.succ0]
+			if t1 <s t0 then
+				goto .ca_br_next
+			end
+			t0 = mem64[stack + frame.tail]
+			t1 = mem64[stack + frame.succ0]
+			if t1 >s t0 then
+				goto .ca_br_next
+			end
+			t0 = mem64[stack + frame.head]
+			t1 = mem64[stack + frame.succ1]
+			if t1 <s t0 then
+				goto .ca_br_next
+			end
+			t0 = mem64[stack + frame.tail]
+			t1 = mem64[stack + frame.succ1]
+			if t1 >s t0 then
+				goto .ca_br_next
+			end
+			// Find reconvergence label
+			t0 = -1
+			mem64[stack + frame.join] = t0
+			t0 = mem64[stack + frame.succ0]
+			mem64[stack + frame.p] = t0
+			t0 = 0
+			mem64[stack + frame.steps] = t0
+			.ca_jlp:
+			t0 = mem64[stack + frame.p]
+			t1 = mem64[stack + frame.fn_start]
+			if t0 <s t1 then
+				goto .ca_jdone
+			end
+			t1 = mem64[stack + frame.fn_end]
+			if t0 >=s t1 then
+				goto .ca_jdone
+			end
+			if t0 >=s stmt_len then
+				goto .ca_jdone
+			end
+			t1 = mem64[stack + frame.steps]
+			t0 = mem64[stack + frame.cap]
+			if t1 >=s t0 then
+				goto .ca_jdone
+			end
+			t0 = mem64[stack + frame.succ1]
+			t1 = mem64[stack + frame.idx]
+			if t0 >s t1 then
+				t1 = mem64[stack + frame.p]
+				if t1 == t0 then
+					mem64[stack + frame.join] = t0
+					goto .ca_jdone
+				end
+			end
+			t0 = mem64[stack + frame.p]
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			mem64[stack + frame.rec] = t0
+			t1 = mem64[t0 + advise.CF_META]
+			mem64[stack + frame.pm] = t1
+			t0 = t1
+			t0 &= advise.CFM_UNCOND
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.rec]
+				t1 = mem64[t0 + advise.CF_SUCC0]
+				mem64[stack + frame.tg] = t1
+				t0 = mem64[stack + frame.idx]
+				if t1 >s t0 then
+					t0 = mem64[stack + frame.fn_start]
+					if t1 >=s t0 then
+						t0 = mem64[stack + frame.fn_end]
+						if t1 <s t0 then
+							mem64[stack + frame.join] = t1
+						end
+					end
+				end
+				goto .ca_jdone
+			end
+			t0 = mem64[stack + frame.pm]
+			t0 &= advise.CFM_COND
+			if t0 ~= 0 then
+				goto .ca_jdone
+			end
+			t0 = mem64[stack + frame.pm]
+			t0 &= advise.CFM_RET
+			if t0 ~= 0 then
+				goto .ca_jdone
+			end
+			t0 = mem64[stack + frame.p]
+			t0 += 1
+			mem64[stack + frame.p] = t0
+			t0 = mem64[stack + frame.steps]
+			t0 += 1
+			mem64[stack + frame.steps] = t0
+			goto .ca_jlp
+			.ca_jdone:
+			// Clamp arm scan stop to loop end (tail + 1)
+			t0 = mem64[stack + frame.join]
+			t1 = mem64[stack + frame.tail]
+			t1 += 1
+			if t0 <s 0 then
+				t0 = t1
+			end
+			if t0 >s t1 then
+				t0 = t1
+			end
+			mem64[stack + frame.tg] = t0
+			// Scan both arms
+			a0 = ctx
+			a1 = mem64[stack + frame.succ0]
+			a2 = mem64[stack + frame.tg]
+			a3 = mem64[stack + frame.cap]
+			addr_stack @a4, frame.as0
+			invoke scan_arm
+			a0 = ctx
+			a1 = mem64[stack + frame.succ1]
+			a2 = mem64[stack + frame.tg]
+			a3 = mem64[stack + frame.cap]
+			addr_stack @a4, frame.as1
+			invoke scan_arm
+			t0 = mem64[stack + frame.as0 + AS_PRESSURE]
+			mem64[stack + frame.p0] = t0
+			t0 = mem64[stack + frame.as1 + AS_PRESSURE]
+			mem64[stack + frame.p1] = t0
+			t0 = mem64[stack + frame.as0 + AS_HAS_CALL]
+			mem64[stack + frame.c0] = t0
+			t0 = mem64[stack + frame.as1 + AS_HAS_CALL]
+			mem64[stack + frame.c1] = t0
+			t0 = 8
+			if arch == sapphire.ARCH_AARCH64 then
+				t0 = 12
+			end
+			mem64[stack + frame.thresh] = t0
+			t0 = 0
+			mem64[stack + frame.q0] = t0
+			mem64[stack + frame.q1] = t0
+			// q0
+			t0 = mem64[stack + frame.p1]
+			t0 += 2
+			t1 = mem64[stack + frame.p0]
+			if t1 >=s t0 then
+				t0 = 1
+				mem64[stack + frame.q0] = t0
+			end
+			t0 = mem64[stack + frame.thresh]
+			t1 = mem64[stack + frame.p0]
+			if t1 >=s t0 then
+				t0 = 1
+				mem64[stack + frame.q0] = t0
+			end
+			t0 = mem64[stack + frame.c0]
+			if t0 ~= 0 then
+				t0 = 1
+				mem64[stack + frame.q0] = t0
+			end
+			// q1
+			t0 = mem64[stack + frame.p0]
+			t0 += 2
+			t1 = mem64[stack + frame.p1]
+			if t1 >=s t0 then
+				t0 = 1
+				mem64[stack + frame.q1] = t0
+			end
+			t0 = mem64[stack + frame.thresh]
+			t1 = mem64[stack + frame.p1]
+			if t1 >=s t0 then
+				t0 = 1
+				mem64[stack + frame.q1] = t0
+			end
+			t0 = mem64[stack + frame.c1]
+			if t0 ~= 0 then
+				t0 = 1
+				mem64[stack + frame.q1] = t0
+			end
+			t0 = -1
+			mem64[stack + frame.pick] = t0
+			t0 = mem64[stack + frame.q0]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.q1]
+				if t1 ~= 0 then
+					t0 = mem64[stack + frame.p0]
+					t1 = mem64[stack + frame.p1]
+					if t0 >=s t1 then
+						t0 = 0
+						mem64[stack + frame.pick] = t0
+					else
+						t0 = 1
+						mem64[stack + frame.pick] = t0
+					end
+				else
+					t0 = 0
+					mem64[stack + frame.pick] = t0
+				end
+			else
+				t1 = mem64[stack + frame.q1]
+				if t1 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.pick] = t0
+				end
+			end
+			t0 = mem64[stack + frame.pick]
+			if t0 == 0 then
+				t1 = mem64[stack + frame.p0]
+				mem64[stack + frame.chosen_p] = t1
+				t1 = mem64[stack + frame.c0]
+				mem64[stack + frame.chosen_c] = t1
+				t1 = mem64[stack + frame.as0 + AS_LINE]
+				mem64[stack + frame.chosen_line] = t1
+			elseif t0 == 1 then
+				t1 = mem64[stack + frame.p1]
+				mem64[stack + frame.chosen_p] = t1
+				t1 = mem64[stack + frame.c1]
+				mem64[stack + frame.chosen_c] = t1
+				t1 = mem64[stack + frame.as1 + AS_LINE]
+				mem64[stack + frame.chosen_line] = t1
+			end
+			t0 = mem64[stack + frame.pick]
+			if t0 >=s 0 then
+				t1 = mem64[stack + frame.best_found]
+				if t1 == 0 then
+					t1 = 1
+					mem64[stack + frame.best_found] = t1
+					t1 = mem64[stack + frame.chosen_line]
+					mem64[stack + frame.best_line] = t1
+					t1 = mem64[stack + frame.chosen_p]
+					mem64[stack + frame.best_live] = t1
+					t1 = mem64[stack + frame.chosen_c]
+					mem64[stack + frame.best_has_call] = t1
+				else
+					t0 = mem64[stack + frame.chosen_p]
+					t1 = mem64[stack + frame.best_live]
+					if t0 >s t1 then
+						t1 = mem64[stack + frame.chosen_line]
+						mem64[stack + frame.best_line] = t1
+						t1 = mem64[stack + frame.chosen_p]
+						mem64[stack + frame.best_live] = t1
+						t1 = mem64[stack + frame.chosen_c]
+						mem64[stack + frame.best_has_call] = t1
+					elseif t0 == t1 then
+						t0 = mem64[stack + frame.chosen_c]
+						if t0 ~= 0 then
+							t1 = mem64[stack + frame.best_has_call]
+							if t1 == 0 then
+								t1 = mem64[stack + frame.chosen_line]
+								mem64[stack + frame.best_line] = t1
+								t1 = mem64[stack + frame.chosen_p]
+								mem64[stack + frame.best_live] = t1
+								t1 = mem64[stack + frame.chosen_c]
+								mem64[stack + frame.best_has_call] = t1
+							end
+						end
+					end
+				end
+			end
+			.ca_br_next:
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ca_br_loop
+			.ca_br_done:
+			t0 = mem64[stack + frame.best_found]
+			if t0 == 0 then
+				goto .ca_next_loop
+			end
+			a0 = mem64[stack + frame.head]
+			invoke core.stmt_ptr
+			mem64[stack + frame.head_st] = r0
+			invoke advise.sb_begin
+			mem64[stack + frame.sbp] = r0
+			addr.near @a0, d_s_cold_m1
+			invoke advise.sb_cstr
+			a0 = mem64[stack + frame.spill_cnt]
+			invoke advise.sb_u64
+			addr.near @a0, d_s_cold_m2
+			invoke advise.sb_cstr
+			t0 = mem64[stack + frame.best_found]
+			if t0 ~= 0 then
+				addr.near @a0, d_s_cold_m3
+				invoke advise.sb_cstr
+				a0 = mem64[stack + frame.best_line]
+				invoke advise.sb_u64
+				addr.near @a0, d_s_cold_m4
+				invoke advise.sb_cstr
+				a0 = mem64[stack + frame.best_live]
+				invoke advise.sb_u64
+				addr.near @a0, d_s_cold_m5
+				invoke advise.sb_cstr
+			else
+				addr.near @a0, d_s_cold_m6
+				invoke advise.sb_cstr
+			end
+			a0 = mem64[stack + frame.sbp]
+			invoke advise.sb_end
+			mem64[stack + frame.msg] = r0
+			a0 = ctx
+			a1 = mem64[stack + frame.head_st]
+			addr.near @a2, d_dt_cold
+			a3 = mem64[stack + frame.msg]
+			invoke emit_intent_finding_msg
+			.ca_next_loop:
+			t0 = mem64[stack + frame.lid]
+			t0 += 1
+			mem64[stack + frame.lid] = t0
+			goto .ca_loop
+			.ca_done:
+		end
+		ret
+	end
+
+// check_hot_loop_tiny_callee(arg0=AdviseCtx*) — --intent
+align 4
+check_hot_loop_tiny_callee:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, arch @ abi.s1, stmt_len @ abi.s2, sym_len @ abi.s3, tiny @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lm: LoopMarks, idx: u64, st: u64, kind: u64, sid: u64, ins: u64, mnem: u64, nops: u64, op: u64, expr: u64, cur_sym: u64, insn_cnt: u64, is_leaf: u64, has_ret: u64, flag: u64, ptr: u64, sym_idx: u64, callee: u64, sm_mod: u64, loop_ids: u64, loop_cnt: u64, lid: u64, modname: u64, symname: u64, sbp: u64, msg: u64, rec: u64, meta: u64, tsym: u64, bsym: u64), align 16
+			ctx = a0
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
+			if t0 == 0 then
+				goto .ht_done
+			end
+			addr.near @a0, d_r_tiny_callee
+			invoke advise.is_rule_hidden
+			if r0 ~= 0 then
+				goto .ht_done
+			end
+			arch = mem64[state + sapphire.ST_ARCH]
+			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
+			sym_len = mem64[state + sapphire.ST_SYM_LEN]
+			if stmt_len <=s 0 then
+				goto .ht_done
+			end
+			// Allocate SymTinyInfo[sym_len + 1] (16 bytes/symbol) and zero it
+			t0 = sym_len
+			t0 += 1
+			t0 <<= 4
+			a0 = t0
+			invoke sys.alloc
+			tiny = r0
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			t1 = sym_len
+			t1 += 1
+			t1 <<= 1
+			mem64[stack + frame.nops] = t1
+			.ht_zero_lp:
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.nops]
+			if t0 >=s t1 then
+				goto .ht_zero_done
+			end
+			t1 = t0
+			t1 <<= 3
+			t1 += tiny
+			a0 = 0
+			mem64[t1] = a0
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ht_zero_lp
+			.ht_zero_done:
+
+			// Classify public functions as tiny leaves
+			a0 = -1
+			mem64[stack + frame.cur_sym] = a0
+			t0 = 0
+			mem64[stack + frame.insn_cnt] = t0
+			a0 = 1
+			mem64[stack + frame.is_leaf] = a0
+			a0 = 0
+			mem64[stack + frame.has_ret] = a0
+			mem64[stack + frame.idx] = a0
+			.ht_cls_loop:
+			t0 = mem64[stack + frame.idx]
+			if t0 >=s stmt_len then
+				goto .ht_cls_done
+			end
+			a0 = t0
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			mem64[stack + frame.kind] = t0
+			if t0 == sapphire.STMT_LABEL then
+				t0 = mem64[r0 + sapphire.SN_ARG1]
+				mem64[stack + frame.sid] = t0
+				if t0 >=s 0 then
+					if t0 <s sym_len then
+						a0 = t0
+						invoke core.sym_ptr
+						t1 = mem64[r0 + sapphire.SM_KIND]
+						if t1 == sapphire.SYM_LABEL then
+							t0 = mem64[stack + frame.cur_sym]
+							if t0 >=s 0 then
+								t1 = 0
+								mem64[stack + frame.flag] = t1
+								t0 = mem64[stack + frame.is_leaf]
+								if t0 ~= 0 then
+									t0 = mem64[stack + frame.has_ret]
+									if t0 ~= 0 then
+										t1 = 1
+										mem64[stack + frame.flag] = t1
+									end
+								end
+								t0 = mem64[stack + frame.cur_sym]
+								t0 <<= 4
+								t0 += tiny
+								mem64[stack + frame.ptr] = t0
+								t1 = mem64[stack + frame.insn_cnt]
+								mem64[t0] = t1
+								t1 = mem64[stack + frame.flag]
+								mem64[t0 + 8] = t1
+							end
+							t0 = mem64[stack + frame.sid]
+							mem64[stack + frame.cur_sym] = t0
+							t0 = 0
+							mem64[stack + frame.insn_cnt] = t0
+							t0 = 1
+							mem64[stack + frame.is_leaf] = t0
+							t0 = 0
+							mem64[stack + frame.has_ret] = t0
+						end
+					end
+				end
+			elseif t0 == sapphire.STMT_INSN then
+				t0 = mem64[stack + frame.cur_sym]
+				if t0 >=s 0 then
+					t0 = mem64[stack + frame.st]
+					t0 = mem64[t0 + sapphire.SN_ARG1]
+					mem64[stack + frame.ins] = t0
+					if t0 ~= 0 then
+						if arch == sapphire.ARCH_AARCH64 then
+							t0 = mem64[t0 + a64_enc.AI_MNEM]
+						else
+							t0 = mem64[t0 + x86_enc.XI_MNEM]
+						end
+						mem64[stack + frame.mnem] = t0
+						if t0 ~= 0 then
+							a0 = t0
+							addr.near @a1, d_m_nop
+							invoke sys.streq
+							if r0 == 0 then
+								t0 = mem64[stack + frame.insn_cnt]
+								t0 += 1
+								mem64[stack + frame.insn_cnt] = t0
+								t0 = mem64[stack + frame.st]
+								t0 = mem64[t0 + sapphire.SN_MECH_CALL]
+								if t0 ~= 0 then
+									t0 = 0
+									mem64[stack + frame.is_leaf] = t0
+								end
+								if arch == sapphire.ARCH_AARCH64 then
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, advise.m_bl
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, d_m_blr
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, d_m_svc
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, d_m_br
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, advise.m_ret
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 1
+										mem64[stack + frame.has_ret] = t0
+									end
+								else
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, advise.xm_call
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, d_m_syscall
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 0
+										mem64[stack + frame.is_leaf] = t0
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, advise.xm_jmp
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.ins]
+										t1 = mem64[t0 + x86_enc.XI_NOPS]
+										if t1 ~= 1 then
+											t1 = 0
+											mem64[stack + frame.is_leaf] = t1
+										else
+											t0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_KIND]
+											if t0 ~= x86_enc.XOP_IMM then
+												t0 = 0
+												mem64[stack + frame.is_leaf] = t0
+											end
+										end
+									end
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, advise.m_ret
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = 1
+										mem64[stack + frame.has_ret] = t0
+									end
+								end
+								// Reject jumps targeting outside the current function
+								t0 = mem64[stack + frame.idx]
+								t1 = advise.CF_SIZE
+								t0 *= t1
+								t1 = mem64[ctx + advise.AC_CFG]
+								t0 += t1
+								mem64[stack + frame.rec] = t0
+								t0 = mem64[t0 + advise.CF_META]
+								mem64[stack + frame.meta] = t0
+								t1 = t0
+								t1 &= advise.CFM_COND | advise.CFM_UNCOND
+								if t1 ~= 0 then
+									t1 = t0
+									t1 &= advise.CFM_ESCAPES
+									if t1 ~= 0 then
+										t1 = 0
+										mem64[stack + frame.is_leaf] = t1
+									else
+										t0 = mem64[stack + frame.rec]
+										t1 = mem64[t0 + advise.CF_BRTGT]
+										mem64[stack + frame.tsym] = t1
+										if t1 ~= 0 then
+											a0 = mem64[stack + frame.st]
+											a1 = t1
+											invoke advise.resolve_expr_to_label_sym
+											mem64[stack + frame.bsym] = r0
+											if r0 <s 0 then
+												t0 = 0
+												mem64[stack + frame.is_leaf] = t0
+											else
+												a0 := r0
+												invoke core.sym_ptr
+												t0 = mem64[r0 + sapphire.SM_KIND]
+												if t0 == sapphire.SYM_LABEL then
+													t0 = mem64[stack + frame.bsym]
+													t1 = mem64[stack + frame.cur_sym]
+													if t0 ~= t1 then
+														t0 = 0
+														mem64[stack + frame.is_leaf] = t0
+													end
+												end
+											end
+										else
+											t0 = 0
+											mem64[stack + frame.is_leaf] = t0
+										end
+									end
+								elseif arch == sapphire.ARCH_AARCH64 then
+									a0 = mem64[stack + frame.mnem]
+									addr.near @a1, d_m_b
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.meta]
+										t0 &= advise.CFM_ESCAPES
+										if t0 ~= 0 then
+											t0 = 0
+											mem64[stack + frame.is_leaf] = t0
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ht_cls_loop
+			.ht_cls_done:
+			t0 = mem64[stack + frame.cur_sym]
+			if t0 >=s 0 then
+				t1 = 0
+				mem64[stack + frame.flag] = t1
+				t0 = mem64[stack + frame.is_leaf]
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.has_ret]
+					if t0 ~= 0 then
+						t1 = 1
+						mem64[stack + frame.flag] = t1
+					end
+				end
+				t0 = mem64[stack + frame.cur_sym]
+				t0 <<= 4
+				t0 += tiny
+				mem64[stack + frame.ptr] = t0
+				t1 = mem64[stack + frame.insn_cnt]
+				mem64[t0] = t1
+				t1 = mem64[stack + frame.flag]
+				mem64[t0 + 8] = t1
+			end
+
+			// Loop membership
+			a0 = ctx
+			addr_stack @a1, frame.lm
+			invoke mark_loop_stmts
+			t0 = mem64[stack + frame.lm + LM_IDS]
+			mem64[stack + frame.loop_ids] = t0
+			t0 = mem64[stack + frame.lm + LM_COUNT]
+			mem64[stack + frame.loop_cnt] = t0
+			if t0 == 0 then
+				goto .ht_done
+			end
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			.ht_scan_loop:
+			t0 = mem64[stack + frame.idx]
+			if t0 >=s stmt_len then
+				goto .ht_done
+			end
+			t0 <<= 2
+			t1 = mem64[stack + frame.loop_ids]
+			t0 += t1
+			t1 = mem32[t0]
+			t1 = sext32(t1)
+			mem64[stack + frame.lid] = t1
+			if t1 <s 0 then
+				goto .ht_next
+			end
+			a0 = mem64[stack + frame.idx]
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 ~= sapphire.STMT_INSN then
+				goto .ht_next
+			end
+			t0 = mem64[r0 + sapphire.SN_ARG1]
+			mem64[stack + frame.ins] = t0
+			if t0 == 0 then
+				goto .ht_next
+			end
+			if arch == sapphire.ARCH_AARCH64 then
+				t1 = mem64[t0 + a64_enc.AI_MNEM]
+				mem64[stack + frame.mnem] = t1
+				if t1 == 0 then
+					goto .ht_next
+				end
+				a0 = t1
+				addr.near @a1, advise.m_bl
+				invoke sys.streq
+				if r0 == 0 then
+					goto .ht_next
+				end
+				t0 = mem64[stack + frame.ins]
+				t1 = mem64[t0 + a64_enc.AI_NOPS]
+				if t1 <s 1 then
+					goto .ht_next
+				end
+				t0 += a64_enc.AI_OPS
+				t1 = mem64[t0 + a64_enc.AO_KIND]
+				if t1 ~= a64_enc.AOP_IMM then
+					goto .ht_next
+				end
+				t1 = mem64[t0 + a64_enc.AO_E]
+				mem64[stack + frame.expr] = t1
+			else
+				t1 = mem64[t0 + x86_enc.XI_MNEM]
+				mem64[stack + frame.mnem] = t1
+				if t1 == 0 then
+					goto .ht_next
+				end
+				a0 = t1
+				addr.near @a1, advise.xm_call
+				invoke sys.streq
+				if r0 == 0 then
+					goto .ht_next
+				end
+				t0 = mem64[stack + frame.ins]
+				t1 = mem64[t0 + x86_enc.XI_NOPS]
+				if t1 <s 1 then
+					goto .ht_next
+				end
+				t0 += x86_enc.XI_OPS
+				t1 = mem64[t0 + x86_enc.XO_KIND]
+				if t1 ~= x86_enc.XOP_IMM then
+					goto .ht_next
+				end
+				t1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+				mem64[stack + frame.expr] = t1
+			end
+			a0 = mem64[stack + frame.st]
+			a1 = mem64[stack + frame.expr]
+			invoke advise.resolve_expr_to_label_sym
+			if r0 <s 0 then
+				goto .ht_next
+			end
+			mem64[stack + frame.sym_idx] = r0
+			a0 := r0
+			invoke core.resolve_alias_sym
+			if r0 <s 0 then
+				goto .ht_next
+			end
+			mem64[stack + frame.callee] = r0
+			if r0 >=s sym_len then
+				goto .ht_next
+			end
+			a0 := r0
+			invoke core.sym_ptr
+			t0 = mem64[r0 + sapphire.SM_MOD]
+			mem64[stack + frame.sm_mod] = t0
+			t1 = mem64[stack + frame.st]
+			t1 = mem64[t1 + sapphire.SN_MOD]
+			if t0 == t1 then
+				goto .ht_next
+			end
+			t0 = mem64[stack + frame.callee]
+			t0 <<= 4
+			t0 += tiny
+			mem64[stack + frame.ptr] = t0
+			t1 = mem64[t0 + 8]
+			if t1 == 0 then
+				goto .ht_next
+			end
+			t1 = mem64[t0]
+			if t1 <s 1 then
+				goto .ht_next
+			end
+			if t1 >s 8 then
+				goto .ht_next
+			end
+			mem64[stack + frame.nops] = t1
+			// Resolve callee names
+			a0 = mem64[stack + frame.callee]
+			invoke core.sym_ptr
+			t0 = mem64[r0 + sapphire.SM_NAME]
+			mem64[stack + frame.symname] = t0
+			t0 = 0
+			mem64[stack + frame.modname] = t0
+			t1 = mem64[stack + frame.sm_mod]
+			if t1 >=s 0 then
+				a0 = t1
+				invoke core.mod_ptr
+				t0 = mem64[r0 + sapphire.MOD_NAME]
+				mem64[stack + frame.modname] = t0
+			end
+			invoke advise.sb_begin
+			mem64[stack + frame.sbp] = r0
+			addr.near @a0, d_s_tiny_m1
+			invoke advise.sb_cstr
+			t0 = mem64[stack + frame.modname]
+			if t0 ~= 0 then
+				a0 = t0
+				invoke advise.sb_cstr
+				a0 = '.'
+				invoke advise.sb_ch
+			end
+			t0 = mem64[stack + frame.symname]
+			if t0 ~= 0 then
+				a0 = t0
+				invoke advise.sb_cstr
+			end
+			addr.near @a0, d_s_tiny_m2
+			invoke advise.sb_cstr
+			a0 = mem64[stack + frame.nops]
+			invoke advise.sb_u64
+			addr.near @a0, d_s_tiny_m3
+			invoke advise.sb_cstr
+			a0 = mem64[stack + frame.sbp]
+			invoke advise.sb_end
+			mem64[stack + frame.msg] = r0
+			a0 = ctx
+			a1 = mem64[stack + frame.st]
+			addr.near @a2, d_dt_tiny
+			a3 = mem64[stack + frame.msg]
+			invoke emit_intent_finding_msg
+			.ht_next:
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ht_scan_loop
+			.ht_done:
+		end
+		ret
+	end
+
+// check_large_stack_frame(arg0=AdviseCtx*) — --intent
+align 4
+check_large_stack_frame:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, arch @ abi.s1, stmt_len @ abi.s2, cfg @ abi.s3, sym_len @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u64, st: u64, kind: u64, sid: u64, cur_sym: u64, cur_st: u64, cur_start: u64, cur_alloc: u64, max_alloc: u64, stopped: u64, ins: u64, mnem: u64, nops: u64, ops: u64, k: u64, op: u64, op1: u64, op2: u64, expr: u64, val: u64, rec: u64, meta: u64, succ: u64, mode: u64), align 16
+			ctx = a0
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
+			if t0 == 0 then
+				goto .ls_done
+			end
+			addr.near @a0, d_r_large_frame
+			invoke advise.is_rule_hidden
+			if r0 ~= 0 then
+				goto .ls_done
+			end
+			arch = mem64[state + sapphire.ST_ARCH]
+			cfg = mem64[ctx + advise.AC_CFG]
+			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
+			sym_len = mem64[state + sapphire.ST_SYM_LEN]
+			a0 = -1
+			mem64[stack + frame.cur_sym] = a0
+			a0 = 0
+			mem64[stack + frame.cur_alloc] = a0
+			mem64[stack + frame.max_alloc] = a0
+			mem64[stack + frame.stopped] = a0
+			mem64[stack + frame.idx] = a0
+			.ls_loop:
+			t0 = mem64[stack + frame.idx]
+			if t0 >=s stmt_len then
+				goto .ls_finish
+			end
+			a0 = t0
+			invoke core.stmt_ptr
+			mem64[stack + frame.st] = r0
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			mem64[stack + frame.kind] = t0
+			if t0 == sapphire.STMT_LABEL then
+				t0 = mem64[r0 + sapphire.SN_ARG1]
+				mem64[stack + frame.sid] = t0
+				if t0 >=s 0 then
+					if t0 <s sym_len then
+						a0 = t0
+						invoke core.sym_ptr
+						t1 = mem64[r0 + sapphire.SM_KIND]
+						if t1 == sapphire.SYM_LABEL then
+							t0 = mem64[stack + frame.cur_sym]
+							if t0 >=s 0 then
+								t1 = mem64[stack + frame.max_alloc]
+								movi @t0, 3584
+								if t1 >=s t0 then
+									a0 = ctx
+									a1 = mem64[stack + frame.cur_st]
+									a2 = mem64[stack + frame.cur_sym]
+									a3 = t1
+									invoke emit_large_stack_finding
+								end
+							end
+							t0 = mem64[stack + frame.sid]
+							mem64[stack + frame.cur_sym] = t0
+							t0 = mem64[stack + frame.st]
+							mem64[stack + frame.cur_st] = t0
+							t0 = mem64[stack + frame.idx]
+							mem64[stack + frame.cur_start] = t0
+							t0 = 0
+							mem64[stack + frame.cur_alloc] = t0
+							mem64[stack + frame.max_alloc] = t0
+							mem64[stack + frame.stopped] = t0
+						end
+					end
+				end
+				goto .ls_next
+			end
+			if t0 ~= sapphire.STMT_INSN then
+				goto .ls_next
+			end
+			t0 = mem64[stack + frame.cur_sym]
+			if t0 <s 0 then
+				goto .ls_next
+			end
+			t0 = mem64[stack + frame.stopped]
+			if t0 ~= 0 then
+				goto .ls_next
+			end
+			// Stop accumulating on a backward branch inside this function
+			t0 = mem64[stack + frame.idx]
+			t1 = advise.CF_SIZE
+			t0 *= t1
+			t0 += cfg
+			mem64[stack + frame.rec] = t0
+			t1 = mem64[t0 + advise.CF_META]
+			mem64[stack + frame.meta] = t1
+			t0 = t1
+			t0 &= advise.CFM_COND | advise.CFM_UNCOND
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.rec]
+				t1 = mem64[t0 + advise.CF_SUCC0]
+				t0 = mem64[stack + frame.cur_start]
+				if t1 >=s t0 then
+					t1 = mem64[stack + frame.idx]
+					if t0 <s t1 then
+						t0 = mem64[stack + frame.rec]
+						t0 = mem64[t0 + advise.CF_SUCC0]
+						if t0 <s t1 then
+							t1 = 1
+							mem64[stack + frame.stopped] = t1
+						end
+					end
+				end
+				t0 = mem64[stack + frame.rec]
+				t1 = mem64[t0 + advise.CF_SUCC1]
+				t0 = mem64[stack + frame.cur_start]
+				if t1 >=s t0 then
+					t1 = mem64[stack + frame.idx]
+					if t0 <s t1 then
+						t0 = mem64[stack + frame.rec]
+						t0 = mem64[t0 + advise.CF_SUCC1]
+						if t0 <s t1 then
+							t1 = 1
+							mem64[stack + frame.stopped] = t1
+						end
+					end
+				end
+				t0 = mem64[stack + frame.stopped]
+				if t0 ~= 0 then
+					goto .ls_next
+				end
+			end
+			// Unconditional forward jump to a shared epilogue/merge ends this path's frame delta
+			t0 = mem64[stack + frame.meta]
+			t0 &= advise.CFM_UNCOND
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.rec]
+				t1 = mem64[t0 + advise.CF_SUCC0]
+				t0 = mem64[stack + frame.idx]
+				if t1 >s t0 then
+					t0 += 1
+					if t1 >s t0 then
+						t0 = 0
+						mem64[stack + frame.cur_alloc] = t0
+					end
+				end
+			end
+			t0 = mem64[stack + frame.st]
+			t0 = mem64[t0 + sapphire.SN_ARG1]
+			mem64[stack + frame.ins] = t0
+			if t0 == 0 then
+				goto .ls_next
+			end
+			if arch == sapphire.ARCH_AARCH64 then
+				t0 = mem64[t0 + a64_enc.AI_MNEM]
+				mem64[stack + frame.mnem] = t0
+				if t0 == 0 then
+					goto .ls_next
+				end
+				a0 = t0
+				addr.near @a1, d_tbl_a_spadj
+				invoke streq_tbl
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.ins]
+					t0 = mem64[t0 + a64_enc.AI_NOPS]
+					mem64[stack + frame.nops] = t0
+					if t0 >=s 3 then
+						t0 = mem64[stack + frame.ins]
+						t0 += a64_enc.AI_OPS
+						mem64[stack + frame.ops] = t0
+						t1 = mem64[t0 + a64_enc.AO_KIND]
+						if t1 == a64_enc.AOP_REG then
+							t1 = mem64[t0 + a64_enc.AO_B]
+							if t1 == 31 then
+								t0 += a64_enc.AO_SIZE
+								mem64[stack + frame.op1] = t0
+								t1 = mem64[t0 + a64_enc.AO_KIND]
+								if t1 == a64_enc.AOP_REG then
+									t1 = mem64[t0 + a64_enc.AO_B]
+									if t1 == 31 then
+										t0 += a64_enc.AO_SIZE
+										mem64[stack + frame.op2] = t0
+										t1 = mem64[t0 + a64_enc.AO_KIND]
+										if t1 == a64_enc.AOP_IMM then
+											t1 = mem64[t0 + a64_enc.AO_E]
+											mem64[stack + frame.expr] = t1
+											a0 = mem64[stack + frame.st]
+											a1 = t1
+											invoke advise.eval_pure_i64
+											mem64[stack + frame.val] = r0
+											if r1 ~= 0 then
+												a0 = mem64[stack + frame.mnem]
+												addr.near @a1, d_m_sub
+												invoke sys.streq
+												t0 = mem64[stack + frame.cur_alloc]
+												t1 = mem64[stack + frame.val]
+												if r0 ~= 0 then
+													t0 += t1
+												else
+													t0 -= t1
+												end
+												if t0 <s 0 then
+													t0 = 0
+												end
+												mem64[stack + frame.cur_alloc] = t0
+												t1 = mem64[stack + frame.max_alloc]
+												if t0 >s t1 then
+													mem64[stack + frame.max_alloc] = t0
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				// Pre/post-indexed SP memory adjustment
+				t0 = mem64[stack + frame.ins]
+				t1 = mem64[t0 + a64_enc.AI_NOPS]
+				mem64[stack + frame.nops] = t1
+				t0 += a64_enc.AI_OPS
+				mem64[stack + frame.ops] = t0
+				t1 = 0
+				mem64[stack + frame.k] = t1
+				.ls_a64_mem:
+				t0 = mem64[stack + frame.k]
+				t1 = mem64[stack + frame.nops]
+				if t0 >=s t1 then
+					goto .ls_a64_mem_done
+				end
+				t1 = a64_enc.AO_SIZE
+				t0 *= t1
+				t1 = mem64[stack + frame.ops]
+				t0 += t1
+				mem64[stack + frame.op] = t0
+				t1 = mem64[t0 + a64_enc.AO_KIND]
+				if t1 ~= a64_enc.AOP_MEM then
+					goto .ls_a64_mem_next
+				end
+				t1 = mem64[t0 + a64_enc.AO_B]
+				if t1 ~= 31 then
+					goto .ls_a64_mem_next
+				end
+				t1 = mem64[t0 + a64_enc.AO_A]
+				mem64[stack + frame.mode] = t1
+				if t1 ~= a64_enc.AMEM_PRE then
+					if t1 ~= a64_enc.AMEM_POST then
+						goto .ls_a64_mem_next
+					end
+				end
+				t1 = mem64[t0 + a64_enc.AO_E]
+				mem64[stack + frame.expr] = t1
+				a0 = mem64[stack + frame.st]
+				a1 = t1
+				invoke advise.eval_pure_i64
+				mem64[stack + frame.val] = r0
+				if r1 ~= 0 then
+					t0 = mem64[stack + frame.cur_alloc]
+					t1 = mem64[stack + frame.val]
+					t0 -= t1
+					if t0 <s 0 then
+						t0 = 0
+					end
+					mem64[stack + frame.cur_alloc] = t0
+					t1 = mem64[stack + frame.max_alloc]
+					if t0 >s t1 then
+						mem64[stack + frame.max_alloc] = t0
+					end
+				end
+				.ls_a64_mem_next:
+				t0 = mem64[stack + frame.k]
+				t0 += 1
+				mem64[stack + frame.k] = t0
+				goto .ls_a64_mem
+				.ls_a64_mem_done:
+				a0 = mem64[stack + frame.mnem]
+				addr.near @a1, advise.m_ret
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.cur_alloc] = t0
+				end
+			else
+				t0 = mem64[t0 + x86_enc.XI_MNEM]
+				mem64[stack + frame.mnem] = t0
+				if t0 == 0 then
+					goto .ls_next
+				end
+				a0 = t0
+				addr.near @a1, advise.xm_push
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.cur_alloc]
+					t0 += 8
+					mem64[stack + frame.cur_alloc] = t0
+					t1 = mem64[stack + frame.max_alloc]
+					if t0 >s t1 then
+						mem64[stack + frame.max_alloc] = t0
+					end
+				else
+					a0 = mem64[stack + frame.mnem]
+					addr.near @a1, advise.xm_pop
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.cur_alloc]
+						t0 -= 8
+						if t0 <s 0 then
+							t0 = 0
+						end
+						mem64[stack + frame.cur_alloc] = t0
+					else
+						a0 = mem64[stack + frame.mnem]
+						addr.near @a1, d_tbl_x_spadj
+						invoke streq_tbl
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.ins]
+							t0 = mem64[t0 + x86_enc.XI_NOPS]
+							mem64[stack + frame.nops] = t0
+							if t0 >=s 2 then
+								t0 = mem64[stack + frame.ins]
+								t0 += x86_enc.XI_OPS
+								mem64[stack + frame.ops] = t0
+								t1 = mem64[t0 + x86_enc.XO_KIND]
+								if t1 == x86_enc.XOP_REG then
+									t1 = mem64[t0 + x86_enc.XO_RCLS]
+									a0 = 0
+									if t1 == x86_enc.XR_GP64 then
+										a0 = 1
+									elseif t1 == x86_enc.XR_GP32 then
+										a0 = 1
+									end
+									if a0 ~= 0 then
+										t1 = mem64[t0 + x86_enc.XO_RNUM]
+										if t1 == 4 then
+											t0 += x86_enc.XO_SIZE
+											mem64[stack + frame.op1] = t0
+											t1 = mem64[t0 + x86_enc.XO_KIND]
+											if t1 == x86_enc.XOP_IMM then
+												t1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+												mem64[stack + frame.expr] = t1
+												a0 = mem64[stack + frame.st]
+												a1 = t1
+												invoke advise.eval_pure_i64
+												mem64[stack + frame.val] = r0
+												if r1 ~= 0 then
+													a0 = mem64[stack + frame.mnem]
+													addr.near @a1, d_m_sub
+													invoke sys.streq
+													t0 = mem64[stack + frame.cur_alloc]
+													t1 = mem64[stack + frame.val]
+													if r0 ~= 0 then
+														t0 += t1
+													else
+														t0 -= t1
+													end
+													if t0 <s 0 then
+														t0 = 0
+													end
+													mem64[stack + frame.cur_alloc] = t0
+													t1 = mem64[stack + frame.max_alloc]
+													if t0 >s t1 then
+														mem64[stack + frame.max_alloc] = t0
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						else
+							a0 = mem64[stack + frame.mnem]
+							addr.near @a1, advise.m_ret
+							invoke sys.streq
+							if r0 ~= 0 then
+								t0 = 0
+								mem64[stack + frame.cur_alloc] = t0
+							end
+						end
+					end
+				end
+			end
+			.ls_next:
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ls_loop
+			.ls_finish:
+			t0 = mem64[stack + frame.cur_sym]
+			if t0 >=s 0 then
+				t1 = mem64[stack + frame.max_alloc]
+				movi @t0, 3584
+				if t1 >=s t0 then
+					a0 = ctx
+					a1 = mem64[stack + frame.cur_st]
+					a2 = mem64[stack + frame.cur_sym]
+					a3 = t1
+					invoke emit_large_stack_finding
+				end
+			end
+			.ls_done:
+		end
+		ret
+	end
+
 d_r_fp_bounce: byte "fp-gpr-bounce", 0
 d_r_stk_rel:   byte "stack-scratch-reload", 0
 d_r_setcc_br:  byte "unfused-setcc-branch", 0
@@ -4824,3 +7007,63 @@ d_s_p2m_can: byte "left shift (<<= log2(k))", 0
 d_s_p2m_evs: byte "pure constant multiplier is a power of two > 1", 0
 d_s_p2m_cs:  byte "latency & code size: 1-cycle shift vs. 3-cycle multiply + constant load", 0
 
+
+// ---- Issue #266 Rule Metadata ----
+d_r_cold_arm:    byte "cold-arm-pressure", 0
+d_r_tiny_callee: byte "hot-loop-tiny-callee", 0
+d_r_large_frame: byte "large-stack-frame", 0
+
+d_s_cold_m1: byte "Loop has ", 0
+d_s_cold_m2: byte " stack-traffic ops", 0
+d_s_cold_m3: byte "; cold branch arm at line ", 0
+d_s_cold_m4: byte " holds ", 0
+d_s_cold_m5: byte " live registers (high spill pressure).", 0
+d_s_cold_m6: byte " (high register/spill pressure).", 0
+d_s_cold_act: byte "loop with >=6 stack-traffic instructions and high-pressure branch arm", 0
+d_s_cold_can: byte "Outline the cold branch arm into a separate helper (@cold / noinline) to cut loop spill traffic.", 0
+d_s_cold_evs: byte "loop spans >=6 stack memory operations; branch arm peaks above sibling pressure or holds a call", 0
+d_s_cold_cs:  byte "intent question: outlining cold arm shrinks hot loop and reduces spill traffic", 0
+
+d_s_tiny_m1: byte "Cross-module call in loop to tiny leaf '", 0
+d_s_tiny_m2: byte "' (", 0
+d_s_tiny_m3: byte " insns).", 0
+d_s_tiny_act: byte "cross-module direct call inside loop to <=8-instruction leaf helper", 0
+d_s_tiny_can: byte "Inline this tiny leaf helper (or build with --opt max) to eliminate loop call overhead.", 0
+d_s_tiny_evs: byte "direct call inside backward-branch loop targets a different-module leaf function with 1..8 non-nop insns and ret", 0
+d_s_tiny_cs:  byte "intent question: removes call/return overhead on every loop iteration", 0
+
+d_s_lfrm_m1:  byte "Function '", 0
+d_s_lfrm_m2:  byte "' allocates ", 0
+d_s_lfrm_m3a: byte "B stack frame (approaches 4095B portable single-instruction limit).", 0
+d_s_lfrm_m3b: byte "B stack frame (exceeds 4095B portable single-instruction limit).", 0
+d_s_lfrm_act: byte "function stack frame >= 3584B", 0
+d_s_lfrm_can: byte "Consider shrinking local stack buffers, outlining large scratch storage, or moving cold buffers out of hot frames.", 0
+d_s_lfrm_evs: byte "sum of function prologue push/sub rsp or sub sp/stp pre-index stack adjustments reaches threshold", 0
+d_s_lfrm_cs:  byte "intent question: keeps frames within single-instruction immediate / low stack footprint", 0
+
+d_m_nop:     byte "nop", 0
+d_m_blr:     byte "blr", 0
+d_m_svc:     byte "svc", 0
+d_m_br:      byte "br", 0
+d_m_syscall: byte "syscall", 0
+d_m_sub:     byte "sub", 0
+d_m_b:       byte "b", 0
+d_m_add:     byte "add", 0
+d_m_stp:     byte "stp", 0
+d_m_ldp:     byte "ldp", 0
+d_m_stur:    byte "stur", 0
+d_m_ldur:    byte "ldur", 0
+d_m_strb:    byte "strb", 0
+d_m_ldrb:    byte "ldrb", 0
+d_m_strh:    byte "strh", 0
+d_m_ldrh:    byte "ldrh", 0
+d_m_ldrsw:   byte "ldrsw", 0
+
+align 8
+d_tbl_a_spmem: qword d_m_ldr - d_tbl_a_spmem, d_m_str - d_tbl_a_spmem, d_m_stp - d_tbl_a_spmem, d_m_ldp - d_tbl_a_spmem, d_m_stur - d_tbl_a_spmem, d_m_ldur - d_tbl_a_spmem, d_m_strb - d_tbl_a_spmem, d_m_ldrb - d_tbl_a_spmem, d_m_strh - d_tbl_a_spmem, d_m_ldrh - d_tbl_a_spmem, d_m_ldrsw - d_tbl_a_spmem, 0
+d_tbl_a_spadj: qword d_m_sub - d_tbl_a_spadj, d_m_add - d_tbl_a_spadj, 0
+d_tbl_x_spadj: qword d_m_sub - d_tbl_x_spadj, d_m_add - d_tbl_x_spadj, 0
+
+d_dt_cold: qword d_r_cold_arm - d_dt_cold, d_s_cold_m1 - d_dt_cold, d_s_cold_act - d_dt_cold, d_s_cold_can - d_dt_cold, d_s_cold_evs - d_dt_cold, d_s_cold_cs - d_dt_cold
+d_dt_tiny: qword d_r_tiny_callee - d_dt_tiny, d_s_tiny_m1 - d_dt_tiny, d_s_tiny_act - d_dt_tiny, d_s_tiny_can - d_dt_tiny, d_s_tiny_evs - d_dt_tiny, d_s_tiny_cs - d_dt_tiny
+d_dt_frame: qword d_r_large_frame - d_dt_frame, d_s_lfrm_m1 - d_dt_frame, d_s_lfrm_act - d_dt_frame, d_s_lfrm_can - d_dt_frame, d_s_lfrm_evs - d_dt_frame, d_s_lfrm_cs - d_dt_frame

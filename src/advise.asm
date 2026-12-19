@@ -6197,6 +6197,12 @@ run_advise:
 				invoke advise_intent.check_pow2_imul
 				a0 = ctx
 				invoke advise_intent.check_perf_antipatterns
+				a0 = ctx
+				invoke advise_intent.check_cold_arm_pressure
+				a0 = ctx
+				invoke advise_intent.check_hot_loop_tiny_callee
+				a0 = ctx
+				invoke advise_intent.check_large_stack_frame
 			end
 
 			// 4b1. Style & idiom linter (--lint / default advise / --pin-safe)

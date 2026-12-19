@@ -13,6 +13,9 @@ check_unfused_setcc_branch:
 check_div_in_loop:
 check_pow2_imul:
 check_perf_antipatterns:
+check_cold_arm_pressure:
+check_hot_loop_tiny_callee:
+check_large_stack_frame:
     do
         ret
     end
