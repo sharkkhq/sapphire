@@ -1551,6 +1551,120 @@ export function test_corphish_negative(a: *TestArena): i32
     return 0
 end
 
+// ---- Test 10: Cross-Pack Content-Addressed External BLAKE3 References ----
+export function test_external_cas_refs(a: *TestArena): i32
+    fill_pattern((&a.src_big[0]) as *u8, 81920, 73)
+
+    // 1. Build shared CAS pack (pack_a) storing Corphish-compressed immutable asset
+    local cfg_sh: spk.SpkBuildConfig
+    local _z = smem.zero((&cfg_sh) as *u8, sizeof(spk.SpkBuildConfig))
+    cfg_sh.out_buf = (&a.pack_a[0]) as *u8
+    cfg_sh.out_cap = 524288
+    cfg_sh.work_buf = (&a.work[0]) as *u8
+    cfg_sh.work_cap = 2097152
+    cfg_sh.max_entries = 8
+    cfg_sh.max_blobs = 8
+    cfg_sh.max_chunks = 32
+    cfg_sh.strings_cap = 512
+    cfg_sh.flags = spk.SPK_F_CONTENT_DEDUP
+    cfg_sh.chunk_bytes = spk.SPK_CHUNK_BYTES_DEFAULT
+    cfg_sh.page_shift = spk.SPK_PAGE_SHIFT_MIN
+    cfg_sh.default_codec = spk.SPK_COMP_CORPHISH
+
+    local bsh: spk.SpkBuilder
+    if spk.spk_build_init(&bsh, &cfg_sh) ~= spk.SPK_OK then return 1001 end
+    local p_sh: [8]u8
+    fill_str4((&p_sh[0]) as *u8, 99, 97, 115, 47); fill_str4((&p_sh[4]) as *u8, 115, 116, 111, 110) // "cas/ston"
+    local req_sh: spk.SpkBuildAddReq
+    _z = smem.zero((&req_sh) as *u8, sizeof(spk.SpkBuildAddReq))
+    req_sh.path = (&p_sh[0]) as *const u8
+    req_sh.path_len = 8
+    req_sh.payload = (&a.src_big[0]) as *const u8
+    req_sh.payload_len = 81920
+    req_sh.codec = spk.SPK_COMP_CORPHISH
+    if spk.spk_build_add(&bsh, &req_sh) ~= spk.SPK_OK then return 1002 end
+    local sh_len: usize = 0
+    if spk.spk_build_finish(&bsh, &sh_len) ~= spk.SPK_OK then return 1003 end
+
+    local arch_sh: spk.SpkArchive
+    if spk.spk_validate((&a.pack_a[0]) as *const u8, sh_len, &arch_sh, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_OK then return 1004 end
+    local be_sh: spk.SpkBlobEntry
+    if spk.spk_get_blob(&arch_sh, 0, &be_sh) ~= spk.SPK_OK then return 1005 end
+
+    // 2. Build thin zone pack (pack_b) with TWO external BLAKE3 refs -> deduplicates to 1 external blob, 0 payload bytes!
+    local cfg_z: spk.SpkBuildConfig
+    _z = smem.zero((&cfg_z) as *u8, sizeof(spk.SpkBuildConfig))
+    cfg_z.out_buf = (&a.pack_b[0]) as *u8
+    cfg_z.out_cap = 65536
+    cfg_z.work_buf = (&a.work[0]) as *u8
+    cfg_z.work_cap = 262144
+    cfg_z.max_entries = 8
+    cfg_z.max_blobs = 8
+    cfg_z.max_chunks = 8
+    cfg_z.strings_cap = 512
+    cfg_z.flags = spk.SPK_F_CONTENT_DEDUP
+    cfg_z.chunk_bytes = spk.SPK_CHUNK_BYTES_DEFAULT
+    cfg_z.page_shift = spk.SPK_PAGE_SHIFT_MIN
+    cfg_z.default_codec = spk.SPK_COMP_NONE
+
+    local bz: spk.SpkBuilder
+    if spk.spk_build_init(&bz, &cfg_z) ~= spk.SPK_OK then return 1006 end
+    local pz0: [8]u8
+    local pz1: [8]u8
+    fill_str4((&pz0[0]) as *u8, 122, 111, 110, 47); fill_str4((&pz0[4]) as *u8, 116, 101, 120, 48) // "zon/tex0"
+    fill_str4((&pz1[0]) as *u8, 122, 111, 110, 47); fill_str4((&pz1[4]) as *u8, 116, 101, 120, 49) // "zon/tex1"
+
+    local ereq: spk.SpkBuildExtReq
+    _z = smem.zero((&ereq) as *u8, sizeof(spk.SpkBuildExtReq))
+    ereq.path = (&pz0[0]) as *const u8; ereq.path_len = 8
+    ereq.blake3_256 = (&be_sh.blake3_256[0]) as *const u8
+    ereq.logical_bytes = 81920
+    if spk.spk_build_add_external(&bz, &ereq) ~= spk.SPK_OK then return 1007 end
+    ereq.path = (&pz1[0]) as *const u8
+    if spk.spk_build_add_external(&bz, &ereq) ~= spk.SPK_OK then return 1008 end
+    local z_len: usize = 0
+    if spk.spk_build_finish(&bz, &z_len) ~= spk.SPK_OK then return 1009 end
+
+    local arch_z: spk.SpkArchive
+    if spk.spk_validate((&a.pack_b[0]) as *const u8, z_len, &arch_z, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_OK then return 1010 end
+    if (arch_z.hdr.flags & spk.SPK_F_HAS_EXTERNAL_REFS) == 0 then return 1011 end
+    if arch_z.hdr.dir_count ~= 2 or arch_z.meta.blob_count ~= 1 or arch_z.hdr.payload_bytes ~= 0 then return 1012 end
+
+    // 3. Single-pack reads on external blob return SPK_ERR_EXTERNAL; spk_find_blob_by_blake3 skips external stubs
+    local dir_z: u32 = 0
+    if spk.spk_find(&arch_z, (&pz0[0]) as *const u8, 8, &dir_z) ~= spk.SPK_OK then return 1013 end
+    local slp: *const u8 = nil; local sll: usize = 0
+    if spk.spk_slice_raw(&arch_z, dir_z, &slp, &sll) ~= spk.SPK_ERR_EXTERNAL then return 1014 end
+    local rr: spk.SpkReadRange
+    _z = smem.zero((&rr) as *u8, sizeof(spk.SpkReadRange))
+    rr.dir_idx = dir_z; rr.off = 0; rr.len = 64
+    rr.dst = (&a.out_crph[0]) as *u8; rr.scratch = (&a.scratch[0]) as *u8; rr.scratch_cap = 524288
+    if spk.spk_read_range(&arch_z, &rr) ~= spk.SPK_ERR_EXTERNAL then return 1015 end
+    local dummy_bi: u32 = 0
+    if spk.spk_find_blob_by_blake3(&arch_z, (&be_sh.blake3_256[0]) as *const u8, &dummy_bi) ~= spk.SPK_ERR_NOT_FOUND then return 1016 end
+
+    // 4. Cross-pack resolution: zone DirEntry -> external blake3_256 -> shared CAS pack -> O(1) spk_read_blob_range!
+    local de_z: spk.SpkDirEntry
+    local be_z: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch_z, dir_z, &de_z) ~= spk.SPK_OK then return 1017 end
+    if spk.spk_get_blob(&arch_z, de_z.blob_index, &be_z) ~= spk.SPK_OK then return 1018 end
+    local res_bi: u32 = 0
+    if spk.spk_find_blob_by_blake3(&arch_sh, (&be_z.blake3_256[0]) as *const u8, &res_bi) ~= spk.SPK_OK then return 1019 end
+    rr.off = 65500; rr.len = 128
+    if spk.spk_read_blob_range(&arch_sh, res_bi, &rr) ~= spk.SPK_OK then return 1020 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, ((&a.src_big[0]) as usize + 65500) as *const u8, 128) then return 1021 end
+
+    // 5. Adversarial tamper: strip SPK_F_HAS_EXTERNAL_REFS from header -> spk_validate MUST reject!
+    local hdr_m: spk.SpkHeader
+    _z = smem.copy((&hdr_m) as *u8, (&a.pack_b[0]) as *const u8, sizeof(spk.SpkHeader))
+    hdr_m.flags = hdr_m.flags & (~spk.SPK_F_HAS_EXTERNAL_REFS)
+    hdr_m.header_crc32c = crc32c.hash((&hdr_m) as *const u8, 60)
+    _z = smem.copy((&a.pack_b[0]) as *u8, (&hdr_m) as *const u8, sizeof(spk.SpkHeader))
+    if spk.spk_validate((&a.pack_b[0]) as *const u8, z_len, &arch_z, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_ERR_INVAL then return 1022 end
+
+    return 0
+end
+
 end
 EOF
 
@@ -1785,6 +1899,13 @@ host_main:
 			movi @a1, tn_9_e - tn_9
 			invoke report_result
 
+			addr @a0, test_arena
+			invoke tcore.test_external_cas_refs
+			a2 := r0
+			addr @a0, tn_10
+			movi @a1, tn_10_e - tn_10
+			invoke report_result
+
 			addr @a0, s_ratio_1
 			movi @a1, s_ratio_1_e - s_ratio_1
 			invoke print_str
@@ -1854,6 +1975,8 @@ tn_8: byte "8. Single-frame seekable SPK_COMP_CORPHISH (ENDEAVOR + FACADE_AUTO) 
 tn_8_e:
 tn_9: byte "9. Corphish negative matrix (undersized scratch, tampered payload, invalid flags/tier/facade)"
 tn_9_e:
+tn_10: byte "10. Cross-pack external BLAKE3 CAS refs (spk_build_add_external, SPK_ERR_EXTERNAL, spk_read_blob_range)"
+tn_10_e:
 s_ratio_1: byte "  [INFO] Corphish stored bytes: chunked VG (81920B) = "
 s_ratio_1_e:
 s_ratio_2: byte "B, chunked WG (81920B) = "

@@ -3731,5 +3731,5 @@ end
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/simd/cpu.asm ver=1.0.0 blake3=73df4ca3bfae8cf60cae567dc2130a8794573828acdbae7a8e1479217ec75cf1
 // @hydro-input kind=asm path=std/simd/dispatch.asm ver=1.0.0 blake3=878b4bc99962adfd3bd87a737a6fb3f88de8c502258ba32eec298b62b25db7b3
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=22dc8e25cf34e9597056db994718bb4dfa5ce52e5a91c967fb97d105dc0f8a17
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=e3cf34edc57dcaf34e9d9b98bdbfa2303edf78a9ecd115b51cb0f68021c1f05b
 // @hydro-provenance-end

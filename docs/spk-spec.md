@@ -56,9 +56,11 @@ Optional Trailer (when SPK_F_HAS_TAIL_DIGEST is set):
 | `SPK_F_CONTENT_DEDUP` | `1 << 0` | Deduplicate identical payloads by `BLAKE3-256` |
 | `SPK_F_MMAP_ALIGNED` | `1 << 1` | Align uncompressed blobs to `1 << page_shift` |
 | `SPK_F_HAS_TAIL_DIGEST` | `1 << 2` | Trailing 32-byte `BLAKE3-256` over `[0..file_bytes-32)` |
+| `SPK_F_HAS_EXTERNAL_REFS` | `1 << 3` | Archive may contain `SPK_BLOB_F_EXTERNAL` blobs resolved by `BLAKE3-256` across mounted packs |
 | `SPK_DIR_F_TOMBSTONE` | `1 << 0` | Tombstone entry (`blob_index == 0xFFFFFFFF`) |
 | `SPK_BLOB_F_PAGE_ALIGNED` | `1 << 0` | `payload_off` is aligned to `1 << page_shift` |
 | `SPK_BLOB_F_SEEKABLE_FRAME` | `1 << 1` | Single-frame seekable `CRPH` blob (`codec == SPK_COMP_CORPHISH`, `chunk_count == 1` with `rel_off == 0` and `desc.stored_bytes == b.stored_bytes` when non-empty; `FLAG_SEEK_TABLE \| FLAG_INDEPENDENT`, or raw fallback if `stored_bytes == logical_bytes`) |
+| `SPK_BLOB_F_EXTERNAL` | `1 << 2` | External content-addressed reference (`SPK_F_HAS_EXTERNAL_REFS` required; `codec == SPK_COMP_NONE`, `payload_off == 0`, `stored_bytes == 0`, `first_chunk == 0`, `chunk_count == 0`; `blake3_256` + `logical_bytes` identify the immutable asset in any mounted shared pack) |
 | `SPK_CORPHISH_DEC_SCRATCH_64K` | `163840` | Corphish codec scratch bytes for `qlog=16` (note: `spk_read_range` requires `align_up(chunk_or_qsize, 8) + codec_scratch` in `req.scratch`) |
 | `SPK_CORPHISH_DEC_SCRATCH_BYTES` | `294912` | Corphish codec scratch bytes for `qlog=17` (note: `spk_read_range` requires `align_up(chunk_or_qsize, 8) + codec_scratch` in `req.scratch`) |
 

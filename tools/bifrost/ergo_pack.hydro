@@ -119,6 +119,39 @@ export struct PackTexLoadDesc
 end
 const assert(sizeof(PackTexLoadDesc) == 64)
 
+export struct TexResidencyEntry
+	blake3_256: [32]u8
+	tex:        bt.Texture
+	hdr:        tex.TexHeader
+	refcount:   u32
+	last_epoch: u32
+	state:      u32 // 0 = empty, 1 = resident
+	_pad0:      u32
+end
+
+export struct TexResidencyCache
+	entries: *TexResidencyEntry
+	cap:     u32
+	count:   u32
+	epoch:   u32
+	_pad0:   u32
+end
+const assert(sizeof(TexResidencyCache) == 24)
+
+export struct TexCacheAcquireDesc
+	dev:         *bt.Device
+	pack:        *const AssetPack
+	key_kind:    u32
+	key_len:     u32
+	key_ptr:     *const u8
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_slot:    *u32
+end
+const assert(sizeof(TexCacheAcquireDesc) == 64)
+
 // ============================================================================
 // 3. MEX1 / MATS / SKEL Scene & Geometry Loader Descriptor
 // ============================================================================
@@ -406,6 +439,20 @@ export function pack_find_path(p: *const AssetPack, path: *const u8, path_len: u
 		return _map_spk_err(rc)
 	end
 
+	// Transparent cross-pack resolution for SPK_BLOB_F_EXTERNAL BLAKE3 references
+	if (be.flags & spk.SPK_BLOB_F_EXTERNAL) ~= 0 then
+		local rloc: PackLoc
+		local rrc = pack_find_blake3(p, (&be.blake3_256[0]) as *const u8, &rloc)
+		if rrc ~= bt.OK then
+			return rrc
+		end
+		if rloc.logical_bytes ~= be.logical_bytes then
+			return bt.ERR_INVALID
+		end
+		out_loc.* = rloc
+		return bt.OK
+	end
+
 	out_loc.* = {
 		pack_idx      = pack_idx,
 		dir_idx       = dir_idx,
@@ -433,22 +480,9 @@ export function pack_find_blake3(p: *const AssetPack, hash32: *const u8, out_loc
 			if rc ~= spk.SPK_OK then
 				return _map_spk_err(rc)
 			end
-
-			// Resolve matching dir_idx so seekable compressed reads via spk_read_range work seamlessly
-			local dir_idx: u32 = PACK_DIR_NONE
-			for d in 0 ..< arch.hdr.dir_count do
-				local de: spk.SpkDirEntry
-				if spk.spk_get_dir(arch, d, &de) == spk.SPK_OK then
-					if (de.flags & spk.SPK_DIR_F_TOMBSTONE) == 0 and de.blob_index == blob_idx then
-						dir_idx = d
-						break
-					end
-				end
-			end
-
 			out_loc.* = {
 				pack_idx      = i,
-				dir_idx       = dir_idx,
+				dir_idx       = PACK_DIR_NONE,
 				blob_idx      = blob_idx,
 				comp_kind     = be.codec as u32,
 				logical_bytes = be.logical_bytes
@@ -520,8 +554,8 @@ export function pack_slice_or_read(p: *const AssetPack, loc: *const PackLoc, req
 		return bt.OK
 	end
 
-	// Seekable compressed read path (LZ4 / ZSTD) into caller destination buffer
-	if req.dst == nil or req.dst_cap < read_len or loc.dir_idx == PACK_DIR_NONE then
+	// Seekable compressed read path (LZ4 / ZSTD / Corphish) via O(1) blob_idx
+	if req.dst == nil or req.dst_cap < read_len then
 		return bt.ERR_OOM
 	end
 
@@ -534,7 +568,7 @@ export function pack_slice_or_read(p: *const AssetPack, loc: *const PackLoc, req
 		scratch     = req.scratch,
 		scratch_cap = req.scratch_cap as usize
 	}
-	local rc = spk.spk_read_range(arch, &rr)
+	local rc = spk.spk_read_blob_range(arch, loc.blob_idx, &rr)
 	if rc ~= spk.SPK_OK then
 		return _map_spk_err(rc)
 	end
@@ -1084,6 +1118,165 @@ export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc)
 		out_hdr     = desc.out_hdr
 	}
 	return tex_load_memory(&udesc)
+end
+
+// ============================================================================
+// 2b. Content-Addressed Persistent GPU Texture Residency Cache (BLAKE3-256)
+// ============================================================================
+
+export function pack_tex_cache_init(c: *TexResidencyCache, entries: *TexResidencyEntry, cap: u32): i32
+	if c == nil or entries == nil or cap == 0 then
+		return bt.ERR_INVALID
+	end
+	local _z = smem.zero(entries as *u8, (cap as usize) * sizeof(TexResidencyEntry))
+	c.entries = entries
+	c.cap     = cap
+	c.count   = 0
+	c.epoch   = 1
+	c._pad0   = 0
+	return bt.OK
+end
+
+export function pack_tex_cache_advance_epoch(c: *TexResidencyCache): u32
+	if c == nil then return 0 end
+	c.epoch = c.epoch + 1
+	return c.epoch
+end
+
+export function pack_tex_cache_release(c: *TexResidencyCache, slot: u32): i32
+	if c == nil or c.entries == nil or slot >= c.cap then
+		return bt.ERR_INVALID
+	end
+	local e = &c.entries[slot as usize]
+	if e.state == 0 then
+		return bt.ERR_INVALID
+	end
+	if e.refcount > 0 then
+		e.refcount = e.refcount - 1
+	end
+	return bt.OK
+end
+
+export function pack_tex_cache_evict_unused(c: *TexResidencyCache, dev: *bt.Device, min_epoch: u32): u32
+	if c == nil or c.entries == nil or dev == nil then return 0 end
+	local evicted: u32 = 0
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 and e.refcount == 0 and e.last_epoch < min_epoch then
+			local _f = bf.free_texture(dev, &e.tex)
+			local _z = smem.zero(e as *u8, sizeof(TexResidencyEntry))
+			if c.count > 0 then c.count = c.count - 1 end
+			evicted = evicted + 1
+		end
+		i = i + 1
+	end
+	return evicted
+end
+
+export function pack_tex_cache_destroy(c: *TexResidencyCache, dev: *bt.Device)
+	if c == nil or c.entries == nil or dev == nil then return end
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 then
+			local _f = bf.free_texture(dev, &e.tex)
+			local _z = smem.zero(e as *u8, sizeof(TexResidencyEntry))
+		end
+		i = i + 1
+	end
+	c.count = 0
+end
+
+export function pack_tex_cache_acquire(c: *TexResidencyCache, desc: *const TexCacheAcquireDesc): i32
+	if c == nil or c.entries == nil or c.cap == 0 or desc == nil or desc.dev == nil or desc.pack == nil or desc.key_ptr == nil or desc.out_slot == nil then
+		return bt.ERR_INVALID
+	end
+
+	// 1. Resolve key -> resident PackLoc + canonical 32-byte BLAKE3-256 content hash
+	local loc: PackLoc
+	local rc: i32 = bt.ERR_INVALID
+	if desc.key_kind == PACK_TEX_BY_PATH then
+		rc = pack_find_path(desc.pack, desc.key_ptr, desc.key_len, &loc)
+	elseif desc.key_kind == PACK_TEX_BY_BLAKE3 then
+		rc = pack_find_blake3(desc.pack, desc.key_ptr, &loc)
+	else
+		return bt.ERR_INVALID
+	end
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local arch = &desc.pack.sources[loc.pack_idx as usize].arch
+	local be: spk.SpkBlobEntry
+	local brc = spk.spk_get_blob(arch, loc.blob_idx, &be)
+	if brc ~= spk.SPK_OK then
+		return _map_spk_err(brc)
+	end
+
+	// 2. Fast O(N) scan for already-resident BLAKE3-256 GPU texture (shared across meshes & zones!)
+	local free_slot: u32 = PACK_DIR_NONE
+	local lru_slot: u32 = PACK_DIR_NONE
+	local lru_epoch: u32 = 0xFFFFFFFF
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 then
+			if smem.eq((&e.blake3_256[0]) as *const u8, (&be.blake3_256[0]) as *const u8, 32) then
+				e.refcount   = e.refcount + 1
+				e.last_epoch = c.epoch
+				desc.out_slot.* = i
+				return bt.OK
+			end
+			if e.refcount == 0 and e.last_epoch < lru_epoch then
+				lru_epoch = e.last_epoch
+				lru_slot  = i
+			end
+		elseif free_slot == PACK_DIR_NONE then
+			free_slot = i
+		end
+		i = i + 1
+	end
+
+	// 3. Allocate empty slot or evict oldest unused (refcount == 0) LRU slot
+	local dst_slot: u32 = free_slot
+	if dst_slot == PACK_DIR_NONE then
+		if lru_slot == PACK_DIR_NONE then
+			return bt.ERR_OOM
+		end
+		local ev = &c.entries[lru_slot as usize]
+		local _f = bf.free_texture(desc.dev, &ev.tex)
+		local _z = smem.zero(ev as *u8, sizeof(TexResidencyEntry))
+		if c.count > 0 then c.count = c.count - 1 end
+		dst_slot = lru_slot
+	end
+
+	// 4. Load & upload directly to GPU (BCn + independent per-mip Corphish/ZSTD/LZ4!)
+	local ent = &c.entries[dst_slot as usize]
+	local ldesc: PackTexLoadDesc = {
+		dev         = desc.dev,
+		key_kind    = PACK_TEX_BY_BLAKE3,
+		key_len     = 32,
+		key_ptr     = (&be.blake3_256[0]) as *const u8,
+		mip_level   = desc.mip_level,
+		mem_flags   = desc.mem_flags,
+		scratch     = desc.scratch,
+		scratch_cap = desc.scratch_cap,
+		out_tex     = &ent.tex,
+		out_hdr     = &ent.hdr
+	}
+	rc = pack_load_tex(desc.pack, &ldesc)
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local _cp = smem.copy((&ent.blake3_256[0]) as *u8, (&be.blake3_256[0]) as *const u8, 32)
+	ent.refcount   = 1
+	ent.last_epoch = c.epoch
+	ent.state      = 1
+	c.count        = c.count + 1
+	desc.out_slot.* = dst_slot
+	return bt.OK
 end
 
 // ============================================================================

@@ -17,6 +17,7 @@ export const SPK_ERR_CORRUPT:     i32 = -2
 export const SPK_ERR_NOT_FOUND:   i32 = -3
 export const SPK_ERR_NO_SPACE:    i32 = -4
 export const SPK_ERR_UNSUPPORTED: i32 = -5
+export const SPK_ERR_EXTERNAL:    i32 = -6
 
 // ---- Wire Constants ----
 export const SPK1_MAGIC:               u32 = 0x314B5053 // "SPK1" LE
@@ -40,7 +41,8 @@ export const SPK_COMP_CORPHISH:        u8 = 3
 export const SPK_F_CONTENT_DEDUP:      u32 = 1
 export const SPK_F_MMAP_ALIGNED:       u32 = 2
 export const SPK_F_HAS_TAIL_DIGEST:    u32 = 4
-export const SPK_F_KNOWN_MASK:         u32 = 7
+export const SPK_F_HAS_EXTERNAL_REFS:  u32 = 8
+export const SPK_F_KNOWN_MASK:         u32 = 15
 
 // SpkDirEntry.flags
 export const SPK_DIR_F_TOMBSTONE:      u32 = 1
@@ -50,7 +52,8 @@ export const SPK_TOMBSTONE_BLOB_INDEX: u32 = 0xFFFFFFFF
 // SpkBlobEntry.flags
 export const SPK_BLOB_F_PAGE_ALIGNED:   u8 = 1
 export const SPK_BLOB_F_SEEKABLE_FRAME: u8 = 2
-export const SPK_BLOB_F_KNOWN_MASK:     u8 = 3
+export const SPK_BLOB_F_EXTERNAL:       u8 = 4
+export const SPK_BLOB_F_KNOWN_MASK:     u8 = 7
 
 // Scratch size constants (bytes, caller-owned)
 export const SPK_BLAKE3_CTX_BYTES:           usize = 1872
@@ -213,6 +216,16 @@ export struct SpkBuildAddReq
     _pad0:            u8
 end
 const assert(sizeof(SpkBuildAddReq) == 40)
+
+export struct SpkBuildExtReq
+    path:             *const u8
+    path_len:         usize
+    blake3_256:       *const u8 // 32-byte immutable BLAKE3-256 content hash
+    logical_bytes:    u64       // exact uncompressed asset length
+    asset_magic_kind: u16
+    _pad0:            [6]u8
+end
+const assert(sizeof(SpkBuildExtReq) == 40)
 
 export struct SpkBuilder
     out_buf:         *u8
@@ -615,6 +628,19 @@ function validate_dir_and_blobs(data: *const u8, hdr: *const SpkHeader, meta: *c
         if b.reserved0 ~= 0 or b.reserved1 ~= 0 then
             return SPK_ERR_INVAL
         end
+        if (b.flags & SPK_BLOB_F_EXTERNAL) ~= 0 then
+            if (hdr.flags & SPK_F_HAS_EXTERNAL_REFS) == 0 then
+                return SPK_ERR_INVAL
+            end
+            if b.flags ~= SPK_BLOB_F_EXTERNAL or b.codec ~= SPK_COMP_NONE then
+                return SPK_ERR_INVAL
+            end
+            if b.payload_off ~= 0 or b.stored_bytes ~= 0 or b.first_chunk ~= 0 or b.chunk_count ~= 0 then
+                return SPK_ERR_INVAL
+            end
+            bi = bi + 1
+            continue
+        end
         if b.payload_off < hdr.payload_off then
             return SPK_ERR_INVAL
         end
@@ -930,7 +956,7 @@ export function spk_find_blob_by_blake3(arch: *const SpkArchive, hash32: *const 
         local b: SpkBlobEntry
         local bp: *const u8 = (blobs_base + ((bi as usize) * sizeof(SpkBlobEntry))) as *const u8
         local _ = smem.copy((&b) as *u8, bp, sizeof(SpkBlobEntry))
-        if smem.eq((&b.blake3_256[0]) as *const u8, hash32, 32) then
+        if (b.flags & SPK_BLOB_F_EXTERNAL) == 0 and smem.eq((&b.blake3_256[0]) as *const u8, hash32, 32) then
             out_blob_idx.* = bi
             return SPK_OK
         end
@@ -956,6 +982,9 @@ export function spk_slice_raw(arch: *const SpkArchive, dir_idx: u32, out_ptr: **
     if berr ~= SPK_OK then
         return berr
     end
+    if (b.flags & SPK_BLOB_F_EXTERNAL) ~= 0 then
+        return SPK_ERR_EXTERNAL
+    end
     if b.codec ~= SPK_COMP_NONE then
         return SPK_ERR_UNSUPPORTED
     end
@@ -964,22 +993,9 @@ export function spk_slice_raw(arch: *const SpkArchive, dir_idx: u32, out_ptr: **
     return SPK_OK
 end
 
-export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange): i32
-    if arch == nil or req == nil then
-        return SPK_ERR_INVAL
-    end
-    local d: SpkDirEntry
-    local derr: i32 = spk_get_dir(arch, req.dir_idx, &d)
-    if derr ~= SPK_OK then
-        return derr
-    end
-    if (d.flags & SPK_DIR_F_TOMBSTONE) ~= 0 then
-        return SPK_ERR_NOT_FOUND
-    end
-    local b: SpkBlobEntry
-    local berr: i32 = spk_get_blob(arch, d.blob_index, &b)
-    if berr ~= SPK_OK then
-        return berr
+function _read_blob_range_inner(arch: *const SpkArchive, b: *const SpkBlobEntry, req: *const SpkReadRange): i32
+    if (b.flags & SPK_BLOB_F_EXTERNAL) ~= 0 then
+        return SPK_ERR_EXTERNAL
     end
     if not range_ok(req.off, req.len as u64, b.logical_bytes) then
         return SPK_ERR_INVAL
@@ -1185,6 +1201,38 @@ export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange
     return SPK_OK
 end
 
+export function spk_read_blob_range(arch: *const SpkArchive, blob_idx: u32, req: *const SpkReadRange): i32
+    if arch == nil or req == nil then
+        return SPK_ERR_INVAL
+    end
+    local b: SpkBlobEntry
+    local berr: i32 = spk_get_blob(arch, blob_idx, &b)
+    if berr ~= SPK_OK then
+        return berr
+    end
+    return _read_blob_range_inner(arch, &b, req)
+end
+
+export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange): i32
+    if arch == nil or req == nil then
+        return SPK_ERR_INVAL
+    end
+    local d: SpkDirEntry
+    local derr: i32 = spk_get_dir(arch, req.dir_idx, &d)
+    if derr ~= SPK_OK then
+        return derr
+    end
+    if (d.flags & SPK_DIR_F_TOMBSTONE) ~= 0 then
+        return SPK_ERR_NOT_FOUND
+    end
+    local b: SpkBlobEntry
+    local berr: i32 = spk_get_blob(arch, d.blob_index, &b)
+    if berr ~= SPK_OK then
+        return berr
+    end
+    return _read_blob_range_inner(arch, &b, req)
+end
+
 end
 
 // ---- Deterministic SPK1 Builder ----
@@ -1329,7 +1377,7 @@ function builder_find_dedup_blob(b: *const SpkBuilder, digest: *const u8, logica
         local be: SpkBlobEntry
         local bp: *const u8 = ((b.blobs as usize) + ((i as usize) * sizeof(SpkBlobEntry))) as *const u8
         local _ = smem.copy((&be) as *u8, bp, sizeof(SpkBlobEntry))
-        if be.logical_bytes == logical_bytes and be.codec == codec and (be.flags & SPK_BLOB_F_SEEKABLE_FRAME) == seekable_flag and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
+        if (be.flags & SPK_BLOB_F_EXTERNAL) == 0 and be.logical_bytes == logical_bytes and be.codec == codec and (be.flags & SPK_BLOB_F_SEEKABLE_FRAME) == seekable_flag and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
             if need_page_mask == 0 or ((be.flags & SPK_BLOB_F_PAGE_ALIGNED) ~= 0 and (be.payload_off & need_page_mask) == 0) then
                 return i, true
             end
@@ -1691,6 +1739,87 @@ export function spk_build_add_tombstone(b: *SpkBuilder, path: *const u8, path_le
     de.asset_magic_kind = 0
     de.blob_index = SPK_TOMBSTONE_BLOB_INDEX
     de.flags = SPK_DIR_F_TOMBSTONE
+    local dep: *u8 = ((b.dirs as usize) + ((b.dir_count as usize) * sizeof(SpkDirEntry))) as *u8
+    local _ = smem.copy(dep, (&de) as *const u8, sizeof(SpkDirEntry))
+    b.dir_count = b.dir_count + 1
+    return SPK_OK
+end
+
+function builder_find_ext_blob(b: *const SpkBuilder, digest: *const u8, logical_bytes: u64): (u32, bool)
+    local i: u32 = 0
+    while i < b.blob_count do
+        local be: SpkBlobEntry
+        local bp: *const u8 = ((b.blobs as usize) + ((i as usize) * sizeof(SpkBlobEntry))) as *const u8
+        local _ = smem.copy((&be) as *u8, bp, sizeof(SpkBlobEntry))
+        if (be.flags & SPK_BLOB_F_EXTERNAL) ~= 0 and be.logical_bytes == logical_bytes and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
+            return i, true
+        end
+        i = i + 1
+    end
+    return 0, false
+end
+
+export function spk_build_add_external(b: *SpkBuilder, req: *const SpkBuildExtReq): i32
+    if b == nil or req == nil or req.blake3_256 == nil then
+        return SPK_ERR_INVAL
+    end
+    if b.dir_count >= b.dir_cap then
+        return SPK_ERR_NO_SPACE
+    end
+
+    local str_off: u32 = b.strings_len
+    local str_dst: *u8 = ((b.strings as usize) + (str_off as usize)) as *u8
+    local str_rem: usize = (b.strings_cap - b.strings_len) as usize
+    local norm_len, nerr = spk_normalize_path(req.path, req.path_len, str_dst, str_rem)
+    if nerr ~= SPK_OK then
+        return nerr
+    end
+
+    local phash: u64 = spk_path_hash64_ctx(str_dst as *const u8, norm_len, b.b3_ctx)
+    if builder_has_path(b, phash, str_dst as *const u8, norm_len) then
+        return SPK_ERR_INVAL
+    end
+
+    local blob_idx: u32 = 0
+    local reused: bool = false
+    if (b.flags & SPK_F_CONTENT_DEDUP) ~= 0 then
+        local di, dfound = builder_find_ext_blob(b, req.blake3_256, req.logical_bytes)
+        if dfound then
+            blob_idx = di
+            reused = true
+        end
+    end
+
+    if not reused then
+        if b.blob_count >= b.blob_cap then
+            return SPK_ERR_NO_SPACE
+        end
+        local be: SpkBlobEntry
+        local _z = smem.zero((&be) as *u8, sizeof(SpkBlobEntry))
+        _z = smem.copy((&be.blake3_256[0]) as *u8, req.blake3_256, 32)
+        be.logical_bytes = req.logical_bytes
+        be.payload_off = 0
+        be.stored_bytes = 0
+        be.first_chunk = 0
+        be.chunk_count = 0
+        be.codec = SPK_COMP_NONE
+        be.flags = SPK_BLOB_F_EXTERNAL
+        local bep: *u8 = ((b.blobs as usize) + ((b.blob_count as usize) * sizeof(SpkBlobEntry))) as *u8
+        _z = smem.copy(bep, (&be) as *const u8, sizeof(SpkBlobEntry))
+        blob_idx = b.blob_count
+        b.blob_count = b.blob_count + 1
+    end
+
+    b.flags = b.flags | SPK_F_HAS_EXTERNAL_REFS
+    b.strings_len = b.strings_len + (norm_len as u32)
+
+    local de: SpkDirEntry
+    de.path_hash64 = phash
+    de.path_str_off = str_off
+    de.path_str_len = norm_len as u16
+    de.asset_magic_kind = req.asset_magic_kind
+    de.blob_index = blob_idx
+    de.flags = 0
     local dep: *u8 = ((b.dirs as usize) + ((b.dir_count as usize) * sizeof(SpkDirEntry))) as *u8
     local _ = smem.copy(dep, (&de) as *const u8, sizeof(SpkDirEntry))
     b.dir_count = b.dir_count + 1
