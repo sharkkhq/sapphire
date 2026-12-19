@@ -27,7 +27,7 @@ contract db_free
 	stack_net 0
 end
 // hydro: function db_reset(db: *DynBuf)
-if_abi win64_x64
+if_arch x86
 	contract db_reset
 		inputs    abi.arg0
 		outputs   none
@@ -38,7 +38,7 @@ else
 	contract db_reset
 		inputs    abi.arg0
 		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -64,7 +64,7 @@ contract db_push_bytes
 	stack_net 0
 end
 // hydro: function cstr_len(txt: *const u8): u64
-if_abi win64_x64
+if_arch x86
 	contract cstr_len
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -75,7 +75,7 @@ else
 	contract cstr_len
 		inputs    abi.arg0
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -101,7 +101,7 @@ contract db_push_i64
 	stack_net 0
 end
 // hydro: function hex_digit(nib: u64): u8
-if_abi win64_x64
+if_arch x86
 	contract hex_digit
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -112,7 +112,7 @@ else
 	contract hex_digit
 		inputs    abi.arg0
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -145,7 +145,7 @@ contract db_push_json_cstr
 	stack_net 0
 end
 // hydro: function mem_eq(pa: *const u8, na: u64, pb: *const u8, nb: u64): bool
-if_abi win64_x64
+if_arch x86
 	contract mem_eq
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -156,12 +156,12 @@ else
 	contract mem_eq
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function span_eq_cstr(pa: *const u8, na: u64, lit: *const u8): bool
-if_abi win64_x64
+if_arch x86
 	contract span_eq_cstr
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -172,12 +172,12 @@ else
 	contract span_eq_cstr
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function span_has_substr_ci(hay: *const u8, hlen: u64, ndl: *const u8, nlen: u64): bool
-if_abi win64_x64
+if_arch x86
 	contract span_has_substr_ci
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -188,12 +188,12 @@ else
 	contract span_has_substr_ci
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function rd_u16(base: *const u8, off: u64): u16
-if_abi win64_x64
+if_arch x86
 	contract rd_u16
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -204,12 +204,12 @@ else
 	contract rd_u16
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function rd_u32(base: *const u8, off: u64): u32
-if_abi win64_x64
+if_arch x86
 	contract rd_u32
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -220,12 +220,12 @@ else
 	contract rd_u32
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function rd_u64(base: *const u8, off: u64): u64
-if_abi win64_x64
+if_arch x86
 	contract rd_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -236,12 +236,12 @@ else
 	contract rd_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 // hydro: function parse_u64_hex_or_dec(txt: *const u8, n: u64): (bool, u64)
-if_abi win64_x64
+if_arch x86
 	contract parse_u64_hex_or_dec
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
@@ -252,7 +252,7 @@ else
 	contract parse_u64_hex_or_dec
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -352,7 +352,7 @@ db_free:
 		ret
 	end
 
-// @hydro-local db_reset db *DynBuf buf.hydro 40 1 0 0 8 7
+// @hydro-local db_reset db *DynBuf buf.hydro 40 2 0 0 8 7
 // @loc buf.hydro:40
 align 4
 db_reset:
@@ -360,14 +360,11 @@ db_reset:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			// @loc buf.hydro:41
-			t0 = 0
-			mem64[r_s0 + 8] = t0
-			.L3:
-		end
+		let r_s5 @ abi.arg0
+		// @loc buf.hydro:41
+		t0 = 0
+		mem64[r_s5 + 8] = t0
+		.L3:
 		ret
 	end
 
@@ -576,8 +573,8 @@ db_push_bytes:
 		ret
 	end
 
-// @hydro-local cstr_len txt const*u8 buf.hydro 96 1 1 0 8 7
-// @hydro-local cstr_len n u64 buf.hydro 100 1 0 0 8 6
+// @hydro-local cstr_len txt const*u8 buf.hydro 96 2 0 0 8 7
+// @hydro-local cstr_len n u64 buf.hydro 100 2 3 0 8 6
 // @loc buf.hydro:96
 align 4
 cstr_len:
@@ -585,34 +582,31 @@ cstr_len:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.s0, abi.s1, align 16
-			r_s1 := a0
-			// @loc buf.hydro:97
-			t0 := r_s1
-			if t0 == 0 then
-				// @loc buf.hydro:98
-				r0 = 0
-				goto .L13
-			end
-			// @loc buf.hydro:100
-			r_s0 = 0
-			// @loc buf.hydro:101
-			.L14:
-			t0 = mem8[r_s1 + r_s0]
-			if t0 == 0 then
-				goto .L15
-			end
-			// @loc buf.hydro:102
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			goto .L14
-			.L15:
-			// @loc buf.hydro:104
-			r0 := r_s0
-			.L13:
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		// @loc buf.hydro:97
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc buf.hydro:98
+			r0 = 0
+			goto .L13
 		end
+		// @loc buf.hydro:100
+		r_s8 = 0
+		// @loc buf.hydro:101
+		.L14:
+		t0 = mem8[r_s5 + r_s8]
+		if t0 == 0 then
+			goto .L15
+		end
+		// @loc buf.hydro:102
+		t0 := r_s8
+		t0 += 1
+		r_s8 := t0
+		goto .L14
+		.L15:
+		// @loc buf.hydro:104
+		r0 := r_s8
+		.L13:
 		ret
 	end
 
@@ -647,7 +641,7 @@ db_push_cstr:
 
 // @hydro-local db_push_u64 db *DynBuf buf.hydro 112 1 2 0 8 7
 // @hydro-local db_push_u64 val u64 buf.hydro 112 1 1 0 8 7
-// @hydro-local db_push_u64 digits [24]u8 buf.hydro 113 0 0 0 24 2
+// @hydro-local db_push_u64 digits [24]u8 buf.hydro 113 0 0 16 24 2
 // @hydro-local db_push_u64 n u64 buf.hydro 114 1 0 0 8 6
 // @hydro-local db_push_u64 cur u64 buf.hydro 115 1 1 0 8 6
 // @hydro-local db_push_u64 rem u64 buf.hydro 120 1 3 0 8 6
@@ -660,7 +654,7 @@ db_push_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l2: u8[24], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l2: u8[24]), align 16
 			r_s2 := a0
 			r_s1 := a1
 			// @loc buf.hydro:113
@@ -706,20 +700,22 @@ db_push_u64:
 			end
 			// @loc buf.hydro:120
 			t0 := r_s1
-			t1 = 10
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rdx
-				elseif_arch aarch64
-					udiv @r0, @t0, @t1
-					msub @t0, @r0, @t1, @t0
-				end
+			movi @t1, 11068046444225730970
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
 			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 3
+			t1 = 10
+			r0 *= t1
+			t0 -= r0
 			r_s3 := t0
 			// @loc buf.hydro:121
 			t0 := r_s3
@@ -729,19 +725,20 @@ db_push_u64:
 			mem8[t1 + r_s0] = t0
 			// @loc buf.hydro:122
 			t0 := r_s1
-			t1 = 10
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rax
-				elseif_arch aarch64
-					udiv @t0, @t0, @t1
-				end
+			movi @t1, 11068046444225730970
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
 			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 3
+			t0 := r0
 			r_s1 := t0
 			// @loc buf.hydro:123
 			t0 := r_s0
@@ -801,8 +798,8 @@ db_push_u64:
 	end
 
 // @hydro-local db_push_i64 db *DynBuf buf.hydro 137 1 0 0 8 7
-// @hydro-local db_push_i64 val i64 buf.hydro 137 1 1 0 8 7
-// @hydro-local db_push_i64 mag u64 buf.hydro 142 1 2 0 8 6
+// @hydro-local db_push_i64 val i64 buf.hydro 137 0 0 16 8 3
+// @hydro-local db_push_i64 mag u64 buf.hydro 142 1 1 0 8 6
 // @loc buf.hydro:137
 align 4
 db_push_i64:
@@ -810,12 +807,13 @@ db_push_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, l1: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
+			mem64[stack + frame.l1] = a1
 			// @loc buf.hydro:138
-			if r_s1 <s 0 then
+			t0 := a1
+			if t0 <s 0 then
 				// @loc buf.hydro:139
 				t0 = 45
 				t0 = zext8(t0)
@@ -851,22 +849,20 @@ db_push_i64:
 				goto .L25
 				.L26:
 				// @loc buf.hydro:142
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 := r_s1
+				t0 = mem64[stack + frame.l1]
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = 0
 				t0 -= t1
-				r_s2 := t0
+				r_s1 := t0
 				// @loc buf.hydro:143
 				a0 := r_s0
-				a1 := r_s2
+				a1 := r_s1
 				invoke db_push_u64
 				goto .L25
 			end
 			// @loc buf.hydro:145
 			a0 := r_s0
-			t0 := r_s1
+			t0 = mem64[stack + frame.l1]
 			a1 := t0
 			invoke db_push_u64
 			.L25:
@@ -874,8 +870,8 @@ db_push_i64:
 		ret
 	end
 
-// @hydro-local hex_digit nib u64 buf.hydro 148 1 0 0 8 7
-// @hydro-local hex_digit k u64 buf.hydro 149 1 0 0 8 6
+// @hydro-local hex_digit nib u64 buf.hydro 148 2 0 0 8 7
+// @hydro-local hex_digit k u64 buf.hydro 149 2 3 0 8 6
 // @loc buf.hydro:148
 align 4
 hex_digit:
@@ -883,36 +879,33 @@ hex_digit:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.s0, align 16
-			r_s0 := a0
-			// @loc buf.hydro:149
-			t0 := r_s0
-			t0 &= 15
-			r_s0 := t0
-			// @loc buf.hydro:150
-			if r_s0 <u 10 then
-				// @loc buf.hydro:151
-				t0 := r_s0
-				t0 += 48
-				t0 = zext8(t0)
-				r0 := t0
-				goto .L29
-			end
-			// @loc buf.hydro:153
-			t0 := r_s0
-			t0 += 87
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		// @loc buf.hydro:149
+		t0 := r_s5
+		t0 &= 15
+		r_s8 := t0
+		// @loc buf.hydro:150
+		if r_s8 <u 10 then
+			// @loc buf.hydro:151
+			t0 := r_s8
+			t0 += 48
 			t0 = zext8(t0)
 			r0 := t0
-			.L29:
+			goto .L29
 		end
+		// @loc buf.hydro:153
+		t0 := r_s8
+		t0 += 87
+		t0 = zext8(t0)
+		r0 := t0
+		.L29:
 		ret
 	end
 
 // @hydro-local db_push_hex db *DynBuf buf.hydro 156 1 2 0 8 7
 // @hydro-local db_push_hex val u64 buf.hydro 156 1 1 0 8 7
 // @hydro-local db_push_hex min_digits u64 buf.hydro 156 1 3 0 8 7
-// @hydro-local db_push_hex digits [16]u8 buf.hydro 157 0 0 0 16 2
+// @hydro-local db_push_hex digits [16]u8 buf.hydro 157 0 0 16 16 2
 // @hydro-local db_push_hex n u64 buf.hydro 158 1 0 0 8 6
 // @hydro-local db_push_hex cur u64 buf.hydro 159 1 1 0 8 6
 // @hydro-local db_push_hex i u64 buf.hydro 174 1 1 0 8 6
@@ -924,7 +917,7 @@ db_push_hex:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l3: u8[16], e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l3: u8[16]), align 16
 			r_s2 := a0
 			r_s1 := a1
 			r_s3 := a2
@@ -1351,362 +1344,109 @@ db_push_json_str:
 						t0 = 1
 						.L60:
 						// @loc buf.hydro:208
+						a0 := r_s0
 						t0 = 110
 						t0 = zext8(t0)
-						mem64[stack + frame.e0] = t0
-						a0 := r_s0
-						a1 = 1
-						invoke db_ensure
+						a1 := t0
+						invoke db_push_u8
 						t0 := r0
-						if t0 ~= 0 then
-							goto .L63
-						end
-						t0 = 0
-						goto .L62
-						.L63:
-						t0 = mem64[r_s0]
-						mem64[stack + frame.e1] = t0
-						t0 = mem64[r_s0 + 8]
-						t1 = mem64[stack + frame.e1]
-						t0 += t1
-						t1 := t0
-						t0 = mem64[stack + frame.e0]
-						mem8[t1] = t0
-						t0 = mem64[r_s0 + 8]
-						t0 += 1
-						mem64[r_s0 + 8] = t0
-						t0 = 1
-						.L62:
 					else
 						// @loc buf.hydro:209
 						if r_s1 == 13 then
 							// @loc buf.hydro:210
+							a0 := r_s0
 							t0 = 92
 							t0 = zext8(t0)
-							mem64[stack + frame.e0] = t0
-							a0 := r_s0
-							a1 = 1
-							invoke db_ensure
+							a1 := t0
+							invoke db_push_u8
 							t0 := r0
-							if t0 ~= 0 then
-								goto .L65
-							end
-							t0 = 0
-							goto .L64
-							.L65:
-							t0 = mem64[r_s0]
-							mem64[stack + frame.e1] = t0
-							t0 = mem64[r_s0 + 8]
-							t1 = mem64[stack + frame.e1]
-							t0 += t1
-							t1 := t0
-							t0 = mem64[stack + frame.e0]
-							mem8[t1] = t0
-							t0 = mem64[r_s0 + 8]
-							t0 += 1
-							mem64[r_s0 + 8] = t0
-							t0 = 1
-							.L64:
 							// @loc buf.hydro:211
+							a0 := r_s0
 							t0 = 114
 							t0 = zext8(t0)
-							mem64[stack + frame.e0] = t0
-							a0 := r_s0
-							a1 = 1
-							invoke db_ensure
+							a1 := t0
+							invoke db_push_u8
 							t0 := r0
-							if t0 ~= 0 then
-								goto .L67
-							end
-							t0 = 0
-							goto .L66
-							.L67:
-							t0 = mem64[r_s0]
-							mem64[stack + frame.e1] = t0
-							t0 = mem64[r_s0 + 8]
-							t1 = mem64[stack + frame.e1]
-							t0 += t1
-							t1 := t0
-							t0 = mem64[stack + frame.e0]
-							mem8[t1] = t0
-							t0 = mem64[r_s0 + 8]
-							t0 += 1
-							mem64[r_s0 + 8] = t0
-							t0 = 1
-							.L66:
 						else
 							// @loc buf.hydro:212
 							if r_s1 == 9 then
 								// @loc buf.hydro:213
+								a0 := r_s0
 								t0 = 92
 								t0 = zext8(t0)
-								mem64[stack + frame.e0] = t0
-								a0 := r_s0
-								a1 = 1
-								invoke db_ensure
+								a1 := t0
+								invoke db_push_u8
 								t0 := r0
-								if t0 ~= 0 then
-									goto .L69
-								end
-								t0 = 0
-								goto .L68
-								.L69:
-								t0 = mem64[r_s0]
-								mem64[stack + frame.e1] = t0
-								t0 = mem64[r_s0 + 8]
-								t1 = mem64[stack + frame.e1]
-								t0 += t1
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								t0 = mem64[r_s0 + 8]
-								t0 += 1
-								mem64[r_s0 + 8] = t0
-								t0 = 1
-								.L68:
 								// @loc buf.hydro:214
+								a0 := r_s0
 								t0 = 116
 								t0 = zext8(t0)
-								mem64[stack + frame.e0] = t0
-								a0 := r_s0
-								a1 = 1
-								invoke db_ensure
+								a1 := t0
+								invoke db_push_u8
 								t0 := r0
-								if t0 ~= 0 then
-									goto .L71
-								end
-								t0 = 0
-								goto .L70
-								.L71:
-								t0 = mem64[r_s0]
-								mem64[stack + frame.e1] = t0
-								t0 = mem64[r_s0 + 8]
-								t1 = mem64[stack + frame.e1]
-								t0 += t1
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								t0 = mem64[r_s0 + 8]
-								t0 += 1
-								mem64[r_s0 + 8] = t0
-								t0 = 1
-								.L70:
 							else
 								// @loc buf.hydro:215
 								if r_s1 <u 32 then
 									// @loc buf.hydro:216
+									a0 := r_s0
 									t0 = 92
 									t0 = zext8(t0)
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a1 := t0
+									invoke db_push_u8
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L73
-									end
-									t0 = 0
-									goto .L72
-									.L73:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L72:
 									// @loc buf.hydro:217
+									a0 := r_s0
 									t0 = 117
 									t0 = zext8(t0)
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a1 := t0
+									invoke db_push_u8
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L75
-									end
-									t0 = 0
-									goto .L74
-									.L75:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L74:
 									// @loc buf.hydro:218
+									a0 := r_s0
 									t0 = 48
 									t0 = zext8(t0)
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a1 := t0
+									invoke db_push_u8
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L77
-									end
-									t0 = 0
-									goto .L76
-									.L77:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L76:
 									// @loc buf.hydro:219
+									a0 := r_s0
 									t0 = 48
 									t0 = zext8(t0)
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a1 := t0
+									invoke db_push_u8
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L79
-									end
-									t0 = 0
-									goto .L78
-									.L79:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L78:
 									// @loc buf.hydro:220
+									t0 := r_s0
+									mem64[stack + frame.e0] = t0
 									t0 := r_s1
 									t0 >>= 4
-									mem64[stack + frame.e0] = t0
-									t0 &= 15
-									mem64[stack + frame.e1] = t0
-									if t0 <u 10 then
-										t0 = mem64[stack + frame.e1]
-										t0 += 48
-										t0 = zext8(t0)
-										goto .L80
-									end
-									t0 = mem64[stack + frame.e1]
-									t0 += 87
-									t0 = zext8(t0)
-									.L80:
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a0 := t0
+									invoke hex_digit
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L82
-									end
-									t0 = 0
-									goto .L81
-									.L82:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L81:
+									t0 = zext8(t0)
+									a1 := t0
+									a0 = mem64[stack + frame.e0]
+									invoke db_push_u8
+									t0 := r0
 									// @loc buf.hydro:221
+									t0 := r_s0
+									mem64[stack + frame.e0] = t0
 									t0 := r_s1
 									t0 &= 15
-									mem64[stack + frame.e0] = t0
-									t0 &= 15
-									mem64[stack + frame.e1] = t0
-									if t0 <u 10 then
-										t0 = mem64[stack + frame.e1]
-										t0 += 48
-										t0 = zext8(t0)
-										goto .L83
-									end
-									t0 = mem64[stack + frame.e1]
-									t0 += 87
-									t0 = zext8(t0)
-									.L83:
-									mem64[stack + frame.e0] = t0
-									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a0 := t0
+									invoke hex_digit
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L85
-									end
-									t0 = 0
-									goto .L84
-									.L85:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L84:
+									t0 = zext8(t0)
+									a1 := t0
+									a0 = mem64[stack + frame.e0]
+									invoke db_push_u8
+									t0 := r0
 								else
 									// @loc buf.hydro:223
 									a0 := r_s0
-									a1 = 1
-									invoke db_ensure
+									a1 := r_s1
+									invoke db_push_u8
 									t0 := r0
-									if t0 ~= 0 then
-										goto .L87
-									end
-									t0 = 0
-									goto .L86
-									.L87:
-									t0 = mem64[r_s0]
-									mem64[stack + frame.e0] = t0
-									t0 = mem64[r_s0 + 8]
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t1 := t0
-									t0 := r_s1
-									mem8[t1] = t0
-									t0 = mem64[r_s0 + 8]
-									t0 += 1
-									mem64[r_s0 + 8] = t0
-									t0 = 1
-									.L86:
 								end
 							end
 						end
@@ -1720,33 +1460,11 @@ db_push_json_str:
 			goto .L50
 			.L51:
 			// @loc buf.hydro:227
+			a0 := r_s0
 			t0 = 34
 			t0 = zext8(t0)
-			mem64[stack + frame.e0] = t0
-			a0 := r_s0
-			a1 = 1
-			invoke db_ensure
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L89
-			end
-			t0 = 0
-			goto .L88
-			.L89:
-			t0 = mem64[r_s0]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[r_s0 + 8]
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			t0 = mem64[r_s0 + 8]
-			t0 += 1
-			mem64[r_s0 + 8] = t0
-			t0 = 1
-			.L88:
-			r0 := t0
+			a1 := t0
+			invoke db_push_u8
 			.L46:
 		end
 		ret
@@ -1776,16 +1494,16 @@ db_push_json_cstr:
 			a1 := r_s0
 			a2 := r_s2
 			invoke db_push_json_str
-			.L90:
+			.L62:
 		end
 		ret
 	end
 
-// @hydro-local mem_eq pa const*u8 buf.hydro 235 1 2 0 8 7
-// @hydro-local mem_eq na u64 buf.hydro 235 1 1 0 8 7
-// @hydro-local mem_eq pb const*u8 buf.hydro 235 1 3 0 8 7
-// @hydro-local mem_eq nb u64 buf.hydro 235 1 0 0 8 7
-// @hydro-local mem_eq i u64 buf.hydro 239 1 0 0 8 6
+// @hydro-local mem_eq pa const*u8 buf.hydro 235 2 0 0 8 7
+// @hydro-local mem_eq na u64 buf.hydro 235 2 1 0 8 7
+// @hydro-local mem_eq pb const*u8 buf.hydro 235 2 2 0 8 7
+// @hydro-local mem_eq nb u64 buf.hydro 235 2 3 0 8 7
+// @hydro-local mem_eq i u64 buf.hydro 239 2 3 0 8 6
 // @loc buf.hydro:235
 align 4
 mem_eq:
@@ -1793,45 +1511,41 @@ mem_eq:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
-			r_s2 := a0
-			r_s1 := a1
-			r_s3 := a2
-			r_s0 := a3
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
 			// @loc buf.hydro:236
-			if r_s1 ~= r_s0 then
+			if r_s6 ~= r_s8 then
 				// @loc buf.hydro:237
 				r0 = 0
-				goto .L91
+				goto .L63
 			end
 			// @loc buf.hydro:239
-			r_s0 = 0
+			r_s8 = 0
 			// @loc buf.hydro:240
-			.L92:
-			if r_s0 >=u r_s1 then
-				goto .L93
+			.L64:
+			if r_s8 >=u r_s6 then
+				goto .L65
 			end
 			// @loc buf.hydro:241
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s5 + r_s8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s3 + r_s0]
+			t0 = mem8[r_s7 + r_s8]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				// @loc buf.hydro:242
 				r0 = 0
-				goto .L91
+				goto .L63
 			end
 			// @loc buf.hydro:244
-			t0 := r_s0
+			t0 := r_s8
 			t0 += 1
-			r_s0 := t0
-			goto .L92
-			.L93:
+			r_s8 := t0
+			goto .L64
+			.L65:
 			// @loc buf.hydro:246
 			r0 = 1
-			.L91:
+			.L63:
 		end
 		ret
 	end
@@ -1866,21 +1580,21 @@ span_eq_cstr:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke mem_eq
-			.L94:
+			.L66:
 		end
 		ret
 	end
 
-// @hydro-local span_has_substr_ci hay const*u8 buf.hydro 253 0 0 0 8 3
-// @hydro-local span_has_substr_ci hlen u64 buf.hydro 253 1 0 0 8 7
-// @hydro-local span_has_substr_ci ndl const*u8 buf.hydro 253 0 0 8 8 3
-// @hydro-local span_has_substr_ci nlen u64 buf.hydro 253 0 0 16 8 3
-// @hydro-local span_has_substr_ci lim u64 buf.hydro 260 0 0 24 8 2
-// @hydro-local span_has_substr_ci i u64 buf.hydro 261 1 3 0 8 6
-// @hydro-local span_has_substr_ci j u64 buf.hydro 263 1 2 0 8 6
-// @hydro-local span_has_substr_ci ok bool buf.hydro 264 1 4 0 1 6
-// @hydro-local span_has_substr_ci a u8 buf.hydro 266 1 0 0 1 6
-// @hydro-local span_has_substr_ci b u8 buf.hydro 267 1 1 0 1 6
+// @hydro-local span_has_substr_ci hay const*u8 buf.hydro 253 1 2 0 8 7
+// @hydro-local span_has_substr_ci hlen u64 buf.hydro 253 2 1 0 8 7
+// @hydro-local span_has_substr_ci ndl const*u8 buf.hydro 253 1 3 0 8 7
+// @hydro-local span_has_substr_ci nlen u64 buf.hydro 253 1 1 0 8 7
+// @hydro-local span_has_substr_ci lim u64 buf.hydro 260 1 4 0 8 6
+// @hydro-local span_has_substr_ci i u64 buf.hydro 261 2 0 0 8 6
+// @hydro-local span_has_substr_ci j u64 buf.hydro 263 2 1 0 8 6
+// @hydro-local span_has_substr_ci ok bool buf.hydro 264 1 0 0 1 6
+// @hydro-local span_has_substr_ci a u8 buf.hydro 266 2 3 0 1 6
+// @hydro-local span_has_substr_ci b u8 buf.hydro 267 2 2 0 1 6
 // @loc buf.hydro:253
 align 4
 span_has_substr_ci:
@@ -1888,121 +1602,113 @@ span_has_substr_ci:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s0 := a1
-			mem64[stack + frame.l2] = a2
-			mem64[stack + frame.l3] = a3
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			r_s2 := a0
+			r_s3 := a2
+			r_s1 := a3
 			// @loc buf.hydro:254
-			t0 = mem64[stack + frame.l3]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				// @loc buf.hydro:255
 				r0 = 1
-				goto .L95
+				goto .L67
 			end
 			// @loc buf.hydro:257
-			t0 = mem64[stack + frame.l3]
-			if t0 >u r_s0 then
+			if r_s1 >u r_s6 then
 				// @loc buf.hydro:258
 				r0 = 0
-				goto .L95
+				goto .L67
 			end
 			// @loc buf.hydro:260
-			t0 := r_s0
-			t1 = mem64[stack + frame.l3]
-			t0 -= t1
-			mem64[stack + frame.l4] = t0
+			t0 := r_s6
+			t0 -= r_s1
+			r_s4 := t0
 			// @loc buf.hydro:261
-			r_s3 = 0
+			r_s5 = 0
 			// @loc buf.hydro:262
-			.L96:
-			t0 = mem64[stack + frame.l4]
-			if r_s3 >u t0 then
-				goto .L97
+			.L68:
+			if r_s5 >u r_s4 then
+				goto .L69
 			end
 			// @loc buf.hydro:263
-			r_s2 = 0
+			r_s6 = 0
 			// @loc buf.hydro:264
-			r_s4 = 1
+			r_s0 = 1
 			// @loc buf.hydro:265
-			.L98:
-			t0 = mem64[stack + frame.l3]
-			if r_s2 >=u t0 then
-				goto .L99
+			.L70:
+			if r_s6 >=u r_s1 then
+				goto .L71
 			end
 			// @loc buf.hydro:266
-			t0 := r_s3
-			t0 += r_s2
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + t0]
-			r_s0 := t0
+			t0 := r_s5
+			t0 += r_s6
+			t0 = mem8[r_s2 + t0]
+			r_s8 := t0
 			// @loc buf.hydro:267
-			t1 = mem64[stack + frame.l2]
-			t0 = mem8[t1 + r_s2]
-			r_s1 := t0
+			t0 = mem8[r_s3 + r_s6]
+			r_s7 := t0
 			// @loc buf.hydro:268
-			if r_s0 <u 65 then
-				goto .L100
+			if r_s8 <u 65 then
+				goto .L72
 			end
-			if r_s0 >u 90 then
-				goto .L100
+			if r_s8 >u 90 then
+				goto .L72
 			end
 			// @loc buf.hydro:269
-			t0 := r_s0
+			t0 := r_s8
 			t0 += 32
 			t0 = zext8(t0)
-			r_s0 := t0
-			.L100:
+			r_s8 := t0
+			.L72:
 			// @loc buf.hydro:271
-			if r_s1 <u 65 then
-				goto .L101
+			if r_s7 <u 65 then
+				goto .L73
 			end
-			if r_s1 >u 90 then
-				goto .L101
+			if r_s7 >u 90 then
+				goto .L73
 			end
 			// @loc buf.hydro:272
-			t0 := r_s1
+			t0 := r_s7
 			t0 += 32
 			t0 = zext8(t0)
-			r_s1 := t0
-			.L101:
+			r_s7 := t0
+			.L73:
 			// @loc buf.hydro:274
-			if r_s0 ~= r_s1 then
+			if r_s8 ~= r_s7 then
 				// @loc buf.hydro:275
-				r_s4 = 0
+				r_s0 = 0
 				// @loc buf.hydro:276
-				goto .L99
+				goto .L71
 			end
 			// @loc buf.hydro:278
-			t0 := r_s2
+			t0 := r_s6
 			t0 += 1
-			r_s2 := t0
-			goto .L98
-			.L99:
+			r_s6 := t0
+			goto .L70
+			.L71:
 			// @loc buf.hydro:280
-			if r_s4 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc buf.hydro:281
 				r0 = 1
-				goto .L95
+				goto .L67
 			end
 			// @loc buf.hydro:283
-			t0 := r_s3
+			t0 := r_s5
 			t0 += 1
-			r_s3 := t0
-			goto .L96
-			.L97:
+			r_s5 := t0
+			goto .L68
+			.L69:
 			// @loc buf.hydro:285
 			r0 = 0
-			.L95:
+			.L67:
 		end
 		ret
 	end
 
-// @hydro-local rd_u16 base const*u8 buf.hydro 288 1 0 0 8 7
-// @hydro-local rd_u16 off u64 buf.hydro 288 1 1 0 8 7
-// @hydro-local rd_u16 lo u64 buf.hydro 289 1 2 0 8 6
-// @hydro-local rd_u16 hi u64 buf.hydro 290 1 0 0 8 6
+// @hydro-local rd_u16 base const*u8 buf.hydro 288 2 0 0 8 7
+// @hydro-local rd_u16 off u64 buf.hydro 288 2 1 0 8 7
+// @hydro-local rd_u16 lo u64 buf.hydro 289 2 3 0 8 6
+// @hydro-local rd_u16 hi u64 buf.hydro 290 2 2 0 8 6
 // @loc buf.hydro:288
 align 4
 rd_u16:
@@ -2010,39 +1716,33 @@ rd_u16:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc buf.hydro:289
-			t0 = mem8[r_s0 + r_s1]
-			r_s2 := t0
-			// @loc buf.hydro:290
-			t0 := r_s1
-			t0 += 1
-			t0 = mem8[r_s0 + t0]
-			r_s0 := t0
-			// @loc buf.hydro:291
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 <<= 8
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			t0 = zext16(t0)
-			r0 := t0
-			.L102:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc buf.hydro:289
+		t0 = mem8[r_s5 + r_s6]
+		r_s8 := t0
+		// @loc buf.hydro:290
+		t0 := r_s6
+		t0 += 1
+		t0 = mem8[r_s5 + t0]
+		r_s7 := t0
+		// @loc buf.hydro:291
+		t0 := r_s7
+		t0 <<= 8
+		t1 := t0
+		t0 := r_s8
+		t0 |= t1
+		t0 = zext16(t0)
+		r0 := t0
+		.L74:
 		ret
 	end
 
-// @hydro-local rd_u32 base const*u8 buf.hydro 294 1 0 0 8 7
-// @hydro-local rd_u32 off u64 buf.hydro 294 1 1 0 8 7
-// @hydro-local rd_u32 b0 u64 buf.hydro 295 1 2 0 8 6
-// @hydro-local rd_u32 b1 u64 buf.hydro 296 1 3 0 8 6
-// @hydro-local rd_u32 b2 u64 buf.hydro 297 1 4 0 8 6
-// @hydro-local rd_u32 b3 u64 buf.hydro 298 1 0 0 8 6
+// @hydro-local rd_u32 base const*u8 buf.hydro 294 2 0 0 8 7
+// @hydro-local rd_u32 off u64 buf.hydro 294 2 1 0 8 7
+// @hydro-local rd_u32 b0 u64 buf.hydro 295 2 3 0 8 6
+// @hydro-local rd_u32 b1 u64 buf.hydro 296 2 2 0 8 6
+// @hydro-local rd_u32 b2 u64 buf.hydro 297 1 0 0 8 6
+// @hydro-local rd_u32 b3 u64 buf.hydro 298 2 1 0 8 6
 // @loc buf.hydro:294
 align 4
 rd_u32:
@@ -2050,51 +1750,47 @@ rd_u32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
+		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, locals(e0: u64), align 16
 			// @loc buf.hydro:295
-			t0 = mem8[r_s0 + r_s1]
-			r_s2 := t0
+			t0 = mem8[r_s5 + r_s6]
+			r_s8 := t0
 			// @loc buf.hydro:296
-			t0 := r_s1
+			t0 := r_s6
 			t0 += 1
-			t0 = mem8[r_s0 + t0]
-			r_s3 := t0
+			t0 = mem8[r_s5 + t0]
+			r_s7 := t0
 			// @loc buf.hydro:297
-			t0 := r_s1
+			t0 := r_s6
 			t0 += 2
-			t0 = mem8[r_s0 + t0]
-			r_s4 := t0
-			// @loc buf.hydro:298
-			t0 := r_s1
-			t0 += 3
-			t0 = mem8[r_s0 + t0]
+			t0 = mem8[r_s5 + t0]
 			r_s0 := t0
+			// @loc buf.hydro:298
+			t0 := r_s6
+			t0 += 3
+			t0 = mem8[r_s5 + t0]
+			r_s6 := t0
 			// @loc buf.hydro:299
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s7
 			t0 <<= 8
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s8
 			t0 |= t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 := r_s0
 			t0 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
+			t0 := r_s6
 			t0 <<= 24
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0:32 := t0:32
 			r0 := t0
-			.L103:
+			.L75:
 		end
 		ret
 	end
@@ -2149,7 +1845,7 @@ rd_u64:
 			t0 = mem64[stack + frame.e4]
 			t0 |= t1
 			t0:32 := t0:32
-			.L105:
+			.L77:
 			r_s2 := t0
 			// @loc buf.hydro:304
 			t0 := r_s1
@@ -2189,29 +1885,27 @@ rd_u64:
 			t0 = mem64[stack + frame.e5]
 			t0 |= t1
 			t0:32 := t0:32
-			.L106:
+			.L78:
 			r_s0 := t0
 			// @loc buf.hydro:305
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 <<= 32
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s2
 			t0 |= t1
 			r0 := t0
-			.L104:
+			.L76:
 		end
 		ret
 	end
 
-// @hydro-local parse_u64_hex_or_dec txt const*u8 buf.hydro 308 1 4 0 8 7
-// @hydro-local parse_u64_hex_or_dec n u64 buf.hydro 308 0 0 0 8 3
-// @hydro-local parse_u64_hex_or_dec i u64 buf.hydro 312 1 2 0 8 6
-// @hydro-local parse_u64_hex_or_dec is_hex bool buf.hydro 313 0 0 8 1 2
-// @hydro-local parse_u64_hex_or_dec acc u64 buf.hydro 321 1 3 0 8 6
-// @hydro-local parse_u64_hex_or_dec c u8 buf.hydro 323 1 0 0 1 6
-// @hydro-local parse_u64_hex_or_dec d u64 buf.hydro 325 1 1 0 8 6
+// @hydro-local parse_u64_hex_or_dec txt const*u8 buf.hydro 308 1 0 0 8 7
+// @hydro-local parse_u64_hex_or_dec n u64 buf.hydro 308 1 1 0 8 7
+// @hydro-local parse_u64_hex_or_dec i u64 buf.hydro 312 2 1 0 8 6
+// @hydro-local parse_u64_hex_or_dec is_hex bool buf.hydro 313 1 2 0 1 6
+// @hydro-local parse_u64_hex_or_dec acc u64 buf.hydro 321 2 0 0 8 6
+// @hydro-local parse_u64_hex_or_dec c u8 buf.hydro 323 2 3 0 1 6
+// @hydro-local parse_u64_hex_or_dec d u64 buf.hydro 325 2 2 0 8 6
 // @loc buf.hydro:308
 align 4
 parse_u64_hex_or_dec:
@@ -2219,177 +1913,170 @@ parse_u64_hex_or_dec:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, e0: u64), align 16
-			r_s4 := a0
-			mem64[stack + frame.l1] = a1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
 			// @loc buf.hydro:309
-			t0 = mem64[stack + frame.l1]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				// @loc buf.hydro:310
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L107
+				goto .L79
 			end
 			// @loc buf.hydro:312
-			r_s2 = 0
+			r_s6 = 0
 			// @loc buf.hydro:313
-			t0 = 0
-			mem64[stack + frame.l3] = t0
+			r_s2 = 0
 			// @loc buf.hydro:314
-			t0 = mem64[stack + frame.l1]
-			if t0 <u 2 then
-				goto .L108
+			if r_s1 <u 2 then
+				goto .L80
 			end
-			t0 = mem8[r_s4]
+			t0 = mem8[r_s0]
 			if t0 ~= 48 then
-				goto .L108
+				goto .L80
 			end
-			t0 = mem8[r_s4 + 1]
+			t0 = mem8[r_s0 + 1]
 			if t0 == 120 then
-				goto .L109
+				goto .L81
 			end
-			t0 = mem8[r_s4 + 1]
+			t0 = mem8[r_s0 + 1]
 			if t0 ~= 88 then
-				goto .L108
+				goto .L80
 			end
-			.L109:
+			.L81:
 			// @loc buf.hydro:315
-			t0 = 1
-			mem64[stack + frame.l3] = t0
+			r_s2 = 1
 			// @loc buf.hydro:316
-			r_s2 = 2
+			r_s6 = 2
 			// @loc buf.hydro:317
-			t0 = mem64[stack + frame.l1]
-			if r_s2 >=u t0 then
+			if r_s6 >=u r_s1 then
 				// @loc buf.hydro:318
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L107
+				goto .L79
 			end
-			.L108:
+			.L80:
 			// @loc buf.hydro:321
-			r_s3 = 0
+			r_s5 = 0
 			// @loc buf.hydro:322
-			.L110:
-			t0 = mem64[stack + frame.l1]
-			if r_s2 >=u t0 then
-				goto .L111
+			.L82:
+			if r_s6 >=u r_s1 then
+				goto .L83
 			end
 			// @loc buf.hydro:323
-			t0 = mem8[r_s4 + r_s2]
-			r_s0 := t0
+			t0 = mem8[r_s0 + r_s6]
+			r_s8 := t0
 			// @loc buf.hydro:324
-			t0 = mem64[stack + frame.l3]
-			if t0 ~= 0 then
+			if r_s2 ~= 0 then
 				// @loc buf.hydro:325
-				r_s1 = 0
+				r_s7 = 0
 				// @loc buf.hydro:326
-				if r_s0 <u 48 then
-					goto .L112
+				if r_s8 <u 48 then
+					goto .L84
 				end
-				if r_s0 >u 57 then
-					goto .L112
+				if r_s8 >u 57 then
+					goto .L84
 				end
 				// @loc buf.hydro:327
-				t0 := r_s0
+				t0 := r_s8
 				t0 -= 48
 				t0 = zext8(t0)
-				r_s1 := t0
-				goto .L113
-				.L112:
+				r_s7 := t0
+				goto .L85
+				.L84:
 				// @loc buf.hydro:328
-				if r_s0 <u 97 then
-					goto .L114
+				if r_s8 <u 97 then
+					goto .L86
 				end
-				if r_s0 >u 102 then
-					goto .L114
+				if r_s8 >u 102 then
+					goto .L86
 				end
 				// @loc buf.hydro:329
-				t0 := r_s0
+				t0 := r_s8
 				t0 -= 87
 				t0 = zext8(t0)
-				r_s1 := t0
-				goto .L115
-				.L114:
+				r_s7 := t0
+				goto .L87
+				.L86:
 				// @loc buf.hydro:330
-				if r_s0 <u 65 then
-					goto .L116
+				if r_s8 <u 65 then
+					goto .L88
 				end
-				if r_s0 >u 70 then
-					goto .L116
+				if r_s8 >u 70 then
+					goto .L88
 				end
 				// @loc buf.hydro:331
-				t0 := r_s0
+				t0 := r_s8
 				t0 -= 55
 				t0 = zext8(t0)
-				r_s1 := t0
-				goto .L117
-				.L116:
+				r_s7 := t0
+				goto .L89
+				.L88:
 				// @loc buf.hydro:333
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L107
-				.L117:
-				.L115:
-				.L113:
+				goto .L79
+				.L89:
+				.L87:
+				.L85:
 				// @loc buf.hydro:335
-				t0 := r_s3
+				t0 := r_s5
 				t0 <<= 4
-				t0 |= r_s1
-				r_s3 := t0
+				t0 |= r_s7
+				r_s5 := t0
 			else
 				// @loc buf.hydro:337
-				if r_s0 <u 48 then
-					goto .L119
+				if r_s8 <u 48 then
+					goto .L91
 				end
-				if r_s0 <=u 57 then
-					goto .L118
+				if r_s8 <=u 57 then
+					goto .L90
 				end
-				.L119:
+				.L91:
 				// @loc buf.hydro:338
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L107
-				.L118:
+				goto .L79
+				.L90:
 				// @loc buf.hydro:340
-				t0 := r_s3
+				t0 := r_s5
 				t1 = 10
 				t0 *= t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s8
 				t0 -= 48
 				t0 = zext8(t0)
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s3 := t0
+				r_s5 := t0
 			end
 			// @loc buf.hydro:342
-			t0 := r_s2
+			t0 := r_s6
 			t0 += 1
-			r_s2 := t0
-			goto .L110
-			.L111:
+			r_s6 := t0
+			goto .L82
+			.L83:
 			// @loc buf.hydro:344
 			t0 = 1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s5
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L107:
+			.L79:
 		end
 		ret
 	end

@@ -14600,10 +14600,10 @@ _hstr_14384:
 	byte ", ", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=e704382df72e62efd6e573efeba5455a8dc8b244fb94ae854d05b5a91a1e6a95 target=portable
-// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=24d7602455e495e3113223bcc03b76f2964c180b1f641829b2a808467456ef82
+// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=1f700cdd30f1e9bca03518598ba10017021fa2708b67975fd2235e5492068a94
 // @hydro-input kind=hydro path=decode.hydro ver=1.0.0 blake3=7415f9685a0c8a612c3674c71ceca1026dbbe50b5880e14235dcc37675ad4806
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=5a5b95dcf1a1011ca9047e17af0dadbad1b51a6c64c191745791736b53e054ff
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 // @hydro-provenance-end

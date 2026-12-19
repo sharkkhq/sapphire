@@ -390,7 +390,7 @@ send({"jsonrpc": "2.0", "id": "ping-1", "method": "ping"})
 assert recv() == {"jsonrpc": "2.0", "id": "ping-1", "result": {}}
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 tlist = [t["name"] for t in recv()["result"]["tools"]]
-assert tlist == ["defogger_open", "defogger_inspect", "defogger_disas", "defogger_xrefs", "defogger_cfg", "defogger_decompile", "defogger_doctor", "defogger_equiv"], tlist
+assert tlist == ["defogger_open", "defogger_inspect", "defogger_disas", "defogger_xrefs", "defogger_cfg", "defogger_decompile", "defogger_doctor", "defogger_equiv", "defogger_callgraph", "defogger_slice"], tlist
 
 # Open ./sapphire + cross-arch pair into persistent resident session
 o_sap, e = tool(10, "defogger_open", {"path": SAP})

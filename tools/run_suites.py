@@ -71,6 +71,7 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_tracepoints_bp_mode", "nice -n 10 bash tests/defogger/test_tracepoints_bp_mode.sh", 2.5, env_both),
         Suite("defogger/test_analysis_types", "nice -n 10 bash tests/defogger/test_analysis_types.sh", 2.5, env_both),
         Suite("defogger/test_kscript_annot_pe32wb", "nice -n 10 bash tests/defogger/test_kscript_annot_pe32wb.sh", 3.0, env_both),
+        Suite("defogger/test_m1_code_intel", "nice -n 10 bash tests/defogger/test_m1_code_intel.sh", 3.0, env_ky),
     ]
 
 
@@ -337,7 +338,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-self-hardening-sapphire", "bash tests/test_self_hardening_sapphire.sh", 3.0),
         Suite("test-serve-project", "bash tests/test_serve_project.sh", 3.0),
         Suite("test-serve-mcp", "bash tests/test_serve_mcp.sh", 4.0),
-        Suite("test-defogger-wb", "bash tests/defogger/test_workbench.sh && bash tests/defogger/test_wb_perf_doctor.sh", 5.0),
+        Suite("test-defogger-wb", "bash tests/defogger/test_workbench.sh && bash tests/defogger/test_wb_perf_doctor.sh && bash tests/defogger/test_m1_code_intel.sh", 8.0),
         Suite("test-advise-audit", "bash tests/test_advise_audit.sh", 2.0),
         Suite("test-audit-m1", "bash tests/test_audit_m1.sh", 1.0),
         Suite("test-audit-m2", "bash tests/test_audit_m2.sh", 1.0),
