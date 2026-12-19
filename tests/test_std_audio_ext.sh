@@ -1535,6 +1535,297 @@ _start:
 			addr_stack @a0, frame.ast
 			invoke audio.close
 
+			// ---- Test M: Multichannel (5.1 / 7.1.4 / cap=32) ring-only + AudioProcs + bounds ----
+			movi @t0, 48000
+			mem32[stack + frame.acfg + audio.AudioConfig.sample_rate] = t0
+			t0 = 0
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_I16
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 16
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr.near @t0, audio_ring_buf
+			mem64[stack + frame.acfg + audio.AudioConfig.ring_buf] = t0
+			movi @t0, 1024
+			mem64[stack + frame.acfg + audio.AudioConfig.ring_bytes] = t0
+			t0 = audio.CTX_RING_ONLY
+			mem64[stack + frame.acfg + audio.AudioConfig.platform_ctx] = t0
+
+			// channels == 0 -> ERR_INVALID
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			t0 = audio.ERR_INVALID
+			if r0 ~= t0 then
+				a0 = 130
+				invoke _exit_code
+			end
+			// channels == 33 -> ERR_INVALID
+			t0 = 33
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			t0 = audio.ERR_INVALID
+			if r0 ~= t0 then
+				a0 = 131
+				invoke _exit_code
+			end
+			// channels == 32 boundary accepted in ring-only
+			t0 = 32
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = 4
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 132
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 32 then
+				a0 = 133
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
+			// 6ch (5.1) i16 ring-only: write/read exact bytes
+			t0 = 6
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_I16
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 16
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 134
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 6 then
+				a0 = 135
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 16 then
+				a0 = 136
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 10
+			invoke audio.write_frames
+			if r0 ~= 10 then
+				a0 = 137
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 10 then
+				a0 = 138
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, audio_sink_buf
+			a2 = 10
+			invoke audio.read_frames
+			if r0 ~= 10 then
+				a0 = 139
+				invoke _exit_code
+			end
+			addr.near @a0, sine48k_pcm
+			addr.near @a1, audio_sink_buf
+			a2 = 0
+			movi @a3, 120
+			while a2 <u a3 do
+				t0 = mem8[a0 + a2]
+				t1 = mem8[a1 + a2]
+				if t0 ~= t1 then
+					a0 = 140
+					invoke _exit_code
+				end
+				a2 += 1
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
+			// 12ch (7.1.4) f32 ring-only: write/read exact bytes
+			t0 = 12
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_F32
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 16
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 141
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 12 then
+				a0 = 142
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 16 then
+				a0 = 143
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 8
+			invoke audio.write_frames
+			if r0 ~= 8 then
+				a0 = 144
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 8 then
+				a0 = 145
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, audio_sink_buf
+			a2 = 8
+			invoke audio.read_frames
+			if r0 ~= 8 then
+				a0 = 146
+				invoke _exit_code
+			end
+			addr.near @a0, sine48k_pcm
+			addr.near @a1, audio_sink_buf
+			a2 = 0
+			movi @a3, 384
+			while a2 <u a3 do
+				t0 = mem8[a0 + a2]
+				t1 = mem8[a1 + a2]
+				if t0 ~= t1 then
+					a0 = 147
+					invoke _exit_code
+				end
+				a2 += 1
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
+			// 6ch (5.1) i16 via custom AudioProcs
+			t0 = 0
+			mem64[stack + frame.mctx + 0] = t0
+			mem64[stack + frame.mctx + 8] = t0
+			mem64[stack + frame.mctx + 16] = t0
+			mem64[stack + frame.mctx + 24] = t0
+			addr.near @t0, _mock_open
+			mem64[stack + frame.aprocs + audio.AudioProcs.open] = t0
+			addr.near @t0, _mock_write
+			mem64[stack + frame.aprocs + audio.AudioProcs.write] = t0
+			addr.near @t0, _mock_pause
+			mem64[stack + frame.aprocs + audio.AudioProcs.pause] = t0
+			addr.near @t0, _mock_close
+			mem64[stack + frame.aprocs + audio.AudioProcs.close] = t0
+			addr_stack @t0, frame.mctx
+			mem64[stack + frame.aprocs + audio.AudioProcs.user_ctx] = t0
+			t0 = 0
+			mem64[stack + frame.aprocs + audio.AudioProcs.delay] = t0
+			addr_stack @t0, frame.aprocs
+			mem64[stack + frame.acfg + audio.AudioConfig.platform_ctx] = t0
+			t0 = 6
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_I16
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 32
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 148
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 6 then
+				a0 = 149
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 20
+			invoke audio.write_frames
+			if r0 ~= 20 then
+				a0 = 150
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 20 then
+				a0 = 151
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+			t0 = mem64[stack + frame.mctx + 24]
+			if t0 ~= 1 then
+				a0 = 152
+				invoke _exit_code
+			end
+
+			// 12ch (7.1.4) f32 via custom AudioProcs
+			t0 = 0
+			mem64[stack + frame.mctx + 0] = t0
+			mem64[stack + frame.mctx + 8] = t0
+			mem64[stack + frame.mctx + 16] = t0
+			mem64[stack + frame.mctx + 24] = t0
+			t0 = 12
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_F32
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 16
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 153
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 12 then
+				a0 = 154
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 8
+			invoke audio.write_frames
+			if r0 ~= 8 then
+				a0 = 155
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 8 then
+				a0 = 156
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+			t0 = mem64[stack + frame.mctx + 24]
+			if t0 ~= 1 then
+				a0 = 157
+				invoke _exit_code
+			end
+
 			a0 = 0
 			invoke _exit_code
 		end
@@ -1971,6 +2262,222 @@ if [ "$(uname -m)" = "x86_64" ]; then
 else
 	run_pulse_mock "sysv_x64" "qemu-x86_64" "$TMP/test_pulse_x64"
 	run_pulse_mock "aapcs64" "native" "$TMP/test_pulse_a64"
+fi
+
+echo "=== 6b. Dual-Arch PulseAudio Multichannel Channel Map Wire Verification ==="
+cat <<'EOF' > "$TMP/test_pulse_multichannel.asm"
+import "std/elf64_exe.asm" as elf
+import "std/abi/linux.asm" as lsys
+import "std/os/audio.asm" as audio
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+_start:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		invoke _main
+		a0 := r0
+		sys_trap lsys.SYS_EXIT_GROUP
+	end
+
+_main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_i @ abi.s0
+		frame save abi.lr, abi.s0, locals(cfg: audio.AudioConfig, st: audio.AudioStream), align 16
+			movi @t0, 48000
+			mem32[stack + frame.cfg + audio.AudioConfig.sample_rate] = t0
+			t0 = audio.FMT_PCM_F32
+			mem16[stack + frame.cfg + audio.AudioConfig.format] = t0
+			t0 = 4
+			mem32[stack + frame.cfg + audio.AudioConfig.buffer_frames] = t0
+			addr.near @t0, _ring_buf
+			mem64[stack + frame.cfg + audio.AudioConfig.ring_buf] = t0
+			movi @t0, 4096
+			mem64[stack + frame.cfg + audio.AudioConfig.ring_bytes] = t0
+			t0 = 0
+			mem64[stack + frame.cfg + audio.AudioConfig.platform_ctx] = t0
+			s_i = 0
+			.loop:
+			if s_i >=u 7 then
+				goto .ok
+			end
+			addr.near @t1, _ch_counts
+			t1 += s_i
+			t0 = mem8[t1]
+			mem16[stack + frame.cfg + audio.AudioConfig.channels] = t0
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.cfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				r0 = 40
+				goto .done
+			end
+			addr_stack @a0, frame.st
+			invoke audio.channels
+			addr.near @t1, _ch_counts
+			t1 += s_i
+			t0 = mem8[t1]
+			if r0 ~= t0 then
+				r0 = 41
+				goto .done
+			end
+			addr_stack @a0, frame.st
+			invoke audio.close
+			if r0 ~= audio.OK then
+				r0 = 42
+				goto .done
+			end
+			s_i += 1
+			goto .loop
+			.ok:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+emit audio.rodata
+emit audio.text
+
+align 16
+_ch_counts: byte 4, 6, 8, 10, 12, 3, 32
+
+_text_end:
+region bss_pa_mc, nobits, align=0x1000
+_ring_buf:
+	reserve u8[4096]
+_mem_end:
+end
+emit bss_pa_mc
+EOF
+
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_pulse_multichannel.asm" -o "$TMP/test_pulse_mc_x64"
+chmod +x "$TMP/test_pulse_mc_x64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_pulse_multichannel.asm" -o "$TMP/test_pulse_mc_a64"
+chmod +x "$TMP/test_pulse_mc_a64"
+
+run_pulse_mc_mock() {
+	local arch_tag="$1"
+	local runner="$2"
+	local bin="$3"
+	local sock="$TMP/mock_pulse_mc_${arch_tag}.sock"
+	rm -f "$sock"
+	python3 - "$sock" "$runner" "$bin" <<'PY'
+import os, socket, struct, subprocess, sys, threading
+
+sock_path, runner, bin_path = sys.argv[1], sys.argv[2], sys.argv[3]
+srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+srv.bind(sock_path)
+srv.listen(8)
+srv.settimeout(5.0)
+
+channels_seq = [4, 6, 8, 10, 12, 3, 32]
+maps = {
+    4: [1, 2, 5, 6],
+    6: [1, 2, 3, 7, 5, 6],
+    8: [1, 2, 3, 7, 5, 6, 10, 11],
+    10: [1, 2, 3, 7, 5, 6, 45, 46, 48, 49],
+    12: [1, 2, 3, 7, 5, 6, 10, 11, 45, 46, 48, 49],
+    3: [12, 13, 14],
+    32: [12 + i for i in range(32)],
+}
+
+def desc(length, channel=0xFFFFFFFF):
+    return struct.pack(">IIIII", length, channel, 0, 0, 0)
+def tag_u32(v):
+    return b"L" + struct.pack(">I", v)
+
+errors = []
+seen = []
+
+def recv_exact(conn, n):
+    buf = bytearray()
+    while len(buf) < n:
+        c = conn.recv(n - len(buf))
+        if not c:
+            raise EOFError()
+        buf.extend(c)
+    return bytes(buf)
+
+def handle_conn(conn, expected_ch):
+    deleted = False
+    conn.settimeout(5.0)
+    while True:
+        try:
+            hdr = recv_exact(conn, 20)
+        except EOFError:
+            break
+        plen, chan, _, _, _ = struct.unpack(">IIIII", hdr)
+        body = recv_exact(conn, plen)
+        if chan == 0xFFFFFFFF:
+            cmd, tag = struct.unpack(">xIxI", body[:10])
+            if cmd == 8:  # AUTH
+                rep = tag_u32(2) + tag_u32(tag) + tag_u32(16)
+                conn.sendall(desc(len(rep)) + rep)
+            elif cmd == 9:  # SET_CLIENT_NAME
+                rep = tag_u32(2) + tag_u32(tag) + tag_u32(42)
+                conn.sendall(desc(len(rep)) + rep)
+            elif cmd == 3:  # CREATE_PLAYBACK_STREAM
+                assert body[10:11] == b"a", f"bad sample_spec tag for {expected_ch}ch"
+                fmt, ch, rate = struct.unpack(">BBI", body[11:17])
+                assert (fmt, ch, rate) == (5, expected_ch, 48000), f"bad spec {(fmt, ch, rate)} expected {expected_ch}ch"
+                assert body[17:18] == b"m", f"bad channel_map tag for {expected_ch}ch"
+                assert body[18:19] == bytes([expected_ch]), f"bad channel_map count for {expected_ch}ch"
+                got = list(body[19:19 + expected_ch])
+                assert got == maps[expected_ch], f"{expected_ch}ch channel_map mismatch: got {got}, expected {maps[expected_ch]}"
+                exp_len = 100 + 5 * expected_ch
+                assert len(body) == exp_len, f"{expected_ch}ch payload len {len(body)} != {exp_len}"
+                cv = 51 + expected_ch
+                assert body[cv:cv + 2] == b"v" + bytes([expected_ch]), f"{expected_ch}ch bad cvolume header"
+                assert body[cv + 2:cv + 2 + 4 * expected_ch] == b"\x00\x01\x00\x00" * expected_ch, f"{expected_ch}ch bad cvolume"
+                flags = cv + 2 + 4 * expected_ch
+                assert body[flags:flags + 9] == b"000000001", f"{expected_ch}ch bad boolean block"
+                assert body[-5:] == b"00000", f"{expected_ch}ch bad trailing booleans"
+                seen.append((ch, got))
+                rep = tag_u32(2) + tag_u32(tag) + tag_u32(7) + tag_u32(99) + tag_u32(1024) + tag_u32(4096) + tag_u32(1024)
+                conn.sendall(desc(len(rep)) + rep)
+            elif cmd == 4:  # DELETE_PLAYBACK_STREAM
+                d_chan = struct.unpack(">xI", body[10:15])[0]
+                assert d_chan == 7, f"bad delete channel {d_chan}"
+                deleted = True
+        else:
+            raise AssertionError(f"unexpected data frame on channel {chan}")
+    conn.close()
+    return deleted
+
+def serve():
+    try:
+        for expected in channels_seq:
+            conn, _ = srv.accept()
+            assert handle_conn(conn, expected), f"missing delete for {expected}ch"
+    except Exception as e:
+        errors.append(repr(e))
+    finally:
+        srv.close()
+
+t = threading.Thread(target=serve, daemon=True)
+t.start()
+env = os.environ.copy()
+env["PULSE_SERVER"] = f"unix:{sock_path}"
+cmd = [bin_path] if runner == "native" else [runner, bin_path]
+res = subprocess.run(cmd, env=env, timeout=15)
+t.join(timeout=5.0)
+assert res.returncode == 0, f"client exit code {res.returncode} (errors={errors})"
+assert not errors, f"server errors: {errors}"
+assert [c for c, _ in seen] == channels_seq, f"created counts {[c for c, _ in seen]} != {channels_seq}"
+print(f"PASS: PulseAudio multichannel channel map wire bytes verified for {len(seen)} stream counts ({[c for c, _ in seen]})!")
+PY
+}
+
+if [ "$(uname -m)" = "x86_64" ]; then
+	run_pulse_mc_mock "sysv_x64" "native" "$TMP/test_pulse_mc_x64"
+	run_pulse_mc_mock "aapcs64" "qemu-aarch64" "$TMP/test_pulse_mc_a64"
+else
+	run_pulse_mc_mock "sysv_x64" "qemu-x86_64" "$TMP/test_pulse_mc_x64"
+	run_pulse_mc_mock "aapcs64" "native" "$TMP/test_pulse_mc_a64"
 fi
 
 echo "=== 7. Bifrost + Vorbis / math_f64_bits Coexistence Verification (#205) ==="

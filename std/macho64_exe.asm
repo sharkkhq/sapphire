@@ -233,6 +233,23 @@ region got_audio_procs(imp_base, next_slot=$)
 	qword mo.DYLD_CHAINED_BIND64 | (((next_slot - $) >> 2) << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 6)
 end
 
+// Composable unpadded DarwinAudioProcsV2 GOT block (72B, matches std/os/audio.asm DarwinAudioProcsV2).
+// Note: +0 is DARWIN_AUDIO_PROCS_V2_MAGIC (not a bind slot); first bound slot is at +8 (`_AudioQueueNewOutput`).
+// Consumes imp_base+0..imp_base+7 (8 chained slots: 7 AudioQueue calls + _AudioQueueSetProperty).
+region got_audio_procs_v2(imp_base, next_slot=$)
+	qword 0x4151554555453032                                                            // DARWIN_AUDIO_PROCS_V2_MAGIC ("AQUEUE02")
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 0)   // _AudioQueueNewOutput
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 1)   // _AudioQueueAllocateBuffer
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 2)   // _AudioQueueEnqueueBuffer
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 3)   // _AudioQueueStart
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 4)   // _AudioQueuePause
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 5)   // _AudioQueueStop
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 6)   // _AudioQueueDispose
+	assert ((next_slot - $) & 3) == 0
+	assert ((next_slot - $) >> 2) <= 0xFFF
+	qword mo.DYLD_CHAINED_BIND64 | (((next_slot - $) >> 2) << mo.DYLD_CHAINED_NEXT_SHIFT) | (imp_base + 7)
+end
+
 // Composable LC_DYLD_CHAINED_FIXUPS header & import entry (__LINKEDIT)
 region fixups_begin(base, data_seg, linkedit_seg, imports_lbl, syms_lbl, num_imports, first_slot_off=0)
 _mo_cf_begin:

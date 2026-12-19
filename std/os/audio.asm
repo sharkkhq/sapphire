@@ -28,9 +28,11 @@ FMT_PCM_I16 = 1
 FMT_PCM_F32 = 2
 
 CTX_RING_ONLY = 1
+PA_CHANNELS_MAX = 32
 
-DARWIN_AUDIO_PROCS_MAGIC = 0x4151554555453031
-RUBY_AUDIO_CTX_MAGIC     = 0x4155443152425931
+DARWIN_AUDIO_PROCS_MAGIC    = 0x4151554555453031
+DARWIN_AUDIO_PROCS_V2_MAGIC = 0x4151554555453032
+RUBY_AUDIO_CTX_MAGIC        = 0x4155443152425931
 
 _STATE_OPEN      = 1
 _STATE_PAUSED    = 2
@@ -88,6 +90,7 @@ _SNDRV_PCM_SUBFORMAT_STD         = 0
 _K_AUDIO_FORMAT_LINEAR_PCM = 0x6C70636D
 _K_LINEAR_PCM_FLAG_F32     = 9
 _K_LINEAR_PCM_FLAG_I16     = 12
+_K_AQ_PROP_CHANNEL_LAYOUT  = 0x6171636C
 _DARWIN_AQ_BUF_COUNT       = 3
 
 // Win32 winmm constants
@@ -162,6 +165,22 @@ assert DarwinAudioProcs.start == 32
 assert DarwinAudioProcs.pause == 40
 assert DarwinAudioProcs.stop == 48
 assert DarwinAudioProcs.dispose == 56
+
+struct DarwinAudioProcsV2, layout=c
+	magic:           u64
+	new_output:      ptr
+	allocate_buffer: ptr
+	enqueue_buffer:  ptr
+	start:           ptr
+	pause:           ptr
+	stop:            ptr
+	dispose:         ptr
+	set_property:    ptr
+end
+
+assert DarwinAudioProcsV2.SIZE == 72
+assert DarwinAudioProcsV2.ALIGN == 8
+assert DarwinAudioProcsV2.set_property == 64
 
 struct RubyAudioCtx, layout=c
 	magic:     u64
@@ -775,6 +794,17 @@ else
 			cstr "media.name"
 		_pa_media_val:
 			cstr "playback"
+			// Verified <pulse/channelmap.h> positions for standard multichannel layouts
+		_pa_chmap_4:
+			byte 1, 2, 5, 6
+		_pa_chmap_6:
+			byte 1, 2, 3, 7, 5, 6
+		_pa_chmap_8:
+			byte 1, 2, 3, 7, 5, 6, 10, 11
+		_pa_chmap_10:
+			byte 1, 2, 3, 7, 5, 6, 45, 46, 48, 49
+		_pa_chmap_12:
+			byte 1, 2, 3, 7, 5, 6, 10, 11, 45, 46, 48, 49
 		end
 	end
 
@@ -1275,7 +1305,7 @@ else
 																let s_st @ abi.s0, s_cfg @ abi.s1, s_ctx @ abi.s2
 																let s_aq @ abi.s3, s_bbytes @ abi.s4
 
-																frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(asbd: u8[40], aq_ref: u64, aq_buf: u64, idx: u64), align 16
+																frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(asbd: u8[40], aq_ref: u64, aq_buf: u64, idx: u64, layout: u8[12]), align 16
 																	s_st = a0
 																	s_cfg = a1
 																	s_ctx = a2
@@ -1294,6 +1324,10 @@ else
 
 																	mem64[s_st + AudioStream.procs] = s_ctx
 																	t0 = mem64[s_ctx + DarwinAudioProcs.magic]
+																	movi @t1, DARWIN_AUDIO_PROCS_V2_MAGIC
+																	if t0 == t1 then
+																		movi @t0, DARWIN_AUDIO_PROCS_MAGIC
+																	end
 																	movi @t1, DARWIN_AUDIO_PROCS_MAGIC
 																	if t0 == t1 then
 																		// AudioToolbox AudioQueue native callback-driven output
@@ -1357,6 +1391,45 @@ else
 																			goto .dbo_aq_err
 																		end
 																		mem64[s_st + AudioStream.backend_handle] = s_aq
+
+																		// AudioQueueSetProperty(kAudioQueueProperty_ChannelLayout) for V2 procs (best effort)
+																		t0 = mem64[s_ctx + DarwinAudioProcs.magic]
+																		movi @t1, DARWIN_AUDIO_PROCS_V2_MAGIC
+																		if t0 == t1 then
+																			t1 = mem64[s_ctx + DarwinAudioProcsV2.set_property]
+																			if t1 ~= 0 then
+																				t0 = mem16[s_st + AudioStream.channels]
+																				match t0
+																					when 1 then
+																						movi @t0, 0x00640001 // Mono
+																					when 2 then
+																						movi @t0, 0x00650002 // Stereo
+																					when 4 then
+																						movi @t0, 0x006C0004 // Quadraphonic
+																					when 6 then
+																						movi @t0, 0x00790006 // MPEG_5_1_A
+																					when 8 then
+																						movi @t0, 0x00BD0008 // WAVE_7_1
+																					when 12 then
+																						movi @t0, 0x00C0000C // Atmos_7_1_4
+																					when 16 then
+																						movi @t0, 0x00C10010 // Atmos_9_1_6
+																					else
+																						movi @t1, 0x00930000 // DiscreteInOrder | channels
+																						t0 |= t1
+																				end
+																				mem32[stack + frame.layout + 0] = t0:32
+																				t0 = 0
+																				mem32[stack + frame.layout + 4] = t0:32
+																				mem32[stack + frame.layout + 8] = t0:32
+																				t1 = mem64[s_ctx + DarwinAudioProcsV2.set_property]
+																				a0 = s_aq
+																				movi @a1, _K_AQ_PROP_CHANNEL_LAYOUT
+																				addr_stack @a2, frame.layout
+																				a3 = 12
+																				invoke_ind @t1 // advise:contract _cb_aq_set_prop
+																			end
+																		end
 
 																		// Allocate & prime 3 AudioQueue buffers
 																		a0 = mem32[s_st + AudioStream.cap_frames]
@@ -2799,13 +2872,35 @@ else
 																		mem8[s_p + s_off] = t0:32
 																		s_off += 1
 																	else
-																		t0 = 0
-																		while t0 <u s_tmp do
-																			t1 = t0
-																			t1 += 12 // PA_CHANNEL_POSITION_AUX0 + i
-																			mem8[s_p + s_off] = t1:32
-																			s_off += 1
-																			t0 += 1
+																		a0 = 0
+																		match s_tmp
+																			when 4 then
+																				addr @a0, _pa_chmap_4
+																			when 6 then
+																				addr @a0, _pa_chmap_6
+																			when 8 then
+																				addr @a0, _pa_chmap_8
+																			when 10 then
+																				addr @a0, _pa_chmap_10
+																			when 12 then
+																				addr @a0, _pa_chmap_12
+																		end
+																		t1 = 0
+																		if a0 ~= 0 then
+																			while t1 <u s_tmp do
+																				t0 = mem8[a0 + t1]
+																				mem8[s_p + s_off] = t0:32
+																				s_off += 1
+																				t1 += 1
+																			end
+																		else
+																			while t1 <u s_tmp do
+																				t0 = t1
+																				t0 += 12 // PA_CHANNEL_POSITION_AUX0 + i
+																				mem8[s_p + s_off] = t0:32
+																				s_off += 1
+																				t1 += 1
+																			end
 																		end
 																	end
 																	// sink_index = PA_INVALID_INDEX, sink_name = NULL
@@ -3966,7 +4061,7 @@ else
 																if t0 == 0 then
 																	goto .op_invalid
 																end
-																if t0 >u 8 then
+																if t0 >u PA_CHANNELS_MAX then
 																	goto .op_invalid
 																end
 
@@ -4794,7 +4889,7 @@ else
 																								movzx r13d, word [r12 + AudioConfig.channels]
 																								test r13d, r13d
 																								jz .wop_inv
-																								cmp r13d, 8
+																								cmp r13d, PA_CHANNELS_MAX
 																								ja .wop_inv
 
 																								movzx eax, word [r12 + AudioConfig.format]
@@ -5582,7 +5677,7 @@ else
 
 																								ldrh w21, [x20, AudioConfig.channels]
 																								cbz w21, .aop_inv
-																								cmp w21, 8
+																								cmp w21, PA_CHANNELS_MAX
 																								b.hi .aop_inv
 
 																								ldrh w2, [x20, AudioConfig.format]
@@ -6063,3 +6158,15 @@ else
 																						emit winmm_rdata
 																					end
 																				end
+
+																				if_abi none
+																				else
+																					contract _cb_aq_set_prop
+																						callback
+																							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																							outputs   abi.ret0
+																							clobbers  abi.volatile, abi.lr, flags
+																							stack_max 0
+																							stack_net 0
+																						end
+																					end

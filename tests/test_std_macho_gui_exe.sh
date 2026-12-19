@@ -55,6 +55,42 @@ echo "=== 2. 6-ABI Unemitted, Pin-Safe, Lint & Format Gate ==="
 	--check-unemitted --std-pin --pin-safe --lint --fmt std/host_exe.asm
 echo "PASS: std/macho64_exe.asm and std/host_exe.asm pass --check-unemitted --std-pin --pin-safe --lint --fmt across all 6 ABIs."
 
+echo "=== 2b. Darwin Audio V2 Constants, 0-Byte Import & Contract Proofs ==="
+cat > "$TMP/audio_v2_consts.asm" <<'EOF'
+import "std/os/audio.asm" as audio
+assert audio.DARWIN_AUDIO_PROCS_MAGIC == 0x4151554555453031
+assert audio.DARWIN_AUDIO_PROCS_V2_MAGIC == 0x4151554555453032
+assert audio.DarwinAudioProcs.SIZE == 64
+assert audio.DarwinAudioProcsV2.SIZE == 72
+assert audio.DarwinAudioProcsV2.ALIGN == 8
+assert audio.DarwinAudioProcsV2.set_property == 64
+assert audio.PA_CHANNELS_MAX == 32
+EOF
+for tgt in darwin_a64 darwin_x64; do
+	"$SAPPHIRE" build --target "$tgt" "$TMP/audio_v2_consts.asm" -o "$TMP/audio_consts_${tgt}.bin"
+	sz="$(wc -c < "$TMP/audio_consts_${tgt}.bin" | tr -d ' ')"
+	test "$sz" -eq 0 || { echo "FAIL: audio import on $tgt emitted $sz bytes"; exit 1; }
+done
+cat > "$TMP/check_audio_darwin.asm" <<'EOF'
+pin rt @ darwin_a64:x28, darwin_x64:r15
+import "std/os/audio.asm" as audio
+org 0x100000000
+emit audio.text
+EOF
+out_audio_darwin="$("$SAPPHIRE" check --target darwin_a64,darwin_x64 --contracts "$TMP/check_audio_darwin.asm" 2>&1)"
+if [ "$(printf '%s\n' "$out_audio_darwin" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
+	printf '%s\n' "$out_audio_darwin"
+	echo "FAIL: Darwin audio contract proof failed"
+	exit 1
+fi
+out_audio_fmt="$("$SAPPHIRE" check --target darwin_a64,darwin_x64 --contracts --lint --fmt --pin-safe std/os/audio.asm 2>&1)"
+if [ "$(printf '%s\n' "$out_audio_fmt" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
+	printf '%s\n' "$out_audio_fmt"
+	echo "FAIL: Darwin audio direct check failed"
+	exit 1
+fi
+echo "PASS: std/os/audio.asm zero-byte import, V2 constants, lint/fmt/pin-safe & contract proofs pass on darwin_a64 & darwin_x64."
+
 echo "=== 3. Single Cross-OS GUI Spine (host.header_gui) Across All 6 ABIs ==="
 cat > "$TMP/gui_spine.asm" <<'EOF'
 import "std/host_exe.asm" as host
@@ -546,6 +582,142 @@ for path, expect_cpu, expect_page in [(sys.argv[1], 0x0100000c, 0x4000), (sys.ar
     ], f"{path}: unexpected bind chain {bound}"
 
 print("PASS: Custom composable Mach-O (AudioToolbox + CoreAudio + CoreFoundation + got_slot + got_audio_procs + --sign-macho) verified on darwin_a64 & darwin_x64.")
+PY
+
+echo "=== 8. Composable DarwinAudioProcsV2 GOT Block (72B, 8 chained bind slots + _AudioQueueSetProperty) ==="
+cat > "$TMP/composable_v2.asm" <<'EOF'
+org 0x100000000
+import "std/macho64_exe.asm" as mo_exe
+
+mach_hdr:
+	emit mo_exe.hdr_chained_begin(cmds_end=mo_exe.cmds_end, entry=mo_exe._start, base=mach_hdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, num_dylibs=2, data_end=data_end, bss_size=0)
+	emit mo_exe.dylib_libsystem
+	emit mo_exe.dylib_audiotoolbox
+	emit mo_exe.hdr_chained_end(entry=mo_exe._start, base=mach_hdr)
+
+emit mo_exe.start_main(entry_fn=app_main)
+
+app_main:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+text_end:
+align mo_exe.PAGE_SIZE
+
+data_seg:
+	emit mo_exe.got_audio_procs_v2(imp_base=1, next_slot=sentinel_slot)
+sentinel_slot:
+	emit mo_exe.got_slot_last(imp=0)
+align mo_exe.PAGE_SIZE
+data_end:
+
+linkedit_seg:
+	emit mo_exe.fixups_begin(base=mach_hdr, data_seg=data_seg, linkedit_seg=linkedit_seg, imports_lbl=v2_imports, syms_lbl=v2_syms, num_imports=9, first_slot_off=8)
+v2_imports:
+	emit mo_exe.fixup_imp(ord=1, sym_lbl=sym0, syms_lbl=v2_syms)
+	dword 2 | ((sym1 - v2_syms) << 9)
+	dword 2 | ((sym2 - v2_syms) << 9)
+	dword 2 | ((sym3 - v2_syms) << 9)
+	dword 2 | ((sym4 - v2_syms) << 9)
+	dword 2 | ((sym5 - v2_syms) << 9)
+	dword 2 | ((sym6 - v2_syms) << 9)
+	dword 2 | ((sym7 - v2_syms) << 9)
+	dword 2 | ((sym8 - v2_syms) << 9)
+v2_syms:
+	byte 0
+sym0: byte "_getpid", 0
+sym1: byte "_AudioQueueNewOutput", 0
+sym2: byte "_AudioQueueAllocateBuffer", 0
+sym3: byte "_AudioQueueEnqueueBuffer", 0
+sym4: byte "_AudioQueueStart", 0
+sym5: byte "_AudioQueuePause", 0
+sym6: byte "_AudioQueueStop", 0
+sym7: byte "_AudioQueueDispose", 0
+sym8: byte "_AudioQueueSetProperty", 0
+align 16
+linkedit_end:
+EOF
+
+for tgt in darwin_a64 darwin_x64; do
+	"$SAPPHIRE" build --target "$tgt" --sign-macho "$TMP/composable_v2.asm" -o "$TMP/composable_v2_${tgt}"
+	OUT="$(llvm-readobj --file-header --needed-libs "$TMP/composable_v2_${tgt}")"
+	printf '%s\n' "$OUT" | grep -q "AudioToolbox.framework" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing AudioToolbox"; exit 1; }
+done
+
+python3 - "$TMP/composable_v2_darwin_a64" "$TMP/composable_v2_darwin_x64" <<'PY'
+import struct, sys
+
+for path, expect_cpu in [(sys.argv[1], 0x0100000c), (sys.argv[2], 0x01000007)]:
+    data = open(path, "rb").read()
+    magic, cpu, _, ft, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IIIIIIII", data, 0)
+    assert magic == 0xfeedfacf and cpu == expect_cpu and ft == 2 and ncmds == 12  # 9 + 2 dylibs + LC_CODE_SIGNATURE
+    off = 32
+    segs = {}
+    cf = None
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", data, off)
+        if cmd == 0x19:
+            segname = data[off+8:off+24].split(b"\0", 1)[0].decode()
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", data, off+24)
+            segs[segname] = (vmaddr, vmsize, fileoff, filesize)
+        elif cmd == 0x80000034:
+            cf = struct.unpack_from("<II", data, off+8)
+        off += cmdsize
+    assert off == 32 + sizeofcmds and cf is not None
+    d_foff = segs["__DATA"][2]
+    assert struct.unpack_from("<Q", data, d_foff + 0)[0] == 0x4151554555453032  # DARWIN_AUDIO_PROCS_V2_MAGIC
+
+    cf_off, _ = cf
+    _, starts_off, imps_off, syms_off, imp_cnt, _, _ = struct.unpack_from("<IIIIIII", data, cf_off)
+    assert imp_cnt == 9
+    syms = []
+    for i in range(imp_cnt):
+        ent = struct.unpack_from("<I", data, cf_off + imps_off + i * 4)[0]
+        s0 = cf_off + syms_off + (ent >> 9)
+        syms.append((ent & 0xff, data[s0:data.index(b"\0", s0)].decode()))
+
+    # Verify exact 72B layout: +0 magic, +8..+64 eight chained bind slots (imp_base+0..7)
+    for i in range(8):
+        q = struct.unpack_from("<Q", data, d_foff + 8 + i * 8)[0]
+        assert (q >> 63) == 1, f"{path}: V2 slot {i} is not a bind"
+        assert q & 0xffffff == 1 + i, f"{path}: V2 slot {i} import index {q & 0xffffff} != {1 + i}"
+        assert (q >> 51) & 0xfff == 2, f"{path}: V2 slot {i} next delta != 2"
+    assert struct.unpack_from("<Q", data, d_foff + 72)[0] == 0x8000000000000000  # sentinel got_slot_last binds import 0
+
+    seg_info_off = struct.unpack_from("<I", data, cf_off + starts_off + 12)[0]
+    _, _, _, _, _, first_slot = struct.unpack_from("<HHQIHH", data, cf_off + starts_off + seg_info_off + 4)
+    assert first_slot == 8, f"{path}: first_slot_off {first_slot} != 8"
+
+    bound = []
+    offsets = []
+    cur = first_slot
+    while True:
+        offsets.append(cur)
+        val = struct.unpack_from("<Q", data, d_foff + cur)[0]
+        assert (val >> 63) == 1
+        bound.append(syms[val & 0xffffff])
+        nxt = (val >> 51) & 0xfff
+        if nxt == 0:
+            break
+        cur += nxt * 4
+
+    assert offsets == [8, 16, 24, 32, 40, 48, 56, 64, 72], f"{path}: unexpected slot offsets {offsets}"
+    assert bound == [
+        (2, "_AudioQueueNewOutput"),
+        (2, "_AudioQueueAllocateBuffer"),
+        (2, "_AudioQueueEnqueueBuffer"),
+        (2, "_AudioQueueStart"),
+        (2, "_AudioQueuePause"),
+        (2, "_AudioQueueStop"),
+        (2, "_AudioQueueDispose"),
+        (2, "_AudioQueueSetProperty"),
+        (1, "_getpid"),
+    ], f"{path}: unexpected V2 bind chain {bound}"
+
+print("PASS: got_audio_procs_v2 emits exact 72B layout (magic + 8 chained bind slots ending in _AudioQueueSetProperty) on darwin_a64 & darwin_x64.")
 PY
 
 echo "=== ALL STD_MACHO_GUI_EXE (ISSUE #196) TESTS PASSED ==="

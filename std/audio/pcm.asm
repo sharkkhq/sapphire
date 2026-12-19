@@ -476,6 +476,10 @@ format_init:
 								t1 = at.ChannelMask.SURROUND_5_1
 							when 8 then
 								t1 = at.ChannelMask.SURROUND_7_1
+							when 10 then
+								movi @t1, at.ChannelMask.ATMOS_5_1_4
+							when 12 then
+								movi @t1, at.ChannelMask.ATMOS_7_1_4
 							else
 								t1 = 0
 						end

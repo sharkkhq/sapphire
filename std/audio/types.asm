@@ -93,11 +93,21 @@ enum ChannelMask
 	BC = 0x0100
 	SL = 0x0200
 	SR = 0x0400
+	TC = 0x0800
+	TFL = 0x1000
+	TFC = 0x2000
+	TFR = 0x4000
+	TBL = 0x8000
+	TBC = 0x10000
+	TBR = 0x20000
 	MONO = 0x0004
 	STEREO = 0x0003
 	QUAD = 0x0033
 	SURROUND_5_1 = 0x003F
 	SURROUND_7_1 = 0x063F
+	ATMOS_5_1_2 = 0x503F
+	ATMOS_5_1_4 = 0x2D03F
+	ATMOS_7_1_4 = 0x2D63F
 end
 
 // ============================================================================
