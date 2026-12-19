@@ -5,7 +5,6 @@
 module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
-import "../atomic.asm" as atom
 
 // ---- Constants ----
 
@@ -77,6 +76,15 @@ contract futex_wait
 	outputs   abi.ret0
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
 	stack_max 0
+	stack_net 0
+end
+
+// Private out-of-line retry helper: keeps the futex wait slow path non-leaf inside hot loops
+contract _futex_wait_slow
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 16
 	stack_net 0
 end
 
@@ -344,6 +352,15 @@ futex_wait:
 		ret
 	end
 
+// _futex_wait_slow(arg0=uaddr, arg1=expected) -> ret0=0 or -errno
+_futex_wait_slow:
+	do
+		frame save abi.lr, align 16
+			invoke futex_wait
+		end
+		ret
+	end
+
 // futex_wake(arg0=uaddr, arg1=count) -> ret0=woken count or -errno
 futex_wake:
 	do
@@ -368,12 +385,32 @@ mutex_init:
 // mutex_trylock(arg0=m) -> ret0=1 if acquired, 0 otherwise
 mutex_trylock:
 	do
-		let a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let res @ abi.ret0, ok @ abi.ret1
 		frame save abi.lr, align 16
 			a1 = 0
 			a2 = 1
-			invoke atom.compare_exchange_u32
+			if_arch x86
+				mov eax, @a1:32
+				lock cmpxchg dword [@a0], @a2:32
+				sete dl
+				movzx edx, dl
+			elseif_arch aarch64
+				.mt_cas_lp:
+				ldaxr w9, [@a0]
+				cmp w9, @a1:32
+				b.ne .mt_cas_fail
+				stlxr w10, @a2:32, [@a0]
+				cbnz w10, .mt_cas_lp
+				mov @res:32, w9
+				mov @ok:32, 1
+				b .mt_cas_done
+				.mt_cas_fail:
+				clrex
+				mov @res:32, w9
+				mov @ok:32, 0
+				.mt_cas_done:
+			end
 			res = ok
 		end
 		ret
@@ -390,19 +427,48 @@ mutex_lock:
 			// Fast path: uncontended 0 -> 1
 			a1 = 0
 			a2 = 1
-			invoke atom.compare_exchange_u32
+			if_arch x86
+				mov eax, @a1:32
+				lock cmpxchg dword [@a0], @a2:32
+				sete dl
+				movzx edx, dl
+			elseif_arch aarch64
+				.ml_cas_lp:
+				ldaxr w9, [@a0]
+				cmp w9, @a1:32
+				b.ne .ml_cas_fail
+				stlxr w10, @a2:32, [@a0]
+				cbnz w10, .ml_cas_lp
+				mov @res:32, w9
+				mov @ok:32, 1
+				b .ml_cas_done
+				.ml_cas_fail:
+				clrex
+				mov @res:32, w9
+				mov @ok:32, 0
+				.ml_cas_done:
+			end
 			if ok:32 == 0 then
 				// Slow path: set state to 2 (contended) and sleep until we swap 0 -> 2
 				repeat
 					a0 = m
 					a1 = 2
-					invoke atom.exchange_u32
+					if_arch x86
+						mov eax, @a1:32
+						xchg dword [@a0], eax
+					elseif_arch aarch64
+						.ml_xchg_lp:
+						ldaxr w9, [@a0]
+						stlxr w10, @a1:32, [@a0]
+						cbnz w10, .ml_xchg_lp
+						mov @res:32, w9
+					end
 					if res:32 == 0 then
 						break
 					end
 					a0 = m
 					a1 = 2
-					invoke futex_wait
+					invoke _futex_wait_slow
 				until m == 0
 			end
 		end
@@ -418,7 +484,16 @@ mutex_unlock:
 		frame save abi.lr, abi.s0, align 16
 			m = a0
 			a1 = 0
-			invoke atom.exchange_u32
+			if_arch x86
+				mov eax, @a1:32
+				xchg dword [@a0], eax
+			elseif_arch aarch64
+				.mu_xchg_lp:
+				ldaxr w9, [@a0]
+				stlxr w10, @a1:32, [@a0]
+				cbnz w10, .mu_xchg_lp
+				mov @res:32, w9
+			end
 			if res:32 == 2 then
 				a0 = m
 				a1 = 1
@@ -449,7 +524,11 @@ once_begin:
 			o = a0
 			repeat
 				a0 = o
-				invoke atom.load_acquire_u32
+				if_arch x86
+					mov @res:32, dword [@a0]
+				elseif_arch aarch64
+					ldar @res:32, [@a0]
+				end
 				if res:32 == 2 then
 					res = 0
 					break
@@ -458,7 +537,27 @@ once_begin:
 					a0 = o
 					a1 = 0
 					a2 = 1
-					invoke atom.compare_exchange_u32
+					if_arch x86
+						mov eax, @a1:32
+						lock cmpxchg dword [@a0], @a2:32
+						sete dl
+						movzx edx, dl
+					elseif_arch aarch64
+						.ob_cas_lp:
+						ldaxr w9, [@a0]
+						cmp w9, @a1:32
+						b.ne .ob_cas_fail
+						stlxr w10, @a2:32, [@a0]
+						cbnz w10, .ob_cas_lp
+						mov @res:32, w9
+						mov @ok:32, 1
+						b .ob_cas_done
+						.ob_cas_fail:
+						clrex
+						mov @res:32, w9
+						mov @ok:32, 0
+						.ob_cas_done:
+					end
 					if ok:32 == 1 then
 						res = 1
 						break
@@ -466,7 +565,7 @@ once_begin:
 				else
 					a0 = o
 					a1 = 1
-					invoke futex_wait
+					invoke _futex_wait_slow
 				end
 			until o == 0
 		end
@@ -481,7 +580,11 @@ once_finish:
 		frame save abi.lr, abi.s0, align 16
 			o = a0
 			a1 = 2
-			invoke atom.store_release_u32
+			if_arch x86
+				mov dword [@a0], @a1:32
+			elseif_arch aarch64
+				stlr @a1:32, [@a0]
+			end
 			a0 = o
 			movi @a1, 0x7fffffff
 			invoke futex_wake
@@ -509,14 +612,38 @@ sem_trywait:
 		let s @ abi.s0, cur @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s = a0
-			invoke atom.load_acquire_u32
+			if_arch x86
+				mov @res:32, dword [@a0]
+			elseif_arch aarch64
+				ldar @res:32, [@a0]
+			end
 			cur = res
 			while cur:32 ~= 0 do
 				a0 = s
 				a1 = cur
 				a2 = cur
 				a2:32 -= 1
-				invoke atom.compare_exchange_u32
+				if_arch x86
+					mov eax, @a1:32
+					lock cmpxchg dword [@a0], @a2:32
+					sete dl
+					movzx edx, dl
+				elseif_arch aarch64
+					.st_cas_lp:
+					ldaxr w9, [@a0]
+					cmp w9, @a1:32
+					b.ne .st_cas_fail
+					stlxr w10, @a2:32, [@a0]
+					cbnz w10, .st_cas_lp
+					mov @res:32, w9
+					mov @ok:32, 1
+					b .st_cas_done
+					.st_cas_fail:
+					clrex
+					mov @res:32, w9
+					mov @ok:32, 0
+					.st_cas_done:
+				end
 				if ok:32 == 1 then
 					res = 1
 					break
@@ -546,7 +673,7 @@ sem_wait:
 				end
 				a0 = s
 				a1 = 0
-				invoke futex_wait
+				invoke _futex_wait_slow
 			until s == 0
 		end
 		ret
@@ -560,7 +687,16 @@ sem_post:
 		frame save abi.lr, abi.s0, align 16
 			s = a0
 			a1 = 1
-			invoke atom.fetch_add_u32
+			if_arch x86
+				mov eax, @a1:32
+				lock xadd dword [@a0], eax
+			elseif_arch aarch64
+				.sp_add_lp:
+				ldaxr w9, [@a0]
+				add w2, w9, @a1:32
+				stlxr w10, w2, [@a0]
+				cbnz w10, .sp_add_lp
+			end
 			a0 = s
 			a1 = 1
 			invoke futex_wake
@@ -604,7 +740,11 @@ cond_wait:
 
 			// Sample seq BEFORE unlocking mutex to prevent lost wakeups
 			a0 = cv_s
-			invoke atom.load_acquire_u32
+			if_arch x86
+				mov @res:32, dword [@a0]
+			elseif_arch aarch64
+				ldar @res:32, [@a0]
+			end
 			seq_s = res
 
 			a0 = m_s
@@ -633,7 +773,16 @@ cond_signal:
 		frame save abi.lr, abi.s0, align 16
 			cv_s = a0
 			a1 = 1
-			invoke atom.fetch_add_u32
+			if_arch x86
+				mov eax, @a1:32
+				lock xadd dword [@a0], eax
+			elseif_arch aarch64
+				.csig_lp:
+				ldaxr w9, [@a0]
+				add w2, w9, @a1:32
+				stlxr w10, w2, [@a0]
+				cbnz w10, .csig_lp
+			end
 
 			a0 = cv_s
 			a1 = 1
@@ -655,7 +804,16 @@ cond_broadcast:
 		frame save abi.lr, abi.s0, align 16
 			cv_s = a0
 			a1 = 1
-			invoke atom.fetch_add_u32
+			if_arch x86
+				mov eax, @a1:32
+				lock xadd dword [@a0], eax
+			elseif_arch aarch64
+				.cbc_lp:
+				ldaxr w9, [@a0]
+				add w2, w9, @a1:32
+				stlxr w10, w2, [@a0]
+				cbnz w10, .cbc_lp
+			end
 
 			a0 = cv_s
 			movi @a1, 0x7fffffff
@@ -698,7 +856,11 @@ rwlock_try_rlock:
 			res = 0
 			while rw_s ~= 0 do
 				a0 = rw_s
-				invoke atom.load_acquire_u64
+				if_arch x86
+					mov @res, qword [@a0]
+				elseif_arch aarch64
+					ldar @res, [@a0]
+				end
 
 				movi @t0, RW_READ_BLOCK
 				t1 = res
@@ -720,7 +882,27 @@ rwlock_try_rlock:
 				a2 = res
 				a2 += 1
 				a0 = rw_s
-				invoke atom.compare_exchange_u64
+				if_arch x86
+					mov rax, @a1
+					lock cmpxchg qword [@a0], @a2
+					sete dl
+					movzx edx, dl
+				elseif_arch aarch64
+					.tr_r_cas_lp:
+					ldaxr x9, [@a0]
+					cmp x9, @a1
+					b.ne .tr_r_cas_fail
+					stlxr w10, @a2, [@a0]
+					cbnz w10, .tr_r_cas_lp
+					mov @res, x9
+					mov @ok:32, 1
+					b .tr_r_cas_done
+					.tr_r_cas_fail:
+					clrex
+					mov @res, x9
+					mov @ok:32, 0
+					.tr_r_cas_done:
+				end
 				if ok:32 ~= 0 then
 					res = 1
 					break
@@ -748,11 +930,19 @@ rwlock_rlock:
 				// MUST sample r_seq BEFORE loading state to prevent lost wakeup vs wunlock!
 				a0 = rw_s
 				a0 += RwLock.r_seq
-				invoke atom.load_acquire_u32
+				if_arch x86
+					mov @res:32, dword [@a0]
+				elseif_arch aarch64
+					ldar @res:32, [@a0]
+				end
 				rseq_s = res
 
 				a0 = rw_s
-				invoke atom.load_acquire_u64
+				if_arch x86
+					mov @res, qword [@a0]
+				elseif_arch aarch64
+					ldar @res, [@a0]
+				end
 
 				movi @t0, RW_READ_BLOCK
 				t1 = res
@@ -766,7 +956,27 @@ rwlock_rlock:
 						a2 = res
 						a2 += 1
 						a0 = rw_s
-						invoke atom.compare_exchange_u64
+						if_arch x86
+							mov rax, @a1
+							lock cmpxchg qword [@a0], @a2
+							sete dl
+							movzx edx, dl
+						elseif_arch aarch64
+							.rl_r_cas_lp:
+							ldaxr x9, [@a0]
+							cmp x9, @a1
+							b.ne .rl_r_cas_fail
+							stlxr w10, @a2, [@a0]
+							cbnz w10, .rl_r_cas_lp
+							mov @res, x9
+							mov @ok:32, 1
+							b .rl_r_cas_done
+							.rl_r_cas_fail:
+							clrex
+							mov @res, x9
+							mov @ok:32, 0
+							.rl_r_cas_done:
+						end
 						if ok:32 ~= 0 then
 							break
 						end
@@ -781,20 +991,40 @@ rwlock_rlock:
 						a2 = res
 						a2 |= t0
 						a0 = rw_s
-						invoke atom.compare_exchange_u64
+						if_arch x86
+							mov rax, @a1
+							lock cmpxchg qword [@a0], @a2
+							sete dl
+							movzx edx, dl
+						elseif_arch aarch64
+							.rl_w_cas_lp:
+							ldaxr x9, [@a0]
+							cmp x9, @a1
+							b.ne .rl_w_cas_fail
+							stlxr w10, @a2, [@a0]
+							cbnz w10, .rl_w_cas_lp
+							mov @res, x9
+							mov @ok:32, 1
+							b .rl_w_cas_done
+							.rl_w_cas_fail:
+							clrex
+							mov @res, x9
+							mov @ok:32, 0
+							.rl_w_cas_done:
+						end
 						if ok:32 == 0 then
 							// State changed; re-check before sleeping
 						else
 							a0 = rw_s
 							a0 += RwLock.r_seq
 							a1 = rseq_s
-							invoke futex_wait
+							invoke _futex_wait_slow
 						end
 					else
 						a0 = rw_s
 						a0 += RwLock.r_seq
 						a1 = rseq_s
-						invoke futex_wait
+						invoke _futex_wait_slow
 					end
 				end
 			end
@@ -817,7 +1047,18 @@ rwlock_runlock:
 		frame save abi.lr, abi.s0, align 16
 			rw_s = a0
 			a1 = 1
-			invoke atom.fetch_sub_u64
+			if_arch x86
+				mov rax, @a1
+				neg rax
+				lock xadd qword [@a0], rax
+			elseif_arch aarch64
+				.ru_rsub_lp:
+				ldaxr x9, [@a0]
+				sub x2, x9, @a1
+				stlxr w10, x2, [@a0]
+				cbnz w10, .ru_rsub_lp
+				mov @res, x9
+			end
 
 			// If we were the last reader (old readers == 1) and writers are waiting, wake one writer
 			movi @t0, RW_READERS_MSK
@@ -831,7 +1072,16 @@ rwlock_runlock:
 					a0 = rw_s
 					a0 += RwLock.w_seq
 					a1 = 1
-					invoke atom.fetch_add_u32
+					if_arch x86
+						mov eax, @a1:32
+						lock xadd dword [@a0], eax
+					elseif_arch aarch64
+						.ru_add_lp:
+						ldaxr w9, [@a0]
+						add w2, w9, @a1:32
+						stlxr w10, w2, [@a0]
+						cbnz w10, .ru_add_lp
+					end
 
 					a0 = rw_s
 					a0 += RwLock.w_seq
@@ -861,7 +1111,11 @@ rwlock_try_wlock:
 			res = 0
 			while rw_s ~= 0 do
 				a0 = rw_s
-				invoke atom.load_acquire_u64
+				if_arch x86
+					mov @res, qword [@a0]
+				elseif_arch aarch64
+					ldar @res, [@a0]
+				end
 
 				movi @t0, RW_WRITE_BLOCK
 				t1 = res
@@ -876,7 +1130,27 @@ rwlock_try_wlock:
 				a2 = res
 				a2 |= t0
 				a0 = rw_s
-				invoke atom.compare_exchange_u64
+				if_arch x86
+					mov rax, @a1
+					lock cmpxchg qword [@a0], @a2
+					sete dl
+					movzx edx, dl
+				elseif_arch aarch64
+					.tw_cas_lp:
+					ldaxr x9, [@a0]
+					cmp x9, @a1
+					b.ne .tw_cas_fail
+					stlxr w10, @a2, [@a0]
+					cbnz w10, .tw_cas_lp
+					mov @res, x9
+					mov @ok:32, 1
+					b .tw_cas_done
+					.tw_cas_fail:
+					clrex
+					mov @res, x9
+					mov @ok:32, 0
+					.tw_cas_done:
+				end
 				if ok:32 ~= 0 then
 					res = 1
 					break
@@ -904,22 +1178,59 @@ rwlock_wlock:
 			// Fast path: uncontended 0 -> RW_WLOCKED
 			a1 = 0
 			movi @a2, RW_WLOCKED
-			invoke atom.compare_exchange_u64
+			if_arch x86
+				mov rax, @a1
+				lock cmpxchg qword [@a0], @a2
+				sete dl
+				movzx edx, dl
+			elseif_arch aarch64
+				.wl_f_cas_lp:
+				ldaxr x9, [@a0]
+				cmp x9, @a1
+				b.ne .wl_f_cas_fail
+				stlxr w10, @a2, [@a0]
+				cbnz w10, .wl_f_cas_lp
+				mov @res, x9
+				mov @ok:32, 1
+				b .wl_f_cas_done
+				.wl_f_cas_fail:
+				clrex
+				mov @res, x9
+				mov @ok:32, 0
+				.wl_f_cas_done:
+			end
 			if ok:32 == 0 then
 				// Slow path: register once in WWAITERS (blocks new readers -> prevents writer starvation)
 				a0 = rw_s
 				movi @a1, RW_WWAIT_ONE
-				invoke atom.fetch_add_u64
+				if_arch x86
+					mov rax, @a1
+					lock xadd qword [@a0], rax
+				elseif_arch aarch64
+					.wl_add_lp:
+					ldaxr x9, [@a0]
+					add x2, x9, @a1
+					stlxr w10, x2, [@a0]
+					cbnz w10, .wl_add_lp
+				end
 
 				while rw_s ~= 0 do
 					// MUST sample w_seq BEFORE loading state to prevent lost wakeup!
 					a0 = rw_s
 					a0 += RwLock.w_seq
-					invoke atom.load_acquire_u32
+					if_arch x86
+						mov @res:32, dword [@a0]
+					elseif_arch aarch64
+						ldar @res:32, [@a0]
+					end
 					wseq_s = res
 
 					a0 = rw_s
-					invoke atom.load_acquire_u64
+					if_arch x86
+						mov @res, qword [@a0]
+					elseif_arch aarch64
+						ldar @res, [@a0]
+					end
 
 					movi @t0, RW_WRITE_BLOCK
 					t1 = res
@@ -933,7 +1244,27 @@ rwlock_wlock:
 						movi @t0, RW_WLOCKED
 						a2 |= t0
 						a0 = rw_s
-						invoke atom.compare_exchange_u64
+						if_arch x86
+							mov rax, @a1
+							lock cmpxchg qword [@a0], @a2
+							sete dl
+							movzx edx, dl
+						elseif_arch aarch64
+							.wl_s_cas_lp:
+							ldaxr x9, [@a0]
+							cmp x9, @a1
+							b.ne .wl_s_cas_fail
+							stlxr w10, @a2, [@a0]
+							cbnz w10, .wl_s_cas_lp
+							mov @res, x9
+							mov @ok:32, 1
+							b .wl_s_cas_done
+							.wl_s_cas_fail:
+							clrex
+							mov @res, x9
+							mov @ok:32, 0
+							.wl_s_cas_done:
+						end
 						if ok:32 ~= 0 then
 							break
 						end
@@ -941,7 +1272,7 @@ rwlock_wlock:
 						a0 = rw_s
 						a0 += RwLock.w_seq
 						a1 = wseq_s
-						invoke futex_wait
+						invoke _futex_wait_slow
 					end
 				end
 			end
@@ -965,7 +1296,11 @@ rwlock_wunlock:
 			rw_s = a0
 			while rw_s ~= 0 do
 				a0 = rw_s
-				invoke atom.load_acquire_u64
+				if_arch x86
+					mov @res, qword [@a0]
+				elseif_arch aarch64
+					ldar @res, [@a0]
+				end
 				old_s = res
 
 				movi @t0, RW_WWAIT_MSK
@@ -978,12 +1313,41 @@ rwlock_wunlock:
 					movi @t0, RW_CLR_WLOCK
 					a2 = old_s
 					a2 &= t0
-					invoke atom.compare_exchange_u64
+					if_arch x86
+						mov rax, @a1
+						lock cmpxchg qword [@a0], @a2
+						sete dl
+						movzx edx, dl
+					elseif_arch aarch64
+						.wu_w_cas_lp:
+						ldaxr x9, [@a0]
+						cmp x9, @a1
+						b.ne .wu_w_cas_fail
+						stlxr w10, @a2, [@a0]
+						cbnz w10, .wu_w_cas_lp
+						mov @res, x9
+						mov @ok:32, 1
+						b .wu_w_cas_done
+						.wu_w_cas_fail:
+						clrex
+						mov @res, x9
+						mov @ok:32, 0
+						.wu_w_cas_done:
+					end
 					if ok:32 ~= 0 then
 						a0 = rw_s
 						a0 += RwLock.w_seq
 						a1 = 1
-						invoke atom.fetch_add_u32
+						if_arch x86
+							mov eax, @a1:32
+							lock xadd dword [@a0], eax
+						elseif_arch aarch64
+							.wu_w_add_lp:
+							ldaxr w9, [@a0]
+							add w2, w9, @a1:32
+							stlxr w10, w2, [@a0]
+							cbnz w10, .wu_w_add_lp
+						end
 
 						a0 = rw_s
 						a0 += RwLock.w_seq
@@ -998,7 +1362,27 @@ rwlock_wunlock:
 					movi @t0, RW_CLR_WLOCK_RW
 					a2 = old_s
 					a2 &= t0
-					invoke atom.compare_exchange_u64
+					if_arch x86
+						mov rax, @a1
+						lock cmpxchg qword [@a0], @a2
+						sete dl
+						movzx edx, dl
+					elseif_arch aarch64
+						.wu_r_cas_lp:
+						ldaxr x9, [@a0]
+						cmp x9, @a1
+						b.ne .wu_r_cas_fail
+						stlxr w10, @a2, [@a0]
+						cbnz w10, .wu_r_cas_lp
+						mov @res, x9
+						mov @ok:32, 1
+						b .wu_r_cas_done
+						.wu_r_cas_fail:
+						clrex
+						mov @res, x9
+						mov @ok:32, 0
+						.wu_r_cas_done:
+					end
 					if ok:32 ~= 0 then
 						movi @t0, RW_RWAITING
 						t1 = old_s
@@ -1007,7 +1391,16 @@ rwlock_wunlock:
 							a0 = rw_s
 							a0 += RwLock.r_seq
 							a1 = 1
-							invoke atom.fetch_add_u32
+							if_arch x86
+								mov eax, @a1:32
+								lock xadd dword [@a0], eax
+							elseif_arch aarch64
+								.wu_r_add_lp:
+								ldaxr w9, [@a0]
+								add w2, w9, @a1:32
+								stlxr w10, w2, [@a0]
+								cbnz w10, .wu_r_add_lp
+							end
 
 							a0 = rw_s
 							a0 += RwLock.r_seq
@@ -1077,7 +1470,11 @@ cond_wait_timeout_ns:
 
 			// Sample seq BEFORE unlocking mutex to prevent lost wakeups
 			a0 = cv_s
-			invoke atom.load_acquire_u32
+			if_arch x86
+				mov @res:32, dword [@a0]
+			elseif_arch aarch64
+				ldar @res:32, [@a0]
+			end
 			seq_s = res
 
 			a0 = m_s

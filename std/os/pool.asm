@@ -120,11 +120,29 @@ contract pool_task_cb
 		stack_net 0
 	end
 
+	contract _futex_wait_slow
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
 	// ============================================================================
 	// Implementation
 	// ============================================================================
 
 	region text, align=16
+
+	// Private out-of-line futex wait helper (keeps hot-loop slow paths non-leaf)
+	align 4
+	_futex_wait_slow:
+		do
+			frame save abi.lr, align 16
+				invoke sync.futex_wait
+			end
+			ret
+		end
 
 	// _worker_entry(arg: arg0 = *PoolWorkerArg) -> 0
 	align 4
@@ -143,25 +161,37 @@ contract pool_task_cb
 				t0 = 0
 				.spin_lp:
 				a0 := p
-				invoke atom.load_acquire_u32
+				if_arch x86
+					mov @r0:32, dword [@a0]
+				elseif_arch aarch64
+					ldar @r0:32, [@a0]
+				end
 				if r0:32 ~= last_ep:32 then
 					goto .ep_wake
 				end
 				if t0 <u 512 then
-					invoke atom.spin_hint
+					if_arch x86
+						pause
+					elseif_arch aarch64
+						yield
+					end
 					t0 += 1
 					goto .spin_lp
 				end
 				a0 := p
 				a1:32 = last_ep:32
-				invoke sync.futex_wait
+				invoke _futex_wait_slow
 				goto .ep_wait
 
 				.ep_wake:
 				last_ep:32 = r0:32
 				a0 := p
 				a0 += Pool.shutdown
-				invoke atom.load_acquire_u32
+				if_arch x86
+					mov @r0:32, dword [@a0]
+				elseif_arch aarch64
+					ldar @r0:32, [@a0]
+				end
 				if r0:32 ~= 0 then
 					r0 = 0
 					goto .exit
@@ -173,8 +203,17 @@ contract pool_task_cb
 				.steal_lp:
 				a0 := p
 				a0 += Pool.next_idx
-				a1 = 1
-				invoke atom.fetch_add_u32
+				if_arch x86
+					mov eax, 1
+					lock xadd dword [@a0], eax
+				elseif_arch aarch64
+					.w_steal_lp:
+					ldaxr w9, [@a0]
+					add w2, w9, 1
+					stlxr w10, w2, [@a0]
+					cbnz w10, .w_steal_lp
+					mov @r0:32, w9
+				end
 				if r0:32 >=u total:32 then
 					goto .ep_done
 				end
@@ -187,8 +226,17 @@ contract pool_task_cb
 				.ep_done:
 				a0 := p
 				a0 += Pool.done_workers
-				a1 = 1
-				invoke atom.fetch_add_u32
+				if_arch x86
+					mov eax, 1
+					lock xadd dword [@a0], eax
+				elseif_arch aarch64
+					.w_done_lp:
+					ldaxr w9, [@a0]
+					add w2, w9, 1
+					stlxr w10, w2, [@a0]
+					cbnz w10, .w_done_lp
+					mov @r0:32, w9
+				end
 				r0:32 += 1
 				t0:32 = mem32[p + Pool.num_spawned]
 				if r0:32 >=u t0:32 then
@@ -416,8 +464,17 @@ contract pool_task_cb
 				.main_steal:
 				a0 := p
 				a0 += Pool.next_idx
-				a1 = 1
-				invoke atom.fetch_add_u32
+				if_arch x86
+					mov eax, 1
+					lock xadd dword [@a0], eax
+				elseif_arch aarch64
+					.w_main_lp:
+					ldaxr w9, [@a0]
+					add w2, w9, 1
+					stlxr w10, w2, [@a0]
+					cbnz w10, .w_main_lp
+					mov @r0:32, w9
+				end
 				if r0:32 >=u cnt:32 then
 					goto .wait_done
 				end
@@ -435,19 +492,27 @@ contract pool_task_cb
 				.wd_spin:
 				a0 := p
 				a0 += Pool.done_workers
-				invoke atom.load_acquire_u32
+				if_arch x86
+					mov @r0:32, dword [@a0]
+				elseif_arch aarch64
+					ldar @r0:32, [@a0]
+				end
 				if r0:32 >=u i:32 then
 					goto .done
 				end
 				if a2 <u 512 then
-					invoke atom.spin_hint
+					if_arch x86
+						pause
+					elseif_arch aarch64
+						yield
+					end
 					a2 += 1
 					goto .wd_spin
 				end
 				a1:32 = r0:32
 				a0 := p
 				a0 += Pool.done_workers
-				invoke sync.futex_wait
+				invoke _futex_wait_slow
 				goto .wd_lp
 
 				.inline:
@@ -509,36 +574,36 @@ contract pool_task_cb
 
 	// Composable region emitting atomic + thread + sync + pool (including Win64 futex_text)
 	region all_text, align=16
-		emit atom.text
-		emit thr.text
-		emit sync.text
+		emit_once atom.text
+		emit_once thr.text
+		emit_once sync.text
 	if_abi win64
-		emit sync.futex_text
+		emit_once sync.futex_text
 	end
-		emit text
+		emit_once text
 	end
 
 	// Composable Win64 PE64 import regions (0 bytes on non-Win64)
 	region pe_iat, align=8
 	if_abi win64
-		emit thr.iat
-		emit sync.iat
-		emit sync.futex_iat
+		emit_once thr.iat
+		emit_once sync.iat
+		emit_once sync.futex_iat
 	end
 	end
 
 	region pe_idt, align=4
 	if_abi win64
-		emit thr.idt
-		emit sync.idt
-		emit sync.futex_idt
+		emit_once thr.idt
+		emit_once sync.idt
+		emit_once sync.futex_idt
 	end
 	end
 
 	region pe_rdata, align=8
 	if_abi win64
-		emit thr.rdata
-		emit sync.rdata
-		emit sync.futex_rdata
+		emit_once thr.rdata
+		emit_once sync.rdata
+		emit_once sync.futex_rdata
 	end
 	end
