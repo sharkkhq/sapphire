@@ -57,7 +57,7 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 888
+		stack_max 1120
 		stack_net 0
 	end
 	contract _ptr_width_at
@@ -78,7 +78,7 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 968
+		stack_max 1056
 		stack_net 0
 	end
 	contract cmd_list_walk
@@ -92,14 +92,14 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 920
+		stack_max 1152
 		stack_net 0
 	end
 	contract cmd_dump
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 4912
+		stack_max 5312
 		stack_net 0
 	end
 end
@@ -385,14 +385,12 @@ cmd_x:
 		mov qword [rsp + 64], rax
 		mov rdi, qword [rsp + 56]
 		mov rsi, r13
-		call clip.next_tok
-		test rdx, rdx
-		jz .usage
-		mov rdi, rax
-		mov rsi, rdx
-		call cmn.resolve_addr
+		lea rdx, [rsp + 72]
+		call cmn.resolve_addr_span
 		test rdx, rdx
 		jz .bad_sym
+		cmp qword [rsp + 72], r13
+		jne .usage
 		mov rdi, qword [rsp + 64]
 		mov rsi, rax
 		mov rdx, qword [rsp + 0]
@@ -401,10 +399,13 @@ cmd_x:
 		jmp .ok
 	.normal_tok:
 		mov rdi, qword [rsp + 40]
-		mov rsi, qword [rsp + 48]
-		call cmn.resolve_addr
+		mov rsi, r13
+		lea rdx, [rsp + 72]
+		call cmn.resolve_addr_span
 		test rdx, rdx
 		jz .bad_sym
+		cmp qword [rsp + 72], r13
+		jne .usage
 		mov qword [rsp + 16], rax       // addr
 
 		mov rcx, qword [rsp + 0]

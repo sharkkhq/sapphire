@@ -227,21 +227,21 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 528
+		stack_max 928
 		stack_net 0
 	end
 	contract cmd_comment
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 496
+		stack_max 896
 		stack_net 0
 	end
 	contract cmd_bookmark
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 496
+		stack_max 896
 		stack_net 0
 	end
 	contract cmd_annot

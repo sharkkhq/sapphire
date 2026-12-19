@@ -684,15 +684,15 @@ mov ebx, 1
 	jae .arg_missing
 	mov r15, qword [r13 + rbx * 8]
 .opt_g_val:
+	call cmn.free_sidecar_buf
 	mov rdi, r15
-	lea rsi, [st.g_dfg_buf]
-	mov edx, st.DFG_BUF_CAP
-	call io.read_file
+	call io.read_file_dyn
 	test rdx, rdx
 	jz .err_load_file
+	mov qword [st.g_dfg_ptr], rax
+	mov qword [st.g_dfg_len], rdx
 	lea rdi, [st.g_dfg_view]
-	lea rsi, [st.g_dfg_buf]
-	mov rdx, rax
+	mov rsi, rax
 	call sidecar.parse
 	test rax, rax
 	jnz .err_dfg_parse
@@ -822,6 +822,7 @@ mov ebx, 1
 	call linux.exit
 
 .err_dfg_parse:
+	call cmn.free_sidecar_buf
 	lea rdi, [s_err_dfg_bad]
 	call io.write_cstr
 	mov edi, 1

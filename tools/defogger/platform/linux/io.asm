@@ -80,6 +80,13 @@ if_arch x86_64
 		stack_max 48
 		stack_net 0
 	end
+	contract read_file_dyn
+		inputs    rdi
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 184
+		stack_net 0
+	end
 	contract dump_proc_maps
 		inputs    rdi
 		outputs   rax
@@ -488,6 +495,57 @@ if_arch x86_64
 		xor edx, edx
 		pop r14
 		pop r13
+		pop r12
+		pop rbx
+		ret
+
+		// read_file_dyn(path=rdi) -> (rax=mmap_ptr, rdx=len) or (0, 0) on error
+		// Maps the entire file read-only with no size cap; mapping lives for process lifetime.
+	read_file_dyn:
+		push rbx
+		push r12
+		sub rsp, 160                    // LinuxStat (144B) + padding
+		mov r12, rdi                    // path
+		mov rsi, r12
+		mov rdi, sys.AT_FDCWD
+		mov edx, sys.O_RDONLY | sys.O_CLOEXEC
+		xor ecx, ecx
+		call linux.openat
+		test rax, rax
+		js .fail
+		mov rbx, rax                    // fd
+		mov rdi, rbx
+		mov rsi, rsp
+		call linux.fstat
+		test rax, rax
+		js .close_fail
+		mov rsi, qword [rsp + sys.LinuxStat.st_size]
+		test rsi, rsi
+		jle .close_fail
+		xor edi, edi
+		mov edx, sys.PROT_READ
+		mov ecx, sys.MAP_PRIVATE
+		mov r8, rbx
+		xor r9d, r9d
+		call linux.mmap
+		mov r12, rax                    // map pointer or -errno
+		mov rdi, rbx
+		call linux.close
+		test r12, r12
+		js .fail
+		mov rax, r12
+		mov rdx, qword [rsp + sys.LinuxStat.st_size]
+		add rsp, 160
+		pop r12
+		pop rbx
+		ret
+	.close_fail:
+		mov rdi, rbx
+		call linux.close
+	.fail:
+		xor eax, eax
+		xor edx, edx
+		add rsp, 160
 		pop r12
 		pop rbx
 		ret

@@ -1286,6 +1286,17 @@ if_arch x86_64
 		test eax, eax
 		jnz .ev_ct_rep
 
+		// Check "$<name>" / "%<name>" register prefix
+		cmp dword [r12 + C_TOK_LEN], 2
+		jb .chk_reg_dot
+		mov rdi, [r12 + C_TOK_PTR]
+		movzx eax, byte [rdi]
+		cmp al, '$'
+		je .ce_reg_one
+		cmp al, '%'
+		je .ce_reg_one
+
+	.chk_reg_dot:
 		// Check "reg.<name>" prefix
 		cmp dword [r12 + C_TOK_LEN], 4
 		jbe .chk_ev_pfx
@@ -1313,7 +1324,7 @@ if_arch x86_64
 		xor r9d, r9d
 	.uw_loop:
 		cmp r9d, r8d
-		jae .ce_undef
+		jae .chk_bare_reg
 		imul rax, r9, ks.KsWordDesc.SIZE
 		mov r10, [r12 + C_WORDS_PTR]
 		add r10, rax
@@ -1339,6 +1350,28 @@ if_arch x86_64
 		call c_emit_insn
 		sar eax, 31
 		ret
+
+	.chk_bare_reg:
+		// Bare canonical register name: rax, r12, rsp, rip, ...
+		mov r10, [r12 + C_TOK_PTR]
+		mov r11d, [r12 + C_TOK_LEN]
+		xor r8d, r8d
+	.bare_search:
+		cmp r8d, 18
+		jae .ce_undef
+		lea r9, [reg_name_lens]
+		movzx edx, byte [r9 + r8]
+		cmp edx, r11d
+		jne .bare_next
+		lea r9, [reg_name_ptrs]
+		mov rdi, [r9 + r8 * 8]
+		mov rsi, r10
+		call c_memeq
+		test eax, eax
+		jnz .reg_id_found
+	.bare_next:
+		inc r8d
+		jmp .bare_search
 
 	.ce_undef:
 		mov dword [r12 + C_ERR_CODE], ks.KS_ERR_UNDEF_WORD
@@ -1497,12 +1530,19 @@ if_arch x86_64
 		sar eax, 31
 		ret
 
-		// ---- reg.<name> ----
+		// ---- $<name> / %<name> / reg.<name> ----
+	.ce_reg_one:
+		mov r10, [r12 + C_TOK_PTR]
+		add r10, 1
+		mov r11d, [r12 + C_TOK_LEN]
+		sub r11d, 1
+		jmp .reg_search_start
 	.ce_reg_dot:
 		mov r10, [r12 + C_TOK_PTR]
 		add r10, 4                              // skip "reg."
 		mov r11d, [r12 + C_TOK_LEN]
 		sub r11d, 4
+	.reg_search_start:
 		xor r8d, r8d
 	.reg_search:
 		cmp r8d, 18

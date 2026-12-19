@@ -692,12 +692,13 @@ exec_native_cmd:
 		call clip.next_tok
 		test rdx, rdx
 		jz .err_usage
-		mov rbx, rcx
-		mov rdi, rax
-		mov rsi, rdx
-		call cmn.resolve_addr
+		mov rdi, rbx
+		mov rsi, r13
+		lea rdx, [rsp + 48]
+		call cmn.resolve_addr_span
 		test rdx, rdx
 		jz .err_sym
+		mov rbx, qword [rsp + 48]
 		mov qword [rsp + 488], rax  // addr
 		mov dword [rsp + 504], 0    // auto-notice flag
 		mov eax, dword [rsp + 480]
@@ -1535,22 +1536,226 @@ exec_native_cmd:
 		cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_RET
 		je .fin_from_rsp
 	.fin_chk_sym:
-		// Check if at exact symbol entry (offset == 0) via .defogger or --map
 		mov r15, r14
 		sub r15, qword [st.g_load_bias]
+		mov qword [rsp + 0], 0       // Frame* (0 = none)
+		mov qword [rsp + 8], 0       // frame owning symbol addr
+		cmp dword [st.g_dfg_loaded], 0
+		je .fin_try_epilogue
+		// Static frame metadata only applies inside an active EXP_FRAME range.
+		lea rdi, [st.g_dfg_view]
+		xor esi, esi
+		mov rdx, r15
+		call sidecar.frame_for_addr
+		test rax, rax
+		jz .fin_try_epilogue
+		mov qword [rsp + 0], rax
+		mov eax, dword [rax + sidecar.FRM_SYM_ID]
+		cmp eax, sidecar.DFG_NONE
+		je .fin_try_epilogue
+		mov rcx, qword [st.g_dfg_view + sidecar.DefoggerView.syms_cnt]
+		cmp rax, rcx
+		jae .fin_try_epilogue
+		imul rax, rax, sidecar.DFG_SYM_SZ
+		add rax, qword [st.g_dfg_view + sidecar.DefoggerView.syms_ptr]
+		mov rcx, qword [rax + sidecar.SYM_ADDR]
+		mov qword [rsp + 8], rcx
+		cmp rcx, r15
+		je .fin_from_rsp
+
+		// Case A: mid-prologue within the first 64 bytes of the frame symbol.
+		mov rdx, r15
+		sub rdx, rcx
+		cmp rdx, 64
+		ja .fin_try_epilogue
+		test rdx, rdx
+		jz .fin_from_rsp
+		mov qword [rsp + 24], rdx   // bytes to read / target offset
+		mov rdi, rcx
+		add rdi, qword [st.g_load_bias]
+		lea rsi, [rsp + 288]
+		call cmn.read_mem_clean
+		cmp rax, qword [rsp + 24]
+		jne .fin_try_epilogue
+		xor ecx, ecx                 // off
+		xor r8d, r8d                 // prologue delta
+		mov r10, qword [rsp + 24]    // target offset
+	.fin_pro_lp:
+		cmp rcx, r10
+		jae .fin_pro_exact
+		lea rsi, [rsp + 288]
+		add rsi, rcx
+		movzx eax, byte [rsi]
+		cmp al, 0x50
+		jb .fin_pro_chk_41
+		cmp al, 0x57
+		jbe .fin_pro_push1
+	.fin_pro_chk_41:
+		cmp al, 0x41
+		je .fin_pro_41
+		jmp .fin_pro_chk_48
+	.fin_pro_41:
+		lea rdx, [rcx + 2]
+		cmp rdx, r10
+		ja .fin_try_epilogue
+		movzx eax, byte [rsi + 1]
+		cmp al, 0x50
+		jb .fin_try_epilogue
+		cmp al, 0x57
+		ja .fin_try_epilogue
+		add r8, 8
+		add rcx, 2
+		jmp .fin_pro_reach
+	.fin_pro_push1:
+		add r8, 8
+		inc rcx
+		jmp .fin_pro_reach
+	.fin_pro_chk_48:
+		cmp al, 0x48
+		jne .fin_try_epilogue
+		lea rdx, [rcx + 3]
+		cmp rdx, r10
+		ja .fin_try_epilogue
+		movzx eax, byte [rsi + 1]
+		movzx edx, byte [rsi + 2]
+		cmp eax, 0x89
+		jne .fin_pro_chk_83
+		cmp edx, 0xE5               // mov rbp, rsp
+		jne .fin_try_epilogue
+		add rcx, 3
+		jmp .fin_pro_reach
+	.fin_pro_chk_83:
+		cmp eax, 0x83
+		jne .fin_pro_chk_81
+		cmp edx, 0xEC               // sub rsp, imm8
+		jne .fin_try_epilogue
+		lea rdx, [rcx + 4]
+		cmp rdx, r10
+		ja .fin_try_epilogue
+		movsx rax, byte [rsi + 3]
+		add r8, rax
+		add rcx, 4
+		jmp .fin_pro_reach
+	.fin_pro_chk_81:
+		cmp eax, 0x81
+		jne .fin_try_epilogue
+		cmp edx, 0xEC               // sub rsp, imm32
+		jne .fin_try_epilogue
+		lea rdx, [rcx + 7]
+		cmp rdx, r10
+		ja .fin_try_epilogue
+		movsxd rax, dword [rsi + 3]
+		add r8, rax
+		add rcx, 7
+	.fin_pro_reach:
+		cmp rcx, r10
+		jb .fin_pro_lp
+		ja .fin_try_epilogue
+	.fin_pro_exact:
+		mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+		add rsi, r8
+		jmp .fin_read_ret
+
+		// Case B: straight-line epilogue tail ending in RET (also works outside EXP_FRAME).
+	.fin_try_epilogue:
+		mov rdi, r14
+		lea rsi, [rsp + 288]
+		mov edx, 32
+		call cmn.read_mem_clean
+		test rax, rax
+		jle .fin_ep_mismatch
+		mov r10, rax                 // available bytes
+		xor ecx, ecx                 // idx
+		xor r8d, r8d                 // remaining epilogue delta
+	.fin_ep_lp:
+		cmp rcx, r10
+		jae .fin_ep_mismatch
+		lea rsi, [rsp + 288]
+		add rsi, rcx
+		movzx eax, byte [rsi]
+		cmp al, 0xC3                // ret
+		je .fin_ep_match
+		cmp al, 0x58
+		jb .fin_ep_chk_41
+		cmp al, 0x5F
+		jbe .fin_ep_pop1
+	.fin_ep_chk_41:
+		cmp al, 0x41
+		je .fin_ep_41
+		cmp al, 0x48
+		je .fin_ep_48
+		jmp .fin_ep_mismatch
+	.fin_ep_41:
+		lea rdx, [rcx + 2]
+		cmp rdx, r10
+		ja .fin_ep_mismatch
+		movzx eax, byte [rsi + 1]
+		cmp al, 0x58
+		jb .fin_ep_mismatch
+		cmp al, 0x5F
+		ja .fin_ep_mismatch
+		add r8, 8
+		add rcx, 2
+		jmp .fin_ep_lp
+	.fin_ep_pop1:
+		add r8, 8
+		inc rcx
+		jmp .fin_ep_lp
+	.fin_ep_48:
+		lea rdx, [rcx + 3]
+		cmp rdx, r10
+		ja .fin_ep_mismatch
+		movzx eax, byte [rsi + 1]
+		movzx edx, byte [rsi + 2]
+		cmp eax, 0x83
+		jne .fin_ep_chk_81
+		cmp edx, 0xC4               // add rsp, imm8
+		jne .fin_ep_mismatch
+		lea rdx, [rcx + 4]
+		cmp rdx, r10
+		ja .fin_ep_mismatch
+		movsx rax, byte [rsi + 3]
+		add r8, rax
+		add rcx, 4
+		jmp .fin_ep_lp
+	.fin_ep_chk_81:
+		cmp eax, 0x81
+		jne .fin_ep_mismatch
+		cmp edx, 0xC4               // add rsp, imm32
+		jne .fin_ep_mismatch
+		lea rdx, [rcx + 7]
+		cmp rdx, r10
+		ja .fin_ep_mismatch
+		movsxd rax, dword [rsi + 3]
+		add r8, rax
+		add rcx, 7
+		jmp .fin_ep_lp
+	.fin_ep_match:
+		mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+		add rsi, r8
+		jmp .fin_read_ret
+	.fin_ep_mismatch:
+		cmp qword [rsp + 0], 0
+		jne .fin_frame_cfa_slot
 		cmp dword [st.g_dfg_loaded], 0
 		je .fin_map_sym
+		jmp .fin_dfg_sym
+	.fin_frame_cfa_slot:
+		mov rax, qword [rsp + 0]
+		jmp .fin_frame_cfa
+	.fin_dfg_sym:
 		lea rdi, [st.g_dfg_view]
 		xor esi, esi
 		mov rdx, r15
 		call sidecar.find_sym_by_addr
 		test rax, rax
 		jz .fin_map_sym
+		mov qword [rsp + 0], rax    // Symbol*
 		mov rcx, qword [rax + sidecar.SYM_ADDR]
 		cmp rcx, r15
 		je .fin_from_rsp
-		add rcx, qword [st.g_load_bias]
 		mov rdi, rcx
+		add rdi, qword [st.g_load_bias]
 		jmp .fin_chk_prol
 	.fin_map_sym:
 		lea rdi, [st.g_symtab]
@@ -1562,6 +1767,27 @@ exec_native_cmd:
 		jz .fin_from_rsp
 		mov rdi, qword [rax + kapi.SymEntry.addr]
 		add rdi, qword [st.g_load_bias]
+		jmp .fin_chk_prol
+	.fin_frame_cfa:
+		// rax = Frame*; x86-64 prologue pushes saved GP regs then sub rsp, frame_size.
+		mov ecx, dword [rax + sidecar.FRM_SIZE]
+		mov rdx, qword [rax + sidecar.FRM_GP_MASK]
+		xor r8d, r8d
+	.fin_fp_lp:
+		test rdx, rdx
+		jz .fin_fp_done
+		lea r9, [rdx - 1]
+		and rdx, r9
+		inc r8
+		jmp .fin_fp_lp
+	.fin_fp_done:
+		shl r8, 3
+		add rcx, r8
+		jc .fin_unknown
+		mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+		add rsi, rcx
+		jc .fin_unknown
+		jmp .fin_read_ret
 	.fin_chk_prol:
 		// Check if prologue starts with push rbp (0x55)
 		lea rsi, [rsp + 480]
@@ -2851,12 +3077,13 @@ exec_native_cmd:
 		call clip.next_tok
 		test rdx, rdx
 		jz .err_usage
-		mov rbx, rcx
-		mov rdi, rax
-		mov rsi, rdx
-		call cmn.resolve_addr
+		mov rdi, rbx
+		mov rsi, r13
+		lea rdx, [rsp + 48]
+		call cmn.resolve_addr_span
 		test rdx, rdx
 		jz .err_sym
+		mov rbx, qword [rsp + 48]
 		mov qword [rsp + 8], rax    // addr
 		mov qword [rsp + 16], 8     // default len = 8
 		// Optional numeric len token; otherwise leave token for clause parser.

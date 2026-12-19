@@ -181,6 +181,18 @@ SYM_FLAGS      = 0x2D
 SYM_PARENT_ID  = 0x30
 SYM_CONTRACT_ID = 0x34
 
+// Frame offsets (48 bytes)
+FRM_ID         = 0x00
+FRM_FILE_ID    = 0x04
+FRM_OPEN_LINE  = 0x08
+FRM_SYM_ID     = 0x0C
+FRM_SIZE       = 0x10
+FRM_LOCALS_SZ  = 0x14
+FRM_SAVE_AREA  = 0x18
+FRM_SAVE_BASE  = 0x1C
+FRM_GP_MASK    = 0x20
+FRM_VEC_MASK   = 0x28
+
 // Contract offsets (96 bytes)
 CT_SYM_ID      = 0x00
 CT_MOD_ID      = 0x04
@@ -330,6 +342,22 @@ contract hydro_locals_for_sym
 	stack_net 0
 end
 
+contract frame_get
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract frame_for_sym
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
+	stack_net 0
+end
+
 if_arch x86_64
 
 contract parse
@@ -385,6 +413,14 @@ contract find_sym_by_addr
     outputs   rax
     clobbers  rcx, r8, r9, r10, r11, flags
     stack_max 8
+    stack_net 0
+end
+
+contract frame_for_addr
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    stack_max 48
     stack_net 0
 end
 
@@ -1636,6 +1672,67 @@ gpu_origin_set_get:
     xor eax, eax
     ret
 
+// ============================================================================
+// frame_for_addr(rdi=DefoggerView*, rsi=section_id, rdx=addr) -> rax=Frame* or 0
+// Maps current PC to its DFG_TBL_FRAMES record ONLY via an active RANGES
+// expansion chain containing EXP_FRAME (kind 9, detail = frame_id).
+// ============================================================================
+frame_for_addr:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12, rdi                // view*
+    call addr_to_range          // (view, sec, addr) -> Range*
+    test rax, rax
+    jz .ffa_nf
+    mov eax, dword [rax + RNG_EXP_ID]
+    mov r13d, eax               // exp_id
+    xor r14d, r14d              // depth counter
+.ffa_exp_lp:
+    test r13, r13
+    jz .ffa_nf
+    cmp r14, 64
+    jae .ffa_nf
+    mov rax, qword [r12 + DefoggerView.exps_cnt]
+    cmp r13, rax
+    jae .ffa_nf
+    mov rax, r13
+    shl rax, 5                  // * 32 (DFG_EXP_SZ)
+    add rax, qword [r12 + DefoggerView.exps_ptr]
+    cmp word [rax + EXP_KIND], 9    // EXP_FRAME
+    jne .ffa_exp_up
+    mov rdx, qword [rax + EXP_DETAIL] // frame_id
+    mov r8, qword [r12 + DefoggerView.frames_ptr]
+    mov r9, qword [r12 + DefoggerView.frames_cnt]
+.ffa_fid_lp:
+    test r9, r9
+    jz .ffa_nf
+    mov eax, dword [r8 + FRM_ID]
+    cmp rax, rdx
+    je .ffa_hit
+    add r8, DFG_FRAME_SZ
+    dec r9
+    jmp .ffa_fid_lp
+.ffa_exp_up:
+    mov r13d, dword [rax + EXP_PARENT]
+    inc r14
+    jmp .ffa_exp_lp
+.ffa_hit:
+    mov rax, r8
+    jmp .ffa_out
+.ffa_nf:
+    xor eax, eax
+.ffa_out:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+
 elseif_arch aarch64
 
 // ============================================================================
@@ -2224,5 +2321,57 @@ hydro_locals_for_sym:
 		end
 		ret
 	end
+
+
+// ============================================================================
+// Portable static frame metadata queries (x86-64 + AArch64)
+// ============================================================================
+
+// frame_get(view: DefoggerView*, idx: u64) -> Frame* or 0
+frame_get:
+	do
+		let view @ abi.arg0, idx @ abi.arg1, res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[view + DefoggerView.frames_cnt]
+		if idx >=u t0 then
+			res = 0
+			ret
+		end
+		t0 = idx
+		t0 <<= 5
+		t1 = idx
+		t1 <<= 4
+		t0 += t1                    // * 48 (DFG_FRAME_SZ)
+		t1 = mem64[view + DefoggerView.frames_ptr]
+		res := t1
+		res += t0
+		ret
+	end
+
+// frame_for_sym(view: DefoggerView*, sym_id: u32) -> Frame* or 0
+frame_for_sym:
+	do
+		let view @ abi.arg0, sym_id @ abi.arg1, res @ abi.ret0
+		let cur @ abi.s0, cnt @ abi.s1, idx @ abi.s2
+		let t0 @ abi.t0
+		frame save abi.s0, abi.s1, abi.s2, align 16
+			cur = mem64[view + DefoggerView.frames_ptr]
+			cnt = mem64[view + DefoggerView.frames_cnt]
+			idx = 0
+			res = 0
+			while idx <u cnt do
+				t0 = mem32[cur + FRM_SYM_ID]
+				if t0 == sym_id then
+					res = cur
+					goto .ffs_done
+				end
+				cur += DFG_FRAME_SZ
+				idx += 1
+			end
+		.ffs_done:
+		end
+		ret
+	end
+
 
 end

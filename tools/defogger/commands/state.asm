@@ -44,8 +44,6 @@ import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/commands.asm" as grcmd
 
 
-DFG_BUF_CAP = 16777216          // 16 MiB demand-paged BSS sidecar buffer
-
 region bss, nobits, align=16
 g_ctx:           reserve kapi.TargetCtx, align=8
 g_ledger:        reserve kapi.EffectLedger, align=8
@@ -81,7 +79,8 @@ g_dfg_explicit: reserve u32, align=4
 g_dfg_verified: reserve u32, align=4
 g_load_bias:     reserve u64, align=8
 g_dfg_view:     reserve sidecar.DefoggerView, align=8
-g_dfg_buf:      reserve u8[DFG_BUF_CAP], align=16
+g_dfg_ptr:      reserve u64, align=8
+g_dfg_len:      reserve u64, align=8
 g_src_buf:       reserve u8[262144], align=16
 g_srcpath:       reserve prov.SrcSearchPath, align=8
 g_src_cand_buf:  reserve u8[512], align=8

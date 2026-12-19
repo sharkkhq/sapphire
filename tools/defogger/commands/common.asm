@@ -55,6 +55,13 @@ if_arch x86_64
 		stack_max 160
 		stack_net 0
 	end
+	contract free_sidecar_buf
+		inputs    none
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 16
+		stack_net 0
+	end
 	contract verify_or_autoload_sidecar
 		inputs    rdi
 		outputs   none
@@ -76,11 +83,46 @@ if_arch x86_64
 		stack_max 800
 		stack_net 0
 	end
+	contract strip_reg_prefix
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+	contract read_target_reg
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 512
+		stack_net 0
+	end
+	contract _resolve_addr_atom
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 704
+		stack_net 0
+	end
+	contract _resolve_addr_expr
+		inputs    rdi, rsi, rdx
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 800
+		stack_net 0
+	end
 	contract resolve_addr
 		inputs    rdi, rsi
 		outputs   rax, rdx
 		clobbers  rcx, rsi, rdi, r8..r11, flags
-		stack_max 416
+		stack_max 848
+		stack_net 0
+	end
+	contract resolve_addr_span
+		inputs    rdi, rsi, rdx
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 848
 		stack_net 0
 	end
 	contract print_addr_sym_prov
@@ -157,7 +199,7 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   rax, rdx
 		clobbers  rcx, rsi, rdi, r8..r11, flags
-		stack_max 448
+		stack_max 856
 		stack_net 0
 	end
 	contract ks_cb_emit
@@ -759,6 +801,23 @@ if_arch x86_64
 			end
 			ret
 
+			// ---- Helper: free_sidecar_buf() ----
+			// Unmaps a previously loaded dynamic sidecar mapping and zeroes pointer/len.
+		free_sidecar_buf:
+			mov rdi, qword [st.g_dfg_ptr]
+			test rdi, rdi
+			jz .zero
+			mov rsi, qword [st.g_dfg_len]
+			test rsi, rsi
+			jz .zero
+			sub rsp, 8
+			call linux.munmap
+			add rsp, 8
+		.zero:
+			mov qword [st.g_dfg_ptr], 0
+			mov qword [st.g_dfg_len], 0
+			ret
+
 			// ---- Helper: verify_or_autoload_sidecar(prog_cstr=rdi) ----
 			// If -g was not explicitly passed, tries to auto-load <prog>.sidecar.
 			// If any .defogger is loaded, verifies its SHA-256 image_hash against <prog>.
@@ -773,6 +832,7 @@ if_arch x86_64
 				// Auto-load <prog>.defogger if present
 				mov dword [st.g_dfg_loaded], 0
 				mov dword [st.g_dfg_verified], 0
+				call free_sidecar_buf
 				mov rdi, rbx
 				call str.len
 				cmp rax, 4000
@@ -795,9 +855,7 @@ if_arch x86_64
 				mov byte [rcx + rax + 8], 'r'
 				mov byte [rcx + rax + 9], 0
 				mov rdi, rcx
-				lea rsi, [st.g_dfg_buf]
-				mov edx, st.DFG_BUF_CAP
-				call io.read_file
+				call io.read_file_dyn
 				test rdx, rdx
 				jnz .parse_dfg
 
@@ -909,19 +967,18 @@ if_arch x86_64
 				jmp .exe_cp_nm_lp
 			.exe_cp_done:
 				mov byte [rdi + rcx], 0
-				lea rsi, [st.g_dfg_buf]
-				mov edx, st.DFG_BUF_CAP
-				call io.read_file
+				call io.read_file_dyn
 				test rdx, rdx
 				jz .done
 
 			.parse_dfg:
+				mov qword [st.g_dfg_ptr], rax
+				mov qword [st.g_dfg_len], rdx
 				lea rdi, [st.g_dfg_view]
-				lea rsi, [st.g_dfg_buf]
-				mov rdx, rax
+				mov rsi, rax
 				call sidecar.parse
 				test rax, rax
-				jnz .done
+				jnz .dfg_parse_fail
 				mov dword [st.g_dfg_loaded], 1
 				lea rdi, [st.g_srcpath]
 				lea rsi, [st.g_path_buf]
@@ -936,7 +993,8 @@ if_arch x86_64
 				test rax, rax
 				jz .hash_mismatch
 				mov rdi, rsp
-				lea rsi, [st.g_dfg_buf + sidecar.HDR_IMAGE_HASH]
+				mov rsi, qword [st.g_dfg_ptr]
+				add rsi, sidecar.HDR_IMAGE_HASH
 				mov edx, 32
 				call mem.eq
 				test rax, rax
@@ -963,8 +1021,12 @@ if_arch x86_64
 			.hash_mismatch:
 				mov dword [st.g_dfg_loaded], 0
 				mov dword [st.g_dfg_verified], 0
+				call free_sidecar_buf
 				lea rdi, [s_err_dfg_hash]
 				call io.write_cstr
+				jmp .done
+			.dfg_parse_fail:
+				call free_sidecar_buf
 			.done:
 			end
 			ret
@@ -1180,33 +1242,129 @@ if_arch x86_64
 			end
 			ret
 
-			// ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
-			// Tries hex/dec -> file:line -> .defogger symbol -> --map symbol (adds g_load_bias for symbols)
-		resolve_addr:
-			frame save rbx, r12, locals(buf: u8[144]), align 16
-				// NUL-terminated copy buffer for sidecar.find_sym_by_name
+			// ---- Helper: strip_reg_prefix(ptr=rdi, len=rsi) -> (rax=inner_ptr, rdx=inner_len) ----
+			// Accepts canonical register spellings: rax, $rax, %rax, reg.rax
+		strip_reg_prefix:
+			test rsi, rsi
+			jz .none
+			movzx eax, byte [rdi]
+			cmp al, '$'
+			je .one
+			cmp al, '%'
+			je .one
+			cmp rsi, 4
+			jb .none
+			cmp byte [rdi], 'r'
+			jne .none
+			cmp byte [rdi + 1], 'e'
+			jne .none
+			cmp byte [rdi + 2], 'g'
+			jne .none
+			cmp byte [rdi + 3], '.'
+			jne .none
+			lea rax, [rdi + 4]
+			lea rdx, [rsi - 4]
+			ret
+		.one:
+			lea rax, [rdi + 1]
+			lea rdx, [rsi - 1]
+			ret
+		.none:
+			mov rax, rdi
+			mov rdx, rsi
+			ret
+
+			// ---- Helper: read_target_reg(ptr=rdi, len=rsi, out_val=rdx) -> rax=ok(1/0) ----
+			// Reads a live register by name through the common TargetDesc dispatch.
+		read_target_reg:
+			frame save rbx, r12, r13, locals(desc: u8[64]), align 16
+				mov rbx, rdx                // out_val*
+				mov r12, rdi
+				mov r13, rsi
+				mov rdi, r12
+				mov rsi, r13
+				call strip_reg_prefix
+				test rdx, rdx
+				jz .fail
+				cmp rdx, 63
+				ja .fail
+				mov r12, rax                // inner name ptr
+				mov r13, rdx                // inner name len
+				lea rdi, [st.g_target]
+				mov rsi, rsp
+				call disp.describe
+				test rax, rax
+				js .fail
+				mov rdi, rsp
+				mov rsi, r12
+				mov rdx, r13
+				call disp.find_reg_by_name
+				test rax, rax
+				js .fail
+				mov rsi, rax
+				lea rdi, [st.g_target]
+				mov rdx, rbx
+				call disp.read_reg
+				test rax, rax
+				js .fail
+				mov eax, 1
+				jmp .out
+			.fail:
+				xor eax, eax
+			.out:
+			end
+			ret
+
+			// ---- Helper: _resolve_addr_atom(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
+			// Priority: literal -> explicit-prefixed register ($/%/reg.) -> PE/file:line/symbol ->
+			// annotation -> bare register fallback. Bare register names never shadow symbols.
+		_resolve_addr_atom:
+			frame save rbx, r12, locals(buf: u8[144], val: u64), align 16
 				mov rbx, rdi
 				mov r12, rsi
+				test r12, r12
+				jz .fail
 
 				// 1. Hex/dec literal
+				mov rdi, rbx
+				mov rsi, r12
 				call clip.parse_u64
 				test rdx, rdx
 				jnz .ok
 
+				// 1a. Explicitly prefixed register: $rax, %rax, reg.rax
+				mov rdi, rbx
+				mov rsi, r12
+				call strip_reg_prefix
+				cmp rax, rbx
+				jne .explicit_reg
+				cmp rdx, r12
+				jne .explicit_reg
+				jmp .try_pe_expr
+			.explicit_reg:
+				mov rdi, rbx
+				mov rsi, r12
+				lea rdx, [rsp + 144]
+				call read_target_reg
+				test rax, rax
+				jz .try_pe_expr
+				mov rax, qword [rsp + 144]
+				mov edx, 1
+				jmp .ok
+
 				// 1b. PE module expression: @module, @module+0xRVA, @module!export, module!export
-				test r12, r12
-				jz .try_file_line
+			.try_pe_expr:
 				cmp byte [rbx], '@'
-				je .try_pe_expr
+				je .pe_go
 				xor ecx, ecx
 			.pe_bang_scan:
 				cmp rcx, r12
 				jae .try_file_line
 				cmp byte [rbx + rcx], '!'
-				je .try_pe_expr
+				je .pe_go
 				inc rcx
 				jmp .pe_bang_scan
-			.try_pe_expr:
+			.pe_go:
 				mov rdi, rbx
 				mov rsi, r12
 				call pe.resolve_expr
@@ -1260,6 +1418,18 @@ if_arch x86_64
 				call annot.find_sym_by_name
 				test rdx, rdx
 				jnz .ok
+
+				// 3. Bare register fallback (only after symbols/annotations fail)
+				mov rdi, rbx
+				mov rsi, r12
+				lea rdx, [rsp + 144]
+				call read_target_reg
+				test rax, rax
+				jz .fail
+				mov rax, qword [rsp + 144]
+				mov edx, 1
+				jmp .ok
+			.fail:
 				xor eax, eax
 				xor edx, edx
 				jmp .ok
@@ -1268,6 +1438,189 @@ if_arch x86_64
 			.ok:
 			end
 			ret
+
+			// ---- Helper: _resolve_addr_expr(cur=rdi, end=rsi, out_next=rdx) -> (rax=va, rdx=ok) ----
+			// Parses atoms separated by + or - strictly left-associatively across attached
+			// operators ($r12-8+12) and whitespace tokens ($r12 - 8 + 12).
+		_resolve_addr_expr:
+			frame save rbx, r12, r13, r14, r15, locals(v_acc: u64, v_pend: u64, v_have: u64, v_tptr: u64, v_tlen: u64, v_after: u64), align 16
+				mov r12, rsi                // end
+				mov r13, rdx                // out_next*
+				mov r14, rdi                // scan ptr
+				mov qword [rsp + 0], 0      // acc
+				mov qword [rsp + 8], 0      // pending op (0/'+'/'-')
+				mov qword [rsp + 16], 0     // have_acc
+			.next_tok:
+				mov rdi, r14
+				mov rsi, r12
+				call clip.next_tok
+				test rdx, rdx
+				jz .no_more_tokens
+				mov qword [rsp + 24], rax   // token ptr
+				mov qword [rsp + 32], rdx   // token len
+				mov qword [rsp + 40], rcx   // after token
+				// If we have an accumulated value and no pending operator, a new
+				// token must start with '+/-' or the expression stops here.
+				cmp qword [rsp + 16], 0
+				je .tok_go
+				cmp qword [rsp + 8], 0
+				jne .tok_go
+				movzx eax, byte [rax]
+				cmp al, '+'
+				je .tok_go
+				cmp al, '-'
+				je .tok_go
+				jmp .stop_before_tok
+			.tok_go:
+				mov r15, qword [rsp + 24]
+				movzx eax, byte [r15]
+				cmp al, '+'
+				je .split_token
+				cmp al, '-'
+				je .split_token
+				// Whole-token atom first preserves PE @mod+off, file:line, symbols
+				mov rdi, r15
+				mov rsi, qword [rsp + 32]
+				call _resolve_addr_atom
+				test rdx, rdx
+				jz .split_token
+				cmp qword [rsp + 16], 0
+				jne .whole_apply
+				mov qword [rsp + 0], rax
+				mov qword [rsp + 16], 1
+				jmp .tok_done
+			.whole_apply:
+				mov rcx, qword [rsp + 8]
+				cmp cl, '+'
+				je .whole_add
+				cmp cl, '-'
+				jne .stop_before_tok
+				sub qword [rsp + 0], rax
+				jmp .whole_clear
+			.whole_add:
+				add qword [rsp + 0], rax
+			.whole_clear:
+				mov qword [rsp + 8], 0
+			.tok_done:
+				mov r14, qword [rsp + 40]
+				jmp .next_tok
+
+			.split_token:
+				mov r15, qword [rsp + 24]   // pos
+				mov rbx, r15
+				add rbx, qword [rsp + 32]   // token end
+			.split_lp:
+				cmp r15, rbx
+				jae .split_done
+				movzx eax, byte [r15]
+				cmp al, '+'
+				je .split_op
+				cmp al, '-'
+				je .split_op
+				mov rcx, r15
+			.scan_atom:
+				cmp rcx, rbx
+				jae .atom_end
+				movzx eax, byte [rcx]
+				cmp al, '+'
+				je .atom_end
+				cmp al, '-'
+				je .atom_end
+				inc rcx
+				jmp .scan_atom
+			.atom_end:
+				mov r14, rcx            // atom end (preserved across call)
+				mov rsi, rcx
+				sub rsi, r15
+				mov rdi, r15
+				call _resolve_addr_atom
+				test rdx, rdx
+				jz .fail
+				cmp qword [rsp + 16], 0
+				jne .split_apply
+				mov qword [rsp + 0], rax
+				mov qword [rsp + 16], 1
+				jmp .split_atom_next
+			.split_apply:
+				mov rcx, qword [rsp + 8]
+				cmp cl, '+'
+				je .split_add
+				cmp cl, '-'
+				jne .fail
+				sub qword [rsp + 0], rax
+				jmp .split_atom_clear
+			.split_add:
+				add qword [rsp + 0], rax
+			.split_atom_clear:
+				mov qword [rsp + 8], 0
+			.split_atom_next:
+				mov r15, r14
+				jmp .split_lp
+			.split_op:
+				cmp qword [rsp + 8], 0
+				jne .fail
+				cmp qword [rsp + 16], 0
+				je .fail
+				mov byte [rsp + 8], al
+				inc r15
+				jmp .split_lp
+			.split_done:
+				mov r14, qword [rsp + 40]
+				jmp .next_tok
+
+			.no_more_tokens:
+				cmp qword [rsp + 8], 0
+				jne .fail
+				cmp qword [rsp + 16], 0
+				je .fail
+				test r13, r13
+				jz .end_ok
+				mov qword [r13], r12
+			.end_ok:
+				mov rax, qword [rsp + 0]
+				mov edx, 1
+				jmp .out
+			.stop_before_tok:
+				test r13, r13
+				jz .stop_ok
+				mov rax, qword [rsp + 24]
+				mov qword [r13], rax
+			.stop_ok:
+				mov rax, qword [rsp + 0]
+				mov edx, 1
+				jmp .out
+			.fail:
+				test r13, r13
+				jz .fail_ret
+				mov qword [r13], 0
+			.fail_ret:
+				xor eax, eax
+				xor edx, edx
+			.out:
+			end
+			ret
+
+			// ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
+		resolve_addr:
+			frame save rbx, r12, locals(next: u64), align 16
+				mov rbx, rdi
+				lea r12, [rdi + rsi]
+				mov rsi, r12
+				lea rdx, [rsp]
+				call _resolve_addr_expr
+				test rdx, rdx
+				jz .out
+				cmp qword [rsp], r12
+				je .out
+				xor eax, eax
+				xor edx, edx
+			.out:
+			end
+			ret
+
+			// ---- Helper: resolve_addr_span(cur=rdi, end=rsi, out_next=rdx) -> (rax=va, rdx=ok) ----
+		resolve_addr_span:
+			jmp _resolve_addr_expr
 
 			// ---- Helper: print_addr_sym_prov(addr=rdi) ----
 			// Prints "0x<va>" + optional " (<sym>+0x<off>)" + optional " [<file>:<line>]"
@@ -1595,6 +1948,13 @@ if_arch x86_64
 			frame save rbx, r12, r13, align 16
 				mov r12, rdi
 				mov r13, rsi
+				mov rdi, r12
+				mov rsi, r13
+				call strip_reg_prefix
+				test rdx, rdx
+				jz .pgr_no
+				mov r12, rax
+				mov r13, rdx
 				xor ebx, ebx
 			.pgr_lp:
 				cmp ebx, 16
