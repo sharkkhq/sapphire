@@ -17,6 +17,7 @@ import "defogger/wb/correlate.asm" as corr
 import "defogger/wb/rewrite.asm" as rw
 import "defogger/wb/remediate.asm" as rem
 import "defogger/wb/tui.asm" as tui
+import "defogger/wb/config.asm" as wbcfg
 
 export struct SlotRec
 	id:        u64
@@ -68,6 +69,9 @@ struct CliFlags
 	tui_hh:        u32
 	tui_bench:     u32
 	notes_set:     u32
+	config_path:   *const u8
+	err_msg:       *const u8
+	fix_flag:      u32
 end
 
 region text
@@ -2197,6 +2201,15 @@ function _parse_cli_arg(cf: *CliFlags): bool
 	elseif wb.span_eq_cstr(arg, alen, "--sapphire" as *const u8) and (ai + 1) < argc then
 		ai = ai + 1
 		cf.sapphire_path = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--config" as *const u8) then
+		if (ai + 1) >= argc then
+			cf.err_msg = "error: missing argument for --config\n" as *const u8
+			return false
+		end
+		ai = ai + 1
+		cf.config_path = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--fix" as *const u8) then
+		cf.fix_flag = 1
 	elseif cf.npos < 8 then
 		cf.pos[cf.npos] = arg
 		cf.npos = cf.npos + 1
@@ -2288,13 +2301,13 @@ function _cli_patch(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
 	return 0
 end
 
-function _cli_remediate(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
-	local unown_ptr: *const u8 = "../unown/build/unown" as *const u8
+function _cli_remediate(sl: *SlotRec, cf: *const CliFlags, cfg: *const wbcfg.WbConfig, force_apply: bool, out: *wb.DynBuf): i64
+	local unown_ptr: *const u8 = wbcfg.cfg_unown_path(cfg)
 	if (cf.unown_path as u64) ~= 0 then
 		if _is_bad_path(cf.unown_path, wb.cstr_len(cf.unown_path)) then return 2 end
 		unown_ptr = cf.unown_path
 	end
-	local sap_ptr: *const u8 = "./sapphire" as *const u8
+	local sap_ptr: *const u8 = wbcfg.cfg_sapphire_path(cfg)
 	if (cf.sapphire_path as u64) ~= 0 then
 		if _is_bad_path(cf.sapphire_path, wb.cstr_len(cf.sapphire_path)) then return 2 end
 		sap_ptr = cf.sapphire_path
@@ -2311,7 +2324,8 @@ function _cli_remediate(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
 	defer rem.rem_free(&plan)
 	rem.rem_propose(&sl.img, &sl.anal, &sl.doc, &plan)
 	rem.rem_verify_all(&sl.img, &sl.anal, &plan, unown_ptr)
-	if (cf.sig_flags & 1) ~= 0 then
+	local do_apply: bool = force_apply or ((cf.sig_flags & 1) ~= 0)
+	if do_apply then
 		rem.rem_apply_proven(&sl.img, &sl.anal, &sl.led, &plan, sap_ptr)
 		if (cf.out_path as u64) ~= 0 then
 			if not rw.rw_commit(&sl.img, &sl.led, cf.out_path) then return 1 end
@@ -2320,6 +2334,130 @@ function _cli_remediate(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
 	if not rem.rem_emit_json(&plan, out) then return 1 end
 	wb.db_push_u8(out, 10 as u8)
 	return 0
+end
+
+function _cli_note_edit(sl: *SlotRec, cf: *const CliFlags, kind: u32, target: *const u8, arg: *const u8, out: *wb.DynBuf): i64
+	local tlen: u64 = wb.cstr_len(target)
+	local ok: bool = false
+	local va: u64 = 0
+	if tlen > 0 then
+		local tok: bool, tva: u64 = _resolve_target(sl, target, tlen)
+		ok = tok
+		va = tva
+	end
+	if not ok then return 1 end
+	local alen: u64 = wb.cstr_len(arg)
+	if kind == 1 then
+		if not proj.proj_rename(&sl.img, &sl.anal, va, arg, alen) then return 1 end
+	elseif kind == 2 then
+		if not proj.proj_comment(&sl.img, va, arg, alen) then return 1 end
+	else
+		if not proj.proj_retype(&sl.img, va, arg, alen) then return 1 end
+	end
+	local npath: wb.DynBuf
+	if not wb.db_init(&npath) then return 1 end
+	local spath: *const u8 = cf.notes
+	if (spath as u64) == 0 or spath[0] == 0 then
+		if proj.proj_default_notes_path(&sl.img, &npath) then
+			spath = npath.ptr as *const u8
+		end
+	end
+	local rc: i64 = 0
+	if _is_bad_path(spath, wb.cstr_len(spath)) or not proj.proj_save_notes(&sl.img, spath) then
+		rc = 1
+	elseif kind == 1 then
+		local stored: *const u8 = ldr.img_annot_text(&sl.img, ldr.ANNOT_SYM, va)
+		if (stored as u64) == 0 then stored = arg end
+		wb.db_push_cstr(out, "{\"ok\":true,\"va\":\"" as *const u8)
+		wb.db_push_hex0x(out, va)
+		wb.db_push_cstr(out, "\",\"name\":" as *const u8)
+		wb.db_push_json_cstr(out, stored)
+		wb.db_push_cstr(out, ",\"notes\":" as *const u8)
+		wb.db_push_json_cstr(out, spath)
+		wb.db_push_cstr(out, "}\n" as *const u8)
+	else
+		wb.db_push_cstr(out, "{\"ok\":true,\"va\":\"" as *const u8)
+		wb.db_push_hex0x(out, va)
+		wb.db_push_cstr(out, "\",\"notes\":" as *const u8)
+		wb.db_push_json_cstr(out, spath)
+		wb.db_push_cstr(out, "}\n" as *const u8)
+	end
+	wb.db_free(&npath)
+	return rc
+end
+
+function _cli_siggen(sl: *SlotRec, out_path: *const u8, out: *wb.DynBuf): i64
+	local sbuf: wb.DynBuf
+	if not wb.db_init(&sbuf) then return 1 end
+	local cnt: u64 = proj.sig_generate(&sl.img, &sl.anal, &sbuf)
+	local rc: i64 = 0
+	if (out_path as u64) ~= 0 then
+		if _is_bad_path(out_path, wb.cstr_len(out_path)) then
+			rc = 1
+		elseif not _write_file_atomic(out_path, sbuf.ptr as *const u8, sbuf.len) then
+			rc = 1
+		else
+			wb.db_push_cstr(out, "{\"ok\":true,\"count\":" as *const u8)
+			wb.db_push_u64(out, cnt)
+			wb.db_push_cstr(out, ",\"path\":" as *const u8)
+			wb.db_push_json_cstr(out, out_path)
+			wb.db_push_cstr(out, "}\n" as *const u8)
+		end
+	else
+		wb.db_push_bytes(out, sbuf.ptr as *const u8, sbuf.len)
+	end
+	wb.db_free(&sbuf)
+	return rc
+end
+
+function _cli_sigmatch(sl: *SlotRec, cf: *const CliFlags, bank_path: *const u8, out: *wb.DynBuf): i64
+	if _is_bad_path(bank_path, wb.cstr_len(bank_path)) then return 1 end
+	local b_addr: i64, b_len: u64 = osfs.mmap_file_ro(bank_path, 0 as usize)
+	if b_addr <= 0 or b_len == 0 then return 1 end
+	local mok: bool = proj.sig_match(&sl.img, &sl.anal, b_addr as *const u8, b_len, cf.sig_flags, out)
+	osfs.unmap_file_ro(b_addr as u64, b_len as usize)
+	if not mok then return 1 end
+	wb.db_push_u8(out, 10 as u8)
+	if (cf.sig_flags & 1) ~= 0 and (cf.notes as u64) ~= 0 and cf.notes[0] ~= 0 then
+		if _is_bad_path(cf.notes, wb.cstr_len(cf.notes)) or not proj.proj_save_notes(&sl.img, cf.notes) then
+			return 1
+		end
+	end
+	return 0
+end
+
+function _cli_equiv(sla: *SlotRec, slb: *SlotRec, func_a: *const u8, func_b: *const u8, out: *wb.DynBuf): i64
+	local oka: bool, vaa: u64 = _resolve_target(sla, func_a, wb.cstr_len(func_a))
+	local okb: bool, vab: u64 = _resolve_target(slb, func_b, wb.cstr_len(func_b))
+	local foka: bool = false
+	local fa: u64 = 0
+	local fokb: bool = false
+	local fb: u64 = 0
+	if oka then
+		local tfa: bool, tia: u64 = anal.anal_find_func_va(&sla.anal, vaa)
+		foka = tfa
+		fa = tia
+	end
+	if okb then
+		local tfb: bool, tib: u64 = anal.anal_find_func_va(&slb.anal, vab)
+		fokb = tfb
+		fb = tib
+	end
+	if foka and fokb then
+		doc.emit_equiv_json(&sla.img, &sla.anal, &slb.img, &slb.anal, (fa & 0xffffffff) | (fb << 32), out)
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	end
+	return 1
+end
+
+function _print_help(all: bool)
+	local basic: *const u8 = "Usage: defogger-wb <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	write_fd_all(1, basic, wb.cstr_len(basic))
+	if all then
+		local legacy: *const u8 = "\nLegacy flat aliases (backward compatible):\n  inspect disas funcs strings exports imports annotations sections symbols\n  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen\n  sigmatch correlate patch remediate doctor equiv tui serve\n" as *const u8
+		write_fd_all(1, legacy, wb.cstr_len(legacy))
+	end
 end
 
 function _cli_serve(argc: i64, argv: **const u8): i64
@@ -2337,21 +2475,25 @@ end
 
 // Standalone CLI Entrypoint (`defogger-wb <subcmd> ...`)
 export function cli_main(argc: i64, argv: **const u8): i64
-	local out: wb.DynBuf
-	if not wb.db_init(&out) then return 1 end
 	if argc < 2 then
-		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|callgraph|slice|rename|comment|retype|bindiff|siggen|sigmatch|correlate|patch|remediate|doctor|equiv|tui|serve> [args...]\n" as *const u8)
-		write_fd_all(1, out.ptr as *const u8, out.len)
-		wb.db_free(&out)
+		_print_help(false)
 		return 0
 	end
 	local cmd: *const u8 = argv[1]
 	local clen: u64 = wb.cstr_len(cmd)
-
+	if wb.span_eq_cstr(cmd, clen, "--help" as *const u8) or wb.span_eq_cstr(cmd, clen, "-h" as *const u8) then
+		_print_help(false)
+		return 0
+	end
+	if wb.span_eq_cstr(cmd, clen, "--help-all" as *const u8) then
+		_print_help(true)
+		return 0
+	end
 	if wb.span_eq_cstr(cmd, clen, "serve" as *const u8) or wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then
-		wb.db_free(&out)
 		return _cli_serve(argc, argv)
 	end
+	local out: wb.DynBuf
+	if not wb.db_init(&out) then return 1 end
 
 	// Parse common CLI flags: --arch <name>, --org <hex>, -g <sidecar>, --style <c|hydro>, --filter <q>
 	local cf: CliFlags
@@ -2379,8 +2521,15 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	cf.tui_hh = 36
 	cf.tui_bench = 0
 	cf.notes_set = 0
+	cf.config_path = 0 as *const u8
+	cf.err_msg = 0 as *const u8
+	cf.fix_flag = 0
 	if not _parse_cli_flags(&cf) then
-		wb.db_push_cstr(&out, "error: invalid --headless-render <WxH>\n" as *const u8)
+		if (cf.err_msg as u64) == 0 then
+			wb.db_push_cstr(&out, "error: invalid --headless-render <WxH>\n" as *const u8)
+		else
+			wb.db_push_cstr(&out, cf.err_msg)
+		end
 		write_fd_all(2, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
 		return 2
@@ -2404,8 +2553,9 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	local tui_keys: *const u8 = cf.tui_keys
 	local pos: [8]*const u8 = cf.pos
 	local npos: u64 = cf.npos
+	local is_sig: bool = wb.span_eq_cstr(cmd, clen, "sig" as *const u8)
 
-	if npos == 0 then
+	if npos == 0 or (is_sig and npos < 2) then
 		wb.db_push_cstr(&out, "error: missing input binary path\n" as *const u8)
 		write_fd_all(2, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
@@ -2417,13 +2567,21 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		wb.db_free(&out)
 		return 2
 	end
+	if (cf.config_path as u64) ~= 0 and _is_bad_path(cf.config_path, wb.cstr_len(cf.config_path)) then
+		wb.db_push_cstr(&out, "error: invalid config path\n" as *const u8)
+		write_fd_all(2, out.ptr as *const u8, out.len)
+		wb.db_free(&out)
+		return 2
+	end
 
 	local sm: SessionMgr
 	if not sess_init(&sm) then
 		wb.db_free(&out)
 		return 1
 	end
-	local id1: u64 = sess_open_file(&sm, pos[0], sidecar, farch, forg, notes)
+	local open_path: *const u8 = pos[0]
+	if is_sig then open_path = pos[1] end
+	local id1: u64 = sess_open_file(&sm, open_path, sidecar, farch, forg, notes)
 	if id1 == 0 then
 		wb.db_push_cstr(&out, "error: cannot open input file\n" as *const u8)
 		write_fd_all(2, out.ptr as *const u8, out.len)
@@ -2432,12 +2590,45 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		return 1
 	end
 	local sl: *SlotRec = sess_slot_by_id(&sm, id1)
+	local cfg: wbcfg.WbConfig
+	if not wbcfg.cfg_init(&cfg) then
+		sess_free(&sm)
+		wb.db_free(&out)
+		return 1
+	end
+	if (cf.config_path as u64) ~= 0 then
+		if not wbcfg.cfg_load_file(&cfg, cf.config_path) then
+			wb.db_push_cstr(&out, "error: cannot open config file\n" as *const u8)
+			write_fd_all(2, out.ptr as *const u8, out.len)
+			wbcfg.cfg_free(&cfg)
+			sess_free(&sm)
+			wb.db_free(&out)
+			return 2
+		end
+	else
+		wbcfg.cfg_load_auto(&cfg)
+	end
 	local rc: i64 = 0
 
 	if wb.span_eq_cstr(cmd, clen, "inspect" as *const u8) then
 		local kind: *const u8 = "summary" as *const u8
 		if npos >= 2 then kind = pos[1] end
 		emit_inspect_json(sl, kind, flt, (200 as u64) << 32, &out)
+		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "info" as *const u8) then
+		local kind: *const u8 = "summary" as *const u8
+		if npos >= 2 then
+			local k: *const u8 = pos[1]
+			local kl: u64 = wb.cstr_len(k)
+			if wb.span_eq_cstr(k, kl, "notes" as *const u8) then
+				kind = "annotations" as *const u8
+			elseif wb.span_eq_cstr(k, kl, "funcs" as *const u8) then
+				kind = "functions" as *const u8
+			else
+				kind = k
+			end
+		end
+		emit_inspect_json(sl, kind, flt, (500 as u64) << 32, &out)
 		wb.db_push_u8(&out, 10 as u8)
 	elseif wb.span_eq_cstr(cmd, clen, "funcs" as *const u8) then
 		emit_inspect_json(sl, "functions" as *const u8, flt, (500 as u64) << 32, &out)
@@ -2502,7 +2693,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		else
 			rc = 1
 		end
-	elseif wb.span_eq_cstr(cmd, clen, "decompile" as *const u8) and npos >= 2 then
+	elseif (wb.span_eq_cstr(cmd, clen, "decompile" as *const u8) or wb.span_eq_cstr(cmd, clen, "decomp" as *const u8)) and npos >= 2 then
 		local ok: bool, va: u64 = _resolve_target(sl, pos[1], wb.cstr_len(pos[1]))
 		local fok: bool = false
 		local fidx: u64 = 0
@@ -2571,101 +2762,35 @@ export function cli_main(argc: i64, argv: **const u8): i64
 			rc = 1
 		end
 	elseif wb.span_eq_cstr(cmd, clen, "rename" as *const u8) and npos >= 3 then
-		local p1l: u64 = wb.cstr_len(pos[1])
-		local ok: bool = false
-		local va: u64 = 0
-		if p1l > 0 then
-			local tok: bool, tva: u64 = _resolve_target(sl, pos[1], p1l)
-			ok = tok
-			va = tva
-		end
-		if not ok or not proj.proj_rename(&sl.img, &sl.anal, va, pos[2], wb.cstr_len(pos[2])) then
-			rc = 1
-		else
-			local npath: wb.DynBuf
-			wb.db_init(&npath)
-			local spath: *const u8 = notes
-			if (spath as u64) == 0 or spath[0] == 0 then
-				if proj.proj_default_notes_path(&sl.img, &npath) then
-					spath = npath.ptr as *const u8
-				end
-			end
-			if _is_bad_path(spath, wb.cstr_len(spath)) or not proj.proj_save_notes(&sl.img, spath) then
-				rc = 1
-			else
-				local stored: *const u8 = ldr.img_annot_text(&sl.img, ldr.ANNOT_SYM, va)
-				if (stored as u64) == 0 then stored = pos[2] end
-				wb.db_push_cstr(&out, "{\"ok\":true,\"va\":\"" as *const u8)
-				wb.db_push_hex0x(&out, va)
-				wb.db_push_cstr(&out, "\",\"name\":" as *const u8)
-				wb.db_push_json_cstr(&out, stored)
-				wb.db_push_cstr(&out, ",\"notes\":" as *const u8)
-				wb.db_push_json_cstr(&out, spath)
-				wb.db_push_cstr(&out, "}\n" as *const u8)
-			end
-			wb.db_free(&npath)
-		end
+		rc = _cli_note_edit(sl, &cf, 1, pos[1], pos[2], &out)
 	elseif wb.span_eq_cstr(cmd, clen, "comment" as *const u8) and npos >= 3 then
-		local p1l: u64 = wb.cstr_len(pos[1])
-		local ok: bool = false
-		local va: u64 = 0
-		if p1l > 0 then
-			local tok: bool, tva: u64 = _resolve_target(sl, pos[1], p1l)
-			ok = tok
-			va = tva
-		end
-		if not ok or not proj.proj_comment(&sl.img, va, pos[2], wb.cstr_len(pos[2])) then
-			rc = 1
-		else
-			local npath: wb.DynBuf
-			wb.db_init(&npath)
-			local spath: *const u8 = notes
-			if (spath as u64) == 0 or spath[0] == 0 then
-				if proj.proj_default_notes_path(&sl.img, &npath) then
-					spath = npath.ptr as *const u8
-				end
-			end
-			if _is_bad_path(spath, wb.cstr_len(spath)) or not proj.proj_save_notes(&sl.img, spath) then
-				rc = 1
-			else
-				wb.db_push_cstr(&out, "{\"ok\":true,\"va\":\"" as *const u8)
-				wb.db_push_hex0x(&out, va)
-				wb.db_push_cstr(&out, "\",\"notes\":" as *const u8)
-				wb.db_push_json_cstr(&out, spath)
-				wb.db_push_cstr(&out, "}\n" as *const u8)
-			end
-			wb.db_free(&npath)
-		end
+		rc = _cli_note_edit(sl, &cf, 2, pos[1], pos[2], &out)
 	elseif wb.span_eq_cstr(cmd, clen, "retype" as *const u8) and npos >= 3 then
-		local p1l: u64 = wb.cstr_len(pos[1])
-		local ok: bool = false
-		local va: u64 = 0
-		if p1l > 0 then
-			local tok: bool, tva: u64 = _resolve_target(sl, pos[1], p1l)
-			ok = tok
-			va = tva
-		end
-		if not ok or not proj.proj_retype(&sl.img, va, pos[2], wb.cstr_len(pos[2])) then
-			rc = 1
-		else
-			local npath: wb.DynBuf
-			wb.db_init(&npath)
-			local spath: *const u8 = notes
-			if (spath as u64) == 0 or spath[0] == 0 then
-				if proj.proj_default_notes_path(&sl.img, &npath) then
-					spath = npath.ptr as *const u8
-				end
-			end
-			if _is_bad_path(spath, wb.cstr_len(spath)) or not proj.proj_save_notes(&sl.img, spath) then
-				rc = 1
+		rc = _cli_note_edit(sl, &cf, 3, pos[1], pos[2], &out)
+	elseif wb.span_eq_cstr(cmd, clen, "note" as *const u8) then
+		if npos >= 2 then
+			local sub: *const u8 = pos[1]
+			local slen: u64 = wb.cstr_len(sub)
+			if wb.span_eq_cstr(sub, slen, "list" as *const u8) then
+				emit_inspect_json(sl, "annotations" as *const u8, flt, (500 as u64) << 32, &out)
+				wb.db_push_u8(&out, 10 as u8)
+			elseif wb.span_eq_cstr(sub, slen, "rename" as *const u8) and npos >= 4 then
+				rc = _cli_note_edit(sl, &cf, 1, pos[2], pos[3], &out)
+			elseif wb.span_eq_cstr(sub, slen, "comment" as *const u8) and npos >= 4 then
+				rc = _cli_note_edit(sl, &cf, 2, pos[2], pos[3], &out)
+			elseif wb.span_eq_cstr(sub, slen, "retype" as *const u8) and npos >= 4 then
+				rc = _cli_note_edit(sl, &cf, 3, pos[2], pos[3], &out)
 			else
-				wb.db_push_cstr(&out, "{\"ok\":true,\"va\":\"" as *const u8)
-				wb.db_push_hex0x(&out, va)
-				wb.db_push_cstr(&out, "\",\"notes\":" as *const u8)
-				wb.db_push_json_cstr(&out, spath)
-				wb.db_push_cstr(&out, "}\n" as *const u8)
+				wb.db_push_cstr(&out, "error: unknown note action or missing args\n" as *const u8)
+				write_fd_all(2, out.ptr as *const u8, out.len)
+				out.len = 0
+				rc = 2
 			end
-			wb.db_free(&npath)
+		else
+			wb.db_push_cstr(&out, "error: missing note action\n" as *const u8)
+			write_fd_all(2, out.ptr as *const u8, out.len)
+			out.len = 0
+			rc = 2
 		end
 	elseif wb.span_eq_cstr(cmd, clen, "bindiff" as *const u8) and npos >= 2 then
 		local id2: u64 = sess_open_file(&sm, pos[1], sidecar_b, 0, 0, 0 as *const u8)
@@ -2681,62 +2806,47 @@ export function cli_main(argc: i64, argv: **const u8): i64
 			end
 		end
 	elseif wb.span_eq_cstr(cmd, clen, "siggen" as *const u8) then
-		if npos >= 2 and _is_bad_path(pos[1], wb.cstr_len(pos[1])) then
-			rc = 1
-		else
-			local sbuf: wb.DynBuf
-			if not wb.db_init(&sbuf) then
-				rc = 1
-			else
-				local cnt: u64 = proj.sig_generate(&sl.img, &sl.anal, &sbuf)
-				if npos >= 2 then
-					if not _write_file_atomic(pos[1], sbuf.ptr as *const u8, sbuf.len) then
-						rc = 1
-					else
-						wb.db_push_cstr(&out, "{\"ok\":true,\"count\":" as *const u8)
-						wb.db_push_u64(&out, cnt)
-						wb.db_push_cstr(&out, ",\"path\":" as *const u8)
-						wb.db_push_json_cstr(&out, pos[1])
-						wb.db_push_cstr(&out, "}\n" as *const u8)
-					end
-				else
-					wb.db_push_bytes(&out, sbuf.ptr as *const u8, sbuf.len)
-				end
-				wb.db_free(&sbuf)
-			end
-		end
+		local op: *const u8 = 0 as *const u8
+		if npos >= 2 then op = pos[1] end
+		rc = _cli_siggen(sl, op, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "sigmatch" as *const u8) and npos >= 2 then
-		if _is_bad_path(pos[1], wb.cstr_len(pos[1])) then
-			rc = 1
-		else
-			local b_addr: i64, b_len: u64 = osfs.mmap_file_ro(pos[1], 0 as usize)
-			if b_addr <= 0 or b_len == 0 then
-				rc = 1
+		rc = _cli_sigmatch(sl, &cf, pos[1], &out)
+	elseif wb.span_eq_cstr(cmd, clen, "sig" as *const u8) then
+		local sub: *const u8 = pos[0]
+		local sublen: u64 = wb.cstr_len(sub)
+		if wb.span_eq_cstr(sub, sublen, "gen" as *const u8) then
+			local op: *const u8 = 0 as *const u8
+			if npos >= 3 then op = pos[2] end
+			rc = _cli_siggen(sl, op, &out)
+		elseif wb.span_eq_cstr(sub, sublen, "match" as *const u8) then
+			if npos >= 3 then
+				rc = _cli_sigmatch(sl, &cf, pos[2], &out)
 			else
-				local mok: bool = proj.sig_match(&sl.img, &sl.anal, b_addr as *const u8, b_len, sig_flags, &out)
-				osfs.unmap_file_ro(b_addr as u64, b_len as usize)
-				if mok then
-					wb.db_push_u8(&out, 10 as u8)
-					if (sig_flags & 1) ~= 0 and (notes as u64) ~= 0 and notes[0] ~= 0 then
-						if _is_bad_path(notes, wb.cstr_len(notes)) or not proj.proj_save_notes(&sl.img, notes) then
-							rc = 1
-						end
-					end
-				else
-					rc = 1
-				end
+				wb.db_push_cstr(&out, "error: missing signature bank path\n" as *const u8)
+				write_fd_all(2, out.ptr as *const u8, out.len)
+				out.len = 0
+				rc = 2
 			end
+		else
+			wb.db_push_cstr(&out, "error: unknown sig action\n" as *const u8)
+			write_fd_all(2, out.ptr as *const u8, out.len)
+			out.len = 0
+			rc = 2
 		end
-	elseif wb.span_eq_cstr(cmd, clen, "correlate" as *const u8) then
+	elseif wb.span_eq_cstr(cmd, clen, "correlate" as *const u8) or wb.span_eq_cstr(cmd, clen, "trace" as *const u8) then
 		rc = _cli_correlate(sl, &cf, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "patch" as *const u8) then
 		rc = _cli_patch(sl, &cf, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "remediate" as *const u8) then
-		rc = _cli_remediate(sl, &cf, &out)
+		rc = _cli_remediate(sl, &cf, &cfg, false, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "doctor" as *const u8) then
-		doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
-		doc.emit_doctor_json(&sl.img, &sl.anal, &sl.doc, &out)
-		wb.db_push_u8(&out, 10 as u8)
+		if cf.fix_flag ~= 0 then
+			rc = _cli_remediate(sl, &cf, &cfg, true, &out)
+		else
+			doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
+			doc.emit_doctor_json(&sl.img, &sl.anal, &sl.doc, &out)
+			wb.db_push_u8(&out, 10 as u8)
+		end
 	elseif wb.span_eq_cstr(cmd, clen, "tui" as *const u8) then
 		local topts: tui.TuiOpts
 		topts.notes_path = notes
@@ -2746,6 +2856,35 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		topts.headless = tui_headless
 		topts.bench = tui_bench
 		rc = tui.run_tui(&sl.img, &sl.anal, &sl.doc, &topts)
+	elseif wb.span_eq_cstr(cmd, clen, "diff" as *const u8) then
+		if npos == 2 then
+			local id2: u64 = sess_open_file(&sm, pos[1], sidecar_b, 0, 0, 0 as *const u8)
+			if id2 == 0 then
+				rc = 1
+			else
+				local sla: *SlotRec = sess_slot_by_id(&sm, id1)
+				local slb: *SlotRec = sess_slot_by_id(&sm, id2)
+				if doc.emit_bindiff_json(&sla.img, &sla.anal, &slb.img, &slb.anal, limit_n, &out) then
+					wb.db_push_u8(&out, 10 as u8)
+				else
+					rc = 1
+				end
+			end
+		elseif npos == 4 then
+			local id2: u64 = sess_open_file(&sm, pos[1], sidecar_b, 0, 0, 0 as *const u8)
+			if id2 == 0 then
+				rc = 1
+			else
+				local sla: *SlotRec = sess_slot_by_id(&sm, id1)
+				local slb: *SlotRec = sess_slot_by_id(&sm, id2)
+				rc = _cli_equiv(sla, slb, pos[2], pos[3], &out)
+			end
+		else
+			wb.db_push_cstr(&out, "error: diff expects 2 (bindiff) or 4 (func+func) arguments\n" as *const u8)
+			write_fd_all(2, out.ptr as *const u8, out.len)
+			out.len = 0
+			rc = 2
+		end
 	elseif wb.span_eq_cstr(cmd, clen, "equiv" as *const u8) and npos >= 4 then
 		local id2: u64 = sess_open_file(&sm, pos[2], 0 as *const u8, 0, 0, 0 as *const u8)
 		if id2 == 0 then
@@ -2753,28 +2892,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		else
 			local sla: *SlotRec = sess_slot_by_id(&sm, id1)
 			local slb: *SlotRec = sess_slot_by_id(&sm, id2)
-			local oka: bool, vaa: u64 = _resolve_target(sla, pos[1], wb.cstr_len(pos[1]))
-			local okb: bool, vab: u64 = _resolve_target(slb, pos[3], wb.cstr_len(pos[3]))
-			local foka: bool = false
-			local fa: u64 = 0
-			local fokb: bool = false
-			local fb: u64 = 0
-			if oka then
-				local tfa: bool, tia: u64 = anal.anal_find_func_va(&sla.anal, vaa)
-				foka = tfa
-				fa = tia
-			end
-			if okb then
-				local tfb: bool, tib: u64 = anal.anal_find_func_va(&slb.anal, vab)
-				fokb = tfb
-				fb = tib
-			end
-			if foka and fokb then
-				doc.emit_equiv_json(&sla.img, &sla.anal, &slb.img, &slb.anal, (fa & 0xffffffff) | (fb << 32), &out)
-				wb.db_push_u8(&out, 10 as u8)
-			else
-				rc = 1
-			end
+			rc = _cli_equiv(sla, slb, pos[1], pos[3], &out)
 		end
 	else
 		wb.db_push_cstr(&out, "error: unknown subcommand or missing args\n" as *const u8)
@@ -2785,6 +2903,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	if rc == 0 and out.len > 0 then
 		write_fd_all(1, out.ptr as *const u8, out.len)
 	end
+	wbcfg.cfg_free(&cfg)
 	sess_free(&sm)
 	wb.db_free(&out)
 	return rc

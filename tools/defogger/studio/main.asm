@@ -51,6 +51,7 @@ import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
 import "defogger/wb/correlate.asm" as corr
+import "defogger/wb/config.asm" as wbcfg
 import "./cfg_render.asm" as cfgr
 import "./studio.asm" as studio
 
@@ -145,6 +146,7 @@ _enter:
 	emit doc.text
 	emit proj.text
 	emit corr.text
+	emit wbcfg.text
 	emit cfgr.text
 	emit studio.text
 end
@@ -176,6 +178,7 @@ region rodata, align=16
 	emit doc.rodata
 	emit proj.rodata
 	emit corr.rodata
+	emit wbcfg.rodata
 	emit cfgr.rodata
 	emit studio.rodata
 

@@ -8868,7 +8868,7 @@ end
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 // @hydro-input kind=asm path=tools/defogger/wb/analysis.asm ver=1.0.0 blake3=a9dd8b2a71f9fa57de8c6474a9710dd77fa2abaad2066dae921733cf11884732
 // @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
-// @hydro-input kind=asm path=tools/defogger/wb/correlate.asm ver=1.0.0 blake3=a6b4c42b1d49c90d27a6d23cf1889af1bfb530011f274545551a8f3a2a8d75c6
+// @hydro-input kind=asm path=tools/defogger/wb/correlate.asm ver=1.0.0 blake3=5fe1d4fc939abccbbc3fa0962fcc93fc6b1e939e90b139423e6e4404e02036b8
 // @hydro-input kind=asm path=tools/defogger/wb/decode.asm ver=1.0.0 blake3=6f35860bb2f698b2e7023d8cfd72325cfa87543b5c7a0776c95104fa01821dca
 // @hydro-input kind=asm path=tools/defogger/wb/loader.asm ver=1.0.0 blake3=472c62f7db46932ae40deba5f3ec684580ace5e800423eb9fe1c24fce2317588
 // @hydro-input kind=asm path=tools/defogger/wb/project.asm ver=1.0.0 blake3=62e2f87f21d324a615943919cc12ea2ce7e453847cbb69ec8d36061ebc60aba9

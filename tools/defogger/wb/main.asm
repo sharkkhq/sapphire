@@ -21,6 +21,7 @@ import "defogger/wb/rewrite.asm" as rw
 import "defogger/wb/remediate.asm" as rem
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/tui.asm" as tui
+import "defogger/wb/config.asm" as wbcfg
 import "defogger/wb/session.asm" as sess
 
 org exe.ORG_BASE
@@ -47,6 +48,7 @@ emit corr.text
 emit rw.text
 emit rem.text
 emit tui.text
+emit wbcfg.text
 emit sess.text
 
 emit semir.rodata
@@ -60,6 +62,7 @@ emit corr.rodata
 emit rw.rodata
 emit rem.rodata
 emit tui.rodata
+emit wbcfg.rodata
 emit sess.rodata
 _text_end:
 

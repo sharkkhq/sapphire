@@ -1,0 +1,527 @@
+// tools/defogger/wb/config.hydro — Portable `sapphire.toml` Config Discovery & Parser
+// Walks upward from CWD (or loads an explicit --config path), parses optional
+// [tools] and [defogger] sections, and ignores all other sections without error.
+// Portable across aapcs64, sysv_x64, and darwin_a64 with zero capability usage.
+
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+import "defogger/wb/buf.asm" as wb
+
+export struct WbConfig
+	found:         u32
+	dark_theme:    u32 // 1=dark (default), 0=light
+	use_sys_fonts: u32 // 1 if [defogger] fonts = "system"
+	auto_notes:    u32 // 1 if [defogger] notes = "auto" (default)
+	unown_buf:     wb.DynBuf
+	sapphire_buf:  wb.DynBuf
+	hydro_buf:     wb.DynBuf
+	fonts_buf:     wb.DynBuf
+	toml_dir_buf:  wb.DynBuf
+end
+
+region text
+
+function _terminate(db: *wb.DynBuf): bool
+	local n: u64 = db.len
+	if wb.db_push_u8(db, 0 as u8) then
+		db.len = n
+		return true
+	end
+	return false
+end
+
+function _zero_bufs(cfg: *WbConfig)
+	cfg.unown_buf.ptr = 0 as *u8
+	cfg.unown_buf.len = 0
+	cfg.unown_buf.cap = 0
+	cfg.sapphire_buf.ptr = 0 as *u8
+	cfg.sapphire_buf.len = 0
+	cfg.sapphire_buf.cap = 0
+	cfg.hydro_buf.ptr = 0 as *u8
+	cfg.hydro_buf.len = 0
+	cfg.hydro_buf.cap = 0
+	cfg.fonts_buf.ptr = 0 as *u8
+	cfg.fonts_buf.len = 0
+	cfg.fonts_buf.cap = 0
+	cfg.toml_dir_buf.ptr = 0 as *u8
+	cfg.toml_dir_buf.len = 0
+	cfg.toml_dir_buf.cap = 0
+end
+
+function _clear_buf(db: *wb.DynBuf)
+	wb.db_reset(db)
+	if (db.ptr as u64) ~= 0 and db.cap > 0 then
+		db.ptr[0] = 0
+	end
+end
+
+function _reset_defaults(cfg: *WbConfig)
+	cfg.found = 0
+	cfg.dark_theme = 1
+	cfg.use_sys_fonts = 0
+	cfg.auto_notes = 1
+	_clear_buf(&cfg.unown_buf)
+	_clear_buf(&cfg.sapphire_buf)
+	_clear_buf(&cfg.hydro_buf)
+	_clear_buf(&cfg.fonts_buf)
+	_clear_buf(&cfg.toml_dir_buf)
+end
+
+export function cfg_init(cfg: *WbConfig): bool
+	cfg.found = 0
+	cfg.dark_theme = 1
+	cfg.use_sys_fonts = 0
+	cfg.auto_notes = 1
+	_zero_bufs(cfg)
+	if not wb.db_init(&cfg.unown_buf) then return false end
+	if not wb.db_init(&cfg.sapphire_buf) then
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
+	if not wb.db_init(&cfg.hydro_buf) then
+		wb.db_free(&cfg.sapphire_buf)
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
+	if not wb.db_init(&cfg.fonts_buf) then
+		wb.db_free(&cfg.hydro_buf)
+		wb.db_free(&cfg.sapphire_buf)
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
+	if not wb.db_init(&cfg.toml_dir_buf) then
+		wb.db_free(&cfg.fonts_buf)
+		wb.db_free(&cfg.hydro_buf)
+		wb.db_free(&cfg.sapphire_buf)
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
+	return true
+end
+
+export function cfg_free(cfg: *WbConfig)
+	wb.db_free(&cfg.unown_buf)
+	wb.db_free(&cfg.sapphire_buf)
+	wb.db_free(&cfg.hydro_buf)
+	wb.db_free(&cfg.fonts_buf)
+	wb.db_free(&cfg.toml_dir_buf)
+end
+
+export function cfg_unown_path(cfg: *const WbConfig): *const u8
+	if (cfg.unown_buf.ptr as u64) ~= 0 and cfg.unown_buf.len > 0 then
+		return cfg.unown_buf.ptr as *const u8
+	end
+	return "../unown/build/unown" as *const u8
+end
+
+export function cfg_sapphire_path(cfg: *const WbConfig): *const u8
+	if (cfg.sapphire_buf.ptr as u64) ~= 0 and cfg.sapphire_buf.len > 0 then
+		return cfg.sapphire_buf.ptr as *const u8
+	end
+	return "./sapphire" as *const u8
+end
+
+function _skip_ws(p: *const u8, i: u64, lim: u64): u64
+	local c: u64 = i
+	while c < lim do
+		local ch: u8 = p[c]
+		if ch == 32 or ch == 9 or ch == 13 then
+			c = c + 1
+		else
+			break
+		end
+	end
+	return c
+end
+
+function _trim_back(p: *const u8, s: u64, e: u64): u64
+	local i: u64 = e
+	while i > s do
+		local ch: u8 = p[i - 1]
+		if ch == 32 or ch == 9 or ch == 13 then
+			i = i - 1
+		else
+			break
+		end
+	end
+	return i
+end
+
+function _find_byte(p: *const u8, s: u64, e: u64, ch: u8): u64
+	local i: u64 = s
+	while i < e do
+		if p[i] == ch then return i end
+		i = i + 1
+	end
+	return e
+end
+
+function _strip_comment(p: *const u8, s: u64, e: u64): u64
+	local i: u64 = s
+	local q: u8 = 0
+	while i < e do
+		local c: u8 = p[i]
+		if q ~= 0 then
+			if c == 92 and q == 34 then
+				i = i + 2
+				continue
+			end
+			if c == q then q = 0 end
+		else
+			if c == 34 or c == 39 then
+				q = c
+			elseif c == 35 then
+				return i
+			end
+		end
+		i = i + 1
+	end
+	return e
+end
+
+function _eq_ci(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = wb.cstr_len(lit)
+	if n ~= ln then return false end
+	local i: u64 = 0
+	while i < n do
+		local a: u8 = p[i]
+		local b: u8 = lit[i]
+		if a >= 65 and a <= 90 then a = a + 32 end
+		if b >= 65 and b <= 90 then b = b + 32 end
+		if a ~= b then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _parse_val(data: *const u8, vs: u64, ve: u64, dst: *wb.DynBuf): bool
+	wb.db_reset(dst)
+	if vs >= ve then return false end
+	local q: u8 = data[vs]
+	if q == 34 or q == 39 then
+		local i: u64 = vs + 1
+		local closed: bool = false
+		while i < ve do
+			local c: u8 = data[i]
+			if c == 0 then
+				_clear_buf(dst)
+				return false
+			end
+			if q == 34 and c == 92 and (i + 1) < ve then
+				i = i + 1
+				local e: u8 = data[i]
+				if e == 0 then
+					_clear_buf(dst)
+					return false
+				end
+				if e == 110 then
+					if not wb.db_push_u8(dst, 10 as u8) then
+						_clear_buf(dst)
+						return false
+					end
+				elseif e == 114 then
+					if not wb.db_push_u8(dst, 13 as u8) then
+						_clear_buf(dst)
+						return false
+					end
+				elseif e == 116 then
+					if not wb.db_push_u8(dst, 9 as u8) then
+						_clear_buf(dst)
+						return false
+					end
+				else
+					if not wb.db_push_u8(dst, e) then
+						_clear_buf(dst)
+						return false
+					end
+				end
+				i = i + 1
+				continue
+			end
+			if c == q then
+				closed = true
+				break
+			end
+			if not wb.db_push_u8(dst, c) then
+				_clear_buf(dst)
+				return false
+			end
+			i = i + 1
+		end
+		if not closed then
+			_clear_buf(dst)
+			return false
+		end
+		if (i + 1) ~= ve then
+			_clear_buf(dst)
+			return false
+		end
+	else
+		if not wb.db_push_bytes(dst, &data[vs], ve - vs) then
+			_clear_buf(dst)
+			return false
+		end
+	end
+	if not _terminate(dst) then
+		_clear_buf(dst)
+		return false
+	end
+	return true
+end
+
+function _set_toml_dir(cfg: *WbConfig, path: *const u8)
+	wb.db_reset(&cfg.toml_dir_buf)
+	local n: u64 = wb.cstr_len(path)
+	local last: i64 = -1
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = path[i]
+		if c == 47 or c == 92 then last = i as i64 end
+		i = i + 1
+	end
+	if last < 0 then
+		wb.db_push_u8(&cfg.toml_dir_buf, 46 as u8)
+	elseif last == 0 then
+		wb.db_push_u8(&cfg.toml_dir_buf, 47 as u8)
+	else
+		local end_i: u64 = last as u64
+		while end_i > 1 and path[end_i - 1] == 47 do
+			end_i = end_i - 1
+		end
+		wb.db_push_bytes(&cfg.toml_dir_buf, path, end_i)
+	end
+	_terminate(&cfg.toml_dir_buf)
+end
+
+function _set_resolved_path(cfg: *WbConfig, dst: *wb.DynBuf, raw: *const wb.DynBuf): bool
+	_clear_buf(dst)
+	if raw.len == 0 then return true end
+	if raw.len == 1 and raw.ptr[0] == 45 then return true end
+	if raw.ptr[0] ~= 47 then
+		local use_dir: bool = cfg.toml_dir_buf.len > 0
+		if use_dir and cfg.toml_dir_buf.len == 1 and cfg.toml_dir_buf.ptr[0] == 46 then
+			use_dir = false
+		end
+		if use_dir then
+			if not wb.db_push_bytes(dst, cfg.toml_dir_buf.ptr as *const u8, cfg.toml_dir_buf.len) then
+				_clear_buf(dst)
+				return false
+			end
+			local lastc: u8 = cfg.toml_dir_buf.ptr[cfg.toml_dir_buf.len - 1]
+			if lastc ~= 47 then
+				if not wb.db_push_u8(dst, 47 as u8) then
+					_clear_buf(dst)
+					return false
+				end
+			end
+		end
+	end
+	if not wb.db_push_bytes(dst, raw.ptr as *const u8, raw.len) then
+		_clear_buf(dst)
+		return false
+	end
+	if not _terminate(dst) then
+		_clear_buf(dst)
+		return false
+	end
+	return true
+end
+
+function _parse_line(cfg: *WbConfig, sect: u32, data: *const u8, ls: u64, lsend: u64, tmp: *wb.DynBuf)
+	if sect == 0 or ls >= lsend then return end
+	local eq: u64 = _find_byte(data, ls, lsend, 61)
+	if eq >= lsend then return end
+	local ks: u64 = _skip_ws(data, ls, eq)
+	local ke: u64 = _trim_back(data, ks, eq)
+	if ke <= ks then return end
+	local vs: u64 = _skip_ws(data, eq + 1, lsend)
+	local ve: u64 = _trim_back(data, vs, lsend)
+	if ve <= vs then return end
+	local klen: u64 = ke - ks
+	if sect == 1 then
+		if wb.span_eq_cstr(&data[ks], klen, "unown" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				_set_resolved_path(cfg, &cfg.unown_buf, tmp)
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "sapphire" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				_set_resolved_path(cfg, &cfg.sapphire_buf, tmp)
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "hydro" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				_set_resolved_path(cfg, &cfg.hydro_buf, tmp)
+			end
+		end
+	elseif sect == 2 then
+		if wb.span_eq_cstr(&data[ks], klen, "theme" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) and tmp.len > 0 then
+				if _eq_ci(tmp.ptr as *const u8, tmp.len, "light" as *const u8) then
+					cfg.dark_theme = 0
+				elseif _eq_ci(tmp.ptr as *const u8, tmp.len, "dark" as *const u8) then
+					cfg.dark_theme = 1
+				end
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "fonts" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				if tmp.len == 0 then
+					cfg.use_sys_fonts = 0
+					_clear_buf(&cfg.fonts_buf)
+				elseif _eq_ci(tmp.ptr as *const u8, tmp.len, "system" as *const u8) then
+					cfg.use_sys_fonts = 1
+					_clear_buf(&cfg.fonts_buf)
+				elseif _eq_ci(tmp.ptr as *const u8, tmp.len, "embedded" as *const u8) then
+					cfg.use_sys_fonts = 0
+					_clear_buf(&cfg.fonts_buf)
+				elseif not (tmp.len == 1 and tmp.ptr[0] == 45) then
+					cfg.use_sys_fonts = 0
+					_set_resolved_path(cfg, &cfg.fonts_buf, tmp)
+				end
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "notes" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) and tmp.len > 0 then
+				if _eq_ci(tmp.ptr as *const u8, tmp.len, "off" as *const u8) then
+					cfg.auto_notes = 0
+				elseif _eq_ci(tmp.ptr as *const u8, tmp.len, "auto" as *const u8) then
+					cfg.auto_notes = 1
+				end
+			end
+		end
+	end
+end
+
+function _parse_toml(cfg: *WbConfig, data: *const u8, len: u64, tmp: *wb.DynBuf)
+	local pos: u64 = 0
+	local sect: u32 = 0
+	while pos < len do
+		local le: u64 = pos
+		while le < len and data[le] ~= 10 do
+			le = le + 1
+		end
+		local endp: u64 = le
+		if endp > pos and data[endp - 1] == 13 then endp = endp - 1 end
+		endp = _strip_comment(data, pos, endp)
+		local ls: u64 = _skip_ws(data, pos, endp)
+		local lsend: u64 = _trim_back(data, ls, endp)
+		if ls < lsend then
+			if data[ls] == 91 then
+				sect = 0
+				local rb: u64 = _find_byte(data, ls + 1, lsend, 93)
+				if rb < lsend then
+					local ns: u64 = _skip_ws(data, ls + 1, rb)
+					local ne: u64 = _trim_back(data, ns, rb)
+					if wb.span_eq_cstr(&data[ns], ne - ns, "tools" as *const u8) then
+						sect = 1
+					elseif wb.span_eq_cstr(&data[ns], ne - ns, "defogger" as *const u8) then
+						sect = 2
+					end
+				end
+			else
+				_parse_line(cfg, sect, data, ls, lsend, tmp)
+			end
+		end
+		pos = le + 1
+	end
+end
+
+function _load_mapped(cfg: *WbConfig, path: *const u8, data: *const u8, len: u64): bool
+	_reset_defaults(cfg)
+	_set_toml_dir(cfg, path)
+	local tmp: wb.DynBuf
+	if not wb.db_init(&tmp) then
+		_reset_defaults(cfg)
+		return false
+	end
+	_parse_toml(cfg, data, len, &tmp)
+	wb.db_free(&tmp)
+	cfg.found = 1
+	return true
+end
+
+export function cfg_load_file(cfg: *WbConfig, path: *const u8): bool
+	if (path as u64) == 0 then return false end
+	local plen: u64 = wb.cstr_len(path)
+	if plen == 0 then return false end
+	if plen == 1 and path[0] == 45 then return false end
+	local addr: i64, len: u64 = osfs.mmap_file_ro(path, 0 as usize)
+	if addr < 0 then
+		_reset_defaults(cfg)
+		return false
+	end
+	if addr == 0 then
+		if len == 0 then
+			_reset_defaults(cfg)
+			_set_toml_dir(cfg, path)
+			cfg.found = 1
+			return true
+		end
+		_reset_defaults(cfg)
+		return false
+	end
+	local ok: bool = _load_mapped(cfg, path, addr as *const u8, len)
+	osfs.unmap_file_ro(addr as u64, len as usize)
+	return ok
+end
+
+export function cfg_load_auto(cfg: *WbConfig): bool
+	local a0: i64, l0: u64 = osfs.mmap_file_ro("sapphire.toml" as *const u8, 0 as usize)
+	if a0 >= 0 then
+		if a0 == 0 and l0 == 0 then
+			_reset_defaults(cfg)
+			_set_toml_dir(cfg, "sapphire.toml" as *const u8)
+			cfg.found = 1
+			return true
+		end
+		if a0 > 0 then
+			local ok0: bool = _load_mapped(cfg, "sapphire.toml" as *const u8, a0 as *const u8, l0)
+			osfs.unmap_file_ro(a0 as u64, l0 as usize)
+			return ok0
+		end
+	end
+	local a1: i64, l1: u64 = osfs.mmap_file_ro("../sapphire.toml" as *const u8, 0 as usize)
+	if a1 >= 0 then
+		if a1 == 0 and l1 == 0 then
+			_reset_defaults(cfg)
+			_set_toml_dir(cfg, "../sapphire.toml" as *const u8)
+			cfg.found = 1
+			return true
+		end
+		if a1 > 0 then
+			local ok1: bool = _load_mapped(cfg, "../sapphire.toml" as *const u8, a1 as *const u8, l1)
+			osfs.unmap_file_ro(a1 as u64, l1 as usize)
+			return ok1
+		end
+	end
+	local a2: i64, l2: u64 = osfs.mmap_file_ro("../../sapphire.toml" as *const u8, 0 as usize)
+	if a2 >= 0 then
+		if a2 == 0 and l2 == 0 then
+			_reset_defaults(cfg)
+			_set_toml_dir(cfg, "../../sapphire.toml" as *const u8)
+			cfg.found = 1
+			return true
+		end
+		if a2 > 0 then
+			local ok2: bool = _load_mapped(cfg, "../../sapphire.toml" as *const u8, a2 as *const u8, l2)
+			osfs.unmap_file_ro(a2 as u64, l2 as usize)
+			return ok2
+		end
+	end
+	local a3: i64, l3: u64 = osfs.mmap_file_ro("../../../sapphire.toml" as *const u8, 0 as usize)
+	if a3 >= 0 then
+		if a3 == 0 and l3 == 0 then
+			_reset_defaults(cfg)
+			_set_toml_dir(cfg, "../../../sapphire.toml" as *const u8)
+			cfg.found = 1
+			return true
+		end
+		if a3 > 0 then
+			local ok3: bool = _load_mapped(cfg, "../../../sapphire.toml" as *const u8, a3 as *const u8, l3)
+			osfs.unmap_file_ro(a3 as u64, l3 as usize)
+			return ok3
+		end
+	end
+	_reset_defaults(cfg)
+	return false
+end
+
+end

@@ -20,6 +20,7 @@ import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
 import "defogger/wb/correlate.asm" as corr
+import "defogger/wb/config.asm" as wbcfg
 import "c_api.asm" as capi
 import "types.asm" as mtypes
 import "embedded_assets.asm" as eassets
@@ -248,6 +249,7 @@ struct Studio
 	hist_buf:        wb.DynBuf
 	hist_len:        u64
 	ov:              corr.TraceOverlay
+	cfg:             wbcfg.WbConfig
 end
 
 region text
@@ -3786,6 +3788,7 @@ function _init_bufs(st: *Studio): bool
 end
 
 function _cleanup(st: *Studio)
+	wbcfg.cfg_free(&st.cfg)
 	corr.corr_free(&st.ov)
 	_engine_free(&st.eng_a)
 	_engine_free(&st.eng_b)
@@ -3875,7 +3878,7 @@ function _resolve_target_func(st: *Studio, txt: *const u8, tlen: u64): (bool, u6
 end
 
 function _print_usage(st: *Studio)
-	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [-g <sidecar>] [--sidecar-b <sc_b>] [-a <notes>] [--notes-b <nb>] [--trace <trace.ktr|jsonl>] [--arch <name>] [--org <hex>] [--tab disas|decompile|cfg|doctor|diff] [--semir] [--func <sym|va>] [--light|--dark] [--width W] [--height H] [--fonts <path>] [--system-fonts] [--headless-png <out.png>] [--headless-ppm <out.ppm>]\n" as *const u8
+	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [options]\n\nCore:\n  <bin> [<bin_b>]                  load resident binary (and optional diff binary)\n  -g <sidecar>  --sidecar-b <sc>   sidecar for binary A / B\n  -a <notes>    --notes-b <notes>  annotations for binary A / B\n  --func <sym|va>                  initial function\n  --config <sapphire.toml>         explicit config (auto-discovers upward)\n\nAnalysis:\n  --tab disas|decompile|cfg|doctor|diff\n  --semir                          SemIR live-op disassembly mode\n  --trace <trace.ktr|jsonl>        dynamic trace overlay\n  --arch <name>  --org <hex>       force arch / origin VA\n\nAppearance:\n  --light | --dark                 theme (overrides [defogger] theme)\n  --fonts <path>                   custom GLYF font pack\n  --system-fonts                   use system fonts when available\n  --width W  --height H            render dimensions\n\nHeadless CI:\n  --headless-png <out.png>\n  --headless-ppm <out.ppm>\n  --help, -h\n" as *const u8
 	_write_fd_all(1, u, _cslen(u))
 end
 
@@ -3944,6 +3947,11 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 		osvm.free(st_mem, st_sz as usize)
 		return 1
 	end
+	if not wbcfg.cfg_init(&st.cfg) then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
 
 	// ---- Parse CLI ----
 	local bin_a: *const u8 = 0 as *const u8
@@ -3967,6 +3975,9 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 	local headless_ppm: *const u8 = 0 as *const u8
 	local show_help: bool = false
 	local cli_bad: bool = false
+	local config_arg: *const u8 = 0 as *const u8
+	local dark_explicit: bool = false
+	local fonts_explicit: bool = false
 	local ai: i64 = 1
 	while ai < argc do
 		local arg: *const u8 = argv[ai]
@@ -3975,10 +3986,26 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			show_help = true
 		elseif wb.span_eq_cstr(arg, alen, "--light" as *const u8) then
 			st.dark = 0
+			dark_explicit = true
 		elseif wb.span_eq_cstr(arg, alen, "--dark" as *const u8) then
 			st.dark = 1
+			dark_explicit = true
 		elseif wb.span_eq_cstr(arg, alen, "--system-fonts" as *const u8) then
 			use_system_fonts = true
+			fonts_explicit = true
+		elseif wb.span_eq_cstr(arg, alen, "--config" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --config\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			config_arg = argv[ai]
+			if _bad_path_arg(config_arg) then
+				_stderr_lit("defogger-studio: invalid --config path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
 		elseif wb.span_eq_cstr(arg, alen, "--semir" as *const u8) then
 			want_semir = 1
 		elseif wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8) then
@@ -4039,6 +4066,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			end
 			ai += 1
 			fonts_path = argv[ai]
+			fonts_explicit = true
 			if _bad_path_arg(fonts_path) then
 				_stderr_lit("defogger-studio: invalid --fonts path (empty or '-')\n" as *const u8)
 				cli_bad = true
@@ -4212,6 +4240,29 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 		_cleanup(st)
 		osvm.free(st_mem, st_sz as usize)
 		return 2
+	end
+	// ---- Load sapphire.toml config (explicit --config or auto-discovery upward) ----
+	if (config_arg as u64) ~= 0 then
+		if not wbcfg.cfg_load_file(&st.cfg, config_arg) then
+			_stderr_lit("defogger-studio: cannot open config file\n" as *const u8)
+			_cleanup(st)
+			osvm.free(st_mem, st_sz as usize)
+			return 2
+		end
+	else
+		wbcfg.cfg_load_auto(&st.cfg)
+	end
+	if st.cfg.found ~= 0 then
+		if not dark_explicit then
+			st.dark = st.cfg.dark_theme
+		end
+		if not fonts_explicit then
+			if st.cfg.use_sys_fonts ~= 0 then
+				use_system_fonts = true
+			elseif st.cfg.fonts_buf.len > 0 then
+				fonts_path = st.cfg.fonts_buf.ptr as *const u8
+			end
+		end
 	end
 	st.notes_path = notes_a
 

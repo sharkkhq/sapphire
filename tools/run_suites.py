@@ -76,6 +76,7 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_m2_proj_diff_sig", "nice -n 10 bash tests/defogger/test_m2_proj_diff_sig.sh", 4.0, env_ky),
         Suite("defogger/test_m3_wb_tui", "nice -n 10 bash tests/defogger/test_m3_wb_tui.sh", 4.0, env_ky),
         Suite("defogger/test_m5_m6_m7_evolution", "nice -n 10 bash tests/defogger/test_m5_m6_m7_evolution.sh", 8.0, env_ky),
+        Suite("defogger/test_cli_wb_v2", "nice -n 10 bash tests/defogger/test_cli_wb_v2.sh", 4.0, env_ky),
     ]
 
 
