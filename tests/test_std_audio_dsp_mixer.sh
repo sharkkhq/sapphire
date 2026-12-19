@@ -611,6 +611,9 @@ _start:
 			// ---- Test 8: simd.mix_chan_gains_f32 (SSE2/NEON + AVX2 when supported) ----
 			invoke _test_simd_chan_gains
 
+			// ---- Test 9: NaN / +-Inf injection & finite recovery across all 5 DSP processors ----
+			invoke _test_nan_recovery
+
 			a0 = 0
 			invoke _fail
 		end
@@ -1461,6 +1464,536 @@ _test_simd_chan_gains:
 		ret
 	end
 
+_fill_mixed_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		a2 = 0
+		while a1 ~= 0 do
+			addr.near @t0, mixed_f32
+			t1 = a2
+			t1 <<= 2
+			t0 = mem32[t0 + t1]
+			mem32[a0] = t0:32
+			a0 += 4
+			a2 += 1
+			a2 &= 7
+			a1 -= 1
+		end
+		ret
+	end
+
+_fill_const_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		movi @t0, 0x3F000000
+		while a1 ~= 0 do
+			mem32[a0] = t0:32
+			a0 += 4
+			a1 -= 1
+		end
+		ret
+	end
+
+_all_finite_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		a2 = 1
+		while a1 ~= 0 do
+			t0 = mem32[a0]
+			t0 &= 0x7FFFFFFF
+			movi @t1, 0x7F800000
+			if t0 >=u t1 then
+				a2 = 0
+				a1 = 0
+			else
+				a0 += 4
+				a1 -= 1
+			end
+		end
+		r0 = a2
+		ret
+	end
+
+_has_nonzero_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		a2 = 0
+		while a1 ~= 0 do
+			t0 = mem32[a0]
+			t0 &= 0x7FFFFFFF
+			if t0 ~= 0 then
+				a2 = 1
+				a1 = 0
+			else
+				a0 += 4
+				a1 -= 1
+			end
+		end
+		r0 = a2
+		ret
+	end
+
+_all_finite_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		a2 = 1
+		while a1 ~= 0 do
+			t0 = mem64[a0]
+			movi @t1, 0x7FFFFFFFFFFFFFFF
+			t0 &= t1
+			movi @t1, 0x7FF0000000000000
+			if t0 >=u t1 then
+				a2 = 0
+				a1 = 0
+			else
+				a0 += 8
+				a1 -= 1
+			end
+		end
+		r0 = a2
+		ret
+	end
+
+_check_finite_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let sv_code @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			sv_code = a2
+			invoke _all_finite_f32
+			if r0 == 0 then
+				a0 = sv_code
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_check_nonzero_finite_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let sv_p @ abi.s0, sv_n @ abi.s1, sv_code @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			sv_p = a0
+			sv_n = a1
+			sv_code = a2
+			invoke _all_finite_f32
+			if r0 == 0 then
+				a0 = sv_code
+				invoke _fail
+			end
+			a0 = sv_p
+			a1 = sv_n
+			invoke _has_nonzero_f32
+			if r0 == 0 then
+				a0 = sv_code
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_check_finite_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let sv_code @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			sv_code = a2
+			invoke _all_finite_f64
+			if r0 == 0 then
+				a0 = sv_code
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_check_finite_bits32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			t0 = a0
+			t0 &= 0x7FFFFFFF
+			movi @t1, 0x7F800000
+			if t0 >=u t1 then
+				a0 = a1
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_check_finite_bits64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			t0 = a0
+			movi @t1, 0x7FFFFFFFFFFFFFFF
+			t0 &= t1
+			movi @t1, 0x7FF0000000000000
+			if t0 >=u t1 then
+				a0 = a1
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_test_nan_recovery:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(bq_c: at.BiquadCoeffs, bq_s: at.BiquadState, bq_d: at.BiquadDesign, cmp: at.Compressor, dl: at.DelayLine, rv: at.Reverb, sp: at.SpatialParams, so: at.SpatialOut, rv_bytes: u64), align 16
+			// ---- 9a: biquad_process_f32 ----
+			t0 = at.FilterKind.LOWPASS
+			mem32[stack + frame.bq_d + at.BiquadDesign.kind] = t0
+			movi @t0, 48000
+			mem32[stack + frame.bq_d + at.BiquadDesign.sample_rate] = t0
+			movi @t0, 0x44FA0000
+			mem32[stack + frame.bq_d + at.BiquadDesign.freq_f32] = t0
+			movi @t0, 0x3F3504F3
+			mem32[stack + frame.bq_d + at.BiquadDesign.q_f32] = t0
+			t0 = 0
+			mem32[stack + frame.bq_d + at.BiquadDesign.gain_db_f32] = t0
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_d
+			invoke dsp.biquad_design
+			if r0 ~= at.Status.OK then
+				a0 = 90
+				invoke _fail
+			end
+			movi @t0, 0x7FF8000000000000 // NaN state
+			mem64[stack + frame.bq_s + at.BiquadState.z1] = t0
+			movi @t0, 0x7FF0000000000000 // +Inf state
+			mem64[stack + frame.bq_s + at.BiquadState.z2] = t0
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_mixed_f32
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_s
+			addr.near @a2, out_bq_buf
+			movi @a3, (1 << 32) | 8
+			invoke dsp.biquad_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 91
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 92
+			invoke _check_finite_f32
+			addr_stack @a0, frame.bq_s
+			a1 = 2
+			a2 = 93
+			invoke _check_finite_f64
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_const_f32
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_s
+			addr.near @a2, out_bq_buf
+			movi @a3, (1 << 32) | 8
+			invoke dsp.biquad_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 94
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 95
+			invoke _check_nonzero_finite_f32
+			addr_stack @a0, frame.bq_s
+			a1 = 2
+			a2 = 96
+			invoke _check_finite_f64
+
+			// ---- 9b: comp_process_f32 ----
+			addr_stack @a0, frame.cmp
+			movi @a1, 48000
+			invoke dsp.comp_init
+			if r0 ~= at.Status.OK then
+				a0 = 97
+				invoke _fail
+			end
+			movi @t0, 0x7FC00000 // NaN env state
+			mem32[stack + frame.cmp + at.Compressor.env_f32] = t0
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_mixed_f32
+			addr_stack @a0, frame.cmp
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			a3 = 1
+			invoke dsp.comp_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 98
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 99
+			invoke _check_finite_f32
+			a0 = mem32[stack + frame.cmp + at.Compressor.env_f32]
+			a1 = 100
+			invoke _check_finite_bits32
+			a0 = mem32[stack + frame.cmp + at.Compressor.gain_red_f32]
+			a1 = 101
+			invoke _check_finite_bits32
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_const_f32
+			addr_stack @a0, frame.cmp
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			a3 = 1
+			invoke dsp.comp_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 102
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 103
+			invoke _check_nonzero_finite_f32
+			a0 = mem32[stack + frame.cmp + at.Compressor.env_f32]
+			a1 = 104
+			invoke _check_finite_bits32
+
+			// ---- 9c: delay_process_f32 ----
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_rs_buf
+			movi @a2, 64
+			invoke dsp.delay_init
+			if r0 ~= at.Status.OK then
+				a0 = 105
+				invoke _fail
+			end
+			addr_stack @a0, frame.dl
+			movi @a1, (0x3E99999A << 32) | 0x41000000 // delay=8.0f, feedback=0.3f
+			movi @a2, (0x3F000000 << 32) | 0x3E4CCCCD // damp=0.2f, wet=0.5f
+			invoke dsp.delay_set_params
+			if r0 ~= at.Status.OK then
+				a0 = 106
+				invoke _fail
+			end
+			// Pre-corrupt entire ring and lp state with NaN
+			addr.near @sv0, out_rs_buf
+			sv1 = 0
+			movi @t0, 0x7FC00000
+			while sv1 <u 64 do
+				mem32[sv0 + sv1 * 4] = t0:32
+				sv1 += 1
+			end
+			movi @t0, 0x7FC00000
+			mem32[stack + frame.dl + at.DelayLine.lp_state_f32] = t0
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_mixed_f32
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.delay_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 107
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 108
+			invoke _check_finite_f32
+			a0 = mem32[stack + frame.dl + at.DelayLine.lp_state_f32]
+			a1 = 109
+			invoke _check_finite_bits32
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_const_f32
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.delay_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 110
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			a2 = 111
+			invoke _check_nonzero_finite_f32
+			a0 = mem32[stack + frame.dl + at.DelayLine.lp_state_f32]
+			a1 = 112
+			invoke _check_finite_bits32
+
+			// ---- 9d: reverb_process_stereo_f32 ----
+			movi @a0, 48000
+			invoke dsp.reverb_query_bytes
+			mem64[stack + frame.rv_bytes] = r0
+			addr_stack @a0, frame.rv
+			addr.near @a1, reverb_mem
+			movi @a2, 262144
+			movi @a3, 48000
+			invoke dsp.reverb_init
+			if r0 ~= at.Status.OK then
+				a0 = 113
+				invoke _fail
+			end
+			// Pre-corrupt 16 comb fstore f64 fields with NaN
+			addr.near @sv0, reverb_mem
+			sv1 = 0
+			movi @t0, 0x7FF8000000000000
+			while sv1 <u 16 do
+				sv2 = sv1
+				sv2 <<= 4
+				t1 = sv1
+				t1 <<= 3
+				sv2 += t1
+				sv2 += sv0
+				mem64[sv2 + 16] = t0
+				sv1 += 1
+			end
+			// Pre-corrupt whole f32 pool with NaN
+			addr.near @sv0, reverb_mem
+			sv1 = 512
+			sv2 = mem64[stack + frame.rv_bytes]
+			movi @t0, 0x7FC00000
+			while sv1 <u sv2 do
+				t1 = sv0
+				t1 += sv1
+				mem32[t1] = t0:32
+				sv1 += 4
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_mixed_f32
+			addr_stack @a0, frame.rv
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.reverb_process_stereo_f32
+			if r0 ~= at.Status.OK then
+				a0 = 114
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 115
+			invoke _check_finite_f32
+			// Comb fstore state must recover finite
+			addr.near @sv0, reverb_mem
+			sv1 = 0
+			while sv1 <u 16 do
+				sv2 = sv1
+				sv2 <<= 4
+				t1 = sv1
+				t1 <<= 3
+				sv2 += t1
+				sv2 += sv0
+				a0 = mem64[sv2 + 16]
+				a1 = 116
+				invoke _check_finite_bits64
+				sv1 += 1
+			end
+			// Follow-up finite stereo block
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_const_f32
+			addr_stack @a0, frame.rv
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.reverb_process_stereo_f32
+			if r0 ~= at.Status.OK then
+				a0 = 117
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 118
+			invoke _check_nonzero_finite_f32
+
+			// ---- 9e: spatial_compute ----
+			movi @t0, 0x7FC00000 // NaN
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			movi @t0, 0x7F800000 // +Inf
+			mem32[stack + frame.sp + at.SpatialParams.src_y] = t0
+			movi @t0, 0xFF800000 // -Inf
+			mem32[stack + frame.sp + at.SpatialParams.src_z] = t0
+			movi @t0, 0x7FC00000
+			mem32[stack + frame.sp + at.SpatialParams.lst_x] = t0
+			movi @t0, 0x7F800000
+			mem32[stack + frame.sp + at.SpatialParams.lst_y] = t0
+			movi @t0, 0xFF800000
+			mem32[stack + frame.sp + at.SpatialParams.lst_z] = t0
+			movi @t0, 0x7FC00000
+			mem32[stack + frame.sp + at.SpatialParams.fwd_x] = t0
+			movi @t0, 0x7F800000
+			mem32[stack + frame.sp + at.SpatialParams.fwd_y] = t0
+			movi @t0, 0xFF800000
+			mem32[stack + frame.sp + at.SpatialParams.fwd_z] = t0
+			movi @t0, 0x7FC00000
+			mem32[stack + frame.sp + at.SpatialParams.ref_dist] = t0
+			movi @t0, 0x7F800000
+			mem32[stack + frame.sp + at.SpatialParams.max_dist] = t0
+			movi @t0, 0xFF800000
+			mem32[stack + frame.sp + at.SpatialParams.rolloff] = t0
+			sv0 = 0
+			while sv0 <u 4 do
+				addr_stack @a0, frame.sp
+				a1 = sv0
+				addr_stack @a2, frame.so
+				invoke dsp.spatial_compute
+				if r0 ~= at.Status.OK then
+					a0 = 119
+					invoke _fail
+				end
+				addr_stack @a0, frame.so
+				a1 = 4
+				a2 = 120
+				invoke _check_finite_f32
+				sv0 += 1
+			end
+			// Follow-up valid finite params -> finite & non-zero gain
+			t0 = 0
+			mem32[stack + frame.sp + at.SpatialParams.src_y] = t0
+			mem32[stack + frame.sp + at.SpatialParams.src_z] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_x] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_y] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_z] = t0
+			mem32[stack + frame.sp + at.SpatialParams.fwd_x] = t0
+			mem32[stack + frame.sp + at.SpatialParams.fwd_y] = t0
+			movi @t0, 0xBF800000 // -1.0f
+			mem32[stack + frame.sp + at.SpatialParams.fwd_z] = t0
+			movi @t0, 0x40000000 // 2.0f
+			mem32[stack + frame.sp + at.SpatialParams.ref_dist] = t0
+			movi @t0, 0x41200000 // 10.0f
+			mem32[stack + frame.sp + at.SpatialParams.max_dist] = t0
+			movi @t0, 0x3F800000 // 1.0f
+			mem32[stack + frame.sp + at.SpatialParams.rolloff] = t0
+			movi @t0, 0x40800000 // +4.0f
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			addr_stack @a2, frame.so
+			invoke dsp.spatial_compute
+			if r0 ~= at.Status.OK then
+				a0 = 121
+				invoke _fail
+			end
+			addr_stack @a0, frame.so
+			a1 = 4
+			a2 = 122
+			invoke _check_finite_f32
+			t0 = mem32[stack + frame.so + at.SpatialOut.gain_f32]
+			t0 &= 0x7FFFFFFF
+			if t0 == 0 then
+				a0 = 123
+				invoke _fail
+			end
+		end
+		ret
+	end
+
 _call_mix_chan_gains_avx2:
 	if_arch x86_64
 		jmp asimd.mix_chan_gains_f32_avx2
@@ -1491,6 +2024,9 @@ path_mx_delay:    cstr "${TMP}/mx_delay.f32"
 
 align 16
 test_ch_counts: dword 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 16, 17, 33
+
+align 16
+mixed_f32: dword 0x7FC00000, 0x7F800000, 0xFF800000, 0x3F000000, 0xBE800000, 0x3E800000, 0x3DCCCCCD, 0xBDCCCCCD
 
 align 16
 vec_sine441: incbin "${TMP}/sine441.f32"

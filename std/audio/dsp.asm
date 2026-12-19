@@ -16,6 +16,7 @@ import "../math_f64_bits.asm" as fb
 // ---- IEEE-754 Constants ----
 _F64_ZERO = 0x0000000000000000
 _F64_DENORM = 0x3AF357C299A88EA7
+_F64_INF_BITS = 0x7FF0000000000000
 _F64_1E_12 = 0x3D719799812DEA11
 _F64_1E_9 = 0x3E112E0BE826D695
 _F64_001 = 0x3F50624DD2F1A9FC
@@ -52,6 +53,8 @@ _F64_PK_A2 = 0x3FE23D70A3D70A3D
 _F64_PK_B2 = 0x3FF0D7D2D5248A23
 
 _F32_ZERO = 0x00000000
+_F32_ABS_MASK = 0x7FFFFFFF
+_F32_INF_BITS = 0x7F800000
 _F32_020 = 0x3E4CCCCD
 _F32_030 = 0x3E99999A
 _F32_033 = 0x3EA8F5C3
@@ -88,6 +91,14 @@ contract _flush_denormal_f64
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _sanitize_f32_to_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -254,7 +265,7 @@ contract reverb_process_stereo_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 256
+	stack_max 272
 	stack_net 0
 end
 
@@ -351,7 +362,7 @@ region text, align=16
 
 // ---- Internal Helpers ----
 
-// Flush subnormal / near-zero f64 (|x| < 1e-24 -> 0.0)
+// Flush subnormal / near-zero (|x| < 1e-24) and non-finite (NaN / +-Inf) f64 -> 0.0
 align 16
 _flush_denormal_f64:
 	do
@@ -363,7 +374,30 @@ _flush_denormal_f64:
 		if mag <u thr then
 			rv = 0
 		else
-			rv := val
+			movi @thr, _F64_INF_BITS
+			if mag >=u thr then
+				rv = 0
+			else
+				rv := val
+			end
+		end
+		ret
+	end
+
+// Convert f32 bits -> finite f64 bits (NaN / +-Inf -> 0.0)
+align 16
+_sanitize_f32_to_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = a0
+		t0 &= _F32_ABS_MASK
+		movi @t1, _F32_INF_BITS
+		if t0 >=u t1 then
+			r0 = 0
+		else
+			frame save abi.lr, align 16
+				invoke fb.from_f32
+			end
 		end
 		ret
 	end
@@ -1073,6 +1107,12 @@ biquad_process_f32:
 				a0 += a1
 				z1v = mem64[a0 + at.BiquadState.z1]
 				z2v = mem64[a0 + at.BiquadState.z2]
+				a0 = z1v
+				invoke _flush_denormal_f64
+				z1v = r0
+				a0 = z2v
+				invoke _flush_denormal_f64
+				z2v = r0
 
 				// cur_buf = base_buf + cur_ch * 4
 				cur_buf = mem64[stack + frame.cur_ch]
@@ -1082,7 +1122,7 @@ biquad_process_f32:
 				rem = mem64[stack + frame.frames_n]
 				while rem ~= 0 do
 					a0 = mem32[cur_buf]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					mem64[stack + frame.xv] = r0
 
 					// y = b0 * x + z1
@@ -1129,6 +1169,8 @@ biquad_process_f32:
 
 					// Store y as f32
 					a0 = mem64[stack + frame.yv]
+					invoke _flush_denormal_f64
+					a0 := r0
 					invoke fb.to_f32
 					mem32[cur_buf] = r0:32
 
@@ -1443,6 +1485,8 @@ comp_process_f32:
 			a1 = mem64[stack + frame.cp]
 			a0 = mem32[a1 + at.Compressor.env_f32]
 			invoke fb.from_f32
+			a0 := r0
+			invoke _flush_denormal_f64
 			env_v = r0
 
 			a1 = mem64[stack + frame.cp]
@@ -1469,13 +1513,7 @@ comp_process_f32:
 						a0 <<= 2
 						a0 += cur_buf
 						a0 = mem32[a0]
-						a1 = a0
-						a1 &= 0x7FFFFFFF
-						movi @a2, 0x7F800000
-						if a1 >=u a2 then
-							a0 = 0
-						end
-						invoke fb.from_f32
+						invoke _sanitize_f32_to_f64
 						a0 := r0
 						a1 = r0
 						invoke fb.mul
@@ -1498,13 +1536,7 @@ comp_process_f32:
 						a0 <<= 2
 						a0 += cur_buf
 						a0 = mem32[a0]
-						a1 = a0
-						a1 &= 0x7FFFFFFF
-						movi @a2, 0x7F800000
-						if a1 >=u a2 then
-							a0 = 0
-						end
-						invoke fb.from_f32
+						invoke _sanitize_f32_to_f64
 						a0 := r0
 						invoke fb.abs
 						a0 := r0
@@ -1667,7 +1699,7 @@ comp_process_f32:
 					a0 <<= 2
 					a0 += cur_buf
 					a0 = mem32[a0]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					a0 := r0
 					a1 = mem64[stack + frame.tot_gain]
 					invoke fb.mul
@@ -1941,11 +1973,13 @@ delay_process_f32:
 			a1 = mem64[stack + frame.dline]
 			a0 = mem32[a1 + at.DelayLine.lp_state_f32]
 			invoke fb.from_f32
+			a0 := r0
+			invoke _flush_denormal_f64
 			lp_v = r0
 
 			while rem ~= 0 do
 				a0 = mem32[cur_buf]
-				invoke fb.from_f32
+				invoke _sanitize_f32_to_f64
 				mem64[stack + frame.xv] = r0
 
 				// Read indices idx0 = (wpos - d_int) mod cap, idx1 = (idx0 - 1) mod cap
@@ -1973,11 +2007,11 @@ delay_process_f32:
 				a1 += ring_p
 				mem64[stack + frame.del_v] = a1
 				a0 = mem32[a0]
-				invoke fb.from_f32
+				invoke _sanitize_f32_to_f64
 				mem64[stack + frame.smp0] = r0
 				a0 = mem64[stack + frame.del_v]
 				a0 = mem32[a0]
-				invoke fb.from_f32
+				invoke _sanitize_f32_to_f64
 
 				// delayed = s0 + (s1 - s0) * d_frac
 				a0 := r0
@@ -2385,10 +2419,10 @@ reverb_process_stereo_f32:
 
 			while rem ~= 0 do
 				a0 = mem32[cur_buf]
-				invoke fb.from_f32
+				invoke _sanitize_f32_to_f64
 				mem64[stack + frame.in_l] = r0
 				a0 = mem32[cur_buf + 4]
-				invoke fb.from_f32
+				invoke _sanitize_f32_to_f64
 				mem64[stack + frame.in_r] = r0
 
 				// mono_in = (in_l + in_r) * 0.015
@@ -2415,7 +2449,7 @@ reverb_process_stereo_f32:
 					a0 += pool_p
 					mem64[stack + frame.tmp_v] = a0
 					a0 = mem32[a0]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					mem64[stack + frame.bufout] = r0
 
 					a1 = r0
@@ -2429,6 +2463,8 @@ reverb_process_stereo_f32:
 					invoke fb.mul
 					mem64[stack + frame.fstore] = r0
 					a0 = mem64[meta_p + 16]
+					invoke _flush_denormal_f64
+					a0 := r0
 					a1 = mem64[stack + frame.damp1]
 					invoke fb.mul
 					a0 := r0
@@ -2478,7 +2514,7 @@ reverb_process_stereo_f32:
 					a0 += pool_p
 					mem64[stack + frame.tmp_v] = a0
 					a0 = mem32[a0]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					mem64[stack + frame.bufout] = r0
 
 					a1 = r0
@@ -2491,6 +2527,8 @@ reverb_process_stereo_f32:
 					invoke fb.mul
 					mem64[stack + frame.fstore] = r0
 					a0 = mem64[meta_p + 16]
+					invoke _flush_denormal_f64
+					a0 := r0
 					a1 = mem64[stack + frame.damp1]
 					invoke fb.mul
 					a0 := r0
@@ -2541,7 +2579,7 @@ reverb_process_stereo_f32:
 					a0 += pool_p
 					mem64[stack + frame.tmp_v] = a0
 					a0 = mem32[a0]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					mem64[stack + frame.bufout] = r0
 
 					// pool[slot] = out_l + bufout * 0.5
@@ -2589,7 +2627,7 @@ reverb_process_stereo_f32:
 					a0 += pool_p
 					mem64[stack + frame.tmp_v] = a0
 					a0 = mem32[a0]
-					invoke fb.from_f32
+					invoke _sanitize_f32_to_f64
 					mem64[stack + frame.bufout] = r0
 
 					a0 := r0
@@ -2707,30 +2745,30 @@ spatial_compute:
 
 			// dx = src_x - lst_x, dy = src_y - lst_y, dz = src_z - lst_z
 			a0 = mem32[prm + at.SpatialParams.src_x]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			mem64[stack + frame.dx_v] = r0
 			a0 = mem32[prm + at.SpatialParams.lst_x]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a1 = r0
 			a0 = mem64[stack + frame.dx_v]
 			invoke fb.sub
 			mem64[stack + frame.dx_v] = r0
 
 			a0 = mem32[prm + at.SpatialParams.src_y]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			mem64[stack + frame.dy_v] = r0
 			a0 = mem32[prm + at.SpatialParams.lst_y]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a1 = r0
 			a0 = mem64[stack + frame.dy_v]
 			invoke fb.sub
 			mem64[stack + frame.dy_v] = r0
 
 			a0 = mem32[prm + at.SpatialParams.src_z]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			mem64[stack + frame.dz_v] = r0
 			a0 = mem32[prm + at.SpatialParams.lst_z]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a1 = r0
 			a0 = mem64[stack + frame.dz_v]
 			invoke fb.sub
@@ -2760,7 +2798,7 @@ spatial_compute:
 
 			// ref_dist = max(params.ref_dist, 1e-9)
 			a0 = mem32[prm + at.SpatialParams.ref_dist]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a0 := r0
 			movi @a1, _F64_1E_9
 			invoke fb.max
@@ -2772,7 +2810,7 @@ spatial_compute:
 			invoke fb.add
 			mem64[stack + frame.max_d] = r0
 			a0 = mem32[prm + at.SpatialParams.max_dist]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a0 := r0
 			a1 = mem64[stack + frame.max_d]
 			invoke fb.max
@@ -2780,7 +2818,7 @@ spatial_compute:
 
 			// rolloff = max(params.rolloff, 0.0)
 			a0 = mem32[prm + at.SpatialParams.rolloff]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			a0 := r0
 			a1 = 0
 			invoke fb.max
@@ -2851,10 +2889,10 @@ spatial_compute:
 
 			// Stereo azimuth pan relative to listener right = normalize((-fwd_z, 0, fwd_x))
 			a0 = mem32[prm + at.SpatialParams.fwd_x]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			mem64[stack + frame.fx_v] = r0
 			a0 = mem32[prm + at.SpatialParams.fwd_z]
-			invoke fb.from_f32
+			invoke _sanitize_f32_to_f64
 			mem64[stack + frame.fz_v] = r0
 
 			a0 = mem64[stack + frame.fx_v]
