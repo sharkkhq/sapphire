@@ -75,6 +75,7 @@ struct DecompCtx
 	bb_arr:    *const BbRec
 	slots:     *const StackSlot
 	out:       *wb.DynBuf
+	func_va:   u64
 	slot_cnt:  u64
 	ir_cnt:    u64
 	bb_cnt:    u64
@@ -1523,7 +1524,7 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 	if str_match then
 		_fmt_str_preview(dctx.img, str_idx, out)
 	end
-	if dctx.img.annot_cnt > 0 then
+	if dctx.img.annot_cnt > 0 and ins.va ~= dctx.func_va then
 		local cmt: *const u8 = ldr.img_annot_text(dctx.img, ldr.ANNOT_CMT, ins.va)
 		if (cmt as u64) ~= 0 then
 			wb.db_push_cstr(out, " ; " as *const u8)
@@ -1618,12 +1619,18 @@ export function decompile_func(img: *const ldr.BinaryImage, a: *const AnalysisCt
 	local nargs: u64, has_ret: bool = _infer_func_sig(ir_arr, ir_cnt)
 	local slot_cnt: u64 = _collect_stack_slots(a, ir_arr, ir_cnt, &slots_buf)
 
-	// Optional ANNOT_TYPE header comment
+	// Optional ANNOT_TYPE and ANNOT_CMT header comments
 	if img.annot_cnt > 0 then
 		local tcmt: *const u8 = ldr.img_annot_text(img, ldr.ANNOT_TYPE, f.va)
 		if (tcmt as u64) ~= 0 then
 			wb.db_push_cstr(out, "// type: " as *const u8)
 			wb.db_push_cstr(out, tcmt)
+			wb.db_push_u8(out, 10 as u8)
+		end
+		local fcmt: *const u8 = ldr.img_annot_text(img, ldr.ANNOT_CMT, f.va)
+		if (fcmt as u64) ~= 0 then
+			wb.db_push_cstr(out, "// " as *const u8)
+			wb.db_push_cstr(out, fcmt)
 			wb.db_push_u8(out, 10 as u8)
 		end
 	end
@@ -1741,6 +1748,7 @@ export function decompile_func(img: *const ldr.BinaryImage, a: *const AnalysisCt
 		dctx.bb_arr = bb_arr
 		dctx.slots = slots_arr
 		dctx.out = out
+		dctx.func_va = f.va
 		dctx.slot_cnt = slot_cnt
 		dctx.ir_cnt = ir_cnt
 		dctx.bb_cnt = bcnt

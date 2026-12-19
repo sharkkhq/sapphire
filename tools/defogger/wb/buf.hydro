@@ -332,12 +332,19 @@ export function parse_u64_hex_or_dec(txt: *const u8, n: u64): (bool, u64)
 			else
 				return false, 0
 			end
+			if acc > 0x0fffffffffffffff then
+				return false, 0
+			end
 			acc = (acc << 4) | d
 		else
 			if c < 48 or c > 57 then
 				return false, 0
 			end
-			acc = acc * 10 + ((c - 48) as u64)
+			local dig: u64 = (c - 48) as u64
+			if acc > (0xffffffffffffffff - dig) / 10 then
+				return false, 0
+			end
+			acc = acc * 10 + dig
 		end
 		i = i + 1
 	end

@@ -11,6 +11,7 @@ import "defogger/wb/loader.asm" as ldr
 import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
+import "defogger/wb/project.asm" as proj
 import "defogger/wb/session.asm" as sess
 
 org exe.ORG_BASE
@@ -27,6 +28,7 @@ emit ldr.text
 emit dec.text
 emit anal.text
 emit doc.text
+emit proj.text
 emit sess.text
 
 emit semir.rodata
@@ -34,6 +36,7 @@ emit ldr.rodata
 emit dec.rodata
 emit anal.rodata
 emit doc.rodata
+emit proj.rodata
 emit sess.rodata
 _text_end:
 

@@ -45,6 +45,67 @@ export struct DoctorReport
 	suspected_cnt: u64
 end
 
+struct FuncFp
+	fidx:     u64
+	va:       u64
+	sem_hash: u64
+	sym_hash: u64
+	str_hash: u64
+	live_ops: u32
+	bb_cnt:   u32
+	edge_cnt: u32
+	call_cnt: u32
+	hist:     [8]u16
+end
+
+struct BdSymKey
+	sym_hash: u64
+	fidx:     u64
+end
+
+struct BdMatchRec
+	fa:       u64
+	fb:       u64
+	sem_hash: u64
+	kind:     u32 // 1=exact, 2=semantic_equiv
+	_pad0:    u32
+end
+
+struct BdChangedRec
+	fa:          u64
+	fb:          u64
+	similarity:  u64
+	matched_ops: u64
+	total_a:     u64
+	total_b:     u64
+	div_va_a:    u64
+	div_va_b:    u64
+end
+
+struct BindiffCtx
+	img_a:     *const ldr.BinaryImage
+	anal_a:    *const anal.AnalysisCtx
+	img_b:     *const ldr.BinaryImage
+	anal_b:    *const anal.AnalysisCtx
+	fps_a_buf: wb.DynBuf // FuncFp (72B)
+	fps_b_buf: wb.DynBuf // FuncFp (72B)
+	mat_a_buf: wb.DynBuf // u8 bitmap
+	mat_b_buf: wb.DynBuf // u8 bitmap
+	ir_a_buf:  wb.DynBuf // reusable IrInsn buffer
+	ir_b_buf:  wb.DynBuf // reusable IrInsn buffer
+	bb_buf:    wb.DynBuf // reusable BbRec buffer
+	matches:   wb.DynBuf // BdMatchRec (32B)
+	changed:   wb.DynBuf // BdChangedRec (64B)
+	idx_a_buf: wb.DynBuf // scratch u64[]
+	idx_b_buf: wb.DynBuf // scratch u64[] or BdSymKey[]
+	exact_cnt: u64
+	equiv_cnt: u64
+	chg_cnt:   u64
+	add_cnt:   u64
+	rem_cnt:   u64
+	limit:     u64
+end
+
 region text
 
 export function doc_init(rep: *DoctorReport): bool
@@ -687,6 +748,11 @@ export function emit_equiv_json(img_a: *const ldr.BinaryImage, anal_a: *const an
 	end
 	local ca: u64 = anal.lift_func_to_ir(img_a, anal_a, fn_a, &ir_a)
 	local cb: u64 = anal.lift_func_to_ir(img_b, anal_b, fn_b, &ir_b)
+	if ca > 0xffffffff or cb > 0xffffffff then
+		wb.db_free(&ir_a)
+		wb.db_free(&ir_b)
+		return false
+	end
 
 	local rep: semir.EquivReport
 	local packed: u64 = (ca & 0xffffffff) | (cb << 32)
@@ -717,6 +783,901 @@ export function emit_equiv_json(img_a: *const ldr.BinaryImage, anal_a: *const an
 	wb.db_free(&ir_a)
 	wb.db_free(&ir_b)
 	return true
+end
+
+// ============================================================================
+// Whole-Binary Structural & Semantic Version Diffing (emit_bindiff_json)
+// ============================================================================
+
+function _bd_zero_db(db: *wb.DynBuf)
+	db.ptr = 0 as *u8
+	db.len = 0
+	db.cap = 0
+end
+
+function _bd_free(ctx: *BindiffCtx)
+	wb.db_free(&ctx.fps_a_buf)
+	wb.db_free(&ctx.fps_b_buf)
+	wb.db_free(&ctx.mat_a_buf)
+	wb.db_free(&ctx.mat_b_buf)
+	wb.db_free(&ctx.ir_a_buf)
+	wb.db_free(&ctx.ir_b_buf)
+	wb.db_free(&ctx.bb_buf)
+	wb.db_free(&ctx.matches)
+	wb.db_free(&ctx.changed)
+	wb.db_free(&ctx.idx_a_buf)
+	wb.db_free(&ctx.idx_b_buf)
+end
+
+function _bd_init(ctx: *BindiffCtx, img_a: *const ldr.BinaryImage, anal_a: *const anal.AnalysisCtx, img_b: *const ldr.BinaryImage, anal_b: *const anal.AnalysisCtx, limit: u64): bool
+	ctx.img_a = img_a
+	ctx.anal_a = anal_a
+	ctx.img_b = img_b
+	ctx.anal_b = anal_b
+	ctx.exact_cnt = 0
+	ctx.equiv_cnt = 0
+	ctx.chg_cnt = 0
+	ctx.add_cnt = 0
+	ctx.rem_cnt = 0
+	ctx.limit = limit
+	_bd_zero_db(&ctx.fps_a_buf)
+	_bd_zero_db(&ctx.fps_b_buf)
+	_bd_zero_db(&ctx.mat_a_buf)
+	_bd_zero_db(&ctx.mat_b_buf)
+	_bd_zero_db(&ctx.ir_a_buf)
+	_bd_zero_db(&ctx.ir_b_buf)
+	_bd_zero_db(&ctx.bb_buf)
+	_bd_zero_db(&ctx.matches)
+	_bd_zero_db(&ctx.changed)
+	_bd_zero_db(&ctx.idx_a_buf)
+	_bd_zero_db(&ctx.idx_b_buf)
+	if not wb.db_init(&ctx.fps_a_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.fps_b_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.mat_a_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.mat_b_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.ir_a_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.ir_b_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.bb_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.matches) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.changed) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.idx_a_buf) then _bd_free(ctx) return false end
+	if not wb.db_init(&ctx.idx_b_buf) then _bd_free(ctx) return false end
+	return true
+end
+
+function _bd_arch_name(img: *const ldr.BinaryImage): *const u8
+	if img.fmt == ldr.FMT_PE32 then return "x86_32" as *const u8 end
+	local arch: u32 = img.arch
+	if arch == 1 then return "x86_64" as *const u8 end
+	if arch == 2 then return "aarch64" as *const u8 end
+	if arch == 3 then return "adreno_ir3" as *const u8 end
+	if arch == 4 then return "amd_rdna2" as *const u8 end
+	if arch == 5 then return "amd_rdna3" as *const u8 end
+	if arch == 6 then return "spirv" as *const u8 end
+	return "unknown" as *const u8
+end
+
+function _bd_fnv1a_bytes(p: *const u8, n: u64): u64
+	if n == 0 or (p as u64) == 0 then return 0 end
+	local h: u64 = 0xcbf29ce484222325
+	local i: u64 = 0
+	while i < n do
+		h = h ^ (p[i] as u64)
+		h = h * 0x100000001b3
+		i = i + 1
+	end
+	if h == 0 then h = 1 end
+	return h
+end
+
+function _bd_fnv1a_cstr(p: *const u8): u64
+	if (p as u64) == 0 or p[0] == 0 then return 0 end
+	local h: u64 = 0xcbf29ce484222325
+	local i: u64 = 0
+	while p[i] ~= 0 do
+		h = h ^ (p[i] as u64)
+		h = h * 0x100000001b3
+		i = i + 1
+	end
+	if h == 0 then h = 1 end
+	return h
+end
+
+function _bd_op_bucket(op: u16): i32
+	if op == 1 or op == 2 or op == 32 or op == 33 then return 0 end
+	if op >= 3 and op <= 10 then return 1 end
+	if op >= 11 and op <= 22 then return 2 end
+	if op >= 23 and op <= 29 then return 3 end
+	if op == 30 then return 4 end
+	if op == 31 then return 5 end
+	if op == 34 or op == 35 or op == 40 then return 6 end
+	if op >= 36 and op <= 39 then return 7 end
+	return -1
+end
+
+function _bd_strs_are_sorted(img: *const ldr.BinaryImage): bool
+	local n: u64 = img.str_cnt
+	if n <= 1 then return true end
+	local prev: u64 = ldr.img_str_at(img, 0).va
+	local i: u64 = 1
+	while i < n do
+		local cur: u64 = ldr.img_str_at(img, i).va
+		if cur < prev then return false end
+		prev = cur
+		i = i + 1
+	end
+	return true
+end
+
+function _bd_find_str_idx(img: *const ldr.BinaryImage, va: u64, sorted: bool): (bool, u64)
+	if sorted then
+		local lo: u64 = 0
+		local hi: u64 = img.str_cnt
+		while lo < hi do
+			local mid: u64 = lo + ((hi - lo) >> 1)
+			local st: *ldr.ImgString = ldr.img_str_at(img, mid)
+			if st.va == va then return true, mid
+			elseif st.va < va then lo = mid + 1
+			else hi = mid
+			end
+		end
+		return false, 0
+	end
+	local i: u64 = 0
+	while i < img.str_cnt do
+		local st: *ldr.ImgString = ldr.img_str_at(img, i)
+		if st.va == va then return true, i end
+		i = i + 1
+	end
+	return false, 0
+end
+
+function _bd_str_hash_for_func(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, start_va: u64, end_va: u64, str_sorted: bool): u64
+	local xlo: u64, xhi: u64 = anal.anal_xrefs_from_span(a, start_va, end_va)
+	local acc: u64 = 0
+	local xi: u64 = xlo
+	while xi < xhi do
+		local xr: *anal.XrefRec = anal.anal_xref_from_at(a, xi)
+		if xr.kind == anal.XREF_STRING then
+			local ok: bool, sidx: u64 = _bd_find_str_idx(img, xr.to_va, str_sorted)
+			if ok then
+				local st: *ldr.ImgString = ldr.img_str_at(img, sidx)
+				if st.file_off < img.raw_len then
+					local avail: u64 = img.raw_len - st.file_off
+					local slen: u64 = st.len as u64
+					if slen > avail then slen = avail end
+					local h: u64 = _bd_fnv1a_bytes(&img.raw[st.file_off], slen)
+					acc = acc + (h ^ (h >> 17))
+				end
+			end
+		end
+		xi = xi + 1
+	end
+	return acc
+end
+
+function _bd_fill_fp_ir(fp: *FuncFp, irs: *const semir.IrInsn, ir_cnt: u64)
+	if ir_cnt == 0 then return end
+	fp.sem_hash = semir.semantic_hash(irs, ir_cnt)
+	local live: u32 = 0
+	local calls: u32 = 0
+	local k: u64 = 0
+	while k < ir_cnt do
+		local ins: *const semir.IrInsn = &irs[k]
+		if (ins.flags & 1) == 0 then
+			live = live + 1
+			if ins.op == 34 or ins.op == 35 then
+				calls = calls + 1
+			end
+			local bk: i32 = _bd_op_bucket(ins.op)
+			if bk >= 0 then
+				local cur: u16 = fp.hist[bk as u64]
+				if cur < 65535 then
+					fp.hist[bk as u64] = cur + 1
+				end
+			end
+		end
+		k = k + 1
+	end
+	fp.live_ops = live
+	fp.call_cnt = calls
+end
+
+function _bd_count_cfg_edges(bbs: *const anal.BbRec, bcnt: u64): u32
+	local edges: u32 = 0
+	local bi: u64 = 0
+	while bi < bcnt do
+		if bbs[bi].succ0 >= 0 then edges = edges + 1 end
+		if bbs[bi].succ1 >= 0 then edges = edges + 1 end
+		bi = bi + 1
+	end
+	return edges
+end
+
+function _bd_fingerprint_one(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, fi: u64, fp: *FuncFp, ir_buf: *wb.DynBuf, bb_buf: *wb.DynBuf)
+	local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+	fp.fidx = fi
+	fp.va = f.va
+	fp.sem_hash = 0
+	fp.sym_hash = 0
+	fp.str_hash = 0
+	fp.live_ops = 0
+	fp.bb_cnt = 0
+	fp.edge_cnt = 0
+	fp.call_cnt = 0
+	local hi: u64 = 0
+	while hi < 8 do
+		fp.hist[hi] = 0
+		hi = hi + 1
+	end
+	if f.sym_idx >= 0 then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		fp.sym_hash = _bd_fnv1a_cstr(ldr.img_pool_cstr(img, sym.name_off))
+	end
+	local ir_cnt: u64 = anal.lift_func_to_ir(img, a, fi, ir_buf)
+	if ir_cnt > 0 then
+		_bd_fill_fp_ir(fp, ir_buf.ptr as *const semir.IrInsn, ir_cnt)
+	end
+	local bcnt: u64 = anal.build_func_cfg(a, fi, bb_buf)
+	fp.bb_cnt = bcnt as u32
+	if bcnt > 0 then
+		fp.edge_cnt = _bd_count_cfg_edges(bb_buf.ptr as *const anal.BbRec, bcnt)
+	end
+end
+
+function _bd_fingerprint_all(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, fp_buf: *wb.DynBuf, mat_buf: *wb.DynBuf, ir_buf: *wb.DynBuf, bb_buf: *wb.DynBuf): bool
+	local nf: u64 = a.func_cnt
+	wb.db_reset(fp_buf)
+	wb.db_reset(mat_buf)
+	if nf == 0 then return true end
+	if not wb.db_ensure(fp_buf, nf * 72) then return false end
+	if not wb.db_ensure(mat_buf, nf) then return false end
+	fp_buf.len = nf * 72
+	mat_buf.len = nf
+	local fps: *FuncFp = fp_buf.ptr as *FuncFp
+	local mat: *u8 = mat_buf.ptr as *u8
+	local str_sorted: bool = _bd_strs_are_sorted(img)
+	local fi: u64 = 0
+	while fi < nf do
+		mat[fi] = 0
+		_bd_fingerprint_one(img, a, fi, &fps[fi], ir_buf, bb_buf)
+		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+		fps[fi].str_hash = _bd_str_hash_for_func(img, a, f.va, f.end_va, str_sorted)
+		fi = fi + 1
+	end
+	return true
+end
+
+function _bd_ratio(x: u64, y: u64, w: u64): u64
+	if x == 0 and y == 0 then return w end
+	local mn: u64 = x
+	local mx: u64 = y
+	if y < x then
+		mn = y
+		mx = x
+	end
+	return (mn * w) / mx
+end
+
+function _bd_hist_overlap(a: *const FuncFp, b: *const FuncFp): u64
+	local sum_min: u64 = 0
+	local sum_max: u64 = 0
+	local i: u64 = 0
+	while i < 8 do
+		local ha: u64 = a.hist[i] as u64
+		local hb: u64 = b.hist[i] as u64
+		if ha < hb then
+			sum_min = sum_min + ha
+			sum_max = sum_max + hb
+		else
+			sum_min = sum_min + hb
+			sum_max = sum_max + ha
+		end
+		i = i + 1
+	end
+	if sum_max == 0 then return 300 end
+	return (sum_min * 300) / sum_max
+end
+
+function _bd_struct_sim(a: *const FuncFp, b: *const FuncFp): u64
+	local sc: u64 = 0
+	sc = sc + _bd_ratio(a.live_ops as u64, b.live_ops as u64, 250)
+	sc = sc + _bd_ratio(a.bb_cnt as u64, b.bb_cnt as u64, 200)
+	sc = sc + _bd_ratio(a.edge_cnt as u64, b.edge_cnt as u64, 150)
+	sc = sc + _bd_ratio(a.call_cnt as u64, b.call_cnt as u64, 100)
+	sc = sc + _bd_hist_overlap(a, b)
+	if a.str_hash ~= 0 and a.str_hash == b.str_hash then
+		sc = sc + 150
+	end
+	if sc > 1000 then sc = 1000 end
+	return sc
+end
+
+function _bd_push_match(ctx: *BindiffCtx, fa: u64, fb: u64, sh: u64, kind: u32): bool
+	local rec: BdMatchRec
+	rec.fa = fa
+	rec.fb = fb
+	rec.sem_hash = sh
+	rec.kind = kind
+	rec._pad0 = 0
+	if not wb.db_push_bytes(&ctx.matches, &rec as *const u8, 32) then return false end
+	if kind == 1 then ctx.exact_cnt = ctx.exact_cnt + 1
+	else ctx.equiv_cnt = ctx.equiv_cnt + 1
+	end
+	return true
+end
+
+function _bd_push_changed(ctx: *BindiffCtx, fa: u64, fb: u64, score_hint: u64): bool
+	local ca: u64 = anal.lift_func_to_ir(ctx.img_a, ctx.anal_a, fa, &ctx.ir_a_buf)
+	local cb: u64 = anal.lift_func_to_ir(ctx.img_b, ctx.anal_b, fb, &ctx.ir_b_buf)
+	if ca > 0xffffffff or cb > 0xffffffff then return false end
+	local rep: semir.EquivReport
+	local packed: u64 = (ca & 0xffffffff) | (cb << 32)
+	semir.compare_ir_detail(ctx.ir_a_buf.ptr as *const semir.IrInsn, ctx.ir_b_buf.ptr as *const semir.IrInsn, packed, &rep)
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	local sim: u64 = score_hint
+	if fps_a[fa].live_ops == 0 and fps_b[fb].live_ops == 0 then
+		sim = 0
+		rep.matched_ops = 0
+	else
+		if sim == 0 then
+			sim = _bd_struct_sim(&fps_a[fa], &fps_b[fb])
+		end
+		local max_tot: u64 = rep.total_a
+		if rep.total_b > max_tot then max_tot = rep.total_b end
+		if max_tot > 0 then
+			local ir_sim: u64 = (rep.matched_ops * 1000) / max_tot
+			if ir_sim > sim then sim = ir_sim end
+		end
+		if sim > 999 then sim = 999 end
+	end
+	local rec: BdChangedRec
+	rec.fa = fa
+	rec.fb = fb
+	rec.similarity = sim
+	rec.matched_ops = rep.matched_ops
+	rec.total_a = rep.total_a
+	rec.total_b = rep.total_b
+	rec.div_va_a = rep.div_va_a
+	rec.div_va_b = rep.div_va_b
+	if not wb.db_push_bytes(&ctx.changed, &rec as *const u8, 64) then return false end
+	ctx.chg_cnt = ctx.chg_cnt + 1
+	return true
+end
+
+// Iterative heapsort for BdSymKey[] by (sym_hash, fidx)
+function _bd_sym_lt(a: *const BdSymKey, b: *const BdSymKey): bool
+	if a.sym_hash ~= b.sym_hash then return a.sym_hash < b.sym_hash end
+	return a.fidx < b.fidx
+end
+
+function _bd_sift_sym(arr: *BdSymKey, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if _bd_sym_lt(&arr[sw], &arr[child]) then sw = child end
+		if (child + 1) < count and _bd_sym_lt(&arr[sw], &arr[child + 1]) then sw = child + 1 end
+		if sw == root then return end
+		local tmp: BdSymKey = arr[root]
+		arr[root] = arr[sw]
+		arr[sw] = tmp
+		root = sw
+	end
+end
+
+function _bd_sort_sym_keys(arr: *BdSymKey, n: u64)
+	if n <= 1 then return end
+	local i: u64 = n >> 1
+	while i > 0 do
+		i = i - 1
+		_bd_sift_sym(arr, i, n)
+	end
+	local end_i: u64 = n - 1
+	while end_i > 0 do
+		local tmp: BdSymKey = arr[0]
+		arr[0] = arr[end_i]
+		arr[end_i] = tmp
+		_bd_sift_sym(arr, 0, end_i)
+		end_i = end_i - 1
+	end
+end
+
+function _bd_sym_lower_bound(arr: *const BdSymKey, n: u64, target_h: u64): u64
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		if arr[mid].sym_hash < target_h then lo = mid + 1 else hi = mid end
+	end
+	return lo
+end
+
+// Pass 1: Named matches O(F log F) via sorted (sym_hash, fidx) index on B
+function _bd_pass1_named(ctx: *BindiffCtx): bool
+	local nf_a: u64 = ctx.anal_a.func_cnt
+	local nf_b: u64 = ctx.anal_b.func_cnt
+	if nf_a == 0 or nf_b == 0 then return true end
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	local mat_a: *u8 = ctx.mat_a_buf.ptr as *u8
+	local mat_b: *u8 = ctx.mat_b_buf.ptr as *u8
+
+	wb.db_reset(&ctx.idx_b_buf)
+	if not wb.db_ensure(&ctx.idx_b_buf, nf_b * 16) then return false end
+	local keys: *BdSymKey = ctx.idx_b_buf.ptr as *BdSymKey
+	local nb_named: u64 = 0
+	local fb: u64 = 0
+	while fb < nf_b do
+		local h: u64 = fps_b[fb].sym_hash
+		if h ~= 0 then
+			keys[nb_named].sym_hash = h
+			keys[nb_named].fidx = fb
+			nb_named = nb_named + 1
+		end
+		fb = fb + 1
+	end
+	ctx.idx_b_buf.len = nb_named * 16
+	if nb_named == 0 then return true end
+	_bd_sort_sym_keys(keys, nb_named)
+
+	local fa: u64 = 0
+	while fa < nf_a do
+		local ha: u64 = fps_a[fa].sym_hash
+		if ha ~= 0 and mat_a[fa] == 0 then
+			local f_a: *anal.FuncRec = anal.anal_func_at(ctx.anal_a, fa)
+			local sym_a: *ldr.ImgSymbol = ldr.img_sym_at(ctx.img_a, f_a.sym_idx as u64)
+			local nm_a: *const u8 = ldr.img_pool_cstr(ctx.img_a, sym_a.name_off)
+			local nlen_a: u64 = wb.cstr_len(nm_a)
+			local pos: u64 = _bd_sym_lower_bound(keys as *const BdSymKey, nb_named, ha)
+			local chosen_b: i64 = -1
+			local first_b: i64 = -1
+			while pos < nb_named and keys[pos].sym_hash == ha do
+				local cand_b: u64 = keys[pos].fidx
+				if mat_b[cand_b] == 0 then
+					local f_b: *anal.FuncRec = anal.anal_func_at(ctx.anal_b, cand_b)
+					local sym_b: *ldr.ImgSymbol = ldr.img_sym_at(ctx.img_b, f_b.sym_idx as u64)
+					local nm_b: *const u8 = ldr.img_pool_cstr(ctx.img_b, sym_b.name_off)
+					if wb.span_eq_cstr(nm_a, nlen_a, nm_b) then
+						if first_b < 0 then first_b = cand_b as i64 end
+						if fps_a[fa].live_ops > 0 and fps_a[fa].sem_hash == fps_b[cand_b].sem_hash and fps_a[fa].live_ops == fps_b[cand_b].live_ops then
+							chosen_b = cand_b as i64
+							break
+						end
+					end
+				end
+				pos = pos + 1
+			end
+			if chosen_b < 0 then chosen_b = first_b end
+			if chosen_b >= 0 then
+				local cb_idx: u64 = chosen_b as u64
+				local f_b: *anal.FuncRec = anal.anal_func_at(ctx.anal_b, cb_idx)
+				mat_a[fa] = 1
+				mat_b[cb_idx] = 1
+				if fps_a[fa].live_ops > 0 and fps_a[fa].sem_hash == fps_b[cb_idx].sem_hash and fps_a[fa].live_ops == fps_b[cb_idx].live_ops then
+					local mk: u32 = 2
+					if ctx.img_a.arch == ctx.img_b.arch and ctx.img_a.fmt == ctx.img_b.fmt and ctx.img_a.abi == ctx.img_b.abi and ctx.img_a._pad0 == ctx.img_b._pad0 and f_a.insn_cnt == f_b.insn_cnt then
+						mk = 1
+					end
+					if not _bd_push_match(ctx, fa, cb_idx, fps_a[fa].sem_hash, mk) then return false end
+				else
+					if not _bd_push_changed(ctx, fa, cb_idx, 0) then return false end
+				end
+			end
+		end
+		fa = fa + 1
+	end
+	return true
+end
+
+// Iterative heapsort for u64[] indices sorted by (fps[idx].sem_hash, idx)
+function _bd_sift_hash(arr: *u64, fps: *const FuncFp, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		local isw: u64 = arr[sw]
+		local ic: u64 = arr[child]
+		local hsw: u64 = fps[isw].sem_hash
+		local hc: u64 = fps[ic].sem_hash
+		if hsw < hc or (hsw == hc and isw < ic) then
+			sw = child
+			isw = ic
+			hsw = hc
+		end
+		if (child + 1) < count then
+			local ic2: u64 = arr[child + 1]
+			local hc2: u64 = fps[ic2].sem_hash
+			if hsw < hc2 or (hsw == hc2 and isw < ic2) then
+				sw = child + 1
+			end
+		end
+		if sw == root then return end
+		local tmp: u64 = arr[root]
+		arr[root] = arr[sw]
+		arr[sw] = tmp
+		root = sw
+	end
+end
+
+function _bd_sort_by_hash(arr: *u64, fps: *const FuncFp, n: u64)
+	if n <= 1 then return end
+	local i: u64 = n >> 1
+	while i > 0 do
+		i = i - 1
+		_bd_sift_hash(arr, fps, i, n)
+	end
+	local end_i: u64 = n - 1
+	while end_i > 0 do
+		local tmp: u64 = arr[0]
+		arr[0] = arr[end_i]
+		arr[end_i] = tmp
+		_bd_sift_hash(arr, fps, 0, end_i)
+		end_i = end_i - 1
+	end
+end
+
+function _bd_collect_unmatched(fps: *const FuncFp, mat: *const u8, nf: u64, min_ops: u32, out_buf: *wb.DynBuf): (bool, u64)
+	wb.db_reset(out_buf)
+	if nf == 0 then return true, 0 end
+	if not wb.db_ensure(out_buf, nf * 8) then return false, 0 end
+	local arr: *u64 = out_buf.ptr as *u64
+	local cnt: u64 = 0
+	local i: u64 = 0
+	while i < nf do
+		if mat[i] == 0 and fps[i].live_ops >= min_ops then
+			arr[cnt] = i
+			cnt = cnt + 1
+		end
+		i = i + 1
+	end
+	out_buf.len = cnt * 8
+	return true, cnt
+end
+
+function _bd_pass2_try_pair(ctx: *BindiffCtx, fa: u64, fb: u64, ha: u64): bool
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	if fps_a[fa].live_ops == fps_b[fb].live_ops and fps_a[fa].bb_cnt == fps_b[fb].bb_cnt then
+		local mat_a: *u8 = ctx.mat_a_buf.ptr as *u8
+		local mat_b: *u8 = ctx.mat_b_buf.ptr as *u8
+		mat_a[fa] = 1
+		mat_b[fb] = 1
+		return _bd_push_match(ctx, fa, fb, ha, 2)
+	end
+	return true
+end
+
+function _bd_pass2_merge(ctx: *BindiffCtx, na_u: u64, nb_u: u64): bool
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	local arr_a: *const u64 = ctx.idx_a_buf.ptr as *const u64
+	local arr_b: *const u64 = ctx.idx_b_buf.ptr as *const u64
+	local ia: u64 = 0
+	local ib: u64 = 0
+	while ia < na_u and ib < nb_u do
+		local ha: u64 = fps_a[arr_a[ia]].sem_hash
+		local hb: u64 = fps_b[arr_b[ib]].sem_hash
+		if ha < hb then
+			ia = ia + 1
+		elseif hb < ha then
+			ib = ib + 1
+		else
+			local ia2: u64 = ia + 1
+			while ia2 < na_u and fps_a[arr_a[ia2]].sem_hash == ha do ia2 = ia2 + 1 end
+			local ib2: u64 = ib + 1
+			while ib2 < nb_u and fps_b[arr_b[ib2]].sem_hash == hb do ib2 = ib2 + 1 end
+			if (ia2 - ia) == 1 and (ib2 - ib) == 1 then
+				if not _bd_pass2_try_pair(ctx, arr_a[ia], arr_b[ib], ha) then return false end
+			end
+			ia = ia2
+			ib = ib2
+		end
+	end
+	return true
+end
+
+// Pass 2: Unique SemIR hash matches (stripped & cross-arch, O(F log F))
+function _bd_pass2_unique_hash(ctx: *BindiffCtx): bool
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	local oka: bool, na_u: u64 = _bd_collect_unmatched(fps_a, ctx.mat_a_buf.ptr as *const u8, ctx.anal_a.func_cnt, 2, &ctx.idx_a_buf)
+	if not oka then return false end
+	local okb: bool, nb_u: u64 = _bd_collect_unmatched(fps_b, ctx.mat_b_buf.ptr as *const u8, ctx.anal_b.func_cnt, 2, &ctx.idx_b_buf)
+	if not okb then return false end
+	if na_u == 0 or nb_u == 0 then return true end
+	_bd_sort_by_hash(ctx.idx_a_buf.ptr as *u64, fps_a, na_u)
+	_bd_sort_by_hash(ctx.idx_b_buf.ptr as *u64, fps_b, nb_u)
+	return _bd_pass2_merge(ctx, na_u, nb_u)
+end
+
+// Iterative heapsort for u64[] indices sorted by (bb_cnt, call_cnt, live_ops, fidx)
+function _bd_struct_lt(fps: *const FuncFp, ia: u64, ib: u64): bool
+	local a: *const FuncFp = &fps[ia]
+	local b: *const FuncFp = &fps[ib]
+	if a.bb_cnt ~= b.bb_cnt then return a.bb_cnt < b.bb_cnt end
+	if a.call_cnt ~= b.call_cnt then return a.call_cnt < b.call_cnt end
+	if a.live_ops ~= b.live_ops then return a.live_ops < b.live_ops end
+	return ia < ib
+end
+
+function _bd_sift_struct(arr: *u64, fps: *const FuncFp, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if _bd_struct_lt(fps, arr[sw], arr[child]) then sw = child end
+		if (child + 1) < count and _bd_struct_lt(fps, arr[sw], arr[child + 1]) then sw = child + 1 end
+		if sw == root then return end
+		local tmp: u64 = arr[root]
+		arr[root] = arr[sw]
+		arr[sw] = tmp
+		root = sw
+	end
+end
+
+function _bd_sort_by_struct(arr: *u64, fps: *const FuncFp, n: u64)
+	if n <= 1 then return end
+	local i: u64 = n >> 1
+	while i > 0 do
+		i = i - 1
+		_bd_sift_struct(arr, fps, i, n)
+	end
+	local end_i: u64 = n - 1
+	while end_i > 0 do
+		local tmp: u64 = arr[0]
+		arr[0] = arr[end_i]
+		arr[end_i] = tmp
+		_bd_sift_struct(arr, fps, 0, end_i)
+		end_i = end_i - 1
+	end
+end
+
+function _bd_struct_lower_bound(arr: *const u64, fps_b: *const FuncFp, n: u64, key: *const FuncFp): u64
+	local k_bb: u32 = key.bb_cnt
+	local k_call: u32 = key.call_cnt
+	local k_ops: u32 = key.live_ops
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local fp: *const FuncFp = &fps_b[arr[mid]]
+		local lt: bool = false
+		if fp.bb_cnt ~= k_bb then
+			lt = fp.bb_cnt < k_bb
+		elseif fp.call_cnt ~= k_call then
+			lt = fp.call_cnt < k_call
+		else
+			lt = fp.live_ops < k_ops
+		end
+		if lt then lo = mid + 1 else hi = mid end
+	end
+	return lo
+end
+
+// Pass 3: Bounded-window structural similarity matching for remaining stripped/renamed functions
+function _bd_pass3_structural(ctx: *BindiffCtx): bool
+	local fps_a: *const FuncFp = ctx.fps_a_buf.ptr as *const FuncFp
+	local fps_b: *const FuncFp = ctx.fps_b_buf.ptr as *const FuncFp
+	local mat_a: *u8 = ctx.mat_a_buf.ptr as *u8
+	local mat_b: *u8 = ctx.mat_b_buf.ptr as *u8
+	local nf_a: u64 = ctx.anal_a.func_cnt
+	local okb: bool, nb_rem: u64 = _bd_collect_unmatched(fps_b, mat_b as *const u8, ctx.anal_b.func_cnt, 3, &ctx.idx_b_buf)
+	if not okb then return false end
+	if nb_rem == 0 or nf_a == 0 then return true end
+	local arr_b: *u64 = ctx.idx_b_buf.ptr as *u64
+	_bd_sort_by_struct(arr_b, fps_b, nb_rem)
+
+	local fa: u64 = 0
+	while fa < nf_a do
+		if mat_a[fa] == 0 and fps_a[fa].live_ops >= 3 then
+			local pos: u64 = _bd_struct_lower_bound(arr_b as *const u64, fps_b, nb_rem, &fps_a[fa])
+			local w_lo: u64 = 0
+			if pos > 32 then w_lo = pos - 32 end
+			local w_hi: u64 = pos + 32
+			if w_hi > nb_rem then w_hi = nb_rem end
+			local best_sc: u64 = 0
+			local best_fb: u64 = 0
+			local wi: u64 = w_lo
+			while wi < w_hi do
+				local cand_b: u64 = arr_b[wi]
+				if mat_b[cand_b] == 0 then
+					local sc: u64 = _bd_struct_sim(&fps_a[fa], &fps_b[cand_b])
+					if sc > best_sc then
+						best_sc = sc
+						best_fb = cand_b
+					end
+				end
+				wi = wi + 1
+			end
+			if best_sc >= 650 then
+				mat_a[fa] = 1
+				mat_b[best_fb] = 1
+				if fps_a[fa].sem_hash == fps_b[best_fb].sem_hash and fps_a[fa].live_ops == fps_b[best_fb].live_ops and fps_a[fa].live_ops > 0 then
+					if not _bd_push_match(ctx, fa, best_fb, fps_a[fa].sem_hash, 2) then return false end
+				else
+					if not _bd_push_changed(ctx, fa, best_fb, best_sc) then return false end
+				end
+			end
+		end
+		fa = fa + 1
+	end
+	return true
+end
+
+function _bd_count_unmatched(mat: *const u8, n: u64): u64
+	local cnt: u64 = 0
+	local i: u64 = 0
+	while i < n do
+		if mat[i] == 0 then cnt = cnt + 1 end
+		i = i + 1
+	end
+	return cnt
+end
+
+function _bd_emit_func_name(img: *const ldr.BinaryImage, f: *const anal.FuncRec, out: *wb.DynBuf): bool
+	if f.sym_idx >= 0 then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+		if nm[0] ~= 0 then
+			return wb.db_push_json_cstr(out, nm)
+		end
+	end
+	if not wb.db_push_cstr(out, "\"sub_" as *const u8) then return false end
+	if not wb.db_push_hex(out, f.va, 1) then return false end
+	return wb.db_push_u8(out, 34 as u8)
+end
+
+function _bd_emit_changed_item(ctx: *const BindiffCtx, rec: *const BdChangedRec, out: *wb.DynBuf): bool
+	local f_a: *anal.FuncRec = anal.anal_func_at(ctx.anal_a, rec.fa)
+	local f_b: *anal.FuncRec = anal.anal_func_at(ctx.anal_b, rec.fb)
+	if not wb.db_push_cstr(out, "{\"name_a\":" as *const u8) then return false end
+	if not _bd_emit_func_name(ctx.img_a, f_a as *const anal.FuncRec, out) then return false end
+	if not wb.db_push_cstr(out, ",\"va_a\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, f_a.va) then return false end
+	if not wb.db_push_cstr(out, "\",\"name_b\":" as *const u8) then return false end
+	if not _bd_emit_func_name(ctx.img_b, f_b as *const anal.FuncRec, out) then return false end
+	if not wb.db_push_cstr(out, ",\"va_b\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, f_b.va) then return false end
+	if not wb.db_push_cstr(out, "\",\"similarity\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, rec.similarity) then return false end
+	if not wb.db_push_cstr(out, ",\"matched_ops\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, rec.matched_ops) then return false end
+	if not wb.db_push_cstr(out, ",\"total_a\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, rec.total_a) then return false end
+	if not wb.db_push_cstr(out, ",\"total_b\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, rec.total_b) then return false end
+	if not wb.db_push_cstr(out, ",\"div_va_a\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, rec.div_va_a) then return false end
+	if not wb.db_push_cstr(out, "\",\"div_va_b\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, rec.div_va_b) then return false end
+	return wb.db_push_cstr(out, "\"}" as *const u8)
+end
+
+function _bd_emit_matched_item(ctx: *const BindiffCtx, rec: *const BdMatchRec, out: *wb.DynBuf): bool
+	local f_a: *anal.FuncRec = anal.anal_func_at(ctx.anal_a, rec.fa)
+	local f_b: *anal.FuncRec = anal.anal_func_at(ctx.anal_b, rec.fb)
+	if rec.kind == 1 then
+		if not wb.db_push_cstr(out, "{\"kind\":\"exact\",\"name_a\":" as *const u8) then return false end
+	else
+		if not wb.db_push_cstr(out, "{\"kind\":\"semantic_equiv\",\"name_a\":" as *const u8) then return false end
+	end
+	if not _bd_emit_func_name(ctx.img_a, f_a as *const anal.FuncRec, out) then return false end
+	if not wb.db_push_cstr(out, ",\"va_a\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, f_a.va) then return false end
+	if not wb.db_push_cstr(out, "\",\"name_b\":" as *const u8) then return false end
+	if not _bd_emit_func_name(ctx.img_b, f_b as *const anal.FuncRec, out) then return false end
+	if not wb.db_push_cstr(out, ",\"va_b\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, f_b.va) then return false end
+	if not wb.db_push_cstr(out, "\",\"similarity\":1000,\"sem_hash\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, rec.sem_hash) then return false end
+	return wb.db_push_cstr(out, "\"}" as *const u8)
+end
+
+function _bd_emit_unmatched_list(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, fps: *const FuncFp, mat: *const u8, limit: u64, out: *wb.DynBuf): bool
+	local nf: u64 = a.func_cnt
+	local em: u64 = 0
+	local i: u64 = 0
+	while i < nf do
+		if mat[i] == 0 then
+			if limit > 0 and em >= limit then break end
+			if em > 0 then
+				if not wb.db_push_u8(out, 44 as u8) then return false end
+			end
+			local f: *anal.FuncRec = anal.anal_func_at(a, i)
+			if not wb.db_push_cstr(out, "{\"name\":" as *const u8) then return false end
+			if not _bd_emit_func_name(img, f as *const anal.FuncRec, out) then return false end
+			if not wb.db_push_cstr(out, ",\"va\":\"" as *const u8) then return false end
+			if not wb.db_push_hex0x(out, f.va) then return false end
+			if not wb.db_push_cstr(out, "\",\"live_ops\":" as *const u8) then return false end
+			if not wb.db_push_u64(out, fps[i].live_ops as u64) then return false end
+			if not wb.db_push_u8(out, 125 as u8) then return false end
+			em = em + 1
+		end
+		i = i + 1
+	end
+	return true
+end
+
+function _bd_emit_json(ctx: *const BindiffCtx, out: *wb.DynBuf): bool
+	if not wb.db_push_cstr(out, "{\"arch_a\":" as *const u8) then return false end
+	if not wb.db_push_json_cstr(out, _bd_arch_name(ctx.img_a)) then return false end
+	if not wb.db_push_cstr(out, ",\"arch_b\":" as *const u8) then return false end
+	if not wb.db_push_json_cstr(out, _bd_arch_name(ctx.img_b)) then return false end
+	if not wb.db_push_cstr(out, ",\"funcs_a\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.anal_a.func_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"funcs_b\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.anal_b.func_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"exact\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.exact_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"semantic_equiv\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.equiv_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"changed\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.chg_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"added\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.add_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"removed\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ctx.rem_cnt) then return false end
+
+	// changed_list
+	if not wb.db_push_cstr(out, ",\"changed_list\":[" as *const u8) then return false end
+	local chg_arr: *const BdChangedRec = ctx.changed.ptr as *const BdChangedRec
+	local chg_lim: u64 = ctx.chg_cnt
+	if ctx.limit > 0 and ctx.limit < chg_lim then chg_lim = ctx.limit end
+	local ci: u64 = 0
+	while ci < chg_lim do
+		if ci > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		if not _bd_emit_changed_item(ctx, &chg_arr[ci], out) then return false end
+		ci = ci + 1
+	end
+
+	// matched_list
+	if not wb.db_push_cstr(out, "],\"matched_list\":[" as *const u8) then return false end
+	local mat_arr: *const BdMatchRec = ctx.matches.ptr as *const BdMatchRec
+	local mat_tot: u64 = ctx.exact_cnt + ctx.equiv_cnt
+	local mat_lim: u64 = mat_tot
+	if ctx.limit > 0 and ctx.limit < mat_lim then mat_lim = ctx.limit end
+	local mi: u64 = 0
+	while mi < mat_lim do
+		if mi > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		if not _bd_emit_matched_item(ctx, &mat_arr[mi], out) then return false end
+		mi = mi + 1
+	end
+
+	// added_list
+	if not wb.db_push_cstr(out, "],\"added_list\":[" as *const u8) then return false end
+	if not _bd_emit_unmatched_list(ctx.img_b, ctx.anal_b, ctx.fps_b_buf.ptr as *const FuncFp, ctx.mat_b_buf.ptr as *const u8, ctx.limit, out) then return false end
+
+	// removed_list
+	if not wb.db_push_cstr(out, "],\"removed_list\":[" as *const u8) then return false end
+	if not _bd_emit_unmatched_list(ctx.img_a, ctx.anal_a, ctx.fps_a_buf.ptr as *const FuncFp, ctx.mat_a_buf.ptr as *const u8, ctx.limit, out) then return false end
+
+	return wb.db_push_cstr(out, "]}" as *const u8)
+end
+
+// Whole-Binary Structural & Semantic Version Diffing (O(F log F), cross-arch & stripped-binary capable)
+export function emit_bindiff_json(img_a: *const ldr.BinaryImage, anal_a: *const anal.AnalysisCtx, img_b: *const ldr.BinaryImage, anal_b: *const anal.AnalysisCtx, limit: u64, out: *wb.DynBuf): bool
+	local ctx: BindiffCtx
+	if not _bd_init(&ctx, img_a, anal_a, img_b, anal_b, limit) then return false end
+	local ok: bool = _bd_fingerprint_all(img_a, anal_a, &ctx.fps_a_buf, &ctx.mat_a_buf, &ctx.ir_a_buf, &ctx.bb_buf)
+	if ok then
+		ok = _bd_fingerprint_all(img_b, anal_b, &ctx.fps_b_buf, &ctx.mat_b_buf, &ctx.ir_b_buf, &ctx.bb_buf)
+	end
+	if ok then ok = _bd_pass1_named(&ctx) end
+	if ok then ok = _bd_pass2_unique_hash(&ctx) end
+	if ok then ok = _bd_pass3_structural(&ctx) end
+	if ok then
+		ctx.rem_cnt = _bd_count_unmatched(ctx.mat_a_buf.ptr as *const u8, anal_a.func_cnt)
+		ctx.add_cnt = _bd_count_unmatched(ctx.mat_b_buf.ptr as *const u8, anal_b.func_cnt)
+		ok = _bd_emit_json(&ctx as *const BindiffCtx, out)
+	end
+	_bd_free(&ctx)
+	return ok
 end
 
 end

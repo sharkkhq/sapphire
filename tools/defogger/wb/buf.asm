@@ -1899,13 +1899,14 @@ rd_u64:
 		ret
 	end
 
-// @hydro-local parse_u64_hex_or_dec txt const*u8 buf.hydro 308 1 0 0 8 7
-// @hydro-local parse_u64_hex_or_dec n u64 buf.hydro 308 1 1 0 8 7
-// @hydro-local parse_u64_hex_or_dec i u64 buf.hydro 312 2 1 0 8 6
-// @hydro-local parse_u64_hex_or_dec is_hex bool buf.hydro 313 1 2 0 1 6
-// @hydro-local parse_u64_hex_or_dec acc u64 buf.hydro 321 2 0 0 8 6
+// @hydro-local parse_u64_hex_or_dec txt const*u8 buf.hydro 308 1 3 0 8 7
+// @hydro-local parse_u64_hex_or_dec n u64 buf.hydro 308 1 4 0 8 7
+// @hydro-local parse_u64_hex_or_dec i u64 buf.hydro 312 1 2 0 8 6
+// @hydro-local parse_u64_hex_or_dec is_hex bool buf.hydro 313 0 0 8 1 2
+// @hydro-local parse_u64_hex_or_dec acc u64 buf.hydro 321 1 0 0 8 6
 // @hydro-local parse_u64_hex_or_dec c u8 buf.hydro 323 2 3 0 1 6
-// @hydro-local parse_u64_hex_or_dec d u64 buf.hydro 325 2 2 0 8 6
+// @hydro-local parse_u64_hex_or_dec d u64 buf.hydro 325 1 1 0 8 6
+// @hydro-local parse_u64_hex_or_dec dig u64 buf.hydro 343 2 3 0 8 6
 // @loc buf.hydro:308
 align 4
 parse_u64_hex_or_dec:
@@ -1913,12 +1914,12 @@ parse_u64_hex_or_dec:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64), align 16
+			r_s3 := a0
+			r_s4 := a1
 			// @loc buf.hydro:309
-			if r_s1 == 0 then
+			if r_s4 == 0 then
 				// @loc buf.hydro:310
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -1928,32 +1929,34 @@ parse_u64_hex_or_dec:
 				goto .L79
 			end
 			// @loc buf.hydro:312
-			r_s6 = 0
-			// @loc buf.hydro:313
 			r_s2 = 0
+			// @loc buf.hydro:313
+			t0 = 0
+			mem64[stack + frame.l3] = t0
 			// @loc buf.hydro:314
-			if r_s1 <u 2 then
+			if r_s4 <u 2 then
 				goto .L80
 			end
-			t0 = mem8[r_s0]
+			t0 = mem8[r_s3]
 			if t0 ~= 48 then
 				goto .L80
 			end
-			t0 = mem8[r_s0 + 1]
+			t0 = mem8[r_s3 + 1]
 			if t0 == 120 then
 				goto .L81
 			end
-			t0 = mem8[r_s0 + 1]
+			t0 = mem8[r_s3 + 1]
 			if t0 ~= 88 then
 				goto .L80
 			end
 			.L81:
 			// @loc buf.hydro:315
-			r_s2 = 1
+			t0 = 1
+			mem64[stack + frame.l3] = t0
 			// @loc buf.hydro:316
-			r_s6 = 2
+			r_s2 = 2
 			// @loc buf.hydro:317
-			if r_s6 >=u r_s1 then
+			if r_s2 >=u r_s4 then
 				// @loc buf.hydro:318
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -1964,19 +1967,20 @@ parse_u64_hex_or_dec:
 			end
 			.L80:
 			// @loc buf.hydro:321
-			r_s5 = 0
+			r_s0 = 0
 			// @loc buf.hydro:322
 			.L82:
-			if r_s6 >=u r_s1 then
+			if r_s2 >=u r_s4 then
 				goto .L83
 			end
 			// @loc buf.hydro:323
-			t0 = mem8[r_s0 + r_s6]
+			t0 = mem8[r_s3 + r_s2]
 			r_s8 := t0
 			// @loc buf.hydro:324
-			if r_s2 ~= 0 then
+			t0 = mem64[stack + frame.l3]
+			if t0 ~= 0 then
 				// @loc buf.hydro:325
-				r_s7 = 0
+				r_s1 = 0
 				// @loc buf.hydro:326
 				if r_s8 <u 48 then
 					goto .L84
@@ -1988,7 +1992,7 @@ parse_u64_hex_or_dec:
 				t0 := r_s8
 				t0 -= 48
 				t0 = zext8(t0)
-				r_s7 := t0
+				r_s1 := t0
 				goto .L85
 				.L84:
 				// @loc buf.hydro:328
@@ -2002,7 +2006,7 @@ parse_u64_hex_or_dec:
 				t0 := r_s8
 				t0 -= 87
 				t0 = zext8(t0)
-				r_s7 := t0
+				r_s1 := t0
 				goto .L87
 				.L86:
 				// @loc buf.hydro:330
@@ -2016,7 +2020,7 @@ parse_u64_hex_or_dec:
 				t0 := r_s8
 				t0 -= 55
 				t0 = zext8(t0)
-				r_s7 := t0
+				r_s1 := t0
 				goto .L89
 				.L88:
 				// @loc buf.hydro:333
@@ -2030,12 +2034,23 @@ parse_u64_hex_or_dec:
 				.L87:
 				.L85:
 				// @loc buf.hydro:335
-				t0 := r_s5
+				movi @t0, 1152921504606846975
+				if r_s0 >u t0 then
+					// @loc buf.hydro:336
+					t0 = 0
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					r1 := t0
+					r0 = mem64[stack + frame.e0]
+					goto .L79
+				end
+				// @loc buf.hydro:338
+				t0 := r_s0
 				t0 <<= 4
-				t0 |= r_s7
-				r_s5 := t0
+				t0 |= r_s1
+				r_s0 := t0
 			else
-				// @loc buf.hydro:337
+				// @loc buf.hydro:340
 				if r_s8 <u 48 then
 					goto .L91
 				end
@@ -2043,7 +2058,7 @@ parse_u64_hex_or_dec:
 					goto .L90
 				end
 				.L91:
-				// @loc buf.hydro:338
+				// @loc buf.hydro:341
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -2051,29 +2066,54 @@ parse_u64_hex_or_dec:
 				r0 = mem64[stack + frame.e0]
 				goto .L79
 				.L90:
-				// @loc buf.hydro:340
-				t0 := r_s5
-				t1 = 10
-				t0 *= t1
-				mem64[stack + frame.e0] = t0
+				// @loc buf.hydro:343
 				t0 := r_s8
 				t0 -= 48
 				t0 = zext8(t0)
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 += t1
-				r_s5 := t0
+				r_s8 := t0
+				// @loc buf.hydro:344
+				movi @t0, 18446744073709551615
+				t0 -= r_s8
+				movi @t1, 11068046444225730970
+				if_arch x86
+					mov rax, @t1
+					mul @t0
+					mov @t1, rdx
+				elseif_arch aarch64
+					umulh @t1, @t1, @t0
+				end
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 3
+				t0 := r0
+				if r_s0 >u t0 then
+					// @loc buf.hydro:345
+					t0 = 0
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					r1 := t0
+					r0 = mem64[stack + frame.e0]
+					goto .L79
+				end
+				// @loc buf.hydro:347
+				t0 := r_s0
+				t1 = 10
+				t0 *= t1
+				t0 += r_s8
+				r_s0 := t0
 			end
-			// @loc buf.hydro:342
-			t0 := r_s6
+			// @loc buf.hydro:349
+			t0 := r_s2
 			t0 += 1
-			r_s6 := t0
+			r_s2 := t0
 			goto .L82
 			.L83:
-			// @loc buf.hydro:344
+			// @loc buf.hydro:351
 			t0 = 1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s5
+			t0 := r_s0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			.L79:
@@ -2085,7 +2125,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=buf.hydro ver=1.0.0 blake3=eb8eed771808b9b9544c939bc33c512be828335c7fd815d0ee41183fbf6a21fc
+// @hydro-input kind=hydro path=buf.hydro ver=1.0.0 blake3=7aab5022abc7dda6025b7d2c67d83957c2919f7d106c2cc181e11ab6c5579f54
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 // @hydro-provenance-end

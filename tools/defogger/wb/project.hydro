@@ -1,0 +1,1290 @@
+// tools/defogger/wb/project.hydro — Live Project Mutations, Atomic Annotation Persistence & DSIG1 Signature Bank
+// Portable across aapcs64, sysv_x64, darwin_a64; zero artificial caps (mremap-backed DynBufs).
+
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+import "std/os/time.asm" as ostime
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/analysis.asm" as anal
+
+struct SigInfo
+	sem_hash: u64
+	pro_hash: u64
+	live_ops: u64
+	bb_cnt:   u64
+	call_cnt: u64
+end
+
+struct SigEntry
+	sem_hash: u64
+	pro_hash: u64
+	live_ops: u64
+	bb_cnt:   u64
+	call_cnt: u64
+	arch:     u64
+	name_off: u64
+	name_len: u64
+end
+
+struct SigBank
+	entries:  wb.DynBuf // array of SigEntry (64B)
+	names:    wb.DynBuf // NUL-terminated bank names
+	sem_idx:  wb.DynBuf // array of u32 indices sorted by (sem_hash, live_ops, pro_hash)
+	arch_idx: wb.DynBuf // array of u32 indices sorted by (sem_hash, live_ops, arch)
+	pro_idx:  wb.DynBuf // array of u32 indices sorted by (pro_hash, live_ops, bb_cnt, call_cnt)
+	count:    u64
+end
+
+region text
+
+// ============================================================================
+// 1. Live Project Mutations
+// ============================================================================
+
+// Sanitize text into dst: replace CR/LF/NUL with spaces, trim leading/trailing spaces.
+// Returns (ok, clean_len); ok == false only on allocation failure.
+function _sanitize_text(src: *const u8, n: u64, dst: *wb.DynBuf): (bool, u64)
+	wb.db_reset(dst)
+	if n == 0 or (src as u64) == 0 then
+		return true, 0
+	end
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = src[i]
+		if c == 13 or c == 10 or c == 0 then
+			c = 32
+		end
+		if not wb.db_push_u8(dst, c) then
+			return false, 0
+		end
+		i = i + 1
+	end
+	local start: u64 = 0
+	while start < dst.len and dst.ptr[start] == 32 do
+		start = start + 1
+	end
+	local endp: u64 = dst.len
+	while endp > start and dst.ptr[endp - 1] == 32 do
+		endp = endp - 1
+	end
+	local out_len: u64 = endp - start
+	if out_len == 0 then
+		dst.len = 0
+		return true, 0
+	end
+	local w: u64 = 0
+	local r: u64 = start
+	while r < endp do
+		dst.ptr[w] = dst.ptr[r]
+		w = w + 1
+		r = r + 1
+	end
+	dst.len = w
+	return true, w
+end
+
+function _find_exact_func(a: *const anal.AnalysisCtx, va: u64): (bool, u64)
+	local lo: u64 = 0
+	local hi: u64 = a.func_cnt
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local f: *anal.FuncRec = anal.anal_func_at(a, mid)
+		if f.va < va then
+			lo = mid + 1
+		elseif f.va > va then
+			hi = mid
+		else
+			return true, mid
+		end
+	end
+	return false, 0
+end
+
+function _sym_is_func_kind(kind: u32): bool
+	return kind == ldr.SYM_FUNC or kind == ldr.SYM_EXPORT or kind == ldr.SYM_UNKNOWN
+end
+
+// Update or insert the exact-VA symbol with the new name offset and rebind analysis function sym_idx.
+// Preserves the analysis-bound symbol (contract/clobbers/stack_max/size) and updates alias names.
+function _sync_symbol_name(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, va: u64, noff: u32)
+	local sidx: u64 = 0
+	local have_bound: bool = false
+	if (a as u64) ~= 0 then
+		local fok: bool, fidx: u64 = _find_exact_func(a, va)
+		if fok then
+			local f: *anal.FuncRec = anal.anal_func_at(a, fidx)
+			if f.sym_idx >= 0 then
+				local bi: u64 = f.sym_idx as u64
+				if bi < img.sym_cnt then
+					local bsym: *ldr.ImgSymbol = ldr.img_sym_at(img, bi)
+					if bsym.va == va then
+						bsym.name_off = noff
+						sidx = bi
+						have_bound = true
+					end
+				end
+			end
+		end
+	end
+	local have_func_sym: bool = false
+	local first_func_idx: u64 = 0
+	local i: u64 = 0
+	while i < img.sym_cnt do
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, i)
+		if sym.va == va and _sym_is_func_kind(sym.kind) then
+			sym.name_off = noff
+			if not have_func_sym then
+				have_func_sym = true
+				first_func_idx = i
+			end
+		end
+		i = i + 1
+	end
+	if not have_bound then
+		if have_func_sym then
+			sidx = first_func_idx
+			have_bound = true
+		else
+			local skind: u32 = ldr.SYM_OBJECT
+			if (ldr.img_va_perms(img, va) & ldr.PERM_X) ~= 0 then
+				skind = ldr.SYM_FUNC
+			end
+			sidx = img.sym_cnt
+			ldr.img_add_symbol(img, va, 0, noff, skind)
+			have_bound = true
+		end
+	end
+	if (a as u64) ~= 0 then
+		local fok: bool, fidx: u64 = _find_exact_func(a, va)
+		if fok then
+			local f: *anal.FuncRec = anal.anal_func_at(a, fidx)
+			if f.va == va then
+				f.sym_idx = sidx as i32
+			end
+		end
+	end
+end
+
+export function proj_set_annot(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, va: u64, kind: u32, text: *const u8, tlen: u64): bool
+	if tlen == 0 or (text as u64) == 0 then
+		return false
+	end
+	if kind < ldr.ANNOT_SYM or kind > ldr.ANNOT_TYPE then
+		return false
+	end
+	local clean: wb.DynBuf
+	if not wb.db_init(&clean) then
+		return false
+	end
+	local sok: bool, clen: u64 = _sanitize_text(text, tlen, &clean)
+	if not sok or clen == 0 then
+		wb.db_free(&clean)
+		return false
+	end
+	local noff: u32 = ldr.img_pool_add(img, &clean.ptr[0], clean.len)
+	wb.db_free(&clean)
+	if noff == 0 then
+		return false
+	end
+	local found: bool = false
+	local dup: bool = false
+	local i: u64 = 0
+	while i < img.annot_cnt do
+		local ar: *ldr.ImgAnnotation = ldr.img_annot_at(img, i)
+		if ar.va == va and ar.kind == kind then
+			ar.text_off = noff
+			if found then
+				dup = true
+			end
+			found = true
+		end
+		i = i + 1
+	end
+	if dup then
+		local w: u64 = 0
+		local kept: bool = false
+		local r: u64 = 0
+		while r < img.annot_cnt do
+			local rec: *ldr.ImgAnnotation = ldr.img_annot_at(img, r)
+			local skip: bool = false
+			if rec.va == va and rec.kind == kind then
+				if kept then
+					skip = true
+				else
+					kept = true
+				end
+			end
+			if not skip then
+				if w ~= r then
+					local dst: *ldr.ImgAnnotation = ldr.img_annot_at(img, w)
+					dst.va = rec.va
+					dst.kind = rec.kind
+					dst.text_off = rec.text_off
+				end
+				w = w + 1
+			end
+			r = r + 1
+		end
+		img.annot_cnt = w
+		img.annot_buf.len = w * 16
+	end
+	if not found then
+		local nar: ldr.ImgAnnotation
+		nar.va = va
+		nar.kind = kind
+		nar.text_off = noff
+		if not wb.db_push_bytes(&img.annot_buf, &nar as *const u8, 16) then
+			return false
+		end
+		img.annot_cnt = img.annot_cnt + 1
+	end
+	if kind == ldr.ANNOT_SYM then
+		_sync_symbol_name(img, a, va, noff)
+	end
+	return true
+end
+
+export function proj_rename(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, va: u64, name: *const u8, nlen: u64): bool
+	return proj_set_annot(img, a, va, ldr.ANNOT_SYM, name, nlen)
+end
+
+export function proj_comment(img: *ldr.BinaryImage, va: u64, text: *const u8, tlen: u64): bool
+	return proj_set_annot(img, 0 as *anal.AnalysisCtx, va, ldr.ANNOT_CMT, text, tlen)
+end
+
+export function proj_retype(img: *ldr.BinaryImage, va: u64, spec: *const u8, slen: u64): bool
+	return proj_set_annot(img, 0 as *anal.AnalysisCtx, va, ldr.ANNOT_TYPE, spec, slen)
+end
+
+export function proj_bookmark(img: *ldr.BinaryImage, va: u64, label: *const u8, llen: u64): bool
+	return proj_set_annot(img, 0 as *anal.AnalysisCtx, va, ldr.ANNOT_BMK, label, llen)
+end
+
+// ============================================================================
+// 2. Atomic Annotation Persistence (DEFOGGER_ANNOT v1)
+// ============================================================================
+
+export function proj_default_notes_path(img: *const ldr.BinaryImage, out: *wb.DynBuf): bool
+	local path: *const u8 = ldr.img_pool_cstr(img, img.path_off)
+	local plen: u64 = wb.cstr_len(path)
+	if plen == 0 then
+		return false
+	end
+	local start_len: u64 = out.len
+	if not wb.db_push_bytes(out, path, plen) then
+		out.len = start_len
+		return false
+	end
+	if not wb.db_push_cstr(out, ".defogger.notes" as *const u8) then
+		out.len = start_len
+		return false
+	end
+	if not wb.db_push_u8(out, 0 as u8) then
+		out.len = start_len
+		return false
+	end
+	return true
+end
+
+// Compute basename start and stem length matching ldr.img_load_notes (last '.' in basename stripped).
+function _path_stem(path: *const u8, plen: u64): (u64, u64)
+	local base_start: u64 = 0
+	local i: u64 = 0
+	while i < plen do
+		if path[i] == 47 or path[i] == 92 then
+			base_start = i + 1
+		end
+		i = i + 1
+	end
+	local stem_end: u64 = plen
+	i = plen
+	while i > base_start do
+		i = i - 1
+		if path[i] == 46 then
+			stem_end = i
+			break
+		end
+	end
+	return base_start, stem_end - base_start
+end
+
+function _serialize_notes(img: *const ldr.BinaryImage, out: *wb.DynBuf, clean: *wb.DynBuf): bool
+	if not wb.db_push_cstr(out, "DEFOGGER_ANNOT v1\n" as *const u8) then
+		return false
+	end
+	local path: *const u8 = ldr.img_pool_cstr(img, img.path_off)
+	local plen: u64 = wb.cstr_len(path)
+	local stem_base: u64 = 0
+	local stem_len: u64 = 0
+	local stem_ok: bool = false
+	if plen > 0 then
+		local bs: u64, sl: u64 = _path_stem(path, plen)
+		stem_base = bs
+		stem_len = sl
+		if sl > 0 then
+			stem_ok = true
+			local si: u64 = 0
+			while si < sl do
+				local sc: u8 = path[bs + si]
+				if sc <= 32 or sc == 127 then
+					stem_ok = false
+					break
+				end
+				si = si + 1
+			end
+		end
+	end
+	local i: u64 = 0
+	while i < img.annot_cnt do
+		local ar: *ldr.ImgAnnotation = ldr.img_annot_at(img, i)
+		local tag: *const u8 = 0 as *const u8
+		if ar.kind == ldr.ANNOT_SYM then
+			tag = "SYM " as *const u8
+		elseif ar.kind == ldr.ANNOT_CMT then
+			tag = "CMT " as *const u8
+		elseif ar.kind == ldr.ANNOT_BMK then
+			tag = "BMK " as *const u8
+		elseif ar.kind == ldr.ANNOT_TYPE then
+			tag = "TYPE " as *const u8
+		end
+		if (tag as u64) ~= 0 then
+			if not wb.db_push_cstr(out, tag) then
+				return false
+			end
+			local rva: u64 = 0
+			if ar.va >= img.image_base then
+				rva = ar.va - img.image_base
+			end
+			if not wb.db_push_hex0x(out, rva) then
+				return false
+			end
+			if not wb.db_push_u8(out, 32 as u8) then
+				return false
+			end
+			if not wb.db_push_hex0x(out, ar.va) then
+				return false
+			end
+			if not wb.db_push_u8(out, 32 as u8) then
+				return false
+			end
+			if ar.va < img.image_base or not stem_ok then
+				if not wb.db_push_u8(out, 45 as u8) then
+					return false
+				end
+			else
+				if not wb.db_push_bytes(out, &path[stem_base], stem_len) then
+					return false
+				end
+			end
+			if not wb.db_push_u8(out, 32 as u8) then
+				return false
+			end
+			local txt: *const u8 = ldr.img_pool_cstr(img, ar.text_off)
+			local tn: u64 = wb.cstr_len(txt)
+			local sok: bool, clen: u64 = _sanitize_text(txt, tn, clean)
+			if not sok then
+				return false
+			end
+			if clen > 0 then
+				if not wb.db_push_bytes(out, clean.ptr as *const u8, clen) then
+					return false
+				end
+			end
+			if not wb.db_push_u8(out, 10 as u8) then
+				return false
+			end
+		end
+		i = i + 1
+	end
+	return true
+end
+
+// Write src to a unique temp file <path>.tmp.<hex_ns> and atomically rename into place.
+export function proj_write_atomic(path: *const u8, src: *const u8, len: u64): bool
+	if (path as u64) == 0 or path[0] == 0 then
+		return false
+	end
+	local tmp: wb.DynBuf
+	if not wb.db_init(&tmp) then
+		return false
+	end
+	local okp: bool = wb.db_push_cstr(&tmp, path)
+	if okp and not wb.db_push_cstr(&tmp, ".tmp." as *const u8) then
+		okp = false
+	end
+	if okp and not wb.db_push_hex(&tmp, ostime.clock_monotonic_ns(), 1) then
+		okp = false
+	end
+	if okp and not wb.db_push_u8(&tmp, 0 as u8) then
+		okp = false
+	end
+	if not okp then
+		wb.db_free(&tmp)
+		return false
+	end
+	local tmp_path: *const u8 = tmp.ptr as *const u8
+	local wrc: i64 = osfs.write_file_all(tmp_path, src, len as usize)
+	if wrc < 0 then
+		// Only unlink temp paths we proved we created.
+		wb.db_free(&tmp)
+		return false
+	end
+	local rrc: i64 = osfs.rename(tmp_path, path)
+	if rrc < 0 then
+		osfs.unlink(tmp_path)
+		wb.db_free(&tmp)
+		return false
+	end
+	wb.db_free(&tmp)
+	return true
+end
+
+export function proj_save_notes(img: *const ldr.BinaryImage, path: *const u8): bool
+	if (path as u64) == 0 or path[0] == 0 then
+		return false
+	end
+	local buf: wb.DynBuf
+	if not wb.db_init(&buf) then
+		return false
+	end
+	local clean: wb.DynBuf
+	if not wb.db_init(&clean) then
+		wb.db_free(&buf)
+		return false
+	end
+	if not _serialize_notes(img, &buf, &clean) then
+		wb.db_free(&clean)
+		wb.db_free(&buf)
+		return false
+	end
+	wb.db_free(&clean)
+	local wrote: bool = proj_write_atomic(path, buf.ptr as *const u8, buf.len)
+	wb.db_free(&buf)
+	return wrote
+end
+
+// ============================================================================
+// 3. Portable Function Signature Bank (DSIG1)
+// ============================================================================
+
+function _fnv_byte(h: u64, b: u8): u64
+	return (h ^ (b as u64)) * 1099511628211
+end
+
+function _compute_func_sig(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, fidx: u64, ir_buf: *wb.DynBuf, bb_buf: *wb.DynBuf, out_sig: *SigInfo)
+	local ir_cnt: u64 = anal.lift_func_to_ir(img, a, fidx, ir_buf)
+	local irs: *const semir.IrInsn = ir_buf.ptr as *const semir.IrInsn
+	out_sig.sem_hash = semir.semantic_hash(irs, ir_cnt)
+	out_sig.bb_cnt = anal.build_func_cfg(a, fidx, bb_buf)
+	local live: u64 = 0
+	local calls: u64 = 0
+	local pro: u64 = 14695981039346656037
+	local pro_cnt: u64 = 0
+	local i: u64 = 0
+	while i < ir_cnt do
+		local ins: *const semir.IrInsn = &irs[i]
+		if (ins.flags & 1) == 0 then
+			live = live + 1
+			if ins.op == 34 or ins.op == 35 then
+				calls = calls + 1
+			end
+			if pro_cnt < 16 then
+				local opv: u64 = ins.op as u64
+				local wv: u64 = ins.width as u64
+				pro = _fnv_byte(pro, (opv & 255) as u8)
+				pro = _fnv_byte(pro, ((opv >> 8) & 255) as u8)
+				pro = _fnv_byte(pro, (wv & 255) as u8)
+				pro = _fnv_byte(pro, ((wv >> 8) & 255) as u8)
+				pro_cnt = pro_cnt + 1
+			end
+		end
+		i = i + 1
+	end
+	out_sig.live_ops = live
+	out_sig.call_cnt = calls
+	out_sig.pro_hash = pro
+end
+
+function _emit_sig_line(out: *wb.DynBuf, sig: *const SigInfo, arch: u32, name: *const u8, nlen: u64): bool
+	if not wb.db_push_hex0x(out, sig.sem_hash) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	if not wb.db_push_u64(out, sig.live_ops) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	if not wb.db_push_u64(out, sig.bb_cnt) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	if not wb.db_push_u64(out, sig.call_cnt) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	if not wb.db_push_hex0x(out, sig.pro_hash) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	if not wb.db_push_u64(out, arch as u64) then
+		return false
+	end
+	if not wb.db_push_u8(out, 32 as u8) then
+		return false
+	end
+	local i: u64 = 0
+	while i < nlen do
+		local c: u8 = name[i]
+		if c <= 32 or c == 127 then
+			c = 95
+		end
+		if not wb.db_push_u8(out, c) then
+			return false
+		end
+		i = i + 1
+	end
+	if not wb.db_push_u8(out, 10 as u8) then
+		return false
+	end
+	return true
+end
+
+export function sig_generate(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, out: *wb.DynBuf): u64
+	local ir_buf: wb.DynBuf
+	if not wb.db_init(&ir_buf) then
+		return 0
+	end
+	local bb_buf: wb.DynBuf
+	if not wb.db_init(&bb_buf) then
+		wb.db_free(&ir_buf)
+		return 0
+	end
+	if not wb.db_push_cstr(out, "DSIG1\n" as *const u8) then
+		wb.db_free(&bb_buf)
+		wb.db_free(&ir_buf)
+		return 0
+	end
+	local cnt: u64 = 0
+	local fi: u64 = 0
+	while fi < a.func_cnt do
+		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+		if f.sym_idx >= 0 then
+			local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+			local name: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+			local nlen: u64 = wb.cstr_len(name)
+			if nlen > 0 then
+				local sig: SigInfo
+				_compute_func_sig(img, a, fi, &ir_buf, &bb_buf, &sig)
+				if sig.live_ops >= 2 then
+					local line_start: u64 = out.len
+					if _emit_sig_line(out, &sig, img.arch, name, nlen) then
+						cnt = cnt + 1
+					else
+						out.len = line_start
+						wb.db_free(&bb_buf)
+						wb.db_free(&ir_buf)
+						return cnt
+					end
+				end
+			end
+		end
+		fi = fi + 1
+	end
+	wb.db_free(&bb_buf)
+	wb.db_free(&ir_buf)
+	return cnt
+end
+
+function _next_num(line: *const u8, line_end: u64, cur: *u64): (bool, u64)
+	local p: u64 = cur[0]
+	while p < line_end and (line[p] == 32 or line[p] == 9) do
+		p = p + 1
+	end
+	if p >= line_end then
+		cur[0] = p
+		return false, 0
+	end
+	local s: u64 = p
+	while p < line_end and line[p] ~= 32 and line[p] ~= 9 do
+		p = p + 1
+	end
+	local ok: bool, val: u64 = wb.parse_u64_hex_or_dec(&line[s], p - s)
+	cur[0] = p
+	return ok, val
+end
+
+function _parse_sig_line(line: *const u8, line_end: u64, ent: *SigEntry): bool
+	local p: u64 = 0
+	local ok1: bool, sem: u64 = _next_num(line, line_end, &p)
+	if not ok1 then return false end
+	local ok2: bool, live: u64 = _next_num(line, line_end, &p)
+	if not ok2 then return false end
+	local ok3: bool, bb: u64 = _next_num(line, line_end, &p)
+	if not ok3 then return false end
+	local ok4: bool, calls: u64 = _next_num(line, line_end, &p)
+	if not ok4 then return false end
+	local ok5: bool, pro: u64 = _next_num(line, line_end, &p)
+	if not ok5 then return false end
+	local ok6: bool, arch: u64 = _next_num(line, line_end, &p)
+	if not ok6 then return false end
+	while p < line_end and (line[p] == 32 or line[p] == 9) do
+		p = p + 1
+	end
+	if p >= line_end then return false end
+	local ns: u64 = p
+	local ne: u64 = line_end
+	while ne > ns and (line[ne - 1] == 32 or line[ne - 1] == 9) do
+		ne = ne - 1
+	end
+	if ne <= ns then return false end
+	local j: u64 = ns
+	while j < ne do
+		local nc: u8 = line[j]
+		if nc < 32 or nc == 127 then
+			return false
+		end
+		j = j + 1
+	end
+	ent.sem_hash = sem
+	ent.pro_hash = pro
+	ent.live_ops = live
+	ent.bb_cnt = bb
+	ent.call_cnt = calls
+	ent.arch = arch
+	ent.name_off = ns
+	ent.name_len = ne - ns
+	return true
+end
+
+function _parse_sig_bank(bank: *const u8, bank_len: u64, entries_buf: *wb.DynBuf, names_buf: *wb.DynBuf): (bool, u64)
+	wb.db_reset(entries_buf)
+	wb.db_reset(names_buf)
+	if (bank as u64) == 0 or bank_len < 6 then
+		return false, 0
+	end
+	if bank[0] ~= 68 or bank[1] ~= 83 or bank[2] ~= 73 or bank[3] ~= 71 or bank[4] ~= 49 then
+		return false, 0
+	end
+	local cnt: u64 = 0
+	local cur: u64 = 0
+	if bank[5] == 10 then
+		cur = 6
+	elseif bank[5] == 13 and bank_len >= 7 and bank[6] == 10 then
+		cur = 7
+	else
+		return false, 0
+	end
+	while cur < bank_len do
+		local eol: u64 = cur
+		while eol < bank_len and bank[eol] ~= 10 do
+			eol = eol + 1
+		end
+		local line_end: u64 = eol
+		if line_end > cur and bank[line_end - 1] == 13 then
+			line_end = line_end - 1
+		end
+		if line_end > cur then
+			local line_ptr: *const u8 = &bank[cur]
+			local ent: SigEntry
+			if _parse_sig_line(line_ptr, line_end - cur, &ent) then
+				local ns: u64 = ent.name_off
+				local nl: u64 = ent.name_len
+				local noff: u64 = names_buf.len
+				if not wb.db_push_bytes(names_buf, &line_ptr[ns], nl) then
+					return false, cnt
+				end
+				if not wb.db_push_u8(names_buf, 0 as u8) then
+					return false, cnt
+				end
+				ent.name_off = noff
+				ent.name_len = nl
+				if not wb.db_push_bytes(entries_buf, &ent as *const u8, 64) then
+					return false, cnt
+				end
+				cnt = cnt + 1
+			end
+		end
+		cur = eol + 1
+	end
+	return true, cnt
+end
+
+function _sig_sem_lt(entries: *const SigEntry, ia: u32, ib: u32): bool
+	local a: *const SigEntry = &entries[ia as u64]
+	local b: *const SigEntry = &entries[ib as u64]
+	if a.sem_hash ~= b.sem_hash then return a.sem_hash < b.sem_hash end
+	if a.live_ops ~= b.live_ops then return a.live_ops < b.live_ops end
+	return a.pro_hash < b.pro_hash
+end
+
+function _sig_arch_lt(entries: *const SigEntry, ia: u32, ib: u32): bool
+	local a: *const SigEntry = &entries[ia as u64]
+	local b: *const SigEntry = &entries[ib as u64]
+	if a.sem_hash ~= b.sem_hash then return a.sem_hash < b.sem_hash end
+	if a.live_ops ~= b.live_ops then return a.live_ops < b.live_ops end
+	return a.arch < b.arch
+end
+
+function _sig_pro_lt(entries: *const SigEntry, ia: u32, ib: u32): bool
+	local a: *const SigEntry = &entries[ia as u64]
+	local b: *const SigEntry = &entries[ib as u64]
+	if a.pro_hash ~= b.pro_hash then return a.pro_hash < b.pro_hash end
+	if a.live_ops ~= b.live_ops then return a.live_ops < b.live_ops end
+	if a.bb_cnt ~= b.bb_cnt then return a.bb_cnt < b.bb_cnt end
+	return a.call_cnt < b.call_cnt
+end
+
+function _sift_sig_sem(idx: *u32, entries: *const SigEntry, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if _sig_sem_lt(entries, idx[sw], idx[child]) then sw = child end
+		if (child + 1) < count and _sig_sem_lt(entries, idx[sw], idx[child + 1]) then sw = child + 1 end
+		if sw == root then return end
+		local tmp: u32 = idx[root]
+		idx[root] = idx[sw]
+		idx[sw] = tmp
+		root = sw
+	end
+end
+
+function _sift_sig_arch(idx: *u32, entries: *const SigEntry, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if _sig_arch_lt(entries, idx[sw], idx[child]) then sw = child end
+		if (child + 1) < count and _sig_arch_lt(entries, idx[sw], idx[child + 1]) then sw = child + 1 end
+		if sw == root then return end
+		local tmp: u32 = idx[root]
+		idx[root] = idx[sw]
+		idx[sw] = tmp
+		root = sw
+	end
+end
+
+function _sift_sig_pro(idx: *u32, entries: *const SigEntry, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if _sig_pro_lt(entries, idx[sw], idx[child]) then sw = child end
+		if (child + 1) < count and _sig_pro_lt(entries, idx[sw], idx[child + 1]) then sw = child + 1 end
+		if sw == root then return end
+		local tmp: u32 = idx[root]
+		idx[root] = idx[sw]
+		idx[sw] = tmp
+		root = sw
+	end
+end
+
+function _heap_forward(arr: *u32, entries: *const SigEntry, count: u64, which: u32)
+	local h: u64 = count >> 1
+	while h > 0 do
+		h = h - 1
+		if which == 1 then
+			_sift_sig_sem(arr, entries, h, count)
+		elseif which == 2 then
+			_sift_sig_arch(arr, entries, h, count)
+		else
+			_sift_sig_pro(arr, entries, h, count)
+		end
+	end
+end
+
+function _sift_one(arr: *u32, entries: *const SigEntry, end_i: u64, which: u32)
+	if which == 1 then
+		_sift_sig_sem(arr, entries, 0, end_i)
+	elseif which == 2 then
+		_sift_sig_arch(arr, entries, 0, end_i)
+	else
+		_sift_sig_pro(arr, entries, 0, end_i)
+	end
+end
+
+function _sig_sort_index(arr: *u32, entries: *const SigEntry, count: u64, which: u32)
+	_heap_forward(arr, entries, count, which)
+	local end_i: u64 = count - 1
+	while end_i > 0 do
+		local tmp: u32 = arr[0]
+		arr[0] = arr[end_i]
+		arr[end_i] = tmp
+		_sift_one(arr, entries, end_i, which)
+		end_i = end_i - 1
+	end
+end
+
+function _sigbank_init(sb: *SigBank): bool
+	sb.count = 0
+	if not wb.db_init(&sb.entries) then return false end
+	if not wb.db_init(&sb.names) then
+		wb.db_free(&sb.entries)
+		return false
+	end
+	if not wb.db_init(&sb.sem_idx) then
+		wb.db_free(&sb.names)
+		wb.db_free(&sb.entries)
+		return false
+	end
+	if not wb.db_init(&sb.arch_idx) then
+		wb.db_free(&sb.sem_idx)
+		wb.db_free(&sb.names)
+		wb.db_free(&sb.entries)
+		return false
+	end
+	if not wb.db_init(&sb.pro_idx) then
+		wb.db_free(&sb.arch_idx)
+		wb.db_free(&sb.sem_idx)
+		wb.db_free(&sb.names)
+		wb.db_free(&sb.entries)
+		return false
+	end
+	return true
+end
+
+function _sigbank_free(sb: *SigBank)
+	wb.db_free(&sb.pro_idx)
+	wb.db_free(&sb.arch_idx)
+	wb.db_free(&sb.sem_idx)
+	wb.db_free(&sb.names)
+	wb.db_free(&sb.entries)
+	sb.count = 0
+end
+
+function _sigbank_build(bank: *const u8, bank_len: u64, sb: *SigBank): bool
+	local ok: bool, cnt: u64 = _parse_sig_bank(bank, bank_len, &sb.entries, &sb.names)
+	if not ok then
+		return false
+	end
+	sb.count = cnt
+	if cnt == 0 then
+		return true
+	end
+	local bytes: u64 = cnt * 4
+	if not wb.db_ensure(&sb.sem_idx, bytes) then return false end
+	if not wb.db_ensure(&sb.arch_idx, bytes) then return false end
+	if not wb.db_ensure(&sb.pro_idx, bytes) then return false end
+	sb.sem_idx.len = bytes
+	sb.arch_idx.len = bytes
+	sb.pro_idx.len = bytes
+	local sem_i: *u32 = sb.sem_idx.ptr as *u32
+	local arch_i: *u32 = sb.arch_idx.ptr as *u32
+	local pro_i: *u32 = sb.pro_idx.ptr as *u32
+	local i: u64 = 0
+	while i < cnt do
+		sem_i[i] = i as u32
+		arch_i[i] = i as u32
+		pro_i[i] = i as u32
+		i = i + 1
+	end
+	if cnt <= 1 then
+		return true
+	end
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	_sig_sort_index(sem_i, entries, cnt, 1)
+	_sig_sort_index(arch_i, entries, cnt, 2)
+	_sig_sort_index(pro_i, entries, cnt, 3)
+	return true
+end
+
+function _sig_sem_range(sb: *const SigBank, h: u64): (u64, u64)
+	local n: u64 = sb.count
+	if n == 0 then return 0, 0 end
+	local idx: *const u32 = sb.sem_idx.ptr as *const u32
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local e: *const SigEntry = &entries[idx[mid] as u64]
+		if e.sem_hash < h then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	local first: u64 = lo
+	hi = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local e: *const SigEntry = &entries[idx[mid] as u64]
+		if e.sem_hash <= h then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	return first, lo
+end
+
+function _sig_names_equal(sb: *const SigBank, ea: *const SigEntry, eb: *const SigEntry): bool
+	if ea.name_len ~= eb.name_len then return false end
+	local base: *const u8 = sb.names.ptr as *const u8
+	local i: u64 = 0
+	while i < ea.name_len do
+		if base[ea.name_off + i] ~= base[eb.name_off + i] then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+// Find entry index where (sem_hash, live_ops, pro_hash) matches in sem_idx, or -1.
+// Rejects ambiguous ties whose matching entries carry different function names.
+function _sig_find_sem_pro(sb: *const SigBank, h: u64, live: u64, pro: u64): i64
+	local n: u64 = sb.count
+	if n == 0 then return -1 end
+	local idx: *const u32 = sb.sem_idx.ptr as *const u32
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local e: *const SigEntry = &entries[idx[mid] as u64]
+		local lt: bool = false
+		if e.sem_hash ~= h then
+			lt = e.sem_hash < h
+		elseif e.live_ops ~= live then
+			lt = e.live_ops < live
+		else
+			lt = e.pro_hash < pro
+		end
+		if lt then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	if lo >= n then return -1 end
+	local e2: *const SigEntry = &entries[idx[lo] as u64]
+	if e2.sem_hash ~= h or e2.live_ops ~= live or e2.pro_hash ~= pro then
+		return -1
+	end
+	local j: u64 = lo + 1
+	while j < n do
+		local en: *const SigEntry = &entries[idx[j] as u64]
+		if en.sem_hash ~= h or en.live_ops ~= live or en.pro_hash ~= pro then
+			break
+		end
+		if not _sig_names_equal(sb, e2, en) then
+			return -1
+		end
+		j = j + 1
+	end
+	return idx[lo] as i64
+end
+
+// Find entry index where (sem_hash, live_ops, arch) matches in arch_idx, or -1.
+// Rejects ambiguous ties whose matching entries carry different function names.
+function _sig_find_sem_arch(sb: *const SigBank, h: u64, live: u64, ar: u64): i64
+	local n: u64 = sb.count
+	if n == 0 then return -1 end
+	local idx: *const u32 = sb.arch_idx.ptr as *const u32
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local e: *const SigEntry = &entries[idx[mid] as u64]
+		local lt: bool = false
+		if e.sem_hash ~= h then
+			lt = e.sem_hash < h
+		elseif e.live_ops ~= live then
+			lt = e.live_ops < live
+		else
+			lt = e.arch < ar
+		end
+		if lt then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	if lo >= n then return -1 end
+	local e2: *const SigEntry = &entries[idx[lo] as u64]
+	if e2.sem_hash ~= h or e2.live_ops ~= live or e2.arch ~= ar then
+		return -1
+	end
+	local j: u64 = lo + 1
+	while j < n do
+		local en: *const SigEntry = &entries[idx[j] as u64]
+		if en.sem_hash ~= h or en.live_ops ~= live or en.arch ~= ar then
+			break
+		end
+		if not _sig_names_equal(sb, e2, en) then
+			return -1
+		end
+		j = j + 1
+	end
+	return idx[lo] as i64
+end
+
+// Find unique entry index with exact (pro_hash, live_ops, bb_cnt, call_cnt), or -1.
+function _sig_find_pro_exact(sb: *const SigBank, pro: u64, live: u64, bb: u64, calls: u64): i64
+	local n: u64 = sb.count
+	if n == 0 then return -1 end
+	local idx: *const u32 = sb.pro_idx.ptr as *const u32
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local e: *const SigEntry = &entries[idx[mid] as u64]
+		local lt: bool = false
+		if e.pro_hash ~= pro then
+			lt = e.pro_hash < pro
+		elseif e.live_ops ~= live then
+			lt = e.live_ops < live
+		elseif e.bb_cnt ~= bb then
+			lt = e.bb_cnt < bb
+		else
+			lt = e.call_cnt < calls
+		end
+		if lt then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	if lo >= n then return -1 end
+	local e2: *const SigEntry = &entries[idx[lo] as u64]
+	if e2.pro_hash ~= pro or e2.live_ops ~= live or e2.bb_cnt ~= bb or e2.call_cnt ~= calls then
+		return -1
+	end
+	if (lo + 1) < n then
+		local e3: *const SigEntry = &entries[idx[lo + 1] as u64]
+		if e3.pro_hash == pro and e3.live_ops == live and e3.bb_cnt == bb and e3.call_cnt == calls then
+			return -1
+		end
+	end
+	return idx[lo] as i64
+end
+
+function _emit_match_json(out: *wb.DynBuf, va: u64, ent: *const SigEntry, names_base: *const u8, tier: u32, sem_hash: u64): bool
+	if not wb.db_push_cstr(out, "{\"va\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, va) then return false end
+	if not wb.db_push_cstr(out, "\",\"name\":" as *const u8) then return false end
+	if not wb.db_push_json_str(out, &names_base[ent.name_off], ent.name_len) then return false end
+	if not wb.db_push_cstr(out, ",\"tier\":\"" as *const u8) then return false end
+	if tier == 1 then
+		if not wb.db_push_cstr(out, "PROVEN" as *const u8) then return false end
+	elseif tier == 2 then
+		if not wb.db_push_cstr(out, "OBSERVED" as *const u8) then return false end
+	else
+		if not wb.db_push_cstr(out, "SUSPECTED" as *const u8) then return false end
+	end
+	if not wb.db_push_cstr(out, "\",\"confidence\":" as *const u8) then return false end
+	local conf: u64 = 600
+	if tier == 1 then
+		conf = 1000
+	elseif tier == 2 then
+		conf = 800
+	end
+	if not wb.db_push_u64(out, conf) then return false end
+	if not wb.db_push_cstr(out, ",\"sem_hash\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, sem_hash) then return false end
+	if not wb.db_push_cstr(out, "\",\"live_ops\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, ent.live_ops) then return false end
+	if not wb.db_push_u8(out, 125 as u8) then return false end
+	return true
+end
+
+export function sig_match(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, bank: *const u8, bank_len: u64, apply_flags: u32, out_json: *wb.DynBuf): bool
+	local sb: SigBank
+	if not _sigbank_init(&sb) then
+		return false
+	end
+	if not _sigbank_build(bank, bank_len, &sb) then
+		_sigbank_free(&sb)
+		return false
+	end
+	local matches_buf: wb.DynBuf
+	if not wb.db_init(&matches_buf) then
+		_sigbank_free(&sb)
+		return false
+	end
+	local ir_buf: wb.DynBuf
+	if not wb.db_init(&ir_buf) then
+		wb.db_free(&matches_buf)
+		_sigbank_free(&sb)
+		return false
+	end
+	local bb_buf: wb.DynBuf
+	if not wb.db_init(&bb_buf) then
+		wb.db_free(&ir_buf)
+		wb.db_free(&matches_buf)
+		_sigbank_free(&sb)
+		return false
+	end
+	local entries: *const SigEntry = sb.entries.ptr as *const SigEntry
+	local sem_arr: *const u32 = sb.sem_idx.ptr as *const u32
+	local names_base: *const u8 = sb.names.ptr as *const u8
+	local scanned: u64 = 0
+	local matched: u64 = 0
+	local applied: u64 = 0
+	local fast_apply: bool = (apply_flags & 1) ~= 0 and img.annot_cnt == 0
+	local fail: bool = false
+	local fi: u64 = 0
+	while fi < a.func_cnt do
+		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
+		if (apply_flags & 2) ~= 0 or f.sym_idx < 0 then
+			local sig: SigInfo
+			_compute_func_sig(img, a, fi, &ir_buf, &bb_buf, &sig)
+			if sig.live_ops >= 2 then
+				scanned = scanned + 1
+				local tier: u32 = 0
+				local ent_idx: i64 = -1
+				local lo: u64, hi: u64 = _sig_sem_range(&sb, sig.sem_hash)
+				if hi > lo then
+					if (hi - lo) == 1 then
+						local eidx: u64 = sem_arr[lo] as u64
+						local e: *const SigEntry = &entries[eidx]
+						if sig.live_ops >= 3 and e.live_ops == sig.live_ops and e.bb_cnt == sig.bb_cnt then
+							tier = 1
+							ent_idx = eidx as i64
+						elseif e.live_ops == sig.live_ops and (e.pro_hash == sig.pro_hash or e.arch == (img.arch as u64)) then
+							tier = 2
+							ent_idx = eidx as i64
+						end
+					else
+						if sig.live_ops >= 3 then
+							local first_e: *const SigEntry = &entries[sem_arr[lo] as u64]
+							local all_match: bool = true
+							local all_same: bool = true
+							local k: u64 = lo
+							while k < hi do
+								local ek: *const SigEntry = &entries[sem_arr[k] as u64]
+								if ek.live_ops ~= sig.live_ops or ek.bb_cnt ~= sig.bb_cnt then
+									all_match = false
+								end
+								if not _sig_names_equal(&sb, first_e, ek) then
+									all_same = false
+								end
+								if not all_match and not all_same then
+									break
+								end
+								k = k + 1
+							end
+							if all_match and all_same then
+								tier = 1
+								ent_idx = sem_arr[lo] as i64
+							end
+						end
+						if tier == 0 then
+							local fp: i64 = _sig_find_sem_pro(&sb, sig.sem_hash, sig.live_ops, sig.pro_hash)
+							if fp >= 0 then
+								tier = 2
+								ent_idx = fp
+							else
+								local fa: i64 = _sig_find_sem_arch(&sb, sig.sem_hash, sig.live_ops, img.arch as u64)
+								if fa >= 0 then
+									tier = 2
+									ent_idx = fa
+								end
+							end
+						end
+					end
+				else
+					if sig.live_ops >= 6 then
+						local fpe: i64 = _sig_find_pro_exact(&sb, sig.pro_hash, sig.live_ops, sig.bb_cnt, sig.call_cnt)
+						if fpe >= 0 then
+							tier = 3
+							ent_idx = fpe
+						end
+					end
+				end
+				if tier ~= 0 and ent_idx >= 0 then
+					matched = matched + 1
+					local ent: *const SigEntry = &entries[ent_idx as u64]
+					if matched > 1 then
+						if not wb.db_push_u8(&matches_buf, 44 as u8) then
+							fail = true
+						end
+					end
+					if not fail then
+						if not _emit_match_json(&matches_buf, f.va, ent, names_base, tier, sig.sem_hash) then
+							fail = true
+						end
+					end
+					if not fail and (apply_flags & 1) ~= 0 and (tier == 1 or tier == 2) then
+						local nm: *const u8 = &names_base[ent.name_off]
+						local applied_ok: bool = false
+						if fast_apply and f.sym_idx < 0 and wb.db_ensure(&img.sym_buf, 40) then
+							local noff2: u32 = ldr.img_pool_add(img, nm, ent.name_len)
+							if noff2 ~= 0 then
+								local nar: ldr.ImgAnnotation
+								nar.va = f.va
+								nar.kind = ldr.ANNOT_SYM
+								nar.text_off = noff2
+								if wb.db_push_bytes(&img.annot_buf, &nar as *const u8, 16) then
+									img.annot_cnt = img.annot_cnt + 1
+									local skind: u32 = ldr.SYM_OBJECT
+									if (ldr.img_va_perms(img, f.va) & ldr.PERM_X) ~= 0 then
+										skind = ldr.SYM_FUNC
+									end
+									local sidx2: u64 = img.sym_cnt
+									ldr.img_add_symbol(img, f.va, 0, noff2, skind)
+									f.sym_idx = sidx2 as i32
+									applied_ok = true
+								end
+							end
+						else
+							if proj_rename(img, a, f.va, nm, ent.name_len) then
+								applied_ok = true
+							end
+						end
+						if applied_ok then
+							applied = applied + 1
+						end
+					end
+				end
+			end
+		end
+		if fail then
+			break
+		end
+		fi = fi + 1
+	end
+	wb.db_free(&bb_buf)
+	wb.db_free(&ir_buf)
+	if fail then
+		wb.db_free(&matches_buf)
+		_sigbank_free(&sb)
+		return false
+	end
+	local okj: bool = wb.db_push_cstr(out_json, "{\"total_bank\":" as *const u8)
+	if okj and not wb.db_push_u64(out_json, sb.count) then okj = false end
+	if okj and not wb.db_push_cstr(out_json, ",\"scanned\":" as *const u8) then okj = false end
+	if okj and not wb.db_push_u64(out_json, scanned) then okj = false end
+	if okj and not wb.db_push_cstr(out_json, ",\"matched\":" as *const u8) then okj = false end
+	if okj and not wb.db_push_u64(out_json, matched) then okj = false end
+	if okj and not wb.db_push_cstr(out_json, ",\"applied\":" as *const u8) then okj = false end
+	if okj and not wb.db_push_u64(out_json, applied) then okj = false end
+	if okj and not wb.db_push_cstr(out_json, ",\"matches\":[" as *const u8) then okj = false end
+	if okj and matches_buf.len > 0 then
+		if not wb.db_push_bytes(out_json, matches_buf.ptr as *const u8, matches_buf.len) then
+			okj = false
+		end
+	end
+	if okj and not wb.db_push_cstr(out_json, "]}" as *const u8) then okj = false end
+	wb.db_free(&matches_buf)
+	_sigbank_free(&sb)
+	return okj
+end
+
+end
