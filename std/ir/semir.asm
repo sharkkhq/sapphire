@@ -294,7 +294,7 @@ contract normalize_ir
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 384
+	stack_max 928
 	stack_net 0
 end
 
@@ -503,7 +503,7 @@ normalize_ir:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let base @ abi.s0, cnt @ abi.s1, idx @ abi.s2, cur @ abi.s3, used_mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alias: u32[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alias: u32[64], const_val: u64[64], const_width: u8[64], prev_block: u32), align 16
 			base = a0
 			cnt = a1
 			if base == 0 then
@@ -530,6 +530,12 @@ normalize_ir:
 					idx += 1
 					continue
 				end
+				t0:32 = mem16[cur + IrInsn.flags]
+				t0 &= IRF_VOLATILE
+				if t0 ~= 0 then
+					idx += 1
+					continue
+				end
 				t0:32 = mem16[cur + IrInsn.op]
 				if t0 == IrOp.NOP then
 					t1:32 = mem16[cur + IrInsn.flags]
@@ -538,16 +544,62 @@ normalize_ir:
 					idx += 1
 					continue
 				end
-				// MOV x, x -> DEAD
+				// MOV.64 x, x -> DEAD (narrower MOV zero-extends, so never dead!)
 				if t0 == IrOp.MOV then
 					a2:32 = mem32[cur + IrInsn.dst]
 					a3:32 = mem32[cur + IrInsn.src0]
 					if a2:32 == a3:32 then
-						t1:32 = mem16[cur + IrInsn.flags]
-						t1 |= IRF_DEAD
-						mem16[cur + IrInsn.flags] = t1:32
-						idx += 1
-						continue
+						t1:32 = mem16[cur + IrInsn.width]
+						if t1:32 == 64 then
+							t1:32 = mem16[cur + IrInsn.flags]
+							t1 |= IRF_DEAD
+							mem16[cur + IrInsn.flags] = t1:32
+							idx += 1
+							continue
+						end
+					end
+				end
+				// Algebraic identities for immediate forms (src1 < 0 uses imm)
+				a2:32 = mem32[cur + IrInsn.src1]
+				if a2:32 <s 0 then
+					t1 = mem64[cur + IrInsn.imm]
+					if t1 == 0 then
+						if t0 == IrOp.MUL then
+							goto .p1_to_const0
+						end
+						if t0 == IrOp.AND then
+							goto .p1_to_const0
+						end
+					end
+					a3:32 = mem32[cur + IrInsn.src0]
+					if a3:32 >=s 0 then
+						if t1 == 0 then
+							if t0 == IrOp.ADD then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.SUB then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.OR then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.XOR then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.SHL then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.SHR then
+								goto .p1_to_mov
+							end
+							if t0 == IrOp.SAR then
+								goto .p1_to_mov
+							end
+						elseif t1 == 1 then
+							if t0 == IrOp.MUL then
+								goto .p1_to_mov
+							end
+						end
 					end
 				end
 				// XOR r, r (with src0 == src1 >= 0) -> CONST 0
@@ -563,6 +615,7 @@ normalize_ir:
 							t1 = -1
 							mem32[cur + IrInsn.src0] = t1:32
 							mem32[cur + IrInsn.src1] = t1:32
+							mem32[cur + IrInsn.src2] = t1:32
 							idx += 1
 							continue
 						end
@@ -581,6 +634,7 @@ normalize_ir:
 							t1 = -1
 							mem32[cur + IrInsn.src0] = t1:32
 							mem32[cur + IrInsn.src1] = t1:32
+							mem32[cur + IrInsn.src2] = t1:32
 							idx += 1
 							continue
 						end
@@ -602,15 +656,56 @@ normalize_ir:
 					end
 				end
 				idx += 1
+				continue
+				.p1_to_mov:
+				t1 = IrOp.MOV
+				mem16[cur + IrInsn.op] = t1:32
+				t1 = 0
+				mem64[cur + IrInsn.imm] = t1
+				t1 = -1
+				mem32[cur + IrInsn.src1] = t1:32
+				mem32[cur + IrInsn.src2] = t1:32
+				a2:32 = mem32[cur + IrInsn.dst]
+				a3:32 = mem32[cur + IrInsn.src0]
+				if a2:32 == a3:32 then
+					t1:32 = mem16[cur + IrInsn.width]
+					if t1:32 == 64 then
+						t1:32 = mem16[cur + IrInsn.flags]
+						t1 |= IRF_DEAD
+						mem16[cur + IrInsn.flags] = t1:32
+					end
+				end
+				idx += 1
+				continue
+				.p1_to_const0:
+				t1 = IrOp.CONST
+				mem16[cur + IrInsn.op] = t1:32
+				t1 = 0
+				mem64[cur + IrInsn.imm] = t1
+				t1 = -1
+				mem32[cur + IrInsn.src0] = t1:32
+				mem32[cur + IrInsn.src1] = t1:32
+				mem32[cur + IrInsn.src2] = t1:32
+				idx += 1
+				continue
 			end
 
-			// Pass 1b: Basic-block-local forward copy propagation + commutative re-sort
+			// Pass 1b: Basic-block-local forward copy + constant propagation, folding & commutative re-sort
 			addr_stack @a0, frame.alias
 			a1 = 0
 			while a1 <u 64 do
 				mem32[a0 + a1 * 4] = a1:32
 				a1 += 1
 			end
+			addr_stack @a0, frame.const_width
+			a3 = 0
+			a1 = 0
+			while a1 <u 64 do
+				mem8[a0 + a1] = a3
+				a1 += 1
+			end
+			movi @t0, 0xffffffff
+			mem32[stack + frame.prev_block] = t0:32
 			idx = 0
 			while idx <u cnt do
 				cur = idx
@@ -625,14 +720,63 @@ normalize_ir:
 					idx += 1
 					continue
 				end
+				// Reset alias/const state at basic-block boundaries
+				a1:32 = mem16[cur + IrInsn.block]
+				a2:32 = mem32[stack + frame.prev_block]
+				if a1:32 ~= a2:32 then
+					mem32[stack + frame.prev_block] = a1:32
+					addr_stack @a0, frame.alias
+					a1 = 0
+					while a1 <u 64 do
+						mem32[a0 + a1 * 4] = a1:32
+						a1 += 1
+					end
+					addr_stack @a0, frame.const_width
+					a3 = 0
+					a1 = 0
+					while a1 <u 64 do
+						mem8[a0 + a1] = a3
+						a1 += 1
+					end
+				end
+				// Volatile ops: preserve, but conservatively kill dst aliases/const facts
+				t0:32 = mem16[cur + IrInsn.flags]
+				t0 &= IRF_VOLATILE
+				if t0 ~= 0 then
+					goto .p1b_volatile
+				end
 				t0:32 = mem16[cur + IrInsn.op]
-				// Reset aliases across control flow / calls / syscalls
+				// Reset aliases & constants across control flow / calls / syscalls / phi / WAIT..UNKNOWN
 				if t0 >=u IrOp.CALL then
 					if t0 <=u IrOp.PHI then
 						addr_stack @a0, frame.alias
 						a1 = 0
 						while a1 <u 64 do
 							mem32[a0 + a1 * 4] = a1:32
+							a1 += 1
+						end
+						addr_stack @a0, frame.const_width
+						a3 = 0
+						a1 = 0
+						while a1 <u 64 do
+							mem8[a0 + a1] = a3
+							a1 += 1
+						end
+						idx += 1
+						continue
+					end
+					if t0 >=u IrOp.WAIT then
+						addr_stack @a0, frame.alias
+						a1 = 0
+						while a1 <u 64 do
+							mem32[a0 + a1 * 4] = a1:32
+							a1 += 1
+						end
+						addr_stack @a0, frame.const_width
+						a3 = 0
+						a1 = 0
+						while a1 <u 64 do
+							mem8[a0 + a1] = a3
 							a1 += 1
 						end
 						idx += 1
@@ -677,7 +821,612 @@ normalize_ir:
 						end
 					end
 				end
-				// Update alias[] for dst
+				// Gate on supported scalar widths 8/16/32/64 (never 0 or 128)
+				a3:32 = mem16[cur + IrInsn.width]
+				t1 = 0
+				if a3:32 == 8 then
+					t1 = 1
+				elseif a3:32 == 16 then
+					t1 = 1
+				elseif a3:32 == 32 then
+					t1 = 1
+				elseif a3:32 == 64 then
+					t1 = 1
+				end
+				if t1 == 0 then
+					goto .p1b_update_dst
+				end
+				// Constant propagation & folding (basic-block-local)
+				t0:32 = mem16[cur + IrInsn.op]
+				if t0 == IrOp.CONST then
+					goto .p1b_update_dst
+				end
+				if t0 == IrOp.MOV then
+					a2:32 = mem32[cur + IrInsn.src0]
+					if a2:32 >s 0 then
+						if a2:32 <s 64 then
+							addr_stack @a0, frame.const_width
+							t1:32 = mem8[a0 + a2]
+							if t1:32 ~= 0 then
+								a0:32 = mem16[cur + IrInsn.width]
+								if t1:32 >=u a0:32 then
+									// Mask to dst width (e.g. MOV.32 of CONST.64)
+									addr_stack @a0, frame.const_val
+									t1 = mem64[a0 + a2 * 8]
+									a0:32 = mem16[cur + IrInsn.width]
+									if a0:32 == 8 then
+										movi @a3, 0xff
+										t1 &= a3
+									elseif a0:32 == 16 then
+										movi @a3, 0xffff
+										t1 &= a3
+									elseif a0:32 == 32 then
+										movi @a3, 0xffffffff
+										t1 &= a3
+									end
+									mem64[cur + IrInsn.imm] = t1
+									t1 = IrOp.CONST
+									mem16[cur + IrInsn.op] = t1:32
+									t1 = -1
+									mem32[cur + IrInsn.src0] = t1:32
+									mem32[cur + IrInsn.src1] = t1:32
+									mem32[cur + IrInsn.src2] = t1:32
+									goto .p1b_update_dst
+								end
+							end
+						end
+					end
+					// Alias-substituted self MOV.64 -> DEAD (narrower widths zero-extend)
+					a2:32 = mem32[cur + IrInsn.src0]
+					a3:32 = mem32[cur + IrInsn.dst]
+					if a2:32 == a3:32 then
+						t1:32 = mem16[cur + IrInsn.width]
+						if t1:32 == 64 then
+							t1:32 = mem16[cur + IrInsn.flags]
+							t1 |= IRF_DEAD
+							mem16[cur + IrInsn.flags] = t1:32
+							idx += 1
+							continue
+						end
+					end
+					goto .p1b_update_dst
+				end
+				if t0 == IrOp.NEG then
+					a2:32 = mem32[cur + IrInsn.src0]
+					t1 = 0
+					if a2:32 >s 0 then
+						if a2:32 <s 64 then
+							addr_stack @a0, frame.const_width
+							t1:32 = mem8[a0 + a2]
+							if t1:32 ~= 0 then
+								a0:32 = mem16[cur + IrInsn.width]
+								if t1:32 <u a0:32 then
+									t1 = 0
+								end
+							end
+						end
+					end
+					if t1:32 ~= 0 then
+						addr_stack @a0, frame.const_val
+						t1 = mem64[a0 + a2 * 8]
+						t1 = -t1
+						goto .p1b_store_const
+					end
+					goto .p1b_update_dst
+				end
+				if t0 == IrOp.NOT then
+					a2:32 = mem32[cur + IrInsn.src0]
+					t1 = 0
+					if a2:32 >s 0 then
+						if a2:32 <s 64 then
+							addr_stack @a0, frame.const_width
+							t1:32 = mem8[a0 + a2]
+							if t1:32 ~= 0 then
+								a0:32 = mem16[cur + IrInsn.width]
+								if t1:32 <u a0:32 then
+									t1 = 0
+								end
+							end
+						end
+					end
+					if t1:32 ~= 0 then
+						addr_stack @a0, frame.const_val
+						t1 = mem64[a0 + a2 * 8]
+						t1 = ~t1
+						goto .p1b_store_const
+					end
+					goto .p1b_update_dst
+				end
+				// Binary pure ALU ops: ADD SUB MUL AND OR XOR SHL SHR SAR
+				if t0 >=u IrOp.ADD then
+					if t0 <=u IrOp.SAR then
+						if t0 <=u IrOp.MUL then
+							goto .p1b_bin
+						end
+						if t0 >=u IrOp.AND then
+							if t0 <=u IrOp.XOR then
+								goto .p1b_bin
+							end
+							if t0 >=u IrOp.SHL then
+								goto .p1b_bin
+							end
+						end
+					end
+				end
+				goto .p1b_update_dst
+
+				.p1b_bin:
+				a2:32 = mem32[cur + IrInsn.src0]
+				t1 = 0
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						addr_stack @a0, frame.const_width
+						t1:32 = mem8[a0 + a2]
+						if t1:32 ~= 0 then
+							a0:32 = mem16[cur + IrInsn.width]
+							if t1:32 <u a0:32 then
+								t1 = 0
+							end
+						end
+					end
+				end
+				if t1:32 ~= 0 then
+					addr_stack @a0, frame.const_val
+					a3 = mem64[a0 + a2 * 8]
+					// Mask src0 constant to op width
+					a0:32 = mem16[cur + IrInsn.width]
+					if a0:32 == 8 then
+						movi @t1, 0xff
+						a3 &= t1
+					elseif a0:32 == 16 then
+						movi @t1, 0xffff
+						a3 &= t1
+					elseif a0:32 == 32 then
+						movi @t1, 0xffffffff
+						a3 &= t1
+					end
+					a1:32 = mem32[cur + IrInsn.src1]
+					if a1:32 <s 0 then
+						// Immediate operand: width-mask and normalize imm
+						a1 = mem64[cur + IrInsn.imm]
+						a0:32 = mem16[cur + IrInsn.width]
+						if a0:32 == 8 then
+							movi @t1, 0xff
+							a1 &= t1
+						elseif a0:32 == 16 then
+							movi @t1, 0xffff
+							a1 &= t1
+						elseif a0:32 == 32 then
+							movi @t1, 0xffffffff
+							a1 &= t1
+						end
+						mem64[cur + IrInsn.imm] = a1
+						goto .p1b_fold2
+					end
+					t1 = 0
+					if a1:32 >s 0 then
+						if a1:32 <s 64 then
+							addr_stack @a0, frame.const_width
+							t1:32 = mem8[a0 + a1]
+							if t1:32 ~= 0 then
+								a0:32 = mem16[cur + IrInsn.width]
+								if t1:32 <u a0:32 then
+									t1 = 0
+								end
+							end
+						end
+					end
+					if t1:32 ~= 0 then
+						addr_stack @a0, frame.const_val
+						a1 = mem64[a0 + a1 * 8]
+						a0:32 = mem16[cur + IrInsn.width]
+						if a0:32 == 8 then
+							movi @t1, 0xff
+							a1 &= t1
+						elseif a0:32 == 16 then
+							movi @t1, 0xffff
+							a1 &= t1
+						elseif a0:32 == 32 then
+							movi @t1, 0xffffffff
+							a1 &= t1
+						end
+						goto .p1b_fold2
+					end
+					if t0 == IrOp.ADD then
+						goto .p1b_swap
+					end
+					if t0 == IrOp.MUL then
+						goto .p1b_swap
+					end
+					if t0 == IrOp.AND then
+						goto .p1b_swap
+					end
+					if t0 == IrOp.OR then
+						goto .p1b_swap
+					end
+					if t0 == IrOp.XOR then
+						goto .p1b_swap
+					end
+					goto .p1b_update_dst
+				end
+				if a2:32 >=s 0 then
+					a1:32 = mem32[cur + IrInsn.src1]
+					// Immediate operand: width-mask and test identities
+					if a1:32 <s 0 then
+						a1 = mem64[cur + IrInsn.imm]
+						a0:32 = mem16[cur + IrInsn.width]
+						if a0:32 == 8 then
+							movi @t1, 0xff
+							a1 &= t1
+						elseif a0:32 == 16 then
+							movi @t1, 0xffff
+							a1 &= t1
+						elseif a0:32 == 32 then
+							movi @t1, 0xffffffff
+							a1 &= t1
+						end
+						mem64[cur + IrInsn.imm] = a1
+						goto .p1b_ident
+					end
+					t1 = 0
+					if t0 <=u IrOp.MUL then
+						t1 = 1
+					elseif t0 >=u IrOp.AND then
+						if t0 <=u IrOp.XOR then
+							t1 = 1
+						elseif t0 >=u IrOp.SHL then
+							if t0 <=u IrOp.SAR then
+								t1 = 1
+							end
+						end
+					end
+					if t1 ~= 0 then
+						if a1:32 >s 0 then
+							if a1:32 <s 64 then
+								addr_stack @a0, frame.const_width
+								t1:32 = mem8[a0 + a1]
+								if t1:32 ~= 0 then
+									a0:32 = mem16[cur + IrInsn.width]
+									if t1:32 <u a0:32 then
+										t1 = 0
+									end
+								end
+								if t1:32 ~= 0 then
+									addr_stack @a0, frame.const_val
+									a3 = mem64[a0 + a1 * 8]
+									a0:32 = mem16[cur + IrInsn.width]
+									if a0:32 == 8 then
+										movi @t1, 0xff
+										a3 &= t1
+									elseif a0:32 == 16 then
+										movi @t1, 0xffff
+										a3 &= t1
+									elseif a0:32 == 32 then
+										movi @t1, 0xffffffff
+										a3 &= t1
+									end
+									a0 = -1
+									mem32[cur + IrInsn.src1] = a0:32
+									mem64[cur + IrInsn.imm] = a3
+									goto .p1b_ident
+								end
+							end
+						end
+					end
+				end
+				goto .p1b_update_dst
+
+				.p1b_swap:
+				a0:32 = mem16[cur + IrInsn.width]
+				if a0:32 == 8 then
+					movi @t1, 0xff
+					a3 &= t1
+				elseif a0:32 == 16 then
+					movi @t1, 0xffff
+					a3 &= t1
+				elseif a0:32 == 32 then
+					movi @t1, 0xffffffff
+					a3 &= t1
+				end
+				mem32[cur + IrInsn.src0] = a1:32
+				a0 = -1
+				mem32[cur + IrInsn.src1] = a0:32
+				mem64[cur + IrInsn.imm] = a3
+				goto .p1b_ident
+
+				.p1b_fold2:
+				t1 = a3
+				if t0 == IrOp.ADD then
+					t1 += a1
+				elseif t0 == IrOp.SUB then
+					t1 -= a1
+				elseif t0 == IrOp.MUL then
+					t1 *= a1
+				elseif t0 == IrOp.AND then
+					t1 &= a1
+				elseif t0 == IrOp.OR then
+					t1 |= a1
+				elseif t0 == IrOp.XOR then
+					t1 ^= a1
+				elseif t0 == IrOp.SHL then
+					if a1 >=u 64 then
+						goto .p1b_update_dst
+					end
+					a0:32 = mem16[cur + IrInsn.width]
+					if a1:32 >=u a0:32 then
+						goto .p1b_update_dst
+					end
+					a2 = a1
+					a2 &= 32
+					if a2 ~= 0 then
+						t1 <<= 32
+					end
+					a2 = a1
+					a2 &= 16
+					if a2 ~= 0 then
+						t1 <<= 16
+					end
+					a2 = a1
+					a2 &= 8
+					if a2 ~= 0 then
+						t1 <<= 8
+					end
+					a2 = a1
+					a2 &= 4
+					if a2 ~= 0 then
+						t1 <<= 4
+					end
+					a2 = a1
+					a2 &= 2
+					if a2 ~= 0 then
+						t1 <<= 2
+					end
+					a2 = a1
+					a2 &= 1
+					if a2 ~= 0 then
+						t1 <<= 1
+					end
+				elseif t0 == IrOp.SHR then
+					if a1 >=u 64 then
+						goto .p1b_update_dst
+					end
+					a0:32 = mem16[cur + IrInsn.width]
+					if a1:32 >=u a0:32 then
+						goto .p1b_update_dst
+					end
+					if a0:32 == 8 then
+						movi @a2, 0xff
+						t1 &= a2
+					elseif a0:32 == 16 then
+						movi @a2, 0xffff
+						t1 &= a2
+					elseif a0:32 == 32 then
+						movi @a2, 0xffffffff
+						t1 &= a2
+					end
+					a2 = a1
+					a2 &= 32
+					if a2 ~= 0 then
+						t1 >>= 32
+					end
+					a2 = a1
+					a2 &= 16
+					if a2 ~= 0 then
+						t1 >>= 16
+					end
+					a2 = a1
+					a2 &= 8
+					if a2 ~= 0 then
+						t1 >>= 8
+					end
+					a2 = a1
+					a2 &= 4
+					if a2 ~= 0 then
+						t1 >>= 4
+					end
+					a2 = a1
+					a2 &= 2
+					if a2 ~= 0 then
+						t1 >>= 2
+					end
+					a2 = a1
+					a2 &= 1
+					if a2 ~= 0 then
+						t1 >>= 1
+					end
+				elseif t0 == IrOp.SAR then
+					if a1 >=u 64 then
+						goto .p1b_update_dst
+					end
+					a0:32 = mem16[cur + IrInsn.width]
+					if a1:32 >=u a0:32 then
+						goto .p1b_update_dst
+					end
+					if a0:32 == 8 then
+						t1 = sext8(t1)
+					elseif a0:32 == 16 then
+						t1 = sext16(t1)
+					elseif a0:32 == 32 then
+						t1 = sext32(t1)
+					end
+					a2 = a1
+					a2 &= 32
+					if a2 ~= 0 then
+						t1 >>>= 32
+					end
+					a2 = a1
+					a2 &= 16
+					if a2 ~= 0 then
+						t1 >>>= 16
+					end
+					a2 = a1
+					a2 &= 8
+					if a2 ~= 0 then
+						t1 >>>= 8
+					end
+					a2 = a1
+					a2 &= 4
+					if a2 ~= 0 then
+						t1 >>>= 4
+					end
+					a2 = a1
+					a2 &= 2
+					if a2 ~= 0 then
+						t1 >>>= 2
+					end
+					a2 = a1
+					a2 &= 1
+					if a2 ~= 0 then
+						t1 >>>= 1
+					end
+				else
+					goto .p1b_update_dst
+				end
+				goto .p1b_store_const
+
+				.p1b_store_const:
+				a0:32 = mem16[cur + IrInsn.width]
+				if a0:32 == 8 then
+					movi @a2, 0xff
+					t1 &= a2
+				elseif a0:32 == 16 then
+					movi @a2, 0xffff
+					t1 &= a2
+				elseif a0:32 == 32 then
+					movi @a2, 0xffffffff
+					t1 &= a2
+				end
+				mem64[cur + IrInsn.imm] = t1
+				a0 = IrOp.CONST
+				mem16[cur + IrInsn.op] = a0:32
+				a0 = -1
+				mem32[cur + IrInsn.src0] = a0:32
+				mem32[cur + IrInsn.src1] = a0:32
+				mem32[cur + IrInsn.src2] = a0:32
+				goto .p1b_update_dst
+
+				.p1b_ident:
+				t0:32 = mem16[cur + IrInsn.op]
+				t1 = mem64[cur + IrInsn.imm]
+				if t1 == 0 then
+					if t0 == IrOp.MUL then
+						goto .p1b_to_const0
+					end
+					if t0 == IrOp.AND then
+						goto .p1b_to_const0
+					end
+					if t0 == IrOp.ADD then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.SUB then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.OR then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.XOR then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.SHL then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.SHR then
+						goto .p1b_ident_mov
+					end
+					if t0 == IrOp.SAR then
+						goto .p1b_ident_mov
+					end
+				elseif t1 == 1 then
+					if t0 == IrOp.MUL then
+						goto .p1b_ident_mov
+					end
+				end
+				goto .p1b_update_dst
+
+				.p1b_ident_mov:
+				a2:32 = mem32[cur + IrInsn.src0]
+				if a2:32 <s 0 then
+					goto .p1b_update_dst
+				end
+				goto .p1b_to_mov
+
+				.p1b_to_mov:
+				a0 = IrOp.MOV
+				mem16[cur + IrInsn.op] = a0:32
+				a0 = 0
+				mem64[cur + IrInsn.imm] = a0
+				a0 = -1
+				mem32[cur + IrInsn.src1] = a0:32
+				mem32[cur + IrInsn.src2] = a0:32
+				a2:32 = mem32[cur + IrInsn.dst]
+				a3:32 = mem32[cur + IrInsn.src0]
+				if a2:32 == a3:32 then
+					t1:32 = mem16[cur + IrInsn.width]
+					if t1:32 == 64 then
+						t1:32 = mem16[cur + IrInsn.flags]
+						t1 |= IRF_DEAD
+						mem16[cur + IrInsn.flags] = t1:32
+						idx += 1
+						continue
+					end
+				end
+				goto .p1b_update_dst
+
+				.p1b_to_const0:
+				a0 = IrOp.CONST
+				mem16[cur + IrInsn.op] = a0:32
+				a0 = 0
+				mem64[cur + IrInsn.imm] = a0
+				a0 = -1
+				mem32[cur + IrInsn.src0] = a0:32
+				mem32[cur + IrInsn.src1] = a0:32
+				mem32[cur + IrInsn.src2] = a0:32
+				goto .p1b_update_dst
+
+				.p1b_volatile:
+				// Volatile instruction: conservatively invalidate dst alias & const state
+				a2:32 = mem32[cur + IrInsn.dst]
+				if a2:32 >s 0 then
+					if a2:32 <s 64 then
+						addr_stack @a0, frame.alias
+						a1 = 1
+						while a1 <u 64 do
+							a3:32 = mem32[a0 + a1 * 4]
+							if a3:32 == a2:32 then
+								mem32[a0 + a1 * 4] = a1:32
+							end
+							a1 += 1
+						end
+						mem32[a0 + a2 * 4] = a2:32
+						addr_stack @a0, frame.const_width
+						a3 = 0
+						mem8[a0 + a2] = a3
+					end
+				end
+				idx += 1
+				continue
+
+				.p1b_update_dst:
+				// Normalize CONST immediates to width (8/16/32; 64 unchanged)
+				t0:32 = mem16[cur + IrInsn.op]
+				if t0 == IrOp.CONST then
+					a3:32 = mem16[cur + IrInsn.width]
+					t1 = mem64[cur + IrInsn.imm]
+					if a3:32 == 8 then
+						movi @a0, 0xff
+						t1 &= a0
+						mem64[cur + IrInsn.imm] = t1
+					elseif a3:32 == 16 then
+						movi @a0, 0xffff
+						t1 &= a0
+						mem64[cur + IrInsn.imm] = t1
+					elseif a3:32 == 32 then
+						movi @a0, 0xffffffff
+						t1 &= a0
+						mem64[cur + IrInsn.imm] = t1
+					end
+				end
+				// Update alias[] and const state for dst
 				a2:32 = mem32[cur + IrInsn.dst]
 				if a2:32 >s 0 then
 					if a2:32 <s 64 then
@@ -706,6 +1455,29 @@ normalize_ir:
 						else
 							mem32[a0 + a2 * 4] = a2:32
 						end
+						addr_stack @a0, frame.const_width
+						t0 = 0
+						mem8[a0 + a2] = t0
+						t0:32 = mem16[cur + IrInsn.op]
+						if t0 == IrOp.CONST then
+							a3:32 = mem16[cur + IrInsn.width]
+							t1 = 0
+							if a3:32 == 8 then
+								t1 = 1
+							elseif a3:32 == 16 then
+								t1 = 1
+							elseif a3:32 == 32 then
+								t1 = 1
+							elseif a3:32 == 64 then
+								t1 = 1
+							end
+							if t1 ~= 0 then
+								mem8[a0 + a2] = a3:32
+								addr_stack @t0, frame.const_val
+								t1 = mem64[cur + IrInsn.imm]
+								mem64[t0 + a2 * 8] = t1
+							end
+						end
 					end
 				end
 				idx += 1
@@ -722,6 +1494,9 @@ normalize_ir:
 				cur += base
 				t0:32 = mem16[cur + IrInsn.flags]
 				t0 &= IRF_DEAD
+				t1:32 = mem16[cur + IrInsn.flags]
+				t1 &= IRF_VOLATILE
+				t0 |= t1
 				if t0 == 0 then
 					t0:32 = mem16[cur + IrInsn.op]
 					if t0 == IrOp.MOV then
@@ -751,7 +1526,10 @@ normalize_ir:
 											a1 += t0
 											a1 += base
 											t1:32 = mem16[a1 + IrInsn.flags]
+											t0:32 = t1:32
 											t1 &= IRF_DEAD
+											t0 &= IRF_VOLATILE
+											t1 |= t0
 											if t1 == 0 then
 												t1:32 = mem32[a1 + IrInsn.dst]
 												if t1:32 == a3:32 then
