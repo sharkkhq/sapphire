@@ -1,6 +1,6 @@
 // src/mex_mat.hydro — MEX1 Unified GPU Material Contract (MATS Section)
 // Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
-// References TEX1 (.tex, sharkkhq/tex) for bindless texture slots.
+// References TEX1 (.tex, std/gfx/tex.asm) for bindless texture slots.
 
 module_version 1, 0, 0
 

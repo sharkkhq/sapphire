@@ -185,3 +185,18 @@ Packs are sorted deterministically by `(priority_tier ASC, sub_order ASC, filena
 | `SPK_ERR_NOT_FOUND` | `-3` | Path not found (or tombstoned) |
 | `SPK_ERR_NO_SPACE` | `-4` | Caller output, workspace, or scratch buffer too small |
 | `SPK_ERR_UNSUPPORTED` | `-5` | Unsupported operation (e.g. `spk_slice_raw` on a compressed blob) |
+
+---
+
+## 6. Canonical Sapphire Modules & Pay-For-What-You-Use Regions
+
+The canonical freestanding Layer-1 implementations live in the Sapphire standard library (compiled reproducibly from `tools/formats/spk.hydro` and `tools/formats/sidx.hydro`):
+
+- **`std/storage/spk.asm`** (`import "std/storage/spk.asm" as spk`)
+  - `emit spk.decode` — Reader/validator subset only: path normalization & hashing (`spk_normalize_path`, `spk_path_is_normalized`, `spk_norm_hash64`, `spk_path_eq_norm`, `spk_path_hash64_ctx`, `spk_path_hash64`), archive validation & access (`spk_validate`, `spk_get_dir`, `spk_get_blob`, `spk_find`, `spk_find_blob_by_blake3`, `spk_slice_raw`, `spk_read_range`). Emits zero builder symbols.
+  - `emit spk.encode` — Deterministic `SPK1` builder (`spk_build_init`, `spk_build_add`, `spk_build_add_tombstone`, `spk_build_finish`; self-emits `emit_once decode`).
+  - `emit spk.text` — Backward-compatible aggregate (`emit_once decode` + `emit_once encode`).
+- **`std/storage/sidx.asm`** (`import "std/storage/sidx.asm" as sidx`)
+  - `emit sidx.decode` — Reader/validator subset only (`sidx_validate`, `sidx_find`; requires `spk.decode` and std dependencies, with zero references to `sidx_merge`).
+  - `emit sidx.encode` — Deterministic multi-tier overlay merger (`sidx_merge`; self-emits `emit_once decode` and requires `spk.decode`).
+  - `emit sidx.text` — Backward-compatible aggregate (`emit_once decode` + `emit_once encode`).

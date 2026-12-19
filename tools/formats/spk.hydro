@@ -232,7 +232,7 @@ const assert(sizeof(SpkBuilder) == 136)
 
 // ---- Internal Helpers ----
 
-region text
+region decode
 
 function align_up(v: u64, align: u64): u64
     local mask: u64 = align - 1
@@ -1016,7 +1016,12 @@ export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange
     return SPK_OK
 end
 
+end
+
 // ---- Deterministic SPK1 Builder ----
+
+region encode
+	asm [=[	emit_once decode]=]
 
 export function spk_build_init(b: *SpkBuilder, cfg: *const SpkBuildConfig): i32
     if b == nil or cfg == nil or cfg.out_buf == nil or cfg.work_buf == nil then
@@ -1564,4 +1569,9 @@ export function spk_build_finish(b: *SpkBuilder, out_file_bytes: *usize): i32
     return SPK_OK
 end
 
+end
+
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
 end

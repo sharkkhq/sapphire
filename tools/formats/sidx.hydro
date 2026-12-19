@@ -130,7 +130,7 @@ const assert(sizeof(MergeItem) == 32)
 
 // ---- Internal Helpers ----
 
-region text
+region decode
 
 function align_up(v: u64, align: u64): u64
     local mask: u64 = align - 1
@@ -184,6 +184,217 @@ function cmp_bytes(a: *const u8, a_len: usize, b: *const u8, b_len: usize): i64
     end
     return 0
 end
+
+// ---- SIDX Validate & Lookup ----
+
+export function sidx_validate(data: *const u8, len: usize, out_idx: *SidxIndex, scratch: *u8, scratch_cap: usize): i32
+    if data == nil or out_idx == nil or len < sizeof(SidxHeader) then
+        return spk.SPK_ERR_INVAL
+    end
+    if scratch == nil or scratch_cap < spk.SPK_BLAKE3_CTX_BYTES then
+        return spk.SPK_ERR_NO_SPACE
+    end
+
+    // Snapshot SidxHeader
+    local hdr: SidxHeader
+    local _h = smem.copy((&hdr) as *u8, data, sizeof(SidxHeader))
+
+    if hdr.magic ~= SIDX_MAGIC then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.format_version ~= SIDX_VERSION then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.page_shift < spk.SPK_PAGE_SHIFT_MIN or hdr.page_shift > spk.SPK_PAGE_SHIFT_MAX then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.reserved0 ~= 0 or hdr.reserved2 ~= 0 then
+        return spk.SPK_ERR_INVAL
+    end
+    local ri: usize = 0
+    while ri < 24 do
+        if hdr.reserved1[ri] ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        ri = ri + 1
+    end
+    if (hdr.flags & (~SIDX_F_KNOWN_MASK)) ~= 0 then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.file_bytes ~= (len as u64) then
+        return spk.SPK_ERR_INVAL
+    end
+
+    local page_size: u64 = (1 as u64) << (hdr.page_shift as u64)
+    if hdr.file_bytes < page_size then
+        return spk.SPK_ERR_INVAL
+    end
+
+    // Verify header_crc32c
+    local hcrc: u32 = crc32c.hash((&hdr) as *const u8, 120)
+    if hcrc ~= hdr.header_crc32c then
+        return spk.SPK_ERR_CORRUPT
+    end
+
+    // Overflow-safe section bounds & disjointness
+    local packs_bytes: u64 = (hdr.pack_count as u64) * (sizeof(SidxPackRef) as u64)
+    if hdr.entry_count > (hdr.file_bytes / (sizeof(SidxEntry) as u64)) then
+        return spk.SPK_ERR_INVAL
+    end
+    local entries_bytes: u64 = hdr.entry_count * (sizeof(SidxEntry) as u64)
+
+    if hdr.packs_off < page_size or (hdr.packs_off & 7) ~= 0 or not range_ok(hdr.packs_off, packs_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.entries_off < page_size or (hdr.entries_off & 7) ~= 0 or not range_ok(hdr.entries_off, entries_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if hdr.strings_off < page_size or (hdr.strings_off & 7) ~= 0 or not range_ok(hdr.strings_off, hdr.strings_bytes, hdr.file_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.entries_off, entries_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.strings_off, hdr.strings_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.entries_off, entries_bytes, hdr.strings_off, hdr.strings_bytes) then
+        return spk.SPK_ERR_INVAL
+    end
+
+    // Verify index_blake3 over [0x00..0x40) || [packs_off..file_bytes)
+    local digest: [32]u8
+    local ctx: *blake3.Blake3Ctx = scratch as *blake3.Blake3Ctx
+    blake3.init(ctx)
+    blake3.update(ctx, (&hdr) as *const u8, 64)
+    local body_ptr: *const u8 = ((data as usize) + (hdr.packs_off as usize)) as *const u8
+    blake3.update(ctx, body_ptr, (hdr.file_bytes - hdr.packs_off) as usize)
+    blake3.finish(ctx, (&digest[0]) as *u8, 32)
+    if not smem.eq((&digest[0]) as *const u8, (&hdr.index_blake3[0]) as *const u8, 32) then
+        return spk.SPK_ERR_CORRUPT
+    end
+
+    // Validate SidxPackRef[]
+    local packs_base: usize = (data as usize) + (hdr.packs_off as usize)
+    local pi: u32 = 0
+    while pi < hdr.pack_count do
+        local pr: SidxPackRef
+        local pp: *const u8 = (packs_base + ((pi as usize) * sizeof(SidxPackRef))) as *const u8
+        local _p = smem.copy((&pr) as *u8, pp, sizeof(SidxPackRef))
+        if (pr.flags & (~SIDX_PACK_F_KNOWN_MASK)) ~= 0 or pr.reserved0 ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        if pr.path_str_len == 0 or not range_ok(pr.path_str_off as u64, pr.path_str_len as u64, hdr.strings_bytes) then
+            return spk.SPK_ERR_INVAL
+        end
+        pi = pi + 1
+    end
+
+    // Validate SidxEntry[] (sorted ascending by path_hash64)
+    local entries_base: usize = (data as usize) + (hdr.entries_off as usize)
+    local strings_base: usize = (data as usize) + (hdr.strings_off as usize)
+    local prev_hash: u64 = 0
+    local prev_off: u32 = 0
+    local prev_len: u16 = 0
+    local ei: u64 = 0
+    while ei < hdr.entry_count do
+        local se: SidxEntry
+        local ep: *const u8 = (entries_base + ((ei as usize) * sizeof(SidxEntry))) as *const u8
+        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
+        if se.flags ~= 0 then
+            return spk.SPK_ERR_INVAL
+        end
+        if se.pack_index >= hdr.pack_count then
+            return spk.SPK_ERR_INVAL
+        end
+        if se.path_str_len == 0 or not range_ok(se.path_str_off as u64, se.path_str_len as u64, hdr.strings_bytes) then
+            return spk.SPK_ERR_INVAL
+        end
+        local pb: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
+        if not spk.spk_path_is_normalized(pb, se.path_str_len as usize) then
+            return spk.SPK_ERR_INVAL
+        end
+        if spk.spk_path_hash64_ctx(pb, se.path_str_len as usize, scratch) ~= se.path_hash64 then
+            return spk.SPK_ERR_INVAL
+        end
+        if ei > 0 then
+            if se.path_hash64 < prev_hash then
+                return spk.SPK_ERR_INVAL
+            end
+            if se.path_hash64 == prev_hash then
+                local pa: *const u8 = (strings_base + (prev_off as usize)) as *const u8
+                if cmp_bytes(pa, prev_len as usize, pb, se.path_str_len as usize) >= 0 then
+                    return spk.SPK_ERR_INVAL
+                end
+            end
+        end
+        prev_hash = se.path_hash64
+        prev_off = se.path_str_off
+        prev_len = se.path_str_len
+        ei = ei + 1
+    end
+
+    _h = smem.copy((&out_idx.hdr) as *u8, (&hdr) as *const u8, sizeof(SidxHeader))
+    out_idx.data = data
+    out_idx.len = len
+    return spk.SPK_OK
+end
+
+export function sidx_find(idx: *const SidxIndex, path: *const u8, path_len: usize, out_entry: *SidxEntry): i32
+    if idx == nil or out_entry == nil then
+        return spk.SPK_ERR_INVAL
+    end
+    local h, nerr = spk.spk_norm_hash64(path, path_len)
+    if nerr ~= spk.SPK_OK then
+        return nerr
+    end
+
+    local count: u64 = idx.hdr.entry_count
+    if count == 0 then
+        return spk.SPK_ERR_NOT_FOUND
+    end
+
+    local entries_base: usize = (idx.data as usize) + (idx.hdr.entries_off as usize)
+    local strings_base: usize = (idx.data as usize) + (idx.hdr.strings_off as usize)
+
+    local lo: u64 = 0
+    local hi: u64 = count
+    while lo < hi do
+        local mid: u64 = lo + ((hi - lo) >> 1)
+        local mp: *const u8 = (entries_base + ((mid as usize) * sizeof(SidxEntry))) as *const u8
+        local mh: u64 = read_u64_le(mp)
+        if mh < h then
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+
+    local i: u64 = lo
+    while i < count do
+        local se: SidxEntry
+        local ep: *const u8 = (entries_base + ((i as usize) * sizeof(SidxEntry))) as *const u8
+        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
+        if se.path_hash64 ~= h then
+            break
+        end
+        if (se.path_str_len as usize) == path_len then
+            local sp: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
+            if spk.spk_path_eq_norm(path, sp, path_len) then
+                _e = smem.copy(out_entry as *u8, (&se) as *const u8, sizeof(SidxEntry))
+                return spk.SPK_OK
+            end
+        end
+        i = i + 1
+    end
+
+    return spk.SPK_ERR_NOT_FOUND
+end
+
+end
+
+region encode
+	asm [=[	emit_once decode]=]
 
 function pack_input_less(a: *const SidxPackInput, b: *const SidxPackInput): bool
     if a.priority_tier < b.priority_tier then
@@ -590,210 +801,9 @@ export function sidx_merge(req: *const SidxMergeReq, out_bytes: *usize): i32
     return spk.SPK_OK
 end
 
-// ---- SIDX Validate & Lookup ----
-
-export function sidx_validate(data: *const u8, len: usize, out_idx: *SidxIndex, scratch: *u8, scratch_cap: usize): i32
-    if data == nil or out_idx == nil or len < sizeof(SidxHeader) then
-        return spk.SPK_ERR_INVAL
-    end
-    if scratch == nil or scratch_cap < spk.SPK_BLAKE3_CTX_BYTES then
-        return spk.SPK_ERR_NO_SPACE
-    end
-
-    // Snapshot SidxHeader
-    local hdr: SidxHeader
-    local _h = smem.copy((&hdr) as *u8, data, sizeof(SidxHeader))
-
-    if hdr.magic ~= SIDX_MAGIC then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.format_version ~= SIDX_VERSION then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.page_shift < spk.SPK_PAGE_SHIFT_MIN or hdr.page_shift > spk.SPK_PAGE_SHIFT_MAX then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.reserved0 ~= 0 or hdr.reserved2 ~= 0 then
-        return spk.SPK_ERR_INVAL
-    end
-    local ri: usize = 0
-    while ri < 24 do
-        if hdr.reserved1[ri] ~= 0 then
-            return spk.SPK_ERR_INVAL
-        end
-        ri = ri + 1
-    end
-    if (hdr.flags & (~SIDX_F_KNOWN_MASK)) ~= 0 then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.file_bytes ~= (len as u64) then
-        return spk.SPK_ERR_INVAL
-    end
-
-    local page_size: u64 = (1 as u64) << (hdr.page_shift as u64)
-    if hdr.file_bytes < page_size then
-        return spk.SPK_ERR_INVAL
-    end
-
-    // Verify header_crc32c
-    local hcrc: u32 = crc32c.hash((&hdr) as *const u8, 120)
-    if hcrc ~= hdr.header_crc32c then
-        return spk.SPK_ERR_CORRUPT
-    end
-
-    // Overflow-safe section bounds & disjointness
-    local packs_bytes: u64 = (hdr.pack_count as u64) * (sizeof(SidxPackRef) as u64)
-    if hdr.entry_count > (hdr.file_bytes / (sizeof(SidxEntry) as u64)) then
-        return spk.SPK_ERR_INVAL
-    end
-    local entries_bytes: u64 = hdr.entry_count * (sizeof(SidxEntry) as u64)
-
-    if hdr.packs_off < page_size or (hdr.packs_off & 7) ~= 0 or not range_ok(hdr.packs_off, packs_bytes, hdr.file_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.entries_off < page_size or (hdr.entries_off & 7) ~= 0 or not range_ok(hdr.entries_off, entries_bytes, hdr.file_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-    if hdr.strings_off < page_size or (hdr.strings_off & 7) ~= 0 or not range_ok(hdr.strings_off, hdr.strings_bytes, hdr.file_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.entries_off, entries_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-    if not ranges_disjoint(hdr.packs_off, packs_bytes, hdr.strings_off, hdr.strings_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-    if not ranges_disjoint(hdr.entries_off, entries_bytes, hdr.strings_off, hdr.strings_bytes) then
-        return spk.SPK_ERR_INVAL
-    end
-
-    // Verify index_blake3 over [0x00..0x40) || [packs_off..file_bytes)
-    local digest: [32]u8
-    local ctx: *blake3.Blake3Ctx = scratch as *blake3.Blake3Ctx
-    blake3.init(ctx)
-    blake3.update(ctx, (&hdr) as *const u8, 64)
-    local body_ptr: *const u8 = ((data as usize) + (hdr.packs_off as usize)) as *const u8
-    blake3.update(ctx, body_ptr, (hdr.file_bytes - hdr.packs_off) as usize)
-    blake3.finish(ctx, (&digest[0]) as *u8, 32)
-    if not smem.eq((&digest[0]) as *const u8, (&hdr.index_blake3[0]) as *const u8, 32) then
-        return spk.SPK_ERR_CORRUPT
-    end
-
-    // Validate SidxPackRef[]
-    local packs_base: usize = (data as usize) + (hdr.packs_off as usize)
-    local pi: u32 = 0
-    while pi < hdr.pack_count do
-        local pr: SidxPackRef
-        local pp: *const u8 = (packs_base + ((pi as usize) * sizeof(SidxPackRef))) as *const u8
-        local _p = smem.copy((&pr) as *u8, pp, sizeof(SidxPackRef))
-        if (pr.flags & (~SIDX_PACK_F_KNOWN_MASK)) ~= 0 or pr.reserved0 ~= 0 then
-            return spk.SPK_ERR_INVAL
-        end
-        if pr.path_str_len == 0 or not range_ok(pr.path_str_off as u64, pr.path_str_len as u64, hdr.strings_bytes) then
-            return spk.SPK_ERR_INVAL
-        end
-        pi = pi + 1
-    end
-
-    // Validate SidxEntry[] (sorted ascending by path_hash64)
-    local entries_base: usize = (data as usize) + (hdr.entries_off as usize)
-    local strings_base: usize = (data as usize) + (hdr.strings_off as usize)
-    local prev_hash: u64 = 0
-    local prev_off: u32 = 0
-    local prev_len: u16 = 0
-    local ei: u64 = 0
-    while ei < hdr.entry_count do
-        local se: SidxEntry
-        local ep: *const u8 = (entries_base + ((ei as usize) * sizeof(SidxEntry))) as *const u8
-        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
-        if se.flags ~= 0 then
-            return spk.SPK_ERR_INVAL
-        end
-        if se.pack_index >= hdr.pack_count then
-            return spk.SPK_ERR_INVAL
-        end
-        if se.path_str_len == 0 or not range_ok(se.path_str_off as u64, se.path_str_len as u64, hdr.strings_bytes) then
-            return spk.SPK_ERR_INVAL
-        end
-        local pb: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
-        if not spk.spk_path_is_normalized(pb, se.path_str_len as usize) then
-            return spk.SPK_ERR_INVAL
-        end
-        if spk.spk_path_hash64_ctx(pb, se.path_str_len as usize, scratch) ~= se.path_hash64 then
-            return spk.SPK_ERR_INVAL
-        end
-        if ei > 0 then
-            if se.path_hash64 < prev_hash then
-                return spk.SPK_ERR_INVAL
-            end
-            if se.path_hash64 == prev_hash then
-                local pa: *const u8 = (strings_base + (prev_off as usize)) as *const u8
-                if cmp_bytes(pa, prev_len as usize, pb, se.path_str_len as usize) >= 0 then
-                    return spk.SPK_ERR_INVAL
-                end
-            end
-        end
-        prev_hash = se.path_hash64
-        prev_off = se.path_str_off
-        prev_len = se.path_str_len
-        ei = ei + 1
-    end
-
-    _h = smem.copy((&out_idx.hdr) as *u8, (&hdr) as *const u8, sizeof(SidxHeader))
-    out_idx.data = data
-    out_idx.len = len
-    return spk.SPK_OK
 end
 
-export function sidx_find(idx: *const SidxIndex, path: *const u8, path_len: usize, out_entry: *SidxEntry): i32
-    if idx == nil or out_entry == nil then
-        return spk.SPK_ERR_INVAL
-    end
-    local h, nerr = spk.spk_norm_hash64(path, path_len)
-    if nerr ~= spk.SPK_OK then
-        return nerr
-    end
-
-    local count: u64 = idx.hdr.entry_count
-    if count == 0 then
-        return spk.SPK_ERR_NOT_FOUND
-    end
-
-    local entries_base: usize = (idx.data as usize) + (idx.hdr.entries_off as usize)
-    local strings_base: usize = (idx.data as usize) + (idx.hdr.strings_off as usize)
-
-    local lo: u64 = 0
-    local hi: u64 = count
-    while lo < hi do
-        local mid: u64 = lo + ((hi - lo) >> 1)
-        local mp: *const u8 = (entries_base + ((mid as usize) * sizeof(SidxEntry))) as *const u8
-        local mh: u64 = read_u64_le(mp)
-        if mh < h then
-            lo = mid + 1
-        else
-            hi = mid
-        end
-    end
-
-    local i: u64 = lo
-    while i < count do
-        local se: SidxEntry
-        local ep: *const u8 = (entries_base + ((i as usize) * sizeof(SidxEntry))) as *const u8
-        local _e = smem.copy((&se) as *u8, ep, sizeof(SidxEntry))
-        if se.path_hash64 ~= h then
-            break
-        end
-        if (se.path_str_len as usize) == path_len then
-            local sp: *const u8 = (strings_base + (se.path_str_off as usize)) as *const u8
-            if spk.spk_path_eq_norm(path, sp, path_len) then
-                _e = smem.copy(out_entry as *u8, (&se) as *const u8, sizeof(SidxEntry))
-                return spk.SPK_OK
-            end
-        end
-        i = i + 1
-    end
-
-    return spk.SPK_ERR_NOT_FOUND
-end
-
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
 end

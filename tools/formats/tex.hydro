@@ -202,7 +202,12 @@ export struct TexEncodeReq
 end
 const assert(sizeof(TexEncodeReq) == 64)
 
-region text
+
+// =========================================================================
+// region decode — validation, layout, header parsing & mip decoding
+// =========================================================================
+
+region decode
 
     function _ptr_const_add(p: *const u8, off: u64): *const u8
         return ((p as u64) + off) as *const u8
@@ -702,6 +707,16 @@ region text
         return OK
     end
 
+end
+
+// =========================================================================
+// region encode — TEX1 container encoder (pulls shared decode helpers on demand)
+// =========================================================================
+
+region encode
+
+	asm [=[	emit_once decode]=]
+
     // Deterministic TEX1 encoder: packs logical mips[0..mip_count-1] in strict tail-first order
     // with Page-0 header isolation, 64-byte payload alignment, optional LZ4/ZSTD, CRC32C, and BLAKE3-256.
     export function encode(req: *const TexEncodeReq): i64
@@ -926,4 +941,10 @@ region text
         return OK
     end
 
+end
+
+// Backward-compatible umbrella region: emits decode + encode.
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
 end

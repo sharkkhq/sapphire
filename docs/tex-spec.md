@@ -12,6 +12,16 @@ Key properties:
 - **Explicit color-space contract**: Every container declares `TEX_CS_LINEAR` or `TEX_CS_SRGB`; illegal pairings are rejected unconditionally.
 - **Fail-closed validation**: Unknown flag bits, non-zero reserved bytes, non-finite floats, non-tail-first ordering, unaligned offsets, and any CRC32C or BLAKE3-256 mismatch are rejected.
 
+### Canonical Sapphire Modules & Regions
+
+The reference implementation lives in the Sapphire standard library (no external repository), compiled reproducibly from `tools/formats/*.hydro`:
+
+| Module | Hydro Source | Regions | Purpose |
+| :--- | :--- | :--- | :--- |
+| `std/gfx/tex.asm` | `tools/formats/tex.hydro` | `decode`, `encode`, `text` | `TEX1` container: `decode` holds pure validation, `mip_layout*`, `open_header`, `get_mip_desc`, `validate`, and `decode_mip`; `encode` holds `encode` (and emits `decode` once for shared helpers); `text` is the backward-compatible umbrella emitting `decode` once + `encode` once. Emit `tex.decode` alone for read-only consumers with zero encoder code. |
+| `std/gfx/tex_codec.asm` | `tools/formats/tex_codec.hydro` | `decode`, `encode`, `text` | GPU block codecs: `decode` holds pure decoders (`decode_bc1/3/4/5/7`, `decode_astc_4x4`, `decode_blocks`) and the shared helpers they call; `encode` holds `encode_bc1/3/4/5/7`, `encode_astc_4x4`, `encode_blocks` (emits `decode` once for shared helpers); `text` is the backward-compatible umbrella emitting `decode` once + `encode` once. Emit `tex_codec.decode` alone for decode-only consumers with zero encoder code. |
+| `std/gfx/tex_mip.asm` | `tools/formats/tex_mip.hydro` | `text` | Freestanding RGBA8 2× polyphase mip downsampler (`downsample_mip`, `measure_alpha_coverage`, `preserve_alpha_coverage`). |
+
 ---
 
 ## 2. File Layout
@@ -183,7 +193,7 @@ total_bytes = slice_sz * md
 
 ---
 
-## 7. Semantic Mip Generation (`tex/tex_mip.asm`)
+## 7. Semantic Mip Generation (`std/gfx/tex_mip.asm`)
 
 Freestanding RGBA8 2× polyphase mip downsampler (`downsample_mip`) supporting odd/NPOT dimensions without dropping edge texels (exact area-weighted 3-tap box filter when `src_w` or `src_h` is odd):
 
@@ -196,7 +206,7 @@ Freestanding RGBA8 2× polyphase mip downsampler (`downsample_mip`) supporting o
 
 ---
 
-## 8. Native GPU Block Codecs (`tex/tex_codec.asm`)
+## 8. Native GPU Block Codecs (`std/gfx/tex_codec.asm`)
 
 Freestanding Khronos-compliant `(rgba, w, h, dst, dst_cap) -> (usize, i64)` encoders and reference decoders supporting arbitrary NPOT dimensions via edge-texel clamping in partial 4×4 blocks:
 

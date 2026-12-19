@@ -447,8 +447,15 @@ const assert(sizeof(SeamCtx) == 40)
 
 // ============================================================================
 // Freestanding Library Code (0 bytes emitted on import)
+// Pay-for-what-you-use regions:
+//   decode — reader, validator, and shared math/UTF-8/CRC helpers (no encoder)
+//   encode — encoder, quantizer, and .mexb builder (includes shared helpers)
+//   text   — backward-compatible union of decode + encode via emit_once
 // ============================================================================
-region text
+
+region decode
+
+// Scalar bitcast / sqrt helpers
 
 export function mex_f32_to_bits(x: f32): u32
     local v: f32 = x
@@ -503,7 +510,6 @@ function f64_sqrt(xd: f64): f64
     return g
 end
 
-// Deterministic Newton-Raphson sqrt for finite f32 >= 0 (subnormal-safe, zero libc)
 export function mex_f32_sqrt(x: f32): f32
     if not mex_f32_is_finite(x) or x <= 0.0 then
         return 0.0
@@ -511,9 +517,7 @@ export function mex_f32_sqrt(x: f32): f32
     return f64_sqrt(x as f64) as f32
 end
 
-// ============================================================================
-// Exact Integer-Lattice Encoder / Decoder / Verifier
-// ============================================================================
+// Exact Integer-Lattice Position Decoder
 
 export function mex_grid_scale_f32(grid_exp: i32): (f32, i32)
     if grid_exp < MEX_GRID_EXP_MIN or grid_exp > MEX_GRID_EXP_MAX then
@@ -531,28 +535,6 @@ export function mex_verify_grid_scale(grid_exp: i8, scale_f32: f32): bool
     end
     local expected_bits: u32 = ((127 + e) as u32) << 23
     return mex_f32_to_bits(scale_f32) == expected_bits
-end
-
-export function mex_lattice_encode_vpos(gx: i32, gy: i32, gz: i32, chunk: *const MexVertexChunk, aux_u16: u16, out_vpos: *MexVpos): i32
-    if gx < -MEX_LATTICE_MAX or gx > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
-    if gy < -MEX_LATTICE_MAX or gy > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
-    if gz < -MEX_LATTICE_MAX or gz > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
-
-    local vflags: u8 = ((aux_u16 >> 8) & 0xFF) as u8
-    if (vflags & (~MEX_VFLAG_KNOWN_MASK)) ~= 0 then
-        return MEX_ERR_INVAL
-    end
-
-    local lx: i64 = (gx as i64) - (chunk.base_i32[0] as i64)
-    local ly: i64 = (gy as i64) - (chunk.base_i32[1] as i64)
-    local lz: i64 = (gz as i64) - (chunk.base_i32[2] as i64)
-    if lx < 0 or lx > 65535 or ly < 0 or ly > 65535 or lz < 0 or lz > 65535 then
-        return MEX_ERR_RANGE
-    end
-
-    out_vpos.xy_u16x2 = ((lx as u32) & 0xFFFF) | (((ly as u32) & 0xFFFF) << 16)
-    out_vpos.z_aux_u16x2 = ((lz as u32) & 0xFFFF) | (((aux_u16 as u32) & 0xFFFF) << 16)
-    return MEX_OK
 end
 
 export function mex_lattice_decode_pos(chunk: *const MexVertexChunk, vpos: *const MexVpos, scale_f32: f32, out_pos: *MexDecodedPos): i32
@@ -576,88 +558,12 @@ export function mex_lattice_decode_pos(chunk: *const MexVertexChunk, vpos: *cons
     return MEX_OK
 end
 
-// ============================================================================
-// qtangent32 Pack / Unpack
-// ============================================================================
+// qtangent32 Unpack
 
 function clamp_f32(v: f32, lo: f32, hi: f32): f32
     if v < lo then return lo end
     if v > hi then return hi end
     return v
-end
-
-export function mex_pack_qtangent32(qx: f32, qy: f32, qz: f32, qw: f32, b_sign: f32): u32
-    local x: f32 = 0.0
-    local y: f32 = 0.0
-    local z: f32 = 0.0
-    local w: f32 = 1.0
-    if mex_f32_is_finite(qx) and mex_f32_is_finite(qy) and mex_f32_is_finite(qz) and mex_f32_is_finite(qw) then
-        local dx: f64 = qx as f64
-        local dy: f64 = qy as f64
-        local dz: f64 = qz as f64
-        local dw: f64 = qw as f64
-        local n2: f64 = dx * dx + dy * dy + dz * dz + dw * dw
-        if n2 > 0.0 then
-            local inv: f64 = 1.0 / f64_sqrt(n2)
-            x = (dx * inv) as f32
-            y = (dy * inv) as f32
-            z = (dz * inv) as f32
-            w = (dw * inv) as f32
-        end
-    end
-
-    local q: [4]f32
-    q[0] = x
-    q[1] = y
-    q[2] = z
-    q[3] = w
-
-    local max_idx: u32 = 0
-    local max_abs: f32 = mex_f32_abs(q[0])
-    local i: u32 = 1
-    while i < 4 do
-        local a: f32 = mex_f32_abs(q[i])
-        if a > max_abs then
-            max_abs = a
-            max_idx = i
-        end
-        i += 1
-    end
-
-    // Ensure omitted largest component is non-negative
-    if q[max_idx] < 0.0 then
-        q[0] = -q[0]
-        q[1] = -q[1]
-        q[2] = -q[2]
-        q[3] = -q[3]
-    end
-
-    local c: [3]f32
-    local k: u32 = 0
-    i = 0
-    while i < 4 do
-        if i ~= max_idx then
-            c[k] = q[i]
-            k += 1
-        end
-        i += 1
-    end
-
-    local inv_sqrt2: f32 = 0.70710678
-    local u0: f32 = clamp_f32((c[0] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
-    local u1: f32 = clamp_f32((c[1] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
-    local u2: f32 = clamp_f32((c[2] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
-
-    local p0: u32 = ((u0 * 1023.0 + 0.5) as u32) & 0x3FF
-    local p1: u32 = ((u1 * 1023.0 + 0.5) as u32) & 0x3FF
-    local p2: u32 = ((u2 * 511.0 + 0.5) as u32) & 0x1FF
-
-    local sign_bit: u32 = 0
-    if b_sign < 0.0 then
-        sign_bit = 1
-    end
-
-    return (sign_bit << 31) | ((max_idx & 3) << 29) | (p0 << 19) | (p1 << 9) | p2
 end
 
 export function mex_unpack_qtangent32(packed: u32, out_frame: *MexQuatFrame)
@@ -704,190 +610,7 @@ export function mex_unpack_qtangent32(packed: u32, out_frame: *MexQuatFrame)
     end
 end
 
-// ============================================================================
-// Hamilton Largest-Remainder Skin-Weight Quantizer & Canonicalizer
-// ============================================================================
-
-// Internal helper: merges duplicate joints, quantizes `n` (2 or 4) weights to exact sum `target_sum`
-// and canonicalizes by (weight DESC, joint_idx ASC), zero-weight -> joint 0.
-function hamilton_quantize_n(joints_in: *const u16, weights_in: *const f32, n: u32, target_sum: u32, out_j: *u16, out_q: *u32): i32
-    local mj: [4]u16
-    local mw: [4]f64
-    local w_sum: f64 = 0.0
-    local i: u32 = 0
-    while i < n do
-        local wf: f32 = weights_in[i]
-        if not mex_f32_is_finite(wf) or wf < 0.0 then
-            return MEX_ERR_INVAL
-        end
-        mj[i] = joints_in[i]
-        mw[i] = wf as f64
-        w_sum += wf as f64
-        i += 1
-    end
-
-    // Merge duplicate joint indices before quantization
-    i = 0
-    while i < n do
-        if mw[i] > 0.0 then
-            local k: u32 = i + 1
-            while k < n do
-                if mw[k] > 0.0 and mj[k] == mj[i] then
-                    mw[i] += mw[k]
-                    mw[k] = 0.0
-                    mj[k] = 0
-                end
-                k += 1
-            end
-        end
-        i += 1
-    end
-
-    local j_arr: [4]u16
-    local q_arr: [4]u32
-    local r_arr: [4]f64
-    local used: [4]u8
-
-    if w_sum <= 0.0 then
-        // Degenerate zero-weight vertex: assign full weight to joint 0
-        i = 0
-        while i < n do
-            j_arr[i] = 0
-            q_arr[i] = 0
-            i += 1
-        end
-        q_arr[0] = target_sum
-    else
-        local q_sum: u32 = 0
-        local scale: f64 = target_sum as f64
-        i = 0
-        while i < n do
-            j_arr[i] = mj[i]
-            local scaled: f64 = (mw[i] / w_sum) * scale
-            local fl: u32 = scaled as u32
-            if fl > target_sum then fl = target_sum end
-            q_arr[i] = fl
-            r_arr[i] = scaled - (fl as f64)
-            used[i] = 0
-            q_sum += fl
-            i += 1
-        end
-
-        // Distribute shortfall R = target_sum - q_sum by (r_k DESC, joint_idx ASC)
-        while q_sum < target_sum do
-            local best: u32 = 0
-            local found: bool = false
-            i = 0
-            while i < n do
-                if used[i] == 0 then
-                    if not found then
-                        best = i
-                        found = true
-                    else
-                        if r_arr[i] > r_arr[best] then
-                            best = i
-                        elseif r_arr[i] == r_arr[best] and j_arr[i] < j_arr[best] then
-                            best = i
-                        end
-                    end
-                end
-                i += 1
-            end
-            if not found then
-                break
-            end
-            q_arr[best] += 1
-            used[best] = 1
-            q_sum += 1
-        end
-    end
-
-    // Zero-weight slots canonicalized to joint_idx = 0, weight = 0
-    i = 0
-    while i < n do
-        if q_arr[i] == 0 then
-            j_arr[i] = 0
-        end
-        i += 1
-    end
-
-    // Sort by (weight DESC, joint_idx ASC)
-    i = 0
-    while i < n do
-        local k: u32 = i + 1
-        while k < n do
-            local swap: bool = false
-            if q_arr[k] > q_arr[i] then
-                swap = true
-            elseif q_arr[k] == q_arr[i] and q_arr[k] > 0 and j_arr[k] < j_arr[i] then
-                swap = true
-            end
-            if swap then
-                local tq: u32 = q_arr[i]
-                q_arr[i] = q_arr[k]
-                q_arr[k] = tq
-                local tj: u16 = j_arr[i]
-                j_arr[i] = j_arr[k]
-                j_arr[k] = tj
-            end
-            k += 1
-        end
-        i += 1
-    end
-
-    i = 0
-    while i < n do
-        out_j[i] = j_arr[i]
-        out_q[i] = q_arr[i]
-        i += 1
-    end
-    return MEX_OK
-end
-
-export function mex_quantize_skin4_compact(joints: *const u16, weights: *const f32, out_skin: *MexSkin4Compact): i32
-    local oj: [4]u16
-    local oq: [4]u32
-    local rc: i32 = hamilton_quantize_n(joints, weights, 4, 255, &oj[0], &oq[0])
-    if rc ~= MEX_OK then return rc end
-
-    local i: u32 = 0
-    while i < 4 do
-        if oj[i] > 255 then return MEX_ERR_RANGE end
-        i += 1
-    end
-
-    out_skin.joints_u8x4 = (oj[0] as u32) | ((oj[1] as u32) << 8) | ((oj[2] as u32) << 16) | ((oj[3] as u32) << 24)
-    out_skin.weights_u8x4 = oq[0] | (oq[1] << 8) | (oq[2] << 16) | (oq[3] << 24)
-    return MEX_OK
-end
-
-export function mex_quantize_skin4_wide(joints: *const u16, weights: *const f32, out_skin: *MexSkin4Wide): i32
-    local oj: [4]u16
-    local oq: [4]u32
-    local rc: i32 = hamilton_quantize_n(joints, weights, 4, 65535, &oj[0], &oq[0])
-    if rc ~= MEX_OK then return rc end
-
-    out_skin.joints_01 = (oj[0] as u32) | ((oj[1] as u32) << 16)
-    out_skin.joints_23 = (oj[2] as u32) | ((oj[3] as u32) << 16)
-    out_skin.weights_01 = oq[0] | (oq[1] << 16)
-    out_skin.weights_23 = oq[2] | (oq[3] << 16)
-    return MEX_OK
-end
-
-export function mex_quantize_skin2_bone(joints: *const u16, weights: *const f32, out_skin: *MexSkin2Bone): i32
-    local oj: [4]u16
-    local oq: [4]u32
-    local rc: i32 = hamilton_quantize_n(joints, weights, 2, 65535, &oj[0], &oq[0])
-    if rc ~= MEX_OK then return rc end
-
-    out_skin.joints_u16x2 = (oj[0] as u32) | ((oj[1] as u32) << 16)
-    out_skin.weights_u16x2 = oq[0] | (oq[1] << 16)
-    return MEX_OK
-end
-
-// ============================================================================
-// Extended SKEL Helpers: FNV-1a Bone Name Hash, IBMs & UTF-8 Bone Name Pool
-// ============================================================================
+// Extended SKEL Readers: FNV-1a Bone Name Hash, IBMs & UTF-8 Bone Name Pool
 
 function is_valid_utf8(ptr: *const u8, len: usize): bool
     local i: usize = 0
@@ -935,91 +658,6 @@ export function mex_bone_name_hash(name_ptr: *const u8, name_len: usize): u32
         i += 1
     end
     return h
-end
-
-export function mex_skel_build_extended(inp: *const MexSkelExtInput, dst: *u8, dst_cap: usize): (usize, i32)
-    if inp == (0 as *const MexSkelExtInput) then
-        return 0, MEX_ERR_INVAL
-    end
-    local bone_count: u32 = inp.bone_count
-    if bone_count == 0 then
-        return 0, MEX_OK
-    end
-    local bones: *const MexBone = inp.bones
-    local ibms_f32: *const f32 = inp.ibms_f32
-    local names_flat: *const u8 = inp.names_flat
-    local name_stride: usize = inp.name_stride
-    if bones == (0 as *const MexBone) or ibms_f32 == (0 as *const f32) or names_flat == (0 as *const u8) or name_stride == 0 then
-        return 0, MEX_ERR_INVAL
-    end
-    if dst == (0 as *u8) then
-        return 0, MEX_ERR_NOSPACE
-    end
-
-    local cap64: u64 = dst_cap as u64
-    local bones_bytes: u64 = (bone_count as u64) * 64
-    local base_bytes: u64 = (bone_count as u64) * 128
-    if base_bytes > cap64 then
-        return 0, MEX_ERR_NOSPACE
-    end
-
-    local _p: *u8 = 0 as *u8
-
-    // Validate all IBM floats are finite and all names are strict UTF-8, summing packed name pool size
-    local names_bytes: u64 = 0
-    local i: u32 = 0
-    while i < bone_count do
-        local k: u32 = 0
-        while k < 16 do
-            local fv: f32 = 0.0
-            _p = smem.copy((&fv) as *u8, ((ibms_f32 as usize) + ((i as usize) * 16 + (k as usize)) * 4) as *const u8, 4)
-            if not mex_f32_is_finite(fv) then
-                return 0, MEX_ERR_INVAL
-            end
-            k += 1
-        end
-
-        local slot: *const u8 = ((names_flat as usize) + (i as usize) * name_stride) as *const u8
-        local nlen: usize = 0
-        while nlen < name_stride and slot[nlen] ~= 0 do
-            nlen += 1
-        end
-        if not is_valid_utf8(slot, nlen) then
-            return 0, MEX_ERR_INVAL
-        end
-        local need: u64 = (nlen as u64) + 1
-        if need > (cap64 - base_bytes - names_bytes) then
-            return 0, MEX_ERR_NOSPACE
-        end
-        names_bytes += need
-        i += 1
-    end
-
-    // Write MexBone[bone_count] with deterministic FNV-1a name_hash, then IBMs, then packed NUL-terminated names
-    local name_cur: usize = base_bytes as usize
-    i = 0
-    while i < bone_count do
-        local slot: *const u8 = ((names_flat as usize) + (i as usize) * name_stride) as *const u8
-        local nlen: usize = 0
-        while nlen < name_stride and slot[nlen] ~= 0 do
-            nlen += 1
-        end
-
-        local b: MexBone
-        _p = smem.copy((&b) as *u8, ((bones as usize) + (i as usize) * sizeof(MexBone)) as *const u8, sizeof(MexBone))
-        b.name_hash = mex_bone_name_hash(slot, nlen)
-        _p = smem.copy(((dst as usize) + (i as usize) * sizeof(MexBone)) as *u8, (&b) as *const u8, sizeof(MexBone))
-
-        if nlen > 0 then
-            _p = smem.copy(((dst as usize) + name_cur) as *u8, slot, nlen)
-        end
-        dst[name_cur + nlen] = 0
-        name_cur += nlen + 1
-        i += 1
-    end
-
-    _p = smem.copy(((dst as usize) + (bones_bytes as usize)) as *u8, ibms_f32 as *const u8, bones_bytes as usize)
-    return name_cur, MEX_OK
 end
 
 export function mex_skel_read_ibm(sec_ptr: *const u8, sec: *const MexSectionDesc, bone_idx: u32, out_ibm16: *f32): i32
@@ -1108,9 +746,7 @@ export function mex_skel_read_name(sec_ptr: *const u8, sec: *const MexSectionDes
     return 0, MEX_ERR_INVAL
 end
 
-// ============================================================================
-// Header CRC32C & Path Confinement Helpers
-// ============================================================================
+// Header CRC32C, Path Confinement & Section Stride Validation
 
 export function mex_header_crc32c(hdr: *const MexHeader): u32
     local tmp: MexHeader
@@ -1155,8 +791,6 @@ function check_zero_range(buf: *const u8, start: u64, end_off: u64): bool
     return true
 end
 
-// CRITICAL #1: Enforce exact elem_stride for EVERY fixed-stride section kind.
-// Rejects elem_stride == 0 on all fixed-stride sections and checks exact byte_len parity.
 function validate_section_stride(kind: u32, flags: u32, hdr_flags: u32, elem_count: u32, elem_stride: u32, byte_len: u64): bool
     if (flags & MEX_SEC_F_SKEL_HAS_IBMS_NAMES) ~= 0 and kind ~= MEX_SEC_SKEL then
         return false
@@ -1222,157 +856,7 @@ function validate_section_stride(kind: u32, flags: u32, hdr_flags: u32, elem_cou
     return true
 end
 
-// ============================================================================
-// Deterministic .mexb Builder (CRITICAL #3 overflow-safe, HIGH #4 full auth)
-// ============================================================================
-
-export function mex_build_mexb(opts: *const MexBuildOpts, secs: *const MexBuildSection, sec_count: u32, out_buf: *u8, out_cap: usize): (usize, i32)
-    if sec_count > MEX_MAX_SECTIONS then
-        return 0, MEX_ERR_INVAL
-    end
-    if opts.kind > MEX_KIND_MAT then
-        return 0, MEX_ERR_INVAL
-    end
-    if opts.page_shift ~= 0 and opts.page_shift ~= 12 and opts.page_shift ~= 14 then
-        return 0, MEX_ERR_INVAL
-    end
-    if (opts.flags & (~MEX_HDR_F_KNOWN_MASK)) ~= 0 then
-        return 0, MEX_ERR_INVAL
-    end
-    local scale_f, sc_err = mex_grid_scale_f32(opts.grid_exp as i32)
-    if sc_err ~= MEX_OK then
-        return 0, MEX_ERR_INVAL
-    end
-    if not mex_f32_is_finite(opts.max_morph_disp_m) or opts.max_morph_disp_m < 0.0 then
-        return 0, MEX_ERR_RANGE
-    end
-    if not mex_f32_is_finite(opts.static_conservative_radius) or opts.static_conservative_radius < 0.0 then
-        return 0, MEX_ERR_RANGE
-    end
-
-    local table_end: u64 = 128 + (sec_count as u64) * 32
-    local payload_off: u64 = align16_u64(table_end)
-    if opts.page_shift > 0 then
-        payload_off = (1 as u64) << (opts.page_shift as u64)
-        if payload_off < table_end then
-            return 0, MEX_ERR_INVAL
-        end
-    end
-
-    local cap64: u64 = out_cap as u64
-    if payload_off > cap64 then
-        return 0, MEX_ERR_NOSPACE
-    end
-
-    // Compute exact section offsets with strict overflow checks on every section
-    local descs: [16]MexSectionDesc
-    local cur_off: u64 = payload_off
-    local prev_kind: u32 = 0
-    local i: u32 = 0
-    local _p: *u8 = 0 as *u8
-    while i < sec_count do
-        local s: MexBuildSection
-        _p = smem.copy((&s) as *u8, ((secs as usize) + (i as usize) * sizeof(MexBuildSection)) as *const u8, sizeof(MexBuildSection))
-        if s.kind == 0 or s.kind > MEX_SEC_MAX_KIND or s.kind <= prev_kind then
-            return 0, MEX_ERR_INVAL
-        end
-        if (s.flags & (~MEX_SEC_F_KNOWN_MASK)) ~= 0 then
-            return 0, MEX_ERR_INVAL
-        end
-        local skel_ext: bool = (s.kind == MEX_SEC_SKEL) and ((s.flags & MEX_SEC_F_SKEL_HAS_IBMS_NAMES) ~= 0)
-        if s.elem_stride > 0 and s.kind ~= MEX_SEC_MREF and s.kind ~= MEX_SEC_COLLIDER and not skel_ext then
-            if (s.elem_count as u64) * (s.elem_stride as u64) ~= s.byte_len then
-                return 0, MEX_ERR_INVAL
-            end
-        end
-        if cur_off > 0xFFFFFFFFFFFFFFF0 then
-            return 0, MEX_ERR_NOSPACE
-        end
-        cur_off = align16_u64(cur_off)
-        if s.byte_len > cap64 or cur_off > (cap64 - s.byte_len) then
-            return 0, MEX_ERR_NOSPACE
-        end
-        local d: MexSectionDesc
-        d.kind = s.kind
-        d.flags = s.flags
-        d.byte_off = cur_off
-        d.byte_len = s.byte_len
-        d.elem_count = s.elem_count
-        d.elem_stride = s.elem_stride
-        _p = smem.copy(((&descs[0] as usize) + (i as usize) * sizeof(MexSectionDesc)) as *u8, (&d) as *const u8, sizeof(MexSectionDesc))
-        cur_off += s.byte_len
-        prev_kind = s.kind
-        i += 1
-    end
-
-    local file_bytes: u64 = cur_off
-    if file_bytes > cap64 then
-        return 0, MEX_ERR_NOSPACE
-    end
-
-    // Zero entire output region for deterministic zero-filled padding
-    _p = smem.zero(out_buf, file_bytes as usize)
-
-    // Copy section payloads
-    i = 0
-    while i < sec_count do
-        local s: MexBuildSection
-        local d: MexSectionDesc
-        _p = smem.copy((&s) as *u8, ((secs as usize) + (i as usize) * sizeof(MexBuildSection)) as *const u8, sizeof(MexBuildSection))
-        _p = smem.copy((&d) as *u8, ((&descs[0] as usize) + (i as usize) * sizeof(MexSectionDesc)) as *const u8, sizeof(MexSectionDesc))
-        if s.byte_len > 0 then
-            _p = smem.copy(((out_buf as usize) + (d.byte_off as usize)) as *u8, s.data, s.byte_len as usize)
-        end
-        i += 1
-    end
-
-    // Write section directory at +0x80
-    if sec_count > 0 then
-        _p = smem.copy(((out_buf as usize) + 128) as *u8, (&descs[0]) as *const u8, (sec_count as usize) * sizeof(MexSectionDesc))
-    end
-
-    // Construct MexHeader
-    local hdr: MexHeader
-    _p = smem.zero((&hdr) as *u8, sizeof(MexHeader))
-    hdr.magic = MEX_MAGIC
-    hdr.version = MEX_VERSION
-    hdr.kind = opts.kind
-    hdr.page_shift = opts.page_shift
-    hdr.flags = opts.flags
-    hdr.section_count = sec_count as u16
-    hdr.grid_exp = opts.grid_exp
-    hdr.reserved0 = 0
-    hdr.scale_f32 = scale_f
-    hdr.max_morph_disp_m = opts.max_morph_disp_m
-    hdr.static_conservative_radius = opts.static_conservative_radius
-    hdr.header_crc32c = 0
-    hdr.file_bytes = file_bytes
-    hdr.section_table_off = 128
-    hdr.payload_off = payload_off
-    hdr.payload_bytes = file_bytes - payload_off
-    hdr.vertex_count = opts.vertex_count
-    hdr.meshlet_count = opts.meshlet_count
-    hdr.bone_count = opts.bone_count
-    hdr.clip_count = opts.clip_count
-    hdr.material_count = opts.material_count
-    hdr.lod_count = opts.lod_count
-    hdr.vchunk_count = opts.vchunk_count
-    hdr.reserved1 = 0
-
-    // HIGH #4: Authenticate entire container after header: [0x80 .. file_bytes)
-    blake3.hash(((out_buf as usize) + 128) as *const u8, (file_bytes - 128) as usize, &hdr.payload_blake3[0], 32)
-
-    // Compute header CRC32C
-    hdr.header_crc32c = mex_header_crc32c(&hdr)
-
-    // Copy header to out_buf[0..128]
-    _p = smem.copy(out_buf, (&hdr) as *const u8, sizeof(MexHeader))
-    return file_bytes as usize, MEX_OK
-end
-
-// ============================================================================
-// Section Lookup Helper (unaligned-safe, LOW #13 bounds-checked)
-// ============================================================================
+// Section Lookup & O(V log M + M) Seam-Twin / Morph Validator
 
 export function mex_find_section(buf: *const u8, len: usize, kind: u32, out_sec: *MexSectionDesc): i32
     if len < 128 then return MEX_ERR_INVAL end
@@ -1401,10 +885,6 @@ export function mex_find_section(buf: *const u8, len: usize, kind: u32, out_sec:
     return MEX_ERR_INVAL
 end
 
-// ============================================================================
-// O(V log M + M) Seam-Twin & Morph Validator (CRITICAL #2, HIGH #6, MEDIUM #12)
-// ============================================================================
-
 function hash_lattice_g(gx: i32, gy: i32, gz: i32): u32
     local h: u32 = ((gx as u32) * 0x9E3779B1) ^ ((gy as u32) * 0x85EBCA77) ^ ((gz as u32) * 0xC2B2AE3D)
     h ^= h >> 16
@@ -1419,7 +899,6 @@ function vmorph_key(d: *const MexMorphDelta): u32
     return (v << 16) | t
 end
 
-// O(M) verification: VMORPH entries strictly ascending by (vertex_idx, target_idx) and vertex_idx < vcount
 function validate_vmorph_sorted(buf: *const u8, vmorph_off: usize, vmorph_cnt: u32, vcount: u32): i32
     if vcount > 65536 then
         return MEX_ERR_LIMIT
@@ -1441,7 +920,6 @@ function validate_vmorph_sorted(buf: *const u8, vmorph_off: usize, vmorph_cnt: u
     return MEX_OK
 end
 
-// Binary search for first entry in sorted VMORPH with vertex_idx >= v
 function vmorph_lower_bound(buf: *const u8, vmorph_off: usize, vmorph_cnt: u32, v: u32): u32
     local lo: u32 = 0
     local hi: u32 = vmorph_cnt
@@ -1459,7 +937,6 @@ function vmorph_lower_bound(buf: *const u8, vmorph_off: usize, vmorph_cnt: u32, 
     return lo
 end
 
-// O(log M + k) lockstep comparison of sorted morph deltas for seam twins v0 and v1
 function morph_deltas_match(buf: *const u8, vmorph_off: usize, vmorph_cnt: u32, v0: u32, v1: u32): bool
     local i0: u32 = vmorph_lower_bound(buf, vmorph_off, vmorph_cnt, v0)
     local i1: u32 = vmorph_lower_bound(buf, vmorph_off, vmorph_cnt, v1)
@@ -1488,7 +965,6 @@ function morph_deltas_match(buf: *const u8, vmorph_off: usize, vmorph_cnt: u32, 
     return true
 end
 
-// Validate VSKIN weight sums (255 or 65535) and joint_idx < bone_count (when SKEL present)
 function validate_vskin_section(buf: *const u8, sec_vskin: *const MexSectionDesc, bone_count: u32): i32
     local flags: u32 = sec_vskin.flags
     local cnt: u32 = sec_vskin.elem_count
@@ -1669,10 +1145,6 @@ function validate_seam_twins(ctx: *const SeamCtx, scratch: *u8, scratch_bytes: u
     end
     return MEX_OK
 end
-
-// ============================================================================
-// Snapshot-Before-Validate .mexb Validator
-// ============================================================================
 
 export function mex_validate_mexb(buf: *const u8, len: usize, scratch: *u8, scratch_bytes: usize): i32
     if len < sizeof(MexHeader) then
@@ -2020,4 +1492,524 @@ export function mex_validate_mexb(buf: *const u8, len: usize, scratch: *u8, scra
     return MEX_OK
 end
 
+end // region decode
+
+region encode
+	asm [=[	emit_once decode]=]
+
+// Exact Integer-Lattice Position Encoder
+
+export function mex_lattice_encode_vpos(gx: i32, gy: i32, gz: i32, chunk: *const MexVertexChunk, aux_u16: u16, out_vpos: *MexVpos): i32
+    if gx < -MEX_LATTICE_MAX or gx > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
+    if gy < -MEX_LATTICE_MAX or gy > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
+    if gz < -MEX_LATTICE_MAX or gz > MEX_LATTICE_MAX then return MEX_ERR_RANGE end
+
+    local vflags: u8 = ((aux_u16 >> 8) & 0xFF) as u8
+    if (vflags & (~MEX_VFLAG_KNOWN_MASK)) ~= 0 then
+        return MEX_ERR_INVAL
+    end
+
+    local lx: i64 = (gx as i64) - (chunk.base_i32[0] as i64)
+    local ly: i64 = (gy as i64) - (chunk.base_i32[1] as i64)
+    local lz: i64 = (gz as i64) - (chunk.base_i32[2] as i64)
+    if lx < 0 or lx > 65535 or ly < 0 or ly > 65535 or lz < 0 or lz > 65535 then
+        return MEX_ERR_RANGE
+    end
+
+    out_vpos.xy_u16x2 = ((lx as u32) & 0xFFFF) | (((ly as u32) & 0xFFFF) << 16)
+    out_vpos.z_aux_u16x2 = ((lz as u32) & 0xFFFF) | (((aux_u16 as u32) & 0xFFFF) << 16)
+    return MEX_OK
+end
+
+// qtangent32 Pack (Hamilton Largest-Remainder Skin Quantizer follows)
+
+export function mex_pack_qtangent32(qx: f32, qy: f32, qz: f32, qw: f32, b_sign: f32): u32
+    local x: f32 = 0.0
+    local y: f32 = 0.0
+    local z: f32 = 0.0
+    local w: f32 = 1.0
+    if mex_f32_is_finite(qx) and mex_f32_is_finite(qy) and mex_f32_is_finite(qz) and mex_f32_is_finite(qw) then
+        local dx: f64 = qx as f64
+        local dy: f64 = qy as f64
+        local dz: f64 = qz as f64
+        local dw: f64 = qw as f64
+        local n2: f64 = dx * dx + dy * dy + dz * dz + dw * dw
+        if n2 > 0.0 then
+            local inv: f64 = 1.0 / f64_sqrt(n2)
+            x = (dx * inv) as f32
+            y = (dy * inv) as f32
+            z = (dz * inv) as f32
+            w = (dw * inv) as f32
+        end
+    end
+
+    local q: [4]f32
+    q[0] = x
+    q[1] = y
+    q[2] = z
+    q[3] = w
+
+    local max_idx: u32 = 0
+    local max_abs: f32 = mex_f32_abs(q[0])
+    local i: u32 = 1
+    while i < 4 do
+        local a: f32 = mex_f32_abs(q[i])
+        if a > max_abs then
+            max_abs = a
+            max_idx = i
+        end
+        i += 1
+    end
+
+    // Ensure omitted largest component is non-negative
+    if q[max_idx] < 0.0 then
+        q[0] = -q[0]
+        q[1] = -q[1]
+        q[2] = -q[2]
+        q[3] = -q[3]
+    end
+
+    local c: [3]f32
+    local k: u32 = 0
+    i = 0
+    while i < 4 do
+        if i ~= max_idx then
+            c[k] = q[i]
+            k += 1
+        end
+        i += 1
+    end
+
+    local inv_sqrt2: f32 = 0.70710678
+    local u0: f32 = clamp_f32((c[0] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
+    local u1: f32 = clamp_f32((c[1] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
+    local u2: f32 = clamp_f32((c[2] + inv_sqrt2) / (2.0 * inv_sqrt2), 0.0, 1.0)
+
+    local p0: u32 = ((u0 * 1023.0 + 0.5) as u32) & 0x3FF
+    local p1: u32 = ((u1 * 1023.0 + 0.5) as u32) & 0x3FF
+    local p2: u32 = ((u2 * 511.0 + 0.5) as u32) & 0x1FF
+
+    local sign_bit: u32 = 0
+    if b_sign < 0.0 then
+        sign_bit = 1
+    end
+
+    return (sign_bit << 31) | ((max_idx & 3) << 29) | (p0 << 19) | (p1 << 9) | p2
+end
+
+// Hamilton Largest-Remainder Skin-Weight Quantizer & Canonicalizer
+
+function hamilton_quantize_n(joints_in: *const u16, weights_in: *const f32, n: u32, target_sum: u32, out_j: *u16, out_q: *u32): i32
+    local mj: [4]u16
+    local mw: [4]f64
+    local w_sum: f64 = 0.0
+    local i: u32 = 0
+    while i < n do
+        local wf: f32 = weights_in[i]
+        if not mex_f32_is_finite(wf) or wf < 0.0 then
+            return MEX_ERR_INVAL
+        end
+        mj[i] = joints_in[i]
+        mw[i] = wf as f64
+        w_sum += wf as f64
+        i += 1
+    end
+
+    // Merge duplicate joint indices before quantization
+    i = 0
+    while i < n do
+        if mw[i] > 0.0 then
+            local k: u32 = i + 1
+            while k < n do
+                if mw[k] > 0.0 and mj[k] == mj[i] then
+                    mw[i] += mw[k]
+                    mw[k] = 0.0
+                    mj[k] = 0
+                end
+                k += 1
+            end
+        end
+        i += 1
+    end
+
+    local j_arr: [4]u16
+    local q_arr: [4]u32
+    local r_arr: [4]f64
+    local used: [4]u8
+
+    if w_sum <= 0.0 then
+        // Degenerate zero-weight vertex: assign full weight to joint 0
+        i = 0
+        while i < n do
+            j_arr[i] = 0
+            q_arr[i] = 0
+            i += 1
+        end
+        q_arr[0] = target_sum
+    else
+        local q_sum: u32 = 0
+        local scale: f64 = target_sum as f64
+        i = 0
+        while i < n do
+            j_arr[i] = mj[i]
+            local scaled: f64 = (mw[i] / w_sum) * scale
+            local fl: u32 = scaled as u32
+            if fl > target_sum then fl = target_sum end
+            q_arr[i] = fl
+            r_arr[i] = scaled - (fl as f64)
+            used[i] = 0
+            q_sum += fl
+            i += 1
+        end
+
+        // Distribute shortfall R = target_sum - q_sum by (r_k DESC, joint_idx ASC)
+        while q_sum < target_sum do
+            local best: u32 = 0
+            local found: bool = false
+            i = 0
+            while i < n do
+                if used[i] == 0 then
+                    if not found then
+                        best = i
+                        found = true
+                    else
+                        if r_arr[i] > r_arr[best] then
+                            best = i
+                        elseif r_arr[i] == r_arr[best] and j_arr[i] < j_arr[best] then
+                            best = i
+                        end
+                    end
+                end
+                i += 1
+            end
+            if not found then
+                break
+            end
+            q_arr[best] += 1
+            used[best] = 1
+            q_sum += 1
+        end
+    end
+
+    // Zero-weight slots canonicalized to joint_idx = 0, weight = 0
+    i = 0
+    while i < n do
+        if q_arr[i] == 0 then
+            j_arr[i] = 0
+        end
+        i += 1
+    end
+
+    // Sort by (weight DESC, joint_idx ASC)
+    i = 0
+    while i < n do
+        local k: u32 = i + 1
+        while k < n do
+            local swap: bool = false
+            if q_arr[k] > q_arr[i] then
+                swap = true
+            elseif q_arr[k] == q_arr[i] and q_arr[k] > 0 and j_arr[k] < j_arr[i] then
+                swap = true
+            end
+            if swap then
+                local tq: u32 = q_arr[i]
+                q_arr[i] = q_arr[k]
+                q_arr[k] = tq
+                local tj: u16 = j_arr[i]
+                j_arr[i] = j_arr[k]
+                j_arr[k] = tj
+            end
+            k += 1
+        end
+        i += 1
+    end
+
+    i = 0
+    while i < n do
+        out_j[i] = j_arr[i]
+        out_q[i] = q_arr[i]
+        i += 1
+    end
+    return MEX_OK
+end
+
+export function mex_quantize_skin4_compact(joints: *const u16, weights: *const f32, out_skin: *MexSkin4Compact): i32
+    local oj: [4]u16
+    local oq: [4]u32
+    local rc: i32 = hamilton_quantize_n(joints, weights, 4, 255, &oj[0], &oq[0])
+    if rc ~= MEX_OK then return rc end
+
+    local i: u32 = 0
+    while i < 4 do
+        if oj[i] > 255 then return MEX_ERR_RANGE end
+        i += 1
+    end
+
+    out_skin.joints_u8x4 = (oj[0] as u32) | ((oj[1] as u32) << 8) | ((oj[2] as u32) << 16) | ((oj[3] as u32) << 24)
+    out_skin.weights_u8x4 = oq[0] | (oq[1] << 8) | (oq[2] << 16) | (oq[3] << 24)
+    return MEX_OK
+end
+
+export function mex_quantize_skin4_wide(joints: *const u16, weights: *const f32, out_skin: *MexSkin4Wide): i32
+    local oj: [4]u16
+    local oq: [4]u32
+    local rc: i32 = hamilton_quantize_n(joints, weights, 4, 65535, &oj[0], &oq[0])
+    if rc ~= MEX_OK then return rc end
+
+    out_skin.joints_01 = (oj[0] as u32) | ((oj[1] as u32) << 16)
+    out_skin.joints_23 = (oj[2] as u32) | ((oj[3] as u32) << 16)
+    out_skin.weights_01 = oq[0] | (oq[1] << 16)
+    out_skin.weights_23 = oq[2] | (oq[3] << 16)
+    return MEX_OK
+end
+
+export function mex_quantize_skin2_bone(joints: *const u16, weights: *const f32, out_skin: *MexSkin2Bone): i32
+    local oj: [4]u16
+    local oq: [4]u32
+    local rc: i32 = hamilton_quantize_n(joints, weights, 2, 65535, &oj[0], &oq[0])
+    if rc ~= MEX_OK then return rc end
+
+    out_skin.joints_u16x2 = (oj[0] as u32) | ((oj[1] as u32) << 16)
+    out_skin.weights_u16x2 = oq[0] | (oq[1] << 16)
+    return MEX_OK
+end
+
+// Extended SKEL Builder: FNV-1a Bone Name Hash, IBMs & UTF-8 Bone Name Pool
+
+export function mex_skel_build_extended(inp: *const MexSkelExtInput, dst: *u8, dst_cap: usize): (usize, i32)
+    if inp == (0 as *const MexSkelExtInput) then
+        return 0, MEX_ERR_INVAL
+    end
+    local bone_count: u32 = inp.bone_count
+    if bone_count == 0 then
+        return 0, MEX_OK
+    end
+    local bones: *const MexBone = inp.bones
+    local ibms_f32: *const f32 = inp.ibms_f32
+    local names_flat: *const u8 = inp.names_flat
+    local name_stride: usize = inp.name_stride
+    if bones == (0 as *const MexBone) or ibms_f32 == (0 as *const f32) or names_flat == (0 as *const u8) or name_stride == 0 then
+        return 0, MEX_ERR_INVAL
+    end
+    if dst == (0 as *u8) then
+        return 0, MEX_ERR_NOSPACE
+    end
+
+    local cap64: u64 = dst_cap as u64
+    local bones_bytes: u64 = (bone_count as u64) * 64
+    local base_bytes: u64 = (bone_count as u64) * 128
+    if base_bytes > cap64 then
+        return 0, MEX_ERR_NOSPACE
+    end
+
+    local _p: *u8 = 0 as *u8
+
+    // Validate all IBM floats are finite and all names are strict UTF-8, summing packed name pool size
+    local names_bytes: u64 = 0
+    local i: u32 = 0
+    while i < bone_count do
+        local k: u32 = 0
+        while k < 16 do
+            local fv: f32 = 0.0
+            _p = smem.copy((&fv) as *u8, ((ibms_f32 as usize) + ((i as usize) * 16 + (k as usize)) * 4) as *const u8, 4)
+            if not mex_f32_is_finite(fv) then
+                return 0, MEX_ERR_INVAL
+            end
+            k += 1
+        end
+
+        local slot: *const u8 = ((names_flat as usize) + (i as usize) * name_stride) as *const u8
+        local nlen: usize = 0
+        while nlen < name_stride and slot[nlen] ~= 0 do
+            nlen += 1
+        end
+        if not is_valid_utf8(slot, nlen) then
+            return 0, MEX_ERR_INVAL
+        end
+        local need: u64 = (nlen as u64) + 1
+        if need > (cap64 - base_bytes - names_bytes) then
+            return 0, MEX_ERR_NOSPACE
+        end
+        names_bytes += need
+        i += 1
+    end
+
+    // Write MexBone[bone_count] with deterministic FNV-1a name_hash, then IBMs, then packed NUL-terminated names
+    local name_cur: usize = base_bytes as usize
+    i = 0
+    while i < bone_count do
+        local slot: *const u8 = ((names_flat as usize) + (i as usize) * name_stride) as *const u8
+        local nlen: usize = 0
+        while nlen < name_stride and slot[nlen] ~= 0 do
+            nlen += 1
+        end
+
+        local b: MexBone
+        _p = smem.copy((&b) as *u8, ((bones as usize) + (i as usize) * sizeof(MexBone)) as *const u8, sizeof(MexBone))
+        b.name_hash = mex_bone_name_hash(slot, nlen)
+        _p = smem.copy(((dst as usize) + (i as usize) * sizeof(MexBone)) as *u8, (&b) as *const u8, sizeof(MexBone))
+
+        if nlen > 0 then
+            _p = smem.copy(((dst as usize) + name_cur) as *u8, slot, nlen)
+        end
+        dst[name_cur + nlen] = 0
+        name_cur += nlen + 1
+        i += 1
+    end
+
+    _p = smem.copy(((dst as usize) + (bones_bytes as usize)) as *u8, ibms_f32 as *const u8, bones_bytes as usize)
+    return name_cur, MEX_OK
+end
+
+// Deterministic .mexb Builder (overflow-safe, full authentication)
+
+export function mex_build_mexb(opts: *const MexBuildOpts, secs: *const MexBuildSection, sec_count: u32, out_buf: *u8, out_cap: usize): (usize, i32)
+    if sec_count > MEX_MAX_SECTIONS then
+        return 0, MEX_ERR_INVAL
+    end
+    if opts.kind > MEX_KIND_MAT then
+        return 0, MEX_ERR_INVAL
+    end
+    if opts.page_shift ~= 0 and opts.page_shift ~= 12 and opts.page_shift ~= 14 then
+        return 0, MEX_ERR_INVAL
+    end
+    if (opts.flags & (~MEX_HDR_F_KNOWN_MASK)) ~= 0 then
+        return 0, MEX_ERR_INVAL
+    end
+    local scale_f, sc_err = mex_grid_scale_f32(opts.grid_exp as i32)
+    if sc_err ~= MEX_OK then
+        return 0, MEX_ERR_INVAL
+    end
+    if not mex_f32_is_finite(opts.max_morph_disp_m) or opts.max_morph_disp_m < 0.0 then
+        return 0, MEX_ERR_RANGE
+    end
+    if not mex_f32_is_finite(opts.static_conservative_radius) or opts.static_conservative_radius < 0.0 then
+        return 0, MEX_ERR_RANGE
+    end
+
+    local table_end: u64 = 128 + (sec_count as u64) * 32
+    local payload_off: u64 = align16_u64(table_end)
+    if opts.page_shift > 0 then
+        payload_off = (1 as u64) << (opts.page_shift as u64)
+        if payload_off < table_end then
+            return 0, MEX_ERR_INVAL
+        end
+    end
+
+    local cap64: u64 = out_cap as u64
+    if payload_off > cap64 then
+        return 0, MEX_ERR_NOSPACE
+    end
+
+    // Compute exact section offsets with strict overflow checks on every section
+    local descs: [16]MexSectionDesc
+    local cur_off: u64 = payload_off
+    local prev_kind: u32 = 0
+    local i: u32 = 0
+    local _p: *u8 = 0 as *u8
+    while i < sec_count do
+        local s: MexBuildSection
+        _p = smem.copy((&s) as *u8, ((secs as usize) + (i as usize) * sizeof(MexBuildSection)) as *const u8, sizeof(MexBuildSection))
+        if s.kind == 0 or s.kind > MEX_SEC_MAX_KIND or s.kind <= prev_kind then
+            return 0, MEX_ERR_INVAL
+        end
+        if (s.flags & (~MEX_SEC_F_KNOWN_MASK)) ~= 0 then
+            return 0, MEX_ERR_INVAL
+        end
+        local skel_ext: bool = (s.kind == MEX_SEC_SKEL) and ((s.flags & MEX_SEC_F_SKEL_HAS_IBMS_NAMES) ~= 0)
+        if s.elem_stride > 0 and s.kind ~= MEX_SEC_MREF and s.kind ~= MEX_SEC_COLLIDER and not skel_ext then
+            if (s.elem_count as u64) * (s.elem_stride as u64) ~= s.byte_len then
+                return 0, MEX_ERR_INVAL
+            end
+        end
+        if cur_off > 0xFFFFFFFFFFFFFFF0 then
+            return 0, MEX_ERR_NOSPACE
+        end
+        cur_off = align16_u64(cur_off)
+        if s.byte_len > cap64 or cur_off > (cap64 - s.byte_len) then
+            return 0, MEX_ERR_NOSPACE
+        end
+        local d: MexSectionDesc
+        d.kind = s.kind
+        d.flags = s.flags
+        d.byte_off = cur_off
+        d.byte_len = s.byte_len
+        d.elem_count = s.elem_count
+        d.elem_stride = s.elem_stride
+        _p = smem.copy(((&descs[0] as usize) + (i as usize) * sizeof(MexSectionDesc)) as *u8, (&d) as *const u8, sizeof(MexSectionDesc))
+        cur_off += s.byte_len
+        prev_kind = s.kind
+        i += 1
+    end
+
+    local file_bytes: u64 = cur_off
+    if file_bytes > cap64 then
+        return 0, MEX_ERR_NOSPACE
+    end
+
+    // Zero entire output region for deterministic zero-filled padding
+    _p = smem.zero(out_buf, file_bytes as usize)
+
+    // Copy section payloads
+    i = 0
+    while i < sec_count do
+        local s: MexBuildSection
+        local d: MexSectionDesc
+        _p = smem.copy((&s) as *u8, ((secs as usize) + (i as usize) * sizeof(MexBuildSection)) as *const u8, sizeof(MexBuildSection))
+        _p = smem.copy((&d) as *u8, ((&descs[0] as usize) + (i as usize) * sizeof(MexSectionDesc)) as *const u8, sizeof(MexSectionDesc))
+        if s.byte_len > 0 then
+            _p = smem.copy(((out_buf as usize) + (d.byte_off as usize)) as *u8, s.data, s.byte_len as usize)
+        end
+        i += 1
+    end
+
+    // Write section directory at +0x80
+    if sec_count > 0 then
+        _p = smem.copy(((out_buf as usize) + 128) as *u8, (&descs[0]) as *const u8, (sec_count as usize) * sizeof(MexSectionDesc))
+    end
+
+    // Construct MexHeader
+    local hdr: MexHeader
+    _p = smem.zero((&hdr) as *u8, sizeof(MexHeader))
+    hdr.magic = MEX_MAGIC
+    hdr.version = MEX_VERSION
+    hdr.kind = opts.kind
+    hdr.page_shift = opts.page_shift
+    hdr.flags = opts.flags
+    hdr.section_count = sec_count as u16
+    hdr.grid_exp = opts.grid_exp
+    hdr.reserved0 = 0
+    hdr.scale_f32 = scale_f
+    hdr.max_morph_disp_m = opts.max_morph_disp_m
+    hdr.static_conservative_radius = opts.static_conservative_radius
+    hdr.header_crc32c = 0
+    hdr.file_bytes = file_bytes
+    hdr.section_table_off = 128
+    hdr.payload_off = payload_off
+    hdr.payload_bytes = file_bytes - payload_off
+    hdr.vertex_count = opts.vertex_count
+    hdr.meshlet_count = opts.meshlet_count
+    hdr.bone_count = opts.bone_count
+    hdr.clip_count = opts.clip_count
+    hdr.material_count = opts.material_count
+    hdr.lod_count = opts.lod_count
+    hdr.vchunk_count = opts.vchunk_count
+    hdr.reserved1 = 0
+
+    // HIGH #4: Authenticate entire container after header: [0x80 .. file_bytes)
+    blake3.hash(((out_buf as usize) + 128) as *const u8, (file_bytes - 128) as usize, &hdr.payload_blake3[0], 32)
+
+    // Compute header CRC32C
+    hdr.header_crc32c = mex_header_crc32c(&hdr)
+
+    // Copy header to out_buf[0..128]
+    _p = smem.copy(out_buf, (&hdr) as *const u8, sizeof(MexHeader))
+    return file_bytes as usize, MEX_OK
+end
+
+end // region encode
+
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
 end // region text

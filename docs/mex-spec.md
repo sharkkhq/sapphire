@@ -7,8 +7,8 @@
 - **Single Canonical Coordinate System**: Y-up, right-handed (`+X` right, `+Y` up, `+Z` toward viewer), `1.0 unit = 1.0 meter`, Counter-Clockwise (CCW) front-face winding, `(0, 0)` top-left texture UVs, `+Y` tangent-space normal maps with explicit `bitangent_sign` in `qtangent32` bit 31. Headers carry zero axis/handedness/winding flags.
 - **Explicit Refusals**: No embedded scripts or IK VMs, no raw shader source strings, no scene graphs/cameras/lights, no external URIs or path traversals (`..`, leading `/`, `\`, `:`), no serial arithmetic/range coders, and no `>= 4,096`-vertex inline ASCII dumps in `.mex`.
 - **Companion Formats**:
-  - Textures are content-addressed **`TEX1`** (`.tex`, `sharkkhq/tex`) assets referenced by `BLAKE3-256` hash.
-  - Archive streaming pairs `mex_filter`-pre-filtered `.mexb` payloads with **`SPK1`** (`sharkkhq/spk`) `64 KiB` LZ4/ZSTD chunks.
+  - Textures are content-addressed **`TEX1`** (`.tex`, `std/gfx/tex.asm`) assets referenced by `BLAKE3-256` hash.
+  - Archive streaming pairs `mex_filter`-pre-filtered `.mexb` payloads with **`SPK1`** (`std/storage/spk.asm`) `64 KiB` LZ4/ZSTD chunks.
 
 ---
 
@@ -171,3 +171,16 @@ When `MEX_MAT_F_LAYER_BLEND` (`1 << 12`) is set in `MexMaterialParams.material_f
 1. **Snapshot-Before-Validate**: `mex_validate_mexb` and `mex_validate_mats` copy headers and section directories into private memory before inspecting any field (safe against both TOCTOU races and unaligned input buffers).
 2. **Full-File Cryptographic Integrity**: `header_crc32c` (Castagnoli CRC32C over `[0x00..0x80)` with field zeroed) and `payload_blake3` (`BLAKE3-256` over **`[0x80..file_bytes)`**, covering `MexSectionDesc[]`, Page-0 padding, and all section payloads, compared in constant time via `ct_eq`) authenticate 100% of the container with zero unauthenticated bytes. All Page-0 and inter-section alignment padding bytes MUST be `0x00`.
 3. **Strict Bounds & Fixed Strides**: Every fixed-stride section kind enforces its exact normative `elem_stride` (`!= 0`), `MexHeader` counts match actual section element counts, vertex attribute/skin/morph sections require `VCHUNKS`, all arithmetic is overflow-checked against `file_bytes`, and `MREF` hints refuse `..`, leading `/`, `\`, `:`, and control characters.
+
+---
+
+## 8. Pay-for-What-You-Use Library Regions (`decode` / `encode` / `text`)
+
+`std/gfx/mex.asm` (compiled from `tools/formats/mex.hydro`) and `std/gfx/mex_filter.asm` (compiled from `tools/formats/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
+
+- **`mex.decode`**: shared math, UTF-8, CRC32C, alignment, and section-stride validation helpers plus all read/validate exports (`mex_lattice_decode_pos`, `mex_unpack_qtangent32`, `mex_skel_read_ibm`, `mex_skel_read_name`, `mex_find_section`, `mex_validate_mexb`). Standalone `emit mex.decode` has **zero references** to any encoder/builder function.
+- **`mex.encode`**: all encode/quantize/build exports and encoder-only helpers (`mex_lattice_encode_vpos`, `mex_pack_qtangent32`, `mex_quantize_skin2_bone`, `mex_quantize_skin4_compact`, `mex_quantize_skin4_wide`, `mex_skel_build_extended`, `mex_build_mexb`). Self-emits `emit_once decode` for shared helpers.
+- **`mex.text`**: backward-compatible union of `decode` and `encode` via `emit_once`, preserving all prior entry points.
+- **`mflt.decode`**: inverse filter exports and helpers (`ranges_overlap`, `transpose_decode`, `vpos_decode`, `mverts_u16_decode`, `mtris_u8_decode`, `mex_filter_decode`). Standalone `emit mflt.decode` has **zero references** to any encoder function.
+- **`mflt.encode`**: forward filter exports and helpers (`transpose_encode`, `vpos_encode`, `mverts_u16_encode`, `mtris_u8_encode`, `mex_filter_encode`). Self-emits `emit_once decode`.
+- **`mflt.text`**: backward-compatible union of `decode` and `encode` via `emit_once`.
