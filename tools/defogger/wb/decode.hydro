@@ -969,19 +969,23 @@ export function decode_ir3(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	d.width = 4
 
 	local cat: u32 = (hi >> 29) & 7
-	// Sync/control flags in hi word: (sy)=bit28, (ss)=bit27, (jp)=bit26
+	// Sync/control flags (verified against std/gpu/adreno/ir3.asm & Mesa ir3-cat{0..7}.xml):
+	//   (sy) = bit 60 = hi[28] (all categories)
+	//   (jp) = bit 59 = hi[27] (all categories)
+	//   (ss) = bit 44 = hi[12] (Cat 0..4 only; bit 44 is TYPE on Cat5 and base_g on Cat6)
 	local gflg: u8 = 0
 	if ((hi >> 28) & 1) ~= 0 then gflg = gflg | 1 end // GPUF_SY
-	if ((hi >> 27) & 1) ~= 0 then gflg = gflg | 2 end // GPUF_SS
-	if ((hi >> 26) & 1) ~= 0 then gflg = gflg | 4 end // GPUF_JP
+	if cat <= 4 and ((hi >> 12) & 1) ~= 0 then gflg = gflg | 2 end // GPUF_SS
+	if ((hi >> 27) & 1) ~= 0 then gflg = gflg | 4 end // GPUF_JP
 	d.gpu_flags = gflg
 
 	if cat == 0 then
-		local opc: u32 = (hi >> 21) & 0x1f
+		// Cat0: opc at bits [58:55] = hi[26:23]
+		local opc: u32 = (hi >> 23) & 0xf
 		if opc == 0 then
 			d.op_kind = 0 // nop
 		elseif opc == 1 or opc == 2 or opc == 3 then
-			local rel: u64 = _sext((lo & 0xffff) as u64, 16) * 8
+			local rel: u64 = _sext(lo as u64, 32) * 8
 			d.target = va + rel
 			d.imm = rel
 			if opc == 1 then d.cf = 2 d.op_kind = 37
@@ -991,6 +995,8 @@ export function decode_ir3(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		elseif opc == 4 then
 			d.cf = 6
 			d.op_kind = 38 // ret
+		elseif opc == 5 then
+			d.op_kind = 39 // kill
 		elseif opc == 6 then
 			d.cf = 6
 			d.op_kind = 38 // end
@@ -998,103 +1004,177 @@ export function decode_ir3(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		end
 		return true
 	elseif cat == 1 then
-		// mov / cov
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		// Cat1 (mov / cov): dst at [39:32]=hi[7:0], src_kind at [54:53]=hi[22:21]
+		// src_kind: 0=GPR (lo[7:0]), 1=CONST (lo[10:0]), 2=IMM (lo[31:0])
+		local dst: i16 = (hi & 0xff) as i16
+		local src_kind: u32 = (hi >> 21) & 3
 		d.rd = dst
-		d.rn = src0
-		d.op_kind = 2 // MOV
 		if dst < 64 then d.writes_mask = _bit(dst) end
-		if src0 < 64 then d.reads_mask = _bit(src0) end
+		if src_kind == 0 then
+			local src0: i16 = (lo & 0xff) as i16
+			d.rn = src0
+			d.op_kind = 2 // MOV / COV
+			if src0 < 64 then d.reads_mask = _bit(src0) end
+		elseif src_kind == 2 then
+			d.imm = lo as u64
+			d.op_kind = 1 // CONST (mov imm)
+		else
+			d.imm = (lo & 0x7ff) as u64
+			d.op_kind = 2 // MOV from c[slot]
+		end
 		return true
 	elseif cat == 2 then
-		// 2-source ALU
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
-		local src1: i16 = ((lo >> 16) & 0xff) as i16
+		// Cat2 (2-source ALU / bary.f): opc at [58:53]=hi[26:21], dst at [39:32]=hi[7:0],
+		// ms1 at [15:0]=lo[15:0], ms2 at [31:16]=lo[31:16]; multisrc [13:12]==0 => GPR in [7:0]
+		local dst: i16 = (hi & 0xff) as i16
+		local ms1: u32 = lo & 0xffff
+		local ms2: u32 = (lo >> 16) & 0xffff
 		local opc: u32 = (hi >> 21) & 0x3f
 		d.rd = dst
-		d.rn = src0
-		d.rm = src1
 		d.imm = opc as u64
 		if ((hi >> 10) & 1) ~= 0 then d.gpu_flags = d.gpu_flags | 8 end // SAT
 		if dst < 64 then d.writes_mask = _bit(dst) end
-		if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
-		if src1 < 64 then d.reads_mask = d.reads_mask | _bit(src1) end
-		if opc == 0 or opc == 16 or opc == 17 then d.op_kind = 3
-		elseif opc == 1 or opc == 18 or opc == 19 then d.op_kind = 4
-		elseif opc == 2 or opc == 22 then d.op_kind = 5
-		elseif opc == 26 then d.op_kind = 11
-		elseif opc == 27 then d.op_kind = 12
-		elseif opc == 29 then d.op_kind = 13
+		if ((ms1 >> 12) & 3) == 0 then
+			local s0: i16 = (ms1 & 0xff) as i16
+			d.rn = s0
+			if s0 < 64 then d.reads_mask = d.reads_mask | _bit(s0) end
+		end
+		// Unary Cat2 ops have no src2 (do not treat ms2=0 as reading r0.x)
+		local is_unary: bool = opc == 6 or (opc >= 9 and opc <= 13) or opc == 30 or opc == 33 or opc == 34 or opc == 35 or opc == 37 or opc == 43 or opc == 53
+		if not is_unary and ((ms2 >> 12) & 3) == 0 then
+			local s1: i16 = (ms2 & 0xff) as i16
+			d.rm = s1
+			if s1 < 64 then d.reads_mask = d.reads_mask | _bit(s1) end
+		end
+		if opc == 0 or opc == 16 then d.op_kind = 3
+		elseif opc == 18 then d.op_kind = 4
+		elseif opc == 3 or opc == 48 or opc == 50 then d.op_kind = 5
+		elseif opc == 28 then d.op_kind = 11
+		elseif opc == 29 then d.op_kind = 12
+		elseif opc == 31 then d.op_kind = 13
+		elseif opc == 54 then d.op_kind = 15
+		elseif opc == 55 then d.op_kind = 16
+		elseif opc == 56 then d.op_kind = 17
 		else d.op_kind = 3
 		end
 		return true
 	elseif cat == 3 then
-		// 3-source ALU (mad/fma/sel)
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
-		local src1: i16 = ((lo >> 16) & 0xff) as i16
-		local src2: i16 = ((hi >> 0) & 0xff) as i16
+		// Cat3 (3-source ALU: mad.f32, sel.b32): opc at [58:55]=hi[26:23], dst at [39:32]=hi[7:0],
+		// ms1 at [15:0]=lo[15:0], s2 (GPR) at [54:47]=hi[22:15], ms3 at [31:16]=lo[31:16]
+		local dst: i16 = (hi & 0xff) as i16
+		local ms1: u32 = lo & 0xffff
+		local s2: i16 = ((hi >> 15) & 0xff) as i16
+		local ms3: u32 = (lo >> 16) & 0xffff
+		local opc: u32 = (hi >> 23) & 0xf
 		d.rd = dst
-		d.rn = src0
-		d.rm = src1
-		d.ra = src2
-		d.op_kind = 5 // MUL/FMA
+		d.rm = s2
+		if opc == 8 then d.op_kind = 29 else d.op_kind = 5 end // sel.b32 vs mad/fma
 		if dst < 64 then d.writes_mask = _bit(dst) end
-		if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
-		if src1 < 64 then d.reads_mask = d.reads_mask | _bit(src1) end
-		if src2 < 64 then d.reads_mask = d.reads_mask | _bit(src2) end
+		if ((ms1 >> 12) & 3) == 0 then
+			local s0: i16 = (ms1 & 0xff) as i16
+			d.rn = s0
+			if s0 < 64 then d.reads_mask = d.reads_mask | _bit(s0) end
+		end
+		if s2 < 64 then d.reads_mask = d.reads_mask | _bit(s2) end
+		if ((ms3 >> 12) & 3) == 0 then
+			local s3: i16 = (ms3 & 0xff) as i16
+			d.ra = s3
+			if s3 < 64 then d.reads_mask = d.reads_mask | _bit(s3) end
+		end
 		return true
 	elseif cat == 4 then
-		// SFU (rcp/rsq/log2/exp2/sin/cos/sqrt) — asynchronous SFU pipeline (needs (ss) before read!)
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		// Cat4 (SFU: rcp/rsq/log2/exp2/sin/cos/sqrt): opc at [58:53]=hi[26:21],
+		// dst at [39:32]=hi[7:0], src_m (multisrc) at [15:0]=lo[15:0]
+		local dst: i16 = (hi & 0xff) as i16
+		local src_m: u32 = lo & 0xffff
 		d.rd = dst
-		d.rn = src0
 		d.op_kind = 6 // SFU op
 		d.gpu_flags = d.gpu_flags | 64 // marks SFU producer (needs ss)
 		if dst < 64 then d.writes_mask = _bit(dst) end
-		if src0 < 64 then d.reads_mask = _bit(src0) end
+		if ((src_m >> 12) & 3) == 0 then
+			local s0: i16 = (src_m & 0xff) as i16
+			d.rn = s0
+			if s0 < 64 then d.reads_mask = _bit(s0) end
+		end
 		return true
 	elseif cat == 5 then
-		// TEX (sam/isam) — asynchronous texture pipeline (needs (sy) before read!)
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
+		// Cat5 (TEX: sam/saml/dsx/dsy): opc at [58:54]=hi[26:22], wrmask at [43:40]=hi[11:8],
+		// dst at [39:32]=hi[7:0], src1 at [8:1]=lo[8:1], src2 (saml opc=5) at [16:9]=lo[16:9]
+		local opc: u32 = (hi >> 22) & 0x1f
+		local wrmask: u32 = (hi >> 8) & 0xf
+		local dst: i16 = (hi & 0xff) as i16
+		local src0: i16 = ((lo >> 1) & 0xff) as i16
 		d.rd = dst
 		d.rn = src0
 		d.op_kind = 45 // TEX
 		d.mem_rw = 1
 		d.gpu_flags = d.gpu_flags | 128 // GPUF_NEEDS_SY
-		if dst < 64 then d.writes_mask = _bit(dst) end
-		if src0 < 64 then d.reads_mask = _bit(src0) end
+		if wrmask == 0 then
+			if dst < 64 then d.writes_mask = _bit(dst) end
+		else
+			local ch: u32 = 0
+			while ch < 4 do
+				if ((wrmask >> ch) & 1) ~= 0 then
+					local r_ch: i16 = dst + (ch as i16)
+					if r_ch < 64 then d.writes_mask = d.writes_mask | _bit(r_ch) end
+				end
+				ch = ch + 1
+			end
+		end
+		if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+		if (opc == 3 or opc == 5) and (src0 + 1) < 64 then
+			d.reads_mask = d.reads_mask | _bit(src0 + 1)
+		end
+		if opc == 5 then
+			local src2: i16 = ((lo >> 9) & 0xff) as i16
+			d.rm = src2
+			if src2 < 64 then d.reads_mask = d.reads_mask | _bit(src2) end
+		end
 		return true
 	elseif cat == 6 then
-		// MEM (ldg/stg/ldl/stl/atomic) — async memory pipeline!
-		local opc: u32 = (hi >> 20) & 0x3f
-		local dst: i16 = (lo & 0xff) as i16
-		local src0: i16 = ((lo >> 8) & 0xff) as i16
-		d.rd = dst
-		d.rn = src0
+		// Cat6 (MEM: ldg/ldl/stg/stl/atomic): opc at [58:54]=hi[26:22]
+		//   Stores (stg=3, stl=4, stp=5, stlw=8): base_g at [48:41]=hi[16:9], val_g at [8:1]=lo[8:1]
+		//   Loads/atomics (ldg=0, ldl=1, ldp=2, ldlw=7, atomic=16..27):
+		//     dst_g at [39:32]=hi[7:0], addr_g at [21:14]=lo[21:14], atomic val_g at [31:24]=lo[31:24]
+		local opc: u32 = (hi >> 22) & 0x1f
 		d.imm = opc as u64
-		// Load vs Store heuristic on A7xx Cat6: stg/stl/stp have write bit; ldg/ldl/ldp/atomic produce dst requiring (sy)/(ss)
-		if opc == 1 or opc == 5 or opc == 7 or opc == 11 then
+		if opc == 3 or opc == 4 or opc == 5 or opc == 8 then
+			local base_g: i16 = ((hi >> 9) & 0xff) as i16
+			local val_g: i16 = ((lo >> 1) & 0xff) as i16
+			d.rn = base_g
+			d.rm = val_g
 			d.mem_rw = 2
 			d.op_kind = 31 // STORE
-			if dst < 64 then d.reads_mask = _bit(dst) end
-			if src0 < 64 then d.reads_mask = d.reads_mask | _bit(src0) end
+			if base_g < 64 then d.reads_mask = d.reads_mask | _bit(base_g) end
+			if opc == 3 and (base_g + 1) < 64 then d.reads_mask = d.reads_mask | _bit(base_g + 1) end
+			if val_g < 64 then d.reads_mask = d.reads_mask | _bit(val_g) end
 		else
+			local dst: i16 = (hi & 0xff) as i16
+			local addr_g: i16 = ((lo >> 14) & 0xff) as i16
+			d.rd = dst
+			d.rn = addr_g
 			d.mem_rw = 1
 			d.op_kind = 30 // LOAD
-			if opc == 4 or opc == 6 then
-				// ldl -> needs (ss)
+			if opc == 1 or opc == 7 then
+				// ldl / ldlw -> needs (ss)
 				d.gpu_flags = d.gpu_flags | 64
 			else
-				// ldg/ldc/atomic -> needs (sy)
+				// ldg / ldp / atomic -> needs (sy)
 				d.gpu_flags = d.gpu_flags | 128
 			end
 			if dst < 64 then d.writes_mask = _bit(dst) end
-			if src0 < 64 then d.reads_mask = _bit(src0) end
+			if addr_g < 64 then d.reads_mask = d.reads_mask | _bit(addr_g) end
+			if (opc == 0 or opc >= 16) and (addr_g + 1) < 64 then
+				d.reads_mask = d.reads_mask | _bit(addr_g + 1)
+			end
+			if opc >= 16 then
+				local val_g: i16 = ((lo >> 24) & 0xff) as i16
+				d.rm = val_g
+				if val_g < 64 then d.reads_mask = d.reads_mask | _bit(val_g) end
+				if opc == 21 and (val_g + 1) < 64 then
+					d.reads_mask = d.reads_mask | _bit(val_g + 1)
+				end
+			end
 		end
 		return true
 	else

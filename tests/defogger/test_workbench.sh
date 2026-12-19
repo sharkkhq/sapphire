@@ -283,17 +283,23 @@ for abi, tag in (("aapcs64", "a64"), ("sysv_x64", "x64")):
 print("  PASS: #242 DFGR sidecar excludes _L*, *__jt_*, _table, _hstr_* & odd-VA rodata from SYM_FUNC (0 false ABI clobbers on x64+a64)")
 
 # ---- C. Static GPU Hazard Prover (Adreno A7xx ir3 + AMD RDNA2) ----
-# Adreno ir3 Cat6 ldg dst=r1, src0=r0 -> Cat2 add dst=r2, src0=r1, src1=r3 (NO (sy)!) -> Cat4 rcp dst=r4, src0=r2 -> Cat2 add dst=r5, src0=r4, src1=r3 (NO (ss)!) -> Cat0 end
+# Real Adreno A7xx ir3 encodings (verified against std/gpu/adreno/ir3.asm & Mesa ir3-cat{0,2,4,6}.xml):
+#   Cat6 ldg.u32 r1, g[r0+0] -> Cat2 add.f r2, r1, r3 (NO (sy)!) -> Cat4 rcp r4, r2 -> Cat2 add.f r5, r4, r3 (NO (ss)!) -> Cat0 end
 ir3_bad = os.path.join(TMP, "ir3_bad.bin")
-def ir3_w(cat, sy, ss, opc, lo):
-    hi = ((cat & 7) << 29) | ((sy & 1) << 28) | ((ss & 1) << 27) | ((opc & 0x3f) << 21)
-    return struct.pack("<2I", lo, hi)
+def ir3_ldg(dst, base):
+    return struct.pack("<Q", (6 << 61) | (3 << 49) | ((dst & 0xff) << 32) | (1 << 24) | (1 << 23) | ((base & 0xff) << 14) | 1)
+def ir3_cat2(opc, dst, s0, s1, sy=0, ss=0):
+    return struct.pack("<Q", (2 << 61) | ((sy & 1) << 60) | ((opc & 0x3f) << 53) | (1 << 52) | ((ss & 1) << 44) | ((dst & 0xff) << 32) | ((s1 & 0xffff) << 16) | (s0 & 0xffff))
+def ir3_cat4(opc, dst, s0, sy=0, ss=0):
+    return struct.pack("<Q", (4 << 61) | ((sy & 1) << 60) | ((opc & 0x3f) << 53) | (1 << 52) | ((ss & 1) << 44) | ((dst & 0xff) << 32) | (s0 & 0xffff))
+def ir3_end():
+    return struct.pack("<Q", 6 << 55)
 open(ir3_bad, "wb").write(
-    ir3_w(6, 0, 0, 0, (0 << 8) | 1) +          # ldg r1, [r0] (needs sy)
-    ir3_w(2, 0, 0, 0, (3 << 16) | (1 << 8) | 2) + # add r2, r1, r3 (MISSING sy!)
-    ir3_w(4, 0, 0, 0, (2 << 8) | 4) +          # rcp r4, r2 (needs ss)
-    ir3_w(2, 0, 0, 0, (3 << 16) | (4 << 8) | 5) + # add r5, r4, r3 (MISSING ss!)
-    ir3_w(0, 0, 0, 6, 0)                       # end
+    ir3_ldg(1, 0) +                  # ldg.u32 r1, g[r0+0] (needs sy)
+    ir3_cat2(0, 2, 1, 3) +           # add.f r2, r1, r3 (MISSING sy!)
+    ir3_cat4(0, 4, 2) +              # rcp r4, r2 (needs ss)
+    ir3_cat2(0, 5, 4, 3) +           # add.f r5, r4, r3 (MISSING ss!)
+    ir3_end()                        # end
 )
 doc_ir3_bad = json.loads(subprocess.check_output([WB, "doctor", ir3_bad, "--arch", "ir3"], text=True))
 rules = [f["rule"] for f in doc_ir3_bad["findings"]]
@@ -302,11 +308,11 @@ assert all(f["tier"] == "PROVEN" and len(f["slice"]) == 2 for f in doc_ir3_bad["
 
 ir3_ok = os.path.join(TMP, "ir3_ok.bin")
 open(ir3_ok, "wb").write(
-    ir3_w(6, 0, 0, 0, (0 << 8) | 1) +
-    ir3_w(2, 1, 0, 0, (3 << 16) | (1 << 8) | 2) + # (sy) present!
-    ir3_w(4, 0, 0, 0, (2 << 8) | 4) +
-    ir3_w(2, 0, 1, 0, (3 << 16) | (4 << 8) | 5) + # (ss) present!
-    ir3_w(0, 0, 0, 6, 0)
+    ir3_ldg(1, 0) +
+    ir3_cat2(0, 2, 1, 3, sy=1) +     # (sy) present (bit 60)!
+    ir3_cat4(0, 4, 2) +
+    ir3_cat2(0, 5, 4, 3, ss=1) +     # (ss) present (bit 44)!
+    ir3_end()
 )
 doc_ir3_ok = json.loads(subprocess.check_output([WB, "doctor", ir3_ok, "--arch", "ir3"], text=True))
 assert doc_ir3_ok["proven"] == 0, doc_ir3_ok

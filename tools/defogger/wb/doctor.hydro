@@ -161,14 +161,26 @@ function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.Analysis
 					reg_i = reg_i + 1
 				end
 			end
-			// Register new async producers
-			if (d.gpu_flags & 128) ~= 0 and d.rd >= 0 and d.rd < 64 then
-				pend_sy_mask = pend_sy_mask | ((1 as u64) << (d.rd as u64))
-				prod_sy_va[d.rd as u64] = d.va
+			// Register new async producers (all written registers in d.writes_mask, e.g. Cat5 sam vec4)
+			if (d.gpu_flags & 128) ~= 0 and d.writes_mask ~= 0 then
+				pend_sy_mask = pend_sy_mask | d.writes_mask
+				local w_i: u64 = 0
+				while w_i < 64 do
+					if (d.writes_mask & ((1 as u64) << w_i)) ~= 0 then
+						prod_sy_va[w_i] = d.va
+					end
+					w_i = w_i + 1
+				end
 			end
-			if (d.gpu_flags & 64) ~= 0 and d.rd >= 0 and d.rd < 64 then
-				pend_ss_mask = pend_ss_mask | ((1 as u64) << (d.rd as u64))
-				prod_ss_va[d.rd as u64] = d.va
+			if (d.gpu_flags & 64) ~= 0 and d.writes_mask ~= 0 then
+				pend_ss_mask = pend_ss_mask | d.writes_mask
+				local w_i: u64 = 0
+				while w_i < 64 do
+					if (d.writes_mask & ((1 as u64) << w_i)) ~= 0 then
+						prod_ss_va[w_i] = d.va
+					end
+					w_i = w_i + 1
+				end
 			end
 		else
 			// AMD RDNA2/3: s_waitcnt drains VM / LGKM counters
