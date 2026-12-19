@@ -2450,7 +2450,7 @@ foa_rotate_f32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sv_buf @ abi.s0, sv_rem @ abi.s1, sv_mat @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(m0: u32, m1: u32, m2: u32, m3: u32, m4: u32, m5: u32, m6: u32, m7: u32, m8: u32, _p: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(m0: u32, m1: u32, m2: u32, m3: u32, m4: u32, m5: u32, m6: u32, m7: u32, m8: u32, in_y: u32, in_z: u32, in_x: u32), align 16
 			sv_buf = a0
 			sv_rem:32 = a1:32
 			sv_mat = a2
@@ -2483,11 +2483,36 @@ foa_rotate_f32:
 			end
 
 			while sv_rem ~= 0 do
-				// Load Y=[+4], Z=[+8], X=[+12]
+				// Sanitize input dipole [Y, Z, X] (leaves W=[+0] untouched)
+				movi @t1, _F32_INF_BITS
+				t0 = mem32[sv_buf + 4]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[stack + frame.in_y] = t0:32
+
+				t0 = mem32[sv_buf + 8]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[stack + frame.in_z] = t0:32
+
+				t0 = mem32[sv_buf + 12]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[stack + frame.in_x] = t0:32
+
 				if_arch aarch64
-					ldr s0, [@sv_buf, #12] // X
-					ldr s1, [@sv_buf, #4]  // Y
-					ldr s2, [@sv_buf, #8]  // Z
+					ldr s0, [sp, frame.in_x] // X
+					ldr s1, [sp, frame.in_y] // Y
+					ldr s2, [sp, frame.in_z] // Z
 					// X' = m0*X + m1*Y + m2*Z
 					ldr s3, [sp, frame.m0]
 					fmul s3, s3, s0
@@ -2515,13 +2540,13 @@ foa_rotate_f32:
 					ldr s6, [sp, frame.m8]
 					fmul s6, s6, s2
 					fadd s5, s5, s6
-					str s4, [@sv_buf, #4]  // Y'
-					str s5, [@sv_buf, #8]  // Z'
-					str s3, [@sv_buf, #12] // X'
+					str s4, [sp, frame.in_y] // Y'
+					str s5, [sp, frame.in_z] // Z'
+					str s3, [sp, frame.in_x] // X'
 				elseif_arch x86_64
-					movss xmm0, dword [@sv_buf + 12] // X
-					movss xmm1, dword [@sv_buf + 4]  // Y
-					movss xmm2, dword [@sv_buf + 8]  // Z
+					movss xmm0, dword [rsp + frame.in_x] // X
+					movss xmm1, dword [rsp + frame.in_y] // Y
+					movss xmm2, dword [rsp + frame.in_z] // Z
 					// X' = m0*X + m1*Y + m2*Z
 					movss xmm3, dword [rsp + frame.m0]
 					mulss xmm3, xmm0
@@ -2541,8 +2566,8 @@ foa_rotate_f32:
 					mulss xmm5, xmm2
 					addss xmm4, xmm5
 					// Store X', Y' early to keep within xmm0..xmm5 (Win64 XMM-safe!)
-					movss dword [@sv_buf + 12], xmm3
-					movss dword [@sv_buf + 4], xmm4
+					movss dword [rsp + frame.in_x], xmm3
+					movss dword [rsp + frame.in_y], xmm4
 					// Z' = m6*X + m7*Y + m8*Z
 					movss xmm3, dword [rsp + frame.m6]
 					mulss xmm3, xmm0
@@ -2552,8 +2577,34 @@ foa_rotate_f32:
 					movss xmm4, dword [rsp + frame.m8]
 					mulss xmm4, xmm2
 					addss xmm3, xmm4
-					movss dword [@sv_buf + 8], xmm3
+					movss dword [rsp + frame.in_z], xmm3
 				end
+
+				// Guard outputs [Y', Z', X'] against overflow into NaN/Inf before committing
+				t0 = mem32[stack + frame.in_y]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[sv_buf + 4] = t0:32
+
+				t0 = mem32[stack + frame.in_z]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[sv_buf + 8] = t0:32
+
+				t0 = mem32[stack + frame.in_x]
+				a1 = t0
+				a1 &= _F32_ABS_MASK
+				if a1 >=u t1 then
+					t0 = 0
+				end
+				mem32[sv_buf + 12] = t0:32
+
 				sv_buf += 16
 				sv_rem -= 1
 			end

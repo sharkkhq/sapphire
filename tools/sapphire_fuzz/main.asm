@@ -22,6 +22,11 @@ import "std/gfx/math3d.asm" as m3d
 import "std/gfx/material.asm" as mat
 import "std/gfx/image.asm" as img
 import "std/gfx/gltf.asm" as gltf
+import "std/math_f64_bits.asm" as f64b
+import "std/audio/pcm.asm" as apcm
+import "std/audio/mixer.asm" as amix
+import "std/audio/spatial.asm" as aspat
+import "std/audio/simd.asm" as asimd
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/spirv.asm" as gspv
 import "std/gpu/adreno/ir3.asm" as ir3
@@ -37,6 +42,7 @@ import "t_json.asm" as tj
 import "t_material.asm" as tm
 import "t_image.asm" as ti
 import "t_gltf.asm" as tg
+import "t_audio.asm" as ta
 import "t_gpu_mem.asm" as tgm
 import "t_gpu_ir.asm" as tgi
 import "t_cli.asm" as tcli
@@ -66,6 +72,7 @@ s_t_json:    byte "json", 0
 s_t_mat:     byte "material", 0
 s_t_img:     byte "image", 0
 s_t_gltf:    byte "gltf", 0
+s_t_audio:   byte "audio", 0
 s_t_gmem:    byte "gpu_mem", 0
 s_t_gir:     byte "gpu_ir", 0
 s_t_asm:     byte "asm_diff", 0
@@ -81,6 +88,7 @@ s_d_json:    byte "std/json.asm RFC 8259 DOM/writer/surrogate/depth/guard-page o
 s_d_mat:     byte "std/gfx/material.asm (.kmat + GGX) & math3d inverse-transpose oracle", 0
 s_d_img:     byte "std/gfx/image.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
 s_d_gltf:    byte "std/gfx/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
+s_d_audio:   byte "std/audio/{spatial,mixer,simd}.asm VBAP/IIR/FOA/invariance/SIMD guard-page oracle", 0
 s_d_gmem:    byte "std/gpu/mem.asm TigerBeetle GpuPool/GpuArena state-machine model checker", 0
 s_d_gir:     byte "std/gpu/adreno/ir3 + spirv + amd/rdna lowering & structural/CFG validator", 0
 s_d_asm:     byte "./sapphire vs ./bootstrap/sapphire differential assembler + disasm fuzzer", 0
@@ -132,6 +140,7 @@ target_tbl:
     qword s_t_mat,   s_d_mat,   1500, tm.run_one
     qword s_t_img,   s_d_img,   1500, ti.run_one
     qword s_t_gltf,  s_d_gltf,  1000, tg.run_one
+    qword s_t_audio, s_d_audio, 1000, ta.run_one
     qword s_t_gmem,  s_d_gmem,   500, tgm.run_one
     qword s_t_gir,   s_d_gir,   1000, tgi.run_one
 if_arch aarch64
@@ -142,9 +151,9 @@ end
     qword s_t_adv,   s_d_adv,     80, tcli.advise_diff_one
     qword s_t_dis,   s_d_dis,    120, tcli.dis_diff_one
 if_arch aarch64
-TARGET_COUNT = 12
+TARGET_COUNT = 13
 elseif_arch x86_64
-TARGET_COUNT = 11
+TARGET_COUNT = 12
 end
 assert ($ - target_tbl) >> 5 == TARGET_COUNT
 
@@ -679,6 +688,12 @@ emit m3d.text
 emit mat.text
 emit img.text
 emit gltf.text
+emit f64b.text
+emit apcm.text
+emit amix.text
+emit aspat.rodata
+emit aspat.text
+emit asimd.text
 emit gmem.text
 emit gspv.text
 emit ir3.text
@@ -694,6 +709,7 @@ emit tj.text
 emit tm.text
 emit ti.text
 emit tg.text
+emit ta.text
 emit tgm.text
 emit tgi.text
 emit tcli.text
