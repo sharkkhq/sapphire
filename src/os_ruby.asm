@@ -2385,7 +2385,7 @@ contract spawn_pipe
 	stack_net 0
 end
 contract find_solver
-	inputs    abi.arg0
+	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0

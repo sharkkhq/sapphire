@@ -491,10 +491,10 @@ contract spawn_pipe
 	stack_net 0
 end
 contract find_solver
-	inputs    abi.arg0
+	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 320
 	stack_net 0
 end
 
@@ -5020,13 +5020,54 @@ spawn_pipe:
 
 align 4
 // find_solver(arg0=override_cstr_or_0) -> ret0=path_cstr_or_0
+// Resolves Unown exclusively by default (exe-relative then standard bin dirs);
+// honors explicit `--solver <path>` override (e.g. for Z3 comparison corpus).
 find_solver:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0
-		frame save abi.lr, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let dir @ abi.s0, cand @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			if a0 ~= 0 then
 				r0 := a0
 				goto .fs_ret
+			end
+			invoke readlink_exe
+			if r0 ~= 0 then
+				a0 := r0
+				invoke path_dirname
+				dir := r0
+				if dir ~= 0 then
+					a0 := dir
+					addr.near @a1, .fs_r1
+					invoke path_join
+					cand := r0
+					a0 := cand
+					invoke file_exists
+					if r0 ~= 0 then
+						r0 := cand
+						goto .fs_ret
+					end
+					a0 := dir
+					addr.near @a1, .fs_r2
+					invoke path_join
+					cand := r0
+					a0 := cand
+					invoke file_exists
+					if r0 ~= 0 then
+						r0 := cand
+						goto .fs_ret
+					end
+					a0 := dir
+					addr.near @a1, .fs_r3
+					invoke path_join
+					cand := r0
+					a0 := cand
+					invoke file_exists
+					if r0 ~= 0 then
+						r0 := cand
+						goto .fs_ret
+					end
+				end
 			end
 			addr.near @a0, .fs_p1
 			invoke file_exists
@@ -5052,20 +5093,16 @@ find_solver:
 				addr.near @r0, .fs_p4
 				goto .fs_ret
 			end
-			addr.near @a0, .fs_p5
-			invoke file_exists
-			if r0 ~= 0 then
-				addr.near @r0, .fs_p5
-				goto .fs_ret
-			end
 			r0 = 0
 			.fs_ret:
 		end
 		ret
 	end
-.fs_p1: byte "/usr/bin/z3", 0
-.fs_p2: byte "/usr/local/bin/z3", 0
-.fs_p3: byte "/home/linuxbrew/.linuxbrew/bin/z3", 0
-.fs_p4: byte "/opt/homebrew/bin/z3", 0
-.fs_p5: byte "/bin/z3", 0
+.fs_r1: byte "unown", 0
+.fs_r2: byte "../unown/build/unown", 0
+.fs_r3: byte "../bin/unown", 0
+.fs_p1: byte "/usr/local/bin/unown", 0
+.fs_p2: byte "/usr/bin/unown", 0
+.fs_p3: byte "/opt/homebrew/bin/unown", 0
+.fs_p4: byte "/bin/unown", 0
 align 4

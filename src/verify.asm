@@ -5701,7 +5701,7 @@ _pc_prove_one:
 .m_po_nosym:  byte "routine label not found", 0
 .m_po_loop:   byte "unannotated loop requires // prove: invariant or --bmc <k>", 0
 .m_po_call:   byte "interprocedural call proof requires callee contract support", 0
-.m_po_noslv:  byte "SMT solver (z3) not found; pass --solver <path>", 0
+.m_po_noslv:  byte "SMT solver (unown) not found; pass --solver <path>", 0
 .m_po_emit_only: byte "SMT emitted without solver", 0
 .m_po_unk:    byte "SMT solver returned unknown or timed out", 0
 .m_vc_ens:    byte "ensures postcondition violated", 0

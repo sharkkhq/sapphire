@@ -3540,7 +3540,7 @@ _ve_build_and_solve:
 .ve_s_fn:      byte "fn_", 0
 .ve_s_fc:      byte "fc_", 0
 .ve_s_fv:      byte "fv_", 0
-.ve_m_noslv:   byte "SMT solver (z3) not found; pass --solver <path>", 0
+.ve_m_noslv:   byte "SMT solver (unown) not found; pass --solver <path>", 0
 .ve_m_emit_only: byte "SMT emitted without solver", 0
 .ve_m_unk:     byte "SMT solver returned unknown or timed out", 0
 .ve_m_xabi_div: byte "cross-ABI divergence", 0

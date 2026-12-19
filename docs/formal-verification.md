@@ -75,7 +75,7 @@ sapphire prove --opt-equiv safe --target sysv_x64,aapcs64 <file.asm>
 - `--equiv`: Prove bit-exact functional equivalence across two target ABIs.
 - `--opt-equiv <safe|max>`: Prove `--opt <lvl>` produces bit-exact equivalent semantics to `--opt none`.
 - `--emit-smt -`: Print generated `QF_ABV` SMT-LIB2 to stdout.
-- `--solver <path>`: Override SMT solver binary (default auto-detects `z3`).
+- `--solver <path>`: Override SMT solver binary (default auto-detects `unown`; pass `--solver <z3-path>` for differential comparison).
 - `--timeout <ms>`: Per-VC wall-clock timeout in milliseconds (default `30000`; `0` = unlimited).
 - `--json`: Emit structured JSON output.
 
