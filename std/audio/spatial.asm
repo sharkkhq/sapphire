@@ -2033,6 +2033,20 @@ vbap_gains:
 			invoke fb.clamp
 			mem64[stack + frame.spread] = r0
 
+			// Load and sanitize direction (dx, dy, dz) BEFORE zeroing out_gains (safe if dir_xyz == out_gains!)
+			t0 = mem64[stack + frame.dir_p]
+			a0 = mem32[t0 + 0]
+			invoke _sanitize_f32_to_f64
+			mem64[stack + frame.dx] = r0
+			t0 = mem64[stack + frame.dir_p]
+			a0 = mem32[t0 + 4]
+			invoke _sanitize_f32_to_f64
+			mem64[stack + frame.dy] = r0
+			t0 = mem64[stack + frame.dir_p]
+			a0 = mem32[t0 + 8]
+			invoke _sanitize_f32_to_f64
+			mem64[stack + frame.dz] = r0
+
 			// Zero out_gains and count non-LFE, horizontal, and height speakers
 			sv_nact = 0
 			t0 = 0
@@ -2075,19 +2089,7 @@ vbap_gains:
 				goto .done
 			end
 
-			// Load and normalize direction (dx, dy, dz)
-			t0 = mem64[stack + frame.dir_p]
-			a0 = mem32[t0 + 0]
-			invoke _sanitize_f32_to_f64
-			mem64[stack + frame.dx] = r0
-			t0 = mem64[stack + frame.dir_p]
-			a0 = mem32[t0 + 4]
-			invoke _sanitize_f32_to_f64
-			mem64[stack + frame.dy] = r0
-			t0 = mem64[stack + frame.dir_p]
-			a0 = mem32[t0 + 8]
-			invoke _sanitize_f32_to_f64
-			mem64[stack + frame.dz] = r0
+			// Normalize direction (dx, dy, dz)
 
 			a0 = mem64[stack + frame.dx]
 			a1 = a0
@@ -2574,7 +2576,7 @@ foa_decode_layout_f32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sv_src @ abi.s0, sv_dst @ abi.s1, sv_rem @ abi.s2, sv_lay @ abi.s3, sv_cnt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scale_w: u32, scale_d: u32, n_act: u64, spk_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scale_w: u32, scale_d: u32, fw: u32, fy: u32, fz: u32, fx: u32, n_act: u64, spk_ptr: u64), align 16
 			sv_src = a0
 			sv_dst = a1
 			sv_rem:32 = a2:32
@@ -2659,6 +2661,40 @@ foa_decode_layout_f32:
 			mem32[stack + frame.scale_d] = r0:32
 
 			while sv_rem ~= 0 do
+				// Cache & sanitize [W, Y, Z, X] once per frame (safe for in-place dst_out == src_wxyz when count <= 4!)
+				movi @a2, _F32_INF_BITS
+				t0 = mem32[sv_src + 0]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a2 then
+					t0 = 0
+				end
+				mem32[stack + frame.fw] = t0:32
+
+				t0 = mem32[sv_src + 4]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a2 then
+					t0 = 0
+				end
+				mem32[stack + frame.fy] = t0:32
+
+				t0 = mem32[sv_src + 8]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a2 then
+					t0 = 0
+				end
+				mem32[stack + frame.fz] = t0:32
+
+				t0 = mem32[sv_src + 12]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a2 then
+					t0 = 0
+				end
+				mem32[stack + frame.fx] = t0:32
+
 				a0 = 0
 				a1 = mem64[stack + frame.spk_ptr]
 				while a0 <u sv_cnt do
@@ -2669,22 +2705,21 @@ foa_decode_layout_f32:
 						mem32[sv_dst] = t1:32
 					else
 						if_arch aarch64
-							// W=[src+0], Y=[src+4], Z=[src+8], X=[src+12]
-							ldr s0, [@sv_src, #0]
+							ldr s0, [sp, frame.fw]
 							ldr s1, [sp, frame.scale_w]
 							fmul s0, s0, s1 // W * scale_w
 
 							// dipole = -sx*Y + sy*Z + sz*X
-							ldr s2, [@a1, #0]      // sx
-							ldr s3, [@sv_src, #4]  // Y
+							ldr s2, [@a1, #0]       // sx
+							ldr s3, [sp, frame.fy]  // Y
 							fmul s2, s2, s3
 							fneg s2, s2
-							ldr s3, [@a1, #4]      // sy
-							ldr s4, [@sv_src, #8]  // Z
+							ldr s3, [@a1, #4]       // sy
+							ldr s4, [sp, frame.fz]  // Z
 							fmul s3, s3, s4
 							fadd s2, s2, s3
-							ldr s3, [@a1, #8]      // sz
-							ldr s4, [@sv_src, #12] // X
+							ldr s3, [@a1, #8]       // sz
+							ldr s4, [sp, frame.fx]  // X
 							fmul s3, s3, s4
 							fadd s2, s2, s3
 
@@ -2693,18 +2728,18 @@ foa_decode_layout_f32:
 							fadd s0, s0, s2
 							str s0, [@sv_dst]
 						elseif_arch x86_64
-							movss xmm0, dword [@sv_src + 0]
+							movss xmm0, dword [rsp + frame.fw]
 							mulss xmm0, dword [rsp + frame.scale_w]
 
-							movss xmm1, dword [@a1 + 0]      // sx
-							mulss xmm1, dword [@sv_src + 4]  // sx * Y
+							movss xmm1, dword [@a1 + 0]       // sx
+							mulss xmm1, dword [rsp + frame.fy] // sx * Y
 							xorps xmm2, xmm2
-							subss xmm2, xmm1                 // -sx * Y
-							movss xmm3, dword [@a1 + 4]      // sy
-							mulss xmm3, dword [@sv_src + 8]  // sy * Z
+							subss xmm2, xmm1                   // -sx * Y
+							movss xmm3, dword [@a1 + 4]       // sy
+							mulss xmm3, dword [rsp + frame.fz] // sy * Z
 							addss xmm2, xmm3
-							movss xmm3, dword [@a1 + 8]      // sz
-							mulss xmm3, dword [@sv_src + 12] // sz * X
+							movss xmm3, dword [@a1 + 8]       // sz
+							mulss xmm3, dword [rsp + frame.fx] // sz * X
 							addss xmm2, xmm3
 
 							mulss xmm2, dword [rsp + frame.scale_d]
@@ -2809,8 +2844,16 @@ lpf_process_f32:
 			r0 = at.Status.OK
 			ret
 		end
-		t0 = mem32[a0 + OnePoleLpf.alpha_f32]
+		// Guard loaded z1 against pre-existing non-finite state (never write r0 while a0 is live on aapcs64!)
+		let inf_c @ abi.arg3
+		movi @inf_c, _F32_INF_BITS
 		t1 = mem32[a0 + OnePoleLpf.z1_f32]
+		t0 = t1
+		t0 &= _F32_ABS_MASK
+		if t0 >=u inf_c then
+			t1 = 0
+		end
+		t0 = mem32[a0 + OnePoleLpf.alpha_f32]
 		if_arch aarch64
 			fmov s0, @t0:32 // alpha
 			fmov s1, @t1:32 // z1
@@ -2819,14 +2862,21 @@ lpf_process_f32:
 			movd xmm1, @t1:32
 		end
 		while a2 ~= 0 do
+			// Sanitize non-finite input sample (NaN/Inf -> 0.0) so IIR state never latches NaN
+			t0 = mem32[a1]
+			t1 = t0
+			t1 &= _F32_ABS_MASK
+			if t1 >=u inf_c then
+				t0 = 0
+			end
 			if_arch aarch64
-				ldr s2, [@a1]
+				fmov s2, @t0:32
 				fsub s2, s2, s1
 				fmul s2, s2, s0
 				fadd s1, s1, s2
 				str s1, [@a1]
 			elseif_arch x86_64
-				movss xmm2, dword [@a1]
+				movd xmm2, @t0:32
 				subss xmm2, xmm1
 				mulss xmm2, xmm0
 				addss xmm1, xmm2
@@ -2835,7 +2885,7 @@ lpf_process_f32:
 			a1 += 4
 			a2 -= 1
 		end
-		// Denormal flush on z1 (< 2^-80 -> 0.0, i.e. exp < 47 -> bits < 0x17800000)
+		// Denormal & non-finite flush on z1 (< 2^-80 or >= Inf -> 0.0)
 		if_arch aarch64
 			fmov @t1:32, s1
 		elseif_arch x86_64
@@ -2845,6 +2895,8 @@ lpf_process_f32:
 		t0 &= _F32_ABS_MASK
 		movi @a2, 0x17800000
 		if t0 <u a2 then
+			t1 = 0
+		elseif t0 >=u inf_c then
 			t1 = 0
 		end
 		mem32[a0 + OnePoleLpf.z1_f32] = t1:32
@@ -2974,7 +3026,7 @@ binaural_process_foa_f32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sv_bin @ abi.s0, sv_src @ abi.s1, sv_dst @ abi.s2, sv_rem @ abi.s3, sv_wpos @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dcap: u64, itd: u64, ring_l: u64, ring_r: u64, s_l: u32, s_r: u32, s_f: u32, s_b: u32, s_up: u32, s_dn: u32, z_sl: u32, z_sr: u32, z_re: u32, z_dn: u32, a_sh: u32, a_re: u32, a_dn: u32, c_half: u32, c_ild: u32, c_rear_g: u32, c_out_g: u32, c_common_g: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dcap: u64, itd: u64, ring_l: u64, ring_r: u64, fw: u32, fy: u32, fz: u32, fx: u32, s_l: u32, s_r: u32, s_f: u32, s_b: u32, s_up: u32, s_dn: u32, z_sl: u32, z_sr: u32, z_re: u32, z_dn: u32, a_sh: u32, a_re: u32, a_dn: u32, c_half: u32, c_ild: u32, c_rear_g: u32, c_out_g: u32, c_common_g: u32), align 16
 			sv_bin = a0
 			sv_src = a1
 			sv_dst = a2
@@ -3066,6 +3118,40 @@ binaural_process_foa_f32:
 					a0 -= a1
 				end
 
+				// Sanitize frame inputs [W, Y, Z, X] against NaN/Inf so delay rings & IIR states never latch NaN
+				movi @a1, _F32_INF_BITS
+				t0 = mem32[sv_src + 0]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a1 then
+					t0 = 0
+				end
+				mem32[stack + frame.fw] = t0:32
+
+				t0 = mem32[sv_src + 4]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a1 then
+					t0 = 0
+				end
+				mem32[stack + frame.fy] = t0:32
+
+				t0 = mem32[sv_src + 8]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a1 then
+					t0 = 0
+				end
+				mem32[stack + frame.fz] = t0:32
+
+				t0 = mem32[sv_src + 12]
+				t1 = t0
+				t1 &= _F32_ABS_MASK
+				if t1 >=u a1 then
+					t0 = 0
+				end
+				mem32[stack + frame.fx] = t0:32
+
 				// Decompose FOA [W, Y, Z, X] into octahedral virtual taps:
 				//   s_l  = 0.5*(W + Y), s_r  = 0.5*(W - Y)
 				//   s_f  = 0.5*(W + X), s_b  = 0.5*(W - X)
@@ -3073,10 +3159,10 @@ binaural_process_foa_f32:
 				a2 = mem64[stack + frame.ring_l]
 				a3 = mem64[stack + frame.ring_r]
 				if_arch aarch64
-					ldr s0, [@sv_src, #0]  // W
-					ldr s1, [@sv_src, #4]  // Y
-					ldr s2, [@sv_src, #8]  // Z
-					ldr s3, [@sv_src, #12] // X
+					ldr s0, [sp, frame.fw] // W
+					ldr s1, [sp, frame.fy] // Y
+					ldr s2, [sp, frame.fz] // Z
+					ldr s3, [sp, frame.fx] // X
 					ldr s4, [sp, frame.c_half]
 
 					fadd s5, s0, s1
@@ -3171,11 +3257,11 @@ binaural_process_foa_f32:
 					str s2, [@sv_dst, #4]
 				elseif_arch x86_64
 					// Win64 XMM-safe: strictly xmm0..xmm5 only!
-					movss xmm0, dword [@sv_src + 0] // W
+					movss xmm0, dword [rsp + frame.fw] // W
 					movss xmm4, dword [rsp + frame.c_half]
 
 					// s_l = 0.5*(W + Y), s_r = 0.5*(W - Y)
-					movss xmm1, dword [@sv_src + 4] // Y
+					movss xmm1, dword [rsp + frame.fy] // Y
 					movss xmm2, xmm0
 					addss xmm2, xmm1
 					mulss xmm2, xmm4
@@ -3189,7 +3275,7 @@ binaural_process_foa_f32:
 					movss dword [@a3 + @sv_wpos * 4], xmm2
 
 					// s_f = 0.5*(W + X), s_b = LPF(0.5*(W - X)) * c_rear_g
-					movss xmm1, dword [@sv_src + 12] // X
+					movss xmm1, dword [rsp + frame.fx] // X
 					movss xmm2, xmm0
 					addss xmm2, xmm1
 					mulss xmm2, xmm4
@@ -3207,7 +3293,7 @@ binaural_process_foa_f32:
 					movss dword [rsp + frame.s_b], xmm3
 
 					// s_up = 0.5*(W + Z), s_dn = LPF(0.5*(W - Z))
-					movss xmm1, dword [@sv_src + 8] // Z
+					movss xmm1, dword [rsp + frame.fz] // Z
 					movss xmm2, xmm0
 					addss xmm2, xmm1
 					mulss xmm2, xmm4
@@ -3278,14 +3364,17 @@ binaural_process_foa_f32:
 				sv_rem -= 1
 			end
 
-			// Denormal-flush and commit states back to BinauralFoa
+			// Denormal & non-finite flush and commit states back to BinauralFoa
 			movi @a1, 0x17800000
+			movi @a2, _F32_INF_BITS
 			mem32[sv_bin + BinauralFoa.write_pos] = sv_wpos:32
 
 			t0 = mem32[stack + frame.z_sl]
 			t1 = t0
 			t1 &= _F32_ABS_MASK
 			if t1 <u a1 then
+				t0 = 0
+			elseif t1 >=u a2 then
 				t0 = 0
 			end
 			mem32[sv_bin + BinauralFoa.z_shadow_l] = t0:32
@@ -3295,6 +3384,8 @@ binaural_process_foa_f32:
 			t1 &= _F32_ABS_MASK
 			if t1 <u a1 then
 				t0 = 0
+			elseif t1 >=u a2 then
+				t0 = 0
 			end
 			mem32[sv_bin + BinauralFoa.z_shadow_r] = t0:32
 
@@ -3303,6 +3394,8 @@ binaural_process_foa_f32:
 			t1 &= _F32_ABS_MASK
 			if t1 <u a1 then
 				t0 = 0
+			elseif t1 >=u a2 then
+				t0 = 0
 			end
 			mem32[sv_bin + BinauralFoa.z_rear] = t0:32
 
@@ -3310,6 +3403,8 @@ binaural_process_foa_f32:
 			t1 = t0
 			t1 &= _F32_ABS_MASK
 			if t1 <u a1 then
+				t0 = 0
+			elseif t1 >=u a2 then
 				t0 = 0
 			end
 			mem32[sv_bin + BinauralFoa.z_down] = t0:32

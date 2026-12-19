@@ -314,6 +314,7 @@ _start:
 			invoke _test_lpf
 			invoke _test_binaural
 			invoke _test_e2e
+			invoke _test_adversarial
 			a0 = 0
 			invoke _fail
 		end
@@ -1909,6 +1910,238 @@ _test_e2e:
 			addr.near @a1, e2e_stereo
 			movi @a2, 128
 			invoke _write_file
+		end
+		ret
+	end
+
+// ============================================================================
+// H. Adversarial Regression Tests (NaN/Inf state latching & in-place aliasing)
+// ============================================================================
+_test_adversarial:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let sv0 @ abi.s0, sv1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(lpf: spa.OnePoleLpf, bin: spa.BinauralFoa, lay: spa.SpeakerLayout, spks: u8[192], buf_a: u8[64], buf_b: u8[64], foa_in: u8[128], st_out: u8[64]), align 16
+			// 1. lpf_process_f32 NaN / +Inf / -Inf injection -> must recover finite in SAME call & NEXT call
+			addr_stack @a0, frame.lpf
+			movi @a1, 48000
+			movi @a2, 0x447A0000 // 1000.0 Hz
+			invoke spa.lpf_init
+			if r0 ~= at.Status.OK then
+				a0 = 1101
+				invoke _fail
+			end
+			addr_stack @sv0, frame.buf_a
+			movi @t0, 0x7FC00000 // NaN
+			mem32[sv0 + 0] = t0:32
+			movi @t0, 0x7F800000 // +Inf
+			mem32[sv0 + 4] = t0:32
+			movi @t0, 0xFF800000 // -Inf
+			mem32[sv0 + 8] = t0:32
+			movi @t0, 0x3F800000 // 1.0f
+			mem32[sv0 + 12] = t0:32
+			mem32[sv0 + 16] = t0:32
+			mem32[sv0 + 20] = t0:32
+			addr_stack @a0, frame.lpf
+			a1 = sv0
+			a2 = 6
+			invoke spa.lpf_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1102
+				invoke _fail
+			end
+			// Every output sample and z1 must be finite, and sample 5 must be strictly > 0
+			sv1 = 0
+			movi @a3, 0x7F800000
+			while sv1 <u 24 do
+				t0 = mem32[sv0 + sv1]
+				t0 &= 0x7FFFFFFF
+				if t0 >=u a3 then
+					a0 = 1103
+					invoke _fail
+				end
+				sv1 += 4
+			end
+			t0 = mem32[sv0 + 20]
+			if t0 == 0 then
+				a0 = 1104
+				invoke _fail
+			end
+			// Second call with finite 1.0f must stay finite & > 0
+			movi @t0, 0x3F800000
+			mem32[sv0 + 0] = t0:32
+			addr_stack @a0, frame.lpf
+			a1 = sv0
+			a2 = 1
+			invoke spa.lpf_process_f32
+			t0 = mem32[sv0 + 0]
+			t1 = t0
+			t1 &= 0x7FFFFFFF
+			if t1 >=u a3 then
+				a0 = 1105
+				invoke _fail
+			end
+			if t0 == 0 then
+				a0 = 1106
+				invoke _fail
+			end
+
+			// 2. binaural_process_foa_f32 NaN / Inf frame followed by finite left impulse -> no NaN latch
+			addr_stack @a0, frame.bin
+			addr.near @a1, delay_buf
+			a2 = 70
+			movi @a3, 48000
+			invoke spa.binaural_init
+			addr_stack @sv0, frame.foa_in
+			// Frame 0: NaN, +Inf, -Inf, NaN
+			movi @t0, 0x7FC00000
+			mem32[sv0 + 0] = t0:32
+			movi @t0, 0x7F800000
+			mem32[sv0 + 4] = t0:32
+			movi @t0, 0xFF800000
+			mem32[sv0 + 8] = t0:32
+			movi @t0, 0x7FC00000
+			mem32[sv0 + 12] = t0:32
+			// Frame 1: finite hard-left (W=1, Y=1, Z=0, X=0); Frames 2..7: 0
+			movi @t0, 0x3F800000
+			mem32[sv0 + 16] = t0:32
+			mem32[sv0 + 20] = t0:32
+			t0 = 0
+			sv1 = 24
+			while sv1 <u 128 do
+				mem32[sv0 + sv1] = t0:32
+				sv1 += 4
+			end
+			addr_stack @a0, frame.bin
+			a1 = sv0
+			addr_stack @a2, frame.st_out
+			a3 = 8
+			invoke spa.binaural_process_foa_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1107
+				invoke _fail
+			end
+			addr_stack @sv0, frame.st_out
+			sv1 = 0
+			movi @a3, 0x7F800000
+			while sv1 <u 64 do
+				t0 = mem32[sv0 + sv1]
+				t0 &= 0x7FFFFFFF
+				if t0 >=u a3 then
+					a0 = 1108
+					invoke _fail
+				end
+				sv1 += 4
+			end
+			// Frame 1 L output must be strictly non-zero finite
+			t0 = mem32[sv0 + 8]
+			if t0 == 0 then
+				a0 = 1109
+				invoke _fail
+			end
+
+			// 3. vbap_gains in-place aliasing: dir_xyz == out_gains on SURROUND_5_1
+			addr_stack @a0, frame.lay
+			addr_stack @a1, frame.spks
+			a2 = 12
+			a3 = spa.SpeakerPreset.SURROUND_5_1
+			invoke spa.layout_init_preset
+			// Put direction (+0.5, 0.0, +0.8660254) = FR (+30 deg) in both buf_a and buf_b
+			addr_stack @sv0, frame.buf_a
+			addr_stack @sv1, frame.buf_b
+			movi @t0, 0x3F000000
+			mem32[sv0 + 0] = t0:32
+			mem32[sv1 + 0] = t0:32
+			t0 = 0
+			mem32[sv0 + 4] = t0:32
+			mem32[sv1 + 4] = t0:32
+			movi @t0, 0x3F5DB3D7
+			mem32[sv0 + 8] = t0:32
+			mem32[sv1 + 8] = t0:32
+			// Reference non-aliased: dir=buf_b -> out=st_out
+			addr_stack @a0, frame.lay
+			a1 = sv1
+			a2 = 0
+			addr_stack @a3, frame.st_out
+			invoke spa.vbap_gains
+			// Aliased: dir=buf_a -> out=buf_a
+			addr_stack @a0, frame.lay
+			a1 = sv0
+			a2 = 0
+			a3 = sv0
+			invoke spa.vbap_gains
+			// Must match bit-for-bit across all 6 speakers
+			addr_stack @sv1, frame.st_out
+			a0 = 0
+			while a0 <u 24 do
+				t0 = mem32[sv0 + a0]
+				t1 = mem32[sv1 + a0]
+				if t0:32 ~= t1:32 then
+					a0 = 1110
+					invoke _fail
+				end
+				a0 += 4
+			end
+
+			// 4. foa_decode_layout_f32 in-place aliasing: src_wxyz == dst_out on QUAD (4ch)
+			addr_stack @a0, frame.lay
+			addr_stack @a1, frame.spks
+			a2 = 12
+			a3 = spa.SpeakerPreset.QUAD
+			invoke spa.layout_init_preset
+			// Put 2 FOA frames in buf_a and buf_b
+			addr_stack @sv0, frame.buf_a
+			addr_stack @sv1, frame.buf_b
+			movi @t0, 0x3F800000 // W=1
+			mem32[sv0 + 0] = t0:32
+			mem32[sv1 + 0] = t0:32
+			movi @t0, 0x3F000000 // Y=0.5
+			mem32[sv0 + 4] = t0:32
+			mem32[sv1 + 4] = t0:32
+			t0 = 0 // Z=0
+			mem32[sv0 + 8] = t0:32
+			mem32[sv1 + 8] = t0:32
+			movi @t0, 0xBF000000 // X=-0.5
+			mem32[sv0 + 12] = t0:32
+			mem32[sv1 + 12] = t0:32
+			// Frame 1
+			movi @t0, 0x3F400000 // W=0.75
+			mem32[sv0 + 16] = t0:32
+			mem32[sv1 + 16] = t0:32
+			movi @t0, 0xBE800000 // Y=-0.25
+			mem32[sv0 + 20] = t0:32
+			mem32[sv1 + 20] = t0:32
+			movi @t0, 0x3E800000 // Z=0.25
+			mem32[sv0 + 24] = t0:32
+			mem32[sv1 + 24] = t0:32
+			movi @t0, 0x3F000000 // X=0.5
+			mem32[sv0 + 28] = t0:32
+			mem32[sv1 + 28] = t0:32
+			// Reference non-aliased: src=buf_b -> dst=st_out
+			a0 = sv1
+			addr_stack @a1, frame.st_out
+			a2 = 2
+			addr_stack @a3, frame.lay
+			invoke spa.foa_decode_layout_f32
+			// Aliased in-place: src=buf_a -> dst=buf_a
+			a0 = sv0
+			a1 = sv0
+			a2 = 2
+			addr_stack @a3, frame.lay
+			invoke spa.foa_decode_layout_f32
+			// Must match bit-for-bit across all 8 floats
+			addr_stack @sv1, frame.st_out
+			a0 = 0
+			while a0 <u 32 do
+				t0 = mem32[sv0 + a0]
+				t1 = mem32[sv1 + a0]
+				if t0:32 ~= t1:32 then
+					a0 = 1111
+					invoke _fail
+				end
+				a0 += 4
+			end
 		end
 		ret
 	end

@@ -94,9 +94,11 @@ _K_AQ_PROP_CHANNEL_LAYOUT  = 0x6171636C
 _DARWIN_AQ_BUF_COUNT       = 3
 
 // Win32 winmm constants
-_WAVE_MAPPER     = 0xFFFFFFFF
-_WAVE_FORMAT_PCM = 1
-_WAVE_FORMAT_FLT = 3
+_WAVE_MAPPER            = 0xFFFFFFFF
+_WAVE_FORMAT_PCM        = 1
+_WAVE_FORMAT_FLT        = 3
+_WAVE_FORMAT_EXTENSIBLE = 0xFFFE
+_KSDATA_SUBFMT_HI       = 0x719B3800AA000080 // {..-0010-8000-00AA00389B71} last 8 bytes LE
 _WAVEHDR_SIZE    = 48
 _WIN_HDR_COUNT   = 3
 _WHDR_DONE       = 0x00000001
@@ -1399,6 +1401,7 @@ else
 																			t1 = mem64[s_ctx + DarwinAudioProcsV2.set_property]
 																			if t1 ~= 0 then
 																				t0 = mem16[s_st + AudioStream.channels]
+																				t1 = 0 // mChannelBitmap (non-zero when using UseChannelBitmap)
 																				match t0
 																					when 1 then
 																						movi @t0, 0x00640001 // Mono
@@ -1409,18 +1412,23 @@ else
 																					when 6 then
 																						movi @t0, 0x00790006 // MPEG_5_1_A
 																					when 8 then
-																						movi @t0, 0x00BD0008 // WAVE_7_1
+																						movi @t0, 0x00BD0008 // WAVE_7_1 (FL,FR,FC,LFE,BL,BR,SL,SR)
+																					when 10 then
+																						movi @t0, 0x00010000 // UseChannelBitmap (WAVE 5.1.4 order)
+																						movi @t1, 0x0002D03F // ChannelMask.ATMOS_5_1_4
 																					when 12 then
-																						movi @t0, 0x00C0000C // Atmos_7_1_4
+																						movi @t0, 0x00010000 // UseChannelBitmap (WAVE 7.1.4 order: BL,BR before SL,SR)
+																						movi @t1, 0x0002D63F // ChannelMask.ATMOS_7_1_4
 																					when 16 then
 																						movi @t0, 0x00C10010 // Atmos_9_1_6
 																					else
 																						movi @t1, 0x00930000 // DiscreteInOrder | channels
 																						t0 |= t1
+																						t1 = 0
 																				end
 																				mem32[stack + frame.layout + 0] = t0:32
+																				mem32[stack + frame.layout + 4] = t1:32
 																				t0 = 0
-																				mem32[stack + frame.layout + 4] = t0:32
 																				mem32[stack + frame.layout + 8] = t0:32
 																				t1 = mem64[s_ctx + DarwinAudioProcsV2.set_property]
 																				a0 = s_aq
@@ -4859,7 +4867,7 @@ else
 
 																							// open(rcx=stream, rdx=cfg) -> rax=OK / negative err
 																						open:
-																							frame save rbx, r12, r13, r14, outargs 48, locals(wfx: u8[24], hwo: u64), align 16
+																							frame save rbx, r12, r13, r14, outargs 48, locals(wfx: u8[40], hwo: u64), align 16
 																								mov rbx, rcx
 																								mov r12, rdx
 																								test rbx, rbx
@@ -4944,12 +4952,12 @@ else
 																								movzx eax, word [r12 + AudioConfig.format]
 																								cmp eax, FMT_PCM_F32
 																								je .wop_wfx_flt
-																								mov word [rsp + frame.wfx + 0], _WAVE_FORMAT_PCM
-																								mov word [rsp + frame.wfx + 14], 16
+																								mov ecx, _WAVE_FORMAT_PCM
+																								mov edx, 16
 																								jmp .wop_wfx_common
 																							.wop_wfx_flt:
-																								mov word [rsp + frame.wfx + 0], _WAVE_FORMAT_FLT
-																								mov word [rsp + frame.wfx + 14], 32
+																								mov ecx, _WAVE_FORMAT_FLT
+																								mov edx, 32
 																							.wop_wfx_common:
 																								mov [rsp + frame.wfx + 2], r13w
 																								mov eax, [r12 + AudioConfig.sample_rate]
@@ -4957,7 +4965,49 @@ else
 																								imul eax, r14d
 																								mov [rsp + frame.wfx + 8], eax
 																								mov [rsp + frame.wfx + 12], r14w
+																								mov [rsp + frame.wfx + 14], dx
+																								cmp r13d, 2
+																								ja .wop_wfx_ext
+																								mov [rsp + frame.wfx + 0], cx
 																								mov word [rsp + frame.wfx + 16], 0
+																								jmp .wop_wfx_open
+																							.wop_wfx_ext:
+																								mov word [rsp + frame.wfx + 0], _WAVE_FORMAT_EXTENSIBLE
+																								mov word [rsp + frame.wfx + 16], 22
+																								mov [rsp + frame.wfx + 18], dx
+																								xor eax, eax
+																								cmp r13d, 4
+																								je .wop_m4
+																								cmp r13d, 6
+																								je .wop_m6
+																								cmp r13d, 8
+																								je .wop_m8
+																								cmp r13d, 10
+																								je .wop_m10
+																								cmp r13d, 12
+																								je .wop_m12
+																								jmp .wop_mset
+																							.wop_m4:
+																								mov eax, 0x0033
+																								jmp .wop_mset
+																							.wop_m6:
+																								mov eax, 0x003F
+																								jmp .wop_mset
+																							.wop_m8:
+																								mov eax, 0x063F
+																								jmp .wop_mset
+																							.wop_m10:
+																								mov eax, 0x2D03F
+																								jmp .wop_mset
+																							.wop_m12:
+																								mov eax, 0x2D63F
+																							.wop_mset:
+																								mov [rsp + frame.wfx + 20], eax
+																								mov [rsp + frame.wfx + 24], ecx
+																								mov dword [rsp + frame.wfx + 28], 0x00100000
+																								mov rax, _KSDATA_SUBFMT_HI
+																								mov [rsp + frame.wfx + 32], rax
+																							.wop_wfx_open:
 
 																								mov qword [rsp + frame.hwo], 0
 																								lea rcx, [rsp + frame.hwo]
@@ -5647,7 +5697,7 @@ else
 
 																							// open(x0=stream, x1=cfg) -> x0=OK / negative err
 																						open:
-																							frame save x29, x30, x19, x20, x21, x22, locals(wfx: u8[24], hwo: u64), align 16
+																							frame save x29, x30, x19, x20, x21, x22, locals(wfx: u8[40], hwo: u64), align 16
 																								mov x19, x0
 																								mov x20, x1
 																								cbz x19, .aop_inv
@@ -5736,7 +5786,6 @@ else
 																								mov w3, _WAVE_FORMAT_FLT
 																								mov w4, 32
 																							.aop_wfx_common:
-																								strh w3, [x7, 0]
 																								strh w21, [x7, 2]
 																								ldr w5, [x20, AudioConfig.sample_rate]
 																								str w5, [x7, 4]
@@ -5744,7 +5793,51 @@ else
 																								str w6, [x7, 8]
 																								strh w22, [x7, 12]
 																								strh w4, [x7, 14]
+																								cmp w21, 2
+																								b.hi .aop_wfx_ext
+																								strh w3, [x7, 0]
 																								strh wzr, [x7, 16]
+																								b .aop_wfx_open
+																							.aop_wfx_ext:
+																								movi w8, _WAVE_FORMAT_EXTENSIBLE
+																								strh w8, [x7, 0]
+																								mov w8, 22
+																								strh w8, [x7, 16]
+																								strh w4, [x7, 18]
+																								mov w8, 0
+																								cmp w21, 4
+																								b.eq .aop_m4
+																								cmp w21, 6
+																								b.eq .aop_m6
+																								cmp w21, 8
+																								b.eq .aop_m8
+																								cmp w21, 10
+																								b.eq .aop_m10
+																								cmp w21, 12
+																								b.eq .aop_m12
+																								b .aop_mset
+																							.aop_m4:
+																								mov w8, 0x0033
+																								b .aop_mset
+																							.aop_m6:
+																								mov w8, 0x003F
+																								b .aop_mset
+																							.aop_m8:
+																								mov w8, 0x063F
+																								b .aop_mset
+																							.aop_m10:
+																								movi w8, 0x2D03F
+																								b .aop_mset
+																							.aop_m12:
+																								movi w8, 0x2D63F
+																							.aop_mset:
+																								str w8, [x7, 20]
+																								str w3, [x7, 24]
+																								movi w8, 0x00100000
+																								str w8, [x7, 28]
+																								movi x8, _KSDATA_SUBFMT_HI
+																								str x8, [x7, 32]
+																							.aop_wfx_open:
 
 																								add x0, sp, frame.hwo
 																								str xzr, [x0]
