@@ -211,7 +211,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local has_bcn: bool = (caps.flags & bt.CAP_BCN) ~= 0
 
 	// 2. Guardrail (AMD): D32F multi-mip must return ERR_UNSUPPORTED
-	if has_bcn then
+	if caps.kind == bt.BACKEND_AMD then
 		local bad_d32: bt.Texture = { ..0 }
 		local td_d32: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_D32F, mem = bt.MEM_GPU, mip_levels = 4, ..0 }
 		out.d32_guard = bf.new_texture(dev, &td_d32, &bad_d32)
@@ -370,11 +370,16 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR, wrap = 0 }
 	if bf.write_tex_table(dev, &tbl_bufs[1], &bind, 1) ~= bt.OK then out.err_code = 29; return 29 end
 
-	// Slot 2 via Three.js-analog `sc.Texture2D` + `sc.texture2d_bind_table` with anisotropy = 16!
+	// Slot 2: 16x anisotropy (hardware via texture2d_bind_table when caps.max_anisotropy >= 16; explicit software opt-in via texture2d_to_binding + write_tex_table on driver_cpu)
 	bf.slice_buffer(&tbl_slab, 512, 256, &tbl_bufs[2])
 	sc.texture2d_init(&tex_rgba, &t2d)
 	t2d.anisotropy = 16
-	if sc.texture2d_bind_table(dev, &tbl_bufs[2], &t2d, 1) ~= bt.OK then out.err_code = 30; return 30 end
+	if caps.max_anisotropy >= 16 then
+		if sc.texture2d_bind_table(dev, &tbl_bufs[2], &t2d, 1) ~= bt.OK then out.err_code = 30; return 30 end
+	else
+		sc.texture2d_to_binding(&t2d, &bind)
+		if bf.write_tex_table(dev, &tbl_bufs[2], &bind, 1) ~= bt.OK then out.err_code = 30; return 30 end
+	end
 
 	bf.slice_buffer(&tbl_slab, 768, 256, &tbl_bufs[3])
 	if has_bcn then
@@ -434,7 +439,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 
 	// 7. Guardrail (AMD): begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
 	if bf.begin(dev, &st.cmd, &ib_buf) ~= bt.OK then out.err_code = 33; return 33 end
-	if has_bcn then
+	if caps.kind == bt.BACKEND_AMD then
 		local bad_pass: bt.Pass = { ..0 }
 		bad_pass.color_count = 1
 		bad_pass.color[0].tex = tex_rgba.handle

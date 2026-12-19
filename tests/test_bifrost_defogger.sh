@@ -20,9 +20,13 @@ if [ ! -x "$DEF" ] || [ ! -x "$WB" ]; then
 	make -C "$ROOT" -f tools/defogger/build.mk defogger defogger-wb >/dev/null
 fi
 
-echo "=== 1. defogger-wb Doctor on Real Lowered Bifrost Shaders (RDNA2 & Adreno A7xx) ==="
+echo "=== 1. defogger-wb Doctor on Real Lowered Bifrost Shaders (RDNA2, RDNA3 & Adreno A7xx) ==="
 for pair in "standard_vs:amd_rdna2:rdna2" "standard_fs:amd_rdna2:rdna2" "basic_vs:amd_rdna2:rdna2" "basic_fs:amd_rdna2:rdna2" \
-            "standard_vs:adreno_a7xx:ir3" "basic_vs:adreno_a7xx:ir3" "basic_fs:adreno_a7xx:ir3"; do
+            "game_vs:amd_rdna2:rdna2" "game_tex_vs:amd_rdna2:rdna2" "game_tex_fs:amd_rdna2:rdna2" "game_tex_pick_fs:amd_rdna2:rdna2" \
+            "standard_vs:amd_rdna3:rdna3" "standard_fs:amd_rdna3:rdna3" "basic_vs:amd_rdna3:rdna3" "basic_fs:amd_rdna3:rdna3" \
+            "game_vs:amd_rdna3:rdna3" "game_tex_vs:amd_rdna3:rdna3" "game_tex_fs:amd_rdna3:rdna3" "game_tex_pick_fs:amd_rdna3:rdna3" \
+            "standard_vs:adreno_a7xx:ir3" "standard_fs:adreno_a7xx:ir3" "basic_vs:adreno_a7xx:ir3" "basic_fs:adreno_a7xx:ir3" \
+            "game_vs:adreno_a7xx:ir3" "game_tex_vs:adreno_a7xx:ir3" "game_tex_fs:adreno_a7xx:ir3" "game_tex_pick_fs:adreno_a7xx:ir3"; do
 	IFS=: read -r sym gpu arch <<< "$pair"
 	cat > "$TMP/${sym}_${gpu}.asm" <<EOF
 import "std/bifrost/shaders.asm" as sh
