@@ -139,6 +139,7 @@ assert DarwinProcs.default_run_loop_mode == 104
 // ---- Darwin / XNU BSD Syscall Numbers (AArch64: x16 = num, svc #0x80; carry flag C=1 -> errno in x0) ----
 SYS_EXIT            = 1 // advise:ignore enum-opportunity
 SYS_FORK            = 2
+SYS_IOCTL           = 54
 SYS_READ            = 3
 SYS_WRITE           = 4
 SYS_OPEN            = 5

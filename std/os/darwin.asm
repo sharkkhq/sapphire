@@ -125,6 +125,15 @@ if_abi darwin
 		stack_net 0
 	end
 
+	// hydro: function isatty(fd: i64): i64
+	contract isatty
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.arg2, abi.ret1, abi.syscall_clobbers, flags
+		stack_max 88
+		stack_net 0
+	end
+
 	if_arch aarch64
 		region text, align=16
 
@@ -345,6 +354,19 @@ if_abi darwin
 			ret
 		.cmn_zero:
 			mov x0, 0
+			ret
+
+			align 4
+			// isatty(x0=fd) -> x0=1 if terminal, 0 otherwise (TIOCGETA=0x40487413)
+		isatty:
+			frame locals(tio: u8[80]), align 16
+				movz x1, 0x7413
+				movk x1, 0x4048, lsl 16
+				add x2, sp, frame.tio
+				mov x16, dar.SYS_IOCTL
+				svc 0x80
+				cset x0, cc
+			end
 			ret
 
 		end
@@ -592,6 +614,19 @@ if_abi darwin
 			add rax, [r8 + 0x10]            // + _NT_NS_BASE
 			cmp [r8 + 0x18], esi
 			jne .cmn_retry
+			ret
+
+			align 16
+			// isatty(rdi=fd) -> rax=1 if terminal, 0 otherwise (TIOCGETA=0x40487413)
+		isatty:
+			frame locals(tio: u8[80]), align 16
+				mov esi, 0x40487413
+				lea rdx, [rsp + frame.tio]
+				mov eax, 0x2000000 | dar.SYS_IOCTL
+				syscall
+				setnc al
+				movzx eax, al
+			end
 			ret
 
 		end
