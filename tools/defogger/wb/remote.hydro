@@ -1,0 +1,782 @@
+// tools/defogger/wb/remote.hydro — Portable GDB Remote Serial Protocol (RSP) + KDP v1 Wire Codec & TCP Client
+// Unbounded wb.DynBuf rx/tx framing; portable across sysv_x64, aapcs64, darwin_a64; strictly pin-safe.
+
+module_version 1, 0, 0
+
+import "defogger/wb/buf.asm" as wb
+import "std/os/net.asm" as osnet
+
+export const RSP_STOP_OTHER:  u32 = 0
+export const RSP_STOP_SIGNAL: u32 = 1
+export const RSP_STOP_EXIT:   u32 = 2
+export const RSP_STOP_TERM:   u32 = 3
+
+export struct RemoteClient
+	fd:          i64 // -1 if disconnected
+	connected:   u32
+	no_ack_mode: u32
+	tx_buf:      wb.DynBuf
+	rx_buf:      wb.DynBuf
+	pkt_buf:     wb.DynBuf
+end
+
+const assert(sizeof(RemoteClient) == 88)
+
+region text
+
+function _hex_val(ch_byte: u8): (bool, u64)
+	if ch_byte >= 48 and ch_byte <= 57 then
+		return true, (ch_byte - 48) as u64
+	end
+	if ch_byte >= 97 and ch_byte <= 102 then
+		return true, (ch_byte - 87) as u64
+	end
+	if ch_byte >= 65 and ch_byte <= 70 then
+		return true, (ch_byte - 55) as u64
+	end
+	return false, 0
+end
+
+function _parse_hex_byte(hi_ch: u8, lo_ch: u8): (bool, u32)
+	local ok_hi, val_hi = _hex_val(hi_ch)
+	if not ok_hi then
+		return false, 0
+	end
+	local ok_lo, val_lo = _hex_val(lo_ch)
+	if not ok_lo then
+		return false, 0
+	end
+	return true, (((val_hi << 4) | val_lo) & 0xff) as u32
+end
+
+// ============================================================================
+// 1. GDB RSP Wire Codec (Pure Layer-1, Zero OS Calls)
+// ============================================================================
+
+export function rsp_encode_packet(payload: *const u8, plen: u64, out: *wb.DynBuf): bool
+	if (out as u64) == 0 then return false end
+	wb.db_reset(out)
+	if plen > 0 and (payload as u64) == 0 then
+		return false
+	end
+	if not wb.db_push_u8(out, 36 as u8) then
+		return false
+	end
+	local cksum: u64 = 0
+	local idx: u64 = 0
+	while idx < plen do
+		local raw_byte: u8 = payload[idx]
+		if raw_byte == 36 or raw_byte == 35 or raw_byte == 125 or raw_byte == 42 then
+			local esc_byte: u8 = raw_byte ^ (0x20 as u8)
+			if not wb.db_push_u8(out, 125 as u8) then
+				return false
+			end
+			if not wb.db_push_u8(out, esc_byte) then
+				return false
+			end
+			cksum = (cksum + 125 + (esc_byte as u64)) & 0xff
+		else
+			if not wb.db_push_u8(out, raw_byte) then
+				return false
+			end
+			cksum = (cksum + (raw_byte as u64)) & 0xff
+		end
+		idx = idx + 1
+	end
+	if not wb.db_push_u8(out, 35 as u8) then
+		return false
+	end
+	if not wb.db_push_u8(out, wb.hex_digit((cksum >> 4) & 15)) then
+		return false
+	end
+	return wb.db_push_u8(out, wb.hex_digit(cksum & 15))
+end
+
+export function rsp_decode_packet(raw: *const u8, rlen: u64, out_payload: *wb.DynBuf): (bool, u64)
+	if (out_payload as u64) == 0 then return false, 0 end
+	wb.db_reset(out_payload)
+	if rlen == 0 or (raw as u64) == 0 then
+		return false, 0
+	end
+	local start_pos: u64 = 0
+	local found_start: bool = false
+	while start_pos < rlen do
+		if raw[start_pos] == 36 then
+			found_start = true
+			break
+		end
+		start_pos = start_pos + 1
+	end
+	if not found_start then
+		return false, 0
+	end
+	local scan: u64 = start_pos + 1
+	local hash_pos: u64 = 0
+	local found_hash: bool = false
+	local cksum: u64 = 0
+	while scan < rlen do
+		local cur: u8 = raw[scan]
+		if cur == 35 then
+			hash_pos = scan
+			found_hash = true
+			break
+		end
+		if cur == 36 then
+			start_pos = scan
+			cksum = 0
+		else
+			cksum = (cksum + (cur as u64)) & 0xff
+		end
+		scan = scan + 1
+	end
+	if not found_hash then
+		return false, 0
+	end
+	if hash_pos + 2 >= rlen then
+		return false, 0
+	end
+	local ok_ck, expected_ck = _parse_hex_byte(raw[hash_pos + 1], raw[hash_pos + 2])
+	if not ok_ck then
+		return false, 0
+	end
+	if (expected_ck as u64) ~= (cksum & 0xff) then
+		return false, 0
+	end
+	local pos: u64 = start_pos + 1
+	while pos < hash_pos do
+		local cur: u8 = raw[pos]
+		if cur == 125 then
+			if pos + 1 >= hash_pos then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			local unesc: u8 = raw[pos + 1] ^ (0x20 as u8)
+			if not wb.db_push_u8(out_payload, unesc) then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			pos = pos + 2
+		elseif cur == 42 then
+			if pos + 1 >= hash_pos or out_payload.len == 0 then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			local rep_byte: u8 = raw[pos + 1]
+			if rep_byte < 32 or rep_byte > 126 then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			local rep_count: u64 = (rep_byte - 29) as u64
+			local prev_byte: u8 = out_payload.ptr[out_payload.len - 1]
+			if not wb.db_ensure(out_payload, rep_count) then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			local rep_idx: u64 = 0
+			while rep_idx < rep_count do
+				out_payload.ptr[out_payload.len + rep_idx] = prev_byte
+				rep_idx = rep_idx + 1
+			end
+			out_payload.len = out_payload.len + rep_count
+			pos = pos + 2
+		else
+			if not wb.db_push_u8(out_payload, cur) then
+				wb.db_reset(out_payload)
+				return false, 0
+			end
+			pos = pos + 1
+		end
+	end
+	return true, hash_pos + 3
+end
+
+export function rsp_parse_stop_reply(pkt: *const u8, plen: u64): (u32, u32)
+	if plen < 3 or (pkt as u64) == 0 then
+		return RSP_STOP_OTHER, 0
+	end
+	local tag: u8 = pkt[0]
+	local kind: u32 = RSP_STOP_OTHER
+	if tag == 83 or tag == 84 then
+		kind = RSP_STOP_SIGNAL
+	elseif tag == 87 then
+		kind = RSP_STOP_EXIT
+	elseif tag == 88 then
+		kind = RSP_STOP_TERM
+	else
+		return RSP_STOP_OTHER, 0
+	end
+	local ok_code, code_val = _parse_hex_byte(pkt[1], pkt[2])
+	if not ok_code then
+		return RSP_STOP_OTHER, 0
+	end
+	return kind, code_val
+end
+
+// ============================================================================
+// 2. KDP v1 COBS + CRC32C Wire Codec (Pure Layer-1)
+// ============================================================================
+
+export function kdp_crc32c(src: *const u8, slen: u64): u32
+	if slen > 0 and (src as u64) == 0 then
+		return 0
+	end
+	local crc: u32 = 0xffffffff
+	local idx: u64 = 0
+	while idx < slen do
+		crc = crc ^ (src[idx] as u32)
+		local bit: u32 = 0
+		while bit < 8 do
+			if (crc & 1) ~= 0 then
+				crc = (crc >> 1) ^ 0x82f63b78
+			else
+				crc = crc >> 1
+			end
+			bit = bit + 1
+		end
+		idx = idx + 1
+	end
+	return crc ^ 0xffffffff
+end
+
+export function kdp_cobs_encode(src: *const u8, slen: u64, out: *wb.DynBuf): bool
+	if (out as u64) == 0 then return false end
+	wb.db_reset(out)
+	if slen > 0 and (src as u64) == 0 then
+		return false
+	end
+	local code_idx: u64 = 0
+	if not wb.db_push_u8(out, 0 as u8) then
+		return false
+	end
+	local code_val: u32 = 1
+	local idx: u64 = 0
+	while idx < slen do
+		local raw_byte: u8 = src[idx]
+		if raw_byte == 0 then
+			out.ptr[code_idx] = code_val as u8
+			code_idx = out.len
+			if not wb.db_push_u8(out, 0 as u8) then
+				return false
+			end
+			code_val = 1
+		else
+			if not wb.db_push_u8(out, raw_byte) then
+				return false
+			end
+			code_val = code_val + 1
+			if code_val == 255 and (idx + 1) < slen then
+				out.ptr[code_idx] = 255 as u8
+				code_idx = out.len
+				if not wb.db_push_u8(out, 0 as u8) then
+					return false
+				end
+				code_val = 1
+			end
+		end
+		idx = idx + 1
+	end
+	out.ptr[code_idx] = code_val as u8
+	return wb.db_push_u8(out, 0 as u8)
+end
+
+export function kdp_cobs_decode(src: *const u8, slen: u64, out: *wb.DynBuf): bool
+	if (out as u64) == 0 then return false end
+	wb.db_reset(out)
+	if slen == 0 or (src as u64) == 0 then
+		return false
+	end
+	local body_len: u64 = slen
+	if src[slen - 1] == 0 then
+		body_len = slen - 1
+	end
+	if body_len == 0 then
+		return false
+	end
+	local idx: u64 = 0
+	while idx < body_len do
+		local code_byte: u8 = src[idx]
+		if code_byte == 0 then
+			wb.db_reset(out)
+			return false
+		end
+		idx = idx + 1
+		local run_len: u64 = (code_byte - 1) as u64
+		if run_len > (body_len - idx) then
+			wb.db_reset(out)
+			return false
+		end
+		if run_len > 0 then
+			if not wb.db_ensure(out, run_len) then
+				wb.db_reset(out)
+				return false
+			end
+			local j: u64 = 0
+			while j < run_len do
+				local raw_byte: u8 = src[idx + j]
+				if raw_byte == 0 then
+					wb.db_reset(out)
+					return false
+				end
+				out.ptr[out.len + j] = raw_byte
+				j = j + 1
+			end
+			out.len = out.len + run_len
+			idx = idx + run_len
+		end
+		if code_byte < 255 and idx < body_len then
+			if not wb.db_push_u8(out, 0 as u8) then
+				wb.db_reset(out)
+				return false
+			end
+		end
+	end
+	return true
+end
+
+// ============================================================================
+// 3. Portable TCP GDB RSP Client (`std/os/net.asm`)
+// ============================================================================
+
+function _rx_consume(db: *wb.DynBuf, count: u64)
+	if count >= db.len then
+		db.len = 0
+		return
+	end
+	local p: *u8 = db.ptr
+	local rem: u64 = db.len - count
+	local idx: u64 = 0
+	while idx < rem do
+		p[idx] = p[count + idx]
+		idx = idx + 1
+	end
+	db.len = rem
+end
+
+const MAX_RSP_FRAME_BYTES: u64 = 16777216 // 16 MiB hostile-stub OOM guard
+const MAX_RSP_GARBAGE_SKIP: u64 = 65536   // 64 KiB leading non-frame noise guard
+
+function _rx_fill(c: *RemoteClient): bool
+	if c.rx_buf.len >= MAX_RSP_FRAME_BYTES then
+		return false
+	end
+	if not wb.db_ensure(&c.rx_buf, 4096) then
+		return false
+	end
+	local got: isize = osnet.recv_some(c.fd, &c.rx_buf.ptr[c.rx_buf.len], 4096 as usize)
+	if got <= 0 then
+		return false
+	end
+	c.rx_buf.len = c.rx_buf.len + (got as u64)
+	return true
+end
+
+function _find_complete_frame_from(buf: *const u8, blen: u64, start_idx: u64, in_pkt_ptr: *u32): (bool, u64)
+	local idx: u64 = start_idx
+	local in_pkt: bool = in_pkt_ptr[0] ~= 0
+	while idx < blen do
+		local cur: u8 = buf[idx]
+		if cur == 36 then
+			in_pkt = true
+		elseif in_pkt and cur == 35 then
+			if idx + 2 < blen then
+				in_pkt_ptr[0] = 1
+				return true, idx + 3
+			end
+			in_pkt_ptr[0] = 1
+			return false, idx
+		end
+		idx = idx + 1
+	end
+	if in_pkt then in_pkt_ptr[0] = 1 else in_pkt_ptr[0] = 0 end
+	return false, idx
+end
+
+function _parse_ipv4_dotted(host: *const u8, hlen: u64): (bool, u32)
+	if hlen == 0 or hlen > 15 then
+		return false, 0
+	end
+	local ip_net: u32 = 0
+	local octet_idx: u32 = 0
+	local pos: u64 = 0
+	while octet_idx < 4 do
+		if pos >= hlen then
+			return false, 0
+		end
+		local acc: u32 = 0
+		local digits: u32 = 0
+		while pos < hlen do
+			local cur: u8 = host[pos]
+			if cur == 46 then
+				break
+			end
+			if cur < 48 or cur > 57 then
+				return false, 0
+			end
+			acc = acc * 10 + ((cur - 48) as u32)
+			if acc > 255 then
+				return false, 0
+			end
+			digits = digits + 1
+			pos = pos + 1
+		end
+		if digits == 0 then
+			return false, 0
+		end
+		ip_net = ip_net | (acc << (octet_idx * 8))
+		octet_idx = octet_idx + 1
+		if octet_idx < 4 then
+			if pos >= hlen or host[pos] ~= 46 then
+				return false, 0
+			end
+			pos = pos + 1
+		end
+	end
+	if pos ~= hlen then
+		return false, 0
+	end
+	return true, ip_net
+end
+
+export function rem_cli_init(c: *RemoteClient): bool
+	if (c as u64) == 0 then return false end
+	c.fd = -1
+	c.connected = 0
+	c.no_ack_mode = 0
+	c.tx_buf.ptr = 0 as *u8
+	c.tx_buf.len = 0
+	c.tx_buf.cap = 0
+	c.rx_buf.ptr = 0 as *u8
+	c.rx_buf.len = 0
+	c.rx_buf.cap = 0
+	c.pkt_buf.ptr = 0 as *u8
+	c.pkt_buf.len = 0
+	c.pkt_buf.cap = 0
+	if not wb.db_init(&c.tx_buf) then
+		return false
+	end
+	if not wb.db_init(&c.rx_buf) then
+		wb.db_free(&c.tx_buf)
+		return false
+	end
+	if not wb.db_init(&c.pkt_buf) then
+		wb.db_free(&c.rx_buf)
+		wb.db_free(&c.tx_buf)
+		return false
+	end
+	return true
+end
+
+export function rem_cli_close(c: *RemoteClient)
+	if (c as u64) == 0 then return end
+	if c.fd >= 0 then
+		osnet.close(c.fd as i32)
+		c.fd = -1
+	end
+	c.connected = 0
+	c.no_ack_mode = 0
+	wb.db_free(&c.tx_buf)
+	wb.db_free(&c.rx_buf)
+	wb.db_free(&c.pkt_buf)
+end
+
+export function rem_cli_parse_host_port(spec: *const u8, slen: u64): (bool, u64)
+	if slen == 0 or (spec as u64) == 0 then
+		return false, 0
+	end
+	local colon_pos: u64 = 0
+	local found_colon: bool = false
+	local idx: u64 = 0
+	while idx < slen do
+		if spec[idx] == 58 then
+			colon_pos = idx
+			found_colon = true
+			break
+		end
+		idx = idx + 1
+	end
+	if not found_colon then
+		return false, 0
+	end
+	local port_start: u64 = colon_pos + 1
+	if port_start >= slen then
+		return false, 0
+	end
+	local port_acc: u64 = 0
+	local pidx: u64 = port_start
+	while pidx < slen do
+		local cur: u8 = spec[pidx]
+		if cur < 48 or cur > 57 then
+			return false, 0
+		end
+		port_acc = port_acc * 10 + ((cur - 48) as u64)
+		if port_acc > 65535 then
+			return false, 0
+		end
+		pidx = pidx + 1
+	end
+	if port_acc == 0 then
+		return false, 0
+	end
+	local ip_net: u32 = 0
+	if colon_pos == 0 then
+		ip_net = 0x0100007f
+	elseif wb.span_eq_cstr(spec, colon_pos, "localhost" as *const u8) then
+		ip_net = 0x0100007f
+	else
+		local ok_ip, parsed_ip = _parse_ipv4_dotted(spec, colon_pos)
+		if not ok_ip then
+			return false, 0
+		end
+		ip_net = parsed_ip
+	end
+	local packed: u64 = ((ip_net as u64) << 16) | (port_acc & 0xffff)
+	return true, packed
+end
+
+export function rem_cli_exchange(c: *RemoteClient, cmd: *const u8, clen: u64, out_reply: *wb.DynBuf): bool
+	if (c as u64) == 0 or (out_reply as u64) == 0 then
+		return false
+	end
+	if c.connected == 0 or c.fd < 0 then
+		return false
+	end
+	if not rsp_encode_packet(cmd, clen, &c.tx_buf) then
+		return false
+	end
+	local attempts: u32 = 0
+	while attempts < 5 do
+		attempts = attempts + 1
+		local sent: isize = osnet.send_all(c.fd, c.tx_buf.ptr, c.tx_buf.len as usize)
+		if sent < 0 or (sent as u64) ~= c.tx_buf.len then
+			return false
+		end
+		local need_retransmit: bool = false
+		if c.no_ack_mode == 0 then
+			local skipped: u64 = 0
+			while true do
+				if c.rx_buf.len == 0 then
+					if not _rx_fill(c) then
+						return false
+					end
+				end
+				local lead: u8 = c.rx_buf.ptr[0]
+				if lead == 43 then
+					_rx_consume(&c.rx_buf, 1)
+					break
+				elseif lead == 45 then
+					_rx_consume(&c.rx_buf, 1)
+					need_retransmit = true
+					break
+				elseif lead == 36 then
+					break
+				elseif lead == 37 then
+					// Skip async GDB `%...#XX` notification frame cleanly
+					local n_in: u32 = 1
+					local n_scan: u64 = 1
+					local n_done: bool = false
+					local n_end: u64 = 0
+					while not n_done do
+						local ok_n, np = _find_complete_frame_from(c.rx_buf.ptr, c.rx_buf.len, n_scan, &n_in)
+						if ok_n then
+							n_done = true
+							n_end = np
+						else
+							n_scan = np
+							if not _rx_fill(c) then
+								return false
+							end
+						end
+					end
+					_rx_consume(&c.rx_buf, n_end)
+					skipped = skipped + n_end
+					if skipped > MAX_RSP_GARBAGE_SKIP then
+						return false
+					end
+				else
+					// Batch-skip contiguous non-(+/-/$ /%) bytes in O(N) instead of 1B shift per byte
+					local skip_n: u64 = 0
+					local rptr: *const u8 = c.rx_buf.ptr
+					local rlen: u64 = c.rx_buf.len
+					while skip_n < rlen do
+						local b: u8 = rptr[skip_n]
+						if b == 43 or b == 45 or b == 36 or b == 37 then break end
+						skip_n = skip_n + 1
+					end
+					if skip_n == 0 then skip_n = 1 end
+					_rx_consume(&c.rx_buf, skip_n)
+					skipped = skipped + skip_n
+					if skipped > MAX_RSP_GARBAGE_SKIP then
+						return false
+					end
+				end
+			end
+		end
+		if need_retransmit then
+			continue
+		end
+		local rx_tries: u32 = 0
+		while rx_tries < 5 do
+			rx_tries = rx_tries + 1
+			local frame_ready: bool = false
+			local frame_end: u64 = 0
+			local scan_pos: u64 = 0
+			local in_pkt: u32 = 0
+			while not frame_ready do
+				local ok_f, end_pos = _find_complete_frame_from(c.rx_buf.ptr, c.rx_buf.len, scan_pos, &in_pkt)
+				if ok_f then
+					frame_ready = true
+					frame_end = end_pos
+				else
+					scan_pos = end_pos
+					if not _rx_fill(c) then
+						return false
+					end
+				end
+			end
+			local ok_dec, _ = rsp_decode_packet(c.rx_buf.ptr, frame_end, out_reply)
+			_rx_consume(&c.rx_buf, frame_end)
+			if ok_dec then
+				if c.no_ack_mode == 0 then
+					local ack_ch: u8 = 43
+					local ack_sent: isize = osnet.send_all(c.fd, &ack_ch, 1 as usize)
+					if ack_sent ~= 1 then
+						return false
+					end
+				end
+				return true
+			end
+			if c.no_ack_mode ~= 0 then
+				return false
+			end
+			local nak_ch: u8 = 45
+			local nak_sent: isize = osnet.send_all(c.fd, &nak_ch, 1 as usize)
+			if nak_sent ~= 1 then
+				return false
+			end
+		end
+		return false
+	end
+	return false
+end
+
+export function rem_cli_connect_tcp(c: *RemoteClient, ip_be: u32, port: u16): bool
+	if (c as u64) == 0 then return false end
+	if c.fd >= 0 then
+		osnet.close(c.fd as i32)
+		c.fd = -1
+	end
+	c.connected = 0
+	c.no_ack_mode = 0
+	if (c.tx_buf.ptr as u64) == 0 or (c.rx_buf.ptr as u64) == 0 or (c.pkt_buf.ptr as u64) == 0 then
+		if not rem_cli_init(c) then
+			return false
+		end
+	end
+	wb.db_reset(&c.tx_buf)
+	wb.db_reset(&c.rx_buf)
+	wb.db_reset(&c.pkt_buf)
+	local sock_fd: i64 = osnet.tcp_connect(ip_be, port)
+	if sock_fd < 0 then
+		return false
+	end
+	c.fd = sock_fd
+	c.connected = 1
+	local plus_ch: u8 = 43
+	local plus_sent: isize = osnet.send_all(c.fd, &plus_ch, 1 as usize)
+	if plus_sent ~= 1 then
+		osnet.close(c.fd as i32)
+		c.fd = -1
+		c.connected = 0
+		return false
+	end
+	if not rem_cli_exchange(c, "qSupported" as *const u8, 10, &c.pkt_buf) then
+		osnet.close(c.fd as i32)
+		c.fd = -1
+		c.connected = 0
+		return false
+	end
+	if wb.span_has_substr_ci(c.pkt_buf.ptr, c.pkt_buf.len, "QStartNoAckMode+" as *const u8, 16) then
+		if rem_cli_exchange(c, "QStartNoAckMode" as *const u8, 15, &c.pkt_buf) then
+			if wb.span_eq_cstr(c.pkt_buf.ptr, c.pkt_buf.len, "OK" as *const u8) then
+				c.no_ack_mode = 1
+			end
+		end
+	end
+	return true
+end
+
+export function rem_cli_read_regs(c: *RemoteClient, out_hex: *wb.DynBuf): bool
+	return rem_cli_exchange(c, "g" as *const u8, 1, out_hex)
+end
+
+export function rem_cli_read_mem(c: *RemoteClient, addr: u64, len: u64, out_hex: *wb.DynBuf): bool
+	wb.db_reset(&c.pkt_buf)
+	if not wb.db_push_u8(&c.pkt_buf, 109 as u8) then
+		return false
+	end
+	if not wb.db_push_hex(&c.pkt_buf, addr, 1) then
+		return false
+	end
+	if not wb.db_push_u8(&c.pkt_buf, 44 as u8) then
+		return false
+	end
+	if not wb.db_push_hex(&c.pkt_buf, len, 1) then
+		return false
+	end
+	return rem_cli_exchange(c, c.pkt_buf.ptr, c.pkt_buf.len, out_hex)
+end
+
+export function rem_cli_step(c: *RemoteClient, out_reply: *wb.DynBuf): bool
+	return rem_cli_exchange(c, "s" as *const u8, 1, out_reply)
+end
+
+export function rem_cli_continue(c: *RemoteClient, out_reply: *wb.DynBuf): bool
+	return rem_cli_exchange(c, "c" as *const u8, 1, out_reply)
+end
+
+export function rem_cli_set_bp(c: *RemoteClient, addr: u64, kind: u32, remove: bool): bool
+	if kind > 4 then
+		return false
+	end
+	local cmd_arr: [32]u8
+	local n: u64 = 0
+	if remove then
+		cmd_arr[n] = 122 as u8
+	else
+		cmd_arr[n] = 90 as u8
+	end
+	n = n + 1
+	cmd_arr[n] = (48 + kind) as u8
+	n = n + 1
+	cmd_arr[n] = 44 as u8
+	n = n + 1
+	local hex_digits: [16]u8
+	local hlen: u64 = 0
+	local cur_addr: u64 = addr
+	if cur_addr == 0 then
+		hex_digits[0] = 48 as u8
+		hlen = 1
+	else
+		while cur_addr > 0 do
+			hex_digits[hlen] = wb.hex_digit(cur_addr & 15)
+			cur_addr = cur_addr >> 4
+			hlen = hlen + 1
+		end
+	end
+	local hidx: u64 = 0
+	while hidx < hlen do
+		cmd_arr[n] = hex_digits[hlen - 1 - hidx]
+		n = n + 1
+		hidx = hidx + 1
+	end
+	cmd_arr[n] = 44 as u8
+	n = n + 1
+	cmd_arr[n] = 48 as u8
+	n = n + 1
+	if not rem_cli_exchange(c, &cmd_arr[0], n, &c.pkt_buf) then
+		return false
+	end
+	return wb.span_eq_cstr(c.pkt_buf.ptr, c.pkt_buf.len, "OK" as *const u8)
+end
+
+end

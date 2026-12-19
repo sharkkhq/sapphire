@@ -390,7 +390,7 @@ send({"jsonrpc": "2.0", "id": "ping-1", "method": "ping"})
 assert recv() == {"jsonrpc": "2.0", "id": "ping-1", "result": {}}
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 tlist = [t["name"] for t in recv()["result"]["tools"]]
-assert tlist == ["defogger_open", "defogger_inspect", "defogger_disas", "defogger_xrefs", "defogger_cfg", "defogger_decompile", "defogger_doctor", "defogger_equiv", "defogger_callgraph", "defogger_slice", "defogger_rename", "defogger_comment", "defogger_retype", "defogger_save_notes", "defogger_bindiff", "defogger_siggen", "defogger_sigmatch", "defogger_correlate", "defogger_patch_apply", "defogger_patch_undo", "defogger_patch_redo", "defogger_patch_diff", "defogger_patch_commit", "defogger_patch_list", "defogger_remediate"], tlist
+assert tlist == ["defogger_open", "defogger_inspect", "defogger_disas", "defogger_xrefs", "defogger_cfg", "defogger_decompile", "defogger_doctor", "defogger_equiv", "defogger_callgraph", "defogger_slice", "defogger_rename", "defogger_comment", "defogger_retype", "defogger_save_notes", "defogger_bindiff", "defogger_siggen", "defogger_sigmatch", "defogger_correlate", "defogger_patch_apply", "defogger_patch_undo", "defogger_patch_redo", "defogger_patch_diff", "defogger_patch_commit", "defogger_patch_list", "defogger_remediate", "defogger_eval", "defogger_type", "defogger_pm4", "defogger_perfetto", "defogger_remote"], tlist
 
 # Open ./sapphire + cross-arch pair into persistent resident session
 o_sap, e = tool(10, "defogger_open", {"path": SAP})

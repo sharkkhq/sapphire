@@ -7,6 +7,7 @@ import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
 import "std/os/proc.asm" as osproc
+import "std/os/net.asm" as osnet
 import "std/compress/lz4.asm" as lz4
 import "std/tui/ansi.asm" as ansi
 import "std/tui/term.asm" as term
@@ -19,6 +20,10 @@ import "defogger/wb/project.asm" as proj
 import "defogger/wb/correlate.asm" as corr
 import "defogger/wb/rewrite.asm" as rw
 import "defogger/wb/remediate.asm" as rem
+import "defogger/wb/kscript.asm" as ks
+import "defogger/wb/types_dec.asm" as tdec
+import "defogger/wb/gpu_decode.asm" as gpud
+import "defogger/wb/remote.asm" as remc
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/tui.asm" as tui
 import "defogger/wb/config.asm" as wbcfg
@@ -34,6 +39,7 @@ emit vm.text
 emit osfs.text
 emit ostime.text
 emit osproc.text
+emit osnet.text
 emit lz4.text
 emit ansi.text
 emit term.text
@@ -47,6 +53,10 @@ emit proj.text
 emit corr.text
 emit rw.text
 emit rem.text
+emit ks.text
+emit tdec.text
+emit gpud.text
+emit remc.text
 emit tui.text
 emit wbcfg.text
 emit sess.text
@@ -61,6 +71,10 @@ emit proj.rodata
 emit corr.rodata
 emit rw.rodata
 emit rem.rodata
+emit ks.rodata
+emit tdec.rodata
+emit gpud.rodata
+emit remc.rodata
 emit tui.rodata
 emit wbcfg.rodata
 emit sess.rodata

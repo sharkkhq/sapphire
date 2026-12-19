@@ -1,0 +1,1256 @@
+// tools/defogger/wb/kscript.hydro — Portable Kscript RPN Expression Compiler, Verifier & Deterministic VM
+// Freestanding, zero OS calls, unbounded wb.DynBuf bytecode & eval stack; portable across aapcs64, sysv_x64, darwin_a64.
+
+module_version 1, 0, 0
+
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+
+export const KS_OK:            u32 = 0
+export const KS_ERR_SYNTAX:    u32 = 1
+export const KS_ERR_UNDERFLOW: u32 = 2
+export const KS_ERR_DIV0:      u32 = 3
+export const KS_ERR_UNMAPPED:  u32 = 4
+export const KS_ERR_NOSYM:     u32 = 5
+export const KS_ERR_NOREG:     u32 = 6
+export const KS_ERR_OOM:       u32 = 7
+export const KS_ERR_LIMIT:     u32 = 8
+
+export const KS_DEFAULT_STEPS: u64 = 65536
+
+export struct KsHostCtx
+	img:        *const ldr.BinaryImage
+	regs_ptr:   *const u64 // optional 32-entry GP register override (0 = use img.core_st.regs)
+	pc:         u64        // optional PC override (0 = use img.core_st.fault_pc)
+	sp:         u64        // optional SP override
+	flags:      u64
+	has_regs:   u32        // 1 if regs_ptr/pc/sp populated
+	_pad0:      u32
+end
+
+export struct KsResult
+	status:     u32
+	_pad0:      u32
+	value:      u64
+	steps:      u64
+	err_off:    u64
+end
+
+const assert(sizeof(KsHostCtx) == 48)
+const assert(sizeof(KsResult) == 32)
+
+// Bytecode opcodes
+const OP_LIT:   u32 = 0
+const OP_DUP:   u32 = 1
+const OP_SWAP:  u32 = 2
+const OP_DROP:  u32 = 3
+const OP_ADD:   u32 = 4
+const OP_SUB:   u32 = 5
+const OP_MUL:   u32 = 6
+const OP_DIV:   u32 = 7
+const OP_MOD:   u32 = 8
+const OP_NEG:   u32 = 9
+const OP_AND:   u32 = 10
+const OP_OR:    u32 = 11
+const OP_XOR:   u32 = 12
+const OP_NOT:   u32 = 13
+const OP_SHL:   u32 = 14
+const OP_SHR:   u32 = 15
+const OP_SAR:   u32 = 16
+const OP_EQ:    u32 = 17
+const OP_NE:    u32 = 18
+const OP_LTU:   u32 = 19
+const OP_LEU:   u32 = 20
+const OP_GTU:   u32 = 21
+const OP_GEU:   u32 = 22
+const OP_LTS:   u32 = 23
+const OP_LES:   u32 = 24
+const OP_GTS:   u32 = 25
+const OP_GES:   u32 = 26
+const OP_LAND:  u32 = 27
+const OP_LOR:   u32 = 28
+const OP_LNOT:  u32 = 29
+const OP_REG:   u32 = 30
+const OP_MEM8:  u32 = 31
+const OP_MEM16: u32 = 32
+const OP_MEM32: u32 = 33
+const OP_MEM64: u32 = 34
+
+// Register identifier encoding: 0..31 raw GP slots, 32+ semantic roles
+const RID_PC:    u32 = 32
+const RID_FLAGS: u32 = 33
+const RID_ARG0:  u32 = 34
+const RID_ARG5:  u32 = 39
+const RID_RET0:  u32 = 40
+const RID_RET1:  u32 = 41
+const RID_SP:    u32 = 42
+const RID_FP:    u32 = 43
+const RID_LR:    u32 = 44
+
+struct KsInsn
+	op:    u32
+	_pad0: u32
+	imm:   u64
+	off:   u64
+end
+
+struct PendOp
+	op:    u32
+	_pad0: u32
+	off:   u64
+end
+
+struct Cc
+	host:   *const KsHostCtx
+	src:    *const u8
+	len:    u64
+	pos:    u64
+	code:   *wb.DynBuf
+	pend:   wb.DynBuf
+	strtmp: wb.DynBuf
+	err:    u32
+	err_off: u64
+end
+
+struct Vm
+	host:      *const KsHostCtx
+	out:       *KsResult
+	stack:     wb.DynBuf
+	sp:        u64
+	steps:     u64
+	max_steps: u64
+	cur_off:   u64
+end
+
+const assert(sizeof(KsInsn) == 24)
+const assert(sizeof(PendOp) == 16)
+
+region text
+
+function _fail(cc: *Cc, status: u32, off: u64): bool
+	cc.err = status
+	cc.err_off = off
+	return false
+end
+
+function _is_digit(c: u8): bool
+	return c >= 48 and c <= 57
+end
+
+function _is_hex_digit(c: u8): bool
+	if c >= 48 and c <= 57 then return true end
+	if c >= 97 and c <= 102 then return true end
+	if c >= 65 and c <= 70 then return true end
+	return false
+end
+
+function _is_ident_start(c: u8): bool
+	if c >= 65 and c <= 90 then return true end
+	if c >= 97 and c <= 122 then return true end
+	return c == 95
+end
+
+function _is_ident_char(c: u8): bool
+	if _is_ident_start(c) then return true end
+	if _is_digit(c) then return true end
+	return c == 46
+end
+
+function _emit(cc: *Cc, op: u32, imm: u64, off: u64): bool
+	local ins: KsInsn
+	ins.op = op
+	ins._pad0 = 0
+	ins.imm = imm
+	ins.off = off
+	if not wb.db_push_bytes(cc.code, &ins as *const u8, 24) then
+		return _fail(cc, KS_ERR_OOM, off)
+	end
+	return true
+end
+
+function _pend_push(cc: *Cc, op: u32, off: u64): bool
+	local rec: PendOp
+	rec.op = op
+	rec._pad0 = 0
+	rec.off = off
+	if not wb.db_push_bytes(&cc.pend, &rec as *const u8, 16) then
+		return _fail(cc, KS_ERR_OOM, off)
+	end
+	return true
+end
+
+function _skip_ws_to(cc: *const Cc, start: u64): u64
+	local p: *const u8 = cc.src
+	local n: u64 = cc.len
+	local i: u64 = start
+	while i < n do
+		local c: u8 = p[i]
+		if c == 32 or c == 9 or c == 10 or c == 13 or c == 0 then
+			i = i + 1
+		elseif c == 35 then
+			while i < n and p[i] ~= 10 do
+				i = i + 1
+			end
+		else
+			break
+		end
+	end
+	return i
+end
+
+function _skip_ws(cc: *Cc)
+	cc.pos = _skip_ws_to(cc, cc.pos)
+end
+
+function _lex_number(cc: *Cc): bool
+	local p: *const u8 = cc.src
+	local n: u64 = cc.len
+	local start: u64 = cc.pos
+	local i: u64 = start
+	local neg: bool = false
+	if p[i] == 45 then
+		neg = true
+		i = i + 1
+	end
+	if i >= n then
+		return _fail(cc, KS_ERR_SYNTAX, start)
+	end
+	local numstart: u64 = i
+	if p[i] == 48 and (i + 1) < n and (p[i + 1] == 120 or p[i + 1] == 88) then
+		i = i + 2
+		local dstart: u64 = i
+		while i < n and _is_hex_digit(p[i]) do
+			i = i + 1
+		end
+		if i == dstart then
+			return _fail(cc, KS_ERR_SYNTAX, start)
+		end
+	else
+		if not _is_digit(p[i]) then
+			return _fail(cc, KS_ERR_SYNTAX, start)
+		end
+		while i < n and _is_digit(p[i]) do
+			i = i + 1
+		end
+	end
+	if i < n and _is_ident_char(p[i]) then
+		return _fail(cc, KS_ERR_SYNTAX, start)
+	end
+	local ok: bool, val: u64 = wb.parse_u64_hex_or_dec(&p[numstart], i - numstart)
+	if not ok then
+		return _fail(cc, KS_ERR_SYNTAX, start)
+	end
+	if neg then
+		val = (0 as u64) - val
+	end
+	cc.pos = i
+	return _emit(cc, OP_LIT, val, start)
+end
+
+function _parse_sym_call(cc: *Cc, tok_off: u64, after: u64): bool
+	local p: *const u8 = cc.src
+	local n: u64 = cc.len
+	local i: u64 = _skip_ws_to(cc, after)
+	if i >= n or p[i] ~= 40 then
+		return _fail(cc, KS_ERR_SYNTAX, tok_off)
+	end
+	i = i + 1
+	i = _skip_ws_to(cc, i)
+	if i >= n or p[i] ~= 34 then
+		return _fail(cc, KS_ERR_SYNTAX, tok_off)
+	end
+	i = i + 1
+	wb.db_reset(&cc.strtmp)
+	while i < n and p[i] ~= 34 do
+		local ch: u8 = p[i]
+		if ch == 92 then
+			i = i + 1
+			if i >= n then
+				return _fail(cc, KS_ERR_SYNTAX, tok_off)
+			end
+			local esc: u8 = p[i]
+			if esc == 110 then ch = 10 as u8
+			elseif esc == 114 then ch = 13 as u8
+			elseif esc == 116 then ch = 9 as u8
+			elseif esc == 48 then ch = 0 as u8
+			elseif esc == 92 then ch = 92 as u8
+			elseif esc == 34 then ch = 34 as u8
+			else ch = esc end
+		end
+		if not wb.db_push_u8(&cc.strtmp, ch) then
+			return _fail(cc, KS_ERR_OOM, tok_off)
+		end
+		i = i + 1
+	end
+	if i >= n then
+		return _fail(cc, KS_ERR_SYNTAX, tok_off)
+	end
+	i = i + 1
+	i = _skip_ws_to(cc, i)
+	if i >= n or p[i] ~= 41 then
+		return _fail(cc, KS_ERR_SYNTAX, tok_off)
+	end
+	i = i + 1
+	cc.pos = i
+	if (cc.host as u64) == 0 then
+		return _fail(cc, KS_ERR_NOSYM, tok_off)
+	end
+	local imgp: *const ldr.BinaryImage = cc.host.img
+	if (imgp as u64) == 0 then
+		return _fail(cc, KS_ERR_NOSYM, tok_off)
+	end
+	local found: bool, sidx: u64 = ldr.img_find_sym_by_name(imgp, cc.strtmp.ptr as *const u8, cc.strtmp.len)
+	if not found then
+		return _fail(cc, KS_ERR_NOSYM, tok_off)
+	end
+	local sym: *ldr.ImgSymbol = ldr.img_sym_at(imgp, sidx)
+	return _emit(cc, OP_LIT, sym.va, tok_off)
+end
+
+function _resolve_reg_name(host: *const KsHostCtx, np: *const u8, nlen: u64): (bool, u32)
+	if wb.span_eq_cstr(np, nlen, "rax" as *const u8) then return true, 0 end
+	if wb.span_eq_cstr(np, nlen, "rcx" as *const u8) then return true, 1 end
+	if wb.span_eq_cstr(np, nlen, "rdx" as *const u8) then return true, 2 end
+	if wb.span_eq_cstr(np, nlen, "rbx" as *const u8) then return true, 3 end
+	if wb.span_eq_cstr(np, nlen, "rsp" as *const u8) then return true, RID_SP end
+	if wb.span_eq_cstr(np, nlen, "rbp" as *const u8) then return true, RID_FP end
+	if wb.span_eq_cstr(np, nlen, "rsi" as *const u8) then return true, 6 end
+	if wb.span_eq_cstr(np, nlen, "rdi" as *const u8) then return true, 7 end
+	if wb.span_eq_cstr(np, nlen, "r8" as *const u8) then return true, 8 end
+	if wb.span_eq_cstr(np, nlen, "r9" as *const u8) then return true, 9 end
+	if wb.span_eq_cstr(np, nlen, "r10" as *const u8) then return true, 10 end
+	if wb.span_eq_cstr(np, nlen, "r11" as *const u8) then return true, 11 end
+	if wb.span_eq_cstr(np, nlen, "r12" as *const u8) then return true, 12 end
+	if wb.span_eq_cstr(np, nlen, "r13" as *const u8) then return true, 13 end
+	if wb.span_eq_cstr(np, nlen, "r14" as *const u8) then return true, 14 end
+	if wb.span_eq_cstr(np, nlen, "r15" as *const u8) then return true, 15 end
+	if wb.span_eq_cstr(np, nlen, "rip" as *const u8) then return true, RID_PC end
+	if wb.span_eq_cstr(np, nlen, "pc" as *const u8) then return true, RID_PC end
+	if wb.span_eq_cstr(np, nlen, "rflags" as *const u8) then return true, RID_FLAGS end
+	if wb.span_eq_cstr(np, nlen, "eflags" as *const u8) then return true, RID_FLAGS end
+	if wb.span_eq_cstr(np, nlen, "flags" as *const u8) then return true, RID_FLAGS end
+	if wb.span_eq_cstr(np, nlen, "sp" as *const u8) then return true, RID_SP end
+	if wb.span_eq_cstr(np, nlen, "fp" as *const u8) then return true, RID_FP end
+	if wb.span_eq_cstr(np, nlen, "lr" as *const u8) then
+		local arch: u32 = 0
+		if (host as u64) ~= 0 and (host.img as u64) ~= 0 then
+			arch = host.img.arch
+		end
+		if arch == 1 then
+			return false, 0
+		end
+		return true, RID_LR
+	end
+	if wb.span_eq_cstr(np, nlen, "arg0" as *const u8) then return true, RID_ARG0 + 0 end
+	if wb.span_eq_cstr(np, nlen, "arg1" as *const u8) then return true, RID_ARG0 + 1 end
+	if wb.span_eq_cstr(np, nlen, "arg2" as *const u8) then return true, RID_ARG0 + 2 end
+	if wb.span_eq_cstr(np, nlen, "arg3" as *const u8) then return true, RID_ARG0 + 3 end
+	if wb.span_eq_cstr(np, nlen, "arg4" as *const u8) then return true, RID_ARG0 + 4 end
+	if wb.span_eq_cstr(np, nlen, "arg5" as *const u8) then return true, RID_ARG0 + 5 end
+	if wb.span_eq_cstr(np, nlen, "ret0" as *const u8) then return true, RID_RET0 end
+	if wb.span_eq_cstr(np, nlen, "ret1" as *const u8) then return true, RID_RET1 end
+	// AArch64 x0..x31 (x31 aliases sp)
+	if nlen >= 2 and np[0] == 120 and _is_digit(np[1]) then
+		local v: u64 = 0
+		local i: u64 = 1
+		while i < nlen and _is_digit(np[i]) do
+			v = v * 10 + ((np[i] - 48) as u64)
+			if v > 31 then return false, 0 end
+			i = i + 1
+		end
+		if i == nlen and v <= 31 then
+			if v == 31 then return true, RID_SP end
+			return true, v as u32
+		end
+	end
+	return false, 0
+end
+
+function _handle_mem(cc: *Cc, op: u32, tok_off: u64, after: u64): bool
+	local i: u64 = _skip_ws_to(cc, after)
+	if i < cc.len and cc.src[i] == 40 then
+		cc.pos = i + 1
+		return _pend_push(cc, op, tok_off)
+	end
+	cc.pos = after
+	return _emit(cc, op, 0, tok_off)
+end
+
+function _lex_ident(cc: *Cc): bool
+	local p: *const u8 = cc.src
+	local n: u64 = cc.len
+	local start: u64 = cc.pos
+	local i: u64 = start + 1
+	while i < n and _is_ident_char(p[i]) do
+		i = i + 1
+	end
+	local after: u64 = i
+	local np: *const u8 = &p[start]
+	local nl: u64 = after - start
+	if nl > 4 and p[start] == 114 and p[start + 1] == 101 and p[start + 2] == 103 and p[start + 3] == 46 then
+		local rok: bool, rid: u32 = _resolve_reg_name(cc.host, &p[start + 4], nl - 4)
+		if not rok then
+			return _fail(cc, KS_ERR_NOREG, start)
+		end
+		cc.pos = after
+		return _emit(cc, OP_REG, rid as u64, start)
+	end
+	if wb.span_eq_cstr(np, nl, "true" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_LIT, 1, start)
+	end
+	if wb.span_eq_cstr(np, nl, "false" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_LIT, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "dup" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_DUP, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "swap" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_SWAP, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "drop" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_DROP, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "neg" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_NEG, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "and" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_LAND, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "or" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_LOR, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "not" as *const u8) then
+		cc.pos = after
+		return _emit(cc, OP_LNOT, 0, start)
+	end
+	if wb.span_eq_cstr(np, nl, "mem8" as *const u8) then
+		return _handle_mem(cc, OP_MEM8, start, after)
+	end
+	if wb.span_eq_cstr(np, nl, "mem16" as *const u8) then
+		return _handle_mem(cc, OP_MEM16, start, after)
+	end
+	if wb.span_eq_cstr(np, nl, "mem32" as *const u8) then
+		return _handle_mem(cc, OP_MEM32, start, after)
+	end
+	if wb.span_eq_cstr(np, nl, "mem64" as *const u8) then
+		return _handle_mem(cc, OP_MEM64, start, after)
+	end
+	if wb.span_eq_cstr(np, nl, "sym" as *const u8) then
+		return _parse_sym_call(cc, start, after)
+	end
+	return _fail(cc, KS_ERR_SYNTAX, start)
+end
+
+function _lex_symbol(cc: *Cc): bool
+	local p: *const u8 = cc.src
+	local n: u64 = cc.len
+	local pos: u64 = cc.pos
+	local c: u8 = p[pos]
+	if c == 43 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_ADD, 0, pos)
+	end
+	if c == 45 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_SUB, 0, pos)
+	end
+	if c == 42 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_MUL, 0, pos)
+	end
+	if c == 47 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_DIV, 0, pos)
+	end
+	if c == 37 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_MOD, 0, pos)
+	end
+	if c == 38 then
+		if (pos + 1) < n and p[pos + 1] == 38 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_LAND, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_AND, 0, pos)
+	end
+	if c == 124 then
+		if (pos + 1) < n and p[pos + 1] == 124 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_LOR, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_OR, 0, pos)
+	end
+	if c == 94 then
+		cc.pos = pos + 1
+		return _emit(cc, OP_XOR, 0, pos)
+	end
+	if c == 126 then
+		if (pos + 1) < n and p[pos + 1] == 61 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_NE, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_NOT, 0, pos)
+	end
+	if c == 33 then
+		if (pos + 1) < n and p[pos + 1] == 61 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_NE, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_LNOT, 0, pos)
+	end
+	if c == 61 then
+		if (pos + 1) < n and p[pos + 1] == 61 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_EQ, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_EQ, 0, pos)
+	end
+	if c == 60 then
+		if (pos + 1) < n and p[pos + 1] == 60 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_SHL, 0, pos)
+		end
+		if (pos + 2) < n and p[pos + 1] == 61 and p[pos + 2] == 115 then
+			cc.pos = pos + 3
+			return _emit(cc, OP_LES, 0, pos)
+		end
+		if (pos + 1) < n and p[pos + 1] == 61 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_LEU, 0, pos)
+		end
+		if (pos + 1) < n and p[pos + 1] == 115 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_LTS, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_LTU, 0, pos)
+	end
+	if c == 62 then
+		if (pos + 1) < n and p[pos + 1] == 62 then
+			if (pos + 2) < n and p[pos + 2] == 62 then
+				cc.pos = pos + 3
+				return _emit(cc, OP_SAR, 0, pos)
+			end
+			if (pos + 2) < n and p[pos + 2] == 115 then
+				cc.pos = pos + 3
+				return _emit(cc, OP_SAR, 0, pos)
+			end
+			cc.pos = pos + 2
+			return _emit(cc, OP_SHR, 0, pos)
+		end
+		if (pos + 2) < n and p[pos + 1] == 61 and p[pos + 2] == 115 then
+			cc.pos = pos + 3
+			return _emit(cc, OP_GES, 0, pos)
+		end
+		if (pos + 1) < n and p[pos + 1] == 61 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_GEU, 0, pos)
+		end
+		if (pos + 1) < n and p[pos + 1] == 115 then
+			cc.pos = pos + 2
+			return _emit(cc, OP_GTS, 0, pos)
+		end
+		cc.pos = pos + 1
+		return _emit(cc, OP_GTU, 0, pos)
+	end
+	return _fail(cc, KS_ERR_SYNTAX, pos)
+end
+
+function _compile(host: *const KsHostCtx, src: *const u8, slen: u64, code: *wb.DynBuf, out_err: *u32, out_off: *u64): bool
+	local cc: Cc
+	cc.host = host
+	cc.src = src
+	cc.len = slen
+	cc.pos = 0
+	cc.code = code
+	cc.pend.ptr = 0 as *u8
+	cc.pend.len = 0
+	cc.pend.cap = 0
+	cc.strtmp.ptr = 0 as *u8
+	cc.strtmp.len = 0
+	cc.strtmp.cap = 0
+	cc.err = 0
+	cc.err_off = 0
+	if not wb.db_init(&cc.pend) then
+		out_err.* = KS_ERR_OOM
+		out_off.* = 0
+		return false
+	end
+	defer wb.db_free(&cc.pend)
+	if not wb.db_init(&cc.strtmp) then
+		out_err.* = KS_ERR_OOM
+		out_off.* = 0
+		return false
+	end
+	defer wb.db_free(&cc.strtmp)
+	if (src as u64) == 0 and slen > 0 then
+		out_err.* = KS_ERR_SYNTAX
+		out_off.* = 0
+		return false
+	end
+	while cc.pos < cc.len do
+		_skip_ws(&cc)
+		if cc.pos >= cc.len then
+			break
+		end
+		local c: u8 = cc.src[cc.pos]
+		if c == 40 then
+			if not _pend_push(&cc, 0xffffffff as u32, cc.pos) then
+				break
+			end
+			cc.pos = cc.pos + 1
+		elseif c == 41 then
+			local cnt: u64 = cc.pend.len / 16
+			if cnt == 0 then
+				_fail(&cc, KS_ERR_SYNTAX, cc.pos)
+				break
+			end
+			local base: *PendOp = cc.pend.ptr as *PendOp
+			local rec: PendOp = base[cnt - 1]
+			cc.pend.len = cc.pend.len - 16
+			cc.pos = cc.pos + 1
+			if rec.op ~= 0xffffffff then
+				if not _emit(&cc, rec.op, 0, rec.off) then
+					break
+				end
+			end
+		elseif c == 34 then
+			_fail(&cc, KS_ERR_SYNTAX, cc.pos)
+			break
+		elseif _is_digit(c) or (c == 45 and (cc.pos + 1) < cc.len and _is_digit(cc.src[cc.pos + 1])) then
+			if not _lex_number(&cc) then
+				break
+			end
+		elseif _is_ident_start(c) then
+			if not _lex_ident(&cc) then
+				break
+			end
+		else
+			if not _lex_symbol(&cc) then
+				break
+			end
+		end
+	end
+	if cc.err == 0 and cc.pend.len ~= 0 then
+		_fail(&cc, KS_ERR_SYNTAX, cc.pos)
+	end
+	out_err.* = cc.err
+	out_off.* = cc.err_off
+	if cc.err ~= 0 then
+		return false
+	end
+	return true
+end
+
+function _verify(code: *const wb.DynBuf): (u32, u64)
+	local cnt: u64 = code.len / 24
+	local insns: *const KsInsn = code.ptr as *const KsInsn
+	local depth: u64 = 0
+	local last_off: u64 = 0
+	local i: u64 = 0
+	while i < cnt do
+		local ins: KsInsn = insns[i]
+		last_off = ins.off
+		local op: u32 = ins.op
+		if op == OP_LIT or op == OP_REG then
+			depth = depth + 1
+		elseif op >= OP_MEM8 and op <= OP_MEM64 then
+			if depth < 1 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+		elseif op == OP_DUP then
+			if depth < 1 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+			depth = depth + 1
+		elseif op == OP_SWAP then
+			if depth < 2 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+		elseif op == OP_DROP then
+			if depth < 1 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+			depth = depth - 1
+		elseif op == OP_NEG or op == OP_NOT or op == OP_LNOT then
+			if depth < 1 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+		elseif (op >= OP_ADD and op <= OP_MOD) or (op >= OP_AND and op <= OP_XOR) or (op >= OP_SHL and op <= OP_LOR) then
+			if depth < 2 then
+				return KS_ERR_UNDERFLOW, ins.off
+			end
+			depth = depth - 1
+		else
+			return KS_ERR_SYNTAX, ins.off
+		end
+		i = i + 1
+	end
+	if depth == 0 then
+		return KS_ERR_UNDERFLOW, last_off
+	end
+	if depth ~= 1 then
+		return KS_ERR_SYNTAX, last_off
+	end
+	return KS_OK, 0
+end
+
+function _read_mem(host: *const KsHostCtx, addr: u64, width: u64): (bool, u64)
+	if (host as u64) == 0 then
+		return false, 0
+	end
+	local imgp: *const ldr.BinaryImage = host.img
+	if (imgp as u64) == 0 then
+		return false, 0
+	end
+	local ok: bool, foff: u64 = ldr.img_va_to_file(imgp, addr)
+	if not ok then
+		return false, 0
+	end
+	local avail: u64 = ldr.img_va_avail(imgp, addr)
+	if avail < width then
+		return false, 0
+	end
+	if foff > imgp.raw_len or width > (imgp.raw_len - foff) then
+		return false, 0
+	end
+	local raw: *const u8 = imgp.raw
+	if width == 1 then
+		return true, raw[foff] as u64
+	end
+	if width == 2 then
+		return true, wb.rd_u16(raw, foff) as u64
+	end
+	if width == 4 then
+		return true, wb.rd_u32(raw, foff) as u64
+	end
+	return true, wb.rd_u64(raw, foff)
+end
+
+function _read_reg(host: *const KsHostCtx, rid: u32): (bool, u64)
+	if (host as u64) == 0 then
+		return false, 0
+	end
+	local arch: u32 = 0
+	local abi: u32 = 0
+	local has_core: bool = false
+	local core_pc: u64 = 0
+	local core_sp: u64 = 0
+	local imgp: *const ldr.BinaryImage = host.img
+	if (imgp as u64) ~= 0 then
+		arch = imgp.arch
+		abi = imgp.abi
+		if imgp.core_st.valid ~= 0 then
+			has_core = true
+			core_pc = imgp.core_st.fault_pc
+			core_sp = imgp.core_st.fault_sp
+		end
+	end
+	local have_gp: bool = false
+	local regs: *const u64 = 0 as *const u64
+	if (host.regs_ptr as u64) ~= 0 then
+		regs = host.regs_ptr
+		have_gp = true
+	elseif has_core then
+		regs = &imgp.core_st.regs[0]
+		have_gp = true
+	end
+	if rid < 32 then
+		if not have_gp then
+			return false, 0
+		end
+		return true, regs[rid as u64]
+	end
+	if rid == RID_PC then
+		if host.pc ~= 0 then
+			return true, host.pc
+		end
+		if has_core then
+			return true, core_pc
+		end
+		if host.has_regs ~= 0 or have_gp then
+			return true, host.pc
+		end
+		return false, 0
+	end
+	if rid == RID_FLAGS then
+		return true, host.flags
+	end
+	if rid == RID_SP then
+		if host.sp ~= 0 then
+			return true, host.sp
+		end
+		if has_core and core_sp ~= 0 then
+			return true, core_sp
+		end
+		local phys_sp: u64 = 4
+		if arch == 2 then
+			phys_sp = 31
+		end
+		if have_gp then
+			return true, regs[phys_sp]
+		end
+		if has_core then
+			return true, core_sp
+		end
+		if host.has_regs ~= 0 then
+			return true, host.sp
+		end
+		return false, 0
+	end
+	if rid == RID_FP then
+		local phys_fp: u64 = 5
+		if arch == 2 then
+			phys_fp = 29
+		end
+		if have_gp then
+			return true, regs[phys_fp]
+		end
+		if has_core then
+			return true, imgp.core_st.fault_fp
+		end
+		return false, 0
+	end
+	if rid == RID_LR then
+		if arch == 1 then
+			return false, 0
+		end
+		if have_gp then
+			return true, regs[30]
+		end
+		if has_core then
+			return true, imgp.core_st.fault_lr
+		end
+		return false, 0
+	end
+	if rid >= RID_ARG0 and rid <= RID_ARG5 then
+		if not have_gp then
+			return false, 0
+		end
+		local idx: u64 = (rid - RID_ARG0) as u64
+		local phys: u64 = 0
+		if arch == 2 then
+			phys = idx
+		elseif abi == 2 then
+			if idx == 0 then phys = 1
+			elseif idx == 1 then phys = 2
+			elseif idx == 2 then phys = 8
+			elseif idx == 3 then phys = 9
+			else
+				return false, 0
+			end
+		else
+			if idx == 0 then phys = 7
+			elseif idx == 1 then phys = 6
+			elseif idx == 2 then phys = 2
+			elseif idx == 3 then phys = 1
+			elseif idx == 4 then phys = 8
+			elseif idx == 5 then phys = 9
+			else
+				return false, 0
+			end
+		end
+		return true, regs[phys]
+	end
+	if rid == RID_RET0 then
+		if not have_gp then
+			return false, 0
+		end
+		return true, regs[0]
+	end
+	if rid == RID_RET1 then
+		if not have_gp then
+			return false, 0
+		end
+		if arch == 2 then
+			return true, regs[1]
+		end
+		return true, regs[2]
+	end
+	return false, 0
+end
+
+function _vm_fail(vm: *Vm, status: u32): bool
+	vm.out.status = status
+	vm.out.value = 0
+	vm.out.steps = vm.steps
+	vm.out.err_off = vm.cur_off
+	return false
+end
+
+function _vm_push(vm: *Vm, val: u64): bool
+	local cur: u64 = vm.sp
+	if cur >= 0x1ffffffffffffffe then
+		return _vm_fail(vm, KS_ERR_OOM)
+	end
+	if not wb.db_ensure(&vm.stack, (cur + 1) * 8) then
+		return _vm_fail(vm, KS_ERR_OOM)
+	end
+	local base: *u64 = vm.stack.ptr as *u64
+	base[cur] = val
+	vm.sp = cur + 1
+	return true
+end
+
+function _vm_pop(vm: *Vm, res: *u64): bool
+	if vm.sp == 0 then
+		return _vm_fail(vm, KS_ERR_UNDERFLOW)
+	end
+	local base: *u64 = vm.stack.ptr as *u64
+	res.* = base[vm.sp - 1]
+	vm.sp = vm.sp - 1
+	return true
+end
+
+function _vm_pop2(vm: *Vm, a_out: *u64, b_out: *u64): bool
+	if not _vm_pop(vm, b_out) then
+		return false
+	end
+	return _vm_pop(vm, a_out)
+end
+
+function _run(host: *const KsHostCtx, insns: *const KsInsn, count: u64, max_steps: u64, out: *KsResult): bool
+	out.status = KS_OK
+	out._pad0 = 0
+	out.value = 0
+	out.steps = 0
+	out.err_off = 0
+	local vm: Vm
+	vm.host = host
+	vm.out = out
+	vm.stack.ptr = 0 as *u8
+	vm.stack.len = 0
+	vm.stack.cap = 0
+	vm.sp = 0
+	vm.steps = 0
+	vm.max_steps = max_steps
+	vm.cur_off = 0
+	if not wb.db_init(&vm.stack) then
+		out.status = KS_ERR_OOM
+		return false
+	end
+	defer wb.db_free(&vm.stack)
+	local pc: u64 = 0
+	while pc < count do
+		local ins: KsInsn = insns[pc]
+		vm.cur_off = ins.off
+		if vm.max_steps ~= 0 and vm.steps >= vm.max_steps then
+			return _vm_fail(&vm, KS_ERR_LIMIT)
+		end
+		vm.steps = vm.steps + 1
+		local op: u32 = ins.op
+		if op == OP_LIT then
+			if not _vm_push(&vm, ins.imm) then
+				return false
+			end
+		elseif op == OP_REG then
+			local rok: bool, rv: u64 = _read_reg(vm.host, ins.imm as u32)
+			if not rok then
+				return _vm_fail(&vm, KS_ERR_NOREG)
+			end
+			if not _vm_push(&vm, rv) then
+				return false
+			end
+		elseif op == OP_DUP then
+			if vm.sp == 0 then
+				return _vm_fail(&vm, KS_ERR_UNDERFLOW)
+			end
+			local base: *u64 = vm.stack.ptr as *u64
+			local top: u64 = base[vm.sp - 1]
+			if not _vm_push(&vm, top) then
+				return false
+			end
+		elseif op == OP_SWAP then
+			if vm.sp < 2 then
+				return _vm_fail(&vm, KS_ERR_UNDERFLOW)
+			end
+			local base: *u64 = vm.stack.ptr as *u64
+			local tmp: u64 = base[vm.sp - 1]
+			base[vm.sp - 1] = base[vm.sp - 2]
+			base[vm.sp - 2] = tmp
+		elseif op == OP_DROP then
+			if vm.sp == 0 then
+				return _vm_fail(&vm, KS_ERR_UNDERFLOW)
+			end
+			vm.sp = vm.sp - 1
+		elseif op == OP_NEG or op == OP_NOT or op == OP_LNOT then
+			local a: u64 = 0
+			if not _vm_pop(&vm, &a) then
+				return false
+			end
+			local r: u64 = 0
+			if op == OP_NEG then
+				r = (0 as u64) - a
+			elseif op == OP_NOT then
+				r = ~a
+			else
+				if a == 0 then
+					r = 1
+				end
+			end
+			if not _vm_push(&vm, r) then
+				return false
+			end
+		elseif (op >= OP_ADD and op <= OP_MOD) or (op >= OP_AND and op <= OP_XOR) or (op >= OP_SHL and op <= OP_LOR) then
+			local a: u64 = 0
+			local b: u64 = 0
+			if not _vm_pop2(&vm, &a, &b) then
+				return false
+			end
+			local r: u64 = 0
+			if op == OP_ADD then
+				r = a + b
+			elseif op == OP_SUB then
+				r = a - b
+			elseif op == OP_MUL then
+				r = a * b
+			elseif op == OP_DIV then
+				if b == 0 then
+					return _vm_fail(&vm, KS_ERR_DIV0)
+				end
+				r = a / b
+			elseif op == OP_MOD then
+				if b == 0 then
+					return _vm_fail(&vm, KS_ERR_DIV0)
+				end
+				r = a % b
+			elseif op == OP_AND then
+				r = a & b
+			elseif op == OP_OR then
+				r = a | b
+			elseif op == OP_XOR then
+				r = a ^ b
+			elseif op == OP_SHL then
+				if b < 64 then
+					r = a << b
+				end
+			elseif op == OP_SHR then
+				if b < 64 then
+					r = a >> b
+				end
+			elseif op == OP_SAR then
+				if b >= 64 then
+					if (a as i64) < 0 then
+						r = 0xffffffffffffffff
+					end
+				else
+					local sa: i64 = a as i64
+					local sb: i64 = b as i64
+					r = (sa >> sb) as u64
+				end
+			elseif op == OP_EQ then
+				if a == b then
+					r = 1
+				end
+			elseif op == OP_NE then
+				if a ~= b then
+					r = 1
+				end
+			elseif op == OP_LTU then
+				if a < b then
+					r = 1
+				end
+			elseif op == OP_LEU then
+				if a <= b then
+					r = 1
+				end
+			elseif op == OP_GTU then
+				if a > b then
+					r = 1
+				end
+			elseif op == OP_GEU then
+				if a >= b then
+					r = 1
+				end
+			elseif op == OP_LTS then
+				if (a as i64) < (b as i64) then
+					r = 1
+				end
+			elseif op == OP_LES then
+				if (a as i64) <= (b as i64) then
+					r = 1
+				end
+			elseif op == OP_GTS then
+				if (a as i64) > (b as i64) then
+					r = 1
+				end
+			elseif op == OP_GES then
+				if (a as i64) >= (b as i64) then
+					r = 1
+				end
+			elseif op == OP_LAND then
+				if a ~= 0 and b ~= 0 then
+					r = 1
+				end
+			elseif op == OP_LOR then
+				if a ~= 0 or b ~= 0 then
+					r = 1
+				end
+			end
+			if not _vm_push(&vm, r) then
+				return false
+			end
+		elseif op >= OP_MEM8 and op <= OP_MEM64 then
+			local addr: u64 = 0
+			if not _vm_pop(&vm, &addr) then
+				return false
+			end
+			local width: u64 = 1
+			if op == OP_MEM16 then
+				width = 2
+			elseif op == OP_MEM32 then
+				width = 4
+			elseif op == OP_MEM64 then
+				width = 8
+			end
+			local mok: bool, mval: u64 = _read_mem(vm.host, addr, width)
+			if not mok then
+				return _vm_fail(&vm, KS_ERR_UNMAPPED)
+			end
+			if not _vm_push(&vm, mval) then
+				return false
+			end
+		else
+			return _vm_fail(&vm, KS_ERR_SYNTAX)
+		end
+		pc = pc + 1
+	end
+	if vm.sp ~= 1 then
+		if vm.sp == 0 then
+			return _vm_fail(&vm, KS_ERR_UNDERFLOW)
+		end
+		return _vm_fail(&vm, KS_ERR_SYNTAX)
+	end
+	local base: *u64 = vm.stack.ptr as *u64
+	out.status = KS_OK
+	out.value = base[0]
+	out.steps = vm.steps
+	out.err_off = 0
+	return true
+end
+
+function _eval_budget(host: *const KsHostCtx, expr: *const u8, elen: u64, out: *KsResult, max_steps: u64): bool
+	if (out as u64) == 0 then
+		return false
+	end
+	out.status = KS_OK
+	out._pad0 = 0
+	out.value = 0
+	out.steps = 0
+	out.err_off = 0
+	local code: wb.DynBuf
+	code.ptr = 0 as *u8
+	code.len = 0
+	code.cap = 0
+	if not wb.db_init(&code) then
+		out.status = KS_ERR_OOM
+		return false
+	end
+	defer wb.db_free(&code)
+	local cerr: u32 = 0
+	local coff: u64 = 0
+	if not _compile(host, expr, elen, &code, &cerr, &coff) then
+		out.status = cerr
+		out.value = 0
+		out.steps = 0
+		out.err_off = coff
+		return false
+	end
+	local vst: u32, voff: u64 = _verify(&code)
+	if vst ~= KS_OK then
+		out.status = vst
+		out.value = 0
+		out.steps = 0
+		out.err_off = voff
+		return false
+	end
+	local cnt: u64 = code.len / 24
+	local insns: *const KsInsn = code.ptr as *const KsInsn
+	return _run(host, insns, cnt, max_steps, out)
+end
+
+export function ks_eval(host: *const KsHostCtx, expr: *const u8, elen: u64, out: *KsResult): bool
+	return _eval_budget(host, expr, elen, out, KS_DEFAULT_STEPS)
+end
+
+export function ks_eval_budget(host: *const KsHostCtx, expr: *const u8, elen: u64, out: *KsResult, max_steps: u64): bool
+	return _eval_budget(host, expr, elen, out, max_steps)
+end
+
+export function ks_assert(host: *const KsHostCtx, expr: *const u8, elen: u64, out: *KsResult): bool
+	if (out as u64) ~= 0 then
+		if not ks_eval(host, expr, elen, out) then
+			return false
+		end
+		return out.value ~= 0
+	end
+	local tmp: KsResult
+	if not ks_eval(host, expr, elen, &tmp) then
+		return false
+	end
+	return tmp.value ~= 0
+end
+
+function _status_name(st: u32): *const u8
+	if st == KS_OK then return "ok" as *const u8 end
+	if st == KS_ERR_SYNTAX then return "syntax" as *const u8 end
+	if st == KS_ERR_UNDERFLOW then return "underflow" as *const u8 end
+	if st == KS_ERR_DIV0 then return "div0" as *const u8 end
+	if st == KS_ERR_UNMAPPED then return "unmapped" as *const u8 end
+	if st == KS_ERR_NOSYM then return "nosym" as *const u8 end
+	if st == KS_ERR_NOREG then return "noreg" as *const u8 end
+	if st == KS_ERR_OOM then return "oom" as *const u8 end
+	if st == KS_ERR_LIMIT then return "limit" as *const u8 end
+	return "error" as *const u8
+end
+
+function _json_bool(out: *wb.DynBuf, b: bool): bool
+	if b then
+		return wb.db_push_cstr(out, "true" as *const u8)
+	end
+	return wb.db_push_cstr(out, "false" as *const u8)
+end
+
+export function ks_emit_result_json(res: *const KsResult, is_assert: bool, out: *wb.DynBuf): bool
+	if (res as u64) == 0 or (out as u64) == 0 then
+		return false
+	end
+	local status: u32 = res.status
+	local ok: bool = status == KS_OK
+	local passed: bool = ok and (res.value ~= 0)
+	if not wb.db_push_cstr(out, "{\"status\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, status as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"status_name\":" as *const u8) then return false end
+	if not wb.db_push_json_cstr(out, _status_name(status)) then return false end
+	if not wb.db_push_cstr(out, ",\"ok\":" as *const u8) then return false end
+	if not _json_bool(out, ok) then return false end
+	if not wb.db_push_cstr(out, ",\"is_assert\":" as *const u8) then return false end
+	if not _json_bool(out, is_assert) then return false end
+	if not wb.db_push_cstr(out, ",\"passed\":" as *const u8) then return false end
+	if not _json_bool(out, passed) then return false end
+	if not wb.db_push_cstr(out, ",\"value\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, res.value) then return false end
+	if not wb.db_push_cstr(out, ",\"value_hex\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, res.value) then return false end
+	if not wb.db_push_u8(out, 34 as u8) then return false end
+	if not wb.db_push_cstr(out, ",\"steps\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, res.steps) then return false end
+	if not wb.db_push_cstr(out, ",\"err_off\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, res.err_off) then return false end
+	return wb.db_push_u8(out, 125 as u8)
+end
+
+end

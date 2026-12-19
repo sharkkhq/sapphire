@@ -1,0 +1,618 @@
+// tools/defogger/wb/gpu_decode.hydro — Portable AMD PM4 Packet Decoder & Perfetto Protobuf Exporter
+// Zero artificial caps (unbounded wb.DynBuf); portable across sysv_x64, aapcs64, darwin_a64.
+
+module_version 1, 0, 0
+
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/correlate.asm" as corr
+
+// ============================================================================
+// 1. AMD PM4 Packet Decoder
+// ============================================================================
+
+struct Pm4Pkt
+	kind:        u32 // 0=Type-0, 1=reserved, 2=Type-2 filler, 3=Type-3
+	opcode:      u32 // Type-3 opcode (0 for non-Type-3)
+	count:       u32 // payload dwords (excluding header)
+	total_dw:    u32 // header + payload dwords
+	reg_base:    u32 // Type-0 base_reg or Type-3 register-write payload[0] & 0xFFFF
+	has_reg_base: u32
+	_pad0:       u32
+end
+
+region text
+
+function _pm4_is_reg_op(op: u32): bool
+	return op == 0x68 or op == 0x69 or op == 0x76 or op == 0x79
+end
+
+function _pm4_is_draw_op(op: u32): bool
+	return op == 0x24 or op == 0x25 or op == 0x27 or op == 0x2d
+end
+
+function _pm4_is_dispatch_op(op: u32): bool
+	return op == 0x15 or op == 0x16
+end
+
+function _pm4_is_sync_op(op: u32): bool
+	return op == 0x3c or op == 0x46 or op == 0x49 or op == 0x58
+end
+
+function _pm4_is_known_op(op: u32): bool
+	if op == 0x10 or op == 0x11 or op == 0x12 or op == 0x13 then return true end
+	if op == 0x15 or op == 0x16 or op == 0x20 then return true end
+	if op == 0x24 or op == 0x25 or op == 0x27 or op == 0x2d then return true end
+	if op == 0x37 or op == 0x3c or op == 0x3f then return true end
+	if op == 0x46 or op == 0x49 or op == 0x50 or op == 0x58 then return true end
+	if op == 0x68 or op == 0x69 or op == 0x76 or op == 0x79 then return true end
+	return false
+end
+
+function _pm4_op_name(op: u32): *const u8
+	if op == 0x10 then return "NOP" as *const u8 end
+	if op == 0x11 then return "SET_BASE" as *const u8 end
+	if op == 0x12 then return "CLEAR_STATE" as *const u8 end
+	if op == 0x13 then return "INDEX_BUFFER_SIZE" as *const u8 end
+	if op == 0x15 then return "DISPATCH_DIRECT" as *const u8 end
+	if op == 0x16 then return "DISPATCH_INDIRECT" as *const u8 end
+	if op == 0x20 then return "SET_PREDICATION" as *const u8 end
+	if op == 0x24 then return "DRAW_INDIRECT" as *const u8 end
+	if op == 0x25 then return "DRAW_INDEX_INDIRECT" as *const u8 end
+	if op == 0x27 then return "DRAW_INDEX_2" as *const u8 end
+	if op == 0x2d then return "DRAW_INDEX_AUTO" as *const u8 end
+	if op == 0x37 then return "WRITE_DATA" as *const u8 end
+	if op == 0x3c then return "WAIT_REG_MEM" as *const u8 end
+	if op == 0x3f then return "INDIRECT_BUFFER" as *const u8 end
+	if op == 0x46 then return "EVENT_WRITE" as *const u8 end
+	if op == 0x49 then return "RELEASE_MEM" as *const u8 end
+	if op == 0x50 then return "DMA_DATA" as *const u8 end
+	if op == 0x58 then return "ACQUIRE_MEM" as *const u8 end
+	if op == 0x68 then return "SET_CONFIG_REG" as *const u8 end
+	if op == 0x69 then return "SET_CONTEXT_REG" as *const u8 end
+	if op == 0x76 then return "SET_SH_REG" as *const u8 end
+	if op == 0x79 then return "SET_UCONFIG_REG" as *const u8 end
+	return "UNKNOWN" as *const u8
+end
+
+function _pm4_parse_at(raw: *const u8, dwords: u64, pos: u64, pkt: *Pm4Pkt): bool
+	local hdr: u64 = wb.rd_u32(raw, pos * 4) as u64
+	local ptype: u32 = ((hdr >> 30) & 3) as u32
+	pkt.kind = ptype
+	pkt.opcode = 0
+	pkt.count = 0
+	pkt.total_dw = 1
+	pkt.reg_base = 0
+	pkt.has_reg_base = 0
+	pkt._pad0 = 0
+	if ptype == 0 then
+		local base: u32 = (hdr & 0xffff) as u32
+		local cnt: u32 = (((hdr >> 16) & 0x3fff) + 1) as u32
+		pkt.count = cnt
+		pkt.reg_base = base
+		pkt.has_reg_base = 1
+		pkt.total_dw = cnt + 1
+	elseif ptype == 2 then
+		pkt.count = 0
+		pkt.total_dw = 1
+	elseif ptype == 3 then
+		local op: u32 = ((hdr >> 8) & 0xff) as u32
+		local raw_cnt: u32 = ((hdr >> 16) & 0x3fff) as u32
+		pkt.opcode = op
+		if op == 0x10 and raw_cnt == 0x3fff then
+			// Header-only Type-3 NOP special case: zero payload dwords.
+			pkt.count = 0
+			pkt.total_dw = 1
+		else
+			local cnt2: u32 = raw_cnt + 1
+			pkt.count = cnt2
+			pkt.total_dw = cnt2 + 1
+		end
+	else
+		pkt.kind = 1
+		pkt.count = 0
+		pkt.total_dw = 1
+	end
+	if (pkt.total_dw as u64) > (dwords - pos) then
+		return false
+	end
+	if ptype == 3 and _pm4_is_reg_op(pkt.opcode) and pkt.count >= 1 then
+		pkt.reg_base = (wb.rd_u32(raw, (pos + 1) * 4) & 0xffff) as u32
+		pkt.has_reg_base = 1
+	end
+	return true
+end
+
+function _push_json_bool(out: *wb.DynBuf, v: bool): bool
+	if v then
+		return wb.db_push_cstr(out, "true" as *const u8)
+	end
+	return wb.db_push_cstr(out, "false" as *const u8)
+end
+
+function _pm4_emit_name(pkt: *const Pm4Pkt, out: *wb.DynBuf): bool
+	if pkt.kind == 0 then
+		return wb.db_push_json_cstr(out, "REG_WRITE" as *const u8)
+	elseif pkt.kind == 2 then
+		return wb.db_push_json_cstr(out, "NOP" as *const u8)
+	elseif pkt.kind == 1 then
+		return wb.db_push_json_cstr(out, "UNKNOWN_TYPE" as *const u8)
+	end
+	if _pm4_is_known_op(pkt.opcode) then
+		return wb.db_push_json_cstr(out, _pm4_op_name(pkt.opcode))
+	end
+	if not wb.db_push_u8(out, 34 as u8) then return false end
+	if not wb.db_push_cstr(out, "UNKNOWN_" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, pkt.opcode as u64) then return false end
+	return wb.db_push_u8(out, 34 as u8)
+end
+
+function _pm4_emit_detail(raw: *const u8, pos: u64, pkt: *const Pm4Pkt, out: *wb.DynBuf): bool
+	if not wb.db_push_u8(out, 34 as u8) then return false end
+	if pkt.kind == 0 then
+		if not wb.db_push_cstr(out, "base=" as *const u8) then return false end
+		if not wb.db_push_hex0x(out, pkt.reg_base as u64) then return false end
+		if not wb.db_push_cstr(out, " regs=" as *const u8) then return false end
+		if not wb.db_push_u64(out, pkt.count as u64) then return false end
+	elseif pkt.kind == 2 then
+		if not wb.db_push_cstr(out, "filler" as *const u8) then return false end
+	elseif pkt.kind == 1 then
+		if not wb.db_push_cstr(out, "reserved type" as *const u8) then return false end
+	else
+		local op: u32 = pkt.opcode
+		if op == 0x15 then
+			if pkt.count >= 3 then
+				local dx: u64 = wb.rd_u32(raw, (pos + 1) * 4) as u64
+				local dy: u64 = wb.rd_u32(raw, (pos + 2) * 4) as u64
+				local dz: u64 = wb.rd_u32(raw, (pos + 3) * 4) as u64
+				if not wb.db_push_cstr(out, "x=" as *const u8) then return false end
+				if not wb.db_push_u64(out, dx) then return false end
+				if not wb.db_push_cstr(out, " y=" as *const u8) then return false end
+				if not wb.db_push_u64(out, dy) then return false end
+				if not wb.db_push_cstr(out, " z=" as *const u8) then return false end
+				if not wb.db_push_u64(out, dz) then return false end
+			else
+				if not wb.db_push_cstr(out, "count=" as *const u8) then return false end
+				if not wb.db_push_u64(out, pkt.count as u64) then return false end
+			end
+		elseif op == 0x2d then
+			if pkt.count >= 1 then
+				local ic: u64 = wb.rd_u32(raw, (pos + 1) * 4) as u64
+				if not wb.db_push_cstr(out, "index_count=" as *const u8) then return false end
+				if not wb.db_push_u64(out, ic) then return false end
+			else
+				if not wb.db_push_cstr(out, "count=0" as *const u8) then return false end
+			end
+		elseif op == 0x27 then
+			if pkt.count >= 4 then
+				local ic2: u64 = wb.rd_u32(raw, (pos + 4) * 4) as u64
+				if not wb.db_push_cstr(out, "index_count=" as *const u8) then return false end
+				if not wb.db_push_u64(out, ic2) then return false end
+			else
+				if not wb.db_push_cstr(out, "count=" as *const u8) then return false end
+				if not wb.db_push_u64(out, pkt.count as u64) then return false end
+			end
+		elseif _pm4_is_reg_op(op) then
+			if not wb.db_push_cstr(out, "reg=" as *const u8) then return false end
+			if not wb.db_push_hex0x(out, pkt.reg_base as u64) then return false end
+			if not wb.db_push_cstr(out, " writes=" as *const u8) then return false end
+			local wr: u64 = 0
+			if pkt.count >= 1 then
+				wr = (pkt.count - 1) as u64
+			end
+			if not wb.db_push_u64(out, wr) then return false end
+		elseif op == 0x10 then
+			if not wb.db_push_cstr(out, "nop" as *const u8) then return false end
+		elseif op == 0x11 then
+			if not wb.db_push_cstr(out, "set_base" as *const u8) then return false end
+		elseif op == 0x12 then
+			if not wb.db_push_cstr(out, "clear_state" as *const u8) then return false end
+		elseif op == 0x13 then
+			if not wb.db_push_cstr(out, "index_buffer_size" as *const u8) then return false end
+		elseif op == 0x20 then
+			if not wb.db_push_cstr(out, "set_predication" as *const u8) then return false end
+		elseif op == 0x3c then
+			if not wb.db_push_cstr(out, "wait_reg_mem" as *const u8) then return false end
+		elseif op == 0x46 then
+			if not wb.db_push_cstr(out, "event_write" as *const u8) then return false end
+		elseif op == 0x49 then
+			if not wb.db_push_cstr(out, "release_mem" as *const u8) then return false end
+		elseif op == 0x58 then
+			if not wb.db_push_cstr(out, "acquire_mem" as *const u8) then return false end
+		elseif op == 0x3f then
+			if not wb.db_push_cstr(out, "indirect_buffer" as *const u8) then return false end
+		elseif _pm4_is_draw_op(op) then
+			if not wb.db_push_cstr(out, "draw count=" as *const u8) then return false end
+			if not wb.db_push_u64(out, pkt.count as u64) then return false end
+		elseif _pm4_is_dispatch_op(op) then
+			if not wb.db_push_cstr(out, "dispatch count=" as *const u8) then return false end
+			if not wb.db_push_u64(out, pkt.count as u64) then return false end
+		elseif not _pm4_is_known_op(op) then
+			if not wb.db_push_cstr(out, "unknown opcode" as *const u8) then return false end
+		else
+			if not wb.db_push_cstr(out, "count=" as *const u8) then return false end
+			if not wb.db_push_u64(out, pkt.count as u64) then return false end
+		end
+	end
+	return wb.db_push_u8(out, 34 as u8)
+end
+
+function _pm4_emit_item(raw: *const u8, pos: u64, pkt: *const Pm4Pkt, out: *wb.DynBuf): bool
+	if not wb.db_push_cstr(out, "{\"dword_off\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, pos) then return false end
+	if not wb.db_push_cstr(out, ",\"type\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, pkt.kind as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"opcode\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, pkt.opcode as u64) then return false end
+	if not wb.db_push_cstr(out, "\",\"name\":" as *const u8) then return false end
+	if not _pm4_emit_name(pkt, out) then return false end
+	if not wb.db_push_cstr(out, ",\"count\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, pkt.count as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"reg_base\":\"" as *const u8) then return false end
+	if not wb.db_push_hex0x(out, pkt.reg_base as u64) then return false end
+	if not wb.db_push_cstr(out, "\",\"detail\":" as *const u8) then return false end
+	if not _pm4_emit_detail(raw, pos, pkt, out) then return false end
+	return wb.db_push_u8(out, 125 as u8)
+end
+
+export function pm4_decode_json(raw: *const u8, rlen: u64, limit: u64, out: *wb.DynBuf): bool
+	if (out as u64) == 0 then return false end
+	if rlen > 0 and (raw as u64) == 0 then return false end
+	local start_len: u64 = out.len
+	local failed: bool = false
+	defer do
+		if failed then
+			out.len = start_len
+		end
+	end
+
+	local dwords: u64 = rlen / 4
+	local truncated: bool = (rlen % 4) ~= 0
+	local packet_cnt: u64 = 0
+	local draw_cnt: u64 = 0
+	local dispatch_cnt: u64 = 0
+	local reg_write_cnt: u64 = 0
+	local sync_cnt: u64 = 0
+	local unknown_cnt: u64 = 0
+
+	// Pass 1: exact totals over the whole stream
+	local pos: u64 = 0
+	while pos < dwords do
+		local pkt: Pm4Pkt
+		if not _pm4_parse_at(raw, dwords, pos, &pkt) then
+			truncated = true
+			break
+		end
+		packet_cnt = packet_cnt + 1
+		if pkt.kind == 0 then
+			reg_write_cnt = reg_write_cnt + 1
+		elseif pkt.kind == 3 then
+			if _pm4_is_draw_op(pkt.opcode) then
+				draw_cnt = draw_cnt + 1
+			elseif _pm4_is_dispatch_op(pkt.opcode) then
+				dispatch_cnt = dispatch_cnt + 1
+			elseif _pm4_is_reg_op(pkt.opcode) then
+				reg_write_cnt = reg_write_cnt + 1
+			elseif _pm4_is_sync_op(pkt.opcode) then
+				sync_cnt = sync_cnt + 1
+			elseif not _pm4_is_known_op(pkt.opcode) then
+				unknown_cnt = unknown_cnt + 1
+			end
+		elseif pkt.kind == 1 then
+			unknown_cnt = unknown_cnt + 1
+		end
+		pos = pos + (pkt.total_dw as u64)
+	end
+
+	if not wb.db_push_cstr(out, "{\"dwords\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, dwords) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"packets\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, packet_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"draws\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, draw_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"dispatches\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, dispatch_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"reg_writes\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, reg_write_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"syncs\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, sync_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"unknowns\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, unknown_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"truncated\":" as *const u8) then failed = true return false end
+	if not _push_json_bool(out, truncated) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"items\":[" as *const u8) then failed = true return false end
+
+	// Pass 2: emit decoded items up to limit
+	local pos2: u64 = 0
+	local item_i: u64 = 0
+	while pos2 < dwords do
+		local pkt2: Pm4Pkt
+		if not _pm4_parse_at(raw, dwords, pos2, &pkt2) then
+			break
+		end
+		if limit ~= 0 and item_i >= limit then
+			break
+		end
+		if item_i > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then failed = true return false end
+		end
+		if not _pm4_emit_item(raw, pos2, &pkt2, out) then failed = true return false end
+		item_i = item_i + 1
+		pos2 = pos2 + (pkt2.total_dw as u64)
+	end
+	if not wb.db_push_cstr(out, "]}" as *const u8) then failed = true return false end
+	return true
+end
+
+// ============================================================================
+// 2. Perfetto Protobuf Trace Exporter
+// ============================================================================
+
+const PB_WIRE_VARINT:     u64 = 0
+const PB_WIRE_LEN:        u64 = 2
+const PF_CLOCK_MONOTONIC: u64 = 6
+
+const PF_TRACK_PROCESS: u64 = 1
+const PF_TRACK_EDGES:   u64 = 2
+const PF_TRACK_HOT_BASE: u64 = 1000
+
+const PF_TE_INSTANT: u64 = 3
+const PF_TE_COUNTER: u64 = 4
+const PF_COUNTER_UNIT: u64 = 2
+
+struct PbCtx
+	out:   *wb.DynBuf
+	inner: wb.DynBuf
+	mid:   wb.DynBuf
+	pkt:   wb.DynBuf
+	name:  wb.DynBuf
+	ts:    u64
+end
+
+function _pb_push_varint(out: *wb.DynBuf, val: u64): bool
+	local cur: u64 = val
+	while cur >= 0x80 do
+		local b: u8 = (((cur & 0x7f) | 0x80) as u64) as u8
+		if not wb.db_push_u8(out, b) then return false end
+		cur = cur >> 7
+	end
+	return wb.db_push_u8(out, (cur & 0x7f) as u8)
+end
+
+function _pb_push_tag(out: *wb.DynBuf, field: u64, wire: u64): bool
+	return _pb_push_varint(out, (field << 3) | wire)
+end
+
+function _pb_push_u64_field(out: *wb.DynBuf, field: u64, val: u64): bool
+	if not _pb_push_tag(out, field, PB_WIRE_VARINT) then return false end
+	return _pb_push_varint(out, val)
+end
+
+function _pb_push_bytes_field(out: *wb.DynBuf, field: u64, src: *const u8, n: u64): bool
+	if not _pb_push_tag(out, field, PB_WIRE_LEN) then return false end
+	if not _pb_push_varint(out, n) then return false end
+	return wb.db_push_bytes(out, src, n)
+end
+
+function _pb_push_cstr_field(out: *wb.DynBuf, field: u64, txt: *const u8): bool
+	return _pb_push_bytes_field(out, field, txt, wb.cstr_len(txt))
+end
+
+function _pf_flush_packet(ctx: *PbCtx): bool
+	if not _pb_push_tag(ctx.out, 1, PB_WIRE_LEN) then return false end
+	if not _pb_push_varint(ctx.out, ctx.pkt.len) then return false end
+	return wb.db_push_bytes(ctx.out, ctx.pkt.ptr as *const u8, ctx.pkt.len)
+end
+
+function _pf_begin_packet(ctx: *PbCtx): bool
+	wb.db_reset(&ctx.pkt)
+	if not _pb_push_u64_field(&ctx.pkt, 8, ctx.ts) then return false end
+	if not _pb_push_u64_field(&ctx.pkt, 58, PF_CLOCK_MONOTONIC) then return false end
+	return _pb_push_u64_field(&ctx.pkt, 10, 1)
+end
+
+function _pf_emit_binary_desc(ctx: *PbCtx, bin_ptr: *const u8, bin_len: u64): bool
+	// inner = ProcessDescriptor { pid = 1, process_name = bin_name }
+	wb.db_reset(&ctx.inner)
+	if not _pb_push_u64_field(&ctx.inner, 1, 1) then return false end
+	if not _pb_push_bytes_field(&ctx.inner, 2, bin_ptr, bin_len) then return false end
+	// mid = TrackDescriptor { uuid = 1, name = bin_name, process = inner }
+	wb.db_reset(&ctx.mid)
+	if not _pb_push_u64_field(&ctx.mid, 1, PF_TRACK_PROCESS) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 2, bin_ptr, bin_len) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 3, ctx.inner.ptr as *const u8, ctx.inner.len) then return false end
+	// pkt = TracePacket { track_descriptor = 60 }
+	wb.db_reset(&ctx.pkt)
+	if not _pb_push_bytes_field(&ctx.pkt, 60, ctx.mid.ptr as *const u8, ctx.mid.len) then return false end
+	return _pf_flush_packet(ctx)
+end
+
+function _pf_emit_named_desc(ctx: *PbCtx, uuid: u64, name_ptr: *const u8, name_len: u64): bool
+	wb.db_reset(&ctx.mid)
+	if not _pb_push_u64_field(&ctx.mid, 1, uuid) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 2, name_ptr, name_len) then return false end
+	wb.db_reset(&ctx.pkt)
+	if not _pb_push_bytes_field(&ctx.pkt, 60, ctx.mid.ptr as *const u8, ctx.mid.len) then return false end
+	return _pf_flush_packet(ctx)
+end
+
+function _pf_emit_counter_track(ctx: *PbCtx, uuid: u64, name_ptr: *const u8, name_len: u64): bool
+	// inner = CounterDescriptor { unit = 2 } -> 0x18 0x02 (matches perfetto.asm)
+	wb.db_reset(&ctx.inner)
+	if not _pb_push_u64_field(&ctx.inner, 3, PF_COUNTER_UNIT) then return false end
+	// mid = TrackDescriptor { uuid, name, counter = 8 (inner) }
+	wb.db_reset(&ctx.mid)
+	if not _pb_push_u64_field(&ctx.mid, 1, uuid) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 2, name_ptr, name_len) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 8, ctx.inner.ptr as *const u8, ctx.inner.len) then return false end
+	wb.db_reset(&ctx.pkt)
+	if not _pb_push_bytes_field(&ctx.pkt, 60, ctx.mid.ptr as *const u8, ctx.mid.len) then return false end
+	return _pf_flush_packet(ctx)
+end
+
+function _pf_emit_counter_event(ctx: *PbCtx, uuid: u64, name_ptr: *const u8, name_len: u64, hits: u64): bool
+	// mid = TrackEvent { type = TYPE_COUNTER, track_uuid, name, counter_value }
+	wb.db_reset(&ctx.mid)
+	if not _pb_push_u64_field(&ctx.mid, 9, PF_TE_COUNTER) then return false end
+	if not _pb_push_u64_field(&ctx.mid, 11, uuid) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 23, name_ptr, name_len) then return false end
+	if not _pb_push_u64_field(&ctx.mid, 30, hits) then return false end
+	if not _pf_begin_packet(ctx) then return false end
+	if not _pb_push_bytes_field(&ctx.pkt, 11, ctx.mid.ptr as *const u8, ctx.mid.len) then return false end
+	if not _pf_flush_packet(ctx) then return false end
+	ctx.ts = ctx.ts + 1000
+	return true
+end
+
+function _pf_set_func_name(ctx: *PbCtx, img: *const ldr.BinaryImage, f: *const anal.FuncRec): bool
+	wb.db_reset(&ctx.name)
+	if f.sym_idx >= 0 and (f.sym_idx as u64) < img.sym_cnt then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+		if wb.cstr_len(nm) > 0 then
+			return wb.db_push_cstr(&ctx.name, nm)
+		end
+	end
+	if not wb.db_push_cstr(&ctx.name, "sub_0x" as *const u8) then return false end
+	return wb.db_push_hex(&ctx.name, f.va, 1)
+end
+
+function _pf_emit_edge_event(ctx: *PbCtx, from_va: u64, to_va: u64, hits: u64): bool
+	wb.db_reset(&ctx.name)
+	if not wb.db_push_hex0x(&ctx.name, from_va) then return false end
+	if not wb.db_push_cstr(&ctx.name, " -> " as *const u8) then return false end
+	if not wb.db_push_hex0x(&ctx.name, to_va) then return false end
+	// inner = DebugAnnotation { name = "hits", uint_value = hits }
+	wb.db_reset(&ctx.inner)
+	if not _pb_push_cstr_field(&ctx.inner, 10, "hits" as *const u8) then return false end
+	if not _pb_push_u64_field(&ctx.inner, 3, hits) then return false end
+	// mid = TrackEvent { type = TYPE_INSTANT, track_uuid = edges, name, debug_annotations = inner }
+	wb.db_reset(&ctx.mid)
+	if not _pb_push_u64_field(&ctx.mid, 9, PF_TE_INSTANT) then return false end
+	if not _pb_push_u64_field(&ctx.mid, 11, PF_TRACK_EDGES) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 23, ctx.name.ptr as *const u8, ctx.name.len) then return false end
+	if not _pb_push_bytes_field(&ctx.mid, 4, ctx.inner.ptr as *const u8, ctx.inner.len) then return false end
+	if not _pf_begin_packet(ctx) then return false end
+	if not _pb_push_bytes_field(&ctx.pkt, 11, ctx.mid.ptr as *const u8, ctx.mid.len) then return false end
+	if not _pf_flush_packet(ctx) then return false end
+	ctx.ts = ctx.ts + 1000
+	return true
+end
+
+function _pf_binary_name(img: *const ldr.BinaryImage): *const u8
+	local path: *const u8 = ldr.img_pool_cstr(img, img.path_off)
+	local n: u64 = wb.cstr_len(path)
+	if n == 0 then
+		return "unknown" as *const u8
+	end
+	local last_slash: u64 = 0
+	local has_slash: bool = false
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = path[i]
+		if c == 47 or c == 92 then
+			last_slash = i + 1
+			has_slash = true
+		end
+		i = i + 1
+	end
+	if has_slash then
+		if last_slash >= n then
+			return "unknown" as *const u8
+		end
+		return &path[last_slash] as *const u8
+	end
+	return path
+end
+
+export function perfetto_export_overlay(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, ov: *const corr.TraceOverlay, out: *wb.DynBuf): bool
+	if (img as u64) == 0 or (a as u64) == 0 or (ov as u64) == 0 or (out as u64) == 0 then
+		return false
+	end
+	if ov.loaded == 0 then
+		return false
+	end
+	local start_len: u64 = out.len
+	local failed: bool = false
+	defer do
+		if failed then
+			out.len = start_len
+		end
+	end
+
+	local ctx: PbCtx
+	ctx.out = out
+	ctx.ts = 1000
+	if not wb.db_init(&ctx.inner) then failed = true return false end
+	if not wb.db_init(&ctx.mid) then
+		wb.db_free(&ctx.inner)
+		failed = true
+		return false
+	end
+	if not wb.db_init(&ctx.pkt) then
+		wb.db_free(&ctx.mid)
+		wb.db_free(&ctx.inner)
+		failed = true
+		return false
+	end
+	if not wb.db_init(&ctx.name) then
+		wb.db_free(&ctx.pkt)
+		wb.db_free(&ctx.mid)
+		wb.db_free(&ctx.inner)
+		failed = true
+		return false
+	end
+	defer do
+		wb.db_free(&ctx.name)
+		wb.db_free(&ctx.pkt)
+		wb.db_free(&ctx.mid)
+		wb.db_free(&ctx.inner)
+	end
+
+	// 1. Process / binary TrackDescriptor
+	local bin_ptr: *const u8 = _pf_binary_name(img)
+	local bin_len: u64 = wb.cstr_len(bin_ptr)
+	if not _pf_emit_binary_desc(&ctx, bin_ptr, bin_len) then failed = true return false end
+
+	// 2. Per-hot-function counter tracks & events
+	local fcnt: u64 = a.func_cnt
+	if ov.func_hits_cnt < fcnt then
+		fcnt = ov.func_hits_cnt
+	end
+	local hits_cap: u64 = ov.func_hits_buf.len / 8
+	if hits_cap < fcnt then
+		fcnt = hits_cap
+	end
+	if (ov.func_hits_buf.ptr as u64) ~= 0 and (a.funcs_buf.ptr as u64) ~= 0 then
+		local farr: *const u64 = ov.func_hits_buf.ptr as *const u64
+		local fi: u64 = 0
+		while fi < fcnt do
+			local hits: u64 = farr[fi]
+			if hits > 0 then
+				local f: *const anal.FuncRec = anal.anal_func_at(a, fi)
+				if (f as u64) == 0 then failed = true return false end
+				if not _pf_set_func_name(&ctx, img, f) then failed = true return false end
+				local uuid: u64 = PF_TRACK_HOT_BASE + fi
+				if not _pf_emit_counter_track(&ctx, uuid, ctx.name.ptr as *const u8, ctx.name.len) then failed = true return false end
+				if not _pf_emit_counter_event(&ctx, uuid, ctx.name.ptr as *const u8, ctx.name.len, hits) then failed = true return false end
+			end
+			fi = fi + 1
+		end
+	end
+
+	// 3. Dynamic edge track & instant events
+	if ov.edge_cnt > 0 then
+		if not _pf_emit_named_desc(&ctx, PF_TRACK_EDGES, "dyn.indirect_edges" as *const u8, 18) then failed = true return false end
+		local ei: u64 = 0
+		while ei < ov.edge_cnt do
+			local ed: *corr.DynEdge = corr.corr_edge_at(ov, ei)
+			if (ed as u64) == 0 then failed = true return false end
+			if not _pf_emit_edge_event(&ctx, ed.from_va, ed.to_va, ed.hits) then failed = true return false end
+			ei = ei + 1
+		end
+	end
+	return true
+end
+
+end

@@ -16,6 +16,10 @@ import "defogger/wb/project.asm" as proj
 import "defogger/wb/correlate.asm" as corr
 import "defogger/wb/rewrite.asm" as rw
 import "defogger/wb/remediate.asm" as rem
+import "defogger/wb/kscript.asm" as ks
+import "defogger/wb/types_dec.asm" as tdec
+import "defogger/wb/gpu_decode.asm" as gpud
+import "defogger/wb/remote.asm" as remc
 import "defogger/wb/tui.asm" as tui
 import "defogger/wb/config.asm" as wbcfg
 
@@ -32,6 +36,7 @@ export struct SlotRec
 	doc:       doc.DoctorReport
 	ov:        corr.TraceOverlay
 	led:       rw.PatchLedger
+	treg:      tdec.TypeRegistry
 end
 
 export struct SessionMgr
@@ -72,6 +77,17 @@ struct CliFlags
 	config_path:   *const u8
 	err_msg:       *const u8
 	fix_flag:      u32
+end
+
+struct RemoteReq
+	host:    *const u8
+	hlen:    u64
+	sub:     *const u8
+	slen:    u64
+	addr:    u64
+	mlen:    u64
+	raw_cmd: *const u8
+	raw_len: u64
 end
 
 region text
@@ -133,6 +149,7 @@ export function sess_free(sm: *SessionMgr)
 	local i: u64 = 0
 	while i < sm.slot_cnt do
 		local sl: *SlotRec = &base[i]
+		tdec.treg_free(&sl.treg)
 		rw.rw_free(&sl.led)
 		corr.corr_free(&sl.ov)
 		doc.doc_free(&sl.doc)
@@ -272,6 +289,15 @@ export function sess_open_file(sm: *SessionMgr, path: *const u8, sidecar: *const
 		return 0
 	end
 	if not rw.rw_init(&sl.led) then
+		corr.corr_free(&sl.ov)
+		doc.doc_free(&sl.doc)
+		anal.anal_free(&sl.anal)
+		ldr.img_free(&sl.img)
+		osfs.unmap_file_ro(r_addr as u64, r_len as usize)
+		return 0
+	end
+	if not tdec.treg_init(&sl.treg) then
+		rw.rw_free(&sl.led)
 		corr.corr_free(&sl.ov)
 		doc.doc_free(&sl.doc)
 		anal.anal_free(&sl.anal)
@@ -1299,6 +1325,328 @@ function _op_remediate(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, p
 	return 0
 end
 
+function _span_has_colon(p: *const u8, n: u64): bool
+	local i: u64 = 0
+	while i < n do
+		if p[i] == 58 then return true end
+		i = i + 1
+	end
+	return false
+end
+
+function _extract_first_token(p: *const u8, n: u64, dst: *wb.DynBuf): bool
+	wb.db_reset(dst)
+	local i: u64 = 0
+	while i < n and (p[i] == 32 or p[i] == 9 or p[i] == 10 or p[i] == 13) do
+		i = i + 1
+	end
+	local s: u64 = i
+	while i < n and p[i] ~= 32 and p[i] ~= 9 and p[i] ~= 10 and p[i] ~= 13 do
+		i = i + 1
+	end
+	if i <= s then return false end
+	if not wb.db_push_bytes(dst, &p[s], i - s) then return false end
+	if not wb.db_push_u8(dst, 0 as u8) then return false end
+	dst.len = dst.len - 1
+	return true
+end
+
+function _run_remote_cmd(req: *const RemoteReq, out: *wb.DynBuf): i64
+	local sub: *const u8 = req.sub
+	local slen: u64 = req.slen
+	local cmd_id: u32 = 0
+	if wb.span_eq_cstr(sub, slen, "regs" as *const u8) then cmd_id = 1
+	elseif wb.span_eq_cstr(sub, slen, "mem" as *const u8) then cmd_id = 2
+	elseif wb.span_eq_cstr(sub, slen, "step" as *const u8) then cmd_id = 3
+	elseif wb.span_eq_cstr(sub, slen, "cont" as *const u8) then cmd_id = 4
+	elseif wb.span_eq_cstr(sub, slen, "raw" as *const u8) or wb.span_eq_cstr(sub, slen, "cmd" as *const u8) then cmd_id = 5
+	else return -32602
+	end
+	if cmd_id == 2 and req.mlen == 0 then return -32602 end
+	if cmd_id == 5 and req.raw_len == 0 then return -32602 end
+
+	local hok: bool, packed: u64 = remc.rem_cli_parse_host_port(req.host, req.hlen)
+	if not hok then return -32602 end
+	local ip_be: u32 = (packed >> 16) as u32
+	local port: u16 = (packed & 0xffff) as u16
+
+	local cli: remc.RemoteClient
+	if not remc.rem_cli_init(&cli) then
+		wb.db_push_cstr(out, "{\"ok\":false,\"error\":\"out of memory\"}" as *const u8)
+		return -32001
+	end
+	defer remc.rem_cli_close(&cli)
+
+	if not remc.rem_cli_connect_tcp(&cli, ip_be, port) then
+		wb.db_push_cstr(out, "{\"ok\":false,\"error\":\"remote connect failed\"}" as *const u8)
+		return -32001
+	end
+
+	local reply: wb.DynBuf
+	if not wb.db_init(&reply) then
+		wb.db_push_cstr(out, "{\"ok\":false,\"error\":\"out of memory\"}" as *const u8)
+		return -32001
+	end
+	defer wb.db_free(&reply)
+
+	local xok: bool = false
+	if cmd_id == 1 then xok = remc.rem_cli_read_regs(&cli, &reply)
+	elseif cmd_id == 2 then xok = remc.rem_cli_read_mem(&cli, req.addr, req.mlen, &reply)
+	elseif cmd_id == 3 then xok = remc.rem_cli_step(&cli, &reply)
+	elseif cmd_id == 4 then xok = remc.rem_cli_continue(&cli, &reply)
+	else xok = remc.rem_cli_exchange(&cli, req.raw_cmd, req.raw_len, &reply)
+	end
+	if not xok then
+		wb.db_push_cstr(out, "{\"ok\":false,\"error\":\"remote exchange failed\"}" as *const u8)
+		return -32001
+	end
+
+	wb.db_push_cstr(out, "{\"ok\":true,\"cmd\":" as *const u8)
+	wb.db_push_json_str(out, sub, slen)
+	wb.db_push_cstr(out, ",\"reply\":" as *const u8)
+	wb.db_push_json_str(out, reply.ptr as *const u8, reply.len)
+	wb.db_push_cstr(out, ",\"no_ack_mode\":" as *const u8)
+	if cli.no_ack_mode ~= 0 then wb.db_push_cstr(out, "true" as *const u8) else wb.db_push_cstr(out, "false" as *const u8) end
+	if cmd_id == 3 or cmd_id == 4 then
+		local sk: u32, sc: u32 = remc.rsp_parse_stop_reply(reply.ptr as *const u8, reply.len)
+		wb.db_push_cstr(out, ",\"stop_kind\":" as *const u8)
+		wb.db_push_u64(out, sk as u64)
+		wb.db_push_cstr(out, ",\"stop_code\":" as *const u8)
+		wb.db_push_u64(out, sc as u64)
+	end
+	wb.db_push_u8(out, 125 as u8)
+	return 0
+end
+
+function _op_eval(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	local es: u64, ee: u64 = _js_find_key(line, as_s, as_e, "expr" as *const u8)
+	if not _js_decode_str_into(line, es, ee, &s0) or s0.len == 0 then
+		return -32602
+	end
+	local aps: u64, ape: u64 = _js_find_key(line, as_s, as_e, "assert" as *const u8)
+	local is_assert: bool = _js_parse_bool(line, aps, ape, false)
+	local host: ks.KsHostCtx
+	host.img = &sl.img
+	host.regs_ptr = 0 as *const u64
+	host.pc = 0
+	host.sp = 0
+	host.flags = 0
+	host.has_regs = 0
+	host._pad0 = 0
+	local res: ks.KsResult
+	local ok: bool = false
+	if is_assert then
+		ok = ks.ks_assert(&host, s0.ptr as *const u8, s0.len, &res)
+	else
+		ok = ks.ks_eval(&host, s0.ptr as *const u8, s0.len, &res)
+	end
+	ks.ks_emit_result_json(&res, is_assert, pay)
+	if ok then return 0 end
+	return -32001
+end
+
+function _op_type(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	local s1: wb.DynBuf
+	local s2: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	if not wb.db_init(&s1) then return -32001 end
+	defer wb.db_free(&s1)
+	if not wb.db_init(&s2) then return -32001 end
+	defer wb.db_free(&s2)
+
+	local ops: u64, ope: u64 = _js_find_key(line, as_s, as_e, "op" as *const u8)
+	if not _js_decode_str_into(line, ops, ope, &s0) or s0.len == 0 then
+		return -32602
+	end
+	if wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "list" as *const u8) then
+		if not tdec.treg_emit_list_json(&sl.treg, pay) then
+			wb.db_reset(pay)
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"type list failed\"}" as *const u8)
+			return -32001
+		end
+		return 0
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "clear" as *const u8) then
+		tdec.treg_clear(&sl.treg)
+		wb.db_push_cstr(pay, "{\"ok\":true,\"count\":0}" as *const u8)
+		return 0
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "define" as *const u8) then
+		local sps: u64, spe: u64 = _js_find_key(line, as_s, as_e, "spec" as *const u8)
+		if not _js_decode_str_into(line, sps, spe, &s1) or s1.len == 0 then
+			return -32602
+		end
+		if not tdec.treg_define(&sl.treg, s1.ptr as *const u8, s1.len) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid type spec\"}" as *const u8)
+			return -32001
+		end
+		if not _extract_first_token(s1.ptr as *const u8, s1.len, &s2) or not tdec.treg_emit_show_json(&sl.treg, s2.ptr as *const u8, s2.len, pay) then
+			wb.db_reset(pay)
+			wb.db_push_cstr(pay, "{\"ok\":true}" as *const u8)
+		end
+		return 0
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "show" as *const u8) then
+		local nms: u64, nme: u64 = _js_find_key(line, as_s, as_e, "name" as *const u8)
+		if not _js_decode_str_into(line, nms, nme, &s1) or s1.len == 0 then
+			return -32602
+		end
+		if not tdec.treg_emit_show_json(&sl.treg, s1.ptr as *const u8, s1.len, pay) then
+			wb.db_reset(pay)
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown type\"}" as *const u8)
+			return -32001
+		end
+		return 0
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "decode" as *const u8) then
+		local sps: u64, spe: u64 = _js_find_key(line, as_s, as_e, "spec" as *const u8)
+		local nms: u64, nme: u64 = _js_find_key(line, as_s, as_e, "name" as *const u8)
+		local have_name: bool = false
+		if spe > sps and _js_decode_str_into(line, sps, spe, &s1) and s1.len > 0 then
+			if _span_has_colon(s1.ptr as *const u8, s1.len) then
+				if not tdec.treg_define(&sl.treg, s1.ptr as *const u8, s1.len) then
+					wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid type spec\"}" as *const u8)
+					return -32001
+				end
+				have_name = _extract_first_token(s1.ptr as *const u8, s1.len, &s2)
+			else
+				have_name = _extract_first_token(s1.ptr as *const u8, s1.len, &s2)
+			end
+		elseif nme > nms and _js_decode_str_into(line, nms, nme, &s1) and s1.len > 0 then
+			if _span_has_colon(s1.ptr as *const u8, s1.len) then
+				if not tdec.treg_define(&sl.treg, s1.ptr as *const u8, s1.len) then
+					wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid type spec\"}" as *const u8)
+					return -32001
+				end
+				have_name = _extract_first_token(s1.ptr as *const u8, s1.len, &s2)
+			else
+				have_name = _extract_first_token(s1.ptr as *const u8, s1.len, &s2)
+			end
+		end
+		if not have_name then return -32602 end
+		if not _js_extract_target(line, as_s, as_e, &s1) then return -32602 end
+		local vok: bool, va: u64 = _resolve_target(sl, s1.ptr as *const u8, s1.len)
+		if not vok then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"symbol or va not found\"}" as *const u8)
+			return -32001
+		end
+		local cs: u64, ce: u64 = _js_find_key(line, as_s, as_e, "count" as *const u8)
+		local cnt: u64 = _js_parse_u64(line, cs, ce, 1)
+		if not tdec.treg_decode_va_json(&sl.img, &sl.treg, s2.ptr as *const u8, va, cnt, pay) then
+			wb.db_reset(pay)
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"type decode failed\"}" as *const u8)
+			return -32001
+		end
+		return 0
+	end
+	return -32602
+end
+
+function _op_pm4(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local ls: u64, le: u64 = _js_find_key(line, as_s, as_e, "limit" as *const u8)
+	local lim: u64 = _js_parse_u64(line, ls, le, 200)
+	if not gpud.pm4_decode_json(sl.img.raw, sl.img.raw_len, lim, pay) then
+		wb.db_reset(pay)
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"pm4 decode failed\"}" as *const u8)
+		return -32001
+	end
+	return 0
+end
+
+function _op_perfetto(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	local pb: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	if not wb.db_init(&pb) then return -32001 end
+	defer wb.db_free(&pb)
+
+	local ps: u64, pe: u64 = _js_find_key(line, as_s, as_e, "out_path" as *const u8)
+	if not _js_decode_str_into(line, ps, pe, &s0) or _is_bad_path(s0.ptr as *const u8, s0.len) then
+		return -32602
+	end
+	if not gpud.perfetto_export_overlay(&sl.img, &sl.anal, &sl.ov, &pb) then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"perfetto export failed\"}" as *const u8)
+		return -32001
+	end
+	if not proj.proj_write_atomic(s0.ptr as *const u8, pb.ptr as *const u8, pb.len) then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to write perfetto trace\"}" as *const u8)
+		return -32001
+	end
+	wb.db_push_cstr(pay, "{\"ok\":true,\"path\":" as *const u8)
+	wb.db_push_json_str(pay, s0.ptr as *const u8, s0.len)
+	wb.db_push_cstr(pay, ",\"bytes\":" as *const u8)
+	wb.db_push_u64(pay, pb.len)
+	wb.db_push_cstr(pay, ",\"events\":" as *const u8)
+	wb.db_push_u64(pay, sl.ov.total_events)
+	wb.db_push_cstr(pay, ",\"edges\":" as *const u8)
+	wb.db_push_u64(pay, sl.ov.edge_cnt)
+	wb.db_push_u8(pay, 125 as u8)
+	return 0
+end
+
+function _op_remote(line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local s0: wb.DynBuf
+	local s1: wb.DynBuf
+	local s2: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	if not wb.db_init(&s1) then return -32001 end
+	defer wb.db_free(&s1)
+	if not wb.db_init(&s2) then return -32001 end
+	defer wb.db_free(&s2)
+
+	local hs: u64, he: u64 = _js_find_key(line, as_s, as_e, "host" as *const u8)
+	if not _js_decode_str_into(line, hs, he, &s0) or s0.len == 0 then
+		return -32602
+	end
+	local cs: u64, ce: u64 = _js_find_key(line, as_s, as_e, "cmd" as *const u8)
+	if not _js_decode_str_into(line, cs, ce, &s1) or s1.len == 0 then
+		return -32602
+	end
+	local ads: u64, ade: u64 = _js_find_key(line, as_s, as_e, "addr" as *const u8)
+	local addr: u64 = _js_parse_u64(line, ads, ade, 0)
+	local ls: u64, le: u64 = _js_find_key(line, as_s, as_e, "len" as *const u8)
+	local mlen: u64 = _js_parse_u64(line, ls, le, 0)
+	local rs: u64, re: u64 = _js_find_key(line, as_s, as_e, "raw" as *const u8)
+	_js_decode_str_into(line, rs, re, &s2)
+	local req: RemoteReq
+	req.host = s0.ptr as *const u8
+	req.hlen = s0.len
+	req.sub = s1.ptr as *const u8
+	req.slen = s1.len
+	req.addr = addr
+	req.mlen = mlen
+	req.raw_cmd = s2.ptr as *const u8
+	req.raw_len = s2.len
+	return _run_remote_cmd(&req, pay)
+end
+
 // Execute 1 workbench tool/operation into `pay` -> returns (rc: 0=ok, -32602=bad_params, -32601=unknown, -32001=tool_err)
 function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
 	local nlen: u64 = wb.cstr_len(name)
@@ -1918,6 +2266,26 @@ function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u6
 	// 25. defogger_remediate
 	elseif wb.span_eq_cstr(name, nlen, "defogger_remediate" as *const u8) or wb.span_eq_cstr(name, nlen, "remediate" as *const u8) then
 		rc = _op_remediate(sm, line, as_s, as_e, pay)
+
+	// 26. defogger_eval
+	elseif wb.span_eq_cstr(name, nlen, "defogger_eval" as *const u8) or wb.span_eq_cstr(name, nlen, "eval" as *const u8) then
+		rc = _op_eval(sm, line, as_s, as_e, pay)
+
+	// 27. defogger_type
+	elseif wb.span_eq_cstr(name, nlen, "defogger_type" as *const u8) or wb.span_eq_cstr(name, nlen, "type" as *const u8) then
+		rc = _op_type(sm, line, as_s, as_e, pay)
+
+	// 28. defogger_pm4
+	elseif wb.span_eq_cstr(name, nlen, "defogger_pm4" as *const u8) or wb.span_eq_cstr(name, nlen, "pm4" as *const u8) then
+		rc = _op_pm4(sm, line, as_s, as_e, pay)
+
+	// 29. defogger_perfetto
+	elseif wb.span_eq_cstr(name, nlen, "defogger_perfetto" as *const u8) or wb.span_eq_cstr(name, nlen, "perfetto" as *const u8) then
+		rc = _op_perfetto(sm, line, as_s, as_e, pay)
+
+	// 30. defogger_remote
+	elseif wb.span_eq_cstr(name, nlen, "defogger_remote" as *const u8) or wb.span_eq_cstr(name, nlen, "remote" as *const u8) then
+		rc = _op_remote(line, as_s, as_e, pay)
 	end
 
 	wb.db_free(&s0)
@@ -2015,7 +2383,12 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_diff\",\"description\":\"Compute live before/after normalized Shared Semantic IR equivalence and disassembly diff for a patched function.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"symbol\":{\"type\":\"string\"},\"va\":{\"type\":[\"integer\",\"string\"]}},\"required\":[\"image_id\"]}}," as *const u8)
 		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_commit\",\"description\":\"Atomically write the patched copy-on-write binary bytes to out_path.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\",\"out_path\"]}}," as *const u8)
 		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_list\",\"description\":\"List all transactions and undo/redo cursor state in the resident patch ledger.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
-		wb.db_push_cstr(out, "{\"name\":\"defogger_remediate\",\"description\":\"Run Advisor -> Unown SMT proof gate -> Sapphire byte emission -> transactional rewrite remediation pipeline.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"unown_path\":{\"type\":\"string\"},\"sapphire_path\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\"]}}" as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_remediate\",\"description\":\"Run Advisor -> Unown SMT proof gate -> Sapphire byte emission -> transactional rewrite remediation pipeline.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"unown_path\":{\"type\":\"string\"},\"sapphire_path\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_eval\",\"description\":\"Compile, verify, and execute a Kscript RPN expression or assertion against a resident binary image.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"expr\":{\"type\":\"string\"},\"assert\":{\"type\":\"boolean\"}},\"required\":[\"image_id\",\"expr\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_type\",\"description\":\"Define, inspect, list, clear, or decode structured C/packed/big-endian types from resident image memory.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"op\":{\"type\":\"string\",\"enum\":[\"define\",\"list\",\"show\",\"decode\",\"clear\"]},\"spec\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"va\":{\"type\":[\"integer\",\"string\"]},\"symbol\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"}},\"required\":[\"image_id\",\"op\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_pm4\",\"description\":\"Decode AMD PM4 GPU command-buffer packets directly from resident slot raw bytes.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_perfetto\",\"description\":\"Export correlated execution trace overlay to a Perfetto protobuf trace file atomically.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\",\"out_path\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_remote\",\"description\":\"Execute a GDB RSP command (regs, mem, step, cont, raw) over TCP against a remote debug stub.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"host\":{\"type\":\"string\"},\"cmd\":{\"type\":\"string\",\"enum\":[\"regs\",\"mem\",\"step\",\"cont\",\"raw\"]},\"addr\":{\"type\":[\"integer\",\"string\"]},\"len\":{\"type\":[\"integer\",\"string\"]},\"raw\":{\"type\":\"string\"}},\"required\":[\"host\",\"cmd\"]}}" as *const u8)
 		wb.db_push_cstr(out, "]}}\n" as *const u8)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "tools/call" as *const u8) then
 		local ns: u64, ne: u64 = _js_find_key(line, ps, pe, "name" as *const u8)
@@ -2451,11 +2824,188 @@ function _cli_equiv(sla: *SlotRec, slb: *SlotRec, func_a: *const u8, func_b: *co
 	return 1
 end
 
+function _cli_eval(sl: *const SlotRec, cf: *const CliFlags, is_assert: bool, out: *wb.DynBuf): i64
+	if cf.npos < 2 then return 2 end
+	local expr: *const u8 = cf.pos[1]
+	local elen: u64 = wb.cstr_len(expr)
+	local host: ks.KsHostCtx
+	host.img = &sl.img
+	host.regs_ptr = 0 as *const u64
+	host.pc = 0
+	host.sp = 0
+	host.flags = 0
+	host.has_regs = 0
+	host._pad0 = 0
+	local res: ks.KsResult
+	local ok: bool = false
+	if is_assert then
+		ok = ks.ks_assert(&host, expr, elen, &res)
+	else
+		ok = ks.ks_eval(&host, expr, elen, &res)
+	end
+	ks.ks_emit_result_json(&res, is_assert, out)
+	wb.db_push_u8(out, 10 as u8)
+	if ok then return 0 end
+	write_fd_all(1, out.ptr as *const u8, out.len)
+	out.len = 0
+	return 1
+end
+
+function _cli_type(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 2 then return 2 end
+	local op: *const u8 = cf.pos[1]
+	local oplen: u64 = wb.cstr_len(op)
+	local sbuf: wb.DynBuf
+	local nbuf: wb.DynBuf
+	if not wb.db_init(&sbuf) then return 1 end
+	defer wb.db_free(&sbuf)
+	if not wb.db_init(&nbuf) then return 1 end
+	defer wb.db_free(&nbuf)
+
+	if wb.span_eq_cstr(op, oplen, "list" as *const u8) then
+		if not tdec.treg_emit_list_json(&sl.treg, out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	elseif wb.span_eq_cstr(op, oplen, "clear" as *const u8) then
+		tdec.treg_clear(&sl.treg)
+		wb.db_push_cstr(out, "{\"ok\":true,\"count\":0}\n" as *const u8)
+		return 0
+	elseif wb.span_eq_cstr(op, oplen, "define" as *const u8) then
+		if cf.npos < 3 then return 2 end
+		local i: u64 = 2
+		while i < cf.npos do
+			if i > 2 then wb.db_push_u8(&sbuf, 32 as u8) end
+			wb.db_push_cstr(&sbuf, cf.pos[i])
+			i = i + 1
+		end
+		if not tdec.treg_define(&sl.treg, sbuf.ptr as *const u8, sbuf.len) then return 1 end
+		if not _extract_first_token(sbuf.ptr as *const u8, sbuf.len, &nbuf) then return 1 end
+		if not tdec.treg_emit_show_json(&sl.treg, nbuf.ptr as *const u8, nbuf.len, out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	elseif wb.span_eq_cstr(op, oplen, "show" as *const u8) then
+		if cf.npos < 3 then return 2 end
+		local nm: *const u8 = cf.pos[2]
+		if not tdec.treg_emit_show_json(&sl.treg, nm, wb.cstr_len(nm), out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	elseif wb.span_eq_cstr(op, oplen, "decode" as *const u8) then
+		if cf.npos < 4 then return 2 end
+		local spec_or_name: *const u8 = cf.pos[2]
+		local slen: u64 = wb.cstr_len(spec_or_name)
+		local tname: *const u8 = spec_or_name
+		if _span_has_colon(spec_or_name, slen) then
+			if not tdec.treg_define(&sl.treg, spec_or_name, slen) then return 1 end
+			if not _extract_first_token(spec_or_name, slen, &nbuf) then return 1 end
+			tname = nbuf.ptr as *const u8
+		end
+		local targ: *const u8 = cf.pos[3]
+		local vok: bool, va: u64 = _resolve_target(sl, targ, wb.cstr_len(targ))
+		if not vok then return 1 end
+		local cnt: u64 = 1
+		if cf.npos >= 5 then
+			local cok: bool, cv: u64 = wb.parse_u64_hex_or_dec(cf.pos[4], wb.cstr_len(cf.pos[4]))
+			if not cok then return 2 end
+			cnt = cv
+		end
+		if not tdec.treg_decode_va_json(&sl.img, &sl.treg, tname, va, cnt, out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	end
+	return 2
+end
+
+function _cli_pm4(cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 1 then return 2 end
+	local path: *const u8 = cf.pos[0]
+	if _is_bad_path(path, wb.cstr_len(path)) then return 2 end
+	local r_addr: i64, r_len: u64 = osfs.mmap_file_ro(path, 0 as usize)
+	if r_addr <= 0 or r_len == 0 then return 1 end
+	local ok: bool = gpud.pm4_decode_json(r_addr as *const u8, r_len, cf.limit_n, out)
+	osfs.unmap_file_ro(r_addr as u64, r_len as usize)
+	if not ok then return 1 end
+	wb.db_push_u8(out, 10 as u8)
+	return 0
+end
+
+function _cli_perfetto(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 3 then return 2 end
+	local tpath: *const u8 = cf.pos[1]
+	local opath: *const u8 = cf.pos[2]
+	if _is_bad_path(tpath, wb.cstr_len(tpath)) or _is_bad_path(opath, wb.cstr_len(opath)) then
+		return 2
+	end
+	local t_addr: i64, t_len: u64 = osfs.mmap_file_ro(tpath, 0 as usize)
+	if t_addr <= 0 or t_len == 0 then return 1 end
+	local ok: bool = corr.corr_ingest_ktr(&sl.img, &sl.anal, &sl.ov, t_addr as *const u8, t_len, 0)
+	osfs.unmap_file_ro(t_addr as u64, t_len as usize)
+	if not ok then return 1 end
+	local pb: wb.DynBuf
+	if not wb.db_init(&pb) then return 1 end
+	defer wb.db_free(&pb)
+	if not gpud.perfetto_export_overlay(&sl.img, &sl.anal, &sl.ov, &pb) then return 1 end
+	if not proj.proj_write_atomic(opath, pb.ptr as *const u8, pb.len) then return 1 end
+	wb.db_push_cstr(out, "{\"ok\":true,\"path\":" as *const u8)
+	wb.db_push_json_cstr(out, opath)
+	wb.db_push_cstr(out, ",\"bytes\":" as *const u8)
+	wb.db_push_u64(out, pb.len)
+	wb.db_push_cstr(out, ",\"events\":" as *const u8)
+	wb.db_push_u64(out, sl.ov.total_events)
+	wb.db_push_cstr(out, ",\"edges\":" as *const u8)
+	wb.db_push_u64(out, sl.ov.edge_cnt)
+	wb.db_push_cstr(out, "}\n" as *const u8)
+	return 0
+end
+
+function _cli_remote(cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 2 then return 2 end
+	local host: *const u8 = cf.pos[0]
+	local sub: *const u8 = cf.pos[1]
+	local slen: u64 = wb.cstr_len(sub)
+	local addr: u64 = 0
+	local mlen: u64 = 0
+	local raw_ptr: *const u8 = "" as *const u8
+	local raw_len: u64 = 0
+	if wb.span_eq_cstr(sub, slen, "mem" as *const u8) then
+		if cf.npos < 4 then return 2 end
+		local aok: bool, av: u64 = wb.parse_u64_hex_or_dec(cf.pos[2], wb.cstr_len(cf.pos[2]))
+		local lok: bool, lv: u64 = wb.parse_u64_hex_or_dec(cf.pos[3], wb.cstr_len(cf.pos[3]))
+		if not aok or not lok or lv == 0 then return 2 end
+		addr = av
+		mlen = lv
+	elseif wb.span_eq_cstr(sub, slen, "cmd" as *const u8) or wb.span_eq_cstr(sub, slen, "raw" as *const u8) then
+		if cf.npos < 3 then return 2 end
+		raw_ptr = cf.pos[2]
+		raw_len = wb.cstr_len(raw_ptr)
+	end
+	local req: RemoteReq
+	req.host = host
+	req.hlen = wb.cstr_len(host)
+	req.sub = sub
+	req.slen = slen
+	req.addr = addr
+	req.mlen = mlen
+	req.raw_cmd = raw_ptr
+	req.raw_len = raw_len
+	local rrc: i64 = _run_remote_cmd(&req, out)
+	if rrc == 0 then
+		wb.db_push_u8(out, 10 as u8)
+		return 0
+	end
+	if rrc == -32602 then return 2 end
+	if out.len > 0 then
+		wb.db_push_u8(out, 10 as u8)
+		write_fd_all(1, out.ptr as *const u8, out.len)
+		out.len = 0
+	end
+	return 1
+end
+
 function _print_help(all: bool)
-	local basic: *const u8 = "Usage: defogger-wb <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	local basic: *const u8 = "Usage: defogger-wb <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
 	if all then
-		local legacy: *const u8 = "\nLegacy flat aliases (backward compatible):\n  inspect disas funcs strings exports imports annotations sections symbols\n  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen\n  sigmatch correlate patch remediate doctor equiv tui serve\n" as *const u8
+		local legacy: *const u8 = "\nLegacy flat aliases (backward compatible):\n  inspect disas funcs strings exports imports annotations sections symbols\n  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen\n  sigmatch correlate patch remediate doctor equiv eval assert type pm4\n  perfetto remote tui serve\n" as *const u8
 		write_fd_all(1, legacy, wb.cstr_len(legacy))
 	end
 end
@@ -2572,6 +3122,18 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		write_fd_all(2, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
 		return 2
+	end
+	if wb.span_eq_cstr(cmd, clen, "pm4" as *const u8) then
+		local prc: i64 = _cli_pm4(&cf, &out)
+		if prc == 0 and out.len > 0 then write_fd_all(1, out.ptr as *const u8, out.len) end
+		wb.db_free(&out)
+		return prc
+	end
+	if wb.span_eq_cstr(cmd, clen, "remote" as *const u8) then
+		local rrc: i64 = _cli_remote(&cf, &out)
+		if rrc == 0 and out.len > 0 then write_fd_all(1, out.ptr as *const u8, out.len) end
+		wb.db_free(&out)
+		return rrc
 	end
 
 	local sm: SessionMgr
@@ -2837,6 +3399,14 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		rc = _cli_correlate(sl, &cf, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "patch" as *const u8) then
 		rc = _cli_patch(sl, &cf, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "eval" as *const u8) then
+		rc = _cli_eval(sl, &cf, false, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "assert" as *const u8) then
+		rc = _cli_eval(sl, &cf, true, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "type" as *const u8) then
+		rc = _cli_type(sl, &cf, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "perfetto" as *const u8) then
+		rc = _cli_perfetto(sl, &cf, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "remediate" as *const u8) then
 		rc = _cli_remediate(sl, &cf, &cfg, false, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "doctor" as *const u8) then

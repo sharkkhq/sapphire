@@ -1,0 +1,1207 @@
+// tools/defogger/wb/types_dec.hydro — Freestanding Portable Type Registry & Typed Memory Decoder
+// Zero artificial caps (mremap-backed DynBufs for types, fields, string pool, and decode workstack; zero recursion).
+// Portable across sysv_x64, aapcs64, darwin_a64.
+
+module_version 1, 0, 0
+
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+
+// Scalar & aggregate type kind IDs
+export const TK_U8:     u16 = 1
+export const TK_I8:     u16 = 2
+export const TK_U16:    u16 = 3
+export const TK_I16:    u16 = 4
+export const TK_U32:    u16 = 5
+export const TK_I32:    u16 = 6
+export const TK_U64:    u16 = 7
+export const TK_I64:    u16 = 8
+export const TK_F32:    u16 = 9
+export const TK_F64:    u16 = 10
+export const TK_PTR:    u16 = 11
+export const TK_PTR32:  u16 = 12
+export const TK_PTR64:  u16 = 13
+export const TK_CSTR:   u16 = 14
+export const TK_WSTR:   u16 = 15
+export const TK_STRUCT: u16 = 16
+
+// TypeDef & TypeField flags
+export const TFLAG_PACKED: u32 = 1
+export const TFLAG_BE:     u32 = 2
+export const FFLAG_BE:     u16 = 1
+
+const DF_STRUCT: u32 = 1
+const DF_ARRAY:  u32 = 2
+const MAX_DECODE_DEPTH: u32 = 16
+const MAX_STR_PREVIEW:  u64 = 128
+
+export struct TypeField
+	name_off:    u32
+	type_kind:   u16 // scalar kind or TK_STRUCT=16
+	flags:       u16 // bit0=be
+	elem_size:   u32
+	elem_align:  u32
+	array_len:   u32 // 1 for scalar/struct, N for T[N]
+	offset:      u32 // byte offset within struct
+	sub_type_id: i32 // index into TypeRegistry.types_buf when type_kind==TK_STRUCT
+end
+
+export struct TypeDef
+	name_off:    u32
+	first_field: u32
+	field_cnt:   u32
+	size:        u32
+	align_val:   u32
+	flags:       u32 // bit0=packed, bit1=be
+end
+
+export struct TypeRegistry
+	types_buf:   wb.DynBuf // TypeDef[]
+	type_cnt:    u64
+	fields_buf:  wb.DynBuf // TypeField[]
+	field_cnt:   u64
+	str_pool:    wb.DynBuf // NUL-terminated names
+end
+
+struct DecFrame
+	kind:     u32
+	type_id:  u32
+	idx:      u32
+	total:    u32
+	va:       u64
+	depth:    u32
+	flags:    u32
+	field_id: u32
+	_pad:     u32
+end
+
+region text
+
+function _treg_type_at(reg: *const TypeRegistry, idx: u64): *TypeDef
+	local base: *TypeDef = reg.types_buf.ptr as *TypeDef
+	return &base[idx]
+end
+
+function _treg_field_at(reg: *const TypeRegistry, idx: u64): *TypeField
+	local base: *TypeField = reg.fields_buf.ptr as *TypeField
+	return &base[idx]
+end
+
+function _treg_pool_cstr(reg: *const TypeRegistry, off: u32): *const u8
+	if (off as u64) >= reg.str_pool.len then
+		return &reg.str_pool.ptr[0] as *const u8
+	end
+	return &reg.str_pool.ptr[off as u64] as *const u8
+end
+
+function _treg_pool_add(reg: *TypeRegistry, txt: *const u8, n: u64): (bool, u32)
+	if n == 0 or (txt as u64) == 0 then
+		return true, 0
+	end
+	if reg.str_pool.len > 0xffffffff then
+		return false, 0
+	end
+	local off: u32 = reg.str_pool.len as u32
+	if not wb.db_push_bytes(&reg.str_pool, txt, n) then
+		return false, 0
+	end
+	if not wb.db_push_u8(&reg.str_pool, 0 as u8) then
+		return false, 0
+	end
+	return true, off
+end
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _kind_cstr(kind: u16): *const u8
+	if kind == TK_U8 then return "u8" as *const u8
+	elseif kind == TK_I8 then return "i8" as *const u8
+	elseif kind == TK_U16 then return "u16" as *const u8
+	elseif kind == TK_I16 then return "i16" as *const u8
+	elseif kind == TK_U32 then return "u32" as *const u8
+	elseif kind == TK_I32 then return "i32" as *const u8
+	elseif kind == TK_U64 then return "u64" as *const u8
+	elseif kind == TK_I64 then return "i64" as *const u8
+	elseif kind == TK_F32 then return "f32" as *const u8
+	elseif kind == TK_F64 then return "f64" as *const u8
+	elseif kind == TK_PTR then return "ptr" as *const u8
+	elseif kind == TK_PTR32 then return "ptr32" as *const u8
+	elseif kind == TK_PTR64 then return "ptr64" as *const u8
+	elseif kind == TK_CSTR then return "cstr" as *const u8
+	elseif kind == TK_WSTR then return "wstr" as *const u8
+	end
+	return "struct" as *const u8
+end
+
+// Returns (kind, size_and_align_packed: size | (align << 32)) or (0, 0) if not a built-in scalar
+function _parse_scalar_kind(p: *const u8, n: u64): (u16, u64)
+	if wb.span_eq_cstr(p, n, "u8" as *const u8) then return TK_U8, (1 as u64) | ((1 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "i8" as *const u8) then return TK_I8, (1 as u64) | ((1 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "u16" as *const u8) then return TK_U16, (2 as u64) | ((2 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "i16" as *const u8) then return TK_I16, (2 as u64) | ((2 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "u32" as *const u8) then return TK_U32, (4 as u64) | ((4 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "i32" as *const u8) then return TK_I32, (4 as u64) | ((4 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "u64" as *const u8) then return TK_U64, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "i64" as *const u8) then return TK_I64, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "f32" as *const u8) then return TK_F32, (4 as u64) | ((4 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "f64" as *const u8) then return TK_F64, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "ptr" as *const u8) then return TK_PTR, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "ptr32" as *const u8) then return TK_PTR32, (4 as u64) | ((4 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "ptr64" as *const u8) then return TK_PTR64, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "cstr" as *const u8) then return TK_CSTR, (8 as u64) | ((8 as u64) << 32)
+	elseif wb.span_eq_cstr(p, n, "wstr" as *const u8) then return TK_WSTR, (8 as u64) | ((8 as u64) << 32)
+	end
+	return 0, 0
+end
+
+function _is_valid_ident(p: *const u8, n: u64): bool
+	if n == 0 then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = p[i]
+		if c == 58 or c == 91 or c == 93 or _is_ws(c) or c == 0 then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+// Iterative cycle check: returns true if `start_id` transitively references `target_id`.
+function _type_reaches(reg: *const TypeRegistry, start_id: u64, target_id: u64): bool
+	if start_id == target_id then
+		return true
+	end
+	if start_id >= reg.type_cnt or target_id >= reg.type_cnt then
+		return false
+	end
+	local work: wb.DynBuf
+	local visited: wb.DynBuf
+	if not wb.db_init(&work) then
+		return true // fail-safe: treat OOM as cycle
+	end
+	defer wb.db_free(&work)
+	if not wb.db_init(&visited) then
+		return true
+	end
+	defer wb.db_free(&visited)
+	if not wb.db_ensure(&visited, reg.type_cnt) then
+		return true
+	end
+	local vi: u64 = 0
+	while vi < reg.type_cnt do
+		visited.ptr[vi] = 0 as u8
+		vi = vi + 1
+	end
+	visited.len = reg.type_cnt
+
+	local s32: u32 = start_id as u32
+	if not wb.db_push_bytes(&work, &s32 as *const u8, 4) then
+		return true
+	end
+	visited.ptr[start_id] = 1 as u8
+
+	while work.len >= 4 do
+		work.len = work.len - 4
+		local cur_id: u64 = wb.rd_u32(work.ptr as *const u8, work.len) as u64
+		if cur_id == target_id then
+			return true
+		end
+		if cur_id < reg.type_cnt then
+			local td: *TypeDef = _treg_type_at(reg, cur_id)
+			local fi: u64 = 0
+			local fcnt: u64 = td.field_cnt as u64
+			local fbase: u64 = td.first_field as u64
+			while fi < fcnt do
+				local fld: *TypeField = _treg_field_at(reg, fbase + fi)
+				if fld.type_kind == TK_STRUCT and fld.sub_type_id >= 0 then
+					local sid: u64 = fld.sub_type_id as u64
+					if sid == target_id then
+						return true
+					end
+					if sid < reg.type_cnt and visited.ptr[sid] == 0 then
+						visited.ptr[sid] = 1 as u8
+						local sid32: u32 = sid as u32
+						if not wb.db_push_bytes(&work, &sid32 as *const u8, 4) then
+							return true
+						end
+					end
+				end
+				fi = fi + 1
+			end
+		end
+	end
+	return false
+end
+
+export function treg_init(reg: *TypeRegistry): bool
+	reg.type_cnt = 0
+	reg.field_cnt = 0
+	if not wb.db_init(&reg.types_buf) then
+		return false
+	end
+	if not wb.db_init(&reg.fields_buf) then
+		wb.db_free(&reg.types_buf)
+		return false
+	end
+	if not wb.db_init(&reg.str_pool) then
+		wb.db_free(&reg.fields_buf)
+		wb.db_free(&reg.types_buf)
+		return false
+	end
+	if not wb.db_push_u8(&reg.str_pool, 0 as u8) then
+		wb.db_free(&reg.str_pool)
+		wb.db_free(&reg.fields_buf)
+		wb.db_free(&reg.types_buf)
+		return false
+	end
+	return true
+end
+
+export function treg_free(reg: *TypeRegistry)
+	wb.db_free(&reg.types_buf)
+	wb.db_free(&reg.fields_buf)
+	wb.db_free(&reg.str_pool)
+	reg.type_cnt = 0
+	reg.field_cnt = 0
+end
+
+export function treg_clear(reg: *TypeRegistry)
+	wb.db_reset(&reg.types_buf)
+	wb.db_reset(&reg.fields_buf)
+	wb.db_reset(&reg.str_pool)
+	reg.type_cnt = 0
+	reg.field_cnt = 0
+	wb.db_push_u8(&reg.str_pool, 0 as u8)
+end
+
+export function treg_find(reg: *const TypeRegistry, name: *const u8, nlen: u64): (bool, u64)
+	if nlen == 0 or (name as u64) == 0 then
+		return false, 0
+	end
+	local i: u64 = 0
+	while i < reg.type_cnt do
+		local td: *TypeDef = _treg_type_at(reg, i)
+		local tn: *const u8 = _treg_pool_cstr(reg, td.name_off)
+		if wb.span_eq_cstr(name, nlen, tn) then
+			return true, i
+		end
+		i = i + 1
+	end
+	return false, 0
+end
+
+export function treg_define(reg: *TypeRegistry, spec: *const u8, slen: u64): bool
+	if (spec as u64) == 0 or slen == 0 then
+		return false
+	end
+	local pos: u64 = 0
+	while pos < slen and _is_ws(spec[pos]) do
+		pos = pos + 1
+	end
+	if pos >= slen then
+		return false
+	end
+
+	// Token 0: type name
+	local name_start: u64 = pos
+	while pos < slen and not _is_ws(spec[pos]) do
+		pos = pos + 1
+	end
+	local name_len: u64 = pos - name_start
+	local name_ptr: *const u8 = &spec[name_start]
+	if not _is_valid_ident(name_ptr, name_len) then
+		return false
+	end
+	// Reject built-in scalar names and modifier keywords as struct names
+	local sc_k: u16, _ = _parse_scalar_kind(name_ptr, name_len)
+	if sc_k ~= 0 then
+		return false
+	end
+	if wb.span_eq_cstr(name_ptr, name_len, "packed" as *const u8) or wb.span_eq_cstr(name_ptr, name_len, "be" as *const u8) then
+		return false
+	end
+
+	local has_existing: bool, existing_id: u64 = treg_find(reg as *const TypeRegistry, name_ptr, name_len)
+
+	local tmp_fields: wb.DynBuf
+	if not wb.db_init(&tmp_fields) then
+		return false
+	end
+	defer wb.db_free(&tmp_fields)
+
+	local saved_pool_len: u64 = reg.str_pool.len
+	local tflags: u32 = 0
+	local tmp_cnt: u64 = 0
+	local seen_field: bool = false
+
+	while pos < slen do
+		while pos < slen and _is_ws(spec[pos]) do
+			pos = pos + 1
+		end
+		if pos >= slen then
+			break
+		end
+		local tok_start: u64 = pos
+		while pos < slen and not _is_ws(spec[pos]) do
+			pos = pos + 1
+		end
+		local tok_len: u64 = pos - tok_start
+		local tok_ptr: *const u8 = &spec[tok_start]
+
+		// Scan for ':'
+		local colon_idx: u64 = tok_len
+		local ci: u64 = 0
+		while ci < tok_len do
+			if tok_ptr[ci] == 58 then
+				colon_idx = ci
+				break
+			end
+			ci = ci + 1
+		end
+
+		if colon_idx == tok_len then
+			// Modifier token (only valid before fields, or anywhere clean)
+			if seen_field then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+			if wb.span_eq_cstr(tok_ptr, tok_len, "packed" as *const u8) then
+				tflags = tflags | TFLAG_PACKED
+			elseif wb.span_eq_cstr(tok_ptr, tok_len, "be" as *const u8) then
+				tflags = tflags | TFLAG_BE
+			else
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+		else
+			seen_field = true
+			local fn_ptr: *const u8 = tok_ptr
+			local fn_len: u64 = colon_idx
+			local ts_ptr: *const u8 = &tok_ptr[colon_idx + 1]
+			local ts_len: u64 = tok_len - colon_idx - 1
+			if not _is_valid_ident(fn_ptr, fn_len) or ts_len == 0 then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+
+			// Parse optional array suffix `[N]`
+			local lb_idx: u64 = ts_len
+			local ti: u64 = 0
+			while ti < ts_len do
+				if ts_ptr[ti] == 91 then // '['
+					lb_idx = ti
+					break
+				end
+				if ts_ptr[ti] == 93 or ts_ptr[ti] == 58 then // ']' or ':'
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				ti = ti + 1
+			end
+
+			local base_ptr: *const u8 = ts_ptr
+			local base_len: u64 = lb_idx
+			local arr_len: u64 = 1
+			if lb_idx < ts_len then
+				if ts_ptr[ts_len - 1] ~= 93 then // must end with ']'
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				local num_len: u64 = ts_len - lb_idx - 2
+				if num_len == 0 then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				local ok_n: bool, parsed_n: u64 = wb.parse_u64_hex_or_dec(&ts_ptr[lb_idx + 1], num_len)
+				if not ok_n or parsed_n == 0 or parsed_n > 0xffffffff then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				arr_len = parsed_n
+			end
+			if not _is_valid_ident(base_ptr, base_len) then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+
+			local fld: TypeField
+			local ok_fn: bool, fn_off: u32 = _treg_pool_add(reg, fn_ptr, fn_len)
+			if not ok_fn then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+			fld.name_off = fn_off
+			fld.flags = 0
+			if (tflags & TFLAG_BE) ~= 0 then
+				fld.flags = FFLAG_BE
+			end
+			fld.array_len = arr_len as u32
+			fld.offset = 0
+			fld.sub_type_id = -1
+
+			local fk: u16, sz_al: u64 = _parse_scalar_kind(base_ptr, base_len)
+			if fk ~= 0 then
+				fld.type_kind = fk
+				fld.elem_size = (sz_al & 0xffffffff) as u32
+				fld.elem_align = (sz_al >> 32) as u32
+			else
+				// Reject direct self-reference
+				if wb.mem_eq(base_ptr, base_len, name_ptr, name_len) then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				local ok_sub: bool, sub_id: u64 = treg_find(reg as *const TypeRegistry, base_ptr, base_len)
+				if not ok_sub then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				// Reject transitive cycle on redefinition
+				if has_existing and _type_reaches(reg as *const TypeRegistry, sub_id, existing_id) then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				local sub_td: *TypeDef = _treg_type_at(reg as *const TypeRegistry, sub_id)
+				fld.type_kind = TK_STRUCT
+				fld.elem_size = sub_td.size
+				fld.elem_align = sub_td.align_val
+				if fld.elem_align == 0 then
+					fld.elem_align = 1
+				end
+				fld.sub_type_id = sub_id as i32
+			end
+
+			// Reject duplicate field name within the same struct
+			local dfi: u64 = 0
+			local df_base: *TypeField = tmp_fields.ptr as *TypeField
+			while dfi < tmp_cnt do
+				local prev_nm: *const u8 = _treg_pool_cstr(reg as *const TypeRegistry, df_base[dfi].name_off)
+				if wb.span_eq_cstr(fn_ptr, fn_len, prev_nm) then
+					reg.str_pool.len = saved_pool_len
+					return false
+				end
+				dfi = dfi + 1
+			end
+
+			if not wb.db_push_bytes(&tmp_fields, &fld as *const u8, sizeof(TypeField) as u64) then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+			tmp_cnt = tmp_cnt + 1
+		end
+	end
+
+	if tmp_cnt == 0 or tmp_cnt > 0xffffffff then
+		reg.str_pool.len = saved_pool_len
+		return false
+	end
+
+	// Compute field offsets & total struct size/alignment
+	local is_packed: bool = (tflags & TFLAG_PACKED) ~= 0
+	local cur_off: u64 = 0
+	local max_align: u64 = 1
+	local fi: u64 = 0
+	local tbase: *TypeField = tmp_fields.ptr as *TypeField
+	while fi < tmp_cnt do
+		local fp: *TypeField = &tbase[fi]
+		local fal: u64 = fp.elem_align as u64
+		if is_packed or fal == 0 then
+			fal = 1
+		end
+		if fal > max_align then
+			max_align = fal
+		end
+		local rem: u64 = cur_off % fal
+		if rem ~= 0 then
+			local pad: u64 = fal - rem
+			if pad > (0xffffffff - cur_off) then
+				reg.str_pool.len = saved_pool_len
+				return false
+			end
+			cur_off = cur_off + pad
+		end
+		fp.offset = cur_off as u32
+		local esz: u64 = fp.elem_size as u64
+		local alen: u64 = fp.array_len as u64
+		if alen > 0 and esz > (0xffffffff / alen) then
+			reg.str_pool.len = saved_pool_len
+			return false
+		end
+		local fbytes: u64 = esz * alen
+		if fbytes > (0xffffffff - cur_off) then
+			reg.str_pool.len = saved_pool_len
+			return false
+		end
+		cur_off = cur_off + fbytes
+		fi = fi + 1
+	end
+
+	local struct_align: u64 = max_align
+	if is_packed then
+		struct_align = 1
+	end
+	local srem: u64 = cur_off % struct_align
+	if srem ~= 0 then
+		local spad: u64 = struct_align - srem
+		if spad > (0xffffffff - cur_off) then
+			reg.str_pool.len = saved_pool_len
+			return false
+		end
+		cur_off = cur_off + spad
+	end
+
+	if reg.field_cnt > 0xffffffff or tmp_cnt > (0xffffffff - reg.field_cnt) then
+		reg.str_pool.len = saved_pool_len
+		return false
+	end
+	local first_field: u32 = reg.field_cnt as u32
+
+	// Commit fields
+	if not wb.db_push_bytes(&reg.fields_buf, tmp_fields.ptr as *const u8, tmp_cnt * (sizeof(TypeField) as u64)) then
+		reg.str_pool.len = saved_pool_len
+		return false
+	end
+
+	if has_existing then
+		// Reject redefinition if another registered struct embeds this type (prevents stale cached offsets/sizes)
+		local ri: u64 = 0
+		while ri < reg.type_cnt do
+			if ri ~= existing_id then
+				local otd: *TypeDef = _treg_type_at(reg as *const TypeRegistry, ri)
+				local ofi: u64 = 0
+				while ofi < (otd.field_cnt as u64) do
+					local ofld: *TypeField = _treg_field_at(reg as *const TypeRegistry, (otd.first_field as u64) + ofi)
+					if ofld.type_kind == TK_STRUCT and ofld.sub_type_id == (existing_id as i32) then
+						reg.fields_buf.len = reg.field_cnt * (sizeof(TypeField) as u64)
+						reg.str_pool.len = saved_pool_len
+						return false
+					end
+					ofi = ofi + 1
+				end
+			end
+			ri = ri + 1
+		end
+		reg.field_cnt = reg.field_cnt + tmp_cnt
+		local td: *TypeDef = _treg_type_at(reg as *const TypeRegistry, existing_id)
+		td.first_field = first_field
+		td.field_cnt = tmp_cnt as u32
+		td.size = cur_off as u32
+		td.align_val = struct_align as u32
+		td.flags = tflags
+		return true
+	end
+
+	local ok_tn: bool, tn_off: u32 = _treg_pool_add(reg, name_ptr, name_len)
+	if not ok_tn then
+		reg.fields_buf.len = reg.field_cnt * (sizeof(TypeField) as u64)
+		reg.str_pool.len = saved_pool_len
+		return false
+	end
+	local rec: TypeDef
+	rec.name_off = tn_off
+	rec.first_field = first_field
+	rec.field_cnt = tmp_cnt as u32
+	rec.size = cur_off as u32
+	rec.align_val = struct_align as u32
+	rec.flags = tflags
+	if not wb.db_push_bytes(&reg.types_buf, &rec as *const u8, sizeof(TypeDef) as u64) then
+		reg.fields_buf.len = reg.field_cnt * (sizeof(TypeField) as u64)
+		reg.str_pool.len = saved_pool_len
+		return false
+	end
+	reg.field_cnt = reg.field_cnt + tmp_cnt
+	reg.type_cnt = reg.type_cnt + 1
+	return true
+end
+
+function _push_bool(out: *wb.DynBuf, v: bool): bool
+	if v then
+		return wb.db_push_cstr(out, "true" as *const u8)
+	end
+	return wb.db_push_cstr(out, "false" as *const u8)
+end
+
+export function treg_emit_list_json(reg: *const TypeRegistry, out: *wb.DynBuf): bool
+	if not wb.db_push_cstr(out, "{\"count\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, reg.type_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"types\":[" as *const u8) then return false end
+	local i: u64 = 0
+	while i < reg.type_cnt do
+		if i > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		local td: *TypeDef = _treg_type_at(reg, i)
+		if not wb.db_push_cstr(out, "{\"name\":" as *const u8) then return false end
+		if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, td.name_off)) then return false end
+		if not wb.db_push_cstr(out, ",\"size\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, td.size as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"align\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, td.align_val as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"packed\":" as *const u8) then return false end
+		if not _push_bool(out, (td.flags & TFLAG_PACKED) ~= 0) then return false end
+		if not wb.db_push_cstr(out, ",\"be\":" as *const u8) then return false end
+		if not _push_bool(out, (td.flags & TFLAG_BE) ~= 0) then return false end
+		if not wb.db_push_cstr(out, ",\"fields\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, td.field_cnt as u64) then return false end
+		if not wb.db_push_u8(out, 125 as u8) then return false end
+		i = i + 1
+	end
+	return wb.db_push_cstr(out, "]}" as *const u8)
+end
+
+export function treg_emit_show_json(reg: *const TypeRegistry, name: *const u8, nlen: u64, out: *wb.DynBuf): bool
+	local ok: bool, tid: u64 = treg_find(reg, name, nlen)
+	if not ok then
+		return false
+	end
+	local td: *TypeDef = _treg_type_at(reg, tid)
+	if not wb.db_push_cstr(out, "{\"name\":" as *const u8) then return false end
+	if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, td.name_off)) then return false end
+	if not wb.db_push_cstr(out, ",\"size\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, td.size as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"align\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, td.align_val as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"packed\":" as *const u8) then return false end
+	if not _push_bool(out, (td.flags & TFLAG_PACKED) ~= 0) then return false end
+	if not wb.db_push_cstr(out, ",\"be\":" as *const u8) then return false end
+	if not _push_bool(out, (td.flags & TFLAG_BE) ~= 0) then return false end
+	if not wb.db_push_cstr(out, ",\"fields\":[" as *const u8) then return false end
+
+	local fi: u64 = 0
+	local fcnt: u64 = td.field_cnt as u64
+	local fbase: u64 = td.first_field as u64
+	while fi < fcnt do
+		if fi > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		local fld: *TypeField = _treg_field_at(reg, fbase + fi)
+		if not wb.db_push_cstr(out, "{\"name\":" as *const u8) then return false end
+		if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, fld.name_off)) then return false end
+		if not wb.db_push_cstr(out, ",\"type\":" as *const u8) then return false end
+		if fld.type_kind == TK_STRUCT and fld.sub_type_id >= 0 and (fld.sub_type_id as u64) < reg.type_cnt then
+			local sub: *TypeDef = _treg_type_at(reg, fld.sub_type_id as u64)
+			if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, sub.name_off)) then return false end
+		else
+			if not wb.db_push_json_cstr(out, _kind_cstr(fld.type_kind)) then return false end
+		end
+		if not wb.db_push_cstr(out, ",\"offset\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, fld.offset as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"size\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, (fld.elem_size as u64) * (fld.array_len as u64)) then return false end
+		if not wb.db_push_cstr(out, ",\"elem_size\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, fld.elem_size as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"align\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, fld.elem_align as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"array_len\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, fld.array_len as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"be\":" as *const u8) then return false end
+		if not _push_bool(out, (fld.flags & FFLAG_BE) ~= 0) then return false end
+		if not wb.db_push_u8(out, 125 as u8) then return false end
+		fi = fi + 1
+	end
+	return wb.db_push_cstr(out, "]}" as *const u8)
+end
+
+// --- Memory reading & scalar formatting ---
+
+function _img_read_bytes(img: *const ldr.BinaryImage, va: u64, dst: *u8, n: u64): bool
+	if (img as u64) == 0 or (img.raw as u64) == 0 then
+		return false
+	end
+	local ok: bool, foff: u64 = ldr.img_va_to_file(img, va)
+	if not ok then
+		return false
+	end
+	local avail: u64 = ldr.img_va_avail(img, va)
+	if avail < n then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		dst[i] = img.raw[foff + i]
+		i = i + 1
+	end
+	return true
+end
+
+function _rd_u16_e(p: *const u8, is_be: bool): u16
+	local b0: u64 = p[0] as u64
+	local b1: u64 = p[1] as u64
+	if is_be then
+		return ((b0 << 8) | b1) as u16
+	end
+	return (b0 | (b1 << 8)) as u16
+end
+
+function _rd_u32_e(p: *const u8, is_be: bool): u32
+	local b0: u64 = p[0] as u64
+	local b1: u64 = p[1] as u64
+	local b2: u64 = p[2] as u64
+	local b3: u64 = p[3] as u64
+	if is_be then
+		return ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3) as u32
+	end
+	return (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) as u32
+end
+
+function _rd_u64_e(p: *const u8, is_be: bool): u64
+	local lo: u64 = _rd_u32_e(p, is_be) as u64
+	local hi: u64 = _rd_u32_e(&p[4], is_be) as u64
+	if is_be then
+		return (lo << 32) | hi
+	end
+	return lo | (hi << 32)
+end
+
+function _push_hex_str(out: *wb.DynBuf, val: u64): bool
+	if not wb.db_push_u8(out, 34 as u8) then return false end
+	if not wb.db_push_hex0x(out, val) then return false end
+	return wb.db_push_u8(out, 34 as u8)
+end
+
+function _emit_f64_json(val: f64, is_neg: bool, out: *wb.DynBuf): bool
+	if is_neg then
+		if not wb.db_push_u8(out, 45 as u8) then return false end
+	end
+	local av: f64 = val
+	if av < 0.0 then
+		av = -av
+	end
+	local ipart: u64 = av as u64
+	local frac_f: f64 = (av - (ipart as f64)) * 1000000.0 + 0.5
+	local fpart: u64 = frac_f as u64
+	if fpart >= 1000000 then
+		ipart = ipart + 1
+		fpart = fpart - 1000000
+	end
+	if not wb.db_push_u64(out, ipart) then return false end
+	if not wb.db_push_u8(out, 46 as u8) then return false end
+	// Format 6 fractional digits, trimming trailing zeros (keep at least 1 digit)
+	local digs: [6]u8
+	local d: u64 = 6
+	local rem: u64 = fpart
+	while d > 0 do
+		d = d - 1
+		digs[d] = (48 + (rem % 10)) as u8
+		rem = rem / 10
+	end
+	local len: u64 = 6
+	while len > 1 and digs[len - 1] == 48 do
+		len = len - 1
+	end
+	return wb.db_push_bytes(out, &digs[0], len)
+end
+
+function _emit_f32_bits_json(bits: u32, out: *wb.DynBuf): bool
+	local sign: bool = ((bits >> 31) & 1) ~= 0
+	local exp: u32 = (bits >> 23) & 0xff
+	local frac: u32 = bits & 0x7fffff
+	if exp == 0xff then
+		if frac ~= 0 then
+			return wb.db_push_cstr(out, "\"NaN\"" as *const u8)
+		end
+		if sign then
+			return wb.db_push_cstr(out, "\"-Infinity\"" as *const u8)
+		end
+		return wb.db_push_cstr(out, "\"Infinity\"" as *const u8)
+	end
+	if exp == 0 and frac == 0 then
+		if sign then
+			return wb.db_push_cstr(out, "-0.0" as *const u8)
+		end
+		return wb.db_push_cstr(out, "0.0" as *const u8)
+	end
+	local tmp: u32 = bits
+	local fp: *const f32 = &tmp as *const f32
+	local v: f64 = (fp.*) as f64
+	local av: f64 = v
+	if av < 0.0 then av = -av end
+	if av >= 1000000000000000.0 or av < 0.000001 then
+		return _push_hex_str(out, bits as u64)
+	end
+	return _emit_f64_json(v, sign, out)
+end
+
+function _emit_f64_bits_json(bits: u64, out: *wb.DynBuf): bool
+	local sign: bool = ((bits >> 63) & 1) ~= 0
+	local exp: u64 = (bits >> 52) & 0x7ff
+	local frac: u64 = bits & 0x000fffffffffffff
+	if exp == 0x7ff then
+		if frac ~= 0 then
+			return wb.db_push_cstr(out, "\"NaN\"" as *const u8)
+		end
+		if sign then
+			return wb.db_push_cstr(out, "\"-Infinity\"" as *const u8)
+		end
+		return wb.db_push_cstr(out, "\"Infinity\"" as *const u8)
+	end
+	if exp == 0 and frac == 0 then
+		if sign then
+			return wb.db_push_cstr(out, "-0.0" as *const u8)
+		end
+		return wb.db_push_cstr(out, "0.0" as *const u8)
+	end
+	local tmp: u64 = bits
+	local fp: *const f64 = &tmp as *const f64
+	local v: f64 = fp.*
+	local av: f64 = v
+	if av < 0.0 then av = -av end
+	if av >= 1000000000000000.0 or av < 0.000001 then
+		return _push_hex_str(out, bits)
+	end
+	return _emit_f64_json(v, sign, out)
+end
+
+function _emit_cstr_ptr_json(img: *const ldr.BinaryImage, pva: u64, out: *wb.DynBuf): bool
+	if pva == 0 then
+		return wb.db_push_cstr(out, "null" as *const u8)
+	end
+	if (img as u64) == 0 or (img.raw as u64) == 0 then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local ok: bool, foff: u64 = ldr.img_va_to_file(img, pva)
+	if not ok then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local avail: u64 = ldr.img_va_avail(img, pva)
+	if avail == 0 then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local lim: u64 = avail
+	if lim > MAX_STR_PREVIEW then
+		lim = MAX_STR_PREVIEW
+	end
+	local n: u64 = 0
+	while n < lim and img.raw[foff + n] ~= 0 do
+		n = n + 1
+	end
+	return wb.db_push_json_str(out, &img.raw[foff], n)
+end
+
+function _emit_wstr_ptr_json(img: *const ldr.BinaryImage, pva: u64, out: *wb.DynBuf): bool
+	if pva == 0 then
+		return wb.db_push_cstr(out, "null" as *const u8)
+	end
+	if (img as u64) == 0 or (img.raw as u64) == 0 then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local ok: bool, foff: u64 = ldr.img_va_to_file(img, pva)
+	if not ok then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local avail: u64 = ldr.img_va_avail(img, pva)
+	if avail < 2 then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+	local max_units: u64 = avail / 2
+	if max_units > MAX_STR_PREVIEW then
+		max_units = MAX_STR_PREVIEW
+	end
+	local utf8: [384]u8
+	local ulen: u64 = 0
+	local i: u64 = 0
+	while i < max_units do
+		local ch: u16 = wb.rd_u16(img.raw, foff + i * 2)
+		if ch == 0 then
+			break
+		end
+		if ch < 0x80 then
+			utf8[ulen] = ch as u8
+			ulen = ulen + 1
+		elseif ch < 0x800 then
+			utf8[ulen] = (0xc0 | ((ch >> 6) & 0x1f)) as u8
+			utf8[ulen + 1] = (0x80 | (ch & 0x3f)) as u8
+			ulen = ulen + 2
+		else
+			utf8[ulen] = (0xe0 | ((ch >> 12) & 0x0f)) as u8
+			utf8[ulen + 1] = (0x80 | ((ch >> 6) & 0x3f)) as u8
+			utf8[ulen + 2] = (0x80 | (ch & 0x3f)) as u8
+			ulen = ulen + 3
+		end
+		i = i + 1
+	end
+	return wb.db_push_json_str(out, &utf8[0], ulen)
+end
+
+function _emit_scalar_json(img: *const ldr.BinaryImage, kind: u16, is_be: bool, va: u64, out: *wb.DynBuf): bool
+	local width: u64 = 0
+	if kind == TK_U8 or kind == TK_I8 then
+		width = 1
+	elseif kind == TK_U16 or kind == TK_I16 then
+		width = 2
+	elseif kind == TK_U32 or kind == TK_I32 or kind == TK_F32 or kind == TK_PTR32 then
+		width = 4
+	elseif kind == TK_U64 or kind == TK_I64 or kind == TK_F64 or kind == TK_PTR or kind == TK_PTR64 or kind == TK_CSTR or kind == TK_WSTR then
+		width = 8
+	else
+		return wb.db_push_cstr(out, "null" as *const u8)
+	end
+
+	local raw: [8]u8
+	if not _img_read_bytes(img, va, &raw[0], width) then
+		return wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8)
+	end
+
+	if kind == TK_U8 then
+		return wb.db_push_u64(out, raw[0] as u64)
+	elseif kind == TK_I8 then
+		local v8: i8 = raw[0] as i8
+		return wb.db_push_i64(out, v8 as i64)
+	elseif kind == TK_U16 then
+		return wb.db_push_u64(out, _rd_u16_e(&raw[0], is_be) as u64)
+	elseif kind == TK_I16 then
+		local v16: i16 = _rd_u16_e(&raw[0], is_be) as i16
+		return wb.db_push_i64(out, v16 as i64)
+	elseif kind == TK_U32 then
+		return wb.db_push_u64(out, _rd_u32_e(&raw[0], is_be) as u64)
+	elseif kind == TK_I32 then
+		local v32: i32 = _rd_u32_e(&raw[0], is_be) as i32
+		return wb.db_push_i64(out, v32 as i64)
+	elseif kind == TK_U64 then
+		return wb.db_push_u64(out, _rd_u64_e(&raw[0], is_be))
+	elseif kind == TK_I64 then
+		return wb.db_push_i64(out, _rd_u64_e(&raw[0], is_be) as i64)
+	elseif kind == TK_F32 then
+		return _emit_f32_bits_json(_rd_u32_e(&raw[0], is_be), out)
+	elseif kind == TK_F64 then
+		return _emit_f64_bits_json(_rd_u64_e(&raw[0], is_be), out)
+	elseif kind == TK_PTR32 then
+		return _push_hex_str(out, _rd_u32_e(&raw[0], is_be) as u64)
+	elseif kind == TK_PTR or kind == TK_PTR64 then
+		return _push_hex_str(out, _rd_u64_e(&raw[0], is_be))
+	elseif kind == TK_CSTR then
+		return _emit_cstr_ptr_json(img, _rd_u64_e(&raw[0], is_be), out)
+	elseif kind == TK_WSTR then
+		return _emit_wstr_ptr_json(img, _rd_u64_e(&raw[0], is_be), out)
+	end
+	return wb.db_push_cstr(out, "null" as *const u8)
+end
+
+function _decode_one_instance(img: *const ldr.BinaryImage, reg: *const TypeRegistry, tid: u64, va: u64, stack: *wb.DynBuf, out: *wb.DynBuf): bool
+	wb.db_reset(stack)
+	local root_td: *TypeDef = _treg_type_at(reg, tid)
+	if not wb.db_push_u8(out, 123 as u8) then return false end // '{'
+	local rf: DecFrame
+	rf.kind = DF_STRUCT
+	rf.type_id = tid as u32
+	rf.idx = 0
+	rf.total = root_td.field_cnt
+	rf.va = va
+	rf.depth = 0
+	rf.flags = 0
+	if (root_td.flags & TFLAG_BE) ~= 0 then
+		rf.flags = 1
+	end
+	rf.field_id = 0
+	rf._pad = 0
+	local frame_sz: u64 = sizeof(DecFrame) as u64
+	if not wb.db_push_bytes(stack, &rf as *const u8, frame_sz) then
+		return false
+	end
+
+	while stack.len >= frame_sz do
+		local top_off: u64 = stack.len - frame_sz
+		local top: *DecFrame = (&stack.ptr[top_off]) as *DecFrame
+		local f_kind: u32 = top.kind
+		local f_tid: u32 = top.type_id
+		local f_idx: u32 = top.idx
+		local f_tot: u32 = top.total
+		local f_va: u64 = top.va
+		local f_depth: u32 = top.depth
+		local f_flags: u32 = top.flags
+		local f_fid: u32 = top.field_id
+
+		if f_kind == DF_STRUCT then
+			if f_idx >= f_tot then
+				if not wb.db_push_u8(out, 125 as u8) then return false end // '}'
+				stack.len = top_off
+			else
+				top.idx = f_idx + 1
+				if f_idx > 0 then
+					if not wb.db_push_u8(out, 44 as u8) then return false end // ','
+				end
+				local td: *TypeDef = _treg_type_at(reg, f_tid as u64)
+				local g_fid: u64 = (td.first_field as u64) + (f_idx as u64)
+				local fld: *TypeField = _treg_field_at(reg, g_fid)
+				if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, fld.name_off)) then return false end
+				if not wb.db_push_u8(out, 58 as u8) then return false end // ':'
+				local foff64: u64 = fld.offset as u64
+				if foff64 > (0xffffffffffffffff - f_va) then
+					if not wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8) then return false end
+					continue
+				end
+				local fva: u64 = f_va + foff64
+				local is_be: bool = (f_flags ~= 0) or ((fld.flags & FFLAG_BE) ~= 0)
+				local be_u32: u32 = 0
+				if is_be then be_u32 = 1 end
+
+				if fld.array_len > 1 then
+					if not wb.db_push_u8(out, 91 as u8) then return false end // '['
+					local af: DecFrame
+					af.kind = DF_ARRAY
+					af.type_id = f_tid
+					af.idx = 0
+					af.total = fld.array_len
+					af.va = fva
+					af.depth = f_depth
+					af.flags = be_u32
+					af.field_id = g_fid as u32
+					af._pad = 0
+					if not wb.db_push_bytes(stack, &af as *const u8, frame_sz) then
+						return false
+					end
+				elseif fld.type_kind == TK_STRUCT and fld.sub_type_id >= 0 and (fld.sub_type_id as u64) < reg.type_cnt then
+					if f_depth + 1 >= MAX_DECODE_DEPTH then
+						if not wb.db_push_cstr(out, "\"<max-depth>\"" as *const u8) then return false end
+					else
+						local sub_td: *TypeDef = _treg_type_at(reg, fld.sub_type_id as u64)
+						if not wb.db_push_u8(out, 123 as u8) then return false end // '{'
+						local sf: DecFrame
+						sf.kind = DF_STRUCT
+						sf.type_id = fld.sub_type_id as u32
+						sf.idx = 0
+						sf.total = sub_td.field_cnt
+						sf.va = fva
+						sf.depth = f_depth + 1
+						sf.flags = be_u32
+						if (sub_td.flags & TFLAG_BE) ~= 0 then
+							sf.flags = 1
+						end
+						sf.field_id = 0
+						sf._pad = 0
+						if not wb.db_push_bytes(stack, &sf as *const u8, frame_sz) then
+							return false
+						end
+					end
+				else
+					if not _emit_scalar_json(img, fld.type_kind, is_be, fva, out) then
+						return false
+					end
+				end
+			end
+		elseif f_kind == DF_ARRAY then
+			if f_idx >= f_tot then
+				if not wb.db_push_u8(out, 93 as u8) then return false end // ']'
+				stack.len = top_off
+			else
+				top.idx = f_idx + 1
+				if f_idx > 0 then
+					if not wb.db_push_u8(out, 44 as u8) then return false end // ','
+				end
+				local fld: *TypeField = _treg_field_at(reg, f_fid as u64)
+				local edelta: u64 = (f_idx as u64) * (fld.elem_size as u64)
+				if edelta > (0xffffffffffffffff - f_va) then
+					if not wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8) then return false end
+					continue
+				end
+				local eva: u64 = f_va + edelta
+				local is_be: bool = f_flags ~= 0
+
+				if fld.type_kind == TK_STRUCT and fld.sub_type_id >= 0 and (fld.sub_type_id as u64) < reg.type_cnt then
+					if f_depth + 1 >= MAX_DECODE_DEPTH then
+						if not wb.db_push_cstr(out, "\"<max-depth>\"" as *const u8) then return false end
+					else
+						local sub_td: *TypeDef = _treg_type_at(reg, fld.sub_type_id as u64)
+						if not wb.db_push_u8(out, 123 as u8) then return false end // '{'
+						local sf: DecFrame
+						sf.kind = DF_STRUCT
+						sf.type_id = fld.sub_type_id as u32
+						sf.idx = 0
+						sf.total = sub_td.field_cnt
+						sf.va = eva
+						sf.depth = f_depth + 1
+						sf.flags = f_flags
+						if (sub_td.flags & TFLAG_BE) ~= 0 then
+							sf.flags = 1
+						end
+						sf.field_id = 0
+						sf._pad = 0
+						if not wb.db_push_bytes(stack, &sf as *const u8, frame_sz) then
+							return false
+						end
+					end
+				else
+					if not _emit_scalar_json(img, fld.type_kind, is_be, eva, out) then
+						return false
+					end
+				end
+			end
+		else
+			stack.len = top_off
+		end
+	end
+	return true
+end
+
+// Decode `count` instances (default 1 if count==0) by resolved `type_id` at `va` into JSON.
+export function treg_decode_id_va_json(img: *const ldr.BinaryImage, reg: *const TypeRegistry, type_id: u64, va: u64, count: u64, out: *wb.DynBuf): bool
+	if type_id >= reg.type_cnt then
+		return false
+	end
+	local n: u64 = count
+	if n == 0 then
+		n = 1
+	end
+	local td: *TypeDef = _treg_type_at(reg, type_id)
+	local stack: wb.DynBuf
+	if not wb.db_init(&stack) then
+		return false
+	end
+	defer wb.db_free(&stack)
+
+	if not wb.db_push_cstr(out, "{\"type\":" as *const u8) then return false end
+	if not wb.db_push_json_cstr(out, _treg_pool_cstr(reg, td.name_off)) then return false end
+	if not wb.db_push_cstr(out, ",\"va\":" as *const u8) then return false end
+	if not _push_hex_str(out, va) then return false end
+	if not wb.db_push_cstr(out, ",\"size\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, td.size as u64) then return false end
+	if not wb.db_push_cstr(out, ",\"count\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, n) then return false end
+	if not wb.db_push_cstr(out, ",\"items\":[" as *const u8) then return false end
+
+	local ci: u64 = 0
+	local stride: u64 = td.size as u64
+	while ci < n do
+		if ci > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		local cdelta: u64 = 0
+		local cwrap: bool = false
+		if stride > 0 and ci > (0xffffffffffffffff / stride) then
+			cwrap = true
+		else
+			cdelta = ci * stride
+			if cdelta > (0xffffffffffffffff - va) then
+				cwrap = true
+			end
+		end
+		if cwrap then
+			if not wb.db_push_cstr(out, "\"<unmapped>\"" as *const u8) then return false end
+		else
+			local inst_va: u64 = va + cdelta
+			if not _decode_one_instance(img, reg, type_id, inst_va, &stack, out) then
+				return false
+			end
+		end
+		ci = ci + 1
+	end
+	return wb.db_push_cstr(out, "]}" as *const u8)
+end
+
+// Decode `count` instances (default 1 if count==0) by NUL-terminated `type_name` at `va` into JSON.
+export function treg_decode_va_json(img: *const ldr.BinaryImage, reg: *const TypeRegistry, type_name: *const u8, va: u64, count: u64, out: *wb.DynBuf): bool
+	if (type_name as u64) == 0 then
+		return false
+	end
+	local ok: bool, tid: u64 = treg_find(reg, type_name, wb.cstr_len(type_name))
+	if not ok then
+		return false
+	end
+	return treg_decode_id_va_json(img, reg, tid, va, count, out)
+end
+
+end

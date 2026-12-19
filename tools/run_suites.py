@@ -77,6 +77,7 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_m3_wb_tui", "nice -n 10 bash tests/defogger/test_m3_wb_tui.sh", 4.0, env_ky),
         Suite("defogger/test_m5_m6_m7_evolution", "nice -n 10 bash tests/defogger/test_m5_m6_m7_evolution.sh", 8.0, env_ky),
         Suite("defogger/test_cli_wb_v2", "nice -n 10 bash tests/defogger/test_cli_wb_v2.sh", 4.0, env_ky),
+        Suite("defogger/test_m_bucket2_portable", "nice -n 10 bash tests/defogger/test_m_bucket2_portable.sh", 6.0, env_ky),
     ]
 
 
@@ -127,6 +128,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-toml-tui", "bash tests/test_std_toml_tui.sh", 1.5),
         Suite("test-std-toml-json-ext", "bash tests/test_std_toml_json_ext.sh", 2.0),
         Suite("test-std-noise", "bash tests/test_std_noise.sh", 2.0),
+        Suite("test-std-gfx-noise-y4m", "bash tests/test_std_gfx_noise_y4m.sh", 3.0),
         Suite("test-std-crypto-win64", "bash tests/test_std_crypto_win64_171.sh", 3.0),
         Suite("test-std-sync-proc", "bash tests/test_std_sync_proc.sh", 2.0),
         Suite("test-std-os-thread-sync", "bash tests/test_std_os_thread_sync.sh", 2.0),
