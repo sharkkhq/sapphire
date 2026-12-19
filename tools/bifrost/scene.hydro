@@ -492,10 +492,14 @@ export struct Renderer
 	compute_ctx:      u64
 	overlay_cb:       function(*bt.Cmd, u64, u64): i32
 	overlay_ctx:      u64
-	sort_scratch:     *DrawSortItem
-	sort_cap:         u32
-	_pad_r2:          u32
-	pso_cache:        *PsoCache
+	sort_scratch:       *DrawSortItem
+	sort_cap:           u32
+	_pad_r2:            u32
+	pso_cache:          *PsoCache
+	pick_only_pipe:     bt.Handle
+	depth_cpu_va:       u64
+	depth_pitch:        u32
+	cpu_pick_on_demand: u32
 end
 
 struct FrameUniformTail
@@ -513,7 +517,12 @@ struct FrameUniformTail
 	active_lights: u32
 end
 
-region text
+union FloatBits
+	f: f32
+	u: u32
+end
+
+region math
 
 // ============================================================================
 // Portable IEEE-754 f32 Math Helpers (6-ABI Freestanding, Zero External SIMD)
@@ -524,11 +533,6 @@ function f32_abs(x: f32): f32
 		return -x
 	end
 	return x
-end
-
-union FloatBits
-	f: f32
-	u: u32
 end
 
 export function sqrt_f32(x: f32): f32
@@ -583,13 +587,6 @@ end
 export function cos_f32(rad: f32): f32
 	local _, c = sincos_f32(rad)
 	return c
-end
-
-function hash_mix(h: u64, v: u64): u64
-	local x = (h ^ v) + 0x9e3779b97f4a7c15
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
-	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
-	return x ^ (x >> 31)
 end
 
 // Unpack 0xRRGGBB -> linear-ready [r, g, b, 1.0] floats in 0..1
@@ -1347,6 +1344,42 @@ export function ray_intersect_aabb(ray: *const Ray, box: *const Aabb, out_t: *f3
 	return 1
 end
 
+// Pack sNaN-safe finite RGBA8 (0xAABBGGRR: R=[7:0], G=[15:8], B=[23:16], A=[31:24]) + 24-bit pick_offset into Vertex (nw, cr, cg)
+export function vertex_set_rgba_pick(v: *Vertex, rgba_u32: u32, pick_offset: u32)
+	if v == nil then return end
+	local r8 = (rgba_u32 & 0xFF) as f32
+	local g8 = ((rgba_u32 >> 8) & 0xFF) as f32
+	local b8 = ((rgba_u32 >> 16) & 0xFF) as f32
+	local a8 = ((rgba_u32 >> 24) & 0xFF) as f32
+	v.nw = r8 + g8 * 256.0
+	v.cr = b8 + a8 * 256.0
+	v.cg = (pick_offset & 0xFFFFFF) as f32
+end
+
+// Pack sNaN-safe finite ARGB8 (0xAARRGGBB: B=[7:0], G=[15:8], R=[23:16], A=[31:24]; RGB bits match
+// Scene.set_background/color_from_hex and little-endian bt.FMT_BGRA8) + 24-bit pick_offset into Vertex (nw, cr, cg)
+export function vertex_set_argb_pick(v: *Vertex, argb_u32: u32, pick_offset: u32)
+	if v == nil then return end
+	local r8 = ((argb_u32 >> 16) & 0xFF) as f32
+	local g8 = ((argb_u32 >> 8) & 0xFF) as f32
+	local b8 = (argb_u32 & 0xFF) as f32
+	local a8 = ((argb_u32 >> 24) & 0xFF) as f32
+	v.nw = r8 + g8 * 256.0
+	v.cr = b8 + a8 * 256.0
+	v.cg = (pick_offset & 0xFFFFFF) as f32
+end
+
+end
+
+region scene
+
+function hash_mix(h: u64, v: u64): u64
+	local x = (h ^ v) + 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+end
+
 // ============================================================================
 // Material Constructors (Three.js MeshBasicMaterial / MeshStandardMaterial / ShaderMaterial)
 // ============================================================================
@@ -1444,18 +1477,6 @@ function write_vert_nrm_uv(v: *Vertex, nx: f32, ny: f32, nz: f32, u: f32, vv: f3
 	v.nw = 1.0
 	v.u  = u
 	v.v  = vv
-end
-
-// Pack sNaN-safe finite RGBA8 (little-endian R|G<<8|B<<16|A<<24) + 24-bit pick_offset into Vertex (nw, cr, cg)
-export function vertex_set_rgba_pick(v: *Vertex, rgba_u32: u32, pick_offset: u32)
-	if v == nil then return end
-	local r8 = (rgba_u32 & 0xFF) as f32
-	local g8 = ((rgba_u32 >> 8) & 0xFF) as f32
-	local b8 = ((rgba_u32 >> 16) & 0xFF) as f32
-	local a8 = ((rgba_u32 >> 24) & 0xFF) as f32
-	v.nw = r8 + g8 * 256.0
-	v.cr = b8 + a8 * 256.0
-	v.cg = (pick_offset & 0xFFFFFF) as f32
 end
 
 export function plane_geometry(r: *Renderer, w: f32, h: f32, out: *Geometry): i32
@@ -2741,10 +2762,15 @@ function renderer_init_core(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain,
 	self.compute_ctx      = 0
 	self.overlay_cb       = nil
 	self.overlay_ctx      = 0
-	self.sort_scratch     = nil
-	self.sort_cap         = 0
-	self._pad_r2          = 0
-	self.pso_cache        = nil
+	self.sort_scratch       = nil
+	self.sort_cap           = 0
+	self._pad_r2            = 0
+	self.pso_cache          = nil
+	self.pick_only_pipe.id  = 0
+	self.pick_only_pipe.gen = 0
+	self.depth_cpu_va       = 0
+	self.depth_pitch        = 0
+	self.cpu_pick_on_demand = 0
 
 	if self.clear_bgra == 0 then
 		self.clear_bgra = 0xFF141822
@@ -2933,6 +2959,21 @@ export function Renderer.set_pick_target(self: *Renderer, pick_tex_h: u64, cpu_v
 	self.pick_pitch   = pitch
 	self.pick_w       = (wh & 0xFFFFFFFF) as u32
 	self.pick_h       = (wh >> 32) as u32
+end
+
+export function Renderer.set_cpu_pick_pipe(self: *Renderer, pick_only_h: u64, depth_cpu_va: u64, depth_pitch: u32)
+	if self == nil or self.dev == nil then return end
+	local p_id  = (pick_only_h & 0xFFFFFFFF) as u32
+	local p_gen = (pick_only_h >> 32) as u32
+	self.pick_only_pipe.id  = p_id
+	self.pick_only_pipe.gen = p_gen
+	self.depth_cpu_va       = depth_cpu_va
+	self.depth_pitch        = depth_pitch
+	if p_gen ~= 0 and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
+		self.cpu_pick_on_demand = 1
+	else
+		self.cpu_pick_on_demand = 0
+	end
 end
 
 export function Renderer.sync_targets(self: *Renderer, desc: *const TargetSyncDesc)
@@ -3374,7 +3415,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 
 	local use_mrt_pick: u32 = 0
 	local use_2pass_pick: u32 = 0
-	if rt == nil and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
+	if self.cpu_pick_on_demand == 0 and rt == nil and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
 		if self.max_mrts >= 2 then
 			use_mrt_pick = 1
 		else
@@ -3755,6 +3796,221 @@ export function Renderer.snap_hash(self: *const Renderer, scene: *const Scene): 
 	return h
 end
 
+// On-demand 2x2 scissored + conservative screen-space AABB-culled CPU R32U picking.
+// Falls back to O(1) renderer_pick_sample when cpu_pick_on_demand == 0 (hardware 2-MRT GPUs).
+export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u32, y: u32): u32
+	if r == nil or r.pick_cpu_va == 0 or x >= r.pick_w or y >= r.pick_h then
+		return 0
+	end
+	if (r.pick_pitch as u64) < (r.pick_w as u64) * 4 then
+		return 0
+	end
+	if r.cpu_pick_on_demand == 0 or r.pick_only_pipe.gen == 0 or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
+		return renderer_pick_sample(r, x, y)
+	end
+
+	local qx: u32 = x & 0xFFFFFFFE
+	local qy: u32 = y & 0xFFFFFFFE
+	local qw: u32 = 2
+	if qx + qw > r.pick_w then
+		qw = r.pick_w - qx
+	end
+	local qh: u32 = 2
+	if qy + qh > r.pick_h then
+		qh = r.pick_h - qy
+	end
+
+	local cdepth = r.clear_depth
+	if cam.reverse_z ~= 0 then
+		cdepth = 0.0
+	end
+
+	// Clear ONLY the aligned 2x2 quad in pick_tex (<= 16 bytes)
+	for dy in 0 ..< qh do
+		local row_off = ((qy + dy) as u64) * (r.pick_pitch as u64) + (qx as u64) * 4
+		local row_ptr = (r.pick_cpu_va + row_off) as *u32
+		for dx in 0 ..< qw do
+			row_ptr[dx as usize] = 0
+		end
+	end
+
+	// Clear ONLY the aligned 2x2 quad in depth_tex when CPU-mapped with valid pitch; otherwise full LOAD_CLEAR fallback
+	local depth_load: u32 = bt.LOAD_KEEP
+	if r.depth_tex.gen ~= 0 then
+		if r.depth_cpu_va ~= 0 and (r.depth_pitch as u64) >= (r.pick_w as u64) * 4 then
+			for dy in 0 ..< qh do
+				local drow_off = ((qy + dy) as u64) * (r.depth_pitch as u64) + (qx as u64) * 4
+				local drow_ptr = (r.depth_cpu_va + drow_off) as *f32
+				for dx in 0 ..< qw do
+					drow_ptr[dx as usize] = cdepth
+				end
+			end
+		else
+			depth_load = bt.LOAD_CLEAR
+		end
+	end
+
+	scene:update_world_matrices()
+	local tail: FrameUniformTail
+	build_frame_uniform_tail(&tail, scene, cam)
+	local cam_mask = camera_get_layer_mask(cam)
+
+	// Precompute VP row xyz lengths & query pixel NDC once outside the node loop
+	local vp_len0 = sqrt_f32(cam.vp.m[0] * cam.vp.m[0] + cam.vp.m[1] * cam.vp.m[1] + cam.vp.m[2] * cam.vp.m[2])
+	local vp_len1 = sqrt_f32(cam.vp.m[4] * cam.vp.m[4] + cam.vp.m[5] * cam.vp.m[5] + cam.vp.m[6] * cam.vp.m[6])
+	local vp_len3 = sqrt_f32(cam.vp.m[12] * cam.vp.m[12] + cam.vp.m[13] * cam.vp.m[13] + cam.vp.m[14] * cam.vp.m[14])
+	local fw = r.pick_w as f32
+	local fh = r.pick_h as f32
+	local px_ndc = (((x as f32) + 0.5) / fw) * 2.0 - 1.0
+	local py_ndc = 1.0 - (((y as f32) + 0.5) / fh) * 2.0
+	local pad_x = 2.0 / fw
+	local pad_y = 2.0 / fh
+
+	// Use next unused ring slot (avoids clobbering an in-flight previous frame slot) and preserve r.ubo_cursor & r.ib_buf
+	local ring_idx: u64 = 0
+	if r.ring_slots > 1 then
+		ring_idx = (r.frames_rendered % (r.ring_slots as u64))
+	end
+	local ib_off   = ring_idx * r.ib_slot_bytes
+	local ubo_base = ring_idx * r.ubo_slot_bytes
+	local saved_ubo_cursor = r.ubo_cursor
+	local saved_ib_buf     = r.ib_buf
+	r.ubo_cursor = 0
+	local cmd: bt.Cmd
+	local drawn: u32 = 0
+
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and nd.mat.blend == bt.BLEND_OPAQUE and node_layer_matches(nd, cam_mask) then
+			local keep: bool = true
+			// Never frustum- or screen-AABB-cull NODE_INSTANCED (instances have independent transforms) or non-positive radii
+			if nd.kind == NODE_MESH then
+				local rad = nd.geo.bound_radius * nd.world_max_scale
+				if rad > 0.0 then
+					local wx = nd.world_mat.m[3]
+					local wy = nd.world_mat.m[7]
+					local wz = nd.world_mat.m[11]
+					if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
+						keep = false
+					else
+						local cw = cam.vp.m[12] * wx + cam.vp.m[13] * wy + cam.vp.m[14] * wz + cam.vp.m[15]
+						local rw = rad * vp_len3
+						if cw > 0.0001 and (cw - rw) > 0.0001 then
+							local cx = cam.vp.m[0] * wx + cam.vp.m[1] * wy + cam.vp.m[2] * wz + cam.vp.m[3]
+							local cy = cam.vp.m[4] * wx + cam.vp.m[5] * wy + cam.vp.m[6] * wz + cam.vp.m[7]
+							local rx = rad * vp_len0
+							local ry = rad * vp_len1
+							local inv_w = 1.0 / cw
+							local inv_den = inv_w / (cw - rw)
+							local ndc_x = cx * inv_w
+							local ndc_y = cy * inv_w
+							local half_x = (rx * cw + f32_abs(cx) * rw) * inv_den
+							local half_y = (ry * cw + f32_abs(cy) * rw) * inv_den
+							if px_ndc < ndc_x - half_x - pad_x or px_ndc > ndc_x + half_x + pad_x or py_ndc < ndc_y - half_y - pad_y or py_ndc > ndc_y + half_y + pad_y then
+								keep = false
+							end
+						end
+					end
+				end
+			end
+			if keep then
+				local ubo_va = alloc_node_ubo(r, nd, &cam.vp, &tail, ubo_base, r.ubo_slot_bytes)
+				if ubo_va == 0 then
+					if drawn > 0 then bf.end_pass(&cmd) end
+					r.ubo_cursor = saved_ubo_cursor
+					r.ib_buf = saved_ib_buf
+					return 0
+				end
+				if drawn == 0 then
+					local rc = bf.slice_buffer(&r.ib_slab, ib_off, r.ib_slot_bytes, &r.ib_buf)
+					if rc ~= bt.OK then
+						r.ubo_cursor = saved_ubo_cursor
+						r.ib_buf = saved_ib_buf
+						return 0
+					end
+					rc = bf.begin(r.dev, &cmd, &r.ib_buf)
+					if rc ~= bt.OK then
+						r.ubo_cursor = saved_ubo_cursor
+						r.ib_buf = saved_ib_buf
+						return 0
+					end
+					local pass: bt.Pass = {
+						color_count = 1,
+						depth_tex   = r.depth_tex,
+						depth_load  = depth_load,
+						depth_store = bt.STORE_KEEP,
+						clear_depth = cdepth,
+						..0
+					}
+					pass.color[0].tex     = r.pick_tex
+					pass.color[0].load    = bt.LOAD_KEEP
+					pass.color[0].store   = bt.STORE_KEEP
+					pass.color[0].clear_r = 0.0
+					pass.vp.x = 0
+					pass.vp.y = 0
+					pass.vp.w = r.pick_w
+					pass.vp.h = r.pick_h
+					rc = bf.begin_pass(&cmd, &pass)
+					if rc ~= bt.OK then
+						r.ubo_cursor = saved_ubo_cursor
+						r.ib_buf = saved_ib_buf
+						return 0
+					end
+					local sc_rect: bt.Rect = {
+						x = qx as i32,
+						y = qy as i32,
+						w = qw,
+						h = qh
+					}
+					rc = bf.scissor(&cmd, &sc_rect)
+					if rc ~= bt.OK then
+						bf.end_pass(&cmd)
+						r.ubo_cursor = saved_ubo_cursor
+						r.ib_buf = saved_ib_buf
+						return 0
+					end
+				end
+				local drc = emit_node_draw(r, &cmd, nd, &r.pick_only_pipe, ubo_va)
+				if drc ~= bt.OK then
+					bf.end_pass(&cmd)
+					r.ubo_cursor = saved_ubo_cursor
+					r.ib_buf = saved_ib_buf
+					return 0
+				end
+				drawn = drawn + 1
+			end
+		end
+	end
+
+	r.ubo_cursor = saved_ubo_cursor
+	r.ib_buf = saved_ib_buf
+	if drawn == 0 then
+		return 0
+	end
+
+	local rc = bf.end_pass(&cmd)
+	if rc ~= bt.OK then return 0 end
+	rc = bf.finish(&cmd)
+	if rc ~= bt.OK then return 0 end
+	local fence: bt.Fence
+	rc = bf.submit(r.dev, bt.QUEUE_GFX, &cmd, &fence)
+	if rc ~= bt.OK then return 0 end
+	rc = bf.wait(r.dev, &fence, 0xFFFFFFFFFFFFFFFF)
+	if rc ~= bt.OK then return 0 end
+	return renderer_pick_sample(r, x, y)
+end
+
+// 4-arg packed-coordinate wrapper for renderer_pick_at (xy_packed = x | (y << 32))
+export function renderer_pick_query(r: *Renderer, scene: *Scene, cam: *Camera, xy_packed: u64): u32
+	local x = (xy_packed & 0xFFFFFFFF) as u32
+	local y = (xy_packed >> 32) as u32
+	return renderer_pick_at(r, scene, cam, x, y)
+end
+
+end
+
+region tex2d
+
 export function aniso_to_filter_bits(anisotropy: u32): u32
 	if anisotropy >= 16 then
 		return bt.FILTER_ANISO_16X
@@ -3814,10 +4070,18 @@ end
 export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.Buffer, textures: *const Texture2D, count: u32): i32
 	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
 	if count == 0 then return bt.OK end
-	if textures == nil then return bt.ERR_INVALID end
+	if textures == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
 	local stride: u64 = 48
-	if dev.kind == 7 then // bt.BackendKind.ADRENO
+	if dev.kind == bt.BACKEND_ADRENO then
 		stride = 32
+	end
+	local max_aniso: u32 = 0
+	local dc: bt.Caps
+	if bf.caps(dev, &dc) == bt.OK then
+		max_aniso = dc.max_anisotropy
+		if max_aniso == 0 then
+			max_aniso = 1
+		end
 	end
 	local binds: [16]bt.TexBinding
 	local off_idx: u32 = 0
@@ -3825,7 +4089,14 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 		local batch: u32 = count - off_idx
 		if batch > 16 then batch = 16 end
 		for i in 0 ..< batch do
-			texture2d_to_binding(&textures[(off_idx + i) as usize], &binds[i as usize])
+			local src_t = &textures[(off_idx + i) as usize]
+			if max_aniso > 0 and src_t.anisotropy > max_aniso then
+				local t_copy: Texture2D = src_t.*
+				t_copy.anisotropy = max_aniso
+				texture2d_to_binding(&t_copy, &binds[i as usize])
+			else
+				texture2d_to_binding(src_t, &binds[i as usize])
+			end
 		end
 		local byte_off: u64 = (off_idx as u64) * stride
 		if byte_off >= dst_buf.size then return bt.ERR_OVERFLOW end
@@ -3845,4 +4116,10 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 	return bt.OK
 end
 
+end
+
+region text
+	asm [=[	emit math
+	emit tex2d
+	emit scene]=]
 end

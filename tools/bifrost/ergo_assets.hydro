@@ -1,10 +1,13 @@
 // tools/bifrost/ergo_assets.hydro — Authoritative Hydro Source for Bifrost Ergo Opt-In Asset & Procedural Library
 // Compiles deterministically to `std/bifrost/ergo_assets.asm` (Layer-1 Freestanding, All 6 ABIs, 0 syscalls, 0-byte import).
-// Zero GC, zero hidden heap, zero artificial caps:
-//   - Procedural Geometry Builders: Cylinder/Cone/Frustum (`geo_cylinder`), Capsule (`geo_capsule`), Icosphere (`geo_icosphere`)
-//   - 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation, negative indices & auto-normals
-//   - 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`) via `std/json.asm` with strict OOB/truncation/cycle validation
-//   - Procedural Texture & Mipmap Generators (`tex_gen_checkerboard`, `tex_gen_mip_rgba8`)
+// Zero GC, zero hidden heap, zero artificial caps. Pay only for the regions you emit:
+//   - `region tex`:  Procedural textures, mipmaps, scratch sizing & 1-call create+bind
+//                    (depends ONLY on bt, bf core & scene.tex2d — zero json/prs/geo/rodata!)
+//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`geo_cylinder`), Capsule (`geo_capsule`), Icosphere (`geo_icosphere`)
+//   - `region gltf`: 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation,
+//                    negative indices & auto-normals; 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`)
+//                    via `std/json.asm` with strict OOB/truncation/cycle validation
+//   - `region text`: Backward-compatible umbrella emitting `tex`, `geo` and `gltf`
 
 module_version 1, 0, 0
 
@@ -65,6 +68,25 @@ export struct PremippedTextureDesc
 	out_tex:      *bt.Texture // +56 output Bifrost Texture
 end
 const assert(sizeof(PremippedTextureDesc) == 64)
+
+export struct TexCreateBindDesc
+	dev:         *bt.Device        // +0  Bifrost device
+	src_rgba8:   *const u8         // +8  mip 0 tightly-packed RGBA8/BGRA8 pixels (width * height * 4)
+	width:       u32               // +16 base width (>= 1)
+	height:      u32               // +20 base height (>= 1)
+	format:      u32               // +24 0 -> bt.FMT_RGBA8, or bt.FMT_RGBA8_SRGB / bt.FMT_BGRA8
+	mip_levels:  u32               // +28 0 or bt.MIP_LEVELS_AUTO -> full chain; else 1..full
+	mem_flags:   u32               // +32 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
+	filter:      u32               // +36 0 -> auto (LINEAR_MIPMAP_LINEAR if mips>1 else LINEAR); or bt.FILTER_*/three.*_FILTER
+	wrap:        u32               // +40 0=REPEAT, 1=CLAMP
+	anisotropy:  u32               // +44 0 or 1 -> 1x; else 2/4/8/16 (auto-clamped to caps.max_anisotropy on bind!)
+	scratch:     *u8               // +48 ping-pong scratch >= tex_mip_scratch_bytes(w, h, mip_levels) (nullable if 1 mip)
+	scratch_cap: u64               // +56 scratch byte capacity
+	out_tex:     *bt.Texture       // +64 required output Bifrost Texture
+	out_t2d:     *three.Texture2D  // +72 optional output Three.js-style Texture2D (nullable)
+	tex_tbl_buf: *const bt.Buffer  // +80 optional descriptor table buffer to bind slot 0 immediately (nullable)
+end
+const assert(sizeof(TexCreateBindDesc) == 88)
 
 export struct CylinderDesc
 	radius_top:  f32
@@ -146,40 +168,11 @@ union FloatBits
 	u: u32
 end
 
-region text
+region geo
 
 // ============================================================================
-// Internal Math, Bit-Cast & Slab Helpers
+// Internal Math & Slab Helpers (Geometry)
 // ============================================================================
-
-function bits_to_f32(bits: u32): f32
-	local ub: FloatBits = { u = bits }
-	return ub.f
-end
-
-function read_u16_le(base: *const u8, off: usize): u32
-	local b0 = base[off + 0] as u32
-	local b1 = base[off + 1] as u32
-	return b0 | (b1 << 8)
-end
-
-function read_u32_le(base: *const u8, off: usize): u32
-	local b0 = base[off + 0] as u32
-	local b1 = base[off + 1] as u32
-	local b2 = base[off + 2] as u32
-	local b3 = base[off + 3] as u32
-	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
-end
-
-function read_f32_le(base: *const u8, off: usize): f32
-	return bits_to_f32(read_u32_le(base, off))
-end
-
-function clamp_01(x: f32): f32
-	if x < 0.0 then return 0.0 end
-	if x > 1.0 then return 1.0 end
-	return x
-end
 
 function f32_abs(x: f32): f32
 	if x < 0.0 then return -x end
@@ -659,6 +652,43 @@ export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32
 		first_index  = 0
 	}
 	return STATUS_OK
+end
+
+end
+
+region gltf
+
+// ============================================================================
+// Internal Bit-Cast, Little-Endian & Clamp Helpers (OBJ / GLB)
+// ============================================================================
+
+function bits_to_f32(bits: u32): f32
+	local ub: FloatBits = { u = bits }
+	return ub.f
+end
+
+function read_u16_le(base: *const u8, off: usize): u32
+	local b0 = base[off + 0] as u32
+	local b1 = base[off + 1] as u32
+	return b0 | (b1 << 8)
+end
+
+function read_u32_le(base: *const u8, off: usize): u32
+	local b0 = base[off + 0] as u32
+	local b1 = base[off + 1] as u32
+	local b2 = base[off + 2] as u32
+	local b3 = base[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function read_f32_le(base: *const u8, off: usize): f32
+	return bits_to_f32(read_u32_le(base, off))
+end
+
+function clamp_01(x: f32): f32
+	if x < 0.0 then return 0.0 end
+	if x > 1.0 then return 1.0 end
+	return x
 end
 
 // ============================================================================
@@ -1760,9 +1790,34 @@ export function glb_load_scene(desc: *const GlbLoadDesc): i32
 	return STATUS_OK
 end
 
+end
+
+region tex
+
 // ============================================================================
-// 4. Procedural Texture & Mipmap Helpers (Layer-1 Pure Memory)
+// 4. Procedural Texture & Mipmap Helpers (Layer-1 Pure Memory, Standalone)
 // ============================================================================
+
+// Ping-pong scratch bytes required by tex_create_mipmapped (0 if 1 mip or empty dims).
+export function tex_mip_scratch_bytes(w: u32, h: u32, mip_levels: u32): u64
+	if w == 0 or h == 0 then
+		return 0
+	end
+	local req_mips: u32 = mip_levels
+	if req_mips == 0 then
+		req_mips = bt.MIP_LEVELS_AUTO
+	end
+	local mips: u32 = bf.resolve_mip_levels(w, h, req_mips)
+	if mips <= 1 then
+		return 0
+	end
+	local half_w: u32 = w >> 1
+	if half_w == 0 then half_w = 1 end
+	local half_h: u32 = h >> 1
+	if half_h == 0 then half_h = 1 end
+	local half_bytes: u64 = ((half_w as u64) * (half_h as u64) * 4 + 63) & 0xFFFFFFFFFFFFFFC0
+	return half_bytes * 2
+end
 
 export function tex_gen_checkerboard(dst_rgba8: *u8, size: u32, tile_px: u32, colors_packed: u64): i32
 	if dst_rgba8 == nil or size == 0 or tile_px == 0 then
@@ -1849,16 +1904,14 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, req_mips)
 
 	// Verify ping-pong scratch capacity if generating mips >= 1
-	local half_w: u32 = desc.width >> 1
-	if half_w == 0 then half_w = 1 end
-	local half_h: u32 = desc.height >> 1
-	if half_h == 0 then half_h = 1 end
-	local half_bytes: u64 = ((half_w as u64) * (half_h as u64) * 4 + 63) & 0xFFFFFFFFFFFFFFC0
+	local scratch_bytes: u64 = 0
 	if mips > 1 then
-		if desc.scratch == nil or desc.scratch_cap < (half_bytes * 2) then
+		scratch_bytes = tex_mip_scratch_bytes(desc.width, desc.height, desc.mip_levels)
+		if desc.scratch == nil or desc.scratch_cap < scratch_bytes then
 			return ERR_OOM
 		end
 	end
+	local half_bytes: u64 = scratch_bytes >> 1
 
 	local td: bt.TextureDesc = {
 		width      = desc.width,
@@ -2016,4 +2069,92 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 	return STATUS_OK
 end
 
+// 1-arg Three.js-friendly texture creation: mipmaps + Texture2D setup + optional immediate slot-0 bind.
+// Filter semantics:
+//   filter == 0  -> auto (LINEAR_MIPMAP_LINEAR if mips>1 else LINEAR), mag = LINEAR
+//   filter ~= 0  -> min = filter & 0x0D, mag from MAG bit 7/8 if present else (min & 1)
+export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
+	if desc == nil or desc.dev == nil or desc.src_rgba8 == nil or desc.out_tex == nil then
+		return ERR_INVALID
+	end
+	if desc.width == 0 or desc.height == 0 then
+		return ERR_INVALID
+	end
+
+	local req_mips: u32 = desc.mip_levels
+	if req_mips == 0 then req_mips = bt.MIP_LEVELS_AUTO end
+	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, req_mips)
+
+	local td_flt: u32 = desc.filter
+	if td_flt == 0 then
+		if mips > 1 then
+			td_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
+		else
+			td_flt = bt.FILTER_LINEAR
+		end
+	end
+
+	local md: MipTextureDesc = {
+		dev         = desc.dev,
+		src_rgba8   = desc.src_rgba8,
+		width       = desc.width,
+		height      = desc.height,
+		format      = desc.format,
+		mip_levels  = desc.mip_levels,
+		mem_flags   = desc.mem_flags,
+		filter      = td_flt,
+		wrap        = desc.wrap & 1,
+		_pad0       = 0,
+		scratch     = desc.scratch,
+		scratch_cap = desc.scratch_cap,
+		out_tex     = desc.out_tex
+	}
+	local rc = tex_create_mipmapped(&md)
+	if rc ~= STATUS_OK then
+		return rc
+	end
+
+	local t2d: three.Texture2D
+	three.texture2d_init(desc.out_tex, &t2d)
+
+	if desc.filter ~= 0 then
+		local min_f: u32 = desc.filter & 0x0D
+		local mag_f: u32 = min_f & 1
+		if (desc.filter & 0x80) ~= 0 then
+			mag_f = (desc.filter >> 8) & 1
+		end
+		t2d.min_filter = min_f
+		t2d.mag_filter = mag_f
+	end
+
+	t2d.wrap = desc.wrap & 1
+	local aniso: u32 = desc.anisotropy
+	if aniso <= 1 then aniso = 1 end
+	t2d.anisotropy = aniso
+	if desc.out_tex.mip_levels > 1 then
+		t2d.generate_mipmaps = 1
+	else
+		t2d.generate_mipmaps = 0
+	end
+
+	if desc.tex_tbl_buf ~= nil then
+		rc = three.texture2d_bind_table(desc.dev, desc.tex_tbl_buf, &t2d, 1)
+		if rc ~= STATUS_OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return rc
+		end
+	end
+
+	if desc.out_t2d ~= nil then
+		desc.out_t2d.* = t2d
+	end
+	return STATUS_OK
+end
+
+end
+
+region text
+	asm [=[	emit tex
+	emit geo
+	emit gltf]=]
 end
