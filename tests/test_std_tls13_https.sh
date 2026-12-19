@@ -473,28 +473,38 @@ run_case:
             addr.near @cconn, g_client_conn
             addr.near @sconn, g_server_conn
 
-            // Setup root trust anchor (untrusted for neg_mode == 1)
+            // Setup root trust anchor (untrusted for neg_mode == 1 and 7)
             if neg_s == 1 then
                 addr.near @t0, CERT_BAD_ROOT_DER
                 movi @t1, CERT_BAD_ROOT_DER_LEN
             else
-                addr.near @t0, CERT_ROOT_DER
-                movi @t1, CERT_ROOT_DER_LEN
+                if neg_s == 7 then
+                    addr.near @t0, CERT_BAD_ROOT_DER
+                    movi @t1, CERT_BAD_ROOT_DER_LEN
+                else
+                    addr.near @t0, CERT_ROOT_DER
+                    movi @t1, CERT_ROOT_DER_LEN
+                end
             end
             mem64[stack + frame.root_ders] = t0
             mem64[stack + frame.root_lens] = t1
 
-            // Setup ClientCfg
+            // Setup ClientCfg (wrong hostname for neg_mode == 2 and 8)
             if neg_s == 2 then
                 addr.near @t0, sni_bad
                 t1 = SNI_BAD_LEN
             else
-                if neg_s == 6 then
-                    addr.near @t0, sni_ok
-                    t1 = 0
+                if neg_s == 8 then
+                    addr.near @t0, sni_bad
+                    t1 = SNI_BAD_LEN
                 else
-                    addr.near @t0, sni_ok
-                    t1 = SNI_OK_LEN
+                    if neg_s == 6 then
+                        addr.near @t0, sni_ok
+                        t1 = 0
+                    else
+                        addr.near @t0, sni_ok
+                        t1 = SNI_OK_LEN
+                    end
                 end
             end
             mem64[stack + frame.ccfg + tls.Tls13ClientCfg.sni_ptr] = t0
@@ -511,7 +521,13 @@ run_case:
             mem64[stack + frame.ccfg + tls.Tls13ClientCfg.seed32] = t0
             mem32[stack + frame.ccfg + tls.Tls13ClientCfg.cipher_pref] = cs_s:32
             t0 = 0
-            mem32[stack + frame.ccfg + tls.Tls13ClientCfg._pad] = t0:32
+            if neg_s == 7 then
+                t0 = tls.TLS_VERIFY_INSECURE_NO_VERIFY
+            end
+            if neg_s == 8 then
+                t0 = tls.TLS_VERIFY_SKIP_HOSTNAME
+            end
+            mem32[stack + frame.ccfg + tls.Tls13ClientCfg.verify_flags] = t0:32
 
             // Setup ServerCfg
             if kt_s == x509.X509_KEY_ED25519 then
@@ -855,6 +871,26 @@ _start:
             invoke linux.exit
         end
 
+        // 1k: Untrusted root + TLS_VERIFY_INSECURE_NO_VERIFY -> MUST succeed
+        a0 = tls.TLS_AES_128_GCM_SHA256
+        a1 = x509.X509_KEY_P256
+        a2 = 7
+        invoke run_case
+        if rv == 0 then
+            a0 = 21
+            invoke linux.exit
+        end
+
+        // 1l: Wrong SNI hostname + TLS_VERIFY_SKIP_HOSTNAME -> MUST succeed
+        a0 = tls.TLS_CHACHA20_POLY1305_SHA256
+        a1 = x509.X509_KEY_ED25519
+        a2 = 8
+        invoke run_case
+        if rv == 0 then
+            a0 = 22
+            invoke linux.exit
+        end
+
         a0 = 0
         invoke linux.exit
     end
@@ -1060,7 +1096,7 @@ client_main:
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.seed32] = t0
                 mem32[stack + frame.ccfg + tls.Tls13ClientCfg.cipher_pref] = cs_s:32
                 t0 = 0
-                mem32[stack + frame.ccfg + tls.Tls13ClientCfg._pad] = t0:32
+                mem32[stack + frame.ccfg + tls.Tls13ClientCfg.verify_flags] = t0:32
 
                 a0 = conn_s
                 addr_stack @a1, frame.ccfg
@@ -1601,7 +1637,7 @@ for tgt in aapcs64 sysv_x64; do
 
     echo "=== 5 [$tgt]. Test 1: Pure-Sapphire Sans-IO Client <-> Server + Negative Security Suite ==="
     timeout 15 $RUN_PFX "$TMP/test_sansio_${tgt}"
-    echo "PASS [$tgt]: Pure-Sapphire sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 6 negative security checks incl. sni_len==0 fail-closed)"
+    echo "PASS [$tgt]: Pure-Sapphire sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 6 negative security checks incl. sni_len==0 fail-closed, verify_flags opt-in overrides)"
 
     echo "=== 6 [$tgt]. Test 2: LIVE OpenSSL 3.5.8 s_server <-> Pure-Sapphire HTTPS Client ==="
     for cert_mode in p256 rsa p384 rsa_big_sha384 rsa_pss_sha512; do

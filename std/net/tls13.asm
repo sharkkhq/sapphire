@@ -91,6 +91,10 @@ TLS_ALERT_WARNING      = 1
 TLS_ALERT_FATAL        = 2
 TLS_ALERT_CLOSE_NOTIFY = 0
 
+// Client certificate verification flags (Tls13ClientCfg.verify_flags)
+TLS_VERIFY_SKIP_HOSTNAME      = 1
+TLS_VERIFY_INSECURE_NO_VERIFY = 2
+
 // Internal buffer sizes in Tls13Conn
 TLS_LEAF_DER_CAP = 4096
 TLS_HS_BUF_CAP   = 12288
@@ -109,7 +113,7 @@ struct Tls13ClientCfg, layout=c
 	now_unix:    i64            // +40  i64        current Unix timestamp for cert validity
 	seed32:      u64            // +48  *const u8  32-byte CSPRNG seed
 	cipher_pref: u32            // +56  u32        0=both, 0x1301, or 0x1303
-	_pad:        u32            // +60
+	verify_flags: u32           // +60  u32        TLS_VERIFY_* bitmask (0 = fail-closed full verify)
 end
 assert Tls13ClientCfg.SIZE == 64
 assert Tls13ClientCfg.sni_ptr == 0
@@ -120,6 +124,7 @@ assert Tls13ClientCfg.roots_count == 32
 assert Tls13ClientCfg.now_unix == 40
 assert Tls13ClientCfg.seed32 == 48
 assert Tls13ClientCfg.cipher_pref == 56
+assert Tls13ClientCfg.verify_flags == 60
 
 struct Tls13ServerCfg, layout=c
 	cert_der:       u64         // +0   *const u8  server leaf cert DER
@@ -1653,36 +1658,49 @@ tls13_client_handle_cert:
 									a2 += Tls13Conn.peer_cert
 									invoke x509.parse
 									if rv ~= 0 then
-										// Verify full chain + validity + hostname
+										// Optional cfg.verify_flags: TLS_VERIFY_INSECURE_NO_VERIFY skips
+										// chain/validity/hostname checks; the leaf cert stays parsed so the
+										// CertificateVerify signature still binds the handshake transcript.
 										t1 = mem64[conn_s + Tls13Conn.cfg_ptr]
-										addr_stack @t0, frame.ders
-										mem64[stack + frame.vreq + x509.X509VerifyReq.chain_ders] = t0
-										addr_stack @t0, frame.lens
-										mem64[stack + frame.vreq + x509.X509VerifyReq.chain_lens] = t0
-										mem64[stack + frame.vreq + x509.X509VerifyReq.chain_count] = count_s
-										t0 = mem64[t1 + Tls13ClientCfg.roots_ders]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.root_ders] = t0
-										t0 = mem64[t1 + Tls13ClientCfg.roots_lens]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.root_lens] = t0
-										t0 = mem64[t1 + Tls13ClientCfg.roots_count]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.root_count] = t0
-										t0 = mem64[t1 + Tls13ClientCfg.now_unix]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.now_unix] = t0
-										t0 = mem64[t1 + Tls13ClientCfg.sni_ptr]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.host] = t0
-										t0 = mem64[t1 + Tls13ClientCfg.sni_len]
-										mem64[stack + frame.vreq + x509.X509VerifyReq.host_len] = t0
-										t0 = 0
-										mem64[stack + frame.vreq + x509.X509VerifyReq.flags] = t0
-
-										addr_stack @a0, frame.vreq
-										invoke x509.verify_chain
-										if rv ~= 0 then
+										t0 = mem32[t1 + Tls13ClientCfg.verify_flags]
+										t0 &= TLS_VERIFY_INSECURE_NO_VERIFY
+										if t0 ~= 0 then
 											t0 = TLS_ST_WAIT_CV
 											mem32[conn_s + Tls13Conn.state] = t0:32
 											ok_s = 1
 										else
-											ok_s = 0
+											// Verify full chain + validity + hostname
+											t1 = mem64[conn_s + Tls13Conn.cfg_ptr]
+											addr_stack @t0, frame.ders
+											mem64[stack + frame.vreq + x509.X509VerifyReq.chain_ders] = t0
+											addr_stack @t0, frame.lens
+											mem64[stack + frame.vreq + x509.X509VerifyReq.chain_lens] = t0
+											mem64[stack + frame.vreq + x509.X509VerifyReq.chain_count] = count_s
+											t0 = mem64[t1 + Tls13ClientCfg.roots_ders]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.root_ders] = t0
+											t0 = mem64[t1 + Tls13ClientCfg.roots_lens]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.root_lens] = t0
+											t0 = mem64[t1 + Tls13ClientCfg.roots_count]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.root_count] = t0
+											t0 = mem64[t1 + Tls13ClientCfg.now_unix]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.now_unix] = t0
+											t0 = mem64[t1 + Tls13ClientCfg.sni_ptr]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.host] = t0
+											t0 = mem64[t1 + Tls13ClientCfg.sni_len]
+											mem64[stack + frame.vreq + x509.X509VerifyReq.host_len] = t0
+											t0 = mem32[t1 + Tls13ClientCfg.verify_flags]
+											t0 &= TLS_VERIFY_SKIP_HOSTNAME
+											mem64[stack + frame.vreq + x509.X509VerifyReq.flags] = t0
+
+											addr_stack @a0, frame.vreq
+											invoke x509.verify_chain
+											if rv ~= 0 then
+												t0 = TLS_ST_WAIT_CV
+												mem32[conn_s + Tls13Conn.state] = t0:32
+												ok_s = 1
+											else
+												ok_s = 0
+											end
 										end
 									else
 										ok_s = 0
