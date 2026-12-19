@@ -18,7 +18,7 @@ The reference implementation lives in the Sapphire standard library (no external
 
 | Module | Hydro Source | Regions | Purpose |
 | :--- | :--- | :--- | :--- |
-| `std/gfx/tex.asm` | `tools/formats/tex.hydro` | `decode`, `encode`, `text` | `TEX1` container: `decode` holds pure validation, `mip_layout*`, `open_header`, `get_mip_desc`, `validate`, and `decode_mip`; `encode` holds `encode` (and emits `decode` once for shared helpers); `text` is the backward-compatible umbrella emitting `decode` once + `encode` once. Emit `tex.decode` alone for read-only consumers with zero encoder code. |
+| `std/gfx/tex.asm` | `tools/formats/tex.hydro` | `decode`, `encode`, `text` | `TEX1` container: `decode` holds pure validation, `mip_layout*`, `open_header`, `get_mip_desc`, `validate`, `decode_mip`, `decode_mip_ex`, and `tex_corphish_dec_scratch`; `encode` holds `encode`, `tex_corphish_enc_scratch` (and emits `decode` once for shared helpers); `text` is the backward-compatible umbrella emitting `decode` once + `encode` once. Emit `tex.decode` alone for read-only consumers with zero encoder code. Depends on `std/compress/corphish.asm` for `TEX_COMP_CORPHISH`. |
 | `std/gfx/tex_codec.asm` | `tools/formats/tex_codec.hydro` | `decode`, `encode`, `text` | GPU block codecs: `decode` holds pure decoders (`decode_bc1/3/4/5/7`, `decode_astc_4x4`, `decode_blocks`) and the shared helpers they call; `encode` holds `encode_bc1/3/4/5/7`, `encode_astc_4x4`, `encode_blocks` (emits `decode` once for shared helpers); `text` is the backward-compatible umbrella emitting `decode` once + `encode` once. Emit `tex_codec.decode` alone for decode-only consumers with zero encoder code. |
 | `std/gfx/tex_mip.asm` | `tools/formats/tex_mip.hydro` | `text` | Freestanding RGBA8 2× polyphase mip downsampler (`downsample_mip`, `measure_alpha_coverage`, `preserve_alpha_coverage`). |
 
@@ -91,11 +91,39 @@ Integrity coverage:
 - `2` = `TEX_WRAP_CLAMP_EDGE`
 - `3` = `TEX_WRAP_CLAMP_BORDER`
 
-### 3.5 Compression Modes (`0..2`)
+### 3.5 Compression Modes (`0..3`)
 
 - `0` = `TEX_COMP_NONE` (raw uncompressed GPU upload bytes; `stored_bytes == uncompressed_bytes`)
 - `1` = `TEX_COMP_LZ4` (standard LZ4 block)
 - `2` = `TEX_COMP_ZSTD` (RFC 8878 Zstandard frame)
+- `3` = `TEX_COMP_CORPHISH` (CRPH v1.0 frame via `std/compress/corphish.asm`; per-mip tier/facade selection, frame checksum enabled)
+
+#### `TEX_COMP_CORPHISH` Per-Mip Parameters
+
+`TexMipInput` (24 B, ABI-preserving) carries per-mip Corphish controls in previously reserved bytes:
+
+| Offset | Size | Field | Semantics |
+| :--- | ---: | :--- | :--- |
+| `0x10` | 1 | `compression` | `0..3` (`TEX_COMP_CORPHISH` = 3) |
+| `0x11` | 1 | `corphish_tier` | `0` defaults to `TIER_VICE_GRIP` (4); explicit Corphish tiers `1..6` (`RLE`..`ENDEAVOR`) supported (use `TEX_COMP_NONE` for raw). Invalid `> 6` returns `ERR_INVAL`. |
+| `0x12` | 1 | `corphish_facade` | `0` auto-hints from `TexEncodeOpts.pixel_format` and tier (`FACADE_NONE` for `TIER_RLE`); non-zero values must be `1..10` for tiers `2..6`, or `FACADE_AUTO` (255) for `TIER_ENDEAVOR` (6). Invalid combinations return `ERR_INVAL`. |
+| `0x13` | 5 | `_pad` | Must be zero (`TexMipInput` total remains 24 B). |
+
+Auto-hinted facades (`corphish_facade == 0`):
+
+| Pixel Format(s) | `TIER_RLE` (1) | Tiers `2..5` | `TIER_ENDEAVOR` (6) |
+| :--- | :--- | :--- | :--- |
+| `BC1`, `BC4` | `FACADE_NONE` (0) | `FACADE_BCN_8B` (9) | `FACADE_AUTO` (255) |
+| `BC2`, `BC3`, `BC5`, `BC6H_UF16`, `BC7`, `ASTC_4X4` | `FACADE_NONE` (0) | `FACADE_BCN_16B` (10) | `FACADE_AUTO` (255) |
+| `RGBA8`, `RGBA8_SNORM` | `FACADE_NONE` (0) | `FACADE_SHUFFLE4` (5) | `FACADE_AUTO` (255) |
+| `RGBA16F` | `FACADE_NONE` (0) | `FACADE_SHUFFLE8` (6) | `FACADE_AUTO` (255) |
+
+Encoder behavior for `TEX_COMP_CORPHISH`:
+
+- `quantum_log`: `15` when mip bytes `<= 32768`, `16` when `<= 65536`, else `17` (keeps legacy `decode_mip` within `TEX_CORPHISH_DEC_SCRATCH_BYTES = 294912`).
+- Calls `crph.compress` with `flags = FLAG_FRAME_CHECKSUM`, `tier`, `quantum_log`, and `facade_mode`.
+- Requires `comp_scratch != nil` and `comp_cap >= tex_corphish_enc_scratch(tier, mip_bytes)`; otherwise returns `ERR_INVAL` (matching `TEX_COMP_ZSTD`). Compression/capacity failure from Corphish returns `ERR_NOSPC`.
+- `tex_corphish_enc_scratch(tier, mip_bytes)` resolves `tier == 0` to Vice Grip (4) and returns `crph.enc_scratch_size(resolved_tier, quantum_log)`.
 
 ### 3.6 Header Flags (`TEX_F_KNOWN_MASK = 0x0000_001F`)
 
@@ -152,7 +180,7 @@ Any bit outside `0x0000_001F` MUST be rejected with `ERR_INVAL`.
 | `0x08` | 4 | `stored_bytes` | `u32` | `> 0`; `== uncompressed_bytes` if `compression == 0` |
 | `0x0C` | 4 | `uncompressed_bytes` | `u32` | Must match exact `mip_layout` total bytes (§5) |
 | `0x10` | 1 | `mip_level` | `u8` | Must equal `(mip_count - 1) - i` |
-| `0x11` | 1 | `compression` | `u8` | `0..2` |
+| `0x11` | 1 | `compression` | `u8` | `0..3` (`NONE`, `LZ4`, `ZSTD`, `CORPHISH`) |
 | `0x12` | 2 | `flags` | `u16` | Must be `0` |
 | `0x14` | 4 | `row_pitch_bytes` | `u32` | Must match exact `mip_layout` row pitch (§5) |
 | `0x18` | 4 | `slice_pitch_bytes` | `u32` | Must match exact `mip_layout` slice pitch (§5) |
@@ -190,6 +218,29 @@ total_bytes = slice_sz * md
 1. **Snapshot-before-validate**: Readers copy `TexHeader` and each `TexMipDesc` into private local storage before validating any field, preventing TOCTOU races on shared/memory-mapped buffers and supporting arbitrary unaligned buffer addresses.
 2. **Strict tail-first order & non-overlap**: Entry `i` must satisfy `mip_level == (mip_count - 1) - i` and `data_off >= prev_end` (starting from `prev_end = payload_off`), guaranteeing O(N) non-overlapping span verification.
 3. **Deterministic encoding**: All padding bytes in Page 0, between the mip table and `payload_off`, and between 64-byte-aligned mip payloads are zero-filled so identical inputs always produce bit-identical `.tex` files across all hosts.
+
+### 6.1 Explicit Mip Decoder Descriptor (`TexDecodeMipReq`, 56 B)
+
+For arbitrary Corphish `quantum_log` values (`15..20`), callers pass explicit scratch capacity using `decode_mip_ex(req: *const TexDecodeMipReq)`:
+
+| Offset | Size | Field | Type | Semantics |
+| :--- | ---: | :--- | :--- | :--- |
+| `0x00` | 8 | `buf` | `*const u8` | Container buffer base |
+| `0x08` | 8 | `len` | `usize` | Available bytes at `buf` |
+| `0x10` | 8 | `desc` | `*const TexMipDesc` | Mip descriptor to validate/decode |
+| `0x18` | 8 | `dst` | `*u8` | Decoded mip destination |
+| `0x20` | 8 | `dst_cap` | `usize` | Destination capacity (must be `>= uncompressed_bytes`) |
+| `0x28` | 8 | `scratch` | `*u8` | Decode scratch for ZSTD/CORPHISH |
+| `0x30` | 8 | `scratch_cap` | `usize` | Explicit scratch capacity in bytes |
+
+`decode_mip_ex` returns `ERR_INVAL` for null pointers, non-zero `desc.flags`, compression `> 3`, or zero stored/uncompressed sizes; `ERR_NOSPC` for insufficient `dst_cap` or scratch capacity (`scratch_cap < need`); `ERR_CORRUPT` for bounds, `mip_crc32c`, frame header/size mismatch, decompression failure, or output-length mismatch. For `TEX_COMP_CORPHISH`, `need = crph.decompress_scratch_size(fh.quantum_log)`; nil or undersized scratch returns `ERR_NOSPC` (never overflows caller scratch). For `TEX_COMP_ZSTD`, nil scratch returns `ERR_INVAL` and `scratch_cap < TEX_ZSTD_DEC_SCRATCH_BYTES` returns `ERR_NOSPC`.
+
+Legacy 6-argument `decode_mip(buf, len, desc, dst, dst_cap, scratch)` delegates to `decode_mip_ex` with fixed scratch capacities: `TEX_ZSTD_DEC_SCRATCH_BYTES` (147456) for ZSTD and `TEX_CORPHISH_DEC_SCRATCH_BYTES` (294912, `qlog <= 17`) for Corphish. Nil scratch still returns `ERR_INVAL` for ZSTD/CORPHISH, and a malicious Corphish frame with `qlog >= 18` is rejected with `ERR_NOSPC`.
+
+Scratch helpers:
+
+- `tex_corphish_dec_scratch(buf, len, desc) -> usize`: validates `buf`/`desc`, `desc.compression == TEX_COMP_CORPHISH`, payload bounds, and parses `crph.FrameHeader` via `crph.frame_info`, returning `crph.decompress_scratch_size(fh.quantum_log)` (0 on error or non-Corphish).
+- `tex_corphish_enc_scratch(tier, mip_bytes) -> usize`: resolves `tier == 0` to Vice Grip (4), selects `quantum_log` (`15`/`16`/`17`), and returns `crph.enc_scratch_size(tier, qlog)`.
 
 ---
 

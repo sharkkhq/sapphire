@@ -735,33 +735,38 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 	// Full mip-chain streaming path (`TEX_MIP_ALL`): decode & upload EVERY mip 0..hdr.mip_count-1
 	// via portable `bf.upload_tex_mip` (native SW_4KB_S on AMD, linear 16B/64B on CPU/Metal/Adreno!).
 	if load_all then
-		local any_zstd: bool = false
+		local dec_need_all: u64 = 0
 		for mz in 0 ..< (hdr.mip_count as u32) do
 			local mdz: tex.TexMipDesc
 			if tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mz as u8, &mdz) == tex.OK then
 				if mdz.compression == tex.TEX_COMP_ZSTD then
-					any_zstd = true
+					local zn: u64 = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+					if zn > dec_need_all then dec_need_all = zn end
+				elseif mdz.compression == tex.TEX_COMP_CORPHISH then
+					local cn: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdz) as u64
+					if cn == 0 then
+						bf.free_texture(desc.dev, desc.out_tex)
+						return bt.ERR_INVALID
+					end
+					local cna: u64 = _align64(cn)
+					if cna > dec_need_all then dec_need_all = cna end
 				end
 			end
 		end
 		local raw_need_all: u64 = _align64(layout.total_bytes as u64)
-		local zstd_need_all: u64 = 0
-		if any_zstd then
-			zstd_need_all = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
-		end
 		local rgba_need_all: u64 = 0
 		if fmap.needs_sw_decode ~= 0 then
 			rgba_need_all = _align64((layout.width as u64) * (layout.height as u64) * 4)
 		end
-		if desc.scratch == nil or desc.scratch_cap < (raw_need_all + rgba_need_all + zstd_need_all) then
+		if desc.scratch == nil or desc.scratch_cap < (raw_need_all + rgba_need_all + dec_need_all) then
 			bf.free_texture(desc.dev, desc.out_tex)
 			return bt.ERR_OOM
 		end
 		local raw_p: *u8 = desc.scratch
 		local rgba_p: *u8 = ((desc.scratch as usize) + (raw_need_all as usize)) as *u8
-		local zstd_p: *u8 = nil
-		if any_zstd then
-			zstd_p = ((desc.scratch as usize) + ((raw_need_all + rgba_need_all) as usize)) as *u8
+		local dec_p: *u8 = nil
+		if dec_need_all > 0 then
+			dec_p = ((desc.scratch as usize) + ((raw_need_all + rgba_need_all) as usize)) as *u8
 		end
 
 		for mi in 0 ..< (hdr.mip_count as u32) do
@@ -777,9 +782,16 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 				bf.free_texture(desc.dev, desc.out_tex)
 				return _map_tex_err(trc)
 			end
-			local zarg: *u8 = nil
-			if md.compression == tex.TEX_COMP_ZSTD then zarg = zstd_p end
-			trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &md, raw_p, ml.total_bytes as usize, zarg)
+			local dreq_m: tex.TexDecodeMipReq = {
+				buf         = desc.tex_buf,
+				len         = desc.tex_len as usize,
+				desc        = &md,
+				dst         = raw_p,
+				dst_cap     = ml.total_bytes as usize,
+				scratch     = dec_p,
+				scratch_cap = dec_need_all as usize
+			}
+			trc = tex.decode_mip_ex(&dreq_m)
 			if trc ~= tex.OK then
 				bf.free_texture(desc.dev, desc.out_tex)
 				return _map_tex_err(trc)
@@ -856,11 +868,18 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		return bt.OK
 	end
 
-	// Partition caller scratch: [mip_raw (aligned 64B)] [rgba_tmp (if sw decode)] [zstd_scratch (if ZSTD)]
+	// Partition caller scratch: [mip_raw (aligned 64B)] [rgba_tmp (if sw decode)] [dec_scratch (if ZSTD/CORPHISH)]
 	local raw_need: u64 = _align64(layout.total_bytes as u64)
-	local zstd_need: u64 = 0
+	local dec_need: u64 = 0
 	if mdesc.compression == tex.TEX_COMP_ZSTD then
-		zstd_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+		dec_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+	elseif mdesc.compression == tex.TEX_COMP_CORPHISH then
+		local cn1: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdesc) as u64
+		if cn1 == 0 then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return bt.ERR_INVALID
+		end
+		dec_need = _align64(cn1)
 	end
 	local rgba_bytes: u64 = (layout.width as u64) * (layout.height as u64) * 4
 	local rgba_need: u64 = 0
@@ -869,7 +888,7 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 	end
 
 	// Fast zero-scratch native path if uncompressed/LZ4 and driver pitch == TEX1 row_pitch
-	if fmap.needs_sw_decode == 0 and zstd_need == 0 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
+	if fmap.needs_sw_decode == 0 and dec_need == 0 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
 		local dst_ptr = desc.out_tex.cpu_va as *u8
 		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, dst_ptr, layout.total_bytes as usize, nil)
 		if trc ~= tex.OK then
@@ -879,7 +898,7 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		return bt.OK
 	end
 
-	local total_scratch: u64 = raw_need + rgba_need + zstd_need
+	local total_scratch: u64 = raw_need + rgba_need + dec_need
 	if desc.scratch == nil or desc.scratch_cap < total_scratch then
 		bf.free_texture(desc.dev, desc.out_tex)
 		return bt.ERR_OOM
@@ -887,13 +906,22 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 
 	local raw_ptr: *u8 = desc.scratch
 	local rgba_ptr: *u8 = ((desc.scratch as usize) + (raw_need as usize)) as *u8
-	local zstd_ptr: *u8 = nil
-	if zstd_need > 0 then
-		zstd_ptr = ((desc.scratch as usize) + ((raw_need + rgba_need) as usize)) as *u8
+	local dec_ptr: *u8 = nil
+	if dec_need > 0 then
+		dec_ptr = ((desc.scratch as usize) + ((raw_need + rgba_need) as usize)) as *u8
 	end
 
-	// Decode mip (handles NONE / LZ4 / ZSTD + verifies mip_crc32c!)
-	trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, raw_ptr, layout.total_bytes as usize, zstd_ptr)
+	// Decode mip (handles NONE / LZ4 / ZSTD / CORPHISH + verifies mip_crc32c!)
+	local dreq_s: tex.TexDecodeMipReq = {
+		buf         = desc.tex_buf,
+		len         = desc.tex_len as usize,
+		desc        = &mdesc,
+		dst         = raw_ptr,
+		dst_cap     = layout.total_bytes as usize,
+		scratch     = dec_ptr,
+		scratch_cap = dec_need as usize
+	}
+	trc = tex.decode_mip_ex(&dreq_s)
 	if trc ~= tex.OK then
 		bf.free_texture(desc.dev, desc.out_tex)
 		return _map_tex_err(trc)
@@ -1024,7 +1052,7 @@ export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc)
 	else
 		// Compressed SPK1 blob: carve aligned tex_buf from front of caller scratch
 		local need_buf: u64 = _align64(loc.logical_bytes)
-		if desc.scratch == nil or desc.scratch_cap < need_buf then
+		if need_buf < loc.logical_bytes or desc.scratch == nil or desc.scratch_cap < need_buf then
 			return bt.ERR_OOM
 		end
 		local dst_buf: *u8 = desc.scratch

@@ -12,6 +12,7 @@
 #        truncation, unaligned LZ4 comp_scratch -> ERR_INVAL)
 #      - semantic downsample_mip (SRGB_ALBEDO, LINEAR, NORMAL, ALPHA_COVERAGE + preserve_alpha_coverage)
 #      - GPU block codecs (BC1, BC3, BC4, BC5, BC7, ASTC_4X4) encode+decode round-trip & Khronos golden vectors
+#      - TEX_COMP_CORPHISH per-mip compression with BCn/Shuffle facades, decode_mip_ex & scratch helpers + negatives
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 source "$(dirname "$0")/test_common.sh"
@@ -85,6 +86,7 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as crph
 import "std/gfx/tex.asm" as tex
 import "std/gfx/tex_mip.asm" as tex_mip
 import "std/gfx/tex_codec.asm" as tex_codec
@@ -95,6 +97,9 @@ export tex_open_header
 export tex_get_mip_desc
 export tex_validate
 export tex_decode_mip
+export tex_decode_mip_ex
+export tex_corphish_dec_scratch
+export tex_corphish_enc_scratch
 export tex_encode
 export tex_measure_alpha_coverage
 export tex_preserve_alpha_coverage
@@ -116,10 +121,11 @@ export tex_decode_blocks
 
 region text, exec, align=16
 	emit smem.text
-	emit crc32c.text
+	emit_once crc32c.text
 	emit blake3.text
 	emit lz4.text
 	emit zstd.text
+	emit crph.text
 	emit tex.text
 	emit tex_mip.text
 	emit tex_codec.text
@@ -129,6 +135,9 @@ region text, exec, align=16
 	alias tex_get_mip_desc = tex.get_mip_desc
 	alias tex_validate = tex.validate
 	alias tex_decode_mip = tex.decode_mip
+	alias tex_decode_mip_ex = tex.decode_mip_ex
+	alias tex_corphish_dec_scratch = tex.tex_corphish_dec_scratch
+	alias tex_corphish_enc_scratch = tex.tex_corphish_enc_scratch
 	alias tex_encode = tex.encode
 	alias tex_measure_alpha_coverage = tex_mip.measure_alpha_coverage
 	alias tex_preserve_alpha_coverage = tex_mip.preserve_alpha_coverage
@@ -148,7 +157,8 @@ region text, exec, align=16
 	alias tex_encode_blocks = tex_codec.encode_blocks
 	alias tex_decode_blocks = tex_codec.decode_blocks
 	align 16
-	emit crc32c.rodata
+	emit_once crc32c.rodata
+	emit_once crph.rodata
 end
 EOF
 
@@ -222,8 +232,8 @@ import "std/gfx/tex_codec.asm" as tex_codec
 
 export struct TestWorkspace
     b3_scratch:   [1872]u8
-    comp_scratch: [163840]u8
-    dec_scratch:  [147456]u8
+    comp_scratch: [1200000]u8
+    dec_scratch:  [294912]u8
     enc_buf:      [32768]u8
     enc_buf2:     [32768]u8
     unalign_buf:  [32784]u8
@@ -1714,6 +1724,350 @@ region text
         return 0
     end
 
+    // Helper: Corphish round-trip case (encode -> validate -> compressed size -> decode_mip + decode_mip_ex).
+    function _cor_roundtrip_case(
+        ws: *TestWorkspace,
+        fmt: u16,
+        w: u32,
+        h: u32,
+        tier: u8,
+        facade: u8
+    ): i64
+        local cs: u8 = tex.TEX_CS_LINEAR
+        if fmt == tex.TEX_FMT_BC1 or fmt == tex.TEX_FMT_BC3 or fmt == tex.TEX_FMT_BC7 then
+            cs = tex.TEX_CS_SRGB
+        end
+        local q: tex.TexMipQuery
+        q.pixel_format = fmt
+        q.dimension = tex.TEX_DIM_2D
+        q.mip_level = 0
+        q.width = w
+        q.height = h
+        q.depth_or_layers = 1
+        local lay: tex.TexMipLayout
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 1
+        end
+        local total: usize = lay.total_bytes as usize
+        if total > 4096 then
+            return 1
+        end
+        _fill_pattern(&ws.mip0_src[0], total, 0x3C)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = fmt
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = cs
+        opts.mip_count = 1
+        opts.tail_mip_count = 1
+        opts.page_shift = 12
+        opts.max_aniso = 8
+        opts.width = w
+        opts.height = h
+        opts.depth_or_layers = 1
+
+        local mips: [1]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = total as u64
+        mips[0].compression = tex.TEX_COMP_CORPHISH
+        mips[0].corphish_tier = tier
+        mips[0].corphish_facade = facade
+
+        local enc_need: usize = tex.tex_corphish_enc_scratch(tier as u32, total as u64)
+        if enc_need == 0 or enc_need > 1200000 then
+            return 2
+        end
+        if tier == 0 then
+            if enc_need ~= tex.tex_corphish_enc_scratch(4, total as u64) then
+                return 2
+            end
+        end
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 1200000
+        req.out_bytes = &out_len
+        if tex.encode(&req) ~= tex.OK then
+            return 3
+        end
+        if tex.validate(&ws.enc_buf[0], out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 4
+        end
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 5
+        end
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 5
+        end
+        if desc.compression ~= tex.TEX_COMP_CORPHISH or desc.uncompressed_bytes ~= lay.total_bytes then
+            return 5
+        end
+        if desc.stored_bytes >= desc.uncompressed_bytes then
+            return 6
+        end
+
+        local dec_need: usize = tex.tex_corphish_dec_scratch(&ws.enc_buf[0], out_len, &desc)
+        if dec_need ~= 98304 then
+            return 7
+        end
+        local nd: tex.TexMipDesc
+        tmp = smem.copy(&nd as *u8, &desc as *const u8, sizeof(tex.TexMipDesc))
+        nd.compression = tex.TEX_COMP_NONE
+        if tex.tex_corphish_dec_scratch(&ws.enc_buf[0], out_len, &nd) ~= 0 then
+            return 7
+        end
+        if tex.tex_corphish_dec_scratch(nil, out_len, &desc) ~= 0 then
+            return 7
+        end
+        if tex.tex_corphish_dec_scratch(&ws.enc_buf[0], out_len, nil) ~= 0 then
+            return 7
+        end
+
+        tmp = smem.zero(&ws.dec_buf[0], 4096)
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 8
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], total) then
+            return 8
+        end
+
+        tmp = smem.zero(&ws.dec_buf[0], 4096)
+        local dreq: tex.TexDecodeMipReq
+        dreq.buf = &ws.enc_buf[0]
+        dreq.len = out_len
+        dreq.desc = &desc
+        dreq.dst = &ws.dec_buf[0]
+        dreq.dst_cap = 4096
+        dreq.scratch = &ws.dec_scratch[0]
+        dreq.scratch_cap = dec_need
+        if tex.decode_mip_ex(&dreq) ~= tex.OK then
+            return 9
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], total) then
+            return 9
+        end
+        return 0
+    end
+
+    // Test 9: TEX_COMP_CORPHISH round-trips with auto-hinted BCn/Shuffle facades + TIER_ENDEAVOR.
+    export function test_corphish_roundtrip(ws: *TestWorkspace): i64
+        local rc: i64 = _cor_roundtrip_case(ws, tex.TEX_FMT_BC1, 64, 64, 0, 0)
+        if rc ~= 0 then
+            return 900 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_BC3, 64, 64, 0, 0)
+        if rc ~= 0 then
+            return 915 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_BC7, 64, 64, 0, 0)
+        if rc ~= 0 then
+            return 930 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_RGBA8, 32, 32, 0, 0)
+        if rc ~= 0 then
+            return 945 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_RGBA16F, 16, 32, 0, 0)
+        if rc ~= 0 then
+            return 960 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_BC7, 64, 64, 6, 255)
+        if rc ~= 0 then
+            return 975 + rc
+        end
+        rc = _cor_roundtrip_case(ws, tex.TEX_FMT_RGBA8, 32, 32, 6, 0)
+        if rc ~= 0 then
+            return 990 + rc
+        end
+        return 0
+    end
+
+    // Test 10: TEX_COMP_CORPHISH negative checks (scratch caps, nil scratch, corrupt payload, qlog > 17).
+    export function test_corphish_negative(ws: *TestWorkspace): i64
+        local q: tex.TexMipQuery
+        q.pixel_format = tex.TEX_FMT_BC7
+        q.dimension = tex.TEX_DIM_2D
+        q.mip_level = 0
+        q.width = 64
+        q.height = 64
+        q.depth_or_layers = 1
+        local lay: tex.TexMipLayout
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 850
+        end
+        local total: usize = lay.total_bytes as usize
+        _fill_pattern(&ws.mip0_src[0], total, 0x3C)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_BC7
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = tex.TEX_CS_SRGB
+        opts.mip_count = 1
+        opts.tail_mip_count = 1
+        opts.page_shift = 12
+        opts.max_aniso = 8
+        opts.width = 64
+        opts.height = 64
+        opts.depth_or_layers = 1
+
+        local mips: [1]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = total as u64
+        mips[0].compression = tex.TEX_COMP_CORPHISH
+        mips[0].corphish_tier = 0
+        mips[0].corphish_facade = 0
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 1200000
+        req.out_bytes = &out_len
+
+        // Invalid corphish_tier (> 6) -> ERR_INVAL
+        mips[0].corphish_tier = 7
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 850
+        end
+        // Invalid corphish_facade (11, not 0..10 or 255) -> ERR_INVAL
+        mips[0].corphish_tier = 0
+        mips[0].corphish_facade = 11
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 851
+        end
+        // Undersized encode scratch -> ERR_INVAL (matches TEX_COMP_ZSTD)
+        mips[0].corphish_facade = 0
+        req.comp_cap = 1024
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 852
+        end
+        // Nil encode scratch -> ERR_INVAL
+        req.comp_cap = 1200000
+        req.comp_scratch = nil
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 853
+        end
+        req.comp_scratch = &ws.comp_scratch[0]
+        if tex.encode(&req) ~= tex.OK then
+            return 854
+        end
+
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 855
+        end
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 856
+        end
+        local dec_need: usize = tex.tex_corphish_dec_scratch(&ws.enc_buf[0], out_len, &desc)
+        if dec_need ~= 98304 then
+            return 857
+        end
+
+        local dreq: tex.TexDecodeMipReq
+        dreq.buf = &ws.enc_buf[0]
+        dreq.len = out_len
+        dreq.desc = &desc
+        dreq.dst = &ws.dec_buf[0]
+        dreq.dst_cap = 4096
+        dreq.scratch = &ws.dec_scratch[0]
+        dreq.scratch_cap = dec_need - 1
+        // Undersized decode scratch_cap in decode_mip_ex -> ERR_NOSPC
+        if tex.decode_mip_ex(&dreq) ~= tex.ERR_NOSPC then
+            return 858
+        end
+        dreq.scratch_cap = 0
+        if tex.decode_mip_ex(&dreq) ~= tex.ERR_NOSPC then
+            return 859
+        end
+        // Nil scratch in decode_mip_ex -> ERR_NOSPC (never overflows caller scratch)
+        dreq.scratch = nil
+        dreq.scratch_cap = dec_need
+        if tex.decode_mip_ex(&dreq) ~= tex.ERR_NOSPC then
+            return 860
+        end
+        // Nil scratch in legacy decode_mip -> ERR_INVAL
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, nil) ~= tex.ERR_INVAL then
+            return 861
+        end
+        dreq.scratch = &ws.dec_scratch[0]
+
+        // Flipped compressed byte without CRC update -> ERR_CORRUPT (mip CRC)
+        tmp = smem.copy(&ws.enc_buf2[0], &ws.enc_buf[0], out_len)
+        local flip_off: u64 = desc.data_off + (desc.stored_bytes as u64) - 1
+        local flip_p: *u8 = _ptr_mut_add(&ws.enc_buf2[0], flip_off)
+        flip_p.* = flip_p.* ^ 1
+        dreq.buf = &ws.enc_buf2[0]
+        if tex.decode_mip_ex(&dreq) ~= tex.ERR_CORRUPT then
+            return 862
+        end
+
+        // Recompute mip CRC after flip -> Corphish frame checksum rejection -> ERR_CORRUPT
+        local bad_desc: tex.TexMipDesc
+        tmp = smem.copy(&bad_desc as *u8, &desc as *const u8, sizeof(tex.TexMipDesc))
+        bad_desc.mip_crc32c = crc32c.hash(_ptr_const_add(&ws.enc_buf2[0], desc.data_off), desc.stored_bytes as usize)
+        local dreq2: tex.TexDecodeMipReq
+        dreq2.buf = &ws.enc_buf2[0]
+        dreq2.len = out_len
+        dreq2.desc = &bad_desc
+        dreq2.dst = &ws.dec_buf[0]
+        dreq2.dst_cap = 4096
+        dreq2.scratch = &ws.dec_scratch[0]
+        dreq2.scratch_cap = dec_need
+        if tex.decode_mip_ex(&dreq2) ~= tex.ERR_CORRUPT then
+            return 863
+        end
+
+        // Mutate Corphish wire frame quantum_log (offset +6) to 18: helper reports 557056,
+        // legacy decode_mip caps at 294912 -> ERR_NOSPC
+        tmp = smem.copy(&ws.enc_buf2[0], &ws.enc_buf[0], out_len)
+        local qlog_p: *u8 = _ptr_mut_add(&ws.enc_buf2[0], desc.data_off + 6)
+        qlog_p.* = 18
+        local qlog_desc: tex.TexMipDesc
+        tmp = smem.copy(&qlog_desc as *u8, &desc as *const u8, sizeof(tex.TexMipDesc))
+        qlog_desc.mip_crc32c = crc32c.hash(_ptr_const_add(&ws.enc_buf2[0], desc.data_off), desc.stored_bytes as usize)
+        if tex.tex_corphish_dec_scratch(&ws.enc_buf2[0], out_len, &qlog_desc) ~= 557056 then
+            return 864
+        end
+        if tex.decode_mip(&ws.enc_buf2[0], out_len, &qlog_desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.ERR_NOSPC then
+            return 865
+        end
+        dreq2.buf = &ws.enc_buf2[0]
+        dreq2.desc = &qlog_desc
+        dreq2.scratch_cap = 294912
+        if tex.decode_mip_ex(&dreq2) ~= tex.ERR_NOSPC then
+            return 866
+        end
+
+        // decode_mip_ex with dst_cap too small -> ERR_NOSPC (baseline container restored)
+        tmp = smem.copy(&ws.enc_buf2[0], &ws.enc_buf[0], out_len)
+        dreq2.buf = &ws.enc_buf2[0]
+        dreq2.desc = &desc
+        dreq2.dst_cap = 63
+        dreq2.scratch_cap = dec_need
+        if tex.decode_mip_ex(&dreq2) ~= tex.ERR_NOSPC then
+            return 867
+        end
+        return 0
+    end
+
 end
 EOF
 
@@ -1729,6 +2083,7 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as crph
 import "std/gfx/tex.asm" as tex
 import "std/gfx/tex_mip.asm" as tex_mip
 import "std/gfx/tex_codec.asm" as tex_codec
@@ -1930,6 +2285,20 @@ host_main:
 			movi @a1, tn_8_e - tn_8
 			invoke run_case
 
+			addr @a0, workspace
+			invoke tc.test_corphish_roundtrip
+			a2 := r0
+			addr @a0, tn_9
+			movi @a1, tn_9_e - tn_9
+			invoke run_case
+
+			addr @a0, workspace
+			invoke tc.test_corphish_negative
+			a2 := r0
+			addr @a0, tn_10
+			movi @a1, tn_10_e - tn_10
+			invoke run_case
+
 			addr @t0, n_fail
 			t1 = mem64[t0]
 			if t1 == 0 then
@@ -1949,22 +2318,24 @@ host_main:
 
 emit osio.text
 emit smem.text
-emit crc32c.text
+emit_once crc32c.text
 emit blake3.text
 emit lz4.text
 emit zstd.text
+emit crph.text
 emit tex.text
 emit tex_mip.text
 emit tex_codec.text
 emit tc.text
 
 align 16
-emit crc32c.rodata
+emit_once crc32c.rodata
+emit_once crph.rodata
 
 s_pass:      byte "PASS: "
 s_fail:      byte "FAIL: "
 s_nl:        byte 10
-s_all_ok:    byte "ALL TEX1 TESTS PASSED (8/8)\n"
+s_all_ok:    byte "ALL TEX1 TESTS PASSED (10/10)\n"
 s_all_ok_e:
 s_some_fail: byte "TEX1 TEST SUITE FAILED\n"
 s_some_fail_e:
@@ -1985,6 +2356,10 @@ tn_7: byte "7. Semantic mip generation (sRGB EOTF/OETF, premul alpha, normal ren
 tn_7_e:
 tn_8: byte "8. Native GPU block codecs (BC1/BC3/BC4/BC5/BC7/ASTC_4X4) + NPOT PSNR + Void-Extent + punch-through + TEX1"
 tn_8_e:
+tn_9: byte "9. TEX_COMP_CORPHISH round-trip (BC1/BC3/BC7/RGBA8/RGBA16F auto facade + TIER_ENDEAVOR FACADE_AUTO)"
+tn_9_e:
+tn_10: byte "10. TEX_COMP_CORPHISH negatives (scratch caps, nil scratch, corrupt payload, invalid tier/facade, qlog > 17)"
+tn_10_e:
 
 text_end:
 align 0x1000

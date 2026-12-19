@@ -354,6 +354,8 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	if encode_single_mip_tex(&ea) ~= tex.OK then out.err_code = 16; return 16 end
 
 	local tex_bc7_p_len: usize = 0
+	ea.comp = tex.TEX_COMP_CORPHISH
+	ea.comp_cap = 1048576
 	ea.blk_ptr = blk_bc7_pat as *const u8; ea.blk_len = bc7_p_blk_len as u64
 	ea.dst = tex_bc7_p_buf; ea.out_len = &tex_bc7_p_len
 	if encode_single_mip_tex(&ea) ~= tex.OK then out.err_code = 17; return 17 end
@@ -550,9 +552,10 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	// Tier-1 patch.spk overriding tex/albedo_bc7.tex with vivid magenta/orange texture
 	local cfg1 = cfg0
 	cfg1.out_buf = patch_spk_buf; cfg1.out_cap = 131072
+	cfg1.work_cap = 2097152
 	cfg1.pack_tier = 1
 	if spk.spk_build_init(&st.b1, &cfg1) ~= spk.SPK_OK then out.err_code = 37; return 37 end
-	add_r.path = p_bc7; add_r.path_len = cstr_len(p_bc7); add_r.payload = tex_bc7_p_buf; add_r.payload_len = tex_bc7_p_len; add_r.codec = spk.SPK_COMP_LZ4
+	add_r.path = p_bc7; add_r.path_len = cstr_len(p_bc7); add_r.payload = tex_bc7_p_buf; add_r.payload_len = tex_bc7_p_len; add_r.codec = spk.SPK_COMP_CORPHISH
 	if spk.spk_build_add(&st.b1, &add_r) ~= spk.SPK_OK then out.err_code = 38; return 38 end
 	local patch_spk_len: usize = 0
 	if spk.spk_build_finish(&st.b1, &patch_spk_len) ~= spk.SPK_OK then out.err_code = 39; return 39 end

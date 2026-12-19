@@ -29,6 +29,7 @@ import "../hash/crc32c.asm" as crc32c
 import "../crypto/blake3.asm" as blake3
 import "../compress/lz4.asm" as lz4
 import "../compress/zstd.asm" as zstd
+import "../compress/corphish.asm" as crph
 import "../storage/spk.asm" as spk
 import "../storage/sidx.asm" as sidx
 import "../gfx/tex.asm" as tex
@@ -547,11 +548,15 @@ region pack_spk_deps, align=16
 	emit_once blake3.text
 	emit_once lz4.text
 	emit_once zstd.text
+	emit_once crph.rodata
+	emit_once crph.text
 	emit_once spk.decode
 	emit_once sidx.decode
 end
 
 region pack_tex_deps, align=16
+	emit_once crph.rodata
+	emit_once crph.text
 	emit_once tex.decode
 	emit_once tcodec.decode
 end
