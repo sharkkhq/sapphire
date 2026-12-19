@@ -19,6 +19,7 @@ import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/correlate.asm" as corr
 import "c_api.asm" as capi
 import "types.asm" as mtypes
 import "embedded_assets.asm" as eassets
@@ -246,6 +247,7 @@ struct Studio
 	active_frow:     i64
 	hist_buf:        wb.DynBuf
 	hist_len:        u64
+	ov:              corr.TraceOverlay
 end
 
 region text
@@ -450,6 +452,9 @@ function _xref_kind_name(k: u32): *const u8
 	if k == anal.XREF_JCC then return "jcc" as *const u8 end
 	if k == anal.XREF_DATA then return "data" as *const u8 end
 	if k == anal.XREF_STRING then return "str" as *const u8 end
+	if k == corr.XREF_BRANCH_OBS then return "obs_br" as *const u8 end
+	if k == corr.XREF_DYN_CALL then return "dyn_call" as *const u8 end
+	if k == corr.XREF_DYN_JMP then return "dyn_jmp" as *const u8 end
 	return "?" as *const u8
 end
 
@@ -1052,6 +1057,13 @@ function _refresh_sidebar(st: *Studio)
 		wb.db_push_cstr(&st.tmp, " syms | " as *const u8)
 		_push_human(&st.tmp, eng.img.str_cnt)
 		wb.db_push_cstr(&st.tmp, " strs" as *const u8)
+		if st.ov.loaded ~= 0 then
+			wb.db_push_cstr(&st.tmp, " | trace: " as *const u8)
+			wb.db_push_u64(&st.tmp, st.ov.total_events)
+			wb.db_push_cstr(&st.tmp, " events | " as *const u8)
+			wb.db_push_u64(&st.tmp, st.ov.hot_funcs)
+			wb.db_push_cstr(&st.tmp, " hot funcs" as *const u8)
+		end
 	else
 		wb.db_push_cstr(&st.tmp, "-" as *const u8)
 	end
@@ -1080,6 +1092,13 @@ function _refresh_sidebar(st: *Studio)
 			wb.db_push_cstr(&st.tmp, "  " as *const u8)
 			wb.db_push_u64(&st.tmp, f.insn_cnt as u64)
 			wb.db_push_u8(&st.tmp, 105 as u8)
+			if st.ov.loaded ~= 0 then
+				local fhits: u64 = corr.corr_func_hits(&st.ov, fidx)
+				if fhits > 0 then
+					wb.db_push_cstr(&st.tmp, "  x" as *const u8)
+					wb.db_push_u64(&st.tmp, fhits)
+				end
+			end
 			_set_text_wb(st, st.n_frows[r], &st.tmp)
 			_set_visible(st, st.n_frows[r], &st.frow_shown[r], true)
 			if fidx == st.func_idx then
@@ -1116,29 +1135,44 @@ end
 
 function _fill_target_and_cmt(st: *Studio, r: u64, va: u64, tgt: u64, cond: u32)
 	local eng: *Engine = &st.eng_a
+	local tgt_va: u64 = tgt
+	// Resolve observed dynamic indirect-call/jump target when static target is unknown
+	if st.ov.loaded ~= 0 and tgt_va == 0 then
+		local dok, didx = anal.anal_find_insn_va(&eng.anal, va)
+		if dok then
+			local dd: *const semir.DecInsn = anal.anal_insn_at(&eng.anal, didx)
+			if dd.cf == 4 or dd.cf == 5 then
+				local eb, ee = corr.corr_find_edges_from(&st.ov, va)
+				if eb < ee then
+					local de: *corr.DynEdge = corr.corr_edge_at(&st.ov, eb)
+					tgt_va = de.to_va
+				end
+			end
+		end
+	end
 	// Target token
 	wb.db_reset(&st.tmp)
 	if cond ~= 0 then
 		_fmt_cond(&st.tmp, cond)
-		if tgt ~= 0 then wb.db_push_u8(&st.tmp, 32 as u8) end
+		if tgt_va ~= 0 then wb.db_push_u8(&st.tmp, 32 as u8) end
 	end
 	local has_str: bool = false
-	if tgt ~= 0 then
+	if tgt_va ~= 0 then
 		wb.db_push_cstr(&st.tmp, "-> " as *const u8)
-		local fok, fidx_t = anal.anal_find_func_va(&eng.anal, tgt)
-		if fok and anal.anal_func_at(&eng.anal, fidx_t).va == tgt then
+		local fok, fidx_t = anal.anal_find_func_va(&eng.anal, tgt_va)
+		if fok and anal.anal_func_at(&eng.anal, fidx_t).va == tgt_va then
 			_func_name_at(eng, fidx_t, &st.tmp2)
 			wb.db_push_bytes(&st.tmp, st.tmp2.ptr as *const u8, st.tmp2.len)
 		else
-			_push_va(&st.tmp, tgt)
+			_push_va(&st.tmp, tgt_va)
 		end
 	end
 	_set_text_wb(st, st.n_dtgt[r], &st.tmp)
 
 	// Comment / string preview token
 	wb.db_reset(&st.tmp)
-	if tgt ~= 0 then
-		local sok, sidx = _find_string_at(&eng.img, tgt)
+	if tgt_va ~= 0 then
+		local sok, sidx = _find_string_at(&eng.img, tgt_va)
 		if sok then
 			local st_rec: *const ldr.ImgString = ldr.img_str_at(&eng.img, sidx)
 			local sp: *const u8 = &eng.img.raw[st_rec.file_off]
@@ -1162,6 +1196,20 @@ function _fill_target_and_cmt(st: *Studio, r: u64, va: u64, tgt: u64, cond: u32)
 		wb.db_push_cstr(&st.tmp, "; " as *const u8)
 		wb.db_push_cstr(&st.tmp, acmt)
 		has_str = false
+	end
+	// Observed execution hit count suffix [x<hits>]
+	if st.ov.loaded ~= 0 then
+		local iok, iidx = anal.anal_find_insn_va(&eng.anal, va)
+		if iok then
+			local ih: u64 = corr.corr_insn_hits(&st.ov, iidx)
+			if ih > 0 then
+				if st.tmp.len > 0 then wb.db_push_cstr(&st.tmp, "  " as *const u8) end
+				wb.db_push_cstr(&st.tmp, "[x" as *const u8)
+				wb.db_push_u64(&st.tmp, ih)
+				wb.db_push_u8(&st.tmp, 93 as u8)
+				has_str = false
+			end
+		end
 	end
 	_set_cmt_str(st, r, has_str)
 	_set_text_wb(st, st.n_dcmt[r], &st.tmp)
@@ -1239,6 +1287,10 @@ function _refresh_disas(st: *Studio)
 		end
 		if (f.flags & 1) ~= 0 then wb.db_push_cstr(&st.tmp, " | indirect-cf" as *const u8) end
 		if (f.flags & 4) ~= 0 then wb.db_push_cstr(&st.tmp, " | unknown-insns" as *const u8) end
+	end
+	if st.ov.loaded ~= 0 then
+		wb.db_push_cstr(&st.tmp, "  |  trace x" as *const u8)
+		wb.db_push_u64(&st.tmp, corr.corr_func_hits(&st.ov, st.func_idx))
 	end
 	_set_text_wb(st, st.n_fmeta, &st.tmp)
 	// Type + comment annotations
@@ -1381,10 +1433,18 @@ function _refresh_disas(st: *Studio)
 					end
 				end
 				_set_text_wb(st, st.n_dimm[r], &st.tmp)
-				// Target & Comment tokens
-				_fill_target_and_cmt(st, r, d.va, d.target, 0)
+				// Target & Comment tokens (resolve observed dynamic indirect target)
+				local row_tgt: u64 = d.target
+				if row_tgt == 0 and st.ov.loaded ~= 0 and (d.cf == 4 or d.cf == 5) then
+					local eb, ee = corr.corr_find_edges_from(&st.ov, d.va)
+					if eb < ee then
+						local de: *corr.DynEdge = corr.corr_edge_at(&st.ov, eb)
+						row_tgt = de.to_va
+					end
+				end
+				_fill_target_and_cmt(st, r, d.va, row_tgt, 0)
 				st.drow_va[r] = d.va
-				st.drow_tgt[r] = d.target
+				st.drow_tgt[r] = row_tgt
 				st.drow_valid[r] = 1
 			end
 			if st.selected_va ~= 0 and st.drow_va[r] == st.selected_va and st.selected_drow < 0 then
@@ -1514,6 +1574,8 @@ function _refresh_cfg(st: *Studio)
 			_pad1 = 0,
 			insns = eng.anal.insns_buf.ptr as *const semir.DecInsn,
 			insn_cnt = eng.anal.insn_cnt,
+			ov = &st.ov,
+			a = &eng.anal,
 		}
 		cfgr.render_cfg(&inp)
 		st.cfg_slot.node_id = st.n_cfg_view
@@ -1532,6 +1594,7 @@ function _refresh_cfg(st: *Studio)
 	local bbs2: *const anal.BbRec = st.cfg_bbs.ptr as *const anal.BbRec
 	local edges2: u64 = 0
 	local loops2: u64 = 0
+	local hot_blk2: u64 = 0
 	local j: u64 = 0
 	while j < bcnt2 do
 		local bb2: *const anal.BbRec = &bbs2[j]
@@ -1542,6 +1605,9 @@ function _refresh_cfg(st: *Studio)
 		if bb2.succ1 >= 0 then
 			edges2 += 1
 			if bb2.succ1 <= (j as i32) then loops2 += 1 end
+		end
+		if st.ov.loaded ~= 0 then
+			if corr.corr_bb_hits(&st.ov, &eng.anal, bb2) > 0 then hot_blk2 += 1 end
 		end
 		j += 1
 	end
@@ -1554,6 +1620,11 @@ function _refresh_cfg(st: *Studio)
 	wb.db_push_cstr(&st.tmp, " edges  |  " as *const u8)
 	wb.db_push_u64(&st.tmp, loops2)
 	wb.db_push_cstr(&st.tmp, " loop edges" as *const u8)
+	if st.ov.loaded ~= 0 then
+		wb.db_push_cstr(&st.tmp, "  |  trace: " as *const u8)
+		wb.db_push_u64(&st.tmp, hot_blk2)
+		wb.db_push_cstr(&st.tmp, " hot blocks" as *const u8)
+	end
 	_set_text_wb(st, st.n_cfg_head, &st.tmp)
 end
 
@@ -2099,17 +2170,52 @@ function _refresh_inspector(st: *Studio)
 		end
 		r += 1
 	end
-	// ---- Xrefs Out (span) ----
+	// ---- Xrefs Out (observed dynamic indirect edges first, then static span) ----
 	local flo, fhi = anal.anal_xrefs_from_span(&eng.anal, f.va, f.end_va)
+	local sc: u64 = fhi - flo
+	local dyn_cnt: u64 = 0
+	if st.ov.loaded ~= 0 then
+		local de_i: u64 = 0
+		while de_i < st.ov.edge_cnt do
+			local de0: *corr.DynEdge = corr.corr_edge_at(&st.ov, de_i)
+			if de0.from_va >= f.va and de0.from_va < f.end_va and (de0.kind == corr.XREF_DYN_CALL or de0.kind == corr.XREF_DYN_JMP) then
+				dyn_cnt += 1
+			end
+			de_i += 1
+		end
+	end
 	wb.db_reset(&st.tmp)
 	wb.db_push_cstr(&st.tmp, "Xrefs Out (" as *const u8)
-	wb.db_push_u64(&st.tmp, fhi - flo)
+	wb.db_push_u64(&st.tmp, sc + dyn_cnt)
 	wb.db_push_u8(&st.tmp, 41 as u8)
 	_set_text_wb(st, st.n_xout_lbl, &st.tmp)
-	r = 0
+	local row_used: u64 = 0
+	if dyn_cnt > 0 then
+		local de_j: u64 = 0
+		while de_j < st.ov.edge_cnt and row_used < XREF_ROWS do
+			local de1: *corr.DynEdge = corr.corr_edge_at(&st.ov, de_j)
+			if de1.from_va >= f.va and de1.from_va < f.end_va and (de1.kind == corr.XREF_DYN_CALL or de1.kind == corr.XREF_DYN_JMP) then
+				st.xout_va[row_used] = de1.to_va
+				wb.db_reset(&st.tmp)
+				wb.db_push_cstr(&st.tmp, "-> " as *const u8)
+				_push_va(&st.tmp, de1.to_va)
+				wb.db_push_u8(&st.tmp, 32 as u8)
+				wb.db_push_cstr(&st.tmp, _xref_kind_name(de1.kind))
+				wb.db_push_cstr(&st.tmp, " x" as *const u8)
+				wb.db_push_u64(&st.tmp, de1.hits)
+				_set_text_wb(st, st.n_xout[row_used], &st.tmp)
+				_set_visible(st, st.n_xout[row_used], &st.xout_shown[row_used], true)
+				st.xout_valid[row_used] = 1
+				row_used += 1
+			end
+			de_j += 1
+		end
+	end
+	r = row_used
 	while r < XREF_ROWS do
-		if (flo + r) < fhi then
-			local x2: *const anal.XrefRec = anal.anal_xref_from_at(&eng.anal, flo + r)
+		local si: u64 = r - row_used
+		if si < sc then
+			local x2: *const anal.XrefRec = anal.anal_xref_from_at(&eng.anal, flo + si)
 			st.xout_va[r] = x2.to_va
 			wb.db_reset(&st.tmp)
 			wb.db_push_cstr(&st.tmp, "-> " as *const u8)
@@ -3675,10 +3781,12 @@ function _init_bufs(st: *Studio): bool
 	if not wb.db_init(&st.tmp) then return false end
 	if not wb.db_init(&st.tmp2) then return false end
 	if not wb.db_init(&st.hist_buf) then return false end
+	if not corr.corr_init(&st.ov) then return false end
 	return true
 end
 
 function _cleanup(st: *Studio)
+	corr.corr_free(&st.ov)
 	_engine_free(&st.eng_a)
 	_engine_free(&st.eng_b)
 	wb.db_free(&st.filter_arr)
@@ -3767,7 +3875,7 @@ function _resolve_target_func(st: *Studio, txt: *const u8, tlen: u64): (bool, u6
 end
 
 function _print_usage(st: *Studio)
-	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [-g <sidecar>] [--sidecar-b <sc_b>] [-a <notes>] [--notes-b <nb>] [--arch <name>] [--org <hex>] [--tab disas|decompile|cfg|doctor|diff] [--semir] [--func <sym|va>] [--light|--dark] [--width W] [--height H] [--fonts <path>] [--system-fonts] [--headless-png <out.png>] [--headless-ppm <out.ppm>]\n" as *const u8
+	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [-g <sidecar>] [--sidecar-b <sc_b>] [-a <notes>] [--notes-b <nb>] [--trace <trace.ktr|jsonl>] [--arch <name>] [--org <hex>] [--tab disas|decompile|cfg|doctor|diff] [--semir] [--func <sym|va>] [--light|--dark] [--width W] [--height H] [--fonts <path>] [--system-fonts] [--headless-png <out.png>] [--headless-ppm <out.ppm>]\n" as *const u8
 	_write_fd_all(1, u, _cslen(u))
 end
 
@@ -3844,6 +3952,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 	local sidecar_b: *const u8 = 0 as *const u8
 	local notes_a: *const u8 = 0 as *const u8
 	local notes_b: *const u8 = 0 as *const u8
+	local trace_arg: *const u8 = 0 as *const u8
 	local fonts_path: *const u8 = 0 as *const u8
 	local use_system_fonts: bool = false
 	local want_semir: u32 = 0
@@ -3909,6 +4018,19 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			end
 			ai += 1
 			notes_b = argv[ai]
+		elseif wb.span_eq_cstr(arg, alen, "--trace" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --trace\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			trace_arg = argv[ai]
+			if _bad_path_arg(trace_arg) then
+				_stderr_lit("defogger-studio: invalid --trace path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
 		elseif wb.span_eq_cstr(arg, alen, "--fonts" as *const u8) then
 			if (ai + 1) >= argc then
 				_stderr_lit("defogger-studio: missing argument for --fonts\n" as *const u8)
@@ -4105,6 +4227,23 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			st.has_b = 1
 		else
 			_stderr_lit("defogger-studio: cannot open diff binary\n" as *const u8)
+			_cleanup(st)
+			osvm.free(st_mem, st_sz as usize)
+			return 1
+		end
+	end
+	if (trace_arg as u64) ~= 0 then
+		local t_addr: i64, t_len: u64 = osfs.mmap_file_ro(trace_arg, 0 as usize)
+		if t_addr <= 0 or t_len == 0 then
+			_stderr_lit("defogger-studio: cannot open trace file\n" as *const u8)
+			_cleanup(st)
+			osvm.free(st_mem, st_sz as usize)
+			return 1
+		end
+		local ing_ok: bool = corr.corr_ingest_ktr(&st.eng_a.img, &st.eng_a.anal, &st.ov, t_addr as *const u8, t_len, 1)
+		osfs.unmap_file_ro(t_addr as u64, t_len as usize)
+		if not ing_ok then
+			_stderr_lit("defogger-studio: invalid trace file\n" as *const u8)
 			_cleanup(st)
 			osvm.free(st_mem, st_sz as usize)
 			return 1

@@ -177,6 +177,195 @@ CMT 0 $FN_SUM_VA - sums x into acc n times
 EOF
 echo "  PASS: built branching/looping v1+v2 probes + .defogger sidecars + fn_sum notes ($FN_SUM_VA)"
 
+echo "=== 2b. Build Dynamic Trace Probe & JSONL Trace (indirect call + hot loop + cold BB) ==="
+cat > "$TMP/trace_probe.asm" <<'EOF'
+import "std/host_exe.asm" as exe
+org exe.ORG_BASE
+emit exe.header(entry=exe._start, text_end=_text_end, data_start=_data_start, data_end=_data_end, mem_end=_mem_end)
+emit exe.start_main(entry_fn=trace_main)
+
+region text, align=16
+align 16
+trace_target:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 := a0
+		r0 += 7
+		ret
+	end
+
+align 16
+trace_dispatch:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, fptr @ abi.t0
+		frame save abi.lr, align 16
+			addr.near @fptr, trace_target
+			invoke_ind @fptr
+		end
+		ret
+	end
+
+align 16
+trace_hot:
+	do
+		let n @ abi.arg0, sel @ abi.arg1, r0 @ abi.ret0, cnt @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			r0 = 0
+			cnt := n
+			.loop_hdr:
+			if cnt <=s 0 then
+				goto .loop_done
+			end
+			r0 += 5
+			cnt -= 1
+			goto .loop_hdr
+			.loop_done:
+			if sel == 777 then
+				// COLD_BEGIN
+				r0 += 99
+				goto .cold_done
+				// COLD_END
+			end
+			r0 += 1
+			.cold_done:
+		end
+		ret
+	end
+
+align 16
+trace_main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			a0 = 32
+			a1 = 5
+			invoke trace_hot
+			a0 = 41
+			invoke trace_dispatch
+		end
+		ret
+	end
+end
+
+region rodata, align=16
+	byte 0
+end
+emit text
+emit rodata
+align exe.PAGE_SIZE
+_text_end:
+_data_start:
+	qword 0
+_data_end:
+_mem_end:
+emit exe.footer
+EOF
+"$SAP" build --opt safe --target "$HOST_ABI" -g "$TMP/trace_probe.defogger" -m "$TMP/trace_probe.map" -l "$TMP/trace_probe.lst" "$TMP/trace_probe.asm" -o "$TMP/trace_probe"
+python3 - "$TMP/trace_probe.asm" "$TMP/trace_probe.map" "$TMP/trace_probe.lst" "$TMP/probe.jsonl" <<'PY'
+import json, re, sys
+
+asm_path, map_path, lst_path, out_path = sys.argv[1:]
+
+# Symbol VAs from the Sapphire map
+syms = {}
+for line in open(map_path):
+    m = re.match(r"0x([0-9a-fA-F]+)\s+(\S+)", line)
+    if m:
+        name = m.group(2).split(".")[-1]
+        syms[name] = int(m.group(1), 16)
+sorted_vas = sorted(set(syms.values()))
+
+def next_va(va):
+    for v in sorted_vas:
+        if v > va:
+            return v
+    return va + 0x10000
+
+# Instruction VAs and source lines from the expanded listing
+insns = []
+rx_insn = re.compile(r"^([0-9a-fA-F]{16})\s+[0-9a-fA-F]{2}\s")
+rx_src = re.compile(r"\(([^():\s]+):(\d+)\)\s*$")
+for line in open(lst_path):
+    if not rx_insn.match(line):
+        continue
+    m = rx_src.search(line)
+    if not m:
+        continue
+    if m.group(1).split("/")[-1] != asm_path.split("/")[-1]:
+        continue
+    insns.append((int(line[:16], 16), int(m.group(2)), line.rstrip()))
+insns.sort()
+
+src_lines = open(asm_path).read().splitlines()
+def find_line(substr):
+    for idx, ln in enumerate(src_lines, 1):
+        if substr in ln:
+            return idx
+    raise AssertionError(f"source marker not found: {substr}")
+
+cold_begin = find_line("// COLD_BEGIN")
+cold_end = find_line("// COLD_END")
+loop_hdr = find_line(".loop_hdr:")
+loop_done = find_line(".loop_done:")
+cond_line = find_line("if cnt <=s 0 then")
+body_line = find_line("r0 += 5")
+invoke_line = find_line("invoke_ind @fptr")
+
+def fn_insns(name):
+    lo = syms[name]
+    hi = next_va(lo)
+    return [rec for rec in insns if lo <= rec[0] < hi]
+
+hot_all = fn_insns("trace_hot")
+hot_pre = [r for r in hot_all if r[1] < loop_hdr]
+hot_loop = [r for r in hot_all if loop_hdr <= r[1] < loop_done]
+hot_post = [r for r in hot_all if r[1] >= loop_done and not (cold_begin < r[1] < cold_end)]
+assert hot_pre and hot_loop and hot_post, (len(hot_pre), len(hot_loop), len(hot_post))
+assert hot_loop and any(r[1] == body_line for r in hot_loop)
+cond_insns = [r for r in hot_all if r[1] == cond_line]
+body_insns = [r for r in hot_loop if r[1] == body_line]
+assert cond_insns and body_insns
+
+events = []
+def ev_insn(va):
+    events.append({"kind": "insn", "pc": hex(va), "actor": 1})
+
+LOOP_ITERS = 40
+for r in hot_pre:
+    ev_insn(r[0])
+cond_branch_va = cond_insns[-1][0]
+events.append({"kind": "branch", "pc": hex(cond_branch_va), "target": hex(body_insns[0][0]), "actor": 1})
+for _ in range(LOOP_ITERS):
+    for r in hot_loop:
+        ev_insn(r[0])
+for r in hot_post:
+    ev_insn(r[0])
+
+target_all = fn_insns("trace_target")
+dispatch_all = fn_insns("trace_dispatch")
+call_slice = [i for i, r in enumerate(dispatch_all) if r[1] == invoke_line]
+assert call_slice, "invoke_ind instruction missing from listing"
+call_pos = call_slice[-1]
+disp_pre = dispatch_all[:call_pos + 1]
+disp_post = dispatch_all[call_pos + 1:]
+for _ in range(3):
+    for r in disp_pre:
+        ev_insn(r[0])
+    for r in target_all:
+        ev_insn(r[0])
+    for r in disp_post:
+        ev_insn(r[0])
+
+# Observed memory type hint at trace_target entry
+events.append({"kind": "mem", "pc": hex(target_all[0][0]), "addr": "0x0",
+               "value": "0x12345678", "size": 8, "write": False, "actor": 1})
+
+with open(out_path, "w") as f:
+    for ev in events:
+        f.write(json.dumps(ev, separators=(",", ":")) + "\n")
+print(f"  PASS: wrote {len(events)} trace events (loop x{LOOP_ITERS}, indirect call x3, cold BB unexecuted)")
+PY
+
 echo "=== 3. Headless PNG Renders Across All 5 Tabs (Dark + Light) & Timing Gate ==="
 LAST_MS=0
 render_png() {
@@ -259,6 +448,16 @@ render_png "$TMP/diff_light.png" "$TMP/probe_v1" "$TMP/probe_v2" \
 # Diff tab with no second binary (clean prompt path)
 render_png "$TMP/diff_empty.png" "$TMP/probe_v1" -g "$TMP/probe_v1.defogger" --tab diff --dark
 
+# Dynamic-to-static trace overlay: hot loop BB hits + cold branch BB + indirect call target
+render_png "$PREVIEW_DIR/studio_preview_cfg_trace.png" "$TMP/trace_probe" -g "$TMP/trace_probe.defogger" --trace "$TMP/probe.jsonl" --tab cfg --func trace_hot --dark
+render_png "$TMP/trace_cfg_base.png" "$TMP/trace_probe" -g "$TMP/trace_probe.defogger" --tab cfg --func trace_hot --dark
+cmp -s "$PREVIEW_DIR/studio_preview_cfg_trace.png" "$TMP/trace_cfg_base.png" && { echo "FAIL: trace CFG render identical to untraced CFG render" >&2; exit 1; }
+render_png "$TMP/trace_disas.png" "$TMP/trace_probe" -g "$TMP/trace_probe.defogger" --trace "$TMP/probe.jsonl" --tab disas --func trace_dispatch --dark
+render_png "$TMP/trace_disas_base.png" "$TMP/trace_probe" -g "$TMP/trace_probe.defogger" --tab disas --func trace_dispatch --dark
+cmp -s "$TMP/trace_disas.png" "$TMP/trace_disas_base.png" && { echo "FAIL: trace disas render identical to untraced disas render" >&2; exit 1; }
+render_png "$TMP/trace_target_disas.png" "$TMP/trace_probe" -g "$TMP/trace_probe.defogger" --trace "$TMP/probe.jsonl" --tab disas --func trace_target --dark
+echo "  PASS: trace overlay CFG + disas renders distinct from untraced renders"
+
 # Deterministic PPM output path
 "$STUDIO" "$SAP_BIN" --tab disas --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/disas.ppm"
 python3 - "$TMP/disas.ppm" <<'PY'
@@ -283,6 +482,7 @@ python3 - "$PREVIEW_DIR/studio_preview_disas.png" \
           "$PREVIEW_DIR/studio_preview_semir.png" \
           "$PREVIEW_DIR/studio_preview_decompile.png" \
           "$PREVIEW_DIR/studio_preview_cfg.png" \
+          "$PREVIEW_DIR/studio_preview_cfg_trace.png" \
           "$PREVIEW_DIR/studio_preview_doctor.png" \
           "$PREVIEW_DIR/studio_preview_light.png" \
           "$PREVIEW_DIR/studio_preview_diff.png" \
@@ -291,6 +491,8 @@ python3 - "$PREVIEW_DIR/studio_preview_disas.png" \
           "$TMP/probe_disas.png" "$TMP/probe_decomp.png" "$TMP/probe_doctor.png" \
           "$TMP/probe_disas_annot.png" "$TMP/probe_decomp_annot.png" \
           "$TMP/probe_cfg_branch.png" "$TMP/probe_cfg_light.png" \
+          "$TMP/trace_cfg_base.png" "$TMP/trace_disas.png" "$TMP/trace_disas_base.png" \
+          "$TMP/trace_target_disas.png" \
           "$TMP/diff_light.png" "$TMP/diff_empty.png" <<'PY'
 import sys, struct, zlib, hashlib
 
@@ -444,6 +646,9 @@ expect_cli_fail "$SAP_BIN" --headless-png ""
 expect_cli_fail "$SAP_BIN" -a - --headless-png "$TMP/bad.png"
 expect_cli_fail "$SAP_BIN" --notes "" --headless-png "$TMP/bad.png"
 expect_cli_fail "$SAP_BIN" --fonts - --headless-png "$TMP/bad.png"
+expect_cli_fail "$SAP_BIN" --trace - --headless-png "$TMP/bad.png"
+expect_cli_fail "$SAP_BIN" --trace "" --headless-png "$TMP/bad.png"
+expect_cli_fail "$SAP_BIN" --trace
 echo "  PASS: CLI help, error exit codes, strict flag/path validation verified"
 
-echo "[PASS] M4 Defogger Studio: build, UIML/CSS, 5 tabs dark+light, probe+sidecar, diff, timings (<300ms), PNG gate, aapcs64 cross-build"
+echo "[PASS] M4+M5 Defogger Studio: build, UIML/CSS, 5 tabs dark+light, probe+sidecar, diff, trace overlay (hot/cold CFG + dyn edges), timings (<300ms), PNG gate, aapcs64 cross-build"

@@ -9,6 +9,7 @@ import "std/simd/scan.asm" as scan
 import "std/simd/cpu.asm" as scpu
 import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as deflate
+import "std/compress/lz4.asm" as lz4
 import "std/gfx/png.asm" as png
 import "std/image/png.asm" as imgpng
 import "std/gfx/blit.asm" as blit
@@ -49,6 +50,7 @@ import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/correlate.asm" as corr
 import "./cfg_render.asm" as cfgr
 import "./studio.asm" as studio
 
@@ -131,6 +133,7 @@ _enter:
 	emit eassets.fonts_text
 	emit sysf.text
 	emit deflate.text
+	emit lz4.text
 	emit codec.text
 	emit png.text
 	emit imgpng.text
@@ -141,6 +144,7 @@ _enter:
 	emit anal.text
 	emit doc.text
 	emit proj.text
+	emit corr.text
 	emit cfgr.text
 	emit studio.text
 end
@@ -171,6 +175,7 @@ region rodata, align=16
 	emit anal.rodata
 	emit doc.rodata
 	emit proj.rodata
+	emit corr.rodata
 	emit cfgr.rodata
 	emit studio.rodata
 
