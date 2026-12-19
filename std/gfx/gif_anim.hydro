@@ -1,0 +1,462 @@
+// std/gfx/gif_anim.hydro — Layer 1: Streaming Multi-Frame Looping GIF89a Encoder
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Features: 6x7x6 color cube global palette, 4x4 Bayer ordered dithering, era-tagged direct-trie LZW.
+
+module_version 1, 0, 0
+
+export const ERR_INVALID: i64 = -1
+export const ERR_BUFFER:  i64 = -4
+
+export const SCRATCH_ENTRIES: u64 = 1048576   // 4096 * 256 direct-mapped LZW trie
+export const SCRATCH_BYTES:   u64 = 4194304   // 1048576 * 4 bytes (4 MiB)
+export const HEADER_BYTES:    u64 = 800       // 6 + 7 + 768 + 19 exact bytes
+
+export struct GifHeaderDesc
+	dst:        *u8
+	dst_cap:    u64
+	width:      u16
+	height:     u16
+	loop_count: u16
+	_pad:       u16
+end
+
+const assert(sizeof(GifHeaderDesc) == 24)
+const assert(offsetof(GifHeaderDesc, dst) == 0)
+const assert(offsetof(GifHeaderDesc, dst_cap) == 8)
+const assert(offsetof(GifHeaderDesc, width) == 16)
+const assert(offsetof(GifHeaderDesc, height) == 18)
+const assert(offsetof(GifHeaderDesc, loop_count) == 20)
+
+export struct GifFrameDesc
+	src:        *const u8
+	dst:        *u8
+	dst_cap:    u64
+	scratch:    *u32
+	era_ptr:    *u32
+	width:      u16
+	height:     u16
+	delay_cs:   u16
+	bpp:        u16
+	row_stride: u32
+	_pad:       u32
+end
+
+const assert(sizeof(GifFrameDesc) == 56)
+const assert(offsetof(GifFrameDesc, src) == 0)
+const assert(offsetof(GifFrameDesc, dst) == 8)
+const assert(offsetof(GifFrameDesc, dst_cap) == 16)
+const assert(offsetof(GifFrameDesc, scratch) == 24)
+const assert(offsetof(GifFrameDesc, era_ptr) == 32)
+const assert(offsetof(GifFrameDesc, width) == 40)
+const assert(offsetof(GifFrameDesc, height) == 42)
+const assert(offsetof(GifFrameDesc, delay_cs) == 44)
+const assert(offsetof(GifFrameDesc, bpp) == 46)
+const assert(offsetof(GifFrameDesc, row_stride) == 48)
+
+region text
+	export function scratch_bytes(): u64
+		return SCRATCH_BYTES
+	end
+
+	export function header_bound(): u64
+		return HEADER_BYTES
+	end
+
+	export function frame_bound(w: u32, h: u32): u64
+		if w == 0 or h == 0 or w > 65535 or h > 65535 then
+			return 0
+		end
+		local npix: u64 = (w as u64) * (h as u64)
+		// Worst-case 12-bit code per pixel (1.5 bytes/px) + periodic CLEAR codes + EOI + rounding
+		local lzw_bytes: u64 = ((npix * 3) >> 1) + (npix >> 8) + 32
+		// 1 sub-block length byte per 255 bytes
+		local sub_hdrs: u64 = (lzw_bytes / 255) + 2
+		// 8 (GCE) + 10 (ImageDesc) + 1 (LZW min code size) + 1 (block terminator) = 20
+		return 20 + lzw_bytes + sub_hdrs
+	end
+
+	export function write_header(desc: *const GifHeaderDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local dst: *u8 = desc.dst
+		if dst == nil or desc.width == 0 or desc.height == 0 then
+			return ERR_INVALID
+		end
+		if desc.dst_cap < HEADER_BYTES then
+			return ERR_BUFFER
+		end
+
+		// Header: "GIF89a" (6 bytes)
+		dst[0] = 0x47  // 'G'
+		dst[1] = 0x49  // 'I'
+		dst[2] = 0x46  // 'F'
+		dst[3] = 0x38  // '8'
+		dst[4] = 0x39  // '9'
+		dst[5] = 0x61  // 'a'
+
+		// Logical Screen Descriptor (7 bytes)
+		local w: u16 = desc.width
+		local h: u16 = desc.height
+		dst[6]  = (w & 0xFF) as u8
+		dst[7]  = (w >> 8) as u8
+		dst[8]  = (h & 0xFF) as u8
+		dst[9]  = (h >> 8) as u8
+		dst[10] = 0xF7 // GCT=1, ColorRes=7 (8-bit), Sort=0, GCTSize=7 (256 entries)
+		dst[11] = 0x00 // Background color index
+		dst[12] = 0x00 // Pixel aspect ratio
+
+		// Global Color Table: 6x7x6 = 252 color cube + 4 black entries (768 bytes at offset 13..780)
+		local off: u64 = 13
+		for ri in 0 ..< (6 as u64) do
+			local rv: u8 = (ri * 51) as u8
+			for gi in 0 ..< (7 as u64) do
+				local gv: u8 = ((gi * 255) / 6) as u8
+				for bi in 0 ..< (6 as u64) do
+					local bv: u8 = (bi * 51) as u8
+					dst[off]     = rv
+					dst[off + 1] = gv
+					dst[off + 2] = bv
+					off += 3
+				end
+			end
+		end
+		// Remaining 4 entries (252..255) = black
+		for zi in 0 ..< (12 as u64) do
+			dst[off + zi] = 0
+		end
+		off += 12
+
+		// NETSCAPE2.0 Application Extension (19 bytes at offset 781..799)
+		dst[off]      = 0x21
+		dst[off + 1]  = 0xFF
+		dst[off + 2]  = 0x0B
+		dst[off + 3]  = 0x4E // 'N'
+		dst[off + 4]  = 0x45 // 'E'
+		dst[off + 5]  = 0x54 // 'T'
+		dst[off + 6]  = 0x53 // 'S'
+		dst[off + 7]  = 0x43 // 'C'
+		dst[off + 8]  = 0x41 // 'A'
+		dst[off + 9]  = 0x50 // 'P'
+		dst[off + 10] = 0x45 // 'E'
+		dst[off + 11] = 0x32 // '2'
+		dst[off + 12] = 0x2E // '.'
+		dst[off + 13] = 0x30 // '0'
+		dst[off + 14] = 0x03 // sub-block size
+		dst[off + 15] = 0x01 // loop sub-block id
+		local lc: u16 = desc.loop_count
+		dst[off + 16] = (lc & 0xFF) as u8
+		dst[off + 17] = (lc >> 8) as u8
+		dst[off + 18] = 0x00 // block terminator
+
+		return HEADER_BYTES as i64
+	end
+
+	function _bayer4x4(x: u64, y: u64): i32
+		local row: u64 = y & 3
+		local col: u64 = x & 3
+		local idx: u64 = (row << 2) | col
+		if idx == 0 then return 0 end
+		if idx == 1 then return 8 end
+		if idx == 2 then return 2 end
+		if idx == 3 then return 10 end
+		if idx == 4 then return 12 end
+		if idx == 5 then return 4 end
+		if idx == 6 then return 14 end
+		if idx == 7 then return 6 end
+		if idx == 8 then return 3 end
+		if idx == 9 then return 11 end
+		if idx == 10 then return 1 end
+		if idx == 11 then return 9 end
+		if idx == 12 then return 15 end
+		if idx == 13 then return 7 end
+		if idx == 14 then return 13 end
+		return 5
+	end
+
+	function _quant_pixel(r: u8, g: u8, b: u8, x: u64, y: u64): u32
+		local bval: i32 = _bayer4x4(x, y)
+		local d2: i32 = (bval << 1) - 15  // symmetric in [-15, +15]
+
+		local nr: i32 = ((r as i32) << 5) + d2 * 51
+		if nr < 0 then nr = 0 end
+		if nr > 8160 then nr = 8160 end
+		local ri: u32 = ((((nr >> 5) * 5) + 127) / 255) as u32
+
+		local ng: i32 = ((g as i32) << 5) + d2 * 42
+		if ng < 0 then ng = 0 end
+		if ng > 8160 then ng = 8160 end
+		local gi: u32 = ((((ng >> 5) * 6) + 127) / 255) as u32
+
+		local nb: i32 = ((b as i32) << 5) + d2 * 51
+		if nb < 0 then nb = 0 end
+		if nb > 8160 then nb = 8160 end
+		local bi: u32 = ((((nb >> 5) * 5) + 127) / 255) as u32
+
+		return (ri * 7 + gi) * 6 + bi
+	end
+
+	function _advance_era(scratch: *u32, cur_era: u32): u32
+		if cur_era >= 0xFFFFF then
+			local p64: *u64 = scratch as *u64
+			for i in 0 ..< (524288 as u64) do
+				p64[i] = 0
+			end
+			return 1
+		end
+		return cur_era + 1
+	end
+
+	function _flush_sub(dst: *u8, dst_cap: u64, out_pos: u64, sub_buf: *const u8, sub_len: u64): i64
+		if sub_len == 0 then
+			return out_pos as i64
+		end
+		if out_pos + 1 + sub_len > dst_cap then
+			return ERR_BUFFER
+		end
+		dst[out_pos] = sub_len as u8
+		local base: u64 = out_pos + 1
+		for i in 0 ..< sub_len do
+			dst[base + i] = sub_buf[i]
+		end
+		return (base + sub_len) as i64
+	end
+
+	export function encode_frame(desc: *const GifFrameDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		local scratch: *u32 = desc.scratch
+		local era_ptr: *u32 = desc.era_ptr
+		if src == nil or dst == nil or scratch == nil or era_ptr == nil then
+			return ERR_INVALID
+		end
+		local w: u64 = desc.width as u64
+		local h: u64 = desc.height as u64
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		local bpp: u64 = desc.bpp as u64
+		if bpp ~= 3 and bpp ~= 4 then
+			return ERR_INVALID
+		end
+		local min_stride: u64 = w * bpp
+		local stride: u64 = desc.row_stride as u64
+		if stride == 0 then
+			stride = min_stride
+		elseif stride < min_stride then
+			return ERR_INVALID
+		end
+		local dst_cap: u64 = desc.dst_cap
+		if dst_cap < 20 then
+			return ERR_BUFFER
+		end
+
+		local delay: u16 = desc.delay_cs
+		if delay == 0 then
+			delay = 2
+		end
+
+		// Graphic Control Extension (8 bytes)
+		dst[0] = 0x21
+		dst[1] = 0xF9
+		dst[2] = 0x04
+		dst[3] = 0x04 // Disposal=1 (do not dispose), UserInput=0, Trans=0
+		dst[4] = (delay & 0xFF) as u8
+		dst[5] = (delay >> 8) as u8
+		dst[6] = 0x00
+		dst[7] = 0x00
+
+		// Image Descriptor (10 bytes)
+		dst[8]  = 0x2C
+		dst[9]  = 0x00
+		dst[10] = 0x00
+		dst[11] = 0x00
+		dst[12] = 0x00
+		dst[13] = (w & 0xFF) as u8
+		dst[14] = ((w >> 8) & 0xFF) as u8
+		dst[15] = (h & 0xFF) as u8
+		dst[16] = ((h >> 8) & 0xFF) as u8
+		dst[17] = 0x00 // no LCT, not interlaced
+
+		// LZW Minimum Code Size = 8
+		dst[18] = 0x08
+
+		local out_pos: u64 = 19
+		local sub_buf: [255]u8
+		local sub_len: u64 = 0
+		local bit_buf: u64 = 0
+		local bit_cnt: u32 = 0
+
+		local era: u32 = _advance_era(scratch, era_ptr.*)
+		local code_size: u32 = 9
+		local next_code: u32 = 258
+		local limit_code: u32 = 512
+
+		// Emit initial CLEAR code (256) at 9 bits
+		bit_buf |= (256 as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+		end
+
+		// Seed prefix with pixel (0, 0)
+		local prefix: u32 = _quant_pixel(src[0], src[1], src[2], 0, 0)
+
+		for y in 0 ..< h do
+			local row_off: u64 = y * stride
+			local x_start: u64 = 0
+			if y == 0 then
+				x_start = 1
+			end
+			for x in x_start ..< w do
+				local px_off: u64 = row_off + x * bpp
+				local k: u32 = _quant_pixel(src[px_off], src[px_off + 1], src[px_off + 2], x, y)
+				local tidx: u64 = ((prefix as u64) << 8) | (k as u64)
+				local entry: u32 = scratch[tidx]
+				if (entry >> 12) == era then
+					prefix = entry & 0xFFF
+				else
+					// Emit prefix
+					bit_buf |= (prefix as u64) << (bit_cnt as u64)
+					bit_cnt += code_size
+					while bit_cnt >= 8 do
+						sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+						sub_len += 1
+						bit_buf >>= 8
+						bit_cnt -= 8
+						if sub_len == 255 then
+							local np: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+							if np < 0 then
+								era_ptr.* = era
+								return np
+							end
+							out_pos = np as u64
+							sub_len = 0
+						end
+					end
+
+					if next_code < 4096 then
+						scratch[tidx] = (era << 12) | next_code
+						next_code += 1
+						if next_code > limit_code and code_size < 12 then
+							code_size += 1
+							limit_code <<= 1
+						end
+					else
+						// Dictionary full: emit CLEAR code and bump era
+						bit_buf |= (256 as u64) << (bit_cnt as u64)
+						bit_cnt += code_size
+						while bit_cnt >= 8 do
+							sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+							sub_len += 1
+							bit_buf >>= 8
+							bit_cnt -= 8
+							if sub_len == 255 then
+								local np2: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+								if np2 < 0 then
+									era_ptr.* = era
+									return np2
+								end
+								out_pos = np2 as u64
+								sub_len = 0
+							end
+						end
+						era = _advance_era(scratch, era)
+						code_size = 9
+						next_code = 258
+						limit_code = 512
+					end
+
+					prefix = k
+				end
+			end
+		end
+
+		// Emit final prefix
+		bit_buf |= (prefix as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+			if sub_len == 255 then
+				local np3: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+				if np3 < 0 then
+					era_ptr.* = era
+					return np3
+				end
+				out_pos = np3 as u64
+				sub_len = 0
+			end
+		end
+
+		// If the final prefix pushed decoder's next_code to limit_code, decoder bumps code_size before EOI.
+		if next_code == limit_code and code_size < 12 then
+			code_size += 1
+		end
+
+		// Emit EOI code (257)
+		bit_buf |= (257 as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+			if sub_len == 255 then
+				local np4: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+				if np4 < 0 then
+					era_ptr.* = era
+					return np4
+				end
+				out_pos = np4 as u64
+				sub_len = 0
+			end
+		end
+
+		// Flush remaining partial byte
+		if bit_cnt > 0 then
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+		end
+
+		// Flush final sub-block
+		if sub_len > 0 then
+			local np5: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], sub_len)
+			if np5 < 0 then
+				era_ptr.* = era
+				return np5
+			end
+			out_pos = np5 as u64
+		end
+
+		// Block terminator (0x00)
+		if out_pos + 1 > dst_cap then
+			era_ptr.* = era
+			return ERR_BUFFER
+		end
+		dst[out_pos] = 0x00
+		out_pos += 1
+
+		era_ptr.* = era
+		return out_pos as i64
+	end
+
+	export function write_trailer(dst: *u8, dst_cap: u64): i64
+		if dst == nil then
+			return ERR_INVALID
+		end
+		if dst_cap < 1 then
+			return ERR_BUFFER
+		end
+		dst[0] = 0x3B
+		return 1
+	end
+end

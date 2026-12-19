@@ -1,0 +1,656 @@
+// std/gfx/env_sky.hydro — Layer 1: Physical Atmospheric Sky, Exponential Height Fog & HDRI CDF Sampler
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Uses std/math_f64_bits.asm (portable across all 6 ABIs, pin-safe).
+
+module_version 1, 0, 0
+
+import "std/math_f64_bits.asm" as fb
+
+export const PI:  f64 = 3.14159265358979323846
+export const TAU: f64 = 6.28318530717958647692
+
+export struct SkyParams
+	sun_dir:       [3]f64
+	sun_color:     [3]f64
+	sun_strength:  f64
+	physical_haze: f64
+	top:           [3]f64
+	horizon:       [3]f64
+	bottom:        [3]f64
+	strength:      f64
+	glow:          [3]f64
+	glow_height:   f64
+	fog_density:   f64
+	fog_height:    f64
+	fog_color:     [3]f64
+end
+
+const assert(sizeof(SkyParams) == 216)
+const assert(offsetof(SkyParams, sun_dir) == 0)
+const assert(offsetof(SkyParams, sun_color) == 24)
+const assert(offsetof(SkyParams, sun_strength) == 48)
+const assert(offsetof(SkyParams, physical_haze) == 56)
+const assert(offsetof(SkyParams, top) == 64)
+const assert(offsetof(SkyParams, horizon) == 88)
+const assert(offsetof(SkyParams, bottom) == 112)
+const assert(offsetof(SkyParams, strength) == 136)
+const assert(offsetof(SkyParams, glow) == 144)
+const assert(offsetof(SkyParams, glow_height) == 168)
+const assert(offsetof(SkyParams, fog_density) == 176)
+const assert(offsetof(SkyParams, fog_height) == 184)
+const assert(offsetof(SkyParams, fog_color) == 192)
+
+export struct FogResult
+	dist:          f64
+	transmittance: f64
+	inscatter:     [3]f64
+end
+
+const assert(sizeof(FogResult) == 40)
+const assert(offsetof(FogResult, dist) == 0)
+const assert(offsetof(FogResult, transmittance) == 8)
+const assert(offsetof(FogResult, inscatter) == 16)
+
+export struct HdrEnv
+	rgb_f32:      *const f32
+	cdf_f64:      *f64
+	width:        u32
+	height:       u32
+	strength:     f64
+	rot_rad:      f64
+	total_weight: f64
+end
+
+const assert(sizeof(HdrEnv) == 48)
+const assert(offsetof(HdrEnv, rgb_f32) == 0)
+const assert(offsetof(HdrEnv, cdf_f64) == 8)
+const assert(offsetof(HdrEnv, width) == 16)
+const assert(offsetof(HdrEnv, height) == 20)
+const assert(offsetof(HdrEnv, strength) == 24)
+const assert(offsetof(HdrEnv, rot_rad) == 32)
+const assert(offsetof(HdrEnv, total_weight) == 40)
+
+export struct EnvSampleOut
+	dir: [3]f64
+	rgb: [3]f64
+	pdf: f64
+end
+
+const assert(sizeof(EnvSampleOut) == 56)
+const assert(offsetof(EnvSampleOut, dir) == 0)
+const assert(offsetof(EnvSampleOut, rgb) == 24)
+const assert(offsetof(EnvSampleOut, pdf) == 48)
+
+region text
+	function _f64_bits(x: f64): u64
+		local tmp: f64 = x
+		local p: *const u64 = (&tmp) as *const u64
+		return p.*
+	end
+
+	function _bits_f64(b: u64): f64
+		local tmp: u64 = b
+		local p: *const f64 = (&tmp) as *const f64
+		return p.*
+	end
+
+	function _sqrt(x: f64): f64
+		return _bits_f64(fb.sqrt(_f64_bits(x)))
+	end
+
+	function _exp(x: f64): f64
+		return _bits_f64(fb.exp(_f64_bits(x)))
+	end
+
+	function _log(x: f64): f64
+		return _bits_f64(fb.log(_f64_bits(x)))
+	end
+
+	function _pow(x: f64, y: f64): f64
+		return _bits_f64(fb.pow(_f64_bits(x), _f64_bits(y)))
+	end
+
+	function _sin(x: f64): f64
+		return _bits_f64(fb.sin(_f64_bits(x)))
+	end
+
+	function _cos(x: f64): f64
+		return _bits_f64(fb.cos(_f64_bits(x)))
+	end
+
+	function _acos(x: f64): f64
+		return _bits_f64(fb.acos(_f64_bits(x)))
+	end
+
+	function _atan2(y: f64, x: f64): f64
+		return _bits_f64(fb.atan2(_f64_bits(y), _f64_bits(x)))
+	end
+
+	function _floor(x: f64): f64
+		return _bits_f64(fb.floor(_f64_bits(x)))
+	end
+
+	function _clamp(x: f64, lo: f64, hi: f64): f64
+		if x ~= x then return lo end
+		if x < lo then return lo end
+		if x > hi then return hi end
+		return x
+	end
+
+	function _sanitize_pos(x: f64): f64
+		if not fb.is_finite(_f64_bits(x)) then
+			return 0.0
+		end
+		if x < 0.0 then
+			return 0.0
+		end
+		return x
+	end
+
+	function _norm3(v: *const f64, out: *f64)
+		local x: f64 = v[0]
+		local y: f64 = v[1]
+		local z: f64 = v[2]
+		if not fb.is_finite(_f64_bits(x)) or not fb.is_finite(_f64_bits(y)) or not fb.is_finite(_f64_bits(z)) then
+			out[0] = 0.0
+			out[1] = 0.0
+			out[2] = 1.0
+			return
+		end
+		local l2: f64 = x * x + y * y + z * z
+		if l2 > 1e-24 then
+			if fb.is_finite(_f64_bits(l2)) then
+				local inv: f64 = 1.0 / _sqrt(l2)
+				out[0] = x * inv
+				out[1] = y * inv
+				out[2] = z * inv
+				return
+			end
+			// Squared norm overflowed: rescale by max component to stay finite.
+			local ax: f64 = x
+			if ax < 0.0 then ax = -ax end
+			local ay: f64 = y
+			if ay < 0.0 then ay = -ay end
+			local az: f64 = z
+			if az < 0.0 then az = -az end
+			local m: f64 = ax
+			if ay > m then m = ay end
+			if az > m then m = az end
+			local sx: f64 = x / m
+			local sy: f64 = y / m
+			local sz: f64 = z / m
+			local inv: f64 = 1.0 / _sqrt(sx * sx + sy * sy + sz * sz)
+			out[0] = sx * inv
+			out[1] = sy * inv
+			out[2] = sz * inv
+		else
+			out[0] = 0.0
+			out[1] = 0.0
+			out[2] = 1.0
+		end
+	end
+
+	function _finite_or_zero(x: f64): f64
+		if not fb.is_finite(_f64_bits(x)) then
+			return 0.0
+		end
+		return x
+	end
+
+	function _rot_of(env: *const HdrEnv): f64
+		local r: f64 = env.rot_rad
+		if not fb.is_finite(_f64_bits(r)) then
+			return 0.0
+		end
+		return r
+	end
+
+	// Evaluate either Rayleigh + Henyey-Greenstein Mie physical sky (physical_haze > 0)
+	// or smooth Z-power gradient sky (physical_haze <= 0), plus optional horizon city glow.
+	export function eval_sky(params: *const SkyParams, dir3: *const f64, out_rgb3: *f64)
+		if params == nil or dir3 == nil or out_rgb3 == nil then
+			return
+		end
+
+		local d: [3]f64
+		_norm3(dir3, &d[0])
+		local dx: f64 = d[0]
+		local dy: f64 = d[1]
+		local dz: f64 = d[2]
+
+		local r: f64 = 0.0
+		local g: f64 = 0.0
+		local b: f64 = 0.0
+
+		local haze: f64 = params.physical_haze
+		local strength: f64 = params.strength
+
+		if (not fb.is_finite(_f64_bits(haze))) or haze <= 0.0 then
+			// Smooth Z-power gradient sky
+			if dz >= 0.0 then
+				local t: f64 = _pow(_clamp(dz, 0.0, 1.0), 0.55)
+				local om: f64 = 1.0 - t
+				r = (params.horizon[0] * om + params.top[0] * t) * strength
+				g = (params.horizon[1] * om + params.top[1] * t) * strength
+				b = (params.horizon[2] * om + params.top[2] * t) * strength
+			else
+				local t: f64 = _pow(_clamp(-dz, 0.0, 1.0), 0.55)
+				local om: f64 = 1.0 - t
+				r = (params.horizon[0] * om + params.bottom[0] * t) * strength
+				g = (params.horizon[1] * om + params.bottom[1] * t) * strength
+				b = (params.horizon[2] * om + params.bottom[2] * t) * strength
+			end
+		else
+			// Physical Rayleigh + Henyey-Greenstein Mie single-scattering + twilight fill
+			local sd: [3]f64
+			_norm3(&params.sun_dir[0], &sd[0])
+			local sx: f64 = sd[0]
+			local sy: f64 = sd[1]
+			local sz: f64 = sd[2]
+
+			local vz: f64 = dz
+			if vz < 0.02 then vz = 0.02 end
+			local m_view: f64 = 1.0 / (vz + 0.08)
+
+			local sz_pos: f64 = sz
+			if sz_pos < 0.0 then sz_pos = 0.0 end
+			local m_sun: f64 = 1.0 / (sz_pos + 0.06)
+
+			local cos_th: f64 = _clamp(dx * sx + dy * sy + dz * sz, -1.0, 1.0)
+			local phase_r: f64 = 0.75 * (1.0 + cos_th * cos_th)
+
+			// Henyey-Greenstein Mie phase (g = 0.76)
+			local hg_g: f64 = 0.76
+			local hg_g2: f64 = hg_g * hg_g
+			local hg_den: f64 = 1.0 + hg_g2 - 2.0 * hg_g * cos_th
+			if hg_den < 1e-6 then hg_den = 1e-6 end
+			local phase_m: f64 = (1.0 - hg_g2) / (hg_den * _sqrt(hg_den))
+
+			// Rayleigh wavelength^-4 coefficients + Mie haze coefficient
+			local br_r: f64 = 0.058
+			local br_g: f64 = 0.135
+			local br_b: f64 = 0.331
+			local bm: f64 = 0.021 * haze
+
+			local tot_r: f64 = br_r + bm
+			local tot_g: f64 = br_g + bm
+			local tot_b: f64 = br_b + bm
+
+			local tau_sun_r: f64 = _exp(-tot_r * m_sun)
+			local tau_sun_g: f64 = _exp(-tot_g * m_sun)
+			local tau_sun_b: f64 = _exp(-tot_b * m_sun)
+
+			local scat_r: f64 = (1.0 - _exp(-tot_r * m_view)) / tot_r
+			local scat_g: f64 = (1.0 - _exp(-tot_g * m_view)) / tot_g
+			local scat_b: f64 = (1.0 - _exp(-tot_b * m_view)) / tot_b
+
+			// Smooth twilight attenuation as sun dips below horizon
+			local twilight: f64 = _clamp((sz + 0.18) / 0.20, 0.0, 1.0)
+			local sun_fac: f64 = params.sun_strength * twilight
+
+			r = params.sun_color[0] * sun_fac * tau_sun_r * (br_r * phase_r + bm * phase_m * 0.25) * scat_r
+			g = params.sun_color[1] * sun_fac * tau_sun_g * (br_g * phase_r + bm * phase_m * 0.25) * scat_g
+			b = params.sun_color[2] * sun_fac * tau_sun_b * (br_b * phase_r + bm * phase_m * 0.25) * scat_b
+
+			// Second-order blue twilight ambient fill
+			local z_pos: f64 = dz
+			if z_pos < 0.0 then z_pos = 0.0 end
+			local amb: f64 = 0.04 * (0.3 + 0.7 * z_pos) * (0.2 + 0.8 * twilight)
+			r += amb * 0.35
+			g += amb * 0.55
+			b += amb * 1.00
+
+			r *= strength
+			g *= strength
+			b *= strength
+
+			// Lower hemisphere ground blend
+			if dz < 0.0 then
+				local gt: f64 = _pow(_clamp(-dz, 0.0, 1.0), 0.45)
+				local gom: f64 = 1.0 - gt
+				r = r * gom + (params.bottom[0] * strength) * gt
+				g = g * gom + (params.bottom[1] * strength) * gt
+				b = b * gom + (params.bottom[2] * strength) * gt
+			end
+		end
+
+		// Horizon city glow
+		local gh: f64 = params.glow_height
+		if gh > 1e-9 then
+			local az: f64 = dz
+			if az < 0.0 then az = -az end
+			local gf: f64 = _exp(-az / gh)
+			r += params.glow[0] * gf
+			g += params.glow[1] * gf
+			b += params.glow[2] * gf
+		end
+
+		out_rgb3[0] = _sanitize_pos(r)
+		out_rgb3[1] = _sanitize_pos(g)
+		out_rgb3[2] = _sanitize_pos(b)
+	end
+
+	// Closed-form exponential height fog integral along ray p(t) = orig + t * dir, t in [0, dist].
+	export function eval_height_fog(params: *const SkyParams, orig3: *const f64, dir3: *const f64, out_res: *FogResult)
+		if params == nil or orig3 == nil or dir3 == nil or out_res == nil then
+			return
+		end
+		local dist: f64 = out_res.dist
+		local d0: f64 = params.fog_density
+		if d0 <= 0.0 or dist <= 0.0 then
+			out_res.transmittance = 1.0
+			out_res.inscatter[0] = 0.0
+			out_res.inscatter[1] = 0.0
+			out_res.inscatter[2] = 0.0
+			return
+		end
+
+		local z0: f64 = orig3[2]
+		local dz: f64 = dir3[2]
+		local fh: f64 = params.fog_height
+		local tau: f64 = 0.0
+
+		if fh <= 1e-9 or not fb.is_finite(_f64_bits(fh)) then
+			// Uniform fog fallback
+			tau = d0 * dist
+		else
+			local k: f64 = 1.0 / fh
+			local a: f64 = -k * z0
+			local b: f64 = k * dz * dist
+			local ab: f64 = b
+			if ab < 0.0 then ab = -ab end
+			local log_tau: f64 = 0.0
+
+			if dz == 0.0 then
+				// Horizontal ray: tau = d0 * dist * exp(-k * z0)
+				log_tau = _log(d0 * dist) + a
+			elseif ab < 1e-3 then
+				// Taylor log((1 - exp(-b)) / b) = -b/2 + b^2/24 - b^4/2880
+				local b2: f64 = b * b
+				local log_phi: f64 = -0.5 * b + b2 / 24.0 - (b2 * b2) / 2880.0
+				log_tau = _log(d0 * dist) + a + log_phi
+			else
+				local adz: f64 = dz
+				if adz < 0.0 then adz = -adz end
+				local log_base: f64 = _log(d0 / (k * adz)) + a
+				local log_factor: f64 = 0.0
+				if b > 0.0 then
+					if b > 40.0 then
+						log_factor = 0.0
+					else
+						log_factor = _log(1.0 - _exp(-b))
+					end
+				else
+					local p: f64 = -b
+					if p > 40.0 then
+						log_factor = p
+					else
+						log_factor = _log(_exp(p) - 1.0)
+					end
+				end
+				log_tau = log_base + log_factor
+			end
+
+			// Compute tau in log space and saturate optical depth safely.
+			local lt: f64 = _clamp(log_tau, -745.0, 6.55)
+			tau = _exp(lt)
+		end
+
+		if tau ~= tau or tau < 0.0 then
+			tau = 0.0
+		elseif tau > 700.0 then
+			tau = 700.0
+		end
+		local tr: f64 = _exp(-tau)
+		local insc: f64 = 1.0 - tr
+		out_res.transmittance = tr
+		out_res.inscatter[0] = _sanitize_pos(params.fog_color[0] * insc)
+		out_res.inscatter[1] = _sanitize_pos(params.fog_color[1] * insc)
+		out_res.inscatter[2] = _sanitize_pos(params.fog_color[2] * insc)
+	end
+
+	// Build luminance * sin(theta) cumulative distribution array over width * height RGB f32 pixels.
+	export function env_build_cdf(env: *HdrEnv): i32
+		if env == nil then
+			return -1
+		end
+		if env.rgb_f32 == nil or env.cdf_f64 == nil or env.width == 0 or env.height == 0 then
+			return -1
+		end
+
+		local w: u64 = env.width as u64
+		local h: u64 = env.height as u64
+		local hf: f64 = h as f64
+		local rgb: *const f32 = env.rgb_f32
+		local cdf: *f64 = env.cdf_f64
+
+		local acc: f64 = 0.0
+		for y in 0 ..< h do
+			local theta: f64 = ((y as f64) + 0.5) * PI / hf
+			local sin_t: f64 = _sin(theta)
+			if sin_t < 0.0 then sin_t = 0.0 end
+			local row_idx: u64 = y * w
+			for x in 0 ..< w do
+				local idx: u64 = row_idx + x
+				local base: u64 = idx * 3
+				local r: f64 = _sanitize_pos(rgb[base] as f64)
+				local g: f64 = _sanitize_pos(rgb[base + 1] as f64)
+				local b: f64 = _sanitize_pos(rgb[base + 2] as f64)
+				local lum: f64 = 0.2126 * r + 0.7152 * g + 0.0722 * b
+				acc += lum * sin_t
+				cdf[idx] = acc
+			end
+		end
+
+		env.total_weight = acc
+		return 0
+	end
+
+	function _wrap_i64(v: i64, n: i64): u64
+		local r: i64 = v % n
+		if r < 0 then
+			r += n
+		end
+		return r as u64
+	end
+
+	function _clamp_i64(v: i64, hi: i64): u64
+		if v < 0 then return 0 end
+		if v > hi then return hi as u64 end
+		return v as u64
+	end
+
+	// Evaluate equirectangular HDRI (Blender Z-up convention) with bilinear filtering (wrap X, clamp Y).
+	export function env_eval_dir(env: *const HdrEnv, dir3: *const f64, out_rgb3: *f64)
+		if out_rgb3 == nil then
+			return
+		end
+		if env == nil or env.rgb_f32 == nil or dir3 == nil or env.width == 0 or env.height == 0 then
+			out_rgb3[0] = 0.0
+			out_rgb3[1] = 0.0
+			out_rgb3[2] = 0.0
+			return
+		end
+
+		local d: [3]f64
+		_norm3(dir3, &d[0])
+		local dx: f64 = d[0]
+		local dy: f64 = d[1]
+		local dz: f64 = _clamp(d[2], -1.0, 1.0)
+
+		local phi: f64 = _atan2(dy, dx) + _rot_of(env)
+		local u: f64 = 0.5 - phi / TAU
+		u = u - _floor(u)
+		local theta: f64 = _acos(dz)
+		local v: f64 = _clamp(theta / PI, 0.0, 1.0)
+
+		local w: u64 = env.width as u64
+		local h: u64 = env.height as u64
+		local wi: i64 = w as i64
+		local hi: i64 = (h as i64) - 1
+
+		local fx: f64 = u * (w as f64) - 0.5
+		local fy: f64 = v * (h as f64) - 0.5
+		local ix0: i64 = _floor(fx) as i64
+		local iy0: i64 = _floor(fy) as i64
+		local tx: f64 = fx - (ix0 as f64)
+		local ty: f64 = fy - (iy0 as f64)
+
+		local x0: u64 = _wrap_i64(ix0, wi)
+		local x1: u64 = _wrap_i64(ix0 + 1, wi)
+		local y0: u64 = _clamp_i64(iy0, hi)
+		local y1: u64 = _clamp_i64(iy0 + 1, hi)
+
+		local rgb: *const f32 = env.rgb_f32
+		local i00: u64 = (y0 * w + x0) * 3
+		local i10: u64 = (y0 * w + x1) * 3
+		local i01: u64 = (y1 * w + x0) * 3
+		local i11: u64 = (y1 * w + x1) * 3
+
+		local wx0: f64 = 1.0 - tx
+		local wy0: f64 = 1.0 - ty
+		local w00: f64 = wx0 * wy0
+		local w10: f64 = tx * wy0
+		local w01: f64 = wx0 * ty
+		local w11: f64 = tx * ty
+
+		local str: f64 = env.strength
+		if not fb.is_finite(_f64_bits(str)) then
+			str = 0.0
+		end
+		for c in 0 ..< (3 as u64) do
+			local c00: f64 = _sanitize_pos(rgb[i00 + c] as f64)
+			local c10: f64 = _sanitize_pos(rgb[i10 + c] as f64)
+			local c01: f64 = _sanitize_pos(rgb[i01 + c] as f64)
+			local c11: f64 = _sanitize_pos(rgb[i11 + c] as f64)
+			out_rgb3[c] = _finite_or_zero((c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11) * str)
+		end
+	end
+
+	// Exact solid-angle importance sampling PDF for dir3.
+	export function env_pdf(env: *const HdrEnv, dir3: *const f64): f64
+		if env == nil or env.cdf_f64 == nil or dir3 == nil or env.width == 0 or env.height == 0 then
+			return 0.0
+		end
+		local total: f64 = env.total_weight
+		if total <= 0.0 or not fb.is_finite(_f64_bits(total)) then
+			return 0.0
+		end
+
+		local d: [3]f64
+		_norm3(dir3, &d[0])
+		local dz: f64 = _clamp(d[2], -1.0, 1.0)
+		local theta: f64 = _acos(dz)
+		local sin_t: f64 = _sin(theta)
+		if sin_t <= 1e-12 then
+			return 0.0
+		end
+
+		local phi: f64 = _atan2(d[1], d[0]) + _rot_of(env)
+		local u: f64 = 0.5 - phi / TAU
+		u = u - _floor(u)
+		local v: f64 = _clamp(theta / PI, 0.0, 1.0)
+
+		local w: u64 = env.width as u64
+		local h: u64 = env.height as u64
+		local ix: u64 = _clamp_i64(_floor(u * (w as f64)) as i64, (w as i64) - 1)
+		local iy: u64 = _clamp_i64(_floor(v * (h as f64)) as i64, (h as i64) - 1)
+		local idx: u64 = iy * w + ix
+
+		local cdf: *f64 = env.cdf_f64
+		local prev: f64 = 0.0
+		if idx > 0 then
+			prev = cdf[idx - 1]
+		end
+		local w_px: f64 = cdf[idx] - prev
+		if w_px <= 0.0 then
+			return 0.0
+		end
+
+		local p_uv: f64 = (w_px / total) * ((w * h) as f64)
+		return p_uv / (2.0 * PI * PI * sin_t)
+	end
+
+	function _sample_empty(out: *EnvSampleOut)
+		out.dir[0] = 0.0
+		out.dir[1] = 0.0
+		out.dir[2] = 1.0
+		out.rgb[0] = 0.0
+		out.rgb[1] = 0.0
+		out.rgb[2] = 0.0
+		out.pdf = 0.0
+	end
+
+	// O(log(W*H)) binary-search importance sampler on cdf_f64 with continuous subpixel jitter.
+	export function env_sample(env: *const HdrEnv, u1: f64, u2: f64, out: *EnvSampleOut)
+		if out == nil then
+			return
+		end
+		if env == nil or env.rgb_f32 == nil or env.cdf_f64 == nil or env.width == 0 or env.height == 0 then
+			_sample_empty(out)
+			return
+		end
+		local total: f64 = env.total_weight
+		if total <= 0.0 or not fb.is_finite(_f64_bits(total)) then
+			_sample_empty(out)
+			return
+		end
+
+		local s1: f64 = _clamp(u1, 0.0, 0.9999999999999999)
+		local s2: f64 = _clamp(u2, 0.0, 0.9999999999999999)
+
+		local w: u64 = env.width as u64
+		local h: u64 = env.height as u64
+		local n: u64 = w * h
+		local target: f64 = s1 * total
+		local cdf: *f64 = env.cdf_f64
+
+		local lo: u64 = 0
+		local hi: u64 = n - 1
+		while lo < hi do
+			local mid: u64 = lo + ((hi - lo) >> 1)
+			if cdf[mid] < target then
+				lo = mid + 1
+			else
+				hi = mid
+			end
+		end
+
+		local idx: u64 = lo
+		local iy: u64 = idx / w
+		local ix: u64 = idx - iy * w
+
+		local prev: f64 = 0.0
+		if idx > 0 then
+			prev = cdf[idx - 1]
+		end
+		local w_px: f64 = cdf[idx] - prev
+
+		local du: f64 = 0.5
+		if w_px > 0.0 then
+			du = _clamp((target - prev) / w_px, 0.0, 0.9999999999999999)
+		end
+		local dv: f64 = s2
+
+		local u: f64 = ((ix as f64) + du) / (w as f64)
+		local v: f64 = ((iy as f64) + dv) / (h as f64)
+
+		local theta: f64 = v * PI
+		local phi: f64 = (0.5 - u) * TAU - _rot_of(env)
+		local sin_t: f64 = _sin(theta)
+		local cos_t: f64 = _cos(theta)
+
+		out.dir[0] = sin_t * _cos(phi)
+		out.dir[1] = sin_t * _sin(phi)
+		out.dir[2] = cos_t
+
+		env_eval_dir(env, &out.dir[0], &out.rgb[0])
+
+		if sin_t > 1e-12 and w_px > 0.0 then
+			local p_uv: f64 = (w_px / total) * (n as f64)
+			out.pdf = p_uv / (2.0 * PI * PI * sin_t)
+		else
+			out.pdf = 0.0
+		end
+	end
+end

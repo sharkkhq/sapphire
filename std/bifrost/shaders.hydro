@@ -1817,3 +1817,220 @@ export shader fragment post_aces_fs
 
 	out_col.w = 1.0
 end
+
+// 4h. Optical Camera Lens Post-Processing (cos^4 Vignetting, Lateral Chromatic Aberration, Film Grain)
+// Uses PostUniforms: threshold = strength k [0..1], knee = tan(fov/2), exposure = grain phase.
+// Statically proven <= 24 VGPRs on RDNA2/RDNA3 and Adreno-safe!
+export shader fragment post_lens_fs
+	uniform u: PostUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// Center G sample first (fresh local per sample2d -> 0 temp copies)
+	local tg: f32x4 = sample2d(tex0, v.uv.x, v.uv.y)
+	out_col.y = tg.y
+
+	local k: f32 = saturate(u.threshold)
+
+	// Lateral chromatic aberration: R pushed outward, B pulled inward
+	out_col.w = fma(k, 0.003, 1.0)
+	local rx: f32 = v.uv.x - 0.5
+	rx = fma(rx, out_col.w, 0.5)
+	rx = saturate(rx)
+	local ry: f32 = v.uv.y - 0.5
+	ry = fma(ry, out_col.w, 0.5)
+	ry = saturate(ry)
+	local tr: f32x4 = sample2d(tex0, rx, ry)
+	out_col.x = tr.x
+
+	out_col.w = fma(k, -0.003, 1.0)
+	rx = v.uv.x - 0.5
+	rx = fma(rx, out_col.w, 0.5)
+	rx = saturate(rx)
+	ry = v.uv.y - 0.5
+	ry = fma(ry, out_col.w, 0.5)
+	ry = saturate(ry)
+	local tb: f32x4 = sample2d(tex0, rx, ry)
+	out_col.z = tb.z
+
+	// cos^4 optical vignetting: 1 / (1 + 4 * r^2 * tan^2(fov/2))^2
+	out_col.w = u.knee
+	if out_col.w <= 0.0 then out_col.w = 0.4 end
+	out_col.w = out_col.w * out_col.w
+	rx = v.uv.x - 0.5
+	ry = v.uv.y - 0.5
+	rx = rx * rx
+	rx = fma(ry, ry, rx)
+	rx = rx * 4.0
+	rx = fma(rx, out_col.w, 1.0)
+	rx = rx * rx
+	rx = rcp(rx)
+	rx = rx - 1.0
+	rx = fma(k, rx, 1.0)
+
+	// Fine deterministic luminance film grain (trig-free fract hash; wrap phase for large exposure)
+	out_col.w = fract(u.exposure * 0.001) * 1000.0
+	ry = fma(v.uv.y, 311.7, out_col.w)
+	ry = fma(v.uv.x, 127.1, ry)
+	ry = ry * 43.7585453
+	ry = fract(ry)
+	out_col.w = fma(ry, 19.19, 1.0)
+	ry = ry * out_col.w
+	ry = fract(ry)
+	ry = ry - 0.5
+	out_col.w = k * 0.06
+	ry = fma(out_col.w, ry, 1.0)
+	rx = rx * ry
+
+	out_col.x = out_col.x * rx
+	out_col.x = saturate(out_col.x)
+	out_col.y = out_col.y * rx
+	out_col.y = saturate(out_col.y)
+	out_col.z = out_col.z * rx
+	out_col.z = saturate(out_col.z)
+	out_col.w = 1.0
+end
+
+// 4i. Physical Atmospheric Sky Dome (Rayleigh + Henyey-Greenstein Mie + Horizon Glow)
+// Fullscreen triangle via post_vs (PostLink). Uses DrawUniforms:
+//   base_color.xyz = cam_fwd, base_color.w = physical_haze (1..10)
+//   cam_pos_metal.xyz = cam_right * tan_half * aspect, cam_pos_metal.w = world_strength
+//   emissive_rough.xyz = cam_up * tan_half, emissive_rough.w = glow_height
+//   light_dir_int.xyz = sun_dir (unit), light_dir_int.w = sun_strength
+//   light_col_amb.xyz = horizon_glow_rgb, light_col_amb.w = ground_albedo
+// Statically proven <= 24 VGPRs on RDNA2/RDNA3 and Adreno-safe!
+export shader fragment sky_physical_fs
+	uniform u: DrawUniforms @ 0
+	mrt 0, rgba
+	input v: PostLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	// Reconstruct normalized world view ray d = normalize(fwd + px*right + py*up)
+	local px: f32 = fma(v.uv.x, 2.0, -1.0)
+	local py: f32 = fma(v.uv.y, -2.0, 1.0)
+	local dx: f32 = fma(u.cam_pos_metal.x, px, u.base_color.x)
+	dx = fma(u.emissive_rough.x, py, dx)
+	local dy: f32 = fma(u.cam_pos_metal.y, px, u.base_color.y)
+	dy = fma(u.emissive_rough.y, py, dy)
+	local dz: f32 = fma(u.cam_pos_metal.z, px, u.base_color.z)
+	dz = fma(u.emissive_rough.z, py, dz)
+	px = dx * dx
+	px = fma(dy, dy, px)
+	px = fma(dz, dz, px)
+	px = max(px, 0.00001)
+	px = rsqrt(px)
+	dx = dx * px
+	dy = dy * px
+	dz = dz * px
+
+	// cos_gamma = dot(d, sun_dir); dx/dy dead after this
+	px = dx * u.light_dir_int.x
+	px = fma(dy, u.light_dir_int.y, px)
+	px = fma(dz, u.light_dir_int.z, px)
+
+	// Reuse dx = mie, dy = pm (Henyey-Greenstein Mie phase, g = 0.76)
+	dx = max(u.base_color.w, 1.0)
+	dx = dx * 0.021
+	py = fma(px, -1.52, 1.5776)
+	py = max(py, 0.001)
+	out_col.w = rsqrt(py)
+	py = rcp(py)
+	dy = dx * 0.0337
+	dy = dy * out_col.w
+	dy = dy * py
+
+	// Rayleigh phase factor 0.0597 * (1 + cg^2) in px
+	px = fma(px, px, 1.0)
+	px = px * 0.0597
+
+	// Air mass factors: py = -mv / ln(2), ms = -0.35 * ms / ln(2)
+	py = max(dz, 0.0)
+	py = py + 0.15
+	py = rcp(py)
+	py = py * -1.442695
+
+	local ms: f32 = max(u.light_dir_int.z, 0.0)
+	ms = ms + 0.15
+	ms = rcp(ms)
+	ms = ms * -0.504943
+
+	// Sun fade near/below horizon: smoothstep(-0.12, 0.0, sun.z) * 4 * sun_int * world_str
+	out_col.w = u.light_dir_int.z + 0.12
+	out_col.w = out_col.w * 8.333333
+	out_col.w = saturate(out_col.w)
+	local scale: f32 = fma(out_col.w, -2.0, 3.0)
+	scale = scale * out_col.w
+	scale = scale * out_col.w
+	out_col.w = max(u.light_dir_int.w, 0.0)
+	scale = scale * out_col.w
+	out_col.w = max(u.cam_pos_metal.w, 0.0)
+	scale = scale * out_col.w
+	scale = scale * 4.0
+
+	// Per-channel single-scattering: (sc / bt) * (1 - exp(-bt*mv)) * exp(-bt*ms*0.35)
+	// Red (ray = 0.046)
+	local bt: f32 = fma(dx, 1.1, 0.046)
+	out_col.w = bt * py
+	out_col.w = exp2(out_col.w)
+	out_col.x = 1.0 - out_col.w
+	out_col.w = bt * ms
+	out_col.w = exp2(out_col.w)
+	out_col.x = out_col.x * out_col.w
+	out_col.w = fma(0.046, px, dy)
+	bt = rcp(bt)
+	out_col.w = out_col.w * bt
+	out_col.x = out_col.x * out_col.w
+	out_col.x = out_col.x * scale
+
+	// Green (ray = 0.108)
+	bt = fma(dx, 1.1, 0.108)
+	out_col.w = bt * py
+	out_col.w = exp2(out_col.w)
+	out_col.y = 1.0 - out_col.w
+	out_col.w = bt * ms
+	out_col.w = exp2(out_col.w)
+	out_col.y = out_col.y * out_col.w
+	out_col.w = fma(0.108, px, dy)
+	bt = rcp(bt)
+	out_col.w = out_col.w * bt
+	out_col.y = out_col.y * out_col.w
+	out_col.y = out_col.y * scale
+
+	// Blue (ray = 0.265)
+	bt = fma(dx, 1.1, 0.265)
+	out_col.w = bt * py
+	out_col.w = exp2(out_col.w)
+	out_col.z = 1.0 - out_col.w
+	out_col.w = bt * ms
+	out_col.w = exp2(out_col.w)
+	out_col.z = out_col.z * out_col.w
+	out_col.w = fma(0.265, px, dy)
+	bt = rcp(bt)
+	out_col.w = out_col.w * bt
+	out_col.z = out_col.z * out_col.w
+	out_col.z = out_col.z * scale
+
+	// Ground hemisphere fade & city horizon glow
+	bt = max(-dz, 0.0)
+	bt = sqrt(bt)
+	out_col.w = u.light_col_amb.w
+	px = out_col.x * out_col.w
+	out_col.x = mix(out_col.x, px, bt)
+	px = out_col.y * out_col.w
+	out_col.y = mix(out_col.y, px, bt)
+	px = out_col.z * out_col.w
+	out_col.z = mix(out_col.z, px, bt)
+
+	out_col.w = max(u.emissive_rough.w, 0.001)
+	out_col.w = rcp(out_col.w)
+	bt = max(dz, 0.0)
+	bt = bt * out_col.w
+	bt = bt * -1.442695
+	bt = exp2(bt)
+	out_col.x = fma(u.light_col_amb.x, bt, out_col.x)
+	out_col.y = fma(u.light_col_amb.y, bt, out_col.y)
+	out_col.z = fma(u.light_col_amb.z, bt, out_col.z)
+	out_col.w = 1.0
+end
