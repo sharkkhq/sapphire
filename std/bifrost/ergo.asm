@@ -2,13 +2,22 @@
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Built on Bifrost Core (`std/bifrost/bifrost.asm`, `std/bifrost/types.asm`).
 // Zero hidden globals, zero hidden heap, zero syscalls, zero artificial caps, 0 bytes emitted on import.
-// Pay only for the regions you explicitly emit:
-//   emit ergo.core   (Scene, Camera, Renderer, StaticBatch, DynamicMeshStream, PsoCache, Raycasting)
-//   emit ergo.ui2d   (Portable 2D quad/sprite/R8-glyph/SDF-glyph/disc/rounded-rect/scissor batcher)
-//   emit ergo.post   (PostChain HDR/Bloom/ACES, R32F+D32F ShadowMap, GpuCuller compute+SIMD)
-//   emit ergo.anim   (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS)
-//   emit ergo.debug  (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
-//   emit ergo.assets (6-ABI sans-IO GLB 2.0 & Wavefront OBJ loaders, procedural geometry & mipmaps)
+// True single-import facade: every public struct, enum, constant, function, and Owner__method from
+// scene.asm, ergo_assets.asm, ui2d.asm, ergo_post.asm, ergo_anim.asm, ergo_debug.asm, and ergo_pack.asm
+// is re-exported as a zero-byte `alias`, so a host imports ONLY `std/bifrost/ergo.asm`.
+// Pay only for the fine-grained regions you explicitly emit (all use `emit_once`, so overlapping
+// regions and hosts also emitting std/parse.asm or std/json.asm never duplicate symbols):
+//   emit ergo.math       (sc.math: trig/f32 helpers; no dependencies)
+//   emit ergo.tex2d      (sc.tex2d: Texture2D binding helpers; no dependencies)
+//   emit ergo.tex        (sc.tex2d + ast.tex: self-contained checkerboard, mipmaps, premips & create-and-bind)
+//   emit ergo.geo        (sc.math + ast.geo: procedural cylinder/capsule/icosphere builders)
+//   emit ergo.gltf       (parse/json text+text_fp + ast.rodata + sc.math + ast.geo + ast.gltf: GLB 2.0/OBJ loaders)
+//   emit ergo.core       (sc.math + sc.tex2d + sc.scene: Scene, Camera, Renderer, StaticBatch, DynamicMeshStream, PsoCache, Raycasting)
+//   emit ergo.ui2d       (Portable 2D quad/sprite/R8-glyph/SDF-glyph/disc/rounded-rect/scissor batcher)
+//   emit ergo.post       (PostChain HDR/Bloom/ACES, R32F+D32F ShadowMap, GpuCuller compute+SIMD)
+//   emit ergo.anim       (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS)
+//   emit ergo.debug      (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
+//   emit ergo.assets     (parse/json + ast.rodata + sc.tex2d + ast.tex/geo/gltf: full asset suite; pair with ergo.core for scene APIs)
 //   emit ergo.pack      (ergo_pack.text — SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL loader)
 //   emit ergo.pack_deps (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/spk/sidx/tex/mex; emit std/mem.asm once in host)
 // Note: Built-in GPU/CPU shaders live in `std/bifrost/shaders.asm` and `std/bifrost/ui2d_shaders.asm`
@@ -37,207 +46,511 @@ import "ergo_debug.asm" as dbg
 import "ergo_assets.asm" as ast
 import "ergo_pack.asm" as pack
 
-// ---- Zero-Byte Re-Exports: Core Scene, Camera, Renderer & PsoCache ----
-alias sqrt_f32                 = sc.sqrt_f32
-alias sincos_f32               = sc.sincos_f32
-alias sin_f32                  = sc.sin_f32
-alias cos_f32                  = sc.cos_f32
-alias mat4_identity            = sc.mat4_identity
-alias mat4_mul                 = sc.mat4_mul
-alias mat4_invert              = sc.mat4_invert
-alias mat4_trs                 = sc.mat4_trs
-alias mat4_perspective         = sc.mat4_perspective
-alias mat4_perspective_lh      = sc.mat4_perspective_lh
-alias mat4_orthographic        = sc.mat4_orthographic
-alias mat4_orthographic_lh     = sc.mat4_orthographic_lh
-alias mat4_look_at             = sc.mat4_look_at
-alias mat4_look_at_lh          = sc.mat4_look_at_lh
-alias camera_set_handedness    = sc.camera_set_handedness
-alias camera_set_matrices      = sc.camera_set_matrices
-alias camera_set_layer_mask    = sc.camera_set_layer_mask
-alias camera_project           = sc.camera_project
-alias camera_unproject         = sc.camera_unproject
-alias camera_screen_to_ray     = sc.camera_screen_to_ray
-alias ray_intersect_sphere     = sc.ray_intersect_sphere
-alias ray_intersect_aabb       = sc.ray_intersect_aabb
-alias frustum_test_sphere      = sc.frustum_test_sphere
-alias geo_plane                = sc.geo_plane
-alias geo_box                  = sc.geo_box
-alias geo_sphere               = sc.geo_sphere
-alias geo_torus                = sc.geo_torus
-alias vertex_set_rgba_pick     = sc.vertex_set_rgba_pick
-alias static_batch_init        = sc.static_batch_init
-alias static_batch_add         = sc.static_batch_add
-alias static_batch_finish      = sc.static_batch_finish
-alias dyn_stream_init          = sc.dyn_stream_init
-alias dyn_stream_begin_frame   = sc.dyn_stream_begin_frame
-alias dyn_stream_alloc         = sc.dyn_stream_alloc
-alias mat_basic                = sc.mat_basic
-alias mat_standard             = sc.mat_standard
-alias mat_shader               = sc.mat_shader
-alias scene_set_fog_desc       = sc.scene_set_fog_desc
-alias scene_set_sky            = sc.scene_set_sky
-alias scene_pack_lights_tex    = sc.scene_pack_lights_tex
-alias node_set_layer_mask      = sc.node_set_layer_mask
-alias node_set_pick_id         = sc.node_set_pick_id
-alias node_set_instance_count  = sc.node_set_instance_count
-alias node_set_indirect_count  = sc.node_set_indirect_count_va
-alias renderer_pick_sample     = sc.renderer_pick_sample
-alias render_to_target_ex      = sc.render_to_target_ex
-alias pso_cache_init           = sc.pso_cache_init
-alias pso_cache_get_or_create  = sc.pso_cache_get_or_create
-alias pso_cache_destroy        = sc.pso_cache_destroy
-alias aniso_to_filter_bits     = sc.aniso_to_filter_bits
-alias texture2d_init           = sc.texture2d_init
-alias texture2d_to_binding     = sc.texture2d_to_binding
-alias texture2d_bind_table     = sc.texture2d_bind_table
+// ---- Zero-Byte Re-Exports: Scene Constants ----
+alias NODE_FREE_NONE                = sc.NODE_FREE_NONE
+alias NODE_GROUP                    = sc.NODE_GROUP
+alias NODE_MESH                     = sc.NODE_MESH
+alias NODE_INSTANCED                = sc.NODE_INSTANCED
+alias MAT_BASIC                     = sc.MAT_BASIC
+alias MAT_STANDARD                  = sc.MAT_STANDARD
+alias MAT_SHADER                    = sc.MAT_SHADER
+alias MAT_FLG_ALPHA_KILL            = sc.MAT_FLG_ALPHA_KILL
+alias LIGHT_DIR                     = sc.LIGHT_DIR
+alias LIGHT_POINT                   = sc.LIGHT_POINT
+alias LIGHT_AMBIENT                 = sc.LIGHT_AMBIENT
+alias LIGHT_SPOT                    = sc.LIGHT_SPOT
+alias UBO_STRIDE                    = sc.UBO_STRIDE
+alias VERTEX_STRIDE                 = sc.VERTEX_STRIDE
+alias CAM_PERSPECTIVE               = sc.CAM_PERSPECTIVE
+alias CAM_ORTHOGRAPHIC              = sc.CAM_ORTHOGRAPHIC
+alias CAM_RH                        = sc.CAM_RH
+alias CAM_LH                        = sc.CAM_LH
+alias FOG_NONE                      = sc.FOG_NONE
+alias FOG_LINEAR                    = sc.FOG_LINEAR
+alias FOG_EXP                       = sc.FOG_EXP
+alias CLEAR_COLOR                   = sc.CLEAR_COLOR
+alias CLEAR_DEPTH                   = sc.CLEAR_DEPTH
+alias NEAREST_FILTER                = sc.NEAREST_FILTER
+alias LINEAR_FILTER                 = sc.LINEAR_FILTER
+alias NEAREST_MIPMAP_NEAREST_FILTER = sc.NEAREST_MIPMAP_NEAREST_FILTER
+alias LINEAR_MIPMAP_NEAREST_FILTER  = sc.LINEAR_MIPMAP_NEAREST_FILTER
+alias NEAREST_MIPMAP_LINEAR_FILTER  = sc.NEAREST_MIPMAP_LINEAR_FILTER
+alias LINEAR_MIPMAP_LINEAR_FILTER   = sc.LINEAR_MIPMAP_LINEAR_FILTER
+alias REPEAT_WRAPPING               = sc.REPEAT_WRAPPING
+alias CLAMP_TO_EDGE_WRAPPING        = sc.CLAMP_TO_EDGE_WRAPPING
+
+// ---- Zero-Byte Re-Exports: Scene Structs ----
+alias Vec3                          = sc.Vec3
+alias Mat4                          = sc.Mat4
+alias Plane                         = sc.Plane
+alias Frustum                       = sc.Frustum
+alias Vertex                        = sc.Vertex
+alias DrawUniforms                  = sc.DrawUniforms
+alias OrthoDesc                     = sc.OrthoDesc
+alias Ray                           = sc.Ray
+alias Aabb                          = sc.Aabb
+alias DrawSortItem                  = sc.DrawSortItem
+alias SpotLightDesc                 = sc.SpotLightDesc
+alias TargetSyncDesc                = sc.TargetSyncDesc
+alias PsoEntry                      = sc.PsoEntry
+alias ShaderLibrary                 = sc.ShaderLibrary
+alias PsoKeyDesc                    = sc.PsoKeyDesc
+alias PsoCache                      = sc.PsoCache
+alias Camera                        = sc.Camera
+alias Geometry                      = sc.Geometry
+alias Material                      = sc.Material
+alias Texture2D                     = sc.Texture2D
+alias Light                         = sc.Light
+alias SceneNode                     = sc.SceneNode
+alias Scene                         = sc.Scene
+alias FogDesc                       = sc.FogDesc
+alias RenderTargetDesc              = sc.RenderTargetDesc
+alias FrameCtx                      = sc.FrameCtx
+alias StaticBatch                   = sc.StaticBatch
+alias DynamicMeshStream             = sc.DynamicMeshStream
+alias RendererConfig                = sc.RendererConfig
+alias RendererConfigEx              = sc.RendererConfigEx
+alias Renderer                      = sc.Renderer
+
+// ---- Zero-Byte Re-Exports: Core Scene Functions & Camera/Scene/Renderer Methods ----
+alias sqrt_f32                      = sc.sqrt_f32
+alias sincos_f32                    = sc.sincos_f32
+alias sin_f32                       = sc.sin_f32
+alias cos_f32                       = sc.cos_f32
+alias f32_abs                       = sc.f32_abs
+alias color_from_hex                = sc.color_from_hex
+alias mat4_identity                 = sc.mat4_identity
+alias mat4_mul                      = sc.mat4_mul
+alias mat4_invert                   = sc.mat4_invert
+alias mat4_trs                      = sc.mat4_trs
+alias mat4_perspective              = sc.mat4_perspective
+alias mat4_perspective_lh           = sc.mat4_perspective_lh
+alias mat4_orthographic             = sc.mat4_orthographic
+alias mat4_orthographic_lh          = sc.mat4_orthographic_lh
+alias mat4_look_at                  = sc.mat4_look_at
+alias mat4_look_at_lh               = sc.mat4_look_at_lh
+alias normalize_plane               = sc.normalize_plane
+alias frustum_from_vp               = sc.frustum_from_vp
+alias frustum_test_sphere           = sc.frustum_test_sphere
+alias camera_set_handedness         = sc.camera_set_handedness
+alias camera_set_matrices           = sc.camera_set_matrices
+alias camera_set_layer_mask         = sc.camera_set_layer_mask
+alias camera_get_layer_mask         = sc.camera_get_layer_mask
+alias camera_project                = sc.camera_project
+alias camera_unproject              = sc.camera_unproject
+alias camera_screen_to_ray          = sc.camera_screen_to_ray
+alias ray_intersect_sphere          = sc.ray_intersect_sphere
+alias ray_intersect_aabb            = sc.ray_intersect_aabb
+alias Camera__perspective           = sc.Camera__perspective
+alias Camera__orthographic          = sc.Camera__orthographic
+alias Camera__orthographic_box      = sc.Camera__orthographic_box
+alias Camera__set_reverse_z         = sc.Camera__set_reverse_z
+alias Camera__set_position          = sc.Camera__set_position
+alias Camera__look_at               = sc.Camera__look_at
+alias Camera__update                = sc.Camera__update
+alias vertex_set_rgba_pick          = sc.vertex_set_rgba_pick
+alias vertex_set_argb_pick          = sc.vertex_set_argb_pick
+alias geo_alloc                     = sc.geo_alloc
+alias write_vert_pos                = sc.write_vert_pos
+alias write_vert_nrm_uv             = sc.write_vert_nrm_uv
+alias emit_quad_idx                 = sc.emit_quad_idx
+alias plane_geometry                = sc.plane_geometry
+alias box_geometry                  = sc.box_geometry
+alias sphere_geometry               = sc.sphere_geometry
+alias torus_geometry                = sc.torus_geometry
+alias geo_plane                     = sc.plane_geometry
+alias geo_box                       = sc.box_geometry
+alias geo_sphere                    = sc.sphere_geometry
+alias geo_torus                     = sc.torus_geometry
+alias geo_set_submesh               = sc.geo_set_submesh
+alias material_basic                = sc.material_basic
+alias material_standard             = sc.material_standard
+alias material_shader               = sc.material_shader
+alias mat_set_custom_fs_unif        = sc.mat_set_custom_fs_unif
+alias mat_basic                     = sc.material_basic
+alias mat_standard                  = sc.material_standard
+alias mat_shader                    = sc.material_shader
+alias static_batch_init             = sc.static_batch_init
+alias static_batch_add              = sc.static_batch_add
+alias static_batch_finish           = sc.static_batch_finish
+alias dyn_stream_init               = sc.dyn_stream_init
+alias dyn_stream_begin_frame        = sc.dyn_stream_begin_frame
+alias dyn_stream_alloc              = sc.dyn_stream_alloc
+alias scene_get_node                = sc.scene_get_node
+alias scene_alloc_node              = sc.scene_alloc_node
+alias Scene__init                   = sc.Scene__init
+alias Scene__set_background         = sc.Scene__set_background
+alias scene_set_fog_desc            = sc.scene_set_fog_desc
+alias scene_set_sky                 = sc.scene_set_sky
+alias scene_set_sky_custom          = sc.scene_set_sky_custom
+alias scene_pack_lights_tex         = sc.scene_pack_lights_tex
+alias Scene__add_group              = sc.Scene__add_group
+alias Scene__add_mesh               = sc.Scene__add_mesh
+alias Scene__add_instanced          = sc.Scene__add_instanced
+alias Scene__remove                 = sc.Scene__remove
+alias Scene__set_parent             = sc.Scene__set_parent
+alias Scene__set_position           = sc.Scene__set_position
+alias Scene__set_rotation           = sc.Scene__set_rotation
+alias Scene__rotate_y               = sc.Scene__rotate_y
+alias Scene__set_scale              = sc.Scene__set_scale
+alias Scene__set_visible            = sc.Scene__set_visible
+alias node_set_layer_mask           = sc.node_set_layer_mask
+alias node_set_pick_id              = sc.node_set_pick_id
+alias node_set_instance_count       = sc.node_set_instance_count
+alias node_set_indirect_count       = sc.node_set_indirect_count_va
+alias Scene__add_directional_light  = sc.Scene__add_directional_light
+alias Scene__add_point_light        = sc.Scene__add_point_light
+alias Scene__add_spot_light         = sc.Scene__add_spot_light
+alias Scene__add_ambient_light      = sc.Scene__add_ambient_light
+alias Scene__set_light_range        = sc.Scene__set_light_range
+alias node_local_max_scale          = sc.node_local_max_scale
+alias Scene__update_world_matrices  = sc.Scene__update_world_matrices
+alias Scene__node_world_pos         = sc.Scene__node_world_pos
+alias pso_pack_key                  = sc.pso_pack_key
+alias pso_cache_init                = sc.pso_cache_init
+alias pso_cache_get_or_create       = sc.pso_cache_get_or_create
+alias pso_cache_destroy             = sc.pso_cache_destroy
+alias heap_sift_down                = sc.heap_sift_down
+alias sort_draw_items               = sc.sort_draw_items
+alias renderer_init_core            = sc.renderer_init_core
+alias Renderer__init                = sc.Renderer__init
+alias Renderer__init_ex             = sc.Renderer__init_ex
+alias Renderer__destroy             = sc.Renderer__destroy
+alias Renderer__set_clear_color     = sc.Renderer__set_clear_color
+alias Renderer__set_depth_texture   = sc.Renderer__set_depth_texture
+alias Renderer__set_extra_pipes     = sc.Renderer__set_extra_pipes
+alias Renderer__set_pick_target     = sc.Renderer__set_pick_target
+alias Renderer__set_cpu_pick_pipe   = sc.Renderer__set_cpu_pick_pipe
+alias Renderer__sync_targets        = sc.Renderer__sync_targets
+alias Renderer__mark_geometry       = sc.Renderer__mark_geometry
+alias Renderer__reset_geometry      = sc.Renderer__reset_geometry
+alias renderer_pick_sample          = sc.renderer_pick_sample
+alias Renderer__set_custom_pass     = sc.Renderer__set_custom_pass
+alias Renderer__set_compute_pass    = sc.Renderer__set_compute_pass
+alias Renderer__set_overlay_pass    = sc.Renderer__set_overlay_pass
+alias Renderer__set_sort_scratch    = sc.Renderer__set_sort_scratch
+alias Renderer__set_pso_cache       = sc.Renderer__set_pso_cache
+alias build_frame_uniform_tail      = sc.build_frame_uniform_tail
+alias pack_draw_ubo                 = sc.pack_draw_ubo
+alias node_layer_matches            = sc.node_layer_matches
+alias emit_node_draw                = sc.emit_node_draw
+alias alloc_node_ubo                = sc.alloc_node_ubo
+alias record_sky_pass               = sc.record_sky_pass
+alias resolve_node_pipe             = sc.resolve_node_pipe
+alias renderer_begin_cmd_slot       = sc.renderer_begin_cmd_slot
+alias Renderer__begin_frame         = sc.Renderer__begin_frame
+alias Renderer__begin_offscreen     = sc.Renderer__begin_offscreen
+alias Renderer__record_scene        = sc.Renderer__record_scene
+alias Renderer__end_frame           = sc.Renderer__end_frame
+alias Renderer__end_offscreen       = sc.Renderer__end_offscreen
+alias Renderer__render_to_target    = sc.Renderer__render_to_target
+alias render_to_target_ex           = sc.render_to_target_ex
+alias Renderer__render              = sc.Renderer__render
+alias Renderer__snap_hash           = sc.Renderer__snap_hash
+alias renderer_pick_at              = sc.renderer_pick_at
+alias renderer_pick_query           = sc.renderer_pick_query
+alias hash_mix                      = sc.hash_mix
+
+// ---- Zero-Byte Re-Exports: Scene 2D Texture Binding Helpers ----
+alias aniso_to_filter_bits          = sc.aniso_to_filter_bits
+alias texture2d_init                = sc.texture2d_init
+alias texture2d_to_binding          = sc.texture2d_to_binding
+alias texture2d_bind_table          = sc.texture2d_bind_table
 
 // ---- Zero-Byte Re-Exports: UI2D Batcher ----
-alias ui_init                  = ui.init
-alias ui_begin                 = ui.begin
-alias ui_set_scissor_stack     = ui.set_scissor_stack
-alias ui_push_scissor          = ui.push_scissor
-alias ui_pop_scissor           = ui.pop_scissor
-alias ui_set_texture           = ui.set_texture
-alias ui_bind_texture          = ui.bind_texture
-alias ui_rect                  = ui.rect
-alias ui_rect_grad             = ui.rect_grad
-alias ui_rect_rounded          = ui.rect_rounded
-alias ui_rect_outline          = ui.rect_outline
-alias ui_disc                  = ui.disc
-alias ui_sprite                = ui.sprite
-alias ui_nine_slice            = ui.nine_slice
-alias ui_glyph_r8              = ui.glyph_r8
-alias ui_glyph_sdf             = ui.glyph_sdf
-alias ui_flush                 = ui.flush
+alias UI_VERTEX_STRIDE              = ui.VERTEX_STRIDE
+alias UI_TEX_SLOT_STRIDE            = ui.TEX_SLOT_STRIDE
+alias UI_SCISSOR_STACK_CAP          = ui.SCISSOR_STACK_CAP
+alias TEX_SLOT_STRIDE               = ui.TEX_SLOT_STRIDE
+alias SCISSOR_STACK_CAP             = ui.SCISSOR_STACK_CAP
+alias FLIP_H                        = ui.FLIP_H
+alias FLIP_V                        = ui.FLIP_V
+alias MODE_SOLID                    = ui.MODE_SOLID
+alias MODE_SPRITE                   = ui.MODE_SPRITE
+alias MODE_GLYPH_R8                 = ui.MODE_GLYPH_R8
+alias MODE_DISC                     = ui.MODE_DISC
+alias MODE_ROUNDED                  = ui.MODE_ROUNDED
+alias MODE_SDF_GLYPH                = ui.MODE_SDF_GLYPH
+alias UiVertex                      = ui.UiVertex
+alias UiUniforms                    = ui.UiUniforms
+alias UiBatch                       = ui.UiBatch
+alias Ui2dConfig                    = ui.Ui2dConfig
+alias Ui2dBatcher                   = ui.Ui2dBatcher
+alias UiRectGrad                    = ui.UiRectGrad
+alias UiRectRounded                 = ui.UiRectRounded
+alias UiOutline                     = ui.UiOutline
+alias UiDisc                        = ui.UiDisc
+alias UiSprite                      = ui.UiSprite
+alias UiNineSlice                   = ui.UiNineSlice
+alias UiGlyph                       = ui.UiGlyph
+alias ui_init                       = ui.init
+alias ui_begin                      = ui.begin
+alias ui_set_scissor_stack          = ui.set_scissor_stack
+alias ui_push_scissor               = ui.push_scissor
+alias ui_pop_scissor                = ui.pop_scissor
+alias ui_set_texture                = ui.set_texture
+alias ui_bind_texture               = ui.bind_texture
+alias ui_rect                       = ui.rect
+alias ui_rect_grad                  = ui.rect_grad
+alias ui_rect_rounded               = ui.rect_rounded
+alias ui_rect_outline               = ui.rect_outline
+alias ui_disc                       = ui.disc
+alias ui_sprite                     = ui.sprite
+alias ui_nine_slice                 = ui.nine_slice
+alias ui_glyph_r8                   = ui.glyph_r8
+alias ui_glyph_sdf                  = ui.glyph_sdf
+alias ui_flush                      = ui.flush
 
 // ---- Zero-Byte Re-Exports: HDR Post-Processing, Shadow Maps & GPU/CPU Culler ----
-alias post_init                = post.post_init
-alias post_resize              = post.post_resize
-alias post_set_params          = post.post_set_params
-alias post_hdr_target          = post.post_hdr_target
-alias post_record              = post.post_record
-alias post_destroy             = post.post_destroy
-alias shadow_init              = post.shadow_init
-alias shadow_update_dir        = post.shadow_update_directional
-alias shadow_record            = post.shadow_record
-alias shadow_destroy           = post.shadow_destroy
-alias culler_init              = post.culler_init
-alias culler_set_item          = post.culler_set_item
-alias culler_record            = post.culler_record
-alias culler_destroy           = post.culler_destroy
+alias TonemapMode                   = post.TonemapMode
+alias TonemapMode__ACES             = post.TonemapMode__ACES
+alias TonemapMode__AGX              = post.TonemapMode__AGX
+alias TonemapMode__AGX_PUNCHY       = post.TonemapMode__AGX_PUNCHY
+alias TonemapMode__KHRONOS_PBR_NEUTRAL = post.TonemapMode__KHRONOS_PBR_NEUTRAL
+alias POST_UBO_STRIDE               = post.POST_UBO_STRIDE
+alias POST_TEX_TBL_STRIDE           = post.POST_TEX_TBL_STRIDE
+alias POST_TEX_TBL_SLOTS            = post.POST_TEX_TBL_SLOTS
+alias PostUniforms                  = post.PostUniforms
+alias PostLink                      = post.PostLink
+alias PostPassDesc                  = post.PostPassDesc
+alias CullUniforms                  = post.CullUniforms
+alias CullItem                      = post.CullItem
+alias PostConfig                    = post.PostConfig
+alias PostParams                    = post.PostParams
+alias PostChain                     = post.PostChain
+alias ShadowConfig                  = post.ShadowConfig
+alias ShadowMap                     = post.ShadowMap
+alias GpuCullConfig                 = post.GpuCullConfig
+alias GpuCuller                     = post.GpuCuller
+alias post_init                     = post.post_init
+alias post_resize                   = post.post_resize
+alias post_set_params               = post.post_set_params
+alias post_set_tonemap              = post.post_set_tonemap
+alias post_hdr_target               = post.post_hdr_target
+alias post_record                   = post.post_record
+alias post_fxaa                     = post.post_fxaa
+alias post_msaa4_resolve            = post.post_msaa4_resolve
+alias post_destroy                  = post.post_destroy
+alias tonemap_apply                 = post.tonemap_apply
+alias tonemap_aces                  = post.tonemap_aces
+alias tonemap_agx                   = post.tonemap_agx
+alias tonemap_agx_punchy            = post.tonemap_agx_punchy
+alias tonemap_khronos_pbr_neutral   = post.tonemap_khronos_pbr_neutral
+alias khronos_pbr_neutral_linear    = post.khronos_pbr_neutral_linear
+alias frustum_test_node_simd        = post.frustum_test_node_simd
+alias shadow_init                   = post.shadow_init
+alias shadow_update_dir             = post.shadow_update_directional
+alias shadow_record                 = post.shadow_record
+alias shadow_destroy                = post.shadow_destroy
+alias culler_init                   = post.culler_init
+alias culler_set_item               = post.culler_set_item
+alias culler_record                 = post.culler_record
+alias culler_destroy                = post.culler_destroy
 
 // ---- Zero-Byte Re-Exports: Quat, Keyframe Animation & Skeletal Skinning ----
-alias quat_identity            = anim.quat_identity
-alias quat_normalize           = anim.quat_normalize
-alias quat_mul                 = anim.quat_mul
-alias quat_from_axis_angle     = anim.quat_from_axis_angle
-alias quat_from_euler          = anim.quat_from_euler
-alias quat_to_euler            = anim.quat_to_euler
-alias quat_slerp               = anim.quat_slerp
-alias mat4_trs_quat            = anim.mat4_trs_quat
-alias node_set_quat            = anim.node_set_quat
-alias node_set_local_matrix    = anim.node_set_local_matrix
-alias anim_sample_vec3         = anim.anim_sample_vec3
-alias anim_sample_quat         = anim.anim_sample_quat
-alias anim_clip_apply          = anim.anim_clip_apply
-alias anim_mixer_init          = anim.anim_mixer_init
-alias anim_mixer_play          = anim.anim_mixer_play
-alias anim_mixer_update        = anim.anim_mixer_update
-alias skin_compute_matrices    = anim.skin_compute_matrices
-alias skin_pack_rgba32f_tex    = anim.skin_pack_rgba32f_tex
-alias skin_deform_vertices_cpu = anim.skin_deform_vertices_cpu
+alias ANIM_PATH_POS                 = anim.ANIM_PATH_POS
+alias ANIM_PATH_ROT                 = anim.ANIM_PATH_ROT
+alias ANIM_PATH_SCALE               = anim.ANIM_PATH_SCALE
+alias ANIM_INTERP_STEP              = anim.ANIM_INTERP_STEP
+alias ANIM_INTERP_LINEAR            = anim.ANIM_INTERP_LINEAR
+alias Quat                          = anim.Quat
+alias AnimSampler                   = anim.AnimSampler
+alias AnimChannel                   = anim.AnimChannel
+alias AnimClip                      = anim.AnimClip
+alias AnimTrack                     = anim.AnimTrack
+alias AnimMixer                     = anim.AnimMixer
+alias Skin                          = anim.Skin
+alias SkinVertWeight                = anim.SkinVertWeight
+alias SkinDeformDesc                = anim.SkinDeformDesc
+alias quat_identity                 = anim.quat_identity
+alias quat_normalize                = anim.quat_normalize
+alias quat_mul                      = anim.quat_mul
+alias quat_from_axis_angle          = anim.quat_from_axis_angle
+alias quat_from_euler               = anim.quat_from_euler
+alias quat_to_euler                 = anim.quat_to_euler
+alias quat_slerp                    = anim.quat_slerp
+alias mat4_trs_quat                 = anim.mat4_trs_quat
+alias node_set_quat                 = anim.node_set_quat
+alias node_set_local_matrix         = anim.node_set_local_matrix
+alias anim_sample_vec3              = anim.anim_sample_vec3
+alias anim_sample_quat              = anim.anim_sample_quat
+alias anim_clip_apply               = anim.anim_clip_apply
+alias anim_mixer_init               = anim.anim_mixer_init
+alias anim_mixer_play               = anim.anim_mixer_play
+alias anim_mixer_update             = anim.anim_mixer_update
+alias skin_compute_matrices         = anim.skin_compute_matrices
+alias skin_pack_rgba32f_tex         = anim.skin_pack_rgba32f_tex
+alias skin_deform_vertices_cpu      = anim.skin_deform_vertices_cpu
 
 // ---- Zero-Byte Re-Exports: 3D Debug Draw & Hardware GPU Profiler ----
-alias lines_init               = dbg.lines_init
-alias lines_begin              = dbg.lines_begin
-alias lines_seg                = dbg.lines_seg
-alias lines_aabb               = dbg.lines_aabb
-alias lines_sphere             = dbg.lines_sphere
-alias lines_frustum            = dbg.lines_frustum
-alias lines_axes               = dbg.lines_axes
-alias lines_grid               = dbg.lines_grid
-alias lines_flush              = dbg.lines_flush
-alias points_init              = dbg.points_init
-alias points_begin             = dbg.points_begin
-alias points_add               = dbg.points_add
-alias points_flush             = dbg.points_flush
-alias profiler_init            = dbg.profiler_init
-alias profiler_reset           = dbg.profiler_reset
-alias profiler_mark            = dbg.profiler_mark
-alias profiler_delta_ticks     = dbg.profiler_delta_ticks
-alias profiler_delta_ns        = dbg.profiler_delta_ns
+alias SPHERE_SEGMENTS               = dbg.SPHERE_SEGMENTS
+alias COLOR_AXIS_X                  = dbg.COLOR_AXIS_X
+alias COLOR_AXIS_Y                  = dbg.COLOR_AXIS_Y
+alias COLOR_AXIS_Z                  = dbg.COLOR_AXIS_Z
+alias NS_PER_SEC                    = dbg.NS_PER_SEC
+alias MAX_SAFE_MUL_NS               = dbg.MAX_SAFE_MUL_NS
+alias SPHERE_STEP_RAD               = dbg.SPHERE_STEP_RAD
+alias LineBatchConfig               = dbg.LineBatchConfig
+alias LineBatcher                   = dbg.LineBatcher
+alias PointBatchConfig              = dbg.PointBatchConfig
+alias PointBatcher                  = dbg.PointBatcher
+alias GpuProfilerConfig             = dbg.GpuProfilerConfig
+alias GpuProfiler                   = dbg.GpuProfiler
+alias lines_init                    = dbg.lines_init
+alias lines_begin                   = dbg.lines_begin
+alias lines_seg                     = dbg.lines_seg
+alias lines_aabb                    = dbg.lines_aabb
+alias lines_sphere                  = dbg.lines_sphere
+alias lines_frustum                 = dbg.lines_frustum
+alias lines_axes                    = dbg.lines_axes
+alias lines_grid                    = dbg.lines_grid
+alias lines_flush                   = dbg.lines_flush
+alias points_init                   = dbg.points_init
+alias points_begin                  = dbg.points_begin
+alias points_add                    = dbg.points_add
+alias points_flush                  = dbg.points_flush
+alias profiler_init                 = dbg.profiler_init
+alias profiler_reset                = dbg.profiler_reset
+alias profiler_mark                 = dbg.profiler_mark
+alias profiler_delta_ticks          = dbg.profiler_delta_ticks
+alias profiler_delta_ns             = dbg.profiler_delta_ns
 
 // ---- Zero-Byte Re-Exports: 6-ABI Sans-IO GLB/OBJ Loaders & Procedural Builders ----
-alias geo_cylinder             = ast.geo_cylinder
-alias geo_capsule              = ast.geo_capsule
-alias geo_icosphere            = ast.geo_icosphere
-alias obj_load_geometry        = ast.obj_load_geometry
-alias glb_load_scene           = ast.glb_load_scene
-alias tex_gen_checkerboard     = ast.tex_gen_checkerboard
-alias tex_gen_mip_rgba8        = ast.tex_gen_mip_rgba8
-alias tex_create_mipmapped     = ast.tex_create_mipmapped
-alias PremippedTextureDesc     = ast.PremippedTextureDesc
-alias tex_create_premipped     = ast.tex_create_premipped
+alias GLB_MAGIC                     = ast.GLB_MAGIC
+alias GLB_VERSION                   = ast.GLB_VERSION
+alias GLB_CHUNK_JSON                = ast.GLB_CHUNK_JSON
+alias GLB_CHUNK_BIN                 = ast.GLB_CHUNK_BIN
+alias GLTF_COMP_U8                  = ast.GLTF_COMP_U8
+alias GLTF_COMP_U16                 = ast.GLTF_COMP_U16
+alias GLTF_COMP_U32                 = ast.GLTF_COMP_U32
+alias GLTF_COMP_F32                 = ast.GLTF_COMP_F32
+alias MipTextureDesc                = ast.MipTextureDesc
+alias PremippedTextureDesc          = ast.PremippedTextureDesc
+alias TexCreateBindDesc             = ast.TexCreateBindDesc
+alias CylinderDesc                  = ast.CylinderDesc
+alias CapsuleDesc                   = ast.CapsuleDesc
+alias ObjScratch                    = ast.ObjScratch
+alias GlbLoadDesc                   = ast.GlbLoadDesc
+alias atan2_approx                  = ast.atan2_approx
+alias geo_cylinder                  = ast.geo_cylinder
+alias geo_capsule                   = ast.geo_capsule
+alias geo_icosphere                 = ast.geo_icosphere
+alias obj_load_geometry             = ast.obj_load_geometry
+alias glb_load_scene                = ast.glb_load_scene
+alias tex_mip_scratch_bytes         = ast.tex_mip_scratch_bytes
+alias tex_gen_checkerboard          = ast.tex_gen_checkerboard
+alias tex_gen_mip_rgba8             = ast.tex_gen_mip_rgba8
+alias tex_create_mipmapped          = ast.tex_create_mipmapped
+alias tex_create_premipped          = ast.tex_create_premipped
+alias tex_create_and_bind           = ast.tex_create_and_bind
 
 // ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL Loader ----
-alias pack_open_single         = pack.pack_open_single
-alias pack_open_single_ex      = pack.pack_open_single_ex
-alias pack_open_sidx           = pack.pack_open_sidx
-alias pack_find_path           = pack.pack_find_path
-alias pack_find_blake3         = pack.pack_find_blake3
-alias pack_slice_or_read       = pack.pack_slice_or_read
-alias tex_load_memory          = pack.tex_load_memory
-alias pack_load_tex            = pack.pack_load_tex
-alias mex_load_geometry        = pack.mex_load_geometry
-alias mex_load_scene           = pack.mex_load_scene
+alias TEX_MIP_ALL                   = pack.TEX_MIP_ALL
+alias TEX_MIP_TAIL                  = pack.TEX_MIP_TAIL
+alias PACK_TEX_BY_PATH              = pack.PACK_TEX_BY_PATH
+alias PACK_TEX_BY_BLAKE3            = pack.PACK_TEX_BY_BLAKE3
+alias PACK_DIR_NONE                 = pack.PACK_DIR_NONE
+alias TEX_TBL_STRIDE                = pack.TEX_TBL_STRIDE
+alias PackSource                    = pack.PackSource
+alias AssetPack                     = pack.AssetPack
+alias PackOpenDesc                  = pack.PackOpenDesc
+alias SidxMountDesc                 = pack.SidxMountDesc
+alias PackLoc                       = pack.PackLoc
+alias PackReadReq                   = pack.PackReadReq
+alias TexUploadDesc                 = pack.TexUploadDesc
+alias PackTexLoadDesc               = pack.PackTexLoadDesc
+alias MexLoadDesc                   = pack.MexLoadDesc
+alias pack_open_single              = pack.pack_open_single
+alias pack_open_single_ex           = pack.pack_open_single_ex
+alias pack_open_sidx                = pack.pack_open_sidx
+alias pack_find_path                = pack.pack_find_path
+alias pack_find_blake3              = pack.pack_find_blake3
+alias pack_slice_or_read            = pack.pack_slice_or_read
+alias tex_load_memory               = pack.tex_load_memory
+alias pack_load_tex                 = pack.pack_load_tex
+alias mex_load_geometry             = pack.mex_load_geometry
+alias mex_load_scene                = pack.mex_load_scene
 
-// ---- Pay-Only-For-What-You-Emit Composable Regions ----
+// ---- Pay-Only-For-What-You-Emit Composable Fine-Grained Regions ----
+
+region math, align=16
+	emit_once sc.math
+end
+
+region tex2d, align=16
+	emit_once sc.tex2d
+end
+
+region tex, align=16
+	emit_once sc.tex2d
+	emit_once ast.tex
+end
+
+region geo, align=16
+	emit_once sc.math
+	emit_once ast.geo
+end
+
+region gltf, align=16
+	emit_once prs.text
+	emit_once prs.text_fp
+	emit_once json.text
+	emit_once json.text_fp
+	emit_once ast.rodata
+	emit_once sc.math
+	emit_once ast.geo
+	emit_once ast.gltf
+end
 
 region core, align=16
-	emit sc.text
+	emit_once sc.math
+	emit_once sc.tex2d
+	emit_once sc.scene
 end
 
 region ui2d, align=16
-	emit ui.text
+	emit_once ui.text
 end
 
 region post, align=16
-	emit post.text
+	emit_once post.text
 end
 
 region anim, align=16
-	emit anim.text
+	emit_once anim.text
 end
 
 region debug, align=16
-	emit dbg.text
+	emit_once dbg.text
 end
 
 region assets, align=16
-	emit prs.text
-	emit prs.text_fp
-	emit json.text
-	emit json.text_fp
-	emit ast.rodata
-	emit ast.text
+	emit_once prs.text
+	emit_once prs.text_fp
+	emit_once json.text
+	emit_once json.text_fp
+	emit_once ast.rodata
+	emit_once sc.tex2d
+	emit_once ast.tex
+	emit_once ast.geo
+	emit_once ast.gltf
 end
 
 region pack_deps, align=16
-	emit crc32c.rodata
-	emit crc32c.text
-	emit blake3.text
-	emit lz4.text
-	emit zstd.text
-	emit spk.text
-	emit sidx.text
-	emit tex.text
-	emit tcodec.text
-	emit mex.text
-	emit mmat.text
-	emit mflt.text
+	emit_once crc32c.rodata
+	emit_once crc32c.text
+	emit_once blake3.text
+	emit_once lz4.text
+	emit_once zstd.text
+	emit_once spk.text
+	emit_once sidx.text
+	emit_once tex.text
+	emit_once tcodec.text
+	emit_once mex.text
+	emit_once mmat.text
+	emit_once mflt.text
 end
 
 region pack, align=16
-	emit pack.text
+	emit_once pack.text
 end
