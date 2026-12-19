@@ -362,6 +362,17 @@ export struct GameLink
 	pick_hi: f32
 end
 
+export struct GameTexLink
+	r:       f32
+	g:       f32
+	b:       f32
+	a:       f32
+	pick_lo: f32
+	pick_hi: f32
+	u:       f32
+	v:       f32
+end
+
 export shader vertex sky_vs
 	input pos: f32x4 @ in_pos
 	output clip: f32x4 @ clip_pos
@@ -593,6 +604,227 @@ export shader fragment pick_only_fs
 	local lo: u32 = (v.pick_lo + 0.5) as u32
 	local hi: u32 = (v.pick_hi + 0.5) as u32
 	out_pick = lo | (hi << 16)
+end
+
+// Textured Game-Engine Variants (Lit+Fog+VertexRGBA + Albedo Texture + Alpha Cutout + MRT Picking)
+export shader vertex game_tex_vs
+	uniform u: GameUniforms @ 0
+	input pos: f32x4 @ in_pos
+	input col: f32x4 @ in_col
+	input uv:  f32x4 @ in_uv
+	output clip: f32x4 @ clip_pos
+	output link: GameTexLink @ varyings
+
+	// Forward texture UV before writing clip (Adreno alias-safe)
+	link.u = uv.x
+	link.v = uv.y
+
+	// 1. Read in_col (normal + sNaN-safe packed RG) before writing clip (Adreno alias-safe)
+	local p: f32x3
+	p.x = col.x
+	p.y = col.y
+	p.z = col.z
+	link.pick_hi = col.w
+
+	clip.x = u.model[0] * p.x
+	clip.x = fma(u.model[1], p.y, clip.x)
+	clip.x = fma(u.model[2], p.z, clip.x)
+
+	clip.y = u.model[4] * p.x
+	clip.y = fma(u.model[5], p.y, clip.y)
+	clip.y = fma(u.model[6], p.z, clip.y)
+
+	clip.z = u.model[8] * p.x
+	clip.z = fma(u.model[9], p.y, clip.z)
+	clip.z = fma(u.model[10], p.z, clip.z)
+
+	// n_inv in clip.w, ndl in link.pick_lo (scratch until pick_id is computed)
+	clip.w = clip.x * clip.x
+	clip.w = fma(clip.y, clip.y, clip.w)
+	clip.w = fma(clip.z, clip.z, clip.w)
+	clip.w = max(clip.w, 0.00001)
+	clip.w = rsqrt(clip.w)
+
+	link.pick_lo = clip.x * u.light_dir_int.x
+	link.pick_lo = fma(clip.y, u.light_dir_int.y, link.pick_lo)
+	link.pick_lo = fma(clip.z, u.light_dir_int.z, link.pick_lo)
+	link.pick_lo = link.pick_lo * clip.w
+	link.pick_lo = max(link.pick_lo, 0.0)
+	link.pick_lo = link.pick_lo * u.light_dir_int.w
+
+	// Unpack sNaN-safe finite RG (nw = R8 + G8 * 256.0) using clip.w as temp
+	clip.w = link.pick_hi * 0.00390625
+	clip.w = floor(clip.w)
+	link.r = fma(clip.w, -256.0, link.pick_hi)
+	link.r = link.r * 0.0039215686
+	link.g = clip.w * 0.0039215686
+
+	// Unpack sNaN-safe finite BA (cr = B8 + A8 * 256.0) & pick_offset (cg) from in_uv
+	p.x = uv.z
+	p.y = uv.w
+	clip.w = p.x * 0.00390625
+	clip.w = floor(clip.w)
+	link.b = fma(clip.w, -256.0, p.x)
+	link.b = link.b * 0.0039215686
+	link.a = clip.w * 0.0039215686
+
+	// Gouraud/Lambert + ambient lighting * vertex RGBA * u.base_color
+	clip.w = u.light_col_amb.x * link.pick_lo
+	clip.w = clip.w + u.light_col_amb.w
+	link.r = link.r * u.base_color.x
+	link.r = link.r * clip.w
+
+	clip.w = u.light_col_amb.y * link.pick_lo
+	clip.w = clip.w + u.light_col_amb.w
+	link.g = link.g * u.base_color.y
+	link.g = link.g * clip.w
+
+	clip.w = u.light_col_amb.z * link.pick_lo
+	clip.w = clip.w + u.light_col_amb.w
+	link.b = link.b * u.base_color.z
+	link.b = link.b * clip.w
+	link.a = link.a * u.base_color.a
+
+	// Lossless 32-bit pick_id split into two exact 16-bit finite f32 varyings
+	p.y = p.y + 0.5
+	local s: u32 = p.y as u32
+	s = s + u.pick_base
+	link.pick_lo = (s & 65535) as f32
+	link.pick_hi = (s >> 16) as f32
+
+	// 2. Read in_pos (px, py, pz, 1.0), compute world position & zero-division distance fog
+	p.x = pos.x
+	p.y = pos.y
+	p.z = pos.z
+
+	s = u.fog_packed >> 24
+	if s ~= 0 then
+		clip.x = u.model[0] * p.x
+		clip.x = fma(u.model[1], p.y, clip.x)
+		clip.x = fma(u.model[2], p.z, clip.x)
+		clip.x = clip.x + u.model[3]
+		clip.x = clip.x - u.cam_pos_metal.x
+
+		clip.y = u.model[4] * p.x
+		clip.y = fma(u.model[5], p.y, clip.y)
+		clip.y = fma(u.model[6], p.z, clip.y)
+		clip.y = clip.y + u.model[7]
+		clip.y = clip.y - u.cam_pos_metal.y
+
+		clip.z = u.model[8] * p.x
+		clip.z = fma(u.model[9], p.y, clip.z)
+		clip.z = fma(u.model[10], p.z, clip.z)
+		clip.z = clip.z + u.model[11]
+		clip.z = clip.z - u.cam_pos_metal.z
+
+		clip.w = clip.x * clip.x
+		clip.w = fma(clip.y, clip.y, clip.w)
+		clip.w = fma(clip.z, clip.z, clip.w)
+		clip.w = sqrt(clip.w)
+		clip.w = clip.w - u.pt_col_pad.w
+		clip.w = max(clip.w, 0.0)
+
+		if s == 1 then
+			clip.w = clip.w * u.fog_inv_range
+			clip.w = saturate(clip.w)
+		else
+			clip.w = clip.w * u.fog_inv_range
+			clip.w = clip.w * -1.442695
+			clip.w = exp2(clip.w)
+			clip.w = 1.0 - clip.w
+			clip.w = saturate(clip.w)
+		end
+
+		s = u.fog_packed >> 16
+		s = s & 255
+		clip.x = s as f32
+		clip.x = clip.x * 0.0039215686
+		link.r = mix(link.r, clip.x, clip.w)
+
+		s = u.fog_packed >> 8
+		s = s & 255
+		clip.x = s as f32
+		clip.x = clip.x * 0.0039215686
+		link.g = mix(link.g, clip.x, clip.w)
+
+		s = u.fog_packed & 255
+		clip.x = s as f32
+		clip.x = clip.x * 0.0039215686
+		link.b = mix(link.b, clip.x, clip.w)
+	end
+
+	link.r = saturate(link.r)
+	link.g = saturate(link.g)
+	link.b = saturate(link.b)
+	link.a = saturate(link.a)
+
+	// 3. Clip-space position = MVP * (px, py, pz, 1.0)
+	clip.x = u.mvp[0] * p.x
+	clip.x = fma(u.mvp[1], p.y, clip.x)
+	clip.x = fma(u.mvp[2], p.z, clip.x)
+	clip.x = clip.x + u.mvp[3]
+
+	clip.y = u.mvp[4] * p.x
+	clip.y = fma(u.mvp[5], p.y, clip.y)
+	clip.y = fma(u.mvp[6], p.z, clip.y)
+	clip.y = clip.y + u.mvp[7]
+
+	clip.z = u.mvp[8] * p.x
+	clip.z = fma(u.mvp[9], p.y, clip.z)
+	clip.z = fma(u.mvp[10], p.z, clip.z)
+	clip.z = clip.z + u.mvp[11]
+
+	clip.w = u.mvp[12] * p.x
+	clip.w = fma(u.mvp[13], p.y, clip.w)
+	clip.w = fma(u.mvp[14], p.z, clip.w)
+	clip.w = clip.w + u.mvp[15]
+end
+
+export shader fragment game_tex_fs
+	uniform u: GameUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input v: GameTexLink @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local t: f32x4 = sample2d(tex0, v.u, v.v)
+	out_col.x = v.r * t.x
+	out_col.y = v.g * t.y
+	out_col.z = v.b * t.z
+	out_col.a = v.a * t.w
+
+	// Optional alpha cutout: bit 24 of u.extra0 mirrors MAT_FLG_ALPHA_KILL (flags << 20)
+	if (u.extra0 & 0x01000000) ~= 0 then
+		if out_col.a < u.model[14] then
+			discard()
+		end
+	end
+end
+
+export shader fragment game_tex_pick_fs
+	uniform u: GameUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	mrt 1, r32u
+	input v: GameTexLink @ varyings
+	output out_col: f32x4 @ mrt0
+	output out_pick: u32 @ mrt1
+
+	local t: f32x4 = sample2d(tex0, v.u, v.v)
+	out_col.x = v.r * t.x
+	out_col.y = v.g * t.y
+	out_col.z = v.b * t.z
+	out_col.a = v.a * t.w
+
+	// Optional alpha cutout BEFORE writing MRTs
+	if (u.extra0 & 0x01000000) ~= 0 then
+		if out_col.a < u.model[14] then
+			discard()
+		end
+	end
+
+	out_pick = ((v.pick_hi + 0.5) as u32) << 16
+	out_pick = out_pick | ((v.pick_lo + 0.5) as u32)
 end
 
 // ============================================================================
