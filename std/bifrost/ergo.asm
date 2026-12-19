@@ -498,6 +498,8 @@ region gltf, align=16
 	emit_once json.text_fp
 	emit_once ast.rodata
 	emit_once sc.math
+	emit_once sc.tex2d
+	emit_once sc.scene
 	emit_once ast.geo
 	emit_once ast.gltf
 end

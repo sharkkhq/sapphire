@@ -1798,7 +1798,7 @@ region tex
 // 4. Procedural Texture & Mipmap Helpers (Layer-1 Pure Memory, Standalone)
 // ============================================================================
 
-// Ping-pong scratch bytes required by tex_create_mipmapped (0 if 1 mip or empty dims).
+// Ping-pong scratch bytes required by tex_create_mipmapped (0 if 1 mip or empty dims; 0xFFFFFFFFFFFFFFFF on u64 overflow).
 export function tex_mip_scratch_bytes(w: u32, h: u32, mip_levels: u32): u64
 	if w == 0 or h == 0 then
 		return 0
@@ -1815,6 +1815,11 @@ export function tex_mip_scratch_bytes(w: u32, h: u32, mip_levels: u32): u64
 	if half_w == 0 then half_w = 1 end
 	local half_h: u32 = h >> 1
 	if half_h == 0 then half_h = 1 end
+	// Guard against u64 wraparound in ((half_w * half_h * 4 + 63) & ~63) * 2
+	local max_px: u64 = 0x1FFFFFFFFFFFFFF0
+	if (half_h as u64) > max_px / (half_w as u64) then
+		return 0xFFFFFFFFFFFFFFFF
+	end
 	local half_bytes: u64 = ((half_w as u64) * (half_h as u64) * 4 + 63) & 0xFFFFFFFFFFFFFFC0
 	return half_bytes * 2
 end
@@ -1825,21 +1830,18 @@ export function tex_gen_checkerboard(dst_rgba8: *u8, size: u32, tile_px: u32, co
 	end
 	local col0 = (colors_packed & 0xFFFFFFFF) as u32
 	local col1 = (colors_packed >> 32) as u32
+	local dst32 = dst_rgba8 as *u32
 
 	for y in 0 ..< size do
 		local ty = y / tile_px
-		local row_off = (y as usize) * (size as usize) * 4
+		local row_px = (y as usize) * (size as usize)
 		for x in 0 ..< size do
 			local tx = x / tile_px
 			local c = col0
 			if ((tx ^ ty) & 1) ~= 0 then
 				c = col1
 			end
-			local off = row_off + (x as usize) * 4
-			dst_rgba8[off + 0] = (c & 0xFF) as u8
-			dst_rgba8[off + 1] = ((c >> 8) & 0xFF) as u8
-			dst_rgba8[off + 2] = ((c >> 16) & 0xFF) as u8
-			dst_rgba8[off + 3] = ((c >> 24) & 0xFF) as u8
+			dst32[row_px + (x as usize)] = c
 		end
 	end
 	return STATUS_OK
@@ -1853,32 +1855,33 @@ export function tex_gen_mip_rgba8(src: *const u8, src_w: u32, src_h: u32, dst: *
 	if dst_w == 0 then dst_w = 1 end
 	local dst_h = src_h >> 1
 	if dst_h == 0 then dst_h = 1 end
-	local src_stride = (src_w as usize) * 4
-	local dst_stride = (dst_w as usize) * 4
+	local src32 = src as *const u32
+	local dst32 = dst as *u32
+	local sw = src_w as usize
+	local dw = dst_w as usize
 
+	// SWAR 32-bit packed 2x2 box filter: bit-exact ((c0+c1+c2+c3+2)>>2) per channel in 4 loads + 1 store!
 	for dy in 0 ..< dst_h do
 		local sy0 = dy * 2
 		local sy1 = sy0 + 1
 		if sy1 >= src_h then sy1 = src_h - 1 end
-		local row0 = (sy0 as usize) * src_stride
-		local row1 = (sy1 as usize) * src_stride
-		local drow = (dy as usize) * dst_stride
+		local row0 = (sy0 as usize) * sw
+		local row1 = (sy1 as usize) * sw
+		local drow = (dy as usize) * dw
 
 		for dx in 0 ..< dst_w do
-			local sx0 = dx * 2
+			local sx0 = (dx * 2) as usize
 			local sx1 = sx0 + 1
-			if sx1 >= src_w then sx1 = src_w - 1 end
-			local p00 = row0 + (sx0 as usize) * 4
-			local p10 = row0 + (sx1 as usize) * 4
-			local p01 = row1 + (sx0 as usize) * 4
-			local p11 = row1 + (sx1 as usize) * 4
-			local dp = drow + (dx as usize) * 4
-
-			for ch in 0 ..< 4 do
-				local c = ch as usize
-				local sum = (src[p00 + c] as u32) + (src[p10 + c] as u32) + (src[p01 + c] as u32) + (src[p11 + c] as u32)
-				dst[dp + c] = ((sum + 2) >> 2) as u8
-			end
+			if sx1 >= sw then sx1 = sw - 1 end
+			local v00 = src32[row0 + sx0]
+			local v10 = src32[row0 + sx1]
+			local v01 = src32[row1 + sx0]
+			local v11 = src32[row1 + sx1]
+			local rb = (v00 & 0x00FF00FF) + (v10 & 0x00FF00FF) + (v01 & 0x00FF00FF) + (v11 & 0x00FF00FF)
+			local ga = ((v00 >> 8) & 0x00FF00FF) + ((v10 >> 8) & 0x00FF00FF) + ((v01 >> 8) & 0x00FF00FF) + ((v11 >> 8) & 0x00FF00FF)
+			local out_rb = ((rb + 0x00020002) >> 2) & 0x00FF00FF
+			local out_ga = ((ga + 0x00020002) >> 2) & 0x00FF00FF
+			dst32[drow + (dx as usize)] = out_rb | (out_ga << 8)
 		end
 	end
 	return STATUS_OK
@@ -1895,6 +1898,10 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 	end
 	local fmt: u32 = desc.format
 	if fmt == 0 then fmt = bt.FMT_RGBA8 end
+	// Only 4-Bpp 8-bit color formats are valid for RGBA8/BGRA8 2x2 mip downsampling
+	if fmt ~= bt.FMT_RGBA8 and fmt ~= bt.FMT_BGRA8 and fmt ~= bt.FMT_RGBA8_SRGB then
+		return ERR_INVALID
+	end
 	local mem_fl: u32 = desc.mem_flags
 	if mem_fl == 0 then mem_fl = bt.MEM_UPLOAD | bt.MEM_GPU end
 	local flt: u32 = desc.filter
@@ -1907,6 +1914,9 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 	local scratch_bytes: u64 = 0
 	if mips > 1 then
 		scratch_bytes = tex_mip_scratch_bytes(desc.width, desc.height, desc.mip_levels)
+		if scratch_bytes == 0xFFFFFFFFFFFFFFFF then
+			return ERR_INVALID
+		end
 		if desc.scratch == nil or desc.scratch_cap < scratch_bytes then
 			return ERR_OOM
 		end

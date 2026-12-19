@@ -1211,6 +1211,10 @@ export function decode_rdna(bytes: *const u8, avail: u64, va: u64, arch: u32, d:
 			d.cf = 1
 			d.op_kind = 36 // s_branch
 			d.target = va + 4 + (simm16 * 4)
+		elseif arch == 5 and sop == 9 then
+			d.op_kind = 43 // RDNA3 s_waitcnt (vmcnt=[15:10], lgkmcnt=[9:4])
+			if ((w0 >> 10) & 0x3f) == 0 then d.gpu_flags = d.gpu_flags | 32 end
+			if ((w0 >> 4) & 0x3f) == 0 then d.gpu_flags = d.gpu_flags | 64 end
 		elseif sop >= 4 and sop <= 9 then
 			d.cf = 2
 			d.op_kind = 37 // s_cbranch_*
@@ -1218,8 +1222,7 @@ export function decode_rdna(bytes: *const u8, avail: u64, va: u64, arch: u32, d:
 		elseif sop == 10 then
 			d.op_kind = 44 // s_barrier
 		elseif sop == 12 then
-			d.op_kind = 43 // s_waitcnt
-			// If vmcnt(0) (low 4 bits == 0) set WAIT_VM; if lgkmcnt(0) (bits 13:8 == 0) set WAIT_LGKM
+			d.op_kind = 43 // RDNA2 s_waitcnt (vmcnt=[3:0], lgkmcnt=[13:8])
 			if (w0 & 0xf) == 0 then d.gpu_flags = d.gpu_flags | 32 end
 			if ((w0 >> 8) & 0x3f) == 0 then d.gpu_flags = d.gpu_flags | 64 end
 		end

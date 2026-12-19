@@ -3808,6 +3808,9 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 	if r.cpu_pick_on_demand == 0 or r.pick_only_pipe.gen == 0 or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
 		return renderer_pick_sample(r, x, y)
 	end
+	if r.ubo_slab.cpu_va == 0 or r.ib_slab.cpu_va == 0 then
+		return 0
+	end
 
 	local qx: u32 = x & 0xFFFFFFFE
 	local qy: u32 = y & 0xFFFFFFFE
@@ -3866,10 +3869,10 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 	local pad_x = 2.0 / fw
 	local pad_y = 2.0 / fh
 
-	// Use next unused ring slot (avoids clobbering an in-flight previous frame slot) and preserve r.ubo_cursor & r.ib_buf
+	// Use a spare ring slot (avoids clobbering active mid-frame slot when ring_slots >= 2) and preserve r.ubo_cursor & r.ib_buf
 	local ring_idx: u64 = 0
 	if r.ring_slots > 1 then
-		ring_idx = (r.frames_rendered % (r.ring_slots as u64))
+		ring_idx = ((r.frames_rendered + 1) % (r.ring_slots as u64))
 	end
 	local ib_off   = ring_idx * r.ib_slot_bytes
 	local ubo_base = ring_idx * r.ubo_slot_bytes

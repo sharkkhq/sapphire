@@ -1271,21 +1271,22 @@ contract cb_ops_1
 							sv4 = 0
 							sv1:32 = 0
 							while sv1:32 <u sv0:32 do
+								// Full 64-bit row-pitch & size math (immune to 32-bit width wraparound)
 								t0:32 = sv2:32
 								t1:32 = sv3:32
 								if a1:32 ~= 0 then
-									t0:32 += 3
-									t0:32 >>= 2
-									t1:32 += 3
-									t1:32 >>= 2
+									t0 += 3
+									t0 >>= 2
+									t1 += 3
+									t1 >>= 2
 								end
-								t0:32 *= a0:32
-								a3:32 = a2:32
-								a3:32 -= 1
-								t0:32 += a3:32
-								a3:32 = 0
-								a3:32 -= a2:32
-								t0:32 &= a3:32
+								t0 *= a0
+								a3 := a2
+								a3 -= 1
+								t0 += a3
+								a3 = 0
+								a3 -= a2
+								t0 &= a3
 								t0 *= t1
 								sv4 += t0
 
@@ -1411,32 +1412,32 @@ contract cb_ops_1
 								sv1 = a1
 								sv1 >>= 32
 								if sv1:32 ~= 0 then
-									t0:32 += 3
-									t0:32 >>= 2
-									t1:32 += 3
-									t1:32 >>= 2
+									t0 += 3
+									t0 >>= 2
+									t1 += 3
+									t1 >>= 2
 								end
 								sv1:32 = a1:32
-								t0:32 *= sv1:32
+								t0 *= sv1
 								if sv0:32 == 0 then
 									sv1:32 = mem32[sv2 + bt.Texture.pitch]
 									if sv1:32 ~= 0 then
-										t0:32 = sv1:32
+										t0 := sv1
 									else
 										sv1:32 = a3:32
-										sv1:32 -= 1
-										t0:32 += sv1:32
-										sv1:32 = 0
-										sv1:32 -= a3:32
-										t0:32 &= sv1:32
+										sv1 -= 1
+										t0 += sv1
+										sv1 += 1
+										sv1 = -sv1
+										t0 &= sv1
 									end
 								else
 									sv1:32 = a3:32
-									sv1:32 -= 1
-									t0:32 += sv1:32
-									sv1:32 = 0
-									sv1:32 -= a3:32
-									t0:32 &= sv1:32
+									sv1 -= 1
+									t0 += sv1
+									sv1 += 1
+									sv1 = -sv1
+									t0 &= sv1
 								end
 								sv1 = t0
 								sv1 *= t1 // mip bytes

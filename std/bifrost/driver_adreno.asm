@@ -1605,6 +1605,13 @@ if_arch aarch64
 				end
 				if t1:32 >=u 143 then
 					t0:32 |= 0x7c00
+					if t1:32 == 255 then
+						t1:32 = a0:32
+						t1:32 &= 0x7fffff
+						if t1:32 ~= 0 then
+							t0:32 |= 0x0200 // preserve qNaN
+						end
+					end
 					r0:32 = t0:32
 					ret
 				end
@@ -1628,6 +1635,10 @@ if_arch aarch64
 				let strm @ abi.s0, dst @ abi.s1, dwords @ abi.s2, y @ abi.s3, seed @ abi.s4
 				let t0 @ abi.t0, r0 @ abi.ret0
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+					if a3 == 0 then
+						r0 = 0
+						goto .done
+					end
 					strm := a0
 					dst := a1
 					dwords := a2
@@ -1805,6 +1816,10 @@ if_arch aarch64
 
 					// Init Pm4Stream from cmd IB cursor for GPU LOAD_CLEAR fills
 					t1 = mem64[cmd + bt.Cmd.ib_cpu_va]
+					if t1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					mem64[stack + frame.stream + pm4.Pm4Stream.base] = t1
 					t1 = mem64[cmd + bt.Cmd.cursor]
 					t1 >>= 2
