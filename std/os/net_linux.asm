@@ -142,6 +142,15 @@ contract send_all
 	stack_net 0
 end
 
+// hydro: function send_some(fd: i64, buf: *const u8, len: usize): isize
+contract send_some
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
 // hydro: function recv_some(fd: i64, buf: *u8, len: usize): isize
 contract recv_some
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -162,6 +171,15 @@ end
 
 // hydro: function udp_bind(sock: i32, ipv4_net: u32, port_host: u16): i32
 contract udp_bind
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function udp_connect(sock: i32, ipv4_net: u32, port_host: u16): i32
+contract udp_connect
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
@@ -766,6 +784,36 @@ send_all:
 		ret
 	end
 
+// send_some(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes_sent or -errno (single nonblock-safe attempt, MSG_NOSIGNAL)
+align 16
+send_some:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let rv @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
+		frame save abi.s0, abi.s1, abi.s2, align 16
+			fd = a0
+			buf = a1
+			len = a2
+			repeat
+				a0 = fd
+				a1 = buf
+				a2 = len
+				movi @a3, sys.MSG_NOSIGNAL
+				a4 = 0
+				a5 = 0
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_SENDTO
+				t0 = -sys.EINTR
+			until rv ~= t0
+		end
+		ret
+	end
+
 // recv_some(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes_read, 0=EOF, or -errno
 align 16
 recv_some:
@@ -832,6 +880,40 @@ udp_bind:
 			addr_stack @a1, frame.sa
 			a2 = sys.SockAddrIn.SIZE
 			sys_trap sys.SYS_BIND
+		end
+		ret
+	end
+
+// udp_connect(arg0=sock, arg1=ipv4_net_u32, arg2=port_host_u16) -> ret0=0 or -errno
+align 16
+udp_connect:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let fd @ abi.s0
+		frame save abi.s0, locals(sa: sys.SockAddrIn), align 16
+			fd = a0
+			t0 = 0
+			mem64[stack + frame.sa + 0] = t0
+			mem64[stack + frame.sa + 8] = t0
+			t0 = sys.AF_INET
+			mem16[stack + frame.sa + sys.SockAddrIn.sin_family] = t0:32
+			t0 = a2
+			t0 &= 0xFF
+			t0 <<= 8
+			t1 = a2
+			t1 >>= 8
+			t1 &= 0xFF
+			t0 |= t1
+			mem16[stack + frame.sa + sys.SockAddrIn.sin_port] = t0:32
+			mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = a1:32
+			repeat
+				a0 = fd
+				addr_stack @a1, frame.sa
+				a2 = sys.SockAddrIn.SIZE
+				sys_trap sys.SYS_CONNECT
+				t0 = -sys.EINTR
+			until rv ~= t0
 		end
 		ret
 	end

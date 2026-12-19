@@ -62,11 +62,11 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm")
 echo "$check_out"
-if [ "$(printf '%s\n' "$check_out" | grep -c '30 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-    echo "FAIL: expected '30 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+if [ "$(printf '%s\n' "$check_out" | grep -c '34 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+    echo "FAIL: expected '34 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
     exit 1
 fi
-echo "PASS: 30/30 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
+echo "PASS: 34/34 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
 
 echo "=== 2a. Per-File --no-simd --contracts --lint --fmt --pin-safe Gate ==="
 for mod in "${MODULES[@]}"; do
@@ -1311,6 +1311,214 @@ _start:
 		t0 = -1
 		if r0 ~= t0 then
 			a0 = 145
+			invoke fail
+		end
+
+		// ================================================================
+		// Test 10: wire.build_tcp_v4, dhcp4.build_reply, dns.parse_query & dns.build_response_a
+		// ================================================================
+		// 10a. wire.build_tcp_v4 (PSH+ACK with 4-byte payload)
+		movi @t0, 0x0202000a // 10.0.2.2
+		mem32[desc + wire.Ipv4Hdr.src] = t0
+		movi @t0, 0x0f02000a // 10.0.2.15
+		mem32[desc + wire.Ipv4Hdr.dst] = t0
+
+		movi @t0, 80
+		mem16[desc2 + wire.TcpHdr.src_port] = t0
+		movi @t0, 49152
+		mem16[desc2 + wire.TcpHdr.dst_port] = t0
+		movi @t0, 0x11223344
+		mem32[desc2 + wire.TcpHdr.seq] = t0
+		movi @t0, 0x55667788
+		mem32[desc2 + wire.TcpHdr.ack] = t0
+		t0 = wire.TCP_PSH | wire.TCP_ACK
+		mem8[desc2 + wire.TcpHdr.flags] = t0
+		movi @t0, 32768
+		mem16[desc2 + wire.TcpHdr.window] = t0
+		t0 = 0
+		mem16[desc2 + wire.TcpHdr.urgent] = t0
+		mem16[desc2 + wire.TcpHdr.mss] = t0
+		mem8[desc2 + wire.TcpHdr.wscale] = t0
+
+		mem64[st + wire.TcpBuildDesc.ip] = desc
+		mem64[st + wire.TcpBuildDesc.tcp] = desc2
+		addr.near @t0, v_ping_pay
+		mem64[st + wire.TcpBuildDesc.payload] = t0
+		t0 = 4
+		mem64[st + wire.TcpBuildDesc.payload_len] = t0
+
+		a0 = pkt
+		a1 = 512
+		a2 = st
+		invoke wire.build_tcp_v4
+		if r0 ~= 24 then
+			a0 = 150
+			invoke fail
+		end
+		// Verify IPv4 TCP checksum == 0
+		movi @a0, 0x0202000a
+		movi @a1, 0x0f02000a
+		a2 = wire.PROTO_TCP
+		a3 = 24
+		invoke csum.pseudo_ipv4
+		a0 := r0
+		a1 = pkt
+		a2 = 24
+		invoke csum.sum_update
+		a0 := r0
+		invoke csum.finish
+		if r0 ~= 0 then
+			a0 = 151
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 24
+		a2 = st
+		invoke wire.parse_tcp
+		if r0 ~= 1 then
+			a0 = 152
+			invoke fail
+		end
+		t0 = mem32[st + wire.TcpHdr.payload_len]
+		if t0 ~= 4 then
+			a0 = 153
+			invoke fail
+		end
+		t0 = mem8[st + wire.TcpHdr.flags]
+		if t0 ~= (wire.TCP_PSH | wire.TCP_ACK) then
+			a0 = 154
+			invoke fail
+		end
+
+		// 10b. dhcp4.build_reply (OFFER round-trip via dhcp4.parse)
+		t0 = 0
+		mem64[desc + 0] = t0
+		mem64[desc + 8] = t0
+		mem64[desc + 16] = t0
+		mem64[desc + 24] = t0
+		mem64[desc + 32] = t0
+		mem64[desc + 40] = t0
+		mem64[desc + 48] = t0
+		mem32[desc + 56] = t0
+		t0 = dhcp4.DHCP_OFFER
+		mem8[desc + dhcp4.Dhcp4Msg.msg_type] = t0
+		movi @t0, 0x12345678
+		mem32[desc + dhcp4.Dhcp4Msg.xid] = t0
+		movi @t0, 0x0f02000a
+		mem32[desc + dhcp4.Dhcp4Msg.yiaddr] = t0
+		movi @t0, 0x0202000a
+		mem32[desc + dhcp4.Dhcp4Msg.siaddr] = t0
+		mem32[desc + dhcp4.Dhcp4Msg.server_id] = t0
+		mem32[desc + dhcp4.Dhcp4Msg.router] = t0
+		movi @t0, 0x00ffffff
+		mem32[desc + dhcp4.Dhcp4Msg.subnet_mask] = t0
+		movi @t0, 0x0302000a
+		mem32[desc + dhcp4.Dhcp4Msg.dns] = t0
+		movi @t0, 86400
+		mem32[desc + dhcp4.Dhcp4Msg.lease_time] = t0
+
+		a0 = pkt
+		a1 = 512
+		a2 = desc
+		invoke dhcp4.build_reply
+		if r0 ~= 274 then
+			a0 = 155
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 274
+		a2 = st
+		invoke dhcp4.parse
+		if r0 ~= 1 then
+			a0 = 156
+			invoke fail
+		end
+		t0 = mem8[st + dhcp4.Dhcp4Msg.msg_type]
+		if t0 ~= dhcp4.DHCP_OFFER then
+			a0 = 157
+			invoke fail
+		end
+		t0 = mem32[st + dhcp4.Dhcp4Msg.yiaddr]
+		movi @t1, 0x0f02000a
+		if t0 ~= t1 then
+			a0 = 158
+			invoke fail
+		end
+		t0 = mem32[st + dhcp4.Dhcp4Msg.dns]
+		movi @t1, 0x0302000a
+		if t0 ~= t1 then
+			a0 = 159
+			invoke fail
+		end
+
+		// 10c. dns.parse_query + dns.build_response_a round-trip via dns.parse_response_a
+		movi @t0, 0x55aa
+		mem16[desc + dns.DnsQueryOpts.txid] = t0
+		t0 = dns.QTYPE_A
+		mem16[desc + dns.DnsQueryOpts.qtype] = t0
+		t0 = 0
+		mem16[desc + dns.DnsQueryOpts.edns_udp_size] = t0
+		a0 = pkt
+		a1 = 512
+		addr.near @a2, s_dom_ex
+		a3 = 11
+		a4 = desc
+		invoke dns.build_query_ex
+		if r0 ~= 29 then
+			a0 = 160
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 29
+		a2 = st
+		invoke dns.parse_query
+		if r0 ~= 1 then
+			a0 = 161
+			invoke fail
+		end
+		t0 = mem16[st + dns.DnsQuery.txid]
+		movi @t1, 0x55aa
+		if t0 ~= t1 then
+			a0 = 162
+			invoke fail
+		end
+		t0 = mem16[st + dns.DnsQuery.qtype]
+		if t0 ~= dns.QTYPE_A then
+			a0 = 163
+			invoke fail
+		end
+		t0 = mem32[st + dns.DnsQuery.qend_off]
+		if t0 ~= 29 then
+			a0 = 164
+			invoke fail
+		end
+
+		mem64[desc + dns.DnsReplyDesc.req_pkt] = pkt
+		t0 = 29
+		mem64[desc + dns.DnsReplyDesc.req_len] = t0
+		movi @t0, 0x04030201 // 1.2.3.4
+		mem32[desc + dns.DnsReplyDesc.ipv4_net] = t0
+		t0 = 60
+		mem32[desc + dns.DnsReplyDesc.ttl] = t0
+		t0 = 0
+		mem8[desc + dns.DnsReplyDesc.rcode] = t0
+		t0 = 1
+		mem8[desc + dns.DnsReplyDesc.has_answer] = t0
+		a0 = desc2
+		a1 = 128
+		a2 = desc
+		invoke dns.build_response_a
+		if r0 ~= 45 then
+			a0 = 165
+			invoke fail
+		end
+		a0 = desc2
+		a1 = 45
+		movi @a2, 0x55aa
+		invoke dns.parse_response_a
+		movi @t1, 0x04030201
+		if r0 ~= t1 then
+			a0 = 166
 			invoke fail
 		end
 

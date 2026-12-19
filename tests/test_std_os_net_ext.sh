@@ -288,11 +288,11 @@ _start:
 				invoke proc.exit
 			end
 
-			// 5. send_all + recv_some over non-blocking connected socket
+			// 5. send_some + recv_some over non-blocking connected socket
 			a0 = cfd
 			addr.near @a1, s_ping
 			a2 = 4
-			invoke net.send_all
+			invoke net.send_some
 			if rv ~= 4 then
 				a0 = 50
 				invoke proc.exit
@@ -310,6 +310,71 @@ _start:
 			movi @t1, 0x474e4950                // "PING"
 			if t0:32 ~= t1:32 then
 				a0 = 52
+				invoke proc.exit
+			end
+
+			// 5b. udp_socket + udp_bind + local_port + udp_connect + send_some + recv_some loopback
+			invoke net.udp_socket
+			if rv <s 0 then
+				a0 = 53
+				invoke proc.exit
+			end
+			port = rv
+			a0 = port
+			movi @a1, 0x0100007f
+			a2 = 0
+			invoke net.udp_bind
+			if rv <s 0 then
+				a0 = 54
+				invoke proc.exit
+			end
+			a0 = port
+			invoke net.local_port
+			if rv <=s 0 then
+				a0 = 55
+				invoke proc.exit
+			end
+			a2 = rv
+			a0 = port
+			movi @a1, 0x0100007f
+			invoke net.udp_connect
+			if rv <s 0 then
+				a0 = 56
+				invoke proc.exit
+			end
+			a0 = port
+			addr.near @a1, s_ping
+			a2 = 4
+			invoke net.send_some
+			if rv ~= 4 then
+				a0 = 57
+				invoke proc.exit
+			end
+			a0 = port
+			addr_stack @a1, frame.rx
+			a2 = 4
+			invoke net.recv_some
+			if rv ~= 4 then
+				a0 = 58
+				invoke proc.exit
+			end
+			a0 = port
+			invoke net.close
+			// Reuse send_all on cfd as well
+			a0 = cfd
+			addr.near @a1, s_ping
+			a2 = 4
+			invoke net.send_all
+			if rv ~= 4 then
+				a0 = 59
+				invoke proc.exit
+			end
+			a0 = sfd
+			addr_stack @a1, frame.rx
+			a2 = 4
+			invoke net.recv_some
+			if rv ~= 4 then
+				a0 = 60
 				invoke proc.exit
 			end
 

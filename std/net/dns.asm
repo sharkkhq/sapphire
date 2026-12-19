@@ -52,6 +52,28 @@ struct DnsRrIter, layout=c
 end
 assert DnsRrIter.SIZE == 16
 
+struct DnsQuery, layout=c
+	txid: u16
+	flags: u16
+	qtype: u16
+	qclass: u16
+	qname_off: u32
+	qend_off: u32
+end
+assert DnsQuery.SIZE == 16
+
+struct DnsReplyDesc, layout=c
+	req_pkt: u64
+	req_len: u64
+	ipv4_net: u32
+	ttl: u32
+	rcode: u8
+	has_answer: u8
+	_pad: u16
+	_pad2: u32
+end
+assert DnsReplyDesc.SIZE == 32
+
 // build_query_a(arg0=out, arg1=cap, arg2=txid_u16, arg3=host_cstr) -> ret0=packet_len or -1
 // hydro: function build_query_a(out: *u8, cap: usize, txid: u16, host_cstr: *const u8): isize
 contract build_query_a
@@ -105,6 +127,24 @@ contract rr_iter_next
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
+	stack_net 0
+end
+
+// hydro: function parse_query(pkt: *const u8, pkt_len: usize, out_query: *DnsQuery): bool
+contract parse_query
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function build_response_a(out: *u8, cap: usize, desc: *const DnsReplyDesc): isize
+contract build_response_a
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -860,6 +900,250 @@ rr_iter_next:
 			rem -= 1
 			mem32[iter + DnsRrIter.remaining] = rem
 			rv = 1
+			.done:
+		end
+		ret
+	end
+
+align 16
+parse_query:
+	do
+		let pkt @ abi.arg0, pkt_len @ abi.arg1, out_q @ abi.arg2
+		let pos @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+
+		if pkt == 0 then
+			rv = 0
+			ret
+		end
+		if out_q == 0 then
+			rv = 0
+			ret
+		end
+		if pkt_len <u 17 then
+			rv = 0
+			ret
+		end
+
+		// Reject responses (QR=bit7) and non-standard opcodes (bits 6:3) and QDCOUNT ~= 1
+		t0 = mem8[pkt + 2]
+		t0 &= 0xf8
+		if t0 ~= 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem8[pkt + 4]
+		t0 <<= 8
+		t1 = mem8[pkt + 5]
+		t0 |= t1
+		if t0 ~= 1 then
+			rv = 0
+			ret
+		end
+
+		// Walk QNAME labels starting at offset 12 (reject compression pointers / >255B names)
+		pos = 12
+		while pos == pos do
+			if pos >=u pkt_len then
+				rv = 0
+				ret
+			end
+			t0 = mem8[pkt + pos]
+			if t0 == 0 then
+				pos += 1
+				break
+			end
+			t1 = t0
+			t1 &= 0xc0
+			if t1 ~= 0 then
+				rv = 0
+				ret
+			end
+			pos += 1
+			pos += t0
+			if pos >u pkt_len then
+				rv = 0
+				ret
+			end
+			t1 = pos
+			t1 -= 12
+			// Reserve 1 octet for the terminating 0x00 root label (RFC 1035 §2.3.4: max 255 wire octets)
+			if t1 >u 254 then
+				rv = 0
+				ret
+			end
+		end
+
+		// Need 4 bytes for QTYPE + QCLASS
+		t0 = pos
+		t0 += 4
+		if t0 >u pkt_len then
+			rv = 0
+			ret
+		end
+
+		// txid, flags
+		t0 = mem8[pkt + 0]
+		t0 <<= 8
+		t1 = mem8[pkt + 1]
+		t0 |= t1
+		mem16[out_q + DnsQuery.txid] = t0
+
+		t0 = mem8[pkt + 2]
+		t0 <<= 8
+		t1 = mem8[pkt + 3]
+		t0 |= t1
+		mem16[out_q + DnsQuery.flags] = t0
+
+		// qtype, qclass
+		t0 = mem8[pkt + pos]
+		t0 <<= 8
+		t1 = pos
+		t1 += 1
+		t1 = mem8[pkt + t1]
+		t0 |= t1
+		mem16[out_q + DnsQuery.qtype] = t0
+
+		t1 = pos
+		t1 += 2
+		t0 = mem8[pkt + t1]
+		t0 <<= 8
+		t1 = pos
+		t1 += 3
+		t1 = mem8[pkt + t1]
+		t0 |= t1
+		mem16[out_q + DnsQuery.qclass] = t0
+
+		t0 = 12
+		mem32[out_q + DnsQuery.qname_off] = t0
+		pos += 4
+		mem32[out_q + DnsQuery.qend_off] = pos
+		rv = 1
+		ret
+	end
+
+align 16
+build_response_a:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let out @ abi.s0, cap @ abi.s1, desc @ abi.s2, req @ abi.s3, qend @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q: DnsQuery), align 16
+			if a0 == 0 then
+				rv = -1
+				goto .done
+			end
+			if a2 == 0 then
+				rv = -1
+				goto .done
+			end
+			out = a0
+			cap = a1
+			desc = a2
+			req = mem64[desc + DnsReplyDesc.req_pkt]
+			a1 = mem64[desc + DnsReplyDesc.req_len]
+			a0 = req
+			addr_stack @a2, frame.q
+			invoke parse_query
+			if rv == 0 then
+				rv = -1
+				goto .done
+			end
+
+			qend = mem32[stack + frame.q + DnsQuery.qend_off]
+			t0 = mem8[desc + DnsReplyDesc.rcode]
+			t0 &= 0x0f
+			t1 = mem8[desc + DnsReplyDesc.has_answer]
+			if t0 ~= 0 then
+				t1 = 0
+			end
+			// Only emit an IN/A answer RR when the question itself asked for IN/A
+			a0 = mem16[stack + frame.q + DnsQuery.qtype]
+			if a0 ~= DNS_TYPE_A then
+				t1 = 0
+			end
+			a0 = mem16[stack + frame.q + DnsQuery.qclass]
+			if a0 ~= DNS_CLASS_IN then
+				t1 = 0
+			end
+			a0 = qend
+			if t1 ~= 0 then
+				a0 += 16
+			end
+			if a0 >u cap then
+				rv = -1
+				goto .done
+			end
+
+			// 12-byte DNS response header: TXID echoed, QR=1 | RD echoed | RA=1 | rcode, QDCOUNT=1, ANCOUNT=0/1
+			t0 = mem8[req + 0]
+			mem8[out + 0] = t0
+			t0 = mem8[req + 1]
+			mem8[out + 1] = t0
+			t0 = mem8[req + 2]
+			t0 &= 0x01
+			t0 |= 0x80
+			mem8[out + 2] = t0
+			t0 = mem8[desc + DnsReplyDesc.rcode]
+			t0 &= 0x0f
+			t0 |= 0x80
+			mem8[out + 3] = t0
+			t0 = 0
+			mem8[out + 4] = t0
+			t0 = 1
+			mem8[out + 5] = t0
+			t0 = 0
+			mem8[out + 6] = t0
+			if t1 ~= 0 then
+				t0 = 1
+			end
+			mem8[out + 7] = t0
+			t0 = 0
+			mem32[out + 8] = t0
+
+			// Copy original Question section [12 .. qend)
+			a1 = 12
+			while a1 <u qend do
+				t0 = mem8[req + a1]
+				mem8[out + a1] = t0
+				a1 += 1
+			end
+
+			// Append 16-byte compressed IN/A answer RR when requested
+			if t1 ~= 0 then
+				a2 = out
+				a2 += qend
+				t0 = 0xc0
+				mem8[a2 + 0] = t0
+				t0 = 0x0c
+				mem8[a2 + 1] = t0
+				t0 = 0
+				mem8[a2 + 2] = t0
+				t0 = DNS_TYPE_A
+				mem8[a2 + 3] = t0
+				t0 = 0
+				mem8[a2 + 4] = t0
+				t0 = DNS_CLASS_IN
+				mem8[a2 + 5] = t0
+				t0 = mem32[desc + DnsReplyDesc.ttl]
+				a1 = t0
+				a1 >>= 24
+				mem8[a2 + 6] = a1
+				a1 = t0
+				a1 >>= 16
+				mem8[a2 + 7] = a1
+				a1 = t0
+				a1 >>= 8
+				mem8[a2 + 8] = a1
+				mem8[a2 + 9] = t0
+				t0 = 0
+				mem8[a2 + 10] = t0
+				t0 = 4
+				mem8[a2 + 11] = t0
+				t0 = mem32[desc + DnsReplyDesc.ipv4_net]
+				mem32[a2 + 12] = t0
+			end
+
+			rv := a0
 			.done:
 		end
 		ret

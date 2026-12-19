@@ -307,6 +307,14 @@ contract iat_WSAStartup
 																						stack_max 96
 																						stack_net 0
 																					end
+																					// hydro: function send_some(fd: i64, buf: *const u8, len: usize): isize
+																					contract send_some
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 48
+																						stack_net 0
+																					end
 																					// hydro: function recv_some(fd: i64, buf: *u8, len: usize): isize
 																					contract recv_some
 																						inputs    abi.arg0, abi.arg1, abi.arg2
@@ -325,6 +333,14 @@ contract iat_WSAStartup
 																					end
 																					// hydro: function udp_bind(sock: i32, ipv4_net: u32, port_host: u16): i32
 																					contract udp_bind
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 96
+																						stack_net 0
+																					end
+																					// hydro: function udp_connect(sock: i32, ipv4_net: u32, port_host: u16): i32
+																					contract udp_connect
 																						inputs    abi.arg0, abi.arg1, abi.arg2
 																						outputs   abi.ret0
 																						clobbers  abi.volatile, abi.lr, flags
@@ -770,6 +786,19 @@ contract iat_WSAStartup
 																							end
 																							ret
 
+																							// send_some(x0=sock, x1=buf, x2=len) -> x0=bytes_sent or -1
+																							align 4
+																						send_some:
+																							frame save x29, x30 align 16
+																								movi x9, 0x40000000
+																								cmp x2, x9
+																								csel x2, x2, x9, lo
+																								mov w3, 0
+																								call [iat_send] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
 																							// recv_some(x0=sock, x1=buf, x2=len) -> x0=bytes_read, 0=EOF, -1=error
 																							align 4
 																						recv_some:
@@ -802,6 +831,24 @@ contract iat_WSAStartup
 																								add x1, sp, frame.sa
 																								mov w2, w32.SockAddrIn.SIZE
 																								call [iat_bind] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
+																							// udp_connect(x0=sock, w1=ipv4_net_u32, w2=port_host_u16) -> x0=0 or -1
+																							align 4
+																						udp_connect:
+																							frame save x29, x30, locals(sa: w32.SockAddrIn) align 16
+																								str xzr, [sp, frame.sa + 0]
+																								str xzr, [sp, frame.sa + 8]
+																								mov w9, w32.AF_INET
+																								strh w9, [sp, frame.sa + w32.SockAddrIn.sin_family]
+																								rev16 w10, w2
+																								strh w10, [sp, frame.sa + w32.SockAddrIn.sin_port]
+																								str w1, [sp, frame.sa + w32.SockAddrIn.sin_addr]
+																								add x1, sp, frame.sa
+																								mov w2, w32.SockAddrIn.SIZE
+																								call [iat_connect] using x8
 																								sxtw x0, w0
 																							end
 																							ret
@@ -1300,6 +1347,19 @@ contract iat_WSAStartup
 																							end
 																							ret
 
+																							// send_some(rcx=sock, rdx=buf, r8=len) -> rax=bytes_sent or -1
+																							align 16
+																						send_some:
+																							frame outargs 32 align 16
+																								mov eax, 0x40000000
+																								cmp r8, rax
+																								cmova r8, rax
+																								xor r9d, r9d
+																								call [iat_send] // advise:contract iat_send
+																								movsxd rax, eax
+																							end
+																							ret
+
 																							// recv_some(rcx=sock, rdx=buf, r8=len) -> rax=bytes_read, 0=EOF, -1=error
 																							align 16
 																						recv_some:
@@ -1336,6 +1396,25 @@ contract iat_WSAStartup
 																								lea rdx, [rsp + frame.sa]
 																								mov r8d, w32.SockAddrIn.SIZE
 																								call [iat_bind] // advise:contract iat_bind
+																								movsxd rax, eax
+																							end
+																							ret
+
+																							// udp_connect(rcx=sock, edx=ipv4_net_u32, r8d=port_host_u16) -> rax=0 or -1
+																							align 16
+																						udp_connect:
+																							frame outargs 32, locals(sa: w32.SockAddrIn) align 16
+																								mov qword [rsp + frame.sa + 0], 0
+																								mov qword [rsp + frame.sa + 8], 0
+																								mov word [rsp + frame.sa + w32.SockAddrIn.sin_family], w32.AF_INET
+																								mov eax, r8d
+																								bswap eax
+																								shr eax, 16
+																								mov [rsp + frame.sa + w32.SockAddrIn.sin_port], ax
+																								mov [rsp + frame.sa + w32.SockAddrIn.sin_addr], edx
+																								lea rdx, [rsp + frame.sa]
+																								mov r8d, w32.SockAddrIn.SIZE
+																								call [iat_connect] // advise:contract iat_connect
 																								movsxd rax, eax
 																							end
 																							ret

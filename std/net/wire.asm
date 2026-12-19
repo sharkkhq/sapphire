@@ -171,6 +171,14 @@ struct TcpHdr, layout=c
 end
 assert TcpHdr.SIZE == 44
 
+struct TcpBuildDesc, layout=c
+	ip: u64
+	tcp: u64
+	payload: u64
+	payload_len: u64
+end
+assert TcpBuildDesc.SIZE == 32
+
 // hydro: function parse_eth(buf: *const u8, len: usize, out_eth: *EthFrame): bool
 contract parse_eth
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -300,6 +308,15 @@ end
 // hydro: function build_tcp_syn_v4(buf: *u8, cap: usize, ip: *const Ipv4Hdr, tcp: *const TcpHdr): usize
 contract build_tcp_syn_v4
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function build_tcp_v4(buf: *u8, cap: usize, desc: *const TcpBuildDesc): usize
+contract build_tcp_v4
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
@@ -1642,6 +1659,203 @@ build_tcp_syn_v4:
 			mem8[buf + 16] = t0
 			mem8[buf + 17] = rv
 			rv = tot
+		end
+		ret
+	end
+
+build_tcp_v4:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let out @ abi.s0, tot @ abi.s1, src_be @ abi.s2, dst_be @ abi.s3, hdr_len @ abi.s4
+
+		if a0 == 0 then
+			rv = 0
+			ret
+		end
+		if a2 == 0 then
+			rv = 0
+			ret
+		end
+
+		t0 = mem64[a2 + TcpBuildDesc.ip]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t1 = mem64[a2 + TcpBuildDesc.tcp]
+		if t1 == 0 then
+			rv = 0
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			out = a0
+			src_be = mem32[t0 + Ipv4Hdr.src]
+			dst_be = mem32[t0 + Ipv4Hdr.dst]
+
+			// Compute TCP header length: 20 + optional MSS/WScale when SYN flag is set
+			hdr_len = 20
+			a3 = mem8[t1 + TcpHdr.flags]
+			t0 = a3
+			t0 &= TCP_SYN
+			if t0 ~= 0 then
+				t0 = mem16[t1 + TcpHdr.mss]
+				if t0 ~= 0 then
+					hdr_len += 4
+				end
+				t0 = mem8[t1 + TcpHdr.wscale]
+				if t0 ~= 0 then
+					hdr_len += 4
+				end
+			end
+
+			a3 = mem64[a2 + TcpBuildDesc.payload_len]
+			t0 = mem64[a2 + TcpBuildDesc.payload]
+			if a3 ~= 0 then
+				if t0 == 0 then
+					rv = 0
+					goto .done
+				end
+			end
+			// Bound total TCP length to IPv4 maximum (65515 = 65535 - 20)
+			t0 = 65495
+			if a3 >u t0 then
+				rv = 0
+				goto .done
+			end
+			tot = hdr_len
+			tot += a3
+			t0 = 65515
+			if tot >u t0 then
+				rv = 0
+				goto .done
+			end
+			if tot >u a1 then
+				rv = 0
+				goto .done
+			end
+
+			// sport, dport (BE16)
+			t0 = mem16[t1 + TcpHdr.src_port]
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 0] = a0
+			mem8[out + 1] = t0
+			t0 = mem16[t1 + TcpHdr.dst_port]
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 2] = a0
+			mem8[out + 3] = t0
+
+			// seq (BE32)
+			t0 = mem32[t1 + TcpHdr.seq]
+			a0 = t0
+			a0 >>= 24
+			mem8[out + 4] = a0
+			a0 = t0
+			a0 >>= 16
+			mem8[out + 5] = a0
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 6] = a0
+			mem8[out + 7] = t0
+
+			// ack (BE32)
+			t0 = mem32[t1 + TcpHdr.ack]
+			a0 = t0
+			a0 >>= 24
+			mem8[out + 8] = a0
+			a0 = t0
+			a0 >>= 16
+			mem8[out + 9] = a0
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 10] = a0
+			mem8[out + 11] = t0
+
+			// data_off << 4, flags, window (BE16), checksum = 0, urgent (BE16)
+			t0 = hdr_len
+			t0 <<= 2
+			mem8[out + 12] = t0
+			t0 = mem8[t1 + TcpHdr.flags]
+			mem8[out + 13] = t0
+			t0 = mem16[t1 + TcpHdr.window]
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 14] = a0
+			mem8[out + 15] = t0
+			a0 = 0
+			mem16[out + 16] = a0
+			t0 = mem16[t1 + TcpHdr.urgent]
+			a0 = t0
+			a0 >>= 8
+			mem8[out + 18] = a0
+			mem8[out + 19] = t0
+
+			// Optional SYN options (MSS 4B, NOP+WScale 4B)
+			if hdr_len >u 20 then
+				a1 = 20
+				t0 = mem16[t1 + TcpHdr.mss]
+				if t0 ~= 0 then
+					a0 = out
+					a0 += a1
+					mem8[a0 + 3] = t0
+					t0 >>= 8
+					mem8[a0 + 2] = t0
+					t0 = TCP_OPT_MSS
+					mem8[a0 + 0] = t0
+					t0 = 4
+					mem8[a0 + 1] = t0
+					a1 += 4
+				end
+				t0 = mem8[t1 + TcpHdr.wscale]
+				if t0 ~= 0 then
+					a0 = out
+					a0 += a1
+					mem8[a0 + 3] = t0
+					t0 = TCP_OPT_NOP
+					mem8[a0 + 0] = t0
+					t0 = TCP_OPT_WSCALE
+					mem8[a0 + 1] = t0
+					t0 = 3
+					mem8[a0 + 2] = t0
+				end
+			end
+
+			// Copy payload bytes
+			t0 = mem64[a2 + TcpBuildDesc.payload]
+			a1 = 0
+			while a1 <u a3 do
+				t1 = mem8[t0 + a1]
+				a0 = out
+				a0 += hdr_len
+				a0 += a1
+				mem8[a0] = t1
+				a1 += 1
+			end
+
+			// Compute TCP checksum over IPv4 pseudo-header + full segment
+			a0 = src_be
+			a1 = dst_be
+			a2 = PROTO_TCP
+			a3 = tot
+			invoke csum.pseudo_ipv4
+
+			a0 := rv
+			a1 = out
+			a2 = tot
+			invoke csum.sum_update
+
+			a0 := rv
+			invoke csum.finish
+
+			t0 = rv
+			t0 >>= 8
+			mem8[out + 16] = t0
+			mem8[out + 17] = rv
+			rv = tot
+			.done:
 		end
 		ret
 	end

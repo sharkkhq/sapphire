@@ -38,9 +38,11 @@ if_abi linux
 	alias set_sockopt          = impl.set_sockopt
 	alias get_sockopt          = impl.get_sockopt
 	alias send_all             = impl.send_all
+	alias send_some            = impl.send_some
 	alias recv_some            = impl.recv_some
 	alias udp_socket           = impl.udp_socket
 	alias udp_bind             = impl.udp_bind
+	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
 	alias shutdown             = impl.shutdown
@@ -74,9 +76,11 @@ elseif_abi darwin
 	alias set_sockopt          = impl.set_sockopt
 	alias get_sockopt          = impl.get_sockopt
 	alias send_all             = impl.send_all
+	alias send_some            = impl.send_some
 	alias recv_some            = impl.recv_some
 	alias udp_socket           = impl.udp_socket
 	alias udp_bind             = impl.udp_bind
+	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
 	alias shutdown             = impl.shutdown
@@ -114,6 +118,7 @@ elseif_abi win64
 	alias set_sockopt          = impl.set_sockopt
 	alias get_sockopt          = impl.get_sockopt
 	alias send_all             = impl.send_all
+	alias send_some            = impl.send_some
 	alias recv_some            = impl.recv_some
 	alias resolve_ipv4         = impl.resolve_ipv4
 	alias init                 = impl.init
@@ -124,6 +129,7 @@ elseif_abi win64
 	alias last_error           = impl.last_error
 	alias udp_socket           = impl.udp_socket
 	alias udp_bind             = impl.udp_bind
+	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
 

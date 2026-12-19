@@ -90,6 +90,15 @@ else
 	end
 end
 
+// hydro: function build_reply(buf: *u8, cap: usize, msg: *const Dhcp4Msg): usize
+contract build_reply
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
+	stack_net 0
+end
+
 region text, align=16
 
 parse:
@@ -522,6 +531,203 @@ else
 		rv = 261
 		ret
 	end
+	end
+
+build_reply:
+	do
+		let out @ abi.arg0, cap @ abi.arg1, msg @ abi.arg2
+		let pos @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let needed @ abi.s0
+		frame save abi.s0, align 16
+			if out == 0 then
+				rv = 0
+				goto .done
+			end
+			if msg == 0 then
+				rv = 0
+				goto .done
+			end
+
+			// Compute required option bytes: 240 fixed + 3 (msg_type) + 6 per present 4B opt + 1 (end)
+			needed = 244
+			t0 = mem32[msg + Dhcp4Msg.server_id]
+			if t0 ~= 0 then
+				needed += 6
+			end
+			t0 = mem32[msg + Dhcp4Msg.subnet_mask]
+			if t0 ~= 0 then
+				needed += 6
+			end
+			t0 = mem32[msg + Dhcp4Msg.router]
+			if t0 ~= 0 then
+				needed += 6
+			end
+			t0 = mem32[msg + Dhcp4Msg.dns]
+			if t0 ~= 0 then
+				needed += 6
+			end
+			t0 = mem32[msg + Dhcp4Msg.lease_time]
+			if t0 ~= 0 then
+				needed += 6
+			end
+			if cap <u needed then
+				rv = 0
+				goto .done
+			end
+
+			// Zero 240-byte fixed header
+			pos = 0
+			t0 = 0
+			while pos <u 240 do
+				mem64[out + pos] = t0
+				pos += 8
+			end
+
+			// op=BOOTREPLY(2), htype=Ethernet(1), hlen=6
+			t0 = DHCP_OP_REPLY
+			mem8[out + 0] = t0
+			t0 = 1
+			mem8[out + 1] = t0
+			t0 = 6
+			mem8[out + 2] = t0
+
+			// xid (BE32)
+			t0 = mem32[msg + Dhcp4Msg.xid]
+			t1 = t0
+			t1 >>= 24
+			mem8[out + 4] = t1
+			t1 = t0
+			t1 >>= 16
+			mem8[out + 5] = t1
+			t1 = t0
+			t1 >>= 8
+			mem8[out + 6] = t1
+			mem8[out + 7] = t0
+
+			// flags (BE16)
+			t0 = mem16[msg + Dhcp4Msg.flags]
+			t1 = t0
+			t1 >>= 8
+			mem8[out + 10] = t1
+			mem8[out + 11] = t0
+
+			// ciaddr, yiaddr, siaddr, giaddr (already wire BE32)
+			t0 = mem32[msg + Dhcp4Msg.ciaddr]
+			mem32[out + 12] = t0
+			t0 = mem32[msg + Dhcp4Msg.yiaddr]
+			mem32[out + 16] = t0
+			t0 = mem32[msg + Dhcp4Msg.siaddr]
+			mem32[out + 20] = t0
+			t0 = mem32[msg + Dhcp4Msg.giaddr]
+			mem32[out + 24] = t0
+
+			// chaddr (6B MAC)
+			t0 = mem32[msg + Dhcp4Msg.chaddr + 0]
+			mem32[out + 28] = t0
+			t0 = mem16[msg + Dhcp4Msg.chaddr + 4]
+			mem16[out + 32] = t0
+
+			// Magic cookie 0x63825363
+			t0 = 0x63
+			mem8[out + 236] = t0
+			t0 = 0x82
+			mem8[out + 237] = t0
+			t0 = 0x53
+			mem8[out + 238] = t0
+			t0 = 0x63
+			mem8[out + 239] = t0
+
+			// Option 53: DHCP Message Type
+			t0 = DHCP_OPT_MSG_TYPE
+			mem8[out + 240] = t0
+			t0 = 1
+			mem8[out + 241] = t0
+			t0 = mem8[msg + Dhcp4Msg.msg_type]
+			mem8[out + 242] = t0
+			pos = 243
+
+			// Option 54: Server Identifier
+			t0 = mem32[msg + Dhcp4Msg.server_id]
+			if t0 ~= 0 then
+				t1 = out
+				t1 += pos
+				needed = DHCP_OPT_SERVER_ID
+				mem8[t1 + 0] = needed
+				needed = 4
+				mem8[t1 + 1] = needed
+				mem32[t1 + 2] = t0
+				pos += 6
+			end
+
+			// Option 1: Subnet Mask
+			t0 = mem32[msg + Dhcp4Msg.subnet_mask]
+			if t0 ~= 0 then
+				t1 = out
+				t1 += pos
+				needed = DHCP_OPT_SUBNET_MASK
+				mem8[t1 + 0] = needed
+				needed = 4
+				mem8[t1 + 1] = needed
+				mem32[t1 + 2] = t0
+				pos += 6
+			end
+
+			// Option 3: Router
+			t0 = mem32[msg + Dhcp4Msg.router]
+			if t0 ~= 0 then
+				t1 = out
+				t1 += pos
+				needed = DHCP_OPT_ROUTER
+				mem8[t1 + 0] = needed
+				needed = 4
+				mem8[t1 + 1] = needed
+				mem32[t1 + 2] = t0
+				pos += 6
+			end
+
+			// Option 6: DNS Server
+			t0 = mem32[msg + Dhcp4Msg.dns]
+			if t0 ~= 0 then
+				t1 = out
+				t1 += pos
+				needed = DHCP_OPT_DNS
+				mem8[t1 + 0] = needed
+				needed = 4
+				mem8[t1 + 1] = needed
+				mem32[t1 + 2] = t0
+				pos += 6
+			end
+
+			// Option 51: Lease Time (BE32 from host-order u32)
+			t0 = mem32[msg + Dhcp4Msg.lease_time]
+			if t0 ~= 0 then
+				t1 = out
+				t1 += pos
+				needed = DHCP_OPT_LEASE_TIME
+				mem8[t1 + 0] = needed
+				needed = 4
+				mem8[t1 + 1] = needed
+				needed = t0
+				needed >>= 24
+				mem8[t1 + 2] = needed
+				needed = t0
+				needed >>= 16
+				mem8[t1 + 3] = needed
+				needed = t0
+				needed >>= 8
+				mem8[t1 + 4] = needed
+				mem8[t1 + 5] = t0
+				pos += 6
+			end
+
+			// Option 255: End
+			t0 = DHCP_OPT_END
+			mem8[out + pos] = t0
+			pos += 1
+			rv = pos
+			.done:
+		end
+		ret
 	end
 
 end
