@@ -424,8 +424,20 @@ struct State
 	prove_annot_len: u64
 	prove_annot_cap: u64
 	dllexport:       u64
+	proj_name:       u64
+	proj_targets:    u64
+	proj_opt:        u64
+	proj_prune:      u64
+	proj_gpu:        u64
+	proj_include:    u64
+	chk_profile:     u64
+	chk_flags_set:   u64
+	chk_flags_val:   u64
+	bin_tbl:         u64
+	bin_len:         u64
+	bin_cap:         u64
 end
-assert State.SIZE == 1672
+assert State.SIZE == 1768
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -646,6 +658,18 @@ ST_PROVE_ANNOTS    = State.prove_annots
 ST_PROVE_ANNOT_LEN = State.prove_annot_len
 ST_PROVE_ANNOT_CAP = State.prove_annot_cap
 ST_DLLEXPORT       = State.dllexport
+ST_PROJ_NAME       = State.proj_name
+ST_PROJ_TARGETS    = State.proj_targets
+ST_PROJ_OPT        = State.proj_opt
+ST_PROJ_PRUNE      = State.proj_prune
+ST_PROJ_GPU        = State.proj_gpu
+ST_PROJ_INCLUDE    = State.proj_include
+ST_CHK_PROFILE     = State.chk_profile
+ST_CHK_FLAGS_SET   = State.chk_flags_set
+ST_CHK_FLAGS_VAL   = State.chk_flags_val
+ST_BIN_TBL         = State.bin_tbl
+ST_BIN_LEN         = State.bin_len
+ST_BIN_CAP         = State.bin_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1296,13 +1320,26 @@ host_main:
 				goto .exit_usage
 			end
 
-			a0 = mem64[s_argv + 8]          // argv[1]
-			invoke cli.parse_verb
+			a0 = s_argc
+			a1 = s_argv
+			invoke cli.resolve_verb
 			verb = r0
+			if r1 ~= 0 then
+				s_argc -= 1
+				s_argv += 8
+			end
 
 			if verb == cli.VERB_HELP then
 				a0 = 1
 				invoke cli.print_usage
+				a0 = 0
+				invoke sys.exit
+			end
+
+			movi @t1, cli.VERB_HELP_ALL
+			if verb == t1 then
+				a0 = 1
+				invoke cli.print_usage_all
 				a0 = 0
 				invoke sys.exit
 			end
@@ -1328,6 +1365,12 @@ host_main:
 			if r0 == cli.PARSE_HELP then
 				a0 = 1
 				invoke cli.print_usage
+				a0 = 0
+				invoke sys.exit
+			end
+			if r0 == cli.PARSE_HELP_ALL then
+				a0 = 1
+				invoke cli.print_usage_all
 				a0 = 0
 				invoke sys.exit
 			end
@@ -1425,6 +1468,48 @@ host_main:
 			t1 = cli.VERB_FIX >> 16
 			t1 <<= 16
 			if verb == t1 then
+				invoke toml.discover_and_load
+				if r0 == 0 then
+					goto .exit_err
+				end
+				invoke toml.discover_std
+				a0 = verb
+				a1 = mem64[stack + frame.cfg]
+				invoke cli.apply_toml_defaults
+				if r0 == 2 then
+					goto .exit_usage
+				end
+				if r0 ~= 0 then
+					goto .exit_err
+				end
+				t0 = mem64[stack + frame.cfg]
+				t1 = mem64[t0 + cli.CFG_FLAGS]
+				movi @a0, cli.CFGF_FMT_ONLY
+				t1 &= a0
+				if t1 ~= 0 then
+					t1 = 1
+					mem64[state + ST_COLLECT_ADV] = t1
+					a0 = ADVF_FMT
+					t1 = mem64[t0 + cli.CFG_FLAGS]
+					a1 = t1
+					a1 &= cli.CFGF_WRITE
+					if a1 ~= 0 then
+						a0 |= ADVF_FIX
+					end
+					a1 = t1
+					a1 &= cli.CFGF_JSON
+					if a1 ~= 0 then
+						movi @a2, ADVF_JSON
+						a0 |= a2
+					end
+					a1 = mem64[state + ST_ADV_FLAGS]
+					a1 &= ADVF_DIFF
+					a0 |= a1
+					mem64[state + ST_ADV_FLAGS] = a0
+					in_path = mem64[t0 + cli.CFG_IN]
+					out_path = mem64[t0 + cli.CFG_OUT]
+					goto .do_asm_single
+				end
 				a0 = t0
 				invoke fix.run_fix_cmd
 				a0 := r0
@@ -1449,7 +1534,18 @@ host_main:
 			t1 = cli.VERB_PROVE >> 16
 			t1 <<= 16
 			if verb == t1 then
-				a0 = t0
+				invoke toml.discover_and_load
+				if r0 == 0 then
+					goto .exit_err
+				end
+				invoke toml.discover_std
+				a0 = verb
+				a1 = mem64[stack + frame.cfg]
+				invoke cli.apply_toml_defaults
+				if r0 ~= 0 then
+					goto .exit_err
+				end
+				a0 = mem64[stack + frame.cfg]
 				invoke verify.run_prove_cmd
 				a0 := r0
 				invoke sys.exit
@@ -1474,6 +1570,35 @@ host_main:
 				goto .exit_err
 			end
 			invoke toml.discover_std
+			a0 = verb
+			a1 = mem64[stack + frame.cfg]
+			invoke cli.apply_toml_defaults
+			if r0 == 2 then
+				goto .exit_usage
+			end
+			if r0 ~= 0 then
+				goto .exit_err
+			end
+			t0 = mem64[stack + frame.cfg]
+			in_path = mem64[t0 + cli.CFG_IN]
+			out_path = mem64[t0 + cli.CFG_OUT]
+
+			// Route `sapphire check --prove` directly to verify.run_prove_cmd
+			if verb == cli.VERB_CHECK then
+				t1 = mem64[t0 + cli.CFG_FLAGS]
+				movi @a0, cli.CFGF_PROVE
+				t1 &= a0
+				if t1 ~= 0 then
+					t1 = mem64[state + ST_ADV_FLAGS]
+					movi @a0, ADVF_STRICT | ADVF_CONTRACTS
+					t1 |= a0
+					mem64[state + ST_ADV_FLAGS] = t1
+					a0 = t0
+					invoke verify.run_prove_cmd
+					a0 := r0
+					invoke sys.exit
+				end
+			end
 
 			// Multi-target matrix verification for `sapphire check --target t1,t2,...`
 			if verb == cli.VERB_CHECK then
@@ -1676,6 +1801,7 @@ host_main:
 				end
 			end
 
+			.do_asm_single:
 			a0 = in_path
 			invoke core_emit.assemble_file
 			if r0 == 0 then

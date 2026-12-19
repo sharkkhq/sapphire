@@ -24,6 +24,7 @@ VERB_SERVE        = 262144
 VERB_PROJECT      = 524288
 VERB_PROVE        = 1048576
 VERB_EXPORT       = 2097152
+VERB_HELP_ALL     = 4194304
 
 VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
 VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
@@ -39,9 +40,10 @@ VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD | VERB_SERVE | VERB_PROJECT | VERB_EXPORT
 
 // Parse result codes
-PARSE_OK    = 0
-PARSE_HELP  = 1
-PARSE_ERR   = 2
+PARSE_OK       = 0
+PARSE_HELP     = 1
+PARSE_ERR      = 2
+PARSE_HELP_ALL = 3
 
 // Option IDs: 1..25 are boolean flags; 26..48 take a value
 OPT_NONE             = 0
@@ -132,6 +134,11 @@ OPT_DEF              = 83
 OPT_EMIT_ASM         = 84
 OPT_FREESTANDING     = 85
 OPT_ALLOW_NON_C_ABI  = 86
+OPT_HELP_ALL         = 87
+OPT_DEBUG            = 88
+OPT_PROVE            = 89
+OPT_FMT_ONLY         = 90
+OPT_PROFILE          = 91
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -152,6 +159,15 @@ CFGF_NO_STDOUT        = 1024
 CFGF_FREESTANDING     = 2048
 CFGF_ALLOW_NON_C_ABI  = 4096
 CFGF_NO_PRUNE         = 8192
+CFGF_DEBUG            = 16384
+CFGF_PROVE            = 32768
+CFGF_FMT_ONLY         = 65536
+CFGF_EXP_TARGET       = 131072
+CFGF_EXP_OPT          = 262144
+CFGF_EXP_PRUNE        = 524288
+CFGF_EXP_GPU          = 1048576
+CFGF_EXP_EMIT         = 2097152
+CFGF_EXP_PROFILE      = 4194304
 
 // Parsed CLI configuration (312 bytes)
 struct CliCfg
@@ -232,6 +248,46 @@ contract print_usage
 	inputs    abi.arg0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
 	stack_max 128
+	stack_net 0
+end
+contract print_usage_all
+	inputs    abi.arg0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 128
+	stack_net 0
+end
+contract resolve_verb
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract apply_profile
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract parse_target_first
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+contract ends_with_asm
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract apply_toml_defaults
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
 	stack_net 0
 end
 contract apply_asm_val_opt
@@ -346,6 +402,682 @@ print_usage:
 		frame save abi.lr, align 16
 			addr.near @a1, msg_usage
 			invoke sys.write_cstr
+		end
+		ret
+	end
+
+align 4
+// print_usage_all(arg0=fd)
+print_usage_all:
+	do
+		let a1 @ abi.arg1
+		frame save abi.lr, align 16
+			addr.near @a1, msg_usage_all
+			invoke sys.write_cstr
+		end
+		ret
+	end
+
+align 4
+// resolve_verb(arg0=argc, arg1=argv) -> ret0=VERB_*, ret1=shift (0 or 1)
+// Handles grouped primary verbs (`exe <subcmd>`, `inspect <api|abi|ident|symbol|state|scope|disasm>`, `new`, `--help-all`)
+// while keeping all legacy top-level verbs 100% compatible.
+resolve_verb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let argc @ abi.s0, argv @ abi.s1, arg1s @ abi.s2, arg2s @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			argc = a0
+			argv = a1
+			arg1s = mem64[argv + 8]
+			arg2s = 0
+			if argc >=s 3 then
+				arg2s = mem64[argv + 16]
+			end
+
+			// --help-all
+			a0 = arg1s
+			addr.near @a1, str_v_help_all
+			invoke sys.streq
+			if r0 ~= 0 then
+				movi @r0, VERB_HELP_ALL
+				r1 = 0
+				goto .rv_ret
+			end
+
+			// `new` -> VERB_SCAFFOLD
+			a0 = arg1s
+			addr.near @a1, str_v_new
+			invoke sys.streq
+			if r0 ~= 0 then
+				movi @r0, VERB_SCAFFOLD
+				r1 = 0
+				goto .rv_ret
+			end
+
+			// `exe <sign|verify|inspect|status|update>`
+			a0 = arg1s
+			addr.near @a1, str_v_exe
+			invoke sys.streq
+			if r0 ~= 0 then
+				if arg2s == 0 then
+					r0 = VERB_NONE
+					r1 = 0
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_sign
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = VERB_SIGN
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_verify
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = VERB_VERIFY
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_inspect
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = VERB_INSPECT
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_status
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = VERB_STATUS
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_update
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = VERB_UPDATE
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_h
+				invoke sys.streq
+				if r0 == 0 then
+					a0 = arg2s
+					addr.near @a1, str_v_help
+					invoke sys.streq
+				end
+				if r0 ~= 0 then
+					r0 = VERB_HELP
+					r1 = 1
+					goto .rv_ret
+				end
+				a0 = arg2s
+				addr.near @a1, str_v_help_all
+				invoke sys.streq
+				if r0 ~= 0 then
+					movi @r0, VERB_HELP_ALL
+					r1 = 1
+					goto .rv_ret
+				end
+				r0 = VERB_NONE
+				r1 = 0
+				goto .rv_ret
+			end
+
+			// `inspect <api|disasm|disassemble|abi|ident|symbol|state|scope>` vs legacy `inspect <file.exe>`
+			a0 = arg1s
+			addr.near @a1, str_v_inspect
+			invoke sys.streq
+			if r0 ~= 0 then
+				if arg2s ~= 0 then
+					a0 = arg2s
+					addr.near @a1, str_v_api
+					invoke sys.streq
+					if r0 ~= 0 then
+						movi @r0, VERB_API
+						r1 = 1
+						goto .rv_ret
+					end
+					a0 = arg2s
+					addr.near @a1, str_v_disasm2
+					invoke sys.streq
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_v_disasm1
+						invoke sys.streq
+					end
+					if r0 ~= 0 then
+						r0 = VERB_DISASM
+						r1 = 1
+						goto .rv_ret
+					end
+					a0 = arg2s
+					addr.near @a1, str_q_abi
+					invoke sys.streq
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_q_ident
+						invoke sys.streq
+					end
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_q_symbol
+						invoke sys.streq
+					end
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_q_state
+						invoke sys.streq
+					end
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_q_scope
+						invoke sys.streq
+					end
+					if r0 ~= 0 then
+						// Keep argv[2] as pos_args[0] for query.run_query_cmd!
+						movi @r0, VERB_QUERY
+						r1 = 0
+						goto .rv_ret
+					end
+				end
+				r0 = VERB_INSPECT
+				r1 = 0
+				goto .rv_ret
+			end
+
+			a0 = arg1s
+			invoke parse_verb
+			r1 = 0
+			.rv_ret:
+		end
+		ret
+	end
+
+align 4
+// apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib)
+apply_profile:
+	do
+		let pid @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+		if pid == toml.CHK_PROF_FAST then
+			t0 |= sapphire.ADVF_CONTRACTS
+		elseif pid == toml.CHK_PROF_STRICT then
+			movi @t1, sapphire.ADVF_CONTRACTS | sapphire.ADVF_LINT | sapphire.ADVF_FMT | sapphire.ADVF_PIN_SAFE
+			t0 |= t1
+		elseif pid == toml.CHK_PROF_STDLIB then
+			movi @t1, sapphire.ADVF_CONTRACTS | sapphire.ADVF_LINT | sapphire.ADVF_FMT | sapphire.ADVF_PIN_SAFE | sapphire.ADVF_CHECK_UNEMITTED | sapphire.ADVF_STD_PIN
+			t0 |= t1
+		end
+		mem64[state + sapphire.ST_ADV_FLAGS] = t0
+		ret
+	end
+
+align 4
+// parse_target_first(arg0=csv_cstr) -> ret0=canonical_or_0
+// Parses the first comma-separated target from csv_cstr.
+parse_target_first:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let p @ abi.s0, n @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(tok: u8[32]), align 16
+			p = a0
+			n = 0
+			addr_stack @a0, frame.tok
+			repeat
+				t0:32 = mem8[p]
+				if t0:32 == 0 then
+					break
+				end
+				if t0:32 == ',' then
+					break
+				end
+				if n >=s 31 then
+					r0 = 0
+					goto .ptf_ret
+				end
+				mem8[a0 + n] = t0:32
+				n += 1
+				p += 1
+			until t0:32 == 0
+			if n == 0 then
+				r0 = 0
+				goto .ptf_ret
+			end
+			t1 = 0
+			mem8[a0 + n] = t1:32
+			invoke parse_target
+			.ptf_ret:
+		end
+		ret
+	end
+
+align 4
+// ends_with_asm(arg0=cstr) -> ret0=1 if cstr ends with ".asm", else 0
+ends_with_asm:
+	do
+		let s @ abi.arg0, n @ abi.arg1, c @ abi.t0, r0 @ abi.ret0
+		n = 0
+		repeat
+			c:32 = mem8[s + n]
+			if c:32 == 0 then
+				break
+			end
+			n += 1
+		until c:32 == 0
+		if n <s 4 then
+			r0 = 0
+			ret
+		end
+		s += n
+		s -= 4
+		c:32 = mem8[s]
+		if c:32 ~= '.' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[s + 1]
+		if c:32 ~= 'a' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[s + 2]
+		if c:32 ~= 's' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[s + 3]
+		if c:32 ~= 'm' then
+			r0 = 0
+			ret
+		end
+		r0 = 1
+		ret
+	end
+
+align 4
+// apply_toml_defaults(arg0=verb, arg1=cfg) -> ret0=0 (ok) | 1 (err) | 2 (usage err)
+// Applies [bin.<name>] (for build), [project], [check] defaults from sapphire.toml, and --debug auto-sidecar.
+apply_toml_defaults:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let verb @ abi.s0, cfg @ abi.s1, bin @ abi.s2, out_p @ abi.s3, slen @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			verb = a0
+			cfg = a1
+			bin = 0
+
+			// 1. Resolve [bin.<name>] for `sapphire build`
+			if verb == VERB_BUILD then
+				t0 = mem64[cfg + CFG_IN]
+				if t0 == 0 then
+					t1 = mem64[state + sapphire.ST_BIN_LEN]
+					if t1 == 1 then
+						bin = mem64[state + sapphire.ST_BIN_TBL]
+					else
+						a0 = 2
+						addr.near @a1, msg_missing_in
+						invoke sys.write_cstr
+						r0 = 2
+						goto .atd_ret
+					end
+				else
+					// Check if arg is an existing `.asm` file; if not, check [bin.<name>]
+					a0 = t0
+					invoke ends_with_asm
+					if r0 ~= 0 then
+						a0 = mem64[cfg + CFG_IN]
+						invoke sys.file_exists
+						if r0 == 0 then
+							a0 = mem64[cfg + CFG_IN]
+							invoke toml.find_bin
+							bin = r0
+						end
+					else
+						a0 = mem64[cfg + CFG_IN]
+						invoke toml.find_bin
+						bin = r0
+					end
+				end
+
+				if bin ~= 0 then
+					t0 = mem64[bin + toml.BT_ENTRY]
+					if t0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_missing_in
+						invoke sys.write_cstr
+						r0 = 2
+						goto .atd_ret
+					end
+					mem64[cfg + CFG_IN] = t0
+
+					t0 = mem64[cfg + CFG_OUT]
+					if t0 == 0 then
+						t1 = mem64[bin + toml.BT_OUT]
+						if t1 ~= 0 then
+							mem64[cfg + CFG_OUT] = t1
+						end
+					end
+
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_TARGET
+					t0 &= t1
+					if t0 == 0 then
+						a0 = mem64[bin + toml.BT_TARGETS]
+						if a0 ~= 0 then
+							invoke parse_target_first
+							if r0 == 0 then
+								a0 = 2
+								addr.near @a1, msg_bad_target
+								invoke sys.write_cstr
+								r0 = 1
+								goto .atd_ret
+							end
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @t1, CFGF_EXP_TARGET
+							t0 |= t1
+							mem64[cfg + CFG_FLAGS] = t0
+						end
+					end
+
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_OPT
+					t0 &= t1
+					if t0 == 0 then
+						a1 = mem64[bin + toml.BT_OPT]
+						if a1 ~= 0 then
+							a0 = OPT_OPT
+							a2 = cfg
+							invoke apply_extra_val_opt
+							if r0 ~= PARSE_OK then
+								r0 = 1
+								goto .atd_ret
+							end
+						end
+					end
+
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_PRUNE
+					t0 &= t1
+					if t0 == 0 then
+						t1 = mem64[bin + toml.BT_PRUNE]
+						if t1 >=s 0 then
+							mem64[state + sapphire.ST_GC_ENABLED] = t1
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @t1, CFGF_EXP_PRUNE
+							t0 |= t1
+							mem64[cfg + CFG_FLAGS] = t0
+						end
+					end
+
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_GPU
+					t0 &= t1
+					if t0 == 0 then
+						a1 = mem64[bin + toml.BT_GPU]
+						if a1 ~= 0 then
+							a0 = OPT_GPU
+							a2 = cfg
+							invoke apply_asm_val_opt
+							if r0 ~= PARSE_OK then
+								r0 = 1
+								goto .atd_ret
+							end
+						end
+					end
+
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_EMIT
+					t0 &= t1
+					if t0 == 0 then
+						a1 = mem64[bin + toml.BT_EMIT]
+						if a1 ~= 0 then
+							a0 = OPT_EMIT
+							a2 = cfg
+							invoke apply_asm_val_opt
+							if r0 ~= PARSE_OK then
+								r0 = 1
+								goto .atd_ret
+							end
+						end
+					end
+
+					a0 = mem64[bin + toml.BT_INCLUDE]
+					if a0 ~= 0 then
+						invoke toml.apply_include_csv
+					end
+
+					t0 = mem64[bin + toml.BT_SIDECAR]
+					if t0 == 1 then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_DEBUG
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+					end
+				end
+			end
+
+			// 2. Inherit [project] defaults when omitted on CLI
+			t0 = mem64[cfg + CFG_FLAGS]
+			movi @t1, CFGF_EXP_TARGET
+			t0 &= t1
+			if t0 == 0 then
+				a0 = mem64[state + sapphire.ST_PROJ_TARGETS]
+				if a0 ~= 0 then
+					movi @t1, VERB_CHECK | VERB_FIX | VERB_PROVE
+					t0 = verb
+					t0 &= t1
+					if t0 ~= 0 then
+						a1 = cfg
+						invoke parse_target_list
+					else
+						invoke parse_target_first
+					end
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_target
+						invoke sys.write_cstr
+						r0 = 1
+						goto .atd_ret
+					end
+				end
+			end
+
+			t0 = mem64[cfg + CFG_FLAGS]
+			movi @t1, CFGF_EXP_OPT
+			t0 &= t1
+			if t0 == 0 then
+				a1 = mem64[state + sapphire.ST_PROJ_OPT]
+				if a1 ~= 0 then
+					a0 = OPT_OPT
+					a2 = cfg
+					invoke apply_extra_val_opt
+					if r0 ~= PARSE_OK then
+						r0 = 1
+						goto .atd_ret
+					end
+				end
+			end
+
+			t0 = mem64[cfg + CFG_FLAGS]
+			movi @t1, CFGF_EXP_PRUNE
+			t0 &= t1
+			if t0 == 0 then
+				t1 = mem64[state + sapphire.ST_PROJ_PRUNE]
+				if t1 ~= 0 then
+					t1 -= 1
+					mem64[state + sapphire.ST_GC_ENABLED] = t1
+				end
+			end
+
+			t0 = mem64[cfg + CFG_FLAGS]
+			movi @t1, CFGF_EXP_GPU
+			t0 &= t1
+			if t0 == 0 then
+				a1 = mem64[state + sapphire.ST_PROJ_GPU]
+				if a1 ~= 0 then
+					a0 = OPT_GPU
+					a2 = cfg
+					invoke apply_asm_val_opt
+					if r0 ~= PARSE_OK then
+						r0 = 1
+						goto .atd_ret
+					end
+				end
+			end
+
+			a0 = mem64[state + sapphire.ST_PROJ_INCLUDE]
+			if a0 ~= 0 then
+				invoke toml.apply_include_csv
+			end
+
+			// 3. Inherit [check] defaults for check / advise / fix
+			movi @t1, VERB_CHECK | VERB_ADVISE | VERB_FIX
+			t0 = verb
+			t0 &= t1
+			if t0 ~= 0 then
+				t0 = mem64[cfg + CFG_FLAGS]
+				movi @t1, CFGF_EXP_PROFILE
+				t0 &= t1
+				if t0 == 0 then
+					a0 = mem64[state + sapphire.ST_CHK_PROFILE]
+					if a0 ~= 0 then
+						invoke apply_profile
+					end
+				end
+
+				t0 = mem64[state + sapphire.ST_CHK_FLAGS_SET]
+				if t0 ~= 0 then
+					t1 = mem64[state + sapphire.ST_CHK_FLAGS_VAL]
+					// failures_only
+					a0 = t0
+					a0 &= toml.CHKF_FAILURES_ONLY
+					if a0 ~= 0 then
+						a0 = t1
+						a0 &= toml.CHKF_FAILURES_ONLY
+						a1 = mem64[state + sapphire.ST_ADV_FLAGS]
+						movi @a2, sapphire.ADVF_FAILURES_ONLY
+						if a0 ~= 0 then
+							a1 |= a2
+						else
+							a2 = ~a2
+							a1 &= a2
+						end
+						mem64[state + sapphire.ST_ADV_FLAGS] = a1
+					end
+					// lint
+					a0 = t0
+					a0 &= toml.CHKF_LINT
+					if a0 ~= 0 then
+						a0 = t1
+						a0 &= toml.CHKF_LINT
+						a1 = mem64[state + sapphire.ST_ADV_FLAGS]
+						if a0 ~= 0 then
+							a2 = a1
+							a2 &= sapphire.ADVF_NO_LINT
+							if a2 == 0 then
+								a1 |= sapphire.ADVF_LINT
+								mem64[state + sapphire.ST_ADV_FLAGS] = a1
+							end
+						else
+							movi @a2, ~sapphire.ADVF_LINT
+							a1 &= a2
+							mem64[state + sapphire.ST_ADV_FLAGS] = a1
+						end
+					end
+					// fmt
+					a0 = t0
+					a0 &= toml.CHKF_FMT
+					if a0 ~= 0 then
+						a0 = t1
+						a0 &= toml.CHKF_FMT
+						a1 = mem64[state + sapphire.ST_ADV_FLAGS]
+						if a0 ~= 0 then
+							a2 = a1
+							a2 &= sapphire.ADVF_NO_FMT
+							if a2 == 0 then
+								a1 |= sapphire.ADVF_FMT
+								mem64[state + sapphire.ST_ADV_FLAGS] = a1
+							end
+						else
+							movi @a2, ~sapphire.ADVF_FMT
+							a1 &= a2
+							mem64[state + sapphire.ST_ADV_FLAGS] = a1
+						end
+					end
+					// pin_safe
+					a0 = t0
+					a0 &= toml.CHKF_PIN_SAFE
+					if a0 ~= 0 then
+						a0 = t1
+						a0 &= toml.CHKF_PIN_SAFE
+						a1 = mem64[state + sapphire.ST_ADV_FLAGS]
+						if a0 ~= 0 then
+							a1 |= sapphire.ADVF_PIN_SAFE
+						else
+							movi @a2, ~sapphire.ADVF_PIN_SAFE
+							a1 &= a2
+						end
+						mem64[state + sapphire.ST_ADV_FLAGS] = a1
+					end
+				end
+			end
+
+			// 4. --debug auto-sidecar: set ST_DEFOGGER_PATH = "<out>.defogger" when not explicitly set
+			if verb == VERB_BUILD then
+				t0 = mem64[cfg + CFG_FLAGS]
+				movi @t1, CFGF_DEBUG
+				t0 &= t1
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+					if t0 == 0 then
+						out_p = mem64[cfg + CFG_OUT]
+						if out_p == 0 then
+							t0 = mem64[state + sapphire.ST_OUT_FMT]
+							if t0 == sapphire.FMT_ELF64_OBJ then
+								addr.near @out_p, str_def_obj
+							elseif t0 == sapphire.FMT_EXE then
+								addr.near @out_p, str_def_exe
+							else
+								addr.near @out_p, str_def_bin
+							end
+						end
+						a0 = out_p
+						invoke sys.strlen
+						slen = r0
+						a0 = slen
+						a0 += 10
+						invoke sys.alloc
+						a1 := r0
+						t0 = 0
+						while t0 <u slen do
+							t1:32 = mem8[out_p + t0]
+							mem8[a1 + t0] = t1:32
+							t0 += 1
+						end
+						addr.near @a2, str_dot_defogger
+						t0 = 0
+						while t0 <u 10 do
+							t1:32 = mem8[a2 + t0]
+							mem8[a1 + slen] = t1:32
+							slen += 1
+							t0 += 1
+						end
+						mem64[state + sapphire.ST_DEFOGGER_PATH] = a1
+					end
+				end
+			end
+
+			r0 = 0
+			.atd_ret:
 		end
 		ret
 	end
@@ -889,6 +1621,10 @@ apply_asm_val_opt:
 						invoke sys.write_cstr
 						r0 = PARSE_ERR
 					else
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @a1, CFGF_EXP_TARGET
+						t0 |= a1
+						mem64[cfg + CFG_FLAGS] = t0
 						r0 = PARSE_OK
 					end
 				when OPT_GPU then
@@ -900,6 +1636,10 @@ apply_asm_val_opt:
 						invoke sys.write_cstr
 						r0 = PARSE_ERR
 					else
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @a1, CFGF_EXP_GPU
+						t0 |= a1
+						mem64[cfg + CFG_FLAGS] = t0
 						r0 = PARSE_OK
 					end
 				when OPT_EMIT then
@@ -909,6 +1649,10 @@ apply_asm_val_opt:
 					if r0 ~= 0 then
 						t0 = 0
 						mem64[state + sapphire.ST_OUT_FMT] = t0
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @a1, CFGF_EXP_EMIT
+						t0 |= a1
+						mem64[cfg + CFG_FLAGS] = t0
 						r0 = PARSE_OK
 					else
 						a0 = val
@@ -917,6 +1661,10 @@ apply_asm_val_opt:
 						if r0 ~= 0 then
 							t0 = sapphire.FMT_ELF64_OBJ
 							mem64[state + sapphire.ST_OUT_FMT] = t0
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @a1, CFGF_EXP_EMIT
+							t0 |= a1
+							mem64[cfg + CFG_FLAGS] = t0
 							r0 = PARSE_OK
 						else
 							a0 = val
@@ -927,6 +1675,10 @@ apply_asm_val_opt:
 								mem64[state + sapphire.ST_OUT_FMT] = t0
 								t0 = 0
 								mem64[state + sapphire.ST_EXE_IS_LIB] = t0
+								t0 = mem64[cfg + CFG_FLAGS]
+								movi @a1, CFGF_EXP_EMIT
+								t0 |= a1
+								mem64[cfg + CFG_FLAGS] = t0
 								r0 = PARSE_OK
 							else
 								a0 = val
@@ -937,6 +1689,10 @@ apply_asm_val_opt:
 									mem64[state + sapphire.ST_OUT_FMT] = t0
 									t0 = 1
 									mem64[state + sapphire.ST_EXE_IS_LIB] = t0
+									t0 = mem64[cfg + CFG_FLAGS]
+									movi @a1, CFGF_EXP_EMIT
+									t0 |= a1
+									mem64[cfg + CFG_FLAGS] = t0
 									r0 = PARSE_OK
 								else
 									a0 = 2
@@ -1158,6 +1914,10 @@ apply_extra_val_opt:
 					if r0 ~= 0 then
 						t0 = sapphire.OPT_LVL_NONE
 						mem64[state + sapphire.ST_OPT_LEVEL] = t0
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @a1, CFGF_EXP_OPT
+						t0 |= a1
+						mem64[cfg + CFG_FLAGS] = t0
 						r0 = PARSE_OK
 					else
 						a0 = val
@@ -1166,6 +1926,10 @@ apply_extra_val_opt:
 						if r0 ~= 0 then
 							t0 = sapphire.OPT_LVL_SAFE
 							mem64[state + sapphire.ST_OPT_LEVEL] = t0
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @a1, CFGF_EXP_OPT
+							t0 |= a1
+							mem64[cfg + CFG_FLAGS] = t0
 							r0 = PARSE_OK
 						else
 							a0 = val
@@ -1174,10 +1938,58 @@ apply_extra_val_opt:
 							if r0 ~= 0 then
 								t0 = sapphire.OPT_LVL_MAX
 								mem64[state + sapphire.ST_OPT_LEVEL] = t0
+								t0 = mem64[cfg + CFG_FLAGS]
+								movi @a1, CFGF_EXP_OPT
+								t0 |= a1
+								mem64[cfg + CFG_FLAGS] = t0
 								r0 = PARSE_OK
 							else
 								a0 = 2
 								addr.near @a1, msg_bad_opt_lvl
+								invoke sys.write_cstr
+								r0 = PARSE_ERR
+							end
+						end
+					end
+				when OPT_PROFILE then
+					a0 = val
+					addr.near @a1, str_prof_fast
+					invoke sys.streq
+					if r0 ~= 0 then
+						a0 = toml.CHK_PROF_FAST
+						invoke apply_profile
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @a1, CFGF_EXP_PROFILE
+						t0 |= a1
+						mem64[cfg + CFG_FLAGS] = t0
+						r0 = PARSE_OK
+					else
+						a0 = val
+						addr.near @a1, str_prof_strict
+						invoke sys.streq
+						if r0 ~= 0 then
+							a0 = toml.CHK_PROF_STRICT
+							invoke apply_profile
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @a1, CFGF_EXP_PROFILE
+							t0 |= a1
+							mem64[cfg + CFG_FLAGS] = t0
+							r0 = PARSE_OK
+						else
+							a0 = val
+							addr.near @a1, str_prof_stdlib
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = toml.CHK_PROF_STDLIB
+								invoke apply_profile
+								t0 = mem64[cfg + CFG_FLAGS]
+								movi @a1, CFGF_EXP_PROFILE
+								t0 |= a1
+								mem64[cfg + CFG_FLAGS] = t0
+								r0 = PARSE_OK
+							else
+								a0 = 2
+								addr.near @a1, msg_bad_profile
 								invoke sys.write_cstr
 								r0 = PARSE_ERR
 							end
@@ -1369,6 +2181,34 @@ parse_verb_args:
 						r0 = PARSE_HELP
 						goto .pva_ret
 					end
+					if r0 == OPT_HELP_ALL then
+						r0 = PARSE_HELP_ALL
+						goto .pva_ret
+					end
+					if r0 == OPT_DEBUG then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_DEBUG
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_PROVE then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_PROVE
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_FMT_ONLY then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_FMT_ONLY
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 == OPT_FREESTANDING then
 						t0 = mem64[cfg + CFG_FLAGS]
 						movi @t1, CFGF_FREESTANDING
@@ -1394,12 +2234,14 @@ parse_verb_args:
 								movi @t1, CFGF_NO_PRUNE
 								t1 = ~t1
 								t0 &= t1
+								movi @t1, CFGF_EXP_PRUNE
+								t0 |= t1
 								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_NO_PRUNE then
 								t0 = 0
 								mem64[state + sapphire.ST_GC_ENABLED] = t0
 								t0 = mem64[cfg + CFG_FLAGS]
-								movi @t1, CFGF_NO_PRUNE
+								movi @t1, CFGF_NO_PRUNE | CFGF_EXP_PRUNE
 								t0 |= t1
 								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_CONTRACTS then
@@ -1648,6 +2490,10 @@ parse_verb_args:
 			end
 			t0 = mem64[cfg + CFG_IN]
 			if t0 == 0 then
+				if vbit == VERB_BUILD then
+					r0 = PARSE_OK
+					goto .pva_ret
+				end
 				a0 = 2
 				addr.near @a1, msg_missing_in
 				invoke sys.write_cstr
@@ -1708,8 +2554,29 @@ str_v_prove:    byte "prove", 0
 str_v_export:   byte "export", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
+str_v_help_all: byte "--help-all", 0
+str_v_exe:      byte "exe", 0
+str_v_new:      byte "new", 0
+
+str_q_abi:      byte "abi", 0
+str_q_ident:    byte "ident", 0
+str_q_symbol:   byte "symbol", 0
+str_q_state:    byte "state", 0
+str_q_scope:    byte "scope", 0
 
 str_o_help:     byte "--help", 0
+str_o_help_all: byte "--help-all", 0
+str_o_debug:    byte "--debug", 0
+str_o_prove:    byte "--prove", 0
+str_o_fmt_only: byte "--fmt-only", 0
+str_o_profile:  byte "--profile", 0
+str_prof_fast:   byte "fast", 0
+str_prof_strict: byte "strict", 0
+str_prof_stdlib: byte "stdlib", 0
+str_def_bin:      byte "a.bin", 0
+str_def_obj:      byte "a.o", 0
+str_def_exe:      byte "a.exe", 0
+str_dot_defogger: byte ".defogger", 0
 str_o_target:   byte "--target", 0
 str_o_gpu:      byte "--gpu", 0
 str_o_emit:     byte "--emit", 0
@@ -1837,6 +2704,35 @@ str_fmt_asm:     byte "asm", 0
 
 msg_usage:
 	byte "Sapphire Assembly Toolchain\n"
+	byte "Usage: sapphire <verb> [options] [args...]\n\n"
+	byte "Core verbs:\n"
+	byte "  build [bin|file.asm]        Assemble a binary or [bin.<name>] target from sapphire.toml\n"
+	byte "  check [options] <file.asm>  Verify contracts, lint, formatting, or formal proofs (--prove)\n"
+	byte "  fix   [options] <file.asm>  Proof-gated transactional repair (--write, --diff, --fmt-only)\n"
+	byte "  test  [path|dir]            Run portable native/QEMU test suites\n"
+	byte "  inspect <subcmd> [args...]  Introspect: api | abi | ident | symbol | state | scope | disasm\n"
+	byte "  new <kind> [args...]        Scaffold: routine | struct | module | contract\n"
+	byte "  exe <subcmd> [args...]      EXE1 packages: sign | verify | inspect | status | update\n"
+	byte "  serve [--mcp]               Warm JSON-RPC 2.0 / MCP stdio server\n"
+	byte "  version [--toml|--json]     Print toolchain & stdlib version\n\n"
+	byte "Common options:\n"
+	byte "  -t, --target <ABI[,...]>    sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
+	byte "  -o, --output <FILE>         Output path (build)\n"
+	byte "      --debug                 Auto-emit <out>.defogger provenance sidecar (build)\n"
+	byte "      --opt <none|safe|max>   CFG-proven peephole & uArch optimizer (build)\n"
+	byte "  -G, --gpu <GPU>             GPU shader target (amd_rdna2/3, adreno_a7xx, apple_msl, ...)\n"
+	byte "      --profile <P>           Check/fix profile: fast | strict | stdlib\n"
+	byte "      --prove                 Run formal SMT proof checker (check)\n"
+	byte "      --write | --diff        Apply or preview repairs (fix)\n"
+	byte "      --json                  Emit structured JSON output\n"
+	byte "  -h, --help                  Show this concise reference\n"
+	byte "      --help-all              Show full legacy & advanced option catalog\n\n"
+	byte "Project manifest:\n"
+	byte "  Auto-discovers sapphire.toml upwards ([project], [check], [packages], [bin.<name>],\n"
+	byte "  [tools], [defogger]). CLI flags always override sapphire.toml defaults.\n", 0
+
+msg_usage_all:
+	byte "Sapphire Assembly Toolchain (Full Reference)\n"
 	byte "Usage:\n"
 	byte "  sapphire build [options] <input.asm>\n"
 	byte "  sapphire check [options] <input.asm>\n"
@@ -1920,6 +2816,7 @@ msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, wi
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, or cpu_a64_neon)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none', 'safe', or 'max')\n", 0
+msg_bad_profile: byte "error: invalid --profile (expected 'fast', 'strict', or 'stdlib')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
@@ -1991,6 +2888,11 @@ gpu_tbl:
 // Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry
 opt_tbl:
 	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_HELP
+	qword OPT_HELP_ALL,   0,  str_o_help_all - opt_tbl,  0,               VB_HELP
+	qword OPT_DEBUG,      0,  str_o_debug - opt_tbl,     0,               VERB_BUILD
+	qword OPT_PROVE,      0,  str_o_prove - opt_tbl,     0,               VERB_CHECK
+	qword OPT_FMT_ONLY,   0,  str_o_fmt_only - opt_tbl,  0,               VERB_FIX
+	qword OPT_PROFILE,    0,  str_o_profile - opt_tbl,   OF_VAL,          VERB_CHECK | VERB_ADVISE | VERB_FIX
 	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
 	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_ASM
 	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_ASM
@@ -2063,14 +2965,14 @@ opt_tbl:
 	qword OPT_KEEP_TMP,         0,   str_o_keep_tmp - opt_tbl,   0,               VERB_TEST
 	qword OPT_FILTER,           0,   str_o_filter - opt_tbl,     OF_VAL,          VB_FILTER
 	qword OPT_QEMU,             0,   str_o_qemu - opt_tbl,       OF_VAL,          VERB_TEST
-	qword OPT_EQUIV,            0,   str_o_equiv - opt_tbl,      0,               VERB_PROVE
-	qword OPT_OPT_EQUIV,        0,   str_o_opt_equiv - opt_tbl,  OF_VAL,          VERB_PROVE
-	qword OPT_CHECK_MEM,        0,   str_o_check_mem - opt_tbl,  0,               VERB_PROVE
-	qword OPT_CHECK_ARITH,      0,   str_o_check_arith - opt_tbl, 0,              VERB_PROVE
-	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE
-	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE
-	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE
-	qword OPT_TIMEOUT,          0,   str_o_timeout - opt_tbl,    OF_VAL,          VERB_PROVE
+	qword OPT_EQUIV,            0,   str_o_equiv - opt_tbl,      0,               VERB_PROVE | VERB_CHECK
+	qword OPT_OPT_EQUIV,        0,   str_o_opt_equiv - opt_tbl,  OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_CHECK_MEM,        0,   str_o_check_mem - opt_tbl,  0,               VERB_PROVE | VERB_CHECK
+	qword OPT_CHECK_ARITH,      0,   str_o_check_arith - opt_tbl, 0,              VERB_PROVE | VERB_CHECK
+	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_TIMEOUT,          0,   str_o_timeout - opt_tbl,    OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_HEADER,           0,   str_o_header - opt_tbl,     OF_VAL,          VERB_EXPORT
 	qword OPT_DEF,              0,   str_o_def - opt_tbl,        OF_VAL,          VERB_EXPORT
 	qword OPT_EMIT_ASM,         0,   str_o_emit_asm - opt_tbl,   OF_VAL,          VERB_EXPORT
