@@ -287,94 +287,287 @@ function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.Analysis
 	end
 end
 
-// 2. Static CPU ABI callee-saved clobber prover + suspected indirect/unknown checks
+// 2. Static CPU ABI callee-saved clobber prover (CFG-sound must-saved dataflow + ret reachability)
+//    + suspected unresolved indirect CF checks
+function _is_internal_branch_label(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, f: *const anal.FuncRec): bool
+	local is_contracted: bool = false
+	local is_exported: bool = false
+	if f.sym_idx >= 0 then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		if sym.has_contract ~= 0 then is_contracted = true end
+		if sym.kind == ldr.SYM_EXPORT then is_exported = true end
+	end
+	if is_contracted or is_exported then return false end
+	local xlo: u64, xhi: u64 = anal.anal_xrefs_to_range(a, f.va)
+	local has_call: bool = false
+	local has_branch: bool = false
+	local xi: u64 = xlo
+	while xi < xhi do
+		local xr: *anal.XrefRec = anal.anal_xref_to_at(a, xi)
+		if xr.kind == anal.XREF_CALL then
+			has_call = true
+			break
+		elseif xr.kind == anal.XREF_JMP or xr.kind == anal.XREF_JCC then
+			has_branch = true
+		end
+		xi = xi + 1
+	end
+	return (not has_call) and has_branch
+end
+
 function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
 	if img.arch ~= 1 and img.arch ~= 2 then return end
+	local bb_buf: wb.DynBuf
+	local mask_buf: wb.DynBuf // 3 * bb_cnt * u64: blk_saves[], saved_in[], saved_out[]
+	local flg_buf: wb.DynBuf  // 4 * bb_cnt * u8:  lost_sync[], is_ret[], reach_entry[], can_reach_ret[]
+	if not wb.db_init(&bb_buf) then return end
+	if not wb.db_init(&mask_buf) then
+		wb.db_free(&bb_buf)
+		return
+	end
+	if not wb.db_init(&flg_buf) then
+		wb.db_free(&mask_buf)
+		wb.db_free(&bb_buf)
+		return
+	end
+
 	local fi: u64 = 0
 	while fi < a.func_cnt do
 		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
-		if f.insn_cnt == 0 then
+		if f.insn_cnt == 0 or f.va == img.entry_va then
 			fi = fi + 1
 			continue
 		end
-		// Skip _start / entry trampolines (they don't return to a C ABI caller)
-		if f.va == img.entry_va then
-			fi = fi + 1
-			continue
-		end
-		local saved_mask: u64 = 0
-		local reported_clob: u64 = 0
-		local has_ret: bool = false
 		local start_i: u64 = f.first_insn as u64
 		local n: u64 = f.insn_cnt as u64
-		// First check if function actually returns (skip noreturn / data islands)
+		local has_ret: bool = false
 		local j: u64 = 0
 		while j < n do
 			local dj: *semir.DecInsn = anal.anal_insn_at(a, start_i + j)
 			if dj.cf == 6 then has_ret = true break end
 			j = j + 1
 		end
-		if has_ret then
-			local lost_sync: bool = false
-			local i: u64 = 0
-			while i < n do
-				local d: *semir.DecInsn = anal.anal_insn_at(a, start_i + i)
-				// Safety rule: if variable-length x86-64 disassembly hits an unrecognized fallback byte (op_kind == 47),
-				// stop emitting PROVEN callee-saved clobber findings for subsequent instructions in this function.
+		if not has_ret then
+			fi = fi + 1
+			continue
+		end
+
+		// Always record suspected unresolved indirect CF on returning functions
+		local ii: u64 = 0
+		while ii < n do
+			local di: *semir.DecInsn = anal.anal_insn_at(a, start_i + ii)
+			if di.cf == 4 or di.cf == 5 then
+				local fn: DoctorFinding
+				fn.tier = 3 // SUSPECTED
+				fn.rule_id = RULE_INDIRECT_CF
+				fn.func_va = f.va
+				fn.va = di.va
+				fn.slice_va0 = di.va
+				fn.slice_va1 = SLICE_NONE
+				fn.state_u64 = di.reads_mask
+				fn.state_aux = di.cf as u64
+				_add_finding(rep, &fn)
+			end
+			ii = ii + 1
+		end
+
+		// Skip internal branch/epilogue labels (e.g. vmf_exit) that are never CALLed and have no contract/export
+		if _is_internal_branch_label(img, a, f as *const anal.FuncRec) then
+			fi = fi + 1
+			continue
+		end
+
+		// Optional explicit contract clobber allowlist (from .defogger sidecar)
+		local ct_clob: u64 = 0
+		if f.sym_idx >= 0 then
+			local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+			if sym.has_contract ~= 0 then
+				ct_clob = sym.clobbers
+			end
+		end
+
+		wb.db_reset(&bb_buf)
+		local bb_cnt: u64 = anal.build_func_cfg(a, fi, &bb_buf)
+		if bb_cnt == 0 then
+			fi = fi + 1
+			continue
+		end
+		wb.db_reset(&mask_buf)
+		wb.db_reset(&flg_buf)
+		if not wb.db_ensure(&mask_buf, bb_cnt * 24) or not wb.db_ensure(&flg_buf, bb_cnt * 4) then
+			fi = fi + 1
+			continue
+		end
+		local bbs: *anal.BbRec = bb_buf.ptr as *anal.BbRec
+		local blk_saves: *u64 = mask_buf.ptr as *u64
+		local saved_in: *u64 = &blk_saves[bb_cnt]
+		local saved_out: *u64 = &blk_saves[bb_cnt * 2]
+		local lost_sync: *u8 = flg_buf.ptr as *u8
+		local is_ret: *u8 = &lost_sync[bb_cnt]
+		local reach_entry: *u8 = &lost_sync[bb_cnt * 2]
+		local can_reach_ret: *u8 = &lost_sync[bb_cnt * 3]
+
+		// 1. Per-block summary: stack saves, lost_sync (x86-64 unknown opcode), and ret blocks
+		local bi: u64 = 0
+		while bi < bb_cnt do
+			local bb: *anal.BbRec = &bbs[bi]
+			local bf: u64 = bb.first_insn as u64
+			local bc: u64 = bb.insn_cnt as u64
+			local sv: u64 = 0
+			local ls: u8 = 0
+			local k: u64 = 0
+			while k < bc do
+				local d: *semir.DecInsn = anal.anal_insn_at(a, bf + k)
 				if img.arch == 1 and d.op_kind == 47 then
-					lost_sync = true
+					ls = 1
+					break
 				end
-				// Track stack saves of callee-saved regs (STORE with STACK_REL)
-				if not lost_sync and (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
-					saved_mask = saved_mask | d.reads_mask
+				if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
+					sv = sv | d.reads_mask
 				end
-				// Check writes to callee-saved regs not previously saved!
-				if not lost_sync then
-					local wm: u64 = d.writes_mask
-					local r: u64 = 0
-					while r < 32 do
-						local bit: u64 = (1 as u64) << r
-						if (wm & bit) ~= 0 and (saved_mask & bit) == 0 and (reported_clob & bit) == 0 then
-							// Exclude FP(x29/rbp) if only part of frame setup; check true callee-saved GP regs
-							if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
-								// Skip x29/rbp frame pointer if restored later; strictly prove x19..x28 / rbx, r12..r15
-								local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
-								if not is_fp then
-									local fn: DoctorFinding
-									fn.tier = 1 // PROVEN
-									fn.rule_id = RULE_ABI_CALLEE_CLOB
-									fn.func_va = f.va
-									fn.va = d.va
-									fn.slice_va0 = f.va
-									fn.slice_va1 = d.va
-									fn.state_u64 = bit
-									fn.state_aux = r
-									_add_finding(rep, &fn)
-									reported_clob = reported_clob | bit
+				k = k + 1
+			end
+			blk_saves[bi] = sv
+			saved_in[bi] = 0
+			saved_out[bi] = 0
+			lost_sync[bi] = ls
+			if ls == 0 and (bb.flags & 2) ~= 0 then
+				is_ret[bi] = 1
+				can_reach_ret[bi] = 1
+			else
+				is_ret[bi] = 0
+				can_reach_ret[bi] = 0
+			end
+			reach_entry[bi] = 0
+			bi = bi + 1
+		end
+
+		// 2. Forward reachability + must-saved intersection dataflow from entry block bb[0]
+		if lost_sync[0] == 0 then
+			reach_entry[0] = 1
+			saved_in[0] = 0
+			saved_out[0] = blk_saves[0]
+			local changed: bool = true
+			while changed do
+				changed = false
+				bi = 0
+				while bi < bb_cnt do
+					if reach_entry[bi] ~= 0 and lost_sync[bi] == 0 then
+						local out_m: u64 = saved_out[bi]
+						local s0: i32 = bbs[bi].succ0
+						if s0 >= 0 and (s0 as u64) < bb_cnt then
+							local su: u64 = s0 as u64
+							if reach_entry[su] == 0 then
+								reach_entry[su] = 1
+								saved_in[su] = out_m
+								saved_out[su] = out_m | blk_saves[su]
+								changed = true
+							else
+								local ni: u64 = saved_in[su] & out_m
+								if ni ~= saved_in[su] then
+									saved_in[su] = ni
+									saved_out[su] = ni | blk_saves[su]
+									changed = true
 								end
 							end
 						end
-						r = r + 1
+						local s1: i32 = bbs[bi].succ1
+						if s1 >= 0 and (s1 as u64) < bb_cnt then
+							local su: u64 = s1 as u64
+							if reach_entry[su] == 0 then
+								reach_entry[su] = 1
+								saved_in[su] = out_m
+								saved_out[su] = out_m | blk_saves[su]
+								changed = true
+							else
+								local ni: u64 = saved_in[su] & out_m
+								if ni ~= saved_in[su] then
+									saved_in[su] = ni
+									saved_out[su] = ni | blk_saves[su]
+									changed = true
+								end
+							end
+						end
 					end
+					bi = bi + 1
 				end
-				// Record suspected unresolved indirect CF
-				if d.cf == 4 or d.cf == 5 then
-					local fn: DoctorFinding
-					fn.tier = 3 // SUSPECTED
-					fn.rule_id = RULE_INDIRECT_CF
-					fn.func_va = f.va
-					fn.va = d.va
-					fn.slice_va0 = d.va
-					fn.slice_va1 = SLICE_NONE
-					fn.state_u64 = d.reads_mask
-					fn.state_aux = d.cf as u64
-					_add_finding(rep, &fn)
-				end
-				i = i + 1
 			end
 		end
+
+		// 3. Backward reachability from RET blocks (only emit PROVEN if a ret is reachable from offending block)
+		local rchg: bool = true
+		while rchg do
+			rchg = false
+			bi = 0
+			while bi < bb_cnt do
+				if can_reach_ret[bi] == 0 and lost_sync[bi] == 0 then
+					local s0: i32 = bbs[bi].succ0
+					local s1: i32 = bbs[bi].succ1
+					local ok_r: bool = false
+					if s0 >= 0 and (s0 as u64) < bb_cnt and can_reach_ret[s0 as u64] ~= 0 then ok_r = true end
+					if s1 >= 0 and (s1 as u64) < bb_cnt and can_reach_ret[s1 as u64] ~= 0 then ok_r = true end
+					if ok_r then
+						can_reach_ret[bi] = 1
+						rchg = true
+					end
+				end
+				bi = bi + 1
+			end
+		end
+
+		// 4. Emit PROVEN abi-callee-saved-clobber only on entry-reachable, ret-reaching, sync-clean blocks
+		local reported_clob: u64 = 0
+		bi = 0
+		while bi < bb_cnt do
+			if reach_entry[bi] ~= 0 and can_reach_ret[bi] ~= 0 and lost_sync[bi] == 0 then
+				local bb: *anal.BbRec = &bbs[bi]
+				local bf: u64 = bb.first_insn as u64
+				local bc: u64 = bb.insn_cnt as u64
+				local cur_saved: u64 = saved_in[bi]
+				local k: u64 = 0
+				while k < bc do
+					local d: *semir.DecInsn = anal.anal_insn_at(a, bf + k)
+					if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
+						cur_saved = cur_saved | d.reads_mask
+					end
+					local wm: u64 = d.writes_mask
+					if wm ~= 0 then
+						local r: u64 = 0
+						while r < 32 do
+							local bit: u64 = (1 as u64) << r
+							if (wm & bit) ~= 0 and (cur_saved & bit) == 0 and (reported_clob & bit) == 0 and (ct_clob & bit) == 0 then
+								if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
+									local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
+									if not is_fp then
+										local fn: DoctorFinding
+										fn.tier = 1 // PROVEN
+										fn.rule_id = RULE_ABI_CALLEE_CLOB
+										fn.func_va = f.va
+										fn.va = d.va
+										fn.slice_va0 = f.va
+										fn.slice_va1 = d.va
+										fn.state_u64 = bit
+										fn.state_aux = r
+										_add_finding(rep, &fn)
+										reported_clob = reported_clob | bit
+									end
+								end
+							end
+							r = r + 1
+						end
+					end
+					k = k + 1
+				end
+			end
+			bi = bi + 1
+		end
+
 		fi = fi + 1
 	end
+
+	wb.db_free(&flg_buf)
+	wb.db_free(&mask_buf)
+	wb.db_free(&bb_buf)
 end
 
 // 3. CPU binary performance & stack-spill diagnostics (Rules 11, 12, 13)

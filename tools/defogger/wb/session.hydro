@@ -13,6 +13,7 @@ import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/tui.asm" as tui
 
 export struct SlotRec
 	id:        u64
@@ -33,6 +34,31 @@ export struct SessionMgr
 	next_id:   u64
 	mcp_mode:  u32
 	running:   u32
+end
+
+struct CliFlags
+	argc:         i64
+	argv:         **const u8
+	ai:           i64
+	forg:         u64
+	sidecar:      *const u8
+	sidecar_b:    *const u8
+	notes:        *const u8
+	flt:          *const u8
+	flen:         u64
+	depth:        u64
+	limit_n:      u64
+	tui_keys:     *const u8
+	pos:          [8]*const u8
+	npos:         u64
+	farch:        u32
+	style:        u32
+	sig_flags:    u32
+	tui_headless: u32
+	tui_hw:       u32
+	tui_hh:       u32
+	tui_bench:    u32
+	notes_set:    u32
 end
 
 region text
@@ -1668,12 +1694,101 @@ export function run_serve(mcp_mode: u32): i64
 	return 0
 end
 
+function _parse_wxh(txt: *const u8, out_w: *u32, out_h: *u32): bool
+	local n: u64 = wb.cstr_len(txt)
+	local xi: u64 = 0
+	while xi < n do
+		if txt[xi] == 120 or txt[xi] == 88 then break end
+		xi = xi + 1
+	end
+	if xi == 0 or (xi + 1) >= n then return false end
+	local okw: bool, vw: u64 = wb.parse_u64_hex_or_dec(txt, xi)
+	local okh: bool, vh: u64 = wb.parse_u64_hex_or_dec(&txt[xi + 1], n - xi - 1)
+	if not okw or not okh or vw == 0 or vh == 0 or vw > 9999 or vh > 9999 then return false end
+	out_w[0] = vw as u32
+	out_h[0] = vh as u32
+	return true
+end
+
+function _parse_cli_arg(cf: *CliFlags): bool
+	local argc: i64 = cf.argc
+	local argv: **const u8 = cf.argv
+	local ai: i64 = cf.ai
+	local arg: *const u8 = argv[ai]
+	local alen: u64 = wb.cstr_len(arg)
+	if wb.span_eq_cstr(arg, alen, "--arch" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		local v: *const u8 = argv[ai]
+		cf.farch = _parse_arch_name(v, wb.cstr_len(v))
+	elseif wb.span_eq_cstr(arg, alen, "--org" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		local v: *const u8 = argv[ai]
+		local ok: bool, o: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
+		if ok then cf.forg = o end
+	elseif (wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8)) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.sidecar = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--sidecar-b" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.sidecar_b = argv[ai]
+	elseif (wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8)) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.notes = argv[ai]
+		cf.notes_set = 1
+	elseif wb.span_eq_cstr(arg, alen, "--filter" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.flt = argv[ai]
+		cf.flen = wb.cstr_len(cf.flt)
+	elseif wb.span_eq_cstr(arg, alen, "--style" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		local v: *const u8 = argv[ai]
+		if wb.span_eq_cstr(v, wb.cstr_len(v), "hydro" as *const u8) then cf.style = 1 end
+	elseif wb.span_eq_cstr(arg, alen, "--depth" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		local v: *const u8 = argv[ai]
+		local okd: bool, dv: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
+		if okd and dv > 0 then cf.depth = dv end
+	elseif wb.span_eq_cstr(arg, alen, "--limit" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		local v: *const u8 = argv[ai]
+		local okl: bool, lv: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
+		if okl then cf.limit_n = lv end
+	elseif wb.span_eq_cstr(arg, alen, "--apply" as *const u8) then
+		cf.sig_flags = cf.sig_flags | 1
+	elseif wb.span_eq_cstr(arg, alen, "--all" as *const u8) then
+		cf.sig_flags = cf.sig_flags | 2
+	elseif wb.span_eq_cstr(arg, alen, "--headless-render" as *const u8) then
+		if (ai + 1) >= argc then return false end
+		ai = ai + 1
+		if not _parse_wxh(argv[ai], &cf.tui_hw, &cf.tui_hh) then return false end
+		cf.tui_headless = 1
+	elseif wb.span_eq_cstr(arg, alen, "--keys" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.tui_keys = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--bench" as *const u8) then
+		cf.tui_bench = 1
+	elseif cf.npos < 8 then
+		cf.pos[cf.npos] = arg
+		cf.npos = cf.npos + 1
+	end
+	cf.ai = ai + 1
+	return true
+end
+
+function _parse_cli_flags(cf: *CliFlags): bool
+	cf.ai = 2
+	while cf.ai < cf.argc do
+		if not _parse_cli_arg(cf) then return false end
+	end
+	return true
+end
+
 // Standalone CLI Entrypoint (`defogger-wb <subcmd> ...`)
 export function cli_main(argc: i64, argv: **const u8): i64
 	local out: wb.DynBuf
 	if not wb.db_init(&out) then return 1 end
 	if argc < 2 then
-		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|callgraph|slice|rename|comment|retype|bindiff|siggen|sigmatch|doctor|equiv|serve> [args...]\n" as *const u8)
+		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|callgraph|slice|rename|comment|retype|bindiff|siggen|sigmatch|doctor|equiv|tui|serve> [args...]\n" as *const u8)
 		write_fd_all(1, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
 		return 0
@@ -1695,71 +1810,52 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	end
 
 	// Parse common CLI flags: --arch <name>, --org <hex>, -g <sidecar>, --style <c|hydro>, --filter <q>
-	local farch: u32 = 0
-	local forg: u64 = 0
-	local sidecar: *const u8 = 0 as *const u8
-	local sidecar_b: *const u8 = 0 as *const u8
-	local notes: *const u8 = 0 as *const u8
-	local notes_set: bool = false
-	local flt: *const u8 = "" as *const u8
-	local flen: u64 = 0
-	local style: u32 = 0
-	local depth: u64 = 1
-	local limit_n: u64 = 200
-	local sig_flags: u32 = 0
-	local pos: [8]*const u8
-	local npos: u64 = 0
-	local ai: i64 = 2
-	while ai < argc do
-		local arg: *const u8 = argv[ai]
-		local alen: u64 = wb.cstr_len(arg)
-		if wb.span_eq_cstr(arg, alen, "--arch" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			local v: *const u8 = argv[ai]
-			farch = _parse_arch_name(v, wb.cstr_len(v))
-		elseif wb.span_eq_cstr(arg, alen, "--org" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			local v: *const u8 = argv[ai]
-			local ok: bool, o: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
-			if ok then forg = o end
-		elseif (wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8)) and (ai + 1) < argc then
-			ai = ai + 1
-			sidecar = argv[ai]
-		elseif wb.span_eq_cstr(arg, alen, "--sidecar-b" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			sidecar_b = argv[ai]
-		elseif (wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8)) and (ai + 1) < argc then
-			ai = ai + 1
-			notes = argv[ai]
-			notes_set = true
-		elseif wb.span_eq_cstr(arg, alen, "--filter" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			flt = argv[ai]
-			flen = wb.cstr_len(flt)
-		elseif wb.span_eq_cstr(arg, alen, "--style" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			local v: *const u8 = argv[ai]
-			if wb.span_eq_cstr(v, wb.cstr_len(v), "hydro" as *const u8) then style = 1 end
-		elseif wb.span_eq_cstr(arg, alen, "--depth" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			local v: *const u8 = argv[ai]
-			local okd: bool, dv: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
-			if okd and dv > 0 then depth = dv end
-		elseif wb.span_eq_cstr(arg, alen, "--limit" as *const u8) and (ai + 1) < argc then
-			ai = ai + 1
-			local v: *const u8 = argv[ai]
-			local okl: bool, lv: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
-			if okl then limit_n = lv end
-		elseif wb.span_eq_cstr(arg, alen, "--apply" as *const u8) then
-			sig_flags = sig_flags | 1
-		elseif wb.span_eq_cstr(arg, alen, "--all" as *const u8) then
-			sig_flags = sig_flags | 2
-		elseif npos < 8 then
-			pos[npos] = arg
-			npos = npos + 1
-		end
-		ai = ai + 1
+	local cf: CliFlags
+	cf.argc = argc
+	cf.argv = argv
+	cf.forg = 0
+	cf.sidecar = 0 as *const u8
+	cf.sidecar_b = 0 as *const u8
+	cf.notes = 0 as *const u8
+	cf.flt = "" as *const u8
+	cf.flen = 0
+	cf.depth = 1
+	cf.limit_n = 200
+	cf.tui_keys = 0 as *const u8
+	cf.npos = 0
+	cf.farch = 0
+	cf.style = 0
+	cf.sig_flags = 0
+	cf.tui_headless = 0
+	cf.tui_hw = 120
+	cf.tui_hh = 36
+	cf.tui_bench = 0
+	cf.notes_set = 0
+	if not _parse_cli_flags(&cf) then
+		wb.db_push_cstr(&out, "error: invalid --headless-render <WxH>\n" as *const u8)
+		write_fd_all(2, out.ptr as *const u8, out.len)
+		wb.db_free(&out)
+		return 2
 	end
+	local farch: u32 = cf.farch
+	local forg: u64 = cf.forg
+	local sidecar: *const u8 = cf.sidecar
+	local sidecar_b: *const u8 = cf.sidecar_b
+	local notes: *const u8 = cf.notes
+	local notes_set: bool = cf.notes_set ~= 0
+	local flt: *const u8 = cf.flt
+	local flen: u64 = cf.flen
+	local style: u32 = cf.style
+	local depth: u64 = cf.depth
+	local limit_n: u64 = cf.limit_n
+	local sig_flags: u32 = cf.sig_flags
+	local tui_headless: u32 = cf.tui_headless
+	local tui_hw: u32 = cf.tui_hw
+	local tui_hh: u32 = cf.tui_hh
+	local tui_bench: u32 = cf.tui_bench
+	local tui_keys: *const u8 = cf.tui_keys
+	local pos: [8]*const u8 = cf.pos
+	local npos: u64 = cf.npos
 
 	if npos == 0 then
 		wb.db_push_cstr(&out, "error: missing input binary path\n" as *const u8)
@@ -2087,6 +2183,15 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
 		doc.emit_doctor_json(&sl.img, &sl.anal, &sl.doc, &out)
 		wb.db_push_u8(&out, 10 as u8)
+	elseif wb.span_eq_cstr(cmd, clen, "tui" as *const u8) then
+		local topts: tui.TuiOpts
+		topts.notes_path = notes
+		topts.keys_seq = tui_keys
+		topts.headless_w = tui_hw
+		topts.headless_h = tui_hh
+		topts.headless = tui_headless
+		topts.bench = tui_bench
+		rc = tui.run_tui(&sl.img, &sl.anal, &sl.doc, &topts)
 	elseif wb.span_eq_cstr(cmd, clen, "equiv" as *const u8) and npos >= 4 then
 		local id2: u64 = sess_open_file(&sm, pos[2], 0 as *const u8, 0, 0, 0 as *const u8)
 		if id2 == 0 then

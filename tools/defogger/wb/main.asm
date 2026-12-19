@@ -6,12 +6,16 @@ import "std/ir/semir.asm" as semir
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
+import "std/tui/ansi.asm" as ansi
+import "std/tui/term.asm" as term
 import "defogger/wb/buf.asm" as wb
 import "defogger/wb/loader.asm" as ldr
 import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/tui_term.asm" as tterm
+import "defogger/wb/tui.asm" as tui
 import "defogger/wb/session.asm" as sess
 
 org exe.ORG_BASE
@@ -23,26 +27,33 @@ emit semir.text
 emit vm.text
 emit osfs.text
 emit ostime.text
+emit ansi.text
+emit term.text
+emit tterm.text
 emit wb.text
 emit ldr.text
 emit dec.text
 emit anal.text
 emit doc.text
 emit proj.text
+emit tui.text
 emit sess.text
 
 emit semir.rodata
+emit tterm.rodata
 emit ldr.rodata
 emit dec.rodata
 emit anal.rodata
 emit doc.rodata
 emit proj.rodata
+emit tui.rodata
 emit sess.rodata
 _text_end:
 
 align exe.PAGE_SIZE
 _data_start:
 	qword 0
+emit tterm.data
 _data_end:
 _mem_end:
 emit exe.footer

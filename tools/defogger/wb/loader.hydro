@@ -947,6 +947,55 @@ function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted:
 	return 0
 end
 
+// Compute contiguous non-code (stmt_kind != 1) byte span starting at `va` in flat-VMA DFGR RANGES.
+function _dfg_noncode_span_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted: bool, va: u64): u64
+	if rng_cnt == 0 or not sorted then return 0 end
+	local lo: u64 = 0
+	local hi: u64 = rng_cnt
+	local idx: u64 = rng_cnt
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local ro: u64 = rng_off + mid * 56
+		local rva: u64 = wb.rd_u64(sraw, ro)
+		local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+		if va < rva then
+			hi = mid
+		elseif (va - rva) >= rsz then
+			lo = mid + 1
+		else
+			idx = mid
+			break
+		end
+	end
+	if idx >= rng_cnt then return 0 end
+	local end_va: u64 = va
+	while idx < rng_cnt do
+		local ro: u64 = rng_off + idx * 56
+		local rva: u64 = wb.rd_u64(sraw, ro)
+		local rsz: u64 = wb.rd_u32(sraw, ro + 16) as u64
+		local rk: u8 = sraw[ro + 52]
+		if rk == 1 then break end
+		if rva > end_va then break end
+		if rsz > 0xffffffffffffffff - rva then break end
+		local rend: u64 = rva + rsz
+		if rend > end_va then end_va = rend end
+		idx = idx + 1
+	end
+	return end_va - va
+end
+
+function _dfg_is_data_region_name(p: *const u8, max_len: u64): bool
+	local nlen: u64 = 0
+	while nlen < max_len and p[nlen] ~= 0 do
+		nlen = nlen + 1
+	end
+	if nlen == 0 then return false end
+	if wb.span_eq_cstr(p, nlen, "rodata" as *const u8) or wb.span_eq_cstr(p, nlen, ".rodata" as *const u8) then return true end
+	if wb.span_eq_cstr(p, nlen, "data" as *const u8) or wb.span_eq_cstr(p, nlen, ".data" as *const u8) then return true end
+	if wb.span_eq_cstr(p, nlen, "bss" as *const u8) or wb.span_eq_cstr(p, nlen, ".bss" as *const u8) then return true end
+	return false
+end
+
 // Classify synthetic/internal Sapphire & Hydro label names so non-contracted branch targets
 // and jump tables / string literals / rodata tables inside PF_X flat segments are never promoted to SYM_FUNC (#242).
 // Inspects the leaf name after the last '.' so qualified names (e.g. ast._hstr_5065, m64._consts, m64.tbl_cos_c) match.
@@ -1126,9 +1175,12 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 					else
 						local reg_non_exec: bool = false
 						if reg_id < reg_cnt then
+							local rname_id: u64 = wb.rd_u32(sraw, reg_off + reg_id * 40 + 0) as u64
 							local rattrs: u32 = wb.rd_u32(sraw, reg_off + reg_id * 40 + 8)
-							// NOBITS (bss) or explicit ALLOC/WRITE without EXEC (rodata/data) -> data object
+							// NOBITS (bss), explicit ALLOC/WRITE without EXEC, or rodata/data/bss region name -> data object
 							if (rattrs & 8) ~= 0 or ((rattrs & 3) ~= 0 and (rattrs & 4) == 0) then
+								reg_non_exec = true
+							elseif rname_id < str_sz and _dfg_is_data_region_name(&sraw[str_off + rname_id], str_sz - rname_id) then
 								reg_non_exec = true
 							end
 						end
@@ -1160,6 +1212,9 @@ export function img_load_sidecar(img: *BinaryImage, sraw: *const u8, slen: u64):
 					end
 				else
 					skind = SYM_LABEL                                      // ALIAS/unknown: preserve, never a boundary
+				end
+				if skind == SYM_OBJECT and sym_sz == 0 and rng_sorted and rng_cnt > 0 then
+					sym_sz = _dfg_noncode_span_at(sraw, rng_off, rng_cnt, rng_sorted, sym_va)
 				end
 				local noff: u32 = img_pool_add_cstr(img, &sraw[str_off + name_id])
 				img_add_symbol(img, sym_va, sym_sz, noff, skind)

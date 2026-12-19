@@ -54,6 +54,11 @@ export struct AnalysisCtx
 	anal_ns:       u64       // wall analysis duration in ns
 end
 
+struct DataSpan
+	start_va: u64
+	end_va:   u64
+end
+
 struct StackSlot
 	base_role: i32
 	width:     u32
@@ -466,7 +471,126 @@ function _va_is_string(img: *const ldr.BinaryImage, va: u64): bool
 	return false
 end
 
-function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, seed_cnt: u64)
+function _sift_down_dspan(arr: *DataSpan, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if arr[sw].start_va < arr[child].start_va or (arr[sw].start_va == arr[child].start_va and arr[sw].end_va < arr[child].end_va) then
+			sw = child
+		end
+		if (child + 1) < count then
+			if arr[sw].start_va < arr[child + 1].start_va or (arr[sw].start_va == arr[child + 1].start_va and arr[sw].end_va < arr[child + 1].end_va) then
+				sw = child + 1
+			end
+		end
+		if sw == root then return end
+		local tmp: DataSpan = arr[root]
+		arr[root] = arr[sw]
+		arr[sw] = tmp
+		root = sw
+	end
+end
+
+// Collect, sort, and merge non-code data spans (SYM_OBJECT intervals + ELF64 file header/phdrs in PT_LOAD)
+// so linear decoding in PF_X flat segments skips .rodata blobs, jump tables, and headers completely.
+function _build_data_spans(img: *const ldr.BinaryImage, buf: *wb.DynBuf): u64
+	wb.db_reset(buf)
+	local cnt: u64 = 0
+	local i: u64 = 0
+	while i < img.sym_cnt do
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, i)
+		if sym.kind == ldr.SYM_OBJECT and sym.va ~= 0 and sym.size > 0 then
+			if sym.size <= (0xffffffffffffffff - sym.va) then
+				local sp: DataSpan
+				sp.start_va = sym.va
+				sp.end_va = sym.va + sym.size
+				if wb.db_push_bytes(buf, &sp as *const u8, 16) then
+					cnt = cnt + 1
+				end
+			end
+		end
+		i = i + 1
+	end
+	// Exclude ELF64 file header + program header table when mapped inside a file_off == 0 PT_LOAD RX segment
+	if img.fmt == ldr.FMT_ELF64 and img.raw_len >= 64 then
+		local phoff: u64 = wb.rd_u64(img.raw, 32)
+		local phentsz: u64 = wb.rd_u16(img.raw, 54) as u64
+		local phnum: u64 = wb.rd_u16(img.raw, 56) as u64
+		local hdr_end: u64 = 64
+		if phoff > 0 and phnum > 0 and phentsz >= 56 and phoff <= img.raw_len then
+			local pt_sz: u64 = phnum * phentsz
+			if pt_sz <= (img.raw_len - phoff) and (phoff + pt_sz) > hdr_end then
+				hdr_end = phoff + pt_sz
+			end
+		end
+		local si: u64 = 0
+		while si < img.sec_cnt do
+			local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
+			if (sec.perms & ldr.PERM_X) ~= 0 and sec.file_off == 0 and sec.file_sz > hdr_end then
+				local hend_va: u64 = sec.va + hdr_end
+				if img.entry_va == 0 or img.entry_va >= hend_va or img.entry_va < sec.va then
+					local sp: DataSpan
+					sp.start_va = sec.va
+					sp.end_va = hend_va
+					if wb.db_push_bytes(buf, &sp as *const u8, 16) then
+						cnt = cnt + 1
+					end
+				end
+			end
+			si = si + 1
+		end
+	end
+	if cnt <= 1 then return cnt end
+	local arr: *DataSpan = buf.ptr as *DataSpan
+	local hi: u64 = cnt >> 1
+	while hi > 0 do
+		hi = hi - 1
+		_sift_down_dspan(arr, hi, cnt)
+	end
+	local end_i: u64 = cnt - 1
+	while end_i > 0 do
+		local tmp: DataSpan = arr[0]
+		arr[0] = arr[end_i]
+		arr[end_i] = tmp
+		_sift_down_dspan(arr, 0, end_i)
+		end_i = end_i - 1
+	end
+	// Merge overlapping or adjacent spans in-place
+	local w: u64 = 0
+	local r: u64 = 0
+	while r < cnt do
+		if w > 0 and arr[r].start_va <= arr[w - 1].end_va then
+			if arr[r].end_va > arr[w - 1].end_va then
+				arr[w - 1].end_va = arr[r].end_va
+			end
+		else
+			if w ~= r then arr[w] = arr[r] end
+			w = w + 1
+		end
+		r = r + 1
+	end
+	buf.len = w * 16
+	return w
+end
+
+function _va_in_data_spans(spans: *const DataSpan, cnt: u64, va: u64): bool
+	local lo: u64 = 0
+	local hi: u64 = cnt
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		if va < spans[mid].start_va then
+			hi = mid
+		elseif va >= spans[mid].end_va then
+			lo = mid + 1
+		else
+			return true
+		end
+	end
+	return false
+end
+
+function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, seed_cnt: u64, data_spans: *const DataSpan, data_cnt: u64)
 	local si: u64 = 0
 	while si < img.sec_cnt do
 		local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
@@ -477,6 +601,7 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 			end
 			local off: u64 = 0
 			local fcur: u64 = 0
+			local dsi: u64 = 0
 			// Track recent ADRP base per A64 register (0..31) for ADRP+ADD/LDR pair folding!
 			local adrp_va: [32]u64
 			local adrp_ok: [32]u8
@@ -490,6 +615,24 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 			while off < lim do
 				local d: semir.DecInsn
 				local va: u64 = sec.va + off
+				// Skip known non-code data objects (.rodata blobs, jump tables, ELF headers) inside PF_X segments
+				while dsi < data_cnt and data_spans[dsi].end_va <= va do
+					dsi = dsi + 1
+				end
+				if dsi < data_cnt and va >= data_spans[dsi].start_va then
+					local skip: u64 = data_spans[dsi].end_va - va
+					if skip >= (lim - off) then
+						off = lim
+					else
+						off = off + skip
+					end
+					local ci: u64 = 0
+					while ci < 32 do
+						adrp_ok[ci] = 0
+						ci = ci + 1
+					end
+					continue
+				end
 				if img.arch == 1 then
 					while fcur < seed_cnt and anal_func_at(a, fcur).va <= va do
 						fcur = fcur + 1
@@ -499,10 +642,16 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 				if not ok or d.len == 0 then
 					break
 				end
-				if img.arch == 1 and fcur < seed_cnt then
-					local nfva: u64 = anal_func_at(a, fcur).va
-					if va < nfva and (va + (d.len as u64)) > nfva then
-						d.len = (nfva - va) as u8
+				if img.arch == 1 then
+					local bound_va: u64 = 0xffffffffffffffff
+					if fcur < seed_cnt then
+						bound_va = anal_func_at(a, fcur).va
+					end
+					if dsi < data_cnt and data_spans[dsi].start_va < bound_va then
+						bound_va = data_spans[dsi].start_va
+					end
+					if va < bound_va and (va + (d.len as u64)) > bound_va then
+						d.len = (bound_va - va) as u8
 						d.op_kind = 47
 						d.cf = 0
 						d.mem_rw = 0
@@ -537,10 +686,10 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 					end
 				end
 
-				// Record control-flow xrefs & call-target function seeds
+				// Record control-flow xrefs & call-target function seeds (never seed inside data spans)
 				if d.cf == 3 and d.target ~= 0 then
 					_push_xref(a, va, d.target, XREF_CALL)
-					if (ldr.img_va_perms(img, d.target) & ldr.PERM_X) ~= 0 then
+					if (ldr.img_va_perms(img, d.target) & ldr.PERM_X) ~= 0 and not _va_in_data_spans(data_spans, data_cnt, d.target) then
 						_push_func_raw(a, d.target, -1)
 					end
 				elseif d.cf == 1 and d.target ~= 0 then
@@ -561,26 +710,34 @@ end
 // Master binary analysis pass: decode all executable sections, fold A64 adrp+add / x64 RIP-rel xrefs,
 // discover all functions (symbols + call targets), build exact function instruction spans!
 export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
+	local dspan_buf: wb.DynBuf
+	local has_dspan: bool = wb.db_init(&dspan_buf)
+	local data_cnt: u64 = 0
+	if has_dspan then
+		data_cnt = _build_data_spans(img, &dspan_buf)
+	end
+	local data_spans: *const DataSpan = dspan_buf.ptr as *const DataSpan
+
 	// 0. Pre-seed known function boundaries (symbols + entry point) so variable-length x86-64 linear
 	// decoding never crosses a function entrypoint due to inter-function align-0x00 padding or data islands.
 	local symi: u64 = 0
 	while symi < img.sym_cnt do
 		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, symi)
-		if sym.va ~= 0 and (ldr.img_va_perms(img, sym.va) & ldr.PERM_X) ~= 0 then
+		if sym.va ~= 0 and (ldr.img_va_perms(img, sym.va) & ldr.PERM_X) ~= 0 and not _va_in_data_spans(data_spans, data_cnt, sym.va) then
 			if sym.kind == ldr.SYM_FUNC or sym.kind == ldr.SYM_EXPORT or sym.kind == ldr.SYM_UNKNOWN then
 				_push_func_raw(a, sym.va, symi as i32)
 			end
 		end
 		symi = symi + 1
 	end
-	if img.entry_va ~= 0 and (ldr.img_va_perms(img, img.entry_va) & ldr.PERM_X) ~= 0 then
+	if img.entry_va ~= 0 and (ldr.img_va_perms(img, img.entry_va) & ldr.PERM_X) ~= 0 and not _va_in_data_spans(data_spans, data_cnt, img.entry_va) then
 		_push_func_raw(a, img.entry_va, -1)
 	end
 	_sort_and_dedup_funcs(a)
 	local seed_cnt: u64 = a.func_cnt
 
-	// 1. Decode every executable section into flat DecInsn[]
-	_decode_exec_sections(img, a, seed_cnt)
+	// 1. Decode every executable section into flat DecInsn[] (skipping known data spans)
+	_decode_exec_sections(img, a, seed_cnt, data_spans, data_cnt)
 
 	// 1b. On variable-length x86-64 stripped binaries, if any newly discovered CALL target was
 	// misaligned by prior header/padding bytes, re-decode once with those targets as resync boundaries.
@@ -603,9 +760,10 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 			wb.db_reset(&a.xrefs_buf)
 			a.xref_cnt = 0
 			seed_cnt = a.func_cnt
-			_decode_exec_sections(img, a, seed_cnt)
+			_decode_exec_sections(img, a, seed_cnt, data_spans, data_cnt)
 		end
 	end
+	if has_dspan then wb.db_free(&dspan_buf) end
 
 	// 2. If raw GPU shader / flat blob had no symbols, seed function at first decoded insn
 	if a.func_cnt == 0 and a.insn_cnt > 0 then
@@ -1276,10 +1434,15 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 	elseif op == 34 then // CALL
 		wb.db_push_cstr(out, "ret0 = " as *const u8)
 		local fok: bool, sidx: u64 = ldr.img_find_sym_at_va(dctx.img, ins.imm)
+		local exact_sym: bool = false
 		if fok then
 			local csym: *ldr.ImgSymbol = ldr.img_sym_at(dctx.img, sidx)
-			wb.db_push_cstr(out, ldr.img_pool_cstr(dctx.img, csym.name_off))
-		else
+			if csym.va == ins.imm then
+				wb.db_push_cstr(out, ldr.img_pool_cstr(dctx.img, csym.name_off))
+				exact_sym = true
+			end
+		end
+		if not exact_sym then
 			wb.db_push_cstr(out, "sub_" as *const u8)
 			wb.db_push_hex(out, ins.imm, 1)
 		end
@@ -2213,10 +2376,15 @@ export function emit_callgraph_json(img: *const ldr.BinaryImage, a: *const Analy
 			_fmt_func_name_json(img, anal_func_at(a, ed.fidx as u64), out)
 		else
 			local sok: bool, sidx: u64 = ldr.img_find_sym_at_va(img, ed.to_va)
+			local exact_s: bool = false
 			if sok then
 				local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, sidx)
-				wb.db_push_json_cstr(out, ldr.img_pool_cstr(img, sym.name_off))
-			else
+				if sym.va == ed.to_va then
+					wb.db_push_json_cstr(out, ldr.img_pool_cstr(img, sym.name_off))
+					exact_s = true
+				end
+			end
+			if not exact_s then
 				wb.db_push_json_cstr(out, "unknown" as *const u8)
 			end
 		end

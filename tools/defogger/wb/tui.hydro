@@ -1,0 +1,2284 @@
+// tools/defogger/wb/tui.hydro — Interactive Code-Intelligence TUI (`defogger-wb tui`)
+// Zero-cap double-buffered 3-pane TUI with Disas, Decomp (C/Hydro), ASCII CFG, Doctor,
+// Right Inspector, live `/` filter, inline rename/comment/retype/save, jump history,
+// and deterministic `--headless-render <WxH> [--keys "<seq>"] [--bench]` mode.
+// Portable across sysv_x64, aapcs64, and darwin_a64.
+
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+import "std/os/time.asm" as ostime
+import "std/ir/semir.asm" as semir
+import "std/tui/term.asm" as term
+import "defogger/wb/tui_term.asm" as tterm
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/doctor.asm" as doc
+import "defogger/wb/project.asm" as proj
+
+// ---- High-Contrast Dark Palette (24-bit RGB) ----
+const COL_BG:         u32 = 0x0D1117
+const COL_BG_BAR:     u32 = 0x161B22
+const COL_BG_HDR:     u32 = 0x1B222C
+const COL_BG_SEL:     u32 = 0x1F3A5F
+const COL_BG_SEL_DIM: u32 = 0x1B2430
+const COL_BG_TAB_ACT: u32 = 0x2F81F7
+const COL_BORDER:     u32 = 0x30363D
+const COL_BORDER_FOC: u32 = 0x58A6FF
+const COL_FG:         u32 = 0xE6EDF3
+const COL_FG_DIM:     u32 = 0x8B949E
+const COL_VA:         u32 = 0x79C0FF
+const COL_MNEM:       u32 = 0xD2A8FF
+const COL_SYM:        u32 = 0x7EE787
+const COL_STR:        u32 = 0xA5D6FF
+const COL_CMT:        u32 = 0x98C379
+const COL_BADGE:      u32 = 0xFFA657
+const COL_PROVEN:     u32 = 0xFF7B72
+const COL_OBSERVED:   u32 = 0xE3B341
+const COL_SUSPECTED:  u32 = 0x56D4DD
+const COL_PROMPT:     u32 = 0xF0F6FC
+
+const ATTR_FGBG:      u32 = 3 // TERM_ATTR_FG_RGB | TERM_ATTR_BG_RGB
+const ATTR_BOLD:      u32 = 7 // TERM_ATTR_FG_RGB | TERM_ATTR_BG_RGB | TERM_ATTR_BOLD
+
+// ---- Views & Prompt Modes ----
+const VIEW_DISAS:     u32 = 0
+const VIEW_DECOMP:    u32 = 1
+const VIEW_CFG:       u32 = 2
+const VIEW_DOCTOR:    u32 = 3
+
+const FOCUS_SIDEBAR:  u32 = 0
+const FOCUS_MAIN:     u32 = 1
+
+const PROMPT_NONE:    u32 = 0
+const PROMPT_FILTER:  u32 = 1
+const PROMPT_RENAME:  u32 = 2
+const PROMPT_COMMENT: u32 = 3
+const PROMPT_RETYPE:  u32 = 4
+const PROMPT_GOTO:    u32 = 5
+
+const INVALID_IDX:    u64 = 0xffffffffffffffff
+
+export struct TuiOpts
+	notes_path:  *const u8
+	keys_seq:    *const u8
+	headless_w:  u32
+	headless_h:  u32
+	headless:    u32
+	bench:       u32
+end
+
+struct LineSpan
+	off: u64
+	len: u64
+end
+
+struct JumpRec
+	func_idx:   u64
+	sel_row:    u64
+	scroll_top: u64
+	view:       u32
+	_pad0:      u32
+end
+
+struct TuiState
+	img:                *ldr.BinaryImage
+	anal:               *anal.AnalysisCtx
+	doc:                *doc.DoctorReport
+	notes_path:         *const u8
+	tctx:               tterm.TermLinuxCtx
+	grid:               term.TermGrid
+	front_buf:          wb.DynBuf
+	back_buf:           wb.DynBuf
+	render_buf:         wb.DynBuf
+	filtered_funcs:     wb.DynBuf
+	filter_buf:         wb.DynBuf
+	decomp_buf:         wb.DynBuf
+	decomp_lines:       wb.DynBuf
+	cfg_buf:            wb.DynBuf
+	cfg_lines:          wb.DynBuf
+	hist_buf:           wb.DynBuf
+	prompt_buf:         wb.DynBuf
+	status_buf:         wb.DynBuf
+	tmp0:               wb.DynBuf
+	tmp1:               wb.DynBuf
+	bb_scratch:         wb.DynBuf
+	filtered_cnt:       u64
+	active_func:        u64
+	sb_sel:             u64
+	sb_scroll:          u64
+	dis_sel:            u64
+	dis_scroll:         u64
+	decomp_line_cnt:    u64
+	decomp_cache_func:  u64
+	decomp_sel:         u64
+	decomp_scroll:      u64
+	cfg_line_cnt:       u64
+	cfg_cache_func:     u64
+	cfg_sel:            u64
+	cfg_scroll:         u64
+	doc_sel:            u64
+	doc_scroll:         u64
+	hist_cnt:           u64
+	last_frame_ns:      u64
+	max_frame_ns:       u64
+	frame_cnt:          u64
+	cols:               u32
+	rows:               u32
+	focus:              u32
+	view:               u32
+	show_sidebar:       u32
+	decomp_style:       u32
+	decomp_cache_style: u32
+	decomp_dirty:       u32
+	cfg_dirty:          u32
+	doc_ready:          u32
+	dirty:              u32
+	prompt_mode:        u32
+	running:            u32
+	headless:           u32
+	esc_carry:          [32]u8
+	esc_carry_len:      u32
+end
+
+region text
+
+// ============================================================================
+// 1. Low-Level Direct TermCell Drawing Primitives (<= 5 GP args each)
+// ============================================================================
+
+function _sty(fg: u32, bg: u32, attrs: u32): u64
+	return (fg as u64) | ((bg as u64) << 24) | ((attrs as u64) << 48)
+end
+
+function _plim(col: u32, row: u32, max_col: u32): u64
+	return (col as u64) | ((row as u64) << 16) | ((max_col as u64) << 32)
+end
+
+function _put_cell(g: *term.TermGrid, col: u32, row: u32, glyph: u32, style: u64)
+	if col >= g.width or row >= g.height then return end
+	local idx: u64 = (row as u64) * (g.width as u64) + (col as u64)
+	local cells: *term.TermCell = g.back as *term.TermCell
+	cells[idx].ch = glyph
+	cells[idx].fg_rgb = (style & 0xffffff) as u32
+	cells[idx].bg_rgb = ((style >> 24) & 0xffffff) as u32
+	cells[idx].attrs = (style >> 48) as u32
+end
+
+function _fill_row(g: *term.TermGrid, x0: u32, row: u32, w: u32, bg: u32, fg: u32)
+	if row >= g.height or x0 >= g.width or w == 0 then return end
+	local lim: u32 = x0 + w
+	if lim > g.width then lim = g.width end
+	local cells: *term.TermCell = g.back as *term.TermCell
+	local base: u64 = (row as u64) * (g.width as u64)
+	local c: u32 = x0
+	while c < lim do
+		local idx: u64 = base + (c as u64)
+		cells[idx].ch = 32
+		cells[idx].fg_rgb = fg
+		cells[idx].bg_rgb = bg
+		cells[idx].attrs = ATTR_FGBG
+		c = c + 1
+	end
+end
+
+// Draw ASCII span clipped to [col, max_col), returns next column
+function _draw_span(g: *term.TermGrid, pos_lim: u64, txt: *const u8, len: u64, style: u64): u32
+	local col: u32 = (pos_lim & 0xffff) as u32
+	local row: u32 = ((pos_lim >> 16) & 0xffff) as u32
+	local max_col: u32 = ((pos_lim >> 32) & 0xffff) as u32
+	if row >= g.height or col >= max_col or col >= g.width or (txt as u64) == 0 or len == 0 then
+		return col
+	end
+	local lim: u32 = max_col
+	if lim > g.width then lim = g.width end
+	local fg: u32 = (style & 0xffffff) as u32
+	local bg: u32 = ((style >> 24) & 0xffffff) as u32
+	local attrs: u32 = (style >> 48) as u32
+	local cells: *term.TermCell = g.back as *term.TermCell
+	local base: u64 = (row as u64) * (g.width as u64)
+	local c: u32 = col
+	local i: u64 = 0
+	while i < len and c < lim do
+		local b: u32 = txt[i] as u32
+		if b == 9 then
+			local t: u32 = 0
+			while t < 2 and c < lim do
+				local idx: u64 = base + (c as u64)
+				cells[idx].ch = 32
+				cells[idx].fg_rgb = fg
+				cells[idx].bg_rgb = bg
+				cells[idx].attrs = attrs
+				c = c + 1
+				t = t + 1
+			end
+		else
+			if b < 32 or b > 126 then b = 46 end
+			local idx: u64 = base + (c as u64)
+			cells[idx].ch = b
+			cells[idx].fg_rgb = fg
+			cells[idx].bg_rgb = bg
+			cells[idx].attrs = attrs
+			c = c + 1
+		end
+		i = i + 1
+	end
+	return c
+end
+
+function _draw_cstr(g: *term.TermGrid, pos_lim: u64, txt: *const u8, style: u64): u32
+	return _draw_span(g, pos_lim, txt, wb.cstr_len(txt), style)
+end
+
+function _draw_vline(g: *term.TermGrid, col: u32, y0: u32, y1: u32, style: u64)
+	if col >= g.width then return end
+	local r: u32 = y0
+	while r < y1 and r < g.height do
+		_put_cell(g, col, r, 124, style) // '|'
+		r = r + 1
+	end
+end
+
+// ============================================================================
+// 2. Formatting & Metadata Helpers
+// ============================================================================
+
+function _fmt_name(fmt: u32): *const u8
+	if fmt == 1 then return "ELF64" as *const u8 end
+	if fmt == 2 then return "CORE" as *const u8 end
+	if fmt == 3 then return "PE64" as *const u8 end
+	if fmt == 4 then return "MachO" as *const u8 end
+	if fmt == 5 then return "EXE1" as *const u8 end
+	if fmt == 6 then return "SPIRV" as *const u8 end
+	if fmt == 7 then return "PE32" as *const u8 end
+	return "RAW" as *const u8
+end
+
+function _arch_name(img: *const ldr.BinaryImage): *const u8
+	if img.fmt == ldr.FMT_PE32 then return "x86" as *const u8 end
+	if img.arch == 1 then return "x64" as *const u8 end
+	if img.arch == 2 then return "a64" as *const u8 end
+	if img.arch == 3 then return "ir3" as *const u8 end
+	if img.arch == 4 then return "rdna2" as *const u8 end
+	if img.arch == 5 then return "rdna3" as *const u8 end
+	if img.arch == 6 then return "spirv" as *const u8 end
+	return "?" as *const u8
+end
+
+function _rule_name(rule_id: u32): *const u8
+	if rule_id == doc.RULE_GPU_MISSING_SY then return "gpu-missing-sy-sync" as *const u8 end
+	if rule_id == doc.RULE_GPU_MISSING_SS then return "gpu-missing-ss-sync" as *const u8 end
+	if rule_id == doc.RULE_GPU_MISSING_WAIT then return "gpu-missing-waitcnt" as *const u8 end
+	if rule_id == doc.RULE_ABI_CALLEE_CLOB then return "abi-callee-saved-clobber" as *const u8 end
+	if rule_id == doc.RULE_CORE_NULL_DEREF then return "core-null-deref" as *const u8 end
+	if rule_id == doc.RULE_CORE_UNMAPPED then return "core-unmapped-access" as *const u8 end
+	if rule_id == doc.RULE_CORE_PROT_FAULT then return "core-prot-fault" as *const u8 end
+	if rule_id == doc.RULE_RWX_SEGMENT then return "segment-rwx" as *const u8 end
+	if rule_id == doc.RULE_INDIRECT_CF then return "unresolved-indirect-cf" as *const u8 end
+	if rule_id == doc.RULE_PERF_STACK_ROUNDTRIP then return "perf-stack-roundtrip" as *const u8 end
+	if rule_id == doc.RULE_PERF_LOOP_STACK then return "perf-loop-stack-traffic" as *const u8 end
+	if rule_id == doc.RULE_PERF_HOT_TINY_CALL then return "perf-hot-tiny-callee" as *const u8 end
+	return "unknown-encoding-gap" as *const u8
+end
+
+function _basename(path: *const u8): *const u8
+	if (path as u64) == 0 then return "" as *const u8 end
+	local last: u64 = 0
+	local i: u64 = 0
+	while path[i] ~= 0 do
+		if path[i] == 47 or path[i] == 92 then
+			last = i + 1
+		end
+		i = i + 1
+	end
+	return &path[last]
+end
+
+function _func_name_into(img: *const ldr.BinaryImage, f: *const anal.FuncRec, out: *wb.DynBuf)
+	wb.db_reset(out)
+	local ann: *const u8 = ldr.img_annot_text(img, ldr.ANNOT_SYM, f.va)
+	if (ann as u64) ~= 0 and ann[0] ~= 0 then
+		wb.db_push_cstr(out, ann)
+		return
+	end
+	if f.sym_idx >= 0 then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+		if nm[0] ~= 0 then
+			wb.db_push_cstr(out, nm)
+			return
+		end
+	end
+	wb.db_push_cstr(out, "sub_" as *const u8)
+	wb.db_push_hex(out, f.va, 1)
+end
+
+function _va_sym_into(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, va: u64, out: *wb.DynBuf): bool
+	wb.db_reset(out)
+	local ann: *const u8 = ldr.img_annot_text(img, ldr.ANNOT_SYM, va)
+	if (ann as u64) ~= 0 and ann[0] ~= 0 then
+		wb.db_push_cstr(out, ann)
+		return true
+	end
+	local fok: bool, fidx: u64 = anal.anal_find_func_va(a, va)
+	if fok then
+		local f: *anal.FuncRec = anal.anal_func_at(a, fidx)
+		if f.va == va then
+			_func_name_into(img, f as *const anal.FuncRec, out)
+			return true
+		end
+	end
+	local sok: bool, sidx: u64 = ldr.img_find_sym_at_va(img, va)
+	if sok then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, sidx)
+		if sym.va == va then
+			local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+			if nm[0] ~= 0 then
+				wb.db_push_cstr(out, nm)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function _find_string_at_va(img: *const ldr.BinaryImage, va: u64): (bool, u64)
+	local i: u64 = 0
+	while i < img.str_cnt do
+		local st: *ldr.ImgString = ldr.img_str_at(img, i)
+		if st.va == va then
+			return true, i
+		end
+		i = i + 1
+	end
+	return false, 0
+end
+
+function _set_status(st: *TuiState, msg: *const u8)
+	wb.db_reset(&st.status_buf)
+	wb.db_push_cstr(&st.status_buf, msg)
+end
+
+function _write_fd_all(fd: i64, ptr: *const u8, len: u64)
+	local off: u64 = 0
+	while off < len do
+		local n: isize = osfs.write(fd, &ptr[off], (len - off) as usize)
+		if n < 0 then
+			if n == -4 then continue end
+			return
+		end
+		if n == 0 then return end
+		off = off + (n as u64)
+	end
+end
+
+// ============================================================================
+// 3. State Initialization, Resize, Filter, Caches & Jump History
+// ============================================================================
+
+function _zero_db(db: *wb.DynBuf)
+	db.ptr = 0 as *u8
+	db.len = 0
+	db.cap = 0
+end
+
+function _tui_free(st: *TuiState)
+	wb.db_free(&st.front_buf)
+	wb.db_free(&st.back_buf)
+	wb.db_free(&st.render_buf)
+	wb.db_free(&st.filtered_funcs)
+	wb.db_free(&st.filter_buf)
+	wb.db_free(&st.decomp_buf)
+	wb.db_free(&st.decomp_lines)
+	wb.db_free(&st.cfg_buf)
+	wb.db_free(&st.cfg_lines)
+	wb.db_free(&st.hist_buf)
+	wb.db_free(&st.prompt_buf)
+	wb.db_free(&st.status_buf)
+	wb.db_free(&st.tmp0)
+	wb.db_free(&st.tmp1)
+	wb.db_free(&st.bb_scratch)
+end
+
+function _tui_init(st: *TuiState, img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const TuiOpts): bool
+	st.img = img
+	st.anal = a
+	st.doc = rep
+	st.notes_path = opts.notes_path
+	st.filtered_cnt = 0
+	st.active_func = 0
+	st.sb_sel = 0
+	st.sb_scroll = 0
+	st.dis_sel = 0
+	st.dis_scroll = 0
+	st.decomp_line_cnt = 0
+	st.decomp_cache_func = INVALID_IDX
+	st.decomp_sel = 0
+	st.decomp_scroll = 0
+	st.cfg_line_cnt = 0
+	st.cfg_cache_func = INVALID_IDX
+	st.cfg_sel = 0
+	st.cfg_scroll = 0
+	st.doc_sel = 0
+	st.doc_scroll = 0
+	st.hist_cnt = 0
+	st.last_frame_ns = 0
+	st.max_frame_ns = 0
+	st.frame_cnt = 0
+	st.cols = 80
+	st.rows = 24
+	st.focus = FOCUS_MAIN
+	st.view = VIEW_DISAS
+	st.show_sidebar = 1
+	st.decomp_style = 0
+	st.decomp_cache_style = 99
+	st.decomp_dirty = 1
+	st.cfg_dirty = 1
+	st.doc_ready = 0
+	st.dirty = 0
+	st.prompt_mode = PROMPT_NONE
+	st.running = 1
+	st.headless = opts.headless
+	st.esc_carry_len = 0
+
+	_zero_db(&st.front_buf)
+	_zero_db(&st.back_buf)
+	_zero_db(&st.render_buf)
+	_zero_db(&st.filtered_funcs)
+	_zero_db(&st.filter_buf)
+	_zero_db(&st.decomp_buf)
+	_zero_db(&st.decomp_lines)
+	_zero_db(&st.cfg_buf)
+	_zero_db(&st.cfg_lines)
+	_zero_db(&st.hist_buf)
+	_zero_db(&st.prompt_buf)
+	_zero_db(&st.status_buf)
+	_zero_db(&st.tmp0)
+	_zero_db(&st.tmp1)
+	_zero_db(&st.bb_scratch)
+
+	if not wb.db_init(&st.front_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.back_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.render_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.filtered_funcs) then _tui_free(st) return false end
+	if not wb.db_init(&st.filter_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.decomp_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.decomp_lines) then _tui_free(st) return false end
+	if not wb.db_init(&st.cfg_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.cfg_lines) then _tui_free(st) return false end
+	if not wb.db_init(&st.hist_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.prompt_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.status_buf) then _tui_free(st) return false end
+	if not wb.db_init(&st.tmp0) then _tui_free(st) return false end
+	if not wb.db_init(&st.tmp1) then _tui_free(st) return false end
+	if not wb.db_init(&st.bb_scratch) then _tui_free(st) return false end
+	return true
+end
+
+function _tui_resize(st: *TuiState, w: u32, h: u32): bool
+	local nw: u32 = w
+	local nh: u32 = h
+	if nw < 20 then nw = 20 end
+	if nh < 8 then nh = 8 end
+	if nw > 9999 then nw = 9999 end
+	if nh > 9999 then nh = 9999 end
+	local cells_bytes: u64 = (nw as u64) * (nh as u64) * 16
+	wb.db_reset(&st.front_buf)
+	wb.db_reset(&st.back_buf)
+	if not wb.db_ensure(&st.front_buf, cells_bytes) then
+		st.grid.front = st.front_buf.ptr as u64
+		st.grid.back = st.back_buf.ptr as u64
+		st.running = 0
+		return false
+	end
+	if not wb.db_ensure(&st.back_buf, cells_bytes) then
+		st.grid.front = st.front_buf.ptr as u64
+		st.grid.back = st.back_buf.ptr as u64
+		st.running = 0
+		return false
+	end
+	st.front_buf.len = cells_bytes
+	st.back_buf.len = cells_bytes
+	local rneed: u64 = (nw as u64) * (nh as u64) * 64
+	if rneed < 65536 then rneed = 65536 end
+	wb.db_reset(&st.render_buf)
+	if not wb.db_ensure(&st.render_buf, rneed) then
+		st.grid.front = st.front_buf.ptr as u64
+		st.grid.back = st.back_buf.ptr as u64
+		st.running = 0
+		return false
+	end
+	st.cols = nw
+	st.rows = nh
+	if not term.init(&st.grid, st.front_buf.ptr as *term.TermCell, st.back_buf.ptr as *term.TermCell, nw, nh) then
+		st.grid.front = st.front_buf.ptr as u64
+		st.grid.back = st.back_buf.ptr as u64
+		st.running = 0
+		return false
+	end
+	return true
+end
+
+function _rebuild_func_filter(st: *TuiState)
+	wb.db_reset(&st.filtered_funcs)
+	st.filtered_cnt = 0
+	local nfuncs: u64 = st.anal.func_cnt
+	if nfuncs == 0 then
+		st.sb_sel = 0
+		st.sb_scroll = 0
+		return
+	end
+	if not wb.db_ensure(&st.filtered_funcs, nfuncs * 8) then return end
+	local out_arr: *u64 = st.filtered_funcs.ptr as *u64
+	local flt_ptr: *const u8 = st.filter_buf.ptr as *const u8
+	local flt_len: u64 = st.filter_buf.len
+	local cnt: u64 = 0
+	local i: u64 = 0
+	while i < nfuncs do
+		if flt_len == 0 then
+			out_arr[cnt] = i
+			cnt = cnt + 1
+		else
+			local f: *anal.FuncRec = anal.anal_func_at(st.anal, i)
+			_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp0)
+			local matched: bool = wb.span_has_substr_ci(st.tmp0.ptr as *const u8, st.tmp0.len, flt_ptr, flt_len)
+			if not matched then
+				wb.db_reset(&st.tmp0)
+				wb.db_push_hex0x(&st.tmp0, f.va)
+				matched = wb.span_has_substr_ci(st.tmp0.ptr as *const u8, st.tmp0.len, flt_ptr, flt_len)
+			end
+			if matched then
+				out_arr[cnt] = i
+				cnt = cnt + 1
+			end
+		end
+		i = i + 1
+	end
+	st.filtered_funcs.len = cnt * 8
+	st.filtered_cnt = cnt
+	if st.sb_sel >= cnt then
+		if cnt > 0 then st.sb_sel = cnt - 1 else st.sb_sel = 0 end
+	end
+	if st.sb_scroll >= cnt then
+		st.sb_scroll = 0
+	end
+end
+
+function _index_lines(txt: *const wb.DynBuf, lines_buf: *wb.DynBuf): u64
+	wb.db_reset(lines_buf)
+	local p: *const u8 = txt.ptr as *const u8
+	local n: u64 = txt.len
+	local pos: u64 = 0
+	local cnt: u64 = 0
+	while pos < n do
+		local start: u64 = pos
+		while pos < n and p[pos] ~= 10 do
+			pos = pos + 1
+		end
+		local lrec: LineSpan
+		lrec.off = start
+		lrec.len = pos - start
+		if lrec.len > 0 and p[start + lrec.len - 1] == 13 then
+			lrec.len = lrec.len - 1
+		end
+		if not wb.db_push_bytes(lines_buf, &lrec as *const u8, 16) then break end
+		cnt = cnt + 1
+		if pos < n and p[pos] == 10 then pos = pos + 1 end
+	end
+	return cnt
+end
+
+function _ensure_decomp_cache(st: *TuiState)
+	if st.anal.func_cnt == 0 then
+		wb.db_reset(&st.decomp_buf)
+		st.decomp_line_cnt = 0
+		return
+	end
+	if st.decomp_dirty == 0 and st.decomp_cache_func == st.active_func and st.decomp_cache_style == st.decomp_style then
+		return
+	end
+	wb.db_reset(&st.decomp_buf)
+	anal.decompile_func(st.img, st.anal, st.active_func, st.decomp_style, &st.decomp_buf)
+	st.decomp_line_cnt = _index_lines(&st.decomp_buf, &st.decomp_lines)
+	st.decomp_cache_func = st.active_func
+	st.decomp_cache_style = st.decomp_style
+	st.decomp_dirty = 0
+	if st.decomp_sel >= st.decomp_line_cnt then
+		if st.decomp_line_cnt > 0 then st.decomp_sel = st.decomp_line_cnt - 1 else st.decomp_sel = 0 end
+	end
+	if st.decomp_scroll >= st.decomp_line_cnt then st.decomp_scroll = 0 end
+end
+
+function _ensure_cfg_cache(st: *TuiState)
+	if st.anal.func_cnt == 0 then
+		wb.db_reset(&st.cfg_buf)
+		st.cfg_line_cnt = 0
+		return
+	end
+	if st.cfg_dirty == 0 and st.cfg_cache_func == st.active_func then
+		return
+	end
+	wb.db_reset(&st.cfg_buf)
+	wb.db_reset(&st.bb_scratch)
+	local bcnt: u64 = anal.build_func_cfg(st.anal, st.active_func, &st.bb_scratch)
+	local bbs: *anal.BbRec = st.bb_scratch.ptr as *anal.BbRec
+	local bi: u64 = 0
+	while bi < bcnt do
+		local bb: *anal.BbRec = &bbs[bi]
+		wb.db_push_cstr(&st.cfg_buf, "+--- BB#" as *const u8)
+		wb.db_push_u64(&st.cfg_buf, bi)
+		wb.db_push_cstr(&st.cfg_buf, " [" as *const u8)
+		wb.db_push_hex0x(&st.cfg_buf, bb.start_va)
+		wb.db_push_cstr(&st.cfg_buf, ".." as *const u8)
+		wb.db_push_hex0x(&st.cfg_buf, bb.end_va)
+		wb.db_push_u8(&st.cfg_buf, 93 as u8)
+		if (bb.flags & 1) ~= 0 and (bb.flags & 2) ~= 0 then
+			wb.db_push_cstr(&st.cfg_buf, " (LOOP|RET)" as *const u8)
+		elseif (bb.flags & 1) ~= 0 then
+			wb.db_push_cstr(&st.cfg_buf, " (LOOP)" as *const u8)
+		elseif (bb.flags & 2) ~= 0 then
+			wb.db_push_cstr(&st.cfg_buf, " (RET)" as *const u8)
+		end
+		wb.db_push_cstr(&st.cfg_buf, " ---+\n" as *const u8)
+
+		local k: u64 = 0
+		local nins: u64 = bb.insn_cnt as u64
+		while k < nins do
+			local d: *semir.DecInsn = anal.anal_insn_at(st.anal, (bb.first_insn as u64) + k)
+			wb.db_push_cstr(&st.cfg_buf, "| " as *const u8)
+			wb.db_push_hex0x(&st.cfg_buf, d.va)
+			wb.db_push_cstr(&st.cfg_buf, "  " as *const u8)
+			wb.db_reset(&st.tmp0)
+			dec.format_insn(d, &st.tmp0)
+			wb.db_push_bytes(&st.cfg_buf, st.tmp0.ptr as *const u8, st.tmp0.len)
+			if d.target ~= 0 and _va_sym_into(st.img, st.anal, d.target, &st.tmp1) then
+				wb.db_push_cstr(&st.cfg_buf, " ; " as *const u8)
+				wb.db_push_bytes(&st.cfg_buf, st.tmp1.ptr as *const u8, st.tmp1.len)
+			end
+			wb.db_push_u8(&st.cfg_buf, 10 as u8)
+			k = k + 1
+		end
+
+		wb.db_push_cstr(&st.cfg_buf, "+-> " as *const u8)
+		if bb.succ0 >= 0 and bb.succ1 >= 0 then
+			wb.db_push_cstr(&st.cfg_buf, "BB#" as *const u8)
+			wb.db_push_u64(&st.cfg_buf, bb.succ0 as u64)
+			wb.db_push_cstr(&st.cfg_buf, " (T) | -> BB#" as *const u8)
+			wb.db_push_u64(&st.cfg_buf, bb.succ1 as u64)
+			wb.db_push_cstr(&st.cfg_buf, " (F)" as *const u8)
+		elseif bb.succ0 >= 0 then
+			wb.db_push_cstr(&st.cfg_buf, "BB#" as *const u8)
+			wb.db_push_u64(&st.cfg_buf, bb.succ0 as u64)
+		elseif bb.succ1 >= 0 then
+			wb.db_push_cstr(&st.cfg_buf, "BB#" as *const u8)
+			wb.db_push_u64(&st.cfg_buf, bb.succ1 as u64)
+		else
+			wb.db_push_cstr(&st.cfg_buf, "EXIT/RET" as *const u8)
+		end
+		wb.db_push_cstr(&st.cfg_buf, "\n\n" as *const u8)
+		bi = bi + 1
+	end
+	st.cfg_line_cnt = _index_lines(&st.cfg_buf, &st.cfg_lines)
+	st.cfg_cache_func = st.active_func
+	st.cfg_dirty = 0
+	if st.cfg_sel >= st.cfg_line_cnt then
+		if st.cfg_line_cnt > 0 then st.cfg_sel = st.cfg_line_cnt - 1 else st.cfg_sel = 0 end
+	end
+	if st.cfg_scroll >= st.cfg_line_cnt then st.cfg_scroll = 0 end
+end
+
+function _ensure_doctor(st: *TuiState)
+	if st.doc_ready == 0 then
+		doc.run_doctor(st.img, st.anal, st.doc)
+		st.doc_ready = 1
+	end
+end
+
+function _selected_va(st: *const TuiState): u64
+	if st.anal.func_cnt == 0 then return st.img.entry_va end
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+	if st.view == VIEW_DISAS and f.insn_cnt > 0 then
+		local row: u64 = st.dis_sel
+		if row >= (f.insn_cnt as u64) then row = (f.insn_cnt as u64) - 1 end
+		local d: *semir.DecInsn = anal.anal_insn_at(st.anal, (f.first_insn as u64) + row)
+		return d.va
+	end
+	if st.view == VIEW_DOCTOR and st.doc_ready ~= 0 and st.doc_sel < st.doc.finding_cnt then
+		local df: *doc.DoctorFinding = doc.doc_finding_at(st.doc, st.doc_sel)
+		return df.va
+	end
+	return f.va
+end
+
+function _push_history(st: *TuiState)
+	local rec: JumpRec
+	rec.func_idx = st.active_func
+	rec.view = st.view
+	rec._pad0 = 0
+	if st.view == VIEW_DISAS then
+		rec.sel_row = st.dis_sel
+		rec.scroll_top = st.dis_scroll
+	elseif st.view == VIEW_DECOMP then
+		rec.sel_row = st.decomp_sel
+		rec.scroll_top = st.decomp_scroll
+	elseif st.view == VIEW_CFG then
+		rec.sel_row = st.cfg_sel
+		rec.scroll_top = st.cfg_scroll
+	else
+		rec.sel_row = st.doc_sel
+		rec.scroll_top = st.doc_scroll
+	end
+	if wb.db_push_bytes(&st.hist_buf, &rec as *const u8, 32) then
+		st.hist_cnt = st.hist_cnt + 1
+	end
+end
+
+function _pop_history(st: *TuiState): bool
+	if st.hist_cnt == 0 then return false end
+	st.hist_cnt = st.hist_cnt - 1
+	st.hist_buf.len = st.hist_cnt * 32
+	local arr: *JumpRec = st.hist_buf.ptr as *JumpRec
+	local rec: *JumpRec = &arr[st.hist_cnt]
+	st.active_func = rec.func_idx
+	st.view = rec.view
+	if rec.view == VIEW_DISAS then
+		st.dis_sel = rec.sel_row
+		st.dis_scroll = rec.scroll_top
+	elseif rec.view == VIEW_DECOMP then
+		st.decomp_sel = rec.sel_row
+		st.decomp_scroll = rec.scroll_top
+	elseif rec.view == VIEW_CFG then
+		st.cfg_sel = rec.sel_row
+		st.cfg_scroll = rec.scroll_top
+	else
+		st.doc_sel = rec.sel_row
+		st.doc_scroll = rec.scroll_top
+	end
+	_set_status(st, "Returned via jump history" as *const u8)
+	return true
+end
+
+function _jump_to_func_va(st: *TuiState, fidx: u64, target_va: u64, push_hist: bool)
+	if fidx >= st.anal.func_cnt then return end
+	if push_hist then
+		_push_history(st)
+	end
+	st.active_func = fidx
+	st.dis_sel = 0
+	st.dis_scroll = 0
+	st.decomp_sel = 0
+	st.decomp_scroll = 0
+	st.cfg_sel = 0
+	st.cfg_scroll = 0
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, fidx)
+	if target_va > f.va and f.insn_cnt > 0 then
+		local i: u64 = 0
+		local n: u64 = f.insn_cnt as u64
+		while i < n do
+			local d: *semir.DecInsn = anal.anal_insn_at(st.anal, (f.first_insn as u64) + i)
+			if d.va == target_va then
+				st.dis_sel = i
+				if i > 4 then st.dis_scroll = i - 4 end
+				break
+			end
+			i = i + 1
+		end
+	end
+	local arr: *u64 = st.filtered_funcs.ptr as *u64
+	local k: u64 = 0
+	while k < st.filtered_cnt do
+		if arr[k] == fidx then
+			st.sb_sel = k
+			break
+		end
+		k = k + 1
+	end
+	wb.db_reset(&st.status_buf)
+	wb.db_push_cstr(&st.status_buf, "Jumped to " as *const u8)
+	_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp0)
+	wb.db_push_bytes(&st.status_buf, st.tmp0.ptr as *const u8, st.tmp0.len)
+	wb.db_push_cstr(&st.status_buf, " (" as *const u8)
+	wb.db_push_hex0x(&st.status_buf, target_va)
+	wb.db_push_u8(&st.status_buf, 41 as u8)
+end
+
+function _jump_to_va(st: *TuiState, target_va: u64, switch_disas: bool): bool
+	local fok: bool, fidx: u64 = anal.anal_find_func_va(st.anal, target_va)
+	if not fok then return false end
+	_jump_to_func_va(st, fidx, target_va, true)
+	if switch_disas then
+		st.view = VIEW_DISAS
+	end
+	st.focus = FOCUS_MAIN
+	return true
+end
+
+function _resolve_goto(st: *const TuiState, txt: *const u8, n: u64): (bool, u64)
+	if n == 0 then return false, 0 end
+	local sok: bool, sidx: u64 = ldr.img_find_sym_by_name(st.img, txt, n)
+	if sok then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(st.img, sidx)
+		return true, sym.va
+	end
+	local i: u64 = 0
+	while i < st.img.annot_cnt do
+		local ar: *ldr.ImgAnnotation = ldr.img_annot_at(st.img, i)
+		if ar.kind == ldr.ANNOT_SYM then
+			local nm: *const u8 = ldr.img_pool_cstr(st.img, ar.text_off)
+			if wb.span_eq_cstr(txt, n, nm) then
+				return true, ar.va
+			end
+		end
+		i = i + 1
+	end
+	if n > 4 and txt[0] == 115 and txt[1] == 117 and txt[2] == 98 and txt[3] == 95 then
+		local hbuf: [20]u8
+		hbuf[0] = 48
+		hbuf[1] = 120
+		local m: u64 = n - 4
+		if m > 16 then m = 16 end
+		local j: u64 = 0
+		while j < m do
+			hbuf[j + 2] = txt[j + 4]
+			j = j + 1
+		end
+		local pok: bool, pva: u64 = wb.parse_u64_hex_or_dec(&hbuf[0], m + 2)
+		if pok then return true, pva end
+	end
+	local pok: bool, pva: u64 = wb.parse_u64_hex_or_dec(txt, n)
+	if pok then return true, pva end
+	return false, 0
+end
+
+// ============================================================================
+// 4. Pane Renderers
+// ============================================================================
+
+function _render_tab(st: *TuiState, col: u32, w: u32, tab_i: u32, lbl: *const u8): u32
+	if col >= w then return col end
+	local g: *term.TermGrid = &st.grid
+	local tsty: u64 = _sty(COL_FG_DIM, COL_BG_BAR, ATTR_FGBG)
+	if st.view == tab_i then
+		tsty = _sty(COL_PROMPT, COL_BG_TAB_ACT, ATTR_BOLD)
+	end
+	local nc: u32 = _draw_cstr(g, _plim(col, 0, w), lbl, tsty)
+	return _draw_cstr(g, _plim(nc, 0, w), " " as *const u8, _sty(COL_FG_DIM, COL_BG_BAR, ATTR_FGBG))
+end
+
+function _render_top_bar(st: *TuiState)
+	local g: *term.TermGrid = &st.grid
+	local w: u32 = st.cols
+	_fill_row(g, 0, 0, w, COL_BG_BAR, COL_FG)
+	local col: u32 = 1
+
+	local bname: *const u8 = _basename(ldr.img_pool_cstr(st.img, st.img.path_off))
+	col = _draw_cstr(g, _plim(col, 0, w), bname, _sty(COL_FG, COL_BG_BAR, ATTR_BOLD))
+	if st.dirty ~= 0 then
+		col = _draw_cstr(g, _plim(col, 0, w), "*" as *const u8, _sty(COL_PROVEN, COL_BG_BAR, ATTR_BOLD))
+	end
+	col = _draw_cstr(g, _plim(col, 0, w), " " as *const u8, _sty(COL_FG_DIM, COL_BG_BAR, ATTR_FGBG))
+
+	wb.db_reset(&st.tmp0)
+	wb.db_push_cstr(&st.tmp0, _fmt_name(st.img.fmt))
+	wb.db_push_u8(&st.tmp0, 47 as u8)
+	wb.db_push_cstr(&st.tmp0, _arch_name(st.img))
+	wb.db_push_cstr(&st.tmp0, " F:" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.anal.func_cnt)
+	wb.db_push_cstr(&st.tmp0, " X:" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.anal.xref_cnt)
+	wb.db_push_u8(&st.tmp0, 32 as u8)
+	col = _draw_span(g, _plim(col, 0, w), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_FG_DIM, COL_BG_BAR, ATTR_FGBG))
+
+	col = _render_tab(st, col, w, 0, "[1]Disas" as *const u8)
+	col = _render_tab(st, col, w, 1, "[2]Decomp" as *const u8)
+	col = _render_tab(st, col, w, 2, "[3]CFG" as *const u8)
+	col = _render_tab(st, col, w, 3, "[4]Doctor" as *const u8)
+
+	if col + 4 < w and st.anal.func_cnt > 0 then
+		local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+		wb.db_reset(&st.tmp0)
+		wb.db_push_hex0x(&st.tmp0, _selected_va(st))
+		wb.db_push_u8(&st.tmp0, 32 as u8)
+		_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp1)
+		wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+		_draw_span(g, _plim(col, 0, w), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_VA, COL_BG_BAR, ATTR_FGBG))
+	end
+end
+
+function _render_sidebar_row(st: *TuiState, x0: u32, w: u32, row_y: u32, idx: u64)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	if idx >= st.filtered_cnt then
+		_fill_row(g, x0, row_y, w, COL_BG, COL_FG)
+		return
+	end
+	local arr: *u64 = st.filtered_funcs.ptr as *u64
+	local fidx: u64 = arr[idx]
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, fidx)
+	local bg: u32 = COL_BG
+	local name_fg: u32 = COL_FG
+	local name_attr: u32 = ATTR_FGBG
+	if idx == st.sb_sel then
+		if st.focus == FOCUS_SIDEBAR then bg = COL_BG_SEL else bg = COL_BG_SEL_DIM end
+		name_attr = ATTR_BOLD
+	end
+	if fidx == st.active_func then
+		name_fg = COL_SYM
+	end
+	_fill_row(g, x0, row_y, w, bg, name_fg)
+	local c: u32 = x0
+	if fidx == st.active_func then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), ">" as *const u8, _sty(COL_BADGE, bg, ATTR_BOLD))
+	else
+		c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+	end
+	wb.db_reset(&st.tmp0)
+	wb.db_push_hex(&st.tmp0, f.va & 0xffffffff, 6)
+	wb.db_push_u8(&st.tmp0, 32 as u8)
+	c = _draw_span(g, _plim(c, row_y, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_VA, bg, ATTR_FGBG))
+
+	local badge_lim: u32 = max_x
+	if max_x > c + 4 then badge_lim = max_x - 2 end
+	_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp0)
+	_draw_span(g, _plim(c, row_y, badge_lim), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(name_fg, bg, name_attr))
+
+	if badge_lim < max_x then
+		if (f.flags & 1) ~= 0 then
+			_put_cell(g, max_x - 1, row_y, 73, _sty(COL_PROVEN, bg, ATTR_BOLD)) // 'I'
+		elseif (f.flags & 2) ~= 0 then
+			_put_cell(g, max_x - 1, row_y, 76, _sty(COL_BADGE, bg, ATTR_FGBG)) // 'L'
+		end
+	end
+end
+
+function _render_sidebar(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local hdr_fg: u32 = COL_FG_DIM
+	local hdr_attr: u32 = ATTR_FGBG
+	if st.focus == FOCUS_SIDEBAR then
+		hdr_fg = COL_BORDER_FOC
+		hdr_attr = ATTR_BOLD
+	end
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, hdr_fg)
+	wb.db_reset(&st.tmp0)
+	wb.db_push_cstr(&st.tmp0, " Functions (" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.filtered_cnt)
+	if st.filter_buf.len > 0 then
+		wb.db_push_u8(&st.tmp0, 47 as u8)
+		wb.db_push_u64(&st.tmp0, st.anal.func_cnt)
+		wb.db_push_cstr(&st.tmp0, ") /" as *const u8)
+		wb.db_push_bytes(&st.tmp0, st.filter_buf.ptr as *const u8, st.filter_buf.len)
+	else
+		wb.db_push_u8(&st.tmp0, 41 as u8)
+	end
+	_draw_span(g, _plim(x0, y_hdr, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+
+	if content_h > 0 then
+		if st.sb_sel < st.sb_scroll then
+			st.sb_scroll = st.sb_sel
+		elseif st.sb_sel >= st.sb_scroll + (content_h as u64) then
+			st.sb_scroll = st.sb_sel - (content_h as u64) + 1
+		end
+	end
+
+	local r: u32 = 0
+	while r < content_h do
+		_render_sidebar_row(st, x0, w, y_hdr + 1 + r, st.sb_scroll + (r as u64))
+		r = r + 1
+	end
+end
+
+function _draw_insn_str_xref(st: *TuiState, va: u64, pos_lim: u64, bg: u32): u32
+	local c: u32 = (pos_lim & 0xffff) as u32
+	local row_y: u32 = ((pos_lim >> 16) & 0xffff) as u32
+	local max_x: u32 = ((pos_lim >> 32) & 0xffff) as u32
+	local flo: u64, fhi: u64 = anal.anal_xrefs_from_range(st.anal, va)
+	local xp: u64 = flo
+	while xp < fhi do
+		local xr: *anal.XrefRec = anal.anal_xref_from_at(st.anal, xp)
+		if xr.kind == anal.XREF_STRING then
+			local sok: bool, sidx: u64 = _find_string_at_va(st.img, xr.to_va)
+			if sok then
+				local srec: *ldr.ImgString = ldr.img_str_at(st.img, sidx)
+				if srec.file_off < st.img.raw_len then
+					local slen: u64 = srec.len as u64
+					local avail: u64 = st.img.raw_len - srec.file_off
+					if slen > avail then slen = avail end
+					if slen > 28 then slen = 28 end
+					local g: *term.TermGrid = &st.grid
+					local ssty: u64 = _sty(COL_STR, bg, ATTR_FGBG)
+					c = _draw_cstr(g, _plim(c, row_y, max_x), " \"" as *const u8, ssty)
+					c = _draw_span(g, _plim(c, row_y, max_x), &st.img.raw[srec.file_off], slen, ssty)
+					c = _draw_cstr(g, _plim(c, row_y, max_x), "\"" as *const u8, ssty)
+				end
+				return c
+			end
+		end
+		xp = xp + 1
+	end
+	return c
+end
+
+function _render_disas_row(st: *TuiState, x0: u32, w: u32, row_y: u32, ii: u64)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+	if ii >= (f.insn_cnt as u64) then
+		_fill_row(g, x0, row_y, w, COL_BG, COL_FG)
+		return
+	end
+	local d: *semir.DecInsn = anal.anal_insn_at(st.anal, (f.first_insn as u64) + ii)
+	local bg: u32 = COL_BG
+	if ii == st.dis_sel then
+		if st.focus == FOCUS_MAIN then bg = COL_BG_SEL else bg = COL_BG_SEL_DIM end
+	end
+	_fill_row(g, x0, row_y, w, bg, COL_FG)
+	local c: u32 = x0 + 1
+
+	wb.db_reset(&st.tmp0)
+	wb.db_push_hex0x(&st.tmp0, d.va)
+	c = _draw_span(g, _plim(c, row_y, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_VA, bg, ATTR_FGBG))
+	c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+
+	local xlo: u64, xhi: u64 = anal.anal_xrefs_to_range(st.anal, d.va)
+	if xhi > xlo then
+		wb.db_reset(&st.tmp0)
+		wb.db_push_u8(&st.tmp0, 120 as u8)
+		wb.db_push_u64(&st.tmp0, xhi - xlo)
+		wb.db_push_u8(&st.tmp0, 32 as u8)
+		c = _draw_span(g, _plim(c, row_y, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_BADGE, bg, ATTR_BOLD))
+	else
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "   " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+	end
+
+	wb.db_reset(&st.tmp0)
+	dec.format_insn(d, &st.tmp0)
+	local ip: *const u8 = st.tmp0.ptr as *const u8
+	local ilen: u64 = st.tmp0.len
+	local sp_pos: u64 = 0
+	while sp_pos < ilen and ip[sp_pos] ~= 32 do
+		sp_pos = sp_pos + 1
+	end
+	c = _draw_span(g, _plim(c, row_y, max_x), ip, sp_pos, _sty(COL_MNEM, bg, ATTR_BOLD))
+	if sp_pos < ilen then
+		c = _draw_span(g, _plim(c, row_y, max_x), &ip[sp_pos], ilen - sp_pos, _sty(COL_FG, bg, ATTR_FGBG))
+	end
+
+	if d.target ~= 0 and c + 4 < max_x then
+		if _va_sym_into(st.img, st.anal, d.target, &st.tmp1) then
+			c = _draw_cstr(g, _plim(c, row_y, max_x), " -> " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+			c = _draw_span(g, _plim(c, row_y, max_x), st.tmp1.ptr as *const u8, st.tmp1.len, _sty(COL_SYM, bg, ATTR_FGBG))
+		end
+	end
+
+	if c + 6 < max_x then
+		c = _draw_insn_str_xref(st, d.va, _plim(c, row_y, max_x), bg)
+	end
+
+	if c + 4 < max_x then
+		local cmt: *const u8 = ldr.img_annot_text(st.img, ldr.ANNOT_CMT, d.va)
+		if (cmt as u64) ~= 0 and cmt[0] ~= 0 then
+			local csty: u64 = _sty(COL_CMT, bg, ATTR_FGBG)
+			c = _draw_cstr(g, _plim(c, row_y, max_x), " ; " as *const u8, csty)
+			_draw_cstr(g, _plim(c, row_y, max_x), cmt, csty)
+		end
+	end
+end
+
+function _render_disas(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local hdr_fg: u32 = COL_FG_DIM
+	local hdr_attr: u32 = ATTR_FGBG
+	if st.focus == FOCUS_MAIN then
+		hdr_fg = COL_BORDER_FOC
+		hdr_attr = ATTR_BOLD
+	end
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, hdr_fg)
+
+	if st.anal.func_cnt == 0 then
+		_draw_cstr(g, _plim(x0, y_hdr, max_x), " Disassembly (no functions decoded)" as *const u8, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+		local r: u32 = 0
+		while r < content_h do
+			_fill_row(g, x0, y_hdr + 1 + r, w, COL_BG, COL_FG)
+			r = r + 1
+		end
+		return
+	end
+
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+	wb.db_reset(&st.tmp0)
+	wb.db_push_cstr(&st.tmp0, " Disas: " as *const u8)
+	_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp1)
+	wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+	wb.db_push_cstr(&st.tmp0, " (" as *const u8)
+	wb.db_push_hex0x(&st.tmp0, f.va)
+	wb.db_push_cstr(&st.tmp0, ".." as *const u8)
+	wb.db_push_hex0x(&st.tmp0, f.end_va)
+	wb.db_push_cstr(&st.tmp0, ", " as *const u8)
+	wb.db_push_u64(&st.tmp0, f.insn_cnt as u64)
+	wb.db_push_cstr(&st.tmp0, " insns)" as *const u8)
+	_draw_span(g, _plim(x0, y_hdr, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+
+	local nins: u64 = f.insn_cnt as u64
+	if st.dis_sel >= nins and nins > 0 then st.dis_sel = nins - 1 end
+	if content_h > 0 then
+		if st.dis_sel < st.dis_scroll then
+			st.dis_scroll = st.dis_sel
+		elseif st.dis_sel >= st.dis_scroll + (content_h as u64) then
+			st.dis_scroll = st.dis_sel - (content_h as u64) + 1
+		end
+	end
+
+	local r: u32 = 0
+	while r < content_h do
+		_render_disas_row(st, x0, w, y_hdr + 1 + r, st.dis_scroll + (r as u64))
+		r = r + 1
+	end
+end
+
+function _render_decomp_row(st: *TuiState, x0: u32, w: u32, row_y: u32, li: u64)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	if li >= st.decomp_line_cnt then
+		_fill_row(g, x0, row_y, w, COL_BG, COL_FG)
+		return
+	end
+	local lines: *LineSpan = st.decomp_lines.ptr as *LineSpan
+	local base_p: *const u8 = st.decomp_buf.ptr as *const u8
+	local bg: u32 = COL_BG
+	if li == st.decomp_sel then
+		if st.focus == FOCUS_MAIN then bg = COL_BG_SEL else bg = COL_BG_SEL_DIM end
+	end
+	_fill_row(g, x0, row_y, w, bg, COL_FG)
+	wb.db_reset(&st.tmp0)
+	wb.db_push_u64(&st.tmp0, li + 1)
+	local c: u32 = x0 + 1
+	local dsty: u64 = _sty(COL_FG_DIM, bg, ATTR_FGBG)
+	if st.tmp0.len == 1 then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "   " as *const u8, dsty)
+	elseif st.tmp0.len == 2 then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "  " as *const u8, dsty)
+	elseif st.tmp0.len == 3 then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, dsty)
+	end
+	c = _draw_span(g, _plim(c, row_y, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, dsty)
+	c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, dsty)
+
+	local lp: *const u8 = &base_p[lines[li].off]
+	local llen: u64 = lines[li].len
+	local lfg: u32 = COL_FG
+	if llen >= 2 and lp[0] == 47 and lp[1] == 47 then
+		lfg = COL_CMT
+	elseif li == 0 then
+		lfg = COL_SYM
+	end
+	_draw_span(g, _plim(c, row_y, max_x), lp, llen, _sty(lfg, bg, ATTR_FGBG))
+end
+
+function _render_decomp(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local hdr_fg: u32 = COL_FG_DIM
+	local hdr_attr: u32 = ATTR_FGBG
+	if st.focus == FOCUS_MAIN then
+		hdr_fg = COL_BORDER_FOC
+		hdr_attr = ATTR_BOLD
+	end
+	_ensure_decomp_cache(st)
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, hdr_fg)
+
+	wb.db_reset(&st.tmp0)
+	if st.decomp_style == 1 then
+		wb.db_push_cstr(&st.tmp0, " Decomp [Hydro]: " as *const u8)
+	else
+		wb.db_push_cstr(&st.tmp0, " Decomp [C]: " as *const u8)
+	end
+	if st.anal.func_cnt > 0 then
+		local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+		_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp1)
+		wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+	end
+	wb.db_push_cstr(&st.tmp0, " (H:toggle)" as *const u8)
+	_draw_span(g, _plim(x0, y_hdr, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+
+	local nlines: u64 = st.decomp_line_cnt
+	if st.decomp_sel >= nlines and nlines > 0 then st.decomp_sel = nlines - 1 end
+	if content_h > 0 then
+		if st.decomp_sel < st.decomp_scroll then
+			st.decomp_scroll = st.decomp_sel
+		elseif st.decomp_sel >= st.decomp_scroll + (content_h as u64) then
+			st.decomp_scroll = st.decomp_sel - (content_h as u64) + 1
+		end
+	end
+
+	local r: u32 = 0
+	while r < content_h do
+		_render_decomp_row(st, x0, w, y_hdr + 1 + r, st.decomp_scroll + (r as u64))
+		r = r + 1
+	end
+end
+
+function _render_cfg_row(st: *TuiState, x0: u32, w: u32, row_y: u32, li: u64)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	if li >= st.cfg_line_cnt then
+		_fill_row(g, x0, row_y, w, COL_BG, COL_FG)
+		return
+	end
+	local lines: *LineSpan = st.cfg_lines.ptr as *LineSpan
+	local base_p: *const u8 = st.cfg_buf.ptr as *const u8
+	local bg: u32 = COL_BG
+	if li == st.cfg_sel then
+		if st.focus == FOCUS_MAIN then bg = COL_BG_SEL else bg = COL_BG_SEL_DIM end
+	end
+	_fill_row(g, x0, row_y, w, bg, COL_FG)
+	local lp: *const u8 = &base_p[lines[li].off]
+	local llen: u64 = lines[li].len
+	local lfg: u32 = COL_FG
+	local lattr: u32 = ATTR_FGBG
+	if llen >= 4 and lp[0] == 43 and lp[1] == 45 and lp[2] == 45 then
+		lfg = COL_BADGE
+		lattr = ATTR_BOLD
+	elseif llen >= 3 and lp[0] == 43 and lp[1] == 45 and lp[2] == 62 then
+		lfg = COL_SYM
+		lattr = ATTR_BOLD
+	end
+	_draw_span(g, _plim(x0 + 1, row_y, max_x), lp, llen, _sty(lfg, bg, lattr))
+end
+
+function _render_cfg(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local hdr_fg: u32 = COL_FG_DIM
+	local hdr_attr: u32 = ATTR_FGBG
+	if st.focus == FOCUS_MAIN then
+		hdr_fg = COL_BORDER_FOC
+		hdr_attr = ATTR_BOLD
+	end
+	_ensure_cfg_cache(st)
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, hdr_fg)
+
+	wb.db_reset(&st.tmp0)
+	wb.db_push_cstr(&st.tmp0, " CFG: " as *const u8)
+	if st.anal.func_cnt > 0 then
+		local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+		_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp1)
+		wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+	end
+	_draw_span(g, _plim(x0, y_hdr, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+
+	local nlines: u64 = st.cfg_line_cnt
+	if st.cfg_sel >= nlines and nlines > 0 then st.cfg_sel = nlines - 1 end
+	if content_h > 0 then
+		if st.cfg_sel < st.cfg_scroll then
+			st.cfg_scroll = st.cfg_sel
+		elseif st.cfg_sel >= st.cfg_scroll + (content_h as u64) then
+			st.cfg_scroll = st.cfg_sel - (content_h as u64) + 1
+		end
+	end
+
+	local r: u32 = 0
+	while r < content_h do
+		_render_cfg_row(st, x0, w, y_hdr + 1 + r, st.cfg_scroll + (r as u64))
+		r = r + 1
+	end
+end
+
+function _render_doctor_row(st: *TuiState, x0: u32, w: u32, row_y: u32, fi: u64)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	if fi >= st.doc.finding_cnt then
+		_fill_row(g, x0, row_y, w, COL_BG, COL_FG)
+		return
+	end
+	local df: *doc.DoctorFinding = doc.doc_finding_at(st.doc, fi)
+	local bg: u32 = COL_BG
+	if fi == st.doc_sel then
+		if st.focus == FOCUS_MAIN then bg = COL_BG_SEL else bg = COL_BG_SEL_DIM end
+	end
+	_fill_row(g, x0, row_y, w, bg, COL_FG)
+	local c: u32 = x0 + 1
+	if df.tier == 1 then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "PROVEN   " as *const u8, _sty(COL_PROVEN, bg, ATTR_BOLD))
+	elseif df.tier == 2 then
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "OBSERVED " as *const u8, _sty(COL_OBSERVED, bg, ATTR_BOLD))
+	else
+		c = _draw_cstr(g, _plim(c, row_y, max_x), "SUSPECTED" as *const u8, _sty(COL_SUSPECTED, bg, ATTR_BOLD))
+	end
+	c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+	wb.db_reset(&st.tmp0)
+	wb.db_push_hex0x(&st.tmp0, df.va)
+	c = _draw_span(g, _plim(c, row_y, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_VA, bg, ATTR_FGBG))
+	c = _draw_cstr(g, _plim(c, row_y, max_x), " " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+	c = _draw_cstr(g, _plim(c, row_y, max_x), _rule_name(df.rule_id), _sty(COL_FG, bg, ATTR_FGBG))
+	if df.func_va ~= 0 and c + 4 < max_x then
+		if _va_sym_into(st.img, st.anal, df.func_va, &st.tmp1) then
+			c = _draw_cstr(g, _plim(c, row_y, max_x), " in " as *const u8, _sty(COL_FG_DIM, bg, ATTR_FGBG))
+			_draw_span(g, _plim(c, row_y, max_x), st.tmp1.ptr as *const u8, st.tmp1.len, _sty(COL_SYM, bg, ATTR_FGBG))
+		end
+	end
+end
+
+function _render_doctor(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	local hdr_fg: u32 = COL_FG_DIM
+	local hdr_attr: u32 = ATTR_FGBG
+	if st.focus == FOCUS_MAIN then
+		hdr_fg = COL_BORDER_FOC
+		hdr_attr = ATTR_BOLD
+	end
+	_ensure_doctor(st)
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, hdr_fg)
+
+	wb.db_reset(&st.tmp0)
+	wb.db_push_cstr(&st.tmp0, " Doctor: P:" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.doc.proven_cnt)
+	wb.db_push_cstr(&st.tmp0, " O:" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.doc.observed_cnt)
+	wb.db_push_cstr(&st.tmp0, " S:" as *const u8)
+	wb.db_push_u64(&st.tmp0, st.doc.suspected_cnt)
+	wb.db_push_cstr(&st.tmp0, " (Enter:jump)" as *const u8)
+	_draw_span(g, _plim(x0, y_hdr, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(hdr_fg, COL_BG_HDR, hdr_attr))
+
+	local nfind: u64 = st.doc.finding_cnt
+	if nfind == 0 then
+		_fill_row(g, x0, y_hdr + 1, w, COL_BG, COL_SYM)
+		_draw_cstr(g, _plim(x0 + 2, y_hdr + 1, max_x), "No findings (clean binary)." as *const u8, _sty(COL_SYM, COL_BG, ATTR_BOLD))
+		local r: u32 = 1
+		while r < content_h do
+			_fill_row(g, x0, y_hdr + 1 + r, w, COL_BG, COL_FG)
+			r = r + 1
+		end
+		return
+	end
+
+	if st.doc_sel >= nfind then st.doc_sel = nfind - 1 end
+	if content_h > 0 then
+		if st.doc_sel < st.doc_scroll then
+			st.doc_scroll = st.doc_sel
+		elseif st.doc_sel >= st.doc_scroll + (content_h as u64) then
+			st.doc_scroll = st.doc_sel - (content_h as u64) + 1
+		end
+	end
+
+	local r: u32 = 0
+	while r < content_h do
+		_render_doctor_row(st, x0, w, y_hdr + 1 + r, st.doc_scroll + (r as u64))
+		r = r + 1
+	end
+end
+
+function _render_inspector(st: *TuiState, x0: u32, w: u32, y_hdr: u32, content_h: u32)
+	local g: *term.TermGrid = &st.grid
+	local max_x: u32 = x0 + w
+	_fill_row(g, x0, y_hdr, w, COL_BG_HDR, COL_FG_DIM)
+	_draw_cstr(g, _plim(x0, y_hdr, max_x), " Inspector" as *const u8, _sty(COL_FG_DIM, COL_BG_HDR, ATTR_BOLD))
+
+	local r: u32 = 0
+	while r < content_h do
+		_fill_row(g, x0, y_hdr + 1 + r, w, COL_BG, COL_FG)
+		r = r + 1
+	end
+	if st.anal.func_cnt == 0 or content_h == 0 then return end
+
+	local row: u32 = y_hdr + 1
+	local end_row: u32 = y_hdr + 1 + content_h
+	local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+	local sel_va: u64 = _selected_va(st)
+
+	if row < end_row then
+		_func_name_into(st.img, f as *const anal.FuncRec, &st.tmp0)
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_SYM, COL_BG, ATTR_BOLD))
+		row = row + 1
+	end
+	if row < end_row then
+		wb.db_reset(&st.tmp0)
+		wb.db_push_hex0x(&st.tmp0, f.va)
+		wb.db_push_cstr(&st.tmp0, ".." as *const u8)
+		wb.db_push_hex0x(&st.tmp0, f.end_va)
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_VA, COL_BG, ATTR_FGBG))
+		row = row + 1
+	end
+	if row < end_row then
+		wb.db_reset(&st.tmp0)
+		wb.db_push_u64(&st.tmp0, f.insn_cnt as u64)
+		wb.db_push_cstr(&st.tmp0, " insns" as *const u8)
+		if (f.flags & 2) ~= 0 then wb.db_push_cstr(&st.tmp0, " [leaf]" as *const u8) end
+		if (f.flags & 1) ~= 0 then wb.db_push_cstr(&st.tmp0, " [ind]" as *const u8) end
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_FG_DIM, COL_BG, ATTR_FGBG))
+		row = row + 1
+	end
+	local ftype: *const u8 = ldr.img_annot_text(st.img, ldr.ANNOT_TYPE, f.va)
+	if (ftype as u64) ~= 0 and ftype[0] ~= 0 and row < end_row then
+		_draw_cstr(g, _plim(x0 + 1, row, max_x), ftype, _sty(COL_MNEM, COL_BG, ATTR_FGBG))
+		row = row + 1
+	end
+
+	if row < end_row then row = row + 1 end
+
+	local xto_va: u64 = sel_va
+	local tlo: u64, thi: u64 = anal.anal_xrefs_to_range(st.anal, xto_va)
+	if thi == tlo and xto_va ~= f.va then
+		xto_va = f.va
+		local tlo2: u64, thi2: u64 = anal.anal_xrefs_to_range(st.anal, xto_va)
+		tlo = tlo2
+		thi = thi2
+	end
+	if row < end_row then
+		wb.db_reset(&st.tmp0)
+		wb.db_push_cstr(&st.tmp0, "Xrefs To (" as *const u8)
+		wb.db_push_u64(&st.tmp0, thi - tlo)
+		wb.db_push_u8(&st.tmp0, 41 as u8)
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_BADGE, COL_BG, ATTR_BOLD))
+		row = row + 1
+	end
+	local tp: u64 = tlo
+	local tshown: u64 = 0
+	while tp < thi and tshown < 6 and row < end_row do
+		local xr: *anal.XrefRec = anal.anal_xref_to_at(st.anal, tp)
+		wb.db_reset(&st.tmp0)
+		wb.db_push_cstr(&st.tmp0, "<- " as *const u8)
+		wb.db_push_hex0x(&st.tmp0, xr.from_va)
+		if xr.kind == anal.XREF_CALL then wb.db_push_cstr(&st.tmp0, " call" as *const u8)
+		elseif xr.kind == anal.XREF_JMP then wb.db_push_cstr(&st.tmp0, " jmp" as *const u8)
+		elseif xr.kind == anal.XREF_JCC then wb.db_push_cstr(&st.tmp0, " jcc" as *const u8)
+		else wb.db_push_cstr(&st.tmp0, " data" as *const u8)
+		end
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_FG, COL_BG, ATTR_FGBG))
+		row = row + 1
+		tp = tp + 1
+		tshown = tshown + 1
+	end
+
+	if row < end_row then row = row + 1 end
+
+	local flo: u64, fhi: u64 = anal.anal_xrefs_from_range(st.anal, sel_va)
+	if row < end_row then
+		wb.db_reset(&st.tmp0)
+		wb.db_push_cstr(&st.tmp0, "Xrefs From (" as *const u8)
+		wb.db_push_u64(&st.tmp0, fhi - flo)
+		wb.db_push_u8(&st.tmp0, 41 as u8)
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_BADGE, COL_BG, ATTR_BOLD))
+		row = row + 1
+	end
+	local fp: u64 = flo
+	local fshown: u64 = 0
+	while fp < fhi and fshown < 5 and row < end_row do
+		local xr: *anal.XrefRec = anal.anal_xref_from_at(st.anal, fp)
+		wb.db_reset(&st.tmp0)
+		wb.db_push_cstr(&st.tmp0, "-> " as *const u8)
+		if _va_sym_into(st.img, st.anal, xr.to_va, &st.tmp1) then
+			wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+		else
+			wb.db_push_hex0x(&st.tmp0, xr.to_va)
+		end
+		_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_SYM, COL_BG, ATTR_FGBG))
+		row = row + 1
+		fp = fp + 1
+		fshown = fshown + 1
+	end
+
+	if row < end_row then row = row + 1 end
+
+	local clo: u64, chi: u64 = anal.anal_xrefs_from_span(st.anal, f.va, f.end_va)
+	if row < end_row then
+		_draw_cstr(g, _plim(x0 + 1, row, max_x), "Callees:" as *const u8, _sty(COL_BADGE, COL_BG, ATTR_BOLD))
+		row = row + 1
+	end
+	local cp: u64 = clo
+	local cshown: u64 = 0
+	while cp < chi and cshown < 5 and row < end_row do
+		local xr: *anal.XrefRec = anal.anal_xref_from_at(st.anal, cp)
+		if xr.kind == anal.XREF_CALL then
+			wb.db_reset(&st.tmp0)
+			wb.db_push_cstr(&st.tmp0, "  " as *const u8)
+			if _va_sym_into(st.img, st.anal, xr.to_va, &st.tmp1) then
+				wb.db_push_bytes(&st.tmp0, st.tmp1.ptr as *const u8, st.tmp1.len)
+			else
+				wb.db_push_hex0x(&st.tmp0, xr.to_va)
+			end
+			_draw_span(g, _plim(x0 + 1, row, max_x), st.tmp0.ptr as *const u8, st.tmp0.len, _sty(COL_SYM, COL_BG, ATTR_FGBG))
+			row = row + 1
+			cshown = cshown + 1
+		end
+		cp = cp + 1
+	end
+
+	local scmt: *const u8 = ldr.img_annot_text(st.img, ldr.ANNOT_CMT, sel_va)
+	if (scmt as u64) ~= 0 and scmt[0] ~= 0 and row + 1 < end_row then
+		row = row + 1
+		_draw_cstr(g, _plim(x0 + 1, row, max_x), "Comment:" as *const u8, _sty(COL_CMT, COL_BG, ATTR_BOLD))
+		row = row + 1
+		if row < end_row then
+			_draw_cstr(g, _plim(x0 + 1, row, max_x), scmt, _sty(COL_CMT, COL_BG, ATTR_FGBG))
+		end
+	end
+end
+
+function _render_bottom_bar(st: *TuiState)
+	local g: *term.TermGrid = &st.grid
+	local w: u32 = st.cols
+	local row: u32 = st.rows - 1
+	_fill_row(g, 0, row, w, COL_BG_BAR, COL_FG)
+
+	if st.prompt_mode ~= PROMPT_NONE then
+		local col: u32 = 1
+		if st.prompt_mode == PROMPT_FILTER then
+			col = _draw_cstr(g, _plim(col, row, w), "/" as *const u8, _sty(COL_BADGE, COL_BG_BAR, ATTR_BOLD))
+		elseif st.prompt_mode == PROMPT_RENAME then
+			col = _draw_cstr(g, _plim(col, row, w), "Rename: " as *const u8, _sty(COL_SYM, COL_BG_BAR, ATTR_BOLD))
+		elseif st.prompt_mode == PROMPT_COMMENT then
+			col = _draw_cstr(g, _plim(col, row, w), "Comment: " as *const u8, _sty(COL_CMT, COL_BG_BAR, ATTR_BOLD))
+		elseif st.prompt_mode == PROMPT_RETYPE then
+			col = _draw_cstr(g, _plim(col, row, w), "Type: " as *const u8, _sty(COL_MNEM, COL_BG_BAR, ATTR_BOLD))
+		else
+			col = _draw_cstr(g, _plim(col, row, w), "Goto VA/Sym: " as *const u8, _sty(COL_VA, COL_BG_BAR, ATTR_BOLD))
+		end
+		local p_ptr: *const u8 = st.prompt_buf.ptr as *const u8
+		local p_len: u64 = st.prompt_buf.len
+		local avail: u64 = 0
+		if w > col + 1 then avail = (w - col - 1) as u64 end
+		if p_len > avail then
+			p_ptr = &p_ptr[p_len - avail]
+			p_len = avail
+		end
+		col = _draw_span(g, _plim(col, row, w), p_ptr, p_len, _sty(COL_PROMPT, COL_BG_BAR, ATTR_FGBG))
+		_draw_cstr(g, _plim(col, row, w), "_" as *const u8, _sty(COL_BADGE, COL_BG_BAR, ATTR_BOLD))
+		return
+	end
+
+	local col: u32 = 1
+	if st.status_buf.len > 0 then
+		col = _draw_span(g, _plim(col, row, w), st.status_buf.ptr as *const u8, st.status_buf.len, _sty(COL_SYM, COL_BG_BAR, ATTR_BOLD))
+		col = _draw_cstr(g, _plim(col, row, w), " | " as *const u8, _sty(COL_BORDER, COL_BG_BAR, ATTR_FGBG))
+	end
+	_draw_cstr(g, _plim(col, row, w), "1-4:View Tab:Focus j/k:Move Enter:Jump b:Back /:Filt H:C/Hy n:Ren ;:Cmt t:Type g:Goto s:Save q:Quit" as *const u8, _sty(COL_FG_DIM, COL_BG_BAR, ATTR_FGBG))
+end
+
+function _render_frame(st: *TuiState)
+	local t0: u64 = ostime.clock_monotonic_ns()
+
+	_render_top_bar(st)
+
+	local w: u32 = st.cols
+	local h: u32 = st.rows
+	local y_hdr: u32 = 1
+	local content_h: u32 = 0
+	if h > 3 then content_h = h - 3 end
+
+	local insp_w: u32 = 0
+	if w >= 100 then
+		if w >= 130 then insp_w = 34 else insp_w = 28 end
+	end
+	local sb_w: u32 = 0
+	if st.show_sidebar ~= 0 and w >= 50 then
+		if w >= 100 then sb_w = 28
+		elseif w >= 80 then sb_w = 24
+		else sb_w = 20
+		end
+	end
+
+	local vsty: u64 = _sty(COL_BORDER, COL_BG, ATTR_FGBG)
+	local main_x: u32 = 0
+	if sb_w > 0 then
+		_render_sidebar(st, 0, sb_w, y_hdr, content_h)
+		_draw_vline(&st.grid, sb_w, 1, h - 1, vsty)
+		main_x = sb_w + 1
+	end
+
+	local main_w: u32 = w - main_x
+	if insp_w > 0 and main_w > insp_w + 10 then
+		local insp_div: u32 = w - insp_w - 1
+		main_w = insp_div - main_x
+		_draw_vline(&st.grid, insp_div, 1, h - 1, vsty)
+		_render_inspector(st, insp_div + 1, insp_w, y_hdr, content_h)
+	end
+
+	if st.view == VIEW_DISAS then
+		_render_disas(st, main_x, main_w, y_hdr, content_h)
+	elseif st.view == VIEW_DECOMP then
+		_render_decomp(st, main_x, main_w, y_hdr, content_h)
+	elseif st.view == VIEW_CFG then
+		_render_cfg(st, main_x, main_w, y_hdr, content_h)
+	else
+		_render_doctor(st, main_x, main_w, y_hdr, content_h)
+	end
+
+	_render_bottom_bar(st)
+
+	local nbytes: isize = term.render_diff(&st.grid, st.render_buf.ptr, st.render_buf.cap as usize)
+	local retries: u32 = 0
+	while nbytes == -28 and retries < 4 do
+		st.grid.full_redraw = 1
+		local next_cap: u64 = st.render_buf.cap * 2
+		if next_cap < 65536 then next_cap = 65536 end
+		if not wb.db_ensure(&st.render_buf, next_cap) then break end
+		nbytes = term.render_diff(&st.grid, st.render_buf.ptr, st.render_buf.cap as usize)
+		retries = retries + 1
+	end
+	if st.headless == 0 and nbytes > 0 then
+		_write_fd_all(1, st.render_buf.ptr as *const u8, nbytes as u64)
+	end
+
+	local t1: u64 = ostime.clock_monotonic_ns()
+	local dt: u64 = t1 - t0
+	st.last_frame_ns = dt
+	if dt > st.max_frame_ns then st.max_frame_ns = dt end
+	st.frame_cnt = st.frame_cnt + 1
+end
+
+// ============================================================================
+// 5. Key Dispatch, Live Editing & Notes Persistence
+// ============================================================================
+
+function _save_notes_now(st: *TuiState)
+	local spath: *const u8 = st.notes_path
+	wb.db_reset(&st.tmp0)
+	if (spath as u64) == 0 or spath[0] == 0 then
+		if proj.proj_default_notes_path(st.img, &st.tmp0) then
+			spath = st.tmp0.ptr as *const u8
+		end
+	end
+	if (spath as u64) == 0 or spath[0] == 0 then
+		_set_status(st, "Save failed: no notes path" as *const u8)
+		return
+	end
+	if proj.proj_save_notes(st.img, spath) then
+		st.dirty = 0
+		wb.db_reset(&st.status_buf)
+		wb.db_push_cstr(&st.status_buf, "Saved notes to " as *const u8)
+		wb.db_push_cstr(&st.status_buf, spath)
+	else
+		wb.db_reset(&st.status_buf)
+		wb.db_push_cstr(&st.status_buf, "Save failed: " as *const u8)
+		wb.db_push_cstr(&st.status_buf, spath)
+	end
+end
+
+function _commit_prompt(st: *TuiState)
+	local mode: u32 = st.prompt_mode
+	st.prompt_mode = PROMPT_NONE
+	local p: *const u8 = st.prompt_buf.ptr as *const u8
+	local n: u64 = st.prompt_buf.len
+
+	if mode == PROMPT_FILTER then
+		if st.filtered_cnt > 0 and st.show_sidebar ~= 0 and st.cols >= 50 then
+			st.focus = FOCUS_SIDEBAR
+		end
+		_set_status(st, "Filter applied" as *const u8)
+		return
+	end
+
+	if n == 0 then
+		_set_status(st, "Cancelled" as *const u8)
+		return
+	end
+
+	if mode == PROMPT_RENAME then
+		if st.anal.func_cnt == 0 then return end
+		local target_va: u64 = 0
+		if st.focus == FOCUS_SIDEBAR and st.sb_sel < st.filtered_cnt then
+			local arr: *u64 = st.filtered_funcs.ptr as *u64
+			local sf: *anal.FuncRec = anal.anal_func_at(st.anal, arr[st.sb_sel])
+			target_va = sf.va
+		else
+			local af: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+			target_va = af.va
+		end
+		if proj.proj_rename(st.img, st.anal, target_va, p, n) then
+			st.dirty = 1
+			st.decomp_dirty = 1
+			st.cfg_dirty = 1
+			_rebuild_func_filter(st)
+			wb.db_reset(&st.status_buf)
+			wb.db_push_cstr(&st.status_buf, "Renamed to " as *const u8)
+			wb.db_push_bytes(&st.status_buf, p, n)
+		else
+			_set_status(st, "Rename failed" as *const u8)
+		end
+	elseif mode == PROMPT_COMMENT then
+		local va: u64 = _selected_va(st)
+		if proj.proj_comment(st.img, va, p, n) then
+			st.dirty = 1
+			st.decomp_dirty = 1
+			_set_status(st, "Comment added" as *const u8)
+		else
+			_set_status(st, "Comment failed" as *const u8)
+		end
+	elseif mode == PROMPT_RETYPE then
+		if st.anal.func_cnt == 0 then return end
+		local target_va: u64 = 0
+		if st.focus == FOCUS_SIDEBAR and st.sb_sel < st.filtered_cnt then
+			local arr: *u64 = st.filtered_funcs.ptr as *u64
+			local sf: *anal.FuncRec = anal.anal_func_at(st.anal, arr[st.sb_sel])
+			target_va = sf.va
+		else
+			local af: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+			target_va = af.va
+		end
+		if proj.proj_retype(st.img, target_va, p, n) then
+			st.dirty = 1
+			st.decomp_dirty = 1
+			_set_status(st, "Type updated" as *const u8)
+		else
+			_set_status(st, "Retype failed" as *const u8)
+		end
+	elseif mode == PROMPT_GOTO then
+		local ok: bool, va: u64 = _resolve_goto(st, p, n)
+		if ok and _jump_to_va(st, va, true) then
+			return
+		end
+		_set_status(st, "Goto target not found" as *const u8)
+	end
+end
+
+function _handle_prompt_key(st: *TuiState, ev: *const term.KeyEvent)
+	if ev.kind == term.KEY_ESC or (ev.kind == term.KEY_CTRL and ev.code == 99) then
+		local was_flt: bool = st.prompt_mode == PROMPT_FILTER
+		st.prompt_mode = PROMPT_NONE
+		wb.db_reset(&st.prompt_buf)
+		if was_flt then
+			wb.db_reset(&st.filter_buf)
+			_rebuild_func_filter(st)
+			_set_status(st, "Filter cleared" as *const u8)
+		else
+			_set_status(st, "Cancelled" as *const u8)
+		end
+		return
+	end
+	if ev.kind == term.KEY_ENTER then
+		_commit_prompt(st)
+		return
+	end
+	if ev.kind == term.KEY_BS then
+		if st.prompt_buf.len > 0 then
+			st.prompt_buf.len = st.prompt_buf.len - 1
+			if st.prompt_mode == PROMPT_FILTER then
+				wb.db_reset(&st.filter_buf)
+				wb.db_push_bytes(&st.filter_buf, st.prompt_buf.ptr as *const u8, st.prompt_buf.len)
+				_rebuild_func_filter(st)
+			end
+		end
+		return
+	end
+	if ev.kind == term.KEY_CHAR and ev.code >= 32 and ev.code <= 126 then
+		wb.db_push_u8(&st.prompt_buf, ev.code as u8)
+		if st.prompt_mode == PROMPT_FILTER then
+			wb.db_reset(&st.filter_buf)
+			wb.db_push_bytes(&st.filter_buf, st.prompt_buf.ptr as *const u8, st.prompt_buf.len)
+			_rebuild_func_filter(st)
+		end
+	end
+end
+
+function _move_cursor(st: *TuiState, delta: i64)
+	if st.focus == FOCUS_SIDEBAR then
+		if st.filtered_cnt == 0 then return end
+		if delta < 0 then
+			local step: u64 = (0 - delta) as u64
+			if st.sb_sel > step then st.sb_sel = st.sb_sel - step else st.sb_sel = 0 end
+		else
+			st.sb_sel = st.sb_sel + (delta as u64)
+			if st.sb_sel >= st.filtered_cnt then st.sb_sel = st.filtered_cnt - 1 end
+		end
+		return
+	end
+
+	if st.view == VIEW_DISAS then
+		if st.anal.func_cnt == 0 then return end
+		local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+		local lim: u64 = f.insn_cnt as u64
+		if lim == 0 then return end
+		if delta < 0 then
+			local step: u64 = (0 - delta) as u64
+			if st.dis_sel > step then st.dis_sel = st.dis_sel - step else st.dis_sel = 0 end
+		else
+			st.dis_sel = st.dis_sel + (delta as u64)
+			if st.dis_sel >= lim then st.dis_sel = lim - 1 end
+		end
+	elseif st.view == VIEW_DECOMP then
+		local lim: u64 = st.decomp_line_cnt
+		if lim == 0 then return end
+		if delta < 0 then
+			local step: u64 = (0 - delta) as u64
+			if st.decomp_sel > step then st.decomp_sel = st.decomp_sel - step else st.decomp_sel = 0 end
+		else
+			st.decomp_sel = st.decomp_sel + (delta as u64)
+			if st.decomp_sel >= lim then st.decomp_sel = lim - 1 end
+		end
+	elseif st.view == VIEW_CFG then
+		local lim: u64 = st.cfg_line_cnt
+		if lim == 0 then return end
+		if delta < 0 then
+			local step: u64 = (0 - delta) as u64
+			if st.cfg_sel > step then st.cfg_sel = st.cfg_sel - step else st.cfg_sel = 0 end
+		else
+			st.cfg_sel = st.cfg_sel + (delta as u64)
+			if st.cfg_sel >= lim then st.cfg_sel = lim - 1 end
+		end
+	else
+		local lim: u64 = st.doc.finding_cnt
+		if lim == 0 then return end
+		if delta < 0 then
+			local step: u64 = (0 - delta) as u64
+			if st.doc_sel > step then st.doc_sel = st.doc_sel - step else st.doc_sel = 0 end
+		else
+			st.doc_sel = st.doc_sel + (delta as u64)
+			if st.doc_sel >= lim then st.doc_sel = lim - 1 end
+		end
+	end
+end
+
+function _activate_enter(st: *TuiState)
+	if st.focus == FOCUS_SIDEBAR then
+		if st.sb_sel < st.filtered_cnt then
+			local arr: *u64 = st.filtered_funcs.ptr as *u64
+			local fidx: u64 = arr[st.sb_sel]
+			local f: *anal.FuncRec = anal.anal_func_at(st.anal, fidx)
+			_jump_to_func_va(st, fidx, f.va, true)
+			st.focus = FOCUS_MAIN
+		end
+		return
+	end
+
+	if st.view == VIEW_DISAS and st.anal.func_cnt > 0 then
+		local f: *anal.FuncRec = anal.anal_func_at(st.anal, st.active_func)
+		if st.dis_sel < (f.insn_cnt as u64) then
+			local d: *semir.DecInsn = anal.anal_insn_at(st.anal, (f.first_insn as u64) + st.dis_sel)
+			if d.target ~= 0 then
+				if not _jump_to_va(st, d.target, true) then
+					_set_status(st, "Target outside decoded functions" as *const u8)
+				end
+				return
+			end
+			local flo: u64, fhi: u64 = anal.anal_xrefs_from_range(st.anal, d.va)
+			local xp: u64 = flo
+			while xp < fhi do
+				local xr: *anal.XrefRec = anal.anal_xref_from_at(st.anal, xp)
+				if xr.kind == anal.XREF_CALL or xr.kind == anal.XREF_JMP or xr.kind == anal.XREF_JCC then
+					_jump_to_va(st, xr.to_va, true)
+					return
+				end
+				xp = xp + 1
+			end
+		end
+	elseif st.view == VIEW_DOCTOR then
+		if st.doc_ready == 0 then _ensure_doctor(st) end
+		if st.doc_sel < st.doc.finding_cnt then
+			local df: *doc.DoctorFinding = doc.doc_finding_at(st.doc, st.doc_sel)
+			if not _jump_to_va(st, df.va, true) then
+				if df.func_va ~= 0 then
+					_jump_to_va(st, df.func_va, true)
+				end
+			end
+		end
+	end
+end
+
+function _handle_key(st: *TuiState, ev: *const term.KeyEvent)
+	if ev.kind == term.KEY_NONE then return end
+	if st.prompt_mode ~= PROMPT_NONE then
+		_handle_prompt_key(st, ev)
+		return
+	end
+
+	local page: i64 = 12
+	if st.rows > 6 then page = ((st.rows - 4) / 2) as i64 end
+	if page < 4 then page = 4 end
+
+	if ev.kind == term.KEY_TAB then
+		if st.focus == FOCUS_SIDEBAR then
+			st.focus = FOCUS_MAIN
+		elseif st.show_sidebar ~= 0 and st.cols >= 50 then
+			st.focus = FOCUS_SIDEBAR
+		end
+		return
+	elseif ev.kind == term.KEY_UP then
+		_move_cursor(st, -1)
+		return
+	elseif ev.kind == term.KEY_DOWN then
+		_move_cursor(st, 1)
+		return
+	elseif ev.kind == term.KEY_PGUP then
+		_move_cursor(st, 0 - page)
+		return
+	elseif ev.kind == term.KEY_PGDN then
+		_move_cursor(st, page)
+		return
+	elseif ev.kind == term.KEY_ENTER then
+		_activate_enter(st)
+		return
+	elseif ev.kind == term.KEY_ESC or ev.kind == term.KEY_BS then
+		_pop_history(st)
+		return
+	elseif ev.kind == term.KEY_CTRL then
+		if ev.code == 99 then // Ctrl-C
+			st.running = 0
+		elseif ev.code == 117 then // Ctrl-U
+			_move_cursor(st, 0 - page)
+		elseif ev.code == 100 then // Ctrl-D
+			_move_cursor(st, page)
+		end
+		return
+	end
+
+	if ev.kind ~= term.KEY_CHAR then return end
+	local kc: u32 = ev.code
+	if kc == 113 then // 'q'
+		st.running = 0
+	elseif kc == 106 then // 'j'
+		_move_cursor(st, 1)
+	elseif kc == 107 then // 'k'
+		_move_cursor(st, -1)
+	elseif kc == 49 then // '1'
+		st.view = VIEW_DISAS
+		st.focus = FOCUS_MAIN
+	elseif kc == 50 then // '2'
+		st.view = VIEW_DECOMP
+		st.focus = FOCUS_MAIN
+	elseif kc == 51 then // '3'
+		st.view = VIEW_CFG
+		st.focus = FOCUS_MAIN
+	elseif kc == 52 then // '4'
+		st.view = VIEW_DOCTOR
+		st.focus = FOCUS_MAIN
+	elseif kc == 72 then // 'H'
+		if st.decomp_style == 0 then st.decomp_style = 1 else st.decomp_style = 0 end
+		st.decomp_dirty = 1
+		if st.decomp_style == 1 then
+			_set_status(st, "Decompiler style: Hydro" as *const u8)
+		else
+			_set_status(st, "Decompiler style: C" as *const u8)
+		end
+	elseif kc == 98 then // 'b'
+		_pop_history(st)
+	elseif kc == 47 then // '/'
+		st.prompt_mode = PROMPT_FILTER
+		wb.db_reset(&st.prompt_buf)
+		wb.db_push_bytes(&st.prompt_buf, st.filter_buf.ptr as *const u8, st.filter_buf.len)
+	elseif kc == 110 then // 'n'
+		st.prompt_mode = PROMPT_RENAME
+		wb.db_reset(&st.prompt_buf)
+	elseif kc == 59 then // ';'
+		st.prompt_mode = PROMPT_COMMENT
+		wb.db_reset(&st.prompt_buf)
+	elseif kc == 116 then // 't'
+		st.prompt_mode = PROMPT_RETYPE
+		wb.db_reset(&st.prompt_buf)
+	elseif kc == 103 then // 'g'
+		st.prompt_mode = PROMPT_GOTO
+		wb.db_reset(&st.prompt_buf)
+	elseif kc == 115 then // 's'
+		_save_notes_now(st)
+	elseif kc == 91 then // '['
+		if st.show_sidebar == 0 then
+			st.show_sidebar = 1
+		else
+			st.show_sidebar = 0
+			if st.focus == FOCUS_SIDEBAR then st.focus = FOCUS_MAIN end
+		end
+	end
+end
+
+// ============================================================================
+// 6. Deterministic Headless Key Replay & Grid Dump
+// ============================================================================
+
+function _parse_script_token(seq: *const u8, pos: u64, n: u64, ev: *term.KeyEvent): u64
+	ev.kind = term.KEY_NONE
+	ev.code = 0
+	ev.consumed = 0
+	if pos >= n then return pos end
+	local b: u8 = seq[pos]
+	if b == 60 then
+		local endp: u64 = pos + 1
+		while endp < n and seq[endp] ~= 62 and (endp - pos) < 12 do
+			endp = endp + 1
+		end
+		if endp < n and seq[endp] == 62 then
+			local tok: *const u8 = &seq[pos + 1]
+			local tlen: u64 = endp - (pos + 1)
+			if wb.span_eq_cstr(tok, tlen, "CR" as *const u8) or wb.span_eq_cstr(tok, tlen, "ENTER" as *const u8) then
+				ev.kind = term.KEY_ENTER
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "ESC" as *const u8) then
+				ev.kind = term.KEY_ESC
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "TAB" as *const u8) then
+				ev.kind = term.KEY_TAB
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "BS" as *const u8) then
+				ev.kind = term.KEY_BS
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "UP" as *const u8) then
+				ev.kind = term.KEY_UP
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "DOWN" as *const u8) then
+				ev.kind = term.KEY_DOWN
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "LEFT" as *const u8) then
+				ev.kind = term.KEY_LEFT
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "RIGHT" as *const u8) then
+				ev.kind = term.KEY_RIGHT
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "PGUP" as *const u8) then
+				ev.kind = term.KEY_PGUP
+				return endp + 1
+			elseif wb.span_eq_cstr(tok, tlen, "PGDN" as *const u8) then
+				ev.kind = term.KEY_PGDN
+				return endp + 1
+			elseif tlen == 3 and tok[0] == 67 and tok[1] == 45 then
+				ev.kind = term.KEY_CTRL
+				ev.code = tok[2] as u32
+				return endp + 1
+			end
+		end
+	end
+	if b == 13 or b == 10 then
+		ev.kind = term.KEY_ENTER
+	elseif b == 9 then
+		ev.kind = term.KEY_TAB
+	elseif b == 27 then
+		ev.kind = term.KEY_ESC
+	elseif b == 127 or b == 8 then
+		ev.kind = term.KEY_BS
+	elseif b >= 1 and b <= 26 then
+		ev.kind = term.KEY_CTRL
+		ev.code = (b as u32) + 96
+	elseif b >= 32 and b <= 126 then
+		ev.kind = term.KEY_CHAR
+		ev.code = b as u32
+	end
+	return pos + 1
+end
+
+function _dump_grid_plain(st: *TuiState)
+	local w: u64 = st.grid.width as u64
+	local h: u64 = st.grid.height as u64
+	local cells: *const term.TermCell = st.grid.back as *const term.TermCell
+	wb.db_reset(&st.tmp0)
+	if not wb.db_ensure(&st.tmp0, (w + 1) * h) then return end
+	local r: u64 = 0
+	while r < h do
+		local base: u64 = r * w
+		local c: u64 = 0
+		while c < w do
+			local glyph: u32 = cells[base + c].ch
+			if glyph < 32 or glyph > 126 then glyph = 32 end
+			wb.db_push_u8(&st.tmp0, glyph as u8)
+			c = c + 1
+		end
+		wb.db_push_u8(&st.tmp0, 10 as u8)
+		r = r + 1
+	end
+	_write_fd_all(1, st.tmp0.ptr as *const u8, st.tmp0.len)
+end
+
+function _consume_input_chunk(st: *TuiState, buf: *const u8, len: u64)
+	local comb: [96]u8
+	local lim: u64 = 0
+	local ci: u64 = 0
+	local clen: u64 = st.esc_carry_len as u64
+	if clen > 32 then clen = 32 end
+	while ci < clen do
+		comb[lim] = st.esc_carry[ci]
+		lim = lim + 1
+		ci = ci + 1
+	end
+	st.esc_carry_len = 0
+	local bi: u64 = 0
+	while bi < len and lim < 96 do
+		comb[lim] = buf[bi]
+		lim = lim + 1
+		bi = bi + 1
+	end
+
+	local pos: u64 = 0
+	while pos < lim and st.running ~= 0 do
+		local ev: term.KeyEvent
+		if comb[pos] == 27 then
+			if pos + 1 == lim then
+				if pos == 0 and lim == 1 then
+					if term.parse_key(&comb[pos], 1 as usize, &ev) then
+						_handle_key(st, &ev)
+					end
+					pos = pos + 1
+				else
+					st.esc_carry[0] = 27
+					st.esc_carry_len = 1
+					break
+				end
+			elseif comb[pos + 1] == 91 then // '[' CSI
+				local fin: u64 = pos + 2
+				while fin < lim do
+					local fb: u8 = comb[fin]
+					if fb >= 0x40 and fb <= 0x7e then break end
+					fin = fin + 1
+				end
+				if fin < lim then
+					local slen: u64 = (fin - pos) + 1
+					if term.parse_key(&comb[pos], slen as usize, &ev) and ev.consumed > 1 then
+						_handle_key(st, &ev)
+					end
+					pos = fin + 1
+				else
+					local rem: u64 = lim - pos
+					if rem < 32 then
+						local ri: u64 = 0
+						while ri < rem do
+							st.esc_carry[ri] = comb[pos + ri]
+							ri = ri + 1
+						end
+						st.esc_carry_len = rem as u32
+						break
+					else
+						pos = lim
+					end
+				end
+			elseif comb[pos + 1] == 79 then // 'O' SS3
+				if pos + 2 < lim then
+					if term.parse_key(&comb[pos], 3 as usize, &ev) and ev.consumed > 1 then
+						_handle_key(st, &ev)
+					end
+					pos = pos + 3
+				else
+					st.esc_carry[0] = comb[pos]
+					st.esc_carry[1] = comb[pos + 1]
+					st.esc_carry_len = 2
+					break
+				end
+			else
+				if term.parse_key(&comb[pos], (lim - pos) as usize, &ev) then
+					_handle_key(st, &ev)
+					if ev.consumed > 0 then
+						pos = pos + (ev.consumed as u64)
+					else
+						pos = pos + 1
+					end
+				else
+					pos = pos + 1
+				end
+			end
+		else
+			if term.parse_key(&comb[pos], (lim - pos) as usize, &ev) then
+				_handle_key(st, &ev)
+				if ev.consumed > 0 then
+					pos = pos + (ev.consumed as u64)
+				else
+					pos = pos + 1
+				end
+			else
+				pos = pos + 1
+			end
+		end
+	end
+end
+
+// ============================================================================
+// 7. Public Entrypoint (`defogger-wb tui`)
+// ============================================================================
+
+export function run_tui(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const TuiOpts): i64
+	local st: TuiState
+	if not _tui_init(&st, img, a, rep, opts) then
+		return 1
+	end
+	_rebuild_func_filter(&st)
+
+	if opts.headless ~= 0 then
+		local hw: u32 = opts.headless_w
+		local hh: u32 = opts.headless_h
+		if hw == 0 then hw = 120 end
+		if hh == 0 then hh = 36 end
+		if not _tui_resize(&st, hw, hh) then
+			_tui_free(&st)
+			return 1
+		end
+		_render_frame(&st)
+		if (opts.keys_seq as u64) ~= 0 and opts.keys_seq[0] ~= 0 then
+			local slen: u64 = wb.cstr_len(opts.keys_seq)
+			local pos: u64 = 0
+			while pos < slen and st.running ~= 0 do
+				local ev: term.KeyEvent
+				pos = _parse_script_token(opts.keys_seq, pos, slen, &ev)
+				_handle_key(&st, &ev)
+				if st.running ~= 0 then
+					_render_frame(&st)
+				end
+			end
+		end
+		_dump_grid_plain(&st)
+		if opts.bench ~= 0 then
+			wb.db_reset(&st.tmp0)
+			wb.db_push_cstr(&st.tmp0, "tui_bench: frames=" as *const u8)
+			wb.db_push_u64(&st.tmp0, st.frame_cnt)
+			wb.db_push_cstr(&st.tmp0, " last_us=" as *const u8)
+			wb.db_push_u64(&st.tmp0, st.last_frame_ns / 1000)
+			wb.db_push_cstr(&st.tmp0, " max_us=" as *const u8)
+			wb.db_push_u64(&st.tmp0, st.max_frame_ns / 1000)
+			wb.db_push_cstr(&st.tmp0, " grid=" as *const u8)
+			wb.db_push_u64(&st.tmp0, st.cols as u64)
+			wb.db_push_u8(&st.tmp0, 120 as u8)
+			wb.db_push_u64(&st.tmp0, st.rows as u64)
+			wb.db_push_u8(&st.tmp0, 10 as u8)
+			_write_fd_all(2, st.tmp0.ptr as *const u8, st.tmp0.len)
+		end
+		_tui_free(&st)
+		return 0
+	end
+
+	// Live interactive TTY mode
+	tterm.enter(&st.tctx, 0 as i32, 1 as i32)
+	local cols: u32 = 80
+	local rows: u32 = 24
+	tterm.winsize(&st.tctx, &cols, &rows)
+	if not _tui_resize(&st, cols, rows) then
+		tterm.leave(&st.tctx)
+		_tui_free(&st)
+		return 1
+	end
+
+	local inbuf: [64]u8
+	while st.running ~= 0 do
+		if tterm.take_winch() ~= 0 then
+			local nc: u32 = 80
+			local nr: u32 = 24
+			tterm.winsize(&st.tctx, &nc, &nr)
+			if nc ~= st.cols or nr ~= st.rows then
+				if not _tui_resize(&st, nc, nr) then
+					st.running = 0
+					break
+				end
+			end
+		end
+		_render_frame(&st)
+		local nread: isize = tterm.poll_read(0 as i32, &inbuf[0], 64 as usize, 100)
+		if nread < 0 then
+			break
+		end
+		if nread > 0 then
+			_consume_input_chunk(&st, &inbuf[0], nread as u64)
+		elseif st.esc_carry_len > 0 then
+			if st.esc_carry_len == 1 and st.esc_carry[0] == 27 then
+				local ev: term.KeyEvent
+				ev.kind = term.KEY_ESC
+				ev.code = 27
+				ev.consumed = 1
+				_handle_key(&st, &ev)
+			end
+			st.esc_carry_len = 0
+		end
+	end
+
+	tterm.leave(&st.tctx)
+	_tui_free(&st)
+	return 0
+end
+
+end
