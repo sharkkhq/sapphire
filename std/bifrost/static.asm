@@ -7,8 +7,24 @@ module_version 1, 0, 0
 
 import "core.asm" as core
 
-alias format_bpp   = core.format_bpp
-alias slice_buffer = core.slice_buffer
+alias format_bpp         = core.format_bpp
+alias format_is_block4x4 = core.format_is_block4x4
+alias calc_mip_levels    = core.calc_mip_levels
+alias resolve_mip_levels = core.resolve_mip_levels
+alias tex_mip_layout     = core.tex_mip_layout
+alias upload_tex_mip     = core.upload_tex_mip
+alias slice_buffer       = core.slice_buffer
+alias table_init         = core.table_init
+alias table_alloc        = core.table_alloc
+alias table_get          = core.table_get
+alias table_free         = core.table_free
+alias registry_init      = core.registry_init
+alias registry_add       = core.registry_add
+alias registry_find      = core.registry_find
+alias resolve_program    = core.resolve_program
+alias pack_clear_color   = core.pack_clear_color
+alias write_tex_table    = core.write_tex_table
+alias open_ops           = core.open_ops
 
 if_gpu amd_rdna2
 	if_abi linux
@@ -49,9 +65,9 @@ if_gpu amd_rdna2
 		alias poll              = impl.poll
 
 		region core, align=16
-			emit core.text
-			emit gmem.text
-			emit impl.core
+			emit_once core.text
+			emit_once gmem.text
+			emit_once impl.core
 		end
 	else
 		import "sim.asm" as impl
@@ -90,8 +106,8 @@ if_gpu amd_rdna2
 		alias poll              = impl.poll
 
 		region core, align=16
-			emit core.text
-			emit impl.text
+			emit_once core.text
+			emit_once impl.text
 		end
 	end
 elseif_gpu amd_rdna3
@@ -133,9 +149,9 @@ elseif_gpu amd_rdna3
 		alias poll              = impl.poll
 
 		region core, align=16
-			emit core.text
-			emit gmem.text
-			emit impl.core
+			emit_once core.text
+			emit_once gmem.text
+			emit_once impl.core
 		end
 	else
 		import "sim.asm" as impl
@@ -174,8 +190,8 @@ elseif_gpu amd_rdna3
 		alias poll              = impl.poll
 
 		region core, align=16
-			emit core.text
-			emit impl.text
+			emit_once core.text
+			emit_once impl.text
 		end
 	end
 elseif_gpu adreno_a7xx
@@ -218,8 +234,8 @@ elseif_gpu adreno_a7xx
 			alias poll              = impl.poll
 
 			region core, align=16
-				emit core.text
-				emit impl.text
+				emit_once core.text
+				emit_once impl.text
 			end
 		else
 			import "../gpu/mem.asm" as gmem
@@ -260,10 +276,10 @@ elseif_gpu adreno_a7xx
 			alias poll              = core.poll
 
 			region core, align=16
-				emit core.text
-				emit gmem.text
-				emit br.text
-				emit impl.core
+				emit_once core.text
+				emit_once gmem.text
+				emit_once br.text
+				emit_once impl.core
 			end
 		end
 	else
@@ -303,8 +319,8 @@ elseif_gpu adreno_a7xx
 		alias poll              = impl.poll
 
 		region core, align=16
-			emit core.text
-			emit impl.text
+			emit_once core.text
+			emit_once impl.text
 		end
 	end
 elseif_gpu cpu
@@ -346,9 +362,9 @@ elseif_gpu cpu
 	alias poll              = impl.poll
 
 	region core, align=16
-		emit core.text
-		emit vm.text
-		emit impl.core
+		emit_once core.text
+		emit_once vm.text
+		emit_once impl.core
 	end
 else
 	// Default / `--gpu shader_ir` / freestanding targets -> deterministic zero-syscall SIM backend
@@ -388,7 +404,7 @@ else
 	alias poll              = impl.poll
 
 	region core, align=16
-		emit core.text
-		emit impl.text
+		emit_once core.text
+		emit_once impl.text
 	end
 end

@@ -2322,8 +2322,8 @@ end
 
 // Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + tex_codec + cpu helpers
 region helpers, align=16
-	emit fb.text
-	emit smem.text
-	emit tcodec.text
-	emit text
+	emit_once fb.text
+	emit_once smem.text
+	emit_once tcodec.text
+	emit_once text
 end

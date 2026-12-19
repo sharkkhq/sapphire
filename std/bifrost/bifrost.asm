@@ -4,6 +4,7 @@
 // Zero hidden globals, zero heap allocations, zero artificial caps, 0 bytes emitted on import.
 // Caller explicitly places only the regions needed:
 //   emit bf.core      (core table/registry/dispatcher + sim backend + internal mem.text)
+//   emit bf.core_only (core table/registry/dispatcher only — hardware drivers omit sim.text)
 //   emit bf.compute   (optional compute-specific driver region)
 //   emit bf.gfx       (optional 3D graphics driver region)
 //   emit bf.swapchain (optional cross-OS zero-copy swapchain region)
@@ -14,6 +15,232 @@ import "types.asm" as bt
 import "core.asm" as core
 import "sim.asm" as sim
 import "swapchain.asm" as sw
+
+// ---- Zero-Byte Prefix-Free Re-Exports of Portable Types, Enums & Constants ----
+alias OK = bt.OK
+alias ERR_INVALID = bt.ERR_INVALID
+alias ERR_OOM = bt.ERR_OOM
+alias ERR_NO_DEVICE = bt.ERR_NO_DEVICE
+alias ERR_IO = bt.ERR_IO
+alias ERR_OVERFLOW = bt.ERR_OVERFLOW
+alias ERR_TIMEOUT = bt.ERR_TIMEOUT
+alias ERR_LOST = bt.ERR_LOST
+alias ERR_OUT_OF_DATE = bt.ERR_OUT_OF_DATE
+alias ERR_UNSUPPORTED = bt.ERR_UNSUPPORTED
+alias ERR_BUSY = bt.ERR_BUSY
+alias ERR_HAZARD = bt.ERR_HAZARD
+alias MEM_GPU = bt.MEM_GPU
+alias MEM_UPLOAD = bt.MEM_UPLOAD
+alias MEM_READBACK = bt.MEM_READBACK
+alias MEM_EXPORT = bt.MEM_EXPORT
+alias MEM_SHADER = bt.MEM_SHADER
+alias MEM_CMD = bt.MEM_CMD
+alias MEM_COHERENT = bt.MEM_COHERENT
+alias FMT_NONE = bt.FMT_NONE
+alias FMT_RGBA8 = bt.FMT_RGBA8
+alias FMT_BGRA8 = bt.FMT_BGRA8
+alias FMT_RGBA16F = bt.FMT_RGBA16F
+alias FMT_RGBA32F = bt.FMT_RGBA32F
+alias FMT_R32U = bt.FMT_R32U
+alias FMT_D32F = bt.FMT_D32F
+alias FMT_R8 = bt.FMT_R8
+alias FMT_R32F = bt.FMT_R32F
+alias FMT_RG16F = bt.FMT_RG16F
+alias FMT_RGBA8_SRGB = bt.FMT_RGBA8_SRGB
+alias FMT_RGBA8_SNORM = bt.FMT_RGBA8_SNORM
+alias FMT_BC1 = bt.FMT_BC1
+alias FMT_BC1_SRGB = bt.FMT_BC1_SRGB
+alias FMT_BC3 = bt.FMT_BC3
+alias FMT_BC3_SRGB = bt.FMT_BC3_SRGB
+alias FMT_BC4 = bt.FMT_BC4
+alias FMT_BC5 = bt.FMT_BC5
+alias FMT_BC6H_UF16 = bt.FMT_BC6H_UF16
+alias FMT_BC7 = bt.FMT_BC7
+alias FMT_BC7_SRGB = bt.FMT_BC7_SRGB
+alias FMT_ASTC_4X4 = bt.FMT_ASTC_4X4
+alias FMT_ASTC_4X4_SRGB = bt.FMT_ASTC_4X4_SRGB
+alias BLEND_OPAQUE = bt.BLEND_OPAQUE
+alias BLEND_ALPHA = bt.BLEND_ALPHA
+alias BLEND_PREMUL = bt.BLEND_PREMUL
+alias BLEND_ADDITIVE = bt.BLEND_ADDITIVE
+alias CULL_NONE = bt.CULL_NONE
+alias CULL_BACK = bt.CULL_BACK
+alias CULL_FRONT = bt.CULL_FRONT
+alias DEPTH_WRITE_AUTO = bt.DEPTH_WRITE_AUTO
+alias DEPTH_WRITE_ON = bt.DEPTH_WRITE_ON
+alias DEPTH_WRITE_OFF = bt.DEPTH_WRITE_OFF
+alias GFX_FLAG_DEPTH_NO_WRITE = bt.GFX_FLAG_DEPTH_NO_WRITE
+alias GFX_FLAG_ALPHA_KILL = bt.GFX_FLAG_ALPHA_KILL
+alias IDX_NONE = bt.IDX_NONE
+alias IDX_U16 = bt.IDX_U16
+alias IDX_U32 = bt.IDX_U32
+alias FILTER_NEAREST = bt.FILTER_NEAREST
+alias FILTER_LINEAR = bt.FILTER_LINEAR
+alias FILTER_MIP_NONE = bt.FILTER_MIP_NONE
+alias FILTER_MIP_NEAREST = bt.FILTER_MIP_NEAREST
+alias FILTER_MIP_LINEAR = bt.FILTER_MIP_LINEAR
+alias FILTER_ANISO_2X = bt.FILTER_ANISO_2X
+alias FILTER_ANISO_4X = bt.FILTER_ANISO_4X
+alias FILTER_ANISO_8X = bt.FILTER_ANISO_8X
+alias FILTER_ANISO_16X = bt.FILTER_ANISO_16X
+alias FILTER_MAG_NEAREST = bt.FILTER_MAG_NEAREST
+alias FILTER_MAG_LINEAR = bt.FILTER_MAG_LINEAR
+alias FILTER_NEAREST_MIPMAP_NEAREST = bt.FILTER_NEAREST_MIPMAP_NEAREST
+alias FILTER_LINEAR_MIPMAP_NEAREST = bt.FILTER_LINEAR_MIPMAP_NEAREST
+alias FILTER_NEAREST_MIPMAP_LINEAR = bt.FILTER_NEAREST_MIPMAP_LINEAR
+alias FILTER_LINEAR_MIPMAP_LINEAR = bt.FILTER_LINEAR_MIPMAP_LINEAR
+alias MIP_LEVELS_AUTO = bt.MIP_LEVELS_AUTO
+alias MIP_LAYOUT_LINEAR = bt.MIP_LAYOUT_LINEAR
+alias MIP_LAYOUT_AMD_SW4KB_S = bt.MIP_LAYOUT_AMD_SW4KB_S
+alias MIP_LAYOUT_ADRENO_LIN = bt.MIP_LAYOUT_ADRENO_LIN
+alias LOAD_KEEP = bt.LOAD_KEEP
+alias LOAD_CLEAR = bt.LOAD_CLEAR
+alias LOAD_DISCARD = bt.LOAD_DISCARD
+alias STORE_KEEP = bt.STORE_KEEP
+alias STORE_DISCARD = bt.STORE_DISCARD
+alias QUEUE_GFX = bt.QUEUE_GFX
+alias QUEUE_COMPUTE = bt.QUEUE_COMPUTE
+alias STAGE_VERTEX = bt.STAGE_VERTEX
+alias STAGE_FRAGMENT = bt.STAGE_FRAGMENT
+alias STAGE_COMPUTE = bt.STAGE_COMPUTE
+alias STAGE_ALL_GFX = bt.STAGE_ALL_GFX
+alias STAGE_ALL = bt.STAGE_ALL
+alias STAGE_VS_BUF = bt.STAGE_VS_BUF
+alias BARRIER_COMPUTE = bt.BARRIER_COMPUTE
+alias BARRIER_TO_GFX = bt.BARRIER_TO_GFX
+alias BARRIER_TO_INDIRECT = bt.BARRIER_TO_INDIRECT
+alias BARRIER_TO_COMPUTE = bt.BARRIER_TO_COMPUTE
+alias BARRIER_GFX = bt.BARRIER_GFX
+alias BARRIER_TO_HOST = bt.BARRIER_TO_HOST
+alias BARRIER_ALL = bt.BARRIER_ALL
+alias POWER_HIGH = bt.POWER_HIGH
+alias POWER_LOW = bt.POWER_LOW
+alias POWER_ANY = bt.POWER_ANY
+alias PRESENT_MAILBOX = bt.PRESENT_MAILBOX
+alias PRESENT_FIFO = bt.PRESENT_FIFO
+alias PRESENT_IMMEDIATE = bt.PRESENT_IMMEDIATE
+alias BACKEND_AUTO = bt.BACKEND_AUTO
+alias BACKEND_SIM = bt.BACKEND_SIM
+alias BACKEND_AMD = bt.BACKEND_AMD
+alias BACKEND_INTEL = bt.BACKEND_INTEL
+alias BACKEND_NVIDIA = bt.BACKEND_NVIDIA
+alias BACKEND_ADRENO = bt.BACKEND_ADRENO
+alias BACKEND_METAL = bt.BACKEND_METAL
+alias BACKEND_FALLBACK = bt.BACKEND_FALLBACK
+alias BACKEND_CPU = bt.BACKEND_CPU
+alias BACKEND_CUSTOM = bt.BACKEND_CUSTOM
+alias PROG_NATIVE = bt.PROG_NATIVE
+alias PROG_SHADER_IR = bt.PROG_SHADER_IR
+alias PROG_SHADER_IR2 = bt.PROG_SHADER_IR2
+alias PROG_BUNDLE = bt.PROG_BUNDLE
+alias CAP_GFX = bt.CAP_GFX
+alias CAP_BCN = bt.CAP_BCN
+alias CAP_ASTC = bt.CAP_ASTC
+alias CAP_HOST_WC = bt.CAP_HOST_WC
+alias DEV_FLAG_VALIDATE_PM4 = bt.DEV_FLAG_VALIDATE_PM4
+alias DEV_FLAG_REQUIRE_GFX = bt.DEV_FLAG_REQUIRE_GFX
+alias DEV_FLAG_REQUIRE_MRT = bt.DEV_FLAG_REQUIRE_MRT
+alias DEV_FLAG_DETERMINISTIC = bt.DEV_FLAG_DETERMINISTIC
+alias ISA_NONE = bt.ISA_NONE
+alias ISA_CPU_SSE2 = bt.ISA_CPU_SSE2
+alias ISA_CPU_AVX2 = bt.ISA_CPU_AVX2
+alias ISA_CPU_NEON = bt.ISA_CPU_NEON
+alias ISA_SHADER_IR = bt.ISA_SHADER_IR
+alias ISA_AMD_RDNA2 = bt.ISA_AMD_RDNA2
+alias ISA_AMD_RDNA3 = bt.ISA_AMD_RDNA3
+alias ISA_ADRENO_A7XX = bt.ISA_ADRENO_A7XX
+alias ISA_APPLE_MSL = bt.ISA_APPLE_MSL
+alias ISA_INTEL_GEN9 = bt.ISA_INTEL_GEN9
+alias ISA_INTEL_GEN12 = bt.ISA_INTEL_GEN12
+alias ISA_INTEL_XE = bt.ISA_INTEL_XE
+alias ISA_INTEL_XE2 = bt.ISA_INTEL_XE2
+alias ISA_NVIDIA_SM70 = bt.ISA_NVIDIA_SM70
+alias ISA_NVIDIA_SM80 = bt.ISA_NVIDIA_SM80
+alias SWAPCHAIN_DMABUF = bt.SWAPCHAIN_DMABUF
+alias CMD_FLAG_HAS_GFX = bt.CMD_FLAG_HAS_GFX
+alias CMD_FLAG_HAS_COMPUTE = bt.CMD_FLAG_HAS_COMPUTE
+alias CMD_FLAG_HAS_CS_INDIRECT = bt.CMD_FLAG_HAS_CS_INDIRECT
+alias COPY_BUF_TO_BUF = bt.COPY_BUF_TO_BUF
+alias COPY_BUF_TO_TEX = bt.COPY_BUF_TO_TEX
+alias COPY_TEX_TO_BUF = bt.COPY_TEX_TO_BUF
+alias COPY_FILL_U32 = bt.COPY_FILL_U32
+alias Handle = bt.Handle
+alias Viewport = bt.Viewport
+alias Rect = bt.Rect
+alias Adapter = bt.Adapter
+alias Caps = bt.Caps
+alias Slab = bt.Slab
+alias Buffer = bt.Buffer
+alias BufferDesc = bt.BufferDesc
+alias Texture = bt.Texture
+alias TextureDesc = bt.TextureDesc
+alias Program = bt.Program
+alias ProgramEntry = bt.ProgramEntry
+alias ComputeDesc = bt.ComputeDesc
+alias GfxDesc = bt.GfxDesc
+alias Attach = bt.Attach
+alias Pass = bt.Pass
+alias Draw = bt.Draw
+alias IndirectDrawCmd = bt.IndirectDrawCmd
+alias IndirectDraw = bt.IndirectDraw
+alias Dispatch = bt.Dispatch
+alias Copy = bt.Copy
+alias Fence = bt.Fence
+alias Submit = bt.Submit
+alias Cmd = bt.Cmd
+alias Backbuffer = bt.Backbuffer
+alias SwapSlot = bt.SwapSlot
+alias SwapchainDesc = bt.SwapchainDesc
+alias Swapchain = bt.Swapchain
+alias DeviceDesc = bt.DeviceDesc
+alias DriverOps = bt.DriverOps
+alias Device = bt.Device
+alias ResSlot = bt.ResSlot
+alias ResTable = bt.ResTable
+alias DriverEntry = bt.DriverEntry
+alias DriverRegistry = bt.DriverRegistry
+alias TEX_SLOT_STRIDE = bt.TEX_SLOT_STRIDE
+alias TexBinding = bt.TexBinding
+alias MipLayout = bt.MipLayout
+alias TexMipUpload = bt.TexMipUpload
+alias DARWIN_CTX_MAGIC = bt.DARWIN_CTX_MAGIC
+alias DarwinCtx = bt.DarwinCtx
+
+// Plain .asm enums are not modeled by Hydro's interop scanner; guard enum re-exports so
+// single-import Hydro facades skip them while Sapphire & Sapphire-assembled .hydro see them.
+BF_REEXPORT_ENUMS = 1
+if_const BF_REEXPORT_ENUMS
+	alias Status = bt.Status
+	alias Mem = bt.Mem
+	alias Format = bt.Format
+	alias Blend = bt.Blend
+	alias Cull = bt.Cull
+	alias Front = bt.Front
+	alias Compare = bt.Compare
+	alias DepthWrite = bt.DepthWrite
+	alias GfxFlags = bt.GfxFlags
+	alias Topology = bt.Topology
+	alias IndexType = bt.IndexType
+	alias Filter = bt.Filter
+	alias Wrap = bt.Wrap
+	alias Load = bt.Load
+	alias Store = bt.Store
+	alias Queue = bt.Queue
+	alias Stage = bt.Stage
+	alias Barrier = bt.Barrier
+	alias Power = bt.Power
+	alias PresentMode = bt.PresentMode
+	alias BackendKind = bt.BackendKind
+	alias ProgramKind = bt.ProgramKind
+	alias CapFlags = bt.CapFlags
+	alias DeviceFlags = bt.DeviceFlags
+	alias IsaId = bt.IsaId
+	alias SwapchainFlags = bt.SwapchainFlags
+	alias ResKind = bt.ResKind
+	alias CmdState = bt.CmdState
+	alias SwapSlotState = bt.SwapSlotState
+	alias CopyKind = bt.CopyKind
+end
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_bpp         = core.format_bpp
@@ -219,10 +446,14 @@ end
 
 // ---- Composable Zero-Overhead Regions ----
 
+region core_only, align=16
+	emit_once core.text
+end
+
 region core, align=16
-	emit core.text
-	emit sim.text
-	emit text
+	emit_once core.text
+	emit_once sim.text
+	emit_once text
 end
 
 region compute, align=16
@@ -232,5 +463,5 @@ region gfx, align=16
 end
 
 region swapchain, align=16
-	emit sw.text
+	emit_once sw.text
 end

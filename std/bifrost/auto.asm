@@ -284,36 +284,36 @@ end
 
 // Composable Layer 2 regions
 region core, align=16
-	emit bf.core
-	emit vm.text
+	emit_once bf.core
+	emit_once vm.text
 if_abi linux
-	emit gmem.text
+	emit_once gmem.text
 elseif_abi win64_a64
-	emit gmem.text
+	emit_once gmem.text
 end
-	emit xport.text
-	emit gpu_br.text
-	emit amd_drv.core
-	emit intel_drv.core
-	emit nv_drv.core
-	emit adreno_drv.core
-	emit metal_drv.core
-	emit cpu_drv.core
-	emit text
+	emit_once xport.text
+	emit_once gpu_br.text
+	emit_once amd_drv.core
+	emit_once intel_drv.core
+	emit_once nv_drv.core
+	emit_once adreno_drv.core
+	emit_once metal_drv.core
+	emit_once cpu_drv.core
+	emit_once text
 end
 
 // Composable Win64 PE64 import regions (0 bytes on non-Win64)
 region pe_iat, align=8
-	emit cpu_drv.pe_iat
-	emit adreno_drv.pe_iat
+	emit_once cpu_drv.pe_iat
+	emit_once adreno_drv.pe_iat
 end
 
 region pe_idt, align=4
-	emit cpu_drv.pe_idt
-	emit adreno_drv.pe_idt
+	emit_once cpu_drv.pe_idt
+	emit_once adreno_drv.pe_idt
 end
 
 region pe_rdata, align=8
-	emit cpu_drv.pe_rdata
-	emit adreno_drv.pe_rdata
+	emit_once cpu_drv.pe_rdata
+	emit_once adreno_drv.pe_rdata
 end

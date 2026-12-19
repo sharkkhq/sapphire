@@ -14,6 +14,7 @@ import "intel/cmd.asm" as icmd
 import "intel/compute.asm" as ics
 import "intel/gfx.asm" as igfx
 import "backend/intel_drm.asm" as be
+import "../mem.asm" as mem
 
 GpuDevice_SIZE = be.GpuDevice.SIZE
 DEFAULT_GEN    = mi.IntelGen.GEN12
@@ -54,19 +55,20 @@ alias classify_pci_id    = be.classify_pci_id
 alias va_bump            = be.va_bump
 
 region core, align=16
-	emit icmd.text
-	emit ics.text
-	emit be.core
+	emit_once mem.text
+	emit_once icmd.text
+	emit_once ics.text
+	emit_once be.core
 end
 
 region compute, align=16
-	emit be.compute
+	emit_once be.compute
 end
 
 region text, align=16
 end
 
 region gfx, align=16
-	emit igfx.text
-	emit be.gfx
+	emit_once igfx.text
+	emit_once be.gfx
 end

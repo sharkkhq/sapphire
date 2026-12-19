@@ -153,7 +153,8 @@ emit oswin.text
 emit bfa.core
 emit bf.swapchain
 emit wp.text
-emit three.text
+emit_once three.math
+emit_once three.scene
 emit app.text
 
 // Hardware GPU shader bundle
