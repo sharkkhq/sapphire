@@ -358,21 +358,23 @@ export struct Progs253
 	game_tex_fs:      bt.Program
 	game_tex_pick_fs: bt.Program
 	pick_only_fs:     bt.Program
+	pick_only_tex_fs: bt.Program
 end
 
 export struct Report253
-	color_hash:     u64
-	pick_hash:      u64
-	front_bgra:     u32
-	front_pick:     u32
-	cutout_bgra:    u32
-	cutout_pick:    u32
-	bg_pick:        u32
-	ondemand_front: u32
-	ondemand_back:  u32
-	ondemand_miss:  u32
-	max_aniso:      u32
-	res_alive:      u32
+	color_hash:      u64
+	pick_hash:       u64
+	front_bgra:      u32
+	front_pick:      u32
+	cutout_bgra:     u32
+	cutout_pick:     u32
+	bg_pick:         u32
+	ondemand_front:  u32
+	ondemand_back:   u32
+	ondemand_cutout: u32
+	ondemand_miss:   u32
+	max_aniso:       u32
+	res_alive:       u32
 end
 
 export struct State253
@@ -681,10 +683,11 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	local td_pck: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_R32U, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
 	if bf.new_texture(&st.dev, &td_pck, &pick_tex) ~= bt.OK then return 62 end
 
-	// ---- Pipelines: 1-MRT game_tex_fs, 2-MRT game_tex_pick_fs, 1-MRT R32U pick_only_fs ----
-	local pipe_tex:       bt.Handle
-	local pipe_tex_pick:  bt.Handle
-	local pipe_pick_only: bt.Handle
+	// ---- Pipelines: 1-MRT game_tex_fs, 2-MRT game_tex_pick_fs, 1-MRT R32U pick_only_fs & pick_only_tex_fs ----
+	local pipe_tex:           bt.Handle
+	local pipe_tex_pick:      bt.Handle
+	local pipe_pick_only:     bt.Handle
+	local pipe_pick_only_tex: bt.Handle
 
 	local gd: bt.GfxDesc = {
 		vs = progs.game_tex_vs, fs = progs.game_tex_fs,
@@ -715,6 +718,16 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	}
 	gd.color_fmt[0] = bt.FMT_R32U
 	if bf.new_gfx(&st.dev, &gd, &pipe_pick_only) ~= bt.OK then return 65 end
+
+	gd = {
+		vs = progs.game_tex_vs, fs = progs.pick_only_tex_fs,
+		color_count = 1, depth_fmt = bt.FMT_D32F,
+		cull = bt.CULL_NONE, depth_cmp = 1, depth_write = 1,
+		vb_stride = ergo.VERTEX_STRIDE,
+		flags = bt.GFX_FLAG_ALPHA_KILL, ..0
+	}
+	gd.color_fmt[0] = bt.FMT_R32U
+	if bf.new_gfx(&st.dev, &gd, &pipe_pick_only_tex) ~= bt.OK then return 67 end
 
 	// ---- Init Renderer & Scene ----
 	local rcfg: ergo.RendererConfigEx = {
@@ -844,6 +857,7 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 		end
 
 		st.renderer:set_cpu_pick_pipe(pack_handle(&pipe_pick_only), depth_tex.cpu_va, depth_tex.pitch)
+		st.renderer:set_cpu_pick_tex_pipe(pack_handle(&pipe_pick_only_tex))
 		if st.renderer.cpu_pick_on_demand ~= 1 then return 81 end
 
 		if st.renderer:render_to_target(&st.scene, &st.cam, pack_handle(&col_tex.handle), &fence) ~= bt.OK then return 82 end
@@ -853,13 +867,15 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 		if read_px(pick_tex.cpu_va, pick_tex.pitch, 20, 20) ~= 0 then return 84 end
 
 		local h_before = st.renderer:snap_hash(&st.scene)
-		rep.ondemand_front = ergo.renderer_pick_at(&st.renderer, &st.scene, &st.cam, 20, 20)
-		rep.ondemand_back  = ergo.renderer_pick_at(&st.renderer, &st.scene, &st.cam, 12, 32)
-		rep.ondemand_miss  = ergo.renderer_pick_query(&st.renderer, &st.scene, &st.cam, (2 as u64) | ((2 as u64) << 32))
+		rep.ondemand_front  = ergo.renderer_pick_at(&st.renderer, &st.scene, &st.cam, 20, 20)
+		rep.ondemand_back   = ergo.renderer_pick_at(&st.renderer, &st.scene, &st.cam, 12, 32)
+		rep.ondemand_cutout = ergo.renderer_pick_at(&st.renderer, &st.scene, &st.cam, 32, 32)
+		rep.ondemand_miss   = ergo.renderer_pick_query(&st.renderer, &st.scene, &st.cam, (2 as u64) | ((2 as u64) << 32))
 
-		if rep.ondemand_front ~= 0x00100001 then return 85 end
-		if rep.ondemand_back  ~= 0x00200002 then return 86 end
-		if rep.ondemand_miss  ~= 0 then return 87 end
+		if rep.ondemand_front  ~= 0x00100001 then return 85 end
+		if rep.ondemand_back   ~= 0x00200002 then return 86 end
+		if rep.ondemand_cutout ~= 0x00200002 then return 89 end
+		if rep.ondemand_miss   ~= 0 then return 87 end
 
 		local h_after = st.renderer:snap_hash(&st.scene)
 		if h_after ~= h_before then return 88 end
@@ -867,6 +883,7 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 
 	// ---- Clean teardown & assert dev.res_alive == 0 ----
 	st.renderer:destroy()
+	bf.free_pipeline(&st.dev, pack_handle(&pipe_pick_only_tex))
 	bf.free_pipeline(&st.dev, pack_handle(&pipe_pick_only))
 	bf.free_pipeline(&st.dev, pack_handle(&pipe_tex_pick))
 	bf.free_pipeline(&st.dev, pack_handle(&pipe_tex))
@@ -1015,6 +1032,14 @@ _start:
 			movi @a4, s_po_fs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
+
+			addr.near @a0, g_progs + rt253.Progs253.pick_only_tex_fs
+			addr.near @a1, s_pot_fs_amd
+			movi @a2, s_pot_fs_amd.SIZE
+			movi @a3, s_pot_fs_amd.FULLREGS
+			movi @a4, s_pot_fs_amd.CONSTVEC4S
+			a5 = bt.ISA_AMD_RDNA2
+			invoke _fill_prog
 		else
 			addr.near @a0, g_progs + rt253.Progs253.game_tex_vs
 			addr.near @a1, s_gt_vs_cpu
@@ -1045,6 +1070,14 @@ _start:
 			movi @a2, s_po_fs_cpu.SIZE
 			movi @a3, s_po_fs_cpu.FULLREGS
 			movi @a4, s_po_fs_cpu.CONSTVEC4S
+			a5 = TEST_CPU_ISA
+			invoke _fill_prog
+
+			addr.near @a0, g_progs + rt253.Progs253.pick_only_tex_fs
+			addr.near @a1, s_pot_fs_cpu
+			movi @a2, s_pot_fs_cpu.SIZE
+			movi @a3, s_pot_fs_cpu.FULLREGS
+			movi @a4, s_pot_fs_cpu.CONSTVEC4S
 			a5 = TEST_CPU_ISA
 			invoke _fill_prog
 		end
@@ -1100,6 +1133,12 @@ _start:
 		a2:32 = mem32[a2 + rt253.Report253.cutout_pick]
 		invoke _print_kv
 
+		addr.near @a0, str_od_cutout
+		a1 = 18
+		addr.near @a2, g_rep
+		a2:32 = mem32[a2 + rt253.Report253.ondemand_cutout]
+		invoke _print_kv
+
 		addr.near @a0, str_max_aniso
 		a1 = 12
 		addr.near @a2, g_rep
@@ -1122,6 +1161,7 @@ str_front_bgra:  byte "FRONT_BGRA=0x"
 str_cutout_bgra: byte "CUTOUT_BGRA=0x"
 str_front_pick:  byte "FRONT_PICK=0x"
 str_cutout_pick: byte "CUTOUT_PICK=0x"
+str_od_cutout:   byte "ONDEMAND_CUTOUT=0x"
 str_max_aniso:   byte "MAX_ANISO=0x"
 str_res_alive:   byte "RES_ALIVE=0x"
 str_nl:          byte 10
@@ -1141,6 +1181,7 @@ s_gt_vs_amd:  emit sh.game_tex_vs      as amd_rdna2
 s_gt_fs_amd:  emit sh.game_tex_fs      as amd_rdna2
 s_gtp_fs_amd: emit sh.game_tex_pick_fs as amd_rdna2
 s_po_fs_amd:  emit sh.pick_only_fs     as amd_rdna2
+s_pot_fs_amd: emit sh.pick_only_tex_fs as amd_rdna2
 
 if_arch x86
 	align 16
@@ -1148,12 +1189,14 @@ if_arch x86
 	s_gt_fs_cpu:  emit sh.game_tex_fs      as cpu_x64_avx2
 	s_gtp_fs_cpu: emit sh.game_tex_pick_fs as cpu_x64_avx2
 	s_po_fs_cpu:  emit sh.pick_only_fs     as cpu_x64_avx2
+	s_pot_fs_cpu: emit sh.pick_only_tex_fs as cpu_x64_avx2
 else
 	align 16
 	s_gt_vs_cpu:  emit sh.game_tex_vs      as cpu_a64_neon
 	s_gt_fs_cpu:  emit sh.game_tex_fs      as cpu_a64_neon
 	s_gtp_fs_cpu: emit sh.game_tex_pick_fs as cpu_a64_neon
 	s_po_fs_cpu:  emit sh.pick_only_fs     as cpu_a64_neon
+	s_pot_fs_cpu: emit sh.pick_only_tex_fs as cpu_a64_neon
 end
 
 align 4096

@@ -500,6 +500,7 @@ export struct Renderer
 	depth_cpu_va:       u64
 	depth_pitch:        u32
 	cpu_pick_on_demand: u32
+	pick_only_tex_pipe: bt.Handle
 end
 
 struct FrameUniformTail
@@ -2766,11 +2767,13 @@ function renderer_init_core(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain,
 	self.sort_cap           = 0
 	self._pad_r2            = 0
 	self.pso_cache          = nil
-	self.pick_only_pipe.id  = 0
-	self.pick_only_pipe.gen = 0
-	self.depth_cpu_va       = 0
-	self.depth_pitch        = 0
-	self.cpu_pick_on_demand = 0
+	self.pick_only_pipe.id      = 0
+	self.pick_only_pipe.gen     = 0
+	self.depth_cpu_va           = 0
+	self.depth_pitch            = 0
+	self.cpu_pick_on_demand     = 0
+	self.pick_only_tex_pipe.id  = 0
+	self.pick_only_tex_pipe.gen = 0
 
 	if self.clear_bgra == 0 then
 		self.clear_bgra = 0xFF141822
@@ -2969,7 +2972,20 @@ export function Renderer.set_cpu_pick_pipe(self: *Renderer, pick_only_h: u64, de
 	self.pick_only_pipe.gen = p_gen
 	self.depth_cpu_va       = depth_cpu_va
 	self.depth_pitch        = depth_pitch
-	if p_gen ~= 0 and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
+	if (self.pick_only_pipe.gen ~= 0 or self.pick_only_tex_pipe.gen ~= 0) and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
+		self.cpu_pick_on_demand = 1
+	else
+		self.cpu_pick_on_demand = 0
+	end
+end
+
+export function Renderer.set_cpu_pick_tex_pipe(self: *Renderer, pick_only_tex_h: u64)
+	if self == nil or self.dev == nil then return end
+	local p_id  = (pick_only_tex_h & 0xFFFFFFFF) as u32
+	local p_gen = (pick_only_tex_h >> 32) as u32
+	self.pick_only_tex_pipe.id  = p_id
+	self.pick_only_tex_pipe.gen = p_gen
+	if (self.pick_only_pipe.gen ~= 0 or self.pick_only_tex_pipe.gen ~= 0) and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
 		self.cpu_pick_on_demand = 1
 	else
 		self.cpu_pick_on_demand = 0
@@ -3129,8 +3145,12 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	mp[2] = wp[2]
 
 	// Zero-collision bottom row of model (never read by basic/standard/game VS):
-	// model[12] = mat.flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = 1.0
-	local flg_bits: FloatBits = { u = nd.mat.flags }
+	// model[12] = eff_flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = 1.0
+	local eff_flags: u32 = nd.mat.flags
+	if nd.mat.alpha_cutoff > 0.0 then
+		eff_flags = eff_flags | MAT_FLG_ALPHA_KILL
+	end
+	local flg_bits: FloatBits = { u = eff_flags }
 	u.model[12] = flg_bits.f
 	u.model[13] = tail.pt_inv_range2
 	u.model[14] = nd.mat.alpha_cutoff
@@ -3159,7 +3179,7 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	dst_l[2] = src_l[2]
 	dst_l[3] = src_l[3]
 
-	u.extra[0] = (nd.mat.kind & 0xFF) | ((tail.active_lights & 0xFFF) << 8) | ((nd.mat.flags & 0xFFF) << 20)
+	u.extra[0] = (nd.mat.kind & 0xFF) | ((tail.active_lights & 0xFFF) << 8) | ((eff_flags & 0xFFF) << 20)
 	u.extra[1] = tail.fog_packed
 	u.extra[2] = nd.pick_id
 	u.extra[3] = tail.fog_inv_bits
@@ -3805,7 +3825,7 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 	if (r.pick_pitch as u64) < (r.pick_w as u64) * 4 then
 		return 0
 	end
-	if r.cpu_pick_on_demand == 0 or r.pick_only_pipe.gen == 0 or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
+	if r.cpu_pick_on_demand == 0 or (r.pick_only_pipe.gen == 0 and r.pick_only_tex_pipe.gen == 0) or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
 		return renderer_pick_sample(r, x, y)
 	end
 	if r.ubo_slab.cpu_va == 0 or r.ib_slab.cpu_va == 0 then
@@ -3917,70 +3937,77 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 				end
 			end
 			if keep then
-				local ubo_va = alloc_node_ubo(r, nd, &cam.vp, &tail, ubo_base, r.ubo_slot_bytes)
-				if ubo_va == 0 then
-					if drawn > 0 then bf.end_pass(&cmd) end
-					r.ubo_cursor = saved_ubo_cursor
-					r.ib_buf = saved_ib_buf
-					return 0
+				local use_pipe: *const bt.Handle = &r.pick_only_pipe
+				// Only route textured nodes to pick_only_tex_pipe (never sample stale slot-0 descriptor on untextured nodes!)
+				if r.pick_only_tex_pipe.gen ~= 0 and nd.mat.tex_table_va ~= 0 and (r.pick_only_pipe.gen == 0 or nd.mat.alpha_cutoff > 0.0 or (nd.mat.flags & MAT_FLG_ALPHA_KILL) ~= 0) then
+					use_pipe = &r.pick_only_tex_pipe
 				end
-				if drawn == 0 then
-					local rc = bf.slice_buffer(&r.ib_slab, ib_off, r.ib_slot_bytes, &r.ib_buf)
-					if rc ~= bt.OK then
+				if use_pipe.gen ~= 0 then
+					local ubo_va = alloc_node_ubo(r, nd, &cam.vp, &tail, ubo_base, r.ubo_slot_bytes)
+					if ubo_va == 0 then
+						if drawn > 0 then bf.end_pass(&cmd) end
 						r.ubo_cursor = saved_ubo_cursor
 						r.ib_buf = saved_ib_buf
 						return 0
 					end
-					rc = bf.begin(r.dev, &cmd, &r.ib_buf)
-					if rc ~= bt.OK then
-						r.ubo_cursor = saved_ubo_cursor
-						r.ib_buf = saved_ib_buf
-						return 0
+					if drawn == 0 then
+						local rc = bf.slice_buffer(&r.ib_slab, ib_off, r.ib_slot_bytes, &r.ib_buf)
+						if rc ~= bt.OK then
+							r.ubo_cursor = saved_ubo_cursor
+							r.ib_buf = saved_ib_buf
+							return 0
+						end
+						rc = bf.begin(r.dev, &cmd, &r.ib_buf)
+						if rc ~= bt.OK then
+							r.ubo_cursor = saved_ubo_cursor
+							r.ib_buf = saved_ib_buf
+							return 0
+						end
+						local pass: bt.Pass = {
+							color_count = 1,
+							depth_tex   = r.depth_tex,
+							depth_load  = depth_load,
+							depth_store = bt.STORE_KEEP,
+							clear_depth = cdepth,
+							..0
+						}
+						pass.color[0].tex     = r.pick_tex
+						pass.color[0].load    = bt.LOAD_KEEP
+						pass.color[0].store   = bt.STORE_KEEP
+						pass.color[0].clear_r = 0.0
+						pass.vp.x = 0
+						pass.vp.y = 0
+						pass.vp.w = r.pick_w
+						pass.vp.h = r.pick_h
+						rc = bf.begin_pass(&cmd, &pass)
+						if rc ~= bt.OK then
+							r.ubo_cursor = saved_ubo_cursor
+							r.ib_buf = saved_ib_buf
+							return 0
+						end
+						local sc_rect: bt.Rect = {
+							x = qx as i32,
+							y = qy as i32,
+							w = qw,
+							h = qh
+						}
+						rc = bf.scissor(&cmd, &sc_rect)
+						if rc ~= bt.OK then
+							bf.end_pass(&cmd)
+							r.ubo_cursor = saved_ubo_cursor
+							r.ib_buf = saved_ib_buf
+							return 0
+						end
 					end
-					local pass: bt.Pass = {
-						color_count = 1,
-						depth_tex   = r.depth_tex,
-						depth_load  = depth_load,
-						depth_store = bt.STORE_KEEP,
-						clear_depth = cdepth,
-						..0
-					}
-					pass.color[0].tex     = r.pick_tex
-					pass.color[0].load    = bt.LOAD_KEEP
-					pass.color[0].store   = bt.STORE_KEEP
-					pass.color[0].clear_r = 0.0
-					pass.vp.x = 0
-					pass.vp.y = 0
-					pass.vp.w = r.pick_w
-					pass.vp.h = r.pick_h
-					rc = bf.begin_pass(&cmd, &pass)
-					if rc ~= bt.OK then
-						r.ubo_cursor = saved_ubo_cursor
-						r.ib_buf = saved_ib_buf
-						return 0
-					end
-					local sc_rect: bt.Rect = {
-						x = qx as i32,
-						y = qy as i32,
-						w = qw,
-						h = qh
-					}
-					rc = bf.scissor(&cmd, &sc_rect)
-					if rc ~= bt.OK then
+					local drc = emit_node_draw(r, &cmd, nd, use_pipe, ubo_va)
+					if drc ~= bt.OK then
 						bf.end_pass(&cmd)
 						r.ubo_cursor = saved_ubo_cursor
 						r.ib_buf = saved_ib_buf
 						return 0
 					end
+					drawn = drawn + 1
 				end
-				local drc = emit_node_draw(r, &cmd, nd, &r.pick_only_pipe, ubo_va)
-				if drc ~= bt.OK then
-					bf.end_pass(&cmd)
-					r.ubo_cursor = saved_ubo_cursor
-					r.ib_buf = saved_ib_buf
-					return 0
-				end
-				drawn = drawn + 1
 			end
 		end
 	end
@@ -4122,7 +4149,7 @@ end
 end
 
 region text
-	asm [=[	emit math
-	emit tex2d
-	emit scene]=]
+	asm [=[	emit_once math
+	emit_once tex2d
+	emit_once scene]=]
 end

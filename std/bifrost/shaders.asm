@@ -1945,6 +1945,100 @@ shader fragment game_tex_pick_fs
 	end_shader
 end
 
+shader fragment pick_only_tex_fs
+	uniform u_0 @ 0
+	uniform u_1 @ 1
+	uniform u_2 @ 2
+	uniform u_3 @ 3
+	uniform u_4 @ 4
+	uniform u_5 @ 5
+	uniform u_6 @ 6
+	uniform u_7 @ 7
+	uniform u_8 @ 8
+	uniform u_9 @ 9
+	uniform u_10 @ 10
+	uniform u_11 @ 11
+	uniform u_12 @ 12
+	uniform u_13 @ 13
+	uniform u_14 @ 14
+	uniform u_15 @ 15
+	uniform u_16 @ 16
+	uniform u_17 @ 17
+	uniform u_18 @ 18
+	uniform u_19 @ 19
+	uniform u_20 @ 20
+	uniform u_21 @ 21
+	uniform u_22 @ 22
+	uniform u_23 @ 23
+	uniform u_24 @ 24
+	uniform u_25 @ 25
+	uniform u_26 @ 26
+	uniform u_27 @ 27
+	uniform u_28 @ 28
+	uniform u_29 @ 29
+	uniform u_30 @ 30
+	uniform u_31 @ 31
+	uniform u_32 @ 32
+	uniform u_33 @ 33
+	uniform u_34 @ 34
+	uniform u_35 @ 35
+	uniform u_36 @ 36
+	uniform u_37 @ 37
+	uniform u_38 @ 38
+	uniform u_39 @ 39
+	uniform u_40 @ 40
+	uniform u_41 @ 41
+	uniform u_42 @ 42
+	uniform u_43 @ 43
+	uniform u_44 @ 44
+	uniform u_45 @ 45
+	uniform u_46 @ 46
+	uniform u_47 @ 47
+	uniform u_48 @ 48
+	uniform u_49 @ 49
+	uniform u_50 @ 50
+	uniform u_51 @ 51
+	uniform u_52 @ 52
+	uniform u_53 @ 53
+	uniform u_54 @ 54
+	uniform u_55 @ 55
+	uniform u_56 @ 56
+	uniform u_57 @ 57
+	uniform u_58 @ 58
+	uniform u_59 @ 59
+	uniform u_60 @ 60
+	uniform u_61 @ 61
+	uniform u_62 @ 62
+	uniform u_63 @ 63
+	texture tex0 @ 0
+	mrt 0, r32u
+	v7 = bary(3)
+	v8 = bary(4)
+	v9 = bary(5)
+	v10 = bary(6)
+	v11 = bary_last(7)
+	v17 = v10
+	v18 = v11
+	(v12, v13, v14, v15) = sample2d(tex0, v17, v18)
+	v16 = fmul(v7, v15)
+	v18 = u_60
+	v17 = v18 & 16777216
+	v18 = 0
+	if u32 v17 != v18 then
+		v17 = u_30
+		if f32 v16 < v17 then
+			discard
+		end
+	end
+	v0 = fadd(v9, 1056964608)
+	v0 = f32_to_u32(v0)
+	v0 = v0 << 16
+	v17 = fadd(v8, 1056964608)
+	v17 = f32_to_u32(v17)
+	v0 = v0 | v17
+	end_shader
+end
+
 struct TexDrawUniforms, layout=c
 	mvp: u32[16] // hydro: [16]f32
 	model: u32[12] // hydro: [12]f32
@@ -4130,5 +4224,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=e0085f750cdea96a1d3876c73b13c1c0e00fbfdb381ec29c859823d593068724
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=23602c296234d600bfb66aeff54913d757fdb75cbbd83af33e89ea008b14d310
 // @hydro-provenance-end

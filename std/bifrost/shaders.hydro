@@ -827,6 +827,27 @@ export shader fragment game_tex_pick_fs
 	out_pick = out_pick | ((v.pick_lo + 0.5) as u32)
 end
 
+export shader fragment pick_only_tex_fs
+	uniform u: GameUniforms @ 0
+	texture tex0: texture2d @ 0
+	mrt 0, r32u
+	input v: GameTexLink @ varyings
+	output out_pick: u32 @ mrt0
+
+	local t: f32x4 = sample2d(tex0, v.u, v.v)
+	local alpha: f32 = v.a * t.w
+
+	// Optional alpha cutout before writing pick ID (mirrors game_tex_pick_fs)
+	if (u.extra0 & 0x01000000) ~= 0 then
+		if alpha < u.model[14] then
+			discard()
+		end
+	end
+
+	out_pick = ((v.pick_hi + 0.5) as u32) << 16
+	out_pick = out_pick | ((v.pick_lo + 0.5) as u32)
+end
+
 // ============================================================================
 // 4. Bifrost Ergo Shader Suite (Textured PBR, Instanced, Multilight+PCF,
 //    Linear Shadow Depth, GPU Frustum Cull Compute, HDR Bloom + ACES Post)

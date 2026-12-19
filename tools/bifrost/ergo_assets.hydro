@@ -2164,7 +2164,7 @@ end
 end
 
 region text
-	asm [=[	emit tex
-	emit geo
-	emit gltf]=]
+	asm [=[	emit_once tex
+	emit_once geo
+	emit_once gltf]=]
 end

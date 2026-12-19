@@ -220,7 +220,8 @@ alias Renderer__set_clear_color     = sc.Renderer__set_clear_color
 alias Renderer__set_depth_texture   = sc.Renderer__set_depth_texture
 alias Renderer__set_extra_pipes     = sc.Renderer__set_extra_pipes
 alias Renderer__set_pick_target     = sc.Renderer__set_pick_target
-alias Renderer__set_cpu_pick_pipe   = sc.Renderer__set_cpu_pick_pipe
+alias Renderer__set_cpu_pick_pipe     = sc.Renderer__set_cpu_pick_pipe
+alias Renderer__set_cpu_pick_tex_pipe = sc.Renderer__set_cpu_pick_tex_pipe
 alias Renderer__sync_targets        = sc.Renderer__sync_targets
 alias Renderer__mark_geometry       = sc.Renderer__mark_geometry
 alias Renderer__reset_geometry      = sc.Renderer__reset_geometry
@@ -532,13 +533,15 @@ region assets, align=16
 	emit_once json.text
 	emit_once json.text_fp
 	emit_once ast.rodata
+	emit_once sc.math
 	emit_once sc.tex2d
+	emit_once sc.scene
 	emit_once ast.tex
 	emit_once ast.geo
 	emit_once ast.gltf
 end
 
-region pack_deps, align=16
+region pack_spk_deps, align=16
 	emit_once crc32c.rodata
 	emit_once crc32c.text
 	emit_once blake3.text
@@ -546,11 +549,23 @@ region pack_deps, align=16
 	emit_once zstd.text
 	emit_once spk.text
 	emit_once sidx.text
+end
+
+region pack_tex_deps, align=16
 	emit_once tex.text
 	emit_once tcodec.text
+end
+
+region pack_mex_deps, align=16
 	emit_once mex.text
 	emit_once mmat.text
 	emit_once mflt.text
+end
+
+region pack_deps, align=16
+	emit_once pack_spk_deps
+	emit_once pack_tex_deps
+	emit_once pack_mex_deps
 end
 
 region pack, align=16
