@@ -2675,6 +2675,7 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_PROVE_ANNOTS] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = t0
+			mem64[state + sapphire.ST_DLLEXPORT] = t0
 
 			// Configure in-memory stdin buffer & quiet diagnostics
 			mem64[state + sapphire.ST_STDIN_BUF] = buf

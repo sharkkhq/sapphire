@@ -79,52 +79,53 @@ OPT_MCP              = 32
 OPT_EQUIV            = 33
 OPT_CHECK_MEM        = 34
 OPT_CHECK_ARITH      = 35
-OPT_FIRST_VAL        = 36
-OPT_TARGET           = 36
-OPT_GPU              = 37
-OPT_EMIT             = 38
-OPT_STD              = 39
-OPT_INCLUDE          = 40
-OPT_DEFINE           = 41
-OPT_OUTPUT           = 42
-OPT_DEFOGGER         = 43
-OPT_MAP              = 44
-OPT_LIST             = 45
-OPT_DEPS             = 46
-OPT_REMAP            = 47
-OPT_HIDE             = 48
-OPT_FORMAT           = 49
-OPT_BITS             = 50
-OPT_ORG              = 51
-OPT_KEY              = 52
-OPT_TRUST            = 53
-OPT_PUBKEY           = 54
-OPT_REQ_TRUST        = 55
-OPT_SOURCE_ROOT      = 56
-OPT_OUT_DIR          = 57
-OPT_CONTRACT_STEPS   = 58
-OPT_FILTER           = 59
-OPT_QEMU             = 60
-OPT_ONLY             = 61
-OPT_PIN              = 62
-OPT_BASE_DIR         = 63
-OPT_SEARCH           = 64
-OPT_PREFIX           = 65
-OPT_IN               = 66
-OPT_OUT              = 67
-OPT_SAVE             = 68
-OPT_LOCALS           = 69
-OPT_HYDRO            = 70
-OPT_FIELDS           = 71
-OPT_LAYOUT           = 72
-OPT_LAYER            = 73
-OPT_REGIONS          = 74
-OPT_OPT              = 75
-OPT_OPT_EQUIV        = 76
-OPT_BMC              = 77
-OPT_EMIT_SMT         = 78
-OPT_SOLVER           = 79
-OPT_TIMEOUT          = 80
+OPT_DLLEXPORT        = 36
+OPT_FIRST_VAL        = 37
+OPT_TARGET           = 37
+OPT_GPU              = 38
+OPT_EMIT             = 39
+OPT_STD              = 40
+OPT_INCLUDE          = 41
+OPT_DEFINE           = 42
+OPT_OUTPUT           = 43
+OPT_DEFOGGER         = 44
+OPT_MAP              = 45
+OPT_LIST             = 46
+OPT_DEPS             = 47
+OPT_REMAP            = 48
+OPT_HIDE             = 49
+OPT_FORMAT           = 50
+OPT_BITS             = 51
+OPT_ORG              = 52
+OPT_KEY              = 53
+OPT_TRUST            = 54
+OPT_PUBKEY           = 55
+OPT_REQ_TRUST        = 56
+OPT_SOURCE_ROOT      = 57
+OPT_OUT_DIR          = 58
+OPT_CONTRACT_STEPS   = 59
+OPT_FILTER           = 60
+OPT_QEMU             = 61
+OPT_ONLY             = 62
+OPT_PIN              = 63
+OPT_BASE_DIR         = 64
+OPT_SEARCH           = 65
+OPT_PREFIX           = 66
+OPT_IN               = 67
+OPT_OUT              = 68
+OPT_SAVE             = 69
+OPT_LOCALS           = 70
+OPT_HYDRO            = 71
+OPT_FIELDS           = 72
+OPT_LAYOUT           = 73
+OPT_LAYER            = 74
+OPT_REGIONS          = 75
+OPT_OPT              = 76
+OPT_OPT_EQUIV        = 77
+OPT_BMC              = 78
+OPT_EMIT_SMT         = 79
+OPT_SOLVER           = 80
+OPT_TIMEOUT          = 81
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -1476,6 +1477,9 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_PROVE_FLAGS]
 								t0 |= sapphire.PROVEF_CHECK_ARITH
 								mem64[cfg + CFG_PROVE_FLAGS] = t0
+							when OPT_DLLEXPORT then
+								t0 = 1
+								mem64[state + sapphire.ST_DLLEXPORT] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1695,6 +1699,7 @@ str_o_allow_major:  byte "--allow-major", 0
 str_o_source_root:  byte "--source-root", 0
 str_o_out_dir:      byte "--out-dir", 0
 str_o_sign_macho:   byte "--sign-macho", 0
+str_o_dllexport:    byte "--dllexport", 0
 str_o_fuzz_cov:     byte "--fuzz-cov", 0
 str_o_keep_tmp:     byte "--keep-tmp", 0
 str_o_filter:       byte "--filter", 0
@@ -1813,6 +1818,7 @@ msg_usage:
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
 	byte "      --embed-source          Embed LZ4 source capsule (RBY1) in EXE1 DEP0\n"
 	byte "      --sign-macho            Append Apple ad-hoc SHA-256 LC_CODE_SIGNATURE to Mach-O output\n"
+	byte "      --dllexport             Emit COFF .drectve /EXPORT directives for exported symbols\n"
 	byte "      --fuzz-cov              Instrument portable do-block branches with 64 KiB edge bitmap\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
@@ -1925,6 +1931,7 @@ opt_tbl:
 	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
 	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_ASM
 	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_ASM
+	qword OPT_DLLEXPORT,  0,  str_o_dllexport - opt_tbl, 0,               VB_ASM
 	qword OPT_OPT,        0,  str_o_opt - opt_tbl,       OF_VAL,          VB_ASM
 	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_ASM
 	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_ASM

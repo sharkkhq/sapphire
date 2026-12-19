@@ -586,7 +586,7 @@ write_object:
 				invoke core.reg_ptr
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.RG_EMITTED]
-				if t0 ~= 0 then
+				if t0 == 1 then
 					sv4 = mem64[sv3 + sapphire.RG_RELOC_LEN]
 					t4 = 0
 					while t4 <s sv4 do
@@ -630,7 +630,7 @@ write_object:
 				invoke core.reg_ptr
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.RG_EMITTED]
-				if t0 ~= 0 then
+				if t0 == 1 then
 					addr_stack @a0, frame.secs_ptr
 					a1 = MS_STRUCT_SIZE
 					invoke elf64_obj.bb_ensure

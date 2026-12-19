@@ -686,7 +686,7 @@ write_object:
 				invoke core.reg_ptr
 				sv3 = r0                 // RegRec*
 				t0 = mem64[sv3 + sapphire.RG_EMITTED]
-				if t0 ~= 0 then
+				if t0 == 1 then
 					// Section name: r->name if starts with '.', else "." + r->name
 					a2 = mem64[sv3 + sapphire.RG_NAME]
 					t0:32 = mem8[a2]
@@ -1085,7 +1085,7 @@ write_object:
 					invoke core.reg_ptr
 					sv2 = r0             // RegRec*
 					t0 = mem64[sv2 + sapphire.RG_EMITTED]
-					if t0 ~= 0 then
+					if t0 == 1 then
 						t1 = mem64[sv2 + sapphire.RG_RELOC_LEN]
 						if t1 ~= 0 then
 							mem64[stack + frame.cur_rlen] = t1

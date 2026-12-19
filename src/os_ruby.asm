@@ -364,8 +364,9 @@ struct State
 	prove_annots:    u64
 	prove_annot_len: u64
 	prove_annot_cap: u64
+	dllexport:       u64
 end
-assert State.SIZE == 1664
+assert State.SIZE == 1672
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -585,6 +586,7 @@ ST_PROVE_CLAUSE_CAP = State.prove_clause_cap
 ST_PROVE_ANNOTS    = State.prove_annots
 ST_PROVE_ANNOT_LEN = State.prove_annot_len
 ST_PROVE_ANNOT_CAP = State.prove_annot_cap
+ST_DLLEXPORT       = State.dllexport
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

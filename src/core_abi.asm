@@ -2415,11 +2415,107 @@ parse_dll_import:
 			a3 = mem64[args + DIA_FILE]
 			invoke core.expect_eol
 
-			// Synthesize exact PE32+ regions (<pfx>_iat, <pfx>_idt, <pfx>_rdata) into a 32 KiB arena buffer
-			a0 = 32768
+			// Size synthesis buffer dynamically from exact prefix/dll/fn lengths (minimum 32 KiB)
+			// Per-fn worst case (PE32+ bin): 63 + 3*len(prefix) + 5*len(fn) -> allocate 4*len(prefix) + 8*len(fn) + 128
+			a0 = prefix
+			invoke sys.strlen
+			t0 = r0                     // pfx_len
+			cur = t0
+			cur <<= 5
+			t1 = mem64[stack + frame.n_fns]
+			t0 <<= 2                    // 4 * pfx_len
+			t0 *= t1                    // n_fns * 4 * pfx_len
+			cur += t0
+			a0 = mem64[stack + frame.dll_name]
+			invoke sys.strlen
+			cur += r0
+			cur += 1024
+			idx = 0
+			t1 = mem64[stack + frame.n_fns]
+			while idx <s t1 do
+				a0 = mem64[fn_names + idx * 8]
+				invoke sys.strlen
+				r0 <<= 3                // 8 * len(fn)
+				r0 += 128
+				cur += r0
+				idx += 1
+				t1 = mem64[stack + frame.n_fns]
+			end
+			movi @t0, 32768
+			if cur <u t0 then
+				cur = t0
+			end
+			a0 = cur
 			invoke sys.alloc
 			mem64[stack + frame.buf_start] = r0
 			cur = r0                    // reuse cur as output buffer cursor
+
+			// COFF object output: synthesize extern __imp_<fn>, object + alias iat_<fn> = __imp_<fn>
+			// plus empty <pfx>_{iat,idt,rdata} regions for wrappers that emit them.
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_ELF64_OBJ then
+				idx = 0
+				t1 = mem64[stack + frame.n_fns]
+				while idx <s t1 do
+					a0 = cur
+					addr.near @a1, .pdi_obj_ext
+					invoke frames.buf_cstr
+					a0 := r0
+					a1 = mem64[fn_names + idx * 8]
+					invoke frames.buf_cstr
+					a0 := r0
+					addr.near @a1, .pdi_obj_obj
+					invoke frames.buf_cstr
+					a0 := r0
+					a1 = mem64[fn_names + idx * 8]
+					invoke frames.buf_cstr
+					a0 := r0
+					addr.near @a1, .pdi_obj_eq
+					invoke frames.buf_cstr
+					a0 := r0
+					a1 = mem64[fn_names + idx * 8]
+					invoke frames.buf_cstr
+					a0 := r0
+					addr.near @a1, .pdi_obj_nl
+					invoke frames.buf_cstr
+					cur = r0
+					idx += 1
+					t1 = mem64[stack + frame.n_fns]
+				end
+				// region <pfx>_iat, align=8\nend\n
+				a0 = cur
+				addr.near @a1, .pdi_reg_iat
+				invoke frames.buf_cstr
+				a0 := r0
+				a1 = prefix
+				invoke frames.buf_cstr
+				a0 := r0
+				addr.near @a1, .pdi_obj_iat
+				invoke frames.buf_cstr
+				cur = r0
+				// region <pfx>_idt, align=4\nend\n
+				a0 = cur
+				addr.near @a1, .pdi_reg_iat
+				invoke frames.buf_cstr
+				a0 := r0
+				a1 = prefix
+				invoke frames.buf_cstr
+				a0 := r0
+				addr.near @a1, .pdi_obj_idt
+				invoke frames.buf_cstr
+				cur = r0
+				// region <pfx>_rdata, align=2\nend\n
+				a0 = cur
+				addr.near @a1, .pdi_reg_iat
+				invoke frames.buf_cstr
+				a0 := r0
+				a1 = prefix
+				invoke frames.buf_cstr
+				a0 := r0
+				addr.near @a1, .pdi_obj_rdata
+				invoke frames.buf_cstr
+				goto .pdi_feed
+			end
 
 			// region <pfx>_iat, align=8\n<pfx>_iat_start:\n
 			a0 = cur
@@ -2591,6 +2687,7 @@ parse_dll_import:
 			a0 = cur
 			addr.near @a1, .pdi_end_nl
 			invoke frames.buf_cstr
+			.pdi_feed:
 			t0:32 = 0
 			mem8[r0] = t0:32
 			a1 = mem64[stack + frame.buf_start]
@@ -2642,6 +2739,13 @@ parse_dll_import:
 		ret
 	end
 .pdi_s_end:   byte "end", 0
+.pdi_obj_ext: byte "extern __imp_", 0
+.pdi_obj_obj: byte ", object\nalias iat_", 0
+.pdi_obj_eq:  byte " = __imp_", 0
+.pdi_obj_nl:  byte "\n", 0
+.pdi_obj_iat: byte "_iat, align=8\nend\n", 0
+.pdi_obj_idt: byte "_idt, align=4\nend\n", 0
+.pdi_obj_rdata: byte "_rdata, align=2\nend\n", 0
 .pdi_reg_iat: byte "region ", 0
 .pdi_iat_hdr: byte "_iat, align=8\n", 0
 .pdi_iat_st:  byte "_iat_start:\n", 0

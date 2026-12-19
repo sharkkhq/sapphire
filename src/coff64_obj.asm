@@ -8,6 +8,8 @@ CHAR_NOBITS               = 0xc0000080
 CHAR_EXEC                 = 0x60000020
 CHAR_WRITE                = 0xc0000040
 CHAR_RODATA               = 0x40000040
+CHAR_DRECTVE              = 0x00100a00
+DRECTVE_NAME_LE           = 0x657674636572642e
 
 IMAGE_SYM_UNDEFINED      = 0
 IMAGE_SYM_ABSOLUTE       = 0xffff
@@ -62,6 +64,12 @@ contract emit_coff_sym
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
 	stack_max 224
+	stack_net 0
+end
+contract drectve_push_export
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 144
 	stack_net 0
 end
 contract write_object
@@ -187,6 +195,64 @@ emit_coff_sym:
 	end
 
 align 4
+// drectve_push_export(bb*, sym_name_cstr, is_data) — appends " /EXPORT:<sym_name>[,DATA]" (no NUL)
+drectve_push_export:
+	do
+		let bb_in @ abi.arg0, nm_in @ abi.arg1, data_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, t3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let bb @ abi.s0, nm @ abi.s1, len @ abi.s2, is_data @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			bb = bb_in
+			nm = nm_in
+			is_data = data_in
+			a0 = nm
+			invoke sys.strlen
+			len = r0
+			a0 = bb
+			a1 = len
+			a1 += 9
+			if is_data ~= 0 then
+				a1 += 5
+			end
+			invoke elf64_obj.bb_ensure
+			t0 = mem64[bb + elf64_obj.BB_PTR]
+			t1 = mem64[bb + elf64_obj.BB_LEN]
+			t0 += t1
+			addr.near @a0, s_export_pfx
+			a1 = 0
+			while a1 <u 9 do
+				t3:32 = mem8[a0 + a1]
+				mem8[t0 + a1] = t3:32
+				a1 += 1
+			end
+			t0 += 9
+			a1 = 0
+			while a1 <u len do
+				t3:32 = mem8[nm + a1]
+				mem8[t0 + a1] = t3:32
+				a1 += 1
+			end
+			t0 += len
+			t1 += 9
+			t1 += len
+			if is_data ~= 0 then
+				addr.near @a0, s_export_data
+				a1 = 0
+				while a1 <u 5 do
+					t3:32 = mem8[a0 + a1]
+					mem8[t0 + a1] = t3:32
+					a1 += 1
+				end
+				t1 += 5
+			end
+			mem64[bb + elf64_obj.BB_LEN] = t1
+		end
+		ret
+	end
+
+align 4
 // ---- Main Serializer: write_object() -> ok(1/0) ----
 write_object:
 	do
@@ -195,7 +261,7 @@ write_object:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, secs_len: u64, secs_cap: u64, rel_ptr: u64, rel_len: u64, rel_cap: u64, reg_to_sec: u64, sym_ref: u64, sym_to_idx: u64, reg_len: u64, total_syms: u64, nsects: u64, nsyms: u64, symtab_off: u64, is_a64: u64, ok: u64, cur_sec: u64, cur_val: u64, cur_rel: u64, cur_si: u64, cur_add: u64, cur_rtype: u64, csa_rec: u64[5], tmp_name: u64[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, secs_len: u64, secs_cap: u64, rel_ptr: u64, rel_len: u64, rel_cap: u64, drectve_ptr: u64, drectve_len: u64, drectve_cap: u64, reg_to_sec: u64, sym_ref: u64, sym_to_idx: u64, reg_len: u64, total_syms: u64, nsects: u64, nsyms: u64, symtab_off: u64, is_a64: u64, ok: u64, cur_sec: u64, cur_val: u64, cur_rel: u64, cur_si: u64, cur_add: u64, cur_rtype: u64, csa_rec: u64[5], tmp_name: u64[4]), align 16
 			t0 = 1
 			mem64[stack + frame.ok] = t0
 			t0 = 0
@@ -221,6 +287,16 @@ write_object:
 			addr_stack @a0, frame.rel_ptr
 			movi @a1, 4096
 			invoke elf64_obj.bb_init
+			t0 = 0
+			mem64[stack + frame.drectve_ptr] = t0
+			mem64[stack + frame.drectve_len] = t0
+			mem64[stack + frame.drectve_cap] = t0
+			t0 = mem64[state + sapphire.ST_DLLEXPORT]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.drectve_ptr
+				movi @a1, 1024
+				invoke elf64_obj.bb_init
+			end
 
 			// COFF string table begins with 4-byte total size placeholder
 			addr_stack @a0, frame.str_ptr
@@ -262,7 +338,7 @@ write_object:
 				invoke core.reg_ptr
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.RG_EMITTED]
-				if t0 ~= 0 then
+				if t0 == 1 then
 					sv4 = mem64[sv3 + sapphire.RG_RELOC_LEN]
 					t4 = 0
 					while t4 <s sv4 do
@@ -306,7 +382,7 @@ write_object:
 				invoke core.reg_ptr
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.RG_EMITTED]
-				if t0 ~= 0 then
+				if t0 == 1 then
 					addr_stack @a0, frame.secs_ptr
 					a1 = CS_STRUCT_SIZE
 					invoke elf64_obj.bb_ensure
@@ -628,12 +704,47 @@ write_object:
 						mem64[t1 + sv2 * 8] = t0
 						t0 += 1
 						mem64[stack + frame.nsyms] = t0
+						t0 = mem64[state + sapphire.ST_DLLEXPORT]
+						if t0 ~= 0 then
+							t0 = mem64[stack + frame.cur_sec]
+							movi @t1, IMAGE_SYM_ABSOLUTE
+							if t0 ~= t1 then
+								t0 = mem64[sv3 + sapphire.SM_OBJ_META]
+								t1 = t0
+								t0 &= 8
+								if t0 == 0 then
+									t1 >>= 4
+									t1 &= 3
+									a2 = 0
+									if t1 == sapphire.SYM_TYPE_OBJECT then
+										a2 = 1
+									elseif t1 == 0 then
+										// Untyped export (or alias): infer DATA if target section is non-executable
+										t0 = mem64[stack + frame.cur_sec]
+										t0 -= 1
+										t1 = CS_STRUCT_SIZE
+										t0 *= t1
+										t1 = mem64[stack + frame.secs_ptr]
+										t0 += t1
+										t0 = mem64[t0 + CS_CHAR]
+										movi @t1, 0x20000000
+										t0 &= t1
+										if t0 == 0 then
+											a2 = 1
+										end
+									end
+									addr_stack @a0, frame.drectve_ptr
+									a1 = mem64[sv3 + sapphire.SM_NAME]
+									invoke drectve_push_export
+								end
+							end
+						end
 					end
 				end
 				sv2 += 1
 			end
 
-			// 3c. External undefined symbols (SYM_EXTERN)
+			// 3c. External undefined symbols (SYM_EXTERN), deduplicated by name across modules
 			sv2 = 0
 			while sv2 <s sv1 do
 				a0 = sv2
@@ -641,32 +752,59 @@ write_object:
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.SM_KIND]
 				if t0 == sapphire.SYM_EXTERN then
-					addr_stack @sv4, frame.csa_rec
-					t0 = mem64[sv3 + sapphire.SM_NAME]
-					mem64[sv4 + CSA_NAME] = t0
-					t0 = 0
-					mem64[sv4 + CSA_VAL] = t0
-					t0 = IMAGE_SYM_UNDEFINED
-					mem64[sv4 + CSA_SEC] = t0
-					t0 = mem64[sv3 + sapphire.SM_OBJ_META]
-					t0 >>= 4
-					t0 &= 3
-					t1 = 0
-					if t0 == sapphire.SYM_TYPE_FUNC then
-						t1 = IMAGE_SYM_TYPE_FUNC
+					// Reuse earlier COFF symbol index if another module already declared the same extern name
+					sv4 = 0
+					t0 = -1
+					mem64[stack + frame.cur_si] = t0
+					while sv4 <s sv2 do
+						a0 = sv4
+						invoke core.sym_ptr
+						t0 = mem64[r0 + sapphire.SM_KIND]
+						if t0 == sapphire.SYM_EXTERN then
+							a0 = mem64[r0 + sapphire.SM_NAME]
+							a1 = mem64[sv3 + sapphire.SM_NAME]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t1 = mem64[stack + frame.sym_to_idx]
+								t0 = mem64[t1 + sv4 * 8]
+								mem64[stack + frame.cur_si] = t0
+								break
+							end
+						end
+						sv4 += 1
 					end
-					mem64[sv4 + CSA_TYPE] = t1
-					t0 = IMAGE_SYM_CLASS_EXTERNAL
-					mem64[sv4 + CSA_CLASS] = t0
-					addr_stack @a0, frame.sym_ptr
-					addr_stack @a1, frame.str_ptr
-					a2 = sv4
-					invoke emit_coff_sym
-					t0 = mem64[stack + frame.nsyms]
-					t1 = mem64[stack + frame.sym_to_idx]
-					mem64[t1 + sv2 * 8] = t0
-					t0 += 1
-					mem64[stack + frame.nsyms] = t0
+					t0 = mem64[stack + frame.cur_si]
+					if t0 >=s 0 then
+						t1 = mem64[stack + frame.sym_to_idx]
+						mem64[t1 + sv2 * 8] = t0
+					else
+						addr_stack @sv4, frame.csa_rec
+						t0 = mem64[sv3 + sapphire.SM_NAME]
+						mem64[sv4 + CSA_NAME] = t0
+						t0 = 0
+						mem64[sv4 + CSA_VAL] = t0
+						t0 = IMAGE_SYM_UNDEFINED
+						mem64[sv4 + CSA_SEC] = t0
+						t0 = mem64[sv3 + sapphire.SM_OBJ_META]
+						t0 >>= 4
+						t0 &= 3
+						t1 = 0
+						if t0 == sapphire.SYM_TYPE_FUNC then
+							t1 = IMAGE_SYM_TYPE_FUNC
+						end
+						mem64[sv4 + CSA_TYPE] = t1
+						t0 = IMAGE_SYM_CLASS_EXTERNAL
+						mem64[sv4 + CSA_CLASS] = t0
+						addr_stack @a0, frame.sym_ptr
+						addr_stack @a1, frame.str_ptr
+						a2 = sv4
+						invoke emit_coff_sym
+						t0 = mem64[stack + frame.nsyms]
+						t1 = mem64[stack + frame.sym_to_idx]
+						mem64[t1 + sv2 * 8] = t0
+						t0 += 1
+						mem64[stack + frame.nsyms] = t0
+					end
 				end
 				sv2 += 1
 			end
@@ -675,6 +813,41 @@ write_object:
 			t0 = mem64[stack + frame.str_ptr]
 			t1 = mem64[stack + frame.str_len]
 			mem32[t0] = t1:32
+
+			// Append .drectve section if --dllexport produced /EXPORT directives
+			t0 = mem64[stack + frame.drectve_len]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.secs_ptr
+				a1 = CS_STRUCT_SIZE
+				invoke elf64_obj.bb_ensure
+				t0 = mem64[stack + frame.secs_ptr]
+				t1 = mem64[stack + frame.secs_len]
+				sv4 = t0
+				sv4 += t1                  // CoffSec*
+				t1 += CS_STRUCT_SIZE
+				mem64[stack + frame.secs_len] = t1
+
+				t0 = mem64[stack + frame.nsects]
+				t0 += 1
+				mem64[stack + frame.nsects] = t0
+
+				movi @t0, DRECTVE_NAME_LE
+				mem64[sv4 + CS_NAME] = t0
+				t0 = mem64[stack + frame.drectve_len]
+				mem64[sv4 + CS_SIZE] = t0
+				t0 = 0
+				mem64[sv4 + CS_RAW_OFF] = t0
+				mem64[sv4 + CS_REL_OFF] = t0
+				mem64[sv4 + CS_NRELOC] = t0
+				mem64[sv4 + CS_IS_NOBITS] = t0
+				mem64[sv4 + CS_REL_BUF_O] = t0
+				t0 = 1
+				mem64[sv4 + CS_ALIGN] = t0
+				movi @t0, CHAR_DRECTVE
+				mem64[sv4 + CS_CHAR] = t0
+				t0 = -1
+				mem64[sv4 + CS_REG_IDX] = t0
+			end
 
 			// ==== 4. Convert relocations & patch section payloads in-place ====
 			sv0 = mem64[stack + frame.nsects]
@@ -690,6 +863,10 @@ write_object:
 				t0 = mem64[stack + frame.secs_ptr]
 				sv2 += t0                  // CoffSec*
 				a0 = mem64[sv2 + CS_REG_IDX]
+				if a0 <s 0 then
+					sv1 += 1
+					continue
+				end
 				invoke core.reg_ptr
 				sv3 = r0                   // RegRec*
 				t0 = mem64[sv3 + sapphire.RG_RELOC_LEN]
@@ -1013,8 +1190,12 @@ write_object:
 							t1 = mem64[state + sapphire.ST_OUT_LEN]
 							mem64[sv2 + CS_RAW_OFF] = t1
 							a0 = mem64[sv2 + CS_REG_IDX]
-							invoke core.reg_ptr
-							a0 = mem64[r0 + sapphire.RG_DATA_BUF]
+							if a0 <s 0 then
+								a0 = mem64[stack + frame.drectve_ptr]
+							else
+								invoke core.reg_ptr
+								a0 = mem64[r0 + sapphire.RG_DATA_BUF]
+							end
 							a1 = mem64[sv2 + CS_SIZE]
 							invoke sys.out_bytes
 						end
@@ -1096,6 +1277,8 @@ s_dot_l:     byte ".L", 0
 s_dot_rdata: byte ".rdata", 0
 s_slash:     byte "/", 0
 s_rodata:    byte "rodata", 0
-s_text:      byte "text", 0
+s_text:       byte "text", 0
+s_export_pfx:  byte " /EXPORT:", 0
+s_export_data: byte ",DATA", 0
 m_unpl_rel:  byte "relocation references unplaced symbol", 0
 m_unsup_rel: byte "unsupported COFF relocation type", 0

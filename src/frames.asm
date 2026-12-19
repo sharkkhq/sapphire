@@ -946,8 +946,11 @@ s_rb:       byte "]", 0
 s_rbb:      byte "]!", 0
 s_a64_sub:  byte "sub sp, sp, ", 0
 s_a64_add:  byte "add sp, sp, ", 0
+s_a64_probe: byte "ldr xzr, [sp]", 0
 s_x64_sub:  byte "sub rsp, ", 0
 s_x64_add:  byte "add rsp, ", 0
+s_x64_probe: byte "test dword [rsp], 0", 0
+s_empty:    byte 0
 s_x64_push: byte "push ", 0
 s_x64_pop:  byte "pop ", 0
 
@@ -1061,10 +1064,40 @@ emit_prologue:
 				end
 				t0 = mem64[s_fr + FR_FRAME_SZ]
 				if t0 ~= 0 then
+					t1 = mem64[state + sapphire.ST_ABI]
+					if t1 == sapphire.ABI_WIN64_X64 then
+						s_base = 4096
+						if t0 >=u s_base then
+							s_cnt = t0
+							while s_cnt >u s_base do
+								addr.near @a0, s_x64_sub
+								a1 = 4096
+								a2 = s_ctx
+								invoke emit_prefix_u64
+								addr.near @a0, s_x64_probe
+								addr.near @a1, s_empty
+								a2 = s_ctx
+								invoke emit_prefix_str
+								s_cnt -= s_base
+							end
+							if s_cnt ~= 0 then
+								addr.near @a0, s_x64_sub
+								a1 = s_cnt
+								a2 = s_ctx
+								invoke emit_prefix_u64
+							end
+							addr.near @a0, s_x64_probe
+							addr.near @a1, s_empty
+							a2 = s_ctx
+							invoke emit_prefix_str
+							goto .pr_x64_sub_done
+						end
+					end
 					addr.near @a0, s_x64_sub
 					a1 = t0
 					a2 = s_ctx
 					invoke emit_prefix_u64
+					.pr_x64_sub_done:
 					s_cnt = mem64[s_fr + FR_NSAVED_D]
 					if s_cnt ~= 0 then
 						s_base = mem64[s_fr + FR_DSAVE_BASE]
@@ -1153,10 +1186,42 @@ emit_prologue:
 					invoke emit_a64_single
 				end
 			else
+				t0 = mem64[s_fr + FR_SAVE_AREA]
+				t1 = mem64[state + sapphire.ST_ABI]
+				if t1 == sapphire.ABI_WIN64_A64 then
+					s_base = 4096
+					if t0 >=u s_base then
+						s_cnt = t0
+						while s_cnt >u s_base do
+							addr.near @a0, s_a64_sub
+							a1 = 4096
+							a2 = s_ctx
+							invoke emit_prefix_u64
+							addr.near @a0, s_a64_probe
+							addr.near @a1, s_empty
+							a2 = s_ctx
+							invoke emit_prefix_str
+							s_cnt -= s_base
+						end
+						if s_cnt ~= 0 then
+							addr.near @a0, s_a64_sub
+							a1 = s_cnt
+							a2 = s_ctx
+							invoke emit_prefix_u64
+						end
+						addr.near @a0, s_a64_probe
+						addr.near @a1, s_empty
+						a2 = s_ctx
+						invoke emit_prefix_str
+						s_cnt = mem64[s_fr + FR_NSAVED]
+						goto .pr_a64_sub_done
+					end
+				end
 				addr.near @a0, s_a64_sub
-				a1 = mem64[s_fr + FR_SAVE_AREA]
+				a1 = t0
 				a2 = s_ctx
 				invoke emit_prefix_u64
+				.pr_a64_sub_done:
 				s_base = mem64[s_fr + FR_SAVE_BASE]
 				s_idx = 0
 				t0 = s_idx
@@ -1255,10 +1320,40 @@ emit_prologue:
 			// AArch64 split sub
 			t0 = mem64[s_fr + FR_SPLIT_SUB]
 			if t0 ~= 0 then
+				t1 = mem64[state + sapphire.ST_ABI]
+				if t1 == sapphire.ABI_WIN64_A64 then
+					s_base = 4096
+					if t0 >=u s_base then
+						s_cnt = t0
+						while s_cnt >u s_base do
+							addr.near @a0, s_a64_sub
+							a1 = 4096
+							a2 = s_ctx
+							invoke emit_prefix_u64
+							addr.near @a0, s_a64_probe
+							addr.near @a1, s_empty
+							a2 = s_ctx
+							invoke emit_prefix_str
+							s_cnt -= s_base
+						end
+						if s_cnt ~= 0 then
+							addr.near @a0, s_a64_sub
+							a1 = s_cnt
+							a2 = s_ctx
+							invoke emit_prefix_u64
+						end
+						addr.near @a0, s_a64_probe
+						addr.near @a1, s_empty
+						a2 = s_ctx
+						invoke emit_prefix_str
+						goto .pr_a64_split_done
+					end
+				end
 				addr.near @a0, s_a64_sub
 				a1 = t0
 				a2 = s_ctx
 				invoke emit_prefix_u64
+				.pr_a64_split_done:
 			end
 			.pr_ret:
 		end

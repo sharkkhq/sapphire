@@ -1256,8 +1256,11 @@ layout_and_emit_obj:
 			invoke core.reg_ptr
 			t0 = mem64[r0 + sapphire.RG_FROM_IMP]
 			if t0 == 0 then
-				t1 = 1
-				mem64[r0 + sapphire.RG_EMITTED] = t1
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
+				if t0 == 0 then
+					t1 = 1
+					mem64[r0 + sapphire.RG_EMITTED] = t1
+				end
 			end
 			p0 += 1
 			goto .lo_mrk

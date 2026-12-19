@@ -3831,6 +3831,13 @@ emit_region_into_current:
 			invoke core.reg_ptr
 			reg = r0
 			t0 = 1
+			t1 = mem64[state + sapphire.ST_OUT_FMT]
+			if t1 == sapphire.FMT_ELF64_OBJ then
+				t1 = mem64[state + sapphire.ST_ACT_REG]
+				if t1 >=s 0 then
+					t0 = 2
+				end
+			end
 			mem64[reg + sapphire.RG_EMITTED] = t0
 			invoke core.mark_org_blocked
 
