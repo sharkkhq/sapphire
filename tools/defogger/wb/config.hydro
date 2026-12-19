@@ -9,15 +9,17 @@ import "std/os/fs.asm" as osfs
 import "defogger/wb/buf.asm" as wb
 
 export struct WbConfig
-	found:         u32
-	dark_theme:    u32 // 1=dark (default), 0=light
-	use_sys_fonts: u32 // 1 if [defogger] fonts = "system"
-	auto_notes:    u32 // 1 if [defogger] notes = "auto" (default)
-	unown_buf:     wb.DynBuf
-	sapphire_buf:  wb.DynBuf
-	hydro_buf:     wb.DynBuf
-	fonts_buf:     wb.DynBuf
-	toml_dir_buf:  wb.DynBuf
+	found:          u32
+	dark_theme:     u32 // 1=dark (default), 0=light
+	use_sys_fonts:  u32 // 1 if [defogger] fonts = "system"
+	auto_notes:     u32 // 1 if [defogger] notes = "auto" (default)
+	unown_buf:      wb.DynBuf
+	sapphire_buf:   wb.DynBuf
+	hydro_buf:      wb.DynBuf
+	linux_live_buf: wb.DynBuf
+	studio_buf:     wb.DynBuf
+	fonts_buf:      wb.DynBuf
+	toml_dir_buf:   wb.DynBuf
 end
 
 region text
@@ -41,6 +43,12 @@ function _zero_bufs(cfg: *WbConfig)
 	cfg.hydro_buf.ptr = 0 as *u8
 	cfg.hydro_buf.len = 0
 	cfg.hydro_buf.cap = 0
+	cfg.linux_live_buf.ptr = 0 as *u8
+	cfg.linux_live_buf.len = 0
+	cfg.linux_live_buf.cap = 0
+	cfg.studio_buf.ptr = 0 as *u8
+	cfg.studio_buf.len = 0
+	cfg.studio_buf.cap = 0
 	cfg.fonts_buf.ptr = 0 as *u8
 	cfg.fonts_buf.len = 0
 	cfg.fonts_buf.cap = 0
@@ -64,6 +72,8 @@ function _reset_defaults(cfg: *WbConfig)
 	_clear_buf(&cfg.unown_buf)
 	_clear_buf(&cfg.sapphire_buf)
 	_clear_buf(&cfg.hydro_buf)
+	_clear_buf(&cfg.linux_live_buf)
+	_clear_buf(&cfg.studio_buf)
 	_clear_buf(&cfg.fonts_buf)
 	_clear_buf(&cfg.toml_dir_buf)
 end
@@ -84,7 +94,22 @@ export function cfg_init(cfg: *WbConfig): bool
 		wb.db_free(&cfg.unown_buf)
 		return false
 	end
+	if not wb.db_init(&cfg.linux_live_buf) then
+		wb.db_free(&cfg.hydro_buf)
+		wb.db_free(&cfg.sapphire_buf)
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
+	if not wb.db_init(&cfg.studio_buf) then
+		wb.db_free(&cfg.linux_live_buf)
+		wb.db_free(&cfg.hydro_buf)
+		wb.db_free(&cfg.sapphire_buf)
+		wb.db_free(&cfg.unown_buf)
+		return false
+	end
 	if not wb.db_init(&cfg.fonts_buf) then
+		wb.db_free(&cfg.studio_buf)
+		wb.db_free(&cfg.linux_live_buf)
 		wb.db_free(&cfg.hydro_buf)
 		wb.db_free(&cfg.sapphire_buf)
 		wb.db_free(&cfg.unown_buf)
@@ -92,6 +117,8 @@ export function cfg_init(cfg: *WbConfig): bool
 	end
 	if not wb.db_init(&cfg.toml_dir_buf) then
 		wb.db_free(&cfg.fonts_buf)
+		wb.db_free(&cfg.studio_buf)
+		wb.db_free(&cfg.linux_live_buf)
 		wb.db_free(&cfg.hydro_buf)
 		wb.db_free(&cfg.sapphire_buf)
 		wb.db_free(&cfg.unown_buf)
@@ -104,6 +131,8 @@ export function cfg_free(cfg: *WbConfig)
 	wb.db_free(&cfg.unown_buf)
 	wb.db_free(&cfg.sapphire_buf)
 	wb.db_free(&cfg.hydro_buf)
+	wb.db_free(&cfg.linux_live_buf)
+	wb.db_free(&cfg.studio_buf)
 	wb.db_free(&cfg.fonts_buf)
 	wb.db_free(&cfg.toml_dir_buf)
 end
@@ -120,6 +149,20 @@ export function cfg_sapphire_path(cfg: *const WbConfig): *const u8
 		return cfg.sapphire_buf.ptr as *const u8
 	end
 	return "./sapphire" as *const u8
+end
+
+export function cfg_linux_live_path(cfg: *const WbConfig): *const u8
+	if (cfg.linux_live_buf.ptr as u64) ~= 0 and cfg.linux_live_buf.len > 0 then
+		return cfg.linux_live_buf.ptr as *const u8
+	end
+	return "" as *const u8
+end
+
+export function cfg_studio_path(cfg: *const WbConfig): *const u8
+	if (cfg.studio_buf.ptr as u64) ~= 0 and cfg.studio_buf.len > 0 then
+		return cfg.studio_buf.ptr as *const u8
+	end
+	return "" as *const u8
 end
 
 function _skip_ws(p: *const u8, i: u64, lim: u64): u64
@@ -351,6 +394,14 @@ function _parse_line(cfg: *WbConfig, sect: u32, data: *const u8, ls: u64, lsend:
 		elseif wb.span_eq_cstr(&data[ks], klen, "hydro" as *const u8) then
 			if _parse_val(data, vs, ve, tmp) then
 				_set_resolved_path(cfg, &cfg.hydro_buf, tmp)
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "linux_live" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				_set_resolved_path(cfg, &cfg.linux_live_buf, tmp)
+			end
+		elseif wb.span_eq_cstr(&data[ks], klen, "studio" as *const u8) then
+			if _parse_val(data, vs, ve, tmp) then
+				_set_resolved_path(cfg, &cfg.studio_buf, tmp)
 			end
 		end
 	elseif sect == 2 then

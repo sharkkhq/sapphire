@@ -5,6 +5,7 @@
 module_version 1, 0, 0
 
 import "std/os/fs.asm" as osfs
+import "std/os/proc.asm" as osproc
 import "std/os/time.asm" as ostime
 import "std/ir/semir.asm" as semir
 import "defogger/wb/buf.asm" as wb
@@ -3001,8 +3002,205 @@ function _cli_remote(cf: *const CliFlags, out: *wb.DynBuf): i64
 	return 1
 end
 
+function _starts_with(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = wb.cstr_len(lit)
+	if n < ln then return false end
+	local i: u64 = 0
+	while i < ln do
+		if p[i] ~= lit[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _is_live_flag(cmd: *const u8, clen: u64): bool
+	if clen < 2 or cmd[0] ~= 45 then return false end
+	if wb.span_eq_cstr(cmd, clen, "-e" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "-x" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "-d" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "-m" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "-l" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "-g" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--allow-live-gpu" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--defogger" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--source-dir" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--map" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--list" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--script" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--command" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--defogger=" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--source-dir=" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--map=" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--list=" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--script=" as *const u8) then return true end
+	if _starts_with(cmd, clen, "--command=" as *const u8) then return true end
+	return false
+end
+
+struct ExecReq
+	argc:             i64
+	argv:             **const u8
+	envp:             **const u8
+	shift:            i64
+	prepend_dashdash: u32
+	is_studio:        u32
+end
+
+function _push_ptr(abuf: *wb.DynBuf, p: u64): bool
+	local v: u64 = p
+	return wb.db_push_bytes(abuf, &v as *const u8, 8)
+end
+
+function _env_has_hop(envp: **const u8): bool
+	if (envp as u64) == 0 then return false end
+	local i: u64 = 0
+	while true do
+		local entry: *const u8 = envp[i]
+		if (entry as u64) == 0 then return false end
+		if wb.span_eq_cstr(entry, wb.cstr_len(entry), "DEFOGGER_SIDECAR_HOP=1" as *const u8) then
+			return true
+		end
+		i = i + 1
+	end
+	return false
+end
+
+function _try_exec_path(exe_path: *const u8, req: *const ExecReq): i32
+	if (exe_path as u64) == 0 or exe_path[0] == 0 then return -2 end
+	if osfs.exists(exe_path) == 0 or osfs.is_dir(exe_path) ~= 0 then return -2 end
+	local abuf: wb.DynBuf
+	if not wb.db_init(&abuf) then return -12 end
+	local ebuf: wb.DynBuf
+	if not wb.db_init(&ebuf) then
+		wb.db_free(&abuf)
+		return -12
+	end
+	local ok: bool = _push_ptr(&abuf, exe_path as u64)
+	if ok and req.prepend_dashdash ~= 0 then
+		ok = _push_ptr(&abuf, ("--" as *const u8) as u64)
+	end
+	if ok and req.argc > req.shift then
+		local nbytes: u64 = ((req.argc - req.shift) as u64) * 8
+		ok = wb.db_push_bytes(&abuf, &req.argv[req.shift] as *const u8, nbytes)
+	end
+	if ok then ok = _push_ptr(&abuf, 0) end
+	if ok and (req.envp as u64) ~= 0 then
+		local ei: u64 = 0
+		while ok do
+			local ent: *const u8 = req.envp[ei]
+			if (ent as u64) == 0 then break end
+			ok = _push_ptr(&ebuf, ent as u64)
+			ei = ei + 1
+		end
+	end
+	if ok then ok = _push_ptr(&ebuf, ("DEFOGGER_SIDECAR_HOP=1" as *const u8) as u64) end
+	if ok then ok = _push_ptr(&ebuf, 0) end
+	if not ok then
+		wb.db_free(&ebuf)
+		wb.db_free(&abuf)
+		return -12
+	end
+	local rc: i32 = osproc.execve(exe_path, abuf.ptr as **const u8, ebuf.ptr as **const u8)
+	wb.db_free(&ebuf)
+	wb.db_free(&abuf)
+	return rc
+end
+
+function _exec_sibling(sibling_name: *const u8, cfg_override: *const u8, req: *const ExecReq): i32
+	if (cfg_override as u64) ~= 0 and cfg_override[0] ~= 0 then
+		local rc1: i32 = _try_exec_path(cfg_override, req)
+		if rc1 == 0 then return 0 end
+	end
+	local cand: wb.DynBuf
+	if wb.db_init(&cand) then
+		local argv0: *const u8 = req.argv[0]
+		if (argv0 as u64) ~= 0 and argv0[0] ~= 0 then
+			local a0len: u64 = wb.cstr_len(argv0)
+			local last_slash: i64 = -1
+			local i: u64 = 0
+			while i < a0len do
+				if argv0[i] == 47 then last_slash = i as i64 end
+				i = i + 1
+			end
+			if last_slash >= 0 then
+				wb.db_reset(&cand)
+				if wb.db_push_bytes(&cand, argv0, (last_slash + 1) as u64) and wb.db_push_cstr(&cand, sibling_name) and wb.db_push_u8(&cand, 0 as u8) then
+					local rc2: i32 = _try_exec_path(cand.ptr as *const u8, req)
+					if rc2 == 0 then
+						wb.db_free(&cand)
+						return 0
+					end
+				end
+			end
+		end
+		wb.db_reset(&cand)
+		if wb.db_push_cstr(&cand, "./" as *const u8) and wb.db_push_cstr(&cand, sibling_name) and wb.db_push_u8(&cand, 0 as u8) then
+			local rc3: i32 = _try_exec_path(cand.ptr as *const u8, req)
+			if rc3 == 0 then
+				wb.db_free(&cand)
+				return 0
+			end
+		end
+		// Fallback: resolve sibling via PATH when invoked without a slash from another CWD
+		if (req.envp as u64) ~= 0 then
+			wb.db_reset(&cand)
+			if wb.db_ensure(&cand, 1024) then
+				local plen: usize = osproc.find_on_path(sibling_name, req.envp, cand.ptr, 1024 as usize)
+				if plen > 0 then
+					local rc4: i32 = _try_exec_path(cand.ptr as *const u8, req)
+					wb.db_free(&cand)
+					return rc4
+				end
+			end
+		end
+		wb.db_free(&cand)
+		return -2
+	end
+	return -12
+end
+
+function _dispatch_sidecar(argc: i64, argv: **const u8, envp: **const u8, shift: i64, flags: u32): i64
+	if _env_has_hop(envp) then
+		local lmsg: *const u8 = "error: sidecar dispatch loop detected (configured sidecar resolves back to defogger)\n" as *const u8
+		write_fd_all(2, lmsg, wb.cstr_len(lmsg))
+		return 127
+	end
+	local req: ExecReq
+	req.argc = argc
+	req.argv = argv
+	req.envp = envp
+	req.shift = shift
+	req.is_studio = flags & 1
+	req.prepend_dashdash = (flags >> 1) & 1
+	local cfg: wbcfg.WbConfig
+	local cfg_ok: bool = wbcfg.cfg_init(&cfg)
+	local ov: *const u8 = "" as *const u8
+	if cfg_ok then
+		wbcfg.cfg_load_auto(&cfg)
+		if req.is_studio ~= 0 then
+			ov = wbcfg.cfg_studio_path(&cfg)
+		else
+			ov = wbcfg.cfg_linux_live_path(&cfg)
+		end
+	end
+	local sib: *const u8 = "defogger-linux-live" as *const u8
+	if req.is_studio ~= 0 then sib = "defogger-studio" as *const u8 end
+	_exec_sibling(sib, ov, &req)
+	if cfg_ok then wbcfg.cfg_free(&cfg) end
+	if req.is_studio ~= 0 then
+		local msg: *const u8 = "error: defogger-studio not found or could not be executed (build with `make defogger-studio` or set [tools] studio in sapphire.toml)\n" as *const u8
+		write_fd_all(2, msg, wb.cstr_len(msg))
+	else
+		local msg: *const u8 = "error: defogger-linux-live not found or could not be executed (Linux x86-64 live ptrace/KFD sidecar; build with `make defogger` on x86-64 Linux, or use `defogger remote <host:port>`)\n" as *const u8
+		write_fd_all(2, msg, wb.cstr_len(msg))
+	end
+	return 127
+end
+
 function _print_help(all: bool)
-	local basic: *const u8 = "Usage: defogger-wb <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>   |   gui <bin>   |   serve [--mcp]\n  live [opts] |   run <prog> [args...]   |   -- <prog> [args...]   (Linux x86-64 live ptrace/KFD)\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
 	if all then
 		local legacy: *const u8 = "\nLegacy flat aliases (backward compatible):\n  inspect disas funcs strings exports imports annotations sections symbols\n  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen\n  sigmatch correlate patch remediate doctor equiv eval assert type pm4\n  perfetto remote tui serve\n" as *const u8
@@ -3023,8 +3221,8 @@ function _cli_serve(argc: i64, argv: **const u8): i64
 	return run_serve(0)
 end
 
-// Standalone CLI Entrypoint (`defogger-wb <subcmd> ...`)
-export function cli_main(argc: i64, argv: **const u8): i64
+// Standalone CLI Entrypoint (`defogger <subcmd> ...`)
+export function cli_main(argc: i64, argv: **const u8, envp: **const u8): i64
 	if argc < 2 then
 		_print_help(false)
 		return 0
@@ -3039,7 +3237,24 @@ export function cli_main(argc: i64, argv: **const u8): i64
 		_print_help(true)
 		return 0
 	end
-	if wb.span_eq_cstr(cmd, clen, "serve" as *const u8) or wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then
+	if wb.span_eq_cstr(cmd, clen, "gui" as *const u8) or wb.span_eq_cstr(cmd, clen, "studio" as *const u8) then
+		return _dispatch_sidecar(argc, argv, envp, 2, 1)
+	end
+	if wb.span_eq_cstr(cmd, clen, "live" as *const u8) then
+		return _dispatch_sidecar(argc, argv, envp, 2, 0)
+	end
+	if wb.span_eq_cstr(cmd, clen, "run" as *const u8) then
+		if argc < 3 then
+			local rmsg: *const u8 = "error: missing program path for 'run'\n" as *const u8
+			write_fd_all(2, rmsg, wb.cstr_len(rmsg))
+			return 2
+		end
+		return _dispatch_sidecar(argc, argv, envp, 2, 2)
+	end
+	if _is_live_flag(cmd, clen) then
+		return _dispatch_sidecar(argc, argv, envp, 1, 0)
+	end
+	if wb.span_eq_cstr(cmd, clen, "serve" as *const u8) then
 		return _cli_serve(argc, argv)
 	end
 	local out: wb.DynBuf

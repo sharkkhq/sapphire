@@ -10,6 +10,8 @@ HYDRO ?= ./hydro
 HOST_ABI ?= sysv_x64
 DEFOGGER_BIN ?= defogger
 DEFOGGER_DEP ?= build/defogger/defogger.d
+DEFOGGER_LINUX_LIVE_BIN ?= defogger-linux-live
+DEFOGGER_LINUX_LIVE_DEP ?= build/defogger/defogger_linux_live.d
 DEFOGGER_REMOTE_BIN ?= defogger-remote
 DEFOGGER_REMOTE_ABI ?= $(HOST_ABI)
 DEFOGGER_REMOTE_DEP ?= build/defogger/defogger_remote.d
@@ -40,10 +42,11 @@ DEFOGGER_STUDIO_DEP ?= build/defogger/defogger_studio.d
 DEFOGGER_STUDIO_CFG_ASM := $(STUDIO_DIR)/cfg_render.asm
 DEFOGGER_STUDIO_ASM := $(STUDIO_DIR)/studio.asm
 
-ifeq ($(HOST_ABI),sysv_x64)
 DEFOGGER_ENTRY := tools/defogger/main.asm
+ifeq ($(HOST_ABI),sysv_x64)
+DEFOGGER_LIVE_DEP := $(DEFOGGER_LINUX_LIVE_BIN)
 else
-DEFOGGER_ENTRY := tools/defogger/main_remote.asm
+DEFOGGER_LIVE_DEP :=
 endif
 
 .PHONY: advise-defogger advise-defogger-remote advise-defogger-wb test-defogger clean-defogger
@@ -53,20 +56,34 @@ endif
 ifeq ($(wildcard $(DEFOGGER_DEP)),)
 .PHONY: $(DEFOGGER_BIN)
 endif
+ifeq ($(wildcard $(DEFOGGER_LINUX_LIVE_DEP)),)
+.PHONY: $(DEFOGGER_LINUX_LIVE_BIN)
+endif
 ifeq ($(wildcard $(DEFOGGER_REMOTE_DEP)),)
 .PHONY: $(DEFOGGER_REMOTE_BIN)
+endif
+ifeq ($(wildcard $(DEFOGGER_WB_DEP)),)
+.PHONY: $(DEFOGGER_WB_BIN)
 endif
 ifeq ($(wildcard $(DEFOGGER_STUDIO_DEP)),)
 .PHONY: $(DEFOGGER_STUDIO_BIN)
 endif
 
-$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE)
+$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE) $(DEFOGGER_LIVE_DEP)
 	@mkdir -p $(dir $(DEFOGGER_DEP))
+	@rm -f $(DEFOGGER_BIN)
 	nice -n 10 $(SAPPHIRE) build --target $(HOST_ABI) --deps $(DEFOGGER_DEP) $(DEFOGGER_ENTRY) -o $(DEFOGGER_BIN)
 	chmod +x $(DEFOGGER_BIN)
 
+$(DEFOGGER_LINUX_LIVE_BIN): tools/defogger/linux_live.asm $(SAPPHIRE)
+	@mkdir -p $(dir $(DEFOGGER_LINUX_LIVE_DEP))
+	@rm -f $(DEFOGGER_LINUX_LIVE_BIN)
+	nice -n 10 $(SAPPHIRE) build --target sysv_x64 --deps $(DEFOGGER_LINUX_LIVE_DEP) tools/defogger/linux_live.asm -o $(DEFOGGER_LINUX_LIVE_BIN)
+	chmod +x $(DEFOGGER_LINUX_LIVE_BIN)
+
 $(DEFOGGER_REMOTE_BIN): tools/defogger/main_remote.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_REMOTE_DEP))
+	@rm -f $(DEFOGGER_REMOTE_BIN)
 	nice -n 10 $(SAPPHIRE) build --target $(DEFOGGER_REMOTE_ABI) --deps $(DEFOGGER_REMOTE_DEP) tools/defogger/main_remote.asm -o $(DEFOGGER_REMOTE_BIN)
 	chmod +x $(DEFOGGER_REMOTE_BIN)
 
@@ -76,11 +93,14 @@ defogger-remote: $(DEFOGGER_REMOTE_BIN)
 endif
 
 -include $(DEFOGGER_DEP)
+-include $(DEFOGGER_LINUX_LIVE_DEP)
 -include $(DEFOGGER_REMOTE_DEP)
+-include $(DEFOGGER_WB_DEP)
 -include $(DEFOGGER_STUDIO_DEP)
 
 advise-defogger:
-	nice -n 10 $(SAPPHIRE) check --target sysv_x64 --contracts tools/defogger/main.asm
+	nice -n 10 $(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tools/defogger/main.asm
+	nice -n 10 $(SAPPHIRE) check --target sysv_x64 --contracts tools/defogger/linux_live.asm
 
 advise-defogger-remote:
 	nice -n 10 $(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tools/defogger/main_remote.asm
@@ -91,6 +111,7 @@ test-defogger: $(DEFOGGER_BIN)
 
 $(DEFOGGER_WB_BIN): tools/defogger/wb/main.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_WB_DEP))
+	@rm -f $(DEFOGGER_WB_BIN)
 	nice -n 10 $(SAPPHIRE) build --target $(HOST_ABI) --deps $(DEFOGGER_WB_DEP) tools/defogger/wb/main.asm -o $(DEFOGGER_WB_BIN)
 	chmod +x $(DEFOGGER_WB_BIN)
 
@@ -108,7 +129,7 @@ $(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
 	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
 
-$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) $(HYDRO) | $(MILOTIC_INC_DEP)
+$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm $(HYDRO) | $(MILOTIC_INC_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
 	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
 
@@ -124,4 +145,4 @@ defogger-studio: $(DEFOGGER_STUDIO_BIN)
 endif
 
 clean-defogger:
-	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_REMOTE_BIN) $(DEFOGGER_REMOTE_DEP) $(DEFOGGER_WB_BIN) $(DEFOGGER_WB_DEP) $(DEFOGGER_STUDIO_BIN) $(DEFOGGER_STUDIO_DEP)
+	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_LINUX_LIVE_BIN) $(DEFOGGER_LINUX_LIVE_DEP) $(DEFOGGER_REMOTE_BIN) $(DEFOGGER_REMOTE_DEP) $(DEFOGGER_WB_BIN) $(DEFOGGER_WB_DEP) $(DEFOGGER_STUDIO_BIN) $(DEFOGGER_STUDIO_DEP)

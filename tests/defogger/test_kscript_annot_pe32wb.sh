@@ -54,7 +54,7 @@ PY
 
 if [[ -z "${DEFOGGER:-}" ]]; then
     DEFOGGER="${TMP}/defogger"
-    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/linux_live.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 [[ -x "${DEFOGGER}" ]] || fail "defogger not executable at ${DEFOGGER}"

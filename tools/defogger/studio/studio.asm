@@ -305,7 +305,7 @@ contract _hydro_cb_188
 						ov: corr.TraceOverlay
 						cfg: wbcfg.WbConfig
 					end
-					assert Studio.SIZE == 7960
+					assert Studio.SIZE == 8008
 					assert Studio.assets == 0
 					assert Studio.ui == 8
 					assert Studio.arena_mem == 16
@@ -25944,7 +25944,7 @@ contract _hydro_cb_188
 								r_s1 := a2
 								mem64[stack + frame.l3] = a3
 								// @loc studio.hydro:3886
-								t0 = 7960
+								t0 = 8008
 								mem64[stack + frame.e0] = t0
 								t0 += 4095
 								mem64[stack + frame.e1] = t0
@@ -25968,7 +25968,7 @@ contract _hydro_cb_188
 								r_s0 = 0
 								// @loc studio.hydro:3890
 								.L698:
-								t0 = 7960
+								t0 = 8008
 								if r_s0 >=u t0 then
 									goto .L699
 								end
@@ -27617,14 +27617,14 @@ contract _hydro_cb_188
 										t0 := r_s0
 										t1 = 7824
 										t0 += t1
-										t0 += 88
+										t0 += 136
 										t0 = mem64[t0 + 8]
 										if t0 >u 0 then
 											// @loc studio.hydro:4263
 											t0 := r_s0
 											t1 = 7824
 											t0 += t1
-											t0 += 88
+											t0 += 136
 											t0 = mem64[t0]
 											mem64[stack + frame.l16] = t0
 										end
@@ -29560,7 +29560,7 @@ contract _hydro_cb_188
 					// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743
-					// @hydro-input kind=asm path=std/os/linux.asm ver=1.0.0 blake3=5b6cbcf8787ec599468c32f553f4592448ed7338934fd159d32e13898be290e3
+					// @hydro-input kind=asm path=std/os/linux.asm ver=1.0.0 blake3=06751e3840e36b2776f43a8484f31565831d56f2dc9b6508f30d22d45a8e67af
 					// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=8dae537b5950b1f4dc0966b2d48981a1599edce6bed44cd090b362b5244fdf54
 					// @hydro-input kind=asm path=std/os/linux_window.asm ver=1.0.0 blake3=b174585331480a655383941d579770f522226cdc69008d57b31171eb72268ea7
 					// @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
@@ -29574,7 +29574,7 @@ contract _hydro_cb_188
 					// @hydro-input kind=hydro path=studio.hydro ver=1.0.0 blake3=cd7848688a79747192ae43ee92ddf9e49b5a2d6cc3a3dec956230b0591180430
 					// @hydro-input kind=asm path=tools/defogger/wb/analysis.asm ver=1.0.0 blake3=a9dd8b2a71f9fa57de8c6474a9710dd77fa2abaad2066dae921733cf11884732
 					// @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
-					// @hydro-input kind=asm path=tools/defogger/wb/config.asm ver=1.0.0 blake3=87f1bb0b661289e2880ade5f6027cd2592d3eed74d6ad68734bb4454c976d955
+					// @hydro-input kind=asm path=tools/defogger/wb/config.asm ver=1.0.0 blake3=16d7daf7e36de0d205b4282576a8f595a11e0aa2415ed189a98b8e79c4a91dfb
 					// @hydro-input kind=asm path=tools/defogger/wb/correlate.asm ver=1.0.0 blake3=5fe1d4fc939abccbbc3fa0962fcc93fc6b1e939e90b139423e6e4404e02036b8
 					// @hydro-input kind=asm path=tools/defogger/wb/decode.asm ver=1.0.0 blake3=6f35860bb2f698b2e7023d8cfd72325cfa87543b5c7a0776c95104fa01821dca
 					// @hydro-input kind=asm path=tools/defogger/wb/doctor.asm ver=1.0.0 blake3=5be4b6f61580299611de7dc4ff19fdb92ab8008f1ee448ff1715d5e1513eba26

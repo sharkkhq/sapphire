@@ -29,7 +29,7 @@ chmod +x "$SCRATCH/defogger-gpu"
 
 if [ ! -x "$DEFOGGER" ]; then
     nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
-        "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
+        "$ROOT/tools/defogger/linux_live.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
 fi

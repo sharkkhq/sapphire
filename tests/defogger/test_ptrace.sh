@@ -48,7 +48,7 @@ assert_not_contains() {
 
 # Build defogger if not already present
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/linux_live.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
@@ -64,9 +64,9 @@ assert_contains "${PHDRS}" "GNU_STACK" "defogger must have PT_GNU_STACK"
 echo "PASS: ELF freestanding W^X verified (${DEFOGGER_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
-ADVISE_OUT="$(nice -n 10 "${SAPPHIRE}" advise --no-lint --no-fmt --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
-# Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
-OWNED_FINDINGS="$(grep -E "tools/defogger/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
+ADVISE_OUT="$(nice -n 10 "${SAPPHIRE}" advise --no-lint --no-fmt --target sysv_x64 --contracts "${ROOT}/tools/defogger/linux_live.asm")"
+# Verify 0 findings and 0 UNPROVEN on all lane-owned files (linux_live.asm, core/, target/common/, target/linux/, platform/linux/)
+OWNED_FINDINGS="$(grep -E "tools/defogger/(linux_live\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
 if [[ -n "${OWNED_FINDINGS}" ]]; then
     echo "${OWNED_FINDINGS}" >&2
     fail "sapphire advise --contracts reported violations or findings on owned files"
