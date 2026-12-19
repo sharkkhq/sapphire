@@ -389,6 +389,12 @@ contract try_expand_mech_insn
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract _resolve_type_alias
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 
 align 4
 // add_const(a0=frame_id, a1=name, a2=val)
@@ -2002,7 +2008,7 @@ parse_open_save:
 parse_open_locals:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_args @ abi.s1, s_txt @ abi.s2, s_esz @ abi.s3, s_cnt @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmod: u64, ntype: u64), align 16
 			s_ctx = a0
@@ -2147,6 +2153,11 @@ parse_open_locals:
 						end
 					end
 				end
+				a0 = mem64[stack + frame.tmod]
+				a1 = s_txt
+				invoke _resolve_type_alias
+				mem64[stack + frame.tmod] = r0
+				s_txt = r1
 				a0 = s_txt
 				addr.near @a1, _po_s_SIZE
 				invoke sys.str_join_dot
@@ -2949,6 +2960,52 @@ parse_open_impl:
 			invoke core.skip_eol
 			r0 = 0
 			.po_ret:
+		end
+		ret
+	end
+
+// _resolve_type_alias(mod_idx: arg0, name: arg1) -> (canon_mod: ret0, canon_name: ret1)
+// Follows SYM_ALIAS chains (max depth 32) for struct/type aliases like `alias Pair = s.Pair`.
+align 4
+_resolve_type_alias:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let s_mod @ abi.s0, s_name @ abi.s1, s_depth @ abi.s2, s_sym @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_mod = a0
+			s_name = a1
+			s_depth = 0
+			while s_mod >=s 0 do
+				if s_depth >=s 32 then
+					goto .rta_done
+				end
+				a0 = s_mod
+				a1 = s_name
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					goto .rta_done
+				end
+				a0 := r0
+				invoke core.sym_ptr
+				s_sym = r0
+				t0 = mem64[s_sym + sapphire.SM_KIND]
+				if t0 ~= sapphire.SYM_ALIAS then
+					goto .rta_done
+				end
+				a1 = mem64[s_sym + sapphire.SM_ADDR]
+				if a1 ~= 0 then
+					a0 = mem64[s_sym + sapphire.SM_MOD]
+					invoke core.find_mod_in_scope
+					s_mod = r0
+				else
+					s_mod = mem64[s_sym + sapphire.SM_MOD]
+				end
+				s_name = mem64[s_sym + sapphire.SM_CACHE_LO]
+				s_depth += 1
+			end
+			.rta_done:
+			r0 = s_mod
+			r1 = s_name
 		end
 		ret
 	end

@@ -328,6 +328,13 @@ contract resolve_alias_sym
 	stack_net 0
 end
 
+contract _find_ordinary_or_alias_member
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract reset_const_caches
 	inputs    state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
@@ -1692,6 +1699,150 @@ resolve_alias_sym:
 		ret
 	end
 
+// _find_ordinary_or_alias_member(mod_idx: arg0, name: arg1) -> sym_idx or -1
+// Tries find_ordinary_sym(mod_idx, name) first; if not found and name has '.',
+// splits at first '.' into (prefix, suffix), follows SYM_ALIAS chain on prefix
+// (e.g. `alias Pair = s.Pair`), and looks up `<target_prefix>.<suffix>` in target module.
+_find_ordinary_or_alias_member:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_mod @ abi.s0, s_name @ abi.s1, s_suf @ abi.s2, s_depth @ abi.s3, s_pref @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_mod = a0
+			s_name = a1
+			invoke find_ordinary_sym
+			if r0 >=s 0 then
+				goto .foa_ret
+			end
+			t0 = s_name
+			s_suf = 0
+			.foa_scan:
+			t1 = mem8[t0]
+			if t1:32 == 0 then
+				r0 = -1
+				goto .foa_ret
+			end
+			if t1:32 == '.' then
+				s_suf = t0
+				s_suf += 1
+				goto .foa_split
+			end
+			if t1:32 == '_' then
+				t1 = mem8[t0 + 1]
+				if t1:32 == '_' then
+					s_suf = t0
+					goto .foa_split
+				end
+			end
+			t0 += 1
+			goto .foa_scan
+			.foa_split:
+			s_depth = t0
+			s_depth -= s_name
+			if s_depth == 0 then
+				r0 = -1
+				goto .foa_ret
+			end
+			a0 = s_depth
+			a0 += 1
+			invoke sys.alloc
+			s_pref = r0
+			a0 = s_pref
+			a1 = s_name
+			t0 = s_depth
+			while t0 ~= 0 do
+				t1 = mem8[a1]
+				mem8[a0] = t1
+				a1 += 1
+				a0 += 1
+				t0 -= 1
+			end
+			t1 = 0
+			mem8[a0] = t1
+			s_depth = 0
+			while s_mod >=s 0 do
+				if s_depth >=s 32 then
+					goto .foa_chain_done
+				end
+				a0 = s_mod
+				a1 = s_pref
+				invoke find_ordinary_sym
+				if r0 <s 0 then
+					goto .foa_chain_done
+				end
+				a0 := r0
+				invoke sym_ptr
+				t0 = mem64[r0 + sapphire.SM_KIND]
+				if t0 ~= sapphire.SYM_ALIAS then
+					goto .foa_chain_done
+				end
+				s_name = r0
+				a1 = mem64[s_name + sapphire.SM_ADDR]
+				if a1 ~= 0 then
+					a0 = mem64[s_name + sapphire.SM_MOD]
+					invoke find_mod_in_scope
+					s_mod = r0
+				else
+					s_mod = mem64[s_name + sapphire.SM_MOD]
+				end
+				s_pref = mem64[s_name + sapphire.SM_CACHE_LO]
+				s_depth += 1
+			end
+			.foa_chain_done:
+			if s_depth == 0 then
+				r0 = -1
+				goto .foa_ret
+			end
+			if s_mod <s 0 then
+				r0 = -1
+				goto .foa_ret
+			end
+			t0 = mem8[s_suf - 1]
+			if t0:32 ~= '.' then
+				// Method/variant suffix starts with "__": concatenate s_pref + s_suf
+				a0 = s_pref
+				invoke sys.strlen
+				s_depth = r0
+				a0 = s_suf
+				invoke sys.strlen
+				a0 := r0
+				a0 += s_depth
+				a0 += 1
+				invoke sys.alloc
+				s_name = r0
+				a0 = s_name
+				a1 = s_pref
+				.foa_cp1:
+				t1 = mem8[a1]
+				if t1:32 ~= 0 then
+					mem8[a0] = t1
+					a0 += 1
+					a1 += 1
+					goto .foa_cp1
+				end
+				a1 = s_suf
+				.foa_cp2:
+				t1 = mem8[a1]
+				mem8[a0] = t1
+				if t1:32 ~= 0 then
+					a0 += 1
+					a1 += 1
+					goto .foa_cp2
+				end
+				a1 = s_name
+			else
+				a0 = s_pref
+				a1 = s_suf
+				invoke sys.str_join_dot
+				a1 = r0
+			end
+			a0 = s_mod
+			invoke find_ordinary_sym
+			.foa_ret:
+		end
+		ret
+	end
+
 // resolve_sym(Expr*) -> (lo @ ret0, hi @ arg1, flags @ arg2, ok @ arg3)
 resolve_sym:
 	do
@@ -1805,7 +1956,7 @@ resolve_sym:
 				if r0 >=s 0 then
 					a0 := r0
 					a1 = mem64[s_ex + sapphire.EX_B]
-					invoke find_ordinary_sym
+					invoke _find_ordinary_or_alias_member
 					goto .rs_got_sid
 				end
 				// Try local "EX_A.EX_B" (struct/enum member)
@@ -1821,7 +1972,7 @@ resolve_sym:
 				invoke sys.str_join_dot
 				a1 = r0
 				a0 = mem64[state + sapphire.ST_CUR_MOD]
-				invoke find_ordinary_sym
+				invoke _find_ordinary_or_alias_member
 				if r0 <s 0 then
 					addr.near @a2, _rs_m_badmod
 					goto .rs_diag_fail

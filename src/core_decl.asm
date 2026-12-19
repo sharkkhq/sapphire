@@ -1877,6 +1877,58 @@ align 8
 	qword .pt_clong - .lpt_tbl, 17, .pt_culong - .lpt_tbl, 17, 0, 0
 
 align 4
+// _resolve_type_alias(mod_idx: arg0, name: arg1) -> (canon_mod: ret0, canon_name: ret1)
+// Follows SYM_ALIAS chains (max depth 16) for struct/type aliases like `alias Pair = s.Pair`.
+contract _resolve_type_alias
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_resolve_type_alias:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let s_mod @ abi.s0, s_name @ abi.s1, s_depth @ abi.s2, s_sym @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_mod = a0
+			s_name = a1
+			s_depth = 0
+			while s_mod >=s 0 do
+				if s_depth >=s 32 then
+					goto .rta_done
+				end
+				a0 = s_mod
+				a1 = s_name
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					goto .rta_done
+				end
+				a0 := r0
+				invoke core.sym_ptr
+				s_sym = r0
+				t0 = mem64[s_sym + sapphire.SM_KIND]
+				if t0 ~= sapphire.SYM_ALIAS then
+					goto .rta_done
+				end
+				a1 = mem64[s_sym + sapphire.SM_ADDR]
+				if a1 ~= 0 then
+					a0 = mem64[s_sym + sapphire.SM_MOD]
+					invoke core.find_mod_in_scope
+					s_mod = r0
+				else
+					s_mod = mem64[s_sym + sapphire.SM_MOD]
+				end
+				s_name = mem64[s_sym + sapphire.SM_CACHE_LO]
+				s_depth += 1
+			end
+			.rta_done:
+			r0 = s_mod
+			r1 = s_name
+		end
+		ret
+	end
+
 // parse_struct_decl(arg0=DeclBlockArgs*)
 parse_struct_decl:
 	do
@@ -1887,6 +1939,7 @@ parse_struct_decl:
 		let a4 @ abi.arg4
 		let a5 @ abi.arg5
 		let r0 @ abi.ret0
+		let r1 @ abi.ret1
 		let t0 @ abi.t0
 		let t1 @ abi.t1
 		let args @ abi.s0
@@ -2238,6 +2291,12 @@ parse_struct_decl:
 					end
 				end
 			end
+
+			a0 = mem64[stack + frame.tmod]
+			a1 = mem64[stack + frame.tmp_s]
+			invoke _resolve_type_alias
+			mem64[stack + frame.tmod] = r0
+			mem64[stack + frame.tmp_s] = r1
 
 			a0 = mem64[stack + frame.tmp_s]
 			addr.near @a1, .s_SIZE
@@ -4276,6 +4335,7 @@ parse_reserve_type:
 		let a3 @ abi.arg3
 		let a4 @ abi.arg4
 		let r0 @ abi.ret0
+		let r1 @ abi.ret1
 		let t0 @ abi.t0
 		let t1 @ abi.t1
 		let toks @ abi.s0
@@ -4351,6 +4411,12 @@ parse_reserve_type:
 					mem64[pos_p] = t0
 				end
 			end
+
+			a0 = mem64[stack + frame.tmod]
+			a1 = mem64[stack + frame.tname]
+			invoke _resolve_type_alias
+			mem64[stack + frame.tmod] = r0
+			mem64[stack + frame.tname] = r1
 
 			a0 = mem64[stack + frame.tname]
 			addr.near @a1, .prt_s_size

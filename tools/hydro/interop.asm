@@ -9468,7 +9468,7 @@ resolve_one_alias:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_head @ abi.s1, s_mod @ abi.s2, s_dep @ abi.s3, s_tmod @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(it: u64, tgt_sym: u64, new_id: u64, new_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(it: u64, tgt_sym: u64, new_id: u64, new_ptr: u64, mcur: u64), align 16
 			s_cur := a0
 			s_head := a1
 			s_mod := a2
@@ -9558,9 +9558,7 @@ resolve_one_alias:
 			end
 
 		.lookup_target:
-			// 1. Check Hydro-exported members on target module (functions and constants;
-			// struct/enum/type-alias targets are recorded on s_mod.aux without mutating TypeDesc.sym_id
-			// or leaking unimported sub-module prefixes into emitted .asm!)
+			// 1. Check Hydro-exported members on target module (functions, consts, structs, enums, type aliases).
 			a0 := s_tmod
 			a1 = mem64[s_cur + AsmAlias.tgt_ptr]
 			a2 = mem64[s_cur + AsmAlias.tgt_len]
@@ -9574,15 +9572,21 @@ resolve_one_alias:
 				if t0 ~= defs.SYMK_IMPORT_FUNC then
 					if t0 ~= defs.SYMK_CONST then
 						if t0 ~= defs.SYMK_ENUM_VAR then
-							a0 := s_mod
-							a1 = mem64[s_cur + AsmAlias.pub_ptr]
-							a2 = mem64[s_cur + AsmAlias.pub_len]
-							a3 = 0
-							invoke add_sub_import
-							t0 = 2
-							mem32[s_cur + AsmAlias.state] = t0:32
-							r0 = 1
-							goto .ret
+							if t0 ~= defs.SYMK_STRUCT then
+								if t0 ~= defs.SYMK_ENUM then
+									if t0 ~= defs.SYMK_TYPE_ALIAS then
+										a0 := s_mod
+										a1 = mem64[s_cur + AsmAlias.pub_ptr]
+										a2 = mem64[s_cur + AsmAlias.pub_len]
+										a3 = 0
+										invoke add_sub_import
+										t0 = 2
+										mem32[s_cur + AsmAlias.state] = t0:32
+										r0 = 1
+										goto .ret
+									end
+								end
+							end
 						end
 					end
 				end
@@ -9643,6 +9647,61 @@ resolve_one_alias:
 						mem32[t1 + defs.Sym.next_field] = t0:32
 						t0 = mem64[stack + frame.new_id]
 						mem64[r0 + defs.Sym.val] = t0
+
+						// If s_mod is a root import and target is a struct/enum whose TypeDesc.sym_id
+						// is not already owned by a root module, rebind TypeDesc.sym_id & attached methods
+						// to new_id so emitted Sapphire .asm uses s_mod's root alias.
+						a0 := s_mod
+						invoke sema.sym_ptr
+						t0:32 = mem32[r0 + defs.Sym.flags]
+						movi @t1, defs.SFLG_ROOT_MOD
+						t0 &= t1
+						if t0 ~= 0 then
+							t1 = mem64[stack + frame.it]
+							t0:32 = mem32[t1 + defs.Sym.kind]
+							if t0 == defs.SYMK_STRUCT then
+								goto .rebind_ty
+							elseif t0 == defs.SYMK_ENUM then
+							.rebind_ty:
+								a0:32 = mem32[t1 + defs.Sym.type_id]
+								if a0 ~= 0 then
+									invoke sema.type_ptr
+									mem64[stack + frame.mcur] = r0
+									a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+									if a0 ~= 0 then
+										invoke sema.sym_ptr
+										a0:32 = mem32[r0 + defs.Sym.slot]
+										if a0 ~= 0 then
+											invoke sema.sym_ptr
+											t0:32 = mem32[r0 + defs.Sym.flags]
+											movi @t1, defs.SFLG_ROOT_MOD
+											t0 &= t1
+											if t0 ~= 0 then
+												goto .rebind_done
+											end
+										end
+									end
+									r0 = mem64[stack + frame.mcur]
+									t0 = mem64[stack + frame.new_id]
+									mem32[r0 + defs.TypeDesc.sym_id] = t0:32
+								end
+								t1 = mem64[stack + frame.it]
+								t0 = mem64[t1 + defs.Sym.val]
+								mem64[stack + frame.mcur] = t0
+							.rb_mloop:
+								t0 = mem64[stack + frame.mcur]
+								if t0 ~= 0 then
+									a0 := t0
+									invoke sema.sym_ptr
+									t1 = mem64[stack + frame.new_id]
+									mem32[r0 + defs.Sym.slot] = t1:32
+									t0:32 = mem32[r0 + defs.Sym.next_field]
+									mem64[stack + frame.mcur] = t0
+									goto .rb_mloop
+								end
+							.rebind_done:
+							end
+						end
 					end
 				end
 				t0 = 2
