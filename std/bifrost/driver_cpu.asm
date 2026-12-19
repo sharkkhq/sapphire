@@ -31,8 +31,19 @@ else
 	MAX_POOL_BYTES = 16384 // 16 KiB (Win64/Darwin OS threads own their stacks; 16 KiB page-aligned on darwin_a64)
 end
 WORKER_LDS_BYTES     = 32768 // 32 KiB per-worker compute LDS (full SH_MAX_SHARED_BYTES)
-WORKER_VREGS_BYTES   = 4096  // 4 KiB per-worker 32B-aligned SoA vreg file (128 vregs * 8 lanes * 4B; zero AVX2 stack overflow!)
-WORKER_SCRATCH_BYTES = 36864 // WORKER_LDS_BYTES + WORKER_VREGS_BYTES
+
+// Per-worker off-stack wave scratch carved in CpuDev.lds_mem at +WORKER_LDS_BYTES (8192 B = 2 pages, 64B-aligned).
+// Disjoint fields guarantee draw(.pts_lines_path) tri_v/sysv never alias nested _shade_pixel vregs/bary.
+struct WorkerWaveScratch, layout=c
+	vregs: u32[1024] // +0:    4096 B (128 vregs * 8 lanes * 4B; full 8-wide AVX2 SoA vreg file)
+	sysv:  u32[192]  // +4096:  768 B (VS/CS system values)
+	tri_v: u32[160]  // +4864:  640 B (VS->clipper vertex staging ring)
+	bary:  u32[96]   // +5504:  384 B (FS perspective-correct varyings, up to 8 lanes)
+	_pad:  u32[576]  // +5888: 2304 B (pads to 8192 B = 2 pages)
+end
+assert WorkerWaveScratch.SIZE == 8192
+
+WORKER_SCRATCH_BYTES = WORKER_LDS_BYTES + WorkerWaveScratch.SIZE // 40960 B (10 pages per worker)
 
 if_arch aarch64
 	HOST_CPU_ISA     = cabi.CPU_ISA_NEON
@@ -517,7 +528,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 12288
+		stack_max 5632
 		stack_net 0
 	end
 
@@ -525,7 +536,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 13312
+		stack_max 6144
 		stack_net 0
 	end
 
@@ -533,7 +544,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 8192
+		stack_max 5120
 		stack_net 0
 	end
 
@@ -541,7 +552,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 8192
+		stack_max 5120
 		stack_net 0
 	end
 
@@ -694,7 +705,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 7680
+		stack_max 4608
 		stack_net 0
 	end
 
@@ -702,7 +713,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 6144
+		stack_max 3584
 		stack_net 0
 	end
 
@@ -710,7 +721,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 6144
+		stack_max 2816
 		stack_net 0
 	end
 
@@ -718,7 +729,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 6144
+		stack_max 2560
 		stack_net 0
 	end
 
@@ -790,7 +801,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5120
+		stack_max 2560
 		stack_net 0
 	end
 
@@ -798,7 +809,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5376
+		stack_max 2816
 		stack_net 0
 	end
 
@@ -806,7 +817,7 @@ contract cpu_aot_cb
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 5632
+		stack_max 3072
 		stack_net 0
 	end
 
@@ -1347,7 +1358,11 @@ contract cpu_aot_cb
 				end
 				t0:32 = mem32[cdev + CpuDev.pool_init_done]
 				if t0:32 ~= 0 then
-					goto .done
+					t1 = mem64[cdev + CpuDev.lds_mem]
+					if t1 ~= 0 then
+						goto .done
+					end
+					goto .alloc_scratch
 				end
 				// Deterministic mode or max_workers == 1: inline caller thread, zero worker threads.
 				t0:32 = mem32[cdev + CpuDev.deterministic]
@@ -3972,6 +3987,17 @@ contract cpu_aot_cb
 						mem32[stack + frame.tx1] = a1:32
 						mem32[stack + frame.ty] = a2:32
 						mem32[stack + frame.ty1] = a3:32
+						// Accumulate total_refs += (tx1 - tx0 + 1) * (ty1 - ty0 + 1) once per triangle
+						t0:32 = a1:32
+						t0:32 -= a0:32
+						t0:32 += 1
+						t1:32 = a3:32
+						t1:32 -= a2:32
+						t1:32 += 1
+						t0 *= t1
+						t1 = mem64[stack + frame.total_refs]
+						t1 += t0
+						mem64[stack + frame.total_refs] = t1
 						t1 = mem64[stack + frame.tjob + TileJob.tcnt_ptr]
 						.cnt_ylp:
 						a2:32 = mem32[stack + frame.ty]
@@ -3995,9 +4021,6 @@ contract cpu_aot_cb
 						t0:32 = mem32[t1 + a3 * 4]
 						t0:32 += 1
 						mem32[t1 + a3 * 4] = t0:32
-						t0 = mem64[stack + frame.total_refs]
-						t0 += 1
-						mem64[stack + frame.total_refs] = t0
 						a3:32 += 1
 						a0:32 += 1
 						goto .cnt_xlp
@@ -4102,6 +4125,7 @@ contract cpu_aot_cb
 						mem32[stack + frame.ty1] = a3:32
 						r0 = mem64[stack + frame.tjob + TileJob.tlist_ptr]
 						t1 = mem64[stack + frame.tcur_ptr]
+						a1:32 = mem32[stack + frame.cur_tid]
 						.sct_ylp:
 						a2:32 = mem32[stack + frame.ty]
 						a3:32 = mem32[stack + frame.ty1]
@@ -4111,24 +4135,24 @@ contract cpu_aot_cb
 						t0:32 = mem32[stack + frame.tjob + TileJob.tw]
 						a3:32 = a2:32
 						a3:32 *= t0:32
-						a2:32 = mem32[stack + frame.tx0]
-						a3:32 += a2:32
-						a1:32 = mem32[stack + frame.tx1]
+						t0:32 = mem32[stack + frame.tx0]
+						a3:32 += t0:32
+						a2:32 = mem32[stack + frame.tx1]
+						a2:32 -= t0:32
+						a2:32 += 1
 						.sct_xlp:
-						if a2:32 >u a1:32 then
+						if a2:32 == 0 then
 							t0:32 = mem32[stack + frame.ty]
 							t0:32 += 1
 							mem32[stack + frame.ty] = t0:32
 							goto .sct_ylp
 						end
 						t0:32 = mem32[t1 + a3 * 4]
-						a1:32 = mem32[stack + frame.cur_tid]
 						mem32[r0 + t0 * 4] = a1:32
 						t0:32 += 1
 						mem32[t1 + a3 * 4] = t0:32
-						a1:32 = mem32[stack + frame.tx1]
 						a3:32 += 1
-						a2:32 += 1
+						a2:32 -= 1
 						goto .sct_xlp
 					end
 				end
@@ -4196,7 +4220,7 @@ contract cpu_aot_cb
 			let job @ abi.s0, cdev @ abi.s1, tri @ abi.s2, qy @ abi.s3, qx @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, cur_pipe: u64, wid: u32, tile_x0: u32, tile_x1: u32, tile_y0: u32, tile_y1: u32, x_min: u32, y_min: u32, y_end: u32, x_end: u32, qx0: u32, qy0: u32, cur_k: u32, end_k: u32, prev_st: u32, can_dual: u32, dual: u32, qx_step: u32, voff: u32, cov: u64, cov_b: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, ebase: i64[3], erow: i64[3], sx: i64[3], sy: i64[3], eq: i64[3], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], w0_b: u32[4], w1_b: u32[4], w2_b: u32[4], zq_b: u32[4], rgba: u32[4], px4: u32[4], bary: u32[96], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, cur_pipe: u64, wid: u32, tile_x0: u32, tile_x1: u32, tile_y0: u32, tile_y1: u32, x_min: u32, y_min: u32, y_end: u32, x_end: u32, qx0: u32, qy0: u32, cur_k: u32, end_k: u32, prev_st: u32, can_dual: u32, dual: u32, qx_step: u32, voff: u32, cov: u64, cov_b: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, ebase: i64[3], erow: i64[3], sx: i64[3], sy: i64[3], eq: i64[3], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], w0_b: u32[4], w1_b: u32[4], w2_b: u32[4], zq_b: u32[4], rgba: u32[4], px4: u32[4]), align 16
 				mem32[stack + frame.wid] = a1:32
 				job := a2
 				cdev = mem64[job + TileJob.cdev]
@@ -4237,18 +4261,22 @@ contract cpu_aot_cb
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				t0 = mem64[cdev + CpuDev.lds_mem]
-				if t0 ~= 0 then
-					t1:32 = mem32[stack + frame.wid]
-					movi @a0, WORKER_SCRATCH_BYTES
-					t1 *= a0
-					t0 += t1
-					movi @a0, WORKER_LDS_BYTES
-					t0 += a0
-				else
-					addr_stack @t0, frame.vregs
+				if t0 == 0 then
+					goto .done
 				end
+				t1:32 = mem32[stack + frame.wid]
+				a0:32 = mem32[cdev + CpuDev.num_threads]
+				if t1:32 >=u a0:32 then
+					t1:32 = 0
+				end
+				movi @a0, WORKER_SCRATCH_BYTES
+				t1 *= a0
+				t0 += t1
+				movi @a0, WORKER_LDS_BYTES
+				t0 += a0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
-				addr_stack @t0, frame.bary
+				movi @a0, WorkerWaveScratch.bary
+				t0 += a0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0:32 = shir.SH_STAGE_FRAGMENT
@@ -5252,7 +5280,7 @@ contract cpu_aot_cb
 				end
 
 				t0 := tri
-				addr_stack @t1, frame.bary
+				t1 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals]
 				a0:32 = mem32[stack + frame.ww_bytes]
 				if_arch aarch64
 					// x9 = tri, x10 = &frame.bary[0], x0 = ww_bytes
@@ -5350,7 +5378,7 @@ contract cpu_aot_cb
 				t0:32 = mem32[stack + frame.dual]
 				if t0:32 ~= 0 then
 					t0 := tri
-					addr_stack @t1, frame.bary
+					t1 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals]
 					t1 += 16
 					if_arch aarch64
 						nop
@@ -7183,7 +7211,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, pipe @ abi.s1, vary @ abi.s2, mrt @ abi.s3, px @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, py: i32, pz: u32, ww_bytes: u32, rgba: u32[4], bary: u32[96], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, py: i32, pz: u32, ww_bytes: u32, rgba: u32[4]), align 16
 				cdev := a0
 				pipe := a1
 				vary := a3
@@ -7250,21 +7278,21 @@ contract cpu_aot_cb
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				t0 = mem64[cdev + CpuDev.lds_mem]
-				if t0 ~= 0 then
-					movi @a0, WORKER_LDS_BYTES
-					t0 += a0
-				else
-					addr_stack @t0, frame.vregs
+				if t0 == 0 then
+					goto .done
 				end
+				movi @a0, WORKER_LDS_BYTES
+				t0 += a0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				movi @a0, WorkerWaveScratch.bary
+				t0 += a0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.fs_unifs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
-				addr_stack @t0, frame.bary
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0:32 = shir.SH_STAGE_FRAGMENT
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
@@ -7278,7 +7306,7 @@ contract cpu_aot_cb
 
 				// Replicate varyings[0..11] across lanes 0..3 so ddx/ddy = 0
 				a0 = 0
-				addr_stack @a1, frame.bary
+				a1 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals]
 				a2:32 = mem32[stack + frame.ww_bytes]
 				while a0 <u 12 do
 					t0:32 = mem32[vary + a0 * 4]
@@ -8164,7 +8192,7 @@ contract cpu_aot_cb
 			let job @ abi.s0, cdev @ abi.s1, pipe @ abi.s2, lid @ abi.s3, total_inv @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, wid: u32, wgx: u32, wgy: u32, wgz: u32, lx: u32, ly: u32, lz: u32, ww: u32, lane: u32, em: u64, vregs: u32[512], sysv: u32[192]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, wid: u32, wgx: u32, wgy: u32, wgz: u32, lx: u32, ly: u32, lz: u32, ww: u32, lane: u32, em: u64), align 16
 				mem32[stack + frame.wid] = a1:32
 				job := a2
 				cdev = mem64[job + ComputeJob.cdev]
@@ -8208,24 +8236,25 @@ contract cpu_aot_cb
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				t0 = mem64[cdev + CpuDev.lds_mem]
-				if t0 ~= 0 then
-					t1:32 = mem32[stack + frame.wid]
-					movi @a0, WORKER_SCRATCH_BYTES
-					t1 *= a0
-					t0 += t1
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
-					movi @a0, WORKER_LDS_BYTES
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = a0
-					movi @a0, WORKER_LDS_BYTES
-					t0 += a0
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
-				else
-					addr_stack @t0, frame.vregs
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
-					t0 = 0
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
-					mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = t0
+				if t0 == 0 then
+					goto .done
 				end
+				t1:32 = mem32[stack + frame.wid]
+				a0:32 = mem32[cdev + CpuDev.num_threads]
+				if t1:32 >=u a0:32 then
+					t1:32 = 0
+				end
+				movi @a0, WORKER_SCRATCH_BYTES
+				t1 *= a0
+				t0 += t1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_ptr] = t0
+				movi @a0, WORKER_LDS_BYTES
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.shared_size] = a0
+				t0 += a0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				movi @a0, WorkerWaveScratch.sysv
+				t0 += a0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.vs_unifs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
@@ -8238,13 +8267,45 @@ contract cpu_aot_cb
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
-				addr_stack @t0, frame.sysv
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0:32 = shir.SH_STAGE_COMPUTE
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
 				t0:32 = mem32[stack + frame.ww]
 				mem32[stack + frame.wctx + cabi.CpuWaveCtx.wave_width] = t0:32
+
+				// Hoist sysv_ptr (in job/s0) and ww_bytes (in cdev/s1) across the entire workgroup
+				job = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
+				cdev := t0
+				cdev <<= 2
+				// Pre-fill constant workgroup_id (sys 3..5) across all ww lanes once per workgroup
+				a1:32 = mem32[stack + frame.wgx]
+				a2:32 = mem32[stack + frame.wgy]
+				a3:32 = mem32[stack + frame.wgz]
+				a0 := job
+				a0 += cdev // sys 1
+				a0 += cdev // sys 2
+				a0 += cdev // sys 3: wg_id.x
+				t0 = 0
+				while t0 <u cdev do
+					t1 := a0
+					t1 += t0
+					mem32[t1] = a1:32
+					t1 += cdev
+					mem32[t1] = a2:32
+					t1 += cdev
+					mem32[t1] = a3:32
+					t0 += 4
+				end
+				// Precompute global_id base offsets (wg * local_size) once per workgroup
+				t0:32 = mem32[stack + frame.lx]
+				a1:32 *= t0:32
+				mem32[stack + frame.wgx] = a1:32
+				t0:32 = mem32[stack + frame.ly]
+				a2:32 *= t0:32
+				mem32[stack + frame.wgy] = a2:32
+				t0:32 = mem32[stack + frame.lz]
+				a3:32 *= t0:32
+				mem32[stack + frame.wgz] = a3:32
 
 				// Walk invocations in chunks of wave_width (4 or 8)
 				lid = 0
@@ -8257,7 +8318,8 @@ contract cpu_aot_cb
 				mem32[stack + frame.lane] = t0:32
 				.fill_lane:
 				a1:32 = mem32[stack + frame.lane]
-				a2:32 = mem32[stack + frame.ww]
+				a2:32 = cdev:32
+				a2:32 >>= 2
 				if a1:32 >=u a2:32 then
 					goto .run_wave
 				end
@@ -8272,7 +8334,7 @@ contract cpu_aot_cb
 						a2:32 -= 1
 					end
 					a0 |= t1
-					// Decompose linear local idx t0 -> (loc_x, loc_y, loc_z) & populate ALL 9 compute sysvals (0..8)
+					// Decompose linear local idx t0 -> (loc_x, loc_y, loc_z) & populate dynamic compute sysvals (0..2, 6..8)
 					mem64[stack + frame.em] = a0
 					a1:32 = mem32[stack + frame.lx]
 					a0:32 = t0:32
@@ -8280,25 +8342,14 @@ contract cpu_aot_cb
 					// r1 = loc_x, r0 = t0 / lx
 					t0:32 = r1:32 // loc_x (read r1 BEFORE touching a1!)
 					a1:32 = mem32[stack + frame.lane]
-					a2:32 = mem32[stack + frame.ww]
-					a2 <<= 2 // stride bytes per sysval (16 or 32)
-					addr_stack @t1, frame.sysv
+					t1 := job
 					mem32[t1 + a1 * 4] = t0:32 // sys 0: local_id.x
-					t1 += a2 // sys 1
-					t1 += a2 // sys 2
-					t1 += a2 // sys 3: wg_id.x
+					a2 := cdev
+					a2 <<= 2
+					a2 += cdev
+					a2 += cdev // 6 * ww_bytes
+					t1 += a2 // sys 6: global_id.x = gbase_x + loc_x
 					a3:32 = mem32[stack + frame.wgx]
-					mem32[t1 + a1 * 4] = a3:32
-					t1 += a2 // sys 4: wg_id.y
-					a3:32 = mem32[stack + frame.wgy]
-					mem32[t1 + a1 * 4] = a3:32
-					t1 += a2 // sys 5: wg_id.z
-					a3:32 = mem32[stack + frame.wgz]
-					mem32[t1 + a1 * 4] = a3:32
-					t1 += a2 // sys 6: global_id.x = wgx * lx + loc_x
-					a3:32 = mem32[stack + frame.wgx]
-					a2:32 = mem32[stack + frame.lx]
-					a3:32 *= a2:32
 					a3:32 += t0:32
 					mem32[t1 + a1 * 4] = a3:32
 					// Now decompose r0 (= t0 / lx) by ly -> r1 = loc_y, r0 = loc_z
@@ -8309,29 +8360,20 @@ contract cpu_aot_cb
 					t0:32 = r1:32 // loc_y
 					a3:32 = r0:32 // loc_z
 					a1:32 = mem32[stack + frame.lane]
-					a2:32 = mem32[stack + frame.ww]
-					a2 <<= 2
-					addr_stack @t1, frame.sysv
-					t1 += a2 // sys 1: local_id.y
+					t1 := job
+					t1 += cdev // sys 1: local_id.y
 					mem32[t1 + a1 * 4] = t0:32
-					t1 += a2 // sys 2: local_id.z
+					t1 += cdev // sys 2: local_id.z
 					mem32[t1 + a1 * 4] = a3:32
-					t1 += a2 // sys 3
-					t1 += a2 // sys 4
-					t1 += a2 // sys 5
-					t1 += a2 // sys 6
-					t1 += a2 // sys 7: global_id.y = wgy * ly + loc_y
+					a2 := cdev
+					a2 <<= 2
+					a2 += cdev // 5 * ww_bytes
+					t1 += a2 // sys 7: global_id.y = gbase_y + loc_y
 					a0:32 = mem32[stack + frame.wgy]
-					a2:32 = mem32[stack + frame.ly]
-					a0:32 *= a2:32
 					a0:32 += t0:32
 					mem32[t1 + a1 * 4] = a0:32
-					a2:32 = mem32[stack + frame.ww]
-					a2 <<= 2
-					t1 += a2 // sys 8: global_id.z = wgz * lz + loc_z
+					t1 += cdev // sys 8: global_id.z = gbase_z + loc_z
 					a0:32 = mem32[stack + frame.wgz]
-					t0:32 = mem32[stack + frame.lz]
-					a0:32 *= t0:32
 					a0:32 += a3:32
 					mem32[t1 + a1 * 4] = a0:32
 					a0 = mem64[stack + frame.em]
@@ -8348,7 +8390,8 @@ contract cpu_aot_cb
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
 
-				t0:32 = mem32[stack + frame.ww]
+				t0:32 = cdev:32
+				t0:32 >>= 2
 				lid:32 += t0:32
 				goto .wave_lp
 
@@ -8495,6 +8538,11 @@ contract cpu_aot_cb
 				a1:32 *= t0:32
 				a1:32 *= t1:32 // total workgroups
 
+				t0 = mem64[cdev + CpuDev.lds_mem]
+				if t0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
 				a0 := cdev
 				a0 += CpuDev.wpool
 				addr.near @a2, _compute_wg_task
@@ -8559,7 +8607,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, drec @ abi.s1, st @ abi.s2, pipe @ abi.s3, rem_v @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, wid: u32, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, wid: u32, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
 				mem32[stack + frame.chunk_idx] = a0:32
 				mem32[stack + frame.wid] = a1:32
 				cdev := a2
@@ -8608,26 +8656,39 @@ contract cpu_aot_cb
 				mem32[stack + frame.v_ok] = t0:32
 
 				// Setup VS CpuWaveCtx from snapshotted PassDrawState once per chunk!
+				t0 = mem64[cdev + CpuDev.lds_mem]
+				if t0 == 0 then
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.chunk_cnts]
+					a0:32 = mem32[stack + frame.chunk_idx]
+					t1:32 = 0
+					mem32[t0 + a0 * 4] = t1:32
+					goto .done
+				end
 				addr_stack @a0, frame.wctx
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				t0 = mem64[cdev + CpuDev.lds_mem]
-				if t0 ~= 0 then
-					t1:32 = mem32[stack + frame.wid]
-					movi @a0, WORKER_SCRATCH_BYTES
-					t1 *= a0
-					t0 += t1
-					movi @a0, WORKER_LDS_BYTES
-					t0 += a0
-				else
-					addr_stack @t0, frame.vregs
+				t1:32 = mem32[stack + frame.wid]
+				a0:32 = mem32[cdev + CpuDev.num_threads]
+				if t1:32 >=u a0:32 then
+					t1:32 = 0
 				end
+				movi @a0, WORKER_SCRATCH_BYTES
+				t1 *= a0
+				t0 += t1
+				movi @a0, WORKER_LDS_BYTES
+				t0 += a0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				a0 := t0
+				movi @t1, WorkerWaveScratch.sysv
+				a0 += t1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = a0
+				movi @t1, WorkerWaveScratch.tri_v
+				t0 += t1
+				mem64[stack + frame.tri_v_ptr] = t0
 				t0 := st
 				t0 += PassDrawState.vs_unifs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
-				addr_stack @t0, frame.sysv
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0 := st
 				t0 += PassDrawState.tex_descs
@@ -8654,7 +8715,7 @@ contract cpu_aot_cb
 				t1 := t0
 				t1 <<= 3
 				t1 += t0 // * 9
-				addr_stack @a0, frame.sysv
+				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_pos_ptr] = a0
 				t1 := t0
@@ -8663,7 +8724,7 @@ contract cpu_aot_cb
 				a0 <<= 2
 				t1 += a0
 				t1 += t0 // * 21
-				addr_stack @a0, frame.sysv
+				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_inst_ptr] = a0
 				t1 := t0
@@ -8879,7 +8940,7 @@ contract cpu_aot_cb
 				a1:32 = mem32[stack + frame.pend_v]
 				a1 += a0
 				a1 <<= 6
-				addr_stack @a2, frame.tri_v
+				a2 = mem64[stack + frame.tri_v_ptr]
 				a2 += a1
 				t0 = mem64[stack + frame.vreg4_ptr]
 				a1 := a0
@@ -8954,7 +9015,7 @@ contract cpu_aot_cb
 				if a1:32 == 7 then
 					a2:32 = mem32[stack + frame.rd_v]
 					a2 <<= 6
-					addr_stack @a3, frame.tri_v
+					a3 = mem64[stack + frame.tri_v_ptr]
 					a2 += a3
 					a0 := cdev
 					a1 := st
@@ -8997,7 +9058,7 @@ contract cpu_aot_cb
 				if t0:32 >u 0 then
 					a1:32 = mem32[stack + frame.rd_v]
 					if a1:32 >u 0 then
-						addr_stack @a0, frame.tri_v
+						a0 = mem64[stack + frame.tri_v_ptr]
 						a1 <<= 6
 						a1 += a0
 						a2 := t0
@@ -9018,7 +9079,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, tri_v: u32[160], sysv: u32[192], vregs: u32[512]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -9360,24 +9421,32 @@ contract cpu_aot_cb
 					a0 := cdev
 					invoke _flush_pass_bins
 				end
+				a0 := cdev
+				invoke _cpu_ensure_pool
+				t0 = mem64[cdev + CpuDev.lds_mem]
+				if t0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
 
 				// Setup VS CpuWaveCtx for POINTS / LINES
 				addr_stack @a0, frame.wctx
 				a1 = cabi.CpuWaveCtx.SIZE
 				invoke core._zero
 				t0 = mem64[cdev + CpuDev.lds_mem]
-				if t0 ~= 0 then
-					movi @a0, WORKER_LDS_BYTES
-					t0 += a0
-				else
-					addr_stack @t0, frame.vregs
-				end
+				movi @a0, WORKER_LDS_BYTES
+				t0 += a0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs] = t0
+				a0 := t0
+				movi @t1, WorkerWaveScratch.sysv
+				a0 += t1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = a0
+				movi @t1, WorkerWaveScratch.tri_v
+				t0 += t1
+				mem64[stack + frame.tri_v_ptr] = t0
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.vs_unifs
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.uniforms] = t0
-				addr_stack @t0, frame.sysv
-				mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals] = t0
 				mem64[stack + frame.wctx + cabi.CpuWaveCtx.helpers] = cdev
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.tex_descs
@@ -9404,7 +9473,7 @@ contract cpu_aot_cb
 				t1 := t0
 				t1 <<= 3
 				t1 += t0
-				addr_stack @a0, frame.sysv
+				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_pos_ptr] = a0
 				t1 := t0
@@ -9413,7 +9482,7 @@ contract cpu_aot_cb
 				a0 <<= 2
 				t1 += a0
 				t1 += t0
-				addr_stack @a0, frame.sysv
+				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_inst_ptr] = a0
 				t1 := t0
@@ -9675,7 +9744,7 @@ contract cpu_aot_cb
 				a1:32 = mem32[stack + frame.pend_v]
 				a1 += a0
 				a1 <<= 6
-				addr_stack @a2, frame.tri_v
+				a2 = mem64[stack + frame.tri_v_ptr]
 				a2 += a1
 				t0 = mem64[stack + frame.vreg4_ptr]
 				a1 := a0
@@ -9761,7 +9830,7 @@ contract cpu_aot_cb
 				if a1:32 == a0:32 then
 					a2:32 = mem32[stack + frame.rd_v]
 					a2 <<= 6
-					addr_stack @a3, frame.tri_v
+					a3 = mem64[stack + frame.tri_v_ptr]
 					a2 += a3
 					a0 := cdev
 					a1 := pipe
@@ -9794,7 +9863,7 @@ contract cpu_aot_cb
 				if t0:32 >u 0 then
 					a1:32 = mem32[stack + frame.rd_v]
 					if a1:32 >u 0 then
-						addr_stack @a0, frame.tri_v
+						a0 = mem64[stack + frame.tri_v_ptr]
 						a1 <<= 6
 						a1 += a0
 						a2 := t0
