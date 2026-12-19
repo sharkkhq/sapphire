@@ -685,6 +685,275 @@ EOF
 OUT_CL="$("$SAPPHIRE" check --lint --target win64_x64 "$TMP/carbon_lint.asm" 2>&1 || true)"
 expect_not_contains "Carbon P1#8 repeat..until + elseif_arch x86_64 + 0b100000 produce 0 win64-shadow-space-raw-rsp FPs" "[win64-shadow-space-raw-rsp]" "$OUT_CL"
 
+# ============================================================================
+# 7. Hydrogen Adversarial Audit Regressions (NEON multi-vec, x18 suppression,
+#    block comments, export no-weaken, multi-target Stage-B, heapsort edits)
+# ============================================================================
+
+# 7.1 AArch64 ld2/ld3/ld4/ld1r/st2 vector clobbers & post-index writeback base clobber
+cat > "$TMP/h_neon.asm" << 'EOF'
+region text
+contract neon_ld2_v
+	inputs    x0
+	outputs   none
+	clobbers  v0
+	stack_net 0
+end
+neon_ld2_v:
+	ld2 {v0.16b, v1.16b}, [x0]
+	ret
+
+contract neon_ld3_wb
+	inputs    x0
+	outputs   none
+	clobbers  v0, v1, v2
+	stack_net 0
+end
+neon_ld3_wb:
+	ld3 {v0.16b, v1.16b, v2.16b}, [x0], #48
+	ret
+
+contract neon_ld4_v
+	inputs    x0
+	outputs   none
+	clobbers  v0, v1, v2
+	stack_net 0
+end
+neon_ld4_v:
+	ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x0]
+	ret
+
+contract neon_ld1r_v
+	inputs    x0
+	outputs   none
+	clobbers  none
+	stack_net 0
+end
+neon_ld1r_v:
+	ld1r {v2.16b}, [x0]
+	ret
+
+contract neon_st2_wb
+	inputs    x0
+	outputs   none
+	clobbers  none
+	stack_net 0
+end
+neon_st2_wb:
+	st2 {v0.16b, v1.16b}, [x0], #32
+	ret
+
+contract neon_ld2_ok
+	inputs    x0
+	outputs   none
+	clobbers  x0, v0, v1
+	stack_net 0
+end
+neon_ld2_ok:
+	ld2 {v0.16b, v1.16b}, [x0], #32
+	ret
+end
+emit text
+EOF
+OUT_HN="$("$SAPPHIRE" check --target aapcs64 --contracts "$TMP/h_neon.asm" 2>&1 || true)"
+expect_contains "H1 ld2 catches v1 clobber" "[VIOLATED] h_neon.neon_ld2_v" "$OUT_HN"
+expect_contains "H1 ld3 post-index catches x0 writeback clobber" "[VIOLATED] h_neon.neon_ld3_wb" "$OUT_HN"
+expect_contains "H1 ld4 catches v3 clobber" "[VIOLATED] h_neon.neon_ld4_v" "$OUT_HN"
+expect_contains "H1 ld1r catches v2 clobber" "[VIOLATED] h_neon.neon_ld1r_v" "$OUT_HN"
+expect_contains "H1 st2 post-index catches x0 writeback clobber" "[VIOLATED] h_neon.neon_st2_wb" "$OUT_HN"
+expect_contains "H1 ld2 with x0, v0, v1 declared is PROVEN" "[PROVEN  ] h_neon.neon_ld2_ok" "$OUT_HN"
+
+# 7.2 Suppressed / hidden contract-violation STILL catches x18 clobber on darwin_a64
+cat > "$TMP/h_x18_sup.asm" << 'EOF'
+region text
+contract sup_x18 // advise:ignore contract-violation
+	inputs    none
+	outputs   none
+	clobbers  none
+	stack_net 0
+end
+sup_x18:
+	mov x18, #1
+	ret
+end
+emit text
+EOF
+OUT_HX1="$("$SAPPHIRE" check --target darwin_a64 --contracts "$TMP/h_x18_sup.asm" 2>&1 || true)"
+expect_contains "H2 advise:ignore contract-violation STILL emits platform-reg-x18" "[platform-reg-x18]" "$OUT_HX1"
+OUT_HX2="$("$SAPPHIRE" advise --no-lint --no-fmt --contracts --hide contract-violation --target darwin_a64 "$TMP/h_x18_sup.asm" 2>&1 || true)"
+expect_contains "H2 --hide contract-violation STILL emits platform-reg-x18" "[platform-reg-x18]" "$OUT_HX2"
+
+# 7.3 /* ... */ multi-line block comments produce 0 lint findings & stay untouched by --fix
+cat > "$TMP/h_blkcmt.asm" << 'EOF'
+/*
+import "std/ds/bytebuf.asm" as unused_mod
+if_arch x86
+	bits 64
+end
+if_arch x86
+	sys_trap
+elseif_arch aarch64
+	sys_trap
+end
+*/
+region text
+clean_fn:
+	do
+		let r0 @ abi.ret0
+		r0 = 42
+		ret
+	end
+end
+emit text
+EOF
+cp "$TMP/h_blkcmt.asm" "$TMP/h_blkcmt.orig"
+OUT_HB="$("$SAPPHIRE" check --lint --fmt --target sysv_x64 "$TMP/h_blkcmt.asm" 2>&1 || true)"
+expect_contains "H3 multi-line block comment produces 0 lint/fmt findings" "0 findings" "$OUT_HB"
+"$SAPPHIRE" advise --lint --fmt --fix --target sysv_x64 "$TMP/h_blkcmt.asm" >/dev/null 2>&1 || true
+if cmp -s "$TMP/h_blkcmt.orig" "$TMP/h_blkcmt.asm"; then
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: H3 --fix mutated code inside /* ... */ block comment"
+	FAIL=$((FAIL + 1))
+fi
+
+# 7.3b Mid-line inline /* ... */ comments preserve following code for lint rules
+cat > "$TMP/h_inline_cmt.asm" << 'EOF'
+if_arch /* inline cmt */ x86
+	bits 64
+end
+region text
+inline_fn:
+	ret
+end
+emit text
+EOF
+OUT_HIC="$("$SAPPHIRE" check --lint --target sysv_x64 "$TMP/h_inline_cmt.asm" 2>&1 || true)"
+expect_contains "H3b if_arch /* inline cmt */ x86 + bits 64 STILL catches redundant-bits64" "[redundant-bits64]" "$OUT_HIC"
+
+# 7.4 Exported symbol & exported alias contracts are protected from --fix-contracts weakening (non-vacuous via --emit exe-lib)
+cat > "$TMP/h_exp_ct.asm" << 'EOF'
+module_version 1, 0, 0
+export pub_api
+region text, alloc, exec
+contract pub_api
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.ret0
+	stack_net 0
+end
+pub_api:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = a0
+		r0 := t0
+		ret
+	end
+end
+EOF
+cp "$TMP/h_exp_ct.asm" "$TMP/h_exp_ct.orig"
+"$SAPPHIRE" advise --emit exe-lib --contracts --no-lint --no-fmt --fix-contracts --fix --target sysv_x64 "$TMP/h_exp_ct.asm" >/dev/null 2>&1 || true
+if cmp -s "$TMP/h_exp_ct.orig" "$TMP/h_exp_ct.asm"; then
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: H4 advise --emit exe-lib --fix-contracts weakened exported symbol contract"
+	FAIL=$((FAIL + 1))
+fi
+OUT_HEXJ="$("$SAPPHIRE" fix --emit exe-lib --fix-contracts --json --write --target sysv_x64 "$TMP/h_exp_ct.asm" 2>&1 || true)"
+expect_contains "H4 exported symbol non-vacuous: base_errors == 0" '"base_errors":0' "$OUT_HEXJ"
+expect_contains "H4 exported symbol non-vacuous: base_violations == 1" '"base_violations":1' "$OUT_HEXJ"
+expect_contains "H4 exported symbol refused weakening: committed == false" '"committed":false' "$OUT_HEXJ"
+if cmp -s "$TMP/h_exp_ct.orig" "$TMP/h_exp_ct.asm"; then
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: H4 sapphire fix --emit exe-lib --fix-contracts weakened exported symbol contract"
+	FAIL=$((FAIL + 1))
+fi
+
+cat > "$TMP/h_exp_alias.asm" << 'EOF'
+module_version 1, 0, 0
+export pub_alias
+alias pub_alias = impl_fn
+region text, alloc, exec
+contract impl_fn
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.ret0
+	stack_net 0
+end
+impl_fn:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = a0
+		r0 := t0
+		ret
+	end
+end
+EOF
+cp "$TMP/h_exp_alias.asm" "$TMP/h_exp_alias.orig"
+OUT_HEAJ="$("$SAPPHIRE" fix --emit exe-lib --fix-contracts --json --write --target sysv_x64 "$TMP/h_exp_alias.asm" 2>&1 || true)"
+expect_contains "H4b exported alias non-vacuous: base_errors == 0" '"base_errors":0' "$OUT_HEAJ"
+expect_contains "H4b exported alias non-vacuous: base_violations == 1" '"base_violations":1' "$OUT_HEAJ"
+expect_contains "H4b exported alias refused weakening: committed == false" '"committed":false' "$OUT_HEAJ"
+if cmp -s "$TMP/h_exp_alias.orig" "$TMP/h_exp_alias.asm"; then
+	PASS=$((PASS + 1))
+else
+	echo "FAIL: H4b sapphire fix --emit exe-lib --fix-contracts weakened exported alias target contract"
+	FAIL=$((FAIL + 1))
+fi
+
+# 7.5 Multi-target `fix` repairs edits across BOTH sysv_x64 (if_arch x86) and aapcs64 (if_arch aarch64)
+cat > "$TMP/h_multitgt.asm" << 'EOF'
+region text
+if_arch x86
+contract x_only
+	inputs    rdi
+	outputs   rax
+	clobbers  rax
+	stack_net 0
+end
+x_only:
+	mov rcx, rdi
+	mov rax, rcx
+	ret
+elseif_arch aarch64
+contract a_only
+	inputs    x0
+	outputs   x0
+	clobbers  x0
+	stack_net 0
+end
+a_only:
+	mov x1, x0
+	mov x0, x1
+	ret
+end
+end
+emit text
+EOF
+OUT_HMJ="$("$SAPPHIRE" fix --fix-contracts --json --write --target sysv_x64,aapcs64 "$TMP/h_multitgt.asm" 2>&1)"
+expect_contains "H5 multi-target fix reaches 0 violations across BOTH sysv_x64 & aapcs64" '"final_violations":0' "$OUT_HMJ"
+expect_contains "H5 multi-target fix proves BOTH if_arch contracts (final_proven=2)" '"final_proven":2' "$OUT_HMJ"
+OUT_HM="$(cat "$TMP/h_multitgt.asm")"
+expect_contains "H5 multi-target fix repaired x86 if_arch contract (rcx)" "rcx" "$OUT_HM"
+expect_contains "H5 multi-target fix repaired a64 if_arch contract (x1)" "x1" "$OUT_HM"
+
+# 7.6 Large batch of edits (>200 edits in one file) applied cleanly via heapsort
+{
+	echo "region text"
+	echo "big_batch:"
+	for i in $(seq 1 220); do
+		echo "	mov rax, rax"
+	done
+	echo "	ret"
+	echo "end"
+	echo "emit text"
+} > "$TMP/h_heapsort.asm"
+"$SAPPHIRE" advise --no-lint --no-fmt --fix --target sysv_x64 "$TMP/h_heapsort.asm" >/dev/null 2>&1
+OUT_HH="$(cat "$TMP/h_heapsort.asm")"
+expect_not_contains "H6 >200 redundant-move edits applied cleanly via heapsort" "mov rax, rax" "$OUT_HH"
+expect_contains "H6 big_batch ret preserved after >200 edits" "ret" "$OUT_HH"
+
 if [ "$FAIL" -ne 0 ]; then
 	echo "test_advise_audit: $PASS passed, $FAIL failed"
 	exit 1

@@ -2653,7 +2653,7 @@ _verify_buf_all:
 			t0 = mem64[stack + frame.sv_ommap]
 			mem64[state + sapphire.ST_OUT_MMAP] = t0
 
-			// Fresh per-trial slab chain
+			// Fresh per-trial slab chain & transient per-assembly state
 			t0 = 0
 			mem64[state + sapphire.ST_OUT_LEN] = t0
 			mem64[state + sapphire.ST_SLAB_HEAD] = t0
@@ -2663,7 +2663,10 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_ADV_CTX_OUT] = t0
 			mem64[state + sapphire.ST_INTERN_TBL] = t0
 			mem64[state + sapphire.ST_MOD_ALIAS_HT] = t0
+			mem64[state + sapphire.ST_MOD_ALIAS_MASK] = t0
+			mem64[state + sapphire.ST_MOD_ALIAS_CNT] = t0
 			mem64[state + sapphire.ST_CT_HT] = t0
+			mem64[state + sapphire.ST_CT_HT_MASK] = t0
 			mem64[state + sapphire.ST_SYM_HT_MASK] = t0
 			mem64[state + sapphire.ST_LOC_HT_MASK] = t0
 			mem64[state + sapphire.ST_SYM_HT_CNT] = t0
@@ -2676,6 +2679,30 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = t0
 			mem64[state + sapphire.ST_DLLEXPORT] = t0
+			mem64[state + sapphire.ST_DO_SCRATCH] = t0
+			mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH1] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH1_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH2] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH2_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH3] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH3_CAP] = t0
+			mem64[state + sapphire.ST_PCHKS] = t0
+			mem64[state + sapphire.ST_PCHK_LEN] = t0
+			mem64[state + sapphire.ST_PCHK_CAP] = t0
+			mem64[state + sapphire.ST_AL_CLOBS] = t0
+			mem64[state + sapphire.ST_AL_CLOB_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOCS] = t0
+			mem64[state + sapphire.ST_DFG_HLOC_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOC_CAP] = t0
+			mem64[state + sapphire.ST_DFG_HLOCALS] = t0
+			mem64[state + sapphire.ST_DFG_HLOCAL_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOCAL_CAP] = t0
+			mem64[state + sapphire.ST_LAST_ERR_FILE] = t0
+			mem64[state + sapphire.ST_LAST_ERR_LINE] = t0
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = t0
 
 			// Configure in-memory stdin buffer & quiet diagnostics
 			mem64[state + sapphire.ST_STDIN_BUF] = buf
@@ -2843,11 +2870,47 @@ _verify_buf_all:
 			end
 
 			.vba_cleanup:
-			// Free per-trial transient scratch & slab chain (zero memory leaks!)
+			// Free per-trial transient scratch, lexer pools, port_chks & slab chain (zero memory leaks!)
+			a2 = 0
+			while a2 <u 64 do
+				movi @t0, sapphire.ST_LEX_SCRATCH
+				t0 += state
+				a0 = mem64[t0 + a2]
+				if a0 ~= 0 then
+					t1 = a2
+					t1 += 8
+					a1 = mem64[t0 + t1]
+					t1 = 0
+					mem64[t0 + a2] = t1
+					t1 = a2
+					t1 += 8
+					t0 += t1
+					t1 = 0
+					mem64[t0] = t1
+					mem64[stack + frame.slab_nx] = a2
+					invoke sys.munmap_anon
+					a2 = mem64[stack + frame.slab_nx]
+				end
+				a2 += 16
+			end
 			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
 			if a0 ~= 0 then
 				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
 				invoke sys.munmap_anon
+				t0 = 0
+				mem64[state + sapphire.ST_DO_SCRATCH] = t0
+				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+			end
+			a0 = mem64[state + sapphire.ST_PCHKS]
+			if a0 ~= 0 then
+				a1 = mem64[state + sapphire.ST_PCHK_CAP]
+				t0 = ext.PCHK_SIZE
+				a1 *= t0
+				invoke sys.munmap_anon
+				t0 = 0
+				mem64[state + sapphire.ST_PCHKS] = t0
+				mem64[state + sapphire.ST_PCHK_LEN] = t0
+				mem64[state + sapphire.ST_PCHK_CAP] = t0
 			end
 			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
 			while t0 ~= 0 do
@@ -2933,7 +2996,7 @@ fix_buffer:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let req @ abi.s0, cur_buf @ abi.s1, cur_len @ abi.s2, cand_buf @ abi.s3, cand_len @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v_base: u8[FixVerifyRes.SIZE], v_cur: u8[FixVerifyRes.SIZE], v_cand: u8[FixVerifyRes.SIZE], v_full_pre: u8[FixVerifyRes.SIZE], v_full_post: u8[FixVerifyRes.SIZE], fres: u8[48], ev_mark: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v_base: u8[FixVerifyRes.SIZE], v_cur: u8[FixVerifyRes.SIZE], v_cand: u8[FixVerifyRes.SIZE], v_full_pre: u8[FixVerifyRes.SIZE], v_full_post: u8[FixVerifyRes.SIZE], fres: u8[48], ev_mark: u64, b_pass: u64), align 16
 			req = a0
 			cur_buf = mem64[req + FixReq.src_ptr]
 			cur_len = mem64[req + FixReq.src_len]
@@ -3065,6 +3128,11 @@ fix_buffer:
 			end
 
 			// 3. Stage B1: Proof-gated Tier-0 fmt & Tier-1 safe lint/proven repairs (NO contract weakening!)
+			// Loops up to `targets_len` passes so multi-target `if_arch` edits (e.g. sysv_x64 + aapcs64)
+			// each apply with exact fresh byte offsets and independent multi-ABI proof gating.
+			t0 = 0
+			mem64[stack + frame.b_pass] = t0
+			.fb_b1_lp:
 			addr_stack @a0, frame.v_cur
 			t0 = mem64[a0 + FixVerifyRes.errs]
 			if t0 == 0 then
@@ -3142,6 +3210,18 @@ fix_buffer:
 							a3 = 0
 							a4 = 0
 							invoke _push_event
+							// Continue another pass only when multi-target & remaining findings exist
+							t0 = mem64[stack + frame.b_pass]
+							t0 += 1
+							mem64[stack + frame.b_pass] = t0
+							t1 = mem64[req + FixReq.ntargets]
+							if t0 <u t1 then
+								addr_stack @a0, frame.v_cur
+								t0 = mem64[a0 + FixVerifyRes.findings]
+								if t0 ~= 0 then
+									goto .fb_b1_lp
+								end
+							end
 						else
 							t0 = 1
 							mem64[req + FixReq.rolled_back] = t0
@@ -3162,6 +3242,10 @@ fix_buffer:
 			// 4. Stage B2 (Opt-in `--fix-contracts` ONLY): Caller-Revalidated No-Weakening Gate!
 			// Never auto-weakens without explicit opt-in; even with opt-in, rejects std/ or exported
 			// contracts and revalidates ALL dependent callers (clearing --only) across ALL ABIs!
+			// Loops up to `ntargets` passes so multi-target `if_arch` contracts each repair cleanly.
+			t0 = 0
+			mem64[stack + frame.b_pass] = t0
+			.fb_b2_lp:
 			addr_stack @a0, frame.v_cur
 			t0 = mem64[a0 + FixVerifyRes.errs]
 			t1 = mem64[a0 + FixVerifyRes.viols]
@@ -3261,6 +3345,17 @@ fix_buffer:
 									a3 = 0
 									a4 = 0
 									invoke _push_event
+									t0 = mem64[stack + frame.b_pass]
+									t0 += 1
+									mem64[stack + frame.b_pass] = t0
+									t1 = mem64[req + FixReq.ntargets]
+									if t0 <u t1 then
+										addr_stack @a0, frame.v_cur
+										t0 = mem64[a0 + FixVerifyRes.viols]
+										if t0 ~= 0 then
+											goto .fb_b2_lp
+										end
+									end
 								else
 									// Roll back weakening! A dependent caller failed revalidation!
 									t0 = 1

@@ -5055,83 +5055,100 @@ cc_step_a64_mem:
 				goto .cam_done
 			end
 
-			// 5. ld1 / st1
-			a0 = mnem
-			addr.near @a1, d_cm_ld1
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .cam_ldst1
+			// 5. ld1..4 / ld1r..4r / st1..4
+			a0 = 0
+			t0:32 = mem8[mnem]
+			t1:32 = mem8[mnem + 1]
+			if t0:32 == 'l' then
+				if t1:32 == 'd' then
+					a0 = 1
+				end
+			elseif t0:32 == 's' then
+				if t1:32 == 't' then
+					a0 = 2
+				end
 			end
-			a0 = mnem
-			addr.near @a1, d_cm_st1
-			invoke sys.streq
-			if r0 ~= 0 then
-				.cam_ldst1:
-				t0 = mem64[ccc + CCC_NOPS]
-				if t0 ~= 2 then
-					r0 = CC_ACT_NEXT
-					goto .cam_done
-				end
-				t0 = mem64[ops + a64_enc.AO_KIND]
-				if t0 ~= a64_enc.AOP_VLIST then
-					r0 = CC_ACT_NEXT
-					goto .cam_done
-				end
-				a0 = mnem
-				addr.near @a1, d_cm_ld1
-				invoke sys.streq
-				if r0 ~= 0 then
-					a1 = mem64[ops + a64_enc.AO_A]      // first
-					a2 = mem64[ops + a64_enc.AO_B]      // count
-					reg_k = 0                           // acc mask
-					while a2 ~= 0 do
-						cnt = a1
-						cnt &= 31
-						t0 = 1
-						if_arch aarch64
-							lsl @t0, @t0, @cnt
-						elseif_arch x86
-							shl @t0, cl
+			if a0 ~= 0 then
+				t0:32 = mem8[mnem + 2]
+				if t0:32 >=u '1' then
+					if t0:32 <=u '4' then
+						t1:32 = mem8[mnem + 3]
+						if t1:32 == 0 then
+							goto .cam_ldst1
 						end
-						reg_k |= t0
-						a1 += 1
-						a2 -= 1
-					end
-					t0 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
-					t0 |= reg_k
-					mem64[ccc + CCC_CUR + advise.CS_MVECS] = t0
-					a0 = ccc
-					a0 += CCC_CUR
-					a1 = 0
-					a2 = reg_k
-					invoke cstate_define
-				end
-				reg_k = ops
-				reg_k += a64_enc.AO_SIZE
-				t0 = mem64[reg_k + a64_enc.AO_KIND]
-				if t0 == a64_enc.AOP_MEM then
-					t0 = mem64[reg_k + a64_enc.AO_A]
-					if t0 == a64_enc.AMEM_POST then
-						goto .cam_ld1_wb
-					end
-					if t0 == a64_enc.AMEM_POST_REG then
-						.cam_ld1_wb:
-						cnt = mem64[reg_k + a64_enc.AO_B]
-						if cnt <s 31 then
-							t0 = 1
-							if_arch aarch64
-								lsl @t0, @t0, @cnt
-							elseif_arch x86
-								shl @t0, cl
+						if a0 == 1 then
+							if t1:32 == 'r' then
+								t1:32 = mem8[mnem + 4]
+								if t1:32 == 0 then
+									.cam_ldst1:
+									t0 = mem64[ccc + CCC_NOPS]
+									if t0 ~= 2 then
+										r0 = CC_ACT_NEXT
+										goto .cam_done
+									end
+									t0 = mem64[ops + a64_enc.AO_KIND]
+									if t0 ~= a64_enc.AOP_VLIST then
+										r0 = CC_ACT_NEXT
+										goto .cam_done
+									end
+									t0:32 = mem8[mnem]
+									if t0:32 == 'l' then
+										a1 = mem64[ops + a64_enc.AO_A]      // first
+										a2 = mem64[ops + a64_enc.AO_B]      // count
+										reg_k = 0                           // acc mask
+										while a2 ~= 0 do
+											cnt = a1
+											cnt &= 31
+											t0 = 1
+											if_arch aarch64
+												lsl @t0, @t0, @cnt
+											elseif_arch x86
+												shl @t0, cl
+											end
+											reg_k |= t0
+											a1 += 1
+											a2 -= 1
+										end
+										t0 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+										t0 |= reg_k
+										mem64[ccc + CCC_CUR + advise.CS_MVECS] = t0
+										a0 = ccc
+										a0 += CCC_CUR
+										a1 = 0
+										a2 = reg_k
+										invoke cstate_define
+									end
+									reg_k = ops
+									reg_k += a64_enc.AO_SIZE
+									t0 = mem64[reg_k + a64_enc.AO_KIND]
+									if t0 == a64_enc.AOP_MEM then
+										t0 = mem64[reg_k + a64_enc.AO_A]
+										if t0 == a64_enc.AMEM_POST then
+											goto .cam_ld1_wb
+										end
+										if t0 == a64_enc.AMEM_POST_REG then
+											.cam_ld1_wb:
+											cnt = mem64[reg_k + a64_enc.AO_B]
+											if cnt <s 31 then
+												t0 = 1
+												if_arch aarch64
+													lsl @t0, @t0, @cnt
+												elseif_arch x86
+													shl @t0, cl
+												end
+												t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+												t1 |= t0
+												mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+											end
+										end
+									end
+									r0 = CC_ACT_PROP
+									goto .cam_done
+								end
 							end
-							t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-							t1 |= t0
-							mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
 						end
 					end
 				end
-				r0 = CC_ACT_PROP
-				goto .cam_done
 			end
 
 			.cam_addsub:
@@ -6807,8 +6824,24 @@ cc_step_x86_mem:
 					invoke cstate_define
 					goto .cxm_dynsp
 				end
+			end
 
-				// 0-operand string ops: movs[bwdq], stos[bwdq], lods[bwdq], scas[bwdq], cmps[bwdq]
+			// 2c. String ops (0-operand or explicit-memory-operand): movs[bwdq], stos[bwdq], lods[bwdq], scas[bwdq], cmps[bwdq]
+			// Guard against SSE2 `movsd`/`cmpsd` with XMM operands (explicit string operands are always XOP_MEM).
+			t0 = mem64[ccc + CCC_NOPS]
+			t1 = 1
+			if t0 ~= 0 then
+				a0 = mem64[ops + x86_enc.XO_KIND]
+				if a0 ~= x86_enc.XOP_MEM then
+					t1 = 0
+				elseif t0 >=u 2 then
+					a0 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+					if a0 ~= x86_enc.XOP_MEM then
+						t1 = 0
+					end
+				end
+			end
+			if t1 ~= 0 then
 				t0:32 = mem8[mnem]
 				if t0:32 ~= 0 then
 					t0:32 = mem8[mnem + 1]
@@ -9252,14 +9285,14 @@ cc_eval_and_report:
 			addr.near @a0, d_r_cviol
 			invoke advise.is_rule_hidden
 			if r0 ~= 0 then
-				goto .cer_done
+				goto .cer_always_abi
 			end
 			a0 = mem64[cd + sapphire.CT_FILE]
 			a1 = mem64[cd + sapphire.CT_LINE]
 			addr.near @a2, d_r_cviol
 			invoke advise.is_suppressed_at
 			if r0 ~= 0 then
-				goto .cer_done
+				goto .cer_always_abi
 			end
 
 			invoke advise.sb_begin
@@ -9376,14 +9409,14 @@ cc_eval_and_report:
 			addr.near @a0, d_r_cunpr
 			invoke advise.is_rule_hidden
 			if r0 ~= 0 then
-				goto .cer_done
+				goto .cer_always_abi
 			end
 			a0 = mem64[cd + sapphire.CT_FILE]
 			a1 = mem64[cd + sapphire.CT_LINE]
 			addr.near @a2, d_r_cunpr
 			invoke advise.is_suppressed_at
 			if r0 ~= 0 then
-				goto .cer_done
+				goto .cer_always_abi
 			end
 
 			invoke advise.sb_begin
@@ -9942,6 +9975,20 @@ try_build_contract_repair:
 			a1 = mem64[state + sapphire.ST_ADV_FLAGS]
 			invoke advise_fix.should_touch_mod
 			if r0 == 0 then
+				r0 = rep_s
+				goto .tbcr_ret
+			end
+			// Refuse weakening contract-repair edits on exported or callback symbols
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_CALLBACK
+			if t0 ~= 0 then
+				r0 = rep_s
+				goto .tbcr_ret
+			end
+			a0 = mem64[cd + sapphire.CT_MOD]
+			a1 = mem64[cd + sapphire.CT_NAME]
+			invoke advise_lint.is_exported_sym
+			if r0 ~= 0 then
 				r0 = rep_s
 				goto .tbcr_ret
 			end

@@ -146,7 +146,7 @@ contract is_exported_sym
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -616,11 +616,13 @@ trim_code_span:
 
 align 4
 // build_trimmed_lines(arg0=lines, arg1=nlines) -> ret0=LineSpan* trimmed cache
+// Tracks multi-line & inline /* ... */ block comments, // comments, and leading/trailing ws.
 build_trimmed_lines:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-		let lines @ abi.s0, nlines @ abi.s1, out @ abi.s2, i @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let lines @ abi.s0, nlines @ abi.s1, out @ abi.s2, i @ abi.s3, in_blk @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lptr: u64, llen: u64, cpos: u64), align 16
 			lines = a0
 			nlines = a1
 			a0 = nlines
@@ -630,6 +632,7 @@ build_trimmed_lines:
 			end
 			invoke sys.alloc
 			out = r0
+			in_blk = 0
 			i = 0
 			while i <s nlines do
 				t0 = i
@@ -637,12 +640,295 @@ build_trimmed_lines:
 				t0 += lines
 				a0 = mem64[t0 + advise_fix.LS_PTR]
 				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+
+				// 1. If inside a multi-line /* ... */ block comment, scan for closing */
+				if in_blk ~= 0 then
+					a2 = 0
+					while a2 <u a1 do
+						t0 = mem8[a0 + a2]
+						if t0 == '*' then
+							t1 = a2
+							t1 += 1
+							if t1 <u a1 then
+								t1 = mem8[a0 + t1]
+								if t1 == '/' then
+									a2 += 2
+									a0 += a2
+									a1 -= a2
+									in_blk = 0
+									break
+								end
+							end
+						end
+						a2 += 1
+					end
+					if in_blk ~= 0 then
+						a1 = 0
+						goto .btl_store
+					end
+				end
+
+				// 2. Skip leading whitespace and any leading /* ... */ block comments
+				.btl_lead:
+				while a1 ~= 0 do
+					t0 = mem8[a0]
+					if t0 == ' ' then
+						a0 += 1
+						a1 -= 1
+					elseif t0 == 9 then
+						a0 += 1
+						a1 -= 1
+					else
+						break
+					end
+				end
+				if a1 >=u 2 then
+					t0 = mem8[a0]
+					if t0 == '/' then
+						t1 = mem8[a0 + 1]
+						if t1 == '*' then
+							a2 = 2
+							in_blk = 1
+							while a2 <u a1 do
+								t0 = mem8[a0 + a2]
+								if t0 == '*' then
+									t1 = a2
+									t1 += 1
+									if t1 <u a1 then
+										t1 = mem8[a0 + t1]
+										if t1 == '/' then
+											a2 += 2
+											a0 += a2
+											a1 -= a2
+											in_blk = 0
+											goto .btl_lead
+										end
+									end
+								end
+								a2 += 1
+							end
+							a1 = 0
+							goto .btl_store
+						end
+					end
+				end
+
+				// 3. Scan code for // or /* outside quotes
+				a2 = 0
+				a3 = 0
+				while a2 <u a1 do
+					t0 = mem8[a0 + a2]
+					if a3 ~= 0 then
+						if t0 == 92 then
+							a2 += 2
+							continue
+						end
+						if t0 == a3 then
+							a3 = 0
+						end
+						a2 += 1
+						continue
+					end
+					if t0 == '"' then
+						a3 = t0
+						a2 += 1
+						continue
+					end
+					if t0 == 39 then
+						a3 = t0
+						a2 += 1
+						continue
+					end
+					if t0 == '/' then
+						t1 = a2
+						t1 += 1
+						if t1 <u a1 then
+							t1 = mem8[a0 + t1]
+							if t1 == '/' then
+								a1 = a2
+								break
+							end
+							if t1 == '*' then
+								// Check if matching */ is followed by non-ws code on this same line
+								t0 = a2
+								a2 += 2
+								in_blk = 1
+								a3 = 0
+								a4 = 0
+								while a2 <u a1 do
+									if in_blk ~= 0 then
+										t1 = mem8[a0 + a2]
+										if t1 == '*' then
+											t1 = a2
+											t1 += 1
+											if t1 <u a1 then
+												t1 = mem8[a0 + t1]
+												if t1 == '/' then
+													in_blk = 0
+													a2 += 2
+													continue
+												end
+											end
+										end
+										a2 += 1
+									else
+										t1 = mem8[a0 + a2]
+										if t1 == ' ' then
+											a2 += 1
+											continue
+										elseif t1 == 9 then
+											a2 += 1
+											continue
+										elseif t1 == 13 then
+											a2 += 1
+											continue
+										end
+										if t1 == '/' then
+											t1 = a2
+											t1 += 1
+											if t1 <u a1 then
+												t1 = mem8[a0 + t1]
+												if t1 == '/' then
+													break
+												end
+												if t1 == '*' then
+													in_blk = 1
+													a2 += 2
+													continue
+												end
+											end
+										end
+										a4 = 1
+										break
+									end
+								end
+								if a4 == 0 then
+									// Fast path: no code follows /* ... */ on this line -> zero-alloc slice
+									a1 = t0
+									break
+								end
+								// Mid-line inline /* ... */ followed by code: build stripped copy replacing each /* ... */ with ' '
+								mem64[stack + frame.lptr] = a0
+								mem64[stack + frame.llen] = a1
+								a0 = a1
+								a0 += 1
+								invoke sys.alloc
+								a4 = r0
+								a0 = mem64[stack + frame.lptr]
+								a1 = mem64[stack + frame.llen]
+								a2 = 0
+								a5 = 0
+								a3 = 0
+								in_blk = 0
+								while a2 <u a1 do
+									if in_blk ~= 0 then
+										t1 = mem8[a0 + a2]
+										if t1 == '*' then
+											t1 = a2
+											t1 += 1
+											if t1 <u a1 then
+												t1 = mem8[a0 + t1]
+												if t1 == '/' then
+													in_blk = 0
+													a2 += 2
+													t0 = ' '
+													mem8[a4 + a5] = t0:32
+													a5 += 1
+													continue
+												end
+											end
+										end
+										a2 += 1
+									else
+										t1 = mem8[a0 + a2]
+										if a3 ~= 0 then
+											if t1 == 92 then
+												mem8[a4 + a5] = t1:32
+												a5 += 1
+												a2 += 1
+												if a2 <u a1 then
+													t1 = mem8[a0 + a2]
+													mem8[a4 + a5] = t1:32
+													a5 += 1
+													a2 += 1
+												end
+												continue
+											end
+											if t1 == a3 then
+												a3 = 0
+											end
+											mem8[a4 + a5] = t1:32
+											a5 += 1
+											a2 += 1
+											continue
+										end
+										if t1 == '"' then
+											a3 = t1
+											mem8[a4 + a5] = t1:32
+											a5 += 1
+											a2 += 1
+											continue
+										end
+										if t1 == 39 then
+											a3 = t1
+											mem8[a4 + a5] = t1:32
+											a5 += 1
+											a2 += 1
+											continue
+										end
+										if t1 == '/' then
+											t0 = a2
+											t0 += 1
+											if t0 <u a1 then
+												t0 = mem8[a0 + t0]
+												if t0 == '/' then
+													break
+												end
+												if t0 == '*' then
+													in_blk = 1
+													a2 += 2
+													continue
+												end
+											end
+										end
+										mem8[a4 + a5] = t1:32
+										a5 += 1
+										a2 += 1
+									end
+								end
+								t0 = 0
+								mem8[a4 + a5] = t0:32
+								a0 = a4
+								a1 = a5
+								break
+							end
+						end
+					end
+					a2 += 1
+				end
+
+				// 4. Strip trailing ws / CR
+				while a1 ~= 0 do
+					t0 = a1
+					t0 -= 1
+					t0 = mem8[a0 + t0]
+					if t0 == ' ' then
+						a1 -= 1
+					elseif t0 == 9 then
+						a1 -= 1
+					elseif t0 == 13 then
+						a1 -= 1
+					else
+						break
+					end
+				end
+
+				.btl_store:
 				t0 = i
 				t0 <<= 4
 				t0 += out
-				mem64[t0 + advise_fix.LS_PTR] = r0
-				mem64[t0 + advise_fix.LS_LEN] = r1
+				mem64[t0 + advise_fix.LS_PTR] = a0
+				mem64[t0 + advise_fix.LS_LEN] = a1
 				i += 1
 			end
 			r0 = out
@@ -984,11 +1270,12 @@ emit_edit:
 
 align 4
 // is_exported_sym(arg0=mod_idx, arg1=name_cstr) -> ret0=1/0
+// Matches direct exports and any exported alias resolving to the same canonical symbol.
 is_exported_sym:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let midx @ abi.s0, name @ abi.s1, idx @ abi.s2, lim @ abi.s3, arr @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(target_sym: u64), align 16
 			midx = a0
 			name = a1
 			arr = mem64[state + sapphire.ST_EXPORTS]
@@ -997,21 +1284,52 @@ is_exported_sym:
 				r0 = 0
 				goto .ies_ret
 			end
+			if lim <=s 0 then
+				r0 = 0
+				goto .ies_ret
+			end
+			a0 = midx
+			a1 = name
+			invoke core.find_ordinary_sym
+			if r0 >=s 0 then
+				a0 := r0
+				invoke core.resolve_alias_sym
+			end
+			mem64[stack + frame.target_sym] = r0
 			idx = 0
 			while idx <s lim do
 				t0 = idx
 				t1 = sapphire.ED_SIZE
 				t0 *= t1
 				t0 += arr
-				t1 = mem64[t0 + sapphire.ED_MOD]
-				if t1 == midx then
-					a0 = mem64[t0 + sapphire.ED_NAME]
-					a1 = name
-					if a0 ~= 0 then
+				a0 = mem64[t0 + sapphire.ED_NAME]
+				if a0 ~= 0 then
+					t1 = mem64[t0 + sapphire.ED_MOD]
+					if t1 == midx then
+						a1 = name
 						invoke sys.streq
 						if r0 ~= 0 then
 							r0 = 1
 							goto .ies_ret
+						end
+					end
+					t1 = mem64[stack + frame.target_sym]
+					if t1 >=s 0 then
+						t0 = idx
+						t1 = sapphire.ED_SIZE
+						t0 *= t1
+						t0 += arr
+						a0 = mem64[t0 + sapphire.ED_MOD]
+						a1 = mem64[t0 + sapphire.ED_NAME]
+						invoke core.find_ordinary_sym
+						if r0 >=s 0 then
+							a0 := r0
+							invoke core.resolve_alias_sym
+							t1 = mem64[stack + frame.target_sym]
+							if r0 == t1 then
+								r0 = 1
+								goto .ies_ret
+							end
 						end
 					end
 				end
@@ -1933,7 +2251,14 @@ alias_used_in_src:
 						if t0 == 10 then
 							lno += 1
 						elseif t0 == 92 then
-							pos += 2
+							pos += 1
+							if pos <u slen then
+								t0 = mem8[src + pos]
+								if t0 == 10 then
+									lno += 1
+								end
+								pos += 1
+							end
 							continue
 						end
 						pos += 1
@@ -1952,7 +2277,14 @@ alias_used_in_src:
 						if t0 == 10 then
 							lno += 1
 						elseif t0 == 92 then
-							pos += 2
+							pos += 1
+							if pos <u slen then
+								t0 = mem8[src + pos]
+								if t0 == 10 then
+									lno += 1
+								end
+								pos += 1
+							end
 							continue
 						end
 						pos += 1

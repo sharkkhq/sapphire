@@ -65,6 +65,14 @@ contract push_edit
 	stack_net 0
 end
 
+contract _fe_sift_down
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract apply_edits_to_buf
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0, abi.ret1, abi.arg3
@@ -281,6 +289,68 @@ push_edit:
 	end
 
 align 4
+// _fe_sift_down(arg0=idx_arr, arg1=root, arg2=heap_end)
+// Max-heap sift-down by (FE_START_OFF, FE_END_OFF, ptr) for O(M log M) heapsort.
+_fe_sift_down:
+	do
+		let arr @ abi.arg0, root @ abi.arg1, hend @ abi.arg2
+		let child @ abi.arg3, p @ abi.arg4, q @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		while root <s hend do
+			child = root
+			child <<= 1
+			child += 1
+			if child >=s hend then
+				break
+			end
+			t0 = child
+			t0 += 1
+			if t0 <s hend then
+				p = mem64[arr + t0 * 8]
+				q = mem64[arr + child * 8]
+				t0 = mem64[p + FE_START_OFF]
+				t1 = mem64[q + FE_START_OFF]
+				if t0 >u t1 then
+					child += 1
+				elseif t0 == t1 then
+					t0 = mem64[p + FE_END_OFF]
+					t1 = mem64[q + FE_END_OFF]
+					if t0 >u t1 then
+						child += 1
+					elseif t0 == t1 then
+						if p >u q then
+							child += 1
+						end
+					end
+				end
+			end
+			p = mem64[arr + child * 8]
+			q = mem64[arr + root * 8]
+			t0 = mem64[p + FE_START_OFF]
+			t1 = mem64[q + FE_START_OFF]
+			if t0 <u t1 then
+				break
+			end
+			if t0 == t1 then
+				t0 = mem64[p + FE_END_OFF]
+				t1 = mem64[q + FE_END_OFF]
+				if t0 <u t1 then
+					break
+				end
+				if t0 == t1 then
+					if p <=u q then
+						break
+					end
+				end
+			end
+			mem64[arr + root * 8] = p
+			mem64[arr + child * 8] = q
+			root = child
+		end
+		ret
+	end
+
+align 4
 // apply_edits_to_buf(arg0=src, arg1=src_len, arg2=edits, arg3=n_edits, arg4=file, arg5=max_tier)
 //   -> ret0=new_buf, ret1=new_len, arg3=applied_count
 apply_edits_to_buf:
@@ -357,39 +427,35 @@ apply_edits_to_buf:
 				goto .aeb_ret
 			end
 
-			// 2. Insertion sort matching FixEdit* by (start_off, end_off)
-			t0 = 1
-			mem64[stack + frame.i] = t0
-			while t0 <s mcnt do
-				a0 = mem64[idx_arr + t0 * 8]
-				mem64[stack + frame.key_e] = a0
-				a1 = mem64[a0 + FE_START_OFF]
-				a2 = mem64[a0 + FE_END_OFF]
-				t1 = t0
-				t1 -= 1
-				while t1 >=s 0 do
-					a3 = mem64[idx_arr + t1 * 8]
-					a4 = mem64[a3 + FE_START_OFF]
-					if a4 <u a1 then
-						break
-					end
-					if a4 == a1 then
-						a5 = mem64[a3 + FE_END_OFF]
-						if a5 <=u a2 then
-							break
-						end
-					end
-					a4 = t1
-					a4 += 1
-					mem64[idx_arr + a4 * 8] = a3
-					t1 -= 1
-				end
-				t1 += 1
-				a0 = mem64[stack + frame.key_e]
-				mem64[idx_arr + t1 * 8] = a0
-				t0 = mem64[stack + frame.i]
-				t0 += 1
+			// 2. Heapsort matching FixEdit* by (start_off, end_off, ptr) in O(M log M)
+			if mcnt >s 1 then
+				t0 = mcnt
+				t0 >>= 1
 				mem64[stack + frame.i] = t0
+				while t0 >s 0 do
+					t0 -= 1
+					mem64[stack + frame.i] = t0
+					a0 = idx_arr
+					a1 = t0
+					a2 = mcnt
+					invoke _fe_sift_down
+					t0 = mem64[stack + frame.i]
+				end
+				t0 = mcnt
+				mem64[stack + frame.i] = t0
+				while t0 >s 1 do
+					t0 -= 1
+					mem64[stack + frame.i] = t0
+					a0 = mem64[idx_arr]
+					a1 = mem64[idx_arr + t0 * 8]
+					mem64[idx_arr] = a1
+					mem64[idx_arr + t0 * 8] = a0
+					a0 = idx_arr
+					a1 = 0
+					a2 = t0
+					invoke _fe_sift_down
+					t0 = mem64[stack + frame.i]
+				end
 			end
 
 			// 3. Dry pass: compute output length while skipping overlapping edits
