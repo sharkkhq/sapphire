@@ -93,6 +93,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-portable", "bash tests/test_portable.sh", 4.1),
         Suite("test-portable-6abi", "bash tests/test_portable_6abi.sh", 2.0),
         Suite("test-opt-safe", "bash tests/test_opt_safe.sh", 2.5),
+        Suite("test-opt-inline-264", "bash tests/test_opt_inline_264.sh", 2.0),
         Suite("test-idempotent-emit", "bash tests/test_idempotent_emit.sh", 2.0),
         Suite("test-sym-grow-reloc", "bash tests/test_sym_grow_and_obj_reloc.sh", 4.0),
         Suite("test-simd", "bash tests/test_simd.sh && bash tests/test_std_simd.sh && bash tests/test_std_simd_x64.sh && bash tests/test_std_simd_scan.sh && bash tests/test_std_simd_geom_pixel.sh && bash tests/test_std_regex.sh", 8.0),

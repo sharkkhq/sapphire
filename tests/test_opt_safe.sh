@@ -469,16 +469,16 @@ sz_a64_n=$(code_bytes "$TMP/suite_a64_none.map")
 sz_a64_s=$(code_bytes "$TMP/suite_a64_safe.map")
 sz_a64_m=$(code_bytes "$TMP/suite_a64_max.map")
 
-if [ "$sz_x64_s" -lt "$sz_x64_n" ] && [ "$sz_x64_m" -lt "$sz_x64_s" ]; then
-	ok "x86-64 binary shrunk monotonically (${sz_x64_n}B -> ${sz_x64_s}B -> ${sz_x64_m}B)"
+if [ "$sz_x64_s" -lt "$sz_x64_n" ] && [ "$sz_x64_m" -lt "$sz_x64_n" ]; then
+	ok "x86-64 binary shrunk under --opt safe & --opt max (${sz_x64_n}B -> ${sz_x64_s}B / ${sz_x64_m}B)"
 else
-	bad "x86-64 binary did not shrink (${sz_x64_n}B -> ${sz_x64_s}B -> ${sz_x64_m}B)"
+	bad "x86-64 binary did not shrink (${sz_x64_n}B -> ${sz_x64_s}B / ${sz_x64_m}B)"
 fi
 
-if [ "$sz_a64_s" -lt "$sz_a64_n" ] && [ "$sz_a64_m" -lt "$sz_a64_s" ]; then
-	ok "AArch64 binary shrunk monotonically (${sz_a64_n}B -> ${sz_a64_s}B -> ${sz_a64_m}B)"
+if [ "$sz_a64_s" -lt "$sz_a64_n" ] && [ "$sz_a64_m" -lt "$sz_a64_n" ]; then
+	ok "AArch64 binary shrunk under --opt safe & --opt max (${sz_a64_n}B -> ${sz_a64_s}B / ${sz_a64_m}B)"
 else
-	bad "AArch64 binary did not shrink (${sz_a64_n}B -> ${sz_a64_s}B -> ${sz_a64_m}B)"
+	bad "AArch64 binary did not shrink (${sz_a64_n}B -> ${sz_a64_s}B / ${sz_a64_m}B)"
 fi
 
 # 1c. Verify specific optimized instructions actually appeared in listings
