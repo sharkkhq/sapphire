@@ -54,7 +54,7 @@ function _sanitize_text(src: *const u8, n: u64, dst: *wb.DynBuf): (bool, u64)
 	local i: u64 = 0
 	while i < n do
 		local c: u8 = src[i]
-		if c == 13 or c == 10 or c == 0 then
+		if c < 32 or c == 127 then
 			c = 32
 		end
 		if not wb.db_push_u8(dst, c) then

@@ -6,6 +6,8 @@ import "std/ir/semir.asm" as semir
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
+import "std/os/proc.asm" as osproc
+import "std/compress/lz4.asm" as lz4
 import "std/tui/ansi.asm" as ansi
 import "std/tui/term.asm" as term
 import "defogger/wb/buf.asm" as wb
@@ -14,6 +16,9 @@ import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/correlate.asm" as corr
+import "defogger/wb/rewrite.asm" as rw
+import "defogger/wb/remediate.asm" as rem
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/tui.asm" as tui
 import "defogger/wb/session.asm" as sess
@@ -27,6 +32,8 @@ emit semir.text
 emit vm.text
 emit osfs.text
 emit ostime.text
+emit osproc.text
+emit lz4.text
 emit ansi.text
 emit term.text
 emit tterm.text
@@ -36,6 +43,9 @@ emit dec.text
 emit anal.text
 emit doc.text
 emit proj.text
+emit corr.text
+emit rw.text
+emit rem.text
 emit tui.text
 emit sess.text
 
@@ -46,6 +56,9 @@ emit dec.rodata
 emit anal.rodata
 emit doc.rodata
 emit proj.rodata
+emit corr.rodata
+emit rw.rodata
+emit rem.rodata
 emit tui.rodata
 emit sess.rodata
 _text_end:

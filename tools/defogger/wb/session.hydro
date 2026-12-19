@@ -13,6 +13,9 @@ import "defogger/wb/decode.asm" as dec
 import "defogger/wb/analysis.asm" as anal
 import "defogger/wb/doctor.asm" as doc
 import "defogger/wb/project.asm" as proj
+import "defogger/wb/correlate.asm" as corr
+import "defogger/wb/rewrite.asm" as rw
+import "defogger/wb/remediate.asm" as rem
 import "defogger/wb/tui.asm" as tui
 
 export struct SlotRec
@@ -26,6 +29,8 @@ export struct SlotRec
 	img:       ldr.BinaryImage
 	anal:      anal.AnalysisCtx
 	doc:       doc.DoctorReport
+	ov:        corr.TraceOverlay
+	led:       rw.PatchLedger
 end
 
 export struct SessionMgr
@@ -37,28 +42,32 @@ export struct SessionMgr
 end
 
 struct CliFlags
-	argc:         i64
-	argv:         **const u8
-	ai:           i64
-	forg:         u64
-	sidecar:      *const u8
-	sidecar_b:    *const u8
-	notes:        *const u8
-	flt:          *const u8
-	flen:         u64
-	depth:        u64
-	limit_n:      u64
-	tui_keys:     *const u8
-	pos:          [8]*const u8
-	npos:         u64
-	farch:        u32
-	style:        u32
-	sig_flags:    u32
-	tui_headless: u32
-	tui_hw:       u32
-	tui_hh:       u32
-	tui_bench:    u32
-	notes_set:    u32
+	argc:          i64
+	argv:          **const u8
+	ai:            i64
+	forg:          u64
+	sidecar:       *const u8
+	sidecar_b:     *const u8
+	notes:         *const u8
+	flt:           *const u8
+	flen:          u64
+	depth:         u64
+	limit_n:       u64
+	tui_keys:      *const u8
+	out_path:      *const u8
+	diff_sym:      *const u8
+	unown_path:    *const u8
+	sapphire_path: *const u8
+	pos:           [8]*const u8
+	npos:          u64
+	farch:         u32
+	style:         u32
+	sig_flags:     u32
+	tui_headless:  u32
+	tui_hw:        u32
+	tui_hh:        u32
+	tui_bench:     u32
+	notes_set:     u32
 end
 
 region text
@@ -120,6 +129,8 @@ export function sess_free(sm: *SessionMgr)
 	local i: u64 = 0
 	while i < sm.slot_cnt do
 		local sl: *SlotRec = &base[i]
+		rw.rw_free(&sl.led)
+		corr.corr_free(&sl.ov)
 		doc.doc_free(&sl.doc)
 		anal.anal_free(&sl.anal)
 		ldr.img_free(&sl.img)
@@ -244,6 +255,21 @@ export function sess_open_file(sm: *SessionMgr, path: *const u8, sidecar: *const
 		return 0
 	end
 	if not doc.doc_init(&sl.doc) then
+		anal.anal_free(&sl.anal)
+		ldr.img_free(&sl.img)
+		osfs.unmap_file_ro(r_addr as u64, r_len as usize)
+		return 0
+	end
+	if not corr.corr_init(&sl.ov) then
+		doc.doc_free(&sl.doc)
+		anal.anal_free(&sl.anal)
+		ldr.img_free(&sl.img)
+		osfs.unmap_file_ro(r_addr as u64, r_len as usize)
+		return 0
+	end
+	if not rw.rw_init(&sl.led) then
+		corr.corr_free(&sl.ov)
+		doc.doc_free(&sl.doc)
 		anal.anal_free(&sl.anal)
 		ldr.img_free(&sl.img)
 		osfs.unmap_file_ro(r_addr as u64, r_len as usize)
@@ -917,6 +943,358 @@ function _js_extract_target(line: *const u8, as_s: u64, as_e: u64, dst: *wb.DynB
 	return false
 end
 
+function _rw_err_str(code: u32): *const u8
+	if code == rw.ERR_BAD_VA then return "bad va" as *const u8 end
+	if code == rw.ERR_OOB then return "out of bounds" as *const u8 end
+	if code == rw.ERR_INTERIOR_XREF then return "interior xref hazard" as *const u8 end
+	if code == rw.ERR_RANGE then return "out of range or invalid argument" as *const u8 end
+	if code == rw.ERR_ALIGN then return "alignment error" as *const u8 end
+	if code == rw.ERR_NO_CAVE then return "no code cave available" as *const u8 end
+	if code == rw.ERR_OOM then return "out of memory" as *const u8 end
+	return "patch failed" as *const u8
+end
+
+function _js_extract_str_or_num(line: *const u8, as_s: u64, as_e: u64, key: *const u8, dst: *wb.DynBuf): bool
+	wb.db_reset(dst)
+	local vs: u64, ve: u64 = _js_find_key(line, as_s, as_e, key)
+	if ve <= vs then return false end
+	if _js_decode_str_into(line, vs, ve, dst) and dst.len > 0 then
+		return true
+	end
+	if line[vs] ~= 34 then
+		wb.db_reset(dst)
+		wb.db_push_bytes(dst, &line[vs], ve - vs)
+		wb.db_push_u8(dst, 0 as u8)
+		dst.len = dst.len - 1
+		return dst.len > 0
+	end
+	return false
+end
+
+function _op_correlate(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local aps: u64, ape: u64 = _js_find_key(line, as_s, as_e, "apply" as *const u8)
+	local aflags: u32 = 0
+	if _js_parse_bool(line, aps, ape, false) then aflags = 1 end
+	local ls: u64, le: u64 = _js_find_key(line, as_s, as_e, "limit" as *const u8)
+	local lim: u64 = _js_parse_u64(line, ls, le, 200)
+	local s0: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+
+	local tps: u64, tpe: u64 = _js_find_key(line, as_s, as_e, "trace_path" as *const u8)
+	local tts: u64, tte: u64 = _js_find_key(line, as_s, as_e, "trace_text" as *const u8)
+	if tpe > tps then
+		if not _js_decode_str_into(line, tps, tpe, &s0) or _is_bad_path(s0.ptr as *const u8, s0.len) then
+			return -32602
+		end
+		local t_addr: i64, t_len: u64 = osfs.mmap_file_ro(s0.ptr as *const u8, 0 as usize)
+		if t_addr <= 0 or t_len == 0 then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"cannot open trace file\"}" as *const u8)
+			return -32001
+		end
+		local ok: bool = corr.corr_ingest_ktr(&sl.img, &sl.anal, &sl.ov, t_addr as *const u8, t_len, aflags)
+		osfs.unmap_file_ro(t_addr as u64, t_len as usize)
+		if not ok then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid trace format\"}" as *const u8)
+			return -32001
+		end
+	elseif tte > tts then
+		if not _js_decode_str_into(line, tts, tte, &s0) or s0.len == 0 then
+			return -32602
+		end
+		if not corr.corr_ingest_ktr(&sl.img, &sl.anal, &sl.ov, s0.ptr as *const u8, s0.len, aflags) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid trace format\"}" as *const u8)
+			return -32001
+		end
+	else
+		return -32602
+	end
+	if not corr.emit_correlate_json(&sl.img, &sl.anal, &sl.ov, lim, pay) then
+		wb.db_reset(pay)
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to emit correlate json\"}" as *const u8)
+		return -32001
+	end
+	return 0
+end
+
+function _op_patch_apply(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	local s1: wb.DynBuf
+	local s2: wb.DynBuf
+	local hbuf: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	if not wb.db_init(&s1) then return -32001 end
+	defer wb.db_free(&s1)
+	if not wb.db_init(&s2) then return -32001 end
+	defer wb.db_free(&s2)
+	if not wb.db_init(&hbuf) then return -32001 end
+	defer wb.db_free(&hbuf)
+
+	local ks: u64, ke: u64 = _js_find_key(line, as_s, as_e, "kind" as *const u8)
+	if not _js_decode_str_into(line, ks, ke, &s0) or s0.len == 0 then
+		return -32602
+	end
+	if not _js_extract_target(line, as_s, as_e, &s1) then
+		return -32602
+	end
+	local vok: bool, va: u64 = _resolve_target(sl, s1.ptr as *const u8, s1.len)
+	if not vok then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"symbol or va not found\",\"code\":1}" as *const u8)
+		return -32001
+	end
+
+	local pok: bool = false
+	local ecode: u32 = rw.ERR_RANGE
+	if wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "nop" as *const u8) then
+		local ls: u64, le: u64 = _js_find_key(line, as_s, as_e, "len" as *const u8)
+		local nlen: u64 = _js_parse_u64(line, ls, le, 0)
+		if nlen == 0 then return -32602 end
+		local okp: bool, ec: u32 = rw.rw_patch_nop(&sl.img, &sl.anal, &sl.led, va, nlen)
+		pok = okp
+		ecode = ec
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "bytes" as *const u8) then
+		local hs: u64, he: u64 = _js_find_key(line, as_s, as_e, "hex" as *const u8)
+		if not _js_decode_str_into(line, hs, he, &s2) or s2.len == 0 then
+			return -32602
+		end
+		if not rw.rw_parse_hex(s2.ptr as *const u8, s2.len, &hbuf) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid hex bytes\",\"code\":4}" as *const u8)
+			return -32001
+		end
+		local okp: bool, ec: u32 = rw.rw_patch_bytes(&sl.img, &sl.anal, &sl.led, va, hbuf.ptr as *const u8, hbuf.len)
+		pok = okp
+		ecode = ec
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "branch" as *const u8) then
+		if not _js_extract_str_or_num(line, as_s, as_e, "target" as *const u8, &s2) then
+			return -32602
+		end
+		local tok: bool, tva: u64 = _resolve_target(sl, s2.ptr as *const u8, s2.len)
+		if not tok then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"branch target not found\",\"code\":1}" as *const u8)
+			return -32001
+		end
+		local ms: u64, me: u64 = _js_find_key(line, as_s, as_e, "mode" as *const u8)
+		local bmode: u32 = 0
+		if me > ms then
+			if _js_decode_str_into(line, ms, me, &hbuf) then
+				if wb.span_eq_cstr(hbuf.ptr as *const u8, hbuf.len, "jmp" as *const u8) then bmode = 1
+				elseif wb.span_eq_cstr(hbuf.ptr as *const u8, hbuf.len, "call" as *const u8) then bmode = 2
+				elseif wb.span_eq_cstr(hbuf.ptr as *const u8, hbuf.len, "auto" as *const u8) then bmode = 0
+				else bmode = _js_parse_u64(line, ms, me, 0) as u32
+				end
+			else
+				bmode = _js_parse_u64(line, ms, me, 0) as u32
+			end
+		end
+		local okp: bool, ec: u32 = rw.rw_patch_branch(&sl.img, &sl.anal, &sl.led, va, tva, bmode)
+		pok = okp
+		ecode = ec
+	elseif wb.span_eq_cstr(s0.ptr as *const u8, s0.len, "trampoline" as *const u8) then
+		local hs: u64, he: u64 = _js_find_key(line, as_s, as_e, "hex" as *const u8)
+		if not _js_decode_str_into(line, hs, he, &s2) or s2.len == 0 then
+			return -32602
+		end
+		if not rw.rw_parse_hex(s2.ptr as *const u8, s2.len, &hbuf) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"invalid hex bytes\",\"code\":4}" as *const u8)
+			return -32001
+		end
+		local okp: bool, ec: u32 = rw.rw_patch_trampoline(&sl.img, &sl.anal, &sl.led, va, hbuf.ptr as *const u8, hbuf.len)
+		pok = okp
+		ecode = ec
+	else
+		return -32602
+	end
+
+	if not pok then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":" as *const u8)
+		wb.db_push_json_cstr(pay, _rw_err_str(ecode))
+		wb.db_push_cstr(pay, ",\"code\":" as *const u8)
+		wb.db_push_u64(pay, ecode as u64)
+		wb.db_push_u8(pay, 125 as u8)
+		return -32001
+	end
+	wb.db_push_cstr(pay, "{\"ok\":true,\"txn_cnt\":" as *const u8)
+	wb.db_push_u64(pay, sl.led.txn_cnt)
+	wb.db_push_cstr(pay, ",\"txn_cursor\":" as *const u8)
+	wb.db_push_u64(pay, sl.led.txn_cursor)
+	wb.db_push_u8(pay, 125 as u8)
+	return 0
+end
+
+function _op_patch_ledger(sm: *SessionMgr, mode: u32, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	if mode == 1 then
+		if not rw.rw_undo(&sl.led) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"nothing to undo\"}" as *const u8)
+			return -32001
+		end
+	elseif mode == 2 then
+		if not rw.rw_redo(&sl.led) then
+			wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"nothing to redo\"}" as *const u8)
+			return -32001
+		end
+	end
+	if not rw.rw_emit_ledger_json(&sl.led, pay) then
+		wb.db_reset(pay)
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to emit ledger json\"}" as *const u8)
+		return -32001
+	end
+	return 0
+end
+
+function _op_patch_diff(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	_js_extract_target(line, as_s, as_e, &s0)
+	local ok: bool, va: u64 = _resolve_target(sl, s0.ptr as *const u8, s0.len)
+	local fok: bool = false
+	local fidx: u64 = 0
+	if ok then
+		local tfok: bool, tfidx: u64 = anal.anal_find_func_va(&sl.anal, va)
+		fok = tfok
+		fidx = tfidx
+	end
+	if not fok then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"function not found\"}" as *const u8)
+		return -32001
+	end
+	if not rw.rw_emit_diff_json(&sl.img, &sl.anal, &sl.led, fidx, pay) then
+		wb.db_reset(pay)
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"patch diff failed\"}" as *const u8)
+		return -32001
+	end
+	return 0
+end
+
+function _op_patch_commit(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s0: wb.DynBuf
+	if not wb.db_init(&s0) then return -32001 end
+	defer wb.db_free(&s0)
+	local ps: u64, pe: u64 = _js_find_key(line, as_s, as_e, "out_path" as *const u8)
+	if not _js_decode_str_into(line, ps, pe, &s0) or _is_bad_path(s0.ptr as *const u8, s0.len) then
+		return -32602
+	end
+	if not rw.rw_commit(&sl.img, &sl.led, s0.ptr as *const u8) then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to commit patched binary\"}" as *const u8)
+		return -32001
+	end
+	wb.db_push_cstr(pay, "{\"ok\":true,\"path\":" as *const u8)
+	wb.db_push_json_str(pay, s0.ptr as *const u8, s0.len)
+	wb.db_push_cstr(pay, ",\"applied_txns\":" as *const u8)
+	wb.db_push_u64(pay, sl.led.txn_cursor)
+	wb.db_push_u8(pay, 125 as u8)
+	return 0
+end
+
+function _op_remediate(sm: *SessionMgr, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
+	local is: u64, ie: u64 = _js_find_key(line, as_s, as_e, "image_id" as *const u8)
+	local sl: *SlotRec = sess_slot_by_id(sm, _js_parse_u64(line, is, ie, 0))
+	if (sl as u64) == 0 then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"unknown image_id\"}" as *const u8)
+		return -32001
+	end
+	local s_unown: wb.DynBuf
+	local s_sap: wb.DynBuf
+	local s_out: wb.DynBuf
+	if not wb.db_init(&s_unown) then return -32001 end
+	defer wb.db_free(&s_unown)
+	if not wb.db_init(&s_sap) then return -32001 end
+	defer wb.db_free(&s_sap)
+	if not wb.db_init(&s_out) then return -32001 end
+	defer wb.db_free(&s_out)
+
+	local unown_ptr: *const u8 = "../unown/build/unown" as *const u8
+	local us: u64, ue: u64 = _js_find_key(line, as_s, as_e, "unown_path" as *const u8)
+	if ue > us then
+		if not _js_decode_str_into(line, us, ue, &s_unown) or _is_bad_path(s_unown.ptr as *const u8, s_unown.len) then
+			return -32602
+		end
+		unown_ptr = s_unown.ptr as *const u8
+	end
+
+	local sap_ptr: *const u8 = "./sapphire" as *const u8
+	local ss: u64, se: u64 = _js_find_key(line, as_s, as_e, "sapphire_path" as *const u8)
+	if se > ss then
+		if not _js_decode_str_into(line, ss, se, &s_sap) or _is_bad_path(s_sap.ptr as *const u8, s_sap.len) then
+			return -32602
+		end
+		sap_ptr = s_sap.ptr as *const u8
+	end
+
+	local aps: u64, ape: u64 = _js_find_key(line, as_s, as_e, "apply" as *const u8)
+	local do_apply: bool = _js_parse_bool(line, aps, ape, false)
+
+	local has_out: bool = false
+	local ops: u64, ope: u64 = _js_find_key(line, as_s, as_e, "out_path" as *const u8)
+	if ope > ops then
+		if not _js_decode_str_into(line, ops, ope, &s_out) or _is_bad_path(s_out.ptr as *const u8, s_out.len) then
+			return -32602
+		end
+		has_out = true
+	end
+
+	if sl.doc_ready == 0 then
+		doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
+		sl.doc_ready = 1
+	end
+
+	local plan: rem.RemPlan
+	if not rem.rem_init(&plan) then
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"out of memory\"}" as *const u8)
+		return -32001
+	end
+	defer rem.rem_free(&plan)
+
+	rem.rem_propose(&sl.img, &sl.anal, &sl.doc, &plan)
+	rem.rem_verify_all(&sl.img, &sl.anal, &plan, unown_ptr)
+	if do_apply then
+		rem.rem_apply_proven(&sl.img, &sl.anal, &sl.led, &plan, sap_ptr)
+		if has_out then
+			if not rw.rw_commit(&sl.img, &sl.led, s_out.ptr as *const u8) then
+				wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to commit remediated binary\"}" as *const u8)
+				return -32001
+			end
+		end
+	end
+	if not rem.rem_emit_json(&plan, pay) then
+		wb.db_reset(pay)
+		wb.db_push_cstr(pay, "{\"ok\":false,\"error\":\"failed to emit remediation json\"}" as *const u8)
+		return -32001
+	end
+	return 0
+end
+
 // Execute 1 workbench tool/operation into `pay` -> returns (rc: 0=ok, -32602=bad_params, -32601=unknown, -32001=tool_err)
 function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u64, as_e: u64, pay: *wb.DynBuf): i64
 	local nlen: u64 = wb.cstr_len(name)
@@ -1504,6 +1882,38 @@ function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u6
 				rc = -32602
 			end
 		end
+
+	// 18. defogger_correlate
+	elseif wb.span_eq_cstr(name, nlen, "defogger_correlate" as *const u8) or wb.span_eq_cstr(name, nlen, "correlate" as *const u8) then
+		rc = _op_correlate(sm, line, as_s, as_e, pay)
+
+	// 19. defogger_patch_apply
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_apply" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_apply" as *const u8) then
+		rc = _op_patch_apply(sm, line, as_s, as_e, pay)
+
+	// 20. defogger_patch_undo
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_undo" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_undo" as *const u8) then
+		rc = _op_patch_ledger(sm, 1, line, as_s, as_e, pay)
+
+	// 21. defogger_patch_redo
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_redo" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_redo" as *const u8) then
+		rc = _op_patch_ledger(sm, 2, line, as_s, as_e, pay)
+
+	// 22. defogger_patch_diff
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_diff" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_diff" as *const u8) then
+		rc = _op_patch_diff(sm, line, as_s, as_e, pay)
+
+	// 23. defogger_patch_commit
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_commit" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_commit" as *const u8) then
+		rc = _op_patch_commit(sm, line, as_s, as_e, pay)
+
+	// 24. defogger_patch_list
+	elseif wb.span_eq_cstr(name, nlen, "defogger_patch_list" as *const u8) or wb.span_eq_cstr(name, nlen, "patch_list" as *const u8) then
+		rc = _op_patch_ledger(sm, 0, line, as_s, as_e, pay)
+
+	// 25. defogger_remediate
+	elseif wb.span_eq_cstr(name, nlen, "defogger_remediate" as *const u8) or wb.span_eq_cstr(name, nlen, "remediate" as *const u8) then
+		rc = _op_remediate(sm, line, as_s, as_e, pay)
 	end
 
 	wb.db_free(&s0)
@@ -1593,7 +2003,15 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_cstr(out, "{\"name\":\"defogger_save_notes\",\"description\":\"Atomically save all project annotations in DEFOGGER_ANNOT v1 format (.defogger.notes).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"path\":{\"type\":\"string\"}},\"required\":[\"image_id\"]}}," as *const u8)
 		wb.db_push_cstr(out, "{\"name\":\"defogger_bindiff\",\"description\":\"Whole-binary structural and SemIR semantic version diffing across two resident images (supports stripped & cross-arch).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_a\":{\"type\":\"integer\"},\"image_b\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}},\"required\":[\"image_a\",\"image_b\"]}}," as *const u8)
 		wb.db_push_cstr(out, "{\"name\":\"defogger_siggen\",\"description\":\"Generate a portable DSIG1 SemIR + prologue function signature bank from a resident image.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\"]}}," as *const u8)
-		wb.db_push_cstr(out, "{\"name\":\"defogger_sigmatch\",\"description\":\"Match functions in a resident image against a DSIG1 signature bank and optionally apply recovered names live.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"bank_path\":{\"type\":\"string\"},\"bank_text\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"all\":{\"type\":\"boolean\"}},\"required\":[\"image_id\"]}}" as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_sigmatch\",\"description\":\"Match functions in a resident image against a DSIG1 signature bank and optionally apply recovered names live.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"bank_path\":{\"type\":\"string\"},\"bank_text\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"all\":{\"type\":\"boolean\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_correlate\",\"description\":\"Correlate a KTR v1 or JSONL execution trace against a resident image for hot/cold coverage, resolved indirect edges, and OBSERVED type hints.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"trace_path\":{\"type\":\"string\"},\"trace_text\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_apply\",\"description\":\"Apply a transactional binary patch (nop, bytes, branch, trampoline) into the resident copy-on-write patch ledger.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"kind\":{\"type\":\"string\",\"enum\":[\"nop\",\"bytes\",\"branch\",\"trampoline\"]},\"symbol\":{\"type\":\"string\"},\"va\":{\"type\":[\"integer\",\"string\"]},\"len\":{\"type\":\"integer\"},\"hex\":{\"type\":\"string\"},\"target\":{\"type\":[\"integer\",\"string\"]},\"mode\":{\"type\":[\"string\",\"integer\"]}},\"required\":[\"image_id\",\"kind\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_undo\",\"description\":\"Undo the most recent transactional patch in the resident patch ledger.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_redo\",\"description\":\"Redo the next undone transactional patch in the resident patch ledger.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_diff\",\"description\":\"Compute live before/after normalized Shared Semantic IR equivalence and disassembly diff for a patched function.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"symbol\":{\"type\":\"string\"},\"va\":{\"type\":[\"integer\",\"string\"]}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_commit\",\"description\":\"Atomically write the patched copy-on-write binary bytes to out_path.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\",\"out_path\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_patch_list\",\"description\":\"List all transactions and undo/redo cursor state in the resident patch ledger.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"}},\"required\":[\"image_id\"]}}," as *const u8)
+		wb.db_push_cstr(out, "{\"name\":\"defogger_remediate\",\"description\":\"Run Advisor -> Unown SMT proof gate -> Sapphire byte emission -> transactional rewrite remediation pipeline.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"image_id\":{\"type\":\"integer\"},\"unown_path\":{\"type\":\"string\"},\"sapphire_path\":{\"type\":\"string\"},\"apply\":{\"type\":\"boolean\"},\"out_path\":{\"type\":\"string\"}},\"required\":[\"image_id\"]}}" as *const u8)
 		wb.db_push_cstr(out, "]}}\n" as *const u8)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "tools/call" as *const u8) then
 		local ns: u64, ne: u64 = _js_find_key(line, ps, pe, "name" as *const u8)
@@ -1767,6 +2185,18 @@ function _parse_cli_arg(cf: *CliFlags): bool
 		cf.tui_keys = argv[ai]
 	elseif wb.span_eq_cstr(arg, alen, "--bench" as *const u8) then
 		cf.tui_bench = 1
+	elseif wb.span_eq_cstr(arg, alen, "--out" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.out_path = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--diff" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.diff_sym = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--unown" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.unown_path = argv[ai]
+	elseif wb.span_eq_cstr(arg, alen, "--sapphire" as *const u8) and (ai + 1) < argc then
+		ai = ai + 1
+		cf.sapphire_path = argv[ai]
 	elseif cf.npos < 8 then
 		cf.pos[cf.npos] = arg
 		cf.npos = cf.npos + 1
@@ -1783,12 +2213,134 @@ function _parse_cli_flags(cf: *CliFlags): bool
 	return true
 end
 
+function _cli_correlate(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 2 then return 2 end
+	local tpath: *const u8 = cf.pos[1]
+	if _is_bad_path(tpath, wb.cstr_len(tpath)) then return 2 end
+	local t_addr: i64, t_len: u64 = osfs.mmap_file_ro(tpath, 0 as usize)
+	if t_addr <= 0 or t_len == 0 then return 1 end
+	local ok: bool = corr.corr_ingest_ktr(&sl.img, &sl.anal, &sl.ov, t_addr as *const u8, t_len, cf.sig_flags & 1)
+	osfs.unmap_file_ro(t_addr as u64, t_len as usize)
+	if not ok then return 1 end
+	if not corr.emit_correlate_json(&sl.img, &sl.anal, &sl.ov, cf.limit_n, out) then return 1 end
+	wb.db_push_u8(out, 10 as u8)
+	if (cf.sig_flags & 1) ~= 0 and (cf.notes as u64) ~= 0 and cf.notes[0] ~= 0 then
+		if _is_bad_path(cf.notes, wb.cstr_len(cf.notes)) or not proj.proj_save_notes(&sl.img, cf.notes) then
+			return 1
+		end
+	end
+	return 0
+end
+
+function _cli_patch(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
+	if cf.npos < 4 then return 2 end
+	local kind: *const u8 = cf.pos[1]
+	local klen: u64 = wb.cstr_len(kind)
+	local targ: *const u8 = cf.pos[2]
+	local arg3: *const u8 = cf.pos[3]
+	local vok: bool, va: u64 = _resolve_target(sl, targ, wb.cstr_len(targ))
+	if not vok then return 1 end
+
+	local pok: bool = false
+	local hbuf: wb.DynBuf
+	if not wb.db_init(&hbuf) then return 1 end
+	defer wb.db_free(&hbuf)
+
+	if wb.span_eq_cstr(kind, klen, "nop" as *const u8) then
+		local okp: bool, nlen: u64 = wb.parse_u64_hex_or_dec(arg3, wb.cstr_len(arg3))
+		if not okp or nlen == 0 then return 2 end
+		local ok1: bool, _e1: u32 = rw.rw_patch_nop(&sl.img, &sl.anal, &sl.led, va, nlen)
+		pok = ok1
+	elseif wb.span_eq_cstr(kind, klen, "bytes" as *const u8) then
+		if not rw.rw_parse_hex(arg3, wb.cstr_len(arg3), &hbuf) then return 2 end
+		local ok2: bool, _e2: u32 = rw.rw_patch_bytes(&sl.img, &sl.anal, &sl.led, va, hbuf.ptr as *const u8, hbuf.len)
+		pok = ok2
+	elseif wb.span_eq_cstr(kind, klen, "branch" as *const u8) then
+		local tok: bool, tva: u64 = _resolve_target(sl, arg3, wb.cstr_len(arg3))
+		if not tok then return 1 end
+		local ok3: bool, _e3: u32 = rw.rw_patch_branch(&sl.img, &sl.anal, &sl.led, va, tva, 0)
+		pok = ok3
+	elseif wb.span_eq_cstr(kind, klen, "trampoline" as *const u8) then
+		if not rw.rw_parse_hex(arg3, wb.cstr_len(arg3), &hbuf) then return 2 end
+		local ok4: bool, _e4: u32 = rw.rw_patch_trampoline(&sl.img, &sl.anal, &sl.led, va, hbuf.ptr as *const u8, hbuf.len)
+		pok = ok4
+	else
+		return 2
+	end
+	if not pok then return 1 end
+
+	if (cf.out_path as u64) ~= 0 then
+		if _is_bad_path(cf.out_path, wb.cstr_len(cf.out_path)) then return 2 end
+		if not rw.rw_commit(&sl.img, &sl.led, cf.out_path) then return 1 end
+	end
+
+	if (cf.diff_sym as u64) ~= 0 then
+		local dok: bool, dva: u64 = _resolve_target(sl, cf.diff_sym, wb.cstr_len(cf.diff_sym))
+		if not dok then return 1 end
+		local fok: bool, fidx: u64 = anal.anal_find_func_va(&sl.anal, dva)
+		if not fok then return 1 end
+		if not rw.rw_emit_diff_json(&sl.img, &sl.anal, &sl.led, fidx, out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+	else
+		if not rw.rw_emit_ledger_json(&sl.led, out) then return 1 end
+		wb.db_push_u8(out, 10 as u8)
+	end
+	return 0
+end
+
+function _cli_remediate(sl: *SlotRec, cf: *const CliFlags, out: *wb.DynBuf): i64
+	local unown_ptr: *const u8 = "../unown/build/unown" as *const u8
+	if (cf.unown_path as u64) ~= 0 then
+		if _is_bad_path(cf.unown_path, wb.cstr_len(cf.unown_path)) then return 2 end
+		unown_ptr = cf.unown_path
+	end
+	local sap_ptr: *const u8 = "./sapphire" as *const u8
+	if (cf.sapphire_path as u64) ~= 0 then
+		if _is_bad_path(cf.sapphire_path, wb.cstr_len(cf.sapphire_path)) then return 2 end
+		sap_ptr = cf.sapphire_path
+	end
+	if (cf.out_path as u64) ~= 0 and _is_bad_path(cf.out_path, wb.cstr_len(cf.out_path)) then
+		return 2
+	end
+	if sl.doc_ready == 0 then
+		doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
+		sl.doc_ready = 1
+	end
+	local plan: rem.RemPlan
+	if not rem.rem_init(&plan) then return 1 end
+	defer rem.rem_free(&plan)
+	rem.rem_propose(&sl.img, &sl.anal, &sl.doc, &plan)
+	rem.rem_verify_all(&sl.img, &sl.anal, &plan, unown_ptr)
+	if (cf.sig_flags & 1) ~= 0 then
+		rem.rem_apply_proven(&sl.img, &sl.anal, &sl.led, &plan, sap_ptr)
+		if (cf.out_path as u64) ~= 0 then
+			if not rw.rw_commit(&sl.img, &sl.led, cf.out_path) then return 1 end
+		end
+	end
+	if not rem.rem_emit_json(&plan, out) then return 1 end
+	wb.db_push_u8(out, 10 as u8)
+	return 0
+end
+
+function _cli_serve(argc: i64, argv: **const u8): i64
+	local i: i64 = 1
+	while i < argc do
+		local a: *const u8 = argv[i]
+		local al: u64 = wb.cstr_len(a)
+		if wb.span_eq_cstr(a, al, "--mcp" as *const u8) then
+			return run_serve(1)
+		end
+		i = i + 1
+	end
+	return run_serve(0)
+end
+
 // Standalone CLI Entrypoint (`defogger-wb <subcmd> ...`)
 export function cli_main(argc: i64, argv: **const u8): i64
 	local out: wb.DynBuf
 	if not wb.db_init(&out) then return 1 end
 	if argc < 2 then
-		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|callgraph|slice|rename|comment|retype|bindiff|siggen|sigmatch|doctor|equiv|tui|serve> [args...]\n" as *const u8)
+		wb.db_push_cstr(&out, "Usage: defogger-wb <inspect|disas|funcs|strings|exports|imports|annotations|sections|symbols|xrefs|cfg|decompile|callgraph|slice|rename|comment|retype|bindiff|siggen|sigmatch|correlate|patch|remediate|doctor|equiv|tui|serve> [args...]\n" as *const u8)
 		write_fd_all(1, out.ptr as *const u8, out.len)
 		wb.db_free(&out)
 		return 0
@@ -1798,15 +2350,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 
 	if wb.span_eq_cstr(cmd, clen, "serve" as *const u8) or wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then
 		wb.db_free(&out)
-		local is_mcp: u32 = 0
-		if wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then is_mcp = 1 end
-		local i: i64 = 2
-		while i < argc do
-			local a: *const u8 = argv[i]
-			if wb.span_eq_cstr(a, wb.cstr_len(a), "--mcp" as *const u8) then is_mcp = 1 end
-			i = i + 1
-		end
-		return run_serve(is_mcp)
+		return _cli_serve(argc, argv)
 	end
 
 	// Parse common CLI flags: --arch <name>, --org <hex>, -g <sidecar>, --style <c|hydro>, --filter <q>
@@ -1822,6 +2366,10 @@ export function cli_main(argc: i64, argv: **const u8): i64
 	cf.depth = 1
 	cf.limit_n = 200
 	cf.tui_keys = 0 as *const u8
+	cf.out_path = 0 as *const u8
+	cf.diff_sym = 0 as *const u8
+	cf.unown_path = 0 as *const u8
+	cf.sapphire_path = 0 as *const u8
 	cf.npos = 0
 	cf.farch = 0
 	cf.style = 0
@@ -2179,6 +2727,12 @@ export function cli_main(argc: i64, argv: **const u8): i64
 				end
 			end
 		end
+	elseif wb.span_eq_cstr(cmd, clen, "correlate" as *const u8) then
+		rc = _cli_correlate(sl, &cf, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "patch" as *const u8) then
+		rc = _cli_patch(sl, &cf, &out)
+	elseif wb.span_eq_cstr(cmd, clen, "remediate" as *const u8) then
+		rc = _cli_remediate(sl, &cf, &out)
 	elseif wb.span_eq_cstr(cmd, clen, "doctor" as *const u8) then
 		doc.run_doctor(&sl.img, &sl.anal, &sl.doc)
 		doc.emit_doctor_json(&sl.img, &sl.anal, &sl.doc, &out)

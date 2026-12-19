@@ -604,13 +604,10 @@ _sanitize_text:
 			t0 = mem8[r_s3 + r_s2]
 			r_s1 := t0
 			// @loc project.hydro:57
-			if r_s1 == 13 then
+			if r_s1 <u 32 then
 				goto .L6
 			end
-			if r_s1 == 10 then
-				goto .L6
-			end
-			if r_s1 ~= 0 then
+			if r_s1 ~= 127 then
 				goto .L5
 			end
 			.L6:
@@ -1683,7 +1680,7 @@ proj_default_notes_path:
 			.L49:
 			// @loc project.hydro:281
 			a0 := r_s0
-			addr @t0, _hstr_1049
+			addr @t0, _hstr_1045
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -1834,7 +1831,7 @@ _serialize_notes:
 			mem64[stack + frame.l2] = a2
 			// @loc project.hydro:315
 			a0 := r_s0
-			addr @t0, _hstr_1174
+			addr @t0, _hstr_1170
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -1941,28 +1938,28 @@ _serialize_notes:
 			t0 = mem32[r_s1 + 8]
 			if t0 == 1 then
 				// @loc project.hydro:345
-				addr @t0, _hstr_1299
+				addr @t0, _hstr_1295
 				r_s2 := t0
 			else
 				// @loc project.hydro:346
 				t0 = mem32[r_s1 + 8]
 				if t0 == 2 then
 					// @loc project.hydro:347
-					addr @t0, _hstr_1312
+					addr @t0, _hstr_1308
 					r_s2 := t0
 				else
 					// @loc project.hydro:348
 					t0 = mem32[r_s1 + 8]
 					if t0 == 3 then
 						// @loc project.hydro:349
-						addr @t0, _hstr_1325
+						addr @t0, _hstr_1321
 						r_s2 := t0
 					else
 						// @loc project.hydro:350
 						t0 = mem32[r_s1 + 8]
 						if t0 == 4 then
 							// @loc project.hydro:351
-							addr @t0, _hstr_1338
+							addr @t0, _hstr_1334
 							r_s2 := t0
 						end
 					end
@@ -2239,7 +2236,7 @@ proj_write_atomic:
 			end
 			addr_stack @t0, frame.l3
 			a0 := t0
-			addr @t0, _hstr_1594
+			addr @t0, _hstr_1590
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -3001,7 +2998,7 @@ sig_generate:
 			.L122:
 			// @loc project.hydro:575
 			a0 := r_s2
-			addr @t0, _hstr_2296
+			addr @t0, _hstr_2292
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5778,7 +5775,7 @@ _emit_match_json:
 			r_s4 := a3
 			// @loc project.hydro:1079
 			a0 := r_s0
-			addr @t0, _hstr_4964
+			addr @t0, _hstr_4960
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5801,7 +5798,7 @@ _emit_match_json:
 			.L236:
 			// @loc project.hydro:1081
 			a0 := r_s0
-			addr @t0, _hstr_4987
+			addr @t0, _hstr_4983
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5829,7 +5826,7 @@ _emit_match_json:
 			.L238:
 			// @loc project.hydro:1083
 			a0 := r_s0
-			addr @t0, _hstr_5016
+			addr @t0, _hstr_5012
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5843,7 +5840,7 @@ _emit_match_json:
 			if r_s1 == 1 then
 				// @loc project.hydro:1085
 				a0 := r_s0
-				addr @t0, _hstr_5033
+				addr @t0, _hstr_5029
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
@@ -5858,7 +5855,7 @@ _emit_match_json:
 				if r_s1 == 2 then
 					// @loc project.hydro:1087
 					a0 := r_s0
-					addr @t0, _hstr_5051
+					addr @t0, _hstr_5047
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
@@ -5871,7 +5868,7 @@ _emit_match_json:
 				else
 					// @loc project.hydro:1089
 					a0 := r_s0
-					addr @t0, _hstr_5066
+					addr @t0, _hstr_5062
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
@@ -5885,7 +5882,7 @@ _emit_match_json:
 			end
 			// @loc project.hydro:1091
 			a0 := r_s0
-			addr @t0, _hstr_5079
+			addr @t0, _hstr_5075
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5921,7 +5918,7 @@ _emit_match_json:
 			.L244:
 			// @loc project.hydro:1099
 			a0 := r_s0
-			addr @t0, _hstr_5121
+			addr @t0, _hstr_5117
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -5944,7 +5941,7 @@ _emit_match_json:
 			.L246:
 			// @loc project.hydro:1101
 			a0 := r_s0
-			addr @t0, _hstr_5144
+			addr @t0, _hstr_5140
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -6855,7 +6852,7 @@ sig_match:
 			end
 			// @loc project.hydro:1270
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_5957
+			addr @t0, _hstr_5953
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -6880,7 +6877,7 @@ sig_match:
 				goto .L282
 			end
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_5981
+			addr @t0, _hstr_5977
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -6907,7 +6904,7 @@ sig_match:
 				goto .L284
 			end
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_6010
+			addr @t0, _hstr_6006
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -6934,7 +6931,7 @@ sig_match:
 				goto .L286
 			end
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_6039
+			addr @t0, _hstr_6035
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -6961,7 +6958,7 @@ sig_match:
 				goto .L288
 			end
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_6068
+			addr @t0, _hstr_6064
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -7001,7 +6998,7 @@ sig_match:
 				goto .L291
 			end
 			a0 = mem64[stack + frame.l5]
-			addr @t0, _hstr_6109
+			addr @t0, _hstr_6105
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -7028,60 +7025,60 @@ sig_match:
 end
 
 region rodata
-_hstr_1049:
+_hstr_1045:
 	byte ".defogger.notes", 0
-_hstr_1174:
+_hstr_1170:
 	byte "DEFOGGER_ANNOT v1", 10, 0
-_hstr_1299:
+_hstr_1295:
 	byte "SYM ", 0
-_hstr_1312:
+_hstr_1308:
 	byte "CMT ", 0
-_hstr_1325:
+_hstr_1321:
 	byte "BMK ", 0
-_hstr_1338:
+_hstr_1334:
 	byte "TYPE ", 0
-_hstr_1594:
+_hstr_1590:
 	byte ".tmp.", 0
-_hstr_2296:
+_hstr_2292:
 	byte "DSIG1", 10, 0
-_hstr_4964:
+_hstr_4960:
 	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_4987:
+_hstr_4983:
 	byte 34, ",", 34, "name", 34, ":", 0
-_hstr_5016:
+_hstr_5012:
 	byte ",", 34, "tier", 34, ":", 34, 0
-_hstr_5033:
+_hstr_5029:
 	byte "PROVEN", 0
-_hstr_5051:
+_hstr_5047:
 	byte "OBSERVED", 0
-_hstr_5066:
+_hstr_5062:
 	byte "SUSPECTED", 0
-_hstr_5079:
+_hstr_5075:
 	byte 34, ",", 34, "confidence", 34, ":", 0
-_hstr_5121:
+_hstr_5117:
 	byte ",", 34, "sem_hash", 34, ":", 34, 0
-_hstr_5144:
+_hstr_5140:
 	byte 34, ",", 34, "live_ops", 34, ":", 0
-_hstr_5957:
+_hstr_5953:
 	byte "{", 34, "total_bank", 34, ":", 0
-_hstr_5981:
+_hstr_5977:
 	byte ",", 34, "scanned", 34, ":", 0
-_hstr_6010:
+_hstr_6006:
 	byte ",", 34, "matched", 34, ":", 0
-_hstr_6039:
+_hstr_6035:
 	byte ",", 34, "applied", 34, ":", 0
-_hstr_6068:
+_hstr_6064:
 	byte ",", 34, "matches", 34, ":[", 0
-_hstr_6109:
+_hstr_6105:
 	byte "]}", 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=44ff5ec04fd1c0ab7a38008d9ee872cb77cc3239f5a801ba7495f6f85f33aec2
-// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=0abe2ce65544ae41250bb100664b45628aafcac6539b0c14e0c9ce2be7582a2c
+// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=a9dd8b2a71f9fa57de8c6474a9710dd77fa2abaad2066dae921733cf11884732
+// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=71ec66998cdb4adce99de7aea2fad01d7bbe526cdbc05ccac4ec86510b743c41
-// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=5ba02a1829a98920d5a65f01614e50a234668b8c3d8eb713d0b60770335a6a5e
-// @hydro-input kind=hydro path=project.hydro ver=1.0.0 blake3=c27977ad20682668f04c780f7031505a6f22145bba1957d0548125ecd7462a9a
+// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=472c62f7db46932ae40deba5f3ec684580ace5e800423eb9fe1c24fce2317588
+// @hydro-input kind=hydro path=project.hydro ver=1.0.0 blake3=069ffac095703b021f6f12364186f452bc1092687209e4cedc29542693990c98
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743

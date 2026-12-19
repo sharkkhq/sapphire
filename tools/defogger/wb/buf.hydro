@@ -42,15 +42,25 @@ export function db_reset(db: *DynBuf)
 end
 
 export function db_ensure(db: *DynBuf, extra: u64): bool
+	if extra > (0xffffffffffffffff - db.len) then
+		return false
+	end
 	local need: u64 = db.len + extra
 	if need <= db.cap then
 		return true
+	end
+	if need > 0x8000000000000000 then
+		return false
 	end
 	local new_cap: u64 = db.cap
 	if new_cap == 0 then
 		new_cap = 16384
 	end
 	while new_cap < need do
+		if new_cap >= 0x4000000000000000 then
+			new_cap = need
+			break
+		end
 		new_cap = new_cap * 2
 	end
 	local grown: *u8 = 0 as *u8

@@ -872,6 +872,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			elseif op == 0x2c or op == 0x1c then d.op_kind = 4
 			else d.op_kind = 13
 			end
+			if op == 0x14 or op == 0x1c then
+				d.reads_mask = d.reads_mask | ((1 as u64) << 12) // RegRole.FLAGS (CF)
+			end
 		end
 		return true
 	end
@@ -895,6 +898,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			elseif op == 0x25 then d.op_kind = 11
 			elseif op == 0x2d or op == 0x1d then d.op_kind = 4
 			else d.op_kind = 13
+			end
+			if op == 0x15 or op == 0x1d then
+				d.reads_mask = d.reads_mask | ((1 as u64) << 12) // RegRole.FLAGS (CF)
 			end
 		end
 		return true
@@ -1410,6 +1416,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 				d.mem_rw = d.mem_rw | 3
 			end
 		end
+		if op == 0x10 or op == 0x12 or op == 0x18 or op == 0x1a then
+			d.reads_mask = d.reads_mask | ((1 as u64) << 12) // RegRole.FLAGS (CF)
+		end
 		return true
 	end
 
@@ -1495,6 +1504,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 				d.mem_rw = d.mem_rw | 3
 			end
 		end
+		if op == 0x11 or op == 0x13 or op == 0x19 or op == 0x1b then
+			d.reads_mask = d.reads_mask | ((1 as u64) << 12) // RegRole.FLAGS (CF)
+		end
 		return true
 	end
 
@@ -1540,6 +1552,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		elseif subop == 5 or subop == 3 then d.op_kind = 4
 		elseif subop == 6 then d.op_kind = 13
 		elseif subop == 7 then d.op_kind = 23
+		end
+		if subop == 2 or subop == 3 then
+			d.reads_mask = d.reads_mask | ((1 as u64) << 12) // RegRole.FLAGS (CF)
 		end
 		return true
 	end

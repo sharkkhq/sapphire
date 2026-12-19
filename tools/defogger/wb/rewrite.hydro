@@ -1,0 +1,1224 @@
+// tools/defogger/wb/rewrite.hydro — Interactive Transactional Binary Rewriting, Code-Cave Trampolines & Live SemIR Diff
+// Zero artificial caps (all pools/logs live in mremap-backed DynBufs); portable across aapcs64, sysv_x64, darwin_a64.
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/project.asm" as proj
+
+// Patch operation error codes
+export const ERR_OK:            u32 = 0
+export const ERR_BAD_VA:        u32 = 1
+export const ERR_OOB:           u32 = 2
+export const ERR_INTERIOR_XREF: u32 = 3
+export const ERR_RANGE:         u32 = 4
+export const ERR_ALIGN:         u32 = 5
+export const ERR_NO_CAVE:       u32 = 6
+export const ERR_OOM:           u32 = 7
+
+// Patch transaction kinds
+export const KIND_BYTES:      u32 = 1
+export const KIND_NOP:        u32 = 2
+export const KIND_BRANCH:     u32 = 3
+export const KIND_TRAMPOLINE: u32 = 4
+
+// Single transactional binary patch record (88 bytes)
+export struct PatchTxn
+	va:            u64
+	file_off:      u64
+	orig_off:      u64 // offset into PatchLedger.orig_pool
+	new_off:       u64 // offset into PatchLedger.new_pool
+	byte_len:      u64
+	kind:          u32 // 1=BYTES, 2=NOP, 3=BRANCH, 4=TRAMPOLINE
+	label_off:     u32 // offset into PatchLedger.str_pool
+	cave_va:       u64 // nonzero if TRAMPOLINE also wrote a code cave
+	cave_foff:     u64
+	cave_len:      u64
+	cave_orig_off: u64
+	cave_new_off:  u64
+end
+const assert(sizeof(PatchTxn) == 88)
+
+export struct PatchLedger
+	active:     u32 // 1 once work_buf cloned from img.raw
+	_pad0:      u32
+	work_buf:   wb.DynBuf // copy-on-write mutable copy of binary bytes
+	txns_buf:   wb.DynBuf // PatchTxn[]
+	txn_cnt:    u64       // total valid entries in txns_buf
+	txn_cursor: u64       // applied transaction count (0..txn_cnt; < txn_cnt means redo available!)
+	orig_pool:  wb.DynBuf // saved original bytes for undo
+	new_pool:   wb.DynBuf // saved replacement bytes for redo
+	str_pool:   wb.DynBuf // NUL-terminated labels
+end
+const assert(sizeof(PatchLedger) == 144)
+
+region text
+
+// ============================================================================
+// 1. Lifecycle
+// ============================================================================
+
+export function rw_init(led: *PatchLedger): bool
+	led.active = 0
+	led._pad0 = 0
+	led.txn_cnt = 0
+	led.txn_cursor = 0
+	led.work_buf.ptr = 0 as *u8
+	led.work_buf.len = 0
+	led.work_buf.cap = 0
+	led.txns_buf.ptr = 0 as *u8
+	led.txns_buf.len = 0
+	led.txns_buf.cap = 0
+	led.orig_pool.ptr = 0 as *u8
+	led.orig_pool.len = 0
+	led.orig_pool.cap = 0
+	led.new_pool.ptr = 0 as *u8
+	led.new_pool.len = 0
+	led.new_pool.cap = 0
+	led.str_pool.ptr = 0 as *u8
+	led.str_pool.len = 0
+	led.str_pool.cap = 0
+	if not wb.db_init(&led.work_buf) then rw_free(led) return false end
+	if not wb.db_init(&led.txns_buf) then rw_free(led) return false end
+	if not wb.db_init(&led.orig_pool) then rw_free(led) return false end
+	if not wb.db_init(&led.new_pool) then rw_free(led) return false end
+	if not wb.db_init(&led.str_pool) then rw_free(led) return false end
+	return true
+end
+
+export function rw_free(led: *PatchLedger)
+	wb.db_free(&led.work_buf)
+	wb.db_free(&led.txns_buf)
+	wb.db_free(&led.orig_pool)
+	wb.db_free(&led.new_pool)
+	wb.db_free(&led.str_pool)
+	led.active = 0
+	led.txn_cnt = 0
+	led.txn_cursor = 0
+end
+
+export function rw_ensure_work(img: *const ldr.BinaryImage, led: *PatchLedger): bool
+	if led.active ~= 0 then
+		return true
+	end
+	wb.db_reset(&led.work_buf)
+	if img.raw_len > 0 then
+		if not wb.db_ensure(&led.work_buf, img.raw_len) then
+			return false
+		end
+		local dst: *u8 = led.work_buf.ptr
+		local src: *const u8 = img.raw
+		local i: u64 = 0
+		while i < img.raw_len do
+			dst[i] = src[i]
+			i = i + 1
+		end
+	end
+	led.work_buf.len = img.raw_len
+	led.active = 1
+	return true
+end
+
+export function rw_bytes(img: *const ldr.BinaryImage, led: *const PatchLedger): (*const u8, u64)
+	if led.active ~= 0 then
+		local p: *const u8 = led.work_buf.ptr as *const u8
+		return p, led.work_buf.len
+	end
+	return img.raw, img.raw_len
+end
+
+// ============================================================================
+// 2. Relocation / Interior-Target Safety Check
+// ============================================================================
+
+export function rw_check_interior_xrefs(a: *const anal.AnalysisCtx, va: u64, byte_len: u64): (bool, u64)
+	if byte_len <= 1 then
+		return false, 0
+	end
+	local n: u64 = a.xref_cnt
+	if n == 0 or a.xref_to_idx.len < (n * 4) then
+		return false, 0
+	end
+	if va > (0xffffffffffffffff - byte_len) then
+		return false, 0
+	end
+	local lo_va: u64 = va + 1
+	local hi_va: u64 = va + byte_len
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local x: *const anal.XrefRec = anal.anal_xref_to_at(a, mid)
+		if x.to_va < lo_va then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	if lo < n then
+		local x2: *const anal.XrefRec = anal.anal_xref_to_at(a, lo)
+		if x2.to_va < hi_va then
+			return true, x2.to_va
+		end
+	end
+	return false, 0
+end
+
+// ============================================================================
+// 3. Internal Transaction Recording / Encoding Helpers
+// ============================================================================
+
+function _fits_i32(diff: u64): bool
+	return diff <= 0x7fffffff or diff >= 0xffffffff80000000
+end
+
+function _fits_i8(diff: u64): bool
+	return diff <= 127 or diff >= 0xffffffffffffff80
+end
+
+function _put_u32_le(dst: *u8, w: u32)
+	local v: u64 = w as u64
+	dst[0] = (v & 0xff) as u8
+	dst[1] = ((v >> 8) & 0xff) as u8
+	dst[2] = ((v >> 16) & 0xff) as u8
+	dst[3] = ((v >> 24) & 0xff) as u8
+end
+
+// Atomically record a PatchTxn (primary site + optional cave bytes), truncate any redo tail,
+// append orig/new pools + label, and apply both site and cave bytes into work_buf.
+function _commit_apply(led: *PatchLedger, txn: *PatchTxn, new_site: *const u8, new_cave: *const u8, label: *const u8): bool
+	if led.active == 0 then
+		return false
+	end
+	local nlen: u64 = txn.byte_len
+	local clen: u64 = txn.cave_len
+	local ll: u64 = wb.cstr_len(label)
+	if (txn.file_off > led.work_buf.len) or (nlen > (led.work_buf.len - txn.file_off)) then
+		return false
+	end
+	if clen > 0 then
+		if (txn.cave_foff > led.work_buf.len) or (clen > (led.work_buf.len - txn.cave_foff)) then
+			return false
+		end
+	end
+	if not wb.db_ensure(&led.txns_buf, 88) then return false end
+	if not wb.db_ensure(&led.orig_pool, nlen + clen) then return false end
+	if not wb.db_ensure(&led.new_pool, nlen + clen) then return false end
+	if not wb.db_ensure(&led.str_pool, ll + 1) then return false end
+
+	// Truncate redo tail once new transaction is committed.
+	if led.txn_cursor < led.txn_cnt then
+		led.txns_buf.len = led.txn_cursor * 88
+		led.txn_cnt = led.txn_cursor
+	end
+
+	local wptr: *u8 = led.work_buf.ptr
+	local wcp: *const u8 = wptr as *const u8
+
+	// Capture original bytes for undo.
+	txn.orig_off = led.orig_pool.len
+	local oi: u64 = 0
+	while oi < nlen do
+		wb.db_push_u8(&led.orig_pool, wcp[txn.file_off + oi])
+		oi = oi + 1
+	end
+	if clen > 0 then
+		txn.cave_orig_off = led.orig_pool.len
+		local oci: u64 = 0
+		while oci < clen do
+			wb.db_push_u8(&led.orig_pool, wcp[txn.cave_foff + oci])
+			oci = oci + 1
+		end
+	else
+		txn.cave_orig_off = 0
+	end
+
+	// Store replacement bytes for redo.
+	txn.new_off = led.new_pool.len
+	local ni: u64 = 0
+	while ni < nlen do
+		wb.db_push_u8(&led.new_pool, new_site[ni])
+		ni = ni + 1
+	end
+	if clen > 0 then
+		txn.cave_new_off = led.new_pool.len
+		local nci: u64 = 0
+		while nci < clen do
+			wb.db_push_u8(&led.new_pool, new_cave[nci])
+			nci = nci + 1
+		end
+	else
+		txn.cave_new_off = 0
+	end
+
+	// Store NUL-terminated label.
+	txn.label_off = led.str_pool.len as u32
+	local li: u64 = 0
+	while li < ll do
+		wb.db_push_u8(&led.str_pool, label[li])
+		li = li + 1
+	end
+	wb.db_push_u8(&led.str_pool, 0 as u8)
+
+	// Append transaction record.
+	wb.db_push_bytes(&led.txns_buf, txn as *const u8, 88)
+	led.txn_cnt = led.txn_cnt + 1
+	led.txn_cursor = led.txn_cnt
+
+	// Apply replacement bytes from new_pool into work_buf (primary + cave atomically).
+	local np: *const u8 = led.new_pool.ptr as *const u8
+	local ai: u64 = 0
+	while ai < nlen do
+		wptr[txn.file_off + ai] = np[txn.new_off + ai]
+		ai = ai + 1
+	end
+	if clen > 0 then
+		local aci: u64 = 0
+		while aci < clen do
+			wptr[txn.cave_foff + aci] = np[txn.cave_new_off + aci]
+			aci = aci + 1
+		end
+	end
+	return true
+end
+
+// Find a 16-byte aligned clean code cave of >= need bytes in any PERM_X section,
+// not overlapping any decoded function [f.va, f.end_va) or [avoid_va, avoid_va + avoid_len).
+function _find_cave(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *const PatchLedger, need: u64, avoid_va: u64, avoid_len: u64): (bool, u64)
+	if need == 0 then
+		return false, 0
+	end
+	local work: *const u8, wlen: u64 = rw_bytes(img, led)
+	local avoid_end: u64 = avoid_va + avoid_len
+	local si: u64 = 0
+	while si < img.sec_cnt do
+		local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
+		if ((sec.perms & ldr.PERM_X) ~= 0) and (sec.file_off < wlen) and (sec.file_sz > 0) then
+			local lim: u64 = sec.file_sz
+			if lim > (wlen - sec.file_off) then
+				lim = wlen - sec.file_off
+			end
+			if lim >= need then
+				local delta: u64 = (16 - (sec.va & 15)) & 15
+				local off: u64 = delta
+				while (off + need) <= lim do
+					local cand_foff: u64 = sec.file_off + off
+					local cand_va: u64 = sec.va + off
+					local cand_ok: bool = true
+					if cand_va > (0xffffffffffffffff - need) then
+						cand_ok = false
+					end
+					if cand_ok then
+						local cave_end: u64 = cand_va + need
+						if avoid_len > 0 and cand_va < avoid_end and cave_end > avoid_va then
+							cand_ok = false
+						end
+					end
+					if cand_ok then
+						local clean: bool = true
+						if img.arch == 1 then
+							local k: u64 = 0
+							while k < need do
+								local b: u8 = work[cand_foff + k]
+								if b ~= 0 and b ~= 0x90 and b ~= 0xcc then
+									clean = false
+									break
+								end
+								k = k + 1
+							end
+						elseif img.arch == 2 then
+							if (need & 3) ~= 0 then
+								clean = false
+							else
+								local k2: u64 = 0
+								while k2 < need do
+									local w: u32 = wb.rd_u32(work, cand_foff + k2)
+									if w ~= 0 and w ~= 0xd503201f then
+										clean = false
+										break
+									end
+									k2 = k2 + 4
+								end
+							end
+						else
+							clean = false
+						end
+						if clean then
+							local cave_end2: u64 = cand_va + need
+							local overlaps: bool = false
+							local fi: u64 = 0
+							while fi < a.func_cnt do
+								local rf: *anal.FuncRec = anal.anal_func_at(a, fi)
+								if cand_va < rf.end_va and cave_end2 > rf.va then
+									overlaps = true
+									break
+								end
+								fi = fi + 1
+							end
+							if not overlaps then
+								return true, cand_va
+							end
+						end
+					end
+					off = off + 16
+				end
+			end
+		end
+		si = si + 1
+	end
+	return false, 0
+end
+
+// ============================================================================
+// 4. Transactional Patch Operations
+// ============================================================================
+
+export function rw_patch_bytes(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *PatchLedger, va: u64, new_bytes: *const u8, nlen: u64): (bool, u32)
+	if nlen == 0 or (new_bytes as u64) == 0 then
+		return false, ERR_RANGE
+	end
+	local okv: bool, foff: u64 = ldr.img_va_to_file(img, va)
+	if not okv then
+		return false, ERR_BAD_VA
+	end
+	if (foff > img.raw_len) or (nlen > (img.raw_len - foff)) then
+		return false, ERR_OOB
+	end
+	local has_ix: bool, _ix_va: u64 = rw_check_interior_xrefs(a, va, nlen)
+	if has_ix then
+		return false, ERR_INTERIOR_XREF
+	end
+	if not rw_ensure_work(img, led) then
+		return false, ERR_OOM
+	end
+	local txn: PatchTxn
+	txn.va = va
+	txn.file_off = foff
+	txn.orig_off = 0
+	txn.new_off = 0
+	txn.byte_len = nlen
+	txn.kind = KIND_BYTES
+	txn.label_off = 0
+	txn.cave_va = 0
+	txn.cave_foff = 0
+	txn.cave_len = 0
+	txn.cave_orig_off = 0
+	txn.cave_new_off = 0
+	if not _commit_apply(led, &txn, new_bytes, 0 as *const u8, "bytes" as *const u8) then
+		return false, ERR_OOM
+	end
+	return true, ERR_OK
+end
+
+export function rw_patch_nop(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *PatchLedger, va: u64, byte_len: u64): (bool, u32)
+	if byte_len == 0 then
+		return false, ERR_RANGE
+	end
+	local okv: bool, foff: u64 = ldr.img_va_to_file(img, va)
+	if not okv then
+		return false, ERR_BAD_VA
+	end
+	if (foff > img.raw_len) or (byte_len > (img.raw_len - foff)) then
+		return false, ERR_OOB
+	end
+	if img.arch == 2 then
+		if ((va & 3) ~= 0) or ((byte_len & 3) ~= 0) then
+			return false, ERR_ALIGN
+		end
+	elseif img.arch ~= 1 then
+		return false, ERR_BAD_VA
+	end
+	local has_ix: bool, _ix_va: u64 = rw_check_interior_xrefs(a, va, byte_len)
+	if has_ix then
+		return false, ERR_INTERIOR_XREF
+	end
+	local nops: wb.DynBuf
+	if not wb.db_init(&nops) then
+		return false, ERR_OOM
+	end
+	if not wb.db_ensure(&nops, byte_len) then
+		wb.db_free(&nops)
+		return false, ERR_OOM
+	end
+	local np: *u8 = nops.ptr
+	if img.arch == 1 then
+		local i: u64 = 0
+		while i < byte_len do
+			np[i] = 0x90 as u8
+			i = i + 1
+		end
+	else
+		// AArch64 NOP = 0xd503201f little-endian bytes 1f 20 03 d5
+		local wi: u64 = 0
+		while wi < (byte_len / 4) do
+			np[wi * 4] = 0x1f as u8
+			np[wi * 4 + 1] = 0x20 as u8
+			np[wi * 4 + 2] = 0x03 as u8
+			np[wi * 4 + 3] = 0xd5 as u8
+			wi = wi + 1
+		end
+	end
+	nops.len = byte_len
+	if not rw_ensure_work(img, led) then
+		wb.db_free(&nops)
+		return false, ERR_OOM
+	end
+	local txn: PatchTxn
+	txn.va = va
+	txn.file_off = foff
+	txn.orig_off = 0
+	txn.new_off = 0
+	txn.byte_len = byte_len
+	txn.kind = KIND_NOP
+	txn.label_off = 0
+	txn.cave_va = 0
+	txn.cave_foff = 0
+	txn.cave_len = 0
+	txn.cave_orig_off = 0
+	txn.cave_new_off = 0
+	local okc: bool = _commit_apply(led, &txn, np as *const u8, 0 as *const u8, "nop" as *const u8)
+	wb.db_free(&nops)
+	if not okc then
+		return false, ERR_OOM
+	end
+	return true, ERR_OK
+end
+
+export function rw_patch_branch(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *PatchLedger, from_va: u64, target_va: u64, mode: u32): (bool, u32)
+	if mode > 2 then
+		return false, ERR_RANGE
+	end
+	local okv: bool, foff: u64 = ldr.img_va_to_file(img, from_va)
+	if not okv then
+		return false, ERR_BAD_VA
+	end
+	if img.arch == 2 then
+		if ((from_va & 3) ~= 0) or ((target_va & 3) ~= 0) then
+			return false, ERR_ALIGN
+		end
+	end
+	local cur: *const u8, cur_len: u64 = rw_bytes(img, led)
+	if foff >= cur_len then
+		return false, ERR_OOB
+	end
+	local avail: u64 = cur_len - foff
+	local d: semir.DecInsn
+	local okd: bool = dec.decode_one(img.arch, &cur[foff], avail, from_va, &d)
+	if not okd or d.len == 0 then
+		return false, ERR_BAD_VA
+	end
+	local old_len: u64 = d.len as u64
+	if old_len > (cur_len - foff) then
+		return false, ERR_OOB
+	end
+	local has_ix: bool, _ix_va: u64 = rw_check_interior_xrefs(a, from_va, old_len)
+	if has_ix then
+		return false, ERR_INTERIOR_XREF
+	end
+
+	// Resolve branch kind: 1=JMP, 2=CALL, 3=JCC
+	local bkind: u32 = 0
+	if mode == 1 then
+		bkind = 1
+	elseif mode == 2 then
+		bkind = 2
+	else
+		if d.cf == 3 then
+			bkind = 2
+		elseif d.cf == 1 then
+			bkind = 1
+		elseif d.cf == 2 then
+			bkind = 3
+		else
+			return false, ERR_RANGE
+		end
+	end
+
+	if img.arch == 1 then
+		if old_len > 32 then
+			return false, ERR_RANGE
+		end
+		local outb: [32]u8
+		local plen: u64 = old_len
+		if bkind == 3 then
+			if old_len == 6 and cur[foff] == 0x0f and cur[foff + 1] >= 0x80 and cur[foff + 1] <= 0x8f then
+				// 6-byte near Jcc 0F 8x rel32
+				local nib: u64 = (cur[foff + 1] as u64) & 15
+				local diff: u64 = target_va - (from_va + 6)
+				if not _fits_i32(diff) then
+					return false, ERR_RANGE
+				end
+				outb[0] = 0x0f as u8
+				outb[1] = (0x80 | nib) as u8
+				outb[2] = (diff & 0xff) as u8
+				outb[3] = ((diff >> 8) & 0xff) as u8
+				outb[4] = ((diff >> 16) & 0xff) as u8
+				outb[5] = ((diff >> 24) & 0xff) as u8
+				plen = 6
+			elseif old_len == 2 and cur[foff] >= 0x70 and cur[foff] <= 0x7f then
+				// 2-byte short Jcc 7x rel8
+				local nib2: u64 = (cur[foff] as u64) & 15
+				local diff2: u64 = target_va - (from_va + 2)
+				if not _fits_i8(diff2) then
+					return false, ERR_RANGE
+				end
+				outb[0] = (0x70 | nib2) as u8
+				outb[1] = (diff2 & 0xff) as u8
+				plen = 2
+			else
+				return false, ERR_RANGE
+			end
+		else
+			// CALL (E8) / JMP (E9) rel32, NOP-pad trailing bytes up to old_len
+			if old_len < 5 then
+				return false, ERR_RANGE
+			end
+			local diff3: u64 = target_va - (from_va + 5)
+			if not _fits_i32(diff3) then
+				return false, ERR_RANGE
+			end
+			if bkind == 2 then
+				outb[0] = 0xe8 as u8
+			else
+				outb[0] = 0xe9 as u8
+			end
+			outb[1] = (diff3 & 0xff) as u8
+			outb[2] = ((diff3 >> 8) & 0xff) as u8
+			outb[3] = ((diff3 >> 16) & 0xff) as u8
+			outb[4] = ((diff3 >> 24) & 0xff) as u8
+			local pi: u64 = 5
+			while pi < old_len do
+				outb[pi] = 0x90 as u8
+				pi = pi + 1
+			end
+			plen = old_len
+		end
+		if not rw_ensure_work(img, led) then
+			return false, ERR_OOM
+		end
+		local txn: PatchTxn
+		txn.va = from_va
+		txn.file_off = foff
+		txn.orig_off = 0
+		txn.new_off = 0
+		txn.byte_len = plen
+		txn.kind = KIND_BRANCH
+		txn.label_off = 0
+		txn.cave_va = 0
+		txn.cave_foff = 0
+		txn.cave_len = 0
+		txn.cave_orig_off = 0
+		txn.cave_new_off = 0
+		if not _commit_apply(led, &txn, &outb[0] as *const u8, 0 as *const u8, "branch" as *const u8) then
+			return false, ERR_OOM
+		end
+		return true, ERR_OK
+	end
+
+	if img.arch == 2 then
+		if ((from_va & 3) ~= 0) or ((target_va & 3) ~= 0) then
+			return false, ERR_ALIGN
+		end
+		if old_len ~= 4 then
+			return false, ERR_RANGE
+		end
+		local wold: u32 = wb.rd_u32(cur, foff)
+		local diff4: i64 = (target_va - from_va) as i64
+		local units: i64 = diff4 / 4
+		local word: u32 = 0
+		if bkind == 3 then
+			if units < -262144 or units > 262143 then
+				return false, ERR_RANGE
+			end
+			local imm19: u64 = (units as u64) & 0x7ffff
+			local cond: u64 = (wold as u64) & 15
+			word = (0x54000000 | (imm19 << 5) | cond) as u32
+		elseif bkind == 2 then
+			if units < -33554432 or units > 33554431 then
+				return false, ERR_RANGE
+			end
+			local imm26: u64 = (units as u64) & 0x03ffffff
+			word = (0x94000000 | imm26) as u32
+		else
+			if units < -33554432 or units > 33554431 then
+				return false, ERR_RANGE
+			end
+			local imm26b: u64 = (units as u64) & 0x03ffffff
+			word = (0x14000000 | imm26b) as u32
+		end
+		local outb2: [4]u8
+		_put_u32_le(&outb2[0], word)
+		if not rw_ensure_work(img, led) then
+			return false, ERR_OOM
+		end
+		local txn2: PatchTxn
+		txn2.va = from_va
+		txn2.file_off = foff
+		txn2.orig_off = 0
+		txn2.new_off = 0
+		txn2.byte_len = 4
+		txn2.kind = KIND_BRANCH
+		txn2.label_off = 0
+		txn2.cave_va = 0
+		txn2.cave_foff = 0
+		txn2.cave_len = 0
+		txn2.cave_orig_off = 0
+		txn2.cave_new_off = 0
+		if not _commit_apply(led, &txn2, &outb2[0] as *const u8, 0 as *const u8, "branch" as *const u8) then
+			return false, ERR_OOM
+		end
+		return true, ERR_OK
+	end
+
+	return false, ERR_BAD_VA
+end
+
+export function rw_patch_trampoline(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *PatchLedger, from_va: u64, payload: *const u8, plen: u64): (bool, u32)
+	if (payload as u64) == 0 then
+		return false, ERR_RANGE
+	end
+	local cur: *const u8, cur_len: u64 = rw_bytes(img, led)
+	local okv: bool, foff: u64 = ldr.img_va_to_file(img, from_va)
+	if not okv then
+		return false, ERR_BAD_VA
+	end
+	if foff >= cur_len then
+		return false, ERR_OOB
+	end
+	local avail: u64 = cur_len - foff
+	local d: semir.DecInsn
+	local okd: bool = dec.decode_one(img.arch, &cur[foff], avail, from_va, &d)
+	if not okd or d.len == 0 then
+		return false, ERR_BAD_VA
+	end
+	local old_len: u64 = d.len as u64
+	if old_len > (cur_len - foff) then
+		return false, ERR_OOB
+	end
+	if from_va > (0xffffffffffffffff - old_len) then
+		return false, ERR_RANGE
+	end
+	local resume_va: u64 = from_va + old_len
+	local ret_len: u64 = 0
+	if img.arch == 1 then
+		if old_len < 5 or old_len > 32 then
+			return false, ERR_RANGE
+		end
+		ret_len = 5
+	elseif img.arch == 2 then
+		if ((from_va & 3) ~= 0) or ((resume_va & 3) ~= 0) then
+			return false, ERR_ALIGN
+		end
+		if old_len ~= 4 then
+			return false, ERR_RANGE
+		end
+		if (plen & 3) ~= 0 then
+			return false, ERR_ALIGN
+		end
+		ret_len = 4
+	else
+		return false, ERR_BAD_VA
+	end
+	if plen == 0 or plen > (0xffffffffffffffff - ret_len) then
+		return false, ERR_RANGE
+	end
+	local need: u64 = plen + ret_len
+	local has_ix: bool, _ix_va: u64 = rw_check_interior_xrefs(a, from_va, old_len)
+	if has_ix then
+		return false, ERR_INTERIOR_XREF
+	end
+	local fok: bool, cave_va: u64 = _find_cave(img, a, led, need, from_va, old_len)
+	if not fok then
+		return false, ERR_NO_CAVE
+	end
+	local cok: bool, cave_foff: u64 = ldr.img_va_to_file(img, cave_va)
+	if not cok then
+		return false, ERR_NO_CAVE
+	end
+	if (cave_foff > cur_len) or (need > (cur_len - cave_foff)) then
+		return false, ERR_NO_CAVE
+	end
+
+	local site_bytes: [32]u8
+	local ret_bytes: [8]u8
+	if img.arch == 1 then
+		local diff_j: u64 = cave_va - (from_va + 5)
+		if not _fits_i32(diff_j) then
+			return false, ERR_RANGE
+		end
+		site_bytes[0] = 0xe9 as u8
+		site_bytes[1] = (diff_j & 0xff) as u8
+		site_bytes[2] = ((diff_j >> 8) & 0xff) as u8
+		site_bytes[3] = ((diff_j >> 16) & 0xff) as u8
+		site_bytes[4] = ((diff_j >> 24) & 0xff) as u8
+		local sp: u64 = 5
+		while sp < old_len do
+			site_bytes[sp] = 0x90 as u8
+			sp = sp + 1
+		end
+		local diff_r: u64 = resume_va - (cave_va + plen + 5)
+		if not _fits_i32(diff_r) then
+			return false, ERR_RANGE
+		end
+		ret_bytes[0] = 0xe9 as u8
+		ret_bytes[1] = (diff_r & 0xff) as u8
+		ret_bytes[2] = ((diff_r >> 8) & 0xff) as u8
+		ret_bytes[3] = ((diff_r >> 16) & 0xff) as u8
+		ret_bytes[4] = ((diff_r >> 24) & 0xff) as u8
+	else
+		local diff_j2: i64 = (cave_va - from_va) as i64
+		local units_j: i64 = diff_j2 / 4
+		if units_j < -33554432 or units_j > 33554431 then
+			return false, ERR_RANGE
+		end
+		local word_j: u32 = (0x14000000 | ((units_j as u64) & 0x03ffffff)) as u32
+		_put_u32_le(&site_bytes[0], word_j)
+		local diff_r2: i64 = (resume_va - (cave_va + plen)) as i64
+		local units_r: i64 = diff_r2 / 4
+		if units_r < -33554432 or units_r > 33554431 then
+			return false, ERR_RANGE
+		end
+		local word_r: u32 = (0x14000000 | ((units_r as u64) & 0x03ffffff)) as u32
+		_put_u32_le(&ret_bytes[0], word_r)
+	end
+
+	local cave_buf: wb.DynBuf
+	if not wb.db_init(&cave_buf) then
+		return false, ERR_OOM
+	end
+	if not wb.db_ensure(&cave_buf, need) then
+		wb.db_free(&cave_buf)
+		return false, ERR_OOM
+	end
+	if not wb.db_push_bytes(&cave_buf, payload, plen) then
+		wb.db_free(&cave_buf)
+		return false, ERR_OOM
+	end
+	if not wb.db_push_bytes(&cave_buf, &ret_bytes[0] as *const u8, ret_len) then
+		wb.db_free(&cave_buf)
+		return false, ERR_OOM
+	end
+
+	// All validation succeeded; only now materialize the working copy.
+	if not rw_ensure_work(img, led) then
+		wb.db_free(&cave_buf)
+		return false, ERR_OOM
+	end
+
+	local txn: PatchTxn
+	txn.va = from_va
+	txn.file_off = foff
+	txn.orig_off = 0
+	txn.new_off = 0
+	txn.byte_len = old_len
+	txn.kind = KIND_TRAMPOLINE
+	txn.label_off = 0
+	txn.cave_va = cave_va
+	txn.cave_foff = cave_foff
+	txn.cave_len = need
+	txn.cave_orig_off = 0
+	txn.cave_new_off = 0
+	local okc: bool = _commit_apply(led, &txn, &site_bytes[0] as *const u8, cave_buf.ptr as *const u8, "trampoline" as *const u8)
+	wb.db_free(&cave_buf)
+	if not okc then
+		return false, ERR_OOM
+	end
+	return true, ERR_OK
+end
+
+// ============================================================================
+// 5. Undo / Redo / Commit
+// ============================================================================
+
+export function rw_undo(led: *PatchLedger): bool
+	if led.txn_cursor == 0 then
+		return false
+	end
+	if led.txns_buf.len < (led.txn_cursor * 88) then
+		return false
+	end
+	local base: *PatchTxn = led.txns_buf.ptr as *PatchTxn
+	local tx: *const PatchTxn = &base[led.txn_cursor - 1]
+	if (tx.file_off > led.work_buf.len) or (tx.byte_len > (led.work_buf.len - tx.file_off)) then
+		return false
+	end
+	if (tx.orig_off > led.orig_pool.len) or (tx.byte_len > (led.orig_pool.len - tx.orig_off)) then
+		return false
+	end
+	if tx.cave_len > 0 then
+		if (tx.cave_foff > led.work_buf.len) or (tx.cave_len > (led.work_buf.len - tx.cave_foff)) then
+			return false
+		end
+		if (tx.cave_orig_off > led.orig_pool.len) or (tx.cave_len > (led.orig_pool.len - tx.cave_orig_off)) then
+			return false
+		end
+	end
+	local wptr: *u8 = led.work_buf.ptr
+	local op: *const u8 = led.orig_pool.ptr as *const u8
+	local i: u64 = 0
+	while i < tx.byte_len do
+		wptr[tx.file_off + i] = op[tx.orig_off + i]
+		i = i + 1
+	end
+	if tx.cave_len > 0 then
+		local ci: u64 = 0
+		while ci < tx.cave_len do
+			wptr[tx.cave_foff + ci] = op[tx.cave_orig_off + ci]
+			ci = ci + 1
+		end
+	end
+	led.txn_cursor = led.txn_cursor - 1
+	return true
+end
+
+export function rw_redo(led: *PatchLedger): bool
+	if led.txn_cursor >= led.txn_cnt then
+		return false
+	end
+	if led.txns_buf.len < (led.txn_cnt * 88) then
+		return false
+	end
+	local base: *PatchTxn = led.txns_buf.ptr as *PatchTxn
+	local tx: *const PatchTxn = &base[led.txn_cursor]
+	if (tx.file_off > led.work_buf.len) or (tx.byte_len > (led.work_buf.len - tx.file_off)) then
+		return false
+	end
+	if (tx.new_off > led.new_pool.len) or (tx.byte_len > (led.new_pool.len - tx.new_off)) then
+		return false
+	end
+	if tx.cave_len > 0 then
+		if (tx.cave_foff > led.work_buf.len) or (tx.cave_len > (led.work_buf.len - tx.cave_foff)) then
+			return false
+		end
+		if (tx.cave_new_off > led.new_pool.len) or (tx.cave_len > (led.new_pool.len - tx.cave_new_off)) then
+			return false
+		end
+	end
+	local wptr: *u8 = led.work_buf.ptr
+	local np: *const u8 = led.new_pool.ptr as *const u8
+	local i: u64 = 0
+	while i < tx.byte_len do
+		wptr[tx.file_off + i] = np[tx.new_off + i]
+		i = i + 1
+	end
+	if tx.cave_len > 0 then
+		local ci: u64 = 0
+		while ci < tx.cave_len do
+			wptr[tx.cave_foff + ci] = np[tx.cave_new_off + ci]
+			ci = ci + 1
+		end
+	end
+	led.txn_cursor = led.txn_cursor + 1
+	return true
+end
+
+export function rw_commit(img: *const ldr.BinaryImage, led: *const PatchLedger, out_path: *const u8): bool
+	local bp: *const u8, blen: u64 = rw_bytes(img, led)
+	return proj.proj_write_atomic(out_path, bp, blen)
+end
+
+// ============================================================================
+// 6. Live Before/After Semantic Comparison & Ledger/Hex Utilities
+// ============================================================================
+
+// Decode linear instruction span [f.va, f.end_va) from bytes, lift to SemIR, normalize.
+function _lift_range_semir(img: *const ldr.BinaryImage, f: *const anal.FuncRec, bytes: *const u8, blen: u64, dec_out: *wb.DynBuf, ir_out: *wb.DynBuf): u64
+	wb.db_reset(dec_out)
+	wb.db_reset(ir_out)
+	local ir_cnt: u64 = 0
+	if f.end_va <= f.va then
+		return 0
+	end
+	local cur_va: u64 = f.va
+	while cur_va < f.end_va do
+		local ok: bool, foff: u64 = ldr.img_va_to_file(img, cur_va)
+		if not ok or foff >= blen then
+			break
+		end
+		local avail: u64 = blen - foff
+		local rem_fn: u64 = f.end_va - cur_va
+		if avail > rem_fn then
+			avail = rem_fn
+		end
+		local d: semir.DecInsn
+		local okd: bool = dec.decode_one(img.arch, &bytes[foff], avail, cur_va, &d)
+		if not okd or d.len == 0 then
+			break
+		end
+		if (d.len as u64) > rem_fn then
+			break
+		end
+		wb.db_push_bytes(dec_out, &d as *const u8, 64)
+		dec.lift_insn_to_ir(&d, img.abi, 0 as u16, ir_out, &ir_cnt)
+		cur_va = cur_va + (d.len as u64)
+	end
+	if ir_cnt > 0 then
+		local irs: *semir.IrInsn = ir_out.ptr as *semir.IrInsn
+		semir.normalize_ir(irs, ir_cnt)
+	end
+	return ir_cnt
+end
+
+function _emit_insns_array(out: *wb.DynBuf, dec_buf: *const wb.DynBuf): bool
+	local tmp: wb.DynBuf
+	if not wb.db_init(&tmp) then
+		return false
+	end
+	defer wb.db_free(&tmp)
+	local cnt: u64 = dec_buf.len / 64
+	local arr: *const semir.DecInsn = dec_buf.ptr as *const semir.DecInsn
+	if not wb.db_push_u8(out, 91 as u8) then return false end
+	local i: u64 = 0
+	while i < cnt do
+		if i > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		local d: *const semir.DecInsn = &arr[i]
+		wb.db_reset(&tmp)
+		dec.format_insn(d, &tmp)
+		if not wb.db_push_cstr(out, "{\"va\":\"" as *const u8) then return false end
+		if not wb.db_push_hex0x(out, d.va) then return false end
+		if not wb.db_push_cstr(out, "\",\"len\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, d.len as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"cf\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, d.cf as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"text\":" as *const u8) then return false end
+		if not wb.db_push_json_str(out, tmp.ptr as *const u8, tmp.len) then return false end
+		if not wb.db_push_u8(out, 125 as u8) then return false end
+		i = i + 1
+	end
+	if not wb.db_push_u8(out, 93 as u8) then return false end
+	return true
+end
+
+export function rw_emit_diff_json(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *const PatchLedger, func_idx: u64, out: *wb.DynBuf): bool
+	local start_len: u64 = out.len
+	if func_idx >= a.func_cnt then
+		return false
+	end
+	local f: *anal.FuncRec = anal.anal_func_at(a, func_idx)
+	local dec_before: wb.DynBuf
+	local dec_after: wb.DynBuf
+	local ir_before: wb.DynBuf
+	local ir_after: wb.DynBuf
+	if not wb.db_init(&dec_before) then return false end
+	if not wb.db_init(&dec_after) then
+		wb.db_free(&dec_before)
+		return false
+	end
+	if not wb.db_init(&ir_before) then
+		wb.db_free(&dec_after)
+		wb.db_free(&dec_before)
+		return false
+	end
+	if not wb.db_init(&ir_after) then
+		wb.db_free(&ir_before)
+		wb.db_free(&dec_after)
+		wb.db_free(&dec_before)
+		return false
+	end
+
+	local cb: u64 = _lift_range_semir(img, f, img.raw, img.raw_len, &dec_before, &ir_before)
+	local after_ptr: *const u8, after_len: u64 = rw_bytes(img, led)
+	local ca: u64 = _lift_range_semir(img, f, after_ptr, after_len, &dec_after, &ir_after)
+
+	local rep: semir.EquivReport
+	local packed: u64 = (cb & 0xffffffff) | (ca << 32)
+	local st: u64 = semir.compare_ir_detail(ir_before.ptr as *const semir.IrInsn, ir_after.ptr as *const semir.IrInsn, packed, &rep)
+
+	wb.db_push_cstr(out, "{\"va\":\"" as *const u8)
+	wb.db_push_hex0x(out, f.va)
+	wb.db_push_cstr(out, "\",\"name\":" as *const u8)
+	if f.sym_idx >= 0 then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		wb.db_push_json_cstr(out, ldr.img_pool_cstr(img, sym.name_off))
+	else
+		wb.db_push_cstr(out, "\"sub_" as *const u8)
+		wb.db_push_hex(out, f.va, 1)
+		wb.db_push_u8(out, 34 as u8)
+	end
+	wb.db_push_cstr(out, ",\"applied_txns\":" as *const u8)
+	wb.db_push_u64(out, led.txn_cursor)
+	wb.db_push_cstr(out, ",\"status\":" as *const u8)
+	if st == 0 or st == 1 then
+		wb.db_push_json_cstr(out, "EQUIVALENT" as *const u8)
+	elseif st == 2 then
+		wb.db_push_json_cstr(out, "DIVERGENT" as *const u8)
+	else
+		wb.db_push_json_cstr(out, "INCONCLUSIVE" as *const u8)
+	end
+	wb.db_push_cstr(out, ",\"hash_before\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.hash_a)
+	wb.db_push_cstr(out, "\",\"hash_after\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.hash_b)
+	wb.db_push_cstr(out, "\",\"matched_ops\":" as *const u8)
+	wb.db_push_u64(out, rep.matched_ops)
+	wb.db_push_cstr(out, ",\"total_before\":" as *const u8)
+	wb.db_push_u64(out, rep.total_a)
+	wb.db_push_cstr(out, ",\"total_after\":" as *const u8)
+	wb.db_push_u64(out, rep.total_b)
+	wb.db_push_cstr(out, ",\"div_va_before\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.div_va_a)
+	wb.db_push_cstr(out, "\",\"div_va_after\":\"" as *const u8)
+	wb.db_push_hex0x(out, rep.div_va_b)
+	wb.db_push_cstr(out, "\",\"before_insns\":" as *const u8)
+	if not _emit_insns_array(out, &dec_before) then
+		out.len = start_len
+		wb.db_free(&ir_after)
+		wb.db_free(&ir_before)
+		wb.db_free(&dec_after)
+		wb.db_free(&dec_before)
+		return false
+	end
+	wb.db_push_cstr(out, ",\"after_insns\":" as *const u8)
+	if not _emit_insns_array(out, &dec_after) then
+		out.len = start_len
+		wb.db_free(&ir_after)
+		wb.db_free(&ir_before)
+		wb.db_free(&dec_after)
+		wb.db_free(&dec_before)
+		return false
+	end
+	wb.db_push_u8(out, 125 as u8)
+
+	wb.db_free(&ir_after)
+	wb.db_free(&ir_before)
+	wb.db_free(&dec_after)
+	wb.db_free(&dec_before)
+	return true
+end
+
+export function rw_emit_ledger_json(led: *const PatchLedger, out: *wb.DynBuf): bool
+	local applied: u64 = led.txn_cursor
+	local redo_avail: u64 = 0
+	if led.txn_cnt > led.txn_cursor then
+		redo_avail = led.txn_cnt - led.txn_cursor
+	end
+	wb.db_push_cstr(out, "{\"active\":" as *const u8)
+	if led.active ~= 0 then
+		wb.db_push_cstr(out, "true" as *const u8)
+	else
+		wb.db_push_cstr(out, "false" as *const u8)
+	end
+	wb.db_push_cstr(out, ",\"txn_cnt\":" as *const u8)
+	wb.db_push_u64(out, led.txn_cnt)
+	wb.db_push_cstr(out, ",\"txn_cursor\":" as *const u8)
+	wb.db_push_u64(out, led.txn_cursor)
+	wb.db_push_cstr(out, ",\"applied_count\":" as *const u8)
+	wb.db_push_u64(out, applied)
+	wb.db_push_cstr(out, ",\"undo_count\":" as *const u8)
+	wb.db_push_u64(out, applied)
+	wb.db_push_cstr(out, ",\"redo_count\":" as *const u8)
+	wb.db_push_u64(out, redo_avail)
+	wb.db_push_cstr(out, ",\"undo_available\":" as *const u8)
+	wb.db_push_u64(out, applied)
+	wb.db_push_cstr(out, ",\"redo_available\":" as *const u8)
+	wb.db_push_u64(out, redo_avail)
+	wb.db_push_cstr(out, ",\"txns\":[" as *const u8)
+	local base: *const PatchTxn = led.txns_buf.ptr as *const PatchTxn
+	local i: u64 = 0
+	while i < led.txn_cnt and ((i + 1) * 88) <= led.txns_buf.len do
+		local tx: *const PatchTxn = &base[i]
+		if i > 0 then
+			wb.db_push_u8(out, 44 as u8)
+		end
+		wb.db_push_cstr(out, "{\"index\":" as *const u8)
+		wb.db_push_u64(out, i)
+		wb.db_push_cstr(out, ",\"va\":\"" as *const u8)
+		wb.db_push_hex0x(out, tx.va)
+		wb.db_push_cstr(out, "\",\"file_off\":" as *const u8)
+		wb.db_push_u64(out, tx.file_off)
+		wb.db_push_cstr(out, ",\"byte_len\":" as *const u8)
+		wb.db_push_u64(out, tx.byte_len)
+		wb.db_push_cstr(out, ",\"kind\":" as *const u8)
+		wb.db_push_u64(out, tx.kind as u64)
+		wb.db_push_cstr(out, ",\"label\":" as *const u8)
+		if (tx.label_off as u64) < led.str_pool.len then
+			local lp: *const u8 = &led.str_pool.ptr[tx.label_off as u64]
+			wb.db_push_json_cstr(out, lp)
+		else
+			wb.db_push_cstr(out, "\"\"" as *const u8)
+		end
+		wb.db_push_cstr(out, ",\"cave_va\":\"" as *const u8)
+		wb.db_push_hex0x(out, tx.cave_va)
+		wb.db_push_cstr(out, "\",\"cave_len\":" as *const u8)
+		wb.db_push_u64(out, tx.cave_len)
+		wb.db_push_cstr(out, ",\"cave_foff\":" as *const u8)
+		wb.db_push_u64(out, tx.cave_foff)
+		wb.db_push_u8(out, 125 as u8)
+		i = i + 1
+	end
+	wb.db_push_cstr(out, "]}" as *const u8)
+	return true
+end
+
+function _hex_nibble(c: u8): i32
+	if c >= 48 and c <= 57 then
+		return (c - 48) as i32
+	end
+	if c >= 97 and c <= 102 then
+		return (c - 87) as i32
+	end
+	if c >= 65 and c <= 70 then
+		return (c - 55) as i32
+	end
+	return -1
+end
+
+export function rw_parse_hex(hex: *const u8, hlen: u64, out: *wb.DynBuf): bool
+	wb.db_reset(out)
+	if (hex as u64) == 0 then
+		return false
+	end
+	local i: u64 = 0
+	// Skip leading whitespace
+	while i < hlen do
+		local c0: u8 = hex[i]
+		if c0 == 32 or c0 == 9 or c0 == 10 or c0 == 13 then
+			i = i + 1
+		else
+			break
+		end
+	end
+	// Optional 0x / 0X prefix
+	if (i + 1) < hlen and hex[i] == 48 and (hex[i + 1] == 120 or hex[i + 1] == 88) then
+		i = i + 2
+	end
+	local digits: u64 = 0
+	local hi: i32 = -1
+	while i < hlen do
+		local c: u8 = hex[i]
+		if c == 32 or c == 9 or c == 10 or c == 13 then
+			i = i + 1
+		else
+			local nib: i32 = _hex_nibble(c)
+			if nib < 0 then
+				wb.db_reset(out)
+				return false
+			end
+			if hi < 0 then
+				hi = nib
+			else
+				local byte_val: u64 = ((hi as u64) << 4) | (nib as u64)
+				if not wb.db_push_u8(out, byte_val as u8) then
+					wb.db_reset(out)
+					return false
+				end
+				hi = -1
+			end
+			digits = digits + 1
+			i = i + 1
+		end
+	end
+	if hi >= 0 or digits == 0 then
+		wb.db_reset(out)
+		return false
+	end
+	return true
+end
+
+end

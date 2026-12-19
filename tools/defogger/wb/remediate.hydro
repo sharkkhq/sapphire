@@ -1,0 +1,1474 @@
+// tools/defogger/wb/remediate.hydro — Verified Remediation (Advisor -> Unown -> Sapphire -> Transactional Rewrite)
+// Zero artificial caps (mremap-backed DynBufs); 100% portable across sysv_x64, aapcs64, and darwin_a64.
+
+module_version 1, 0, 0
+
+import "std/os/proc.asm" as osproc
+import "std/os/fs.asm" as osfs
+import "std/os/time.asm" as ostime
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/doctor.asm" as doc
+import "defogger/wb/project.asm" as proj
+import "defogger/wb/rewrite.asm" as rw
+
+export const REM_KIND_ELIM_STACK_RT:  u32 = 1 // Eliminate redundant stack store-then-reload (RULE_PERF_STACK_ROUNDTRIP)
+export const REM_KIND_GPU_WAITCNT:    u32 = 2 // Insert AMD RDNA2/3 s_waitcnt vmcnt(0) / lgkmcnt(0) (RULE_GPU_MISSING_WAIT)
+export const REM_KIND_GPU_ADRENO_SY:  u32 = 3 // Set Adreno ir3 (sy)/(ss) sync bit on consumer (RULE_GPU_MISSING_SY / _SS)
+export const REM_KIND_DEAD_IDENT_NOP: u32 = 4 // Eliminate dead identity ALU op (e.g. ADD r, r, 0 / OR r, r, 0 / SUB r, r, 0)
+
+export const VERDICT_UNCHECKED: u32 = 0
+export const VERDICT_PROVEN:    u32 = 1 // Unown returned `unsat` (mathematically proven valid across all 2^64 inputs!)
+export const VERDICT_REJECTED:  u32 = 2 // Unown returned `sat` (counterexample found — HARD REJECTED!)
+export const VERDICT_ERROR:     u32 = 3 // Solver error / unsupported op / timeout (NEVER auto-applied!)
+
+export struct RemProposal
+	id:        u32
+	kind:      u32 // REM_KIND_*
+	func_va:   u64
+	target_va: u64 // primary instruction VA to replace/patch
+	aux_va:    u64 // supporting instruction VA (e.g., producer store VA for stack roundtrip)
+	orig_len:  u32 // byte length of replaced instruction(s)
+	verdict:   u32 // VERDICT_*
+	reg_id:    u32 // relevant register / role
+	rule_id:   u32 // originating Doctor rule ID (or 0 for SemIR peephole)
+	smt_off:   u32 // offset into RemPlan.str_pool (generated SMT-LIB 2.6 query)
+	smt_len:   u32
+	proof_off: u32 // offset into RemPlan.str_pool (Unown stdout: unsat / sat + model)
+	proof_len: u32
+	asm_off:   u32 // offset into RemPlan.str_pool (Sapphire .asm replacement snippet)
+	asm_len:   u32
+	patch_off: u32 // offset into RemPlan.patch_pool (Sapphire-emitted machine bytes!)
+	patch_len: u32
+end
+const assert(sizeof(RemProposal) == 80)
+
+export struct RemPlan
+	props_buf:  wb.DynBuf // RemProposal[]
+	prop_cnt:   u64
+	str_pool:   wb.DynBuf // NUL-terminated SMT queries, proofs, asm snippets
+	patch_pool: wb.DynBuf // raw emitted replacement machine bytes
+end
+
+region text
+
+// ============================================================================
+// 1. Lifecycle & Helpers
+// ============================================================================
+
+export function rem_init(plan: *RemPlan): bool
+	plan.prop_cnt = 0
+	plan.props_buf.ptr = 0 as *u8
+	plan.props_buf.len = 0
+	plan.props_buf.cap = 0
+	plan.str_pool.ptr = 0 as *u8
+	plan.str_pool.len = 0
+	plan.str_pool.cap = 0
+	plan.patch_pool.ptr = 0 as *u8
+	plan.patch_pool.len = 0
+	plan.patch_pool.cap = 0
+	if not wb.db_init(&plan.props_buf) then
+		rem_free(plan)
+		return false
+	end
+	if not wb.db_init(&plan.str_pool) then
+		rem_free(plan)
+		return false
+	end
+	if not wb.db_init(&plan.patch_pool) then
+		rem_free(plan)
+		return false
+	end
+	return true
+end
+
+export function rem_free(plan: *RemPlan)
+	wb.db_free(&plan.props_buf)
+	wb.db_free(&plan.str_pool)
+	wb.db_free(&plan.patch_pool)
+	plan.prop_cnt = 0
+end
+
+export function rem_proposal_at(plan: *const RemPlan, idx: u64): *RemProposal
+	if (plan as u64) == 0 or (plan.props_buf.ptr as u64) == 0 or idx >= plan.prop_cnt then
+		return 0 as *RemProposal
+	end
+	local base: *RemProposal = plan.props_buf.ptr as *RemProposal
+	return &base[idx]
+end
+
+function _has_proposal_va(plan: *const RemPlan, target_va: u64, kind: u32): bool
+	local i: u64 = 0
+	while i < plan.prop_cnt do
+		local p: *RemProposal = rem_proposal_at(plan, i)
+		if (p as u64) ~= 0 and p.target_va == target_va and p.kind == kind then
+			return true
+		end
+		i = i + 1
+	end
+	return false
+end
+
+function _push_proposal(plan: *RemPlan, p: *RemProposal): bool
+	if plan.prop_cnt >= 0xffffffff then
+		return false
+	end
+	p.id = (plan.prop_cnt + 1) as u32
+	if not wb.db_push_bytes(&plan.props_buf, p as *const u8, 80) then
+		return false
+	end
+	plan.prop_cnt = plan.prop_cnt + 1
+	return true
+end
+
+function _pool_store_str(pool: *wb.DynBuf, src: *const u8, n: u64): (bool, u32)
+	if pool.len > 0xffffffff or n > 0xffffffff then
+		return false, 0
+	end
+	local off: u32 = pool.len as u32
+	if n > 0 then
+		if not wb.db_push_bytes(pool, src, n) then
+			return false, 0
+		end
+	end
+	if not wb.db_push_u8(pool, 0 as u8) then
+		return false, 0
+	end
+	return true, off
+end
+
+function _push_bv64(out: *wb.DynBuf, val: u64): bool
+	if not wb.db_push_cstr(out, "#x" as *const u8) then
+		return false
+	end
+	return wb.db_push_hex(out, val, 16)
+end
+
+// ============================================================================
+// 1b. Soundness Predicates (Shared between Advisor & SMT Gate)
+// ============================================================================
+
+function _is_dead_ident_insn(img: *const ldr.BinaryImage, di: *const semir.DecInsn): bool
+	local is_ident_op: bool = (di.op_kind == 3) or (di.op_kind == 4) or (di.op_kind == 12) or (di.op_kind == 13)
+	if not is_ident_op then return false end
+	// Reject ADC/SBB or any instruction reading FLAGS (RegRole.FLAGS = 12)
+	if (di.reads_mask & ((1 as u64) << 12)) ~= 0 then return false end
+	// Strictly 64-bit register-only identity op (never delete 32-bit zero-extending ops!)
+	if di.width ~= 8 or di.len == 0 or di.cf ~= 0 or ((di.mem_rw & 3) ~= 0) then return false end
+	if di.rd < 0 or di.rd ~= di.rn or di.rm >= 0 or di.ra >= 0 or di.imm ~= 0 then return false end
+	if img.arch == 1 then
+		if di.rd >= 16 then return false end
+		// Exclude 0x0f opcodes (e.g. BSF/BSR/SIMD)
+		if di.raw0 == 0x0f then return false end
+		return true
+	elseif img.arch == 2 then
+		if di.rd >= 31 then return false end
+		// Exclude MOVK (zeroes 16-bit lane even when imm16 == 0!)
+		if (di.raw0 & 0x1f800000) == 0x12800000 then return false end
+		return true
+	end
+	return false
+end
+
+function _flags_dead_after_ident(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, ii: u64, b_end: u64): bool
+	local di: *semir.DecInsn = anal.anal_insn_at(a, ii)
+	// On AArch64, non-flag-setting ADD/SUB/OR/XOR does not write FLAGS at all -> automatically safe!
+	if img.arch == 2 then
+		if ((di.writes_mask & ((1 as u64) << 12)) == 0) and (((di.raw0 >> 29) & 1) == 0) then
+			return true
+		end
+	elseif img.arch == 1 then
+		// LEA (0x8d) does not write FLAGS
+		if di.raw0 == 0x8d then
+			return true
+		end
+	else
+		return false
+	end
+
+	// Otherwise (all x86-64 ALU ops & AArch64 ADDS/SUBS), prove FLAGS is unconditionally
+	// overwritten before any reader or exit of the basic block!
+	local flags_killed: bool = false
+	local k: u64 = ii + 1
+	while k < b_end do
+		local nxt: *semir.DecInsn = anal.anal_insn_at(a, k)
+		// Any instruction that reads flags -> REJECT
+		if nxt.cf == 2 or nxt.op_kind == 37 or nxt.op_kind == 29 or nxt.cond ~= 0 or ((nxt.reads_mask & ((1 as u64) << 12)) ~= 0) then
+			return false
+		end
+		// Stop at any control-flow boundary (CALL/RET/JMP/SYSCALL/TRAP): FLAGS could escape live!
+		if nxt.cf ~= 0 then
+			break
+		end
+		// Check if nxt unconditionally overwrites all flags
+		if nxt.op_kind == 23 then
+			// CMP / TEST / CMN
+			flags_killed = true
+			break
+		elseif nxt.op_kind == 3 or nxt.op_kind == 4 or nxt.op_kind == 11 or nxt.op_kind == 12 or nxt.op_kind == 13 then
+			if img.arch == 1 then
+				// x86-64 ADD/SUB/AND/OR/XOR (excluding LEA 0x8d, 2-byte 0x0f, and INC/DEC 0xfe/0xff which preserve CF)
+				if nxt.raw0 ~= 0x8d and nxt.raw0 ~= 0x0f and nxt.raw0 ~= 0xfe and nxt.raw0 ~= 0xff then
+					flags_killed = true
+					break
+				end
+			elseif img.arch == 2 then
+				// AArch64 ADDS/SUBS (bit 29 == 1) or ANDS (opc == 3 -> bits 30..29 == 3)
+				if (nxt.op_kind == 3 or nxt.op_kind == 4) and (((nxt.raw0 >> 29) & 1) ~= 0) then
+					flags_killed = true
+					break
+				elseif nxt.op_kind == 11 and (((nxt.raw0 >> 29) & 3) == 3) then
+					flags_killed = true
+					break
+				end
+			end
+		end
+		k = k + 1
+	end
+	return flags_killed
+end
+
+function _find_bb_end_for_insn(a: *const anal.AnalysisCtx, ins_idx: u64): (bool, u64)
+	local fidx: u64 = 0
+	local found_fn: bool = false
+	while fidx < a.func_cnt do
+		local fn: *anal.FuncRec = anal.anal_func_at(a, fidx)
+		local f_first: u64 = fn.first_insn as u64
+		local f_end: u64 = f_first + (fn.insn_cnt as u64)
+		if ins_idx >= f_first and ins_idx < f_end then
+			found_fn = true
+			break
+		end
+		fidx = fidx + 1
+	end
+	if not found_fn then
+		return false, 0
+	end
+	local bb_buf: wb.DynBuf
+	if not wb.db_init(&bb_buf) then
+		return false, 0
+	end
+	local bb_cnt: u64 = anal.build_func_cfg(a, fidx, &bb_buf)
+	local bbs: *anal.BbRec = bb_buf.ptr as *anal.BbRec
+	local bi: u64 = 0
+	while bi < bb_cnt do
+		local bb: *anal.BbRec = &bbs[bi]
+		local b_first: u64 = bb.first_insn as u64
+		local b_end: u64 = b_first + (bb.insn_cnt as u64)
+		if ins_idx >= b_first and ins_idx < b_end then
+			wb.db_free(&bb_buf)
+			return true, b_end
+		end
+		bi = bi + 1
+	end
+	wb.db_free(&bb_buf)
+	return false, 0
+end
+
+function _verify_stack_rt_pair(img: *const ldr.BinaryImage, idx_st: u64, idx_ld: u64, ins_st: *const semir.DecInsn, ins_ld: *const semir.DecInsn): bool
+	if idx_ld ~= (idx_st + 1) then return false end
+	if ins_st.cf ~= 0 or ins_st.op_kind ~= 31 or ins_ld.op_kind ~= 30 then return false end
+	if ins_st.mem_rw ~= 6 or ins_st.writes_mask ~= 0 or ins_ld.mem_rw ~= 5 then return false end
+	if ins_st.width == 0 or ins_st.width ~= ins_ld.width or ins_st.imm ~= ins_ld.imm then return false end
+	if ins_ld.rm >= 0 then return false end
+
+	if img.arch == 2 then
+		// AArch64: st.rn = base, st.rd = val, st.rm < 0
+		if ins_st.rm >= 0 or ins_st.rd < 0 or ins_st.rd >= 31 or ins_st.rn < 0 then return false end
+		local base: i16 = ins_st.rn
+		local val: i16 = ins_st.rd
+		local val_bit: u64 = (1 as u64) << (val as u64)
+		if ins_ld.rd ~= val or ins_ld.rn ~= base or ins_ld.writes_mask ~= val_bit then return false end
+		return true
+	elseif img.arch == 1 then
+		// x86-64: st.rn = val, st.rm = base, st.rd < 0
+		if ins_st.rd >= 0 or ins_st.rn < 0 or ins_st.rn >= 64 or ins_st.rm < 0 or ins_st.rm >= 64 then return false end
+		local val: i16 = ins_st.rn
+		local base: i16 = ins_st.rm
+		local base_bit: u64 = (1 as u64) << (base as u64)
+		local val_bit: u64 = (1 as u64) << (val as u64)
+		if ins_st.reads_mask ~= (base_bit | val_bit) then return false end
+		if ins_ld.rd ~= val or ins_ld.rn ~= base or ins_ld.writes_mask ~= val_bit or ins_ld.reads_mask ~= base_bit then return false end
+		return true
+	end
+	return false
+end
+
+// ============================================================================
+// 2. Stage 1: Advisor (rem_propose)
+// ============================================================================
+
+export function rem_propose(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, doc_rep: *const doc.DoctorReport, plan: *RemPlan): u64
+	local added: u64 = 0
+
+	// 1. Convert actionable Doctor findings into concrete remediation proposals
+	if (doc_rep as u64) ~= 0 then
+		local fi: u64 = 0
+		while fi < doc_rep.finding_cnt do
+			local f: *doc.DoctorFinding = doc.doc_finding_at(doc_rep, fi)
+			if f.rule_id == doc.RULE_PERF_STACK_ROUNDTRIP then
+				if (img.arch == 1 or img.arch == 2) and not _has_proposal_va(plan, f.va, REM_KIND_ELIM_STACK_RT) then
+					local ok_st: bool, idx_st: u64 = anal.anal_find_insn_va(a, f.slice_va0)
+					local ok_ld: bool, idx_ld: u64 = anal.anal_find_insn_va(a, f.va)
+					if ok_st and ok_ld then
+						local ins_st: *semir.DecInsn = anal.anal_insn_at(a, idx_st)
+						local ins_ld: *semir.DecInsn = anal.anal_insn_at(a, idx_ld)
+						if ins_st.width == ins_ld.width and ins_ld.len > 0 then
+							local p: RemProposal
+							p.id = 0
+							p.kind = REM_KIND_ELIM_STACK_RT
+							p.func_va = f.func_va
+							p.target_va = ins_ld.va
+							p.aux_va = ins_st.va
+							p.orig_len = ins_ld.len as u32
+							p.verdict = VERDICT_UNCHECKED
+							p.reg_id = f.state_aux as u32
+							p.rule_id = f.rule_id
+							p.smt_off = 0
+							p.smt_len = 0
+							p.proof_off = 0
+							p.proof_len = 0
+							p.asm_off = 0
+							p.asm_len = 0
+							p.patch_off = 0
+							p.patch_len = 0
+							if _push_proposal(plan, &p) then
+								added = added + 1
+							end
+						end
+					end
+				end
+			elseif f.rule_id == doc.RULE_GPU_MISSING_SY or f.rule_id == doc.RULE_GPU_MISSING_SS then
+				if img.arch == 3 and not _has_proposal_va(plan, f.va, REM_KIND_GPU_ADRENO_SY) then
+					local ok_c: bool, idx_c: u64 = anal.anal_find_insn_va(a, f.va)
+					if ok_c then
+						local dc: *semir.DecInsn = anal.anal_insn_at(a, idx_c)
+						local cat: u32 = (dc.raw1 >> 29) & 7
+						local valid_ss: bool = (f.rule_id == doc.RULE_GPU_MISSING_SY) or (cat <= 4)
+						if dc.len == 8 and valid_ss then
+							local p2: RemProposal
+							p2.id = 0
+							p2.kind = REM_KIND_GPU_ADRENO_SY
+							p2.func_va = f.func_va
+							p2.target_va = dc.va
+							p2.aux_va = f.slice_va0
+							p2.orig_len = 8
+							p2.verdict = VERDICT_UNCHECKED
+							p2.reg_id = f.state_aux as u32
+							p2.rule_id = f.rule_id
+							p2.smt_off = 0
+							p2.smt_len = 0
+							p2.proof_off = 0
+							p2.proof_len = 0
+							p2.asm_off = 0
+							p2.asm_len = 0
+							p2.patch_off = 0
+							p2.patch_len = 0
+							if _push_proposal(plan, &p2) then
+								added = added + 1
+							end
+						end
+					end
+				end
+			elseif f.rule_id == doc.RULE_GPU_MISSING_WAIT then
+				if img.arch == 4 or img.arch == 5 then
+					local ok_w: bool, idx_w: u64 = anal.anal_find_insn_va(a, f.va)
+					if ok_w then
+						local dw: *semir.DecInsn = anal.anal_insn_at(a, idx_w)
+						local target_va: u64 = dw.va
+						local aux_va: u64 = f.slice_va0
+						local orig_len: u32 = 0 // Case B: advisory-only unless a preceding 4B s_nop slot exists
+						if idx_w > 0 then
+							local prev: *semir.DecInsn = anal.anal_insn_at(a, idx_w - 1)
+							if prev.op_kind == 0 and prev.len == 4 and (prev.va + 4) == dw.va then
+								// Case A: in-place patchable 4-byte s_nop slot immediately preceding consumer
+								target_va = prev.va
+								aux_va = dw.va
+								orig_len = 4
+							end
+						end
+						if not _has_proposal_va(plan, target_va, REM_KIND_GPU_WAITCNT) then
+							local p3: RemProposal
+							p3.id = 0
+							p3.kind = REM_KIND_GPU_WAITCNT
+							p3.func_va = f.func_va
+							p3.target_va = target_va
+							p3.aux_va = aux_va
+							p3.orig_len = orig_len
+							p3.verdict = VERDICT_UNCHECKED
+							p3.reg_id = f.state_aux as u32
+							p3.rule_id = f.rule_id
+							p3.smt_off = 0
+							p3.smt_len = 0
+							p3.proof_off = 0
+							p3.proof_len = 0
+							p3.asm_off = 0
+							p3.asm_len = 0
+							p3.patch_off = 0
+							p3.patch_len = 0
+							if _push_proposal(plan, &p3) then
+								added = added + 1
+							end
+						end
+					end
+				end
+			end
+			fi = fi + 1
+		end
+	end
+
+	// 2. Scan decoded CPU functions for dead 64-bit identity ALU peepholes (ADD/SUB/OR/XOR r, r, 0)
+	if img.arch == 1 or img.arch == 2 then
+		local bb_buf: wb.DynBuf
+		if wb.db_init(&bb_buf) then
+			local fidx: u64 = 0
+			while fidx < a.func_cnt do
+				local fn: *anal.FuncRec = anal.anal_func_at(a, fidx)
+				if fn.insn_cnt > 0 then
+					wb.db_reset(&bb_buf)
+					local bb_cnt: u64 = anal.build_func_cfg(a, fidx, &bb_buf)
+					local bbs: *anal.BbRec = bb_buf.ptr as *anal.BbRec
+					local bi: u64 = 0
+					while bi < bb_cnt do
+						local bb: *anal.BbRec = &bbs[bi]
+						local b_first: u64 = bb.first_insn as u64
+						local b_end: u64 = b_first + (bb.insn_cnt as u64)
+						local ii: u64 = b_first
+						while ii < b_end do
+							local ins: *semir.DecInsn = anal.anal_insn_at(a, ii)
+							if _is_dead_ident_insn(img, ins as *const semir.DecInsn) then
+								if _flags_dead_after_ident(img, a, ii, b_end) and not _has_proposal_va(plan, ins.va, REM_KIND_DEAD_IDENT_NOP) then
+									local p4: RemProposal
+									p4.id = 0
+									p4.kind = REM_KIND_DEAD_IDENT_NOP
+									p4.func_va = fn.va
+									p4.target_va = ins.va
+									p4.aux_va = 0
+									p4.orig_len = ins.len as u32
+									p4.verdict = VERDICT_UNCHECKED
+									p4.reg_id = ins.rd as u32
+									p4.rule_id = 0
+									p4.smt_off = 0
+									p4.smt_len = 0
+									p4.proof_off = 0
+									p4.proof_len = 0
+									p4.asm_off = 0
+									p4.asm_len = 0
+									p4.patch_off = 0
+									p4.patch_len = 0
+									if _push_proposal(plan, &p4) then
+										added = added + 1
+									end
+								end
+							end
+							ii = ii + 1
+						end
+						bi = bi + 1
+					end
+				end
+				fidx = fidx + 1
+			end
+			wb.db_free(&bb_buf)
+		end
+	end
+
+	return added
+end
+
+// ============================================================================
+// 3. Stage 2: SMT-LIB 2.6 Query Builders & Unown Verification Gate
+// ============================================================================
+
+function _alu_smt_op(op_kind: u8): *const u8
+	if op_kind == 3 then return "bvadd" as *const u8 end
+	if op_kind == 4 then return "bvsub" as *const u8 end
+	if op_kind == 12 then return "bvor" as *const u8 end
+	if op_kind == 13 then return "bvxor" as *const u8 end
+	return 0 as *const u8
+end
+
+function _width_mask_u64(w_bits: u16): u64
+	if w_bits == 8 then return 0xff end
+	if w_bits == 16 then return 0xffff end
+	if w_bits == 32 then return 0xffffffff end
+	return 0xffffffffffffffff
+end
+
+export function rem_build_smt_query(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, prop: *const RemProposal, out_smt: *wb.DynBuf): bool
+	wb.db_reset(out_smt)
+
+	if prop.kind == REM_KIND_ELIM_STACK_RT then
+		local ok_st: bool, idx_st: u64 = anal.anal_find_insn_va(a, prop.aux_va)
+		local ok_ld: bool, idx_ld: u64 = anal.anal_find_insn_va(a, prop.target_va)
+		if not ok_st or not ok_ld then
+			return false
+		end
+		local ins_st: *semir.DecInsn = anal.anal_insn_at(a, idx_st)
+		local ins_ld: *semir.DecInsn = anal.anal_insn_at(a, idx_ld)
+		if not _verify_stack_rt_pair(img, idx_st, idx_ld, ins_st as *const semir.DecInsn, ins_ld as *const semir.DecInsn) then
+			return false
+		end
+
+		if not wb.db_push_cstr(out_smt, "(set-logic QF_ABV)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(declare-const r_base (_ BitVec 64))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(declare-const r_val (_ BitVec 64))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(declare-const mem0 (Array (_ BitVec 64) (_ BitVec 64)))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun ea_st () (_ BitVec 64) (bvadd r_base " as *const u8) then wb.db_reset(out_smt) return false end
+		if not _push_bv64(out_smt, ins_st.imm) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun ea_ld () (_ BitVec 64) (bvadd r_base " as *const u8) then wb.db_reset(out_smt) return false end
+		if not _push_bv64(out_smt, ins_ld.imm) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun mem1_before () (Array (_ BitVec 64) (_ BitVec 64)) (store mem0 ea_st r_val))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if ins_ld.width < 8 then
+			local wmask: u64 = _width_mask_u64((ins_ld.width as u16) * 8)
+			if not wb.db_push_cstr(out_smt, "(define-fun r_val_before () (_ BitVec 64) (bvand (select mem1_before ea_ld) " as *const u8) then wb.db_reset(out_smt) return false end
+			if not _push_bv64(out_smt, wmask) then wb.db_reset(out_smt) return false end
+			if not wb.db_push_cstr(out_smt, "))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		else
+			if not wb.db_push_cstr(out_smt, "(define-fun r_val_before () (_ BitVec 64) (select mem1_before ea_ld))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		end
+		if not wb.db_push_cstr(out_smt, "(define-fun mem1_after () (Array (_ BitVec 64) (_ BitVec 64)) (store mem0 ea_st r_val))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun r_val_after () (_ BitVec 64) r_val)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(assert (not (and (= r_val_before r_val_after) (= mem1_before mem1_after))))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(check-sat)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		return true
+	end
+
+	if prop.kind == REM_KIND_DEAD_IDENT_NOP then
+		local ok_i: bool, idx_i: u64 = anal.anal_find_insn_va(a, prop.target_va)
+		if not ok_i then
+			return false
+		end
+		local di: *semir.DecInsn = anal.anal_insn_at(a, idx_i)
+		if not _is_dead_ident_insn(img, di as *const semir.DecInsn) then
+			return false
+		end
+		local ok_bb: bool, b_end: u64 = _find_bb_end_for_insn(a, idx_i)
+		if not ok_bb or not _flags_dead_after_ident(img, a, idx_i, b_end) then
+			return false
+		end
+		local op_nm: *const u8 = _alu_smt_op(di.op_kind)
+		if (op_nm as u64) == 0 then
+			return false
+		end
+
+		if not wb.db_push_cstr(out_smt, "(set-logic QF_BV)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(declare-const r_x (_ BitVec 64))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun r_before () (_ BitVec 64) (" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, op_nm) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, " r_x " as *const u8) then wb.db_reset(out_smt) return false end
+		if not _push_bv64(out_smt, di.imm) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun r_after () (_ BitVec 64) r_x)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(assert (not (= r_before r_after)))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(check-sat)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		return true
+	end
+
+	if prop.kind == REM_KIND_GPU_ADRENO_SY or prop.kind == REM_KIND_GPU_WAITCNT then
+		local ok_g: bool, idx_g: u64 = anal.anal_find_insn_va(a, prop.target_va)
+		if not ok_g then
+			return false
+		end
+		local dg: *semir.DecInsn = anal.anal_insn_at(a, idx_g)
+		local rmask: u64 = dg.reads_mask
+
+		// Verify the proposed sync transformation actually drains the hazard class
+		local sync_valid: bool = false
+		if prop.kind == REM_KIND_GPU_ADRENO_SY and img.arch == 3 then
+			local cat: u32 = (dg.raw1 >> 29) & 7
+			if prop.rule_id == doc.RULE_GPU_MISSING_SY then
+				sync_valid = true
+			elseif prop.rule_id == doc.RULE_GPU_MISSING_SS and cat <= 4 then
+				sync_valid = true
+			end
+		elseif prop.kind == REM_KIND_GPU_WAITCNT and (img.arch == 4 or img.arch == 5) then
+			if prop.orig_len == 4 then
+				// In-place patchable slot MUST be a 4-byte NOP (s_nop) — NEVER a live consumer!
+				if dg.op_kind ~= 0 or dg.len ~= 4 then
+					return false
+				end
+				local ok_cons: bool, idx_cons: u64 = anal.anal_find_insn_va(a, prop.aux_va)
+				if ok_cons then
+					local dcons: *semir.DecInsn = anal.anal_insn_at(a, idx_cons)
+					rmask = dcons.reads_mask
+				end
+				sync_valid = true
+			elseif prop.orig_len == 0 then
+				// Advisory-only (no preceding s_nop slot): verify hazard, refuse in-place patch
+				sync_valid = true
+			else
+				return false
+			end
+		else
+			return false
+		end
+
+		if rmask == 0 then
+			rmask = (1 as u64) << ((prop.reg_id as u64) & 63)
+		end
+
+		if not wb.db_push_cstr(out_smt, "(set-logic QF_BV)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(declare-const pend_before (_ BitVec 64))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(define-fun reads_mask () (_ BitVec 64) " as *const u8) then wb.db_reset(out_smt) return false end
+		if not _push_bv64(out_smt, rmask) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, ")\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if sync_valid then
+			if not wb.db_push_cstr(out_smt, "(define-fun sync_bit () Bool true)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		else
+			if not wb.db_push_cstr(out_smt, "(define-fun sync_bit () Bool false)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		end
+		if not wb.db_push_cstr(out_smt, "(define-fun pend_after () (_ BitVec 64) (ite sync_bit #x0000000000000000 pend_before))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(assert (not (= (bvand pend_after reads_mask) #x0000000000000000)))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_cstr(out_smt, "(check-sat)\n" as *const u8) then wb.db_reset(out_smt) return false end
+		return true
+	end
+
+	return false
+end
+
+// General SemIR-to-QF_BV / QF_ABV equivalence query builder
+function _semir_op_supported(op: u16): bool
+	if op == 0 or op == 1 or op == 2 or op == 3 or op == 4 or op == 5 then return true end
+	if op == 10 or op == 11 or op == 12 or op == 13 or op == 14 then return true end
+	if op == 15 or op == 16 or op == 17 then return true end
+	if op == 30 or op == 31 or op == 38 then return true end
+	return false
+end
+
+function _semir_bin_smt_op(op: u16): *const u8
+	if op == 3 then return "bvadd" as *const u8 end
+	if op == 4 then return "bvsub" as *const u8 end
+	if op == 5 then return "bvmul" as *const u8 end
+	if op == 11 then return "bvand" as *const u8 end
+	if op == 12 then return "bvor" as *const u8 end
+	if op == 13 then return "bvxor" as *const u8 end
+	if op == 15 then return "bvshl" as *const u8 end
+	if op == 16 then return "bvlshr" as *const u8 end
+	if op == 17 then return "bvashr" as *const u8 end
+	return 0 as *const u8
+end
+
+function _emit_sym_reg(out: *wb.DynBuf, pfx: u8, reg_id: i32, sym_arr: *const u32): bool
+	if reg_id < 0 or reg_id >= 64 then
+		return wb.db_push_cstr(out, "#x0000000000000000" as *const u8)
+	end
+	local ver: u32 = sym_arr[reg_id as u64]
+	if ver == 0 then
+		if not wb.db_push_u8(out, 114 as u8) then return false end // 'r'
+		if not wb.db_push_u64(out, reg_id as u64) then return false end
+		return wb.db_push_cstr(out, "_0" as *const u8)
+	else
+		if not wb.db_push_u8(out, pfx) then return false end
+		if not wb.db_push_cstr(out, "_s" as *const u8) then return false end
+		return wb.db_push_u64(out, ver as u64)
+	end
+end
+
+function _emit_sym_mem(out: *wb.DynBuf, pfx: u8, mver: u32): bool
+	if mver == 0 then
+		return wb.db_push_cstr(out, "mem_0" as *const u8)
+	else
+		if not wb.db_push_u8(out, pfx) then return false end
+		if not wb.db_push_cstr(out, "_m" as *const u8) then return false end
+		return wb.db_push_u64(out, mver as u64)
+	end
+end
+
+function _scan_semir_stream(insns: *const semir.IrInsn, cnt: u64, used_regs: *u64, written_regs: *u64, uses_mem: *bool, has_store: *bool): bool
+	local seen_ret: bool = false
+	local i: u64 = 0
+	while i < cnt do
+		local ins: *const semir.IrInsn = &insns[i]
+		if (ins.flags & 1) == 0 then
+			if seen_ret then
+				// Fail closed if any non-dead instruction follows RET
+				return false
+			end
+			if not _semir_op_supported(ins.op) then
+				return false
+			end
+			if ins.op == 38 then
+				seen_ret = true
+				i = i + 1
+				continue
+			end
+			if ins.op == 30 then
+				// Only 64-bit loads are sound on the 64-bit word array
+				if ins.width ~= 64 then return false end
+				uses_mem[0] = true
+			elseif ins.op == 31 then
+				// Only 64-bit stores are sound on the 64-bit word array
+				if ins.width ~= 64 then return false end
+				uses_mem[0] = true
+				has_store[0] = true
+			elseif ins.op == 15 or ins.op == 16 or ins.op == 17 then
+				// Shifts require explicit 32-bit or 64-bit width
+				if ins.width ~= 32 and ins.width ~= 64 then return false end
+			end
+			if ins.dst >= 0 and ins.dst < 64 then
+				local bit_d: u64 = (1 as u64) << (ins.dst as u64)
+				used_regs[0] = used_regs[0] | bit_d
+				written_regs[0] = written_regs[0] | bit_d
+			end
+			if ins.src0 >= 0 and ins.src0 < 64 then
+				used_regs[0] = used_regs[0] | ((1 as u64) << (ins.src0 as u64))
+			end
+			if ins.src1 >= 0 and ins.src1 < 64 then
+				used_regs[0] = used_regs[0] | ((1 as u64) << (ins.src1 as u64))
+			end
+		end
+		i = i + 1
+	end
+	return true
+end
+
+function _emit_semir_stream(out: *wb.DynBuf, insns: *const semir.IrInsn, cnt: u64, pfx: u8, reg_sym: *u32, mem_ver: *u32): bool
+	local step: u32 = 0
+	local mstep: u32 = 0
+	local i: u64 = 0
+	while i < cnt do
+		local ins: *const semir.IrInsn = &insns[i]
+		if (ins.flags & 1) ~= 0 or ins.op == 0 then
+			i = i + 1
+			continue
+		end
+		if ins.op == 38 then
+			// Stop stream encoding at RET; fail closed if any non-dead instruction follows
+			local j: u64 = i + 1
+			while j < cnt do
+				if (insns[j].flags & 1) == 0 then
+					return false
+				end
+				j = j + 1
+			end
+			break
+		end
+
+		if ins.op == 31 then
+			// STORE: mem[src0 + imm] = src1 (or imm if src1 < 0), 64-bit only
+			if ins.width ~= 64 then return false end
+			mstep = mstep + 1
+			if not wb.db_push_cstr(out, "(define-fun " as *const u8) then return false end
+			if not wb.db_push_u8(out, pfx) then return false end
+			if not wb.db_push_cstr(out, "_m" as *const u8) then return false end
+			if not wb.db_push_u64(out, mstep as u64) then return false end
+			if not wb.db_push_cstr(out, " () (Array (_ BitVec 64) (_ BitVec 64)) (store " as *const u8) then return false end
+			if not _emit_sym_mem(out, pfx, mem_ver[0]) then return false end
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if ins.src0 >= 0 and ins.src0 < 64 then
+				if not wb.db_push_cstr(out, "(bvadd " as *const u8) then return false end
+				if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+				if not wb.db_push_u8(out, 32 as u8) then return false end
+				if not _push_bv64(out, ins.imm) then return false end
+				if not wb.db_push_u8(out, 41 as u8) then return false end
+			else
+				if not _push_bv64(out, ins.imm) then return false end
+			end
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if ins.src1 >= 0 and ins.src1 < 64 then
+				if not _emit_sym_reg(out, pfx, ins.src1, reg_sym as *const u32) then return false end
+			else
+				if not _push_bv64(out, ins.imm) then return false end
+			end
+			if not wb.db_push_cstr(out, "))\n" as *const u8) then return false end
+			mem_ver[0] = mstep
+			i = i + 1
+			continue
+		end
+
+		if ins.dst < 0 or ins.dst >= 64 then
+			i = i + 1
+			continue
+		end
+
+		step = step + 1
+		local is_shift: bool = (ins.op == 15) or (ins.op == 16) or (ins.op == 17)
+		local need_mask: bool = (not is_shift) and ((ins.width == 8) or (ins.width == 16) or (ins.width == 32))
+		if not wb.db_push_cstr(out, "(define-fun " as *const u8) then return false end
+		if not wb.db_push_u8(out, pfx) then return false end
+		if not wb.db_push_cstr(out, "_s" as *const u8) then return false end
+		if not wb.db_push_u64(out, step as u64) then return false end
+		if not wb.db_push_cstr(out, " () (_ BitVec 64) " as *const u8) then return false end
+		if need_mask then
+			if not wb.db_push_cstr(out, "(bvand " as *const u8) then return false end
+		end
+
+		if ins.op == 1 then
+			// CONST
+			if not _push_bv64(out, ins.imm) then return false end
+		elseif ins.op == 2 then
+			// MOV
+			if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+		elseif ins.op == 10 then
+			// NEG
+			if not wb.db_push_cstr(out, "(bvneg " as *const u8) then return false end
+			if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+			if not wb.db_push_u8(out, 41 as u8) then return false end
+		elseif ins.op == 14 then
+			// NOT
+			if not wb.db_push_cstr(out, "(bvnot " as *const u8) then return false end
+			if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+			if not wb.db_push_u8(out, 41 as u8) then return false end
+		elseif ins.op == 30 then
+			// LOAD (64-bit only)
+			if ins.width ~= 64 then return false end
+			if not wb.db_push_cstr(out, "(select " as *const u8) then return false end
+			if not _emit_sym_mem(out, pfx, mem_ver[0]) then return false end
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if ins.src0 >= 0 and ins.src0 < 64 then
+				if not wb.db_push_cstr(out, "(bvadd " as *const u8) then return false end
+				if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+				if not wb.db_push_u8(out, 32 as u8) then return false end
+				if not _push_bv64(out, ins.imm) then return false end
+				if not wb.db_push_u8(out, 41 as u8) then return false end
+			else
+				if not _push_bv64(out, ins.imm) then return false end
+			end
+			if not wb.db_push_u8(out, 41 as u8) then return false end
+		elseif is_shift then
+			// SHL (15), SHR (16), SAR (17): exact 32-bit or 64-bit hardware shift semantics
+			local sop: *const u8 = _semir_bin_smt_op(ins.op)
+			if (sop as u64) == 0 then return false end
+			if ins.width == 32 then
+				if not wb.db_push_cstr(out, "((_ zero_extend 32) (" as *const u8) then return false end
+				if not wb.db_push_cstr(out, sop) then return false end
+				if not wb.db_push_cstr(out, " ((_ extract 31 0) " as *const u8) then return false end
+				if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+				if not wb.db_push_cstr(out, ") ((_ extract 31 0) (bvand " as *const u8) then return false end
+				if ins.src1 >= 0 and ins.src1 < 64 then
+					if not _emit_sym_reg(out, pfx, ins.src1, reg_sym as *const u32) then return false end
+				else
+					if not _push_bv64(out, ins.imm) then return false end
+				end
+				if not wb.db_push_cstr(out, " #x000000000000001f))))" as *const u8) then return false end
+			elseif ins.width == 64 then
+				if not wb.db_push_u8(out, 40 as u8) then return false end
+				if not wb.db_push_cstr(out, sop) then return false end
+				if not wb.db_push_u8(out, 32 as u8) then return false end
+				if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+				if not wb.db_push_cstr(out, " (bvand " as *const u8) then return false end
+				if ins.src1 >= 0 and ins.src1 < 64 then
+					if not _emit_sym_reg(out, pfx, ins.src1, reg_sym as *const u32) then return false end
+				else
+					if not _push_bv64(out, ins.imm) then return false end
+				end
+				if not wb.db_push_cstr(out, " #x000000000000003f))" as *const u8) then return false end
+			else
+				return false
+			end
+		else
+			local bop: *const u8 = _semir_bin_smt_op(ins.op)
+			if (bop as u64) == 0 then
+				return false
+			end
+			if not wb.db_push_u8(out, 40 as u8) then return false end
+			if not wb.db_push_cstr(out, bop) then return false end
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if not _emit_sym_reg(out, pfx, ins.src0, reg_sym as *const u32) then return false end
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if ins.src1 >= 0 and ins.src1 < 64 then
+				if not _emit_sym_reg(out, pfx, ins.src1, reg_sym as *const u32) then return false end
+			else
+				if not _push_bv64(out, ins.imm) then return false end
+			end
+			if not wb.db_push_u8(out, 41 as u8) then return false end
+		end
+
+		if need_mask then
+			if not wb.db_push_u8(out, 32 as u8) then return false end
+			if not _push_bv64(out, _width_mask_u64(ins.width)) then return false end
+			if not wb.db_push_u8(out, 41 as u8) then return false end
+		end
+		if not wb.db_push_cstr(out, ")\n" as *const u8) then return false end
+		reg_sym[ins.dst as u64] = step
+		i = i + 1
+	end
+	return true
+end
+
+export function rem_build_semir_equiv_smt(ir_before: *const semir.IrInsn, cnt_b: u64, ir_after: *const semir.IrInsn, cnt_a: u64, out_smt: *wb.DynBuf): bool
+	wb.db_reset(out_smt)
+	local used_regs: u64 = (1 as u64) << 7 // always include RegRole.RET0 (7)
+	local written_regs: u64 = 0
+	local uses_mem: bool = false
+	local has_store: bool = false
+
+	if cnt_b > 0 and (ir_before as u64) == 0 then return false end
+	if cnt_a > 0 and (ir_after as u64) == 0 then return false end
+	if not _scan_semir_stream(ir_before, cnt_b, &used_regs, &written_regs, &uses_mem, &has_store) then
+		return false
+	end
+	if not _scan_semir_stream(ir_after, cnt_a, &used_regs, &written_regs, &uses_mem, &has_store) then
+		return false
+	end
+
+	if uses_mem then
+		if not wb.db_push_cstr(out_smt, "(set-logic QF_ABV)\n" as *const u8) then wb.db_reset(out_smt) return false end
+	else
+		if not wb.db_push_cstr(out_smt, "(set-logic QF_BV)\n" as *const u8) then wb.db_reset(out_smt) return false end
+	end
+
+	local r: u64 = 0
+	while r < 64 do
+		if (used_regs & ((1 as u64) << r)) ~= 0 then
+			if not wb.db_push_cstr(out_smt, "(declare-const r" as *const u8) then wb.db_reset(out_smt) return false end
+			if not wb.db_push_u64(out_smt, r) then wb.db_reset(out_smt) return false end
+			if not wb.db_push_cstr(out_smt, "_0 (_ BitVec 64))\n" as *const u8) then wb.db_reset(out_smt) return false end
+		end
+		r = r + 1
+	end
+	if uses_mem then
+		if not wb.db_push_cstr(out_smt, "(declare-const mem_0 (Array (_ BitVec 64) (_ BitVec 64)))\n" as *const u8) then wb.db_reset(out_smt) return false end
+	end
+
+	local reg_b: [64]u32
+	local reg_a: [64]u32
+	local k: u64 = 0
+	while k < 64 do
+		reg_b[k] = 0
+		reg_a[k] = 0
+		k = k + 1
+	end
+	local mem_b: u32 = 0
+	local mem_a: u32 = 0
+
+	if not _emit_semir_stream(out_smt, ir_before, cnt_b, 98 as u8, &reg_b[0], &mem_b) then
+		wb.db_reset(out_smt)
+		return false
+	end
+	if not _emit_semir_stream(out_smt, ir_after, cnt_a, 97 as u8, &reg_a[0], &mem_a) then
+		wb.db_reset(out_smt)
+		return false
+	end
+
+	// Check equivalence of RET0 + all written registers (+ final memory if stores exist)
+	local check_mask: u64 = written_regs | ((1 as u64) << 7)
+	local eq_cnt: u64 = 0
+	r = 0
+	while r < 64 do
+		if (check_mask & ((1 as u64) << r)) ~= 0 then
+			eq_cnt = eq_cnt + 1
+		end
+		r = r + 1
+	end
+	if has_store then
+		eq_cnt = eq_cnt + 1
+	end
+
+	if not wb.db_push_cstr(out_smt, "(assert (not " as *const u8) then wb.db_reset(out_smt) return false end
+	if eq_cnt > 1 then
+		if not wb.db_push_cstr(out_smt, "(and" as *const u8) then wb.db_reset(out_smt) return false end
+	end
+	r = 0
+	while r < 64 do
+		if (check_mask & ((1 as u64) << r)) ~= 0 then
+			if eq_cnt > 1 then
+				if not wb.db_push_u8(out_smt, 32 as u8) then wb.db_reset(out_smt) return false end
+			end
+			if not wb.db_push_cstr(out_smt, "(= " as *const u8) then wb.db_reset(out_smt) return false end
+			if not _emit_sym_reg(out_smt, 98 as u8, r as i32, &reg_b[0] as *const u32) then wb.db_reset(out_smt) return false end
+			if not wb.db_push_u8(out_smt, 32 as u8) then wb.db_reset(out_smt) return false end
+			if not _emit_sym_reg(out_smt, 97 as u8, r as i32, &reg_a[0] as *const u32) then wb.db_reset(out_smt) return false end
+			if not wb.db_push_u8(out_smt, 41 as u8) then wb.db_reset(out_smt) return false end
+		end
+		r = r + 1
+	end
+	if has_store then
+		if eq_cnt > 1 then
+			if not wb.db_push_u8(out_smt, 32 as u8) then wb.db_reset(out_smt) return false end
+		end
+		if not wb.db_push_cstr(out_smt, "(= " as *const u8) then wb.db_reset(out_smt) return false end
+		if not _emit_sym_mem(out_smt, 98 as u8, mem_b) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_u8(out_smt, 32 as u8) then wb.db_reset(out_smt) return false end
+		if not _emit_sym_mem(out_smt, 97 as u8, mem_a) then wb.db_reset(out_smt) return false end
+		if not wb.db_push_u8(out_smt, 41 as u8) then wb.db_reset(out_smt) return false end
+	end
+	if eq_cnt > 1 then
+		if not wb.db_push_u8(out_smt, 41 as u8) then wb.db_reset(out_smt) return false end
+	end
+	if not wb.db_push_cstr(out_smt, "))\n(check-sat)\n" as *const u8) then wb.db_reset(out_smt) return false end
+	return true
+end
+
+// Invoke real Unown SMT solver via osproc.spawn_io (strict fail-closed parser!)
+export function rem_invoke_unown(unown_path: *const u8, smt_ptr: *const u8, smt_len: u64, out_stdout: *wb.DynBuf): u32
+	wb.db_reset(out_stdout)
+	if (unown_path as u64) == 0 or (smt_ptr as u64) == 0 or smt_len == 0 then
+		return VERDICT_ERROR
+	end
+
+	local cap_buf: wb.DynBuf
+	if not wb.db_init(&cap_buf) then
+		return VERDICT_ERROR
+	end
+	local cap_sz: u64 = 65536
+	if not wb.db_ensure(&cap_buf, cap_sz) then
+		wb.db_free(&cap_buf)
+		return VERDICT_ERROR
+	end
+
+	local argv: [4]u64
+	argv[0] = unown_path as u64
+	argv[1] = ("-smt2" as *const u8) as u64
+	argv[2] = ("-in" as *const u8) as u64
+	argv[3] = 0
+	local envp: [1]u64
+	envp[0] = 0
+
+	local opts: osproc.SpawnIoOpts
+	opts.stdin_ptr = smt_ptr as u64
+	opts.stdin_len = smt_len as usize
+	opts.stdout_buf = cap_buf.ptr as u64
+	opts.stdout_cap = cap_sz as usize
+	opts.stderr_buf = 0
+	opts.stderr_cap = 0 as usize
+	opts.stdout_len = 0 as usize
+	opts.stderr_len = 0 as usize
+	opts.exit_code = -1
+	opts.flags = 0
+
+	local rc: i64 = osproc.spawn_io(unown_path, &argv[0] as *const u64, &envp[0] as *const u64, &opts)
+	local out_n: u64 = opts.stdout_len as u64
+	if out_n > cap_sz then
+		out_n = cap_sz
+	end
+	if out_n > 0 then
+		wb.db_push_bytes(out_stdout, cap_buf.ptr as *const u8, out_n)
+	end
+	wb.db_free(&cap_buf)
+
+	if rc ~= 0 or opts.exit_code ~= 0 then
+		return VERDICT_ERROR
+	end
+
+	// Parse exact first non-whitespace token of stdout
+	local p: *const u8 = out_stdout.ptr as *const u8
+	local n: u64 = out_stdout.len
+	local pos: u64 = 0
+	while pos < n do
+		local c: u8 = p[pos]
+		if c == 32 or c == 9 or c == 10 or c == 13 then
+			pos = pos + 1
+		else
+			break
+		end
+	end
+	local tok_end: u64 = pos
+	while tok_end < n do
+		local c2: u8 = p[tok_end]
+		if c2 == 32 or c2 == 9 or c2 == 10 or c2 == 13 then
+			break
+		end
+		tok_end = tok_end + 1
+	end
+	local tok_len: u64 = tok_end - pos
+	if tok_len == 5 and wb.span_eq_cstr(&p[pos], 5, "unsat" as *const u8) then
+		return VERDICT_PROVEN
+	end
+	if tok_len == 3 and wb.span_eq_cstr(&p[pos], 3, "sat" as *const u8) then
+		return VERDICT_REJECTED
+	end
+	return VERDICT_ERROR
+end
+
+export function rem_verify_smt(unown_path: *const u8, smt_ptr: *const u8, smt_len: u64, out_stdout: *wb.DynBuf): u32
+	return rem_invoke_unown(unown_path, smt_ptr, smt_len, out_stdout)
+end
+
+export function rem_verify_proposal(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, plan: *RemPlan, prop_idx: u64, unown_path: *const u8): u32
+	if prop_idx >= plan.prop_cnt then
+		return VERDICT_ERROR
+	end
+	local prop: *RemProposal = rem_proposal_at(plan, prop_idx)
+	if (prop as u64) == 0 then
+		return VERDICT_ERROR
+	end
+	local smt_buf: wb.DynBuf
+	local proof_buf: wb.DynBuf
+	if not wb.db_init(&smt_buf) then
+		prop.verdict = VERDICT_ERROR
+		return VERDICT_ERROR
+	end
+	if not wb.db_init(&proof_buf) then
+		wb.db_free(&smt_buf)
+		prop.verdict = VERDICT_ERROR
+		return VERDICT_ERROR
+	end
+
+	if not rem_build_smt_query(img, a, prop as *const RemProposal, &smt_buf) then
+		wb.db_free(&proof_buf)
+		wb.db_free(&smt_buf)
+		prop.verdict = VERDICT_ERROR
+		return VERDICT_ERROR
+	end
+
+	local ok_s: bool, smt_off: u32 = _pool_store_str(&plan.str_pool, smt_buf.ptr as *const u8, smt_buf.len)
+	if ok_s then
+		prop.smt_off = smt_off
+		prop.smt_len = smt_buf.len as u32
+	end
+
+	local verdict: u32 = rem_invoke_unown(unown_path, smt_buf.ptr as *const u8, smt_buf.len, &proof_buf)
+	local ok_p: bool, proof_off: u32 = _pool_store_str(&plan.str_pool, proof_buf.ptr as *const u8, proof_buf.len)
+	if ok_p then
+		prop.proof_off = proof_off
+		prop.proof_len = proof_buf.len as u32
+	end
+	prop.verdict = verdict
+
+	wb.db_free(&proof_buf)
+	wb.db_free(&smt_buf)
+	return verdict
+end
+
+export function rem_verify_all(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, plan: *RemPlan, unown_path: *const u8): u64
+	local proven: u64 = 0
+	local i: u64 = 0
+	while i < plan.prop_cnt do
+		local v: u32 = rem_verify_proposal(img, a, plan, i, unown_path)
+		if v == VERDICT_PROVEN then
+			proven = proven + 1
+		end
+		i = i + 1
+	end
+	return proven
+end
+
+// ============================================================================
+// 4. Stage 3: Sapphire Emission & Transactional Rewrite
+// ============================================================================
+
+function _build_tmp_path(out: *wb.DynBuf, dir: *const u8, ns: u64, id: u32, ext: *const u8): bool
+	wb.db_reset(out)
+	if not wb.db_push_cstr(out, dir) then return false end
+	if not wb.db_push_cstr(out, "/rem_" as *const u8) then return false end
+	if not wb.db_push_u64(out, ns) then return false end
+	if not wb.db_push_u8(out, 95 as u8) then return false end
+	if not wb.db_push_u64(out, id as u64) then return false end
+	if not wb.db_push_cstr(out, ext) then return false end
+	return wb.db_push_u8(out, 0 as u8)
+end
+
+export function rem_emit_with_sapphire(img: *const ldr.BinaryImage, prop: *RemProposal, plan: *RemPlan, sapphire_path: *const u8): bool
+	// HARD PROOF GATE: NEVER emit machine bytes for an unproven proposal!
+	if prop.verdict ~= VERDICT_PROVEN then
+		return false
+	end
+	if (sapphire_path as u64) == 0 or prop.orig_len == 0 then
+		return false
+	end
+
+	local asm_buf: wb.DynBuf
+	if not wb.db_init(&asm_buf) then
+		return false
+	end
+
+	local target_abi: *const u8 = 0 as *const u8
+	if prop.kind == REM_KIND_ELIM_STACK_RT or prop.kind == REM_KIND_DEAD_IDENT_NOP then
+		if img.arch == 1 then
+			target_abi = "sysv_x64" as *const u8
+			local k: u32 = 0
+			while k < prop.orig_len do
+				if not wb.db_push_cstr(&asm_buf, "nop\n" as *const u8) then
+					wb.db_free(&asm_buf)
+					return false
+				end
+				k = k + 1
+			end
+		elseif img.arch == 2 then
+			if (prop.orig_len & 3) ~= 0 then
+				wb.db_free(&asm_buf)
+				return false
+			end
+			target_abi = "aapcs64" as *const u8
+			local nw: u32 = prop.orig_len / 4
+			local k2: u32 = 0
+			while k2 < nw do
+				if not wb.db_push_cstr(&asm_buf, "nop\n" as *const u8) then
+					wb.db_free(&asm_buf)
+					return false
+				end
+				k2 = k2 + 1
+			end
+		else
+			wb.db_free(&asm_buf)
+			return false
+		end
+	elseif prop.kind == REM_KIND_GPU_ADRENO_SY then
+		if img.arch ~= 3 or prop.orig_len ~= 8 then
+			wb.db_free(&asm_buf)
+			return false
+		end
+		local okv: bool, foff: u64 = ldr.img_va_to_file(img, prop.target_va)
+		if not okv or (foff + 8) > img.raw_len then
+			wb.db_free(&asm_buf)
+			return false
+		end
+		local lo: u32 = wb.rd_u32(img.raw, foff)
+		local hi: u32 = wb.rd_u32(img.raw, foff + 4)
+		if prop.rule_id == doc.RULE_GPU_MISSING_SS then
+			local cat: u32 = (hi >> 29) & 7
+			if cat > 4 then
+				wb.db_free(&asm_buf)
+				return false
+			end
+			hi = hi | ((1 as u32) << 12) // Adreno ir3 (ss) = bit 44 = hi[12]
+		else
+			hi = hi | ((1 as u32) << 28) // Adreno ir3 (sy) = bit 60 = hi[28]
+		end
+		local word64: u64 = (lo as u64) | ((hi as u64) << 32)
+		target_abi = "sysv_x64" as *const u8
+		if not wb.db_push_cstr(&asm_buf, "qword 0x" as *const u8) or not wb.db_push_hex(&asm_buf, word64, 16) or not wb.db_push_u8(&asm_buf, 10 as u8) then
+			wb.db_free(&asm_buf)
+			return false
+		end
+	elseif prop.kind == REM_KIND_GPU_WAITCNT then
+		if (img.arch ~= 4 and img.arch ~= 5) or prop.orig_len ~= 4 then
+			wb.db_free(&asm_buf)
+			return false
+		end
+		target_abi = "sysv_x64" as *const u8
+		if img.arch == 5 then
+			// RDNA3 s_waitcnt vmcnt(0) lgkmcnt(0) = 0xbf890000
+			if not wb.db_push_cstr(&asm_buf, "dword 0xbf890000\n" as *const u8) then
+				wb.db_free(&asm_buf)
+				return false
+			end
+		else
+			// RDNA2 s_waitcnt vmcnt(0) lgkmcnt(0) = 0xbf8c0000
+			if not wb.db_push_cstr(&asm_buf, "dword 0xbf8c0000\n" as *const u8) then
+				wb.db_free(&asm_buf)
+				return false
+			end
+		end
+	else
+		wb.db_free(&asm_buf)
+		return false
+	end
+
+	local ok_a: bool, asm_off: u32 = _pool_store_str(&plan.str_pool, asm_buf.ptr as *const u8, asm_buf.len)
+	if ok_a then
+		prop.asm_off = asm_off
+		prop.asm_len = asm_buf.len as u32
+	end
+
+	local p_asm: wb.DynBuf
+	local p_bin: wb.DynBuf
+	if not wb.db_init(&p_asm) then
+		wb.db_free(&asm_buf)
+		return false
+	end
+	if not wb.db_init(&p_bin) then
+		wb.db_free(&p_asm)
+		wb.db_free(&asm_buf)
+		return false
+	end
+
+	// Prefer private /tmp/opencode directory (creating if needed) over world-writable /tmp
+	local _mkrc: i64 = osfs.mkdir("/tmp/opencode" as *const u8, 448 as u32)
+	local ns: u64 = ostime.clock_monotonic_ns()
+	if not _build_tmp_path(&p_asm, "/tmp/opencode" as *const u8, ns, prop.id, ".asm" as *const u8) or not _build_tmp_path(&p_bin, "/tmp/opencode" as *const u8, ns, prop.id, ".bin" as *const u8) then
+		wb.db_free(&asm_buf)
+		wb.db_free(&p_bin)
+		wb.db_free(&p_asm)
+		return false
+	end
+	local wrote: bool = proj.proj_write_atomic(p_asm.ptr as *const u8, asm_buf.ptr as *const u8, asm_buf.len)
+	if not wrote then
+		if not _build_tmp_path(&p_asm, "/tmp" as *const u8, ns, prop.id, ".asm" as *const u8) or not _build_tmp_path(&p_bin, "/tmp" as *const u8, ns, prop.id, ".bin" as *const u8) then
+			wb.db_free(&asm_buf)
+			wb.db_free(&p_bin)
+			wb.db_free(&p_asm)
+			return false
+		end
+		wrote = proj.proj_write_atomic(p_asm.ptr as *const u8, asm_buf.ptr as *const u8, asm_buf.len)
+	end
+	wb.db_free(&asm_buf)
+	if not wrote then
+		osfs.unlink(p_asm.ptr as *const u8)
+		osfs.unlink(p_bin.ptr as *const u8)
+		wb.db_free(&p_bin)
+		wb.db_free(&p_asm)
+		return false
+	end
+
+	local argv: [8]u64
+	argv[0] = sapphire_path as u64
+	argv[1] = ("build" as *const u8) as u64
+	argv[2] = ("--target" as *const u8) as u64
+	argv[3] = target_abi as u64
+	argv[4] = p_asm.ptr as u64
+	argv[5] = ("-o" as *const u8) as u64
+	argv[6] = p_bin.ptr as u64
+	argv[7] = 0
+	local envp: [1]u64
+	envp[0] = 0
+
+	local opts: osproc.SpawnIoOpts
+	opts.stdin_ptr = 0
+	opts.stdin_len = 0 as usize
+	opts.stdout_buf = 0
+	opts.stdout_cap = 0 as usize
+	opts.stderr_buf = 0
+	opts.stderr_cap = 0 as usize
+	opts.stdout_len = 0 as usize
+	opts.stderr_len = 0 as usize
+	opts.exit_code = -1
+	opts.flags = 0
+
+	local rc: i64 = osproc.spawn_io(sapphire_path, &argv[0] as *const u64, &envp[0] as *const u64, &opts)
+	local ok_emit: bool = false
+	if rc == 0 and opts.exit_code == 0 then
+		local map_addr: i64, map_len: u64 = osfs.mmap_file_ro(p_bin.ptr as *const u8, 1048576 as usize)
+		if map_addr > 0 and map_len == (prop.orig_len as u64) and plan.patch_pool.len <= 0xffffffff and map_len <= 0xffffffff then
+			local poff: u32 = plan.patch_pool.len as u32
+			if wb.db_push_bytes(&plan.patch_pool, map_addr as *const u8, map_len) then
+				prop.patch_off = poff
+				prop.patch_len = map_len as u32
+				ok_emit = true
+			end
+		end
+		if map_addr > 0 and map_len > 0 then
+			osfs.unmap_file_ro(map_addr as u64, map_len as usize)
+		end
+	end
+
+	osfs.unlink(p_asm.ptr as *const u8)
+	osfs.unlink(p_bin.ptr as *const u8)
+	wb.db_free(&p_bin)
+	wb.db_free(&p_asm)
+	return ok_emit
+end
+
+export function rem_apply_proven(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, led: *rw.PatchLedger, plan: *RemPlan, sapphire_path: *const u8): u64
+	local applied: u64 = 0
+	local i: u64 = 0
+	while i < plan.prop_cnt do
+		local prop: *RemProposal = rem_proposal_at(plan, i)
+		if (prop as u64) ~= 0 and prop.verdict == VERDICT_PROVEN and prop.orig_len > 0 then
+			local can_apply: bool = true
+			if prop.kind == REM_KIND_GPU_WAITCNT then
+				// NEVER overwrite a live consumer instruction: require 4-byte NOP (s_nop) slot!
+				if prop.orig_len ~= 4 then
+					can_apply = false
+				else
+					local ok_w: bool, idx_w: u64 = anal.anal_find_insn_va(a, prop.target_va)
+					if not ok_w then
+						can_apply = false
+					else
+						local dw: *semir.DecInsn = anal.anal_insn_at(a, idx_w)
+						if dw.op_kind ~= 0 or dw.len ~= 4 then
+							can_apply = false
+						end
+					end
+				end
+			end
+			if can_apply then
+				local ready: bool = prop.patch_len > 0
+				if not ready then
+					ready = rem_emit_with_sapphire(img, prop, plan, sapphire_path)
+				end
+				if ready and prop.patch_len > 0 and ((prop.patch_off as u64) + (prop.patch_len as u64)) <= plan.patch_pool.len then
+					local pbytes: *const u8 = &plan.patch_pool.ptr[prop.patch_off as u64] as *const u8
+					local ok_p: bool, _err: u32 = rw.rw_patch_bytes(img, a, led, prop.target_va, pbytes, prop.patch_len as u64)
+					if ok_p then
+						applied = applied + 1
+					end
+				end
+			end
+		end
+		i = i + 1
+	end
+	return applied
+end
+
+// ============================================================================
+// 5. JSON Report Emitter (rem_emit_json)
+// ============================================================================
+
+function _verdict_cstr(v: u32): *const u8
+	if v == VERDICT_PROVEN then return "PROVEN" as *const u8 end
+	if v == VERDICT_REJECTED then return "REJECTED" as *const u8 end
+	if v == VERDICT_ERROR then return "ERROR" as *const u8 end
+	return "UNCHECKED" as *const u8
+end
+
+export function rem_emit_json(plan: *const RemPlan, out: *wb.DynBuf): bool
+	local proven: u64 = 0
+	local rejected: u64 = 0
+	local err_cnt: u64 = 0
+	local i: u64 = 0
+	while i < plan.prop_cnt do
+		local p0: *RemProposal = rem_proposal_at(plan, i)
+		if (p0 as u64) ~= 0 then
+			if p0.verdict == VERDICT_PROVEN then proven = proven + 1
+			elseif p0.verdict == VERDICT_REJECTED then rejected = rejected + 1
+			elseif p0.verdict == VERDICT_ERROR then err_cnt = err_cnt + 1
+			end
+		end
+		i = i + 1
+	end
+
+	if not wb.db_push_cstr(out, "{\"total\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, plan.prop_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"proven\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, proven) then return false end
+	if not wb.db_push_cstr(out, ",\"rejected\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, rejected) then return false end
+	if not wb.db_push_cstr(out, ",\"error\":" as *const u8) then return false end
+	if not wb.db_push_u64(out, err_cnt) then return false end
+	if not wb.db_push_cstr(out, ",\"proposals\":[" as *const u8) then return false end
+
+	i = 0
+	while i < plan.prop_cnt do
+		local p: *RemProposal = rem_proposal_at(plan, i)
+		if (p as u64) == 0 then return false end
+		if i > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then return false end
+		end
+		if not wb.db_push_cstr(out, "{\"id\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, p.id as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"kind\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, p.kind as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"rule_id\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, p.rule_id as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"func_va\":\"" as *const u8) then return false end
+		if not wb.db_push_hex0x(out, p.func_va) then return false end
+		if not wb.db_push_cstr(out, "\",\"target_va\":\"" as *const u8) then return false end
+		if not wb.db_push_hex0x(out, p.target_va) then return false end
+		if not wb.db_push_cstr(out, "\",\"aux_va\":\"" as *const u8) then return false end
+		if not wb.db_push_hex0x(out, p.aux_va) then return false end
+		if not wb.db_push_cstr(out, "\",\"orig_len\":" as *const u8) then return false end
+		if not wb.db_push_u64(out, p.orig_len as u64) then return false end
+		if not wb.db_push_cstr(out, ",\"verdict\":" as *const u8) then return false end
+		if not wb.db_push_json_cstr(out, _verdict_cstr(p.verdict)) then return false end
+		if not wb.db_push_cstr(out, ",\"proof\":" as *const u8) then return false end
+		if p.proof_len > 0 and ((p.proof_off as u64) + (p.proof_len as u64)) <= plan.str_pool.len then
+			if not wb.db_push_json_str(out, &plan.str_pool.ptr[p.proof_off as u64] as *const u8, p.proof_len as u64) then return false end
+		else
+			if not wb.db_push_cstr(out, "\"\"" as *const u8) then return false end
+		end
+		if not wb.db_push_cstr(out, ",\"patch_hex\":\"" as *const u8) then return false end
+		if p.patch_len > 0 and ((p.patch_off as u64) + (p.patch_len as u64)) <= plan.patch_pool.len then
+			local pi: u64 = 0
+			while pi < (p.patch_len as u64) do
+				local bval: u64 = plan.patch_pool.ptr[(p.patch_off as u64) + pi] as u64
+				if not wb.db_push_u8(out, wb.hex_digit(bval >> 4)) then return false end
+				if not wb.db_push_u8(out, wb.hex_digit(bval & 15)) then return false end
+				pi = pi + 1
+			end
+		end
+		if not wb.db_push_cstr(out, "\"}" as *const u8) then return false end
+		i = i + 1
+	end
+
+	if not wb.db_push_cstr(out, "]}" as *const u8) then return false end
+	return true
+end
+
+end

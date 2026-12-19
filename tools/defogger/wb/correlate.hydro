@@ -1,0 +1,1911 @@
+// tools/defogger/wb/correlate.hydro — Milestone 5 (Capability #1): Dynamic-to-Static Analysis Correlation
+// Portable across sysv_x64, aapcs64, darwin_a64; zero x86-only imports; zero artificial caps.
+
+module_version 1, 0, 0
+
+import "std/compress/lz4.asm" as lz4
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/project.asm" as proj
+
+// Dynamic edge kinds
+export const XREF_BRANCH_OBS: u32 = 2
+export const XREF_DYN_CALL:   u32 = 6
+export const XREF_DYN_JMP:    u32 = 7
+
+// DynTypeHint provenance flags
+export const PROV_STACK:      u32 = 1
+export const PROV_RODATA_STR: u32 = 2
+export const PROV_DATA_SEC:   u32 = 4
+export const PROV_EXEC_FN:    u32 = 8
+export const PROV_HEAP_EXT:   u32 = 16
+export const PROV_NULL_NEAR:  u32 = 32
+export const PROV_WRITE:      u32 = 64
+export const PROV_READ:       u32 = 128
+
+// KTR v1 wire format constants
+const KTR_FILE_MAGIC:               u32 = 0x3152544b
+const KTR_CHUNK_MAGIC:              u32 = 0x4352544b
+const KTR_TRAILER_MAGIC:            u32 = 0x4552544b
+const KTR_CHUNK_EVENT_COLUMNS:      u16 = 7
+const KTR_CHUNK_END:                u16 = 15
+const KTR_CFLAG_HAS_TRAILER:        u16 = 1
+
+const KTR_CODEC_RAW:                u16 = 0
+const KTR_CODEC_RLE:                u16 = 1
+const KTR_CODEC_VARINT_DELTA:       u16 = 2
+const KTR_CODEC_COLUMNAR:           u16 = 3
+const KTR_CODEC_LZ4:                u16 = 4
+
+const KTR_BATCH_HAS_SKIP:           u32 = 1
+const KTR_BATCH_BLOCK_INTERLEAVED:  u32 = 4
+const KTR_NUM_COLS:                 u64 = 10
+
+const EVT_CPU_INSN:                 u16 = 1
+const EVT_BRANCH:                   u16 = 2
+const EVT_MEM_ACCESS:               u16 = 3
+const EVT_LOSS:                     u16 = 16
+const EVID_MEM_WRITE:               u16 = 0x0100
+
+// Observed dynamic indirect-branch / indirect-call edge (32 bytes)
+export struct DynEdge
+	from_va: u64
+	to_va:   u64
+	hits:    u64
+	kind:    u32 // 6=XREF_DYN_CALL, 7=XREF_DYN_JMP, 2=XREF_BRANCH_OBS
+	_pad0:   u32
+end
+
+// Observed runtime memory/value type summary per instruction PC (56 bytes)
+export struct DynTypeHint
+	pc:          u64
+	hits:        u64
+	min_val:     u64
+	max_val:     u64
+	sample_addr: u64
+	access_size: u32 // observed byte width (1,2,4,8)
+	prov_flags:  u32 // bit0=STACK, bit1=RODATA_STR, bit2=DATA_SEC, bit3=EXEC_FN, bit4=HEAP_EXT, bit5=NULL_NEAR, bit6=WRITE, bit7=READ
+	align_mask:  u32 // bitwise OR of observed addresses (ctz gives guaranteed alignment!)
+	_pad0:       u32
+end
+
+export struct TraceOverlay
+	loaded:         u32
+	_pad0:          u32
+	total_events:   u64
+	insn_events:    u64
+	branch_events:  u64
+	mem_events:     u64
+	insn_hits_buf:  wb.DynBuf // u64[a.insn_cnt] hit counts per decoded instruction
+	insn_hits_cnt:  u64
+	func_hits_buf:  wb.DynBuf // u64[a.func_cnt] hit counts per function
+	func_hits_cnt:  u64
+	edges_buf:      wb.DynBuf // DynEdge[] sorted by (from_va, to_va)
+	edge_cnt:       u64
+	types_buf:      wb.DynBuf // DynTypeHint[] sorted by pc
+	type_cnt:       u64
+	resolved_ind:   u64       // count of CALL_IND / JMP_IND sites resolved with >=1 observed target
+	hot_funcs:      u64       // count of functions with hits > 0
+end
+
+// Internal 64-byte KTR event envelope (matches tools/defogger/api/event.asm)
+struct KtrEv
+	kind:           u16
+	evidence_flags: u16
+	source_id:      u32
+	source_seq:     u64
+	local_tick:     u64
+	actor_id:       u32
+	addr_space_id:  u32
+	pc:             u64
+	addr:           u64
+	value:          u64
+	aux:            u64
+end
+
+struct ActorState
+	actor_id: u32
+	_pad0:    u32
+	prev_pc:  u64
+end
+
+struct IngestState
+	img:          *const ldr.BinaryImage
+	a:            *const anal.AnalysisCtx
+	ov:           *TraceOverlay
+	actors_buf:   wb.DynBuf
+	lz4_buf:      wb.DynBuf
+	ev_scratch:   wb.DynBuf
+	actor_cnt:    u64
+	last_actor:   u32
+	has_last:     u32
+	last_idx:     u64
+	str_sorted:   u32
+	_pad1:        u32
+end
+
+struct HotFuncRec
+	fidx: u64
+	hits: u64
+end
+
+region text
+
+// ============================================================================
+// 1. Lifecycle
+// ============================================================================
+
+export function corr_init(ov: *TraceOverlay): bool
+	ov.loaded = 0
+	ov._pad0 = 0
+	ov.total_events = 0
+	ov.insn_events = 0
+	ov.branch_events = 0
+	ov.mem_events = 0
+	ov.insn_hits_cnt = 0
+	ov.func_hits_cnt = 0
+	ov.edge_cnt = 0
+	ov.type_cnt = 0
+	ov.resolved_ind = 0
+	ov.hot_funcs = 0
+	ov.insn_hits_buf.ptr = 0 as *u8
+	ov.insn_hits_buf.len = 0
+	ov.insn_hits_buf.cap = 0
+	ov.func_hits_buf.ptr = 0 as *u8
+	ov.func_hits_buf.len = 0
+	ov.func_hits_buf.cap = 0
+	ov.edges_buf.ptr = 0 as *u8
+	ov.edges_buf.len = 0
+	ov.edges_buf.cap = 0
+	ov.types_buf.ptr = 0 as *u8
+	ov.types_buf.len = 0
+	ov.types_buf.cap = 0
+	if not wb.db_init(&ov.insn_hits_buf) then corr_free(ov) return false end
+	if not wb.db_init(&ov.func_hits_buf) then corr_free(ov) return false end
+	if not wb.db_init(&ov.edges_buf) then corr_free(ov) return false end
+	if not wb.db_init(&ov.types_buf) then corr_free(ov) return false end
+	return true
+end
+
+export function corr_free(ov: *TraceOverlay)
+	wb.db_free(&ov.insn_hits_buf)
+	wb.db_free(&ov.func_hits_buf)
+	wb.db_free(&ov.edges_buf)
+	wb.db_free(&ov.types_buf)
+	ov.loaded = 0
+	ov.total_events = 0
+	ov.insn_events = 0
+	ov.branch_events = 0
+	ov.mem_events = 0
+	ov.insn_hits_cnt = 0
+	ov.func_hits_cnt = 0
+	ov.edge_cnt = 0
+	ov.type_cnt = 0
+	ov.resolved_ind = 0
+	ov.hot_funcs = 0
+end
+
+function _ov_reset_for_ingest(ov: *TraceOverlay, a: *const anal.AnalysisCtx): bool
+	ov.loaded = 0
+	ov.total_events = 0
+	ov.insn_events = 0
+	ov.branch_events = 0
+	ov.mem_events = 0
+	ov.edge_cnt = 0
+	ov.type_cnt = 0
+	ov.resolved_ind = 0
+	ov.hot_funcs = 0
+	wb.db_reset(&ov.insn_hits_buf)
+	wb.db_reset(&ov.func_hits_buf)
+	wb.db_reset(&ov.edges_buf)
+	wb.db_reset(&ov.types_buf)
+	local icnt: u64 = a.insn_cnt
+	local fcnt: u64 = a.func_cnt
+	ov.insn_hits_cnt = icnt
+	ov.func_hits_cnt = fcnt
+	if icnt > 0 then
+		local ibytes: u64 = icnt * 8
+		if not wb.db_ensure(&ov.insn_hits_buf, ibytes) then return false end
+		ov.insn_hits_buf.len = ibytes
+		local iarr: *u64 = ov.insn_hits_buf.ptr as *u64
+		local i: u64 = 0
+		while i < icnt do
+			iarr[i] = 0
+			i = i + 1
+		end
+	end
+	if fcnt > 0 then
+		local fbytes: u64 = fcnt * 8
+		if not wb.db_ensure(&ov.func_hits_buf, fbytes) then return false end
+		ov.func_hits_buf.len = fbytes
+		local farr: *u64 = ov.func_hits_buf.ptr as *u64
+		local i: u64 = 0
+		while i < fcnt do
+			farr[i] = 0
+			i = i + 1
+		end
+	end
+	return true
+end
+
+// ============================================================================
+// 2. Fast Query Helpers
+// ============================================================================
+
+export function corr_insn_hits(ov: *const TraceOverlay, insn_idx: u64): u64
+	if ov.loaded == 0 or insn_idx >= ov.insn_hits_cnt or (ov.insn_hits_buf.ptr as u64) == 0 then
+		return 0
+	end
+	local arr: *const u64 = ov.insn_hits_buf.ptr as *const u64
+	return arr[insn_idx]
+end
+
+export function corr_func_hits(ov: *const TraceOverlay, func_idx: u64): u64
+	if ov.loaded == 0 or func_idx >= ov.func_hits_cnt or (ov.func_hits_buf.ptr as u64) == 0 then
+		return 0
+	end
+	local arr: *const u64 = ov.func_hits_buf.ptr as *const u64
+	return arr[func_idx]
+end
+
+export function corr_bb_hits(ov: *const TraceOverlay, a: *const anal.AnalysisCtx, bb: *const anal.BbRec): u64
+	if ov.loaded == 0 or bb.insn_cnt == 0 then
+		return 0
+	end
+	local first: u64 = bb.first_insn as u64
+	local cnt: u64 = bb.insn_cnt as u64
+	if first >= a.insn_cnt then
+		return 0
+	end
+	local lim: u64 = first + cnt
+	if lim > a.insn_cnt then
+		lim = a.insn_cnt
+	end
+	local best: u64 = 0
+	local idx: u64 = first
+	while idx < lim do
+		local h: u64 = corr_insn_hits(ov, idx)
+		if h > best then
+			best = h
+		end
+		idx = idx + 1
+	end
+	return best
+end
+
+export function corr_edge_at(ov: *const TraceOverlay, idx: u64): *DynEdge
+	if idx >= ov.edge_cnt or (ov.edges_buf.ptr as u64) == 0 then
+		return 0 as *DynEdge
+	end
+	local base: *DynEdge = ov.edges_buf.ptr as *DynEdge
+	return &base[idx]
+end
+
+export function corr_find_edges_from(ov: *const TraceOverlay, from_va: u64): (u64, u64)
+	local n: u64 = ov.edge_cnt
+	if n == 0 or (ov.edges_buf.ptr as u64) == 0 then
+		return 0, 0
+	end
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local ed: *DynEdge = corr_edge_at(ov, mid)
+		if ed.from_va < from_va then lo = mid + 1 else hi = mid end
+	end
+	local beg_p: u64 = lo
+	hi = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local ed: *DynEdge = corr_edge_at(ov, mid)
+		if ed.from_va <= from_va then lo = mid + 1 else hi = mid end
+	end
+	return beg_p, lo
+end
+
+export function corr_type_at(ov: *const TraceOverlay, idx: u64): *DynTypeHint
+	if idx >= ov.type_cnt or (ov.types_buf.ptr as u64) == 0 then
+		return 0 as *DynTypeHint
+	end
+	local base: *DynTypeHint = ov.types_buf.ptr as *DynTypeHint
+	return &base[idx]
+end
+
+export function corr_find_type_at(ov: *const TraceOverlay, pc: u64): (bool, u64)
+	local n: u64 = ov.type_cnt
+	if n == 0 or (ov.types_buf.ptr as u64) == 0 then
+		return false, 0
+	end
+	local lo: u64 = 0
+	local hi: u64 = n
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local th: *DynTypeHint = corr_type_at(ov, mid)
+		if th.pc == pc then
+			return true, mid
+		elseif th.pc < pc then
+			lo = mid + 1
+		else
+			hi = mid
+		end
+	end
+	return false, 0
+end
+
+// ============================================================================
+// 3. Sorting & Deduplication (Iterative Heapsort, Zero Recursion)
+// ============================================================================
+
+function _edge_lt(a: *const DynEdge, b: *const DynEdge): bool
+	if a.from_va ~= b.from_va then return a.from_va < b.from_va end
+	if a.to_va ~= b.to_va then return a.to_va < b.to_va end
+	return a.kind < b.kind
+end
+
+function _swap_edge(arr: *DynEdge, ia: u64, ib: u64)
+	local f: u64 = arr[ia].from_va
+	local t: u64 = arr[ia].to_va
+	local h: u64 = arr[ia].hits
+	local k: u32 = arr[ia].kind
+	arr[ia].from_va = arr[ib].from_va
+	arr[ia].to_va = arr[ib].to_va
+	arr[ia].hits = arr[ib].hits
+	arr[ia].kind = arr[ib].kind
+	arr[ib].from_va = f
+	arr[ib].to_va = t
+	arr[ib].hits = h
+	arr[ib].kind = k
+end
+
+function _sift_down_edge(arr: *DynEdge, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		local af: u64 = arr[sw].from_va
+		local at: u64 = arr[sw].to_va
+		local ak: u32 = arr[sw].kind
+		local cf: u64 = arr[child].from_va
+		local ct: u64 = arr[child].to_va
+		local ck: u32 = arr[child].kind
+		if af < cf or (af == cf and (at < ct or (at == ct and ak < ck))) then
+			sw = child
+			af = cf
+			at = ct
+			ak = ck
+		end
+		local rch: u64 = child + 1
+		if rch < count then
+			local rf: u64 = arr[rch].from_va
+			local rt: u64 = arr[rch].to_va
+			local rk: u32 = arr[rch].kind
+			if af < rf or (af == rf and (at < rt or (at == rt and ak < rk))) then
+				sw = rch
+			end
+		end
+		if sw == root then return end
+		local tf: u64 = arr[root].from_va
+		local tt: u64 = arr[root].to_va
+		local th: u64 = arr[root].hits
+		local tk: u32 = arr[root].kind
+		arr[root].from_va = arr[sw].from_va
+		arr[root].to_va = arr[sw].to_va
+		arr[root].hits = arr[sw].hits
+		arr[root].kind = arr[sw].kind
+		arr[sw].from_va = tf
+		arr[sw].to_va = tt
+		arr[sw].hits = th
+		arr[sw].kind = tk
+		root = sw
+	end
+end
+
+function _sort_and_dedup_edges(ov: *TraceOverlay)
+	local n: u64 = ov.edge_cnt
+	if n == 0 then return end
+	local arr: *DynEdge = ov.edges_buf.ptr as *DynEdge
+	if n > 1 then
+		local i: u64 = n >> 1
+		while i > 0 do
+			i = i - 1
+			_sift_down_edge(arr, i, n)
+		end
+		local end_i: u64 = n - 1
+		while end_i > 0 do
+			_swap_edge(arr, 0, end_i)
+			_sift_down_edge(arr, 0, end_i)
+			end_i = end_i - 1
+		end
+	end
+	// Merge identical (from_va, to_va) entries in-place
+	local w: u64 = 0
+	local r: u64 = 1
+	while r < n do
+		if arr[r].from_va == arr[w].from_va and arr[r].to_va == arr[w].to_va then
+			arr[w].hits = arr[w].hits + arr[r].hits
+			if arr[r].kind > arr[w].kind then
+				arr[w].kind = arr[r].kind
+			end
+		else
+			w = w + 1
+			if w ~= r then
+				arr[w].from_va = arr[r].from_va
+				arr[w].to_va = arr[r].to_va
+				arr[w].hits = arr[r].hits
+				arr[w].kind = arr[r].kind
+				arr[w]._pad0 = 0
+			end
+		end
+		r = r + 1
+	end
+	ov.edge_cnt = w + 1
+	ov.edges_buf.len = (w + 1) * 32
+end
+
+function _swap_type(arr: *DynTypeHint, ia: u64, ib: u64)
+	local pc: u64 = arr[ia].pc
+	local hits: u64 = arr[ia].hits
+	local mn: u64 = arr[ia].min_val
+	local mx: u64 = arr[ia].max_val
+	local sa: u64 = arr[ia].sample_addr
+	local asz: u32 = arr[ia].access_size
+	local pf: u32 = arr[ia].prov_flags
+	local am: u32 = arr[ia].align_mask
+	arr[ia].pc = arr[ib].pc
+	arr[ia].hits = arr[ib].hits
+	arr[ia].min_val = arr[ib].min_val
+	arr[ia].max_val = arr[ib].max_val
+	arr[ia].sample_addr = arr[ib].sample_addr
+	arr[ia].access_size = arr[ib].access_size
+	arr[ia].prov_flags = arr[ib].prov_flags
+	arr[ia].align_mask = arr[ib].align_mask
+	arr[ib].pc = pc
+	arr[ib].hits = hits
+	arr[ib].min_val = mn
+	arr[ib].max_val = mx
+	arr[ib].sample_addr = sa
+	arr[ib].access_size = asz
+	arr[ib].prov_flags = pf
+	arr[ib].align_mask = am
+end
+
+function _sift_down_type(arr: *DynTypeHint, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		if arr[sw].pc < arr[child].pc then sw = child end
+		if (child + 1) < count and arr[sw].pc < arr[child + 1].pc then sw = child + 1 end
+		if sw == root then return end
+		_swap_type(arr, root, sw)
+		root = sw
+	end
+end
+
+function _sort_and_dedup_types(ov: *TraceOverlay)
+	local n: u64 = ov.type_cnt
+	if n == 0 then return end
+	local arr: *DynTypeHint = ov.types_buf.ptr as *DynTypeHint
+	if n > 1 then
+		local i: u64 = n >> 1
+		while i > 0 do
+			i = i - 1
+			_sift_down_type(arr, i, n)
+		end
+		local end_i: u64 = n - 1
+		while end_i > 0 do
+			_swap_type(arr, 0, end_i)
+			_sift_down_type(arr, 0, end_i)
+			end_i = end_i - 1
+		end
+	end
+	// Merge identical pc entries in-place
+	local w: u64 = 0
+	local r: u64 = 1
+	while r < n do
+		if arr[r].pc == arr[w].pc then
+			arr[w].hits = arr[w].hits + arr[r].hits
+			if arr[r].min_val < arr[w].min_val then arr[w].min_val = arr[r].min_val end
+			if arr[r].max_val > arr[w].max_val then arr[w].max_val = arr[r].max_val end
+			if arr[w].sample_addr == 0 and arr[r].sample_addr ~= 0 then
+				arr[w].sample_addr = arr[r].sample_addr
+			end
+			if arr[r].access_size > arr[w].access_size then
+				arr[w].access_size = arr[r].access_size
+			end
+			arr[w].prov_flags = arr[w].prov_flags | arr[r].prov_flags
+			arr[w].align_mask = arr[w].align_mask | arr[r].align_mask
+		else
+			w = w + 1
+			if w ~= r then
+				arr[w].pc = arr[r].pc
+				arr[w].hits = arr[r].hits
+				arr[w].min_val = arr[r].min_val
+				arr[w].max_val = arr[r].max_val
+				arr[w].sample_addr = arr[r].sample_addr
+				arr[w].access_size = arr[r].access_size
+				arr[w].prov_flags = arr[r].prov_flags
+				arr[w].align_mask = arr[r].align_mask
+				arr[w]._pad0 = 0
+			end
+		end
+		r = r + 1
+	end
+	ov.type_cnt = w + 1
+	ov.types_buf.len = (w + 1) * 56
+end
+
+function _sift_down_hot(arr: *HotFuncRec, start: u64, count: u64)
+	local root: u64 = start
+	while (root * 2 + 1) < count do
+		local child: u64 = root * 2 + 1
+		local sw: u64 = root
+		// Min-heap order so heapsort yields descending hits (tie-break ascending fidx)
+		local lt_c: bool = arr[child].hits < arr[sw].hits or (arr[child].hits == arr[sw].hits and arr[child].fidx > arr[sw].fidx)
+		if lt_c then sw = child end
+		if (child + 1) < count then
+			local lt_r: bool = arr[child + 1].hits < arr[sw].hits or (arr[child + 1].hits == arr[sw].hits and arr[child + 1].fidx > arr[sw].fidx)
+			if lt_r then sw = child + 1 end
+		end
+		if sw == root then return end
+		local tf: u64 = arr[root].fidx
+		local th: u64 = arr[root].hits
+		arr[root].fidx = arr[sw].fidx
+		arr[root].hits = arr[sw].hits
+		arr[sw].fidx = tf
+		arr[sw].hits = th
+		root = sw
+	end
+end
+
+// ============================================================================
+// 4. Event Correlation Engine
+// ============================================================================
+
+function _str_buf_va_sorted(img: *const ldr.BinaryImage): bool
+	local n: u64 = img.str_cnt
+	if n < 2 then
+		return true
+	end
+	if (img.str_buf.ptr as u64) == 0 then
+		return false
+	end
+	local i: u64 = 1
+	while i < n do
+		local cur: *ldr.ImgString = ldr.img_str_at(img, i)
+		local prev: *ldr.ImgString = ldr.img_str_at(img, i - 1)
+		if cur.va < prev.va then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+function _va_matches_string(img: *const ldr.BinaryImage, va: u64, sorted: bool): bool
+	if va == 0 or img.str_cnt == 0 then
+		return false
+	end
+	if (img.str_buf.ptr as u64) == 0 then
+		return false
+	end
+	if sorted then
+		local lo: u64 = 0
+		local hi: u64 = img.str_cnt
+		while lo < hi do
+			local mid: u64 = lo + ((hi - lo) >> 1)
+			local sr: *ldr.ImgString = ldr.img_str_at(img, mid)
+			if sr.va <= va then
+				lo = mid + 1
+			else
+				hi = mid
+			end
+		end
+		if lo == 0 then
+			return false
+		end
+		local j: u64 = lo - 1
+		while true do
+			local sr2: *ldr.ImgString = ldr.img_str_at(img, j)
+			if sr2.va <= va and (va - sr2.va) < (sr2.len as u64) then
+				return true
+			end
+			if sr2.va < va or j == 0 then
+				return false
+			end
+			j = j - 1
+		end
+	end
+	local i: u64 = 0
+	while i < img.str_cnt do
+		local sr: *ldr.ImgString = ldr.img_str_at(img, i)
+		if sr.va <= va and (va - sr.va) < (sr.len as u64) then
+			return true
+		end
+		i = i + 1
+	end
+	return false
+end
+
+function _va_is_func_entry(a: *const anal.AnalysisCtx, va: u64): bool
+	if va == 0 or a.func_cnt == 0 then
+		return false
+	end
+	local fok: bool, fidx: u64 = anal.anal_find_func_va(a, va)
+	if not fok then
+		return false
+	end
+	local f: *anal.FuncRec = anal.anal_func_at(a, fidx)
+	return f.va == va
+end
+
+function _actor_get_prev(st: *IngestState, actor_id: u32): (bool, u64)
+	if st.has_last ~= 0 and st.last_actor == actor_id and st.last_idx < st.actor_cnt then
+		local arr: *ActorState = st.actors_buf.ptr as *ActorState
+		local ppc: u64 = arr[st.last_idx].prev_pc
+		return ppc ~= 0, ppc
+	end
+	local arr: *ActorState = st.actors_buf.ptr as *ActorState
+	local i: u64 = 0
+	while i < st.actor_cnt do
+		if arr[i].actor_id == actor_id then
+			st.last_actor = actor_id
+			st.has_last = 1
+			st.last_idx = i
+			local ppc: u64 = arr[i].prev_pc
+			return ppc ~= 0, ppc
+		end
+		i = i + 1
+	end
+	return false, 0
+end
+
+function _actor_set_prev(st: *IngestState, actor_id: u32, pc: u64)
+	if st.has_last ~= 0 and st.last_actor == actor_id and st.last_idx < st.actor_cnt then
+		local arr: *ActorState = st.actors_buf.ptr as *ActorState
+		arr[st.last_idx].prev_pc = pc
+		return
+	end
+	local arr: *ActorState = st.actors_buf.ptr as *ActorState
+	local i: u64 = 0
+	while i < st.actor_cnt do
+		if arr[i].actor_id == actor_id then
+			arr[i].prev_pc = pc
+			st.last_actor = actor_id
+			st.has_last = 1
+			st.last_idx = i
+			return
+		end
+		i = i + 1
+	end
+	local rec: ActorState
+	rec.actor_id = actor_id
+	rec._pad0 = 0
+	rec.prev_pc = pc
+	if wb.db_push_bytes(&st.actors_buf, &rec as *const u8, 16) then
+		st.last_actor = actor_id
+		st.has_last = 1
+		st.last_idx = st.actor_cnt
+		st.actor_cnt = st.actor_cnt + 1
+	end
+end
+
+function _push_edge(ov: *TraceOverlay, from_va: u64, to_va: u64, kind: u32)
+	if from_va == 0 or to_va == 0 then
+		return
+	end
+	if ov.edge_cnt > 0 then
+		local arr: *DynEdge = ov.edges_buf.ptr as *DynEdge
+		local last: *DynEdge = &arr[ov.edge_cnt - 1]
+		if last.from_va == from_va and last.to_va == to_va then
+			last.hits = last.hits + 1
+			if kind > last.kind then last.kind = kind end
+			return
+		end
+	end
+	local ed: DynEdge
+	ed.from_va = from_va
+	ed.to_va = to_va
+	ed.hits = 1
+	ed.kind = kind
+	ed._pad0 = 0
+	if wb.db_push_bytes(&ov.edges_buf, &ed as *const u8, 32) then
+		ov.edge_cnt = ov.edge_cnt + 1
+	end
+end
+
+function _push_type_hint(ov: *TraceOverlay, pc: u64, val: u64, addr: u64, asz: u32, pflags: u32)
+	if pc == 0 then
+		return
+	end
+	local amask: u32 = (addr & 0xffffffff) as u32
+	if ov.type_cnt > 0 then
+		local arr: *DynTypeHint = ov.types_buf.ptr as *DynTypeHint
+		local last: *DynTypeHint = &arr[ov.type_cnt - 1]
+		if last.pc == pc then
+			last.hits = last.hits + 1
+			if val < last.min_val then last.min_val = val end
+			if val > last.max_val then last.max_val = val end
+			if last.sample_addr == 0 and addr ~= 0 then last.sample_addr = addr end
+			if asz > last.access_size then last.access_size = asz end
+			last.prov_flags = last.prov_flags | pflags
+			last.align_mask = last.align_mask | amask
+			return
+		end
+	end
+	local th: DynTypeHint
+	th.pc = pc
+	th.hits = 1
+	th.min_val = val
+	th.max_val = val
+	th.sample_addr = addr
+	th.access_size = asz
+	th.prov_flags = pflags
+	th.align_mask = amask
+	th._pad0 = 0
+	if wb.db_push_bytes(&ov.types_buf, &th as *const u8, 56) then
+		ov.type_cnt = ov.type_cnt + 1
+	end
+end
+
+function _process_event(st: *IngestState, ev: *const KtrEv)
+	local img: *const ldr.BinaryImage = st.img
+	local a: *const anal.AnalysisCtx = st.a
+	local ov: *TraceOverlay = st.ov
+	ov.total_events = ov.total_events + 1
+	if ev.kind == EVT_CPU_INSN then
+		ov.insn_events = ov.insn_events + 1
+		local iok: bool, iidx: u64 = anal.anal_find_insn_va(a, ev.pc)
+		if iok and iidx < ov.insn_hits_cnt then
+			local iarr: *u64 = ov.insn_hits_buf.ptr as *u64
+			iarr[iidx] = iarr[iidx] + 1
+		end
+		local fok: bool, fidx: u64 = anal.anal_find_func_va(a, ev.pc)
+		if fok and fidx < ov.func_hits_cnt then
+			local farr: *u64 = ov.func_hits_buf.ptr as *u64
+			farr[fidx] = farr[fidx] + 1
+		end
+		local hprev: bool, prev_pc: u64 = _actor_get_prev(st, ev.actor_id)
+		if hprev and ev.pc ~= 0 then
+			local pok: bool, pidx: u64 = anal.anal_find_insn_va(a, prev_pc)
+			if pok then
+				local pd: *semir.DecInsn = anal.anal_insn_at(a, pidx)
+				if pd.cf == 4 then
+					_push_edge(ov, prev_pc, ev.pc, XREF_DYN_CALL)
+				elseif pd.cf == 5 then
+					_push_edge(ov, prev_pc, ev.pc, XREF_DYN_JMP)
+				end
+			end
+		end
+		_actor_set_prev(st, ev.actor_id, ev.pc)
+	elseif ev.kind == EVT_BRANCH then
+		ov.branch_events = ov.branch_events + 1
+		if ev.pc ~= 0 and ev.value ~= 0 then
+			local ekind: u32 = XREF_BRANCH_OBS
+			local pok: bool, pidx: u64 = anal.anal_find_insn_va(a, ev.pc)
+			if pok then
+				local pd: *semir.DecInsn = anal.anal_insn_at(a, pidx)
+				if pd.cf == 4 then
+					ekind = XREF_DYN_CALL
+				elseif pd.cf == 5 then
+					ekind = XREF_DYN_JMP
+				end
+			end
+			_push_edge(ov, ev.pc, ev.value, ekind)
+			if ekind == XREF_DYN_CALL or ekind == XREF_DYN_JMP then
+				// Avoid double-counting when the next EVT_CPU_INSN lands at ev.value
+				_actor_set_prev(st, ev.actor_id, 0)
+			end
+		end
+	elseif ev.kind == EVT_MEM_ACCESS then
+		ov.mem_events = ov.mem_events + 1
+		local pflags: u32 = 0
+		if (ev.evidence_flags & EVID_MEM_WRITE) ~= 0 then
+			pflags = pflags | PROV_WRITE
+		else
+			pflags = pflags | PROV_READ
+		end
+		if ev.addr < 4096 then
+			pflags = pflags | PROV_NULL_NEAR
+		end
+		local str_sorted: bool = st.str_sorted ~= 0
+		if _va_matches_string(img, ev.addr, str_sorted) or _va_matches_string(img, ev.value, str_sorted) then
+			pflags = pflags | PROV_RODATA_STR
+		end
+		if _va_is_func_entry(a, ev.addr) or _va_is_func_entry(a, ev.value) then
+			pflags = pflags | PROV_EXEC_FN
+		end
+		local addr_perms: u32 = ldr.img_va_perms(img, ev.addr)
+		if ((addr_perms & ldr.PERM_R) ~= 0) and ((addr_perms & ldr.PERM_X) == 0) then
+			pflags = pflags | PROV_DATA_SEC
+		end
+		local asz: u32 = (ev.aux & 0xffffffff) as u32
+		local pok: bool, pidx: u64 = anal.anal_find_insn_va(a, ev.pc)
+		if pok then
+			local pd: *semir.DecInsn = anal.anal_insn_at(a, pidx)
+			if (pd.mem_rw & 4) ~= 0 then
+				pflags = pflags | PROV_STACK
+			end
+			if asz == 0 and pd.width > 0 then
+				asz = pd.width as u32
+			end
+		end
+		if ev.addr >= 4096 and (pflags & (PROV_STACK | PROV_RODATA_STR | PROV_DATA_SEC | PROV_EXEC_FN)) == 0 then
+			pflags = pflags | PROV_HEAP_EXT
+		end
+		_push_type_hint(ov, ev.pc, ev.value, ev.addr, asz, pflags)
+	elseif ev.kind == EVT_LOSS then
+		if ev.actor_id == 0 then
+			local arr: *ActorState = st.actors_buf.ptr as *ActorState
+			local ai: u64 = 0
+			while ai < st.actor_cnt do
+				arr[ai].prev_pc = 0
+				ai = ai + 1
+			end
+			st.has_last = 0
+			st.last_idx = 0
+		else
+			_actor_set_prev(st, ev.actor_id, 0)
+		end
+	end
+end
+
+// ============================================================================
+// 5. Portable KTR v1 Columnar & LZ4 Decoder
+// ============================================================================
+
+function _uleb128_dec(buf: *const u8, pos: u64, end_pos: u64): (u64, u64)
+	local acc: u64 = 0
+	local shift: u64 = 0
+	local cur: u64 = pos
+	while cur < end_pos and shift < 64 do
+		local b: u8 = buf[cur]
+		cur = cur + 1
+		local part: u64 = ((b & 0x7f) as u64) << shift
+		acc = acc | part
+		if (b & 0x80) == 0 then
+			return acc, cur
+		end
+		shift = shift + 7
+	end
+	return 0, 0
+end
+
+function _zigzag_dec(z: u64): u64
+	local neg_mask: u64 = (0 as u64) - (z & 1)
+	return (z >> 1) ^ neg_mask
+end
+
+function _col_width(col_id: u64): u64
+	if col_id == 0 or col_id == 1 then return 2 end
+	if col_id == 4 or col_id == 5 then return 4 end
+	return 8
+end
+
+function _ev_set_col(ev: *KtrEv, col_id: u64, v: u64)
+	if col_id == 0 then ev.kind = v as u16
+	elseif col_id == 1 then ev.evidence_flags = v as u16
+	elseif col_id == 2 then ev.source_seq = v
+	elseif col_id == 3 then ev.local_tick = v
+	elseif col_id == 4 then ev.actor_id = v as u32
+	elseif col_id == 5 then ev.addr_space_id = v as u32
+	elseif col_id == 6 then ev.pc = v
+	elseif col_id == 7 then ev.addr = v
+	elseif col_id == 8 then ev.value = v
+	elseif col_id == 9 then ev.aux = v
+	end
+end
+
+function _decode_col_slice(src: *const u8, s_off: u64, s_end: u64, col_spec: u64, out_evs: *KtrEv, cnt: u64): bool
+	local col_id: u64 = col_spec & 0xffff
+	local col_codec: u16 = ((col_spec >> 16) & 0xffff) as u16
+	local stride: u64 = (col_spec >> 32) & 0xffff
+	local width: u64 = _col_width(col_id)
+	if cnt == 0 then return true end
+	if s_off > s_end then return false end
+	local slen: u64 = s_end - s_off
+	if col_codec == KTR_CODEC_RAW then
+		if cnt > (slen / width) then return false end
+		local cur: u64 = s_off
+		local i: u64 = 0
+		while i < cnt do
+			local v: u64 = 0
+			if width == 2 then
+				v = wb.rd_u16(src, cur) as u64
+				cur = cur + 2
+			elseif width == 4 then
+				v = wb.rd_u32(src, cur) as u64
+				cur = cur + 4
+			else
+				v = wb.rd_u64(src, cur)
+				cur = cur + 8
+			end
+			_ev_set_col(&out_evs[i], col_id, v)
+			i = i + 1
+		end
+		return true
+	elseif col_codec == KTR_CODEC_RLE then
+		if width ~= 2 and width ~= 4 then return false end
+		local cur: u64 = s_off
+		local i: u64 = 0
+		while i < cnt do
+			local rlen: u64, nxt: u64 = _uleb128_dec(src, cur, s_end)
+			if nxt == 0 or rlen == 0 or rlen > (cnt - i) then return false end
+			cur = nxt
+			if width > (s_end - cur) then return false end
+			local v: u64 = 0
+			if width == 2 then
+				v = wb.rd_u16(src, cur) as u64
+				cur = cur + 2
+			else
+				v = wb.rd_u32(src, cur) as u64
+				cur = cur + 4
+			end
+			local k: u64 = 0
+			while k < rlen do
+				_ev_set_col(&out_evs[i + k], col_id, v)
+				k = k + 1
+			end
+			i = i + rlen
+		end
+		return true
+	elseif col_codec == KTR_CODEC_VARINT_DELTA then
+		if width ~= 8 then return false end
+		local cur: u64 = s_off
+		local prev: u64 = 0
+		local blk_rem: u64 = 0
+		local i: u64 = 0
+		while i < cnt do
+			local need_base: bool = (i == 0) or (stride > 0 and blk_rem == 0)
+			if need_base then
+				if (s_end - cur) < 8 then return false end
+				prev = wb.rd_u64(src, cur)
+				cur = cur + 8
+				_ev_set_col(&out_evs[i], col_id, prev)
+				if stride > 0 then blk_rem = stride - 1 end
+			else
+				local z: u64, nxt: u64 = _uleb128_dec(src, cur, s_end)
+				if nxt == 0 then return false end
+				cur = nxt
+				prev = prev + _zigzag_dec(z)
+				_ev_set_col(&out_evs[i], col_id, prev)
+				if stride > 0 then blk_rem = blk_rem - 1 end
+			end
+			i = i + 1
+		end
+		return true
+	end
+	return false
+end
+
+function _process_raw_events(st: *IngestState, src: *const u8, slen: u64): bool
+	if (slen & 63) ~= 0 then
+		return false
+	end
+	local cnt: u64 = slen >> 6
+	local i: u64 = 0
+	while i < cnt do
+		local off: u64 = i << 6
+		local ev: KtrEv
+		ev.kind = wb.rd_u16(src, off + 0)
+		ev.evidence_flags = wb.rd_u16(src, off + 2)
+		ev.source_id = wb.rd_u32(src, off + 4)
+		ev.source_seq = wb.rd_u64(src, off + 8)
+		ev.local_tick = wb.rd_u64(src, off + 16)
+		ev.actor_id = wb.rd_u32(src, off + 24)
+		ev.addr_space_id = wb.rd_u32(src, off + 28)
+		ev.pc = wb.rd_u64(src, off + 32)
+		ev.addr = wb.rd_u64(src, off + 40)
+		ev.value = wb.rd_u64(src, off + 48)
+		ev.aux = wb.rd_u64(src, off + 56)
+		_process_event(st, &ev)
+		i = i + 1
+	end
+	return true
+end
+
+function _decode_columnar_batch(st: *IngestState, pay: *const u8, plen: u64): bool
+	if plen < 176 then
+		return false
+	end
+	local num_events: u64 = wb.rd_u32(pay, 0) as u64
+	local num_cols: u64 = wb.rd_u16(pay, 4) as u64
+	local restart_stride: u64 = wb.rd_u16(pay, 6) as u64
+	local bflags: u32 = wb.rd_u32(pay, 8)
+	local skip_count: u64 = wb.rd_u32(pay, 12) as u64
+	if num_cols ~= KTR_NUM_COLS then
+		return false
+	end
+	if num_events == 0 then
+		return false
+	end
+	if (bflags & KTR_BATCH_HAS_SKIP) ~= 0 and restart_stride == 0 then
+		return false
+	end
+	if num_events > (0xffffffffffffffff / 64) then
+		return false
+	end
+	local need_bytes: u64 = num_events * 64
+	// Bound untrusted allocation relative to the payload before allocating/zeroing.
+	local max_need: u64 = 0xffffffffffffffff
+	if plen <= ((0xffffffffffffffff - 65536) / 256) then
+		max_need = plen * 256 + 65536
+	end
+	if need_bytes > max_need then
+		return false
+	end
+	wb.db_reset(&st.ev_scratch)
+	if not wb.db_ensure(&st.ev_scratch, need_bytes) then
+		return false
+	end
+	st.ev_scratch.len = need_bytes
+	local ev_arr: *KtrEv = st.ev_scratch.ptr as *KtrEv
+	// Zero-init events buffer
+	local zwords: *u64 = st.ev_scratch.ptr as *u64
+	local zcnt: u64 = num_events * 8
+	local zi: u64 = 0
+	while zi < zcnt do
+		zwords[zi] = 0
+		zi = zi + 1
+	end
+
+	if (bflags & KTR_BATCH_BLOCK_INTERLEAVED) ~= 0 then
+		if skip_count == 0 or restart_stride == 0 then
+			return false
+		end
+		if skip_count * restart_stride < num_events then
+			return false
+		end
+		local skip_base: u64 = 176
+		if skip_count > ((plen - skip_base) / 64) then
+			return false
+		end
+		local blk: u64 = 0
+		while blk < skip_count do
+			local first_ev: u64 = blk * restart_stride
+			if first_ev >= num_events then break end
+			local blk_cnt: u64 = num_events - first_ev
+			if blk_cnt > restart_stride then blk_cnt = restart_stride end
+			local sk_off: u64 = skip_base + blk * 64
+			local col: u64 = 0
+			while col < KTR_NUM_COLS do
+				local raw_off: u32 = wb.rd_u32(pay, sk_off + 16 + col * 4)
+				local is_raw: u32 = (raw_off >> 31) & 1
+				local s_off: u64 = (raw_off & 0x7fffffff) as u64
+				local e_off: u64 = plen
+				if (col + 1) < KTR_NUM_COLS then
+					e_off = (wb.rd_u32(pay, sk_off + 16 + (col + 1) * 4) & 0x7fffffff) as u64
+				elseif (blk + 1) < skip_count then
+					e_off = (wb.rd_u32(pay, sk_off + 64 + 16) & 0x7fffffff) as u64
+				end
+				if s_off >= e_off or e_off > plen then
+					return false
+				end
+				local ccodec: u16 = KTR_CODEC_RAW
+				if is_raw == 0 then
+					ccodec = wb.rd_u16(pay, 16 + col * 16 + 2)
+				end
+				local cspec: u64 = col | ((ccodec as u64) << 16)
+				if not _decode_col_slice(pay, s_off, e_off, cspec, &ev_arr[first_ev], blk_cnt) then
+					return false
+				end
+				col = col + 1
+			end
+			blk = blk + 1
+		end
+	else
+		local stride_arg: u64 = 0
+		if (bflags & KTR_BATCH_HAS_SKIP) ~= 0 then
+			stride_arg = restart_stride
+		end
+		local col: u64 = 0
+		while col < KTR_NUM_COLS do
+			local desc_off: u64 = 16 + col * 16
+			local ccodec: u16 = wb.rd_u16(pay, desc_off + 2)
+			local coff: u64 = wb.rd_u32(pay, desc_off + 4) as u64
+			local cbytes: u64 = wb.rd_u32(pay, desc_off + 8) as u64
+			if coff > plen or cbytes > (plen - coff) then
+				return false
+			end
+			local cspec: u64 = col | ((ccodec as u64) << 16) | (stride_arg << 32)
+			if not _decode_col_slice(pay, coff, coff + cbytes, cspec, ev_arr, num_events) then
+				return false
+			end
+			col = col + 1
+		end
+	end
+
+	local ei: u64 = 0
+	while ei < num_events do
+		_process_event(st, &ev_arr[ei])
+		ei = ei + 1
+	end
+	return true
+end
+
+function _decode_lz4_chunk(st: *IngestState, pay: *const u8, plen: u64, raw_bytes: u64): bool
+	// Case A: standard KTR v1 LZ4 payload = u32 num_events + LZ4 block of num_events*64 bytes
+	if plen >= 4 then
+		local hdr_n: u64 = wb.rd_u32(pay, 0) as u64
+		local is_case_a: bool = raw_bytes == 0
+		if hdr_n > 0 and hdr_n <= (0xffffffffffffffff / 64) and raw_bytes == hdr_n * 64 then
+			is_case_a = true
+		end
+		if is_case_a then
+			if hdr_n == 0 or hdr_n > (0xffffffffffffffff / 64) then
+				return false
+			end
+			if plen <= (0xffffffffffffffff / 16) and hdr_n > plen * 16 then
+				return false
+			end
+			local dst_cap: u64 = hdr_n * 64
+			if plen <= (0xffffffffffffffff / 256) and dst_cap > plen * 256 then
+				return false
+			end
+			wb.db_reset(&st.lz4_buf)
+			if not wb.db_ensure(&st.lz4_buf, dst_cap) then
+				return false
+			end
+			local dlen: usize, ok: bool = lz4.decompress(&pay[4], (plen - 4) as usize, st.lz4_buf.ptr, dst_cap as usize)
+			if not ok or (dlen as u64) ~= dst_cap then
+				return false
+			end
+			st.lz4_buf.len = dlen as u64
+			if not _process_raw_events(st, st.lz4_buf.ptr as *const u8, dlen as u64) then
+				return false
+			end
+			return true
+		end
+	end
+	// Case B: direct LZ4-compressed columnar batch or raw event array of size raw_bytes
+	if raw_bytes == 0 or plen == 0 then
+		return false
+	end
+	if plen <= (0xffffffffffffffff / 256) and raw_bytes > plen * 256 then
+		return false
+	end
+	wb.db_reset(&st.lz4_buf)
+	if not wb.db_ensure(&st.lz4_buf, raw_bytes) then
+		return false
+	end
+	local dlen: usize, ok: bool = lz4.decompress(pay, plen as usize, st.lz4_buf.ptr, raw_bytes as usize)
+	if not ok or (dlen as u64) == 0 then
+		return false
+	end
+	local nbytes: u64 = dlen as u64
+	st.lz4_buf.len = nbytes
+	if nbytes >= 176 and wb.rd_u16(st.lz4_buf.ptr as *const u8, 4) == (KTR_NUM_COLS as u16) then
+		return _decode_columnar_batch(st, st.lz4_buf.ptr as *const u8, nbytes)
+	end
+	if (nbytes & 63) == 0 then
+		return _process_raw_events(st, st.lz4_buf.ptr as *const u8, nbytes)
+	end
+	return false
+end
+
+function _ingest_ktr_binary(st: *IngestState, raw: *const u8, rlen: u64): bool
+	if rlen < 128 then
+		return false
+	end
+	if wb.rd_u32(raw, 0) ~= KTR_FILE_MAGIC then
+		return false
+	end
+	local ver_maj: u16 = wb.rd_u16(raw, 4)
+	if ver_maj ~= 1 then
+		return false
+	end
+	local fhdr_bytes: u64 = wb.rd_u32(raw, 8) as u64
+	if fhdr_bytes < 128 or fhdr_bytes > rlen then
+		return false
+	end
+
+	local pos: u64 = fhdr_bytes
+	local valid_chunks: u64 = 0
+	while pos < rlen do
+		if (rlen - pos) < 96 then
+			break
+		end
+		local cmagic: u32 = wb.rd_u32(raw, pos + 0)
+		if cmagic ~= KTR_CHUNK_MAGIC then
+			break
+		end
+		local chdr_bytes: u64 = wb.rd_u16(raw, pos + 4) as u64
+		if chdr_bytes ~= 96 then
+			break
+		end
+		local ckind: u16 = wb.rd_u16(raw, pos + 6)
+		local ccodec: u16 = wb.rd_u16(raw, pos + 8)
+		local cflags: u16 = wb.rd_u16(raw, pos + 10)
+		local stored_bytes: u64 = wb.rd_u64(raw, pos + 64)
+		local raw_bytes: u64 = wb.rd_u64(raw, pos + 72)
+
+		local pay_off: u64 = pos + chdr_bytes
+		if stored_bytes > (rlen - pay_off) then
+			// Truncated/torn tail: stop cleanly without crashing
+			break
+		end
+		if stored_bytes > (0xffffffffffffffff - 7) then
+			break
+		end
+		local padded: u64 = (stored_bytes + 7) & (~(7 as u64))
+		if padded > (rlen - pay_off) then
+			break
+		end
+
+		local next_pos: u64 = pay_off + padded
+		if (cflags & KTR_CFLAG_HAS_TRAILER) ~= 0 then
+			if (rlen - next_pos) < 24 then
+				break
+			end
+			if wb.rd_u32(raw, next_pos) ~= KTR_TRAILER_MAGIC then
+				break
+			end
+			next_pos = next_pos + 24
+		end
+
+		if ckind == KTR_CHUNK_END then
+			valid_chunks = valid_chunks + 1
+			pos = next_pos
+			break
+		end
+
+		if ckind == KTR_CHUNK_EVENT_COLUMNS then
+			if ccodec ~= KTR_CODEC_RAW and ccodec ~= KTR_CODEC_RLE and ccodec ~= KTR_CODEC_VARINT_DELTA and ccodec ~= KTR_CODEC_COLUMNAR and ccodec ~= KTR_CODEC_LZ4 then
+				return false
+			end
+			if stored_bytes > 0 then
+				local pay_ptr: *const u8 = &raw[pay_off]
+				local dec_ok: bool = false
+				if ccodec == KTR_CODEC_RAW then
+					dec_ok = _process_raw_events(st, pay_ptr, stored_bytes)
+				elseif ccodec == KTR_CODEC_RLE or ccodec == KTR_CODEC_VARINT_DELTA or ccodec == KTR_CODEC_COLUMNAR then
+					dec_ok = _decode_columnar_batch(st, pay_ptr, stored_bytes)
+				else
+					dec_ok = _decode_lz4_chunk(st, pay_ptr, stored_bytes, raw_bytes)
+				end
+				if not dec_ok then
+					return false
+				end
+			end
+		end
+
+		valid_chunks = valid_chunks + 1
+		pos = next_pos
+	end
+
+	return valid_chunks > 0 or pos == rlen
+end
+
+// ============================================================================
+// 6. JSONL Event Trace Fallback Parser
+// ============================================================================
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 13 or c == 10
+end
+
+function _skip_ws(raw: *const u8, pos: u64, lim: u64): u64
+	local p: u64 = pos
+	while p < lim and _is_ws(raw[p]) do
+		p = p + 1
+	end
+	return p
+end
+
+function _parse_json_str_span(raw: *const u8, pos: u64, lim: u64): (bool, u64)
+	if pos >= lim or raw[pos] ~= 34 then
+		return false, pos
+	end
+	local p: u64 = pos + 1
+	while p < lim do
+		local c: u8 = raw[p]
+		if c == 92 then
+			p = p + 2
+		elseif c == 34 then
+			return true, p
+		else
+			p = p + 1
+		end
+	end
+	return false, lim
+end
+
+function _parse_json_val_u64(raw: *const u8, pos: u64, lim: u64, out_val: *u64): (bool, u64)
+	local p: u64 = _skip_ws(raw, pos, lim)
+	out_val[0] = 0
+	if p >= lim then return false, p end
+	if raw[p] == 34 then
+		local okq: bool, qend: u64 = _parse_json_str_span(raw, p, lim)
+		if not okq then return false, lim end
+		local okv: bool, val: u64 = wb.parse_u64_hex_or_dec(&raw[p + 1], qend - (p + 1))
+		out_val[0] = val
+		return okv, qend + 1
+	end
+	local s: u64 = p
+	while p < lim do
+		local c: u8 = raw[p]
+		if c == 44 or c == 125 or _is_ws(c) then
+			break
+		end
+		p = p + 1
+	end
+	local okv: bool, val: u64 = wb.parse_u64_hex_or_dec(&raw[s], p - s)
+	out_val[0] = val
+	return okv, p
+end
+
+function _parse_jsonl_line(raw: *const u8, lstart: u64, lend: u64, out_ev: *KtrEv): bool
+	local p: u64 = _skip_ws(raw, lstart, lend)
+	if p >= lend or raw[p] ~= 123 then
+		return false
+	end
+	out_ev.kind = 0
+	out_ev.evidence_flags = 0
+	out_ev.source_id = 0
+	out_ev.source_seq = 0
+	out_ev.local_tick = 0
+	out_ev.actor_id = 0
+	out_ev.addr_space_id = 1
+	out_ev.pc = 0
+	out_ev.addr = 0
+	out_ev.value = 0
+	out_ev.aux = 0
+
+	p = p + 1
+	while p < lend do
+		p = _skip_ws(raw, p, lend)
+		if p >= lend or raw[p] == 125 then
+			break
+		end
+		if raw[p] == 44 then
+			p = p + 1
+			continue
+		end
+		if raw[p] ~= 34 then
+			return false
+		end
+		local okk: bool, kend: u64 = _parse_json_str_span(raw, p, lend)
+		if not okk then return false end
+		local kptr: *const u8 = &raw[p + 1]
+		local klen: u64 = kend - (p + 1)
+		p = _skip_ws(raw, kend + 1, lend)
+		if p >= lend or raw[p] ~= 58 then
+			return false
+		end
+		p = _skip_ws(raw, p + 1, lend)
+		if p >= lend then return false end
+
+		if wb.span_eq_cstr(kptr, klen, "kind" as *const u8) then
+			if raw[p] == 34 then
+				local okv: bool, vend: u64 = _parse_json_str_span(raw, p, lend)
+				if not okv then return false end
+				local vptr: *const u8 = &raw[p + 1]
+				local vlen: u64 = vend - (p + 1)
+				if wb.span_eq_cstr(vptr, vlen, "insn" as *const u8) then
+					out_ev.kind = EVT_CPU_INSN
+				elseif wb.span_eq_cstr(vptr, vlen, "branch" as *const u8) then
+					out_ev.kind = EVT_BRANCH
+				elseif wb.span_eq_cstr(vptr, vlen, "mem" as *const u8) then
+					out_ev.kind = EVT_MEM_ACCESS
+				end
+				p = vend + 1
+			else
+				local val: u64 = 0
+				local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+				if not okv then return false end
+				out_ev.kind = val as u16
+				p = np
+			end
+		elseif wb.span_eq_cstr(kptr, klen, "pc" as *const u8) then
+			local val: u64 = 0
+			local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+			if not okv then return false end
+			out_ev.pc = val
+			p = np
+		elseif wb.span_eq_cstr(kptr, klen, "addr" as *const u8) then
+			local val: u64 = 0
+			local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+			if not okv then return false end
+			out_ev.addr = val
+			p = np
+		elseif wb.span_eq_cstr(kptr, klen, "value" as *const u8) or wb.span_eq_cstr(kptr, klen, "target" as *const u8) then
+			local val: u64 = 0
+			local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+			if not okv then return false end
+			out_ev.value = val
+			p = np
+		elseif wb.span_eq_cstr(kptr, klen, "size" as *const u8) then
+			local val: u64 = 0
+			local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+			if not okv then return false end
+			out_ev.aux = val
+			p = np
+		elseif wb.span_eq_cstr(kptr, klen, "actor" as *const u8) or wb.span_eq_cstr(kptr, klen, "actor_id" as *const u8) then
+			local val: u64 = 0
+			local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+			if not okv then return false end
+			out_ev.actor_id = val as u32
+			p = np
+		elseif wb.span_eq_cstr(kptr, klen, "write" as *const u8) then
+			if (p + 4) <= lend and wb.span_eq_cstr(&raw[p], 4, "true" as *const u8) then
+				out_ev.evidence_flags = out_ev.evidence_flags | EVID_MEM_WRITE
+				p = p + 4
+			elseif (p + 5) <= lend and wb.span_eq_cstr(&raw[p], 5, "false" as *const u8) then
+				p = p + 5
+			else
+				local val: u64 = 0
+				local okv: bool, np: u64 = _parse_json_val_u64(raw, p, lend, &val)
+				if not okv then return false end
+				if val ~= 0 then
+					out_ev.evidence_flags = out_ev.evidence_flags | EVID_MEM_WRITE
+				end
+				p = np
+			end
+		else
+			// Skip unknown JSON value cleanly
+			if raw[p] == 34 then
+				local okv: bool, vend: u64 = _parse_json_str_span(raw, p, lend)
+				if not okv then return false end
+				p = vend + 1
+			else
+				while p < lend and raw[p] ~= 44 and raw[p] ~= 125 do
+					p = p + 1
+				end
+			end
+		end
+	end
+	return out_ev.kind ~= 0
+end
+
+function _ingest_jsonl(st: *IngestState, raw: *const u8, rlen: u64): bool
+	local p: u64 = 0
+	local parsed: u64 = 0
+	while p < rlen do
+		local lstart: u64 = p
+		while p < rlen and raw[p] ~= 10 do
+			p = p + 1
+		end
+		local lend: u64 = p
+		if p < rlen and raw[p] == 10 then
+			p = p + 1
+		end
+		local s: u64 = _skip_ws(raw, lstart, lend)
+		if s < lend then
+			local ev: KtrEv
+			if _parse_jsonl_line(raw, s, lend, &ev) then
+				_process_event(st, &ev)
+				parsed = parsed + 1
+			end
+		end
+	end
+	return parsed > 0
+end
+
+// ============================================================================
+// 7. Type Formatting & Project Annotation Enrichment
+// ============================================================================
+
+function _align_from_mask(mask: u32): u64
+	if mask == 0 then
+		return 1
+	end
+	local aln: u64 = 1
+	local m: u32 = mask
+	while (m & 1) == 0 and aln < 4096 do
+		aln = aln << 1
+		m = m >> 1
+	end
+	return aln
+end
+
+function _fmt_va_label(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, va: u64, out: *wb.DynBuf): bool
+	local fok: bool, fidx: u64 = anal.anal_find_func_va(a, va)
+	if fok then
+		local f: *anal.FuncRec = anal.anal_func_at(a, fidx)
+		if f.va == va and f.sym_idx >= 0 and (f.sym_idx as u64) < img.sym_cnt then
+			local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+			local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+			if wb.cstr_len(nm) > 0 then
+				return wb.db_push_cstr(out, nm)
+			end
+		end
+	end
+	local sok: bool, sidx: u64 = ldr.img_find_sym_at_va(img, va)
+	if sok and sidx < img.sym_cnt then
+		local sym2: *ldr.ImgSymbol = ldr.img_sym_at(img, sidx)
+		if sym2.va == va then
+			local nm2: *const u8 = ldr.img_pool_cstr(img, sym2.name_off)
+			if wb.cstr_len(nm2) > 0 then
+				return wb.db_push_cstr(out, nm2)
+			end
+		end
+	end
+	return wb.db_push_hex0x(out, va)
+end
+
+function _fmt_type_label(th: *const DynTypeHint, out: *wb.DynBuf): bool
+	if not wb.db_push_cstr(out, "OBSERVED " as *const u8) then return false end
+	if (th.prov_flags & PROV_RODATA_STR) ~= 0 then
+		if not wb.db_push_cstr(out, "*const char" as *const u8) then return false end
+	elseif (th.prov_flags & PROV_EXEC_FN) ~= 0 then
+		if not wb.db_push_cstr(out, "fn_ptr" as *const u8) then return false end
+	elseif (th.prov_flags & PROV_STACK) ~= 0 then
+		if not wb.db_push_cstr(out, "stack_var" as *const u8) then return false end
+	elseif (th.prov_flags & PROV_DATA_SEC) ~= 0 then
+		if not wb.db_push_cstr(out, "data_ptr" as *const u8) then return false end
+	elseif (th.prov_flags & PROV_HEAP_EXT) ~= 0 then
+		if not wb.db_push_cstr(out, "heap_ptr" as *const u8) then return false end
+	elseif (th.prov_flags & PROV_NULL_NEAR) ~= 0 then
+		if not wb.db_push_cstr(out, "null_near" as *const u8) then return false end
+	else
+		if not wb.db_push_cstr(out, "mem_val" as *const u8) then return false end
+	end
+	if th.access_size > 0 then
+		if not wb.db_push_cstr(out, " [" as *const u8) then return false end
+		if not wb.db_push_u64(out, th.access_size as u64) then return false end
+		if not wb.db_push_cstr(out, "B, align=" as *const u8) then return false end
+		if not wb.db_push_u64(out, _align_from_mask(th.align_mask)) then return false end
+		if not wb.db_push_u8(out, 93 as u8) then return false end
+	end
+	return true
+end
+
+function _apply_annotations(img: *ldr.BinaryImage, a: *const anal.AnalysisCtx, ov: *const TraceOverlay)
+	local tmp: wb.DynBuf
+	if not wb.db_init(&tmp) then
+		return
+	end
+	// Annotate resolved indirect call/jump sites with concise OBSERVED comments
+	local ei: u64 = 0
+	while ei < ov.edge_cnt do
+		local ed: *DynEdge = corr_edge_at(ov, ei)
+		local site_va: u64 = ed.from_va
+		local has_ind: bool = false
+		local is_call: bool = false
+		local ej: u64 = ei
+		while ej < ov.edge_cnt do
+			local e2: *DynEdge = corr_edge_at(ov, ej)
+			if e2.from_va ~= site_va then break end
+			if e2.kind == XREF_DYN_CALL then
+				has_ind = true
+				is_call = true
+			elseif e2.kind == XREF_DYN_JMP then
+				has_ind = true
+			end
+			ej = ej + 1
+		end
+		if has_ind then
+			wb.db_reset(&tmp)
+			if is_call then
+				wb.db_push_cstr(&tmp, "OBSERVED indirect call -> " as *const u8)
+			else
+				wb.db_push_cstr(&tmp, "OBSERVED indirect jmp -> " as *const u8)
+			end
+			local k: u64 = ei
+			local shown: u64 = 0
+			while k < ej do
+				local ek: *DynEdge = corr_edge_at(ov, k)
+				if ek.kind == XREF_DYN_CALL or ek.kind == XREF_DYN_JMP then
+					if shown > 0 then
+						wb.db_push_cstr(&tmp, ", " as *const u8)
+					end
+					_fmt_va_label(img, a, ek.to_va, &tmp)
+					wb.db_push_cstr(&tmp, " (" as *const u8)
+					wb.db_push_u64(&tmp, ek.hits)
+					wb.db_push_cstr(&tmp, "x)" as *const u8)
+					shown = shown + 1
+				end
+				k = k + 1
+			end
+			if tmp.len > 0 then
+				proj.proj_comment(img, site_va, tmp.ptr as *const u8, tmp.len)
+			end
+		end
+		ei = ej
+	end
+	// Annotate observed memory-access PCs with concise OBSERVED type hints
+	local ti: u64 = 0
+	while ti < ov.type_cnt do
+		local th: *DynTypeHint = corr_type_at(ov, ti)
+		wb.db_reset(&tmp)
+		_fmt_type_label(th, &tmp)
+		if tmp.len > 0 then
+			proj.proj_retype(img, th.pc, tmp.ptr as *const u8, tmp.len)
+		end
+		ti = ti + 1
+	end
+	wb.db_free(&tmp)
+end
+
+// ============================================================================
+// 8. Main Ingestion Entrypoint
+// ============================================================================
+
+export function corr_ingest_ktr(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, ov: *TraceOverlay, raw: *const u8, rlen: u64, apply_flags: u32): bool
+	if (raw as u64) == 0 or rlen == 0 then
+		return false
+	end
+	// Fast format detection before mutating overlay
+	local is_ktr: bool = rlen >= 4 and wb.rd_u32(raw, 0) == KTR_FILE_MAGIC
+	local is_jsonl: bool = false
+	if not is_ktr then
+		local first_nw: u64 = _skip_ws(raw, 0, rlen)
+		if first_nw < rlen and raw[first_nw] == 123 then
+			is_jsonl = true
+		else
+			return false
+		end
+	end
+	if not _ov_reset_for_ingest(ov, a) then
+		return false
+	end
+
+	local st: IngestState
+	st.img = img
+	st.a = a
+	st.ov = ov
+	st.actor_cnt = 0
+	st.last_actor = 0
+	st.has_last = 0
+	st.last_idx = 0
+	st.str_sorted = 0
+	st._pad1 = 0
+	if _str_buf_va_sorted(img) then
+		st.str_sorted = 1
+	end
+	st.actors_buf.ptr = 0 as *u8
+	st.actors_buf.len = 0
+	st.actors_buf.cap = 0
+	st.lz4_buf.ptr = 0 as *u8
+	st.lz4_buf.len = 0
+	st.lz4_buf.cap = 0
+	st.ev_scratch.ptr = 0 as *u8
+	st.ev_scratch.len = 0
+	st.ev_scratch.cap = 0
+	if not wb.db_init(&st.actors_buf) then return false end
+	if not wb.db_init(&st.lz4_buf) then wb.db_free(&st.actors_buf) return false end
+	if not wb.db_init(&st.ev_scratch) then
+		wb.db_free(&st.lz4_buf)
+		wb.db_free(&st.actors_buf)
+		return false
+	end
+
+	local ok: bool = false
+	if is_ktr then
+		ok = _ingest_ktr_binary(&st, raw, rlen)
+	elseif is_jsonl then
+		ok = _ingest_jsonl(&st, raw, rlen)
+	end
+	wb.db_free(&st.ev_scratch)
+	wb.db_free(&st.lz4_buf)
+	wb.db_free(&st.actors_buf)
+
+	if not ok then
+		ov.loaded = 0
+		return false
+	end
+
+	_sort_and_dedup_edges(ov)
+	_sort_and_dedup_types(ov)
+
+	// Compute hot_funcs count
+	local hf: u64 = 0
+	if ov.func_hits_cnt > 0 and (ov.func_hits_buf.ptr as u64) ~= 0 then
+		local farr: *const u64 = ov.func_hits_buf.ptr as *const u64
+		local fi: u64 = 0
+		while fi < ov.func_hits_cnt do
+			if farr[fi] > 0 then
+				hf = hf + 1
+			end
+			fi = fi + 1
+		end
+	end
+	ov.hot_funcs = hf
+
+	// Compute distinct resolved indirect branch/call sites
+	local rind: u64 = 0
+	local last_ind_va: u64 = 0
+	local have_last_ind: bool = false
+	local ei: u64 = 0
+	while ei < ov.edge_cnt do
+		local ed: *DynEdge = corr_edge_at(ov, ei)
+		if ed.kind == XREF_DYN_CALL or ed.kind == XREF_DYN_JMP then
+			if not have_last_ind or ed.from_va ~= last_ind_va then
+				rind = rind + 1
+				last_ind_va = ed.from_va
+				have_last_ind = true
+			end
+		end
+		ei = ei + 1
+	end
+	ov.resolved_ind = rind
+	ov.loaded = 1
+
+	if (apply_flags & 1) ~= 0 then
+		_apply_annotations(img, a, ov)
+	end
+	return true
+end
+
+// ============================================================================
+// 9. Structured JSON Report Emitter
+// ============================================================================
+
+function _emit_func_name_json(img: *const ldr.BinaryImage, f: *const anal.FuncRec, out: *wb.DynBuf): bool
+	if f.sym_idx >= 0 and (f.sym_idx as u64) < img.sym_cnt then
+		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
+		local nm: *const u8 = ldr.img_pool_cstr(img, sym.name_off)
+		if wb.cstr_len(nm) > 0 then
+			return wb.db_push_json_cstr(out, nm)
+		end
+	end
+	if not wb.db_push_u8(out, 34 as u8) then return false end
+	if not wb.db_push_cstr(out, "sub_" as *const u8) then return false end
+	if not wb.db_push_hex(out, f.va, 1) then return false end
+	return wb.db_push_u8(out, 34 as u8)
+end
+
+export function emit_correlate_json(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, ov: *const TraceOverlay, limit: u64, out: *wb.DynBuf): bool
+	local start_len: u64 = out.len
+	local failed: bool = false
+	defer do
+		if failed then
+			out.len = start_len
+		end
+	end
+	if not wb.db_push_cstr(out, "{\"total_events\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.total_events) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"insn_events\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.insn_events) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"branch_events\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.branch_events) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"mem_events\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.mem_events) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"hot_funcs\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.hot_funcs) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"total_funcs\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, a.func_cnt) then failed = true return false end
+	if not wb.db_push_cstr(out, ",\"resolved_indirect\":" as *const u8) then failed = true return false end
+	if not wb.db_push_u64(out, ov.resolved_ind) then failed = true return false end
+
+	local tmp: wb.DynBuf
+	if not wb.db_init(&tmp) then
+		failed = true
+		return false
+	end
+	defer wb.db_free(&tmp)
+
+	// dynamic_edges
+	if not wb.db_push_cstr(out, ",\"dynamic_edges\":[" as *const u8) then failed = true return false end
+	local elim: u64 = ov.edge_cnt
+	if limit > 0 and elim > limit then elim = limit end
+	local ei: u64 = 0
+	while ei < elim do
+		if ei > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then failed = true return false end
+		end
+		local ed: *DynEdge = corr_edge_at(ov, ei)
+		if not wb.db_push_cstr(out, "{\"from\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, ed.from_va) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"to\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, ed.to_va) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"to_name\":" as *const u8) then failed = true return false end
+		wb.db_reset(&tmp)
+		if not _fmt_va_label(img, a, ed.to_va, &tmp) then failed = true return false end
+		if not wb.db_push_json_str(out, tmp.ptr as *const u8, tmp.len) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"hits\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, ed.hits) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"kind\":" as *const u8) then failed = true return false end
+		if ed.kind == XREF_DYN_CALL then
+			if not wb.db_push_cstr(out, "\"dyn_call\"}" as *const u8) then failed = true return false end
+		elseif ed.kind == XREF_DYN_JMP then
+			if not wb.db_push_cstr(out, "\"dyn_jmp\"}" as *const u8) then failed = true return false end
+		else
+			if not wb.db_push_cstr(out, "\"branch\"}" as *const u8) then failed = true return false end
+		end
+		ei = ei + 1
+	end
+	if not wb.db_push_u8(out, 93 as u8) then failed = true return false end
+
+	// type_hints
+	if not wb.db_push_cstr(out, ",\"type_hints\":[" as *const u8) then failed = true return false end
+	local tlim: u64 = ov.type_cnt
+	if limit > 0 and tlim > limit then tlim = limit end
+	local ti: u64 = 0
+	while ti < tlim do
+		if ti > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then failed = true return false end
+		end
+		local th: *DynTypeHint = corr_type_at(ov, ti)
+		if not wb.db_push_cstr(out, "{\"pc\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, th.pc) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"hits\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, th.hits) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"size\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, th.access_size as u64) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"min\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, th.min_val) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"max\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, th.max_val) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"sample_addr\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, th.sample_addr) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"align\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, _align_from_mask(th.align_mask)) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"prov_flags\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, th.prov_flags as u64) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"type\":" as *const u8) then failed = true return false end
+		wb.db_reset(&tmp)
+		if not _fmt_type_label(th, &tmp) then failed = true return false end
+		if not wb.db_push_json_str(out, tmp.ptr as *const u8, tmp.len) then failed = true return false end
+		if not wb.db_push_u8(out, 125 as u8) then failed = true return false end
+		ti = ti + 1
+	end
+	if not wb.db_push_u8(out, 93 as u8) then failed = true return false end
+
+	// hot_functions (sorted descending by hits)
+	if not wb.db_push_cstr(out, ",\"hot_functions\":[" as *const u8) then failed = true return false end
+	local hbuf: wb.DynBuf
+	if not wb.db_init(&hbuf) then
+		failed = true
+		return false
+	end
+	defer wb.db_free(&hbuf)
+	local hcnt: u64 = 0
+	if ov.func_hits_cnt > 0 and (ov.func_hits_buf.ptr as u64) ~= 0 then
+		local farr: *const u64 = ov.func_hits_buf.ptr as *const u64
+		local fi: u64 = 0
+		while fi < ov.func_hits_cnt and fi < a.func_cnt do
+			if farr[fi] > 0 then
+				local hr: HotFuncRec
+				hr.fidx = fi
+				hr.hits = farr[fi]
+				if not wb.db_push_bytes(&hbuf, &hr as *const u8, 16) then failed = true return false end
+				hcnt = hcnt + 1
+			end
+			fi = fi + 1
+		end
+	end
+	if hcnt > 1 then
+		local harr: *HotFuncRec = hbuf.ptr as *HotFuncRec
+		local hi: u64 = hcnt >> 1
+		while hi > 0 do
+			hi = hi - 1
+			_sift_down_hot(harr, hi, hcnt)
+		end
+		local end_i: u64 = hcnt - 1
+		while end_i > 0 do
+			local tf: u64 = harr[0].fidx
+			local th: u64 = harr[0].hits
+			harr[0].fidx = harr[end_i].fidx
+			harr[0].hits = harr[end_i].hits
+			harr[end_i].fidx = tf
+			harr[end_i].hits = th
+			_sift_down_hot(harr, 0, end_i)
+			end_i = end_i - 1
+		end
+	end
+	local hlim: u64 = hcnt
+	if limit > 0 and hlim > limit then hlim = limit end
+	local harr2: *HotFuncRec = hbuf.ptr as *HotFuncRec
+	local hi2: u64 = 0
+	while hi2 < hlim do
+		if hi2 > 0 then
+			if not wb.db_push_u8(out, 44 as u8) then failed = true return false end
+		end
+		local f: *anal.FuncRec = anal.anal_func_at(a, harr2[hi2].fidx)
+		if not wb.db_push_cstr(out, "{\"va\":\"" as *const u8) then failed = true return false end
+		if not wb.db_push_hex0x(out, f.va) then failed = true return false end
+		if not wb.db_push_cstr(out, "\",\"name\":" as *const u8) then failed = true return false end
+		if not _emit_func_name_json(img, f, out) then failed = true return false end
+		if not wb.db_push_cstr(out, ",\"hits\":" as *const u8) then failed = true return false end
+		if not wb.db_push_u64(out, harr2[hi2].hits) then failed = true return false end
+		if not wb.db_push_u8(out, 125 as u8) then failed = true return false end
+		hi2 = hi2 + 1
+	end
+	if not wb.db_push_cstr(out, "]}" as *const u8) then failed = true return false end
+	return true
+end
+
+end
