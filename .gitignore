@@ -10,6 +10,8 @@
 /sapphire_fuzz
 /defogger
 /defogger-wb
+/defogger-remote
+/kdb
 /build/defogger/
 /hydro
 /build/hydro/

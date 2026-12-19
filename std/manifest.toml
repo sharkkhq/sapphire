@@ -5,2529 +5,3035 @@ stdlib_merkle = "b5305307515644cf229bbb427a81ff977ea63b211d55fccc0eb12d456190531
 [[module]]
 path = "std/abi/darwin.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "e831dba087158befff6f47ee4686d7c64473e8c862df852c6ee8ecc97d27ac57"
 
 [[module]]
 path = "std/abi/drm.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "a761b24d9dc54c75898086db508acae38b3ccd726810e7668aee7e2fe2fe2bef"
 
 [[module]]
 path = "std/abi/dxg.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "b2a5b98671c9a0f2087204e5951bf8fc4fb54443ba90e32f3c11dc712b8aa71d"
 
 [[module]]
 path = "std/abi/elf64.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "44eaeeba1d0887a44ca75fc85eb078ba609ddb908e13b04b32b1aa5cbe1f591e"
 
 [[module]]
 path = "std/abi/linux.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9"
 
 [[module]]
 path = "std/abi/macho64.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "9c044135c1c0678ee22a78f7f4f4730ae5ad5e6fcb0d862c8f066905c5647f97"
 
 [[module]]
 path = "std/abi/nvidia_rm.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "fe67a1ba64caf4176c6aa05f3bc2d75dbd9008a172833f23dbb830747602abeb"
 
 [[module]]
 path = "std/abi/pci.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "7fd381141eb27951fb91ea271e7a59f86fe9ac3801ceff9cae4a4caacda53d85"
 
 [[module]]
 path = "std/abi/pe64.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "6578bf07305dd88fe3a280cb379abb746e2771584240ec3dd9d0357806bbcf9a"
 
 [[module]]
 path = "std/abi/ruby_audio.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "c237fe162f1d3b2529533a040b11225e53fe02a916b1ff1c39dc036893662588"
 
 [[module]]
 path = "std/abi/uefi.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "cd0c20745ea51ce928fe74ac6a763b058d4f60ca3da8e1f6a8820b292a40f273"
 
 [[module]]
 path = "std/abi/version.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "7550e66fb423f39a2baa589d98bfe9e6bcd9793b3072b942dc34b2b08d402703"
 
 [[module]]
 path = "std/abi/wayland.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "bf47fe27a036efcf76e7722331f4501c4bad25ad4d40b5e5e547f802908cfc08"
 
 [[module]]
 path = "std/abi/win32.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4"
 
 [[module]]
 path = "std/abi/window.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "082fb79f0bb47d38b05fab4700e1f352bec9aef252b6b3d21cd57db78b92cf30"
 
 [[module]]
 path = "std/abi/x11.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "c37d907f6a15194efbcfb6fd205965a6d550d2fae74817dcc26dc4b4cd68f904"
 
 [[module]]
 path = "std/algo.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4f5331afd37a985ff792db3959038d2c22bab8772edcbefa3686c96ec3937507"
 
 [[module]]
 path = "std/alloc/seg.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0390787c94ae007480c0a9c079119a75529eafb57f8d433ea05ddd38d1658876"
 
 [[module]]
 path = "std/arch/aarch64.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "30a73a29e26d38144dd8e48f6c020aaec78cfda310a078e584b9adbc22d3f470"
 
 [[module]]
 path = "std/arch/x86_64.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "28d5d374cc4b9d16f8c8f7da98be2c840bd9a54a9e976cc13d0f66a156bb0f39"
 
 [[module]]
 path = "std/arena.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b0ef126ec0f1bb4724366b22db293a2af1a52e06e98f2477e0b86188de7a0893"
 
 [[module]]
 path = "std/atomic.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "608c5233af7a15885bf147a7730c5dd30b9a0789d99f6e869b136f9c3cc18d9f"
 
 [[module]]
 path = "std/audio/adpcm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f28f8b4785827c8c4d5bb4d3c8c5029317a1e745145f0413eb4244d7a5f41796"
 
 [[module]]
 path = "std/audio/aiff.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "04bca2f927109ed6c3bf32beda36efd350bd177eeab84c4f4b9ab114f59260ee"
 
 [[module]]
 path = "std/audio/au.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b810debad1a50d55bb9b682f0decdf297b5b2833b2255aa2f1340bb175468c31"
 
 [[module]]
 path = "std/audio/audio.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4cb5edfa808e337adbff4af364fba35bb446e9092c9ee024eee1fae7f08fe64d"
 
 [[module]]
 path = "std/audio/dsp.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "040bdff46150f0b91bdac47b8660cc6923c3bae22a8276b172a62923c23c5e6e"
 
 [[module]]
 path = "std/audio/flac.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2629d408472936b420d8b4373b82857e9d3e7a3adb52042418d3027ef168020b"
 
 [[module]]
 path = "std/audio/mixer.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8546052ff65cf003dd713b104da2a95fe59c02350a468f4b89402498c0bf303b"
 
 [[module]]
 path = "std/audio/mp3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c063ea5f173c1f7f301bbc85433643d1797386ac284fda133b1d0a969a493aec"
 
 [[module]]
 path = "std/audio/ogg.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fb1a3e620a4636203583d92a2bfc8cf3bc58adcb6bceb54b9ff1b61c6477fa25"
 
 [[module]]
 path = "std/audio/opus.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4b5b094784341fe960310118ba79c2fac9bbaac04eeb2210c3dd6c65aefcff34"
 
 [[module]]
 path = "std/audio/opus_celt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ab0cc1e0078a4110c251082f85845e8db97027d6fe14afdba77d3488f62808fc"
 
 [[module]]
 path = "std/audio/opus_ec.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "129e914043fef6728a63e07d5ab5572942f83efb72036bae9b6f8b3e3870c94d"
 
 [[module]]
 path = "std/audio/opus_silk.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "39c7aa44cc4ab6668b62ef08058ba53ede1d78b5dbc477e76ee2d9b9d58a9813"
 
 [[module]]
 path = "std/audio/pcm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d1812982b96693d364fe993d450a86c1a89de09b7b3a0985576eac6100c79201"
 
 [[module]]
 path = "std/audio/qoa.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "29492f4c68dc7a3234bccdd62e0cf85ff30589d9f41f18b97d16f1545a476d52"
 
 [[module]]
 path = "std/audio/resample.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c74a79a2e43f966592de2a2536e3a5e9db026492f5c0ab6a1e1a112bbcc6bb50"
 
 [[module]]
 path = "std/audio/simd.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "df00258084e627f586074808d48ba50fb18bc6730aae8fb54813f44f3ed225bd"
 
 [[module]]
 path = "std/audio/spectrum.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9e768c5d2ff93a1e90f154ed4ac40dd9e8e30430d5e646f5912cfdf175703e87"
 
 [[module]]
 path = "std/audio/stream.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f8a8bfa205ce206fbe445c6022633c296578ff373c41d3f3735ecb9347def024"
 
 [[module]]
 path = "std/audio/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "98de8ea69fca4b216046cb49b84acd916696ca52292359b12860a3e3e5d60724"
 
 [[module]]
 path = "std/audio/vorbis.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "40ad8616501f7469915e90ad2487c630e643aa80f74d83b1609c9241f7935ee5"
 
 [[module]]
 path = "std/audio/wav.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7c1390b52120a811b620cad3bdd1356f34a3a1c48d47d6b493720216e3191d23"
 
 [[module]]
 path = "std/audio/wav_io.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "aba0253ed2b72035f28019df304c145b2b1108ffa78133f734cabfc0f3f9a6a3"
 
 [[module]]
 path = "std/bifrost/auto.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "43fd5a3bb9cdcae1b43a48ce00b02e8704014017fc8f14357b205ebb21ff229a"
 
 [[module]]
 path = "std/bifrost/bifrost.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bb8f3cfc2ad0ce5ec9bee078cb1f97b65cb78410290e704fdf44aab3a3abbdb3"
 
 [[module]]
 path = "std/bifrost/core.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ee63ceaafe4aa7bfcf3d48dca1f2eb8f924b97638dfcf4adff12d3af9988e23a"
 
 [[module]]
 path = "std/bifrost/cpu_interp.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "60e934da7c4706ce13f7a3c57be19a8413f623a7a694f8c97d50eb48f5099c21"
 
 [[module]]
 path = "std/bifrost/driver_adreno.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "f3e99ca1322bb7d93f81ac4823bddc24fcf4c7e452e75de1218a059b7791ebdb"
 
 [[module]]
 path = "std/bifrost/driver_amd.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "9a3f4098e29257193a451174a9389ea57f53eb26a463ca371e7314b0217445a9"
 
 [[module]]
 path = "std/bifrost/driver_cpu.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "2aa7f00729f67fe43a0ff2ca37a86bc463e00cfaf1315c48f30a3fafa588c439"
 
 [[module]]
 path = "std/bifrost/driver_gpu_ops.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "474b8f00a39b806a4eb21d1b88d96ac4b9d0638516a690e2ef0b6c5504e5a727"
 
 [[module]]
 path = "std/bifrost/driver_intel.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "cf999b7e9efa9095d71d5715469c28a436fd241414fd854f862190d3c65bc3a3"
 
 [[module]]
 path = "std/bifrost/driver_metal.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "29cb5b13130ef98e5b61938e2d79e9bff4e46251cad916726f9de48ea538a5e3"
 
 [[module]]
 path = "std/bifrost/driver_nvidia.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "177f1da194684f41e25bc75c8a259824b8d550a0d507c4dd73941a60be918b95"
 
 [[module]]
 path = "std/bifrost/ergo.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "35b4220a6112e82751957de2271202434dbf915270161117a61c22162cf44501"
 
 [[module]]
 path = "std/bifrost/ergo_anim.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9696d2bc48dbe262ce8ce9f2b61674e68015699e543de221bdc1b9c70f746160"
 
 [[module]]
 path = "std/bifrost/ergo_assets.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7ea5794ce037bc13f02baa2470f58adebf975ee23e7356cf5b90f375bcdacc4b"
 
 [[module]]
 path = "std/bifrost/ergo_debug.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "166ce11e11fe371c9d864ce8d2ec09f7b6d5cf979bef165c52a7d1df8f55e7c0"
 
 [[module]]
 path = "std/bifrost/ergo_pack.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "56b820158e304ae62496cbfdfc23e01997cd39917013dbb52c31c3dfb6e9ce2c"
 
 [[module]]
 path = "std/bifrost/ergo_post.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5111710950428be32976fabfb8389af69f119f79d1bc130ca34b6ef86fcb8297"
 
 [[module]]
 path = "std/bifrost/scene.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "63c9b4529ee6cf75308c4b79759405f8f02e4bafb8dcee8e3adc7756ce70cc05"
 
 [[module]]
 path = "std/bifrost/shader_lower.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5ff9f3d42e8934423bb6777906dd7e58381ea8a0d3be023af04574f1f180be4c"
 
 [[module]]
 path = "std/bifrost/shaders.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0aae196fcdea14167761212a78cd041d60149c3e542835fde95245dd5d0a00cb"
 
 [[module]]
 path = "std/bifrost/sim.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1ba93a5c9ac7ba2fdf1815161c8a59ce591bc35c19d41c82b75a6caef5cd4e1d"
 
 [[module]]
 path = "std/bifrost/static.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "843223374ccaaffeebca35b712e607080b8e2d4592feac8611c61e0b27838d8b"
 
 [[module]]
 path = "std/bifrost/swapchain.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b"
 
 [[module]]
 path = "std/bifrost/transport.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "e45481804d57f8746dbde104fbbad2dbfc54291d665054d300edc7c7e37b6566"
 
 [[module]]
 path = "std/bifrost/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "8d86f2de5f4c62ac82ea094b7c47823a152fa0a9c4b2cc85123eda7abd6ca364"
 
 [[module]]
 path = "std/bifrost/ui2d.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "60206b2c28ceed6d558b3c3c6905b513b8d2b031c135d66c839fa5cbd2e4216a"
 
 [[module]]
 path = "std/bifrost/ui2d_shaders.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "81b6f59f0a20b28dfa4e6a7f3401aa2bd07234d53767f7b64bd92cb6912b58f4"
 
 [[module]]
 path = "std/bifrost/window_present.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "badf2b3a6027a343d1b96a3e3a05ab3cc1c69fe4a4cc6c82bf4d1c05cb06d491"
 
 [[module]]
 path = "std/cli.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9188e8f9ba9b731e3bf9f9e20e8e2917ed62fb8066a7370ee8e03d5576147334"
 
 [[module]]
 path = "std/compress/brotli.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6aab45cfa53f4830f349c66d0e74ae4706d91dc591439543b13dbd8d66895b56"
 
 [[module]]
 path = "std/compress/bzip2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b94abe763035d9b662a0a4fe93cf785816632d59ede46923d76fe248d61a6d17"
 
 [[module]]
 path = "std/compress/corphish.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed"
 
 [[module]]
 path = "std/compress/corphish/aquajet.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa"
 
 [[module]]
 path = "std/compress/corphish/crabhammer.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63"
 
 [[module]]
 path = "std/compress/corphish/endeavor.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a41ca56e56b94c03af6caf892b60253248100aeb9c3b52daa51b4582bacd8e2f"
 
 [[module]]
 path = "std/compress/corphish/entropy.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2ce9d5b3aaaf6dfc401126563488c0f33177f69f06fabdbf37af5140a76a6693"
 
 [[module]]
 path = "std/compress/corphish/facade.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fbf3edae3252f45811930a967a08a959d99457f682d2980031964f102951d611"
 
 [[module]]
 path = "std/compress/corphish/format.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fa6d11442e50627fc385032926ec37a8bffb46c7ce7f88d7ed14c707443379eb"
 
 [[module]]
 path = "std/compress/corphish/vicegrip.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "93e0eb3f020ac658f7018e2c7f4892679bfd568be3f11e2304cd147200b49e8d"
 
 [[module]]
 path = "std/compress/corphish/watergun.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "642bfe29b31708c0a4c01e25599842b07d4953a250015dc68b0c5bcdaf7113c0"
 
 [[module]]
 path = "std/compress/deflate.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c"
 
 [[module]]
 path = "std/compress/deflate64.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "43e03d3d1a5bc239c0be08548dbd0d6a0027286f1b8cb0b75ba3b7a66d73f691"
 
 [[module]]
 path = "std/compress/gzip.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b462ee6eb53c7c8de750a007a5f2865eb1015e5b783234ab4ac66d02f1e29751"
 
 [[module]]
 path = "std/compress/legacy/adaptive_huffman.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "61267ff19175b08eef8271db7cf00f716455e95f977cf15bc4d40e3cf9e36c53"
 
 [[module]]
 path = "std/compress/legacy/arith.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "705614fef888be3bee7bc406552963dfea1e5fbf2a0f92fa765b7a6a423e4d27"
 
 [[module]]
 path = "std/compress/legacy/lz78.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6187bf2f559f6d9c97ead5177a84f1cab15a90e6728ac4865a7d38918dc6bc18"
 
 [[module]]
 path = "std/compress/legacy/lzh.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a0cdccd674a76a1982baa55907b0e5346c9d29f0792a0ce029a04a08c168cd2d"
 
 [[module]]
 path = "std/compress/legacy/lzss.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5acc7aecea974fbe2d665a22b9ebe0fd65b6b92051988287473a38369986e4c4"
 
 [[module]]
 path = "std/compress/legacy/lzw.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7778d2d0de5baf724080cec700ca7812bd8739a0bd886cf5b8dc0184b4d4e290"
 
 [[module]]
 path = "std/compress/legacy/pkzip_legacy.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "aa166e829dc502ecc133ca078ce5642bbaebb49dbc222bb1547987001c1ebfe4"
 
 [[module]]
 path = "std/compress/legacy/ppmd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "08973e9665f26dc8ec1461bcdeab5577deadc9de99bfba930063bd6f090ee057"
 
 [[module]]
 path = "std/compress/legacy/rle.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0ac9708f65eb1a8a78f68f22fe424194bc0979b74c7661a9e85d635fbf1782a3"
 
 [[module]]
 path = "std/compress/legacy/shannon_fano.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "52b0586e4ec2062ccc36fb83a73af210390e74d4fff942d5c2adbeef082173c9"
 
 [[module]]
 path = "std/compress/lz4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4"
 
 [[module]]
 path = "std/compress/lz4_frame.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ce10ea23e1eac06bb8d85af469f502f80cc2b4663afbb598df7b67bc918889c8"
 
 [[module]]
 path = "std/compress/lzfse.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "80fc35e783fbd0edda899167934d8924f55e50791d045e2befaaa4eab26f54f3"
 
 [[module]]
 path = "std/compress/lzma.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8f4882a68c4cb267ae8e23499d74ad26e75ed9130f2f1e3a741ba840f7185cc2"
 
 [[module]]
 path = "std/compress/lzo.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "cf832541d76a18407948d73b68b22019eab6cf42714fcb5e2cdbfce57b8af97d"
 
 [[module]]
 path = "std/compress/lzw.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7905eff24b70ffbb14eb7a08bf3dcb8254f231996671ce6c7d0585e9437352d0"
 
 [[module]]
 path = "std/compress/packbits.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1df0b1cc165b32b7c42d623183cebd5fd42cb4118e275b5c665ff36073bf1f79"
 
 [[module]]
 path = "std/compress/snappy.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9ee30ebd503b29eb7ea6d0c748d278eb11ecc95965093a996a26fb8755f40ef5"
 
 [[module]]
 path = "std/compress/zstd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879"
 
 [[module]]
 path = "std/crypto/aes.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5927d0456059de71f99eb3e3e2565d3e40b3a417cfca81e646ce07be307e4a9c"
 
 [[module]]
 path = "std/crypto/aes_gcm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f08516985c7f92ee21775cbee00c5c1b405b7e575670e13688d4664cd5001367"
 
 [[module]]
 path = "std/crypto/aes_simd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "45d97a186e0b76f564bfd373021b74c82cd075e22f11dc288d2f01eff4dbac27"
 
 [[module]]
 path = "std/crypto/argon2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5200d8aadfcf5ba7c02717ef8d3434b4d6cc79cb7396e7057baa627d3d01d33e"
 
 [[module]]
 path = "std/crypto/ascon.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "835437dc197f3fc935b9b6eec2595ebb81c2b71be5a2ff6e855892c6144c76dc"
 
 [[module]]
 path = "std/crypto/bcrypt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "33634b1076a2144349969d613fc15282185532b6391eee19bef77ebfb2d519d7"
 
 [[module]]
 path = "std/crypto/blake2b.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c5c948c9605170b5193854d839b828d4578db2b0283b07afc8e9d4d9ce6832d9"
 
 [[module]]
 path = "std/crypto/blake2s.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6a0de74b90b83f136ddf97a4bb976858f9b2d7670c6cf39751d5b3edd02e0c66"
 
 [[module]]
 path = "std/crypto/blake3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b"
 
 [[module]]
 path = "std/crypto/camellia.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "916ea64e0d3888485aa209038613a79be1ec2f1d30519d0c4995070c15c67bf3"
 
 [[module]]
 path = "std/crypto/chacha20_poly1305.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "53a9c8091578a04e0f2e6fc2638e78df1dae712288c7d367a0715d4d8666aea0"
 
 [[module]]
 path = "std/crypto/classical/chaocipher.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4b47984e855f7bc4859bb00c25fa60d7464a208490d577a36f45205e4bbb57d6"
 
 [[module]]
 path = "std/crypto/classical/digraph.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b29dfabd688022b65614667c2c47824024ae22c3f66665478a4532c5223a89d5"
 
 [[module]]
 path = "std/crypto/classical/enigma.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "213b5091db1a30ad5ccabdbbc6ff4e76473c3922ec152012ac7c1ac794d70b03"
 
 [[module]]
 path = "std/crypto/classical/lorenz.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7cab6e44257f976e94fb454b76ee3be3365325cd2620667875964b7bf42e7cf1"
 
 [[module]]
 path = "std/crypto/classical/polyalphabetic.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f285517dfcb0ddb25a22356541f375cb2789e6d2b35248049514b71dd34b6c8e"
 
 [[module]]
 path = "std/crypto/classical/substitution.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4f6ec6e69337e914bb9183cd72bfa0c25604d72907c09af8c139f14deb0d36ed"
 
 [[module]]
 path = "std/crypto/classical/transposition.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1f7a174558c1bd262311ee6bf632277d6c519610865e74b76b69ebea7bbfc720"
 
 [[module]]
 path = "std/crypto/csprng.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "eed5bbeefb5e6bc950f1b41cbf8279cec9db1bdb21a1665d6ca92b9a6b55fbd9"
 
 [[module]]
 path = "std/crypto/ct.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "88178a7cad721cb42ed49d235cdea7a4ed8a91dc3a1d249aed6a5848e309103a"
 
 [[module]]
 path = "std/crypto/curve448.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "22d2851aa0cd03e8d9122dab55514fbb23183393b1bc67042c07fde5e9435731"
 
 [[module]]
 path = "std/crypto/ed25519.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9d97a29237c5a1eca80284e0fa4e49319133d80a166f430d19c5b6a2beb05b29"
 
 [[module]]
 path = "std/crypto/fe25519.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b642e3131dad5d731bf7352f37d087b6a3c6a66d6865006f0a9c287d3f03ab8e"
 
 [[module]]
 path = "std/crypto/isaac.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "99291b7968a6815fea200d75bb848a479664b57f6319a6f587f7023cbf1a23ac"
 
 [[module]]
 path = "std/crypto/kuznyechik.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2a6839728414fa5c564c50d1e2c9231f81e403a0087b05f9da9e5ccc763e1c0a"
 
 [[module]]
 path = "std/crypto/legacy/a51.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "cdefd30c478ab517788a68e76a80062c1c26fafdb6db393b1da7e7a76812b482"
 
 [[module]]
 path = "std/crypto/legacy/blowfish.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9ba7cc7e92b9f7f69e8916c77c5cbaf87193892479f3432a77dc2c4ce0b571e8"
 
 [[module]]
 path = "std/crypto/legacy/cast5.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7f22132538d6054edbcc9dafa628a52db311d284306f35da4f1a68317d3b1f0e"
 
 [[module]]
 path = "std/crypto/legacy/des.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5a45b21844c71c25809f137fccac569c30416087594387066af330649df3b1fa"
 
 [[module]]
 path = "std/crypto/legacy/gost94.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a9359065c1f9ad9995218690ac06fdb8e27a7ddc831cde07353796d22e059104"
 
 [[module]]
 path = "std/crypto/legacy/haval.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "05819e9ca031492ec6d8b5f4e0ce6dfbaeed71bdb59fd1e129851b58f6ed2dc9"
 
 [[module]]
 path = "std/crypto/legacy/idea.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0d213b16c04155de7aced7aed4f3ff2c32f248e2b03dc179147edb6c2d11b216"
 
 [[module]]
 path = "std/crypto/legacy/magma.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3ad63b73f7a20f1f634aac32e538dbbc10d6f35e058798710b1551e75742cebe"
 
 [[module]]
 path = "std/crypto/legacy/md2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "09ba0ed353182ea411d2d303c0e225b9950ad518989bc4249c31e19cd2b03c43"
 
 [[module]]
 path = "std/crypto/legacy/md4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "08e9cff0309510aa8c180ff758d556dff931d3b6289359f16737043c9e5f2f52"
 
 [[module]]
 path = "std/crypto/legacy/md5.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "04761f03d46072134c2b56290e6aa64e747ce60f3a9e3bf49629fa955fb71929"
 
 [[module]]
 path = "std/crypto/legacy/ntlm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "86692368b011a53cc321e6f40d45013415c5a06deedaf63f8290f5a01cbcadfa"
 
 [[module]]
 path = "std/crypto/legacy/rc2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d145a3e13e90fdee6addda27cf39d89729361e07b82b409e869a6d83dcb15bb3"
 
 [[module]]
 path = "std/crypto/legacy/rc4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "74db4acaf3d2d58e97325f1f452a1656446c8de9faf3e7ee7c5685fde802e466"
 
 [[module]]
 path = "std/crypto/legacy/rc5.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6ebfbc15e80c89d683ec1cc3e5ae737de2e2cdd1bfba52b4ce35a0369cbace93"
 
 [[module]]
 path = "std/crypto/legacy/rc6.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "14ce7516f870e7e4426bd121425dc6bdcc27697e938562f6adf4306c2ecfffa6"
 
 [[module]]
 path = "std/crypto/legacy/ripemd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "71031fcc7ace50e0c637142d9937ef62bd1c977dfbcb84e10090c701a887e000"
 
 [[module]]
 path = "std/crypto/legacy/sha0.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6d476efd8cb96a691ad0e2684d8c2344894a64931fd85df56d7ba570d9418542"
 
 [[module]]
 path = "std/crypto/legacy/sha1.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "144482ecfddedc75fbe16a09d2bac6ff6482a4e83374061d36cd4a4783ee6cbb"
 
 [[module]]
 path = "std/crypto/legacy/skipjack.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f3d49daa8721244adb40017f145b257c0fb181870447b99c149c7368dcdbba94"
 
 [[module]]
 path = "std/crypto/legacy/tea.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5894cc829058a19a4a9095c75143f6efb182433775cd9ed5e24160bf4279f578"
 
 [[module]]
 path = "std/crypto/legacy/tiger.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4399deaf9480f9133ae44c3c6602c50227f6841125c87f01484212c4d9e4a54d"
 
 [[module]]
 path = "std/crypto/legacy/zipcrypto.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "42d546c47e5fbf42151b32ab61b2b09c09cea52565ba20714fc175a3b9c2c319"
 
 [[module]]
 path = "std/crypto/mlkem.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "53875a58f01f545c71e47fd16a93b976ea7fc6ab3a1f8e64df1c3c55ef8a76af"
 
 [[module]]
 path = "std/crypto/noise.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1c32b638125c600e0203055c4a2e3d88256403ac1a718e2b6c10aadc9b583272"
 
 [[module]]
 path = "std/crypto/otp.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6531fc46569e57fbca079be6ea3626872e9139d9ec993356f49c0d441a930326"
 
 [[module]]
 path = "std/crypto/p256.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d70eaa4d236aca5d190bb859e1c0819e944ffca5fb187549d07d4f5483423b36"
 
 [[module]]
 path = "std/crypto/p384.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b2c2ba68404445bd98d13665008d5587be5c50ea38630797a17b66dd81ad632f"
 
 [[module]]
 path = "std/crypto/p521.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c0f6dc4d136de213e4d9fb722e5133372658c09c91d4a5823f7dc9703358567c"
 
 [[module]]
 path = "std/crypto/pbkdf2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a27769bf1fdbb95ba71d40fb1aa82834b8541c3b8ef65da862299f3ee112d2d0"
 
 [[module]]
 path = "std/crypto/random.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "4397f4a41ae41a70e535dee544e61e9ab39664409613a40badfc11d6d03b56aa"
 
 [[module]]
 path = "std/crypto/random_darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "41d3e742cfcb7213854406ad065f9a8cc35a069145c2c760e5f0917cfa0345e8"
 
 [[module]]
 path = "std/crypto/random_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "e3e083938bb90873d1519dae2e0f802326fc0c5c14c207cccc015b15cac65f58"
 
 [[module]]
 path = "std/crypto/random_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "4c6ce8fb7717e9b876e2dfdb2380108f7fa8b0688d983847215c16870d883a3f"
 
 [[module]]
 path = "std/crypto/rsa.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a5ce9f410b5eb354be37c5657307dc9135d2539012a2016a206af52271826da6"
 
 [[module]]
 path = "std/crypto/rsa_verify.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c148cdca64d7e373563782808fb1c2de271e69809d1321df835fe4824e27916a"
 
 [[module]]
 path = "std/crypto/salsa20.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4e435fbded265812518a4cdeffd3d44425301e3e9a19621dc677c426b00b05b6"
 
 [[module]]
 path = "std/crypto/scrypt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e1fc6abe1bd6c7fbc7892fd31433dff0ec41e9d2d07fe39fa72c7ae7aee5b5ea"
 
 [[module]]
 path = "std/crypto/secp256k1.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0d78cc600d80a66f6f26cf1ace93091a2b44d9eeb1b0c9d31ca808b10a79ef4a"
 
 [[module]]
 path = "std/crypto/serpent.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4c4322e7ccae77d7c7c221fcf9b2733be55a068275f19d17f960cefc45a32f3b"
 
 [[module]]
 path = "std/crypto/sha256.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "211ac8ebb9ff1f2524b28f859dd51f2d34f477c8dc05dfa68db90a7e2e1b56df"
 
 [[module]]
 path = "std/crypto/sha2_ext.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c6e66226cd91ab556085f336a4231cd2f6cee9c6f3ef1413173989678b29401c"
 
 [[module]]
 path = "std/crypto/sha3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "19a3e2275e8e1b5c8caa03bd675eae60592fb3967127b31a3e8744f43683cb70"
 
 [[module]]
 path = "std/crypto/sha512.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c330a69d81b069af0367621f562405ec0e1b448fa3900d9c79128f11428eb8df"
 
 [[module]]
 path = "std/crypto/sm3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "397c5fcc4d7833f589ac5f5fcea210504561beb6e687bb3c83b393740dfbbfaa"
 
 [[module]]
 path = "std/crypto/sm4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1df27a11ac1f99174b1b354aab987019be443095e7945e0f4ce1dab77d2444c1"
 
 [[module]]
 path = "std/crypto/sss.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "97d02a379ab4f7fb568174d60d7b2b283886f6a597a5fbbe1b6985f5d185d214"
 
 [[module]]
 path = "std/crypto/streebog.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "378397e15bce85f87785c5db94af14aa24a1743c2d6cfd28f0773023143cd151"
 
 [[module]]
 path = "std/crypto/twofish.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "381af574dd8adc134056714f49408f04ace82bb49c3530441329c6d601b7293e"
 
 [[module]]
 path = "std/crypto/whirlpool.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7d04f8cc3cb7fa6704aa809f9ea5bf0e887b12001417621bea40474c0200b416"
 
 [[module]]
 path = "std/crypto/x25519.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9ef592ab9c35aa741d82fc019183993bb20631e30b5f052a8150cfe8b45d1790"
 
 [[module]]
 path = "std/crypto/x509.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "79b993c644f5a85488dec6310b510dfe13a7772158cac7cc3b9b1020047e6796"
 
 [[module]]
 path = "std/crypto/xchacha20.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e4f614e5fb9e0b8b32f468774818cf42a593e7c137169ea143f461d2c6e24fb4"
 
 [[module]]
 path = "std/crypto/xtea.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e444672ce02153e960a67300cd7096bec0d0f145433c7a31adb150527fe13d71"
 
 [[module]]
 path = "std/display/dpcd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b8613c702741dfeb8b51bd677aefa33993498970ab7fb4bfcf4b4f1f2e00d4f0"
 
 [[module]]
 path = "std/display/edid.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fcd7893590e04472c23562ce51eb76793dffae41e9c4c1a082118f52018fd40f"
 
 [[module]]
 path = "std/display/intel.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "13f71a65124ba5d7276c5f05816e12d9607cf8c2c8f7d23e63e0fd3f728a60f7"
 
 [[module]]
 path = "std/ds/bitset.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0541a66b287353726ef774683694df9d56c4d1eb99005b386a16ac8af94c12f3"
 
 [[module]]
 path = "std/ds/bytebuf.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145"
 
 [[module]]
 path = "std/ds/freelist.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "0b2a9785a0c8280ee7c569a220f31036b637212eb980e9560728d85edd33ab1a"
 
 [[module]]
 path = "std/ds/hashmap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3318d482bc474150fec37d02143c458361e6beb85f16110b981a587c6ef27623"
 
 [[module]]
 path = "std/ds/heap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6f3bccff8177f767f58c21d76574849dab15535d711b152e9b5ab4e24a2aaaf2"
 
 [[module]]
 path = "std/ds/interner.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a333e38bb1d5dd47f86200f7c7c729ef5644278670e2ecd114ffc31dbb4e08ea"
 
 [[module]]
 path = "std/ds/lru.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "63458e03aa9edcb1e231947d9b2f3cfcb37497d3c0136e28179a49d8e14a3da4"
 
 [[module]]
 path = "std/ds/mpmc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4a71344c41e2340ca94d987cec0542360b6d115a26c6135cad111d079668610d"
 
 [[module]]
 path = "std/ds/omap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a25fbc1a64a461236a08236c00116667523cf0728b968ac3a2f6e4602bf7e82c"
 
 [[module]]
 path = "std/ds/rangemap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f26648e4fd0f5014df1bba6552f1f152cf1ecc7dfe9e7f0d6d0c4ec244250c2e"
 
 [[module]]
 path = "std/ds/seqlock.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "37078bec9f0ae18fd7549384141a54ecb2795c3a4273ac1cd6ba196e2839f0f4"
 
 [[module]]
 path = "std/ds/slotmap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "27895f44bb9da84cc8860fe26b9f35993a73d3b9dff7db2a89f967fb7ae68c24"
 
 [[module]]
 path = "std/ds/spsc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f78388ff3559ec6e2719ababe257bc95c1637fbc45e1a89a8d8e50e287370a34"
 
 [[module]]
 path = "std/elf64_dyn.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b6a126cbaafc496fc4e52c49fe8d6b8d923959652d51c658f369c6bebb2c658b"
 
 [[module]]
 path = "std/elf64_exe.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8544129735c4e505f3d5e62b68d97591d277249e69eb8be9ec962046a448876b"
 
 [[module]]
 path = "std/enc/bitstream.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b6945f71c0425c968f83224cd36f401854c7e1963e7e523271daba0a144d88c8"
 
 [[module]]
 path = "std/enc/codec.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c"
 
 [[module]]
 path = "std/enc/fse.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1b008623a3b0f81c13dcd76409fa6ed5de74ed9f777a6f20ea06be75e39546b7"
 
 [[module]]
 path = "std/enc/huffman.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b7d6775b779cfec7a5739534079fa82cfde076a86f847e4e92af85a8c8063ad7"
 
 [[module]]
 path = "std/enc/range_coder.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "12e13adea2179fd1fbf2246988aab5e101348df1b8ccc77a533646e07b48e233"
 
 [[module]]
 path = "std/enc/rans.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6571bb077cc5c03c8e3c54749d3c0f9b0638146145ab27c4302ce2b1e3919242"
 
 [[module]]
 path = "std/enc/transforms.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057"
 
 [[module]]
 path = "std/enc/varint.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "46f4540258f7fb9f4a2c70742487a45b2c19270e903a11694b59081146d0c7fc"
 
 [[module]]
 path = "std/ffi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "918eda391727132df675428323f494c82a5c8bd4357a10a979be94f696db7d72"
 
 [[module]]
 path = "std/fmt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4ca4c1deb622a75bcf9f9e81501c6a95a8e98c859ad01a0ebcd2830101cc7984"
 
 [[module]]
 path = "std/fmt_float.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488"
 
 [[module]]
 path = "std/gfx/atlas.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "03fbd3e435ec39eea67aff533b15e0caa327989dda8d153fa2419d3eb3a83e6f"
 
 [[module]]
 path = "std/gfx/backend_d3d12.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "8bafb5959ccc944d53e5b3c6cddfdf4305ec16aa6c2bdedcbb93aac72ab94769"
 
 [[module]]
 path = "std/gfx/backend_headless.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "c80e48d32e972092962d52963a87e6e986de77d572310b8cab472f3ce2f8a8b3"
 
 [[module]]
 path = "std/gfx/backend_metal.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "e04f1dab5f07b04c6494e585eb9e64a1f8a830ea7c9322a49627fabfd6ee0ae5"
 
 [[module]]
 path = "std/gfx/backend_ruby.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "0b10b390e4a4a2030ea805f989d48260937cdac6bff03b0eeef9d33fc60a5236"
 
 [[module]]
 path = "std/gfx/backend_vk13.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "2eebbb2825e71b11d5e7a1f7d4ced9e08183e2a702869970095dce58b2006430"
 
 [[module]]
 path = "std/gfx/blit.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "028d70e5b112ae5bba9ef8102e43eab1cfcc50bc358c873015b5c6186f26ebdf"
 
 [[module]]
 path = "std/gfx/blur.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "eef524d877ebae0be04226429fd0bb749e7da25e77f151056ce0e963ca4199a4"
 
 [[module]]
 path = "std/gfx/boxdraw.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e3e4e0c92031650e11a36892fb900d401910d69285b7b533d357579c4b62a3db"
 
 [[module]]
 path = "std/gfx/color.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f04dd3d9e939ce4d544efb73c2f3095bbb2490989843954d6783f01cc884ef2e"
 
 [[module]]
 path = "std/gfx/d3d12.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "5b38fb01da99eefaba332e5b488a038699c085604e11415e603e9e7f98f26299"
 
 [[module]]
 path = "std/gfx/d3d12_rt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1a549a0df6eb16d3f99e2b4affdf5f049f97dad847f9ae91f1590347c84e0d41"
 
 [[module]]
 path = "std/gfx/d3d12_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1dd9cb0fb9b2db336fa5c3cfb9cfd1638a4493e3e9aa50fcf043278c4b96324c"
 
 [[module]]
 path = "std/gfx/device.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "9ec60ff76814cb0bcc5661b34bf2ab5aac8113be7e67dbd86b38131027ae0103"
 
 [[module]]
 path = "std/gfx/dxgi.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "8ef3771ae55aa469d5d38698a0b99f0f0c4eeaf2bf9cfbb9efc12a1a68905d9a"
 
 [[module]]
 path = "std/gfx/facade.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "08766a28b8965384a713ad697c7850f43af8d6c4311c031b37f29fcff901b5ac"
 
 [[module]]
 path = "std/gfx/font5x7.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "38d84d8f33f1e3697a1c21c2fcbb582a995794c606f1deadc29a0615ece82514"
 
 [[module]]
 path = "std/gfx/geom.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dd46c7d4df33b1a47e59488b11cd2787d08f45ba4a4b7b82b46beb34c82bdc3e"
 
 [[module]]
 path = "std/gfx/gltf.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3b6339a4737c0064cf38f3a9aae272ba516aebf1fab25a759fe9763e624ddf28"
 
 [[module]]
 path = "std/gfx/icon.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ebf3735b68ad4e2c04f46df5e23c1382c1120e57faedc1d3d24f4712961efb9e"
 
 [[module]]
 path = "std/gfx/image.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "de131bee4a7d9520d5cc23236ddaf00e1ca98dac1ea757758ee90edafb1f4a7b"
 
 [[module]]
 path = "std/gfx/image_abisysv_x64.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "72990394818fb3cf0b6dcb97bee5faefbdbf37fe621c501b2e097349bd11c1dd"
 
 [[module]]
 path = "std/gfx/jpeg.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c80ba160cfaa4ce6a95492e91c96f819f8fc20064cee8d02fea8fa0fc072d470"
 
 [[module]]
 path = "std/gfx/material.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "fb9160c4a0540dad0556cfeefbf288d627a0a0e46873418275596d7a445ed21d"
 
 [[module]]
 path = "std/gfx/math3d.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b363cf59de2ffad3cc1a6685398c6c7db16028e0a1cc1a723a10646ec9a9f155"
 
 [[module]]
 path = "std/gfx/math3d_abisysv_x64.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "c005e66249863ef1063860420321627fc2bd981aa7397130253d07dfa8021942"
 
 [[module]]
 path = "std/gfx/math3d_f64.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6994bb0fc3a457728ab66caf7b1bc0376dba422efa5becf5fd20afb4c6122cdf"
 
 [[module]]
 path = "std/gfx/mesh.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7a71c5e0dc428aaa034c01a71dc329642107db8f095c18efc4df7be3302f4236"
 
 [[module]]
 path = "std/gfx/mex.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4e3d890d77622f89ba9c01169d72c583b5c9b908a6b6c40420464557e9b8dbe3"
 
 [[module]]
 path = "std/gfx/mex_filter.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6d6bd3aee778db2204e35203df5cd0eaa0f983ee0015190ced3b9d75fb4b823d"
 
 [[module]]
 path = "std/gfx/mex_mat.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bdfd074310e5ecec50ea7e152b3a15bcaa651f772bf547e3d7a66a70f2414243"
 
 [[module]]
 path = "std/gfx/mex_text.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ea343c237ef8219366337725d66ada6ce2c7f133f165c447a0d4ceaa81fc3adc"
 
 [[module]]
 path = "std/gfx/png.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2766570f4683ad05494e8b38326ced92becf47426653b8c02863a7a24ce70296"
 
 [[module]]
 path = "std/gfx/ppm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8287cbcff9a0b3e33a134a25fea977e5e5429e2d9376183ed725feb0943fb268"
 
 [[module]]
 path = "std/gfx/qoi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c04087594e54807317b1d39bea268360f0e34a040235fd5d88f879856b7db2c1"
 
 [[module]]
 path = "std/gfx/sdf.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a6f3f43cfe5fb2145c04e5e6bd3e350269289fd1b583a3208ee4d65b195f6710"
 
 [[module]]
 path = "std/gfx/spirv.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "833fcfd1ef5be1e5c91203d8a16f12ef077b88acc760ad222ddab5e8ca2588fb"
 
 [[module]]
 path = "std/gfx/spirv_emit.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "93edaa7c0e7cf9b444e40670b3e50de743e530ce4fa2085ded3647117eedb5e8"
 
 [[module]]
 path = "std/gfx/surface.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bd693dc15a519cbe77be324d5ba8bb5d42f4bc8b513c5d303bf7abd500a4923d"
 
 [[module]]
 path = "std/gfx/tex.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4a81ba47f6724bb1464a895f3fb2753a2d9bb44b7ba54014ba99ad10896ecff9"
 
 [[module]]
 path = "std/gfx/tex_codec.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "89575b2a7a63c5394a0ca67b3df6f4c76981da41e62bf56db94d852e21027d24"
 
 [[module]]
 path = "std/gfx/tex_mip.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bec0c4e96f186c486354204aca25732c0ed9fe198ac3d0a1800e2236bef3e380"
 
 [[module]]
 path = "std/gfx/tonemap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e19a4ea0f92231ec3800e6eef67b93fc90918a594d045a5f27ff1612546fa8e5"
 
 [[module]]
 path = "std/gfx/ttf.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2e0cd08249281a42d6ffffe1f2daa1e833b5c4d32829e560ee2283f30820cbaa"
 
 [[module]]
 path = "std/gfx/vk_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "02787ae14167c7b6c1371edf951099e7481d60253f8974ae5de03132d1242415"
 
 [[module]]
 path = "std/gfx/vk_rt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6deb4a6a2dc495c491d3d27c1945fd1e228a81471c4dd1ad5ce95e50c964d7c4"
 
 [[module]]
 path = "std/gfx/vk_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "4c65c186a18b91219baee6c421c9ab58fd70a48b597b3c21b34d1b01fb95fc0b"
 
 [[module]]
 path = "std/gfx/vulkan.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "ab29b6dec8e3dfce635f8d1a98d36632340c113d15ab00a84e29ea31d5c6b04a"
 
 [[module]]
 path = "std/gpu/adreno/a7xx_3d_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "473800f145a04916c4d8a6b40ddc59b7f571bd97f5b7de658a9e8a3745696801"
 
 [[module]]
 path = "std/gpu/adreno/a7xx_cs_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "bc2aae3f4461c5088b2d070a0acc1ec9d71e450b0cd1ade85883410aebe58cfe"
 
 [[module]]
 path = "std/gpu/adreno/cmd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "113ba3d03aab3f8fe9dd88adbd5b14bb9543747b36202732ff4ae86983147844"
 
 [[module]]
 path = "std/gpu/adreno/compute.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6d48483e821029ab6f6a0312b82f9d857fae10b6c67e518f5a76ba924135623b"
 
 [[module]]
 path = "std/gpu/adreno/gfx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3c6a65167792e0e94ff527a9a7aae6f0516f3331282846339aff61610ee28744"
 
 [[module]]
 path = "std/gpu/adreno/ir3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a99ba019c8d2f053103de2fd318151565b4db4a0d6a3c4697032e0ff736ffb6d"
 
 [[module]]
 path = "std/gpu/adreno/ir3_v2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "403c2c6c2e5d0cb777f9aa35cd6c34ceb81105e8ca1689097f5f5b170f370c01"
 
 [[module]]
 path = "std/gpu/adreno/pm4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "56015fed2da5978e2b8e6dd48acc0fae01b9a4fc9c3f90915010897b32701c3e"
 
 [[module]]
 path = "std/gpu/adreno/pm4_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "65c7c594397f4f96904e1609670974cf95b1d6964032fa8ac20f08fc4a573069"
 
 [[module]]
 path = "std/gpu/amd/cmd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4"
 
 [[module]]
 path = "std/gpu/amd/cmd_gfx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ac04d833fc2137d89c4543867c69a992e550d6e5b672cd93bca550059bb5a984"
 
 [[module]]
 path = "std/gpu/amd/compute.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "454608622efc2e5e78fe704b2b5de053eec6edb0e32bfae35caf37557bef2aa3"
 
 [[module]]
 path = "std/gpu/amd/gfx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "95e1e4440c7af12f880700f25fa9cf7231ddd5a1c47a70b3e4dca7a7b4b32645"
 
 [[module]]
 path = "std/gpu/amd/gfx10_3d_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "bfe39e804b144ae38259f64ed99e65f3ad0e7a1798686c18f7555ac589008355"
 
 [[module]]
 path = "std/gpu/amd/gfx10_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "6edd277a9eccab7e953d777263f288ea9e372210e7e09de38136650ffed69266"
 
 [[module]]
 path = "std/gpu/amd/pm4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ddbc2fee7b96f15da6a8dd2f1cf4957d176b2225decee22f88479977877ed2ac"
 
 [[module]]
 path = "std/gpu/amd/pm4_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "e7ae35e241edad7ed25590cc6dbd688d8993ebccd604d0602224310cb3c0925c"
 
 [[module]]
 path = "std/gpu/amd/pm4_verify.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dbf60e7414722fb286ea48a258fd24e54e4ad3fc74131ff80a3d73d838aab404"
 
 [[module]]
 path = "std/gpu/amd/rdna.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "111ded3aad8bd7d3f109d6328e1a4b8953cfcc1446ebe0db53062573fcbd53ec"
 
 [[module]]
 path = "std/gpu/amd/rdna_v2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "87166e41f564ee22603d0d3038556adaa42f5d65fd6d0a81c69eebb486b64312"
 
 [[module]]
 path = "std/gpu/apple/agx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e69b9139bfcb131a0d75cc8ebba9276eeecc0ca36a4bfec317ae1c9c41c9c3da"
 
 [[module]]
 path = "std/gpu/apple/metal_gfx.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "e0f877de202c4a0794f40abd638a0b91422e25a1435b4b7784ee9a65f5facfbf"
 
 [[module]]
 path = "std/gpu/apple/metal_rt.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "52ed2bf5315a28753ae803b629c2dd5405bd1f7242304287373135b139a3af61"
 
 [[module]]
 path = "std/gpu/apple/msl.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "449988aebe2600274396005b2d89b0887d30cfb2e8f0219b8da76c9d8290f050"
 
 [[module]]
 path = "std/gpu/apple/msl_v2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8e5937171fa272573b2e8319f5854f80b5df312209cffea08f1cc0c7dbeaaa23"
 
 [[module]]
 path = "std/gpu/backend/adreno_dxg.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ab48558d7e0a7d33c764cf205fc6d2b97e5e82f899313d50b31fc12bcfbe7c5b"
 
 [[module]]
 path = "std/gpu/backend/adreno_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "7538e75b7965f0c9697eb9de6ac84f755dc7734098208e8d06add84e960fca93"
 
 [[module]]
 path = "std/gpu/backend/amd_drm.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "15498474e054aa6a5133f32db29fba7e4c09edb6577a0b0b802871a36dde0fc2"
 
 [[module]]
 path = "std/gpu/backend/apple_metal.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "60842c043560a134c4cf7d6f16fc332ecd04a9647d46190a0b215a2238d48d4e"
 
 [[module]]
 path = "std/gpu/backend/intel_drm.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "419cb222a18217d31bd1a6180f9c4a9fd128ce30b56f57bbcb689d63d0e2bdb7"
 
 [[module]]
 path = "std/gpu/backend/intel_xe.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "57f7b21b7cc87b6aec182f78a3bac6aac5eee93d6eda6de0aa07993ed480516f"
 
 [[module]]
 path = "std/gpu/backend/nvidia_drm.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "0018b1c3e330df4421ac64bbc7abf8fe12c43e1d9b96aea4fdef8102c174b82a"
 
 [[module]]
 path = "std/gpu/backend/nvidia_rm.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "713f00ad9b4cd755d7af9393de0791fbdb513678c455120012225e54c3322a7a"
 
 [[module]]
 path = "std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "73bebc402402f37ce552a77e164d8c7882acbf63f179b12a35b26b9a5af34db5"
 
 [[module]]
 path = "std/gpu/backend_gpuadreno_a7xx_abiwin64_a64.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "8f75a826899693d1905e34afe72975baa505d3f69e177e0f2152a615b27d9c63"
 
 [[module]]
 path = "std/gpu/backend_gpuamd_rdna2.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "7d4a4ed3e067010bd3d0942628462c7656fb1566b836c8d2bcd0176535e161f5"
 
 [[module]]
 path = "std/gpu/backend_gpuamd_rdna3.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1012b0afae6151fee7b2be8ea77b1947f8a57e8292187c9afbd7d18be986ff7a"
 
 [[module]]
 path = "std/gpu/backend_gpuapple_msl_abidarwin_a64.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "e4942d90675936a4d23b09105c09c779d9daea8df148305cae415e1c6b172fe6"
 
 [[module]]
 path = "std/gpu/backend_gpuapple_msl_abidarwin_x64.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "75006612d556db37d4ca7f332abae2f4c39fefead90fdcf0b94d73bb9c946cb4"
 
 [[module]]
 path = "std/gpu/backend_gpuintel_gen12.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "8c42b3f658d339ceb46d8b82b44fa64149df1fa4320a9e2910f7fa7009ddc131"
 
 [[module]]
 path = "std/gpu/backend_gpuintel_gen9.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "edb71461378dd7ca782a1cd8c9e16b5b8628cee15b8a438b45cc192e86d9dd0e"
 
 [[module]]
 path = "std/gpu/backend_gpuintel_xe.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "f17b1469ac635fc036a69a692598b9cbe1f9b6d39c9b3b804f6c01d44a60f35c"
 
 [[module]]
 path = "std/gpu/backend_gpuintel_xe2.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "55bf9621a84142d148c7bd836e0c56c6762373502fb941633b4f7a0f4c573f6f"
 
 [[module]]
 path = "std/gpu/backend_gpunvidia_sm30.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "845bc4669625632ef48c7c06cc16e8ff8ac4aa82288c33b18770fdc6e7318c03"
 
 [[module]]
 path = "std/gpu/backend_gpunvidia_sm35.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "831837007cdd91b44d8c9e4de88c2fa83bd020b6d290b2132f60e4dd978b31da"
 
 [[module]]
 path = "std/gpu/backend_gpunvidia_sm50.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "83ea1d581fa86ff02f668e36cd0392d2e0a3138bc5557f3f814f4e62564ec015"
 
 [[module]]
 path = "std/gpu/backend_gpunvidia_sm80.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1206677841c6a8fff5f276cd9d22ca58714fa47132352ae857860634408a7f18"
 
 [[module]]
 path = "std/gpu/cpu/a64_neon.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7916e05b9558539aa60a9d2c17f34e36f6c20e5dc867ce8afb76784123ee84c1"
 
 [[module]]
 path = "std/gpu/cpu/abi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dfb39b70eb4eb2c4285ad71d54a64d4fe4efec497d928a57f5c65b0f611303d5"
 
 [[module]]
 path = "std/gpu/cpu/x64_avx2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "94366b44d90d770c01435e4176e398577a1bd1c71dcf75763ce90aa182afc48c"
 
 [[module]]
 path = "std/gpu/cpu/x64_sse2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "09272bb984faf1dba26ac489e8bdf946e12b63c3e002f73c8860e17f61252f93"
 
 [[module]]
 path = "std/gpu/drm/amdgpu_rt.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "226b4508cc115236be7326f08130c3470c0cc0a8b748f071d0292a592fab8c58"
 
 [[module]]
 path = "std/gpu/dxg/rt.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "757b0d210fb4bb7e92f90bbc9b25610e36b51f9a287b58127a46dea530fffbae"
 
 [[module]]
 path = "std/gpu/dxg/win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "c790b14652b273ec9a7acce9448d27df1ce7dbbc31604c23761b0f6ef26f87e7"
 
 [[module]]
 path = "std/gpu/dxil.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dce38054b6a2beaf8002a10725c97e3f56b76b53671f8fc3e7b5dd8d4741f778"
 
 [[module]]
 path = "std/gpu/intel/cmd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "6808fb93952b1d32414926459c3451a5740f8b426936753b044200a234179352"
 
 [[module]]
 path = "std/gpu/intel/compute.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "52ec10d3f27da9f590038d6598a09e8f8579d96bfa0b94532a0042bb01c66c99"
 
 [[module]]
 path = "std/gpu/intel/eu.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1597324d547a5854988200a9038dbf4068331f599c5126c3822ef01fa23a82a9"
 
 [[module]]
 path = "std/gpu/intel/eu_v2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a94655ad91b3fba54deb613c967243c25f8898c1300674205d2fc979be115230"
 
 [[module]]
 path = "std/gpu/intel/gfx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4dd256157a280d00bf98813242c0fb915d5c8802e312658b7792cbf45a769a8b"
 
 [[module]]
 path = "std/gpu/intel/mi_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "46e998a8cc555aa48f2e8aefe1de6dccd5e6b18a3e96087f4764a09870ce9e57"
 
 [[module]]
 path = "std/gpu/intel/xe_regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "0526e9341385aabc7782e410154bd47b4d0009dd8adfac3c2a61089398808414"
 
 [[module]]
 path = "std/gpu/mem.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9657b7abacb593f59e1d60b17961ba3b64ea4a72e52b4c67db7ddb9f9e9a1406"
 
 [[module]]
 path = "std/gpu/nvidia/cmd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "db2da79d6789df154f74f1a67a939d32b15f8e3c6e42ead724a41cd349907da0"
 
 [[module]]
 path = "std/gpu/nvidia/compute.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ba040c040f5f954ca4ec40937a33d1ac927926b32520fc58df2c7769b177405c"
 
 [[module]]
 path = "std/gpu/nvidia/gfx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c471c1006309cc8c8a13e9eb1a9ae2d1deac50c3c336f9f1ecd730ce7f907c88"
 
 [[module]]
 path = "std/gpu/nvidia/regs.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "c8782ce28c737223be92773c5f96a60069ca8d22aab7d497962df684f302ff45"
 
 [[module]]
 path = "std/gpu/nvidia/sass.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1cfdfab07e7e908d50e30ad8ed1aed0c1cad32a654cd2604b6174a8709b7bd1a"
 
 [[module]]
 path = "std/gpu/nvidia/sass64.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2dc7955a9dbb89003b4c6deaaec79ddfacc0ea66d6f67f0a4a492d32a663b3f2"
 
 [[module]]
 path = "std/gpu/shader_ir.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "97bcd0c66c115aa2acd5119b3ad59008bfe3d61514aafde49a96a5a1add07f64"
 
 [[module]]
 path = "std/gpu/spirv.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "04b9aa2b1cb40edf0e5883edc4f7537e627f7249ab91103b31cd8cf580fd6c3b"
 
 [[module]]
 path = "std/gpu/spirv_v2.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9f2e0b0c3f1f4b6d3a7978b53156711d50c0ae40a12ddff2856a0fa1604abf4b"
 
 [[module]]
 path = "std/gpu/swapchain.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "5fa6d3178d17809ac13c406a5a6caee42a0d0a9b2fe7ff6717aa728b2a516be7"
 
 [[module]]
 path = "std/gpu/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "8b49fe0611ca51674fee3f080c44c7579edb72ef4e5c69d5f68506a30e1c0880"
 
 [[module]]
 path = "std/hash/adler32.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "44bc84733689ede5fb20d70220d03e5c1842ce2a541d8461ea9918456ebaa159"
 
 [[module]]
 path = "std/hash/checksum.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "eac13e23a7887ee2d64e81bd74d8ece26701dcf23756de54b2fc076c5dcec807"
 
 [[module]]
 path = "std/hash/cityhash.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "eb43a241cd0c832bb4d93326c174b647857ee97b26051689a2f5524b9277cbbe"
 
 [[module]]
 path = "std/hash/classic.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7955c4644833901a1cc0f6fe5e9ee1a8065ab809109f5fa912964c78cbab38d6"
 
 [[module]]
 path = "std/hash/crc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5a46529a76b6cde3cb66b8dfe018955c23b66aafc433ec26af57e093f5e3b414"
 
 [[module]]
 path = "std/hash/crc32.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9e829757f1fc11ff3bb7944b7e18e9e03d066ee8b7d8e1c5227f49e037f53cc0"
 
 [[module]]
 path = "std/hash/crc32c.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226"
 
 [[module]]
 path = "std/hash/fletcher.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "622f33dd42b8600feb1b7f8a033564f329787652ccef5a2a5cf5cca627eff472"
 
 [[module]]
 path = "std/hash/fnv.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "08cd8d2a19e001ea22696361ee13d5e587e3802a1f2c8c03a58739f60a58622d"
 
 [[module]]
 path = "std/hash/fuzzy.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1443f6db2b80a70aaf2f206595a202ab397139a74ecc2181d7078e27f4f6c9cf"
 
 [[module]]
 path = "std/hash/murmur3.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "cf38bb9148f33ee73d09d900b55295aa7b8373926c7d336e7c426ffdd4395d8a"
 
 [[module]]
 path = "std/hash/rolling.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7dd63f677f4d1ddefb6344cb5a4e4a155c21ed41da588104713cdc71640490f2"
 
 [[module]]
 path = "std/hash/siphash.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "744bd6c432aee94f941ddb7f8bf215c1317e102d445fa3bc9d3e06c15daa7acd"
 
 [[module]]
 path = "std/hash/spooky.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ad141a7aa7a8fdf8a51dc53388870aa40aff31a54eafb8e702df17d5dac1ef9f"
 
 [[module]]
 path = "std/hash/wyhash.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "93616fcecdac49a000e65482729310c47cd8098b9603597ab9a4a79ff6caa083"
 
 [[module]]
 path = "std/hash/xxhash.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "930dda1b5df01259ef92b7602e94280c5ac8d6667f8a9dc797abe28d684e41bb"
 
 [[module]]
 path = "std/host_exe.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "aba403503a78594dd66a22e35080d84e926610f1afc8ed85adc972a44dda759a"
 
 [[module]]
 path = "std/hw/acpi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "650e2998c2660c7142aed50adbc7ebf17514d993347f7eb2caa05efcae0d333d"
 
 [[module]]
 path = "std/hw/ahci.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "e1a4c6ab304d6ba8e89e8d9566d2e85b73e4467873ea9371607bfe147e4df8f4"
 
 [[module]]
 path = "std/hw/fdt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ff86f0ed492328344f1ede89d2a214710b54646b44de26ba4ef78d1220226b74"
 
 [[module]]
 path = "std/hw/iommu.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d0f7deb663a46f0f86c69d9e49372ce6a81092bc405a8fc5464b3f12255192e8"
 
 [[module]]
 path = "std/hw/mii.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9528902049e072c0507bcaf6fed9ef852abc7bcce43a9a79cb8a28b73b7e7619"
 
 [[module]]
 path = "std/hw/nic/e1000e.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ed98a24eed235933c35947c2e75ea23f19a7368228f93939da56af23e9b5f9ff"
 
 [[module]]
 path = "std/hw/nic/igb.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "28e54756e001a385188f93c80a02286c4fbe22ff228a3031261acfbf69a15fa3"
 
 [[module]]
 path = "std/hw/nic/r8169.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3c662130f79015634da5890302fcbafb81cdb39e661a2872b94e0ed10a15e708"
 
 [[module]]
 path = "std/hw/nvme.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2725813c8f2f9a706c61bd2daa5d35318066794f275257e1a356cb3e6db260ef"
 
 [[module]]
 path = "std/hw/pci.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2390448140e7f7e9dcedc9029a3fc355644662336f8be4618b7197e2bb0076e0"
 
 [[module]]
 path = "std/hw/virtio.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "00bfe3c8471321a6ef2cf64c1146251b72797e6eb5fb66698f7e58c7a3036ab3"
 
 [[module]]
 path = "std/hw/virtio_gpu.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e121f5762035e7593769af680840b8e207d553a03fba81559379480cffee20e9"
 
 [[module]]
 path = "std/image/astc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "14a084832d3d5efe50d0f81d5c7d2a77d0eee51b7c92b1245e24887dce6d2cc5"
 
 [[module]]
 path = "std/image/bmp.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bb156cf5c7afcea576a4fddf9d24694d97198a7684d8b40786fb3a6d6a7e6e4b"
 
 [[module]]
 path = "std/image/dds.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "874a458686f57857e6afed6db0afe33c0a136d947f95e398468c71d2762423e2"
 
 [[module]]
 path = "std/image/etc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a185451cee57caa9df3094c3bce6c16476e6ac5e9e0bed11aa99733b86eceb2f"
 
 [[module]]
 path = "std/image/exr.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4a0be10c281225828fb2a3e630a96de637b0f201dbe129f62845e945f9005f5a"
 
 [[module]]
 path = "std/image/farbfeld.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "34cb271103ce91325db168d3909b276db66e536332c198e9a0f40f336c8af123"
 
 [[module]]
 path = "std/image/fits.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "051dd8833a77af8e8ea7c1b42df6cb737fab8565e69a1f6cf961420828136ea1"
 
 [[module]]
 path = "std/image/gif.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "880cc619d041c6c04646d3becf2399420b914c1dc9005afd60d643eb154a86b3"
 
 [[module]]
 path = "std/image/hdr.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ed6a440ea0c421ce56265c1f44c36404e3db39c61b082da8ee198750d8b3a012"
 
 [[module]]
 path = "std/image/icc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f1714dc90f4894179ab0868ea2b64269abb32aba05c90f479096fadad6d43c77"
 
 [[module]]
 path = "std/image/ico.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "520c2581f16eb68ae6025ff9f58ed00d35e203ee91c811b3197706c1562182d5"
 
 [[module]]
 path = "std/image/image.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "955fd439d9bcc119965e8d2b6440b7e893f4575b0ffb81055dac49a74f4e30c6"
 
 [[module]]
 path = "std/image/jpeg.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3b53afd2ce2dfc4d004fea107909dbf6bf55b5969a0854e87300e0b6987afb0c"
 
 [[module]]
 path = "std/image/jpegls.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "15c913bcf9c08c28b9a44a58cecaf487f0b054a00f9c5fec27e5c1ee3c47aa53"
 
 [[module]]
 path = "std/image/ktx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f3d50a077081097ed977eaa792f658af4073de21803e50fd8b172940c65e9097"
 
 [[module]]
 path = "std/image/pcx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d96fd32043aa1edc762ed16bed68566a8eacc15867b445841af6856fc351f969"
 
 [[module]]
 path = "std/image/pixel.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "ed19a148203f5bec046d7ea56d256714529e8f3afb74a9bb1b3d599aa3040067"
 
 [[module]]
 path = "std/image/pkm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fcab9fe3261a2194cda547c9d4b596e266cffce158ca9d9b74fc073ec1124a21"
 
 [[module]]
 path = "std/image/png.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4950b0ccb757acfadf27bc4d04c780cc421f41c35513e3125e4d6bd75e680c30"
 
 [[module]]
 path = "std/image/pnm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bcc6eb926c8cf7771139891e35cbf0d346234edf27b407ca9faa4b3918526e2e"
 
 [[module]]
 path = "std/image/psd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "228ec711933bc968cc44e8f8901358dc94850b1df4dca583945b814553ddd249"
 
 [[module]]
 path = "std/image/pvr.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "17d8a596551b33c3b44b39fda1330bddfe7207c9d05f109509975a54f4be654a"
 
 [[module]]
 path = "std/image/qoi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f8cf658f73492eac3ea602d3f42bf2fb1e94b629008d05c54a6b6fe96ee3623d"
 
 [[module]]
 path = "std/image/sgi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4dec75f96d6e5a4398bc6deb8c95149796fcc7ebd7e79687ba0170d995610343"
 
 [[module]]
 path = "std/image/tga.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f9f9f4263e1ca18404c9b3341c44886f3c381f95b03aa9ad483a6e2979308e5f"
 
 [[module]]
 path = "std/image/tiff.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f27493f5bd4545f5cedaf0fbaa696dca48703067536bbeca6af5746dc248fd11"
 
 [[module]]
 path = "std/image/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4"
 
 [[module]]
 path = "std/image/vp8.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "03845e91ea91166df0407e590c9540ed7a6bdf9ff835fbab6dfc3d609181edc9"
 
 [[module]]
 path = "std/image/webp.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "11165ee7e96139ef92410be967493f5509fe78e240f40f33251198368d3c0ffb"
 
 [[module]]
 path = "std/image/xbm.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c990cd6ce72fca3e80e07ec83490978c08d0a6c01efb51487530ad3d5992bd7a"
 
 [[module]]
 path = "std/io.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "3ab0c0f83dbe80ee513ceef999b5bcce8c7ecaf4170a0db77443b56f83734d51"
 
 [[module]]
 path = "std/ir/semir.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "5a5b95dcf1a1011ca9047e17af0dadbad1b51a6c64c191745791736b53e054ff"
 
 [[module]]
 path = "std/json.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "7ace4043052f969733c60b6815c1703c1b5f79144c3fbb8fae4d31fa6aa600c3"
 
 [[module]]
 path = "std/macho64_exe.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "290670d933e0e2139c1813cc993b22217dd028c215cc03c5bb77ff31f0dbba7b"
 
 [[module]]
 path = "std/math.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8ea3d97cc55e8b7efa36b5ff43426b1c2012fdc6df4ae60fbe12cb5f240f8920"
 
 [[module]]
 path = "std/math_f16.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8c38d43c6dd9d91eeea2812f7822ed7214b6133a8b26caa59e83d00ad44599ba"
 
 [[module]]
 path = "std/math_f64.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace"
 
 [[module]]
 path = "std/math_f64_bits.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae"
 
 [[module]]
 path = "std/math_fixed.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "efb0dba43430b3c181c69909519eb40b967c4e28c2ce62e1bed37e1c29b19514"
 
 [[module]]
 path = "std/math_ops.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "edb1df5132dd58ad2e1298172077351371d1456e5c5a0044b0ce645e58c71891"
 
 [[module]]
 path = "std/mem.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3"
 
 [[module]]
 path = "std/net/checksum.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dda96c1da5cffbbd6646fa3d0708f7228519a39a4f4062f01dbba8ec163be7cc"
 
 [[module]]
 path = "std/net/dhcp4.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f0c65efe69eff92ec558c84241d8bb3bbdf41f19a27ce07ddffdebd0827d0a7e"
 
 [[module]]
 path = "std/net/dns.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "85ddc5ba2020711bbca8123d4ad21aac3900a4f56296e69b8e1353b3690458b7"
 
 [[module]]
 path = "std/net/http.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "291e9e8aad789dd028660e4679ef768eef0c298938faac24041ed9742f03509d"
 
 [[module]]
 path = "std/net/http_chunked.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d995d56bebe060fa6186c481f73483f475ac45a0435f1cf894251b1bd0529838"
 
 [[module]]
 path = "std/net/https.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "a61495ba64326fa23130b4afda559df9ebbb899eb8b69045ab08d7c06ba36f24"
 
 [[module]]
 path = "std/net/ip.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "672ce3f03d94cec6f9e4a2bc1321372b6aa855340f9c0c8fe8001d5f92f8bda4"
 
 [[module]]
 path = "std/net/pcap.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "f0b7a5a6101750921e2aa01fbf38eefc6967c7ea454ef0ab175f27a58c7710a6"
 
 [[module]]
 path = "std/net/rss.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "88134fbcac0dea19e3ace450421ee71d6509b923ea748ece3bb79e0070a13de6"
 
 [[module]]
 path = "std/net/tls13.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c89832145bb9fafe573fb3719e975ab1cfcf34f16d2c6ecc2a0a7e1ae7f33a34"
 
 [[module]]
 path = "std/net/tls13_record.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1f6b1c30be802503677df6712939afaa738d3fbdd4a25d01e9fd7bc4e96673ba"
 
 [[module]]
 path = "std/net/url.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fd1bed0334ce553b01ec92acbc3fd3d7ee600a5529fe758dfc5e384ffe6db94a"
 
 [[module]]
 path = "std/net/wire.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "41f2a955fa4b920163b93309c6e7432276d1c356ee5248c78d408118a432e333"
 
 [[module]]
 path = "std/net/ws.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8f5917b52f881918779c86462d3897667839cbb0ce2e3aa18edebed2eed175cf"
 
 [[module]]
 path = "std/os/audio.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "b139e97ef292cd9126adf8073bd16302cd8c2e416add6a854ee917f7e893449e"
 
 [[module]]
 path = "std/os/config_dir.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "28eda7c23505a0ac9872f6a3441fe3c1ae1c872577f7ff5f637459a1bc7a9d37"
 
 [[module]]
 path = "std/os/darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "fcf9dbfe143e15d46886326115de738775d6189fd83cc973cd9bbdca8d6a94f0"
 
 [[module]]
 path = "std/os/darwin_fs.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "6377b4263f77b566e050450d2dc37b5fa8633e9aeefaf490dca81eb459f135b2"
 
 [[module]]
 path = "std/os/darwin_proc.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1f903eaf546cff2ff04135dd4264a1e7821cbcf20b894131c2ecce0b6473ce3c"
 
 [[module]]
 path = "std/os/epoll_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "c660486db353af52890b62079b4288e782589416bf0fde0695cf3cc37f73c567"
 
 [[module]]
 path = "std/os/fs.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743"
 
 [[module]]
 path = "std/os/io.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ed58e45f228c5fe61a0f838a80f0277adc2a4e7cf44f2bf4b975bc5746dc8c13"
 
 [[module]]
 path = "std/os/kqueue_darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "b06a13ce12afbfe816f08669da795bc46abe3d14d8682fc44f9c963f4758fe08"
 
 [[module]]
 path = "std/os/linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "5b6cbcf8787ec599468c32f553f4592448ed7338934fd159d32e13898be290e3"
 
 [[module]]
 path = "std/os/linux_fs.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "d123eea63a46021639279662470ea3a0c16aaff61b392b9bd460dcbb7ac76c7b"
 
 [[module]]
 path = "std/os/linux_proc.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "f69f864e2e4c1115ec0cabb51e7c65bdaf67a1c2e1a19a6188dbdb3cf4925e09"
 
 [[module]]
 path = "std/os/linux_window.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "b174585331480a655383941d579770f522226cdc69008d57b31171eb72268ea7"
 
 [[module]]
 path = "std/os/macos_window.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ba31f68a8900cfa9219db2b9ab4a60a80685afcab156fffe1e32cff06e45bb49"
 
 [[module]]
 path = "std/os/net.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "5c50eef10c8f9122c41452120c8e57818a1bec33421f4dcaa4a9963e00d08f9e"
 
 [[module]]
 path = "std/os/net_darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "16076298fbe8a12a45e5f7d288c8f8e710afed6cb53af7a228633b53c6305fc9"
 
 [[module]]
 path = "std/os/net_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "bdb4dc7a90b5ed9358e31421e600002ac399a934a6b19f06336cd285c11a3aae"
 
 [[module]]
 path = "std/os/net_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "3196f41e4e43afb4da72526765dfde71a7c44c82d9c3173ca08d00097c04005b"
 
 [[module]]
 path = "std/os/poll.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a"
 
 [[module]]
 path = "std/os/pool.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1cf23020afdc5357901f8392bab2db91c44176ec1820aaa0bb5d30391e799033"
 
 [[module]]
 path = "std/os/proc.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "7c93c92aca3dc86490c9e255621aae1a5a5ecdc2aa0601f5aa6e2fbbdd90c2c8"
 
 [[module]]
 path = "std/os/pty_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "55481f76f542b28e493719bb384eb9b5421e898429196bec41382ffb2303282d"
 
 [[module]]
 path = "std/os/sync.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "43ef97ed7347d418346ba79403cfda28df299271acf08e3c8320df8c6a6c8cf0"
 
 [[module]]
 path = "std/os/sync_darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "9709f63ecb578b5d54fbfe1655f3918e797b9294ca16861d275215f1fce767ee"
 
 [[module]]
 path = "std/os/sync_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "dbde987dd7d403c5aab8568f24e53321c5f71b364e2d398393fc6f546fc3f217"
 
 [[module]]
 path = "std/os/sync_win32.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "532ae018644dd0abdde87814b7d589bc1f2e3d6f7f62219aacaf19c797c17432"
 
 [[module]]
 path = "std/os/sysfont.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ff10f354257b6b4efd180a66a3a34cd8fb9c3901f7a9fb0fbf7eb5bcf2b4c307"
 
 [[module]]
 path = "std/os/thread.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "2804abf734497fbad2c0e97037004edb655315494a918388457c00e8cc3ed053"
 
 [[module]]
 path = "std/os/thread_darwin.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "6ba77781814e3804e0adcdb674901bbae97a6b15a9caf05d34583d9b17d9bda1"
 
 [[module]]
 path = "std/os/thread_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "221f16b6c391189836eda94c29f520c76f148ba1548050538df68d05f8a5b631"
 
 [[module]]
 path = "std/os/time.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670"
 
 [[module]]
 path = "std/os/vm.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58"
 
 [[module]]
 path = "std/os/watch.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "dbc887c4630b3fc6c7975cc96885d05d9860b65bb52c36230402001c4c817c9b"
 
 [[module]]
 path = "std/os/wayland.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "0cdfde1d9e913601b6315f4c2c41d89f9a9465314e8b872d352472cb6231208d"
 
 [[module]]
 path = "std/os/win32_bufio.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "efd9b2e813504ed138a7af30ec9c4ca017beb467c55219fa682e3671a55132e1"
 
 [[module]]
 path = "std/os/win32_csd.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "7a6d0c6d373a45d32b38986c00f51a402ad179e924a4652b9848edc653012f9e"
 
 [[module]]
 path = "std/os/win32_fs.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "27e61a3af8343381b26b96b533aa67d7c22b919d5a672a2fb5223c5063ccd0f9"
 
 [[module]]
 path = "std/os/win32_io.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "a3621008abc205f6e5e414aa233e27f9201d6f289b154806b153777fec8375fd"
 
 [[module]]
 path = "std/os/win32_proc.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "2478c30c2c1025ba823d65a6aa4539611629020dfa3293b4bc275bdfd8bc0ccf"
 
 [[module]]
 path = "std/os/win32_window.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "ad86f9cb47d2a64f00518157d7f26ca6b96888f8c7b959ddc604aa4a2413cb96"
 
 [[module]]
 path = "std/os/window.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "31c2a9c817e9727001c8dea51b76bc9e5d37fc82efb25fd7b80a843f96f93b5c"
 
 [[module]]
 path = "std/os/x11.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1bc00d5f52616824f602c4cbcfd43718e3d96c9fa6944de5dddcfb1286c8c097"
 
 [[module]]
 path = "std/os/xkb.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "26261ed92a44b9af6275493f6493761f57994872e8fc4b8b36bf3e358fe1c7e2"
 
 [[module]]
 path = "std/parse.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "36cc28a9042243f4292129a1d21504cf468a97901525d5f41ecc967527bf40e1"
 
 [[module]]
 path = "std/parse/asn1.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c6fe9f56e199cc1135f03c7435622012d7cf0b6aa6bf4d96daebb726526638ba"
 
 [[module]]
 path = "std/parse/pem.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d502a5d159798355b85e5013ed7d2d5349475fc443e653a1d58bda19b2565530"
 
 [[module]]
 path = "std/parse/riff.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "59f7ec033dd3274441c81e80ee41742445e7692c8b93df39d2af39d51993f19d"
 
 [[module]]
 path = "std/parse/tiff_ifd.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "22e4330ecf03e35ae1820ba5fba9d0f69f3a20671146904f483c0be1fcda734b"
 
 [[module]]
 path = "std/pe64.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "4ece2ad428de6979943ec6dbd46be2be9b2d6a58b1fba3cde10631b0e21eabc7"
 
 [[module]]
 path = "std/pe64_exe.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "dab8e7c35fd69ebcf7b8ac37077f769d7522ebc46dd9e899d4934b0b9de85340"
 
 [[module]]
 path = "std/regex.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "33c4ddbbf7b00f471f819476bc1a73042769b4cda3f7503702f68ca55c27d053"
 
 [[module]]
 path = "std/regex/compile.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "c193f86ecdff8d1481227635b954b723fff5289c7a53fb22e75ff23bff76fd5d"
 
 [[module]]
 path = "std/regex/exec.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "3fd6ab3ab517c2546a690c6797cda735e5cd7d7af3a404ac0a145130205e7e4a"
 
 [[module]]
 path = "std/regex/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "e0e8e1eca86a8de073961e1a0bc315e0b3d00e340fd9cb2c1ee831f765860e33"
 
 [[module]]
 path = "std/simd/cpu.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "73df4ca3bfae8cf60cae567dc2130a8794573828acdbae7a8e1479217ec75cf1"
 
 [[module]]
 path = "std/simd/dispatch.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "878b4bc99962adfd3bd87a737a6fb3f88de8c502258ba32eec298b62b25db7b3"
 
 [[module]]
 path = "std/simd/f16.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "bd2f58d4aa5692c9b7d8e6586c449d0f86e631b1551fbd151c5f5c29a494611c"
 
 [[module]]
 path = "std/simd/f32.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "297d22209e0d35127d31f49e3cdbfcfc7509434429fe9a3dfa143e0e8440c6ac"
 
 [[module]]
 path = "std/simd/f64.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "f2ed36babcdd66cc47763d36894ceb0a5b2df259f90efb7e4ce211c9b2a4a7b5"
 
 [[module]]
 path = "std/simd/gemm.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "0f3322ab3533b11c98bf302a67af7607924f474d417e0e24f1bc1dd01bde09a8"
 
 [[module]]
 path = "std/simd/geom.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "9a6d176b35f7e23ca5f27c28921597e95986d4f99dce1000dac78d5feb9f3572"
 
 [[module]]
 path = "std/simd/mem.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "92e7b1c13625ed5f220db175b28b7c6c7d723d5ff744ce77b8906f3d769b986b"
 
 [[module]]
 path = "std/simd/pixel.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "2679fad9ae1fd104d77d2bd5bc5e74c250d1eb4764dcb045358f33b3e17ed177"
 
 [[module]]
 path = "std/simd/scan.asm"
 version = "1.0.0"
+layer = "L1-SIMD"
 blake3 = "f7d2f65e5b6ec668a2cfe5774fc85a8bded97133884b3fc124d9d1595d32fd6e"
 
 [[module]]
 path = "std/slab.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "88f713ec5132d9e5dcc85f1da5ab1d91a94cf66479c2279f35971b3005081dcc"
 
 [[module]]
 path = "std/storage/gpt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "d1b79a36cac13e38df7e1e319d77410d46b462f31a388c96a81d2428d4113a39"
 
 [[module]]
 path = "std/storage/kkv.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "1f4c0d89ecffb44ab60b7e38c77a1f7b0714613495e66ce47f83b3f660982bd4"
 
 [[module]]
 path = "std/storage/sidx.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "bc4c2042bcbfced03fddb16cb8f7381a0282a5b39dfdd7ad3266c97a44d1dc88"
 
 [[module]]
 path = "std/storage/spk.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "22dc8e25cf34e9597056db994718bb4dfa5ce52e5a91c967fb97d105dc0f8a17"
 
 [[module]]
 path = "std/storage/wal.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "002e19c11c78f9235b1a0b081addb9b2547354bfdcbad295c036d13b661913f1"
 
 [[module]]
 path = "std/str.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3"
 
 [[module]]
 path = "std/time/date.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a7f0df707d2e2f301e9ac25ee6d6d125779987e4a651bde047b5e31f5a928f52"
 
 [[module]]
 path = "std/time/timer.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "075d20ee034260dc1960f8bf212e2ec9f8840a3ba9917cabd24edb000de720c4"
 
 [[module]]
 path = "std/toml.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "e828e2f8c281b49a724d2142835014482a887075c562d20a4d7d0acf2a8f3af7"
 
 [[module]]
 path = "std/tui/ansi.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "264cbe4676c285e6b785e5260b21a19c3fe65a64423a919eb7c151ec28ef7216"
 
 [[module]]
 path = "std/tui/term.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "9de6cea54d68b025d459d3146f6755e15d977367af968243ec41252f724e1f4a"
 
 [[module]]
 path = "std/tui/term_linux.asm"
 version = "1.0.0"
+layer = "L2"
 blake3 = "c78c1f9704ff473c4ea6ecc0ab3102c7d8a1beb3e92b0bb17d0af34a27f6f7c0"
 
 [[module]]
 path = "std/tui/vt.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b0fcf364e1923fb891cf643fd7509c929b4ae4dc6c5f44dd6a87f74d8a57088d"
 
 [[module]]
 path = "std/types.asm"
 version = "1.0.0"
+layer = "L0"
 blake3 = "88545a4c10bc8c5a0106efcfbd6231d923760ec909065e79d01031337ac4b619"
 
 [[module]]
 path = "std/unicode.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "a3d68e8a048cc7f293f61e4850a69bfb05ca96e76573c6707c16efb4993624e9"
 
 [[module]]
 path = "std/usb/desc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "1e8dd3c8cf1d1228a45b73459b17da2c5eacd46b406a798371033e76a02198fa"
 
 [[module]]
 path = "std/usb/hid.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "8e12e28094a648f9088c1cad2209b9b86b8e8e16b21c6218b0b1b846be477ffd"
 
 [[module]]
 path = "std/usb/hub.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "b56ab8285f542f436fc6d7bd48e9e56c7d552a36f86ff511abe5659afbd90519"
 
 [[module]]
 path = "std/usb/msc.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "fbd99c7f496c700e6ae2e663c7d30990695d2dbc5a7407eb3a7582cfa736e247"
 
 [[module]]
 path = "std/usb/xhci.asm"
 version = "1.0.0"
+layer = "L1"
 blake3 = "2b33e7dc416480b5fdbc5d82714c91dd063aad44ebd9c068bffe90d85744e5d1"

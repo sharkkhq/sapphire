@@ -2157,13 +2157,18 @@ finalize_gpu_opt:
 // Toolchain Version & Deterministic Stdlib Manifest (`version`, `std-manifest`)
 // ============================================================================
 
+LAYER_L0 = 0
+LAYER_L1 = 1
+LAYER_L1_SIMD = 2
+LAYER_L2 = 3
+
 struct ManifestMod
 	fs_path:  u64
 	log_path: u64
 	major:    u64
 	minor:    u64
 	patch:    u64
-	_pad:     u64
+	layer:    u64
 	blake3:   u8[32]
 end
 assert ManifestMod.SIZE == 80
@@ -2197,6 +2202,35 @@ contract run_version
 end
 
 contract extract_asm_module_version
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract cstr_starts_with
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract slice_contains
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract slice_contains_word
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract classify_std_layer
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
@@ -2724,6 +2758,796 @@ extract_asm_module_version:
 			end
 			goto .eamv_line
 			.eamv_ret:
+		end
+		ret
+	end
+
+// cstr_starts_with(arg0=str, arg1=prefix) -> ret0=1/0
+align 4
+cstr_starts_with:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		.csw_lp:
+		t1 = mem8[a1]
+		if t1 == 0 then
+			r0 = 1
+			ret
+		end
+		t0 = mem8[a0]
+		if t0 ~= t1 then
+			r0 = 0
+			ret
+		end
+		a0 += 1
+		a1 += 1
+		goto .csw_lp
+	end
+
+// slice_contains(arg0=hay, arg1=hay_len, arg2=needle_cstr) -> ret0=1/0
+align 4
+slice_contains:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_hay @ abi.s0, s_hlen @ abi.s1, s_ndl @ abi.s2, s_nlen @ abi.s3, s_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_hay = a0
+			s_hlen = a1
+			s_ndl = a2
+			a0 = s_ndl
+			invoke sys.strlen
+			s_nlen = r0
+			if s_nlen == 0 then
+				r0 = 1
+				goto .sc_ret
+			end
+			if s_nlen >u s_hlen then
+				r0 = 0
+				goto .sc_ret
+			end
+			s_i = 0
+			a2 = s_hlen
+			a2 -= s_nlen
+			while s_i <=u a2 do
+				a0 = 0
+				while a0 <u s_nlen do
+					a1 = s_i
+					a1 += a0
+					t0 = mem8[s_hay + a1]
+					t1 = mem8[s_ndl + a0]
+					if t0 ~= t1 then
+						break
+					end
+					a0 += 1
+				end
+				if a0 == s_nlen then
+					r0 = 1
+					goto .sc_ret
+				end
+				s_i += 1
+			end
+			r0 = 0
+			.sc_ret:
+		end
+		ret
+	end
+
+// slice_contains_word(arg0=hay, arg1=hay_len, arg2=word_cstr) -> ret0=1/0
+align 4
+slice_contains_word:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_hay @ abi.s0, s_hlen @ abi.s1, s_ndl @ abi.s2, s_nlen @ abi.s3, s_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lim: u64), align 16
+			s_hay = a0
+			s_hlen = a1
+			s_ndl = a2
+			a0 = s_ndl
+			invoke sys.strlen
+			s_nlen = r0
+			if s_nlen == 0 then
+				r0 = 0
+				goto .scw_ret
+			end
+			if s_nlen >u s_hlen then
+				r0 = 0
+				goto .scw_ret
+			end
+			t0 = s_hlen
+			t0 -= s_nlen
+			mem64[stack + frame.lim] = t0
+			s_i = 0
+			.scw_lp:
+			t0 = mem64[stack + frame.lim]
+			if s_i >u t0 then
+				r0 = 0
+				goto .scw_ret
+			end
+			a0 = 0
+			while a0 <u s_nlen do
+				a1 = s_i
+				a1 += a0
+				t0 = mem8[s_hay + a1]
+				t1 = mem8[s_ndl + a0]
+				if t0 ~= t1 then
+					break
+				end
+				a0 += 1
+			end
+			if a0 == s_nlen then
+				// Check left boundary
+				if s_i >u 0 then
+					t0 = s_i
+					t0 -= 1
+					a0 = mem8[s_hay + t0]
+					invoke sys.is_ident_char
+					if r0 ~= 0 then
+						goto .scw_next
+					end
+				end
+				// Check right boundary
+				t0 = s_i
+				t0 += s_nlen
+				if t0 <u s_hlen then
+					a0 = mem8[s_hay + t0]
+					invoke sys.is_ident_char
+					if r0 ~= 0 then
+						goto .scw_next
+					end
+				end
+				r0 = 1
+				goto .scw_ret
+			end
+			.scw_next:
+			s_i += 1
+			goto .scw_lp
+			.scw_ret:
+		end
+		ret
+	end
+
+// classify_std_layer(arg0=data, arg1=len, arg2=log_path) -> ret0=LAYER_L0..LAYER_L2
+align 4
+classify_std_layer:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_path @ abi.s2, s_flgs @ abi.s3, s_ce @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lend: u64, qs: u64, qe: u64, tbl_p: u64), align 16
+			s_cur = a0
+			s_end = a0
+			s_end += a1
+			s_path = a2
+			s_flgs = 0
+
+			.csl_line:
+			if s_cur >=u s_end then
+				goto .csl_decide
+			end
+
+			// Find end of current line
+			a0 = s_cur
+			while a0 <u s_end do
+				t0 = mem8[a0]
+				if t0 == 10 then
+					break
+				end
+				a0 += 1
+			end
+			mem64[stack + frame.lend] = a0
+
+			// Skip leading spaces/tabs
+			while s_cur <u a0 do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+
+			// Strip // comments outside double-quoted strings (skipping single-quoted char literals)
+			a1 = s_cur
+			a2 = 0
+			while a1 <u a0 do
+				t0 = mem8[a1]
+				if a2 == 0 then
+					if t0 == 39 then
+						// Single-quoted char literal: skip 'x' or '\x'
+						t1 = a1
+						t1 += 2
+						if t1 <u a0 then
+							t0 = mem8[a1 + 1]
+							if t0 == 92 then
+								t1 += 1
+							end
+							if t1 <u a0 then
+								t0 = mem8[t1]
+								if t0 == 39 then
+									a1 = t1
+									a1 += 1
+									continue
+								end
+							end
+						end
+					else
+						if t0 == '"' then
+							a2 = 1
+						else
+							if t0 == '/' then
+								t1 = a1
+								t1 += 1
+								if t1 <u a0 then
+									t0 = mem8[t1]
+									if t0 == '/' then
+										break
+									end
+								end
+							end
+						end
+					end
+				else
+					if t0 == 92 then
+						t1 = a1
+						t1 += 1
+						if t1 <u a0 then
+							a1 += 2
+							continue
+						end
+					end
+					if t0 == '"' then
+						a2 = 0
+					end
+				end
+				a1 += 1
+			end
+			s_ce = a1
+			if s_ce >u s_cur then
+				t0 = mem8[s_ce - 1]
+				if t0 == 13 then
+					s_ce -= 1
+				end
+			end
+
+			if s_cur >=u s_ce then
+				goto .csl_next_line
+			end
+
+			// Check "shader " or "shader\t" (0-region GPU shader modules are L1, not L0)
+			t0 = s_ce
+			t0 -= s_cur
+			if t0 >=u 7 then
+				addr.near @a1, s_kw_shader
+				t1 = 0
+				while t1 <u 6 do
+					t0 = mem8[s_cur + t1]
+					a2 = mem8[a1 + t1]
+					if t0 ~= a2 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 6 then
+					t0 = mem8[s_cur + 6]
+					if t0 == ' ' then
+						s_flgs |= 1
+						s_flgs |= 8
+					elseif t0 == 9 then
+						s_flgs |= 1
+						s_flgs |= 8
+					end
+				end
+			end
+
+			// Check "region " or "region\t"
+			t0 = s_ce
+			t0 -= s_cur
+			if t0 >=u 7 then
+				addr.near @a1, s_kw_region
+				t1 = 0
+				while t1 <u 6 do
+					t0 = mem8[s_cur + t1]
+					a2 = mem8[a1 + t1]
+					if t0 ~= a2 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 6 then
+					t0 = mem8[s_cur + 6]
+					if t0 == ' ' then
+						goto .csl_is_reg
+					end
+					if t0 == 9 then
+						.csl_is_reg:
+						s_flgs |= 1
+						s_flgs &= ~16
+						// Skip spaces/tabs after "region" to reach region name
+						a0 = s_cur
+						a0 += 7
+						while a0 <u s_ce do
+							t0 = mem8[a0]
+							if t0 ~= ' ' then
+								if t0 ~= 9 then
+									break
+								end
+							end
+							a0 += 1
+						end
+						mem64[stack + frame.qs] = a0
+						// Check if optional OS/template region (linux, vm, start_main)
+						a1 = s_ce
+						a1 -= a0
+						addr.near @a2, s_reg_opt_tbl
+						mem64[stack + frame.tbl_p] = a2
+						.csl_ropt_lp:
+						a2 = mem64[stack + frame.tbl_p]
+						t0 = mem8[a2]
+						if t0 == 0 then
+							goto .csl_ropt_done
+						end
+						a0 = mem64[stack + frame.qs]
+						t1 = 0
+						while t1 <u 64 do
+							t0 = mem8[a2 + t1]
+							if t0 == 0 then
+								// Require boundary after region name
+								a1 = a0
+								a1 += t1
+								if a1 >=u s_ce then
+									s_flgs |= 16
+									goto .csl_ropt_done
+								end
+								t0 = mem8[a1]
+								if t0 == ' ' then
+									s_flgs |= 16
+									goto .csl_ropt_done
+								elseif t0 == 9 then
+									s_flgs |= 16
+									goto .csl_ropt_done
+								elseif t0 == ',' then
+									s_flgs |= 16
+									goto .csl_ropt_done
+								elseif t0 == '(' then
+									s_flgs |= 16
+									goto .csl_ropt_done
+								end
+								break
+							end
+							a1 = a0
+							a1 += t1
+							if a1 >=u s_ce then
+								break
+							end
+							a1 = mem8[a1]
+							if a1 ~= t0 then
+								break
+							end
+							t1 += 1
+						end
+						a2 = mem64[stack + frame.tbl_p]
+						t0 = mem8[a2]
+						while t0 ~= 0 do
+							a2 += 1
+							t0 = mem8[a2]
+						end
+						a2 += 1
+						mem64[stack + frame.tbl_p] = a2
+						goto .csl_ropt_lp
+						.csl_ropt_done:
+
+						// Classify code region as SIMD (requires=) vs scalar (ignoring data/rodata/bss)
+						a0 = mem64[stack + frame.qs]
+						a1 = s_ce
+						a1 -= a0
+						addr.near @a2, s_kw_requires
+						invoke slice_contains
+						if r0 ~= 0 then
+							s_flgs |= 2
+						else
+							// Ignore pure data regions when checking for scalar code regions
+							addr.near @a2, s_reg_data_tbl
+							mem64[stack + frame.tbl_p] = a2
+							.csl_rdat_lp:
+							a2 = mem64[stack + frame.tbl_p]
+							t0 = mem8[a2]
+							if t0 == 0 then
+								s_flgs |= 8
+								goto .csl_rdat_done
+							end
+							a0 = mem64[stack + frame.qs]
+							t1 = 0
+							while t1 <u 64 do
+								t0 = mem8[a2 + t1]
+								if t0 == 0 then
+									a1 = a0
+									a1 += t1
+									if a1 >=u s_ce then
+										goto .csl_rdat_done
+									end
+									t0 = mem8[a1]
+									if t0 == ' ' then
+										goto .csl_rdat_done
+									elseif t0 == 9 then
+										goto .csl_rdat_done
+									elseif t0 == ',' then
+										goto .csl_rdat_done
+									end
+									break
+								end
+								a1 = a0
+								a1 += t1
+								if a1 >=u s_ce then
+									break
+								end
+								a1 = mem8[a1]
+								if a1 ~= t0 then
+									break
+								end
+								t1 += 1
+							end
+							a2 = mem64[stack + frame.tbl_p]
+							t0 = mem8[a2]
+							while t0 ~= 0 do
+								a2 += 1
+								t0 = mem8[a2]
+							end
+							a2 += 1
+							mem64[stack + frame.tbl_p] = a2
+							goto .csl_rdat_lp
+							.csl_rdat_done:
+						end
+					end
+				end
+			end
+
+			// Skip L2 checks if already marked L2
+			t0 = s_flgs
+			t0 &= 4
+			if t0 ~= 0 then
+				goto .csl_next_line
+			end
+
+			// Check "import " or "import\t"
+			t0 = s_ce
+			t0 -= s_cur
+			if t0 >=u 7 then
+				addr.near @a1, s_kw_import
+				t1 = 0
+				while t1 <u 6 do
+					t0 = mem8[s_cur + t1]
+					a2 = mem8[a1 + t1]
+					if t0 ~= a2 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 6 then
+					t0 = mem8[s_cur + 6]
+					if t0 == ' ' then
+						goto .csl_is_imp
+					end
+					if t0 == 9 then
+						.csl_is_imp:
+						// Extract quoted path from import "..."
+						a0 = s_cur
+						a0 += 7
+						while a0 <u s_ce do
+							t0 = mem8[a0]
+							if t0 == '"' then
+								break
+							end
+							a0 += 1
+						end
+						if a0 >=u s_ce then
+							goto .csl_next_line
+						end
+						a0 += 1
+						mem64[stack + frame.qs] = a0
+						while a0 <u s_ce do
+							t0 = mem8[a0]
+							if t0 == '"' then
+								break
+							end
+							a0 += 1
+						end
+						if a0 >=u s_ce then
+							goto .csl_next_line
+						end
+						mem64[stack + frame.qe] = a0
+
+						// Check "os/" unless contains "xkb.asm"
+						a0 = mem64[stack + frame.qs]
+						a1 = mem64[stack + frame.qe]
+						a1 -= a0
+						addr.near @a2, s_l2_imp_os
+						invoke slice_contains
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.qs]
+							a1 = mem64[stack + frame.qe]
+							a1 -= a0
+							addr.near @a2, s_l2_imp_xkb
+							invoke slice_contains
+							if r0 == 0 then
+								s_flgs |= 4
+								goto .csl_next_line
+							end
+						end
+
+						// Check "/io.asm" or exact "io.asm"
+						a0 = mem64[stack + frame.qs]
+						a1 = mem64[stack + frame.qe]
+						a1 -= a0
+						addr.near @a2, s_l2_imp_sio
+						invoke slice_contains
+						if r0 ~= 0 then
+							s_flgs |= 4
+							goto .csl_next_line
+						end
+						a0 = mem64[stack + frame.qs]
+						a1 = mem64[stack + frame.qe]
+						a1 -= a0
+						if a1 == 6 then
+							addr.near @a2, s_l2_imp_io
+							invoke slice_contains
+							if r0 ~= 0 then
+								s_flgs |= 4
+								goto .csl_next_line
+							end
+						end
+
+						// Check remaining L2 import substrings table
+						addr.near @t0, s_l2_imp_tbl
+						mem64[stack + frame.tbl_p] = t0
+						.csl_imp_lp:
+						a2 = mem64[stack + frame.tbl_p]
+						t0 = mem8[a2]
+						if t0 == 0 then
+							goto .csl_next_line
+						end
+						a0 = mem64[stack + frame.qs]
+						a1 = mem64[stack + frame.qe]
+						a1 -= a0
+						invoke slice_contains
+						if r0 ~= 0 then
+							s_flgs |= 4
+							goto .csl_next_line
+						end
+						a2 = mem64[stack + frame.tbl_p]
+						t0 = mem8[a2]
+						while t0 ~= 0 do
+							a2 += 1
+							t0 = mem8[a2]
+						end
+						a2 += 1
+						mem64[stack + frame.tbl_p] = a2
+						goto .csl_imp_lp
+					end
+				end
+			end
+
+			// Skip syscall keyword scan inside optional OS/template regions (region linux/vm/start_main)
+			t0 = s_flgs
+			t0 &= 16
+			if t0 ~= 0 then
+				goto .csl_next_line
+			end
+
+			// Check code line for sys_trap, dll_import, syscall, or svc
+			a0 = s_cur
+			a1 = s_ce
+			a1 -= s_cur
+			addr.near @a2, s_l2_kw_systrap
+			invoke slice_contains_word
+			if r0 ~= 0 then
+				s_flgs |= 4
+				goto .csl_next_line
+			end
+
+			a0 = s_cur
+			a1 = s_ce
+			a1 -= s_cur
+			addr.near @a2, s_l2_kw_dllimp
+			invoke slice_contains_word
+			if r0 ~= 0 then
+				s_flgs |= 4
+				goto .csl_next_line
+			end
+
+			a0 = s_cur
+			a1 = s_ce
+			a1 -= s_cur
+			addr.near @a2, s_l2_kw_syscall
+			invoke slice_contains_word
+			if r0 ~= 0 then
+				s_flgs |= 4
+				goto .csl_next_line
+			end
+
+			// Check svc: line starts with "svc " or "svc\t", or contains "svc #" or "svc\t"
+			t0 = s_ce
+			t0 -= s_cur
+			if t0 >=u 4 then
+				t0 = mem8[s_cur]
+				if t0 == 's' then
+					t0 = mem8[s_cur + 1]
+					if t0 == 'v' then
+						t0 = mem8[s_cur + 2]
+						if t0 == 'c' then
+							t0 = mem8[s_cur + 3]
+							if t0 == ' ' then
+								s_flgs |= 4
+								goto .csl_next_line
+							end
+							if t0 == 9 then
+								s_flgs |= 4
+								goto .csl_next_line
+							end
+						end
+					end
+				end
+			end
+			a0 = s_cur
+			a1 = s_ce
+			a1 -= s_cur
+			addr.near @a2, s_l2_kw_svchash
+			invoke slice_contains
+			if r0 ~= 0 then
+				s_flgs |= 4
+				goto .csl_next_line
+			end
+
+			.csl_next_line:
+			s_cur = mem64[stack + frame.lend]
+			if s_cur <u s_end then
+				s_cur += 1
+			end
+			goto .csl_line
+
+			.csl_decide:
+			// std/abi/* and std/gpu/types.asm are always L0 (constants/layouts/0-byte ABI templates)
+			a0 = s_path
+			addr.near @a1, s_pfx_std_abi
+			invoke cstr_starts_with
+			if r0 ~= 0 then
+				r0 = LAYER_L0
+				goto .csl_ret
+			end
+			a0 = s_path
+			addr.near @a1, s_path_gpu_types
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = LAYER_L0
+				goto .csl_ret
+			end
+
+			// If has_region == 0 -> ALWAYS L0
+			t0 = s_flgs
+			t0 &= 1
+			if t0 == 0 then
+				r0 = LAYER_L0
+				goto .csl_ret
+			end
+
+			// Check log_path L2 rules if not already L2
+			t0 = s_flgs
+			t0 &= 4
+			if t0 == 0 then
+				// std/os/* except std/os/xkb.asm
+				a0 = s_path
+				addr.near @a1, s_pfx_std_os
+				invoke cstr_starts_with
+				if r0 ~= 0 then
+					a0 = s_path
+					addr.near @a1, s_path_std_xkb
+					invoke sys.streq
+					if r0 == 0 then
+						s_flgs |= 4
+					end
+				end
+			end
+
+			t0 = s_flgs
+			t0 &= 4
+			if t0 == 0 then
+				addr.near @t0, s_l2_path_pfx_tbl
+				mem64[stack + frame.tbl_p] = t0
+				.csl_ppfx_lp:
+				a1 = mem64[stack + frame.tbl_p]
+				t0 = mem8[a1]
+				if t0 == 0 then
+					goto .csl_ppfx_done
+				end
+				a0 = s_path
+				invoke cstr_starts_with
+				if r0 ~= 0 then
+					s_flgs |= 4
+					goto .csl_ppfx_done
+				end
+				a1 = mem64[stack + frame.tbl_p]
+				t0 = mem8[a1]
+				while t0 ~= 0 do
+					a1 += 1
+					t0 = mem8[a1]
+				end
+				a1 += 1
+				mem64[stack + frame.tbl_p] = a1
+				goto .csl_ppfx_lp
+				.csl_ppfx_done:
+			end
+
+			t0 = s_flgs
+			t0 &= 4
+			if t0 == 0 then
+				addr.near @t0, s_l2_path_eq_tbl
+				mem64[stack + frame.tbl_p] = t0
+				.csl_peq_lp:
+				a1 = mem64[stack + frame.tbl_p]
+				t0 = mem8[a1]
+				if t0 == 0 then
+					goto .csl_peq_done
+				end
+				a0 = s_path
+				invoke sys.streq
+				if r0 ~= 0 then
+					s_flgs |= 4
+					goto .csl_peq_done
+				end
+				a1 = mem64[stack + frame.tbl_p]
+				t0 = mem8[a1]
+				while t0 ~= 0 do
+					a1 += 1
+					t0 = mem8[a1]
+				end
+				a1 += 1
+				mem64[stack + frame.tbl_p] = a1
+				goto .csl_peq_lp
+				.csl_peq_done:
+			end
+
+			t0 = s_flgs
+			t0 &= 4
+			if t0 ~= 0 then
+				r0 = LAYER_L2
+				goto .csl_ret
+			end
+
+			// L1-SIMD: only when all code regions require SIMD, or dedicated SIMD module path
+			t0 = s_flgs
+			t1 = 10
+			t0 &= t1
+			if t0 == 2 then
+				r0 = LAYER_L1_SIMD
+				goto .csl_ret
+			end
+
+			a0 = s_path
+			addr.near @a1, s_pfx_std_simd
+			invoke cstr_starts_with
+			if r0 ~= 0 then
+				r0 = LAYER_L1_SIMD
+				goto .csl_ret
+			end
+			a0 = s_path
+			addr.near @a1, s_path_img_x64
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = LAYER_L1_SIMD
+				goto .csl_ret
+			end
+			a0 = s_path
+			addr.near @a1, s_path_m3d_x64
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = LAYER_L1_SIMD
+				goto .csl_ret
+			end
+
+			r0 = LAYER_L1
+			.csl_ret:
 		end
 		ret
 	end
@@ -3403,6 +4227,12 @@ run_std_manifest:
 				t0 = mem64[stack + frame.ver3 + 16]
 				mem64[s_mod + ManifestMod.patch] = t0
 
+				a0 = mem64[stack + frame.toml_p]
+				a1 = mem64[stack + frame.toml_l]
+				a2 = mem64[s_mod + ManifestMod.log_path]
+				invoke classify_std_layer
+				mem64[s_mod + ManifestMod.layer] = r0
+
 				// Feed merkle: logical_path || 0x00 || major:u16 || minor:u16 || patch:u16 || pre:u16(0) || blake3[32]
 				a0 = mem64[s_mod + ManifestMod.log_path]
 				invoke sys.strlen
@@ -3486,6 +4316,23 @@ run_std_manifest:
 				invoke sys.out_push_byte
 				a0 = mem64[s_mod + ManifestMod.patch]
 				invoke sys.out_dec
+				addr.near @a0, s_man_mod_layer
+				invoke sys.out_cstr
+				t0 = mem64[s_mod + ManifestMod.layer]
+				if t0 == LAYER_L0 then
+					addr.near @a0, s_layer_l0
+				else
+					if t0 == LAYER_L1 then
+						addr.near @a0, s_layer_l1
+					else
+						if t0 == LAYER_L1_SIMD then
+							addr.near @a0, s_layer_l1_simd
+						else
+							addr.near @a0, s_layer_l2
+						end
+					end
+				end
+				invoke sys.out_cstr
 				addr.near @a0, s_man_mod_3
 				invoke sys.out_cstr
 				a0 = s_mod
@@ -3747,7 +4594,88 @@ s_man_hdr_1:         byte "# Generated by `sapphire std-manifest --write` — do
 s_man_hdr_2:         byte "\"\nstdlib_merkle = \"", 0
 s_man_mod_1:         byte "\n[[module]]\npath = \"", 0
 s_man_mod_2:         byte "\"\nversion = \"", 0
+s_man_mod_layer:     byte "\"\nlayer = \"", 0
 s_man_mod_3:         byte "\"\nblake3 = \"", 0
+s_layer_l0:          byte "L0", 0
+s_layer_l1:          byte "L1", 0
+s_layer_l1_simd:     byte "L1-SIMD", 0
+s_layer_l2:          byte "L2", 0
+s_kw_region:         byte "region", 0
+s_kw_shader:         byte "shader", 0
+s_kw_requires:       byte "requires=", 0
+s_kw_import:         byte "import", 0
+s_l2_kw_systrap:     byte "sys_trap", 0
+s_l2_kw_dllimp:      byte "dll_import", 0
+s_l2_kw_syscall:     byte "syscall", 0
+s_l2_kw_svchash:     byte "svc #", 0
+s_l2_imp_os:         byte "os/", 0
+s_l2_imp_xkb:        byte "xkb.asm", 0
+s_l2_imp_sio:        byte "/io.asm", 0
+s_l2_imp_io:         byte "io.asm", 0
+s_pfx_std_abi:       byte "std/abi/", 0
+s_path_gpu_types:    byte "std/gpu/types.asm", 0
+s_pfx_std_os:        byte "std/os/", 0
+s_path_std_xkb:      byte "std/os/xkb.asm", 0
+s_pfx_std_simd:      byte "std/simd/", 0
+s_path_img_x64:      byte "std/gfx/image_abisysv_x64.asm", 0
+s_path_m3d_x64:      byte "std/gfx/math3d_abisysv_x64.asm", 0
+s_reg_opt_tbl:
+	byte "linux", 0
+	byte "vm", 0
+	byte "start_main", 0
+	byte 0
+s_reg_data_tbl:
+	byte "rodata", 0
+	byte "rdata", 0
+	byte "data", 0
+	byte "bss", 0
+	byte "pe_rdata", 0
+	byte 0
+s_l2_imp_tbl:
+	byte "gpu/drm/", 0
+	byte "gpu/dxg/", 0
+	byte "gpu/backend", 0
+	byte "gpu/swapchain", 0
+	byte "crypto/random", 0
+	byte "host_exe.asm", 0
+	byte "term_linux.asm", 0
+	byte "driver_amd", 0
+	byte "driver_adreno", 0
+	byte "driver_intel", 0
+	byte "driver_metal", 0
+	byte "driver_nvidia", 0
+	byte "vk_linux", 0
+	byte "vk_win32", 0
+	byte "d3d12_win32", 0
+	byte "backend_vk13", 0
+	byte "backend_d3d12", 0
+	byte "backend_metal", 0
+	byte "backend_ruby", 0
+	byte 0
+s_l2_path_pfx_tbl:
+	byte "std/gpu/backend", 0
+	byte "std/gpu/drm/", 0
+	byte "std/gpu/dxg/", 0
+	byte "std/gpu/apple/metal_", 0
+	byte "std/gfx/backend_", 0
+	byte 0
+s_l2_path_eq_tbl:
+	byte "std/io.asm", 0
+	byte "std/host_exe.asm", 0
+	byte "std/gpu/swapchain.asm", 0
+	byte "std/tui/term_linux.asm", 0
+	byte "std/net/https.asm", 0
+	byte "std/storage/wal.asm", 0
+	byte "std/storage/kkv.asm", 0
+	byte "std/crypto/random.asm", 0
+	byte "std/crypto/random_linux.asm", 0
+	byte "std/crypto/random_darwin.asm", 0
+	byte "std/crypto/random_win32.asm", 0
+	byte "std/bifrost/auto.asm", 0
+	byte "std/bifrost/window_present.asm", 0
+	byte "std/gfx/facade.asm", 0
+	byte "std/gfx/vk_linux.asm", 0
+	byte 0
 s_err_no_std:        byte "error: cannot locate std/ directory (pass -S <dir>)\n", 0
 s_err_walk_std:      byte "error: failed to read std/ directory\n", 0
 s_err_no_mver:       byte "error: missing 'module_version' in ", 0
