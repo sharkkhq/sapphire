@@ -256,6 +256,14 @@ if_arch aarch64
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function isatty(fd: i64): i64
+	contract isatty
+		inputs    x0
+		outputs   x0
+		clobbers  x1, x2, x8, flags
+		stack_max 64
+		stack_net 0
+	end
 elseif_arch x86_64
 	contract exit
 		inputs    rdi
@@ -502,6 +510,14 @@ elseif_arch x86_64
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function isatty(fd: i64): i64
+	contract isatty
+		inputs    rdi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, r11, flags
+		stack_max 72
+		stack_net 0
+	end
 end
 
 region text
@@ -626,6 +642,26 @@ if_arch aarch64
 	ioctl:
 		mov x8, sys.SYS_IOCTL
 		svc 0
+		ret
+
+		// isatty — test whether fd is an interactive terminal (TCGETS ioctl)
+		//   Convention : 1 if terminal, 0 otherwise
+		//   Inputs     : x0=fd
+		//   Outputs    : x0=1 or 0
+		//   Clobbers   : x0, x1, x2, x8, flags
+		//   Stack      : 64 bytes (struct termios buffer)
+		//   Memory     : writes 64-byte termios buffer on stack
+		//   Preconds   : none
+		//   Calls      : svc 0 (SYS_IOCTL, TCGETS=0x5401)
+	isatty:
+		frame locals(tio: u8[64]), align 16
+			mov x1, 0x5401
+			add x2, sp, frame.tio
+			mov x8, sys.SYS_IOCTL
+			svc 0
+			cmp x0, 0
+			cset x0, eq
+		end
 		ret
 
 		// mmap — map file or anonymous memory region
@@ -871,6 +907,27 @@ if_arch aarch64
 	ioctl:
 		mov eax, sys.SYS_IOCTL
 		syscall
+		ret
+
+		// isatty — test whether fd is an interactive terminal (TCGETS ioctl)
+		//   Convention : 1 if terminal, 0 otherwise
+		//   Inputs     : rdi=fd
+		//   Outputs    : rax=1 or 0
+		//   Clobbers   : rax, rcx, rdx, rsi, r11, flags
+		//   Stack      : 64 bytes (struct termios buffer)
+		//   Memory     : writes 64-byte termios buffer on stack
+		//   Preconds   : none
+		//   Calls      : syscall (SYS_IOCTL, TCGETS=0x5401)
+	isatty:
+		frame locals(tio: u8[64]), align 16
+			mov esi, 0x5401
+			lea rdx, [rsp + frame.tio]
+			mov eax, sys.SYS_IOCTL
+			syscall
+			test rax, rax
+			sete al
+			movzx eax, al
+		end
 		ret
 
 		// mmap — map file or anonymous memory region

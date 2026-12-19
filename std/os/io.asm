@@ -11,6 +11,7 @@
 //   read(fd, buf, len)      -> isize (bytes read >= 0, 0 on EOF, or negative on error)
 //   write(fd, buf, len)     -> isize (bytes written >= 0, or negative on error)
 //   write_all(fd, buf, len) -> i64   (total bytes written == len, or negative on error)
+//   isatty(fd)              -> i64   (1 if fd is an interactive terminal/console, 0 otherwise)
 
 module_version 1, 0, 0
 
@@ -24,6 +25,7 @@ if_abi linux
 	alias read      = impl.read
 	alias write     = impl.write
 	alias write_all = impl.write_all
+	alias isatty    = impl.isatty
 
 	region text, align=16
 		emit impl.text
@@ -34,6 +36,7 @@ elseif_abi darwin
 	alias read      = impl.read
 	alias write     = impl.write
 	alias write_all = impl.write_all
+	alias isatty    = impl.isatty
 
 	region text, align=16
 		emit impl.text
@@ -68,7 +71,16 @@ elseif_abi win64
 					stack_net 0
 				end
 
-				contract _resolve_handle
+				contract iat_GetConsoleMode
+					callback
+						inputs    abi.arg0, abi.arg1
+						outputs   abi.ret0
+						clobbers  abi.volatile, flags
+						stack_max 0
+						stack_net 0
+					end
+
+					contract _resolve_handle
 					inputs    abi.arg0
 					outputs   abi.ret0
 					clobbers  abi.volatile, abi.lr, flags
@@ -100,6 +112,15 @@ elseif_abi win64
 					outputs   abi.ret0
 					clobbers  abi.volatile, abi.lr, flags
 					stack_max 160
+					stack_net 0
+				end
+
+				// hydro: function isatty(fd: i64): i64
+				contract isatty
+					inputs    abi.arg0
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_max 112
 					stack_net 0
 				end
 
@@ -230,6 +251,24 @@ elseif_abi win64
 						.wa_err:
 							mov x0, -1
 						.wa_ret:
+						end
+						ret
+
+						// isatty(x0=fd) -> x0=1 if console/tty, 0 otherwise
+						align 4
+					isatty:
+						frame save x29, x30, locals(mode: u32), align 16
+							bl _resolve_handle
+							cmp x0, -1
+							b.eq .it_no
+							add x1, sp, frame.mode
+							call [iat_GetConsoleMode] using x8
+							cmp w0, 0
+							cset x0, ne
+							b .it_ret
+						.it_no:
+							mov x0, 0
+						.it_ret:
 						end
 						ret
 					elseif_arch x86_64
@@ -372,6 +411,26 @@ elseif_abi win64
 						.wa_ret:
 						end
 						ret
+
+						// isatty(rcx=fd) -> rax=1 if console/tty, 0 otherwise
+						align 16
+					isatty:
+						frame outargs 32, locals(mode: u32), align 16
+							call _resolve_handle
+							cmp rax, -1
+							je .it_no
+							mov rcx, rax
+							lea rdx, [rsp + frame.mode]
+							call [iat_GetConsoleMode] // advise:contract iat_GetConsoleMode
+							test eax, eax
+							setne al
+							movzx eax, al
+							jmp .it_ret
+						.it_no:
+							xor eax, eax
+						.it_ret:
+						end
+						ret
 					else
 						assert 0
 				end
@@ -382,6 +441,7 @@ elseif_abi win64
 					GetStdHandle
 					ReadFile
 					WriteFile
+					GetConsoleMode
 				end
 
 				region iat, align=8
