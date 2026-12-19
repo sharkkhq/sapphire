@@ -1,0 +1,4255 @@
+// tools/defogger/studio/studio.hydro — Defogger Studio: Native In-Process RE & Code-Intelligence GUI
+// Pure Hydro + Milotic (UIML v1 + CSS v1) + frozen Defogger WB analysis engine.
+// Zero IPC: BinaryImage, AnalysisCtx, DoctorReport, CFG & Decompiler stay resident in RAM.
+// Portable across sysv_x64 and aapcs64 (Linux Wayland/X11 native window + deterministic headless PNG/PPM).
+
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+import "std/os/vm.asm" as osvm
+import "std/os/time.asm" as ostime
+import "std/os/window.asm" as oswin
+import "std/abi/window.asm" as wabi
+import "std/image/types.asm" as it
+import "std/image/png.asm" as imgpng
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/loader.asm" as ldr
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+import "defogger/wb/doctor.asm" as doc
+import "defogger/wb/project.asm" as proj
+import "c_api.asm" as capi
+import "types.asm" as mtypes
+import "embedded_assets.asm" as eassets
+import "host/sys_fonts.asm" as sysf
+import "./cfg_render.asm" as cfgr
+
+// Asset blob passed from the native executable spine (main.asm)
+export struct StudioAssets
+	title:       *const u8
+	app_id:      *const u8
+	sys_css:     *const u8
+	sys_css_len: u64
+	uiml:        *const u8
+	uiml_len:    u64
+	css:         *const u8
+	css_len:     u64
+end
+
+const ROWS_FUNC:   u64 = 24
+const ROWS_DISAS:  u64 = 30
+const ROWS_DECOMP: u64 = 30
+const ROWS_DOCTOR: u64 = 8
+const ROWS_DIFF:   u64 = 14
+const XREF_ROWS:   u64 = 6
+const CALL_ROWS:   u64 = 5
+const CFG_W:       u32 = 680
+const CFG_H:       u32 = 520
+const MAX_TEXT:    u64 = 240
+const WIN_BACKEND_ALLOC: u64 = 32768
+
+struct Engine
+	img:       ldr.BinaryImage
+	anal:      anal.AnalysisCtx
+	doc:       doc.DoctorReport
+	raw_addr:  u64
+	raw_len:   u64
+	sc_addr:   u64
+	sc_len:    u64
+	doc_ready: u32
+	loaded:    u32
+end
+
+struct DiffEntry
+	kind:    u32 // 1=exact, 2=semantic_equiv, 3=changed, 4=added, 5=removed
+	sim:     u32
+	va_a:    u64
+	va_b:    u64
+	div_va:  u64
+	na_off:  u32
+	na_len:  u32
+	nb_off:  u32
+	nb_len:  u32
+end
+
+struct Studio
+	assets:          *const StudioAssets
+	ui:              *capi.MiloticCtx
+	arena_mem:       *u8
+	arena_alloc:     u64
+	font_map:        u64
+	font_len:        u64
+	sys_font_addr:   u64
+	sys_font_len:    u64
+	fb:              *u32
+	fb_cap:          u64
+	fb_w:            u32
+	fb_h:            u32
+	win:             wabi.Window
+	evq:             wabi.WinEventQueue
+	win_backend:     *u8
+	win_alloc:       u64
+	envp:            **const u8
+	running:         u32
+	need_present:    u32
+	pointer_x:       i32
+	pointer_y:       i32
+	last_cursor:     u32
+	dark:            u32
+	tab:             u32
+	style:           u32
+	eng_a:           Engine
+	eng_b:           Engine
+	has_b:           u32
+	notes_path:      *const u8
+	func_idx:        u64
+	filter_arr:      wb.DynBuf
+	filter_cnt:      u64
+	filter:          [192]u8
+	filter_len:      u64
+	func_scroll:     u64
+	disas_scroll:    u64
+	decomp_scroll:   u64
+	doc_scroll:      u64
+	diff_scroll:     u64
+	comment_va:      u64
+	selected_va:     u64
+	selected_drow:   i64
+	selected_doc:    i64
+	selected_diff:   i64
+	selected_insp:   i32
+	last_click_kind: u32
+	last_click_va:   u64
+	last_click_scroll: u64
+	disas_mode:      u32
+	semir_buf:       wb.DynBuf
+	semir_live:      wb.DynBuf
+	semir_cnt:       u64
+	semir_live_cnt:  u64
+	semir_ready:     u32
+	decomp_buf:      wb.DynBuf
+	decomp_style:    u32
+	decomp_ready:    u32
+	cfg_bbs:         wb.DynBuf
+	cfg_pixels:      *u32
+	cfg_pixels_alloc: u64
+	cfg_slot:        mtypes.MediaSlot
+	cfg_dirty:       u32
+	diff_json:       wb.DynBuf
+	diff_names:      wb.DynBuf
+	diff_entries:    wb.DynBuf
+	diff_done:       u32
+	diff_entry_cnt:  u64
+	diff_exact:      u64
+	diff_equiv:      u64
+	diff_changed:    u64
+	diff_added:      u64
+	diff_removed:    u64
+	diff_funcs_a:    u64
+	diff_funcs_b:    u64
+	tmp:             wb.DynBuf
+	tmp2:            wb.DynBuf
+	// Static node ids
+	n_back:          i32
+	n_nav:           i32
+	n_search:        i32
+	n_swtheme:       i32
+	n_lbl_bin:       i32
+	n_save:          i32
+	n_stack:         i32
+	n_sidebar:       i32
+	n_inspector:     i32
+	n_sum:           i32
+	n_sum2:          i32
+	n_func_range:    i32
+	n_func_meter:    i32
+	n_disas_mode:    i32
+	n_dis_range:     i32
+	n_dis_meter:     i32
+	n_dec_range:     i32
+	n_dec_meter:     i32
+	n_doc_range:     i32
+	n_doc_meter:     i32
+	n_diff_range:    i32
+	n_diff_meter:    i32
+	n_fname:         i32
+	n_fsig:          i32
+	n_fmeta:         i32
+	n_fcmt:          i32
+	n_dec_style:     i32
+	n_dec_title:     i32
+	n_dec_meta:      i32
+	n_cfg_head:      i32
+	n_cfg_view:      i32
+	n_doc_proven:    i32
+	n_doc_observed:  i32
+	n_doc_suspected: i32
+	n_diff_sum:      i32
+	n_diff_meta:     i32
+	n_edit_target:   i32
+	n_tf_rename:     i32
+	n_tf_comment:    i32
+	n_tf_retype:     i32
+	n_apply:         i32
+	n_edit_msg:      i32
+	n_xin_lbl:       i32
+	n_xout_lbl:      i32
+	n_callers_lbl:   i32
+	n_callees_lbl:   i32
+	n_frows:         [24]i32
+	n_drows:         [30]i32
+	n_dva:           [30]i32
+	n_dmn:           [30]i32
+	n_dreg:          [30]i32
+	n_dimm:          [30]i32
+	n_dtgt:          [30]i32
+	n_dcmt:          [30]i32
+	n_dlines:        [30]i32
+	n_dcards:        [8]i32
+	n_dcbadges:      [8]i32
+	n_dcdetails:     [8]i32
+	n_dfrows:        [14]i32
+	n_xin:           [6]i32
+	n_xout:          [6]i32
+	n_cal:           [5]i32
+	n_ce:            [5]i32
+	// Dynamic row visibility + per-row data
+	frow_shown:      [24]u32
+	drow_shown:      [30]u32
+	dline_shown:     [30]u32
+	dline_cls:       [30]u8
+	dcard_shown:     [8]u32
+	dfrow_shown:     [14]u32
+	xin_shown:       [6]u32
+	xout_shown:      [6]u32
+	cal_shown:       [5]u32
+	ce_shown:        [5]u32
+	drow_va:         [30]u64
+	drow_tgt:        [30]u64
+	dcard_va:        [8]u64
+	dcard_fva:       [8]u64
+	xin_va:          [6]u64
+	xout_va:         [6]u64
+	cal_va:          [5]u64
+	ce_va:           [5]u64
+	df_kind:         [14]u32
+	df_idx:          [14]u64
+	drow_valid:      [30]u8
+	drow_cf:         [30]u8
+	drow_str:        [30]u8
+	dcard_valid:     [8]u8
+	xin_valid:       [6]u8
+	xout_valid:      [6]u8
+	cal_valid:       [5]u8
+	ce_valid:        [5]u8
+	active_frow:     i64
+	hist_buf:        wb.DynBuf
+	hist_len:        u64
+end
+
+region text
+
+// ============================================================================
+// Generic Helpers
+// ============================================================================
+
+function _align_page(n: u64): u64
+	return (n + 4095) & (~(4095 as u64))
+end
+
+function _cslen(p: *const u8): u64
+	return wb.cstr_len(p)
+end
+
+function _bad_path_arg(p: *const u8): bool
+	if (p as u64) == 0 then return true end
+	if p[0] == 0 then return true end
+	if p[0] == 45 and p[1] == 0 then return true end
+	return false
+end
+
+function _valid_edit_text(p: *const u8, n: u64): bool
+	if (p as u64) == 0 or n == 0 then return false end
+	local has_graph: bool = false
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = p[i]
+		if c < 32 then return false end
+		if c ~= 32 then has_graph = true end
+		i += 1
+	end
+	return has_graph
+end
+
+function _basename_ptr(p: *const u8): *const u8
+	if (p as u64) == 0 then return p end
+	local base: *const u8 = p
+	local i: u64 = 0
+	while p[i] ~= 0 do
+		local c: u8 = p[i]
+		if c == 47 or c == 92 then base = &p[i + 1] end
+		i += 1
+	end
+	return base
+end
+
+function _write_fd_all(fd: i64, ptr: *const u8, len: u64): bool
+	local off: u64 = 0
+	while off < len do
+		local n: isize = osfs.write(fd, &ptr[off], (len - off) as usize)
+		if n < 0 then
+			if n == -4 then continue end
+			return false
+		end
+		if n == 0 then return false end
+		off = off + (n as u64)
+	end
+	return true
+end
+
+function _stderr_lit(lit: *const u8)
+	local n: u64 = _cslen(lit)
+	_write_fd_all(2, lit, n)
+end
+
+function _append(db: *wb.DynBuf, lit: *const u8)
+	wb.db_push_cstr(db, lit)
+end
+
+function _push_fmt(db: *wb.DynBuf, fmt: u32): bool
+	if fmt == ldr.FMT_ELF64 then return wb.db_push_cstr(db, "ELF64" as *const u8) end
+	if fmt == ldr.FMT_ELFCORE then return wb.db_push_cstr(db, "ELF64_CORE" as *const u8) end
+	if fmt == ldr.FMT_PE64 then return wb.db_push_cstr(db, "PE32+" as *const u8) end
+	if fmt == ldr.FMT_MACHO64 then return wb.db_push_cstr(db, "Mach-O64" as *const u8) end
+	if fmt == ldr.FMT_EXE1 then return wb.db_push_cstr(db, "EXE1" as *const u8) end
+	if fmt == ldr.FMT_SPIRV then return wb.db_push_cstr(db, "SPIR-V" as *const u8) end
+	if fmt == ldr.FMT_PE32 then return wb.db_push_cstr(db, "PE32" as *const u8) end
+	return wb.db_push_cstr(db, "RAW" as *const u8)
+end
+
+function _push_arch(db: *wb.DynBuf, arch: u32): bool
+	if arch == 1 then return wb.db_push_cstr(db, "x86_64" as *const u8) end
+	if arch == 2 then return wb.db_push_cstr(db, "aarch64" as *const u8) end
+	if arch == 3 then return wb.db_push_cstr(db, "adreno_ir3" as *const u8) end
+	if arch == 4 then return wb.db_push_cstr(db, "amd_rdna2" as *const u8) end
+	if arch == 5 then return wb.db_push_cstr(db, "amd_rdna3" as *const u8) end
+	if arch == 6 then return wb.db_push_cstr(db, "spirv" as *const u8) end
+	return wb.db_push_cstr(db, "unknown" as *const u8)
+end
+
+function _push_va(db: *wb.DynBuf, va: u64): bool
+	if not wb.db_push_cstr(db, "0x" as *const u8) then return false end
+	return wb.db_push_hex(db, va, 1)
+end
+
+// Compact human count (e.g. 161k, 2M)
+function _push_human(db: *wb.DynBuf, v: u64): bool
+	if v >= 1000000 then
+		if not wb.db_push_u64(db, v / 1000000) then return false end
+		return wb.db_push_u8(db, 77 as u8)
+	elseif v >= 10000 then
+		if not wb.db_push_u64(db, v / 1000) then return false end
+		return wb.db_push_u8(db, 107 as u8)
+	end
+	return wb.db_push_u64(db, v)
+end
+
+// Truncate at 240 bytes to guarantee Milotic StringArena slot reuse (zero churn)
+function _set_text_wb(st: *Studio, node: i32, db: *const wb.DynBuf)
+	if node < 0 then return end
+	local n: u64 = db.len
+	st.ui.tree.dirty_full = 1
+	if n == 0 then
+		capi.milotic_set_text(st.ui, node, 0 as *const u8, 0)
+		return
+	end
+	if n > MAX_TEXT then n = MAX_TEXT end
+	capi.milotic_set_text(st.ui, node, db.ptr as *const u8, n)
+end
+
+function _set_text_lit(st: *Studio, node: i32, lit: *const u8)
+	if node < 0 then return end
+	local n: u64 = _cslen(lit)
+	if n > MAX_TEXT then n = MAX_TEXT end
+	st.ui.tree.dirty_full = 1
+	capi.milotic_set_text(st.ui, node, lit, n)
+end
+
+function _set_visible(st: *Studio, node: i32, state: *u32, vis: bool)
+	if node < 0 then return end
+	local want: u32 = 0
+	if vis then want = 1 end
+	if state[0] == want then return end
+	state[0] = want
+	st.ui.tree.dirty_full = 1
+	if vis then
+		capi.milotic_remove_class(st.ui, node, "hidden" as *const u8, 6)
+	else
+		capi.milotic_add_class(st.ui, node, "hidden" as *const u8, 6)
+	end
+end
+
+function _set_badge_class(st: *Studio, node: i32, tier: u32)
+	if node < 0 then return end
+	st.ui.tree.dirty_full = 1
+	capi.milotic_remove_class(st.ui, node, "badge-proven" as *const u8, 12)
+	capi.milotic_remove_class(st.ui, node, "badge-observed" as *const u8, 14)
+	capi.milotic_remove_class(st.ui, node, "badge-suspected" as *const u8, 15)
+	if tier == 1 then
+		capi.milotic_add_class(st.ui, node, "badge-proven" as *const u8, 12)
+	elseif tier == 2 then
+		capi.milotic_add_class(st.ui, node, "badge-observed" as *const u8, 14)
+	elseif tier == 3 then
+		capi.milotic_add_class(st.ui, node, "badge-suspected" as *const u8, 15)
+	end
+end
+
+function _find_id(ctx: *capi.MiloticCtx, lit: *const u8): i32
+	return capi.milotic_find(ctx, lit, 0)
+end
+
+function _find_num(ctx: *capi.MiloticCtx, prefix: *const u8, idx: u64): i32
+	local buf: [48]u8
+	local p: u64 = 0
+	while prefix[p] ~= 0 and p < 30 do
+		buf[p] = prefix[p]
+		p += 1
+	end
+	local digs: [16]u8
+	local n: u64 = 0
+	local v: u64 = idx
+	if v == 0 then
+		digs[0] = 48
+		n = 1
+	else
+		while v > 0 and n < 16 do
+			digs[n] = (48 + (v % 10)) as u8
+			v = v / 10
+			n += 1
+		end
+	end
+	local i: u64 = 0
+	while i < n do
+		buf[p] = digs[n - 1 - i]
+		p += 1
+		i += 1
+	end
+	buf[p] = 0
+	return capi.milotic_find(ctx, &buf[0], p)
+end
+
+function _ev_handler(ev: *const capi.MiloticEvent, lit: *const u8): bool
+	if ev.handler_len == 0 or (ev.handler_ptr as u64) == 0 then return false end
+	return wb.span_eq_cstr(ev.handler_ptr, ev.handler_len as u64, lit)
+end
+
+function _xref_kind_name(k: u32): *const u8
+	if k == anal.XREF_CALL then return "call" as *const u8 end
+	if k == anal.XREF_JMP then return "jmp" as *const u8 end
+	if k == anal.XREF_JCC then return "jcc" as *const u8 end
+	if k == anal.XREF_DATA then return "data" as *const u8 end
+	if k == anal.XREF_STRING then return "str" as *const u8 end
+	return "?" as *const u8
+end
+
+function _doc_rule_name(rid: u32): *const u8
+	if rid == doc.RULE_GPU_MISSING_SY then return "gpu-missing-sy-sync" as *const u8 end
+	if rid == doc.RULE_GPU_MISSING_SS then return "gpu-missing-ss-sync" as *const u8 end
+	if rid == doc.RULE_GPU_MISSING_WAIT then return "gpu-missing-waitcnt" as *const u8 end
+	if rid == doc.RULE_ABI_CALLEE_CLOB then return "abi-callee-clobber" as *const u8 end
+	if rid == doc.RULE_CORE_NULL_DEREF then return "core-null-deref" as *const u8 end
+	if rid == doc.RULE_CORE_UNMAPPED then return "core-unmapped-access" as *const u8 end
+	if rid == doc.RULE_CORE_PROT_FAULT then return "core-prot-fault" as *const u8 end
+	if rid == doc.RULE_RWX_SEGMENT then return "rwx-segment" as *const u8 end
+	if rid == doc.RULE_INDIRECT_CF then return "indirect-cfg" as *const u8 end
+	if rid == doc.RULE_UNKNOWN_INSNS then return "unknown-insns" as *const u8 end
+	if rid == doc.RULE_PERF_STACK_ROUNDTRIP then return "perf-stack-roundtrip" as *const u8 end
+	if rid == doc.RULE_PERF_LOOP_STACK then return "perf-loop-stack" as *const u8 end
+	if rid == doc.RULE_PERF_HOT_TINY_CALL then return "perf-tiny-callee" as *const u8 end
+	return "finding" as *const u8
+end
+
+function _max_scroll(total: u64, vis: u64): u64
+	if total <= vis then return 0 end
+	return total - vis
+end
+
+function _clamp_scroll(scroll: u64, total: u64, vis: u64): u64
+	local m: u64 = _max_scroll(total, vis)
+	if scroll > m then return m end
+	return scroll
+end
+
+function _scroll_permille(scroll: u64, total: u64, vis: u64): i32
+	if total == 0 then return 0 end
+	if total <= vis then return 1000 end
+	local m: u64 = total - vis
+	local s: u64 = scroll
+	if s > m then s = m end
+	return ((s * 1000) / m) as i32
+end
+
+function _put_range_badge(db: *wb.DynBuf, prefix: *const u8, sep: *const u8, scroll: u64, total: u64, vis: u64)
+	wb.db_reset(db)
+	if total == 0 then
+		wb.db_push_cstr(db, "0" as *const u8)
+		wb.db_push_cstr(db, sep)
+		wb.db_push_cstr(db, "0" as *const u8)
+		return
+	end
+	local lo: u64 = scroll + 1
+	if lo > total then lo = total end
+	local hi: u64 = scroll + vis
+	if hi > total then hi = total end
+	if (prefix as u64) ~= 0 and prefix[0] ~= 0 then
+		wb.db_push_cstr(db, prefix)
+	end
+	wb.db_push_u64(db, lo)
+	wb.db_push_u8(db, 45 as u8)
+	wb.db_push_u64(db, hi)
+	wb.db_push_cstr(db, sep)
+	wb.db_push_u64(db, total)
+end
+
+function _set_mnem_cf(st: *Studio, r: u64, is_cf: bool)
+	local want: u8 = 0
+	if is_cf then want = 1 end
+	if st.drow_cf[r] == want then return end
+	st.drow_cf[r] = want
+	local node: i32 = st.n_dmn[r]
+	if node < 0 then return end
+	st.ui.tree.dirty_full = 1
+	if is_cf then
+		capi.milotic_remove_class(st.ui, node, "tok-mnem" as *const u8, 8)
+		capi.milotic_add_class(st.ui, node, "tok-cf" as *const u8, 6)
+	else
+		capi.milotic_remove_class(st.ui, node, "tok-cf" as *const u8, 6)
+		capi.milotic_add_class(st.ui, node, "tok-mnem" as *const u8, 8)
+	end
+end
+
+function _set_cmt_str(st: *Studio, r: u64, is_str: bool)
+	local want: u8 = 0
+	if is_str then want = 1 end
+	if st.drow_str[r] == want then return end
+	st.drow_str[r] = want
+	local node: i32 = st.n_dcmt[r]
+	if node < 0 then return end
+	st.ui.tree.dirty_full = 1
+	if is_str then
+		capi.milotic_remove_class(st.ui, node, "tok-cmt" as *const u8, 7)
+		capi.milotic_add_class(st.ui, node, "tok-str" as *const u8, 7)
+	else
+		capi.milotic_remove_class(st.ui, node, "tok-str" as *const u8, 7)
+		capi.milotic_add_class(st.ui, node, "tok-cmt" as *const u8, 7)
+	end
+end
+
+function _set_decomp_class(st: *Studio, r: u64, cls: u8)
+	if st.dline_cls[r] == cls then return end
+	local old_cls: u8 = st.dline_cls[r]
+	st.dline_cls[r] = cls
+	local node: i32 = st.n_dlines[r]
+	if node < 0 then return end
+	st.ui.tree.dirty_full = 1
+	if old_cls == 0 then capi.milotic_remove_class(st.ui, node, "dc-code" as *const u8, 7)
+	elseif old_cls == 1 then capi.milotic_remove_class(st.ui, node, "dc-kw" as *const u8, 5)
+	elseif old_cls == 2 then capi.milotic_remove_class(st.ui, node, "dc-cmt" as *const u8, 6)
+	else capi.milotic_remove_class(st.ui, node, "dc-sig" as *const u8, 6) end
+	if cls == 0 then capi.milotic_add_class(st.ui, node, "dc-code" as *const u8, 7)
+	elseif cls == 1 then capi.milotic_add_class(st.ui, node, "dc-kw" as *const u8, 5)
+	elseif cls == 2 then capi.milotic_add_class(st.ui, node, "dc-cmt" as *const u8, 6)
+	else capi.milotic_add_class(st.ui, node, "dc-sig" as *const u8, 6) end
+end
+
+function _starts_with(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = wb.cstr_len(lit)
+	if n < ln then return false end
+	return wb.mem_eq(p, ln, lit, ln)
+end
+
+function _is_kw_delim(c: u8): bool
+	return c == 32 or c == 9 or c == 40 or c == 59 or c == 123 or c == 13
+end
+
+function _starts_with_kw(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = wb.cstr_len(lit)
+	if n < ln then return false end
+	if not wb.mem_eq(p, ln, lit, ln) then return false end
+	if n == ln then return true end
+	return _is_kw_delim(p[ln])
+end
+
+function _find_decomp_sig_line(ptr: *const u8, len: u64): u64
+	local line: u64 = 0
+	local pos: u64 = 0
+	while pos < len do
+		local le: u64 = pos
+		while le < len and ptr[le] ~= 10 do le += 1 end
+		local ls: u64 = pos
+		while ls < le and (ptr[ls] == 32 or ptr[ls] == 9) do ls += 1 end
+		local is_cmt: bool = (ls + 1) < le and ptr[ls] == 47 and (ptr[ls + 1] == 47 or ptr[ls + 1] == 42)
+		if ls < le and not is_cmt then return line end
+		if le < len then pos = le + 1 else pos = len end
+		line += 1
+	end
+	return 0
+end
+
+function _classify_decomp_line(ptr: *const u8, len: u64, line_idx: u64, sig_line: u64): u8
+	local s: u64 = 0
+	while s < len and (ptr[s] == 32 or ptr[s] == 9) do s += 1 end
+	if s >= len then return 0 end
+	local p: *const u8 = &ptr[s]
+	local n: u64 = len - s
+	if n >= 2 and p[0] == 47 and (p[1] == 47 or p[1] == 42) then return 2 end
+	if line_idx == sig_line then return 3 end
+	if _starts_with(p, n, "function " as *const u8) or _starts_with(p, n, "fn " as *const u8) then return 3 end
+	if _starts_with(p, n, "if " as *const u8) or _starts_with(p, n, "if(" as *const u8) or _starts_with(p, n, "while " as *const u8) or _starts_with(p, n, "while(" as *const u8) or _starts_with(p, n, "for " as *const u8) or _starts_with_kw(p, n, "else" as *const u8) or _starts_with(p, n, "elseif " as *const u8) or _starts_with_kw(p, n, "return" as *const u8) or _starts_with(p, n, "goto " as *const u8) or _starts_with_kw(p, n, "break" as *const u8) or _starts_with_kw(p, n, "end" as *const u8) then
+		return 1
+	end
+	return 0
+end
+
+function _fmt_x64_reg(db: *wb.DynBuf, r: i16)
+	if r == 0 then wb.db_push_cstr(db, "rax" as *const u8)
+	elseif r == 1 then wb.db_push_cstr(db, "rcx" as *const u8)
+	elseif r == 2 then wb.db_push_cstr(db, "rdx" as *const u8)
+	elseif r == 3 then wb.db_push_cstr(db, "rbx" as *const u8)
+	elseif r == 4 then wb.db_push_cstr(db, "rsp" as *const u8)
+	elseif r == 5 then wb.db_push_cstr(db, "rbp" as *const u8)
+	elseif r == 6 then wb.db_push_cstr(db, "rsi" as *const u8)
+	elseif r == 7 then wb.db_push_cstr(db, "rdi" as *const u8)
+	elseif r >= 8 and r <= 15 then
+		wb.db_push_u8(db, 114 as u8)
+		wb.db_push_u64(db, r as u64)
+	else
+		wb.db_push_u8(db, 114 as u8)
+		wb.db_push_u64(db, r as u64)
+	end
+end
+
+function _fmt_a64_reg(db: *wb.DynBuf, r: i16, is_sp: bool)
+	if r == 31 then
+		if is_sp then wb.db_push_cstr(db, "sp" as *const u8)
+		else wb.db_push_cstr(db, "xzr" as *const u8) end
+	elseif r == 29 then wb.db_push_cstr(db, "fp" as *const u8)
+	elseif r == 30 then wb.db_push_cstr(db, "lr" as *const u8)
+	elseif r >= 0 and r <= 30 then
+		wb.db_push_u8(db, 120 as u8)
+		wb.db_push_u64(db, r as u64)
+	else
+		wb.db_push_u8(db, 114 as u8)
+		wb.db_push_u64(db, r as u64)
+	end
+end
+
+function _fmt_native_reg(db: *wb.DynBuf, arch: u8, r: i16, is_sp: bool)
+	if arch == 1 then _fmt_x64_reg(db, r)
+	elseif arch == 2 then _fmt_a64_reg(db, r, is_sp)
+	else
+		wb.db_push_u8(db, 114 as u8)
+		wb.db_push_u64(db, r as u64)
+	end
+end
+
+function _fmt_role_name(db: *wb.DynBuf, role: i32)
+	if role >= 1 and role <= 6 then
+		wb.db_push_cstr(db, "arg" as *const u8)
+		wb.db_push_u64(db, (role - 1) as u64)
+	elseif role == 7 then wb.db_push_cstr(db, "ret0" as *const u8)
+	elseif role == 8 then wb.db_push_cstr(db, "ret1" as *const u8)
+	elseif role == 9 then wb.db_push_cstr(db, "sp" as *const u8)
+	elseif role == 10 then wb.db_push_cstr(db, "fp" as *const u8)
+	elseif role == 11 then wb.db_push_cstr(db, "lr" as *const u8)
+	elseif role == 12 then wb.db_push_cstr(db, "flags" as *const u8)
+	elseif role >= 13 and role <= 18 then
+		wb.db_push_cstr(db, "s" as *const u8)
+		wb.db_push_u64(db, (role - 13) as u64)
+	elseif role >= 19 and role <= 26 then
+		wb.db_push_cstr(db, "t" as *const u8)
+		wb.db_push_u64(db, (role - 19) as u64)
+	elseif role == 27 then wb.db_push_cstr(db, "0" as *const u8)
+	elseif role >= 32 then
+		wb.db_push_cstr(db, "r" as *const u8)
+		wb.db_push_u64(db, (role - 32) as u64)
+	else
+		wb.db_push_cstr(db, "v_" as *const u8)
+	end
+end
+
+function _fmt_cond(db: *wb.DynBuf, cond: u32)
+	if cond == 1 then wb.db_push_cstr(db, "==" as *const u8)
+	elseif cond == 2 then wb.db_push_cstr(db, "!=" as *const u8)
+	elseif cond == 3 then wb.db_push_cstr(db, "<u" as *const u8)
+	elseif cond == 4 then wb.db_push_cstr(db, "<=u" as *const u8)
+	elseif cond == 5 then wb.db_push_cstr(db, ">u" as *const u8)
+	elseif cond == 6 then wb.db_push_cstr(db, ">=u" as *const u8)
+	elseif cond == 7 then wb.db_push_cstr(db, "<s" as *const u8)
+	elseif cond == 8 then wb.db_push_cstr(db, "<=s" as *const u8)
+	elseif cond == 9 then wb.db_push_cstr(db, ">s" as *const u8)
+	elseif cond == 10 then wb.db_push_cstr(db, ">=s" as *const u8)
+	end
+end
+
+function _fmt_signed_imm(db: *wb.DynBuf, imm: u64)
+	if imm >= 0xFFFFFFFFFFFF0000 then
+		wb.db_push_cstr(db, "-0x" as *const u8)
+		local neg: u64 = (0 as u64) - imm
+		wb.db_push_hex(db, neg, 1)
+	else
+		_push_va(db, imm)
+	end
+end
+
+function _semir_op_is_cf(op: u16): bool
+	return op == 34 or op == 35 or op == 36 or op == 37 or op == 38 or op == 39 or op == 40
+end
+
+function _fmt_semir_op(db: *wb.DynBuf, op: u16, width: u16)
+	local name: *const u8 = "UNKNOWN" as *const u8
+	local show_w: bool = true
+	if op == 0 then name = "NOP" as *const u8; show_w = false
+	elseif op == 1 then name = "CONST" as *const u8
+	elseif op == 2 then name = "MOV" as *const u8
+	elseif op == 3 then name = "ADD" as *const u8
+	elseif op == 4 then name = "SUB" as *const u8
+	elseif op == 5 then name = "MUL" as *const u8
+	elseif op == 6 then name = "UDIV" as *const u8
+	elseif op == 7 then name = "SDIV" as *const u8
+	elseif op == 8 then name = "UREM" as *const u8
+	elseif op == 9 then name = "SREM" as *const u8
+	elseif op == 10 then name = "NEG" as *const u8
+	elseif op == 11 then name = "AND" as *const u8
+	elseif op == 12 then name = "OR" as *const u8
+	elseif op == 13 then name = "XOR" as *const u8
+	elseif op == 14 then name = "NOT" as *const u8
+	elseif op == 15 then name = "SHL" as *const u8
+	elseif op == 16 then name = "SHR" as *const u8
+	elseif op == 17 then name = "SAR" as *const u8
+	elseif op == 18 then name = "ROL" as *const u8
+	elseif op == 19 then name = "ROR" as *const u8
+	elseif op == 20 then name = "ZEXT" as *const u8
+	elseif op == 21 then name = "SEXT" as *const u8
+	elseif op == 22 then name = "TRUNC" as *const u8
+	elseif op == 23 then name = "CMP" as *const u8
+	elseif op == 24 then name = "NE" as *const u8
+	elseif op == 25 then name = "ULT" as *const u8
+	elseif op == 26 then name = "ULE" as *const u8
+	elseif op == 27 then name = "SLT" as *const u8
+	elseif op == 28 then name = "SLE" as *const u8
+	elseif op == 29 then name = "SELECT" as *const u8
+	elseif op == 30 then name = "LOAD" as *const u8
+	elseif op == 31 then name = "STORE" as *const u8
+	elseif op == 32 then name = "ADDR_SP" as *const u8
+	elseif op == 33 then name = "ADDR_GL" as *const u8
+	elseif op == 34 then name = "CALL" as *const u8; show_w = false
+	elseif op == 35 then name = "CALL_IND" as *const u8; show_w = false
+	elseif op == 36 then name = "BR" as *const u8; show_w = false
+	elseif op == 37 then name = "CBR" as *const u8; show_w = false
+	elseif op == 38 then name = "RET" as *const u8; show_w = false
+	elseif op == 39 then name = "TRAP" as *const u8; show_w = false
+	elseif op == 40 then name = "SYSCALL" as *const u8; show_w = false
+	elseif op == 41 then name = "PHI" as *const u8
+	elseif op == 42 then name = "ARG" as *const u8
+	elseif op == 43 then name = "WAIT" as *const u8; show_w = false
+	elseif op == 44 then name = "BARRIER" as *const u8; show_w = false
+	elseif op == 45 then name = "TEX" as *const u8; show_w = false
+	elseif op == 46 then name = "ATOMIC" as *const u8
+	else name = "UNKNOWN" as *const u8; show_w = false
+	end
+	wb.db_push_cstr(db, name)
+	if show_w and width > 0 then
+		wb.db_push_u8(db, 46 as u8)
+		wb.db_push_u64(db, width as u64)
+	end
+end
+
+function _func_name_to(eng: *const Engine, f: *const anal.FuncRec, db: *wb.DynBuf)
+	wb.db_reset(db)
+	if f.sym_idx >= 0 then
+		local sym: *const ldr.ImgSymbol = ldr.img_sym_at(&eng.img, f.sym_idx as u64)
+		wb.db_push_cstr(db, ldr.img_pool_cstr(&eng.img, sym.name_off))
+	else
+		wb.db_push_cstr(db, "sub_" as *const u8)
+		wb.db_push_hex(db, f.va, 1)
+	end
+end
+
+function _func_name_at(eng: *const Engine, fidx: u64, db: *wb.DynBuf)
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, fidx)
+	_func_name_to(eng, f, db)
+end
+
+function _find_string_at(img: *const ldr.BinaryImage, va: u64): (bool, u64)
+	local lo: u64 = 0
+	local hi: u64 = img.str_cnt
+	while lo < hi do
+		local mid: u64 = lo + ((hi - lo) >> 1)
+		local s: *const ldr.ImgString = ldr.img_str_at(img, mid)
+		if s.va == va then return true, mid end
+		if s.va < va then lo = mid + 1 else hi = mid end
+	end
+	return false, 0
+end
+
+// ============================================================================
+// Engine Loader (mmap + sidecar + auto notes + full analysis)
+// ============================================================================
+
+function _load_notes_file(img: *ldr.BinaryImage, path: *const u8): bool
+	if (path as u64) == 0 or path[0] == 0 then return false end
+	local n_addr: i64, n_len: u64 = osfs.mmap_file_ro(path, 0 as usize)
+	if n_addr <= 0 or n_len == 0 then return false end
+	local ok: bool = ldr.img_load_notes(img, n_addr as *const u8, n_len)
+	osfs.unmap_file_ro(n_addr as u64, n_len as usize)
+	return ok
+end
+
+function _auto_load_notes(img: *ldr.BinaryImage, path: *const u8, db: *wb.DynBuf)
+	wb.db_reset(db)
+	wb.db_push_cstr(db, path)
+	local base_len: u64 = db.len
+	wb.db_push_cstr(db, ".defogger.notes" as *const u8)
+	wb.db_push_u8(db, 0 as u8)
+	if _load_notes_file(img, db.ptr as *const u8) then return end
+	db.len = base_len
+	wb.db_push_cstr(db, ".notes" as *const u8)
+	wb.db_push_u8(db, 0 as u8)
+	_load_notes_file(img, db.ptr as *const u8)
+end
+
+function _engine_load(eng: *Engine, path: *const u8, sidecar: *const u8, notes: *const u8, force_arch: u32, force_org: u64): bool
+	if (path as u64) == 0 or path[0] == 0 then return false end
+	local nbuf: wb.DynBuf
+	if not wb.db_init(&nbuf) then return false end
+	defer wb.db_free(&nbuf)
+	eng.doc_ready = 0
+	eng.loaded = 0
+	eng.raw_addr = 0
+	eng.raw_len = 0
+	eng.sc_addr = 0
+	eng.sc_len = 0
+	local r_addr: i64, r_len: u64 = osfs.mmap_file_ro(path, 0 as usize)
+	if r_addr <= 0 or r_len == 0 then return false end
+	eng.raw_addr = r_addr as u64
+	eng.raw_len = r_len
+	if not ldr.img_init(&eng.img) then
+		osfs.unmap_file_ro(eng.raw_addr, r_len as usize)
+		eng.raw_addr = 0
+		eng.raw_len = 0
+		return false
+	end
+	if not anal.anal_init(&eng.anal) then
+		ldr.img_free(&eng.img)
+		osfs.unmap_file_ro(eng.raw_addr, r_len as usize)
+		eng.raw_addr = 0
+		eng.raw_len = 0
+		return false
+	end
+	if not doc.doc_init(&eng.doc) then
+		anal.anal_free(&eng.anal)
+		ldr.img_free(&eng.img)
+		osfs.unmap_file_ro(eng.raw_addr, r_len as usize)
+		eng.raw_addr = 0
+		eng.raw_len = 0
+		return false
+	end
+	ldr.img_load_bytes(&eng.img, r_addr as *const u8, r_len, path, force_arch, force_org)
+	if (sidecar as u64) ~= 0 and sidecar[0] ~= 0 then
+		local s_addr: i64, s_len: u64 = osfs.mmap_file_ro(sidecar, 0 as usize)
+		if s_addr > 0 and s_len > 0 then
+			eng.sc_addr = s_addr as u64
+			eng.sc_len = s_len
+			ldr.img_load_sidecar(&eng.img, s_addr as *const u8, s_len)
+		end
+	end
+	_auto_load_notes(&eng.img, path, &nbuf)
+	if (notes as u64) ~= 0 and notes[0] ~= 0 then
+		_load_notes_file(&eng.img, notes)
+	end
+	local t0: u64 = ostime.clock_monotonic_ns()
+	anal.analyze_image(&eng.img, &eng.anal)
+	local t1: u64 = ostime.clock_monotonic_ns()
+	if t1 >= t0 then eng.anal.anal_ns = t1 - t0 end
+	eng.loaded = 1
+	return true
+end
+
+function _engine_free(eng: *Engine)
+	doc.doc_free(&eng.doc)
+	anal.anal_free(&eng.anal)
+	ldr.img_free(&eng.img)
+	if eng.raw_addr ~= 0 and eng.raw_len > 0 then
+		osfs.unmap_file_ro(eng.raw_addr, eng.raw_len as usize)
+	end
+	if eng.sc_addr ~= 0 and eng.sc_len > 0 then
+		osfs.unmap_file_ro(eng.sc_addr, eng.sc_len as usize)
+	end
+	eng.raw_addr = 0
+	eng.raw_len = 0
+	eng.sc_addr = 0
+	eng.sc_len = 0
+	eng.loaded = 0
+	eng.doc_ready = 0
+end
+
+// ============================================================================
+// Filtered Function List & Decompiler Cache
+// ============================================================================
+
+function _rebuild_filter(st: *Studio)
+	wb.db_reset(&st.filter_arr)
+	st.filter_cnt = 0
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 then return end
+	local nf: u64 = eng.anal.func_cnt
+	if nf == 0 then return end
+	if not wb.db_ensure(&st.filter_arr, nf * 4) then return end
+	local flt: *const u8 = &st.filter[0]
+	local flen: u64 = st.filter_len
+	local count: u64 = 0
+	local i: u64 = 0
+	while i < nf do
+		local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, i)
+		local keep: bool = true
+		if flen > 0 then
+			if f.sym_idx >= 0 then
+				local sym: *const ldr.ImgSymbol = ldr.img_sym_at(&eng.img, f.sym_idx as u64)
+				local nm: *const u8 = ldr.img_pool_cstr(&eng.img, sym.name_off)
+				keep = wb.span_has_substr_ci(nm, wb.cstr_len(nm), flt, flen)
+			else
+				wb.db_reset(&st.tmp)
+				wb.db_push_cstr(&st.tmp, "sub_" as *const u8)
+				wb.db_push_hex(&st.tmp, f.va, 1)
+				keep = wb.span_has_substr_ci(&st.tmp.ptr[0], st.tmp.len, flt, flen)
+			end
+		end
+		if keep then
+			local idx: u32 = i as u32
+			wb.db_push_bytes(&st.filter_arr, &idx as *const u8, 4)
+			count += 1
+		end
+		i += 1
+	end
+	st.filter_cnt = count
+end
+
+function _filtered_at(st: *const Studio, pos: u64): u64
+	local arr: *const u32 = st.filter_arr.ptr as *const u32
+	return arr[pos] as u64
+end
+
+function _ensure_decomp(st: *Studio)
+	if st.decomp_ready ~= 0 and st.decomp_style == st.style then return end
+	wb.db_reset(&st.decomp_buf)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded ~= 0 and st.func_idx < eng.anal.func_cnt then
+		anal.decompile_func(&eng.img, &eng.anal, st.func_idx, st.style, &st.decomp_buf)
+	end
+	st.decomp_style = st.style
+	st.decomp_ready = 1
+	st.decomp_scroll = 0
+end
+
+function _ensure_semir(st: *Studio)
+	if st.semir_ready ~= 0 then return end
+	wb.db_reset(&st.semir_buf)
+	wb.db_reset(&st.semir_live)
+	st.semir_cnt = 0
+	st.semir_live_cnt = 0
+	local eng: *Engine = &st.eng_a
+	local ok: bool = true
+	if eng.loaded ~= 0 and st.func_idx < eng.anal.func_cnt then
+		local cnt: u64 = anal.lift_func_to_ir(&eng.img, &eng.anal, st.func_idx, &st.semir_buf)
+		local max_cnt: u64 = st.semir_buf.len / (sizeof(semir.IrInsn) as u64)
+		if cnt > max_cnt then
+			cnt = max_cnt
+			ok = false
+		end
+		st.semir_cnt = cnt
+		if cnt > 0 then
+			if wb.db_ensure(&st.semir_live, cnt * 4) then
+				local irs: *const semir.IrInsn = st.semir_buf.ptr as *const semir.IrInsn
+				local live: u64 = 0
+				local i: u64 = 0
+				while i < cnt do
+					local ins: *const semir.IrInsn = &irs[i]
+					if (ins.flags & 1) == 0 then
+						local idx32: u32 = i as u32
+						if wb.db_push_bytes(&st.semir_live, &idx32 as *const u8, 4) then
+							live += 1
+						else
+							ok = false
+							break
+						end
+					end
+					i += 1
+				end
+				st.semir_live_cnt = live
+			else
+				ok = false
+			end
+		end
+	end
+	if ok then st.semir_ready = 1 end
+end
+
+function _line_count(ptr: *const u8, len: u64): u64
+	if len == 0 then return 0 end
+	local lines: u64 = 1
+	local i: u64 = 0
+	while i < len do
+		if ptr[i] == 10 then
+			if (i + 1) < len then lines += 1 end
+		end
+		i += 1
+	end
+	return lines
+end
+
+function _line_offset(ptr: *const u8, len: u64, target: u64): u64
+	if target == 0 then return 0 end
+	local line: u64 = 0
+	local i: u64 = 0
+	while i < len and line < target do
+		if ptr[i] == 10 then
+			line += 1
+			if line == target then return i + 1 end
+		end
+		i += 1
+	end
+	return len
+end
+
+// ============================================================================
+// UI Content Refresh
+// ============================================================================
+
+function _refresh_sidebar(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	wb.db_reset(&st.tmp)
+	if eng.loaded ~= 0 then
+		_push_fmt(&st.tmp, eng.img.fmt)
+		wb.db_push_cstr(&st.tmp, " " as *const u8)
+		_push_arch(&st.tmp, eng.img.arch)
+		wb.db_push_cstr(&st.tmp, " | " as *const u8)
+		wb.db_push_u64(&st.tmp, eng.anal.func_cnt)
+		wb.db_push_cstr(&st.tmp, " funcs | " as *const u8)
+		_push_human(&st.tmp, eng.anal.insn_cnt)
+		wb.db_push_cstr(&st.tmp, " insns" as *const u8)
+	else
+		wb.db_push_cstr(&st.tmp, "No binary" as *const u8)
+	end
+	_set_text_wb(st, st.n_sum, &st.tmp)
+
+	wb.db_reset(&st.tmp)
+	if eng.loaded ~= 0 then
+		_push_human(&st.tmp, eng.anal.xref_cnt)
+		wb.db_push_cstr(&st.tmp, " xrefs | " as *const u8)
+		_push_human(&st.tmp, eng.img.sym_cnt)
+		wb.db_push_cstr(&st.tmp, " syms | " as *const u8)
+		_push_human(&st.tmp, eng.img.str_cnt)
+		wb.db_push_cstr(&st.tmp, " strs" as *const u8)
+	else
+		wb.db_push_cstr(&st.tmp, "-" as *const u8)
+	end
+	_set_text_wb(st, st.n_sum2, &st.tmp)
+
+	// Sidebar function rows (continuous virtualized scroll)
+	local total: u64 = st.filter_cnt
+	st.func_scroll = _clamp_scroll(st.func_scroll, total, ROWS_FUNC)
+	if st.active_frow >= 0 and st.active_frow < (ROWS_FUNC as i64) then
+		local oldn: i32 = st.n_frows[st.active_frow as u64]
+		if oldn >= 0 then
+			capi.milotic_remove_class(st.ui, oldn, "active-row" as *const u8, 10)
+		end
+	end
+	st.active_frow = -1
+	local base: u64 = st.func_scroll
+	local r: u64 = 0
+	while r < ROWS_FUNC do
+		local pos: u64 = base + r
+		if pos < total and eng.loaded ~= 0 then
+			local fidx: u64 = _filtered_at(st, pos)
+			local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, fidx)
+			_func_name_to(eng, f, &st.tmp)
+			wb.db_push_cstr(&st.tmp, "  " as *const u8)
+			_push_va(&st.tmp, f.va)
+			wb.db_push_cstr(&st.tmp, "  " as *const u8)
+			wb.db_push_u64(&st.tmp, f.insn_cnt as u64)
+			wb.db_push_u8(&st.tmp, 105 as u8)
+			_set_text_wb(st, st.n_frows[r], &st.tmp)
+			_set_visible(st, st.n_frows[r], &st.frow_shown[r], true)
+			if fidx == st.func_idx then
+				capi.milotic_add_class(st.ui, st.n_frows[r], "active-row" as *const u8, 10)
+				st.active_frow = r as i64
+			end
+		else
+			_set_visible(st, st.n_frows[r], &st.frow_shown[r], false)
+		end
+		r += 1
+	end
+	_put_range_badge(&st.tmp, "" as *const u8, " of " as *const u8, st.func_scroll, total, ROWS_FUNC)
+	_set_text_wb(st, st.n_func_range, &st.tmp)
+	capi.milotic_set_value(st.ui, st.n_func_meter, _scroll_permille(st.func_scroll, total, ROWS_FUNC))
+end
+
+function _clear_disas_sel(st: *Studio)
+	if st.selected_drow >= 0 and st.selected_drow < (ROWS_DISAS as i64) then
+		local oldn: i32 = st.n_drows[st.selected_drow as u64]
+		if oldn >= 0 then
+			capi.milotic_remove_class(st.ui, oldn, "selected-row" as *const u8, 12)
+		end
+	end
+	st.selected_drow = -1
+end
+
+function _set_disas_sel(st: *Studio, row: i64)
+	_clear_disas_sel(st)
+	if row >= 0 and row < (ROWS_DISAS as i64) and st.drow_valid[row as u64] ~= 0 then
+		capi.milotic_add_class(st.ui, st.n_drows[row as u64], "selected-row" as *const u8, 12)
+		st.selected_drow = row
+	end
+end
+
+function _fill_target_and_cmt(st: *Studio, r: u64, va: u64, tgt: u64, cond: u32)
+	local eng: *Engine = &st.eng_a
+	// Target token
+	wb.db_reset(&st.tmp)
+	if cond ~= 0 then
+		_fmt_cond(&st.tmp, cond)
+		if tgt ~= 0 then wb.db_push_u8(&st.tmp, 32 as u8) end
+	end
+	local has_str: bool = false
+	if tgt ~= 0 then
+		wb.db_push_cstr(&st.tmp, "-> " as *const u8)
+		local fok, fidx_t = anal.anal_find_func_va(&eng.anal, tgt)
+		if fok and anal.anal_func_at(&eng.anal, fidx_t).va == tgt then
+			_func_name_at(eng, fidx_t, &st.tmp2)
+			wb.db_push_bytes(&st.tmp, st.tmp2.ptr as *const u8, st.tmp2.len)
+		else
+			_push_va(&st.tmp, tgt)
+		end
+	end
+	_set_text_wb(st, st.n_dtgt[r], &st.tmp)
+
+	// Comment / string preview token
+	wb.db_reset(&st.tmp)
+	if tgt ~= 0 then
+		local sok, sidx = _find_string_at(&eng.img, tgt)
+		if sok then
+			local st_rec: *const ldr.ImgString = ldr.img_str_at(&eng.img, sidx)
+			local sp: *const u8 = &eng.img.raw[st_rec.file_off]
+			local sl: u64 = st_rec.len as u64
+			if sl > 28 then sl = 28 end
+			wb.db_push_u8(&st.tmp, 34 as u8)
+			local k: u64 = 0
+			while k < sl do
+				local ch: u8 = sp[k]
+				if ch < 32 or ch >= 127 then ch = 46 end
+				wb.db_push_u8(&st.tmp, ch)
+				k += 1
+			end
+			wb.db_push_u8(&st.tmp, 34 as u8)
+			has_str = true
+		end
+	end
+	local acmt: *const u8 = ldr.img_annot_text(&eng.img, ldr.ANNOT_CMT, va)
+	if (acmt as u64) ~= 0 then
+		if st.tmp.len > 0 then wb.db_push_cstr(&st.tmp, "  " as *const u8) end
+		wb.db_push_cstr(&st.tmp, "; " as *const u8)
+		wb.db_push_cstr(&st.tmp, acmt)
+		has_str = false
+	end
+	_set_cmt_str(st, r, has_str)
+	_set_text_wb(st, st.n_dcmt[r], &st.tmp)
+end
+
+function _refresh_disas(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	_clear_disas_sel(st)
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_fname, "No functions")
+		_set_text_lit(st, st.n_fsig, "-")
+		_set_text_lit(st, st.n_fmeta, "-")
+		_set_text_lit(st, st.n_fcmt, "-")
+		local r0: u64 = 0
+		while r0 < ROWS_DISAS do
+			_set_visible(st, st.n_drows[r0], &st.drow_shown[r0], false)
+			st.drow_valid[r0] = 0
+			st.drow_va[r0] = 0
+			st.drow_tgt[r0] = 0
+			r0 += 1
+		end
+		_set_text_lit(st, st.n_dis_range, "0 / 0")
+		capi.milotic_set_value(st.ui, st.n_dis_meter, 0)
+		return
+	end
+	_ensure_decomp(st)
+	if st.disas_mode == 1 then
+		_ensure_semir(st)
+	end
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	_func_name_to(eng, f, &st.tmp)
+	_set_text_wb(st, st.n_fname, &st.tmp)
+	// Inferred signature = first non-comment line of structured decompilation
+	local dp: *const u8 = st.decomp_buf.ptr as *const u8
+	local dl: u64 = st.decomp_buf.len
+	local fs: u64 = 0
+	local fe: u64 = 0
+	while fs < dl do
+		local le: u64 = fs
+		while le < dl and dp[le] ~= 10 do le += 1 end
+		local ls: u64 = fs
+		while ls < le and (dp[ls] == 32 or dp[ls] == 9) do ls += 1 end
+		local is_cmt: bool = (ls + 1) < le and dp[ls] == 47 and dp[ls + 1] == 47
+		if ls < le and not is_cmt then
+			fe = le
+			break
+		end
+		if le < dl then fs = le + 1 else fs = dl end
+	end
+	wb.db_reset(&st.tmp)
+	if fe > fs then wb.db_push_bytes(&st.tmp, &dp[fs], fe - fs) end
+	_set_text_wb(st, st.n_fsig, &st.tmp)
+	// Meta line
+	wb.db_reset(&st.tmp)
+	if st.disas_mode == 1 then
+		wb.db_push_cstr(&st.tmp, "SemIR | " as *const u8)
+		wb.db_push_u64(&st.tmp, st.semir_live_cnt)
+		wb.db_push_cstr(&st.tmp, " live / " as *const u8)
+		wb.db_push_u64(&st.tmp, st.semir_cnt)
+		wb.db_push_cstr(&st.tmp, " lifted ops  |  " as *const u8)
+		_push_va(&st.tmp, f.va)
+		wb.db_push_cstr(&st.tmp, " - " as *const u8)
+		_push_va(&st.tmp, f.end_va)
+	else
+		_push_va(&st.tmp, f.va)
+		wb.db_push_cstr(&st.tmp, " - " as *const u8)
+		_push_va(&st.tmp, f.end_va)
+		wb.db_push_cstr(&st.tmp, "  |  " as *const u8)
+		wb.db_push_u64(&st.tmp, f.insn_cnt as u64)
+		wb.db_push_cstr(&st.tmp, " insns  |  " as *const u8)
+		if (f.flags & 2) ~= 0 then
+			wb.db_push_cstr(&st.tmp, "leaf" as *const u8)
+		else
+			wb.db_push_cstr(&st.tmp, "calls" as *const u8)
+		end
+		if (f.flags & 1) ~= 0 then wb.db_push_cstr(&st.tmp, " | indirect-cf" as *const u8) end
+		if (f.flags & 4) ~= 0 then wb.db_push_cstr(&st.tmp, " | unknown-insns" as *const u8) end
+	end
+	_set_text_wb(st, st.n_fmeta, &st.tmp)
+	// Type + comment annotations
+	wb.db_reset(&st.tmp)
+	local tcmt: *const u8 = ldr.img_annot_text(&eng.img, ldr.ANNOT_TYPE, f.va)
+	local fcmt: *const u8 = ldr.img_annot_text(&eng.img, ldr.ANNOT_CMT, f.va)
+	if (tcmt as u64) ~= 0 then
+		wb.db_push_cstr(&st.tmp, "type: " as *const u8)
+		wb.db_push_cstr(&st.tmp, tcmt)
+	end
+	if (fcmt as u64) ~= 0 then
+		if st.tmp.len > 0 then wb.db_push_cstr(&st.tmp, "  |  " as *const u8) end
+		wb.db_push_cstr(&st.tmp, "// " as *const u8)
+		wb.db_push_cstr(&st.tmp, fcmt)
+	end
+	if st.tmp.len == 0 then wb.db_push_cstr(&st.tmp, "no annotations" as *const u8) end
+	_set_text_wb(st, st.n_fcmt, &st.tmp)
+
+	local total: u64 = f.insn_cnt as u64
+	if st.disas_mode == 1 then
+		total = st.semir_live_cnt
+	end
+	st.disas_scroll = _clamp_scroll(st.disas_scroll, total, ROWS_DISAS)
+	local base: u64 = st.disas_scroll
+	local irs: *const semir.IrInsn = st.semir_buf.ptr as *const semir.IrInsn
+	local live_idx: *const u32 = st.semir_live.ptr as *const u32
+	local r: u64 = 0
+	while r < ROWS_DISAS do
+		local pos: u64 = base + r
+		if pos < total then
+			_set_visible(st, st.n_drows[r], &st.drow_shown[r], true)
+			if st.disas_mode == 1 then
+				local ir_i: u64 = live_idx[pos] as u64
+				local ins: *const semir.IrInsn = &irs[ir_i]
+				local is_jmp_ind: bool = false
+				if ins.op == 36 then
+					local dok, didx = anal.anal_find_insn_va(&eng.anal, ins.va)
+					if dok then
+						local orig_d: *const semir.DecInsn = anal.anal_insn_at(&eng.anal, didx)
+						if orig_d.cf == 5 then is_jmp_ind = true end
+					end
+				end
+				// VA
+				wb.db_reset(&st.tmp)
+				_push_va(&st.tmp, ins.va)
+				_set_text_wb(st, st.n_dva[r], &st.tmp)
+				// Op + bit-width
+				wb.db_reset(&st.tmp)
+				if is_jmp_ind then
+					wb.db_push_cstr(&st.tmp, "JMP_IND" as *const u8)
+				else
+					_fmt_semir_op(&st.tmp, ins.op, ins.width)
+				end
+				_set_mnem_cf(st, r, _semir_op_is_cf(ins.op))
+				_set_text_wb(st, st.n_dmn[r], &st.tmp)
+				// Normalized operands: dst = src0, src1
+				wb.db_reset(&st.tmp)
+				if ins.dst >= 0 then
+					_fmt_role_name(&st.tmp, ins.dst)
+					if ins.src0 >= 0 or ins.src1 >= 0 then
+						wb.db_push_cstr(&st.tmp, " = " as *const u8)
+					end
+				end
+				if ins.src0 >= 0 then
+					_fmt_role_name(&st.tmp, ins.src0)
+					if ins.src1 >= 0 then
+						wb.db_push_cstr(&st.tmp, ", " as *const u8)
+						_fmt_role_name(&st.tmp, ins.src1)
+					end
+				elseif ins.src1 >= 0 then
+					_fmt_role_name(&st.tmp, ins.src1)
+				end
+				_set_text_wb(st, st.n_dreg[r], &st.tmp)
+				// Immediate vs Target
+				local is_branch: bool = (ins.op == 34 or (ins.op == 36 and not is_jmp_ind) or ins.op == 37)
+				local tgt: u64 = 0
+				local cond: u32 = 0
+				wb.db_reset(&st.tmp)
+				if is_branch then
+					tgt = ins.imm
+					if ins.op == 37 then cond = ins.aux0 end
+				elseif not is_jmp_ind and (ins.op == 1 or ins.op == 32 or ins.op == 33 or ins.imm ~= 0) then
+					_fmt_signed_imm(&st.tmp, ins.imm)
+					if ins.op == 33 then tgt = ins.imm end
+				end
+				_set_text_wb(st, st.n_dimm[r], &st.tmp)
+				_fill_target_and_cmt(st, r, ins.va, tgt, cond)
+				st.drow_va[r] = ins.va
+				st.drow_tgt[r] = tgt
+				if is_jmp_ind then
+					st.drow_valid[r] = 0
+				else
+					st.drow_valid[r] = 1
+				end
+			else
+				local d: *const semir.DecInsn = anal.anal_insn_at(&eng.anal, (f.first_insn as u64) + pos)
+				// VA
+				wb.db_reset(&st.tmp)
+				_push_va(&st.tmp, d.va)
+				_set_text_wb(st, st.n_dva[r], &st.tmp)
+				// Mnemonic (extracted from canonical dec.format_insn prefix)
+				wb.db_reset(&st.tmp2)
+				dec.format_insn(d, &st.tmp2)
+				local mlen: u64 = 0
+				while mlen < st.tmp2.len and st.tmp2.ptr[mlen] ~= 32 do mlen += 1 end
+				wb.db_reset(&st.tmp)
+				if mlen > 0 then wb.db_push_bytes(&st.tmp, st.tmp2.ptr as *const u8, mlen) end
+				_set_mnem_cf(st, r, d.cf ~= 0)
+				_set_text_wb(st, st.n_dmn[r], &st.tmp)
+				// Registers token
+				wb.db_reset(&st.tmp)
+				if d.cf ~= 1 and d.cf ~= 2 and d.cf ~= 3 and d.arch ~= 6 then
+					local sep: bool = false
+					if d.rd >= 0 then
+						_fmt_native_reg(&st.tmp, d.arch, d.rd, true)
+						sep = true
+					end
+					if d.rn >= 0 then
+						if sep then wb.db_push_cstr(&st.tmp, ", " as *const u8) end
+						if (d.mem_rw & 3) ~= 0 then wb.db_push_u8(&st.tmp, 91 as u8) end
+						_fmt_native_reg(&st.tmp, d.arch, d.rn, true)
+						if (d.mem_rw & 3) ~= 0 then wb.db_push_u8(&st.tmp, 93 as u8) end
+						sep = true
+					end
+					if d.rm >= 0 then
+						if sep then wb.db_push_cstr(&st.tmp, ", " as *const u8) end
+						_fmt_native_reg(&st.tmp, d.arch, d.rm, false)
+					end
+				end
+				_set_text_wb(st, st.n_dreg[r], &st.tmp)
+				// Immediate / displacement token
+				wb.db_reset(&st.tmp)
+				if d.cf ~= 1 and d.cf ~= 2 and d.cf ~= 3 then
+					if d.arch == 6 then
+						wb.db_push_u64(&st.tmp, d.imm)
+					elseif (d.mem_rw & 3) ~= 0 and d.imm ~= 0 then
+						_fmt_signed_imm(&st.tmp, d.imm)
+					elseif (d.mem_rw & 3) == 0 and d.rm < 0 and (d.op_kind == 1 or d.op_kind == 33 or d.imm ~= 0) then
+						_fmt_signed_imm(&st.tmp, d.imm)
+					end
+				end
+				_set_text_wb(st, st.n_dimm[r], &st.tmp)
+				// Target & Comment tokens
+				_fill_target_and_cmt(st, r, d.va, d.target, 0)
+				st.drow_va[r] = d.va
+				st.drow_tgt[r] = d.target
+				st.drow_valid[r] = 1
+			end
+			if st.selected_va ~= 0 and st.drow_va[r] == st.selected_va and st.selected_drow < 0 then
+				capi.milotic_add_class(st.ui, st.n_drows[r], "selected-row" as *const u8, 12)
+				st.selected_drow = r as i64
+			end
+		else
+			_set_visible(st, st.n_drows[r], &st.drow_shown[r], false)
+			st.drow_va[r] = 0
+			st.drow_tgt[r] = 0
+			st.drow_valid[r] = 0
+		end
+		r += 1
+	end
+	_put_range_badge(&st.tmp, "rows " as *const u8, " / " as *const u8, st.disas_scroll, total, ROWS_DISAS)
+	_set_text_wb(st, st.n_dis_range, &st.tmp)
+	capi.milotic_set_value(st.ui, st.n_dis_meter, _scroll_permille(st.disas_scroll, total, ROWS_DISAS))
+end
+
+function _refresh_decomp(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_dec_title, "No function")
+		_set_text_lit(st, st.n_dec_meta, "-")
+		local r0: u64 = 0
+		while r0 < ROWS_DECOMP do
+			_set_visible(st, st.n_dlines[r0], &st.dline_shown[r0], false)
+			r0 += 1
+		end
+		_set_text_lit(st, st.n_dec_range, "0 / 0")
+		capi.milotic_set_value(st.ui, st.n_dec_meter, 0)
+		return
+	end
+	_ensure_decomp(st)
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	_func_name_to(eng, f, &st.tmp)
+	_set_text_wb(st, st.n_dec_title, &st.tmp)
+	local ptr: *const u8 = st.decomp_buf.ptr as *const u8
+	local len: u64 = st.decomp_buf.len
+	local total: u64 = _line_count(ptr, len)
+	st.decomp_scroll = _clamp_scroll(st.decomp_scroll, total, ROWS_DECOMP)
+	wb.db_reset(&st.tmp)
+	if st.style == 1 then
+		wb.db_push_cstr(&st.tmp, "Hydro pseudocode" as *const u8)
+	else
+		wb.db_push_cstr(&st.tmp, "C pseudocode" as *const u8)
+	end
+	wb.db_push_cstr(&st.tmp, "  |  " as *const u8)
+	wb.db_push_u64(&st.tmp, total)
+	wb.db_push_cstr(&st.tmp, " lines" as *const u8)
+	_set_text_wb(st, st.n_dec_meta, &st.tmp)
+	local start_line: u64 = st.decomp_scroll
+	local sig_line: u64 = _find_decomp_sig_line(ptr, len)
+	local off: u64 = _line_offset(ptr, len, start_line)
+	local r: u64 = 0
+	while r < ROWS_DECOMP do
+		local li: u64 = start_line + r
+		if li < total and off <= len then
+			local e: u64 = off
+			while e < len and ptr[e] ~= 10 do e += 1 end
+			local l: u64 = e - off
+			if l > MAX_TEXT then l = MAX_TEXT end
+			local cls: u8 = _classify_decomp_line(&ptr[off], l, li, sig_line)
+			_set_decomp_class(st, r, cls)
+			wb.db_reset(&st.tmp)
+			if l == 0 then
+				wb.db_push_u8(&st.tmp, 32 as u8)
+			else
+				wb.db_push_bytes(&st.tmp, &ptr[off], l)
+			end
+			_set_text_wb(st, st.n_dlines[r], &st.tmp)
+			_set_visible(st, st.n_dlines[r], &st.dline_shown[r], true)
+			if e < len then off = e + 1 else off = len end
+		else
+			_set_visible(st, st.n_dlines[r], &st.dline_shown[r], false)
+		end
+		r += 1
+	end
+	_put_range_badge(&st.tmp, "rows " as *const u8, " / " as *const u8, st.decomp_scroll, total, ROWS_DECOMP)
+	_set_text_wb(st, st.n_dec_range, &st.tmp)
+	capi.milotic_set_value(st.ui, st.n_dec_meter, _scroll_permille(st.decomp_scroll, total, ROWS_DECOMP))
+end
+
+function _clear_cfg(st: *Studio)
+	local px: *u32 = st.cfg_pixels
+	if (px as u64) ~= 0 then
+		local npix: u64 = (CFG_W as u64) * (CFG_H as u64)
+		local i: u64 = 0
+		while i < npix do
+			px[i] = 0
+			i += 1
+		end
+	end
+	st.cfg_slot.node_id = st.n_cfg_view
+	st.cfg_slot.kind = mtypes.MEDIA_SLOT_RGBA
+	st.cfg_slot.fit_mode = mtypes.MEDIA_FIT_CONTAIN
+	st.cfg_slot.tilt_deg10 = 0
+	st.cfg_slot.w = CFG_W
+	st.cfg_slot.h = CFG_H
+	st.cfg_slot.data = st.cfg_pixels as *const u8
+	st.cfg_slot.len = (CFG_W as u64) * (CFG_H as u64) * 4
+	capi.milotic_set_media_slots(st.ui, &st.cfg_slot, 1)
+	st.cfg_dirty = 0
+end
+
+function _refresh_cfg(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_cfg_head, "No function")
+		if st.cfg_dirty ~= 0 then _clear_cfg(st) end
+		return
+	end
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	if st.cfg_dirty ~= 0 then
+		local bcnt: u64 = anal.build_func_cfg(&eng.anal, st.func_idx, &st.cfg_bbs)
+		local bbs: *const anal.BbRec = st.cfg_bbs.ptr as *const anal.BbRec
+		local bcnt_u32: u32 = bcnt as u32
+		if bcnt >= 0x80000000 then bcnt_u32 = 0 end
+		local inp: cfgr.CfgRenderInput = {
+			pixels = st.cfg_pixels,
+			width = CFG_W,
+			height = CFG_H,
+			dark = st.dark,
+			_pad0 = 0,
+			bbs = bbs,
+			bcnt = bcnt_u32,
+			_pad1 = 0,
+			insns = eng.anal.insns_buf.ptr as *const semir.DecInsn,
+			insn_cnt = eng.anal.insn_cnt,
+		}
+		cfgr.render_cfg(&inp)
+		st.cfg_slot.node_id = st.n_cfg_view
+		st.cfg_slot.kind = mtypes.MEDIA_SLOT_RGBA
+		st.cfg_slot.fit_mode = mtypes.MEDIA_FIT_CONTAIN
+		st.cfg_slot.tilt_deg10 = 0
+		st.cfg_slot.w = CFG_W
+		st.cfg_slot.h = CFG_H
+		st.cfg_slot.data = st.cfg_pixels as *const u8
+		st.cfg_slot.len = (CFG_W as u64) * (CFG_H as u64) * 4
+		capi.milotic_set_media_slots(st.ui, &st.cfg_slot, 1)
+		st.cfg_dirty = 0
+	end
+	// Header counts from the built basic-block buffer
+	local bcnt2: u64 = st.cfg_bbs.len / (sizeof(anal.BbRec) as u64)
+	local bbs2: *const anal.BbRec = st.cfg_bbs.ptr as *const anal.BbRec
+	local edges2: u64 = 0
+	local loops2: u64 = 0
+	local j: u64 = 0
+	while j < bcnt2 do
+		local bb2: *const anal.BbRec = &bbs2[j]
+		if bb2.succ0 >= 0 then
+			edges2 += 1
+			if bb2.succ0 <= (j as i32) then loops2 += 1 end
+		end
+		if bb2.succ1 >= 0 then
+			edges2 += 1
+			if bb2.succ1 <= (j as i32) then loops2 += 1 end
+		end
+		j += 1
+	end
+	wb.db_reset(&st.tmp)
+	_func_name_to(eng, f, &st.tmp)
+	wb.db_push_cstr(&st.tmp, "  |  " as *const u8)
+	wb.db_push_u64(&st.tmp, bcnt2)
+	wb.db_push_cstr(&st.tmp, " blocks  |  " as *const u8)
+	wb.db_push_u64(&st.tmp, edges2)
+	wb.db_push_cstr(&st.tmp, " edges  |  " as *const u8)
+	wb.db_push_u64(&st.tmp, loops2)
+	wb.db_push_cstr(&st.tmp, " loop edges" as *const u8)
+	_set_text_wb(st, st.n_cfg_head, &st.tmp)
+end
+
+function _ensure_doctor(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded ~= 0 and eng.doc_ready == 0 then
+		doc.run_doctor(&eng.img, &eng.anal, &eng.doc)
+		eng.doc_ready = 1
+	end
+end
+
+function _refresh_doctor(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 then
+		_set_text_lit(st, st.n_doc_proven, "PROVEN: 0")
+		_set_text_lit(st, st.n_doc_observed, "OBSERVED: 0")
+		_set_text_lit(st, st.n_doc_suspected, "SUSPECTED: 0")
+		_set_text_lit(st, st.n_doc_range, "0 / 0")
+		capi.milotic_set_value(st.ui, st.n_doc_meter, 0)
+		local r0: u64 = 0
+		while r0 < ROWS_DOCTOR do
+			_set_visible(st, st.n_dcards[r0], &st.dcard_shown[r0], false)
+			capi.milotic_remove_class(st.ui, st.n_dcards[r0], "selected-row" as *const u8, 12)
+			st.dcard_valid[r0] = 0
+			r0 += 1
+		end
+		return
+	end
+	_ensure_doctor(st)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "PROVEN: " as *const u8)
+	wb.db_push_u64(&st.tmp, eng.doc.proven_cnt)
+	_set_text_wb(st, st.n_doc_proven, &st.tmp)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "OBSERVED: " as *const u8)
+	wb.db_push_u64(&st.tmp, eng.doc.observed_cnt)
+	_set_text_wb(st, st.n_doc_observed, &st.tmp)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "SUSPECTED: " as *const u8)
+	wb.db_push_u64(&st.tmp, eng.doc.suspected_cnt)
+	_set_text_wb(st, st.n_doc_suspected, &st.tmp)
+
+	local total: u64 = eng.doc.finding_cnt
+	st.doc_scroll = _clamp_scroll(st.doc_scroll, total, ROWS_DOCTOR)
+	local base: u64 = st.doc_scroll
+	local r: u64 = 0
+	while r < ROWS_DOCTOR do
+		local pos: u64 = base + r
+		capi.milotic_remove_class(st.ui, st.n_dcards[r], "selected-row" as *const u8, 12)
+		if pos < total then
+			local df: *const doc.DoctorFinding = doc.doc_finding_at(&eng.doc, pos)
+			_set_visible(st, st.n_dcards[r], &st.dcard_shown[r], true)
+			wb.db_reset(&st.tmp)
+			if df.tier == 1 then
+				wb.db_push_cstr(&st.tmp, "[PROVEN] " as *const u8)
+			elseif df.tier == 2 then
+				wb.db_push_cstr(&st.tmp, "[OBSERVED] " as *const u8)
+			else
+				wb.db_push_cstr(&st.tmp, "[SUSPECTED] " as *const u8)
+			end
+			wb.db_push_cstr(&st.tmp, _doc_rule_name(df.rule_id))
+			_set_text_wb(st, st.n_dcbadges[r], &st.tmp)
+			_set_badge_class(st, st.n_dcbadges[r], df.tier)
+			wb.db_reset(&st.tmp)
+			wb.db_push_cstr(&st.tmp, "@ " as *const u8)
+			_push_va(&st.tmp, df.va)
+			wb.db_push_cstr(&st.tmp, "  fn " as *const u8)
+			_push_va(&st.tmp, df.func_va)
+			local has_s0: bool = df.slice_va0 ~= 0 and df.slice_va0 ~= doc.SLICE_NONE
+			local has_s1: bool = df.slice_va1 ~= 0 and df.slice_va1 ~= doc.SLICE_NONE
+			if has_s0 then
+				wb.db_push_cstr(&st.tmp, "  slice " as *const u8)
+				if df.slice_va0 ~= 0 then _push_va(&st.tmp, df.slice_va0) end
+				if has_s1 then
+					wb.db_push_cstr(&st.tmp, " -> " as *const u8)
+					_push_va(&st.tmp, df.slice_va1)
+				end
+			elseif has_s1 then
+				wb.db_push_cstr(&st.tmp, "  slice " as *const u8)
+				_push_va(&st.tmp, df.slice_va1)
+			end
+			if df.state_u64 ~= 0 then
+				wb.db_push_cstr(&st.tmp, "  state " as *const u8)
+				_push_va(&st.tmp, df.state_u64)
+			end
+			_set_text_wb(st, st.n_dcdetails[r], &st.tmp)
+			st.dcard_va[r] = df.va
+			st.dcard_fva[r] = df.func_va
+			st.dcard_valid[r] = 1
+			if st.selected_doc == (pos as i64) then
+				capi.milotic_add_class(st.ui, st.n_dcards[r], "selected-row" as *const u8, 12)
+			end
+		else
+			_set_visible(st, st.n_dcards[r], &st.dcard_shown[r], false)
+			st.dcard_va[r] = 0
+			st.dcard_fva[r] = 0
+			st.dcard_valid[r] = 0
+		end
+		r += 1
+	end
+	_put_range_badge(&st.tmp, "" as *const u8, " / " as *const u8, st.doc_scroll, total, ROWS_DOCTOR)
+	_set_text_wb(st, st.n_doc_range, &st.tmp)
+	capi.milotic_set_value(st.ui, st.n_doc_meter, _scroll_permille(st.doc_scroll, total, ROWS_DOCTOR))
+end
+
+// ============================================================================
+// Minimal JSON Span Scanner for Bindiff Output
+// ============================================================================
+
+function _js_skip_ws(p: *const u8, cur: u64, lim: u64): u64
+	local i: u64 = cur
+	while i < lim do
+		local c: u8 = p[i]
+		if c == 32 or c == 9 or c == 10 or c == 13 then i += 1 else break end
+	end
+	return i
+end
+
+function _js_skip_val(p: *const u8, cur: u64, lim: u64): u64
+	local i: u64 = _js_skip_ws(p, cur, lim)
+	if i >= lim then return lim end
+	local c: u8 = p[i]
+	if c == 34 then
+		i += 1
+		while i < lim do
+			if p[i] == 92 then
+				i += 1
+				if i < lim then i += 1 end
+			elseif p[i] == 34 then
+				return i + 1
+			else
+				i += 1
+			end
+		end
+		return lim
+	elseif c == 123 or c == 91 then
+		local depth: u64 = 1
+		i += 1
+		while i < lim and depth > 0 do
+			local b: u8 = p[i]
+			if b == 34 then
+				i = _js_skip_val(p, i, lim)
+			elseif b == 123 or b == 91 then
+				depth += 1
+				i += 1
+			elseif b == 125 or b == 93 then
+				depth -= 1
+				i += 1
+			else
+				i += 1
+			end
+		end
+		return i
+	else
+		while i < lim do
+			local b2: u8 = p[i]
+			if b2 == 44 or b2 == 125 or b2 == 93 or b2 == 32 or b2 == 9 or b2 == 10 or b2 == 13 then break end
+			i += 1
+		end
+		return i
+	end
+end
+
+function _js_find_key(p: *const u8, obj_s: u64, obj_e: u64, key: *const u8): (u64, u64)
+	local i: u64 = _js_skip_ws(p, obj_s, obj_e)
+	if i >= obj_e or p[i] ~= 123 then return 0, 0 end
+	i += 1
+	local klen: u64 = wb.cstr_len(key)
+	while i < obj_e do
+		i = _js_skip_ws(p, i, obj_e)
+		if i >= obj_e or p[i] == 125 then return 0, 0 end
+		if p[i] ~= 34 then return 0, 0 end
+		local ks: u64 = i + 1
+		local ke: u64 = _js_skip_val(p, i, obj_e)
+		if ke <= ks then return 0, 0 end
+		local key_len: u64 = ke - ks - 1
+		i = _js_skip_ws(p, ke, obj_e)
+		if i >= obj_e or p[i] ~= 58 then return 0, 0 end
+		local vs: u64 = _js_skip_ws(p, i + 1, obj_e)
+		local ve: u64 = _js_skip_val(p, vs, obj_e)
+		if wb.mem_eq(&p[ks], key_len, key, klen) then
+			return vs, ve
+		end
+		i = _js_skip_ws(p, ve, obj_e)
+		if i < obj_e and p[i] == 44 then i += 1 end
+	end
+	return 0, 0
+end
+
+function _js_num(p: *const u8, vs: u64, ve: u64): u64
+	if ve <= vs then return 0 end
+	local s: u64 = vs
+	local e: u64 = ve
+	if p[s] == 34 and e > s + 1 and p[e - 1] == 34 then
+		s += 1
+		e -= 1
+	end
+	if e <= s then return 0 end
+	local ok: bool, v: u64 = wb.parse_u64_hex_or_dec(&p[s], e - s)
+	if ok then return v end
+	return 0
+end
+
+function _js_num_field(p: *const u8, os: u64, oe: u64, key: *const u8): u64
+	local vs, ve = _js_find_key(p, os, oe, key)
+	if ve == 0 then return 0 end
+	return _js_num(p, vs, ve)
+end
+
+function _js_str_eq_field(p: *const u8, os: u64, oe: u64, key: *const u8, lit: *const u8): bool
+	local vs, ve = _js_find_key(p, os, oe, key)
+	if ve <= vs + 2 or p[vs] ~= 34 then return false end
+	local s: u64 = vs + 1
+	local e: u64 = ve
+	if p[e - 1] == 34 then e -= 1 end
+	return wb.mem_eq(&p[s], e - s, lit, wb.cstr_len(lit))
+end
+
+function _diff_extract_name(st: *Studio, p: *const u8, os: u64, oe: u64, key: *const u8): (u64, u64)
+	local vs, ve = _js_find_key(p, os, oe, key)
+	if ve <= vs + 2 or p[vs] ~= 34 then return 0, 0 end
+	local off: u64 = st.diff_names.len
+	local i: u64 = vs + 1
+	local lim: u64 = ve
+	if p[lim - 1] == 34 then lim -= 1 end
+	while i < lim do
+		local c: u8 = p[i]
+		if c == 92 and (i + 1) < lim then
+			i += 1
+			wb.db_push_u8(&st.diff_names, p[i])
+		else
+			wb.db_push_u8(&st.diff_names, c)
+		end
+		i += 1
+	end
+	local ln: u64 = st.diff_names.len - off
+	wb.db_push_u8(&st.diff_names, 0 as u8)
+	return off, ln
+end
+
+function _diff_parse_list(st: *Studio, p: *const u8, plen: u64, key: *const u8, kind: u32)
+	local vs, ve = _js_find_key(p, 0, plen, key)
+	if ve == 0 then return end
+	local i: u64 = _js_skip_ws(p, vs, ve)
+	if i >= ve or p[i] ~= 91 then return end
+	i += 1
+	while i < ve do
+		i = _js_skip_ws(p, i, ve)
+		if i >= ve or p[i] == 93 then break end
+		if p[i] ~= 123 then break end
+		local os: u64 = i
+		local oe: u64 = _js_skip_val(p, os, ve)
+		if oe <= os then break end
+		local ent: DiffEntry = { ..0 }
+		if kind == 0 then
+			if _js_str_eq_field(p, os, oe, "kind" as *const u8, "exact" as *const u8) then
+				ent.kind = 1
+			else
+				ent.kind = 2
+			end
+			local aoff, alen = _diff_extract_name(st, p, os, oe, "name_a" as *const u8)
+			local boff, blen = _diff_extract_name(st, p, os, oe, "name_b" as *const u8)
+			ent.na_off = aoff as u32
+			ent.na_len = alen as u32
+			ent.nb_off = boff as u32
+			ent.nb_len = blen as u32
+			ent.va_a = _js_num_field(p, os, oe, "va_a" as *const u8)
+			ent.va_b = _js_num_field(p, os, oe, "va_b" as *const u8)
+			ent.sim = 1000
+		elseif kind == 3 then
+			ent.kind = 3
+			local aoff2, alen2 = _diff_extract_name(st, p, os, oe, "name_a" as *const u8)
+			local boff2, blen2 = _diff_extract_name(st, p, os, oe, "name_b" as *const u8)
+			ent.na_off = aoff2 as u32
+			ent.na_len = alen2 as u32
+			ent.nb_off = boff2 as u32
+			ent.nb_len = blen2 as u32
+			ent.va_a = _js_num_field(p, os, oe, "va_a" as *const u8)
+			ent.va_b = _js_num_field(p, os, oe, "va_b" as *const u8)
+			ent.sim = _js_num_field(p, os, oe, "similarity" as *const u8) as u32
+			ent.div_va = _js_num_field(p, os, oe, "div_va_a" as *const u8)
+		elseif kind == 4 then
+			ent.kind = 4
+			local boff3, blen3 = _diff_extract_name(st, p, os, oe, "name" as *const u8)
+			ent.nb_off = boff3 as u32
+			ent.nb_len = blen3 as u32
+			ent.va_b = _js_num_field(p, os, oe, "va" as *const u8)
+		else
+			ent.kind = 5
+			local aoff3, alen3 = _diff_extract_name(st, p, os, oe, "name" as *const u8)
+			ent.na_off = aoff3 as u32
+			ent.na_len = alen3 as u32
+			ent.va_a = _js_num_field(p, os, oe, "va" as *const u8)
+		end
+		if wb.db_push_bytes(&st.diff_entries, &ent as *const u8, sizeof(DiffEntry) as u64) then
+			st.diff_entry_cnt += 1
+		else
+			break
+		end
+		i = _js_skip_ws(p, oe, ve)
+		if i < ve and p[i] == 44 then i += 1 end
+	end
+end
+
+function _ensure_diff(st: *Studio)
+	if st.has_b == 0 or st.diff_done ~= 0 then return end
+	wb.db_reset(&st.diff_json)
+	wb.db_reset(&st.diff_names)
+	wb.db_reset(&st.diff_entries)
+	st.diff_entry_cnt = 0
+	local ok: bool = doc.emit_bindiff_json(&st.eng_a.img, &st.eng_a.anal, &st.eng_b.img, &st.eng_b.anal, 0, &st.diff_json)
+	if not ok then
+		st.diff_done = 1
+		return
+	end
+	local p: *const u8 = st.diff_json.ptr as *const u8
+	local plen: u64 = st.diff_json.len
+	st.diff_funcs_a = _js_num_field(p, 0, plen, "funcs_a" as *const u8)
+	st.diff_funcs_b = _js_num_field(p, 0, plen, "funcs_b" as *const u8)
+	st.diff_exact = _js_num_field(p, 0, plen, "exact" as *const u8)
+	st.diff_equiv = _js_num_field(p, 0, plen, "semantic_equiv" as *const u8)
+	st.diff_changed = _js_num_field(p, 0, plen, "changed" as *const u8)
+	st.diff_added = _js_num_field(p, 0, plen, "added" as *const u8)
+	st.diff_removed = _js_num_field(p, 0, plen, "removed" as *const u8)
+	_diff_parse_list(st, p, plen, "changed_list" as *const u8, 3)
+	_diff_parse_list(st, p, plen, "matched_list" as *const u8, 0)
+	_diff_parse_list(st, p, plen, "added_list" as *const u8, 4)
+	_diff_parse_list(st, p, plen, "removed_list" as *const u8, 5)
+	st.diff_done = 1
+end
+
+function _diff_name(st: *const Studio, off: u32, len: u32): (*const u8, u64)
+	local o: u64 = off as u64
+	if (st.diff_names.ptr as u64) == 0 or o >= st.diff_names.len then
+		return "?" as *const u8, 1
+	end
+	local avail: u64 = st.diff_names.len - o
+	local n: u64 = len as u64
+	if n > avail then n = avail end
+	if n == 0 then return "?" as *const u8, 1 end
+	return &st.diff_names.ptr[o], n
+end
+
+function _refresh_diff(st: *Studio)
+	if st.has_b == 0 then
+		_set_text_lit(st, st.n_diff_sum, "No second binary loaded")
+		_set_text_lit(st, st.n_diff_meta, "Usage: defogger-studio <bin_a> <bin_b> [--tab diff]")
+		_set_text_lit(st, st.n_diff_range, "0 / 0")
+		capi.milotic_set_value(st.ui, st.n_diff_meter, 0)
+		local r0: u64 = 0
+		while r0 < ROWS_DIFF do
+			_set_visible(st, st.n_dfrows[r0], &st.dfrow_shown[r0], false)
+			capi.milotic_remove_class(st.ui, st.n_dfrows[r0], "selected-row" as *const u8, 12)
+			r0 += 1
+		end
+		return
+	end
+	_ensure_diff(st)
+	wb.db_reset(&st.tmp)
+	if st.diff_done ~= 0 and st.diff_json.len > 0 then
+		wb.db_push_cstr(&st.tmp, "exact " as *const u8)
+		wb.db_push_u64(&st.tmp, st.diff_exact)
+		wb.db_push_cstr(&st.tmp, " | semantic_equiv " as *const u8)
+		wb.db_push_u64(&st.tmp, st.diff_equiv)
+		wb.db_push_cstr(&st.tmp, " | changed " as *const u8)
+		wb.db_push_u64(&st.tmp, st.diff_changed)
+		wb.db_push_cstr(&st.tmp, " | added " as *const u8)
+		wb.db_push_u64(&st.tmp, st.diff_added)
+		wb.db_push_cstr(&st.tmp, " | removed " as *const u8)
+		wb.db_push_u64(&st.tmp, st.diff_removed)
+	else
+		wb.db_push_cstr(&st.tmp, "Bindiff unavailable" as *const u8)
+	end
+	_set_text_wb(st, st.n_diff_sum, &st.tmp)
+	wb.db_reset(&st.tmp)
+	_push_fmt(&st.tmp, st.eng_a.img.fmt)
+	wb.db_push_cstr(&st.tmp, " " as *const u8)
+	_push_arch(&st.tmp, st.eng_a.img.arch)
+	wb.db_push_cstr(&st.tmp, " (" as *const u8)
+	wb.db_push_u64(&st.tmp, st.diff_funcs_a)
+	wb.db_push_cstr(&st.tmp, " funcs)  ->  " as *const u8)
+	_push_fmt(&st.tmp, st.eng_b.img.fmt)
+	wb.db_push_cstr(&st.tmp, " " as *const u8)
+	_push_arch(&st.tmp, st.eng_b.img.arch)
+	wb.db_push_cstr(&st.tmp, " (" as *const u8)
+	wb.db_push_u64(&st.tmp, st.diff_funcs_b)
+	wb.db_push_cstr(&st.tmp, " funcs)  |  double-click row to jump" as *const u8)
+	_set_text_wb(st, st.n_diff_meta, &st.tmp)
+
+	local total: u64 = st.diff_entry_cnt
+	st.diff_scroll = _clamp_scroll(st.diff_scroll, total, ROWS_DIFF)
+	local base: u64 = st.diff_scroll
+	local arr: *const DiffEntry = st.diff_entries.ptr as *const DiffEntry
+	local r: u64 = 0
+	while r < ROWS_DIFF do
+		local pos: u64 = base + r
+		capi.milotic_remove_class(st.ui, st.n_dfrows[r], "selected-row" as *const u8, 12)
+		if pos < total then
+			local ent: *const DiffEntry = &arr[pos]
+			wb.db_reset(&st.tmp)
+			if ent.kind == 1 then
+				wb.db_push_cstr(&st.tmp, "[exact] " as *const u8)
+			elseif ent.kind == 2 then
+				wb.db_push_cstr(&st.tmp, "[semantic_equiv] " as *const u8)
+			elseif ent.kind == 3 then
+				wb.db_push_cstr(&st.tmp, "[changed " as *const u8)
+				wb.db_push_u64(&st.tmp, (ent.sim as u64) / 10)
+				wb.db_push_cstr(&st.tmp, "%] " as *const u8)
+			elseif ent.kind == 4 then
+				wb.db_push_cstr(&st.tmp, "[added] " as *const u8)
+			else
+				wb.db_push_cstr(&st.tmp, "[removed] " as *const u8)
+			end
+			if ent.na_len > 0 then
+				local nap, nal = _diff_name(st, ent.na_off, ent.na_len)
+				wb.db_push_bytes(&st.tmp, nap, nal)
+				wb.db_push_cstr(&st.tmp, " (" as *const u8)
+				_push_va(&st.tmp, ent.va_a)
+				wb.db_push_u8(&st.tmp, 41 as u8)
+			end
+			if ent.nb_len > 0 then
+				if ent.na_len > 0 then
+					if ent.kind == 3 then
+						wb.db_push_cstr(&st.tmp, "  <>  " as *const u8)
+					else
+						wb.db_push_cstr(&st.tmp, "  ==  " as *const u8)
+					end
+				end
+				local nbp, nbl = _diff_name(st, ent.nb_off, ent.nb_len)
+				wb.db_push_bytes(&st.tmp, nbp, nbl)
+				wb.db_push_cstr(&st.tmp, " (" as *const u8)
+				_push_va(&st.tmp, ent.va_b)
+				wb.db_push_u8(&st.tmp, 41 as u8)
+			end
+			if ent.kind == 3 and ent.div_va ~= 0 then
+				wb.db_push_cstr(&st.tmp, "  div " as *const u8)
+				_push_va(&st.tmp, ent.div_va)
+			end
+			_set_text_wb(st, st.n_dfrows[r], &st.tmp)
+			_set_visible(st, st.n_dfrows[r], &st.dfrow_shown[r], true)
+			st.df_kind[r] = ent.kind
+			st.df_idx[r] = pos
+			if st.selected_diff == (pos as i64) then
+				capi.milotic_add_class(st.ui, st.n_dfrows[r], "selected-row" as *const u8, 12)
+			end
+		else
+			_set_visible(st, st.n_dfrows[r], &st.dfrow_shown[r], false)
+			st.df_kind[r] = 0
+			st.df_idx[r] = 0
+		end
+		r += 1
+	end
+	_put_range_badge(&st.tmp, "" as *const u8, " / " as *const u8, st.diff_scroll, total, ROWS_DIFF)
+	_set_text_wb(st, st.n_diff_range, &st.tmp)
+	capi.milotic_set_value(st.ui, st.n_diff_meter, _scroll_permille(st.diff_scroll, total, ROWS_DIFF))
+end
+
+function _refresh_workspace(st: *Studio)
+	if st.tab == 0 then
+		_refresh_disas(st)
+	elseif st.tab == 1 then
+		_refresh_decomp(st)
+	elseif st.tab == 2 then
+		_refresh_cfg(st)
+	elseif st.tab == 3 then
+		_refresh_doctor(st)
+	else
+		_refresh_diff(st)
+	end
+end
+
+function _refresh_edit_target(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_edit_target, "No selection")
+		return
+	end
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	_func_name_to(eng, f, &st.tmp)
+	wb.db_push_cstr(&st.tmp, " @ " as *const u8)
+	_push_va(&st.tmp, f.va)
+	if st.comment_va ~= 0 and st.comment_va ~= f.va then
+		wb.db_push_cstr(&st.tmp, "  insn " as *const u8)
+		_push_va(&st.tmp, st.comment_va)
+	end
+	_set_text_wb(st, st.n_edit_target, &st.tmp)
+end
+
+function _refresh_inspector(st: *Studio)
+	_refresh_edit_target(st)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_xin_lbl, "Xrefs In (0)")
+		_set_text_lit(st, st.n_xout_lbl, "Xrefs Out (0)")
+		_set_text_lit(st, st.n_callers_lbl, "Callers (0)")
+		_set_text_lit(st, st.n_callees_lbl, "Callees (0)")
+		local i0: u64 = 0
+		while i0 < XREF_ROWS do
+			_set_visible(st, st.n_xin[i0], &st.xin_shown[i0], false)
+			_set_visible(st, st.n_xout[i0], &st.xout_shown[i0], false)
+			st.xin_valid[i0] = 0
+			st.xout_valid[i0] = 0
+			i0 += 1
+		end
+		local j0: u64 = 0
+		while j0 < CALL_ROWS do
+			_set_visible(st, st.n_cal[j0], &st.cal_shown[j0], false)
+			_set_visible(st, st.n_ce[j0], &st.ce_shown[j0], false)
+			st.cal_valid[j0] = 0
+			st.ce_valid[j0] = 0
+			j0 += 1
+		end
+		return
+	end
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	local uniq: wb.DynBuf
+	if not wb.db_init(&uniq) then return end
+	defer wb.db_free(&uniq)
+	// ---- Xrefs In (binary-searched O(log X + K)) ----
+	local lo, hi = anal.anal_xrefs_to_range(&eng.anal, f.va)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "Xrefs In (" as *const u8)
+	wb.db_push_u64(&st.tmp, hi - lo)
+	wb.db_push_u8(&st.tmp, 41 as u8)
+	_set_text_wb(st, st.n_xin_lbl, &st.tmp)
+	local r: u64 = 0
+	while r < XREF_ROWS do
+		if (lo + r) < hi then
+			local x: *const anal.XrefRec = anal.anal_xref_to_at(&eng.anal, lo + r)
+			st.xin_va[r] = x.from_va
+			wb.db_reset(&st.tmp)
+			wb.db_push_cstr(&st.tmp, "<- " as *const u8)
+			_push_va(&st.tmp, x.from_va)
+			wb.db_push_u8(&st.tmp, 32 as u8)
+			wb.db_push_cstr(&st.tmp, _xref_kind_name(x.kind))
+			_set_text_wb(st, st.n_xin[r], &st.tmp)
+			_set_visible(st, st.n_xin[r], &st.xin_shown[r], true)
+			st.xin_valid[r] = 1
+		else
+			_set_visible(st, st.n_xin[r], &st.xin_shown[r], false)
+			st.xin_va[r] = 0
+			st.xin_valid[r] = 0
+		end
+		r += 1
+	end
+	// ---- Xrefs Out (span) ----
+	local flo, fhi = anal.anal_xrefs_from_span(&eng.anal, f.va, f.end_va)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "Xrefs Out (" as *const u8)
+	wb.db_push_u64(&st.tmp, fhi - flo)
+	wb.db_push_u8(&st.tmp, 41 as u8)
+	_set_text_wb(st, st.n_xout_lbl, &st.tmp)
+	r = 0
+	while r < XREF_ROWS do
+		if (flo + r) < fhi then
+			local x2: *const anal.XrefRec = anal.anal_xref_from_at(&eng.anal, flo + r)
+			st.xout_va[r] = x2.to_va
+			wb.db_reset(&st.tmp)
+			wb.db_push_cstr(&st.tmp, "-> " as *const u8)
+			_push_va(&st.tmp, x2.to_va)
+			wb.db_push_u8(&st.tmp, 32 as u8)
+			wb.db_push_cstr(&st.tmp, _xref_kind_name(x2.kind))
+			_set_text_wb(st, st.n_xout[r], &st.tmp)
+			_set_visible(st, st.n_xout[r], &st.xout_shown[r], true)
+			st.xout_valid[r] = 1
+		else
+			_set_visible(st, st.n_xout[r], &st.xout_shown[r], false)
+			st.xout_va[r] = 0
+			st.xout_valid[r] = 0
+		end
+		r += 1
+	end
+	// ---- Callers (deduped containing functions of incoming xrefs, unbounded) ----
+	local ucnt: u64 = 0
+	local shown: u64 = 0
+	local p: u64 = lo
+	while p < hi do
+		local x3: *const anal.XrefRec = anal.anal_xref_to_at(&eng.anal, p)
+		if x3.kind == anal.XREF_CALL or x3.kind == anal.XREF_JMP or x3.kind == anal.XREF_JCC then
+			local okf, cf = anal.anal_find_func_va(&eng.anal, x3.from_va)
+			if okf then
+				local cf_rec: *const anal.FuncRec = anal.anal_func_at(&eng.anal, cf)
+				local cva: u64 = cf_rec.va
+				if cva ~= f.va then
+					local uarr: *const u64 = uniq.ptr as *const u64
+					local seen: bool = false
+					local k: u64 = 0
+					while k < ucnt do
+						if uarr[k] == cva then seen = true end
+						k += 1
+					end
+					if not seen then
+						if wb.db_push_bytes(&uniq, &cva as *const u8, 8) then
+							ucnt += 1
+							if shown < CALL_ROWS then
+								st.cal_va[shown] = cva
+								shown += 1
+							end
+						end
+					end
+				end
+			end
+		end
+		p += 1
+	end
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "Callers (" as *const u8)
+	wb.db_push_u64(&st.tmp, ucnt)
+	wb.db_push_u8(&st.tmp, 41 as u8)
+	_set_text_wb(st, st.n_callers_lbl, &st.tmp)
+	local ci: u64 = 0
+	while ci < CALL_ROWS do
+		if ci < shown then
+			local cva2: u64 = st.cal_va[ci]
+			// Resolve via VA directly (handles functions with either name form)
+			wb.db_reset(&st.tmp)
+			local okc, cf2 = anal.anal_find_func_va(&eng.anal, cva2)
+			if okc then
+				_func_name_at(eng, cf2, &st.tmp)
+			else
+				wb.db_push_cstr(&st.tmp, "sub_" as *const u8)
+				wb.db_push_hex(&st.tmp, cva2, 1)
+			end
+			wb.db_push_cstr(&st.tmp, "  " as *const u8)
+			_push_va(&st.tmp, cva2)
+			_set_text_wb(st, st.n_cal[ci], &st.tmp)
+			_set_visible(st, st.n_cal[ci], &st.cal_shown[ci], true)
+			st.cal_valid[ci] = 1
+		else
+			_set_visible(st, st.n_cal[ci], &st.cal_shown[ci], false)
+			st.cal_va[ci] = 0
+			st.cal_valid[ci] = 0
+		end
+		ci += 1
+	end
+	// ---- Callees (unique CALL targets within function span, unbounded) ----
+	wb.db_reset(&uniq)
+	local cecnt: u64 = 0
+	local ceshown: u64 = 0
+	local fp: u64 = flo
+	while fp < fhi do
+		local x4: *const anal.XrefRec = anal.anal_xref_from_at(&eng.anal, fp)
+		if x4.kind == anal.XREF_CALL then
+			local keyva: u64 = x4.to_va
+			local okc3, cf3 = anal.anal_find_func_va(&eng.anal, x4.to_va)
+			if okc3 then
+				keyva = anal.anal_func_at(&eng.anal, cf3).va
+			end
+			if keyva ~= f.va then
+				local carr: *const u64 = uniq.ptr as *const u64
+				local seen2: bool = false
+				local k2: u64 = 0
+				while k2 < cecnt do
+					if carr[k2] == keyva then seen2 = true end
+					k2 += 1
+				end
+				if not seen2 then
+					if wb.db_push_bytes(&uniq, &keyva as *const u8, 8) then
+						cecnt += 1
+						if ceshown < CALL_ROWS then
+							st.ce_va[ceshown] = keyva
+							ceshown += 1
+						end
+					end
+				end
+			end
+		end
+		fp += 1
+	end
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "Callees (" as *const u8)
+	wb.db_push_u64(&st.tmp, cecnt)
+	wb.db_push_u8(&st.tmp, 41 as u8)
+	_set_text_wb(st, st.n_callees_lbl, &st.tmp)
+	local ei: u64 = 0
+	while ei < CALL_ROWS do
+		if ei < ceshown then
+			local ceva: u64 = st.ce_va[ei]
+			wb.db_reset(&st.tmp)
+			local okc4, cf4 = anal.anal_find_func_va(&eng.anal, ceva)
+			if okc4 then
+				_func_name_at(eng, cf4, &st.tmp)
+			else
+				wb.db_push_cstr(&st.tmp, "sub_" as *const u8)
+				wb.db_push_hex(&st.tmp, ceva, 1)
+			end
+			wb.db_push_cstr(&st.tmp, "  " as *const u8)
+			_push_va(&st.tmp, ceva)
+			_set_text_wb(st, st.n_ce[ei], &st.tmp)
+			_set_visible(st, st.n_ce[ei], &st.ce_shown[ei], true)
+			st.ce_valid[ei] = 1
+		else
+			_set_visible(st, st.n_ce[ei], &st.ce_shown[ei], false)
+			st.ce_va[ei] = 0
+			st.ce_valid[ei] = 0
+		end
+		ei += 1
+	end
+end
+
+function _refresh_all(st: *Studio)
+	_refresh_sidebar(st)
+	_refresh_workspace(st)
+	_refresh_inspector(st)
+end
+
+// ============================================================================
+// Navigation & Actions
+// ============================================================================
+
+function _clear_insp_sel(st: *Studio)
+	if st.selected_insp >= 0 then
+		capi.milotic_remove_class(st.ui, st.selected_insp, "selected-row" as *const u8, 12)
+		st.selected_insp = -1
+	end
+end
+
+function _set_insp_sel(st: *Studio, node: i32)
+	_clear_insp_sel(st)
+	if node >= 0 then
+		capi.milotic_add_class(st.ui, node, "selected-row" as *const u8, 12)
+		st.selected_insp = node
+	end
+end
+
+function _scroll_to_va_in_func(st: *Studio, f: *const anal.FuncRec, sel_va: u64)
+	local eng: *Engine = &st.eng_a
+	if st.disas_mode == 1 then
+		_ensure_semir(st)
+		local irs: *const semir.IrInsn = st.semir_buf.ptr as *const semir.IrInsn
+		local live_idx: *const u32 = st.semir_live.ptr as *const u32
+		local k: u64 = 0
+		while k < st.semir_live_cnt do
+			if irs[live_idx[k] as u64].va == sel_va then
+				if k > 4 then st.disas_scroll = k - 4 else st.disas_scroll = 0 end
+				return
+			end
+			k += 1
+		end
+	else
+		local tok, tidx = anal.anal_find_insn_va(&eng.anal, sel_va)
+		if tok and tidx >= (f.first_insn as u64) and tidx < ((f.first_insn as u64) + (f.insn_cnt as u64)) then
+			local rel: u64 = tidx - (f.first_insn as u64)
+			if rel > 4 then st.disas_scroll = rel - 4 else st.disas_scroll = 0 end
+		end
+	end
+end
+
+function _select_func(st: *Studio, fidx: u64, record_hist: bool, sel_va: u64)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or fidx >= eng.anal.func_cnt then return end
+	local same: bool = (st.func_idx == fidx)
+	if record_hist and not same then
+		local prev: u64 = st.func_idx
+		if wb.db_push_bytes(&st.hist_buf, &prev as *const u8, 8) then
+			st.hist_len += 1
+		end
+	end
+	st.func_idx = fidx
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, fidx)
+	st.comment_va = f.va
+	st.selected_va = f.va
+	_clear_insp_sel(st)
+	if not same then
+		st.disas_scroll = 0
+		st.decomp_scroll = 0
+		st.decomp_ready = 0
+		st.semir_ready = 0
+		st.cfg_dirty = 1
+	end
+	if sel_va ~= 0 then
+		st.comment_va = sel_va
+		st.selected_va = sel_va
+		_scroll_to_va_in_func(st, f, sel_va)
+	end
+	_refresh_all(st)
+end
+
+function _set_tab(st: *Studio, t: u32, do_refresh: bool)
+	st.tab = t
+	local lit: *const u8 = "view-disas" as *const u8
+	if t == 1 then lit = "view-decomp" as *const u8
+	elseif t == 2 then lit = "view-cfg" as *const u8
+	elseif t == 3 then lit = "view-doctor" as *const u8
+	elseif t == 4 then lit = "view-diff" as *const u8 end
+	capi.milotic_set_active_child(st.ui, st.n_stack, lit, 0)
+	capi.milotic_set_value(st.ui, st.n_nav, t as i32)
+	if do_refresh then _refresh_workspace(st) end
+end
+
+function _goto_va(st: *Studio, va: u64)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 then return end
+	local ok, fidx = anal.anal_find_func_va(&eng.anal, va)
+	if not ok then
+		st.comment_va = va
+		_refresh_edit_target(st)
+		_set_text_lit(st, st.n_edit_msg, "Data target (no function)")
+		return
+	end
+	_set_tab(st, 0, false)
+	_select_func(st, fidx, true, va)
+end
+
+function _nav_back(st: *Studio)
+	if st.hist_len == 0 then return end
+	st.hist_buf.len -= 8
+	st.hist_len -= 1
+	local harr: *const u64 = st.hist_buf.ptr as *const u64
+	local fidx: u64 = harr[st.hist_len]
+	_select_func(st, fidx, false, 0)
+end
+
+function _set_theme(st: *Studio, dark: u32)
+	st.dark = dark
+	capi.milotic_set_appearance(st.ui, dark, 0, 0)
+	capi.milotic_set_checked(st.ui, st.n_swtheme, dark)
+	st.cfg_dirty = 1
+	if st.tab == 2 then _refresh_cfg(st) end
+	st.need_present = 1
+end
+
+function _apply_edit(st: *Studio)
+	local eng: *Engine = &st.eng_a
+	if eng.loaded == 0 or eng.anal.func_cnt == 0 or st.func_idx >= eng.anal.func_cnt then
+		_set_text_lit(st, st.n_edit_msg, "No function selected")
+		return
+	end
+	local f: *const anal.FuncRec = anal.anal_func_at(&eng.anal, st.func_idx)
+	local did: bool = false
+	local fail: bool = false
+	local tlen: u32 = 0
+	// Rename
+	local rp: *const u8 = capi.milotic_get_text_value(st.ui, st.n_tf_rename, &tlen)
+	if (rp as u64) ~= 0 and tlen > 0 then
+		if not _valid_edit_text(rp, tlen as u64) then
+			fail = true
+		elseif proj.proj_rename(&eng.img, &eng.anal, f.va, rp, tlen as u64) then
+			capi.milotic_set_text_value(st.ui, st.n_tf_rename, "" as *const u8, 0)
+			did = true
+		else
+			fail = true
+		end
+	end
+	// Comment
+	local cp: *const u8 = capi.milotic_get_text_value(st.ui, st.n_tf_comment, &tlen)
+	if (cp as u64) ~= 0 and tlen > 0 then
+		if not _valid_edit_text(cp, tlen as u64) then
+			fail = true
+		else
+			local cva: u64 = st.comment_va
+			if cva == 0 then cva = f.va end
+			if proj.proj_comment(&eng.img, cva, cp, tlen as u64) then
+				capi.milotic_set_text_value(st.ui, st.n_tf_comment, "" as *const u8, 0)
+				did = true
+			else
+				fail = true
+			end
+		end
+	end
+	// Retype
+	local tp: *const u8 = capi.milotic_get_text_value(st.ui, st.n_tf_retype, &tlen)
+	if (tp as u64) ~= 0 and tlen > 0 then
+		if not _valid_edit_text(tp, tlen as u64) then
+			fail = true
+		elseif proj.proj_retype(&eng.img, f.va, tp, tlen as u64) then
+			capi.milotic_set_text_value(st.ui, st.n_tf_retype, "" as *const u8, 0)
+			did = true
+		else
+			fail = true
+		end
+	end
+	if did then
+		st.decomp_ready = 0
+		st.semir_ready = 0
+		st.diff_done = 0
+		st.diff_entry_cnt = 0
+		if st.filter_len > 0 then _rebuild_filter(st) end
+		_refresh_all(st)
+	end
+	if fail then
+		_set_text_lit(st, st.n_edit_msg, "Edit failed")
+	elseif did then
+		_set_text_lit(st, st.n_edit_msg, "Applied project edit")
+	else
+		_set_text_lit(st, st.n_edit_msg, "Enter a name, comment or type")
+	end
+end
+
+function _save_notes(st: *Studio)
+	if st.eng_a.loaded == 0 then
+		_set_text_lit(st, st.n_edit_msg, "No binary loaded")
+		return
+	end
+	local path: *const u8 = 0 as *const u8
+	if (st.notes_path as u64) ~= 0 and st.notes_path[0] ~= 0 then
+		path = st.notes_path
+	else
+		wb.db_reset(&st.tmp)
+		if not proj.proj_default_notes_path(&st.eng_a.img, &st.tmp) then
+			_set_text_lit(st, st.n_edit_msg, "Cannot derive notes path")
+			return
+		end
+		path = st.tmp.ptr as *const u8
+	end
+	if proj.proj_save_notes(&st.eng_a.img, path) then
+		wb.db_reset(&st.tmp2)
+		wb.db_push_cstr(&st.tmp2, "Saved: " as *const u8)
+		wb.db_push_cstr(&st.tmp2, path)
+		_set_text_wb(st, st.n_edit_msg, &st.tmp2)
+	else
+		_set_text_lit(st, st.n_edit_msg, "Save notes failed")
+	end
+end
+
+function _disas_total(st: *Studio): u64
+	if st.eng_a.loaded == 0 or st.func_idx >= st.eng_a.anal.func_cnt then return 0 end
+	if st.disas_mode == 1 then
+		_ensure_semir(st)
+		return st.semir_live_cnt
+	end
+	return anal.anal_func_at(&st.eng_a.anal, st.func_idx).insn_cnt as u64
+end
+
+function _apply_scroll_delta(cur: u64, delta: i64, total: u64, vis: u64, go_home: bool, go_end: bool): u64
+	local maxs: u64 = _max_scroll(total, vis)
+	if go_home then return 0 end
+	if go_end then return maxs end
+	local res: u64 = cur
+	if delta < 0 then
+		local mag: u64 = (0 as u64) - (delta as u64)
+		if mag >= res then
+			res = 0
+		else
+			res -= mag
+		end
+	elseif delta > 0 then
+		local add: u64 = delta as u64
+		if add >= maxs or res >= (maxs - add) then
+			res = maxs
+		else
+			res += add
+		end
+	end
+	if res > maxs then res = maxs end
+	return res
+end
+
+function _pointer_in_sidebar(st: *Studio): bool
+	local rect: capi.MiloticRect = { ..0 }
+	if capi.milotic_get_node_rect(st.ui, st.n_sidebar, &rect) ~= 0 then
+		return st.pointer_x >= rect.x and st.pointer_x < (rect.x + rect.w) and st.pointer_y >= rect.y and st.pointer_y < (rect.y + rect.h)
+	end
+	return false
+end
+
+function _pointer_in_workspace(st: *Studio): bool
+	local rect: capi.MiloticRect = { ..0 }
+	if capi.milotic_get_node_rect(st.ui, st.n_stack, &rect) ~= 0 then
+		return st.pointer_x >= rect.x and st.pointer_x < (rect.x + rect.w) and st.pointer_y >= rect.y and st.pointer_y < (rect.y + rect.h)
+	end
+	return false
+end
+
+function _scroll_pane(st: *Studio, in_sidebar: bool, delta: i64, go_home: bool, go_end: bool)
+	if in_sidebar then
+		local prev: u64 = st.func_scroll
+		st.func_scroll = _apply_scroll_delta(st.func_scroll, delta, st.filter_cnt, ROWS_FUNC, go_home, go_end)
+		if st.func_scroll ~= prev then
+			_refresh_sidebar(st)
+			st.need_present = 1
+		end
+		return
+	end
+	if st.tab == 0 then
+		local total: u64 = _disas_total(st)
+		local prev: u64 = st.disas_scroll
+		st.disas_scroll = _apply_scroll_delta(st.disas_scroll, delta, total, ROWS_DISAS, go_home, go_end)
+		if st.disas_scroll ~= prev then
+			_refresh_disas(st)
+			st.need_present = 1
+		end
+	elseif st.tab == 1 then
+		local total: u64 = _line_count(st.decomp_buf.ptr as *const u8, st.decomp_buf.len)
+		local prev: u64 = st.decomp_scroll
+		st.decomp_scroll = _apply_scroll_delta(st.decomp_scroll, delta, total, ROWS_DECOMP, go_home, go_end)
+		if st.decomp_scroll ~= prev then
+			_refresh_decomp(st)
+			st.need_present = 1
+		end
+	elseif st.tab == 3 then
+		local total: u64 = st.eng_a.doc.finding_cnt
+		local prev: u64 = st.doc_scroll
+		st.doc_scroll = _apply_scroll_delta(st.doc_scroll, delta, total, ROWS_DOCTOR, go_home, go_end)
+		if st.doc_scroll ~= prev then
+			_refresh_doctor(st)
+			st.need_present = 1
+		end
+	elseif st.tab == 4 then
+		local prev: u64 = st.diff_scroll
+		st.diff_scroll = _apply_scroll_delta(st.diff_scroll, delta, st.diff_entry_cnt, ROWS_DIFF, go_home, go_end)
+		if st.diff_scroll ~= prev then
+			_refresh_diff(st)
+			st.need_present = 1
+		end
+	end
+end
+
+function _handle_wheel(st: *Studio, dy: i32)
+	if dy == 0 then return end
+	local steps: i64 = 0
+	if dy > 0 then
+		steps = (dy as i64) / 120
+		if steps < 1 then steps = 1 end
+	else
+		steps = (dy as i64) / 120
+		if steps > -1 then steps = -1 end
+	end
+	local delta_rows: i64 = steps * 3
+	if _pointer_in_sidebar(st) then
+		_scroll_pane(st, true, delta_rows, false, false)
+	elseif _pointer_in_workspace(st) then
+		_scroll_pane(st, false, delta_rows, false, false)
+	end
+end
+
+function _handle_nav_key(st: *Studio, hid: u32): bool
+	local in_sb: bool = _pointer_in_sidebar(st)
+	local vis: u64 = ROWS_DISAS
+	if in_sb then
+		vis = ROWS_FUNC
+	elseif st.tab == 1 then
+		vis = ROWS_DECOMP
+	elseif st.tab == 3 then
+		vis = ROWS_DOCTOR
+	elseif st.tab == 4 then
+		vis = ROWS_DIFF
+	end
+	local pg: i64 = 1
+	if vis > 2 then pg = (vis - 2) as i64 end
+	if hid == mtypes.HID_UP or hid == 0x0E then
+		_scroll_pane(st, in_sb, -1, false, false)
+		return true
+	elseif hid == mtypes.HID_DOWN or hid == 0x0D then
+		_scroll_pane(st, in_sb, 1, false, false)
+		return true
+	elseif hid == 0x4B then
+		_scroll_pane(st, in_sb, -pg, false, false)
+		return true
+	elseif hid == 0x4E then
+		_scroll_pane(st, in_sb, pg, false, false)
+		return true
+	elseif hid == mtypes.HID_HOME then
+		_scroll_pane(st, in_sb, 0, true, false)
+		return true
+	elseif hid == mtypes.HID_END then
+		_scroll_pane(st, in_sb, 0, false, true)
+		return true
+	end
+	return false
+end
+
+// ============================================================================
+// Event Dispatch
+// ============================================================================
+
+function _record_click(st: *Studio, kind: u32, va: u64, scroll: u64)
+	st.last_click_kind = kind
+	st.last_click_va = va
+	st.last_click_scroll = scroll
+end
+
+function _matches_click(st: *const Studio, kind: u32, va: u64, scroll: u64): bool
+	return st.last_click_kind == kind and st.last_click_va == va and st.last_click_scroll == scroll
+end
+
+function _hint_dblclick(st: *Studio, va: u64)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "Double-click to jump to " as *const u8)
+	_push_va(&st.tmp, va)
+	_set_text_wb(st, st.n_edit_msg, &st.tmp)
+end
+
+function _handle_click(st: *Studio, ev: *const capi.MiloticEvent)
+	if _ev_handler(ev, "on_back" as *const u8) then
+		_nav_back(st)
+		st.need_present = 1
+		return
+	end
+	if _ev_handler(ev, "on_func" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_FUNC do
+			if st.n_frows[r] == ev.node_id then
+				local pos: u64 = st.func_scroll + r
+				if pos < st.filter_cnt then
+					local fidx: u64 = _filtered_at(st, pos)
+					local f: *const anal.FuncRec = anal.anal_func_at(&st.eng_a.anal, fidx)
+					_record_click(st, 8, f.va, st.func_scroll)
+					_select_func(st, fidx, true, 0)
+					st.need_present = 1
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_disas_select" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DISAS do
+			if st.n_drows[r] == ev.node_id then
+				if st.drow_valid[r] ~= 0 then
+					local va: u64 = st.drow_va[r]
+					local tgt: u64 = st.drow_tgt[r]
+					_record_click(st, 1, va, st.disas_scroll)
+					st.selected_va = va
+					st.comment_va = va
+					_set_disas_sel(st, r as i64)
+					_refresh_inspector(st)
+					if tgt ~= 0 then
+						_hint_dblclick(st, tgt)
+					else
+						wb.db_reset(&st.tmp)
+						wb.db_push_cstr(&st.tmp, "Selected " as *const u8)
+						_push_va(&st.tmp, va)
+						_set_text_wb(st, st.n_edit_msg, &st.tmp)
+					end
+					st.need_present = 1
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_doc_select" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DOCTOR do
+			if st.n_dcards[r] == ev.node_id then
+				if st.dcard_valid[r] ~= 0 then
+					_record_click(st, 2, st.dcard_va[r], st.doc_scroll)
+					st.selected_doc = (st.doc_scroll + r) as i64
+					_refresh_doctor(st)
+					_hint_dblclick(st, st.dcard_va[r])
+					st.need_present = 1
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_diff_select" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DIFF do
+			if st.n_dfrows[r] == ev.node_id then
+				local kind: u32 = st.df_kind[r]
+				local idx: u64 = st.df_idx[r]
+				if kind ~= 0 and idx < st.diff_entry_cnt then
+					st.selected_diff = idx as i64
+					_refresh_diff(st)
+					local arr: *const DiffEntry = st.diff_entries.ptr as *const DiffEntry
+					local ent: *const DiffEntry = &arr[idx]
+					if kind == 4 then
+						_record_click(st, 3, ent.va_b, st.diff_scroll)
+						wb.db_reset(&st.tmp)
+						wb.db_push_cstr(&st.tmp, "Added in B @ " as *const u8)
+						_push_va(&st.tmp, ent.va_b)
+						_set_text_wb(st, st.n_edit_msg, &st.tmp)
+					else
+						_record_click(st, 3, ent.va_a, st.diff_scroll)
+						_hint_dblclick(st, ent.va_a)
+					end
+					st.need_present = 1
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_xref_select" as *const u8) then
+		local k: u64 = 0
+		while k < XREF_ROWS do
+			if st.n_xin[k] == ev.node_id and st.xin_valid[k] ~= 0 then
+				_record_click(st, 4, st.xin_va[k], st.func_idx)
+				_set_insp_sel(st, ev.node_id)
+				_hint_dblclick(st, st.xin_va[k])
+				st.need_present = 1
+				return
+			end
+			if st.n_xout[k] == ev.node_id and st.xout_valid[k] ~= 0 then
+				_record_click(st, 5, st.xout_va[k], st.func_idx)
+				_set_insp_sel(st, ev.node_id)
+				_hint_dblclick(st, st.xout_va[k])
+				st.need_present = 1
+				return
+			end
+			k += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_call_select" as *const u8) then
+		local k2: u64 = 0
+		while k2 < CALL_ROWS do
+			if st.n_cal[k2] == ev.node_id and st.cal_valid[k2] ~= 0 then
+				_record_click(st, 6, st.cal_va[k2], st.func_idx)
+				_set_insp_sel(st, ev.node_id)
+				_hint_dblclick(st, st.cal_va[k2])
+				st.need_present = 1
+				return
+			end
+			if st.n_ce[k2] == ev.node_id and st.ce_valid[k2] ~= 0 then
+				_record_click(st, 7, st.ce_va[k2], st.func_idx)
+				_set_insp_sel(st, ev.node_id)
+				_hint_dblclick(st, st.ce_va[k2])
+				st.need_present = 1
+				return
+			end
+			k2 += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_apply_edit" as *const u8) then
+		_apply_edit(st)
+		st.need_present = 1
+		return
+	end
+	if _ev_handler(ev, "on_save" as *const u8) then
+		_save_notes(st)
+		st.need_present = 1
+		return
+	end
+end
+
+function _handle_dblclick(st: *Studio, ev: *const capi.MiloticEvent)
+	if _ev_handler(ev, "on_func_open" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_FUNC do
+			if st.n_frows[r] == ev.node_id then
+				local pos: u64 = st.func_scroll + r
+				if pos < st.filter_cnt then
+					local fidx: u64 = _filtered_at(st, pos)
+					local f: *const anal.FuncRec = anal.anal_func_at(&st.eng_a.anal, fidx)
+					if _matches_click(st, 8, f.va, st.func_scroll) then
+						st.last_click_kind = 0
+						if st.tab ~= 0 then _set_tab(st, 0, false) end
+						_select_func(st, fidx, true, 0)
+						st.need_present = 1
+					else
+						st.last_click_kind = 0
+					end
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_disas_jump" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DISAS do
+			if st.n_drows[r] == ev.node_id then
+				if st.drow_valid[r] ~= 0 then
+					local va: u64 = st.drow_va[r]
+					if _matches_click(st, 1, va, st.disas_scroll) then
+						st.last_click_kind = 0
+						local tgt: u64 = st.drow_tgt[r]
+						if tgt ~= 0 then
+							_goto_va(st, tgt)
+						else
+							_set_text_lit(st, st.n_edit_msg, "No branch/call target on instruction")
+						end
+						st.need_present = 1
+					else
+						st.last_click_kind = 0
+					end
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_xref_jump" as *const u8) then
+		local k: u64 = 0
+		while k < XREF_ROWS do
+			if st.n_xin[k] == ev.node_id and st.xin_valid[k] ~= 0 then
+				if _matches_click(st, 4, st.xin_va[k], st.func_idx) then
+					st.last_click_kind = 0
+					_goto_va(st, st.xin_va[k])
+					st.need_present = 1
+				else
+					st.last_click_kind = 0
+				end
+				return
+			end
+			if st.n_xout[k] == ev.node_id and st.xout_valid[k] ~= 0 then
+				if _matches_click(st, 5, st.xout_va[k], st.func_idx) then
+					st.last_click_kind = 0
+					_goto_va(st, st.xout_va[k])
+					st.need_present = 1
+				else
+					st.last_click_kind = 0
+				end
+				return
+			end
+			k += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_call_jump" as *const u8) then
+		local k2: u64 = 0
+		while k2 < CALL_ROWS do
+			if st.n_cal[k2] == ev.node_id and st.cal_valid[k2] ~= 0 then
+				if _matches_click(st, 6, st.cal_va[k2], st.func_idx) then
+					st.last_click_kind = 0
+					_goto_va(st, st.cal_va[k2])
+					st.need_present = 1
+				else
+					st.last_click_kind = 0
+				end
+				return
+			end
+			if st.n_ce[k2] == ev.node_id and st.ce_valid[k2] ~= 0 then
+				if _matches_click(st, 7, st.ce_va[k2], st.func_idx) then
+					st.last_click_kind = 0
+					_goto_va(st, st.ce_va[k2])
+					st.need_present = 1
+				else
+					st.last_click_kind = 0
+				end
+				return
+			end
+			k2 += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_doc_jump" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DOCTOR do
+			if st.n_dcards[r] == ev.node_id then
+				if st.dcard_valid[r] ~= 0 and st.eng_a.loaded ~= 0 then
+					local fva: u64 = st.dcard_fva[r]
+					local va: u64 = st.dcard_va[r]
+					if _matches_click(st, 2, va, st.doc_scroll) then
+						st.last_click_kind = 0
+						local ok, fidx = anal.anal_find_func_va(&st.eng_a.anal, fva)
+						if ok then
+							_set_tab(st, 0, false)
+							_select_func(st, fidx, true, va)
+							st.need_present = 1
+						else
+							_goto_va(st, va)
+							st.need_present = 1
+						end
+					else
+						st.last_click_kind = 0
+					end
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_diff_jump" as *const u8) then
+		local r: u64 = 0
+		while r < ROWS_DIFF do
+			if st.n_dfrows[r] == ev.node_id then
+				local kind: u32 = st.df_kind[r]
+				local idx: u64 = st.df_idx[r]
+				if kind ~= 0 and idx < st.diff_entry_cnt then
+					local arr: *const DiffEntry = st.diff_entries.ptr as *const DiffEntry
+					local ent: *const DiffEntry = &arr[idx]
+					local click_va: u64 = ent.va_a
+					if kind == 4 then click_va = ent.va_b end
+					if _matches_click(st, 3, click_va, st.diff_scroll) then
+						st.last_click_kind = 0
+						if kind == 4 then
+							wb.db_reset(&st.tmp)
+							wb.db_push_cstr(&st.tmp, "Added in B @ " as *const u8)
+							_push_va(&st.tmp, ent.va_b)
+							_set_text_wb(st, st.n_edit_msg, &st.tmp)
+						else
+							_goto_va(st, ent.va_a)
+						end
+						st.need_present = 1
+					else
+						st.last_click_kind = 0
+					end
+				end
+				return
+			end
+			r += 1
+		end
+		return
+	end
+end
+
+function _handle_change(st: *Studio, ev: *const capi.MiloticEvent)
+	if _ev_handler(ev, "on_tab" as *const u8) then
+		local t: i32 = ev.value
+		if t < 0 then t = 0 end
+		if t > 4 then t = 4 end
+		if (t as u32) ~= st.tab then
+			_set_tab(st, t as u32, true)
+			st.need_present = 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_disas_mode" as *const u8) then
+		local m: i32 = ev.value
+		if m < 0 then m = 0 end
+		if m > 1 then m = 1 end
+		if (m as u32) ~= st.disas_mode then
+			st.disas_mode = m as u32
+			st.disas_scroll = 0
+			if st.tab == 0 then
+				_refresh_disas(st)
+			end
+			st.need_present = 1
+		end
+		return
+	end
+	if _ev_handler(ev, "on_style" as *const u8) then
+		local s: i32 = ev.value
+		if s < 0 then s = 0 end
+		if s > 1 then s = 1 end
+		if (s as u32) ~= st.style then
+			st.style = s as u32
+			st.decomp_ready = 0
+			if st.tab == 1 then
+				_refresh_decomp(st)
+			elseif st.tab == 0 then
+				_refresh_disas(st)
+			end
+			st.need_present = 1
+		end
+		return
+	end
+end
+
+function _handle_toggle(st: *Studio, ev: *const capi.MiloticEvent)
+	if _ev_handler(ev, "on_theme" as *const u8) or ev.node_id == st.n_swtheme then
+		local checked: u32 = capi.milotic_get_checked(st.ui, st.n_swtheme)
+		_set_theme(st, checked)
+	end
+end
+
+function _handle_text_ev(st: *Studio, ev: *const capi.MiloticEvent)
+	if _ev_handler(ev, "on_filter" as *const u8) then
+		local ln: u64 = 0
+		if (ev.text_ptr as u64) ~= 0 then
+			ln = ev.text_len as u64
+			if ln > 191 then ln = 191 end
+			local i: u64 = 0
+			while i < ln do
+				st.filter[i] = ev.text_ptr[i]
+				i += 1
+			end
+		end
+		st.filter_len = ln
+		st.filter[ln] = 0
+		st.func_scroll = 0
+		_rebuild_filter(st)
+		_refresh_sidebar(st)
+		st.need_present = 1
+		return
+	end
+	if _ev_handler(ev, "on_apply_edit" as *const u8) then
+		_apply_edit(st)
+		st.need_present = 1
+		return
+	end
+end
+
+function _drain_events(st: *Studio)
+	local ev: capi.MiloticEvent
+	local clip_buf: [2048]u8
+	while capi.milotic_poll_event(st.ui, &ev) ~= 0 do
+		if ev.kind == mtypes.EVENT_CLOSE_REQUESTED then
+			st.running = 0
+		elseif ev.kind == mtypes.EVENT_TOGGLE_MAXIMIZE then
+			oswin.op(&st.win, wabi.WIN_OP_TOGGLE_MAX, 0)
+		elseif ev.kind == mtypes.EVENT_MINIMIZE_REQ then
+			oswin.op(&st.win, wabi.WIN_OP_MINIMIZE, 0)
+		elseif ev.kind == mtypes.EVENT_BEGIN_MOVE then
+			oswin.op(&st.win, wabi.WIN_OP_START_MOVE, 0)
+		elseif ev.kind == mtypes.EVENT_BEGIN_RESIZE then
+			oswin.op(&st.win, wabi.WIN_OP_START_RESIZE, ev.aux as u64)
+		elseif ev.kind == mtypes.EVENT_CLIPBOARD_COPY then
+			if (ev.text_ptr as u64) ~= 0 and ev.text_len > 0 then
+				oswin.clipboard_set(&st.win, ev.text_ptr, ev.text_len as usize)
+			end
+		elseif ev.kind == mtypes.EVENT_CLIPBOARD_PASTE then
+			local got: isize = oswin.clipboard_get(&st.win, &clip_buf[0], 2048)
+			if got > 0 then
+				capi.milotic_paste_utf8(st.ui, &clip_buf[0], got as u64)
+			end
+		elseif ev.kind == mtypes.EVENT_CLICK then
+			_handle_click(st, &ev)
+		elseif ev.kind == mtypes.EVENT_DOUBLE_CLICK then
+			_handle_dblclick(st, &ev)
+		elseif ev.kind == mtypes.EVENT_CHANGE then
+			_handle_change(st, &ev)
+		elseif ev.kind == mtypes.EVENT_TOGGLE then
+			_handle_toggle(st, &ev)
+		elseif ev.kind == mtypes.EVENT_INPUT or ev.kind == mtypes.EVENT_SUBMIT then
+			_handle_text_ev(st, &ev)
+		end
+	end
+end
+
+// ============================================================================
+// Deterministic Headless PNG / PPM Output
+// ============================================================================
+
+function _write_ppm_file(path: *const u8, argb: *const u32, w: u32, h: u32): i64
+	if (path as u64) == 0 or (argb as u64) == 0 or w == 0 or h == 0 or w > 16384 or h > 16384 then return -1 end
+	local hdr: [64]u8
+	hdr[0] = 80
+	hdr[1] = 54
+	hdr[2] = 10
+	local pos: u64 = 3
+	local tmpd: [16]u8
+	local tn: u64 = 0
+	local v: u32 = w
+	while v > 0 do
+		tmpd[tn] = (48 + (v % 10)) as u8
+		v = v / 10
+		tn += 1
+	end
+	while tn > 0 do
+		tn -= 1
+		hdr[pos] = tmpd[tn]
+		pos += 1
+	end
+	hdr[pos] = 32
+	pos += 1
+	v = h
+	while v > 0 do
+		tmpd[tn] = (48 + (v % 10)) as u8
+		v = v / 10
+		tn += 1
+	end
+	while tn > 0 do
+		tn -= 1
+		hdr[pos] = tmpd[tn]
+		pos += 1
+	end
+	hdr[pos] = 10
+	pos += 1
+	hdr[pos] = 50
+	pos += 1
+	hdr[pos] = 53
+	pos += 1
+	hdr[pos] = 53
+	pos += 1
+	hdr[pos] = 10
+	pos += 1
+	local rgb_bytes: u64 = (w as u64) * (h as u64) * 3
+	local total: u64 = pos + rgb_bytes
+	local alloc_sz: u64 = _align_page(total)
+	local out_buf: *u8 = osvm.alloc_rw(alloc_sz as usize)
+	if (out_buf as u64) == 0 then return -1 end
+	local i: u64 = 0
+	while i < pos do
+		out_buf[i] = hdr[i]
+		i += 1
+	end
+	local dst: u64 = pos
+	local npix: u64 = (w as u64) * (h as u64)
+	i = 0
+	while i < npix do
+		local p: u32 = argb[i]
+		out_buf[dst] = ((p >> 16) & 0xFF) as u8
+		out_buf[dst + 1] = ((p >> 8) & 0xFF) as u8
+		out_buf[dst + 2] = (p & 0xFF) as u8
+		dst += 3
+		i += 1
+	end
+	local okw: bool = proj.proj_write_atomic(path, out_buf, total)
+	osvm.free(out_buf, alloc_sz as usize)
+	if okw then return 0 end
+	return -1
+end
+
+function _write_png_file(path: *const u8, argb: *const u32, w: u32, h: u32): i64
+	if (path as u64) == 0 or (argb as u64) == 0 or w == 0 or h == 0 or w > 16384 or h > 16384 then return -1 end
+	local npix: u64 = (w as u64) * (h as u64)
+	local rgba_sz: u64 = npix * 4
+	local rgba_aligned: u64 = (rgba_sz + 15) & (~(15 as u64))
+	local scr_sz: u64 = imgpng.encode_scratch_size(w, h, it.FMT_RGBA8 as u32) as u64
+	local scr_aligned: u64 = (scr_sz + 15) & (~(15 as u64))
+	local out_cap: u64 = imgpng.encode_bound(w, h, 0 as u32) as u64
+	if out_cap == 0 then return -1 end
+	local alloc_sz: u64 = _align_page(rgba_aligned + scr_aligned + out_cap)
+	local mem: *u8 = osvm.alloc_rw(alloc_sz as usize)
+	if (mem as u64) == 0 then return -1 end
+	local rgba: *u8 = mem
+	local scr: *u8 = &mem[rgba_aligned]
+	local out_buf: *u8 = &mem[rgba_aligned + scr_aligned]
+	local i: u64 = 0
+	while i < npix do
+		local p: u32 = argb[i]
+		local o: u64 = i * 4
+		local a: u32 = (p >> 24) & 0xFF
+		local r: u32 = (p >> 16) & 0xFF
+		local g: u32 = (p >> 8) & 0xFF
+		local b: u32 = p & 0xFF
+		if a > 0 and a < 255 then
+			r = (r * 255 + (a >> 1)) / a
+			g = (g * 255 + (a >> 1)) / a
+			b = (b * 255 + (a >> 1)) / a
+			if r > 255 then r = 255 end
+			if g > 255 then g = 255 end
+			if b > 255 then b = 255 end
+		end
+		rgba[o + 0] = r as u8
+		rgba[o + 1] = g as u8
+		rgba[o + 2] = b as u8
+		rgba[o + 3] = a as u8
+		i += 1
+	end
+	local png_len: usize = 0
+	local ed: it.EncodeDesc = {
+		src = rgba,
+		dst = out_buf,
+		dst_capacity = out_cap as usize,
+		scratch_ptr = scr,
+		scratch_len = scr_sz as usize,
+		out_bytes = &png_len,
+		width = w,
+		height = h,
+		stride_bytes = w * 4,
+		src_format = it.FMT_RGBA8 as u32,
+		quality = 0,
+		flags = 0,
+		..0
+	}
+	local erc: i32 = imgpng.encode(&ed)
+	local rc: i64 = -1
+	if erc == 0 and png_len > 0 then
+		if proj.proj_write_atomic(path, out_buf, png_len as u64) then rc = 0 end
+	end
+	osvm.free(mem, alloc_sz as usize)
+	return rc
+end
+
+function _run_headless(st: *Studio, png_path: *const u8, ppm_path: *const u8, w: u32, h: u32): i64
+	local need: u64 = (w as u64) * (h as u64) * 4
+	local alloc_sz: u64 = _align_page(need)
+	local fb: *u32 = osvm.alloc_rw(alloc_sz as usize) as *u32
+	if (fb as u64) == 0 then return 5 end
+	capi.milotic_set_reduce_motion(st.ui, 1)
+	local flags: u32 = capi.milotic_tick(st.ui, w as i32, h as i32, 1000000000)
+	local painted: u32 = capi.milotic_paint(st.ui, fb, w as i32, h as i32, w as i32)
+	if (flags | painted) == 0x55555555 then
+		osvm.free(fb as *u8, alloc_sz as usize)
+		return 4
+	end
+	local rc: i64 = 0
+	if (ppm_path as u64) ~= 0 then
+		if _write_ppm_file(ppm_path, fb, w, h) < 0 then rc = 6 end
+	end
+	if rc == 0 and (png_path as u64) ~= 0 then
+		if _write_png_file(png_path, fb, w, h) < 0 then rc = 6 end
+	end
+	osvm.free(fb as *u8, alloc_sz as usize)
+	return rc
+end
+
+// ============================================================================
+// Native Window Event Loop
+// ============================================================================
+
+function _ensure_fb(st: *Studio, w: u32, h: u32): bool
+	if w < 1 or h < 1 or w > 16384 or h > 16384 then return false end
+	local need: u64 = (w as u64) * (h as u64) * 4
+	if (st.fb as u64) ~= 0 and st.fb_cap >= need then
+		st.fb_w = w
+		st.fb_h = h
+		return true
+	end
+	local alloc_sz: u64 = _align_page(need)
+	local next_ptr: *u8 = osvm.alloc_rw(alloc_sz as usize)
+	if (next_ptr as u64) == 0 then return false end
+	if (st.fb as u64) ~= 0 and st.fb_cap > 0 then
+		osvm.free(st.fb as *u8, st.fb_cap as usize)
+	end
+	st.fb = next_ptr as *u32
+	st.fb_cap = alloc_sz
+	st.fb_w = w
+	st.fb_h = h
+	return true
+end
+
+function _milotic_cursor_to_wabi(cid: u32): u32
+	if cid == 0 then return wabi.CURSOR_SHAPE_DEFAULT end
+	if cid == 1 then return wabi.CURSOR_SHAPE_POINTER end
+	if cid == 2 then return wabi.CURSOR_SHAPE_TEXT end
+	if cid == 3 then return wabi.CURSOR_SHAPE_MOVE end
+	if cid == 4 then return wabi.CURSOR_SHAPE_EW end
+	if cid == 5 then return wabi.CURSOR_SHAPE_NS end
+	if cid == 6 then return wabi.CURSOR_SHAPE_NWSE end
+	if cid == 7 then return wabi.CURSOR_SHAPE_NESW end
+	if cid == 8 then return wabi.CURSOR_SHAPE_GRAB end
+	if cid == 9 then return wabi.CURSOR_SHAPE_GRABBING end
+	if cid == 10 then return wabi.CURSOR_SHAPE_CROSSHAIR end
+	if cid == 11 then return wabi.CURSOR_SHAPE_COPY end
+	if cid == 12 then return wabi.CURSOR_SHAPE_NOT_ALLOWED end
+	if cid == 13 then return wabi.CURSOR_SHAPE_WAIT end
+	if cid == 14 then return wabi.CURSOR_SHAPE_PROGRESS end
+	if cid == 15 then return wabi.CURSOR_SHAPE_HELP end
+	if cid == 16 then return wabi.CURSOR_SHAPE_ALIAS end
+	if cid == 17 then return wabi.CURSOR_SHAPE_CELL end
+	if cid == 18 then return wabi.CURSOR_SHAPE_CONTEXT_MENU end
+	if cid == 19 then return wabi.CURSOR_SHAPE_NO_DROP end
+	if cid == 20 then return wabi.CURSOR_SHAPE_ALL_SCROLL end
+	if cid == 21 then return wabi.CURSOR_SHAPE_VERTICAL_TEXT end
+	if cid == 22 then return wabi.CURSOR_SHAPE_ZOOM_IN end
+	if cid == 23 then return wabi.CURSOR_SHAPE_ZOOM_OUT end
+	return wabi.CURSOR_SHAPE_DEFAULT
+end
+
+function _sync_cursor(st: *Studio)
+	local cur_id: u32 = capi.milotic_cursor(st.ui)
+	if cur_id ~= st.last_cursor then
+		local shape: u32 = _milotic_cursor_to_wabi(cur_id)
+		oswin.op(&st.win, wabi.WIN_OP_SET_CURSOR, shape as u64)
+		st.last_cursor = cur_id
+	end
+end
+
+function _evdev_to_hid(ev: i32): u32
+	if ev <= 0 then return 0 end
+	if ev == 1 then return mtypes.HID_ESC end
+	if ev >= 2 and ev <= 10 then return (0x1E + (ev - 2)) as u32 end
+	if ev == 11 then return 0x27 end
+	if ev == 12 then return 0x2D end
+	if ev == 13 then return 0x2E end
+	if ev == 14 then return mtypes.HID_BACKSPACE end
+	if ev == 15 then return mtypes.HID_TAB end
+	if ev == 16 then return 0x14 end
+	if ev == 17 then return mtypes.HID_W end
+	if ev == 18 then return 0x08 end
+	if ev == 19 then return 0x15 end
+	if ev == 20 then return 0x17 end
+	if ev == 21 then return 0x1C end
+	if ev == 22 then return 0x18 end
+	if ev == 23 then return 0x0C end
+	if ev == 24 then return 0x12 end
+	if ev == 25 then return 0x13 end
+	if ev == 28 then return mtypes.HID_ENTER end
+	if ev == 30 then return mtypes.HID_A end
+	if ev == 31 then return 0x16 end
+	if ev == 32 then return 0x07 end
+	if ev == 33 then return 0x09 end
+	if ev == 34 then return 0x0A end
+	if ev == 35 then return 0x0B end
+	if ev == 36 then return 0x0D end
+	if ev == 37 then return 0x0E end
+	if ev == 38 then return 0x0F end
+	if ev == 44 then return mtypes.HID_Z end
+	if ev == 45 then return mtypes.HID_X end
+	if ev == 46 then return mtypes.HID_C end
+	if ev == 47 then return mtypes.HID_V end
+	if ev == 48 then return 0x05 end
+	if ev == 49 then return 0x11 end
+	if ev == 50 then return 0x10 end
+	if ev == 57 then return mtypes.HID_SPACE end
+	if ev >= 59 and ev <= 68 then return (0x3A + (ev - 59)) as u32 end
+	if ev == 87 then return 0x44 end
+	if ev == 88 then return 0x45 end
+	if ev == 96 then return mtypes.HID_ENTER end
+	if ev == 102 then return mtypes.HID_HOME end
+	if ev == 103 then return mtypes.HID_UP end
+	if ev == 104 then return 0x4B end
+	if ev == 105 then return mtypes.HID_LEFT end
+	if ev == 106 then return mtypes.HID_RIGHT end
+	if ev == 107 then return mtypes.HID_END end
+	if ev == 108 then return mtypes.HID_DOWN end
+	if ev == 109 then return 0x4E end
+	if ev == 111 then return mtypes.HID_DELETE end
+	return 0
+end
+
+function _is_text_focused(st: *Studio): bool
+	local fid: i32 = st.ui.tree.focused_id
+	if fid < 0 then return false end
+	local tag: mtypes.Tag = st.ui.tree.nodes[fid as u64].tag
+	return tag == mtypes.Tag.TextField or tag == mtypes.Tag.SearchField
+end
+
+function _run_window(st: *Studio): i64
+	local bk_sz: u64 = _align_page(WIN_BACKEND_ALLOC)
+	local bk: *u8 = osvm.alloc_rw(bk_sz as usize)
+	if (bk as u64) == 0 then return 8 end
+	st.win_backend = bk
+	st.win_alloc = bk_sz
+	st.win.backend_storage = bk as u64
+	st.win.backend_bytes = WIN_BACKEND_ALLOC
+
+	local flags: u32 = wabi.WIN_CFG_NO_ESC_QUIT
+	if st.dark ~= 0 then flags |= wabi.WIN_CFG_DARK_MODE end
+	local wcfg: wabi.WinConfig = {
+		size = sizeof(wabi.WinConfig) as u32,
+		flags = flags,
+		width = st.fb_w,
+		height = st.fb_h,
+		title_utf8_z = st.assets.title as u64,
+		app_id_utf8_z = st.assets.app_id as u64,
+		platform_ctx = st.envp as u64,
+		backdrop = wabi.WIN_BLUR_NONE,
+		titlebar_h = 38,
+	}
+	if oswin.open(&st.win, &wcfg, &st.evq) < 0 then
+		osvm.free(bk, bk_sz as usize)
+		st.win_backend = 0 as *u8
+		st.win_alloc = 0
+		return 7
+	end
+	st.running = 1
+	st.need_present = 1
+	st.last_cursor = 0xFFFFFFFF
+
+	while st.running ~= 0 do
+		local now_ns: u64 = ostime.clock_monotonic_ns()
+		local cw: u32 = st.win.client_w
+		local ch: u32 = st.win.client_h
+		if cw > 0 and ch > 0 then
+			local tflags: u32 = capi.milotic_tick(st.ui, cw as i32, ch as i32, now_ns)
+			if (tflags & capi.FRAME_CURSOR_CHANGED) ~= 0 then
+				_sync_cursor(st)
+			end
+			if (tflags & capi.FRAME_REDRAW) ~= 0 or (tflags & capi.FRAME_ANIMATING) ~= 0 or st.need_present ~= 0 then
+				if _ensure_fb(st, cw, ch) then
+					capi.milotic_paint(st.ui, st.fb, cw as i32, ch as i32, cw as i32)
+					local surf: wabi.Surface = {
+						pixels = st.fb as u64,
+						width = cw,
+						height = ch,
+						stride_bytes = cw * 4,
+						_reserved = 0,
+						byte_len = (cw as u64) * (ch as u64) * 4,
+					}
+					oswin.present(&st.win, &surf, 0 as *const wabi.DamageRect, wabi.WIN_PRESENT_DEFAULT)
+					st.need_present = 0
+				end
+			end
+		end
+		if st.running == 0 then break end
+		now_ns = ostime.clock_monotonic_ns()
+		local wait_ns: u64 = capi.milotic_next_anim_delay_ns(st.ui, now_ns)
+		local wrc: i64 = oswin.wait_events(&st.win, wait_ns)
+		if wrc == wabi.WIN_ECLOSED then
+			st.running = 0
+			break
+		end
+		st.ui.tree.clock_ns = ostime.clock_monotonic_ns()
+		if oswin.pump(&st.win) == wabi.WIN_ECLOSED then
+			st.running = 0
+			break
+		end
+		oswin.check_resize(&st.win, 16384, 16384)
+
+		local iev: wabi.InputEvent
+		local had_events: u32 = 0
+		while oswin.next_event(&st.win, &iev) > 0 do
+			had_events = 1
+			if iev.kind == wabi.EV_CLOSE then
+				st.running = 0
+			elseif iev.kind == wabi.EV_EXPOSE then
+				st.need_present = 1
+			elseif iev.kind == wabi.EV_FOCUS then
+				local is_back: u32 = 1
+				if (iev.flags & 1) ~= 0 then is_back = 0 end
+				capi.milotic_set_backdrop(st.ui, is_back)
+			elseif iev.kind == wabi.EV_RESIZE then
+				st.need_present = 1
+			elseif iev.kind == wabi.EV_STATE then
+				local is_max: u32 = 0
+				if (iev.flags & wabi.WIN_STATE_MAXIMIZED) ~= 0 then is_max = 1 end
+				capi.milotic_set_maximized(st.ui, is_max)
+				st.need_present = 1
+			elseif iev.kind == wabi.EV_APPEARANCE then
+				st.need_present = 1
+			elseif iev.kind == wabi.EV_POINTER_MOTION then
+				st.pointer_x = iev.a
+				st.pointer_y = iev.b
+				capi.milotic_pointer_move(st.ui, iev.a, iev.b)
+			elseif iev.kind == wabi.EV_POINTER_LEAVE then
+				capi.milotic_pointer_leave(st.ui)
+			elseif iev.kind == wabi.EV_POINTER_BUTTON then
+				st.pointer_x = iev.a
+				st.pointer_y = iev.b
+				local mbtn: u32 = 0
+				if iev.c == wabi.BTN_LEFT then
+					mbtn = 1
+				elseif iev.c == wabi.BTN_RIGHT then
+					mbtn = 2
+				elseif iev.c == wabi.BTN_MIDDLE then
+					mbtn = 3
+				end
+				if mbtn ~= 0 then
+					local is_down: u32 = 0
+					if (iev.flags & wabi.EVF_PRESS) ~= 0 then
+						is_down = 1
+						if st.ui.tree.backdrop ~= 0 then
+							capi.milotic_set_backdrop(st.ui, 0)
+						end
+					end
+					capi.milotic_pointer_button(st.ui, iev.a, iev.b, mbtn, is_down)
+					_drain_events(st)
+				end
+			elseif iev.kind == wabi.EV_POINTER_AXIS then
+				capi.milotic_scroll(st.ui, st.pointer_x, st.pointer_y, iev.b, iev.a)
+				_handle_wheel(st, iev.a)
+			elseif iev.kind == wabi.EV_KEY then
+				local hid: u32 = _evdev_to_hid(iev.a)
+				local mods: u32 = (iev.b as u32) & (~(2 as u32))
+				local is_down2: u32 = 0
+				if (iev.flags & (wabi.EVF_PRESS | wabi.EVF_REPEAT)) ~= 0 then is_down2 = 1 end
+				if hid ~= 0 then
+					local handled_nav: bool = false
+					if is_down2 ~= 0 and mods == 0 and not _is_text_focused(st) then
+						handled_nav = _handle_nav_key(st, hid)
+					end
+					if not handled_nav then
+						capi.milotic_key(st.ui, hid, 0, mods, is_down2)
+						_drain_events(st)
+					end
+				end
+			elseif iev.kind == wabi.EV_TEXT then
+				local cp: u32 = iev.a as u32
+				local mods2: u32 = (iev.b as u32) & (~(2 as u32))
+				if cp >= 32 then
+					if cp ~= 32 or _is_text_focused(st) then
+						capi.milotic_key(st.ui, 0, cp, mods2, 1)
+						_drain_events(st)
+					end
+				end
+			end
+		end
+		if had_events ~= 0 then
+			_drain_events(st)
+		end
+	end
+	oswin.close(&st.win)
+	osvm.free(st.win_backend, st.win_alloc as usize)
+	st.win_backend = 0 as *u8
+	st.win_alloc = 0
+	return 0
+end
+
+// ============================================================================
+// Initialization, Fonts, Node Resolution, Cleanup & Entry Point
+// ============================================================================
+
+function _print_stage_diag(st: *Studio, stage: *const u8, rc: u32, diag: *const capi.MiloticDiagnostic)
+	wb.db_reset(&st.tmp)
+	wb.db_push_cstr(&st.tmp, "defogger-studio: " as *const u8)
+	wb.db_push_cstr(&st.tmp, stage)
+	wb.db_push_cstr(&st.tmp, " parse error " as *const u8)
+	wb.db_push_u64(&st.tmp, rc as u64)
+	wb.db_push_u8(&st.tmp, 58 as u8)
+	wb.db_push_u64(&st.tmp, diag.line as u64)
+	wb.db_push_u8(&st.tmp, 58 as u8)
+	wb.db_push_u64(&st.tmp, diag.column as u64)
+	wb.db_push_u8(&st.tmp, 10 as u8)
+	_write_fd_all(2, st.tmp.ptr as *const u8, st.tmp.len)
+end
+
+function _load_fonts(st: *Studio, cli_path: *const u8, use_system_fonts: bool)
+	// Always load embedded Ruby UI icons (CSD buttons, search/clear, back arrow, toolbar)
+	eassets.load_default_icons(st.ui)
+	// Precedence 1: Explicit --fonts <path> override
+	if (cli_path as u64) ~= 0 and cli_path[0] ~= 0 then
+		local addr: i64, len: u64 = osfs.mmap_file_ro(cli_path, 0 as usize)
+		if addr > 0 and len > 0 then
+			local rc: u32 = capi.milotic_load_fonts_glyf(st.ui, addr as *const u8, len)
+			if rc == 0 then
+				st.font_map = addr as u64
+				st.font_len = len
+				return
+			end
+			osfs.unmap_file_ro(addr as u64, len as usize)
+		end
+	end
+	// Precedence 2: --system-fonts (try system .glyf, clean fallback to embedded default)
+	if use_system_fonts then
+		if sysf.try_load_system_fonts(st.ui, &st.sys_font_addr, &st.sys_font_len) then
+			return
+		end
+	end
+	// Precedence 3: Embedded default fonts (Inter + RobotoMono, zero external files)
+	eassets.load_default_fonts(st.ui)
+end
+
+function _resolve_nodes(st: *Studio): bool
+	local ctx: *capi.MiloticCtx = st.ui
+	st.n_back = _find_id(ctx, "btn-back" as *const u8)
+	st.n_nav = _find_id(ctx, "nav-tabs" as *const u8)
+	st.n_search = _find_id(ctx, "q-search" as *const u8)
+	st.n_swtheme = _find_id(ctx, "sw-theme" as *const u8)
+	st.n_lbl_bin = _find_id(ctx, "lbl-bin" as *const u8)
+	st.n_save = _find_id(ctx, "btn-save" as *const u8)
+	st.n_stack = _find_id(ctx, "main-stack" as *const u8)
+	st.n_sidebar = _find_id(ctx, "sidebar" as *const u8)
+	st.n_inspector = _find_id(ctx, "inspector" as *const u8)
+	st.n_sum = _find_id(ctx, "lbl-sum" as *const u8)
+	st.n_sum2 = _find_id(ctx, "lbl-sum2" as *const u8)
+	st.n_func_range = _find_id(ctx, "lbl-func-range" as *const u8)
+	st.n_func_meter = _find_id(ctx, "func-meter" as *const u8)
+	st.n_disas_mode = _find_id(ctx, "disas-mode" as *const u8)
+	st.n_dis_range = _find_id(ctx, "lbl-dis-range" as *const u8)
+	st.n_dis_meter = _find_id(ctx, "dis-meter" as *const u8)
+	st.n_dec_range = _find_id(ctx, "lbl-dec-range" as *const u8)
+	st.n_dec_meter = _find_id(ctx, "dec-meter" as *const u8)
+	st.n_doc_range = _find_id(ctx, "lbl-doc-range" as *const u8)
+	st.n_doc_meter = _find_id(ctx, "doc-meter" as *const u8)
+	st.n_diff_range = _find_id(ctx, "lbl-diff-range" as *const u8)
+	st.n_diff_meter = _find_id(ctx, "diff-meter" as *const u8)
+	st.n_fname = _find_id(ctx, "lbl-fname" as *const u8)
+	st.n_fsig = _find_id(ctx, "lbl-fsig" as *const u8)
+	st.n_fmeta = _find_id(ctx, "lbl-fmeta" as *const u8)
+	st.n_fcmt = _find_id(ctx, "lbl-fcmt" as *const u8)
+	st.n_dec_style = _find_id(ctx, "decomp-style" as *const u8)
+	st.n_dec_title = _find_id(ctx, "lbl-dec-title" as *const u8)
+	st.n_dec_meta = _find_id(ctx, "lbl-dec-meta" as *const u8)
+	st.n_cfg_head = _find_id(ctx, "lbl-cfg-head" as *const u8)
+	st.n_cfg_view = _find_id(ctx, "cfg-view" as *const u8)
+	st.n_doc_proven = _find_id(ctx, "doc-proven" as *const u8)
+	st.n_doc_observed = _find_id(ctx, "doc-observed" as *const u8)
+	st.n_doc_suspected = _find_id(ctx, "doc-suspected" as *const u8)
+	st.n_diff_sum = _find_id(ctx, "lbl-diff-sum" as *const u8)
+	st.n_diff_meta = _find_id(ctx, "lbl-diff-meta" as *const u8)
+	st.n_edit_target = _find_id(ctx, "lbl-edit-target" as *const u8)
+	st.n_tf_rename = _find_id(ctx, "tf-rename" as *const u8)
+	st.n_tf_comment = _find_id(ctx, "tf-comment" as *const u8)
+	st.n_tf_retype = _find_id(ctx, "tf-retype" as *const u8)
+	st.n_apply = _find_id(ctx, "btn-apply-edit" as *const u8)
+	st.n_edit_msg = _find_id(ctx, "lbl-edit-msg" as *const u8)
+	st.n_xin_lbl = _find_id(ctx, "lbl-xin" as *const u8)
+	st.n_xout_lbl = _find_id(ctx, "lbl-xout" as *const u8)
+	st.n_callers_lbl = _find_id(ctx, "lbl-callers" as *const u8)
+	st.n_callees_lbl = _find_id(ctx, "lbl-callees" as *const u8)
+	local ok: bool = true
+	if st.n_back < 0 or st.n_nav < 0 or st.n_search < 0 or st.n_swtheme < 0 or st.n_stack < 0 then ok = false end
+	if st.n_sidebar < 0 or st.n_inspector < 0 or st.n_disas_mode < 0 then ok = false end
+	if st.n_func_range < 0 or st.n_func_meter < 0 or st.n_dis_range < 0 or st.n_dis_meter < 0 then ok = false end
+	if st.n_dec_range < 0 or st.n_dec_meter < 0 or st.n_doc_range < 0 or st.n_doc_meter < 0 or st.n_diff_range < 0 or st.n_diff_meter < 0 then ok = false end
+	if st.n_fname < 0 or st.n_dec_title < 0 or st.n_cfg_view < 0 or st.n_edit_target < 0 then ok = false end
+	local i: u64 = 0
+	while i < ROWS_FUNC do
+		st.n_frows[i] = _find_num(ctx, "f" as *const u8, i)
+		if st.n_frows[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < ROWS_DISAS do
+		st.n_drows[i] = _find_num(ctx, "dr" as *const u8, i)
+		st.n_dva[i] = _find_num(ctx, "dva" as *const u8, i)
+		st.n_dmn[i] = _find_num(ctx, "dmn" as *const u8, i)
+		st.n_dreg[i] = _find_num(ctx, "dreg" as *const u8, i)
+		st.n_dimm[i] = _find_num(ctx, "dimm" as *const u8, i)
+		st.n_dtgt[i] = _find_num(ctx, "dtgt" as *const u8, i)
+		st.n_dcmt[i] = _find_num(ctx, "dcmt" as *const u8, i)
+		if st.n_drows[i] < 0 or st.n_dva[i] < 0 or st.n_dmn[i] < 0 or st.n_dreg[i] < 0 or st.n_dimm[i] < 0 or st.n_dtgt[i] < 0 or st.n_dcmt[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < ROWS_DECOMP do
+		st.n_dlines[i] = _find_num(ctx, "dl" as *const u8, i)
+		if st.n_dlines[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < ROWS_DOCTOR do
+		st.n_dcards[i] = _find_num(ctx, "dc" as *const u8, i)
+		st.n_dcbadges[i] = _find_num(ctx, "dcb" as *const u8, i)
+		st.n_dcdetails[i] = _find_num(ctx, "dcd" as *const u8, i)
+		if st.n_dcards[i] < 0 or st.n_dcbadges[i] < 0 or st.n_dcdetails[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < ROWS_DIFF do
+		st.n_dfrows[i] = _find_num(ctx, "df" as *const u8, i)
+		if st.n_dfrows[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < XREF_ROWS do
+		st.n_xin[i] = _find_num(ctx, "xin" as *const u8, i)
+		st.n_xout[i] = _find_num(ctx, "xout" as *const u8, i)
+		if st.n_xin[i] < 0 or st.n_xout[i] < 0 then ok = false end
+		i += 1
+	end
+	i = 0
+	while i < CALL_ROWS do
+		st.n_cal[i] = _find_num(ctx, "cal" as *const u8, i)
+		st.n_ce[i] = _find_num(ctx, "ce" as *const u8, i)
+		if st.n_cal[i] < 0 or st.n_ce[i] < 0 then ok = false end
+		i += 1
+	end
+	return ok
+end
+
+function _init_bufs(st: *Studio): bool
+	if not wb.db_init(&st.filter_arr) then return false end
+	if not wb.db_init(&st.semir_buf) then return false end
+	if not wb.db_init(&st.semir_live) then return false end
+	if not wb.db_init(&st.decomp_buf) then return false end
+	if not wb.db_init(&st.cfg_bbs) then return false end
+	if not wb.db_init(&st.diff_json) then return false end
+	if not wb.db_init(&st.diff_names) then return false end
+	if not wb.db_init(&st.diff_entries) then return false end
+	if not wb.db_init(&st.tmp) then return false end
+	if not wb.db_init(&st.tmp2) then return false end
+	if not wb.db_init(&st.hist_buf) then return false end
+	return true
+end
+
+function _cleanup(st: *Studio)
+	_engine_free(&st.eng_a)
+	_engine_free(&st.eng_b)
+	wb.db_free(&st.filter_arr)
+	wb.db_free(&st.semir_buf)
+	wb.db_free(&st.semir_live)
+	wb.db_free(&st.decomp_buf)
+	wb.db_free(&st.cfg_bbs)
+	wb.db_free(&st.diff_json)
+	wb.db_free(&st.diff_names)
+	wb.db_free(&st.diff_entries)
+	wb.db_free(&st.tmp)
+	wb.db_free(&st.tmp2)
+	wb.db_free(&st.hist_buf)
+	if st.cfg_pixels_alloc ~= 0 and (st.cfg_pixels as u64) ~= 0 then
+		osvm.free(st.cfg_pixels as *u8, st.cfg_pixels_alloc as usize)
+	end
+	st.cfg_pixels = 0 as *u32
+	st.cfg_pixels_alloc = 0
+	if st.fb_cap ~= 0 and (st.fb as u64) ~= 0 then
+		osvm.free(st.fb as *u8, st.fb_cap as usize)
+	end
+	st.fb = 0 as *u32
+	st.fb_cap = 0
+	if st.font_map ~= 0 and st.font_len > 0 then
+		osfs.unmap_file_ro(st.font_map, st.font_len as usize)
+	end
+	st.font_map = 0
+	st.font_len = 0
+	sysf.unload_system_fonts(st.sys_font_addr, st.sys_font_len)
+	st.sys_font_addr = 0
+	st.sys_font_len = 0
+	if (st.win_backend as u64) ~= 0 and st.win_alloc > 0 then
+		osvm.free(st.win_backend, st.win_alloc as usize)
+	end
+	st.win_backend = 0 as *u8
+	st.win_alloc = 0
+	if (st.arena_mem as u64) ~= 0 and st.arena_alloc > 0 then
+		osvm.free(st.arena_mem, st.arena_alloc as usize)
+	end
+	st.arena_mem = 0 as *u8
+	st.arena_alloc = 0
+	st.ui = 0 as *capi.MiloticCtx
+end
+
+function _resolve_target_func(st: *Studio, txt: *const u8, tlen: u64): (bool, u64)
+	if tlen == 0 then
+		if st.eng_a.loaded ~= 0 and st.eng_a.anal.func_cnt > 0 then return true, 0 end
+		return false, 0
+	end
+	local va: u64 = 0
+	local have_va: bool = false
+	local sok, sidx = ldr.img_find_sym_by_name(&st.eng_a.img, txt, tlen)
+	if sok then
+		local sym: *const ldr.ImgSymbol = ldr.img_sym_at(&st.eng_a.img, sidx)
+		va = sym.va
+		have_va = true
+	end
+	if not have_va and tlen > 4 and txt[0] == 115 and txt[1] == 117 and txt[2] == 98 and txt[3] == 95 then
+		local hbuf: [24]u8
+		hbuf[0] = 48
+		hbuf[1] = 120
+		local n: u64 = tlen - 4
+		if n > 16 then n = 16 end
+		local i: u64 = 0
+		while i < n do
+			hbuf[i + 2] = txt[i + 4]
+			i += 1
+		end
+		local okh, hv = wb.parse_u64_hex_or_dec(&hbuf[0], n + 2)
+		if okh then
+			va = hv
+			have_va = true
+		end
+	end
+	if not have_va then
+		local okp, pv = wb.parse_u64_hex_or_dec(txt, tlen)
+		if okp then
+			va = pv
+			have_va = true
+		end
+	end
+	if not have_va then return false, 0 end
+	local okf, fidx = anal.anal_find_func_va(&st.eng_a.anal, va)
+	if okf then return true, fidx end
+	return false, 0
+end
+
+function _print_usage(st: *Studio)
+	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [-g <sidecar>] [--sidecar-b <sc_b>] [-a <notes>] [--notes-b <nb>] [--arch <name>] [--org <hex>] [--tab disas|decompile|cfg|doctor|diff] [--semir] [--func <sym|va>] [--light|--dark] [--width W] [--height H] [--fonts <path>] [--system-fonts] [--headless-png <out.png>] [--headless-ppm <out.ppm>]\n" as *const u8
+	_write_fd_all(1, u, _cslen(u))
+end
+
+export function studio_main(argc: i64, argv: **const u8, envp: **const u8, assets: *const StudioAssets): i64
+	local st_sz: u64 = _align_page(sizeof(Studio) as u64)
+	local st_mem: *u8 = osvm.alloc_rw(st_sz as usize)
+	if (st_mem as u64) == 0 then return 1 end
+	local zi: u64 = 0
+	while zi < (sizeof(Studio) as u64) do
+		st_mem[zi] = 0
+		zi += 1
+	end
+	local st: *Studio = st_mem as *Studio
+	st.assets = assets
+	st.envp = envp
+	st.dark = 1
+	st.active_frow = -1
+	st.selected_drow = -1
+	st.selected_doc = -1
+	st.selected_diff = -1
+	st.selected_insp = -1
+	st.last_cursor = 0xFFFFFFFF
+	st.fb_w = 1280
+	st.fb_h = 800
+	st.filter_len = 0
+	st.filter[0] = 0
+	local si: u64 = 0
+	while si < ROWS_FUNC do
+		st.frow_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < ROWS_DISAS do
+		st.drow_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < ROWS_DECOMP do
+		st.dline_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < ROWS_DOCTOR do
+		st.dcard_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < ROWS_DIFF do
+		st.dfrow_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < XREF_ROWS do
+		st.xin_shown[si] = 1
+		st.xout_shown[si] = 1
+		si += 1
+	end
+	si = 0
+	while si < CALL_ROWS do
+		st.cal_shown[si] = 1
+		st.ce_shown[si] = 1
+		si += 1
+	end
+	if not _init_bufs(st) then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
+
+	// ---- Parse CLI ----
+	local bin_a: *const u8 = 0 as *const u8
+	local bin_b: *const u8 = 0 as *const u8
+	local sidecar_a: *const u8 = 0 as *const u8
+	local sidecar_b: *const u8 = 0 as *const u8
+	local notes_a: *const u8 = 0 as *const u8
+	local notes_b: *const u8 = 0 as *const u8
+	local fonts_path: *const u8 = 0 as *const u8
+	local use_system_fonts: bool = false
+	local want_semir: u32 = 0
+	local func_arg: *const u8 = 0 as *const u8
+	local func_arg_len: u64 = 0
+	local tab_arg: u32 = 0
+	local force_arch: u32 = 0
+	local force_org: u64 = 0
+	local want_w: u32 = 1280
+	local want_h: u32 = 800
+	local headless_png: *const u8 = 0 as *const u8
+	local headless_ppm: *const u8 = 0 as *const u8
+	local show_help: bool = false
+	local cli_bad: bool = false
+	local ai: i64 = 1
+	while ai < argc do
+		local arg: *const u8 = argv[ai]
+		local alen: u64 = wb.cstr_len(arg)
+		if wb.span_eq_cstr(arg, alen, "--help" as *const u8) or wb.span_eq_cstr(arg, alen, "-h" as *const u8) then
+			show_help = true
+		elseif wb.span_eq_cstr(arg, alen, "--light" as *const u8) then
+			st.dark = 0
+		elseif wb.span_eq_cstr(arg, alen, "--dark" as *const u8) then
+			st.dark = 1
+		elseif wb.span_eq_cstr(arg, alen, "--system-fonts" as *const u8) then
+			use_system_fonts = true
+		elseif wb.span_eq_cstr(arg, alen, "--semir" as *const u8) then
+			want_semir = 1
+		elseif wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for -g/--sidecar\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			sidecar_a = argv[ai]
+		elseif wb.span_eq_cstr(arg, alen, "--sidecar-b" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --sidecar-b\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			sidecar_b = argv[ai]
+		elseif wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for -a/--notes\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			notes_a = argv[ai]
+			if _bad_path_arg(notes_a) then
+				_stderr_lit("defogger-studio: invalid -a/--notes path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif wb.span_eq_cstr(arg, alen, "--notes-b" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --notes-b\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			notes_b = argv[ai]
+		elseif wb.span_eq_cstr(arg, alen, "--fonts" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --fonts\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			fonts_path = argv[ai]
+			if _bad_path_arg(fonts_path) then
+				_stderr_lit("defogger-studio: invalid --fonts path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif wb.span_eq_cstr(arg, alen, "--func" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --func\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			func_arg = argv[ai]
+			func_arg_len = wb.cstr_len(func_arg)
+		elseif wb.span_eq_cstr(arg, alen, "--arch" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --arch\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			local av: *const u8 = argv[ai]
+			local avl: u64 = wb.cstr_len(av)
+			local arch_ok: bool = true
+			if wb.span_eq_cstr(av, avl, "x64" as *const u8) or wb.span_eq_cstr(av, avl, "x86_64" as *const u8) or wb.span_eq_cstr(av, avl, "sysv_x64" as *const u8) then
+				force_arch = 1
+			elseif wb.span_eq_cstr(av, avl, "a64" as *const u8) or wb.span_eq_cstr(av, avl, "aarch64" as *const u8) or wb.span_eq_cstr(av, avl, "aapcs64" as *const u8) then
+				force_arch = 2
+			elseif wb.span_eq_cstr(av, avl, "ir3" as *const u8) or wb.span_eq_cstr(av, avl, "adreno" as *const u8) then
+				force_arch = 3
+			elseif wb.span_eq_cstr(av, avl, "rdna2" as *const u8) or wb.span_eq_cstr(av, avl, "amd_rdna2" as *const u8) then
+				force_arch = 4
+			elseif wb.span_eq_cstr(av, avl, "rdna3" as *const u8) or wb.span_eq_cstr(av, avl, "amd_rdna3" as *const u8) then
+				force_arch = 5
+			elseif wb.span_eq_cstr(av, avl, "spirv" as *const u8) then
+				force_arch = 6
+			else
+				arch_ok = false
+			end
+			if not arch_ok then
+				_stderr_lit("defogger-studio: unknown --arch value\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif wb.span_eq_cstr(arg, alen, "--org" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --org\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			local oka, ov = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
+			if not oka then
+				_stderr_lit("defogger-studio: invalid --org value\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			force_org = ov
+		elseif wb.span_eq_cstr(arg, alen, "--tab" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --tab\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			local tv: *const u8 = argv[ai]
+			local tvl: u64 = wb.cstr_len(tv)
+			local tab_ok: bool = true
+			if wb.span_eq_cstr(tv, tvl, "disas" as *const u8) or wb.span_eq_cstr(tv, tvl, "disassembly" as *const u8) then
+				tab_arg = 0
+			elseif wb.span_eq_cstr(tv, tvl, "decompile" as *const u8) or wb.span_eq_cstr(tv, tvl, "decomp" as *const u8) then
+				tab_arg = 1
+			elseif wb.span_eq_cstr(tv, tvl, "cfg" as *const u8) or wb.span_eq_cstr(tv, tvl, "graph" as *const u8) then
+				tab_arg = 2
+			elseif wb.span_eq_cstr(tv, tvl, "doctor" as *const u8) then
+				tab_arg = 3
+			elseif wb.span_eq_cstr(tv, tvl, "diff" as *const u8) then
+				tab_arg = 4
+			else
+				tab_ok = false
+			end
+			if not tab_ok then
+				_stderr_lit("defogger-studio: unknown --tab value\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif wb.span_eq_cstr(arg, alen, "--width" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --width\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			local okw, wv = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
+			if not okw or wv < 320 or wv > 16384 then
+				_stderr_lit("defogger-studio: invalid --width (expected 320..16384)\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			want_w = wv as u32
+		elseif wb.span_eq_cstr(arg, alen, "--height" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --height\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			local okh, hv = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
+			if not okh or hv < 320 or hv > 16384 then
+				_stderr_lit("defogger-studio: invalid --height (expected 320..16384)\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			want_h = hv as u32
+		elseif wb.span_eq_cstr(arg, alen, "--headless-png" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --headless-png\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			headless_png = argv[ai]
+			if _bad_path_arg(headless_png) then
+				_stderr_lit("defogger-studio: invalid --headless-png path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif wb.span_eq_cstr(arg, alen, "--headless-ppm" as *const u8) then
+			if (ai + 1) >= argc then
+				_stderr_lit("defogger-studio: missing argument for --headless-ppm\n" as *const u8)
+				cli_bad = true
+				break
+			end
+			ai += 1
+			headless_ppm = argv[ai]
+			if _bad_path_arg(headless_ppm) then
+				_stderr_lit("defogger-studio: invalid --headless-ppm path (empty or '-')\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		elseif alen > 0 and arg[0] == 45 then
+			_stderr_lit("defogger-studio: unknown flag\n" as *const u8)
+			cli_bad = true
+			break
+		elseif alen > 0 then
+			if (bin_a as u64) == 0 then
+				bin_a = arg
+			elseif (bin_b as u64) == 0 then
+				bin_b = arg
+			else
+				_stderr_lit("defogger-studio: too many input binaries\n" as *const u8)
+				cli_bad = true
+				break
+			end
+		end
+		ai += 1
+	end
+	if cli_bad then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 2
+	end
+	if show_help then
+		_print_usage(st)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 0
+	end
+	if (bin_a as u64) == 0 then
+		_print_usage(st)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 2
+	end
+	st.notes_path = notes_a
+
+	// ---- Load resident engines ----
+	if not _engine_load(&st.eng_a, bin_a, sidecar_a, notes_a, force_arch, force_org) then
+		_stderr_lit("defogger-studio: cannot open input binary\n" as *const u8)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
+	if (bin_b as u64) ~= 0 then
+		if _engine_load(&st.eng_b, bin_b, sidecar_b, notes_b, 0, 0) then
+			st.has_b = 1
+		else
+			_stderr_lit("defogger-studio: cannot open diff binary\n" as *const u8)
+			_cleanup(st)
+			osvm.free(st_mem, st_sz as usize)
+			return 1
+		end
+	end
+
+	// ---- Allocate Milotic arena & initialize ----
+	local lim: capi.MiloticLimits = { ..0 }
+	lim.max_nodes = 4096
+	lim.string_arena_cap = 262144
+	lim.max_rules = 1024
+	lim.max_decls = 4096
+	lim.max_grid_tracks = 256
+	lim.max_graphs = 16
+	lim.font_cache_bytes = 262144
+	lim.icon_scratch_cap = 131072
+	local fp: u64 = capi.milotic_footprint(&lim)
+	local arena_alloc: u64 = _align_page(fp)
+	local arena_mem: *u8 = osvm.alloc_rw(arena_alloc as usize)
+	if (arena_mem as u64) == 0 then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
+	st.arena_mem = arena_mem
+	st.arena_alloc = arena_alloc
+	local ui: *capi.MiloticCtx = capi.milotic_init(arena_mem, arena_alloc, &lim)
+	if (ui as u64) == 0 then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
+	st.ui = ui
+	local pol: capi.MiloticHostPolicy = {
+		flags = 0,
+		chrome_layout = mtypes.CHROME_LAYOUT_PANTHEON,
+		resize_border_pt = 6,
+		window_radius_pt = 8,
+		path_sep = 47,
+		_reserved0 = 0,
+		_reserved1 = 0,
+	}
+	capi.milotic_set_host_policy(ui, &pol)
+	capi.milotic_set_scale(ui, 65536, 100)
+	capi.milotic_set_reduce_motion(ui, 1)
+	capi.milotic_set_appearance(ui, st.dark, 0, 0)
+
+	// ---- Load CSS + UIML with strict diagnostics ----
+	local diag: capi.MiloticDiagnostic = { ..0 }
+	local rc: u32 = capi.milotic_load_css(ui, assets.sys_css, assets.sys_css_len, &diag)
+	if rc ~= 0 then
+		_print_stage_diag(st, "default-css" as *const u8, rc, &diag)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 3
+	end
+	rc = capi.milotic_append_css(ui, assets.css, assets.css_len, &diag)
+	if rc ~= 0 then
+		_print_stage_diag(st, "app-css" as *const u8, rc, &diag)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 3
+	end
+	rc = capi.milotic_load_uiml(ui, assets.uiml, assets.uiml_len, &diag)
+	if rc ~= 0 then
+		_print_stage_diag(st, "app-uiml" as *const u8, rc, &diag)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 3
+	end
+	_load_fonts(st, fonts_path, use_system_fonts)
+
+	// ---- Resolve nodes & bind CFG pixel buffer ----
+	if not _resolve_nodes(st) then
+		_stderr_lit("defogger-studio: UIML node id resolution failed\n" as *const u8)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 4
+	end
+	local cfg_bytes: u64 = (CFG_W as u64) * (CFG_H as u64) * 4
+	local cfg_alloc: u64 = _align_page(cfg_bytes)
+	local cfg_px: *u8 = osvm.alloc_rw(cfg_alloc as usize)
+	if (cfg_px as u64) == 0 then
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return 1
+	end
+	local zc: u64 = 0
+	while zc < cfg_bytes do
+		cfg_px[zc] = 0
+		zc += 1
+	end
+	st.cfg_pixels = cfg_px as *u32
+	st.cfg_pixels_alloc = cfg_alloc
+	st.cfg_slot.node_id = st.n_cfg_view
+	st.cfg_slot.kind = mtypes.MEDIA_SLOT_RGBA
+	st.cfg_slot.fit_mode = mtypes.MEDIA_FIT_CONTAIN
+	st.cfg_slot.tilt_deg10 = 0
+	st.cfg_slot.w = CFG_W
+	st.cfg_slot.h = CFG_H
+	st.cfg_slot.data = st.cfg_pixels as *const u8
+	st.cfg_slot.len = cfg_bytes
+	capi.milotic_set_media_slots(ui, &st.cfg_slot, 1)
+
+	// ---- Initial state ----
+	st.tab = 0
+	st.style = 0
+	st.disas_mode = want_semir
+	capi.milotic_set_value(ui, st.n_disas_mode, want_semir as i32)
+	st.cfg_dirty = 1
+	st.fb_w = want_w
+	st.fb_h = want_h
+	local init_fidx: u64 = 0
+	if (func_arg as u64) ~= 0 then
+		local okf, fidx = _resolve_target_func(st, func_arg, func_arg_len)
+		if okf then init_fidx = fidx end
+	end
+	st.func_idx = init_fidx
+	if st.eng_a.loaded ~= 0 and init_fidx < st.eng_a.anal.func_cnt then
+		local f0: *const anal.FuncRec = anal.anal_func_at(&st.eng_a.anal, init_fidx)
+		st.selected_va = f0.va
+		st.comment_va = f0.va
+	end
+	_rebuild_filter(st)
+	_set_theme(st, st.dark)
+	_set_tab(st, tab_arg, false)
+	_set_text_lit(st, st.n_lbl_bin, _basename_ptr(bin_a))
+	st.decomp_ready = 0
+	st.cfg_dirty = 1
+	_set_text_lit(st, st.n_edit_msg, "Ready")
+	_refresh_all(st)
+
+	// ---- Headless deterministic PNG/PPM path ----
+	if (headless_png as u64) ~= 0 or (headless_ppm as u64) ~= 0 then
+		local hrc: i64 = _run_headless(st, headless_png, headless_ppm, want_w, want_h)
+		_cleanup(st)
+		osvm.free(st_mem, st_sz as usize)
+		return hrc
+	end
+
+	// ---- Native window event loop ----
+	local wrc: i64 = _run_window(st)
+	_cleanup(st)
+	osvm.free(st_mem, st_sz as usize)
+	return wrc
+end
+
+end

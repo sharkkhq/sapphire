@@ -1,0 +1,488 @@
+<!-- tools/defogger/studio/app.uiml - Defogger Studio Strict UIML v2 Layout -->
+<window title="Defogger Studio" width="1280" height="800" min-width="1180" min-height="680" resizable="true">
+  <header-bar id="main-header">
+    <back-button id="btn-back" slot="start" on-click="on_back">Back</back-button>
+    <label id="lbl-bin" slot="start" class="heading">defogger-studio</label>
+    <mode-buttons id="nav-tabs" slot="center" items="Disassembly|Decompile|CFG Graph|Doctor|Diff" selected="0" on-change="on_tab"/>
+    <search-field id="q-search" slot="end" placeholder="Filter funcs..." on-input="on_filter" on-submit="on_filter"/>
+    <switch id="sw-theme" slot="end" checked="true" on-toggle="on_theme"/>
+    <button id="btn-save" slot="end" class="suggested" on-click="on_save">Save Notes</button>
+  </header-bar>
+  <box class="grow-col">
+    <split-pane id="split-outer" position="250">
+      <box id="sidebar" class="sidebar-col">
+        <label id="lbl-sum" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+        <label id="lbl-sum2" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+        <box class="range-bar">
+          <label id="lbl-func-range" class="range-badge">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+          <progress-bar id="func-meter" class="scroll-meter" fraction="0.0"/>
+        </box>
+        <list-box id="func-list" class="func-list">
+          <button id="f0" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f1" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f2" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f3" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f4" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f5" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f6" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f7" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f8" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f9" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f10" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f11" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f12" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f13" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f14" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f15" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f16" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f17" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f18" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f19" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f20" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f21" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f22" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+          <button id="f23" class="flat func-row" on-click="on_func" on-double-click="on_func_open">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+        </list-box>
+      </box>
+      <split-pane id="split-inner" position="760">
+        <box id="workspace" class="workspace-col">
+          <stack id="main-stack" class="grow-col" active="view-disas">
+            <box id="view-disas" class="view-pad">
+              <box class="banner">
+                <box class="row spaced">
+                  <label id="lbl-fname" class="heading">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <mode-buttons id="disas-mode" items="Native ISA|SemIR" selected="0" on-change="on_disas_mode"/>
+                </box>
+                <label id="lbl-fsig" class="sig-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <box class="row spaced">
+                  <label id="lbl-fmeta" class="meta grow-text">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="lbl-dis-range" class="range-badge">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <label id="lbl-fcmt" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <progress-bar id="dis-meter" class="scroll-meter" fraction="0.0"/>
+              </box>
+              <box class="disas-head">
+                <label class="tok-va head-cell">VA</label>
+                <label class="tok-mnem head-cell">Op</label>
+                <label class="tok-reg head-cell">Operands</label>
+                <label class="tok-imm head-cell">Imm</label>
+                <label class="tok-target head-cell">Target</label>
+                <label class="tok-cmt head-cell">Comment</label>
+              </box>
+              <box class="disas-list">
+                <box id="dr0" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva0" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn0" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg0" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm0" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt0" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt0" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr1" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva1" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn1" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg1" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm1" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt1" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt1" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr2" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva2" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn2" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg2" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm2" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt2" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt2" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr3" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva3" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn3" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg3" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm3" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt3" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt3" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr4" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva4" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn4" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg4" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm4" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt4" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt4" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr5" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva5" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn5" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg5" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm5" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt5" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt5" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr6" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva6" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn6" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg6" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm6" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt6" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt6" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr7" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva7" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn7" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg7" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm7" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt7" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt7" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr8" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva8" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn8" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg8" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm8" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt8" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt8" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr9" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva9" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn9" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg9" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm9" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt9" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt9" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr10" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva10" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn10" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg10" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm10" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt10" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt10" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr11" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva11" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn11" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg11" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm11" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt11" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt11" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr12" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva12" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn12" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg12" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm12" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt12" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt12" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr13" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva13" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn13" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg13" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm13" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt13" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt13" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr14" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva14" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn14" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg14" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm14" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt14" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt14" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr15" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva15" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn15" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg15" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm15" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt15" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt15" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr16" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva16" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn16" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg16" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm16" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt16" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt16" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr17" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva17" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn17" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg17" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm17" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt17" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt17" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr18" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva18" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn18" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg18" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm18" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt18" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt18" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr19" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva19" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn19" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg19" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm19" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt19" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt19" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr20" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva20" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn20" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg20" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm20" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt20" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt20" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr21" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva21" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn21" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg21" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm21" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt21" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt21" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr22" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva22" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn22" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg22" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm22" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt22" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt22" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr23" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva23" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn23" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg23" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm23" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt23" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt23" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr24" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva24" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn24" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg24" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm24" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt24" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt24" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr25" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva25" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn25" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg25" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm25" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt25" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt25" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr26" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva26" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn26" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg26" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm26" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt26" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt26" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr27" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva27" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn27" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg27" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm27" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt27" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt27" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr28" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva28" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn28" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg28" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm28" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt28" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt28" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dr29" class="disas-row" on-click="on_disas_select" on-double-click="on_disas_jump">
+                  <label id="dva29" class="tok-va">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dmn29" class="tok-mnem">xxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dreg29" class="tok-reg">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dimm29" class="tok-imm">xxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dtgt29" class="tok-target">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcmt29" class="tok-cmt">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+              </box>
+            </box>
+            <box id="view-decomp" class="view-pad">
+              <box class="banner">
+                <box class="row spaced">
+                  <label id="lbl-dec-title" class="heading">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <mode-buttons id="decomp-style" items="C|Hydro" selected="0" on-change="on_style"/>
+                </box>
+                <box class="row spaced">
+                  <label id="lbl-dec-meta" class="meta grow-text">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="lbl-dec-range" class="range-badge">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <progress-bar id="dec-meter" class="scroll-meter" fraction="0.0"/>
+              </box>
+              <box class="code-box">
+                <label id="dl0" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl1" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl2" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl3" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl4" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl5" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl6" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl7" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl8" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl9" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl10" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl11" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl12" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl13" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl14" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl15" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl16" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl17" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl18" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl19" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl20" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl21" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl22" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl23" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl24" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl25" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl26" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl27" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl28" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label id="dl29" class="code-line dc-code">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+              </box>
+            </box>
+            <box id="view-cfg" class="view-pad">
+              <box class="banner">
+                <label id="lbl-cfg-head" class="heading">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <label class="meta">Green = taken branch | Coral = fallthrough | Blue = unconditional | Cyan dashed = loop back-edge</label>
+              </box>
+              <vector id="cfg-view" width="680" height="520"/>
+            </box>
+            <box id="view-doctor" class="view-pad">
+              <box class="banner">
+                <box class="row spaced">
+                  <label id="doc-proven" class="pill pill-proven">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="doc-observed" class="pill pill-observed">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="doc-suspected" class="pill pill-suspected">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="lbl-doc-range" class="range-badge">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <progress-bar id="doc-meter" class="scroll-meter" fraction="0.0"/>
+              </box>
+              <box class="doctor-list">
+                <box id="dc0" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb0" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd0" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc1" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb1" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd1" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc2" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb2" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd2" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc3" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb3" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd3" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc4" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb4" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd4" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc5" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb5" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd5" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc6" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb6" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd6" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <box id="dc7" class="finding" on-click="on_doc_select" on-double-click="on_doc_jump">
+                  <label id="dcb7" class="badge-line">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="dcd7" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+              </box>
+            </box>
+            <box id="view-diff" class="view-pad">
+              <box class="banner">
+                <label id="lbl-diff-sum" class="heading">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <box class="row spaced">
+                  <label id="lbl-diff-meta" class="meta grow-text">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                  <label id="lbl-diff-range" class="range-badge">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                </box>
+                <progress-bar id="diff-meter" class="scroll-meter" fraction="0.0"/>
+              </box>
+              <box class="diff-list">
+                <button id="df0" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df1" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df2" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df3" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df4" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df5" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df6" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df7" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df8" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df9" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df10" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df11" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df12" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="df13" class="flat diff-row" on-click="on_diff_select" on-double-click="on_diff_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+              </box>
+            </box>
+          </stack>
+        </box>
+        <box id="inspector" class="inspector-col">
+          <scroll-view id="insp-scroll" class="grow-col">
+            <box class="insp-inner">
+              <box class="insp-card">
+                <label class="section-label">Project Edits</label>
+                <label id="lbl-edit-target" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <text-field id="tf-rename" placeholder="Rename function..." on-submit="on_apply_edit"/>
+                <text-field id="tf-comment" placeholder="Comment at VA..." on-submit="on_apply_edit"/>
+                <text-field id="tf-retype" placeholder="Type signature..." on-submit="on_apply_edit"/>
+                <button id="btn-apply-edit" class="suggested" on-click="on_apply_edit">Apply</button>
+                <label id="lbl-edit-msg" class="meta">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+              </box>
+              <box class="insp-card">
+                <label id="lbl-xin" class="section-label">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <button id="xin0" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xin1" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xin2" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xin3" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xin4" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xin5" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <label id="lbl-xout" class="section-label">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <button id="xout0" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xout1" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xout2" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xout3" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xout4" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="xout5" class="flat jump-btn" on-click="on_xref_select" on-double-click="on_xref_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+              </box>
+              <box class="insp-card">
+                <label id="lbl-callers" class="section-label">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <button id="cal0" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="cal1" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="cal2" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="cal3" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="cal4" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <label id="lbl-callees" class="section-label">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</label>
+                <button id="ce0" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="ce1" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="ce2" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="ce3" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+                <button id="ce4" class="flat jump-btn" on-click="on_call_select" on-double-click="on_call_jump">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</button>
+              </box>
+            </box>
+          </scroll-view>
+        </box>
+      </split-pane>
+    </split-pane>
+  </box>
+</window>

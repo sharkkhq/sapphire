@@ -1,0 +1,415 @@
+/* tools/defogger/studio/app.css - Defogger Studio Scoped CSS v2 (Pantheon Light/Dark) */
+
+window {
+    font-size: 11pt;
+}
+
+#main-header {
+    gap: 6pt;
+}
+
+#lbl-bin {
+    font-family: sans;
+    font-size: 12pt;
+    font-weight: semibold;
+}
+
+#nav-tabs {
+    width: 440pt;
+    font-size: 11pt;
+}
+
+#disas-mode {
+    width: 170pt;
+    font-size: 10pt;
+}
+
+#decomp-style {
+    width: 130pt;
+    font-size: 10pt;
+}
+
+#q-search {
+    width: 150pt;
+}
+
+#sidebar {
+    width: 250pt;
+}
+
+.sidebar-col {
+    width: 250pt;
+    background: linear-gradient(vertical, @sidebar-bg-top, @sidebar-bg-bottom);
+    padding: 8pt;
+    gap: 4pt;
+}
+
+.workspace-col {
+    background: @view-bg;
+}
+
+.inspector-col {
+    background: linear-gradient(vertical, @sidebar-bg-top, @sidebar-bg-bottom);
+}
+
+.insp-inner {
+    padding: 8pt;
+    gap: 8pt;
+}
+
+.insp-card {
+    background: linear-gradient(vertical, @card-bg-top, @card-bg-bottom);
+    border: 1pt @border-subtle;
+    border-radius: 8pt;
+    padding: 8pt;
+    gap: 5pt;
+}
+
+.heading {
+    font-family: sans;
+    font-size: 12pt;
+    font-weight: semibold;
+    text-overflow: ellipsis;
+}
+
+.section-label {
+    font-family: sans;
+    font-size: 10pt;
+    font-weight: semibold;
+    color: @text-secondary;
+}
+
+.sig-line {
+    font-family: mono;
+    font-size: 11pt;
+    color: @accent-text;
+    text-overflow: ellipsis;
+}
+
+.meta {
+    font-family: sans;
+    font-size: 9pt;
+    color: @text-secondary;
+    text-overflow: ellipsis;
+}
+
+.grow-text {
+    grow: 1;
+}
+
+.range-bar {
+    gap: 3pt;
+}
+
+.range-badge {
+    font-family: mono;
+    font-size: 9pt;
+    font-weight: semibold;
+    color: @text-secondary;
+    shrink: 0;
+}
+
+progress-bar.scroll-meter {
+    height: 3pt;
+    min-height: 3pt;
+    border-radius: 2pt;
+}
+
+.func-list {
+    padding: 0pt;
+    gap: 1pt;
+}
+
+button.func-row {
+    font-family: mono;
+    font-size: 11pt;
+    padding: 2pt 6pt;
+    min-height: 22pt;
+    justify: start;
+    align: center;
+    text-align: start;
+    text-overflow: ellipsis;
+    border-radius: 4pt;
+}
+
+button.func-row:hover {
+    background: @hover-tint;
+}
+
+button.active-row {
+    background: @accent-bg;
+    color: @accent-text;
+    border: 1pt @accent-border;
+    font-weight: semibold;
+}
+
+.selected-row,
+.disas-row.selected-row,
+.finding.selected-row,
+button.diff-row.selected-row,
+button.jump-btn.selected-row {
+    background: @accent-bg;
+    border: 1pt @accent-border;
+}
+
+.view-pad {
+    padding: 8pt;
+    gap: 4pt;
+}
+
+.banner {
+    background: linear-gradient(vertical, @card-bg-top, @card-bg-bottom);
+    border: 1pt @border-subtle;
+    border-radius: 8pt;
+    padding: 5pt 8pt;
+    gap: 2pt;
+}
+
+.disas-head {
+    direction: row;
+    align: center;
+    padding: 1pt 4pt;
+    gap: 6pt;
+    border-bottom: 1pt @border-subtle;
+}
+
+.disas-head > .head-cell {
+    font-family: sans;
+    font-size: 9pt;
+    font-weight: semibold;
+    color: @text-secondary;
+}
+
+.disas-list {
+    gap: 0pt;
+}
+
+.disas-row {
+    direction: row;
+    align: center;
+    min-height: 18pt;
+    padding: 0pt 4pt;
+    gap: 6pt;
+    border-radius: 4pt;
+    cursor: pointer;
+}
+
+.disas-row:hover {
+    background: @hover-tint;
+}
+
+.tok-va {
+    font-family: mono;
+    font-size: 11pt;
+    width: 82pt;
+    shrink: 0;
+    color: @text-secondary;
+    text-overflow: clip;
+}
+
+.tok-mnem {
+    font-family: mono;
+    font-size: 11pt;
+    font-weight: semibold;
+    width: 76pt;
+    shrink: 0;
+    color: @text-primary;
+    text-overflow: clip;
+}
+
+.tok-cf {
+    font-family: mono;
+    font-size: 11pt;
+    font-weight: semibold;
+    width: 76pt;
+    shrink: 0;
+    color: @destructive-text;
+    text-overflow: clip;
+}
+
+.tok-reg {
+    font-family: mono;
+    font-size: 11pt;
+    width: 152pt;
+    shrink: 0;
+    color: @success-text;
+    text-overflow: ellipsis;
+}
+
+.tok-imm {
+    font-family: mono;
+    font-size: 11pt;
+    width: 84pt;
+    shrink: 0;
+    color: @warning-text;
+    text-overflow: ellipsis;
+}
+
+.tok-target {
+    font-family: mono;
+    font-size: 11pt;
+    width: 132pt;
+    shrink: 0;
+    color: @accent-text;
+    text-overflow: ellipsis;
+}
+
+.tok-cmt {
+    font-family: mono;
+    font-size: 11pt;
+    grow: 1;
+    color: @text-secondary;
+    text-overflow: ellipsis;
+}
+
+.tok-str {
+    font-family: mono;
+    font-size: 11pt;
+    grow: 1;
+    color: @success-text;
+    text-overflow: ellipsis;
+}
+
+.code-box {
+    background: @card-bg-top;
+    border: 1pt @border-subtle;
+    border-radius: 6pt;
+    padding: 5pt 8pt;
+    gap: 0pt;
+}
+
+.code-line {
+    font-family: mono;
+    font-size: 11pt;
+    text-overflow: clip;
+}
+
+.dc-code {
+    color: @text-primary;
+}
+
+.dc-kw {
+    color: @destructive-text;
+    font-weight: semibold;
+}
+
+.dc-cmt {
+    color: @text-secondary;
+}
+
+.dc-sig {
+    color: @accent-text;
+    font-weight: semibold;
+}
+
+#view-cfg {
+    gap: 6pt;
+}
+
+#cfg-view {
+    border: 1pt @border-subtle;
+    border-radius: 6pt;
+}
+
+.pill {
+    font-family: sans;
+    font-size: 10pt;
+    font-weight: semibold;
+    padding: 3pt 10pt;
+    border-radius: 10pt;
+}
+
+.pill-proven {
+    background: @destructive-bg;
+    color: @destructive-text;
+    border: 1pt @destructive-border;
+}
+
+.pill-observed {
+    background: @warning-bg;
+    color: @warning-text;
+    border: 1pt @warning-border;
+}
+
+.pill-suspected {
+    background: @accent-bg;
+    color: @accent-text;
+    border: 1pt @accent-border;
+}
+
+.doctor-list {
+    gap: 4pt;
+}
+
+.finding {
+    background: linear-gradient(vertical, @card-bg-top, @card-bg-bottom);
+    border: 1pt @border-subtle;
+    border-radius: 6pt;
+    padding: 5pt 8pt;
+    gap: 1pt;
+    cursor: pointer;
+}
+
+.finding:hover {
+    background: @hover-tint;
+}
+
+.badge-line {
+    font-family: mono;
+    font-size: 11pt;
+    font-weight: semibold;
+}
+
+.badge-proven {
+    color: @destructive-text;
+}
+
+.badge-observed {
+    color: @warning-text;
+}
+
+.badge-suspected {
+    color: @accent-text;
+}
+
+.diff-list {
+    gap: 2pt;
+}
+
+button.diff-row {
+    font-family: mono;
+    font-size: 11pt;
+    padding: 3pt 8pt;
+    min-height: 24pt;
+    justify: start;
+    align: center;
+    text-align: start;
+    text-overflow: ellipsis;
+    border-radius: 4pt;
+}
+
+button.diff-row:hover {
+    background: @hover-tint;
+}
+
+button.jump-btn {
+    font-family: mono;
+    font-size: 10pt;
+    padding: 2pt 6pt;
+    min-height: 21pt;
+    justify: start;
+    align: center;
+    text-align: start;
+    text-overflow: ellipsis;
+    border-radius: 4pt;
+}
+
+button.jump-btn:hover {
+    background: @hover-tint;
+}
+
+#tf-rename, #tf-comment, #tf-retype {
+    font-size: 11pt;
+    min-height: 26pt;
+    padding: 3pt 8pt;
+}

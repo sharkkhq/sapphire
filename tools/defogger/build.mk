@@ -1,9 +1,12 @@
 # tools/defogger/build.mk — Defogger pure-assembly build & test targets
 # Usage: make -f tools/defogger/build.mk defogger
 #        make -f tools/defogger/build.mk defogger-remote [DEFOGGER_REMOTE_ABI=sysv_x64|aapcs64|darwin_a64]
+#        make -f tools/defogger/build.mk defogger-wb [HOST_ABI=sysv_x64|aapcs64|darwin_a64]
+#        make -f tools/defogger/build.mk defogger-studio
 #        make -f tools/defogger/build.mk test-defogger
 
 SAPPHIRE ?= ./sapphire
+HYDRO ?= ./hydro
 HOST_ABI ?= sysv_x64
 DEFOGGER_BIN ?= defogger
 DEFOGGER_DEP ?= build/defogger/defogger.d
@@ -12,6 +15,30 @@ DEFOGGER_REMOTE_ABI ?= $(HOST_ABI)
 DEFOGGER_REMOTE_DEP ?= build/defogger/defogger_remote.d
 DEFOGGER_WB_BIN ?= defogger-wb
 DEFOGGER_WB_DEP ?= build/defogger/defogger_wb.d
+
+# Optional Milotic Studio GUI dependencies (auto-discovered; absent Milotic never breaks other targets)
+MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
+	../milotic \
+	$(HOME)/Projects/milotic \
+	$(HOME)/projects/milotic)))
+_GFX_LOCAL := $(firstword $(abspath $(wildcard \
+	../gfx \
+	$(HOME)/Projects/gfx \
+	$(HOME)/projects/gfx)))
+_VEX_LOCAL := $(firstword $(abspath $(wildcard \
+	../vex \
+	$(HOME)/Projects/vex \
+	$(HOME)/projects/vex)))
+GFX_DIR ?= $(_GFX_LOCAL)
+VEX_DIR ?= $(_VEX_LOCAL)
+MILOTIC_INC := $(MILOTIC_DIR)/build/inc
+MILOTIC_INC_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-inc,)
+STUDIO_DIR := tools/defogger/studio
+DEFOGGER_STUDIO_BIN ?= defogger-studio
+DEFOGGER_STUDIO_ABI ?= $(HOST_ABI)
+DEFOGGER_STUDIO_DEP ?= build/defogger/defogger_studio.d
+DEFOGGER_STUDIO_CFG_ASM := $(STUDIO_DIR)/cfg_render.asm
+DEFOGGER_STUDIO_ASM := $(STUDIO_DIR)/studio.asm
 
 ifeq ($(HOST_ABI),sysv_x64)
 DEFOGGER_ENTRY := tools/defogger/main.asm
@@ -28,6 +55,9 @@ ifeq ($(wildcard $(DEFOGGER_DEP)),)
 endif
 ifeq ($(wildcard $(DEFOGGER_REMOTE_DEP)),)
 .PHONY: $(DEFOGGER_REMOTE_BIN)
+endif
+ifeq ($(wildcard $(DEFOGGER_STUDIO_DEP)),)
+.PHONY: $(DEFOGGER_STUDIO_BIN)
 endif
 
 $(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE)
@@ -47,6 +77,7 @@ endif
 
 -include $(DEFOGGER_DEP)
 -include $(DEFOGGER_REMOTE_DEP)
+-include $(DEFOGGER_STUDIO_DEP)
 
 advise-defogger:
 	nice -n 10 $(SAPPHIRE) check --target sysv_x64 --contracts tools/defogger/main.asm
@@ -66,5 +97,31 @@ $(DEFOGGER_WB_BIN): tools/defogger/wb/main.asm $(SAPPHIRE)
 advise-defogger-wb:
 	nice -n 10 $(SAPPHIRE) check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe tools/defogger/wb/session.asm
 
+# ---- Optional Defogger Studio (Milotic native GUI: Hydro + Sapphire + Milotic) ----
+
+.PHONY: defogger-studio-milotic-inc
+defogger-studio-milotic-inc:
+	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
+	$(MAKE) -C $(MILOTIC_DIR) build/inc GFX_DIR=$(GFX_DIR) VEX_DIR=$(VEX_DIR)
+
+$(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_INC_DEP)
+	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
+	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
+
+$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) $(HYDRO) | $(MILOTIC_INC_DEP)
+	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
+	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
+
+$(DEFOGGER_STUDIO_BIN): $(STUDIO_DIR)/main.asm $(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM) $(STUDIO_DIR)/app.uiml $(STUDIO_DIR)/app.css $(SAPPHIRE) | $(MILOTIC_INC_DEP)
+	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
+	@mkdir -p $(dir $(DEFOGGER_STUDIO_DEP))
+	nice -n 10 $(SAPPHIRE) build --opt safe --prune --target $(DEFOGGER_STUDIO_ABI) --deps $(DEFOGGER_STUDIO_DEP) -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $(STUDIO_DIR)/main.asm -o $(DEFOGGER_STUDIO_BIN)
+	chmod +x $(DEFOGGER_STUDIO_BIN)
+
+ifneq ($(DEFOGGER_STUDIO_BIN),defogger-studio)
+.PHONY: defogger-studio
+defogger-studio: $(DEFOGGER_STUDIO_BIN)
+endif
+
 clean-defogger:
-	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_REMOTE_BIN) $(DEFOGGER_REMOTE_DEP) $(DEFOGGER_WB_BIN) $(DEFOGGER_WB_DEP)
+	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_REMOTE_BIN) $(DEFOGGER_REMOTE_DEP) $(DEFOGGER_WB_BIN) $(DEFOGGER_WB_DEP) $(DEFOGGER_STUDIO_BIN) $(DEFOGGER_STUDIO_DEP)

@@ -1,0 +1,1179 @@
+// tools/defogger/studio/cfg_render.hydro — Pure-Hydro Software CFG Renderer for Defogger Studio
+// Zero external graphics deps: 5x7 crisp bitmap font (uppercase ASCII 0x20..0x5F), rounded
+// block cards, layered Sugiyama-style topological layout, anti-aliased orthogonal/diagonal arrows,
+// green taken branches, coral fallthrough, blue unconditional jumps, cyan dashed loop back-edges.
+// Portable across sysv_x64 and aapcs64 (32-bit ARGB8888 opaque pixel buffer).
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "defogger/wb/buf.asm" as wb
+import "defogger/wb/decode.asm" as dec
+import "defogger/wb/analysis.asm" as anal
+
+// Input descriptor for one CFG frame render (56 bytes, layout=c)
+export struct CfgRenderInput
+	pixels:   *u32
+	width:    u32
+	height:   u32
+	dark:     u32
+	_pad0:    u32
+	bbs:      *const anal.BbRec
+	bcnt:     u32
+	_pad1:    u32
+	insns:    *const semir.DecInsn
+	insn_cnt: u64
+end
+
+struct Canvas
+	px: *u32
+	w:  i32
+	h:  i32
+end
+
+struct PixRect
+	x: i32
+	y: i32
+	w: i32
+	h: i32
+end
+
+struct TextStyle
+	color: u32
+	scale: i32
+	bold:  u32
+	_pad:  u32
+end
+
+struct Palette
+	bg:           u32
+	card:         u32
+	border:       u32
+	title:        u32
+	insn:         u32
+	va:           u32
+	muted:        u32
+	stripe_norm:  u32
+	stripe_loop:  u32
+	stripe_ret:   u32
+	edge_taken:   u32
+	edge_fall:    u32
+	edge_uncond:  u32
+	edge_loop:    u32
+end
+
+region text
+
+// ---- 5x7 crisp uppercase bitmap font (bit 4 = leftmost pixel, rows in bits 0..55) ----
+function _glyph(ch: u8): u64
+	local c: u8 = ch
+	if c >= 97 and c <= 122 then
+		c = c - 32
+	end
+	if c == 32 then return 0x00000000000000 end
+	if c == 33 then return 0x04000404040404 end
+	if c == 34 then return 0x000000000a0a0a end
+	if c == 35 then return 0x0a0a1f0a1f0a0a end
+	if c == 36 then return 0x041e050e140f04 end
+	if c == 37 then return 0x03130804021918 end
+	if c == 38 then return 0x0d12150814120c end
+	if c == 39 then return 0x00000000080406 end
+	if c == 40 then return 0x02040808080402 end
+	if c == 41 then return 0x08040202020408 end
+	if c == 42 then return 0x0004150e150400 end
+	if c == 43 then return 0x0004041f040400 end
+	if c == 44 then return 0x08040600000000 end
+	if c == 45 then return 0x0000001f000000 end
+	if c == 46 then return 0x0c0c0000000000 end
+	if c == 47 then return 0x00100804020100 end
+	if c == 48 then return 0x0e11191513110e end
+	if c == 49 then return 0x0e040404040c04 end
+	if c == 50 then return 0x1f08040201110e end
+	if c == 51 then return 0x0e11010204021f end
+	if c == 52 then return 0x02021f120a0602 end
+	if c == 53 then return 0x0e1101011e101f end
+	if c == 54 then return 0x0e11111e100806 end
+	if c == 55 then return 0x0808080402011f end
+	if c == 56 then return 0x0e11110e11110e end
+	if c == 57 then return 0x0c02010f11110e end
+	if c == 58 then return 0x000c0c000c0c00 end
+	if c == 59 then return 0x08040c000c0c00 end
+	if c == 60 then return 0x02040810080402 end
+	if c == 61 then return 0x00001f001f0000 end
+	if c == 62 then return 0x08040201020408 end
+	if c == 63 then return 0x0400040201110e end
+	if c == 64 then return 0x0e10171517110e end
+	if c == 65 then return 0x1111111f11110e end
+	if c == 66 then return 0x1e11111e11111e end
+	if c == 67 then return 0x0e11101010110e end
+	if c == 68 then return 0x1c12111111121c end
+	if c == 69 then return 0x1f10101e10101f end
+	if c == 70 then return 0x1010101e10101f end
+	if c == 71 then return 0x0f11111710110e end
+	if c == 72 then return 0x1111111f111111 end
+	if c == 73 then return 0x0e04040404040e end
+	if c == 74 then return 0x0c121202020207 end
+	if c == 75 then return 0x11121418141211 end
+	if c == 76 then return 0x1f101010101010 end
+	if c == 77 then return 0x11111115151b11 end
+	if c == 78 then return 0x11111113151911 end
+	if c == 79 then return 0x0e11111111110e end
+	if c == 80 then return 0x1010101e11111e end
+	if c == 81 then return 0x0d12151111110e end
+	if c == 82 then return 0x1112141e11111e end
+	if c == 83 then return 0x1e01010e10100f end
+	if c == 84 then return 0x0404040404041f end
+	if c == 85 then return 0x0e111111111111 end
+	if c == 86 then return 0x040a1111111111 end
+	if c == 87 then return 0x111b1515111111 end
+	if c == 88 then return 0x11110a040a1111 end
+	if c == 89 then return 0x040404040a1111 end
+	if c == 90 then return 0x1f10080402011f end
+	if c == 91 then return 0x0e08080808080e end
+	if c == 92 then return 0x00010204081000 end
+	if c == 93 then return 0x0e02020202020e end
+	if c == 94 then return 0x00000000110a04 end
+	if c == 95 then return 0x1f000000000000 end
+	return 0
+end
+
+function _blend_px(cv: *const Canvas, x: i32, y: i32, color: u32, alpha: u32)
+	if x < 0 or y < 0 or x >= cv.w or y >= cv.h then return end
+	if alpha == 0 then return end
+	local px: *u32 = cv.px
+	local idx: u64 = ((y as u64) * (cv.w as u64)) + (x as u64)
+	if alpha >= 255 then
+		px[idx] = color
+		return
+	end
+	local dst: u32 = px[idx]
+	local inv: u64 = 255 - (alpha as u64)
+	local a: u64 = alpha as u64
+	local dr: u64 = ((dst >> 16) & 0xFF) as u64
+	local dg: u64 = ((dst >> 8) & 0xFF) as u64
+	local db: u64 = (dst & 0xFF) as u64
+	local sr: u64 = ((color >> 16) & 0xFF) as u64
+	local sg: u64 = ((color >> 8) & 0xFF) as u64
+	local sb: u64 = (color & 0xFF) as u64
+	local r: u64 = (sr * a + dr * inv + 127) / 255
+	local g: u64 = (sg * a + dg * inv + 127) / 255
+	local b: u64 = (sb * a + db * inv + 127) / 255
+	px[idx] = 0xFF000000 | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
+end
+
+function _fill_rect(cv: *const Canvas, x: i32, y: i32, rw: i32, rh: i32, color: u32)
+	local x0: i32 = x
+	local y0: i32 = y
+	local x1: i32 = x + rw
+	local y1: i32 = y + rh
+	if x0 < 0 then x0 = 0 end
+	if y0 < 0 then y0 = 0 end
+	if x1 > cv.w then x1 = cv.w end
+	if y1 > cv.h then y1 = cv.h end
+	if x0 >= x1 or y0 >= y1 then return end
+	local px: *u32 = cv.px
+	local w64: u64 = cv.w as u64
+	local py: i32 = y0
+	while py < y1 do
+		local row: u64 = (py as u64) * w64
+		local pxx: i32 = x0
+		while pxx < x1 do
+			px[row + (pxx as u64)] = color
+			pxx += 1
+		end
+		py += 1
+	end
+end
+
+function _fill_rrect(cv: *const Canvas, rc: *const PixRect, rad: i32, color: u32)
+	local rx: i32 = rc.x
+	local ry: i32 = rc.y
+	local rw: i32 = rc.w
+	local rh: i32 = rc.h
+	local r: i32 = rad
+	if r < 0 then r = 0 end
+	local lim: i32 = rw
+	if rh < lim then lim = rh end
+	local half: i32 = lim >> 1
+	if r > half then r = half end
+	local x0: i32 = rx
+	local y0: i32 = ry
+	local x1: i32 = rx + rw
+	local y1: i32 = ry + rh
+	if x0 < 0 then x0 = 0 end
+	if y0 < 0 then y0 = 0 end
+	if x1 > cv.w then x1 = cv.w end
+	if y1 > cv.h then y1 = cv.h end
+	if x0 >= x1 or y0 >= y1 then return end
+	local px: *u32 = cv.px
+	local w64: u64 = cv.w as u64
+	local py: i32 = y0
+	while py < y1 do
+		local dy: i32 = 0
+		if py < (ry + r) then
+			dy = (ry + r) - py - 1
+		elseif py >= (ry + rh - r) then
+			dy = py - (ry + rh - r)
+		end
+		local row: u64 = (py as u64) * w64
+		local pxx: i32 = x0
+		while pxx < x1 do
+			local dx: i32 = 0
+			if pxx < (rx + r) then
+				dx = (rx + r) - pxx - 1
+			elseif pxx >= (rx + rw - r) then
+				dx = pxx - (rx + rw - r)
+			end
+			if (dx == 0) or (dy == 0) or ((dx * dx + dy * dy) <= (r * r)) then
+				px[row + (pxx as u64)] = color
+			end
+			pxx += 1
+		end
+		py += 1
+	end
+end
+
+// Crisp 5x7 text drawing with uppercase folding, optional 1x/2x scale and bold double-strike
+function _draw_text(cv: *const Canvas, x: i32, y: i32, txt: *const u8, tlen: u64, ts: *const TextStyle)
+	local sc: i32 = ts.scale
+	if sc < 1 then sc = 1 end
+	if sc > 2 then sc = 2 end
+	local adv: i32 = 6 * sc
+	local cur_x: i32 = x
+	local i: u64 = 0
+	local px: *u32 = cv.px
+	local w64: u64 = cv.w as u64
+	while i < tlen do
+		local ch: u8 = txt[i]
+		if ch == 10 or ch == 13 then
+			cur_x = x
+			i += 1
+			continue
+		end
+		local bits: u64 = _glyph(ch)
+		local row: i32 = 0
+		while row < 7 do
+			local rb: u64 = (bits >> (((row as u64) * 8) as u64)) & 0x1F
+			if rb ~= 0 then
+				local col: i32 = 0
+				while col < 5 do
+					local mask: u64 = 1 << (((4 - col) as u64))
+					if (rb & mask) ~= 0 then
+						local pxx: i32 = cur_x + col * sc
+						local pyy: i32 = y + row * sc
+						local sy: i32 = 0
+						while sy < sc do
+							local sx: i32 = 0
+							while sx < sc do
+								local fx: i32 = pxx + sx
+								local fy: i32 = pyy + sy
+								if fx >= 0 and fy >= 0 and fx < cv.w and fy < cv.h then
+									px[(fy as u64) * w64 + (fx as u64)] = ts.color
+									if ts.bold ~= 0 and (fx + 1) < cv.w then
+										px[(fy as u64) * w64 + ((fx + 1) as u64)] = ts.color
+									end
+								end
+								sx += 1
+							end
+							sy += 1
+						end
+					end
+					col += 1
+				end
+			end
+			row += 1
+		end
+		cur_x += adv
+		i += 1
+	end
+end
+
+function _text_width(tlen: u64, scale: i32): i32
+	local sc: i32 = scale
+	if sc < 1 then sc = 1 end
+	return (tlen as i32) * 6 * sc
+end
+
+// Anti-aliased single-pixel line (integer DDA with subpixel coverage blending)
+function _line_aa(cv: *const Canvas, x0: i32, y0: i32, x1: i32, y1: i32, color: u32)
+	local dx: i32 = x1 - x0
+	local dy: i32 = y1 - y0
+	local adx: i32 = dx
+	if adx < 0 then adx = -adx end
+	local ady: i32 = dy
+	if ady < 0 then ady = -ady end
+	if adx == 0 and ady == 0 then
+		_blend_px(cv, x0, y0, color, 255)
+		return
+	end
+	if adx >= ady then
+		local sx: i32 = x0
+		local ex: i32 = x1
+		local sy: i32 = y0
+		local ey: i32 = y1
+		if sx > ex then
+			local tx: i32 = sx
+			sx = ex
+			ex = tx
+			local ty: i32 = sy
+			sy = ey
+			ey = ty
+		end
+		local steps: i32 = ex - sx
+		if steps <= 0 then
+			_blend_px(cv, sx, sy, color, 255)
+			return
+		end
+		local x: i32 = sx
+		while x <= ex do
+			local tq: i64 = (((x - sx) as i64) << 16) / (steps as i64)
+			local yq: i64 = (sy as i64) * 65536 + (((ey - sy) as i64) * tq)
+			local yi: i32 = (yq >> 16) as i32
+			local frac: u64 = ((yq & 0xFFFF) >> 8) as u64
+			local cov: u32 = frac as u32
+			_blend_px(cv, x, yi, color, 255 - cov)
+			if cov > 0 then
+				_blend_px(cv, x, yi + 1, color, cov)
+			end
+			x += 1
+		end
+	else
+		local sy: i32 = y0
+		local ey: i32 = y1
+		local sx: i32 = x0
+		local ex: i32 = x1
+		if sy > ey then
+			local ty: i32 = sy
+			sy = ey
+			ey = ty
+			local tx: i32 = sx
+			sx = ex
+			ex = tx
+		end
+		local steps: i32 = ey - sy
+		if steps <= 0 then
+			_blend_px(cv, sx, sy, color, 255)
+			return
+		end
+		local y: i32 = sy
+		while y <= ey do
+			local tq: i64 = (((y - sy) as i64) << 16) / (steps as i64)
+			local xq: i64 = (sx as i64) * 65536 + (((ex - sx) as i64) * tq)
+			local xi: i32 = (xq >> 16) as i32
+			local frac: u64 = ((xq & 0xFFFF) >> 8) as u64
+			local cov: u32 = frac as u32
+			_blend_px(cv, xi, y, color, 255 - cov)
+			if cov > 0 then
+				_blend_px(cv, xi + 1, y, color, cov)
+			end
+			y += 1
+		end
+	end
+end
+
+function _line_bold(cv: *const Canvas, x0: i32, y0: i32, x1: i32, y1: i32, color: u32)
+	_line_aa(cv, x0, y0, x1, y1, color)
+	_line_aa(cv, x0 + 1, y0 + 1, x1 + 1, y1 + 1, color)
+end
+
+// Dashed orthogonal segment for loop back-edges (4 on / 3 off pattern)
+function _line_dashed(cv: *const Canvas, x0: i32, y0: i32, x1: i32, y1: i32, color: u32)
+	if y0 == y1 then
+		local sx: i32 = x0
+		local ex: i32 = x1
+		if sx > ex then
+			sx = x1
+			ex = x0
+		end
+		local x: i32 = sx
+		while x <= ex do
+			local k: i32 = (x - sx) % 7
+			if k < 4 then
+				_blend_px(cv, x, y0, color, 255)
+				_blend_px(cv, x, y0 + 1, color, 180)
+			end
+			x += 1
+		end
+	elseif x0 == x1 then
+		local sy: i32 = y0
+		local ey: i32 = y1
+		if sy > ey then
+			sy = y1
+			ey = y0
+		end
+		local y: i32 = sy
+		while y <= ey do
+			local k: i32 = (y - sy) % 7
+			if k < 4 then
+				_blend_px(cv, x0, y, color, 255)
+				_blend_px(cv, x0 + 1, y, color, 180)
+			end
+			y += 1
+		end
+	else
+		_line_aa(cv, x0, y0, x1, y1, color)
+	end
+end
+
+// Solid filled triangle arrowhead. dir: 0=down, 1=right, 2=left, 3=up
+function _arrow(cv: *const Canvas, tip_x: i32, tip_y: i32, dir: i32, size: i32, color: u32)
+	local sz: i32 = size
+	if sz < 4 then sz = 4 end
+	local half: i32 = sz >> 1
+	if half < 2 then half = 2 end
+	local i: i32 = 0
+	while i <= sz do
+		local wv: i32 = (i * half) / sz
+		if i > 0 then
+			if dir == 0 then
+				local py: i32 = tip_y - sz + i
+				local x: i32 = tip_x - wv
+				while x <= tip_x + wv do
+					_blend_px(cv, x, py, color, 255)
+					x += 1
+				end
+			elseif dir == 3 then
+				local py: i32 = tip_y + sz - i
+				local x: i32 = tip_x - wv
+				while x <= tip_x + wv do
+					_blend_px(cv, x, py, color, 255)
+					x += 1
+				end
+			elseif dir == 1 then
+				local pxx: i32 = tip_x - sz + i
+				local y: i32 = tip_y - wv
+				while y <= tip_y + wv do
+					_blend_px(cv, pxx, y, color, 255)
+					y += 1
+				end
+			else
+				local pxx: i32 = tip_x + sz - i
+				local y: i32 = tip_y - wv
+				while y <= tip_y + wv do
+					_blend_px(cv, pxx, y, color, 255)
+					y += 1
+				end
+			end
+		end
+		i += 1
+	end
+end
+
+// Format decimal integer into stack buffer, return length
+function _fmt_dec(buf: *u8, val: u32): u64
+	local digits: [16]u8
+	local n: u64 = 0
+	local v: u32 = val
+	if v == 0 then
+		buf[0] = 48
+		return 1
+	end
+	while v > 0 and n < 16 do
+		digits[n] = (48 + (v % 10)) as u8
+		v = v / 10
+		n += 1
+	end
+	local i: u64 = 0
+	while i < n do
+		buf[i] = digits[n - 1 - i]
+		i += 1
+	end
+	return n
+end
+
+// Format "0x" + lowercase hex (min_digits) into buf, return length
+function _fmt_hex(buf: *u8, val: u64, min_digits: u64): u64
+	local digits: [20]u8
+	local n: u64 = 0
+	local v: u64 = val
+	while v > 0 or n < min_digits do
+		local nib: u64 = v & 15
+		if nib < 10 then
+			digits[n] = (48 + nib) as u8
+		else
+			digits[n] = (87 + nib) as u8
+		end
+		v = v >> 4
+		n += 1
+		if n >= 16 then break end
+	end
+	local p: u64 = 0
+	buf[p] = 48
+	buf[p + 1] = 120
+	p += 2
+	local i: u64 = 0
+	while i < n do
+		buf[p] = digits[n - 1 - i]
+		p += 1
+		i += 1
+	end
+	return p
+end
+
+export function render_cfg(inp: *const CfgRenderInput)
+	if (inp as u64) == 0 or (inp.pixels as u64) == 0 then return end
+	local w: i32 = inp.width as i32
+	local h: i32 = inp.height as i32
+	if w <= 0 or h <= 0 then return end
+	local cv: Canvas = { px = inp.pixels, w = w, h = h }
+	local pal: Palette = { ..0 }
+	if inp.dark ~= 0 then
+		pal.bg = 0xFF15181E
+		pal.card = 0xFF20252E
+		pal.border = 0xFF3A4254
+		pal.title = 0xFFE8EEF7
+		pal.insn = 0xFFB9C4D2
+		pal.va = 0xFF8191A6
+		pal.muted = 0xFF5F6C80
+		pal.stripe_norm = 0xFF64BAFF
+		pal.stripe_loop = 0xFFCD9EF7
+		pal.stripe_ret = 0xFFED5353
+		pal.edge_taken = 0xFF74D65C
+		pal.edge_fall = 0xFFFF6B6B
+		pal.edge_uncond = 0xFF4FA8FF
+		pal.edge_loop = 0xFF36D7E8
+	else
+		pal.bg = 0xFFF5F6F8
+		pal.card = 0xFFFFFFFF
+		pal.border = 0xFFB6BDCA
+		pal.title = 0xFF1E1F22
+		pal.insn = 0xFF3E424A
+		pal.va = 0xFF6E7784
+		pal.muted = 0xFF7A8494
+		pal.stripe_norm = 0xFF3689E6
+		pal.stripe_loop = 0xFFA56DE2
+		pal.stripe_ret = 0xFFC6262E
+		pal.edge_taken = 0xFF3A9104
+		pal.edge_fall = 0xFFD63A5F
+		pal.edge_uncond = 0xFF0D52BF
+		pal.edge_loop = 0xFF0E91A8
+	end
+
+	// 1. Background fill
+	_fill_rect(&cv, 0, 0, w, h, pal.bg)
+
+	local bcnt: u32 = inp.bcnt
+	local bbs: *const anal.BbRec = inp.bbs
+	if bcnt == 0 or bcnt >= 0x80000000 or (bbs as u64) == 0 then
+		local ts0: TextStyle = { color = pal.muted, scale = 2, bold = 1, _pad = 0 }
+		local tw: i32 = _text_width(27, 2)
+		local tx: i32 = (w - tw) >> 1
+		if tx < 0 then tx = 0 end
+		_draw_text(&cv, tx, (h >> 1) - 8, "NO BASIC BLOCKS IN FUNCTION" as *const u8, 27, &ts0)
+		return
+	end
+
+	// 2. Scratch layout arrays (all DynBuf-backed, zero fixed caps)
+	local depth_buf: wb.DynBuf
+	local band_buf: wb.DynBuf
+	local col_buf: wb.DynBuf
+	local vis_buf: wb.DynBuf
+	local queue_buf: wb.DynBuf
+	local occ_buf: wb.DynBuf
+	local lvl_buf: wb.DynBuf
+	local band_cnt_buf: wb.DynBuf
+	local fmt_buf: wb.DynBuf
+	if not wb.db_init(&depth_buf) then return end
+	defer wb.db_free(&depth_buf)
+	if not wb.db_init(&band_buf) then return end
+	defer wb.db_free(&band_buf)
+	if not wb.db_init(&col_buf) then return end
+	defer wb.db_free(&col_buf)
+	if not wb.db_init(&vis_buf) then return end
+	defer wb.db_free(&vis_buf)
+	if not wb.db_init(&queue_buf) then return end
+	defer wb.db_free(&queue_buf)
+	if not wb.db_init(&occ_buf) then return end
+	defer wb.db_free(&occ_buf)
+	if not wb.db_init(&lvl_buf) then return end
+	defer wb.db_free(&lvl_buf)
+	if not wb.db_init(&band_cnt_buf) then return end
+	defer wb.db_free(&band_cnt_buf)
+	if not wb.db_init(&fmt_buf) then return end
+	defer wb.db_free(&fmt_buf)
+
+	local n64: u64 = bcnt as u64
+	local bytes4: u64 = n64 * 4
+	if not wb.db_ensure(&depth_buf, bytes4) or not wb.db_ensure(&band_buf, bytes4) or not wb.db_ensure(&col_buf, bytes4) or not wb.db_ensure(&vis_buf, bytes4) or not wb.db_ensure(&queue_buf, bytes4) then
+		return
+	end
+	depth_buf.len = bytes4
+	band_buf.len = bytes4
+	col_buf.len = bytes4
+	vis_buf.len = bytes4
+	queue_buf.len = bytes4
+	local depth: *u32 = depth_buf.ptr as *u32
+	local band: *u32 = band_buf.ptr as *u32
+	local col: *u32 = col_buf.ptr as *u32
+	local vis: *u32 = vis_buf.ptr as *u32
+	local queue: *u32 = queue_buf.ptr as *u32
+	local i: u64 = 0
+	while i < n64 do
+		depth[i] = 0xFFFFFFFF
+		band[i] = 0
+		col[i] = 0
+		vis[i] = 0
+		i += 1
+	end
+
+	// 3. BFS depth from block 0 (unreachable blocks get max_depth + 1)
+	depth[0] = 0
+	queue[0] = 0
+	local qhead: u64 = 0
+	local qtail: u64 = 1
+	local maxd: u32 = 0
+	while qhead < qtail do
+		local cur: u32 = queue[qhead]
+		qhead += 1
+		local bb: *const anal.BbRec = &bbs[cur as u64]
+		local nd: u32 = depth[cur as u64] + 1
+		local s0: i32 = bb.succ0
+		if s0 >= 0 and (s0 as u32) < bcnt then
+			local su: u32 = s0 as u32
+			if depth[su as u64] == 0xFFFFFFFF then
+				depth[su as u64] = nd
+				if nd > maxd then maxd = nd end
+				if qtail < n64 then
+					queue[qtail] = su
+					qtail += 1
+				end
+			end
+		end
+		local s1: i32 = bb.succ1
+		if s1 >= 0 and (s1 as u32) < bcnt then
+			local su2: u32 = s1 as u32
+			if depth[su2 as u64] == 0xFFFFFFFF then
+				depth[su2 as u64] = nd
+				if nd > maxd then maxd = nd end
+				if qtail < n64 then
+					queue[qtail] = su2
+					qtail += 1
+				end
+			end
+		end
+	end
+	local unreach_d: u32 = maxd + 1
+	i = 0
+	while i < n64 do
+		if depth[i] == 0xFFFFFFFF then
+			depth[i] = unreach_d
+		end
+		i += 1
+	end
+	if maxd < unreach_d then maxd = unreach_d end
+	local nlevels: u64 = (maxd as u64) + 1
+	local lvl_bytes: u64 = nlevels * 4
+	if not wb.db_ensure(&lvl_buf, lvl_bytes) or not wb.db_ensure(&occ_buf, lvl_bytes) then
+		return
+	end
+	lvl_buf.len = lvl_bytes
+	occ_buf.len = lvl_bytes
+	local lvl_cnt: *u32 = lvl_buf.ptr as *u32
+	local occ: *u32 = occ_buf.ptr as *u32
+	local l: u64 = 0
+	while l < nlevels do
+		lvl_cnt[l] = 0
+		occ[l] = 0
+		l += 1
+	end
+	i = 0
+	while i < n64 do
+		local d: u32 = depth[i]
+		if (d as u64) < nlevels then
+			lvl_cnt[d as u64] = lvl_cnt[d as u64] + 1
+		end
+		i += 1
+	end
+
+	// 4. Split each BFS level into horizontal bands of at most 4 blocks
+	local nbands: u64 = 0
+	local l2: u64 = 0
+	while l2 < nlevels do
+		local cnt: u32 = lvl_cnt[l2]
+		if cnt > 0 then
+			nbands += ((cnt as u64) + 3) / 4
+		end
+		l2 += 1
+	end
+	if nbands == 0 then nbands = 1 end
+	local band_bytes: u64 = nbands * 4
+	if not wb.db_ensure(&band_cnt_buf, band_bytes) then
+		return
+	end
+	band_cnt_buf.len = band_bytes
+	local band_cnt: *u32 = band_cnt_buf.ptr as *u32
+	local b: u64 = 0
+	while b < nbands do
+		band_cnt[b] = 0
+		b += 1
+	end
+	// Assign band indices per level, preserving block order inside level
+	local cursor_buf: wb.DynBuf
+	if not wb.db_init(&cursor_buf) then return end
+	defer wb.db_free(&cursor_buf)
+	if not wb.db_ensure(&cursor_buf, lvl_bytes) then
+		return
+	end
+	cursor_buf.len = lvl_bytes
+	local cursor: *u32 = cursor_buf.ptr as *u32
+	l = 0
+	while l < nlevels do
+		cursor[l] = 0
+		l += 1
+	end
+	local band_base: u64 = 0
+	l = 0
+	while l < nlevels do
+		local cnt2: u32 = lvl_cnt[l]
+		if cnt2 > 0 then
+			local nsub: u64 = ((cnt2 as u64) + 3) / 4
+			local sub: u64 = 0
+			while sub < nsub do
+				local k: u64 = 4
+				if sub + 1 == nsub then
+					local rem: u64 = (cnt2 as u64) - (sub * 4)
+					if rem < 4 then k = rem end
+				end
+				band_cnt[band_base + sub] = k as u32
+				sub += 1
+			end
+			// stash band_base in cursor? we need per-level base; reuse occ[l] as base marker
+			occ[l] = band_base as u32
+			band_base += nsub
+		end
+		l += 1
+	end
+	i = 0
+	while i < n64 do
+		local d2: u32 = depth[i]
+		if (d2 as u64) < nlevels then
+			local o: u32 = occ[d2 as u64]
+			local pos: u32 = cursor[d2 as u64]
+			local bbase: u64 = o as u64
+			local band_idx: u64 = bbase + ((pos as u64) / 4)
+			band[i] = band_idx as u32
+			col[i] = pos % 4
+			cursor[d2 as u64] = pos + 1
+		end
+		i += 1
+	end
+
+	// 5. Geometry: margins, card sizes, visible band window
+	local margin_x: i32 = 14
+	local margin_top: i32 = 26
+	local margin_bot: i32 = 14
+	local gap_x: i32 = 16
+	local gap_y: i32 = 16
+	local avail_w: i32 = w - (margin_x << 1)
+	local avail_h: i32 = h - margin_top - margin_bot
+	if avail_w < 80 then avail_w = 80 end
+	if avail_h < 60 then avail_h = 60 end
+	local min_card_h: i32 = 40
+	local max_fit_bands: u64 = ((avail_h as u64) + (gap_y as u64)) / ((min_card_h as u64) + (gap_y as u64))
+	if max_fit_bands == 0 then max_fit_bands = 1 end
+	local draw_bands: u64 = nbands
+	if draw_bands > max_fit_bands then draw_bands = max_fit_bands end
+	local card_h: i32 = 0
+	if draw_bands > 0 then
+		local span_h: i32 = avail_h - ((draw_bands as i32) - 1) * gap_y
+		card_h = span_h / (draw_bands as i32)
+	end
+	if card_h > 86 then card_h = 86 end
+	if card_h < min_card_h then card_h = min_card_h end
+	local total_h: i32 = (draw_bands as i32) * card_h + ((draw_bands as i32) - 1) * gap_y
+	local y_base: i32 = margin_top + ((avail_h - total_h) >> 1)
+	if y_base < margin_top then y_base = margin_top end
+	local max_lines: i32 = 0
+	if card_h >= 82 then max_lines = 4
+	elseif card_h >= 72 then max_lines = 3
+	elseif card_h >= 60 then max_lines = 2
+	elseif card_h >= 48 then max_lines = 1
+	end
+
+	// Precompute visible markers and rects (store rects directly in band/col arrays)
+	local rx_buf: wb.DynBuf
+	local ry_buf: wb.DynBuf
+	local rw_buf: wb.DynBuf
+	local rh_buf: wb.DynBuf
+	if not wb.db_init(&rx_buf) then return end
+	defer wb.db_free(&rx_buf)
+	if not wb.db_init(&ry_buf) then return end
+	defer wb.db_free(&ry_buf)
+	if not wb.db_init(&rw_buf) then return end
+	defer wb.db_free(&rw_buf)
+	if not wb.db_init(&rh_buf) then return end
+	defer wb.db_free(&rh_buf)
+	if not wb.db_ensure(&rx_buf, bytes4) or not wb.db_ensure(&ry_buf, bytes4) or not wb.db_ensure(&rw_buf, bytes4) or not wb.db_ensure(&rh_buf, bytes4) then
+		return
+	end
+	rx_buf.len = bytes4
+	ry_buf.len = bytes4
+	rw_buf.len = bytes4
+	rh_buf.len = bytes4
+	local rx_arr: *i32 = rx_buf.ptr as *i32
+	local ry_arr: *i32 = ry_buf.ptr as *i32
+	local rw_arr: *i32 = rw_buf.ptr as *i32
+	local rh_arr: *i32 = rh_buf.ptr as *i32
+
+	i = 0
+	while i < n64 do
+		local bnd: u64 = band[i] as u64
+		if bnd < draw_bands then
+			local k: i32 = band_cnt[bnd] as i32
+			if k < 1 then k = 1 end
+			if k > 4 then k = 4 end
+			local cw: i32 = (avail_w - ((k - 1) * gap_x)) / k
+			if cw > 216 then cw = 216 end
+			if cw < 60 then cw = 60 end
+			local tw: i32 = k * cw + ((k - 1) * gap_x)
+			local x0: i32 = (w - tw) >> 1
+			local ci: i32 = col[i] as i32
+			rx_arr[i] = x0 + ci * (cw + gap_x)
+			ry_arr[i] = y_base + (bnd as i32) * (card_h + gap_y)
+			rw_arr[i] = cw
+			rh_arr[i] = card_h
+			vis[i] = 1
+		else
+			vis[i] = 0
+		end
+		i += 1
+	end
+
+	// 6. Draw edges (behind cards) — orthogonal + diagonal anti-aliased arrows
+	local edge_cnt: u64 = 0
+	local loop_cnt: u64 = 0
+	i = 0
+	while i < n64 do
+		if vis[i] ~= 0 then
+			local bb2: *const anal.BbRec = &bbs[i]
+			local sx: i32 = rx_arr[i]
+			local sy: i32 = ry_arr[i]
+			local sw: i32 = rw_arr[i]
+			local sh: i32 = rh_arr[i]
+			local smidx: i32 = sx + (sw >> 1)
+			local smidy: i32 = sy + (sh >> 1)
+			local sk: i32 = 0
+			while sk < 2 do
+				local succ: i32 = bb2.succ1
+				if sk == 0 then succ = bb2.succ0 end
+				if succ >= 0 and (succ as u32) < bcnt then
+					local su_i: u64 = succ as u64
+					if vis[su_i] ~= 0 then
+						edge_cnt += 1
+						local dx: i32 = rx_arr[su_i]
+						local dy: i32 = ry_arr[su_i]
+						local dw: i32 = rw_arr[su_i]
+						local dh: i32 = rh_arr[su_i]
+						local dmidx: i32 = dx + (dw >> 1)
+						local dmidy: i32 = dy + (dh >> 1)
+						local is_loop: bool = (succ <= (i as i32))
+						local is_taken: bool = (sk == 0 and bb2.succ0 == succ and bb2.succ1 >= 0)
+						local is_fall: bool = (sk == 1 and bb2.succ1 == succ)
+						local ecol: u32 = pal.edge_uncond
+						if is_loop then
+							ecol = pal.edge_loop
+						elseif is_taken then
+							ecol = pal.edge_taken
+						elseif is_fall then
+							ecol = pal.edge_fall
+						end
+						if is_loop then
+							loop_cnt += 1
+							if succ == (i as i32) then
+								// Self-loop side route around right edge
+								local lx: i32 = sx + sw + 12
+								if lx > w - 5 then lx = w - 5 end
+								_line_dashed(&cv, sx + sw, smidy, lx, smidy, ecol)
+								_line_dashed(&cv, lx, smidy, lx, sy + 8, ecol)
+								_line_dashed(&cv, lx, sy + 8, smidx + 14, sy + 8, ecol)
+								_line_dashed(&cv, smidx + 14, sy + 8, smidx + 14, sy - 2, ecol)
+								_arrow(&cv, smidx + 14, sy - 1, 0, 6, ecol)
+							else
+								// Side-route back-edge around right or left margin
+								local use_right: bool = (sx <= dx)
+								local xside: i32 = 0
+								if use_right then
+									xside = (sx + sw)
+									if (dx + dw) > xside then xside = dx + dw end
+									xside += 12
+									if xside > w - 6 then xside = w - 6 end
+								else
+									xside = sx
+									if dx < xside then xside = dx end
+									xside -= 12
+									if xside < 6 then xside = 6 end
+								end
+								local src_edge_x: i32 = sx + sw
+								local dst_edge_x: i32 = dx
+								local arr_dir: i32 = 1
+								if use_right then
+									// approach target from right side
+									src_edge_x = sx + sw
+									dst_edge_x = dx + dw
+									arr_dir = 2
+								else
+									src_edge_x = sx
+									dst_edge_x = dx
+									arr_dir = 1
+								end
+								_line_dashed(&cv, src_edge_x, smidy, xside, smidy, ecol)
+								_line_dashed(&cv, xside, smidy, xside, dmidy, ecol)
+								if arr_dir == 2 then
+									_line_dashed(&cv, xside, dmidy, dst_edge_x + 1, dmidy, ecol)
+									_arrow(&cv, dst_edge_x + 1, dmidy, 2, 6, ecol)
+								else
+									_line_dashed(&cv, xside, dmidy, dst_edge_x - 1, dmidy, ecol)
+									_arrow(&cv, dst_edge_x - 1, dmidy, 1, 6, ecol)
+								end
+							end
+						elseif dy > (sy + sh + 2) then
+							// Forward edge to a lower band: L/diagonal route through row gutter
+							local exit_x: i32 = smidx
+							if is_taken then
+								exit_x = sx + sw - 14
+								if exit_x < sx + 6 then exit_x = sx + 6 end
+							end
+							local chan_top: i32 = sy + sh + 5
+							local chan_bot: i32 = dy - 6
+							if chan_bot < chan_top then chan_bot = chan_top end
+							_line_bold(&cv, exit_x, sy + sh, exit_x, chan_top, ecol)
+							if exit_x ~= dmidx then
+								_line_bold(&cv, exit_x, chan_top, dmidx, chan_bot, ecol)
+							else
+								_line_bold(&cv, exit_x, chan_top, exit_x, chan_bot, ecol)
+							end
+							_line_bold(&cv, dmidx, chan_bot, dmidx, dy - 2, ecol)
+							_arrow(&cv, dmidx, dy - 1, 0, 6, ecol)
+						else
+							// Same-band / upward forward edge: side route between neighboring cards
+							local go_right: bool = (sx <= dx)
+							local xside: i32 = 0
+							local src_edge_x: i32 = sx + sw
+							local dst_edge_x: i32 = dx
+							local arr_dir: i32 = 1
+							if go_right then
+								xside = sx + sw + 10
+								if xside > dx then
+									xside = dx - 10
+									if xside < sx + sw + 2 then xside = sx + sw + 2 end
+								end
+								src_edge_x = sx + sw
+								dst_edge_x = dx
+								arr_dir = 1
+							else
+								xside = sx - 10
+								if xside < dx + dw then
+									xside = dx + dw + 10
+									if xside > sx - 2 then xside = sx - 2 end
+								end
+								src_edge_x = sx
+								dst_edge_x = dx + dw
+								arr_dir = 2
+							end
+							_line_bold(&cv, src_edge_x, smidy, xside, smidy, ecol)
+							_line_bold(&cv, xside, smidy, xside, dmidy, ecol)
+							if arr_dir == 1 then
+								_line_bold(&cv, xside, dmidy, dst_edge_x - 1, dmidy, ecol)
+								_arrow(&cv, dst_edge_x - 1, dmidy, 1, 6, ecol)
+							else
+								_line_bold(&cv, xside, dmidy, dst_edge_x + 1, dmidy, ecol)
+								_arrow(&cv, dst_edge_x + 1, dmidy, 2, 6, ecol)
+							end
+						end
+					end
+				end
+				sk += 1
+			end
+		end
+		i += 1
+	end
+
+	// 7. Draw block cards with accent stripes and decoded instructions
+	local ins: *const semir.DecInsn = inp.insns
+	local shown_blocks: u64 = 0
+	i = 0
+	while i < n64 do
+		if vis[i] ~= 0 then
+			shown_blocks += 1
+			local bb3: *const anal.BbRec = &bbs[i]
+			local cx: i32 = rx_arr[i]
+			local cy: i32 = ry_arr[i]
+			local cw2: i32 = rw_arr[i]
+			local ch2: i32 = rh_arr[i]
+			// Border then card body
+			local outer_r: PixRect = { x = cx, y = cy, w = cw2, h = ch2 }
+			local inner_r: PixRect = { x = cx + 1, y = cy + 1, w = cw2 - 2, h = ch2 - 2 }
+			_fill_rrect(&cv, &outer_r, 5, pal.border)
+			_fill_rrect(&cv, &inner_r, 4, pal.card)
+			local stripe: u32 = pal.stripe_norm
+			if (bb3.flags & 1) ~= 0 then
+				stripe = pal.stripe_loop
+			elseif (bb3.flags & 2) ~= 0 then
+				stripe = pal.stripe_ret
+			end
+			local stripe_r: PixRect = { x = cx + 7, y = cy + 3, w = cw2 - 14, h = 4 }
+			_fill_rrect(&cv, &stripe_r, 2, stripe)
+			// Title: "BB<i> 0x<va>"
+			local tbuf: [40]u8
+			local tp: u64 = 0
+			tbuf[0] = 66
+			tbuf[1] = 66
+			tp = 2
+			tp += _fmt_dec(&tbuf[tp], i as u32)
+			tbuf[tp] = 32
+			tp += 1
+			tp += _fmt_hex(&tbuf[tp], bb3.start_va, 1)
+			local ts_title: TextStyle = { color = pal.title, scale = 1, bold = 1, _pad = 0 }
+			_draw_text(&cv, cx + 7, cy + 10, &tbuf[0], tp, &ts_title)
+			// Optional flag badge text at top-right
+			if (bb3.flags & 3) ~= 0 then
+				local fb: [8]u8
+				local fl: u64 = 0
+				if (bb3.flags & 1) ~= 0 then
+					fb[0] = 76
+					fb[1] = 79
+					fb[2] = 79
+					fb[3] = 80
+					fl = 4
+				else
+					fb[0] = 82
+					fb[1] = 69
+					fb[2] = 84
+					fl = 3
+				end
+				local ts_flag: TextStyle = { color = stripe, scale = 1, bold = 0, _pad = 0 }
+				local fx: i32 = cx + cw2 - 7 - _text_width(fl, 1)
+				_draw_text(&cv, fx, cy + 10, &fb[0], fl, &ts_flag)
+			end
+			// Up to max_lines decoded instructions
+			if max_lines > 0 and (ins as u64) ~= 0 then
+				local nins: u32 = bb3.insn_cnt
+				local kk: i32 = 0
+				local max_chars: i32 = (cw2 - 12) / 6
+				if max_chars < 4 then max_chars = 4 end
+				local ts_insn: TextStyle = { color = pal.insn, scale = 1, bold = 0, _pad = 0 }
+				local ts_addr: TextStyle = { color = pal.va, scale = 1, bold = 0, _pad = 0 }
+				while kk < max_lines do
+					if (kk as u32) >= nins then break end
+					local idx: u64 = (bb3.first_insn as u64) + (kk as u64)
+					if idx >= inp.insn_cnt then break end
+					local d: *const semir.DecInsn = &ins[idx]
+					wb.db_reset(&fmt_buf)
+					dec.format_insn(d, &fmt_buf)
+					// Trim leading spaces
+					local s: u64 = 0
+					while s < fmt_buf.len and (fmt_buf.ptr[s] == 32 or fmt_buf.ptr[s] == 9) do s += 1 end
+					local avail_chars: i32 = max_chars
+					local ltxt: *const u8 = &fmt_buf.ptr[s]
+					local llen: u64 = 0
+					if fmt_buf.len > s then llen = fmt_buf.len - s end
+					local show_addr: bool = (max_chars >= 20)
+					local addr_chars: i32 = 0
+					local addr_buf: [16]u8
+					local addr_len: u64 = 0
+					if show_addr then
+						addr_len = _fmt_hex(&addr_buf[0], d.va & 0xFFFF, 4)
+						addr_chars = addr_len as i32 + 1
+						avail_chars = max_chars - addr_chars
+					end
+					if avail_chars < 3 then avail_chars = 3 end
+					local ly: i32 = cy + 24 + kk * 10
+					if show_addr then
+						_draw_text(&cv, cx + 6, ly, &addr_buf[0], addr_len, &ts_addr)
+					end
+					local tx: i32 = cx + 6
+					if show_addr then tx += addr_chars * 6 end
+					if (llen as i32) > avail_chars then
+						// Truncate with ".."
+						local cut: u64 = (avail_chars - 2) as u64
+						local tbuf2: [64]u8
+						local k: u64 = 0
+						while k < cut and k < 64 do
+							tbuf2[k] = ltxt[k]
+							k += 1
+						end
+						if k < 62 then
+							tbuf2[k] = 46
+							tbuf2[k + 1] = 46
+							k += 2
+						end
+						_draw_text(&cv, tx, ly, &tbuf2[0], k, &ts_insn)
+					else
+						_draw_text(&cv, tx, ly, ltxt, llen, &ts_insn)
+					end
+					kk += 1
+				end
+			end
+		end
+		i += 1
+	end
+
+	// 8. Top-left caption + overflow footer if not all blocks fit
+	if true then
+		local hdr: [64]u8
+		local hp: u64 = 0
+		hdr[0] = 67
+		hdr[1] = 70
+		hdr[2] = 71
+		hdr[3] = 32
+		hp = 4
+		hp += _fmt_dec(&hdr[hp], bcnt)
+		local lit1: *const u8 = " BLOCKS  " as *const u8
+		local q: u64 = 0
+		while lit1[q] ~= 0 do
+			hdr[hp] = lit1[q]
+			hp += 1
+			q += 1
+		end
+		hp += _fmt_dec(&hdr[hp], edge_cnt as u32)
+		local lit2: *const u8 = " EDGES  " as *const u8
+		q = 0
+		while lit2[q] ~= 0 do
+			hdr[hp] = lit2[q]
+			hp += 1
+			q += 1
+		end
+		hp += _fmt_dec(&hdr[hp], loop_cnt as u32)
+		local lit3: *const u8 = " LOOPS" as *const u8
+		q = 0
+		while lit3[q] ~= 0 do
+			hdr[hp] = lit3[q]
+			hp += 1
+			q += 1
+		end
+		local ts_hdr: TextStyle = { color = pal.muted, scale = 1, bold = 1, _pad = 0 }
+		_draw_text(&cv, 14, 9, &hdr[0], hp, &ts_hdr)
+		if shown_blocks < n64 then
+			local fbuf: [64]u8
+			local fp: u64 = 0
+			local lit4: *const u8 = "SHOWING " as *const u8
+			q = 0
+			while lit4[q] ~= 0 do
+				fbuf[fp] = lit4[q]
+				fp += 1
+				q += 1
+			end
+			fp += _fmt_dec(&fbuf[fp], shown_blocks as u32)
+			local lit5: *const u8 = " OF " as *const u8
+			q = 0
+			while lit5[q] ~= 0 do
+				fbuf[fp] = lit5[q]
+				fp += 1
+				q += 1
+			end
+			fp += _fmt_dec(&fbuf[fp], bcnt)
+			local lit6: *const u8 = " BLOCKS (LAYOUT LIMIT)" as *const u8
+			q = 0
+			while lit6[q] ~= 0 do
+				fbuf[fp] = lit6[q]
+				fp += 1
+				q += 1
+			end
+			local ts_foot: TextStyle = { color = pal.edge_fall, scale = 1, bold = 1, _pad = 0 }
+			_draw_text(&cv, 14, h - 12, &fbuf[0], fp, &ts_foot)
+		end
+	end
+
+end
+
+end
