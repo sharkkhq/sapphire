@@ -230,6 +230,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-audio-core", "bash tests/test_std_audio_core.sh", 2.5),
         Suite("test-std-audio-containers", "bash tests/test_std_audio_containers.sh", 2.5),
         Suite("test-std-audio-dsp-mixer", "bash tests/test_std_audio_dsp_mixer.sh", 3.0),
+        Suite("test-std-audio-spatial", "bash tests/test_std_audio_spatial.sh", 3.5),
         Suite("test-std-audio-lossless", "bash tests/test_std_audio_lossless.sh", 3.5),
         Suite("test-std-audio-mp3-vorbis", "bash tests/test_std_audio_mp3_vorbis.sh", 3.5),
         Suite("test-std-audio-opus", "bash tests/test_std_audio_opus.sh", 4.0),
