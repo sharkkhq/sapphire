@@ -15,8 +15,8 @@ hydro check   <in.hydro|-> [--json] [-t portable|sysv_x64|aapcs64|darwin_a64|dar
 hydro compile <in.hydro|-> -o <out.asm> [--reproducible] [-t <target>] [-I <dir>] [-S <dir>]
 hydro lex|parse <in.hydro|-> [-o <out>]
 
-# Full prove + assemble pipeline (query .asm FFI signatures via `sapphire api --search <sym>` / `sapphire api <mod.asm>`)
-hydro compile app.hydro -o app.asm && sapphire check --target sysv_x64,aapcs64 --json app.asm
+# Full prove + assemble pipeline (query .asm FFI signatures via `sapphire inspect api --search <sym>` / `sapphire inspect api <mod.asm>`)
+hydro compile app.hydro -o app.asm && sapphire check --profile strict --target sysv_x64,aapcs64 --json app.asm
 sapphire build --target sysv_x64 app.asm -o app
 ```
 

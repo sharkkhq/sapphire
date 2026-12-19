@@ -13,12 +13,12 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 ## Style & Naming
 - **Plain English, prefix-free exports:** `import "path" as mod` namespaces symbols — write `map.get`, `sha256.init`, `unicode.display_width`, never `map.hm_get` or `sha256.sha256_init`.
 - **No C-isms or POSIX/GNU cruft:** Avoid `sz`/`cnt`/`ctx`/`buf`/`del`/`cap`/`foo_t`/`NULL` and `wcwidth`/`pread64`/`getopt`/`strcasecmp`. Use `u8..u64`, `i8..i64`, `f32`/`f64`, `usize`/`isize`, `ptr`/`c_long`/`c_ulong`, PascalCase structs, `0`/`1`, leading `_` for private helpers, `(ptr, len)` slices over C strings, and caller-owned storage over global state.
-- **Formatting:** Single literal tab (`\t`) per block level in `.asm` and `.hydro`; no ASCII-art column padding. Auto-format with `./sapphire advise --fmt --fix <file.asm>`.
+- **Formatting:** Single literal tab (`\t`) per block level in `.asm` and `.hydro`; no ASCII-art column padding. Auto-format with `./sapphire fix --fmt-only --write <file.asm>`.
 
 ## Sapphire Ergonomics
 - **Portable `do ... end` by default** across all 6 ABI profiles (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`): use `abi.arg0..arg5`, `abi.ret0..ret1`, `abi.t0..t1`, `abi.s0..s4`, `abi.lr`, `abi.volatile_gp`, `abi.syscall_clobbers`, `:=` elided copies, `sext*`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, and bare `sys_trap` directly inside portable `do`. Reserve `if_arch`/`if_abi` for genuine ISA intrinsics.
 - **Zero-overhead constructs:** `frame save ... locals(...) align 16`, `match`/`when` (immediates `0..4095` only), `struct Name, layout=c` + `assert Name.SIZE == ...`, `enum`, zero-byte `alias`, `dll_import` (Win32 PE32+), and `std/{elf64,macho64,pe64,host}_exe.asm` instead of hand-rolled executable headers.
-- **Imports & defaults:** Root files default to 64-bit mode (omit `if_arch x86 / bits 64 / end`). Rely on `std/` auto-resolution and `sapphire.toml` `[packages]` — never pass `-I .` or write fragile `../../` imports.
+- **Imports & defaults:** Root files default to 64-bit mode (omit `if_arch x86 / bits 64 / end`). Rely on `std/` auto-resolution and `sapphire.toml` (`[packages]`, `[project]`, `[check]`, `[tools]`, `[defogger]`, `[bin.<name>]`) — never pass `-I .` or write fragile `../../` imports.
 
 ## High-Leverage Pitfalls
 - **Reserved keywords & register names:** Never use directives/keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `continue`, `break`, `stack`) or **any x86/AArch64 register name** (`fs`, `ds`, `cs`, `es`, `gs`, `ss`, `b3`/`b0..b31`, `s0..s31`, `d0..d31`, `q0..q31`, `x11`, `ch`, `al`, `sp`, `lr`, `v0`) as labels, `let` bindings, or module aliases (e.g. `as osfs`, `as blake3`, `as x11c`, `as fb`).
@@ -31,32 +31,32 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 - **Hydro (`.hydro`):** Read `tools/hydro/AGENTS.md` before writing `.hydro` — ignore older "unimplemented" banners in `docs/hydro-*.md`; `pin`, SIMD vectors, `shader vertex`/`fragment`, `texture`, `defer`, `union`, and typed fn pointers are implemented in `./hydro`.
 
 ## Repository Map
-- `src/` — Self-hosted toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE1 writers, GPU shaders, `api`/`query`/`scaffold`/`check`/`advise`/`fix`/`project`/`serve`/`test` (`--json`/`--only`/`--fix-contracts`/`--fmt`/`--fix`).
+- `src/` — Self-hosted toolchain (`./sapphire`): 9 core verbs (`build`, `check`, `fix`, `test`, `inspect`, `new`, `exe`, `serve`, `version`), `sapphire.toml` v2, `--profile fast|strict|stdlib`, `--prove`, GPU shaders, and full legacy aliases (`--help-all`).
 - `bootstrap/` — C17 Stage-0 seed git submodule (`sharkkhq/kyogre-c17`).
 - `exe/` — Verifiable EXE1 format & libraries git submodule (`sharkkhq/exe`, package `exe`).
 - `std/` — Freestanding (L0/L1/SIMD) and OS/GPU (L2) standard library; live index in `std/manifest.toml`.
 - `tools/hydro/` — Pure-assembly Hydro compiler (`./hydro`, package `hydro`).
-- `tools/defogger/` & `tools/gpu-specgen/` — Pure-assembly CPU/GPU debugger & stdio MCP server (`./defogger [--mcp]`, package `defogger`) & KHD register table generator.
-- `skills/` — Token-cheap portable agent skills (`sapphire`, `hydro`, `defogger`).
+- `tools/defogger/` & `tools/gpu-specgen/` — Unified 3-ABI portable CPU/GPU analyzer, decompiler, KTR correlator, transactional rewriter, Unown/Sapphire remediator, TUI & 30-tool MCP (`./defogger`, package `defogger`), Linux x86-64 live `ptrace`/KFD/`rr` sidecar (`./defogger-linux-live`), Milotic GUI (`./defogger-studio`), and KHD register table generator.
+- `skills/` — Token-cheap portable agent skills (`sapphire`, `hydro`, `defogger`; synced to `sharkkhq/sapphire-skills`).
 - `tools/sapphire_fuzz/`, `examples/`, `tests/`, `docs/`, `sapphire.toml` — Native fuzzer (`fuzz`), showcases (`aquarium`), tiered test runner (`tools/run_suites.py`), specs, workspace packages.
 
 ## Build & Verification
 ```bash
 make                                                                  # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
-./sapphire build --target <abi> <file.asm> -o <out>                   # Assemble a standalone binary (add --gpu <gpu> for shaders)
-./sapphire api [file.asm] [--filter <q>] [--search <sym>] [--json]    # List/search std/ symbols or inspect structs/regions/contracts/hydro FFI
-./sapphire query <abi|ident|symbol|state|scope> [args...] [--json]    # Query 6-ABI maps, reserved idents, symbols, line register state, or legal scope
-./sapphire scaffold <routine|struct|module|contract> [args...]        # Emit verified single-tab boilerplate or synthesize a portable contract
+./sapphire build [bin_name|file.asm] [-t <abi>] [--debug] [-o <out>]  # Assemble binary or [bin.<name>] from sapphire.toml (--debug emits .defogger)
+./sapphire inspect api [file.asm] [--filter <q>] [--search <sym>] [--json] # Search std/ or inspect structs/regions/contracts/hydro FFI
+./sapphire inspect <abi|ident|symbol|state|scope|disasm> [args...]    # Query 6-ABI maps, reserved idents, line state, legal scope, or disasm
+./sapphire new <routine|struct|module|contract> [args...]             # Emit verified single-tab boilerplate or synthesize a portable contract
+./sapphire check [--profile fast|strict|stdlib] [--prove] [--only <sym>] [--json] <file.asm|-> # Contracts, lint, fmt & formal SMT proofs
+./sapphire fix [--write|--diff|--fmt-only] [--fix-contracts] [--json] <file.asm|-> # Proof-gated transactional repair & formatting
+./sapphire exe <sign|verify|inspect|status|update> [args...]          # Verifiable EXE1 package lifecycle
+./sapphire serve [--mcp]                                              # Warm stdio MCP / JSON-RPC 2.0 server (7 tools; batch arrays)
+./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
+./defogger <info|disas|decomp|cfg|xrefs|diff|note|sig|trace|patch|doctor [--fix]|eval|type|pm4|perfetto|remote|tui|gui|serve --mcp>
+./defogger <live|run <prog>|-e <cmd>|--mcp>                           # Transparently dispatches to ./defogger-linux-live (Linux x86-64 ptrace/KFD/rr)
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
 make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
-make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro
-./sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym>] [--check-unemitted --std-pin] [--json] <file.asm|->
-./sapphire advise [--fix-contracts] --diff <file.asm>                 # Preview safe autofixes, contract repairs & fmt; --fix applies
-./sapphire fix --target sysv_x64,aapcs64 [--write|--diff] [--json] <file.asm|-> # Proof-gated transactional repair (no auto-weakening; idempotent)
-./sapphire project <open|apply> <file.asm> <sym> [--target <abi,...>] [--write] # Bidirectional Routine/Struct Lens projection editing
-./sapphire serve [--mcp]                                              # Warm stdio MCP / JSON-RPC 2.0 server (7 tools: api, query, check, fix, project_*, scaffold; array/batch support)
-./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
-./defogger --mcp [-g <bin.defogger>]                                  # Pure-assembly stateful MCP stdio server (safe defaults)
+make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro, test-defogger
 ```
 
 ## Subtree Guides (Read Before Editing)

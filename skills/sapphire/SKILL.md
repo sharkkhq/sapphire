@@ -1,57 +1,59 @@
 ---
 name: sapphire
-description: Write, build, prove, format, and introspect Sapphire portable bare-metal assembly (`.asm`) and GPU shaders using `./sapphire`. Use when editing `.asm` files, checking contracts/lint/formatting, querying `std/` APIs, or targeting x86-64, AArch64, ELF64, Mach-O, PE64, or EXE1.
+description: Write, build, prove, format, and introspect Sapphire portable bare-metal assembly (`.asm`) and GPU shaders using `./sapphire`. Use when editing `.asm` files, configuring `sapphire.toml`, checking contracts/lint/formatting/proofs, querying `std/` APIs, or targeting x86-64, AArch64, ELF64, Mach-O, PE64, or EXE1.
 ---
 
 # Sapphire Assembly (`./sapphire`)
 
 **Rule:** Abstract notation, never machine behavior. Every emitted byte, register write, stack frame, and CPU/GPU instruction is explicit and deterministic.
 
-## Agent-First CLI Workflows
+## Agent-First CLI Workflows (9 Core Verbs)
+
+All legacy flat verbs (`api`, `query`, `scaffold`, `advise`, `prove`, `disasm`, `sign`/`verify`/`status`/`update`) remain supported as silent aliases (`sapphire --help-all`).
 
 ```bash
-# 1. Discover std/ APIs & query compiler metadata before reading full files
-sapphire api --search <sym> [--json]                           # search std/ modules & symbols
-sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs, regions, contracts & hydro FFI
-sapphire query abi [--target <abi,...>] [--json]               # 6-ABI register maps, overlaps, red zone & shadow space
-sapphire query ident <name...> [--json]                        # check for reserved regs/directives/keywords (exits 1 on conflict)
-sapphire query symbol <file.asm> <sym> [--target <abi>] [--check-unemitted] [--json]
-sapphire query state  <file.asm> <line> [--target <abi>] [--check-unemitted] [--json]  # register/stack state & clobber origins at line
-sapphire query scope  <file.asm> <line> [--prefix abi.|Mod.|Struct.] [--target <abi>] [--pin-safe] [--json]
+# 1. Introspect std/ APIs, 6-ABI maps, line state, scope & disassembly
+sapphire inspect api --search <sym> [--json]                           # search std/ modules & symbols (~2 ms via api.kidx)
+sapphire inspect api [file.asm] [--filter <q>] [--json]                # inspect structs, regions, contracts & hydro FFI
+sapphire inspect abi [--target <abi,...>] [--json]                     # 6-ABI register maps, overlaps, red zone & shadow space
+sapphire inspect ident <name...> [--json]                              # check for reserved regs/directives/keywords (exits 1 on conflict)
+sapphire inspect symbol <file.asm> <sym> [--target <abi>] [--check-unemitted] [--json]
+sapphire inspect state  <file.asm> <line> [--target <abi>] [--check-unemitted] [--json]
+sapphire inspect scope  <file.asm> <line> [--prefix abi.|Mod.|Struct.] [--target <abi>] [--pin-safe] [--json]
+sapphire inspect disasm <bin> [--target <abi>] [--org <addr>]
 
-# 2. Scaffold verified boilerplate (emits single-tab .asm to stdout)
-sapphire scaffold routine  <name> [--in 0..6] [--out 0..2] [--save 0..5] [--hydro "<sig>"] [--target <abi>]
-sapphire scaffold struct   <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|packed]
-sapphire scaffold module   <name> [--layer L0|L1|L2] [--regions rodata,text]
-sapphire scaffold contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] [--check-unemitted]
+# 2. Scaffold verified single-tab boilerplate
+sapphire new routine  <name> [--in 0..6] [--out 0..2] [--save 0..5] [--hydro "<sig>"] [--target <abi>]
+sapphire new struct   <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|packed]
+sapphire new module   <name> [--layer L0|L1|L2] [--regions rodata,text]
+sapphire new contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] [--check-unemitted]
 
-# 3. Verify contracts, lint & formatting (hides [PROVEN] by default; --only exits non-zero on 0 matches)
-sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json] <file.asm>
-sapphire check --target sysv_x64,aapcs64 --check-unemitted [--std-pin|--pin <name>] --pin-safe --json <std_lib.asm>
-printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
+# 3. Verify contracts, lint, formatting & formal SMT proofs (--profile replaces flag soup)
+sapphire check --profile strict [--target sysv_x64,aapcs64] [--only <sym,...>] [--json] <file.asm>
+sapphire check --profile stdlib --target sysv_x64,aapcs64 [--json] <std_lib.asm>  # contracts+lint+fmt+pin-safe+check-unemitted+std-pin
+sapphire check --profile fast   --target sysv_x64,aapcs64 <file.asm>              # contracts only
+sapphire check --prove [--target sysv_x64] [--solver <path>] <file.asm>           # formal SMT proof / equivalence
+printf '...' | sapphire check --profile strict --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
 
-# 4. Transactional repair, routine-lens editing & persistent JSON-RPC server
-sapphire fix     --target sysv_x64,aapcs64 [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->  # repairs only if re-verification passes; rolls back on failure
-sapphire project open  <file.asm> <sym> [--json]                                  # returns contract + body together with a concurrency hash
-sapphire project apply <file.asm> <sym> --target sysv_x64,aapcs64 --write [--json] # applies edited view from stdin; rejects stale hashes & unverified edits
-sapphire serve [--mcp]                                                            # warm stdio MCP / JSON-RPC 2.0 server (7 tools: sapphire_{api,query,check,fix,project_open,project_apply,scaffold}; batch arrays & Code Mode ready)
+# 4. Proof-gated transactional repair, formatting & persistent MCP server
+sapphire fix [--target sysv_x64,aapcs64] [--only <sym>] [--fix-contracts] [--diff|--write] [--json] <file.asm|->
+sapphire fix --fmt-only [--diff|--write] <file.asm>                    # canonical single-tab formatting only
+sapphire serve [--mcp]                                                 # warm stdio MCP / JSON-RPC 2.0 server (7 tools; batch arrays)
 
-# 5. Advisory review, safe volatile-only contract repair & formatting
-sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt
-sapphire advise [--fix-contracts] --fix  <file.asm>            # apply safe fixes (never weakens callee-saved/x18 or hides body bugs)
-
-# 6. Build, expand, disassemble, test
-sapphire build --target <abi> [--gpu <gpu>] [--emit bin|obj|exe|exe-lib] [-g <out.defogger>] <in.asm> -o <out>
+# 5. Build, EXE1 packages & test
+sapphire build [bin_name|in.asm] [-t <abi>] [--gpu <gpu>] [--opt none|safe|max] [--debug] [-o <out>]
+sapphire exe <sign|verify|inspect|status|update> [args...]             # verifiable EXE1 package lifecycle
 sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 ```
 
-- **Targets (`--target`):** `sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`, `x86`, `aarch64`.
-- **Full contract table:** pass `--contracts` (add `--failures-only` to hide `[PROVEN]` lines); `--json` includes `actual_clobbers`, `peak_stack`, `stack_net`, `cause_file`/`cause_line`/`cause_symbol`, and safe `"repair"` hints.
+- **Targets (`-t, --target`):** `sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`, `x86`, `aarch64`.
+- **`--debug` on `build`:** auto-emits `<out>.defogger` provenance sidecar.
+- **Project manifest (`sapphire.toml` v2, auto-discovered upward):** supports `[packages]`, `[project]` (`targets`, `opt`, `prune`, `gpu`, `include`), `[check]` (`profile`, `failures_only`, `lint`, `fmt`, `pin_safe`), `[tools]` (`hydro`, `unown`, `sapphire`, `linux_live`, `studio`), `[defogger]` (`theme`, `fonts`, `notes`), and named `[bin.<name>]` (`entry`, `out`, `targets`, `opt`, `prune`, `sidecar`). CLI flags always override `sapphire.toml`.
 
 ## Core Syntax & Ergonomics
 - **Portable `do ... end` by default** across all 6 ABIs: `abi.arg0..arg5`, `abi.ret0..ret1`, `abi.t0..t1`, `abi.s0..s4`, `abi.lr`, `abi.volatile_gp`, `abi.syscall_clobbers`, `:=` elided copies, `sext32`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, bare `sys_trap`.
 - **Zero-overhead constructs:** `frame save ... locals(x: u64, buf: u8[64]) align 16`, `match`/`when` (immediates `0..4095`), `struct Name, layout=c` + `assert Name.SIZE == ...`, `enum`, zero-byte `alias`, `dll_import`, `std/host_exe.asm`.
-- **Libraries (`std/` & reusable):** emit **0 bytes on import** (`region text ... end`, caller `emit mod.text`), declare `module_version M, m, p` outside regions, keep `// hydro: function ...` directly above public `contract`s, and check `sapphire api` before reinventing anything.
+- **Libraries (`std/` & reusable):** emit **0 bytes on import** (`region text ... end`, caller `emit mod.text`), declare `module_version M, m, p` outside regions, keep `// hydro: function ...` directly above public `contract`s, and check `sapphire inspect api` before reinventing anything.
 - **Formatting:** single literal tab (`\t`) per block; plain English prefix-free exports (`map.get`, not `map.hm_get`); no C-isms (`_t`, `NULL`, `buf`/`cnt`/`sz`).
 
 ## Critical Footguns
