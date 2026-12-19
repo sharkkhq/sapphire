@@ -243,8 +243,8 @@ end
 // ============================================================================
 
 region rodata, align=16
-	emit xxh.rodata
-	emit crc32c.rodata
+	emit_once xxh.rodata
+	emit_once crc32c.rodata
 end
 
 // ============================================================================
@@ -252,18 +252,18 @@ end
 // ============================================================================
 
 region text, align=16
-	emit xform.text
-	emit rans.text
-	emit xxh.text
-	emit crc32c.text
-	emit fmt.text
-	emit fac.text
-	emit ent.text
-	emit aj.text
-	emit wg.text
-	emit vg.text
-	emit chm.text
-	emit endv.text
+	emit_once xform.text
+	emit_once rans.text
+	emit_once xxh.text
+	emit_once crc32c.text
+	emit_once fmt.text
+	emit_once fac.text
+	emit_once ent.text
+	emit_once aj.text
+	emit_once wg.text
+	emit_once vg.text
+	emit_once chm.text
+	emit_once endv.text
 
 // Maps qlog in 15..20 to (1 << qlog), or 0 if out of range.
 _qsize_from_qlog:
