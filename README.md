@@ -246,6 +246,12 @@ sapphire build [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
              [-m|--map <FILE>] [-l|--list <FILE>] [-d|--deps <FILE>] \
              [-r|--remap-path <OLD=NEW>]... <input.asm>
 
+# Export a selective 6-ABI C-ABI object (.o/.obj) with optional C99 header / Windows .def / .drectve exports
+sapphire export [-t|--target <TARGET>] [-o|--output <FILE>] [--prefix <PFX>] \
+              [--freestanding] [--allow-non-c-abi] [-p|--prune|-P|--no-prune] \
+              [--dllexport] [--header <OUT.h>] [--def <OUT.def>] [--emit-asm <OUT.asm>] \
+              <file.asm>[:<region>|::<sym>[,<sym>...]]...
+
 # Prove contracts, CPU feature tiers, and static hygiene (exits non-zero on findings)
 sapphire check [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
              [-p|--prune|-P|--no-prune] [-S|--std <DIR>] [-I|--include <DIR>]... \

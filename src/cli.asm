@@ -23,19 +23,20 @@ VERB_FIX          = 131072
 VERB_SERVE        = 262144
 VERB_PROJECT      = 524288
 VERB_PROVE        = 1048576
+VERB_EXPORT       = 2097152
 
-VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
-VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
-VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
-VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
+VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_OUT      = 281 | VERB_EXPORT   // BUILD | DISASM | EXPAND | SIGN | EXPORT
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
 VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_FILTER   = VERB_TEST | VERB_API
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
-VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD | VERB_SERVE | VERB_PROJECT
+VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD | VERB_SERVE | VERB_PROJECT | VERB_EXPORT
 
 // Parse result codes
 PARSE_OK    = 0
@@ -126,6 +127,11 @@ OPT_BMC              = 78
 OPT_EMIT_SMT         = 79
 OPT_SOLVER           = 80
 OPT_TIMEOUT          = 81
+OPT_HEADER           = 82
+OPT_DEF              = 83
+OPT_EMIT_ASM         = 84
+OPT_FREESTANDING     = 85
+OPT_ALLOW_NON_C_ABI  = 86
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -143,8 +149,11 @@ CFGF_KEEP_TMP         = 128
 CFGF_JSON             = 256
 CFGF_MCP              = 512
 CFGF_NO_STDOUT        = 1024
+CFGF_FREESTANDING     = 2048
+CFGF_ALLOW_NON_C_ABI  = 4096
+CFGF_NO_PRUNE         = 8192
 
-// Parsed CLI configuration (240 bytes)
+// Parsed CLI configuration (312 bytes)
 struct CliCfg
 	in_path:       u64
 	out_path:      u64
@@ -175,8 +184,11 @@ struct CliCfg
 	emit_smt:      u64
 	solver_path:   u64
 	timeout_ms:    u64
+	opt_header:    u64
+	opt_def:       u64
+	opt_emit_asm:  u64
 end
-assert CliCfg.SIZE == 288
+assert CliCfg.SIZE == 312
 
 CFG_IN          = CliCfg.in_path
 CFG_OUT         = CliCfg.out_path
@@ -205,9 +217,12 @@ CFG_PROVE_FLAGS = CliCfg.prove_flags
 CFG_OPT_EQUIV   = CliCfg.opt_equiv
 CFG_BMC_K       = CliCfg.bmc_k
 CFG_EMIT_SMT    = CliCfg.emit_smt
-CFG_SOLVER      = CliCfg.solver_path
-CFG_TIMEOUT     = CliCfg.timeout_ms
-CFG_SIZE        = CliCfg.SIZE
+CFG_SOLVER       = CliCfg.solver_path
+CFG_TIMEOUT      = CliCfg.timeout_ms
+CFG_OPT_HEADER   = CliCfg.opt_header
+CFG_OPT_DEF      = CliCfg.opt_def
+CFG_OPT_EMIT_ASM = CliCfg.opt_emit_asm
+CFG_SIZE         = CliCfg.SIZE
 
 // ============================================================================
 // Contracts
@@ -1226,6 +1241,15 @@ apply_extra_val_opt:
 						mem64[cfg + CFG_TIMEOUT] = r0
 						r0 = PARSE_OK
 					end
+				when OPT_HEADER then
+					mem64[cfg + CFG_OPT_HEADER] = val
+					r0 = PARSE_OK
+				when OPT_DEF then
+					mem64[cfg + CFG_OPT_DEF] = val
+					r0 = PARSE_OK
+				when OPT_EMIT_ASM then
+					mem64[cfg + CFG_OPT_EMIT_ASM] = val
+					r0 = PARSE_OK
 				else
 					r0 = PARSE_ERR
 			end
@@ -1260,6 +1284,9 @@ parse_verb_args:
 			mem64[cfg + CFG_BMC_K] = t0
 			mem64[cfg + CFG_EMIT_SMT] = t0
 			mem64[cfg + CFG_SOLVER] = t0
+			mem64[cfg + CFG_OPT_HEADER] = t0
+			mem64[cfg + CFG_OPT_DEF] = t0
+			mem64[cfg + CFG_OPT_EMIT_ASM] = t0
 			movi @t1, 30000
 			mem64[cfg + CFG_TIMEOUT] = t1
 			mem64[cfg + CFG_VERB] = vbit
@@ -1288,8 +1315,11 @@ parse_verb_args:
 			t0 = vbit
 			t0 &= t1
 			if t0 ~= 0 then
-				t0 = 1
-				mem64[state + sapphire.ST_COLLECT_ADV] = t0
+				movi @t1, VERB_EXPORT
+				if vbit ~= t1 then
+					t0 = 1
+					mem64[state + sapphire.ST_COLLECT_ADV] = t0
+				end
 			end
 			movi @t1, VERB_PROVE
 			if vbit == t1 then
@@ -1339,14 +1369,39 @@ parse_verb_args:
 						r0 = PARSE_HELP
 						goto .pva_ret
 					end
+					if r0 == OPT_FREESTANDING then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_FREESTANDING
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_ALLOW_NON_C_ABI then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_ALLOW_NON_C_ABI
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 <s OPT_FIRST_VAL then
 						match r0
 							when OPT_PRUNE then
 								t0 = 1
 								mem64[state + sapphire.ST_GC_ENABLED] = t0
+								t0 = mem64[cfg + CFG_FLAGS]
+								movi @t1, CFGF_NO_PRUNE
+								t1 = ~t1
+								t0 &= t1
+								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_NO_PRUNE then
 								t0 = 0
 								mem64[state + sapphire.ST_GC_ENABLED] = t0
+								t0 = mem64[cfg + CFG_FLAGS]
+								movi @t1, CFGF_NO_PRUNE
+								t0 |= t1
+								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_CONTRACTS then
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_CONTRACTS
@@ -1650,6 +1705,7 @@ str_v_fix:      byte "fix", 0
 str_v_serve:    byte "serve", 0
 str_v_project:  byte "project", 0
 str_v_prove:    byte "prove", 0
+str_v_export:   byte "export", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1721,6 +1777,11 @@ str_o_bmc:          byte "--bmc", 0
 str_o_emit_smt:     byte "--emit-smt", 0
 str_o_solver:       byte "--solver", 0
 str_o_timeout:      byte "--timeout", 0
+str_o_header:       byte "--header", 0
+str_o_def:          byte "--def", 0
+str_o_emit_asm:     byte "--emit-asm", 0
+str_o_freestanding: byte "--freestanding", 0
+str_o_allow_nonc:   byte "--allow-non-c-abi", 0
 str_o_fix_ct:       byte "--fix-contracts", 0
 str_o_search:       byte "--search", 0
 str_o_prefix:       byte "--prefix", 0
@@ -1795,6 +1856,7 @@ msg_usage:
 	byte "  sapphire scaffold <contract|routine|struct|module> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire fix [options] <input.asm>\n"
 	byte "  sapphire prove [options] <input.asm>\n"
+	byte "  sapphire export [options] <spec>... [-o <out.o|out.obj>]\n"
 	byte "  sapphire project <open|apply> <file.asm> <sym> [options]\n"
 	byte "  sapphire serve [--mcp]\n"
 	byte "\nCommon options:\n"
@@ -1888,6 +1950,7 @@ verb_tbl:
 	qword str_v_serve - verb_tbl,    VERB_SERVE
 	qword str_v_project - verb_tbl,  VERB_PROJECT
 	qword str_v_prove - verb_tbl,    VERB_PROVE
+	qword str_v_export - verb_tbl,   VERB_EXPORT
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1971,7 +2034,7 @@ opt_tbl:
 	qword OPT_PIN,           0,   str_o_pin - opt_tbl,      OF_VAL,       VB_ADV
 	qword OPT_BASE_DIR,      0,   str_o_base_dir - opt_tbl, OF_VAL,       VB_ASM
 	qword OPT_SEARCH,        0,   str_o_search - opt_tbl,   OF_VAL,       VERB_API
-	qword OPT_PREFIX,        0,   str_o_prefix - opt_tbl,   OF_VAL,       VERB_QUERY
+	qword OPT_PREFIX,        0,   str_o_prefix - opt_tbl,   OF_VAL,       VERB_QUERY | VERB_EXPORT
 	qword OPT_IN,            0,   str_o_in - opt_tbl,       OF_VAL,       VERB_SCAFFOLD
 	qword OPT_OUT,           0,   str_o_out - opt_tbl,      OF_VAL,       VERB_SCAFFOLD
 	qword OPT_SAVE,          0,   str_o_save - opt_tbl,     OF_VAL,       VERB_SCAFFOLD
@@ -2008,6 +2071,11 @@ opt_tbl:
 	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE
 	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE
 	qword OPT_TIMEOUT,          0,   str_o_timeout - opt_tbl,    OF_VAL,          VERB_PROVE
+	qword OPT_HEADER,           0,   str_o_header - opt_tbl,     OF_VAL,          VERB_EXPORT
+	qword OPT_DEF,              0,   str_o_def - opt_tbl,        OF_VAL,          VERB_EXPORT
+	qword OPT_EMIT_ASM,         0,   str_o_emit_asm - opt_tbl,   OF_VAL,          VERB_EXPORT
+	qword OPT_FREESTANDING,     0,   str_o_freestanding - opt_tbl, 0,             VERB_EXPORT
+	qword OPT_ALLOW_NON_C_ABI,  0,   str_o_allow_nonc - opt_tbl, 0,               VERB_EXPORT
 	qword 0, 0, 0, 0, 0
 
 align 4

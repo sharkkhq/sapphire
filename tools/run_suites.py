@@ -248,6 +248,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-host-exe", "bash tests/test_std_host_exe.sh", 1.5),
         Suite("test-std-macho-gui-exe", "bash tests/test_std_macho_gui_exe.sh", 2.0),
         Suite("test-obj-macho-coff", "bash tests/test_obj_macho_coff.sh", 3.0),
+        Suite("test-export", "bash tests/test_export.sh", 8.0),
         Suite("test-std-darwin-exe-path", "bash tests/test_std_darwin_exe_path.sh", 2.0),
         Suite("test-std-darwin-parity", "bash tests/test_std_darwin_parity.sh", 2.5),
         Suite("test-std-darwin-x64", "bash tests/test_std_darwin_x64.sh", 2.5),

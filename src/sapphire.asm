@@ -1454,6 +1454,15 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_EXPORT >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				addr.near @a1, classify_std_layer
+				invoke export_lib.run_export_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -5034,6 +5043,8 @@ align 4
 include once "verify.asm"
 align 4
 include once "verify_equiv.asm"
+align 4
+include once "export.asm" as export_lib
 
 align 8
 if_abi darwin_a64

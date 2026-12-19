@@ -146,3 +146,62 @@ Pass `--prune` on `sapphire build` (or `sapphire check` / `sapphire advise` / `s
 - **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--emit bin` and `--emit obj`.
 - **Full Auditability**: Compacts dead statements before layout and branch relaxation, and reports `gc: kept K/T imported routines, pruned P (S stmts)` in `--map`.
 
+---
+
+## 9. Native C-ABI Object Export (`sapphire export`)
+
+`sapphire export` emits linkable native object files (`.o` on ELF64/Mach-O 64, `.obj` on COFF/PE32+) directly from Sapphire modules, selecting only the requested region or symbols:
+
+```bash
+sapphire export [OPTIONS] <spec> [<spec>...] [-o <out.o|out.obj>]
+```
+
+**Selection specs**
+- `<file.asm>` — export the module's public symbols.
+- `<file.asm>:<region>` — export only the named region and its transitive dependencies (e.g. `std/storage/spk.asm:decode`).
+- `<file.asm>::<sym>[,<sym>...]` — export only the named symbol(s) (e.g. `std/crypto/sha256.asm::hash`).
+
+**Options**
+
+| Option | Behavior |
+| --- | --- |
+| `--target <abi>` | One of `sysv_x64`, `aapcs64`, `darwin_x64`, `darwin_a64`, `win64_x64`, `win64_a64`. |
+| `-o <file>` | Output object path (`.o` / `.obj`). |
+| `--prefix <pfx>` | Prefix exported C symbol names (e.g. `--prefix sha256_` maps `hash` to `sha256_hash`). |
+| `--freestanding` | Rejects Layer-2 OS modules (e.g. `std/os/time.asm`). |
+| `--allow-non-c-abi` | Overrides the default strict C-ABI gate (which rejects multi-register returns such as `abi.ret1`). |
+| `--prune` / `--no-prune` | Prune unreachable routines from dependencies (default: `--prune` ON). |
+| `--dllexport` | Emit COFF `.drectve` `/EXPORT:<sym>` directives for Windows DLL linking. |
+| `--header <out.h>` | Auto-generate clean C99 prototypes for the exported symbols. |
+| `--def <out.def>` | Auto-generate a Windows module-definition file with an `EXPORTS` section. |
+| `--emit-asm <out.asm>` | Save the synthesized `.asm` wrapper (imports/aliases/region emits). |
+
+Selective export omits unreferenced regions, unreachable routines, and empty ("ghost") sections. For example, `std/storage/spk.asm:decode` exports the decode routines (`spk_validate`, `spk_find`, `spk_read_range`, …) without `encode` routines such as `spk_build_init` / `spk_build_finish`.
+
+**Strict C-ABI gate:** by default `sapphire export` rejects exported routines with non-C-ABI returns (for example `std/compress/corphish.asm::compress`, which returns two registers `abi.ret0`/`abi.ret1`). Pass `--allow-non-c-abi` when linking such routines from non-C callers.
+
+### 6-Platform `.a`/`.lib`/`.so`/`.dylib`/`.dll` Workflows
+
+| Target | Object | Static archive | Shared / dynamic library | Notes |
+| --- | --- | --- | --- | --- |
+| `sysv_x64` | `lib.o` (ELF64 x86-64) | `ar rcs libfoo.a foo.o` | `ld -shared foo.o -o libfoo.so` or `ld.lld -shared foo.o -o libfoo.so` | PIC-clean (`TEXTREL == 0`), non-executable `GNU_STACK` (`RW`), clean `nm -D`. |
+| `aapcs64` | `lib.o` (ELF64 AArch64) | `aarch64-linux-gnu-ar rcs libfoo.a foo.o` | `aarch64-linux-gnu-ld -shared foo.o -o libfoo.so` or `ld.lld -shared foo.o -o libfoo.so` | Same ELF shared-library invariants. |
+| `darwin_x64` / `darwin_a64` | `lib.o` (Mach-O 64) | `llvm-ar rcs libfoo.a foo.o` | `ld64.lld -arch x86_64\|arm64 -platform_version macos 11.0.0 11.0.0 -dylib -e _sym foo.o -o libfoo.dylib` | Mach-O C symbols carry the leading `_` prefix. |
+| `win64_x64` / `win64_a64` | `lib.obj` (COFF/PE32+) | `llvm-ar rcs foo.lib foo.obj` | `lld-link /DLL /NOENTRY /MACHINE:X64\|ARM64 foo.obj /OUT:foo.dll` | Export with `--dllexport`; `/EXPORT:` directives come from `.drectve` with zero `/EXPORT:` CLI flags. Use `--def foo.def` for MSVC `.def` workflows. |
+
+```bash
+# Selective freestanding region export + C99 header + Windows .def
+./sapphire export --target sysv_x64 --freestanding \
+  --header out/spk.h --def out/spk.def --emit-asm out/spk_wrap.asm \
+  std/storage/spk.asm:decode -o out/spk.o
+
+# Multiple prefixed exports composed into one library (no symbol collisions)
+./sapphire export --target sysv_x64 --prefix sha256_ --header out/sha256.h \
+  std/crypto/sha256.asm::hash -o out/sha256.o
+./sapphire export --target sysv_x64 --prefix crc32c_ --header out/crc32c.h \
+  std/hash/crc32c.asm::hash -o out/crc32c.o
+ar rcs out/libhash.a out/sha256.o out/crc32c.o
+```
+
+On Windows, exporting a Layer-2 module without `--freestanding` (e.g. `std/os/time.asm::clock_monotonic_ns`) retains its `dll_import` references and emits COFF `IMAGE_SYM_UNDEFINED` symbols such as `__imp_QueryPerformanceCounter` for resolution against `KERNEL32.dll`; passing `--freestanding` rejects the same module. Win64 frames `>= 4096` bytes emit stack probes (`testl $0x0, (%rsp)` on `win64_x64`) in exported COFF objects.
+

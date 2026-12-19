@@ -1249,12 +1249,16 @@ host_main:
 			match verb
 				when cli.VERB_BUILD, cli.VERB_CHECK, cli.VERB_ADVISE, cli.VERB_DISASM, cli.VERB_EXPAND then
 				else
-					a0 = 2
-					addr.near @a1, msg_bad_verb
-					invoke sys.write_cstr
-					a0 = 2
-					invoke cli.print_usage
-					goto .exit_usage
+					t1 = cli.VERB_EXPORT >> 16
+					t1 <<= 16
+					if verb ~= t1 then
+						a0 = 2
+						addr.near @a1, msg_bad_verb
+						invoke sys.write_cstr
+						a0 = 2
+						invoke cli.print_usage
+						goto .exit_usage
+					end
 			end
 
 			a0 = cli.CFG_SIZE
@@ -1324,6 +1328,15 @@ host_main:
 			if verb == t1 then
 				a0 = t0
 				invoke serve.run_project_cmd
+				a0 := r0
+				invoke sys.exit
+			end
+			t1 = cli.VERB_EXPORT >> 16
+			t1 <<= 16
+			if verb == t1 then
+				a0 = t0
+				a1 = 0
+				invoke export_lib.run_export_cmd
 				a0 := r0
 				invoke sys.exit
 			end
