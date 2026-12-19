@@ -1302,7 +1302,7 @@ export function cli_main(argc: i64, argv: **const u8): i64
 			local v: *const u8 = argv[ai]
 			local ok: bool, o: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
 			if ok then forg = o end
-		elseif wb.span_eq_cstr(arg, alen, "-g" as *const u8) and (ai + 1) < argc then
+		elseif (wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8)) and (ai + 1) < argc then
 			ai = ai + 1
 			sidecar = argv[ai]
 		elseif (wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8)) and (ai + 1) < argc then

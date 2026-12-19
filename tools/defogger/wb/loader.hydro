@@ -948,28 +948,56 @@ function _dfg_range_kind_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorted:
 end
 
 // Classify synthetic/internal Sapphire & Hydro label names so non-contracted branch targets
-// and jump tables / string literals inside PF_X flat segments are never promoted to SYM_FUNC (#242).
-// Returns: 2 = SYM_OBJECT (_hstr_*, *__jt_*), 1 = SYM_LABEL (_L<digits>), 0 = ordinary symbol.
+// and jump tables / string literals / rodata tables inside PF_X flat segments are never promoted to SYM_FUNC (#242).
+// Inspects the leaf name after the last '.' so qualified names (e.g. ast._hstr_5065, m64._consts, m64.tbl_cos_c) match.
+// Returns: 2 = SYM_OBJECT (rodata/data label), 1 = SYM_LABEL (_L<digits>), 0 = ordinary symbol.
 function _dfg_internal_name_kind(p: *const u8, max_len: u64): u32
 	if max_len == 0 then return 0 end
+	local leaf_off: u64 = 0
+	local nlen: u64 = 0
+	while nlen < max_len and p[nlen] ~= 0 do
+		if p[nlen] == 46 then
+			leaf_off = nlen + 1
+		end
+		nlen = nlen + 1
+	end
+	if nlen == 0 then return 0 end
+	local lp: *const u8 = &p[leaf_off]
+	local llen: u64 = nlen - leaf_off
 	// `_hstr_*` -> Hydro string literal data label
-	if max_len >= 6 and p[0] == 95 and p[1] == 104 and p[2] == 115 and p[3] == 116 and p[4] == 114 and p[5] == 95 then
+	if llen >= 6 and lp[0] == 95 and lp[1] == 104 and lp[2] == 115 and lp[3] == 116 and lp[4] == 114 and lp[5] == 95 then
+		return 2
+	end
+	// `_consts*` -> module constant pool
+	if llen >= 7 and lp[0] == 95 and lp[1] == 99 and lp[2] == 111 and lp[3] == 110 and lp[4] == 115 and lp[5] == 116 and lp[6] == 115 then
+		return 2
+	end
+	// `tbl_*` -> lookup table
+	if llen >= 4 and lp[0] == 116 and lp[1] == 98 and lp[2] == 108 and lp[3] == 95 then
+		return 2
+	end
+	// `_tbl_*` -> private lookup table
+	if llen >= 5 and lp[0] == 95 and lp[1] == 116 and lp[2] == 98 and lp[3] == 108 and lp[4] == 95 then
+		return 2
+	end
+	// Exact `_table`, `_rodata`, `rodata`
+	if wb.span_eq_cstr(lp, llen, "_table" as *const u8) or wb.span_eq_cstr(lp, llen, "_rodata" as *const u8) or wb.span_eq_cstr(lp, llen, "rodata" as *const u8) then
 		return 2
 	end
 	// `_L<digits>` -> Hydro jump-table target or hand-written internal branch label
-	if max_len >= 3 and p[0] == 95 and p[1] == 76 and p[2] >= 48 and p[2] <= 57 then
+	if llen >= 3 and lp[0] == 95 and lp[1] == 76 and lp[2] >= 48 and lp[2] <= 57 then
 		local k: u64 = 2
-		while k < max_len and p[k] ~= 0 do
-			if p[k] < 48 or p[k] > 57 then break end
+		while k < llen do
+			if lp[k] < 48 or lp[k] > 57 then break end
 			k = k + 1
 		end
-		if k < max_len and p[k] == 0 then
+		if k == llen then
 			return 1
 		end
 	end
 	// `*__jt_*` -> Hydro match jump-table data label
 	local j: u64 = 0
-	while j + 4 < max_len and p[j] ~= 0 do
+	while j + 4 < nlen do
 		if p[j] == 95 and p[j + 1] == 95 and p[j + 2] == 106 and p[j + 3] == 116 and p[j + 4] == 95 then
 			return 2
 		end

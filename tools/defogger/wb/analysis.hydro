@@ -199,6 +199,7 @@ function _sort_and_dedup_funcs(a: *AnalysisCtx)
 		r = r + 1
 	end
 	a.func_cnt = w
+	a.funcs_buf.len = w * 32
 end
 
 function _va_is_string(img: *const ldr.BinaryImage, va: u64): bool
@@ -215,10 +216,7 @@ function _va_is_string(img: *const ldr.BinaryImage, va: u64): bool
 	return false
 end
 
-// Master binary analysis pass: decode all executable sections, fold A64 adrp+add / x64 RIP-rel xrefs,
-// discover all functions (symbols + call targets), build exact function instruction spans!
-export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
-	// 1. Decode every executable section into flat DecInsn[]
+function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, seed_cnt: u64)
 	local si: u64 = 0
 	while si < img.sec_cnt do
 		local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
@@ -228,6 +226,7 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 				lim = img.raw_len - sec.file_off
 			end
 			local off: u64 = 0
+			local fcur: u64 = 0
 			// Track recent ADRP base per A64 register (0..31) for ADRP+ADD/LDR pair folding!
 			local adrp_va: [32]u64
 			local adrp_ok: [32]u8
@@ -241,9 +240,26 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 			while off < lim do
 				local d: semir.DecInsn
 				local va: u64 = sec.va + off
+				if img.arch == 1 then
+					while fcur < seed_cnt and anal_func_at(a, fcur).va <= va do
+						fcur = fcur + 1
+					end
+				end
 				local ok: bool = dec.decode_one(img.arch, &img.raw[sec.file_off + off], lim - off, va, &d)
 				if not ok or d.len == 0 then
 					break
+				end
+				if img.arch == 1 and fcur < seed_cnt then
+					local nfva: u64 = anal_func_at(a, fcur).va
+					if va < nfva and (va + (d.len as u64)) > nfva then
+						d.len = (nfva - va) as u8
+						d.op_kind = 47
+						d.cf = 0
+						d.mem_rw = 0
+						d.reads_mask = 0
+						d.writes_mask = 0
+						d.target = 0
+					end
 				end
 
 				// Fold AArch64 ADRP + ADD/LDR data/string xrefs
@@ -290,8 +306,13 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 		end
 		si = si + 1
 	end
+end
 
-	// 2. Seed functions from image symbols & entry point
+// Master binary analysis pass: decode all executable sections, fold A64 adrp+add / x64 RIP-rel xrefs,
+// discover all functions (symbols + call targets), build exact function instruction spans!
+export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
+	// 0. Pre-seed known function boundaries (symbols + entry point) so variable-length x86-64 linear
+	// decoding never crosses a function entrypoint due to inter-function align-0x00 padding or data islands.
 	local symi: u64 = 0
 	while symi < img.sym_cnt do
 		local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, symi)
@@ -305,7 +326,38 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 	if img.entry_va ~= 0 and (ldr.img_va_perms(img, img.entry_va) & ldr.PERM_X) ~= 0 then
 		_push_func_raw(a, img.entry_va, -1)
 	end
-	// If raw GPU shader / flat blob had no symbols, seed function at first decoded insn
+	_sort_and_dedup_funcs(a)
+	local seed_cnt: u64 = a.func_cnt
+
+	// 1. Decode every executable section into flat DecInsn[]
+	_decode_exec_sections(img, a, seed_cnt)
+
+	// 1b. On variable-length x86-64 stripped binaries, if any newly discovered CALL target was
+	// misaligned by prior header/padding bytes, re-decode once with those targets as resync boundaries.
+	if img.arch == 1 and a.func_cnt > seed_cnt then
+		_sort_and_dedup_funcs(a)
+		local need_resync: bool = false
+		local rfi: u64 = 0
+		while rfi < a.func_cnt do
+			local rf: *FuncRec = anal_func_at(a, rfi)
+			local rfound: bool, _ = anal_find_insn_va(a, rf.va)
+			if not rfound then
+				need_resync = true
+				break
+			end
+			rfi = rfi + 1
+		end
+		if need_resync then
+			wb.db_reset(&a.insns_buf)
+			a.insn_cnt = 0
+			wb.db_reset(&a.xrefs_buf)
+			a.xref_cnt = 0
+			seed_cnt = a.func_cnt
+			_decode_exec_sections(img, a, seed_cnt)
+		end
+	end
+
+	// 2. If raw GPU shader / flat blob had no symbols, seed function at first decoded insn
 	if a.func_cnt == 0 and a.insn_cnt > 0 then
 		local d0: *semir.DecInsn = anal_insn_at(a, 0)
 		_push_func_raw(a, d0.va, -1)

@@ -563,6 +563,18 @@ function _x64_modrm_len(bytes: *const u8, pos: u64, avail: u64, rex_xb: u64, va:
 	return true, p
 end
 
+function _x64_reg8(raw3: u64, rex_ext: u64, has_rex: bool): i16
+	if not has_rex and raw3 >= 4 then
+		return (raw3 - 4) as i16
+	end
+	return (raw3 | (rex_ext << 3)) as i16
+end
+
+function _x64_imm_sz(has_66: bool, rex_w: u64): u64
+	if has_66 and rex_w == 0 then return 2 end
+	return 4
+end
+
 export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
 	_zero_dec(d, va, 1)
 	if avail == 0 then return false end
@@ -571,10 +583,12 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	local rex_r: u64 = 0
 	local rex_x: u64 = 0
 	local rex_b: u64 = 0
+	local has_rex: bool = false
 	local has_66: bool = false
+	local has_f2: bool = false
 	local has_f3: bool = false
 
-	// Prefixes (up to 4)
+	// Prefixes (legacy + REX)
 	while p < avail and p < 8 do
 		local b: u8 = bytes[p]
 		if b >= 0x40 and b <= 0x4f then
@@ -582,14 +596,18 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			rex_r = ((b >> 2) & 1) as u64
 			rex_x = ((b >> 1) & 1) as u64
 			rex_b = (b & 1) as u64
+			has_rex = true
 			p = p + 1
 		elseif b == 0x66 then
 			has_66 = true
 			p = p + 1
+		elseif b == 0xf2 then
+			has_f2 = true
+			p = p + 1
 		elseif b == 0xf3 then
 			has_f3 = true
 			p = p + 1
-		elseif b == 0xf2 or b == 0x2e or b == 0x3e or b == 0x64 or b == 0x65 or b == 0xf0 then
+		elseif b == 0x26 or b == 0x2e or b == 0x36 or b == 0x3e or b == 0x64 or b == 0x65 or b == 0x67 or b == 0xf0 then
 			p = p + 1
 		else
 			break
@@ -601,8 +619,90 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	end
 
 	local op: u8 = bytes[p]
+	d.raw0 = op as u32
 	p = p + 1
 	if rex_w ~= 0 then d.width = 8 elseif has_66 then d.width = 2 else d.width = 4 end
+
+	// VEX 2-byte (0xc5 <b1> <vop>) and 3-byte (0xc4 <b1> <b2> <vop>) AVX/AVX2/BMI prefixes
+	if op == 0xc5 or op == 0xc4 then
+		local v_mmmmm: u64 = 1
+		local v_pp: u64 = 0
+		local v_vvvv: i16 = 0
+		local vop: u8 = 0
+		if op == 0xc5 then
+			if p + 2 > avail then d.len = avail as u8 return true end
+			local b1: u8 = bytes[p]
+			vop = bytes[p + 1]
+			p = p + 2
+			rex_r = (((b1 ^ 0xff) >> 7) & 1) as u64
+			rex_x = 0
+			rex_b = 0
+			v_vvvv = (((b1 ^ 0xff) >> 3) & 15) as i16
+			v_pp = (b1 & 3) as u64
+		else
+			if p + 3 > avail then d.len = avail as u8 return true end
+			local b1: u8 = bytes[p]
+			local b2: u8 = bytes[p + 1]
+			vop = bytes[p + 2]
+			p = p + 3
+			rex_r = (((b1 ^ 0xff) >> 7) & 1) as u64
+			rex_x = (((b1 ^ 0xff) >> 6) & 1) as u64
+			rex_b = (((b1 ^ 0xff) >> 5) & 1) as u64
+			v_mmmmm = (b1 & 0x1f) as u64
+			rex_w = ((b2 >> 7) & 1) as u64
+			v_vvvv = (((b2 ^ 0xff) >> 3) & 15) as i16
+			v_pp = (b2 & 3) as u64
+		end
+		if v_mmmmm == 1 and vop == 0x77 then
+			// vzeroupper / vzeroall (no ModRM)
+			d.len = p as u8
+			d.op_kind = 0
+			return true
+		end
+		if p >= avail then d.len = avail as u8 return true end
+		local vreg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+		local vmd: u8 = (bytes[p] >> 6) & 3
+		local vok: bool, vnp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local vrm: i16 = d.ra
+		d.ra = -1
+		if not vok then d.len = avail as u8 return true end
+		local need_imm8: bool = v_mmmmm == 3 or (v_mmmmm == 1 and (vop == 0x70 or vop == 0x71 or vop == 0x72 or vop == 0x73 or vop == 0xc2 or vop == 0xc4 or vop == 0xc5 or vop == 0xc6))
+		if need_imm8 then
+			if vnp + 1 > avail then d.len = avail as u8 return true end
+			d.imm = bytes[vnp] as u64
+			vnp = vnp + 1
+		end
+		d.len = vnp as u8
+		d.op_kind = 3
+		// Only record GP writes_mask for VEX instructions whose destination is a GP register (NOT XMM/YMM!)
+		if v_mmmmm == 1 then
+			if ((vop == 0x2c or vop == 0x2d) and (v_pp == 2 or v_pp == 3)) or vop == 0x50 or vop == 0xc5 or vop == 0xd7 then
+				d.rd = vreg
+				d.writes_mask = _bit(vreg)
+			elseif vop == 0x7e and v_pp == 1 and vmd == 3 then
+				d.rd = vrm
+				d.writes_mask = _bit(vrm)
+			end
+		elseif v_mmmmm == 2 then
+			if vop == 0xf3 then
+				d.rd = v_vvvv
+				d.writes_mask = _bit(v_vvvv)
+			elseif vop == 0xf2 or vop == 0xf5 or vop == 0xf6 or vop == 0xf7 then
+				d.rd = vreg
+				d.writes_mask = _bit(vreg)
+				if vop == 0xf6 then d.writes_mask = d.writes_mask | _bit(v_vvvv) end
+			end
+		elseif v_mmmmm == 3 then
+			if vop == 0xf0 then
+				d.rd = vreg
+				d.writes_mask = _bit(vreg)
+			elseif (vop >= 0x14 and vop <= 0x17) and vmd == 3 then
+				d.rd = vrm
+				d.writes_mask = _bit(vrm)
+			end
+		end
+		return true
+	end
 
 	// ENDBR64 (f3 0f 1e fa)
 	if has_f3 and op == 0x0f and p + 2 <= avail and bytes[p] == 0x1e and bytes[p + 1] == 0xfa then
@@ -611,15 +711,99 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		return true
 	end
 
-	// NOP (0x90)
-	if op == 0x90 then
+	// NOP (0x90 without REX.B) / XCHG rAX, r (0x90..0x97)
+	if op >= 0x90 and op <= 0x97 then
 		d.len = p as u8
-		d.op_kind = 0
+		if op == 0x90 and rex_b == 0 then
+			d.op_kind = 0
+		else
+			local xr: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
+			d.rd = xr
+			d.rn = 0
+			d.reads_mask = _bit(0) | _bit(xr)
+			d.writes_mask = _bit(0) | _bit(xr)
+			d.op_kind = 2
+		end
 		return true
 	end
-	// RET (0xc3)
-	if op == 0xc3 then
+	// CBW/CWDE/CDQE (0x98), CWD/CDQ/CQO (0x99)
+	if op == 0x98 then
 		d.len = p as u8
+		d.rd = 0
+		d.rn = 0
+		d.reads_mask = _bit(0)
+		d.writes_mask = _bit(0)
+		d.op_kind = 21
+		return true
+	end
+	if op == 0x99 then
+		d.len = p as u8
+		d.rd = 2
+		d.rn = 0
+		d.reads_mask = _bit(0)
+		d.writes_mask = _bit(2)
+		d.op_kind = 21
+		return true
+	end
+	// PUSHFQ (0x9c) / POPFQ (0x9d)
+	if op == 0x9c or op == 0x9d then
+		d.len = p as u8
+		d.width = 8
+		d.reads_mask = _bit(4)
+		d.writes_mask = _bit(4)
+		if op == 0x9c then
+			d.mem_rw = 6
+			d.op_kind = 31
+		else
+			d.mem_rw = 5
+			d.op_kind = 30
+		end
+		return true
+	end
+	// SAHF/LAHF (0x9e/0x9f), flag/control 1B ops (0xf4/0xf5/0xf8/0xf9/0xfc/0xfd)
+	if op == 0x9e or op == 0x9f or op == 0xf4 or op == 0xf5 or op == 0xf8 or op == 0xf9 or op == 0xfc or op == 0xfd then
+		d.len = p as u8
+		d.op_kind = 0
+		if op == 0x9f then d.writes_mask = _bit(0) end
+		return true
+	end
+	// String ops: MOVS(0xa4/a5), CMPS(0xa6/a7), STOS(0xaa/ab), LODS(0xac/ad), SCAS(0xae/af)
+	if (op >= 0xa4 and op <= 0xa7) or (op >= 0xaa and op <= 0xaf) then
+		d.len = p as u8
+		if (op & 1) == 0 then d.width = 1 end
+		d.op_kind = 2
+		if op == 0xa4 or op == 0xa5 then
+			d.mem_rw = 3
+			d.reads_mask = _bit(6) | _bit(7)
+			d.writes_mask = _bit(6) | _bit(7)
+		elseif op == 0xaa or op == 0xab then
+			d.mem_rw = 2
+			d.reads_mask = _bit(0) | _bit(7)
+			d.writes_mask = _bit(7)
+		elseif op == 0xac or op == 0xad then
+			d.mem_rw = 1
+			d.reads_mask = _bit(6)
+			d.writes_mask = _bit(0) | _bit(6)
+		else
+			d.mem_rw = 1
+			d.reads_mask = _bit(6) | _bit(7)
+			d.writes_mask = _bit(6) | _bit(7)
+		end
+		if has_f3 or has_f2 then
+			d.reads_mask = d.reads_mask | _bit(1)
+			d.writes_mask = d.writes_mask | _bit(1)
+		end
+		return true
+	end
+	// RET (0xc3) / RET imm16 (0xc2)
+	if op == 0xc3 or op == 0xc2 then
+		if op == 0xc2 then
+			if p + 2 > avail then d.len = avail as u8 return true end
+			d.imm = wb.rd_u16(bytes, p) as u64
+			d.len = (p + 2) as u8
+		else
+			d.len = p as u8
+		end
 		d.cf = 6 // RET
 		d.op_kind = 38 // RET
 		d.reads_mask = _bit(4)
@@ -634,11 +818,85 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		d.writes_mask = _bit(4) | _bit(5)
 		return true
 	end
-	// INT3 (0xcc)
-	if op == 0xcc then
-		d.len = p as u8
+	// INT3 (0xcc) / INT imm8 (0xcd)
+	if op == 0xcc or op == 0xcd then
+		if op == 0xcd then
+			if p + 1 > avail then d.len = avail as u8 return true end
+			d.imm = bytes[p] as u64
+			d.len = (p + 1) as u8
+		else
+			d.len = p as u8
+		end
 		d.cf = 7
 		d.op_kind = 39
+		return true
+	end
+
+	// PUSH imm32/imm16 (0x68) / PUSH imm8 (0x6a)
+	if op == 0x68 or op == 0x6a then
+		local isz: u64 = 1
+		if op == 0x68 then
+			isz = 4
+			if has_66 then isz = 2 end
+		end
+		if p + isz > avail then d.len = avail as u8 return true end
+		if isz == 1 then d.imm = _sext(bytes[p] as u64, 8)
+		elseif isz == 2 then d.imm = _sext(wb.rd_u16(bytes, p) as u64, 16)
+		else d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		end
+		d.len = (p + isz) as u8
+		d.width = 8
+		d.mem_rw = 6
+		d.reads_mask = _bit(4)
+		d.writes_mask = _bit(4)
+		d.op_kind = 31
+		return true
+	end
+
+	// ALU/TEST AL, imm8 (0x04/0c/14/1c/24/2c/34/3c/a8)
+	if op == 0x04 or op == 0x0c or op == 0x14 or op == 0x1c or op == 0x24 or op == 0x2c or op == 0x34 or op == 0x3c or op == 0xa8 then
+		if p + 1 > avail then d.len = avail as u8 return true end
+		d.imm = bytes[p] as u64
+		d.len = (p + 1) as u8
+		d.width = 1
+		d.rn = 0
+		d.reads_mask = _bit(0)
+		if op == 0x3c or op == 0xa8 then
+			d.op_kind = 23
+		else
+			d.rd = 0
+			d.writes_mask = _bit(0)
+			if op == 0x04 or op == 0x14 then d.op_kind = 3
+			elseif op == 0x0c then d.op_kind = 12
+			elseif op == 0x24 then d.op_kind = 11
+			elseif op == 0x2c or op == 0x1c then d.op_kind = 4
+			else d.op_kind = 13
+			end
+		end
+		return true
+	end
+	// ALU/TEST rAX, imm32/imm16 (0x05/0d/15/1d/25/2d/35/3d/a9)
+	if op == 0x05 or op == 0x0d or op == 0x15 or op == 0x1d or op == 0x25 or op == 0x2d or op == 0x35 or op == 0x3d or op == 0xa9 then
+		local isz: u64 = _x64_imm_sz(has_66, rex_w)
+		if p + isz > avail then d.len = avail as u8 return true end
+		if isz == 2 then d.imm = _sext(wb.rd_u16(bytes, p) as u64, 16)
+		else d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		end
+		d.len = (p + isz) as u8
+		d.rn = 0
+		d.reads_mask = _bit(0)
+		if op == 0x3d or op == 0xa9 then
+			d.op_kind = 23
+		else
+			d.rd = 0
+			d.writes_mask = _bit(0)
+			if op == 0x05 or op == 0x15 then d.op_kind = 3
+			elseif op == 0x0d then d.op_kind = 12
+			elseif op == 0x25 then d.op_kind = 11
+			elseif op == 0x2d or op == 0x1d then d.op_kind = 4
+			else d.op_kind = 13
+			end
+		end
 		return true
 	end
 
@@ -664,6 +922,19 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		return true
 	end
 
+	// MOV r8, imm8 (0xb0..0xb7)
+	if op >= 0xb0 and op <= 0xb7 then
+		if p + 1 > avail then d.len = avail as u8 return true end
+		local r: i16 = _x64_reg8((op & 7) as u64, rex_b, has_rex)
+		d.width = 1
+		d.rd = r
+		d.writes_mask = _bit(r)
+		d.imm = bytes[p] as u64
+		d.len = (p + 1) as u8
+		d.op_kind = 1 // CONST
+		return true
+	end
+
 	// MOV r, imm (0xb8..0xbf)
 	if op >= 0xb8 and op <= 0xbf then
 		local r: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
@@ -673,6 +944,9 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if rex_w ~= 0 and p + 8 <= avail then
 			d.imm = wb.rd_u64(bytes, p)
 			d.len = (p + 8) as u8
+		elseif has_66 and rex_w == 0 and p + 2 <= avail then
+			d.imm = wb.rd_u16(bytes, p) as u64
+			d.len = (p + 2) as u8
 		elseif p + 4 <= avail then
 			d.imm = wb.rd_u32(bytes, p) as u64
 			d.len = (p + 4) as u8
@@ -740,6 +1014,30 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			d.cf = 7
 			d.op_kind = 39
 			return true
+		elseif op2 == 0x31 then // RDTSC
+			d.len = p as u8
+			d.op_kind = 0
+			d.writes_mask = _bit(0) | _bit(2)
+			return true
+		elseif op2 == 0x77 then // EMMS (no ModRM)
+			d.len = p as u8
+			d.op_kind = 0
+			return true
+		elseif op2 == 0xa2 then // CPUID
+			d.len = p as u8
+			d.op_kind = 0
+			d.reads_mask = _bit(0) | _bit(1)
+			d.writes_mask = _bit(0) | _bit(1) | _bit(2) | _bit(3)
+			return true
+		elseif op2 >= 0xc8 and op2 <= 0xcf then // BSWAP r32/64
+			local r: i16 = (((op2 & 7) as u64) | (rex_b << 3)) as i16
+			d.len = p as u8
+			d.rd = r
+			d.rn = r
+			d.reads_mask = _bit(r)
+			d.writes_mask = _bit(r)
+			d.op_kind = 2
+			return true
 		elseif op2 >= 0x80 and op2 <= 0x8f then // Jcc rel32
 			if p + 4 > avail then d.len = avail as u8 return true end
 			local rel: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
@@ -750,7 +1048,69 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			d.cond = _x64_cond((op2 & 15) as u32)
 			d.op_kind = 37
 			return true
-		elseif op2 == 0xaf or op2 == 0xb6 or op2 == 0xb7 or op2 == 0xbe or op2 == 0xbf or (op2 >= 0x40 and op2 <= 0x4f) then
+		elseif op2 == 0x38 or op2 == 0x3a then // 3-byte SSE4/SSSE3/AES/CRC32/MOVBE
+			if p >= avail then d.len = avail as u8 return true end
+			local op3: u8 = bytes[p]
+			p = p + 1
+			if p >= avail then d.len = avail as u8 return true end
+			local reg3: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+			local md3: u8 = (bytes[p] >> 6) & 3
+			local ok3: bool, np3: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			local rm3: i16 = d.ra
+			d.ra = -1
+			if not ok3 then d.len = avail as u8 return true end
+			if op2 == 0x3a then
+				if np3 + 1 > avail then d.len = avail as u8 return true end
+				d.imm = bytes[np3] as u64
+				np3 = np3 + 1
+			end
+			d.len = np3 as u8
+			d.op_kind = 3
+			if op2 == 0x38 then
+				if op3 == 0xf0 or (op3 == 0xf1 and has_f2) or op3 == 0xf6 then
+					d.rd = reg3
+					d.writes_mask = _bit(reg3)
+				elseif op3 == 0xf1 then
+					// MOVBE m, r (no F2 prefix): reg3 is GP source, not destination
+					d.reads_mask = d.reads_mask | _bit(reg3)
+					d.mem_rw = d.mem_rw | 2
+					d.op_kind = 31
+				end
+			else
+				if (op3 >= 0x14 and op3 <= 0x17) and md3 == 3 then
+					d.rd = rm3
+					d.writes_mask = _bit(rm3)
+				end
+			end
+			return true
+		elseif op2 == 0x1f or op2 == 0x18 or op2 == 0x1e or op2 == 0x0d or op2 == 0xae then // Multi-byte NOP / PREFETCH / FENCE
+			if p >= avail then d.len = avail as u8 return true end
+			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			d.ra = -1
+			if not ok then d.len = avail as u8 return true end
+			d.len = np as u8
+			if op2 == 0xae then d.op_kind = 44 else d.op_kind = 0 end
+			return true
+		elseif op2 >= 0x90 and op2 <= 0x9f then // SETcc r/m8
+			if p >= avail then d.len = avail as u8 return true end
+			local md: u8 = (bytes[p] >> 6) & 3
+			local rm_raw: u64 = (bytes[p] & 7) as u64
+			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			d.ra = -1
+			if not ok then d.len = avail as u8 return true end
+			d.len = np as u8
+			d.width = 1
+			d.op_kind = 29
+			d.cond = _x64_cond((op2 & 15) as u32)
+			if md == 3 then
+				local r8: i16 = _x64_reg8(rm_raw, rex_b, has_rex)
+				d.rd = r8
+				d.writes_mask = _bit(r8)
+			else
+				d.mem_rw = d.mem_rw | 2
+			end
+			return true
+		elseif op2 == 0xaf or op2 == 0xb6 or op2 == 0xb7 or op2 == 0xbe or op2 == 0xbf or op2 == 0xbc or op2 == 0xbd or (op2 >= 0x40 and op2 <= 0x4f) then
 			if p >= avail then d.len = avail as u8 return true end
 			local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 			local md: u8 = (bytes[p] >> 6) & 3
@@ -770,9 +1130,127 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 				d.op_kind = 20 // ZEXT
 			elseif op2 == 0xbe or op2 == 0xbf then
 				d.op_kind = 21 // SEXT
+			elseif op2 == 0xbc or op2 == 0xbd then
+				d.op_kind = 3 // BSF/BSR/TZCNT/LZCNT
 			else
 				d.op_kind = 29 // SELECT (CMOVcc)
 				d.cond = _x64_cond((op2 & 15) as u32)
+			end
+			return true
+		elseif op2 == 0xa3 or op2 == 0xab or op2 == 0xb3 or op2 == 0xbb or op2 == 0xa4 or op2 == 0xa5 or op2 == 0xac or op2 == 0xad or op2 == 0xba or op2 == 0xb0 or op2 == 0xb1 or op2 == 0xc0 or op2 == 0xc1 then
+			// BT/BTS/BTR/BTC, SHLD/SHRD, CMPXCHG, XADD
+			if p >= avail then d.len = avail as u8 return true end
+			local reg_raw: u64 = ((bytes[p] >> 3) & 7) as u64
+			local reg: i16 = (reg_raw | (rex_r << 3)) as i16
+			local md: u8 = (bytes[p] >> 6) & 3
+			local rm_raw: u64 = (bytes[p] & 7) as u64
+			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			local rm: i16 = d.ra
+			d.ra = -1
+			if not ok then d.len = avail as u8 return true end
+			if op2 == 0xa4 or op2 == 0xac or op2 == 0xba then
+				if np + 1 > avail then d.len = avail as u8 return true end
+				d.imm = bytes[np] as u64
+				np = np + 1
+			end
+			d.len = np as u8
+			d.op_kind = 11
+			if op2 == 0xb0 or op2 == 0xc0 then
+				d.width = 1
+				reg = _x64_reg8(reg_raw, rex_r, has_rex)
+				if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+			end
+			if op2 == 0xb0 or op2 == 0xb1 then
+				d.reads_mask = d.reads_mask | _bit(0) | _bit(reg)
+				d.writes_mask = _bit(0)
+				if md == 3 then
+					d.reads_mask = d.reads_mask | _bit(rm)
+					d.writes_mask = d.writes_mask | _bit(rm)
+				else
+					d.mem_rw = d.mem_rw | 3
+				end
+			elseif op2 == 0xc0 or op2 == 0xc1 then
+				d.reads_mask = d.reads_mask | _bit(reg)
+				d.writes_mask = _bit(reg)
+				if md == 3 then
+					d.reads_mask = d.reads_mask | _bit(rm)
+					d.writes_mask = d.writes_mask | _bit(rm)
+				else
+					d.mem_rw = d.mem_rw | 3
+				end
+			elseif op2 == 0xa3 or (op2 == 0xba and reg_raw == 4) then
+				if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			else
+				if op2 == 0xa5 or op2 == 0xad then d.reads_mask = d.reads_mask | _bit(1) end
+				if md == 3 then
+					d.rd = rm
+					d.reads_mask = d.reads_mask | _bit(rm)
+					d.writes_mask = _bit(rm)
+				else
+					d.mem_rw = d.mem_rw | 3
+				end
+			end
+			return true
+		elseif (op2 >= 0x10 and op2 <= 0x17) or (op2 >= 0x28 and op2 <= 0x2f) or (op2 >= 0x50 and op2 <= 0x7f) or op2 == 0xc2 or (op2 >= 0xc4 and op2 <= 0xc6) or op2 >= 0xd0 then
+			// SSE/SSE2/MMX ModRM instructions (movss/movsd/movaps/movups/movdqa/addss/mulss/divss/ucomiss/movd/movq/pshufd/etc.)
+			if p >= avail then d.len = avail as u8 return true end
+			local sreg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+			local smd: u8 = (bytes[p] >> 6) & 3
+			local sok: bool, snp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			local srm: i16 = d.ra
+			d.ra = -1
+			if not sok then d.len = avail as u8 return true end
+			if op2 == 0x70 or op2 == 0x71 or op2 == 0x72 or op2 == 0x73 or op2 == 0xc2 or op2 == 0xc4 or op2 == 0xc5 or op2 == 0xc6 then
+				if snp + 1 > avail then d.len = avail as u8 return true end
+				d.imm = bytes[snp] as u64
+				snp = snp + 1
+			end
+			d.len = snp as u8
+			if op2 == 0x11 or op2 == 0x13 or op2 == 0x17 or op2 == 0x29 or op2 == 0x2b or op2 == 0x7f or op2 == 0xe7 then
+				d.op_kind = 31
+				if smd ~= 3 then d.mem_rw = d.mem_rw | 2 end
+			elseif op2 == 0x10 or op2 == 0x12 or op2 == 0x16 or op2 == 0x28 or op2 == 0x6f then
+				if smd ~= 3 then
+					d.op_kind = 30
+					d.mem_rw = d.mem_rw | 1
+				else
+					d.op_kind = 2
+				end
+			else
+				d.op_kind = 3
+			end
+			// Only set GP writes_mask when destination is a GP register (NOT XMM/MMX!)
+			if ((op2 == 0x2c or op2 == 0x2d) and (has_f2 or has_f3)) or op2 == 0x50 or op2 == 0xc5 or op2 == 0xd7 then
+				d.rd = sreg
+				d.writes_mask = _bit(sreg)
+			elseif op2 == 0x7e and not has_f3 and smd == 3 then
+				d.rd = srm
+				d.writes_mask = _bit(srm)
+			elseif op2 == 0x6e and smd == 3 then
+				d.reads_mask = d.reads_mask | _bit(srm)
+			end
+			return true
+		elseif op2 == 0xb8 or op2 == 0xc3 or op2 == 0xc7 then // POPCNT / MOVNTI / CMPXCHG8B-16B
+			if p >= avail then d.len = avail as u8 return true end
+			local preg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+			local pmd: u8 = (bytes[p] >> 6) & 3
+			local okp: bool, npp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+			local prm: i16 = d.ra
+			d.ra = -1
+			if not okp then d.len = avail as u8 return true end
+			d.len = npp as u8
+			if op2 == 0xb8 then
+				d.op_kind = 3
+				d.rd = preg
+				d.writes_mask = _bit(preg)
+				if pmd == 3 then d.reads_mask = d.reads_mask | _bit(prm) else d.mem_rw = d.mem_rw | 1 end
+			elseif op2 == 0xc3 then
+				d.op_kind = 31
+				d.reads_mask = d.reads_mask | _bit(preg)
+				d.mem_rw = d.mem_rw | 2
+			else
+				d.op_kind = 3
+				d.mem_rw = d.mem_rw | 3
 			end
 			return true
 		end
@@ -780,8 +1258,163 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		return true
 	end
 
-	// ALU reg/rm: ADD(01/03), OR(09/0b), AND(21/23), SUB(29/2b), XOR(31/33), CMP(39/3b), TEST(85), MOV(89/8b), LEA(8d)
-	if op == 0x01 or op == 0x03 or op == 0x09 or op == 0x0b or op == 0x21 or op == 0x23 or op == 0x29 or op == 0x2b or op == 0x31 or op == 0x33 or op == 0x39 or op == 0x3b or op == 0x85 or op == 0x89 or op == 0x8b or op == 0x8d then
+	// MOVSXD r64, r/m32 (0x63)
+	if op == 0x63 then
+		if p >= avail then d.len = avail as u8 return true end
+		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		d.len = np as u8
+		d.rd = reg
+		d.rn = rm
+		d.writes_mask = _bit(reg)
+		if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+		d.op_kind = 21 // SEXT
+		return true
+	end
+
+	// IMUL r, r/m, imm32/imm16 (0x69) / IMUL r, r/m, imm8 (0x6b)
+	if op == 0x69 or op == 0x6b then
+		if p >= avail then d.len = avail as u8 return true end
+		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		local isz: u64 = 1
+		if op == 0x69 then isz = _x64_imm_sz(has_66, rex_w) end
+		if np + isz > avail then d.len = avail as u8 return true end
+		if isz == 1 then d.imm = _sext(bytes[np] as u64, 8)
+		elseif isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+		else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+		end
+		d.len = (np + isz) as u8
+		d.rd = reg
+		d.rn = rm
+		d.writes_mask = _bit(reg)
+		if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+		d.op_kind = 5 // MUL
+		return true
+	end
+
+	// XCHG r/m, r (0x86 = 8-bit, 0x87 = 16/32/64-bit)
+	if op == 0x86 or op == 0x87 then
+		if p >= avail then d.len = avail as u8 return true end
+		local reg_raw: u64 = ((bytes[p] >> 3) & 7) as u64
+		local rm_raw: u64 = (bytes[p] & 7) as u64
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		d.len = np as u8
+		local reg: i16 = (reg_raw | (rex_r << 3)) as i16
+		if op == 0x86 then
+			d.width = 1
+			reg = _x64_reg8(reg_raw, rex_r, has_rex)
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		end
+		d.rd = reg
+		d.rn = rm
+		d.reads_mask = d.reads_mask | _bit(reg)
+		d.writes_mask = _bit(reg)
+		if md == 3 then
+			d.reads_mask = d.reads_mask | _bit(rm)
+			d.writes_mask = d.writes_mask | _bit(rm)
+		else
+			d.mem_rw = d.mem_rw | 3
+		end
+		d.op_kind = 2
+		return true
+	end
+
+	// 8-bit ALU/TEST/MOV reg/rm: ADD(00/02), OR(08/0a), ADC(10/12), SBB(18/1a), AND(20/22), SUB(28/2a), XOR(30/32), CMP(38/3a), TEST(84), MOV(88/8a)
+	if op == 0x00 or op == 0x02 or op == 0x08 or op == 0x0a or op == 0x10 or op == 0x12 or op == 0x18 or op == 0x1a or op == 0x20 or op == 0x22 or op == 0x28 or op == 0x2a or op == 0x30 or op == 0x32 or op == 0x38 or op == 0x3a or op == 0x84 or op == 0x88 or op == 0x8a then
+		if p >= avail then d.len = avail as u8 return true end
+		local reg_raw: u64 = ((bytes[p] >> 3) & 7) as u64
+		local rm_raw: u64 = (bytes[p] & 7) as u64
+		local md: u8 = (bytes[p] >> 6) & 3
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		d.len = np as u8
+		d.width = 1
+		local reg: i16 = _x64_reg8(reg_raw, rex_r, has_rex)
+		if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		if op == 0x88 then // MOV r/m8, r8
+			d.rn = reg
+			if md == 3 then
+				d.rd = rm
+				d.reads_mask = _bit(reg)
+				d.writes_mask = _bit(rm)
+				d.op_kind = 2
+			else
+				d.rm = rm
+				d.reads_mask = d.reads_mask | _bit(reg)
+				d.mem_rw = d.mem_rw | 2
+				d.op_kind = 31
+			end
+			return true
+		end
+		if op == 0x8a then // MOV r8, r/m8
+			d.rd = reg
+			d.rn = rm
+			d.writes_mask = _bit(reg)
+			if md == 3 then
+				d.reads_mask = _bit(rm)
+				d.op_kind = 2
+			else
+				d.mem_rw = d.mem_rw | 1
+				d.op_kind = 30
+			end
+			return true
+		end
+		if op == 0x84 or op == 0x38 or op == 0x3a then // TEST / CMP
+			d.rn = rm
+			d.rm = reg
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			d.op_kind = 23
+			return true
+		end
+		local alu: u8 = 3
+		if op == 0x08 or op == 0x0a then alu = 12
+		elseif op == 0x20 or op == 0x22 then alu = 11
+		elseif op == 0x28 or op == 0x2a or op == 0x18 or op == 0x1a then alu = 4
+		elseif op == 0x30 or op == 0x32 then alu = 13
+		end
+		d.op_kind = alu
+		if (op & 2) ~= 0 then
+			d.rd = reg
+			d.rn = reg
+			d.rm = rm
+			d.writes_mask = _bit(reg)
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+		else
+			if md == 3 then
+				d.rd = rm
+				d.rn = rm
+				d.rm = reg
+				d.writes_mask = _bit(rm)
+				d.reads_mask = _bit(rm) | _bit(reg)
+			else
+				d.rn = rm
+				d.rm = reg
+				d.reads_mask = d.reads_mask | _bit(reg)
+				d.mem_rw = d.mem_rw | 3
+			end
+		end
+		return true
+	end
+
+	// ALU reg/rm: ADD(01/03), OR(09/0b), ADC(11/13), SBB(19/1b), AND(21/23), SUB(29/2b), XOR(31/33), CMP(39/3b), TEST(85), MOV(89/8b), LEA(8d)
+	if op == 0x01 or op == 0x03 or op == 0x09 or op == 0x0b or op == 0x11 or op == 0x13 or op == 0x19 or op == 0x1b or op == 0x21 or op == 0x23 or op == 0x29 or op == 0x2b or op == 0x31 or op == 0x33 or op == 0x39 or op == 0x3b or op == 0x85 or op == 0x89 or op == 0x8b or op == 0x8d then
 		if p >= avail then d.len = avail as u8 return true end
 		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 		local md: u8 = (bytes[p] >> 6) & 3
@@ -837,7 +1470,7 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local alu: u8 = 3
 		if op == 0x09 or op == 0x0b then alu = 12
 		elseif op == 0x21 or op == 0x23 then alu = 11
-		elseif op == 0x29 or op == 0x2b then alu = 4
+		elseif op == 0x29 or op == 0x2b or op == 0x19 or op == 0x1b then alu = 4
 		elseif op == 0x31 or op == 0x33 then alu = 13
 		end
 		d.op_kind = alu
@@ -865,23 +1498,31 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		return true
 	end
 
-	// Group 1 ALU imm: 0x81 (imm32) / 0x83 (imm8)
-	if op == 0x81 or op == 0x83 then
+	// Group 1 ALU imm: 0x80 (r/m8, imm8) / 0x81 (imm32/imm16) / 0x83 (imm8)
+	if op == 0x80 or op == 0x81 or op == 0x83 then
 		if p >= avail then d.len = avail as u8 return true end
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
+		local rm_raw: u64 = (bytes[p] & 7) as u64
 		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
 		local rm: i16 = d.ra
 		d.ra = -1
 		if not ok then d.len = avail as u8 return true end
-		if op == 0x83 then
+		if op == 0x80 then
+			d.width = 1
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		end
+		if op == 0x80 or op == 0x83 then
 			if np + 1 > avail then d.len = avail as u8 return true end
 			d.imm = _sext(bytes[np] as u64, 8)
 			d.len = (np + 1) as u8
 		else
-			if np + 4 > avail then d.len = avail as u8 return true end
-			d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
-			d.len = (np + 4) as u8
+			local isz: u64 = _x64_imm_sz(has_66, rex_w)
+			if np + isz > avail then d.len = avail as u8 return true end
+			if isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+			else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+			end
+			d.len = (np + isz) as u8
 		end
 		if md == 3 then
 			d.rn = rm
@@ -891,60 +1532,183 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 				d.writes_mask = _bit(rm)
 			end
 		else
-			d.mem_rw = d.mem_rw | 3
+			if subop == 7 then d.mem_rw = d.mem_rw | 1 else d.mem_rw = d.mem_rw | 3 end
 		end
-		if subop == 0 then d.op_kind = 3
+		if subop == 0 or subop == 2 then d.op_kind = 3
 		elseif subop == 1 then d.op_kind = 12
 		elseif subop == 4 then d.op_kind = 11
-		elseif subop == 5 then d.op_kind = 4
+		elseif subop == 5 or subop == 3 then d.op_kind = 4
 		elseif subop == 6 then d.op_kind = 13
 		elseif subop == 7 then d.op_kind = 23
 		end
 		return true
 	end
 
-	// Group 2 shifts (0xc1 imm8)
-	if op == 0xc1 then
+	// Group 11 MOV r/m, imm: 0xc6 (r/m8, imm8) / 0xc7 (r/m16/32/64, imm16/32)
+	if op == 0xc6 or op == 0xc7 then
 		if p >= avail then d.len = avail as u8 return true end
-		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
+		local rm_raw: u64 = (bytes[p] & 7) as u64
 		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
 		local rm: i16 = d.ra
 		d.ra = -1
-		if not ok or np + 1 > avail then d.len = avail as u8 return true end
-		d.imm = bytes[np] as u64
-		d.len = (np + 1) as u8
+		if not ok then d.len = avail as u8 return true end
+		local isz: u64 = 1
+		if op == 0xc6 then
+			d.width = 1
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		else
+			isz = _x64_imm_sz(has_66, rex_w)
+		end
+		if np + isz > avail then d.len = avail as u8 return true end
+		if isz == 1 then d.imm = bytes[np] as u64
+		elseif isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+		else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+		end
+		d.len = (np + isz) as u8
 		if md == 3 then
 			d.rd = rm
-			d.rn = rm
-			d.reads_mask = _bit(rm)
 			d.writes_mask = _bit(rm)
-		end
-		if subop == 4 then d.op_kind = 15
-		elseif subop == 5 then d.op_kind = 16
-		elseif subop == 7 then d.op_kind = 17
+			d.op_kind = 1 // CONST
+		else
+			d.rn = rm
+			d.mem_rw = d.mem_rw | 2
+			d.op_kind = 31 // STORE
 		end
 		return true
 	end
 
-	// Group 5: 0xff /2 CALL r/m, /4 JMP r/m
-	if op == 0xff then
+	// Group 2 shifts: 0xc0/0xc1 (imm8), 0xd0/0xd1 (1), 0xd2/0xd3 (cl)
+	if op == 0xc0 or op == 0xc1 or op == 0xd0 or op == 0xd1 or op == 0xd2 or op == 0xd3 then
 		if p >= avail then d.len = avail as u8 return true end
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
+		local rm_raw: u64 = (bytes[p] & 7) as u64
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		if op == 0xc0 or op == 0xd0 or op == 0xd2 then
+			d.width = 1
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		end
+		if op == 0xc0 or op == 0xc1 then
+			if np + 1 > avail then d.len = avail as u8 return true end
+			d.imm = bytes[np] as u64
+			d.len = (np + 1) as u8
+		else
+			if op == 0xd0 or op == 0xd1 then d.imm = 1 else d.reads_mask = d.reads_mask | _bit(1) end
+			d.len = np as u8
+		end
+		if md == 3 then
+			d.rd = rm
+			d.rn = rm
+			d.reads_mask = d.reads_mask | _bit(rm)
+			d.writes_mask = _bit(rm)
+		else
+			d.mem_rw = d.mem_rw | 3
+		end
+		if subop == 4 or subop == 6 then d.op_kind = 15
+		elseif subop == 5 then d.op_kind = 16
+		elseif subop == 7 then d.op_kind = 17
+		else d.op_kind = 15 // ROL/ROR/RCL/RCR
+		end
+		return true
+	end
+
+	// Group 3: 0xf6 (r/m8) / 0xf7 (r/m16/32/64) — TEST imm, NOT, NEG, MUL, IMUL, DIV, IDIV
+	if op == 0xf6 or op == 0xf7 then
+		if p >= avail then d.len = avail as u8 return true end
+		local subop: u8 = (bytes[p] >> 3) & 7
+		local md: u8 = (bytes[p] >> 6) & 3
+		local rm_raw: u64 = (bytes[p] & 7) as u64
+		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
+		local rm: i16 = d.ra
+		d.ra = -1
+		if not ok then d.len = avail as u8 return true end
+		if op == 0xf6 then
+			d.width = 1
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		end
+		if subop == 0 or subop == 1 then // TEST r/m, imm
+			local isz: u64 = 1
+			if op == 0xf7 then isz = _x64_imm_sz(has_66, rex_w) end
+			if np + isz > avail then d.len = avail as u8 return true end
+			if isz == 1 then d.imm = bytes[np] as u64
+			elseif isz == 2 then d.imm = wb.rd_u16(bytes, np) as u64
+			else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+			end
+			d.len = (np + isz) as u8
+			d.rn = rm
+			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			d.op_kind = 23
+		elseif subop == 2 or subop == 3 then // NOT / NEG
+			d.len = np as u8
+			if md == 3 then
+				d.rd = rm
+				d.rn = rm
+				d.reads_mask = _bit(rm)
+				d.writes_mask = _bit(rm)
+			else
+				d.mem_rw = d.mem_rw | 3
+			end
+			if subop == 2 then d.op_kind = 14 else d.op_kind = 10 end
+		else // MUL(4)/IMUL(5)/DIV(6)/IDIV(7)
+			d.len = np as u8
+			d.rn = rm
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
+			d.reads_mask = d.reads_mask | _bit(0)
+			d.writes_mask = _bit(0)
+			if op == 0xf7 then
+				d.writes_mask = d.writes_mask | _bit(2)
+				if subop >= 6 then d.reads_mask = d.reads_mask | _bit(2) end
+			end
+			if subop == 6 then d.op_kind = 6
+			elseif subop == 7 then d.op_kind = 7
+			else d.op_kind = 5
+			end
+		end
+		return true
+	end
+
+	// Group 4 (0xfe INC/DEC r/m8) & Group 5 (0xff INC/DEC/CALL/JMP/PUSH r/m)
+	if op == 0xfe or op == 0xff then
+		if p >= avail then d.len = avail as u8 return true end
+		local subop: u8 = (bytes[p] >> 3) & 7
+		local md: u8 = (bytes[p] >> 6) & 3
+		local rm_raw: u64 = (bytes[p] & 7) as u64
 		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
 		local rm: i16 = d.ra
 		d.ra = -1
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		if op == 0xfe then
+			d.width = 1
+			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
+		end
 		d.rn = rm
-		if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
-		if subop == 2 then
+		if subop == 0 or subop == 1 then
+			if md == 3 then
+				d.rd = rm
+				d.reads_mask = _bit(rm)
+				d.writes_mask = _bit(rm)
+			else
+				d.mem_rw = d.mem_rw | 3
+			end
+			if subop == 0 then d.op_kind = 3 else d.op_kind = 4 end
+		elseif op == 0xff and subop == 2 then
+			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 			d.cf = 4 // CALL_IND
 			d.op_kind = 35
-		elseif subop == 4 then
+		elseif op == 0xff and subop == 4 then
+			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 			d.cf = 5 // JMP_IND
 			d.op_kind = 36
+		elseif op == 0xff and subop == 6 then
+			if md == 3 then d.reads_mask = _bit(rm) | _bit(4) else d.reads_mask = d.reads_mask | _bit(4) end
+			d.writes_mask = _bit(4)
+			d.mem_rw = d.mem_rw | 6
+			d.op_kind = 31
 		end
 		return true
 	end

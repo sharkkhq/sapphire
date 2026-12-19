@@ -254,39 +254,47 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 			j = j + 1
 		end
 		if has_ret then
+			local lost_sync: bool = false
 			local i: u64 = 0
 			while i < n do
 				local d: *semir.DecInsn = anal.anal_insn_at(a, start_i + i)
+				// Safety rule: if variable-length x86-64 disassembly hits an unrecognized fallback byte (op_kind == 47),
+				// stop emitting PROVEN callee-saved clobber findings for subsequent instructions in this function.
+				if img.arch == 1 and d.op_kind == 47 then
+					lost_sync = true
+				end
 				// Track stack saves of callee-saved regs (STORE with STACK_REL)
-				if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
+				if not lost_sync and (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
 					saved_mask = saved_mask | d.reads_mask
 				end
 				// Check writes to callee-saved regs not previously saved!
-				local wm: u64 = d.writes_mask
-				local r: u64 = 0
-				while r < 32 do
-					local bit: u64 = (1 as u64) << r
-					if (wm & bit) ~= 0 and (saved_mask & bit) == 0 and (reported_clob & bit) == 0 then
-						// Exclude FP(x29/rbp) if only part of frame setup; check true callee-saved GP regs
-						if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
-							// Skip x29/rbp frame pointer if restored later; strictly prove x19..x28 / rbx, r12..r15
-							local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
-							if not is_fp then
-								local fn: DoctorFinding
-								fn.tier = 1 // PROVEN
-								fn.rule_id = RULE_ABI_CALLEE_CLOB
-								fn.func_va = f.va
-								fn.va = d.va
-								fn.slice_va0 = f.va
-								fn.slice_va1 = d.va
-								fn.state_u64 = bit
-								fn.state_aux = r
-								_add_finding(rep, &fn)
-								reported_clob = reported_clob | bit
+				if not lost_sync then
+					local wm: u64 = d.writes_mask
+					local r: u64 = 0
+					while r < 32 do
+						local bit: u64 = (1 as u64) << r
+						if (wm & bit) ~= 0 and (saved_mask & bit) == 0 and (reported_clob & bit) == 0 then
+							// Exclude FP(x29/rbp) if only part of frame setup; check true callee-saved GP regs
+							if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
+								// Skip x29/rbp frame pointer if restored later; strictly prove x19..x28 / rbx, r12..r15
+								local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
+								if not is_fp then
+									local fn: DoctorFinding
+									fn.tier = 1 // PROVEN
+									fn.rule_id = RULE_ABI_CALLEE_CLOB
+									fn.func_va = f.va
+									fn.va = d.va
+									fn.slice_va0 = f.va
+									fn.slice_va1 = d.va
+									fn.state_u64 = bit
+									fn.state_aux = r
+									_add_finding(rep, &fn)
+									reported_clob = reported_clob | bit
+								end
 							end
 						end
+						r = r + 1
 					end
-					r = r + 1
 				end
 				// Record suspected unresolved indirect CF
 				if d.cf == 4 or d.cf == 5 then
